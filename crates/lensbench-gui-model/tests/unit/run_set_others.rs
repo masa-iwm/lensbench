@@ -1,9 +1,11 @@
 //! ズーム軌跡・熱の構成の設定と計算に渡す JSON
 
 use lensbench_gui_model::run_set::thermal::ThermalSet;
+use lensbench_gui_model::run_set::zoom::sheets::{StateSheet, VarSheet};
 use lensbench_gui_model::run_set::zoom::{params, saved, Cand};
 use lensbench_project::{ZoomSaved, ZoomStateRow as StateRow, ZoomVarRow as VarRow};
 use serde_json::json;
+use std::collections::BTreeMap;
 
 /// ズームの設定は設定・プロジェクトに残る（既定のままなら残さない、結果は残さない）
 #[test]
@@ -109,4 +111,37 @@ fn fields_make_the_request_and_come_back() {
         assert!(bad.params().is_err(), "{} / {}", bad.temps, bad.pressures);
     }
     assert!(q.set_params(&json!({ "temp": [1] })).is_err());
+}
+
+#[test]
+fn zoom_sheets_round_trip() {
+    let mut vars = vec![VarRow {
+        name: "G2.shift".into(),
+        lo: "-1".into(),
+        ..Default::default()
+    }];
+    lensbench_gui_base::sheet::round_trip_check(&VarSheet {
+        vars: &mut vars,
+        names: Vec::new(),
+    })
+    .unwrap();
+    // 使う状態・目標・.zmx の構成（見せる字は「Config 2」）の行も
+    let mut states = BTreeMap::new();
+    states.insert(
+        "W".to_string(),
+        StateRow {
+            on: true,
+            target: "35.5".into(),
+        },
+    );
+    let cands = vec![
+        (false, "W".to_string()),
+        (false, "T".to_string()),
+        (true, "2".to_string()),
+    ];
+    lensbench_gui_base::sheet::round_trip_check(&StateSheet {
+        states: &mut states,
+        cands: &cands,
+    })
+    .unwrap();
 }

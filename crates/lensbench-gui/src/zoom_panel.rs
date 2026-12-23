@@ -1,26 +1,23 @@
 //! ズーム軌跡のパネル（CLI の `zoom`、serve の `zoom`）: 状態ごとに群の移動・間隔を解き、焦点距離（か近軸倍率）の
 //! 目標に合わせる。状態の並びは読み込んだ系の状態（.zmx は構成）から選び、結果は軌跡の表と図にする。
 
-use std::collections::BTreeMap;
-
 use egui::{RichText, Ui};
 use egui_plot::{Legend, Line, Plot, Points};
 use serde_json::Value;
 
 use crate::json_view::fmt_num;
 use crate::optim_panel::section;
-use crate::param_pick::{self as pp, Set};
 use lensbench_engine::session::views::{ZoomPoint, ZoomView};
-use lensbench_gui_base::i18n::{tr, trf};
-use lensbench_gui_base::sheet::{Cell, Sheet};
+use lensbench_gui_base::i18n::tr;
 use lensbench_gui_kit::theme;
 use lensbench_gui_kit::widgets::sheet::{self, SheetState};
 use lensbench_gui_kit::widgets::{fields::row, Num};
+use lensbench_gui_model::run_set::names::{self, Set};
+use lensbench_gui_model::run_set::zoom::sheets::{StateSheet, VarSheet};
 use lensbench_gui_model::run_set::zoom::Cand;
 use lensbench_project::ZoomSaved;
 
-/// 状態の行・解くパラメータの行（プロジェクトの `design.zoom` と同じ型）
-use lensbench_project::{ZoomStateRow as StateRow, ZoomVarRow as VarRow};
+use lensbench_project::ZoomVarRow as VarRow;
 
 /// 状態・変数の表の選択と書き換え中の文字（設定とは別に持つ。設定を写しても残る）
 #[derive(Default)]
@@ -35,7 +32,7 @@ pub(crate) fn tables(
     p: &mut ZoomSaved,
     st: &mut ZoomSheets,
     cands: &[Cand],
-    sys: &pp::Sys,
+    sys: &names::Sys,
 ) {
     let weak = theme::weak_text(ui.visuals());
     section(ui, "zoom_states_sec", tr("States and targets"), |ui| {
@@ -50,131 +47,6 @@ pub(crate) fn tables(
 pub(crate) fn settings(ui: &mut Ui, p: &mut ZoomSaved) {
     let weak = theme::weak_text(ui.visuals());
     section(ui, "zoom_run_sec", tr("Settings"), |ui| run_ui(ui, p, weak));
-}
-
-/// 解く状態の表（使う・状態・目標）。行は選べる状態で決まる（足す・消すはしない）
-struct StateSheet<'a> {
-    states: &'a mut BTreeMap<String, StateRow>,
-    cands: &'a [Cand],
-}
-
-impl Sheet for StateSheet<'_> {
-    fn rows(&self) -> usize {
-        self.cands.len()
-    }
-    fn cols(&self) -> usize {
-        3
-    }
-    fn header(&self, col: usize, _cur: Option<usize>) -> String {
-        [tr("Use"), tr("State"), tr("Target")][col].into()
-    }
-    fn width(&self, col: usize) -> f32 {
-        [40.0, 110.0, 90.0][col]
-    }
-    fn cell(&self, row: usize, col: usize) -> Cell {
-        let (is_cfg, name) = &self.cands[row];
-        let st = self.states.get(name).cloned().unwrap_or_default();
-        match col {
-            0 => Cell::boolean(st.on),
-            1 => Cell::text(if *is_cfg {
-                trf("State {}", &[name])
-            } else {
-                name.clone()
-            })
-            .ro(Some(String::new())),
-            _ => Cell::num(st.target)
-                .hint(tr("No target"))
-                .ro((!st.on).then(|| tr("This state is not used").to_string())),
-        }
-    }
-    fn set(&mut self, row: usize, col: usize, text: &str) -> Result<(), String> {
-        let name = &self.cands[row].1;
-        let t = text.trim();
-        if col == 2 {
-            lensbench_gui_base::num::parse_num(t, tr("Target"))?;
-        }
-        let st = self.states.entry(name.clone()).or_default();
-        match col {
-            0 => st.on = t == "true",
-            2 => st.target = t.into(),
-            _ => return Err(String::new()),
-        }
-        Ok(())
-    }
-    fn can_insert(&self) -> bool {
-        false
-    }
-}
-
-/// 解く変数の表
-struct VarSheet<'a> {
-    vars: &'a mut Vec<VarRow>,
-    names: Vec<(String, String)>,
-}
-
-impl Sheet for VarSheet<'_> {
-    /// 変数の名前で行を合わせる（表計算から貼り戻すとき）
-    fn key_col(&self) -> Option<usize> {
-        Some(0)
-    }
-    fn rows(&self) -> usize {
-        self.vars.len()
-    }
-    fn cols(&self) -> usize {
-        3
-    }
-    fn header(&self, col: usize, _cur: Option<usize>) -> String {
-        [tr("Name"), tr("Min"), tr("Max")][col].into()
-    }
-    fn width(&self, col: usize) -> f32 {
-        [110.0, 64.0, 64.0][col]
-    }
-    fn cell(&self, row: usize, col: usize) -> Cell {
-        let v = &self.vars[row];
-        match col {
-            0 => Cell::list(v.name.clone(), self.names.clone(), true)
-                .hint("G2.shift")
-                .tip(pp::param_desc(&v.name)),
-            1 => Cell::num(v.lo.clone()).hint("−∞"),
-            _ => Cell::num(v.hi.clone()).hint("∞"),
-        }
-    }
-    fn set(&mut self, row: usize, col: usize, text: &str) -> Result<(), String> {
-        let t = text.trim();
-        let v = &mut self.vars[row];
-        match col {
-            0 => v.name = t.into(),
-            _ => {
-                lensbench_gui_base::num::parse_num(t, &v.name)?;
-                if col == 1 {
-                    v.lo = t.into();
-                } else {
-                    v.hi = t.into();
-                }
-            }
-        }
-        Ok(())
-    }
-    /// 最後の空の行（左端に書くと行を足す）
-    fn new_row(&self, full: bool) -> Option<Cell> {
-        Some(Cell::list(
-            "",
-            if full { self.names.clone() } else { Vec::new() },
-            true,
-        ))
-    }
-    fn insert(&mut self, at: usize) -> bool {
-        self.vars.insert(at, VarRow::default());
-        true
-    }
-    fn remove(&mut self, rows: std::ops::RangeInclusive<usize>) -> Result<(), String> {
-        self.vars.drain(rows);
-        Ok(())
-    }
-    fn swap(&mut self, a: usize) -> bool {
-        self.vars.swap(a, a + 1);
-        true
-    }
 }
 
 fn states_ui(
@@ -217,14 +89,14 @@ fn vars_ui(
     ui: &mut Ui,
     p: &mut ZoomSaved,
     st: &mut SheetState,
-    sys: &pp::Sys,
+    sys: &names::Sys,
     weak: egui::Color32,
 ) {
     let units = &sys.units;
     if !p.vars.is_empty() {
         let mut vs = VarSheet {
             vars: &mut p.vars,
-            names: pp::names(sys, Set::Var { combo: false }),
+            names: names::names(sys, Set::Var { combo: false }),
         };
         sheet::show(ui, "zoom_vars", st, &mut vs);
     }
@@ -356,43 +228,5 @@ pub(crate) fn result_ui(ui: &mut Ui, r: &ZoomView) {
                 .small()
                 .color(weak),
         );
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn zoom_sheets_round_trip() {
-        let mut vars = vec![VarRow {
-            name: "G2.shift".into(),
-            lo: "-1".into(),
-            ..Default::default()
-        }];
-        lensbench_gui_base::sheet::round_trip_check(&VarSheet {
-            vars: &mut vars,
-            names: Vec::new(),
-        })
-        .unwrap();
-        // 使う状態・目標・.zmx の構成（見せる字は「Config 2」）の行も
-        let mut states = BTreeMap::new();
-        states.insert(
-            "W".to_string(),
-            StateRow {
-                on: true,
-                target: "35.5".into(),
-            },
-        );
-        let cands = vec![
-            (false, "W".to_string()),
-            (false, "T".to_string()),
-            (true, "2".to_string()),
-        ];
-        lensbench_gui_base::sheet::round_trip_check(&StateSheet {
-            states: &mut states,
-            cands: &cands,
-        })
-        .unwrap();
     }
 }

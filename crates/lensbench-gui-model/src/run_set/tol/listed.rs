@@ -9,9 +9,9 @@ use lensbench_design::tolerance::{read_spec, LensDefaults, LensGeom, ALL};
 use lensbench_project::surface_view::{LensView, UnitView};
 use serde_json::{json, Value};
 
+use super::catalog::{num_val, FIELDS};
 use super::sheets::exact;
-use super::{preset_label, GroupRow, TolPanel, PRESETS};
-use crate::tol_catalog::{num_val, FIELDS};
+use super::{preset_label, GroupRow, TolSet, PRESETS};
 use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_gui_base::sheet::{Cell, Sheet};
 
@@ -25,7 +25,7 @@ const FACES: [(&str, &str); 2] = [
 /// （組は設定の `preset` に持つ）
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
-pub(crate) struct LensRow {
+pub struct LensRow {
     pub name: String,
     /// 組の名前（"none" は公差なし）
     pub preset: String,
@@ -37,7 +37,7 @@ pub(crate) struct LensRow {
 
 impl LensRow {
     /// 設定の JSON（何も書いていなければ None）
-    pub(super) fn to_json(&self) -> Result<Option<Value>, String> {
+    pub fn to_json(&self) -> Result<Option<Value>, String> {
         let mut o = serde_json::Map::new();
         for ((k, l, _), t) in FIELDS.iter().zip(&self.fields) {
             let what = format!("{} {}", self.name, tr(l));
@@ -61,7 +61,7 @@ impl LensRow {
     }
 
     /// 設定の JSON から（数は丸めない）。欄で書けない形なら None（そのまま残す）
-    pub(super) fn from_json(name: &str, v: &Value) -> Option<LensRow> {
+    pub fn from_json(name: &str, v: &Value) -> Option<LensRow> {
         let mut r = LensRow {
             name: name.into(),
             ..Default::default()
@@ -145,7 +145,7 @@ fn lens_keys(rows: &[LensRow], units: &[UnitView]) -> Vec<String> {
 }
 
 /// レンズの公差の表
-pub(super) struct LensSheet<'a> {
+pub struct LensSheet<'a> {
     rows: &'a mut Vec<LensRow>,
     set: &'a mut std::collections::BTreeMap<String, String>,
     units: &'a [UnitView],
@@ -155,7 +155,7 @@ pub(super) struct LensSheet<'a> {
 }
 
 impl<'a> LensSheet<'a> {
-    pub(super) fn new(p: &'a mut TolPanel, units: &'a [UnitView]) -> LensSheet<'a> {
+    pub fn new(p: &'a mut TolSet, units: &'a [UnitView]) -> LensSheet<'a> {
         let listed = std::iter::once(ALL.to_string())
             .chain(lenses(units).map(|(u, _)| u.name.clone()))
             .collect();
@@ -168,7 +168,7 @@ impl<'a> LensSheet<'a> {
             names,
         };
         // メーカーの公差は、欄で書けない読んだままの値（extra）もある
-        let cat = match crate::tol_catalog::to_json(&p.catalog_tols) {
+        let cat = match super::catalog::to_json(&p.catalog_tols) {
             Ok(Some(v)) => Some(v),
             _ => p.extra.get("catalog_tols").cloned(),
         };
@@ -183,7 +183,7 @@ impl<'a> LensSheet<'a> {
                 v[k] = json!(x);
             }
         }
-        v["catalog"] = json!(super::fields::DESC.on(self.set, "catalog"));
+        v["catalog"] = json!(super::DESC.on(self.set, "catalog"));
         if let Some(c) = catalog_tols {
             v["catalog_tols"] = c;
         }
@@ -223,7 +223,7 @@ impl<'a> LensSheet<'a> {
 }
 
 /// 公差のレンズ（システムの順）
-pub(super) fn lenses(units: &[UnitView]) -> impl Iterator<Item = (&UnitView, &LensView)> {
+pub fn lenses(units: &[UnitView]) -> impl Iterator<Item = (&UnitView, &LensView)> {
     units.iter().filter_map(|u| Some((u, u.lens.as_ref()?)))
 }
 
@@ -399,14 +399,14 @@ impl Sheet for LensSheet<'_> {
 }
 
 /// 群・ブロックの公差の表
-pub(super) struct GroupSheet<'a> {
+pub struct GroupSheet<'a> {
     rows: &'a mut Vec<GroupRow>,
     units: &'a [UnitView],
     names: Names,
 }
 
 impl<'a> GroupSheet<'a> {
-    pub(super) fn new(rows: &'a mut Vec<GroupRow>, units: &'a [UnitView]) -> GroupSheet<'a> {
+    pub fn new(rows: &'a mut Vec<GroupRow>, units: &'a [UnitView]) -> GroupSheet<'a> {
         // レンズ 1 つのブロックはレンズの表で足りるので、足したときだけ並べる
         let listed = (units.iter())
             .filter(|u| !u.auto && u.lens.is_none())

@@ -9,7 +9,7 @@ use lensbench_project::value_at::ValueAt;
 use lensbench_project::{Block, Project};
 use serde_json::{json, Map, Value};
 
-use crate::param_pick::Sys;
+use lensbench_gui_model::run_set::names::Sys;
 
 /// 文書の値の置き場: ブロックの id と項目の名前
 type Item = (String, &'static str);

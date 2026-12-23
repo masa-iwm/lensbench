@@ -4,7 +4,6 @@
 use super::*;
 use crate::optim_panel as op;
 use crate::run_data::{finished, RunAct, RunResult};
-use crate::swap_panel as sp;
 use lensbench_docedit::runs::{Base, Progress, RunKind};
 use lensbench_docedit::selection::Pick;
 use lensbench_gui_model::run_set::zoom;
@@ -311,7 +310,8 @@ impl Core {
         }
         // 差し替え探索は送ったプロジェクトから組を作る（履歴の設定には入れない）
         if k == RunKind::Swap {
-            p["project"] = sp::doc_project(self.d.doc.truth_ref()).0;
+            p["project"] =
+                lensbench_gui_model::run_set::swap::doc::doc_project(self.d.doc.truth_ref()).0;
         }
         self.calc(tag, p);
     }

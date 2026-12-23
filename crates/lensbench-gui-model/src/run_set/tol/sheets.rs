@@ -3,7 +3,7 @@
 use serde_json::{json, Value};
 
 use super::{dist_label, TolRow, DISTS};
-use crate::param_pick as pp;
+use crate::run_set::names as pp;
 use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_gui_base::sheet::{Cell, Sheet};
 
@@ -31,7 +31,7 @@ fn dist_ok(v: &str) -> bool {
 
 impl TolRow {
     /// 個別の公差の JSON（`lensbench tolerance --spec` の tols の 1 つ）。パラメータが空なら None
-    pub(crate) fn to_json(&self) -> Result<Option<Value>, String> {
+    pub fn to_json(&self) -> Result<Option<Value>, String> {
         let ns = names(&self.param);
         let Some(first) = ns.first() else {
             return Ok(None);
@@ -69,7 +69,7 @@ impl TolRow {
     }
 
     /// 個別の公差の JSON から（数は丸めずに欄の文字に。表を通して保存しても値が変わらない）。欄で表せない書き方なら None（そのまま残す）
-    pub(crate) fn from_json(t: &Value) -> Option<TolRow> {
+    pub fn from_json(t: &Value) -> Option<TolRow> {
         let o = t.as_object()?;
         let f = |k: &str| {
             o.get(k)
@@ -124,7 +124,7 @@ impl TolRow {
 }
 
 /// 個別の公差の表
-pub(super) struct TolSheet<'a> {
+pub struct TolSheet<'a> {
     pub tols: &'a mut Vec<TolRow>,
     pub names: Vec<(String, String)>,
 }
@@ -235,7 +235,7 @@ impl Sheet for TolSheet<'_> {
 }
 
 /// 数を欄の文字に（整数は小数点なし、ほかは読み直すと同じ値になる最短の文字）
-pub(super) fn exact(x: f64) -> String {
+pub fn exact(x: f64) -> String {
     if x == x.trunc() && x.abs() < 1e15 {
         format!("{}", x as i64)
     } else {

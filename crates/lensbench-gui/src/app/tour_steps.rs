@@ -472,7 +472,8 @@ impl App {
     fn tour_swap(&mut self, ctx: &egui::Context) {
         // 差し替え探索: 2 枚目をカタログの全部（裏返しも）で差し替え、間の空気と像面までを最適化
         self.dispatch(ctx, Msg::FocusKind(Kind::Run(RunKind::Swap)));
-        let (_, cands) = crate::swap_panel::doc_project(self.c.d.doc.truth_ref());
+        let (_, cands) =
+            lensbench_gui_model::run_set::swap::doc::doc_project(self.c.d.doc.truth_ref());
         let sw = &mut self.c.d.p.swap;
         sw.slots = cands
             .blocks
@@ -548,10 +549,11 @@ impl App {
             t.set.insert(k.into(), v.into());
         }
         // カタログの玉の公差: どのメーカーも中心厚 ±0.05 mm、外径 10 mm 未満は焦点距離 ±1%
-        t.catalog_tols = crate::tol_catalog::from_json(&serde_json::json!({
-            "*": { "thickness": 0.05, "rules": [{ "dia_lt": 10, "focal_rel": 0.01 }] }
-        }))
-        .unwrap_or_default();
+        t.catalog_tols =
+            lensbench_gui_model::run_set::tol::catalog::from_json(&serde_json::json!({
+                "*": { "thickness": 0.05, "rules": [{ "dia_lt": 10, "focal_rel": 0.01 }] }
+            }))
+            .unwrap_or_default();
         t.opt.vars = vec![lensbench_gui_model::run_set::opt::VarRow {
             name: format!("{}.t", img.saturating_sub(1)),
             ..Default::default()

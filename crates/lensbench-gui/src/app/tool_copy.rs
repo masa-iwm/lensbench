@@ -24,6 +24,9 @@ pub(super) fn is_tool(kind: &Kind) -> bool {
 /// 写す設定の中の、今の種類の鍵
 const KIND: &str = "kind";
 
+/// 写す設定の中の、公差の結果の図の見方の鍵
+const TOL_VIEW: &str = "tol_view";
+
 /// 進み具合（種類ごとの [`crate::worker::progress::run`] の値）
 type ProgressAll = BTreeMap<RunKind, Value>;
 
@@ -48,18 +51,6 @@ fn set_copy<T: serde::de::DeserializeOwned>(p: &mut T, v: &Value) {
     }
 }
 
-/// 公差の設定に当てる（表の選択は残す）
-fn set_tol(p: &mut crate::tol_panel::TolPanel, v: &Value) {
-    use std::mem::take;
-    let (l, g, t) = (
-        take(&mut p.lens_sheet),
-        take(&mut p.group_sheet),
-        take(&mut p.tol_sheet),
-    );
-    set_copy(p, v);
-    (p.lens_sheet, p.group_sheet, p.tol_sheet) = (l, g, t);
-}
-
 impl DocPanels {
     /// 実行 kind の設定（写す形）
     pub(super) fn tool_set(&self, kind: RunKind) -> Option<Value> {
@@ -81,7 +72,7 @@ impl DocPanels {
     pub(super) fn set_tool_set(&mut self, kind: RunKind, v: &Value) {
         match kind {
             RunKind::Optimize => set_copy(&mut self.opt, v),
-            RunKind::Tolerance => set_tol(&mut self.tol, v),
+            RunKind::Tolerance => set_copy(&mut self.tol, v),
             RunKind::Swap => set_copy(&mut self.swap, v),
             RunKind::Zoom => set_copy(&mut self.zoom, v),
             RunKind::Thermal => set_copy(&mut self.thermal, v),
@@ -90,12 +81,15 @@ impl DocPanels {
         }
     }
 
-    /// 種類ごとの設定（種類の名前 → 設定）と、今の種類（[`KIND`]）
+    /// 種類ごとの設定（種類の名前 → 設定）と、今の種類（[`KIND`]）、公差の結果の図の見方（[`TOL_VIEW`]）
     pub(super) fn tool_sets(&self) -> Value {
         RunKind::ALL
             .into_iter()
             .filter_map(|k| Some((k.name().to_string(), self.tool_set(k)?)))
-            .chain([(KIND.to_string(), json!(self.run_kind))])
+            .chain([
+                (KIND.to_string(), json!(self.run_kind)),
+                (TOL_VIEW.to_string(), json!(self.tol_view)),
+            ])
             .collect::<Map<String, Value>>()
             .into()
     }
@@ -105,6 +99,7 @@ impl DocPanels {
         if let Ok(k) = RunKind::deserialize(&v[KIND]) {
             self.run_kind = k;
         }
+        set_copy(&mut self.tol_view, &v[TOL_VIEW]);
         for k in RunKind::ALL {
             let Some(x) = v.get(k.name()) else {
                 continue;
@@ -328,6 +323,25 @@ mod tests {
         main.zoom.steps = 9;
         let v = sync.copy_for(3, &main, none()).unwrap();
         assert!(v["set"].is_object() && v.get("run").is_none());
+        win.set_tool_sets(&v["set"]);
+        recv.set = Some(win.tool_sets());
+        // 公差の結果の図の見方も両向きに写る
+        win.tol_view = crate::tol_panel::TolView { sel: 2, cdf: true };
+        let f = recv.changed(win.tool_sets()).unwrap();
+        let super::super::copy_panel::Fwd::Tool { set } = f else {
+            panic!("{f:?}")
+        };
+        main.set_tool_sets(&set);
+        sync.got(3, set);
+        assert_eq!(main.tol_view, win.tol_view);
+        assert_eq!(sync.copy_for(3, &main, none()), None);
+        main.tol_view.sel = 1;
+        let v = sync.copy_for(3, &main, none()).unwrap();
+        win.set_tool_sets(&v["set"]);
+        assert_eq!(
+            win.tol_view,
+            crate::tol_panel::TolView { sel: 1, cdf: true }
+        );
     }
 
     /// 設定のファイル・プロジェクトを読むと行が入れ替わるので表の選択と畳みは始めに戻り、読めなければ何も変わらない。
@@ -337,12 +351,12 @@ mod tests {
         let mut p = DocPanels::default();
         let fold = |p: &DocPanels| {
             let s = &p.run_sheets;
-            [s.opt.terms.fold, s.swap.terms.fold, s.tol_opt.terms.fold]
+            [s.opt.terms.fold, s.swap.terms.fold, s.tol.opt.terms.fold]
         };
         let kinds = [RunKind::Optimize, RunKind::Swap, RunKind::Tolerance];
         p.run_sheets.opt.terms.fold = true;
         p.run_sheets.swap.terms.fold = true;
-        p.run_sheets.tol_opt.terms.fold = true;
+        p.run_sheets.tol.opt.terms.fold = true;
         for k in kinds {
             let v = p.tool_set(k).unwrap();
             p.set_tool_set(k, &v);

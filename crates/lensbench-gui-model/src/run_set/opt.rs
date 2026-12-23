@@ -8,6 +8,7 @@ use serde_json::{json, Map, Value};
 mod fields;
 mod keys;
 mod kinds;
+pub mod sheets;
 pub use fields::{DESC, FIELDS, SECTIONS};
 pub use keys::{keys, TERM_TYPES};
 use kinds::defaults;
@@ -84,7 +85,7 @@ impl TermRow {
 }
 
 /// 最適化の設定。serde で往復する（Web 版の別の窓との写し）。走りと結果は実行の履歴（[`lensbench_docedit::runs`]）が持つ
-#[derive(Default, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct OptSet {
     pub vars: Vec<VarRow>,
@@ -267,7 +268,7 @@ pub fn text_of(v: &Value) -> String {
     }
 }
 
-pub fn int_list(s: &str) -> Result<Vec<u64>, String> {
+fn int_list(s: &str) -> Result<Vec<u64>, String> {
     s.split(',')
         .map(str::trim)
         .filter(|x| !x.is_empty())
@@ -278,7 +279,7 @@ pub fn int_list(s: &str) -> Result<Vec<u64>, String> {
         .collect()
 }
 
-pub fn pair(t: &str) -> Option<Value> {
+fn pair(t: &str) -> Option<Value> {
     let v: Vec<f64> = t
         .split(',')
         .map(|x| x.trim().parse::<f64>())

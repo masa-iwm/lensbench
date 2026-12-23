@@ -104,7 +104,7 @@ impl Core {
                 120.0,
                 "G1.shift",
                 || self.param_sys(),
-                crate::param_pick::Set::Any,
+                lensbench_gui_model::run_set::names::Set::Any,
             );
             self.d.new_param = name;
             if (ui.button(tr("+ Add parameter")).clicked() || enter)

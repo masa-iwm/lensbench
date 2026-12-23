@@ -2,26 +2,6 @@
 
 use super::*;
 
-/// 変数の行に面の値（t・r・c・k）の今の値を出す
-#[test]
-fn gux21_var_value_reads_surface_rows() {
-    let row = |r: f64, t: f64| crate::lens_data::Row {
-        r,
-        t,
-        k: -1.0,
-        ..Default::default()
-    };
-    let rows = vec![row(f64::INFINITY, 0.0), row(50.0, 4.0)];
-    assert_eq!(var_value(&rows, "1.t"), Some(4.0));
-    assert_eq!(var_value(&rows, " 1.r"), Some(50.0));
-    assert_eq!(var_value(&rows, "1.c"), Some(0.02));
-    assert_eq!(var_value(&rows, "1.k"), Some(-1.0));
-    assert_eq!(var_value(&rows, "0.r"), Some(f64::INFINITY));
-    assert_eq!(var_value(&rows, "0.c"), Some(0.0));
-    assert_eq!(var_value(&rows, "5.t"), None);
-    assert_eq!(var_value(&rows, "G1.shift"), None);
-}
-
 /// 結果の置き換えたガラス: 面ごとに最後の材料、元に戻すときは最初の材料
 #[test]
 fn result_glasses_first_and_last() {
@@ -166,4 +146,36 @@ fn plan_glass_writes_base_and_states() {
     assert_eq!(p.base, None);
     assert!(!p.base_kept);
     assert_eq!(p.writes, vec![(s("B"), s("V"))]);
+}
+
+/// 項の値の列はコメントの行を飛ばした順に当て、回した後に変えた行には出さない
+#[test]
+fn term_values_skip_comments() {
+    let mut c = TermRow::new("comment");
+    c.set("text", "image quality");
+    let mut q = TermRow::new("paraxial");
+    q.set("target", "50");
+    let mut p = OptSet::new();
+    p.terms = vec![c, q];
+    let params = p.params().unwrap();
+    let tv = |default: bool, value: f64| TermValue {
+        default,
+        value0: value,
+        value,
+        value_kind: "quantity".into(),
+        contrib0: 100.0,
+        contrib: 100.0,
+        rays: None,
+    };
+    let r = OptimizeView {
+        terms: vec![tv(true, 1.0), tv(false, 49.0)],
+        ..Default::default()
+    };
+    assert_eq!(
+        term_vals(&p, Some((&r, &params))),
+        vec![None, Some((49.0, 100.0))]
+    );
+    // 回した後に変えた行には出さない
+    p.terms[1].weight = "3".into();
+    assert_eq!(term_vals(&p, Some((&r, &params))), vec![None, None]);
 }

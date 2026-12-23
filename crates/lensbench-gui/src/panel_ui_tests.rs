@@ -8,8 +8,8 @@ use egui_kittest::Harness;
 
 use crate::i18n;
 use crate::optim_panel as op;
-use crate::param_pick::Sys;
 use lensbench_gui_base::i18n::Lang;
+use lensbench_gui_model::run_set::names::Sys;
 use lensbench_gui_model::run_set::{
     opt::OptSet,
     swap::{SwapSet, VarRow},
@@ -46,7 +46,7 @@ fn optim(p: OptSet) -> Harness<'static, OptSet> {
         .with_size(egui::vec2(900.0, 1400.0))
         .build_ui_state(
             move |ui, p: &mut OptSet| {
-                let c = op::Cands {
+                let c = lensbench_gui_model::run_set::opt::sheets::Cands {
                     combo: false,
                     sys: s.clone(),
                     rows: &[],
@@ -112,7 +112,7 @@ fn swap_in(
         .with_size(egui::vec2(900.0, 2000.0))
         .build_ui_state(
             move |ui, p: &mut SwapSet| {
-                let c = sp::Cands {
+                let c = lensbench_gui_model::run_set::swap::doc::Cands {
                     blocks: blocks.clone(),
                     gaps: gaps.clone(),
                     states: states.clone(),

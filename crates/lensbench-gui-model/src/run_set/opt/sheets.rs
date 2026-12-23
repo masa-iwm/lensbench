@@ -1,14 +1,44 @@
 //! 最適化のパネルの表（変数・評価関数の項）。[`lensbench_gui_base::sheet`] の中身
 
-use super::*;
+use super::{int_list, keys, pair, type_hint, KeyKind, TermRow, VarRow, TERM_TYPES};
+use crate::run_set::names as pp;
+use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_gui_base::sheet::{Cell, Sheet};
 
+/// 変数の候補（面の表の行・玉と群）
+pub struct Cands<'a> {
+    /// 組合せの系（面の値は t・r・k だけ組合せに当てられる）
+    pub combo: bool,
+    /// 名前の欄の補完の候補
+    pub sys: std::rc::Rc<crate::run_set::names::Sys>,
+    /// 面の表の行（変数の今の値を出す）
+    pub rows: &'a [crate::lens_data::Row],
+    /// 玉・群の面の範囲・形（公差のレンズと群の表に並べる）
+    pub ld_units: &'a [crate::lens_data::Unit],
+}
+
+/// 変数の今の値（面の値 `<面>.<t|r|c|k>` だけ。玉・群・ほかは None）
+pub fn var_value(rows: &[crate::lens_data::Row], name: &str) -> Option<f64> {
+    let (j, f) = name.trim().split_once('.')?;
+    let r = rows.get(j.parse::<usize>().ok()?)?;
+    Some(match f {
+        "t" => r.t,
+        "r" => r.r,
+        // 平面は r = ∞（0 で持つ行も平面）
+        "c" if r.r == 0.0 => 0.0,
+        "c" => 1.0 / r.r,
+        "k" => r.k,
+        _ => return None,
+    })
+    .filter(|x| x.is_finite() || f == "r")
+}
+
 /// 変数の表（名前・今の値・下限・上限・構成）
-pub(super) struct VarSheet<'a> {
+pub struct VarSheet<'a> {
     pub vars: &'a mut Vec<VarRow>,
     pub rows: &'a [crate::lens_data::Row],
     /// 名前の候補の系（ブロックの住所の名前を今の面の番号に直して今の値を出す）
-    pub sys: &'a crate::param_pick::Sys,
+    pub sys: &'a crate::run_set::names::Sys,
     pub names: Vec<(String, String)>,
     pub multi: bool,
 }
@@ -42,7 +72,8 @@ impl Sheet for VarSheet<'_> {
                 .tip(pp::param_desc(&v.name)),
             1 => var_value(
                 self.rows,
-                &crate::var_names::to_system(self.sys, &v.name).unwrap_or_else(|| v.name.clone()),
+                &crate::run_set::var_names::to_system(self.sys, &v.name)
+                    .unwrap_or_else(|| v.name.clone()),
             )
             .map_or_else(|| Cell::num(""), Cell::value)
             .hint("—")
@@ -98,13 +129,13 @@ impl Sheet for VarSheet<'_> {
 }
 
 /// 評価関数の項の表の P の列の数（種類の鍵のいちばん多い数）
-pub(super) fn par_cols() -> usize {
+pub fn par_cols() -> usize {
     TERM_TYPES.iter().map(|t| keys(t).len()).max().unwrap_or(0)
 }
 
 /// 評価関数の項の表（OpticStudio の評価関数エディタのように 行＝項、列＝種類・P1..Pn・重み・構成）。
 /// P の列の見出しは今の行の種類の鍵の名前。fold なら P の列を畳んで要約の 1 列にする
-pub(super) struct TermSheet<'a> {
+pub struct TermSheet<'a> {
     pub terms: &'a mut Vec<TermRow>,
     /// 足す行の種類
     pub new_ty: &'a str,
@@ -147,7 +178,7 @@ impl TermSheet<'_> {
 }
 
 /// 行の P の値の要約（「field 1 · wave 2」。target は別の列なので除く。コメントの行は文）
-pub(super) fn summary(t: &TermRow) -> String {
+pub fn summary(t: &TermRow) -> String {
     if t.ty == "comment" {
         return t.get("text").to_string();
     }
@@ -371,111 +402,10 @@ impl Sheet for TermSheet<'_> {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use lensbench_gui_model::run_set::opt::term_rows;
-    use serde_json::json;
-
-    /// コメントの行: JSON は type と text だけ、要約は文、結果の値はコメントを飛ばした順に当てる
-    #[test]
-    fn comment_rows() {
-        let mut c = TermRow::new("comment");
-        c.set("text", "image quality");
-        assert_eq!(
-            term_json(&c).unwrap(),
-            json!({"type": "comment", "text": "image quality"})
-        );
-        assert_eq!(summary(&c), "image quality");
-        let back = term_rows(&json!([{"type": "comment", "text": "x"}])).unwrap();
-        assert_eq!(back[0].get("text"), "x");
-        let mut q = TermRow::new("paraxial");
-        q.set("target", "50");
-        // target は要約に入れず、畳んでも列で出す
-        assert_eq!(summary(&q), "q efl");
-        {
-            use lensbench_gui_base::sheet::Sheet;
-            let mut terms = vec![q.clone()];
-            let mut sh = TermSheet {
-                terms: &mut terms,
-                new_ty: "",
-                npar: par_cols(),
-                vals: None,
-                fold: true,
-            };
-            assert_eq!(sh.cols(), 5);
-            assert_eq!(sh.header(2, None), "target");
-            assert_eq!(sh.cell(0, 2).text, "50");
-            sh.set(0, 2, "60").unwrap();
-            assert!(sh.set(0, 2, "x").is_err());
-            assert_eq!(sh.terms[0].get("target"), "60");
-            // 最後の空の行にタイプを書くとその項を足す
-            sh.add_row("ray").unwrap();
-            assert!(sh.add_row("nope").is_err());
-            assert_eq!(sh.terms.len(), 2);
-            assert_eq!(sh.terms[1].ty, "ray");
-        }
-        let mut p = OptSet::new();
-        p.terms = vec![c, q];
-        let params = p.params().unwrap();
-        let tv = |default: bool, value: f64| TermValue {
-            default,
-            value0: value,
-            value,
-            value_kind: "quantity".into(),
-            contrib0: 100.0,
-            contrib: 100.0,
-            rays: None,
-        };
-        let r = OptimizeView {
-            terms: vec![tv(true, 1.0), tv(false, 49.0)],
-            ..Default::default()
-        };
-        assert_eq!(
-            term_vals(&p, Some((&r, &params))),
-            vec![None, Some((49.0, 100.0))]
-        );
-        // 回した後に変えた行には出さない
-        p.terms[1].weight = "3".into();
-        assert_eq!(term_vals(&p, Some((&r, &params))), vec![None, None]);
+/// 評価関数の値・寄与の字（仮数 6 桁の指数）
+pub fn fmt_g(x: f64) -> String {
+    if x == 0.0 || !x.is_finite() {
+        return format!("{x}");
     }
-
-    #[test]
-    fn var_and_term_sheets_round_trip() {
-        let mut vars = vec![
-            VarRow {
-                name: "3.t".into(),
-                lo: "0.5".into(),
-                ..Default::default()
-            },
-            VarRow {
-                name: "5.r".into(),
-                hi: "1e3".into(),
-                configs: "1, 2".into(),
-                ..Default::default()
-            },
-        ];
-        let sys = crate::param_pick::Sys::default();
-        lensbench_gui_base::sheet::round_trip_check(&VarSheet {
-            vars: &mut vars,
-            rows: &[],
-            sys: &sys,
-            names: Vec::new(),
-            multi: true,
-        })
-        .unwrap();
-        let mut q = TermRow::new("paraxial");
-        q.set("target", "50.25");
-        let mut terms = vec![q, TermRow::new("ray")];
-        for fold in [false, true] {
-            lensbench_gui_base::sheet::round_trip_check(&TermSheet {
-                terms: &mut terms,
-                new_ty: "",
-                npar: par_cols(),
-                vals: None,
-                fold,
-            })
-            .unwrap();
-        }
-    }
+    format!("{x:.6e}")
 }

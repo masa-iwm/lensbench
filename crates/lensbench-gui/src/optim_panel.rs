@@ -10,17 +10,18 @@ use egui_plot::{Line, Plot};
 use serde_json::Value;
 
 use crate::json_view::fmt_num;
-use crate::param_pick::{self as pp, Set};
+use crate::param_pick as pp;
 use lensbench_gui_base::i18n::{n_, tr, trf};
 use lensbench_gui_kit::theme;
 use lensbench_gui_kit::widgets::{help, sheet::SheetState};
+use lensbench_gui_model::run_set::names::{self, Set};
 
 mod search;
-mod sheets;
 use crate::argform::DescUi;
 use lensbench_engine::session::views::{OptimizeView, TermValue};
+use lensbench_gui_model::run_set::opt::sheets::{fmt_g, par_cols, Cands, TermSheet, VarSheet};
 use lensbench_gui_model::run_set::opt::{
-    int_list, keys, pair, term_json, type_hint, KeyKind, OptSet, TermRow, VarRow, DESC, TERM_TYPES,
+    term_json, type_hint, OptSet, TermRow, VarRow, DESC, TERM_TYPES,
 };
 pub(crate) use search::{plan_glass, result_glass_configs, result_resets, GlassApply};
 
@@ -62,34 +63,6 @@ pub(crate) struct OptSheets {
     pub terms: TermsState,
 }
 
-/// 変数の候補（面の表の行・玉と群）
-pub(crate) struct Cands<'a> {
-    /// 組合せの系（面の値は t・r・k だけ組合せに当てられる）
-    pub combo: bool,
-    /// 名前の欄の補完の候補
-    pub sys: std::rc::Rc<crate::param_pick::Sys>,
-    /// 面の表の行（変数の今の値を出す）
-    pub rows: &'a [crate::lens_data::Row],
-    /// 玉・群の面の範囲・形（公差のレンズと群の表に並べる）
-    pub ld_units: &'a [crate::lens_data::Unit],
-}
-
-/// 変数の今の値（面の値 `<面>.<t|r|c|k>` だけ。玉・群・ほかは None）
-pub(crate) fn var_value(rows: &[crate::lens_data::Row], name: &str) -> Option<f64> {
-    let (j, f) = name.trim().split_once('.')?;
-    let r = rows.get(j.parse::<usize>().ok()?)?;
-    Some(match f {
-        "t" => r.t,
-        "r" => r.r,
-        // 平面は r = ∞（0 で持つ行も平面）
-        "c" if r.r == 0.0 => 0.0,
-        "c" => 1.0 / r.r,
-        "k" => r.k,
-        _ => return None,
-    })
-    .filter(|x| x.is_finite() || f == "r")
-}
-
 /// 右の設定の欄（既定の評価関数、反復、大域の探索とガラスの置き換え）
 pub(crate) fn settings(ui: &mut Ui, p: &mut OptSet) {
     section(ui, "opt_merit_sec", tr("Merit function"), |ui| {
@@ -111,13 +84,6 @@ pub(crate) fn section(ui: &mut Ui, id: &str, title: &str, f: impl FnOnce(&mut Ui
         .id_salt(id)
         .default_open(true)
         .show(ui, f);
-}
-
-fn fmt_g(x: f64) -> String {
-    if x == 0.0 || !x.is_finite() {
-        return format!("{x}");
-    }
-    format!("{x:.6e}")
 }
 
 /// 変数の表。上の 1 行に head（表の頭）と足す欄を並べ、note は「?」に足す説明
@@ -170,11 +136,11 @@ pub(crate) fn vars_ui(
     });
     if !p.vars.is_empty() {
         let multi = p.val("configs").as_array().is_some_and(|a| !a.is_empty());
-        let mut vs = sheets::VarSheet {
+        let mut vs = VarSheet {
             vars: &mut p.vars,
             rows: c.rows,
             sys: &c.sys,
-            names: pp::names(&c.sys, set),
+            names: names::names(&c.sys, set),
             multi,
         };
         lensbench_gui_kit::widgets::sheet::show(ui, "opt_vars", st, &mut vs);
@@ -254,10 +220,10 @@ pub(crate) fn terms_ui(
         help::mark(ui, tr("About the merit function terms"), &text);
     });
     if !terms.is_empty() {
-        let mut ts = sheets::TermSheet {
+        let mut ts = TermSheet {
             terms,
             new_ty: new_term.as_str(),
-            npar: sheets::par_cols(),
+            npar: par_cols(),
             vals,
             fold: st.fold,
         };

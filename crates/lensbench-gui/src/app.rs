@@ -518,7 +518,7 @@ impl Core {
             }
         }
         if let Ok(p) = self.d.p.tol.spec() {
-            if p != crate::tol_panel::TolPanel::default()
+            if p != lensbench_gui_model::run_set::tol::TolSet::default()
                 .spec()
                 .unwrap_or(Value::Null)
             {
@@ -646,7 +646,7 @@ impl Core {
 
     /// パラメータの名前の欄の補完・階層選択の候補（面・玉・群・波長の数）
     /// 変数名の補完の候補を作る系の面・玉・群（6 つのパネルが毎フレーム呼ぶので rev ごとに 1 回だけ作る）
-    fn param_sys(&self) -> std::rc::Rc<crate::param_pick::Sys> {
+    fn param_sys(&self) -> std::rc::Rc<lensbench_gui_model::run_set::names::Sys> {
         if let Some((r, s)) = &*self.d.param_sys_cache.borrow() {
             if *r == self.d.rev {
                 return s.clone();

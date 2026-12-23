@@ -6,6 +6,7 @@ use crate::{optim_panel as op, swap_panel as sp, thermal_panel as hp, tol_panel 
 use crate::{run_data::RunResult, zoom_panel as zp};
 use lensbench_docedit::runs::{plan_text, RunState, RunTable};
 use lensbench_gui_kit::widgets::menu;
+use lensbench_gui_model::run_set::{opt::sheets::Cands, swap::doc::doc_project};
 
 /// 種類を選ぶ欄。替えたら新しい種類
 fn kind_combo(
@@ -146,7 +147,7 @@ impl Core {
         };
         let running = self.d.p.runs.running(k).is_some();
         let sys = self.param_sys();
-        let cands = op::Cands {
+        let cands = Cands {
             // 補償子は系の中で動かすだけ（文書に当てない）ので、公差では面の値の種類を絞らない
             combo: k == RunKind::Optimize,
             sys: sys.clone(),
@@ -154,7 +155,7 @@ impl Core {
             ld_units: &self.d.sys.ld_units,
         };
         let swap_cands = (k == RunKind::Swap && t == RunTable::Variables).then(|| {
-            let mut c = sp::doc_project(self.d.doc.truth_ref()).1;
+            let mut c = doc_project(self.d.doc.truth_ref()).1;
             c.sys = sys.clone();
             c
         });
@@ -166,7 +167,7 @@ impl Core {
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 ui.add_enabled_ui(!running, |ui| match (t, k) {
-                    (RunTable::Tolerances, _) => tp::tables(ui, &mut p.tol, &cands),
+                    (RunTable::Tolerances, _) => tp::tables(ui, &mut p.tol, &mut p.run_sheets.tol, &cands),
                     (RunTable::Variables, RunKind::Swap) => {
                         ui.horizontal(&mut head);
                         if let Some(c) = &swap_cands {
@@ -179,7 +180,7 @@ impl Core {
                     }
                     (RunTable::Variables, RunKind::Tolerance) => {
                         let note = tr("For each trial, compensators are re-fitted on the merit function (focus gap, group shift, etc.).");
-                        op::vars_ui(ui, &mut p.tol.opt, &mut p.run_sheets.tol_opt.vars, &cands, Some(note), &mut head);
+                        op::vars_ui(ui, &mut p.tol.opt, &mut p.run_sheets.tol.opt.vars, &cands, Some(note), &mut head);
                     }
                     (RunTable::Variables, _) => {
                         op::vars_ui(ui, &mut p.opt, &mut p.run_sheets.opt.vars, &cands, None, &mut head);
@@ -189,7 +190,7 @@ impl Core {
                     }
                     (RunTable::Merit, RunKind::Tolerance) => {
                         let o = &mut p.tol.opt;
-                        let st = &mut p.run_sheets.tol_opt.terms;
+                        let st = &mut p.run_sheets.tol.opt.terms;
                         op::terms_ui(ui, "tol", &mut o.terms, &mut o.new_term, st, None, &mut head);
                     }
                     (RunTable::Merit, _) => {

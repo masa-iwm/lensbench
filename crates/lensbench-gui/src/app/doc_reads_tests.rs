@@ -153,7 +153,7 @@ fn test_documents_match_the_expected_documents() {
 fn swap_project_matches_the_expected_values() {
     let mut ex = crate::expect::Expect::new("doc_reads_swap");
     for (name, d) in docs() {
-        let (p1, c1) = crate::swap_panel::doc_project(d.truth_ref());
+        let (p1, c1) = lensbench_gui_model::run_set::swap::doc::doc_project(d.truth_ref());
         let got = format!(
             "{p1:?} {:?} {:?} {:?} {:?}",
             c1.blocks, c1.gaps, c1.base, c1.states
@@ -170,7 +170,7 @@ fn variable_names_match_the_expected_values() {
         let t = d.truth_ref();
         let view = d.view();
         // 経路の要素の後の空気の名前
-        let airs = super::var_sys::air_names(t, &view.rows);
+        let airs = lensbench_gui_model::run_set::doc_vars::air_names(t, &view.rows);
         ex.line(
             format_args!("{} airs", short(&name)),
             crate::expect::digest(&format!("{airs:?}")),
@@ -178,7 +178,7 @@ fn variable_names_match_the_expected_values() {
         // 動かせる要素と群（文書のブロックの id を全部 units に。要素でないものは候補に出ない）
         let v = serde_json::to_value(t).unwrap();
         let units: Vec<String> = lensbench_project::refs::ids(&v).into_iter().collect();
-        let moves = super::var_sys::doc_moves(t, view.groups(), &units);
+        let moves = lensbench_gui_model::run_set::doc_vars::doc_moves(t, view.groups(), &units);
         ex.line(
             format_args!("{} moves", short(&name)),
             crate::expect::digest(&format!("{moves:?}")),

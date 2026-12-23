@@ -124,7 +124,7 @@ fn flow_run_settings_do_not_fold() {
     }
     // メーカーごとの表は横に送るほど広い。それでもほかの行は見えている幅に収まる（表の見出しは小さい字なので見ない）
     p.tol.set.insert("catalog".into(), "true".into());
-    p.tol.catalog_tols = vec![crate::tol_catalog::VendorTol::default()];
+    p.tol.catalog_tols = vec![lensbench_gui_model::run_set::tol::catalog::VendorTol::default()];
     // 変えた欄には戻す印も付く
     for (k, v) in [("reference", "chief"), ("wedge_face", "back")] {
         p.tol.set.insert(k.into(), v.into());

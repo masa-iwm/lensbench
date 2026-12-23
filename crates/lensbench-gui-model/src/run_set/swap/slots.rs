@@ -91,7 +91,7 @@ pub fn slot_rows(v: &Value) -> Vec<SlotRow> {
 }
 
 /// 候補の型番の欄（「メーカー:型番, …」）を spec の parts に
-pub fn parts_json(t: &str, block: &str) -> Result<Vec<Value>, String> {
+pub(super) fn parts_json(t: &str, block: &str) -> Result<Vec<Value>, String> {
     t.split(',')
         .map(str::trim)
         .filter(|x| !x.is_empty())

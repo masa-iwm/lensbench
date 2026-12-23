@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 /// 設定の欄は書いたままの字で持つ（Web 版の別の窓との写しは serde で）
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ThermalSet {
     /// 足す構成の温度 [°C]（コンマ区切り）

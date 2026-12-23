@@ -1,5 +1,7 @@
 //! ズーム軌跡の設定。持つ形はプロジェクトの `design.zoom` と同じ（[`ZoomSaved`]）
 
+pub mod sheets;
+
 use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_project::ZoomSaved;
 use serde_json::Value;

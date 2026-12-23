@@ -7,12 +7,15 @@ use std::collections::BTreeMap;
 
 use super::opt::{term_rows, terms_json, text_of, TermRow};
 
+pub mod doc;
 mod fields;
 mod insert;
+pub mod sheets;
 mod slots;
 pub use fields::{DESC, FIELDS, METHODS};
 pub use insert::insert_row_ops;
-pub use slots::{parts_json, slot_rows, slots_json, SlotRow};
+use slots::parts_json;
+pub use slots::{slot_rows, slots_json, SlotRow};
 
 /// 1 つの出発点（変数の名前 → 初期値。書かない変数はプロジェクトの値）
 pub type Start = BTreeMap<String, f64>;
@@ -27,7 +30,7 @@ pub struct VarRow {
 }
 
 /// 設定は serde で往復する（Web 版の別の窓との写し）。走り・結果・入れた組は写さない
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct SwapSet {
     pub slots: Vec<SlotRow>,
@@ -67,7 +70,7 @@ impl Default for SwapSet {
 }
 
 /// 数の欄の文字列（整数の値は小数点なし）
-pub fn num_text(v: &Value) -> String {
+fn num_text(v: &Value) -> String {
     match v.as_f64() {
         Some(x) if x.fract() == 0.0 && x.abs() < 1e15 => format!("{}", x as i64),
         Some(x) => x.to_string(),

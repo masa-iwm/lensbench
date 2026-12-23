@@ -3,6 +3,7 @@
 use super::menus::detach_label;
 use super::*;
 use lensbench_gui_model::menu::palette;
+use lensbench_gui_model::run_set::names::{names, Set};
 
 impl App {
     /// パレットの行
@@ -11,7 +12,7 @@ impl App {
         let lenses = &self.c.browser.list.lenses;
         let parts = lenses.iter().map(|r| (r.vendor.as_str(), r.part.as_str()));
         self.found.look_up(&q, self.c.d.rev, parts, || {
-            let all = crate::param_pick::names(&self.c.param_sys(), crate::param_pick::Set::Any);
+            let all = names(&self.c.param_sys(), Set::Any);
             all.into_iter().map(|x| x.0).collect()
         });
         let own = self.pane_items();

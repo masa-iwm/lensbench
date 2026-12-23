@@ -190,8 +190,9 @@ let p = psf::psf(&sys, FieldSel::Index(0), Waves::All, PsfOpts::default())?;
 カタログは、serve の `lenses`・`glasses` の答えを行に読み（`parse_lenses`・`parse_glasses`）、絞り込み・並べ替え・選んだ行を `List` が持つ。文書に足す・
 差し替えるのは `Target`（文書と、選んでいる物・足す所）で、編集 `CatEdit` を返す。未完の品を補う欄と保存する値は `catalog::fill` の `Draft`、
 検出器・光源の欄と状態の表が選ぶカメラ・光源は `Devices`。
-実行の設定は `run_set` の `OptSet`・`SwapSet`・`ThermalSet` と `lensbench_project::ZoomSaved` が値を持ち、serve の params と行き来する。設定の欄は、計算の設定の型の
-スキーマと `Desc`（欄の並びと短い名前）から作る。表の選択と書き換え中の字は画面の側が別に持つ。
+実行の設定は `run_set` の `OptSet`・`SwapSet`・`TolSet`・`ThermalSet` と `lensbench_project::ZoomSaved` が値を持ち、serve の params と行き来する。設定の欄は、計算の設定の型の
+スキーマと `Desc`（欄の並びと短い名前）から作る。表（変数・メリットファンクションの項・差し替えるレンズ・出発点・状態・公差）は
+設定を借りる `Sheet` で、`run_set::names` がパラメータの名前の候補と説明を作る。表の選択と書き換え中の字は画面の側が別に持つ。
 面の表の値の型は `lensbench_project::surface_view`（serve の `surface` の答え）、注意の型は `lensbench_project::notices`（`notices` の答え）。
 
 操作で書けない形は、lensbench-docedit が理由のエラーを返す（黙って文書を書き換えない）。外のプログラムから編集するときは、画面の層を

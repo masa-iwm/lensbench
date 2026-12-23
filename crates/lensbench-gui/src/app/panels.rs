@@ -19,8 +19,7 @@ pub(super) struct Panels {
 #[derive(Default)]
 pub(super) struct RunSheets {
     pub(super) opt: crate::optim_panel::OptSheets,
-    /// 公差の補償子・評価関数の表
-    pub(super) tol_opt: crate::optim_panel::OptSheets,
+    pub(super) tol: crate::tol_panel::TolSheets,
     pub(super) swap: crate::swap_panel::SwapSheets,
     pub(super) zoom: crate::zoom_panel::ZoomSheets,
     pub(super) thermal: crate::thermal_panel::ThermalSheets,
@@ -52,9 +51,11 @@ pub(super) struct DocPanels {
     /// 差し替え探索の設定
     pub(super) swap: lensbench_gui_model::run_set::swap::SwapSet,
     /// モンテカルロ公差の設定
-    pub(super) tol: crate::tol_panel::TolPanel,
+    pub(super) tol: lensbench_gui_model::run_set::tol::TolSet,
     /// ズームの設定
     pub(super) zoom: lensbench_project::ZoomSaved,
+    /// 公差の結果の図の見方
+    pub(super) tol_view: crate::tol_panel::TolView,
     /// 熱の構成の設定
     pub(super) thermal: lensbench_gui_model::run_set::thermal::ThermalSet,
     /// 実行の設定と結果の表の選択
@@ -110,6 +111,7 @@ impl Default for DocPanels {
             zoom: Default::default(),
             thermal: Default::default(),
             run_sheets: Default::default(),
+            tol_view: Default::default(),
             ana: Default::default(),
             run_kind: RunKind::Optimize,
             run_size: Default::default(),
@@ -145,7 +147,7 @@ impl DocPanels {
             }
             RunKind::Tolerance => {
                 self.tol.set_spec(v)?;
-                st.tol_opt = Default::default();
+                st.tol = Default::default();
             }
             RunKind::Zoom => {
                 self.zoom = serde_json::from_value(v.clone()).map_err(|e| e.to_string())?;
