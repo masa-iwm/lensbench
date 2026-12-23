@@ -38,7 +38,7 @@ pub(crate) use filter::{filter_glasses, filter_lenses};
 
 use crate::draw_egui as de;
 use crate::json_view::fmt_num;
-use lensbench_gui_base::i18n::{n_, tr, trf};
+use lensbench_gui_base::i18n::{tr, trf};
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct GlassRow {

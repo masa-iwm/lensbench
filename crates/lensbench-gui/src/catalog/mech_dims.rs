@@ -66,7 +66,7 @@ fn body(ui: &mut Ui, m: &mut MechPlacement) -> bool {
     // 結果は部品を選んでいる間だけ新しくなる（選ぶのをやめても前の値が残る）ので、選んでいる部品の欄にだけ出す
     let selected = crate::combo::mech::selected(ui.ctx()).as_deref() == Some(m.name.as_str());
     if let Some(v) = crate::combo::mech::check(ui.ctx()).filter(|_| selected) {
-        for t in crate::combo::mech::fit_lines(&m.name, &v) {
+        for t in lensbench_gui_model::mech::fit_lines(&m.name, &v) {
             ui.label(RichText::new(t).small());
         }
     }

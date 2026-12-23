@@ -93,7 +93,7 @@ pub(crate) fn mech_ui(
         change_ui(ui, m, lenses, held);
     });
     if let Ok(it) = &found {
-        let info = RichText::new(crate::combo::mech::mech_info(it)).weak();
+        let info = RichText::new(lensbench_gui_model::mech::info(it)).weak();
         ui.add(egui::Label::new(info).wrap());
     }
     section(ui, "place", tr("Placement"), true, |ui| {
@@ -323,7 +323,7 @@ pub(super) fn candidates(
                 continue;
             }
             let raw = serde_json::to_value(it).unwrap_or_default();
-            let info = crate::combo::mech::mech_info(it);
+            let info = lensbench_gui_model::mech::info(it);
             out.push((
                 m.vendor().to_string(),
                 m.catalog().to_string(),

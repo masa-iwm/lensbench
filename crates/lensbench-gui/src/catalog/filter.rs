@@ -1,29 +1,7 @@
 //! カタログの一覧の絞り込み（品・ガラス）。catalog.rs から分けた
 
 use super::*;
-
-/// 品の種類の選択肢（serve の `category`、表示名）
-pub(crate) const CATEGORIES: &[(&str, &str)] = &[
-    ("lens", n_("Lenses")),
-    ("mirror", n_("Mirror")),
-    ("splitter", "BS"),
-    ("polarizer", n_("Polarizer")),
-    ("waveplate", n_("Waveplate")),
-    ("window", n_("Window")),
-    ("filter", n_("Filter")),
-    ("prism", n_("Prism")),
-    ("camera", n_("Camera")),
-    ("source", n_("Light source")),
-    ("stage", n_("Stage")),
-    ("tube", n_("Tube")),
-    ("cage_plate", n_("Cage plate")),
-    ("mount", n_("Mount")),
-    ("rod", n_("Rod")),
-    ("spacer", n_("Spacer")),
-    ("retaining_ring", n_("Retaining ring")),
-    ("adapter", n_("Adapter")),
-    ("other", n_("Other")),
-];
+pub(crate) use lensbench_gui_model::catalog::CATEGORIES;
 
 /// 品の検索の対象の文字列（メーカー・品番・ガラス・説明・タグ・仕様を小文字で 1 本に）
 fn lens_search_text(r: &LensRow) -> String {

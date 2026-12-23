@@ -537,7 +537,7 @@ fn dim_edit(ui: &mut Ui, resp: &egui::Response, combo: Win, view: &mut View, dim
 fn card_lines(ctx: &egui::Context, m: &super::mech::MechPlacement) -> Vec<String> {
     let mut v = super::mech::card(m);
     if let Some(c) = super::mech::check(ctx) {
-        v.extend(super::mech::check_lines(&m.name, &c));
+        v.extend(lensbench_gui_model::mech::check_lines(&m.name, &c));
     }
     v
 }

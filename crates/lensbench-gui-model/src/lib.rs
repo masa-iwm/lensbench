@@ -6,6 +6,11 @@
 //!
 //! - レンズデータの表（[`lens_data`]）
 //! - 状態の表（[`state_table`]）
+//! - 右の設定の面の詳細（[`surf_fields`]）・機構部品（[`mech`]）
+//! - カタログの品（[`catalog`]）
 
+pub mod catalog;
 pub mod lens_data;
+pub mod mech;
 pub mod state_table;
+pub mod surf_fields;

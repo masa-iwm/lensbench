@@ -22,7 +22,7 @@ fn selected_part_card_shows_mech_vignetting() {
     settle(&mut h);
     settle(&mut h);
     let v = crate::combo::mech::check(&ctx).expect("put");
-    let lines = crate::combo::mech::check_lines("cage", &v);
+    let lines = lensbench_gui_model::mech::check_lines("cage", &v);
     // 視野 3（20°）は通らず、cage が最初に切るのは 70.3 %（tube と合わせて切るのは 91.5 %）
     assert!(
         lines.iter().any(|l| l == "⚠ 3, 1: 0.0 / 70.3 (91.5)"),
@@ -32,48 +32,18 @@ fn selected_part_card_shows_mech_vignetting() {
         lines.iter().any(|l| l == "1, 1: 100.0 / 0.0 (0.0)"),
         "{lines:?}"
     );
-    let tube = crate::combo::mech::check_lines("tube", &v);
+    let tube = lensbench_gui_model::mech::check_lines("tube", &v);
     assert!(
         tube.iter().any(|l| l == "⚠ 3, 1: 0.0 / 29.7 (29.7)"),
         "{tube:?}"
     );
     assert_eq!(
-        crate::combo::mech::check_lines("other", &v),
+        lensbench_gui_model::mech::check_lines("other", &v),
         Vec::<String>::new()
     );
     // 同じ系では頼み直さない
     let gen = h.state().c.d.sys.mech_check.as_ref().unwrap().0;
     assert_eq!(gen, h.state().c.d.sys_gen);
-}
-
-/// 計算中・誤りの札の行
-#[test]
-fn mech_card_lines_while_computing_and_on_error() {
-    let _g = serial();
-    i18n::set(i18n::Lang::En);
-    assert_eq!(
-        crate::combo::mech::check_lines("cage", &serde_json::Value::Null),
-        ["Mechanical vignetting: computing…"]
-    );
-    assert_eq!(
-        crate::combo::mech::check_lines("cage", &json!({ "error": "no mechanical parts" })),
-        ["Mechanical vignetting: no mechanical parts"]
-    );
-    // 収まりの注意はその部品（part か other）の分だけ。誤りは ⚠
-    let v = json!({
-        "parts": [{ "name": "cage" }],
-        "results": [],
-        "fit": [
-            { "part": "cage", "other": null, "error": true, "message": "cage: held element protrudes" },
-            { "part": "tube", "other": "cage", "error": false, "message": "tube and cage overlap" },
-            { "part": "tube", "other": null, "error": false, "message": "tube only" },
-        ],
-    });
-    let lines = crate::combo::mech::check_lines("cage", &v);
-    assert_eq!(
-        &lines[1..],
-        ["⚠ cage: held element protrudes", "tube and cage overlap"]
-    );
 }
 
 /// 見本 P24（間隔環で空気 d を決める）を開くと、組合せの部品は空気 d の間隔環のままで、置く所の一覧に空気 d が出る。

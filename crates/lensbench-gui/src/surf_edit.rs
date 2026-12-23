@@ -6,60 +6,20 @@
 //! 開口（種類と数）・面の前後の傾き偏心（5 つの数と順序）の専用の欄と、面タイプの形のデータ（Zernike・Grid Sag・Binary 2・
 //! Cylinder Fresnel・GRIN・利用者定義の面）を JSON で。
 //! 値は serve の `surface_data` で読み、「全項目（JSON）」では面のデータをそのまま書き換えられる。書き換えは [`Act`] で GUI に返す。
+//!
+//! どの欄を出すかと値の読み書きは [`lensbench_gui_model::surf_fields`]、ここは描きだけ。
 
 use std::collections::HashMap;
 
 use egui::{RichText, Ui};
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value};
 
 use crate::lens_data::Act;
 use crate::state_table::mark;
-use lensbench_gui_base::i18n::{n_, tr, trf};
-use lensbench_gui_base::text::edit_num;
+use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_gui_kit::theme;
 use lensbench_gui_kit::widgets::fields::{check, row, row_marked, section};
-
-/// 面データの typ（serde の名前）と .zmx の名前
-const TYP_NAMES: &[(&str, &str)] = &[
-    ("Standard", "STANDARD"),
-    ("EvenAsph", "EVENASPH"),
-    ("CoordBrk", "COORDBRK"),
-    ("Jones", "JONESMAT"),
-    ("Paraxial", "PARAXIAL"),
-    ("Toroidal", "TOROIDAL"),
-    ("ZernikeStd", "SZERNSAG"),
-    ("ZernikeFringe", "FZERNSAG"),
-    ("GridSag", "GRID_SAG"),
-    ("Fresnel", "FRESNELS"),
-    ("CylFresnel", "CFRESNEL"),
-    ("Binary2", "BINARY_2"),
-    ("OddAsph", "ODDASPHE"),
-    ("TiltSurf", "TILTSURF"),
-    ("Irregular", "IRREGULA"),
-    ("Gradium", "GRINSUR8"),
-    ("Gradient9", "GRINSUR9"),
-    ("Gradient5", "GRINSUR5"),
-    ("User", "USER"),
-];
-
-/// 面データの typ を .zmx の名前に
-pub(crate) fn zmx_type(typ: &str) -> &'static str {
-    TYP_NAMES
-        .iter()
-        .find(|x| x.0 == typ)
-        .map(|x| x.1)
-        .unwrap_or("STANDARD")
-}
-
-/// JSON で書き換える面のデータの項目（名前、表示名）
-const JSON_ITEMS: &[(&str, &str)] = &[
-    ("zern", n_("Zernike terms")),
-    ("grid", n_("Grid Sag grid")),
-    ("bin2", n_("Binary 2 phase")),
-    ("cylf", "Cylinder Fresnel"),
-    ("grin", n_("Gradient index (GRIN)")),
-    ("user", n_("User-defined surface")),
-];
+use lensbench_gui_model::surf_fields::{self as sf, After, Bire, TextKind, Tilt};
 
 /// 面の設定の状態
 #[derive(Debug, Clone, Default)]
@@ -89,99 +49,19 @@ impl Inspector {
     }
 }
 
-/// 開口の種類（serde の名前、表示名、数の欄の名前）
-const AP_KINDS: &[(&str, &str, &[&str])] = &[
-    ("None", n_("None"), &[]),
-    (
-        "Circular",
-        n_("Circular aperture"),
-        &["min", "max", "dx", "dy", "hdx", "hdy"],
-    ),
-    (
-        "Obsc",
-        n_("Circular obscuration"),
-        &["min", "max", "dx", "dy"],
-    ),
-    ("Rect", n_("Rectangular"), &["hx", "hy", "dx", "dy"]),
-    ("Ellipse", n_("Elliptical"), &["hx", "hy", "dx", "dy"]),
-    ("Spider", n_("Spider"), &["width", "arms", "dx", "dy"]),
-    ("Floating", n_("Floating"), &["semi"]),
-];
-
-/// 開口の数の欄の表示名
-fn ap_field_label(k: &str) -> &'static str {
-    match k {
-        "min" => n_("Min radius"),
-        "max" => n_("Max radius"),
-        "dx" => n_("Decenter x"),
-        "dy" => n_("Decenter y"),
-        "hdx" => n_("Hole decenter x"),
-        "hdy" => n_("Hole decenter y"),
-        "hx" => n_("Half width x"),
-        "hy" => n_("Half width y"),
-        "width" => n_("Arm width"),
-        "arms" => n_("Arms"),
-        _ => n_("Semi-diameter"),
-    }
-}
-
-/// 開口の値（"None" か {種類: {欄: 値}}）の種類と欄の値
-fn ap_parts(v: &Value) -> (&'static str, Map<String, Value>) {
-    for (k, _, _) in AP_KINDS {
-        if v.as_str() == Some(k) {
-            return (k, Map::new());
-        }
-        if let Some(Value::Object(o)) = v.get(*k) {
-            return (k, o.clone());
-        }
-    }
-    ("None", Map::new())
-}
-
-/// 種類 kind の開口の値。欄は vals、無い欄は種類を替える前の値 semi（半径・半幅）か 0
-pub(crate) fn ap_value(kind: &str, vals: &Map<String, Value>, semi: f64) -> Value {
-    let Some((_, _, keys)) = AP_KINDS.iter().find(|a| a.0 == kind) else {
-        return json!("None");
-    };
-    if keys.is_empty() {
-        return json!(kind);
-    }
-    let mut o = Map::new();
-    for k in *keys {
-        let def = match *k {
-            "max" | "hx" | "hy" | "semi" => semi,
-            "arms" => 4.0,
-            "width" => semi / 10.0,
-            _ => 0.0,
-        };
-        let x = vals.get(*k).and_then(Value::as_f64).unwrap_or(def);
-        o.insert(
-            k.to_string(),
-            if *k == "arms" {
-                json!(x.max(1.0).round() as u64)
-            } else {
-                json!(x)
-            },
-        );
-    }
-    json!({ kind: o })
-}
-
-/// 開口の欄（種類と数）。変えたら新しい開口の値。semi は面の半直径（種類を替えたときの既定）
-fn ap_ui(ui: &mut Ui, dj: usize, cur: &Value, semi: f64) -> Option<Value> {
-    let (kind, mut vals) = ap_parts(cur);
+/// 開口の欄（種類と数）。変えたら新しい開口の値。d は面のデータ
+fn ap_ui(ui: &mut Ui, dj: usize, d: &Value) -> Option<Value> {
+    let mut cur = d["ap"].clone();
+    let kind = sf::ap_parts(&cur).0;
     let mut k = kind;
     let mut changed = false;
     let mark = |ui: &mut Ui| mark::face(ui, "aperture");
     row_marked(ui, tr("Aperture type"), "", mark, |ui, _| {
         egui::ComboBox::from_id_salt(("ap_kind", dj))
-            .selected_text(tr(AP_KINDS
-                .iter()
-                .find(|a| a.0 == k)
-                .map_or("None", |a| a.1)))
+            .selected_text(sf::ap_kind_label(k))
             .show_ui(ui, |ui| {
-                for (name, label, _) in AP_KINDS {
-                    ui.selectable_value(&mut k, name, tr(label));
+                for (name, _, _) in sf::AP_KINDS {
+                    ui.selectable_value(&mut k, name, sf::ap_kind_label(name));
                 }
             })
             .response
@@ -189,22 +69,17 @@ fn ap_ui(ui: &mut Ui, dj: usize, cur: &Value, semi: f64) -> Option<Value> {
     });
     if k != kind {
         changed = true;
-        // 前の種類の大きさを引き継ぐ（円の最大半径 ↔ 半幅）
-        let size = ["max", "hx", "semi"]
-            .iter()
-            .find_map(|x| vals.get(*x).and_then(Value::as_f64));
-        vals = ap_parts(&ap_value(k, &Map::new(), size.unwrap_or(semi))).1;
+        cur = sf::ap_changed(d, k);
     }
-    let keys = AP_KINDS.iter().find(|a| a.0 == k).map_or(&[][..], |a| a.2);
-    for key in keys {
+    let vals = sf::ap_parts(&cur).1;
+    for key in sf::ap_keys(k) {
         let mut x = vals.get(*key).and_then(Value::as_f64).unwrap_or(0.0);
-        let r = num_row(ui, tr(ap_field_label(key)), None, &mut x, "");
-        if r.changed() {
-            vals.insert(key.to_string(), json!(x));
+        if num_row(ui, sf::ap_field_label(key), None, &mut x, "").changed() {
+            cur = sf::ap_with(&cur, key, x);
             changed = true;
         }
     }
-    changed.then(|| ap_value(k, &vals, semi))
+    changed.then_some(cur)
 }
 
 /// 数の欄 1 行（読み上げの名前 full は、無ければ欄の名前）
@@ -219,127 +94,88 @@ fn num_row(ui: &mut Ui, name: &str, full: Option<&str>, x: &mut f64, unit: &str)
     })
 }
 
-/// 傾き偏心の値 {"d": [dx, dy, tx, ty, tz], "order": 0|1}
-pub(crate) fn tilt_value(d: [f64; 5], order: u8) -> Value {
-    json!({ "d": d, "order": order })
-}
-
-/// 傾き偏心の 5 つの数と順序の欄（id_salt で区別）。変えたら新しい値
-fn tilt_fields(ui: &mut Ui, salt: (&'static str, usize), cur: &Value) -> Option<([f64; 5], u8)> {
-    let mut d: [f64; 5] = std::array::from_fn(|i| cur["d"][i].as_f64().unwrap_or(0.0));
-    let mut order = cur["order"].as_u64().unwrap_or(0) as u8;
+/// 傾き偏心の 5 つの数と順序の欄（salt で区別）。変えたら新しい値
+fn tilt_fields(ui: &mut Ui, salt: (&'static str, usize), mut t: Tilt) -> Option<Tilt> {
+    let was = t.order;
     let mut changed = false;
-    for (i, n) in ["dx", "dy", "tx", "ty", "tz"].iter().enumerate() {
+    for (i, n) in sf::TILT_NAMES.iter().enumerate() {
         let full = format!("{} {n}", tr(salt.0));
         let unit = if i < 2 { " mm" } else { "°" };
-        changed |= num_row(ui, n, Some(&full), &mut d[i], unit).changed();
+        changed |= num_row(ui, n, Some(&full), &mut t.d[i], unit).changed();
     }
-    let was = order;
     row(ui, tr("Tilt order"), |ui, _| {
-        let label = |o: u8| {
-            if o == 0 {
-                tr("Decenter, then tilt")
-            } else {
-                tr("Tilt, then decenter")
-            }
-        };
+        let labels = sf::tilt_orders();
         egui::ComboBox::from_id_salt((salt.0, salt.1, "order"))
-            .selected_text(label(order))
+            .selected_text(labels[usize::from(t.order != 0)])
             .show_ui(ui, |ui| {
-                for o in [0, 1] {
-                    ui.selectable_value(&mut order, o, label(o));
+                for (o, label) in (0u8..).zip(labels) {
+                    ui.selectable_value(&mut t.order, o, label);
                 }
             })
             .response
             .accessible_name(format!("{} {}", tr(salt.0), tr("Tilt order")));
     });
-    (changed || order != was).then_some((d, order))
+    (changed || t.order != was).then_some(t)
 }
 
 /// 面の前の傾き偏心の欄（無し・有り）。変えたら新しい before の値（無しは null）
-fn before_ui(ui: &mut Ui, dj: usize, cur: &Value) -> Option<Value> {
-    let mut on = cur.is_object();
+fn before_ui(ui: &mut Ui, dj: usize, d: &Value) -> Option<Value> {
+    let cur = sf::before(d);
+    let mut on = cur.is_some();
     if check(ui, &mut on, tr("Tilt/decenter before the surface")).changed() {
-        return Some(if on {
-            tilt_value([0.0; 5], 0)
-        } else {
-            Value::Null
-        });
+        return Some(sf::before_value(on.then(Tilt::default)));
     }
-    let (d, o) = on.then(|| tilt_fields(ui, ("Tilt/decenter before", dj), cur))??;
-    Some(tilt_value(d, o))
+    let t = tilt_fields(ui, ("Tilt/decenter before", dj), cur?)?;
+    Some(sf::before_value(Some(t)))
 }
 
 /// 面の後の傾き偏心の欄（無し・前を戻す・値）。変えたら新しい after の値
-fn after_ui(ui: &mut Ui, dj: usize, cur: &Value) -> Option<Value> {
-    let kind = match cur {
-        Value::String(s) if s == "Reverse" => 1,
-        Value::Object(o) if o.contains_key("Tilt") => 2,
-        _ => 0,
-    };
-    let mut k = kind;
+fn after_ui(ui: &mut Ui, dj: usize, d: &Value) -> Option<Value> {
+    let cur = After::of(d);
+    let mut k = cur.index();
     row(ui, tr("After the surface"), |ui, _| {
-        for (i, l) in [tr("None"), tr("Reverse the before"), tr("Values")]
-            .iter()
-            .enumerate()
-        {
-            ui.selectable_value(&mut k, i, *l);
+        for (i, a) in After::ALL.iter().enumerate() {
+            ui.selectable_value(&mut k, i, a.label());
         }
     });
-    if k != kind {
-        return Some(match k {
-            1 => json!("Reverse"),
-            2 => json!({ "Tilt": tilt_value([0.0; 5], 0) }),
-            _ => json!("None"),
-        });
+    if k != cur.index() {
+        return Some(After::ALL[k].value());
     }
-    let (d, o) = (k == 2).then(|| tilt_fields(ui, ("Tilt/decenter after", dj), &cur["Tilt"]))??;
-    Some(json!({ "Tilt": tilt_value(d, o) }))
+    let After::Tilt(t) = cur else {
+        return None;
+    };
+    let t = tilt_fields(ui, ("Tilt/decenter after", dj), t)?;
+    Some(After::Tilt(t).value())
 }
 
-/// 複屈折材の板の欄（入口: mode・結晶軸、出口）。変えたら面のデータの bire の値（ne は材料「名前-E」から作り直す）
+/// 複屈折材の板の欄（入口: mode・結晶軸、出口）。変えたら面のデータの bire の値
 pub(crate) fn bire_ui(ui: &mut Ui, dj: usize, cur: &Value) -> Option<Value> {
-    let kind = match cur {
-        Value::String(s) if s == "Out" => 2,
-        Value::Object(o) if o.contains_key("In") => 1,
-        _ => 0,
-    };
-    let inn = &cur["In"];
-    let mut mode = inn["mode"].as_u64().unwrap_or(2);
-    let mut axis: [f64; 3] = std::array::from_fn(|i| inn["axis"][i].as_f64().unwrap_or(0.0));
-    if kind != 1 {
-        axis = [0.0, 1.0, 0.0];
-    }
-    let mut k = kind;
-    let mut out = None;
+    let was = Bire::of(cur);
+    let mut now = was;
     ui.vertical(|ui| {
+        let mut k = was.index();
         ui.horizontal(|ui| {
-            for (i, l) in [tr("Off"), tr("In"), tr("Out")].iter().enumerate() {
-                ui.selectable_value(&mut k, i, *l);
+            for (i, b) in Bire::ALL.iter().enumerate() {
+                ui.selectable_value(&mut k, i, b.label());
             }
         });
-        let mut changed = k != kind;
-        if k == 1 {
+        if k != was.index() {
+            now = Bire::ALL[k];
+        }
+        if let Bire::In { mode, axis } = &mut now {
             ui.horizontal_wrapped(|ui| {
                 ui.label(tr("Mode"));
-                for (m, l) in [
-                    (2, tr("Wave plate (2)")),
-                    (0, tr("Ordinary only (0)")),
-                    (3, tr("Extraordinary path, wave plate (3)")),
-                    (1, tr("Extraordinary only (1)")),
-                ] {
-                    changed |= ui.selectable_value(&mut mode, m, l).changed();
+                for (m, l) in sf::bire_modes() {
+                    ui.selectable_value(mode, m, l);
                 }
                 ui.label(tr("Crystal axis"));
                 for (i, a) in axis.iter_mut().enumerate() {
-                    changed |= ui
-                        .add(
-                            lensbench_gui_kit::widgets::Num::new(a)
-                                .max_decimals(6)
-                                .prefix(["x ", "y ", "z "][i]),
-                        )
-                        .accessible_name(format!("{} {}", tr("Crystal axis"), ["x", "y", "z"][i]))
-                        .changed();
+                    ui.add(
+                        lensbench_gui_kit::widgets::Num::new(a)
+                            .max_decimals(6)
+                            .prefix(["x ", "y ", "z "][i]),
+                    )
+                    .accessible_name(format!("{} {}", tr("Crystal axis"), ["x", "y", "z"][i]));
                 }
             });
             ui.label(
@@ -351,77 +187,8 @@ pub(crate) fn bire_ui(ui: &mut Ui, dj: usize, cur: &Value) -> Option<Value> {
                 .color(theme::weak_text(ui.visuals())),
             );
         }
-        if changed {
-            out = Some(match k {
-                1 => json!({ "In": { "mode": mode, "axis": axis } }),
-                2 => json!("Out"),
-                _ => Value::Null,
-            });
-        }
     });
-    out
-}
-
-fn nums_text(v: &Value) -> String {
-    v.as_array()
-        .map(|a| {
-            a.iter()
-                .map(|x| {
-                    lensbench_project::edit_ops::json_num(x)
-                        .map(edit_num)
-                        .unwrap_or_default()
-                })
-                .collect::<Vec<_>>()
-                .join(", ")
-        })
-        .unwrap_or_default()
-}
-
-/// 「1, 2.5, -3」を数の並びに
-pub(crate) fn parse_nums(s: &str) -> Result<Vec<f64>, String> {
-    s.split([',', ' ', ';'])
-        .filter(|x| !x.trim().is_empty())
-        .map(|x| {
-            x.trim()
-                .parse::<f64>()
-                .ok()
-                .filter(|v| v.is_finite())
-                .ok_or_else(|| trf("{} is not a number", &[&x.trim()]))
-        })
-        .collect()
-}
-
-/// 半径の光学濃度の表（[[半径 mm, OD], …]）を「r OD; r OD」の文字に（無ければ空）
-fn density_text(v: &Value) -> String {
-    v.as_array()
-        .map(|a| {
-            a.iter()
-                .map(|p| nums_text(p).replace(", ", " "))
-                .collect::<Vec<_>>()
-                .join("; ")
-        })
-        .unwrap_or_default()
-}
-
-/// 「r OD; r OD」の文字を半径の光学濃度の表に（空は表なし = null）。表の中身の確かめは系を組むとき
-pub(crate) fn parse_density(s: &str) -> Result<Value, String> {
-    let mut out = Vec::new();
-    for p in s.split(';').filter(|x| !x.trim().is_empty()) {
-        match parse_nums(p)?.as_slice() {
-            [r, od] => out.push(json!([r, od])),
-            _ => {
-                return Err(trf(
-                    "optical density: {} is not a pair of radius and OD",
-                    &[&p.trim()],
-                ))
-            }
-        }
-    }
-    Ok(if out.is_empty() {
-        Value::Null
-    } else {
-        Value::Array(out)
-    })
+    (now != was).then(|| now.value())
 }
 
 /// 入力欄（Enter・フォーカスを外したときに、今の値と違えば新しい文字を返す）
@@ -451,8 +218,6 @@ pub(crate) fn ui(ui: &mut Ui, st: &mut Inspector, j: usize, read_only: Option<St
         return acts;
     };
     let d = &v["data"];
-    let typ = d["typ"].as_str().unwrap_or("Standard");
-    let ztyp = zmx_type(typ);
     if let Some(why) = &read_only {
         ui.label(RichText::new(why).color(ui.visuals().warn_fg_color));
     }
@@ -463,81 +228,35 @@ pub(crate) fn ui(ui: &mut Ui, st: &mut Inspector, j: usize, read_only: Option<St
     let mut data = Map::new();
     let mut err: Option<String> = None;
     let bufs = &mut st.bufs;
-    // 非球面の係数は、表のパラメータの列に出ない面タイプだけ
-    let in_table = crate::lens_data::par_count(ztyp) > 0;
-    let asph_used = matches!(
-        typ,
-        "ZernikeStd" | "ZernikeFringe" | "GridSag" | "User" | "OddAsph" | "Irregular" | "TiltSurf"
-    );
-    let asph = !in_table && (asph_used || d["asph"].as_array().is_some_and(|a| !a.is_empty()));
     section(ui, "surf-shape", tr("Surface"), true, |ui| {
-        row(ui, tr("Type"), |ui, _| ui.label(ztyp));
-        if asph {
-            let name = tr("Asphere r², r⁴, …");
+        row(ui, tr("Type"), |ui, _| ui.label(sf::type_name(d)));
+        for f in sf::text_fields(d) {
+            let name = tr(f.name);
             let t = row(ui, name, |ui, _| {
-                text_field(ui, bufs, "asph", name, nums_text(&d["asph"]))
+                text_field(ui, bufs, f.key, name, f.text(&d[f.key]))
             });
-            match t.as_deref().map(parse_nums) {
-                Some(Ok(a)) => {
-                    fields.insert("asph".into(), json!(a));
-                }
+            match t.as_deref().map(|t| f.read(t)) {
+                Some(Ok(v)) => match f.act(dj, v) {
+                    Act::Fields { fields: m, .. } => fields.extend(m),
+                    Act::Data { data: m, .. } => data.extend(m),
+                    _ => {}
+                },
+                Some(Err(e)) if f.kind == TextKind::Json => err = Some(format!("{name}: {e}")),
                 Some(Err(e)) => err = Some(e),
                 None => {}
             }
         }
-        // 半径で変わる光学濃度（偏光追跡の透過）。空は表なし
-        let name = tr("Optical density (r mm OD; …)");
-        let t = row(ui, name, |ui, _| {
-            text_field(ui, bufs, "density", name, density_text(&d["density"]))
-        });
-        match t.as_deref().map(parse_density) {
-            Some(Ok(v)) => {
-                data.insert("density".into(), v);
-            }
-            Some(Err(e)) => err = Some(e),
-            None => {}
-        }
-        // JSON の項目（値のあるものと、その面タイプで使うもの）
-        for (key, name) in JSON_ITEMS {
-            let used = match *key {
-                "zern" => matches!(typ, "ZernikeStd" | "ZernikeFringe"),
-                "grid" => typ == "GridSag",
-                "bin2" => typ == "Binary2",
-                "cylf" => typ == "CylFresnel",
-                "grin" => matches!(typ, "Gradium" | "Gradient9" | "Gradient5"),
-                "user" => typ == "User",
-                _ => true,
-            };
-            if !used && d[*key].is_null() {
-                continue;
-            }
-            let cur = serde_json::to_string(&d[*key]).unwrap_or_default();
-            let t = row(ui, tr(name), |ui, _| {
-                text_field(ui, bufs, key, tr(name), cur)
-            });
-            match t.as_deref().map(serde_json::from_str::<Value>) {
-                Some(Ok(x)) => {
-                    data.insert(key.to_string(), x);
-                }
-                Some(Err(e)) => err = Some(format!("{}: {e}", tr(name))),
-                None => {}
-            }
-        }
     });
-    let semi = d["semi"]
-        .as_f64()
-        .filter(|x| x.is_finite() && *x > 0.0)
-        .unwrap_or(1.0);
     section(ui, "surf-aperture", tr("Aperture"), true, |ui| {
-        if let Some(x) = ap_ui(ui, dj, &d["ap"], semi) {
+        if let Some(x) = ap_ui(ui, dj, d) {
             data.insert("ap".into(), x);
         }
     });
     section(ui, "surf-tilt", tr("Tilt/decenter"), true, |ui| {
-        if let Some(x) = before_ui(ui, dj, &d["before"]) {
+        if let Some(x) = before_ui(ui, dj, d) {
             data.insert("before".into(), x);
         }
-        if let Some(x) = after_ui(ui, dj, &d["after"]) {
+        if let Some(x) = after_ui(ui, dj, d) {
             data.insert("after".into(), x);
         }
     });
@@ -551,11 +270,7 @@ pub(crate) fn ui(ui: &mut Ui, st: &mut Inspector, j: usize, read_only: Option<St
 
     // 全項目（JSON）
     section(ui, "surf-json", tr("All fields (JSON)"), false, |ui| {
-        let mut pretty = d.clone();
-        if let Some(o) = pretty.as_object_mut() {
-            o.remove("stop");
-            o.remove("mirror");
-        }
+        let pretty = sf::all_fields(d);
         let text = st
             .all
             .get_or_insert_with(|| serde_json::to_string_pretty(&pretty).unwrap_or_default());
@@ -575,16 +290,9 @@ pub(crate) fn ui(ui: &mut Ui, st: &mut Inspector, j: usize, read_only: Option<St
             })
             .inner;
         if apply {
-            match serde_json::from_str::<Value>(text) {
-                Ok(Value::Object(m)) => {
-                    for (k, x) in m {
-                        if pretty.get(&k) != Some(&x) {
-                            data.insert(k, x);
-                        }
-                    }
-                }
-                Ok(_) => err = Some(tr("All fields must be {field: value}").into()),
-                Err(e) => err = Some(e.to_string()),
+            match sf::changed_fields(&pretty, text) {
+                Ok(m) => data.extend(m),
+                Err(e) => err = Some(e),
             }
         }
         if reset {
@@ -602,65 +310,4 @@ pub(crate) fn ui(ui: &mut Ui, st: &mut Inspector, j: usize, read_only: Option<St
         acts.push(Act::Data { j: dj, data });
     }
     acts
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn names_and_lists() {
-        assert_eq!(zmx_type("ZernikeStd"), "SZERNSAG");
-        assert_eq!(zmx_type("Jones"), "JONESMAT");
-        // 表の種類の候補はどれも面データの typ にある
-        for (t, _) in lensbench_gui_model::lens_data::TYPE_NAMES {
-            assert!(TYP_NAMES.iter().any(|x| x.1 == *t), "{t}");
-        }
-        assert_eq!(parse_nums("1, 2.5 -3").unwrap(), vec![1.0, 2.5, -3.0]);
-        assert!(parse_nums("1, x").is_err());
-        assert_eq!(nums_text(&json!([0.0, 1e-6])), "0, 0.000001");
-        assert_eq!(edit_num(0.1 + 0.2), "0.30000000000000004");
-    }
-
-    /// 開口の値は core の形で読める。種類を替えると大きさを引き継ぎ、無い欄は既定
-    #[test]
-    fn aperture_and_tilt_values_read_back() {
-        use lensbench_core::surface::{After, Aperture, Tilt};
-        let v = ap_value("Circular", &Map::new(), 5.0);
-        let a: Aperture = serde_json::from_value(v.clone()).unwrap();
-        assert_eq!(
-            a,
-            Aperture::Circular {
-                min: 0.0,
-                max: 5.0,
-                dx: 0.0,
-                dy: 0.0,
-                hdx: 0.0,
-                hdy: 0.0,
-            }
-        );
-        let (k, o) = ap_parts(&v);
-        assert_eq!(k, "Circular");
-        assert_eq!(o["max"], 5.0);
-        let s: Aperture = serde_json::from_value(ap_value("Spider", &Map::new(), 10.0)).unwrap();
-        assert_eq!(
-            s,
-            Aperture::Spider {
-                width: 1.0,
-                arms: 4,
-                dx: 0.0,
-                dy: 0.0
-            }
-        );
-        assert_eq!(ap_value("None", &Map::new(), 1.0), json!("None"));
-        assert_eq!(ap_parts(&json!("None")).0, "None");
-        for (k, _, _) in AP_KINDS {
-            let _: Aperture = serde_json::from_value(ap_value(k, &Map::new(), 2.0))
-                .unwrap_or_else(|e| panic!("{k}: {e}"));
-        }
-        let t: Tilt = serde_json::from_value(tilt_value([1.0, 0.0, 2.0, 0.0, 0.0], 1)).unwrap();
-        assert_eq!((t.d[0], t.d[2], t.order), (1.0, 2.0, 1));
-        let a: After = serde_json::from_value(json!({ "Tilt": tilt_value([0.0; 5], 0) })).unwrap();
-        assert!(matches!(a, After::Tilt(_)));
-    }
 }
