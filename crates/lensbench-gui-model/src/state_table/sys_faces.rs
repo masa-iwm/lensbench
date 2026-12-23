@@ -28,6 +28,8 @@ pub struct SysFaces {
     back: BTreeSet<Id>,
     /// 光束が中で折り返す要素
     turned: BTreeSet<Id>,
+    /// 光束が来た道を戻るミラーの系の面
+    returns: BTreeSet<usize>,
 }
 
 impl SysFaces {
@@ -41,6 +43,7 @@ impl SysFaces {
         let mut out = SysFaces {
             back: some(built.back),
             turned: some(built.turned),
+            returns: returns(rows, built.back),
             ..SysFaces::default()
         };
         if rows.is_empty() {
@@ -109,7 +112,7 @@ impl SysFaces {
     }
 
     /// 行 it を足すと、今の系 rows が組めなくなる（か、値が効かない）理由: ソルブ・ピックアップで決まる値、光束が往復する
-    /// 要素の最後の面の後ろの媒質、光束が中で折り返す要素の媒質と厚み。今の系に無い面は分からないので None
+    /// 要素の最後の面の後ろの媒質、光束が来た道を戻るミラーの後ろの媒質と厚み、光束が中で折り返す要素の媒質と厚み。今の系に無い面は分からないので None
     pub fn refused(&self, rows: &[Row], it: &Item) -> Option<String> {
         let surf_no = |id: &str, i: usize, cb: bool| self.surf_no(id, i, cb);
         let (j, field) = match it {
@@ -128,6 +131,9 @@ impl SysFaces {
         if let (Item::Face(f), "t" | "material") = (it, field) {
             if self.turned.contains(&f.id) {
                 return Some(tr("The thickness and material of this lens can't be changed while the beam turns back inside it (change the lens itself)").into());
+            }
+            if self.returns.contains(&j) {
+                return Some(tr("The beam goes back the way it came at this mirror, so the thickness and medium after it are those of the gap in front of it").into());
             }
             if field == "material"
                 && self.back.contains(&f.id)
@@ -194,6 +200,15 @@ impl FaceSigns {
             .filter(|j| **j < self.mirrors.len())
             .map_or(1.0, |&j| block_sign(j, key, |i| self.mirrors[i]))
     }
+}
+
+/// 来た道を戻るミラーの行: 置き方の座標ブレークを挟んで、次の面から復路（要素の範囲 back）
+fn returns(rows: &[Row], back: &BlockSpans) -> BTreeSet<usize> {
+    let starts = back.iter().flat_map(|b| b.1.iter().map(|r| r[0]));
+    starts
+        .filter_map(|a| (0..a.min(rows.len())).rev().find(|&j| !rows[j].is_cb()))
+        .filter(|&j| is_mirror(&rows[j]))
+        .collect()
 }
 
 fn is_mirror(r: &Row) -> bool {

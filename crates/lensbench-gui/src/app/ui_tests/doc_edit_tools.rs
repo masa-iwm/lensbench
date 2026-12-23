@@ -838,7 +838,7 @@ fn image_plane_and_group_edges_go_through_document_ops() {
 }
 
 /// 状態の表の「+ 行」に出る材質・厚み・後ろの間隔の行は、どれを足しても、状態を選んだ系が同じ値で組める。光束が往復する玉の
-/// 最後の面の材質（P4・P16）と、ソルブで決まる厚み（P7）は出さず、面の表の右クリックでも断る。屈折率を数で書いた材質
+/// 最後の面の材質・往路を戻るミラーの材質（P4・P16）と、ソルブで決まる厚み（P7）は出さず、面の表の右クリックでも断る。屈折率を数で書いた材質
 /// （P17）の行も組める
 #[test]
 fn rows_offered_for_a_state_build() {
@@ -848,10 +848,16 @@ fn rows_offered_for_a_state_build() {
     let r = root();
     // 見本と、出さない行（要素、面、列）
     for (f, kept) in [
-        ("P4_double_pass", Some(("L", 1, Col::Material))),
-        ("P7_zmx_groups", Some(("A0", 6, Col::T))),
-        ("P16_twyman_green", Some(("TEST", 1, Col::Material))),
-        ("P17_zoom_three_groups", None),
+        (
+            "P4_double_pass",
+            vec![("L", 1, Col::Material), ("M1", 0, Col::Material)],
+        ),
+        ("P7_zmx_groups", vec![("A0", 6, Col::T)]),
+        (
+            "P16_twyman_green",
+            vec![("TEST", 1, Col::Material), ("M_TEST", 0, Col::Material)],
+        ),
+        ("P17_zoom_three_groups", vec![]),
     ] {
         let mut h = harness_quiet(Args {
             open: Some(r.join(format!("examples/projects/{f}.json"))),
@@ -883,7 +889,7 @@ fn rows_offered_for_a_state_build() {
             Item::Face(f) => matches!(f.field.as_str(), "t" | "material"),
             it => matches!(it, Item::Air(_)),
         });
-        if let Some((id, i, col)) = kept {
+        for (id, i, col) in kept {
             let field = if col == Col::T { "t" } else { "material" };
             assert!(!(items.iter()).any(
                 |it| matches!(it, Item::Face(f) if f.id == id && f.surf == i && f.field == field)
