@@ -6,7 +6,9 @@ use super::source_edit::{beam_rows, beam_source, source_rows, Lights};
 use super::*;
 use crate::combo::beams;
 use crate::combo::FigAct;
-use lensbench_docedit::beam_doc::{beam_ops, remove_beam_ops, remove_source_ops, rename_beam_ops};
+use lensbench_docedit::beam_doc::{
+    beam_ops, copy_light_ops, move_light_ops, remove_beam_ops, remove_source_ops, rename_beam_ops,
+};
 use lensbench_docedit::selection::Pick;
 use lensbench_docedit::tree::What;
 use lensbench_gui_kit::widgets::fields;
@@ -102,6 +104,22 @@ impl Core {
         let pick = l.sources.last().map(|s| Pick::Source(s.id.clone()));
         let ops = l.checked(p).map(|l| l.ops());
         self.light_edit(Some(ops), pick);
+    }
+
+    /// 光束・光源 w の写しを後ろに足して選ぶ
+    pub(super) fn copy_light(&mut self, w: &What) {
+        match copy_light_ops(self.d.doc.truth_ref(), w) {
+            Some(Ok((ops, pick))) => self.light_edit(Some(Ok(ops)), Some(pick)),
+            Some(Err(e)) => self.fail(e),
+            None => {}
+        }
+    }
+
+    /// 光束・光源 w を前後と入れ替える
+    pub(super) fn move_light(&mut self, w: &What, dir: i32) {
+        if let Some(ops) = move_light_ops(self.d.doc.truth_ref(), w, dir) {
+            self.apply_fig(FigAct::Doc(ops));
+        }
     }
 
     /// 光束 name を消す

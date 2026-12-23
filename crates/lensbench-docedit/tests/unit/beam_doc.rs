@@ -3,9 +3,11 @@
 
 use super::expect::{digest, docs, outcome, Expect};
 use lensbench_docedit::beam_doc::{
-    beam_ops, elem_ids, finish_ops, finishes, follow_name, lens_ids, on_path, remove_beam_ops,
-    remove_source_ops, rename_beam_ops,
+    beam_ops, copy_light_ops, elem_ids, finish_ops, finishes, follow_name, lens_ids,
+    move_light_ops, on_path, remove_beam_ops, remove_source_ops, rename_beam_ops,
 };
+use lensbench_docedit::selection::Pick;
+use lensbench_docedit::tree::What;
 use lensbench_project::doc_ops::apply;
 use lensbench_project::edit_ops::BlockFace;
 use lensbench_project::finish::FinishSpec;
@@ -231,4 +233,47 @@ fn removing_a_beam_or_a_source_leaves_nothing_pointing_at_it() {
     let q = apply(&p, &remove_source_ops(&p, "b").unwrap()).unwrap();
     assert_eq!(q.sources.len(), 1);
     assert!(q.beams[1].source.is_none());
+}
+
+/// 光束・光源の写しは後ろに空いた名前で入り、合わせた印は写さない。1 つだけの光源を写すと、光源を書いていない光束に
+/// 元の光源を書く（どの光束の光源も前と同じ）。入れ替えは端で止まる
+#[test]
+fn copying_and_moving_beams_and_sources() {
+    let (_, p) = docs(&["examples/projects"], &[])
+        .into_iter()
+        .find(|(f, _)| f.contains("P6_"))
+        .unwrap();
+    let mut v = serde_json::to_value(&p).unwrap();
+    v["sources"] = serde_json::json!([{"id": "led", "power_w": 0.01}]);
+    v["beams"] =
+        serde_json::json!([{"name": "b1", "role": "sample"}, {"name": "b2", "source": "led"}]);
+    v["states"] = serde_json::json!([{"name": "b3"}]);
+    v["fitted"] = serde_json::json!([{"fit": "waves", "beam": "b1", "count": 3, "qe": false}]);
+    let p: lensbench_project::Project = serde_json::from_value(v).unwrap();
+    let names = |p: &lensbench_project::Project| -> Vec<String> {
+        p.beams.iter().map(|b| b.name.clone()).collect()
+    };
+    let (beam, source) = (What::Beam("b1".into()), What::Source("led".into()));
+
+    // b2 は光束、b3 は状態が使っている
+    let (ops, pick) = copy_light_ops(&p, &beam).unwrap().unwrap();
+    let q = apply(&p, &ops).unwrap();
+    assert_eq!(pick, Pick::Beam("b4".into()));
+    assert_eq!(names(&q), ["b1", "b4", "b2"]);
+    assert_eq!(q.beams[1].role, p.beams[0].role);
+    assert_eq!(q.fitted.len(), 1);
+
+    let (ops, pick) = copy_light_ops(&p, &source).unwrap().unwrap();
+    let q = apply(&p, &ops).unwrap();
+    assert_eq!(pick, Pick::Source("led2".into()));
+    assert_eq!(q.sources[1].power_w, p.sources[0].power_w);
+    for b in ["b1", "b2"] {
+        assert_eq!(q.beam_source(Some(b)).unwrap().id, "led");
+    }
+
+    assert!(move_light_ops(&p, &beam, -1).is_none());
+    assert!(move_light_ops(&p, &source, 1).is_none());
+    let q = apply(&p, &move_light_ops(&p, &beam, 1).unwrap().unwrap()).unwrap();
+    assert_eq!(names(&q), ["b2", "b1"]);
+    assert!(move_light_ops(&q, &beam, 1).is_none());
 }

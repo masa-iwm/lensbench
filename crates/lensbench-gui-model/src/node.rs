@@ -1,6 +1,7 @@
 //! 構造の木の物（要素・光束・光源・機構部品・仕上げ）への操作の一覧と、木の行の名前・案内。木の右クリック・プロパティの
 //! 「…」・「編集」のメニュー・パレットが同じ一覧を使う。操作を当てるのは画面の側
 
+use lensbench_docedit::beam_doc::move_light_ops;
 use lensbench_docedit::doc_view::DocView;
 use lensbench_docedit::elem_doc::can_reverse;
 use lensbench_docedit::fig_edit::duplicate_edits;
@@ -16,7 +17,7 @@ pub enum NodeAct {
     Surfaces,
     Lock,
     Reverse,
-    /// 同じ並びの前（-1）・後（1）の要素と入れ替える
+    /// 同じ並びの前（-1）・後（1）の物と入れ替える
     Move(i32),
     /// ユーザーカタログに保存する
     Save,
@@ -142,9 +143,16 @@ pub fn acts(p: &Project, rows: &DocView, state: Option<&str>, n: &Node) -> Vec<N
             swap_item(true),
             NodeItem::new(NodeAct::Remove, tr("Remove"), true),
         ],
-        What::Beam(_) | What::Source(_) | What::Finish(_) => {
-            vec![NodeItem::new(NodeAct::Remove, tr("Remove"), true)]
+        w @ (What::Beam(_) | What::Source(_)) => {
+            let can = |dir| move_light_ops(p, w, dir).is_some();
+            vec![
+                NodeItem::new(NodeAct::Move(-1), tr("Earlier"), can(-1)),
+                NodeItem::new(NodeAct::Move(1), tr("Later"), can(1)),
+                NodeItem::new(NodeAct::Duplicate, tr("Duplicate"), true).sep(),
+                NodeItem::new(NodeAct::Remove, tr("Remove"), true),
+            ]
         }
+        What::Finish(_) => vec![NodeItem::new(NodeAct::Remove, tr("Remove"), true)],
         _ => Vec::new(),
     }
 }

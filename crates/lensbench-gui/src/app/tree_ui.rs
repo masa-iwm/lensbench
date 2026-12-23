@@ -359,7 +359,7 @@ impl Core {
     }
 
     /// 木のキー: ↑↓・Home・End・PageUp・PageDown で行を動く（選べる物なら選ぶ）、← → で閉じる・開く、Enter で開く、
-    /// Esc で選択を外す。Delete・Ctrl+L・R は図のキーと同じ、Ctrl+D で複製、Alt+↑↓ で前後の要素と入れ替え。行を動いたら
+    /// Esc で選択を外す。Delete・Ctrl+L・R は図のキーと同じ、Ctrl+D で複製、Alt+↑↓ で前後の物と入れ替え。行を動いたら
     /// true
     fn tree_keys(&mut self, ui: &Ui, tree: &Tree, todo: &mut Vec<Do>) -> bool {
         let ev: Vec<(egui::Key, egui::Modifiers)> = ui.input(|i| {
@@ -473,6 +473,8 @@ impl Core {
             (Do::Node(NodeAct::Move(dir), _), Some(at)) if rows.can_swap(at, dir) => {
                 self.apply_fig(FigAct::Edit(FigEdit::Swap { k: at, dir }));
             }
+            (Do::Node(NodeAct::Duplicate, _), None) => self.copy_light(&n.what),
+            (Do::Node(NodeAct::Move(dir), _), None) => self.move_light(&n.what, dir),
             // 外すのは中身だけのロックでもできる（図の Delete と同じ）
             (Do::Node(NodeAct::Remove, _), Some(at)) => self.remove_elem(at),
             (Do::Node(NodeAct::Remove, _), None) => match &n.what {

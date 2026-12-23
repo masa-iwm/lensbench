@@ -150,7 +150,8 @@ fn rows_ui(ui: &mut Ui, rows: &[Row], c: &mut Core) {
     }
 }
 
-/// 物（光束・光源・検出器・仕上げ）の行: 押すと選ぶ。操作はツリーの行と同じ（右クリック・Shift+F10 の欄、Delete で削除）
+/// 物（光束・光源・検出器・仕上げ）の行: 押すと選ぶ。操作はツリーの行と同じ（右クリック・Shift+F10 の欄、
+/// Delete で削除、Ctrl+D で複製、Alt+↑↓ で前後と入れ替え）
 fn thing_row(ui: &mut Ui, e: &Entry, c: &mut Core) {
     let Cmd::Reveal(what) = &e.cmd else {
         return;
@@ -160,7 +161,9 @@ fn thing_row(ui: &mut Ui, e: &Entry, c: &mut Core) {
         return;
     };
     let n = &tree.nodes[k];
-    let r = ui.push_id(("thing", n.key()), |ui| {
+    // 行の id は並びの場所によらない（前後と入れ替えてもフォーカスが付いていく）
+    let id = ui.scope_id().with(("thing", n.key()));
+    let r = ui.scope_builder(egui::UiBuilder::new().scope_id(id), |ui| {
         let b = egui::Button::selectable(n.selected(&c.d.p.sel), e.label.as_str())
             .truncate()
             .min_size(egui::vec2(ui.available_width(), 0.0));
@@ -187,8 +190,18 @@ fn thing_row(ui: &mut Ui, e: &Entry, c: &mut Core) {
     });
     let at_id = r.id.with("key-menu");
     if r.has_focus() {
-        if ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Delete)) {
-            todo = Some(Do::Node(NodeAct::Remove, k));
+        let keys = [
+            (egui::Modifiers::NONE, egui::Key::Delete, NodeAct::Remove),
+            (egui::Modifiers::COMMAND, egui::Key::D, NodeAct::Duplicate),
+            (egui::Modifiers::ALT, egui::Key::ArrowUp, NodeAct::Move(-1)),
+            (egui::Modifiers::ALT, egui::Key::ArrowDown, NodeAct::Move(1)),
+        ];
+        for (m, key, a) in keys {
+            if ui.input_mut(|i| i.consume_key(m, key)) {
+                todo = Some(Do::Node(a, k));
+                // Alt+↑↓ でフォーカスを隣の行へ動かさない（続けて押せるように）
+                ui.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
+            }
         }
         if menu::menu_key(ui) {
             let at = r.rect.left_bottom() + egui::vec2(24.0, 0.0);

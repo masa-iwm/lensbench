@@ -11,7 +11,8 @@ use serde_json::{Map, Value};
 use std::borrow::Cow;
 
 use crate::i18n::{tr, trf};
-use crate::selection::FinishAt;
+use crate::selection::{FinishAt, Pick};
+use crate::tree::What;
 
 /// 要素のブロックの `type`（[`lensbench_project::Block`] の空気・群・検出器のほか）
 pub const ELEMS: [&str; 9] = [
@@ -152,6 +153,71 @@ pub fn remove_source_ops(p: &Project, id: &str) -> Result<Vec<DocOp>, String> {
     }
     q.check_sources().map_err(|e| e.to_string())?;
     doc_ops::diff(p, &q)
+}
+
+/// 写しの名前: 末尾の番号を進めた、`taken` でない名前（`beam1` → `beam2`、`probe` → `probe2`）
+fn copy_name(name: &str, taken: impl Fn(&str) -> bool) -> String {
+    let base = name.trim_end_matches(|c: char| c.is_ascii_digit());
+    let from = name[base.len()..]
+        .parse::<u32>()
+        .map_or(2, |n| u64::from(n) + 1);
+    (from..)
+        .map(|k| format!("{base}{k}"))
+        .find(|n| !taken(n))
+        .unwrap_or_default()
+}
+
+/// 光束・光源 w の写しを後ろに足す操作と、足した物。合わせた印は写さない。1 つだけの光源を写すと、光源を書いていない
+/// 光束がどちらを使うか決まらなくなるので、元の光源を書く。ほかの物・無い名前は None
+pub fn copy_light_ops(p: &Project, w: &What) -> Option<Result<(Vec<DocOp>, Pick), String>> {
+    let mut q = p.clone();
+    let pick = match w {
+        What::Beam(name) => {
+            let i = p.beams.iter().position(|b| b.name == *name)?;
+            let taken = |n: &str| p.beam(n).is_some() || p.states.iter().any(|s| s.name == n);
+            let to = copy_name(name, taken);
+            let mut b = p.beams[i].clone();
+            b.name.clone_from(&to);
+            q.beams.insert(i + 1, b);
+            Pick::Beam(to)
+        }
+        What::Source(id) => {
+            let i = p.sources.iter().position(|s| s.id == *id)?;
+            let to = copy_name(id, |n| p.sources.iter().any(|s| s.id == n));
+            let mut s = p.sources[i].clone();
+            s.id.clone_from(&to);
+            if p.sources.len() == 1 {
+                for b in q.beams.iter_mut().filter(|b| b.source.is_none()) {
+                    b.source = Some(id.clone());
+                }
+            }
+            q.sources.insert(i + 1, s);
+            Pick::Source(to)
+        }
+        _ => return None,
+    };
+    Some(doc_ops::diff(p, &q).map(|ops| (ops, pick)))
+}
+
+/// 光束・光源 w を 1 つ前（-1）・後（1）と入れ替える操作（端・ほかの物は None）
+pub fn move_light_ops(p: &Project, w: &What, dir: i32) -> Option<Result<Vec<DocOp>, String>> {
+    let to = |i: usize, n: usize| {
+        let j = i.checked_add_signed(dir as isize)?;
+        (j < n).then_some(j)
+    };
+    let mut q = p.clone();
+    match w {
+        What::Beam(name) => {
+            let i = p.beams.iter().position(|b| b.name == *name)?;
+            q.beams.swap(i, to(i, p.beams.len())?);
+        }
+        What::Source(id) => {
+            let i = p.sources.iter().position(|s| s.id == *id)?;
+            q.sources.swap(i, to(i, p.sources.len())?);
+        }
+        _ => return None,
+    }
+    Some(doc_ops::diff(p, &q))
 }
 
 /// 名前の並びが old から new に変わった後の、名前 name の物の名前。残っていれば同じ名前、並びの数が同じで同じ場所に

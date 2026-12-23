@@ -380,3 +380,55 @@ fn flow_removing_a_used_source_asks() {
         assert_eq!(p.beams[0].source.is_some(), left == 1, "{answer}");
     }
 }
+
+/// 測定のワークスペースの一覧で、光束と光源を Ctrl+D で写し、Alt+↑ で前へ動かす（右クリックでも）。写しを選び、1 回が 1 段で戻る
+#[test]
+fn flow_measure_list_copies_and_moves() {
+    let mut d = Drive::quiet("measure copy", open(P5));
+    d.space_key(egui::Key::Num5);
+    let names = |d: &Drive| -> [Vec<String>; 2] {
+        let p = d.app().c.d.doc.truth_ref();
+        [
+            p.beams.iter().map(|b| b.name.clone()).collect(),
+            p.sources.iter().map(|s| s.id.clone()).collect(),
+        ]
+    };
+    d.press("+ Beam");
+    d.press("+ Light source");
+    d.settle_rest();
+    let was = names(&d);
+    assert_eq!(was, [vec!["beam1"], vec!["S1"]]);
+
+    d.press("beam1");
+    d.space_key(egui::Key::D);
+    d.settle_rest();
+    assert_eq!(names(&d)[0], ["beam1", "beam2"]);
+    assert_eq!(
+        *d.app().c.d.p.sel.pick(),
+        lensbench_docedit::selection::Pick::Beam("beam2".into())
+    );
+    d.press("beam2");
+    for want in [["beam2", "beam1"], ["beam2", "beam1"]] {
+        // 端の先へは動かない
+        d.h.key_press_modifiers(egui::Modifiers::ALT, egui::Key::ArrowUp);
+        d.settle_rest();
+        assert_eq!(names(&d)[0], want);
+    }
+    d.h.key_press_modifiers(egui::Modifiers::ALT, egui::Key::ArrowDown);
+    d.settle_rest();
+    assert_eq!(names(&d)[0], ["beam1", "beam2"], "the row keeps the keys");
+
+    d.right_click("S1");
+    d.press_role("Duplicate", egui::accesskit::Role::Button);
+    d.settle_rest();
+    assert_eq!(names(&d)[1], ["S1", "S2"]);
+    d.right_click("S1");
+    d.press_role("Later", egui::accesskit::Role::Button);
+    d.settle_rest();
+    assert_eq!(names(&d)[1], ["S2", "S1"]);
+    for _ in 0..5 {
+        d.space_key(egui::Key::Z);
+        d.settle_rest();
+    }
+    assert_eq!(names(&d), was);
+}

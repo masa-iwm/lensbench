@@ -2749,8 +2749,8 @@ Tree in the left area	ツリー（左のエリア）
 Move between rows (elements, groups, beams and parts are selected on the way)	行を移る（要素・群・光束・部品は移った先を選ぶ）
 Collapse / open, or go to the parent / first child	折りたたむ・開く、または親・最初の子へ
 Show the surfaces, compute the state or beam	面を見る・状態や光束を計算する
-Swap with the previous / next element	前後の要素と入れ替え
-Duplicate right after the element	すぐ後ろに複製（状態だけの値は写さない）
+Swap with the previous / next element, beam or light source	前後の要素・光束・光源と入れ替え
+Duplicate right after the element, beam or light source	すぐ後ろに複製（要素の状態だけの値は写さない）
 Lock, reverse, remove, deselect as in the figure	ロック・反転・削除・選択を外す（図と同じ）
 ＋ Add card	＋ カードを足す
 Card sets	カードのセット
