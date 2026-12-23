@@ -420,3 +420,54 @@ fn typed_solves_and_pickups_become_operations() {
     };
     assert_eq!(drop_pickup_ops(3, Col::Material, &r).len(), 2);
 }
+
+/// セルの欄で置いた・外したソルブ・ピックアップを選んだ行に広げる: 今あるものは外してから置き、変えられない行・自分を指す
+/// ピックアップ・像面の厚みは飛ばして数える。外すのは同じ種類のものだけ
+#[test]
+fn solves_spread_over_the_selected_rows() {
+    let mut rows = vec![Row::default(); 6];
+    rows[2].links = vec![("t".into(), "pickup 1".into())];
+    rows[3].links = vec![("t".into(), "marginal_height 0".into())];
+    let ro = |k: usize, _: Col| (k == 4).then(|| "locked".to_string());
+    let go = |targets: &[usize], j: usize, ops: Vec<Value>| {
+        Paste {
+            rows: &rows,
+            targets,
+            ranged: false,
+            all: &[],
+            cols: &[Col::T],
+            all_cols: &[Col::T],
+            ci: 0,
+            clip: None,
+            ro: &ro,
+            derived: &|_, _, _| false,
+        }
+        .fill_ops(j, ops)
+    };
+    let put = |j: usize| json!({"op": "add_solve", "surface": j, "kind": "chief_height"});
+    let out = go(&[1, 2, 3, 4, 5], 1, vec![put(1)]);
+    let Act::Ops(ops) = &out[0] else {
+        panic!("{out:?}")
+    };
+    assert_eq!(
+        ops[..],
+        [
+            json!({"op": "remove_pickup", "dst": 2, "what": "t"}),
+            json!({"op": "remove_solve", "surface": 3, "what": "t"}),
+            put(1),
+            put(2),
+            put(3),
+        ]
+    );
+    let Act::Refused(why) = &out[1] else {
+        panic!("{out:?}")
+    };
+    assert!(why.contains('2') && why.contains("locked"), "{why}");
+    // 元の面 2 を含む行にピックアップ
+    let pick = |j: usize| json!({"op": "add_pickup", "dst": j, "src": 2, "what": "t"});
+    let out = go(&[1, 2], 1, vec![pick(1)]);
+    assert_eq!(out[0], Act::Ops(vec![pick(1)]));
+    assert!(matches!(&out[1], Act::Refused(_)), "{out:?}");
+    let off = |j: usize| json!({"op": "remove_solve", "surface": j, "what": "t"});
+    assert_eq!(go(&[1, 2, 3], 3, vec![off(3)]), [Act::Ops(vec![off(3)])]);
+}

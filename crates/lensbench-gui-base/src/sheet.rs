@@ -3,12 +3,12 @@
 //! - [`Cell`]・[`Kind`]: 1 つのセルの値の種類と見せ方
 //! - [`Sheet`]: 表の中身（セルを返し、書き換えを受ける）。表ごとに 1 つ作る
 //! - 行の操作（[`duplicate`]・[`move_rows`]・[`write_cells`]・[`keep_range`]）と、Delete で消すもの（[`deleting`]）
-//! - 打って決めた字を書く（[`commit`]）
+//! - 打って決めた字を書く（[`commit`]）、選んだ範囲の全部に同じ値を書く（[`fill`]）
 //! - コピーと貼り付けの段取り（[`copy`]・[`copy_all`]・[`paste`]。字の読み書きは [`crate::table_io`]）
 
 use std::ops::RangeInclusive;
 
-use crate::i18n::tr;
+use crate::i18n::{n_, tr, trf};
 
 #[path = "sheet_io.rs"]
 mod io;
@@ -172,6 +172,10 @@ pub trait Sheet {
     fn key_col(&self) -> Option<usize> {
         None
     }
+    /// 1 行だけを選ぶ列か（主波長など。範囲の全部に同じ値を書かない）
+    fn single(&self, _col: usize) -> bool {
+        false
+    }
     /// 空の行を at（0..=rows）に足す。足せない表は false
     fn insert(&mut self, _at: usize) -> bool {
         false
@@ -243,6 +247,93 @@ pub fn commit(sh: &mut dyn Sheet, row: usize, col: usize, text: &str) -> Result<
     } else {
         sh.set(row, col, text)
     }
+}
+
+/// 範囲を選んで候補を開いたときに、一覧の下に出す文（`tr` に渡す）
+pub const RANGE: &str = n_("The value you choose goes into the whole selected range");
+
+/// at に決めた字 text を、選んだ範囲の全部にも書く。at に書けなければ何も書かずに理由、書けたら飛ばしたセルの知らせ
+/// （[`skipped`]）を返す。
+///
+/// - 候補・チェックのセルで決めたときは、同じ種類のセルだけに書く。同じ列なら、そのセルが受ける値を。ほかの列なら、その列の
+///   候補に同じ値があるときだけ（状態が列の表では、列をまたいで効かせる）。whole（行の全体を選んでいる）なら同じ列だけ
+/// - 打つセルで決めたときは、書けるセルの全部に
+/// - 受けない値・変えられないセルは飛ばす。その行に無い列（理由が空の `ro`）は数えない
+pub fn fill(
+    sh: &mut dyn Sheet,
+    (rows, cols): Range,
+    whole: bool,
+    at: (usize, usize),
+    text: &str,
+) -> Result<Option<String>, String> {
+    let new = at.0 >= sh.rows();
+    let kind = if new {
+        Kind::Text
+    } else {
+        sh.cell(at.0, at.1).kind
+    };
+    commit(sh, at.0, at.1, text)?;
+    let pick = matches!(kind, Kind::List { .. } | Kind::Bool);
+    if new || pick && sh.single(at.1) {
+        return Ok(None);
+    }
+    let (mut n, mut first) = (0, String::new());
+    let mut skip = |why: String| {
+        if !why.is_empty() {
+            n += 1;
+            if first.is_empty() {
+                first = why;
+            }
+        }
+    };
+    let n_rows = sh.rows();
+    for r in rows.filter(|&r| r < n_rows) {
+        for c in cols.clone().filter(|&c| (r, c) != at) {
+            let cell = sh.cell(r, c);
+            let alike = std::mem::discriminant(&cell.kind) == std::mem::discriminant(&kind);
+            let same = c == at.1;
+            if pick && !same {
+                let has = match &cell.kind {
+                    Kind::List { items, .. } => {
+                        items.iter().any(|x| x.0.eq_ignore_ascii_case(text.trim()))
+                    }
+                    _ => true,
+                };
+                if whole || !alike || !has {
+                    continue;
+                }
+            }
+            if let Some(why) = cell.ro {
+                if alike {
+                    skip(why);
+                }
+                continue;
+            }
+            if pick && !alike {
+                skip(tr("Not one of the choices").into());
+                continue;
+            }
+            // 候補・チェックのセルは、貼るときと同じ確かめを通した字を。今と同じ値なら書かない（状態の表では、書くと
+            // その状態だけの値になる）
+            let done = match cell.kind {
+                Kind::List { .. } | Kind::Bool => match sh.check(r, c, text) {
+                    Ok(t) if t == cell.text => Ok(()),
+                    Ok(t) => sh.set(r, c, &t),
+                    Err(why) => Err(why),
+                },
+                _ => commit(sh, r, c, text),
+            };
+            if let Err(why) = done {
+                skip(why);
+            }
+        }
+    }
+    Ok(skipped(n, &first))
+}
+
+/// 範囲に書いたときに飛ばしたセルの数 n と最初の理由の知らせ（飛ばさなければ None）
+pub fn skipped(n: usize, why: &str) -> Option<String> {
+    (n > 0).then(|| trf("{} cells were not changed: {}", &[&n, &why]))
 }
 
 /// Delete で消すもの

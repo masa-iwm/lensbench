@@ -4,8 +4,9 @@
 
 use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_gui_base::links::{self, Clip, ClipCell, Swap};
+use lensbench_gui_base::sheet::skipped;
 use lensbench_gui_base::table_io::{self, Sep};
-use serde_json::Map;
+use serde_json::{json, Map, Value};
 
 use super::{batch, write_act, Act, Col, Row};
 
@@ -159,6 +160,104 @@ impl Paste<'_> {
             }
         }
         p.finish()
+    }
+
+    /// 1 つの値を、選んだ行（targets）の今の列に書く。受けない値の行・変えられないセルは飛ばして、その数と最初の理由を
+    /// 知らせる
+    pub fn fill(&self, text: &str) -> Vec<Act> {
+        let Some(col) = self.cols.get(self.ci) else {
+            return Vec::new();
+        };
+        let (map, cells) = ([Some(Dst::Value(*col))], [text.to_string()]);
+        let mut p = Plan::default();
+        let mut why = None;
+        for &j in self.targets {
+            let was = p.skipped;
+            self.row(&mut p, j, &map, &cells, &[]);
+            if p.skipped > was && why.is_none() {
+                let solved = || col.solved(&self.rows[j]).map_or(String::new(), |s| s.1);
+                why = Some((self.ro)(j, *col).unwrap_or_else(solved));
+            }
+        }
+        let bad = std::mem::take(&mut p.problems);
+        let n = p.skipped + bad.len();
+        p.skipped = 0;
+        let mut out = p.finish();
+        let first = bad.into_iter().next().or(why).unwrap_or_default();
+        out.extend(skipped(n, &first).map(Act::Refused));
+        out
+    }
+
+    /// 面 j のセルの欄で決めた、ソルブ・ピックアップを置く・外す操作 ops を、選んだ行（targets）の今の列にも広げて 1 つの
+    /// 操作に。ほかの行は、置くなら今のものを外してから、外すなら同じ種類のものだけ。置けない行は [`Paste::fill`] と同じに数える
+    pub fn fill_ops(&self, j: usize, ops: Vec<Value>) -> Vec<Act> {
+        let linked = self
+            .cols
+            .get(self.ci)
+            .and_then(|&c| Some((c, c.pick_what()?)));
+        let Some((col, what)) = linked else {
+            return vec![Act::Ops(ops)];
+        };
+        let is = |o: &Value, k: &str| o["op"].as_str().is_some_and(|x| x.starts_with(k));
+        let put = ops.iter().any(|o| is(o, "add_"));
+        let pickup = ops.iter().any(|o| o["op"] == "remove_pickup");
+        let n = self.rows.len();
+        // 行 k の操作（外す物・置く物。何もしない行は空）か、置けない理由
+        let of = |k: usize| -> Result<[Vec<Value>; 2], String> {
+            let Some(r) = self.rows.get(k) else {
+                return Ok(Default::default());
+            };
+            let old = r.link(col);
+            if !put && (old.is_empty() || old.starts_with("pickup ") != pickup) {
+                return Ok(Default::default());
+            }
+            if let Some(why) = (self.ro)(k, col) {
+                return Err(why);
+            }
+            if (self.derived)(k, col, old) {
+                return Err(col.solved(r).map_or(String::new(), |s| s.1));
+            }
+            if col == Col::T && k + 1 == n {
+                return Err(tr("This cell cannot be changed").into());
+            }
+            let mut swap = Swap::default();
+            swap.add((k, n), &what, old, "")?;
+            let mut new = Vec::new();
+            for o in ops.iter().filter(|o| is(o, "add_")) {
+                let mut o = o.clone();
+                let (at, from) = match is(&o, "add_pickup") {
+                    true => ("dst", "src"),
+                    false => ("surface", "other"),
+                };
+                if o[from].as_u64() == Some(k as u64) {
+                    return Err(trf("{} is not another surface", &[&k]));
+                }
+                o[at] = json!(k);
+                new.push(o);
+            }
+            Ok([swap.remove, new])
+        };
+        let (mut off, mut on) = (Vec::new(), Vec::new());
+        let (mut n_bad, mut first) = (0, String::new());
+        for &k in self.targets.iter().filter(|&&k| k != j) {
+            match of(k) {
+                Ok([a, b]) => {
+                    off.extend(a);
+                    on.extend(b);
+                }
+                Err(why) => {
+                    n_bad += 1;
+                    if first.is_empty() {
+                        first = why;
+                    }
+                }
+            }
+        }
+        off.extend(ops);
+        off.extend(on);
+        let mut out = vec![Act::Ops(off)];
+        out.extend(skipped(n_bad, &first).map(Act::Refused));
+        out
     }
 
     /// 面 j に 1 行を当てる

@@ -41,7 +41,7 @@ pub(super) struct SysCopy {
     pub(super) asked_back: Option<u64>,
     /// 途中の、ソルブ・ピックアップつきの貼り付け（[`paste_links`]）
     pub(super) paste: Option<paste_links::Rest>,
-    /// 貼り付けをやめたときの文書と、その理由（その文書の系を組み終わってから出し直す）
+    /// 当てられなかった理由と、そのときの文書（その文書の系を組み終わってから出し直す）
     pub(super) paste_refused: Option<(lensbench_docedit::doc::Doc, String)>,
     /// 選んだ機構部品の札に出す mech-check の結果: 頼んだときの系の世代と、結果（None は待っている）
     pub(super) mech_check: Option<(u64, Option<std::sync::Arc<Value>>)>,

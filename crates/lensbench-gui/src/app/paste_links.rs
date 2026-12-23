@@ -45,7 +45,14 @@ impl Core {
     /// write_back の返事を当てる（[`Core::take_write_back`]）。貼り付けなら、当てられない操作が 1 つでもあれば全部やめる
     pub(in crate::app) fn paste_back(&mut self, v: &Value) -> Result<bool, String> {
         let Some(mut rest) = self.d.sys.paste.take() else {
-            return self.take_write_back(v);
+            // 頼んだ操作と一緒に出した理由は、当てた後の文書のものにして残す
+            let kept = self.d.sys.paste_refused.take();
+            let kept = kept.filter(|(mark, _)| self.d.doc.is_at(mark));
+            let done = self.take_write_back(v);
+            if let (Some((_, why)), Ok(_)) = (kept, &done) {
+                self.keep_refusal(why);
+            }
+            return done;
         };
         let failed: Vec<String> = (v["notes"].as_array().into_iter().flatten())
             .filter_map(Value::as_str)
@@ -120,20 +127,21 @@ impl Core {
         false
     }
 
-    /// 貼る前に戻した理由を覚えておく（戻した系を組み直すと、状態の行が読み込みの知らせで上書きされるため）
-    fn keep_refusal(&mut self, why: String) {
+    /// 当てられなかった理由を覚えておく（系を組み直すと、状態の行が読み込みの知らせで上書きされるため）
+    pub(in crate::app) fn keep_refusal(&mut self, why: String) {
         self.d.doc.sync();
         self.d.sys.paste_refused = Some((self.d.doc.mark(), why));
     }
 
-    /// 戻した系を組み終わっていれば、貼れなかった理由をもう一度出す（その間に文書が変わっていれば出さない）
+    /// 系を組み終わっていれば、当てられなかった理由をもう一度出す（その間に文書が変わっていれば出さない）
     fn show_refusal(&mut self) {
         let Some((mark, _)) = &self.d.sys.paste_refused else {
             return;
         };
         let same = self.d.doc.is_at(mark);
         let built = !self.d.load_stale && self.d.loc.built_combo.same(&self.d.doc);
-        if same && (self.busy_core() || !built) {
+        let asked = self.d.sys.asked_back.is_some();
+        if same && (asked || self.busy_core() || !built) {
             return;
         }
         if let Some((_, text)) = self.d.sys.paste_refused.take().filter(|_| same) {

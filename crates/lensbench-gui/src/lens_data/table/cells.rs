@@ -1,6 +1,7 @@
 //! 表のセル（面の番号・ブロック・値・書き換え中）と行の残り（table.rs から分けた）
 
 use super::*;
+use lensbench_gui_base::sheet::RANGE;
 
 /// 面の番号のセルの応答（クリックは呼ぶ側が見る）。ドラッグは続く行を選ぶ（Shift+クリックと同じ選び。広げるのは
 /// [`row_end`]）
@@ -193,7 +194,7 @@ pub(super) fn cell(
         return;
     }
     if let Some(e) = st.edit.as_mut().filter(|e| e.j == j && e.col == col) {
-        edit_cell(ui, e, c, out, j, col);
+        edit_cell(ui, e, c, v, out, j, col);
         return;
     }
     value_cell(ui, st, c, v, out, j, col);
@@ -251,7 +252,7 @@ fn fold_cell(
 }
 
 /// 書き換え中のセル（入力欄。種類・ガラスは入力できるドロップダウン）
-fn edit_cell(ui: &mut Ui, e: &mut Editing, c: &Ctx, out: &mut Out, j: usize, col: Col) {
+fn edit_cell(ui: &mut Ui, e: &mut Editing, c: &Ctx, v: &View, out: &mut Out, j: usize, col: Col) {
     out.edit_drawn = true;
     let r = &c.rows[j];
     // Tab で欄の外へフォーカスを移さない（Tab・↑↓ は決めて隣のセルへ。種類・ガラスの ↑↓ は候補を選ぶ）
@@ -352,8 +353,13 @@ fn edit_cell(ui: &mut Ui, e: &mut Editing, c: &Ctx, out: &mut Out, j: usize, col
             scroll_to,
             min_width: if col == Col::Type { 220.0 } else { 300.0 },
             empty: Some(empty),
-            footer: (col == Col::Material)
-                .then(|| trf("{} items. Type to filter (name, catalog, nd)", &[&m.len()])),
+            footer: match (col == Col::Material)
+                .then(|| trf("{} items. Type to filter (name, catalog, nd)", &[&m.len()]))
+            {
+                Some(t) if v.in_range(j) => Some(format!("{t}\n{}", tr(RANGE))),
+                None if v.in_range(j) => Some(tr(RANGE).into()),
+                t => t,
+            },
             ..lensbench_gui_kit::widgets::choices::Choices::new(&m, e.pick)
         }
         .show(ui, resp.id.with("choices"), resp.rect);
@@ -380,10 +386,13 @@ fn edit_cell(ui: &mut Ui, e: &mut Editing, c: &Ctx, out: &mut Out, j: usize, col
             out.cancel = true;
         } else if let Some(t) = chosen {
             out.commit = Some((j, col, t));
+            out.fill = true;
         } else if enter_k || mv.is_some() {
             out.commit = Some((j, col, pick.unwrap_or(e.text.clone())));
             out.after = mv;
-            out.fill = enter_k && fill_key;
+            // 候補から選んだ値は、選んだ行全部に。打ったガラス・膜の名前は Ctrl+Enter のときだけ
+            let picked = e.moved || e.filtered && col == Col::Type;
+            out.fill = enter_k && (fill_key || picked);
         } else if resp.lost_focus() && !hover && !e.list_hover {
             out.commit = Some((j, col, leave));
         }
@@ -537,12 +546,13 @@ fn value_cell(
     });
     if drop_open {
         out.clicked_any = true;
-        click_to(st, j, col, false, false);
+        // 選んだ行の中の ▼ は範囲を残す（候補から選んだ値を、選んだ行全部に）
+        open_in(st, v, j, col);
         out.start = Some((j, col, None));
     }
     if let Some(pos) = extra_at {
         out.clicked_any = true;
-        click_to(st, j, col, false, false);
+        open_in(st, v, j, col);
         st.kbd_menu = Some((j, col, pos, true));
         st.kbd_fresh = true;
     }
@@ -586,7 +596,7 @@ fn value_cell(
     if resp.clicked() || resp.double_clicked() || resp.secondary_clicked() {
         out.clicked_any = true;
         // 範囲を選んでいる行の右クリックは範囲を残す（今のセルも動かさない）
-        let keep = resp.secondary_clicked() && v.selected.len() > 1 && v.selected.contains(&j);
+        let keep = resp.secondary_clicked() && v.in_range(j);
         click_to(st, j, col, v.shift_down, keep);
         match blk {
             Some(i) => out.select(st, c, i),
@@ -604,9 +614,7 @@ fn value_cell(
             out.fx.acts.extend(override_item(ui, c, j, col));
             let a = cell_menu(ui, &mut st.menu, j, col, r, v.bire_of(j), c.macros);
             // 選んだ行が複数なら、[…] で変えた値は選んだ行全部に
-            out.fx
-                .acts
-                .extend(fan_out(a, j, &v.selected, &|k, col| v.cell_ro(c, k, col)));
+            out.fx.acts.extend(v.spread(c, j, col, a));
         }
         let m = v.row_menu(ui, &mut st.menu, c, j);
         if out.fx.merge(m) {
@@ -705,6 +713,15 @@ fn num_drag(
         };
         let dx = dx + resp.drag_delta().x * k;
         ui.data_mut(|d| d.insert_temp(dd, (x0, dx)));
+    }
+}
+
+/// セルの ▼・[…] を押した: 選んだ行の中なら、行の範囲を残して列だけ移る
+fn open_in(st: &mut LensData, v: &View, j: usize, col: Col) {
+    let ranged = v.in_range(j);
+    click_to(st, j, col, false, ranged);
+    if let (Some(cur), true) = (st.cur.as_mut(), ranged) {
+        cur.1 = col;
     }
 }
 

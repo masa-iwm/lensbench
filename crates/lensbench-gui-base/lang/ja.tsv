@@ -3265,3 +3265,6 @@ With a menu open: the menu beside it (→ on an item with a submenu opens it, �
 Notices of the result ({})	結果の注意（{} 件）
 Click to read all of it	押すと全文を出します
 {} from the cards	カードから {}
+The value you choose goes into the whole selected range	選んだ値は、選択範囲の全部に入ります
+{} cells were not changed: {}	{} 個のセルは変わりませんでした: {}
+Open the block to change its surfaces	ブロックの中の面を変えるには、ブロックを開いてください

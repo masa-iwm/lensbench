@@ -690,3 +690,56 @@ fn ui_alt_arrows_and_page_keys_nudge_a_number() {
         (Some(2.9), at)
     );
 }
+
+/// 行を選んで候補から選ぶと、選んだ行の全部に入る。変えられない行・たたんだブロックの行は飛ばして知らせる。打った
+/// コーティングの名前は今の行だけ
+#[test]
+fn ui_a_choice_goes_into_the_selected_rows() {
+    let rows = sample_rows();
+    let c = [glass("AR_V"), glass("BBAR")];
+    let run = |col: Col, frames: Vec<Vec<egui::Event>>| {
+        let mut st = LensData {
+            active: KeyTurn::taken(),
+            cur: Some((3, col)),
+            anchor: Some(1),
+            ..Default::default()
+        };
+        let frames = frames.into_iter().map(|e| (e, &c[..])).collect();
+        drive_glasses(&mut st, &rows, &[], &BTreeSet::new(), frames)
+    };
+    // 欄がキーボードを受けるまで 2 フレーム待つ
+    let typed = |t: &str| vec![vec![egui::Event::Text(t.into())], Vec::new(), Vec::new()];
+    let enter = || vec![vec![key(egui::Key::Enter)], Vec::new()];
+    let edited = |acts: &[Act]| {
+        let mut out = Vec::new();
+        for a in acts {
+            let v = match a {
+                Act::Batch(v) => v.clone(),
+                a => vec![a.clone()],
+            };
+            out.extend(v.iter().filter_map(|a| match a {
+                Act::Edit { j, value, .. } => Some((*j, value.to_string())),
+                Act::Fields { j, fields } => Some((*j, json!(fields).to_string())),
+                _ => None,
+            }));
+        }
+        out
+    };
+    let acts = run(Col::Type, [typed("EVEN"), enter()].concat());
+    let got = edited(&acts);
+    assert_eq!(
+        got.iter().map(|x| x.0).collect::<Vec<_>>(),
+        [1, 2, 3],
+        "{acts:?}"
+    );
+    assert!(got.iter().all(|x| x.1.contains("EVENASPH")), "{got:?}");
+    assert_eq!(
+        acts.iter().filter(|a| matches!(a, Act::Batch(_))).count(),
+        1
+    );
+    let down = vec![vec![key(egui::Key::ArrowDown)], Vec::new()];
+    let acts = run(Col::Coating, [typed("AR"), down, enter()].concat());
+    assert_eq!(edited(&acts).len(), 3, "{acts:?}");
+    let acts = run(Col::Coating, [typed("AR"), enter()].concat());
+    assert_eq!(edited(&acts).len(), 1, "{acts:?}");
+}

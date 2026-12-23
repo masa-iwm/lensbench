@@ -355,3 +355,85 @@ fn flow_undo_a_rename_and_edit_while_waiting() {
         assert_eq!(vars(&d), [format!("{id}:0.c")], "edit doc: {edit_doc}");
     }
 }
+
+/// セル a〜b を選び、a の欄を開いて候補 item を押す
+fn choose_in_range(d: &mut Drive, a: &str, b: &str, item: &str) {
+    let (from, to) = (d.find(a, None), d.find(b, None).center());
+    d.drag(from.center(), to);
+    // a の右端の ▼（範囲は残る）
+    d.click_at(egui::pos2(from.right() - 6.0, from.center().y));
+    d.press_where("the choice", {
+        let item = item.to_owned();
+        move |l| l.starts_with(&item)
+    });
+}
+
+/// 範囲を選んで候補から選ぶと、公差の組・メリット関数の種類のどちらも範囲の全部に入り、1 段で戻る
+#[test]
+fn flow_choice_into_a_range_of_settings() {
+    let mut d = Drive::new("choice into a range", open(P5));
+    d.menu(&["Run", "Tolerance"]);
+    d.settle_rest();
+    let before = tol(&d);
+    choose_in_range(&mut d, "Row 2 Set", "Row 4 Set", "precision");
+    let after = tol(&d);
+    let lenses = after["lenses"].as_object().expect("lens rows");
+    assert_eq!(lenses.len(), 3, "{after}");
+    assert!(lenses.values().all(|l| l == "precision"), "{after}");
+    assert_eq!(steps(&d, true), ["Settings: Tolerance"]);
+    command(&mut d, Key::Z);
+    d.settle();
+    assert_eq!(tol(&d), before);
+
+    d.menu(&["Run", "Optimize"]);
+    d.press("Table: Merit function");
+    for _ in 0..3 {
+        d.press("Add term");
+    }
+    let types = |d: &Drive| -> Vec<String> {
+        let t = &d.app().c.d.p.opt.terms;
+        t.iter().map(|t| t.ty.clone()).collect()
+    };
+    let (was, n) = (types(&d), steps(&d, true).len());
+    let last = format!("Row {} Type", was.len());
+    let first = format!("Row {} Type", was.len() - 2);
+    choose_in_range(&mut d, &first, &last, "ray");
+    assert_eq!(types(&d)[was.len() - 3..], ["ray"; 3]);
+    assert_eq!(steps(&d, true).len(), n + 1);
+    command(&mut d, Key::Z);
+    d.settle();
+    assert_eq!(types(&d), was);
+}
+
+/// レンズデータの表: 面を何行か選んで面の種類を 1 つ選ぶと、選んだ面の全部に入り（変えられない座標ブレークの行は
+/// 飛ばして数を知らせる）、1 段で戻る
+#[test]
+fn flow_choice_into_lens_data_rows() {
+    let mut d = Drive::new("choice into surfaces", open(P5));
+    let types = |d: &Drive| -> Vec<String> {
+        let r = &d.app().c.d.sys.ld_rows;
+        r.iter().map(|r| r.typ.clone()).collect()
+    };
+    let was = types(&d);
+    assert_eq!(was[2..5], ["STANDARD", "COORDBRK", "STANDARD"]);
+    d.press("Surface 4 Type");
+    for _ in 0..2 {
+        d.h.key_press_modifiers(Modifiers::SHIFT, Key::ArrowUp);
+        d.h.run_steps(1);
+    }
+    d.h.event(egui::Event::Text("EVEN".into()));
+    d.h.run_steps(2);
+    d.h.key_press(Key::Enter);
+    d.settle_rest();
+    let now = types(&d);
+    let mut want = was.clone();
+    want[2] = "EVENASPH".into();
+    want[4] = "EVENASPH".into();
+    assert_eq!(now, want);
+    let status = &d.app().c.d.status.text;
+    assert!(status.starts_with("1 cells were not changed"), "{status}");
+    assert_eq!(steps(&d, true).len(), 1, "{:?}", steps(&d, true));
+    command(&mut d, Key::Z);
+    d.settle_rest();
+    assert_eq!(types(&d), was);
+}

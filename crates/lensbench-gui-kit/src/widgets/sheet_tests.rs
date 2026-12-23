@@ -1011,3 +1011,135 @@ fn ctrl_enter_fills_range() {
     assert_eq!(vals(&b), ["3"; 4]);
     assert_eq!(b.rows.0[0][0], "v0");
 }
+
+/// 候補だけの列（Set）とチェックの列（On）
+struct Sets(Vec<[String; 2]>);
+
+impl Sheet for Sets {
+    fn rows(&self) -> usize {
+        self.0.len()
+    }
+    fn cols(&self) -> usize {
+        2
+    }
+    fn header(&self, col: usize, _cur: Option<usize>) -> String {
+        ["Set", "On"][col].into()
+    }
+    fn cell(&self, r: usize, c: usize) -> Cell {
+        let t = self.0[r][c].clone();
+        if c == 1 {
+            return Cell::boolean(t == "true");
+        }
+        let items = ["coarse", "fine", "precise", "exact"].map(|x| (x.into(), String::new()));
+        Cell::list(t, items.to_vec(), false).ro((r == 3).then(|| "locked".into()))
+    }
+    fn set(&mut self, r: usize, c: usize, text: &str) -> Result<(), String> {
+        self.0[r][c] = text.into();
+        Ok(())
+    }
+}
+
+/// 範囲の中の ▼ で開いて候補を押すと、範囲の全部に入る（範囲は残り、変えられない行は飛ばして知らせる）。↑↓ と Enter でも、
+/// 打って絞って Enter でも同じ。開いただけの Enter と、範囲の外のセルは 1 つだけ。チェックも範囲の 1 つを押せば全部
+#[test]
+fn a_choice_fills_the_range() {
+    use egui_kittest::kittest::Queryable;
+    let sets = Sets(vec![["coarse".to_string(), "false".to_string()]; 5]);
+    let mut h = egui_kittest::Harness::builder()
+        .allow_missing_glyphs()
+        .build_ui_state(
+            |ui, (st, sh): &mut (SheetState, Sets)| {
+                show(ui, "sets", st, sh);
+            },
+            (SheetState::default(), sets),
+        );
+    h.run_steps(2);
+    type H<'a> = egui_kittest::Harness<'a, (SheetState, Sets)>;
+    let col = |h: &H, c: usize| {
+        let v = h.state().1 .0.iter().map(|r| r[c].clone());
+        v.collect::<Vec<_>>().join(" ")
+    };
+    let press = |h: &mut H, p: Pos2, modifiers: Modifiers| {
+        h.hover_at(p);
+        h.run_steps(1);
+        for pressed in [true, false] {
+            h.event(Event::PointerButton {
+                pos: p,
+                button: PointerButton::Primary,
+                pressed,
+                modifiers,
+            });
+        }
+        // ダブルクリックにしない
+        h.run_steps(30);
+    };
+    let at = |h: &H, name: &str| h.get_by_label(name).rect();
+    let range = |h: &mut H, a: usize, b: usize| {
+        h.state_mut().0.select(a, 0);
+        h.state_mut().0.anchor = None;
+        for _ in a..b {
+            h.key_press_modifiers(Modifiers::SHIFT, Key::ArrowDown);
+            h.run_steps(1);
+        }
+    };
+    // 行 2〜4 を選び、間の行 3 の ▼ を押して選ぶ
+    range(&mut h, 1, 3);
+    let r = at(&h, "Row 3 Set");
+    press(
+        &mut h,
+        Pos2::new(r.right() - ARROW_W / 2.0, r.center().y),
+        Modifiers::NONE,
+    );
+    assert!(h.state().0.editing());
+    assert_eq!(h.state().0.selection(), Some((1..=3, 0..=0)));
+    h.get_by_label(tr(lensbench_gui_base::sheet::RANGE));
+    let p = at(&h, "fine").center();
+    press(&mut h, p, Modifiers::NONE);
+    assert_eq!(col(&h, 0), "coarse fine fine coarse coarse");
+    assert_eq!(h.state().0.selection(), Some((1..=3, 0..=0)));
+    assert!(h
+        .state()
+        .0
+        .note
+        .as_ref()
+        .is_some_and(|t| t.contains("locked")));
+    // ↓ と Enter、打って Enter、開いただけの Enter
+    range(&mut h, 0, 2);
+    let key = |h: &mut H, k: Key| {
+        h.key_press(k);
+        h.run_steps(3);
+    };
+    for k in [Key::F2, Key::ArrowDown, Key::Enter] {
+        key(&mut h, k);
+    }
+    assert_eq!(col(&h, 0), "precise precise precise coarse coarse");
+    range(&mut h, 0, 1);
+    h.event(Event::Text("fi".into()));
+    h.run_steps(3);
+    key(&mut h, Key::Enter);
+    assert_eq!(col(&h, 0), "fine fine precise coarse coarse");
+    range(&mut h, 0, 2);
+    key(&mut h, Key::F2);
+    key(&mut h, Key::Enter);
+    assert_eq!(col(&h, 0), "fine fine precise coarse coarse");
+    // 範囲の外の ▼ は、そのセルだけ
+    range(&mut h, 0, 1);
+    let r = at(&h, "Row 5 Set");
+    press(
+        &mut h,
+        Pos2::new(r.right() - ARROW_W / 2.0, r.center().y),
+        Modifiers::NONE,
+    );
+    let p = at(&h, "exact").center();
+    press(&mut h, p, Modifiers::NONE);
+    assert_eq!(col(&h, 0), "fine fine precise coarse exact");
+    // チェック
+    h.state_mut().0.select(0, 1);
+    h.state_mut().0.anchor = Some((2, 1));
+    let p = at(&h, "Row 2 On").center();
+    press(&mut h, p, Modifiers::NONE);
+    assert_eq!(col(&h, 1), "true true true false false");
+    let p = at(&h, "Row 5 On").center();
+    press(&mut h, p, Modifiers::NONE);
+    assert_eq!(col(&h, 1), "true true true false true");
+}

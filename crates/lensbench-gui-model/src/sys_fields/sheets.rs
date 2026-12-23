@@ -136,6 +136,10 @@ impl Sheet for WaveSheet<'_> {
             _ => Cell::boolean(self.f.primary == row + 1),
         }
     }
+    /// 主波長は 1 つ
+    fn single(&self, col: usize) -> bool {
+        col == 2
+    }
     fn set(&mut self, row: usize, col: usize, text: &str) -> Result<(), String> {
         match col {
             0 => {

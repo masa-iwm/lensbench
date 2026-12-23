@@ -75,6 +75,11 @@ impl View {
         self.line(j).and_then(|l| l.fold)
     }
 
+    /// 行 j が、2 行以上選んだ範囲の中か
+    fn in_range(&self, j: usize) -> bool {
+        self.selected.len() > 1 && self.selected.contains(&j)
+    }
+
     /// 面 j の行の属するブロック（選ぶ・開くブロック）
     fn child_of(&self, j: usize) -> Option<usize> {
         self.line(j).and_then(|l| l.blk)
@@ -86,7 +91,48 @@ impl View {
 
     /// 面 j の列 col を変えられない理由（ロック・組合せ・その面タイプに無いパラメータ）
     fn cell_ro(&self, c: &Ctx, j: usize, col: Col) -> Option<String> {
+        // たたんだブロックの行で変えられるのは、後の間隔だけ（ほかの列は、見えていない最後の面の値になる）
+        if self.folded(j).is_some() && col != Col::T {
+            return Some(tr("Open the block to change its surfaces").into());
+        }
         c.cell_ro(j, col)
+    }
+
+    /// 今の列 col を、選んだ行にまとめて書く
+    fn fill<'a>(
+        &'a self,
+        c: &'a Ctx,
+        col: &'a Col,
+        ro: &'a dyn Fn(usize, Col) -> Option<String>,
+    ) -> Paste<'a> {
+        Paste {
+            rows: c.rows,
+            targets: &self.selected,
+            ranged: false,
+            all: &[],
+            cols: std::slice::from_ref(col),
+            all_cols: &self.all_cols,
+            ci: 0,
+            ro,
+            clip: None,
+            derived: c.derived,
+        }
+    }
+
+    /// 面 j のセル（列 col）の欄で決めた操作を、選んだ行が複数なら選んだ行全部に
+    fn spread(&self, c: &Ctx, j: usize, col: Col, acts: Vec<Act>) -> Vec<Act> {
+        if !self.in_range(j) {
+            return acts;
+        }
+        let ro = |k, col| self.cell_ro(c, k, col);
+        let mut out = Vec::new();
+        for a in fan_out(acts, j, &self.selected, &ro) {
+            match a {
+                Act::Ops(ops) => out.extend(self.fill(c, &col, &ro).fill_ops(j, ops)),
+                a => out.push(a),
+            }
+        }
+        out
     }
 
     /// 面 j の行の右クリックの欄（面の番号・ブロックの列・セル・キーボードの 4 か所で同じ）
@@ -121,7 +167,7 @@ struct Out {
     commit: Option<(usize, Col, String)>,
     after: Option<(i32, i32)>,
     cancel: bool,
-    /// Ctrl+Enter で決めた: 選んだ行全部に
+    /// Ctrl+Enter か候補から選んで決めた: 選んだ行全部に
     fill: bool,
     clicked_any: bool,
     /// 書き換え中のセルを描いた

@@ -4,7 +4,7 @@ use egui::{Key, Ui};
 
 use lensbench_gui_base::num::nudge;
 
-use super::{paste, range_cells, step, Out, SheetState};
+use super::{paste, step, Out, SheetState};
 use lensbench_gui_base::sheet::{deleting, Deleting, Kind, Sheet};
 
 /// キー（表をクリックした後、書き換え中でないとき）。Tab を使ったら true
@@ -204,12 +204,7 @@ fn keys_inner(ui: &mut Ui, st: &mut SheetState, sh: &dyn Sheet, out: &mut Out) -
     }
     if ev.space && cell.kind == Kind::Bool && cell.ro.is_none() {
         // 範囲を選んでいれば、範囲のチェックを全部同じに
-        let on = (cell.text != "true").to_string();
-        for (r, c) in range_cells(st, sh) {
-            if sh.cell(r, c).kind == Kind::Bool {
-                out.set.push((r, c, on.clone()));
-            }
-        }
+        out.tick = Some((r, c, cell.text != "true"));
         return ev.tab;
     }
     if ev.enter || ev.f2 || ev.typed.is_some() || ev.space {

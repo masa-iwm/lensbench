@@ -167,7 +167,11 @@ impl Core {
                     );
                 });
             }
-            Act::Refused(why) => self.fail(why),
+            Act::Refused(why) => {
+                // 一緒に送った変更で組み直しても、理由は残す
+                self.fail(why);
+                self.keep_refusal(self.d.status.text.clone());
+            }
             Act::Batch(acts) => {
                 // 1 つでも当てられなければ全部やめる（組合せを前に戻し、最初の理由を出す）
                 // 自動で組み直さない設定でも、組み直すのは全部を当てた後の 1 回だけ

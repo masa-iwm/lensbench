@@ -4,7 +4,7 @@ use egui::{RichText, Sense, Ui};
 
 use super::{Edit, Grab, Out, SheetState, ARROW_W};
 use lensbench_gui_base::i18n::tr;
-use lensbench_gui_base::sheet::{Cell, Kind, Sheet};
+use lensbench_gui_base::sheet::{Cell, Kind, Sheet, RANGE};
 
 /// 行の番号のドラッグの行き先（ポインタの高さの行）と、落とす所の線
 pub(super) fn row_target(ui: &Ui, st: &mut SheetState, out: &mut Out, r: usize, n: usize) {
@@ -126,6 +126,7 @@ pub(super) fn ghost_ui(
 
 /// 書き換え中のセル（入力欄。候補のある欄は下に一覧）
 pub(super) fn edit_ui(ui: &mut Ui, st: &mut SheetState, name: &str, cell: &Cell, out: &mut Out) {
+    let ranged = (st.edit.as_ref()).is_some_and(|e| st.in_sel(e.row, e.col));
     let Some(e) = st.edit.as_mut() else { return };
     out.edit_drawn = true;
     let (r, c) = (e.row, e.col);
@@ -212,6 +213,7 @@ pub(super) fn edit_ui(ui: &mut Ui, st: &mut SheetState, name: &str, cell: &Cell,
     let res = crate::widgets::choices::Choices {
         scroll_to: scroll,
         min_width: 160.0,
+        footer: ranged.then(|| tr(RANGE).to_string()),
         ..crate::widgets::choices::Choices::new(&shown, e.pick)
     }
     .show(ui, resp.id.with("choices"), resp.rect);
@@ -238,13 +240,16 @@ pub(super) fn edit_ui(ui: &mut Ui, st: &mut SheetState, name: &str, cell: &Cell,
         out.cancel = true;
     } else if let Some(k) = res.clicked {
         out.commit = Some((r, c, shown[k].0.clone()));
+        out.fill = true;
     } else if keys.tab {
         out.commit = Some((r, c, choose(e)));
         out.after = keys.nav(false);
         resp.surrender_focus();
     } else if keys.enter || (resp.lost_focus() && !res.hovered && !e.list_hover) {
         out.commit = Some((r, c, choose(e)));
-        out.fill = keys.enter && keys.command;
+        // 候補から選んだ値は、範囲を選んでいれば範囲の全部に。候補に無い字も書ける欄で打った字は Ctrl+Enter のときだけ
+        let picked = e.moved || e.filtered && !*free;
+        out.fill = keys.enter && (keys.command || picked);
     }
     e.list_hover = res.hovered;
     e.listed = true;

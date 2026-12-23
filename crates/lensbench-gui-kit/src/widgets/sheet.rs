@@ -1,6 +1,6 @@
 //! 表の部品（最適化の変数・評価関数の項、公差、差し替え探索、ズームなどで共通）。レンズデータの表と同じ操作にする:
 //! クリックでセルを選び、矢印・Tab・Home・End で移る。打った文字・Enter・F2・ダブルクリックで書き始め、Enter で確定、
-//! Tab・↑↓ で確定して隣へ、Esc でやめる。範囲を選んで打ち、Ctrl+Enter で確定すると範囲の全部に同じ値。Delete で空に（行の番号・Shift+Space で行の全体を選んでいれば行を消す）、Ctrl+C・Ctrl+V はタブ区切り（表計算と行き来できる。表まるごとは見出しつきで写し、見出しつきで貼ると行と列を名前で合わせ、書けない値は貼る前に一覧にする。[`lensbench_gui_base::table_io`]）、
+//! Tab・↑↓ で確定して隣へ、Esc でやめる。範囲を選んで打ち、Ctrl+Enter で確定すると範囲の全部に同じ値（候補から選んだ値と、チェックは、範囲を選んでいればそのまま範囲の全部に。[`sheet::fill`]）。Delete で空に（行の番号・Shift+Space で行の全体を選んでいれば行を消す）、Ctrl+C・Ctrl+V はタブ区切り（表計算と行き来できる。表まるごとは見出しつきで写し、見出しつきで貼ると行と列を名前で合わせ、書けない値は貼る前に一覧にする。[`lensbench_gui_base::table_io`]）、
 //! Insert で前に行を足し、Ctrl+Shift+↑↓ で選んだ行を上下へ動かし、Ctrl+D で選んだ行の写しを下に挿入し、Ctrl+Delete で行を消す。右クリックの欄でも同じ操作ができる。
 //! Shift+クリック・Shift+矢印で四角の範囲を選び、行の番号で行全体、列の見出しで列全体、左上の # か Ctrl+A で表全体を選ぶ
 //! （コピー・貼り付け・Delete は範囲に効く。1 つの値を貼ると範囲を埋める）。候補のあるセルは打った文字に続く候補を補う
@@ -236,10 +236,12 @@ struct Out {
     start: Option<(usize, usize, Option<String>)>,
     commit: Option<(usize, usize, String)>,
     after: Option<(i32, i32)>,
-    /// 決めた字を、選んだ範囲の全部のセルに書く（Ctrl+Enter）
+    /// 決めた字を、選んだ範囲の全部のセルに書く（Ctrl+Enter・候補から選んだ）
     fill: bool,
+    /// 切り替えたチェック（範囲の中なら範囲の全部を同じに）
+    tick: Option<(usize, usize, bool)>,
     cancel: bool,
-    /// そのまま書く値（チェックボックス・ドラッグ・空にする）
+    /// そのまま書く値（ドラッグ・空にする）
     set: Vec<(usize, usize, String)>,
     insert: Option<usize>,
     /// 行の範囲を上（負）・下（正）へ動かす
@@ -722,8 +724,9 @@ fn cell_ui(
                 .changed()
             {
                 out.clicked = true;
-                click_to(st, r, c, false, false);
-                out.set.push((r, c, b.to_string()));
+                let keep = st.in_sel(r, c);
+                click_to(st, r, c, false, keep);
+                out.tick = Some((r, c, b));
             }
         }
         Kind::Bool => {
@@ -877,15 +880,16 @@ fn cell_ui(
     } else {
         resp
     };
-    if resp.clicked() || resp.double_clicked() || resp.secondary_clicked() {
-        out.clicked = true;
-        let keep = resp.secondary_clicked() && st.in_sel(r, c);
-        click_to(st, r, c, shift && !resp.secondary_clicked(), keep);
-    }
     let on_arrow = pick
         && ui
             .input(|i| i.pointer.interact_pos())
             .is_some_and(|p| arrow.contains(p));
+    if resp.clicked() || resp.double_clicked() || resp.secondary_clicked() {
+        out.clicked = true;
+        // 範囲の中の右クリックと ▼ は範囲を残す（候補から選んだ値を範囲の全部に）
+        let keep = (resp.secondary_clicked() || on_arrow && !shift) && st.in_sel(r, c);
+        click_to(st, r, c, shift && !resp.secondary_clicked(), keep);
+    }
     if resp.double_clicked() || (resp.clicked() && on_arrow) {
         out.start = Some((r, c, None));
     }
@@ -1008,27 +1012,19 @@ fn step(r: usize, c: usize, d: i32, n: usize, m: usize) -> (usize, usize) {
     (k / m, k % m)
 }
 
-/// 選んだ範囲の、変えられるセル
-fn range_cells(st: &SheetState, sh: &dyn Sheet) -> impl Iterator<Item = (usize, usize)> {
-    let mut v = Vec::new();
-    if let Some((rows, cols)) = st.sel() {
-        for r in rows.filter(|&r| r < sh.rows()) {
-            v.extend(cols.clone().map(|c| (r, c)));
-        }
+/// text を (r, c) に書く。fill なら、(r, c) が選んだ範囲の中のとき範囲の全部にも。書けなければ理由、書けたら知らせ
+fn write_at(
+    st: &SheetState,
+    sh: &mut dyn Sheet,
+    (r, c): (usize, usize),
+    text: &str,
+    fill: bool,
+) -> Result<Option<String>, String> {
+    let whole = st.whole_rows(sh.cols());
+    match st.sel().filter(|_| fill && st.in_sel(r, c)) {
+        Some(sel) => sheet::fill(sh, sel, whole, (r, c), text),
+        None => sheet::commit(sh, r, c, text).map(|()| None),
     }
-    v.retain(|&(r, c)| sh.cell(r, c).ro.is_none());
-    v.into_iter()
-}
-
-/// 1 つの値を cells に書く（数のセルは全角も）。書けなかった最初の理由
-fn fill_cells(sh: &mut dyn Sheet, cells: Vec<(usize, usize, String)>) -> Option<String> {
-    let mut err = None;
-    for (r, c, t) in cells {
-        if let Err(e) = sheet::commit(sh, r, c, &t) {
-            err.get_or_insert(e);
-        }
-    }
-    err.filter(|e| !e.is_empty())
 }
 
 /// 決めたことを当てる
@@ -1051,22 +1047,16 @@ fn apply(ui: &Ui, st: &mut SheetState, sh: &mut dyn Sheet, out: Out) -> bool {
     if let Some((r, c, t)) = out.commit {
         // 最後の空の行に書いたら行を足す（空ならやめる）
         let new = r >= sh.rows();
-        let res = sheet::commit(sh, r, c, &t);
-        let mut fill_err = None;
-        match res {
-            Ok(()) => {
+        match write_at(st, sh, (r, c), &t, out.fill) {
+            Ok(note) => {
                 changed |= !new || !t.trim().is_empty();
                 st.edit = None;
-                if out.fill && st.multi() {
-                    // 範囲のほかのセルにも。変えられないセルは飛ばし、書けないセルは最初の理由を出す
-                    let cells = range_cells(st, sh).filter(|x| *x != (r, c));
-                    let cells = cells.map(|(r, c)| (r, c, t.clone())).collect();
-                    fill_err = fill_cells(sh, cells);
-                } else if !out.clicked {
+                if !(out.fill && st.in_sel(r, c) || out.clicked) {
                     st.anchor = None;
+                    st.cur = Some((r, c));
                 }
                 st.active.take_if_free();
-                st.note = fill_err;
+                st.note = note;
                 // 行の無い表（最後の空の行に何も書かずに確定した）は動かない
                 if let Some((dr, dc)) = out.after.filter(|_| sh.rows() > 0 && sh.cols() > 0) {
                     let (n, m) = (sh.rows(), sh.cols());
@@ -1086,6 +1076,15 @@ fn apply(ui: &Ui, st: &mut SheetState, sh: &mut dyn Sheet, out: Out) -> bool {
                     ed.select_all = false;
                 }
             }
+        }
+    }
+    if let Some((r, c, on)) = out.tick {
+        match write_at(st, sh, (r, c), &on.to_string(), true) {
+            Ok(note) => {
+                changed = true;
+                st.note = note;
+            }
+            Err(why) => st.note = Some(why).filter(|w| !w.is_empty()),
         }
     }
     let (wrote, err) = write_cells(sh, out.set);
@@ -1109,11 +1108,12 @@ fn apply(ui: &Ui, st: &mut SheetState, sh: &mut dyn Sheet, out: Out) -> bool {
                 }
             }
             None => {
-                // 範囲の中で書き始めたら範囲は残す（Ctrl+Enter で全部に同じ値）
+                // 範囲の中で書き始めたら範囲は残す（Ctrl+Enter か候補から選んで全部に同じ値。今のセルは範囲の端なので、
+                // ▼ で端でないセルを開いても動かさない）
                 if !st.in_sel(r, c) {
                     st.anchor = None;
+                    st.cur = Some((r, c));
                 }
-                st.cur = Some((r, c));
                 let select_all = typed.is_none();
                 st.edit = Some(Edit {
                     row: r,

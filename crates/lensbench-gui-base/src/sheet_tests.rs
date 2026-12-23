@@ -209,3 +209,90 @@ fn delete_takes_rows_or_contents() {
     assert_eq!(deleting(&f, (2..=2, 0..=2), true), cells);
     assert!(f.remove(0..=0).is_err());
 }
+
+/// 組（候補だけ）・部品（候補に無い字も）・数・チェック・印（1 行だけ）。行 2 の組は候補が違い、行 3 の組は変えられず、
+/// 行 4 には組が無い
+struct Kinds(Vec<[String; 5]>);
+
+fn kinds() -> Kinds {
+    let row = ["a", "a", "1", "false", "false"].map(String::from);
+    Kinds(vec![row; 5])
+}
+
+impl Kinds {
+    fn col(&self, c: usize) -> Vec<&str> {
+        self.0.iter().map(|r| r[c].as_str()).collect()
+    }
+}
+
+impl Sheet for Kinds {
+    fn rows(&self) -> usize {
+        self.0.len()
+    }
+    fn cols(&self) -> usize {
+        5
+    }
+    fn header(&self, col: usize, _cur: Option<usize>) -> String {
+        col.to_string()
+    }
+    fn single(&self, col: usize) -> bool {
+        col == 4
+    }
+    fn cell(&self, r: usize, c: usize) -> Cell {
+        let t = self.0[r][c].clone();
+        let items = |x: &[&str]| x.iter().map(|x| (x.to_string(), String::new())).collect();
+        match c {
+            0 if r == 4 => Cell::empty(),
+            0 => Cell::list(
+                t,
+                items(if r == 2 { &["a", "c"] } else { &["a", "b"] }),
+                false,
+            )
+            .ro((r == 3).then(|| "locked".into())),
+            1 => Cell::list(t, items(&["a", "b"]), true),
+            2 => Cell::num(t),
+            _ => Cell::boolean(t == "true"),
+        }
+    }
+    fn set(&mut self, r: usize, c: usize, text: &str) -> Result<(), String> {
+        self.0[r][c] = text.into();
+        Ok(())
+    }
+}
+
+/// 範囲に同じ値: 候補は、受けないセル・変えられないセルを飛ばして数え、ほかの列には同じ候補があるときだけ入る。
+/// 行の全体を選んでいれば決めた列だけ、1 行だけを選ぶ列には広げない
+#[test]
+fn one_value_fills_the_range() {
+    let mut t = kinds();
+    let note = fill(&mut t, (0..=4, 0..=0), false, (1, 0), "b").unwrap();
+    assert_eq!(t.col(0), ["b", "b", "a", "a", "a"]);
+    let note = note.unwrap();
+    assert!(
+        note.contains('2') && note.contains(tr("Not one of the choices")),
+        "{note}"
+    );
+    // 列をまたぐ: 同じ候補のある列にだけ
+    let mut t = kinds();
+    assert_eq!(fill(&mut t, (0..=1, 0..=3), false, (0, 0), "b"), Ok(None));
+    assert_eq!((t.col(0)[1], t.col(1)[1], t.col(2)[1]), ("b", "b", "1"));
+    assert_eq!(fill(&mut t, (0..=1, 0..=1), false, (0, 1), "z"), Ok(None));
+    assert_eq!((t.col(0)[0], t.col(1)[0], t.col(1)[1]), ("b", "z", "z"));
+    // 行の全体
+    let mut t = kinds();
+    assert_eq!(fill(&mut t, (0..=1, 0..=4), true, (0, 0), "b"), Ok(None));
+    assert_eq!((t.col(0)[1], t.col(1)[1]), ("b", "a"));
+    // チェック・1 行だけを選ぶ列・数
+    assert_eq!(
+        fill(&mut t, (0..=2, 3..=3), false, (2, 3), "true"),
+        Ok(None)
+    );
+    assert_eq!(t.col(3), ["true", "true", "true", "false", "false"]);
+    assert_eq!(
+        fill(&mut t, (0..=2, 4..=4), false, (1, 4), "true"),
+        Ok(None)
+    );
+    assert_eq!(t.col(4), ["false", "true", "false", "false", "false"]);
+    assert_eq!(fill(&mut t, (0..=1, 2..=2), false, (0, 2), "７"), Ok(None));
+    assert_eq!(t.col(2), ["7", "7", "1", "1", "1"]);
+}

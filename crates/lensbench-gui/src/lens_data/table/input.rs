@@ -251,8 +251,7 @@ pub(super) fn kbd_menu(ui: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, out: &
                         let a = cell_menu(ui, menu, j, col, r, v.bire_of(j), c.macros);
                         done |= !a.is_empty();
                         // 選んだ行が複数なら、[…] で変えた値は選んだ行全部に
-                        out.acts
-                            .extend(fan_out(a, j, &v.selected, &|k, col| v.cell_ro(c, k, col)));
+                        out.acts.extend(v.spread(c, j, col, a));
                     }
                     if !cell_only {
                         let m = v.row_menu(ui, menu, c, j);
@@ -321,8 +320,13 @@ pub(super) fn surfaces(st: &mut LensData, c: &Ctx, v: &View, out: &mut Out) {
 
 /// 決めたことを当てる: 書き換えの開始・確定、開く・たたむ、右クリックの貼り付け
 pub(super) fn apply(ui: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, out: &mut Out) {
+    // 選んだ行の中のセルを ▼ で開いたときは、範囲の端の行を動かさない
+    let to = |cur, j, col| match cur {
+        Some((k, _)) if v.in_range(j) => Some((k, col)),
+        _ => Some((j, col)),
+    };
     if let Some((j, col, typed)) = out.start.take() {
-        st.cur = Some((j, col));
+        st.cur = to(st.cur, j, col);
         let r = &c.rows[j];
         // 打った文字から（その文字だけ）、Enter・F2・ダブルクリックは今の値（丸めない値）を全部選んで
         let (text, select_all) = match typed {
@@ -355,30 +359,11 @@ pub(super) fn apply(ui: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, out: &mut
         st.active.take_if_free();
         let text = typed_text(col, text);
         let mut act = typed_act(c.rows, c.glasses, j, col, &text);
-        // Ctrl+Enter で決めると、選んだ行全部の同じ列に同じ値（変えられない・同じ値の行は飛ばす。1 つの操作）
-        let fill = std::mem::take(&mut out.fill) && v.selected.len() > 1 && v.selected.contains(&j);
+        // Ctrl+Enter か候補から選んで決めると、選んだ行全部の同じ列に同じ値（変えられない・同じ値の行は飛ばす。1 つの操作）
+        let fill = std::mem::take(&mut out.fill) && v.in_range(j);
         if fill && !matches!(act, Some(Act::Refused(_))) {
-            let ci = v.cols.iter().position(|&x| x == col).unwrap_or(0);
-            let all: Vec<usize> = v
-                .keys
-                .iter()
-                .copied()
-                .filter(|&k| v.folded(k).is_none())
-                .collect();
-            let clip = copied();
-            let p = Paste {
-                rows: c.rows,
-                targets: &v.selected,
-                ranged: v.selected.len() > 1,
-                all: &all,
-                cols: &v.cols,
-                all_cols: &v.all_cols,
-                ci,
-                ro: &|k, col| v.cell_ro(c, k, col),
-                clip: clip.as_ref(),
-                derived: c.derived,
-            };
-            out.acts.extend(p.acts(&text));
+            let ro = |k, col| v.cell_ro(c, k, col);
+            out.acts.extend(v.fill(c, &col, &ro).fill(&text));
             act = None;
         }
         let refused = match &act {
@@ -402,7 +387,7 @@ pub(super) fn apply(ui: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, out: &mut
                 choices: None,
                 leave: Default::default(),
             });
-            st.cur = Some((j, col));
+            st.cur = to(st.cur, j, col);
         } else {
             st.edit = None;
             if let Some(a) = act {
