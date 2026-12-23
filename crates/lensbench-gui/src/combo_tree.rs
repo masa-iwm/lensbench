@@ -1,6 +1,5 @@
 //! 組合せの木（分岐・場所）。値と操作は lensbench-docedit、ここは画面の欄
 
-pub(crate) use lensbench_docedit::face_items::*;
 use lensbench_gui_base::i18n::tr;
 
 /// 系の設定の、最初の要素の前の空気の欄（開いたプロジェクトの先頭の空気を持つときだけ）

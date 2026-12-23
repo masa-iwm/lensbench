@@ -145,7 +145,7 @@ impl TypedRows {
         let mut rows = rows.to_vec();
         for x in live.iter().map(|&i| &all[i]) {
             if x.rows == rows.len() {
-                put(&mut rows[x.j], &x.key, &x.value);
+                rows[x.j].set(&x.key, &x.value);
             }
         }
         (!live.is_empty()).then_some(rows)
@@ -165,30 +165,6 @@ fn shown(key: &str) -> bool {
         key,
         "comment" | "r" | "t" | "k" | "semi" | "mech" | "chip" | "material" | "coating"
     )
-}
-
-/// 値 v を行 r の列 key に置く（自動など、値の分からないものは置かない）
-fn put(r: &mut Row, key: &str, v: &Value) {
-    let num = match v {
-        Value::Object(o) => match o.get("$f").and_then(Value::as_str) {
-            Some("inf") => Some(f64::INFINITY),
-            Some("-inf") => Some(f64::NEG_INFINITY),
-            _ => None,
-        },
-        v => v.as_f64(),
-    };
-    match (key, num, v.as_str()) {
-        ("comment", _, Some(s)) => r.comment = s.into(),
-        ("material", _, Some(s)) => r.material = s.into(),
-        ("coating", _, Some(s)) => r.coating = s.into(),
-        ("r", Some(x), _) => r.r = if x == 0.0 { f64::INFINITY } else { x },
-        ("t", Some(x), _) => r.t = x,
-        ("k", Some(x), _) => r.k = x,
-        ("chip", Some(x), _) => r.chip = x,
-        ("semi", Some(x), _) => (r.semi, r.semi_auto) = (x, false),
-        ("mech", Some(x), _) => (r.mech, r.mech_auto) = (x, false),
-        _ => {}
-    }
 }
 
 /// 行 r の列 key の今の値（自動は値にしない）

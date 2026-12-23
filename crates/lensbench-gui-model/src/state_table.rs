@@ -24,11 +24,13 @@ mod pick_ops;
 pub mod picks;
 mod read;
 mod sheet;
+mod sys_faces;
 mod view;
 pub use edits::{EditOps, McEdit};
 pub use faces::face_items;
 pub use read::{McDoc, McElem, McRead};
 pub use sheet::{check, Act, CellMenu, Done, McSheet, PartChoice, Parts, Row, Source};
+pub use sys_faces::{FaceIndex, SysFaces};
 pub use view::{about, row_mark, View};
 
 /// 要素の面の値（マルチコンフィグの面の行）。面は要素の面のうち座標ブレークを除いた番号、field は面の値の名前
@@ -101,7 +103,7 @@ impl Item {
     }
 
     /// 行の値を持つ要素か群（文書の選択の形。システムの値・コメントの行は None）
-    fn pick(&self, c: &dyn McRead) -> Option<Pick> {
+    pub fn pick(&self, c: &dyn McRead) -> Option<Pick> {
         match self {
             Item::Shift(g) => c.groups().get(*g).cloned().map(Pick::Group),
             Item::Source(s) => Some(Pick::Source(s.clone())),

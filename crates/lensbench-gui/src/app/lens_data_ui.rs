@@ -177,19 +177,11 @@ impl Core {
 
     /// 状態の表（変えた値は組合せの変更として組み直す）
     pub(super) fn config_ui(&mut self, ui: &mut Ui) {
-        let (faces, cbs) = (self.face_index(), self.face_index_of(true));
+        let faces = self.sys_faces();
         let rows = &self.d.sys.ld_rows;
-        let now = |f: &lensbench_gui_model::state_table::Face| -> Option<Value> {
-            face_now(rows, &faces, &cbs, f)
-        };
-        // 絞りにできる面: 今の系の要素の面（経路の順、面の順）
-        let mut stops: Vec<(String, usize)> = faces.keys().cloned().collect();
-        stops.sort_by_key(|k| faces[k]);
-        // 面の表の行の番号が系の通しの面番号（物体面が 0）
-        let surf_no = |id: &str, i: usize, cb: bool| -> Option<usize> {
-            let map = if cb { &cbs } else { &faces };
-            map.get(&(id.to_string(), i)).copied()
-        };
+        let now = |f: &lensbench_gui_model::state_table::Face| faces.now(rows, f);
+        let stops = faces.stops();
+        let surf_no = |id: &str, i: usize, cb: bool| faces.surf_no(id, i, cb);
         // 動かす量の範囲（文書の正が持つ。組合せは持たない。数行なので写して表に渡す）
         let ranges = self.d.doc.ranges().to_vec();
         // 表の行と値は文書の正から読む（版が進むまで作り直さない）
@@ -250,12 +242,12 @@ impl Core {
             let t = self.d.doc.truth();
             let current = self.rows_current();
             let (ops, read) = {
-                let (faces, cbs) = (self.face_index(), self.face_index_of(true));
+                let faces = self.sys_faces();
                 let rows = &self.d.sys.ld_rows;
                 let read = std::cell::Cell::new(false);
                 let now = |f: &lensbench_gui_model::state_table::Face| -> Option<Value> {
                     read.set(true);
-                    face_now(rows, &faces, &cbs, f)
+                    faces.now(rows, f)
                 };
                 let ops = e.ops(&t, &*mc, self.d.doc.gui_view(), &self.d.p.states, &now);
                 (ops, read.get())
@@ -297,51 +289,10 @@ impl Core {
         ok
     }
 
-    /// 組合せの要素の面（場所・要素の面の番号）→ 今の系の面の番号（今の経路の要素だけ）
-    pub(super) fn face_index(&self) -> HashMap<(String, usize), usize> {
-        self.face_index_of(false)
-    }
-
-    /// 今の系の要素の面（cb なら座標ブレークだけを数えた番号、でなければ座標ブレークを除いた番号）→ 系の面
-    fn face_index_of(&self, cb: bool) -> HashMap<(String, usize), usize> {
-        let mut out = HashMap::new();
-        let rows = &self.d.sys.ld_rows;
-        if rows.is_empty() {
-            return out;
-        }
-        let view = self.d.doc.view();
-        let lead = view.lead_stop;
-        let live = view.span_ids();
-        let spans = lens_data::elem_spans(&live, &self.d.sys.elem_blocks, lead, rows);
-        for (k, span) in spans.into_iter().enumerate() {
-            let Some([a, b]) = span else { continue };
-            let Some(id) = live.get(k).filter(|id| !id.is_empty()) else {
-                continue;
-            };
-            let mut js: Vec<usize> = (a..=b)
-                .filter(|&j| rows.get(j).is_some_and(|r| r.is_cb() == cb))
-                .collect();
-            // 偏心・傾きを付けた要素の入口・戻りの座標ブレークは要素の面ではない（要素の座標ブレークの番号に数えない）。
-            // 鏡の座標ブレークは傾きのものだけ
-            if cb && view.kind(k) == crate::combo::ElemKind::Mirror {
-                continue;
-            }
-            // 行のブロックは今の状態を当てたもの
-            let moved = (view.rows.get(k).and_then(|r| r.block.place()))
-                .filter(|_| lensbench_docedit::elem::place_fields(view.kind(k)))
-                .is_some_and(|pl| pl.decenter.iter().chain(&pl.tilt).any(|v| *v != 0.0));
-            if cb && moved {
-                if js.len() < 2 {
-                    continue;
-                }
-                js.pop();
-                js.remove(0);
-            }
-            for (i, j) in js.into_iter().enumerate() {
-                out.insert((id.clone(), i), j);
-            }
-        }
-        out
+    /// 今の系の要素の面と、系の面の番号の対応
+    pub(super) fn sys_faces(&self) -> lensbench_gui_model::state_table::SysFaces {
+        let (d, view) = (&self.d.sys, self.d.doc.view());
+        lensbench_gui_model::state_table::SysFaces::new(&d.ld_rows, &d.elem_blocks, &view)
     }
 
     /// 組合せの系の面 j の値を、組合せの要素に当てて作り直す
@@ -528,19 +479,4 @@ impl Core {
             }
         }
     }
-}
-
-/// 状態の表の面の行の今の系の値（座標ブレークの項目は座標ブレークの番号で引く）
-fn face_now(
-    rows: &[crate::lens_data::Row],
-    faces: &HashMap<(String, usize), usize>,
-    cbs: &HashMap<(String, usize), usize>,
-    f: &lensbench_gui_model::state_table::Face,
-) -> Option<Value> {
-    let (map, field) = match f.field.strip_prefix(crate::combo_tree::CB_FIELD) {
-        Some(k) => (cbs, k),
-        None => (faces, f.field.as_str()),
-    };
-    let j = *map.get(&(f.id.clone(), f.surf))?;
-    lens_data::face_value(rows.get(j)?, field)
 }

@@ -5,7 +5,7 @@
 use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_gui_base::links::{self, Clip, ClipCell, Swap};
 use lensbench_gui_base::table_io::{self, Sep};
-use serde_json::{Map, Value};
+use serde_json::Map;
 
 use super::{batch, write_act, Act, Col, Row};
 
@@ -290,21 +290,7 @@ impl Paste<'_> {
                 Some(Act::Fields { fields: f, .. }) => {
                     // 同じ並び（asph など）を続けて変えるので、今の値にも入れておく
                     for (key, v) in f {
-                        let nums = || -> Vec<f64> {
-                            v.as_array()
-                                .map(|a| a.iter().filter_map(Value::as_f64).collect())
-                                .unwrap_or_default()
-                        };
-                        let x = v.as_f64().unwrap_or(0.0);
-                        match key.as_str() {
-                            "asph" => r.asph = nums(),
-                            "cb" => r.cb = nums(),
-                            "jones" => r.jones = nums(),
-                            "cx" => r.cx = x,
-                            "focal" => r.focal = x,
-                            "cb_order" => r.cb_order = x,
-                            _ => {}
-                        }
+                        r.set(&key, &v);
                         fields.insert(key, v);
                     }
                 }

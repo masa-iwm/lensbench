@@ -118,7 +118,7 @@ pub enum Pasted {
 }
 
 /// 確かめを待っている貼り付け
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Pending {
     text: String,
     at: (usize, usize),

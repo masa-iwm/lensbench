@@ -358,7 +358,7 @@ fn face_picks_follow_the_base_value() {
     let want = r0 * 1.5 * 2.0 + 1.0;
     let core = &mut h.state_mut().c;
     let read = core.d.doc.mc_doc();
-    let (faces, ld) = (core.face_index(), core.d.sys.ld_rows.clone());
+    let (faces, ld) = (core.sys_faces().faces, core.d.sys.ld_rows.clone());
     let now = |f: &Face| -> Option<Value> {
         let j = *faces.get(&(f.id.clone(), f.surf))?;
         crate::lens_data::face_value(ld.get(j)?, &f.field)

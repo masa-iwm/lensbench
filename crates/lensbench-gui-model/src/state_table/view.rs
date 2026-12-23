@@ -4,7 +4,7 @@ use super::sheet::{Act, Row};
 use super::*;
 
 /// 表の表示の設定
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct View {
     /// 状態で変えていない値の行も出す
     pub all: bool,

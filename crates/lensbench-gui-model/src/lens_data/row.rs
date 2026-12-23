@@ -66,6 +66,42 @@ impl Row {
     pub fn is_cb(&self) -> bool {
         self.typ == "COORDBRK"
     }
+
+    /// 値 v を、名前 key の値（面の上書きの名前）に置く。自動（求めるまで値の分からないもの）と知らない名前はそのまま
+    pub fn set(&mut self, key: &str, v: &Value) {
+        let num = match v {
+            Value::Object(o) => match o.get("$f").and_then(Value::as_str) {
+                Some("inf") => Some(f64::INFINITY),
+                Some("-inf") => Some(f64::NEG_INFINITY),
+                _ => None,
+            },
+            v => v.as_f64(),
+        };
+        let nums = |to: &mut Vec<f64>| {
+            if let Some(a) = v.as_array() {
+                *to = a.iter().filter_map(Value::as_f64).collect();
+            }
+        };
+        match (key, num, v.as_str()) {
+            ("type", _, Some(s)) => self.typ = s.into(),
+            ("comment", _, Some(s)) => self.comment = s.into(),
+            ("material", _, Some(s)) => self.material = s.into(),
+            ("coating", _, Some(s)) => self.coating = s.into(),
+            ("r", Some(x), _) => self.r = if x == 0.0 { f64::INFINITY } else { x },
+            ("t", Some(x), _) => self.t = x,
+            ("k", Some(x), _) => self.k = x,
+            ("chip", Some(x), _) => self.chip = x,
+            ("semi", Some(x), _) => (self.semi, self.semi_auto) = (x, false),
+            ("mech", Some(x), _) => (self.mech, self.mech_auto) = (x, false),
+            ("cx", Some(x), _) => self.cx = x,
+            ("focal", Some(x), _) => self.focal = x,
+            ("cb_order", Some(x), _) => self.cb_order = x,
+            ("asph", ..) => nums(&mut self.asph),
+            ("cb", ..) => nums(&mut self.cb),
+            ("jones", ..) => nums(&mut self.jones),
+            _ => {}
+        }
+    }
 }
 
 /// ソルブ（serve の solves の 1 つ）の量と説明

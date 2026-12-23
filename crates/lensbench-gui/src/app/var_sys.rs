@@ -9,7 +9,7 @@ impl Core {
         let rows = &self.d.sys.ld_rows;
         let n = rows.len();
         let mut faces = vec![None; n];
-        for ((id, i), j) in self.face_index() {
+        for ((id, i), j) in self.sys_faces().faces {
             if let Some(f) = faces.get_mut(j) {
                 *f = Some((id, i));
             }
