@@ -1,6 +1,155 @@
-//! ソルブ・ピックアップつきのコピーと貼り付けの試験（[`super`]）
+//! レンズデータの表のコピーと貼り付けの試験
 
-use super::*;
+use lensbench_gui_base::i18n::{tr, trf};
+use lensbench_gui_base::links::Clip;
+use lensbench_gui_base::table_io;
+use lensbench_gui_model::lens_data::*;
+use serde_json::{json, Map};
+
+/// [`Paste::acts`]
+#[allow(clippy::too_many_arguments)]
+fn paste_acts(
+    rows: &[Row],
+    targets: &[usize],
+    all: &[usize],
+    cols: &[Col],
+    all_cols: &[Col],
+    ci: usize,
+    text: &str,
+    ro: &dyn Fn(usize, Col) -> Option<String>,
+) -> Vec<Act> {
+    let p = Paste {
+        rows,
+        targets,
+        all,
+        cols,
+        all_cols,
+        ci,
+        ro,
+        clip: None,
+        derived: &|_, _, _| false,
+    };
+    let mut out = Vec::new();
+    for a in p.acts(text) {
+        match a {
+            Act::Batch(v) => out.extend(v),
+            a => out.push(a),
+        }
+    }
+    out
+}
+
+#[test]
+fn copy_and_paste_rows_as_tab_separated_text() {
+    let rows = vec![
+        Row {
+            typ: "STANDARD".into(),
+            r: f64::INFINITY,
+            t: 10.0,
+            ..Default::default()
+        },
+        Row {
+            typ: "STANDARD".into(),
+            r: 50.0,
+            t: 5.0,
+            material: "N-BK7".into(),
+            semi: 5.0,
+            ..Default::default()
+        },
+        Row {
+            typ: "STANDARD".into(),
+            r: -50.0,
+            t: 40.0,
+            semi: 5.0,
+            ..Default::default()
+        },
+        Row {
+            typ: "STANDARD".into(),
+            r: f64::INFINITY,
+            ..Default::default()
+        },
+    ];
+    let cols = Col::all(8);
+    let all = [0, 1, 2, 3];
+    let t = copy_text(&rows, &[1, 2], &cols, false).0;
+    let lines: Vec<&str> = t.lines().collect();
+    assert_eq!(lines.len(), 2);
+    assert!(
+        lines[0].starts_with("STANDARD\t\t50\t5\tN-BK7\t\t5\t0"),
+        "{}",
+        lines[0]
+    );
+    let ro = |_: usize, _: Col| None;
+    // 1 行を別の行へ（Excel の \r\n も）: 違う値だけ変える
+    let acts = paste_acts(
+        &rows,
+        &[2],
+        &all,
+        &cols,
+        &cols,
+        0,
+        &format!("{}\r\n", lines[0]),
+        &ro,
+    );
+    assert_eq!(acts.len(), 1);
+    let Act::Fields { j: 2, fields } = &acts[0] else {
+        panic!("{acts:?}")
+    };
+    assert_eq!(fields.len(), 3, "{fields:?}"); // r・t・material
+    assert_eq!(fields["material"], json!("N-BK7"));
+    // 1 つの値を選んだ範囲の行の今の列に
+    let acts = paste_acts(&rows, &[1, 2], &all, &cols, &cols, 3, "7", &ro);
+    assert_eq!(acts.len(), 2);
+    // 種類を変えてからパラメータ（EVENASPH の r⁴）
+    let acts = paste_acts(
+        &rows,
+        &[1],
+        &all,
+        &[Col::Type, Col::Par(1), Col::Par(2)],
+        &cols,
+        0,
+        "EVENASPH\t0\t1e-5",
+        &ro,
+    );
+    assert_eq!(
+        acts[0],
+        Act::Edit {
+            j: 1,
+            col: Col::Type,
+            value: json!("EVENASPH")
+        }
+    );
+    let Act::Fields { fields, .. } = &acts[1] else {
+        panic!("{acts:?}")
+    };
+    assert_eq!(fields["asph"], json!([0.0, 1e-5]));
+    // 変えられないセルは飛ばす
+    let no = |_: usize, _: Col| Some(String::from("x"));
+    assert!(matches!(
+        paste_acts(&rows, &[1], &all, &cols, &cols, 3, "7", &no)[0],
+        Act::Refused(_)
+    ));
+    // 全部の面を見出しつきで写して貼り戻すと何も変えない。列の並びを変えて一部の列だけ貼ると、名前の列に書く
+    let t = copy_text(&rows, &all, &cols, true).0;
+    assert!(t.starts_with(&format!("{}\t", tr("Type"))), "{t}");
+    assert!(paste_acts(&rows, &all, &all, &cols, &cols, 0, &t, &ro).is_empty());
+    // 見出しつきは今のセル（行 2）に依らず最初の面から当てる
+    let edited = format!(
+        "{}\t{}\n10\t\n5\t50\n40\t-60\n",
+        tr("Thickness"),
+        tr("Radius")
+    );
+    let acts = paste_acts(&rows, &[2], &all, &cols, &cols, 0, &edited, &ro);
+    assert_eq!(acts.len(), 1, "{acts:?}");
+    let Act::Fields { j: 2, fields } = &acts[0] else {
+        panic!("{acts:?}")
+    };
+    assert_eq!(
+        (fields.len(), &fields["r"]),
+        (1, &json!(-60.0)),
+        "{fields:?}"
+    );
+}
 
 /// ソルブ・ピックアップのある 5 面の表
 fn linked_rows() -> Vec<Row> {
@@ -21,7 +170,7 @@ fn linked_rows() -> Vec<Row> {
     rows
 }
 
-fn paste_all(rows: &[Row], at: &[usize], ci: usize, text: &str) -> Vec<Act> {
+fn paste_all(rows: &[Row], at: &[usize], ci: usize, text: &str, clip: Option<&Clip>) -> Vec<Act> {
     let all: Vec<usize> = (0..rows.len()).collect();
     let cols = Col::all(0);
     let p = Paste {
@@ -32,6 +181,7 @@ fn paste_all(rows: &[Row], at: &[usize], ci: usize, text: &str) -> Vec<Act> {
         all_cols: &cols,
         ci,
         ro: &|_, _| None,
+        clip,
         derived: &|_, _, _| false,
     };
     p.acts(text)
@@ -44,7 +194,9 @@ fn the_whole_table_carries_its_solves() {
     let rows = linked_rows();
     let all = [0, 1, 2, 3, 4];
     let cols = Col::all(0);
-    let t = copy_text(&rows, &all, &cols, true);
+    let (t, clip) = copy_text(&rows, &all, &cols, true);
+    // 見出しつきの字はソルブの列を持つので、覚えるものは無い
+    assert_eq!(clip, None);
     let (sr, st) = (
         trf("{} solve", &[&tr("Radius")]),
         trf("{} solve", &[&tr("Thickness")]),
@@ -56,12 +208,12 @@ fn the_whole_table_carries_its_solves() {
         line.ends_with("\tpickup 1 scale=-1\tmarginal_height 0"),
         "{line}"
     );
-    let go = |t: &str| paste_all(&rows, &[0], 0, t);
+    let go = |t: &str| paste_all(&rows, &[0], 0, t, None);
     assert_eq!(go(&t), []);
     // ソルブで決まる値だけが違っても、書かず、断らない
     let mut other = rows.clone();
     other[3].t = 77.0;
-    assert_eq!(go(&copy_text(&other, &all, &cols, true)), []);
+    assert_eq!(go(&copy_text(&other, &all, &cols, true).0), []);
     // CSV も同じ
     let csv = table_io::csv_to_tsv(&csv_text(&other, &cols));
     assert_eq!(go(&csv), []);
@@ -107,24 +259,25 @@ fn the_whole_table_carries_its_solves() {
 fn copied_rows_keep_their_solves_inside_the_app() {
     let rows = linked_rows();
     let ci = Col::all(0).iter().position(|c| *c == Col::R).unwrap();
-    let copy = || copy_text(&rows, &[3], &[Col::R, Col::T], false);
-    let t = copy();
+    let (t, clip) = copy_text(&rows, &[3], &[Col::R, Col::T], false);
     assert_eq!(t, "23\t4");
-    let acts = paste_all(&rows, &[2], ci, &format!("{t}\r\n"));
+    let acts = paste_all(&rows, &[2], ci, &format!("{t}\r\n"), clip.as_ref());
     let [Act::Paste { ops, then }] = acts.as_slice() else {
         panic!("{acts:?}")
     };
     assert_eq!((ops.len(), then.len()), (2, 0), "{acts:?}");
     assert_eq!(ops[0]["what"], "c");
     // 自分を参照することになる面には置けない
-    let acts = paste_all(&rows, &[1], ci, &t);
+    let acts = paste_all(&rows, &[1], ci, &t, clip.as_ref());
     assert!(
         matches!(acts.as_slice(), [Act::Paste { ops, .. }, Act::Refused(_)] if ops.len() == 1),
         "{acts:?}"
     );
     let plain = |acts: Vec<Act>| matches!(acts.as_slice(), [Act::Fields { .. }]);
-    assert!(plain(paste_all(&rows, &[2], ci + 4, &t)));
-    assert!(plain(paste_all(&rows, &[2], ci, "23\t5")));
+    assert!(plain(paste_all(&rows, &[2], ci + 4, &t, clip.as_ref())));
+    assert!(plain(paste_all(&rows, &[2], ci, "23\t5", clip.as_ref())));
+    // 覚えたものを渡さなければ数値だけ（別のアプリから）
+    assert!(plain(paste_all(&rows, &[2], ci, &t, None)));
 }
 
 /// 外したセルの空は、平面・円筒（トロイダルの回転半径の無限大）ならその値。ほかの列の空は今の値のまま
@@ -152,6 +305,7 @@ fn an_empty_cell_of_a_cleared_pickup_means_flat_where_it_can() {
         all_cols: &cols,
         ci: 0,
         ro: &|_, _| None,
+        clip: None,
         derived: &|_, _, _| false,
     };
     // 面 0・1・2（3 と 4 は書かない）

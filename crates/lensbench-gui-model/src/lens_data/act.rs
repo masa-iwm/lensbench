@@ -1,0 +1,237 @@
+//! 表から頼む操作（[`Act`]）と、打った字からの作り方・まとめ方
+
+use serde_json::{json, Map, Value};
+
+use super::{material_ok, par_fields, par_value, Col, GlassChoice, Row};
+
+/// 表から GUI に頼むこと（文書を変える操作は記録のファイルにこの形で残る）
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Act {
+    /// 面 j の値を変える
+    Edit { j: usize, col: Col, value: Value },
+    /// ブロックを選ぶ（None は選ばない）
+    Select(Option<String>),
+    /// ブロックのロックを切り替える
+    Lock(String, bool),
+    /// ブロック（要素）の写しをその後ろに足す
+    Duplicate(String),
+    /// ブロック（要素）を外す
+    Remove(String),
+    /// 面の範囲 [最初, 最後] だけを系ファイルに書き出す（serve の save_range）
+    ExportRange([usize; 2]),
+    /// 表に出ない理由（ロック・組合せの要素の設定で変える値など）
+    Refused(String),
+    /// 面 j の値を名前で変える（serve の edit の set_surface の fields）
+    Fields {
+        j: usize,
+        fields: Map<String, Value>,
+    },
+    /// 面 j のデータの項目を変える（serve の edit の set_surface_data）
+    Data { j: usize, data: Map<String, Value> },
+    /// そのほかの編集の操作（絞り・ソルブ・ピックアップ。開いた系だけ）
+    Ops(Vec<Value>),
+    /// 貼り付けで、ソルブ・ピックアップを替えてから（ops、外す・置く）、面の値を変える（then）。1 つの操作で、1 つでも
+    /// 当てられなければ全部やめる
+    Paste { ops: Vec<Value>, then: Vec<Act> },
+    /// 面 j の全部の項目を読む（serve の surface_data）
+    NeedData(usize),
+    /// ガラスの候補（ガラスカタログ）を読む
+    NeedGlasses,
+    /// 膜の列を書き換え始めた: 膜の候補（[`Ctx::coats`]）を頼む
+    NeedCoatings,
+    /// 最適化の変数に足す（名前は serve の set と同じ 4.t など）
+    OptVar(String),
+    /// 面 j の列 col の値をマルチコンフィグの表（状態の表）の行にする
+    ConfigRow { j: usize, col: Col },
+    /// 面 j の列 col の面の上書きを外す（組合せの系、要素の元の値に戻す）
+    DropOverride { j: usize, col: Col },
+    /// 面の範囲 [最初, 最後] の要素を群にする（組合せの群。名前）
+    MakeGroup { span: [usize; 2], name: String },
+    /// 群を解除する（中の要素・内側の群は残す）
+    Ungroup(String),
+    /// カタログの行を表へ落とした: 面 `after` の後に差し込む
+    DropPick {
+        after: usize,
+        #[serde(with = "pick_block")]
+        pick: Box<lensbench_docedit::elem::Block>,
+        /// 後の空気の初めの値
+        air: f64,
+        /// 足した要素をロックする（カタログの玉）
+        lock: bool,
+    },
+    /// 面の値の変更（Edit・Fields・Data）をまとめて 1 つの操作に（複数の行への貼り付け・選んだ行全部への変更。
+    /// 元に戻すは 1 段で、1 つでも当てられなければ全部やめる）
+    Batch(Vec<Act>),
+}
+
+/// 表へ落とした要素を、要素のブロック（プロジェクトの形）で記録に書く（組合せの要素自身の直列化は持たない）
+mod pick_block {
+    use lensbench_docedit::elem::prelude::*;
+    use lensbench_docedit::elem::Block;
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+    use serde_json::Value;
+
+    pub(super) fn serialize<S: Serializer>(p: &Block, s: S) -> Result<S::Ok, S::Error> {
+        serde_json::to_value(p.out_block(p.id()))
+            .map_err(serde::ser::Error::custom)?
+            .serialize(s)
+    }
+
+    pub(super) fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Box<Block>, D::Error> {
+        let v = Value::deserialize(d)?;
+        lensbench_docedit::doc_from::block_of(&v)
+            .map(Box::new)
+            .map_err(serde::de::Error::custom)
+    }
+}
+
+/// 書き換えた文字を、面 j（今の値 r）の列 col の変更に（今と同じなら None）
+pub fn commit_act(r: &Row, j: usize, col: Col, text: &str) -> Option<Act> {
+    write_act(r, j, col, text, false)
+}
+
+/// [`commit_act`]。force なら今と同じ値でも書く（ソルブを外した後の値。文書に残っている値は表の値と違うことがある）
+pub fn write_act(r: &Row, j: usize, col: Col, text: &str, force: bool) -> Option<Act> {
+    // パラメータの列を空で決めたら変えない（焦点距離・非球面係数などに 0 を入れない）
+    if matches!(col, Col::Par(_)) && text.trim().is_empty() {
+        return None;
+    }
+    let v = match col.parse(text) {
+        Ok(v) => v,
+        Err(e) => return Some(Act::Refused(e)),
+    };
+    let same_num = |cur: f64| {
+        let x = v.as_f64();
+        if cur.is_infinite() {
+            x == Some(0.0)
+        } else {
+            x == Some(cur)
+        }
+    };
+    let same = match col {
+        Col::Semi if v == json!("auto") => r.semi_auto,
+        // 自動の面に数を書けば固定にする（値が同じでも）
+        Col::Semi if r.semi_auto => false,
+        Col::Semi => same_num(r.semi),
+        Col::Mech if v == json!("auto") => r.mech_auto,
+        Col::Mech if r.mech_auto => false,
+        Col::Mech => same_num(r.mech),
+        Col::Chip => same_num(r.chip),
+        Col::Type => v.as_str() == Some(r.typ.as_str()),
+        Col::R => same_num(r.r),
+        Col::T if v.get("$f").is_some() => r.t.is_infinite(),
+        Col::T => v.as_f64() == Some(r.t),
+        Col::Conic => same_num(r.k),
+        Col::Par(i) => par_value(r, i).is_none_or(same_num),
+        _ => text.trim() == col.text(r),
+    };
+    if same && !force {
+        return None;
+    }
+    match col {
+        Col::Par(i) => match par_fields(r, i, v.as_f64().unwrap_or(0.0)) {
+            Ok(fields) => Some(Act::Fields { j, fields }),
+            Err(e) => Some(Act::Refused(e)),
+        },
+        _ => Some(Act::Edit { j, col, value: v }),
+    }
+}
+
+/// セルに打った字（数は IME を ON にしたまま打っても読む）
+pub fn typed_text(col: Col, text: String) -> String {
+    if col.numeric() {
+        lensbench_gui_base::num::half_width(&text)
+    } else {
+        text
+    }
+}
+
+/// 面 j の列 col に打って決めた字 text（[`typed_text`]）の変更（今と同じなら None）。カタログ glasses に無いガラスは、
+/// serve に送る前に断る（欄を閉じて黙って戻らない）
+pub fn typed_act(
+    rows: &[Row],
+    glasses: &[GlassChoice],
+    j: usize,
+    col: Col,
+    text: &str,
+) -> Option<Act> {
+    let act = commit_act(&rows[j], j, col, text);
+    if col == Col::Material && matches!(act, Some(Act::Edit { .. })) {
+        if let Err(e) = material_ok(text, glasses, rows) {
+            return Some(Act::Refused(e));
+        }
+    }
+    act
+}
+
+impl Act {
+    /// 文書の面の値を変える操作（[`Act::Batch`] にまとめるもの）
+    fn is_value(&self) -> bool {
+        matches!(
+            self,
+            Act::Edit { .. } | Act::Fields { .. } | Act::Data { .. }
+        )
+    }
+}
+
+/// 面の値の変更が 2 つ以上なら [`Act::Batch`] 1 つにまとめる（ほかの操作・断った理由はそのまま後に）
+pub fn batch(acts: Vec<Act>) -> Vec<Act> {
+    let (vals, rest): (Vec<Act>, Vec<Act>) = acts.into_iter().partition(Act::is_value);
+    let mut out = if vals.len() > 1 {
+        vec![Act::Batch(vals)]
+    } else {
+        vals
+    };
+    out.extend(rest);
+    out
+}
+
+/// 今の行 j の面の値の変更を、選んだ行 sel（j を含む 2 行以上のとき）の全部に広げて 1 つの操作に。変えられない
+/// 行（ro が理由を返す行。Fields・Data は曲率半径の列で見る）は飛ばす。ほかの操作はそのまま
+pub fn fan_out(
+    acts: Vec<Act>,
+    j: usize,
+    sel: &[usize],
+    ro: &dyn Fn(usize, Col) -> Option<String>,
+) -> Vec<Act> {
+    if sel.len() < 2 || !sel.contains(&j) {
+        return acts;
+    }
+    let mut out = Vec::new();
+    for a in acts {
+        match a {
+            Act::Edit { j: aj, col, value } if aj == j => {
+                out.extend(
+                    sel.iter()
+                        .filter(|&&k| ro(k, col).is_none())
+                        .map(|&k| Act::Edit {
+                            j: k,
+                            col,
+                            value: value.clone(),
+                        }),
+                );
+            }
+            Act::Fields { j: aj, fields } if aj == j => {
+                out.extend(sel.iter().filter(|&&k| ro(k, Col::R).is_none()).map(|&k| {
+                    Act::Fields {
+                        j: k,
+                        fields: fields.clone(),
+                    }
+                }));
+            }
+            Act::Data { j: aj, data } if aj == j => {
+                out.extend(
+                    sel.iter()
+                        .filter(|&&k| ro(k, Col::R).is_none())
+                        .map(|&k| Act::Data {
+                            j: k,
+                            data: data.clone(),
+                        }),
+                );
+            }
+            a => out.push(a),
+        }
+    }
+    batch(out)
+}

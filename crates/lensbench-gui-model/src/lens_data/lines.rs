@@ -4,7 +4,7 @@ use super::Block;
 
 /// 表の行（鍵の面、たたんだブロックなら (ブロック, 最初の面)）。ブロックの行の鍵は最後の面（その厚さ = ブロックの後の間隔）。
 /// 往復するブロックは往路・復路でそれぞれ 1 行
-pub(super) fn fold_lines(
+fn fold_lines(
     surfs: &[usize],
     child_of: impl Fn(usize) -> Option<usize>,
 ) -> Vec<(usize, Option<(usize, usize)>)> {
@@ -23,21 +23,21 @@ pub(super) fn fold_lines(
 
 /// 表の 1 行
 #[derive(Debug, Clone, PartialEq)]
-pub(super) struct Line {
+pub struct Line {
     /// 鍵の面（たたんだブロックはその最後の面）
-    pub(super) key: usize,
+    pub key: usize,
     /// たたんだブロック（ブロック, 最初の面）
-    pub(super) fold: Option<(usize, usize)>,
+    pub fold: Option<(usize, usize)>,
     /// 開いたブロックの深さ（字下げ）
-    pub(super) depth: usize,
+    pub depth: usize,
     /// この行から始まる開いたブロック（外から順）
-    pub(super) heads: Vec<usize>,
+    pub heads: Vec<usize>,
     /// この行の属するいちばん内側のブロック（たたんだブロックはそのもの）
-    pub(super) blk: Option<usize>,
+    pub blk: Option<usize>,
 }
 
 /// 階層 scope の面 surfs を表の行にする。open(i) のブロックはたたまずに中の面（と中のブロック）を字下げして並べる
-pub(super) fn lines_of(
+pub fn lines_of(
     blocks: &[Block],
     scope: Option<usize>,
     surfs: &[usize],
@@ -90,7 +90,7 @@ pub(super) fn lines_of(
 }
 
 /// 面 j を表で見せる行の鍵（その行か、j を含むたたんだ行）。表に無ければ None
-pub(super) fn visible_key(lines: &[Line], blocks: &[Block], j: usize) -> Option<usize> {
+pub fn visible_key(lines: &[Line], blocks: &[Block], j: usize) -> Option<usize> {
     lines
         .iter()
         .find(|l| match l.fold {
@@ -101,10 +101,35 @@ pub(super) fn visible_key(lines: &[Line], blocks: &[Block], j: usize) -> Option<
 }
 
 /// ブロック i の中で、面 j から続く面の最後（たたんだときの行の鍵）
-pub(super) fn run_end(b: &Block, j: usize) -> usize {
+pub fn run_end(b: &Block, j: usize) -> usize {
     let mut k = j;
     while b.surfs.contains(&(k + 1)) {
         k += 1;
     }
     k
+}
+
+/// ブロック i が name か、その中にあるか
+pub fn in_block(blocks: &[Block], mut i: usize, name: Option<&str>) -> bool {
+    loop {
+        if Some(blocks[i].name.as_str()) == name {
+            return true;
+        }
+        match blocks[i].parent {
+            Some(p) => i = p,
+            None => return false,
+        }
+    }
+}
+
+/// 今のセルの行 cur と起点 anchor の間の行（表の並び rows の順）
+pub fn selection(rows: &[usize], anchor: Option<usize>, cur: Option<usize>) -> Vec<usize> {
+    let Some(j) = cur else {
+        return Vec::new();
+    };
+    let pos = |k: usize| rows.iter().position(|&x| x == k);
+    match (anchor.and_then(pos), pos(j)) {
+        (Some(a), Some(b)) => rows[a.min(b)..=a.max(b)].to_vec(),
+        _ => vec![j],
+    }
 }

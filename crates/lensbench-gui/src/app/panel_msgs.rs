@@ -250,7 +250,7 @@ impl Core {
             }
             Act::DropOverride { j, col } => {
                 if let Some((k, i)) = self.combo_face(&spans, j) {
-                    let names = ld_combo::override_fields(col);
+                    let names = lens_data::override_fields(col);
                     if self.d.doc.view().locked(k) {
                         self.fail(tr("A locked element cannot be changed"));
                         return;

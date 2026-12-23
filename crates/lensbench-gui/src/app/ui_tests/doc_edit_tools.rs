@@ -361,7 +361,7 @@ fn face_picks_follow_the_base_value() {
     let (faces, ld) = (core.face_index(), core.d.sys.ld_rows.clone());
     let now = |f: &Face| -> Option<Value> {
         let j = *faces.get(&(f.id.clone(), f.surf))?;
-        crate::app::ld_combo::face_value(ld.get(j)?, &f.field)
+        crate::lens_data::face_value(ld.get(j)?, &f.field)
     };
     let shown = lensbench_gui_model::state_table::shown_value(
         &*read,

@@ -1,0 +1,251 @@
+//! 要素で組んだ系の面の表の試験: 変えられない理由・面の上書きの印・文書の操作・組み直しを待つ間の値
+
+use lensbench_docedit::doc_view::DocView;
+use lensbench_docedit::elem::SurfEdit;
+use lensbench_docedit::gui_view::GuiView;
+use lensbench_gui_model::lens_data::*;
+use lensbench_project::{doc_ops, Project};
+use serde_json::{json, Map, Value};
+
+#[test]
+fn override_marks_skip_cb_rows() {
+    let row = |t: &str| Row {
+        typ: t.into(),
+        ..Default::default()
+    };
+    // 物体・要素（面・CB・面）・像
+    let rows = vec![
+        row("STANDARD"),
+        row("STANDARD"),
+        row("COORDBRK"),
+        row("STANDARD"),
+        row("STANDARD"),
+    ];
+    let spans = vec![Some([1, 3])];
+    let all = [SurfEdit {
+        surface: 1,
+        field: "semi".into(),
+        value: json!("auto"),
+    }];
+    let edits = |k: usize| if k == 0 { &all[..] } else { &[] };
+    assert_eq!(face_of(&rows, &spans, 3), Some((0, 1)));
+    assert_eq!(face_of(&rows, &spans, 2), None);
+    assert!(overridden(&rows, &spans, &edits, 3, Col::Semi));
+    assert!(!overridden(&rows, &spans, &edits, 3, Col::R));
+    assert!(!overridden(&rows, &spans, &edits, 1, Col::Semi));
+    assert!(!overridden(&rows, &spans, &edits, 2, Col::Semi));
+}
+
+/// ソルブ・ピックアップで決まる値は変えない（A0 の面 7 の厚さ）
+#[test]
+fn solved_values_are_refused() {
+    let r = Row {
+        solves: vec![("t".into(), "marginal_height 0".into())],
+        pickups: vec![("k".into(), "from 1".into())],
+        ..Default::default()
+    };
+    assert!(solved_reason(&r, "t").is_some());
+    assert!(solved_reason(&r, "k").is_some());
+    assert!(solved_reason(&r, "r").is_none());
+    assert!(solved_reason(&r, "comment").is_none());
+}
+
+/// 自作のレンズ 2 つの系と、組んだ系の行（物体 0、L1 = 1・2、L2 = 3・4、像 5）
+struct Two {
+    doc: Project,
+    gui: GuiView,
+    rows: Vec<Row>,
+}
+
+const SPANS: [Option<[usize; 2]>; 2] = [Some([1, 2]), Some([3, 4])];
+
+impl Two {
+    fn new() -> Two {
+        let lens = |id: &str| {
+            json!({ "type": "lens", "id": id, "source": { "surfaces": [
+                { "radius": 50.0, "t": 3.0, "medium": "N-BK7", "semi": 5.0 },
+                { "radius": -50.0, "semi": 5.0 }] } })
+        };
+        let doc = json!({ "wavelengths": [{ "um": 0.5876 }], "aperture": { "type": "epd", "value": 5 },
+            "blocks": [lens("L1"), { "type": "air", "t": 7.0 }, lens("L2"), { "type": "air", "t": 40.0 }] });
+        let face = |r: f64, t: f64| Row {
+            typ: "STANDARD".into(),
+            r,
+            t,
+            semi: 5.0,
+            ..Default::default()
+        };
+        let flat = f64::INFINITY;
+        Two {
+            doc: Project::from_json(&doc.to_string()).unwrap(),
+            gui: GuiView::default(),
+            rows: vec![
+                face(flat, flat),
+                face(50.0, 3.0),
+                face(-50.0, 7.0),
+                face(50.0, 3.0),
+                face(-50.0, 40.0),
+                face(flat, 0.0),
+            ],
+        }
+    }
+
+    fn lock(&mut self, id: &str) {
+        self.gui.locked.push(id.into());
+        self.gui.lock_place.push(id.into());
+    }
+
+    fn view(&self) -> DocView {
+        DocView::build(&self.doc, None, &self.gui)
+    }
+
+    fn map(&self) -> lensbench_docedit::face_edit::FaceMap {
+        let spans = |id: &str, s| (id.to_string(), vec![s]);
+        let fwd = vec![spans("L1", [1, 2]), spans("L2", [3, 4])];
+        let built = Built {
+            fwd: &fwd,
+            back: &Vec::new(),
+            turned: &Vec::new(),
+        };
+        let ids = self.view().span_ids();
+        face_map(&self.rows, &SPANS, ids, built, &self.doc)
+    }
+
+    /// 面の操作 f を当てた文書
+    fn sys<T>(&self, f: impl FnOnce(&SysOps) -> T) -> T {
+        let view = self.view();
+        f(&SysOps {
+            doc: &self.doc,
+            gui: &self.gui,
+            view: &view,
+            rows: &self.rows,
+            spans: &SPANS,
+            ids: &view.span_ids(),
+        })
+    }
+
+    fn after(&self, ops: &[doc_ops::DocOp]) -> Value {
+        serde_json::to_value(doc_ops::apply(&self.doc, ops).unwrap()).unwrap()
+    }
+}
+
+/// 物体・像の行に書けない列、位置もロックした要素の後の間隔は変えられない。要素の中と、間隔は変えられる
+#[test]
+fn faces_answer_what_can_be_changed() {
+    let mut s = Two::new();
+    s.lock("L2");
+    let view = s.view();
+    let f = Faces::new(&s.rows, &view, &s.doc, s.map());
+    assert_eq!(f.read_only(1, Col::R), None);
+    assert_eq!(f.read_only(2, Col::T), None);
+    assert_eq!(f.read_only(0, Col::T), None);
+    assert!(f.read_only(5, Col::T).is_some());
+    assert!(f.read_only(0, Col::Coating).is_some());
+    assert!(f.read_only(4, Col::T).is_some());
+    assert!(!f.overridden(1, Col::R));
+    assert!(!f.derived(1, Col::R, ""));
+    // ロックと、その面タイプに無いパラメータは cell_ro
+    let blocks = [Block {
+        name: "L2".into(),
+        surfs: vec![3, 4],
+        parent: None,
+    }];
+    let locked = ["L2".to_string()].into();
+    let ro = |j, col| cell_ro(&s.rows, &blocks, &locked, &|j, c| f.read_only(j, c), j, col);
+    assert_eq!(ro(1, Col::R), None);
+    assert!(ro(3, Col::R).unwrap().contains("L2"));
+    assert!(ro(1, Col::Par(1)).unwrap().contains("STANDARD"));
+}
+
+/// 面の挿入・削除・写しは要素の中の面の数を変え、要素の外には平面を足す。ロックした要素は変えない
+#[test]
+fn surface_operations_become_document_operations() {
+    let mut s = Two::new();
+    let faces = |v: &Value, k: usize| {
+        let b = &v["blocks"][k]["source"]["surfaces"];
+        b.as_array().map_or(0, Vec::len)
+    };
+    let (ops, row) = s.sys(|o| o.insert(2, false)).unwrap();
+    assert_eq!((faces(&s.after(&ops), 0), row), (3, None));
+    let ops = s.sys(|o| o.duplicate(1)).unwrap();
+    assert_eq!(faces(&s.after(&ops), 0), 3);
+    // 像面の前: 新しい面の並びが後ろに付き、面は像面だった行に入る
+    let (ops, row) = s.sys(|o| o.insert(5, false)).unwrap();
+    let v = s.after(&ops);
+    assert_eq!(row, Some(5));
+    let types: Vec<&str> = (v["blocks"].as_array().unwrap().iter())
+        .filter_map(|b| b["type"].as_str())
+        .collect();
+    assert_eq!(types.iter().filter(|t| **t == "surfaces").count(), 1);
+    // 物体の行の前・要素の外の面は断る
+    assert!(s.sys(|o| o.insert(0, false)).is_err());
+    assert!(s.sys(|o| o.delete(5)).is_err());
+    assert!(s.sys(|o| o.set_stop(5)).is_err());
+    assert!(s.sys(|o| o.set_stop(3)).is_ok());
+    s.lock("L2");
+    assert!(s.sys(|o| o.duplicate(3)).is_err());
+    assert!(s.sys(|o| o.insert(4, false)).is_err());
+}
+
+/// 前の絞りが出入りすると、要素の外の面の番号がずれる
+#[test]
+fn outside_faces_follow_the_leading_stop() {
+    assert_eq!(outside_face_after((false, false), 4), Some(4));
+    assert_eq!(outside_face_after((false, true), 0), Some(0));
+    assert_eq!(outside_face_after((false, true), 4), Some(5));
+    assert_eq!(outside_face_after((true, false), 4), Some(3));
+    assert_eq!(outside_face_after((true, false), 1), None);
+    assert_eq!(outside_face_after((true, false), 0), Some(0));
+}
+
+/// 打った値は文書の操作になり、組み直すまで行に重なる。元に戻した文書では重ならず、前の値を覚えていればそれが出る
+#[test]
+fn typed_values_show_until_the_rows_catch_up() {
+    let s = Two::new();
+    let map = s.map();
+    let one = |x: f64| Map::from_iter([("r".to_string(), json!(x))]);
+    let writes = |x: f64| route(&s.doc, &map, &s.rows, 1, one(x)).unwrap().0;
+    let e = write_ops(&s.doc, &s.gui, &map, &s.rows, &writes(30.0)).unwrap();
+    assert!(e.same_rows && e.sys_own.is_none());
+    let new = doc_ops::apply(&s.doc, &e.ops).unwrap();
+    assert_ne!(new, s.doc);
+    // 要素の後の間隔は空気に、ソルブで決まる値は断る
+    let t = Map::from_iter([("t".to_string(), json!(9.0))]);
+    let w = route(&s.doc, &map, &s.rows, 2, t.clone()).unwrap().0;
+    let w = map.to_air(2, s.rows[2].t, w, &s.doc, None).unwrap();
+    let gap = write_ops(&s.doc, &s.gui, &map, &s.rows, &w).unwrap();
+    assert_eq!(s.after(&gap.ops)["blocks"][1]["t"], json!(9.0));
+    let mut solved = s.rows.clone();
+    solved[2].solves = vec![("t".into(), "marginal_height 0".into())];
+    assert!(route(&s.doc, &map, &solved, 2, t).is_err());
+
+    let ids = s.view().span_ids();
+    let mut typed = TypedRows::default();
+    let old = typed_before(&s.rows[1], &one(30.0));
+    assert_eq!(old, [("r".to_string(), json!(50.0))]);
+    let over = |typed: &mut TypedRows, rev: u64, doc: &Project| {
+        let rows = typed.over(&s.rows, rev, doc, &s.gui, || ids.clone());
+        rows.map(|r| r[1].r)
+    };
+    assert_eq!(over(&mut typed, 1, &new), None);
+    typed.push(1, &ids, 6, vec![("r".into(), json!(30.0), writes(30.0))]);
+    assert_eq!(over(&mut typed, 1, &new), Some(30.0));
+    assert_eq!(over(&mut typed, 2, &s.doc), None);
+    typed.push(1, &ids, 6, vec![("r".into(), json!(50.0), writes(50.0))]);
+    assert_eq!(over(&mut typed, 3, &s.doc), Some(50.0));
+    // 要素の並びが変わっていれば行の番号が合わないので、重ねない
+    let rows = typed.over(&s.rows, 4, &new, &s.gui, || vec!["L2".into()]);
+    assert!(rows.is_none());
+}
+
+/// 表の値は、ほかのスレッドへ渡して文書の操作にできる
+#[test]
+fn table_values_can_be_sent_to_another_thread() {
+    fn send<T: Send + Sync + Clone + PartialEq>() {}
+    send::<Row>();
+    send::<Block>();
+    send::<Col>();
+    send::<Act>();
+    send::<ValueOps>();
+    send::<lensbench_gui_base::links::Clip>();
+}

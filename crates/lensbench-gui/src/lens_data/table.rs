@@ -10,7 +10,6 @@ mod cells;
 mod input;
 
 use super::bar::{bar_ui, block_menu};
-use super::lines::{lines_of, run_end, visible_key, Line};
 use super::prefs::columns_menu;
 use super::*;
 use cells::{block_cell, cell, num_cell, row_end};
@@ -67,19 +66,6 @@ fn held_col(ui: &Ui, table: egui::Id, n: usize) -> Option<usize> {
     })
 }
 
-/// ブロック i が name か、その中にあるか
-fn in_block(blocks: &[Block], mut i: usize, name: Option<&str>) -> bool {
-    loop {
-        if Some(blocks[i].name.as_str()) == name {
-            return true;
-        }
-        match blocks[i].parent {
-            Some(p) => i = p,
-            None => return false,
-        }
-    }
-}
-
 impl View {
     fn line(&self, j: usize) -> Option<&Line> {
         self.line_ix.get(&j).map(|&i| &self.lines[i])
@@ -100,7 +86,7 @@ impl View {
 
     /// 面 j の列 col を変えられない理由（ロック・組合せ・その面タイプに無いパラメータ）
     fn cell_ro(&self, c: &Ctx, j: usize, col: Col) -> Option<String> {
-        cell_ro(c, j, col)
+        c.cell_ro(j, col)
     }
 
     /// 面 j の行の右クリックの欄（面の番号・ブロックの列・セル・キーボードの 4 か所で同じ）
@@ -493,19 +479,6 @@ fn table(
         });
 }
 
-/// 面 j の列 col を変えられない理由（パラメータの無い列・ロック・ほか）
-fn cell_ro(c: &Ctx, j: usize, col: Col) -> Option<String> {
-    let r = c.rows.get(j)?;
-    if let Col::Par(i) = col {
-        if par_label(&r.typ, i).is_none() {
-            return Some(trf("{} has no parameter {}", &[&r.typ, &i]));
-        }
-    }
-    locked_cell(c.blocks, c.locked, j, col)
-        .map(|n| trf("{} is locked", &[&n]))
-        .or_else(|| (c.read_only)(j, col))
-}
-
 /// 右の設定の、選んだ面の詳細（開口・傾き偏心・形のデータ・全項目）。表で何行か選んでいれば、変えた値は選んだ行
 /// 全部に（変えられない行は飛ばす）
 pub(crate) fn surface_settings(ui: &mut Ui, st: &mut LensData, c: &Ctx) -> Vec<Act> {
@@ -537,7 +510,7 @@ pub(crate) fn surface_settings(ui: &mut Ui, st: &mut LensData, c: &Ctx) -> Vec<A
         );
     }
     let a = crate::surf_edit::ui(ui, &mut st.insp, j, ro);
-    let cell_ro = |k: usize, col: Col| cell_ro(c, k, col);
+    let cell_ro = |k: usize, col: Col| c.cell_ro(k, col);
     acts.extend(fan_out(a, j, &sel, &cell_ro));
     acts
 }

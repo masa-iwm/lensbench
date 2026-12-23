@@ -2,11 +2,6 @@
 
 use super::*;
 
-/// ソルブの種類が曲率のものか
-fn curv_kind(k: &str) -> bool {
-    lensbench_core::solves::solve_kind_parse(k, 0.0, 0.0, Some(0)).is_ok_and(|x| x.is_curv())
-}
-
 /// セルの右クリックの欄の「上書きを外す」（組合せの系で、面の上書きのあるセル）
 pub(super) fn override_item(ui: &mut Ui, c: &Ctx, j: usize, col: Col) -> Option<Act> {
     if !(c.overridden)(j, col) {
@@ -21,33 +16,6 @@ pub(super) fn override_item(ui: &mut Ui, c: &Ctx, j: usize, col: Col) -> Option<
         return Some(Act::DropOverride { j, col });
     }
     None
-}
-
-/// マクロのソルブで使うマクロの名前（None はマクロのソルブでない）。選んでいなければ断る
-fn macro_solve_op(is_macro: bool, name: &str, macros: &[String]) -> Option<Result<String, String>> {
-    is_macro.then(|| {
-        macros
-            .iter()
-            .find(|x| x.eq_ignore_ascii_case(name))
-            .cloned()
-            .ok_or_else(|| tr("Choose the macro of the solve").to_string())
-    })
-}
-
-/// マクロ以外のソルブを置く操作（値・param・別の面は書いたものだけ）
-fn plain_solve_op(m: &CellMenu, j: usize) -> Value {
-    let mut op = json!({ "op": "add_solve", "surface": j, "kind": m.kind });
-    let f = |s: &str| s.trim().parse::<f64>().ok();
-    if let Some(x) = f(&m.val) {
-        op["value"] = json!(x);
-    }
-    if let Some(x) = f(&m.param) {
-        op["param"] = json!(x);
-    }
-    if let Ok(o) = m.other.trim().parse::<usize>() {
-        op["other"] = json!(o);
-    }
-    op
 }
 
 /// 円錐係数・半直径・機械半径・面タイプのパラメータのマクロのソルブ（今のものを外す・マクロを選んで置く）。
@@ -80,12 +48,9 @@ fn macro_solve_ui(
     if !macros.is_empty() {
         macro_pick(ui, &mut m.macro_name, macros, weak);
         if ui.button(tr("+ Make macro solve")).clicked() {
-            match macro_solve_op(true, &m.macro_name, macros) {
-                Some(Ok(name)) => ops.push(json!({
-                    "op": "add_macro_solve", "surface": j, "macro": name, "what": w,
-                })),
-                Some(Err(why)) => acts.push(Act::Refused(why)),
-                None => {}
+            match macro_solve_op(j, w, &m.macro_name, macros) {
+                Ok(op) => ops.push(op),
+                Err(why) => acts.push(Act::Refused(why)),
             }
         }
     }
@@ -171,20 +136,7 @@ pub(super) fn cell_menu(
                 }
             });
         }
-        let mut kinds: Vec<&str> = lensbench_core::solves::SOLVE_KINDS
-            .iter()
-            .copied()
-            .filter(|k| curv_kind(k) == (w == "c"))
-            .collect();
-        // ZPL マクロのソルブ（プロジェクトにマクロがあるときだけ）
-        let mk = if w == "c" {
-            "macro_curv"
-        } else {
-            "macro_thick"
-        };
-        if !macros.is_empty() {
-            kinds.push(mk);
-        }
+        let kinds = solve_kinds(w, macros);
         if !kinds.contains(&m.kind.as_str()) {
             m.kind = kinds.first().copied().unwrap_or_default().into();
         }
@@ -210,8 +162,7 @@ pub(super) fn cell_menu(
                     }
                 });
         }
-        let is_macro = m.kind == mk;
-        if is_macro {
+        if is_macro_kind(w, &m.kind) {
             macro_pick(ui, &mut m.macro_name, macros, weak);
         } else {
             ui.horizontal(|ui| {
@@ -221,12 +172,16 @@ pub(super) fn cell_menu(
             });
         }
         if ui.button(tr("+ Make solve")).clicked() {
-            match macro_solve_op(is_macro, &m.macro_name, macros) {
-                Some(Ok(name)) => ops.push(json!({
-                    "op": "add_solve", "surface": j, "kind": mk, "macro": name,
-                })),
-                Some(Err(why)) => acts.push(Act::Refused(why)),
-                None => ops.push(plain_solve_op(m, j)),
+            let t = SolveText {
+                kind: &m.kind,
+                value: &m.val,
+                param: &m.param,
+                other: &m.other,
+                macro_name: &m.macro_name,
+            };
+            match solve_op(j, w, &t, macros) {
+                Ok(op) => ops.push(op),
+                Err(why) => acts.push(Act::Refused(why)),
             }
         }
         ui.separator();
@@ -236,22 +191,18 @@ pub(super) fn cell_menu(
     }
     let picked_mat = r.pickups.iter().any(|p| p.0 == "dn");
     if let Some(w) = col.pick_what() {
-        let set = lensbench_gui_base::links::pickup_set(&w);
         ui.label(RichText::new(tr("Pickups")).strong());
         let now: Vec<&(String, String)> = r.pickups.iter().filter(|p| p.0 == w).collect();
         for (_, t) in &now {
             ui.horizontal(|ui| {
                 ui.label(t);
                 if ui.small_button(tr("Remove")).clicked() {
-                    // ガラスは dn・disp の組を外す
-                    for p in r.pickups.iter().filter(|p| set.contains(&p.0.as_str())) {
-                        ops.push(json!({ "op": "remove_pickup", "dst": j, "what": p.0 }));
-                    }
+                    ops.extend(drop_pickup_ops(j, col, r));
                 }
             });
         }
         // ガラス・膜は名前を写すだけ（倍率・オフセットは使わない）
-        let named = matches!(col, Col::Material | Col::Coating);
+        let named = picks_name(col);
         ui.horizontal(|ui| {
             field(ui, tr("Source surface"), &mut m.src, "", 40.0);
             if !named {
@@ -279,25 +230,14 @@ pub(super) fn cell_menu(
             );
         }
         if ui.button(tr("+ Make pickup")).clicked() {
-            match m.src.trim().parse::<usize>() {
-                Ok(src) => {
-                    let f = |x: &str, d: f64| x.trim().parse::<f64>().unwrap_or(d);
-                    let (sc, off) = if named {
-                        (1.0, 0.0)
-                    } else {
-                        let off = if col == Col::R { "" } else { &m.offset };
-                        (f(&m.scale, 1.0), f(off, 0.0))
-                    };
-                    for w in &set {
-                        ops.push(json!({
-                            "op": "add_pickup", "dst": j, "src": src, "what": w,
-                            "scale": sc, "offset": off,
-                        }));
-                    }
-                }
-                Err(_) => acts.push(Act::Refused(
-                    tr("A pickup needs the source surface number").into(),
-                )),
+            let t = PickText {
+                src: &m.src,
+                scale: &m.scale,
+                offset: &m.offset,
+            };
+            match pickup_ops(j, col, &t) {
+                Ok(v) => ops.extend(v),
+                Err(why) => acts.push(Act::Refused(why)),
             }
         }
         ui.separator();

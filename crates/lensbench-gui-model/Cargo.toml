@@ -1,6 +1,6 @@
 [package]
 name = "lensbench-gui-model"
-description = "What the screens of lensbench's GUI show and accept (the lens data table's columns, texts and value parsing), read from the document and the session's answers; independent of the GUI toolkit and runs no computation"
+description = "What the screens of lensbench's GUI show and accept (the lens data table's columns, texts, value parsing and the edits it asks for), read from the document and the session's answers; independent of the GUI toolkit and runs no computation"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -25,6 +25,10 @@ lensbench-gui-base = { path = "../lensbench-gui-base" }
 lensbench-project = { path = "../lensbench-project" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+
+[dev-dependencies]
+# 範囲のピックアップの操作を、.zmx から読んだ系に当てて確かめる
+lensbench-formats = { path = "../lensbench-formats" }
 
 [[test]]
 name = "it"

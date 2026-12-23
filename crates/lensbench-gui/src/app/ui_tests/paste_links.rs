@@ -18,7 +18,7 @@ fn open(f: &str) -> Harness<'static, App> {
 fn table(h: &Harness<'static, App>) -> String {
     let rows = &h.state().c.d.sys.ld_rows;
     let all: Vec<usize> = (0..rows.len()).collect();
-    lens_data::copy_text(rows, &all, &Col::all(8), true)
+    lens_data::copy_text(rows, &all, &Col::all(8), true).0
 }
 
 /// 表に貼る（頼んだ操作の数を返す）。誤りが出たら落とす
@@ -36,6 +36,7 @@ fn paste(h: &mut Harness<'static, App>, text: &str) -> usize {
                 all_cols: &cols,
                 ci: 0,
                 ro: &|j, col| (ctx.read_only)(j, col),
+                clip: None,
                 derived: ctx.derived,
             };
             p.acts(text)

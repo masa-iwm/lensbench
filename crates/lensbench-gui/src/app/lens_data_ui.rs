@@ -2,7 +2,7 @@
 
 use super::*;
 use lensbench_docedit::elem::prelude::*;
-use lensbench_docedit::face_edit::{FaceAt, FaceMap};
+use lensbench_docedit::face_edit::FaceMap;
 
 impl Core {
     /// ガラスの候補を要素の欄（ガラス・媒質の補完）へ渡す。欄が頼んだら、まだ読んでいなければカタログを読む
@@ -109,7 +109,6 @@ impl Core {
         &mut self,
         f: impl FnOnce(&mut lens_data::LensData, &mut lens_data::LensTable, &lens_data::Ctx) -> R,
     ) -> R {
-        use lens_data::Col;
         let now = self.rows_now();
         let view = self.d.doc.view();
         let ids = view.ids();
@@ -121,108 +120,12 @@ impl Core {
             .collect();
         let lead = view.lead_stop;
         let live = view.span_ids();
-        let base_edits = |k: usize| view.base_edits(k).to_vec();
         let spans =
             lens_data::elem_spans(&live, &self.d.sys.elem_blocks, lead, &self.d.sys.ld_rows);
         let rows = now.as_ref().unwrap_or(&self.d.sys.ld_rows);
-        // 往路の 2 回目以降・復路の行は、同じ面の往路の行で決める
-        let fm = self.face_map(&spans);
-        let passes: HashMap<usize, ld_combo::PassRow> = (0..rows.len())
-            .filter_map(|j| Some((j, fm.pass_row(j)?)))
-            .collect();
-        let turns = !fm.turned.is_empty();
-        let pass_to = |j: usize, col: Col| -> Result<usize, ()> {
-            match passes.get(&j) {
-                None => Ok(j),
-                Some(p) => p.row_for(ld_combo::override_fields(col)[0]).ok_or(()),
-            }
-        };
         let truth = self.d.doc.truth_ref();
-        // その場で折り返す鏡（後ろの間隔は、鏡の前の間隔を戻る）
-        let turned_back = |j: usize| -> bool {
-            let end = |s: &Option<[usize; 2]>| s.is_some_and(|s| s[1] == j);
-            let id = spans.iter().position(end).and_then(|k| live.get(k));
-            fm.rows.get(j).is_some_and(|r| r.mirror)
-                && id.is_some_and(|id| lensbench_docedit::doc_edit::returns_in_place(truth, id))
-        };
-        // 作られたソルブ・ピックアップ（か空）: 座標ブレークの行（要素の偏心・傾き）、折り返した後の面の後ろの媒質・間隔
-        // （往路のもの）、往路の 2 回目以降・復路の行が往路の行に付くもの（往路の行がソルブで決まっていれば空）
-        let derived = |j: usize, col: Col, link: &str| -> bool {
-            let pass = passes.get(&j);
-            if rows.get(j).is_some_and(lens_data::Row::is_cb) {
-                return true;
-            }
-            if matches!(col, Col::T | Col::Material) {
-                let field = ld_combo::override_fields(col)[0];
-                return pass.is_some()
-                    || turned_back(j)
-                    || turns && fm.blocked(j, field, &|k| Some(view.kind(k))).is_some();
-            }
-            matches!(col, Col::R | Col::Conic | Col::Par(_))
-                && pass.is_some_and(|p| link.is_empty() || link == format!("pickup {}", p.own))
-        };
-        let read_only = |j: usize, col: Col| -> Option<String> {
-            let pass = passes.get(&j);
-            if col == Col::T {
-                if let Some(why) = fm.behind_cb(j, "t") {
-                    return Some(why.into());
-                }
-                let end = |s: &Option<[usize; 2]>| s.is_some_and(|s| s[1] == j);
-                if let Some(why) = (spans.iter().position(end)).and_then(|k| fm.placed_after(k)) {
-                    return Some(why.into());
-                }
-                // 傾けた・偏心した群の後の間隔
-                if let Some((k, _)) = fm.tails.iter().find(|t| t.1 == j) {
-                    return ld_combo::gap_fixed(&view, *k)
-                        .or_else(|| ld_combo::solved_reason(rows.get(j)?, "t"));
-                }
-            }
-            // 折り返した範囲・復路の、面の後ろの媒質と間隔
-            if turns || pass.is_some() {
-                let field = ld_combo::override_fields(col)[0];
-                if let Some(why) = fm.blocked(j, field, &|k| Some(view.kind(k))) {
-                    return Some(why.into());
-                }
-            }
-            if let (Col::T, Some(p)) = (col, pass.filter(|p| p.exit)) {
-                // 折り返して要素の後ろへ出る行の厚さは、要素の後の空気
-                let k = fm.elem_at(p.own)?;
-                return ld_combo::gap_fixed(&view, k)
-                    .or_else(|| ld_combo::solved_reason(rows.get(j)?, "t"));
-            }
-            if col == Col::T && turned_back(j) {
-                return Some(tr("On the return pass, the medium and spacing after the first surface of an element are those in front of it (change them there)").into());
-            }
-            match pass_to(j, col) {
-                Ok(r)
-                    if col == Col::T
-                        && passes.get(&j).is_some_and(|p| !p.back)
-                        && spans.iter().flatten().any(|s| s[1] == r) =>
-                {
-                    let k = spans.iter().position(|s| s.is_some_and(|s| s[1] == r));
-                    if k.is_some_and(|k| view.back_to_d(k)) {
-                        // 分岐した BS を戻りに通った後の間隔（口 D の先の頭の空気）
-                        return ld_combo::solved_reason(rows.get(j)?, "t");
-                    }
-                    Some(tr("Change the spacing after an element on its first pass").into())
-                }
-                Ok(r) => ld_combo::read_only(rows, &spans, &view, lead, r, col),
-                Err(()) => Some(tr("This value cannot be changed here").into()),
-            }
-        };
-        let overridden = |j: usize, col: Col| {
-            pass_to(j, col).is_ok_and(|r| ld_combo::overridden(rows, &spans, &base_edits, r, col))
-        };
-        // 群（要素の名前と同じ名前は群にしない）と、解除で消える役割・移動
-        let states = self.d.doc.truth_ref().states.as_slice();
-        let mut groups: Vec<(String, Option<String>)> = Vec::new();
-        for g in self.d.doc.view().groups() {
-            if ids.contains(&g.id) || groups.iter().any(|(n, _)| *n == g.id) {
-                continue;
-            }
-            let lost = group_settings(g, states);
-            groups.push((g.id.clone(), lost));
-        }
+        let faces = lens_data::Faces::new(rows, &view, truth, self.face_map(&spans));
+        let groups = lens_data::groups(&view, &truth.states);
         let coats = self.d.p.ld.coats.clone();
         let macros: Vec<String> = (self.d.doc.truth_ref().macros.iter())
             .map(|m| m.name.clone())
@@ -236,9 +139,9 @@ impl Core {
             rows,
             blocks: &self.d.sys.ld_blocks,
             locked: &locked,
-            read_only: &read_only,
-            derived: &derived,
-            overridden: &overridden,
+            read_only: &|j, col| faces.read_only(j, col),
+            derived: &|j, col, link| faces.derived(j, col, link),
+            overridden: &|j, col| faces.overridden(j, col),
             note: Some(tr(
                 "System built from elements: changes go into the elements (the gap after is the element spacing). Catalog lenses and imported elements keep them as surface overrides, marked in the cell (right-click to remove). Set decenter, tilt and BS in the element properties. The object row's thickness is the object distance and its material the object-space medium.",
             )),
@@ -453,13 +356,8 @@ impl Core {
             fields.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
         let m = self.face_map(spans);
         let rows = &self.d.sys.ld_rows;
-        let solved = |row: usize, k: &str| ld_combo::solved_reason(rows.get(row)?, k);
         let t = self.d.doc.truth();
-        let kind = |k: usize| {
-            use lensbench_docedit::block_read::BlockRead;
-            lensbench_docedit::doc_edit::find_block(&t.blocks, m.ids.get(k)?).map(|b| b.elem_kind())
-        };
-        let (writes, out) = match m.route(j, fields, &solved, &kind) {
+        let (writes, out) = match lens_data::route(&t, &m, rows, j, fields) {
             Ok(x) => x,
             Err(e) => {
                 self.fail(e);
@@ -470,7 +368,7 @@ impl Core {
         let typed: Vec<_> = (before.into_iter().chain(after))
             .filter_map(|(k, v)| {
                 let one = Map::from_iter([(k.clone(), v.clone())]);
-                let w = m.route(j, one, &solved, &kind).ok()?.0;
+                let w = lens_data::route(&t, &m, rows, j, one).ok()?.0;
                 Some((k, v, self.row_to_air(&m, j, w).ok()?))
             })
             .collect();
@@ -512,63 +410,29 @@ impl Core {
         )
     }
 
-    /// 面の表の値の変更の当て先 writes を、正 t の文書の操作にして当てる（[`lensbench_docedit::doc_edit::face_ops`]）。
-    /// ブロックの操作にならない当て先（物体距離・前の絞りの後の間隔・要素の分け直し）は正の写しに当てた差で
-    /// （[`lensbench_docedit::doc_edit::face_doc`]）。どちらにもできない形は断る
+    /// 面の表の値の変更の当て先 writes を、正 t の文書の操作にして当てる（[`lens_data::write_ops`]）
     pub(super) fn apply_writes(
         &mut self,
         t: &lensbench_project::Project,
         m: &FaceMap,
         writes: Vec<lensbench_docedit::face_edit::FaceWrite>,
     ) -> Result<(), String> {
-        use lensbench_docedit::doc_edit::{face_doc, face_ops};
-        use lensbench_docedit::face_edit::FaceWrite;
-        let v = self.d.doc.gui_view().clone();
-        let state = v.state.as_deref();
-        let mirror = |k: usize| {
-            let span = m.spans.get(k).copied().flatten();
-            span.is_none_or(|[a, b]| (a..=b).any(|j| m.rows.get(j).is_some_and(|r| r.mirror)))
-        };
-        // 要素の分け直し・鏡にする（鏡をやめる）変更の後は、行と要素の対応・間隔の向きが変わる。傾けた要素・群の中の
-        // 長さを変えた後は、後ろの間隔の空気のほかの分が変わる
-        // 傾けた範囲の中にソルブで決まる厚みがあれば、どの変更でも（範囲の前の面の変更でも）その厚みが動きうる
-        let solved = m.moved_ranges().any(|[a, b]| {
-            (a..=b).any(|j| {
-                let r = self.d.sys.ld_rows.get(j);
-                r.is_some_and(|r| ld_combo::solved_reason(r, "t").is_some())
-            })
-        });
-        let same_rows = !solved
-            && !writes.iter().any(|w| match w {
-                FaceWrite::Reshape { .. } => true,
-                w if m.inside_moved(w) => true,
-                FaceWrite::Face { k, key, value, .. } => {
-                    key == "material"
-                        && (mirror(*k)
-                            || value
-                                .as_str()
-                                .is_some_and(|g| g.eq_ignore_ascii_case("MIRROR")))
-                }
-                _ => false,
-            });
+        let gui = self.d.doc.gui_view();
+        let e = lens_data::write_ops(t, gui, m, &self.d.sys.ld_rows, &writes)?;
         self.d.doc.sync();
         let from = self.d.doc.rev;
-        if let Some(ops) = face_ops(&v.on_path(t), &m.ids, state, &writes) {
-            ops.and_then(|ops| self.apply_doc_ops(&ops))?;
-            if same_rows {
-                self.d.sys.row_step(from, self.d.doc.rev);
+        match e.sys_own {
+            None => self.apply_doc_ops(&e.ops)?,
+            Some(own) => {
+                let mut v = self.d.doc.gui_view().clone();
+                v.sys_own = own;
+                self.apply_doc_view(&e.ops, v)?;
             }
-            return Ok(());
         }
-        let locked = |id: &str| v.is_locked(id);
-        if let Some(sd) = face_doc(t, &m.ids, state, &v.sys_own, &locked, &writes) {
-            sd.and_then(|sd| self.apply_sys_doc(&sd))?;
-            if same_rows {
-                self.d.sys.row_step(from, self.d.doc.rev);
-            }
-            return Ok(());
+        if e.same_rows {
+            self.d.sys.row_step(from, self.d.doc.rev);
         }
-        Err(tr("This value cannot be changed here").into())
+        Ok(())
     }
 
     /// 像面までの空気（経路の最後の要素の後の間隔、状態を選んでいれば状態の値）を t にする。文書の操作で当てる
@@ -623,28 +487,14 @@ impl Core {
 
     /// 今の系の面と組合せの要素の対応（spans は要素ごとの面の範囲、[`lens_data::elem_spans`]）
     pub(super) fn face_map(&self, spans: &[Option<[usize; 2]>]) -> FaceMap {
-        let rows = self
-            .d
-            .sys
-            .ld_rows
-            .iter()
-            .map(|r| FaceAt {
-                cb: r.is_cb(),
-                stop: r.stop,
-                t: r.t,
-                mirror: r.material.eq_ignore_ascii_case("MIRROR"),
-            })
-            .collect();
-        let m = FaceMap {
-            rows,
-            spans: spans.to_vec(),
-            ids: self.d.doc.view().span_ids(),
-            fwd: self.d.sys.elem_blocks.clone(),
-            back: self.d.sys.elem_back.clone(),
-            turned: self.d.sys.elem_turned.clone(),
-            ..FaceMap::default()
+        let sys = &self.d.sys;
+        let built = lens_data::Built {
+            fwd: &sys.elem_blocks,
+            back: &sys.elem_back,
+            turned: &sys.elem_turned,
         };
-        m.with_doc(self.d.doc.truth_ref())
+        let ids = self.d.doc.view().span_ids();
+        lens_data::face_map(&sys.ld_rows, spans, ids, built, self.d.doc.truth_ref())
     }
 
     /// 組合せの系の面 j（系の面の番号）の要素と、要素の面の番号（座標ブレークを除く）
@@ -653,7 +503,7 @@ impl Core {
         spans: &[Option<[usize; 2]>],
         j: usize,
     ) -> Option<(usize, usize)> {
-        ld_combo::face_of(&self.d.sys.ld_rows, spans, j)
+        lens_data::face_of(&self.d.sys.ld_rows, spans, j)
     }
 
     /// 組合せの系の面 j の値 key を、組合せの要素に当てる。当てられなければ知らせて false
@@ -666,12 +516,8 @@ impl Core {
     ) -> bool {
         let m = self.face_map(spans);
         let t = self.d.doc.truth();
-        let kind = |k: usize| {
-            use lensbench_docedit::block_read::BlockRead;
-            lensbench_docedit::doc_edit::find_block(&t.blocks, m.ids.get(k)?).map(|b| b.elem_kind())
-        };
         let r = m
-            .write_of(j, key, value, &kind)
+            .write_of(j, key, value, &lens_data::kind_in(&t, &m))
             .and_then(|w| self.row_to_air(&m, j, vec![w]))
             .and_then(|w| self.apply_writes(&t, &m, w));
         match r {
@@ -696,27 +542,5 @@ fn face_now(
         None => (faces, f.field.as_str()),
     };
     let j = *map.get(&(f.id.clone(), f.surf))?;
-    ld_combo::face_value(rows.get(j)?, field)
-}
-
-/// 群 g を解除すると消える役割・移動（状態の移動も。状態の並び states から数える）
-fn group_settings(
-    g: &lensbench_docedit::doc_view::DocGroup,
-    states: &[lensbench_project::State],
-) -> Option<String> {
-    let mut v: Vec<String> = Vec::new();
-    if !g.role.is_empty() {
-        v.push(trf("role {}", &[&g.role]));
-    }
-    if g.shift != 0.0 {
-        v.push(trf("shift {} mm", &[&g.shift]));
-    }
-    let k = states
-        .iter()
-        .filter(|s| s.set.get(&g.id).is_some_and(|x| x.get("shift").is_some()))
-        .count();
-    if k > 0 {
-        v.push(trf("shift in {} states", &[&k]));
-    }
-    (!v.is_empty()).then(|| v.join(", "))
+    lens_data::face_value(rows.get(j)?, field)
 }

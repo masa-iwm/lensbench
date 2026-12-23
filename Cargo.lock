@@ -3210,6 +3210,7 @@ dependencies = [
  "lensbench-core",
  "lensbench-docedit",
  "lensbench-draw",
+ "lensbench-formats",
  "lensbench-gui-base",
  "lensbench-project",
  "serde",

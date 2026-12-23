@@ -1,28 +1,29 @@
 //! 表のコピー・貼り付け（タブ区切りの字と CSV）。値の列は数値のまま、表全体を写すときはソルブ・ピックアップのある列の分だけ
 //! 「厚みのソルブ」のような列を右に足す（字は [`lensbench_gui_base::links`]）。一部の行のコピーは数値だけで、同じアプリの中で
-//! 同じ字を貼るときに、覚えておいたソルブ・ピックアップも付ける
+//! 同じ字を貼るときに、呼ぶ側が覚えておいたソルブ・ピックアップ（`links::Clip`）も付ける
 
-use std::cell::RefCell;
-
+use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_gui_base::links::{self, Clip, ClipCell, Swap};
 use lensbench_gui_base::table_io::{self, Sep};
+use serde_json::{Map, Value};
 
-use super::*;
-
-thread_local! {
-    /// 最後にコピーした行のソルブ・ピックアップ
-    static CLIP: RefCell<Option<Clip>> = const { RefCell::new(None) };
-}
+use super::{batch, write_act, Act, Col, Row};
 
 /// 列 col のソルブ・ピックアップの列の名前
-fn link_name(col: Col) -> String {
+pub fn link_name(col: Col) -> String {
     trf("{} solve", &[&col.header(None)])
 }
 
 /// 選んだ行を表の文字に（タブ区切り、1 行に 1 面、数は全桁。Excel に貼れる。たたんだブロックの行は除く）。
 /// headers なら 1 行目に列の名前（パラメータは番号の名前。貼り戻すと列を名前で合わせる）を置き、ソルブ・ピックアップの
-/// 列を足す。headers でなければ、ソルブ・ピックアップは覚えておくだけ
-pub(crate) fn copy_text(rows: &[Row], sel: &[usize], cols: &[Col], headers: bool) -> String {
+/// 列を足す。headers でなければ字は数値だけで、ソルブ・ピックアップは 2 つ目の返り値に（同じ字を貼るときに
+/// [`Paste::clip`] で渡す）
+pub fn copy_text(
+    rows: &[Row],
+    sel: &[usize],
+    cols: &[Col],
+    headers: bool,
+) -> (String, Option<Clip>) {
     let lines = text_rows(rows, sel, cols, headers);
     let text = table_io::write(&lines, Sep::Tab);
     let mut cells = Vec::new();
@@ -41,12 +42,12 @@ pub(crate) fn copy_text(rows: &[Row], sel: &[usize], cols: &[Col], headers: bool
             }
         }
     }
-    CLIP.with(|c| *c.borrow_mut() = Clip::new(&text, cells));
-    text
+    let clip = Clip::new(&text, cells);
+    (text, clip)
 }
 
 /// 表の全部の面を CSV のファイルの中身に（見出しつき。表計算が UTF-8 と読むよう頭に BOM を置く）
-pub(super) fn csv_text(rows: &[Row], cols: &[Col]) -> String {
+pub fn csv_text(rows: &[Row], cols: &[Col]) -> String {
     let all: Vec<usize> = (0..rows.len()).collect();
     let lines = text_rows(rows, &all, cols, true);
     format!("\u{feff}{}\n", table_io::write(&lines, Sep::Comma))
@@ -78,7 +79,7 @@ enum Dst {
 }
 
 /// 貼る先
-pub(crate) struct Paste<'a> {
+pub struct Paste<'a> {
     pub rows: &'a [Row],
     /// 見出しなしの字を上から当てる行
     pub targets: &'a [usize],
@@ -90,9 +91,11 @@ pub(crate) struct Paste<'a> {
     pub all_cols: &'a [Col],
     /// 今のセルの列（cols の番号）
     pub ci: usize,
+    /// 最後にコピーしたソルブ・ピックアップ（[`copy_text`]。同じ字を貼るときだけ付ける）
+    pub clip: Option<&'a Clip>,
     /// 変えられない理由（ソルブ・ピックアップのほか）
     pub ro: &'a dyn Fn(usize, Col) -> Option<String>,
-    /// 作られたソルブ・ピックアップか（[`Ctx::derived`]）
+    /// 作られたソルブ・ピックアップか（[`super::Faces::derived`]）
     pub derived: &'a dyn Fn(usize, Col, &str) -> bool,
 }
 
@@ -114,7 +117,7 @@ impl Paste<'_> {
     ///
     /// ソルブの列があれば、その字に合わせて外す・置く（同じ字ならそのまま。外したセルには値を書く）。
     /// 操作（文書を変えるもの 1 つにまとめる）と、当てられない字の一覧を返す
-    pub(crate) fn acts(&self, text: &str) -> Vec<Act> {
+    pub fn acts(&self, text: &str) -> Vec<Act> {
         let mut lines = table_io::read(text, Sep::Tab);
         if lines.is_empty() {
             return Vec::new();
@@ -144,10 +147,7 @@ impl Paste<'_> {
             let map: Vec<Option<Dst>> = (0..w)
                 .map(|k| self.cols.get(self.ci + k).map(|c| Dst::Value(*c)))
                 .collect();
-            let clip = CLIP.with(|c| {
-                let c = c.borrow();
-                c.as_ref().map_or(Vec::new(), |c| c.cells(text).to_vec())
-            });
+            let clip = self.clip.map_or(&[][..], |c| c.cells(text));
             let single = lines.len() == 1 && lines[0].len() == 1;
             for (n, &j) in self.targets.iter().enumerate() {
                 let n = if single { 0 } else { n };
@@ -347,7 +347,3 @@ impl Plan {
         out
     }
 }
-
-#[cfg(test)]
-#[path = "paste_tests.rs"]
-mod tests;

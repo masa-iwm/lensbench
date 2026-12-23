@@ -2,6 +2,7 @@
 //! （app.rs から分けた）
 
 use super::*;
+use lensbench_project::doc_ops::DocOp;
 use lensbench_project::edit_ops::{EditOp, Ref};
 
 impl Core {
@@ -16,18 +17,13 @@ impl Core {
     ) -> Result<bool, String> {
         let lead0 = self.d.doc.view().lead_stop;
         let r = self.combo_ops_inner(spans, ids, ops);
-        // 前の絞り（系の面 1）が出入りすると、それより後ろの要素の外の面（像面など）の番号がずれるので、選んだ面も
-        // 合わせる。物体（面 0）はずれない、消えた絞りの行は外す（要素の中の面は要素の中の何枚目かで持つのでずれない）
+        // 前の絞りが出入りすると、要素の外の面の番号がずれるので、選んだ面も合わせる（要素の中の面は要素の中の何枚目かで
+        // 持つのでずれない）
         let lead1 = self.d.doc.view().lead_stop;
         if lead0 != lead1 {
             use lensbench_docedit::selection::Face;
             if let Some(Face { elem: None, k }) = self.d.p.sel.face().cloned() {
-                let f = match (lead1, k) {
-                    (_, 0) => Some(0),
-                    (true, k) => Some(k + 1),
-                    (false, 1) => None,
-                    (false, k) => Some(k - 1),
-                };
+                let f = lens_data::outside_face_after((lead0, lead1), k);
                 self.d.p.sel.set_face(f.map(|k| Face { elem: None, k }));
             }
         }
@@ -90,24 +86,26 @@ impl Core {
         }
     }
 
-    /// 系の絞りを経路の要素 k の面 i にする（None なら面の絞りをやめる）文書の操作（[`lensbench_docedit::doc_edit::stop_ops`]。
-    /// 前の絞りの出入りも）
-    fn stop_to(&mut self, at: Option<(usize, usize)>, ids: &[String]) -> Result<(), String> {
-        let outside = || tr("Surface outside the elements").to_string();
-        let at = match at {
-            Some((k, i)) => Some((
-                ids.get(k)
-                    .filter(|id| !id.is_empty())
-                    .ok_or_else(outside)?
-                    .clone(),
-                i,
-            )),
-            None => None,
-        };
-        let t = self.d.doc.truth();
-        let ops =
-            lensbench_docedit::doc_edit::stop_ops(&t, at.as_ref().map(|(id, i)| (id.as_str(), *i)))
-                .ok_or_else(outside)?;
+    /// 面の表の操作を今の文書の操作にして（f）当てる。足した面が別の行に入れば、今のセルの行き先を直す
+    fn sys_ops(
+        &mut self,
+        spans: &[Option<[usize; 2]>],
+        ids: &[String],
+        f: impl FnOnce(&lens_data::SysOps) -> Result<(Vec<DocOp>, Option<usize>), String>,
+    ) -> Result<(), String> {
+        self.d.doc.sync();
+        let doc = &self.d.doc;
+        let (ops, row) = f(&lens_data::SysOps {
+            doc: doc.truth_ref(),
+            gui: doc.gui_view(),
+            view: &doc.view(),
+            rows: &self.d.sys.ld_rows,
+            spans,
+            ids,
+        })?;
+        if let Some(row) = row {
+            self.d.p.ld.insert_lands_at(row);
+        }
         self.apply_doc_ops(&ops)
     }
 
@@ -122,7 +120,7 @@ impl Core {
         for op in ops {
             // 絞りをやめる（GUI だけの操作）
             if op["op"] == "unset_stop" {
-                self.stop_to(None, ids)?;
+                self.sys_ops(spans, ids, |s| Ok((s.unset_stop()?, None)))?;
                 continue;
             }
             // 面の挿入・削除: 自作の玉・面の並びの中身の面を足し引きする。"after" は面 at−1 の後に足す
@@ -133,13 +131,16 @@ impl Core {
                     .as_u64()
                     .ok_or_else(outside)? as usize;
                 let after = ins && op["after"] == json!(true);
-                self.face_count(spans, ids, j, ins, after)?;
+                self.sys_ops(spans, ids, |s| match ins {
+                    true => s.insert(j, after),
+                    false => Ok((s.delete(j)?, None)),
+                })?;
                 continue;
             }
             // 面の写し（GUI だけの操作）
             if op["op"] == "duplicate_surface" {
                 let j = op["surface"].as_u64().ok_or_else(outside)? as usize;
-                self.copy_face(spans, ids, j)?;
+                self.sys_ops(spans, ids, |s| Ok((s.duplicate(j)?, None)))?;
                 continue;
             }
             let name = op["op"].as_str().unwrap_or_default().to_string();
@@ -150,43 +151,7 @@ impl Core {
                         Ref::Index(j) => j,
                         Ref::Name(_) => return Err(outside()),
                     };
-                    // 絞りの要素が無い（前の絞りの系）
-                    fn has_stop(bs: &[lensbench_project::Block]) -> bool {
-                        use lensbench_project::Block as B;
-                        bs.iter().any(|b| match b {
-                            B::Stop { id, .. } => !id.is_empty(),
-                            B::Group { blocks, .. } => has_stop(blocks),
-                            B::Splitter { spec, .. } => {
-                                has_stop(&spec.ports.b)
-                                    || has_stop(&spec.ports.c)
-                                    || has_stop(&spec.ports.d)
-                            }
-                            _ => false,
-                        })
-                    }
-                    let lead = !has_stop(&self.d.doc.truth_ref().blocks);
-                    match self.combo_face(spans, j) {
-                        Some((k, i)) => {
-                            if self.d.doc.view().kind(k) == combo::ElemKind::Stop {
-                                // 絞りの要素そのもの
-                                self.stop_to(None, ids)?;
-                            } else {
-                                self.stop_to(Some((k, i)), ids)?;
-                            }
-                        }
-                        // 前の絞り（要素の外）に戻す
-                        None if lead
-                            && self
-                                .d
-                                .sys
-                                .ld_rows
-                                .get(j)
-                                .is_some_and(|r| r.comment == "STOP") =>
-                        {
-                            self.stop_to(None, ids)?
-                        }
-                        None => return Err(outside()),
-                    }
+                    self.sys_ops(spans, ids, |s| Ok((s.set_stop(j)?, None)))?;
                 }
                 // ソルブ・ピックアップ: serve で要素のブロックの面の操作にする（面の名前で要素と面を決める）
                 o @ (EditOp::AddSolve(_)
@@ -208,102 +173,6 @@ impl Core {
         }
         self.ask_write_back(remote)?;
         Ok(true)
-    }
-
-    /// 面の表の面 j の前に面を足す（after なら面 j−1 の後、ins でなければ面 j を消す）文書の操作。自作の玉・面の並びの
-    /// 中は面の数を変え、要素の外（前の絞り・像面の前・要素の間の空気）や面を足せない要素の端には平面 1 枚の面の並びを
-    /// 置く（11/16 masa 決定: 表から自由に面を足す）。面の並びの最後の 1 面を消すと要素ごと外す
-    fn face_count(
-        &mut self,
-        spans: &[Option<[usize; 2]>],
-        ids: &[String],
-        j: usize,
-        ins: bool,
-        after: bool,
-    ) -> Result<(), String> {
-        use lensbench_docedit::doc_edit as de;
-        let outside = || tr("Surface outside the elements").to_string();
-        let only = || {
-            tr("Surfaces can be added or removed only in a custom lens or a surface list")
-                .to_string()
-        };
-        let t = self.d.doc.truth();
-        let at = if after { j.saturating_sub(1) } else { j };
-        let view = self.d.doc.view();
-        let editable = |k: usize| {
-            matches!(
-                view.kind(k),
-                combo::ElemKind::Lens | combo::ElemKind::Surfaces
-            )
-        };
-        let (k, i) = match self.combo_face(spans, at) {
-            Some((k, i)) if editable(k) => (k, i),
-            found if ins && j > 0 => {
-                let last = |k: usize| spans[k].map(|s| s[1]) == Some(at);
-                let first = |k: usize| spans[k].map(|s| s[0]) == Some(at);
-                let pos = match found {
-                    Some((k, _)) if after && last(k) => k + 1,
-                    Some((k, _)) if !after && first(k) => k,
-                    Some(_) => return Err(only()),
-                    None => {
-                        let pos = spans
-                            .iter()
-                            .position(|s| s.is_some_and(|s| s[0] > at))
-                            .unwrap_or(spans.len());
-                        // 足した面の行は、次の要素の最初の面の行（無ければ像面の行）。前の絞りの行の前に足したときも
-                        // 面は絞りの後に入るので、今のセルをそちらへ
-                        let row = spans[pos..]
-                            .iter()
-                            .find_map(|s| s.map(|s| s[0]))
-                            .unwrap_or(self.d.sys.ld_rows.len().saturating_sub(1));
-                        self.d.p.ld.insert_lands_at(row);
-                        pos
-                    }
-                };
-                // 要素の前か、像面の前（経路の最後の要素の後）
-                let (ops, _) = match ids.get(pos).filter(|id| !id.is_empty()) {
-                    Some(id) => de::plane_ops(&t, id),
-                    None => de::plane_end_ops(&self.d.doc.gui_view().on_path(&t)),
-                }
-                .ok_or_else(outside)?;
-                return self.apply_doc_ops(&ops);
-            }
-            _ => return Err(only()),
-        };
-        let id = ids.get(k).filter(|id| !id.is_empty()).ok_or_else(outside)?;
-        let surfaces = |b: &lensbench_project::Block| match b {
-            lensbench_project::Block::Surfaces { surfaces, .. } => Some(surfaces.len()),
-            _ => None,
-        };
-        // 面の並びの最後の 1 面を消すと、要素ごと外す（間隔は前の行の後の空気に足す）
-        if !ins && de::find_block(&t.blocks, id).and_then(surfaces) == Some(1) {
-            let ops = de::remove_plane_ops(&t, id).ok_or_else(outside)??;
-            return self.apply_doc_ops(&ops);
-        }
-        if self.d.doc.gui_view().is_locked(id) {
-            return Err(tr("A locked element cannot be changed").into());
-        }
-        // ほかの所の面の参照の番号を付け替え（renumber_surfaces）、要素の中身を書く
-        let pos = if ins { i + usize::from(after) } else { i };
-        let ops = de::face_count_ops(&t, id, pos, !ins)?;
-        self.apply_doc_ops(&ops)
-    }
-
-    /// 面の表の面 j の写しをすぐ後ろに足す（自作のレンズ・面の並びの中だけ）
-    fn copy_face(
-        &mut self,
-        spans: &[Option<[usize; 2]>],
-        ids: &[String],
-        j: usize,
-    ) -> Result<(), String> {
-        let outside = || tr("Surface outside the elements").to_string();
-        let (k, i) = self.combo_face(spans, j).ok_or_else(outside)?;
-        let id = ids.get(k).filter(|id| !id.is_empty()).ok_or_else(outside)?;
-        if self.d.doc.gui_view().is_locked(id) {
-            return Err(tr("A locked element cannot be changed").into());
-        }
-        let ops = lensbench_docedit::doc_edit::face_copy_ops(&self.d.doc.truth(), id, i)?;
-        self.apply_doc_ops(&ops)
     }
 
     /// serve の write_back の返事: 面の操作が変わったブロックを、同じ id の要素の edits・ops にする。固定した要素は
