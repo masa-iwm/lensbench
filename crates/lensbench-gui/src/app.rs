@@ -43,6 +43,7 @@ mod record;
 mod report_ui;
 mod result;
 mod run_ana;
+mod run_head;
 mod run_ops;
 mod run_set;
 mod run_ui;
@@ -902,7 +903,7 @@ impl Core {
             Kind::Layout => self.layout_ui(ui, id),
             Kind::LensData => self.lens_data_ui(ui),
             Kind::MultiConfig => self.config_ui(ui),
-            Kind::Run(k) => self.run_card_ui(ui, id, *k),
+            Kind::Run(k) => self.run_pane_ui(ui, id, *k),
             Kind::RunTable(t) => self.run_table_ui(ui, *t),
             Kind::Definitions => self.definitions_ui(ui),
             Kind::ReportOrder => self.report_order_ui(ui),

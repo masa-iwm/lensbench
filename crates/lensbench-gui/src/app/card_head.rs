@@ -24,37 +24,19 @@ impl Core {
         let on = cfg.view == View::Figure && fig;
         // 粗い格子の下書きの間は写さない（止まると本来の結果になる）
         let coarse = self.coarse_shown(id);
-        let glyph = lensbench_gui_kit::fonts::glyph_or(ui, "🗐", tr("Copy"));
-        let copy = ui.add_enabled_ui(ready && !coarse, |ui| {
-            lensbench_gui_kit::widgets::menu::menu_button(ui, glyph, |ui| {
-                export_menu::copy_items(ui, || Box::new(self.export_value(id, cfg)), on)
-            })
-        });
-        let shot = copy.inner.inner.unwrap_or(false);
-        copy.inner
-            .response
-            .on_hover_text(tr("Copy the result"))
-            .on_disabled_hover_text(if coarse {
-                tr("Coarse grid while editing: copy, save and print wait for the full result")
-            } else {
-                tr("No result yet")
-            })
-            .accessible_name(tr("Copy the result"));
-        if shot {
+        let off = if coarse {
+            tr("Coarse grid while editing: copy, save and print wait for the full result")
+        } else {
+            tr("No result yet")
+        };
+        if copy_button(ui, (ready && !coarse).then_some(()).ok_or(off), |ui| {
+            export_menu::copy_items(ui, || Box::new(self.export_value(id, cfg)), on)
+        }) {
             self.shot = Some((id, true, cfg.cmd.clone()));
             lensbench_gui_kit::image_util::request_screenshot(ui.ctx());
         }
         if fig {
-            let (sym, name, to) = if on {
-                ("⊞", tr("Show as a table"), View::Table)
-            } else {
-                ("📈", tr("Show as a figure"), View::Figure)
-            };
-            let sym = lensbench_gui_kit::fonts::glyph_or(ui, sym, name);
-            let b = ui.button(sym).on_hover_text(name).accessible_name(name);
-            if b.clicked() {
-                cfg.view = to;
-            }
+            view_toggle(ui, &mut cfg.view);
         }
         if on {
             view_choice(ui, id, &cfg.cmd, &mut cfg.fig.view);
@@ -116,6 +98,38 @@ impl Core {
             }
             ResOut::Save(d, text) => self.save_as(d, move |c, p| c.write_reported(&p, text)),
         }
+    }
+}
+
+/// 題の行の「コピー」の印（中の一覧は items）。押せないときは Err に理由。items が図の画像を頼んだら true
+pub(super) fn copy_button(
+    ui: &mut Ui,
+    on: Result<(), &str>,
+    items: impl FnOnce(&mut Ui) -> bool,
+) -> bool {
+    let glyph = lensbench_gui_kit::fonts::glyph_or(ui, "🗐", tr("Copy"));
+    let copy = ui.add_enabled_ui(on.is_ok(), |ui| {
+        lensbench_gui_kit::widgets::menu::menu_button(ui, glyph, items)
+    });
+    copy.inner
+        .response
+        .on_hover_text(tr("Copy the result"))
+        .on_disabled_hover_text(on.err().unwrap_or_default())
+        .accessible_name(tr("Copy the result"));
+    copy.inner.inner.unwrap_or(false)
+}
+
+/// 題の行の、図と表の切り替え
+pub(super) fn view_toggle(ui: &mut Ui, view: &mut View) {
+    let (sym, name, to) = if *view == View::Figure {
+        ("⊞", tr("Show as a table"), View::Table)
+    } else {
+        ("📈", tr("Show as a figure"), View::Figure)
+    };
+    let sym = lensbench_gui_kit::fonts::glyph_or(ui, sym, name);
+    let b = ui.button(sym).on_hover_text(name).accessible_name(name);
+    if b.clicked() {
+        *view = to;
     }
 }
 

@@ -76,20 +76,6 @@ pub(super) fn save_items(
     out
 }
 
-/// 解析の実行の結果を写す・保存するメニュー（実行のパネル。カードは題の行の印と「…」から）
-pub(super) fn result_export_menu(ui: &mut Ui, cmd: &str, v: &Value, fig: bool) -> Option<ResOut> {
-    let copy = lensbench_gui_kit::widgets::menu::menu_button(ui, tr("Copy ▼"), |ui| {
-        copy_items(ui, || v, fig)
-    });
-    let shot = (copy.inner == Some(true)).then_some(ResOut::Shot(true));
-    lensbench_gui_kit::widgets::menu::menu_button(ui, tr("Save ▼"), |ui| {
-        save_items(ui, cmd, || v.clone(), fig)
-    })
-    .inner
-    .flatten()
-    .or(shot)
-}
-
 /// レイアウトの書き出しの形式（窓に出す名前・拡張子）。2D は断面、3D は立体
 pub(crate) const LAYOUT_EXPORT_FORMATS: [(&str, &str); 8] = [
     ("SVG (2D)", "svg"),

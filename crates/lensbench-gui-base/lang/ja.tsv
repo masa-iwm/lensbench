@@ -946,7 +946,7 @@ Dispersion	分散
 Space after	後の間隔
 |Focal length|	|焦点距離|
 Threads	スレッド数
-Catalog lens tolerances by vendor	メーカーごとのカタログのレンズの公差
+Tolerances by vendor	メーカーごとの公差
 Catalog lens tolerances by vendor (catalog_tols). A name matches if the block's vendor contains it (case-insensitive; * is any other). Empty cells use the defaults. Condition rows apply in order; each match overrides the values.	メーカーごとのカタログのレンズの公差（catalog_tols）。名前はブロックのメーカー名に含まれれば合います（大文字小文字は区別しない、* はほか）。空の欄はデフォルトの値。条件の行は前から順に、合うものの値で上書き
 Singlet	単レンズ
 Diameter	外径
@@ -1074,8 +1074,6 @@ Fit all (also Home, 0 or F, or double-click an empty spot)	全体を表示（Hom
 Zoom in	拡大
 Zoom out	縮小
 Zoom to area: drag a box (also Ctrl+drag, ⌘+drag on Mac)	囲んで拡大: 枠をドラッグ（Ctrl＋ドラッグでも。Mac は ⌘＋ドラッグ）
-Copy ▼	コピー ▼
-Save ▼	保存 ▼
 Text (tab-separated)	テキスト（タブ区切り）
 Pastes into a spreadsheet. Multiple tables are separated by "# name" lines	表計算に貼れる形。表が複数あれば「# 名前」の行で区切ります
 JSON…	JSON…
@@ -3096,7 +3094,7 @@ Click to show the run settings	クリックで実行の設定を出す
 About the merit function terms	メリットファンクションの項について
 About the variables	変数について
 Add at least one variable (a name like 4.t in the Variables tab, or pick with […])	変数を 1 つ以上追加（「変数」のタブに 4.t のような名前、または […] から選択）
-Card size and place	カードの大きさと場所
+Settings of the run, save, card size and place	実行の設定、保存、カードの大きさと位置
 Choose what to run and see the earlier runs	実行の種類を選ぶ・これまでの実行を見る
 More run commands	実行のそのほかの操作
 No runs yet	まだ実行していません

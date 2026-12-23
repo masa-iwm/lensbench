@@ -57,6 +57,26 @@ impl Drive {
         self.h.query_all(p).next().is_some()
     }
 
+    /// カード title の道具 tools が、題と同じ 1 行にあるか
+    fn one_line(&mut self, title: &str, tools: &[&str]) {
+        let y = self.find(title, None).center().y;
+        for t in tools {
+            let v = self.rects(&named(t, None));
+            assert!(
+                v.iter().any(|r| (r.center().y - y).abs() < 4.0),
+                "[{}] {t} is not on the line of {title}: {v:?}, y {y}",
+                self.flow
+            );
+        }
+    }
+
+    /// 種類 k の実行のカードの「…」の項目を押す
+    fn run_menu(&mut self, k: RunKind, item: &str) {
+        let title = format!("{} #{}", k.label(), self.run(k).id);
+        self.press_near("More actions", &title);
+        self.press(item);
+    }
+
     pub(super) fn hit(&mut self, k: egui::Key) {
         self.h.key_press(k);
         self.settle();
@@ -77,6 +97,7 @@ fn flow_run_apply_and_revert() {
     assert_eq!(d.run(k).error(), None);
     assert!(d.run(k).secs.is_some() && !d.run(k).summary.metrics.is_empty());
     d.expect("Optimize #1", "no result");
+    d.one_line("Optimize #1", &["More actions", "Apply"]);
     d.press("Apply");
     let t1 = truth(&d);
     assert!(t1 != t0, "[run apply] the document didn't change");
@@ -133,7 +154,7 @@ fn flow_run_history_and_comparison() {
     d.in_drawer("#1 Optimize");
     assert_eq!(d.run(k).id, a);
     d.expect("Optimize #1", "the older result");
-    d.press("Use its settings");
+    d.run_menu(k, "Use its settings");
     assert_eq!(d.app().c.d.p.opt.val("iters"), json!(3));
     // 同じ枠で公差を回す
     d.in_drawer("Tolerance");
@@ -367,7 +388,7 @@ fn flow_run_thermal_and_export() {
     std::fs::create_dir_all(&dir).unwrap();
     let out = dir.join("thermal.zmx");
     crate::files::answer_next(Some(out.clone()));
-    d.press("Export to .zmx…");
+    d.run_menu(k, "Export to .zmx…");
     let text = std::fs::read(&out).unwrap_or_else(|e| panic!("[run thermal] {e}"));
     let text = String::from_utf8_lossy(&text).replace('\0', "");
     assert!(text.contains("TEMP"), "[run thermal] no temperature row");
@@ -379,13 +400,13 @@ fn flow_run_thermal_and_export() {
     let ops = lensbench_project::doc_ops::diff(&t0, &t1).unwrap();
     d.h.state_mut().c.apply_doc_ops(&ops).unwrap();
     d.settle();
-    d.press("Export to .zmx…");
+    d.run_menu(k, "Export to .zmx…");
     assert!(!out.exists(), "[run thermal] an old result was exported");
     assert!(d.app().c.d.p.runs.get(id).unwrap().note.is_some());
     // 回し直せば書ける
     d.press_run();
     crate::files::answer_next(Some(out.clone()));
-    d.press("Export to .zmx…");
+    d.run_menu(k, "Export to .zmx…");
     assert!(out.exists(), "[run thermal] not exported after a new run");
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -438,6 +459,15 @@ fn flow_run_nsc_and_branches() {
     d.type_into("Fewest reflections", 0, "0");
     assert_eq!(d.branches(), n);
     let title = format!("Non-sequential trace #{}", d.run(k).id);
+    d.one_line(
+        &title,
+        &[
+            "More actions",
+            "Copy the result",
+            "Show as a table",
+            "Figure view",
+        ],
+    );
     d.figure_view(&title, "Path 1");
     let one = d.branches();
     assert!(one > 0 && one < n, "[run nsc] {one} of {n} branches");
@@ -458,7 +488,7 @@ fn flow_run_nsc_and_branches() {
     d.h.state_mut().c.msgs.push(Msg::Undo(true, 1));
     d.settle();
     assert_eq!(d.branches(), n, "[run nsc] the branches don't come back");
-    d.press("Add to the board");
+    d.run_menu(k, "Add to the board");
     let card = d.expect_result("nsc");
     assert_eq!(card["grid"], json!(9), "{card}");
     // カードの図の見せ方も、選んだカードの設定で変わる

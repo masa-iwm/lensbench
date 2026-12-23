@@ -51,3 +51,115 @@ fn flow_property_more_menu() {
     assert!(!matches!(d.app().c.d.p.sel.pick(), Pick::Element(id) if *id == ids[1]));
     assert_eq!(d.app().test_state()["status_error"], false);
 }
+
+impl Drive {
+    /// プロパティの区画で、途中で折れた字と右で切れた字（小さい字の説明は折り返してよいので見ない。戻す印は見る）
+    pub(super) fn folded(&self) -> Vec<String> {
+        fn texts(s: &egui::Shape, f: &mut impl FnMut(&egui::epaint::TextShape)) {
+            match s {
+                egui::Shape::Vec(v) => v.iter().for_each(|s| texts(s, f)),
+                egui::Shape::Text(t) => f(t),
+                _ => {}
+            }
+        }
+        let ctx = &self.h.ctx;
+        let small = egui::TextStyle::Small.resolve(&ctx.global_style()).size;
+        let left = {
+            let p = self.app().areas_ui.placed.as_ref().expect("placed");
+            ctx.content_rect().right() - p.settings.extent()
+        };
+        let mut out = Vec::new();
+        for c in &self.h.output().shapes {
+            texts(&c.shape, &mut |t| {
+                let g = &t.galley;
+                let r = t.visual_bounding_rect();
+                let note = g
+                    .job
+                    .sections
+                    .iter()
+                    .all(|s| s.format.font_id.size <= small)
+                    && g.text() != "↺";
+                if note || r.left() < left || !c.clip_rect.intersects(r) {
+                    return;
+                }
+                // 書いた字の長い文字の欄は、欄の中で送れる
+                let field = c.clip_rect.width() > 120.0 && c.clip_rect.height() < 30.0;
+                if g.rows.len() > 1 || g.elided || (r.right() > c.clip_rect.right() + 0.5 && !field)
+                {
+                    out.push(g.text().to_string());
+                }
+            });
+        }
+        out
+    }
+
+    /// プロパティの区画を頭から終わりまで送りながら、折れた字を集める
+    pub(super) fn folded_all(&mut self) -> Vec<String> {
+        let size = self.h.ctx.content_rect();
+        let p = egui::pos2(size.right() - 60.0, size.center().y);
+        self.wheel(p, egui::vec2(0.0, 1e5));
+        let mut out = self.folded();
+        for _ in 0..12 {
+            self.wheel(p, egui::vec2(0.0, -400.0));
+            out.extend(self.folded());
+        }
+        out.sort();
+        out.dedup();
+        out
+    }
+}
+
+/// 実行の設定: 既定の大きさの窓（1280×820）で、どの種類でも、入切の組を全部開いても、名前と値が途中で折れず、
+/// 右で切れない（日本語・英語）
+#[test]
+fn flow_run_settings_do_not_fold() {
+    let mut d = Drive::quiet(
+        "run folds",
+        open("examples/projects/P6_states_focus_group.json"),
+    );
+    d.h.set_size(egui::vec2(1280.0, 820.0));
+    let p = &mut d.h.state_mut().c.d.p;
+    for k in ["hammer", "best_asphere", "glass"] {
+        p.opt.set.insert(k.into(), "true".into());
+    }
+    for k in ["radial", "inverse"] {
+        p.tol.set.insert(k.into(), "true".into());
+    }
+    // メーカーごとの表は横に送るほど広い。それでもほかの行は見えている幅に収まる（表の見出しは小さい字なので見ない）
+    p.tol.set.insert("catalog".into(), "true".into());
+    p.tol.catalog_tols = vec![crate::tol_catalog::VendorTol::default()];
+    // 変えた欄には戻す印も付く
+    for (k, v) in [("reference", "chief"), ("wedge_face", "back")] {
+        p.tol.set.insert(k.into(), v.into());
+    }
+    let mut bad = Vec::new();
+    for lang in [i18n::Lang::En, i18n::Lang::Ja] {
+        i18n::set(lang);
+        for k in lensbench_gui_model::menu::run_kinds() {
+            d.h.state_mut().c.msgs.push(Msg::FocusKind(Kind::Run(k)));
+            d.settle();
+            // 迷光の角度の長い既定の並びは、欄の中では終わりを「…」に（全部は名前の説明に出る）
+            // メーカーごとの表の空の升（—）は横に送って見る
+            let long = |t: &String| !t.starts_with("0.0, 1.0, 2.0, 5.0, 10.0") && t != "—";
+            bad.extend(
+                d.folded_all()
+                    .into_iter()
+                    .filter(long)
+                    .map(|t| format!("{k:?}: {t}")),
+            );
+        }
+    }
+    // 広い窓の公差も（表の幅で横に送る欄になる大きさ）
+    d.h.state_mut()
+        .c
+        .msgs
+        .push(Msg::FocusKind(Kind::Run(RunKind::Tolerance)));
+    d.h.set_size(egui::vec2(1600.0, 1000.0));
+    for lang in [i18n::Lang::En, i18n::Lang::Ja] {
+        i18n::set(lang);
+        d.settle();
+        bad.extend(d.folded_all().into_iter().map(|t| format!("wide: {t}")));
+    }
+    i18n::set(i18n::Lang::En);
+    assert!(bad.is_empty(), "[run folds] {bad:#?}");
+}

@@ -473,11 +473,10 @@ fn settings_ui(ui: &mut Ui, p: &mut SwapPanel) {
             "jac",
         ],
     );
-    ui.horizontal_wrapped(|ui| {
-        let lbl = ui.label(tr("Table rows"));
+    lensbench_gui_kit::widgets::fields::row(ui, tr("Table rows"), |ui, id| {
         ui.add(lensbench_gui_kit::widgets::Num::new(&mut p.top).range(0..=10_000))
             .on_hover_text(tr("0 = all"))
-            .labelled_by(lbl.id);
+            .labelled_by(id);
     });
     // 粗いふるい・ビーム探索・Hammer は同時に使えない（入れたらほかを切る）
     let before = p.set.clone();

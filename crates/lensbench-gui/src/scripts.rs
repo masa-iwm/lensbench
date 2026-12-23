@@ -196,6 +196,8 @@ mod native {
         pub(crate) fig_rect: Option<egui::Rect>,
         /// カードで選んでいる結果の名前と、図ごとの見せ方
         pub(crate) pick: String,
+        /// 「実行を保存…」を押した（次の画面でフォルダの窓を出す）
+        pub(crate) ask_save: bool,
         pub(crate) figs: std::collections::HashMap<String, crate::figures::FigState>,
         /// 探した Python（設定の文字列ごと。探している間は答えが None）
         found: Option<(String, Arc<Mutex<Option<Found>>>)>,

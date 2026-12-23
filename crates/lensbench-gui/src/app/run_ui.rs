@@ -1,4 +1,5 @@
-//! 実行のカード（結果のボード）: 見ている実行の進み・誤り・結果、文書への適用と取り消し、別の実行との比べ。種類ごとに
+//! 実行のカード（結果のボード）: 見ている実行の進み・誤り・結果、別の実行との比べ（適用・書き出しなどの道具は題の行、
+//! [`super::run_head`]）。種類ごとに
 //! 1 枚で、どの種類も同じ形。履歴の一覧（上の帯の引き出し、[`super::run_set`]）と下の行の進みもここ
 
 use super::*;
@@ -167,78 +168,6 @@ fn versus_ui(ui: &mut Ui, a: &Run, b: &Run) {
         });
 }
 
-/// 見ている実行 r の反映・戻す・設定
-fn apply_ui(ui: &mut Ui, runs: &Runs, r: &Run) -> Vec<RunAct> {
-    let mut acts = Vec::new();
-    ui.horizontal_wrapped(|ui| {
-        let done = r.result.result.is_some();
-        // 差し替えは結果の行の「入れる」で
-        let tip = match r.kind {
-            RunKind::Optimize => Some(tr("Put the optimized values into the system")),
-            RunKind::Zoom => Some(tr("Put the solved values into the states of the system")),
-            _ => None,
-        };
-        if tip.is_some_and(|tip| {
-            ui.add_enabled(done, egui::Button::new(tr("Apply")))
-                .on_hover_text(tip)
-                .clicked()
-        }) {
-            acts.push(RunAct::Apply(r.id, None));
-        }
-        if r.kind == RunKind::Thermal
-            && ui
-                .add_enabled(done, egui::Button::new(tr("Export to .zmx…")))
-                .on_hover_text(tr(
-                    "Writes these states as a .zmx. The opened system is not changed",
-                ))
-                .clicked()
-        {
-            acts.push(RunAct::Export(r.id));
-        }
-        if r.kind.is_analysis()
-            && ui
-                .button(tr("Add to the board"))
-                .on_hover_text(tr(
-                    "Adds a card of this analysis with the settings of this run. The card follows the current system",
-                ))
-                .clicked()
-        {
-            acts.push(RunAct::Board(r.id));
-        }
-        if r.kind.applicable()
-            && ui
-                .add_enabled(
-                    r.applied.is_some() && runs.last_applied(r.id),
-                    egui::Button::new(tr("Undo apply")),
-                )
-                .on_hover_text(tr(
-                    "Take the applied result back out of the system. Changes made after it stay",
-                ))
-                .clicked()
-        {
-            acts.push(RunAct::Revert(r.id));
-        }
-        // 開いた束の設定（フォルダー）は分からない
-        let known = r.params["opened"].is_null();
-        if known && ui
-            .button(tr("Use its settings"))
-            .on_hover_text(tr(
-                "Puts the settings of this run back into the settings and tables",
-            ))
-            .clicked()
-        {
-            acts.push(RunAct::UseSettings(r.id));
-        }
-        if r.applied.is_some() {
-            ui.label(RichText::new(tr("Applied")).color(theme::ok(ui.visuals())));
-        }
-    });
-    if let Some(n) = &r.note {
-        ui.colored_label(theme::warn(ui.visuals()), n);
-    }
-    acts
-}
-
 impl Core {
     /// 種類 k の実行のカードの中身
     pub(super) fn run_card_ui(&mut self, ui: &mut Ui, id: u64, k: RunKind) {
@@ -288,10 +217,10 @@ impl Core {
         if let Some(e) = r.error() {
             ui.colored_label(theme::error(ui.visuals()), lensbench_core::i18n::tr(e));
         }
-        // 反映と比べる表は結果の表の上に（表は長く、低いパネルでは下が隠れる）
-        if !r.check {
-            acts.extend(apply_ui(ui, &p.runs, r));
+        if let Some(n) = &r.note {
+            ui.colored_label(theme::warn(ui.visuals()), n);
         }
+        // 比べる表は結果の表の上に（表は長く、低いパネルでは下が隠れる）
         if let Some(b) = p.runs.versus(k) {
             egui::CollapsingHeader::new(RichText::new(tr("Comparison")).strong())
                 .id_salt("run_versus")
@@ -325,11 +254,7 @@ impl Core {
             }
             Some(RunResult::Zoom(x)) => zp::result_ui(ui, x),
             Some(RunResult::Thermal(x)) => hp::result_ui(ui, &mut p.thermal, x),
-            Some(RunResult::Tolerance(x)) => match tp::result(ui, &mut p.tol, x) {
-                Some(tp::Export::Json) => acts.push(RunAct::SaveResult(r.id)),
-                Some(tp::Export::Csv) => acts.push(RunAct::SaveCsv(r.id)),
-                None => {}
-            },
+            Some(RunResult::Tolerance(x)) => tp::result(ui, &mut p.tol, x),
             // 解析とスクリプトは上で描いた
             Some(RunResult::Analysis(_)) | None => {}
             #[cfg(not(target_arch = "wasm32"))]

@@ -10,7 +10,7 @@ use serde_json::{json, Value};
 
 use lensbench_gui_base::argform::{exclusive_groups, split, step_text, ArgSpec};
 use lensbench_gui_base::i18n::{tr, trf};
-use lensbench_gui_kit::theme;
+use lensbench_gui_kit::widgets::fields::{self, combo_width, room, text_width, Widths};
 
 pub(crate) mod schema;
 
@@ -44,11 +44,98 @@ pub(crate) fn object_specs(o: &crate::ext::ObjectArg, chosen: Option<&str>) -> V
     ArgSpec::parse_list(&Value::Array(o.specs_for(chosen)))
 }
 
-/// これより狭い所では、名前を折り返し、値の欄を縮める
-const NARROW: f32 = 360.0;
-/// 狭い所の、値の欄の幅と、値・単位・既定に戻す印を合わせて残す幅
-const FIELD_W: f32 = 90.0;
-const VALUE_W: f32 = 140.0;
+/// 名前の列に入る名前の幅の上限
+const NAME_MAX: f32 = 240.0;
+
+/// k 番目の行（1 行おきに地を付ける）
+fn row<R>(
+    ui: &mut Ui,
+    k: usize,
+    w: Widths,
+    name: impl FnOnce(&mut Ui),
+    value: impl FnOnce(&mut Ui) -> R,
+) -> R {
+    let bg = ui.painter().add(egui::Shape::Noop);
+    let r = ui.scope(|ui| {
+        fields::place(ui, w, name, |ui| {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 4.0;
+                value(ui)
+            })
+            .inner
+        })
+    });
+    if k % 2 == 1 {
+        let rect = egui::Rect::from_x_y_ranges(ui.max_rect().x_range(), r.response.rect.y_range());
+        let color = ui.visuals().faint_bg_color;
+        ui.painter()
+            .set(bg, egui::Shape::rect_filled(rect, 2.0, color));
+    }
+    r.inner
+}
+
+/// 選びの欄に出す文字。空なら既定で、「（デフォルト）」は入る幅（room）があるときだけ付ける
+fn choice_shown(ui: &Ui, s: &ArgSpec, t: &str, room: f32) -> String {
+    let def = s.default_text();
+    if !t.trim().is_empty() {
+        return s.choice_text(t);
+    } else if def.is_empty() {
+        return tr("(default)").to_string();
+    }
+    let short = s.choice_text(&def);
+    let full = trf("{} (default)", &[&short]);
+    if combo_width(ui, &full) <= room {
+        full
+    } else {
+        short
+    }
+}
+
+/// 値を次の行に置いたときに使える幅
+fn value_room(ui: &Ui) -> f32 {
+    room(ui) - 16.0 - RESET_W
+}
+
+/// 文字の欄の幅（数は短く、名前・一覧・パスは長く）
+fn text_field_width(ty: &str) -> f32 {
+    let long = ["path", "str", "nums", "surface", "counts", "keys", "names"];
+    if long.contains(&ty) {
+        180.0
+    } else {
+        90.0
+    }
+}
+
+/// パスの欄の後ろに置く、ファイルを選ぶ「…」の幅
+fn path_button(ty: &str) -> f32 {
+    if ty == "path" {
+        30.0
+    } else {
+        0.0
+    }
+}
+
+/// 空の文字の欄に薄く出す既定か書き方
+fn field_hint(s: &ArgSpec) -> String {
+    match (s.default_text(), s.ty.as_str()) {
+        _ if s.hint.is_some() => tr(s.hint.unwrap_or_default()).to_string(),
+        (d, _) if !d.is_empty() => d,
+        (_, "nums") if s.required => tr("a, b, … (required)").to_string(),
+        (_, "nums") => tr("Auto (a, b, …)").to_string(),
+        _ if s.required => tr("required").to_string(),
+        _ => tr("Auto").to_string(),
+    }
+}
+
+/// 名前の字（既定から変えた欄は太く）
+fn name_text(name: &str, set: bool) -> RichText {
+    let t = RichText::new(name);
+    if set {
+        t.strong()
+    } else {
+        t
+    }
+}
 
 /// 欄を並べる（名前・入力・単位・既定に戻す）。一緒に使えない旗は 1 つの選択に。値を変えたら true
 /// （文字の欄は入力を終えたとき・Enter・数の欄の ↑↓）
@@ -58,190 +145,211 @@ pub(crate) fn form(
     specs: &[&ArgSpec],
     vals: &mut BTreeMap<String, String>,
 ) -> bool {
-    let weak = theme::weak_text(ui.visuals());
     let mut changed = false;
     let groups = exclusive_groups(specs);
-    // 狭い区画では名前を折り返して、値の欄を右端の中に収める
-    let room = ui.available_width();
-    let narrow = room < NARROW;
-    let name_w = (room - VALUE_W).max(80.0);
     let in_group = |i: usize| groups.iter().find(|g| g.contains(&i));
-    // 広い区画での列の幅を、狭くした後に引き継がない
-    egui::Grid::new(("argform", salt, narrow))
-        .num_columns(3)
-        .spacing([8.0, 3.0])
-        .striped(true)
-        .show(ui, |ui| {
-            for (i, s) in specs.iter().enumerate() {
-                if let Some(g) = in_group(i) {
-                    if g[0] == i {
-                        changed |= choice_group(ui, salt, specs, g, vals);
-                    }
-                    continue;
+    let set = |vals: &BTreeMap<String, String>, s: &ArgSpec| {
+        vals.get(&s.name).is_some_and(|t| !t.trim().is_empty())
+    };
+    let name_w = |ui: &Ui, s: &ArgSpec, set: bool| {
+        let star = if s.required { 10.0 } else { 0.0 };
+        text_width(ui, name_text(&s.title(), set), egui::TextStyle::Body) + star
+    };
+    let col = (specs.iter().enumerate())
+        .filter(|(i, _)| in_group(*i).is_none())
+        .map(|(_, s)| name_w(ui, s, set(vals, s)))
+        .filter(|w| *w <= NAME_MAX.min(ui.available_width() * 0.5))
+        .fold(0.0, f32::max);
+    ui.push_id(("argform", salt), |ui| {
+        let mut k = 0;
+        for (i, s) in specs.iter().enumerate() {
+            if let Some(g) = in_group(i) {
+                if g[0] == i {
+                    changed |= choice_group(ui, salt, (k, col), specs, g, vals);
+                    k += 1;
                 }
-                let set = vals.get(&s.name).is_some_and(|t| !t.trim().is_empty());
-                let unit = s.unit_text();
-                let mut label = RichText::new(s.title());
-                if set {
-                    label = label.strong();
+                continue;
+            }
+            let on = set(vals, s);
+            let unit = s.unit_text();
+            let value = match s.ty.as_str() {
+                "flag" => ui.spacing().icon_width,
+                "choice" => {
+                    let t = vals.get(&s.name).map_or("", String::as_str);
+                    combo_width(ui, &choice_shown(ui, s, t, value_room(ui)))
                 }
-                // 折り返した名前の高さを先に取る（1 行の高さで置くと、行が足りず隣の行に重なる）
-                let (size, name): (_, egui::WidgetText) = if narrow {
-                    let g = egui::WidgetText::from(label).into_galley(
-                        ui,
-                        Some(egui::TextWrapMode::Wrap),
-                        name_w,
-                        egui::TextStyle::Body,
-                    );
-                    (g.size(), g.into())
+                // 何行にもなる選びは、名前の下で幅いっぱいを使う
+                "set" => f32::INFINITY,
+                ty => {
+                    // 空のときの薄い字が切れず、長い字の欄は書いた字も見える幅（書いた字では変えない）
+                    let w = text_width(ui, field_hint(s), egui::TextStyle::Body) + 20.0;
+                    let long = text_field_width(ty);
+                    let w = w.max(long * 0.7);
+                    w.min(long) + path_button(ty)
+                }
+            };
+            let unit_w = if unit.is_empty() {
+                0.0
+            } else {
+                text_width(ui, unit.as_str(), egui::TextStyle::Small) + 4.0
+            };
+            let tail = unit_w + RESET_W;
+            let w = Widths {
+                col,
+                name: name_w(ui, s, on),
+                value: value + tail,
+            };
+            let name = |ui: &mut Ui| {
+                let r = ui.label(name_text(&s.title(), on));
+                if s.required {
+                    ui.label(RichText::new("*").color(ui.visuals().warn_fg_color))
+                        .on_hover_text(tr("Required value"));
+                }
+                r.on_hover_ui(|ui| tip(ui, s));
+            };
+            changed |= row(ui, k, w, name, |ui| {
+                let mut c = value_ui(ui, salt, s, vals, (value, tail));
+                if !unit.is_empty() {
+                    let weak = lensbench_gui_kit::theme::weak_text(ui.visuals());
+                    ui.label(RichText::new(&unit).small().color(weak));
+                }
+                if reset_button(ui, on) {
+                    vals.remove(&s.name);
+                    c = true;
+                }
+                c
+            });
+            k += 1;
+        }
+    });
+    // 空の欄は持たない（並びの保存を小さく）
+    vals.retain(|_, t| !t.trim().is_empty());
+    changed
+}
+
+/// 戻す印の幅（間を含む）
+const RESET_W: f32 = 22.0;
+
+/// 欄 s の値の部品。natural は折らずに要る幅、tail は後ろに置く物の幅。値を変えたら true
+fn value_ui(
+    ui: &mut Ui,
+    salt: impl std::hash::Hash + std::fmt::Debug + Copy,
+    s: &ArgSpec,
+    vals: &mut BTreeMap<String, String>,
+    (natural, tail): (f32, f32),
+) -> bool {
+    let mut changed = false;
+    // 置ける幅（後ろの物の分を残す）
+    let room = (ui.available_width() - tail).max(40.0);
+    let t = vals.entry(s.name.clone()).or_default();
+    match s.ty.as_str() {
+        "flag" => {
+            let def = s.default == json!(true) || s.default.as_f64() == Some(1.0);
+            let mut b = match s.value(t) {
+                Ok(Some(v)) => v == json!(true),
+                _ => def,
+            };
+            if ui.checkbox(&mut b, "").accessible_name(s.title()).changed() {
+                *t = if b == def {
+                    String::new()
                 } else {
-                    (egui::vec2(0.0, 0.0), label.into())
+                    b.to_string()
                 };
-                let size = size.max(egui::vec2(0.0, ui.spacing().interact_size.y));
-                let row = egui::Layout::left_to_right(egui::Align::Center);
-                ui.allocate_ui_with_layout(size, row, |ui| {
-                    ui.spacing_mut().item_spacing.x = 2.0;
-                    let r = ui.label(name);
-                    if s.required {
-                        ui.label(RichText::new("*").color(ui.visuals().warn_fg_color))
-                            .on_hover_text(tr("Required value"));
+                changed = true;
+            }
+        }
+        "choice" => {
+            let def = s.default_text();
+            let shown = choice_shown(ui, s, t, natural);
+            let mut combo = egui::ComboBox::from_id_salt(("argchoice", salt, &s.name));
+            if ui.available_width() < natural + tail {
+                combo = combo.truncate().width(room);
+            }
+            combo
+                .selected_text(shown)
+                .show_ui(ui, |ui| {
+                    if ui.selectable_label(t.is_empty(), tr("(default)")).clicked() {
+                        t.clear();
+                        changed = true;
                     }
-                    r.on_hover_ui(|ui| tip(ui, s));
-                });
-                ui.horizontal(|ui| {
-                    let t = vals.entry(s.name.clone()).or_default();
-                    match s.ty.as_str() {
-                        "flag" => {
-                            let def = s.default == json!(true) || s.default.as_f64() == Some(1.0);
-                            let mut b = match s.value(t) {
-                                Ok(Some(v)) => v == json!(true),
-                                _ => def,
-                            };
-                            if ui.checkbox(&mut b, "").accessible_name(s.title()).changed() {
-                                *t = if b == def {
-                                    String::new()
-                                } else {
-                                    b.to_string()
-                                };
-                                changed = true;
-                            }
+                    for c in &s.choices {
+                        if ui.selectable_label(t == c, s.choice_text(c)).clicked() {
+                            *t = if *c == def { String::new() } else { c.clone() };
+                            changed = true;
                         }
-                        "choice" => {
-                            let def = s.default_text();
-                            let shown = if t.trim().is_empty() {
-                                if def.is_empty() {
-                                    tr("(default)").to_string()
-                                } else {
-                                    trf("{} (default)", &[&s.choice_text(&def)])
-                                }
-                            } else {
-                                s.choice_text(t)
-                            };
-                            let mut combo =
-                                egui::ComboBox::from_id_salt(("argchoice", salt, &s.name));
-                            if narrow {
-                                combo = combo.truncate().width(FIELD_W);
-                            }
-                            combo
-                                .selected_text(shown)
-                                .show_ui(ui, |ui| {
-                                    if ui.selectable_label(t.is_empty(), tr("(default)")).clicked()
-                                    {
-                                        t.clear();
-                                        changed = true;
-                                    }
-                                    for c in &s.choices {
-                                        if ui.selectable_label(t == c, s.choice_text(c)).clicked() {
-                                            *t = if *c == def { String::new() } else { c.clone() };
-                                            changed = true;
-                                        }
-                                    }
-                                }).response.accessible_name(s.title());
+                    }
+                })
+                .response
+                .accessible_name(s.title());
+        }
+        "set" => {
+            ui.horizontal_wrapped(|ui| {
+                ui.set_max_width(room);
+                // 選ばなければすべて（空の欄）
+                let mut on: Vec<String> = split(t).map(str::to_string).collect();
+                for c in &s.choices {
+                    let mut b = on.contains(c);
+                    if ui.checkbox(&mut b, s.choice_text(c)).changed() {
+                        if b {
+                            on.push(c.clone());
+                        } else {
+                            on.retain(|x| x != c);
                         }
-                        "set" => {
-                                    // 選ばなければすべて（空の欄）
-                                    let mut on: Vec<String> =
-                                        split(t).map(str::to_string).collect();
-                                    for c in &s.choices {
-                                        let mut b = on.contains(c);
-                                        if ui.checkbox(&mut b, s.choice_text(c)).changed() {
-                                            if b {
-                                                on.push(c.clone());
-                                            } else {
-                                                on.retain(|x| x != c);
-                                            }
-                                            // 選択肢の順にそろえる
-                                            *t = s
-                                                .choices
-                                                .iter()
-                                                .filter(|x| on.contains(x))
-                                                .cloned()
-                                                .collect::<Vec<_>>()
-                                                .join(", ");
-                                            changed = true;
-                                        }
-                                    }
-                                }
-                        _ => {
-                            let hint = match (s.default_text(), s.ty.as_str()) {
-                                _ if s.hint.is_some() => tr(s.hint.unwrap_or_default()).to_string(),
-                                (d, _) if !d.is_empty() => d,
-                                (_, "nums") if s.required => tr("a, b, … (required)").to_string(),
-                                (_, "nums") => tr("Auto (a, b, …)").to_string(),
-                                _ if s.required => tr("required").to_string(),
-                                _ => tr("Auto").to_string(),
-                            };
-                            let w = if matches!(
-                                s.ty.as_str(),
-                                "path" | "str" | "nums" | "surface" | "counts" | "keys" | "names"
-                            ) {
-                                if narrow {
-                                    FIELD_W
-                                } else {
-                                    180.0
-                                }
-                            } else {
-                                90.0
-                            };
-                            let r = ui.add(
-                                egui::TextEdit::singleline(t)
-                                    .hint_text(hint)
-                                    .desired_width(w),
-                            );
-                            let num = matches!(s.ty.as_str(), "num" | "count" | "int" | "surface");
-                            if num && r.has_focus() {
-                                // ほかの数の欄と同じ刻み（素の ↑↓・Alt+↑↓ は 0.1、Shift で 1、Ctrl で 0.01、整数は 1・Shift 10。
-                                // PageUp/PageDown は 10 倍）
-                                let int = s.ty != "num";
-                                let mut key = lensbench_gui_kit::widgets::num::take_alt_arrows(ui);
-                                if key.is_none() {
-                                    // 素の ↑↓（Shift・Ctrl つきも）。単一行の欄では ↑↓ に使い道が無い
-                                    key = ui.input_mut(|i| {
-                                        // 余分な Shift を無視して合わせるので、Shift つきを先に
-                                        [
-                                            egui::Modifiers::SHIFT,
-                                            egui::Modifiers::COMMAND,
-                                            egui::Modifiers::NONE,
-                                        ]
-                                        .into_iter()
-                                        .find_map(|m| {
-                                            let up = i.consume_key(m, egui::Key::ArrowUp);
-                                            let down = i.consume_key(m, egui::Key::ArrowDown);
-                                            (up != down).then_some((if up { 1.0 } else { -1.0 }, m))
-                                        })
-                                    });
-                                }
-                                if let Some((n, m)) = key {
-                                    let d = lensbench_gui_kit::widgets::num::key_step(m, int) * n;
-                                    if let Some(n) = step_text(t, &s.default, &s.ty, d)
-                                        .filter(|n| s.value(n).is_ok())
-                                    {
-                                        *t = n;
-                                        changed = true;
-                                    }
-                                }
-                            }
-                            let r = if num {
+                        // 選択肢の順にそろえる
+                        *t = s
+                            .choices
+                            .iter()
+                            .filter(|x| on.contains(x))
+                            .cloned()
+                            .collect::<Vec<_>>()
+                            .join(", ");
+                        changed = true;
+                    }
+                }
+            });
+        }
+        _ => {
+            let hint = field_hint(s);
+            let w = (room - path_button(&s.ty)).min(text_field_width(&s.ty));
+            let r = ui.add(
+                egui::TextEdit::singleline(t)
+                    .hint_text(hint)
+                    .desired_width(w),
+            );
+            let num = matches!(s.ty.as_str(), "num" | "count" | "int" | "surface");
+            if num && r.has_focus() {
+                // ほかの数の欄と同じ刻み（素の ↑↓・Alt+↑↓ は 0.1、Shift で 1、Ctrl で 0.01、整数は 1・Shift 10。
+                // PageUp/PageDown は 10 倍）
+                let int = s.ty != "num";
+                let mut key = lensbench_gui_kit::widgets::num::take_alt_arrows(ui);
+                if key.is_none() {
+                    // 素の ↑↓（Shift・Ctrl つきも）。単一行の欄では ↑↓ に使い道が無い
+                    key = ui.input_mut(|i| {
+                        // 余分な Shift を無視して合わせるので、Shift つきを先に
+                        [
+                            egui::Modifiers::SHIFT,
+                            egui::Modifiers::COMMAND,
+                            egui::Modifiers::NONE,
+                        ]
+                        .into_iter()
+                        .find_map(|m| {
+                            let up = i.consume_key(m, egui::Key::ArrowUp);
+                            let down = i.consume_key(m, egui::Key::ArrowDown);
+                            (up != down).then_some((if up { 1.0 } else { -1.0 }, m))
+                        })
+                    });
+                }
+                if let Some((n, m)) = key {
+                    let d = lensbench_gui_kit::widgets::num::key_step(m, int) * n;
+                    if let Some(n) =
+                        step_text(t, &s.default, &s.ty, d).filter(|n| s.value(n).is_ok())
+                    {
+                        *t = n;
+                        changed = true;
+                    }
+                }
+            }
+            let r = if num {
                                 r.on_hover_text(tr(
                                     "↑↓ steps the value by 0.1 (Shift 1, Ctrl 0.01; integers by 1, Shift 10). PageUp/PageDown steps 10 times as much",
                                 ))
@@ -250,46 +358,31 @@ pub(crate) fn form(
                             }
                             // 読み上げ・操作の通し確認で欄を名前で探せるように（見出しは左の列の別の部品）
                             .accessible_name(s.title());
-                            let bad = s.value(t).is_err();
-                            if bad {
-                                ui.colored_label(ui.visuals().error_fg_color, "⚠")
-                                    .on_hover_text(s.value(t).err().unwrap_or_default());
-                            }
-                            if r.lost_focus() && !bad {
-                                changed = true;
-                            }
-                            if s.ty == "path" {
-                                let start = ui
-                                    .small_button("…")
-                                    .on_hover_text(tr("Choose a file"))
-                                    .clicked();
-                                // 欄ごとに区別する（ui.id() は兄弟の Ui で同じになる）
-                                let key = format!(
-                                    "arg-path-{:?}",
-                                    egui::Id::unique(("argpath", salt, &s.name))
-                                );
-                                if let Some(p) =
-                                    crate::files::open(&key, start, crate::files::FileDialog::new)
-                                {
-                                    *t = p.display().to_string();
-                                    changed = true;
-                                }
-                            }
-                        }
-                    }
-                    if !unit.is_empty() {
-                        ui.label(RichText::new(&unit).small().color(weak));
-                    }
-                });
-                if reset_button(ui, set) {
-                    vals.remove(&s.name);
+            let bad = s.value(t).is_err();
+            if bad {
+                ui.colored_label(ui.visuals().error_fg_color, "⚠")
+                    .on_hover_text(s.value(t).err().unwrap_or_default());
+            }
+            if r.lost_focus() && !bad {
+                changed = true;
+            }
+            if s.ty == "path" {
+                let start = ui
+                    .small_button("…")
+                    .on_hover_text(tr("Choose a file"))
+                    .clicked();
+                // 欄ごとに区別する（ui.id() は兄弟の Ui で同じになる）
+                let key = format!(
+                    "arg-path-{:?}",
+                    egui::Id::unique(("argpath", salt, &s.name))
+                );
+                if let Some(p) = crate::files::open(&key, start, crate::files::FileDialog::new) {
+                    *t = p.display().to_string();
                     changed = true;
                 }
-                ui.end_row();
             }
-        });
-    // 空の欄は持たない（並びの保存を小さく）
-    vals.retain(|_, t| !t.trim().is_empty());
+        }
+    }
     changed
 }
 
@@ -321,6 +414,7 @@ fn reset_button(ui: &mut Ui, set: bool) -> bool {
 fn choice_group(
     ui: &mut Ui,
     salt: impl std::hash::Hash + std::fmt::Debug + Copy,
+    (k, col): (usize, f32),
     specs: &[&ArgSpec],
     g: &[usize],
     vals: &mut BTreeMap<String, String>,
@@ -330,52 +424,57 @@ fn choice_group(
         vals.get(&specs[k].name)
             .is_some_and(|t| t == "true" || t == "1")
     });
-    let r = ui.label(if on.is_some() {
-        RichText::new(tr("Method")).strong()
-    } else {
-        RichText::new(tr("Method"))
-    });
-    r.on_hover_ui(|ui| {
-        ui.label(tr("Pick one (they can't be combined)"));
-        for &k in g {
-            ui.separator();
-            tip(ui, specs[k]);
-        }
-    });
+    let name = name_text(tr("Method"), on.is_some());
     let shown = on.map_or_else(|| tr("Auto (default)").to_string(), |k| specs[k].title());
-    egui::ComboBox::from_id_salt(("argexcl", salt, &specs[g[0]].name))
-        .selected_text(shown)
-        .show_ui(ui, |ui| {
-            if ui
-                .selectable_label(on.is_none(), tr("Auto (default)"))
-                .clicked()
-            {
-                for &k in g {
-                    vals.remove(&specs[k].name);
-                }
-                changed = true;
-            }
+    let w = Widths {
+        col,
+        name: text_width(ui, name.clone(), egui::TextStyle::Body),
+        value: combo_width(ui, &shown) + RESET_W,
+    };
+    let label = |ui: &mut Ui| {
+        let r = ui.label(name.clone());
+        r.on_hover_ui(|ui| {
+            ui.label(tr("Pick one (they can't be combined)"));
             for &k in g {
-                let r = ui.selectable_label(on == Some(k), specs[k].title());
-                let r = r.on_hover_text(specs[k].doc_text());
-                if r.clicked() {
-                    for &j in g {
-                        vals.remove(&specs[j].name);
+                ui.separator();
+                tip(ui, specs[k]);
+            }
+        });
+    };
+    row(ui, k, w, label, |ui| {
+        egui::ComboBox::from_id_salt(("argexcl", salt, &specs[g[0]].name))
+            .selected_text(shown)
+            .show_ui(ui, |ui| {
+                if ui
+                    .selectable_label(on.is_none(), tr("Auto (default)"))
+                    .clicked()
+                {
+                    for &k in g {
+                        vals.remove(&specs[k].name);
                     }
-                    vals.insert(specs[k].name.clone(), "true".into());
                     changed = true;
                 }
+                for &k in g {
+                    let r = ui.selectable_label(on == Some(k), specs[k].title());
+                    let r = r.on_hover_text(specs[k].doc_text());
+                    if r.clicked() {
+                        for &j in g {
+                            vals.remove(&specs[j].name);
+                        }
+                        vals.insert(specs[k].name.clone(), "true".into());
+                        changed = true;
+                    }
+                }
+            })
+            .response
+            .accessible_name(specs[g[0]].title());
+        if reset_button(ui, on.is_some()) {
+            for &k in g {
+                vals.remove(&specs[k].name);
             }
-        })
-        .response
-        .accessible_name(specs[g[0]].title());
-    if reset_button(ui, on.is_some()) {
-        for &k in g {
-            vals.remove(&specs[k].name);
+            changed = true;
         }
-        changed = true;
-    }
-    ui.end_row();
+    });
     changed
 }
 

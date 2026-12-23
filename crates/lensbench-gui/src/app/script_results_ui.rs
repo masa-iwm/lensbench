@@ -15,43 +15,36 @@ enum ResultAct {
     Shot(bool, String),
     /// 系を開く（新しいタブに。一緒に出した解析のパネルも、その設定で）
     OpenSystem(crate::script_results::SysShown),
-    /// 実行を束としてフォルダの中に書く
-    SaveRun(std::path::PathBuf),
+}
+
+/// ジョブの表で選んだジョブ pick（None は全部）の分か
+fn of_job(pick: Option<&str>, j: &Option<String>) -> bool {
+    pick.is_none_or(|p| {
+        j.as_deref()
+            .is_some_and(|j| j == p || j.starts_with(&format!("{p}/")))
+    })
+}
+
+/// 見ている結果（選んだ名前。無ければ最後のもの）
+fn picked<'a>(r: &Runner, run: &'a Run) -> Option<&'a Result1> {
+    let mine = |x: &&Result1| of_job(r.job_pick.as_deref(), &x.job);
+    let list = || run.results.iter().filter(mine);
+    list()
+        .find(|x| x.name == r.pick)
+        .or_else(|| list().next_back())
 }
 
 /// 実行 no の中身を描く
 fn run_ui(ui: &mut Ui, r: &mut Runner, no: (u64, u64), run: &Run) -> Option<ResultAct> {
     let mut act = None;
     let weak = theme::weak_text(ui.visuals());
-    ui.horizontal_wrapped(|ui| {
-        let save = ui
-            .button(tr("Save run…"))
-            .on_hover_text(tr(
-                "Saves the results, the systems shown and the log of this run to a folder",
-            ))
-            .clicked();
-        if let Some(p) =
-            crate::files::open_folder("scripts-save-run", save, crate::files::FileDialog::new)
-        {
-            act = Some(ResultAct::SaveRun(p));
-        }
-        if ui.button(tr("Copy the log")).clicked() {
-            let log: Vec<&str> = run.log.iter().map(|l| l.text.as_str()).collect();
-            act = Some(ResultAct::Copy(log.join("\n")));
-        }
-        if !run.args.is_empty() {
-            ui.label(RichText::new(run.args.join(" ")).small().color(weak));
-        }
-    });
+    if !run.args.is_empty() {
+        ui.label(RichText::new(run.args.join(" ")).small().color(weak));
+    }
     jobs_ui(ui, r, &run.jobs, weak);
     // ジョブの表で選んだジョブの結果・系・ログだけ
     let job = r.job_pick.clone();
-    let mine = |j: &Option<String>| {
-        job.as_deref().is_none_or(|p| {
-            j.as_deref()
-                .is_some_and(|j| j == p || j.starts_with(&format!("{p}/")))
-        })
-    };
+    let mine = |j: &Option<String>| of_job(job.as_deref(), j);
     // その実行が show で出した系（押すと新しいタブに開く）
     if run.systems.iter().any(|x| mine(&x.job)) {
         ui.horizontal_wrapped(|ui| {
@@ -84,14 +77,9 @@ fn run_ui(ui: &mut Ui, r: &mut Runner, no: (u64, u64), run: &Run) -> Option<Resu
                 }
             }
             if let Some(x) = list.iter().find(|x| x.name == r.pick) {
-                ui.separator();
-                if let Some(a) = export_menu(ui, x) {
-                    act = Some(a);
-                }
-                // 図の見方と、対数・干渉縞
+                // 図の対数・干渉縞
                 if matches!(x.shown, Shown::Figure(_)) {
                     let (id, st) = (fig_id(no), r.figs.entry(x.name.clone()).or_default());
-                    super::card_head::view_choice(ui, id, &x.name, &mut st.view);
                     if let Some(h) = crate::figure_view::head(ui, id, &x.name) {
                         crate::figure_view::fields(ui, &h, st);
                     }
@@ -242,76 +230,170 @@ fn jobs_ui(ui: &mut Ui, r: &mut Runner, jobs: &[Job], weak: Color32) {
         });
 }
 
-/// 選んだ結果を写す・保存するメニュー（表はタブ区切りで写す・CSV で保存、図は画像・PNG・図の記述の JSON）
-fn export_menu(ui: &mut Ui, x: &Result1) -> Option<ResultAct> {
+/// 一覧の項目: 名前と、押したときに作るもの
+type Items<'a> = Vec<(&'static str, Box<dyn Fn() -> ResultAct + 'a>)>;
+
+/// 選んだ結果を写す項目（表はタブ区切りか CSV、図は画像か図の記述の JSON）
+fn copy_items(ui: &mut Ui, x: &Result1) -> Option<ResultAct> {
     use crate::script_results::table_text;
-    let mut act = None;
-    let name = x.name.clone();
-    lensbench_gui_kit::widgets::menu::menu_button(ui, tr("Copy ▼"), |ui| match &x.shown {
-        Shown::Table { columns, rows } => {
-            if ui.button(tr("Text (tab-separated)")).clicked() {
-                act = Some(ResultAct::Copy(table_text(columns, rows, '\t')));
-                ui.close();
-            }
-            if ui.button(tr("CSV")).clicked() {
-                act = Some(ResultAct::Copy(table_text(columns, rows, ',')));
-                ui.close();
-            }
+    let items: Items<'_> = match &x.shown {
+        Shown::Table { columns, rows } => vec![
+            (
+                tr("Text (tab-separated)"),
+                Box::new(|| ResultAct::Copy(table_text(columns, rows, '\t'))),
+            ),
+            (
+                tr("CSV"),
+                Box::new(|| ResultAct::Copy(table_text(columns, rows, ','))),
+            ),
+        ],
+        Shown::Figure(f) => vec![
+            (
+                tr("Figure as image"),
+                Box::new(|| ResultAct::Shot(true, x.name.clone())),
+            ),
+            (
+                tr("JSON"),
+                Box::new(|| ResultAct::Copy(serde_json::to_string_pretty(f).unwrap_or_default())),
+            ),
+        ],
+    };
+    press_one(ui, items)
+}
+
+/// 選んだ結果を保存する項目（表は CSV、図は PNG か図の記述の JSON）
+fn save_items(ui: &mut Ui, x: &Result1) -> Option<ResultAct> {
+    use crate::script_results::table_text;
+    let name = &x.name;
+    let items: Items<'_> = match &x.shown {
+        Shown::Table { columns, rows } => vec![(
+            tr("CSV…"),
+            Box::new(move || {
+                let t = table_text(columns, rows, ',');
+                ResultAct::Save("CSV", "csv", format!("{name}.csv"), t)
+            }),
+        )],
+        Shown::Figure(f) => vec![
+            (
+                tr("Figure as image (PNG)…"),
+                Box::new(move || ResultAct::Shot(false, name.clone())),
+            ),
+            (
+                tr("JSON…"),
+                Box::new(move || {
+                    let t = serde_json::to_string_pretty(f).unwrap_or_default();
+                    ResultAct::Save("JSON", "json", format!("{name}.json"), t)
+                }),
+            ),
+        ],
+    };
+    press_one(ui, items)
+}
+
+/// 名前のボタンを並べ、押したものを作って一覧を閉じる
+fn press_one(ui: &mut Ui, items: Items<'_>) -> Option<ResultAct> {
+    let mut out = None;
+    for (name, make) in items {
+        if ui.button(name).clicked() {
+            out = Some(make());
+            ui.close();
         }
-        Shown::Figure(f) => {
-            if ui.button(tr("Figure as image")).clicked() {
-                act = Some(ResultAct::Shot(true, name.clone()));
-                ui.close();
-            }
-            if ui.button(tr("JSON")).clicked() {
-                act = Some(ResultAct::Copy(
-                    serde_json::to_string_pretty(f).unwrap_or_default(),
-                ));
-                ui.close();
-            }
-        }
-    });
-    lensbench_gui_kit::widgets::menu::menu_button(ui, tr("Save ▼"), |ui| match &x.shown {
-        Shown::Table { columns, rows } => {
-            if ui.button(tr("CSV…")).clicked() {
-                act = Some(ResultAct::Save(
-                    "CSV",
-                    "csv",
-                    format!("{name}.csv"),
-                    table_text(columns, rows, ','),
-                ));
-                ui.close();
-            }
-        }
-        Shown::Figure(f) => {
-            if ui.button(tr("Figure as image (PNG)…")).clicked() {
-                act = Some(ResultAct::Shot(false, name.clone()));
-                ui.close();
-            }
-            if ui.button(tr("JSON…")).clicked() {
-                act = Some(ResultAct::Save(
-                    "JSON",
-                    "json",
-                    format!("{name}.json"),
-                    serde_json::to_string_pretty(f).unwrap_or_default(),
-                ));
-                ui.close();
-            }
-        }
-    });
-    act
+    }
+    out
 }
 
 impl Core {
+    /// スクリプトの実行 no の「…」の項目: 見ている結果・実行の束の保存とログの写し
+    pub(super) fn script_items(&mut self, ui: &mut Ui, id: u64, no: u64) {
+        let Some(live) = self.live_of(no) else {
+            return;
+        };
+        let act = {
+            let run = lock(&live);
+            let mut act = None;
+            if let Some(x) = picked(&self.p.scripts, &run) {
+                act = lensbench_gui_kit::widgets::menu::menu_button(
+                    ui,
+                    tr("Save the result"),
+                    |ui| save_items(ui, x),
+                )
+                .inner
+                .flatten();
+            }
+            if ui
+                .button(tr("Save run…"))
+                .on_hover_text(tr(
+                    "Saves the results, the systems shown and the log of this run to a folder",
+                ))
+                .clicked()
+            {
+                self.p.scripts.ask_save = true;
+                ui.close();
+            }
+            if ui.button(tr("Copy the log")).clicked() {
+                let log: Vec<&str> = run.log.iter().map(|l| l.text.as_str()).collect();
+                act = Some(ResultAct::Copy(log.join("\n")));
+                ui.close();
+            }
+            act
+        };
+        if let Some(a) = act {
+            self.script_result_act(ui, id, a);
+        }
+    }
+
+    /// スクリプトの実行 no の題の行: 見ている結果のコピーと図の見方。フォルダの窓の答えもここで受ける
+    pub(super) fn script_head(&mut self, ui: &mut Ui, id: u64, no: u64) {
+        let Some(live) = self.live_of(no) else {
+            return;
+        };
+        // フォルダの窓の答えは、一覧を閉じた後のフレームで来る
+        let ask = std::mem::take(&mut self.p.scripts.ask_save);
+        let new = crate::files::FileDialog::new;
+        if let Some(base) = crate::files::open_folder("scripts-save-run", ask, new) {
+            let run = lock(&live).clone();
+            self.save_script_run(&run, no, &base);
+        }
+        let mut act = None;
+        {
+            let run = lock(&live);
+            let Some(x) = picked(&self.p.scripts, &run) else {
+                return;
+            };
+            super::card_head::copy_button(ui, Ok(()), |ui| {
+                act = copy_items(ui, x);
+                false
+            });
+            if matches!(x.shown, Shown::Figure(_)) {
+                let fig = fig_id((self.d.id, no));
+                let st = self.p.scripts.figs.entry(x.name.clone()).or_default();
+                super::card_head::view_choice(ui, fig, &x.name, &mut st.view);
+            }
+        }
+        if let Some(a) = act {
+            self.script_result_act(ui, id, a);
+        }
+    }
+
+    /// 履歴のスクリプトの実行 no の中身
+    fn live_of(&self, no: u64) -> Option<crate::scripts::Live> {
+        match &self.d.p.runs.get(no)?.result.result {
+            Some(RunResult::Script(live)) => Some(live.clone()),
+            _ => None,
+        }
+    }
+
     /// 実行 no のカードの中身。流している間は進みも
     pub(super) fn script_card(&mut self, ui: &mut Ui, id: u64, no: u64) {
-        let Some(run) = self.d.p.runs.get(no) else {
+        let Some(live) = self.live_of(no) else {
             return;
         };
-        let Some(RunResult::Script(live)) = &run.result.result else {
-            return;
-        };
-        let (live, running) = (live.clone(), run.running());
+        let running = self
+            .d
+            .p
+            .runs
+            .get(no)
+            .is_some_and(crate::run_data::Run::running);
         let act = {
             let g = lock(&live);
             if running {
@@ -319,13 +401,8 @@ impl Core {
             }
             run_ui(ui, &mut self.p.scripts, (self.d.id, no), &g)
         };
-        match act {
-            Some(ResultAct::SaveRun(base)) => {
-                let run = lock(&live).clone();
-                self.save_script_run(&run, no, &base);
-            }
-            Some(a) => self.script_result_act(ui, id, a),
-            None => {}
+        if let Some(a) = act {
+            self.script_result_act(ui, id, a);
         }
     }
 
@@ -377,8 +454,6 @@ impl Core {
                     super::serve_gui::ask_panel(Kind::Analysis(cfg), set);
                 }
             }
-            // 中身を持つ側（[`Core::script_card`]）で
-            ResultAct::SaveRun(_) => {}
         }
     }
 }

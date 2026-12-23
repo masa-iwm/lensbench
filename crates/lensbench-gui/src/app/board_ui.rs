@@ -378,7 +378,7 @@ fn card_title(
     t.clicked()
 }
 
-/// 実行のカード: 題の行（題・「…」・閉じる）と、進み・結果
+/// 実行のカード: 題の行（題・道具・「…」・閉じる）と、進み・結果
 fn run_card(
     ui: &mut Ui,
     r: egui::Rect,
@@ -393,13 +393,7 @@ fn run_card(
     ui.horizontal(|ui| {
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             close_button(ui, id, title, menu);
-            let size = viewer.c.d.p.run_size.entry(k).or_default();
-            lensbench_gui_kit::widgets::menu::menu_button(ui, "…", |ui| {
-                ui.set_min_width(220.0);
-                menu.ui(ui, id, size);
-            })
-            .response
-            .on_hover_text(tr("Card size and place"));
+            viewer.c.run_tools(ui, id, k, Some(menu));
             let mut show = false;
             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                 show = card_title(ui, id, (title, 0), menu, viewer);

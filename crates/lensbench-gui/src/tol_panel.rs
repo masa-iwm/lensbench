@@ -388,41 +388,10 @@ pub(crate) fn settings(ui: &mut Ui, p: &mut TolPanel) {
     section(ui, "tol_run_sec", tr("Settings"), |ui| run_ui(ui, p, weak));
 }
 
-/// 結果の書き出しのボタン
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) enum Export {
-    /// 結果の JSON
-    Json,
-    /// 試行ごとの補償子の CSV
-    Csv,
-}
-
-/// 結果を描く。書き出すボタンを押したらその種類
-pub(crate) fn result(ui: &mut Ui, p: &mut TolPanel, r: &ToleranceReport) -> Option<Export> {
+/// 結果を描く
+pub(crate) fn result(ui: &mut Ui, p: &mut TolPanel, r: &ToleranceReport) {
     let weak = theme::weak_text(ui.visuals());
-    let mut out = None;
-    ui.horizontal_wrapped(|ui| {
-        if ui.button(tr("Save results…")).clicked() {
-            out = Some(Export::Json);
-        }
-        let has_comp = !r.compensators.is_empty();
-        if ui
-            .add_enabled(has_comp, egui::Button::new(tr("Compensator CSV…")))
-            .on_hover_text(tr("Merit, compensators and tilt magnitudes [arcmin] for each trial"))
-            .clicked()
-        {
-            out = Some(Export::Csv);
-        }
-        if r.samples.is_none() {
-            ui.label(
-                RichText::new(tr("Turn on samples under Settings to include each trial's perturbations in the results"))
-                    .small()
-                    .color(weak),
-            );
-        }
-    });
     result_ui(ui, r, &mut p.comp_sel, &mut p.comp_cdf, weak);
-    out
 }
 
 /// 公差の組と、組から決まる公差の欄
@@ -430,7 +399,7 @@ fn preset_ui(ui: &mut Ui, p: &mut TolPanel, weak: egui::Color32) {
     let d = &fields::DESC;
     d.ui(ui, "set", &mut p.set, &["preset", "catalog"]);
     if d.on(&p.set, "catalog") {
-        egui::CollapsingHeader::new(tr("Catalog lens tolerances by vendor"))
+        egui::CollapsingHeader::new(tr("Tolerances by vendor"))
             .id_salt("tol_catalog_tols")
             .default_open(!p.catalog_tols.is_empty())
             .show(ui, |ui| {

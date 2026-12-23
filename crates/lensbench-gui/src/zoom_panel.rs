@@ -16,6 +16,7 @@ use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_gui_base::sheet::{Cell, Sheet};
 use lensbench_gui_kit::theme;
 use lensbench_gui_kit::widgets::sheet::{self, SheetState};
+use lensbench_gui_kit::widgets::{fields::row, Num};
 use lensbench_project::ZoomSaved;
 
 /// 状態の行・解くパラメータの行（プロジェクトの `design.zoom` と同じ型）
@@ -348,36 +349,33 @@ fn vars_ui(ui: &mut Ui, p: &mut ZoomPanel, sys: &pp::Sys, weak: egui::Color32) {
 }
 
 fn run_ui(ui: &mut Ui, p: &mut ZoomPanel, weak: egui::Color32) {
-    ui.horizontal_wrapped(|ui| {
-        let lbl = ui.label(tr("Points between states"));
-        ui.add(lensbench_gui_kit::widgets::Num::new(&mut p.steps).range(0..=100))
-            .labelled_by(lbl.id);
-        let lbl = ui.label(tr("Max iterations"));
-        ui.add(lensbench_gui_kit::widgets::Num::new(&mut p.iters).range(1..=1000))
-            .labelled_by(lbl.id);
+    row(ui, tr("Points between states"), |ui, id| {
+        ui.add(Num::new(&mut p.steps).range(0..=100))
+            .labelled_by(id);
     });
-    ui.horizontal_wrapped(|ui| {
-        ui.label(tr("Image merit"));
+    row(ui, tr("Max iterations"), |ui, id| {
+        ui.add(Num::new(&mut p.iters).range(1..=1000))
+            .labelled_by(id);
+    });
+    row(ui, tr("Image merit"), |ui, _| {
         ui.selectable_value(&mut p.merit, "spot".into(), tr("Spot"));
         ui.selectable_value(&mut p.merit, "wavefront".into(), tr("Wavefront"));
-        ui.separator();
-        ui.label(tr("Reference"));
+    });
+    row(ui, tr("Reference"), |ui, _| {
         ui.selectable_value(&mut p.reference, "centroid".into(), tr("Centroid"));
         ui.selectable_value(&mut p.reference, "chief".into(), tr("Chief ray"));
-        ui.separator();
-        let lbl = ui.label(tr("Pupil rings"));
-        ui.add(lensbench_gui_kit::widgets::Num::new(&mut p.rings).range(1..=20))
-            .labelled_by(lbl.id);
     });
-    ui.horizontal_wrapped(|ui| {
-        let lbl = ui.label(tr("Target tolerance (relative)"));
+    row(ui, tr("Pupil rings"), |ui, id| {
+        ui.add(Num::new(&mut p.rings).range(1..=20)).labelled_by(id);
+    });
+    row(ui, tr("Target tolerance (relative)"), |ui, id| {
         ui.add(
-            lensbench_gui_kit::widgets::Num::new(&mut p.tol)
+            Num::new(&mut p.tol)
                 .range(1e-14..=1e-2)
                 .custom_formatter(|x, _| format!("{x:.0e}"))
                 .custom_parser(|s| s.trim().parse().ok()),
         )
-        .labelled_by(lbl.id);
+        .labelled_by(id);
     });
     ui.label(
         RichText::new(tr(

@@ -7,6 +7,7 @@ use lensbench_engine::ThermalReq;
 use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_gui_base::sheet::{Cell, Sheet};
 use lensbench_gui_kit::theme;
+use lensbench_gui_kit::widgets::fields::row;
 use lensbench_gui_kit::widgets::sheet::{self, SheetState};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -92,21 +93,15 @@ impl ThermalPanel {
 /// 設定の欄を描く
 pub(crate) fn settings(ui: &mut Ui, p: &mut ThermalPanel) {
     section(ui, "thermal_sec", tr("Settings"), |ui| {
-        egui::Grid::new("thermal-grid")
-            .num_columns(2)
-            .show(ui, |ui| {
-                let lbl = ui.label(tr("Temperatures [°C]"));
-                ui.add(egui::TextEdit::singleline(&mut p.temps).hint_text("-20, 60"))
-                    .labelled_by(lbl.id);
-                ui.end_row();
-                let lbl = ui.label(tr("Pressures [atm]"));
-                ui.add(
-                    egui::TextEdit::singleline(&mut p.pressures)
-                        .hint_text(tr("(current pressure)")),
-                )
-                .labelled_by(lbl.id);
-                ui.end_row();
+        let field = |ui: &mut Ui, name: &str, text: &mut String, hint: &str| {
+            row(ui, name, |ui, id| {
+                let edit = egui::TextEdit::singleline(text).hint_text(hint);
+                ui.add(edit.desired_width(130.0)).labelled_by(id);
             });
+        };
+        field(ui, tr("Temperatures [°C]"), &mut p.temps, "-20, 60");
+        let hint = tr("(current pressure)");
+        field(ui, tr("Pressures [atm]"), &mut p.pressures, hint);
         let weak = theme::weak_text(ui.visuals());
         ui.label(
             RichText::new(tr(

@@ -1,7 +1,6 @@
 //! 実行のパネルで回す解析（非順次の追跡・迷光の PST・ゴースト）: 設定の欄、結果の図・表、レイアウト図に重ねる枝、
 //! 同じ設定のカードをボードに足す。計算は解析の登録簿の解析（serve の `analyze`）で、設定の欄と図は解析のパネルと同じ
 
-use super::export_menu::{result_export_menu, ResOut};
 use super::*;
 use crate::run_data::{Run, RunResult};
 
@@ -81,7 +80,7 @@ impl RunAna {
 }
 
 /// 表・JSON・写しに出す結果（レイアウト図に重ねるために足した枝の点を除く。設定で頼んだときは残す）
-fn without_rays(v: &Value) -> Value {
+pub(super) fn without_rays(v: &Value) -> Value {
     let mut v = v.clone();
     if let Some(o) = v.as_object_mut() {
         o.remove("rays");
@@ -120,7 +119,7 @@ impl Core {
         }
     }
 
-    /// 解析の種類の実行 run の結果: 図か表か JSON、写し・保存
+    /// 解析の種類の実行 run の結果: 図か表（写す・保存する・見方は題の行、[`super::run_head`]）
     pub(super) fn run_ana_result(&mut self, ui: &mut Ui, id: u64, run: u64) {
         let Some(r) = self.d.p.runs.get(run) else {
             return;
@@ -138,18 +137,6 @@ impl Core {
         let bare = (k == RunKind::Nsc && !asked)
             .then(|| figures::memo(ui, ("run-bare", k), gen, || without_rays(&v)));
         let shown: &Value = bare.as_deref().unwrap_or(&v);
-        let mut out = None;
-        ui.horizontal_wrapped(|ui| {
-            if has_fig {
-                ui.selectable_value(&mut cfg.view, View::Figure, tr("Figure"));
-                ui.selectable_value(&mut cfg.view, View::Table, tr("Table"));
-                if cfg.view == View::Figure {
-                    card_head::view_choice(ui, RUN_ID + k as u64, &cfg.cmd, &mut cfg.fig.view);
-                }
-                ui.separator();
-            }
-            out = result_export_menu(ui, &cfg.cmd, shown, has_fig && cfg.view == View::Figure);
-        });
         let stale = k == RunKind::Nsc
             && here
             && cfg.fig.nsc.layout
@@ -182,16 +169,6 @@ impl Core {
         let end = egui::pos2(ui.max_rect().right(), ui.cursor().min.y);
         let rect = egui::Rect::from_min_max(top, end).intersect(ui.clip_rect());
         self.fig_rects.insert(id, rect);
-        match out {
-            Some(ResOut::Shot(copy)) => {
-                self.shot = Some((id, copy, k.name().into()));
-                lensbench_gui_kit::image_util::request_screenshot(ui.ctx());
-            }
-            Some(ResOut::Save(d, text)) => {
-                self.save_as(d, move |c, p| c.write_reported(&p, text));
-            }
-            None => {}
-        }
     }
 
     /// 実行 id と同じ設定の解析のカードをボードに足す（カードは今の系で計算し、系が変われば計算し直す）
@@ -260,7 +237,7 @@ impl DocPanels {
 }
 
 /// 欄・図の番号（解析のパネルの番号と重ならない）
-const RUN_ID: u64 = 1 << 62;
+pub(super) const RUN_ID: u64 = 1 << 62;
 
 /// 結果の無い終わった実行の理由（誤りのほか）
 pub(super) fn no_result(r: &Run) -> Option<&'static str> {
