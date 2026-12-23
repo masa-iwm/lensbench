@@ -68,7 +68,7 @@ lensbench coat-kinks scan.ctab
 lensbench coat-model measured.ctab --out coat_models.lbcm --kinks 0.45,0.5
 lensbench layout   system.zmx --out layout.svg --out layout.png --out lens.glb --out lens.step
 lensbench drawing  system.zmx -o drawings.html --tolerance tol.json   # 特注の要素の ISO 10110 の図面（非球面の式と最適球からのずれ）
-lensbench report   project.json -o report.html                       # 処方・レンズ・部品表・カーディナルポイント・解析の図を 1 つの HTML に（印刷で PDF）
+lensbench report   project.json -o report.html                       # プリスクリプション・レンズ・部品表・カーディナルポイント・解析の図を 1 つの HTML に（印刷で PDF）
 lensbench layout   project.json --notes all --out layout.svg --out layout.dxf   # 品の名前・型番の引き出し線と主な間隔の寸法線を書く
 lensbench layout   project.json --beam-paths all --out paths.svg     # BS の経路を重ねて描く（--states・.zmx は --cfgs も）
 lensbench zmx      project.json --beam-paths all --out paths.zmx     # 経路ごとに 1 コンフィグの .zmx

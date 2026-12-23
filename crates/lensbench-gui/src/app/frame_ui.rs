@@ -9,6 +9,7 @@
 use super::*;
 use crate::layout::Areas;
 use lensbench_gui_base::frame::{Area, Frame, Placed, Shown, Side, Tier, View, STRIP};
+use lensbench_gui_model::menu::area_title;
 
 /// 区画の見出しの高さ（表の区画のタブの行も同じ）
 pub(super) const HEAD: f32 = 24.0;
@@ -68,15 +69,23 @@ pub(super) struct AreasUi {
     /// キー（F6）で移った区画と、これからフォーカスを移すか
     pub(super) keyed: Option<Area>,
     pub(super) key_to: bool,
-    /// 組むのほかの作業の場で、左の区画に出す一覧
+    /// 組むのほかのワークスペースで、左の区画に出す一覧
     pub(super) list: Vec<lensbench_gui_model::menu::Row>,
     /// 前のフレームの区画の見え方（試験の口が見る）
     pub(super) placed: Option<Placed>,
 }
 
-/// 区画の見出しの文字
-pub(super) fn area_title(a: Area) -> &'static str {
-    tr(a.name())
+/// たたんだ帯の文字: 開くと出る中身の名前。表の区画は見出しがタブなので、タブの名前を並べる
+fn strip_text(a: Area, areas: &Areas, s: Space) -> String {
+    let tabs: Vec<String> = match a {
+        Area::Table => areas.panes(a).map(|p| p.title()).collect(),
+        _ => Vec::new(),
+    };
+    if tabs.is_empty() {
+        area_title(a, s).to_string()
+    } else {
+        tabs.join(" · ")
+    }
 }
 
 impl AreasUi {
@@ -415,11 +424,16 @@ fn frame_ui(
             .frame(panel_frame)
             .show(ui, |ui| match shown {
                 Shown::Open(_) => open_area(ui, a, areas, frame, st, viewer),
-                Shown::Strip { auto } => strip(ui, a, auto, frame, st),
+                Shown::Strip { auto } => {
+                    let s = viewer.c.s.space;
+                    let names = (area_title(a, s), strip_text(a, areas, s));
+                    strip(ui, a, auto, names, frame, st)
+                }
                 Shown::Away => {}
             });
         if let Shown::Open(v) = shown {
-            grip(ui, a, r.response.rect, v, &placed, frame, full);
+            let name = area_title(a, viewer.c.s.space);
+            grip(ui, (a, name), r.response.rect, v, &placed, frame, full);
         }
     }
     egui::CentralPanel::default()
@@ -474,7 +488,10 @@ fn to_window_button(
     frame: &mut Frame,
     viewer: &mut Viewer<'_>,
 ) {
-    let name = trf("Open {} in a separate window", &[&area_title(a)]);
+    let name = trf(
+        "Open {} in a separate window",
+        &[&area_title(a, viewer.c.s.space)],
+    );
     let b = head_icon(ui, TO_WINDOW, name, tr("Open in a separate window"));
     if a == Area::Table {
         egui::Popup::menu(&b).show(|ui| {
@@ -552,13 +569,13 @@ fn head_buttons(
 ) {
     if !win && st.tier != Tier::One {
         if st.zoomed == Some(a) {
-            let name = trf("Restore {}", &[&area_title(a)]);
+            let name = trf("Restore {}", &[&area_title(a, viewer.c.s.space)]);
             if head_icon(ui, UNZOOM, name, tr("Restore (Esc)")).clicked() {
                 st.zoomed = None;
             }
         } else if frame.can_fold(a) {
             // 中央を埋めている表（図を別の窓に出したとき）はたたまない
-            let name = trf("Collapse {}", &[&area_title(a)]);
+            let name = trf("Collapse {}", &[&area_title(a, viewer.c.s.space)]);
             if head_icon(ui, fold_icon(a), name, tr("Collapse")).clicked() {
                 if st.tier == Tier::Mid && a == Area::Results {
                     frame.set_view(View::Figure);
@@ -621,7 +638,7 @@ fn open_area(
     hu.spacing_mut().interact_size.y = HEAD - 2.0;
     head_buttons(&mut hu, a, areas, frame, st, viewer, false);
     hu.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-        let name = space_ui::head_name(a, viewer.c.s.space);
+        let name = area_title(a, viewer.c.s.space);
         ui.add(egui::Label::new(name).truncate().selectable(false));
     });
     area_body(ui, a, areas, frame, st, viewer, false);
@@ -837,10 +854,16 @@ fn table_ui(
     }
 }
 
-/// たたんだ区画の帯（名前。押すと開く。たたんでいる間に選んだ・足したパネルがあれば印）
-fn strip(ui: &mut Ui, a: Area, auto: bool, frame: &mut Frame, st: &mut AreasUi) {
+/// たたんだ区画の帯（中身の名前 shown。押すと開く。たたんでいる間に選んだ・足したパネルがあれば印）
+fn strip(
+    ui: &mut Ui,
+    a: Area,
+    auto: bool,
+    (name, shown): (&str, String),
+    frame: &mut Frame,
+    st: &mut AreasUi,
+) {
     let rect = ui.available_rect_before_wrap();
-    let name = area_title(a);
     let resp = ui
         .interact(
             rect,
@@ -858,11 +881,7 @@ fn strip(ui: &mut Ui, a: Area, auto: bool, frame: &mut Frame, st: &mut AreasUi) 
     let p = ui.painter();
     p.rect_filled(rect, 0.0, fill);
     let mark = st.marks.contains(&a);
-    let text = if mark {
-        format!("● {name}")
-    } else {
-        name.to_string()
-    };
+    let text = if mark { format!("● {shown}") } else { shown };
     let color = if mark {
         v.selection.stroke.color
     } else {
@@ -895,7 +914,7 @@ fn strip(ui: &mut Ui, a: Area, auto: bool, frame: &mut Frame, st: &mut AreasUi) 
 /// 開いた区画の内側の縁のつかむ所: ドラッグで大きさ、ダブルクリックで既定
 fn grip(
     ui: &mut Ui,
-    a: Area,
+    (a, name): (Area, &str),
     rect: egui::Rect,
     v: f32,
     placed: &Placed,
@@ -923,7 +942,7 @@ fn grip(
             egui::Id::unique(("area-grip", a)),
             egui::Sense::click_and_drag(),
         )
-        .accessible_name(trf("Resize {}", &[&area_title(a)]));
+        .accessible_name(trf("Resize {}", &[&name]));
     // 動かしたときだけ覚える（押しただけで既定の大きさを固めない）
     if resp.dragged() && resp.drag_delta() != egui::Vec2::ZERO {
         let d = resp.drag_delta();

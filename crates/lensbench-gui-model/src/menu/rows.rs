@@ -9,7 +9,7 @@ use lensbench_gui_base::colors::Mode;
 use lensbench_gui_base::frame::{Area, Tier, View};
 use lensbench_gui_base::i18n::{n_, tr, trf, Lang};
 
-use super::{item, panel, space, view_name, Cmd, Export, Host, Menu, Own, Row};
+use super::{area_title, item, panel, space, view_name, Cmd, Export, Host, Menu, Own, Row};
 use crate::add::Add;
 use crate::panel::Panel;
 use crate::plane::ViewPlane;
@@ -490,9 +490,13 @@ fn view_rows(h: &dyn Host) -> Vec<Row> {
     let one = (tier == Tier::One).then_some(Area::ALL);
     areas.extend(one.into_iter().flatten().map(|a| {
         let on = h.in_main(a);
-        item(tr(a.name()), "area show go", Cmd::Fold(a, false))
-            .radio(on)
-            .into()
+        item(
+            area_title(a, h.space()),
+            "area show go",
+            Cmd::Fold(a, false),
+        )
+        .radio(on)
+        .into()
     }));
     for a in Area::ALL
         .into_iter()
@@ -503,10 +507,14 @@ fn view_rows(h: &dyn Host) -> Vec<Row> {
             a => !frame.is_folded(a),
         };
         areas.push(
-            item(tr(a.name()), "area fold collapse open", Cmd::Fold(a, open))
-                .check(open)
-                .on(frame.can_fold(a) || !open)
-                .into(),
+            item(
+                area_title(a, h.space()),
+                "area fold collapse open",
+                Cmd::Fold(a, open),
+            )
+            .check(open)
+            .on(frame.can_fold(a) || !open)
+            .into(),
         );
     }
     areas.push(Row::Sep);
@@ -522,7 +530,7 @@ fn view_rows(h: &dyn Host) -> Vec<Row> {
     let away = Area::ALL.map(|a| {
         let on = frame.is_away(a);
         let words = "area window separate detach main back";
-        item(tr(a.name()), words, Cmd::Away(a, !on))
+        item(area_title(a, h.space()), words, Cmd::Away(a, !on))
             .check(on)
             .into()
     });

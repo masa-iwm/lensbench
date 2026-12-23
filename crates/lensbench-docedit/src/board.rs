@@ -15,7 +15,7 @@ use crate::conditions::Conds;
 use crate::i18n::n_;
 use crate::runs::RunKind;
 
-/// 作業の場: 作業の段ごとに、結果のボードのカードと、左の区画の一覧・右の設定の既定を分ける。図・表・選択は場によらず 1 つ
+/// ワークスペース: 作業の段ごとに、結果のボードのカードと、左の区画の一覧・右の設定の既定を分ける。図・表・選択は場によらず 1 つ
 #[derive(
     Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
 )]

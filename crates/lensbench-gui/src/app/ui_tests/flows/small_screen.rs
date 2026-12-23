@@ -407,9 +407,20 @@ fn flow_notebook_cards_and_tables() {
     assert!((l.top() - m.top()).abs() < 1.0 && m.left() > l.right());
 }
 
-/// 結果の区画が見えていない間は、レイアウトの隅に焦点距離・F 数・スポットの RMS と変更前との差が出る。見えていれば出ない
+impl Drive {
+    /// 図の上の見張る数の名前 `name` と、図の矩形
+    fn value_rects(&self, name: &str) -> (egui::Rect, egui::Rect) {
+        let at = (self.h.query_all(by().role(egui::accesskit::Role::Label)))
+            .find(|n| n.accesskit_node().value().as_deref() == Some(name))
+            .and_then(|n| rect_of(&n));
+        let fig = self.app().c.d.p.combo_view.fig_rect.expect("the figure");
+        (at.expect("the value"), fig)
+    }
+}
+
+/// 結果の区画が見えていない間は、レイアウトの上（図に重ねない）に焦点距離・F 数・スポットの RMS と変更前との差が出る。見えていれば出ない
 #[test]
-fn flow_key_values_over_the_layout() {
+fn flow_key_values_above_the_layout() {
     let mut d = Drive::new("key values", open("tests/refs/A0/system.zmx"));
     d.wide();
     const RMS: &str = "RMS, field 2";
@@ -424,6 +435,8 @@ fn flow_key_values_over_the_layout() {
     d.h.state_mut().update(Msg::View(View::Figure));
     d.settle_rest();
     assert!(has(&d));
+    let (seen, fig) = d.value_rects(RMS);
+    assert!(seen.bottom() <= fig.top(), "{seen:?} over {fig:?}");
     let value = |d: &Drive| {
         let t = d.texts();
         let at = t.iter().position(|t| t == RMS).expect("the RMS");
@@ -437,6 +450,8 @@ fn flow_key_values_over_the_layout() {
     let now = value(&d);
     assert_ne!(now.0, was.0);
     assert!(now.1.starts_with(['+', '-']), "no change: {now:?}");
+    // 差が出ても図は動かない
+    assert_eq!(d.value_rects(RMS).1, fig);
     // スポットが誤りの間は、前の結果の RMS を今の値のように出さない
     let id = d.card_id("spot");
     d.h.state_mut().c.d.results.get_mut(&id).unwrap().error = Some("failed".into());

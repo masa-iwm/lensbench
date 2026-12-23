@@ -21,7 +21,7 @@ pub(crate) struct Areas {
     pub table: DockState<Pane>,
     pub settings: Option<Pane>,
     pub cards: Vec<Pane>,
-    /// `cards` を出している作業の場
+    /// `cards` を出しているワークスペース
     pub space: Space,
     /// ほかの場のカード（開いたことのある場。計算も描きもしない）
     pub parked: BTreeMap<Space, Vec<Pane>>,
@@ -113,7 +113,7 @@ impl Areas {
             .chain(&mut self.cards)
     }
 
-    /// 作業の場を `to` に替える: 今のカードをしまい、`to` のカードを出す。`to` を初めて開くなら false（カードは空）
+    /// ワークスペースを `to` に替える: 今のカードをしまい、`to` のカードを出す。`to` を初めて開くなら false（カードは空）
     pub(crate) fn switch(&mut self, to: Space) -> bool {
         let now = std::mem::take(&mut self.cards);
         self.parked.insert(self.space, now);

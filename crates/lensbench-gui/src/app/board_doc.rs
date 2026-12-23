@@ -294,7 +294,7 @@ impl Core {
         }
     }
 
-    /// 作業の場を替える（どの文書でも同じ場になる）。区画の大きさとたたみも場ごと
+    /// ワークスペースを替える（どの文書でも同じ場になる）。区画の大きさとたたみも場ごと
     pub(super) fn set_space(&mut self, to: Space) {
         if self.s.space != to {
             self.s.frame.switch(self.s.space.key(), to.key());
@@ -303,7 +303,7 @@ impl Core {
         self.follow_space();
     }
 
-    /// 今の文書のボードを、アプリの作業の場のカードにする（文書を替えた・足したときも）。しまっている間にシステムか条件が
+    /// 今の文書のボードを、アプリのワークスペースのカードにする（文書を替えた・足したときも）。しまっている間にシステムか条件が
     /// 変わったカードは計算し直す
     pub(super) fn follow_space(&mut self) {
         let to = self.s.space;

@@ -150,7 +150,7 @@ pub(crate) struct Settings {
     pub lang: Lang,
     /// 区画の大きさとたたみ
     pub frame: lensbench_gui_base::frame::Frame,
-    /// 今の作業の場（どの文書でも同じ場。カードは文書ごと）
+    /// 今のワークスペース（どの文書でも同じ場。カードは文書ごと）
     pub space: Space,
     /// 組合せを変えたらすぐ系を作り直す
     pub auto_build: bool,
@@ -971,6 +971,7 @@ impl Core {
         if self.d.loc.file.is_some() {
             self.figure_bar(ui, id);
         }
+        self.key_values_ui(ui);
         let cv = &mut self.d.p.combo_view;
         (cv.hide_names, cv.hide_dims) = (!self.s.rays.names, !self.s.rays.dims);
         let data = (self.d.layout_data.as_ref())
@@ -991,7 +992,6 @@ impl Core {
         self.apply_window(None);
         if let Some(r) = self.d.p.combo_view.fig_rect {
             self.fig_rects.insert(id, r);
-            self.key_values_ui(ui, r);
         }
     }
 

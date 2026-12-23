@@ -92,7 +92,7 @@ pub(super) enum Msg {
     TabBack(u64),
     /// 条件の帯の視野・波長を変える（別の窓の札から）
     Conds(Conds),
-    /// 作業の場を替える
+    /// ワークスペースを替える
     Space(Space),
     /// 次（true は前）の区画へキーのフォーカスを移す
     NextArea(bool),
@@ -612,6 +612,13 @@ impl App {
             Msg::Lang(l) => {
                 self.c.s.lang = l;
                 i18n::set(l);
+                // 済んだことの知らせは前の言語の文のまま残さない（誤りは残す）
+                let c = &mut self.c;
+                for d in std::iter::once(&mut c.d).chain(&mut c.others) {
+                    if !d.status.error {
+                        d.status = Status::default();
+                    }
+                }
                 self.apply_dock_translations();
                 self.c.fx.push(Effect::Lang);
             }

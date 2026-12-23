@@ -210,7 +210,7 @@ impl Zoom2 {
 /// これより低い図では要素の名前・寸法の数字を選んだ・指したものだけにする [px]
 pub const LOW_FIGURE: f32 = 120.0;
 
-/// 図の範囲（寸法線の分、下に余白。`empty` は要素が無い）を矩形 `rect` に収める。描くものが無ければ None
+/// 図の範囲（上に要素の名前 1 行、下に寸法線の分の余白。`empty` は要素が無い）を矩形 `rect` に収める。描くものが無ければ None
 pub fn fit(l: &Layout2, rect: Rect2, empty: bool) -> Option<Fit> {
     let mut lo = [f64::INFINITY; 2];
     let mut hi = [f64::NEG_INFINITY; 2];
@@ -239,14 +239,17 @@ pub fn fit(l: &Layout2, rect: Rect2, empty: bool) -> Option<Fit> {
         16.0_f32.min(rect.height() * 0.08),
     );
     let inner = rect.shrink2(pad);
-    let dim_room = if empty {
-        0.0
+    // 上の名前の分が無いと、いちばん大きい要素の名前が図の中へ寄せられて玉に重なる
+    let (name_room, dim_room) = if empty {
+        (0.0, 0.0)
     } else {
-        44.0_f32.min(rect.height() * 0.25)
+        let h = rect.height();
+        (16.0_f32.min(h * 0.08), 44.0_f32.min(h * 0.25))
     };
+    let top = inner.min.y + name_room;
     let inner = Rect2::from_min_max(
-        inner.min,
-        v2(inner.max.x, (inner.max.y - dim_room).max(inner.min.y + 1.0)),
+        v2(inner.min.x, top),
+        v2(inner.max.x, (inner.max.y - dim_room).max(top + 1.0)),
     );
     let w = (hi[0] - lo[0]).max(1e-6);
     let h = (hi[1] - lo[1]).max(1e-6);

@@ -202,7 +202,7 @@ pub struct Frame {
     pub view: View,
     /// 中くらいの幅で図と結果を並べるとき、結果の取る割合。無ければ半分
     pub half: Option<f32>,
-    /// ほかの作業の場での大きさとたたみ（場の鍵ごと。今の場の分は `size`・`folded`・`view`・`half`）
+    /// ほかのワークスペースでの大きさとたたみ（場の鍵ごと。今の場の分は `size`・`folded`・`view`・`half`）
     pub kept: BTreeMap<String, Sizes>,
     /// 別の窓に出している区画
     pub away: BTreeSet<Area>,
@@ -212,7 +212,7 @@ pub struct Frame {
     pub pane_windows: BTreeMap<String, WinPlace>,
 }
 
-/// 1 つの作業の場での区画の大きさとたたみ
+/// 1 つのワークスペースでの区画の大きさとたたみ
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Sizes {
@@ -333,7 +333,7 @@ impl Placed {
 }
 
 impl Frame {
-    /// 作業の場を `from` から `to` に替える: 今の大きさとたたみを `from` に残し、`to` で前に使っていたものにする（初めて
+    /// ワークスペースを `from` から `to` に替える: 今の大きさとたたみを `from` に残し、`to` で前に使っていたものにする（初めて
     /// なら今のまま）
     pub fn switch(&mut self, from: &str, to: &str) {
         if from == to {

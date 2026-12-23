@@ -6,7 +6,7 @@ use super::*;
 use crate::layout::Area;
 use lensbench_gui_base::frame::{Frame, Tier, View};
 
-/// これより狭い（論理ピクセル）タッチの画面では、上の帯を横に送る 1 列にし、作業の場の列を出さない
+/// これより狭い（論理ピクセル）タッチの画面では、上の帯を横に送る 1 列にし、ワークスペースの列を出さない
 const PHONE_W: f32 = 720.0;
 
 /// 携帯の幅か。Web 版だけ（デスクトップの窓は 640 までで、題の帯の役も持つ上の帯が入る）。試験はネイティブで回すので
@@ -45,7 +45,7 @@ pub(super) fn area_tabs(
             ui.spacing_mut().button_padding.x = 2.0;
             ui.columns(Area::ALL.len(), |cols| {
                 for (ui, a) in cols.iter_mut().zip(Area::ALL) {
-                    let name = space_ui::head_name(a, space);
+                    let name = lensbench_gui_model::menu::area_title(a, space);
                     let on = match st.drawer {
                         Some(d) => d == a,
                         None => st.placed.as_ref().is_some_and(|p| p.center == Some(a)),

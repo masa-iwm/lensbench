@@ -57,7 +57,7 @@ impl App {
                 }
             }
         }
-        // 替えた・足した文書のボードも、アプリの作業の場に
+        // 替えた・足した文書のボードも、アプリのワークスペースに
         self.c.follow_space();
         if let Some(e) = self.c.sync_kept() {
             self.set_compare(Default::default());

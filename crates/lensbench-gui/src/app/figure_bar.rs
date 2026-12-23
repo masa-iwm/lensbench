@@ -7,6 +7,11 @@ use super::*;
 /// 帯がこれより狭ければ「表示の設定」を印だけにする
 const SHORT: f32 = 380.0;
 
+/// 3D の図の操作（「3D」のホバーと「?」。図には重ねない）
+fn turn_hint() -> &'static str {
+    tr("Drag to rotate, Shift- or middle-drag to pan, wheel or pinch to zoom, double-click to reset, right-click for more")
+}
+
 impl Core {
     /// 図の上の帯。id はパネル（図を画像で写すときの切り出しに使う）
     pub(super) fn figure_bar(&mut self, ui: &mut Ui, id: u64) {
@@ -22,9 +27,7 @@ impl Core {
                         ));
                     }
                     ViewPlane::D3 => {
-                        r.on_hover_text(tr(
-                            "Drag to rotate, Shift- or middle-drag to pan, wheel or pinch to zoom, double-click to reset, right-click for more",
-                        ));
+                        r.on_hover_text(turn_hint());
                     }
                     _ => {}
                 }
@@ -47,11 +50,16 @@ impl Core {
     /// 「?」: 図の操作の案内
     fn figure_help(&mut self, ui: &mut Ui) {
         let low = self.d.p.combo_view.low();
+        let d3 = self.d.ses.view_plane == ViewPlane::D3;
         let b = ui.button("?").accessible_name(tr("How to use the layout"));
         egui::Popup::from_toggle_button_response(&b)
             .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
             .width(380.0)
             .show(|ui| {
+                if d3 {
+                    ui.label(turn_hint());
+                    return;
+                }
                 ui.label(crate::combo::element::pick_hint(low));
                 ui.label(tr("Wheel to zoom, middle-drag or Space+drag to pan, double-click an empty place to fit. In 3D, drag to rotate"));
                 ui.label(tr("With a group selected in the tree, drag any of its elements to move the group along the axis"));

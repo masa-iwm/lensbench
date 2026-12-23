@@ -174,7 +174,7 @@ pub fn name(n: &Node) -> String {
         What::State(_) => trf("State {}", &[&n.name]),
         What::Beam(b) => trf("Beam {}", &[b]),
         What::Source(s) => trf("Light source {}", &[s]),
-        What::Finish(at) => trf("Finish on {}", &[&at.label()]),
+        What::Finish(at) => trf("Surface finish on {}", &[&at.label()]),
         _ => n.name.clone(),
     }
 }

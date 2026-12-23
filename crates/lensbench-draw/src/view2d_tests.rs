@@ -226,6 +226,17 @@ fn two_lenses_without_a_toolkit() {
     // 名前は玉の上（光軸から離れる向き）、光軸の向きは +z
     assert!(sc.marks[0].label.bottom() < sc.marks[0].pos.y);
     assert_eq!(sc.axes, vec![V2::X, V2::X]);
+    // 高さで縮尺が決まる図でも、名前は玉に重ならない（図の中へ寄せた後も）
+    let low = rect(0.0, 0.0, 4000.0, 300.0);
+    let f2 = fit(&l, low, false).unwrap();
+    let mut measure2 = |t: &str, _: Font| v2(6.0 * t.len() as f32, 15.0);
+    let tall = f2.xform(V2::ZERO, 0.0);
+    let s2 = scene(&l, &doc, tall, low, f2.inner, &mut measure2);
+    let top = |b: &Body| b.poly.iter().map(|p| p.y).fold(f32::INFINITY, f32::min);
+    let glass = s2.bodies.iter().map(top).fold(f32::INFINITY, f32::min);
+    for m in &s2.marks {
+        assert!(m.label.bottom() <= glass, "{:?} over {glass}", m.label);
+    }
     // 玉 2 の真ん中を指すと要素 1 と面 3・4
     let h = hits(&sc, sc.mids[1]);
     assert_eq!((h.el, h.surfs), (Some(1), Some([3, 4])));

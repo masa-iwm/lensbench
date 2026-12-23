@@ -289,7 +289,7 @@ impl Core {
             Pick::Group(n) => return trf("Group {}", &[n]),
             Pick::Beam(n) => return trf("Beam {}", &[n]),
             Pick::Source(n) => return trf("Light source {}", &[n]),
-            Pick::Finish(at) => return trf("Finish on {}", &[&at.label()]),
+            Pick::Finish(at) => return trf("Surface finish on {}", &[&at.label()]),
             Pick::Run => return trf("Run: {}", &[&tr(self.d.p.run_kind.label())]),
             Pick::Card(_) => {
                 let cmd = self.d.p.board_ui.editing.as_ref().map(|e| &e.1.cmd);

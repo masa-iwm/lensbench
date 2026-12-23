@@ -241,7 +241,7 @@ pub(super) fn input_msgs(ctx: &egui::Context) -> Vec<Msg> {
     out
 }
 
-/// 作業の場のキー（Ctrl と一緒に。[`Space::ALL`] の順）
+/// ワークスペースのキー（Ctrl と一緒に。[`Space::ALL`] の順）
 const SPACE_KEYS: [Key; 6] = [
     Key::Num1,
     Key::Num2,

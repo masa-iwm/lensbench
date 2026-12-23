@@ -1,4 +1,4 @@
-//! 欄に書いている途中のキーの操作: パネル・文書・作業の場を替えても、保存・計算・閉じるでも、書いた値で決まってから当たる
+//! 欄に書いている途中のキーの操作: パネル・文書・ワークスペースを替えても、保存・計算・閉じるでも、書いた値で決まってから当たる
 
 use super::*;
 use crate::app::windows::WinKey;
@@ -53,7 +53,7 @@ impl Drive {
     }
 }
 
-/// パネル・実行・作業の場・文書を替えるキー、計算・パレット・ヘルプのどれでも値が残り、操作も効く
+/// パネル・実行・ワークスペース・文書を替えるキー、計算・パレット・ヘルプのどれでも値が残り、操作も効く
 #[test]
 fn flow_half_typed_value_is_kept_by_every_shortcut() {
     let shift = CTRL | Modifiers::SHIFT;
@@ -209,7 +209,7 @@ fn flow_wrong_text_does_not_stop_closing() {
 }
 
 /// ほかを押すと、押して離すのが何フレームに分かれて届いても（打った字と一緒でも）、書いた値で決まってから、押したタブ・
-/// 作業の場に替わる
+/// ワークスペースに替わる
 #[test]
 fn flow_click_elsewhere_keeps_the_typed_value() {
     let cases = [

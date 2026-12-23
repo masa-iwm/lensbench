@@ -1,8 +1,8 @@
-//! 作業の場を替える項目と、組むのほかの場で左の区画に出す一覧
+//! ワークスペースを替える項目と、組むのほかの場で左の区画に出す一覧
 
 use lensbench_docedit::board::Space;
 use lensbench_docedit::tree::What;
-use lensbench_gui_base::frame::View;
+use lensbench_gui_base::frame::{Area, View};
 use lensbench_gui_base::i18n::{tr, trf};
 
 use super::rows::{analysis_groups, export_rows, run_kinds, set_rows};
@@ -48,6 +48,15 @@ pub(super) fn menu(h: &dyn Host) -> Row {
     };
     let rows = Space::ALL.into_iter().enumerate().map(one).collect();
     Row::Sub(tr("Workspace").into(), rows)
+}
+
+/// 区画の名前（見出し・帯・別の窓・メニュー・パレットで同じ）。左の区画は、組むのほかでは中身がワークスペースの一覧なので、
+/// その名前
+pub fn area_title(a: Area, s: Space) -> &'static str {
+    match a {
+        Area::Structure if s != Space::Build => tr(s.name()),
+        _ => tr(a.name()),
+    }
 }
 
 /// 今の場の左の区画の一覧（組むの場は木と部品なので空）

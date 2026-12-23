@@ -55,13 +55,6 @@ fn flow_property_more_menu() {
 impl Drive {
     /// プロパティの区画で、途中で折れた字と右で切れた字（小さい字の説明は折り返してよいので見ない。戻す印は見る）
     pub(super) fn folded(&self) -> Vec<String> {
-        fn texts(s: &egui::Shape, f: &mut impl FnMut(&egui::epaint::TextShape)) {
-            match s {
-                egui::Shape::Vec(v) => v.iter().for_each(|s| texts(s, f)),
-                egui::Shape::Text(t) => f(t),
-                _ => {}
-            }
-        }
         let ctx = &self.h.ctx;
         let small = egui::TextStyle::Small.resolve(&ctx.global_style()).size;
         let left = {
@@ -70,7 +63,7 @@ impl Drive {
         };
         let mut out = Vec::new();
         for c in &self.h.output().shapes {
-            texts(&c.shape, &mut |t| {
+            each_text(&c.shape, &mut |t| {
                 let g = &t.galley;
                 let r = t.visual_bounding_rect();
                 let note = g

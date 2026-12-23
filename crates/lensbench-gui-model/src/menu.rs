@@ -25,7 +25,7 @@ mod space;
 
 pub use host::Host;
 pub use rows::{can_save, recent_label, rows, run_kinds};
-pub use space::{space_rows, space_tip, view_name};
+pub use space::{area_title, space_rows, space_tip, view_name};
 
 /// 上の帯のメニュー（並びの順）
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -152,7 +152,7 @@ pub enum Cmd {
     RunStart(RunKind),
     /// 履歴の実行を見る
     RunShow(u64),
-    /// 作業の場を替える
+    /// ワークスペースを替える
     Space(Space),
     /// 図の表示面
     Plane(ViewPlane),

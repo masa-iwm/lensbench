@@ -297,7 +297,7 @@ fn flow_drag_a_tab_to_split_and_open_one_table_in_a_window() {
     assert!(d.app().c.d.lay.areas.table_split(), "back where it was");
 }
 
-/// どの作業の場でも、ライト・ダークとも、画面のどこにも地を塗り残さない（塗っていない所はウィンドウを消した黒が見え、
+/// どのワークスペースでも、ライト・ダークとも、画面のどこにも地を塗り残さない（塗っていない所はウィンドウを消した黒が見え、
 /// ライトのテーマの暗い字が読めなくなる）。区画の境の 1 px の線の下は見ない
 #[test]
 fn flow_no_bare_ground_in_either_theme() {

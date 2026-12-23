@@ -659,6 +659,15 @@ fn named(label: &str, role: Option<egui::accesskit::Role>) -> Match {
     })
 }
 
+/// 描いた形の中の字（Painter で直に描いた字も。AccessKit には出ない）
+fn each_text(s: &egui::Shape, f: &mut impl FnMut(&egui::epaint::TextShape)) {
+    match s {
+        egui::Shape::Vec(v) => v.iter().for_each(|s| each_text(s, f)),
+        egui::Shape::Text(t) => f(t),
+        _ => {}
+    }
+}
+
 /// 部品の位置（位置の無い部品は None。kittest の Node::rect は位置が無いと panic する）
 fn rect_of(n: &egui_kittest::Node<'_>) -> Option<egui::Rect> {
     n.accesskit_node().bounding_box().map(|b| {

@@ -1,4 +1,4 @@
-//! 作業の場: 左端の列とキーで替え、カード・区画の大きさ・左の区画の一覧・右の設定の既定が場ごとに替わる。どの場のカードも
+//! ワークスペース: 左端の列とキーで替え、カード・区画の大きさ・左の区画の一覧・右の設定の既定が場ごとに替わる。どの場のカードも
 //! 文書に残る
 
 use super::*;
@@ -100,6 +100,55 @@ fn flow_workspaces_have_their_own_cards() {
     d.menu(&["Add", "Part from the catalog…"]);
     assert_eq!(d.app().c.s.space, Space::Build);
     assert_eq!(d.board_cards(), build);
+}
+
+/// どのワークスペースでも、左の区画をたたんだ帯の名前は、開いたときの見出しと同じ。表の帯は中のタブの名前
+#[test]
+fn flow_folded_names_follow_the_workspace() {
+    let mut d = Drive::quiet("folded names", open(P5));
+    d.wide();
+    let shown = |d: &Drive| {
+        let mut out = Vec::new();
+        for c in &d.h.output().shapes {
+            each_text(&c.shape, &mut |t| {
+                if t.angle != 0.0 {
+                    out.push(t.galley.text().to_string());
+                }
+            });
+        }
+        out
+    };
+    for (s, name) in Space::ALL.into_iter().zip([
+        "Tree",
+        "Evaluate",
+        "Design",
+        "Tolerance",
+        "Measure",
+        "Output",
+    ]) {
+        d.h.state_mut().update(Msg::Space(s));
+        d.settle();
+        d.press(&format!("Collapse {name}"));
+        assert_eq!(shown(&d), [name], "[folded names] {s:?}");
+        // 開くと、同じ名前の見出しと、その中身が出る
+        d.press(&format!("Open {name}"));
+        assert!(d.texts().iter().any(|t| t == name), "{s:?}");
+        assert!(shown(&d).is_empty());
+        // メニューの「エリア」も同じ名前
+        d.menu(&["View", "Areas", name]);
+        d.settle();
+        assert_eq!(shown(&d), [name], "[folded names] menu {s:?}");
+        d.press(&format!("Open {name}"));
+    }
+    d.h.state_mut().update(Msg::Space(Space::Build));
+    d.settle();
+    d.press("Collapse Tables");
+    let mut table = Vec::new();
+    for c in &d.h.output().shapes {
+        each_text(&c.shape, &mut |t| table.push(t.galley.text().to_string()));
+    }
+    let want = "Lens Data · States · Notices";
+    assert!(table.iter().any(|t| t == want), "{table:?}");
 }
 
 /// F11 で図だけにして Esc で戻す。F6 で区画を順に回り、Shift+F6 で逆に

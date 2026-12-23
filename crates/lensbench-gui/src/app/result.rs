@@ -33,7 +33,7 @@ pub(super) struct AnaRes {
     pub(super) sys_gen: u64,
     /// 返事を待っている要求の数と、待ち始めた時刻
     pub(super) inflight: u32,
-    /// ほかの作業の場にしまってあるカードの結果（注意の一覧に誤りを出さない）
+    /// ほかのワークスペースにしまってあるカードの結果（注意の一覧に誤りを出さない）
     pub(super) parked: bool,
     pub(super) since: Option<web_time::Instant>,
     /// 比べる相手の文書の同じ解析の結果（[`super::compare`]）

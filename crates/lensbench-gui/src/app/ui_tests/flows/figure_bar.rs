@@ -311,3 +311,41 @@ fn flow_figure_follows_systems_with_fewer_fields() {
         "[fewer fields] after removing fields"
     );
 }
+
+/// 3D の操作の説明は図に重ねず、「?」に出す
+#[test]
+fn flow_turn_hint_is_in_the_help() {
+    let mut d = Drive::new("turn hint", open(P5));
+    d.go_to(lensbench_gui_base::frame::Area::Figure);
+    d.press("3D");
+    d.settle();
+    let hint = |d: &Drive| {
+        let mut seen = false;
+        for c in &d.h.output().shapes {
+            each_text(&c.shape, &mut |t| {
+                seen |= t.galley.text().starts_with("Drag to rotate");
+            });
+        }
+        seen
+    };
+    assert!(!hint(&d), "the hint is over the figure");
+    d.press("How to use the layout");
+    assert!(hint(&d), "no hint in the help");
+}
+
+/// 言語を替えると、済んだことの知らせ（「読み込み 完了」）は前の言語のまま残らない。誤りは残る
+#[test]
+fn flow_status_after_the_language() {
+    use lensbench_gui_base::i18n::Lang;
+    let mut d = Drive::new("language", open(P5));
+    let to = |d: &mut Drive, l: Lang| {
+        d.h.state_mut().update(Msg::Lang(l));
+        d.app().c.d.status.text.clone()
+    };
+    let was = d.app().c.d.status.text.clone();
+    let ja = to(&mut d, Lang::Ja);
+    d.h.state_mut().c.fail("failed");
+    let kept = to(&mut d, Lang::En);
+    assert!(was.contains("done"), "{was}");
+    assert_eq!((ja.as_str(), kept.as_str()), ("", "failed"));
+}

@@ -2,11 +2,12 @@
 //! 中は 1 行目から中身（パネルが 2 枚以上のときだけタブの行）。窓の × か Ctrl+W で中身を本体に戻す。入力は窓ごとに
 //! 分かれるので、キーは窓の中で見る（[`window_keys`]）。窓を作れない環境（Web 版・試験）では本体の中の窓に出す
 
-use super::frame_ui::{area_body, area_title, head_fill, AreasUi, HEAD, PANE_MARGIN};
+use super::frame_ui::{area_body, head_fill, AreasUi, HEAD, PANE_MARGIN};
 use super::held_keys::HeldKeys;
 use super::*;
 use crate::layout::{Area, Areas, OsWin, WinPlace, WinTab};
 use lensbench_gui_base::frame::{Frame, WINDOW_MIN};
+use lensbench_gui_model::menu::area_title;
 
 /// 引きずったタブを足せる所: 窓の上の縁からの高さ（題の帯とタブの行）
 const DROP_H: f32 = 64.0;
@@ -258,7 +259,10 @@ pub(super) fn area_windows(
     let away: Vec<Area> = frame.away.iter().copied().collect();
     for a in away {
         let key = WinKey::Area(a);
-        let spec = (window_title(area_title(a), doc), frame.window(a));
+        let spec = (
+            window_title(area_title(a, viewer.c.s.space), doc),
+            frame.window(a),
+        );
         let mut msgs = Vec::new();
         let out = wins.show(ctx, key, spec, pal, &mut msgs, |ui, _| {
             viewer.c.in_window = true;
@@ -403,8 +407,8 @@ impl App {
 
     /// 出している別の窓と名前（区画の窓、全部の文書のパネルの窓の順）
     pub(super) fn window_list(&self) -> Vec<(WinKey, String)> {
-        let areas =
-            (self.c.s.frame.away.iter()).map(|&a| (WinKey::Area(a), area_title(a).to_string()));
+        let areas = (self.c.s.frame.away.iter())
+            .map(|&a| (WinKey::Area(a), area_title(a, self.c.s.space).to_string()));
         let many = self.c.doc_count() > 1;
         let panes = self.c.order.iter().flat_map(|&id| {
             let doc = self.c.doc_label(id).filter(|_| many);

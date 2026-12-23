@@ -10,7 +10,7 @@ use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_gui_base::palette::{matches, Item};
 
 use super::rows::run_kinds;
-use super::{Cmd, Host, Mark, Menu, Row};
+use super::{area_title, Cmd, Host, Mark, Menu, Row};
 use crate::panel::Panel;
 
 /// カタログの品番・パラメータを探し始める字の数と、出す行の数
@@ -178,9 +178,9 @@ pub fn items<C>(
     let frame = h.frame();
     for a in Area::ALL.into_iter().filter(|a| !frame.is_away(*a)) {
         let label = if h.zoomed() == Some(a) {
-            trf("Restore area: {}", &[&tr(a.name())])
+            trf("Restore area: {}", &[&area_title(a, h.space())])
         } else {
-            trf("Enlarge area: {}", &[&tr(a.name())])
+            trf("Enlarge area: {}", &[&area_title(a, h.space())])
         };
         add(label, "area enlarge maximize zoom restore", Cmd::Zoom(a));
     }

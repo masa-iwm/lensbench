@@ -1,4 +1,4 @@
-//! 作業の場（[`Space`]）の画面: 左端の縦の列（押すと場を替える。Ctrl+1〜6）と、組むのほかの場で左の区画に出す一覧。
+//! ワークスペース（[`Space`]）の画面: 左端の縦の列（押すと場を替える。Ctrl+1〜6）と、組むのほかの場で左の区画に出す一覧。
 //! 一覧の項目はメニューと同じ行（[`lensbench_gui_model::menu::space_rows`]）から作る。場ごとのカードは [`Core::set_space`]
 
 use super::*;
@@ -143,14 +143,5 @@ fn rows_ui(ui: &mut Ui, rows: &[Row], c: &mut Core) {
             }
             Row::Own(_) => {}
         }
-    }
-}
-
-/// 左の区画の見出し: 組むの場のほかは場の名前
-pub(super) fn head_name(a: layout::Area, s: Space) -> &'static str {
-    match (a, s) {
-        (_, Space::Build) => tr(a.name()),
-        (layout::Area::Structure, s) => tr(s.name()),
-        _ => tr(a.name()),
     }
 }

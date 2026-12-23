@@ -29,7 +29,7 @@ Glass	ガラス
 Glass catalogs (folders of .AGF files)	ガラスカタログ（.AGF のフォルダ）
 Keyboard shortcuts	キーボードショートカット
 Keyboard shortcuts (F1)	キーボードショートカット（F1）
-Command palette (find actions, analyses, panels and workspaces by name)	コマンドパレット（操作・解析・パネル・作業の場を名前で検索）
+Command palette (find actions, analyses, panels and workspaces by name)	コマンドパレット（操作・解析・パネル・ワークスペースを名前で検索）
 Panels	パネル
 Move between fields and buttons in a panel	パネルの中の入力欄・ボタンを順に移る
 Drag a tab to reorder, split or float panels. Right-click a tab to move it to a separate window (another monitor).	パネルはタブをドラッグして並べ替え・分割・フロートできます。タブを右クリックすると別のウィンドウ（別モニター）に出せます。
@@ -45,7 +45,7 @@ Lens catalogs (folders of .zmx files; the folder name is the vendor, the file na
 Max	最大
 Min	最小
 Layout	レイアウト
-Workspace: {}	作業の場: {}
+Workspace: {}	ワークスペース: {}
 Working F/#	作動 F 値
 Save	保存
 Changing a value recomputes the open analyses right away (↑↓ keys also work)	値を変えると、開いている解析をすぐ再計算します（↑↓ キーでも動かせます）
@@ -68,7 +68,7 @@ Remove {}	{} を削除
 Polychromatic	多色
 Dia.	径
 Diameter [mm]	径 [mm]
-Search actions, analyses, panels, workspaces	操作・解析・パネル・作業の場を検索
+Search actions, analyses, panels, workspaces	操作・解析・パネル・ワークスペースを検索
 No Japanese font found	日本語のフォントが見つかりません
 Light	ライト
 Dark	ダーク
@@ -379,7 +379,6 @@ no coating	コーティングなし
 Unfolded	展開
 Sections after mirror/BS folds laid out along the original axis (moves along the axis only)	ミラー・BS で折れた後の区間を、折れる前の光軸の延長に並べ直した図（光軸に沿う操作だけ）
 Drag to rotate, Shift- or middle-drag to pan, wheel or pinch to zoom, double-click to reset, right-click for more	ドラッグで回す・Shift か中ドラッグで動かす・ホイールかピンチで拡大・ダブルクリックで戻す・右クリックでほかの操作
-Drag to rotate, Shift- or middle-drag to pan, Ctrl (⌘ on Mac) + wheel or pinch to zoom, double-click to reset, right-click for more	ドラッグで回す・Shift か中ドラッグで動かす・Ctrl（Mac は ⌘）＋ホイールかピンチで拡大・ダブルクリックで戻す・右クリックでほかの操作
 The CLI arguments as JSON (_ in keys becomes -; see analyze in docs/serve.md). Overrides the fields	CLI と同じ引数を JSON で（キーの _ は -。docs/serve.md の analyze）。欄の値より優先
 Save JSON…	JSON に保存…
 Load JSON…	JSON を読み込む…
@@ -1391,7 +1390,7 @@ Floating apertures (FLAP in .zmx etc.). Uncheck to ignore semi-diameters (to com
 The system changed after the optimization started, so the result was not applied (optimize again)	最適化を始めた後にシステムが変わったので当てません（もう一度最適化してください）
 The system changed after the lens swap started, so the set was not put in (search again)	レンズの差し替えを始めた後にシステムが変わったので入れません（もう一度探索してください）
 Add analysis	解析を追加
-Workspace	作業の場
+Workspace	ワークスペース
 Cannot write the samples: {}	サンプルを書き込めません: {}
 … (truncated at {} characters; use Copy or Save for the full text)	…（長いので {} 字で切りました。全文は「コピー」「保存」で）
 The stop surface cannot be deleted (move the stop to another surface first)	絞りの面は削除できません（先に絞りを別の面へ移してください）
@@ -2224,7 +2223,7 @@ The settings file must be a JSON object	設定のファイルは JSON のオブ�
 The figure is not on the screen	図が画面にありません
 The browser did not open the print page (pop-ups blocked?)	ブラウザが印刷のページを開きませんでした（ポップアップを止めていませんか）
 System report (HTML)…	システムのレポート（HTML）…
-Writes the prescription, lenses, catalog parts, cardinal points, layout and main analyses as one HTML file (print it to PDF from a browser)	処方・レンズ・カタログ品・カーディナルポイント・レイアウトと主な解析を 1 つの HTML ファイルにエクスポートする（ブラウザーの印刷で PDF にできる）
+Writes the prescription, lenses, catalog parts, cardinal points, layout and main analyses as one HTML file (print it to PDF from a browser)	プリスクリプション・レンズ・カタログ品・カーディナルポイント・レイアウトと主な解析を 1 つの HTML ファイルにエクスポートする（ブラウザーの印刷で PDF にできる）
 System summary (Excel)…	システムのまとめ（Excel）…
 Writes the system data, states, surfaces, lenses, parts list, cardinal points and analysis tables as one Excel workbook, one sheet each, values at full precision	システムのデータ・状態・面・レンズ・部品表・カーディナルポイント・解析の表を、1 つずつのシートにして 1 つの Excel のブックにエクスポートする（値は全桁）
 Wrote the system report to {}	システムのレポートを {} にエクスポートした
@@ -3137,7 +3136,7 @@ Which lens of the .zmx to take, from 1	.zmx の何番目のレンズを使うか
 {} edge	{} の縁
 {} already has a finish	{} にはもう仕上げがあります
 {} cannot have a finish	{} には仕上げを付けられません
-Finish on {}	仕上げ: {}
+Surface finish on {}	表面の仕上げ: {}
 Surface finish	表面の仕上げ
 Definitions	定義
 Coatings	コーティング

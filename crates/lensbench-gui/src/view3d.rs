@@ -12,7 +12,6 @@ use lensbench_draw::color::Rgba;
 pub(crate) use lensbench_draw::view3d::Scene3;
 use lensbench_draw::view3d::{self as d3, Cam, Nav3, Owner3, Prim};
 use lensbench_gui_base::colors;
-use lensbench_gui_base::i18n::tr;
 use lensbench_gui_kit::theme;
 
 /// 3D 表示でクリックしたもの
@@ -189,18 +188,6 @@ pub(crate) fn show(
         (rect.width() / 5.0).clamp(40.0, 160.0),
         weak,
     );
-    painter.text(
-        rect.right_bottom() - Vec2::new(10.0, 8.0),
-        egui::Align2::RIGHT_BOTTOM,
-        tr(if full {
-            "Drag to rotate, Shift- or middle-drag to pan, wheel or pinch to zoom, double-click to reset, right-click for more"
-        } else {
-            "Drag to rotate, Shift- or middle-drag to pan, Ctrl (⌘ on Mac) + wheel or pinch to zoom, double-click to reset, right-click for more"
-        }),
-        egui::FontId::proportional(10.5),
-        weak,
-    );
-
     lensbench_gui_kit::widgets::paint_zoom_tools(ui, resp);
 
     // 要素を指す: 手前から、点を含む三角形
