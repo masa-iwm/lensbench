@@ -23,7 +23,12 @@ fn spot_rms(v: &SpotOut, field: usize) -> Option<f64> {
     r.is_finite().then_some(r)
 }
 
-fn delta_text(vis: &egui::Visuals, now: f64, prev: Option<f64>) -> Option<(String, Color32)> {
+/// 変更前 prev との差の字と色（減れば良い色）。差が無ければ None
+pub(crate) fn delta_text(
+    vis: &egui::Visuals,
+    now: f64,
+    prev: Option<f64>,
+) -> Option<(String, Color32)> {
     let p = prev?;
     let d = now - p;
     if d.abs() < 1e-12 * now.abs().max(1e-300) {

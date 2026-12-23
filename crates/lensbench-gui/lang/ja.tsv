@@ -3226,3 +3226,6 @@ Results only	結果だけ
 Next / previous area	次・前のエリア
 In a small window: layout, layout and results side by side, results	小さいウィンドウで: レイアウト・レイアウトと結果を半分ずつ・結果を順に切り替え
 Only the figure (again or Esc to restore)	図だけにします（もう一度か Esc で戻ります）
+RMS, field {}	RMS 視野 {}
+Properties of the selected item (Alt+Enter)	選んだ物のプロパティ（Alt+Enter）
+Properties of the selected item (in a small window, again to go back)	選んだ物のプロパティ（小さいウィンドウではもう一度で戻る）

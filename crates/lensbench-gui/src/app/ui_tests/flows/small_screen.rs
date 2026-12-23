@@ -2,6 +2,7 @@
 //! 1 区画ずつ。どちらでも、足す・選ぶ・値を変える・結果を見る、が一通りできる
 
 use super::*;
+use crate::app::settings_ui::Shown as Shown2;
 use crate::layout::Area;
 use lensbench_gui_base::frame::{Shown, Tier, View};
 
@@ -15,6 +16,10 @@ impl Drive {
         d.h.set_size(size);
         d.settle();
         d
+    }
+
+    fn doc_text(&self) -> String {
+        self.app().c.d.doc.project_now().to_string()
     }
 
     fn center(&self) -> Option<Area> {
@@ -212,4 +217,296 @@ fn flow_phone_shows_one_area() {
     let st = d.app().test_state();
     assert_eq!(st["narrow"], false, "{st}");
     assert!(st["tabs"].as_array().unwrap().is_empty(), "{st}");
+}
+
+/// 書きかけの値は、並べ方を替えて欄が隠れても入る（F11 で図だけ・F8 で結果だけ・区画をたたむ・見出しで別の区画を広げる・
+/// 半分のウィンドウに縮める）。表のセルでも設定の欄でも
+#[test]
+fn flow_half_typed_value_is_kept_when_its_area_hides() {
+    type Hide = (&'static str, egui::Vec2, bool, fn(&mut Drive));
+    let cases: [Hide; 8] = [
+        ("F11, table", super::SIZE, true, |d| d.hit(egui::Key::F11)),
+        ("F11, field", super::SIZE, false, |d| d.hit(egui::Key::F11)),
+        ("F11, note", NOTE, true, |d| d.hit(egui::Key::F11)),
+        ("fold, table", super::SIZE, true, |d| {
+            d.h.state_mut().update(Msg::FoldArea(Area::Table, true));
+            d.settle();
+        }),
+        ("fold, field", NOTE, false, |d| {
+            d.h.state_mut().update(Msg::FoldArea(Area::Settings, true));
+            d.settle();
+        }),
+        ("half, table", super::SIZE, true, |d| {
+            d.h.state_mut().areas_ui.last = Some(Area::Figure);
+            d.h.set_size(HALF);
+            d.settle();
+        }),
+        ("half, field", NOTE, false, |d| {
+            d.h.state_mut().areas_ui.last = Some(Area::Figure);
+            d.h.set_size(HALF);
+            d.settle();
+        }),
+        ("F8, half", HALF, true, |d| d.hit(egui::Key::F8)),
+    ];
+    for (what, size, table, hide) in cases {
+        let mut d = Drive::sized("half typed", open("tests/refs/A0/system.zmx"), size);
+        let one = d.app().areas_ui.tier == Tier::One;
+        if one {
+            d.press("Show Tables");
+        }
+        let before = d.app().c.d.doc.project_now();
+        if table {
+            d.press("Surface 2 Thickness");
+        } else {
+            d.press("Go to Fields");
+            d.press("Row 2 y [°]");
+        }
+        d.h.event(egui::Event::Text("6.25".into()));
+        d.h.run_steps(2);
+        assert_eq!(d.app().c.d.doc.project_now(), before, "{what}");
+        hide(&mut d);
+        let area = if table { Area::Table } else { Area::Settings };
+        let placed = d.app().areas_ui.placed.clone().unwrap();
+        assert!(!placed.in_main(area), "{what}: {placed:?}");
+        let now = d.app().c.d.doc.project_now();
+        assert_ne!(now, before, "{what}");
+        assert!(now.to_string().contains("6.25"), "{what}");
+    }
+}
+
+/// 候補から選ぶ欄（ガラス）でも、打った名前で決まってから隠れる
+#[test]
+fn flow_half_typed_glass_is_kept_when_its_area_hides() {
+    for (size, key) in [
+        (super::SIZE, egui::Key::F11),
+        (NOTE, egui::Key::F11),
+        (HALF, egui::Key::F8),
+    ] {
+        let mut d = Drive::sized("half typed glass", open("tests/refs/A0/system.zmx"), size);
+        d.press("Surface 1 Material");
+        d.h.event(egui::Event::Text("N-BK7".into()));
+        d.h.run_steps(2);
+        assert!(!d.doc_text().contains("N-BK7"));
+        d.hit(key);
+        let placed = d.app().areas_ui.placed.clone().unwrap();
+        assert!(!placed.in_main(Area::Table), "{size:?}: {placed:?}");
+        assert!(d.doc_text().contains("N-BK7"), "{size:?}");
+    }
+}
+
+/// 書きかけの値は、欄の行が見える所の外へ送られたら決まる（行が描かれなくなって消えない）
+#[test]
+fn flow_half_typed_value_survives_scrolling_away() {
+    for table in [true, false] {
+        let mut d = Drive::sized("scrolled away", open("tests/refs/A0/system.zmx"), NOTE);
+        let before = d.app().c.d.doc.project_now();
+        let row = if table {
+            "Surface 2 Thickness"
+        } else {
+            d.press("Go to Fields");
+            "Row 3 y [°]"
+        };
+        let at = d.find(row, None).center();
+        d.click_at(at);
+        d.h.event(egui::Event::Text("6.25".into()));
+        d.h.run_steps(2);
+        assert_eq!(d.app().c.d.doc.project_now(), before, "{table}");
+        let dy = if table { -4000.0 } else { 4000.0 };
+        d.wheel(at, egui::vec2(0.0, dy));
+        d.settle();
+        let now = d.app().c.d.doc.project_now();
+        assert!(now.to_string().contains("6.25"), "{table}");
+    }
+}
+
+/// 半分の窓から広げると、視野の表の列は細くなったプロパティの幅に合わせ直す（右へはみ出さない）
+#[test]
+fn flow_sheet_columns_refit_when_the_window_grows() {
+    let mut d = Drive::sized("columns refit", open("tests/refs/A0/system.zmx"), HALF);
+    d.press("Go to Fields");
+    let cell = d.find("Row 2 y [°]", None).width();
+    d.wide();
+    let wide = d.find("Row 2 y [°]", None);
+    assert!(
+        wide.width() < cell && wide.right() < super::SIZE.x,
+        "{wide:?}"
+    );
+    let weight = d.find("Row 2 Weight", None);
+    assert!(weight.right() < super::SIZE.x, "{weight:?}");
+}
+
+/// 打ってすぐ（欄がまだ字を受けていないフレームでも）行が隠れる・送られても、別の値にならない: 打った値か元の値
+#[test]
+fn flow_value_hidden_right_after_typing_is_not_changed_to_another() {
+    for row in ["Surface 2 Radius", "Surface 2 Thickness", "Row 2 y [°]"] {
+        for (enter, steps) in (0..10).map(|k| (k % 2 == 1, k / 2)) {
+            for how in ["F11", "low window", "wheel"] {
+                let mut d = Drive::sized("hidden at once", open("tests/refs/A0/system.zmx"), NOTE);
+                let field = row.starts_with("Row");
+                if field {
+                    d.press("Go to Fields");
+                }
+                let at = d.find(row, None).center();
+                d.click_at(at);
+                let before = d.doc_text();
+                if enter {
+                    // 今の値を全部選んで開いてから打つ
+                    d.h.key_press(egui::Key::F2);
+                    d.h.step();
+                }
+                for c in ["6", ".", "25"] {
+                    d.h.input_mut().events.push(egui::Event::Text(c.into()));
+                }
+                for _ in 0..steps {
+                    d.h.step();
+                }
+                match how {
+                    "F11" => d.h.key_press(egui::Key::F11),
+                    "low window" => {
+                        d.h.set_size(egui::vec2(1366.0, 420.0));
+                    }
+                    _ => d.wheel(at, egui::vec2(0.0, if field { 4000.0 } else { -4000.0 })),
+                }
+                d.settle();
+                let now = d.doc_text();
+                let what = format!("{row} enter {enter} {steps} {how}");
+                assert!(now == before || now.contains("6.25"), "{what}: {now}");
+                // 欄が字を受けた後は、打った値で決まるか、欄が開いたまま字が残る
+                let open = |d: &Drive| {
+                    let typed = by().predicate(|n| n.value().is_some_and(|v| v == "6.25"));
+                    d.h.query_all(typed).count() > 0 && d.h.ctx.text_edit_focused()
+                };
+                assert!(
+                    steps < 2 || now.contains("6.25") || open(&d),
+                    "{what}: lost"
+                );
+            }
+        }
+    }
+}
+
+/// ノート: 端の切れたカードでも題のダブルクリックで広がる。表は数行が見える高さで始まり、割ると左右に並ぶ
+#[test]
+fn flow_notebook_cards_and_tables() {
+    let mut d = Drive::new("notebook cards", open("tests/refs/A0/system.zmx"));
+    d.h.set_size(NOTE);
+    d.settle();
+    let spot = d.card_id("spot");
+    d.press_near("More actions", "Spot");
+    d.press("2×2");
+    d.press_near("More actions", "Spot");
+    d.press("Move later");
+    d.double_click("Spot");
+    assert_eq!(d.app().c.d.p.board_ui.big, Some(spot));
+    for k in 1..=3 {
+        assert!(d.shown(&format!("Surface {k} Radius")), "row {k}");
+    }
+    d.press("Split the tables in two");
+    let role = Some(egui::accesskit::Role::Tab);
+    let (l, m) = (d.find("Lens Data", role), d.find("States", role));
+    assert!((l.top() - m.top()).abs() < 1.0 && m.left() > l.right());
+}
+
+/// 結果の区画が見えていない間は、レイアウトの隅に焦点距離・F 数・スポットの RMS と変更前との差が出る。見えていれば出ない
+#[test]
+fn flow_key_values_over_the_layout() {
+    let mut d = Drive::new("key values", open("tests/refs/A0/system.zmx"));
+    d.wide();
+    const RMS: &str = "RMS, field 2";
+    let has = |d: &Drive| d.texts().iter().any(|t| t == RMS);
+    assert!(!has(&d), "the results are shown");
+    d.hit(egui::Key::F11);
+    assert!(has(&d), "{:?}", d.texts());
+    d.hit(egui::Key::Escape);
+    d.h.set_size(NOTE);
+    d.settle();
+    assert!(!has(&d));
+    d.h.state_mut().update(Msg::View(View::Figure));
+    d.settle_rest();
+    assert!(has(&d));
+    let value = |d: &Drive| {
+        let t = d.texts();
+        let at = t.iter().position(|t| t == RMS).expect("the RMS");
+        (t[at + 1].clone(), t[at + 2].clone())
+    };
+    let was = value(&d);
+    assert!(was.0.ends_with(" µm"), "{was:?}");
+    d.press("Surface 2 Thickness");
+    d.type_cell("6.5");
+    d.settle_rest();
+    let now = value(&d);
+    assert_ne!(now.0, was.0);
+    assert!(now.1.starts_with(['+', '-']), "no change: {now:?}");
+    // スポットが誤りの間は、前の結果の RMS を今の値のように出さない
+    let id = d.card_id("spot");
+    d.h.state_mut().c.d.results.get_mut(&id).unwrap().error = Some("failed".into());
+    d.h.run_steps(2);
+    assert!(!has(&d) && d.texts().iter().any(|t| t == "Focal length"));
+    d.h.state_mut().c.d.results.get_mut(&id).unwrap().error = None;
+    // 1 エリアずつの画面でも出る
+    d.h.set_size(HALF);
+    d.settle();
+    d.press("Show Layout");
+    assert!(has(&d));
+}
+
+/// Alt+Enter: 選んだ物のプロパティへ。半分の窓では区画が替わり、もう一度で戻る。広い窓ではたたんでいても開く
+#[test]
+fn flow_properties_by_key() {
+    let mut d = Drive::sized("properties key", open("tests/refs/A0/system.zmx"), HALF);
+    let alt = |d: &mut Drive| {
+        d.h.key_press_modifiers(egui::Modifiers::ALT, egui::Key::Enter);
+        d.settle();
+    };
+    d.press("Show Tables");
+    d.press("Surface 2 Thickness");
+    let doc = d.app().c.d.doc.project_now();
+    alt(&mut d);
+    assert_eq!(d.center(), Some(Area::Settings));
+    assert_eq!(d.app().c.settings_shown(), Shown2::Surface(2));
+    assert_eq!(d.app().areas_ui.keyed, Some(Area::Settings));
+    alt(&mut d);
+    assert_eq!(d.center(), Some(Area::Table));
+    assert_eq!(d.app().c.d.doc.project_now(), doc);
+    // 間にタブで区画を替えたら、前の戻り先は使わない
+    alt(&mut d);
+    d.press("Show Layout");
+    d.press("Show Settings");
+    alt(&mut d);
+    assert_eq!(d.center(), Some(Area::Figure));
+    d.press("Show Tables");
+    // 書きかけの値は決めてから移る
+    d.press("Surface 2 Thickness");
+    d.h.event(egui::Event::Text("6.25".into()));
+    d.h.run_steps(2);
+    alt(&mut d);
+    assert_eq!(d.center(), Some(Area::Settings));
+    assert!(d.app().c.d.doc.project_now().to_string().contains("6.25"));
+    d.wide();
+    d.press("Collapse Settings");
+    alt(&mut d);
+    let placed = d.app().areas_ui.placed.as_ref().unwrap();
+    assert!(placed.settings.is_open());
+}
+
+/// 半分の窓の木: 光束の行を押しても木は閉じず、ダブルクリックで計算する光束になる。キーで開いた欄の Esc は欄だけを閉じる
+#[test]
+fn flow_half_window_tree() {
+    let p20 = open("examples/projects/P20_mach_zehnder.json");
+    let mut d = Drive::sized("half window tree", p20, HALF);
+    d.press("Show Structure");
+    d.press_row("Beam arm R");
+    assert_eq!(d.app().areas_ui.drawer, Some(Area::Structure));
+    d.open_row("Beam arm R");
+    assert_eq!(d.app().c.d.doc.gui_view().beam.as_deref(), Some("arm R"));
+    d.h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::F10);
+    d.settle();
+    d.hit(egui::Key::Escape);
+    assert_eq!(d.app().areas_ui.drawer, Some(Area::Structure));
+    // 選択を外す Esc、重ねた木を閉じる Esc
+    d.hit(egui::Key::Escape);
+    assert!(d.app().c.d.p.sel.is_empty());
+    assert_eq!(d.app().areas_ui.drawer, Some(Area::Structure));
+    d.hit(egui::Key::Escape);
+    assert_eq!(d.app().areas_ui.drawer, None);
 }

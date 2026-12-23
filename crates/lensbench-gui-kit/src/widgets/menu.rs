@@ -119,6 +119,7 @@ pub fn float_menu(
                 done = scroll(ui, add);
             });
         });
-    done || ui.input(|i| i.key_pressed(Key::Escape))
+    // この Esc は欄のもの（下の選択・重ねた区画まで閉じない）
+    done || ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Escape))
         || (!fresh && area.response.clicked_elsewhere())
 }

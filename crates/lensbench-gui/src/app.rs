@@ -21,6 +21,7 @@ mod held_output;
 mod help;
 mod history;
 mod kept;
+mod key_values;
 mod ld_combo;
 use history::{ComboHist, DocHist};
 pub(crate) mod frame;
@@ -361,6 +362,9 @@ struct Core {
     in_window: bool,
     /// 解析パネルの図の矩形
     fig_rects: HashMap<u64, egui::Rect>,
+    /// レイアウトの隅に見張る数を重ねるか（結果の区画が見えていないとき）と、RMS を読むスポットのカード。枠が図を描く
+    /// 間だけ入れる
+    key_values: Option<Option<u64>>,
     /// 状態の行の履歴（文、誤りか、誤りの案内）と、その窓を開いているか
     status_log: Vec<(String, bool, Option<String>)>,
     status_log_open: bool,
@@ -975,6 +979,7 @@ impl Core {
         self.apply_window(None);
         if let Some(r) = self.d.p.combo_view.fig_rect {
             self.fig_rects.insert(id, r);
+            self.key_values_ui(ui, r);
         }
     }
 
@@ -1119,7 +1124,9 @@ impl Core {
             self.refresh_catalog();
         }
         let now = self.d.p.sel.pick();
-        let to = (self.d.p.glass_to.clone()).filter(|f| f.owner == *now);
+        // 面の詳細などに替えた後も、設定の区画を描くまでは前の欄が残っている（1 区画ずつの画面・たたんだとき）
+        let to = (self.d.p.glass_to.clone())
+            .filter(|f| f.owner == *now && self.settings_shown() == settings_ui::Shown::Element);
         let name = match now {
             lensbench_docedit::selection::Pick::Element(id) => id.clone(),
             _ => self.picked_name(),
@@ -2001,6 +2008,7 @@ impl Core {
             name_dlg: None,
             in_window: false,
             fig_rects: HashMap::new(),
+            key_values: None,
             status_log_open: false,
             close_ok: false,
             auto_fill: Default::default(),

@@ -419,6 +419,7 @@ pub(super) fn apply(ui: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, out: &mut
             scroll: true,
             error: None,
             choices: None,
+            leave: Default::default(),
         });
         if col == Col::Material && c.glasses.is_empty() {
             out.acts.push(Act::NeedGlasses);
@@ -484,6 +485,7 @@ pub(super) fn apply(ui: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, out: &mut
                 scroll: false,
                 error: Some(e),
                 choices: None,
+                leave: Default::default(),
             });
             st.cur = Some((j, col));
         } else {

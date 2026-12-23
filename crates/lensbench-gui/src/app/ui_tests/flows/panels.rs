@@ -402,6 +402,8 @@ fn flow_optimize_block_vars() {
         }
     }
     d.settle();
+    // 名前は変数の表が直す
+    d.go_to(crate::layout::Area::Table);
     let names: Vec<String> = d
         .app()
         .c

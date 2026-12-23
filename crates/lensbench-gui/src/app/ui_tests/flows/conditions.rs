@@ -75,8 +75,8 @@ fn flow_conditions_bar() {
         Some("All fields · Polychromatic")
     );
     // 留めた値は保存の形（作業の保存）を通しても残り、帯の値も残る
-    let ses = serde_json::to_value(d.app().c.doc_session()).expect("session");
-    let back: crate::app::Session = serde_json::from_value(ses).expect("session");
+    let ses = ron::to_string(&d.app().c.doc_session()).expect("session");
+    let back: crate::app::Session = ron::from_str(&ses).expect("session");
     assert_eq!(back.conds.field, 2);
     let cfgs: Vec<AnaCfg> = back
         .area_tabs

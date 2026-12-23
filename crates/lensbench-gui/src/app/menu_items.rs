@@ -636,6 +636,14 @@ impl App {
                 .on(tier == Tier::Mid)
                 .into()
         }));
+        v.push(
+            item(
+                tr("Properties of the selected item (Alt+Enter)"),
+                "settings show enter",
+                Msg::Properties,
+            )
+            .into(),
+        );
         let mut areas: Vec<Row> = Vec::new();
         // 1 区画ずつの幅の窓では、出す区画を選ぶ
         let one = (tier == Tier::One).then_some(layout::Area::ALL);

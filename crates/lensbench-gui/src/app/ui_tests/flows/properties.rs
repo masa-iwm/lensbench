@@ -12,7 +12,7 @@ fn flow_property_sections_stay_folded() {
     let mut d = Drive::quiet("property sections", open(P5));
     let ids = d.view_ids();
     d.select_element(&ids[0]);
-    assert!(d.shown("Gap after"));
+    d.expect("Gap after", "the section is open");
     d.press("Placement");
     d.h.run_steps(8);
     assert!(!d.shown("Gap after"), "[property sections] not folded");
@@ -21,7 +21,7 @@ fn flow_property_sections_stay_folded() {
     assert!(!d.shown("Gap after"), "[property sections] opened again");
     d.press("Placement");
     d.h.run_steps(8);
-    assert!(d.shown("Gap after"), "[property sections] not opened");
+    d.expect("Gap after", "not opened");
 }
 
 /// 見出しの「…」: 要素の複製・保存・差し替え・削除（1 段の編集で元に戻る）。何も選んでいなければ出ない

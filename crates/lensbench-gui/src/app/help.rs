@@ -30,6 +30,7 @@ impl Core {
                         ("Ctrl+Tab", tr("Next panel (Shift for previous)")),
                         ("F6 / Shift+F6", tr("Next / previous area")),
                         ("F8", tr("In a small window: layout, layout and results side by side, results")),
+                        ("Alt+Enter", tr("Properties of the selected item (in a small window, again to go back)")),
                         ("F11", tr("Only the figure (again or Esc to restore)")),
                         ("Tab / Shift+Tab", tr("Move between fields and buttons in a panel")),
                         ("Enter / Space", tr("Press a button / select")),

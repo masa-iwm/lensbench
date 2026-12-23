@@ -221,7 +221,8 @@ fn flow_os_window_keys_bring_the_main_window() {
     d.settle();
     assert_eq!(d.app().areas_ui.last, Some(Area::Structure));
 
-    // すべて閉じる: 窓は閉じず、本体を前に出してそこで聞く
+    // すべて閉じる: 窓は閉じず、本体を前に出してそこで聞く（ヘルプは、低い画面では表にかぶる）
+    d.h.state_mut().c.help_open = false;
     d.add_state();
     let (front, _) = w.key(&mut d, CTRL | SHIFT, Key::W);
     assert!(away(&d, Area::Structure), "Ctrl+Shift+W closed the window");

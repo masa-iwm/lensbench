@@ -33,7 +33,7 @@ impl Drive {
         self.h.run_steps(8);
     }
 
-    fn open_row(&mut self, name: &str) {
+    pub(super) fn open_row(&mut self, name: &str) {
         let p = self.tree_row(name).center();
         self.double_click_at(p);
     }
@@ -76,6 +76,7 @@ fn flow_structure_selects_everywhere() {
     assert_eq!(d.app().c.settings_shown(), Shown::Element);
     assert_eq!(d.app().c.d.p.ld.sel.as_deref(), Some(b.as_str()));
     d.select_element(&a);
+    d.go_to(crate::layout::Area::Structure);
     assert_eq!(d.cursor().as_deref(), Some(a.as_str()));
     // キーだけで: 木の中の行を押した後は矢印で次の要素、Enter で表の面、Esc で外す
     d.press_row(&a);
@@ -88,6 +89,7 @@ fn flow_structure_selects_everywhere() {
     d.press("Collapse Elements");
     assert!(!d.row_shown(&a));
     d.select_element(&a);
+    d.go_to(crate::layout::Area::Structure);
     assert!(d.row_shown(&a));
     d.press_row("System");
     assert!(d.app().c.d.p.sel.is_empty());
@@ -137,6 +139,7 @@ fn flow_structure_groups_and_parts() {
     assert_eq!(d.app().c.d.p.sel.group(), Some("G2"));
     assert_eq!(d.app().c.settings_shown(), Shown::Group);
     assert!(!d.app().c.d.p.combo_view.group.is_empty());
+    d.go_to(crate::layout::Area::Settings);
     let head = by().predicate(|n| n.value().is_some_and(|v| v == "Group G2"));
     assert!(
         d.h.query_all(head).next().is_some(),
@@ -389,19 +392,19 @@ fn flow_glass_from_the_catalog_panel() {
     let r = d.nth_rect("Search the glass catalog…", 0);
     d.click_at(r.center());
     d.h.run_steps(8);
-    assert!(d.shown("Use for the medium after L1"));
+    d.expect("Use for the medium after L1", "no target");
     let r = d.find(&format!("{cat} {name}"), Some(egui::accesskit::Role::Row));
     d.double_click_at(egui::pos2(r.left() + 30.0, r.center().y));
     assert_eq!(glass(&d), was);
     let doc = serde_json::to_value(d.app().c.d.doc.project_now()).unwrap();
     let last = doc["blocks"].as_array().unwrap().last().unwrap();
     assert_eq!(last["medium"], name.as_str(), "{last}");
-    assert!(d.shown("Use for the medium after L1"));
+    d.expect("Use for the medium after L1", "no target");
     // 選び直すと、行き先は玉のガラスの欄に戻る
     d.press_row("System");
     d.press_row("L1");
     // 面の詳細を出しているとき・何も選んでいないときは、欄が無いので行き先も無い
-    assert!(d.shown("Use for L1"));
+    d.expect("Use for L1", "no target");
     let face = lensbench_docedit::selection::Face {
         elem: Some("L1".into()),
         k: 0,
@@ -461,6 +464,8 @@ fn flow_drag_parts_to_the_tree_and_figure() {
         .map(|v| root().join("examples/lenses").join(v).display().to_string())
         .to_vec();
     let mut d = Drive::quiet("drag parts", args);
+    // 1 区画ずつの画面では、重ねた構造の区画から図へ落とせる所が限られる
+    d.side_by_side();
     let ids0 = d.ids();
     assert_eq!(ids0, ["stop", "L1"]);
     let part = |d: &mut Drive, name: &str| {

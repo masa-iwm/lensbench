@@ -41,6 +41,7 @@ impl Drive {
 #[test]
 fn flow_areas_fold_and_resize() {
     let mut d = Drive::quiet("areas", open("tests/refs/A0/system.zmx"));
+    d.wide();
     assert!(d.placed(Area::Results).is_open());
     d.press("Collapse Results");
     assert!(d.app().c.s.frame.is_folded(Area::Results));
@@ -115,6 +116,7 @@ fn flow_areas_fit_small_windows() {
 #[test]
 fn flow_areas_to_separate_window() {
     let mut d = Drive::quiet("areas window", open("tests/refs/A0/system.zmx"));
+    d.side_by_side();
     d.press("Open Results in a separate window");
     assert!(d.app().c.s.frame.is_away(Area::Results));
     assert_eq!(d.placed(Area::Results), Shown::Away);
@@ -168,6 +170,7 @@ fn area_icons_are_in_the_bundled_fonts() {
 #[test]
 fn flow_only_the_table_area_has_tabs() {
     let mut d = Drive::quiet("areas heads", open("tests/refs/A0/system.zmx"));
+    d.side_by_side();
     let tabs: Vec<_> = (d.h)
         .query_all_by_role(egui::accesskit::Role::Tab)
         .filter_map(|n| n.accesskit_node().label())
@@ -191,6 +194,7 @@ fn flow_only_the_table_area_has_tabs() {
 #[test]
 fn flow_double_click_on_the_head_enlarges_the_area() {
     let mut d = Drive::quiet("areas enlarge", open("tests/refs/A0/system.zmx"));
+    d.side_by_side();
     let frame = d.app().c.s.frame.clone();
     let head = d
         .find("Open Layout in a separate window", None)
@@ -232,6 +236,7 @@ fn flow_split_tables_follow_one_selection() {
         "areas split",
         open("examples/projects/P17_zoom_three_groups.json"),
     );
+    d.wide();
     d.press("Split the tables in two");
     assert!(d.app().c.d.lay.areas.table_split());
     let tab = |d: &mut Drive, n: &str| d.find(n, Some(egui::accesskit::Role::Tab));
@@ -276,6 +281,7 @@ fn flow_split_tables_follow_one_selection() {
 #[test]
 fn flow_drag_a_tab_to_split_and_open_one_table_in_a_window() {
     let mut d = Drive::quiet("areas tabs", open("tests/refs/A0/system.zmx"));
+    d.wide();
     let from = d.find("States", Some(egui::accesskit::Role::Tab)).center();
     let right =
         super::SIZE.x - d.placed(Area::Results).extent() - d.placed(Area::Settings).extent();

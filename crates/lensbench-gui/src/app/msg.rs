@@ -74,6 +74,10 @@ pub(super) enum Msg {
     SurfaceSettings,
     /// 物（光束・光源・ボードのカード）を選んで右の設定に出す
     Pick(lensbench_docedit::selection::Pick),
+    /// 木の行の物を選ぶ: [`Msg::Pick`] と同じだが、1 区画ずつの画面では木を出したままにする（続けてダブルクリックできる）
+    Select(lensbench_docedit::selection::Pick),
+    /// 選んだ物のプロパティを出してキーのフォーカスを移す。1 区画ずつの画面では、もう一度で元の区画に戻る
+    Properties,
     /// パネルを順に表に出す（true は逆順）
     CyclePanes(bool),
     /// OS の別の窓（区画の窓ならその区画）のキーで頼んだ、結果が本体に出る操作（パレット・キーの一覧・新しいタブ・
@@ -547,7 +551,11 @@ impl App {
                 self.c.d.p.sel.show_face();
                 self.update_state(Msg::FocusKind(Kind::Settings));
             }
-            Msg::Pick(p) => {
+            Msg::Properties => self.show_properties(),
+            Msg::Select(p) if self.areas_ui.tier == lensbench_gui_base::frame::Tier::One => {
+                self.c.d.p.sel.choose(p);
+            }
+            Msg::Pick(p) | Msg::Select(p) => {
                 self.c.d.p.sel.choose(p);
                 self.update_state(Msg::FocusKind(Kind::Settings));
             }

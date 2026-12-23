@@ -766,6 +766,8 @@ struct Editing {
     choices: Option<ChoiceCache>,
     /// 選んでいる候補まで一覧を送る
     scroll: bool,
+    /// 欄のフォーカスが外れたら決める文字（描いたフレームごとに置く。行が送られて描かれなくなったら、これで決める）
+    leave: lensbench_gui_kit::widgets::cell::Leave,
 }
 
 /// セルの右クリックの欄の入力

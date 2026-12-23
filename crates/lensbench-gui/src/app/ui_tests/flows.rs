@@ -71,7 +71,7 @@ impl Drive {
         let g = crate::serve_lock();
         let h = Harness::builder()
             .allow_missing_glyphs()
-            .with_size(SIZE)
+            .with_size(start_size())
             .with_max_steps(1000)
             .build_eframe(move |cc| {
                 let mut app = App::new(cc, args);
@@ -93,7 +93,7 @@ impl Drive {
         let g = crate::serve_lock();
         let h = Harness::builder()
             .allow_missing_glyphs()
-            .with_size(SIZE)
+            .with_size(start_size())
             .with_max_steps(1000)
             .build_eframe(move |cc| App::new(cc, args));
         i18n::set(i18n::Lang::En);
@@ -103,6 +103,20 @@ impl Drive {
         }
         d.settle();
         d
+    }
+
+    /// 広い画面にする（全部の区画を並べた形そのものを見る筋書き）
+    fn wide(&mut self) {
+        self.h.set_size(SIZE);
+        self.settle();
+    }
+
+    /// 1 区画ずつの画面なら広い画面にする（区画どうしの行き来・たたむ・広げるを見る筋書き。1 区画ずつの分は
+    /// `small_screen`）
+    fn side_by_side(&mut self) {
+        if self.app().areas_ui.tier == lensbench_gui_base::frame::Tier::One {
+            self.wide();
+        }
     }
 
     fn app(&self) -> &App {
@@ -166,6 +180,10 @@ impl Drive {
         f: Match,
         pick: impl Fn(&[egui::Rect]) -> Option<usize>,
     ) -> egui::Rect {
+        self.uncover(&f);
+        if pick(&self.rects(&f)).is_none() {
+            self.look_for(|d| pick(&d.rects(&f)).is_some());
+        }
         let Some(i) = pick(&self.rects(&f)) else {
             panic!(
                 "[{}] no {what} on the screen; shown: {:?}",
@@ -199,6 +217,8 @@ impl Drive {
         let r = *v
             .get(pick(&v).unwrap_or(i))
             .unwrap_or_else(|| panic!("[{}] {what} is gone after scrolling", self.flow));
+        // 横に流れる表の中の「見える所まで送る」は、外の縦の送りに届かない（egui）。残りはホイールで送る
+        let r = self.wheel_to(r, &f, &pick);
         let screen = self.h.ctx.content_rect();
         assert!(
             screen.contains(r.center()),
@@ -206,6 +226,143 @@ impl Drive {
             self.flow
         );
         r
+    }
+
+    /// 位置 r の部品が区画の並ぶ所の上下にはみ出していれば、同じ列でホイールを回して入れる
+    fn wheel_to(
+        &mut self,
+        mut r: egui::Rect,
+        f: &Match,
+        pick: &impl Fn(&[egui::Rect]) -> Option<usize>,
+    ) -> egui::Rect {
+        let screen = self.h.ctx.content_rect();
+        let status = 34.0;
+        let bar = self
+            .app()
+            .areas_ui
+            .bar
+            .map_or(status, |b| status + b.height());
+        for _ in 0..8 {
+            let over = r.bottom() - (screen.bottom() - bar);
+            if over <= 0.0 || egui::Popup::is_any_open(&self.h.ctx) {
+                break;
+            }
+            self.wheel(
+                egui::pos2(r.center().x, screen.center().y),
+                egui::vec2(0.0, -over - 40.0),
+            );
+            let v = self.rects(f);
+            let Some(now) = pick(&v).map(|i| v[i]) else {
+                break;
+            };
+            if now == r {
+                break;
+            }
+            r = now;
+        }
+        r
+    }
+
+    /// 位置 p でホイールを縦に dy だけ回す
+    fn wheel(&mut self, p: egui::Pos2, delta: egui::Vec2) {
+        self.h.hover_at(p);
+        self.h.event(egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta,
+            phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Unknown,
+            modifiers: egui::Modifiers::NONE,
+        });
+        self.h.run_steps(6);
+    }
+
+    /// 今の画面に無い部品を、利用者と同じように探す: 1 区画ずつの画面では下のタブで区画を回り、低い表は行を送る（見える
+    /// 行だけを描くので、送るまで部品が無い）。見つかった所で止める。無ければ元の区画に戻す
+    fn look_for(&mut self, found: impl Fn(&Drive) -> bool) {
+        use lensbench_gui_base::frame::{Area, Tier};
+        if found(self) || self.scroll_table(&found) {
+            return;
+        }
+        if self.app().areas_ui.tier != Tier::One {
+            return;
+        }
+        let was = self.app().areas_ui.placed.as_ref().and_then(|p| p.center);
+        let order = [
+            Area::Settings,
+            Area::Table,
+            Area::Results,
+            Area::Figure,
+            Area::Structure,
+        ];
+        for a in order {
+            self.go_to(a);
+            if found(self) || (a == Area::Table && self.scroll_table(&found)) {
+                return;
+            }
+        }
+        if let Some(a) = was {
+            self.go_to(a);
+        }
+    }
+
+    /// 1 区画ずつの画面なら、下のタブで区画を出す（出ていれば押さない）。並べて出す画面では何もしない
+    fn go_to(&mut self, a: lensbench_gui_base::frame::Area) {
+        let st = &self.app().areas_ui;
+        if st.tier != lensbench_gui_base::frame::Tier::One || self.in_front(a) {
+            return;
+        }
+        let tab = st.tabs.iter().find(|t| t.0 == a);
+        let p = tab.expect("the tabs of the areas").1.center();
+        self.click_at(p);
+    }
+
+    /// 1 区画ずつの画面で、区画 a が一番上に出ているか
+    fn in_front(&self, a: lensbench_gui_base::frame::Area) -> bool {
+        let st = &self.app().areas_ui;
+        match st.drawer {
+            Some(d) => d == a,
+            None => st.placed.as_ref().is_some_and(|p| p.center == Some(a)),
+        }
+    }
+
+    /// 1 区画ずつの画面で左から重ねた構造の区画が、部品にかぶっていれば閉じる
+    fn uncover(&mut self, f: &Match) {
+        use lensbench_gui_base::frame::{Area, Tier};
+        let st = &self.app().areas_ui;
+        if st.tier != Tier::One || st.drawer.is_none() || egui::Popup::is_any_open(&self.h.ctx) {
+            return;
+        }
+        let v = self.rects(f);
+        let top = |r: &egui::Rect| {
+            let l = self.h.ctx.layer_id_at(r.center());
+            l.is_some_and(|l| l.order != egui::Order::Background)
+        };
+        // 下のタブはかぶらない
+        let on_bar = |r: &egui::Rect| st.bar.is_some_and(|b| b.contains(r.center()));
+        if !v.is_empty() && !v.iter().any(|r| top(r) || on_bar(r)) {
+            let tab = st.tabs.iter().find(|t| t.0 == Area::Structure);
+            let p = tab.expect("the tabs of the areas").1.center();
+            self.click_at(p);
+        }
+    }
+
+    /// 表の区画を上から下へ送りながら探す
+    fn scroll_table(&mut self, found: &impl Fn(&Drive) -> bool) -> bool {
+        let Some(tab) = self
+            .rects(&named("Lens Data", Some(egui::accesskit::Role::Tab)))
+            .first()
+            .copied()
+        else {
+            return false;
+        };
+        let at = tab.left_bottom() + egui::vec2(60.0, 90.0);
+        for dy in std::iter::once(1e5).chain(std::iter::repeat_n(-60.0, 40)) {
+            self.wheel(at, egui::vec2(0.0, dy));
+            if found(self) {
+                return true;
+            }
+        }
+        false
     }
 
     /// 文言の部品の最後のもの（上の帯のメニューと同じ文言の、パネルのボタン）
@@ -229,7 +386,7 @@ impl Drive {
             .filter(|l| !l.is_empty())
             .collect();
         v.dedup();
-        v.truncate(150);
+        v.truncate(300);
         v
     }
 
@@ -254,7 +411,8 @@ impl Drive {
     }
 
     /// 出ていなければ落とす（窓が閉じた・表が消えた）
-    fn expect(&self, label: &str, why: &str) {
+    fn expect(&mut self, label: &str, why: &str) {
+        self.look_for(|d| d.shown(label));
         assert!(
             self.shown(label),
             "[{}] {label:?} is gone ({why}); shown: {:?}",
@@ -361,21 +519,37 @@ impl Drive {
     /// 文言 label の部品のうち、文言 anchor の部品（パネルの札など）より下で一番近いものを押す（同じ名前のボタンが
     /// パネルごとにあるとき）
     fn press_near(&mut self, label: &str, anchor: &str) {
-        let a = self.find(anchor, None);
-        let r = self.target(
-            &format!("{label:?} near {anchor:?}"),
-            named(label, None),
-            |v| {
-                (0..v.len())
-                    .filter(|&i| v[i].center().y > a.top())
-                    .min_by(|&x, &y| {
-                        v[x].center()
-                            .distance(a.center())
-                            .total_cmp(&v[y].center().distance(a.center()))
-                    })
-            },
-        );
-        self.click_at(r.center());
+        let mut a = self.find(anchor, None);
+        loop {
+            let r = self.target(
+                &format!("{label:?} near {anchor:?}"),
+                named(label, None),
+                |v| {
+                    (0..v.len())
+                        .filter(|&i| v[i].center().y > a.top())
+                        .min_by(|&x, &y| {
+                            // 同じ行の右端のボタンを、下の行の近くのボタンより先に。同じ行に札が並んでいれば、札の
+                            // 右のもの（左は隣の札のボタン）を先に
+                            let d = |i: usize| {
+                                let d = v[i].center() - a.center();
+                                let left = if d.x < 0.0 && d.y.abs() < 8.0 {
+                                    4.0
+                                } else {
+                                    1.0
+                                };
+                                left * d.x.abs() + 8.0 * d.y.abs()
+                            };
+                            d(x).total_cmp(&d(y))
+                        })
+                },
+            );
+            // 押す部品へ送って札が動いたら、動いた先で選び直す
+            let v = self.rects(&named(anchor, None));
+            match v.first() {
+                Some(&now) if now != a => a = now,
+                _ => return self.click_at(r.center()),
+            }
+        }
     }
 
     /// 解析のパネルを足す（Panels → Add analysis → + 名前）
@@ -459,6 +633,17 @@ impl Drive {
 
 /// 試験の画面の大きさ（持ち主の画面: 4K・175 % を最大化した論理の大きさ）
 pub(super) const SIZE: egui::Vec2 = egui::vec2(2194.0, 1234.0);
+
+/// 筋書きを始める画面の大きさ。環境変数 `LB_FLOW_SIZE`（`1366x768` の形、論理ピクセル）で小さい画面でも回せる。大きさを
+/// 自分で決める筋書き（`small_screen` など）は替わらない
+fn start_size() -> egui::Vec2 {
+    let Ok(t) = std::env::var("LB_FLOW_SIZE") else {
+        return SIZE;
+    };
+    let (w, h) = t.split_once('x').expect("LB_FLOW_SIZE: WxH");
+    let n = |x: &str| x.parse::<f32>().expect("LB_FLOW_SIZE: WxH");
+    egui::vec2(n(w), n(h))
+}
 
 /// 部品を選ぶ条件（文言・役割）
 type Match = std::rc::Rc<dyn Fn(&str, egui::accesskit::Role) -> bool>;

@@ -8,7 +8,8 @@ const MARK: &str = "Show the notices";
 
 impl Drive {
     /// 一覧の行の名前（「Error: 種類: 文」「Notice: 種類: 文」）
-    fn rows(&self) -> Vec<String> {
+    fn rows(&mut self) -> Vec<String> {
+        self.go_to(crate::layout::Area::Table);
         let row = |l: &str| l.starts_with("Error: ") || l.starts_with("Notice: ");
         let q = by().predicate(move |n| n.label().is_some_and(|l| row(&l)));
         let all = self.h.query_all(q);

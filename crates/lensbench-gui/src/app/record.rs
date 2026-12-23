@@ -132,6 +132,8 @@ impl Rec {
             | Msg::ShowTimings(_)
             | Msg::SurfaceSettings
             | Msg::Pick(_)
+            | Msg::Select(_)
+            | Msg::Properties
             | Msg::CyclePanes(_)
             | Msg::InMain(..)
             | Msg::PaletteIn(_)

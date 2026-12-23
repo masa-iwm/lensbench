@@ -90,6 +90,7 @@ const USES: &[(&str, &str)] = &[
     ("lensbench_core::history::History", "型"),
     ("lensbench_core::error::code", "型"),
     ("lensbench_core::Error", "型"),
+    ("lensbench_core::Result", "型"),
     ("lensbench_core::edit::surf_type_parse", "決まり"),
     ("lensbench_core::solves::", "決まり"),
     ("lensbench_core::freeform::is_freeform", "決まり"),

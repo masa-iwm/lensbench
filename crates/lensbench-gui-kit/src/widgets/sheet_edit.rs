@@ -119,6 +119,7 @@ pub(super) fn ghost_ui(
 /// 書き換え中のセル（入力欄。候補のある欄は下に一覧）
 pub(super) fn edit_ui(ui: &mut Ui, st: &mut SheetState, name: &str, cell: &Cell, out: &mut Out) {
     let Some(e) = st.edit.as_mut() else { return };
+    out.edit_drawn = true;
     let (r, c) = (e.row, e.col);
     let first = !e.started;
     let (resp, keys) = crate::widgets::cell::input(
@@ -134,6 +135,7 @@ pub(super) fn edit_ui(ui: &mut Ui, st: &mut SheetState, name: &str, cell: &Cell,
         e.error = None;
     }
     let Kind::List { items, free } = &cell.kind else {
+        e.leave.drawn(&resp, e.text.clone());
         if keys.esc {
             out.cancel = true;
         } else if let Some(mv) = keys.nav(true) {
@@ -221,6 +223,8 @@ pub(super) fn edit_ui(ui: &mut Ui, st: &mut SheetState, name: &str, cell: &Cell,
             e.text.clone()
         }
     };
+    let leave = choose(e);
+    e.leave.drawn(&resp, leave);
     if keys.esc {
         out.cancel = true;
     } else if let Some(k) = res.clicked {

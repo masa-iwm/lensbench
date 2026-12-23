@@ -659,7 +659,7 @@ impl Core {
                 self.msgs.push(Msg::SystemSettings);
             }
             Some(Act::Pick(p @ (Pick::Beam(_) | Pick::Source(_) | Pick::Finish(_)))) => {
-                self.msgs.push(Msg::Pick(p))
+                self.msgs.push(Msg::Select(p))
             }
             Some(Act::Pick(p)) => self.choose(p),
             Some(Act::Mech(m)) => self.choose_mech(&m),

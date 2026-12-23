@@ -13,6 +13,7 @@ impl Drive {
             .iter()
             .position(|x| x == id)
             .unwrap_or_else(|| panic!("[{}] {id} is not on the path: {ids:?}", self.flow));
+        self.go_to(crate::layout::Area::Figure);
         let p = self
             .app()
             .c

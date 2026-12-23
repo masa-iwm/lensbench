@@ -190,7 +190,18 @@ fn flow_type_after_clicking_another_table() {
     };
     // 右の列は表の幅で切れているので、見えている左の端を押す
     let press = |d: &mut Drive, l: &str| {
-        let r = d.find(l, None);
+        let mut r = d.find(l, None);
+        // 割った表の右に隠れた列は、横に送って出す
+        if l.contains('▶') {
+            let right = d.find("Open Tables in a separate window", None).right();
+            if r.right() > right {
+                d.wheel(
+                    egui::pos2(right - 60.0, r.center().y),
+                    egui::vec2(right - r.right() - 40.0, 0.0),
+                );
+                r = d.find(l, None);
+            }
+        }
         d.click_at(r.left_center() + egui::vec2(12.0, 0.0));
     };
     for (i, a) in cells.iter().enumerate() {
@@ -238,6 +249,7 @@ fn flow_lens_data_column_width() {
         "column width",
         open("examples/projects/P5_triplet_blocks.json"),
     );
+    d.go_to(crate::layout::Area::Table);
     let cell = |d: &Drive| d.h.get_by_label("Surface 1 Radius").rect();
     let widths = |d: &Drive| d.app().c.s.lens_table.widths.clone();
     assert!(widths(&d).is_empty());
@@ -599,6 +611,9 @@ fn flow_catalog_list_keys() {
             ..Default::default()
         })
         .collect();
+    // 部品の一覧は最初に出したときに読まれるので、出してから差し替える
+    d.go_to(crate::layout::Area::Structure);
+    d.settle();
     d.h.state_mut().c.browser.set_lenses(rows);
     d.settle();
     let sel = |d: &Drive| d.app().c.browser.parts.sel;
@@ -784,7 +799,7 @@ fn flow_lens_data_blocks() {
         .clone();
     let (first, last) = (surfs[0], surfs[surfs.len() - 1]);
     let radius = format!("Surface {first} Radius");
-    assert!(d.shown(&radius));
+    d.expect(&radius, "all surfaces");
     d.press_role("Blocks", egui::accesskit::Role::Button);
     assert!(!d.shown(&radius), "the block is not folded");
     d.press(&format!("▶ {id}"));
@@ -929,12 +944,7 @@ fn flow_type_with_ime_from_the_first_character() {
     // 「行を足す」の行（視野・波長）でも同じ
     for (section, text) in [("Fields", "１３"), ("Wavelengths", "０．６")] {
         d.press(&format!("Go to {section}"));
-        // 節の見出しより下の、一番上の行
-        let head = d.find(section, None).bottom();
-        let mut news = d.rects(&named("New row", None));
-        news.retain(|r| r.top() > head);
-        news.sort_by(|a, b| a.top().total_cmp(&b.top()));
-        d.click_at(news[0].center());
+        d.press_near("New row", section);
         d.settle();
         d.h.event(egui::Event::Ime(Commit(text.into())));
         for _ in 0..3 {
@@ -1056,7 +1066,11 @@ fn flow_type_then_click_away_at_once() {
             d.press("Go to Fields");
         }
         let cross = field && !away.starts_with("Row");
-        let away_at = d.find(away, None).center();
+        if cross {
+            // 欄と表が同じ画面に要る
+            d.side_by_side();
+        }
+        d.find(away, None);
         for ev in [
             Event::Text("12.5".into()),
             Event::Ime(ImeEvent::Commit("１２．５".into())),
@@ -1069,6 +1083,8 @@ fn flow_type_then_click_away_at_once() {
                     d.press("Go to Fields");
                 }
                 d.press(cell);
+                // 押したセルを見せるために送ることがあるので、外の位置はその後に見る
+                let away_at = d.rects(&named(away, None))[0].center();
                 d.h.input_mut().events.push(ev.clone());
                 for _ in 0..wait {
                     d.h.step();

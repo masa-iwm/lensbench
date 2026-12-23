@@ -184,7 +184,10 @@ fn flow_run_settings_and_tables() {
     d.expect("Add a tolerance", "no tolerances table");
     d.press("Table: Variables");
     assert!(!shown(&d, "Add a tolerance"));
-    d.choose("Run type", 1, "Optimize");
+    // 1 区画ずつの画面では、種類の一覧は表の頭の 1 つだけが出ている
+    d.go_to(crate::layout::Area::Table);
+    let nth = d.rects(&named("Run type", None)).len() - 1;
+    d.choose("Run type", nth, "Optimize");
     assert_eq!(d.app().c.d.p.run_kind, RunKind::Optimize);
     d.expect("7.t, lens2.tx, …", "the table was changed");
     // 欄の誤り

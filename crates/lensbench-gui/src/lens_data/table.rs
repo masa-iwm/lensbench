@@ -138,6 +138,8 @@ struct Out {
     /// Ctrl+Enter で決めた: 選んだ行全部に
     fill: bool,
     clicked_any: bool,
+    /// 書き換え中のセルを描いた
+    edit_drawn: bool,
     cur_pos: Option<egui::Pos2>,
     /// 横に見える所へスクロールする今のセル（表の中の縦のスクロールは横の行き先を捨てるので、外の横のスクロールで）
     hscroll_to: Option<egui::Rect>,
@@ -299,6 +301,13 @@ pub(crate) fn ui(ui: &mut Ui, st: &mut LensData, pf: &mut LensTable, c: &Ctx) ->
     }
     kbd_menu(ui, st, c, &v, &mut out);
     surfaces(st, c, &v, &mut out);
+    // 書き換え中の行が見える所の外へ送られた: 行は描かれずフォーカスが消えるので、外を押したときと同じに決める
+    if !out.edit_drawn && out.commit.is_none() {
+        if let Some(e) = st.edit.as_mut().filter(|e| e.error.is_none()) {
+            let t = e.leave.take(ui, &e.text, e.select_all);
+            out.commit = t.map(|t| (e.j, e.col, t));
+        }
+    }
     csv(st, c, &v, &mut out, bar.csv);
     apply(ui, st, c, &v, &mut out);
     // 右の設定の面の詳細が、選んだ行全部に当てるのに使う

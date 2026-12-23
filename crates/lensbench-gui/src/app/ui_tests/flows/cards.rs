@@ -51,6 +51,8 @@ impl Drive {
 #[test]
 fn flow_board_arrange_cards() {
     let mut d = Drive::new("board cards", open(A0));
+    // 1 区画ずつの画面では、題を押すと設定の区画に替わる（広げるのは「…」から）
+    d.side_by_side();
     assert_eq!(d.cards(), ["spot", "mtf", "wavefront"]);
     let spot = d.card_id("spot");
     d.press_near("More actions", "Spot");
@@ -69,10 +71,11 @@ fn flow_board_arrange_cards() {
     assert_eq!(d.app().c.d.p.board_ui.big, None);
     d.expect("Wavefront Map", "the other cards are back");
     // 題をつまんで、すぐ上のカードの上半分で離す
-    let from = d.find("Spot", None).center();
-    let to = d.rects(&named("Diffraction MTF", None))[0].center();
+    d.find("Diffraction MTF", None);
+    let [from, to] = ["Spot", "Diffraction MTF"].map(|t| d.rects(&named(t, None))[0].center());
     d.drag(from, to);
     assert_eq!(d.cards(), ["spot", "mtf", "wavefront"], "[drag]");
+    d.find("Diffraction MTF", None);
     d.press("Close Diffraction MTF");
     assert_eq!(d.cards(), ["spot", "wavefront"]);
     let ses = ron::to_string(&d.app().c.doc_session()).expect("session");
@@ -123,6 +126,7 @@ fn flow_board_card_settings() {
         egui::accesskit::Role::CheckBox,
     );
     assert_eq!(d.card(spot).pin, Some(Conds::default()));
+    d.go_to(crate::layout::Area::Settings);
     assert_eq!(
         combos(&d).len(),
         before + 1,
@@ -224,12 +228,21 @@ fn flow_board_card_head() {
     d.h.state_mut().c.msgs.push(Msg::Add(Kind::Analysis(cfg)));
     d.settle();
     d.press("Cardinal points");
-    let t = d.texts();
+    d.go_to(crate::layout::Area::Results);
+    let at = d.find("Cardinal points", None).center() + egui::vec2(0.0, 100.0);
     for want in [
         "Effective focal length [mm]",
-        "Focal point [mm]",
         "Object side",
+        "Focal point [mm]",
     ] {
+        // 低い画面では、ボードとカードの中の表を送る
+        for _ in 0..4 {
+            if d.texts().iter().any(|x| x == want) {
+                break;
+            }
+            d.wheel(at, egui::vec2(0.0, -200.0));
+        }
+        let t = d.texts();
         assert!(t.iter().any(|x| x == want), "no {want}: {t:?}");
     }
 }
@@ -296,6 +309,7 @@ fn flow_board_baseline_before() {
         d.settle();
         std::thread::sleep(Duration::from_millis(20));
     }
+    d.go_to(crate::layout::Area::Results);
     // RMS の横の、変える前との差
     let rms = |t: &String| t.starts_with("RMS ");
     let hint = |d: &Drive| {
@@ -349,6 +363,8 @@ fn flow_board_compare() {
 #[test]
 fn flow_board_settings_in_a_window() {
     let mut d = Drive::new("card settings window", open(A0));
+    // 試験の別の窓は本体の中に出るので、狭い画面ではカードにかぶる
+    d.wide();
     let spot = d.card_id("spot");
     let set = d
         .app()

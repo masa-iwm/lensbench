@@ -256,6 +256,7 @@ pub(super) fn key_msgs(ctx: &egui::Context) -> Vec<Msg> {
         (Modifiers::SHIFT, Key::F6, Msg::NextArea(true)),
         (Modifiers::NONE, Key::F6, Msg::NextArea(false)),
         (Modifiers::NONE, Key::F8, Msg::NextView),
+        (Modifiers::ALT, Key::Enter, Msg::Properties),
         (Modifiers::COMMAND, Key::R, Msg::Reload),
         (Modifiers::NONE, Key::F1, Msg::ToggleHelp),
         (

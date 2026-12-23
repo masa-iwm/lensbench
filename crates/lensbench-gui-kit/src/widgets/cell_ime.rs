@@ -216,6 +216,20 @@ pub(super) fn unread(text: &mut String, evs: &[Event]) {
     }
 }
 
+/// 書き換え中の欄が描かれなかったフレーム: 欄がまだ受けていない字・キーを取り出す（渡すのを待つものと、このフレームに
+/// 届いたもの）。typed は欄がもう字を受けているか（変換の途中の字は中身に入っているので、続きの変換は足さない）
+pub(super) fn missed(ui: &Ui, typed: bool) -> Vec<Event> {
+    let mut evs = with(ui, |k| std::mem::take(&mut k.waiting));
+    ui.input(|i| {
+        let now = i.events.iter().filter(|e| for_editor(e));
+        evs.extend(
+            now.filter(|e| !(typed && matches!(e, Event::Ime(_))))
+                .cloned(),
+        );
+    });
+    evs
+}
+
 /// 数の欄に打った全角の数字・英字・記号を半角に（IME を ON にしたまま打った数）
 pub fn half_width(s: &str) -> String {
     let half = |c: char| match c {

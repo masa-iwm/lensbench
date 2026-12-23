@@ -250,6 +250,8 @@ struct Edit {
     query: Option<String>,
     /// 前のフレームの文字の数（増えたときだけ補う）
     prev_n: usize,
+    /// 欄のフォーカスが外れたら決める文字（描いたフレームごとに置く。行が送られて描かれなくなったら、これで決める）
+    leave: super::cell::Leave,
 }
 
 /// ドラッグで数を変えている途中
@@ -419,6 +421,8 @@ struct Out {
     row_y: Option<(usize, f32)>,
     /// 今のセルの範囲（描いたとき）
     cur_rect: Option<egui::Rect>,
+    /// 書き換え中のセルを描いた
+    edit_drawn: bool,
     /// はみ出す文字（行の縞が後のセルで塗られるので、表を描いた後に描く）
     spill: Vec<(
         egui::Pos2,
@@ -491,6 +495,13 @@ pub fn show(
     // フォーカスは描く前に見る（Tab を押すと egui が描いている間に表の中のボタンへフォーカスを移す）
     let free = ui.memory(|mm| mm.focused().is_none());
     let inner = ui.scope(|ui| table(ui, id, st, sh, ghost.as_ref(), &mut out));
+    // 書き換え中の行が見える所の外へ送られた: 行は描かれずフォーカスが消えるので、外を押したときと同じに決める
+    if !out.edit_drawn && out.commit.is_none() {
+        if let Some(e) = st.edit.as_mut().filter(|e| e.error.is_none()) {
+            let t = e.leave.take(ui, &e.text, e.select_all);
+            out.commit = t.map(|t| (e.row, e.col, t));
+        }
+    }
     // セルの painter はセルで切られるので、層の painter で描く
     let lp = ui.ctx().layer_painter(ui.layer_id());
     for (pos, g, clip, color) in out.spill.drain(..) {
@@ -628,6 +639,12 @@ fn table(
         .show(ui, |ui| {
             ui.style_mut().interaction.selectable_labels = false;
             out.view = Some(ui.clip_rect());
+            // 列の幅は最初に描いたときのまま覚えられる。幅いっぱいの表は、置く所の幅が変わったら割り当て直す（ウィンドウを
+            // 広げて区画が細くなったとき、広いままの列が右へはみ出さない）
+            let (room, width) = (id.with("room"), ui.available_width());
+            let old = ui.data(|d| d.get_temp::<f32>(room));
+            let refit = sh.stretch() && old.is_some_and(|w| (w - width).abs() > 0.5);
+            ui.data_mut(|d| d.insert_temp(room, width));
             let mut tb = TableBuilder::new(ui)
                 .edge_margin(false)
                 .id_salt(id.with("t"))
@@ -646,6 +663,9 @@ fn table(
                 tb = tb.column(col.clip(true));
             }
             tb = tb.column(Column::exact(20.0));
+            if refit {
+                tb.reset();
+            }
             tb.header(ROW_H, |mut h| {
                 h.col(|ui| {
                     // 左上の # で表全体を選ぶ

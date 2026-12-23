@@ -52,6 +52,8 @@ pub(super) struct CardMenu {
     /// 開いている別の窓（番号と名前。タブとして足せる）
     pub(super) wins: std::rc::Rc<[(u64, String)]>,
     pub(super) act: Option<CardAct>,
+    /// 題の上にポインタがある（このフレームで離したときも）
+    pub(super) on_title: bool,
 }
 
 /// 引きずっているカード
@@ -206,10 +208,16 @@ pub(super) fn board_ui(ui: &mut Ui, areas: &mut Areas, viewer: &mut Viewer<'_>) 
                 if goto == Some(id) {
                     ui.scroll_to_rect(r, None);
                 }
-                if !ui.is_rect_visible(r) {
+                // （`is_rect_visible` は、描き直すと決まったフレームの残りも false になる。そこでカードを描かないと、その
+                // フレームに届いた押しが失われる）
+                if !ui.clip_rect().intersects(r) {
                     // 送った先のカードは描かない（読み上げと試験が探して送れるように名前だけ置く）
-                    ui.interact(r, egui::Id::unique(("card-off", id)), egui::Sense::hover())
-                        .accessible_name(title);
+                    // `accessible_name` だけでは位置が付かず、そこまで送れない
+                    let off = egui::Id::unique(("card-off", id));
+                    ui.interact(r, off, egui::Sense::hover())
+                        .widget_info(move || {
+                            egui::WidgetInfo::labeled(egui::Role::Group, true, title.clone())
+                        });
                     continue;
                 }
                 let mut menu = CardMenu {
@@ -218,6 +226,7 @@ pub(super) fn board_ui(ui: &mut Ui, areas: &mut Areas, viewer: &mut Viewer<'_>) 
                     big: big.is_some(),
                     wins: wins.clone(),
                     act: None,
+                    on_title: false,
                 };
                 match &mut pane.kind {
                     Kind::Analysis(cfg) => {
@@ -226,6 +235,8 @@ pub(super) fn board_ui(ui: &mut Ui, areas: &mut Areas, viewer: &mut Viewer<'_>) 
                     Kind::Run(k) => run_card(ui, r, (id, &title), *k, &mut menu, viewer),
                     _ => {}
                 }
+                // 題では送らない（1 回目の押しで動くと、ダブルクリックの 2 回目が題から外れる）
+                let on_title = menu.on_title;
                 act = act
                     .or(menu.act)
                     .or_else(|| drop_on(ui, r, id, room.width()));
@@ -234,6 +245,7 @@ pub(super) fn board_ui(ui: &mut Ui, areas: &mut Areas, viewer: &mut Viewer<'_>) 
                 let whole = view.contains(r.top()) && view.contains(r.bottom());
                 if big.is_none()
                     && !whole
+                    && !on_title
                     && r.height() <= view.span()
                     && ui.input(|i| i.pointer.any_released())
                     && ui.rect_contains_pointer(r)
@@ -351,6 +363,7 @@ fn card_title(
         .on_hover_cursor(egui::CursorIcon::Grab)
         .on_hover_text(tip)
         .accessible_name(title);
+    menu.on_title = ui.rect_contains_pointer(t.rect);
     if t.is_pointer_button_down_on() {
         // 本体の窓の外で離したら別の窓に出す
         viewer.dragging = Some(id);

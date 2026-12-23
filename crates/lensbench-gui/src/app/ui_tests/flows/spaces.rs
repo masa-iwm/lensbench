@@ -106,6 +106,7 @@ fn flow_workspaces_have_their_own_cards() {
 #[test]
 fn flow_workspace_keys() {
     let mut d = Drive::new("workspace keys", open(P5));
+    d.side_by_side();
     d.hit(egui::Key::F11);
     assert_eq!(d.app().areas_ui.zoomed, Some(Area::Figure));
     d.hit(egui::Key::Escape);

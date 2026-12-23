@@ -106,6 +106,15 @@ impl Area {
         }
     }
 
+    /// 決めていないときの大きさの下限（論理ピクセル）。表は、低い窓（1366×768 など）でも割合のままにせず、見出しと数行が
+    /// 入る高さに
+    fn default_min(self) -> f32 {
+        match self {
+            Area::Table => 236.0,
+            _ => 0.0,
+        }
+    }
+
     /// 最小の大きさ（論理ピクセル。結果のカードは 320 より細くしない）
     pub fn min(self) -> f32 {
         match self {
@@ -350,7 +359,7 @@ impl Frame {
         self.size
             .get(&a)
             .copied()
-            .unwrap_or(a.default_frac() * len)
+            .unwrap_or((a.default_frac() * len).max(a.default_min()))
             .max(a.min())
     }
 

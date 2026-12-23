@@ -353,6 +353,7 @@ fn flow_mech_holds_several() {
     std::fs::write(&file, v.to_string()).unwrap();
     let mut d = Drive::new("held elements", open(&file.display().to_string()));
     d.pick_first_part();
+    d.go_to(crate::layout::Area::Settings);
     let holds = |d: &Drive| d.app().c.d.doc.truth_ref().mechanics[0].holds.clone();
     let shown = |d: &Drive| {
         let n = d.h.get_by_label("Holds");

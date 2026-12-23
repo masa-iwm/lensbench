@@ -229,6 +229,7 @@ fn fold_cell(
 
 /// 書き換え中のセル（入力欄。種類・ガラスは入力できるドロップダウン）
 fn edit_cell(ui: &mut Ui, e: &mut Editing, c: &Ctx, out: &mut Out, j: usize, col: Col) {
+    out.edit_drawn = true;
     let r = &c.rows[j];
     // Tab で欄の外へフォーカスを移さない（Tab・↑↓ は決めて隣のセルへ。種類・ガラスの ↑↓ は候補を選ぶ）
     let (resp, keys) = lensbench_gui_kit::widgets::cell::input(
@@ -247,6 +248,7 @@ fn edit_cell(ui: &mut Ui, e: &mut Editing, c: &Ctx, out: &mut Out, j: usize, col
     // Ctrl+Enter: 選んだ行全部に（[`Out::fill`]）
     let fill_key = ui.input(|i| i.modifiers.command);
     let mv = keys.nav(!col.has_list());
+    e.leave.drawn(&resp, e.text.clone());
     if col.has_list() {
         // 種類・ガラス・膜: 入力できるドロップダウン。開いたときは全部の候補から今の値を選び、
         // 打ち始めたら絞る（↑↓ で選び Enter、クリックでも）
@@ -345,6 +347,12 @@ fn edit_cell(ui: &mut Ui, e: &mut Editing, c: &Ctx, out: &mut Out, j: usize, col
                     && !e.text.trim().is_empty()
                     && x.to_uppercase().starts_with(&e.text.trim().to_uppercase()))
         });
+        // 打って絞った・↑↓ で選んだときだけ候補を当てる
+        let leave = match &pick {
+            Some(p) if e.filtered || e.moved => p.clone(),
+            _ => e.text.clone(),
+        };
+        e.leave.drawn(&resp, leave.clone());
         if esc {
             out.cancel = true;
         } else if let Some(t) = chosen {
@@ -354,15 +362,7 @@ fn edit_cell(ui: &mut Ui, e: &mut Editing, c: &Ctx, out: &mut Out, j: usize, col
             out.after = mv;
             out.fill = enter_k && fill_key;
         } else if resp.lost_focus() && !hover && !e.list_hover {
-            out.commit = Some((
-                j,
-                col,
-                if e.filtered || e.moved {
-                    pick.unwrap_or(e.text.clone())
-                } else {
-                    e.text.clone()
-                },
-            ));
+            out.commit = Some((j, col, leave));
         }
         e.list_hover = hover;
     } else if esc {

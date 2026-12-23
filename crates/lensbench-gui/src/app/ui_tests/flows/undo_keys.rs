@@ -564,6 +564,32 @@ fn flow_steps_newer_than_the_build_stay() {
     }
 }
 
+/// serve の段を戻す返事を待つ間に押したやり直しは、その段だけをやり直す（先にある手元の段へ進まない）
+#[test]
+fn flow_redo_while_the_undo_is_answered_redoes_the_same_step() {
+    let mut d = Drive::quiet(
+        "redo during undo",
+        open("examples/projects/P20_mach_zehnder.json"),
+    );
+    // serve の段が 1 つ、その先に手元のやり直す段（読み込みが誤りになる編集）が 2 つ
+    d.shift("M1", 0.1);
+    let one = d.doc();
+    for _ in 0..2 {
+        d.double("M1");
+        d.settle();
+    }
+    d.command(egui::Key::Z);
+    d.command(egui::Key::Z);
+    assert!(d.doc() == one);
+    for _ in 0..5 {
+        d.ask_undo(true);
+        d.h.state_mut().c.undo(false, 1);
+        assert_eq!(d.app().c.d.pending_undo, Some((false, 1)));
+        d.settle();
+        assert!(d.doc() == one, "the redo went past the undone step");
+    }
+}
+
 /// 待つ間に続けて押した Ctrl+Z が層を越えても、その後の編集は残り、その前の段だけが戻る
 #[test]
 fn flow_edit_after_undos_across_layers_is_kept() {
@@ -770,7 +796,7 @@ fn flow_undo_buttons_and_history_drawer() {
     d.press_where("the last step in the menu", t);
     assert_eq!(d.ids().len(), two.len() + 1);
     // 題の帯（文書のタブの行より上）にファイルの名前は無い
-    let top = d.find("Help", None).bottom();
+    let top = d.find("Undo", None).bottom();
     let names = d.h.query_all_by_label_contains("P5_triplet_blocks");
     for r in names.filter_map(|n| rect_of(&n)) {
         assert!(r.top() >= top, "{r:?}");

@@ -204,7 +204,7 @@ impl Fwd {
             },
             Msg::Folders | Msg::Catalog(catalog::Action::Settings) => Fwd::Folders,
             Msg::SystemSettings => Fwd::SystemSettings,
-            Msg::Pick(p) => Fwd::Pick { pick: p.clone() },
+            Msg::Pick(p) | Msg::Select(p) => Fwd::Pick { pick: p.clone() },
             Msg::Run(a) if !local(m) => Fwd::Run { act: a.clone() },
             _ => return None,
         })

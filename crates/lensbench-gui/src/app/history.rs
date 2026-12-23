@@ -1268,11 +1268,15 @@ impl Core {
         if !moved && edits.is_empty() {
             return;
         }
+        // 続けて押したやり直しが serve の段なら、戻した文書を組み終えてから（組む前は serve のやり直す段を数えず、その先の
+        // 手元の段を先に当ててしまう）
+        let redo = matches!(self.d.pending_undo, Some((false, _)));
+        let build_first = redo && edits.is_empty() && !self.d.serve_hist.list(false).is_empty();
         let fits = edits.is_empty() || self.replay_later(edits);
         if fits && moved {
             self.info(tr(if back { "Undone" } else { "Redone" }));
         }
-        if self.d.pending_undo.is_some() {
+        if self.d.pending_undo.is_some() && !build_first {
             // 続けて押した残りを先に（組むと、当て直した編集が serve の段になり、残りがそれを戻す）
             self.send_undo();
             if self.s.auto_build || self.d.pending_undo.is_some() {

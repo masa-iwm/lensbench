@@ -79,6 +79,39 @@ pub fn show_error(ui: &Ui, resp: &Response, why: &str) {
         });
 }
 
+/// 書き換え中の行が見える所の外へ送られたときに決める字。行は描かれず、欄はフォーカスを失ったことに気づけない
+#[derive(Debug, Clone, Default)]
+pub struct Leave {
+    /// 欄のフォーカスが外れたら決める字（最後に描いたとき）
+    text: Option<String>,
+    /// 欄が字を受けた
+    typed: bool,
+}
+
+impl Leave {
+    /// 欄を描いた後に毎フレーム呼ぶ。text はフォーカスが外れたら決める字
+    pub fn drawn(&mut self, resp: &Response, text: String) {
+        self.typed |= resp.changed();
+        self.text = Some(text);
+    }
+
+    /// 欄が描かれなかった: 決める字。まだ欄に届いていない字は raw（欄の中身）に足す。開いた直後の空の欄は決めない
+    pub fn take(&mut self, ui: &Ui, raw: &str, select_all: bool) -> Option<String> {
+        let text = self.text.take()?;
+        // 全部を選んで開いた欄は、最初の字で中身が替わる
+        let mut now = match select_all && !self.typed {
+            true => String::new(),
+            false => raw.to_string(),
+        };
+        let before = now.clone();
+        super::cell_ime::unread(&mut now, &super::cell_ime::missed(ui, self.typed));
+        if now != before {
+            return Some(now);
+        }
+        (self.typed || select_all).then_some(text)
+    }
+}
+
 /// 表のセルの入力欄（セルの幅いっぱい、right なら右寄せ）。started は開いた後の最初のフレームを済ませたか、
 /// error は前に決められなかった理由。name は読み上げの名前（列の見出し）。キーは欄を描く前に読む
 pub fn input(
