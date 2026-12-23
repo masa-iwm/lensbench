@@ -65,7 +65,7 @@ const server = http.createServer((req, res) => {
     h["Cross-Origin-Opener-Policy"] = "same-origin";
     h["Cross-Origin-Embedder-Policy"] = "require-corp";
   }
-  if (held && /\/(worker|mt)\/.*\.wasm$/.test(pathname)) {
+  if (held && /\/(worker|mt)\/.*\.wasm(\.gz)?$/.test(pathname)) {
     held.push(() => {
       const b = fs.readFileSync(f);
       res.writeHead(200, { ...h, "Content-Length": b.length });
@@ -363,8 +363,11 @@ if (iso[1] === "worker.js?mt") {
   await grid(5);
   await send({ op: "run", act: { start: "nsc" } });
   await until("実行がカードの後ろで待つ", s => s.nsc.state === "running" && card(s)?.inflight);
-  for (let i = 0; i < 20; i++) {
-    await page.mouse.move(320 + i, 400);
+  // 約 1 秒見る。回数で決めると、描くのが遅い機械（別の窓をいくつも開いた後の 1 フレームが約 1 秒）で、見ているうちに
+  // カードが終わる
+  const seen = Date.now();
+  for (let i = 0; Date.now() - seen < 1000; i++) {
+    await page.mouse.move(320 + (i % 20), 400);
     const s = await state();
     if (card(s)?.inflight && s.nsc.progress) errors.push(`カードの進みが実行の進みに出た（${JSON.stringify(s.nsc)}）`);
     await page.waitForTimeout(50);

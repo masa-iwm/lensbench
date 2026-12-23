@@ -17,22 +17,34 @@ async function twice(f) {
   }
 }
 
-async function start(url) {
-  lb = await import(url);
-  await lb.default();
+// 計算の wasm を gzip で置く版（Cloudflare Pages は 1 ファイル 25 MiB まで）は、組むときにこの印を true に書き換える
+// （画面の wasm の index.html と同じ）。そのときは lensbench_web_bg.wasm.gz をほどいて読む
+const WASM_GZ = false;
+
+async function unzipped(url) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
+  return new Response(r.body.pipeThrough(new DecompressionStream("gzip")), { headers: { "Content-Type": "application/wasm" } });
+}
+
+// dir は worker.js から見たフォルダ
+async function start(dir) {
+  lb = await import(`${dir}/lensbench_web.js`);
+  const gz = new URL(`${dir}/lensbench_web_bg.wasm.gz`, import.meta.url);
+  await lb.default(WASM_GZ ? { module_or_path: unzipped(gz) } : undefined);
 }
 
 async function load() {
   if (mt) {
     try {
-      await twice(() => start("./mt/lensbench_web.js"));
+      await twice(() => start("./mt"));
       return;
     } catch (e) {
       console.warn("スレッドありの版を読めないので 1 スレッドで回す", e);
       mt = false;
     }
   }
-  await twice(() => start("./worker/lensbench_web.js"));
+  await twice(() => start("./worker"));
 }
 
 // メッセージは来た順に 1 つずつ（スレッドを作り終えてから次へ）
