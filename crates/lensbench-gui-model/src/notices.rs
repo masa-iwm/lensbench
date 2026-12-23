@@ -1,0 +1,188 @@
+//! 注意の一覧（開いている文書の誤りと注意）の行。文書から分かる注意は serve の `notices` の答え
+//! （[`lensbench_project::notices`]）、ほかは画面の側だけが知っているもの（最後の操作の誤り・計算できなかったカード・
+//! モデルガラスでの代用・同梱のカタログのガラス・計算したケラレ）で、同じ形の行にそろえる
+
+use lensbench_gui_base::i18n::{n_, tr, trf};
+use lensbench_project::notices::{Notice, Target};
+use serde_json::Value;
+
+/// 行が指す物
+#[derive(Debug, Clone, PartialEq)]
+pub enum At {
+    Doc(Target),
+    /// ボードのカード
+    Card(u64),
+}
+
+/// 一覧の 1 行（文は訳した後）
+pub struct Row {
+    pub error: bool,
+    /// 種類の名前（tr の鍵）
+    pub kind: &'static str,
+    pub text: String,
+    pub at: Option<At>,
+}
+
+/// serve の注意の種類の名前（tr の鍵）
+fn kind_label(kind: &str) -> &'static str {
+    match kind {
+        "fit" => n_("Fitted values"),
+        "catalog" => n_("Catalog"),
+        "nominal_spectrum" => n_("Light source"),
+        "no_qe" => n_("Detector"),
+        "mech" => n_("Mechanics"),
+        "load" => n_("Reading the file"),
+        _ => n_("Notices"),
+    }
+}
+
+/// 光線を切っている部品
+#[derive(Debug, PartialEq)]
+pub struct Clip<'a> {
+    pub name: &'a str,
+    /// 文書の部品の名前（折る部品の出る側・裏の脚は、その本体）
+    pub part: &'a str,
+    /// いちばん多く切る視野・波長での割合 [%]
+    pub pct: f64,
+}
+
+/// `mech-check` の結果 v で光線を切っている部品
+pub fn clipping(v: &Value) -> Vec<Clip<'_>> {
+    let parts = v["parts"].as_array().into_iter().flatten();
+    let cut = |p: &'_ Value| p["first_max_pct"].as_f64().filter(|x| *x > 0.0);
+    parts
+        .filter_map(|p| {
+            let name = p["name"].as_str()?;
+            Some(Clip {
+                name,
+                part: p["part_of"].as_str().unwrap_or(name),
+                pct: cut(p)?,
+            })
+        })
+        .collect()
+}
+
+/// 一覧に並べる物（画面が、毎フレーム借りて作る）
+#[derive(Default)]
+pub struct Found<'a> {
+    /// 最後の操作の誤り
+    pub last_error: Option<&'a str>,
+    /// 計算できなかったカード（番号・解析・誤り）
+    pub cards: Vec<(u64, &'a str, &'a str)>,
+    /// serve の注意
+    pub doc: &'a [Notice],
+    /// 計算してあるケラレ
+    pub clipping: Vec<Clip<'a>>,
+    /// モデルガラスで代用したガラスの名前
+    pub model_glass: Option<&'a str>,
+    /// 同梱のカタログから取ったガラス
+    pub builtin: &'a [String],
+}
+
+impl Found<'_> {
+    /// 一覧の行（誤りが先）。`card` は解析の名前（サブコマンド → 画面の名前）
+    pub fn rows(&self, card: &dyn Fn(&str) -> String) -> Vec<Row> {
+        let mut out = Vec::new();
+        if let Some(t) = self.last_error {
+            out.push(Row {
+                error: true,
+                kind: n_("Last operation"),
+                text: t.to_string(),
+                at: None,
+            });
+        }
+        for (id, cmd, e) in &self.cards {
+            out.push(Row {
+                error: true,
+                kind: n_("Analysis"),
+                text: format!("{}: {}", card(cmd), lensbench_core::i18n::tr(e)),
+                at: Some(At::Card(*id)),
+            });
+        }
+        for n in self.doc {
+            out.push(Row {
+                error: n.error,
+                kind: kind_label(&n.kind),
+                text: lensbench_core::i18n::tr(&n.text),
+                at: n.target.clone().map(At::Doc),
+            });
+        }
+        for c in &self.clipping {
+            out.push(Row {
+                error: false,
+                kind: n_("Vignetting"),
+                text: trf(
+                    "{}: clips up to {} % of the rays of a field",
+                    &[&c.name, &format!("{:.1}", c.pct)],
+                ),
+                at: Some(At::Doc(Target::Mech(c.part.to_string()))),
+            });
+        }
+        if let Some(names) = self.model_glass {
+            out.push(Row {
+                error: false,
+                kind: n_("Glass"),
+                text: trf(
+                    "Computed with model glasses (nd, νd) in place of {}, which is not in the catalogs",
+                    &[&names],
+                ),
+                at: None,
+            });
+        }
+        if !self.builtin.is_empty() {
+            out.push(Row {
+                error: false,
+                kind: n_("Glass"),
+                text: builtin_text(self.builtin),
+                at: None,
+            });
+        }
+        out.sort_by_key(|r| !r.error);
+        out
+    }
+
+    /// 誤りの数と、注意の数（毎フレーム呼ぶので文を作らない）
+    pub fn counts(&self) -> (usize, usize) {
+        let bad = self.doc.iter().filter(|n| n.error).count();
+        let errors = bad + self.cards.len() + usize::from(self.last_error.is_some());
+        let notes = self.doc.len() - bad
+            + self.clipping.len()
+            + usize::from(self.model_glass.is_some())
+            + usize::from(!self.builtin.is_empty());
+        (errors, notes)
+    }
+}
+
+impl Row {
+    /// 誤りか注意か（訳した後）
+    pub fn level(&self) -> &'static str {
+        if self.error {
+            tr("Error")
+        } else {
+            tr("Notice")
+        }
+    }
+}
+
+/// 同梱のカタログから取ったガラスの知らせ
+pub fn builtin_text(names: &[String]) -> String {
+    trf(
+        "Glass {} came from the built-in catalog (dispersion, thermal expansion and density only; no internal transmittance). Add the maker catalogs in File > Catalog folders…",
+        &[&names.join(tr(", "))],
+    )
+}
+
+/// 誤りと注意の数の文
+pub fn counts_text(errors: usize, notes: usize) -> String {
+    trf("{} errors · {} notices", &[&errors, &notes])
+}
+
+/// 写す文: 見出しつきのタブ区切り（誤りか注意か・種類・文）
+pub fn copy_text(rows: &[Row]) -> String {
+    let mut t = [tr("Level"), tr("Type"), tr("Text")].join("\t");
+    for r in rows {
+        let text = r.text.replace(['\t', '\n', '\r'], " ");
+        t += &format!("\n{}\t{}\t{text}", r.level(), tr(r.kind));
+    }
+    t
+}

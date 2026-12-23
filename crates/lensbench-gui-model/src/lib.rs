@@ -4,13 +4,26 @@
 //! 文書を知らない決まり（表のセルの型・数の刻み・訳を引く口）は lensbench-gui-base、文書の書き換えは
 //! lensbench-docedit、描きと入力は lensbench-gui。
 //!
+//! - 上の帯のメニューとパレット（[`menu`]）、キーの一覧（[`keys`]）
+//! - メニューから開く物の一覧: 並びに足す物（[`add`]）・パネル（[`panel`]）・システムの設定の節（[`sections`]）・
+//!   図の表示面（[`plane`]）
+//! - 構造の木の物への操作（[`node`]）
+//! - 注意の一覧（[`notices`]）
 //! - レンズデータの表（[`lens_data`]）
 //! - 状態の表（[`state_table`]）
 //! - 右の設定の面の詳細（[`surf_fields`]）・機構部品（[`mech`]）
 //! - カタログの品（[`catalog`]）
 
+pub mod add;
 pub mod catalog;
+pub mod keys;
 pub mod lens_data;
 pub mod mech;
+pub mod menu;
+pub mod node;
+pub mod notices;
+pub mod panel;
+pub mod plane;
+pub mod sections;
 pub mod state_table;
 pub mod surf_fields;

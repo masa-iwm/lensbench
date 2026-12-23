@@ -1,10 +1,10 @@
-//! 上の帯: メニュー（中身は [`super::menu_items`]）・探す欄・計算・元に戻す
+//! 上の帯: メニュー（中身は [`lensbench_gui_model::menu`]）・探す欄・計算・元に戻す
 
 use super::history::UNDO_W;
-use super::menu_items::{Entry, Mark, Menu, Own, Row};
 use super::*;
 use lensbench_gui_base::frame::Tier;
 use lensbench_gui_kit::widgets::menu;
+use lensbench_gui_model::menu::{self as model, Entry, Mark, Menu, Own, Row};
 
 impl App {
     /// 携帯の幅の上の帯: メニュー・計算・元に戻す・やり直す・探すを 1 列にし、入らない分は横に送る。
@@ -117,7 +117,7 @@ impl App {
         }
     }
 
-    /// メニュー 8 つ。中身は開いている間だけ作る（[`super::menu_items`]）。1 区画ずつの幅の窓では「☰」の 1 つにまとめる
+    /// メニュー 8 つ。中身は開いている間だけ作る（[`lensbench_gui_model::menu`]）。1 区画ずつの幅の窓では「☰」の 1 つにまとめる
     fn menus_ui(&mut self, ctx: &egui::Context, ui: &mut Ui, cmd: &mut Option<Msg>) {
         if super::narrow::tier(ctx) == Tier::One {
             let r = menu::menu_button(ui, "☰", |ui| self.menu_list(ctx, ui, cmd));
@@ -132,7 +132,7 @@ impl App {
     fn menu_list(&mut self, ctx: &egui::Context, ui: &mut Ui, cmd: &mut Option<Msg>) {
         for m in Menu::ALL {
             menu::menu_button(ui, m.name(), |ui| {
-                let rows = self.menu_rows(m);
+                let rows = model::rows(self, m);
                 self.rows_ui(ctx, ui, rows, cmd);
             });
         }
@@ -159,7 +159,7 @@ impl App {
                         tip,
                         on,
                         mark,
-                        msg,
+                        cmd: act,
                         ..
                     } = *e;
                     let wrap = egui::TextWrapMode::Extend;
@@ -176,7 +176,7 @@ impl App {
                         if mark == Mark::None {
                             ui.close();
                         }
-                        *cmd = Some(msg);
+                        *cmd = Some(self.c.menu_msg(act));
                     }
                 }
             }
@@ -396,16 +396,4 @@ fn detach_label_web() {
         detach_label(false),
         "Move to separate window (another monitor)"
     );
-}
-
-/// 最近のファイルの欄の文字: 親のフォルダとファイルの名前（`A0\system.zmx`）。区切りは `/` と `\` のどちらでも
-/// （Windows のパスを別の OS で読んでも）、元の区切りのまま出す。上にまだフォルダがあれば前に `…`
-pub(crate) fn recent_label(f: &str) -> String {
-    let parts: Vec<&str> = f.split(['/', '\\']).filter(|x| !x.is_empty()).collect();
-    if parts.len() <= 2 {
-        return f.to_string();
-    }
-    let n = parts.len();
-    let sep = if f.contains('\\') { '\\' } else { '/' };
-    format!("…{sep}{}{sep}{}", parts[n - 2], parts[n - 1])
 }

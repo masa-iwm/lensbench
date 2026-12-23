@@ -1,0 +1,193 @@
+//! 構造の木の物（要素・光束・光源・機構部品・仕上げ）への操作の一覧と、木の行の名前・案内。木の右クリック・プロパティの
+//! 「…」・「編集」のメニュー・パレットが同じ一覧を使う。操作を当てるのは画面の側
+
+use lensbench_docedit::doc_view::DocView;
+use lensbench_docedit::elem_doc::can_reverse;
+use lensbench_docedit::fig_edit::duplicate_edits;
+use lensbench_docedit::selection::Selection;
+use lensbench_docedit::tree::{Node, Tree, What};
+use lensbench_gui_base::i18n::{tr, trf};
+use lensbench_project::Project;
+
+/// 物への操作
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NodeAct {
+    /// 面をレンズデータの表に出す
+    Surfaces,
+    Lock,
+    Reverse,
+    /// 同じ並びの前（-1）・後（1）の要素と入れ替える
+    Move(i32),
+    /// ユーザーカタログに保存する
+    Save,
+    /// カタログの品と差し替える（部品のパネルを出す）
+    Swap,
+    /// 写しを後ろに足す
+    Duplicate,
+    Remove,
+}
+
+/// 物への操作の一覧の 1 行
+#[derive(Clone, Debug, PartialEq)]
+pub struct NodeItem {
+    pub act: NodeAct,
+    pub label: &'static str,
+    /// 説明（無ければ空）
+    pub tip: &'static str,
+    pub on: bool,
+    /// 印（ロック）
+    pub check: Option<bool>,
+    /// 前に区切り
+    pub sep: bool,
+}
+
+impl NodeItem {
+    fn new(act: NodeAct, label: &'static str, on: bool) -> NodeItem {
+        NodeItem {
+            act,
+            label,
+            tip: "",
+            on,
+            check: None,
+            sep: false,
+        }
+    }
+
+    fn tip(self, tip: &'static str) -> NodeItem {
+        NodeItem { tip, ..self }
+    }
+
+    fn sep(self) -> NodeItem {
+        NodeItem { sep: true, ..self }
+    }
+}
+
+/// 画面にある操作だけを残す（落とした行の前の区切りは、次に残した行の前に移す）
+pub fn keep(items: Vec<NodeItem>, has: impl Fn(NodeAct) -> bool) -> Vec<NodeItem> {
+    let (mut out, mut sep) = (Vec::new(), false);
+    for i in items {
+        sep |= i.sep;
+        if has(i.act) {
+            out.push(NodeItem { sep, ..i });
+            sep = false;
+        }
+    }
+    out
+}
+
+/// 並びの要素に今できる操作
+struct ElementCan {
+    locked: bool,
+    reverse: bool,
+    earlier: bool,
+    later: bool,
+    swap: bool,
+    duplicate: bool,
+    remove: bool,
+}
+
+fn swap_item(on: bool) -> NodeItem {
+    let name = tr("Replace from the catalog…");
+    NodeItem::new(NodeAct::Swap, name, on).tip(tr(
+        "Shows the Parts panel: choose a part there and press Replace",
+    ))
+}
+
+/// 要素への操作の一覧（要素を選んでいなければ全部押せない）
+fn element_acts(can: Option<ElementCan>) -> Vec<NodeItem> {
+    let on = |f: fn(&ElementCan) -> bool| can.as_ref().is_some_and(f);
+    let mut lock = NodeItem::new(NodeAct::Lock, tr("Lock"), can.is_some()).sep();
+    lock.check = can.as_ref().map(|c| c.locked);
+    vec![
+        NodeItem::new(
+            NodeAct::Surfaces,
+            tr("Show the surfaces in the lens data"),
+            can.is_some(),
+        ),
+        lock,
+        NodeItem::new(NodeAct::Reverse, tr("Reverse"), on(|c| c.reverse)),
+        NodeItem::new(NodeAct::Move(-1), tr("Earlier"), on(|c| c.earlier)),
+        NodeItem::new(NodeAct::Move(1), tr("Later"), on(|c| c.later)),
+        NodeItem::new(NodeAct::Save, tr("Save to catalog…"), can.is_some())
+            .tip(tr(
+                "Save this element (or a range) as an item of a user catalog",
+            ))
+            .sep(),
+        swap_item(on(|c| c.swap)),
+        NodeItem::new(NodeAct::Duplicate, tr("Duplicate"), on(|c| c.duplicate)),
+        NodeItem::new(NodeAct::Remove, tr("Remove"), on(|c| c.remove)),
+    ]
+}
+
+/// 木の行 `n` の物への操作の一覧（操作の無い物は空）。`rows` は文書 `p` の今の経路の並び、`state` は今の状態
+pub fn acts(p: &Project, rows: &DocView, state: Option<&str>, n: &Node) -> Vec<NodeItem> {
+    match &n.what {
+        What::Element(id) => {
+            let Some(at) = rows.rows.iter().position(|r| r.id == *id) else {
+                return Vec::new();
+            };
+            let locked = rows.locked(at);
+            element_acts(Some(ElementCan {
+                locked,
+                reverse: !locked && can_reverse(p, state, id),
+                earlier: rows.can_swap(at, -1),
+                later: rows.can_swap(at, 1),
+                swap: rows.lens_like(at),
+                duplicate: duplicate_edits(p, rows, at).is_some(),
+                remove: !rows.fixed(at),
+            }))
+        }
+        What::Mech(_) => vec![
+            NodeItem::new(NodeAct::Reverse, tr("Reverse"), true),
+            swap_item(true),
+            NodeItem::new(NodeAct::Remove, tr("Remove"), true),
+        ],
+        What::Beam(_) | What::Source(_) | What::Finish(_) => {
+            vec![NodeItem::new(NodeAct::Remove, tr("Remove"), true)]
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// 物を選んでいないときの一覧: 要素の操作を押せない形で
+pub fn no_acts() -> Vec<NodeItem> {
+    element_acts(None)
+}
+
+/// 操作の欄（右クリック・Shift+F10）のある行
+pub fn has_menu(n: &Node) -> bool {
+    match n.what {
+        What::Element(_) | What::Mech(_) => n.on_path,
+        What::Beam(_) | What::Source(_) | What::Finish(_) => true,
+        _ => false,
+    }
+}
+
+/// 木で選んでいる、操作のある物の行
+pub fn picked(tree: &Tree, sel: &Selection) -> Option<usize> {
+    (tree.nodes.iter()).position(|n| has_menu(n) && n.selected(sel))
+}
+
+/// 行の物の名前（種類の分かる形で）
+pub fn name(n: &Node) -> String {
+    match &n.what {
+        What::State(_) => trf("State {}", &[&n.name]),
+        What::Beam(b) => trf("Beam {}", &[b]),
+        What::Source(s) => trf("Light source {}", &[s]),
+        What::Finish(at) => trf("Finish on {}", &[&at.label()]),
+        _ => n.name.clone(),
+    }
+}
+
+/// ホバーの案内
+pub fn hint(n: &Node) -> Option<&'static str> {
+    Some(match &n.what {
+        What::Element(_) if !n.on_path => {
+            tr("Not on the current path. Double-click to choose a beam or state that passes it")
+        }
+        What::Element(_) => tr("Double-click to show its surfaces in the lens data"),
+        What::State(_) => tr("Click to compute this state"),
+        What::Beam(_) => tr("Double-click to compute this beam"),
+        _ => return None,
+    })
+}

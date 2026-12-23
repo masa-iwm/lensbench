@@ -69,7 +69,7 @@ pub(super) struct AreasUi {
     pub(super) keyed: Option<Area>,
     pub(super) key_to: bool,
     /// 組むのほかの作業の場で、左の区画に出す一覧
-    pub(super) list: Vec<super::menu_items::Row>,
+    pub(super) list: Vec<lensbench_gui_model::menu::Row>,
     /// 前のフレームの区画の見え方（試験の口が見る）
     pub(super) placed: Option<Placed>,
 }
@@ -164,7 +164,7 @@ impl App {
         let mut areas = std::mem::take(&mut self.c.d.lay.areas);
         let mut frame = self.c.s.frame.clone();
         let mut st = std::mem::take(&mut self.areas_ui);
-        st.list = self.space_rows();
+        st.list = lensbench_gui_model::menu::space_rows(self);
         let mut viewer = Viewer {
             c: &mut self.c,
             to_window: Vec::new(),
@@ -736,8 +736,8 @@ fn pane_body(ui: &mut Ui, a: Area, areas: &mut Areas, viewer: &mut Viewer<'_>) {
             ui.add_space(12.0);
             ui.weak(tr("This panel is in a separate window"));
             if ui.button(tr("Show the window")).clicked() {
-                let own = layout::TOOLS.iter().find(|t| t.kind.area() == a);
-                viewer.added.extend(own.map(|t| (None, t.kind.clone())));
+                let own = layout::TOOLS.iter().find(|t| t.panel.area() == a);
+                viewer.added.extend(own.map(|t| (None, t.panel.into())));
             }
         });
         return;

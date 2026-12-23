@@ -323,6 +323,11 @@ pub enum ElemItem {
     Config,
 }
 
+/// 文書 p の要素 id を反転できる（今の状態 state の値で）。欄で書けないブロックは反転しない
+pub fn can_reverse(p: &Project, state: Option<&str>, id: &str) -> bool {
+    ElemDoc::read(p, state, id).is_some_and(|d| d.kind() != ElemKind::Raw && d.pick.can_reverse())
+}
+
 impl ElemDoc {
     /// 要素の種類（欄で書けないブロックは [`ElemKind::Raw`]）
     pub fn kind(&self) -> ElemKind {

@@ -36,7 +36,7 @@ impl Core {
         let ready = self.run_ready(k);
         let running = self.run_busy(k);
         ui.horizontal_wrapped(|ui| {
-            if let Some(k) = kind_combo(ui, "run_kind", k, crate::run_data::kinds()) {
+            if let Some(k) = kind_combo(ui, "run_kind", k, lensbench_gui_model::menu::run_kinds()) {
                 self.msgs.push(Msg::FocusKind(Kind::Run(k)));
             }
             if k == RunKind::Swap
@@ -292,7 +292,7 @@ impl Core {
     fn runs_drawer(&mut self, ui: &mut Ui) {
         let now = self.d.p.run_kind;
         ui.label(RichText::new(tr("Run type")).small().weak());
-        for k in crate::run_data::kinds() {
+        for k in lensbench_gui_model::menu::run_kinds() {
             if ui.selectable_label(k == now, tr(k.label())).clicked() {
                 self.msgs.push(Msg::FocusKind(Kind::Run(k)));
                 ui.close();

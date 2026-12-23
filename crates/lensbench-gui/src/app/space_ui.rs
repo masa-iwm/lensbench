@@ -1,33 +1,15 @@
 //! 作業の場（[`Space`]）の画面: 左端の縦の列（押すと場を替える。Ctrl+1〜6）と、組むのほかの場で左の区画に出す一覧。
-//! 一覧の項目はメニューと同じ行（[`super::menu_items`]）から作る。場ごとのカードは [`Core::set_space`]
+//! 一覧の項目はメニューと同じ行（[`lensbench_gui_model::menu::space_rows`]）から作る。場ごとのカードは [`Core::set_space`]
 
-use super::menu_items::{item, Mark, Row};
 use super::*;
-use crate::combo::add::Add;
-use lensbench_docedit::tree::What;
 use lensbench_gui_base::frame::Tier;
+use lensbench_gui_model::menu::{space_tip, Row};
 
 /// 縦の列の幅
 pub(super) const RAIL: f32 = 60.0;
 
 /// 縦の列のボタンの高さ
 const TAB: f32 = 44.0;
-
-/// 場の説明（ボタンのホバーとメニュー）
-pub(super) fn tip(s: Space) -> &'static str {
-    match s {
-        Space::Build => tr("Build the system: the tree and the parts of the catalog"),
-        Space::Evaluate => tr("Evaluate the system: the list of analyses and the card sets"),
-        Space::Design => {
-            tr("Change the design: optimization, lens swap, zoom curves and thermal states")
-        }
-        Space::Tolerance => tr("Tolerance the system: the tolerances and the Monte Carlo runs"),
-        Space::Measure => {
-            tr("Beams, sources and detectors, non-sequential tracing and stray light")
-        }
-        Space::Output => tr("Reports, parts list, drawings, exports and scripts"),
-    }
-}
 
 /// 左端の縦の列
 pub(super) fn rail(ui: &mut Ui, now: Space) -> Option<Msg> {
@@ -66,7 +48,7 @@ pub(super) fn rail(ui: &mut Ui, now: Space) -> Option<Msg> {
                 resp.widget_info(|| {
                     egui::WidgetInfo::selected(egui::Role::RadioButton, true, on, &label)
                 });
-                if resp.on_hover_text(tip(s)).clicked() {
+                if resp.on_hover_text(space_tip(s)).clicked() {
                     to = Some(Msg::Space(s));
                 }
             }
@@ -75,78 +57,6 @@ pub(super) fn rail(ui: &mut Ui, now: Space) -> Option<Msg> {
 }
 
 impl App {
-    /// 今の場の左の区画の一覧（組むの場は木と部品なので空）
-    pub(super) fn space_rows(&self) -> Vec<Row> {
-        match self.c.s.space {
-            Space::Build => Vec::new(),
-            Space::Evaluate => {
-                let mut v = vec![Row::Sub(tr("Card sets").into(), self.set_rows())];
-                v.extend(self.analysis_groups());
-                v
-            }
-            Space::Design | Space::Tolerance => self.kind_rows(),
-            Space::Measure => {
-                let mut v = vec![Row::Head(tr("Beams and sources"))];
-                for n in &self.c.d.doc.tree().nodes {
-                    let words = "";
-                    let label = match n.what {
-                        What::Beam(_) | What::Source(_) | What::Detector(..) | What::Finish(..) => {
-                            n.name.clone()
-                        }
-                        _ => continue,
-                    };
-                    let to = Msg::Reveal(n.what.clone());
-                    v.push(item(label, words, to).tip(n.note.clone()).into());
-                }
-                for a in [Add::Beam, Add::Source, Add::Finish] {
-                    let e = item(trf("+ {}", &[&a.label()]), "", Msg::AddThing(a));
-                    v.push(e.tip(a.tip()).into());
-                }
-                v.push(Row::Head(tr("Calculations")));
-                v.extend(self.kind_rows());
-                v
-            }
-            Space::Output => {
-                let mut v = super::menu_items::export_rows(self.c.d.sys.summary.is_some());
-                let runs = self.kind_rows();
-                // Web 版にはスクリプトが無い
-                if !runs.is_empty() {
-                    v.push(Row::Head(tr("Calculations")));
-                    v.extend(runs);
-                }
-                v
-            }
-        }
-    }
-
-    /// 今の場でする実行の種類（右の設定に出ている種類に印）
-    fn kind_rows(&self) -> Vec<Row> {
-        let now = self.c.d.p.run_kind;
-        let shown = self.c.settings_shown() == settings_ui::Shown::Run;
-        crate::run_data::kinds()
-            .filter(|k| Space::of_run(*k) == self.c.s.space)
-            .map(|k| {
-                let e = item(tr(k.label()), "", Msg::FocusKind(Kind::Run(k)));
-                e.radio(shown && k == now).into()
-            })
-            .collect()
-    }
-
-    /// 場を替える項目（「表示」のメニューとパレット）
-    pub(super) fn space_menu(&self) -> Row {
-        let now = self.c.s.space;
-        let one = |(k, s): (usize, Space)| -> Row {
-            let label = format!("{} (Ctrl+{})", tr(s.name()), k + 1);
-            let words = format!("workspace space mode {} ctrl+{}", s.key(), k + 1);
-            item(label, &words, Msg::Space(s))
-                .radio(s == now)
-                .tip(tip(s))
-                .into()
-        };
-        let rows = Space::ALL.into_iter().enumerate().map(one).collect();
-        Row::Sub(tr("Workspace").into(), rows)
-    }
-
     /// 次（前）の開いている区画へキーのフォーカスを移す（中の欄へは Tab で）
     /// 1 区画ずつの段では、次の区画に替える
     pub(super) fn next_area(&mut self, back: bool) {
@@ -194,9 +104,9 @@ pub(super) fn list_ui(ui: &mut Ui, rows: &[Row], c: &mut Core) {
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
                     ui.spacing_mut().item_spacing.y = 2.0;
-                    rows_ui(ui, rows, &mut c.msgs);
+                    rows_ui(ui, rows, c);
                     let s = c.s.space;
-                    if crate::run_data::kinds().any(|k| Space::of_run(k) == s) {
+                    if lensbench_gui_model::menu::run_kinds().any(|k| Space::of_run(k) == s) {
                         ui.separator();
                         c.runs_list(ui, |k| Space::of_run(k) == s);
                     }
@@ -204,7 +114,7 @@ pub(super) fn list_ui(ui: &mut Ui, rows: &[Row], c: &mut Core) {
         });
 }
 
-fn rows_ui(ui: &mut Ui, rows: &[Row], msgs: &mut Vec<Msg>) {
+fn rows_ui(ui: &mut Ui, rows: &[Row], c: &mut Core) {
     for r in rows {
         match r {
             Row::Sep => drop(ui.separator()),
@@ -215,10 +125,10 @@ fn rows_ui(ui: &mut Ui, rows: &[Row], msgs: &mut Vec<Msg>) {
             Row::Sub(name, rows) => {
                 egui::CollapsingHeader::new(name.as_str())
                     .default_open(true)
-                    .show(ui, |ui| rows_ui(ui, rows, msgs));
+                    .show(ui, |ui| rows_ui(ui, rows, c));
             }
             Row::Item(e) => {
-                let on = matches!(e.mark, Mark::Radio(true) | Mark::Check(true));
+                let on = e.mark.state() == Some(true);
                 let b = egui::Button::selectable(on, e.label.as_str())
                     .truncate()
                     .min_size(egui::vec2(ui.available_width(), 0.0));
@@ -227,7 +137,8 @@ fn rows_ui(ui: &mut Ui, rows: &[Row], msgs: &mut Vec<Msg>) {
                     b = b.on_hover_text(e.tip.as_str());
                 }
                 if b.clicked() {
-                    msgs.push(e.msg.clone());
+                    let m = c.menu_msg(e.cmd.clone());
+                    c.msgs.push(m);
                 }
             }
             Row::Own(_) => {}

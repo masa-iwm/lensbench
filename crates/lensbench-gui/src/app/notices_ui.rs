@@ -1,15 +1,15 @@
 //! 表のエリアのタブ「注意」: 開いている文書の誤りと注意を 1 つの一覧に並べる。行を押すと、その行が指す物（要素・検出器・
 //! 光源・光束・機構部品・カード）を選ぶ。
 //!
-//! 文書から分かる注意は serve の `notices`（[`lensbench_engine::session::notices`]）が集める。ここでは、画面の側だけが
+//! 文書から分かる注意は serve の `notices`（[`lensbench_project::notices`]）が集める。ここでは、画面の側だけが
 //! 知っているもの（最後の操作の誤り・計算できなかったカード・モデルガラスでの代用・同梱のカタログのガラス・計算した
 //! ケラレ）を同じ形で足す。
 //! `notices` は系が変わるたびに 1 回、ほかの計算が済んでから頼む
 
 use super::*;
 use lensbench_docedit::selection::Pick;
-use lensbench_engine::session::notices::{Notice, NoticesView, Target};
-use lensbench_gui_base::i18n::n_;
+use lensbench_gui_model::notices::{clipping, copy_text, counts_text, At, Clip, Found, Row};
+use lensbench_project::notices::{Notice, NoticesView, Target};
 
 /// `notices` の写し
 #[derive(Default)]
@@ -36,62 +36,6 @@ impl Notices {
             .map(|v| v.notices)
             .unwrap_or_default();
     }
-}
-
-/// 行が指す物
-#[derive(Debug, Clone, PartialEq)]
-enum At {
-    Doc(Target),
-    /// ボードのカード
-    Card(u64),
-}
-
-/// 一覧の 1 行（文は訳した後）
-struct Row {
-    error: bool,
-    /// 種類の名前（tr の鍵）
-    kind: &'static str,
-    text: String,
-    at: Option<At>,
-}
-
-/// serve の注意の種類の名前（tr の鍵）
-fn kind_label(kind: &str) -> &'static str {
-    match kind {
-        "fit" => n_("Fitted values"),
-        "catalog" => n_("Catalog"),
-        "nominal_spectrum" => n_("Light source"),
-        "no_qe" => n_("Detector"),
-        "mech" => n_("Mechanics"),
-        "load" => n_("Reading the file"),
-        _ => n_("Notices"),
-    }
-}
-
-/// 光線を切っている部品
-#[derive(Debug, PartialEq)]
-struct Clip<'a> {
-    name: &'a str,
-    /// 文書の部品の名前（折る部品の出る側・裏の脚は、その本体）
-    part: &'a str,
-    /// いちばん多く切る視野・波長での割合 [%]
-    pct: f64,
-}
-
-/// `mech-check` の結果 v で光線を切っている部品
-fn clipping(v: &Value) -> Vec<Clip<'_>> {
-    let parts = v["parts"].as_array().into_iter().flatten();
-    let cut = |p: &'_ Value| p["first_max_pct"].as_f64().filter(|x| *x > 0.0);
-    parts
-        .filter_map(|p| {
-            let name = p["name"].as_str()?;
-            Some(Clip {
-                name,
-                part: p["part_of"].as_str().unwrap_or(name),
-                pct: cut(p)?,
-            })
-        })
-        .collect()
 }
 
 impl Core {
@@ -166,86 +110,21 @@ impl Core {
         (self.d.loc.doc_from.as_ref() == Some(file)).then_some(names.as_str())
     }
 
-    /// 一覧の行（誤りが先）
-    fn notice_rows(&self) -> Vec<Row> {
-        let mut out = Vec::new();
-        if let Some(t) = self.last_error() {
-            out.push(Row {
-                error: true,
-                kind: n_("Last operation"),
-                text: t.to_string(),
-                at: None,
-            });
+    /// 一覧に並べる物
+    fn found(&self) -> Found<'_> {
+        Found {
+            last_error: self.last_error(),
+            cards: self.failed_cards(),
+            doc: &self.d.sys.notices.list,
+            clipping: self.known_clipping().unwrap_or_default(),
+            model_glass: self.substituted(),
+            builtin: &self.d.sys.builtin_glass,
         }
-        for (id, cmd, e) in self.failed_cards() {
-            out.push(Row {
-                error: true,
-                kind: n_("Analysis"),
-                text: format!(
-                    "{}: {}",
-                    layout::analysis_label(cmd),
-                    lensbench_core::i18n::tr(e)
-                ),
-                at: Some(At::Card(id)),
-            });
-        }
-        for n in &self.d.sys.notices.list {
-            out.push(Row {
-                error: n.error,
-                kind: kind_label(&n.kind),
-                text: lensbench_core::i18n::tr(&n.text),
-                at: n.target.clone().map(At::Doc),
-            });
-        }
-        for c in self.known_clipping().into_iter().flatten() {
-            out.push(Row {
-                error: false,
-                kind: n_("Vignetting"),
-                text: trf(
-                    "{}: clips up to {} % of the rays of a field",
-                    &[&c.name, &format!("{:.1}", c.pct)],
-                ),
-                at: Some(At::Doc(Target::Mech(c.part.to_string()))),
-            });
-        }
-        if let Some(names) = self.substituted() {
-            out.push(Row {
-                error: false,
-                kind: n_("Glass"),
-                text: trf(
-                    "Computed with model glasses (nd, νd) in place of {}, which is not in the catalogs",
-                    &[&names],
-                ),
-                at: None,
-            });
-        }
-        if !self.d.sys.builtin_glass.is_empty() {
-            out.push(Row {
-                error: false,
-                kind: n_("Glass"),
-                text: builtin_text(&self.d.sys.builtin_glass),
-                at: None,
-            });
-        }
-        out.sort_by_key(|r| !r.error);
-        out
-    }
-
-    /// 誤りの数と、注意の数（毎フレーム呼ぶので文を作らない）
-    fn notice_counts(&self) -> (usize, usize) {
-        let list = &self.d.sys.notices.list;
-        let bad = list.iter().filter(|n| n.error).count();
-        let errors = bad + self.failed_cards().len() + usize::from(self.last_error().is_some());
-        let notes = list.len() - bad
-            + self.known_clipping().map_or(0, |c| c.len())
-            + usize::from(self.substituted().is_some())
-            + usize::from(!self.d.sys.builtin_glass.is_empty());
-        (errors, notes)
     }
 
     /// 下の行の印: 誤りと注意の数。無ければ出さない。押すと一覧を出す
     pub(super) fn notices_mark(&mut self, ui: &mut Ui) {
-        let (errors, notes) = self.notice_counts();
+        let (errors, notes) = self.found().counts();
         if errors + notes == 0 {
             return;
         }
@@ -274,7 +153,7 @@ impl Core {
         if self.opening_ui(ui) {
             return;
         }
-        let rows = self.notice_rows();
+        let rows = self.found().rows(&layout::analysis_label);
         let weak = theme::weak_text(ui.visuals());
         if rows.is_empty() {
             ui.label(RichText::new(tr("No errors or notices")).color(weak));
@@ -335,36 +214,6 @@ impl Core {
     }
 }
 
-/// 同梱のカタログから取ったガラスの知らせ
-pub(super) fn builtin_text(names: &[String]) -> String {
-    trf(
-        "Glass {} came from the built-in catalog (dispersion, thermal expansion and density only; no internal transmittance). Add the maker catalogs in File > Catalog folders…",
-        &[&names.join(tr(", "))],
-    )
-}
-
-fn counts_text(errors: usize, notes: usize) -> String {
-    trf("{} errors · {} notices", &[&errors, &notes])
-}
-
-/// 写す文: 見出しつきのタブ区切り（誤りか注意か・種類・文）
-fn copy_text(rows: &[Row]) -> String {
-    let mut t = [tr("Level"), tr("Type"), tr("Text")].join("\t");
-    for r in rows {
-        let text = r.text.replace(['\t', '\n', '\r'], " ");
-        t += &format!("\n{}\t{}\t{text}", level(r), tr(r.kind));
-    }
-    t
-}
-
-fn level(r: &Row) -> &'static str {
-    if r.error {
-        tr("Error")
-    } else {
-        tr("Notice")
-    }
-}
-
 /// 1 行（印・種類・文。長い文は折り返す）。押したら true
 fn row_ui(ui: &mut Ui, r: &Row, on: bool) -> bool {
     let vis = ui.visuals();
@@ -382,7 +231,7 @@ fn row_ui(ui: &mut Ui, r: &Row, on: bool) -> bool {
     t.append("●", 0.0, fmt(mark));
     t.append(tr(r.kind), 6.0, fmt(weak));
     t.append(&r.text, 8.0, fmt(egui::Color32::PLACEHOLDER));
-    let name = format!("{}: {}: {}", level(r), tr(r.kind), r.text);
+    let name = format!("{}: {}: {}", r.level(), tr(r.kind), r.text);
     let w = ui.available_width();
     if r.at.is_none() {
         // 指す物の無い行は押せない（文字は選んで写せる）
@@ -400,35 +249,4 @@ fn row_ui(ui: &mut Ui, r: &Row, on: bool) -> bool {
             .clicked()
     })
     .inner
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// ケラレの行は、光線を切っている部品だけ
-    #[test]
-    fn clipping_keeps_the_parts_that_cut() {
-        let v = json!({"parts": [
-            {"name": "tube", "first_max_pct": 0.0},
-            {"name": "ring", "first_max_pct": 12.0},
-            {"name": "H exit", "part_of": "H", "first_max_pct": 5.0},
-        ]});
-        let clip = |name, part, pct| Clip { name, part, pct };
-        let want = [clip("ring", "ring", 12.0), clip("H exit", "H", 5.0)];
-        assert_eq!(clipping(&v), want);
-        assert!(clipping(&json!({"error": "x"})).is_empty());
-    }
-
-    /// 写す文は 1 行 1 件（文の中の改行・タブは空白に）
-    #[test]
-    fn copied_rows_stay_on_one_line() {
-        let r = Row {
-            error: true,
-            kind: "Glass",
-            text: "a\nb\tc".into(),
-            at: None,
-        };
-        assert_eq!(copy_text(&[r]), "Level\tType\tText\nError\tGlass\ta b c");
-    }
 }

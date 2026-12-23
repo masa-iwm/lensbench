@@ -75,21 +75,12 @@ pub(super) fn area_tabs(
     to
 }
 
-/// 見せ方の名前（切り替えの印とメニュー）
-pub(super) fn view_name(v: View) -> &'static str {
-    match v {
-        View::Figure => tr("Layout only"),
-        View::Both => tr("Layout and results"),
-        View::Results => tr("Results only"),
-    }
-}
-
 /// 中くらいの幅の見出しに出す、図・半分ずつ・結果の切り替え（字のフォントに依らないよう、形を線で描く）。右から並べる
 pub(super) fn view_switch(ui: &mut Ui, frame: &mut Frame) {
     let now = frame.mid_view();
     for v in View::ALL.into_iter().rev() {
         let on = v == now;
-        let name = view_name(v);
+        let name = lensbench_gui_model::menu::view_name(v);
         let b = ui
             .add(
                 egui::Button::selectable(on, "")

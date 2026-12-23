@@ -27,46 +27,7 @@ pub(crate) const FLOATING_CLIP_HINT: &str = "Floating apertures (FLAP in .zmx et
 /// 機構部品の欄の説明
 pub(crate) const MECH_CLIP_HINT: &str = "Rays leaving the bores of the mechanical parts (tubes, cage plates, mounts) are vignetted in all analyses and stop at the part in the layout. Uncheck to see the vignetting only in the mechanical vignetting analysis; the layout then draws the rays faint after the part";
 
-/// 系の設定の節（目次の並び）
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
-pub(crate) enum Sec {
-    #[default]
-    Aperture,
-    Fields,
-    Waves,
-    Env,
-    Catalogs,
-    Detector,
-    Other,
-    /// 見るパラメータ（文書の値ではなく、作業の様子。[`crate::app`] が描く）
-    Params,
-}
-
-impl Sec {
-    const ALL: [Sec; 8] = [
-        Sec::Aperture,
-        Sec::Fields,
-        Sec::Waves,
-        Sec::Env,
-        Sec::Catalogs,
-        Sec::Detector,
-        Sec::Other,
-        Sec::Params,
-    ];
-
-    pub(crate) fn name(self) -> &'static str {
-        match self {
-            Sec::Aperture => tr("Aperture and stop"),
-            Sec::Fields => tr("Fields"),
-            Sec::Waves => tr("Wavelengths"),
-            Sec::Env => tr("Environment"),
-            Sec::Catalogs => tr("Catalogs and coatings"),
-            Sec::Detector => tr("Detector"),
-            Sec::Other => tr("Other"),
-            Sec::Params => tr("Parameters"),
-        }
-    }
-}
+pub(crate) use lensbench_gui_model::sections::Sec;
 
 fn goto_id() -> egui::Id {
     egui::Id::unique("lensbench-sysset-goto")

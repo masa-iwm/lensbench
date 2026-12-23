@@ -7,6 +7,7 @@
 //! - 訳を引く口（[`i18n`]）
 //! - カタログの部品の区画の絞り込みと高さの分け方（[`parts`]）
 //! - 区画の枠の大きさとたたみ（[`frame`]）
+//! - コマンドパレットの絞り込みと並び（[`palette`]）
 //! - 書き換える表のセルの型・表の口・行の操作・貼り付けの段取り（[`sheet`]）
 //! - 表と表計算の行き来（[`table_io`]）
 //! - 表計算と行き来するソルブ・ピックアップの字（[`links`]）
@@ -22,6 +23,7 @@ pub mod frame;
 pub mod i18n;
 pub mod links;
 pub mod num;
+pub mod palette;
 pub mod parts;
 pub mod sheet;
 pub mod table_io;

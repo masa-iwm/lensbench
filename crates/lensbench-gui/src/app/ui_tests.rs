@@ -830,15 +830,21 @@ fn make_and_remove_groups_from_the_table() {
 #[test]
 fn recent_files_are_one_line() {
     assert_eq!(
-        menus::recent_label(r"D:\work\optics\pkg\tests\refs\A0\system.zmx"),
+        lensbench_gui_model::menu::recent_label(r"D:\work\optics\pkg\tests\refs\A0\system.zmx"),
         r"…\A0\system.zmx"
     );
     assert_eq!(
-        menus::recent_label("/home/me/x/A0/system.zmx"),
+        lensbench_gui_model::menu::recent_label("/home/me/x/A0/system.zmx"),
         "…/A0/system.zmx"
     );
-    assert_eq!(menus::recent_label("A0/system.zmx"), "A0/system.zmx");
-    assert_eq!(menus::recent_label("system.zmx"), "system.zmx");
+    assert_eq!(
+        lensbench_gui_model::menu::recent_label("A0/system.zmx"),
+        "A0/system.zmx"
+    );
+    assert_eq!(
+        lensbench_gui_model::menu::recent_label("system.zmx"),
+        "system.zmx"
+    );
     let _g = serial();
     let mut h = harness(Args::default());
     let long = r"D:\work\optics\a-rather-long-folder-name-for-the-test\another-long-folder-name-inside-it\tests\refs\A0\system.zmx";

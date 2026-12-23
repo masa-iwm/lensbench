@@ -50,7 +50,7 @@ impl Core {
             for f in self.s.recent.clone().iter().take(6) {
                 // ファイル > 最近のファイルと同じ親のフォルダとファイルの名前（system.zmx だけでは見分けられない）
                 if ui
-                    .link(super::menus::recent_label(f))
+                    .link(lensbench_gui_model::menu::recent_label(f))
                     .on_hover_text(f)
                     .clicked()
                 {

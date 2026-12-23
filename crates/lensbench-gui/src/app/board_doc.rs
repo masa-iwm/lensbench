@@ -338,7 +338,7 @@ impl Core {
                 }
             }
         }
-        if let Some(k) = crate::run_data::kinds().find(|k| Space::of_run(*k) == to) {
+        if let Some(k) = lensbench_gui_model::menu::run_kinds().find(|k| Space::of_run(*k) == to) {
             if Space::of_run(self.d.p.run_kind) != to {
                 self.d.p.run_kind = k;
             }

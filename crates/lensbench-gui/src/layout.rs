@@ -13,7 +13,8 @@ use serde::{Deserialize, Serialize};
 
 use lensbench_docedit::runs::{RunKind, RunTable};
 use lensbench_gui_base::analyses;
-use lensbench_gui_base::i18n::{n_, tr, trf};
+use lensbench_gui_base::i18n::{tr, trf};
+pub(crate) use lensbench_gui_model::panel::{Panel, Tool, TOOLS};
 
 pub(crate) use lensbench_docedit::conditions::Conds;
 
@@ -33,7 +34,7 @@ pub(crate) fn analyses() -> Vec<(&'static str, &'static str, bool)> {
 #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 pub(crate) fn panel_kind(name: &str) -> Option<Kind> {
     if let Some(t) = TOOLS.iter().find(|t| t.name.eq_ignore_ascii_case(name)) {
-        return Some(t.kind.clone());
+        return Some(t.panel.into());
     }
     find_analysis(name).map(|_| Kind::Analysis(AnaCfg::new(name)))
 }
@@ -202,168 +203,50 @@ impl Kind {
 
     /// 入る区画（区画の役割は固定）
     pub(crate) fn area(&self) -> Area {
-        match self {
-            Kind::Catalog => Area::Structure,
-            Kind::Layout => Area::Figure,
-            Kind::Settings => Area::Settings,
-            Kind::Analysis(_) | Kind::Run(_) => Area::Results,
-            Kind::LensData
-            | Kind::MultiConfig
-            | Kind::RunTable(_)
-            | Kind::Definitions
-            | Kind::ReportOrder
-            | Kind::Notices
-            | Kind::Glasses => Area::Table,
-        }
+        self.panel().map_or(Area::Results, Panel::area)
     }
 
     /// 解析でないパネルの定義（解析は None）
     pub(crate) fn tool(&self) -> Option<&'static Tool> {
-        TOOLS.iter().find(|t| t.kind == *self)
+        self.panel()?.tool()
+    }
+
+    /// 解析でないパネル（解析は None）
+    pub(crate) fn panel(&self) -> Option<Panel> {
+        Some(match *self {
+            Kind::Analysis(_) => return None,
+            Kind::Settings => Panel::Settings,
+            Kind::Catalog => Panel::Catalog,
+            Kind::Layout => Panel::Layout,
+            Kind::LensData => Panel::LensData,
+            Kind::MultiConfig => Panel::MultiConfig,
+            Kind::Run(k) => Panel::Run(k),
+            Kind::RunTable(t) => Panel::RunTable(t),
+            Kind::Definitions => Panel::Definitions,
+            Kind::ReportOrder => Panel::ReportOrder,
+            Kind::Notices => Panel::Notices,
+            Kind::Glasses => Panel::Glasses,
+        })
     }
 }
 
-/// 解析でないパネル（1 枚だけ）の定義。メニュー・パレット・タブの名前はここから作る
-pub(crate) struct Tool {
-    pub kind: Kind,
-    /// 名前（tr の鍵）
-    pub title: &'static str,
-    /// パレットで引く英語の語（パネルを出す）
-    pub keywords: &'static str,
-    /// パレットで引く英語の名前（開いているパネルへ移る）
-    pub name: &'static str,
+impl From<Panel> for Kind {
+    fn from(p: Panel) -> Kind {
+        match p {
+            Panel::Settings => Kind::Settings,
+            Panel::Catalog => Kind::Catalog,
+            Panel::Layout => Kind::Layout,
+            Panel::LensData => Kind::LensData,
+            Panel::MultiConfig => Kind::MultiConfig,
+            Panel::Run(k) => Kind::Run(k),
+            Panel::RunTable(t) => Kind::RunTable(t),
+            Panel::Definitions => Kind::Definitions,
+            Panel::ReportOrder => Kind::ReportOrder,
+            Panel::Notices => Kind::Notices,
+            Panel::Glasses => Kind::Glasses,
+        }
+    }
 }
-
-/// 解析でないパネルの一覧（メニューの順）
-pub(crate) const TOOLS: &[Tool] = &[
-    Tool {
-        kind: Kind::Settings,
-        title: n_("Properties"),
-        keywords: "settings system aperture field wavelength aiming inspector properties",
-        name: "settings",
-    },
-    Tool {
-        kind: Kind::Catalog,
-        title: n_("Parts"),
-        keywords: "parts catalog lens mechanics camera source",
-        name: "catalog",
-    },
-    Tool {
-        kind: Kind::Layout,
-        title: n_("Layout"),
-        keywords: "layout combo",
-        name: "layout",
-    },
-    Tool {
-        kind: Kind::LensData,
-        title: n_("Lens Data"),
-        keywords: "lens data surfaces table",
-        name: "lens data",
-    },
-    Tool {
-        kind: Kind::MultiConfig,
-        title: n_("States"),
-        keywords: "multi configuration editor mce multi-config",
-        name: "multi configuration",
-    },
-    Tool {
-        kind: Kind::RunTable(RunTable::Variables),
-        title: n_("Variables"),
-        keywords: "variables compensators optimize parameters",
-        name: "variables",
-    },
-    Tool {
-        kind: Kind::RunTable(RunTable::Merit),
-        title: n_("Merit function"),
-        keywords: "merit function editor terms operands mfe",
-        name: "merit function",
-    },
-    Tool {
-        kind: Kind::RunTable(RunTable::Tolerances),
-        title: n_("Tolerances"),
-        keywords: "tolerances editor tde lens group surface",
-        name: "tolerances",
-    },
-    Tool {
-        kind: Kind::Run(RunKind::Optimize),
-        title: n_("Optimize"),
-        keywords: "optimize optimization merit function dls",
-        name: "optimize",
-    },
-    Tool {
-        kind: Kind::Run(RunKind::Swap),
-        title: n_("Lens swap"),
-        keywords: "swap search catalog lens replace",
-        name: "swap",
-    },
-    Tool {
-        kind: Kind::Run(RunKind::Tolerance),
-        title: n_("Tolerance"),
-        keywords: "tolerance monte carlo sensitivity",
-        name: "tolerance",
-    },
-    Tool {
-        kind: Kind::Run(RunKind::Zoom),
-        title: n_("Zoom curves"),
-        keywords: "zoom cam track states focal length",
-        name: "zoom",
-    },
-    Tool {
-        kind: Kind::Run(RunKind::Thermal),
-        title: n_("Thermal states"),
-        keywords: "thermal temperature pressure make configurations zmx",
-        name: "thermal",
-    },
-    Tool {
-        kind: Kind::Run(RunKind::Nsc),
-        title: n_("Non-sequential trace"),
-        keywords: "non-sequential nsc stray light ghost irradiance detector",
-        name: "non-sequential",
-    },
-    Tool {
-        kind: Kind::Run(RunKind::Pst),
-        title: n_("Stray light PST"),
-        keywords: "stray light pst point source transmittance",
-        name: "stray light",
-    },
-    Tool {
-        kind: Kind::Run(RunKind::Ghost),
-        title: n_("Ghosts"),
-        keywords: "ghost double reflection bounce",
-        name: "ghosts",
-    },
-    Tool {
-        kind: Kind::Definitions,
-        title: n_("Definitions"),
-        keywords: "definitions coating filter table glass substitution template",
-        name: "definitions",
-    },
-    Tool {
-        kind: Kind::ReportOrder,
-        title: n_("Report order"),
-        keywords: "report order sections excel output",
-        name: "report order",
-    },
-    Tool {
-        kind: Kind::Notices,
-        title: n_("Notices"),
-        keywords: "notices warnings errors problems list",
-        name: "notices",
-    },
-    Tool {
-        kind: Kind::Glasses,
-        title: n_("Glasses"),
-        keywords: "glasses glass catalog map abbe nd vd",
-        name: "glasses",
-    },
-    #[cfg(not(target_arch = "wasm32"))]
-    Tool {
-        kind: Kind::Run(RunKind::Script),
-        title: n_("Script"),
-        keywords: "scripts python run macro",
-        name: "script",
-    },
-];
 
 /// 1 つのパネル。id で見分ける
 #[derive(Debug, Clone, Serialize, Deserialize)]

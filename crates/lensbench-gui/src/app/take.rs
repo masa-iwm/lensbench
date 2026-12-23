@@ -544,7 +544,7 @@ impl Core {
                         &crate::worker::agf_names(&self.s.glass_dirs),
                     );
                     if !used.is_empty() && !self.d.status.error {
-                        self.info(super::notices_ui::builtin_text(&used));
+                        self.info(lensbench_gui_model::notices::builtin_text(&used));
                     }
                     self.d.sys.builtin_glass = used;
                 }

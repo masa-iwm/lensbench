@@ -1,8 +1,8 @@
 //! serve の `notices`: 読み込んだ文書の注意を 1 つの一覧に集める（合わせた値・カタログの品の値の出どころ・QE の無い
 //! センサ・公称の波長だけの光源・機構部品・読んだときの注意）。注意ごとに指す物（ブロック・光源・光束・機構部品）が付く
 
-use lensbench_engine::session::notices::{Notice, NoticesView, Target};
 use lensbench_engine::Session;
+use lensbench_project::notices::{Notice, NoticesView, Target};
 use serde_json::{json, Value};
 use std::path::Path;
 

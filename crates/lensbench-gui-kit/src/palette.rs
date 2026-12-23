@@ -1,18 +1,10 @@
 //! コマンドパレット（Ctrl+K）: 操作を名前で探して実行する。キーボードだけで、↑↓ で選び Enter で実行、Esc で閉じる。
+//! 行の絞り込みと並びは [`lensbench_gui_base::palette`]
 
 use egui::{Key, RichText};
 
 use lensbench_gui_base::i18n::tr;
-
-/// パレットの 1 行
-pub struct Item<C> {
-    pub label: String,
-    /// 探すときにも見る別名（英語名・キー）
-    pub hint: String,
-    pub cmd: C,
-    /// 今の系・組合せを捨てる操作（新規・読み直す）。何も打っていないときは一覧の最後に置く
-    pub danger: bool,
-}
+use lensbench_gui_base::palette::{order, used, Item};
 
 #[derive(Default)]
 pub struct Palette {
@@ -24,32 +16,6 @@ pub struct Palette {
     pub anchor: Option<egui::Rect>,
     /// 最近実行した行の名前（新しい順）。何も打っていないときは先頭に出す
     pub recent: Vec<String>,
-}
-
-/// 何も打っていないときの並び: 最近使った操作 → ほか → 捨てる操作（Enter で新規が走らない）
-fn order<'a, C>(items: &'a [Item<C>], query: &str, recent: &[String]) -> Vec<&'a Item<C>> {
-    let mut hits: Vec<&Item<C>> = items
-        .iter()
-        .filter(|i| matches(query, &i.label, &i.hint))
-        .collect();
-    if query.trim().is_empty() {
-        let rank = |i: &Item<C>| -> (usize, usize) {
-            match recent.iter().position(|r| r == &i.label) {
-                Some(k) if !i.danger => (0, k),
-                _ if i.danger => (2, 0),
-                _ => (1, 0),
-            }
-        };
-        hits.sort_by_key(|i| rank(i));
-    }
-    hits
-}
-
-/// 空白で区切った語がすべて含まれる（大文字・小文字を区別しない）
-pub fn matches(q: &str, label: &str, hint: &str) -> bool {
-    let hay = format!("{label} {hint}").to_lowercase();
-    q.split_whitespace()
-        .all(|w| hay.contains(&w.to_lowercase()))
 }
 
 /// パレットの左上。開く欄があればその真下に右端をそろえ（画面からはみ出さないように）、無ければ中央
@@ -149,53 +115,10 @@ impl Palette {
         if chosen.is_some() {
             self.open = false;
             if let Some(l) = chosen_label {
-                self.recent.retain(|x| x != &l);
-                self.recent.insert(0, l);
-                self.recent.truncate(5);
+                used(&mut self.recent, l);
             }
         }
         chosen
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// 何も打っていないときは、最近使った操作が先頭、捨てる操作（新規）は最後
-    #[test]
-    fn empty_query_puts_danger_last() {
-        let it = |l: &str, danger: bool| Item {
-            label: l.into(),
-            hint: String::new(),
-            cmd: l.to_string(),
-            danger,
-        };
-        let items = vec![it("New", true), it("Expand", false), it("Save", false)];
-        let o: Vec<&str> = order(&items, "", &[])
-            .iter()
-            .map(|i| i.label.as_str())
-            .collect();
-        assert_eq!(o, ["Expand", "Save", "New"]);
-        let o: Vec<&str> = order(&items, "", &["Save".into()])
-            .iter()
-            .map(|i| i.label.as_str())
-            .collect();
-        assert_eq!(o, ["Save", "Expand", "New"]);
-        // 打ったときは一覧の順のまま
-        let o: Vec<&str> = order(&items, "Ne", &[])
-            .iter()
-            .map(|i| i.label.as_str())
-            .collect();
-        assert_eq!(o, ["New"]);
-    }
-
-    #[test]
-    fn query() {
-        assert!(matches("spot", "スポットを足す", "add spot"));
-        assert!(matches("ス 足", "スポットを足す", ""));
-        assert!(!matches("mtf", "スポットを足す", "add spot"));
-        assert!(matches("", "x", ""));
     }
 }
 

@@ -765,17 +765,10 @@ fn keys(ui: &mut Ui, w: Win, view: &mut View) {
     }
 }
 
-/// 行 k の要素を反転できる（要素の欄の読み方で文書から読む。R のキーを押したときだけ）。欄で書けないブロックは
-/// 窓の「反転」と同じく反転しない
+/// 行 k の要素を反転できる（R のキーを押したときだけ読む）
 pub(crate) fn can_reverse(w: Win, k: usize) -> bool {
-    let id = w
-        .rows
-        .rows
-        .get(k)
-        .map(|r| r.id.as_str())
-        .unwrap_or_default();
-    lensbench_docedit::elem_doc::ElemDoc::read(w.p, w.state(), id)
-        .is_some_and(|d| d.kind() != ElemKind::Raw && d.pick.can_reverse())
+    let id = w.rows.rows.get(k).map(|r| r.id.as_str());
+    id.is_some_and(|id| lensbench_docedit::elem_doc::can_reverse(w.p, w.state(), id))
 }
 
 const ROLES: [(&str, &str); 4] = [

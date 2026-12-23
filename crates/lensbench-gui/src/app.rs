@@ -29,7 +29,7 @@ mod ld_combo;
 use history::{ComboHist, DocHist};
 pub(crate) mod frame;
 mod frame_ui;
-mod menu_items;
+mod menu_host;
 mod menus;
 mod msg;
 mod narrow;
@@ -55,14 +55,13 @@ mod sys_copy;
 mod tick;
 mod timing;
 mod typed_rows;
-mod view_plane;
 pub(crate) mod waiting;
 use doc::Doc;
 use doc_loc::DocLoc;
+pub(crate) use lensbench_gui_model::plane::ViewPlane;
 use panels::{DocPanels, Panels};
 use result::AnaRes;
 use sys_copy::SysCopy;
-pub(crate) use view_plane::ViewPlane;
 mod ana_menu;
 mod analysis_ui;
 mod beam_ui;
@@ -132,9 +131,10 @@ use lensbench_docedit::board::Space;
 use lensbench_docedit::runs::RunKind;
 use lensbench_gui_base::argform::ArgSpec;
 use lensbench_gui_base::colors::{self, Look, Mode};
-use lensbench_gui_base::i18n::{n_, tr, trf, Lang};
+use lensbench_gui_base::i18n::{tr, trf, Lang};
+use lensbench_gui_base::palette::Item;
 use lensbench_gui_base::{ana_params, analyses};
-use lensbench_gui_kit::palette::{Item, Palette};
+use lensbench_gui_kit::palette::Palette;
 use lensbench_gui_kit::theme;
 use lensbench_gui_kit::{fonts, image_util, widgets};
 
@@ -406,7 +406,7 @@ pub(crate) struct App {
     c: Core,
     palette: Palette,
     /// パレットに打った字で探した物
-    found: palette_items::Found,
+    found: lensbench_gui_model::menu::palette::Found,
     /// 別の窓の画面の様子
     wins: windows::Wins,
     /// 欄に書いている途中に届いた操作
@@ -1432,7 +1432,7 @@ fn version() -> String {
 
 /// 足せるパネル（実行のパネルで回す解析は、解析としては並べない。カードは実行の結果から足す）
 fn add_kinds() -> Vec<Kind> {
-    let mut v: Vec<Kind> = layout::TOOLS.iter().map(|t| t.kind.clone()).collect();
+    let mut v: Vec<Kind> = layout::TOOLS.iter().map(|t| t.panel.into()).collect();
     v.extend(
         layout::analyses()
             .iter()
@@ -1846,7 +1846,12 @@ impl Overlay {
         if plane == ViewPlane::Xz && !r.offset.is_empty() {
             r.offset = vec![self.offset[1], 0.0, self.offset[0]];
         }
-        r.plane = plane.view();
+        use lensbench_engine::layout::View;
+        r.plane = match plane {
+            ViewPlane::Yz | ViewPlane::Unfold => View::YZ,
+            ViewPlane::Xz => View::XZ,
+            ViewPlane::D3 => View::D3,
+        };
         r.unfold = plane == ViewPlane::Unfold;
         r
     }

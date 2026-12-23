@@ -8,7 +8,7 @@ use lensbench_project::{Beam, BeamRole, BsFace, Project, TurnFace};
 
 use super::FigAct;
 
-use lensbench_gui_base::i18n::{n_, tr, trf};
+use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_gui_kit::theme;
 use lensbench_gui_kit::widgets::fields::{check, row};
 
@@ -125,8 +125,7 @@ pub(crate) fn added(p: &Project) -> (String, Vec<Beam>) {
     (name, v)
 }
 
-/// 光束の説明（右の設定）
-pub(crate) const BEAM_HINT: &str = n_("Named beam splitter paths. Choose a beam by name like a state (analyses, interference, overlays in the layout). Turn back makes the beam return by the partial reflection at a lens or BS surface");
+pub(crate) use lensbench_gui_model::add::BEAM_HINT;
 
 /// 状態・光束の選びの名前（光束があれば光束も選べる）
 pub(crate) fn state_label(p: &Project) -> &'static str {

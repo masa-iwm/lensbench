@@ -141,12 +141,6 @@ pub(crate) fn leaves(v: &Value) -> usize {
     }
 }
 
-/// この版で回せる種類（画面に並べる順。スクリプトはアプリ版だけ）
-pub(crate) fn kinds() -> impl Iterator<Item = RunKind> {
-    (RunKind::ALL.into_iter())
-        .filter(|k| *k != RunKind::Script || cfg!(not(target_arch = "wasm32")))
-}
-
 /// 終わった実行に入れるもの: 結果、要点、途中で止めたか
 pub(crate) fn finished(run: &Run, r: RunResult) -> (RunData, Summary, bool) {
     let mut d = run.result.clone();

@@ -7,6 +7,7 @@ use crate::combo::FigAct;
 use lensbench_docedit::fig_edit::{duplicate_edits, FigEdit};
 use lensbench_docedit::selection::{Pick, Place};
 use lensbench_docedit::tree::{reach, Act, Node, Tree, What};
+use lensbench_gui_model::node::{self, NodeAct, NodeItem};
 
 /// 右上の「＋」に空ける幅
 const ADD: f32 = 40.0;
@@ -15,102 +16,6 @@ const ROW: f32 = 20.0;
 /// 1 段の字下げと、開閉の印の幅
 const INDENT: f32 = 12.0;
 const ARROW: f32 = 16.0;
-
-/// 物への操作（木の右クリック・プロパティの「…」・「編集」のメニュー・木のキー）
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum NodeAct {
-    /// 面をレンズデータの表に出す
-    Surfaces,
-    Lock,
-    Reverse,
-    /// 同じ並びの前（-1）・後（1）の要素と入れ替える
-    Move(i32),
-    /// ユーザーカタログに保存する
-    Save,
-    /// カタログの品と差し替える（部品のパネルを出す）
-    Swap,
-    /// 写しを後ろに足す
-    Duplicate,
-    Remove,
-}
-
-/// 物への操作の一覧の 1 行
-pub(super) struct NodeItem {
-    pub(super) act: NodeAct,
-    pub(super) label: &'static str,
-    /// 説明（無ければ空）
-    pub(super) tip: &'static str,
-    pub(super) on: bool,
-    /// 印（ロック）
-    pub(super) check: Option<bool>,
-    /// 前に区切り
-    pub(super) sep: bool,
-}
-
-impl NodeItem {
-    fn new(act: NodeAct, label: &'static str, on: bool) -> NodeItem {
-        NodeItem {
-            act,
-            label,
-            tip: "",
-            on,
-            check: None,
-            sep: false,
-        }
-    }
-
-    fn tip(self, tip: &'static str) -> NodeItem {
-        NodeItem { tip, ..self }
-    }
-
-    fn sep(self) -> NodeItem {
-        NodeItem { sep: true, ..self }
-    }
-}
-
-/// 並びの要素に今できる操作
-struct ElementCan {
-    locked: bool,
-    reverse: bool,
-    earlier: bool,
-    later: bool,
-    swap: bool,
-    duplicate: bool,
-    remove: bool,
-}
-
-fn swap_item(on: bool) -> NodeItem {
-    let name = tr("Replace from the catalog…");
-    NodeItem::new(NodeAct::Swap, name, on).tip(tr(
-        "Shows the Parts panel: choose a part there and press Replace",
-    ))
-}
-
-/// 要素への操作の一覧（要素を選んでいなければ全部押せない）
-fn element_acts(can: Option<ElementCan>) -> Vec<NodeItem> {
-    let on = |f: fn(&ElementCan) -> bool| can.as_ref().is_some_and(f);
-    let mut lock = NodeItem::new(NodeAct::Lock, tr("Lock"), can.is_some()).sep();
-    lock.check = can.as_ref().map(|c| c.locked);
-    vec![
-        NodeItem::new(
-            NodeAct::Surfaces,
-            tr("Show the surfaces in the lens data"),
-            can.is_some(),
-        ),
-        lock,
-        NodeItem::new(NodeAct::Reverse, tr("Reverse"), on(|c| c.reverse)),
-        NodeItem::new(NodeAct::Move(-1), tr("Earlier"), on(|c| c.earlier)),
-        NodeItem::new(NodeAct::Move(1), tr("Later"), on(|c| c.later)),
-        NodeItem::new(NodeAct::Save, tr("Save to catalog…"), can.is_some())
-            .tip(tr(
-                "Save this element (or a range) as an item of a user catalog",
-            ))
-            .sep(),
-        swap_item(on(|c| c.swap)),
-        NodeItem::new(NodeAct::Duplicate, tr("Duplicate"), on(|c| c.duplicate)),
-        NodeItem::new(NodeAct::Remove, tr("Remove"), on(|c| c.remove)),
-    ]
-}
 
 /// 行への操作
 #[derive(Clone, Copy)]
@@ -244,7 +149,7 @@ impl Core {
         }
         if let Some(at) = ui.data(|d| d.get_temp::<egui::Pos2>(menu_id)) {
             let row = (self.d.p.tree.cursor()).filter(|&k| tree.nodes[k].on_path);
-            let row = row.filter(|&k| has_menu(&tree.nodes[k]));
+            let row = row.filter(|&k| node::has_menu(&tree.nodes[k]));
             let close = row.is_none_or(|k| {
                 lensbench_gui_kit::widgets::menu::float_menu(ui, menu_id, at, 320.0, fresh, |ui| {
                     let a = self.tree_menu(ui, &tree.nodes[k], k);
@@ -365,7 +270,7 @@ impl Core {
         } else if resp.clicked() || (resp.secondary_clicked() && n.act().is_some()) {
             todo.push(Do::Pick(k));
         }
-        if has_menu(n) {
+        if node::has_menu(n) {
             lensbench_gui_kit::widgets::menu::context_menu(&resp, |ui| {
                 if let Some(a) = self.tree_menu(ui, n, k) {
                     todo.push(a);
@@ -378,22 +283,16 @@ impl Core {
             if n.locked {
                 ui.weak(trf("{} is locked", &[&n.name]));
             }
-            if let Some(h) = hint(n) {
+            if let Some(h) = node::hint(n) {
                 ui.weak(h);
             }
         })
     }
 
-    /// 木で選んでいる、操作のある物
-    fn picked_node(&self, tree: &Tree) -> Option<usize> {
-        let sel = &self.d.p.sel;
-        (tree.nodes.iter()).position(|n| has_menu(n) && n.selected(sel))
-    }
-
     /// 選んだ物の「…」（プロパティの見出し）: 木の右クリックと同じ操作。木に無い・操作の無い物なら何も出さない
     pub(super) fn picked_menu(&mut self, ui: &mut Ui) {
         let tree = self.d.doc.tree();
-        let Some(k) = self.picked_node(&tree) else {
+        let Some(k) = node::picked(&tree, &self.d.p.sel) else {
             return;
         };
         let todo = lensbench_gui_kit::widgets::menu::menu_button(ui, "…", |ui| {
@@ -412,19 +311,10 @@ impl Core {
         }
     }
 
-    /// 選んでいる物への操作（「編集」のメニュー・パレット）。選んでいなければ要素の操作を押せない形で
-    pub(super) fn picked_acts(&self) -> Vec<NodeItem> {
-        let tree = self.d.doc.tree();
-        match self.picked_node(&tree) {
-            Some(k) => self.node_acts(&tree.nodes[k]),
-            None => element_acts(None),
-        }
-    }
-
     /// 選んでいる物に操作を当てる
     pub(super) fn on_picked(&mut self, a: NodeAct) {
         let tree = self.d.doc.tree();
-        if let Some(k) = self.picked_node(&tree) {
+        if let Some(k) = node::picked(&tree, &self.d.p.sel) {
             self.tree_do(&tree, Do::Node(a, k));
         }
     }
@@ -440,34 +330,9 @@ impl Core {
     }
 
     /// 物への操作の一覧（木の右クリック・プロパティの「…」・「編集」のメニュー）
-    fn node_acts(&self, n: &Node) -> Vec<NodeItem> {
-        match &n.what {
-            What::Element(id) => {
-                let rows = self.d.doc.view();
-                let Some(at) = rows.rows.iter().position(|r| r.id == *id) else {
-                    return Vec::new();
-                };
-                let locked = rows.locked(at);
-                element_acts(Some(ElementCan {
-                    locked,
-                    reverse: !locked && crate::combo::can_reverse(self.d.doc.win(&rows), at),
-                    earlier: rows.can_swap(at, -1),
-                    later: rows.can_swap(at, 1),
-                    swap: rows.lens_like(at),
-                    duplicate: duplicate_edits(self.d.doc.truth_ref(), &rows, at).is_some(),
-                    remove: !rows.fixed(at),
-                }))
-            }
-            What::Mech(_) => vec![
-                NodeItem::new(NodeAct::Reverse, tr("Reverse"), true),
-                swap_item(true),
-                NodeItem::new(NodeAct::Remove, tr("Remove"), true),
-            ],
-            What::Beam(_) | What::Source(_) | What::Finish(_) => {
-                vec![NodeItem::new(NodeAct::Remove, tr("Remove"), true)]
-            }
-            _ => Vec::new(),
-        }
+    pub(super) fn node_acts(&self, n: &Node) -> Vec<NodeItem> {
+        let d = &self.d.doc;
+        node::acts(d.truth_ref(), &d.view(), d.gui_view().state.as_deref(), n)
     }
 
     /// 行の右クリックの欄
@@ -710,36 +575,12 @@ fn drop_mark(ui: &Ui, r: egui::Rect, line: bool) {
     }
 }
 
-/// 右クリック・Shift+F10 の欄のある行
-fn has_menu(n: &Node) -> bool {
-    match n.what {
-        What::Element(_) | What::Mech(_) => n.on_path,
-        What::Beam(_) | What::Source(_) | What::Finish(_) => true,
-        _ => false,
-    }
-}
-
 /// 行の名前（読み上げ・ホバー）
 fn row_name(n: &Node) -> String {
+    let name = node::name(n);
     match &n.what {
-        What::State(_) => trf("State {}", &[&n.name]),
-        What::Beam(b) => trf("Beam {}", &[b]),
-        What::Source(s) => trf("Light source {}", &[s]),
-        What::Finish(at) => trf("Finish on {}", &[&at.label()]),
-        _ if n.note.is_empty() => n.name.clone(),
-        _ => format!("{} — {}", n.name, n.note),
+        What::State(_) | What::Beam(_) | What::Source(_) | What::Finish(_) => name,
+        _ if n.note.is_empty() => name,
+        _ => format!("{name} — {}", n.note),
     }
-}
-
-/// ホバーの案内
-fn hint(n: &Node) -> Option<&'static str> {
-    Some(match &n.what {
-        What::Element(_) if !n.on_path => {
-            tr("Not on the current path. Double-click to choose a beam or state that passes it")
-        }
-        What::Element(_) => tr("Double-click to show its surfaces in the lens data"),
-        What::State(_) => tr("Click to compute this state"),
-        What::Beam(_) => tr("Double-click to compute this beam"),
-        _ => return None,
-    })
 }

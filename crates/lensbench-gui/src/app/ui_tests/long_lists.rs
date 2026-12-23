@@ -56,7 +56,7 @@ fn every_panel_scrolls_to_its_bottom_in_a_low_window() {
     settle(&mut h);
     let kinds: Vec<Kind> = crate::layout::TOOLS
         .iter()
-        .map(|t| t.kind.clone())
+        .map(|t| t.panel.into())
         .chain(
             ["spot", "mtf"]
                 .iter()

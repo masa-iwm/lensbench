@@ -616,7 +616,7 @@ pub use from_source::fit_notes;
 pub mod layout;
 mod layout3d;
 pub use layout3d::{Layout3d, Mesh3d};
-pub mod notices;
+mod notices;
 #[doc(hidden)]
 pub mod optim;
 #[doc(hidden)]

@@ -6,6 +6,8 @@ mod lens_data_edit;
 mod lens_data_faces;
 mod lens_data_paste;
 mod mech;
+mod menu;
+mod notices;
 mod state_table;
 mod state_table_devices;
 mod state_table_ops;
