@@ -1016,7 +1016,7 @@ fn split_rows_keep_every_field() {
     for (r, l) in rows.iter().zip(full["lenses"].as_array().unwrap()) {
         let mut m = r.as_object().unwrap().clone();
         let rest: Value = serde_json::from_str(m["rest"].as_str().unwrap()).unwrap();
-        for k in lensbench_engine::REST_KEYS {
+        for k in lensbench_catalog::spec::REST_KEYS {
             assert!(!m.contains_key(k), "{k}: {r}");
         }
         if let Some(i) = m.remove("catalog") {

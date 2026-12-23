@@ -377,7 +377,7 @@ fn flow_catalog_bs_detach() {
             .c
             .d
             .doc
-            .apply_cat(crate::combo_doc::CatEdit::Fig {
+            .apply_cat(lensbench_gui_model::catalog::CatEdit::Fig {
                 edits: vec![lensbench_docedit::fig_edit::FigEdit::Insert {
                     at: n,
                     pick: Box::new(p),
@@ -431,7 +431,7 @@ fn flow_prism_fields() {
             .c
             .d
             .doc
-            .apply_cat(crate::combo_doc::CatEdit::Fig {
+            .apply_cat(lensbench_gui_model::catalog::CatEdit::Fig {
                 edits: vec![lensbench_docedit::fig_edit::FigEdit::Insert {
                     at: n,
                     pick: Box::new(p),
@@ -484,7 +484,7 @@ fn flow_prism_rotate() {
             .c
             .d
             .doc
-            .apply_cat(crate::combo_doc::CatEdit::Fig {
+            .apply_cat(lensbench_gui_model::catalog::CatEdit::Fig {
                 edits: vec![lensbench_docedit::fig_edit::FigEdit::Insert {
                     at: n,
                     pick: Box::new(p),
@@ -536,7 +536,7 @@ fn flow_catalog_prism_detach() {
             .c
             .d
             .doc
-            .apply_cat(crate::combo_doc::CatEdit::Fig {
+            .apply_cat(lensbench_gui_model::catalog::CatEdit::Fig {
                 edits: vec![lensbench_docedit::fig_edit::FigEdit::Insert {
                     at: n,
                     pick: Box::new(p),
@@ -590,7 +590,7 @@ fn flow_catalog_knife_edge() {
             .c
             .d
             .doc
-            .apply_cat(crate::combo_doc::CatEdit::Fig {
+            .apply_cat(lensbench_gui_model::catalog::CatEdit::Fig {
                 edits: vec![lensbench_docedit::fig_edit::FigEdit::Insert {
                     at: n,
                     pick: Box::new(p),

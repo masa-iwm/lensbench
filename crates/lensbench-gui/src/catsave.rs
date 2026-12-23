@@ -9,12 +9,12 @@
 use egui::{RichText, Ui};
 use serde_json::Value;
 
-use crate::catalog::LensRow;
 use crate::combo_doc::ComboDoc;
 use crate::worker::{Call, CatOp};
 use lensbench_engine::{CatalogAddReq, CatalogEditReq};
 use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_gui_kit::theme;
+use lensbench_gui_model::catalog::LensRow;
 use lensbench_project::catalog_spec::ItemKind;
 
 /// カタログの項目（一覧の 1 行）
@@ -419,7 +419,7 @@ impl CatSave {
 fn kind_combo(ui: &mut Ui, kind: &mut Option<ItemKind>) -> egui::Response {
     let name = |k: Option<ItemKind>| match k {
         None => tr("(none)"),
-        Some(k) => crate::catalog::CATEGORIES
+        Some(k) => lensbench_gui_model::catalog::CATEGORIES
             .iter()
             .find(|(c, _)| *c == k.as_str())
             .map_or(k.as_str(), |(_, n)| tr(n)),

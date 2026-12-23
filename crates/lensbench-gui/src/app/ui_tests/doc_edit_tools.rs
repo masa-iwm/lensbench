@@ -672,8 +672,8 @@ fn glass_state_writes_go_through_document_ops() {
 /// 期待値の文書になる
 #[test]
 fn catalog_edits_go_through_document_ops() {
-    use crate::catalog::{LensRow, RowKind};
-    use crate::combo_doc::CatEdit;
+    use lensbench_gui_model::catalog::CatEdit;
+    use lensbench_gui_model::catalog::{LensRow, RowKind};
     let _g = serial();
     let r = root();
     let lens = LensRow {
@@ -723,12 +723,12 @@ fn catalog_edits_go_through_document_ops() {
             core.d.doc.place = at.map_or(end, lensbench_docedit::selection::Place::After);
             core.d.doc.picked = at;
             let e = match (repl, at) {
-                (true, Some(k)) => match core.d.doc.replace_row(k, &lens) {
+                (true, Some(k)) => match core.d.doc.target().replace_row(k, &lens) {
                     Ok((_, e)) => e,
                     Err(_) => continue,
                 },
-                (true, None) => core.d.doc.add_row(&mech, &[]),
-                (false, _) => core.d.doc.add_row(&lens, &[]),
+                (true, None) => core.d.doc.target().add_row(&mech, &[]),
+                (false, _) => core.d.doc.target().add_row(&lens, &[]),
             };
             let t0 = core.d.doc.truth();
             replaced += usize::from(matches!(e, CatEdit::Replace(..)));

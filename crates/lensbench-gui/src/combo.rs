@@ -3,9 +3,9 @@
 //! 図は serve の `layout`（断面の図形・面の頂点・玉の範囲）で描き、要素のブロックの id（= 玉・群の名前）で
 //! 図の玉と組合せの要素を結ぶ。間隔は CAD 風の寸法線で示し、選んだときだけ入力欄とスライダーを出す。
 
-use crate::catalog::{LensRow, RowKind};
 use egui::{Color32, Key, Modifiers, Pos2, Rect, RichText, Sense, Stroke, Ui, Vec2};
 use lensbench_docedit::elem::prelude::*;
+use lensbench_gui_model::catalog::{LensRow, RowKind};
 use serde_json::Value;
 
 use crate::draw_egui as de;
@@ -169,7 +169,7 @@ pub(crate) struct DropPart(pub LensRow);
 impl DropPart {
     /// 要素の並びに入る品なら、要素・後の空気の初めの値・足したらロックするか（機構部品は None）
     pub(crate) fn block(&self) -> Option<(Block, f64, bool)> {
-        (self.0.kind != RowKind::Mech).then(|| crate::catalog::pick_from(&self.0))
+        (self.0.kind != RowKind::Mech).then(|| lensbench_gui_model::catalog::pick_from(&self.0))
     }
 }
 

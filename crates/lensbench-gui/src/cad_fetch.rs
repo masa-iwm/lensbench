@@ -12,8 +12,8 @@ use lensbench_core::LockExt;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 
-use crate::catalog::LensRow;
 use lensbench_gui_base::i18n::{tr, trf};
+use lensbench_gui_model::catalog::LensRow;
 
 /// キャッシュのフォルダを設定のフォルダの `cad` に決める（起動時に 1 回。無ければ CLI と同じ既定の場所）。
 /// 系を開くとき（詳しい形の描画）と `cad_step` は同じキャッシュを見る

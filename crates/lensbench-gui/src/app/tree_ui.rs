@@ -122,7 +122,8 @@ impl Core {
                         drop = tree.nodes[k].drop_place(&v, self.d.doc.truth_ref());
                         if let Some(at) = drop {
                             // 並びに入る品は行の下の線、機構部品・並びの最後は行の枠
-                            let line = part.0.kind != catalog::RowKind::Mech && at != Place::End;
+                            let line = part.0.kind != lensbench_gui_model::catalog::RowKind::Mech
+                                && at != Place::End;
                             drop_mark(ui, row(i), line);
                         }
                     }
@@ -502,7 +503,7 @@ impl Core {
         let rows = self.d.doc.view();
         match duplicate_edits(self.d.doc.truth_ref(), &rows, at) {
             Some((edits, refocus)) => {
-                self.apply_cat(crate::combo_doc::CatEdit::Fig { edits, refocus });
+                self.apply_cat(lensbench_gui_model::catalog::CatEdit::Fig { edits, refocus });
             }
             None => self.info(trf("{} cannot be duplicated", &[&name])),
         }

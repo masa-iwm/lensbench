@@ -606,7 +606,7 @@ pub(super) fn row_end(
     // カタログの行を落とす: 行の下の線に差し込む（たたんだブロックの行はブロックの後、像面には落とせない）
     if j + 1 < c.rows.len()
         && egui::DragAndDrop::payload::<crate::combo::DropPart>(&rr.ctx)
-            .is_some_and(|p| p.0.kind != crate::catalog::RowKind::Mech)
+            .is_some_and(|p| p.0.kind != lensbench_gui_model::catalog::RowKind::Mech)
         && rr
             .ctx
             .pointer_hover_pos()

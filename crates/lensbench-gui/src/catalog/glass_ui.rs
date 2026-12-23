@@ -14,30 +14,20 @@ pub(crate) enum GlassAct {
 impl Browser {
     /// 名前 name のガラスを選んで見せる（欄から開いたとき。無ければそのまま）
     pub(crate) fn pick_glass(&mut self, name: &str) {
-        self.glass_want = Some(name.trim().to_string());
+        self.list.glass_want = Some(name.trim().to_string());
     }
 
     /// まだ見せていない頼み（[`Self::pick_glass`]）を取り出す（ガラスのパネルを描く別の窓へ送る）
     pub(crate) fn take_glass_want(&mut self) -> Option<String> {
-        self.glass_want.take()
+        self.list.glass_want.take()
     }
 
-    /// 頼まれたガラス（[`Self::pick_glass`]）を選び、一覧の行が見える所まで送る（絞り込みで隠れていれば外す）。読み込み中は待つ
+    /// 頼まれたガラス（[`Self::pick_glass`]）を選び、一覧の行が見える所まで送る。読み込み中は待つ
     fn show_wanted(&mut self) {
         if self.glasses_pending {
             return;
         }
-        let Some(name) = self.glass_want.take() else {
-            return;
-        };
-        let i = (self.glasses.iter()).position(|g| g.name.eq_ignore_ascii_case(&name));
-        let Some(i) = i else { return };
-        self.glass_sel = Some(i);
-        // 前の絞り込みで隠れるガラスなら、絞り込みを外して見せる
-        if !self.glass_idx().contains(&i) {
-            self.glass_q = GlassFilter::default();
-        }
-        if let Some(p) = self.glass_idx().iter().position(|&k| k == i) {
+        if let Some(p) = self.list.show_wanted() {
             self.glass_nav.show(p);
         }
     }
@@ -51,7 +41,7 @@ impl Browser {
     ) -> Option<GlassAct> {
         let mut act = None;
         self.show_wanted();
-        if !self.glasses_pending && n_dirs == 0 && self.glasses.is_empty() {
+        if !self.glasses_pending && n_dirs == 0 && self.list.glasses.is_empty() {
             ui.label(tr("No glass catalog yet. Add a folder of .AGF files (LENSBENCH_GLASSCAT is also used)."));
             if ui.button(tr("Catalog folders…")).clicked() {
                 act = Some(GlassAct::Folders);
@@ -64,10 +54,10 @@ impl Browser {
         {
             super::item_ui::read_error(ui, e);
         }
-        let cats = self.glass_cats();
+        let cats = self.list.glass_cats();
         let pending = self.glasses_pending;
-        let (shown, total) = (self.glass_idx().len(), self.glasses.len());
-        let q = &mut self.glass_q;
+        let (shown, total) = (self.list.glass_idx().len(), self.list.glasses.len());
+        let q = &mut self.list.glass_q;
         // 低い区画でも一覧が見えるように、探す欄と選んだガラスは 1 行ずつ
         ui.horizontal(|ui| {
             let r = ui.add(
@@ -114,8 +104,8 @@ impl Browser {
             }
         });
         super::item_ui::progress_line(ui, pending);
-        let idx = self.glass_idx();
-        let picked = self.glass_sel.and_then(|i| self.glasses.get(i));
+        let idx = self.list.glass_idx();
+        let picked = self.list.glass_picked();
         ui.horizontal(|ui| {
             let Some(g) = picked else {
                 let t = tr("nd and νd come from the dispersion formula at the catalog temperature. Click a row or a point on the map to select");
@@ -139,16 +129,8 @@ impl Browser {
             if ui.button(tr("Copy name")).clicked() {
                 ui.ctx().copy_text(g.name.clone());
             }
-            ui.label(RichText::new(format!("{} ({})", g.name, g.catalog)).strong());
-            let t = format!(
-                "nd {}, νd {}{}",
-                fmt_num((g.nd * 1e5).round() / 1e5),
-                fmt_num((g.vd * 1e2).round() / 1e2),
-                g.range
-                    .map(|r| trf(", wavelength {}–{} µm", &[&fmt_num(r[0]), &fmt_num(r[1])]))
-                    .unwrap_or_default()
-            );
-            ui.add(egui::Label::new(t).truncate());
+            ui.label(RichText::new(g.title()).strong());
+            ui.add(egui::Label::new(g.values()).truncate());
         });
         let mut twice = None;
         // 目盛りも入らない低さでは表だけにする
@@ -172,11 +154,11 @@ impl Browser {
                     if let Some(i) = glass_map(
                         ui,
                         &mut self.glass_view,
-                        &self.glasses,
+                        &self.list.glasses,
                         &idx,
-                        self.glass_sel,
+                        self.list.glass_sel,
                     ) {
-                        self.glass_sel = Some(i);
+                        self.list.glass_sel = Some(i);
                     }
                 });
             };
@@ -188,7 +170,7 @@ impl Browser {
         }
         if let Some(g) = twice
             .filter(|_| target.is_some())
-            .and_then(|i| self.glasses.get(i))
+            .and_then(|i| self.list.glasses.get(i))
         {
             act = Some(GlassAct::Use(g.name.clone()));
         }
@@ -239,8 +221,10 @@ fn glass_map(
             if let Some(i) = near(p) {
                 let g = &rows[i];
                 resp.clone().on_hover_text(format!(
-                    "{} ({})\nnd {:.5}, νd {:.2}",
-                    g.name, g.catalog, g.nd, g.vd
+                    "{}\nnd {:.5}, νd {:.2}",
+                    g.title(),
+                    g.nd,
+                    g.vd
                 ));
             }
         }

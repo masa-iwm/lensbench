@@ -18,8 +18,8 @@ use lensbench_project::MechSpec;
 use serde_json::{json, Value};
 use std::path::PathBuf;
 
-use crate::catalog::LensRow;
 use lensbench_gui_base::i18n::{tr, trf};
+use lensbench_gui_model::catalog::LensRow;
 
 /// 補足のカタログを置くフォルダ（ネイティブは設定のフォルダの `catalog-fill`）
 #[cfg(not(target_arch = "wasm32"))]

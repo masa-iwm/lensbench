@@ -1,6 +1,32 @@
-//! カタログの品の見せ方
+//! カタログの部品とガラス: 一覧の行（[`LensRow`]・[`GlassRow`]）、絞り込み・並べ替え・選んだ行（[`List`]）、列とマスの字、選んだ品の
+//! 説明と断面の文書、文書に足す・差し替える編集（[`Target`]）、検出器のセンサと光源の欄が選ぶ品（[`Devices`]）
 
 use lensbench_gui_base::i18n::{n_, tr};
+
+mod cols;
+mod detail;
+mod devices;
+mod edit;
+mod filter;
+mod held;
+mod list;
+mod pick;
+mod preview;
+mod rows;
+
+pub use cols::{list_num, show_col, shown_cols, LensCell, LensCol, Tone};
+pub use detail::{incomplete_text, notes, row_detail};
+pub use devices::{Device, Devices};
+pub use edit::{add_button, not_placed_text, AddAct, CatEdit, CatOps, Replaced, Target};
+pub use filter::{
+    filter_glasses, filter_lenses, fit_hint, kind_name, mech_for, parse_spec_filters, GlassFilter,
+    KindChip, KindChoices,
+};
+pub use held::{candidates, element_diameter, held_diameter, stale_id, Candidate};
+pub use list::List;
+pub use pick::{off_axis_of, pick_from, same_file};
+pub use preview::{negative_preview_focus, preview_project};
+pub use rows::{parse_glasses, parse_lenses, spec_text, GlassRow, LensRow, Rest, RowKind};
 
 /// 品の種類の選択肢（serve の `category`、表示名）
 pub const CATEGORIES: &[(&str, &str)] = &[

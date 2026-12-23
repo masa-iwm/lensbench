@@ -1,6 +1,7 @@
 //! 傾いた鏡のカタログのプレビュー
 
 use super::*;
+use lensbench_docedit::elem::prelude::*;
 use serde_json::json;
 
 /// 45° の平面鏡のプレビュー: 絞りは鏡の手前の端より前、光線は絞りを通ってから鏡で折れる
@@ -83,7 +84,7 @@ fn knife_edge_item_places_off_the_edge() {
     for (_, pts) in &lay.rays {
         assert!(pts.last().unwrap()[1] > 5.0, "{pts:?}");
     }
-    let t = super::detail::row_detail(&r);
+    let t = row_detail(&r);
     assert!(!t.contains("NaN") && !t.contains("f ="), "{t}");
     assert!(
         t.contains("Knife-edge mirror") && t.contains("10 mm"),

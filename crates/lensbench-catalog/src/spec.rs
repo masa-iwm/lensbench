@@ -470,3 +470,27 @@ pub fn row_category(row: &Value) -> &str {
         .or_else(|| row["kind"].as_str())
         .unwrap_or("lens")
 }
+
+/// 一覧の行のうち、一覧の表・いつもの絞り込みに要らない欄（engine の `split_rows` で `rest` に入る）
+pub const REST_KEYS: [&str; 20] = [
+    "url",
+    "source",
+    "spec_source",
+    "checked",
+    "title",
+    "notes",
+    "sensor",
+    "qe",
+    "camera",
+    "light",
+    "stage",
+    "cad",
+    "frame",
+    "splitter",
+    "prism",
+    "curv",
+    "elements",
+    "surfaces",
+    "placeable",
+    "jones",
+];

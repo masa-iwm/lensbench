@@ -559,29 +559,32 @@ impl Core {
     fn catalog_done(&mut self, d: &Done, v: Value, ms: f64, mut text: String) -> String {
         match d.tag {
             Tag::Glasses => {
-                self.browser.set_glasses(catalog::parse_glasses(&v));
+                self.browser
+                    .list
+                    .set_glasses(lensbench_gui_model::catalog::parse_glasses(&v));
                 self.ld_glasses = std::sync::Arc::new(
                     self.browser
+                        .list
                         .glasses
                         .iter()
-                        .map(|g| lens_data::GlassChoice {
-                            name: g.name.clone(),
-                            desc: format!("{}  nd {:.5}  νd {:.2}", g.catalog, g.nd, g.vd),
-                        })
+                        .map(|g| g.choice())
                         .collect(),
                 );
-                text = trf("{} glasses", &[&self.browser.glasses.len()]);
+                text = trf("{} glasses", &[&self.browser.list.glasses.len()]);
             }
             Tag::Lenses => {
                 // 選んでいた品は一覧の中で探し直す（set_lenses）。断面は捨てて頼み直す
                 // （同じ番号の行でも別の玉かもしれない。作りかけの結果も受け取らない）
                 let t0 = web_time::Instant::now();
-                self.browser.set_lenses(catalog::parse_lenses(v));
+                self.browser
+                    .list
+                    .set_lenses(lensbench_gui_model::catalog::parse_lenses(v));
                 self.browser.rows_ms = t0.elapsed().as_secs_f64() * 1e3;
                 self.browser.preview = None;
                 self.preview_req = None;
                 let bad = self
                     .browser
+                    .list
                     .lenses
                     .iter()
                     .filter(|l| l.error.is_some())
@@ -589,12 +592,12 @@ impl Core {
                 text = if bad > 0 {
                     trf(
                         "{} catalog lenses, {} unreadable ({} ms)",
-                        &[&self.browser.lenses.len(), &bad, &fmt_num(ms.round())],
+                        &[&self.browser.list.lenses.len(), &bad, &fmt_num(ms.round())],
                     )
                 } else {
                     trf(
                         "{} catalog lenses ({} ms)",
-                        &[&self.browser.lenses.len(), &fmt_num(ms.round())],
+                        &[&self.browser.list.lenses.len(), &fmt_num(ms.round())],
                     )
                 };
             }

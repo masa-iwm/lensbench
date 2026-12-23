@@ -1,7 +1,7 @@
 //! serve と同じ API でカタログ・組合せを読む試験（catalog.rs から分けた）
 
 use super::*;
-use serde_json::json;
+use serde_json::{json, Value};
 
 /// serve と同じ API で、カタログの一覧を取り、組合せのプロジェクトを読んで解析できる
 #[test]
@@ -20,12 +20,11 @@ fn combo_loads_through_serve_api() {
     ));
     assert_eq!(l.len(), 5);
     assert!(l.iter().all(|x| x.error.is_none()), "{l:?}");
-    let mut b = Browser {
-        lenses: l,
-        ..Default::default()
-    };
+    let mut b = Browser::default();
+    b.list.set_lenses(l);
     let mut d = ComboDoc::default();
     let pcx = b
+        .list
         .lenses
         .iter()
         .find(|x| x.part == "PCX-100")
@@ -63,7 +62,7 @@ fn combo_loads_through_serve_api() {
     let t = crate::combo::paraxial_focus(&card).unwrap();
     // 平凸の後ろの焦点はほぼ焦点距離（主点のずれの分だけ短い）
     assert!(t > 0.9 * pcx.efl && t < pcx.efl, "{t}");
-    d.apply_cat(crate::combo_doc::CatEdit::Fig {
+    d.apply_cat(lensbench_gui_model::catalog::CatEdit::Fig {
         edits: vec![lensbench_docedit::fig_edit::FigEdit::Gap { k: Some(0), t }],
         refocus: false,
     });
@@ -148,7 +147,7 @@ fn json_catalog_parts_build() {
         for p in &parts {
             let (q, air, lock) = pick_from(&row(p));
             let at = d.view().len();
-            d.apply_cat(crate::combo_doc::CatEdit::Fig {
+            d.apply_cat(lensbench_gui_model::catalog::CatEdit::Fig {
                 edits: vec![lensbench_docedit::fig_edit::FigEdit::Insert {
                     at,
                     pick: Box::new(q),
@@ -209,7 +208,8 @@ fn negative_singlet_preview_exits_parallel() {
         let r = l.iter().find(|x| x.part == part).unwrap();
         let p = preview_project(r);
         let neg = part == "BCC-32";
-        assert_eq!(negative_singlet(r), neg, "{part}: {} {}", r.efl, r.pieces);
+        // 負の単レンズだけ、集まる光（有限の物体距離）を入れる
+        assert_eq!(p["object_distance"].is_number(), neg, "{part}: {p}");
         lensbench_core::vfs::write(&f, p.to_string()).unwrap();
         let mut lay = crate::combo::LayoutData::parse(
             &lensbench_engine::Session::new().preview_layout(

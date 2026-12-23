@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::combo::MechExt;
+use lensbench_docedit::elem::prelude::*;
 use lensbench_docedit::selection::Place;
 use serde_json::json;
 
@@ -18,39 +19,6 @@ fn lens(v: &str, p: &str, efl: f64, d: f64) -> LensRow {
         pieces: 1,
         ..Default::default()
     }
-}
-
-/// 一覧の絞り込みの結果は使い回すが、条件・並べ方・一覧が変われば作り直す
-#[test]
-fn list_cache_follows_filter_and_rows() {
-    let mut b = Browser::default();
-    b.set_lenses(vec![
-        lens("LB", "A", 50.0, 25.4),
-        lens("TL", "B", -30.0, 12.7),
-    ]);
-    assert_eq!(*b.lens_idx(), [0, 1]);
-    assert_eq!(*b.lens_meta().0, ["LB", "TL"]);
-    b.parts.filter.sign = Sign::Negative;
-    assert_eq!(*b.lens_idx(), [1]);
-    b.parts.filter.sign = Sign::Any;
-    b.parts.sort = LensSort::Efl;
-    assert_eq!(*b.lens_idx(), [1, 0]);
-    b.parts.desc = true;
-    assert_eq!(*b.lens_idx(), [0, 1]);
-    // 同じ件数の別の一覧に入れ替えても作り直す
-    b.set_lenses(vec![lens("ZZ", "C", 10.0, 5.0), lens("ZZ", "D", 20.0, 5.0)]);
-    assert_eq!(*b.lens_idx(), [1, 0]);
-    assert_eq!(*b.lens_meta().0, ["ZZ"]);
-    let g = |name: &str, catalog: &str| GlassRow {
-        name: name.into(),
-        catalog: catalog.into(),
-        ..Default::default()
-    };
-    b.set_glasses(vec![g("N-BK7", "SCHOTT"), g("S-BSL7", "OHARA")]);
-    assert_eq!(*b.glass_cats(), ["OHARA", "SCHOTT"]);
-    assert_eq!(*b.glass_idx(), [0, 1]);
-    b.glass_q.catalog = "OHARA".into();
-    assert_eq!(*b.glass_idx(), [1]);
 }
 
 /// ダブルクリックで足す玉は、図で選んでいる要素の直後へ（続けて足すとその後ろへ）
@@ -108,176 +76,9 @@ fn catalog_mirror_becomes_mirror_block() {
     assert!(m.get("fold").is_none() && m.get("back").is_none(), "{m}");
 }
 
-/// カタログの軸外放物面鏡: 品の軸外の距離をブロックに写し、折り曲げは無く（向きは面から）、後ろの空気は反射焦点距離。
-/// 詳細の行も軸外の距離と角
+/// 素子に合わせて機構部品を足すと、その素子に置いて保持し座に合わせる
 #[test]
-fn catalog_off_axis_mirror_is_placed_at_its_focus() {
-    let r = LensRow {
-        vendor: "TL".into(),
-        part: "OAP".into(),
-        efl: 50.8,
-        diameter: 25.4,
-        mirror: Some((-50.8, -1.0)),
-        kind: RowKind::Mirror,
-        raw: json!({ "off_axis": [0.0, 50.8], "off_axis_deg": 90.0, "specs": { "aoi_deg": 45 } }),
-        ..Default::default()
-    };
-    let (p, air, _) = pick_from(&r);
-    let b = serde_json::to_value(p.out_block("m")).unwrap();
-    assert_eq!(b["off_axis"], json!([0.0, 50.8]), "{b}");
-    assert!(b.get("fold").is_none(), "{b}");
-    assert_eq!(air, 50.8);
-    let t = super::detail::row_detail(&r);
-    assert!(t.contains("90") && t.contains("50.8"), "{t}");
-    // 放物面でない軸外の鏡（一覧の行に off_axis_deg が無い）: efl は近軸の値なので空気にせず、軸外角も出さない
-    let r = LensRow {
-        efl: 25.4,
-        mirror: Some((-50.8, 0.0)),
-        raw: json!({ "off_axis": [0.0, 10.0] }),
-        ..r
-    };
-    let (p, air, _) = pick_from(&r);
-    let b = serde_json::to_value(p.out_block("m")).unwrap();
-    assert_eq!(b["off_axis"], json!([0.0, 10.0]), "{b}");
-    assert_ne!(air, 25.4);
-    let t = super::detail::row_detail(&r);
-    assert!(
-        !t.contains("NaN") && !t.contains('°') && t.contains("10"),
-        "{t}"
-    );
-}
-
-/// カタログの鏡の折り曲げの既定: 平面鏡は 45°、曲率のある鏡は 0°。品の仕様の入射角 aoi_deg があればそれ
-/// （範囲は、平面鏡は 45° が入ればそのまま、ほかは下の端）
-#[test]
-fn catalog_mirror_fold_follows_curvature_and_aoi() {
-    let fold = |radius: f64, aoi: Option<Value>| {
-        let mut raw = json!({});
-        if let Some(a) = aoi {
-            raw["specs"] = json!({ "aoi_deg": a });
-        }
-        let r = LensRow {
-            vendor: "TL".into(),
-            part: "M".into(),
-            mirror: Some((radius, 0.0)),
-            kind: RowKind::Mirror,
-            raw,
-            ..Default::default()
-        };
-        let (p, ..) = pick_from(&r);
-        // 0° は既定の値なので書かない
-        match serde_json::to_value(p.out_block("m")).unwrap()["fold"].clone() {
-            Value::Null => json!([0.0, 0.0]),
-            f => f,
-        }
-    };
-    // カタログの一覧は平面鏡を半径 0 で出す（無限大も平面）
-    assert_eq!(fold(0.0, None), json!([45.0, 0.0]), "flat (radius 0)");
-    assert_eq!(fold(f64::INFINITY, None), json!([45.0, 0.0]), "flat");
-    assert_eq!(
-        fold(0.0, Some(json!([45, 0]))),
-        json!([45.0, 0.0]),
-        "reversed range"
-    );
-    assert_eq!(
-        fold(0.0, Some(json!(120))),
-        json!([90.0, 0.0]),
-        "out of 0–90°"
-    );
-    assert_eq!(fold(-50.0, None), json!([0.0, 0.0]), "concave");
-    assert_eq!(fold(200.0, None), json!([0.0, 0.0]), "convex");
-    assert_eq!(
-        fold(f64::INFINITY, Some(json!(0))),
-        json!([0.0, 0.0]),
-        "flat at 0°"
-    );
-    assert_eq!(
-        fold(f64::INFINITY, Some(json!([0, 45]))),
-        json!([45.0, 0.0]),
-        "flat 0–45°"
-    );
-    assert_eq!(
-        fold(f64::INFINITY, Some(json!([0, 20]))),
-        json!([0.0, 0.0]),
-        "flat 0–20°"
-    );
-    assert_eq!(
-        fold(-1000.0, Some(json!(5))),
-        json!([5.0, 0.0]),
-        "concave at 5°"
-    );
-    assert_eq!(
-        fold(-1000.0, Some(json!([0, 20]))),
-        json!([0.0, 0.0]),
-        "concave 0–20°"
-    );
-}
-
-#[test]
-fn lens_filter_and_sort() {
-    let rows = vec![
-        lens("A", "P50", 50.0, 25.4),
-        lens("A", "N25", -25.0, 12.7),
-        lens("B", "P100", 100.0, 25.4),
-        lens("B", "BAD", f64::NAN, 10.0),
-    ];
-    let mut q = LensFilter::default();
-    assert_eq!(
-        filter_lenses(&rows, &q, LensSort::Efl, false),
-        vec![1, 0, 2, 3]
-    );
-    assert_eq!(
-        filter_lenses(&rows, &q, LensSort::Efl, true),
-        vec![3, 2, 0, 1]
-    );
-    q.sign = Sign::Positive;
-    assert_eq!(
-        filter_lenses(&rows, &q, LensSort::Vendor, false),
-        vec![0, 2]
-    );
-    q.sign = Sign::Any;
-    q.efl = Range {
-        min: Some(40.0),
-        max: None,
-    };
-    assert_eq!(
-        filter_lenses(&rows, &q, LensSort::Vendor, false),
-        vec![0, 2]
-    );
-    q.efl = Range::default();
-    q.text = "b p1".into();
-    assert_eq!(filter_lenses(&rows, &q, LensSort::Vendor, false), vec![2]);
-    q.text = "bk7".into();
-    q.vendor = "A".into();
-    q.diameter = Range {
-        min: None,
-        max: Some(20.0),
-    };
-    assert_eq!(filter_lenses(&rows, &q, LensSort::Vendor, false), vec![1]);
-}
-
-/// 枚数で絞る（3 は 3 枚以上）
-#[test]
-fn lens_filter_by_pieces() {
-    let mut rows = vec![
-        lens("A", "S", 50.0, 25.4),
-        lens("A", "D", 50.0, 25.4),
-        lens("A", "T", 50.0, 25.4),
-    ];
-    rows[1].pieces = 2;
-    rows[2].pieces = 4;
-    let mut q = LensFilter::default();
-    let f = |q: &LensFilter| filter_lenses(&rows, q, LensSort::Part, false);
-    assert_eq!(f(&q).len(), 3);
-    q.pieces = 2;
-    assert_eq!(f(&q), vec![1]);
-    q.pieces = 3;
-    assert_eq!(f(&q), vec![2]);
-}
-
-/// 機構部品の組・玉と機構部品の対応での絞り込み、素子に合わせて足すと保持する
-#[test]
-fn mech_group_and_fit_filters() {
+fn fitting_mech_holds_its_element() {
     let mut m = lens("TL", "SM1L05", f64::NAN, 30.5);
     m.kind = RowKind::Mech;
     m.category = "tube".into();
@@ -295,58 +96,9 @@ fn mech_group_and_fit_filters() {
     ];
     rows[0].category = "lens".into();
     rows[1].category = "lens".into();
-    let f = |q: &LensFilter| filter_lenses(&rows, q, LensSort::Part, false);
-    let mut q = LensFilter {
-        kind_group: Some(true),
-        ..Default::default()
-    };
-    assert_eq!(f(&q), vec![3, 2]);
-    q.kind_group = Some(false);
-    assert_eq!(f(&q), vec![1, 0]);
-    q.kind_group = None;
-    q.fit = Some(FitFilter {
-        mode: FitMode::MechFor,
-        d: 25.4,
-        max: 0.0,
-        label: "L25".into(),
-    });
-    assert_eq!(f(&q), vec![2]);
-    q.fit = Some(FitFilter {
-        mode: FitMode::OpticsFor,
-        d: 12.7,
-        max: 0.0,
-        label: "SM05L05".into(),
-    });
-    assert_eq!(f(&q), vec![1]);
-    assert!(row_detail(&rows[2]).contains("25.4"));
-    let mut threaded = rows[2].clone();
-    threaded.raw["mech"]["rod_spacing"] = json!(30.0);
-    threaded.raw["mech"]["front_thread"] = json!({ "thread": "SM1", "male": true, "length": 3.0 });
-    threaded.raw["mech"]["back_thread"] =
-        json!({ "thread": "SM1", "male": false, "length": 4.0, "recess": 1.5 });
-    let d = row_detail(&threaded);
-    assert!(d.contains("cage rods 30 mm apart"), "{d}");
-    assert!(d.contains("front end: SM1 male thread (3 mm long)"), "{d}");
-    assert!(
-        d.contains("back end: SM1 female thread (4 mm long), recessed 1.5 mm"),
-        "{d}"
-    );
-    // 選んだ品と対応する品（キャッシュ）: 素子なら入る機構部品、機構部品なら入る素子
-    let mut c = Browser::default();
-    c.set_lenses(rows.clone());
-    assert_eq!(*c.lens_fit(0, &rows[0]), [2]);
-    assert_eq!(*c.lens_fit(3, &rows[3]), [1]);
-    assert_eq!(*c.lens_fit(2, &rows[2]), [0]);
-    let k = c.lens_meta().1;
-    assert_eq!(
-        (k.optics.clone(), k.mech.clone(), k.has_mech),
-        (vec!["lens"], vec!["tube"], true)
-    );
     // 組合せの玉に合わせて足すと、その玉に置いて保持し座に合わせる
-    let mut b = Browser {
-        lenses: rows.clone(),
-        ..Default::default()
-    };
+    let mut b = Browser::default();
+    b.list.set_lenses(rows.clone());
     let mut d = ComboDoc::default();
     b.add_pick(&d, &rows[1]);
     flush(&mut b, &mut d);
@@ -422,50 +174,6 @@ fn catalog_mech_becomes_mechanics() {
     );
 }
 
-/// 選んだ玉の断面を見るプロジェクト: 玉 1 枚、像面は焦点距離の所
-#[test]
-fn preview_project_has_one_lens() {
-    let mut r = lens("LB", "N", -25.0, 12.7);
-    let p = preview_project(&r);
-    let b = p["blocks"].as_array().unwrap();
-    assert_eq!(b.iter().filter(|x| x["type"] == "lens").count(), 1);
-    assert_eq!(b.last().unwrap()["t"], 25.0);
-    r.efl = f64::NAN;
-    assert_eq!(
-        preview_project(&r)["blocks"]
-            .as_array()
-            .unwrap()
-            .last()
-            .unwrap()["t"],
-        20.0
-    );
-}
-
-#[test]
-fn glass_filter() {
-    let g = |n: &str, nd: f64, vd: f64| GlassRow {
-        name: n.into(),
-        catalog: "SCHOTT".into(),
-        nd,
-        vd,
-        range: None,
-    };
-    let rows = vec![
-        g("N-BK7", 1.5168, 64.17),
-        g("F2", 1.62, 36.37),
-        g("N-SF11", 1.785, 25.68),
-    ];
-    let mut q = GlassFilter::default();
-    q.nd.min = Some(1.6);
-    q.vd.min = Some(30.0);
-    assert_eq!(filter_glasses(&rows, &q), vec![1]);
-    q = GlassFilter {
-        text: "n-".into(),
-        ..Default::default()
-    };
-    assert_eq!(filter_glasses(&rows, &q), vec![0, 2]);
-}
-
 /// 同じ品を 2 つ足すと、id は型番と `型番#2`
 #[test]
 fn project_ids_are_unique() {
@@ -477,42 +185,6 @@ fn project_ids_are_unique() {
         flush(&mut b, &mut d);
     }
     assert_eq!(d.view().ids(), ["PCX-100", "PCX-100#2"]);
-}
-
-/// 負の単レンズは曲率の強い面を後ろ（平行光の出る側）へ向ける
-#[test]
-fn negative_preview_orientation() {
-    // 平凹で凹面が前 → 反転、凹面が後ろ → そのまま
-    let (rev, z) = negative_preview_focus(-50.0, 3.0, Some([-0.0388, 0.0]));
-    assert!(rev);
-    // 反転後の後ろの面は凹（c = 0.0388）、前側焦点は |f| より少し後ろ
-    assert!(z > 50.0 && z < 53.0, "{z}");
-    let (rev, z) = negative_preview_focus(-50.0, 3.0, Some([0.0, 0.0388]));
-    assert!(!rev);
-    assert!(z > 50.0 && z < 53.0, "{z}");
-    // 曲率が無ければ反転せず、主点は玉の中ほど
-    assert_eq!(negative_preview_focus(-50.0, 3.0, None), (false, 51.5));
-}
-
-/// カタログの鏡・BS は品を引くブロック
-#[test]
-fn coat_goes_to_block() {
-    let mut r = lens("X", "M", f64::NAN, 25.4);
-    (r.kind, r.mirror) = (RowKind::Mirror, Some((0.0, 0.0)));
-    let (p, ..) = pick_from(&r);
-    assert_eq!(p.block("M1")["source"]["catalog"]["part"], "M");
-    // BS の中身は品から（欄は品の値、ブロックは出どころだけ）
-    let cat = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../examples/lenses/LBP/parts.json");
-    (r.kind, r.part) = (RowKind::Splitter, "BS-127".into());
-    r.rest = json!({ "splitter": { "form": "cube", "size": 12.7 } }).into();
-    let b = pick_from(&r).0.block("BS1");
-    assert_eq!(b["source"]["catalog"]["part"], "BS-127");
-    let (path, item) = (cat.display().to_string(), "BS-127".into());
-    let u = lensbench_project::UserRef { path, item };
-    let p = crate::combo::Block::catalog_splitter(lensbench_project::PartSource::User(u));
-    assert_eq!((p.bs().size, p.bs().glass.as_str()), (12.7, "N-BK7"));
-    assert!(p.block("BS1").get("size").is_none());
 }
 
 /// カタログから外した BS は、外す前と同じ系に展開される（中身は品から写し、使い方の項目は残す）
@@ -675,18 +347,6 @@ fn flush(b: &mut Browser, d: &mut ComboDoc) {
     }
 }
 
-/// 寸法の出どころが見積り（仕様の `<名前>_source` が assumed）の品だけ、一覧の寸法に印を付ける
-#[test]
-fn assumed_dimensions_are_marked() {
-    let mut r = lens("EDMUND_OPTICS", "EST", f64::INFINITY, 9.5);
-    r.raw = serde_json::json!({"specs": {"clear_aperture": 9.5, "clear_aperture_source": "assumed",
-        "thickness": 2.0, "thickness_source": "step"}});
-    assert!(r.assumed(&["diameter", "clear_aperture"]));
-    assert!(!r.assumed(&["thickness"]));
-    r.raw["specs"]["clear_aperture_source"] = "page".into();
-    assert!(!r.assumed(&["diameter", "clear_aperture"]));
-}
-
 /// 仕様の条件は、残りの欄を分けた行でも、CLI・serve の検索（[`lensbench_catalog::spec::CatalogRow`]）と同じ品に合う
 #[test]
 fn spec_conditions_match_the_search() {
@@ -733,11 +393,18 @@ fn spec_conditions_match_the_search() {
     let mut hits = 0;
     for c in &conds {
         let f = SpecFilter::parse(c).unwrap();
-        for (r, l) in rows.iter().zip(full) {
-            let want = f.matches(&CatalogRow::new(l));
-            assert_eq!(r.meets(&f), want, "{c}: {l}");
-            hits += want as usize;
-        }
+        let q = LensFilter {
+            spec: c.clone(),
+            ..Default::default()
+        };
+        let mut got = filter_lenses(&rows, &q, LensSort::Vendor, false);
+        got.sort_unstable();
+        let want: Vec<usize> = (full.iter().enumerate())
+            .filter(|(_, l)| f.matches(&CatalogRow::new(l)))
+            .map(|(i, _)| i)
+            .collect();
+        assert_eq!(got, want, "{c}");
+        hits += want.len();
     }
     assert!(hits > 500, "{hits}");
     // 残りの欄は使うときに読める

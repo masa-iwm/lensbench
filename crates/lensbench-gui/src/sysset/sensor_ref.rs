@@ -6,9 +6,10 @@ use lensbench_project::device_ref::{sensor_ref, SensorRef};
 use lensbench_project::light::Channel;
 use serde_json::{Map, Value};
 
-use crate::catalog::devices::{self, Device};
+use crate::catalog::devices;
 use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_gui_kit::theme;
+use lensbench_gui_model::catalog::{Device, Devices};
 
 /// 参照 r を検出器の `sensor` の値に
 fn ref_value(r: &SensorRef) -> Value {
@@ -164,7 +165,7 @@ pub(super) fn ui(ui: &mut Ui, det: &str, params: &mut Map<String, Value>, id: eg
 }
 
 /// 参照 r の品の値（プロジェクトの `sensor` の形）。品が一覧に無いか読めなければ None
-fn copied(devs: &devices::Devices, r: Option<&SensorRef>) -> Option<Value> {
+fn copied(devs: &Devices, r: Option<&SensorRef>) -> Option<Value> {
     let r = r?;
     let d = devs.find(&r.catalog.vendor, &r.catalog.part)?;
     let (s, _) = d.sensor(r.mode.as_deref(), r.channel).ok()?;

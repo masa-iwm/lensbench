@@ -680,31 +680,7 @@ fn dress(row: &mut Value, cats: &[&lensbench_project::UserCatalog]) {
     }
 }
 
-/// 一覧の行のうち、一覧の表・いつもの絞り込みに要らない欄（[`split_rows`] で `rest` に入る）
-pub const REST_KEYS: [&str; 20] = [
-    "url",
-    "source",
-    "spec_source",
-    "checked",
-    "title",
-    "notes",
-    "sensor",
-    "qe",
-    "camera",
-    "light",
-    "stage",
-    "cad",
-    "frame",
-    "splitter",
-    "prism",
-    "curv",
-    "elements",
-    "surfaces",
-    "placeable",
-    "jones",
-];
-
-/// 一覧（[`lenses`]）の行を、一覧の表・絞り込みに要る欄と、残り（[`REST_KEYS`]）に分ける。残りは JSON の文にして
+/// 一覧（[`lenses`]）の行を、一覧の表・絞り込みに要る欄と、残り（[`lensbench_catalog::spec::REST_KEYS`]）に分ける。残りは JSON の文にして
 /// 行の `rest` に入れるので、数万品を受け取る側は、残りを要る品だけ読めばよい（欄の木を作る手間が半分で済む）。
 /// ユーザーカタログの品のファイル（`source.catalog`）は、行の `catalog`（`catalogs` の中の番号）でも引ける
 pub fn split_rows(mut v: Value) -> Value {
@@ -762,7 +738,7 @@ impl Splitter {
         };
         let (rest, mut keep): (serde_json::Map<_, _>, serde_json::Map<_, _>) = std::mem::take(m)
             .into_iter()
-            .partition(|(k, _)| REST_KEYS.contains(&k.as_str()));
+            .partition(|(k, _)| lensbench_catalog::spec::REST_KEYS.contains(&k.as_str()));
         if let Some(f) = rest.get("source").and_then(|s| s["catalog"].as_str()) {
             let i = match self.at.get(f) {
                 Some(i) => *i,

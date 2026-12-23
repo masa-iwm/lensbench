@@ -48,7 +48,7 @@ impl Core {
         // 空の並びの最初の鏡・絞りなどは像を結ばないので、像面を焦点へ動かさない
         let focuses = !v.is_empty() || pick.is_lens_like();
         let (edits, refocus) = lensbench_docedit::fig_edit::add_edits(&v, place, pick, air, false);
-        self.apply_cat(crate::combo_doc::CatEdit::Fig {
+        self.apply_cat(lensbench_gui_model::catalog::CatEdit::Fig {
             edits,
             refocus: refocus && focuses,
         });

@@ -1101,12 +1101,12 @@ impl Core {
         }
         // 足す部品は、文書で選んでいる物の直後へ
         self.place_from_selection();
-        self.browser.parts.prefs.clone_from(&self.s.parts);
+        self.browser.list.parts.prefs.clone_from(&self.s.parts);
         // カタログのパネルは文書を読むだけで、足す・差し替えるは編集を返す（文書の操作にして当てる）
         let (gd, ld) = (self.s.glass_dirs.len(), self.s.lens_dirs.len());
         let act = self.browser.ui(ui, &self.d.doc, gd, ld);
         self.apply_catalog_edits();
-        self.s.parts.clone_from(&self.browser.parts.prefs);
+        self.s.parts.clone_from(&self.browser.list.parts.prefs);
         self.lens_preview();
         if let Some(a) = act {
             self.msgs.push(Msg::Catalog(a));
@@ -1123,8 +1123,9 @@ impl Core {
     /// カタログの品を、選んでいる物の後ろに足す（未完の品は補う窓、カメラ・光源は系に入れる）
     fn add_catalog_part(&mut self, vendor: &str, part: &str) {
         let b = &mut self.browser;
-        let same = |r: &&catalog::LensRow| r.vendor == vendor && r.part == part;
-        let Some(r) = b.lenses.iter().find(same).cloned() else {
+        let same =
+            |r: &&lensbench_gui_model::catalog::LensRow| r.vendor == vendor && r.part == part;
+        let Some(r) = b.list.lenses.iter().find(same).cloned() else {
             return;
         };
         self.place_from_selection();
@@ -1164,7 +1165,7 @@ impl Core {
     /// カタログで選んだ玉の断面を下書きで作る（選び直したら作り直す）
     fn lens_preview(&mut self) {
         let b = &self.browser;
-        let Some(i) = b.parts.sel.filter(|&i| i < b.lenses.len()) else {
+        let Some(i) = b.list.parts.sel.filter(|&i| i < b.list.lenses.len()) else {
             return;
         };
         if b.preview.as_ref().is_some_and(|p| p.0 == i) || self.preview_req == Some(i) {
@@ -1173,12 +1174,12 @@ impl Core {
         if self.preview_busy() {
             return;
         }
-        let r = &b.lenses[i];
+        let r = &b.list.lenses[i];
         if !r.placeable() {
             self.browser.preview = Some((i, combo::LayoutData::default()));
             return;
         }
-        let project = catalog::preview_project(r);
+        let project = lensbench_gui_model::catalog::preview_project(r);
         let path = doc_loc::work_dir().join("catalog-preview.json");
         let ok = crate::work_fs::with(|| {
             lensbench_core::vfs::create_dir_all(path.parent().unwrap_or(&path))
@@ -1256,7 +1257,7 @@ impl Core {
         let req = self
             .p
             .cat_save
-            .window(ctx, &self.d.doc, &self.browser.lenses, ready);
+            .window(ctx, &self.d.doc, &self.browser.list.lenses, ready);
         if let Some((op, p)) = req {
             if op == CatOp::Add {
                 self.call(Tag::UserCatalog(op), p);
@@ -1279,9 +1280,10 @@ impl Core {
         if !self.p.fill.open {
             let sel = self
                 .browser
+                .list
                 .parts
                 .sel
-                .and_then(|i| self.browser.lenses.get(i))
+                .and_then(|i| self.browser.list.lenses.get(i))
                 .cloned();
             match self.auto_fill.tick(ctx, sel.as_ref()) {
                 Some(crate::fill::AutoOut::Save(p)) => {

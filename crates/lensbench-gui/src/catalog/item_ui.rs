@@ -45,7 +45,7 @@ impl Browser {
         n_lens_dirs: usize,
     ) -> Option<Action> {
         let mut act = self.find_ui(ui, doc, (n_glass_dirs, n_lens_dirs));
-        if !self.lenses_pending && n_lens_dirs == 0 && self.lenses.is_empty() {
+        if !self.lenses_pending && n_lens_dirs == 0 && self.list.lenses.is_empty() {
             ui.label(tr("No lens catalog yet. Add a folder of .zmx files (the folder name is the vendor, the file name the part number) or of lensbench catalogs."));
             if ui.button(tr("Catalog folders…")).clicked() {
                 act = Some(Action::Settings);
@@ -57,7 +57,7 @@ impl Browser {
                 act = Some(Action::Refresh);
             }
         }
-        let idx = self.lens_idx();
+        let idx = self.list.lens_idx();
         let rect = ui.available_rect_before_wrap();
         ui.allocate_rect(rect, Sense::hover());
         let (list, item, fold) = if parts::beside(rect.width()) {
@@ -91,7 +91,7 @@ impl Browser {
         self.lens_table(&mut list, doc, &idx);
         let mut item = part(ui, item, "parts_item");
         if self.item_ui(&mut item, doc, fold) {
-            self.parts.toggle_item(&SIZES, rect.height());
+            self.list.parts.toggle_item(&SIZES, rect.height());
         }
         act.or(self.pending.take())
     }
@@ -99,7 +99,7 @@ impl Browser {
     /// 幅があるときの一覧（左）と選んだ品（右）の場所。境はドラッグで動かし、ダブルクリックで既定に戻す
     fn side_boundary(&mut self, ui: &Ui, rect: egui::Rect) -> (egui::Rect, egui::Rect) {
         let (w, gap) = (rect.width(), SIZES.gap);
-        let share = &mut self.parts.prefs.side;
+        let share = &mut self.list.parts.prefs.side;
         let split = |share: Option<f32>| {
             let x = rect.right() - parts::side_item(w, gap, share);
             (
@@ -124,7 +124,7 @@ impl Browser {
     /// 一覧と選んだ品の境。ドラッグで動かし、ダブルクリックで既定に戻す（低くて開けないときは線だけ）
     fn boundary(&mut self, ui: &Ui, rect: egui::Rect) -> Split {
         let h = rect.height();
-        let s = self.parts.split(&SIZES, h);
+        let s = self.list.parts.split(&SIZES, h);
         let bar = |s: Split| {
             egui::Rect::from_min_size(
                 egui::pos2(rect.left(), rect.top() + s.list),
@@ -136,7 +136,7 @@ impl Browser {
             ui.painter().hline(rect.x_range(), bar(s).center().y, line);
             return s;
         }
-        let share = &mut self.parts.prefs.split;
+        let share = &mut self.list.parts.prefs.split;
         let r = crate::split::handle(ui, ui.scope_id().with("parts_split"), bar(s), false);
         if let Some(p) = r.interact_pointer_pos().filter(|_| r.dragged()) {
             *share = Some(SIZES.dragged(h, rect.bottom() - p.y - 0.5 * SIZES.gap));
@@ -150,11 +150,11 @@ impl Browser {
     /// 探す: 検索の 1 行、種類の札の 1 行（件数と「…」つき）、効いている条件の札
     fn find_ui(&mut self, ui: &mut Ui, doc: &ComboDoc, dirs: (usize, usize)) -> Option<Action> {
         let mut act = None;
-        let picked = self.picked_element(doc);
-        let (vendors, kinds) = self.lens_meta();
-        let total = self.lenses.len();
-        let n = (!self.lenses_pending).then(|| self.lens_idx().len());
-        let q = &mut self.parts.filter;
+        let picked = self.list.picked_element(&doc.target());
+        let (vendors, kinds) = self.list.lens_meta();
+        let total = self.list.lenses.len();
+        let n = (!self.lenses_pending).then(|| self.list.lens_idx().len());
+        let q = &mut self.list.parts.filter;
         let mut filters_open = false;
         ui.horizontal(|ui| {
             let gap = ui.spacing().item_spacing.x;
@@ -196,7 +196,7 @@ impl Browser {
                 act = self.more_menu(ui, dirs);
                 let left = egui::Layout::left_to_right(egui::Align::Center);
                 ui.with_layout(left, |ui| {
-                    let q = &mut self.parts.filter;
+                    let q = &mut self.list.parts.filter;
                     // 札が 1 つ 2 つしか見えない幅では、選べると分からない。名前のボタンから選ぶ
                     let narrow = ui.available_width() < KINDS_WIDTH;
                     line_scroll(ui, "parts_kinds", |ui| {
@@ -213,7 +213,7 @@ impl Browser {
                 });
             });
         });
-        let q = &mut self.parts.filter;
+        let q = &mut self.list.parts.filter;
         let active = q.active();
         if !active.is_empty() {
             line_scroll(ui, "parts_conds", |ui| {
@@ -238,12 +238,12 @@ impl Browser {
 
     /// 選んだ品: 名前と「足す」は送らずに見え、断面・仕様・合う部品はその下を縦に送る。名前を押すと開く・たたむ（true）
     fn item_ui(&mut self, ui: &mut Ui, doc: &ComboDoc, fold: Fold) -> bool {
-        let Some(r) = self.lens_picked() else {
+        let Some(r) = self.list.lens_picked() else {
             ui.weak(tr(
                 "Click a row to select it, double-click to add it to the system",
             ));
             // 選んだ品が一覧から無くなっても、開いたままで一覧を隠さない
-            self.parts.full = false;
+            self.list.parts.full = false;
             return false;
         };
         let name = format!("{} {}", r.vendor, r.part);
@@ -274,7 +274,7 @@ impl Browser {
         let fold = title(ui);
         ui.horizontal_wrapped(|ui| {
             self.add_button(ui, doc, &r);
-            if let Some(a) = replace::replace_ui(ui, doc, &r, &self.lenses, &mut self.edits) {
+            if let Some(a) = replace::replace_ui(ui, doc, &r, &self.list.lenses, &mut self.edits) {
                 self.pending = Some(a);
             }
         });
@@ -305,20 +305,13 @@ impl Browser {
         fold
     }
 
-    /// 選んだ品を足すボタン（未完の品は補う、カメラ・光源は検出器・光源に使う）
+    /// 選んだ品を足すボタン（未完の品は補う、カメラ・光源は検出器・光源に使う、置かない品は案内だけ）
     fn add_button(&mut self, ui: &mut Ui, doc: &ComboDoc, r: &LensRow) {
-        let hit = if r.is_incomplete() {
-            ui.button(tr("🌐 Complete from product page…"))
-                .on_hover_text(tr("Opens the product page and fills the missing values from the spec table or STEP (also by double-click)"))
-                .clicked()
-        } else if r.is_device() {
-            devices::use_button(ui, r)
-        } else {
-            ui.button(tr("➕ Add"))
-                .on_hover_text(place_hint(doc, r))
-                .clicked()
+        let Some((text, hint)) = add_button(&doc.target(), r) else {
+            ui.weak(not_placed_text());
+            return;
         };
-        if hit {
+        if ui.button(text).on_hover_text(hint).clicked() {
             self.add_pick(doc, r);
         }
     }
@@ -327,7 +320,7 @@ impl Browser {
     fn preview_ui(&self, ui: &mut Ui, h: f32) {
         match &self.preview {
             // 機構部品だけの断面は玉が無い（solids が空）ので、部品の壁があれば描く
-            Some((j, d)) if Some(*j) == self.parts.sel => {
+            Some((j, d)) if Some(*j) == self.list.parts.sel => {
                 if !d.solids.is_empty() || !d.mechs.is_empty() {
                     let accent = ui.visuals().selection.stroke.color;
                     crate::combo::view_only(ui, d, h, accent);
@@ -343,45 +336,29 @@ impl Browser {
 
     /// 玉と機構部品の対応: 素子の行は「入る機構部品」、機構部品の行は「入る素子」
     fn fit_ui(&mut self, ui: &mut Ui, doc: &ComboDoc, r: &LensRow) {
+        let Some(want) = List::fit_filter(r) else {
+            return;
+        };
         if r.kind == RowKind::Mech {
-            let Some(h) = hold_diameter(r) else { return };
-            let n = self.lens_fit(self.parts.sel.unwrap_or(usize::MAX), r).len();
+            let n = self
+                .list
+                .lens_fit(self.list.parts.sel.unwrap_or(usize::MAX), r)
+                .len();
+            let text = trf("Filter fitting optics ({})", &[&n]);
             if ui
-                .add_enabled(n > 0, egui::Button::new(trf("Filter fitting optics ({})", &[&n])))
-                .on_hover_text(if hold_max(r) > 0.0 {
-                    trf(
-                        "Show only lenses, mirrors etc. whose diameter is {}–{} mm (the range this holder clamps)",
-                        &[&fmt_num(h), &fmt_num(hold_max(r))],
-                    )
-                } else {
-                    trf(
-                        "Show only lenses, mirrors etc. whose diameter fits the holding diameter {} mm (down to {} mm smaller)",
-                        &[
-                            &fmt_num(h),
-                            &fmt_num(lensbench_catalog::spec::FIT_TOL),
-                        ],
-                    )
-                })
+                .add_enabled(n > 0, egui::Button::new(text))
+                .on_hover_text(fit_hint(&want))
                 .clicked()
             {
-                self.parts.filter.fit = Some(FitFilter {
-                    mode: FitMode::OpticsFor,
-                    d: h,
-                    max: hold_max(r),
-                    label: r.part.clone(),
-                });
-                self.parts.filter.category = None;
-                self.parts.filter.kind_group = None;
+                self.list.parts.filter.set_fit(Some(want));
             }
             return;
         }
-        if r.is_incomplete() || r.diameter.is_nan() || r.diameter <= 0.0 {
-            return;
-        }
         let fit: Vec<&LensRow> = self
-            .lens_fit(self.parts.sel.unwrap_or(usize::MAX), r)
+            .list
+            .lens_fit(self.list.parts.sel.unwrap_or(usize::MAX), r)
             .iter()
-            .filter_map(|&i| self.lenses.get(i))
+            .filter_map(|&i| self.list.lenses.get(i))
             .collect();
         if fit.is_empty() {
             ui.weak(tr("No fitting mechanics")).on_hover_text(tr(
@@ -417,14 +394,7 @@ impl Browser {
         .response
         .on_hover_text(tr("Tubes, mounts and cage plates that this item's diameter fits. Picking one adds it to the system's mechanical parts (if this item is in the system, it holds it and seats it)"));
         if filter {
-            self.parts.filter.fit = Some(FitFilter {
-                mode: FitMode::MechFor,
-                d: r.diameter,
-                max: 0.0,
-                label: r.part.clone(),
-            });
-            self.parts.filter.category = None;
-            self.parts.filter.kind_group = None;
+            self.list.parts.filter.set_fit(Some(want));
         }
         if let Some(m) = add {
             self.add_mech_for(doc, &m, r);
@@ -466,10 +436,7 @@ pub(super) fn columns_menu(ui: &mut Ui, hide: &mut Vec<String>) {
         let mut on = !hide.iter().any(|h| h == c.key());
         let r = ui.add_enabled(c != LensCol::Part, egui::Checkbox::new(&mut on, c.label()));
         if r.changed() {
-            hide.retain(|h| h != c.key());
-            if !on {
-                hide.push(c.key().to_string());
-            }
+            show_col(hide, c, on);
         }
     }
 }
@@ -488,7 +455,7 @@ impl Browser {
                 act = Some(Action::Settings);
                 ui.close();
             }
-            if let Some(r) = self.lens_picked().filter(|r| r.is_incomplete()) {
+            if let Some(r) = self.list.lens_picked().filter(|r| r.is_incomplete()) {
                 if ui.button(tr("🌐 Complete from product page…")).clicked() {
                     self.fill_req = Some((*r).clone());
                     ui.close();
@@ -496,7 +463,7 @@ impl Browser {
             }
             ui.separator();
             ui.weak(tr("Columns"));
-            columns_menu(ui, &mut self.parts.prefs.hide);
+            columns_menu(ui, &mut self.list.parts.prefs.hide);
         });
         (r.response.on_hover_text(tr("More catalog actions")))
             .accessible_name(tr("More catalog actions"));
@@ -530,14 +497,14 @@ pub(super) fn row_tip(resp: &egui::Response, list: egui::Rect, r: &LensRow) {
         .align(egui::RectAlign::RIGHT_START);
     tip.width(360.0).show(|ui| {
         ui.strong(format!("{} {}", r.vendor, r.part));
-        if let Some((_, n)) = CATEGORIES.iter().find(|(c, _)| *c == r.category) {
-            ui.weak(tr(n));
+        if let Some(n) = category_label(&r.category) {
+            ui.weak(n);
         }
         let warn = ui.visuals().warn_fg_color;
         if let Some(e) = &r.error {
             ui.colored_label(theme::error(ui.visuals()), lensbench_core::i18n::tr(e));
         } else if r.is_incomplete() {
-            ui.colored_label(warn, trf("⚠ Incomplete ({})", &[&r.missing_text()]));
+            ui.colored_label(warn, incomplete_text(r));
             ui.label(tr("Double-click to complete it from the product page"));
         } else if !r.is_device() {
             // カメラ・光源の寸法の行は仕様の写しなので、下の表だけ
@@ -566,45 +533,11 @@ pub(super) fn spec_table(ui: &mut Ui, r: &LensRow, wrap: f32) {
                 ui.end_row();
             }
         });
-    if let Some(t) = r.raw["tags"].as_array().filter(|a| !a.is_empty()) {
-        let t: Vec<&str> = t.iter().filter_map(Value::as_str).collect();
-        ui.label(trf("Tags {}", &[&t.join(", ")]));
-    }
-    // 枠付きの品: 置くと枠が機構部品として付く
-    if let Some(f) = Some(&r.rest["frame"]).filter(|f| f.is_object()) {
-        let num = |v: &Value| v.as_f64().map_or("—".to_string(), fmt_num);
-        let clear = f["bores"]
-            .as_array()
-            .map(|a| {
-                a.iter()
-                    .filter_map(|b| b["diameter"].as_f64())
-                    .fold(f64::INFINITY, f64::min)
-            })
-            .filter(|x| x.is_finite());
-        ui.label(trf(
-            "Mounted: mount length {} mm, outer diameter {} mm, smallest bore {} mm (added as a mechanical part when placed)",
-            &[
-                &num(&f["length"]),
-                &num(&f["outer_diameter"]),
-                &clear.map_or("—".to_string(), fmt_num),
-            ],
-        ));
-    }
-    let (src, checked) = (s(&r.rest["spec_source"]), s(&r.rest["checked"]));
-    if !src.is_empty() || !checked.is_empty() {
-        ui.weak(trf("Source {} ({})", &[&src, &checked]));
-    }
-}
-
-/// 品 r を足すとどこに入るか（「足す」のホバー）
-fn place_hint(doc: &ComboDoc, r: &LensRow) -> String {
-    use lensbench_docedit::selection::Place;
-    let v = doc.view();
-    match doc.place {
-        Place::After(k) if r.kind == RowKind::Mech => trf("Places it at {}", &[&v.label(k)]),
-        Place::After(k) => trf("Adds it after {}", &[&v.label(k)]),
-        Place::Front if r.kind != RowKind::Mech => tr("Adds it before the first element").into(),
-        _ if r.kind == RowKind::Mech => tr("Places it at the first element").into(),
-        _ => tr("Adds it at the end").into(),
+    for (t, weak) in notes(r) {
+        if weak {
+            ui.weak(t);
+        } else {
+            ui.label(t);
+        }
     }
 }

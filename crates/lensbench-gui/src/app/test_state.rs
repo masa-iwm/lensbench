@@ -46,8 +46,8 @@ impl App {
             "combo": { "picks": c.d.doc.view().len(), "stop_gap": c.d.doc.view().stop_gap().unwrap_or(0.0) },
             "copy_ready": c.d.popup_doc.copies.recv.ready(),
             "sel": c.d.p.combo_view.sel(),
-            "lenses": c.browser.lenses.len(),
-            "glasses": c.browser.glasses.len(),
+            "lenses": c.browser.list.lenses.len(),
+            "glasses": c.browser.list.glasses.len(),
             // 一覧を出すまでの段ごとの時間 [ms]。fetch・unpack: 計算の側が同梱の束を取る・展開する（始まったとき）、
             // worker: 計算の側で一覧を作る、trip: 頼んでから届くまで（worker と、計算の側の起動の待ち・JSON にする分を含む）、
             // decode: 画面で返事を読む（bytes はその大きさ。trip に入る）、rows: 行にする。arrived: ページを開いてから返事を

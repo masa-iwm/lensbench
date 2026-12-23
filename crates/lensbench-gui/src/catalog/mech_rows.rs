@@ -270,95 +270,6 @@ fn holds_ui(ui: &mut Ui, lbl: egui::Id, holds: &mut Vec<String>, k: usize, ids: 
         .on_hover_text(hover);
 }
 
-/// 文書 p の部品 m が保持する要素（holds の最初）の径。自作の玉は面の半径の最大の 2 倍、カタログの品（玉・鏡）は
-/// 一覧の径
-pub(crate) fn held_diameter(
-    p: &lensbench_project::Project,
-    m: &MechPlacement,
-    lenses: &[LensRow],
-) -> Option<f64> {
-    element_diameter(p, m.holds.first()?, |vendor, part| {
-        (lenses.iter())
-            .find(|l| l.vendor == vendor && l.part == part && l.kind != RowKind::Mech)
-            .map(|l| l.diameter)
-    })
-}
-
-/// 文書 p の要素 id の径（[`held_diameter`] と同じ決まり）。look はカタログの品（メーカー、型番）の一覧の径
-pub(crate) fn element_diameter(
-    p: &lensbench_project::Project,
-    id: &str,
-    look: impl FnOnce(&str, &str) -> Option<f64>,
-) -> Option<f64> {
-    use lensbench_docedit::block_read::BlockRead;
-    let b = lensbench_docedit::doc_edit::find_block(&p.blocks, id)?;
-    let d = match lensbench_docedit::row_view::part(b) {
-        Some((vendor, part)) => look(&vendor, &part)?,
-        // 自作の玉は面の表があれば面の半径の最大、無ければ（面を書かない簡単な玉）玉の半径
-        None => 2.0 * b.drawn_semi(),
-    };
-    (d.is_finite() && d > 0.0).then_some(d)
-}
-
-/// 差し替えの候補: 部品と同じ種類の品（部品のカタログのファイルの品と、一覧の機構部品の行）。
-/// （カタログのファイル、品番、種類と寸法の 1 行、保持する要素が保持径に入るか（径が分からなければ None））
-pub(super) fn candidates(
-    m: &MechPlacement,
-    lenses: &[LensRow],
-    held: Option<f64>,
-) -> Vec<(String, String, String, String, Option<bool>)> {
-    let Ok(cur) = m.lookup() else {
-        return Vec::new();
-    };
-    let kind = cur.kind;
-    // (メーカー, ファイル, 品番, 説明, 入るか)。メーカーがあれば登録されたカタログの品
-    let mut out: Vec<(String, String, String, String, Option<bool>)> = Vec::new();
-    let fits = |raw: &Value| held.map(|d| lensbench_catalog::spec::fits_row(raw, d));
-    if let Some(c) = m
-        .catalog_file()
-        .and_then(|f| lensbench_project::UserCatalog::load_shared(&f).ok())
-    {
-        for (name, it) in &c.items {
-            if name == m.item() || it.mech().is_none() || it.kind != kind {
-                continue;
-            }
-            let raw = serde_json::to_value(it).unwrap_or_default();
-            let info = lensbench_gui_model::mech::info(it);
-            out.push((
-                m.vendor().to_string(),
-                m.catalog().to_string(),
-                name.clone(),
-                info,
-                fits(&raw),
-            ));
-        }
-    }
-    for r in lenses
-        .iter()
-        .filter(|r| r.kind == RowKind::Mech && !r.is_incomplete())
-    {
-        let same_kind = kind.is_none_or(|k| k.as_str() == r.category);
-        let dup = out.iter().any(|o| o.0 == r.vendor && o.2 == r.part);
-        if !same_kind || dup || (r.vendor == m.vendor() && r.part == m.item()) {
-            continue;
-        }
-        out.push((
-            r.vendor.clone(),
-            String::new(),
-            r.part.clone(),
-            row_detail(r),
-            fits(&r.raw),
-        ));
-    }
-    // 入るものを先に、品番の順
-    out.sort_by(|a, b| {
-        (a.4 == Some(false))
-            .cmp(&(b.4 == Some(false)))
-            .then(a.2.cmp(&b.2))
-    });
-    out
-}
-
 /// 「品を変える…」: 置く所・保持・座・つなぎ・反転は残し、カタログのファイルと品番だけ替える（Ctrl+Z で戻る）
 fn change_ui(ui: &mut Ui, m: &mut MechPlacement, lenses: &[LensRow], held: Option<f64>) {
     lensbench_gui_kit::widgets::menu::menu_button(ui, tr("Change item…"), |ui| {
@@ -368,19 +279,18 @@ fn change_ui(ui: &mut Ui, m: &mut MechPlacement, lenses: &[LensRow], held: Optio
             return;
         }
         egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
-            for (vendor, cat, item, info, fit) in cands {
-                let label = if fit == Some(false) {
-                    format!("⚠ {item}  {info}")
+            for c in cands {
+                let from = if c.vendor.is_empty() { &c.catalog } else { &c.vendor };
+                let (label, hover) = if c.fits == Some(false) {
+                    (
+                        format!("⚠ {}  {}", c.item, c.info),
+                        format!("{}\n{}{}", tr("The held element does not fit the holding diameter"), c.vendor, c.catalog),
+                    )
                 } else {
-                    format!("{item}  {info}")
-                };
-                let hover = if fit == Some(false) {
-                    format!("{}\n{vendor}{cat}", tr("The held element does not fit the holding diameter"))
-                } else {
-                    if vendor.is_empty() { cat.clone() } else { vendor.clone() }
+                    (format!("{}  {}", c.item, c.info), from.clone())
                 };
                 if ui.button(label).on_hover_text(hover).clicked() {
-                    m.set_part(&vendor, &cat, &item);
+                    m.set_part(&c.vendor, &c.catalog, &c.item);
                     ui.close();
                 }
             }

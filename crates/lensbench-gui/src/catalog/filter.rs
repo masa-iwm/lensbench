@@ -1,122 +1,6 @@
-//! カタログの一覧の絞り込み（品・ガラス）。catalog.rs から分けた
+//! カタログの一覧の絞り込みの欄（条件と絞り込みは [`lensbench_gui_model::catalog`]）
 
 use super::*;
-pub(crate) use lensbench_gui_model::catalog::CATEGORIES;
-
-/// 品の検索の対象の文字列（メーカー・品番・ガラス・説明・タグ・仕様を小文字で 1 本に）
-fn lens_search_text(r: &LensRow) -> String {
-    let mut h = format!(
-        "{}\n{}\n{}\n{}",
-        r.vendor,
-        r.part,
-        r.glasses.join(" "),
-        r.description
-    );
-    if let Some(a) = r.raw["tags"].as_array() {
-        for t in a.iter().filter_map(Value::as_str) {
-            h.push('\n');
-            h.push_str(t);
-        }
-    }
-    for (_, v) in r.specs() {
-        h.push('\n');
-        h.push_str(&spec_text("", v));
-    }
-    h.to_lowercase()
-}
-
-/// 文字列の絞り込み: 空白で区切った語がすべて（大文字・小文字を区別せず）どこかに含まれる
-pub(super) fn text_match(query: &str, fields: &[&str]) -> bool {
-    let hay: Vec<String> = fields.iter().map(|x| x.to_lowercase()).collect();
-    query.split_whitespace().all(|w| {
-        let w = w.to_lowercase();
-        hay.iter().any(|h| h.contains(&w))
-    })
-}
-
-pub(crate) fn filter_lenses(
-    rows: &[LensRow],
-    q: &LensFilter,
-    sort: LensSort,
-    desc: bool,
-) -> Vec<usize> {
-    // 読めない仕様の条件は無視する（欄の横に誤りを出す）
-    let specs = parse_spec_filters(&q.spec).unwrap_or_default();
-    // 検索語は 1 度だけ小文字に。行の文字列は安い条件を通った行だけ、検索語があるときだけ作る
-    let words: Vec<String> = q.text.split_whitespace().map(str::to_lowercase).collect();
-    let mut v: Vec<usize> = (0..rows.len())
-        .filter(|&i| {
-            let r = &rows[i];
-            (q.vendor.is_empty() || r.vendor == q.vendor)
-                && q.category.as_ref().is_none_or(|c| &r.category == c)
-                && q.efl.contains(r.efl)
-                && q.diameter.contains(r.diameter)
-                && match q.sign {
-                    Sign::Any => true,
-                    Sign::Positive => r.efl > 0.0,
-                    Sign::Negative => r.efl < 0.0,
-                }
-                && match q.pieces {
-                    0 => true,
-                    3 => r.pieces >= 3,
-                    n => r.pieces == n,
-                }
-                && q.kind_group.is_none_or(|m| (r.kind == RowKind::Mech) == m)
-                && q.fit.as_ref().is_none_or(|f| match f.mode {
-                    FitMode::MechFor => {
-                        r.kind == RowKind::Mech && lensbench_catalog::spec::fits_row(&r.raw, f.d)
-                    }
-                    FitMode::OpticsFor => {
-                        r.kind != RowKind::Mech
-                            && r.diameter.is_finite()
-                            && fits_hold(f.d, f.max, r.diameter)
-                    }
-                })
-                && specs.iter().all(|f| r.meets(f))
-                && (words.is_empty() || {
-                    let hay = lens_search_text(r);
-                    words.iter().all(|w| hay.contains(w.as_str()))
-                })
-        })
-        .collect();
-    let key = |i: &usize| {
-        let r = &rows[*i];
-        match sort {
-            LensSort::Vendor | LensSort::Part => 0.0,
-            LensSort::Efl => r.efl,
-            LensSort::Diameter => r.diameter,
-            LensSort::Thickness => r.thickness,
-        }
-    };
-    v.sort_by(|a, b| {
-        let o = match sort {
-            LensSort::Vendor => {
-                (&rows[*a].vendor, &rows[*a].part).cmp(&(&rows[*b].vendor, &rows[*b].part))
-            }
-            LensSort::Part => rows[*a].part.cmp(&rows[*b].part),
-            // NaN は最後
-            _ => key(a).total_cmp(&key(b)),
-        };
-        if desc {
-            o.reverse()
-        } else {
-            o
-        }
-    });
-    v
-}
-
-pub(crate) fn filter_glasses(rows: &[GlassRow], q: &GlassFilter) -> Vec<usize> {
-    (0..rows.len())
-        .filter(|&i| {
-            let r = &rows[i];
-            (q.catalog.is_empty() || r.catalog == q.catalog)
-                && text_match(&q.text, &[&r.name, &r.catalog])
-                && q.nd.contains(r.nd)
-                && q.vd.contains(r.vd)
-        })
-        .collect()
-}
 
 /// 範囲の入力（チェックで有効にする）
 pub(super) fn range_ui(ui: &mut Ui, label: &str, r: &mut Range, default: (f64, f64)) {
@@ -143,70 +27,30 @@ pub(super) fn range_ui(ui: &mut Ui, label: &str, r: &mut Range, default: (f64, f
 
 /// 文書で選んでいる要素 id（径 d）に合う機構部品だけを出す札。もう一度押すと外す
 pub(super) fn fits_chip(ui: &mut Ui, q: &mut LensFilter, id: &str, d: f64) {
-    let want = FitFilter {
-        mode: FitMode::MechFor,
-        d,
-        max: 0.0,
-        label: id.to_string(),
-    };
+    let want = mech_for(id, d);
     let on = q.fit.as_ref() == Some(&want);
     let r = ui
         .selectable_label(on, trf("Fits {}", &[&id]))
-        .on_hover_text(trf(
-            "Show only the mechanical parts that hold {} (diameter {} mm)",
-            &[&id, &fmt_num(d)],
-        ));
+        .on_hover_text(fit_hint(&want));
     if r.gained_focus() {
         r.scroll_to_me(None);
     }
     if r.clicked() {
-        q.fit = (!on).then_some(want);
-        // 種類の絞りが残っていると、合う部品が隠れる
-        q.category = None;
-        q.kind_group = None;
+        q.set_fit((!on).then_some(want));
     }
 }
 
-/// 種類の札（すべて・光学素子・その種類・機構部品・その種類）。一覧にある種類だけ
+/// 種類の札
 pub(super) fn kind_chips(ui: &mut Ui, q: &mut LensFilter, kinds: &KindChoices) {
-    let mut chip = |ui: &mut Ui, cat: Option<&str>, group: Option<bool>, label: &str| {
-        let on = q.category.as_deref() == cat && (cat.is_some() || q.kind_group == group);
-        let r = ui.selectable_label(on, label);
+    for c in kinds.chips() {
+        let r = ui.selectable_label(c.on(q), c.label);
         // キーで移ったとき、端の外の札が見えるように
         if r.gained_focus() {
             r.scroll_to_me(None);
         }
         if r.clicked() {
-            q.category = cat.map(str::to_string);
-            q.kind_group = if cat.is_some() { None } else { group };
+            c.apply(q);
         }
-    };
-    chip(ui, None, None, tr("All"));
-    for (mech, all, ks) in [
-        (false, tr("Optics (all)"), &kinds.optics),
-        (true, tr("Mechanics (all)"), &kinds.mech),
-    ] {
-        if kinds.has_mech {
-            chip(ui, None, Some(mech), all);
-        }
-        for &k in ks {
-            let name = (CATEGORIES.iter())
-                .find(|(c, _)| *c == k)
-                .map_or(k, |(_, n)| tr(n));
-            chip(ui, Some(k), None, name);
-        }
-    }
-}
-
-/// 絞っている種類の名前（絞っていなければ「すべて」）
-fn kind_name(q: &LensFilter) -> &str {
-    match (&q.category, q.kind_group) {
-        (Some(k), _) => (CATEGORIES.iter())
-            .find(|(c, _)| c == k)
-            .map_or(k, |(_, n)| tr(n)),
-        (None, Some(false)) => tr("Optics (all)"),
-        (None, Some(true)) => tr("Mechanics (all)"),
-        (None, None) => tr("All"),
     }
 }
 

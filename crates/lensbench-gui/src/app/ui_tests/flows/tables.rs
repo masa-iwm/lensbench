@@ -686,7 +686,7 @@ fn flow_multi_config_out_of_range() {
 fn flow_catalog_list_keys() {
     let mut d = Drive::quiet("catalog list keys", open(P6));
     let rows = (0..300)
-        .map(|k| crate::catalog::LensRow {
+        .map(|k| lensbench_gui_model::catalog::LensRow {
             vendor: "Acme".into(),
             part: format!("P-{k:03}"),
             efl: 10.0 + k as f64,
@@ -699,9 +699,9 @@ fn flow_catalog_list_keys() {
     // 部品の一覧は最初に出したときに読まれるので、出してから差し替える
     d.go_to(crate::layout::Area::Structure);
     d.settle();
-    d.h.state_mut().c.browser.set_lenses(rows);
+    d.h.state_mut().c.browser.list.set_lenses(rows);
     d.settle();
-    let sel = |d: &Drive| d.app().c.browser.parts.sel;
+    let sel = |d: &Drive| d.app().c.browser.list.parts.sel;
     // 列が広く横にはみ出すので、行の左の端を押す
     let r = d.find("Acme P-002", Some(egui::accesskit::Role::Row));
     d.click_at(egui::pos2(r.left() + 30.0, r.center().y));

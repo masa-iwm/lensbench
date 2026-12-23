@@ -1,9 +1,14 @@
-//! カタログの一覧で選んだ品の 1 行の説明。catalog.rs から分けた
+//! 選んだ品の説明（1 行の説明・仕様の表・出典）
 
-use super::*;
+use lensbench_core::text::fmt_num;
+use lensbench_gui_base::i18n::{tr, trf};
+use serde_json::Value;
+
+use super::pick::off_axis_of;
+use super::rows::{hold_diameter, hold_max, s, LensRow, RowKind};
 
 /// 選んだ品の 1 行の説明（誤り・未完の品は 2 行目に出すので空）
-pub(super) fn row_detail(r: &LensRow) -> String {
+pub fn row_detail(r: &LensRow) -> String {
     if r.error.is_some() || r.is_incomplete() {
         return String::new();
     }
@@ -71,7 +76,7 @@ pub(super) fn row_detail(r: &LensRow) -> String {
     }
     if let Some((radius, _)) = r.mirror {
         // 軸外放物面鏡だけが反射焦点距離と軸外角を持つ（一覧の行の off_axis_deg）。ほかの軸外の鏡は近軸の値に軸外の距離を足す
-        let off = super::pick::off_axis_of(r);
+        let off = off_axis_of(r);
         let deg = r.raw["off_axis_deg"].as_f64();
         let mut t = if let (Some(o), Some(deg)) = (off, deg) {
             trf(
@@ -122,7 +127,7 @@ fn prism_detail(r: &LensRow) -> String {
     let Ok(s) = serde_json::from_value::<PrismSpec>(r.rest["prism"].clone()) else {
         return String::new();
     };
-    let kind = lensbench_gui_model::elem_fields::prism_kind_label(s.kind);
+    let kind = crate::elem_fields::prism_kind_label(s.kind);
     let mut v = vec![if s.kind == PrismKind::CornerCube {
         let depth = if s.depth > 0.0 {
             s.depth
@@ -141,7 +146,7 @@ fn prism_detail(r: &LensRow) -> String {
         )
     }];
     if let Some(m) = s.mode {
-        v.push(lensbench_gui_model::elem_fields::prism_use_label(m).to_string());
+        v.push(crate::elem_fields::prism_use_label(m).to_string());
     }
     if !s.glass.is_empty() {
         v.push(trf("glass {}", &[&s.glass]));
@@ -152,11 +157,6 @@ fn prism_detail(r: &LensRow) -> String {
         v.push(trf("coating {}", &[&r.coat]));
     }
     v.join(tr(", "))
-}
-
-/// 分ける面が傾いた BS の形（平板・理想面。キューブ・六角柱は面が口に直交する）
-pub(super) fn tilted(form: &str) -> bool {
-    !matches!(form, "cube" | "hex")
 }
 
 /// BS の詳細の行
@@ -211,31 +211,47 @@ fn splitter_detail(r: &LensRow) -> String {
     format!("BS: {}", v.join(tr(", ")))
 }
 
-/// 寸法の升: 見積りの値（仕様の `<名前>_source` が assumed）は「≈」を付けて注意の色にする
-pub(super) fn dim_cell(ui: &mut Ui, x: f64, assumed: bool) {
-    if !assumed || !x.is_finite() {
-        return num_cell(ui, x);
+/// 分ける面が傾いた BS の形（平板・理想面。キューブ・六角柱は面が口に直交する）
+pub(super) fn tilted(form: &str) -> bool {
+    !matches!(form, "cube" | "hex")
+}
+
+/// 未完の品の印（「⚠ 未完（厚さ）」）
+pub fn incomplete_text(r: &LensRow) -> String {
+    trf("⚠ Incomplete ({})", &[&r.missing_text()])
+}
+
+/// 仕様の表の下に出す行（タグ・枠・出典）と、薄い字にするか
+pub fn notes(r: &LensRow) -> Vec<(String, bool)> {
+    let mut out = Vec::new();
+    if let Some(t) = r.raw["tags"].as_array().filter(|a| !a.is_empty()) {
+        let t: Vec<&str> = t.iter().filter_map(Value::as_str).collect();
+        out.push((trf("Tags {}", &[&t.join(", ")]), false));
     }
-    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-        let t = RichText::new(format!("≈ {}", fmt_num((x * 1e3).round() / 1e3)));
-        cell_label(ui, t.color(ui.visuals().warn_fg_color));
-    });
-}
-
-pub(super) fn num_cell(ui: &mut Ui, x: f64) {
-    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-        cell_label(
-            ui,
-            if x.is_finite() {
-                fmt_num((x * 1e3).round() / 1e3)
-            } else {
-                "—".into()
-            },
+    // 枠付きの品: 置くと枠が機構部品として付く
+    if let Some(f) = Some(&r.rest["frame"]).filter(|f| f.is_object()) {
+        let num = |v: &Value| v.as_f64().map_or("—".to_string(), fmt_num);
+        let clear = f["bores"]
+            .as_array()
+            .map(|a| {
+                a.iter()
+                    .filter_map(|b| b["diameter"].as_f64())
+                    .fold(f64::INFINITY, f64::min)
+            })
+            .filter(|x| x.is_finite());
+        let t = trf(
+            "Mounted: mount length {} mm, outer diameter {} mm, smallest bore {} mm (added as a mechanical part when placed)",
+            &[
+                &num(&f["length"]),
+                &num(&f["outer_diameter"]),
+                &clear.map_or("—".to_string(), fmt_num),
+            ],
         );
-    });
-}
-
-/// 一覧のマスの文字。切れても、その文字だけのツールチップは出さない（行のツールチップに全部の欄が出る）
-pub(super) fn cell_label(ui: &mut Ui, t: impl Into<egui::WidgetText>) {
-    ui.add(egui::Label::new(t).show_tooltip_when_elided(false));
+        out.push((t, false));
+    }
+    let (src, checked) = (s(&r.rest["spec_source"]), s(&r.rest["checked"]));
+    if !src.is_empty() || !checked.is_empty() {
+        out.push((trf("Source {} ({})", &[&src, &checked]), true));
+    }
+    out
 }

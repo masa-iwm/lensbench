@@ -217,14 +217,15 @@ impl Core {
 
     /// 選んだ機構部品の欄（置く所・保持・寸法・差し替え）
     fn mech_settings_ui(&mut self, ui: &mut Ui) {
-        use crate::catalog::mech_rows::{held_diameter, mech_ui, MechAct, MechRefs};
+        use crate::catalog::mech_rows::{mech_ui, MechAct, MechRefs};
+        use lensbench_gui_model::catalog::held_diameter;
         let t = self.d.doc.truth_ref();
         let name = self.d.p.sel.shown_mech();
         let Some(k) = name.and_then(|n| t.mechanics.iter().position(|m| m.name == n)) else {
             return;
         };
         // 差し替えの候補・保持する要素の径はカタログの一覧から
-        let lenses = &self.browser.lenses;
+        let lenses = &self.browser.list.lenses;
         let held = held_diameter(t, &t.mechanics[k], lenses);
         let ids: Vec<String> = (self.d.doc.view().ids().into_iter())
             .filter(|x| !x.is_empty())

@@ -17,15 +17,15 @@ impl Browser {
     pub(super) fn lens_table(&mut self, ui: &mut Ui, doc: &ComboDoc, idx: &[usize]) {
         let mut clicked = None;
         let mut add = None;
-        let sel = self.parts.sel;
+        let sel = self.list.parts.sel;
         let nav = &mut self.lens_nav;
         if let Some(p) = nav.keys(ui, idx.len(), || idx.iter().position(|&i| Some(i) == sel)) {
-            self.parts.sel = Some(idx[p]);
+            self.list.parts.sel = Some(idx[p]);
         }
-        let sort = &mut self.parts.sort;
-        let desc = &mut self.parts.desc;
-        let rows = &self.lenses;
-        let sel = self.parts.sel;
+        let sort = &mut self.list.parts.sort;
+        let desc = &mut self.list.parts.desc;
+        let rows = &self.list.lenses;
+        let sel = self.list.parts.sel;
         let header = |ui: &mut Ui,
                       label: &str,
                       key: LensSort,
@@ -52,7 +52,7 @@ impl Browser {
             }
             r
         };
-        let hide = &mut self.parts.prefs.hide;
+        let hide = &mut self.list.parts.prefs.hide;
         let cols = shown_cols(hide);
         // 長い項目は折り返さず列の幅で切る（全体はマウスを載せると出る）。列が収まらなければ横にスクロール
         ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
@@ -77,7 +77,7 @@ impl Browser {
                     .sense(Sense::click_and_drag());
                 tb = nav.table(tb);
                 for c in &cols {
-                    tb = tb.column(c.column());
+                    tb = tb.column(Column::initial(c.width()).at_least(36.0).clip(true));
                 }
                 tb.header(22.0, |mut h| {
                     for &c in &cols {
@@ -129,25 +129,25 @@ impl Browser {
             });
         nav.after(ui, out.inner_rect, 22.0, 20.0, clicked.is_some());
         if let Some(i) = clicked {
-            self.parts.sel = Some(i);
+            self.list.parts.sel = Some(i);
         }
         if self.lens_nav.enter(ui) {
-            add = self.parts.sel;
+            add = self.list.parts.sel;
         }
         if let Some(i) = add {
-            let r = self.lenses[i].clone();
+            let r = self.list.lenses[i].clone();
             self.add_pick(doc, &r);
         }
     }
 
     /// ガラスの一覧の表（idx は絞り込みの後の並び）。ダブルクリックした行を返す
     pub(super) fn glass_table(&mut self, ui: &mut Ui, idx: &[usize]) -> Option<usize> {
-        let sel = self.glass_sel;
+        let sel = self.list.glass_sel;
         let nav = &mut self.glass_nav;
         if let Some(p) = nav.keys(ui, idx.len(), || idx.iter().position(|&i| Some(i) == sel)) {
-            self.glass_sel = Some(idx[p]);
+            self.list.glass_sel = Some(idx[p]);
         }
-        let (rows, sel) = (&self.glasses, self.glass_sel);
+        let (rows, sel) = (&self.list.glasses, self.list.glass_sel);
         let (mut clicked, mut twice) = (None, None);
         // 細い所では波長の列を出さない（選んだガラスの行に出る。列がはみ出すとマップが隠れる）
         let wide = ui.available_width() >= 370.0;
@@ -196,12 +196,13 @@ impl Browser {
                             row.col(|ui| {
                                 ui.label(&g.catalog);
                             });
-                            row.col(|ui| num_cell(ui, (g.nd * 1e5).round() / 1e5 + 0.0));
-                            row.col(|ui| num_cell(ui, (g.vd * 1e2).round() / 1e2));
+                            let [nd, vd, range] = g.cells();
+                            row.col(|ui| right(ui, nd.into()));
+                            row.col(|ui| right(ui, vd.into()));
                             if wide {
                                 row.col(|ui| {
-                                    if let Some(r) = g.range {
-                                        ui.label(format!("{}–{}", fmt_num(r[0]), fmt_num(r[1])));
+                                    if !range.is_empty() {
+                                        ui.label(range);
                                     }
                                 });
                             }
@@ -225,11 +226,39 @@ impl Browser {
             .rect;
         nav.after(ui, rect, 22.0, 20.0, clicked.is_some());
         if let Some(i) = clicked {
-            self.glass_sel = Some(i);
+            self.list.glass_sel = Some(i);
         }
         if self.glass_nav.enter(ui) {
-            twice = self.glass_sel;
+            twice = self.list.glass_sel;
         }
         twice
     }
+}
+
+/// 品の一覧の 1 マス。ツールチップはマスでなく行に出す（[`item_ui::row_tip`]）
+fn lens_cell(ui: &mut Ui, c: LensCol, r: &LensRow) {
+    let cell = c.cell(r);
+    let mut t = RichText::new(cell.text);
+    match cell.tone {
+        Tone::Plain => {}
+        Tone::Warn => t = t.color(ui.visuals().warn_fg_color),
+        Tone::Error => t = t.color(theme::error(ui.visuals())),
+    }
+    if cell.right {
+        right(ui, t);
+    } else {
+        cell_label(ui, t);
+    }
+}
+
+/// 右に寄せたマス（数）
+fn right(ui: &mut Ui, t: RichText) {
+    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        cell_label(ui, t);
+    });
+}
+
+/// 一覧のマスの文字。切れても、その文字だけのツールチップは出さない（行のツールチップに全部の欄が出る）
+fn cell_label(ui: &mut Ui, t: RichText) {
+    ui.add(egui::Label::new(t).show_tooltip_when_elided(false));
 }

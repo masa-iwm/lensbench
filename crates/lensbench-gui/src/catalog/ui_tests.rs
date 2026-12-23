@@ -5,6 +5,8 @@ use super::*;
 use crate::combo::MechExt;
 use egui_kittest::kittest::{by, NodeT as _, Queryable};
 use egui_kittest::Harness;
+use lensbench_docedit::elem::prelude::*;
+use serde_json::{json, Value};
 
 /// 言語はプロセスで 1 つなので、ほかの画面の試験と重ねない
 fn serial() -> std::sync::MutexGuard<'static, ()> {
@@ -107,12 +109,13 @@ fn glass_harness(b: Browser, size: egui::Vec2) -> Harness<'static, (Browser, Vec
 
 fn loaded() -> Browser {
     let mut b = Browser::default();
-    b.set_lenses(vec![
+    b.list.set_lenses(vec![
         lens("Acme", "A-50", 50.0),
         lens("Acme", "A-m30", -30.0),
         lens("Bolt", "B-100", 100.0),
     ]);
-    b.set_glasses(vec![glass("SCHOTT", "N-BK7"), glass("OHARA", "S-BSL7")]);
+    b.list
+        .set_glasses(vec![glass("SCHOTT", "N-BK7"), glass("OHARA", "S-BSL7")]);
     b
 }
 
@@ -171,7 +174,7 @@ fn catalog_loading_and_empty_hints() {
 fn catalog_search_and_sign_filter() {
     let _g = serial();
     let mut h = harness(loaded(), (1, 1));
-    assert_eq!(h.state_mut().b.lens_idx().len(), 3);
+    assert_eq!(h.state_mut().b.list.lens_idx().len(), 3);
     let q = h.get(
         by().role(egui::accesskit::Role::TextInput)
             .label("Part, vendor, glass"),
@@ -179,16 +182,16 @@ fn catalog_search_and_sign_filter() {
     q.focus();
     q.type_text("Acme");
     h.run_steps(4);
-    assert_eq!(h.state().b.parts.filter.text, "Acme");
-    assert_eq!(h.state_mut().b.lens_idx().len(), 2);
+    assert_eq!(h.state().b.list.parts.filter.text, "Acme");
+    assert_eq!(h.state_mut().b.list.lens_idx().len(), 2);
     h.get_by_label("Filters").click_accesskit();
     h.run_steps(4);
     h.get_by_label("Negative").click_accesskit();
     h.run_steps(4);
     let st = h.state_mut();
-    let idx = st.b.lens_idx();
+    let idx = st.b.list.lens_idx();
     assert_eq!(idx.len(), 1);
-    assert_eq!(st.b.lenses[idx[0]].part, "A-m30");
+    assert_eq!(st.b.list.lenses[idx[0]].part, "A-m30");
 }
 
 /// 読めない仕様の条件は欄の横に誤りが出る（一覧は絞らない）
@@ -239,7 +242,7 @@ fn catalog_glass_rows_stay_short_in_a_narrow_panel() {
     for x in &mut g {
         x.range = Some([0.31, 2.5]);
     }
-    b.set_glasses(g);
+    b.list.set_glasses(g);
     let h = glass_harness(b, egui::vec2(280.0, 900.0));
     let y = |h: &Harness<'static, (Browser, Vec<GlassAct>)>, n: &str| {
         let r = h.get_by_label(n).accesskit_node().bounding_box().unwrap();
@@ -477,8 +480,8 @@ fn replace_buttons_swap_the_selected_lens_and_part() {
         kind: RowKind::Mech,
         ..Default::default()
     };
-    b.set_lenses(vec![sl, cp]);
-    b.parts.sel = Some(0);
+    b.list.set_lenses(vec![sl, cp]);
+    b.list.parts.sel = Some(0);
     let mut doc = doc;
     doc.picked = Some(k);
     let mut h = Harness::builder()
@@ -512,7 +515,7 @@ fn replace_buttons_swap_the_selected_lens_and_part() {
         ("SL-254-50", "L1")
     );
     // 機構部品: 選ばなければボタンは出ない。tube を選ぶと出て、押すと品番だけ替わる
-    h.state_mut().b.parts.sel = Some(1);
+    h.state_mut().b.list.parts.sel = Some(1);
     h.run_steps(2);
     assert!(h.query_by_label("⇄ Replace tube").is_none());
     crate::combo::mech::select(&h.ctx, Some("tube"));
@@ -533,7 +536,7 @@ fn change_item_candidates_are_same_kind() {
         .to_string();
     let m = lensbench_docedit::elem::mech::new_mech("cage", "", &cat, "CP-30");
     // 同じファイルに他のケージ板は無い。一覧のケージ板の行は候補、チューブの行は候補でない
-    assert!(mech_rows::candidates(&m, &[], None).is_empty());
+    assert!(candidates(&m, &[], None).is_empty());
     let row = |part: &str, cat_kind: &str, hold: f64| LensRow {
         vendor: "X".into(),
         part: part.into(),
@@ -548,8 +551,8 @@ fn change_item_candidates_are_same_kind() {
         row("CP-A", "cage_plate", 25.4),
         row("T-1", "tube", 25.4),
     ];
-    let c = mech_rows::candidates(&m, &rows, Some(25.4));
-    let names: Vec<(&str, Option<bool>)> = c.iter().map(|x| (x.2.as_str(), x.4)).collect();
+    let c = candidates(&m, &rows, Some(25.4));
+    let names: Vec<(&str, Option<bool>)> = c.iter().map(|x| (x.item.as_str(), x.fits)).collect();
     assert_eq!(names, [("CP-A", Some(true)), ("CP-B", Some(false))]);
 }
 
@@ -616,10 +619,7 @@ fn held_diameter_of_a_stop_is_its_block_semi() {
     m.holds = vec!["S1".into()];
     let mut p = p;
     p.mechanics.push(m);
-    assert_eq!(
-        mech_rows::held_diameter(&p, &p.mechanics[0], &[]),
-        Some(8.0)
-    );
+    assert_eq!(held_diameter(&p, &p.mechanics[0], &[]), Some(8.0));
 }
 
 /// ガラスの一覧: 行を押した後、↓・End・Home で選ぶ行が動く（品の一覧と同じ部品）。行は読み上げの名前で探せる
@@ -627,7 +627,7 @@ fn held_diameter_of_a_stop_is_its_block_semi() {
 fn glass_list_keys_move_the_selection() {
     let _g = serial();
     let mut b = loaded();
-    b.set_glasses(
+    b.list.set_glasses(
         (0..40)
             .map(|k| glass("SCHOTT", &format!("G{k:02}")))
             .collect(),
@@ -635,7 +635,7 @@ fn glass_list_keys_move_the_selection() {
     let mut h = glass_harness(b, egui::vec2(900.0, 700.0));
     h.get_by_label("G02").click();
     h.run_steps(4);
-    let sel = |h: &Harness<'static, (Browser, Vec<GlassAct>)>| h.state().0.glass_sel;
+    let sel = |h: &Harness<'static, (Browser, Vec<GlassAct>)>| h.state().0.list.glass_sel;
     assert_eq!(sel(&h), Some(2));
     for (k, want) in [
         (egui::Key::ArrowDown, 3),
@@ -657,26 +657,27 @@ fn glass_panel_shows_the_wanted_glass_after_loading() {
     b.glasses_pending = true;
     b.pick_glass(" g30 ");
     let mut h = glass_harness(b, egui::vec2(480.0, 200.0));
-    assert_eq!(h.state().0.glass_sel, None);
+    assert_eq!(h.state().0.list.glass_sel, None);
     let b = &mut h.state_mut().0;
-    b.set_glasses((0..40).map(|i| glass("SCHOTT", &format!("G{i}"))).collect());
+    b.list
+        .set_glasses((0..40).map(|i| glass("SCHOTT", &format!("G{i}"))).collect());
     b.glasses_pending = false;
     h.run_steps(4);
-    assert_eq!(h.state().0.glass_sel, Some(30));
+    assert_eq!(h.state().0.list.glass_sel, Some(30));
     let r = |l: &str| h.get_by_label(l).accesskit_node().bounding_box().unwrap();
     assert!(r("SCHOTT G30").y1 <= 200.0);
     let m = r("Glass map (40 glasses)");
     assert!(m.x1 <= 480.0 && m.y1 <= 200.0, "{m:?}");
     // 前の絞り込みに残っているガラスなら絞り込みはそのまま、隠れているガラスなら外して行を見せる
     let b = &mut h.state_mut().0;
-    b.glass_q.text = "G1".into();
+    b.list.glass_q.text = "G1".into();
     b.pick_glass("G12");
     h.run_steps(4);
-    assert_eq!(h.state().0.glass_q.text, "G1");
+    assert_eq!(h.state().0.list.glass_q.text, "G1");
     h.state_mut().0.pick_glass("G35");
     h.run_steps(4);
-    assert_eq!(h.state().0.glass_sel, Some(35));
-    assert_eq!(h.state().0.glass_q.text, "");
+    assert_eq!(h.state().0.list.glass_sel, Some(35));
+    assert_eq!(h.state().0.list.glass_q.text, "");
     assert!(h.query_by_label("SCHOTT G35").is_some());
 }
 
@@ -685,7 +686,7 @@ fn glass_panel_shows_the_wanted_glass_after_loading() {
 fn wide_panel_puts_the_item_beside_the_list() {
     let _g = serial();
     let mut b = many(40);
-    b.parts.sel = Some(0);
+    b.list.parts.sel = Some(0);
     let mut h = harness_size(b, (1, 1), egui::vec2(900.0, 300.0));
     let at = |h: &Harness<'static, St>| {
         let r = h.get_by_label("Acme P-01").accesskit_node();
@@ -737,7 +738,7 @@ fn glass_panel_gives_the_picked_glass() {
 /// 部品 n 個の一覧
 fn many(n: usize) -> Browser {
     let mut b = Browser::default();
-    b.set_lenses(
+    b.list.set_lenses(
         (0..n)
             .map(|k| lens("Acme", &format!("P-{k:02}"), 50.0))
             .collect(),
@@ -767,8 +768,8 @@ fn rows_seen(h: &Harness<'static, St>, bottom: f32) -> usize {
 fn low_panel_keeps_search_rows_and_add() {
     let _g = serial();
     let mut b = many(40);
-    b.parts.sel = Some(0);
-    b.parts.filter.vendor = "Acme".into();
+    b.list.parts.sel = Some(0);
+    b.list.parts.filter.vendor = "Acme".into();
     let h = harness_size(b, (1, 1), egui::vec2(190.0, 260.0));
     for l in [
         "Part, vendor, glass",
@@ -796,7 +797,7 @@ fn kind_chips_scroll_with_the_wheel() {
         l.category = (*c).into();
         l
     });
-    b.set_lenses(rows.collect());
+    b.list.set_lenses(rows.collect());
     let mut h = harness_size(b, (1, 1), egui::vec2(360.0, 420.0));
     let chip = |h: &Harness<'static, St>| {
         let n = h.get_by_role_and_label(egui::accesskit::Role::Button, "All");
@@ -822,8 +823,8 @@ fn kind_chips_scroll_with_the_wheel() {
 fn active_filters_are_removable_chips() {
     let _g = serial();
     let mut b = loaded();
-    b.parts.filter.vendor = "Acme".into();
-    b.parts.filter.sign = Sign::Negative;
+    b.list.parts.filter.vendor = "Acme".into();
+    b.list.parts.filter.sign = Sign::Negative;
     let mut h = harness_size(b, (1, 1), egui::vec2(300.0, 420.0));
     h.get_by_label("Filters (2)");
     h.get_by_label("1 / 3");
@@ -845,7 +846,7 @@ fn kind_chips_filter_the_list() {
     (tube.kind, tube.category) = (RowKind::Mech, "tube".into());
     let mut l = lens("Acme", "L-1", 50.0);
     l.category = "lens".into();
-    b.set_lenses(vec![l, tube]);
+    b.list.set_lenses(vec![l, tube]);
     let mut h = harness_size(b, (1, 1), egui::vec2(500.0, 420.0));
     for (chip, n) in [
         ("Tube", 1),
@@ -870,7 +871,7 @@ fn kinds_can_be_picked_in_a_narrow_panel() {
     (tube.kind, tube.category) = (RowKind::Mech, "tube".into());
     let mut l = lens("Acme", "L-1", 50.0);
     l.category = "lens".into();
-    b.set_lenses(vec![l, tube]);
+    b.list.set_lenses(vec![l, tube]);
     let mut h = harness_size(b, (1, 1), egui::vec2(190.0, 420.0));
     let seen = |h: &Harness<'static, St>, s: &str| {
         let r = h.get_by_role_and_label(Button, s).rect();
@@ -890,7 +891,10 @@ fn kinds_can_be_picked_in_a_narrow_panel() {
     h.run_steps(3);
     h.get_by_role_and_label(Button, "Lenses").click();
     h.run_steps(3);
-    assert_eq!(h.state().b.parts.filter.category.as_deref(), Some("lens"));
+    assert_eq!(
+        h.state().b.list.parts.filter.category.as_deref(),
+        Some("lens")
+    );
     h.get_by_label("Clear all").click();
     h.run_steps(3);
     h.get_by_label("2 / 2");
@@ -904,7 +908,7 @@ fn row_tooltip_shows_the_hidden_columns() {
     let mut l = lens("Acme", "L-1", 50.0);
     l.category = "lens".into();
     l.raw = json!({"specs": {"coating": "AR-633", "note": "word ".repeat(60)}});
-    b.set_lenses(vec![lens("Acme", "L-0", 20.0), l]);
+    b.list.set_lenses(vec![lens("Acme", "L-0", 20.0), l]);
     let mut h = harness_size(b, (1, 1), egui::vec2(190.0, 420.0));
     let row = h
         .get_by_role_and_label(egui::accesskit::Role::Row, "Acme L-1")
@@ -931,10 +935,10 @@ fn row_tooltip_shows_the_hidden_columns() {
 fn item_boundary_drags_folds_and_resets() {
     let _g = serial();
     let mut b = many(40);
-    b.parts.sel = Some(0);
+    b.list.parts.sel = Some(0);
     let mut h = harness_size(b, (1, 1), egui::vec2(260.0, 700.0));
     let y = |h: &Harness<'static, St>| {
-        let s = h.state().b.parts.prefs.split;
+        let s = h.state().b.list.parts.prefs.split;
         let add = rect(h, "➕ Add");
         (s, add.top())
     };

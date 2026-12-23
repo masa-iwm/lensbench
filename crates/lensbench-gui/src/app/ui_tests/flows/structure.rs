@@ -376,7 +376,7 @@ fn flow_glass_from_the_catalog_panel() {
     d.type_into("Glass name", 0, "LAK");
     let (cat, name) = {
         let b = &d.app().c.browser;
-        let g = (b.glasses.iter())
+        let g = (b.list.glasses.iter())
             .find(|g| g.name == "N-LAK9")
             .expect("N-LAK9");
         (g.catalog.clone(), g.name.clone())
@@ -430,7 +430,7 @@ fn flow_glass_panel_leaves_the_air_after_a_catalog_lens() {
         |d: &Drive| serde_json::to_value(d.app().c.d.doc.project_now()).unwrap()["blocks"].clone();
     let row = |d: &mut Drive| {
         let b = &d.app().c.browser;
-        let g = b.glasses.iter().find(|g| g.name == "N-LAK9").unwrap();
+        let g = b.list.glasses.iter().find(|g| g.name == "N-LAK9").unwrap();
         let r = d.find(
             &format!("{} {}", g.catalog, g.name),
             Some(egui::accesskit::Role::Row),

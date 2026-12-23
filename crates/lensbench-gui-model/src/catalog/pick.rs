@@ -1,13 +1,14 @@
 //! カタログの行から組合せの要素を作る
 
-use super::{LensRow, RowKind};
-use crate::combo::Block;
 use lensbench_docedit::elem::prelude::*;
+use lensbench_docedit::elem::{Block, ElemKind, MirrorData};
 use lensbench_project::{PartRef, PartSource};
+
+use super::rows::{LensRow, RowKind};
 
 /// カタログの行の要素、その後の空気の初めの値、足したときにロックするか（カタログの玉は中身を変えない前提なので、
 /// 既定でロック。位置・後の空気は変えられる。ロックは見え方なので要素には持たない）
-pub(crate) fn pick_from(r: &LensRow) -> (Block, f64, bool) {
+pub fn pick_from(r: &LensRow) -> (Block, f64, bool) {
     // 後の空気の初めの値: 正のレンズなら焦点距離（平行光がおおよそ集まる所）、ほかは 5 mm
     let air = if r.efl.is_finite() && r.efl > 0.0 {
         (r.efl * 1e3).round() / 1e3
@@ -43,13 +44,13 @@ pub(crate) fn pick_from(r: &LensRow) -> (Block, f64, bool) {
         return (p, air, false);
     }
     if let Some((radius, _)) = r.mirror {
-        let m = crate::combo::ElemKind::Mirror;
+        let m = ElemKind::Mirror;
         // 軸外の鏡: 品の軸外の距離をブロックに写す（展開は品と同じ値を求める。向きは面から決まるので折り曲げは無し）。
         // 後ろの空気は、軸外放物面鏡（一覧の行に off_axis_deg がある）なら焦点まで（反射焦点距離）。ほかの軸外の鏡の efl は
         // 近軸の値で切り出しの中心からの焦点ではないので、ふつうの空気
         if let Some(off) = off_axis_of(r) {
             let mut p = Block::catalog_mirror(src(), [0.0; 2]);
-            p.set_mirror(lensbench_docedit::elem::MirrorData {
+            p.set_mirror(MirrorData {
                 off_axis: off,
                 ..p.mirror()
             });
@@ -80,7 +81,7 @@ fn registered(vendor: &str, part: &str, file: &str) -> bool {
 }
 
 /// カタログ cat で vendor の part を引くとファイル file か
-fn same_file(
+pub fn same_file(
     cat: &dyn lensbench_project::CatalogAccess,
     vendor: &str,
     part: &str,
@@ -93,29 +94,8 @@ fn same_file(
 }
 
 /// 一覧の行の軸外の鏡の軸外の距離 x・y [mm]（軸上の鏡は None）
-pub(crate) fn off_axis_of(r: &LensRow) -> Option<[f64; 2]> {
+pub fn off_axis_of(r: &LensRow) -> Option<[f64; 2]> {
     let a = r.raw["off_axis"].as_array()?;
     let v = [a.first()?.as_f64()?, a.get(1)?.as_f64()?];
     (v != [0.0; 2]).then_some(v)
-}
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn registered_items_are_found_by_the_same_file() {
-        let root =
-            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples/lenses/LBP");
-        let reg = lensbench_project::Registered::load(std::slice::from_ref(&root)).unwrap();
-        let f = root.join("parts.json").display().to_string();
-        assert!(super::same_file(&reg, "LB", "SL-254-50", &f));
-        assert!(super::same_file(&reg, "lb", "sl-254-50", &f));
-        // 別のファイルの同じ型番・無い品は登録された品でない（ファイルの項目のまま書く）
-        assert!(!super::same_file(
-            &reg,
-            "LB",
-            "SL-254-50",
-            "other/parts.json"
-        ));
-        assert!(!super::same_file(&reg, "LB", "SL-999", &f));
-    }
 }

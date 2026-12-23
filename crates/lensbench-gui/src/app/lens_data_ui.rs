@@ -16,7 +16,7 @@ impl Core {
         if crate::catalog::devices::take_request(ctx) && !self.browser.loaded {
             self.refresh_catalog();
         }
-        crate::catalog::devices::share(ctx, self.browser.devices.clone());
+        crate::catalog::devices::share(ctx, self.browser.list.devices.clone());
     }
 
     /// 面の表: 組合せ（要素の後の空気・面の上書き）を変えて作り直す

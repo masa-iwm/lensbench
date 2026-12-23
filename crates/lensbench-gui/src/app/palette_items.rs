@@ -8,7 +8,7 @@ impl App {
     /// パレットの行
     pub(super) fn palette_items(&mut self) -> Vec<Item<Msg>> {
         let q = self.palette.query.clone();
-        let lenses = &self.c.browser.lenses;
+        let lenses = &self.c.browser.list.lenses;
         let parts = lenses.iter().map(|r| (r.vendor.as_str(), r.part.as_str()));
         self.found.look_up(&q, self.c.d.rev, parts, || {
             let all = crate::param_pick::names(&self.c.param_sys(), crate::param_pick::Set::Any);

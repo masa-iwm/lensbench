@@ -2,9 +2,9 @@
 //! （カタログのパネルのボタン・ダブルクリック。[`crate::catalog::Action::UseDevice`]）
 
 use super::*;
-use crate::catalog::devices::Device;
 use lensbench_docedit::selection::Pick;
 use lensbench_docedit::sys_parts::{SysHead, SysParts};
+use lensbench_gui_model::catalog::Device;
 
 impl Lights {
     /// カタログの光源の品 d を参照する光源を足す（id は空いている `S1`・`S2`…、パワーは品の最大か 1 mW の小さい方）
@@ -24,7 +24,7 @@ impl Lights {
 impl Core {
     /// カタログのカメラ（camera）か光源の品を入れる
     pub(in crate::app) fn use_device(&mut self, vendor: &str, part: &str, camera: bool) {
-        let Some(d) = self.browser.devices.find(vendor, part).cloned() else {
+        let Some(d) = self.browser.list.devices.find(vendor, part).cloned() else {
             self.fail(trf(
                 "{} {}: no such item in the catalogs",
                 &[&vendor, &part],

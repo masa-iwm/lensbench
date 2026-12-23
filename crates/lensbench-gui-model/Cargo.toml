@@ -18,6 +18,7 @@ doctest = false
 workspace = true
 
 [dependencies]
+lensbench-catalog = { path = "../lensbench-catalog" }
 lensbench-core = { path = "../lensbench-core" }
 lensbench-docedit = { path = "../lensbench-docedit" }
 lensbench-draw = { path = "../lensbench-draw" }

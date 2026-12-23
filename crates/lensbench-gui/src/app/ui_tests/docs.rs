@@ -173,7 +173,7 @@ fn a_late_lens_list_of_another_tab_is_dropped() {
                 order == [first, second] && id == first
             );
         }
-        assert!(!app.c.browser.lenses.is_empty(), "{order:?}");
+        assert!(!app.c.browser.list.lenses.is_empty(), "{order:?}");
     }
 }
 

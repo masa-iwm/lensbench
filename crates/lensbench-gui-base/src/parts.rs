@@ -155,6 +155,13 @@ impl LensFilter {
         v
     }
 
+    /// 玉と機構部品の対応で絞る（None は外す）。種類の絞りが残っていると合う品が隠れるので、種類は外す
+    pub fn set_fit(&mut self, fit: Option<FitFilter>) {
+        self.fit = fit;
+        self.category = None;
+        self.kind_group = None;
+    }
+
     /// 条件 c を外す
     pub fn clear(&mut self, c: Cond) {
         match c {

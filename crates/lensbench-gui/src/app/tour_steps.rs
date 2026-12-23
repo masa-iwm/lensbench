@@ -311,7 +311,8 @@ impl App {
         // （12 mm 以上）のものから選ぶ（メーカーのカタログには径 1〜2 mm の玉や凹面鏡があり、選ぶと光線がけられ・止まる）。
         // lensbench 形式のカタログの品（ファイルを参照する玉）は差し替え探索の段で差し替えられないので除く
         let b = &mut self.c.browser;
-        let mut pos: Vec<catalog::LensRow> = b
+        let mut pos: Vec<lensbench_gui_model::catalog::LensRow> = b
+            .list
             .lenses
             .iter()
             .filter(|l| {
@@ -325,12 +326,17 @@ impl App {
             .cloned()
             .collect();
         pos.sort_by(|a, b| a.efl.total_cmp(&b.efl));
-        b.parts.sel = b.lenses.iter().position(|l| Some(l) == pos.first());
+        b.list.parts.sel = b.list.lenses.iter().position(|l| Some(l) == pos.first());
         self.tour_clear();
         // カタログのパネルと同じく、足した玉の後ろへ続けて足す編集を文書の操作で当てる
         for l in pos.iter().take(2) {
             self.c.place_from_selection();
-            let e = self.c.d.doc.add_row(l, &self.c.browser.lenses);
+            let e = self
+                .c
+                .d
+                .doc
+                .target()
+                .add_row(l, &self.c.browser.list.lenses);
             self.c.apply_cat(e);
         }
         if !self.c.d.doc.view().rows.is_empty() {
@@ -558,10 +564,10 @@ impl App {
     fn tour_glasses(&mut self, ctx: &egui::Context) {
         self.dispatch(ctx, Msg::FocusKind(Kind::Glasses));
         let b = &mut self.c.browser;
-        b.glass_sel = (!b.glasses.is_empty()).then_some(0);
+        b.list.glass_sel = (!b.list.glasses.is_empty()).then_some(0);
         // アッベ図は選んだガラスの辺りを 3 倍に（目盛りが範囲に合うかを見る）
         b.glass_view = catalog::MapView::FULL;
-        if let Some(g) = b.glass_sel.and_then(|i| b.glasses.get(i)) {
+        if let Some(g) = b.list.glass_sel.and_then(|i| b.list.glasses.get(i)) {
             if g.vd.is_finite() && g.nd.is_finite() {
                 let (vd, nd) = (g.vd, g.nd);
                 b.glass_view.zoom(vd, nd, 3.0);

@@ -453,16 +453,20 @@ impl Core {
     pub(super) fn add_part(
         &mut self,
         at: lensbench_docedit::selection::Place,
-        r: &crate::catalog::LensRow,
+        r: &lensbench_gui_model::catalog::LensRow,
     ) {
-        let e = self.d.doc.add_row_at(at, r, &self.browser.lenses);
+        let e = self
+            .d
+            .doc
+            .target()
+            .add_row_at(at, r, &self.browser.list.lenses);
         self.apply_cat(e);
     }
 
-    /// カタログのパネルの編集を当てる（[`crate::combo_doc::ComboDoc::cat_ops`] の操作を 1 回で、元に戻すの段も 1 つ）。
+    /// カタログのパネルの編集を当てる（[`lensbench_gui_model::catalog::Target::ops`] の操作を 1 回で、元に戻すの段も 1 つ）。
     /// 足した要素は id で選ぶ
-    pub(super) fn apply_cat(&mut self, e: crate::combo_doc::CatEdit) {
-        use crate::combo_doc::CatEdit;
+    pub(super) fn apply_cat(&mut self, e: lensbench_gui_model::catalog::CatEdit) {
+        use lensbench_gui_model::catalog::CatEdit;
         // 足した機構部品（前に無い名前）
         let new_mech = match &e {
             CatEdit::Mechanics(ms) => {
@@ -471,7 +475,7 @@ impl Core {
             }
             _ => None,
         };
-        let r = self.d.doc.cat_ops(&e).and_then(|(ops, sel, locks)| {
+        let r = self.d.doc.target().ops(&e).and_then(|(ops, sel, locks)| {
             let v = self.d.doc.gui_view().locking(&locks);
             self.apply_doc_view(&ops, v)?;
             // 右の設定にその欄を出す。要素の選びは残す（続けて足すと同じ要素に置く）
