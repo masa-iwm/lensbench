@@ -182,8 +182,8 @@ let p = psf::psf(&sys, FieldSel::Index(0), Waves::All, PsfOpts::default())?;
   文書の行をレイアウトの 2D の図（lensbench-draw の `view2d`）の要素・寸法線に読み、図の上の動きを文書の量に直す所（`figure`）も持つ。文書を書き換えるのは操作を当てる側（GUI）だけ
 
 画面に出す行・列・字と、打った字の読み方、頼む操作、変えられない理由は lensbench-gui-model（ツールキットに依らない。今はレンズ
-データの表 `lens_data`・状態の表 `state_table`・右の設定の面の詳細 `surf_fields` と機構部品 `mech`・上の帯のメニューとパレット `menu`・構造の木の物への操作 `node`・注意の一覧
-`notices`）。メニューは画面が今の様子を `menu::Host` で答えて行を受け取り、押した行の `Cmd` を当てる。面の挿入・削除（`SysOps`）、面の値の変更（`route`・`write_ops`）、状態の表の編集
+データの表 `lens_data`・状態の表 `state_table`・右の設定の要素 `elem_fields`、面の詳細 `surf_fields`、機構部品 `mech`・上の帯のメニューとパレット `menu`・構造の木の物への操作 `node`・注意の一覧
+`notices`）。設定の欄は `fields` の `Row` の並びで、値を読む・書く関数を持つ。メニューは画面が今の様子を `menu::Host` で答えて行を受け取り、押した行の `Cmd` を当てる。面の挿入・削除（`SysOps`）、面の値の変更（`route`・`write_ops`）、状態の表の編集
 （`McEdit::ops`）は、文書を借りて読み、`DocOp` の並びを返す。当てるのは画面の側。
 面の表の値の型は `lensbench_project::surface_view`（serve の `surface` の答え）、注意の型は `lensbench_project::notices`（`notices` の答え）。
 

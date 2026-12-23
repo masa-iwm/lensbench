@@ -517,23 +517,36 @@ fn custom_semi_diameter_can_go_back_to_zero() {
     use egui_kittest::kittest::{by, Queryable};
     let _g = crate::serve_lock();
     crate::i18n::set(lensbench_gui_base::i18n::Lang::En);
+    let w = two_lenses();
+    let mut e = ef::draft(&w.p, &w.v, "L1").unwrap();
+    let mut c = e.pick.custom();
+    c.semi = 0.05;
+    e.pick.set_custom(&c);
     let mut h = egui_kittest::Harness::builder()
         // 試験の機械には日本語のフォント（▲ ↑ などを持つ）が無いことがある。egui 0.37 の kittest は既定で欠けた字に panic する
         .allow_missing_glyphs()
         .with_size(egui::vec2(400.0, 120.0))
         .build_ui_state(
-            |ui, st: &mut (f64, bool)| {
-                let (semi, auto) = st;
-                semi_edit(ui, semi, auto);
+            |ui, e: &mut ElemDoc| {
+                let cx = RowCx {
+                    k: 0,
+                    id: "L1",
+                    coats: &[],
+                };
+                let semi = |e: &ElemDoc| {
+                    let all = ef::kind_rows(e).into_iter();
+                    all.filter(|r| r.name == "Semi-diameter").collect()
+                };
+                rows_ui::list(ui, e, &cx, semi);
             },
-            (0.05, false),
+            e,
         );
     h.run_steps(1);
     h.get(by().role(egui::accesskit::Role::SpinButton)).focus();
     h.run_steps(2);
     h.key_press_modifiers(egui::Modifiers::ALT, egui::Key::ArrowDown);
     h.run_steps(2);
-    assert_eq!(h.state().0, 0.0);
+    assert_eq!(h.state().pick.custom().semi, 0.0);
 }
 
 /// 座標ブレークの状態の値は、状態の表の行に座標ブレークの番号で出る（無視と、0 でない偏心の並びだけ）

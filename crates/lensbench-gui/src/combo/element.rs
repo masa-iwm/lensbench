@@ -4,6 +4,8 @@
 use egui::{RichText, Ui};
 
 use lensbench_gui_kit::widgets::fields;
+use lensbench_gui_model::elem_fields::Part;
+use lensbench_gui_model::fields::Row;
 
 use super::*;
 
@@ -24,6 +26,17 @@ pub(crate) struct ElemCx {
     pub(crate) splitters: Vec<String>,
 }
 
+impl ElemCx {
+    /// 要素 id の欄の並びの周り
+    fn rows<'a>(&'a self, id: &'a str) -> RowCx<'a> {
+        RowCx {
+            k: self.k,
+            id,
+            coats: &self.coats,
+        }
+    }
+}
+
 /// 文書の正 t の経路の k 番目の要素（id）の下書きと欄の周り。見え方 v のロックを写しに置く
 pub(crate) fn draft_of(
     t: &lensbench_project::Project,
@@ -32,21 +45,14 @@ pub(crate) fn draft_of(
     k: usize,
     last: bool,
 ) -> Option<(ElemDoc, ElemCx)> {
-    let st = v.state.clone();
-    let mut d = ElemDoc::read(t, st.as_deref(), id)?;
-    d.locked = v.is_locked(id);
-    d.lock_place = v.place_locked(id);
+    let d = ef::draft(t, v, id)?;
     let cx = ElemCx {
         k,
         last,
-        st,
+        st: v.state.clone(),
         coats: crate::coat_defs::candidates(t.coatings.keys()),
         groups: lensbench_docedit::elem_doc::group_choices(t, id),
-        splitters: lensbench_docedit::beam_doc::elem_types(t)
-            .into_iter()
-            .filter(|(_, ty)| ty == "splitter")
-            .map(|(id, _)| id)
-            .collect(),
+        splitters: ef::splitters(t),
     };
     Some((d, cx))
 }
@@ -69,10 +75,11 @@ fn element_settings(
     fields::section(ui, "place", tr("Placement"), true, |ui| {
         placement(ui, d, cx)
     });
-    let (kind, st) = (d.kind(), cx.st.as_deref());
-    if kind.has_on() || kind == ElemKind::ZmxRange || d.es.own {
+    let kind = d.kind();
+    if ef::has_state_rows(d) {
         fields::section(ui, "state", tr("Values per state"), true, |ui| {
-            state_fields(ui, d, st, k);
+            let id = d.id.clone();
+            state_fields(ui, d, cx.st.as_deref(), &cx.rows(&id));
         });
     }
     fields::section(ui, "group", tr("Group"), true, |ui| {
@@ -84,11 +91,7 @@ fn element_settings(
             ui.add_enabled_ui(!d.locked, |ui| zgroups_ui(ui, &mut d.pick));
         }
     });
-    let title = if kind == ElemKind::Raw {
-        tr("Contents")
-    } else {
-        tr("Surfaces")
-    };
+    let title = ef::contents_title(kind);
     fields::section(ui, "surfaces", title, true, |ui| {
         contents(ui, d, cx);
     });
@@ -102,10 +105,7 @@ fn element_settings(
         }
     }
     // この要素に置く・この要素を保持する機構部品
-    let mechs: Vec<&str> = (w.p.mechanics.iter())
-        .filter(|m| !d.id.is_empty() && (m.at() == d.id || m.holds.contains(&d.id)))
-        .map(|m| m.name.as_str())
-        .collect();
+    let mechs = ef::mechanics(w.p, &d.id);
     if !mechs.is_empty() {
         fields::section(ui, "mechanics", tr("Mechanical parts"), true, |ui| {
             ui.horizontal_wrapped(|ui| {
@@ -136,8 +136,7 @@ fn lock_ui(ui: &mut Ui, d: &mut ElemDoc) {
             ));
         }
     });
-    let p = &mut d.pick;
-    let n = p.edits().len() + p.ops().len();
+    let n = ef::table_edits(&d.pick);
     // 上書きの中身はレンズデータの表のセルの印で見る
     if n > 0 {
         ui.horizontal_wrapped(|ui| {
@@ -152,10 +151,7 @@ fn lock_ui(ui: &mut Ui, d: &mut ElemDoc) {
                 ))
                 .clicked()
             {
-                p.set_edits(&[]);
-                if let Some(o) = p.ops_mut() {
-                    o.clear();
-                }
+                ef::drop_table_edits(&mut d.pick);
             }
         });
     }
@@ -164,80 +160,66 @@ fn lock_ui(ui: &mut Ui, d: &mut ElemDoc) {
 /// 「置き方」: 反転・大域の座標・鏡の傾き（中身のロックで止める）と、取り付けのずれ・後ろの間隔とその媒質（「位置も」の
 /// ロックで止める）
 fn placement(ui: &mut Ui, d: &mut ElemDoc, cx: &ElemCx) {
-    let kind = d.kind();
-    let p = &mut d.pick;
-    let es = &mut d.es;
-    ui.add_enabled_ui(!d.locked, |ui| {
-        if kind != ElemKind::Raw && p.can_reverse() {
-            let mut rev = p.reversed();
-            if fields::check(ui, &mut rev, tr("Reverse")).changed() {
-                p.set_reversed(rev);
-            }
+    let id = d.id.clone();
+    let rc = cx.rows(&id);
+    let offsets = |ui: &mut Ui, d: &mut ElemDoc, rows: Vec<Row<ElemDoc>>| {
+        for r in rows {
+            let place = |ui: &mut Ui| {
+                if matches!(r.kind, Kind::Num(_)) {
+                    mark::elem(ui, |id| Item::Place(id, r.i));
+                }
+            };
+            rows_ui::draw(ui, d, &r, &rc, place);
         }
-        if kind == ElemKind::Mirror {
-            place_ui(ui, es, &[], &[0, 1], "");
-        }
-        // BS・玉・鏡の大域の置き方
-        if lensbench_docedit::elem::join::can_place_at(p) && !d.id.is_empty() {
-            join::at_fields(ui, p, &d.id);
+    };
+    ui.add_enabled_ui(!Part::Inside.held(d), |ui| {
+        offsets(ui, d, ef::place_rows(d));
+        if ef::can_place(d) {
+            join::at_fields(ui, d, &rc);
         }
     });
-    let (air, medium) = (&mut d.air, &mut d.medium);
-    ui.add_enabled_ui(!(d.locked && d.lock_place), |ui| {
-        if place_fields(kind) {
-            let hint = tr(
-                "Mounting error: decenter and tilt move only this element; the optical axis of the following elements stays where it was",
-            );
-            place_ui(ui, es, &[0, 1], &[0, 1, 2], hint);
-        }
+    ui.add_enabled_ui(!Part::Place.held(d), |ui| {
+        offsets(ui, d, ef::mount_rows(d));
         if d.air_gap {
-            let label = if cx.last {
-                tr("To image")
-            } else {
-                tr("Gap after")
-            };
+            let label = ef::air_name(cx.last);
             if let Some(sv) = super::solved_gap::current(ui.ctx(), cx.k) {
                 // ソルブ・ピックアップで決まる間隔は今の値だけ（図の寸法と同じ）
                 super::solved_gap::show(&sv, ui, label);
             } else {
                 let mark = |ui: &mut Ui| mark::elem(ui, Item::Air);
                 fields::row_marked(ui, label, "", mark, |ui, lbl| {
-                    super::value_num(ui, lbl, air, " mm", f64::NEG_INFINITY);
+                    super::value_num(ui, lbl, &mut d.air, " mm", f64::NEG_INFINITY);
                 });
             }
-            // 間隔を満たす媒質（液浸）。鏡の後には書けないので、鏡では書いてあるときだけ出す（外せるように）
-            if kind != ElemKind::Mirror || !medium.is_empty() {
-                let hint = tr(
-                    "Medium filling this gap (glass name or refractive index, e.g. for immersion); empty is air",
-                );
-                fields::row_marked(ui, tr("Medium"), hint, |_| (), |ui, _| {
-                    crate::glass_edit::glass_edit(ui, medium, 60.0, tr("Air"), true)
+        }
+        if let Some(r) = ef::medium_row(d) {
+            let hint = r.hint.as_ref();
+            fields::row_marked(
+                ui,
+                &r.name,
+                hint,
+                |_| (),
+                |ui, _| {
+                    crate::glass_edit::glass_edit(ui, &mut d.medium, 60.0, tr("Air"), true)
                         .on_hover_text(hint);
-                });
-            }
+                },
+            );
         }
     });
 }
 
-/// 「面」の節: 種類ごとの欄・面の並び・BS の残りの欄・合流の先（中身のロックで止める）
+/// 「面」の節: 種類ごとの欄・面の並び・合流の先（中身のロックで止める）
 fn contents(ui: &mut Ui, d: &mut ElemDoc, cx: &ElemCx) {
-    let kind = d.kind();
-    let p = &mut d.pick;
-    let mut remap = None;
-    ui.add_enabled_ui(!d.locked, |ui| {
-        kind_fields(ui, p, kind, cx.k, &cx.coats);
-        if kind == ElemKind::Surfaces {
-            remap = surf_table(ui, p, cx.k, theme::weak_text(ui.visuals()));
+    let id = d.id.clone();
+    let rc = cx.rows(&id);
+    ui.add_enabled_ui(!d.locked, |ui| match d.kind() {
+        ElemKind::Surfaces => surf_table(ui, d, &rc),
+        ElemKind::Raw => {
+            raw::raw_fields(ui, &mut d.pick, cx.k);
+            join::join_fields(ui, &mut d.pick, &cx.splitters, cx.k);
         }
-        if kind == ElemKind::Splitter {
-            bs_fields(ui, p, &cx.coats);
-        } else if p.is_join() {
-            join::join_fields(ui, p, &cx.splitters, cx.k);
-        }
+        _ => rows_ui::list(ui, d, &rc, ef::kind_rows),
     });
-    if remap.is_some() {
-        d.remap = remap;
-    }
 }
 
 /// 要素 id（経路の k 番目）の欄を文書の下書きに描き、変えたら（前, 後）の下書きを changed に、文書の編集を edits に。

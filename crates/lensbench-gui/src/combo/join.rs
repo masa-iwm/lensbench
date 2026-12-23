@@ -4,10 +4,12 @@
 use egui::Ui;
 use lensbench_docedit::elem::prelude::*;
 
-use super::{num, Block, ElemKind};
-use lensbench_docedit::elem::join::{at_values, clear_at, set_at, PORTS};
+use super::{rows_ui, Block, RowCx};
+use lensbench_docedit::elem::join::{at_values, clear_at, PORTS};
+use lensbench_docedit::elem_doc::ElemDoc;
 use lensbench_gui_base::i18n::tr;
 use lensbench_gui_kit::widgets::fields;
+use lensbench_gui_model::elem_fields as ef;
 
 /// 合流の欄: 入る BS と口（要素の下書き p に。ids は文書の BS の id、k は経路の番号）
 pub(super) fn join_fields(ui: &mut Ui, p: &mut Block, ids: &[String], k: usize) {
@@ -52,27 +54,10 @@ pub(super) fn join_fields(ui: &mut Ui, p: &mut Block, ids: &[String], k: usize) 
 /// 分岐の口の並びの最後に足せる要素の「＋」のメニュー。選んだ要素（合流は並びの最後に 1 つだけで、並びが合流か分岐した
 /// BS で終わる ends なら選べない）
 pub(super) fn add_menu(ui: &mut Ui, ends: bool, bs_ids: &[String]) -> Option<Block> {
-    for kind in [
-        ElemKind::Lens,
-        ElemKind::Plate,
-        ElemKind::Mirror,
-        ElemKind::Stop,
-        ElemKind::Aperture,
-        ElemKind::Splitter,
-        ElemKind::Prism,
-    ] {
+    for kind in ef::ARM {
         if ui.button(kind.label()).clicked() {
-            let mut e = Block::new(kind);
-            if kind == ElemKind::Mirror {
-                // 腕の端の鏡: 光軸に垂直で往路を戻る
-                e.set_mirror_tilt([0.0; 2]);
-                e.set_mirror(lensbench_docedit::elem::MirrorData {
-                    back: true,
-                    ..e.mirror()
-                });
-            }
             ui.close();
-            return Some(e);
+            return Some(ef::arm_end(kind));
         }
     }
     if ui
@@ -91,43 +76,21 @@ pub(super) fn add_menu(ui: &mut Ui, ends: bool, bs_ids: &[String]) -> Option<Blo
     None
 }
 
-/// BS・玉・鏡を大域に置く欄（要素 id の下書き p に）。入れると、今の置き方（[`lensbench_project::splitter_frames`]・
+/// BS・玉・鏡を大域に置く欄（要素の下書き d に）。入れると、今の置き方（[`lensbench_project::splitter_frames`]・
 /// [`lensbench_project::block_frames`]、文書を展開して求める）から始めるよう App に頼む（[`take_at_request`]）
-pub(super) fn at_fields(ui: &mut Ui, p: &mut Block, id: &str) {
-    let now = at_values(p);
-    let bs = matches!(p, Block::Splitter { .. });
-    let mut on = now.is_some();
+pub(super) fn at_fields(ui: &mut Ui, d: &mut ElemDoc, cx: &RowCx) {
+    let mut on = at_values(&d.pick).is_some();
     if fields::check(ui, &mut on, tr("Place in global coordinates"))
-        .on_hover_text(if bs {
-            tr("Fix the BS in the global coordinates (port A axis), so it stays when the elements before it move. Starts from the current place. Turning it off goes back to the place along the path with no decenter or tilt (Undo returns to where it was)")
-        } else {
-            tr("Fix the element in the global coordinates (its first surface; the axis of the beam coming in is z), so it stays when the elements before it move. The elements after it follow its axis (for a mirror, the reflected axis). Starts from the current place. Turning it off goes back to the place along the path with no decenter, tilt or fold (Undo returns to where it was)")
-        })
+        .on_hover_text(ef::global_hint(&d.pick))
         .changed()
     {
         if on {
-            request_at(ui.ctx(), id.to_string());
+            request_at(ui.ctx(), d.id.clone());
         } else {
-            clear_at(p);
+            clear_at(&mut d.pick);
         }
     }
-    let Some(mut v) = now.filter(|_| on) else {
-        return;
-    };
-    let names = [
-        tr("Origin x"),
-        tr("Origin y"),
-        tr("Origin z"),
-        tr("Global tilt x"),
-        tr("Global tilt y"),
-        tr("Global tilt z"),
-    ];
-    for (i, n) in names.iter().enumerate() {
-        num(ui, n, &mut v[i], if i < 3 { " mm" } else { "°" });
-    }
-    if Some(v) != now {
-        set_at(p, v);
-    }
+    rows_ui::list(ui, d, cx, |d| ef::global_rows(&d.pick));
 }
 
 fn request_id() -> egui::Id {

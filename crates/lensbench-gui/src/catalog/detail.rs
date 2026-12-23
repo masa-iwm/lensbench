@@ -122,7 +122,7 @@ fn prism_detail(r: &LensRow) -> String {
     let Ok(s) = serde_json::from_value::<PrismSpec>(r.rest["prism"].clone()) else {
         return String::new();
     };
-    let kind = crate::combo::prism_fields::kind_label(s.kind);
+    let kind = lensbench_gui_model::elem_fields::prism_kind_label(s.kind);
     let mut v = vec![if s.kind == PrismKind::CornerCube {
         let depth = if s.depth > 0.0 {
             s.depth
@@ -141,7 +141,7 @@ fn prism_detail(r: &LensRow) -> String {
         )
     }];
     if let Some(m) = s.mode {
-        v.push(crate::combo::prism_fields::use_label(m).to_string());
+        v.push(lensbench_gui_model::elem_fields::prism_use_label(m).to_string());
     }
     if !s.glass.is_empty() {
         v.push(trf("glass {}", &[&s.glass]));

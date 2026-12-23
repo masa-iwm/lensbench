@@ -2,64 +2,9 @@
 
 use egui::{RichText, Ui};
 use lensbench_docedit::elem::prelude::*;
-use serde_json::Value;
 
 use super::Block;
 use lensbench_gui_base::i18n::tr;
-
-/// 絞り・鏡の半径の欄（変えたときだけ書く）
-pub(super) fn semi_field(ui: &mut Ui, label: &str, p: &mut Block) {
-    let mut v = p.semi();
-    super::num_in(ui, label, &mut v, " mm", 0.001);
-    if v != p.semi() {
-        p.set_semi(v);
-    }
-}
-
-/// 開口・遮蔽の欄: 形・寸法・偏心をブロックの面の開口へ書く（変えたときだけ）
-pub(super) fn ap_fields(ui: &mut Ui, p: &mut Block, k: usize) {
-    use super::{num, num_in, ApShape};
-    let (ap0, semi0, dec0) = (p.ap(), p.ap_semi(), p.ap_dec());
-    let (mut ap, mut semi, mut dec) = (ap0, semi0, dec0);
-    let shapes = [
-        ApShape::Circle,
-        ApShape::Rect,
-        ApShape::Ellipse,
-        ApShape::Obscuration,
-        ApShape::Spider,
-    ];
-    let name = tr("Aperture shape");
-    super::choice_row(ui, ("ap_shape", k), name, &mut ap.shape, &shapes, |a| {
-        a.label()
-    });
-    match ap.shape {
-        ApShape::Circle | ApShape::Obscuration => {
-            num_in(ui, tr("Inner radius"), &mut ap.min, " mm", 0.0);
-            num_in(ui, tr("Outer radius"), &mut semi, " mm", 0.001);
-        }
-        ApShape::Rect | ApShape::Ellipse => {
-            num_in(ui, tr("Half width x"), &mut ap.half[0], " mm", 0.001);
-            num_in(ui, tr("Half width y"), &mut ap.half[1], " mm", 0.001);
-        }
-        ApShape::Spider => {
-            num_in(ui, tr("Arm width (full)"), &mut ap.spider_width, " mm", 0.0);
-            let mut n = ap.spider_arms as f64;
-            num(ui, tr("Number of arms"), &mut n, "");
-            ap.spider_arms = n.round().clamp(1.0, 360.0) as u32;
-            // 腕は無限に伸びる。図ではこの半径まで描く
-            num_in(ui, tr("Drawn radius"), &mut semi, " mm", 0.001);
-        }
-    }
-    num(ui, tr("Decenter x"), &mut dec[0], " mm");
-    num(ui, tr("Decenter y"), &mut dec[1], " mm");
-    // 形を変えたら、円・遮蔽・スパイダーの径は前の外の縁から
-    if ap.shape != ap0.shape && semi <= 0.0 {
-        semi = p.ap_extent().max(1.0);
-    }
-    if (ap, semi, dec) != (ap0, semi0, dec0) {
-        p.set_ap(ap, semi, dec);
-    }
-}
 
 /// そのまま持つブロックの欄: JSON を書き換える（読めない JSON は当てずに印を出す）
 pub(super) fn raw_fields(ui: &mut Ui, p: &mut Block, k: usize) {
@@ -70,17 +15,6 @@ pub(super) fn raw_fields(ui: &mut Ui, p: &mut Block, k: usize) {
         .data_mut(|d| d.get_temp::<(String, String)>(id))
         .filter(|(at, _)| *at == now)
         .unwrap_or_else(|| (now.clone(), now.clone()));
-    let block = |t: &str| {
-        serde_json::from_str::<Value>(t)
-            .ok()
-            .filter(|v| v.get("type").is_some_and(Value::is_string))
-            .filter(|v| !crate::doc_from::is_branched_bs(v))
-            .map(|mut v| {
-                v.as_object_mut().map(|o| o.remove("id"));
-                v
-            })
-            .and_then(|v| lensbench_docedit::elem::raw::read_block(&v).ok())
-    };
     let text_id = id.with("text");
     super::fields::section(ui, "block-json", &p.raw_label(), true, |ui| {
         let lbl = ui
@@ -97,7 +31,7 @@ pub(super) fn raw_fields(ui: &mut Ui, p: &mut Block, k: usize) {
                     .desired_width(f32::INFINITY),
             )
             .labelled_by(lbl.id);
-        match block(&text) {
+        match lensbench_gui_model::elem_fields::read_raw(&text) {
             Some(b) if r.changed() => p.set_block(b),
             Some(_) => {}
             None => {
@@ -200,7 +134,7 @@ mod tests {
         frame(&mut p, vec![], &mut base);
         let (_, text) = ctx.data_mut(|d| d.get_temp::<(String, String)>(base).unwrap());
         assert_eq!(
-            serde_json::from_str::<Value>(&text).unwrap(),
+            serde_json::from_str::<serde_json::Value>(&text).unwrap(),
             p.block_json()
         );
     }

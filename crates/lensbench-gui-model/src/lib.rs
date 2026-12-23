@@ -11,11 +11,13 @@
 //! - 注意の一覧（[`notices`]）
 //! - レンズデータの表（[`lens_data`]）
 //! - 状態の表（[`state_table`]）
-//! - 右の設定の面の詳細（[`surf_fields`]）・機構部品（[`mech`]）
+//! - 右の設定の要素と群（[`elem_fields`]。欄の並びの型は [`fields`]）・面の詳細（[`surf_fields`]）・機構部品（[`mech`]）
 //! - カタログの品（[`catalog`]）
 
 pub mod add;
 pub mod catalog;
+pub mod elem_fields;
+pub mod fields;
 pub mod keys;
 pub mod lens_data;
 pub mod mech;
