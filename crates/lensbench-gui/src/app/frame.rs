@@ -112,13 +112,16 @@ impl App {
                     .inner_margin(egui::Margin::symmetric(10, 2)),
             )
             .show(ui, |ui| {
-                // 文書のタブと同じ行の右に条件の帯（高さを取らない。帯の幅を残してタブを並べる）
-                ui.horizontal(|ui| {
-                    let bar = self.cond_bar_width(ui);
-                    let w = (ui.available_width() - bar).max(120.0);
-                    let h = ui.available_height();
-                    ui.allocate_ui(egui::vec2(w, h), |ui| self.doc_tabs(ui));
-                    self.cond_bar(ui);
+                let custom = crate::chrome::custom(self.c.s.os_titlebar);
+                crate::chrome::title_row(ui, custom, |ui| {
+                    // 文書のタブと同じ行の右に条件の帯（高さを取らない。帯の幅を残してタブを並べる）
+                    ui.horizontal(|ui| {
+                        let bar = self.cond_bar_width(ui);
+                        let w = (ui.available_width() - bar).max(120.0);
+                        let h = ui.available_height();
+                        ui.allocate_ui(egui::vec2(w, h), |ui| self.doc_tabs(ui));
+                        self.cond_bar(ui);
+                    });
                 });
             });
         egui::Panel::bottom("status").show(ui, |ui| self.status_bar(ui));

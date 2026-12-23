@@ -6,6 +6,10 @@ use lensbench_gui_base::frame::Tier;
 use lensbench_gui_kit::widgets::menu;
 use lensbench_gui_model::menu::{self as model, Entry, Mark, Menu, Own, Row};
 
+/// 探すボタンを「🔍」だけにしたときの幅と、その左に空ける幅
+const SEARCH_W: f32 = 32.0;
+const SEARCH_GAP: f32 = 8.0;
+
 impl App {
     /// 携帯の幅の上の帯: メニュー・計算・元に戻す・やり直す・探すを 1 列にし、入らない分は横に送る。
     /// 開いているファイルの名前はブラウザのタブの題に出る
@@ -55,60 +59,63 @@ impl App {
             }
             return;
         }
-        ui.horizontal(|ui| {
-            ui.set_min_height(36.0);
-            logo(ui, 26.0, accent);
-            ui.label(RichText::new("lensbench").strong().size(15.0).color(accent));
-            self.menus_ui(ctx, ui, &mut cmd);
-            let custom = crate::chrome::custom(self.c.s.os_titlebar);
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if custom {
-                    crate::chrome::window_buttons(ui);
-                }
-                let run = egui::Button::new(
-                    RichText::new(tr("▶ Compute (F5)"))
-                        .strong()
-                        .color(Color32::from_rgb(6, 18, 28)),
-                )
-                .fill(accent)
-                .min_size(egui::vec2(0.0, 28.0));
-                if ui
-                    .add_enabled(self.c.d.sys.summary.is_some(), run)
-                    .clicked()
-                {
-                    cmd = Some(Msg::RunAll);
-                }
-                self.c.run_button(ui, 28.0, Some(UNDO_W + 32.0));
-                // 元に戻す・やり直す・履歴。入らなければ出さない（左のメニューに重ねない。編集メニューとキーで戻せる）
-                if ui.available_width() >= UNDO_W {
-                    self.undo_buttons(ui, 28.0, &mut cmd);
-                }
-                // 探す欄は残りの幅に合わせて縮める（狭ければ 🔍 だけ。左のメニューに重ねない）
-                let room = ui.available_width() - 8.0;
-                let label = if room >= 300.0 {
-                    format!("🔍  {}    Ctrl K", tr("Search analyses, panels, actions"))
-                } else if room >= 150.0 {
-                    format!("🔍  {}", tr("Search"))
-                } else {
-                    "🔍".to_string()
-                };
-                // 🔍 も入らなければ出さない（メニューに重ねない。Ctrl+K で開ける）
-                if room >= 32.0 {
-                    let search = egui::Button::new(RichText::new(label).color(weak))
-                        .min_size(egui::vec2(room.min(300.0), 28.0));
-                    let r = ui
-                        .add(search)
-                        .on_hover_text(tr("Search analyses, panels and commands (Ctrl+K)"));
-                    self.palette.anchor = Some(r.rect);
-                    if r.clicked() {
-                        self.open_palette(None);
+        let custom = crate::chrome::custom(self.c.s.os_titlebar);
+        crate::chrome::title_row(ui, custom, |ui| {
+            ui.horizontal(|ui| {
+                ui.set_min_height(36.0);
+                logo(ui, 26.0, accent);
+                ui.label(RichText::new("lensbench").strong().size(15.0).color(accent));
+                self.menus_ui(ctx, ui, &mut cmd);
+                // つかんで動かす所を、メニューとの間に必ず残す
+                let grab = if custom { crate::chrome::GRAB } else { 0.0 };
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if custom {
+                        crate::chrome::window_buttons(ui);
                     }
-                } else {
-                    self.palette.anchor = None;
-                }
-                if custom {
-                    crate::chrome::drag_area(ui);
-                }
+                    let run = egui::Button::new(
+                        RichText::new(tr("▶ Compute (F5)"))
+                            .strong()
+                            .color(Color32::from_rgb(6, 18, 28)),
+                    )
+                    .fill(accent)
+                    .min_size(egui::vec2(0.0, 28.0));
+                    if ui
+                        .add_enabled(self.c.d.sys.summary.is_some(), run)
+                        .clicked()
+                    {
+                        cmd = Some(Msg::RunAll);
+                    }
+                    // 右に残す幅: 元に戻すの並びと 🔍（と、部品の間）。足りなければ実行のボタンが先に縮む
+                    let keep = UNDO_W + SEARCH_W + SEARCH_GAP + 2.0 * ui.spacing().item_spacing.x;
+                    self.c.run_button(ui, 28.0, Some(keep + grab));
+                    // 元に戻す・やり直す・履歴。入らなければ出さない（左のメニューに重ねない。編集メニューとキーで戻せる）
+                    if ui.available_width() >= UNDO_W + grab {
+                        self.undo_buttons(ui, 28.0, &mut cmd);
+                    }
+                    // 探す欄は残りの幅に合わせて縮める（狭ければ 🔍 だけ。左のメニューに重ねない）
+                    let room = ui.available_width() - SEARCH_GAP - grab;
+                    let label = if room >= 300.0 {
+                        format!("🔍  {}    Ctrl K", tr("Search analyses, panels, actions"))
+                    } else if room >= 150.0 {
+                        format!("🔍  {}", tr("Search"))
+                    } else {
+                        "🔍".to_string()
+                    };
+                    // 🔍 も入らなければ出さない（メニューに重ねない。Ctrl+K で開ける）
+                    if room >= SEARCH_W {
+                        let search = egui::Button::new(RichText::new(label).color(weak))
+                            .min_size(egui::vec2(room.min(300.0), 28.0));
+                        let r = ui
+                            .add(search)
+                            .on_hover_text(tr("Search analyses, panels and commands (Ctrl+K)"));
+                        self.palette.anchor = Some(r.rect);
+                        if r.clicked() {
+                            self.open_palette(None);
+                        }
+                    } else {
+                        self.palette.anchor = None;
+                    }
+                });
             });
         });
         self.history_drawer(ui, &mut cmd);

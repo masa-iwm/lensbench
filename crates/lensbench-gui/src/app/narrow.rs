@@ -12,7 +12,17 @@ const PHONE_W: f32 = 720.0;
 /// 携帯の幅か。Web 版だけ（デスクトップの窓は 640 までで、題の帯の役も持つ上の帯が入る）。試験はネイティブで回すので
 /// 試験でも見る
 pub(super) fn phone(ctx: &egui::Context) -> bool {
+    #[cfg(test)]
+    if ctx.data(|d| d.get_temp(desktop_id())).unwrap_or(false) {
+        return false;
+    }
     cfg!(any(target_arch = "wasm32", test)) && ctx.content_rect().width() < PHONE_W
+}
+
+/// 試験で、携帯の幅でもデスクトップの窓として描く印（true を置く）
+#[cfg(test)]
+pub(super) fn desktop_id() -> egui::Id {
+    egui::Id::unique("desktop-narrow")
 }
 
 /// 今の窓の段

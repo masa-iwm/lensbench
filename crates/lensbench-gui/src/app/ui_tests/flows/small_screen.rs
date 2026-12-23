@@ -525,3 +525,124 @@ fn flow_half_window_tree() {
     d.hit(egui::Key::Escape);
     assert_eq!(d.app().areas_ui.drawer, None);
 }
+
+/// どの幅でも、上の帯と文書のタブの行をつかんで窓を動かせ、上の帯に空きが残る（OS のタイトルバーを使わないとき）
+#[test]
+fn flow_window_moves_by_the_top_bar_at_every_width() {
+    fn asks(d: &mut Drive, events: Vec<egui::Event>) -> Vec<egui::ViewportCommand> {
+        let mut out = Vec::new();
+        for e in events {
+            d.h.event(e);
+            d.h.step();
+            let root = &d.h.output().viewport_output[&egui::ViewportId::ROOT];
+            out.extend(root.commands.iter().cloned());
+        }
+        out
+    }
+    let press = |pos, pressed| egui::Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    };
+    for lang in [i18n::Lang::En, i18n::Lang::Ja] {
+        let mut d = Drive::quiet("top bar", open("tests/refs/A0/system.zmx"));
+        i18n::set(lang);
+        d.h.ctx
+            .data_mut(|m| m.insert_temp(crate::app::narrow::desktop_id(), true));
+        for w in [640.0, 720.0, 900.0, 1024.0, 1100.0, 1366.0, 1600.0, 1920.0] {
+            d.h.set_size(egui::vec2(w, 700.0));
+            d.settle();
+            // 帯のまん中の高さで、最初のボタンより右の、部品の無い所の一番広い幅（ロゴと字は数えない）
+            let y = 24.0;
+            let mut taken: Vec<egui::Rangef> =
+                (d.h.query_all(by().predicate(|n| n.role() == egui::accesskit::Role::Button)))
+                    .map(|n| n.rect())
+                    .filter(|r| r.y_range().contains(y) && r.width() < 0.9 * w)
+                    .map(|r| r.x_range())
+                    .collect();
+            taken.sort_by(|a, b| a.min.total_cmp(&b.min));
+            let (mut x, mut free) = (taken[0].max, egui::Rangef::new(0.0, 0.0));
+            for r in &taken[1..] {
+                assert!(r.min >= x - 0.5, "{lang:?} {w}: overlapping {taken:?}");
+                if r.min - x > free.span() {
+                    free = egui::Rangef::new(x, r.min);
+                }
+                x = x.max(r.max);
+            }
+            assert!(x <= w, "{lang:?} {w}: the bar runs out of the window");
+            assert!(
+                free.span() >= crate::chrome::GRAB,
+                "{lang:?} {w}: {taken:?}"
+            );
+            let at = egui::pos2(free.center(), y);
+            let mv = egui::Event::PointerMoved;
+            // 空き・ロゴ・メニューのボタンの上・文書のタブの行の「+」の右
+            let tabs = d.find("+", None);
+            for (what, from) in [
+                ("gap", at),
+                ("logo", egui::pos2(20.0, y)),
+                ("button", egui::pos2(taken[0].center(), y)),
+                ("tab row", tabs.right_center() + egui::vec2(8.0, 0.0)),
+            ] {
+                let to = from + egui::vec2(30.0, 10.0);
+                let out = asks(
+                    &mut d,
+                    vec![mv(from), press(from, true), mv(to), press(to, false)],
+                );
+                assert!(
+                    out.contains(&egui::ViewportCommand::StartDrag),
+                    "{lang:?} {w} {what}"
+                );
+            }
+            // ダブルクリックは 1 フレームにまとめる（試験の 1 フレームは長く、別のクリックになる）
+            for p in [true, false, true, false] {
+                d.h.input_mut().events.push(press(at, p));
+            }
+            let out = asks(&mut d, vec![mv(at)]);
+            assert!(
+                out.contains(&egui::ViewportCommand::Maximized(true)),
+                "{lang:?} {w}"
+            );
+        }
+        i18n::set(i18n::Lang::En);
+    }
+}
+
+/// 上の帯が狭くなると、🔍 が消えるより先に実行のボタンが縮む（🔍 はメニューに無い）
+#[test]
+fn flow_run_button_shrinks_before_the_search_goes() {
+    for lang in [i18n::Lang::En, i18n::Lang::Ja] {
+        let mut d = Drive::quiet("search stays", open("tests/refs/A0/system.zmx"));
+        i18n::set(lang);
+        d.h.ctx
+            .data_mut(|m| m.insert_temp(crate::app::narrow::desktop_id(), true));
+        for kind in [RunKind::Optimize, RunKind::Tolerance, RunKind::Pst] {
+            d.h.state_mut().c.d.p.run_kind = kind;
+            let (mut long, mut short) = (0, 0);
+            for w in (640..=1400).step_by(20) {
+                d.h.set_size(egui::vec2(w as f32, 700.0));
+                d.h.run_steps(3);
+                let run = (d.h.query_all(by().predicate(|n| {
+                    n.role() == egui::accesskit::Role::Button
+                        && n.label().is_some_and(|l| l.contains("F9"))
+                })))
+                .map(|n| n.rect())
+                .find(|r| r.max.y < 50.0)
+                .expect("the run button in the top bar");
+                // 縮んだ「▶ F9」は 70 px より狭い
+                if run.width() < 70.0 {
+                    short += 1;
+                    continue;
+                }
+                long += 1;
+                assert!(
+                    d.app().palette.anchor.is_some(),
+                    "{lang:?} {kind:?} {w}: no search button"
+                );
+            }
+            assert!(long > 0 && short > 0, "{lang:?} {kind:?}: {long} {short}");
+        }
+        i18n::set(i18n::Lang::En);
+    }
+}

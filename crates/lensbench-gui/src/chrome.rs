@@ -1,6 +1,6 @@
 //! アプリ版の窓の枠: OS のタイトルバーを消し、上の帯をタイトルバーにする。
 //!
-//! - 上の帯の空き所: ドラッグで窓を動かす、ダブルクリックで最大化・戻す
+//! - 上の帯と文書のタブの行: ドラッグで窓を動かす、空き所のダブルクリックで最大化・戻す
 //! - 帯の右端: 最小化・最大化・閉じる
 //! - 窓の縁: ドラッグで大きさを変える（OS の枠が無いので自前で `BeginResize` を送る）
 //!
@@ -27,6 +27,7 @@ enum Glyph {
 /// 線で描く窓のボタン（フォントに記号が無くても出るように）
 fn glyph_button(ui: &mut Ui, g: Glyph, tip: &str) -> egui::Response {
     let (rect, r) = ui.allocate_exact_size(egui::vec2(40.0, 28.0), Sense::click());
+    r.widget_info(|| egui::WidgetInfo::new(egui::Role::Button));
     let r = r.on_hover_text(tip);
     let vis = ui.visuals();
     let mut fg = vis.text_color();
@@ -102,17 +103,25 @@ pub(crate) fn window_buttons(ui: &mut Ui) {
     ui.separator();
 }
 
-/// 帯の残りの空き所を、窓を動かす所にする（ダブルクリックで最大化・戻す）
-pub(crate) fn drag_area(ui: &mut Ui) {
-    let rect = ui.available_rect_before_wrap();
-    if rect.width() <= 0.0 || rect.height() <= 0.0 {
-        return;
+/// 上の帯に、どの幅でも空けておく幅 [pt]（ウィンドウをつかんで動かす所）
+pub(crate) const GRAB: f32 = 48.0;
+
+/// 上の帯の 1 行。custom なら行の全体を、窓を動かす所にする（空き所のダブルクリックで最大化・戻す）。中身より先に置くので、
+/// 押す・引きずる部品の上ではその部品が先に取る。押すだけの部品の上から引きずると窓が動く
+pub(crate) fn title_row(ui: &mut Ui, custom: bool, add: impl FnOnce(&mut Ui)) {
+    if !custom {
+        return add(ui);
     }
-    let r = ui.interact(
-        rect,
-        ui.scope_id().with("title_drag"),
-        Sense::click_and_drag(),
-    );
+    let b = egui::UiBuilder::new()
+        .id_salt("title_drag")
+        .sense(Sense::click_and_drag());
+    let r = ui.scope_builder(b, |ui| {
+        ui.set_min_width(ui.available_width());
+        // 字の上もつかめるように（選べる字は引きずりを取る）
+        ui.style_mut().interaction.selectable_labels = false;
+        add(ui);
+    });
+    let r = r.response;
     if r.double_clicked() {
         let max = ui.ctx().input(|i| i.viewport().maximized.unwrap_or(false));
         ui.ctx().send_viewport_cmd(ViewportCommand::Maximized(!max));
