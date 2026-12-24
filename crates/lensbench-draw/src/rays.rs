@@ -38,6 +38,15 @@ pub fn ray_class(r: &RayTag, color: &str, by_cfg: bool) -> usize {
     }
 }
 
+/// 色の番号（0 始まり）の色の数。これより後の番号は、同じ色で線の種類（[`dash`]）を替える
+pub const COLORS: usize = 8;
+
+/// 色の番号（0 始まり）の線の種類: 実線（None）、破線、点線の [線の長さ, 間の長さ]（px）。色と合わせて
+/// 3 × [`COLORS`] 個まで見分けられる（書き出す 2D の図の `lensbench_export::dash` と同じ形）
+pub fn dash(i: usize) -> Option<[f32; 2]> {
+    [None, Some([6.0, 3.0]), Some([1.5, 3.0])][i / COLORS % 3]
+}
+
 /// 光線の色の番号に足す印: 機構部品に切られた後ろの、薄く描く部分（[`split_faint`]）
 pub const FAINT: usize = 1 << 20;
 
@@ -87,6 +96,16 @@ mod tests {
             split_faint(Some(0), 1, vec![0, 1]),
             vec![(1 | FAINT, vec![0, 1])]
         );
+    }
+
+    /// 8 つまでは実線のまま。その先も、色と線の種類の組は重ならない
+    #[test]
+    fn sixteen_overlaid_states_differ_in_color_or_line() {
+        assert!((0..COLORS).all(|i| dash(i).is_none()));
+        let looks: Vec<_> = (0..16).map(|i| (i % COLORS, dash(i))).collect();
+        for (i, a) in looks.iter().enumerate() {
+            assert!(!looks[..i].contains(a), "{i}");
+        }
     }
 
     #[test]

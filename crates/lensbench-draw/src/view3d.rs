@@ -478,8 +478,8 @@ pub fn frame(
         }
     }
     // 光線は玉と前後が入れ替わるよう、短く切って並べる
-    for (col, pts) in look.lines(sc, stray) {
-        for (p0, p1) in pieces(sc, pts) {
+    for (col, dash, pts) in look.lines(sc, stray) {
+        for (p0, p1) in pieces(sc, pts, dash) {
             let (p0, p1) = (to_view(p0), to_view(p1));
             prims.push((
                 (p0[2] + p1[2]) / 2.0,
@@ -529,19 +529,53 @@ pub(crate) fn unit_normal(a: [f32; 3], b: [f32; 3], c: [f32; 3]) -> Option<[f32;
     (len > 0.0 && len.is_finite()).then(|| n.map(|x| x / len))
 }
 
-/// 折れ線 `pts` の各区間を、場面の半径の 1/40 ほどの短い線分に切る（光線が玉と前後を入れ替えられるように）
+/// 折れ線 `pts` の各区間を、場面の半径の 1/40 ほどの短い線分に切る（光線が玉と前後を入れ替えられるように）。
+/// 破線・点線 `dash` [px] は、場面の半径を 400 px とした長さで切る（回しても拡大しても切る所は変わらない）
 pub(crate) fn pieces<'a>(
     sc: &Scene3,
     pts: &'a [[f32; 3]],
+    dash: Option<[f32; 2]>,
 ) -> impl Iterator<Item = ([f32; 3], [f32; 3])> + 'a {
     let piece = sc.radius / 40.0;
-    pts.windows(2).flat_map(move |w| {
+    let px = sc.radius / 400.0;
+    let dashed = dash.map(|[on, off]| dashes(pts, on * px, off * px));
+    let solid = dash.is_none().then(|| pts.windows(2));
+    let solid = solid.into_iter().flatten().flat_map(move |w| {
         let (a, b) = (w[0], w[1]);
         let len = ((b[0] - a[0]).powi(2) + (b[1] - a[1]).powi(2) + (b[2] - a[2]).powi(2)).sqrt();
         let n = ((len / piece).ceil() as usize).clamp(1, 200);
         let p = move |t: f32| [0, 1, 2].map(|j| a[j] + (b[j] - a[j]) * t);
         (0..n).map(move |i| (p(i as f32 / n as f32), p((i + 1) as f32 / n as f32)))
-    })
+    });
+    solid.chain(dashed.into_iter().flatten())
+}
+
+/// 折れ線を、長さ on の線と off の間に切った線の並び（模様は折れ目の先へ続く）
+fn dashes(pts: &[[f32; 3]], on: f32, off: f32) -> Vec<([f32; 3], [f32; 3])> {
+    let mut out = Vec::new();
+    // 周期の中の、今の区間の始まりの位置
+    let mut phase = 0.0f32;
+    for w in pts.windows(2) {
+        let d = [0, 1, 2].map(|j| w[1][j] - w[0][j]);
+        let len = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+        if !(len > 0.0 && len.is_finite()) {
+            continue;
+        }
+        let p = |s: f32| [0, 1, 2].map(|j| w[0][j] + d[j] * (s / len));
+        let mut k = 0;
+        loop {
+            let s = (on + off) * k as f32 - phase;
+            if s >= len {
+                break;
+            }
+            if s + on > 0.0 {
+                out.push((p(s.max(0.0)), p((s + on).min(len))));
+            }
+            k += 1;
+        }
+        phase = (phase + len) % (on + off);
+    }
+    out
 }
 
 /// 網ごとの塗り（色・不透明度・持ち主）と、光線の色。選択や見た目の色が変わったかはこれを比べて分かる
@@ -611,14 +645,17 @@ impl Look {
         }
     }
 
-    /// 塗る折れ線（光線、重ねる枝の順）と色
+    /// 塗る折れ線（光線、重ねる枝の順）の色・線の種類（[`crate::rays::dash`]）・点
     pub(crate) fn lines<'a>(
         &'a self,
         sc: &'a Scene3,
         stray: &'a StrayLines,
-    ) -> impl Iterator<Item = (Rgba, &'a [[f32; 3]])> + 'a {
-        let rays = self.rays.iter().zip(&sc.rays).map(|(c, r)| (*c, &r.1[..]));
-        rays.chain(stray.lines.iter().map(|l| (l.color, &l.pts3[..])))
+    ) -> impl Iterator<Item = (Rgba, Option<[f32; 2]>, &'a [[f32; 3]])> + 'a {
+        let rays = self.rays.iter().zip(&sc.rays).map(|(c, r)| {
+            let i = crate::rays::class_of(r.0).0.saturating_sub(1);
+            (*c, crate::rays::dash(i), &r.1[..])
+        });
+        rays.chain(stray.lines.iter().map(|l| (l.color, None, &l.pts3[..])))
     }
 }
 
@@ -903,6 +940,26 @@ mod tests {
         assert_eq!(cols.len(), 80);
         assert!(cols.contains(&Rgba::rgb(200, 100, 0).fade(0.85)));
         assert!(cols.contains(&Rgba::rgb(200, 100, 0).fade(0.25)));
+    }
+
+    /// 9 つ目からの重ねた物の光線は間を空けて切り、8 つ目までは切れ目が無い
+    #[test]
+    fn rays_past_the_colors_are_dashed() {
+        let sc = |f: usize| {
+            let pts = json!([[0, 0, 0], [0, 0, 7], [0, 0, 20]]);
+            let v = json!({ "rays": [{ "field": f, "pts": pts }] });
+            Scene3::parse(&v, false)
+        };
+        let drawn = |f: usize| {
+            let s = sc(f);
+            let l: Vec<_> = pieces(&s, &s.rays[0].1, crate::rays::dash(f - 1)).collect();
+            assert!(l.iter().all(|(a, b)| a[2] <= b[2]));
+            assert!(l.windows(2).all(|w| w[0].1[2] <= w[1].0[2] + 1e-4));
+            l.iter().map(|(a, b)| b[2] - a[2]).sum::<f32>()
+        };
+        assert!((drawn(8) - 20.0).abs() < 1e-3);
+        assert!((drawn(9) / 20.0 - 6.0 / 9.0).abs() < 0.02, "{}", drawn(9));
+        assert!((drawn(17) / 20.0 - 1.5 / 4.5).abs() < 0.02);
     }
 
     #[test]

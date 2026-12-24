@@ -5,8 +5,49 @@
 
 #[cfg(test)]
 use crate::geom::v2;
-use crate::geom::V2;
+use crate::geom::{Rect2, V2};
 use std::sync::Arc;
+
+/// 折れ線のうち矩形 r に入る所。破線の周期 period の倍数の所から始めるので、図を動かしても破線の模様は線の上で動かない
+/// （大きく拡大した図の長い線を、見えない所まで破線に切らないため）
+pub fn clip_line(pts: &[V2], r: Rect2, period: f32) -> Vec<Vec<V2>> {
+    let mut out = Vec::new();
+    let mut cur: Vec<V2> = Vec::new();
+    // 折れ線の始まりから a までの長さ
+    let mut run = 0.0f32;
+    for &[a, b] in pts.array_windows::<2>() {
+        let d = b - a;
+        let len = d.length();
+        let (mut t0, mut t1) = (0.0f32, 1.0f32);
+        for ax in 0..2 {
+            let (lo, hi) = (r.min.at(ax) - a.at(ax), r.max.at(ax) - a.at(ax));
+            if d.at(ax) == 0.0 {
+                if lo > 0.0 || hi < 0.0 {
+                    t1 = -1.0;
+                }
+                continue;
+            }
+            let (p, q) = (lo / d.at(ax), hi / d.at(ax));
+            t0 = t0.max(p.min(q));
+            t1 = t1.min(p.max(q));
+        }
+        if t0 > 0.0 || t0 > t1 {
+            out.push(std::mem::take(&mut cur));
+        }
+        if t0 <= t1 && len > 0.0 {
+            if cur.is_empty() {
+                let at = t0 * len;
+                let back = ((run + at) % period).min(at);
+                cur.push(a + d * ((at - back) / len));
+            }
+            cur.push(a + d * t1);
+        }
+        run += len;
+    }
+    out.push(cur);
+    out.retain(|l| l.len() > 1);
+    out
+}
 
 /// 前のフレームと同じ点の多角形は分け方を覚えておく（耳切りは点の数の 2 乗。数百の要素の図では毎フレームの
 /// 3 割近くを占めていた）。覚える数が増えすぎたら（図を動かしている間など）捨てる
@@ -272,5 +313,28 @@ mod tests {
         let sq = [v2(0.0, 0.0), v2(1.0, 0.0), v2(1.0, 1.0), v2(0.0, 1.0)];
         assert!(inside(&sq, v2(0.5, 0.5)));
         assert!(!inside(&sq, v2(1.5, 0.5)));
+    }
+
+    /// 矩形の外へ出た所で切れ、破線の始まりは周期の倍数の所
+    #[test]
+    fn clipped_lines_keep_the_dash_phase() {
+        let r = Rect2::from_min_size(v2(0.0, 0.0), v2(100.0, 100.0));
+        let l = clip_line(&[v2(-95.0, 50.0), v2(1.0e6, 50.0)], r, 9.0);
+        assert_eq!(l.len(), 1);
+        // 始まりから 90 = 9 × 10 の所
+        assert!((l[0][0].x + 5.0).abs() < 1e-3, "{l:?}");
+        assert!((l[0][1].x - 100.0).abs() < 0.1, "{l:?}");
+        // 中で折れて、出て、戻る
+        let p = [
+            v2(10.0, 10.0),
+            v2(50.0, 10.0),
+            v2(50.0, 200.0),
+            v2(60.0, 200.0),
+            v2(60.0, 20.0),
+        ];
+        let l = clip_line(&p, r, 9.0);
+        assert_eq!(l.iter().map(Vec::len).collect::<Vec<_>>(), [3, 2]);
+        assert_eq!(l[0], [p[0], p[1], v2(50.0, 100.0)]);
+        assert!(clip_line(&[v2(-5.0, -5.0), v2(200.0, -5.0)], r, 9.0).is_empty());
     }
 }

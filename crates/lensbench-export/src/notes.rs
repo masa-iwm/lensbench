@@ -105,6 +105,7 @@ fn line(pts: Vec<[f64; 2]>) -> Shape {
         fill: None,
         stroke: INK,
         width: 0.8,
+        dash: None,
         name: String::new(),
         surfs: None,
     }
@@ -128,6 +129,7 @@ fn arrow(a: [f64; 2], b: [f64; 2], len: f64) -> Shape {
         fill: Some(INK),
         stroke: INK,
         width: 0.5,
+        dash: None,
         name: String::new(),
         surfs: None,
     }

@@ -46,9 +46,18 @@ impl Rgb {
     }
 }
 
+/// [`palette`] の色の数
+const COLORS: usize = 12;
+
+/// 2D の図の、番号 i の光線の線の種類: 実線（None）、破線、点線の [線の長さ, 間の長さ]（px）。色が足りない番号から
+/// 同じ色で替える（GUI の図の `lensbench_draw::rays::dash` と同じ形）
+pub fn dash(i: usize) -> Option<[f64; 2]> {
+    [None, Some([6.0, 3.0]), Some([1.5, 3.0])][i / COLORS % 3]
+}
+
 /// 視野・波長の色（OpticStudio のレイアウトに近い並び: 青・緑・赤・…）
 pub fn palette(i: usize) -> Rgb {
-    const P: [Rgb; 12] = [
+    const P: [Rgb; COLORS] = [
         Rgb(0, 0, 255),
         Rgb(0, 160, 0),
         Rgb(220, 0, 0),

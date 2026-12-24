@@ -142,7 +142,7 @@ pub(super) fn figure(
         .flatten()
         .or(resp.interact_pointer_pos())
         .or(resp.hover_pos());
-    let h = d2::hits(&sc, at.map(de::v));
+    let h = d2::hits(&sc, de::rect2(rect), at.map(de::v));
     if h.surfs.is_some() {
         view.hover_surfs = h.surfs;
     }

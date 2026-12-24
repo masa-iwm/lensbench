@@ -8,7 +8,7 @@ use lensbench_core::math::V3;
 
 use crate::notes::Text;
 use crate::scene::{solid_sections, PlateKind, Scene, SolidKind};
-use crate::{palette, Rgb};
+use crate::{dash, palette, Rgb};
 
 /// 検出器のセンサの外形の色（2D の線・3D の網）
 pub const SENSOR: Rgb = Rgb(200, 80, 30);
@@ -111,6 +111,8 @@ pub struct Shape {
     pub stroke: Rgb,
     /// 線の太さ [px]
     pub width: f64,
+    /// 破線・点線の [線の長さ, 間の長さ]（px。None は実線）
+    pub dash: Option<[f64; 2]>,
     pub name: String,
     /// 玉・鏡・面の形の系の面の範囲 [最初, 最後]（注記の引き出し線の先を探す）。ほかは None
     pub surfs: Option<[usize; 2]>,
@@ -141,6 +143,7 @@ pub fn shapes(sc: &Scene, o: &Options2D) -> Vec<Shape> {
                 fill: Some(fill),
                 stroke: black,
                 width: 1.2,
+                dash: None,
                 name: sd.name.clone(),
                 surfs: Some([sd.front.surf, sd.back.surf]),
             });
@@ -155,6 +158,7 @@ pub fn shapes(sc: &Scene, o: &Options2D) -> Vec<Shape> {
                 fill: Some(Rgb(214, 204, 188)),
                 stroke: Rgb(110, 96, 80),
                 width: 1.0,
+                dash: None,
                 name: m.name.clone(),
                 surfs: None,
             });
@@ -177,6 +181,7 @@ pub fn shapes(sc: &Scene, o: &Options2D) -> Vec<Shape> {
             } else {
                 1.2
             },
+            dash: None,
             name: p.name.clone(),
             surfs: Some([p.face.surf, p.face.surf]),
         });
@@ -185,11 +190,12 @@ pub fn shapes(sc: &Scene, o: &Options2D) -> Vec<Shape> {
         if r.points.len() < 2 {
             continue;
         }
-        let c = match o.color {
-            ColorBy::Field => palette(r.field),
-            ColorBy::Wave => palette(r.wave),
-            ColorBy::Config => palette(r.cfg),
+        let i = match o.color {
+            ColorBy::Field => r.field,
+            ColorBy::Wave => r.wave,
+            ColorBy::Config => r.cfg,
         };
+        let c = palette(i);
         // 機構部品に切られた後ろは薄く
         let (solid, faint) = r.split_faint();
         for (pts, stroke) in [(solid, c), (faint, c.faint(crate::scene::FAINT))] {
@@ -203,6 +209,7 @@ pub fn shapes(sc: &Scene, o: &Options2D) -> Vec<Shape> {
                 fill: None,
                 stroke,
                 width: 1.0,
+                dash: dash(i),
                 name: ray_name(sc, r),
                 surfs: None,
             });
@@ -333,9 +340,13 @@ pub fn write_svg<W: Write>(w: &mut W, sc: &Scene, o: &Options2D) -> std::io::Res
             Some(c) => c.hex(),
             None => "none".into(),
         };
+        let dash = match s.dash {
+            Some([on, off]) => format!(r#" stroke-dasharray="{} {}""#, num(on), num(off)),
+            None => String::new(),
+        };
         writeln!(
             w,
-            r#"<{tag} points="{}" fill="{fill}" stroke="{}" stroke-width="{}" vector-effect="non-scaling-stroke" stroke-linejoin="round"><title>{}</title></{tag}>"#,
+            r#"<{tag} points="{}" fill="{fill}" stroke="{}" stroke-width="{}"{dash} vector-effect="non-scaling-stroke" stroke-linejoin="round"><title>{}</title></{tag}>"#,
             pts.join(" "),
             s.stroke.hex(),
             s.width,
@@ -417,6 +428,39 @@ pub fn write_dxf<W: Write>(w: &mut W, sc: &Scene, o: &Options2D) -> std::io::Res
     g(w, 0, "ENDSEC")?;
     g(w, 0, "SECTION")?;
     g(w, 2, "TABLES")?;
+    // 破線・点線（使うときだけ）。長さは、図の幅を 1600 px とした mm
+    let mm = (hi[0] - lo[0]) / 1600.0;
+    let mut kinds: Vec<[f64; 2]> = Vec::new();
+    for d in v.iter().filter_map(|s| s.dash) {
+        if !kinds.contains(&d) {
+            kinds.push(d);
+        }
+    }
+    let kind = |d: [f64; 2]| format!("DASH{}", num(d[0]).replace('.', "_"));
+    if !kinds.is_empty() {
+        g(w, 0, "TABLE")?;
+        g(w, 2, "LTYPE")?;
+        g(w, 70, &(kinds.len() + 1).to_string())?;
+        g(w, 0, "LTYPE")?;
+        g(w, 2, "CONTINUOUS")?;
+        g(w, 70, "0")?;
+        g(w, 3, "Solid line")?;
+        g(w, 72, "65")?;
+        g(w, 73, "0")?;
+        g(w, 40, "0")?;
+        for &d in &kinds {
+            g(w, 0, "LTYPE")?;
+            g(w, 2, &kind(d))?;
+            g(w, 70, "0")?;
+            g(w, 3, "Dashed line")?;
+            g(w, 72, "65")?;
+            g(w, 73, "2")?;
+            g(w, 40, &num((d[0] + d[1]) * mm))?;
+            g(w, 49, &num(d[0] * mm))?;
+            g(w, 49, &num(-d[1] * mm))?;
+        }
+        g(w, 0, "ENDTAB")?;
+    }
     g(w, 0, "TABLE")?;
     g(w, 2, "LAYER")?;
     g(w, 70, "6")?;
@@ -442,11 +486,16 @@ pub fn write_dxf<W: Write>(w: &mut W, sc: &Scene, o: &Options2D) -> std::io::Res
         g(w, 0, "POLYLINE")?;
         g(w, 8, s.layer.name())?;
         g(w, 62, &aci(s.stroke, s.layer).to_string())?;
+        if let Some(d) = s.dash {
+            g(w, 6, &kind(d))?;
+        }
         g(w, 66, "1")?;
         g(w, 10, "0")?;
         g(w, 20, "0")?;
         g(w, 30, "0")?;
-        g(w, 70, if s.closed { "1" } else { "0" })?;
+        // 128 は線の種類の模様を頂点の先へ続ける
+        let flags = i32::from(s.closed) + if s.dash.is_some() { 128 } else { 0 };
+        g(w, 70, &flags.to_string())?;
         for p in &s.pts {
             g(w, 0, "VERTEX")?;
             g(w, 8, s.layer.name())?;
@@ -665,6 +714,24 @@ fn seg_dist(p: [f64; 2], a: [f64; 2], b: [f64; 2]) -> f64 {
     (p[0] - a[0] - t * dx).hypot(p[1] - a[1] - t * dy)
 }
 
+/// 線分 a–b を [線, 間] の長さに切った線。`phase` は周期の中の始まりの位置（折れ線の次の線分へ続ける）
+fn dashes(a: [f64; 2], b: [f64; 2], [on, off]: [f64; 2], phase: &mut f64) -> Vec<[[f64; 2]; 2]> {
+    let d = [b[0] - a[0], b[1] - a[1]];
+    let len = d[0].hypot(d[1]);
+    if !(len > 0.0 && len.is_finite()) {
+        return Vec::new();
+    }
+    let p = |s: f64| [a[0] + d[0] * s / len, a[1] + d[1] * s / len];
+    let start = -*phase;
+    *phase = (*phase + len) % (on + off);
+    (0..)
+        .map(|k| start + (on + off) * f64::from(k))
+        .take_while(|s| *s < len)
+        .filter(|s| s + on > 0.0)
+        .map(|s| [p(s.max(0.0)), p((s + on).min(len))])
+        .collect()
+}
+
 /// 場面を画素に描く
 pub fn rasterize(sc: &Scene, o: &Options2D) -> Raster {
     let (v, texts) = full(sc, o);
@@ -687,8 +754,17 @@ pub fn rasterize(sc: &Scene, o: &Options2D) -> Raster {
         }
         let n = pts.len();
         let m = if s.closed { n } else { n.saturating_sub(1) };
+        let mut phase = 0.0;
         for i in 0..m {
-            r.line(pts[i], pts[(i + 1) % n], s.stroke, s.width * k);
+            let (a, b) = (pts[i], pts[(i + 1) % n]);
+            match s.dash {
+                None => r.line(a, b, s.stroke, s.width * k),
+                Some(d) => {
+                    for [a, b] in dashes(a, b, d.map(|x| x * k), &mut phase) {
+                        r.line(a, b, s.stroke, s.width * k);
+                    }
+                }
+            }
         }
     }
     for t in &texts {

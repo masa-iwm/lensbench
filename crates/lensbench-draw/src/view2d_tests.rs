@@ -5,6 +5,12 @@ use super::*;
 /// 光軸がどの面の後も +z の系（面 6 つ）
 const AXES: [Option<AxisStep>; 6] = [Some(([1.0, 0.0, 0.0], 1.0)); 6];
 
+/// 名前を全部描く高さの図
+const FIG: Rect2 = Rect2 {
+    min: V2::ZERO,
+    max: V2 { x: 400.0, y: 300.0 },
+};
+
 fn sq(x0: f32, y0: f32, w: f32) -> Vec<V2> {
     vec![
         v2(x0, y0),
@@ -66,6 +72,13 @@ fn hits_follow_paint_order() {
                 rect(300.0, 300.0, 1.0, 1.0),
             ),
         ],
+        mids: vec![
+            Some(v2(10.0, 10.0)),
+            Some(v2(20.0, 10.0)),
+            Some(v2(60.0, 60.0)),
+            Some(v2(200.0, 100.0)),
+            Some(v2(250.0, 100.0)),
+        ],
         dims: vec![Dim {
             g: 7,
             sel: false,
@@ -78,17 +91,18 @@ fn hits_follow_paint_order() {
         }],
         ..Default::default()
     };
-    let at = |x, y| hits(&sc, Some(v2(x, y)));
-    assert_eq!(hits(&sc, None), Hits::default());
+    let at = |x, y| hits(&sc, FIG, Some(v2(x, y)));
+    assert_eq!(hits(&sc, FIG, None), Hits::default());
     assert_eq!(at(5.0, 10.0).el, Some(0));
     let h = at(15.0, 10.0);
     assert_eq!((h.el, h.surfs), (Some(1), Some([3, 4])));
     let h = at(27.0, 10.0);
     assert_eq!((h.el, h.surfs), (Some(2), Some([3, 4])));
     assert_eq!(at(105.0, 5.0).mechs, vec![(0, 0)]);
-    // 開口: 光を遮る区間の上（n は上向き）と、区間の外（光が通る所）
+    // 開口: 光を遮る区間の上（n は上向き）と、区間の外（光が通る所は、ほかに何も無い真ん中だけ）
     assert_eq!(at(200.0, 85.0).el, Some(3));
-    assert_eq!(at(200.0, 100.0).el, None);
+    assert_eq!(at(200.0, 100.0).el, Some(3));
+    assert_eq!(at(207.0, 100.0).el, None);
     // 絞り: 面の線の近く（半径 + 14 まで）
     assert_eq!(at(252.0, 78.0).el, Some(4));
     assert_eq!(at(260.0, 100.0).el, None);
@@ -102,11 +116,131 @@ fn hits_follow_paint_order() {
     let mut sc = sc;
     sc.lead = true;
     sc.stop = Some((v2(0.0, 10.0), v2(0.0, -1.0), 5.0));
-    let at = |x, y| hits(&sc, Some(v2(x, y)));
+    let at = |x, y| hits(&sc, FIG, Some(v2(x, y)));
     let h = at(1.0, 10.0);
     assert_eq!((h.lead, h.el), (true, None));
     let h = at(5.0, 10.0);
     assert_eq!((h.lead, h.el), (true, Some(0)));
+}
+
+/// 隣の名前が玉の上まで寄っても、玉の真ん中はその玉。隠した名前（低い図・名前を出さない図）には当たらない
+#[test]
+fn a_name_over_a_neighbor_does_not_take_its_middle() {
+    let body = |k: usize, x: f32| Body {
+        k: Some(k),
+        poly: sq(x, 0.0, 40.0),
+        mirror: false,
+        surfaces: [2 * k + 1, 2 * k + 2],
+    };
+    let mark = |k: usize, x: f32, label: Rect2| Mark {
+        k,
+        kind: Kind::Other,
+        pos: v2(x + 20.0, 20.0),
+        u: V2::X,
+        n: v2(0.0, -1.0),
+        r: 20.0,
+        ap: Vec::new(),
+        label,
+        sel: false,
+    };
+    // 要素 1 の名前が要素 0 の真ん中に掛かる
+    let mut sc = Scene {
+        bodies: vec![body(0, 0.0), body(1, 50.0)],
+        marks: vec![
+            mark(0, 0.0, rect(0.0, -20.0, 40.0, 13.0)),
+            mark(1, 50.0, rect(15.0, 14.0, 90.0, 13.0)),
+        ],
+        mids: vec![Some(v2(20.0, 20.0)), Some(v2(70.0, 20.0))],
+        ..Default::default()
+    };
+    let low = rect(0.0, 0.0, 400.0, LOW_FIGURE - 1.0);
+    let at = |sc: &Scene, r, x, y| hits(sc, r, Some(v2(x, y))).el;
+    assert_eq!(at(&sc, FIG, 20.0, 20.0), Some(0));
+    assert_eq!(at(&sc, FIG, 70.0, 20.0), Some(1));
+    // 玉の間の名前
+    assert_eq!(at(&sc, FIG, 45.0, 20.0), Some(1));
+    assert_eq!(at(&sc, low, 45.0, 20.0), None);
+    sc.marks[1].sel = true;
+    assert_eq!(at(&sc, low, 45.0, 20.0), Some(1));
+    sc.marks[1].label = rect(45.0, 20.0, 0.0, 13.0);
+    assert_eq!(at(&sc, FIG, 45.0, 20.0), None);
+}
+
+/// 線で描く要素（理想レンズ・絞り）は線の近くで。玉に重なれば線の上だけで、玉の真ん中がもっと近ければ玉
+#[test]
+fn thin_elements_are_picked_near_their_line() {
+    let mut sc = Scene {
+        bodies: vec![Body {
+            k: Some(0),
+            poly: sq(0.0, 0.0, 40.0),
+            mirror: false,
+            surfaces: [1, 2],
+        }],
+        planes: vec![(1, vec![v2(39.0, -30.0), v2(39.0, 70.0)])],
+        mids: vec![Some(v2(20.0, 20.0)), Some(v2(39.0, 20.0))],
+        ..Default::default()
+    };
+    let at = |sc: &Scene, x, y| hits(sc, FIG, Some(v2(x, y))).el;
+    assert_eq!(at(&sc, 44.0, 60.0), Some(1));
+    assert_eq!(at(&sc, 46.0, 60.0), None);
+    assert_eq!(at(&sc, 38.0, 20.0), Some(1));
+    assert_eq!(at(&sc, 35.0, 20.0), Some(0));
+    sc.planes[0].1 = vec![v2(21.0, -30.0), v2(21.0, 70.0)];
+    assert_eq!(at(&sc, 20.0, 20.0), Some(0));
+}
+
+/// 9 つ目に重ねた物の光線は破線で、図の外の遠い所は切らない
+#[test]
+fn rays_past_the_colors_are_dashed_inside_the_figure() {
+    let rays: Vec<_> = [1, 8, 9, 16, 17]
+        .map(|c| (c, vec![[-1.0e4, 0.0], [1.0e4, 0.0]]))
+        .into();
+    let l = Layout2 {
+        solids: &[],
+        plates: &[],
+        mechs: &[],
+        rays: &rays,
+        vertices: &[],
+        axes: &[],
+        stop: None,
+        stop_semi: None,
+    };
+    let xf = Xform {
+        center: FIG.center(),
+        cz: 0.0,
+        cy: 0.0,
+        s: 1.0,
+    };
+    let c = Rgba::hex(0);
+    let style = Style2 {
+        accent: c,
+        weak: c,
+        glass: c,
+        mirror: c,
+        mech_fill: c,
+        mech_line: c,
+        highlight: c,
+        axis: c,
+        image: c,
+        sensor: c,
+        series: &|_| Rgba::rgb(0, 160, 0),
+    };
+    let (sc, h) = (Scene::default(), Hits::default());
+    let p = paint(&l, &[], &sc, &h, xf, FIG, &style, (None, None));
+    let on: Vec<Option<f32>> = p
+        .iter()
+        .skip(1)
+        .map(|p| match p {
+            Prim::Line(..) => None,
+            Prim::Dashed(q, _, _, on, _) => {
+                let (a, b) = (q[0].x, q[1].x);
+                assert!(a > -20.0 && b < 420.0, "{q:?}");
+                Some(*on)
+            }
+            _ => panic!("{p:?}"),
+        })
+        .collect();
+    assert_eq!(on, [None, None, Some(6.0), Some(6.0), Some(1.5)]);
 }
 
 /// 名前・寸法を図の中へ寄せる計算（光軸がどの向きでも同じ: 横・縦・斜め）
@@ -259,7 +393,7 @@ fn two_lenses_without_a_toolkit() {
         assert!(m.label.bottom() <= glass, "{:?} over {glass}", m.label);
     }
     // 玉 2 の真ん中を指すと要素 1 と面 3・4
-    let h = hits(&sc, sc.mids[1]);
+    let h = hits(&sc, r, sc.mids[1]);
     assert_eq!((h.el, h.surfs), (Some(1), Some([3, 4])));
     let style = Style2 {
         accent: Rgba::rgb(0, 0, 255),

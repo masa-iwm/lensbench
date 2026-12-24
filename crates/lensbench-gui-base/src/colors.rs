@@ -45,9 +45,10 @@ pub fn accent_ink(dark: bool, accent: [u8; 3]) -> Rgba {
     Rgba::hex(u32::from_be_bytes([0, r, g, b]))
 }
 
-/// 波長・視野の色（短い波長から。デザイン案の F・d・C と光線の色）
+/// 波長・視野・重ねた状態の色（短い波長から。デザイン案の F・d・C と光線の色）。色の数を超えたレイアウトの光線は、
+/// 線の種類で見分ける（[`lensbench_draw::rays::dash`]）
 pub fn series(i: usize) -> Rgba {
-    const C: [u32; 8] = [
+    const C: [u32; lensbench_draw::rays::COLORS] = [
         0x4DB6FF, 0x8FD19E, 0xFF9F43, 0xFF7A6B, 0xC792EA, 0xF2C94C, 0x5FD7D7, 0xE6E9EE,
     ];
     Rgba::hex(C[i % C.len()])

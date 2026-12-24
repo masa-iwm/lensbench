@@ -19,6 +19,8 @@ struct Fig {
 /// 1 フレームの後の画面の上の形（寸法の数字の位置を知るため）
 struct Shot {
     sc: d2::Scene,
+    /// 図の矩形
+    rect: lensbench_draw::geom::Rect2,
 }
 
 impl Fig {
@@ -117,6 +119,7 @@ impl Fig {
                     xform(ui, rect, &resp, w.win().rows.is_empty(), d, view, 0.0).unwrap();
                 fit = Some((xf.s, inner));
                 shot = Some(Shot {
+                    rect: de::rect2(rect),
                     sc: scene(
                         &painter,
                         rect,
@@ -472,7 +475,7 @@ fn click_selects_mechanical_part() {
                 )
             })
             .find(|&q| {
-                let h = d2::hits(&sh.sc, Some(q));
+                let h = d2::hits(&sh.sc, sh.rect, Some(q));
                 h.el.is_none() && h.mech.as_deref() == Some(name)
             })
             .map(de::pos)
@@ -752,4 +755,67 @@ fn click3_picks_the_part_again_after_an_element() {
     assert_eq!(click3(&mut v, c.as_deref(), tube()), None);
     assert_eq!(click3(&mut v, c.as_deref(), Click3::Empty), None);
     assert_eq!(v.sel(), None);
+}
+
+/// 要素の真ん中を押すとその要素: 折り返す系・傾けた要素・理想レンズ・群を含む見本を、名前が隣の玉の上まで寄る小さい図でも
+#[test]
+fn the_middle_of_every_element_is_that_element() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let gd = root.join("tests/glass").display().to_string();
+    let mut seen = 0;
+    for name in [
+        "P1_tilted",
+        "P3_fold",
+        "P4_double_pass",
+        "P6_states_focus_group",
+        "P7_zmx_groups",
+        "P16_twyman_green",
+        "P19_tube_cage",
+        "P20_mach_zehnder",
+        "P21_dispersion_balance",
+        "P22_swap_ideal_pair",
+        "P25_delay_line",
+        "P26_arm_stops",
+        "P27_power_budget",
+    ] {
+        let file = root.join(format!("examples/projects/{name}.json"));
+        let p = lensbench_project::Project::load(&file).unwrap();
+        for opts in [json!({}), json!({"plane": "xz"}), json!({"unfold": true})] {
+            let src = json!({ "file": file.display().to_string(), "glass_dirs": [gd] });
+            let v = lensbench_engine::Session::new().preview_layout(&src, &opts);
+            let v = v.unwrap();
+            for (w, h) in [
+                (900.0, 500.0),
+                (400.0, 300.0),
+                (300.0, 160.0),
+                (500.0, 100.0),
+            ] {
+                let mut f = Fig {
+                    ctx: egui::Context::default(),
+                    w: TestWin::new(p.clone()),
+                    view: View::default(),
+                    d: LayoutData::parse(&v),
+                    t: 0.0,
+                    size: egui::vec2(w, h),
+                    fit: None,
+                };
+                let sh = f.frame(Vec::new());
+                for m in &sh.sc.marks {
+                    let el = d2::hits(&sh.sc, sh.rect, Some(m.pos)).el;
+                    // 図の面に垂直に折った腕では、真ん中が同じ点に重なる要素がある
+                    let got = sh.sc.marks.iter().find(|x| Some(x.k) == el);
+                    assert!(
+                        got.is_some_and(|x| x.k == m.k || (x.pos - m.pos).length() < 0.5),
+                        "{name} {opts} {w}x{h}: {} {:?} at {:?} -> {:?}",
+                        m.k,
+                        m.kind,
+                        m.pos,
+                        got.map(|x| (x.k, x.pos))
+                    );
+                    seen += 1;
+                }
+            }
+        }
+    }
+    assert!(seen > 300, "{seen}");
 }

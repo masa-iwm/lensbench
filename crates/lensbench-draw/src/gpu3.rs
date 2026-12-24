@@ -85,8 +85,8 @@ impl Batch {
                     .push([0, 1, 2].map(|i| (a[i] + bb[i] + cc[i]) / 3.0));
             }
         }
-        for (col, pts) in look.lines(sc, stray) {
-            for (p0, p1) in pieces(sc, pts) {
+        for (col, dash, pts) in look.lines(sc, stray) {
+            for (p0, p1) in pieces(sc, pts, dash) {
                 let (p0, p1) = (rel(p0), rel(p1));
                 let d = [0, 1, 2].map(|i| p1[i] - p0[i]);
                 let l = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();

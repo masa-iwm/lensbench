@@ -363,7 +363,7 @@ fn flow_value_hidden_right_after_typing_is_not_changed_to_another() {
                 match how {
                     "F11" => d.h.key_press(egui::Key::F11),
                     "low window" => {
-                        d.h.set_size(egui::vec2(1366.0, 420.0));
+                        d.h.set_size(egui::vec2(1366.0, 300.0));
                     }
                     _ => d.wheel(at, egui::vec2(0.0, if field { 4000.0 } else { -4000.0 })),
                 }
@@ -644,5 +644,16 @@ fn flow_run_button_shrinks_before_the_search_goes() {
             assert!(long > 0 && short > 0, "{lang:?} {kind:?}: {long} {short}");
         }
         i18n::set(i18n::Lang::En);
+    }
+}
+
+/// 低い窓の図（名前は選んだ要素だけ）でも、見本 P6 の玉の真ん中を押すとその玉が選ばれる
+#[test]
+fn flow_low_figure_picks_the_pressed_lens() {
+    let p6 = open("examples/projects/P6_states_focus_group.json");
+    let mut d = Drive::sized("low figure", p6, egui::vec2(1366.0, 300.0));
+    assert!(d.app().c.d.p.combo_view.low(), "[low figure] not low");
+    for id in ["L1", "L2", "L3", "L1"] {
+        d.select_element(id);
     }
 }

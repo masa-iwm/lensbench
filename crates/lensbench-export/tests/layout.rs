@@ -631,6 +631,71 @@ fn overlay_splitter_paths() {
     assert_ne!(rays.first().unwrap().stroke, rays.last().unwrap().stroke);
 }
 
+/// 重ねた 16 状態の 2D の図: どの 2 つも光線の色か線の種類が違う。12 までは実線で、その先は SVG・DXF・PNG とも同じ色の破線
+#[test]
+fn sixteen_overlaid_states_look_different() {
+    let s = zmx("A0");
+    let one = || scene::build(&s, &Options::default()).unwrap();
+    let draw = |n: usize| {
+        let parts = (0..n).map(|k| (format!("s{k}"), one())).collect();
+        scene::overlay(parts, [0.0, 1.0, 0.0]).unwrap()
+    };
+    let o = Options2D {
+        color: d2::ColorBy::Config,
+        width: 400,
+        ..Default::default()
+    };
+    let sc = draw(16);
+    let mut looks = Vec::new();
+    for k in 0..16 {
+        let head = format!("s{k} ");
+        let sh = d2::shapes(&sc, &o);
+        let r = sh
+            .iter()
+            .find(|x| x.layer == d2::Layer::Rays && x.name.starts_with(&head))
+            .unwrap();
+        assert_eq!(r.dash.is_some(), k >= 12, "{k}");
+        assert!(!looks.contains(&(r.stroke, r.dash)), "{k}");
+        looks.push((r.stroke, r.dash));
+    }
+    let text = |sc: &scene::Scene, dxf: bool| {
+        let mut b = Vec::new();
+        if dxf {
+            d2::write_dxf(&mut b, sc, &o).unwrap();
+        } else {
+            d2::write_svg(&mut b, sc, &o).unwrap();
+        }
+        String::from_utf8(b).unwrap()
+    };
+    let dashed = sc.rays.iter().filter(|r| r.cfg >= 12).count();
+    let svg = text(&sc, false);
+    assert_eq!(svg.matches(r#"stroke-dasharray="6 3""#).count(), dashed);
+    let dxf = text(&sc, true);
+    // 線の種類の表に 1 つと、光線ごとに 1 つ
+    assert_eq!(dxf.matches("\nDASH6\n").count(), 1 + dashed);
+    let few = draw(12);
+    assert!(!text(&few, false).contains("dasharray"));
+    assert!(!text(&few, true).contains("LTYPE"));
+    // PNG: 12 番（破線）の光線 1 本は、0 番（同じ色の実線）のおよそ 6/9 を塗る（線の端のぼかしの分だけ多い）
+    let ink = |k: usize| {
+        let mut one = one();
+        one.solids.clear();
+        one.plates.clear();
+        one.rays.truncate(1);
+        one.rays[0].cfg = k;
+        let r = d2::rasterize(
+            &one,
+            &Options2D {
+                width: 1600,
+                ..o.clone()
+            },
+        );
+        r.px.iter().map(|p| 1.0 - f64::from(p[0])).sum::<f64>()
+    };
+    let ratio = ink(12) / ink(0);
+    assert!((0.6..0.85).contains(&ratio), "{ratio}");
+}
+
 /// BS のキューブ（一辺 20 mm）は直角プリズム 2 つ: 2D の外形は三角形、3D は閉じて体積が一辺³/2、STEP は平面だけの立体。
 /// 反射側へ進む経路、分ける面を逆向き（−45°）にしたものでも同じ
 #[test]

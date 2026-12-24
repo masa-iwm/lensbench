@@ -11,7 +11,7 @@
 use crate::color::Rgba;
 use crate::geom::{anchor, v2, Align, Rect2, V2};
 use crate::layout::AxisStep;
-use crate::poly::{inside, thin, triangulate_cached};
+use crate::poly::{clip_line, inside, thin, triangulate_cached};
 use crate::prim::{Font, Prim, Text};
 use std::borrow::Cow;
 
@@ -391,6 +391,8 @@ pub struct Dim {
 pub struct Scene {
     pub cubes: Vec<Cube>,
     pub bodies: Vec<Body>,
+    /// 要素の面のうち板の線で描くもの（理想レンズなど）の持ち主と線
+    pub planes: Vec<(usize, Vec<V2>)>,
     /// 面の表で選んだ面を持つ玉の縁（閉じた線）と、その面の頂点
     pub hl: Vec<Vec<V2>>,
     pub hl_vertex: Option<(V2, usize)>,
@@ -459,12 +461,12 @@ pub fn scene(
         })
         .map(|u| u.unwrap_or(V2::X))
         .collect();
-    let owner = |sd: &Solid| {
-        elems.iter().position(|e| {
-            e.span
-                .is_some_and(|sp| sp[0] <= sd.surfaces[0] && sd.surfaces[0] <= sp[1])
-        })
+    let at_surface = |j: usize| {
+        elems
+            .iter()
+            .position(|e| e.span.is_some_and(|sp| sp[0] <= j && j <= sp[1]))
     };
+    let owner = |sd: &Solid| at_surface(sd.surfaces[0]);
     // BS: serve の断面（キューブの半分の直角プリズム = 直角三角形）から正方形と分ける面を作る。
     // 反射側へ進むと、通るのは片方の半分だけなので、もう半分は直角の頂点を斜辺の中点で折り返して補う
     let is_bs = |k: Option<usize>| k.is_some_and(|k| kind(k) == Kind::Splitter);
@@ -503,6 +505,11 @@ pub fn scene(
             })
         })
         .collect();
+    let planes = l
+        .plates
+        .iter()
+        .filter_map(|(_, j, pts)| Some((at_surface(*j)?, pts.iter().map(|&q| to(q)).collect())))
+        .collect();
     let closed = |pts: &[[f64; 2]]| {
         let mut v: Vec<V2> = pts.iter().map(|&q| to(q)).collect();
         if let Some(f) = v.first().copied() {
@@ -536,9 +543,7 @@ pub fn scene(
     let stop = l.stop.and_then(|j| {
         let c = vtx(j)?;
         let r = (l.stop_semi.unwrap_or(doc.lead_semi) * s) as f32;
-        let u = elems
-            .iter()
-            .position(|e| e.span.is_some_and(|sp| sp[0] <= j && j <= sp[1]))
+        let u = at_surface(j)
             .and_then(|k| axes.get(k).copied())
             .unwrap_or(V2::X);
         Some((c, v2(u.y, -u.x), r))
@@ -714,6 +719,7 @@ pub fn scene(
     Scene {
         cubes,
         bodies,
+        planes,
         hl,
         hl_vertex,
         mechs,
@@ -803,7 +809,7 @@ pub fn fit_along(m: V2, n: V2, t: f32, area: Rect2) -> f32 {
 /// ポインタの下にあるもの
 #[derive(Debug, Default, PartialEq)]
 pub struct Hits {
-    /// 要素（後に描くものほど上: BS → 玉 → 開口・絞り・名前）
+    /// 要素（ポインタの下の物のうち、真ん中がいちばん近いもの。[`hits`]）
     pub el: Option<usize>,
     /// 先頭に自動で置く絞り（要素ではない）の面の線の近く
     pub lead: bool,
@@ -819,60 +825,119 @@ pub struct Hits {
     pub mech: Option<String>,
 }
 
-/// ポインタ q の下にあるものを、描く順に後のものを上として決める
-pub fn hits(sc: &Scene, q: Option<V2>) -> Hits {
+/// 点 q から折れ線 pts までの距離
+fn to_line(q: V2, pts: &[V2]) -> f32 {
+    pts.array_windows::<2>()
+        .map(|&[a, b]| {
+            let w = b - a;
+            let t = ((q - a).dot(w) / w.length_sq().max(1e-6)).clamp(0.0, 1.0);
+            (q - (a + w * t)).length()
+        })
+        .fold(f32::INFINITY, f32::min)
+}
+
+/// 線で描く要素（開口・絞り・理想レンズ）を指せる、線からの距離 [px]。BS・玉の中では [`LINE_ON_BODY`]
+const LINE_REACH: f32 = 6.0;
+/// BS・玉に重なる線を、BS・玉より先に指せる距離 [px]
+const LINE_ON_BODY: f32 = 3.0;
+
+/// 高さ `height` の図では、名前・寸法の数字は選んだ・指したものだけ描く
+fn crowded(height: f32) -> bool {
+    height < LOW_FIGURE
+}
+
+/// 点 q にある要素と、先頭に自動で置く絞り（要素ではない）の近くか。`names` は全部の名前を描いてあるか。
+///
+/// 要素は、q を含む物（BS・玉の形、線で描く物の近く、描いてある名前）のうち、真ん中（線で描く物なら線）が q に
+/// いちばん近いもの。小さい図では名前が隣の玉の上まで寄るので、重なる順だけで決めると隣の要素になる。
+/// 同じ近さなら要素の真ん中が近いもの、それも同じなら後に描くもの
+fn element_at(sc: &Scene, names: bool, q: V2) -> (Option<usize>, bool) {
+    // q を含む物の、真ん中までの距離と要素（None は先頭に自動で置く絞り）
+    let mut found: Vec<(f32, Option<usize>)> = Vec::new();
+    let from_mid = |k: usize| {
+        let mid = sc.mids.get(k).copied().flatten();
+        mid.map_or(f32::INFINITY, |c| (q - c).length())
+    };
+    let cubes = sc.cubes.iter().map(|c| (Some(c.k), &c.sq));
+    for (k, poly) in cubes.chain(sc.bodies.iter().map(|b| (b.k, &b.poly))) {
+        if let Some(k) = k.filter(|_| inside(poly, q)) {
+            found.push((from_mid(k), Some(k)));
+        }
+    }
+    // 線で描く物は厚さが無いので、線の近くで指す
+    let reach = if found.is_empty() {
+        LINE_REACH
+    } else {
+        LINE_ON_BODY
+    };
+    let mut lead = false;
+    if let (true, Some((c, n, r))) = (sc.lead, sc.stop) {
+        let w = q - c;
+        let d = w.dot(v2(-n.y, n.x)).abs();
+        if d < LINE_REACH && w.dot(n).abs() < r + 14.0 {
+            lead = true;
+            if d < reach {
+                found.push((d, None));
+            }
+        }
+    }
+    for (k, line) in &sc.planes {
+        let d = to_line(q, line);
+        if d < reach {
+            found.push((d, Some(*k)));
+        }
+    }
+    for m in &sc.marks {
+        let w = q - m.pos;
+        let (d, t) = (w.dot(m.u).abs(), w.dot(m.n));
+        let on_line = match m.kind {
+            // 開口・遮蔽: 光を遮る太線
+            Kind::Aperture => m.ap.iter().any(|(a, b)| t >= a - 4.0 && t <= b + 4.0),
+            // 絞り: 面の線（光軸に垂直）
+            Kind::Stop => t.abs() < m.r + 14.0,
+            _ => false,
+        };
+        if on_line && d < reach {
+            found.push((d, Some(m.k)));
+        }
+        // 真ん中に形が無い要素（玉の間が空いた群、XZ の BS など）も、真ん中で指せる
+        if w.length() < reach {
+            found.push((w.length(), Some(m.k)));
+        }
+        if (names || m.sel) && m.label.width() > 0.0 && m.label.expand(3.0).contains(q) {
+            found.push(((q - m.label.center()).length(), Some(m.k)));
+        }
+    }
+    let best = found.into_iter().reduce(|a, b| {
+        // 線の上の点が別の要素の真ん中でもあるとき（折った腕の絞りの線など）は、真ん中が近い方
+        let key = |x: &(f32, Option<usize>)| (x.0, x.1.map_or(0.0, from_mid));
+        if key(&b) <= key(&a) {
+            b
+        } else {
+            a
+        }
+    });
+    (best.and_then(|b| b.1), lead)
+}
+
+/// ポインタ q の下にあるもの。rect は図の矩形（[`paint`] と同じ）
+pub fn hits(sc: &Scene, rect: Rect2, q: Option<V2>) -> Hits {
     let mut h = Hits::default();
     let Some(q) = q else {
         return h;
     };
-    for c in &sc.cubes {
-        if inside(&c.sq, q) {
-            h.el = Some(c.k);
-        }
-    }
     for b in &sc.bodies {
         if inside(&b.poly, q) {
             h.surfs = Some(b.surfaces);
-            if let Some(k) = b.k {
-                h.el = Some(k);
-            }
         }
     }
-    // 先頭に自動で置く絞り: 要素の絞りと同じく、面の線（光軸に垂直）の近く（厚さが無いので玉の中の判定では選べない）
-    if let (true, Some((c, n, r))) = (sc.lead, sc.stop) {
-        let w = q - c;
-        let u = v2(-n.y, n.x);
-        if w.dot(u).abs() < 6.0 && w.dot(n).abs() < r + 14.0 {
-            h.lead = true;
-            // 面の線の上（3 px 以内）なら、重なる BS・玉より絞り（間隔 0 で最初の要素の平らな前面に重なるとき）
-            if w.dot(u).abs() < 3.0 {
-                h.el = None;
-            }
-        }
-    }
+    (h.el, h.lead) = element_at(sc, !crowded(rect.height()), q);
     for (i, polys) in sc.mechs.iter().map(|m| &m.1).enumerate() {
         for (j, poly) in polys.iter().enumerate() {
             if inside(poly, q) {
                 h.mechs.push((i, j));
                 h.mech = Some(sc.mechs[i].0.clone());
             }
-        }
-    }
-    for m in &sc.marks {
-        let w = q - m.pos;
-        // 開口・遮蔽: 光を遮る太線の近く
-        if m.kind == Kind::Aperture {
-            let t = w.dot(m.n);
-            if w.dot(m.u).abs() < 6.0 && m.ap.iter().any(|(a, b)| t >= a - 4.0 && t <= b + 4.0) {
-                h.el = Some(m.k);
-            }
-        }
-        // 絞りは面の線（光軸に垂直）の近くでも選べる
-        if m.kind == Kind::Stop && w.dot(m.u).abs() < 6.0 && w.dot(m.n).abs() < m.r + 14.0 {
-            h.el = Some(m.k);
-        }
-        if m.label.expand(3.0).contains(q) {
-            h.el = Some(m.k);
         }
     }
     for dm in &sc.dims {
@@ -929,17 +994,21 @@ pub fn paint<'a>(
             4.0,
         ));
     }
-    // 光線（視野ごとの色）
+    // 光線（視野・重ねた物ごとの色と線の種類）
     for (f, p) in l.rays {
         let line = thin(p.iter().map(|&q| xf.to(q)).collect(), 0.2);
         // 機構部品に切られた後ろ（部品で切らない設定のとき）は薄く
         let (f, faint) = crate::rays::class_of(*f);
         let a = if faint { 0.25 } else { 0.85 };
-        out.push(Prim::Line(
-            line,
-            (st.series)(f.saturating_sub(1)).fade(a),
-            1.0,
-        ));
+        let i = f.saturating_sub(1);
+        let c = (st.series)(i).fade(a);
+        match crate::rays::dash(i) {
+            None => out.push(Prim::Line(line, c, 1.0)),
+            Some([on, off]) => {
+                let seen = clip_line(&line, rect.expand(1.0), on + off);
+                out.extend(seen.into_iter().map(|l| Prim::Dashed(l, c, 1.0, on, off)));
+            }
+        }
     }
     let outline = |selected: bool| {
         if selected {
@@ -1027,7 +1096,7 @@ pub fn paint<'a>(
         }
     }
     // 要素: 開口・遮蔽の光を遮る所の太線、名前（低い図では重なるので選んだ・指した要素だけ）、選んだ鏡・絞り・開口の丸
-    let crowded = rect.height() < LOW_FIGURE;
+    let crowded = crowded(rect.height());
     for m in &sc.marks {
         let col = if m.sel { st.accent } else { st.weak };
         for (a, b) in &m.ap {

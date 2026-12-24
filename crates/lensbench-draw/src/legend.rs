@@ -81,7 +81,11 @@ impl Legend {
         let mut out: Vec<Prim> = self.back.map(|r| Prim::Fill(r, back)).into_iter().collect();
         for (p, k, name) in &self.items {
             let q = *p + v2(-MARK, 6.0);
-            out.push(Prim::Seg([q, q + v2(14.0, 0.0)], series(*k), 2.0));
+            let end = q + v2(14.0, 0.0);
+            out.push(match crate::rays::dash(*k) {
+                None => Prim::Seg([q, end], series(*k), 2.0),
+                Some([on, off]) => Prim::Dashed(vec![q, end], series(*k), 2.0, on, off),
+            });
             out.push(text(*p, name));
         }
         out.extend(self.more.iter().map(|(p, t)| text(*p, t)));
@@ -210,6 +214,21 @@ mod tests {
         assert!(legend(&names(3), 640.0, 400.0, Some(v2(120.0, 60.0)))
             .back
             .is_none());
+    }
+
+    /// 色の線は図の光線と同じ種類（9 つ目から破線）
+    #[test]
+    fn marks_are_drawn_like_the_rays() {
+        let l = legend(&names(16), 1200.0, 400.0, None);
+        let c = Rgba::hex(0);
+        for (i, p) in l.prims(&|_| c, c, c).iter().step_by(2).enumerate() {
+            let on = crate::rays::dash(i).map(|d| d[0]);
+            match p {
+                Prim::Seg(..) => assert_eq!(on, None, "{i}"),
+                Prim::Dashed(_, _, _, a, _) => assert_eq!(on, Some(*a), "{i}"),
+                _ => panic!("{i}: {p:?}"),
+            }
+        }
     }
 
     /// 図の幅より長い名前は … で切る
