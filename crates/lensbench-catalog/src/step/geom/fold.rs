@@ -16,6 +16,9 @@ const PORT_MIN_REL: f64 = 0.3;
 /// 45° のマウントの脚の穴（[`PORT_MIN_REL`]）と違い、口は素子の径くらいある
 const CUBE_PORT_MIN_REL: f64 = 0.6;
 
+/// 平行な素子の穴の軸が口の軸からこれより近ければ、口の奥の素子の穴とみなす（口の半径に対する比）
+const POCKET_REL: f64 = 0.1;
+
 /// キューブの口の軸が光軸から傾いているとみなす範囲の、傾きの大きい側（約 8°。小さい側は [`PARALLEL_COS`] の約 2.6°）。
 /// 蛍光フィルタのキューブの蛍光側の口は 3° 傾いている
 const TILT_COS: f64 = 0.99;
@@ -700,16 +703,53 @@ fn measure_split(
     round: fn(f64) -> f64,
     hold: f64,
 ) -> Res<Option<(Measure, V3, V3)>> {
-    let ports: Vec<&(V3, V3, f64, &[V3])> = cyls
-        .iter()
-        .filter(|c| 2.0 * c.2 * k >= CUBE_PORT_MIN_REL * hold)
-        .collect();
-    let planes: Vec<(V3, V3)> = geos.iter().flat_map(|g| g.planes.iter().copied()).collect();
     let line = |p: V3, c: V3, a: V3| {
         let d = sub(p, c);
         let t = dot(d, a);
         (dot(d, d) - t * t).max(0.0).sqrt()
     };
+    // 口の軸 p に沿う、穴 c の範囲
+    let span = |c: &(V3, V3, f64, &[V3]), p: &(V3, V3, f64, &[V3])| {
+        c.3.iter()
+            .map(|q| dot(sub(*q, p.0), p.1))
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), t| {
+                (lo.min(t), hi.max(t))
+            })
+    };
+    // 口の軸から少しずれた平行な素子の穴で、口の無い側へ口の半径より長く続くもの（楕円の素子を入れる動く板の穴）は、
+    // 口でない。口と読むと、折れる点がずれの分だけ動く
+    let pocket = |c: &(V3, V3, f64, &[V3])| {
+        hold_fits(2.0 * c.2 * k, hold)
+            && cyls.iter().any(|p| {
+                let off = line(c.0, p.0, p.1);
+                if 2.0 * p.2 * k < CUBE_PORT_MIN_REL * hold
+                    || p.2 >= c.2
+                    || dot(c.1, p.1).abs() <= PARALLEL_COS
+                    || off <= MEET_REL * p.2
+                    || off >= POCKET_REL * p.2
+                {
+                    return false;
+                }
+                let (lo, hi) = cyls
+                    .iter()
+                    .filter(|q| {
+                        2.0 * q.2 * k >= CUBE_PORT_MIN_REL * hold
+                            && dot(q.1, p.1).abs() > PARALLEL_COS
+                            && line(q.0, p.0, p.1) <= MEET_REL * p.2
+                    })
+                    .map(|q| span(q, p))
+                    .fold((f64::INFINITY, f64::NEG_INFINITY), |a, b| {
+                        (a.0.min(b.0), a.1.max(b.1))
+                    });
+                let (a, b) = span(c, p);
+                lo - a > p.2 || b - hi > p.2
+            })
+    };
+    let ports: Vec<&(V3, V3, f64, &[V3])> = cyls
+        .iter()
+        .filter(|c| 2.0 * c.2 * k >= CUBE_PORT_MIN_REL * hold && !pocket(c))
+        .collect();
+    let planes: Vec<(V3, V3)> = geos.iter().flat_map(|g| g.planes.iter().copied()).collect();
     // 折れる点の側 s（±1）の、軸 a に沿う口があるか
     let side = |fp: V3, a: V3, sgn: f64, r: f64| {
         ports.iter().any(|c| {
@@ -852,8 +892,8 @@ fn measure_split(
         (on_port(d_out), d_out),
         round(hold),
         through,
-        // 口のそろった別の立体（台とインサート）の軸は少しずれている
-        true,
+        // 口のそろった別の立体（台とインサート）の軸は少しずれている。折るだけの部品でずれている穴は素子の穴
+        through,
     )?
     else {
         return Ok(None);

@@ -310,3 +310,26 @@ fn ports_of_an_insert_slightly_off_the_base_are_read() {
         [(14.6, 30.0, 29.2), (30.0, 35.0, 30.0)]
     );
 }
+
+/// 楕円の素子のキネマティックマウント: 動く板の素子の穴が入る口に平行で、軸が少しずれて口の向こうへ続く。折れる点は
+/// 口の軸どうしの交点で、詳しい形もその点に合わせて置く
+#[test]
+fn an_offset_pocket_behind_the_port_does_not_move_the_fold() {
+    let text = step(&[
+        vec![
+            Bore([0.0; 3], Z, (-38.0, -5.0), 42.0),
+            Bore([0.0; 3], Y, (5.0, 38.0), 42.0),
+            Rod([0.0; 3], Z, (-38.0, 38.0), 76.0),
+        ],
+        vec![
+            Bore([0.0, 1.3, 0.0], Z, (-26.0, 36.0), 51.0),
+            Flat([0.0; 3], [0.0, S, -S]),
+        ],
+    ]);
+    let f = read_step_fold(&text, 50.8).unwrap().frame.unwrap();
+    let fold = f.fold.clone().expect("fold");
+    assert!(!fold.through, "{fold:?}");
+    assert_eq!((fold.z, fold.exit.length), (38.0, 38.0));
+    assert_eq!(bores(&f.bores), [(0.0, 17.0, 42.0)]);
+    assert_eq!(bores(&fold.exit.bores), [(21.0, 38.0, 42.0)]);
+}
