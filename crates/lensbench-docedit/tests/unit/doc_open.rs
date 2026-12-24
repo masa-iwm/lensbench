@@ -115,6 +115,19 @@ fn the_empty_document_has_only_the_lead_stop() {
     assert_eq!(p["aperture"], json!({ "type": "epd", "value": 5.0 }));
 }
 
+/// `set` の無い状態があっても、ほかの状態の `off` をブロックへ移して開く（空の `set` を作って読めなくしない）
+#[test]
+fn a_state_without_set_opens_next_to_a_state_with_off() {
+    let p = json!({ "wavelengths": [{ "um": 0.55 }], "aperture": { "type": "epd", "value": 4 },
+        "blocks": [lens(Some("A")), { "type": "air", "t": 7 }, lens(Some("B")), { "type": "air", "t": 9 }],
+        "states": [{ "name": "full" }, { "name": "less", "set": { "B": { "on": false, "off": "air" } } }] });
+    let q = open(&p, Path::new("")).unwrap();
+    assert!(q.states[0].set.is_empty());
+    let b = lensbench_project::doc_ops::find_block(&q.blocks, "B").unwrap();
+    assert_eq!(serde_json::to_value(b).unwrap()["off"], "air");
+    assert!(!q.states[1].set["B"].contains_key("off"));
+}
+
 /// 型を通した書き方（既定の値を書かない、数は小数）
 fn norm(v: Value) -> Value {
     let bs: Vec<lensbench_project::Block> = serde_json::from_value(v).unwrap();

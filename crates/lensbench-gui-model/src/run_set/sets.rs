@@ -2,7 +2,7 @@
 //! 種類ごとの計算に渡す JSON・回せない理由。設定を別々に持つ画面は借りて（[`SetsRef`]）、まとめて持つ画面は [`Sets`] で使う
 
 use lensbench_docedit::runs::RunKind;
-use lensbench_gui_base::i18n::tr;
+use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_project::ZoomSaved;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
@@ -12,7 +12,6 @@ use super::opt::OptSet;
 use super::swap::SwapSet;
 use super::thermal::ThermalSet;
 use super::tol::TolSet;
-use super::var_names;
 use super::zoom::{self, Cand};
 
 /// この組に設定のある種類（解析の種類とスクリプトは入らない）
@@ -23,9 +22,6 @@ pub const KINDS: [RunKind; 5] = [
     RunKind::Zoom,
     RunKind::Thermal,
 ];
-
-/// 変数を文書のブロックの名前で持つ種類（[`SetMuts::block_vars`]）
-pub const BLOCK_KINDS: [RunKind; 2] = [RunKind::Optimize, RunKind::Zoom];
 
 /// 設定のファイルの種類の名前
 pub fn settings_label(k: RunKind) -> &'static str {
@@ -92,45 +88,6 @@ impl SetMuts<'_> {
             tol: self.tol,
             thermal: self.thermal,
         }
-    }
-
-    /// 種類 k の変数の名前のうち、文書のブロックの名前で持つ物（最適化・ズーム。結果を文書に当てる種類）
-    pub fn block_vars(&mut self, k: RunKind) -> Vec<&mut String> {
-        match k {
-            RunKind::Optimize => self.opt.vars.iter_mut().map(|v| &mut v.name).collect(),
-            RunKind::Zoom => self.zoom.vars.iter_mut().map(|v| &mut v.name).collect(),
-            _ => Vec::new(),
-        }
-    }
-
-    /// [`Self::block_vars`] のうち、面の番号で始まる名前（系が組めたら [`Self::to_blocks`] で直す物）
-    pub fn numbered(&mut self) -> Vec<String> {
-        let number = |n: &&mut String| n.trim_start().starts_with(|c: char| c.is_ascii_digit());
-        let mut all = Vec::new();
-        for k in BLOCK_KINDS {
-            all.extend(
-                self.block_vars(k)
-                    .into_iter()
-                    .filter(number)
-                    .map(|n| n.clone()),
-            );
-        }
-        all
-    }
-
-    /// [`Self::block_vars`] の面の番号の名前を、今の系 sys のブロックの名前に直す（面の並びが変わっても同じ所を指す）。
-    /// 直したか
-    pub fn to_blocks(&mut self, sys: &Sys) -> bool {
-        let mut done = false;
-        for k in BLOCK_KINDS {
-            for n in self.block_vars(k) {
-                if let Some(b) = var_names::to_block(sys, n) {
-                    done |= *n != b;
-                    *n = b;
-                }
-            }
-        }
-        done
     }
 
     /// 全部の種類を s にする
@@ -201,16 +158,31 @@ impl SetsRef<'_> {
         }
     }
 
-    /// 種類 k を回すのに足りない物（あれば理由。書いた字の誤りは [`SetsRef::params`] が返す）
-    pub fn lacks(&self, k: RunKind) -> Option<&'static str> {
+    /// 種類 k を回せない理由（足りない物、今の文書 sys に無い物を指す名前。書いた字の誤りは [`SetsRef::params`] が返す）
+    pub fn lacks(&self, k: RunKind, sys: &Sys) -> Option<String> {
         match k {
-            RunKind::Optimize if !self.opt.has_vars() => Some(tr(
-                "Add at least one variable (a name like 4.t in the Variables tab, or pick with […])",
-            )),
-            RunKind::Swap if !self.swap.has_slots() => Some(tr("Add at least one lens to swap")),
-            _ => None,
+            RunKind::Optimize if !self.opt.has_vars() => {
+                return Some(tr(
+                    "Add at least one variable (a name like 4.t in the Variables tab, or pick with […])",
+                ).into());
+            }
+            RunKind::Swap if !self.swap.has_slots() => {
+                return Some(tr("Add at least one lens to swap").into());
+            }
+            _ => {}
         }
+        let lost = self.to_sets().muts().lost(k, sys);
+        (!lost.is_empty()).then(|| gone_note(&[k], &lost))
     }
+}
+
+/// 種類 kinds の設定の名前 lost が、今の文書に無い物を指すことの知らせ
+pub fn gone_note(kinds: &[RunKind], lost: &[String]) -> String {
+    let kinds: Vec<&str> = kinds.iter().map(|k| tr(k.label())).collect();
+    trf(
+        "{}: the settings point at what is no longer in the system: {}",
+        &[&kinds.join(", "), &lost.join(", ")],
+    )
 }
 
 impl Sets {

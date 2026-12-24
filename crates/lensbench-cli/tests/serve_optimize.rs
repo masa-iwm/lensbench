@@ -124,6 +124,76 @@ fn optimize_serve() {
     );
 }
 
+/// 読み込んだ状態で光の向きが逆・空気が合わさっている変数も、apply でその状態の系に当たる。own は状態によらない
+#[test]
+fn apply_reaches_a_state_with_other_light_direction_and_merged_air() {
+    let lens = |id: &str, r: f64| {
+        json!({"type": "lens", "id": id, "source": {"surfaces": [
+            {"radius": r, "t": 3.0, "medium": {"n": 1.5, "v": 60}, "semi": 8}, {"radius": -r, "semi": 8}]}})
+    };
+    let air = |id: &str, t: f64| json!({"type": "air", "id": id, "t": t});
+    let doc = json!({
+        "format": "lensbench-project", "format_version": 2,
+        "wavelengths": [{"um": 0.55}], "aperture": {"type": "epd", "value": 4},
+        "fields": {"type": "angle", "points": [[0, 0]]},
+        "blocks": [{"type": "stop", "id": "S", "semi": 3}, air("G0", 1.0), lens("A", 60.0), air("G1", 20.0),
+            {"type": "mirror", "id": "M", "surface": {"semi": 15}, "fold": [45, 0]},
+            air("G2", 25.0), lens("C", 60.0), air("G3", 30.0)],
+        "states": [{"name": "full"}, {"name": "less", "set": {"M": {"on": false, "off": "air"}}}],
+    });
+    let dir = std::env::temp_dir().join(format!("lb-serve-apply-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("p.json");
+    std::fs::write(&file, doc.to_string()).unwrap();
+    let near = |a: &Value, b: f64| (a.as_f64().unwrap() - b).abs() < 1e-9 * (1.0 + b.abs());
+    let mut owns = Vec::new();
+    for state in ["full", "less"] {
+        let sv = Session::new();
+        load(&sv, file.to_str().unwrap(), Some(state));
+        let get = |n: &str| call(&sv, "get", json!({"param": n}))["value"].clone();
+        let sign = if state == "full" { -1.0 } else { 1.0 };
+        assert!(near(&get("C:0.c"), sign / 60.0), "{state}");
+        let r = call(
+            &sv,
+            "optimize",
+            json!({"vars": ["C:0.c", "G1.t"], "configs": ["full", "less"], "iters": 3, "apply": true}),
+        );
+        assert_eq!(r["applicable"], json!([true, true]), "{state}");
+        let own = [0, 1].map(|i| r["own"][i].as_f64().unwrap());
+        assert!((own[0] - 1.0 / 60.0).abs() > 1e-6, "{own:?}");
+        let rest = if state == "full" { 0.0 } else { 25.0 };
+        assert!(near(&get("C:0.c"), sign * own[0]), "{state}: {own:?}");
+        assert!(near(&get("G1.t"), own[1] + rest), "{state}: {own:?}");
+        owns.push(own);
+    }
+    assert_eq!(owns[0], owns[1]);
+    // 外して空気で残した玉の厚さ: 残した空気（ここでは G1 の間隔）は一緒に変わるが、玉の無い状態の系には書けない
+    let mut doc = doc;
+    doc["states"][1]["set"] = json!({"A": {"on": false, "off": "air"}});
+    std::fs::write(&file, doc.to_string()).unwrap();
+    for (state, there) in [("full", true), ("less", false)] {
+        let sv = Session::new();
+        load(&sv, file.to_str().unwrap(), Some(state));
+        // ミラーまで（面 1〜5）の間隔の和
+        let n = if state == "full" { 5 } else { 3 };
+        let sum = || {
+            let t = |j: usize| call(&sv, "get", json!({"param": format!("{j}.t")}));
+            (1..n).map(|j| t(j)["value"].as_f64().unwrap()).sum::<f64>()
+        };
+        let was = sum();
+        let r = call(
+            &sv,
+            "optimize",
+            json!({"vars": ["A:0.t=1:10"], "configs": ["full", "less"], "iters": 3, "apply": true}),
+        );
+        assert_eq!(r["applicable"], json!([there]), "{state}");
+        let step = r["own"][0].as_f64().unwrap() - 3.0;
+        assert!(step.abs() > 1e-6, "{r}");
+        assert!((sum() - was - step).abs() < 1e-9, "{state}: {was} {step}");
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 /// 最適化は始めたときの系で回し、その間も読む・変える要求を止めない。回している間に系が変われば結果を当てない
 #[test]
 fn optimize_does_not_block_and_skips_stale_apply() {

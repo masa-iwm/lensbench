@@ -121,6 +121,7 @@ fn state_vars_ui(ui: &mut Ui, p: &mut SwapSet, st: &mut sheet::SheetState, c: &C
         let names = p.state_names(&all);
         let mut vs = VarSheet {
             vars: &mut p.state_vars,
+            sys: &c.sys,
             names,
             lo0: "",
         };

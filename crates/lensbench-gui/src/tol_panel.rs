@@ -159,6 +159,7 @@ pub(crate) fn tables(ui: &mut Ui, p: &mut TolSet, st: &mut TolSheets, c: &Cands)
     if !p.tols.is_empty() {
         let mut ts = TolSheet {
             tols: &mut p.tols,
+            sys: &c.sys,
             names: names(&c.sys, Set::Any),
         };
         sheet::show(ui, "tol_tols", &mut st.tols, &mut ts);

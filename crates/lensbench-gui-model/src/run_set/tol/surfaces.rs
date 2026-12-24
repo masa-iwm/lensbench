@@ -6,6 +6,7 @@ use super::{TolRow, TolSet};
 use crate::lens_data::Row as SurfaceView;
 use crate::run_set::names::{self as pp, Set};
 use crate::run_set::opt::sheets::Cands;
+use crate::run_set::refs::{named, At};
 use lensbench_gui_base::i18n::n_;
 
 /// 種類: 表示名、面の値の名前、比か、± の初めの値
@@ -72,6 +73,20 @@ fn gap_surfaces(rows: &[SurfaceView]) -> Vec<usize> {
     out
 }
 
+/// 面 j の後の間隔が、名前の付く空気の戻りの光路か（往復する系。回すときに空気に名前が付き、往路の厚みと一緒に動くので、
+/// 別の公差にすると同じ間隔に 2 回足す）
+fn returning(c: &Cands, j: usize) -> bool {
+    let real = |j: &usize| c.rows.get(*j).is_some_and(|r| !r.is_cb());
+    let next = (j + 1..c.rows.len()).find(real);
+    let face = next.and_then(|b| c.rows[b].name.as_deref()?.strip_suffix(":back"));
+    let Some(out) = face.and_then(|f| c.rows.iter().position(|r| r.name.as_deref() == Some(f)))
+    else {
+        return false;
+    };
+    let end = (out + 1..c.rows.len()).find(real).unwrap_or(out + 1);
+    (out..end).any(|k| c.sys.airs.get(k).is_some_and(Option::is_some))
+}
+
 /// 種類 w の公差を足せる面の値の名前（物体面・像面・平面の曲率半径・ソルブやピックアップで決まる値・
 /// 座標ブレークの継ぎ目・もう表にあるものは除く）
 pub fn targets(w: &What, tols: &[TolRow], c: &Cands) -> Vec<String> {
@@ -86,9 +101,10 @@ pub fn targets(w: &What, tols: &[TolRow], c: &Cands) -> Vec<String> {
         let kinds = pp::surf_kinds(&c.sys, j, Set::Any);
         for k in w.keys {
             let n = format!("{j}.{k}");
+            let n = named(&c.sys, At::Param, &n).unwrap_or(n);
             let value = match *k {
                 "r" => row.r.is_finite() && row.r != 0.0,
-                "t" => row.t.is_finite() && gaps.contains(&j),
+                "t" => row.t.is_finite() && gaps.contains(&j) && !returning(c, j),
                 // 座標ブレークの偏心・チルトは部品の置き方なので、面の公差に足さない
                 _ => !row.is_cb() && !row.ignore,
             };

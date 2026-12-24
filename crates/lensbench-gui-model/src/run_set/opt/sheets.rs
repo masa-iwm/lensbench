@@ -2,6 +2,8 @@
 
 use super::{int_list, keys, pair, type_hint, KeyKind, TermRow, VarRow, TERM_TYPES};
 use crate::run_set::names as pp;
+use crate::run_set::refs::At;
+use crate::run_set::var_names::{face_no, point};
 use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_gui_base::sheet::{Cell, Sheet};
 
@@ -67,9 +69,12 @@ impl Sheet for VarSheet<'_> {
     fn cell(&self, row: usize, col: usize) -> Cell {
         let v = &self.vars[row];
         match col {
-            0 => Cell::list(v.name.clone(), self.names.clone(), true)
-                .hint("7.t")
-                .tip(pp::param_desc(&v.name)),
+            0 => {
+                let c = Cell::list(v.name.clone(), self.names.clone(), true)
+                    .hint("7.t")
+                    .tip(pp::param_desc(&v.name));
+                pp::flagged(c, self.sys, At::Param, &v.name)
+            }
             1 => var_value(
                 self.rows,
                 &crate::run_set::var_names::to_system(self.sys, &v.name)
@@ -137,6 +142,8 @@ pub fn par_cols() -> usize {
 /// P の列の見出しは今の行の種類の鍵の名前。fold なら P の列を畳んで要約の 1 列にする
 pub struct TermSheet<'a> {
     pub terms: &'a mut Vec<TermRow>,
+    /// 今の系（面のキーの候補と、今の番号）
+    pub sys: &'a pp::Sys,
     /// 足す行の種類
     pub new_ty: &'a str,
     pub npar: usize,
@@ -191,6 +198,25 @@ pub fn summary(t: &TermRow) -> String {
         })
         .collect::<Vec<_>>()
         .join(" · ")
+}
+
+/// 面のキー k の値 v のセル: 候補は面の名前（名前の無い面は番号）、説明は今の番号
+fn face_cell(sys: &pp::Sys, k: &str, v: String) -> Cell {
+    let items = (sys.surfs.iter().enumerate())
+        .map(|(j, s)| {
+            let d = match s.1.trim() {
+                "" => trf("Surface {}", &[&j]),
+                c => format!("{} · {c}", trf("Surface {}", &[&j])),
+            };
+            (point(sys, j).unwrap_or_else(|| j.to_string()), d)
+        })
+        .collect();
+    let tip = match face_no(sys, &v) {
+        Some(j) => format!("{k} · {}", trf("Surface {}", &[&j])),
+        None => k.to_string(),
+    };
+    let c = Cell::list(v.clone(), items, true).tip(tip);
+    pp::flagged(c, sys, At::Face, &v)
 }
 
 /// 鍵の値が書けるか（空は既定の値）
@@ -300,6 +326,7 @@ impl Sheet for TermSheet<'_> {
                 let c = match kind {
                     KeyKind::Num => Cell::num(v),
                     KeyKind::Int => Cell::int(v),
+                    KeyKind::Face => return face_cell(self.sys, k, v),
                     KeyKind::Bool => Cell::boolean(v == "true"),
                     KeyKind::Choice(o) => Cell::list(
                         v,

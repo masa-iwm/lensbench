@@ -400,6 +400,7 @@ impl Core {
                 // 待たせた後に編集した: 戻すのはその編集から。変えた後なので、やり直す段は無い（serve に送った後の編集は
                 // ここを通らず、送ったやり直しの返事に当て直す: 送ったものは取り消せない）
                 if back {
+                    self.d.name_undone = true;
                     self.step_local(true, n.min(later));
                     self.d.combo_hist.later = later.saturating_sub(n);
                 } else {
@@ -416,6 +417,7 @@ impl Core {
             };
             return;
         }
+        self.d.name_undone = true;
         self.step_layer(back, n);
     }
 
@@ -622,6 +624,7 @@ impl Core {
             return false;
         }
         self.d.combo_hist.adopt(&mut self.d.doc);
+        self.d.name_undone = true;
         true
     }
 }

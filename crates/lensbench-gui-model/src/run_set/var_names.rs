@@ -16,24 +16,31 @@ pub fn to_block(sys: &Sys, name: &str) -> Option<String> {
     }
     let shape = matches!(k, "c" | "r" | "k" | "t")
         || (k.starts_with('a') || k.starts_with('z')) && k[1..].parse::<u16>().is_ok();
-    let (id, i) = sys.faces.get(j)?.as_ref()?;
-    shape.then(|| format!("{id}:{i}.{k}"))
+    if let Some((id, i)) = sys.faces.get(j)?.as_ref().filter(|_| shape) {
+        return Some(format!("{id}:{i}.{k}"));
+    }
+    point(sys, j).filter(|_| j > 0).map(|p| format!("{p}.{k}"))
+}
+
+/// 面 j の名前（像面は `image`、物体面は動かないので番号のまま。どちらでもなく名前も無い面は None）
+pub fn point(sys: &Sys, j: usize) -> Option<String> {
+    let last = sys.points.len().checked_sub(1)?;
+    match j {
+        0 => None,
+        j if j == last => Some("image".into()),
+        j => sys.points.get(j)?.clone(),
+    }
 }
 
 /// ブロックの住所の名前（面・空気）を、今の系の面の番号の名前に（玉・群の動き・ほかの名前は None）
 pub fn to_system(sys: &Sys, name: &str) -> Option<String> {
     let (left, k) = name.trim().rsplit_once('.')?;
-    if let Some((id, i)) = left.rsplit_once(':') {
-        let i: usize = i.parse().ok()?;
-        let k = match k {
-            "radius" => "r",
-            "conic" => "k",
-            k => k,
-        };
-        let j = sys
-            .faces
-            .iter()
-            .position(|f| f.as_ref().is_some_and(|(x, n)| x == id && *n == i))?;
+    let k = match k {
+        "radius" => "r",
+        "conic" => "k",
+        k => k,
+    };
+    if let Some(j) = face_no(sys, left) {
         return Some(format!("{j}.{k}"));
     }
     if k != "t" {
@@ -41,6 +48,41 @@ pub fn to_system(sys: &Sys, name: &str) -> Option<String> {
     }
     let j = sys.airs.iter().position(|a| a.as_deref() == Some(left))?;
     Some(format!("{j}.t"))
+}
+
+/// 面の番号の名前 name（`7.c`）の値の、今の系での光の向きの符号（光の進む向きで書いた値に掛けると系の値になる。
+/// [`lensbench_core::System::light_sign`] と同じ決まり）
+pub fn light(sys: &Sys, name: &str) -> f64 {
+    let Some((Ok(j), k)) = (name.rsplit_once('.')).map(|(j, k)| (j.trim().parse::<usize>(), k))
+    else {
+        return 1.0;
+    };
+    let coef = |c| k.strip_prefix(c).is_some_and(|n| n.parse::<u16>().is_ok());
+    let before = match k {
+        "t" => j + 1,
+        "c" | "r" => j,
+        _ if coef('a') || coef('z') => j,
+        _ => return 1.0,
+    };
+    match sys.surfs.iter().take(before).filter(|s| s.2).count() % 2 {
+        0 => 1.0,
+        _ => -1.0,
+    }
+}
+
+/// 面の名前（`L1:0`・`L1:0:back`・`image` など）の、今の系の面の番号
+pub fn face_no(sys: &Sys, name: &str) -> Option<usize> {
+    let name = name.trim();
+    if name == "image" {
+        return sys.points.len().checked_sub(1);
+    }
+    let own = |(id, i): (&str, &str)| {
+        let i: usize = i.parse().ok()?;
+        let hit = |f: &Option<(String, usize)>| f.as_ref().is_some_and(|(x, n)| x == id && *n == i);
+        sys.faces.iter().position(hit)
+    };
+    let own = name.rsplit_once(':').and_then(own);
+    own.or_else(|| sys.points.iter().position(|p| p.as_deref() == Some(name)))
 }
 
 /// 玉・群の動きの名前の (id, 動きの位置)。位置は偏心 x・y、傾き x・y・z の 0〜4 と群の移動の 5

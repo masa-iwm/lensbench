@@ -48,6 +48,7 @@ fn comment_rows() {
         let mut terms = vec![q.clone()];
         let mut sh = TermSheet {
             terms: &mut terms,
+            sys: &Default::default(),
             new_ty: "",
             npar: par_cols(),
             vals: None,
@@ -97,6 +98,7 @@ fn var_and_term_sheets_round_trip() {
     for fold in [false, true] {
         lensbench_gui_base::sheet::round_trip_check(&TermSheet {
             terms: &mut terms,
+            sys: &Default::default(),
             new_ty: "",
             npar: par_cols(),
             vals: None,

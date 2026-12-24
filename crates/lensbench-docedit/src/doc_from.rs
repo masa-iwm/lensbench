@@ -353,7 +353,11 @@ pub(crate) fn move_state_off(v: &mut Value) {
         }
         b["off"] = mode;
         for st in v["states"].as_array_mut().into_iter().flatten() {
-            if let Some(x) = st["set"].get_mut(&id).and_then(Value::as_object_mut) {
+            if let Some(x) = st
+                .get_mut("set")
+                .and_then(|s| s.get_mut(&id))
+                .and_then(Value::as_object_mut)
+            {
                 x.remove("off");
             }
         }

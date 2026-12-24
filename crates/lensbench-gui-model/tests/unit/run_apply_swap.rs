@@ -25,7 +25,7 @@ fn set(part: &str, t: f64) -> SwapResult {
     serde_json::from_value(json!({
         "i": 0, "merit": 0.1, "stop": "", "iterations": 1,
         "lenses": [{"block": "L1", "vendor": "LB", "part": part, "reversed": false}],
-        "vars": [{"name": "d1.t", "param": "d1.t", "x": t}],
+        "vars": [{"name": "L1_air.t", "param": "L1_air.t", "x": t}],
     }))
     .unwrap()
 }
@@ -74,16 +74,16 @@ fn rows_are_added_from_the_system() {
     let left: Vec<&str> = s.free_slots(&c).iter().map(|b| b.0.as_str()).collect();
     assert_eq!(left, ["L2"]);
 
-    s.add_var("d1.t");
-    assert!(s.has_var("d1.t") && !s.has_var("d2.t"));
+    s.add_var("L1_air.t");
+    assert!(s.has_var("L1_air.t") && !s.has_var("L2_air.t"));
     s.add_project_start(&c);
     assert_eq!(
         serde_json::to_value(&s.starts[0]).unwrap(),
-        json!({"d1.t": 5.0})
+        json!({"L1_air.t": 5.0})
     );
     assert_eq!(s.stray_note(), None);
     s.vars.clear();
-    assert!(s.stray_note().unwrap().ends_with("d1.t"));
+    assert!(s.stray_note().unwrap().ends_with("L1_air.t"));
     s.clear_strays();
     assert_eq!(s.stray_note(), None);
     assert!(s.starts[0].is_empty());
@@ -92,8 +92,8 @@ fn rows_are_added_from_the_system() {
         name: n.into(),
         ..Default::default()
     };
-    let known = [("d1.t".to_string(), String::new())];
-    assert_eq!(unknown_note(&[row("d1.t"), row(" ")], &known), None);
+    let known = [("L1_air.t".to_string(), String::new())];
+    assert_eq!(unknown_note(&[row("L1_air.t"), row(" ")], &known), None);
     assert!(unknown_note(&[row("nope")], &known)
         .unwrap()
         .ends_with("nope"));

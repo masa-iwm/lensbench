@@ -153,8 +153,8 @@ impl Core {
 
     /// 種類 k を回せる設定（足りない・読めないものがあれば理由）
     pub(super) fn run_ready(&self, k: RunKind) -> Result<Value, String> {
-        if let Some(why) = self.d.p.sets().lacks(k) {
-            return Err(why.into());
+        if let Some(why) = self.d.p.sets().lacks(k, &self.param_sys()) {
+            return Err(why);
         }
         #[cfg(not(target_arch = "wasm32"))]
         if k == RunKind::Script {
@@ -389,6 +389,9 @@ impl Core {
                 }
                 // 構成の並び（問題の構成 i の状態。置き換えた材料を状態に当てる）
                 let cfgs = problem_states(&params);
+                if all_values(&r).is_empty() && result_glass_configs(&r, cfgs.len()).is_empty() {
+                    return self.refuse_run(id, tr("Does not apply to the open system's state"));
+                }
                 self.apply_optimized(&r, &cfgs)
             }
             RunResult::Swap(r) => {

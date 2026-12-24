@@ -140,6 +140,8 @@ pub(crate) fn var_at(configs: &mut [System], at: &[Place]) -> Result<Var> {
         });
     }
     plain.sort_unstable();
-    let var = Var::new(base.param).in_configs(plain);
+    let var = Var::new(base.param)
+        .in_configs(plain)
+        .owns(base.sign, base.rest.unwrap_or(0.0));
     Ok(links.into_iter().fold(var, Var::link))
 }

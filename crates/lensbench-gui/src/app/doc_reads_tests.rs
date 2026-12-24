@@ -108,12 +108,7 @@ fn docs() -> Vec<(String, ComboDoc)> {
                 let mut view = lensbench_docedit::gui_view::GuiView::default();
                 view.state.clone_from(&st);
                 let mut d = ComboDoc::default();
-                if d.put_mark(Doc {
-                    project: p.clone().into(),
-                    view,
-                })
-                .is_ok()
-                {
+                if d.put_mark(Doc::of(p.clone().into(), view)).is_ok() {
                     out.push((format!("{name} {tag} {st:?}"), d));
                 }
             }

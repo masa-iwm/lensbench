@@ -3,7 +3,7 @@
 use lensbench_design::swap::SwapResult;
 use lensbench_docedit::elem::{prelude::*, Block, ElemKind};
 use lensbench_gui_base::sheet::{copy_all, round_trip_check};
-use lensbench_gui_model::run_set::swap::doc::doc_project;
+use lensbench_gui_model::run_set::swap::doc::{doc_project, gap_names};
 use lensbench_gui_model::run_set::swap::sheets::{columns, SlotSheet, StartSheet, VarSheet};
 use lensbench_gui_model::run_set::swap::{insert_row_ops, SlotRow, Start, SwapSet, VarRow};
 use serde_json::{json, Value};
@@ -132,12 +132,21 @@ fn combo_ids_and_insert() {
         .filter(|b| b["type"] == "air")
         .map(|b| b["id"].as_str().unwrap())
         .collect();
-    assert_eq!(airs, ["d0", "d1", "d2"]);
+    assert_eq!(airs, ["d0", "PCX-100_air", "ACH-45_air"]);
+    let names = [("d1", "PCX-100_air"), ("d2", "ACH-45_air")];
+    let want = names.map(|(a, b)| (a.to_string(), b.to_string()));
+    assert_eq!(
+        gap_names(&c)
+            .into_iter()
+            .filter(|g| g.0 != "d0")
+            .collect::<Vec<_>>(),
+        want
+    );
     assert_eq!(cands.blocks.len(), 2);
-    assert_eq!(cands.gaps.last().unwrap().0, "d2");
+    assert_eq!(cands.gaps.last().unwrap().0, "ACH-45_air");
     let row = swap_row(json!({
         "lenses": [{"block": "ACH-45", "vendor": "LB", "part": "BCX-50", "reversed": true}],
-        "vars": [{"name": "d1.t", "param": "", "x": 7.5}, {"name": "d2.t", "param": "", "x": 40.0}],
+        "vars": [{"name": "PCX-100_air.t", "param": "", "x": 7.5}, {"name": "ACH-45_air.t", "param": "", "x": 40.0}],
     }));
     let d = put_row(&c, &row).unwrap();
     let (b, air) = elem_at(&d, 1);
@@ -182,7 +191,7 @@ fn combo_ids_and_insert() {
 
 #[test]
 fn combo_stop_element_counts() {
-    // 要素の絞りがあっても d1 は 1 つ目の要素の後、d3 は像面の前
+    // 要素の絞りがあっても 間隔は前の要素の名前で、最後は像面の前
     let ids = ["PCX-100", "S1", "ACH-45"];
     let c = elems_doc(&[
         (ids[0], cat("LB", "PCX-100")),
@@ -193,13 +202,17 @@ fn combo_stop_element_counts() {
     let bs = p["blocks"].as_array().unwrap();
     for k in 1..=3 {
         assert_eq!(bs[2 + 2 * k - 1]["type"], "air");
-        assert_eq!(bs[2 + 2 * k - 1]["id"], json!(format!("d{k}")));
+        assert_eq!(
+            bs[2 + 2 * k - 1]["id"],
+            json!(format!("{}_air", ids[k - 1]))
+        );
         assert_eq!(bs[2 + 2 * k - 2]["id"], json!(ids[k - 1]));
     }
     let last = cands.gaps.last().unwrap();
-    assert_eq!(last.0, "d3");
+    assert_eq!(last.0, "ACH-45_air");
     assert!(last.1.contains(ids[2]), "{}", last.1);
-    let row = swap_row(json!({"lenses": [], "vars": [{"name": "d2.t", "param": "", "x": 4.0}]}));
+    let row =
+        swap_row(json!({"lenses": [], "vars": [{"name": "S1_air.t", "param": "", "x": 4.0}]}));
     let d = put_row(&c, &row).unwrap();
     assert_eq!(elem_at(&d, 1).1, Some(4.0));
 }
@@ -234,6 +247,7 @@ fn swap_var_sheet_round_trip() {
     }];
     lensbench_gui_base::sheet::round_trip_check(&VarSheet {
         vars: &mut vars,
+        sys: &Default::default(),
         names: Vec::new(),
         lo0: "0",
     })

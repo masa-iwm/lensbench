@@ -6,21 +6,21 @@ examples/projects/P10_catalog_four.json valued Some("Config 1") airs: af20864abf
 examples/projects/P10_catalog_four.json valued Some("Config 1") moves: 6a31f94922f1008a
 examples/projects/P10_catalog_four.json valued Some("Config 2") airs: af20864abfb6461f
 examples/projects/P10_catalog_four.json valued Some("Config 2") moves: 6a31f94922f1008a
-examples/projects/P11_flat_double_pass.json plain None airs: ee700aee473bb32f
+examples/projects/P11_flat_double_pass.json plain None airs: 665eaa8968aeb7b9
 examples/projects/P11_flat_double_pass.json plain None moves: 575eae700afbcd47
-examples/projects/P11_flat_double_pass.json valued None airs: ee700aee473bb32f
+examples/projects/P11_flat_double_pass.json valued None airs: 665eaa8968aeb7b9
 examples/projects/P11_flat_double_pass.json valued None moves: f746fd357c1c41f5
-examples/projects/P11_flat_double_pass.json valued Some("Config 1") airs: ee700aee473bb32f
+examples/projects/P11_flat_double_pass.json valued Some("Config 1") airs: 665eaa8968aeb7b9
 examples/projects/P11_flat_double_pass.json valued Some("Config 1") moves: f746fd357c1c41f5
-examples/projects/P11_flat_double_pass.json valued Some("Config 2") airs: ee700aee473bb32f
+examples/projects/P11_flat_double_pass.json valued Some("Config 2") airs: 665eaa8968aeb7b9
 examples/projects/P11_flat_double_pass.json valued Some("Config 2") moves: f746fd357c1c41f5
-examples/projects/P12_tilted_flat_double_pass.json plain None airs: ee700aee473bb32f
+examples/projects/P12_tilted_flat_double_pass.json plain None airs: 665eaa8968aeb7b9
 examples/projects/P12_tilted_flat_double_pass.json plain None moves: 575eae700afbcd47
-examples/projects/P12_tilted_flat_double_pass.json valued None airs: ee700aee473bb32f
+examples/projects/P12_tilted_flat_double_pass.json valued None airs: 665eaa8968aeb7b9
 examples/projects/P12_tilted_flat_double_pass.json valued None moves: f746fd357c1c41f5
-examples/projects/P12_tilted_flat_double_pass.json valued Some("Config 1") airs: ee700aee473bb32f
+examples/projects/P12_tilted_flat_double_pass.json valued Some("Config 1") airs: 665eaa8968aeb7b9
 examples/projects/P12_tilted_flat_double_pass.json valued Some("Config 1") moves: f746fd357c1c41f5
-examples/projects/P12_tilted_flat_double_pass.json valued Some("Config 2") airs: ee700aee473bb32f
+examples/projects/P12_tilted_flat_double_pass.json valued Some("Config 2") airs: 665eaa8968aeb7b9
 examples/projects/P12_tilted_flat_double_pass.json valued Some("Config 2") moves: f746fd357c1c41f5
 examples/projects/P13_spherical_fold.json plain None airs: 8f10e9ae6516a0e2
 examples/projects/P13_spherical_fold.json plain None moves: 0fae154d221383bc
@@ -30,25 +30,25 @@ examples/projects/P13_spherical_fold.json valued Some("Config 1") airs: 8f10e9ae
 examples/projects/P13_spherical_fold.json valued Some("Config 1") moves: 0fae154d221383bc
 examples/projects/P13_spherical_fold.json valued Some("Config 2") airs: 8f10e9ae6516a0e2
 examples/projects/P13_spherical_fold.json valued Some("Config 2") moves: 0fae154d221383bc
-examples/projects/P14_tilted_spherical_double_pass.json plain None airs: 5b3a5e20605ba19c
+examples/projects/P14_tilted_spherical_double_pass.json plain None airs: 2d2b4b48ee984fa6
 examples/projects/P14_tilted_spherical_double_pass.json plain None moves: bde3900c31be31f4
-examples/projects/P14_tilted_spherical_double_pass.json valued None airs: 5b3a5e20605ba19c
+examples/projects/P14_tilted_spherical_double_pass.json valued None airs: 2d2b4b48ee984fa6
 examples/projects/P14_tilted_spherical_double_pass.json valued None moves: f746fd357c1c41f5
-examples/projects/P14_tilted_spherical_double_pass.json valued Some("Config 1") airs: 5b3a5e20605ba19c
+examples/projects/P14_tilted_spherical_double_pass.json valued Some("Config 1") airs: 2d2b4b48ee984fa6
 examples/projects/P14_tilted_spherical_double_pass.json valued Some("Config 1") moves: f746fd357c1c41f5
-examples/projects/P14_tilted_spherical_double_pass.json valued Some("Config 2") airs: 5b3a5e20605ba19c
+examples/projects/P14_tilted_spherical_double_pass.json valued Some("Config 2") airs: 2d2b4b48ee984fa6
 examples/projects/P14_tilted_spherical_double_pass.json valued Some("Config 2") moves: f746fd357c1c41f5
-examples/projects/P16_twyman_green.json plain None airs: d04fd973cfb41fa6
+examples/projects/P16_twyman_green.json plain None airs: a84a8ebf502a8487
 examples/projects/P16_twyman_green.json plain None moves: 9f948fe9e8bd5b2f
-examples/projects/P16_twyman_green.json plain Some("test arm") airs: d04fd973cfb41fa6
+examples/projects/P16_twyman_green.json plain Some("test arm") airs: a84a8ebf502a8487
 examples/projects/P16_twyman_green.json plain Some("test arm") moves: 9f948fe9e8bd5b2f
-examples/projects/P16_twyman_green.json plain Some("reference arm") airs: 3f9e5f49ba59f0fd
+examples/projects/P16_twyman_green.json plain Some("reference arm") airs: 606360d6b3fc4e91
 examples/projects/P16_twyman_green.json plain Some("reference arm") moves: 9f948fe9e8bd5b2f
-examples/projects/P16_twyman_green.json valued None airs: d04fd973cfb41fa6
+examples/projects/P16_twyman_green.json valued None airs: a84a8ebf502a8487
 examples/projects/P16_twyman_green.json valued None moves: 9d567d9b1b810262
-examples/projects/P16_twyman_green.json valued Some("test arm") airs: d04fd973cfb41fa6
+examples/projects/P16_twyman_green.json valued Some("test arm") airs: a84a8ebf502a8487
 examples/projects/P16_twyman_green.json valued Some("test arm") moves: 9d567d9b1b810262
-examples/projects/P16_twyman_green.json valued Some("reference arm") airs: 3f9e5f49ba59f0fd
+examples/projects/P16_twyman_green.json valued Some("reference arm") airs: 606360d6b3fc4e91
 examples/projects/P16_twyman_green.json valued Some("reference arm") moves: 9d567d9b1b810262
 examples/projects/P17_zoom_three_groups.json plain None airs: 3ce3e9c16b6d946e
 examples/projects/P17_zoom_three_groups.json plain None moves: abe60710572d79ae
@@ -90,21 +90,21 @@ examples/projects/P1_tilted.json valued Some("Config 1") airs: ac5bbd8cc92a88c7
 examples/projects/P1_tilted.json valued Some("Config 1") moves: 3ad96084c33a55a5
 examples/projects/P1_tilted.json valued Some("Config 2") airs: ac5bbd8cc92a88c7
 examples/projects/P1_tilted.json valued Some("Config 2") moves: 3ad96084c33a55a5
-examples/projects/P20_mach_zehnder.json plain None airs: e09b39345bae0df2
+examples/projects/P20_mach_zehnder.json plain None airs: d362bc7511356479
 examples/projects/P20_mach_zehnder.json plain None moves: 350cc2cab9e8c6aa
-examples/projects/P20_mach_zehnder.json valued None airs: e09b39345bae0df2
+examples/projects/P20_mach_zehnder.json valued None airs: d362bc7511356479
 examples/projects/P20_mach_zehnder.json valued None moves: 048ead8ce1af74ce
-examples/projects/P20_mach_zehnder.json valued Some("Config 1") airs: e09b39345bae0df2
+examples/projects/P20_mach_zehnder.json valued Some("Config 1") airs: d362bc7511356479
 examples/projects/P20_mach_zehnder.json valued Some("Config 1") moves: 048ead8ce1af74ce
-examples/projects/P20_mach_zehnder.json valued Some("Config 2") airs: e09b39345bae0df2
+examples/projects/P20_mach_zehnder.json valued Some("Config 2") airs: d362bc7511356479
 examples/projects/P20_mach_zehnder.json valued Some("Config 2") moves: 048ead8ce1af74ce
-examples/projects/P21_dispersion_balance.json plain None airs: 1e321740abc9bb30
+examples/projects/P21_dispersion_balance.json plain None airs: c02f922bd13eadbb
 examples/projects/P21_dispersion_balance.json plain None moves: efc40fa464966f57
-examples/projects/P21_dispersion_balance.json valued None airs: 1e321740abc9bb30
+examples/projects/P21_dispersion_balance.json valued None airs: c02f922bd13eadbb
 examples/projects/P21_dispersion_balance.json valued None moves: 1dbde1d4e7be39a3
-examples/projects/P21_dispersion_balance.json valued Some("Config 1") airs: 1e321740abc9bb30
+examples/projects/P21_dispersion_balance.json valued Some("Config 1") airs: c02f922bd13eadbb
 examples/projects/P21_dispersion_balance.json valued Some("Config 1") moves: 1dbde1d4e7be39a3
-examples/projects/P21_dispersion_balance.json valued Some("Config 2") airs: 1e321740abc9bb30
+examples/projects/P21_dispersion_balance.json valued Some("Config 2") airs: c02f922bd13eadbb
 examples/projects/P21_dispersion_balance.json valued Some("Config 2") moves: 1dbde1d4e7be39a3
 examples/projects/P22_swap_ideal_pair.json plain None airs: 0f87d4cbbccc57ca
 examples/projects/P22_swap_ideal_pair.json plain None moves: cbb5b1b8f5871bf3
@@ -150,17 +150,17 @@ examples/projects/P25_delay_line.json valued Some("home") airs: 83fbbf023b79a0b2
 examples/projects/P25_delay_line.json valued Some("home") moves: 6dfbe7643f45cfb4
 examples/projects/P25_delay_line.json valued Some("far") airs: 83fbbf023b79a0b2
 examples/projects/P25_delay_line.json valued Some("far") moves: 6dfbe7643f45cfb4
-examples/projects/P26_arm_stops.json plain None airs: 4e849d7e3c1b9fe5
+examples/projects/P26_arm_stops.json plain None airs: 17be70fb4d6996ae
 examples/projects/P26_arm_stops.json plain None moves: 1a90df0a8e233c32
-examples/projects/P26_arm_stops.json plain Some("test arm") airs: 4e849d7e3c1b9fe5
+examples/projects/P26_arm_stops.json plain Some("test arm") airs: 17be70fb4d6996ae
 examples/projects/P26_arm_stops.json plain Some("test arm") moves: 1a90df0a8e233c32
-examples/projects/P26_arm_stops.json plain Some("reference arm") airs: 0b72fb7df3023069
+examples/projects/P26_arm_stops.json plain Some("reference arm") airs: 0d07f10fc9172a0d
 examples/projects/P26_arm_stops.json plain Some("reference arm") moves: 1a90df0a8e233c32
-examples/projects/P26_arm_stops.json valued None airs: 4e849d7e3c1b9fe5
+examples/projects/P26_arm_stops.json valued None airs: 17be70fb4d6996ae
 examples/projects/P26_arm_stops.json valued None moves: b28d26fb4deed2e9
-examples/projects/P26_arm_stops.json valued Some("test arm") airs: 4e849d7e3c1b9fe5
+examples/projects/P26_arm_stops.json valued Some("test arm") airs: 17be70fb4d6996ae
 examples/projects/P26_arm_stops.json valued Some("test arm") moves: b28d26fb4deed2e9
-examples/projects/P26_arm_stops.json valued Some("reference arm") airs: 0b72fb7df3023069
+examples/projects/P26_arm_stops.json valued Some("reference arm") airs: 0d07f10fc9172a0d
 examples/projects/P26_arm_stops.json valued Some("reference arm") moves: b28d26fb4deed2e9
 examples/projects/P27_power_budget.json plain None airs: 0cb4438eda60a3c2
 examples/projects/P27_power_budget.json plain None moves: e1758ffb06d1d574
@@ -186,13 +186,13 @@ examples/projects/P3_fold.json valued Some("Config 1") airs: e09dfcb71084b5e7
 examples/projects/P3_fold.json valued Some("Config 1") moves: 243a8bf0e512d6e7
 examples/projects/P3_fold.json valued Some("Config 2") airs: e09dfcb71084b5e7
 examples/projects/P3_fold.json valued Some("Config 2") moves: 243a8bf0e512d6e7
-examples/projects/P4_double_pass.json plain None airs: 7b9da1d76b545eaf
+examples/projects/P4_double_pass.json plain None airs: e67e1a6ed8b4fb39
 examples/projects/P4_double_pass.json plain None moves: 243a8bf0e512d6e7
-examples/projects/P4_double_pass.json valued None airs: 7b9da1d76b545eaf
+examples/projects/P4_double_pass.json valued None airs: e67e1a6ed8b4fb39
 examples/projects/P4_double_pass.json valued None moves: f746fd357c1c41f5
-examples/projects/P4_double_pass.json valued Some("Config 1") airs: 7b9da1d76b545eaf
+examples/projects/P4_double_pass.json valued Some("Config 1") airs: e67e1a6ed8b4fb39
 examples/projects/P4_double_pass.json valued Some("Config 1") moves: f746fd357c1c41f5
-examples/projects/P4_double_pass.json valued Some("Config 2") airs: 7b9da1d76b545eaf
+examples/projects/P4_double_pass.json valued Some("Config 2") airs: e67e1a6ed8b4fb39
 examples/projects/P4_double_pass.json valued Some("Config 2") moves: f746fd357c1c41f5
 examples/projects/P5_triplet_blocks.json plain None airs: bc295bc785593539
 examples/projects/P5_triplet_blocks.json plain None moves: 89d3dfc2127a1847
@@ -266,11 +266,11 @@ crates/lensbench-docedit/tests/data/doc_edit/syn2.json valued None airs: e7370b8
 crates/lensbench-docedit/tests/data/doc_edit/syn2.json valued None moves: 789025b8066621cc
 crates/lensbench-docedit/tests/data/doc_edit/syn2.json valued Some("far") airs: e7370b8c642fc3bc
 crates/lensbench-docedit/tests/data/doc_edit/syn2.json valued Some("far") moves: 789025b8066621cc
-crates/lensbench-docedit/tests/data/doc_edit/syn3.json plain None airs: 7d9c1ce024e4592a
+crates/lensbench-docedit/tests/data/doc_edit/syn3.json plain None airs: 9b142161b335ab2d
 crates/lensbench-docedit/tests/data/doc_edit/syn3.json plain None moves: 01e03f7dd33e1dc7
-crates/lensbench-docedit/tests/data/doc_edit/syn3.json plain Some("x") airs: 7d9c1ce024e4592a
+crates/lensbench-docedit/tests/data/doc_edit/syn3.json plain Some("x") airs: 9b142161b335ab2d
 crates/lensbench-docedit/tests/data/doc_edit/syn3.json plain Some("x") moves: 01e03f7dd33e1dc7
-crates/lensbench-docedit/tests/data/doc_edit/syn3.json valued None airs: 7d9c1ce024e4592a
+crates/lensbench-docedit/tests/data/doc_edit/syn3.json valued None airs: 9b142161b335ab2d
 crates/lensbench-docedit/tests/data/doc_edit/syn3.json valued None moves: 4e888021fd4ff600
-crates/lensbench-docedit/tests/data/doc_edit/syn3.json valued Some("x") airs: 7d9c1ce024e4592a
+crates/lensbench-docedit/tests/data/doc_edit/syn3.json valued Some("x") airs: 9b142161b335ab2d
 crates/lensbench-docedit/tests/data/doc_edit/syn3.json valued Some("x") moves: 4e888021fd4ff600

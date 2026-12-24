@@ -325,7 +325,7 @@ fn serve_gui_opens_the_served_file_with_a_missing_lens_folder() {
     lensbench_engine::global().set_gui(None);
 }
 
-/// 文書で要素の id を変える・面を足す・消すと、パネルの変数の名前が付いて来る（無くなった面の変数は外れる）
+/// 文書で要素の id を変える・面を足す・消すと、パネルの変数の名前が付いて来る（無くなった面の変数は、印を付けて残す）
 #[test]
 fn panel_variables_follow_renamed_blocks_and_renumbered_faces() {
     use lensbench_project::doc_ops::DocOp;
@@ -378,9 +378,9 @@ fn panel_variables_follow_renamed_blocks_and_renumbered_faces() {
         h.state_mut().c.apply_doc_ops(&ops).unwrap();
     }
     settle(&mut h);
-    assert_eq!(names(&h), ["M:0.c"]);
+    assert_eq!(names(&h), ["M:0?.c", "M:0.c"]);
     assert!(
-        h.state().c.d.status.text.contains("M:0.c"),
+        h.state().c.d.status.text.contains("M:0?.c"),
         "{}",
         h.state().c.d.status.text
     );
@@ -429,7 +429,7 @@ fn panel_variables_follow_undo_of_face_removal() {
     let p0 = h.state_mut().c.d.doc.project();
     faces(&mut h, 0, true);
     let p1 = h.state_mut().c.d.doc.project();
-    assert_eq!(names(&h), [format!("{id}:0.c")]);
+    assert_eq!(names(&h), [format!("{id}:0?.c"), format!("{id}:0.c")]);
     h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
     settle(&mut h);
     assert_eq!(h.state_mut().c.d.doc.project(), p0, "undo");
@@ -437,7 +437,7 @@ fn panel_variables_follow_undo_of_face_removal() {
     h.key_press_modifiers(Modifiers::COMMAND, Key::Y);
     settle(&mut h);
     assert_eq!(h.state_mut().c.d.doc.project(), p1, "redo");
-    assert_eq!(names(&h), [format!("{id}:0.c")]);
+    assert_eq!(names(&h), [format!("{id}:0?.c"), format!("{id}:0.c")]);
     // 戻した後にパネルを書き換えたら、段に合わせて上書きしない
     h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
     settle(&mut h);

@@ -4,6 +4,7 @@ use serde_json::{json, Value};
 
 use super::{dist_label, TolRow, DISTS};
 use crate::run_set::names as pp;
+use crate::run_set::refs::At;
 use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_gui_base::sheet::{Cell, Sheet};
 
@@ -126,6 +127,7 @@ impl TolRow {
 /// 個別の公差の表
 pub struct TolSheet<'a> {
     pub tols: &'a mut Vec<TolRow>,
+    pub sys: &'a pp::Sys,
     pub names: Vec<(String, String)>,
 }
 
@@ -155,13 +157,16 @@ impl Sheet for TolSheet<'_> {
     fn cell(&self, row: usize, col: usize) -> Cell {
         let t = &self.tols[row];
         match col {
-            0 => Cell::list(t.param.clone(), self.names.clone(), true)
-                .hint("3.t")
-                .tip(if names(&t.param).len() > 1 {
-                    tr("Parameters (comma-separated) get the same error").to_string()
-                } else {
-                    pp::param_desc(&t.param)
-                }),
+            0 => {
+                let c = Cell::list(t.param.clone(), self.names.clone(), true)
+                    .hint("3.t")
+                    .tip(if names(&t.param).len() > 1 {
+                        tr("Parameters (comma-separated) get the same error").to_string()
+                    } else {
+                        pp::param_desc(&t.param)
+                    });
+                pp::flagged(c, self.sys, At::Param, &t.param)
+            }
             1 => Cell::num(t.pm.clone()).tip(tr("± (or Min and Max)")),
             2 => Cell::num(t.lo.clone())
                 .hint("—")

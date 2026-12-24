@@ -31,16 +31,31 @@ pub fn content(d: &Doc, design: &Value, mut board: Board, dir: Option<&Path>) ->
     v
 }
 
-/// `design` の最適化・ズームの変数が、文書に無い「要素の id_air」を指していれば、その空気に名前を付けた文書（画面は回すまで
+/// x の中の文字と、表の鍵（差し替え探索の出発点の変数の名前）
+fn strings<'a>(x: &'a Value, out: &mut Vec<&'a str>) {
+    match x {
+        Value::String(s) => out.push(s),
+        Value::Array(a) => a.iter().for_each(|y| strings(y, out)),
+        Value::Object(o) => {
+            for (k, y) in o {
+                out.push(k);
+                strings(y, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// `design` の実行の設定（最適化・ズーム・公差・差し替え）の名前が、文書に無い「要素の id_air」を指していれば、その空気に名前を付けた文書（画面は回すまで
 /// 文書に名前を付けない。付けずに書くと、ほかの道具が変数を読めない）
 fn with_named_airs(d: &Doc, design: &Value) -> Option<Doc> {
-    let vars = ["optimize", "zoom"].map(|k| design[k]["vars"].as_array());
-    let names = (vars.into_iter().flatten().flatten()).filter_map(|v| {
-        v.as_str()
-            .or_else(|| v["name"].as_str())?
-            .trim()
-            .strip_suffix(".t")
-    });
+    let mut texts = Vec::new();
+    for k in ["optimize", "zoom", "tolerance", "swap"] {
+        strings(&design[k], &mut texts);
+    }
+    // 範囲つきの変数（`L1_air.t=0:10`）と、カンマ区切りの並びも
+    let names = (texts.iter().flat_map(|s| s.split(',')))
+        .filter_map(|s| s.split('=').next()?.trim().strip_suffix(".t"));
     let mut wanted: Vec<_> = names.filter(|n| n.contains("_air")).collect();
     if wanted.is_empty() {
         return None;

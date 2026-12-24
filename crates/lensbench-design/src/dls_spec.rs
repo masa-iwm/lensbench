@@ -955,6 +955,29 @@ impl OptimizeParams {
             .collect()
     }
 
+    /// 変数の値 x の、名前（[`Self::var_names`]）の指す物だけの値: 光の進む向きで書いた面の形・厚さで、同じ面の厚さに
+    /// 入っているほかの間隔・群の移動の分を除く。構成によらず、プロジェクトのその項目に書ける
+    pub fn own_values(&self, p: &Problem, x: &[f64]) -> Vec<f64> {
+        let by_number = |q: usize| {
+            let d = self
+                .vars
+                .get(q)
+                .and_then(|s| s.resolve(p.configs.len()).ok());
+            d.is_some_and(|d| numbered(&d.name))
+        };
+        (p.vars.iter().zip(x).enumerate())
+            .map(|(q, (v, &x))| {
+                if !by_number(q) {
+                    return v.own_value(x);
+                }
+                let c = v.configs.as_ref().and_then(|c| c.first().copied());
+                let s = &p.configs[c.unwrap_or(0).min(p.configs.len() - 1)];
+                let rest = s.param_rest(&s.param_name(v.param)).unwrap_or(0.0);
+                s.light_sign(v.param) * x - rest
+            })
+            .collect()
+    }
+
     /// 問題を作る（変数・既定の評価関数・terms の項・ヤコビアン）。返す数は既定の評価関数の項の数
     /// （terms の項はその後ろ）。呼び手は返した後に項を足してから [`Problem::check`] する
     pub fn problem(&self, systems: Vec<System>) -> Result<(Problem, usize)> {

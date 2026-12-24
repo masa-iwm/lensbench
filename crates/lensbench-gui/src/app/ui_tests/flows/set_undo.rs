@@ -591,7 +591,7 @@ fn flow_numbered_variables_follow_the_lens_with_the_table_closed() {
             );
             let name = |d: &Drive| {
                 let mut s = d.app().c.d.p.sets().to_sets();
-                s.muts().block_vars(k)[0].clone()
+                first_name(&mut s, k)
             };
             let set = match k {
                 RunKind::Zoom => {
@@ -757,4 +757,246 @@ fn flow_run_a_numbered_air_of_an_opened_project() {
         d.settle_rest();
     }
     assert!(!named(&d));
+}
+
+/// 設定 s の種類 k の、最初の名前
+fn first_name(s: &mut lensbench_gui_model::run_set::sets::Sets, k: RunKind) -> String {
+    let mut out = None;
+    s.muts().refs(k, &mut |_, n| {
+        out.get_or_insert_with(|| n.to_string());
+        None
+    });
+    out.unwrap()
+}
+
+/// 種類 k の設定の、面・要素を指す名前の全部
+fn all_names(d: &Drive, k: RunKind) -> Vec<String> {
+    let mut out = Vec::new();
+    d.app().c.d.p.sets().to_sets().muts().refs(k, &mut |_, n| {
+        out.push(n.to_string());
+        None
+    });
+    out
+}
+
+/// 面の番号で書いた設定（変数・項・公差の対象とコンペンセータ・差し替えの変数・ガラスを変える面）は、玉を並べ替える・足す・
+/// 裏返す・名前を変えても同じ玉の面を指す。玉を消すと、別の面に付け替えずに知らせて回さない。元に戻すと元の設定に戻り、
+/// やり直すとまた断る
+#[test]
+fn flow_settings_stay_on_their_surfaces_through_every_change() {
+    let kinds = [RunKind::Optimize, RunKind::Swap, RunKind::Tolerance];
+    let mut d = Drive::quiet("settings follow the surfaces", open(P5));
+    d.settle_rest();
+    let first = d.ids()[0].clone();
+    // 並びで変わる面（先頭の玉の後ろの面）
+    let at = |d: &Drive, id: &str| {
+        let sys = d.app().c.param_sys();
+        let mine = |f: &Option<(String, usize)>| f.as_ref().is_some_and(|f| f.0 == id && f.1 == 1);
+        sys.faces.iter().position(mine).unwrap()
+    };
+    let j = at(&d, &first);
+    let terms = json!([{"type": "surface", "surf": j, "q": "curv", "target": 0.0}]);
+    d.h.state_mut().c.set_panels(&json!({
+        "optimize": {"vars": [format!("{j}.c")], "terms": terms, "glass": {"surfaces": [j]}, "iters": 2},
+        "tolerance": {"tols": [{"param": format!("{j}.r"), "pm": 0.01, "relative": true}],
+            "compensators": [format!("{j}.c")], "terms": terms, "trials": 4},
+        "swap": {"vars": [format!("{j}.c")], "slots": [{"block": "L2", "filter": {"efl": [50.0, 100.0]}}], "terms": terms},
+    }));
+    d.settle_rest();
+    // 先頭の玉の名前が id のときの名前
+    let want = |id: &str| {
+        let f = format!("{id}:1");
+        let (c, r) = (format!("{f}.c"), format!("{f}.r"));
+        [
+            vec![c.clone(), f.clone(), f.clone()],
+            vec!["L2".into(), c.clone(), f.clone()],
+            vec![r, c, f],
+        ]
+    };
+    let now = |d: &Drive| kinds.map(|k| all_names(d, k));
+    let lacks = |d: &Drive, k| {
+        let c = &d.app().c;
+        c.d.p.sets().lacks(k, &c.param_sys())
+    };
+    let fine = |d: &Drive, id: &str, what: &str| {
+        assert_eq!(now(d), want(id), "{what}");
+        for k in kinds {
+            assert_eq!(lacks(d, k), None, "{what} {k:?}");
+        }
+    };
+    fine(&d, &first, "opened");
+    let edit = |d: &mut Drive, id: &str, f: &dyn Fn(usize) -> FigEdit| {
+        let k = d.ids().iter().position(|x| x == id).unwrap();
+        d.h.state_mut().c.apply_fig(FigAct::Edit(f(k)));
+        d.settle_rest();
+    };
+    swap_first(&mut d);
+    d.settle_rest();
+    assert_ne!(at(&d, &first), j);
+    fine(&d, &first, "moved");
+    let n = d.ids().len();
+    {
+        let k = d.ids().iter().position(|x| x == "L2").unwrap();
+        d.h.state_mut().c.duplicate_elem(k, "L2");
+        d.settle_rest();
+    }
+    assert_eq!(d.ids().len(), n + 1);
+    fine(&d, &first, "added");
+    edit(&mut d, &first, &FigEdit::Reverse);
+    fine(&d, &first, "reversed");
+    // 計算にも同じ面が渡り、最後まで回る
+    d.menu(&["Run", "Tolerance"]);
+    d.press_run();
+    d.settle_rest();
+    let run = d.run(RunKind::Tolerance);
+    assert_eq!(run.params["tols"][0]["param"], format!("{first}:1.r"));
+    assert!(
+        run.result.result.is_some(),
+        "{:?} {:?}",
+        run.state,
+        run.note
+    );
+    // 消すと、同じ番号に来た玉を指さず、知らせて断る
+    let gone = |d: &Drive, what: &str| {
+        assert!(!d.ids().contains(&first), "{what}");
+        for (k, names) in kinds.into_iter().zip(now(d)) {
+            assert!(
+                names.iter().any(|n| n.contains(&format!("{first}?:1"))),
+                "{what}: {names:?}"
+            );
+            assert!(
+                lacks(d, k).is_some_and(|w| w.contains("no longer in the system")),
+                "{what} {k:?}"
+            );
+        }
+        let said = &d.app().c.d.status.text;
+        assert!(
+            said.contains("the settings point at what is no longer in the system"),
+            "{what}: {said}"
+        );
+    };
+    edit(&mut d, &first, &FigEdit::Remove);
+    gone(&d, "removed");
+    command(&mut d, Key::Z);
+    d.settle_rest();
+    fine(&d, &first, "undone");
+    command(&mut d, Key::Y);
+    d.settle_rest();
+    gone(&d, "redone");
+    // 始めまで戻しても同じ面
+    for _ in 0..4 {
+        command(&mut d, Key::Z);
+        d.settle_rest();
+    }
+    assert_eq!((d.ids().len(), at(&d, &first)), (n, j));
+    fine(&d, &first, "back to the start");
+}
+
+/// 状態を並べた最適化の結果は、どの状態を開いて「システムに反映」しても、要素の同じ値になる: 折り返しのミラーを外して光の
+/// 向きが逆になった状態での玉の曲率半径と、玉を外して前後の空気が合わさった状態での空気の厚さと外した玉の厚み
+#[test]
+fn flow_apply_in_a_state_with_other_light_direction_or_merged_air() {
+    let lens = |id: &str, r: f64| {
+        json!({"type": "lens", "id": id, "source": {"surfaces": [
+            {"radius": r, "t": 3.0, "medium": {"n": 1.5, "v": 60}, "semi": 8}, {"radius": -r, "semi": 8}]}})
+    };
+    let air = |id: &str, t: f64| json!({"type": "air", "id": id, "t": t});
+    let doc = |mid: Value, states: Value| {
+        json!({
+            "format": "lensbench-project", "format_version": 2,
+            "wavelengths": [{"um": 0.55}], "aperture": {"type": "epd", "value": 4},
+            "fields": {"type": "angle", "points": [[0, 0]]},
+            "blocks": [{"type": "stop", "id": "S", "semi": 3}, air("G0", 1.0), lens("A", 60.0), air("G1", 20.0), mid,
+                air("G2", 25.0), lens("C", 60.0), air("G3", 30.0)],
+            "states": states,
+        })
+    };
+    let mirror = json!({"type": "mirror", "id": "M", "surface": {"semi": 15}, "fold": [45, 0]});
+    let without = |id: &str| json!([{"name": "full"}, {"name": "less", "set": {id: {"on": false, "off": "air"}}}]);
+    let cases = [
+        ("mirror", doc(mirror, without("M")), "C:0.c", "C"),
+        ("lens", doc(lens("B", 80.0), without("B")), "G1.t", "G1"),
+        ("lens2", doc(lens("B", 80.0), without("B")), "G2.t", "G2"),
+        ("kept", doc(lens("B", 80.0), without("B")), "B:0.t", "B"),
+    ];
+    for (what, project, var, id) in cases {
+        let path =
+            std::env::temp_dir().join(format!("lb-apply-{what}-{}.json", std::process::id()));
+        std::fs::write(&path, project.to_string()).unwrap();
+        // 開いた状態での、要素の値（曲率半径か厚さ）
+        let value = |d: &Drive, state: Option<&str>| {
+            let t = d.app().c.d.doc.truth_ref();
+            let t = state.map_or_else(|| t.clone(), |n| t.with_state(n).unwrap());
+            let b = lensbench_project::doc_ops::find_block(&t.blocks, id).unwrap();
+            let v = serde_json::to_value(b).unwrap();
+            let key = if var.ends_with(".c") { "radius" } else { "t" };
+            let edits = v["surface_edits"].as_array().into_iter().flatten();
+            let edit = edits
+                .filter(|e| e["surface"] == 0)
+                .find_map(|e| e["set"][key].as_f64());
+            let own = v["source"]["surfaces"][0][key].as_f64();
+            edit.or(v["t"].as_f64()).or(own).unwrap()
+        };
+        let mut got = Vec::new();
+        for (state, order) in [
+            ("full", ["full", "less"]),
+            ("less", ["full", "less"]),
+            ("less", ["less", "full"]),
+        ] {
+            let state = Some(state);
+            let mut d = Drive::quiet("apply in a state", open(path.to_str().unwrap()));
+            let mut set = json!({"optimize": {"vars": [var], "configs": order, "iters": 5}});
+            if var.ends_with(".t") {
+                // 玉のある構成での間隔（その空気だけの厚さ）を 15 にする
+                let full = 1 + order.iter().position(|n| *n == "full").unwrap();
+                set["optimize"]["terms"] =
+                    json!([{"type": "param", "name": var, "target": 15, "config": full}]);
+            }
+            d.h.state_mut().c.set_panels(&set);
+            d.settle_rest();
+            let show = |d: &mut Drive, n: Option<&str>| {
+                let c = &mut d.h.state_mut().c;
+                c.apply_fig(FigAct::State(n.map(str::to_string)));
+                d.settle_rest();
+            };
+            show(&mut d, state);
+            d.menu(&["Run", "Optimize"]);
+            d.press_run();
+            d.settle_rest();
+            let run = d.run(RunKind::Optimize);
+            assert!(
+                run.result.result.is_some(),
+                "{:?} {:?}",
+                run.state,
+                run.note
+            );
+            let (no, was) = (run.id, value(&d, state));
+            let act = crate::run_data::RunAct::Apply(no, None);
+            d.h.state_mut().c.msgs.push(Msg::Run(act));
+            d.settle_rest();
+            let now = value(&d, state);
+            if what == "kept" && state == Some("less") {
+                // 外した状態には玉が無い: 入れずに知らせる
+                let run = d.run(RunKind::Optimize);
+                assert_eq!(now, was);
+                assert_eq!(
+                    run.note.as_deref(),
+                    Some("Does not apply to the open system's state")
+                );
+                continue;
+            }
+            assert!(
+                (now - was).abs() > 1e-3,
+                "{what} {state:?}: {}",
+                d.app().c.d.status.text
+            );
+            got.push(now);
+        }
+        std::fs::remove_file(&path).unwrap();
+        let same = got.iter().all(|x| (x - got[0]).abs() < 1e-9 * got[0].abs());
+        assert!(same, "{what}: {got:?}");
+        if id != "C" {
+            assert!((got[0] - 15.0).abs() < 0.05, "{what}: {got:?}");
+        }
+    }
 }

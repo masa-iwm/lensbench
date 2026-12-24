@@ -19,6 +19,8 @@ pub use kinds::{merit_unit, type_hint};
 pub enum KeyKind {
     Num,
     Int,
+    /// 面: 番号か名前（`L1:0`・`image`）
+    Face,
     /// 視野: 番号か「hx, hy」
     Field,
     /// 「x, y」
@@ -357,6 +359,11 @@ fn int_list(s: &str) -> Result<Vec<u64>, String> {
         .collect()
 }
 
+/// 面の字（番号か名前）の JSON
+fn face_value(t: &str) -> Value {
+    t.parse::<u64>().map_or_else(|_| json!(t), |j| json!(j))
+}
+
 fn pair(t: &str) -> Option<Value> {
     let v: Vec<f64> = t
         .split(',')
@@ -408,6 +415,7 @@ pub fn term_json(t: &TermRow) -> Result<Value, String> {
                 Ok(i) => json!(i),
                 Err(_) => pair(v).ok_or_else(bad)?,
             },
+            KeyKind::Face => face_value(v),
             KeyKind::Pair => pair(v).ok_or_else(bad)?,
             KeyKind::Choice(_) | KeyKind::Text => json!(v),
             KeyKind::Bool => json!(v == "true"),

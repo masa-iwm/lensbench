@@ -92,6 +92,7 @@ fn vars_ui(
     if !p.vars.is_empty() {
         let mut vs = VarSheet {
             vars: &mut p.vars,
+            sys,
             names: names::names(sys, Set::Var { combo: false }),
         };
         sheet::show(ui, "zoom_vars", st, &mut vs);

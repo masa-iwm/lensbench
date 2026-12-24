@@ -1,5 +1,6 @@
 //! 差し替え探索に渡すプロジェクト（空気に id を付けた写し）と、文書から選べる玉・間隔・状態
 
+use crate::run_set::doc_vars::next_air_name;
 use lensbench_docedit::elem::ElemKind;
 use lensbench_gui_base::i18n::{tr, trf};
 use serde_json::Value;
@@ -15,7 +16,7 @@ pub struct Cands {
     pub states: Vec<String>,
     /// 名前の欄の補完の候補
     pub sys: std::rc::Rc<crate::run_set::names::Sys>,
-    /// 変数のプロジェクトの値（出発点の表の空のセルに薄く出す。間隔 `dk.t` の厚さ）
+    /// 変数のプロジェクトの値（出発点の表の空のセルに薄く出す。間隔 `L1_air.t` の厚さ）
     pub base: Vec<(String, f64)>,
 }
 
@@ -24,11 +25,45 @@ fn air_t(p: &Value, id: &str) -> Option<f64> {
     p["blocks"].as_array()?.iter().find(|b| b["id"] == id)?["t"].as_f64()
 }
 
-/// 文書の正 t の JSON の空気に id（d0・d1…）を付けたもの、玉の候補（最上位の並びのカタログの玉と理想レンズ）、
+/// 文書の正 t の JSON の最上位の並びの空気に id を付けたものと、間隔の (要素の番号, 名前)。id の無い空気は前の要素の名前から
+/// （`L1_air`。[`crate::run_set::doc_vars::air_names`] と同じ）。並びの順の `d1` は、並べ替えると別の間隔になるので付けない。
+/// 前の絞りの後の間隔だけは `d0`
+pub fn named_gaps(t: &lensbench_project::Project) -> (Value, Vec<(usize, String)>) {
+    let mut p = serde_json::to_value(t).unwrap_or_default();
+    let taken = lensbench_project::refs::ids(&p);
+    let mut prev = String::new();
+    for b in p["blocks"].as_array_mut().into_iter().flatten() {
+        let id = b["id"].as_str().unwrap_or_default().to_string();
+        if b["type"] == "air" && id.is_empty() && !prev.is_empty() {
+            b["id"] = next_air_name(&taken, &prev).into();
+        }
+        prev = if b["type"] == "air" {
+            String::new()
+        } else {
+            id
+        };
+    }
+    let gaps = lensbench_project::swap_gaps(&mut p);
+    (p, gaps)
+}
+
+/// 並びの順の間隔の名前（`d1`。CLI で書く形）と、同じ間隔の名前（[`named_gaps`]）
+pub fn gap_names(t: &lensbench_project::Project) -> Vec<(String, String)> {
+    let mut p = serde_json::to_value(t).unwrap_or_default();
+    let own = lensbench_project::refs::ids(&p);
+    let old = lensbench_project::swap_gaps(&mut p);
+    let new = named_gaps(t).1;
+    (old.into_iter())
+        .filter(|(_, id)| !own.contains(id))
+        .filter_map(|(k, id)| Some((id, new.iter().find(|x| x.0 == k)?.1.clone())))
+        .collect()
+}
+
+/// 文書の正 t の JSON の空気に id を付けたもの（[`named_gaps`]）、玉の候補（最上位の並びのカタログの玉と理想レンズ）、
 /// 間隔の候補、状態の名前
 pub fn doc_project(t: &lensbench_project::Project) -> (Value, Cands) {
     use lensbench_docedit::row_view;
-    let mut p = serde_json::to_value(t).unwrap_or_default();
+    let (p, gaps) = named_gaps(t);
     // 最上位の並び（BS の口の先でない）の経路の行
     let rows: Vec<_> = lensbench_project::rows::rows(t)
         .into_iter()
@@ -44,7 +79,7 @@ pub fn doc_project(t: &lensbench_project::Project) -> (Value, Cands) {
         ..Default::default()
     };
     let n = rows.len();
-    for (k, id) in lensbench_project::swap_gaps(&mut p) {
+    for (k, id) in gaps {
         if k > n {
             continue;
         }

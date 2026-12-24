@@ -30,8 +30,6 @@ pub struct ComboDoc {
     /// 当てた操作のうち、パネルの設定の変数の名前を付け替えるもの（id の変更・面の番号の付け替え）。
     /// 使う側が取り出してパネルに当てる
     pub renames: Vec<lensbench_project::doc_ops::DocOp>,
-    /// renames を積み始める前の正（パネルの名前の段の前の側）
-    pub renames_from: Option<lensbench_project::Project>,
 }
 
 impl Default for ComboDoc {
@@ -107,7 +105,6 @@ impl ComboDoc {
             census_at: Default::default(),
             ranges_at: Default::default(),
             renames: Vec::new(),
-            renames_from: None,
         }
     }
 
@@ -305,28 +302,10 @@ impl ComboDoc {
         ops: &[lensbench_project::doc_ops::DocOp],
         view: Option<&lensbench_docedit::gui_view::GuiView>,
     ) -> Result<(), String> {
-        use lensbench_project::doc_ops::DocOp;
-        let renames: Vec<DocOp> = ops
-            .iter()
-            .filter(|o| {
-                matches!(
-                    o,
-                    DocOp::RenameBlock { .. }
-                        | DocOp::RenumberSurfaces {
-                            coordbrk: false,
-                            ..
-                        }
-                )
-            })
-            .cloned()
-            .collect();
         self.sync();
-        let from = (!renames.is_empty() && self.renames_from.is_none()).then(|| self.truth());
-        self.set_doc(self.doc.apply_with(ops, view)?);
-        if from.is_some() {
-            self.renames_from = from;
-        }
-        self.renames.extend(renames);
+        let mut d = self.doc.apply_with(ops, view)?;
+        self.renames.append(&mut d.renames);
+        self.set_doc(d);
         Ok(())
     }
 

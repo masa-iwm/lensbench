@@ -35,6 +35,9 @@ pub struct Placed {
 pub struct Doc {
     pub project: Arc<Project>,
     pub view: GuiView,
+    /// 当てた操作のうち、要素・面の名前を付け替える物（当てた順）。文書の外の名前（実行の設定）を付いて行かせる側が
+    /// 読んで空にする。保存にも比べるのにも入らない
+    pub renames: Vec<DocOp>,
 }
 
 // 大きい文書を比べるのは、写しが別のときだけ
@@ -48,10 +51,16 @@ impl Doc {
     /// 文書と見え方（無い状態・光束を指していれば外す）
     pub fn new(project: Project, view: &GuiView) -> Result<Doc, String> {
         let (p, view) = view.apply_with(project, &[], false)?;
-        Ok(Doc {
-            project: Arc::new(p),
+        Ok(Doc::of(Arc::new(p), view))
+    }
+
+    /// 正と見え方から
+    pub fn of(project: Arc<Project>, view: GuiView) -> Doc {
+        Doc {
+            project,
             view,
-        })
+            renames: Vec::new(),
+        }
     }
 
     /// 要素が 1 つも無い
@@ -84,9 +93,15 @@ impl Doc {
             Some(v) => v.apply_with(p, ops, false)?,
             None => self.view.apply_with(p, ops, true)?,
         };
+        let renames = (ops.iter()).filter(|o| {
+            matches!(
+                o,
+                DocOp::RenameBlock { .. } | DocOp::RenumberSurfaces { .. }
+            )
+        });
         Ok(Doc {
-            project: Arc::new(p),
-            view,
+            renames: self.renames.iter().chain(renames).cloned().collect(),
+            ..Doc::of(Arc::new(p), view)
         })
     }
 
@@ -181,7 +196,7 @@ impl Doc {
     pub fn open(v: &Value, base: &Path, gui: Option<&Value>) -> Result<Doc, String> {
         let project = Arc::new(doc_open::open(v, base)?);
         let view = view_of(gui.or_else(|| v.get("gui")));
-        Ok(Doc { project, view })
+        Ok(Doc::of(project, view))
     }
 
     /// .zmx・システムファイルを要素に分けた文書。マルチコンフィグは構成ごとの状態を持ち、そのコメント行は見え方に
@@ -195,10 +210,7 @@ impl Doc {
             mc_comments,
             ..Default::default()
         };
-        Ok(Doc {
-            project: Arc::new(p),
-            view,
-        })
+        Ok(Doc::of(Arc::new(p), view))
     }
 
     /// 保存する形: 正と見え方（`gui.view`、空なら書かない）
@@ -215,10 +227,7 @@ impl Doc {
     pub fn of_file(v: &Value) -> Result<Doc, String> {
         let mut p = Project::from_json(&v.to_string()).map_err(|e| e.to_string())?;
         let view = view_of(p.gui.take().as_ref());
-        Ok(Doc {
-            project: Arc::new(p),
-            view,
-        })
+        Ok(Doc::of(Arc::new(p), view))
     }
 
     /// 保存する形 `v` の文書。読めなければ空の文書（作業の保存が壊れていても起動する）
@@ -247,10 +256,7 @@ impl Doc {
 impl Default for Doc {
     /// 空の文書（[`doc_open::empty`]、見え方は既定）
     fn default() -> Doc {
-        Doc {
-            project: Arc::new(doc_open::empty()),
-            view: GuiView::default(),
-        }
+        Doc::of(Arc::new(doc_open::empty()), GuiView::default())
     }
 }
 

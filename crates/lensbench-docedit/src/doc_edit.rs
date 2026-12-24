@@ -302,17 +302,24 @@ pub fn drop_override(p: &Project, id: &str, surface: usize, fields: &[&str]) -> 
     ed.ops()
 }
 
+/// 要素 id の後の空気（無ければ None）とその前のブロック。空気に id を付けられない要素（取り込みの中・往路を戻る鏡の後）なら
+/// None
+fn nameable_air<'x>(p: &'x Project, id: &str) -> Option<AirAfter<'x>> {
+    let b = find_block(&p.blocks, id).filter(|b| !nested(b))?;
+    let (air, at) = air_after(&p.blocks, id)?;
+    let end = matches!(b, Block::Mirror { back: true, .. } | Block::Join { .. });
+    (air.is_some() || !end).then_some((air, at))
+}
+
+/// 要素 id の後の空気に id を付けられるか（[`name_air_ops`] が操作を返すか）
+pub fn can_name_air(p: &Project, id: &str) -> bool {
+    nameable_air(p, id).is_some()
+}
+
 /// 要素 id の後の空気に id を付ける操作（付いていれば無し）と空気の id。名前は「要素の id_air」で、ほかの id と
 /// 重なれば `#2`… を付ける。空気が無ければ置く。操作にできなければ None
 pub fn name_air_ops(p: &Project, id: &str) -> Option<(Vec<DocOp>, String)> {
-    let b = find_block(&p.blocks, id)?;
-    if nested(b) {
-        return None;
-    }
-    let (air, at) = air_after(&p.blocks, id)?;
-    if air.is_none() && matches!(b, Block::Mirror { back: true, .. } | Block::Join { .. }) {
-        return None;
-    }
+    let (air, at) = nameable_air(p, id)?;
     if let Some(a) = air.filter(|a| !a.id().is_empty()) {
         return Some((Vec::new(), a.id().to_string()));
     }

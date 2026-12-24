@@ -3,8 +3,10 @@
 
 pub mod desc;
 pub mod doc_vars;
+pub mod follow;
 pub mod names;
 pub mod opt;
+pub mod refs;
 pub mod sets;
 pub mod swap;
 pub mod thermal;

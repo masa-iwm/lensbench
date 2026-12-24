@@ -4,7 +4,7 @@
 use super::*;
 use lensbench_gui_model::run_set::doc_vars::{doc_sys, motion_doc, settle_names, split_motions};
 use lensbench_gui_model::run_set::names::Sys;
-use lensbench_gui_model::run_set::sets::BLOCK_KINDS;
+use lensbench_gui_model::run_set::sets::KINDS;
 
 impl Core {
     pub(super) fn build_param_sys(&self) -> Sys {
@@ -14,9 +14,23 @@ impl Core {
             &self.d.doc.view(),
             &sys.ld_rows,
             sys.built(),
-            sys.ld_units.iter().map(|u| u.name.clone()).collect(),
+            &sys.ld_units,
             self.waves_um().len(),
         )
+    }
+
+    /// パラメータの名前 p を、組んだ系に頼める名前に: 候補に出す「要素の id_air」のうち、文書の空気にまだ付いていない名前は
+    /// 計算の側に無いので、面の番号の名前にする
+    pub(super) fn system_param(&self, p: String) -> String {
+        let Some(air) = p.trim().strip_suffix(".t") else {
+            return p;
+        };
+        let doc = &self.d.doc.truth_ref().blocks;
+        if lensbench_docedit::doc_edit::find_block(doc, air).is_some() {
+            return p;
+        }
+        let j = (self.param_sys().airs.iter()).position(|a| a.as_deref() == Some(air));
+        j.map_or(p, |j| format!("{j}.t"))
     }
 
     /// 画面ごと: 変数に面の番号の名前があれば、読める系ができ次第直す。設定のファイル・前の実行の設定・開いた文書・戻した
@@ -32,7 +46,7 @@ impl Core {
         if self.d.numbered == key {
             return;
         }
-        for k in BLOCK_KINDS {
+        for k in KINDS {
             self.sync_var_names(k, false);
         }
         self.d.numbered = key;
@@ -45,11 +59,11 @@ impl Core {
         !moving && self.rows_current()
     }
 
-    /// 最適化・ズームカーブの変数のうち、面の番号の名前をブロックの住所の名前に直し、住所の名前が指す空気の id を固める
+    /// 種類 k の設定のうち、面の番号の名前をブロックの住所の名前に直し、住所の名前が指す空気の id を固める
     /// （固めると文書が変わり、系を作り直す。設定を変えたときと、回す前 `run` だけ: いつも固めると、元に戻してもすぐ
     /// 付け直して先へ戻れない）
     pub(super) fn sync_var_names(&mut self, k: RunKind, run: bool) {
-        if !BLOCK_KINDS.contains(&k) || !self.names_ready() {
+        if !KINDS.contains(&k) || !self.names_ready() {
             return;
         }
         let sys = self.param_sys();
@@ -60,8 +74,7 @@ impl Core {
         let typed = self.d.set_hist.changed(self.d.p.sets());
         let t = self.d.doc.truth();
         let mut p = self.d.p.sets_mut();
-        let names = p.block_vars(k).into_iter();
-        let ops = settle_names(&t, &self.d.doc.view().rows, &sys, names);
+        let ops = settle_names(&t, &self.d.doc.view().rows, &sys, &mut p, k);
         if !typed {
             self.d.set_hist.renamed(self.d.p.sets());
         }
@@ -100,9 +113,9 @@ impl Core {
         vals: &[(String, f64)],
     ) -> Result<Vec<(String, f64)>, String> {
         let sys = self.param_sys();
-        let (moves, rest) = split_motions(&sys, vals);
         let t = self.d.doc.truth();
-        let q = motion_doc(&t, &moves)?;
+        let (moves, rest) = split_motions(&t, &sys, vals);
+        let q = motion_doc(&t, self.d.doc.gui_view().state.as_deref(), &moves)?;
         // 正との差の操作で当てる
         let ops = lensbench_project::doc_ops::diff(&t, &q)?;
         if !ops.is_empty() {

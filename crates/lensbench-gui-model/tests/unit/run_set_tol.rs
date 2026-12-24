@@ -373,6 +373,7 @@ fn tolerance_sheets_round_trip() {
     assert_eq!(tols[1].dist, "uniform");
     lensbench_gui_base::sheet::round_trip_check(&TolSheet {
         tols: &mut tols,
+        sys: &Default::default(),
         names: Vec::new(),
     })
     .unwrap();

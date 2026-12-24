@@ -140,11 +140,11 @@ pub(crate) struct TermsState {
 }
 
 /// 評価関数の項の表（最適化・差し替え探索・公差）。上の 1 行に head（表の頭）と足す欄を並べる。id は欄の id の頭（同時に
-/// 出る表で分ける）、vals は値・寄与の列（出さなければ None）
+/// 出る表で分ける）、sys は今の系の名前、vals は値・寄与の列（出さなければ None）
 pub(crate) fn terms_ui(
     ui: &mut Ui,
     id: &str,
-    terms: &mut Vec<TermRow>,
+    (terms, sys): (&mut Vec<TermRow>, &names::Sys),
     new_term: &mut String,
     st: &mut TermsState,
     vals: Option<&[Option<(f64, f64)>]>,
@@ -186,7 +186,7 @@ pub(crate) fn terms_ui(
             }
         }
         let about = tr(
-            "Fields, wavelengths and states start at 1 (a field can also be \"hx, hy\"); surfaces are surface numbers. Empty boxes use the default.",
+            "Fields, wavelengths and states start at 1 (a field can also be \"hx, hy\"); a surface is a name (L1:0, image) or a number, and a number turns into the name. Empty boxes use the default.",
         );
         let text = format!("{about}\n\n{}", tr(SHEET_KEYS));
         help::mark(ui, tr("About the merit function terms"), &text);
@@ -194,6 +194,7 @@ pub(crate) fn terms_ui(
     if !terms.is_empty() {
         let mut ts = TermSheet {
             terms,
+            sys,
             new_ty: new_term.as_str(),
             npar: par_cols(),
             vals,

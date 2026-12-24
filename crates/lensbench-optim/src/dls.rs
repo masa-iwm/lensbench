@@ -19,6 +19,9 @@ use std::sync::Arc;
 #[derive(Debug, Clone, PartialEq)]
 pub struct Var {
     pub param: Param,
+    /// 変数の値から名前の指す物（要素の面・空気）だけの値を読む (符号, 引く分): 光の進む向きで書いた値にし、同じ面の厚さに
+    /// 入っているほかの間隔を除く
+    pub own: (f64, f64),
     /// 効く構成の番号（None ならすべて）
     pub configs: Option<Vec<usize>>,
     /// 範囲（既定は ±∞）
@@ -46,6 +49,7 @@ impl Var {
     pub fn new(param: Param) -> Var {
         Var {
             param,
+            own: (1.0, 0.0),
             configs: None,
             lo: f64::NEG_INFINITY,
             hi: f64::INFINITY,
@@ -65,6 +69,15 @@ impl Var {
     pub fn link(mut self, l: Link) -> Var {
         self.links.push(l);
         self
+    }
+    /// 名前の指す物だけの値を、変数の値 x から sign·x − rest で読む（[`Var::own`]）
+    pub fn owns(mut self, sign: f64, rest: f64) -> Var {
+        self.own = (sign, rest);
+        self
+    }
+    /// 変数の値 x の、名前の指す物だけの値（[`Var::own`]）
+    pub fn own_value(&self, x: f64) -> f64 {
+        self.own.0 * x - self.own.1
     }
     pub fn bounds(mut self, lo: f64, hi: f64) -> Var {
         self.lo = lo;
@@ -107,12 +120,8 @@ impl Var {
             .chain(links.map(|l| (l.param, l.scale * x)))
             .collect()
     }
-    /// 変数の値をそのまま構成 c に当てるか（構成 c だけの系に、変数の値をパラメータの値として書ける）
-    pub fn same_value_in(&self, c: usize) -> bool {
-        self.applies(c) || self.links_in(c).any(|l| l.scale == 1.0 && !l.part)
-    }
     /// 構成 c に効くか
-    fn acts(&self, c: usize) -> bool {
+    pub fn acts(&self, c: usize) -> bool {
         self.applies(c) || self.links_in(c).next().is_some()
     }
     /// 構成 c で param 1 つだけに当てるか（解析的な微分を使える）

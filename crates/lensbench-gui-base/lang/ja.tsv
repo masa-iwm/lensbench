@@ -612,7 +612,7 @@ State number {} is not an integer	状態の番号 {} が整数ではありませ
 To optimize several states together, list .zmx configuration numbers or state names separated by commas (state numbers of terms and variables follow this order).	状態を同時に扱うときは .zmx のコンフィグ番号か状態の名前をカンマで並べます（項・変数の状態の番号はこの並びの順）。
 Stopped	止めた
 Stop	止める
-Fields, wavelengths and states start at 1 (a field can also be "hx, hy"); surfaces are surface numbers. Empty boxes use the default.	視野・波長・状態は 1 始まり（視野は「hx, hy」も可）、面は面の番号。空の欄はデフォルトの値。
+Fields, wavelengths and states start at 1 (a field can also be "hx, hy"); a surface is a name (L1:0, image) or a number, and a number turns into the name. Empty boxes use the default.	視野・波長・状態は 1 始まり（視野は「hx, hy」も可）、面は名前（L1:0・image）か番号（番号は名前に直ります）。空の欄はデフォルトの値。
 Analytic (where possible)	解析的（できる所）
 Settings	設定
 Save settings…	設定を保存…
@@ -639,7 +639,7 @@ Candidates are catalog lenses filtered by focal length, diameter and vendor (emp
 Image merit	像の評価
 Use	入れる
 Try both orientations (doubles the number of sets)	向きを両方試す（組の数が 2 倍）
-Variable {} cannot be put into the system (only gaps dK.t)	変数 {} はシステムに入れられません（間隔 dK.t だけ）
+Variable {} cannot be put into the system (only gaps between top-level elements)	変数 {} はシステムに入れられません（いちばん外の並びの要素の間隔だけ）
 No lens can be swapped (add catalog lenses or ideal lenses to the system, or open a project with lens blocks or ideal lenses that have ids).	差し替えられるレンズがありません（カタログのレンズか理想レンズをシステムに入れるか、id のあるレンズのブロックか理想レンズを持つプロジェクトを開いて）。
 Lenses to swap	差し替えるレンズ
 Lens swap	レンズの差し替え
@@ -1351,7 +1351,8 @@ A number ≥ 0 (Esc to cancel)	0 以上の数（Esc でキャンセル）
 Flip the splitting surface of the BS	BS の分割面の向きを逆に
 {} must be at least {}	{} は {} 以上
 Removed {} (Ctrl+Z to undo)	{} を削除しました（Ctrl+Z で元に戻す）
-Removed the variables of the removed surface: {}	消えた面の変数を外しました: {}
+{}: the settings point at what is no longer in the system: {}	{}: 設定が、もうシステムに無い物を指しています: {}
+{} is not in the system any more. Pick another one, or undo the change that removed it	{} はもうシステムにありません。別の物を選ぶか、消した変更を元に戻してください
 Added {} to the optimization variables	{} を最適化の変数に追加した
 Cannot open {}: glass {} is not in the catalogs.	{} を開けません: ガラス {} がカタログにありません。
 Or paste a path and press Enter	またはパスを貼り付けて Enter

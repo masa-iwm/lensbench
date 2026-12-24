@@ -2,13 +2,17 @@
 //! 系を組み直さないので、文書の段（[`super::ComboHist`]・serve の段）とは別に持つ。元に戻すと履歴の一覧では、文書の段と
 //! 積んだ時刻の順に合わせて 1 本に見せる（[`SetHist::merged`]）
 
+use std::sync::Arc;
+
 use lensbench_docedit::runs::RunKind;
 use lensbench_docedit::steps::Step;
 use lensbench_gui_base::i18n::{tr, trf};
-use lensbench_project::ZoomSaved;
+use lensbench_project::doc_ops::DocOp;
+use lensbench_project::{Project, ZoomSaved};
 use web_time::{Duration, Instant};
 
 use super::Field;
+use crate::run_set::follow::{has_refs, Followed, NameTrack};
 use crate::run_set::sets::{SetMuts, Sets, SetsRef};
 use crate::run_set::{opt::OptSet, swap::SwapSet, thermal::ThermalSet, tol::TolSet};
 
@@ -94,7 +98,11 @@ impl One {
 
 /// 設定の 1 段。前後の両方を持つ: 戻している間に文書の側で変数の名前が付け替わっても、
 /// やり直すと段を積んだときの名前に戻る
-struct SetStep(Vec<Change>);
+struct SetStep {
+    changes: Vec<Change>,
+    /// 積んだときの、名前の付け替えの段の位置（[`NameTrack::at`]）
+    at: usize,
+}
 
 /// 設定の段
 #[derive(Default)]
@@ -116,9 +124,30 @@ pub struct SetHist {
     joined: Option<Instant>,
     /// serve に送って返事を待っている元に戻す・やり直すの向きと段の数
     pub sent: Option<(bool, usize)>,
+    /// 文書の変更に名前を付いて行かせた段
+    names: NameTrack,
 }
 
 impl SetHist {
+    /// 文書が truth になった: 設定 p の名前を付いて行かせる（[`NameTrack::follow`]）。前までの変更は積んでから呼ぶ
+    pub fn follow(
+        &mut self,
+        ops: &[DocOp],
+        undone: bool,
+        truth: &Arc<Project>,
+        mut p: SetMuts<'_>,
+    ) -> Followed {
+        if self.hist.is_empty(true) && self.hist.is_empty(false) && !has_refs(&mut p) {
+            self.names.reset(truth);
+            return Followed::default();
+        }
+        let got = self.names.follow(ops, undone, truth, &mut p);
+        if got.changed {
+            self.settle(p.view());
+        }
+        got
+    }
+
     /// 今の設定 p を、変更として残さずに受け入れる（開いた・変数の名前を付け替えた）
     pub fn settle(&mut self, p: SetsRef<'_>) {
         self.last = Some(p.to_sets());
@@ -130,7 +159,7 @@ impl SetHist {
     pub fn renamed(&mut self, p: SetsRef<'_>) {
         for c in self.last.iter().flat_map(|l| l.changes(p)) {
             for back in [true, false] {
-                let mut steps = self.hist.iter_mut(back).flat_map(|s| &mut s.0);
+                let mut steps = self.hist.iter_mut(back).flat_map(|s| &mut s.changes);
                 if let Some(x) = steps.find(|x| x.kind == c.kind) {
                     *(if back { &mut x.after } else { &mut x.before }) = c.after.clone();
                 }
@@ -173,10 +202,10 @@ impl SetHist {
             && self
                 .hist
                 .top(true)
-                .is_some_and(|(s, _)| kinds(&s.0) == kinds(&now));
+                .is_some_and(|(s, _)| kinds(&s.changes) == kinds(&now));
         if join {
             if let Some((old, _)) = self.hist.pop(true) {
-                for (n, o) in now.iter_mut().zip(old.0) {
+                for (n, o) in now.iter_mut().zip(old.changes) {
                     n.before = o.before;
                 }
             }
@@ -184,7 +213,8 @@ impl SetHist {
         let names: Vec<&str> = now.iter().map(|c| tr(c.kind.label())).collect();
         let what = Step::new(trf("Settings: {}", &[&names.join(", ")]), Vec::new());
         self.joined = remote.then_some(what.at);
-        self.hist.record(SetStep(now), what);
+        let at = self.names.at();
+        self.hist.record(SetStep { changes: now, at }, what);
         self.settle(p);
         true
     }
@@ -194,9 +224,12 @@ impl SetHist {
         let Some((s, what)) = self.hist.pop(back) else {
             return;
         };
-        for c in &s.0 {
+        // 段を積んだときの文書の名前にそろえて入れてから、今の文書の名前にする
+        self.names.go(s.at, &mut p);
+        for c in &s.changes {
             if back { &c.before } else { &c.after }.put(&mut p);
         }
+        self.names.settle(&mut p);
         self.hist.pass(back, (s, what));
         self.joined = None;
         self.settle(p.view());

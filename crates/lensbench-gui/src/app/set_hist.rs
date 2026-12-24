@@ -54,14 +54,6 @@ impl Core {
         }
     }
 
-    /// 実行の設定を、利用者の変更としてでなく書き換える（段に積まない。その前の変更は積む）
-    pub(super) fn quiet_sets<T>(&mut self, f: impl FnOnce(&mut Core) -> T) -> T {
-        self.commit_sets();
-        let r = f(self);
-        self.d.set_hist.settle(self.d.p.sets());
-        r
-    }
-
     /// serve に送って返事を待っている元に戻す（true）・やり直すと、その段の数
     pub(super) fn undo_sent(&self) -> Option<(bool, usize)> {
         self.d.set_hist.sent.filter(|_| self.busy_core())
@@ -129,9 +121,6 @@ impl Core {
         }
         for _ in 0..sets {
             self.d.set_hist.step(self.d.p.sets_mut(), back);
-        }
-        if sets > 0 {
-            self.fix_stray_names();
         }
         if docs > 0 || sets == 0 {
             self.undo_doc(back, docs.max(1));

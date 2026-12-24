@@ -55,13 +55,14 @@ pub(crate) fn tables(ui: &mut Ui, p: &mut SwapSet, st: &mut SwapSheets, c: &Cand
 pub(crate) fn terms_table(
     ui: &mut Ui,
     p: &mut SwapSet,
+    sys: &names::Sys,
     st: &mut SwapSheets,
     head: impl FnOnce(&mut Ui),
 ) {
     terms_ui(
         ui,
         "swap",
-        &mut p.terms,
+        (&mut p.terms, sys),
         &mut p.new_term,
         &mut st.terms,
         None,
@@ -82,6 +83,7 @@ fn vars_ui(ui: &mut Ui, p: &mut SwapSet, st: &mut SheetState, c: &Cands, weak: e
     if !p.vars.is_empty() {
         let mut vs = VarSheet {
             vars: &mut p.vars,
+            sys: &c.sys,
             names: names.clone(),
             lo0: "0",
         };

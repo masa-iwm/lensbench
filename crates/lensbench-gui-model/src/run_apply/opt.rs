@@ -9,13 +9,13 @@ use serde_json::{json, Value};
 
 use crate::state_table::{McDoc, McRead};
 
-/// 結果の (名前, 値) のうち開いている系に当てられるもの
+/// 結果の (名前, 要素の値（[`OptimizeView::own`]）) のうち開いている系に当てられるもの
 pub fn result_values(r: &OptimizeView) -> Vec<(String, f64)> {
     r.names
         .iter()
         .enumerate()
         .filter(|(i, _)| r.applicable.get(*i) != Some(&false))
-        .filter_map(|(i, n)| Some((n.clone(), *r.x.get(i).filter(|v| v.is_finite())?)))
+        .filter_map(|(i, n)| Some((n.clone(), *r.own.get(i).filter(|v| v.is_finite())?)))
         .collect()
 }
 

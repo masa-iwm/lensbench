@@ -122,6 +122,7 @@ fn zoom_sheets_round_trip() {
     }];
     lensbench_gui_base::sheet::round_trip_check(&VarSheet {
         vars: &mut vars,
+        sys: &Default::default(),
         names: Vec::new(),
     })
     .unwrap();

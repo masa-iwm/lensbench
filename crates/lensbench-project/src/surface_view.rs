@@ -58,6 +58,9 @@ pub struct SurfaceView {
     #[serde(rename = "type")]
     pub typ: String,
     pub comment: String,
+    /// プロジェクトのブロックの面の名前（`L1:0`・`L1:0:back`・`L1:cb0` など。無ければ書かない）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
     #[serde(with = "fnum")]
     pub t: f64,
     #[serde(with = "fnum")]

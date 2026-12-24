@@ -34,9 +34,11 @@ pub(super) struct Doc {
     pub(super) follow_from: Option<follow::DocKey>,
     /// serve の元に戻す段（組合せの文書の段は serve の 1 本。返事の history の写し）
     pub(super) serve_hist: lensbench_gui_model::undo::ServeHist,
-    /// パネルの変数の名前を付け替えた段（元に戻す・やり直すでパネルを文書に合わせる、[`Core::follow_names`]）
-    pub(super) name_steps: Vec<follow::NameStep>,
-    /// 名前の段と比べた文書の版
+    /// 次に文書が変わるのは、元に戻す・やり直す（[`Core::follow_names`]）
+    pub(super) name_undone: bool,
+    /// 設定の指す物が無くなった知らせ（変えた文書を読み終えたときに出し直す）
+    pub(super) lost_note: Option<String>,
+    /// 実行の設定の名前を付いて行かせた文書の版
     pub(super) name_rev: Option<u64>,
     /// 頼んだ元に戻す・やり直す（back, 段の数）。前の組み直しを読み終えてから serve に送る（[`Core::send_undo`]）
     pub(super) pending_undo: Option<(bool, usize)>,
@@ -147,7 +149,8 @@ impl Doc {
             following: false,
             follow_from: None,
             serve_hist: Default::default(),
-            name_steps: Vec::new(),
+            name_undone: false,
+            lost_note: None,
             name_rev: None,
             pending_undo: None,
             status,

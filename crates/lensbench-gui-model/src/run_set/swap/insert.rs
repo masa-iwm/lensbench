@@ -8,7 +8,7 @@ use lensbench_design::swap::SwapResult;
 use lensbench_gui_base::i18n::trf;
 
 /// 結果の行の組を文書に入れる操作（組合せに入れる前の当て方と同じ: 玉をカタログの玉のブロックに置き換え
-/// （`replace_block`）、変数の間隔 dK.t を空気に書く）。入れられなければ理由。置く先の空気を指せない形（id の無い
+/// （`replace_block`）、変数の間隔 `L1_air.t` を空気に書く）。入れられなければ理由。置く先の空気を指せない形（id の無い
 /// ブロックの後の id の無い空気）なら None
 pub fn insert_row_ops(
     t: &lensbench_project::Project,
@@ -92,8 +92,7 @@ pub fn insert_row_ops(
     // 間隔は置き換える前の文書に当てる（理想レンズの後ろに足す空気より先に、元の空気へ書く）
     let mut ops = Vec::new();
     // 間隔の名前（回したときと同じ付け方）と、その空気の前のブロック
-    let mut v = serde_json::to_value(t).ok()?;
-    let gaps = lensbench_project::swap_gaps(&mut v);
+    let (_, gaps) = super::doc::named_gaps(t);
     let lead = lensbench_project::rows::lead_stop(t);
     for x in vars.iter().filter(|x| !pair_gaps.contains(&x.name)) {
         let name = &x.name;
@@ -105,7 +104,7 @@ pub fn insert_row_ops(
             .filter(|_| val.is_finite())
         else {
             return Some(Err(trf(
-                "Variable {} cannot be put into the system (only gaps dK.t)",
+                "Variable {} cannot be put into the system (only gaps between top-level elements)",
                 &[&name],
             )));
         };

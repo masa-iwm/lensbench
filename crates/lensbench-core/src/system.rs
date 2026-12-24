@@ -385,6 +385,13 @@ impl Prescription {
         }
     }
 
+    /// 面 j の名前（[`Prescription::surface_names`]）。群の中の要素の面のように名前が 2 つ以上あれば、いちばん内側のブロックの
+    /// 名前（外側の群の番号は、群の中の並べ替えで動く）
+    pub fn surface_name(&self, j: usize) -> Option<&str> {
+        let mut own = self.surface_names.iter().rev();
+        own.find(|n| n.surface == j).map(|n| n.name.as_str())
+    }
+
     /// 分散式の有効範囲（AGF の LD 行）の外の波長で屈折率を求めている材料の警告（面の番号・材料・波長・範囲）。
     /// lensbench は式をそのまま延ばして計算する（OpticStudio は範囲外ではエラーにして屈折率を 1.0 にする）
     pub fn dispersion_warnings(&self) -> Vec<String> {

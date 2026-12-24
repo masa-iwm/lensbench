@@ -1,8 +1,13 @@
 //! パラメータの名前（`3.t`・`G1.shift` など）の候補と説明。マルチコンフィグ・最適化・公差・差し替え・ズーム・システムの欄で
 //! 共通に使う
 
+use std::collections::BTreeSet;
+
+use super::follow::GONE;
+use super::refs::At;
 use lensbench_core::surface::SurfType;
 use lensbench_gui_base::i18n::{tr, trf};
+use lensbench_gui_base::sheet::Cell;
 
 /// 名前の候補を作るための系の面・玉・群
 #[derive(Debug, Clone, Default)]
@@ -18,8 +23,86 @@ pub struct Sys {
     pub faces: Vec<Option<(String, usize)>>,
     /// 組合せの系: 面ごとの、その面の厚さが入る空気の id（固めていない空気は付ける名前）
     pub airs: Vec<Option<String>>,
+    /// 面ごとの名前（`L1:0`・`L1:0:back`・`L1:cb0` など）。設定の面の番号は、これで直す
+    pub points: Vec<Option<String>>,
+    /// 文書の要素・群・空気の id（[`crate::run_set::follow::known`]。空なら文書の無い系）
+    pub known: BTreeSet<String>,
+    /// 並びの順の間隔の名前（`d1`）と、その間隔の名前（`L1_air`。[`crate::run_set::swap::doc::gap_names`]）
+    pub gaps: Vec<(String, String)>,
+    /// 自動の玉の名前（`lens1` …。並びの順の番号で、要素を並べ替えると別の玉になる）
+    pub autos: Vec<AutoLens>,
     /// 組合せの系: 動かせる玉・群の id と、偏心・チルトを・群の移動を変数にできるか（構成で値が変われば外す）
     pub moves: Vec<(String, bool, bool)>,
+}
+
+impl Sys {
+    /// 字 s の指す物が、今の文書に無いか（分からなければ false。ほかの状態だけにある要素は文書にある）
+    pub fn lost(&self, at: At, s: &str) -> bool {
+        if s.contains(GONE) {
+            return true;
+        }
+        let head = match at {
+            // 系の値（wave1 など）は物を指さない
+            At::Param if !s.contains('.') => return false,
+            At::Param => s.rsplit_once('.').map_or(s, |x| x.0),
+            _ => s,
+        };
+        if let Ok(j) = head.trim().parse::<usize>() {
+            return at != At::Block && !self.surfs.is_empty() && j >= self.surfs.len();
+        }
+        let head = head.trim();
+        let head = (head
+            .strip_prefix("surf:")
+            .or_else(|| head.strip_prefix("unit:")))
+        .unwrap_or(head);
+        let id = head.split([':', '/']).next().unwrap_or(head);
+        let named = |n: &String| n == head || n == id;
+        let fixed = ["object", "image", "*"].contains(&head);
+        let comment = |x: &(String, String, bool)| x.1.trim().eq_ignore_ascii_case(head);
+        !(self.known.is_empty()
+            || fixed
+            || self.known.contains(id)
+            || self.units.iter().any(named)
+            || self.gaps.iter().any(|g| g.0 == head)
+            || self.autos.iter().any(|l| l.auto == head)
+            || self.surfs.iter().any(comment))
+    }
+}
+
+/// 指す所の字 text（パラメータならカンマ区切りの並びも）のセル c に、今の文書に無い物を指していれば注意を付ける
+pub fn flagged(c: Cell, sys: &Sys, at: At, text: &str) -> Cell {
+    let list = text.split(',').map(str::trim).filter(|x| !x.is_empty());
+    let gone: Vec<&str> = list.filter(|x| sys.lost(at, x)).collect();
+    if gone.is_empty() {
+        return c;
+    }
+    c.warn(trf(
+        "{} is not in the system any more. Pick another one, or undo the change that removed it",
+        &[&gone.join(", ")],
+    ))
+}
+
+/// 自動の玉の名前と、同じ玉のブロック
+#[derive(Debug, Clone, PartialEq)]
+pub struct AutoLens {
+    pub auto: String,
+    pub block: String,
+    /// 光束が 1 回だけ通る（自動の玉はその 1 回の面だけ、ブロックは通る面全部を動かす。1 回なら同じ動き）
+    pub once: bool,
+}
+
+/// 玉・群 units の自動の玉の名前
+pub fn auto_lenses(units: &[crate::lens_data::Unit]) -> Vec<AutoLens> {
+    let mut out = Vec::new();
+    for u in units {
+        let all = u.lens.iter().flat_map(|l| &l.aliases);
+        out.extend(all.filter(|a| **a != u.name).map(|a| AutoLens {
+            auto: a.clone(),
+            block: u.name.clone(),
+            once: u.spans.len() == 1,
+        }));
+    }
+    out
 }
 
 /// どの名前を候補にするか
@@ -220,6 +303,13 @@ pub fn unit_kinds(set: Set) -> &'static [&'static str] {
     }
 }
 
+/// 面の番号で書いた名前（`3.t`）の全部。[`names`] は要素の面を住所で出すので、番号で打っても引けるように足す
+pub fn numbered(sys: &Sys, set: Set) -> Vec<String> {
+    let of = |j| surf_kinds(sys, j, set).into_iter().map(move |k| (j, k));
+    let all = (0..sys.surfs.len()).flat_map(of);
+    all.map(|(j, k)| format!("{j}.{k}")).collect()
+}
+
 /// 候補の (名前, 説明) の全部
 pub fn names(sys: &Sys, set: Set) -> Vec<(String, String)> {
     let mut v: Vec<String> = Vec::new();
@@ -237,20 +327,23 @@ pub fn names(sys: &Sys, set: Set) -> Vec<(String, String)> {
         }
         return out;
     }
-    // 組合せの変数は要素の面・空気・玉・群の住所で（面の番号のままは要素に属さない面だけ）
-    let block = matches!(set, Set::Var { combo: true }) && !sys.faces.is_empty();
+    // 要素の面・空気は住所で（番号のままは、名前の無い面と、文書の無い系だけ）。説明に今の番号も出す
+    let mut at: std::collections::HashMap<String, usize> = Default::default();
     for j in 0..sys.surfs.len() {
         for k in surf_kinds(sys, j, set) {
             let n = format!("{j}.{k}");
-            v.push(match block {
-                true => crate::run_set::var_names::to_block(sys, &n).unwrap_or(n),
-                false => n,
+            v.push(match super::var_names::to_block(sys, &n) {
+                Some(b) => {
+                    at.insert(b.clone(), j);
+                    b
+                }
+                None => n,
             });
         }
     }
-    if block {
+    if matches!(set, Set::Var { combo: true }) {
         for (id, place, shift) in &sys.moves {
-            v.extend(crate::run_set::var_names::motion_names(id, *place, *shift));
+            v.extend(super::var_names::motion_names(id, *place, *shift));
         }
     }
     for u in &sys.units {
@@ -265,7 +358,10 @@ pub fn names(sys: &Sys, set: Set) -> Vec<(String, String)> {
     }
     v.into_iter()
         .map(|n| {
-            let d = param_desc(&n);
+            let mut d = param_desc(&n);
+            if let Some(j) = at.get(&n) {
+                d = format!("{d} · {}", trf("Surface {}", &[j]));
+            }
             (n, d)
         })
         .collect()

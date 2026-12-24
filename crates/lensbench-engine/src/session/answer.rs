@@ -116,6 +116,7 @@ pub(super) fn surfaces_view(sess: &Session) -> Result<SurfacesView, RpcErr> {
                 o.extend(x);
             }
             let mut v: SurfaceView = super::views::read(&f).map_err(RpcErr::app)?;
+            v.name = s.surface_name(j).map(str::to_string);
             let (t, gap) = (s.surfaces[j].t, s.gap_thickness(j));
             v.t_return = if t == gap { 0.0 } else { t - gap };
             Ok::<_, RpcErr>(v)

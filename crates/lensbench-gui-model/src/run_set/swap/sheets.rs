@@ -6,12 +6,14 @@ use serde_json::json;
 
 use super::{num_text, parts_json, SlotRow, Start, SwapSet, VarRow};
 use crate::run_set::names as pp;
+use crate::run_set::refs::At;
 use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_gui_base::sheet::{Cell, Sheet};
 
 /// 組ごとに最適化する変数の表
 pub struct VarSheet<'a> {
     pub vars: &'a mut Vec<VarRow>,
+    pub sys: &'a pp::Sys,
     pub names: Vec<(String, String)>,
     /// 足した行の下限（間隔は 0、群の移動などは空）
     pub lo0: &'static str,
@@ -44,9 +46,10 @@ impl Sheet for VarSheet<'_> {
                     .find(|n| n.0 == v.name)
                     .map(|n| n.1.clone())
                     .unwrap_or_default();
-                Cell::list(v.name.clone(), self.names.clone(), true)
-                    .hint("d1.t")
-                    .tip(d)
+                let c = Cell::list(v.name.clone(), self.names.clone(), true)
+                    .hint("L1_air.t")
+                    .tip(d);
+                pp::flagged(c, self.sys, At::Param, &v.name)
             }
             1 => Cell::num(v.lo.clone()).hint("−∞"),
             _ => Cell::num(v.hi.clone()).hint("∞"),

@@ -959,22 +959,30 @@ fn flow_tolerance_for_all_surfaces() {
         }
         let app = d.app();
         let rows = &app.c.d.sys.ld_rows;
-        let names: Vec<&str> = (app.c.d.p.tol.tols.iter())
-            .map(|t| t.param.as_str())
+        // 表の名前（`Z1:1.r`・`Z1_air.t`）を、今の系の面の番号で比べる
+        let sys = app.c.param_sys();
+        let number = |n: &str| lensbench_gui_model::run_set::var_names::to_system(&sys, n);
+        let names: Vec<String> = (app.c.d.p.tol.tols.iter())
+            .map(|t| number(&t.param).unwrap_or_else(|| t.param.clone()))
             .collect();
         for (j, r) in rows.iter().enumerate() {
             let joint = r.t == 0.0 && (r.is_cb() || rows.get(j + 1).is_some_and(|n| n.is_cb()));
-            let has = names.contains(&format!("{j}.t").as_str());
+            let has = names.contains(&format!("{j}.t"));
             assert!(!(joint && has), "{file}: {j}.t is a joint: {names:?}");
         }
         for g in gaps.iter().flatten() {
-            assert!(names.contains(g), "{file}: no {g} in {names:?}");
+            assert!(names.iter().any(|n| n == g), "{file}: no {g} in {names:?}");
         }
         d.press("▶ Tolerance (F9)");
         d.settle_rest();
         let runs = &d.app().c.d.p.runs;
         let run = runs.shown(crate::app::RunKind::Tolerance).expect("no run");
-        assert!(run.result.result.is_some(), "{file}: the run failed");
+        assert!(
+            run.result.result.is_some(),
+            "{file}: {:?} {:?}",
+            run.state,
+            run.note
+        );
     }
 }
 

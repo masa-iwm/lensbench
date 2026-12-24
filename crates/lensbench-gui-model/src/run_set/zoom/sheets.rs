@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 use super::Cand;
 use crate::run_set::names as pp;
+use crate::run_set::refs::At;
 use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_gui_base::sheet::{Cell, Sheet};
 use lensbench_project::{ZoomStateRow as StateRow, ZoomVarRow as VarRow};
@@ -65,6 +66,7 @@ impl Sheet for StateSheet<'_> {
 /// 解く変数の表
 pub struct VarSheet<'a> {
     pub vars: &'a mut Vec<VarRow>,
+    pub sys: &'a pp::Sys,
     pub names: Vec<(String, String)>,
 }
 
@@ -88,9 +90,12 @@ impl Sheet for VarSheet<'_> {
     fn cell(&self, row: usize, col: usize) -> Cell {
         let v = &self.vars[row];
         match col {
-            0 => Cell::list(v.name.clone(), self.names.clone(), true)
-                .hint("G2.shift")
-                .tip(pp::param_desc(&v.name)),
+            0 => {
+                let c = Cell::list(v.name.clone(), self.names.clone(), true)
+                    .hint("G2.shift")
+                    .tip(pp::param_desc(&v.name));
+                pp::flagged(c, self.sys, At::Param, &v.name)
+            }
             1 => Cell::num(v.lo.clone()).hint("−∞"),
             _ => Cell::num(v.hi.clone()).hint("∞"),
         }

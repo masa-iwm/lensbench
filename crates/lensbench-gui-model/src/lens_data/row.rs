@@ -15,6 +15,8 @@ pub use lensbench_project::surface_view::UnitView as Unit;
 pub struct Row {
     pub typ: String,
     pub comment: String,
+    /// ブロックの面の名前（`L1:0`・`L1:0:back`・`L1:cb0` など）
+    pub name: Option<String>,
     /// 曲率半径（平面は inf）
     pub r: f64,
     pub t: f64,
@@ -154,6 +156,7 @@ pub fn parse_view(r: SurfacesView) -> (Vec<Row>, Vec<Unit>) {
             pickups: f.pickups.iter().map(pickup_text).collect(),
             typ: f.typ,
             comment: f.comment,
+            name: f.name,
             r: f.r,
             t: f.t,
             t_return: f.t_return,

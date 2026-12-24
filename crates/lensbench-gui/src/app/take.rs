@@ -692,7 +692,9 @@ impl Core {
     pub(super) fn set_done_status(&mut self, tag: &Tag, text: String) {
         if !tag.quiet() {
             self.d.status_err = None;
-            self.info(text);
+            // 変えた文書を読み終えても、設定の指す物が無くなった知らせは消さない
+            let lost = matches!(tag, Tag::Load).then(|| self.d.lost_note.take());
+            self.info(lost.flatten().unwrap_or(text));
             return;
         }
         if self.d.status_err.as_ref().is_some_and(|(t, _)| t == tag) {

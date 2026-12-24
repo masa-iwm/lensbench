@@ -39,8 +39,11 @@ fn a_copy_puts_back_what_was_typed() {
 fn a_run_says_what_is_missing() {
     let s = Sets::default();
     let v = s.view();
-    assert!(v.lacks(RunKind::Optimize).is_some() && v.lacks(RunKind::Swap).is_some());
-    assert!(v.lacks(RunKind::Tolerance).is_none());
+    assert!(
+        v.lacks(RunKind::Optimize, &Default::default()).is_some()
+            && v.lacks(RunKind::Swap, &Default::default()).is_some()
+    );
+    assert!(v.lacks(RunKind::Tolerance, &Default::default()).is_none());
     assert!(v.params(RunKind::Tolerance, &[]).is_ok());
     assert!(v.params(RunKind::Thermal, &[]).is_err());
     assert!(v.params(RunKind::Ghost, &[]).is_err());

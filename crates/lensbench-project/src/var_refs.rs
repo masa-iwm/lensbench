@@ -3,7 +3,7 @@
 //!
 //! 直すのは文字の値で、ブロックの住所の変数の名前（`L1:0.c`・`A3.t`・`L1.decenter/0`・`G1.shift`、範囲つきの
 //! `L1:0.c=-0.1:0.1` も）と、id そのもの（差し替えの所の `block`・公差の玉の名前など）。見るのは名前を持つ欄だけ
-//! （[`map_names`]）。面の番号を持つのは `ブロック:面.種類` の形だけ（面は座標ブレークを除いて 0 から。マニュアルの
+//! （[`map_names`]）。面の番号を持つのは `ブロック:面.種類`・`ブロック:面` の形だけ（面は座標ブレークを除いて 0 から。マニュアルの
 //! 最適化の「光束をまたぐ最適化」）。
 
 use serde_json::Value;
@@ -26,7 +26,7 @@ pub fn rename_name(s: &str, from: &str, to: &str) -> Option<String> {
         .then(|| format!("{lead}{to}{rest}{tail}"))
 }
 
-/// 変数の名前 s が id のブロックの面（`id:面.種類`）を指すなら、面の番号を map で付け替えた名前（Some(None) は面が
+/// 変数・面の名前 s が id のブロックの面（`id:面.種類`・`id:面`・`id:面:back`）を指すなら、面の番号を map で付け替えた名前（Some(None) は面が
 /// 無くなった）。指さなければ None
 pub fn renumber_name(
     s: &str,
@@ -35,16 +35,17 @@ pub fn renumber_name(
 ) -> Option<Option<String>> {
     let (lead, body, tail) = parts(s);
     let rest = body.strip_prefix(id)?.strip_prefix(':')?;
-    let (i, kind) = rest.split_once('.')?;
+    let (i, kind) = rest.split_at(rest.find([':', '.']).unwrap_or(rest.len()));
     let i: usize = i.parse().ok()?;
-    Some(map(i).map(|j| format!("{lead}{id}:{j}.{kind}{tail}")))
+    Some(map(i).map(|j| format!("{lead}{id}:{j}{kind}{tail}")))
 }
 
-/// 名前を値に持つ欄（変数・パラメータの名前、差し替えの所のブロック）。`param` はカンマ区切りの並び
-const NAME_KEYS: [&str; 3] = ["name", "block", "param"];
+/// 名前を値に持つ欄（変数・パラメータの名前、差し替えの所のブロック、メリットファンクションの項の面）。`param` は
+/// カンマ区切りの並び
+const NAME_KEYS: [&str; 6] = ["name", "block", "param", "surf", "to", "from"];
 /// 名前の文字を並べる欄（変数の並び。項目がオブジェクトなら [`NAME_KEYS`] の欄を見る）。公差の補償子
-/// `compensators` は 1 つだけの文字でも書ける
-const LIST_KEYS: [&str; 4] = ["vars", "state_vars", "params", "compensators"];
+/// `compensators` は 1 つだけの文字でも書ける。`surfaces` はガラスの置き換え・非球面の探索の面
+const LIST_KEYS: [&str; 5] = ["vars", "state_vars", "params", "compensators", "surfaces"];
 /// 名前を鍵に持つ表（公差の玉・群、差し替え探索の出発点）
 const MAP_KEYS: [&str; 3] = ["lenses", "groups", "starts"];
 

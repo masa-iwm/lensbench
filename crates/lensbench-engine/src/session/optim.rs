@@ -272,11 +272,14 @@ pub fn optimize(
     let (tv, pc) = run.problem.term_values_contrib(&r.x)?;
     let rays = run.problem.ray_counts(&r.x)?;
     let stop = r.stop.as_str();
-    // 読み込んだ系に当てられる変数（読み込んだ系の構成に効くもの）
-    let applicable: Vec<bool> = prob
-        .vars
-        .iter()
-        .map(|v| cur_idx.is_some_and(|c| v.same_value_in(c)))
+    // 読み込んだ系に当てられる変数（読み込んだ系の構成に効き、名前の指す物がその系にあるもの。外して空気で残した玉の厚さは、
+    // 残した空気には効くが、玉が無いので書けない）
+    let applicable: Vec<bool> = (prob.vars.iter().zip(&names))
+        .map(|(v, n)| {
+            let gone =
+                |s: &lensbench_core::System| s.kept_param(n).is_some() && s.param(n).is_err();
+            cur_idx.is_some_and(|c| v.acts(c) && !gone(&prob.configs[c]))
+        })
         .collect();
     // 置き換えた面の最後の材料（置き換えの記録のある面。同じガラスでも dn・disp を 0 にしたものを含む）。材料が構成で
     // 違う面は、読み込んだ系の構成（無ければ最初の構成）の材料
@@ -311,14 +314,10 @@ pub fn optimize(
     };
     let mut applied = false;
     if op.apply {
-        let ch: Vec<(lensbench_core::param::Param, f64)> = prob
-            .vars
-            .iter()
-            .zip(&run.x)
-            .zip(&applicable)
-            .filter(|(_, &a)| a)
-            .flat_map(|((v, &x), _)| v.values_in(cur_idx.unwrap_or(0), x))
-            .collect();
+        let ch: Vec<(lensbench_core::param::Param, f64)> = match cur_idx {
+            Some(c) => prob.values_in(c, &run.x)?,
+            None => Vec::new(),
+        };
         // 置き換えたガラスは読み込んだ系のガラスの表に同じものがあるときだけ当てられる（別のカタログから選んだときは当てない）
         let mut missing: Vec<&str> = Vec::new();
         // 最後の材料（構成ごとのものも）のうち置き換えで入れたガラス
@@ -446,6 +445,7 @@ pub fn optimize(
     let v = views::OptimizeView {
         names,
         x0: r.x0.clone(),
+        own: op.own_values(&prob, &run.x),
         x: run.x.clone(),
         applicable,
         applied,

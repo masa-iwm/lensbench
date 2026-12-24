@@ -176,12 +176,12 @@ impl Core {
                         op::vars_ui(ui, &mut p.opt, &mut p.run_sheets.opt.vars, &cands, None, &mut head);
                     }
                     (RunTable::Merit, RunKind::Swap) => {
-                        sp::terms_table(ui, &mut p.swap, &mut p.run_sheets.swap, &mut head);
+                        sp::terms_table(ui, &mut p.swap, &sys, &mut p.run_sheets.swap, &mut head);
                     }
                     (RunTable::Merit, RunKind::Tolerance) => {
                         let o = &mut p.tol.opt;
                         let st = &mut p.run_sheets.tol.opt.terms;
-                        op::terms_ui(ui, "tol", &mut o.terms, &mut o.new_term, st, None, &mut head);
+                        op::terms_ui(ui, "tol", (&mut o.terms, &sys), &mut o.new_term, st, None, &mut head);
                     }
                     (RunTable::Merit, _) => {
                         // 見ている実行の結果の値と寄与を列に出す
@@ -201,13 +201,11 @@ impl Core {
                                 ))
                                 .clicked();
                         };
-                        op::terms_ui(ui, "opt", &mut o.terms, &mut o.new_term, st, Some(&vals), head);
+                        op::terms_ui(ui, "opt", (&mut o.terms, &sys), &mut o.new_term, st, Some(&vals), head);
                     }
                 });
             });
-        if t == RunTable::Variables {
-            self.sync_var_names(k, false);
-        }
+        self.sync_var_names(k, false);
         if eval {
             self.msgs.push(Msg::Run(RunAct::Evaluate));
         }

@@ -12,10 +12,7 @@ use serde_json::{json, Value};
 /// 例題 f（`examples/projects`、拡張子なし）を開いた GUI の文書
 fn opened(v: &Value, dir: &std::path::Path) -> Option<ComboDoc> {
     let p = lensbench_docedit::doc_open::open(v, dir).ok()?;
-    Some(ComboDoc::of_mark(Doc {
-        project: p.into(),
-        view: GuiView::default(),
-    }))
+    Some(ComboDoc::of_mark(Doc::of(p.into(), GuiView::default())))
 }
 
 /// GUI の表は文書の正から読む: 版が同じ間は同じ読み口を使い、編集で版が進むと作り直す
