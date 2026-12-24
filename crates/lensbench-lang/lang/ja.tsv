@@ -364,6 +364,9 @@ cb_return surface {} (0 to {})	cb_return の戻り先の面 {}（0〜{}）
 surface {j}: the coordinate return goes to surface {} (an earlier surface)	面 {j}: 座標の戻り先の面 {} は前の面にしてください
 surface {j}: the coordinate return to the object surface at infinity can only return the orientation	面 {j}: 無限遠の物体面への座標の戻りは向きだけです
 removed the coordinate return of surface {k} (to surface {j})	面 {k} の座標の戻り（面 {j} へ）を外しました
+removed the parameter names {} (surface {j} was deleted)	パラメータの名前 {} を外しました（面 {j} を消したため）
+removed the macro solve of surface {j} ({})	面 {j} のマクロのソルブ（{}）を外しました
+removed the finish of surface {j}	面 {j} の仕上げを外しました
 the surfaces after the decentered or tilted surfaces {} to {} no longer follow the thicknesses inside	偏心・チルトした面 {}〜{} の後ろの面は、中の厚みに従わなくなりました
 return of a decentered or tilted range: surfaces {a} to {b}	偏心・チルトした範囲の戻り: 面 {a}〜{b}
 return of a decentered or tilted range: surfaces {a} and {} must be coordinate breaks	偏心・チルトした範囲の戻り: 面 {a} と {} は座標ブレークにしてください

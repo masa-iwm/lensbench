@@ -626,3 +626,28 @@ fn rigid_motion_keeps_the_shift_path_inside_and_outside_the_lens() {
         }
     }
 }
+
+/// 動かした玉を座標ブレークにすると面の番号がずれる: 面を指す視野の条件・大域の基準も同じ面に付いて行く
+#[test]
+fn flattened_units_keep_the_surfaces_other_values_point_at() {
+    use lensbench_core::system::{FieldCond, FieldType};
+    let mut s = load("A0");
+    let k = s.image() - 1;
+    s.edit(|p| {
+        p.field_type = FieldType::Solve(FieldCond::Position { surf: k });
+        p.glrs = k;
+        Ok(())
+    })
+    .unwrap();
+    let a = s
+        .with_params(&[(s.param("lens1.dy").unwrap(), 0.05)])
+        .unwrap();
+    let f = a.flatten_units().unwrap();
+    let to = k + f.surfaces.len() - a.surfaces.len();
+    assert!(to > k && f.glrs == to);
+    assert!(
+        matches!(f.field_type, FieldType::Solve(FieldCond::Position { surf }) if surf == to),
+        "{:?}",
+        f.field_type
+    );
+}

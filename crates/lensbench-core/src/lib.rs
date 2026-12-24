@@ -59,6 +59,7 @@ pub mod place_return;
 pub mod plugin;
 pub mod pupil;
 pub mod quantity;
+mod renumber;
 pub mod report;
 pub mod rng;
 pub mod scatter;

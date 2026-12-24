@@ -701,3 +701,112 @@ fn make_thermal_op_matches_core() {
     assert!(edit_ops::apply_json(&mut s, &json!([{"op": "make_thermal", "temps": []}])).is_err());
     assert!(s.configs().is_none());
 }
+
+/// ブロックの名前のある系（空気・絞り・ミラー・往復）。面の仕上げを 1 つ持つ
+fn named(back: bool) -> lensbench_core::System {
+    use lensbench_project::{expand, Env, ExpandOpts, Project};
+    let lens = |id: &str| {
+        json!({"type": "lens", "id": id, "source": {"surfaces": [
+            {"radius": 60, "semi": 12, "t": 3, "medium": {"n": 1.5, "v": 60}}, {"radius": -60, "semi": 12}]}})
+    };
+    let air = |id: &str, t: f64| json!({"type": "air", "id": id, "t": t});
+    let mut b = vec![
+        json!({"type": "stop", "id": "st", "semi": 3}),
+        air("a", 5.0),
+        lens("L"),
+        air("b", 7.0),
+        lens("K"),
+        air("c", 9.0),
+        json!({"type": "mirror", "id": "M", "back": back, "fold": if back { json!(null) } else { json!([45, 0]) },
+            "surface": {"radius": -200, "semi": 25}}),
+        air("d", 11.0),
+    ];
+    b[4]["source"]["surfaces"][0]["scatter"] = json!({"model": "lambert", "fraction": 0.1});
+    if back {
+        b[6].as_object_mut().unwrap().remove("fold");
+    }
+    let doc = json!({"wavelengths": [{"um": 0.55}], "aperture": {"type": "epd", "value": 4},
+        "fields": {"type": "angle", "points": [[0, 0]]}, "blocks": b});
+    let env = Env {
+        step_files: None,
+        base: ".".into(),
+        glass_dirs: vec![],
+        catalog: None,
+    };
+    let p = Project::from_json(&doc.to_string()).unwrap();
+    expand(&p, &env, &ExpandOpts::default()).unwrap().system
+}
+
+/// 面を足し引きしても、残ったブロックの名前は同じ値を指す（消した面の名前は外して知らせる）
+#[test]
+fn block_names_follow_inserted_and_deleted_surfaces() {
+    lensbench_lang::register();
+    for back in [false, true] {
+        let s = named(back);
+        let spec =
+            |n: &lensbench_core::param::ParamName| format!("{}.{}", n.name, n.param.kind.name());
+        let value = |s: &lensbench_core::System, x: &str| s.get_param(s.param(x).unwrap()).unwrap();
+        let names: Vec<String> = s.names.iter().map(spec).collect();
+        assert!(["a.t", "b.t", "c.t", "d.t", "st.semi", "M.c"]
+            .iter()
+            .all(|n| names.iter().any(|x| x == n)));
+        for at in 1..=s.image() {
+            let mut t = s.clone();
+            t.insert_surface(at, Default::default()).unwrap();
+            for n in &names {
+                assert_eq!(
+                    value(&t, n),
+                    value(&s, n),
+                    "back {back}, insert at {at}: {n}"
+                );
+            }
+            assert_eq!(
+                t.finishes[0].surface.map(|j| t.surfaces[j].c),
+                Some(1.0 / 60.0)
+            );
+            // 足した面を消すと元の系の名前に戻る
+            t.delete_surface(at).unwrap();
+            assert_eq!(t.names, s.names, "back {back}, at {at}");
+            assert_eq!(t.finishes, s.finishes);
+        }
+        for j in (1..s.image()).filter(|&j| j != s.stop()) {
+            let mut t = s.clone();
+            let notes = t.delete_surface(j).unwrap();
+            let (gone, kept): (Vec<_>, Vec<_>) = (s.names.iter())
+                .partition(|n| n.param == lensbench_core::param::Param::new(j, n.param.kind));
+            for n in kept.into_iter().map(spec) {
+                assert_eq!(value(&t, &n), value(&s, &n), "back {back}, delete {j}: {n}");
+            }
+            for n in gone.into_iter().map(spec) {
+                assert!(t.param(&n).is_err(), "back {back}, delete {j}: {n}");
+                let said = |x: &String| x.contains("parameter names") && x.contains(&n);
+                assert!(notes.iter().any(said), "{notes:?}");
+            }
+            let finish = s.finishes.iter().any(|f| f.surface == Some(j));
+            assert_eq!(t.finishes.len() + usize::from(finish), s.finishes.len());
+            assert!(
+                (t.finishes.iter()).all(|f| t.surfaces[f.surface.unwrap()].c.abs() == 1.0 / 60.0)
+            );
+            assert_eq!(notes.iter().any(|x| x.contains("finish")), finish);
+            for x in &notes {
+                assert_ne!(&lensbench_core::i18n::translate(x), x);
+            }
+        }
+        // serve の順（足してから名前で値を変える）でも、レンズの厚みでなく空気が変わる
+        let mut t = s.clone();
+        edit_ops::apply_json(
+            &mut t,
+            &json!([{"op": "insert_surface", "at": 2}, {"op": "set_param", "param": "b.t", "value": 6}]),
+        )
+        .unwrap();
+        let mut u = s.clone();
+        edit_ops::apply_json(
+            &mut u,
+            &json!([{"op": "set_param", "param": "b.t", "value": 6}, {"op": "insert_surface", "at": 2}]),
+        )
+        .unwrap();
+        let t: Vec<f64> = t.surfaces.iter().map(|d| d.t).collect();
+        let u: Vec<f64> = u.surfaces.iter().map(|d| d.t).collect();
+        assert_eq!(t, u, "back {back}");
+    }
+}

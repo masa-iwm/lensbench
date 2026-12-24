@@ -145,6 +145,13 @@ fn one_bad_macro_keeps_the_other_macro_solves() {
     assert_eq!(s.macro_parms.len(), 1);
     let s = s.with_params(&[(Param::new(1, Kind::Thick), 7.0)]).unwrap();
     assert_eq!(s.surfaces[2].k, -0.7);
+    // 前に面を足しても、ソルブは同じ面に付いて行く。その面を消すと外して知らせる
+    let mut t = s.clone();
+    t.insert_surface(2, Default::default()).unwrap();
+    assert_eq!((t.macro_parms[0].surf, t.surfaces[3].k), (3, -0.7));
+    let mut t = s.clone();
+    let notes = t.delete_surface(2).unwrap();
+    assert!(t.macro_parms.is_empty() && notes.iter().any(|n| n.contains("macro solve")));
     let _ = std::fs::remove_dir_all(&d);
 }
 

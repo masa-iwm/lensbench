@@ -328,7 +328,12 @@ impl System {
                 d.mat = "MIRROR".into();
             }
             s.rx_mut().surfaces.insert(at, d);
-            renumber(s, |j| Some(if j >= at { j + 1 } else { j }), at, true);
+            let m = |j: usize| if j >= at { j + 1 } else { j };
+            s.rx_mut().move_surface_numbers(m);
+            for sp in s.rx_mut().units.iter_mut().flat_map(|u| &mut u.spans) {
+                // 玉・群の範囲の中（最初の面より後ろ、最後の面まで）に入れた面は範囲に含める。最初の面の前なら含めない
+                *sp = sp.map(m);
+            }
             Ok(())
         })
     }
@@ -457,7 +462,9 @@ impl System {
         self.edit_sys(|s| {
             notes = drop_refs(s, j);
             s.rx_mut().surfaces.remove(j);
-            renumber(s, |k| Some(if k > j { k - 1 } else { k }), j, false);
+            // 玉・群の範囲は drop_refs で縮めてある
+            s.rx_mut()
+                .move_surface_numbers(|k| if k > j { k - 1 } else { k });
             Ok(())
         })?;
         Ok(notes)
@@ -682,6 +689,37 @@ impl System {
 fn drop_refs(s: &mut System, j: usize) -> Vec<String> {
     let mut notes = s.rx_mut().drop_place_returns(j);
     s.rx_mut().surface_names.retain(|n| n.surface != j);
+    let mut gone: Vec<String> = Vec::new();
+    s.rx_mut().names.retain(|n| {
+        let hit = n.param.target == Target::Surf(j);
+        if hit {
+            gone.push(format!("{}.{}", n.name, n.param.kind.name()));
+        }
+        !hit
+    });
+    if !gone.is_empty() {
+        notes.push(format!(
+            "removed the parameter names {} (surface {j} was deleted)",
+            gone.join(", ")
+        ));
+    }
+    s.rx_mut().macro_parms.retain(|q| {
+        let hit = q.surf == j;
+        if hit {
+            notes.push(format!(
+                "removed the macro solve of surface {j} ({})",
+                q.label()
+            ));
+        }
+        !hit
+    });
+    s.rx_mut().finishes.retain(|f| {
+        let hit = f.surface == Some(j) || f.edge == Some(j);
+        if hit {
+            notes.push(format!("removed the finish of surface {j}"));
+        }
+        !hit
+    });
     for (k, d) in s.rx_mut().surfaces.iter_mut().enumerate() {
         if d.coord_return.is_some_and(|c| c.surf == j) {
             d.coord_return = None;
@@ -732,7 +770,7 @@ fn drop_refs(s: &mut System, j: usize) -> Vec<String> {
             if a == j && b == j {
                 return false;
             }
-            // 付け替えは renumber でなくここで済ませる（範囲の端の扱いが違う）
+            // 付け替えもここで済ませる（範囲の端の扱いが違う）
             *sp = [a2, b2];
             true
         });
@@ -787,7 +825,7 @@ fn drop_refs(s: &mut System, j: usize) -> Vec<String> {
             }
         }
     }
-    // 機構部品: 置く面を消したら外す。保持する面からは外す（番号の付け替えは renumber）
+    // 機構部品: 置く面を消したら外す。保持する面からは外す
     s.rx_mut().mechanics.retain_mut(|m| {
         m.holds.retain(|&h| h != j);
         if m.surface == j {
@@ -812,89 +850,6 @@ fn drop_refs(s: &mut System, j: usize) -> Vec<String> {
         s.rx_mut().glrs = 1;
     }
     notes
-}
-
-/// 面番号の付け替え（挿入・削除）。玉・群の範囲は、挿入なら at に入れた面を、範囲の最初が at なら範囲に含めない
-/// （範囲の前に入る）。削除の範囲は [`drop_refs`] で済ませている
-fn renumber(s: &mut System, m: impl Fn(usize) -> Option<usize>, at: usize, insert: bool) {
-    let mm = |j: usize| m(j).unwrap_or(j);
-    s.rx_mut().renumber_place_returns(mm);
-    for d in s.rx_mut().surfaces.iter_mut() {
-        if let Some(c) = &mut d.coord_return {
-            c.surf = mm(c.surf);
-        }
-    }
-    for p in s.rx_mut().pickups.iter_mut() {
-        p.src = mm(p.src);
-        p.dst = mm(p.dst);
-    }
-    for n in s.rx_mut().surface_names.iter_mut() {
-        n.surface = mm(n.surface);
-    }
-    for q in s.rx_mut().solves.iter_mut() {
-        q.surf = mm(q.surf);
-        if let Some(o) = q.kind.other_surface() {
-            q.kind = q.kind.with_other_surface(mm(o));
-        }
-    }
-    for d in s.rx_mut().solids.iter_mut() {
-        d.surface = mm(d.surface);
-        for k in d.surfaces.iter_mut() {
-            *k = mm(*k);
-        }
-    }
-    for k in s.rx_mut().mirror_sets.iter_mut().flatten() {
-        *k = mm(*k);
-    }
-    for p in s.rx_mut().ports.iter_mut() {
-        p.surface = mm(p.surface);
-    }
-    for m in s.rx_mut().mechanics.iter_mut() {
-        m.surface = mm(m.surface);
-        for h in m.holds.iter_mut() {
-            *h = mm(*h);
-        }
-    }
-    if insert {
-        for u in s.rx_mut().units.iter_mut() {
-            for sp in u.spans.iter_mut() {
-                // 範囲の中（最初の面より後ろ、最後の面まで）に入れた面は範囲に含める
-                let [a, b] = *sp;
-                *sp = [mm(a), if b >= at { b + 1 } else { b }];
-            }
-        }
-        if s.glrs >= at {
-            s.rx_mut().glrs += 1;
-        }
-    } else if s.glrs > at {
-        s.rx_mut().glrs -= 1;
-    }
-    s.rx_mut().field_type = match s.field_type {
-        FieldType::Solve(FieldCond::Position { surf }) => {
-            FieldType::Solve(FieldCond::Position { surf: mm(surf) })
-        }
-        FieldType::Solve(FieldCond::DirSum { s1, s2 }) => FieldType::Solve(FieldCond::DirSum {
-            s1: mm(s1),
-            s2: mm(s2),
-        }),
-        FieldType::Solve(FieldCond::DirDiff { s1, s2 }) => FieldType::Solve(FieldCond::DirDiff {
-            s1: mm(s1),
-            s2: mm(s2),
-        }),
-        t => t,
-    };
-    if let Some(c) = &mut s.rx_mut().configs {
-        for r in c.rows.iter_mut() {
-            if let Target::Surf(k) = &mut r.param.target {
-                *k = mm(*k);
-            }
-            for q in r.picks.iter_mut() {
-                if let Some(Target::Surf(k)) = q.row.as_mut().map(|x| &mut x.target) {
-                    *k = mm(*k);
-                }
-            }
-        }
-    }
 }
 
 /// 面 d（系の面 j、end は像面）に面の値を当てる（[`System::set_surface_fields`] の中身。種類・材料は確かめた後の値）

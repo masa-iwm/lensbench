@@ -588,22 +588,13 @@ enum InsertAt {
     After,
 }
 
-/// 面 at に面 v を入れ、ピックアップ・ソルブ・玉・群の面番号を付け替える。
+/// 面 at に面 v を入れ、面の番号と玉・群の範囲を付け替える。
 /// 範囲の端が at に当たるとき、Before なら入れた面を範囲の最初に、After なら範囲の最後に含める
 fn insert_surfaces(s: &mut System, at: usize, v: Vec<Surface>, how: InsertAt) {
     let n = v.len();
     let m = |j: usize| if j >= at { j + n } else { j };
     s.rx_mut().surfaces.splice(at..at, v);
-    for p in s.rx_mut().pickups.iter_mut() {
-        p.src = m(p.src);
-        p.dst = m(p.dst);
-    }
-    for q in s.rx_mut().solves.iter_mut() {
-        q.surf = m(q.surf);
-        if let Some(o) = q.kind.other_surface() {
-            q.kind = q.kind.with_other_surface(m(o));
-        }
-    }
+    s.rx_mut().move_surface_numbers(m);
     for u in s.rx_mut().units.iter_mut() {
         for sp in u.spans.iter_mut() {
             let [a, b] = *sp;
@@ -619,9 +610,6 @@ fn insert_surfaces(s: &mut System, at: usize, v: Vec<Surface>, how: InsertAt) {
             };
             *sp = [a2, b2];
         }
-    }
-    if s.glrs >= at {
-        s.rx_mut().glrs += n;
     }
 }
 
