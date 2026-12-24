@@ -3,15 +3,11 @@
 use super::run_ops::Put;
 use super::*;
 use lensbench_docedit::elem::prelude::*;
-use lensbench_gui_model::overlay::Kind as OverlayKind;
 
 impl Core {
     /// ズーム軌跡を解ける状態（.zmx の構成か、プロジェクトの状態）
     pub(super) fn zoom_cands(&self) -> Vec<lensbench_gui_model::run_set::zoom::Cand> {
-        (self.d.overlay.items.iter())
-            .filter(|x| matches!(x.kind, OverlayKind::Cfg | OverlayKind::State))
-            .map(|x| (x.kind == OverlayKind::Cfg, x.name.clone()))
-            .collect()
+        lensbench_gui_model::run_set::zoom::cands(&self.d.overlay)
     }
 
     /// 文字列をファイルに保存する（保存先はダイアログで選ぶ）

@@ -2,12 +2,21 @@
 
 pub mod sheets;
 
+use crate::overlay::{Kind, Overlay};
 use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_project::ZoomSaved;
 use serde_json::Value;
 
 /// 選べる状態: (.zmx の構成の番号か, 名前)
 pub type Cand = (bool, String);
+
+/// 今の系で選べる状態（.zmx の構成か、プロジェクトの状態）
+pub fn cands(o: &Overlay) -> Vec<Cand> {
+    (o.items.iter())
+        .filter(|x| matches!(x.kind, Kind::Cfg | Kind::State))
+        .map(|x| (x.kind == Kind::Cfg, x.name.clone()))
+        .collect()
+}
 
 /// プロジェクトに残す形（既定のままなら None）
 pub fn saved(s: &ZoomSaved) -> Option<Value> {
