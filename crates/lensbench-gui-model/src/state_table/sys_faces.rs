@@ -7,6 +7,7 @@ use lensbench_docedit::elem::{place_fields, ElemKind};
 use lensbench_docedit::face_edit::{block_sign, with_sign};
 use lensbench_docedit::face_items::CB_FIELD;
 use lensbench_gui_base::i18n::tr;
+use lensbench_project::Block;
 use serde_json::Value;
 
 use super::{row_addable, Face, Id, Item, McRead, SurfNo};
@@ -63,6 +64,12 @@ impl SysFaces {
                     .filter(|&j| rows.get(j).is_some_and(|r| r.is_cb() == cb))
                     .collect()
             };
+            // 復路に id のある要素が 1 つも無い系（前に id の無い絞りだけなど）でも、戻るミラーは要素で分かる
+            if (view.rows.get(k))
+                .is_some_and(|r| matches!(r.block, Block::Mirror { back: true, .. }))
+            {
+                out.returns.extend(of(false));
+            }
             for (i, j) in of(false).into_iter().enumerate() {
                 out.faces.insert((id.clone(), i), j);
             }

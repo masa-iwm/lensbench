@@ -17,6 +17,16 @@ pub(crate) enum SiteKind {
     Other,
 }
 
+impl SiteKind {
+    fn of(b: &Block) -> SiteKind {
+        match b {
+            Block::Lens { .. } => SiteKind::Lens,
+            Block::Import { .. } => SiteKind::Import,
+            _ => SiteKind::Other,
+        }
+    }
+}
+
 /// プロジェクトのブロック・群の面の上書き・操作（[`FaceMods`]、木の順。.zmx の取り込みの群も）と、誤りの文で
 /// 示す名前（id。無ければ種類）
 pub(crate) fn face_sites<'p>(blocks: &'p [Block], out: &mut Vec<Site<'p>>) {
@@ -37,12 +47,7 @@ pub(crate) fn face_sites<'p>(blocks: &'p [Block], out: &mut Vec<Site<'p>>) {
                 Block::Import { .. } => "import",
                 _ => "group",
             };
-            let site = match b {
-                Block::Lens { .. } => SiteKind::Lens,
-                Block::Import { .. } => SiteKind::Import,
-                _ => SiteKind::Other,
-            };
-            out.push((name(block_id(b), kind), f, site));
+            out.push((name(block_id(b), kind), f, SiteKind::of(b)));
         }
         match b {
             Block::Group { blocks, .. } => face_sites(blocks, out),
@@ -502,43 +507,111 @@ pub(crate) fn apply_surface_edits(
             continue;
         }
         let here = |o: &SurfOrigin| o.mods.contains(&site);
-        // 往路（と、同じ向きに通るほかの範囲）・復路
-        let (back, fwd): (Vec<Pass>, Vec<Pass>) =
-            passes(s, map, here).into_iter().partition(|p| p.back);
-        let back: Vec<_> = back.into_iter().map(|p| p.faces).collect();
-        let mut fwd: Vec<_> = fwd.into_iter().map(|p| p.faces).collect();
-        // 光束の turn で折り返しながらたどった玉（[`SurfOrigin::part`]）
-        let turned = map.iter().any(|o| here(o) && o.part.is_some());
-        let cbs: Vec<Vec<usize>> = runs_where(map, here, Some(false))
-            .into_iter()
-            .map(|r| cbs_in(s, map, r))
-            .collect();
-        let has_back = !runs_where(map, here, Some(true)).is_empty();
-        let mut n = fwd.first().map_or(0, Vec::len);
-        // 折り返した先の面は系に無い。番号の範囲は、玉・取り込みなら全部の面、群なら通った所までしか分からない
-        let whole = (map.iter().filter(|o| *kind != SiteKind::Other && here(o)))
-            .find_map(|o| o.part.map(|p| p.1));
-        if turned {
-            n = whole.unwrap_or_else(|| fwd.iter().map(Vec::len).max().unwrap_or(0));
-            fwd.iter_mut().for_each(|v| v.resize(n, None));
+        apply_block_edits(s, map, blocks, label, *kind, here, &f.surface_edits)?;
+    }
+    Ok(())
+}
+
+/// ブロックの道 id（`T/L2`）が、ファイルの取り込み T の中を指すか
+fn inside_file(blocks: &[Block], id: &str) -> bool {
+    let Some((head, _)) = id.split_once('/') else {
+        return false;
+    };
+    let mut blocks = blocks.to_vec();
+    matches!(
+        crate::model::find_node_mut(&mut blocks, head),
+        Some(crate::model::NodeMut::Block(Block::Import {
+            source: ImportSource::File(_),
+            ..
+        }))
+    )
+}
+
+/// 状態のピックアップで求めた面の値を、同じ値を書いた面の上書きと同じ決まりで当てる（書いた順に）
+pub(crate) fn apply_picked_faces(
+    s: &mut System,
+    picked: &[crate::state_picks::PickedFace],
+    map: &[SurfOrigin],
+    blocks: &[Block],
+) -> lensbench_core::Result<()> {
+    for p in picked {
+        apply_picked_face(s, p, map, blocks)
+            .map_err(|e| e.map_message(|e| format!("state {}: pickup: {e}", p.state)))?;
+    }
+    Ok(())
+}
+
+/// [`apply_picked_faces`] の 1 つ
+fn apply_picked_face(
+    s: &mut System,
+    p: &crate::state_picks::PickedFace,
+    map: &[SurfOrigin],
+    blocks: &[Block],
+) -> lensbench_core::Result<()> {
+    let id = p.to.block.as_str();
+    let here = |o: &SurfOrigin| o.is_in(id);
+    if fwd_run(map, id).is_none() {
+        return Err(format!("no block {id} in the system").into());
+    }
+    // 取り込んだプロジェクトの中のブロック `T/L2` は、中の展開が当てた（[`Ctx::picked_inside`]）
+    if inside_file(blocks, id) {
+        return Ok(());
+    }
+    let j = block_face_passes(s, id, p.to.surface, map).first().copied();
+    let e = p.edit(s, j)?;
+    let kind = (map.iter().filter(|o| here(o)))
+        .find_map(|o| crate::writeback::node(blocks, &o.face.as_ref()?.node))
+        .filter(|b| block_id(b) == id)
+        .map_or(SiteKind::Other, SiteKind::of);
+    apply_block_edits(s, map, blocks, id, kind, here, &[e])
+}
+
+/// ブロック・群（here の面）の面の上書き edits を当てる。label は誤りの文で示す名前
+fn apply_block_edits(
+    s: &mut System,
+    map: &[SurfOrigin],
+    blocks: &[Block],
+    label: &str,
+    kind: SiteKind,
+    here: impl Fn(&SurfOrigin) -> bool + Copy,
+    edits: &[SurfaceEdit],
+) -> lensbench_core::Result<()> {
+    // 往路（と、同じ向きに通るほかの範囲）・復路
+    let (back, fwd): (Vec<Pass>, Vec<Pass>) =
+        passes(s, map, here).into_iter().partition(|p| p.back);
+    let back: Vec<_> = back.into_iter().map(|p| p.faces).collect();
+    let mut fwd: Vec<_> = fwd.into_iter().map(|p| p.faces).collect();
+    // 光束の turn で折り返しながらたどった玉（[`SurfOrigin::part`]）
+    let turned = map.iter().any(|o| here(o) && o.part.is_some());
+    let cbs: Vec<Vec<usize>> = runs_where(map, here, Some(false))
+        .into_iter()
+        .map(|r| cbs_in(s, map, r))
+        .collect();
+    let has_back = !runs_where(map, here, Some(true)).is_empty();
+    let mut n = fwd.first().map_or(0, Vec::len);
+    // 折り返した先の面は系に無い。番号の範囲は、玉・取り込みなら全部の面、群なら通った所までしか分からない
+    let whole = (map.iter().filter(|o| kind != SiteKind::Other && here(o)))
+        .find_map(|o| o.part.map(|p| p.1));
+    if turned {
+        n = whole.unwrap_or_else(|| fwd.iter().map(Vec::len).max().unwrap_or(0));
+        fwd.iter_mut().for_each(|v| v.resize(n, None));
+    }
+    for e in edits {
+        // 玉の最後の面の後の厚さは使わない（中身の最後の面の t と同じ。後の間隔は後の空気のブロック）
+        if kind == SiteKind::Lens && n > 0 && e.surface + 1 == n && e.set.contains_key("t") {
+            return Err(format!(
+                "surface_edits: block {label} surface {}: the thickness after the last surface of a lens isn't used (change the air block after it)",
+                e.surface
+            )
+            .into());
         }
-        for e in &f.surface_edits {
-            // 玉の最後の面の後の厚さは使わない（中身の最後の面の t と同じ。後の間隔は後の空気のブロック）
-            if *kind == SiteKind::Lens && n > 0 && e.surface + 1 == n && e.set.contains_key("t") {
-                return Err(format!(
-                    "surface_edits: block {label} surface {}: the thickness after the last surface of a lens isn't used (change the air block after it)",
-                    e.surface
-                )
-                .into());
-            }
-            if e.coordbrk {
-                apply_cb_edit(s, label, e, &cbs, has_back)?;
-            } else if turned && whole.is_none() && e.surface >= n {
-                // 折り返した先の、この光束が届かない面
-                continue;
-            } else if n > 0 {
-                apply_surface_edit(s, map, blocks, label, e, n, &fwd, &back, turned)?;
-            }
+        if e.coordbrk {
+            apply_cb_edit(s, label, e, &cbs, has_back)?;
+        } else if turned && whole.is_none() && e.surface >= n {
+            // 折り返した先の、この光束が届かない面
+            continue;
+        } else if n > 0 {
+            apply_surface_edit(s, map, blocks, label, e, n, &fwd, &back, turned)?;
         }
     }
     Ok(())
@@ -596,23 +669,6 @@ fn apply_cb_edit(
         if !data.is_empty() {
             edit_ops::set_surface_data(s, j, &data).map_err(err)?;
         }
-    }
-    Ok(())
-}
-
-/// 面の上書き e を系の面 j 1 つに当てる（往路・復路をたどらない。状態のピックアップが使う）
-pub(crate) fn apply_edit_at(
-    s: &mut System,
-    e: &SurfaceEdit,
-    j: usize,
-) -> lensbench_core::Result<()> {
-    let (named, data) = edit_fields(s, e, j)?;
-    let f = edit_ops::surf_fields(&Value::Object(named))?;
-    if !f.is_empty() {
-        s.set_surface_fields(j, &f)?;
-    }
-    if !data.is_empty() {
-        edit_ops::set_surface_data(s, j, &data)?;
     }
     Ok(())
 }

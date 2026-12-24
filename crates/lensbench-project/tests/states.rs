@@ -1125,3 +1125,176 @@ fn old_format_files_point_to_the_v0_21_conversion() {
         .to_string();
     assert!(e.contains(hint), "{e}");
 }
+
+/// 状態のピックアップで求めた面の値と、同じ値を状態の `surface_edits` に書いた系が同じ（傾けた玉・往復・群・取り込みの中、
+/// 面の厚さから決まる後の処理も）
+#[test]
+fn state_pickups_of_surface_values_match_the_same_edits() {
+    let tilt = r#""decenter": [0.2, 0.1], "tilt": [5, 2, 0],"#;
+    let lens = |id: &str, place: &str| {
+        format!(
+            r#"{{"type": "lens", "id": "{id}", {place} "source": {{"surfaces": [
+              {{"radius": 50, "conic": -0.5, "t": 4, "medium": "N-BK7", "semi": 10, "asph": [0, 1e-6]}},
+              {{"radius": -30, "t": 2, "medium": "F2", "semi": 9}}, {{"radius": -80, "semi": 8}}]}}}}"#
+        )
+    };
+    let air = |t: f64| format!(r#"{{"type": "air", "t": {t}}}"#);
+    let mirror =
+        r#"{"type": "mirror", "id": "M", "back": true, "surface": {"radius": -300, "semi": 12}}"#;
+    let group = |place: &str, inner: &[String]| {
+        format!(
+            r#"{{"type": "group", "id": "G", {place} "blocks": [{}]}}"#,
+            inner.join(",")
+        )
+    };
+    let mut cases: Vec<(String, Vec<&str>)> = Vec::new();
+    for l in ["", tilt] {
+        for g in ["", tilt] {
+            let both = [lens("L", l), air(6.0), lens("K", l)];
+            cases.push((both.join(","), vec!["L", "K"]));
+            cases.push((
+                [both.join(","), air(10.0), mirror.into()].join(","),
+                vec!["L", "K", "M"],
+            ));
+            cases.push((group(g, &both), vec!["L", "K", "G"]));
+            let round = [group(g, &both), air(10.0), mirror.into()].join(",");
+            cases.push((round, vec!["L", "K", "G", "M"]));
+            let mut inner = both.to_vec();
+            inner.extend([air(10.0), mirror.into()]);
+            cases.push((group(g, &inner), vec!["L", "K", "G", "M"]));
+        }
+    }
+    let mut n = 0;
+    for (body, ids) in &cases {
+        for id in ids {
+            for i in 0..7 {
+                for (field, v) in [
+                    ("t", "7"),
+                    ("semi", "6"),
+                    ("radius", "41"),
+                    ("conic", "0.3"),
+                ] {
+                    // 値は倍率 0 の足す値で決める（読む側の値によらない）
+                    let edits = format!(
+                        r#""{id}": {{"surface_edits": [{{"surface": {i}, "set": {{"{field}": {v}}}}}]}}"#
+                    );
+                    let p = parse(&format!(
+                        r#""blocks": [{{"type": "stop", "semi": 2}}, {}, {body}, {}],
+                        "states": [{{"name": "a", "set": {{{edits}}}}},
+                          {{"name": "pk", "picks": [{{"to": {{"block": "{id}", "surface": {i}, "field": "{field}"}}, "scale": 0, "offset": {v}}}]}}]"#,
+                        air(3.0),
+                        air(20.0)
+                    ));
+                    let run = |s: &str| {
+                        let o = ExpandOpts {
+                            state: Some(s),
+                            ..Default::default()
+                        };
+                        expand(&p, &env(), &o).map(|x| x.system)
+                    };
+                    let what = format!("{id}:{i}.{field} {body}");
+                    match (run("a"), run("pk")) {
+                        (Ok(a), Ok(b)) => {
+                            n += 1;
+                            assert_eq!(a.surfaces.len(), b.surfaces.len());
+                            for (j, (x, y)) in a.surfaces.iter().zip(&b.surfaces).enumerate() {
+                                assert!(
+                                    (x.t - y.t).abs() < 1e-9 || x.t == y.t,
+                                    "{what}: 面 {j} t {} {}",
+                                    x.t,
+                                    y.t
+                                );
+                                assert!((x.c - y.c).abs() < 1e-15, "{what}: 面 {j} c");
+                                assert!(
+                                    (x.semi - y.semi).abs() < 1e-9,
+                                    "{what}: 面 {j} semi {} {}",
+                                    x.semi,
+                                    y.semi
+                                );
+                                if x.is_coord_break() {
+                                    let (p, q) =
+                                        (format!("{:.9?}", x.form), format!("{:.9?}", y.form));
+                                    assert_eq!(p, q, "{what}: 面 {j}");
+                                }
+                            }
+                        }
+                        (Err(_), Err(_)) => {}
+                        (a, b) => panic!("{what}: {:?} {:?}", a.err(), b.err()),
+                    }
+                }
+            }
+        }
+    }
+    assert!(n > 500, "{n}");
+}
+
+/// 基本の値をそのまま写すピックアップは系を変えない。傾けた群の最後の面の厚さ（戻りの後へ回る）も、元の値を読む
+#[test]
+fn identity_pickups_keep_the_system() {
+    let lens = r#"{"type": "lens", "id": "L", "tilt": [3, 0, 0], "source": {"surfaces": [
+        {"radius": 50, "t": 4, "medium": "N-BK7", "semi": 10}, {"radius": -30, "semi": 9}]}}"#;
+    let plain = lens.replace(r#""tilt": [3, 0, 0], "#, "");
+    let mut n = 0;
+    for l in [lens, plain.as_str()] {
+        for inner in [
+            format!(r#"{l}, {{"type": "air", "t": 3}}"#),
+            format!(
+                r#"{{"type": "group", "tilt": [0, 4, 0], "blocks": [{l}, {{"type": "air", "t": 3}}]}}"#
+            ),
+        ] {
+            for (offset, want) in [(0, 3), (5, 8)] {
+                let doc = |air: i32| inner.replace(r#""t": 3}"#, &format!(r#""t": {air}}}"#));
+                let sys = |inner: &str, picks: &str| {
+                    let p = parse(&format!(
+                        r#""blocks": [{{"type": "stop", "semi": 2}}, {{"type": "air", "t": 2}},
+                          {{"type": "group", "id": "G", "tilt": [2, 1, 0], "blocks": [{inner}]}}, {{"type": "air", "t": 10}},
+                          {{"type": "lens", "id": "K", "source": {{"surfaces": [{{"radius": 60, "t": 2, "medium": "F2"}}, {{"radius": -60}}]}}}},
+                          {{"type": "air", "t": 20}}],
+                          "states": [{{"name": "s", "picks": [{picks}]}}]"#
+                    ));
+                    state_sys(&p, "s")
+                };
+                let pick = format!(
+                    r#"{{"to": {{"block": "G", "surface": 1, "field": "t"}}, "offset": {offset}}}"#
+                );
+                let (a, b) = (sys(&inner, &pick), sys(&doc(want), ""));
+                // 傾けた玉の後の空気は戻りの座標ブレークの厚さで、玉の最後の面の厚さは 0（足した分は同じ向きに入る）
+                for (j, (x, y)) in a.surfaces.iter().zip(&b.surfaces).enumerate() {
+                    assert!(
+                        (x.t - y.t).abs() < 1e-12 || x.t == y.t,
+                        "{offset} 面 {j} {} {}: {inner}",
+                        x.t,
+                        y.t
+                    );
+                    let (p, q) = (format!("{:.9?}", x.form), format!("{:.9?}", y.form));
+                    assert!(
+                        !x.is_coord_break() || p == q,
+                        "{offset} 面 {j} {p} {q}: {inner}"
+                    );
+                }
+                n += 1;
+            }
+        }
+    }
+    assert_eq!(n, 8);
+}
+
+/// 状態のピックアップを 2 つ重ねると、後のものは前のものを当てた値から求める（同じ状態からの写し）
+#[test]
+fn state_pickups_from_the_same_state_follow_the_earlier_ones() {
+    let blocks = r#""blocks": [{"type": "stop", "semi": 2}, {"type": "air", "t": 2},
+        {"type": "lens", "id": "L", "tilt": [5, 0, 0], "source": {"surfaces": [
+          {"radius": 50, "t": 4, "medium": "N-BK7", "semi": 10, "asph": [0, 1e-6, 2e-9]}, {"radius": -30, "semi": 9}]}},
+        {"type": "air", "t": 20}]"#;
+    let p = parse(&format!(
+        r#"{blocks}, "states": [
+        {{"name": "pk", "picks": [
+          {{"to": {{"block": "L", "surface": 0, "field": "t"}}, "offset": 1}},
+          {{"to": {{"block": "L", "surface": 1, "field": "semi"}}, "from": "pk", "src": {{"block": "L", "surface": 0, "field": "t"}}, "scale": 2}},
+          {{"to": {{"block": "L", "surface": 0, "field": "asph", "index": 2}}, "scale": 0, "offset": 1e-9}},
+          {{"to": {{"block": "L", "surface": 0, "field": "asph", "index": 1}}, "scale": 3}}]}},
+        {{"name": "hand", "set": {{"L": {{"surface_edits": [
+          {{"surface": 0, "set": {{"t": 5, "asph": [0, 3e-6, 1e-9]}}}}, {{"surface": 1, "set": {{"semi": 10}}}}]}}}}}}]"#
+    ));
+    same_surfaces(&state_sys(&p, "pk"), &state_sys(&p, "hand"));
+}

@@ -118,11 +118,13 @@ fn same_non_blocks(a: &Project, b: &Project) -> bool {
         design,
         gui,
         pending_picks,
+        picked,
     } = a;
     turn.is_empty()
         && b.turn.is_empty()
         && pending_picks.is_none()
         && b.pending_picks.is_none()
+        && picked == &b.picked
         && format == &b.format
         && format_version == &b.format_version
         && name == &b.name

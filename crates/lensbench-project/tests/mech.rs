@@ -1909,3 +1909,31 @@ fn reversed_folding_cube_keeps_exit_bores_in_the_tube() {
         "{ends:?}"
     );
 }
+
+/// 状態のピックアップで玉の厚さを変えると、後ろの面で保持する部品も、同じ厚さを上書きに書いたときと同じ所に置かれる
+/// （部品を置いてから厚さを変えない）
+#[test]
+fn state_pickups_move_the_parts_with_the_lens() {
+    let p = Project::from_json(
+        r#"{"wavelengths": [{"um": 0.5876}], "aperture": {"type": "epd", "value": 10},
+        "blocks": [{"type": "stop"}, {"type": "air", "t": 40},
+          {"type": "lens", "id": "L1", "source": {"surfaces": [{"radius": 50, "t": 4, "medium": "N-BK7", "semi": 12}, {"radius": -50, "semi": 12}]}},
+          {"type": "air", "t": 45}],
+        "mechanics": [{"name": "ring", "mech": {"bores": [{"z0": 0, "z1": 5, "diameter": 22}],
+          "holds": {"diameter": 25, "seat_z": 2, "seat_back": true}}, "holds": ["L1"], "seat": true}],
+        "states": [
+          {"name": "pk", "picks": [{"to": {"block": "L1", "surface": 0, "field": "t"}, "offset": 3}]},
+          {"name": "set", "set": {"L1": {"surface_edits": [{"surface": 0, "set": {"t": 7}}]}}}]}"#,
+    )
+    .unwrap();
+    let parts = |state: Option<&str>| {
+        let o = ExpandOpts {
+            state,
+            ..Default::default()
+        };
+        let s = expand(&p, &env(), &o).unwrap().system;
+        format!("{:?}", s.mechanics)
+    };
+    assert_eq!(parts(Some("pk")), parts(Some("set")));
+    assert_ne!(parts(Some("pk")), parts(None));
+}

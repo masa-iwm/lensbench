@@ -110,9 +110,10 @@ pub(crate) fn kept(els: Vec<Element>, a: usize, z: usize) -> Vec<Element> {
 }
 
 impl Ctx<'_, '_> {
-    /// ファイルの取り込み f の面の並び（光束の `turn`・戻る道）。stop はブロックの `stop: i`（.zmx の絞りは使わない）
+    /// ファイルの取り込み id（f）の面の並び（光束の `turn`・戻る道）。stop はブロックの `stop: i`（.zmx の絞りは使わない）
     pub(crate) fn file_turn(
         &mut self,
+        id: &str,
         f: &ImportFile,
         set: &std::collections::BTreeMap<String, serde_json::Map<String, serde_json::Value>>,
         stop: Option<usize>,
@@ -122,6 +123,7 @@ impl Ctx<'_, '_> {
             f.config,
             (f.state.as_deref(), f.beam_path.as_deref()),
             set,
+            self.picked_inside(id),
         )?;
         let (a, z) = (f.from.unwrap_or(1), f.to.unwrap_or(s.image() - 1));
         let mut keep = kept(elements::split_any(&s), a, z);
@@ -241,6 +243,10 @@ impl Ctx<'_, '_> {
                     o.blocks.push(p);
                 }
             }
+            o.moved.extend(q.moved.iter().map(|m| Moved {
+                within: format!("{id}/{}", m.within),
+                t: m.t,
+            }));
         }
     }
 
@@ -294,7 +300,7 @@ impl Ctx<'_, '_> {
             Block::Import { set, .. } => set,
             _ => unreachable!("an import"),
         };
-        let t = self.file_turn(f, set, stop)?;
+        let t = self.file_turn(block_id(b), f, set, stop)?;
         let (trail, len) = (t.trail(), t.e.length());
         if !place.on {
             if place.off == OffMode::Air {

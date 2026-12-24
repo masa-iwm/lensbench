@@ -11,7 +11,7 @@ use lensbench_core::System;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
-use std::sync::Arc;
+use std::borrow::Cow;
 
 /// 状態のピックアップ 1 つ: 行 `to` の値を、状態 `from`（省略は基本）の行 `src`（省略は `to`）の値 × `scale` ＋ `offset`
 /// にする。数でない値は写すだけ
@@ -154,88 +154,119 @@ fn read_face(s: &System, j: usize, r: &FaceAt) -> lensbench_core::Result<Value> 
     })
 }
 
-/// 系 s の面 j の欄 r.field に v を書く（面の上書きと同じ決まり）
-fn write_face(s: &mut System, j: usize, r: &FaceAt, v: Value) -> lensbench_core::Result<()> {
-    face_key(r)?;
-    let v = match r.index {
-        Some(i) => {
-            let mut a = read_face(
-                s,
-                j,
-                &FaceAt {
-                    index: None,
-                    ..r.clone()
-                },
-            )?
-            .as_array()
-            .cloned()
-            .unwrap_or_default();
-            if a.len() <= i {
-                a.resize(i + 1, Value::from(0.0));
-            }
-            a[i] = v;
-            Value::Array(a)
-        }
-        None => v,
-    };
-    let mut set = Map::new();
-    set.insert(r.field.clone(), v);
-    let e = crate::SurfaceEdit {
-        surface: r.surface,
-        coordbrk: false,
-        set,
-    };
-    crate::faces::apply_edit_at(s, &e, j)
+/// 面の欄のピックアップで求めた値（状態を当てたプロジェクトが持ち、展開が面の上書きの後に当てる、
+/// [`crate::faces::apply_picked_faces`]）
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct PickedFace {
+    /// ピックアップを持つ状態の名前（誤りの文）
+    pub state: String,
+    pub to: FaceAt,
+    pub value: Value,
 }
 
-/// 面の欄のピックアップを展開 e に当てる。元の状態の展開は同じ env で作る
-pub(crate) fn apply_face_picks(
-    e: &mut Expansion,
-    pending: &Arc<PendingPicks>,
+impl PickedFace {
+    /// 同じ値を書いた面の上書き。並びの値の 1 つ（`index`）は、系 s の面 j（系に無ければ None）の今の並びの
+    /// ほかの値を残す
+    pub(crate) fn edit(
+        &self,
+        s: &System,
+        j: Option<usize>,
+    ) -> lensbench_core::Result<crate::SurfaceEdit> {
+        let r = &self.to;
+        face_key(r)?;
+        let v = match (r.index, j) {
+            (Some(i), Some(j)) => {
+                let whole = FaceAt {
+                    index: None,
+                    ..r.clone()
+                };
+                let mut a = read_face(s, j, &whole)?
+                    .as_array()
+                    .cloned()
+                    .unwrap_or_default();
+                if a.len() <= i {
+                    a.resize(i + 1, Value::from(0.0));
+                }
+                a[i] = self.value.clone();
+                Value::Array(a)
+            }
+            _ => self.value.clone(),
+        };
+        Ok(crate::SurfaceEdit {
+            surface: r.surface,
+            coordbrk: false,
+            set: Map::from_iter([(r.field.clone(), v)]),
+        })
+    }
+}
+
+/// 面の欄のピックアップの値を求めて、展開が当てる形（[`Project::picked`]）で持たせたプロジェクト（無ければそのまま）。元の状態の展開は
+/// 同じ env・経路の決め方で作る
+pub(crate) fn resolve_face_picks<'p>(
+    p: &'p Project,
     env: &Env,
     o: &ExpandOpts,
-) -> lensbench_core::Result<()> {
+) -> lensbench_core::Result<Cow<'p, Project>> {
+    let Some(pending) = &p.pending_picks else {
+        return Ok(Cow::Borrowed(p));
+    };
     let err = |m: String| -> lensbench_core::Error {
         format!("state {}: pickup: {m}", pending.state).into()
     };
+    let mut p = p.clone();
+    p.pending_picks = None;
+    // 取り込んだ側のピックアップの値（[`Ctx::picked_inside`]）は、このプロジェクトのピックアップに勝つ
+    let outer = std::mem::take(&mut p.picked);
     let mut cache: Vec<(String, Expansion)> = Vec::new();
     for pk in &pending.picks {
         let ValueAt::Face(to) = &pk.to else { continue };
         let ValueAt::Face(src) = pk.src() else {
             return Err(err("a surface value picks up only a surface value".into()));
         };
-        let v = if pk.from == pending.state {
-            let j = *face_surfaces(e, &src.block, src.surface)?
-                .first()
-                .ok_or_else(|| err(format!("no block {} in the system", src.block)))?;
-            read_face(&e.system, j, src)?
-        } else {
-            if !cache.iter().any(|(n, _)| *n == pk.from) {
-                let opts = ExpandOpts {
-                    state: (!pk.from.is_empty()).then_some(pk.from.as_str()),
-                    path: None,
-                    cache: o.cache,
-                    within: o.within,
-                };
-                let x = expand(&pending.base, env, &opts).map_err(|e| err(e.to_string()))?;
-                cache.push((pk.from.clone(), x));
-            }
-            let x = &cache.iter().find(|(n, _)| *n == pk.from).expect("pushed").1;
-            let j = *face_surfaces(x, &src.block, src.surface)?
-                .first()
-                .ok_or_else(|| err(format!("no block {} in state {}", src.block, pk.from)))?;
-            read_face(&x.system, j, src)?
-        };
-        let v = pk.value(&v);
-        let js = face_surfaces(e, &to.block, to.surface)?;
-        if js.is_empty() {
-            return Err(err(format!("no block {} in the system", to.block)));
+        let own = pk.from == pending.state;
+        if !cache.iter().any(|(n, _)| *n == pk.from) {
+            // 同じ状態の値は、ここまでのピックアップを当てた系から読む
+            let (q, state, path) = if own {
+                (&p, None, o.path)
+            } else {
+                let from = (!pk.from.is_empty()).then_some(pk.from.as_str());
+                (&pending.base, from, None)
+            };
+            let opts = ExpandOpts {
+                state,
+                path,
+                cache: o.cache,
+                within: o.within,
+            };
+            let x = expand(q, env, &opts).map_err(|e| err(e.to_string()))?;
+            cache.push((pk.from.clone(), x));
         }
-        for j in js {
-            write_face(&mut e.system, j, to, v.clone()).map_err(|x| err(x.to_string()))?;
+        let x = &cache.iter().find(|(n, _)| *n == pk.from).expect("pushed").1;
+        let j = *face_surfaces(x, &src.block, src.surface)?
+            .first()
+            .ok_or_else(|| {
+                err(if own {
+                    format!("no block {} in the system", src.block)
+                } else {
+                    format!("no block {} in state {}", src.block, pk.from)
+                })
+            })?;
+        let mut v = read_face(&x.system, j, src)?;
+        // 傾けた置き方の中身の最後の面の厚さは戻りの後へ回っているので、面の上書きで書く値に戻す
+        let moved = x.map.get(j).map_or(0.0, |o| o.moved_t(&src.block));
+        if let (Some(t), "t", true) = (v.as_f64(), src.field.as_str(), moved != 0.0) {
+            v = Value::from(t + moved);
         }
+        let value = pk.value(&v);
+        p.picked.push(PickedFace {
+            state: pending.state.clone(),
+            to: to.clone(),
+            value,
+        });
+        cache.retain(|(n, _)| *n != pending.state);
     }
-    Ok(())
+    p.picked.extend(outer);
+    Ok(Cow::Owned(p))
 }
 
 impl Project {

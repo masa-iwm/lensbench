@@ -530,3 +530,157 @@ fn the_import_set_wins_over_the_state_of_the_imported_project() {
         s.surfaces[j].c
     );
 }
+
+/// 状態のピックアップで変えた取り込みの中の玉の面の値は、同じ値を状態の `set` に道で書いた系と同じ（傾けた玉の厚さは
+/// 後ろの玉の位置も直り、往復する取り込みの半直径は復路の面にも当たる）
+#[test]
+fn a_state_pick_inside_an_import_matches_the_same_edit() {
+    let dir = files("picks-inside");
+    let write = |name: &str, tilt: &str| {
+        let lens = |id: &str| {
+            format!(
+                r#"{{"type": "lens", "id": "{id}", {tilt} "source": {{"surfaces": [
+                {{"radius": 50, "t": 4, "medium": "N-BK7", "semi": 10}}, {{"radius": -30, "semi": 9}}]}}}}"#
+            )
+        };
+        let txt = format!(
+            r#"{{ {HEAD} "blocks": [{{"type": "stop", "semi": 2}}, {{"type": "air", "t": 1}}, {}, {{"type": "air", "t": 5}}, {}] }}"#,
+            lens("L"),
+            lens("K")
+        );
+        std::fs::write(dir.join(name), txt).unwrap();
+    };
+    write("tilted.json", r#""tilt": [5, 0, 0],"#);
+    write("plain.json", "");
+    let back =
+        r#", {"type": "mirror", "back": true, "surface": {"semi": 12}}, {"type": "air", "t": 20}"#;
+    for (file, tail) in [
+        ("tilted.json", ""),
+        ("plain.json", ""),
+        ("plain.json", back),
+    ] {
+        for (field, v) in [("t", 7), ("semi", 6), ("radius", 41)] {
+            let txt = format!(
+                r#"{{ {HEAD} "blocks": [{{"type": "stop", "semi": 2}}, {{"type": "air", "t": 10}},
+                  {{"type": "import", "id": "T", "source": {{"file": {{"path": {}, "from": 2}}}}}}, {{"type": "air", "t": 10}}{tail}],
+                  "states": [{{"name": "pk", "picks": [{{"to": {{"block": "T/L", "surface": 0, "field": "{field}"}}, "scale": 0, "offset": {v}}}]}},
+                    {{"name": "set", "set": {{"T/L": {{"surface_edits": [{{"surface": 0, "set": {{"{field}": {v}}}}}]}}}}}}] }}"#,
+                path(&dir.join(file))
+            );
+            let p = Project::from_json(&txt).unwrap();
+            let sys = |s: &str| {
+                let o = ExpandOpts {
+                    state: Some(s),
+                    ..Default::default()
+                };
+                expand(&p, &env(), &o).unwrap().system
+            };
+            let (a, b, base) = (
+                sys("pk"),
+                sys("set"),
+                expand(&p, &env(), &ExpandOpts::default()).unwrap().system,
+            );
+            assert_eq!(
+                format!("{:?}", a.surfaces),
+                format!("{:?}", b.surfaces),
+                "{file} {field}"
+            );
+            assert_ne!(
+                format!("{:?}", a.surfaces),
+                format!("{:?}", base.surfaces),
+                "{file} {field}"
+            );
+        }
+    }
+}
+
+/// 取り込みの中のブロックの厚さを状態のピックアップでそのまま写すと系は変わらず、足した分だけ同じ値の上書きと同じに動く
+/// （傾けた群・玉・取り込みの最後の面の厚さは、戻りの座標ブレークの後へ回っている。入れ子の取り込みと鏡の後も）
+#[test]
+fn identity_state_picks_inside_an_import_keep_the_system() {
+    let dir = files("picks-identity");
+    let lens = |id: &str, tilt: &str| {
+        format!(
+            r#"{{"type": "lens", "id": "{id}", {tilt} "source": {{"surfaces": [
+              {{"radius": 50, "t": 4, "medium": "N-BK7", "semi": 10}}, {{"radius": -30, "semi": 9}}]}}}}"#
+        )
+    };
+    let stop = r#"{"type": "stop", "semi": 2}, {"type": "air", "t": 1}"#;
+    let import = |id: &str, tilt: &str, file: &str| {
+        format!(
+            r#"{{"type": "import", "id": "{id}", {tilt} "source": {{"file": {{"path": {}, "from": 2}}}}}}"#,
+            path(&dir.join(file))
+        )
+    };
+    let fold = r#"{"type": "mirror", "surface": {"semi": 40}}, {"type": "air", "t": 30},"#;
+    let mut n = 0;
+    for lt in ["", r#""tilt": [3, 0, 0],"#] {
+        for it in ["", r#""tilt": [0, 2, 0],"#] {
+            // 群の最後の間隔は、中の玉の最後の面の厚さ（傾けた玉なら玉の戻りの厚さ）
+            let a = format!(
+                r#"{{ {HEAD} "blocks": [{stop}, {{"type": "group", "id": "G", "tilt": [2, 1, 0],
+                  "blocks": [{}, {{"type": "air", "t": 3}}]}}, {{"type": "air", "t": 5}}, {}, {{"type": "air", "t": 6}}] }}"#,
+                lens("L", lt),
+                lens("K", "")
+            );
+            std::fs::write(dir.join("a.json"), a).unwrap();
+            let b = format!(
+                r#"{{ {HEAD} "blocks": [{stop}, {}, {{"type": "air", "t": 7}}] }}"#,
+                import("T", it, "a.json")
+            );
+            std::fs::write(dir.join("b.json"), b).unwrap();
+            let plain = import("T", it, "a.json");
+            let nested = import("U", it, "b.json");
+            for (pre, block, at) in [
+                ("", &plain, "T/"),
+                ("", &nested, "U/T/"),
+                (fold, &plain, "T/"),
+            ] {
+                for (id, i, t) in [("G", 0, 4.0), ("G", 1, 3.0), ("L", 0, 4.0), ("K", 0, 4.0)] {
+                    // 傾けた玉の後の空気は玉の戻りの厚さで、玉の最後の面の厚さは 0
+                    let t = if id == "G" && i == 1 && !lt.is_empty() {
+                        0.0
+                    } else {
+                        t
+                    };
+                    let to = format!(r#"{{"block": "{at}{id}", "surface": {i}, "field": "t"}}"#);
+                    let txt = format!(
+                        r#"{{ {HEAD} "blocks": [{{"type": "stop", "semi": 2}}, {{"type": "air", "t": 10}}, {pre} {block},
+                          {{"type": "air", "t": 10}}, {}],
+                          "states": [{{"name": "same", "picks": [{{"to": {to}}}]}},
+                            {{"name": "more", "picks": [{{"to": {to}, "offset": 5}}]}},
+                            {{"name": "set", "set": {{"{at}{id}": {{"surface_edits": [{{"surface": {i}, "set": {{"t": {}}}}}]}}}}}}] }}"#,
+                        lens("Z", ""),
+                        t + 5.0
+                    );
+                    let p = Project::from_json(&txt).unwrap();
+                    let sys = |state: Option<&str>| {
+                        let o = ExpandOpts {
+                            state,
+                            ..Default::default()
+                        };
+                        expand(&p, &env(), &o).unwrap().system
+                    };
+                    let label = format!("{at}{id}:{i} {lt} {it} {pre}");
+                    let near = |a: &lensbench_core::System, b: &lensbench_core::System| {
+                        assert_eq!(a.surfaces.len(), b.surfaces.len(), "{label}");
+                        for (j, (x, y)) in a.surfaces.iter().zip(&b.surfaces).enumerate() {
+                            assert!(
+                                x.t == y.t || (x.t - y.t).abs() < 1e-12,
+                                "{label} 面 {j}: {} {}",
+                                x.t,
+                                y.t
+                            );
+                            let (p, q) = (format!("{:.9?}", x.form), format!("{:.9?}", y.form));
+                            assert!(!x.is_coord_break() || p == q, "{label} 面 {j}: {p} {q}");
+                        }
+                    };
+                    near(&sys(Some("same")), &sys(None));
+                    near(&sys(Some("more")), &sys(Some("set")));
+                    n += 1;
+                }
+            }
+        }
+    }
+    assert_eq!(n, 48);
+}

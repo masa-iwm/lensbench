@@ -755,8 +755,25 @@ impl<'a, 'b> Ctx<'a, 'b> {
         cfg: usize,
         pick: (Option<&str>, Option<&str>),
     ) -> lensbench_core::Result<System> {
-        self.load_file(path, cfg, pick, &BTreeMap::new())
+        self.load_file(path, cfg, pick, &BTreeMap::new(), Vec::new())
             .map(|x| x.0)
+    }
+
+    /// 状態のピックアップで求めた面の値のうち、取り込み id の中のブロック（道 `id/L2`）のもの。道は中のブロックへ
+    /// 直す。当てるのは中身を展開するとき（置き方の戻り・往復を中の決まりで直すため）
+    pub(crate) fn picked_inside(&self, id: &str) -> Vec<crate::state_picks::PickedFace> {
+        // 品の中の取り込みは、プロジェクトの道では指さない
+        if id.is_empty() || self.loading.len() != self.outer {
+            return Vec::new();
+        }
+        (self.project.picked.iter())
+            .filter_map(|p| {
+                let inner = p.to.block.strip_prefix(id)?.strip_prefix('/')?;
+                let mut p = p.clone();
+                p.to.block = inner.to_string();
+                Some(p)
+            })
+            .collect()
     }
 
     /// [`Self::load_zmx`] と、取り込んだのがプロジェクトなら、その展開の面ごとの出どころ（中のブロックの id で面を引く）
@@ -766,12 +783,13 @@ impl<'a, 'b> Ctx<'a, 'b> {
         cfg: usize,
         pick: (Option<&str>, Option<&str>),
         set: &BTreeMap<String, serde_json::Map<String, serde_json::Value>>,
+        faces: Vec<crate::state_picks::PickedFace>,
     ) -> lensbench_core::Result<(System, Option<Vec<SurfOrigin>>)> {
         if cfg == 0 {
             return Err(format!("{path}: the configuration number must be 1 or more").into());
         }
         let p = self.base.join(path);
-        let picked = pick.0.is_some() || pick.1.is_some() || !set.is_empty();
+        let picked = pick.0.is_some() || pick.1.is_some() || !set.is_empty() || !faces.is_empty();
         if picked
             && !p
                 .extension()
@@ -825,7 +843,8 @@ impl<'a, 'b> Ctx<'a, 'b> {
             // 入れ子のプロジェクトは中のファイルが変わりうるので系は覚えず、中の葉だけ覚える
             let (mut s, inner) = Project::from_json(&txt)
                 .and_then(|q| crate::state_picks::with_set(q, pick.0, set))
-                .and_then(|q| {
+                .and_then(|mut q| {
+                    q.picked = faces;
                     let env = Env::for_file(&p, &self.env.glass_dirs, self.env.catalog);
                     let o = ExpandOpts {
                         state: pick.0,
@@ -1241,6 +1260,7 @@ impl<'a, 'b> Ctx<'a, 'b> {
                     *config,
                     (state.as_deref(), beam_path.as_deref()),
                     set,
+                    self.picked_inside(block_id(b)),
                 )?;
                 self.zenv.push((
                     path.clone(),

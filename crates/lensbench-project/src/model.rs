@@ -958,6 +958,10 @@ pub struct Project {
     #[serde(skip)]
     #[schemars(skip)]
     pub(crate) pending_picks: Option<std::sync::Arc<crate::state_picks::PendingPicks>>,
+    /// `pending_picks` の値を求めたもの（書いた順。展開が面の上書きの後に当てる）。読み書きしない
+    #[serde(skip)]
+    #[schemars(skip)]
+    pub(crate) picked: Vec<crate::state_picks::PickedFace>,
 }
 
 /// 部品表の利用者の欄 1 つ（[`Project::parts`]）。カタログの品は `part`（と `vendor`）で、特注の品と置いた所ごとの値は `at`

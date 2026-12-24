@@ -131,6 +131,8 @@ pub struct SurfOrigin {
     pub(crate) placed: bool,
     /// 置き方の戻りの座標ブレークなら、置いたときの値（面の上書きの後に置き直す、[`replace_ret`]）
     pub(crate) ret: Option<PlacedRet>,
+    /// 面の厚さのうち、置き方の戻りの後へ回した分（[`Moved`]）
+    pub(crate) moved: Vec<Moved>,
     /// 光束の `turn` で折り返しながらたどった玉の面なら、玉の面の番号（座標ブレークを除いて 0 から）と玉の面の数。
     /// 範囲が玉の途中から始まる・終わるので、ブロックの面はこの番号で引く
     pub(crate) part: Option<(usize, usize)>,
@@ -312,6 +314,8 @@ pub fn expand(p: &Project, env: &Env, o: &ExpandOpts) -> Result<Expansion, Expan
         }
         None => p,
     };
+    // 状態のピックアップの面の値は、求めてから面の上書きと同じ所で当てる
+    let p = &*crate::state_picks::resolve_face_picks(p, env, o)?;
     match expand_inner(
         p,
         env,
@@ -320,13 +324,7 @@ pub fn expand(p: &Project, env: &Env, o: &ExpandOpts) -> Result<Expansion, Expan
         o.cache,
         o.within,
     )? {
-        Walk::Done(x) => {
-            let mut x = *x;
-            if let Some(pp) = &p.pending_picks {
-                crate::state_picks::apply_face_picks(&mut x, pp, env, o)?;
-            }
-            Ok(x)
-        }
+        Walk::Done(x) => Ok(*x),
         _ => Err(lensbench_core::Error::from(
             "internal error: the BS path is short outside the path search",
         )
@@ -865,7 +863,8 @@ pub(crate) fn expand_body(
     })?;
     let rets = unplace_returns(&mut s, &map)?;
     apply_surface_edits(&mut s, &sites, &map, &p.blocks)?;
-    replace_returns(&mut s, &map, &rets)?;
+    crate::faces::apply_picked_faces(&mut s, &p.picked, &map, &p.blocks)?;
+    replace_returns(&mut s, &mut map, &rets)?;
     let (w, stopped) = apply_surface_ops(&mut s, &sites, &map, &zpicks)?;
     // 間隔環で決まる空気の厚さ（コバ厚のソルブ）。部品の寸法は place_mechanics と同じに引く
     let spacers = crate::spacer::apply(

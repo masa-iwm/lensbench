@@ -918,3 +918,46 @@ fn rows_offered_for_a_state_build() {
         assert!(p.contains("medium"), "{f}: {p}");
     }
 }
+
+/// 復路に id のある要素が無い系（id の無い絞りと戻るミラーだけ）でも、戻るミラーの材質の行は状態の表に出さず、
+/// 面の表からも断る（足すと系が組めない）
+#[test]
+fn a_lone_return_mirror_offers_no_material_row() {
+    use crate::lens_data::Col;
+    use lensbench_gui_model::state_table::{Face, Item, McEdit};
+    let _g = serial();
+    let tmp = std::env::temp_dir().join(format!("lb_lone_mirror_{}.json", std::process::id()));
+    let doc = json!({
+        "wavelengths": [{"um": 0.55}], "aperture": {"type": "epd", "value": 2},
+        "fields": {"type": "angle", "points": [[0, 0]]},
+        "blocks": [{"type": "stop", "semi": 1}, {"type": "air", "t": 5},
+            {"type": "mirror", "id": "M", "back": true, "surface": {"semi": 20}}, {"type": "air", "t": 20}],
+        "states": [{"name": "s"}]
+    });
+    std::fs::write(&tmp, doc.to_string()).unwrap();
+    let mut h = harness_quiet(Args {
+        open: Some(tmp.clone()),
+        ..Args::default()
+    });
+    settle(&mut h);
+    let edit = McEdit::Current(Some("s".into()));
+    h.state_mut().c.d.p.states.pending.push(edit);
+    assert!(h.state_mut().c.apply_mc_edits());
+    settle(&mut h);
+    let c = &h.state().c;
+    let (faces, mc, rows) = (c.sys_faces(), c.d.doc.mc_doc(), &c.d.sys.ld_rows);
+    let row = |field: &str| {
+        Item::Face(Face {
+            id: "M".into(),
+            surf: 0,
+            field: field.into(),
+            idx: None,
+        })
+    };
+    let j = faces.surf_no("M", 0, false).unwrap();
+    assert!(faces.refused(rows, &row("material")).is_some());
+    assert!(faces.item(rows, &*mc, j, Col::Material).is_err());
+    // ほかの値は変えられる
+    assert!(faces.refused(rows, &row("semi")).is_none());
+    std::fs::remove_file(&tmp).ok();
+}

@@ -16,6 +16,23 @@ pub(crate) struct PlacedRet {
     pub(crate) tail: Option<f64>,
 }
 
+/// 傾けた置き方の中身の最後の面から、戻りの座標ブレークの後へ回した厚さ（[`SurfOrigin::moved`]）
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Moved {
+    /// 回した展開（このプロジェクトは空、取り込んだファイルの中は取り込みの道 `T/`・`T/U/`）
+    pub(crate) within: String,
+    /// 光が進む向きの符号の厚さ（面の上書きの `t` と同じ）
+    pub(crate) t: f64,
+}
+
+impl SurfOrigin {
+    /// ブロック block（`T/L2` は取り込みの中）の面として上書きする厚さのうち、この面の後へ回っている分
+    pub(crate) fn moved_t(&self, block: &str) -> f64 {
+        let of = self.moved.iter().filter(|m| block.starts_with(&m.within));
+        of.map(|m| m.t).sum()
+    }
+}
+
 fn returns(map: &[SurfOrigin]) -> Vec<(usize, PlacedRet)> {
     map.iter()
         .enumerate()
@@ -51,10 +68,10 @@ pub(crate) fn unplace_returns(
 }
 
 /// 系の全部の置き方の戻りを、今の中身の長さで置き直す（map は系の面ごとの出どころ）。展開の置き方と同じく内の
-/// 置き方から順に、中身の最後の面の厚さを戻りの後へ回す
+/// 置き方から順に、中身の最後の面の厚さを戻りの後へ回す（回した厚さを map に残す）
 pub(crate) fn replace_returns(
     s: &mut System,
-    map: &[SurfOrigin],
+    map: &mut [SurfOrigin],
     before: &[f64],
 ) -> lensbench_core::Result<()> {
     let rets = returns(map);
@@ -76,6 +93,9 @@ pub(crate) fn replace_returns(
                 Some(_) => {
                     let keep = fwd_t2.get(&(j - 1)).copied().unwrap_or(0.0);
                     let tail = sf[j - 1].t - keep;
+                    if let Some(now) = map[j].ret.as_mut() {
+                        now.tail = Some(tail);
+                    }
                     sf[j - 1].t = keep;
                     // 中の置き方は戻りの厚さ t2 の分だけ z が短い（[`Ctx::placed`]）
                     let inner: f64 = (entry + 1..j).filter_map(|i| fwd_t2.get(&i)).sum();
@@ -119,5 +139,15 @@ pub(crate) fn replace_returns(
             }
         }
         Ok(())
-    })
+    })?;
+    for (j, r) in returns(map) {
+        if let (Some(tail), Some(last)) = (r.tail.filter(|t| *t != 0.0), j.checked_sub(1)) {
+            let (_, st) = crate::surface_edit::signs_at(s, last);
+            map[last].moved.push(Moved {
+                within: String::new(),
+                t: st * tail,
+            });
+        }
+    }
+    Ok(())
 }
