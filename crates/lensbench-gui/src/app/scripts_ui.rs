@@ -3,7 +3,7 @@
 //! [`crate::scripts`]、結果のカードは [`super::script_results_ui`]）
 
 use super::*;
-use crate::run_data::{finished, RunResult};
+use crate::run_data::{finished, trim, RunResult};
 use crate::scripts::{lock, End, Live};
 use lensbench_docedit::runs::RunState;
 use std::sync::Arc;
@@ -328,5 +328,5 @@ fn finish_script(p: &mut DocPanels, id: u64, live: Live, state: RunState, secs: 
         r.state = state;
         r.secs = secs;
     }
-    p.trim_run_results();
+    trim(&mut p.runs);
 }

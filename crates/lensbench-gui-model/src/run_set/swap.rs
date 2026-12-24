@@ -8,11 +8,12 @@ use std::collections::BTreeMap;
 use super::opt::{term_rows, terms_json, text_of, TermRow};
 
 pub mod doc;
+pub mod edit;
 mod fields;
 mod insert;
 pub mod sheets;
 mod slots;
-pub use fields::{DESC, FIELDS, METHODS};
+pub use fields::{DESC, FIELDS, METHODS, RUN_FIELDS, SECTION_FIELDS};
 pub use insert::insert_row_ops;
 use slots::parts_json;
 pub use slots::{slot_rows, slots_json, SlotRow};

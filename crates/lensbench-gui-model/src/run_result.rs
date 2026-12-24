@@ -154,6 +154,51 @@ pub fn finished(run: &Run, r: RunResult) -> (RunData, Summary, bool) {
     (d, s, stopped)
 }
 
+/// 履歴に残す解析の結果の、JSON の葉の数の合計（見ている実行のほかは、超えた分の古い結果から捨てる。面の多い系の
+/// ゴーストの表は 1 回で 10 万行になる）
+const MAX_LEAVES: usize = 2_000_000;
+
+/// 履歴の解析・スクリプトの結果が多すぎれば、新しい順に [`MAX_LEAVES`] まで残して捨てる（見ている実行は残す）
+pub fn trim(runs: &mut Runs) {
+    let shown: Vec<u64> = (RunKind::ALL.into_iter())
+        .filter_map(|k| Some(runs.shown(k)?.id))
+        .collect();
+    let mut sizes: Vec<(u64, usize)> = (runs.list().iter())
+        .map(|r| (r.id, r.result.leaves))
+        .collect();
+    // 見ている実行を先に数える
+    sizes.sort_by_key(|(id, _)| (!shown.contains(id), std::cmp::Reverse(*id)));
+    let mut sum = 0;
+    let gone: Vec<u64> = (sizes.into_iter())
+        .filter(|(id, n)| {
+            sum += n;
+            sum > MAX_LEAVES && *n > 0 && !shown.contains(id)
+        })
+        .map(|x| x.0)
+        .collect();
+    for (id, d) in runs.results_mut() {
+        if gone.contains(&id) {
+            d.result = None;
+            d.leaves = 0;
+        }
+    }
+}
+
+/// 結果の無い終わった実行の理由（誤りのほか）
+pub fn no_result(r: &Run) -> Option<&'static str> {
+    use lensbench_docedit::runs::RunState;
+    if r.result.result.is_some() {
+        return None;
+    }
+    match r.state {
+        RunState::Stopped => Some(tr("Stopped before the end, so there is no result")),
+        RunState::Done if r.kind.is_analysis() || r.kind == RunKind::Script => Some(tr(
+            "This result was dropped to save memory (run again with its settings)",
+        )),
+        _ => None,
+    }
+}
+
 /// JSON を結果の型に読む
 fn read<T: DeserializeOwned>(v: &Value) -> Result<T, String> {
     T::deserialize(v).map_err(|e| e.to_string())

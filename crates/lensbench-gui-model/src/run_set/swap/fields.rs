@@ -11,6 +11,34 @@ const SECTIONS: [&str; 4] = ["prescreen", "beam", "hammer", "paraxial"];
 /// 一緒に使えない組（入れた組のほかを切る）
 pub const METHODS: [&str; 3] = ["prescreen", "beam", "hammer"];
 
+/// いつも出す欄
+pub const RUN_FIELDS: &[&str] = &[
+    "merit",
+    "reference",
+    "rings",
+    "iters",
+    "efl",
+    "max_count",
+    "clear_aperture",
+    "jac",
+];
+
+/// 入切のある組と、入れたときの欄
+pub const SECTION_FIELDS: [(&str, &[&str]); 4] = [
+    ("prescreen", &["prescreen.rings", "prescreen.keep"]),
+    ("beam", &["beam.width", "beam.passes"]),
+    (
+        "hammer",
+        &[
+            "hammer.rounds",
+            "hammer.seconds",
+            "hammer.batch",
+            "hammer.seed",
+        ],
+    ),
+    ("paraxial", &["paraxial.efl_tol"]),
+];
+
 pub const FIELDS: &[Field] = &[
     Field::new("merit", "Merit function").labels(&["RMS spot", "RMS wavefront"]),
     Field::new("reference", "Reference").labels(&["Centroid", "Chief ray"]),

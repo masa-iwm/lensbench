@@ -3,7 +3,7 @@
 use lensbench_docedit::runs::RunKind;
 use serde::{Deserialize, Serialize};
 
-pub(crate) use lensbench_gui_model::run_result::{finished, Run, RunResult, Runs};
+pub(crate) use lensbench_gui_model::run_result::{finished, no_result, trim, Run, RunResult, Runs};
 
 /// 「実行」のパネルの操作（id は履歴の番号）
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

@@ -2,12 +2,8 @@
 //! 同じ設定のカードをボードに足す。計算は解析の登録簿の解析（serve の `analyze`）で、設定の欄と図は解析のパネルと同じ
 
 use super::*;
-use crate::run_data::{Run, RunResult};
+use crate::run_data::RunResult;
 use lensbench_gui_kit::widgets::fig_nav;
-
-/// 履歴に残す解析の結果の、JSON の葉の数の合計（見ている実行のほかは、超えた分の古い結果から捨てる。面の多い系の
-/// ゴーストの表は 1 回で 10 万行になる）
-const MAX_LEAVES: usize = 2_000_000;
 
 /// パネルの設定（種類ごと。解析のパネルと同じ形）
 pub(super) struct RunAna {
@@ -209,48 +205,5 @@ impl Core {
     }
 }
 
-impl DocPanels {
-    /// 履歴の解析・スクリプトの結果が多すぎれば、新しい順に [`MAX_LEAVES`] まで残して捨てる（見ている実行は残す）
-    pub(super) fn trim_run_results(&mut self) {
-        let shown: Vec<u64> = (RunKind::ALL.into_iter())
-            .filter_map(|k| Some(self.runs.shown(k)?.id))
-            .collect();
-        let mut sizes: Vec<(u64, usize)> = (self.runs.list().iter())
-            .map(|r| (r.id, r.result.leaves))
-            .collect();
-        // 見ている実行を先に数える
-        sizes.sort_by_key(|(id, _)| (!shown.contains(id), std::cmp::Reverse(*id)));
-        let mut sum = 0;
-        let gone: Vec<u64> = (sizes.into_iter())
-            .filter(|(id, n)| {
-                sum += n;
-                sum > MAX_LEAVES && *n > 0 && !shown.contains(id)
-            })
-            .map(|x| x.0)
-            .collect();
-        for (id, d) in self.runs.results_mut() {
-            if gone.contains(&id) {
-                d.result = None;
-                d.leaves = 0;
-            }
-        }
-    }
-}
-
 /// 欄・図の番号（解析のパネルの番号と重ならない）
 pub(super) const RUN_ID: u64 = 1 << 62;
-
-/// 結果の無い終わった実行の理由（誤りのほか）
-pub(super) fn no_result(r: &Run) -> Option<&'static str> {
-    use lensbench_docedit::runs::RunState;
-    if r.result.result.is_some() {
-        return None;
-    }
-    match r.state {
-        RunState::Stopped => Some(tr("Stopped before the end, so there is no result")),
-        RunState::Done if r.kind.is_analysis() || r.kind == RunKind::Script => Some(tr(
-            "This result was dropped to save memory (run again with its settings)",
-        )),
-        _ => None,
-    }
-}

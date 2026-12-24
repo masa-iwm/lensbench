@@ -1,0 +1,121 @@
+//! 差し替え探索の組を文書に入れる操作と、差し替えの表に足す・消す操作の試験
+
+use lensbench_design::swap::SwapResult;
+use lensbench_docedit::gui_view::GuiView;
+use lensbench_docedit::runs::{Base, RunKind, Runs};
+use lensbench_gui_model::run_apply::swap::apply_ops;
+use lensbench_gui_model::run_set::swap::{doc::doc_project, edit::unknown_note, SwapSet, VarRow};
+use lensbench_project::{doc_ops, Project};
+use serde_json::{json, Value};
+
+fn doc() -> Project {
+    let lens = |id: &str| json!({"type": "lens", "id": id, "source": {"catalog": {"vendor": "LB", "part": "OLD"}}});
+    let p = json!({
+        "format": "lensbench-project", "format_version": 2,
+        "wavelengths": [{"um": 0.55}], "aperture": {"type": "epd", "value": 4},
+        "fields": {"type": "angle", "points": [[0, 0]]},
+        "blocks": [lens("L1"), {"type": "air", "t": 5.0}, lens("L2"), {"type": "air", "t": 40.0}],
+        "states": [{"name": "a"}, {"name": "b"}],
+    });
+    Project::from_json(&p.to_string()).unwrap()
+}
+
+/// L1 を `part` に替え、間隔を `t` にした組
+fn set(part: &str, t: f64) -> SwapResult {
+    serde_json::from_value(json!({
+        "i": 0, "merit": 0.1, "stop": "", "iterations": 1,
+        "lenses": [{"block": "L1", "vendor": "LB", "part": part, "reversed": false}],
+        "vars": [{"name": "d1.t", "param": "d1.t", "x": t}],
+    }))
+    .unwrap()
+}
+
+fn blocks(p: &Project) -> Value {
+    serde_json::to_value(&p.blocks).unwrap()
+}
+
+/// 続けて別の組を入れると、始めの系に入れた形になる（前の組の値は残らない）。始めと違う系には入れない
+#[test]
+fn another_set_goes_into_the_system_before_the_first_one() {
+    let start = doc();
+    let mut runs: Runs<()> = Runs::default();
+    let base = Base::of(&start, &GuiView::default());
+    let id = runs.begin(RunKind::Swap, json!({}), false, Some(base));
+    let ops = apply_ops(&runs, id, &set("A1", 11.0), &start).unwrap();
+    let first = doc_ops::apply(&start, &ops).unwrap();
+    assert_eq!(blocks(&first)[0]["source"]["catalog"]["part"], "A1");
+    assert_eq!(blocks(&first)[1]["t"], 11.0);
+    runs.applied(id, start.clone(), Some(0));
+    runs.settle(&first);
+
+    // 間隔の値が無い組: 前の組の 11 でなく、始めの 5 に戻る
+    let mut other = set("B2", 0.0);
+    other.fit.as_mut().unwrap().vars.clear();
+    let ops = apply_ops(&runs, id, &other, &first).unwrap();
+    let second = doc_ops::apply(&first, &ops).unwrap();
+    assert_eq!(blocks(&second)[0]["source"]["catalog"]["part"], "B2");
+    assert_eq!(blocks(&second)[1]["t"], 5.0);
+
+    let mut edited = blocks(&first);
+    edited[3]["t"] = json!(41.0);
+    let mut p = first.clone();
+    p.blocks = serde_json::from_value(edited).unwrap();
+    let e = apply_ops(&runs, id, &other, &p).unwrap_err();
+    assert!(e.contains("The system changed"), "{e}");
+}
+
+/// 足す候補は表に無い玉だけ。変数でない名前の出発点と、系に無い名前は注意に出る
+#[test]
+fn rows_are_added_from_the_system() {
+    let (_, c) = doc_project(&doc());
+    let mut s = SwapSet::default();
+    assert_eq!(s.free_slots(&c).len(), 2);
+    s.add_slot("L1");
+    let left: Vec<&str> = s.free_slots(&c).iter().map(|b| b.0.as_str()).collect();
+    assert_eq!(left, ["L2"]);
+
+    s.add_var("d1.t");
+    assert!(s.has_var("d1.t") && !s.has_var("d2.t"));
+    s.add_project_start(&c);
+    assert_eq!(
+        serde_json::to_value(&s.starts[0]).unwrap(),
+        json!({"d1.t": 5.0})
+    );
+    assert_eq!(s.stray_note(), None);
+    s.vars.clear();
+    assert!(s.stray_note().unwrap().ends_with("d1.t"));
+    s.clear_strays();
+    assert_eq!(s.stray_note(), None);
+    assert!(s.starts[0].is_empty());
+
+    let row = |n: &str| VarRow {
+        name: n.into(),
+        ..Default::default()
+    };
+    let known = [("d1.t".to_string(), String::new())];
+    assert_eq!(unknown_note(&[row("d1.t"), row(" ")], &known), None);
+    assert!(unknown_note(&[row("nope")], &known)
+        .unwrap()
+        .ends_with("nope"));
+    // 候補がまだ無い（系を読んでいない）ときは言わない
+    assert_eq!(unknown_note(&[row("nope")], &[]), None);
+}
+
+/// 状態は系の順に並ぶ。共通の変数と状態ごとの変数の両方にある名前は注意に出て、候補からは外れる
+#[test]
+fn states_keep_the_order_of_the_system() {
+    let (_, c) = doc_project(&doc());
+    let mut s = SwapSet::default();
+    s.set_state(&c, "b", true);
+    s.set_state(&c, "a", true);
+    assert_eq!(s.states, ["a", "b"]);
+    s.set_state(&c, "a", false);
+    assert_eq!(s.states, ["b"]);
+
+    s.add_var("d1.t");
+    let all = ["d1.t", "d2.t"].map(|n| (n.to_string(), String::new()));
+    assert_eq!(s.state_names(&all), [all[1].clone()]);
+    assert_eq!(s.both_note(), None);
+    s.state_vars.push(s.vars[0].clone());
+    assert!(s.both_note().unwrap().ends_with("d1.t"));
+}

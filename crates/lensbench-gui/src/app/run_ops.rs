@@ -2,12 +2,11 @@
 //! 履歴。状態と履歴の持ち方は画面に依らない [`lensbench_docedit::runs`]、描くのは [`super::run_ui`]
 
 use super::*;
-use crate::run_data::{finished, RunAct, RunResult};
+use crate::run_data::{finished, trim, RunAct, RunResult};
 use lensbench_docedit::runs::{Base, Progress, RunKind};
 use lensbench_docedit::selection::Pick;
 use lensbench_gui_model::run_apply::opt::{all_values, problem_states, result_glass_configs};
 use lensbench_gui_model::run_set::sets::settings_label;
-use lensbench_project::doc_ops;
 
 /// 設定のファイルを選ぶ窓の名前
 fn load_id(k: RunKind) -> String {
@@ -348,7 +347,7 @@ impl Core {
             Ok(finished(run, r))
         });
         self.d.p.runs.finish(k, secs, r);
-        self.d.p.trim_run_results();
+        trim(&mut self.d.p.runs);
     }
 
     /// 種類 k の実行を途中でやめて、結果が無い（解析の種類）
@@ -394,21 +393,16 @@ impl Core {
                 let Some(row) = row else {
                     return;
                 };
-                // 探索を始めたときと違う系には入れない。続けて別の組を入れるのは、入れた後に変えていなければ
-                let now = self.d.doc.truth_ref();
-                let first = self.d.p.runs.before_of(id, now);
-                let same = base.as_ref().is_some_and(|b| b.same_system(now));
-                if !same && first.is_none() {
-                    return self.refuse_run(id, tr("The system changed after the lens swap started, so the set was not put in (search again)"));
-                }
-                // 文書の操作にして当てる（置く先の空気が前のブロックで指せない形は断る）
-                let on = first.map_or_else(|| self.d.doc.truth(), |p| (*p).clone());
-                let r = match lensbench_gui_model::run_set::swap::insert_row_ops(&on, row) {
-                    Some(ops) => ops
-                        .and_then(|ops| doc_ops::apply(&on, &ops))
-                        .and_then(|p| doc_ops::diff(self.d.doc.truth_ref(), &p))
-                        .and_then(|ops| self.apply_doc_ops(&ops)),
-                    None => Err(tr("This value cannot be changed here").to_string()),
+                let ops = lensbench_gui_model::run_apply::swap::apply_ops(
+                    &self.d.p.runs,
+                    id,
+                    row,
+                    self.d.doc.truth_ref(),
+                );
+                let r = match ops {
+                    Ok(ops) => self.apply_doc_ops(&ops),
+                    // 入れられない理由は実行に出す（文書は変えていない）
+                    Err(e) => return self.refuse_run(id, &e),
                 };
                 match r {
                     Ok(()) => {

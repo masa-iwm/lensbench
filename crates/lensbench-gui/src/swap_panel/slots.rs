@@ -2,7 +2,7 @@
 
 use egui::{RichText, Ui};
 
-use super::{Cands, SlotRow, SwapSet};
+use super::{Cands, SwapSet};
 use lensbench_gui_base::i18n::tr;
 use lensbench_gui_kit::widgets::sheet;
 use lensbench_gui_model::run_set::swap::sheets::SlotSheet;
@@ -30,19 +30,14 @@ pub(super) fn slots_ui(
         };
         sheet::show(ui, "swap_slots", st, &mut ss);
     }
-    let free: Vec<&(String, String)> = c
-        .blocks
-        .iter()
-        .filter(|b| !p.slots.iter().any(|s| s.block == b.0))
-        .collect();
+    let free = p.free_slots(c).first().map(|b| b.0.clone());
     if ui
-        .add_enabled(!free.is_empty(), egui::Button::new(tr("Add lens")))
+        .add_enabled(free.is_some(), egui::Button::new(tr("Add lens")))
         .clicked()
     {
-        p.slots.push(SlotRow {
-            block: free[0].0.clone(),
-            ..Default::default()
-        });
+        if let Some(b) = free {
+            p.add_slot(&b);
+        }
     }
     ui.label(
         RichText::new(tr(

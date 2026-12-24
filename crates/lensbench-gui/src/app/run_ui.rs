@@ -3,7 +3,7 @@
 //! 1 枚で、どの種類も同じ形。履歴の一覧（上の帯の引き出し、[`super::run_set`]）と下の行の進みもここ
 
 use super::*;
-use crate::run_data::{Run, RunResult, Runs};
+use crate::run_data::{no_result, Run, RunResult, Runs};
 use crate::{optim_panel as op, run_out_ui, thermal_panel as hp, tol_panel as tp};
 use lensbench_docedit::runs::RunState;
 use lensbench_gui_model::run_out::{self, mark_text, progress_text, secs_text, versus};
@@ -144,7 +144,7 @@ impl Core {
                         .show(ui, |ui| run_out_ui::show(ui, &[versus(r, b)]));
                 });
         }
-        if let Some(t) = run_ana::no_result(r) {
+        if let Some(t) = no_result(r) {
             ui.label(t);
         }
         if k.is_analysis() {

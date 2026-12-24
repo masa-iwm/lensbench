@@ -5,9 +5,10 @@
 use super::{Cands, SwapSet, SwapSheets, VarRow};
 use crate::param_pick as pp;
 use egui::{RichText, Ui};
-use lensbench_gui_base::i18n::{tr, trf};
+use lensbench_gui_base::i18n::tr;
 use lensbench_gui_kit::widgets::sheet;
 use lensbench_gui_model::run_set::names::{self, Set};
+use lensbench_gui_model::run_set::swap::edit;
 use lensbench_gui_model::run_set::swap::sheets::{columns, StartSheet, VarSheet};
 use lensbench_gui_model::run_set::swap::Start;
 
@@ -16,21 +17,10 @@ fn warn(ui: &mut Ui, t: String) {
     ui.label(RichText::new(t).small().color(c));
 }
 
-/// 変数の表で、系の名前の候補に無い名前（打ち間違いなど）を表の下に出す
+/// 変数の表で、系の名前の候補に無い名前を表の下に出す
 pub(super) fn unknown_note(ui: &mut Ui, rows: &[VarRow], names: &[(String, String)]) {
-    if names.is_empty() {
-        return;
-    }
-    let bad: Vec<&str> = rows
-        .iter()
-        .map(|v| v.name.trim())
-        .filter(|n| !n.is_empty() && !names.iter().any(|c| c.0 == *n))
-        .collect();
-    if !bad.is_empty() {
-        warn(
-            ui,
-            trf("Not among the names of this system: {}", &[&bad.join(", ")]),
-        );
+    if let Some(t) = edit::unknown_note(rows, names) {
+        warn(ui, t);
     }
 }
 
@@ -52,19 +42,14 @@ pub(super) fn ui(
     } else {
         let mut sh = StartSheet {
             rows: &mut p.starts,
-            cols: cols.clone(),
+            cols,
             base: &c.base,
         };
         sheet::show(ui, "swap_starts", &mut st.starts, &mut sh);
-        let bad: Vec<&str> = cols.iter().filter(|c| !c.1).map(|c| c.0.as_str()).collect();
-        if !bad.is_empty() {
-            warn(
-                ui,
-                trf(
-                    "Starting points have values for names that are not variables: {}",
-                    &[&bad.join(", ")],
-                ),
-            );
+        let bad = p.stray_note();
+        let stray = bad.is_some();
+        if let Some(t) = bad {
+            warn(ui, t);
         }
         ui.horizontal_wrapped(|ui| {
             if ui.button(tr("Add start")).clicked() {
@@ -77,21 +62,14 @@ pub(super) fn ui(
                 ))
                 .clicked()
             {
-                let row = cols
-                    .iter()
-                    .filter(|x| x.1)
-                    .filter_map(|(n, _)| c.base.iter().find(|b| &b.0 == n).cloned())
-                    .collect();
-                p.starts.push(row);
+                p.add_project_start(c);
             }
-            if !bad.is_empty()
+            if stray
                 && ui
                     .button(tr("Clear the columns that are not variables"))
                     .clicked()
             {
-                for st in &mut p.starts {
-                    st.retain(|k, _| !bad.contains(&k.as_str()));
-                }
+                p.clear_strays();
             }
         });
     }
@@ -118,14 +96,7 @@ pub(super) fn ui(
         for s in &c.states {
             let mut on = p.states.contains(s);
             if ui.checkbox(&mut on, s).changed() {
-                if on {
-                    p.states.push(s.clone());
-                    // 状態の並びの順にそろえる
-                    p.states
-                        .sort_by_key(|x| c.states.iter().position(|y| y == x));
-                } else {
-                    p.states.retain(|x| x != s);
-                }
+                p.set_state(c, s, on);
             }
         }
     });
@@ -147,12 +118,7 @@ fn state_vars_ui(ui: &mut Ui, p: &mut SwapSet, st: &mut sheet::SheetState, c: &C
     let set = Set::Swap { gaps: &c.gaps };
     let all = names::names(&c.sys, set);
     if !p.state_vars.is_empty() {
-        // 候補は共通の変数に選んでいない名前
-        let names = all
-            .iter()
-            .filter(|n| !p.vars.iter().any(|v| v.name.trim() == n.0))
-            .cloned()
-            .collect();
+        let names = p.state_names(&all);
         let mut vs = VarSheet {
             vars: &mut p.state_vars,
             names,
@@ -160,20 +126,8 @@ fn state_vars_ui(ui: &mut Ui, p: &mut SwapSet, st: &mut sheet::SheetState, c: &C
         };
         sheet::show(ui, "swap_state_vars", st, &mut vs);
         unknown_note(ui, &p.state_vars, &all);
-        let both: Vec<&str> = p
-            .state_vars
-            .iter()
-            .map(|v| v.name.trim())
-            .filter(|n| !n.is_empty() && p.vars.iter().any(|v| v.name.trim() == *n))
-            .collect();
-        if !both.is_empty() {
-            warn(
-                ui,
-                trf(
-                    "Both a shared and a per-state variable: {}",
-                    &[&both.join(", ")],
-                ),
-            );
+        if let Some(t) = p.both_note() {
+            warn(ui, t);
         }
     }
     ui.horizontal_wrapped(|ui| {

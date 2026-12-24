@@ -19,7 +19,9 @@ use lensbench_gui_kit::widgets::sheet::{self, SheetState};
 use lensbench_gui_model::run_set::names::{self, Set};
 use lensbench_gui_model::run_set::swap::doc::Cands;
 use lensbench_gui_model::run_set::swap::sheets::VarSheet;
-use lensbench_gui_model::run_set::swap::{SlotRow, SwapSet, VarRow, DESC, METHODS};
+use lensbench_gui_model::run_set::swap::{
+    SwapSet, VarRow, DESC, METHODS, RUN_FIELDS, SECTION_FIELDS,
+};
 
 mod slots;
 mod starts;
@@ -96,26 +98,19 @@ fn vars_ui(ui: &mut Ui, p: &mut SwapSet, st: &mut SheetState, c: &Cands, weak: e
             set,
         );
         if (ui.button(tr("Add")).clicked() || enter) && !p.new_var.trim().is_empty() {
-            p.vars.push(VarRow {
-                name: p.new_var.trim().into(),
-                lo: "0".into(),
-                hi: String::new(),
-            });
+            let name = p.new_var.trim().to_string();
+            p.add_var(&name);
             p.new_var.clear();
         }
         lensbench_gui_kit::widgets::menu::menu_button(ui, tr("Add from gaps"), |ui| {
             for (id, d) in &c.gaps {
                 let name = format!("{id}.t");
-                let have = p.vars.iter().any(|v| v.name == name);
+                let have = p.has_var(&name);
                 if ui
                     .add_enabled(!have, egui::Button::new(format!("{name}  {d}")))
                     .clicked()
                 {
-                    p.vars.push(VarRow {
-                        name,
-                        lo: "0".into(),
-                        hi: String::new(),
-                    });
+                    p.add_var(&name);
                     ui.close();
                 }
             }
@@ -132,21 +127,7 @@ fn vars_ui(ui: &mut Ui, p: &mut SwapSet, st: &mut SheetState, c: &Cands, weak: e
 
 fn settings_ui(ui: &mut Ui, p: &mut SwapSet) {
     let d = &DESC;
-    d.ui(
-        ui,
-        "settings",
-        &mut p.set,
-        &[
-            "merit",
-            "reference",
-            "rings",
-            "iters",
-            "efl",
-            "max_count",
-            "clear_aperture",
-            "jac",
-        ],
-    );
+    d.ui(ui, "settings", &mut p.set, RUN_FIELDS);
     lensbench_gui_kit::widgets::fields::row(ui, tr("Table rows"), |ui, id| {
         ui.add(lensbench_gui_kit::widgets::Num::new(&mut p.top).range(0..=10_000))
             .on_hover_text(tr("0 = all"))
@@ -154,20 +135,7 @@ fn settings_ui(ui: &mut Ui, p: &mut SwapSet) {
     });
     // 粗いふるい・ビーム探索・Hammer は同時に使えない（入れたらほかを切る）
     let before = p.set.clone();
-    for (sec, items) in [
-        ("prescreen", &["prescreen.rings", "prescreen.keep"][..]),
-        ("beam", &["beam.width", "beam.passes"][..]),
-        (
-            "hammer",
-            &[
-                "hammer.rounds",
-                "hammer.seconds",
-                "hammer.batch",
-                "hammer.seed",
-            ][..],
-        ),
-        ("paraxial", &["paraxial.efl_tol"][..]),
-    ] {
+    for (sec, items) in SECTION_FIELDS {
         d.ui(ui, sec, &mut p.set, &[sec]);
         if d.on(&p.set, sec) {
             ui.indent(("swap_sec", sec), |ui| {
