@@ -15,7 +15,7 @@ use crate::system::{Prescription, System};
 /// 文書から求めた媒質の屈折率（面ごと・波長ごと）。[`crate::System`] が持ち、文書を直すたびに作り直す
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Media {
-    /// 面の後の媒質の屈折率（dn・disp 込み。鏡・座標ブレークは前の媒質）
+    /// 面の後の媒質の屈折率（dn・disp 込み。鏡・座標ブレーク・像面は前の媒質）
     pub n: Vec<Vec<f64>>,
     /// dn・disp をかける前の屈折率
     pub base: Vec<Vec<f64>>,
@@ -63,7 +63,11 @@ pub(crate) fn medium_index_g<T: Re>(p: &Prescription, j: usize, l: T) -> Result<
     Ok(Some(n))
 }
 
-/// 文書の全面の媒質の屈折率を作る（屈折率を求めるのはここだけ）。無視した面は次の面の「前の媒質」にならない
+/// 文書の全面の媒質の屈折率を作る（屈折率を求めるのはここだけ）。無視した面は次の面の「前の媒質」にならない。
+///
+/// 像面の後ろの媒質は、像面の材料によらず前の媒質（像空間の媒質）にする。像は像面の前の媒質の中にできるので、
+/// 光線を像面で屈折させると、方向と [`System::image_index`]（前の媒質の屈折率）が別の媒質の量になり、OPD・作動 F 値・
+/// 回折の目盛りが屈折率の分だけずれる
 pub(crate) fn resolve(p: &Prescription) -> Result<Media> {
     let ns = p.surfaces.len();
     let wp = p.primary;
@@ -72,6 +76,7 @@ pub(crate) fn resolve(p: &Prescription) -> Result<Media> {
         base: Vec::with_capacity(ns),
     };
     let mut prev = vec![1.0; p.wavelengths.len()];
+    let mut prev_base = prev.clone();
     for j in 0..ns {
         let d = &p.surfaces[j];
         let (n, base) = match medium_index_at(p, j, &p.wavelengths)? {
@@ -87,8 +92,14 @@ pub(crate) fn resolve(p: &Prescription) -> Result<Media> {
                 (n, b)
             }
         };
+        let (n, base) = if p.image_keeps_medium(j) {
+            (prev.clone(), prev_base.clone())
+        } else {
+            (n, base)
+        };
         if !d.ignore || j == 0 {
             prev = n.clone();
+            prev_base = base.clone();
         }
         m.n.push(n);
         m.base.push(base);
@@ -97,6 +108,11 @@ pub(crate) fn resolve(p: &Prescription) -> Result<Media> {
 }
 
 impl Prescription {
+    /// 面 j が、後ろの媒質を持たずに前の媒質を引き継ぐ像面か（鏡の像面は鏡の決まりのまま）
+    pub(crate) fn image_keeps_medium(&self, j: usize) -> bool {
+        j > 0 && j + 1 == self.surfaces.len() && !self.surfaces[j].is_mirror()
+    }
+
     /// 媒質の屈折率（系の波長ごと、dn・disp をかける前）。ガラスは系のガラス（[`System::add_glasses`] で足せる）
     pub fn material_index(&self, mat: &Material) -> Result<Vec<f64>> {
         self.material_index_at(mat, &self.wavelengths)

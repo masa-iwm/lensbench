@@ -488,3 +488,30 @@ SURF 8\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n"
         &p,
     );
 }
+
+/// 像空間が媒質で、像面の後ろを空気と書いた系: 像面は前の媒質のままなので、最後の媒質の屈折率・その前の面の曲率・厚みの微分が
+/// 差分と合い、dz のずらしも媒質の中を進む
+#[test]
+fn image_in_a_medium() {
+    let raw = zmx::parse_text(
+        "VERS 260327 42\nMODE SEQ\nUNIT MM X W X CM MR CPMM\nENPD 6\nFTYP 0 0 1 1 0 0 0\n\
+XFLN 0\nYFLN 3\nFWGN 1\nWAVM 1 0.55 1\nPWAV 1\n\
+SURF 0\n  TYPE STANDARD\n  CURV 0.0\n  DISZ INFINITY\n\
+SURF 1\n  STOP\n  TYPE STANDARD\n  CURV 0.04\n  DISZ 5\n  GLAS ___BLANK 1 0 1.7 0 0 0 0 0 0\n\
+SURF 2\n  TYPE STANDARD\n  CURV -0.01\n  DISZ 40\n  GLAS ___BLANK 1 0 1.33 0 0 0 0 0 0\n\
+SURF 3\n  TYPE STANDARD\n  CURV -0.02\n  DISZ 0\n",
+    )
+    .unwrap();
+    let s = zmx::build(&raw, &Default::default(), &[], None).unwrap();
+    assert_eq!(s.n(3), s.n(2));
+    let p = [
+        Param::new(1, Kind::Dn),
+        Param::new(2, Kind::Dn),
+        Param::new(2, Kind::Curv),
+        Param::new(2, Kind::Thick),
+        Param::new(3, Kind::Curv),
+    ];
+    for dz in [None, Some(-0.7)] {
+        check("image in a medium", &s, 0, 0, 3, dz, &p);
+    }
+}

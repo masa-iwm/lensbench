@@ -67,7 +67,7 @@ pub fn at_surface(s: &System, k: usize) -> Result<System> {
     }
     t.set_surface_fields(im, &[("c".into(), SurfValue::Num(0.0))])?;
     t.set_aperture(im, Aperture::None)?;
-    // 像面の材料を面 k と同じに（OpticStudio と同じ。像面の媒質が前と違うと、像面で屈折した光線で OPD を測ることになる）
+    // 像面の材料を面 k と同じに（OpticStudio と同じ。追跡は像面で媒質を変えないので値は変わらず、書き出した .zmx が合う）
     if !t.surfaces[k].is_mirror() {
         let mat = t.surfaces[k].mat.clone();
         t.edit(|p| {

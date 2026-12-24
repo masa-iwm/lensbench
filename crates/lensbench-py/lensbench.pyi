@@ -669,7 +669,7 @@ class System:
     def focal_shift(self, min: float | None = None, max: float | None = None, points: int = 41, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
         """Chromatic focal shift versus wavelength (paraxial focus relative to the primary wavelength)
 
-        Chromatic focal shift (OpticStudio's Chromatic Focal Shift): for points wavelengths from min to max, the shift of the paraxial focus from the paraxial focus of the primary wavelength (the difference of the LONA zone 0 operand, as AXCL), with the diffraction-limited depth 4 λ (F/#)². In afocal image space the shift is in diopters (the difference of the inverse distances of the paraxial focus from the image surface in meters) and the depth is 0, as in OpticStudio
+        Chromatic focal shift (OpticStudio's Chromatic Focal Shift): for points wavelengths from min to max, the shift of the paraxial focus from the paraxial focus of the primary wavelength (the difference of the LONA zone 0 operand, as AXCL), with the diffraction-limited depth 4 n λ (F/#)² (n: the image space index). In afocal image space the shift is in diopters (the difference of the inverse distances of the paraxial focus from the image surface in meters) and the depth is 0, as in OpticStudio
 
         Settings (only the ones given are passed; the others take the defaults of the definition):
             min: Shortest wavelength [µm] (the shortest system wavelength if omitted)

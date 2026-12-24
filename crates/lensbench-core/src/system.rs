@@ -496,7 +496,7 @@ impl System {
         Ok(())
     }
 
-    /// 面 j の後の媒質の屈折率（波長ごと、dn・disp 込み。鏡・座標ブレークは前の媒質）
+    /// 面 j の後の媒質の屈折率（波長ごと、dn・disp 込み。鏡・座標ブレーク・像面は前の媒質）
     pub fn n(&self, j: usize) -> &[f64] {
         &self.media.n[j]
     }
@@ -528,6 +528,7 @@ impl System {
         Ok(m.n.into_iter().map(|v| v[k..].to_vec()).collect())
     }
 
+    /// 像空間（像面の前）の媒質の屈折率。像面の光線の方向はこの媒質の中の向き
     pub fn image_index(&self, w: usize) -> f64 {
         self.index_before(self.image(), w)
     }

@@ -627,7 +627,7 @@ pub struct ShiftOut {
     /// ずれの最大と最小の差
     #[serde(deserialize_with = "crate::nan::f")]
     pub range: f64,
-    /// 回折限界の焦点深度 4 λ (F/#)²（主波長、作動 F 値）
+    /// 回折限界の焦点深度 4 n′ λ (F/#)²（主波長、作動 F 値、n′ は像空間の屈折率）
     #[serde(deserialize_with = "crate::nan::f")]
     pub diffraction_depth: f64,
     pub warnings: Vec<String>,
@@ -643,7 +643,7 @@ impl Analysis for FocalShift {
         Meta {
             name: "focal-shift",
             about: "Chromatic focal shift versus wavelength (paraxial focus relative to the primary wavelength)",
-            help: "Chromatic focal shift (OpticStudio's Chromatic Focal Shift): for points wavelengths from min to max, the shift of the paraxial focus from the paraxial focus of the primary wavelength (the difference of the LONA zone 0 operand, as AXCL), with the diffraction-limited depth 4 λ (F/#)². In afocal image space the shift is in diopters (the difference of the inverse distances of the paraxial focus from the image surface in meters) and the depth is 0, as in OpticStudio",
+            help: "Chromatic focal shift (OpticStudio's Chromatic Focal Shift): for points wavelengths from min to max, the shift of the paraxial focus from the paraxial focus of the primary wavelength (the difference of the LONA zone 0 operand, as AXCL), with the diffraction-limited depth 4 n λ (F/#)² (n: the image space index). In afocal image space the shift is in diopters (the difference of the inverse distances of the paraxial focus from the image surface in meters) and the depth is 0, as in OpticStudio",
         }
     }
     fn run(&self, cx: &Cx<'_>, p: &ShiftParams) -> Result<ShiftOut> {
@@ -677,8 +677,9 @@ impl Analysis for FocalShift {
             })
             .collect();
         let fin = shift.iter().filter(|v| v.is_finite());
-        let range = fin.clone().fold(f64::NEG_INFINITY, |a, &b| a.max(b))
-            - fin.fold(f64::INFINITY, |a, &b| a.min(b));
+        // 値の求まる波長が 1 つも無ければ NaN（-inf にしない）
+        let range =
+            fin.clone().fold(f64::NAN, |a, &b| a.max(b)) - fin.fold(f64::NAN, |a, &b| a.min(b));
         let f = lensbench_core::report::system_data(s).wfno;
         Ok(ShiftOut {
             unit: shift_unit(s),
@@ -689,7 +690,8 @@ impl Analysis for FocalShift {
             diffraction_depth: if s.afocal {
                 0.0
             } else {
-                4.0 * s.wave(s.primary).mm() * f * f
+                // 像空間の媒質の中の長さ: λ0 / (n′ sin²θ′) = 4 n′ λ0 (F/#)²（F/# = 1 / (2 n′ sin θ′)）
+                4.0 * s.image_index(s.primary).abs() * s.wave(s.primary).mm() * f * f
             },
             warnings,
         })

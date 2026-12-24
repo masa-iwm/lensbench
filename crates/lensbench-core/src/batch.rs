@@ -132,6 +132,8 @@ struct Step {
     grin: Option<GrinIn>,
     /// この面の後ろから GRIN の媒質（屈折率は交点で求める）
     grin_eval: bool,
+    /// 前の媒質のまま光線を曲げない像面（前が GRIN なら屈折率は光線ごとの値を引き継ぐ）
+    keeps: bool,
     /// 異常光の道（複屈折材の板の Mode 1・3）の入口・中・出口
     ext: ExtStep,
     /// Irregular の面の形（傾きの行列と項の角度の三角関数を前もって。光線の組ごとに作り直さない）
@@ -494,12 +496,14 @@ impl<'a> Plan<'a> {
                 (false, Some(q)) => Move::Rel(q),
                 _ => Move::First,
             };
-            let grin_eval = d.grin().is_some() && !d.is_mirror();
+            // 像面は前の媒質のまま（像空間の媒質。[`crate::media::resolve`]）
+            let keeps = sys.image_keeps_medium(j);
+            let grin_eval = d.grin().is_some() && !d.is_mirror() && !keeps;
             // GRIN の媒質の中の面は前の屈折率が光線ごと（交点の値）
             let n_var_before = nprev_var || grin.is_some();
             let n_tab = sys.n(j)[w];
-            let nn = if takes_prev(d) { nprev } else { n_tab };
-            let n_var_after = grin_eval || (n_var_before && takes_prev(d));
+            let nn = if takes_prev(d) || keeps { nprev } else { n_tab };
+            let n_var_after = grin_eval || (n_var_before && (takes_prev(d) || keeps));
             let ext = match &d.bire {
                 Some(crate::surface::Bire::In {
                     mode: 1 | 3,
@@ -541,6 +545,7 @@ impl<'a> Plan<'a> {
                 },
                 grin,
                 grin_eval,
+                keeps,
                 ext,
                 irr: match d.shape() {
                     crate::shape::Shape::Irregular(ir) => Some(ir),

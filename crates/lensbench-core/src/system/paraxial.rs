@@ -175,10 +175,14 @@ impl System {
                         sgn = -sgn;
                     } else {
                         // GRIN の媒質へは頂点の屈折率で
-                        let n2 = d
-                            .grin()
-                            .and_then(|g| g.vertex_index(self.wavelengths[w]))
-                            .unwrap_or(self.n(j)[w]);
+                        // 像面は前の媒質のまま（前が GRIN なら受け渡しの後の値）
+                        let n2 = if self.image_keeps_medium(j) {
+                            n
+                        } else {
+                            d.grin()
+                                .and_then(|g| g.vertex_index(self.wavelengths[w]))
+                                .unwrap_or(self.n(j)[w])
+                        };
                         uu = (n * uu - yy * c * (n2 - n) + dphi) / n2;
                         n = n2;
                     }

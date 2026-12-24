@@ -456,7 +456,15 @@ fn indices(systems: &[&System], w: usize, into: &mut HashMap<String, f64>) {
                 }
             }
             if !d.is_mirror() && d.mat.is_medium() {
-                into.entry(d.mat.label()).or_insert(s.n(j)[w]);
+                // 像面の後ろは系の追跡では前の媒質のまま（材料の屈折率ではない）
+                let n = if j == s.image() {
+                    s.material_index(&d.mat).ok().map(|v| v[w])
+                } else {
+                    Some(s.n(j)[w])
+                };
+                if let Some(n) = n {
+                    into.entry(d.mat.label()).or_insert(n);
+                }
             }
         }
     }

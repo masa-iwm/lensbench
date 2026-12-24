@@ -256,12 +256,12 @@ pub(crate) struct PrepParam {
 }
 
 impl System {
-    /// 面 j の後の媒質の屈折率を決める面（鏡は前の媒質を引き継ぐ。座標ブレークは媒質を持たない）
+    /// 面 j の後の媒質の屈折率を決める面（鏡・像面は前の媒質を引き継ぐ。座標ブレークは媒質を持たない）
     pub(crate) fn medium_owner(&self) -> Vec<usize> {
         let mut own = vec![0usize; self.surfaces.len()];
         let mut cur = 0usize;
         for (j, d) in self.surfaces.iter().enumerate() {
-            if j > 0 && (d.is_mirror() || d.is_coord_break()) {
+            if j > 0 && (d.is_mirror() || d.is_coord_break() || self.image_keeps_medium(j)) {
                 own[j] = cur;
             } else {
                 own[j] = j;

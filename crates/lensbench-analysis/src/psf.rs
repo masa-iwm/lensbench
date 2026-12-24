@@ -256,7 +256,7 @@ pub fn perp_slopes_of(s: &System, jm: [[f64; 2]; 2], k: [f64; 3]) -> (f64, f64) 
 }
 
 /// 瞳の px・py の向きの、面 plane の上の位相の傾き。[`PsfPlane::Image`] は像面の局所座標の方向余弦の傾き
-/// J = ∂(L, M)/∂(px, py) の各行の長さに対角の符号をつけた値（J が対角なら対角 ∂L/∂px・∂M/∂py そのもので、回折 MTF と
+/// J = n′·∂(L, M)/∂(px, py) の各行の長さに対角の符号をつけた値（J が対角なら対角 ∂L/∂px・∂M/∂py そのもので、回折 MTF と
 /// 同じ。非対角の項があるときは [`image_shear`] の写した瞳の格子での傾き）。[`PsfPlane::ChiefPerp`] は [`perp_slopes_of`]
 #[doc(hidden)]
 pub fn plane_slopes(s: &System, jm: [[f64; 2]; 2], k: [f64; 3], plane: PsfPlane) -> (f64, f64) {

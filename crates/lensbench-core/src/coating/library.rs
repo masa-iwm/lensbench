@@ -815,7 +815,8 @@ pub fn media_keys(sys: &System) -> (Vec<Option<String>>, Vec<String>) {
         if d.ignore || d.is_coord_break() {
             continue;
         }
-        let after = if d.is_mirror() {
+        // 像面は前の媒質のまま（[`crate::media::resolve`]）
+        let after = if d.is_mirror() || sys.image_keeps_medium(k) {
             prev.clone()
         } else {
             d.mat.label()

@@ -69,12 +69,25 @@ pub fn wavefront(
     })
 }
 
-/// 像空間の方向余弦 (L, M) の、正規化瞳 (px, py) に対する傾き J = ∂(L, M)/∂(px, py)（2×2、行が L・M）。
+/// 像空間の光学的な方向余弦 n′·(L, M)（n′ は像空間の屈折率、(L, M) は媒質の中の光線の向き）の、正規化瞳 (px, py) に対する
+/// 傾き J = n′·∂(L, M)/∂(px, py)（2×2、行が L・M）。回折の目盛りは J と真空の波長 λ0 の比で決まる（媒質の中の波長
+/// λ0 / n′ と幾何の向きの比と同じ）ので、使う側は屈折率を掛けず λ0 で割る。
 /// 瞳の縁の光線の差で見積もる。これらは基準の光線なので開口・遮蔽は無視する（OpticStudio と同じ）。
 /// 縁の光線が像面まで届かない（面を外れるなど）視野では、軸ごとに内側の点（±0.75, ±0.5, ±0.25）の
 /// 差で、それも届かないなら主光線との片側の差で見積もる
 #[doc(hidden)]
 pub fn pupil_jacobian(s: &System, field: FieldSel, w: usize) -> Result<[[f64; 2]; 2]> {
+    Ok(optical(s, w, dir_jacobian(s, field, w)?))
+}
+
+/// 媒質の中の向きの傾き ∂(L, M)/∂p を光学的な方向余弦の傾き n′·∂(L, M)/∂p に
+pub(crate) fn optical(s: &System, w: usize, j: [[f64; 2]; 2]) -> [[f64; 2]; 2] {
+    let n = s.image_index(w).abs();
+    j.map(|r| r.map(|v| v * n))
+}
+
+/// [`pupil_jacobian`] の屈折率を掛ける前（媒質の中の向きの傾き ∂(L, M)/∂(px, py)）
+fn dir_jacobian(s: &System, field: FieldSel, w: usize) -> Result<[[f64; 2]; 2]> {
     if s.afocal {
         return afocal_jacobian(s, field, w);
     }
@@ -97,7 +110,7 @@ pub fn pupil_jacobian(s: &System, field: FieldSel, w: usize) -> Result<[[f64; 2]
         let lmn: Vec<V3> = r.rays.iter().map(|x| x.lmn).collect();
         rim_j(&lmn)
     } else {
-        pupil_jacobian_inner(s, field, w)?
+        dir_jacobian_inner(s, field, w)?
     };
     check_aperture(&jr)?;
     if !rim {
@@ -165,7 +178,7 @@ pub(crate) fn ref_dirs(
 }
 
 /// アフォーカル像空間の [`pupil_jacobian`]: 像の座標は角度 θ [単位]、ビームの幅 X [mm] とすると
-/// 位相は 2π X θ u / λ（u = 1 単位のラジアン）なので、−∂X/∂p · u を ∂L/∂p の代わりにする。X は OPD の基準と同じ
+/// 位相は 2π X θ u / λ（u = 1 単位のラジアン、λ は媒質の中の波長）なので、−∂X/∂p · u を ∂L/∂p の代わりにする。X は OPD の基準と同じ
 /// 射出瞳の位置の主光線に垂直な平面での位置。符号は像面の前に焦点距離 F の理想レンズを置いた
 /// 系（L′ = L − X/F、x = F θ）と同じ向き。けられて縁の光線が通らないときは内側の点で差をとる
 fn afocal_jacobian(s: &System, field: FieldSel, w: usize) -> Result<[[f64; 2]; 2]> {
@@ -234,6 +247,10 @@ fn afocal_jacobian(s: &System, field: FieldSel, w: usize) -> Result<[[f64; 2]; 2
 /// [`pupil_jacobian`] のフォールバック: 瞳の縁が届かないとき、軸ごとに届く内側の点で差をとる
 #[doc(hidden)]
 pub fn pupil_jacobian_inner(s: &System, field: FieldSel, w: usize) -> Result<[[f64; 2]; 2]> {
+    Ok(optical(s, w, dir_jacobian_inner(s, field, w)?))
+}
+
+fn dir_jacobian_inner(s: &System, field: FieldSel, w: usize) -> Result<[[f64; 2]; 2]> {
     const A: [f64; 3] = [0.75, 0.5, 0.25];
     // 主光線、x の軸の ±a、y の軸の ±a の順
     let (mut px, mut py) = (vec![0.0], vec![0.0]);

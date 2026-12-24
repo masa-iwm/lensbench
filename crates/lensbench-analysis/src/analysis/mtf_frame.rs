@@ -90,7 +90,7 @@ impl MtfFrame {
         (u * self.s[0] + v * self.t[0], u * self.s[1] + v * self.t[1])
     }
 
-    /// 組の向きの J' = ∂(L', M')/∂(u, v)（行が L' = (L, M)·s・M' = (L, M)·t、列が s・t の向きの瞳の座標）。
+    /// 組の向きの J' = n′·∂(L', M')/∂(u, v)（行が L' = (L, M)·s・M' = (L, M)·t、列が s・t の向きの瞳の座標）。
     /// 恒等なら [`pupil_jacobian`]。ほかは瞳の ±s・±t の縁の光線の差（届かなければ J を組へ回したもの）
     pub(crate) fn jacobian(&self, s: &System, field: FieldSel, w: usize) -> Result<[[f64; 2]; 2]> {
         let j = pupil_jacobian(s, field, w)?;
@@ -119,7 +119,7 @@ impl MtfFrame {
                 // 開口が 0 かは光線の向きの差で（[`pupil_jacobian`] と同じ）
                 let lmn: Vec<V3> = r.rays.iter().map(|x| x.lmn).collect();
                 super::check_aperture(&jd(&lmn))?;
-                jd(&super::ref_dirs(s, field, &r)?)
+                super::optical(s, w, jd(&super::ref_dirs(s, field, &r)?))
             }
             // J' = Rᵀ J R（R の列が s・t）
             None => {

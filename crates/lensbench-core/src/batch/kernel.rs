@@ -345,7 +345,7 @@ pub(super) fn run<V: ColdLanes, const N: usize, const AVX2: bool>(
             vig = mark(vig, out & vig.eq(0.0) & err.eq(0.0), jf);
         }
         // 面の後ろの屈折率（GRIN の媒質へは交点の値で）
-        let mut nn = V::splat(st.n_tab);
+        let mut nn = if st.keeps { nprev } else { V::splat(st.n_tab) };
         if st.grin_eval {
             cold::grin_eval_step::<V, N>(d, plan.lam, &pl, &mut nn, &mut err, jf);
         }
