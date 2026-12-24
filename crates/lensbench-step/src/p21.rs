@@ -176,6 +176,62 @@ impl StepFile {
             unit_mm: self.unit_mm,
         }
     }
+
+    /// 殻の実体 `id` の面を持つ殻（`ORIENTED_CLOSED_SHELL`・`ORIENTED_OPEN_SHELL` は中の殻、ほかは `id`）
+    pub fn base_shell(&self, id: u64) -> u64 {
+        self.parts(id)
+            .and_then(|ps| ps.iter().find(|(n, _)| n.starts_with("ORIENTED_")))
+            .and_then(|(_, a)| a.get(2).and_then(Arg::r))
+            .unwrap_or(id)
+    }
+
+    /// ほかの読み手（truck）に渡す STEP の文字。truck の読めない書き方を避ける: 文字の中身（`''` で書いた引用符で全体を
+    /// 読めなくなる）と元の HEADER は持たず、名前の `$` は `''` に書き、空の並び `()` を持つ実体（境の無い面 = 球の
+    /// 全体など）は書かない（参照だけが残る面は truck が飛ばす）
+    pub fn to_text(&self) -> String {
+        let mut s = String::from(
+            "ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION((''),'2;1');\nFILE_NAME('','',(''),(''),'','','');\n\
+             FILE_SCHEMA(('AUTOMOTIVE_DESIGN'));\nENDSEC;\nDATA;\n",
+        );
+        for id in self.ids() {
+            if let Some(b) = plain(&self.ents[&id].body) {
+                s += &format!("#{id}={b};\n");
+            }
+        }
+        s + "ENDSEC;\nEND-ISO-10303-21;\n"
+    }
+}
+
+/// [`StepFile::to_text`] の本体: 文字の中身を捨て、型の名前のすぐ後の `$`（幾何と位相の実体では名前）を `''` に。
+/// 空の並びを持てば None
+fn plain(body: &str) -> Option<String> {
+    let mut out: Vec<u8> = Vec::with_capacity(body.len());
+    let b = body.as_bytes();
+    let mut i = 0;
+    while i < b.len() {
+        let c = b[i];
+        i += 1;
+        // 開いた括弧の直後か。その前が型の名前か
+        let opened = out.last() == Some(&b'(');
+        let named = opened
+            && (out.len() > 1)
+            && matches!(out[out.len() - 2], b'_' | b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9');
+        match c {
+            b'\'' => {
+                // 文字の終わり（`''` は引用符 1 つ）まで飛ばす
+                while i < b.len() && (b[i] != b'\'' || b.get(i + 1) == Some(&b'\'')) {
+                    i += if b[i] == b'\'' { 2 } else { 1 };
+                }
+                i += 1;
+                out.extend(b"''");
+            }
+            b'$' if named => out.extend(b"''"),
+            b')' if opened && !named => return None,
+            c if c.is_ascii_whitespace() => {}
+            c => out.push(c),
+        }
+    }
+    String::from_utf8(out).ok()
 }
 
 /// 本体の参照（文字の外の #番号）

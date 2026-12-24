@@ -68,7 +68,9 @@ pub fn detail_of_step(
     };
     let all_poses = poses.clone();
     let upper_unit = file.unit_mm();
-    let table = no_panic(|| Table::from_step(text))
+    // 殻から辿れる実体だけを、truck の読める形に書き直して渡す
+    let file = file.subset(all_poses.iter().map(|p| p.0));
+    let table = no_panic(|| Table::from_step(&file.to_text()))
         .flatten()
         .ok_or("the STEP can't be read (truck)")?;
     let tol = DETAIL_TOL_MM / upper_unit;
@@ -76,7 +78,7 @@ pub fn detail_of_step(
     let mut tris = Vec::new();
     for (shell, m) in poses {
         if let std::collections::hash_map::Entry::Vacant(slot) = meshed.entry(shell) {
-            let Some(sh) = table.shell.get(&shell) else {
+            let Some(sh) = table.shell.get(&file.base_shell(shell)) else {
                 continue;
             };
             let Some(ms) = no_panic(|| {
@@ -132,8 +134,7 @@ pub fn detail_of_step(
     Ok(lensbench_export::detail::Detail {
         tris,
         step: Some(lensbench_export::step_embed::StepSource {
-            // 全文でなく、殻から辿れる実体だけを持つ
-            file: std::sync::Arc::new(file.subset(all_poses.iter().map(|p| p.0))),
+            file: std::sync::Arc::new(file),
             unit_mm: upper_unit,
             shells: all_poses,
         }),

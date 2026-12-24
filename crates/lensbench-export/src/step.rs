@@ -1161,13 +1161,24 @@ pub fn write_step<W: Write>(w: &mut W, sc: &Scene, o: &OptionsStep) -> std::io::
         main_items.join(",")
     ));
     e.add(format!("SHAPE_DEFINITION_REPRESENTATION(#{pds},#{main})"));
-    if !items.is_empty() {
-        let mut it: Vec<String> = items.iter().map(|x| format!("#{x}")).collect();
+    // 面のモデル（取った品の STEP の開いた殻）は立体の表現に入れられない
+    let (surfaces, solids): (Vec<usize>, Vec<usize>) = items
+        .into_iter()
+        .partition(|&x| e.lines[x - 1].starts_with(crate::step_embed::SURFACE_MODEL));
+    for (ty, name, v) in [
+        ("ADVANCED_BREP_SHAPE_REPRESENTATION", "solids", solids),
+        (
+            "MANIFOLD_SURFACE_SHAPE_REPRESENTATION",
+            "surfaces",
+            surfaces,
+        ),
+    ] {
+        if v.is_empty() {
+            continue;
+        }
+        let mut it: Vec<String> = v.iter().map(|x| format!("#{x}")).collect();
         it.insert(0, format!("#{origin}"));
-        let br = e.add(format!(
-            "ADVANCED_BREP_SHAPE_REPRESENTATION('solids',({}),#{ctx})",
-            it.join(",")
-        ));
+        let br = e.add(format!("{ty}('{name}',({}),#{ctx})", it.join(",")));
         e.add(format!(
             "SHAPE_REPRESENTATION_RELATIONSHIP('','',#{main},#{br})"
         ));

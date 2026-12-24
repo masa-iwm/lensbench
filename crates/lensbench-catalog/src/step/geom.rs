@@ -586,6 +586,23 @@ impl<'a> Step<'a> {
         closed.then_some(a)
     }
 
+    /// 立体の殻。外の殻 1 つと、中の殻（`BREP_WITH_VOIDS` の `ORIENTED_CLOSED_SHELL`。空洞でなく部品の外の面が入っている
+    /// 書き出しがある）、面のモデルは並んだ殻の全部。面のモデルの殻（[`Step::instances`]）はそれ自身
+    fn shells_of(&self, solid: u64) -> Vec<u64> {
+        let Some((_, a)) = self
+            .f
+            .parts(solid)
+            .and_then(|ps| ps.iter().find(|(n, _)| SOLIDS.contains(&n.as_str())))
+        else {
+            return vec![solid];
+        };
+        a.iter()
+            .skip(1)
+            .flat_map(|x| x.list().unwrap_or(std::slice::from_ref(x)))
+            .filter_map(Arg::r)
+            .collect()
+    }
+
     /// 立体を共通の座標に置く変換（組立で同じ部品を何度も使えば、その数だけ）
     fn instances(&self) -> Vec<(u64, Rigid)> {
         // 番号の順（`iter` の順）
@@ -909,19 +926,7 @@ fn poses_at(f: &StepFile, k: f64, o: V3, x: V3, axis: V3) -> Vec<super::ShellPos
     let st = Step::new(f, false);
     let mut out = Vec::new();
     for (solid, rg) in st.instances() {
-        // 面のモデルの殻（[`Step::instances`]）はそれ自身が殻
-        let Some(shell) = st.f.parts(solid).and_then(|ps| {
-            ps.iter()
-                .find(|(n, _)| SOLIDS.contains(&n.as_str()))
-                .and_then(|(_, a)| a.get(1).and_then(Arg::r))
-                .or_else(|| {
-                    ps.iter()
-                        .any(|(n, _)| n == "CLOSED_SHELL" || n == "OPEN_SHELL")
-                        .then_some(solid)
-                })
-        }) else {
-            continue;
-        };
+        let shells = st.shells_of(solid);
         // p → k·B·(R p + t − o)（B の行は x・y・axis）
         let mut mtx = [[0.0; 4]; 3];
         for (i, b) in [x, y, axis].into_iter().enumerate() {
@@ -930,7 +935,7 @@ fn poses_at(f: &StepFile, k: f64, o: V3, x: V3, axis: V3) -> Vec<super::ShellPos
             }
             mtx[i][3] = k * dot(b, sub(rg.t, o));
         }
-        out.push((shell, mtx));
+        out.extend(shells.into_iter().map(|s| (s, mtx)));
     }
     out
 }

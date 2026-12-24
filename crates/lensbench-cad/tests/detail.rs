@@ -99,3 +99,87 @@ fn curve_division_with_non_finite_distance_ends() {
         .expect("60 秒で分割が終わる");
     assert!(n <= 1 << 12, "{n}");
 }
+
+/// 三角形の数と、写した STEP の立体・面のモデルの数
+fn tris_and_models(text: &str) -> (usize, usize, usize) {
+    struct V(Vec<String>);
+    impl lensbench_export::step_embed::Sink for V {
+        fn next_id(&self) -> usize {
+            self.0.len() + 1
+        }
+        fn push(&mut self, body: String) -> usize {
+            self.0.push(body);
+            self.0.len()
+        }
+    }
+    let d = lensbench_cad::detail::detail_of_step(text, None, None).expect("三角形にできる");
+    let src = d.step.expect("元の STEP");
+    let mut v = V(Vec::new());
+    let one = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+    for (shell, m) in &src.shells {
+        lensbench_export::step_embed::embed_shell(
+            &mut v,
+            &src.file,
+            (*shell, m),
+            1.0,
+            (&one, [0.0; 3]),
+            "x",
+            |x| format!("{x:?}"),
+            &mut Default::default(),
+        )
+        .expect("写せる");
+    }
+    let count = |ty: &str| v.0.iter().filter(|b| b.starts_with(ty)).count();
+    (
+        d.tris.len(),
+        count("MANIFOLD_SOLID_BREP"),
+        count("SHELL_BASED_SURFACE_MODEL"),
+    )
+}
+
+/// 書き出しの癖で詳しい形が 1 つも出なかった STEP（どれもメーカーの部品にある書き方）を、癖の無い STEP と同じに読む
+#[test]
+fn writer_quirks_do_not_drop_the_shape() {
+    let (n, solids, surfaces) = tris_and_models(TUBE_BALL);
+    assert_eq!((solids, surfaces), (2, 0));
+    let edit = |pairs: &[(&str, &str)]| {
+        pairs.iter().fold(TUBE_BALL.to_string(), |t, (a, b)| {
+            assert!(t.contains(a), "{a}");
+            t.replace(a, b)
+        })
+    };
+    // 名前が `$`
+    let t = edit(&[("SHELL('',", "SHELL($,"), ("FACE('',", "FACE($,")]);
+    assert_eq!(tris_and_models(&t), (n, 2, 0));
+    // 文字の中の引用符（製品の名前のインチの印など）
+    let t = edit(&[("FACE('',", "FACE('1''''x',")]);
+    assert_eq!(tris_and_models(&t), (n, 2, 0));
+    // 境の無い面（球の全体）。その面だけ描かない
+    let t = edit(&[
+        ("(#160,#170,#180,#190)", "(#160,#170,#180,#190,#900)"),
+        ("#191=", "#900=ADVANCED_FACE('',(),#206,.T.);\n#191="),
+    ]);
+    assert_eq!(tris_and_models(&t).0, n);
+    // 開いた殻を並べた面のモデル。写すときも立体にしない
+    let t = edit(&[
+        ("CLOSED_SHELL", "OPEN_SHELL"),
+        (
+            "MANIFOLD_SOLID_BREP('tube',#191)",
+            "SHELL_BASED_SURFACE_MODEL('',(#191,#216))",
+        ),
+        ("#217=MANIFOLD_SOLID_BREP('ball',#216);", ""),
+    ]);
+    assert_eq!(tris_and_models(&t), (n, 0, 2));
+    // 部品の外の面が中の殻（空洞の書き方）に入っている立体
+    let t = edit(&[
+        (
+            "MANIFOLD_SOLID_BREP('tube',#191)",
+            "BREP_WITH_VOIDS('',#216,(#900))",
+        ),
+        (
+            "#217=MANIFOLD_SOLID_BREP('ball',#216);",
+            "#900=ORIENTED_CLOSED_SHELL($,*,#191,.F.);",
+        ),
+    ]);
+    assert_eq!(tris_and_models(&t), (n, 1, 1));
+}

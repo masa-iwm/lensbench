@@ -162,7 +162,10 @@ pub trait Sink {
     fn push(&mut self, body: String) -> usize;
 }
 
-/// 殻を 1 つ写し、`MANIFOLD_SOLID_BREP` の番号を返す。`place` は部品の座標 [mm] から書き出す座標への変換
+/// 面のモデルの型
+pub(crate) const SURFACE_MODEL: &str = "SHELL_BASED_SURFACE_MODEL";
+
+/// 殻を 1 つ写し、立体（`MANIFOLD_SOLID_BREP`）か面のモデル（[`SURFACE_MODEL`]）の番号を返す。`place` は部品の座標 [mm] から書き出す座標への変換
 /// （回転の行列の列が軸、原点）。写せなければ None。単位の倍率 k が 1 でないとき、長さを直す表に無く実数を持つ
 /// 型の名前を `unscaled` に足す（長さなら mm に直っていない）
 #[allow(clippy::too_many_arguments)]
@@ -317,5 +320,13 @@ pub fn embed_shell(
         sink.push(String::from_utf8_lossy(&out).into_owned());
     }
     let sh = newid.get(&alias(shell))?;
-    Some(sink.push(format!("MANIFOLD_SOLID_BREP('{name}',#{sh})")))
+    // 閉じた殻だけが立体。開いた殻（面のモデルの STEP）と中の殻は面のモデルに
+    let closed = ents
+        .parts(shell)
+        .is_some_and(|ps| ps.iter().any(|(n, _)| n == "CLOSED_SHELL"));
+    Some(sink.push(if closed {
+        format!("MANIFOLD_SOLID_BREP('{name}',#{sh})")
+    } else {
+        format!("{SURFACE_MODEL}('{name}',(#{sh}))")
+    }))
 }
