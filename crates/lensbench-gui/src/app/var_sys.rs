@@ -4,6 +4,7 @@
 use super::*;
 use lensbench_gui_model::run_set::doc_vars::{doc_sys, motion_doc, settle_names, split_motions};
 use lensbench_gui_model::run_set::names::Sys;
+use lensbench_gui_model::run_set::sets::BLOCK_KINDS;
 
 impl Core {
     pub(super) fn build_param_sys(&self) -> Sys {
@@ -18,31 +19,44 @@ impl Core {
         )
     }
 
+    /// 設定を変えて、変数に面の番号の名前が入っていれば直す（設定のファイル・前の実行の設定から。段に積む前に呼ぶので、
+    /// 表を出していなくても段に番号の名前は残らない）
+    pub(super) fn settle_changed_vars(&mut self) {
+        if !self.d.set_hist.changed(self.d.p.sets()) {
+            return;
+        }
+        let numbered = |n: &mut String| n.trim_start().starts_with(|c: char| c.is_ascii_digit());
+        for k in BLOCK_KINDS {
+            if self.d.p.sets_mut().block_vars(k).into_iter().any(numbered) {
+                self.sync_var_names(k);
+            }
+        }
+    }
+
     /// 最適化・ズームカーブの変数のうち、面の番号の名前をブロックの住所の名前に直し、住所の名前が指す空気の id を固める
     /// （固めると文書が変わり、系を作り直す）
     pub(super) fn sync_var_names(&mut self, k: RunKind) {
-        if !matches!(k, RunKind::Optimize | RunKind::Zoom) {
+        if !BLOCK_KINDS.contains(&k) {
             return;
         }
-        // 組み直しの途中は、行の番号が今の文書のブロックに当たらない
-        if !self.rows_current() {
+        // 組み直しの途中は、行の番号が今の文書のブロックに当たらない。文書の元に戻す・やり直すを待つ間も、戻した設定の
+        // 番号は済んだ後の系のもの
+        let moving = self.d.pending_undo.is_some() || self.undo_sent().is_some();
+        if moving || !self.rows_current() {
             return;
         }
         let sys = self.param_sys();
         if sys.faces.is_empty() {
             return;
         }
-        // 直した名前は、名前を打った変更と同じ段に。打った変更が無ければ（開いた・戻した設定）段にしない
+        // 直した名前は、名前を変えた変更と同じ段に。変更が無ければ（開いた・戻した設定）新しい段にしない
         let typed = self.d.set_hist.changed(self.d.p.sets());
-        let p = &mut self.d.p;
-        let names: Vec<&mut String> = match k {
-            RunKind::Zoom => p.zoom.vars.iter_mut().map(|v| &mut v.name).collect(),
-            _ => p.opt.vars.iter_mut().map(|v| &mut v.name).collect(),
-        };
         let t = self.d.doc.truth();
-        let ops = settle_names(&t, &self.d.doc.view().rows, &sys, names.into_iter());
+        let mut p = self.d.p.sets_mut();
+        let names = p.block_vars(k).into_iter();
+        let ops = settle_names(&t, &self.d.doc.view().rows, &sys, names);
         if !typed {
-            self.d.set_hist.settle(self.d.p.sets());
+            self.d.set_hist.renamed(self.d.p.sets());
         }
         let ops = match ops {
             Ok(x) => x,

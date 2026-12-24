@@ -36,6 +36,7 @@ impl Core {
         if !self.busy_core() {
             self.d.set_hist.sent = None;
         }
+        self.settle_changed_vars();
         self.record_sets(|h, p| h.track(p, busy, focus.map(|f| f.value())));
     }
 

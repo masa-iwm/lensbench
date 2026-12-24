@@ -437,3 +437,121 @@ fn flow_choice_into_lens_data_rows() {
     d.settle_rest();
     assert_eq!(types(&d), was);
 }
+
+/// 玉を並べ替えた後に、面の番号で書いた設定 `file`（先頭の玉の始めの面と、後の空気の番号から）を
+/// 種類 `k` で読む（`table` の表を出して、か閉じたまま）。2 段とも元に戻し、
+/// 1 段ずつ・続けて・履歴の一覧からまとめてやり直した後の設定を、
+/// 並べ替えた後の先頭の玉と返す
+fn load_and_redo(
+    k: RunKind,
+    table: Option<&str>,
+    file: &dyn Fn(usize, usize) -> Value,
+) -> (String, [Value; 4]) {
+    let got = |d: &Drive| {
+        let p = &d.app().c.d.p;
+        p.sets().to_sets().copy(k)
+    };
+    let mut d = Drive::quiet("load settings by number", open(P5));
+    d.settle_rest();
+    let c = &mut d.h.state_mut().c;
+    let id = c.d.doc.view().ids()[0].clone();
+    let ops = lensbench_docedit::doc_edit::swap_ops(c.d.doc.truth_ref(), &id, 1).unwrap();
+    c.apply_doc_ops(&ops).unwrap();
+    d.settle_rest();
+    if let Some(t) = table {
+        d.menu(&["Run", k.label()]);
+        d.settle_rest();
+        d.press(t);
+        d.settle_rest();
+    }
+    let ids = d.ids();
+    let sys = d.app().c.param_sys();
+    let face = sys.faces.iter().position(Option::is_some).unwrap();
+    let air = sys.airs.iter().position(Option::is_some).unwrap();
+    let path = std::env::temp_dir().join(format!(
+        "lb-load-{}-{}-{}.json",
+        k.name(),
+        table.is_some(),
+        std::process::id()
+    ));
+    std::fs::write(&path, file(face, air).to_string()).unwrap();
+    crate::files::answer_next(Some(path.clone()));
+    let load = Msg::Run(crate::run_data::RunAct::Load(k));
+    d.h.state_mut().c.msgs.push(load);
+    d.settle_rest();
+    std::fs::remove_file(&path).unwrap();
+    let set = got(&d);
+    let n = steps(&d, true).len();
+    let redone = [0, 1, 2].map(|how| {
+        while !steps(&d, true).is_empty() {
+            command(&mut d, Key::Z);
+            d.settle_rest();
+        }
+        assert_ne!(d.ids(), ids);
+        assert_eq!(steps(&d, false).len(), n);
+        match how {
+            2 => d.h.state_mut().c.undo(false, n),
+            _ => {
+                for _ in 0..n {
+                    command(&mut d, Key::Y);
+                    if how == 0 {
+                        d.settle_rest();
+                    }
+                }
+            }
+        }
+        d.settle_rest();
+        assert_eq!(d.ids(), ids, "{k:?} {table:?} {how}");
+        got(&d)
+    });
+    let [a, b, c] = redone;
+    (ids[0].clone(), [set, a, b, c])
+}
+
+/// 並べ替えの後に面の番号で書いた設定のファイルを読むと、変数はブロックの名前で段に入り、どうやり直しても同じ玉を指す
+/// （空気の名前を付ける段が増えても、全部元に戻せる）
+#[test]
+fn flow_redo_settings_loaded_by_surface_number() {
+    let shown = Some("Table: Variables");
+    for (k, table, want) in [
+        (RunKind::Optimize, shown, ":0.c"),
+        (RunKind::Optimize, None, ":0.c"),
+        (RunKind::Optimize, shown, "_air.t"),
+        (RunKind::Optimize, None, "_air.t"),
+        (RunKind::Zoom, None, ":0.c"),
+    ] {
+        let var = |face, air| match want {
+            "_air.t" => format!("{air}.t"),
+            _ => format!("{face}.c"),
+        };
+        let file = |face, air| match k {
+            RunKind::Zoom => {
+                json!({"vars": [{"name": var(face, air), "lo": "", "hi": ""}]})
+            }
+            _ => json!({"vars": [var(face, air)], "iters": 9}),
+        };
+        let (first, all) = load_and_redo(k, table, &file);
+        for v in all {
+            assert_eq!(
+                v["vars"][0]["name"],
+                format!("{first}{want}"),
+                "{k:?} {table:?}"
+            );
+        }
+    }
+}
+
+/// 差し替え・公差・熱の設定は書いた名前のまま持ち、どうやり直しても読んだ物に戻る
+#[test]
+fn flow_redo_other_settings_loaded_from_a_file() {
+    for k in [RunKind::Swap, RunKind::Tolerance, RunKind::Thermal] {
+        let file = |j: usize, _| match k {
+            RunKind::Swap => json!({"variables": ["d1"], "slots": [], "top": 7}),
+            RunKind::Tolerance => json!({"tolerances": [{"param": format!("{j}.r"), "pm": 0.1}],
+                "compensators": [format!("{j}.t")]}),
+            _ => json!({"temps": [10.0, 30.0]}),
+        };
+        let (_, [set, a, b, c]) = load_and_redo(k, None, &file);
+        assert_eq!([&a, &b, &c], [&set; 3], "{k:?}");
+    }
+}

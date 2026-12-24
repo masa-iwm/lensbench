@@ -105,6 +105,12 @@ impl<T, L> History<T, L> {
         }
     }
 
+    /// 段の中身（どちらも次に動かす順）
+    pub fn iter_mut(&mut self, back: bool) -> impl Iterator<Item = &mut T> {
+        let v = if back { &mut self.undo } else { &mut self.redo };
+        v.iter_mut().rev().map(|x| &mut x.0)
+    }
+
     /// 段の名前（元に戻す段は新しい順、やり直す段は次にやり直す順）
     pub fn labels(&self, back: bool) -> impl Iterator<Item = &L> {
         let v = if back { &self.undo } else { &self.redo };

@@ -124,6 +124,21 @@ impl SetHist {
         self.last = Some(p.to_sets());
     }
 
+    /// 今の設定 p は、最後に積んだ設定の変数の面の番号の名前を、ブロックの名前に直しただけの物。新しい段にせず、今の設定に
+    /// つながる段（最後の段の後・次にやり直す段の前）の中身も直す。段に番号の名前が残ると、文書の段と一緒に動かした
+    /// ときに別の並びの系で読まれ、ほかの面を指す
+    pub fn renamed(&mut self, p: SetsRef<'_>) {
+        for c in self.last.iter().flat_map(|l| l.changes(p)) {
+            for back in [true, false] {
+                let mut steps = self.hist.iter_mut(back).flat_map(|s| &mut s.0);
+                if let Some(x) = steps.find(|x| x.kind == c.kind) {
+                    *(if back { &mut x.after } else { &mut x.before }) = c.after.clone();
+                }
+            }
+        }
+        self.settle(p);
+    }
+
     /// まだ段に積んでいない変更がある
     pub fn changed(&self, p: SetsRef<'_>) -> bool {
         (self.last.as_ref()).is_some_and(|l| !l.changes(p).is_empty())

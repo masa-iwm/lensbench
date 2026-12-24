@@ -1,9 +1,11 @@
 //! 実行の設定の元に戻すの段の試験
 
+use lensbench_gui_model::run_set::names::Sys;
 use lensbench_gui_model::run_set::sets::{SetMuts, SetsRef};
 use lensbench_gui_model::run_set::{opt::OptSet, swap::SwapSet, thermal::ThermalSet, tol::TolSet};
 use lensbench_gui_model::undo::sets::SetHist;
-use lensbench_project::ZoomSaved;
+use lensbench_project::{ZoomSaved, ZoomVarRow};
+use serde_json::json;
 
 /// 画面の設定の代わり
 #[derive(Default)]
@@ -89,4 +91,42 @@ fn changes_from_a_window_join() {
     p.zoom.steps = 9;
     h.commit(p.refs());
     assert_eq!(h.list(true).count(), 2);
+}
+
+/// 名前を直しただけの変更は段にならず、前後の段の中身も直る（段に残ると、文書の段と一緒に動かしたとき別の面を指す）
+#[test]
+fn renamed_variables_reach_the_steps() {
+    let sys = |ids: [&str; 2]| Sys {
+        faces: ids.map(|id| Some((id.to_owned(), 0))).to_vec(),
+        airs: vec![None; 2],
+        ..Sys::default()
+    };
+    let name = |p: &Panels| p.opt.vars[0].name.clone();
+    let mut p = Panels::default();
+    let mut h = SetHist::default();
+    h.settle(p.refs());
+    p.opt
+        .set_params(&json!({"vars": ["0.c"], "iters": 5}))
+        .unwrap();
+    p.zoom.vars.push(ZoomVarRow {
+        name: "1.c".into(),
+        ..Default::default()
+    });
+    h.commit(p.refs());
+    p.opt.set.insert("iters".into(), "9".into());
+    h.commit(p.refs());
+    h.step(p.muts(), true);
+    assert!(p.muts().to_blocks(&sys(["B", "A"])));
+    h.renamed(p.refs());
+    assert_eq!((h.list(true).count(), h.list(false).count()), (1, 1));
+    // 並びが変わった後に戻して、やり直す
+    h.step(p.muts(), true);
+    h.step(p.muts(), false);
+    assert!(!p.muts().to_blocks(&sys(["A", "B"])));
+    assert_eq!((name(&p), &*p.zoom.vars[0].name), ("B:0.c".into(), "A:0.c"));
+    h.step(p.muts(), false);
+    p.muts().to_blocks(&sys(["B", "A"]));
+    h.renamed(p.refs());
+    h.step(p.muts(), true);
+    assert_eq!(name(&p), "B:0.c");
 }

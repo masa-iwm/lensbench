@@ -7,10 +7,12 @@ use lensbench_project::ZoomSaved;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
 
+use super::names::Sys;
 use super::opt::OptSet;
 use super::swap::SwapSet;
 use super::thermal::ThermalSet;
 use super::tol::TolSet;
+use super::var_names;
 use super::zoom::{self, Cand};
 
 /// この組に設定のある種類（解析の種類とスクリプトは入らない）
@@ -21,6 +23,9 @@ pub const KINDS: [RunKind; 5] = [
     RunKind::Zoom,
     RunKind::Thermal,
 ];
+
+/// 変数を文書のブロックの名前で持つ種類（[`SetMuts::block_vars`]）
+pub const BLOCK_KINDS: [RunKind; 2] = [RunKind::Optimize, RunKind::Zoom];
 
 /// 設定のファイルの種類の名前
 pub fn settings_label(k: RunKind) -> &'static str {
@@ -87,6 +92,30 @@ impl SetMuts<'_> {
             tol: self.tol,
             thermal: self.thermal,
         }
+    }
+
+    /// 種類 k の変数の名前のうち、文書のブロックの名前で持つ物（最適化・ズーム。結果を文書に当てる種類）
+    pub fn block_vars(&mut self, k: RunKind) -> Vec<&mut String> {
+        match k {
+            RunKind::Optimize => self.opt.vars.iter_mut().map(|v| &mut v.name).collect(),
+            RunKind::Zoom => self.zoom.vars.iter_mut().map(|v| &mut v.name).collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// [`Self::block_vars`] の面の番号の名前を、今の系 sys のブロックの名前に直す（面の並びが変わっても同じ所を指す）。
+    /// 直したか
+    pub fn to_blocks(&mut self, sys: &Sys) -> bool {
+        let mut done = false;
+        for k in BLOCK_KINDS {
+            for n in self.block_vars(k) {
+                if let Some(b) = var_names::to_block(sys, n) {
+                    done |= *n != b;
+                    *n = b;
+                }
+            }
+        }
+        done
     }
 
     /// 全部の種類を s にする
@@ -170,6 +199,17 @@ impl SetsRef<'_> {
 }
 
 impl Sets {
+    /// 書き換えるために借りる
+    pub fn muts(&mut self) -> SetMuts<'_> {
+        SetMuts {
+            opt: &mut self.opt,
+            swap: &mut self.swap,
+            zoom: &mut self.zoom,
+            tol: &mut self.tol,
+            thermal: &mut self.thermal,
+        }
+    }
+
     pub fn view(&self) -> SetsRef<'_> {
         SetsRef {
             opt: &self.opt,
