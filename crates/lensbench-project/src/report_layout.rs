@@ -1,18 +1,19 @@
 //! 系のまとめ（レポートと Excel のブック）の並び（[`ReportLayout`]）。プロジェクトの `design.report`、CLI の
 //! `report --layout` のファイル、GUI の設定の既定の並びが同じ形
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 /// 系のまとめに載せる節（Excel ではシート）の並び。注意の節は並びに書かず、いつも最後に付く
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ReportLayout {
     pub items: Vec<ReportItem>,
 }
 
 /// 並びの 1 項目
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum ReportItem {
     /// システムの要約（システムデータ・視野と波長、レイアウトの図）
@@ -39,7 +40,7 @@ pub enum ReportItem {
 }
 
 /// 設定つきの解析 1 つ。系のまとめの解析の節と、GUI の結果のボードのカード（`lensbench_docedit::board`）が同じ形で持つ
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct AnalysisItem {
     /// 解析の名前（CLI のサブコマンド・serve の `analyze` の `cmd`）

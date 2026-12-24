@@ -133,6 +133,35 @@ fn sheet_names_follow_excel_rules() {
     assert_eq!(n[4], format!("{} (2)", "a".repeat(27)));
 }
 
+/// 切った名前の末尾の ' と空白は、重なりの番号の前に残さない
+#[test]
+fn sheet_name_tail_has_no_quote() {
+    let a = format!("{}xy'abc", "a".repeat(25));
+    let n = sheet_names(&[&a, &a]);
+    assert_eq!(n[0].chars().count(), 31);
+    // 2 つ目は 27 字に切る: 「…xy'」の ' を残さない
+    assert_eq!(n[1], format!("{}xy (2)", "a".repeat(25)));
+}
+
+/// セルの字は 32,767 字まで
+#[test]
+fn long_text_is_cut_at_the_cell_limit() {
+    let mut a = Sheet::new("S");
+    a.table(&["T".into()], vec![vec![Val::from("x".repeat(40_000))]]);
+    let b = write(&[a]);
+    let mut z = parts(&b);
+    let xml = read(&mut z, "xl/worksheets/sheet1.xml");
+    let c = cell(&xml, "A2");
+    let text = c
+        .split_once("preserve\">")
+        .unwrap()
+        .1
+        .split("</t>")
+        .next()
+        .unwrap();
+    assert_eq!(text.chars().count(), 32_767);
+}
+
 /// グラフ: xl/charts/chartN.xml と種類の登録、置き場の graphicFrame（図の後の rId）、セルの参照はシートの名前を ' で
 /// 囲み（中の ' は重ねる）、直に書いた数の線、凡例から外す系列、点の印、棒の項目が字なら strRef。図の見出しは字の枠
 #[test]

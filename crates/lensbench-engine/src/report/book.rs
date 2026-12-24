@@ -336,10 +336,10 @@ fn states_sheet(states: &[(String, System)]) -> Result<lensbench_export::xlsx::S
         tr("Surfaces"),
         prs.iter().map(|p| Val::from(p.general.surfaces)).collect(),
     );
-    // 物体距離（面 0 の厚み。面の数が状態で違っても並べられる）
+    // 面 0 の厚み（物体距離。前群を動かす状態では群の移動を含む。面の数が状態で違っても並べられる）
     row(
         &mut sh,
-        format!("{} [{unit}]", tr("Object distance")),
+        format!("{} [{unit}]", tr("Thickness of surface 0")),
         prs.iter()
             .map(|p| {
                 p.surfaces

@@ -331,18 +331,17 @@ pub fn measure(f: &StepFile, k: f64, round: fn(f64) -> f64, hold: Option<f64>) -
         (dot(a, axis).abs() > PARALLEL_COS && rho <= rmax * (1.0 + SAME_REL)).then_some(rho)
     });
     let par_m = hold_axis(&cx, &geos, &all, par, h, &first)?;
-    let outer = |m: &Measure| m.frame.as_ref().map(|f| f.outer_diameter);
     // 光軸から少しずれた、手がかりに合う座ぐり（[`Ctx::slack`]。薄いミラーマウントの、止めねじの側へずらした座ぐり）。
     // 平行な穴の軸で測ると枠の外径が変わる（枠の外形が光軸と同じ軸でなくなる）か、合う平行な穴が無いときだけ
-    let mut sm = measure_on(&Ctx { slack: true, ..cx }, &geos, &all)?;
-    if fits(&sm) && par_m.as_ref().is_none_or(|p| outer(p) != outer(&first)) {
-        let say = "the bore fitting the element is off the axis by at most 0.5 mm (a pocket shifted toward the set screw), so it is read on the axis and the element is placed on the axis";
-        sm.note = if sm.note.is_empty() {
-            say.to_string()
-        } else {
-            format!("{}. {say}", sm.note)
-        };
-        return Ok(sm);
+    // （ずれた穴が無ければ最初の測りと同じなので回さない）
+    let slack_cx = Ctx { slack: true, ..cx };
+    if slack_cx.any_shifted(&geos) {
+        let mut sm = measure_on(&slack_cx, &geos, &all)?;
+        if fits(&sm) && par_m.as_ref().is_none_or(|p| !slack::same_outer(p, &first)) {
+            let say = "the bore fitting the element is off the axis by at most 0.5 mm (a pocket shifted toward the set screw), so it is read on the axis and the element is placed on the axis";
+            super::notes::add_note(&mut sm, say);
+            return Ok(sm);
+        }
     }
     if let Some(m) = par_m {
         return Ok(m);

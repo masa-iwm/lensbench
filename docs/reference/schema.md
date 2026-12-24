@@ -16,6 +16,7 @@ lensbench が読み書きする JSON ファイルのスキーマです。ファ�
 | [tolerance](../schema/tolerance.schema.json) | モンテカルロ公差の `--spec` |
 | [edit-ops](../schema/edit-ops.schema.json) | システムの編集の操作の並び（serve の `edit` の `ops`。プロジェクトのブロックの `surface_ops` は project の中） |
 | [doc-ops](../schema/doc-ops.schema.json) | 文書の操作の並び（serve の `doc_edit` の `ops`。ブロックを id で指して変える・足す・消す） |
+| [report-layout](../schema/report-layout.schema.json) | システムのまとめの並び（プロジェクトの `design.report`、`report` の `--layout`・serve の `layout`） |
 
 スキーマの定義ごとの鍵・型・説明は [鍵の一覧](schema-keys.md)（スキーマから作ったページ。手引きに綴りが出てこない鍵もここにあります）。
 

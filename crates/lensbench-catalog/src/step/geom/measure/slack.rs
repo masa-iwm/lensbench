@@ -1,12 +1,28 @@
 //! 光軸から少しずれた穴を光軸と同じ軸の穴に読む（[`Ctx::slack`]）
-use super::{hold_fits, Ctx, PARALLEL_COS};
+use super::{hold_fits, Ctx, Measure, PARALLEL_COS};
 use crate::step::geom::{dot, unit, CylFace};
 
 /// 保持径の手がかりに合う穴が光軸から少しずれているとき、同じ軸の穴に読むずれの上限 [mm]（薄いミラーマウントの座ぐりは
 /// 止めねじの側へ 0.4 mm ずれている。素子は光軸に置く。キューブの台とインサートの口は 0.13 mm ずれている）
 pub(super) const SLACK_MM: f64 = 0.5;
 
+/// 2 つの測りの枠の外径が同じか（丸めの差は同じとみる。どちらも枠が無ければ同じ）
+pub(super) fn same_outer(a: &Measure, b: &Measure) -> bool {
+    let outer = |m: &Measure| m.frame.as_ref().map(|f| f.outer_diameter);
+    match (outer(a), outer(b)) {
+        (Some(x), Some(y)) => (x - y).abs() <= super::SAME_REL * x.abs().max(y.abs()),
+        (x, y) => x.is_none() && y.is_none(),
+    }
+}
+
 impl Ctx {
+    /// 光軸と同じ軸でない、[`Ctx::loose`] の穴があるか（無ければ [`Ctx::slack`] で測っても同じ）
+    pub(super) fn any_shifted(&self, geos: &[super::Geo]) -> bool {
+        geos.iter()
+            .flat_map(|g| g.cyls.iter())
+            .any(|f| self.loose(f) && !self.coax(f.c, f.axis))
+    }
+
     /// 穴の内壁 `f` が、手がかりに合い、光軸からのずれが [`SLACK_MM`] 以下の平行な穴か（[`Ctx::slack`]）。手がかりの無い測り
     /// （キューブの腕）では、太さによらず読む
     pub(super) fn loose(&self, f: &CylFace) -> bool {

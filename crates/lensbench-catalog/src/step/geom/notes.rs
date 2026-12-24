@@ -104,3 +104,12 @@ pub(super) fn mech(
     }
     v.join(". ")
 }
+
+/// 測りの注記に文を足す（空なら文だけ）
+pub(super) fn add_note(m: &mut super::Measure, say: &str) {
+    m.note = if m.note.is_empty() {
+        say.to_string()
+    } else {
+        format!("{}. {say}", m.note)
+    };
+}

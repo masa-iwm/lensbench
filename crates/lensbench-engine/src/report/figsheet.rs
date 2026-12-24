@@ -76,8 +76,12 @@ pub fn figure(sh: &mut Sheet, f: &Figure) {
             .filter(|s| !s.is_empty())
             .collect::<Vec<_>>()
             .join(" · ");
-            // 同じ見方の題の無い線のグラフは前のグラフの続き（光線の扇のサジタルなど。表のグラフは継がない）
-            if p.table.is_empty() && p.title.as_ref().is_none_or(|t| txt(t).is_empty()) {
+            // 同じ見方の題の無い線のグラフは前のグラフの続き（光線の扇のサジタルなど。表・色の図・棒のグラフは継がない）
+            if p.table.is_empty()
+                && p.image.is_none()
+                && p.bars.is_empty()
+                && p.title.as_ref().is_none_or(|t| txt(t).is_empty())
+            {
                 if let Some(s) = slots.last().filter(|s: &&Slot| s.view == vi) {
                     head = s.head.clone();
                 }

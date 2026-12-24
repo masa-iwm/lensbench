@@ -1,0 +1,1 @@
+- **システムのまとめの並びの JSON スキーマ**: `docs/schema/report-layout.schema.json`。プロジェクトの `design.report`、`report --layout` のファイル、serve の `report` の `layout` が同じ形で、エディタで補完・検査ができる

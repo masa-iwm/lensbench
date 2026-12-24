@@ -267,11 +267,12 @@ pub(super) fn measure_turned(
     if !fits(&m) {
         return Ok(None);
     }
-    if m.frame.as_mut().is_some_and(lip_seat) {
-        m.note = m.note.replace(
-            "the seat is the mount end (not known from the STEP)",
-            "the seat is the lip of the wheel hole",
-        );
+    // 座が読めなかったときだけ（`measure_on` の注記で見分ける。座の値の 0 では、読んだ座と区別しない）
+    const MOUNT_END: &str = "the seat is the mount end (not known from the STEP)";
+    if m.note.contains(MOUNT_END) && m.frame.as_mut().is_some_and(lip_seat) {
+        m.note = m
+            .note
+            .replace(MOUNT_END, "the seat is the lip of the wheel hole");
     }
     let say = format!(
         "the optical axis is the bore of the housing, with {} wheel(s) of {} holes fitting the element turned by up to {}° about the axis of the largest circle so that a hole lies on it",
@@ -294,9 +295,6 @@ fn lip_seat(f: &mut lensbench_project::MechSpec) -> bool {
     let Some(h) = f.holds.as_mut() else {
         return false;
     };
-    if h.seat_z != 0.0 || h.seat_back {
-        return false;
-    }
     let b = &f.bores;
     let Some(i) = (1..b.len()).find(|&i| b[i].diameter < h.diameter - 1e-6) else {
         return false;

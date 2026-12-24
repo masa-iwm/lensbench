@@ -1,0 +1,162 @@
+{
+  "$defs": {
+    "ReportItem": {
+      "description": "並びの 1 項目",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "システムの要約（システムデータ・視野と波長、レイアウトの図）",
+          "properties": {
+            "kind": {
+              "const": "summary",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "状態（構成）ごとの値（Excel だけ。状態が 2 つ以上のとき）",
+          "properties": {
+            "kind": {
+              "const": "states",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "レイアウトの断面図（labels は品の名前の引き出し線、dims は間隔と全長の寸法）",
+          "properties": {
+            "dims": {
+              "type": "boolean"
+            },
+            "kind": {
+              "const": "layout",
+              "type": "string"
+            },
+            "labels": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "面の表",
+          "properties": {
+            "kind": {
+              "const": "surfaces",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "レンズの表",
+          "properties": {
+            "kind": {
+              "const": "lenses",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "部品表（プロジェクトの品があるとき）",
+          "properties": {
+            "kind": {
+              "const": "parts",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "基点",
+          "properties": {
+            "kind": {
+              "const": "cardinal",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "解析（結果のボードのカードと同じ形）",
+          "properties": {
+            "kind": {
+              "const": "analysis",
+              "type": "string"
+            },
+            "name": {
+              "description": "解析の名前（CLI のサブコマンド・serve の `analyze` の `cmd`）",
+              "type": "string"
+            },
+            "params": {
+              "additionalProperties": true,
+              "description": "既定から変える設定（serve の `analyze` の引数と同じ名前）",
+              "type": "object"
+            },
+            "title": {
+              "description": "見出し（空なら解析の見出し）",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "name"
+          ],
+          "type": "object"
+        }
+      ]
+    }
+  },
+  "$id": "https://masa-iwm.github.io/lensbench/schema/v0.28/report-layout.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "系のまとめに載せる節（Excel ではシート）の並び。注意の節は並びに書かず、いつも最後に付く",
+  "properties": {
+    "$schema": {
+      "description": "このファイルのスキーマ（エディタの補完・検査用。読むときは無視する）",
+      "type": "string"
+    },
+    "items": {
+      "items": {
+        "$ref": "#/$defs/ReportItem"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "items"
+  ],
+  "title": "lensbench システムのまとめの並び（design.report、report の layout）",
+  "type": "object"
+}

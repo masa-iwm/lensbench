@@ -695,16 +695,18 @@ fn build(s: &System, placed: &[crate::defs::bom::BomRow], o: &Options) -> Result
         .iter()
         .enumerate()
         .map(|(i, w)| {
-            // 主波長の印は見せる字だけ（値は番号）
-            let mut k = ci(i + 1);
-            if i + 1 == pr.primary {
-                k.shown.push_str(" *");
-            }
-            vec![k, cn(w.wavelength, 7), cn(w.weight, 4)]
+            // 番号は数のまま、主波長の印は別の列（xlsx でも消えない）
+            let mark = if i + 1 == pr.primary { "*" } else { "" };
+            vec![ci(i + 1), cn(w.wavelength, 7), cn(w.weight, 4), ct(mark)]
         })
         .collect();
     sec.items.push(table(
-        vec![tr("Wavelength"), "λ [µm]".into(), tr("Weight")],
+        vec![
+            tr("Wavelength"),
+            "λ [µm]".into(),
+            tr("Weight"),
+            tr("Primary"),
+        ],
         rows,
     ));
     secs.push(sec);
@@ -715,13 +717,9 @@ fn build(s: &System, placed: &[crate::defs::bom::BomRow], o: &Options) -> Result
         .surfaces
         .iter()
         .map(|x| {
-            let name = if x.stop {
-                ct(format!("{} STO", x.surf))
-            } else {
-                ci(x.surf)
-            };
             vec![
-                name,
+                ci(x.surf),
+                ct(if x.stop { "STO" } else { "" }),
                 ct(x.kind.clone()),
                 ct(x.comment.clone()),
                 cn(x.radius, 7),
@@ -739,6 +737,7 @@ fn build(s: &System, placed: &[crate::defs::bom::BomRow], o: &Options) -> Result
     sec.items.push(Item::Table {
         head: vec![
             tr("Surface"),
+            tr("Stop"),
             tr("Type"),
             tr("Comment"),
             tr("Radius"),

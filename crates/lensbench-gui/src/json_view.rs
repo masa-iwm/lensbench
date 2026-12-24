@@ -108,7 +108,11 @@ fn table(ui: &mut Ui, s: &Sheet, height: f32) {
                 let r = order[row.index()];
                 for (c, cell) in s.rows[r].iter().enumerate().take(s.cols.len()) {
                     row.col(|ui| {
-                        let text = s.text(r, c);
+                        let mut text = s.text(r, c);
+                        // 空の字は「—」（面 0 のガラスなど）
+                        if text.is_empty() {
+                            text = "—".to_string();
+                        }
                         if matches!(cell, Cell::Num(_)) {
                             let right = egui::Layout::right_to_left(egui::Align::Center);
                             ui.with_layout(right, |ui| ui.label(text));

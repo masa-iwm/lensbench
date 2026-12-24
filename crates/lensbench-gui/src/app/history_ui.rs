@@ -71,8 +71,10 @@ impl App {
         .open_bool(&mut self.history_open)
         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
         .show(|ui| {
-            ui.set_min_width(300.0);
-            ui.set_max_width(460.0);
+            // 狭い窓では窓の幅に収める（右が切れて段の時刻が見えなくなる）
+            let room = (ui.ctx().content_rect().width() - 16.0).max(120.0);
+            ui.set_max_width(460.0_f32.min(room));
+            ui.set_min_width(300.0_f32.min(room));
             // 段が多くても「▼」に重ねない（重なると、閉じるつもりの押し直しが段の行に当たる）
             menu::dropdown(ui, |ui| {
                 if let Some(m) = list.history_list(ui) {

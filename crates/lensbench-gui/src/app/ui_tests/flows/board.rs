@@ -99,6 +99,11 @@ fn flow_board_in_the_document() {
         b["keeps"][0]["project"]["blocks"].is_array(),
         "[save as] {b}"
     );
+    // 控えの中のファイルのパスは、保存したファイルのフォルダからの相対になる
+    assert_eq!(
+        b["keeps"][0]["project"]["blocks"][0]["source"]["file"]["path"], "kept.zmx",
+        "[save as] {b}"
+    );
     // 系のファイルにはボードが無い: 控えは前の文書の物なので持ち越さない
     d.open_file(&root().join("tests/refs/A0/system.zmx"));
     assert!(d.app().c.d.p.board.keeps.is_empty(), "[open zmx]");

@@ -464,6 +464,18 @@ mod tests {
             let cpu: Vec<bool> = f.prims.iter().map(|p| matches!(p, Prim::Seg(..))).collect();
             assert_eq!(kinds.iter().map(|k| k.0).collect::<Vec<_>>(), cpu);
             assert_eq!(f.prims.len(), kinds.len());
+            // 2 枚の板（手前のガラスと奥の機構部品）の前後も同じ（三角形の最初の頂点の z で板を見分ける。場面の真ん中は 2 枚の間）
+            let gpu: Vec<Option<bool>> =
+                kinds.iter().map(|k| (!k.0).then_some(k.1 > 0.0)).collect();
+            let cpu: Vec<Option<bool>> = f
+                .prims
+                .iter()
+                .map(|p| match p {
+                    Prim::Tri(_, _, o) => Some(matches!(o, view3d::Owner3::Mech(_))),
+                    Prim::Seg(..) => None,
+                })
+                .collect();
+            assert_eq!(gpu, cpu, "yaw {yaw} pitch {pitch}");
         }
     }
 

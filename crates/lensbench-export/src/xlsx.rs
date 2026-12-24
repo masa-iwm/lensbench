@@ -288,7 +288,14 @@ fn sheet_names(sheets: &[Sheet]) -> Vec<String> {
         while out.iter().any(|n| n.to_lowercase() == name.to_lowercase()) {
             let tail = format!(" ({i})");
             let keep = 31 - tail.chars().count();
-            name = base.chars().take(keep).collect::<String>() + &tail;
+            // 切った末尾の ' と空白は残さない（シート名の端に置けない）
+            name = base
+                .chars()
+                .take(keep)
+                .collect::<String>()
+                .trim_end_matches(['\'', ' '])
+                .to_string()
+                + &tail;
             i += 1;
         }
         out.push(name);
@@ -408,7 +415,8 @@ fn sheet_xml(sh: &Sheet) -> String {
                 )),
                 Val::Text(t) => s.push_str(&format!(
                     "<c r=\"{at}\"{style} t=\"inlineStr\"><is><t xml:space=\"preserve\">{}</t></is></c>",
-                    escape(t)
+                    // セルの字は 32,767 字まで（超えるとブックが開けない）
+                    escape(&t.chars().take(MAX_CELL_CHARS).collect::<String>())
                 )),
             }
         }
@@ -541,6 +549,9 @@ fn width(v: &Val) -> usize {
             .unwrap_or(0),
     }
 }
+
+/// Excel のセル 1 つの字の数の上限
+const MAX_CELL_CHARS: usize = 32_767;
 
 /// XML の字に（`&<>"` と CR を逃がし、XML に置けない制御文字は除く）
 fn escape(t: &str) -> String {

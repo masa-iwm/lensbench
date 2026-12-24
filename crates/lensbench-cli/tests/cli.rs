@@ -599,7 +599,7 @@ fn report_writes_xlsx_with_states() {
     assert!(sum.contains(">State<") && sum.contains(">near<"), "{sum}");
     let st = read("xl/worksheets/sheet2.xml");
     for t in [
-        ">Object distance [mm]<",
+        ">Thickness of surface 0 [mm]<",
         "<v>100000.3</v>",
         "<v>499.6</v>",
         ">Surface 4 Thickness [mm]<",
