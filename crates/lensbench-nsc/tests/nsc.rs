@@ -161,6 +161,13 @@ fn compare(
                 dx.abs() < pos_tol && dy.abs() < pos_tol,
                 "{label} ray {i} {j:?}: position off by ({dx:e}, {dy:e}) mm"
             );
+            for c in 0..3 {
+                let d = b.k[c] - ro.k[c];
+                assert!(
+                    d.abs() < 1e-11,
+                    "{label} ray {i} {j:?}: direction off by {d:e}"
+                );
+            }
             let rel = (b.power - p_seq).abs() / p_seq.max(1e-300);
             assert!(
                 rel < pow_tol,
@@ -379,6 +386,50 @@ fn splitter_branches_match_the_bs_paths() {
         }
     }
     assert!(n > 0);
+}
+
+/// 六角柱の BS の透過・反射の腕（T・R）と往復（TT・TR・RT・RR）が、順次の展開と同じ所・向き・パワーで届く: 傾きの軸と
+/// 符号、キューブに近い角と大きな角、膜のある面、斜めの視野。どの光線も抜けない
+#[test]
+fn hex_splitter_branches_match_the_bs_paths() {
+    let c = Coatings {
+        file: lensbench_core::coating::CoatingFile::load(&root().join("tests/splitter/LBBS.DAT"))
+            .unwrap(),
+        ..Default::default()
+    };
+    // 口 D の先は、斜めに戻る光が絞り・ほかの経路の像面に当たらない長さ
+    let arms = r#", "ports": {
+        "b": [{"type": "air", "t": 20}, {"type": "mirror", "back": true, "surface": {"semi": 20}, "tilt": [0.3, 0, 0]}],
+        "c": [{"type": "air", "t": 23}, {"type": "mirror", "back": true, "surface": {"semi": 20}}],
+        "d": [{"type": "air", "t": 12}]}"#;
+    let ratio = r#""ratio": 0.3"#;
+    let coated = r#""coat": "BS3", "ar": "AR2""#;
+    for (angle, face) in [
+        ("[56.25, 0]", ratio),
+        ("[56.25, 0]", coated),
+        ("[-56.25, 0]", coated),
+        ("[0, 56.25]", coated),
+        ("[0, -56.25]", coated),
+        // この膜では RR の片方の偏光が閾値より弱いので、分岐比で
+        ("[50, 0]", ratio),
+        ("[67.5, 0]", coated),
+    ] {
+        for (ports, after, paths) in [("", r#", {"type": "air", "t": 30}"#, 2), (arms, "", 4)] {
+            let p = Project::from_json(&format!(
+                r#"{{"wavelengths": [{{"um": 0.5875618}}], "glass_catalogs": ["SCHOTT"],
+                  "aperture": {{"type": "epd", "value": 9}},
+                  "fields": {{"type": "angle", "points": [[0, 0], [1, 0.5], [-0.5, 1]]}},
+                  "blocks": [{{"type": "stop", "semi": 6}}, {{"type": "air", "t": 10}},
+                  {{"type": "splitter", "id": "BS", "form": "hex", "size": 10, "glass": "N-BK7", "angle": {angle}, {face}{ports}}}{after}]}}"#
+            ))
+            .unwrap();
+            let label = format!("hex {angle} {face}");
+            assert_eq!(expansions(&p, &env()).unwrap().len(), paths, "{label}");
+            // 経路 × 視野 3 × 瞳 5 点 × 偏光 x・y
+            let n = project_paths(&label, &p, &env(), Some(&c));
+            assert_eq!(n, paths * 3 * 5 * 2, "{label}");
+        }
+    }
 }
 
 /// BS の面で折り返す光束（`turn` の `face`）の枝が非順次の枝と同じ所・向き・光路長を通る: キューブの外からの反射
