@@ -3,6 +3,7 @@
 use super::*;
 use lensbench_gui_base::argform::{flatten, nest, to_map};
 use lensbench_gui_kit::widgets::fields;
+use lensbench_gui_model::ext::{self, ObjectArg};
 
 impl Core {
     /// 視野の表示（`(x, y)`）。系の要約の視野が変わったときだけ作り直す（系・解析のパネルが毎フレーム使う。
@@ -134,7 +135,7 @@ impl Core {
     /// 解析の引数の欄に並べる項目（視野・波長を上で選ぶ解析はそれを除く。図に要る引数は図のときは GUI が足すので除く）。
     /// 解析パネルごとに毎フレーム呼ぶので、引数の一覧は写さずに並べる項目の番号だけ持つ
     pub(super) fn shown_specs(&self, cfg: &AnaCfg) -> ShownSpecs {
-        let object = crate::ext::get(&cfg.cmd).and_then(|a| a.object);
+        let object = ext::get(&cfg.cmd).and_then(|a| a.object);
         let sel = layout::takes_sel(&cfg.cmd);
         let fig = cfg.view == View::Figure;
         let all = argform::analysis_specs(&cfg.cmd);
@@ -187,7 +188,7 @@ impl Core {
         let mut rerun = false;
         let specs = self.shown_specs(cfg);
         let shown: Vec<&ArgSpec> = specs.iter().collect();
-        let object = crate::ext::get(&cfg.cmd).and_then(|a| a.object);
+        let object = ext::get(&cfg.cmd).and_then(|a| a.object);
         let weak = theme::weak_text(ui.visuals());
         if shown.is_empty() && object.is_none() {
             ui.weak(tr("This analysis has no settings"));
@@ -220,16 +221,15 @@ impl Core {
         rerun
     }
 
-    /// 設定のオブジェクトの欄（拡張の解析の [`crate::ext::ObjectArg`]: センサの設定など）。JSON に保存・読込できる
+    /// 設定のオブジェクトの欄（拡張の解析の [`ObjectArg`]: センサの設定など）。JSON に保存・読込できる
     pub(super) fn object_ui(
         &mut self,
         ui: &mut Ui,
         id: u64,
         cfg: &mut AnaCfg,
-        o: &crate::ext::ObjectArg,
+        o: &ObjectArg,
     ) -> bool {
-        let chosen = o.chosen_plugin(&cfg.cmd, &cfg.args);
-        let specs = argform::object_specs(o, chosen.as_deref());
+        let (chosen, specs) = argform::object_specs(o, &cfg.cmd, &cfg.args);
         let mut changed = false;
         ui.separator();
         ui.horizontal(|ui| {
@@ -290,38 +290,23 @@ impl Core {
                 .small()
                 .color(theme::weak_text(ui.visuals())),
         );
-        let mut done = vec![false; specs.len()];
-        let mut groups: Vec<(String, &str, Vec<usize>)> = Vec::new();
-        for (prefix, title) in o.groups {
-            let idx: Vec<usize> = (0..specs.len())
-                .filter(|&k| !done[k] && specs[k].name.starts_with(prefix))
-                .collect();
-            for &k in &idx {
-                done[k] = true;
-            }
-            groups.push((prefix.to_string(), tr(title), idx));
-        }
-        let rest: Vec<usize> = (0..specs.len()).filter(|&k| !done[k]).collect();
-        groups.push((String::new(), tr("Other"), rest));
-        for (gi, (prefix, title, idx)) in groups.iter().enumerate() {
-            if idx.is_empty() {
-                continue;
-            }
+        for (gi, (title, idx)) in o.grouped(&specs).iter().enumerate() {
+            let title = if title.is_empty() { "Other" } else { title };
             let group: Vec<&ArgSpec> = idx.iter().map(|&k| &specs[k]).collect();
             let n = group
                 .iter()
                 .filter(|s| cfg.sensor.contains_key(&s.name))
                 .count();
-            let title = if n > 0 {
-                format!("{title} ({n})")
+            let head = if n > 0 {
+                format!("{} ({n})", tr(title))
             } else {
-                title.to_string()
+                tr(title).to_string()
             };
-            egui::CollapsingHeader::new(title)
-                .id_salt(("object", id, prefix.as_str()))
+            egui::CollapsingHeader::new(head)
+                .id_salt(("object", id, title))
                 .default_open(gi == 0)
                 .show(ui, |ui| {
-                    if argform::form(ui, ("s", id, prefix.as_str()), &group, &mut cfg.sensor) {
+                    if argform::form(ui, ("s", id, title), &group, &mut cfg.sensor) {
                         changed = true;
                     }
                 });

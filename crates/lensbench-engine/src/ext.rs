@@ -3,7 +3,7 @@
 //! 別の exe（非公開版など）が足すもの（プラグイン・カタログの形式・利用者定義の面と光源・材料と膜のカタログ・検出器のブロック・解析・誤りの
 //! 文の訳）を [`Extensions`] に集め、入口で 1 回 [`Extensions::install`] する。足す側のクレートは `Extensions` を
 //! 返す関数を 1 つ持てばよく、入口は呼ぶ順を気にしなくてよい。GUI の見せ方（図・欄）・Python の関数は、それぞれの
-//! クレートの拡張トレイト（`lensbench_gui::ext::GuiExtensions`・`lensbench::ext::PyExtensions`）で同じ値に足す
+//! クレートの拡張トレイト（`lensbench_gui_run::ext::GuiExtensions`・`lensbench::ext::PyExtensions`）で同じ値に足す
 //! （表の欄に入れる関数 [`Extensions::with_ext`] を使う。このクレートは egui・pyo3 を知らない）。
 //!
 //! 足したものはすべて値の表 [`lensbench_core::ext::Ext`] 1 つになる（[`Extensions::ext`]。検出器の種類・解析は

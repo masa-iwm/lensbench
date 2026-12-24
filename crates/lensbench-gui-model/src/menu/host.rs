@@ -3,7 +3,6 @@ use std::rc::Rc;
 use lensbench_docedit::board::{BoardSet, Compare, Space};
 use lensbench_docedit::runs::RunKind;
 use lensbench_docedit::tree::Tree;
-use lensbench_gui_base::analyses::ANALYSES;
 use lensbench_gui_base::colors::Mode;
 use lensbench_gui_base::frame::{Area, Frame, Tier};
 use lensbench_gui_base::i18n::Lang;
@@ -46,9 +45,9 @@ pub trait Host {
         false
     }
 
-    /// 解析の一覧（サブコマンドの名前、画面の名前の鍵）
+    /// 解析の一覧（拡張の解析も。サブコマンドの名前、画面の名前の鍵）
     fn analyses(&self) -> Vec<(&'static str, &'static str)> {
-        ANALYSES.iter().map(|a| (a.0, a.1)).collect()
+        crate::ext::analysis_names()
     }
     /// ボードの比較の基準
     fn compare(&self) -> Compare;

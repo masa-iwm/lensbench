@@ -81,7 +81,7 @@ fn same_kind(a: &ReportItem, b: &ReportItem) -> bool {
 
 /// レポートに載せられる解析（図の記述を作る解析とスポット）: (名前, 表示名)
 fn report_analyses() -> Vec<(&'static str, String)> {
-    layout::analyses()
+    lensbench_gui_model::ext::analyses()
         .into_iter()
         .filter(|a| lensbench_engine::report::check_analysis(a.0).is_ok())
         .map(|a| (a.0, tr(a.1).to_string()))

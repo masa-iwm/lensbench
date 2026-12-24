@@ -3234,6 +3234,7 @@ dependencies = [
  "lensbench-engine",
  "lensbench-formats",
  "lensbench-gui-base",
+ "lensbench-gui-model",
  "lensbench-lang",
  "lensbench-project",
  "serde",
@@ -3327,12 +3328,13 @@ dependencies = [
 name = "lensbench-sdk"
 version = "0.28.0-dev"
 dependencies = [
- "egui",
  "lensbench-analysis",
  "lensbench-cli",
  "lensbench-core",
  "lensbench-engine",
  "lensbench-gui",
+ "lensbench-gui-model",
+ "lensbench-gui-run",
  "lensbench-project",
  "lensbench-py",
  "lensbench-web",

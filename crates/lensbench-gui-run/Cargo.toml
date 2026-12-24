@@ -22,6 +22,7 @@ lensbench-core = { path = "../lensbench-core" }
 lensbench-docedit = { path = "../lensbench-docedit" }
 lensbench-engine = { path = "../lensbench-engine" }
 lensbench-gui-base = { path = "../lensbench-gui-base" }
+lensbench-gui-model = { path = "../lensbench-gui-model" }
 lensbench-project = { path = "../lensbench-project" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }

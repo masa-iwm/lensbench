@@ -20,8 +20,8 @@ workspace = true
 default = []
 # CLI の入口（cli::main）
 cli = ["dep:lensbench-cli"]
-# GUI の入口と見せ方（gui::main・GuiExtensions、egui の再輸出）
-gui = ["dep:lensbench-gui", "dep:egui", "lensbench-web?/gui"]
+# GUI の入口と見せ方（gui::main・GuiExtensions）
+gui = ["dep:lensbench-gui", "dep:lensbench-gui-model", "dep:lensbench-gui-run", "lensbench-web?/gui"]
 # Python の拡張モジュールの入口と関数の足し方（py::module、pyo3 の再輸出）
 py = ["dep:lensbench-py", "dep:pyo3"]
 # Web 版の入口（web::Extra・set_extra、wasm-bindgen の再輸出）。scripts/build_web.sh は画面用と計算の Web Worker 用の
@@ -42,8 +42,9 @@ serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 schemars = "1"
 lensbench-cli = { path = "../lensbench-cli", optional = true }
 lensbench-gui = { path = "../lensbench-gui", optional = true }
+lensbench-gui-model = { path = "../lensbench-gui-model", optional = true }
+lensbench-gui-run = { path = "../lensbench-gui-run", optional = true }
 lensbench-py = { path = "../lensbench-py", optional = true, default-features = false }
-egui = { version = "0.38", default-features = false, optional = true }
 pyo3 = { version = "0.30", features = ["abi3-py39"], optional = true }
 # ネイティブでは中身の無いライブラリ
 lensbench-web = { path = "../lensbench-web", optional = true, default-features = false }

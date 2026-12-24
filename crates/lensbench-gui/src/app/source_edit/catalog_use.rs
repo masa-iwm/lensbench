@@ -37,7 +37,7 @@ impl Core {
             return Err(tr(b).to_string());
         }
         // カラーのセンサは色を選ばずに全部の色の画素（系の設定で 1 色を選べる）
-        let det = d.detector(sd.detector(), crate::ext::takes_sensor);
+        let det = d.detector(sd.detector(), lensbench_gui_model::ext::takes_sensor);
         sd.set_detector(Some(det));
         self.apply_sys_doc(&sd)?;
         self.msgs.push(Msg::SystemSettings);

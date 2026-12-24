@@ -38,7 +38,7 @@ worker = ["lensbench-sdk/web-worker"]
 threads = ["lensbench-sdk/web-threads"]
 
 [dependencies]
-# egui・pyo3・serde・schemars・wasm-bindgen は直接依存せず、SDK の再輸出を使う（版がずれると型が合わない）
+# pyo3・serde・schemars・wasm-bindgen は直接依存せず、SDK の再輸出を使う（版がずれると型が合わない）
 lensbench-sdk = { path = "../../crates/lensbench-sdk" }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]

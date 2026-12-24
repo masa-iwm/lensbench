@@ -31,7 +31,6 @@ mod crash;
 mod draw_egui;
 #[cfg(test)]
 mod expect;
-pub mod ext;
 mod figure_view;
 mod figures;
 mod files;
@@ -102,7 +101,7 @@ pub mod menu {
     pub use lensbench_gui_kit::widgets::menu::{context_menu, menu_button, scroll};
 }
 
-/// 拡張を入れてから GUI を起動する（外のクレートの exe の入口。見せ方は [`ext::GuiExtensions`] で同じ値に足す）
+/// 拡張を入れてから GUI を起動する（外のクレートの exe の入口。見せ方は [`lensbench_gui_run::ext::GuiExtensions`] で同じ値に足す）
 #[cfg(not(target_arch = "wasm32"))]
 pub fn main_with(ext: lensbench_engine::Extensions) -> std::process::ExitCode {
     lensbench_lang::register();

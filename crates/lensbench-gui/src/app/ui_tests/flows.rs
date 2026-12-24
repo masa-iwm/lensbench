@@ -568,7 +568,7 @@ impl Drive {
 
     /// 解析のパネルを足す（Panels → Add analysis → + 名前）
     fn add_analysis(&mut self, name: &str) {
-        let cmd = (layout::analyses().iter())
+        let cmd = (lensbench_gui_model::ext::analyses().iter())
             .find(|a| a.1 == name)
             .map(|a| a.0);
         let group = analyses::group(cmd.unwrap_or_else(|| panic!("no analysis {name}")));

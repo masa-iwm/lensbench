@@ -99,6 +99,11 @@
     （`scale` は、行き先と元の面で折り返しの向き〔反射面の枚数の奇数・偶数〕が違うときだけ逆にする）。またはピックアップを付け直す
 
 ### Rust の API
+- 拡張の SDK の `gui` から `egui` の再輸出を外した（渡す口はもう無い）。GUI の見せ方の型は `lensbench_gui::ext` から
+  `lensbench_gui_model::ext`、`GuiExtensions` は `lensbench_gui_run::ext` に移った（`lensbench_sdk::gui` からの名前は変わらない）。
+  読む口は `Analysis::cmd()`・`object_arg()`・`Detector::object_arg()` の代わりに欄 `cmd`・`object` を読む。`ObjectArg` の
+  `specs()`・`specs_for(..)` は `fields(chosen, plugin_params)`（検出器は `Detector::fields()`）、`json(..)`・`json_for(..)` は
+  `lensbench_gui_model::ext::object_json(&fields, ..)` にする
 - 図の記述 `lensbench_analysis::figure::Figure` に欄 `warnings`（結果への注意）を足し、`notes` から分けた
 - 面の表の答え（serve の `surface`、`Answer` の面の表）の型 `SurfacesView`・`SurfaceView`・`UnitView`・`SolveView`・`PickupView` は、
   `lensbench_engine::session::views` から `lensbench_project::surface_view` に移った。`use` の行を直す（欄と JSON の形は変わらない）

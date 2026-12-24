@@ -11,6 +11,7 @@ use lensbench_gui_base::argform::{flatten, ArgSpec};
 use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_gui_kit::theme;
 use lensbench_gui_kit::widgets::fields;
+use lensbench_gui_model::ext;
 use lensbench_gui_model::sys_fields::{self as sf, SysForm};
 
 pub(crate) mod form;
@@ -83,11 +84,11 @@ fn detector_ui(
     blocked: Option<&'static str>,
     id: egui::Id,
 ) {
-    let kinds = crate::ext::detectors();
+    let kinds = ext::detectors();
     if kinds.is_empty() && det.is_none() {
         return;
     }
-    let head = match det.as_ref().and_then(|d| crate::ext::detector(&d.kind)) {
+    let head = match det.as_ref().and_then(|d| ext::detector(&d.kind)) {
         Some(d) => format!("{} ({})", tr("Detector"), tr(d.object.title)),
         None => tr("Detector").to_string(),
     };
@@ -131,7 +132,7 @@ fn detector_ui(
                 .color(weak),
             );
         }
-        let Some(kind) = crate::ext::detector(&d.kind) else {
+        let Some(kind) = ext::detector(&d.kind) else {
             ui.label(trf(
                 "Detector {} is not available in this build (its settings are kept)",
                 &[&d.kind],
@@ -139,7 +140,7 @@ fn detector_ui(
             return;
         };
         // センサはカタログのカメラの参照にもできる（参照ならセンサの欄は出さない）
-        let is_ref = crate::ext::takes_sensor(&d.kind)
+        let is_ref = ext::takes_sensor(&d.kind)
             && sensor_ref::ui(ui, &d.id, &mut d.params, id.with("sensor_ref"));
         let shown = |p: &serde_json::Map<String, serde_json::Value>| {
             let mut p = p.clone();
@@ -161,32 +162,12 @@ fn detector_ui(
             };
         }
         let vals0 = draft.vals.clone();
-        let mut specs = crate::argform::object_specs(&kind.object, None);
+        let mut specs = kind.fields();
         if is_ref {
             specs.retain(|s| !s.name.starts_with("sensor."));
         }
-        let mut done = vec![false; specs.len()];
-        let mut groups: Vec<(&str, Vec<&ArgSpec>)> = Vec::new();
-        for (prefix, title) in kind.object.groups {
-            let g: Vec<usize> = (0..specs.len())
-                .filter(|&k| !done[k] && specs[k].name.starts_with(prefix))
-                .collect();
-            for &k in &g {
-                done[k] = true;
-            }
-            groups.push((title, g.into_iter().map(|k| &specs[k]).collect()));
-        }
-        let rest: Vec<&ArgSpec> = (0..specs.len())
-            .filter(|&k| !done[k])
-            .map(|k| &specs[k])
-            .collect();
-        if !rest.is_empty() {
-            groups.push(("", rest));
-        }
-        for (title, g) in groups {
-            if g.is_empty() {
-                continue;
-            }
+        for (title, g) in kind.object.grouped(&specs) {
+            let g: Vec<&ArgSpec> = g.into_iter().map(|k| &specs[k]).collect();
             egui::CollapsingHeader::new(if title.is_empty() {
                 tr("Others")
             } else {
@@ -199,8 +180,8 @@ fn detector_ui(
         }
         draft.vals.retain(|_, t| !t.trim().is_empty());
         if draft.vals != vals0 {
-            match crate::ext::detector_json(&d.kind, &draft.vals) {
-                Some(Ok(serde_json::Value::Object(mut m))) => {
+            match ext::object_json(&specs, &draft.vals, false) {
+                Ok(serde_json::Value::Object(mut m)) => {
                     // 参照のセンサは欄に無いので、ブロックの値を残す
                     if is_ref {
                         sf::keep_sensor(&d.params, &mut m);
@@ -209,8 +190,8 @@ fn detector_ui(
                     draft.params = m;
                     draft.err = None;
                 }
-                Some(Err(e)) => draft.err = Some(e),
-                _ => {}
+                Err(e) => draft.err = Some(e),
+                Ok(_) => {}
             }
         }
         if let Some(e) = &draft.err {

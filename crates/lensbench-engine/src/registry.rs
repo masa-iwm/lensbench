@@ -1,6 +1,6 @@
 //! 解析の登録簿: 同梱の解析（[`lensbench_analysis::Analyses::builtin`] と [`crate::defs`]）と、exe の入口で足した拡張の解析
 //! （非公開版など、[`register`]）。足した解析は同梱のものと同じく CLI のサブコマンド・serve の `analyze`・`watch`・GUI の解析
-//! （GUI 側の見せ方の登録は `lensbench_gui::ext`）で使える。設定は設定の型のスキーマから作り、系の読み方（別の構成・状態の系、
+//! （GUI 側の見せ方の登録は `lensbench_gui_run::ext`）で使える。設定は設定の型のスキーマから作り、系の読み方（別の構成・状態の系、
 //! プロジェクトファイル）は [`lensbench_analysis::Cx::source`] で引く。
 
 use lensbench_core::ext::Ext;

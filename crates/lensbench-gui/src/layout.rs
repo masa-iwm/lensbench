@@ -12,27 +12,13 @@ pub(crate) use lensbench_gui_base::frame::{Area, WinPlace};
 use serde::{Deserialize, Serialize};
 
 use lensbench_docedit::runs::{RunKind, RunTable};
-use lensbench_gui_base::analyses;
 use lensbench_gui_base::i18n::{tr, trf};
 pub(crate) use lensbench_gui_model::panel::{Panel, Tool, TOOLS};
 
 pub(crate) use lensbench_docedit::conditions::Conds;
-
-/// 解析の一覧（同梱の [`analyses::ANALYSES`] と拡張の解析 [`crate::ext`]）: (cmd, 表示名（日本語）, 視野・波長を選べるか)
-pub(crate) fn analyses() -> Vec<(&'static str, &'static str, bool)> {
-    let mut v = analyses::ANALYSES.to_vec();
-    v.extend(
-        crate::ext::list()
-            .iter()
-            .map(|a| (a.cmd, a.label, a.select)),
-    );
-    v
-}
-
-/// [`analyses`] の (cmd, 表示名)
-pub(crate) fn analysis_names() -> Vec<(&'static str, &'static str)> {
-    analyses().into_iter().map(|a| (a.0, a.1)).collect()
-}
+pub(crate) use lensbench_gui_model::ext::{
+    analysis_label, analysis_names, find_analysis, takes_sel,
+};
 
 /// 名前のパネルの種類（解析でないパネルの英語の名前 [`Tool::name`]（大文字小文字を問わない）か、解析のサブコマンドの名前。
 /// 拡張の解析も）。serve の `gui_open` の `panel`
@@ -42,22 +28,6 @@ pub(crate) fn panel_kind(name: &str) -> Option<Kind> {
         return Some(t.panel.into());
     }
     find_analysis(name).map(|_| Kind::Analysis(AnaCfg::new(name)))
-}
-
-/// cmd の解析（同梱、無ければ拡張）。一覧を作らずに引く（タブの名前などで毎フレーム呼ぶ）
-fn find_analysis(cmd: &str) -> Option<(&'static str, &'static str, bool)> {
-    analyses::find(cmd).or_else(|| crate::ext::get(cmd).map(|a| (a.cmd, a.label, a.select)))
-}
-
-/// 解析の表示名（今の言語）
-pub(crate) fn analysis_label(cmd: &str) -> String {
-    find_analysis(cmd)
-        .map(|a| tr(a.1).to_string())
-        .unwrap_or_else(|| cmd.to_string())
-}
-
-pub(crate) fn takes_sel(cmd: &str) -> bool {
-    find_analysis(cmd).is_some_and(|a| a.2)
 }
 
 /// 解析の結果の見せ方
@@ -82,7 +52,7 @@ pub(crate) struct AnaCfg {
     pub extra: String,
     /// 引数の欄の値（名前 → 文字列。空の欄は持たない）
     pub args: BTreeMap<String, String>,
-    /// 設定のオブジェクトの欄の値（拡張の解析の [`crate::ext::ObjectArg`]。入れ子を「.」でつないだ名前）
+    /// 設定のオブジェクトの欄の値（拡張の解析の [`lensbench_gui_model::ext::ObjectArg`]。入れ子を「.」でつないだ名前）
     pub sensor: BTreeMap<String, String>,
     /// 引数の欄を開いているか（別の窓・狭い画面で 1 枚で出しているとき。ボードのカードの設定は右の設定に出す）
     pub args_open: bool,
@@ -656,7 +626,7 @@ mod tests {
     /// 並べる解析はどれも設定の項目が引ける（欄が消えない。serve の analysis_args と同じ）
     #[test]
     fn every_listed_analysis_has_args() {
-        for (cmd, _, _) in analyses::ANALYSES {
+        for (cmd, _, _) in lensbench_gui_base::analyses::ANALYSES {
             assert!(
                 lensbench_engine::params::analysis_args(cmd).is_some(),
                 "{cmd}"

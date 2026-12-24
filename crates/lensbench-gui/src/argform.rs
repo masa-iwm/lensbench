@@ -6,11 +6,12 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::{Mutex, OnceLock};
 
 use egui::{RichText, Ui};
-use serde_json::{json, Value};
+use serde_json::json;
 
 use lensbench_gui_base::argform::{exclusive_groups, split, step_text, ArgSpec};
 use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_gui_kit::widgets::fields::{self, combo_width, room, text_width, Widths};
+use lensbench_gui_model::ext::ObjectArg;
 use lensbench_gui_model::run_set::desc::Desc;
 
 /// 設定の記述（[`Desc`]）から欄を並べる口
@@ -62,9 +63,15 @@ pub(crate) fn analysis_specs(cmd: &str) -> std::sync::Arc<[ArgSpec]> {
         .clone()
 }
 
-/// 設定のオブジェクトの欄の項目（拡張の解析の [`crate::ext::ObjectArg`]。`chosen` は specs_from で選んだプラグイン）
-pub(crate) fn object_specs(o: &crate::ext::ObjectArg, chosen: Option<&str>) -> Vec<ArgSpec> {
-    ArgSpec::parse_list(&Value::Array(o.specs_for(chosen)))
+/// 解析 cmd の設定のオブジェクトの欄 o の、選んだプラグイン（あれば）と項目。args は引数の欄の字
+pub(crate) fn object_specs(
+    o: &ObjectArg,
+    cmd: &str,
+    args: &BTreeMap<String, String>,
+) -> (Option<String>, Vec<ArgSpec>) {
+    let chosen = o.chosen_plugin(&analysis_specs(cmd), |n| args.get(n).cloned());
+    let specs = o.fields(chosen.as_deref(), lensbench_engine::params::plugin_params);
+    (chosen, specs)
 }
 
 /// 名前の列に入る名前の幅の上限

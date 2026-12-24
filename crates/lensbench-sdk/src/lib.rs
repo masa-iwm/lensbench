@@ -14,7 +14,7 @@
 //!
 //! **約束の型** はこのクレートが再輸出するものだけ（下のモジュール）。各クレートのほかの pub は中の都合で変わる。
 //! 0.x の間はマイナー版で約束の型を壊してよく、壊す変更は CHANGELOG の「拡張の約束」に書く。外は git のタグか
-//! rev で参照する。pyo3・egui は境を越える型なので、外は [`py::pyo3`]・[`gui::egui`] だけを使い、自分の Cargo.toml に
+//! rev で参照する。pyo3 は境を越える型なので、外は [`py::pyo3`] だけを使い、自分の Cargo.toml に
 //! 直接の依存を書かない（版がずれると型が合わない）。
 
 pub use lensbench_core::{Error, Result};
@@ -123,14 +123,14 @@ pub fn check(ext: &Extensions) -> Vec<String> {
     #[cfg(feature = "gui")]
     {
         for a in ext.analysis_names() {
-            if !lensbench_gui::ext::has_analysis(&table, a) {
+            if !lensbench_gui_model::ext::has_analysis(&table, a) {
                 out.push(format!(
                     "analysis {a} has no GUI presentation (gui_analysis)"
                 ));
             }
         }
         for d in ext.detector_kinds() {
-            if !lensbench_gui::ext::has_detector(&table, d.name) {
+            if !lensbench_gui_model::ext::has_detector(&table, d.name) {
                 out.push(format!(
                     "detector {} has no GUI fields (gui_detector)",
                     d.name
@@ -209,8 +209,7 @@ pub mod cli {
 /// GUI の入口と見せ方（feature `gui`）
 #[cfg(feature = "gui")]
 pub mod gui {
-    pub use egui;
-    pub use lensbench_gui::ext::{Analysis, Detector, GuiExtensions, ObjectArg};
+    pub use lensbench_gui_run::ext::{Analysis, Detector, GuiExtensions, ObjectArg};
 
     /// 拡張を入れて GUI を起動する
     #[cfg(not(target_arch = "wasm32"))]

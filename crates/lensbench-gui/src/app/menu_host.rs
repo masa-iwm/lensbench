@@ -64,11 +64,6 @@ impl Host for App {
         self.c.rec.is_some()
     }
 
-    /// 拡張の解析も
-    fn analyses(&self) -> Vec<(&'static str, &'static str)> {
-        layout::analysis_names()
-    }
-
     fn compare(&self) -> Compare {
         self.c.d.p.board.compare.clone()
     }

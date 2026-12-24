@@ -654,13 +654,10 @@ impl Core {
     /// 解析の params（cmd・視野・波長 c と、追加の引数の JSON。図に要る引数も足す）
     fn analysis_params(cfg: &AnaCfg, c: Conds, cutoff: Option<f64>) -> Result<Value, String> {
         // 拡張の解析の設定のオブジェクトの欄
-        let object = crate::ext::get(&cfg.cmd)
+        let object = lensbench_gui_model::ext::get(&cfg.cmd)
             .and_then(|a| a.object)
             .filter(|_| !cfg.sensor.is_empty())
-            .map(|o| {
-                let chosen = o.chosen_plugin(&cfg.cmd, &cfg.args);
-                (o.arg, argform::object_specs(&o, chosen.as_deref()))
-            });
+            .map(|o| (o.arg, argform::object_specs(&o, &cfg.cmd, &cfg.args).1));
         let mut m = ana_params::analysis_params(&ana_params::Input {
             cmd: &cfg.cmd,
             conds: layout::takes_sel(&cfg.cmd).then_some([c.field, c.wave]),
