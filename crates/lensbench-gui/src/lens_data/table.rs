@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 
 use egui::{Color32, Key, RichText, Sense, Ui};
-use egui_extras::{Column, TableBuilder};
+use egui_extras::Column;
 
 mod cells;
 mod input;
@@ -400,7 +400,7 @@ fn table(
             let seen: Option<SeenCols> = ui.data(|d| d.get_temp(seen_id));
             let seen = seen.filter(|s| s.look == look);
             let table_id = ui.scope_id().with(egui::IdSalt::new("lens_data"));
-            let mut table = TableBuilder::new(ui)
+            let mut table = lensbench_gui_kit::widgets::table(ui)
                 .edge_margin(false)
                 .id_salt("lens_data")
                 .max_scroll_height(table_h)

@@ -4,6 +4,7 @@
 use std::sync::Arc;
 
 use ab_glyph::Font;
+use egui::emath::GuiRounding as _;
 use egui::{FontData, FontDefinitions, FontFamily};
 
 /// Web 版: ページが読み込んだ日本語のフォントを置く場所（lensbench_core::vfs の置き場）
@@ -135,6 +136,29 @@ pub fn glyph_or<'a>(ui: &egui::Ui, sym: &'a str, alt: &'a str) -> &'a str {
     }
 }
 
+/// 1 行の字の上端から、字の見える部分の真ん中までの高さ（大文字で測る。漢字の真ん中もほぼ同じ高さ）。
+///
+/// 自前で描く行で、字を印や枠と縦にそろえるのに使う。行の箱の真ん中にそろえると、フォントの寸法と画素への丸めで
+/// 字が 1〜2 px ずれることがある（[`center_tweak`] は全角の字面を寸法から見積もるだけ）
+pub fn middle(ui: &egui::Ui, font: &egui::FontId) -> f32 {
+    ink_middle(ui, font, "H")
+}
+
+/// 字 `c` を 1 行に組んだときの、上端から見える部分の真ん中までの高さ
+fn ink_middle(ui: &egui::Ui, font: &egui::FontId, c: &str) -> f32 {
+    let white = egui::Color32::WHITE;
+    let g = ui.fonts_mut(|f| f.layout_no_wrap(c.to_string(), font.clone(), white));
+    match g.rows.first().and_then(|r| r.glyphs.first()) {
+        Some(gl) if gl.uv_rect.size.y > 0.0 => {
+            // egui は字を行の中で画素に丸めて置く。丸めた後で測る（測った後にもう一度丸めると 1 px ずれる）
+            let ppp = ui.pixels_per_point();
+            let top = (gl.pos.y + gl.uv_rect.offset.y).round_to_pixels(ppp);
+            top + gl.uv_rect.size.y / 2.0
+        }
+        _ => g.size().y / 2.0,
+    }
+}
+
 /// 文字の縦位置の補正（字の大きさに対する割合、正で下へ）。
 ///
 /// egui は行の高さをフォントの ascent・descent・line gap で決め、字を行の上から ascent の所に置く。游ゴシックなど
@@ -186,11 +210,12 @@ mod tests {
                 ui.fonts_mut(|f| f.has_glyphs(&id, &c.to_string())),
                 "no {c}"
             );
-            let g = ui.fonts_mut(|f| f.layout_no_wrap(c.to_string(), id, egui::Color32::WHITE));
-            let row = &g.rows[0];
-            let (gl, h) = (&row.glyphs[0], row.size.y);
-            assert!(gl.uv_rect.size.y > 0.0, "{c} has no shape");
-            let mid = gl.pos.y + gl.uv_rect.offset.y + gl.uv_rect.size.y / 2.0;
+            let line = c.to_string();
+            let h = ui.fonts_mut(|f| {
+                let g = f.layout_no_wrap(line.clone(), id.clone(), egui::Color32::WHITE);
+                g.size().y
+            });
+            let mid = ink_middle(ui, &id, &line);
             off = (mid - h / 2.0) / size;
         });
         off
@@ -216,6 +241,24 @@ mod tests {
         for c in ['⚙', '☰', 'x'] {
             assert_eq!(off_center(&fonts, &prop, c), off_center(&plain, &prop, c));
         }
+    }
+
+    /// 字を真ん中にそろえる高さは、フォントの縦の補正が合っていなくても、見える字の真ん中を指す
+    #[test]
+    fn middle_follows_the_glyphs() {
+        let mid = |shift: f32| {
+            let mut fonts = with_japanese(FontData::from_owned(gap_font()), shift);
+            arrange(&mut fonts, true);
+            let ctx = egui::Context::default();
+            ctx.set_fonts(fonts);
+            let mut y = f32::NAN;
+            let _ = ctx.run_ui(Default::default(), |ui| {
+                y = ink_middle(ui, &egui::FontId::proportional(20.0), "H");
+            });
+            y
+        };
+        let d = mid(0.35) - mid(0.25);
+        assert!((d - 2.0).abs() < 0.1, "{d}");
     }
 
     /// 日本語は日本語のフォントを先に、英語と等幅は欧文を先に

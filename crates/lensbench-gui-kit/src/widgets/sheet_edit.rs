@@ -2,6 +2,7 @@
 
 use egui::{RichText, Sense, Ui};
 
+use super::super::mark;
 use super::{Edit, Grab, Out, SheetState, ARROW_W};
 use lensbench_gui_base::choices::completion;
 use lensbench_gui_base::i18n::tr;
@@ -94,13 +95,7 @@ pub(super) fn ghost_ui(
     });
     let arrow = egui::Rect::from_min_max(egui::pos2(rect.right() - ARROW_W, rect.top()), rect.max);
     if pick {
-        ui.painter().text(
-            arrow.center(),
-            egui::Align2::CENTER_CENTER,
-            "▼",
-            egui::FontId::proportional(9.0),
-            weak,
-        );
+        mark::triangle(ui.painter(), arrow.center(), 7.0, mark::Dir::Down, weak);
     }
     if st.cur == Some((n, 0)) {
         ui.painter().rect_stroke(

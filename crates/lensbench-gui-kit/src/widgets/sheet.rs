@@ -16,9 +16,10 @@ use std::hash::Hash;
 use std::ops::RangeInclusive;
 
 use egui::{RichText, Sense, Ui};
-use egui_extras::{Column, TableBuilder};
+use egui_extras::Column;
 
 use super::key_turn::KeyTurn;
+use super::mark;
 
 use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_gui_base::num::drag_value;
@@ -541,14 +542,13 @@ fn table(
             let old = ui.data(|d| d.get_temp::<f32>(room));
             let refit = sh.stretch() && old.is_some_and(|w| (w - width).abs() > 0.5);
             ui.data_mut(|d| d.insert_temp(room, width));
-            let mut tb = TableBuilder::new(ui)
+            let mut tb = super::table(ui)
                 .edge_margin(false)
                 .id_salt(id.with("t"))
                 .vscroll(false)
                 .striped(true)
                 .resizable(true)
                 .sense(Sense::click())
-                .cell_layout(egui::Layout::left_to_right(egui::Align::Center))
                 .column(Column::exact(26.0));
             for c in 0..m {
                 let col = if sh.stretch() {
@@ -846,13 +846,8 @@ fn cell_ui(
                     && ui
                         .input(|i| i.pointer.hover_pos())
                         .is_some_and(|p| arrow.contains(p));
-                ui.painter().text(
-                    arrow.center(),
-                    egui::Align2::CENTER_CENTER,
-                    "▼",
-                    egui::FontId::proportional(9.0),
-                    if on { ui.visuals().text_color() } else { weak },
-                );
+                let color = if on { ui.visuals().text_color() } else { weak };
+                mark::triangle(ui.painter(), arrow.center(), 7.0, mark::Dir::Down, color);
             }
         }
     }

@@ -11,6 +11,7 @@ pub mod fields;
 pub mod fig_nav;
 pub mod help;
 pub mod key_turn;
+pub mod mark;
 pub mod menu;
 pub mod name_edit;
 pub mod num;
@@ -55,6 +56,13 @@ pub fn wrap_before(ui: &mut egui::Ui, w: f32) {
 pub fn combos_width(ui: &egui::Ui, n: usize, label_w: f32) -> f32 {
     let s = ui.spacing();
     n as f32 * (s.combo_width + s.item_spacing.x) + label_w
+}
+
+/// 表の土台。セルの中身は左から、行の高さの真ん中に並べる。`TableBuilder` は置く所の並べ方（ふつうは上から下）を
+/// そのまま継ぐので、直に使うと字が行の上に寄り、右寄せ（縦は真ん中）の数と同じ行で高さがずれる
+#[allow(clippy::disallowed_methods)] // ここが共通の入口
+pub fn table(ui: &mut Ui) -> egui_extras::TableBuilder<'_> {
+    egui_extras::TableBuilder::new(ui).cell_layout(egui::Layout::left_to_right(egui::Align::Center))
 }
 
 /// 横に流す表の下の余白（横のスクロールバーが最後の行に重ならない）。ScrollArea::horizontal の中、表の後に置く

@@ -4,9 +4,12 @@
 
 use super::*;
 use crate::combo::FigAct;
+use egui::emath::GuiRounding as _;
 use lensbench_docedit::fig_edit::{duplicate_edits, FigEdit};
 use lensbench_docedit::selection::{Pick, Place};
 use lensbench_docedit::tree::{reach, Act, Node, Tree, What};
+use lensbench_gui_kit::fonts::middle;
+use lensbench_gui_kit::widgets::mark::{triangle, Dir};
 use lensbench_gui_model::node::{self, NodeAct, NodeItem};
 
 /// 右上の「＋」に空ける幅
@@ -207,6 +210,10 @@ impl Core {
             _ if !n.on || !n.on_path => weak,
             _ => v.text_color(),
         };
+        // 字は行の箱でなく見える部分を行の真ん中に置き、印はその字の真ん中に合わせる（別々に置くと、画素への丸めで離れる）
+        let mid = middle(ui, &egui::FontId::proportional(13.0));
+        let top = (rect.center().y - mid).round_to_pixels(ui.pixels_per_point());
+        let line = top + mid;
         if n.kids {
             let open = self.d.p.tree.is_open(k);
             let at = egui::Rect::from_min_size(
@@ -220,11 +227,12 @@ impl Core {
             };
             let b = ui.interact(at, id.with("open"), egui::Sense::CLICK);
             b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
-            ui.painter().text(
-                at.center(),
-                egui::Align2::CENTER_CENTER,
-                if open { "⏷" } else { "⏵" },
-                egui::FontId::proportional(11.0),
+            let dir = if open { Dir::Down } else { Dir::Right };
+            triangle(
+                ui.painter(),
+                egui::pos2(at.center().x, line),
+                7.0,
+                dir,
                 weak,
             );
             if b.clicked() {
@@ -233,13 +241,13 @@ impl Core {
         }
         // 名前と、横に弱く説明。入りきらなければ端で切る（全部はホバーで）
         let text = |s: &str, size: f32, c: egui::Color32| {
-            (
-                s.to_string(),
-                egui::TextFormat::simple(egui::FontId::proportional(size), c),
-            )
+            // 大きさの違う字は縦の真ん中をそろえる（既定は行の下にそろえ、小さい字が下がって見える）
+            let mut f = egui::TextFormat::simple(egui::FontId::proportional(size), c);
+            f.valign = egui::Align::Center;
+            (s.to_string(), f)
         };
         if n.current(self.d.doc.gui_view()) {
-            let at = egui::pos2(x + ARROW / 2.0, rect.center().y);
+            let at = egui::pos2(x + ARROW / 2.0, line);
             ui.painter().circle_filled(at, 3.5, color);
         }
         let mut parts = vec![text(&n.name, 13.0, color)];
@@ -259,8 +267,7 @@ impl Core {
             (rect.left() + text_width - at - 2.0).max(8.0),
         );
         let g = ui.painter().layout_job(job);
-        let y = rect.center().y - g.size().y / 2.0;
-        ui.painter().galley(egui::pos2(at, y), g, color);
+        ui.painter().galley(egui::pos2(at, top), g, color);
 
         let name = row_name(n);
         resp.widget_info(|| {

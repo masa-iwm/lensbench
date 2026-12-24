@@ -5,7 +5,7 @@
 //! 系の編集の上に作る。
 
 use egui::{RichText, Sense, Ui};
-use egui_extras::{Column, Size, StripBuilder, TableBuilder};
+use egui_extras::{Column, Size, StripBuilder};
 use lensbench_gui_base::colors;
 use lensbench_gui_base::parts::{LensFilter, LensSort, Range, Sign};
 use lensbench_gui_kit::theme;

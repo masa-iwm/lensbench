@@ -67,7 +67,7 @@ impl Browser {
             .id_salt("lens_table_h")
             .show(ui, |ui| {
                 let list = ui.clip_rect();
-                let mut tb = TableBuilder::new(ui)
+                let mut tb = lensbench_gui_kit::widgets::table(ui)
                     .edge_margin(false)
                     .striped(true)
                     .resizable(true)
@@ -158,7 +158,7 @@ impl Browser {
         let rect = ui
             .scope(|ui| {
                 let table = nav
-                    .table(TableBuilder::new(ui))
+                    .table(lensbench_gui_kit::widgets::table(ui))
                     .edge_margin(false)
                     .striped(true)
                     .resizable(true)

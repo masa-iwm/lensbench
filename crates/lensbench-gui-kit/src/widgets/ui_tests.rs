@@ -1051,3 +1051,41 @@ fn float_menu_takes_the_height_it_needs() {
     let (h, inner) = run("grows", 10.0, fits - 1);
     assert!(h >= inner, "after growing: {h} < {inner}");
 }
+
+/// 表のセルは、左寄せの字も右寄せの数も行の高さの真ん中に来る（表を上から下の並びの中に置いても。直す前は
+/// 左寄せの字だけ行の上に寄った）
+#[test]
+fn table_cells_are_centered_in_the_row() {
+    let mut b = Bench::new();
+    let off = Cell::new([f32::NAN; 3]);
+    b.frame(vec![], |ui| {
+        super::table(ui)
+            .columns(egui_extras::Column::exact(80.0), 2)
+            .header(30.0, |mut h| {
+                h.col(|ui| {
+                    let row = ui.max_rect().center().y;
+                    let r = ui.label("Head").rect.center().y;
+                    off.set([r - row, f32::NAN, f32::NAN]);
+                });
+                h.col(|_| {});
+            })
+            .body(|mut body| {
+                body.row(30.0, |mut row| {
+                    row.col(|ui| {
+                        let y = ui.label("12").rect.center().y - ui.max_rect().center().y;
+                        off.set([off.get()[0], y, f32::NAN]);
+                    });
+                    row.col(|ui| {
+                        let mid = ui.max_rect().center().y;
+                        let right = egui::Layout::right_to_left(egui::Align::Center);
+                        let r = ui.with_layout(right, |ui| ui.label("12")).inner;
+                        let [a, b, _] = off.get();
+                        off.set([a, b, r.rect.center().y - mid]);
+                    });
+                });
+            });
+    });
+    for y in off.get() {
+        assert!(y.abs() < 0.6, "{:?}", off.get());
+    }
+}

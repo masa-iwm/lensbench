@@ -67,14 +67,14 @@ fn pairs(ui: &mut Ui, s: &Sheet) {
 
 /// 行と列の表。見える行だけ描くので行の上限は無い。見出しのクリックで並べ替え、数は右寄せ
 fn table(ui: &mut Ui, s: &Sheet, height: f32) {
-    use egui_extras::{Column, TableBuilder};
+    use egui_extras::Column;
     let id = ui.scope_id().with("table");
     let sort_id = id.with("sort");
     let mut sort: Sort = ui.data(|d| d.get_temp(sort_id)).unwrap_or(None);
     let order = s.order(sort);
     let row_h = ui.text_style_height(&egui::TextStyle::Body) + 4.0;
     egui::ScrollArea::horizontal().id_salt(id).show(ui, |ui| {
-        let mut t = TableBuilder::new(ui)
+        let mut t = lensbench_gui_kit::widgets::table(ui)
             .edge_margin(false)
             .id_salt(id)
             .striped(true)

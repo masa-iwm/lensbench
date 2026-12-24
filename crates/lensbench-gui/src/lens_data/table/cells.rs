@@ -2,6 +2,7 @@
 
 use super::*;
 use lensbench_gui_base::sheet::RANGE;
+use lensbench_gui_kit::widgets::mark::{triangle, Dir};
 
 /// 面の番号のセルの応答（クリックは呼ぶ側が見る）。ドラッグは続く行を選ぶ（Shift+クリックと同じ選び。広げるのは
 /// [`row_end`]）
@@ -128,9 +129,8 @@ pub(super) fn block_cell(
     let (depth, heads) = v
         .line(j)
         .map_or((0, Vec::new()), |l| (l.depth, l.heads.clone()));
-    // 字下げと印は 1 行に並べる（セルは上から下の並びなので、そのまま足すと入れ子の行で 2 段に折れ、行が
-    // ROW_H より高くなって表が最後の行まで送れなかった）
-    // （horizontal は中身の高さに合わせて伸びるので、セルの高さの中で左から並べる）
+    // 字下げと印は 1 行に、間を詰めて並べる（折れて行が ROW_H より高くなると、表が最後の行まで送れない。horizontal は
+    // 中身の高さに合わせて伸びるので使わない）
     ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
         ui.spacing_mut().item_spacing.x = 2.0;
         // 字下げ（開いたブロックの中）
@@ -472,13 +472,7 @@ fn value_cell(
                 ui.painter()
                     .rect_filled(rect, 2.0, ui.visuals().widgets.hovered.bg_fill);
             }
-            ui.painter().text(
-                rect.center(),
-                egui::Align2::CENTER_CENTER,
-                "▼",
-                egui::FontId::proportional(8.0),
-                v.weak,
-            );
+            triangle(ui.painter(), rect.center(), 7.0, Dir::Down, v.weak);
             if b.on_hover_text(tr("Choose from the list (type to filter)"))
                 .clicked()
             {

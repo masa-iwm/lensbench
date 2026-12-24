@@ -6,4 +6,5 @@ allow-panic-in-tests = true
 disallowed-methods = [
   { path = "egui::Ui::menu_button", reason = "use lensbench_gui_kit::widgets::menu::menu_button (scrolls when the menu does not fit)" },
   { path = "egui::Response::context_menu", reason = "use lensbench_gui_kit::widgets::menu::context_menu (scrolls when the menu does not fit)" },
+  { path = "egui_extras::TableBuilder::new", reason = "use lensbench_gui_kit::widgets::table (centers every cell in the row)" },
 ]
