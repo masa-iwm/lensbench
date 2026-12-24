@@ -1228,16 +1228,16 @@ impl<'a, 'b> Ctx<'a, 'b> {
                 }
                 // 物体空間・像空間が空気でない .zmx（液浸など）もまるごと取り込む（媒質は物体面・最後の要素が持ち越す）
                 let els = elements::split_any(&s);
-                // 取り込んだ .zmx の読込の注意（解けないソルブを保存された値で固定したもの・読めなかった行など）も
-                // 展開した系の注意に
-                for n in &s.import_notes {
-                    if !self.notes.contains(n) {
-                        self.notes.push(n.clone());
-                    }
-                }
+                // 取り込んだ .zmx の読込の注意（固定したソルブ・読めなかった行など）も展開した系の注意に
+                let label = match block_id(b) {
+                    "" => path.clone(),
+                    id => id.to_string(),
+                };
+                crate::zmx_links::add_notes(&mut self.notes, &label, &s.import_notes);
                 let inst = self.zpicks.len();
                 self.zpicks.push(ZmxLinks {
                     path: path.clone(),
+                    label,
                     sign: 1.0,
                     pickups: s.pickups.clone(),
                     solves: s.solves.clone(),

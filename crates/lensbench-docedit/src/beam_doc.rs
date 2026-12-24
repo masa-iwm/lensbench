@@ -6,7 +6,7 @@ use lensbench_core::scatter::ScatterModel;
 use lensbench_project::doc_ops::{self, DocOp};
 use lensbench_project::finish::FinishSpec;
 use lensbench_project::light::LightSource;
-use lensbench_project::{Beam, Block, Project};
+use lensbench_project::{Beam, BeamRole, Block, Project};
 use serde_json::{Map, Value};
 use std::borrow::Cow;
 
@@ -168,7 +168,7 @@ fn copy_name(name: &str, taken: impl Fn(&str) -> bool) -> String {
 }
 
 /// 光束・光源 w の写しを後ろに足す操作と、足した物。合わせた印は写さない。1 つだけの光源を写すと、光源を書いていない
-/// 光束がどちらを使うか決まらなくなるので、元の光源を書く。ほかの物・無い名前は None
+/// 光束がどちらを使うか決まらなくなるので、元の光源を書く。参照光は 1 つなので、写しは役割の無い光束にする。ほかの物・無い名前は None
 pub fn copy_light_ops(p: &Project, w: &What) -> Option<Result<(Vec<DocOp>, Pick), String>> {
     let mut q = p.clone();
     let pick = match w {
@@ -178,6 +178,7 @@ pub fn copy_light_ops(p: &Project, w: &What) -> Option<Result<(Vec<DocOp>, Pick)
             let to = copy_name(name, taken);
             let mut b = p.beams[i].clone();
             b.name.clone_from(&to);
+            b.role = b.role.filter(|r| *r != BeamRole::Reference);
             q.beams.insert(i + 1, b);
             Pick::Beam(to)
         }

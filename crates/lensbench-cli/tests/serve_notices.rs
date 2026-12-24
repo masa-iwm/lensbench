@@ -252,3 +252,166 @@ fn notices_need_a_system() {
     open(&sv, project(cat_camera("CAM-5M-GE"), cat_source("SLD-840")));
     assert!(sv.call("notices", &json!({"x": 1}), None).is_err());
 }
+
+/// 状態がセンサを替えていれば、今の状態のセンサの注意だけが出る（替えられて使っていないセンサの注意は出ない）
+#[test]
+fn a_sensor_replaced_by_the_state_is_judged_as_replaced() {
+    let mut p = project(cat_camera("CAM-2C-NOQE"), cat_source("SLD-840"));
+    let good = json!({"pixel_um": 5, "pixels": [100, 100], "qe": 0.5});
+    p["states"] = json!([{"name": "good", "set": {"cam": {"sensor": good}}}, {"name": "base"}]);
+    let at = |p: &Value, state: Option<&str>| {
+        let sv = Session::new();
+        let mut q = json!({"project": p, "lens_catalogs": [path("examples/lenses/LBD")],
+                           "glass_dirs": [path("tests/glass")]});
+        if let Some(s) = state {
+            q["state"] = json!(s);
+        }
+        call(&sv, "doc_set", q);
+        notices(&sv)
+    };
+    let bad = [("no_qe", Some(&Target::Block("cam".into())))];
+    assert_eq!(kinds(&at(&p, None)), bad);
+    assert_eq!(kinds(&at(&p, Some("base"))), bad);
+    assert_eq!(kinds(&at(&p, Some("good"))), []);
+    // 逆に、状態だけが QE の無いカメラにするとき
+    p["blocks"][4]["sensor"] = good;
+    p["states"][0]["set"]["cam"]["sensor"] = cat_camera("CAM-2C-NOQE");
+    assert_eq!(kinds(&at(&p, None)), []);
+    assert_eq!(kinds(&at(&p, Some("good"))), bad);
+}
+
+/// カタログに無いガラスの代わりのモデルガラスは、使っている要素を指して出る。ガラスを替えれば消える
+#[test]
+fn model_glasses_standing_in_for_missing_ones_are_listed_while_used() {
+    let mut p = project(
+        json!({"pixel_um": 5, "pixels": [100, 100], "qe": 0.5}),
+        cat_source("SLD-840"),
+    );
+    let model = json!({"n": 1.62, "v": 60.3});
+    let surfaces = json!([{"radius": 50, "t": 3, "medium": model}, {"radius": -50}]);
+    p["blocks"][2] = json!({"type": "lens", "id": "L", "source": {"surfaces": surfaces}});
+    p["glass_stand_ins"] = json!([{"glass": "OLD9", "medium": model}]);
+    let sv = Session::new();
+    open(&sv, p.clone());
+    let n = notices(&sv);
+    assert_eq!(
+        kinds(&n),
+        [("model_glass", Some(&Target::Block("L".into())))],
+        "{n:?}"
+    );
+    assert_eq!(
+        n[0].text,
+        "a model glass (1.62,60.3) stands in for glass OLD9, which was not in the catalogs"
+    );
+    p["blocks"][2]["source"]["surfaces"][0]["medium"] = json!("N-BK7");
+    open(&sv, p);
+    assert_eq!(notices(&sv), Vec::new());
+}
+
+/// 読んだときの注意: 取り込んだファイルの面を言う注意は、その取り込みを指す（文の頭にも取り込みの名前）
+#[test]
+fn notes_of_an_imported_file_point_at_the_import() {
+    let dir = std::env::temp_dir().join(format!("lb_notice_import_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let f = dir.join("a.zmx");
+    // 解けない厚みのソルブ（近軸の周辺光線が光軸と交わらない）
+    let z = "VERS 260327 42\nMODE SEQ\nUNIT MM X W X CM MR CPMM\nENPD 10\nFTYP 0 0 1 1 0 0 0\n\
+             XFLN 0\nYFLN 0\nFWGN 1\nWAVM 1 0.55 1\nPWAV 1\n\
+             SURF 0\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 100\n\
+             SURF 1\n  STOP\n  TYPE PARAXIAL\n  CURV 0.0\n  PARM 1 100\n  PARM 2 1\n  DISZ 30\n  MAZH 0 0\n\
+             SURF 2\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n";
+    std::fs::write(&f, z).unwrap();
+    let mut p = project(
+        json!({"pixel_um": 5, "pixels": [100, 100], "qe": 0.5}),
+        cat_source("SLD-840"),
+    );
+    p["blocks"][2] = json!({"type": "import", "id": "front",
+                            "source": {"file": {"path": f.display().to_string()}}});
+    let sv = Session::new();
+    open(&sv, p.clone());
+    let n = notices(&sv);
+    assert_eq!(
+        kinds(&n),
+        [("load", Some(&Target::Block("front".into())))],
+        "{n:?}"
+    );
+    assert!(n[0].text.starts_with("import front: "), "{n:?}");
+    // id の無い取り込みは、文の頭がファイル。指す物なし
+    p["blocks"][2].as_object_mut().unwrap().remove("id");
+    open(&sv, p);
+    let n = notices(&sv);
+    assert_eq!(kinds(&n), [("load", None)], "{n:?}");
+    assert!(
+        n[0].text.starts_with("import ") && n[0].text.contains("a.zmx: "),
+        "{n:?}"
+    );
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// `.zmx` の一部を取り込んだとき、範囲の外からのピックアップと外に関わるソルブの注意は、ファイルの面の番号を言う。
+/// システムの同じ番号の面（ここでは玉 L2）ではなく、取り込んだブロックを指す
+#[test]
+fn notes_of_an_imported_range_point_at_the_import() {
+    let dir = std::env::temp_dir().join(format!("lb_notice_range_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let f = dir.join("t.zmx");
+    // 面 5 の曲率は面 1 から、面 4 の曲率は中心を面 1 の頂点に置くソルブで決まる
+    let z = "VERS 260327 42\nMODE SEQ\nUNIT MM X W X CM MR CPMM\nENPD 8\nFTYP 0 0 1 1 0 0 0\n\
+             XFLN 0\nYFLN 0\nFWGN 1\nWAVM 1 0.5876 1\nPWAV 1\n\
+             SURF 0\n  TYPE STANDARD\n  CURV 0.0\n  DISZ INFINITY\n\
+             SURF 1\n  STOP\n  TYPE STANDARD\n  CURV 0.02\n  DISZ 4\n  GLAS ___BLANK 1 0 1.5168 0 0 0 0 0 0\n\
+             SURF 2\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 30\n\
+             SURF 3\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 2\n\
+             SURF 4\n  TYPE STANDARD\n  CURV -0.0277 9 1 0 0 \"\"\n  DISZ 3\n  GLAS ___BLANK 1 0 1.6 0 0 0 0 0 0\n\
+             SURF 5\n  TYPE STANDARD\n  CURV 0.02 4 1 1 0 \"\"\n  DISZ 40\n\
+             SURF 6\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n";
+    std::fs::write(&f, z).unwrap();
+    let lens = |id: &str| {
+        json!({"type": "lens", "id": id, "source": {"surfaces": [
+            {"radius": 50, "t": 3, "medium": "N-BK7"}, {"radius": -50}]}})
+    };
+    let mut p = project(
+        json!({"pixel_um": 5, "pixels": [100, 100], "qe": 0.5}),
+        cat_source("SLD-840"),
+    );
+    p["blocks"] = json!([
+        {"type": "stop", "semi": 4},
+        lens("L1"),
+        {"type": "air", "t": 2},
+        lens("L2"),
+        {"type": "air", "t": 2},
+        {"type": "import", "id": "Z",
+         "source": {"file": {"path": f.display().to_string(), "from": 3, "to": 5}}},
+        {"type": "air", "t": 20},
+        p["blocks"][4].clone()
+    ]);
+    // ファイルの面の番号を言う注意（ピックアップとソルブ）
+    let of_file = |sv: &Session| -> Vec<Notice> {
+        let n = notices(sv);
+        let n: Vec<_> = n
+            .into_iter()
+            .filter(|x| x.text.contains("outside the range"))
+            .collect();
+        assert!(n.iter().any(|x| x.text.contains("is a pickup")), "{n:?}");
+        assert!(n.iter().any(|x| x.text.contains("the solve of")), "{n:?}");
+        n
+    };
+    let sv = Session::new();
+    open(&sv, p.clone());
+    for x in of_file(&sv) {
+        assert_eq!(x.target, Some(Target::Block("Z".into())), "{x:?}");
+        assert!(
+            x.text.starts_with("import Z: surface 5 ")
+                || x.text.starts_with("import Z: the solve of surface 4 "),
+            "{x:?}"
+        );
+    }
+    // id の無い取り込みは指す物なし（L2 を指さない）
+    p["blocks"][5].as_object_mut().unwrap().remove("id");
+    open(&sv, p);
+    for x in of_file(&sv) {
+        assert_eq!(x.target, None, "{x:?}");
+        assert!(x.text.contains("t.zmx: "), "{x:?}");
+    }
+    std::fs::remove_dir_all(&dir).ok();
+}

@@ -110,6 +110,7 @@ fn same_non_blocks(a: &Project, b: &Project) -> bool {
         mechanics,
         parts,
         fitted,
+        glass_stand_ins,
         ranges,
         glrs,
         environment,
@@ -157,6 +158,7 @@ fn same_non_blocks(a: &Project, b: &Project) -> bool {
         && mechanics == &b.mechanics
         && parts == &b.parts
         && fitted == &b.fitted
+        && glass_stand_ins == &b.glass_stand_ins
         && ranges == &b.ranges
         && glrs == &b.glrs
         && environment == &b.environment

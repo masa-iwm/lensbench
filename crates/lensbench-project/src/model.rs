@@ -929,6 +929,9 @@ pub struct Project {
     /// 合わなくなったら注意を出すために、同じ引数で合わせ直した値と比べる（serve の `fit_check`）。展開には使わない
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub fitted: Vec<crate::fit_mark::FitMark>,
+    /// カタログに無いガラスの代わりのモデルガラス（使っている間は serve の `notices` が注意を出す。展開には使わない）
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub glass_stand_ins: Vec<crate::notices::GlassStandIn>,
     /// 動かす量（状態が `set` する値）の範囲（[`crate::ranges::Range`]）。展開には使わず、範囲の確かめ（`range-check`）と
     /// 最適化・ズームの変数の既定の範囲に使う
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

@@ -2035,10 +2035,10 @@ block {} not found, so {} is not applied	ブロック {} が無いので {} を�
 nothing to remove, so {} is not applied	外すものが無いので {} を当てません
 surface {} ({} surfaces in the block)	面 {}（ブロックの面は {} 枚）
 a block without an id can't bake in values changed in the surface table	id の無いブロックには面の表の変更を焼き込めません
-{path}: surface {} {:?} is a pickup from surface {} outside the range (fixed to the value)	{path}: 面 {} の {:?} は範囲の外の面 {} からのピックアップ（値で固定）
-{path}: the sign of the scale and offset of surface {} {:?} (from surface {}) was chosen by matching values (scale {}, offset {}); check it is as intended	{path}: 面 {} の {:?}（面 {} から）は値の照合で倍率・ずれの符号を決めました（倍率 {}・ずれ {}）。意図どおりか確認します
-{path}: the value relation of surface {} {:?} (from surface {}) changed in the expansion (fixed to the value)	{path}: 面 {} の {:?}（面 {} から）は展開で値の関係が変わりました（値で固定）
-{}: the solve of surface {} ({:?}) involves surfaces outside the range or far away (fixed to the value)	{}: 面 {} のソルブ（{:?}）は、関わる面が範囲の外か離れています（値で固定）
+import {label}: surface {} {:?} is a pickup from surface {} outside the range (fixed to the value)	インポート {label}: 面 {} の {:?} は範囲の外の面 {} からのピックアップ（値で固定）
+import {label}: the sign of the scale and offset of surface {} {:?} (from surface {}) was chosen by matching values (scale {}, offset {}); check it is as intended	インポート {label}: 面 {} の {:?}（面 {} から）は値の照合で倍率・ずれの符号を決めました（倍率 {}・ずれ {}）。意図どおりか確認します
+import {label}: the value relation of surface {} {:?} (from surface {}) changed in the expansion (fixed to the value)	インポート {label}: 面 {} の {:?}（面 {} から）は展開で値の関係が変わりました（値で固定）
+import {}: the solve of surface {} ({:?}) involves surfaces outside the range or far away (fixed to the value)	インポート {}: 面 {} のソルブ（{:?}）は、関わる面が範囲の外か離れています（値で固定）
 solved the {what} of surface {} again with the solve ({}, value {}): {b} → {a}	面 {} の{what}をソルブ（{}、値 {}）で解き直しました: {b} → {a}
 the hash of the system file doesn't match its content (edited after writing? recorded {hash}, now {hash_sys})	システムファイルの hash が中身と合いません（書いた後に直した？ 記録 {hash}、今 {hash_sys}）
 removed the {what} macro solve {name} of surface {} and fixed the saved value: can't solve it again ({e})	面 {} の{what}のマクロのソルブ {name} を外して、保存された値で固定しました: 解き直せません（{e}）
@@ -4232,6 +4232,8 @@ sensor qe needs qe_from	センサの qe には qe_from が要ります
 qe_from is only with qe	qe_from は qe があるときだけ書けます
 a nominal spectrum goes with spectrum_from nominal	公称の波長だけのスペクトル（nominal）と spectrum_from の nominal は組で書いてください
 detector {id}	検出器 {id}
+import {label}	インポート {label}
+a model glass ({}) stands in for glass {}, which was not in the catalogs	モデルガラス（{}）を、カタログに無いガラス {} の代わりに使っています
 the source has only the nominal wavelength {center_um} µm: computed with an assumed laser FWHM of {nm} nm (the coherence differs from the real source)	光源は公称の波長 {center_um} µm だけです。レーザーの仮の半値全幅 {nm} nm で計算しました（可干渉性は実際の光源と違います）
 the source has only the nominal wavelength {center_um} µm: computed with an assumed broadband FWHM of {nm} nm (the coherence differs from the real source)	光源は公称の波長 {center_um} µm だけです。広帯域の光源の仮の半値全幅 {nm} nm で計算しました（可干渉性は実際の光源と違います）
 {}: the coating {} has no model and is left out; light, polarization and ghost results treat those faces as uncoated (a mirror face becomes an ideal mirror, reflectance 1)	{}: コーティング {} はモデルが無いので使いません。光量・偏光・ゴーストの結果はその面をコーティングなしとして扱います（ミラーの面は理想のミラー、反射 1 になります）

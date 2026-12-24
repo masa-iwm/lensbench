@@ -3224,7 +3224,7 @@ Mechanics	機構部品
 Reading the file	ファイルの読み込み
 Vignetting	ケラレ
 {}: clips up to {} % of the rays of a field	{}: 視野の光線を最大 {} % 切っています
-Computed with model glasses (nd, νd) in place of {}, which is not in the catalogs	カタログに無い {} を、モデルガラス（nd・νd）で代用して計算しています
+The text names no element, light source, part or card to select	選べる要素・光源・部品・カードを名指ししていない注意です
 {} (click for the list)	{}（クリックで一覧）
 Show the notices	注意の一覧を表示
 {} errors · {} notices	エラー {} 件・注意 {} 件

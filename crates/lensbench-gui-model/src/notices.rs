@@ -1,6 +1,6 @@
 //! 注意の一覧（開いている文書の誤りと注意）の行。文書から分かる注意は serve の `notices` の答え
 //! （[`lensbench_project::notices`]）、ほかは画面の側だけが知っているもの（最後の操作の誤り・計算できなかったカード・
-//! 結果の注意・モデルガラスでの代用・同梱のカタログのガラス・計算したケラレ）で、同じ形の行にそろえる
+//! 結果の注意・同梱のカタログのガラス・計算したケラレ）で、同じ形の行にそろえる
 
 use lensbench_gui_base::i18n::{n_, tr, trf};
 use lensbench_project::notices::{Notice, Target};
@@ -31,6 +31,7 @@ fn kind_label(kind: &str) -> &'static str {
         "nominal_spectrum" => n_("Light source"),
         "no_qe" => n_("Detector"),
         "mech" => n_("Mechanics"),
+        "model_glass" => n_("Glass"),
         "load" => n_("Reading the file"),
         _ => n_("Notices"),
     }
@@ -93,8 +94,6 @@ pub struct Found<'a> {
     pub doc: &'a [Notice],
     /// 計算してあるケラレ
     pub clipping: Vec<Clip<'a>>,
-    /// モデルガラスで代用したガラスの名前
-    pub model_glass: Option<&'a str>,
     /// 同梱のカタログから取ったガラス
     pub builtin: &'a [String],
 }
@@ -146,17 +145,6 @@ impl Found<'_> {
                 at: Some(At::Doc(Target::Mech(c.part.to_string()))),
             });
         }
-        if let Some(names) = self.model_glass {
-            out.push(Row {
-                error: false,
-                kind: n_("Glass"),
-                text: trf(
-                    "Computed with model glasses (nd, νd) in place of {}, which is not in the catalogs",
-                    &[&names],
-                ),
-                at: None,
-            });
-        }
         if !self.builtin.is_empty() {
             out.push(Row {
                 error: false,
@@ -173,13 +161,14 @@ impl Found<'_> {
     pub fn counts(&self) -> (usize, usize) {
         let bad = self.doc.iter().filter(|n| n.error).count();
         let errors = bad + self.cards.len() + usize::from(self.last_error.is_some());
-        let notes = self.doc.len() - bad
-            + self.clipping.len()
-            + usize::from(self.model_glass.is_some())
-            + usize::from(!self.builtin.is_empty());
+        let notes =
+            self.doc.len() - bad + self.clipping.len() + usize::from(!self.builtin.is_empty());
         (errors, notes)
     }
 }
+
+/// 指す物の無い行に載せる説明（押しても何も選ばない訳）
+pub const NO_ITEM: &str = n_("The text names no element, light source, part or card to select");
 
 impl Row {
     /// カードの結果の注意か

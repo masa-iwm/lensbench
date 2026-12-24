@@ -486,13 +486,12 @@ impl Core {
                     self.note_history(notes);
                 }
                 if let Some(m) = self.d.missing_glass.take() {
-                    if let Some(copy) = m.model {
+                    if m.model.is_some() {
                         let names = m.names.join(lensbench_gui_base::i18n::tr(", "));
                         text = trf(
                             "Opened with model glasses (nd, νd) in place of {} (the original file is unchanged; use Save As)",
                             &[&names],
                         );
-                        self.d.model_glass = Some((copy, names));
                     }
                 }
                 self.d.sys.loaded = std::mem::take(&mut self.d.sys.loading);

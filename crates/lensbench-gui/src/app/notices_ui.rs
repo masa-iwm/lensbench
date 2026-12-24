@@ -2,14 +2,14 @@
 //! 光源・光束・機構部品・カード）を選ぶ。
 //!
 //! 文書から分かる注意は serve の `notices`（[`lensbench_project::notices`]）が集める。ここでは、画面の側だけが
-//! 知っているもの（最後の操作の誤り・計算できなかったカード・カードの結果の注意・モデルガラスでの代用・同梱のカタログのガラス・計算した
+//! 知っているもの（最後の操作の誤り・計算できなかったカード・カードの結果の注意・同梱のカタログのガラス・計算した
 //! ケラレ）を同じ形で足す。
 //! `notices` は系が変わるたびに 1 回、ほかの計算が済んでから頼む
 
 use super::*;
 use lensbench_docedit::selection::Pick;
 use lensbench_gui_model::notices::{
-    clipping, copy_text, counts_text, head_text, At, Clip, Found, Row,
+    clipping, copy_text, counts_text, head_text, At, Clip, Found, Row, NO_ITEM,
 };
 use lensbench_project::notices::{Notice, NoticesView, Target};
 
@@ -106,12 +106,6 @@ impl Core {
         own.or_else(card).map(clipping)
     }
 
-    /// モデルガラスで代用して開いた .zmx のガラスの名前
-    fn substituted(&self) -> Option<&str> {
-        let (file, names) = self.d.model_glass.as_ref()?;
-        (self.d.loc.doc_from.as_ref() == Some(file)).then_some(names.as_str())
-    }
-
     /// 一覧に並べる物（カードの結果の注意は一覧を描くときだけ足す。下の行の印は毎フレーム数えるだけ）
     fn found(&self) -> Found<'_> {
         Found {
@@ -120,7 +114,6 @@ impl Core {
             card_notes: Vec::new(),
             doc: &self.d.sys.notices.list,
             clipping: self.known_clipping().unwrap_or_default(),
-            model_glass: self.substituted(),
             builtin: &self.d.sys.builtin_glass,
         }
     }
@@ -244,7 +237,8 @@ fn row_ui(ui: &mut Ui, r: &Row, on: bool) -> bool {
         ui.add_sized(
             [w, 0.0],
             egui::Label::new(t).wrap().halign(egui::Align::Min),
-        );
+        )
+        .on_hover_text(tr(NO_ITEM));
         return false;
     }
     let left = egui::Layout::top_down_justified(egui::Align::Min);

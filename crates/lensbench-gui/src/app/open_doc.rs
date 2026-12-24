@@ -42,7 +42,13 @@ impl Core {
         if !std::mem::take(&mut self.d.reopen_same) || !self.d.docs.opening {
             self.push_opening(trf("Open {}", &[&name]));
         }
-        if let Some(m) = v.and_then(made) {
+        if let Some(mut m) = v.and_then(made) {
+            // モデルガラスにした写し: 元のガラスの名前を文書に残す（保存して開き直しても注意の一覧に出る）
+            let sub = self.d.missing_glass.as_ref();
+            if let (Some(g), Ok(d)) = (sub.filter(|g| g.model.as_deref() == Some(p)), &mut m) {
+                let q = std::sync::Arc::make_mut(&mut d.project);
+                q.glass_stand_ins.clone_from(&g.stand_ins);
+            }
             if let Err(e) = m.and_then(|m| self.d.doc.open(m)) {
                 self.revert_open();
                 return self.fail(trf(

@@ -130,7 +130,8 @@ fn flow_notices_of_mechanics() {
     assert_eq!(d.app().c.d.p.sel.shown_mech(), Some("tube"));
 }
 
-/// カタログに無いガラスをモデルガラスで代用して開くと一覧に出て、別のファイルを開くと消える
+/// カタログに無いガラスをモデルガラスで代用して開くと一覧に出て、押すと使っている要素を選ぶ。保存して開き直しても出て、別の
+/// ファイルを開くと消える
 #[test]
 fn flow_notices_of_model_glass() {
     let dir = std::env::temp_dir().join(format!("lb_notices_glass_{}", std::process::id()));
@@ -145,15 +146,28 @@ fn flow_notices_of_model_glass() {
     let mut d = Drive::new("notices glass", a);
     d.press("Open with model glasses (nd, νd)");
     d.press(MARK);
-    let said = |d: &Drive| {
-        d.texts()
-            .iter()
-            .any(|t| t.contains("NOGLASS9, which is not"))
+    d.settle_rest();
+    let said = |d: &mut Drive| {
+        let row = |r: &String| r.starts_with("Notice: Glass: ") && r.contains("NOGLASS9, which");
+        d.rows().iter().any(row)
     };
-    assert!(said(&d), "{:?}", d.texts());
+    assert!(said(&mut d), "{:?}", d.rows());
+    d.press_notice("Notice: Glass: ");
+    let doc = d.app().c.d.doc.truth_ref().clone();
+    assert_eq!(doc.glass_stand_ins.len(), 1);
+    assert_eq!(doc.glass_stand_ins[0].glass, "NOGLASS9");
+    assert!(d.app().c.d.p.sel.elem().is_some());
+    let saved = dir.join("odd.json");
+    crate::files::answer_next(Some(saved.clone()));
+    d.menu(&["File", "Save As… (Ctrl+Shift+S)"]);
+    d.settle_rest();
     d.h.state_mut().c.open_doc_unlisted(&z);
-    d.settle();
-    assert!(!said(&d), "{:?}", d.texts());
+    d.settle_rest();
+    assert!(!said(&mut d), "{:?}", d.rows());
+    d.open_file(&saved);
+    d.settle_rest();
+    d.press(MARK);
+    assert!(said(&mut d), "after reopening: {:?}", d.rows());
     std::fs::remove_dir_all(&dir).ok();
 }
 

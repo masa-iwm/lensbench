@@ -317,6 +317,8 @@ struct MissingGlass {
     names: Vec<String>,
     /// モデルガラスで代用した写し（読み直しで次の無いガラスも代用する）
     model: Option<PathBuf>,
+    /// 代用したガラス（開いた文書の [`lensbench_project::Project::glass_stand_ins`] に残す）
+    stand_ins: Vec<lensbench_project::notices::GlassStandIn>,
     /// 代用を続けた回数（止まらないときの上限）
     tries: usize,
 }

@@ -432,3 +432,43 @@ fn flow_measure_list_copies_and_moves() {
     }
     assert_eq!(names(&d), was);
 }
+
+/// 参照光の光束を写しても（Ctrl+D・右クリック）、参照光は 1 つのまま。写しは役割の無い光束で、1 回が 1 段で戻る
+#[test]
+fn flow_copy_a_reference_beam() {
+    use lensbench_project::BeamRole;
+    let mut d = Drive::quiet(
+        "reference copy",
+        open("examples/projects/P20_mach_zehnder.json"),
+    );
+    d.space_key(egui::Key::Num5);
+    let roles = |d: &Drive| -> Vec<Option<BeamRole>> {
+        let p = d.app().c.d.doc.truth_ref();
+        p.beams.iter().map(|b| b.role).collect()
+    };
+    let was = roles(&d);
+    let at = was.iter().position(|r| *r == Some(BeamRole::Reference));
+    let at = at.expect("a reference beam");
+    let name = d.app().c.d.doc.truth_ref().beams[at].name.clone();
+    let mut want = was.clone();
+    want.insert(at + 1, None);
+    for menu in [false, true] {
+        match menu {
+            true => {
+                d.right_click(&name);
+                d.press_role("Duplicate", egui::accesskit::Role::Button);
+            }
+            false => {
+                d.press(&name);
+                d.space_key(egui::Key::D);
+            }
+        }
+        d.settle_rest();
+        assert_eq!(roles(&d), want, "{menu}");
+        let status = &d.app().c.d.status;
+        assert!(!status.error, "{menu}: {}", status.text);
+        d.space_key(egui::Key::Z);
+        d.settle_rest();
+        assert_eq!(roles(&d), was, "{menu}");
+    }
+}

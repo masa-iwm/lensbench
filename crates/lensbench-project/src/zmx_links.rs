@@ -11,6 +11,8 @@ use std::collections::HashMap;
 /// zmx ブロックで取り込んだ .zmx のピックアップと厚さのソルブ（面番号は取り込んだ .zmx の番号）
 pub(crate) struct ZmxLinks {
     pub(crate) path: String,
+    /// 注意の文で取り込みを指す名前（ブロックの id、無ければ path）
+    pub(crate) label: String,
     /// 取り込んだ向き（1 か、鏡の後で −1。曲率・厚さの符号を返した）
     pub(crate) sign: f64,
     pub(crate) pickups: Vec<Pickup>,
@@ -118,14 +120,29 @@ pub(crate) fn carry_object(
     Ok(warn)
 }
 
+/// 取り込んだファイルの注意 n を、展開した系の注意に。ファイルの面・マルチコンフィグの行の番号を言うものは、系の番号と
+/// 取り違えないように取り込みの名前 label を頭に付ける。ほか（ガラスなど）はそのまま（取り込みごとに同じ文を並べない）
+fn placed_note(label: &str, n: &str) -> String {
+    match crate::notices::names_place(n) {
+        true => format!("import {label}: {n}"),
+        false => n.to_string(),
+    }
+}
+
+/// 取り込み label の注意 from を、同じ文が無ければ to に足す（[`placed_note`] の形で）
+pub(crate) fn add_notes(to: &mut Vec<String>, label: &str, from: &[String]) {
+    for n in from {
+        let n = placed_note(label, n);
+        if !to.contains(&n) {
+            to.push(n);
+        }
+    }
+}
+
 /// 取り込んだ .zmx のマクロのソルブの注意（解けずに保存された値で固定したもの）を持ち越す
 pub(crate) fn carry_notes(rx: &mut lensbench_core::Prescription, zpicks: &[ZmxLinks]) {
     for z in zpicks {
-        for n in &z.macro_notes {
-            if !rx.macro_notes.contains(n) {
-                rx.macro_notes.push(n.clone());
-            }
-        }
+        add_notes(&mut rx.macro_notes, &z.label, &z.macro_notes);
     }
 }
 

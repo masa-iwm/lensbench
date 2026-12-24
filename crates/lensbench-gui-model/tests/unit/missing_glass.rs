@@ -46,7 +46,12 @@ fn model_glass_substitution() {
     );
     let z = "SURF 1\n  GLAS N-SK16 0 0 1.62041 60.32 0 0 0 0 0 0\nSURF 2\n  GLAS F2 2 1 0 0\n";
     let (out, done) = model_glass_zmx(z, &["N-SK16".into(), "F2".into()]);
-    assert_eq!(done, vec!["N-SK16".to_string()]);
+    // 元の名前と、入れたモデルガラスを返す
+    let done = serde_json::to_value(done).unwrap();
+    assert_eq!(
+        done,
+        serde_json::json!([{"glass": "N-SK16", "medium": {"n": 1.62041, "v": 60.32}}])
+    );
     assert!(out.contains("  GLAS ___BLANK 1 0 1.62041 60.32"));
     // ピックアップ（ソルブ 2）は替えない
     assert!(out.contains("GLAS F2 2 1 0 0"));

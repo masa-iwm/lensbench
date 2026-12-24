@@ -1,5 +1,8 @@
 //! カタログに無いガラスで開けなかった系を、モデルガラスで代用して開く
 
+use lensbench_project::notices::GlassStandIn;
+use lensbench_project::MediumSpec;
+
 /// エラーの文から、カタログに無いガラスの名前（「ガラス N-SK16（面 1）がカタログにありません」、英語の表示では
 /// "glass N-SK16 (surface 1) is not in the catalogs"・"no glass XYZ9 (…)" など）
 fn missing_glass_name(e: &str) -> Option<String> {
@@ -38,9 +41,9 @@ pub fn missing_glass_of(e: &str, code: Option<&str>) -> Option<String> {
 }
 
 /// .zmx の GLAS の行のうち names のガラスを、行にある nd・νd のモデルガラス（___BLANK、ソルブ 1）に替える。
-/// 替えた名前（nd が無い行は替えない）
-pub fn model_glass_zmx(text: &str, names: &[String]) -> (String, Vec<String>) {
-    let mut done = Vec::new();
+/// 替えたガラスと入れたモデルガラス（同じ組は 1 つ。nd が無い行は替えない）
+pub fn model_glass_zmx(text: &str, names: &[String]) -> (String, Vec<GlassStandIn>) {
+    let mut done: Vec<GlassStandIn> = Vec::new();
     let mut out = String::with_capacity(text.len());
     for line in text.lines() {
         let t: Vec<&str> = line.split_whitespace().collect();
@@ -53,7 +56,15 @@ pub fn model_glass_zmx(text: &str, names: &[String]) -> (String, Vec<String>) {
                 .is_some_and(|nd| nd > 1.0);
         if hit {
             let mut u: Vec<String> = t.iter().map(|x| x.to_string()).collect();
-            done.push(u[1].clone());
+            let num = |k: usize| t.get(k).and_then(|x| x.parse().ok()).unwrap_or(0.0);
+            let (nd, vd, dpgf) = (num(4), num(5), num(6));
+            let g = GlassStandIn {
+                glass: u[1].clone(),
+                medium: MediumSpec::from_text(&format!("{nd},{vd},{dpgf}")),
+            };
+            if !done.contains(&g) {
+                done.push(g);
+            }
             u[1] = "___BLANK".into();
             u[2] = "1".into();
             let indent = &line[..line.len() - line.trim_start().len()];

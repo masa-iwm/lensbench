@@ -53,7 +53,6 @@ fn errors_come_first_and_the_counts_match() {
             part: "ring",
             pct: 5.0,
         }],
-        model_glass: Some("X1"),
         builtin: &glass,
     };
     let rows = f.rows(&|cmd| cmd.to_uppercase());
@@ -67,7 +66,7 @@ fn errors_come_first_and_the_counts_match() {
     assert_eq!(of_card.len(), 1);
     assert_eq!(of_card[0].text, "MTF: capped");
     assert_eq!(f.counts(), (3, rows.len() - 4));
-    assert_eq!(head_text(&rows), "3 errors · 4 notices · 1 from the cards");
+    assert_eq!(head_text(&rows), "3 errors · 3 notices · 1 from the cards");
     assert_eq!(rows[1].at, Some(At::Card(7)));
     assert_eq!(rows[2].at, Some(At::Doc(Target::Mech("ring".into()))));
     assert_eq!(Found::default().counts(), (0, 0));

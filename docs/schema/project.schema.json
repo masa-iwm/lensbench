@@ -2580,6 +2580,25 @@
       ],
       "type": "object"
     },
+    "GlassStandIn": {
+      "additionalProperties": false,
+      "description": "カタログに無いガラスの代わりに入れたモデルガラス 1 つ（[`Project::glass_stand_ins`]）",
+      "properties": {
+        "glass": {
+          "description": "元のガラスの名前",
+          "type": "string"
+        },
+        "medium": {
+          "$ref": "#/$defs/MediumSpec",
+          "description": "代わりに入れた媒質"
+        }
+      },
+      "required": [
+        "glass",
+        "medium"
+      ],
+      "type": "object"
+    },
     "GlassTemplate": {
       "description": "ガラス置換のテンプレート（OpticStudio の Glass Substitution Template、.zmx の GSTD）。最適化のガラスの置き換えの候補の\n絞り込みに使う（lensbench-design の `glass_sub`）。並びは GSTD と同じで、OpticStudio 2026 R1.01 で 1 欄ずつ確かめた",
       "properties": {
@@ -6079,6 +6098,13 @@
               },
               "type": "array"
             },
+            "glass_stand_ins": {
+              "description": "カタログに無いガラスの代わりのモデルガラス（使っている間は serve の `notices` が注意を出す。展開には使わない）",
+              "items": {
+                "$ref": "#/$defs/GlassStandIn"
+              },
+              "type": "array"
+            },
             "glass_template": {
               "$ref": "#/$defs/GlassTemplate",
               "description": "ガラス置換のテンプレート（OpticStudio の Glass Substitution Template、.zmx の GSTD）。最適化のガラスの置き換えの候補を絞る"
@@ -8003,6 +8029,13 @@
       "description": "使うガラスカタログの名前の並び（省略は [\"SCHOTT\"]）",
       "items": {
         "type": "string"
+      },
+      "type": "array"
+    },
+    "glass_stand_ins": {
+      "description": "カタログに無いガラスの代わりのモデルガラス（使っている間は serve の `notices` が注意を出す。展開には使わない）",
+      "items": {
+        "$ref": "#/$defs/GlassStandIn"
       },
       "type": "array"
     },

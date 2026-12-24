@@ -20,7 +20,7 @@ impl Drive {
     }
 
     /// path を開く（ファイルの窓は出さずに答えを置く）
-    fn open_file(&mut self, path: &std::path::Path) {
+    pub(super) fn open_file(&mut self, path: &std::path::Path) {
         crate::files::answer_next(Some(path.to_path_buf()));
         self.menu(&["File", "Open… (Ctrl+O)"]);
     }

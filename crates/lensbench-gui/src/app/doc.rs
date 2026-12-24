@@ -17,8 +17,6 @@ pub(super) struct Doc {
     pub(super) ask: Option<ask::Ask>,
     /// 開けなかった系の、カタログに無いガラス（案内の窓）
     pub(super) missing_glass: Option<MissingGlass>,
-    /// モデルガラスで代用して開いた写しのファイルと、代用したガラスの名前（文書の元がこの写しの間だけ使う）
-    pub(super) model_glass: Option<(PathBuf, String)>,
     /// 系を変える要求の返事に付けた読み直しを受け取っている間（[`Core::refresh`] で頼み直さない）
     pub(super) bundled_refresh: bool,
     /// 開いていた文書と画面の様子のうち、画面で使い続けるもの（見るパラメータ・図の面・ロック）。組合せ・並び・
@@ -135,7 +133,6 @@ impl Doc {
             p: Default::default(),
             ask: None,
             missing_glass: None,
-            model_glass: None,
             ses,
             bundled_refresh: false,
             #[cfg(not(target_arch = "wasm32"))]

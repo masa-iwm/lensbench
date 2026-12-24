@@ -271,6 +271,18 @@ fn copying_and_moving_beams_and_sources() {
         assert_eq!(q.beam_source(Some(b)).unwrap().id, "led");
     }
 
+    // 参照光の写しは役割の無い光束（参照光は 1 つのまま）
+    let mut r = p.clone();
+    r.beams[0].role = Some(BeamRole::Reference);
+    let (ops, _) = copy_light_ops(&r, &beam).unwrap().unwrap();
+    let roles: Vec<_> = apply(&r, &ops)
+        .unwrap()
+        .beams
+        .iter()
+        .map(|b| b.role)
+        .collect();
+    assert_eq!(roles, [Some(BeamRole::Reference), None, None]);
+
     assert!(move_light_ops(&p, &beam, -1).is_none());
     assert!(move_light_ops(&p, &source, 1).is_none());
     let q = apply(&p, &move_light_ops(&p, &beam, 1).unwrap().unwrap()).unwrap();

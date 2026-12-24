@@ -1,12 +1,13 @@
 //! `notices` {}: 読み込んだ文書の注意を 1 つの一覧に集める（GUI の注意の一覧の中身。画面に依らない）。
 //!
 //! 注意は出る所ごとに散らばっている（合わせた値の判定、カタログの品の値の出どころ、QE の無いセンサ、公称の波長だけの
-//! 光源、機構部品の当たり、読んだときの注意）。ここで文書から全部を集め、注意ごとに指す物（ブロック・光源・光束・
+//! 光源、機構部品の当たり、カタログに無いガラスの代わりのモデルガラス、読んだときの注意）。ここで文書から全部を集め、注意ごとに指す物（ブロック・光源・光束・
 //! 機構部品）を付ける。画面はそれを並べ、押せば指す物を選ぶ。文は英語で、画面が訳す（`lensbench_core::i18n::tr`）
 
 use super::*;
 use lensbench_project::light::{Sensor, Spectrum};
-use lensbench_project::notices::{Notice, NoticesView, Target};
+use lensbench_project::notices::{surface_in, Notice, NoticesView, Target};
+use lensbench_project::{medium_text, MediumSpec, Project};
 
 fn notice(kind: &str, error: bool, text: String, target: Option<Target>) -> Notice {
     Notice {
@@ -28,7 +29,7 @@ fn headed(head: &str, msg: &str) -> String {
 }
 
 /// `notices` {}: 読み込んだ文書の注意の一覧（[`NoticesView`]）。並びは 合わせた値 → 光源 → 検出器 → 機構部品 →
-/// 読んだとき。同じ文は 1 つにまとめる。システムは変えない
+/// 代わりのモデルガラス → 読んだとき。同じ文は 1 つにまとめる。システムは変えない
 pub(super) fn notices(sess: &Session, p: &Value) -> Result<Value, RpcErr> {
     known_keys(p, &[])?;
     let mut out = Vec::new();
@@ -52,18 +53,25 @@ pub(super) fn notices(sess: &Session, p: &Value) -> Result<Value, RpcErr> {
                 .map(|t| notice("fit", false, t.clone(), None)),
         );
     }
-    // 光源と検出器（プロジェクトだけ）
+    // 光源と検出器（プロジェクトだけ。今の状態を当てた値で: 状態がセンサを替えていれば、替えたセンサの注意）
     let proj = with_file_source(sess, |fs| -> Result<_, RpcErr> {
         let f = fs.file()?;
-        Ok(f.project().map(|p| (p.clone(), fs.c.lens_catalog.clone())))
-    })??;
-    if let Some((p, cats)) = proj {
+        let Some(p) = f.project() else {
+            return Ok(None);
+        };
+        let p = match &fs.c.state {
+            Some(st) => p.with_state(st)?,
+            None => p.clone(),
+        };
         let doc = serde_json::to_value(&p).map_err(|e| RpcErr::app(e.to_string()))?;
+        Ok(Some((p, doc, fs.c.lens_catalog.clone())))
+    })??;
+    if let Some((_, doc, cats)) = &proj {
         // カタログは参照があるときだけ 1 度読む
         let mut reg: Option<Result<lensbench_project::Registered, String>> = None;
         let mut cat = || -> lensbench_core::Result<lensbench_project::Registered> {
             let r = reg.get_or_insert_with(|| {
-                lensbench_project::Registered::load(&cats).map_err(|e| e.to_string())
+                lensbench_project::Registered::load(cats).map_err(|e| e.to_string())
             });
             r.clone().map_err(Into::into)
         };
@@ -93,16 +101,86 @@ pub(super) fn notices(sess: &Session, p: &Value) -> Result<Value, RpcErr> {
             )),
         }
     }
+    if let Some((p, doc, _)) = &proj {
+        stand_in_notices(p, doc, &sys, &mut out);
+    }
     // 読んだときの注意
-    let load = sess
+    let (load, blocks) = sess
         .served()
         .as_ref()
-        .map(|x| x.notes.clone())
+        .map(|x| (x.notes.clone(), x.blocks.clone()))
         .unwrap_or_default();
-    out.extend(load.into_iter().map(|t| notice("load", false, t, None)));
+    out.extend(load.into_iter().map(|t| {
+        let at = placed(&t, &blocks).map(|id| Target::Block(id.into()));
+        notice("load", false, t, at)
+    }));
     let mut seen = std::collections::HashSet::new();
     out.retain(|n| seen.insert((n.kind.clone(), n.text.clone(), n.target.clone())));
     serde_json::to_value(NoticesView { notices: out }).map_err(|e| RpcErr::app(e.to_string()))
+}
+
+/// 読んだときの注意 t が言う要素。取り込んだファイルの注意（`import 名前: `）は、その取り込み。系の面の番号
+/// （`surface N`）を言う注意は、その面を持つ一番内のブロック
+fn placed<'a>(t: &str, blocks: &'a [BlockSpans]) -> Option<&'a str> {
+    if let Some(rest) = t.strip_prefix("import ") {
+        let of = |b: &&BlockSpans| {
+            let tail = rest.strip_prefix(b.id.as_str());
+            tail.is_some_and(|x| x.starts_with(": "))
+        };
+        // 長い id を先に（id に `: ` があっても取り違えない）
+        let b = blocks.iter().filter(of).max_by_key(|b| b.id.len())?;
+        return Some(&b.id);
+    }
+    let k = surface_in(t)?;
+    let spans = |b: &BlockSpans| b.forward.iter().chain(&b.back).copied().collect::<Vec<_>>();
+    let has = |b: &&BlockSpans| spans(b).iter().any(|r| (r[0]..=r[1]).contains(&k));
+    let faces = |b: &&BlockSpans| spans(b).iter().map(|r| r[1] - r[0] + 1).sum::<usize>();
+    Some(&blocks.iter().filter(has).min_by_key(faces)?.id)
+}
+
+/// カタログに無いガラスの代わりに入れたモデルガラスのうち、今も使っているもの。使っている要素を指す（要素の値に無く、
+/// 取り込んだファイルの面だけが使うなら、指す物なし）
+fn stand_in_notices(p: &Project, doc: &Value, sys: &System, out: &mut Vec<Notice>) {
+    for g in &p.glass_stand_ins {
+        let Ok(m) = g.medium.material() else { continue };
+        let holder = holder(&doc["blocks"], &m, None);
+        if holder.is_none() && !sys.surfaces.iter().any(|s| s.mat == m) {
+            continue;
+        }
+        let t = format!(
+            "a model glass ({}) stands in for glass {}, which was not in the catalogs",
+            g.medium.text(),
+            g.glass
+        );
+        let target = holder.flatten().map(|id| Target::Block(id.into()));
+        out.push(notice("model_glass", false, t, target));
+    }
+}
+
+/// ブロックの木 v で、媒質 m を使う最初の要素の id（id の無い要素なら Some(None)、使っていなければ None）
+fn holder<'a>(
+    v: &'a Value,
+    m: &lensbench_core::material::Material,
+    id: Option<&'a str>,
+) -> Option<Option<&'a str>> {
+    match v {
+        Value::Object(o) => {
+            let id = o.get("id").and_then(Value::as_str).or(id);
+            let uses = ["medium", "glass"]
+                .iter()
+                .filter_map(|k| o.get(*k))
+                .any(|x| {
+                    let x = MediumSpec::from_text(&medium_text(x));
+                    x.material().is_ok_and(|x| x == *m)
+                });
+            if uses {
+                return Some(id);
+            }
+            o.values().find_map(|x| holder(x, m, id))
+        }
+        Value::Array(a) => a.iter().find_map(|x| holder(x, m, id)),
+        _ => None,
+    }
 }
 
 /// 光源 s の注意: カタログの品の値の出どころ・引けない品（`catalog`）と、公称の波長だけのスペクトル（`nominal_spectrum`）

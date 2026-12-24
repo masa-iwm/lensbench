@@ -1262,14 +1262,14 @@ pub(crate) fn keep_pickups(
     let medium = crate::zmx_links::carry_object(s, zpicks, &mut at)?;
     let mut warn = Vec::new();
     for (inst, z) in zpicks.iter().enumerate() {
-        let (path, picks) = (&z.path, &z.pickups);
+        let (label, picks) = (&z.label, &z.pickups);
         for q in picks {
             let (Some(&dst), src) = (at.get(&(inst, q.dst)), at.get(&(inst, q.src))) else {
                 continue; // 先が取り込んでいない面
             };
             let Some(&src) = src else {
                 warn.push(format!(
-                    "{path}: surface {} {:?} is a pickup from surface {} outside the range (fixed to the value)",
+                    "import {label}: surface {} {:?} is a pickup from surface {} outside the range (fixed to the value)",
                     q.dst, q.what, q.src
                 ));
                 continue;
@@ -1316,12 +1316,12 @@ pub(crate) fn keep_pickups(
                         Ok(())
                     })?;
                     warn.push(format!(
-                        "{path}: the sign of the scale and offset of surface {} {:?} (from surface {}) was chosen by matching values (scale {}, offset {}); check it is as intended",
+                        "import {label}: the sign of the scale and offset of surface {} {:?} (from surface {}) was chosen by matching values (scale {}, offset {}); check it is as intended",
                         q.dst, q.what, q.src, cands[k].scale, cands[k].offset
                     ));
                 }
                 None => warn.push(format!(
-                    "{path}: the value relation of surface {} {:?} (from surface {}) changed in the expansion (fixed to the value)",
+                    "import {label}: the value relation of surface {} {:?} (from surface {}) changed in the expansion (fixed to the value)",
                     q.dst, q.what, q.src
                 )),
             }
@@ -1377,8 +1377,8 @@ pub(crate) fn keep_pickups(
                 })?;
             } else {
                 warn.push(format!(
-                    "{}: the solve of surface {} ({:?}) involves surfaces outside the range or far away (fixed to the value)",
-                    z.path, q.surf, q.kind
+                    "import {}: the solve of surface {} ({:?}) involves surfaces outside the range or far away (fixed to the value)",
+                    z.label, q.surf, q.kind
                 ));
             }
         }
