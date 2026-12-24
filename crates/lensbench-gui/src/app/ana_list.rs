@@ -1,5 +1,5 @@
 //! 解析を選ぶ一覧: 絞り込みの欄と、横に開く解析の群（上のメニューの「解析」と同じ 2 段）。「＋ カードを足す」とカードの解析の
-//! 選びで共通。欄から ↓ で群へ、→ で群の中へ入る。打つと、群をまたいで絞った 1 枚の一覧になり、↑↓ で選んで Enter で決める
+//! 選びで共通。横に開く幅の無い窓では、群を押すと同じ枠の中が群の中の一覧に替わる（上の「‹ 群の名前」で戻る）。欄から ↓ で群へ、→ で群の中へ入る。打つと、群をまたいで絞った 1 枚の一覧になり、↑↓ で選んで Enter で決める
 
 use super::*;
 use lensbench_gui_base::analyses::{first_hit, Group};
@@ -12,6 +12,12 @@ const WIDTH: f32 = 260.0;
 struct State {
     q: String,
     at: usize,
+    /// 同じ枠の中に開いた群（[`inside`]）
+    group: Option<&'static str>,
+    /// 最後に開いた群（戻ったときにフォーカスを置く）
+    at_group: Option<&'static str>,
+    /// 群を開いた・群から戻った次の画面で、フォーカスを置く
+    enter: bool,
     /// 最後に描いたパス（間が空いていれば開き直した）
     pass: u64,
 }
@@ -58,12 +64,17 @@ pub(super) fn show(
     if s.q.trim().is_empty() {
         s.at = 0;
         let mut picked = None;
+        let inside = inside(ui);
         // 空の欄の Enter では何も選ばない。続けて打てるように欄に残る
         if te.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
             te.request_focus();
         }
         ui.scope(|ui| {
             widgets::menu::dropdown(ui, |ui| {
+                if inside {
+                    picked = nested(ui, &list, now, &mut s);
+                    return;
+                }
                 for (g, rows) in &list {
                     let name = RichText::new(tr(g));
                     let has = rows.iter().any(|a| now == Some(a.0));
@@ -82,6 +93,7 @@ pub(super) fn show(
         ui.data_mut(|d| d.insert_temp(id, s));
         return picked;
     }
+    s.group = None;
     let n: usize = list.iter().map(|g| g.1.len()).sum();
     if te.changed() {
         s.at = first_hit(&list, &s.q);
@@ -114,6 +126,68 @@ pub(super) fn show(
     // 高さの上限は枠の上端から置き直すので、欄の下に自分の枠を作ってから送る
     ui.scope(|ui| widgets::menu::dropdown(ui, rows));
     ui.data_mut(|d| d.insert_temp(id, s));
+    if picked.is_some() {
+        ui.close();
+    }
+    picked
+}
+
+/// 群の中を同じ枠に出すか: 窓が狭く、一覧の横に群の中の一覧が入らない（重なって下の行が押せない）
+fn inside(ui: &Ui) -> bool {
+    ui.ctx().content_rect().width() < 2.0 * WIDTH + 40.0
+}
+
+/// 群の一覧か、開いた群の中の一覧（1 枚の枠の中で替わる）。→ と Enter で群に入り、← と Esc で戻る
+fn nested(ui: &mut Ui, list: &[Group], now: Option<&str>, s: &mut State) -> Option<&'static str> {
+    let enter = std::mem::take(&mut s.enter);
+    // 並びの向きに行が動くので、フォーカスの移動は egui の ↑↓ に任せ、← → だけここで読む
+    let hit = |ui: &Ui, r: &egui::Response, k: Key| {
+        r.has_focus() && ui.input_mut(|i| i.consume_key(Modifiers::NONE, k))
+    };
+    let Some((g, rows)) = list.iter().find(|x| s.group == Some(x.0)) else {
+        for (g, rows) in list {
+            let has = rows.iter().any(|a| now == Some(a.0));
+            let name = RichText::new(tr(g));
+            let name = if has { name.strong() } else { name };
+            let b = egui::Button::new(name)
+                .right_text("⏵")
+                .min_size(egui::vec2(ui.available_width(), 0.0));
+            let r = ui.add(b);
+            r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tr(g)));
+            // 戻ったときは、開いていた群に置く
+            if enter && s.at_group == Some(*g) {
+                r.request_focus();
+            }
+            if r.clicked() || hit(ui, &r, Key::ArrowRight) {
+                (s.group, s.at_group, s.enter) = (Some(*g), Some(*g), true);
+                ui.ctx().request_repaint();
+            }
+        }
+        return None;
+    };
+    let mut picked = None;
+    let r = ui.button(format!("‹ {}", tr(g)));
+    r.widget_info(|| {
+        let name = trf("Back to the groups from {}", &[&tr(g)]);
+        egui::WidgetInfo::labeled(egui::Role::Button, true, name)
+    });
+    let mut back = r.clicked() || hit(ui, &r, Key::ArrowLeft);
+    ui.separator();
+    for (k, &(cmd, label)) in rows.iter().enumerate() {
+        let r = row(ui, now == Some(cmd), cmd, label);
+        if enter && k == 0 {
+            r.request_focus();
+        }
+        back |= hit(ui, &r, Key::ArrowLeft);
+        if r.clicked() {
+            picked = Some(cmd);
+        }
+    }
+    back |= ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape));
+    if back {
+        (s.group, s.enter) = (None, true);
+        ui.ctx().request_repaint();
+    }
     if picked.is_some() {
         ui.close();
     }

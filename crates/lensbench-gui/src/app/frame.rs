@@ -1,6 +1,7 @@
 //! 1 フレームの画面の段（[`App::update`] から分けた）: 入力、窓の題と枠、パネル、小窓
 
 use super::*;
+use lensbench_gui_kit::widgets::menu;
 
 impl App {
     /// 窓に落としたファイルとキーを操作にして当てる。欄に書いている途中の操作は、欄が値を決めてから当てる
@@ -10,6 +11,12 @@ impl App {
         // Ctrl+W: 今の文書を閉じる（Ctrl+Shift+W は上の input_msgs が先に取る）
         if ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::W)) {
             new.push(Msg::Doc(super::doc::DocAct::Close(self.c.d.id)));
+        }
+        // 上の帯へ。F10 は書いている値を決めてから、Alt は書いている間は受けない（IME の切り替え・数の増減に使う）
+        let f10 =
+            ctx.input_mut(|i| i.modifiers.is_none() && i.consume_key(Modifiers::NONE, Key::F10));
+        if menu::alt_alone(ctx) && !typing(ctx) || f10 {
+            new.push(Msg::MenuBar);
         }
         let typing = self.typing(ctx);
         // 閉じ直したときは待たせない（決められない字が残る欄はフォーカスを持ったままで、止めるのを繰り返してしまう）

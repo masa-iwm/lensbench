@@ -211,10 +211,11 @@ fn flow_add_card_list_fits_small_windows() {
         d.press("＋ Add card");
         d.press("Tables / system");
         let win = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(w, h));
-        let (all, first) = (
-            d.find("Tables / system", None),
-            d.find("Cardinal points", None),
-        );
+        // 横に開く幅が無ければ、群の一覧は中の一覧に替わる（戻る行だけが残る）
+        let back = "Back to the groups from Tables / system";
+        assert_eq!(d.shown("Tables / system"), w > 560.0, "{w}×{h}");
+        let all = if w > 560.0 { "Tables / system" } else { back };
+        let (all, first) = (d.find(all, None), d.find("Cardinal points", None));
         assert!(
             win.contains_rect(all) && win.contains_rect(first),
             "{w}×{h}: {all:?} {first:?}"
@@ -223,4 +224,49 @@ fn flow_add_card_list_fits_small_windows() {
         assert_eq!(d.cards().len(), n + 1, "{w}×{h}");
         assert_eq!(d.cards()[n], "system-summary");
     }
+}
+
+/// 携帯の幅（360×600）では、群の中が同じ枠に開く。どの群の中の行も、重なりなく全部押して足せる
+#[test]
+fn flow_add_card_list_opens_inside_on_a_phone() {
+    let mut d = Drive::quiet("add card phone", Args::default());
+    d.h.set_size(egui::vec2(360.0, 600.0));
+    d.settle();
+    let groups = lensbench_gui_model::menu::card_groups(layout::analysis_names(), "");
+    let mut want = Vec::new();
+    for (g, rows) in &groups {
+        for (cmd, label) in rows {
+            if !d.shown("＋ Add card") {
+                d.press("Show Results");
+            }
+            d.press("＋ Add card");
+            d.press(g);
+            d.press(label);
+            want.push(*cmd);
+            assert_eq!(d.cards(), want, "{g}: {label}");
+        }
+    }
+    // キーだけでも: → で中へ、Esc と ← で元の群へ。もう一度の Esc で閉じる
+    let g = groups[1].0;
+    let back = format!("Back to the groups from {g}");
+    let in_group = |d: &Drive| (d.shown(&back), d.shown(g));
+    d.press("＋ Add card");
+    d.key(Key::ArrowDown);
+    d.key(Key::ArrowDown);
+    d.key(Key::ArrowRight);
+    assert_eq!(in_group(&d), (true, false));
+    d.key(Key::Escape);
+    assert_eq!(in_group(&d), (false, true));
+    d.key(Key::ArrowRight);
+    d.key(Key::ArrowDown);
+    d.key(Key::ArrowLeft);
+    assert_eq!(in_group(&d), (false, true));
+    d.key(Key::ArrowRight);
+    d.key(Key::ArrowDown);
+    d.key(Key::Enter);
+    want.push(groups[1].1[1].0);
+    assert_eq!(d.cards(), want);
+    d.press("＋ Add card");
+    d.key(Key::Escape);
+    assert!(!d.shown(g));
 }

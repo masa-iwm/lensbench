@@ -3226,6 +3226,8 @@ Vignetting	ケラレ
 {}: clips up to {} % of the rays of a field	{}: 視野の光線を最大 {} % 切っています
 The text names no element, light source, part or card to select	選べる要素・光源・部品・カードを名指ししていない注意です
 {} (click for the list)	{}（クリックで一覧）
+Back to the groups from {}	{} から群の一覧へ戻る
+Move to the menu bar (← → between menus, ↓ opens, Esc goes back)	上の帯のメニューへ移る（← → で隣、↓ で開く、Esc で元の場所）
 Show the notices	注意の一覧を表示
 {} errors · {} notices	エラー {} 件・注意 {} 件
 No errors or notices	エラーも注意もありません

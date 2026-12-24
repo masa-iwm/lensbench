@@ -16,6 +16,7 @@ pub struct Group {
 pub fn app() -> Vec<Key> {
     vec![
                         ("Ctrl+K", tr("Command palette (find actions, analyses, panels and workspaces by name)")),
+                        ("Alt / F10", tr("Move to the menu bar (← → between menus, ↓ opens, Esc goes back)")),
                         ("Ctrl+N", tr("New (clear the system)")),
                         ("Ctrl+O", tr("Open a system file")),
                         ("F5", tr("Recompute all open analyses")),

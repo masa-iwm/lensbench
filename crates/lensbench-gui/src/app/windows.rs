@@ -381,6 +381,9 @@ impl Core {
 impl App {
     /// パレットを開く（at の窓の中、None は本体）
     pub(super) fn open_palette(&mut self, at: Option<WinKey>) {
+        if at.is_none() {
+            self.c.fx.push(super::msg::Effect::LeaveMenus);
+        }
         self.wins.palette = at;
         self.palette.show();
     }

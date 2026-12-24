@@ -154,6 +154,7 @@ impl Rec {
             | Msg::Lang(_)
             | Msg::Folders
             | Msg::Help
+            | Msg::MenuBar
             | Msg::ToggleHelp
             | Msg::TogglePalette
             | Msg::ToggleHistory

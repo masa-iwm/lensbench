@@ -102,15 +102,177 @@ struct Open {
     pointer: Option<Pos2>,
 }
 
-/// 横に並ぶメニューの帯。`add(ui, k)` は k 番目のメニューの中身を描く。1 つ開いている間は、ポインタを隣の名前に載せるか
+/// キー（Alt・F10）で帯に移っている間の様子（[`enter_bar`]）
+#[derive(Clone, Copy)]
+struct Keyed {
+    /// 今の名前の番号
+    at: usize,
+    /// 移る前にフォーカスを持っていた部品
+    back: Option<Id>,
+    /// 名前にフォーカスを置くのはこれから（帯に移った）。置いた後にフォーカスが離れたら、帯を離れたと見る
+    new: bool,
+}
+
+fn keyed_id() -> Id {
+    Id::unique("menu-bar-keyed")
+}
+
+fn keyed(ctx: &egui::Context) -> Option<Keyed> {
+    ctx.data(|d| d.get_temp(keyed_id()))
+}
+
+/// Alt だけを押して離した（ほかのキー・ボタン・送りと一緒に使った Alt、窓を替えた Alt は数えない）。毎フレーム呼ぶ。
+/// Web 版はブラウザが、macOS は字を打つのに Alt を使うので、受けない
+pub fn alt_alone(ctx: &egui::Context) -> bool {
+    use egui::Event;
+    if cfg!(target_arch = "wasm32") || ctx.os().is_mac() {
+        return false;
+    }
+    let id = Id::unique("menu-bar-alt");
+    let mut down = ctx.data(|d| d.get_temp(id)).unwrap_or(false);
+    let was = down;
+    let mut hit = false;
+    let focused = ctx.input(|i| {
+        for e in &i.events {
+            match e {
+                Event::Key {
+                    key: Key::AltLeft | Key::AltRight,
+                    pressed,
+                    repeat,
+                    modifiers: m,
+                    ..
+                } => match pressed {
+                    // AltGr は Ctrl と一緒に届く
+                    true => {
+                        down = (down || !repeat) && !(m.ctrl || m.shift || i.pointer.any_down())
+                    }
+                    false => hit = std::mem::take(&mut down),
+                },
+                Event::PointerMoved(_) | Event::MouseMoved(_) | Event::ModifiersChanged(_) => {}
+                _ => (down, hit) = (false, false),
+            }
+        }
+        i.focused
+    });
+    down &= focused;
+    if down != was {
+        ctx.data_mut(|d| d.insert_temp(id, down));
+    }
+    hit && focused
+}
+
+/// キーで帯の最初のメニューの名前に移る。もう移っているか、メニューが開いていれば、閉じて元の場所に戻る
+pub fn enter_bar(ctx: &egui::Context) {
+    let open = Popup::is_any_open(ctx);
+    if open {
+        Popup::close_all(ctx);
+    }
+    if keyed(ctx).is_some() {
+        leave_bar(ctx);
+    } else if !open {
+        let k = Keyed {
+            at: 0,
+            back: ctx.memory(|m| m.focused()),
+            new: true,
+        };
+        ctx.data_mut(|d| d.insert_temp(keyed_id(), k));
+        ctx.request_repaint();
+    }
+}
+
+/// 開いているメニューを閉じ、キーで帯に移っていれば元の場所に戻る（ほかの窓・区画がキーを受ける前に呼ぶ）
+pub fn leave(ctx: &egui::Context) {
+    Popup::close_all(ctx);
+    leave_bar(ctx);
+}
+
+/// 帯から、移る前の部品に戻る（部品が無かったなら、どこにもフォーカスを置かない。表のキーはそのとき表が受ける）
+fn leave_bar(ctx: &egui::Context) {
+    let Some(k) = keyed(ctx) else { return };
+    ctx.data_mut(|d| d.remove::<Keyed>(keyed_id()));
+    ctx.memory_mut(|m| {
+        if let Some(f) = m.focused() {
+            m.surrender_focus(f);
+        }
+        if let Some(id) = k.back {
+            m.request_focus(id);
+        }
+    });
+    ctx.request_repaint();
+}
+
+/// どのメニューも開いていない帯の上のキー: ← → で隣の名前、↓ で開く（Enter・Space はボタンとして開く）、Esc で元の
+/// 場所へ。`closed` は、このフレームにメニューが閉じた
+fn walk_bar(ui: &Ui, buttons: &[Response], closed: bool) {
+    let ctx = ui.ctx();
+    let Some(mut k) = keyed(ctx) else { return };
+    // ほかを押したら、押した先に任せる
+    if ctx.input(|i| i.pointer.any_pressed() || i.pointer.any_released()) {
+        ctx.data_mut(|d| d.remove::<Keyed>(keyed_id()));
+        for b in buttons {
+            b.surrender_focus();
+        }
+        return;
+    }
+    // ほかの部品がフォーカスを取ったら、取り返さない（メニューが閉じたコマは、項目にあったフォーカスを名前に戻す）
+    let mut own = k.new || closed;
+    if !own && !buttons.iter().any(Response::has_focus) {
+        ctx.data_mut(|d| d.remove::<Keyed>(keyed_id()));
+        return;
+    }
+    let esc = ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape));
+    // メニューの Esc は名前に戻るだけ。項目を選んで閉じたら、元の場所へ
+    if closed != esc {
+        return leave_bar(ctx);
+    }
+    // 名前と名前の間のキーは egui のフォーカスの動きに任せない（帯の外の部品へ移る）
+    let hit = |key| ctx.input_mut(|i| i.consume_key(Modifiers::NONE, key));
+    let (left, right, down) = (
+        hit(Key::ArrowLeft),
+        hit(Key::ArrowRight),
+        hit(Key::ArrowDown),
+    );
+    let tab = ctx.input(|i| i.key_pressed(Key::Tab));
+    if tab {
+        ctx.data_mut(|d| d.remove::<Keyed>(keyed_id()));
+        return;
+    }
+    let n = buttons.len();
+    k.at = (k.at.min(n - 1) + n + usize::from(right) - usize::from(left)) % n;
+    k.new = false;
+    own |= left || right;
+    ctx.data_mut(|d| d.insert_temp(keyed_id(), k));
+    let b = &buttons[k.at];
+    if own {
+        b.request_focus();
+    }
+    if down {
+        Popup::open_id(ctx, Popup::default_response_id(b));
+        ctx.request_repaint();
+    }
+    lock_arrows(ctx, b.id, !down);
+}
+
+/// 名前 id にフォーカスがある間、矢印と Esc で egui がフォーカスを動かさないようにする（false で戻す）
+fn lock_arrows(ctx: &egui::Context, id: Id, on: bool) {
+    let f = egui::EventFilter {
+        horizontal_arrows: on,
+        vertical_arrows: on,
+        escape: on,
+        ..Default::default()
+    };
+    ctx.memory_mut(|m| m.set_focus_lock_filter(id, f));
+}
+
+/// 横に並ぶメニューの帯。`add(ui, k)` は k 番目のメニューの中身を描く。名前のボタンを返す（メニューの中なら空）。1 つ開いている間は、ポインタを隣の名前に載せるか
 /// ← → で隣が開く（子のメニューのある項目の → と、子のメニューの中の ← は egui の決まりのまま: 子に入る・戻る）。
 /// メニューの中（「☰」にまとめた形）に置くと、子のメニューの並びになる
-pub fn bar(ui: &mut Ui, names: &[&str], mut add: impl FnMut(&mut Ui, usize)) {
+pub fn bar(ui: &mut Ui, names: &[&str], mut add: impl FnMut(&mut Ui, usize)) -> Vec<Response> {
     if egui::containers::menu::is_in_menu(ui) {
         for (k, n) in names.iter().enumerate() {
             menu_button(ui, *n, |ui| add(ui, k));
         }
-        return;
+        return Vec::new();
     }
     let ctx = ui.ctx().clone();
     let key = ui.scope_id().with("menu-bar");
@@ -135,8 +297,14 @@ pub fn bar(ui: &mut Ui, names: &[&str], mut add: impl FnMut(&mut Ui, usize)) {
                 b.surrender_focus();
             }
         }
-        return;
+        walk_bar(ui, &buttons, was.is_some());
+        return buttons;
     };
+    if let Some(k) = keyed(&ctx) {
+        ctx.data_mut(|d| d.insert_temp(keyed_id(), Keyed { at: now, ..k }));
+        // 開いたメニューの中へは egui の ↓ で入る
+        lock_arrows(&ctx, buttons[now].id, false);
+    }
     let pointer = ctx.pointer_latest_pos();
     let open = Open {
         popup: popup(now),
@@ -177,11 +345,12 @@ pub fn bar(ui: &mut Ui, names: &[&str], mut add: impl FnMut(&mut Ui, usize)) {
     let to = over
         .filter(|&k| moved && k != now)
         .or_else(|| step().map(|dir| (now as isize + dir).rem_euclid(n) as usize));
-    if let Some(k) = to {
+    if let Some(k) = to.filter(|&k| k != now) {
         ctx.memory_mut(|m| m.move_focus(FocusDirection::None));
         Popup::open_id(&ctx, popup(k));
         ctx.request_repaint();
     }
+    buttons
 }
 
 /// 押した ←（-1）・→（1）。字の欄に打っている間は None

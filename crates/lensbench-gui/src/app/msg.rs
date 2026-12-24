@@ -112,6 +112,8 @@ pub(super) enum Msg {
     Lang(Lang),
     Folders,
     Help,
+    /// 上の帯のメニューにキーで移る・元に戻る（Alt・F10）
+    MenuBar,
     /// 使い方の窓を開く・閉じる
     ToggleHelp,
     /// コマンドパレットを開く・閉じる
@@ -193,6 +195,10 @@ pub(super) enum Effect {
     Lang,
     /// 本体の窓を前に出す
     Front,
+    /// 上の帯のメニューにキーで移る・元に戻る
+    MenuBar,
+    /// 開いているメニューを閉じ、帯から元の場所に戻る（ほかの窓・区画がキーを受ける前に）
+    LeaveMenus,
     /// ブラウザで開く
     Url(String),
     /// 本体の窓を閉じる（保存していなければ確かめる）
@@ -422,6 +428,8 @@ impl App {
                 Effect::Look => theme::apply(ctx, &self.c.s.look),
                 Effect::Lang => lensbench_gui_kit::fonts::follow_lang(ctx),
                 Effect::Front => frame::to_front(ctx),
+                Effect::MenuBar => widgets::menu::enter_bar(ctx),
+                Effect::LeaveMenus => widgets::menu::leave(ctx),
                 Effect::Url(u) => ctx.open_url(egui::OpenUrl::new_tab(u)),
                 #[cfg(not(target_arch = "wasm32"))]
                 Effect::Quit => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
@@ -629,6 +637,9 @@ impl App {
             }
             Msg::Folders => self.c.folders_open = true,
             Msg::Help => self.c.help_open = true,
+            // 確かめの窓は、どこにフォーカスがあっても Enter を「はい」と読む
+            Msg::MenuBar if self.palette.open || self.c.d.ask.is_some() => {}
+            Msg::MenuBar => self.c.fx.push(Effect::MenuBar),
             Msg::ToggleHelp => self.c.help_open = !self.c.help_open,
             Msg::TogglePalette => {
                 if self.palette.open && self.wins.palette.is_none() {

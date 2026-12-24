@@ -301,6 +301,7 @@ impl App {
         if self.c.s.frame.is_away(a) {
             return self.wins.raise(windows::WinKey::Area(a));
         }
+        self.c.fx.push(super::msg::Effect::LeaveMenus);
         let st = &mut self.areas_ui;
         (st.last, st.keyed, st.key_to) = (Some(a), Some(a), true);
     }

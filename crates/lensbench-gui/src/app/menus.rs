@@ -127,10 +127,9 @@ impl App {
     /// メニュー 8 つ。中身は開いている間だけ作る（[`lensbench_gui_model::menu`]）。1 区画ずつの幅の窓では「☰」の 1 つにまとめる
     fn menus_ui(&mut self, ctx: &egui::Context, ui: &mut Ui, cmd: &mut Option<Msg>) {
         if super::narrow::tier(ctx) == Tier::One {
-            let r = menu::menu_button(ui, "☰", |ui| self.menu_list(ctx, ui, cmd));
-            r.response
-                .accessible_name(tr("Menu"))
-                .on_hover_text(tr("Menu"));
+            for r in menu::bar(ui, &["☰"], |ui, _| self.menu_list(ctx, ui, cmd)) {
+                r.accessible_name(tr("Menu")).on_hover_text(tr("Menu"));
+            }
         } else {
             self.menu_list(ctx, ui, cmd);
         }

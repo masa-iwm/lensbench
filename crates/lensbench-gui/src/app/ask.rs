@@ -41,6 +41,8 @@ impl Core {
             fresh: true,
             from: self.drawing_in,
         });
+        // メニューの名前・項目に打つつもりの Enter を、答えに取らない
+        self.fx.push(msg::Effect::LeaveMenus);
         // 窓は本体に出る。別の窓から頼んだ確かめに気付けるように、本体を（裏の文書の窓からなら、その文書のタブで）
         // 前に出す。Web 版は頼んだ窓に出す
         if cfg!(not(target_arch = "wasm32")) {

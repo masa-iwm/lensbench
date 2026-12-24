@@ -63,6 +63,7 @@ impl App {
     /// 次（前）の開いている区画へキーのフォーカスを移す（中の欄へは Tab で）
     /// 1 区画ずつの段では、次の区画に替える
     pub(super) fn next_area(&mut self, back: bool) {
+        self.c.fx.push(super::msg::Effect::LeaveMenus);
         let one = self.areas_ui.tier == Tier::One;
         let open: Vec<_> = {
             let frame = &self.c.s.frame;
