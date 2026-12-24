@@ -46,6 +46,7 @@ fn drive_table(
         let c = Ctx {
             rows,
             blocks,
+            spans: &[],
             locked,
             read_only: &ro,
             derived: &|_, _, _| false,

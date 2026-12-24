@@ -4289,3 +4289,6 @@ join to {}: the light can't go on to the blocks after a decentered, tilted or mo
 block {id}: a join enters the group in the middle, so surface_edits, surface_ops and stop of the group can't be used for the surfaces after the BS (write them in the blocks inside)	ブロック {id}: 合流が群の途中から入るので、BS より後の面には群の surface_edits・surface_ops・stop を使えません（中のブロックに書いてください）
 the return path can't leave the group (internal error)	復路が群の外へ出られません（内部エラー）
 a join can't leave the group (internal error)	合流が群の外へ出られません（内部エラー）
+No rays reach the image	像面に届く光線がありません
+a point or fiber source needs a finite object distance (the source sits at the object point)	点光源・ファイバーの光源には、有限の物体距離が必要です（光源は物点に置きます）
+a collimated source needs the object at infinity	平行光の光源を使うには、物体を無限遠にしてください

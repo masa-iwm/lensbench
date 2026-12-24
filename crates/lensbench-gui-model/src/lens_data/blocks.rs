@@ -73,6 +73,16 @@ pub fn insert_after_face(spans: &[Option<[usize; 2]>], after: usize) -> usize {
         .map_or(0, |k| k + 1)
 }
 
+/// 面 after の後に落とした品が入る所の、すぐ上の面（落とす前に線を引く行）。1 つの要素の面の間には入らないので、面 after を
+/// 持つ要素の最後の面
+pub fn insert_line(spans: &[Option<[usize; 2]>], after: usize) -> usize {
+    let at = spans
+        .iter()
+        .flatten()
+        .find(|s| s[0] <= after && after <= s[1]);
+    at.map_or(after, |s| s[1])
+}
+
 /// 組合せの要素ごとの面の範囲（最初・最後）。要素のブロックの id で serve の `blocks` から引く（組合せの図と同じ、
 /// [`lensbench_draw::blocks::spans_in`]）
 pub fn elem_spans(

@@ -432,6 +432,8 @@ pub struct Scene {
     pub mids: Vec<Option<V2>>,
     /// 要素ごとの、真ん中から前の要素と次の要素へ向かう向きに測った端までの長さ [px]（隣が無ければ光軸に沿って）
     pub reach: Vec<[f32; 2]>,
+    /// 像面の頂点
+    pub image: Option<V2>,
 }
 
 impl Scene {
@@ -441,16 +443,18 @@ impl Scene {
             mids: &self.mids,
             axes: &self.axes,
             reach: &self.reach,
+            image: self.image,
         }
     }
 }
 
-/// 要素ごとの画面の上の真ん中・光軸の向き・端までの長さ。カタログの行を図に落とす所と、その印を決める
+/// 要素ごとの画面の上の真ん中・光軸の向き・端までの長さと、像面の頂点。カタログの行を図に落とす所と、その印を決める
 #[derive(Debug, Clone, Copy)]
 pub struct Spots<'a> {
     pub mids: &'a [Option<V2>],
     pub axes: &'a [V2],
     pub reach: &'a [[f32; 2]],
+    pub image: Option<V2>,
 }
 
 impl Spots<'_> {
@@ -484,8 +488,8 @@ impl Spots<'_> {
         self.mid(k).map(|m| (m, r))
     }
 
-    /// 番号 at に差し込む印の線の両端（光軸に垂直。前後の要素の真ん中を結ぶ線の上で、端と端の間。並びの端なら要素の外。
-    /// 要素が無ければ点 center）
+    /// 番号 at に差し込む印の線の両端（光軸に垂直。前後の要素の真ん中を結ぶ線の上で、端と端の間。先頭なら要素の外、
+    /// 最後なら像面（足した要素は、像面までだった空気の後ろに入る）。要素が無ければ点 center）
     pub fn insert_mark(&self, at: usize, center: V2) -> [V2; 2] {
         let before = at.checked_sub(1);
         let p = match (before.and_then(|k| self.end(k, 1)), self.end(at, 0)) {
@@ -493,7 +497,10 @@ impl Spots<'_> {
                 let d = (b - a).length();
                 a + (b - a).normalized() * ((d + ra - rb) / 2.0).clamp(0.0, d)
             }
-            (Some((a, r)), None) => a + self.axis(at - 1) * (r + 24.0),
+            (Some((a, r)), None) => match self.image.filter(|_| at >= self.mids.len()) {
+                Some(p) => p,
+                None => a + self.axis(at - 1) * (r + 24.0),
+            },
             (None, Some((b, r))) => b - self.axis(at) * (r + 24.0),
             (None, None) => center,
         };
@@ -865,6 +872,7 @@ pub fn scene(
         axes,
         mids,
         reach,
+        image: l.vertices.last().copied().flatten().map(to),
     }
 }
 

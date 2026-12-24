@@ -365,6 +365,8 @@ pub(crate) struct LensData {
 pub(crate) struct Ctx<'a> {
     pub rows: &'a [Row],
     pub blocks: &'a [Block],
+    /// 組合せの要素ごとの面の範囲（最初・最後）
+    pub spans: &'a [Option<[usize; 2]>],
     /// ロックしたブロックの名前
     pub locked: &'a BTreeSet<String>,
     /// 面 j の列 c を表で変えられない理由（ロック以外）

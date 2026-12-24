@@ -30,7 +30,8 @@ mod values;
 
 pub use act::{batch, commit_act, fan_out, typed_act, typed_text, write_act, Act};
 pub use blocks::{
-    block_locked, elem_spans, insert_after_face, locked_at, locked_cell, path_to, tree, Block,
+    block_locked, elem_spans, insert_after_face, insert_line, locked_at, locked_cell, path_to,
+    tree, Block,
 };
 pub use choices::{
     glass_known, list_choices, material_ok, settle, takes_choice, used_names, GlassChoice,

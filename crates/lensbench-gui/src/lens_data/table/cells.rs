@@ -600,7 +600,7 @@ fn value_cell(
     });
 }
 
-/// 行の残り（セルの文字の外のクリック・カタログの行を落とす）
+/// 行の残り（セルの文字の外のクリック・カタログの行を落とす）。カタログの行がこの行の上にあれば true
 pub(super) fn row_end(
     rr: &egui::Response,
     st: &mut LensData,
@@ -608,7 +608,7 @@ pub(super) fn row_end(
     v: &View,
     out: &mut Out,
     j: usize,
-) {
+) -> bool {
     let fold = v.folded(j);
     let blk = v.child_of(j);
     // 面の番号からのドラッグ: ポインタの高さの行まで選ぶ
@@ -619,6 +619,7 @@ pub(super) fn row_end(
             st.picked = true;
         }
     }
+    let mut over = false;
     // カタログの行を落とす: 行の下の線に差し込む（たたんだブロックの行はブロックの後、像面には落とせない）
     if j + 1 < c.rows.len()
         && egui::DragAndDrop::payload::<crate::combo::DropPart>(&rr.ctx)
@@ -628,16 +629,7 @@ pub(super) fn row_end(
             .pointer_hover_pos()
             .is_some_and(|q| rr.rect.contains(q))
     {
-        let drop_color = rr.ctx.global_style().visuals.selection.stroke.color;
-        rr.ctx
-            .layer_painter(egui::LayerId::new(
-                egui::Order::Foreground,
-                egui::Id::unique("ld_drop"),
-            ))
-            .line_segment(
-                [rr.rect.left_bottom(), rr.rect.right_bottom()],
-                egui::Stroke::new(2.5_f32, drop_color),
-            );
+        over = true;
         if rr.ctx.input(|i| i.pointer.any_released()) {
             let p = egui::DragAndDrop::take_payload::<crate::combo::DropPart>(&rr.ctx);
             if let Some((pick, air, lock)) = p.and_then(|p| p.block()) {
@@ -663,6 +655,7 @@ pub(super) fn row_end(
             out.fx.toggle = Some(c.blocks[i].name.clone());
         }
     }
+    over
 }
 
 /// 数のセルの Alt+ドラッグ: 始めた値と動かした量（点、Shift で 1/10）を egui の一時の記憶に置く

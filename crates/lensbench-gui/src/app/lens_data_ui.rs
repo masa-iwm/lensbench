@@ -153,6 +153,7 @@ impl Core {
             coats: &coats,
             rows,
             blocks: &self.d.sys.ld_blocks,
+            spans: &spans,
             locked: &locked,
             read_only: &|j, col| faces.read_only(j, col),
             derived: &|j, col, link| faces.derived(j, col, link),

@@ -534,6 +534,61 @@ fn flow_drag_parts_to_the_tree_and_figure() {
     assert_eq!(d.app().c.d.doc.truth_ref().mechanics.len(), n0 + 1);
 }
 
+/// カタログの行を面の表の上へ引きずると、差し込みの線は玉の最後の面の下に出る（玉の面の間には入らない）
+#[test]
+fn flow_the_drop_line_is_below_the_whole_lens() {
+    let mut args = open(P19);
+    args.lens_dirs = vec![root().join("examples/lenses").display().to_string()];
+    let mut d = Drive::quiet("drop line", args);
+    d.side_by_side();
+    d.type_into("Part, vendor, glass", 0, "BCX-50");
+    let r = d.find("LB BCX-50", Some(egui::accesskit::Role::Row));
+    let from = egui::pos2(r.left() + 30.0, r.center().y);
+    let spans = {
+        let s = &d.app().c.d;
+        let v = s.doc.view();
+        let at = crate::lens_data::elem_spans(
+            &v.span_ids(),
+            &s.sys.elem_blocks,
+            v.lead_stop,
+            &s.sys.ld_rows,
+        );
+        at[1].expect("faces of L1")
+    };
+    assert!(spans[1] > spans[0]);
+    let cell = |d: &mut Drive, j: usize| {
+        let l = format!("Surface {j} Thickness");
+        d.target(
+            &l.clone(),
+            std::rc::Rc::new(move |x: &str, _| x == l),
+            |v| (!v.is_empty()).then_some(0),
+        )
+    };
+    let (a, b) = (cell(&mut d, spans[0]), cell(&mut d, spans[1]));
+    let press = |pressed, pos| egui::Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: egui::Modifiers::default(),
+    };
+    d.h.hover_at(from);
+    d.h.run_steps(1);
+    d.h.event(press(true, from));
+    d.h.run_steps(1);
+    for k in 1..=8 {
+        d.h.hover_at(from + (a.center() - from) * (k as f32 / 8.0));
+        d.h.run_steps(1);
+    }
+    let lines: Vec<f32> = (d.h.output().shapes.iter())
+        .filter_map(|s| match &s.shape {
+            egui::Shape::LineSegment { points, stroke } if stroke.width == 2.5 => Some(points[0].y),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert!((lines[0] - b.bottom()).abs() < 4.0, "{lines:?} {a:?} {b:?}");
+}
+
 /// 並びの最後の要素の複製・カタログからの追加は、続く像面合わせまで元に戻す 1 段（Ctrl+Z 1 回で前の文書、Ctrl+Y で戻る）
 #[test]
 fn flow_undo_add_with_refocus_in_one_step() {

@@ -359,11 +359,11 @@ fn two_lenses_without_a_toolkit() {
     // 名前は玉の上（光軸から離れる向き）、光軸の向きは +z
     assert!(sc.marks[0].label.bottom() < sc.marks[0].pos.y);
     assert_eq!(sc.axes, vec![V2::X, V2::X]);
-    // カタログの行を差し込む印は、2 枚の間と、最後の玉の後ろの面より先
+    // カタログの行を差し込む印は、2 枚の間と、最後は像面
     let x = |z: f64| xf.to([z, 0.0]).x;
     let ends = |at: usize| sc.spots().insert_mark(at, V2::ZERO).map(|p| p.x);
     assert!((ends(1)[0] - x(6.0)).abs() < 0.01, "{:?}", ends(1));
-    assert!((ends(2)[0] - x(12.0) - 24.0).abs() < 0.01, "{:?}", ends(2));
+    assert!((ends(2)[0] - x(30.0)).abs() < 0.01, "{:?}", ends(2));
     // 高さで縮尺が決まる図でも、名前は玉に重ならない（図の中へ寄せた後も）
     let low = rect(0.0, 0.0, 4000.0, 300.0);
     let f2 = fit(&l, low, false, 0.0).unwrap();
@@ -737,6 +737,7 @@ fn a_dropped_part_goes_before_or_after_the_nearest_element() {
         mids: &mids,
         axes: &axes,
         reach: &[[0.0; 2], [20.0, 30.0], [30.0, 40.0]],
+        image: None,
     };
     assert_eq!(s.nearest(v2(90.0, 0.0)), Some((1, v2(100.0, 50.0))));
     for (q, at) in [
@@ -756,11 +757,22 @@ fn a_dropped_part_goes_before_or_after_the_nearest_element() {
         s.insert_mark(3, V2::ZERO),
         [v2(160.0, 164.0), v2(240.0, 164.0)]
     );
+    // 像面が図にあれば、最後は像面（足した要素が入る所）。途中の番号は変わらない
+    let there = Spots {
+        image: Some(v2(200.0, 300.0)),
+        ..s
+    };
+    assert_eq!(
+        there.insert_mark(3, V2::ZERO),
+        [v2(160.0, 300.0), v2(240.0, 300.0)]
+    );
+    assert_eq!(there.insert_mark(2, V2::ZERO), s.insert_mark(2, V2::ZERO));
     // 要素の無い図は並びの最後
     let none = Spots {
         mids: &[],
         axes: &[],
         reach: &[],
+        image: None,
     };
     assert_eq!(none.insert_at(v2(1.0, 1.0), 0), 0);
     assert_eq!(none.insert_mark(0, v2(50.0, 60.0))[0].x, 50.0);

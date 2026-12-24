@@ -447,7 +447,9 @@ fn table(
                 }
             }
             let mut widths = Vec::with_capacity(cols.len() + 2);
-            table
+            // カタログの行がその上にある行（見えている行の番号）と矩形
+            let mut over = None;
+            let body = table
                 .header(22.0, |mut h| {
                     // 見出しは折り返さない（2 行に折れて行に重ならない）
                     let mut head = |t: &str, hint: Option<String>| {
@@ -493,9 +495,25 @@ fn table(
                         for &col in &v.cols {
                             row.col(|ui| cell(ui, st, c, v, out, j, col));
                         }
-                        row_end(&row.response(), st, c, v, out, j);
+                        let r = row.response();
+                        if row_end(&r, st, c, v, out, j) {
+                            over = Some((row.index(), r.rect));
+                        }
                     });
                 });
+            if let Some((i, r)) = over {
+                // 1 つの要素の面の間には入らないので、線は要素の最後の面の下に（見えていなければ表の下の端）
+                let k = visible_key(&v.lines, c.blocks, insert_line(c.spans, v.keys[i]));
+                let k = k.and_then(|k| v.keys.iter().position(|&x| x == k));
+                let below = k.map_or(0, |k| k.saturating_sub(i));
+                let y = r.bottom() + below as f32 * (ROW_H + ui.spacing().item_spacing.y);
+                let color = ui.visuals().selection.stroke.color;
+                ui.painter().hline(
+                    r.x_range(),
+                    y.min(body.inner_rect.bottom()),
+                    egui::Stroke::new(2.5_f32, color),
+                );
+            }
             // 境を引いて変えた幅を覚える（最後の列は残りの幅なので覚えない）。長い名前などの中身で広がった幅は、
             // 利用者が決めたものではないので覚えない。幅は次のフレームに出るので、離した後も少し見る
             let old = seen.filter(|s| s.widths.len() == widths.len());

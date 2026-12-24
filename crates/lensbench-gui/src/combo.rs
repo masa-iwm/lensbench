@@ -198,6 +198,7 @@ impl View {
             mids: &mids,
             axes: &axes,
             reach: &self.reach,
+            image: self.surf_pos.last().copied().flatten().map(de::v),
         })
     }
 
