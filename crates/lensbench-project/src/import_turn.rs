@@ -230,35 +230,36 @@ impl Ctx<'_, '_> {
         start: usize,
         src: &[Option<usize>],
     ) {
-        if id.is_empty() {
-            return;
-        }
+        let from = src.iter().flatten().min().map_or(0, |m| *m);
         for (o, m) in self.map[start..].iter_mut().zip(src) {
             let Some(q) = m.and_then(|m| inner.get(m)) else {
                 continue;
             };
-            for b in &q.blocks {
+            for b in q.blocks.iter().filter(|_| !id.is_empty()) {
                 let p = format!("{id}/{b}");
                 if !o.blocks.contains(&p) {
                     o.blocks.push(p);
                 }
             }
-            o.moved.extend(q.moved.iter().map(|m| Moved {
-                within: format!("{id}/{}", m.within),
-                t: m.t,
-            }));
+            o.edit.inherit(id, q, inner, from);
         }
     }
 
     /// カタログの品の取り込み id で足した面（start から）に、品の中のブロックへの道 `id/中の id` を足す
-    pub(crate) fn qualify_item(&mut self, id: &str, start: usize) {
+    /// g は品の中身
+    pub(crate) fn qualify_item(&mut self, id: &str, g: &Block, start: usize) {
+        fn turns(b: &Block) -> bool {
+            matches!(b, Block::Splitter { .. } | Block::Mirror { back: true, .. })
+                || crate::model::kids(b).into_iter().flatten().any(turns)
+        }
+        let made = &mut self.map[start..];
+        if turns(g) || made.iter().any(|o| o.edit.turns) {
+            made.iter_mut().for_each(|o| o.edit.turns = true);
+        }
         if id.is_empty() {
             return;
         }
-        for o in self.map[start..]
-            .iter_mut()
-            .filter(|o| o.blocks.iter().any(|b| b == id))
-        {
+        for o in &mut self.map[start..] {
             let inner: Vec<String> = o
                 .blocks
                 .iter()

@@ -131,8 +131,8 @@ pub struct SurfOrigin {
     pub(crate) placed: bool,
     /// 置き方の戻りの座標ブレークなら、置いたときの値（面の上書きの後に置き直す、[`replace_ret`]）
     pub(crate) ret: Option<PlacedRet>,
-    /// 面の厚さのうち、置き方の戻りの後へ回した分（[`Moved`]）
-    pub(crate) moved: Vec<Moved>,
+    /// 面の上書きが書く番号・厚さとの違い（[`EditShift`]）
+    pub(crate) edit: EditShift,
     /// 光束の `turn` で折り返しながらたどった玉の面なら、玉の面の番号（座標ブレークを除いて 0 から）と玉の面の数。
     /// 範囲が玉の途中から始まる・終わるので、ブロックの面はこの番号で引く
     pub(crate) part: Option<(usize, usize)>,

@@ -512,18 +512,35 @@ pub(crate) fn apply_surface_edits(
     Ok(())
 }
 
+/// 木の中の id のブロック（.zmx の取り込みの群は除く）
+fn find_block<'p>(blocks: &'p [Block], id: &str) -> Option<&'p Block> {
+    blocks.iter().find_map(|b| {
+        if !id.is_empty() && block_id(b) == id {
+            return Some(b);
+        }
+        (crate::model::kids(b).into_iter()).find_map(|k| find_block(k, id))
+    })
+}
+
+/// id の群が BS を持つか（群の面の番号は、BS を通る経路で変わる）
+pub(crate) fn branched(blocks: &[Block], id: &str) -> bool {
+    fn any(b: &Block) -> bool {
+        matches!(b, Block::Splitter { .. }) || crate::model::kids(b).into_iter().flatten().any(any)
+    }
+    find_block(blocks, id).is_some_and(|b| matches!(b, Block::Group { .. }) && any(b))
+}
+
 /// ブロックの道 id（`T/L2`）が、ファイルの取り込み T の中を指すか
 fn inside_file(blocks: &[Block], id: &str) -> bool {
     let Some((head, _)) = id.split_once('/') else {
         return false;
     };
-    let mut blocks = blocks.to_vec();
     matches!(
-        crate::model::find_node_mut(&mut blocks, head),
-        Some(crate::model::NodeMut::Block(Block::Import {
+        find_block(blocks, head),
+        Some(Block::Import {
             source: ImportSource::File(_),
             ..
-        }))
+        })
     )
 }
 
@@ -557,12 +574,25 @@ fn apply_picked_face(
     if inside_file(blocks, id) {
         return Ok(());
     }
+    // カタログの品の中のファイルの取り込みの中（`T/L`、T は品の中）は、中の展開へ渡す道が無い。展開した面へ当てると、傾けた
+    // 置き方の戻りが合わない
+    if (id.split_once('/')).is_some_and(|(head, _)| find_block(blocks, head).is_none()) {
+        return Err(format!(
+            "block {id} is in a file imported by a catalog item, so a pickup can't change it"
+        )
+        .into());
+    }
+    // BS は面の上書きを持たない。通るたびに面の並び（入る口・出る口）と後ろの間隔・媒質が違い、番号では面が決まらない
+    let block = find_block(blocks, id);
+    if block.is_some_and(|b| matches!(b, Block::Splitter { .. })) {
+        return Err(format!(
+            "surface values of the beam splitter {id} can't be changed by a pickup (pick up its own values such as size or glass)"
+        )
+        .into());
+    }
     let j = block_face_passes(s, id, p.to.surface, map).first().copied();
     let e = p.edit(s, j)?;
-    let kind = (map.iter().filter(|o| here(o)))
-        .find_map(|o| crate::writeback::node(blocks, &o.face.as_ref()?.node))
-        .filter(|b| block_id(b) == id)
-        .map_or(SiteKind::Other, SiteKind::of);
+    let kind = block.map_or(SiteKind::Other, SiteKind::of);
     apply_block_edits(s, map, blocks, id, kind, here, &[e])
 }
 
@@ -743,6 +773,20 @@ fn same_face(map: &[SurfOrigin], a: usize, b: usize) -> bool {
     x.index + y.index + 1 == n
 }
 
+/// 系の面 j が、光束がもう一度通る BS（か、中に BS・戻る鏡のある品）の面なら、上書きを断る理由
+fn passed_again(map: &[SurfOrigin], blocks: &[Block], j: usize) -> Option<&'static str> {
+    let x = map[j].face.as_ref()?;
+    let again = (map.iter().filter_map(|o| o.face.as_ref()))
+        .any(|f| f.node == x.node && (f.back, f.pass) != (x.back, x.pass));
+    let block = crate::writeback::node(blocks, &x.node).filter(|_| again)?;
+    if matches!(block, Block::Splitter { .. }) {
+        return Some("the beam passes the beam splitter more than once, through different surfaces (change the beam splitter itself)");
+    }
+    map[j].edit.turns.then_some(
+        "the beam passes this catalog item more than once, and it has a beam splitter or a mirror that goes back inside (change the item itself)",
+    )
+}
+
 /// 系の面 j（往路）が、そこから来た道を戻る鏡か（置き方の戻りの座標ブレークの次から復路）
 fn turns_back(s: &System, map: &[SurfOrigin], j: usize) -> bool {
     s.surfaces[j].is_mirror()
@@ -813,28 +857,22 @@ fn apply_surface_edit(
                     .into(),
             ));
         }
-        // 復路の範囲ごとの同じ面。範囲の面の数が往路と同じなら番号で引き、違えば（群の中の鏡で戻るなど）木の同じ面を探す。
-        // 分岐のある BS は復路で出る口が違うことがあるので、番号が合わなければ決められない
-        let bs = |j: usize| {
-            (map[j].face.as_ref())
-                .and_then(|f| crate::writeback::node(blocks, &f.node))
-                .is_some_and(|b| matches!(b, Block::Splitter { .. }))
-        };
-        let mut ret: Vec<Option<usize>> = Vec::new();
-        for v in back {
-            if turned || v.len() == n {
-                ret.push(v.get(i).copied().flatten());
-                continue;
-            }
-            if bs(j0) && v.iter().flatten().any(|&j| bs(j)) {
-                return Err(err(format!(
-                    "{} surfaces on the return path ({n} on the way out)",
-                    v.iter().flatten().count()
-                )
-                .into()));
-            }
-            ret.push(v.iter().flatten().copied().find(|&j| same_face(map, j0, j)));
+        // BS は通るたびに出入りの口が違い、番号の同じ面が同じ面とは限らない（後ろの間隔・媒質も違う）
+        if let Some(why) = passed_again(map, blocks, j0) {
+            return Err(err(why.into()));
         }
+        if let Some(why) = e.set.keys().find_map(|k| map[j0].edit.refused(k)) {
+            return Err(err(why.into()));
+        }
+        // 復路の範囲ごとの同じ面。番号は経路で変わる（群の中の鏡で戻るなど）ので、木の同じ面を探す
+        let ret: Vec<Option<usize>> = (back.iter())
+            .map(|v| {
+                if turned {
+                    return v.get(i).copied().flatten();
+                }
+                (v.iter().flatten().copied()).find(|&j| same_face(map, j0, j))
+            })
+            .collect();
         // 復路に当てる値（往路の最初の面の符号）
         let mut first: Option<EditValues> = None;
         for v in fwd {

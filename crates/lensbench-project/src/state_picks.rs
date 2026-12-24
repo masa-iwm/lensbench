@@ -79,6 +79,13 @@ fn at(v: &Value, index: Option<usize>) -> Option<Value> {
 /// 展開した系の、ブロックの面の往路の面の番号（往路を何回か通れば全部）
 fn face_surfaces(e: &Expansion, block: &str, surface: usize) -> lensbench_core::Result<Vec<usize>> {
     let spans = e.block_spans();
+    // 取り込みの範囲から外れた前の面も数えた番号（面の上書きと同じ）
+    let cut = (e.map.iter().find(|o| o.is_in(block))).map_or(0, |o| o.edit.cut(block));
+    let surface = surface.checked_sub(cut).ok_or_else(|| {
+        format!(
+            "block {block} surface {surface} is before the imported surfaces (the first is {cut})"
+        )
+    })?;
     let all = crate::face_surfaces(&e.system, &spans, block, surface)?;
     Ok(all
         .into_iter()
@@ -200,6 +207,12 @@ impl PickedFace {
     }
 }
 
+/// ブロック block の面の番号が BS の経路で変わるか（中に BS のある群・品）
+fn branched(p: &Project, x: &Expansion, block: &str) -> bool {
+    crate::faces::branched(&p.blocks, block)
+        || (x.map.iter()).any(|o| o.edit.turns && o.is_in(block))
+}
+
 /// 面の欄のピックアップの値を求めて、展開が当てる形（[`Project::picked`]）で持たせたプロジェクト（無ければそのまま）。元の状態の展開は
 /// 同じ env・経路の決め方で作る
 pub(crate) fn resolve_face_picks<'p>(
@@ -217,20 +230,21 @@ pub(crate) fn resolve_face_picks<'p>(
     p.pending_picks = None;
     // 取り込んだ側のピックアップの値（[`Ctx::picked_inside`]）は、このプロジェクトのピックアップに勝つ
     let outer = std::mem::take(&mut p.picked);
-    let mut cache: Vec<(String, Expansion)> = Vec::new();
+    let mut cache: Vec<((String, bool), Expansion)> = Vec::new();
     for pk in &pending.picks {
         let ValueAt::Face(to) = &pk.to else { continue };
         let ValueAt::Face(src) = pk.src() else {
             return Err(err("a surface value picks up only a surface value".into()));
         };
         let own = pk.from == pending.state;
-        if !cache.iter().any(|(n, _)| *n == pk.from) {
-            // 同じ状態の値は、ここまでのピックアップを当てた系から読む
+        // 元の状態の系（along なら、写す先と同じ経路で組んだもの）。同じ状態の値は、ここまでのピックアップを当てた系から読む
+        let path = o.path.or(p.path.as_deref());
+        let load = |along: bool| {
             let (q, state, path) = if own {
                 (&p, None, o.path)
             } else {
                 let from = (!pk.from.is_empty()).then_some(pk.from.as_str());
-                (&pending.base, from, None)
+                (&pending.base, from, path.filter(|_| along))
             };
             let opts = ExpandOpts {
                 state,
@@ -238,10 +252,32 @@ pub(crate) fn resolve_face_picks<'p>(
                 cache: o.cache,
                 within: o.within,
             };
-            let x = expand(q, env, &opts).map_err(|e| err(e.to_string()))?;
-            cache.push((pk.from.clone(), x));
+            expand(q, env, &opts)
+        };
+        // 展開の控えの番号（無ければ展開して足す）
+        let at = |cache: &mut Vec<((String, bool), Expansion)>,
+                  along: bool|
+         -> lensbench_core::Result<usize> {
+            if let Some(k) = (cache.iter()).position(|((n, a), _)| *n == pk.from && *a == along) {
+                return Ok(k);
+            }
+            cache.push(((pk.from.clone(), along), load(along)?));
+            Ok(cache.len() - 1)
+        };
+        let mut k = at(&mut cache, false).map_err(|e| err(e.to_string()))?;
+        // BS を持つ群・品の面の番号は経路で変わるので、写す先と同じ経路で読む。元の状態がその経路で組めなければ、
+        // どの面のことか決まらないので誤り
+        if !own {
+            if let Some(path) = path.filter(|_| branched(&pending.base, &cache[k].1, &src.block)) {
+                k = at(&mut cache, true).map_err(|e| {
+                    err(format!(
+                        "the surface numbers of {} depend on the beam splitter path, and its source can't be expanded along path {path}: {e}",
+                        src.block
+                    ))
+                })?;
+            }
         }
-        let x = &cache.iter().find(|(n, _)| *n == pk.from).expect("pushed").1;
+        let x = &cache[k].1;
         let j = *face_surfaces(x, &src.block, src.surface)?
             .first()
             .ok_or_else(|| {
@@ -252,10 +288,9 @@ pub(crate) fn resolve_face_picks<'p>(
                 })
             })?;
         let mut v = read_face(&x.system, j, src)?;
-        // 傾けた置き方の中身の最後の面の厚さは戻りの後へ回っているので、面の上書きで書く値に戻す
-        let moved = x.map.get(j).map_or(0.0, |o| o.moved_t(&src.block));
-        if let (Some(t), "t", true) = (v.as_f64(), src.field.as_str(), moved != 0.0) {
-            v = Value::from(t + moved);
+        // 面の上書きで書く厚さに直す（傾けた置き方の戻りの後へ回した分、取り込みの外で足した空気の分）
+        if let (Some(t), "t", Some(o)) = (v.as_f64(), src.field.as_str(), x.map.get(j)) {
+            v = Value::from(o.edit.t(&src.block, t));
         }
         let value = pk.value(&v);
         p.picked.push(PickedFace {
@@ -263,7 +298,7 @@ pub(crate) fn resolve_face_picks<'p>(
             to: to.clone(),
             value,
         });
-        cache.retain(|(n, _)| *n != pending.state);
+        cache.retain(|((n, _), _)| *n != pending.state);
     }
     p.picked.extend(outer);
     Ok(Cow::Owned(p))

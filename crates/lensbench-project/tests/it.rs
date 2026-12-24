@@ -22,6 +22,7 @@ mod mech;
 mod off_axis;
 mod os_a3;
 mod os_p0;
+mod pickup_identity;
 mod pickups;
 mod place_at;
 mod prism;

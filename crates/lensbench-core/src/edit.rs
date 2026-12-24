@@ -381,7 +381,16 @@ impl System {
         };
         self.edit_sys(|s| {
             let end = j + 1 == s.surfaces.len();
-            apply_fields(&mut s.rx_mut().surfaces[j], j, end, typ, mat, fields)
+            let d = &mut s.rx_mut().surfaces[j];
+            apply_fields(d, j, end, typ, mat, fields)?;
+            // 浮動開口の半径は半直径（開口そのものを書いたときは書いた値）
+            let has = |k: &str| fields.iter().any(|(n, _)| n == k);
+            if let (Aperture::Floating { semi }, true, false) =
+                (&mut d.ap, has("semi"), has("aperture"))
+            {
+                *semi = d.semi;
+            }
+            Ok(())
         })
     }
 

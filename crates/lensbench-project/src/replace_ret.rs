@@ -16,20 +16,118 @@ pub(crate) struct PlacedRet {
     pub(crate) tail: Option<f64>,
 }
 
-/// 傾けた置き方の中身の最後の面から、戻りの座標ブレークの後へ回した厚さ（[`SurfOrigin::moved`]）
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) struct Moved {
-    /// 回した展開（このプロジェクトは空、取り込んだファイルの中は取り込みの道 `T/`・`T/U/`）
-    pub(crate) within: String,
-    /// 光が進む向きの符号の厚さ（面の上書きの `t` と同じ）
-    pub(crate) t: f64,
+/// 展開した面の番号・厚さと、同じ面の値を面の上書きで書くときの番号・厚さの違い（[`SurfOrigin::edit`]）
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(crate) struct EditShift {
+    /// 傾けた置き方の中身の最後の面から、戻りの座標ブレークの後へ回した厚さ（光が進む向きの符号。面の上書きの `t` と同じ）
+    pub(crate) moved: f64,
+    /// 取り込んだプロジェクトの面なら、取り込みの道（`T/`・`T/U/`、外から内へ）と、中の展開でのこの面の `t`。取り込みの
+    /// 中のブロックの上書きは中の展開で当てるので、外で足した後ろの空気は入れない
+    pub(crate) inner_t: Vec<(String, f64)>,
+    /// 取り込みの中のブロックの道と、取り込みの範囲（`from`）より前にあって展開に無い面の数。上書きは中の展開で当てるので、
+    /// 番号はこの分も数える
+    pub(crate) cut: Vec<(String, usize)>,
+    /// 中に BS か戻る鏡のあるカタログの品の面（品の中のブロックは木に無いので、通るたびの同じ面が番号から決まらない）
+    pub(crate) turns: bool,
+    /// 取り込んだプロジェクトの中で、偏心・傾けた置き方の中の面（外からは戻りを置き直せない）
+    pub(crate) placed_inside: bool,
+    /// 取り込んだプロジェクトの中で、光束がこの面のブロックを通る回数
+    pub(crate) inside: Inside,
 }
 
-impl SurfOrigin {
-    /// ブロック block（`T/L2` は取り込みの中）の面として上書きする厚さのうち、この面の後へ回っている分
-    pub(crate) fn moved_t(&self, block: &str) -> f64 {
-        let of = self.moved.iter().filter(|m| block.starts_with(&m.within));
-        of.map(|m| m.t).sum()
+/// 取り込んだプロジェクトの中のブロックを、光束が中で通る回数。外からは、通るたびの別の面に見える
+#[derive(Debug, Clone, Copy, Default, PartialEq, PartialOrd)]
+pub(crate) enum Inside {
+    #[default]
+    Once,
+    /// 2 回以上。通るたびの同じ面は [`crate::twins`] のピックアップでつながっている（[`LINKED`] の値だけ）
+    Linked,
+    /// 2 回以上通る BS・中に BS か戻る鏡のある品。通るたびの面はつながっていない
+    Apart,
+}
+
+/// [`Inside::Linked`] の面の値のうち、1 つを変えれば通るたびの面の全部に効くもの
+const LINKED: &[&str] = &["radius", "c", "conic", "t", "medium", "dn", "disp"];
+
+impl EditShift {
+    /// ブロック block（`T/L2` は取り込みの中）の面の上書きに書く厚さ。t は展開した系の面の厚さ（光が進む向きの符号）
+    pub(crate) fn t(&self, block: &str, t: f64) -> f64 {
+        let inner = self.inner_t.iter().rev();
+        (inner.into_iter().find(|x| block.starts_with(&x.0))).map_or(t + self.moved, |x| x.1)
+    }
+
+    /// ブロックの道 block の面のうち、取り込みの範囲より前の数
+    pub(crate) fn cut(&self, block: &str) -> usize {
+        self.cut.iter().find(|c| c.0 == block).map_or(0, |c| c.1)
+    }
+
+    /// 取り込みの外からこの面に欄 key を上書きできない理由
+    pub(crate) fn refused(&self, key: &str) -> Option<&'static str> {
+        if self.placed_inside && key == "t" {
+            return Some("this thickness is inside a decentered or tilted block of the imported project, so it can't be changed from outside (change the block inside the import)");
+        }
+        let ok = match self.inside {
+            Inside::Once => true,
+            Inside::Linked => LINKED.contains(&key),
+            Inside::Apart => false,
+        };
+        (!ok).then_some(
+            "the beam passes this surface more than once inside the imported project, so this value can't be changed from outside (change the block inside the import)",
+        )
+    }
+
+    /// 取り込み id の中の面 q（中の展開 inner の面）の違いを引き継ぐ。from は取り込んだ最初の面
+    pub(crate) fn inherit(&mut self, id: &str, q: &SurfOrigin, inner: &[SurfOrigin], from: usize) {
+        self.placed_inside |= q.edit.placed_inside;
+        if q.edit.inside > self.inside {
+            self.inside = q.edit.inside;
+        }
+        if id.is_empty() {
+            return;
+        }
+        let inside = q.edit.inner_t.iter();
+        (self.inner_t).extend(inside.map(|(at, t)| (format!("{id}/{at}"), *t)));
+        for b in &q.blocks {
+            let own =
+                |o: &&SurfOrigin| o.is_in(b) && !o.back && o.face.as_ref().is_some_and(|f| !f.cb);
+            let n = q.edit.cut(b) + inner[..from].iter().filter(own).count();
+            if n > 0 {
+                self.cut.push((format!("{id}/{b}"), n));
+            }
+        }
+    }
+}
+
+/// 取り込むプロジェクトの展開 s の面ごとに、外から見たときの違いを map に残す（[`EditShift::inherit`] が引き継ぐ）
+pub(crate) fn seen_from_outside(s: &System, map: &mut [SurfOrigin], blocks: &[Block]) {
+    for (j, o) in map.iter_mut().enumerate() {
+        let (_, st) = crate::surface_edit::signs_at(s, j);
+        let t = o.edit.t("", st * s.surfaces[j].t);
+        o.edit.inner_t.insert(0, (String::new(), t));
+    }
+    for (j, r) in returns(map) {
+        for o in &mut map[j.saturating_sub(r.span)..=j] {
+            o.edit.placed_inside = true;
+        }
+    }
+    // ブロックごとの、通った回（向きと何回目か）
+    let mut runs: HashMap<crate::NodePath, Vec<(bool, usize)>> = HashMap::new();
+    for f in map.iter().filter_map(|o| o.face.as_ref()) {
+        let v = runs.entry(f.node.clone()).or_default();
+        if !v.contains(&(f.back, f.pass)) {
+            v.push((f.back, f.pass));
+        }
+    }
+    for o in map {
+        let Some(f) = o.face.as_ref().filter(|f| runs[&f.node].len() > 1) else {
+            continue;
+        };
+        let block = crate::writeback::node(blocks, &f.node);
+        let apart = o.edit.turns || matches!(block, Some(Block::Splitter { .. }) | None);
+        let now = if apart { Inside::Apart } else { Inside::Linked };
+        if now > o.edit.inside {
+            o.edit.inside = now;
+        }
     }
 }
 
@@ -143,10 +241,7 @@ pub(crate) fn replace_returns(
     for (j, r) in returns(map) {
         if let (Some(tail), Some(last)) = (r.tail.filter(|t| *t != 0.0), j.checked_sub(1)) {
             let (_, st) = crate::surface_edit::signs_at(s, last);
-            map[last].moved.push(Moved {
-                within: String::new(),
-                t: st * tail,
-            });
+            map[last].edit.moved = st * tail;
         }
     }
     Ok(())

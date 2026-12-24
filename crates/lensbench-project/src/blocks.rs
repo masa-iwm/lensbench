@@ -670,7 +670,7 @@ impl<'a, 'b> Ctx<'a, 'b> {
                 self.loading.pop();
                 self.base = base;
                 r?;
-                self.qualify_item(block_id(b), start);
+                self.qualify_item(block_id(b), &g, start);
             }
             Block::Mirror { .. } => return Err("a mirror on the return path".into()),
             Block::Prism { place, .. } => self.prism_back(self.prism_key(b), place.on)?,
@@ -853,7 +853,10 @@ impl<'a, 'b> Ctx<'a, 'b> {
                         within: &within,
                     };
                     expand(&q, &env, &o)
-                        .map(|x| (x.system, x.map))
+                        .map(|mut x| {
+                            seen_from_outside(&x.system, &mut x.map, &q.blocks);
+                            (x.system, x.map)
+                        })
                         .map_err(lensbench_core::Error::from)
                 })
                 .map_err(|e| e.at(p.display()))?;
@@ -1395,7 +1398,7 @@ impl<'a, 'b> Ctx<'a, 'b> {
                 self.loading.pop();
                 self.base = base;
                 r?;
-                self.qualify_item(id, start);
+                self.qualify_item(id, &g, start);
                 // 品の枠は、外側の品（項目の中の項目でない）だけ置く
                 if let Some((f, rev)) =
                     frame.filter(|_| self.loading.len() == self.outer && self.sf.len() > start)
