@@ -159,12 +159,12 @@ pub(crate) fn link(
 /// 空気・絞りのブロックの id で引くパラメータ（[`lensbench_core::param::ParamName`]）: 空気 `id.t` は空気が入る最初の面の
 /// 厚さ（鏡・BS の反射の後は系の厚さの符号で負）、絞り `id.semi` は絞りの面の半直径。同じ空気をまた通る面（往復・BS の
 /// 道）は最初の面の厚さのピックアップ（ずれが同じだけ入るよう倍率は向きの符号、差はオフセット）にする。面の名前（[`crate::faces::surface_names`]）も
-/// 付ける。足したピックアップを返す
+/// 付ける。kept は、外して空気で残したブロックの中の厚さが入った面。足したピックアップを返す
 pub(crate) fn name_blocks(
     s: &mut System,
     map: &[SurfOrigin],
     blocks: &[Block],
-    gaps: &[Gap],
+    (gaps, kept): (&[Gap], &[Gap]),
 ) -> lensbench_core::Result<Vec<Pickup>> {
     use lensbench_core::param::{Param, ParamName};
     let mut names: Vec<ParamName> = Vec::new();
@@ -172,14 +172,16 @@ pub(crate) fn name_blocks(
     let sf = &s.prescription().surfaces;
     let dst_of =
         |q: &[Pickup], j: usize, what: Kind| q.iter().any(|x| x.dst == j && x.what == what);
-    let mut ids: Vec<&str> = Vec::new();
-    for (id, ..) in gaps {
-        if !ids.contains(&id.as_str()) {
-            ids.push(id);
+    let mut ids: Vec<(&str, bool)> = Vec::new();
+    for (list, off) in [(gaps, false), (kept, true)] {
+        for (id, ..) in list {
+            if !ids.contains(&(id.as_str(), off)) {
+                ids.push((id, off));
+            }
         }
     }
-    for id in ids {
-        let at: Vec<(usize, f64, f64)> = gaps
+    for (id, off) in ids {
+        let at: Vec<(usize, f64, f64)> = if off { kept } else { gaps }
             .iter()
             .filter(|g| g.0 == id && g.1 < sf.len())
             .map(|g| (g.1, g.2, g.3))
@@ -192,12 +194,14 @@ pub(crate) fn name_blocks(
         }
         // 同じ面の厚さに入っている、この空気以外の分
         let rest = p0 * s.gap_thickness(j0) - own;
-        let shared = rest.abs() > 1e-12 * (1.0 + sf[j0].t.abs())
+        let shared = off
+            || rest.abs() > 1e-12 * (1.0 + sf[j0].t.abs())
             || gaps.iter().any(|g| g.1 == j0 && g.0 != id);
         names.push(ParamName {
             name: id.to_string(),
             param: Param::new(j0, Kind::Thick),
             rest: (shared && rest.is_finite()).then_some(rest),
+            kept: off,
         });
         for &(j, p, _) in &at[1..] {
             if j == j0
@@ -238,6 +242,7 @@ pub(crate) fn name_blocks(
                 name: id,
                 param: Param::new(j, Kind::Semi),
                 rest: None,
+                kept: false,
             });
         }
     }
@@ -266,6 +271,7 @@ pub(crate) fn name_blocks(
                     name: id.clone(),
                     param: p,
                     rest: None,
+                    kept: false,
                 });
             }
         }

@@ -88,6 +88,8 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
 
 - 状態（`states`、コンフィグに当たる）は名前と変更の組。`set` はブロックの `id` ごとに変える値（`on`・`off`・`t`・`shift`・`decenter`・`tilt`・
   .zmx のコンフィグ番号 `config` など、ブロックの JSON の項目）、`system` はシステムの値（`object_distance`・`aperture`・`fields` など）。
+  `{"on": false, "off": "air"}` は、要素を外して同じ長さの空気を残す（長さは面の上書き・状態のピックアップで変えた厚みも
+  入れたもの。要素のピックアップ・ソルブ（`surface_ops`）は入らない。`collapse` は長さも残さない）。
   CLI は `--state 名前` で選ぶ（`info` が状態の一覧を出す）。ライブラリは `lensbench_project::expand` に `ExpandOpts { state, .. }` を渡す。
 - インポート（`import`）したプロジェクト（.json）・カタログの品の中のブロックは、`set` の鍵を道 `T/L2`（入れ子は `T/U/L2`）にして変える
   （例: `"set": {"T/L2": {"decenter": [0, 0.1], "surface_edits": [{"surface": 0, "set": {"radius": 33}}]}}`）。状態でなく基本で変えるときは

@@ -245,6 +245,20 @@ impl Ctx<'_, '_> {
         }
     }
 
+    /// ファイルの取り込み（番号 inst、中身 inner）で sf の start から足した面に、中のブロックへの道を足す（[`Ctx::qualify`]）
+    pub(crate) fn qualify_file(
+        &mut self,
+        id: &str,
+        inner: &[SurfOrigin],
+        inst: usize,
+        start: usize,
+    ) {
+        let src: Vec<Option<usize>> = (self.map[start..].iter())
+            .map(|o| o.zmx.filter(|z| z.0 == inst).map(|z| z.1))
+            .collect();
+        self.qualify(id, inner, start, &src);
+    }
+
     /// カタログの品の枠を足し、品の面（範囲 own）に番号を付ける
     pub(crate) fn add_item_frame(&mut self, name: String, f: MechSpec, own: &[[usize; 2]]) {
         let k = self.frames.len();
@@ -315,7 +329,7 @@ impl Ctx<'_, '_> {
         let (trail, len) = (t.trail(), t.e.length());
         if !place.on {
             if place.off == OffMode::Air {
-                self.gap(len);
+                self.keep_back(b, len);
             }
             return Ok(());
         }

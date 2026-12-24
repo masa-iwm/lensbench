@@ -2956,6 +2956,10 @@
     "ParamName": {
       "description": "名前で引けるパラメータ（[`crate::system::Prescription::names`]）: 名前 `name` の `name.kind` が面のパラメータ param",
       "properties": {
+        "kept": {
+          "description": "外して空気で残した要素の中の厚さ・空気で、その長さが入っている間隔を指すか（要素の無い系なので、パラメータの名前\nとしては引けない。要素のある構成と一緒に動かすときに使う）",
+          "type": "boolean"
+        },
         "name": {
           "description": "名前",
           "type": "string"

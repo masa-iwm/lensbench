@@ -11,12 +11,15 @@ use lensbench_core::System;
 const HEAD_INTO_MIN: f64 = 1e-6;
 
 impl Ctx<'_, '_> {
-    /// 偏心・傾きをつけて body を入れる。戻りの座標ブレークで元の軸の、長さ L だけ進んだ点へ戻す
+    /// 偏心・傾きをつけて body（ブロック id の中身。面の上書き・操作 faces）を入れる。戻りの座標ブレークで元の軸の、長さ L だけ進んだ点へ戻す
     pub(crate) fn placed(
         &mut self,
         place: &Place,
+        (id, faces): (&str, Option<&crate::model::FaceMods>),
         body: &mut dyn FnMut(&mut Self) -> lensbench_core::Result<()>,
     ) -> lensbench_core::Result<()> {
+        self.kept.last = None;
+        let item = self.kept.item.take();
         if !place.on {
             if place.off == OffMode::Air {
                 // 長さを測るため一度入れて、空気に置き換える
@@ -24,6 +27,7 @@ impl Ctx<'_, '_> {
                 let start = self.sf.len();
                 let (p0, n0, lead0) = (self.parity, self.nstop, self.lead);
                 let lens = (self.noted.len(), self.gaps.len(), self.zpicks.len());
+                let nkept = self.kept.inside.len();
                 self.moved_in += 1;
                 let r = body(self);
                 self.moved_in -= 1;
@@ -31,15 +35,17 @@ impl Ctx<'_, '_> {
                 if self.parity != p0 {
                     return Err("a block with a mirror can't be 'kept as air'".into());
                 }
-                let l = self.length_since(start) + (self.lead - lead0);
+                self.note_item(item, start);
+                let kept = self.measure_kept(id, faces, start, self.lead - lead0, (lens.1, nkept));
                 self.sf.truncate(start);
                 self.map.truncate(start);
                 self.noted.truncate(lens.0);
                 self.gaps.truncate(lens.1);
+                self.kept.inside.truncate(nkept);
                 self.zpicks.truncate(lens.2);
                 self.nstop = n0;
                 self.lead = lead0;
-                self.gap(l);
+                self.keep(kept);
             }
             return Ok(());
         }
@@ -51,7 +57,7 @@ impl Ctx<'_, '_> {
         self.push(cb([dx, dy, tx, ty, tz], 0, 0.0));
         self.mark_placed();
         let start = self.sf.len();
-        let gaps = self.gaps.len();
+        let (gaps, nkept) = (self.gaps.len(), self.kept.inside.len());
         let p0 = self.parity;
         self.moved_in += 1;
         let r = body(self);
@@ -78,9 +84,10 @@ impl Ctx<'_, '_> {
         if let Some(s) = self.sf.last_mut() {
             s.t = keep;
         }
-        // 後ろへ回した空気は、名前も戻りの面の厚さを指す
+        // 後ろへ回した空気は、名前も戻りの面の厚さを指す（空気で残した要素の中の名前も）
         let last = self.sf.len();
-        for g in self.gaps[gaps..].iter_mut().filter(|g| g.1 == last) {
+        let moved = self.gaps[gaps..].iter_mut();
+        for g in (moved.chain(&mut self.kept.inside[nkept..])).filter(|g| g.1 == last) {
             g.1 = last + 1;
         }
         // 今の座標の z で。中身の先頭の空気（置き方の座標ブレークの厚さ）も傾けた座標で進む。中の置き方は戻りの

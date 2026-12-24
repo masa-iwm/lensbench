@@ -522,6 +522,10 @@ pub struct ParamName {
     /// この空気以外の分 [mm]（光の進む向きが正）。この空気だけなら無し
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rest: Option<f64>,
+    /// 外して空気で残した要素の中の厚さ・空気で、その長さが入っている間隔を指すか（要素の無い系なので、パラメータの名前
+    /// としては引けない。要素のある構成と一緒に動かすときに使う）
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub kept: bool,
 }
 
 impl System {
@@ -548,7 +552,8 @@ impl System {
         };
         if force.is_none() {
             let named = self.names.iter().find(|n| {
-                n.name.eq_ignore_ascii_case(t.trim())
+                !n.kept
+                    && n.name.eq_ignore_ascii_case(t.trim())
                     && Kind::parse(k).is_ok_and(|x| x == n.param.kind)
             });
             if let Some(n) = named {
@@ -587,8 +592,15 @@ impl System {
         let (t, k) = spec.trim().rsplit_once('.')?;
         let k = Kind::parse(k).ok()?;
         let hit = (self.names.iter())
-            .find(|n| n.name.eq_ignore_ascii_case(t.trim()) && n.param.kind == k)?;
+            .find(|n| !n.kept && n.name.eq_ignore_ascii_case(t.trim()) && n.param.kind == k)?;
         hit.rest
+    }
+
+    /// 名前 spec の厚さが、外して空気で残した要素の中のものなら、その長さが入っている間隔（[`ParamName::kept`]）
+    pub fn kept_param(&self, spec: &str) -> Option<&ParamName> {
+        let (t, k) = spec.trim().rsplit_once('.')?;
+        let k = Kind::parse(k).ok()?;
+        (self.names.iter()).find(|n| n.kept && n.name == t.trim() && n.param.kind == k)
     }
 
     /// 面 j に来た光の向き（z の向きが 1、奇数回の反射の後が −1）
@@ -622,7 +634,7 @@ impl System {
                 Some(u) => format!("{}.{}", u.name, k.name()),
                 None => p.name(),
             },
-            _ => match self.names.iter().find(|n| n.param == p) {
+            _ => match self.names.iter().find(|n| n.param == p && !n.kept) {
                 Some(n) => format!("{}.{}", n.name, p.kind.name()),
                 None => p.name(),
             },

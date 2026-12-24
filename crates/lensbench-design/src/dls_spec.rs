@@ -1037,10 +1037,15 @@ fn same_surfaces(v: &SurfList, configs: &[System]) -> Result<Vec<usize>> {
 fn named_variable(configs: &mut [System], d: &VarDef) -> Result<Var> {
     let used = (d.configs.clone()).unwrap_or_else(|| (0..configs.len()).collect());
     let mut at = Vec::new();
+    // 要素を外して空気で残した構成では、その空気の長さ
+    let mut off = Vec::new();
     let mut missing = None;
     for c in used {
         match Place::named(c, &configs[c], &d.name) {
             Ok(q) => at.push(q),
+            Err(_) if Place::kept(c, &configs[c], &d.name).is_some() => {
+                off.extend(Place::kept(c, &configs[c], &d.name));
+            }
             Err(e) if d.configs.is_none() && !numbered(&d.name) => missing = Some(e),
             Err(e) => return Err(e),
         }
@@ -1048,6 +1053,7 @@ fn named_variable(configs: &mut [System], d: &VarDef) -> Result<Var> {
     if at.is_empty() {
         return Err(missing.unwrap_or_else(|| Error::Invalid("no configurations".into())));
     }
+    at.append(&mut off);
     let mut var = var_at(configs, &at)?.bounds(d.lo, d.hi);
     // 全部の構成に効く変数は、効く構成を書かない
     if d.configs.is_none() && var.configs.as_ref().map(Vec::len) == Some(configs.len()) {
@@ -1078,11 +1084,16 @@ fn face_variable(
         .clone()
         .unwrap_or_else(|| (0..configs.len()).collect());
     let mut at: Vec<Place> = Vec::new();
+    let mut off: Vec<Place> = Vec::new();
     for c in cs {
         let s = &configs[c];
         let sp = spans.get(c).map(Vec::as_slice).unwrap_or(&[]);
         let js = lensbench_project::face_surfaces(s, sp, block, k)
             .map_err(|e| Error::Invalid(format!("variable {name}: {e}")))?;
+        // 外して空気で残した構成では、その空気の長さ
+        if js.is_empty() {
+            off.extend(Place::kept(c, s, name));
+        }
         // ブロックの最後の面の後の厚さは後のブロック（空気）のもの
         let last = !js.is_empty() && lensbench_project::face_surfaces(s, sp, block, k + 1).is_err();
         for j in js {
@@ -1138,6 +1149,7 @@ fn face_variable(
             "variable {name}: block {block} is in none of the configurations"
         )));
     }
+    at.append(&mut off);
     Ok(var_at(configs, &at)?.bounds(d.lo, d.hi))
 }
 

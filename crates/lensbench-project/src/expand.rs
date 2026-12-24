@@ -451,6 +451,7 @@ pub(crate) fn expand_body(
         coats: HashMap::new(),
         nstop: 0,
         gaps: Vec::new(),
+        kept: Default::default(),
         split: mode.split_state(path, search)?,
         turn: TurnState::new(p),
         media: HashMap::new(),
@@ -881,7 +882,8 @@ pub(crate) fn expand_body(
     )?;
     // 往復でたどった同じ面を、最初のたどりの面のピックアップに（面の上書き・操作で置いたピックアップは残す）
     let mut linked = crate::twins::link(&mut s, &map, &p.blocks)?;
-    linked.extend(crate::twins::name_blocks(&mut s, &map, &p.blocks, &c.gaps)?);
+    let gaps = (&c.gaps[..], &c.kept.inside[..]);
+    linked.extend(crate::twins::name_blocks(&mut s, &map, &p.blocks, gaps)?);
     // 絞りはちょうど 1 つ: 通ったブロックの stop: i が 1 つ（絞りのブロックは絞りでない面になる）か、無ければ絞りのブロックが 1 つ
     let n = if stopped > 0 { stopped } else { c.nstop };
     if n != 1 {

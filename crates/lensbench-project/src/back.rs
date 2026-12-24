@@ -124,6 +124,7 @@ pub fn block_item(
         coats: HashMap::new(),
         nstop: 0,
         gaps: Vec::new(),
+        kept: Default::default(),
         // 1 つのブロックだけの面: 合流の先の BS の置き方は集めない（合流は誤りになる）
         split: SplitState {
             places: Some(Default::default()),

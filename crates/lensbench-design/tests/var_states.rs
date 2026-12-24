@@ -191,6 +191,144 @@ fn airs_merged_into_one_keep_the_rest_of_the_gap() {
     assert!(e.contains("twice"), "{e}");
 }
 
+/// 外して同じ長さの空気にする状態でも、レンズの厚み・群の中の厚さは、その空気の長さを変える。長さは面の上書き（状態の
+/// ピックアップも）の厚さで決まり、詰める状態（collapse）には効かない
+#[test]
+fn thicknesses_inside_an_element_kept_as_air_change_its_length() {
+    let t = "/blocks/4/source/surfaces/0/t";
+    let b = ("B:0.t", t, 6.0);
+    let g1 = ("G1.t", "/blocks/3/t", 6.0);
+    let mut edited = merged(full_short());
+    edited["blocks"][4]["surface_edits"] = json!([{"surface": 0, "set": {"t": 5.5}}]);
+    let mut turned = edited.clone();
+    turned["blocks"][4]["reversed"] = json!(true);
+    let over = ("B:0.t", "/blocks/4/surface_edits/0/set/t", 6.0);
+    let mut back = merged(full_short());
+    let end =
+        json!({"type": "mirror", "id": "R", "back": true, "surface": {"radius": -80, "semi": 15}});
+    back["blocks"].as_array_mut().unwrap().push(end);
+    for i in [3, 5] {
+        back["blocks"][i].as_object_mut().unwrap().remove("id");
+    }
+    let mut collapse = merged(full_short());
+    collapse["states"][1]["set"]["B"]["off"] = json!("collapse");
+    let mut fold = folded();
+    fold["states"][1]["set"] = json!({"Z": {"on": false, "off": "air"}});
+    let inner = "/blocks/6/blocks/0/source/surfaces/0/t";
+    for swap in [false, true] {
+        let order = |a: &'static str, b: &'static str| if swap { [b, a] } else { [a, b] };
+        let names = order("full", "short");
+        for x in [vec![b], vec![g1, b], vec![b, g1]] {
+            check(&merged(full_short()), &names, &x);
+        }
+        for v in [&edited, &turned] {
+            check(v, &names, &[over]);
+        }
+        check(&back, &names, &[b]);
+        check(&collapse, &names, &[b]);
+        for n in ["C:0.t", "Z:0.t"] {
+            check(&fold, &order("in", "out"), &[(n, inner, 2.5)]);
+        }
+    }
+    // 群の中の空気も
+    let group = json!({"type": "group", "id": "G", "blocks":
+        [lens("L", [60.0, -60.0], 3.0), air("gi", 2.0), lens("N", [80.0, -80.0], 2.0)]});
+    let v = project(
+        vec![
+            json!({"type": "stop", "id": "S", "semi": 3}),
+            air("a0", 5.0),
+            group,
+            air("a1", 25.0),
+        ],
+        json!([{"name": "p"}, {"name": "q", "set": {"G": {"on": false, "off": "air"}}}]),
+    );
+    for names in [["p", "q"], ["q", "p"]] {
+        for n in ["gi.t", "G:1.t"] {
+            check(&v, &names, &[(n, "/blocks/2/blocks/1/t", 3.0)]);
+        }
+    }
+    // 群の中で傾けたレンズの長さは、元の光軸の上で進む長さ（5 mm ＋ 3 ＋ 2 ＋ 2 ＋ 25）
+    let mut tilted = v.clone();
+    tilted["blocks"][2]["blocks"][0]["tilt"] = json!([15, 0, 0]);
+    let s = &systems(&tilted, &["q"]).0[0];
+    assert!(
+        (s.surfaces[1].t - 37.0).abs() < 1e-12,
+        "{}",
+        s.surfaces[1].t
+    );
+    for names in [["p", "q"], ["q", "p"]] {
+        let t = "/blocks/2/blocks/0/source/surfaces/0/t";
+        check(&tilted, &names, &[("L:0.t", t, 4.0)]);
+    }
+    // ずらした・傾けた群の最後のレンズ: 残した空気は、群の戻りの座標ブレークの厚さに入る
+    for (k, x) in [("decenter", json!([1, 0])), ("tilt", json!([4, 0, 0]))] {
+        let mut last = v.clone();
+        last["blocks"][2][k] = x;
+        last["states"][1]["set"] = json!({"N": {"on": false, "off": "air"}});
+        for names in [["p", "q"], ["q", "p"]] {
+            let t = "/blocks/2/blocks/2/source/surfaces/0/t";
+            check(&last, &names, &[("N:0.t", t, 3.0)]);
+        }
+    }
+    // 外した状態だけでは、レンズの厚みは変数にできない（系に無い）
+    let (s, spans) = systems(&merged(full_short()), &["short"]);
+    assert!(params(&["B:0.t"]).problem_with(s.clone(), &spans).is_err());
+    assert!(s[0].param("B:0.t").is_err());
+}
+
+/// 取り込んだプロジェクトの中のレンズ・カタログの品を空気で残しても同じ
+#[test]
+fn thicknesses_inside_an_import_kept_as_air_change_its_length() {
+    let dir = std::env::temp_dir().join(format!("lb-kept-import-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let item = [
+        lens("L", [60.0, -60.0], 3.0),
+        air("zi", 2.0),
+        lens("Q", [90.0, -90.0], 2.0),
+    ];
+    let mut inner = vec![
+        json!({"type": "stop", "id": "S", "semi": 3}),
+        air("z0", 1.0),
+    ];
+    inner.extend(item.clone());
+    inner.push(air("z9", 3.0));
+    let (file, items) = (dir.join("in.json"), dir.join("items.json"));
+    std::fs::write(&file, project(inner, json!([])).to_string()).unwrap();
+    let list = json!({"format": "lensbench-catalog", "format_version": 2, "items": {"LL": {"blocks": item}}});
+    std::fs::write(&items, list.to_string()).unwrap();
+    let edit = json!([{"surface": 0, "set": {"t": 3.5}}]);
+    let path = "/blocks/2/surface_edits/0/set/t";
+    let inside = "/blocks/2/set/L/surface_edits/0/set/t";
+    let from_file = json!({"file": {"path": file, "from": 2, "to": 5}});
+    let from_item = json!({"user": {"path": items, "item": "LL"}});
+    for (source, off, name, at) in [
+        (&from_file, "T", "T:0.t", path),
+        (&from_file, "T", "T/L:0.t", inside),
+        (&from_file, "T/L", "T/L:0.t", inside),
+        (&from_item, "T", "T:0.t", path),
+    ] {
+        let mut import = json!({"type": "import", "id": "T", "source": source});
+        if at == path {
+            import["surface_edits"] = edit.clone();
+        } else {
+            import["set"] = json!({"L": {"surface_edits": edit}});
+        }
+        let v = project(
+            vec![
+                json!({"type": "stop", "id": "S", "semi": 3}),
+                air("a0", 5.0),
+                import,
+                air("a1", 25.0),
+            ],
+            json!([{"name": "p"}, {"name": "q", "set": {off: {"on": false, "off": "air"}}}]),
+        );
+        for names in [["p", "q"], ["q", "p"]] {
+            check(&v, &names, &[(name, at, 4.0)]);
+        }
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 /// 状態が群を動かす・傾けるズームでも、群の前後の空気の変数は、群の移動の分を残してその空気の分だけを動かす
 #[test]
 fn airs_beside_a_group_keep_the_move_of_each_state() {

@@ -107,6 +107,8 @@ pub(crate) struct Ctx<'a, 'b> {
     pub(crate) nstop: usize,
     /// id のある空気のブロックが入った面（id, 面番号, 向き）。差し替え探索の間隔の変数にする
     pub(crate) gaps: Vec<Gap>,
+    /// 外して空気で残したブロック
+    pub(crate) kept: crate::kept::KeptAir,
     /// ビームスプリッターの経路
     pub(crate) split: SplitState,
     /// 光束の `turn`（玉の面で折り返す）
@@ -569,7 +571,7 @@ impl<'a, 'b> Ctx<'a, 'b> {
                 let len = e.length();
                 if !place.on {
                     if place.off == OffMode::Air {
-                        self.gap(len);
+                        self.keep_back(b, len);
                     }
                     return Ok(());
                 }
@@ -609,7 +611,7 @@ impl<'a, 'b> Ctx<'a, 'b> {
                 if !place.on {
                     if place.off == OffMode::Air {
                         let l: f64 = v.iter().map(|s| s.t).sum();
-                        self.gap(l);
+                        self.keep_back(b, l);
                     }
                     return Ok(());
                 }
@@ -1076,7 +1078,7 @@ impl<'a, 'b> Ctx<'a, 'b> {
                     comment: "STOP".into(),
                     ..Default::default()
                 };
-                self.placed(place, &mut |c: &mut Self| {
+                self.placed(place, (block_id(b), b.faces()), &mut |c: &mut Self| {
                     c.push(s.clone());
                     Ok(())
                 })?;
@@ -1112,7 +1114,7 @@ impl<'a, 'b> Ctx<'a, 'b> {
                 if let Some(a) = lens_at.as_ref().filter(|_| place.on) {
                     self.lens_at(a, place)?;
                 }
-                self.placed(place, &mut |c: &mut Self| {
+                self.placed(place, (block_id(b), b.faces()), &mut |c: &mut Self| {
                     let start = c.sf.len();
                     for s in &e.surfaces {
                         if s.is_mirror() {
@@ -1130,6 +1132,7 @@ impl<'a, 'b> Ctx<'a, 'b> {
                     }
                     Ok(())
                 })?;
+                self.keep_for_return(b);
             }
             Block::Surfaces {
                 surfaces, place, ..
@@ -1142,12 +1145,13 @@ impl<'a, 'b> Ctx<'a, 'b> {
                 crate::surface::check_crystal_order(&v)?;
                 let m = self.medium();
                 self.media.insert(self.block_key(b), m);
-                self.placed(place, &mut |c: &mut Self| {
+                self.placed(place, (block_id(b), b.faces()), &mut |c: &mut Self| {
                     for s in &v {
                         c.push(s.clone());
                     }
                     Ok(())
                 })?;
+                self.keep_for_return(b);
             }
             Block::Mirror {
                 id,
@@ -1327,7 +1331,7 @@ impl<'a, 'b> Ctx<'a, 'b> {
                 let spans = zmx_group_spans(&keep, groups).map_err(|e| format!("{path}: {e}"))?;
                 let first = self.sf.len();
                 let returns = &s.place_returns.list;
-                self.placed(place, &mut |c: &mut Self| {
+                self.placed(place, (block_id(b), b.faces()), &mut |c: &mut Self| {
                     let sign = c.parity;
                     c.zpicks[inst].sign = sign;
                     let mut i = 0;
@@ -1340,7 +1344,7 @@ impl<'a, 'b> Ctx<'a, 'b> {
                         let gr = &groups[g];
                         c.element(&Element::air(gr.shift), sign);
                         let start = c.sf.len();
-                        c.placed(&gr.place, &mut |c: &mut Self| {
+                        c.placed(&gr.place, (&gr.id, Some(&gr.faces)), &mut |c: &mut Self| {
                             for e in &keep[a..=z] {
                                 c.element_from(e, sign, Some(inst));
                             }
@@ -1357,14 +1361,13 @@ impl<'a, 'b> Ctx<'a, 'b> {
                         i = z + 1;
                     }
                     c.carry_returns(returns, inst, sign, first);
+                    let inner = inner.as_deref().filter(|_| !place.on);
+                    c.keep_inside(block_id(b), &s, (inst, first, sign), inner);
                     Ok(())
                 })?;
+                self.keep_for_return(b);
                 if let Some(m) = &inner {
-                    let src: Vec<Option<usize>> = self.map[first..]
-                        .iter()
-                        .map(|o| o.zmx.filter(|z| z.0 == inst).map(|z| z.1))
-                        .collect();
-                    self.qualify(block_id(b), m, first, &src);
+                    self.qualify_file(block_id(b), m, inst, first);
                 }
             }
             Block::Import {
@@ -1389,7 +1392,9 @@ impl<'a, 'b> Ctx<'a, 'b> {
                 let start = self.sf.len();
                 // 品の群は取り込みのブロックの所に置く: 群の中の玉で光束の turn の戻る道が群の前へ出たら、取り込みの前の
                 // ブロック（siblings の idx より前）を戻る。群の範囲（turn.left）と id は取り込みのブロックの展開が覚える
+                self.kept.item = Some((id.clone(), b.faces().cloned()));
                 let r = self.in_node(&g, |c| c.block_inner(&g, siblings, idx));
+                self.kept.item = None;
                 self.turn.alias = None;
                 self.item_at.pop();
                 self.loading.pop();
@@ -1451,7 +1456,7 @@ impl<'a, 'b> Ctx<'a, 'b> {
                 let start = self.sf.len();
                 let level = self.group_level(bl, (place, *shift), siblings, idx);
                 self.split.levels.push(level);
-                let r = self.placed(place, &mut |c: &mut Self| {
+                let r = self.placed(place, (block_id(b), b.faces()), &mut |c: &mut Self| {
                     for (i, x) in bl.iter().enumerate() {
                         // 光束の turn の戻る道が群の前へ出たら、折り返した玉の後ろのブロックはたどらない
                         if c.split.done || c.turn.exit {

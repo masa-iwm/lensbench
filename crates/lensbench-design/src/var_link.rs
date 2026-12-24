@@ -38,9 +38,24 @@ impl Place {
         }
         Place {
             rest: s.param_rest(name),
-            mixed: s.names.iter().filter(|n| n.param == param).count() > 1,
+            mixed: s
+                .names
+                .iter()
+                .filter(|n| n.param == param && !n.kept)
+                .count()
+                > 1,
             ..Place::of(config, s, param)
         }
+    }
+
+    /// 構成 config の系 s で外して空気で残した要素の中の厚さ name が入っている間隔
+    pub(crate) fn kept(config: usize, s: &System, name: &str) -> Option<Place> {
+        let n = s.kept_param(name)?;
+        Some(Place {
+            rest: n.rest,
+            mixed: true,
+            ..Place::of(config, s, n.param)
+        })
     }
 
     /// 光の向きの符号を逆にした所（要素を裏から通る面の形）
