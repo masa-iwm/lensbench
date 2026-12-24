@@ -102,7 +102,7 @@ jobs:
           tool: nextest
       # Huygens の GPU の経路（lensbench-gpu・tests/huygens_gpu.rs）を CPU で動く Vulkan（llvmpipe）で通す
       - if: startsWith(matrix.os, 'ubuntu')
-        run: .github/scripts/apt_install.sh mesa-vulkan-drivers
+        run: .github/scripts/apt_install.sh mesa-vulkan-drivers fonts-noto-cjk
       # fmt・clippy・テスト（ci プロファイル。release と同じ最適化、LTO なし・オーバーフロー検査あり。Cargo.toml）・doctest。
       # コマンドは scripts/ci_steps.sh（非公開側の手動の予行と共通）
       - run: scripts/ci_steps.sh test
