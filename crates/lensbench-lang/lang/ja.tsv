@@ -1980,7 +1980,11 @@ the {what} pickup of surface {} (from surface {}) can't be written to .zmx, so o
 the bores of the mechanical parts were written as circular apertures on dummy surfaces at their ends (the surface numbers change)	機構部品の穴は、両端のダミー面の円形開口として書きました（面の番号が変わります）
 {} mechanical parts were not written (a multi-configuration system)	機構部品 {} 個は書きませんでした（状態が複数あるシステム）
 the bore end {} of mechanical part {} was not written (no surface gap along the part axis holds it)	穴の端 {}（機構部品 {}）は書きませんでした（部品の軸に沿う面の間隔に入りません）
-the bore end {} of mechanical part {} was not written (it lies in more than one surface gap)	穴の端 {}（機構部品 {}）は書きませんでした（2 つ以上の面の間隔に入ります）
+the bore end {} of mechanical part {} was not written (it lies on the vertex of a mirror)	穴の端 {}（機構部品 {}）は書きませんでした（ミラーの頂点の上にあります）
+the bore end {} of mechanical part {} was not written (it lies in a gradient-index medium)	穴の端 {}（機構部品 {}）は書きませんでした（屈折率分布の媒質の中にあります）
+the closed section of mechanical part {} was not written (it lies in a gradient-index medium)	機構部品 {} の閉じた壁は書きませんでした（屈折率分布の媒質の中にあります）
+mechanical parts cut {n} of {m} rays differently in the written file (light crosses a wall at an angle, or a lens surface lies inside a bore)	書いたファイルでは、{m} 本のうち {n} 本の光線で機構部品のケラレが違います（壁を斜めに横切る光か、穴の中にレンズの面がある所）
+pickups and solves of surfaces {} were written as values (they depend on surface gaps split by the apertures of mechanical parts)	面 {} のピックアップ・ソルブは値にして書きました（機構部品の開口で分けた面の間隔に関わるため）
 the bore end {} of mechanical part {} was not written (it lies on the vertex of a surface that crosses its plane)	穴の端 {}（機構部品 {}）は書きませんでした（端の平面を横切る面の頂点の上にあります）
 the closed section of mechanical part {} was not written (a surface gap crosses it at an angle to the part axis)	機構部品 {} の閉じた壁は書きませんでした（面の間隔が部品の軸に斜めに横切ります）
 user-defined materials ({}) were written by name only; OpticStudio has no catalog for them	ユーザー定義の材料（{}）は名前だけ書きました。OpticStudio にはそのカタログがありません

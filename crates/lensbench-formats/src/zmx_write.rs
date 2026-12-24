@@ -1072,8 +1072,13 @@ pub fn write_notes(s: &System) -> Vec<String> {
             "the bores of the mechanical parts were written as circular apertures on dummy surfaces at their ends (the surface numbers change)"
                 .to_string(),
         );
-        if let Ok((_, n)) = lensbench_core::mech::as_apertures(s) {
+        if let Ok((a, n)) = lensbench_core::mech::as_apertures(s) {
             out.extend(n);
+            if let Some((n, m)) = lensbench_core::mech::cut_differences(s, &a).filter(|x| x.0 > 0) {
+                out.push(format!(
+                    "mechanical parts cut {n} of {m} rays differently in the written file (light crosses a wall at an angle, or a lens surface lies inside a bore)"
+                ));
+            }
         }
     } else if !s.mechanics.is_empty() {
         out.push(format!(

@@ -21,6 +21,7 @@ mod import_turn;
 mod join;
 mod light;
 mod mech;
+mod mech_zmx;
 mod off_axis;
 mod os_a3;
 mod os_p0;
