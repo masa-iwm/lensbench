@@ -42,11 +42,7 @@ struct Turned {
 /// 立体 `g` の、回転の軸に平行で保持径 `h` に合う穴の位置（同じ軸は 1 つ）
 fn holes_of(cx: &Ctx, g: &Geo, keep: &dyn Fn(f64) -> bool, e: (V3, V3)) -> Vec<Polar> {
     let mut out: Vec<Polar> = Vec::new();
-    for c in g
-        .cyls
-        .iter()
-        .filter(|c| c.inward && !c.spare && keep(2.0 * c.r * cx.k))
-    {
+    for c in g.cyls.iter().filter(|c| c.inward && keep(2.0 * c.r * cx.k)) {
         let Some(a) = unit(c.axis) else { continue };
         if dot(a, cx.axis).abs() <= PARALLEL_COS {
             continue;
@@ -344,7 +340,8 @@ mod tests {
             r,
             inward: true,
             pts: vec![[x + r, y, z[0]], [x + r, y, z[1]]],
-            spare: false,
+            whole: false,
+            spline: false,
         }
     }
 

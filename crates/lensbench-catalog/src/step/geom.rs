@@ -110,19 +110,25 @@ pub(crate) struct Step<'a> {
     f: &'a StepFile,
     /// 半周以上の弧の円（CIRCLE）の実体（[`Step::big_arcs`]）
     big: HashSet<u64>,
-    /// 円柱の面（CYLINDRICAL_SURFACE）が 1 つも無い（面を全部 B スプラインにして書き出した STEP。[`Step::spline_cyl`]）
+    /// 円柱の面（CYLINDRICAL_SURFACE）が 1 つも無い（面を全部 B スプラインにして書き出した STEP）
     spline_only: bool,
+    /// B スプラインで描いた円柱も円柱の面に読む（[`Step::spline_cyl`]）
+    splines: bool,
     /// 立体（MANIFOLD_SOLID_BREP・BREP_WITH_VOIDS）が 1 つも無い（組立の全部を面のモデルの殻にした STEP。[`Step::instances`]）
     shells_only: bool,
 }
 
 impl<'a> Step<'a> {
-    pub(crate) fn new(f: &'a StepFile) -> Step<'a> {
+    /// `hold`: 保持径の手がかりがある測り。B スプラインで描いた円柱（切り欠きのある縁・セルの内壁など、円柱の面と混ぜて
+    /// 書き出す STEP がある）も読む。手がかりが無ければねじの山の谷などを穴に取り違えるので、円柱の面の無い STEP だけで読む
+    pub(crate) fn new(f: &'a StepFile, hold: bool) -> Step<'a> {
         let has = |ty: &str| f.iter().any(|(_, ps)| ps.iter().any(|(n, _)| n == ty));
+        let spline_only = !has("CYLINDRICAL_SURFACE");
         let mut st = Step {
             f,
             big: HashSet::new(),
-            spline_only: !has("CYLINDRICAL_SURFACE"),
+            spline_only,
+            splines: spline_only || hold,
             shells_only: !has("MANIFOLD_SOLID_BREP") && !has("BREP_WITH_VOIDS"),
         };
         st.big = st.big_arcs();
@@ -297,9 +303,10 @@ struct CylFace {
     inward: bool,
     /// 面の頂点と縁の円の中心（z の範囲を見る）
     pts: Vec<V3>,
-    /// 円柱の面のある STEP の、B スプラインで描いた円柱（ねじの山の谷・セルの内壁）。ふだんの読みには使わず、保持径の
-    /// 手がかりに合う穴がほかに無いときだけ使う（[`Step::spline_cyl`]）
-    spare: bool,
+    /// 縁に半周以上の弧の円（[`Step::big_arcs`]）がある
+    whole: bool,
+    /// 円柱の面のある STEP で、B スプラインの面から読んだ（ケージのロッドの穴には読まない）
+    spline: bool,
 }
 
 /// 立体 1 つの形（部品の座標か、置き方を当てた共通の座標）
@@ -339,7 +346,8 @@ impl Geo {
                     r: f.r,
                     inward: f.inward,
                     pts: f.pts.iter().map(|p| m.apply(*p)).collect(),
-                    spare: f.spare,
+                    whole: f.whole,
+                    spline: f.spline,
                 })
                 .collect(),
             caps: self
@@ -406,8 +414,8 @@ impl<'a> Step<'a> {
                 g.planes.push((p, if same { n } else { scale(n, -1.0) }));
             }
             if self.part(geom, "CYLINDRICAL_SURFACE").is_none() {
-                // B スプラインで描いた円柱（面を全部 B スプラインにして書き出す STEP）
-                if let Some(f) = self.spline_cyl(a, geom) {
+                // B スプラインで描いた円柱
+                if let Some(f) = self.splines.then(|| self.spline_cyl(a, geom)).flatten() {
                     g.cyls.push(f);
                     continue;
                 }
@@ -467,7 +475,8 @@ impl<'a> Step<'a> {
                 r,
                 inward: !same,
                 pts,
-                spare: false,
+                whole: !fg.arcs.is_empty(),
+                spline: false,
             });
         }
         g
@@ -551,13 +560,14 @@ impl<'a> Step<'a> {
             axis: a0,
             r: r0,
             inward: !lo.1,
-            spare: !self.spline_only,
             pts: fg
                 .verts
                 .iter()
                 .copied()
                 .chain(circ.iter().map(|q| q.0))
                 .collect(),
+            whole: !fg.arcs.is_empty(),
+            spline: !self.spline_only,
         })
     }
 
@@ -896,7 +906,7 @@ pub(crate) fn fold_shell_poses(
 /// 部品の座標（STEP の座標の原点 `o`、局所の x 軸 `x`、z 軸 `axis`）への殻ごとの置き方（[`shell_poses`]）
 fn poses_at(f: &StepFile, k: f64, o: V3, x: V3, axis: V3) -> Vec<super::ShellPose> {
     let y = cross(axis, x);
-    let st = Step::new(f);
+    let st = Step::new(f, false);
     let mut out = Vec::new();
     for (solid, rg) in st.instances() {
         // 面のモデルの殻（[`Step::instances`]）はそれ自身が殻

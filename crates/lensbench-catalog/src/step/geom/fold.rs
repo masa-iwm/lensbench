@@ -38,12 +38,12 @@ pub(crate) fn measure_fold(
     round: fn(f64) -> f64,
     hold: f64,
 ) -> Res<Option<(Measure, V3, V3)>> {
-    let st = Step::new(f);
+    let st = Step::new(f, true);
     let (geos, all) = load(&st);
     let cyls: Vec<(V3, V3, f64, &[V3])> = geos
         .iter()
         .flat_map(|g: &Geo| g.cyls.iter())
-        .filter(|c| c.inward && !c.spare)
+        .filter(|c| c.inward)
         .filter_map(|c| Some((c.c, unit(c.axis)?, c.r, c.pts.as_slice())))
         .collect();
     // 全部の立体の面をまとめた形（素子のセルと本体が別の立体のマウントの、本体）
@@ -184,7 +184,7 @@ fn exposed_ellipse(
     hold: f64,
 ) -> Option<(Measure, V3, V3)> {
     for g in geos {
-        let bores = || g.cyls.iter().filter(|c| c.inward && !c.spare);
+        let bores = || g.cyls.iter().filter(|c| c.inward);
         for c in bores().filter(|c| hold_fits(2.0 * c.r * k, hold)) {
             let a = unit(c.axis)?;
             for b in bores().filter(|b| (PORT_MIN_REL * c.r..PORT_REL * c.r).contains(&b.r)) {
@@ -260,7 +260,7 @@ fn exposed_solid(
         let Some(a) = rod.and_then(|c| unit(c.axis)) else {
             continue;
         };
-        for c in g.cyls.iter().filter(|c| c.inward && !c.spare) {
+        for c in g.cyls.iter().filter(|c| c.inward) {
             let n = unit(c.axis)?;
             if !hold_fits(2.0 * c.r * k, hold) || !(0.05..0.95).contains(&dot(a, n).abs()) {
                 continue;
@@ -460,7 +460,7 @@ fn rear_bores(
         let mut cyls: Vec<_> = body
             .cyls
             .iter()
-            .filter(|c| c.inward && !c.spare)
+            .filter(|c| c.inward)
             .filter(|c| unit(c.axis).is_some_and(|a| dot(a, u).abs() > PARALLEL_COS))
             // 腕の軸（折れる点を通る）が中にある穴（固定ねじなどの穴を除く）
             .filter(|c| off(c.c, fp) < c.r)

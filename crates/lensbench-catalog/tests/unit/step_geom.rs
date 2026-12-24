@@ -1132,6 +1132,74 @@ fn spline_cylinders_in_a_shell_model() {
     assert_eq!(f.holds.unwrap().diameter, 25.5);
 }
 
+/// 円柱の面と B スプラインの面を混ぜて書き出した STEP: 保持径の手がかりがあれば、B スプラインで描いた前の縁と素子の穴も
+/// 枠の穴に読む（後ろの止め輪だけを円柱に読むと、前の縁のケラレを落とす）。手がかりが無ければ円柱の面だけを読む
+#[test]
+fn spline_lip_next_to_cylinder_faces() {
+    let mut d = String::from(
+        "ISO-10303-21;\nDATA;\n#1=DIRECTION('',(0.,0.,1.));\n#2=DIRECTION('',(1.,0.,0.));\n",
+    );
+    let mut id = 100;
+    let fs = [
+        cyl_face(&mut d, &mut id, (0.0, 0.0), (0.0, 12.0), 26.0, false),
+        spline_band(&mut d, &mut id, (0.0, 0.0), (0.0, 2.0), 13.0, true),
+        spline_band(&mut d, &mut id, (0.0, 0.0), (2.0, 8.0), 15.0, true),
+        cyl_face(&mut d, &mut id, (0.0, 0.0), (8.0, 12.0), 13.5, true),
+    ];
+    d += &format!(
+        "#900=CLOSED_SHELL('',({}));\n#901=MANIFOLD_SOLID_BREP('part',#900);\nENDSEC;\n",
+        fs.join(",")
+    );
+    let read = |hold| {
+        let f = lensbench_catalog::step::read_step(&d, hold)
+            .unwrap()
+            .frame
+            .unwrap();
+        let bores: Vec<_> = f.bores.iter().map(|b| (b.z0, b.z1, b.diameter)).collect();
+        (bores, f.holds.unwrap())
+    };
+    let (bores, holds) = read(Some(30.0));
+    assert_eq!(
+        bores,
+        [(0.0, 2.0, 26.0), (2.0, 8.0, 30.0), (8.0, 12.0, 27.0)]
+    );
+    assert_eq!((holds.diameter, holds.seat_z), (30.0, 2.0));
+    assert!(read(None).0.iter().all(|b| b.2 == 27.0));
+}
+
+/// 円柱の面のある STEP では、B スプラインで描いた 4 つの穴（ケージでないマウントの取り付けの穴）をロッドの穴に読まない。
+/// 円柱の面の穴なら読む
+#[test]
+fn spline_holes_next_to_cylinder_faces_are_not_rods() {
+    let spacing = |spline: bool| {
+        let mut d = String::from(
+            "ISO-10303-21;\nDATA;\n#1=DIRECTION('',(0.,0.,1.));\n#2=DIRECTION('',(1.,0.,0.));\n",
+        );
+        let mut id = 100;
+        let mut fs = vec![
+            cyl_face(&mut d, &mut id, (0.0, 0.0), (0.0, 12.0), 30.0, false),
+            cyl_face(&mut d, &mut id, (0.0, 0.0), (0.0, 12.0), 12.75, true),
+        ];
+        for (x, y) in [(15.0, 15.0), (-15.0, 15.0), (-15.0, -15.0), (15.0, -15.0)] {
+            fs.push(if spline {
+                spline_band(&mut d, &mut id, (x, y), (0.0, 12.0), 3.0, true)
+            } else {
+                cyl_face(&mut d, &mut id, (x, y), (0.0, 12.0), 3.0, true)
+            });
+        }
+        d += &format!(
+            "#900=CLOSED_SHELL('',({}));\n#901=MANIFOLD_SOLID_BREP('part',#900);\nENDSEC;\n",
+            fs.join(",")
+        );
+        lensbench_catalog::step::read_step(&d, Some(25.4))
+            .unwrap()
+            .frame
+            .unwrap()
+            .rod_spacing
+    };
+    assert_eq!((spacing(false), spacing(true)), (30.0, 0.0));
+}
+
 /// 縁に円のほかの辺（線・B スプライン）を持つ面（ねじの山の螺旋の面）は、縁の円が 1 つでも光軸をふさぐ面（ガラスの面）に
 /// しない（枠とガラスが 1 つの立体と読み、機構部品にならなかった）
 #[test]

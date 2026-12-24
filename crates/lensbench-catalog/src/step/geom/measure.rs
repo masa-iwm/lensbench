@@ -257,7 +257,7 @@ impl Ctx {
 pub fn measure(f: &StepFile, k: f64, round: fn(f64) -> f64, hold: Option<f64>) -> Res<Measure> {
     // 規格の表（同梱と LENSBENCH_STEP_STANDARDS）が読めなければ誤り
     standards()?;
-    let st = Step::new(f);
+    let st = Step::new(f, hold.is_some());
     let (geos, all) = load(&st);
     let Some((o, axis, rmax)) = find_axis(&all, k) else {
         return boxed(&st, &all, |x| round(x * k));
@@ -318,7 +318,7 @@ pub fn measure(f: &StepFile, k: f64, round: fn(f64) -> f64, hold: Option<f64>) -
     let inner = |keep: &dyn Fn(V3, V3) -> Option<f64>| -> Vec<HoldCandidate> {
         geos.iter()
             .flat_map(|g| g.cyls.iter())
-            .filter(|c| c.inward && !c.spare && hold_fits(2.0 * c.r * k, h))
+            .filter(|c| c.inward && hold_fits(2.0 * c.r * k, h))
             .filter_map(|c| {
                 let a = unit(c.axis)?;
                 keep(c.c, a).map(|rho| (c.c, a, 2.0 * c.r * k, rho))
@@ -351,8 +351,13 @@ pub fn measure(f: &StepFile, k: f64, round: fn(f64) -> f64, hold: Option<f64>) -
     // 最大の円と関係のない穴（最大の円が調整ねじのつまみ・受けの玉の座など別の部品の円のキネマティックマウント）。
     // ほかのどの候補にも合う穴が無いときだけ、最大の円の軸に平行な穴を、最大の円の中心から穴の軸までの近い順に試す
     // （平行でない円の外の穴は、45° のマウント・つまみの穴なので使わない）
+    // 円の一部だけの面（調整ねじのよけなどの丸い切り欠き）は、ほかに合う穴が無いときだけ試す（[`slack::notch`]）
     let outside = |cands: &[HoldCandidate]| -> Res<Option<Measure>> {
-        let Some(mut m) = hold_axis(&cx, &geos, &all, cands.to_vec(), h, &first)? else {
+        let (notches, holes): (Vec<HoldCandidate>, Vec<HoldCandidate>) = cands
+            .iter()
+            .partition(|(c, a, d, _)| slack::notch(&geos, *c, *a, 0.5 * d / k));
+        let on = |v| hold_axis(&cx, &geos, &all, v, h, &first);
+        let Some(mut m) = on(holes)?.map_or_else(|| on(notches), |m| Ok(Some(m)))? else {
             return Ok(None);
         };
         if !fits(&m) {
@@ -707,20 +712,13 @@ struct Sol {
     caps: Vec<(f64, f64)>,
     /// 内壁は円柱の面でないメスねじ（[`edge_bore`]）
     edge: bool,
-    /// B スプラインで描いた内壁（[`CylFace::spare`]。保持径の手がかりに合う穴がほかに無いときだけ使う）
-    spares: Vec<(f64, [f64; 2])>,
 }
 
 /// 光軸と同じ軸の円柱の面（内壁か外向き）の半径と z の範囲
 fn cyl_z(cx: &Ctx, g: &Geo, inward: bool) -> Vec<(f64, [f64; 2])> {
-    cyl_z_of(cx, g, inward, false)
-}
-
-/// [`cyl_z`] の、`spare`（[`CylFace::spare`]）の面だけか、それを除いた面
-fn cyl_z_of(cx: &Ctx, g: &Geo, inward: bool, spare: bool) -> Vec<(f64, [f64; 2])> {
     g.cyls
         .iter()
-        .filter(|f| f.inward == inward && f.spare == spare && (cx.coax(f.c, f.axis) || cx.loose(f)))
+        .filter(|f| f.inward == inward && (cx.coax(f.c, f.axis) || cx.loose(f)))
         .filter_map(|f| {
             let (a, b) = f
                 .pts
@@ -784,7 +782,6 @@ fn solids(geos: &[Geo], cx: &Ctx) -> (Vec<Sol>, usize) {
                 outs: cyl_z(cx, g, false),
                 caps,
                 edge,
-                spares: cyl_z_of(cx, g, true, true),
             })
         })
         .collect();
@@ -809,7 +806,6 @@ fn solids(geos: &[Geo], cx: &Ctx) -> (Vec<Sol>, usize) {
                 outs: Vec::new(),
                 caps: Vec::new(),
                 edge: false,
-                spares: Vec::new(),
             })
         })
         .collect();
@@ -998,8 +994,7 @@ fn bumps(
     // (内側の端の半径, z の範囲, 光軸に直交する面での中心)
     let mut found: Vec<(f64, [f64; 2], V3)> = Vec::new();
     for f in geos.iter().flat_map(|g| g.cyls.iter()) {
-        if f.inward || f.spare || dot(f.axis, cx.axis).abs() <= PARALLEL_COS || cx.coax(f.c, f.axis)
-        {
+        if f.inward || dot(f.axis, cx.axis).abs() <= PARALLEL_COS || cx.coax(f.c, f.axis) {
             continue;
         }
         let d = sub(f.c, cx.o);
@@ -1089,10 +1084,9 @@ fn mech_part(cx: &Ctx, geos: &[Geo], sols: &[Sol], rings: &[&Sol]) -> Option<Mea
             .iter()
             .any(|b| hold_fits(b.diameter, h));
         if !fits_any {
-            // B スプラインで描いた内壁（ねじを切ったセルの内壁）も同じ
             let inner: Vec<(f64, [f64; 2])> = sols
                 .iter()
-                .flat_map(|s| s.outs.iter().chain(s.spares.iter()).copied())
+                .flat_map(|s| s.outs.iter().copied())
                 .filter(|o| hold_fits(2.0 * o.0 * cx.k, h))
                 .filter(|o| o.0 < wall_min(cx, &walls, 0.5 * (o.1[0] + o.1[1])) - eps)
                 .collect();
@@ -1263,7 +1257,7 @@ fn rod_spacing(cx: &Ctx, geos: &[Geo], bore_r: f64) -> Option<f64> {
     for g in geos {
         for f in &g.cyls {
             if f.inward
-                && !f.spare
+                && !f.spline
                 && dot(f.axis, cx.axis).abs() > PARALLEL_COS
                 && !cx.coax(f.c, f.axis)
             {
