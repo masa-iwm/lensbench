@@ -521,6 +521,27 @@ impl Surface {
         Ok(())
     }
 
+    /// 傾き偏心（座標ブレーク・面の前後）を z について映す: x・y の傾きの符号を変え、偏心・z まわりの回転・順序は
+    /// そのまま（M = diag(1, 1, −1) で M Rx(a) M = Rx(−a)、M Ry(a) M = Ry(−a)、M Rz(a) M = Rz(a)）。
+    /// [`Surface::flip_z`] と厚さの符号と合わせて、面の並び全体が z について映した並びになる
+    pub fn mirror_tilts(&mut self) {
+        use crate::surface::After;
+        let turn = |d: &mut [f64; 5]| {
+            for i in [2, 3] {
+                d[i] = 0.0 - d[i];
+            }
+        };
+        if let Some((cb, _)) = self.cb_mut() {
+            turn(cb);
+        }
+        if let Some(t) = &mut self.before {
+            turn(&mut t.d);
+        }
+        if let After::Tilt(t) = &mut self.after {
+            turn(&mut t.d);
+        }
+    }
+
     /// 面を x について裏返す（矢高 z(x, y) → z(−x, y)）: Zernike の項・格子・Tilted の x の傾きを映し、Irregular は
     /// 偏心 x・傾き y・項の角度の符号を変える（Rx はそのまま、Ry・Rz は角度の符号が変わる）。開口はそのまま。
     /// [`Surface::flip_z`] と合わせて y 軸のまわりに 180° 回した向き（玉の反転）になる。回転対称な形と、x について

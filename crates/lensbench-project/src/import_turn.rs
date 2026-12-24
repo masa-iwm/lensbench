@@ -46,6 +46,15 @@ impl FileTurn {
         }
     }
 
+    /// 往路の向きが sign の所に置く並び（逆なら面の前後の傾きを映す。[`Ctx::element_from`] と同じ。形と厚さは
+    /// 面を足すときに直す）
+    pub(crate) fn placed(mut self, sign: f64) -> FileTurn {
+        if sign < 0.0 {
+            self.e.surfaces.iter_mut().for_each(Surface::mirror_tilts);
+        }
+        self
+    }
+
     /// 取り込みの後ろの空気（最後の面の厚さ）
     pub(crate) fn trail(&self) -> f64 {
         self.e.surfaces.last().map_or(0.0, |s| s.t)
@@ -90,11 +99,13 @@ impl FileTurn {
     }
 }
 
-/// 取り込んだ .zmx の要素 els のうち、面 a〜z に始まる要素とその直後の空気（範囲の外の要素の後の空気は除く）
+/// 取り込んだ .zmx の要素 els のうち、面 a〜z に始まる要素とその直後の空気（範囲の外の要素の後の空気は除く）。
+/// 座標の戻りは値だけにする（戻り先の面の番号は取り込んだ系のもの。つながりは [`crate::zmx_links::carry_coord_returns`]）
 pub(crate) fn kept(els: Vec<Element>, a: usize, z: usize) -> Vec<Element> {
     let mut keep = Vec::new();
     let mut last_in = false;
-    for e in els {
+    for mut e in els {
+        e.surfaces.iter_mut().for_each(|d| d.coord_return = None);
         if e.kind == Kind::Air {
             if last_in {
                 keep.push(e);
@@ -325,7 +336,8 @@ impl Ctx<'_, '_> {
             Block::Import { set, .. } => set,
             _ => unreachable!("an import"),
         };
-        let t = self.file_turn(block_id(b), f, set, stop)?;
+        // 復路の向きは往路の逆
+        let t = (self.file_turn(block_id(b), f, set, stop)?).placed(-self.parity);
         let (trail, len) = (t.trail(), t.e.length());
         if !place.on {
             if place.off == OffMode::Air {

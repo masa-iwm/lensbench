@@ -17,6 +17,7 @@ mod filter;
 mod groups;
 mod held_light;
 mod ids;
+mod import_fold;
 mod import_turn;
 mod join;
 mod light;

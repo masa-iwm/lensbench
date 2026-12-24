@@ -16,6 +16,48 @@ pub(crate) struct PlacedRet {
     pub(crate) tail: Option<f64>,
 }
 
+impl Ctx<'_, '_> {
+    /// 取り込み inst の系にある偏心・傾けた範囲の戻り list のうち、面 start から後ろに範囲の全部を足したものを、置き方の
+    /// 戻りにする（展開の終わりに [`replace_returns`] が今の向き・長さで置き直す）。sign は取り込んだ向き
+    pub(crate) fn carry_returns(
+        &mut self,
+        list: &[lensbench_core::place_return::PlaceReturn],
+        inst: usize,
+        sign: f64,
+        start: usize,
+    ) {
+        for r in list {
+            let [a, b] = r.span;
+            let at = |j: usize| {
+                let of = |o: &SurfOrigin| o.zmx == Some((inst, j));
+                self.map[start..].iter().position(of).map(|k| start + k)
+            };
+            let (Some(entry), Some(ret)) = (at(a), at(b + 1)) else {
+                continue;
+            };
+            if ret - entry != b + 1 - a || self.map[ret].ret.is_some() {
+                continue;
+            }
+            // 入口の座標ブレークが置き方そのもの（逆にたどる範囲は、偏心を出口が戻す）
+            let ([.., tx, ty, tz], [dx, dy, ..]) = if r.back {
+                (self.sf[entry].cb(), self.sf[ret].cb().map(|v| -v))
+            } else {
+                (self.sf[entry].cb(), self.sf[entry].cb())
+            };
+            self.map[ret].ret = Some(PlacedRet {
+                span: ret - entry,
+                place: Place {
+                    decenter: [dx, dy],
+                    tilt: [tx, ty, tz],
+                    ..Default::default()
+                },
+                t2: r.thickness() * if r.back { -sign } else { sign },
+                tail: (!r.back).then_some(0.0),
+            });
+        }
+    }
+}
+
 /// 展開した面の番号・厚さと、同じ面の値を面の上書きで書くときの番号・厚さの違い（[`SurfOrigin::edit`]）
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct EditShift {

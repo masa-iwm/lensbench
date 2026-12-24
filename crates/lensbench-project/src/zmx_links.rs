@@ -1,6 +1,8 @@
 //! zmx ブロックの展開で、取り込んだ .zmx の ZPL マクロとマクロのソルブを展開した系へ持ち越す
 
+use lensbench_core::coord_return::{CoordReturn, ReturnMode};
 use lensbench_core::material::Material;
+use lensbench_core::param::Kind;
 use lensbench_core::pickup::Pickup;
 use lensbench_core::solves::Solve;
 use lensbench_core::solves::SolveKind;
@@ -13,10 +15,12 @@ pub(crate) struct ZmxLinks {
     pub(crate) path: String,
     /// 注意の文で取り込みを指す名前（ブロックの id、無ければ path）
     pub(crate) label: String,
-    /// 取り込んだ向き（1 か、鏡の後で −1。曲率・厚さの符号を返した）
+    /// 取り込んだ向き（1 か、鏡の後で −1。曲率・厚さ・x と y の傾きの符号を返した）
     pub(crate) sign: f64,
     pub(crate) pickups: Vec<Pickup>,
     pub(crate) solves: Vec<Solve>,
+    /// 座標の戻りのある座標ブレークと、その戻し方・戻り先の面
+    pub(crate) returns: Vec<(usize, CoordReturn)>,
     /// 取り込んだ .zmx の像面の番号
     pub(crate) image: usize,
     /// 取り込んだ .zmx の物体面のコメント（面 1 から系の面 1 に取り込んだとき、系の物体面のコメントにする）
@@ -33,11 +37,13 @@ pub(crate) struct ZmxLinks {
 }
 
 /// ZPL マクロを取り込みごとに系のマクロの後ろに足し、パラメータ・円錐係数・半直径のマクロのソルブを、取り込んだ面に
-/// 移して足す（at は（取り込み, 元の面）→ 展開した系の面）。取り込みごとのマクロの番号のずれを返す
+/// 移して足す（at は（取り込み, 元の面）→ 展開した系の面）。鏡の後で符号の変わる量は、マクロの値をそのまま入れると
+/// 向きが逆になるので、値で固定して warn に足す。取り込みごとのマクロの番号のずれを返す
 pub(crate) fn carry_macros(
     s: &mut System,
     zpicks: &[ZmxLinks],
     at: &HashMap<(usize, usize), usize>,
+    warn: &mut Vec<String>,
 ) -> lensbench_core::Result<Vec<usize>> {
     let mut moff = Vec::with_capacity(zpicks.len());
     for z in zpicks {
@@ -54,6 +60,13 @@ pub(crate) fn carry_macros(
             let Some(&k) = at.get(&(inst, q.surf)) else {
                 continue;
             };
+            if z.sign < 0.0 && turns(&s.surfaces[k], q.what) {
+                warn.push(format!(
+                    "import {}: the macro solve of surface {} {:?} is after a mirror, where the sign of the value is reversed (fixed to the value)",
+                    z.label, q.surf, q.what
+                ));
+                continue;
+            }
             let q = lensbench_core::zpl_solve::MacroParm {
                 surf: k,
                 id: (q.id as usize + moff[inst]) as u16,
@@ -66,6 +79,64 @@ pub(crate) fn carry_macros(
         }
     }
     Ok(moff)
+}
+
+/// 取り込んだ座標の戻りを、展開した系の面に付け替えて足す（at は（取り込み, 元の面）→ 展開した系の面）。戻り先が範囲の
+/// 外のもの、付けると値が変わるもの（厚さに後ろのブロックの空気が足されたなど）は、値で固定して warn に足す
+pub(crate) fn carry_coord_returns(
+    s: &mut System,
+    zpicks: &[ZmxLinks],
+    at: &HashMap<(usize, usize), usize>,
+    warn: &mut Vec<String>,
+) -> lensbench_core::Result<()> {
+    for (inst, z) in zpicks.iter().enumerate() {
+        for &(j, r) in &z.returns {
+            let Some(&k) = at.get(&(inst, j)) else {
+                continue;
+            };
+            let label = &z.label;
+            let Some(&surf) = at.get(&(inst, r.surf)) else {
+                if r.mode != ReturnMode::Off {
+                    warn.push(format!(
+                        "import {label}: surface {j} is a coordinate return to surface {} outside the range (fixed to the value)",
+                        r.surf
+                    ));
+                }
+                continue;
+            };
+            let mut n = s.clone();
+            let kept = n.edit_raw(|rx| {
+                rx.surfaces[k].coord_return = Some(CoordReturn { surf, ..r });
+                Ok(())
+            });
+            let (a, b) = (&s.surfaces[k], &n.surfaces[k]);
+            let near = |x: f64, y: f64| (x - y).abs() <= 1e-9 * (1.0 + x.abs());
+            let same = near(a.t, b.t) && a.cb().iter().zip(b.cb()).all(|(x, y)| near(*x, y));
+            if kept.is_ok() && same {
+                *s = n;
+            } else {
+                warn.push(format!(
+                    "import {label}: the coordinate return of surface {j} (to surface {}) changed in the expansion (fixed to the value)",
+                    r.surf
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// 鏡の後に取り込むと符号の変わる量か（曲率・厚さと、座標ブレーク・面の前後の x・y の傾き、向きのある形の係数）
+pub(crate) fn turns(d: &Surface, what: Kind) -> bool {
+    match what {
+        Kind::Curv | Kind::Thick | Kind::Radius => true,
+        Kind::Before(i) | Kind::After(i) => matches!(i, 2 | 3),
+        Kind::Parm(i) if d.is_coord_break() => matches!(i, 3 | 4),
+        Kind::Parm(i) => {
+            let mut m = d.clone();
+            m.flip_z().is_ok() && m.parm(i) != d.parm(i)
+        }
+        _ => false,
+    }
 }
 
 /// 曲率・厚さのマクロのソルブのマクロの番号を off だけずらす

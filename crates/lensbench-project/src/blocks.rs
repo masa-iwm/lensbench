@@ -407,7 +407,8 @@ impl<'a, 'b> Ctx<'a, 'b> {
     }
 
     /// OpticStudio の座標のままの要素（.zmx から取り込んだもの、鏡のあとは負の厚さ）を足す。
-    /// sign は取り込み始めの向き（逆なら全部の符号を返す）
+    /// sign は取り込み始めの向き。逆なら中身を丸ごと z について映す（形・厚さと、座標ブレーク・面の前後の x・y の傾き）
+    /// ので、中の位置関係は取り込んだファイルのまま
     pub(crate) fn element(&mut self, e: &Element, sign: f64) {
         self.element_from(e, sign, None)
     }
@@ -425,6 +426,7 @@ impl<'a, 'b> Ctx<'a, 'b> {
             let mut s = s.clone();
             if sign < 0.0 {
                 self.flip(&mut s);
+                s.mirror_tilts();
                 s.t = -s.t;
             }
             if s.is_mirror() {
@@ -438,46 +440,6 @@ impl<'a, 'b> Ctx<'a, 'b> {
                 zmx: inst.map(|k| (k, e.from + i)),
                 leaf: self.cur_leaf(),
                 ..Default::default()
-            });
-        }
-    }
-
-    /// 取り込み inst の系にある偏心・傾けた範囲の戻り list のうち、面 start から後ろに範囲の全部を足したものを、置き方の
-    /// 戻りにする（展開の終わりに [`replace_returns`] が今の向き・長さで置き直す）。sign は取り込んだ向き
-    fn carry_returns(
-        &mut self,
-        list: &[lensbench_core::place_return::PlaceReturn],
-        inst: usize,
-        sign: f64,
-        start: usize,
-    ) {
-        for r in list {
-            let [a, b] = r.span;
-            let at = |j: usize| {
-                let of = |o: &SurfOrigin| o.zmx == Some((inst, j));
-                self.map[start..].iter().position(of).map(|k| start + k)
-            };
-            let (Some(entry), Some(ret)) = (at(a), at(b + 1)) else {
-                continue;
-            };
-            if ret - entry != b + 1 - a || self.map[ret].ret.is_some() {
-                continue;
-            }
-            // 入口の座標ブレークが置き方そのもの（逆にたどる範囲は、偏心を出口が戻す）
-            let ([.., tx, ty, tz], [dx, dy, ..]) = if r.back {
-                (self.sf[entry].cb(), self.sf[ret].cb().map(|v| -v))
-            } else {
-                (self.sf[entry].cb(), self.sf[entry].cb())
-            };
-            self.map[ret].ret = Some(PlacedRet {
-                span: ret - entry,
-                place: Place {
-                    decenter: [dx, dy],
-                    tilt: [tx, ty, tz],
-                    ..Default::default()
-                },
-                t2: r.thickness() * if r.back { -sign } else { sign },
-                tail: (!r.back).then_some(0.0),
             });
         }
     }
@@ -1288,6 +1250,9 @@ impl<'a, 'b> Ctx<'a, 'b> {
                     sign: 1.0,
                     pickups: s.pickups.clone(),
                     solves: s.solves.clone(),
+                    returns: (s.surfaces.iter().enumerate())
+                        .filter_map(|(j, d)| Some((j, d.coord_return?)))
+                        .collect(),
                     image: s.image(),
                     obj_comment: s.surfaces[0].comment.clone(),
                     obj_mat: s.surfaces[0].mat.clone(),
@@ -1325,7 +1290,7 @@ impl<'a, 'b> Ctx<'a, 'b> {
                             format!("turn: import {id} has groups, so it can't be turned in").into()
                         );
                     }
-                    let t = crate::import_turn::FileTurn::new(&keep, inner);
+                    let t = crate::import_turn::FileTurn::new(&keep, inner).placed(self.parity);
                     return self.turn_file(block_id(b), &t, place, &at, inst);
                 }
                 let spans = zmx_group_spans(&keep, groups).map_err(|e| format!("{path}: {e}"))?;

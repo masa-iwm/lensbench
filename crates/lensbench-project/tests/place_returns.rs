@@ -337,8 +337,9 @@ fn inserting_and_deleting_surfaces_keeps_the_return() {
     }
 }
 
-/// 傾けたブロックのあるプロジェクトを取り込むと、同じブロックを群に入れたのと同じ（折り曲げミラーの後ろ・傾けた取り込みでも、
-/// 中の戻りは今の向きで置き直す）。取り込んだ系の中の厚みを変えても同じ
+/// 傾けたブロックのあるプロジェクトを取り込むと、同じブロックを群に入れたのと同じ（傾けた取り込みでも、中の戻りは今の向きで
+/// 置き直す）。折り曲げミラーの後ろでは、取り込みは中身を丸ごと鏡に映すので、x・y の傾きを逆に書いた群と同じ。
+/// 取り込んだ系の中の厚みを変えても同じ
 #[test]
 fn an_imported_project_is_the_same_as_a_group() {
     let dir = std::env::temp_dir().join(format!("lb_place_returns_{}", std::process::id()));
@@ -352,8 +353,12 @@ fn an_imported_project_is_the_same_as_a_group() {
         expand(&q, &e, &ExpandOpts::default()).unwrap().system
     };
     for inner in [t5(), t3()] {
-        let blocks = |d: f64| {
-            let mut l = lens("L", inner.clone());
+        let blocks = |d: f64, mirrored: bool| {
+            let mut inner = inner.clone();
+            for i in (0..2).filter(|_| mirrored) {
+                inner["tilt"][i] = json!(-inner["tilt"][i].as_f64().unwrap());
+            }
+            let mut l = lens("L", inner);
             l["source"]["surfaces"][0]["t"] = json!(4.0 + d);
             vec![
                 lens("Q", json!({})),
@@ -366,7 +371,7 @@ fn an_imported_project_is_the_same_as_a_group() {
         };
         let mut f = project(vec![], false, false);
         let mut b = vec![json!({"type": "stop", "id": "s0", "semi": 30})];
-        b.extend(blocks(0.0));
+        b.extend(blocks(0.0, false));
         f["blocks"] = json!(b);
         std::fs::write(dir.join("in.json"), f.to_string()).unwrap();
         for outer in [json!({}), t5(), t3()] {
@@ -376,7 +381,7 @@ fn an_imported_project_is_the_same_as_a_group() {
                 let a = read(&project(vec![i], fold, false));
                 let g = |d| {
                     open(&project(
-                        vec![group("T", outer.clone(), blocks(d))],
+                        vec![group("T", outer.clone(), blocks(d, fold))],
                         fold,
                         false,
                     ))

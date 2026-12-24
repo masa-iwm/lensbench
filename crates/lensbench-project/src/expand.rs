@@ -1264,6 +1264,7 @@ pub(crate) fn keep_pickups(
     }
     let medium = crate::zmx_links::carry_object(s, zpicks, &mut at)?;
     let mut warn = Vec::new();
+    crate::zmx_links::carry_coord_returns(s, zpicks, &at, &mut warn)?;
     for (inst, z) in zpicks.iter().enumerate() {
         let (label, picks) = (&z.label, &z.pickups);
         for q in picks {
@@ -1277,17 +1278,14 @@ pub(crate) fn keep_pickups(
                 ));
                 continue;
             };
-            // 鏡のあと（向きが逆、sign = −1）で取り込むと、曲率・厚さの符号が変わる。先 dst' = σd·dst、元 src' = σs·src
+            // 鏡のあと（向きが逆、sign = −1）で取り込むと、曲率・厚さ・x と y の傾きの符号が変わる。先 dst' = σd·dst、元 src' = σs·src
             // （σ は量の符号が変われば sign、変わらなければ 1）なら、dst = a·src + b は dst' = (σd·σs·a)·src' + σd·b。
-            // 向きから決めた組を先に試し、合わなければ（面タイプのパラメータの意味は型で違う）ほかの符号の組を試す
-            use lensbench_core::param::Kind as Pk;
-            let flips = |k: Pk| matches!(k, Pk::Curv | Pk::Thick | Pk::Radius);
-            let sd = if flips(q.what) { z.sign } else { 1.0 };
-            let ss = if flips(q.from.unwrap_or(q.what)) {
-                z.sign
-            } else {
-                1.0
+            // 向きから決めた組を先に試し、合わなければほかの符号の組を試す
+            let sigma = |j: usize, k| match crate::zmx_links::turns(&s.surfaces[j], k) {
+                true => z.sign,
+                false => 1.0,
             };
+            let (sd, ss) = (sigma(dst, q.what), sigma(src, q.from.unwrap_or(q.what)));
             let mut cands = vec![Pickup {
                 dst,
                 src,
@@ -1333,7 +1331,7 @@ pub(crate) fn keep_pickups(
     if !s.pickups.is_empty() {
         s.resolve_links()?;
     }
-    let moff = crate::zmx_links::carry_macros(s, zpicks, &at)?;
+    let moff = crate::zmx_links::carry_macros(s, zpicks, &at, &mut warn)?;
     // ソルブ（厚さ・曲率）: 関わる面（厚さは次の面、玉のパワーは前の面、基準の面）が同じ並びで取り込まれていれば
     // 残し、展開した系で解き直す（雛形の像面の手前の面の厚さのソルブは、展開した系でも像面の手前にあれば残す）
     for (inst, z) in zpicks.iter().enumerate() {

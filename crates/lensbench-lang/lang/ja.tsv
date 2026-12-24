@@ -2079,6 +2079,9 @@ a block without an id can't bake in values changed in the surface table	id の�
 import {label}: surface {} {:?} is a pickup from surface {} outside the range (fixed to the value)	インポート {label}: 面 {} の {:?} は範囲の外の面 {} からのピックアップ（値で固定）
 import {label}: the sign of the scale and offset of surface {} {:?} (from surface {}) was chosen by matching values (scale {}, offset {}); check it is as intended	インポート {label}: 面 {} の {:?}（面 {} から）は値の照合で倍率・ずれの符号を決めました（倍率 {}・ずれ {}）。意図どおりか確認します
 import {label}: the value relation of surface {} {:?} (from surface {}) changed in the expansion (fixed to the value)	インポート {label}: 面 {} の {:?}（面 {} から）は展開で値の関係が変わりました（値で固定）
+import {label}: surface {j} is a coordinate return to surface {} outside the range (fixed to the value)	インポート {label}: 面 {j} の座標の戻りの戻り先は、範囲の外の面 {} です（値で固定）
+import {label}: the coordinate return of surface {j} (to surface {}) changed in the expansion (fixed to the value)	インポート {label}: 面 {j} の座標の戻り（戻り先は面 {}）は展開で値が変わりました（値で固定）
+import {}: the macro solve of surface {} {:?} is after a mirror, where the sign of the value is reversed (fixed to the value)	インポート {}: 面 {} の {:?} のマクロのソルブは、ミラーの後で値の符号が逆になります（値で固定）
 import {}: the solve of surface {} ({:?}) involves surfaces outside the range or far away (fixed to the value)	インポート {}: 面 {} のソルブ（{:?}）は、関わる面が範囲の外か離れています（値で固定）
 solved the {what} of surface {} again with the solve ({}, value {}): {b} → {a}	面 {} の{what}をソルブ（{}、値 {}）で解き直しました: {b} → {a}
 the hash of the system file doesn't match its content (edited after writing? recorded {hash}, now {hash_sys})	システムファイルの hash が中身と合いません（書いた後に直した？ 記録 {hash}、今 {hash_sys}）

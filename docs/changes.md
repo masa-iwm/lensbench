@@ -5,6 +5,9 @@
 
 ## 次の版（v0.27.0 の後）
 
+- 奇数枚のミラーの後のインポート（`import` の `file`）は、中身を丸ごと鏡に映して置く。インポートの中の座標ブレークと面の前後の傾き x・y は、
+  展開したシステムでは符号が逆になる（偏心と z まわりの回転はそのまま）。インポートのブロックの `surface_edits` で `before`・`after`・
+  `coordinate_break` を書いていたら、x・y の傾きの符号を確かめる（値はミラーの後の座標で読む）
 - Python の引数の多いメソッドの設定は、名前でだけ渡せる。`optimize(vars, *, merit=…)`・`image_sim(image, *, …)`・`zoom(systems, vars, *, …)`・
   `interference_detector(sample, reference, *, …)`・`trace(field, px, py, waves, *, …)`・`trace_rays(start, direction, waves, *, …)`・
   `trace_many(systems, field, px, py, waves, *, …)`。`optimize(v, "spot")` のように並び順で渡していたら `optimize(v, merit="spot")` と書く
