@@ -35,7 +35,7 @@ pub(super) struct Doc {
     /// 場の組合せを頼んだときに、最後に組んでいた文書（待つ間に別の文書を組んだら、返事は古い。[`Core::followed`]）
     pub(super) follow_from: Option<follow::DocKey>,
     /// serve の元に戻す段（組合せの文書の段は serve の 1 本。返事の history の写し）
-    pub(super) serve_hist: history::ServeHist,
+    pub(super) serve_hist: lensbench_gui_model::undo::ServeHist,
     /// パネルの変数の名前を付け替えた段（元に戻す・やり直すでパネルを文書に合わせる、[`Core::follow_names`]）
     pub(super) name_steps: Vec<follow::NameStep>,
     /// 名前の段と比べた文書の版
@@ -74,7 +74,7 @@ pub(super) struct Doc {
     /// 組合せの元に戻す・やり直す
     pub(super) combo_hist: ComboHist,
     /// 実行の設定の元に戻す・やり直す
-    pub(super) set_hist: super::set_hist::SetHist,
+    pub(super) set_hist: lensbench_gui_model::undo::sets::SetHist,
     /// 文書を替えた段（新規・開く）の元に戻す・やり直す
     pub(super) docs: DocHist,
     /// 前の画面の組合せの要素・状態・面の上書きの数

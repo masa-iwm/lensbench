@@ -639,7 +639,7 @@ impl App {
             }
             Msg::ToggleHistory => self.history_open = !self.history_open,
             Msg::CycleConfig(back) => self.c.cycle_config(back),
-            Msg::FocusImage => self.c.request_focus(),
+            Msg::FocusImage => self.c.focus_image(),
             Msg::Run(a) => self.on_run(a),
             Msg::Combo(a) => self.c.on_combo(a),
             Msg::Catalog(a) => self.c.on_catalog(a),

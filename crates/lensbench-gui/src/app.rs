@@ -25,7 +25,8 @@ mod kept;
 mod key_values;
 mod ld_combo;
 
-use history::{ComboHist, DocHist};
+use history::DocHist;
+use lensbench_gui_model::undo::ComboHist;
 pub(crate) mod frame;
 mod frame_ui;
 mod menu_host;
@@ -539,7 +540,7 @@ impl Core {
                 Err(e) => self.fail(format!("design.report: {e}")),
             }
         }
-        self.d.set_hist.settle(&self.d.p);
+        self.d.set_hist.settle(self.d.p.sets());
     }
 
     /// 保存していない変更がある（組合せが最後に保存・開いたものと違う）
@@ -987,13 +988,25 @@ impl Core {
         self.build_doc();
     }
 
-    /// 像面の前の面まで、軸上の細い光線を追う
+    /// 像面を近軸の焦点へ（メニュー）。系の組み直しを待っていれば、組み直した系で求める
+    fn focus_image(&mut self) {
+        if self.busy_core() || !self.d.loc.built_combo.same(&self.d.doc) {
+            self.d.doc.refocus = true;
+        } else {
+            self.request_focus();
+        }
+    }
+
+    /// 像面の前の面まで、軸上の細い光線を追う。像面の番号は読み込んだ系の面の数から（図は別に届くので、
+    /// 遅れると前の系の番号になる）
     fn request_focus(&mut self) {
         let Some(img) = self
             .d
-            .layout_data
+            .sys
+            .summary
             .as_ref()
-            .and_then(|d| d.data.image_surface())
+            .and_then(|s| s["surfaces"].as_u64())
+            .and_then(|n| (n as usize).checked_sub(1))
         else {
             return;
         };

@@ -51,6 +51,9 @@ fn the_table_reads_the_document_of_the_gui() {
 /// 例題の全部で期待値（前の読み方＝組合せから読んだものと同じだった値から作った）と同じ
 #[test]
 fn combination_list_reads_match_the_expected_values() {
+    // 注意の文も読むので、ほかの試験が言語を替えている間は回さない
+    let _g = crate::serve_lock();
+    crate::i18n::set(lensbench_gui_base::i18n::Lang::En);
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/projects");
     let mut names: Vec<_> = std::fs::read_dir(&dir)
         .unwrap()

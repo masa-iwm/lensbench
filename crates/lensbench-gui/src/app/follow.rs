@@ -151,7 +151,7 @@ impl Core {
                 self.keeping_drafts(|c| c.d.p.set_tool_set(*kind, &v));
             }
         }
-        self.d.set_hist.settle(&self.d.p);
+        self.d.set_hist.settle(self.d.p.sets());
         let after = self.name_panels();
         self.d.name_rev = Some(self.d.doc.rev);
         if after != before {

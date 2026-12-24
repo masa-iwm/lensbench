@@ -1,11 +1,12 @@
 //! 元に戻すの段（組合せの段・serve の段の一覧）の試験
 
-use super::*;
+use lensbench_docedit::steps::Step;
+use lensbench_gui_model::undo::{ComboHist, ServeHist};
 
 /// 組合せの段: 入力・ドラッグの途中は積まず、落ち着いたら 1 段。戻す・やり直す、戻した後に変えるとやり直す段は消える
 #[test]
 fn combo_history_steps() {
-    use crate::combo_doc::ComboDoc;
+    use lensbench_gui_model::combo_doc::ComboDoc;
     let mut h = ComboHist::default();
     // 版は文書が画面ごとに進める（ここでは変えるたびに sync）
     let mut d = ComboDoc::default();
@@ -21,14 +22,14 @@ fn combo_history_steps() {
     h.track(&mut d, (true, false, None));
     set(&mut d, "ab");
     h.track(&mut d, (true, false, None));
-    assert!(h.hist.is_empty(true) && h.can(&d, true));
+    assert!(h.local_len(true) == 0 && h.can(&d, true));
     h.track(&mut d, (false, false, None));
-    assert_eq!(h.hist.len(true), 1);
+    assert_eq!(h.local_len(true), 1);
     // 同じ版のままなら比べ直さず、元に戻す段も増えない
     h.track(&mut d, (false, false, None));
-    assert_eq!(h.hist.len(true), 1);
+    assert_eq!(h.local_len(true), 1);
     // 段は文書の操作で持つ
-    assert!(matches!(h.hist.top(true), Some((Undo::Ops { .. }, _))));
+    assert!(h.top_is_ops());
     set(&mut d, "x");
     h.track(&mut d, (false, false, None));
     assert_eq!(h.list(true).len(), 2);
@@ -62,13 +63,13 @@ fn combo_history_steps() {
 /// 操作の前後の commit も区切り（変わっていなければ段を足さない）
 #[test]
 fn steps_split_by_focus_not_time() {
-    use crate::combo_doc::ComboDoc;
+    use lensbench_gui_model::combo_doc::ComboDoc;
     let mut h = ComboHist::default();
     let mut d = ComboDoc::default();
     let set = |d: &mut ComboDoc, name: &str| {
         d.edit_truth(|p| p.name = name.into());
     };
-    let (fa, fb) = (Some(egui::Id::unique("a")), Some(egui::Id::unique("b")));
+    let (fa, fb) = (Some(1), Some(2));
     d.sync();
     h.track(&mut d, (false, false, None));
     // 欄に入った（まだ変えていない）
@@ -78,27 +79,27 @@ fn steps_split_by_focus_not_time() {
     std::thread::sleep(std::time::Duration::from_millis(900));
     set(&mut d, "ab");
     h.track(&mut d, (true, false, fa));
-    assert!(h.hist.is_empty(true));
+    assert!(h.local_len(true) == 0);
     // 別の欄へ移った: 前の欄の入力が 1 段
     set(&mut d, "abc");
     h.track(&mut d, (true, false, fb));
-    assert_eq!(h.hist.len(true), 1);
+    assert_eq!(h.local_len(true), 1);
     h.track(&mut d, (false, false, None));
-    assert_eq!(h.hist.len(true), 1);
+    assert_eq!(h.local_len(true), 1);
     h.commit(&mut d);
-    assert_eq!(h.hist.len(true), 1);
+    assert_eq!(h.local_len(true), 1);
     d.edit_truth(|p| p.name = "x".into());
     h.commit(&mut d);
-    assert_eq!(h.hist.len(true), 2);
+    assert_eq!(h.local_len(true), 2);
 }
 
 /// 段は文書の正と見え方で比べる: 見え方（ロック）だけ変えても 1 段、戻すと見え方も戻る
 #[test]
 fn view_only_change_is_a_step() {
-    use crate::combo_doc::ComboDoc;
+    use lensbench_gui_model::combo_doc::ComboDoc;
     let mut d = ComboDoc::default();
     d.put_doc(
-        crate::combo::lens_doc(2.5, 2.0, &[5.0]),
+        lensbench_gui_model::combo_doc::lens_doc(2.5, 2.0, &[5.0]),
         &Default::default(),
     )
     .unwrap();
@@ -110,7 +111,7 @@ fn view_only_change_is_a_step() {
     d.apply_ops(&[], Some(&v)).unwrap();
     assert!(d.gui_view().is_locked(&id));
     h.track(&mut d, (false, false, None));
-    assert_eq!(h.hist.len(true), 1);
+    assert_eq!(h.local_len(true), 1);
     assert!(h.step(&mut d, true, 1).0 > 0);
     assert!(!d.gui_view().is_locked(&id));
     assert!(h.step(&mut d, false, 1).0 > 0);
@@ -120,7 +121,7 @@ fn view_only_change_is_a_step() {
 /// 写しが今の組合せと同じかは、版が同じ間は比べ直さず、組合せが変わって版が進めば比べ直す
 #[test]
 fn gpn13_snap_follows_rev() {
-    use crate::combo_doc::{ComboDoc, Snap};
+    use lensbench_gui_model::combo_doc::{ComboDoc, Snap};
     let mut d = ComboDoc::default();
     d.sync();
     let s = Snap::of(&d);

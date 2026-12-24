@@ -1,6 +1,8 @@
 mod catalog;
 mod catalog_fill;
 mod catalog_refs;
+mod combo_doc;
+mod combo_doc_rows;
 mod elem_fields;
 /// 期待値（GUI の試験と同じ決まり。値はこのクレートの `tests/data/expect`）
 #[path = "../../../lensbench-gui/src/expect.rs"]
@@ -37,3 +39,6 @@ mod state_table_ops;
 mod state_table_read;
 mod surf_fields;
 mod sys_fields;
+mod undo;
+mod undo_document;
+mod undo_sets;

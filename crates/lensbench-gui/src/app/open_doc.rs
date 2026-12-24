@@ -60,7 +60,7 @@ impl Core {
             // 別の組合せ: 元に戻す段は空から
             self.d.combo_hist = Default::default();
             self.d.set_hist = Default::default();
-            self.d.set_hist.settle(&self.d.p);
+            self.d.set_hist.settle(self.d.p.sets());
             self.d.p.combo_view = combo::View::default();
             self.d.p.sel = Default::default();
             // .zmx・系ファイルから作った組合せは元のファイルに上書きしない（保存でプロジェクトの書き先を選ばせる）
@@ -135,7 +135,7 @@ impl Core {
         self.d.loc.saved_combo = crate::combo_doc::Snap::of(&self.d.doc);
         self.d.combo_hist = Default::default();
         self.d.set_hist = Default::default();
-        self.d.set_hist.settle(&self.d.p);
+        self.d.set_hist.settle(self.d.p.sets());
         self.d.p.combo_view = combo::View::default();
         self.d.p.sel = Default::default();
         self.d.loc.doc_path = Some(p.to_path_buf());
@@ -191,7 +191,7 @@ impl Core {
         let name = p.file_stem().unwrap_or_default().to_string_lossy();
         let file = p.with_file_name(format!("{name}^.json"));
         let steps = self.d.combo_hist.passed(built);
-        let step = |s: super::history::Passed| {
+        let step = |s: lensbench_gui_model::undo::Passed| {
             let project = serde_json::to_value(&s.mark.project).unwrap_or_default();
             let text = project.to_string();
             // 戻ったときに、この文書の見え方にする

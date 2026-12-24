@@ -1,4 +1,4 @@
-//! 文書の行の写し（[`crate::view_cache::ViewCache`]）が、同じ画面の中の書き換えの後に古い値を返さない
+//! 文書の行の写し（[`crate::combo_doc::ComboDoc::view`]）が、同じ画面の中の書き換えの後に古い値を返さない
 
 use super::*;
 

@@ -679,3 +679,96 @@ fn layout3d_typed_matches_json() {
     }
     assert!((0..3).all(|i| (s.center[i] - t.center[i]).abs() < 1e-4));
 }
+
+/// P19 の L1（自作の玉）をカタログの玉に、tube を別の長さのチューブに差し替える。id・後の空気・保持・座・置く所は
+/// 残り、文書は手で書いたプロジェクト（L1 をカタログの品、tube の item を替えたもの）を開いたものと同じ
+#[test]
+fn replace_keeps_settings_and_matches_hand_written() {
+    use crate::combo_doc::ComboDoc;
+    let _g = crate::serve_lock();
+    crate::i18n::set(lensbench_gui_base::i18n::Lang::En);
+    let ex = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+    let dir = ex.join("projects");
+    let text = std::fs::read_to_string(dir.join("P19_tube_cage.json")).unwrap();
+    let v: serde_json::Value = serde_json::from_str(&text).unwrap();
+    let mut d = ComboDoc::of_json(&v, &dir);
+    // 長さ 50 のチューブを足したカタログ（試験ごとに別の名前）
+    let tmp = std::env::temp_dir().join(format!("lensbench-replace-{}", std::process::id()));
+    std::fs::create_dir_all(&tmp).unwrap();
+    let mut cat: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(ex.join("lenses/LBP/parts.json")).unwrap())
+            .unwrap();
+    let mut t50 = cat["items"]["TUBE-25-30"].clone();
+    t50["mech"]["length"] = 50.into();
+    t50["mech"]["bores"][0]["z1"] = 50.into();
+    cat["items"]["TUBE-25-50"] = t50;
+    let cat_path = tmp.join("parts.json");
+    std::fs::write(&cat_path, cat.to_string()).unwrap();
+    let cat_s = cat_path.display().to_string();
+
+    let ids = d.view().ids();
+    let k = ids.iter().position(|x| x == "L1").unwrap();
+    let air = d.view().air(k);
+    let lens = LensRow {
+        vendor: "LB".into(),
+        part: "SL-254-50".into(),
+        source: Some(cat_s.clone().into()),
+        kind: RowKind::Lens,
+        efl: 50.0,
+        diameter: 25.4,
+        thickness: 5.0,
+        pieces: 1,
+        ..Default::default()
+    };
+    let (msg, e) = d.target().replace_row(k, &lens).unwrap();
+    d.apply_cat(e);
+    assert!(
+        msg.starts_with("Replaced ") && msg.ends_with("LB SL-254-50"),
+        "{msg}"
+    );
+    let b = lensbench_project::doc_ops::find_block(&d.truth_ref().blocks, "L1");
+    let b = serde_json::to_value(b.expect("block")).unwrap();
+    assert_eq!(
+        (&b["type"], &b["source"]["user"]["item"], d.view().air(k)),
+        (&json!("import"), &json!("SL-254-50"), air)
+    );
+    let tube = LensRow {
+        part: "TUBE-25-50".into(),
+        source: Some(cat_s.clone().into()),
+        kind: RowKind::Mech,
+        ..Default::default()
+    };
+    let (_, e) = d.target().replace_mech("tube", &tube).unwrap();
+    d.apply_cat(e);
+    // 機構部品でない行・玉でない要素は差し替えない
+    assert!(d.target().replace_mech("tube", &lens).is_err());
+    assert!(d.target().replace_mech("nope", &tube).is_err());
+    let stop = ids.iter().position(|x| x == "stop").unwrap();
+    assert!(d.target().replace_row(stop, &lens).is_err());
+
+    let mut hand = v.clone();
+    let b = hand["blocks"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|b| b["id"] == "L1")
+        .unwrap();
+    *b = json!({ "type": "import", "id": "L1", "source": {"user": {"path": cat_s, "item": "SL-254-50"}} });
+    hand["mechanics"][0]["source"] = json!({ "user": { "path": cat_s, "item": "TUBE-25-50" } });
+    let want = ComboDoc::of_json(&hand, &dir);
+    assert_eq!(d.project_now(), want.project_now());
+    let m = &d.truth_ref().mechanics[0];
+    assert_eq!((m.at(), m.holds.clone()), ("stop", vec!["L1".to_string()]));
+    // 差し替えた文書で系ができる（保持する L1 はユーザーカタログの品になった）
+    let f = tmp.join("p.json");
+    std::fs::write(&f, d.project_now().to_string()).unwrap();
+    let gd = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/glass");
+    let lay = lensbench_engine::Session::new()
+        .preview_layout(
+            &json!({ "file": f.display().to_string(), "glass_dirs": [gd.display().to_string()] }),
+            &json!({}),
+        )
+        .unwrap();
+    assert_eq!(lay["mechs"].as_array().map(Vec::len), Some(2), "{lay}");
+    std::fs::remove_dir_all(&tmp).ok();
+}

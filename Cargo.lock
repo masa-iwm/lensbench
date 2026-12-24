@@ -3216,6 +3216,7 @@ dependencies = [
  "lensbench-draw",
  "lensbench-formats",
  "lensbench-gui-base",
+ "lensbench-gui-model",
  "lensbench-project",
  "serde",
  "serde_json",

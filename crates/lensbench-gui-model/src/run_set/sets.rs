@@ -69,7 +69,48 @@ pub struct SetsRef<'a> {
     pub thermal: &'a ThermalSet,
 }
 
+/// 種類ごとの設定を、書き換えるために借りた物（元に戻す・やり直す設定を入れる）
+pub struct SetMuts<'a> {
+    pub opt: &'a mut OptSet,
+    pub swap: &'a mut SwapSet,
+    pub zoom: &'a mut ZoomSaved,
+    pub tol: &'a mut TolSet,
+    pub thermal: &'a mut ThermalSet,
+}
+
+impl SetMuts<'_> {
+    pub fn view(&self) -> SetsRef<'_> {
+        SetsRef {
+            opt: self.opt,
+            swap: self.swap,
+            zoom: self.zoom,
+            tol: self.tol,
+            thermal: self.thermal,
+        }
+    }
+
+    /// 全部の種類を s にする
+    pub fn put(self, s: Sets) {
+        *self.opt = s.opt;
+        *self.swap = s.swap;
+        *self.zoom = s.zoom;
+        *self.tol = s.tol;
+        *self.thermal = s.thermal;
+    }
+}
+
 impl SetsRef<'_> {
+    /// 写し
+    pub fn to_sets(&self) -> Sets {
+        Sets {
+            opt: self.opt.clone(),
+            swap: self.swap.clone(),
+            zoom: self.zoom.clone(),
+            tol: self.tol.clone(),
+            thermal: self.thermal.clone(),
+        }
+    }
+
     /// プロジェクトの `design` に残す分（種類の名前 → 設定）。既定のままの種類と、読めない字のある種類は入れない
     pub fn design(&self) -> Map<String, Value> {
         let opt = (self.opt.has_vars() || !self.opt.terms.is_empty())

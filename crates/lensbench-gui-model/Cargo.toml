@@ -17,6 +17,10 @@ doctest = false
 [lints]
 workspace = true
 
+[features]
+# 試験用の口（文書を直に書き換える・段を戻した正を確かめる）。このクレートと GUI の試験だけが使う
+testing = []
+
 [dependencies]
 lensbench-analysis = { path = "../lensbench-analysis" }
 lensbench-catalog = { path = "../lensbench-catalog" }
@@ -31,6 +35,8 @@ serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 web-time = "1"
 
 [dev-dependencies]
+# 試験用の口を付けた自分
+lensbench-gui-model = { path = ".", features = ["testing"] }
 # 範囲のピックアップの操作を、.zmx から読んだ系に当てて確かめる
 lensbench-formats = { path = "../lensbench-formats" }
 

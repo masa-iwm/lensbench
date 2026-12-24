@@ -71,7 +71,7 @@ impl Core {
             return;
         }
         // 直した名前は、名前を打った変更と同じ段に。打った変更が無ければ（開いた・戻した設定）段にしない
-        let typed = self.d.set_hist.changed(&self.d.p);
+        let typed = self.d.set_hist.changed(self.d.p.sets());
         let p = &mut self.d.p;
         let names: Vec<&mut String> = match k {
             RunKind::Zoom => p.zoom.vars.iter_mut().map(|v| &mut v.name).collect(),
@@ -85,7 +85,7 @@ impl Core {
             wanted.extend(n.trim().strip_suffix(".t").map(str::to_string));
         }
         if !typed {
-            self.d.set_hist.settle(&self.d.p);
+            self.d.set_hist.settle(self.d.p.sets());
         }
         let t = self.d.doc.truth();
         // 経路の要素の後の id の無い空気のうち、変数の名前（「要素の id_air」）のものに id を付ける

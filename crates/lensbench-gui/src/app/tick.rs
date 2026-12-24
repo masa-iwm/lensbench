@@ -114,7 +114,6 @@ impl App {
         if self.c.d.doc.refocus
             && self.c.d.loc.file.is_some()
             && self.c.d.loc.built_combo.same(&self.c.d.doc)
-            && self.c.d.layout_data.is_some()
             && !self.c.busy_short()
         {
             self.c.d.doc.refocus = false;
@@ -125,7 +124,7 @@ impl App {
         self.c
             .d
             .combo_hist
-            .track(&mut self.c.d.doc, (busy, wait, focus));
+            .track(&mut self.c.d.doc, (busy, wait, focus.map(|f| f.value())));
         self.c.track_sets(busy, focus);
         // 像面合わせまで終わった: 部品がフォーカスを持ったままでも、ここで区切る
         if std::mem::replace(&mut self.c.d.combo_hist.waited, wait) && !wait {

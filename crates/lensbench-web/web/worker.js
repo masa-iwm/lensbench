@@ -1,5 +1,5 @@
 // lensbench の計算を回す Web Worker。中は計算用の wasm（worker/。画面の wasm とは別）で、受け渡しはバイト列
-// （lensbench-gui の wire.rs）。最初のメッセージ（数）で何を受けるかを決める。
+// （lensbench-gui-run の wire.rs）。最初のメッセージ（数）で何を受けるかを決める。
 // URL に ?mt があれば、スレッドありの版（mt/）を読み、serve と同じ要求を受ける Worker（0）は
 // rayon のスレッドを作る（ページが cross-origin isolated のときだけ index.html が付ける）。
 // mt/ を読めないか、スレッドを作れなければ 1 スレッドの版に戻す

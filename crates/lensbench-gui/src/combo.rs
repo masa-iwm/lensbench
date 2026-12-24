@@ -38,6 +38,7 @@ pub(crate) mod mech;
 pub(crate) mod paths;
 mod raw;
 pub(crate) mod solved_gap;
+#[cfg(test)]
 mod win;
 use crate::rows_ui::{self, RowCx};
 pub(crate) use bs_fields::bs_ports;
@@ -45,9 +46,11 @@ use figure::figure;
 use lensbench_docedit::bar_edit::BarEdit;
 #[cfg(test)]
 use lensbench_draw::view2d::cube_of_prism;
-pub(crate) use win::Win;
+pub(crate) use lensbench_gui_model::combo_doc::Win;
 #[cfg(test)]
-pub(crate) use win::{lens_doc, test_doc, test_lens, TestWin};
+pub(crate) use lensbench_gui_model::combo_doc::{lens_doc, test_doc, test_lens};
+#[cfg(test)]
+pub(crate) use win::TestWin;
 
 pub(crate) use layout_answer::LayoutAnswer;
 pub(crate) use lensbench_draw::layout::LayoutData;

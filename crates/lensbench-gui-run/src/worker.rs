@@ -717,6 +717,8 @@ pub enum Hold {
     Nothing,
     /// 本体の計算だけ（下書きは届く）
     Main,
+    /// 下書きだけ（本体の計算は届く）
+    Draft,
     All,
 }
 
@@ -1067,7 +1069,8 @@ impl Worker {
         #[cfg(any(test, feature = "testing"))]
         {
             let h = *HOLD.lock().unwrap_or_else(|e| e.into_inner());
-            if h == Hold::All || h == Hold::Main && !self.draft {
+            let held = if self.draft { Hold::Draft } else { Hold::Main };
+            if h == Hold::All || h == held {
                 return None;
             }
         }

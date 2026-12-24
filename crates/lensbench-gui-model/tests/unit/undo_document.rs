@@ -1,12 +1,15 @@
 //! 元に戻すの段（文書の操作と見え方）の試験: 例題の全部で、要素・群・見え方を変えて 1 段ずつ積み、全部戻すと
-//! 開いたときの文書（正と見え方）に、全部やり直すと最後の文書に戻る（段ごとの正は [`Undo`] を当てるときに試験だけで
+//! 開いたときの文書（正と見え方）に、全部やり直すと最後の文書に戻る（段ごとの正は 段 を当てるときに試験だけで
 //! 比べる）
 
-use super::*;
-use crate::combo::Block;
-use crate::combo_doc::ComboDoc;
+use std::path::{Path, PathBuf};
+
 use lensbench_docedit::elem::prelude::*;
+use lensbench_docedit::elem::Block;
 use lensbench_docedit::elem_doc::ElemDoc;
+use lensbench_gui_model::combo_doc::ComboDoc;
+use lensbench_gui_model::undo::ComboHist;
+use serde_json::{json, Value};
 
 /// 例題とその系の変え方: 要素（先頭の 3 つまで）の置き方・向き・絞り、群の移動、ロック・今の状態・状態だけの値・
 /// マルチコンフィグのコメント
@@ -105,7 +108,7 @@ fn undo_steps_restore_each_document() {
         }
         changes.push(Box::new(|d| {
             view(d, |v| {
-                v.mc_comments.push(crate::combo::McComment {
+                v.mc_comments.push(lensbench_docedit::elem::McComment {
                     base: "note".into(),
                     ..Default::default()
                 })
@@ -125,7 +128,7 @@ fn undo_steps_restore_each_document() {
             }
         }
         let n = docs.len() - 1;
-        assert_eq!(h.hist.len(true), n, "{f}");
+        assert_eq!(h.local_len(true), n, "{f}");
         for k in (0..n).rev() {
             let (moved, err) = h.step(&mut d, true, 1);
             assert!(moved == 1 && err.is_none(), "{f} undo {k}: {err:?}");
@@ -145,7 +148,8 @@ fn undo_steps_restore_each_document() {
 #[ignore]
 fn undo_step_speed() {
     let airs = vec![5.0; 124];
-    let mut v = serde_json::to_value(crate::combo::lens_doc(2.5, 2.0, &airs)).unwrap();
+    let mut v =
+        serde_json::to_value(lensbench_gui_model::combo_doc::lens_doc(2.5, 2.0, &airs)).unwrap();
     // 空気に id（A0…）を付け、状態 C1〜C16 がそれぞれ 1 つの空気を変える
     let mut n = 0;
     for b in v["blocks"].as_array_mut().unwrap() {

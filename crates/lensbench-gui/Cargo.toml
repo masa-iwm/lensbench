@@ -133,6 +133,7 @@ tao = { version = "0.38", default-features = false, features = ["rwh_06"], optio
 winresource = "0.1"
 
 [dev-dependencies]
+lensbench-gui-model = { path = "../lensbench-gui-model", features = ["testing"] }
 lensbench-gui-run = { path = "../lensbench-gui-run", features = ["testing"] }
 # .zmx を組合せで開く試験が、読み込んだ系と比べる
 lensbench-formats = { path = "../lensbench-formats" }

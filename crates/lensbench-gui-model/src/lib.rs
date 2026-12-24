@@ -4,6 +4,7 @@
 //! 文書を知らない決まり（表のセルの型・数の刻み・訳を引く口）は lensbench-gui-base、文書の書き換えは
 //! lensbench-docedit、描きと入力は lensbench-gui。
 //!
+//! - 画面が持つ文書とその行の覚え（[`combo_doc`]）、元に戻す・やり直すの段（[`undo`]）
 //! - 上の帯のメニューとパレット（[`menu`]）、キーの一覧（[`keys`]）
 //! - メニューから開く物の一覧: 並びに足す物（[`add`]）・パネル（[`panel`]）・システムの設定の節（[`sections`]）・
 //!   図の表示面（[`plane`]）
@@ -20,6 +21,7 @@
 
 pub mod add;
 pub mod catalog;
+pub mod combo_doc;
 pub mod elem_fields;
 pub mod fields;
 pub mod global_ref;
@@ -46,3 +48,4 @@ pub mod show2;
 pub mod state_table;
 pub mod surf_fields;
 pub mod sys_fields;
+pub mod undo;

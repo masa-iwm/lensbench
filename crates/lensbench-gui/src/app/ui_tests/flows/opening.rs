@@ -153,3 +153,97 @@ fn flow_opening_that_fails_brings_the_layout_back() {
     }
     std::fs::remove_dir_all(&dir).ok();
 }
+
+/// 最後の要素を複製した後、図（下書き）の返事が系の読み込みより遅れても、像面は組み直した系の近軸の焦点へ動く
+/// （前の図の像面の番号で焦点を求めない）。元に戻すは 1 段
+#[test]
+fn flow_refocus_does_not_use_the_old_figure() {
+    let mut d = Drive::quiet("refocus late figure", open(P5));
+    let _release = Release;
+    let last = d.ids().last().unwrap().clone();
+    let mut docs = Vec::new();
+    for late in [false, true] {
+        d.press_row(&last);
+        if late {
+            hold(Hold::Draft);
+        }
+        d.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::D);
+        if late {
+            d.step_until("the load starts", |a| a.c.busy_core());
+            d.step_until("the system is loaded", |a| {
+                !a.c.busy_core() && !a.c.busy_short()
+            });
+            d.h.run_steps(5);
+            hold(Hold::Nothing);
+        }
+        d.settle();
+        docs.push(d.app().c.d.doc.truth_ref().clone());
+        assert_eq!(d.app().c.undo_list(true).len(), 1, "{late}");
+        d.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
+        d.settle();
+    }
+    assert!(docs[0] == docs[1], "{:?}", docs[1].blocks.last());
+}
+
+/// メニューの「像面を近軸の焦点へ」を、要素を外した・差し込んだ後の系を待つ間と、図だけが遅れている間に押しても、
+/// 全部届いてから押したのと同じ所へ動く
+#[test]
+fn flow_focus_from_the_menu_does_not_use_the_old_figure() {
+    use crate::combo::{Block, ElemKind, FigAct};
+    use lensbench_docedit::fig_edit::FigEdit;
+    let edits: [fn() -> FigEdit; 2] = [
+        || FigEdit::Remove(0),
+        || FigEdit::Insert {
+            at: 1,
+            pick: Box::new(Block::new(ElemKind::Plate)),
+            air: 1.0,
+            split: true,
+            lock: false,
+        },
+    ];
+    let mut d = Drive::quiet("focus menu late figure", open(P5));
+    let _release = Release;
+    for (k, edit) in edits.iter().enumerate() {
+        let mut docs = Vec::new();
+        for when in ["settled", "loading", "late figure"] {
+            if when != "settled" {
+                hold(Hold::Draft);
+            }
+            d.h.state_mut().c.apply_fig(FigAct::Edit(edit()));
+            match when {
+                "settled" => d.settle(),
+                "loading" => d.step_until("the load starts", |a| a.c.busy_core()),
+                _ => {
+                    d.step_until("the load starts", |a| a.c.busy_core());
+                    d.step_until("the system is loaded", |a| {
+                        !a.c.busy_core() && !a.c.busy_short()
+                    });
+                    d.h.run_steps(5);
+                }
+            }
+            d.h.state_mut().c.msgs.push(Msg::FocusImage);
+            d.h.run_steps(3);
+            if when != "settled" {
+                d.step_until("the focus is found", |a| {
+                    !a.c.busy_core() && !a.c.busy_short() && !a.c.d.doc.refocus
+                });
+                d.h.run_steps(5);
+                hold(Hold::Nothing);
+            }
+            d.settle();
+            docs.push(d.app().c.d.doc.truth_ref().clone());
+            for _ in 0..d.app().c.undo_list(true).len() {
+                d.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
+                d.settle();
+            }
+        }
+        for (n, x) in docs.iter().enumerate() {
+            assert!(
+                *x == docs[0],
+                "{k} {n}: {:?} {:?}",
+                x.blocks.last(),
+                docs[0].blocks.last()
+            );
+        }
+    }
+}

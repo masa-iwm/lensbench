@@ -16,9 +16,10 @@ mod catsave;
 mod chrome;
 mod coat_defs;
 mod combo;
-mod combo_doc;
 /// 組合せの取り込み・分け方・組み直し・群（画面に依らない所は lensbench-docedit）
 use lensbench_docedit::group_edit;
+/// 画面が持つ文書（画面に依らない）
+use lensbench_gui_model::combo_doc;
 /// 計算の回し方と、Web 版の置き場（画面に依らない）
 #[cfg(target_arch = "wasm32")]
 use lensbench_gui_run::{remote_plan, web_remote, web_store};
@@ -83,7 +84,6 @@ mod tol_panel;
 mod tour;
 mod view3d;
 mod view3d_gl;
-mod view_cache;
 #[cfg(target_arch = "wasm32")]
 mod web_bg;
 #[cfg(target_arch = "wasm32")]
