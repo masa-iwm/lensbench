@@ -83,6 +83,7 @@ pub(super) fn figure(
         };
         view.axes.clear();
         view.mids.clear();
+        view.reach.clear();
         // 機構部品も選べる（組合せの図だけ。2D と同じく欄の品番と選択を分け合う）
         let mech_sel = combo
             .is_some()
@@ -136,6 +137,7 @@ pub(super) fn figure(
     let (sc, elems) = scene(&painter, names, inner, xf, lead_semi, dv, d, view, weak);
     view.axes = sc.axes.iter().map(|&u| de::vec(u)).collect();
     view.mids = sc.mids.iter().map(|m| m.map(de::pos)).collect();
+    view.reach = sc.reach.clone();
     // ドラッグの始まりは、数 px 動いて始まった所でなく押した所の物（薄い玉をつかみ損ねない）
     let at = (resp.drag_started())
         .then(|| ui.input(|i| i.pointer.press_origin()))

@@ -36,7 +36,7 @@ pub struct Extra {
     /// レンズカタログのフォルダ（置き場のパス）
     pub lens_dirs: Vec<String>,
     /// 前もって作ったカタログの一覧（ページからの相対の URL、`.json` か `.json.gz`）。既定のフォルダの並び（見本の
-    /// LB・LBP と lens_dirs、ガラスは見本と glass_dirs）の一覧は、画面が Web Worker の起動を待たずにこれを取って出す。
+    /// 玉・機構部品・カメラ・光源と lens_dirs、ガラスは見本と glass_dirs）の一覧は、画面が Web Worker の起動を待たずにこれを取って出す。
     /// 計算の Web Worker も起動のときに読み、後ろにフォルダを足した並びなら、その分だけを読んで足す
     /// （`lensbench_engine::set_prepared_lens_list`）。ビルドのときに `lensbench catalog-search --json` で作り、
     /// `lensbench_engine::split_rows` で行を分けておく（分けていないと画面は使わず、Web Worker が答える）
@@ -244,10 +244,10 @@ mod web {
     fn default_dirs(extra: &super::Extra, prepare: bool) -> (Vec<String>, Vec<String>) {
         let mut glass_dirs = vec!["/lensbench/tests/glass".to_string()];
         glass_dirs.extend(extra.glass_dirs.iter().cloned());
-        let mut lens_dirs = vec![
-            "/lensbench/examples/lenses/LB".to_string(),
-            "/lensbench/examples/lenses/LBP".to_string(),
-        ];
+        // 見本の玉・機構部品・カメラと光源（.json のカタログは渡したフォルダの直下だけを読むので 1 つずつ）
+        let mut lens_dirs: Vec<String> = ["LB", "LBP", "LBD", "LBS"]
+            .map(|d| format!("/lensbench/examples/lenses/{d}"))
+            .into();
         lens_dirs.extend(extra.lens_dirs.iter().cloned());
         if let Some(f) = extra.lens_index.filter(|_| prepare) {
             let pb = |v: &[String]| v.iter().map(std::path::PathBuf::from).collect();

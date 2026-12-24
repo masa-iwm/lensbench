@@ -85,8 +85,15 @@ impl Cell {
     pub fn value(x: f64) -> Cell {
         Cell::num(crate::table_io::full(x)).shown(lensbench_core::text::fmt_num(x))
     }
+    /// 真偽。中身の文字（書く・写す）は true・false、見せる文字は「はい」「いいえ」
     pub fn boolean(b: bool) -> Cell {
-        Cell::of(if b { "true" } else { "false" }, Kind::Bool)
+        let [(yes, yes_shown), (no, no_shown)] = Cell::bool_items();
+        let (text, shown) = if b { (yes, yes_shown) } else { (no, no_shown) };
+        Cell::of(text, Kind::Bool).shown(shown)
+    }
+    /// 真偽の欄の候補（中身の文字と見せる文字）
+    pub fn bool_items() -> [(&'static str, &'static str); 2] {
+        [("true", tr("yes")), ("false", tr("no"))]
     }
     /// 何も無いセル（その行に無い列）
     pub fn empty() -> Cell {

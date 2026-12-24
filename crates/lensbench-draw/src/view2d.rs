@@ -430,6 +430,8 @@ pub struct Scene {
     /// 要素ごとの画面の上の光軸の向き・真ん中
     pub axes: Vec<V2>,
     pub mids: Vec<Option<V2>>,
+    /// 要素ごとの、真ん中から前の要素と次の要素へ向かう向きに測った端までの長さ [px]（隣が無ければ光軸に沿って）
+    pub reach: Vec<[f32; 2]>,
 }
 
 impl Scene {
@@ -438,15 +440,17 @@ impl Scene {
         Spots {
             mids: &self.mids,
             axes: &self.axes,
+            reach: &self.reach,
         }
     }
 }
 
-/// 要素ごとの画面の上の真ん中と光軸の向き。カタログの行を図に落とす所と、その印を決める
+/// 要素ごとの画面の上の真ん中・光軸の向き・端までの長さ。カタログの行を図に落とす所と、その印を決める
 #[derive(Debug, Clone, Copy)]
 pub struct Spots<'a> {
     pub mids: &'a [Option<V2>],
     pub axes: &'a [V2],
+    pub reach: &'a [[f32; 2]],
 }
 
 impl Spots<'_> {
@@ -474,13 +478,23 @@ impl Spots<'_> {
             .min(n)
     }
 
-    /// 番号 at に差し込む印の線の両端（前後の要素の真ん中の間で、光軸に垂直。要素が無ければ点 center）
+    /// 要素 k の真ん中と、前（side = 0）か次（side = 1）の側の端までの長さ
+    fn end(&self, k: usize, side: usize) -> Option<(V2, f32)> {
+        let r = self.reach.get(k).map_or(0.0, |r| r[side]);
+        self.mid(k).map(|m| (m, r))
+    }
+
+    /// 番号 at に差し込む印の線の両端（光軸に垂直。前後の要素の真ん中を結ぶ線の上で、端と端の間。並びの端なら要素の外。
+    /// 要素が無ければ点 center）
     pub fn insert_mark(&self, at: usize, center: V2) -> [V2; 2] {
         let before = at.checked_sub(1);
-        let p = match (before.and_then(|k| self.mid(k)), self.mid(at)) {
-            (Some(a), Some(b)) => a + (b - a) / 2.0,
-            (Some(a), None) => a + self.axis(at - 1) * 24.0,
-            (None, Some(b)) => b - self.axis(at) * 24.0,
+        let p = match (before.and_then(|k| self.end(k, 1)), self.end(at, 0)) {
+            (Some((a, ra)), Some((b, rb))) => {
+                let d = (b - a).length();
+                a + (b - a).normalized() * ((d + ra - rb) / 2.0).clamp(0.0, d)
+            }
+            (Some((a, r)), None) => a + self.axis(at - 1) * (r + 24.0),
+            (None, Some((b, r))) => b - self.axis(at) * (r + 24.0),
             (None, None) => center,
         };
         let u = self.axis(at.min(self.axes.len().saturating_sub(1)));
@@ -588,7 +602,7 @@ pub fn scene(
                 || matches!((square(h), square(sd)), (Some(a), Some(b)) if same_outline(&a, &b))
         })
     };
-    let bodies = l
+    let bodies: Vec<Body> = l
         .solids
         .iter()
         .filter_map(|sd| {
@@ -734,6 +748,22 @@ pub fn scene(
             sel,
         });
     }
+    // 玉・キューブの形の端まで。折り曲げる要素の光軸は入ってくる向きなので、隣の要素のある向きに測る
+    let mut reach = vec![[0.0_f32; 2]; elems.len()];
+    let shapes = (bodies.iter().filter_map(|b| Some((b.k?, &b.poly))))
+        .chain(cubes.iter().map(|c| (c.k, &c.sq)));
+    for (k, poly) in shapes {
+        let Some(m) = mids[k] else { continue };
+        let u = axes.get(k).copied().unwrap_or(V2::X);
+        let to = |i: Option<usize>, or: V2| {
+            let next = i.and_then(|i| mids.get(i).copied().flatten());
+            next.map_or(or, |p| (p - m).normalized())
+        };
+        let dirs = [to(k.checked_sub(1), u * -1.0), to(Some(k + 1), u)];
+        for (r, u) in reach[k].iter_mut().zip(dirs) {
+            *r = poly.iter().map(|&q| (q - m).dot(u)).fold(*r, f32::max);
+        }
+    }
     let dim_y = inner.bottom() + 26.0;
     // 縦の寸法線を光軸からどれだけ離すか（要素の半径の最大 + 余白）
     let vr = (elems.iter().map(|e| e.semi).fold(doc.lead_semi, f64::max) * s) as f32 + 24.0;
@@ -834,6 +864,7 @@ pub fn scene(
         sel: doc.sel.iter().chain(doc.also).copied().collect(),
         axes,
         mids,
+        reach,
     }
 }
 

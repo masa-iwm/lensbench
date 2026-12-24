@@ -359,6 +359,11 @@ fn two_lenses_without_a_toolkit() {
     // 名前は玉の上（光軸から離れる向き）、光軸の向きは +z
     assert!(sc.marks[0].label.bottom() < sc.marks[0].pos.y);
     assert_eq!(sc.axes, vec![V2::X, V2::X]);
+    // カタログの行を差し込む印は、2 枚の間と、最後の玉の後ろの面より先
+    let x = |z: f64| xf.to([z, 0.0]).x;
+    let ends = |at: usize| sc.spots().insert_mark(at, V2::ZERO).map(|p| p.x);
+    assert!((ends(1)[0] - x(6.0)).abs() < 0.01, "{:?}", ends(1));
+    assert!((ends(2)[0] - x(12.0) - 24.0).abs() < 0.01, "{:?}", ends(2));
     // 高さで縮尺が決まる図でも、名前は玉に重ならない（図の中へ寄せた後も）
     let low = rect(0.0, 0.0, 4000.0, 300.0);
     let f2 = fit(&l, low, false, 0.0).unwrap();
@@ -662,6 +667,66 @@ fn the_figure_goes_under_the_legend() {
     }
 }
 
+/// 折り曲げた後ろの玉との間に差し込む印も、2 つの真ん中を結ぶ線の上で、端と端の間に出る（BS の光軸は入ってくる向き）
+#[test]
+fn the_insert_mark_stays_on_a_folded_path() {
+    let solid = |x: [f64; 2], y: [f64; 2], surfaces| Solid {
+        mirror: false,
+        surfaces,
+        pts: vec![[x[0], y[0]], [x[1], y[0]], [x[1], y[1]], [x[0], y[1]]],
+    };
+    // 右へ入って、キューブの中心で下へ曲がり、下の玉へ
+    let solids = [
+        solid([-5.0, 5.0], [-5.0, 5.0], [1, 1]),
+        solid([-5.0, 5.0], [-24.0, -20.0], [2, 3]),
+    ];
+    let vertices = [[-20.0, 0.0], [-5.0, 0.0], [0.0, -20.0], [0.0, -24.0]].map(Some);
+    let down = Some(([0.0, -1.0, 0.0], 1.0));
+    let axes = [AXES[0], down, down, down];
+    let l = Layout2 {
+        solids: &solids,
+        plates: &[],
+        mechs: &[],
+        rays: &[],
+        vertices: &vertices,
+        axes: &axes,
+        stop: None,
+        stop_semi: None,
+    };
+    let elem = |kind, span| Elem {
+        kind,
+        span: Some(span),
+        label: String::new(),
+        semi: 5.0,
+        ap_extent: 0.0,
+        bs_size: 10.0,
+        cube: false,
+        ap: Vec::new(),
+    };
+    let elems = [elem(Kind::Splitter, [1, 1]), elem(Kind::Other, [2, 3])];
+    let doc = Doc2 {
+        elems: &elems,
+        gaps: &[],
+        gap_text: &|_| String::new(),
+        lead_semi: 1.0,
+        lead_stop: false,
+        lead_sel: false,
+        sel: None,
+        also: &[],
+        dim: None,
+        hl_surf: None,
+    };
+    let r = rect(0.0, 0.0, 400.0, 300.0);
+    let f = fit(&l, r, false, 0.0).unwrap();
+    let xf = f.xform(V2::ZERO, 0.0);
+    let mut measure = |t: &str, _: Font| v2(6.0 * t.len() as f32, 11.0);
+    let sc = scene(&l, &doc, xf, r, f.inner, &mut measure);
+    assert_eq!(sc.axes[0], V2::X);
+    let [a, b] = sc.spots().insert_mark(1, V2::ZERO);
+    let (mid, want) = (a + (b - a) / 2.0, xf.to([0.0, -12.5]));
+    assert!((mid - want).length() < 0.01, "{mid:?} {want:?}");
+}
+
 /// カタログの行を落とす番号は、一番近い要素の真ん中より光軸の先なら後ろ、手前なら前（折り曲げた所は光軸の向きで）
 #[test]
 fn a_dropped_part_goes_before_or_after_the_nearest_element() {
@@ -671,6 +736,7 @@ fn a_dropped_part_goes_before_or_after_the_nearest_element() {
     let s = Spots {
         mids: &mids,
         axes: &axes,
+        reach: &[[0.0; 2], [20.0, 30.0], [30.0, 40.0]],
     };
     assert_eq!(s.nearest(v2(90.0, 0.0)), Some((1, v2(100.0, 50.0))));
     for (q, at) in [
@@ -681,19 +747,20 @@ fn a_dropped_part_goes_before_or_after_the_nearest_element() {
     ] {
         assert_eq!(s.insert_at(q, 3), at, "{q:?}");
     }
-    // 印は前後の真ん中の間で、差し込む所の光軸に垂直。最後は最後の要素の先
+    // 印は前後の端の間で、差し込む所の光軸に垂直。並びの端は要素の外（厚い玉の中に出さない）
     assert_eq!(
         s.insert_mark(2, V2::ZERO),
         [v2(110.0, 75.0), v2(190.0, 75.0)]
     );
     assert_eq!(
         s.insert_mark(3, V2::ZERO),
-        [v2(160.0, 124.0), v2(240.0, 124.0)]
+        [v2(160.0, 164.0), v2(240.0, 164.0)]
     );
     // 要素の無い図は並びの最後
     let none = Spots {
         mids: &[],
         axes: &[],
+        reach: &[],
     };
     assert_eq!(none.insert_at(v2(1.0, 1.0), 0), 0);
     assert_eq!(none.insert_mark(0, v2(50.0, 60.0))[0].x, 50.0);

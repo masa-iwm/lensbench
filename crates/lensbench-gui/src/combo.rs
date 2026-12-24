@@ -92,6 +92,8 @@ pub(crate) struct View {
     axes: Vec<Vec2>,
     /// 要素ごとの画面の上の真ん中（カタログから落としたときの差し込み位置を決める）
     mids: Vec<Option<Pos2>>,
+    /// 要素ごとの、真ん中から前と次の側の端までの長さ
+    reach: Vec<[f32; 2]>,
     /// 面の表で見る要素（図の要素をダブルクリックした）
     open: Option<usize>,
     /// 要素の欄で押した機構部品（呼ぶ側が選ぶ）
@@ -195,6 +197,7 @@ impl View {
         f(Spots {
             mids: &mids,
             axes: &axes,
+            reach: &self.reach,
         })
     }
 
