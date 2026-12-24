@@ -565,6 +565,8 @@ fn flow_the_drop_line_is_below_the_whole_lens() {
         )
     };
     let (a, b) = (cell(&mut d, spans[0]), cell(&mut d, spans[1]));
+    let img = d.app().c.d.sys.ld_rows.len() - 1;
+    let img = cell(&mut d, img).center();
     let press = |pressed, pos| egui::Event::PointerButton {
         pos,
         button: egui::PointerButton::Primary,
@@ -575,18 +577,31 @@ fn flow_the_drop_line_is_below_the_whole_lens() {
     d.h.run_steps(1);
     d.h.event(press(true, from));
     d.h.run_steps(1);
-    for k in 1..=8 {
-        d.h.hover_at(from + (a.center() - from) * (k as f32 / 8.0));
-        d.h.run_steps(1);
+    // 像面の行の上でも、線は最後の玉の下（図の像面と同じく、並びの最後に入る）
+    let mut at = from;
+    for to in [a.center(), img] {
+        for k in 1..=8 {
+            d.h.hover_at(at + (to - at) * (k as f32 / 8.0));
+            d.h.run_steps(1);
+        }
+        at = to;
+        let lines: Vec<f32> = (d.h.output().shapes.iter())
+            .filter_map(|s| match &s.shape {
+                egui::Shape::LineSegment { points, stroke } if stroke.width == 2.5 => {
+                    Some(points[0].y)
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(lines.len(), 1, "{to:?}: {lines:?}");
+        assert!(
+            (lines[0] - b.bottom()).abs() < 4.0,
+            "{lines:?} {to:?} {b:?}"
+        );
     }
-    let lines: Vec<f32> = (d.h.output().shapes.iter())
-        .filter_map(|s| match &s.shape {
-            egui::Shape::LineSegment { points, stroke } if stroke.width == 2.5 => Some(points[0].y),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(lines.len(), 1, "{lines:?}");
-    assert!((lines[0] - b.bottom()).abs() < 4.0, "{lines:?} {a:?} {b:?}");
+    d.h.event(press(false, img));
+    d.settle();
+    assert_eq!(d.ids(), ["stop", "L1", "BCX-50"]);
 }
 
 /// 並びの最後の要素の複製・カタログからの追加は、続く像面合わせまで元に戻す 1 段（Ctrl+Z 1 回で前の文書、Ctrl+Y で戻る）

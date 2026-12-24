@@ -620,8 +620,8 @@ pub(super) fn row_end(
         }
     }
     let mut over = false;
-    // カタログの行を落とす: 行の下の線に差し込む（たたんだブロックの行はブロックの後、像面には落とせない）
-    if j + 1 < c.rows.len()
+    // カタログの行を落とす: 行の下の線に差し込む（たたんだブロックの行はブロックの後、像面の行は図と同じく並びの最後）
+    if c.rows.len() > 1
         && egui::DragAndDrop::payload::<crate::combo::DropPart>(&rr.ctx)
             .is_some_and(|p| p.0.kind != lensbench_gui_model::catalog::RowKind::Mech)
         && rr
@@ -634,7 +634,7 @@ pub(super) fn row_end(
             let p = egui::DragAndDrop::take_payload::<crate::combo::DropPart>(&rr.ctx);
             if let Some((pick, air, lock)) = p.and_then(|p| p.block()) {
                 out.acts.push(Act::DropPick {
-                    after: j,
+                    after: j.min(c.rows.len() - 2),
                     pick: Box::new(pick),
                     air,
                     lock,

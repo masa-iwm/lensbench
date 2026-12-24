@@ -504,7 +504,13 @@ impl Spots<'_> {
             (None, Some((b, r))) => b - self.axis(at) * (r + 24.0),
             (None, None) => center,
         };
-        let u = self.axis(at.min(self.axes.len().saturating_sub(1)));
+        let u = match (self.image, self.mids.last()) {
+            // BS・ミラーの光軸は入ってくる向きなので、最後は像面への向きに測る
+            (Some(p), Some(&Some(m))) if at >= self.mids.len() && (p - m).length() > 1.0 => {
+                (p - m).normalized()
+            }
+            _ => self.axis(at.min(self.axes.len().saturating_sub(1))),
+        };
         let n = v2(u.y, -u.x) * 40.0;
         [p - n, p + n]
     }

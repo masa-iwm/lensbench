@@ -725,6 +725,17 @@ fn the_insert_mark_stays_on_a_folded_path() {
     let [a, b] = sc.spots().insert_mark(1, V2::ZERO);
     let (mid, want) = (a + (b - a) / 2.0, xf.to([0.0, -12.5]));
     assert!((mid - want).length() < 0.01, "{mid:?} {want:?}");
+    // 最後の印は像面への向きに垂直（BS の光軸は入ってくる向きなので、それで引くと斜めか光線に平行になる）
+    let s = Spots {
+        mids: &[Some(v2(0.0, 0.0))],
+        axes: &[V2::X],
+        reach: &[[5.0; 2]],
+        image: Some(v2(0.0, 100.0)),
+    };
+    assert_eq!(
+        s.insert_mark(1, V2::ZERO),
+        [v2(-40.0, 100.0), v2(40.0, 100.0)]
+    );
 }
 
 /// カタログの行を落とす番号は、一番近い要素の真ん中より光軸の先なら後ろ、手前なら前（折り曲げた所は光軸の向きで）

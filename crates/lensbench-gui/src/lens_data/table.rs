@@ -502,11 +502,12 @@ fn table(
                     });
                 });
             if let Some((i, r)) = over {
-                // 1 つの要素の面の間には入らないので、線は要素の最後の面の下に（見えていなければ表の下の端）
-                let k = visible_key(&v.lines, c.blocks, insert_line(c.spans, v.keys[i]));
+                // 1 つの要素の面の間には入らないので、線は要素の最後の面の下に（下に隠れていれば表の下の端）
+                let after = v.keys[i].min(c.rows.len() - 2);
+                let k = visible_key(&v.lines, c.blocks, insert_line(c.spans, after));
                 let k = k.and_then(|k| v.keys.iter().position(|&x| x == k));
-                let below = k.map_or(0, |k| k.saturating_sub(i));
-                let y = r.bottom() + below as f32 * (ROW_H + ui.spacing().item_spacing.y);
+                let rows = k.map_or(0.0, |k| k as f32 - i as f32);
+                let y = r.bottom() + rows * (ROW_H + ui.spacing().item_spacing.y);
                 let color = ui.visuals().selection.stroke.color;
                 ui.painter().hline(
                     r.x_range(),
