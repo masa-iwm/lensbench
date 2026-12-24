@@ -99,9 +99,16 @@ fn operations_carry_the_view() {
 /// 保存先のフォルダの中のファイルは相対パスで（控えの文書も）。パネルの設定は項目ごとに足し、ボードは `gui.board`
 #[test]
 fn the_file_has_relative_paths_settings_and_the_board() {
+    // Windows ではドライブの無いパスは絶対パスでないので、OS で絶対になる根を使う
+    let root = if cfg!(windows) { "C:" } else { "" };
+    let (w, inside, outside) = (
+        format!("{root}/w"),
+        format!("{root}/w/a/c.csv"),
+        format!("{root}/x/c.csv"),
+    );
     let doc = json!({
         "wavelengths": [{"um": 0.55}], "aperture": {"type": "epd", "value": 2},
-        "coating_tables": ["/w/a/c.csv", "/x/c.csv"],
+        "coating_tables": [inside, outside],
         "blocks": [{"type": "stop", "id": "S", "semi": 2}, {"type": "air", "t": 5}],
     });
     let d = Doc::of_file(&doc).unwrap();
@@ -112,15 +119,12 @@ fn the_file_has_relative_paths_settings_and_the_board() {
     });
     let design = json!({"optimize": {"n": 3}});
     let at = |dir| doc_save::content(&d, &design, board.clone(), dir);
-    let v = at(Some(Path::new("/w")));
-    assert_eq!(v["coating_tables"], json!(["a/c.csv", "/x/c.csv"]));
+    let v = at(Some(Path::new(&w)));
+    assert_eq!(v["coating_tables"], json!(["a/c.csv", outside]));
     let kept = v.pointer("/gui/board/keeps/0/project/coating_tables");
-    assert_eq!(kept, Some(&json!(["a/c.csv", "/x/c.csv"])), "{v}");
+    assert_eq!(kept, Some(&json!(["a/c.csv", outside])), "{v}");
     assert_eq!(v["design"], design);
-    assert_eq!(
-        at(None)["coating_tables"],
-        json!(["/w/a/c.csv", "/x/c.csv"])
-    );
+    assert_eq!(at(None)["coating_tables"], json!([inside, outside]));
     let plain = doc_save::content(&d, &Value::Null, Board::default(), None);
     assert!(plain.get("design").is_none() && plain.get("gui").is_none());
 }
