@@ -100,8 +100,8 @@ fn curve_division_with_non_finite_distance_ends() {
     assert!(n <= 1 << 12, "{n}");
 }
 
-/// 三角形の数と、写した STEP の立体・面のモデルの数
-fn tris_and_models(text: &str) -> (usize, usize, usize) {
+/// 三角形と、書き出す STEP に写した実体
+fn tris_and_copy(text: &str) -> (Vec<[[f64; 3]; 3]>, Vec<String>) {
     struct V(Vec<String>);
     impl lensbench_export::step_embed::Sink for V {
         fn next_id(&self) -> usize {
@@ -129,9 +129,15 @@ fn tris_and_models(text: &str) -> (usize, usize, usize) {
         )
         .expect("写せる");
     }
-    let count = |ty: &str| v.0.iter().filter(|b| b.starts_with(ty)).count();
+    (d.tris, v.0)
+}
+
+/// 三角形の数と、写した STEP の立体・面のモデルの数
+fn tris_and_models(text: &str) -> (usize, usize, usize) {
+    let (tris, copy) = tris_and_copy(text);
+    let count = |ty: &str| copy.iter().filter(|b| b.starts_with(ty)).count();
     (
-        d.tris.len(),
+        tris.len(),
         count("MANIFOLD_SOLID_BREP"),
         count("SHELL_BASED_SURFACE_MODEL"),
     )
@@ -182,4 +188,72 @@ fn writer_quirks_do_not_drop_the_shape() {
         ),
     ]);
     assert_eq!(tris_and_models(&t), (n, 1, 1));
+}
+
+/// 円錐の半頂角は、角度の単位が度の STEP でも rad の STEP と同じ形・同じ写しになる（書き出す STEP の単位は rad）
+#[test]
+fn cone_angle_follows_the_angle_unit() {
+    // 管の外の面を、z = 0 で半径 2.5、z = 3.5 で半径 6 の円錐（半頂角 45°）にする
+    let cone = |angle: &str, unit: &str| {
+        let mut t = TUBE_BALL.to_string();
+        for (a, b) in [
+            ("#11=CIRCLE('',#14,2.5)", "#11=CIRCLE('',#14,6.)".to_string()),
+            (
+                "#22=CARTESIAN_POINT('',(2.5,0.,3.5))",
+                "#22=CARTESIAN_POINT('',(6.,0.,3.5))".into(),
+            ),
+            (
+                "(#152,#155),#140,.F.)",
+                format!(
+                    "(#152,#155),#910,.F.);\n#910=CONICAL_SURFACE('',#4,2.5,{angle});\n\
+#911=(NAMED_UNIT(*)PLANE_ANGLE_UNIT()SI_UNIT($,.RADIAN.));\n\
+#912=PLANE_ANGLE_MEASURE_WITH_UNIT(PLANE_ANGLE_MEASURE(0.0174532925199433),#911);\n\
+#913=(CONVERSION_BASED_UNIT('DEGREE',#912)NAMED_UNIT(*)PLANE_ANGLE_UNIT());\n\
+#914=(GEOMETRIC_REPRESENTATION_CONTEXT(3)GLOBAL_UNIT_ASSIGNED_CONTEXT(({unit}))REPRESENTATION_CONTEXT('',''))"
+                ),
+            ),
+        ] {
+            assert!(t.contains(a), "{a}");
+            t = t.replace(a, &b);
+        }
+        tris_and_copy(&t)
+    };
+    let (rad, copy) = cone("0.785398163397448", "#911");
+    let (deg, copy_deg) = cone("45.", "#913");
+    // 円錐の面の三角形（法線が管の軸 z から 45° 傾く）が出ている
+    let slanted = |t: &[[[f64; 3]; 3]]| {
+        (t.iter())
+            .filter(|[a, b, c]| {
+                let d = |p: &[f64; 3]| [p[0] - a[0], p[1] - a[1], p[2] - a[2]];
+                let (u, v) = (d(b), d(c));
+                let n = [
+                    u[1] * v[2] - u[2] * v[1],
+                    u[2] * v[0] - u[0] * v[2],
+                    u[0] * v[1] - u[1] * v[0],
+                ];
+                let cos = n[2].abs() / (n[0].hypot(n[1])).hypot(n[2]);
+                (cos - std::f64::consts::FRAC_1_SQRT_2).abs() < 0.02
+            })
+            .count()
+    };
+    assert!(slanted(&rad) > 10, "{}", slanted(&rad));
+    assert_eq!(slanted(&deg), slanted(&rad));
+    assert_eq!(deg.len(), rad.len());
+    for (a, b) in deg.iter().flatten().zip(rad.iter().flatten()) {
+        assert!((0..3).all(|i| (a[i] - b[i]).abs() < 1e-6), "{a:?} {b:?}");
+    }
+    let angle = |copy: &[String]| -> f64 {
+        let c = (copy.iter())
+            .find(|b| b.starts_with("CONICAL_SURFACE"))
+            .unwrap();
+        c.trim_end_matches(')')
+            .rsplit(',')
+            .next()
+            .unwrap()
+            .parse()
+            .unwrap()
+    };
+    for c in [&copy, &copy_deg] {
+        assert!((angle(c) - std::f64::consts::FRAC_PI_4).abs() < 1e-12);
+    }
 }

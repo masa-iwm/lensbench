@@ -7,6 +7,7 @@
 //! - 括弧の入れ子は再帰でなく明示のスタックで読み、[`MAX_DEPTH`] より深い所は値を読まずに飛ばす（深い入れ子で
 //!   スタックがあふれない）
 //! - 実体の名前と列挙（`.T.`）は大文字にして比べる
+//! - 角度（円錐の半頂角）は読むときに rad に直して持つ（文字も値も。角度の単位が度の STEP がある）。長さは元の単位のまま
 use std::collections::{HashMap, HashSet};
 
 /// STEP の 1 つの値
@@ -51,7 +52,7 @@ pub type Part = (String, Vec<Arg>);
 /// 1 つの実体
 #[derive(Debug, Clone, PartialEq)]
 pub struct Entity {
-    /// `=` の後ろ・`;` の前の文字（前後の空白と改行を除き、ほかは元のまま。書き出しへの写しに使う）
+    /// `=` の後ろ・`;` の前の文字（前後の空白と改行を除き、円錐の半頂角を rad に直し、ほかは元のまま。書き出しへの写しに使う）
     pub body: String,
     /// 読んだ部分
     pub parts: Vec<Part>,
@@ -108,6 +109,12 @@ impl StepFile {
                 ents.insert(id, Entity { body: text, parts });
             }
             i = end + 1;
+        }
+        let rad = unit_rad(&ents);
+        if rad != 1.0 {
+            for e in ents.values_mut() {
+                cone_to_rad(e, rad);
+            }
         }
         Ok(StepFile { ents, unit_mm })
     }
@@ -306,6 +313,68 @@ fn unit_mm(text: &str) -> f64 {
         1000.0
     } else {
         1.0
+    }
+}
+
+/// 角度の単位（rad へ）。形の文脈（`GLOBAL_UNIT_ASSIGNED_CONTEXT`）が使う `PLANE_ANGLE_UNIT` が変換の単位（度など）なら
+/// その倍率、SI か書いて無ければ 1（ファイルに定義だけがあって使っていない度は見ない）
+fn unit_rad(ents: &HashMap<u64, Entity>) -> f64 {
+    let part = |id: u64, name: &str| -> Option<&[Arg]> {
+        let (_, a) = ents.get(&id)?.parts.iter().find(|(n, _)| n == name)?;
+        Some(a)
+    };
+    let mut ctx: Vec<u64> = (ents.iter())
+        .filter(|(_, e)| (e.parts.iter()).any(|(n, _)| n == "GLOBAL_UNIT_ASSIGNED_CONTEXT"))
+        .map(|(id, _)| *id)
+        .collect();
+    ctx.sort_unstable();
+    let unit = ctx.into_iter().find_map(|c| {
+        let units = part(c, "GLOBAL_UNIT_ASSIGNED_CONTEXT")?.first()?.list()?;
+        (units.iter().filter_map(Arg::r)).find(|u| part(*u, "PLANE_ANGLE_UNIT").is_some())
+    });
+    // CONVERSION_BASED_UNIT('DEGREE',#n)、#n=PLANE_ANGLE_MEASURE_WITH_UNIT(PLANE_ANGLE_MEASURE(0.01745…),#rad)
+    unit.and_then(|u| part(u, "CONVERSION_BASED_UNIT")?.get(1)?.r())
+        .and_then(|m| {
+            let (_, v) = (ents.get(&m)?.body).split_once("PLANE_ANGLE_MEASURE(")?;
+            v.split_once(')')?.0.trim().parse::<f64>().ok()
+        })
+        .filter(|k| k.is_finite() && *k > 0.0)
+        .unwrap_or(1.0)
+}
+
+/// 円錐の面なら、半頂角（`CONICAL_SURFACE` の最後の引数。複合の実体の部分でも最後）に rad への倍率 k を掛ける
+fn cone_to_rad(e: &mut Entity, k: f64) {
+    const CONE: &str = "CONICAL_SURFACE";
+    let Some((_, args)) = e.parts.iter_mut().find(|(n, _)| n == CONE) else {
+        return;
+    };
+    let Some(Arg::Num(angle)) = args.last_mut() else {
+        return;
+    };
+    let b = e.body.as_bytes();
+    let mut i = 0;
+    while i < b.len() {
+        match b[i] {
+            b'\'' => skip_string(b, &mut i),
+            c if c.is_ascii_alphabetic() => {
+                let cone = read_name(b, &mut i) == CONE;
+                skip_ws(b, &mut i);
+                if cone && b.get(i) == Some(&b'(') {
+                    skip_group(b, &mut i);
+                    let Some(comma) = e.body[..i].rfind(',') else {
+                        return;
+                    };
+                    *angle *= k;
+                    // 指数の形なら必ず小数点が付く（STEP の実数の決まり）
+                    e.body
+                        .replace_range(comma + 1..i - 1, &format!("{angle:.16E}"));
+                    return;
+                }
+                continue;
+            }
+            _ => {}
+        }
+        i += 1;
     }
 }
 
@@ -644,6 +713,32 @@ mod tests {
             ]
         );
         assert_eq!(f.unit_mm(), 1.0);
+        // 文脈の角度の単位が度なら、円錐の半頂角（単純・複合の実体）を文字も値も rad に。使っていない度の定義は見ない
+        let cones = |unit: &str| {
+            let t = format!(
+                "DATA;\n#1=(NAMED_UNIT(*)PLANE_ANGLE_UNIT()SI_UNIT($,.RADIAN.));\n\
+#2=PLANE_ANGLE_MEASURE_WITH_UNIT(PLANE_ANGLE_MEASURE(0.0174532925199433),#1);\n\
+#3=(CONVERSION_BASED_UNIT('DEGREE',#2)NAMED_UNIT(#9)PLANE_ANGLE_UNIT());\n\
+#4=(GEOMETRIC_REPRESENTATION_CONTEXT(3)GLOBAL_UNIT_ASSIGNED_CONTEXT((#8,{unit}))REPRESENTATION_CONTEXT('',''));\n\
+#5=CONICAL_SURFACE('CONICAL_SURFACE(1,2)',#6,2.5,45.);\n\
+#6=(CONICAL_SURFACE(2.5,45.)ELEMENTARY_SURFACE(#7)SURFACE());\nENDSEC;"
+            );
+            let f = StepFile::parse(&t).unwrap();
+            [5, 6].map(|id| {
+                let e = f.get(id).unwrap();
+                let (_, a) = (e.parts.iter()).find(|p| p.0 == "CONICAL_SURFACE").unwrap();
+                let v = a.last().and_then(Arg::num).unwrap();
+                // 書き直した文字を読み直しても同じ値で、ほかの引数は変わらない
+                let again = parse_parts(e.body.as_bytes());
+                assert_eq!(again, e.parts);
+                assert_eq!(a[a.len() - 2], Arg::Num(2.5));
+                v
+            })
+        };
+        assert_eq!(cones("#1"), [45.0; 2]);
+        for v in cones("#3") {
+            assert!((v - std::f64::consts::FRAC_PI_4).abs() < 1e-12, "{v}");
+        }
         let inch = "DATA;\n#1=CONVERSION_BASED_UNIT( 'INCH' ,#2);\nENDSEC;";
         assert_eq!(StepFile::parse(inch).unwrap().unit_mm(), 25.4);
     }
