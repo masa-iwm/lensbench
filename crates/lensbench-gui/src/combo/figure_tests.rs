@@ -800,6 +800,27 @@ fn the_middle_of_every_element_is_that_element() {
                     fit: None,
                 };
                 let sh = f.frame(Vec::new());
+                // キューブの BS は、どの向きの図でも形が 1 つ出る
+                for m in sh.sc.marks.iter().filter(|m| m.kind == d2::Kind::Splitter) {
+                    let n = sh.sc.cubes.iter().filter(|c| c.k == m.k).count()
+                        + sh.sc.bodies.iter().filter(|b| b.k == Some(m.k)).count();
+                    assert_eq!(n, 1, "{name} {opts}: {}", m.k);
+                }
+                // 往復で 2 回通るキューブも、持ち主の無い形を重ねない（四角でも、その半分の三角形でも）
+                for c in sh.sc.marks.iter().filter(|m| m.kind == d2::Kind::Splitter) {
+                    let cube = sh.sc.cubes.iter().find(|q| q.k == c.k).map(|q| &q.sq);
+                    let body = sh.sc.bodies.iter().find(|b| b.k == Some(c.k));
+                    let Some(own) = cube.or(body.map(|b| &b.poly)) else {
+                        continue;
+                    };
+                    let over = |b: &&d2::Body| {
+                        b.k.is_none()
+                            && b.poly
+                                .iter()
+                                .all(|p| own.iter().any(|q| (*p - *q).length() < 0.01))
+                    };
+                    assert_eq!(sh.sc.bodies.iter().filter(over).count(), 0, "{name} {opts}");
+                }
                 for m in &sh.sc.marks {
                     let el = d2::hits(&sh.sc, sh.rect, Some(m.pos)).el;
                     // 図の面に垂直に折った腕では、真ん中が同じ点に重なる要素がある

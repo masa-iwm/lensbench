@@ -328,6 +328,7 @@ fn two_lenses_without_a_toolkit() {
         semi: 5.0,
         ap_extent: 0.0,
         bs_size: 0.0,
+        cube: false,
         ap: Vec::new(),
     };
     let elems = [elem("L1", [1, 2]), elem("L2", [3, 4])];
@@ -484,6 +485,7 @@ fn hex_bs_halves_are_drawn_but_not_plate_bs() {
         semi: 5.0,
         ap_extent: 0.0,
         bs_size: 6.0,
+        cube: false,
         ap: Vec::new(),
     };
     let elems = [elem("BS1", [1, 2]), elem("BS2", [3, 4])];
@@ -507,6 +509,66 @@ fn hex_bs_halves_are_drawn_but_not_plate_bs() {
     let ks: Vec<Option<usize>> = sc.bodies.iter().map(|b| b.k).collect();
     assert_eq!(ks, [Some(1), Some(1)]);
     assert!(sc.cubes.is_empty());
+}
+
+/// 分ける面が図に斜めのキューブ（XZ の図）: 半分 2 つの外形は同じ四角なので 1 つだけ描き、中を押すと選ばれる。
+/// 往復で 2 回目に通る分（要素の面の外）も重ねない。
+/// 平板の BS は描かない
+#[test]
+fn a_cube_seen_through_its_split_face_is_one_square() {
+    let a = vec![[0.0, -5.0], [10.0, -5.0], [10.0, 5.0], [0.0, 5.0]];
+    let mut b = a.clone();
+    b.reverse();
+    let half = |surfaces, pts| Solid {
+        mirror: false,
+        surfaces,
+        pts,
+    };
+    let solids = [half([1, 2], a.clone()), half([2, 3], b), half([5, 6], a)];
+    let vertices = [0.0, 0.0, 5.0, 10.0].map(|z| Some([z, 0.0]));
+    let l = Layout2 {
+        solids: &solids,
+        plates: &[],
+        mechs: &[],
+        rays: &[],
+        vertices: &vertices,
+        axes: &AXES,
+        stop: None,
+        stop_semi: None,
+    };
+    let r = rect(0.0, 0.0, 400.0, 300.0);
+    let f = fit(&l, r, false, 0.0).unwrap();
+    let xf = f.xform(V2::ZERO, 0.0);
+    let draw = |cube| {
+        let elems = [Elem {
+            kind: Kind::Splitter,
+            span: Some([1, 3]),
+            label: "BS".into(),
+            semi: 5.0,
+            ap_extent: 0.0,
+            bs_size: 10.0,
+            cube,
+            ap: Vec::new(),
+        }];
+        let doc = Doc2 {
+            elems: &elems,
+            gaps: &[],
+            gap_text: &|_| String::new(),
+            lead_semi: 1.0,
+            lead_stop: false,
+            lead_sel: false,
+            sel: None,
+            also: &[],
+            dim: None,
+            hl_surf: None,
+        };
+        let mut measure = |t: &str, _: Font| v2(6.0 * t.len() as f32, 11.0);
+        scene(&l, &doc, xf, r, f.inner, &mut measure)
+    };
+    let sc = draw(true);
+    assert_eq!((sc.bodies.len(), sc.cubes.len()), (1, 0));
+    assert_eq!(hits(&sc, r, Some(xf.to([1.0, 4.0]))).el, Some(0));
+    assert!(draw(false).bodies.iter().all(|b| b.k.is_none()));
 }
 
 /// 画面の点から図の座標へ戻す（傾けた系でも図の座標はそのまま、拡大・移動の後も）

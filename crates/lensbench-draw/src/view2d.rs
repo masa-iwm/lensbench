@@ -69,6 +69,8 @@ pub struct Elem {
     pub ap_extent: f64,
     /// BS の一辺 [mm]（BS だけ）
     pub bs_size: f64,
+    /// キューブの BS か
+    pub cube: bool,
     /// 開口・遮蔽が断面で光を遮る区間（要素の真ん中から縦の向きの [mm]）
     pub ap: Vec<(f64, f64)>,
 }
@@ -489,15 +491,41 @@ pub fn scene(
         bs_center[k] = Some(diag[0] + (diag[1] - diag[0]) / 2.0);
         cubes.push(Cube { k, sq, diag });
     }
-    // 形を別に持つ BS の立体（六角柱の半分。前後の面が同じ面）は、キューブにならないのでそのまま描く
+    // 形を別に持つ BS の立体（六角柱の半分。前後の面が同じ面）は、キューブにならないのでそのまま描く。分ける面が図に
+    // 斜めのキューブ（XZ の図など）も、半分の外形が三角形でないのでそのまま描く。半分どうしの外形が同じなら 1 つだけ
     let cubed = |k: Option<usize>| k.is_some_and(|k| cubes.iter().any(|c: &Cube| c.k == k));
+    let halves: Vec<&Solid> = l
+        .solids
+        .iter()
+        .filter(|sd| owner(sd).is_some_and(|k| elems[k].cube))
+        .collect();
+    let again = |sd: &Solid| {
+        halves
+            .iter()
+            .take_while(|h| !std::ptr::eq(**h, sd))
+            .any(|h| owner(h) == owner(sd) && same_outline(&h.pts, &sd.pts))
+    };
+    // 往復で 2 回目に通るキューブは、どの要素の面でもない立体で来る。1 回目の形に重ねて描かない
+    let square = |sd: &Solid| cube_of_prism(&sd.pts).map(|[sq, _]| sq);
+    let passed = |sd: &Solid| {
+        halves.iter().any(|h| {
+            same_outline(&h.pts, &sd.pts)
+                || matches!((square(h), square(sd)), (Some(a), Some(b)) if same_outline(&a, &b))
+        })
+    };
     let bodies = l
         .solids
         .iter()
         .filter_map(|sd| {
             let k = owner(sd);
             let drawn = sd.surfaces[0] == sd.surfaces[1];
-            (!is_bs(k) || (drawn && !cubed(k))).then(|| Body {
+            let half = k.is_some_and(|k| elems[k].cube) && !again(sd);
+            let shown = match k {
+                None => !passed(sd),
+                _ if is_bs(k) => (drawn || half) && !cubed(k),
+                _ => true,
+            };
+            shown.then(|| Body {
                 k,
                 poly: sd.pts.iter().map(|&q| to(q)).collect(),
                 mirror: sd.mirror,
@@ -900,7 +928,7 @@ fn element_at(sc: &Scene, names: bool, q: V2) -> (Option<usize>, bool) {
         if on_line && d < reach {
             found.push((d, Some(m.k)));
         }
-        // 真ん中に形が無い要素（玉の間が空いた群、XZ の BS など）も、真ん中で指せる
+        // 真ん中に形が無い要素（玉の間が空いた群、平板の BS など）も、真ん中で指せる
         if w.length() < reach {
             found.push((w.length(), Some(m.k)));
         }
@@ -1141,6 +1169,16 @@ pub fn paint<'a>(
         }
     }
     out
+}
+
+/// 同じ頂点の多角形か（始まりと回る向きは問わない）
+fn same_outline(a: &[[f64; 2]], b: &[[f64; 2]]) -> bool {
+    let has = |v: &[[f64; 2]], p: &[f64; 2]| {
+        let tol = 1e-6 * (1.0 + p[0].abs() + p[1].abs());
+        v.iter()
+            .any(|q| (q[0] - p[0]).abs() < tol && (q[1] - p[1]).abs() < tol)
+    };
+    a.iter().all(|p| has(b, p)) && b.iter().all(|p| has(a, p))
 }
 
 /// キューブの半分（直角三角形の断面 [z, y]）から、キューブの正方形（4 隅）と分ける面（斜辺）

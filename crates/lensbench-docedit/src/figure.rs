@@ -3,7 +3,7 @@
 
 use crate::block_read::BlockRead;
 use crate::doc_view::DocView;
-use crate::elem::{ApShape, ElemKind, STOP_SEMI};
+use crate::elem::{ApShape, BsForm, ElemKind, STOP_SEMI};
 use crate::i18n::{tr, trf};
 use crate::selection::FRONT_GAP;
 use lensbench_core::text::fmt_num;
@@ -143,6 +143,7 @@ pub fn elems(dv: &DocView, spans: &[Option<[usize; 2]>], xz: bool, s: f64) -> Ve
                 } else {
                     0.0
                 },
+                cube: kind == Kind::Splitter && p.bs().form == BsForm::Cube,
                 ap: if aperture {
                     ap_segments(p, if xz { 0 } else { 1 }, s)
                 } else {
