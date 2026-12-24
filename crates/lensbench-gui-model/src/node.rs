@@ -63,19 +63,6 @@ impl NodeItem {
     }
 }
 
-/// 画面にある操作だけを残す（落とした行の前の区切りは、次に残した行の前に移す）
-pub fn keep(items: Vec<NodeItem>, has: impl Fn(NodeAct) -> bool) -> Vec<NodeItem> {
-    let (mut out, mut sep) = (Vec::new(), false);
-    for i in items {
-        sep |= i.sep;
-        if has(i.act) {
-            out.push(NodeItem { sep, ..i });
-            sep = false;
-        }
-    }
-    out
-}
-
 /// 並びの要素に今できる操作
 struct ElementCan {
     locked: bool,

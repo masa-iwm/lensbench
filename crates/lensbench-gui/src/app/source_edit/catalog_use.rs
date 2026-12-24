@@ -6,16 +6,6 @@ use lensbench_docedit::selection::Pick;
 use lensbench_docedit::sys_parts::{SysHead, SysParts};
 use lensbench_gui_model::catalog::Device;
 
-impl Lights {
-    /// カタログの光源の品 d を参照する光源を足す（id は空いている `S1`・`S2`…、パワーは品の最大か 1 mW の小さい方）
-    pub(in crate::app) fn add_catalog(&mut self, d: &Device) -> String {
-        self.add();
-        let s = self.sources.last_mut().expect("just added");
-        d.refer_from(s);
-        s.id.clone()
-    }
-}
-
 impl Core {
     /// カタログのカメラ（camera）か光源の品を入れる
     pub(in crate::app) fn use_device(&mut self, vendor: &str, part: &str, camera: bool) {
@@ -60,10 +50,8 @@ impl Core {
     /// 光源 d を参照する光源を足す
     fn use_source(&mut self, d: &Device) -> Result<String, String> {
         let p = self.d.doc.truth();
-        let mut l = Lights::of(&p);
-        let id = l.add_catalog(d);
-        let l = l.checked(&p)?;
-        self.msgs.push(Msg::DocOps(l.ops()));
+        let (ops, id) = d.source_ops(&p)?;
+        self.msgs.push(Msg::DocOps(ops));
         self.msgs.push(Msg::Pick(Pick::Source(id.clone())));
         Ok(trf(
             "Added light source {} ({}). Set its power in the properties",

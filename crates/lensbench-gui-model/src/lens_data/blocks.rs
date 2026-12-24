@@ -64,6 +64,15 @@ pub fn tree(units: &[Unit]) -> Vec<Block> {
         .collect()
 }
 
+/// 面 after の後に落とした品を差し込む番号（spans は要素ごとの面の範囲）: 面 after を持つ要素の後ろ。要素の外の面なら、
+/// その面より前の要素の後ろ
+pub fn insert_after_face(spans: &[Option<[usize; 2]>], after: usize) -> usize {
+    spans
+        .iter()
+        .rposition(|s| s.is_some_and(|s| s[0] <= after))
+        .map_or(0, |k| k + 1)
+}
+
 /// 組合せの要素ごとの面の範囲（最初・最後）。要素のブロックの id で serve の `blocks` から引く（組合せの図と同じ、
 /// [`lensbench_draw::blocks::spans_in`]）
 pub fn elem_spans(

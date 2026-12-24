@@ -3,6 +3,7 @@
 
 use super::bom_edit::text_cell;
 use super::*;
+use lensbench_docedit::beam_doc;
 use lensbench_gui_kit::widgets::fields::{row, row_marked};
 use lensbench_project::doc_ops::DocOp;
 use lensbench_project::light::{
@@ -54,9 +55,9 @@ impl Lights {
         vec![DocOp::SetProject { fields }]
     }
 
-    /// 光源を 1 つ足す（[`crate::combo::beams::new_source`]）
+    /// 光源を 1 つ足す（[`beam_doc::new_source`]）
     pub(super) fn add(&mut self) {
-        let s = crate::combo::beams::new_source(&self.sources);
+        let s = beam_doc::new_source(&self.sources);
         self.sources.push(s);
     }
 

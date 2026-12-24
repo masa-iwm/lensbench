@@ -1,6 +1,7 @@
 mod catalog;
 mod catalog_fill;
 mod catalog_refs;
+mod catalog_save;
 mod combo_doc;
 mod combo_doc_rows;
 mod elem_fields;

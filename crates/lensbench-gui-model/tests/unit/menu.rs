@@ -15,7 +15,7 @@ use lensbench_gui_model::menu::palette::{items, Found};
 use lensbench_gui_model::menu::{
     card_groups, prune, recent_label, rows, Cmd, Host, Menu, Own, Row,
 };
-use lensbench_gui_model::node::{self, NodeAct, NodeItem};
+use lensbench_gui_model::node::{self, NodeItem};
 use lensbench_gui_model::plane::ViewPlane;
 use lensbench_project::Project;
 use serde_json::json;
@@ -305,14 +305,4 @@ fn the_palette_finds_parts_by_number() {
     assert_eq!(find("ab100"), ["AB100-A", "X-AB100"]);
     assert_eq!(find("acme x-"), ["X-AB100"]);
     assert!(find("ab").is_empty());
-}
-
-/// 画面に無い操作を除いても、まとまりの前の区切りは残る
-#[test]
-fn keep_moves_the_separator() {
-    let has = |a| !matches!(a, NodeAct::Save | NodeAct::Swap);
-    let v = node::keep(node::no_acts(), has);
-    let seps: Vec<NodeAct> = v.iter().filter(|i| i.sep).map(|i| i.act).collect();
-    assert_eq!(seps, [NodeAct::Lock, NodeAct::Duplicate]);
-    assert!(v.iter().all(|i| has(i.act)));
 }

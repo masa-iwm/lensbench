@@ -46,8 +46,6 @@ const USES: &[(&str, &str)] = &[
     ("lensbench_engine::AnalyzeReq", "口"),
     ("lensbench_engine::BrowseReq", "口"),
     ("lensbench_engine::CatalogFillReq", "口"),
-    ("lensbench_engine::CatalogAddReq", "口"),
-    ("lensbench_engine::CatalogEditReq", "口"),
     ("lensbench_engine::DrawingReq", "口"),
     ("lensbench_engine::GetReq", "口"),
     ("lensbench_engine::LayoutReq", "口"),

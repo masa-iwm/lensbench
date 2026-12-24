@@ -603,7 +603,7 @@ impl Core {
                 };
             }
             Tag::UserCatalog(op) => {
-                self.p.cat_save.take(&v);
+                self.p.cat_save.draft.take(&v);
                 text = match op {
                     CatOp::Add => trf(
                         "Saved to {}: {}",

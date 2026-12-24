@@ -661,3 +661,40 @@ fn the_figure_goes_under_the_legend() {
         assert!(highest(0.0) < r.top() + 40.0, "{w}x{h}");
     }
 }
+
+/// カタログの行を落とす番号は、一番近い要素の真ん中より光軸の先なら後ろ、手前なら前（折り曲げた所は光軸の向きで）
+#[test]
+fn a_dropped_part_goes_before_or_after_the_nearest_element() {
+    // 0 番は図に出ない、1 番は右向き、2 番は折り曲げた後の下向き
+    let mids = [None, Some(v2(100.0, 50.0)), Some(v2(200.0, 100.0))];
+    let axes = [v2(1.0, 0.0), v2(1.0, 0.0), v2(0.0, 1.0)];
+    let s = Spots {
+        mids: &mids,
+        axes: &axes,
+    };
+    assert_eq!(s.nearest(v2(90.0, 0.0)), Some((1, v2(100.0, 50.0))));
+    for (q, at) in [
+        (v2(90.0, 60.0), 1),
+        (v2(110.0, 60.0), 2),
+        (v2(260.0, 90.0), 2),
+        (v2(140.0, 120.0), 3),
+    ] {
+        assert_eq!(s.insert_at(q, 3), at, "{q:?}");
+    }
+    // 印は前後の真ん中の間で、差し込む所の光軸に垂直。最後は最後の要素の先
+    assert_eq!(
+        s.insert_mark(2, V2::ZERO),
+        [v2(110.0, 75.0), v2(190.0, 75.0)]
+    );
+    assert_eq!(
+        s.insert_mark(3, V2::ZERO),
+        [v2(160.0, 124.0), v2(240.0, 124.0)]
+    );
+    // 要素の無い図は並びの最後
+    let none = Spots {
+        mids: &[],
+        axes: &[],
+    };
+    assert_eq!(none.insert_at(v2(1.0, 1.0), 0), 0);
+    assert_eq!(none.insert_mark(0, v2(50.0, 60.0))[0].x, 50.0);
+}

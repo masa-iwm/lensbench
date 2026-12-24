@@ -355,7 +355,7 @@ fn flow_os_window_asks_in_front() {
     for area in ["Tree", "Properties"] {
         let mut d = Drive::quiet("os window ask", open(P5));
         let mut p = d.app().c.d.doc.truth_ref().clone();
-        p.sources = vec![crate::combo::beams::new_source(&[])];
+        p.sources = vec![lensbench_docedit::beam_doc::new_source(&[])];
         p.beams = crate::combo::beams::added(&p).1;
         p.beams[0].source = Some(p.sources[0].id.clone());
         let ops = lensbench_project::doc_ops::diff(d.app().c.d.doc.truth_ref(), &p);

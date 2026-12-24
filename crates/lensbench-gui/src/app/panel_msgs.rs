@@ -31,8 +31,8 @@ impl Core {
 
     /// 保存の窓のカタログの項目を（まだ読んでいなければ）読む
     pub(super) fn list_cat_save(&mut self) {
-        let c = self.p.cat_save.catalog.trim().to_string();
-        if !c.is_empty() && self.p.cat_save.listed != c {
+        let c = self.p.cat_save.draft.file().to_string();
+        if !c.is_empty() && self.p.cat_save.draft.listed != c {
             self.draft_call(
                 Tag::UserCatalog(CatOp::Items),
                 Call::CatalogItems { catalog: c },
@@ -326,11 +326,7 @@ impl Core {
                 air,
                 lock,
             } => {
-                // 面 after を持つ要素の後（要素の外の面なら、その面より前の要素の後）
-                let at = spans
-                    .iter()
-                    .rposition(|s| s.is_some_and(|s| s[0] <= after))
-                    .map_or(0, |k| k + 1);
+                let at = lens_data::insert_after_face(&spans, after);
                 self.apply_fig(combo::FigAct::Edit(
                     lensbench_docedit::fig_edit::FigEdit::Insert {
                         at,

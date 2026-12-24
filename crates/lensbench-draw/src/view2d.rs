@@ -108,6 +108,24 @@ pub struct Doc2<'a> {
     pub hl_surf: Option<usize>,
 }
 
+/// 要素も選びも無い（カタログの品の断面など、図だけを描くとき）
+impl Default for Doc2<'_> {
+    fn default() -> Self {
+        Doc2 {
+            elems: &[],
+            gaps: &[],
+            gap_text: &|_| String::new(),
+            lead_semi: 0.0,
+            lead_stop: false,
+            lead_sel: false,
+            sel: None,
+            also: &[],
+            dim: None,
+            hl_surf: None,
+        }
+    }
+}
+
 /// 色（ツールキットの見た目の設定から）
 pub struct Style2<'a> {
     pub accent: Rgba,
@@ -412,6 +430,63 @@ pub struct Scene {
     /// 要素ごとの画面の上の光軸の向き・真ん中
     pub axes: Vec<V2>,
     pub mids: Vec<Option<V2>>,
+}
+
+impl Scene {
+    /// カタログの行を落とす所を決める物（[`Spots`]）
+    pub fn spots(&self) -> Spots<'_> {
+        Spots {
+            mids: &self.mids,
+            axes: &self.axes,
+        }
+    }
+}
+
+/// 要素ごとの画面の上の真ん中と光軸の向き。カタログの行を図に落とす所と、その印を決める
+#[derive(Debug, Clone, Copy)]
+pub struct Spots<'a> {
+    pub mids: &'a [Option<V2>],
+    pub axes: &'a [V2],
+}
+
+impl Spots<'_> {
+    fn mid(&self, k: usize) -> Option<V2> {
+        self.mids.get(k).copied().flatten()
+    }
+
+    fn axis(&self, k: usize) -> V2 {
+        self.axes.get(k).copied().unwrap_or(v2(1.0, 0.0))
+    }
+
+    /// 点 q に一番近い要素と、その真ん中（機構部品を置く要素）
+    pub fn nearest(&self, q: V2) -> Option<(usize, V2)> {
+        (self.mids.iter().enumerate())
+            .filter_map(|(k, m)| m.map(|m| (k, m)))
+            .min_by(|a, b| (a.1 - q).length().total_cmp(&(b.1 - q).length()))
+    }
+
+    /// 要素が n 個の並びへ、点 q に落として差し込む番号: 一番近い要素の真ん中より光軸の先なら後ろ、手前なら前
+    pub fn insert_at(&self, q: V2, n: usize) -> usize {
+        self.nearest(q)
+            .map_or(n, |(k, m)| {
+                k + usize::from((q - m).dot(self.axis(k)) >= 0.0)
+            })
+            .min(n)
+    }
+
+    /// 番号 at に差し込む印の線の両端（前後の要素の真ん中の間で、光軸に垂直。要素が無ければ点 center）
+    pub fn insert_mark(&self, at: usize, center: V2) -> [V2; 2] {
+        let before = at.checked_sub(1);
+        let p = match (before.and_then(|k| self.mid(k)), self.mid(at)) {
+            (Some(a), Some(b)) => a + (b - a) / 2.0,
+            (Some(a), None) => a + self.axis(at - 1) * 24.0,
+            (None, Some(b)) => b - self.axis(at) * 24.0,
+            (None, None) => center,
+        };
+        let u = self.axis(at.min(self.axes.len().saturating_sub(1)));
+        let n = v2(u.y, -u.x) * 40.0;
+        [p - n, p + n]
+    }
 }
 
 /// 字 text を font で組んだ大きさを測る（ツールキットの側）

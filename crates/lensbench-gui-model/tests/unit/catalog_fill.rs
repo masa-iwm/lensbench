@@ -180,3 +180,10 @@ fn values_wait_for_the_fields_and_carry_the_mount() {
     w.take_step("a.pdf".into());
     assert!(w.take_step_call().is_none() && w.step.unwrap().1.is_err());
 }
+
+/// 補足のカタログのファイルの名前には、パスに使えない字を残さない
+#[test]
+fn supplement_file_names() {
+    assert_eq!(supplement_name("Edmund Optics/2"), "Edmund_Optics_2");
+    assert_eq!(supplement_name(""), "vendor");
+}

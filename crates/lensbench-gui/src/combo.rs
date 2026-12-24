@@ -5,6 +5,7 @@
 
 use egui::{Color32, Key, Modifiers, Pos2, Rect, RichText, Sense, Stroke, Ui, Vec2};
 use lensbench_docedit::elem::prelude::*;
+use lensbench_draw::view2d::Spots;
 use lensbench_gui_model::catalog::{LensRow, RowKind};
 use serde_json::Value;
 
@@ -185,6 +186,16 @@ impl View {
     /// 最後に描いた図が低い（操作の案内を替える）
     pub(crate) fn low(&self) -> bool {
         self.low
+    }
+
+    /// カタログの行を落とす所を決める物を f に渡す
+    fn spots<R>(&self, f: impl FnOnce(Spots) -> R) -> R {
+        let mids: Vec<_> = self.mids.iter().map(|m| m.map(de::v)).collect();
+        let axes: Vec<_> = self.axes.iter().map(|&u| de::vv(u)).collect();
+        f(Spots {
+            mids: &mids,
+            axes: &axes,
+        })
     }
 
     /// 図の縦の向きの偏心の番号（yz 面は y、xz 面は x）
@@ -518,19 +529,19 @@ pub(crate) fn ui(
     if let Some(q) = ui.ctx().pointer_latest_pos().filter(|q| rect.contains(*q)) {
         if let Some(p) = resp.dnd_hover_payload::<DropPart>() {
             if p.0.kind != RowKind::Mech {
-                let at = drop_index(view, q, w.len());
+                let at = view.spots(|s| s.insert_at(de::v(q), w.len()));
                 drop_marker(ui, rect, view, at, accent);
-            } else if let Some((_, m)) = nearest(view, q) {
+            } else if let Some((_, m)) = view.spots(|s| s.nearest(de::v(q))) {
                 // 機構部品は要素の間でなく、一番近い要素に置く
                 let c = ui.painter_at(rect);
-                c.circle_stroke(m, 16.0, Stroke::new(2.5_f32, accent));
+                c.circle_stroke(de::pos(m), 16.0, Stroke::new(2.5_f32, accent));
             }
         }
         if let Some(p) = resp.dnd_release_payload::<DropPart>() {
             if let Some((b, air, lock)) = p.block() {
-                let at = drop_index(view, q, w.len());
+                let at = view.spots(|s| s.insert_at(de::v(q), w.len()));
                 view.insert_at(at, b, air, lock);
-            } else if let Some((k, _)) = nearest(view, q) {
+            } else if let Some((k, _)) = view.spots(|s| s.nearest(de::v(q))) {
                 view.mech_drop = Some((k, p.0.clone()));
             }
         }
@@ -611,44 +622,11 @@ pub(crate) fn view_only(ui: &mut Ui, d: &LayoutData, h: f32, accent: Color32) {
     figure(ui, rect, &resp, None, d, &mut view, accent);
 }
 
-/// 落とす位置 q から差し込む番号: 一番近い要素の真ん中より光軸の先なら後ろ、手前なら前
-fn drop_index(view: &View, q: Pos2, n: usize) -> usize {
-    match nearest(view, q) {
-        Some((k, m)) => {
-            let (u, _) = view.along(k, q - m);
-            if u >= 0.0 {
-                k + 1
-            } else {
-                k
-            }
-        }
-        None => n,
-    }
-    .min(n)
-}
-
-/// 点 q に一番近い要素と、その真ん中
-fn nearest(view: &View, q: Pos2) -> Option<(usize, Pos2)> {
-    (view.mids.iter().enumerate())
-        .filter_map(|(k, m)| m.map(|m| (k, m)))
-        .min_by(|a, b| (a.1 - q).length().total_cmp(&(b.1 - q).length()))
-}
-
 /// 差し込む位置の印（前後の要素の真ん中の間の縦線）
 fn drop_marker(ui: &Ui, rect: Rect, view: &View, at: usize, accent: Color32) {
-    let m = |k: usize| view.mids.get(k).copied().flatten();
-    let pos = match (at.checked_sub(1).and_then(m), m(at)) {
-        (Some(a), Some(b)) => a + (b - a) / 2.0,
-        (Some(a), None) => a + view.axes.get(at - 1).copied().unwrap_or(Vec2::X) * 24.0,
-        (None, Some(b)) => b - view.axes.get(at).copied().unwrap_or(Vec2::X) * 24.0,
-        (None, None) => rect.center(),
-    };
-    let k = at.min(view.axes.len().saturating_sub(1));
-    let u = view.axes.get(k).copied().unwrap_or(Vec2::X);
-    let n = Vec2::new(u.y, -u.x) * 40.0;
-    let p = ui.painter_at(rect);
-    p.line_segment([pos - n, pos + n], Stroke::new(2.5_f32, accent));
-    p.circle_filled(pos, 4.0, accent);
+    let ends = view.spots(|s| s.insert_mark(at, de::v(rect.center())));
+    ui.painter_at(rect)
+        .line_segment(ends.map(de::pos), Stroke::new(2.5_f32, accent));
 }
 
 /// キーボード: [ ] で要素を選ぶ、← → で光軸に沿って動かす（寸法を選んでいればその間隔）、↑ ↓ で偏心、

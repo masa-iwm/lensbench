@@ -2,8 +2,9 @@
 //! 突き合わせ、保存する値（[`Values`]）、裏で読むタイミング（[`Timings`]）。ページを開く・ファイルを選ぶ・保存を頼むのは
 //! 使う側
 
+pub use lensbench_catalog::fill::FillFrom;
 use lensbench_catalog::fill::{
-    page_frame, read_page, spec_check, spec_glass_diameter, FillFrom, PageRead, SpecCmp, SpecValues,
+    page_frame, read_page, spec_check, spec_glass_diameter, PageRead, SpecCmp, SpecValues,
 };
 use lensbench_catalog::step::StepSize;
 use lensbench_core::text::fmt_num;
@@ -83,6 +84,18 @@ pub struct TimingPatch {
 pub struct Timings {
     pub default: Timing,
     pub sites: std::collections::BTreeMap<String, TimingPatch>,
+}
+
+/// メーカーの補足のカタログのファイルの名前（拡張子なし）
+pub fn supplement_name(vendor: &str) -> String {
+    let ok = |c: char| c.is_alphanumeric() || c == '-' || c == '_';
+    let safe: String = (vendor.chars())
+        .map(|c| if ok(c) { c } else { '_' })
+        .collect();
+    match safe.is_empty() {
+        true => "vendor".into(),
+        false => safe,
+    }
 }
 
 /// タイミングの設定のファイルの名前（設定のフォルダ）
@@ -199,6 +212,25 @@ pub struct Values {
 }
 
 impl Values {
+    /// 品 `r` をこの値で補って `out` に保存する `catalog_fill` の params（元のカタログが分からない品は None）
+    pub fn request(self, r: &LensRow, out: &std::path::Path) -> Option<Value> {
+        let (frame, frame_reversed) = self.frame.map_or((None, false), |(f, rev)| (Some(f), rev));
+        let (spec, glass_visible) =
+            (self.spec).map_or((None, false), |(sv, seen)| (Some(sv.to_value()), seen));
+        Some(json!({
+            "catalog": r.source.as_deref()?,
+            "item": r.part,
+            "out": out.display().to_string(),
+            "from": self.from.key(),
+            "thickness": self.thickness,
+            "diameter": self.diameter,
+            "frame": frame,
+            "frame_reversed": frame_reversed,
+            "spec": spec,
+            "glass_visible": glass_visible,
+        }))
+    }
+
     /// ページの文字から、足りない値 missing がすべて一通りに決まるときの値。枠付きの品は、仕様表の枠の厚さ・外径・
     /// 有効径から簡単な枠も
     pub fn of_page(missing: &[String], text: &str) -> Option<Values> {

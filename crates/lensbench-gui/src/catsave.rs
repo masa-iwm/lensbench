@@ -11,43 +11,18 @@ use serde_json::Value;
 
 use crate::combo_doc::ComboDoc;
 use crate::worker::{Call, CatOp};
-use lensbench_engine::{CatalogAddReq, CatalogEditReq};
 use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_gui_kit::theme;
+use lensbench_gui_model::catalog::save::{kind_text, mech_kinds, SaveDraft};
 use lensbench_gui_model::catalog::LensRow;
 use lensbench_project::catalog_spec::ItemKind;
-
-/// カタログの項目（一覧の 1 行）
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) struct Item {
-    pub name: String,
-    pub description: String,
-    pub blocks: usize,
-    /// 名前・説明を書き換え中の値
-    pub new_name: String,
-    pub new_desc: String,
-}
 
 /// 窓の状態
 #[derive(Debug, Default)]
 pub(crate) struct CatSave {
     pub open: bool,
-    /// 範囲（要素の番号、両端を含む）
-    pub from: usize,
-    pub to: usize,
-    pub catalog: String,
-    pub name: String,
-    pub description: String,
-    pub vendor: String,
-    pub replace: bool,
-    /// 機構部品を保存する（部品の名前。None は要素の範囲）
-    pub mech: Option<String>,
-    /// 機構部品の品の種類
-    pub kind: Option<ItemKind>,
-    /// 読んだカタログの項目（catalog の一覧）
-    pub items: Vec<Item>,
-    /// items を読んだカタログ
-    pub listed: String,
+    /// 欄と、読んだカタログの項目
+    pub draft: SaveDraft,
     /// 消す前の確かめ（項目の名前）
     confirm_delete: Option<String>,
     /// 最後の操作の結果（誤りなら true）
@@ -61,49 +36,15 @@ impl CatSave {
     /// 要素 k を選んで開く
     pub(crate) fn open_for(&mut self, k: usize, doc: &ComboDoc) {
         self.open = true;
-        self.from = k;
-        self.to = k;
         self.confirm_delete = None;
-        self.mech = None;
-        let v = doc.view();
-        if k < v.len() {
-            self.name = v.label(k);
-        }
+        self.draft.element(k, &doc.view());
     }
 
     /// 組合せの機構部品 name を品として保存する窓を開く（種類 kind は今の品の種類）
     pub(crate) fn open_for_mech(&mut self, name: &str, kind: Option<ItemKind>) {
         self.open = true;
         self.confirm_delete = None;
-        self.mech = Some(name.to_string());
-        self.kind = kind;
-        self.name = name.to_string();
-    }
-
-    /// serve の一覧・保存・変更の結果（`catalog_items` と同じ形）を受け取る
-    pub(crate) fn take(&mut self, v: &Value) {
-        self.listed = v["catalog"].as_str().unwrap_or_default().to_string();
-        if let Some(x) = v["vendor"].as_str() {
-            self.vendor = x.to_string();
-        }
-        self.items = v["items"]
-            .as_array()
-            .map(|a| {
-                a.iter()
-                    .map(|x| {
-                        let name = x["name"].as_str().unwrap_or_default().to_string();
-                        let description = x["description"].as_str().unwrap_or_default().to_string();
-                        Item {
-                            new_name: name.clone(),
-                            new_desc: description.clone(),
-                            name,
-                            description,
-                            blocks: x["blocks"].as_u64().unwrap_or(0) as usize,
-                        }
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
+        self.draft.part(name, kind);
     }
 
     /// 窓を描く。`ready` は読み込んだ系が今の組合せ（保存できる）か。頼む操作を返す
@@ -133,37 +74,37 @@ impl CatSave {
             ui.weak(tr("The system has no elements"));
             return None;
         }
-        self.from = self.from.min(n - 1);
-        self.to = self.to.clamp(self.from, n - 1);
+        let d = &mut self.draft;
+        d.clamp(n);
         let label = |k: usize| format!("{}. {}", k + 1, view.label(k));
         let mut req = None;
         egui::Grid::new("catsave")
             .num_columns(2)
             .spacing([8.0, 4.0])
             .show(ui, |ui| {
-                if let Some(m) = &self.mech {
+                if let Some(m) = &d.mech {
                     ui.label(RichText::new(tr("Mechanical part")).color(weak));
                     ui.label(m);
                     ui.end_row();
                     let lbl = ui.label(RichText::new(tr("Kind")).color(weak));
-                    kind_combo(ui, &mut self.kind).labelled_by(lbl.id);
+                    kind_combo(ui, &mut d.kind).labelled_by(lbl.id);
                     ui.end_row();
                 } else {
                 ui.label(RichText::new(tr("Elements")).color(weak));
                 ui.horizontal(|ui| {
                     egui::ComboBox::from_id_salt("catsave_from")
-                        .selected_text(label(self.from))
+                        .selected_text(label(d.from))
                         .show_ui(ui, |ui| {
                             for k in 0..n {
-                                ui.selectable_value(&mut self.from, k, label(k));
+                                ui.selectable_value(&mut d.from, k, label(k));
                             }
                         }).response.accessible_name(tr("From element"));
                     ui.label("〜");
                     egui::ComboBox::from_id_salt("catsave_to")
-                        .selected_text(label(self.to.max(self.from)))
+                        .selected_text(label(d.to.max(d.from)))
                         .show_ui(ui, |ui| {
-                            for k in self.from..n {
-                                ui.selectable_value(&mut self.to, k, label(k));
+                            for k in d.from..n {
+                                ui.selectable_value(&mut d.to, k, label(k));
                             }
                         }).response.accessible_name(tr("To element"));
                 });
@@ -172,7 +113,7 @@ impl CatSave {
                 let lbl = ui.label(RichText::new(tr("Catalog")).color(weak));
                 ui.horizontal(|ui| {
                     ui.add(
-                        egui::TextEdit::singleline(&mut self.catalog)
+                        egui::TextEdit::singleline(&mut d.catalog)
                             .hint_text(tr("User catalog .json"))
                             .desired_width(260.0),
                     )
@@ -188,8 +129,8 @@ impl CatSave {
                             .width(24.0)
                             .show_ui(ui, |ui| {
                                 for c in known {
-                                    if ui.selectable_label(self.catalog == c, c).clicked() {
-                                        self.catalog = c.to_string();
+                                    if ui.selectable_label(d.catalog == c, c).clicked() {
+                                        d.catalog = c.to_string();
                                     }
                                 }
                             })
@@ -200,11 +141,11 @@ impl CatSave {
                     // Web 版: ユーザーカタログはブラウザに残すフォルダ（/user/catalogs）に置く
                     #[cfg(target_arch = "wasm32")]
                     {
-                        if self.catalog.trim().is_empty() {
-                            self.catalog =
+                        if d.catalog.trim().is_empty() {
+                            d.catalog =
                                 format!("{}/my_catalog.json", crate::web_store::USER_CATALOGS);
                         }
-                        let cat = std::path::PathBuf::from(self.catalog.trim());
+                        let cat = std::path::PathBuf::from(d.catalog.trim());
                         if ui
                             .add_enabled(
                                 lensbench_core::vfs::is_file(&cat),
@@ -235,65 +176,42 @@ impl CatSave {
                                 .add_filter("JSON", &["json"])
                                 .set_file_name("my_catalog.json")
                         }) {
-                            self.catalog = p.display().to_string();
+                            d.catalog = p.display().to_string();
                         }
                     }
                 });
                 ui.end_row();
                 ui.label(RichText::new(tr("Name")).color(weak));
-                ui.text_edit_singleline(&mut self.name);
+                ui.text_edit_singleline(&mut d.name);
                 ui.end_row();
                 ui.label(RichText::new(tr("Description")).color(weak));
-                ui.text_edit_singleline(&mut self.description);
+                ui.text_edit_singleline(&mut d.description);
                 ui.end_row();
                 let lbl = ui
                     .label(RichText::new(tr("Vendor")).color(weak))
                     .on_hover_text(tr(
                         "Vendor shown in the catalog browser (empty: the name of the folder of the file)",
                     ));
-                ui.text_edit_singleline(&mut self.vendor).labelled_by(lbl.id);
+                ui.text_edit_singleline(&mut d.vendor).labelled_by(lbl.id);
                 ui.end_row();
             });
-        let cat = self.catalog.trim().to_string();
-        let exists = self.listed == cat && self.items.iter().any(|i| i.name == self.name.trim());
+        let cat = d.file().to_string();
         ui.horizontal(|ui| {
-            if exists {
-                ui.checkbox(&mut self.replace, tr("Replace the item with the same name"));
+            if d.exists() {
+                ui.checkbox(&mut d.replace, tr("Replace the item with the same name"));
             }
-            let ok = ready
-                && !cat.is_empty()
-                && !self.name.trim().is_empty()
-                && (!exists || self.replace);
-            let ids = view.ids();
-            let blocks: Vec<&String> = if self.mech.is_some() {
-                Vec::new()
-            } else if self.from == self.to {
-                vec![&ids[self.from]]
-            } else {
-                vec![&ids[self.from], &ids[self.to]]
-            };
+            let add = d.request(&view.ids()).filter(|_| ready);
             if ui
-                .add_enabled(ok, egui::Button::new(tr("💾 Save")))
-                .on_hover_text(if self.mech.is_some() {
+                .add_enabled(add.is_some(), egui::Button::new(tr("💾 Save")))
+                .on_hover_text(if d.mech.is_some() {
                     tr("Saves the part's dimensions as a mechanical part item")
                 } else {
                     tr("Values changed in the surface table are baked into the lens surfaces")
                 })
                 .clicked()
             {
-                req = Some((
-                    CatOp::Add,
-                    Call::CatalogAdd(Box::new(CatalogAddReq {
-                        catalog: cat.clone(),
-                        name: self.name.trim().to_string(),
-                        blocks: blocks.into_iter().cloned().collect(),
-                        description: self.description.clone(),
-                        replace: self.replace,
-                        vendor: Some(self.vendor.trim().to_string()),
-                        mech: self.mech.clone(),
-                        kind: self.kind.filter(|_| self.mech.is_some()),
-                    })),
-                ));
+                let add = add.and_then(|v| serde_json::from_value(v).ok());
+                req = add.map(|v| (CatOp::Add, Call::CatalogAdd(Box::new(v))));
             }
             if !cat.is_empty() && ui.button(tr("List items")).clicked() {
                 req = Some((
@@ -318,11 +236,7 @@ impl CatSave {
                 tr("Update the system before saving (Auto update or the Update button in the status bar)"),
             );
         }
-        let view = doc.view();
-        let edits: usize = (self.from..=self.to)
-            .filter(|_| self.mech.is_none())
-            .map(|k| view.base_edits(k).len())
-            .sum();
+        let edits = d.baked(&view);
         if edits > 0 {
             ui.label(
                 RichText::new(trf(
@@ -334,14 +248,14 @@ impl CatSave {
             );
         }
         // 読んだカタログの項目: 名前・説明の変更と削除
-        if self.listed == cat && !cat.is_empty() {
+        if d.is_listed() {
             ui.separator();
-            ui.label(RichText::new(trf("Items of {} ({})", &[&cat, &self.items.len()])).strong());
+            ui.label(RichText::new(trf("Items of {} ({})", &[&cat, &d.items.len()])).strong());
             egui::ScrollArea::vertical()
                 .auto_shrink([false, true])
                 .max_height(220.0)
                 .show(ui, |ui| {
-                    for it in &mut self.items {
+                    for it in &mut d.items {
                         ui.horizontal(|ui| {
                             ui.add_sized(
                                 [130.0, 20.0],
@@ -358,25 +272,11 @@ impl CatSave {
                                     .small()
                                     .color(weak),
                             );
-                            let changed =
-                                it.new_name.trim() != it.name || it.new_desc != it.description;
                             if ui
-                                .add_enabled(
-                                    changed && !it.new_name.trim().is_empty(),
-                                    egui::Button::new(tr("Change")),
-                                )
+                                .add_enabled(it.changed(), egui::Button::new(tr("Change")))
                                 .clicked()
                             {
-                                req = Some((
-                                    CatOp::Edit,
-                                    Call::CatalogEdit(Box::new(CatalogEditReq {
-                                        catalog: cat.clone(),
-                                        name: it.name.clone(),
-                                        rename: Some(it.new_name.trim().to_string()),
-                                        description: Some(it.new_desc.clone()),
-                                        ..Default::default()
-                                    })),
-                                ));
+                                req = edit(it.change(&cat));
                             }
                             if self.confirm_delete.as_deref() == Some(it.name.as_str()) {
                                 if ui
@@ -386,15 +286,7 @@ impl CatSave {
                                     )
                                     .clicked()
                                 {
-                                    req = Some((
-                                        CatOp::Edit,
-                                        Call::CatalogEdit(Box::new(CatalogEditReq {
-                                            catalog: cat.clone(),
-                                            name: it.name.clone(),
-                                            delete: true,
-                                            ..Default::default()
-                                        })),
-                                    ));
+                                    req = edit(it.delete(&cat));
                                 }
                             } else if ui
                                 .button("🗑")
@@ -415,21 +307,19 @@ impl CatSave {
     }
 }
 
+/// 項目の変更・削除（`catalog_edit`）
+fn edit(v: Value) -> Option<Req> {
+    let v = serde_json::from_value(v).ok()?;
+    Some((CatOp::Edit, Call::CatalogEdit(Box::new(v))))
+}
+
 /// 機構部品の品の種類を選ぶ（None は種類なし）
 fn kind_combo(ui: &mut Ui, kind: &mut Option<ItemKind>) -> egui::Response {
-    let name = |k: Option<ItemKind>| match k {
-        None => tr("(none)"),
-        Some(k) => lensbench_gui_model::catalog::CATEGORIES
-            .iter()
-            .find(|(c, _)| *c == k.as_str())
-            .map_or(k.as_str(), |(_, n)| tr(n)),
-    };
     egui::ComboBox::from_id_salt("catsave_kind")
-        .selected_text(name(*kind))
+        .selected_text(kind_text(*kind))
         .show_ui(ui, |ui| {
-            ui.selectable_value(kind, None, name(None));
-            for k in ItemKind::ALL.into_iter().filter(|k| k.is_mech()) {
-                ui.selectable_value(kind, Some(k), name(Some(k)));
+            for k in mech_kinds() {
+                ui.selectable_value(kind, k, kind_text(k));
             }
         })
         .response
@@ -440,16 +330,27 @@ fn kind_combo(ui: &mut Ui, kind: &mut Option<ItemKind>) -> egui::Response {
 mod tests {
     use super::*;
 
+    /// 頼みの JSON は serve の型でそのまま読める（読めないと、押しても何も頼まない）
     #[test]
-    fn take_listing() {
-        let mut c = CatSave::default();
-        c.take(
-            &serde_json::json!({ "catalog": "a.json", "vendor": "MY", "items": [
-            { "name": "L1", "description": "d", "blocks": 1 }] }),
+    fn requests_fit_the_engine() {
+        let mut d = SaveDraft {
+            catalog: "a.json".into(),
+            name: "L1".into(),
+            ..Default::default()
+        };
+        let ids = ["e1".to_string()];
+        let add = |d: &SaveDraft| -> lensbench_engine::CatalogAddReq {
+            serde_json::from_value(d.request(&ids).unwrap()).unwrap()
+        };
+        assert_eq!(add(&d).blocks, ["e1"]);
+        d.part("T1", Some(ItemKind::Tube));
+        let r = add(&d);
+        assert_eq!(
+            (r.mech.as_deref(), r.kind),
+            (Some("T1"), Some(ItemKind::Tube))
         );
-        assert_eq!(c.listed, "a.json");
-        assert_eq!(c.vendor, "MY");
-        assert_eq!(c.items[0].new_name, "L1");
-        assert_eq!(c.items[0].blocks, 1);
+        d.take(&serde_json::json!({ "catalog": "a.json", "items": [{ "name": "T1" }] }));
+        assert!(edit(d.items[0].change("a.json")).is_some());
+        assert!(edit(d.items[0].delete("a.json")).is_some());
     }
 }

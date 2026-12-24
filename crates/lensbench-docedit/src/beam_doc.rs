@@ -140,6 +140,29 @@ pub fn remove_beam_ops(p: &Project, name: &str) -> Result<Vec<DocOp>, String> {
     doc_ops::diff(p, &q)
 }
 
+/// 光源を 1 つ足した並びの新しい光源（id は空いている `S1`・`S2`…、1 mW、系の波長と開口）
+pub fn new_source(v: &[LightSource]) -> LightSource {
+    LightSource {
+        id: (1..)
+            .map(|k| format!("S{k}"))
+            .find(|id| !v.iter().any(|s| &s.id == id))
+            .unwrap_or_default(),
+        catalog: None,
+        power_w: Some(1e-3),
+        from_beam: None,
+        spectrum: None,
+        emission: None,
+    }
+}
+
+/// 光源の並び v にする操作（プロジェクトの検査を通らなければ、その誤り）
+pub fn source_ops(p: &Project, v: &[LightSource]) -> Result<Vec<DocOp>, String> {
+    let mut q = p.clone();
+    q.sources = v.to_vec();
+    q.check_sources().map_err(|e| e.to_string())?;
+    doc_ops::diff(p, &q)
+}
+
 /// 光源 id を消す操作（それを選んでいた光束は、光源を選ばない形に戻す）。残る光源のつなぎが成り立たなければ誤り
 pub fn remove_source_ops(p: &Project, id: &str) -> Result<Vec<DocOp>, String> {
     let mut q = p.clone();

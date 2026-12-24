@@ -2,11 +2,12 @@
 //! 光源の参照
 
 use lensbench_core::text::fmt_num;
+use lensbench_docedit::beam_doc::{new_source, source_ops};
 use lensbench_docedit::elem::new_detector;
 use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_project::device_ref::SensorRef;
 use lensbench_project::light::{Channel, LightSource, Sensor, CAMERA};
-use lensbench_project::{DetectorBlock, PartRef};
+use lensbench_project::{doc_ops::DocOp, DetectorBlock, PartRef, Project};
 use serde_json::{json, Value};
 
 use super::{Device, Devices};
@@ -79,6 +80,16 @@ impl Device {
             part: self.part.clone(),
         });
         s.power_w = Some(max.map_or(1e-3, |m| m.min(1e-3)));
+    }
+
+    /// この品を参照する光源を足す操作と、足した光源の id（空いている `S1`・`S2`…）
+    pub fn source_ops(&self, p: &Project) -> Result<(Vec<DocOp>, String), String> {
+        let mut v = p.sources.clone();
+        let mut s = new_source(&v);
+        self.refer_from(&mut s);
+        let id = s.id.clone();
+        v.push(s);
+        Ok((source_ops(p, &v)?, id))
     }
 }
 

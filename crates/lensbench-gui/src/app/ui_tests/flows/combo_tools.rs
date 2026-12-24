@@ -389,7 +389,7 @@ fn flow_mech_save_as_item() {
     d.expect("Save to a user catalog", "the save window did not open");
     let name = d.app().c.d.doc.truth_ref().mechanics[0].name.clone();
     assert_eq!(
-        d.app().c.p.cat_save.mech.as_deref(),
+        d.app().c.p.cat_save.draft.mech.as_deref(),
         Some(name.as_str()),
         "[mechanical part item] the window is not for the part"
     );

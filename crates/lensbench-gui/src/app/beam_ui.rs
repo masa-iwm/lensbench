@@ -54,10 +54,10 @@ impl Core {
             if let Some(Some(d)) =
                 crate::catalog::devices::pick(ui, at, label, &devs, false, None, Some(label))
             {
-                let mut l = Lights::of(p);
-                l.add_catalog(&d);
-                pick = l.sources.last().map(|s| Pick::Source(s.id.clone()));
-                ops = Some(l.checked(p).map(|l| l.ops()));
+                ops = Some(d.source_ops(p).map(|(ops, id)| {
+                    pick = Some(Pick::Source(id));
+                    ops
+                }));
             }
         });
         if p.beams.is_empty() && p.sources.len() > 1 {

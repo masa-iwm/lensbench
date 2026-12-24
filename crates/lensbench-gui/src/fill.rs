@@ -15,7 +15,7 @@ use serde_json::Value;
 use std::path::PathBuf;
 
 use lensbench_gui_base::i18n::{tr, trf};
-use lensbench_gui_model::catalog::fill::{value_text, Draft, Timings, Values};
+use lensbench_gui_model::catalog::fill::{supplement_name, value_text, Draft, Timings, Values};
 use lensbench_gui_model::catalog::LensRow;
 
 /// 補足のカタログを置くフォルダ（ネイティブは設定のフォルダの `catalog-fill`）
@@ -41,21 +41,7 @@ pub(crate) fn fill_dir() -> Option<PathBuf> {
 
 /// メーカーの補足のカタログのファイル
 pub(crate) fn fill_file(vendor: &str) -> Option<PathBuf> {
-    let safe: String = vendor
-        .chars()
-        .map(|c| {
-            if c.is_alphanumeric() || c == '-' || c == '_' {
-                c
-            } else {
-                '_'
-            }
-        })
-        .collect();
-    let safe = if safe.is_empty() {
-        "vendor".into()
-    } else {
-        safe
-    };
+    let safe = supplement_name(vendor);
     #[cfg(target_arch = "wasm32")]
     return fill_dir().map(|d| d.join(format!("fill-{safe}.json")));
     #[cfg(not(target_arch = "wasm32"))]
@@ -111,22 +97,8 @@ pub(crate) fn timings() -> (Timings, Option<String>) {
 
 /// catalog_fill の要求
 fn fill_params(r: &LensRow, v: Values) -> Option<FillReq> {
-    let out = fill_file(&r.vendor)?;
-    let (frame, frame_reversed) = v.frame.map_or((None, false), |(f, rev)| (Some(f), rev));
-    let (spec, glass_visible) =
-        (v.spec).map_or((None, false), |(sv, seen)| (Some(sv.to_value()), seen));
-    Some(FillReq {
-        catalog: r.source.as_deref()?.to_string(),
-        item: r.part.clone(),
-        out: out.display().to_string(),
-        from: v.from.key().to_string(),
-        thickness: v.thickness,
-        diameter: v.diameter,
-        frame,
-        frame_reversed,
-        spec,
-        glass_visible,
-    })
+    let v = v.request(r, &fill_file(&r.vendor)?)?;
+    serde_json::from_value(v).ok()
 }
 
 /// 補う窓へ引き継ぐもの: 品・見せていないブラウザ・最後に届いたページ（URL と文字）
@@ -720,6 +692,17 @@ mod tests {
         r.rest = json!({ "url": "https://example.com/p/1" }).into();
         assert!(a.tick(&ctx, Some(&r)).is_none());
         assert!(a.tried.is_empty());
+    }
+
+    /// 頼みの JSON は serve の型でそのまま読める
+    #[test]
+    fn request_fits_the_engine() {
+        let mut d = Draft::new(row(&["thickness"]));
+        d.thickness = "3".into();
+        let v = d.values().unwrap().request(d.row(), "/x/V.json".as_ref());
+        let r: FillReq = serde_json::from_value(v.unwrap()).unwrap();
+        assert_eq!((r.item.as_str(), r.from.as_str()), ("F-1", "manual"));
+        assert_eq!(r.thickness, Some(3.0));
     }
 
     #[test]

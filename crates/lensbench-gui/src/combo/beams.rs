@@ -3,7 +3,6 @@
 //! そのまま往復する
 
 use egui::{RichText, Ui};
-use lensbench_project::light::LightSource;
 use lensbench_project::{Beam, BeamRole, BsFace, Project, TurnFace};
 
 use super::FigAct;
@@ -92,21 +91,6 @@ pub(crate) fn add_stray(
         analyze: true,
     });
     Ok((name, lensbench_docedit::beam_doc::beam_ops(p, &v)?))
-}
-
-/// 光源を 1 つ足した並びの新しい光源（id は空いている `S1`・`S2`…、1 mW、系の波長と開口）
-pub(crate) fn new_source(v: &[LightSource]) -> LightSource {
-    LightSource {
-        id: (1..)
-            .map(|k| format!("S{k}"))
-            .find(|id| !v.iter().any(|s| &s.id == id))
-            .unwrap_or_default(),
-        catalog: None,
-        power_w: Some(1e-3),
-        from_beam: None,
-        spectrum: None,
-        emission: None,
-    }
 }
 
 /// 光束を 1 つ足す（名前は空いている `beam1`…）。足した光束の名前と、足した並び

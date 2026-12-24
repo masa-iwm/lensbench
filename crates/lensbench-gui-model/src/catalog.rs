@@ -6,6 +6,7 @@ use lensbench_gui_base::i18n::{n_, tr};
 mod cols;
 mod detail;
 mod devices;
+mod dirs;
 mod edit;
 pub mod fill;
 mod filter;
@@ -15,10 +16,12 @@ mod pick;
 mod preview;
 mod refs;
 mod rows;
+pub mod save;
 
 pub use cols::{list_num, show_col, shown_cols, LensCell, LensCol, Tone};
 pub use detail::{incomplete_text, notes, row_detail};
 pub use devices::{Device, Devices};
+pub use dirs::{add_dir, tidy_dirs};
 pub use edit::{add_button, not_placed_text, AddAct, CatEdit, CatOps, Replaced, Target};
 pub use filter::{
     filter_glasses, filter_lenses, fit_hint, kind_name, mech_for, parse_spec_filters, GlassFilter,
