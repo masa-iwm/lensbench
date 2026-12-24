@@ -839,6 +839,8 @@ pub(crate) struct PrismPass {
     revisit: bool,
     /// 描く形（[`Prisms::drawn`] の番号）。往路の 1 回目が作り、ほかの通り方は面を足す
     drawn: Vec<usize>,
+    /// 立体の形。どの通り方の面にも同じ `Arc` を持たせる（保持する部品が、同じ立体の面を引く。[`crate::held`]）
+    outline: std::sync::Arc<crate::solid::Outline>,
 }
 
 impl Ctx<'_, '_> {
@@ -911,6 +913,7 @@ impl Ctx<'_, '_> {
             id: id.to_string(),
             revisit: false,
             drawn: Vec::new(),
+            outline: std::sync::Arc::new(spec.outline(&placed)),
         };
         pass.drawn = self.prism_faces(&pass, false)?;
         self.prisms.passes.insert(key, pass);
@@ -1106,7 +1109,6 @@ impl Ctx<'_, '_> {
             }
         }
         let glass = sp.glass.clone();
-        let outline = std::sync::Arc::new(sp.outline(&pass.placed));
         // 描く形は往路だけ（最初の面の局所座標で、面の番号は系の番号: 展開の面の前に物体面が入る）
         let first = self.sf.len();
         let mut first_frame: Option<((V3, M3), usize)> = None;
@@ -1160,7 +1162,7 @@ impl Ctx<'_, '_> {
                 set.push(self.sf.len());
             }
             if let Some(m) = self.map.last_mut() {
-                m.outline = Some(outline.clone());
+                m.outline = Some(pass.outline.clone());
             }
         }
         if set.len() > 1 {

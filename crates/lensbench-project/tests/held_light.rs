@@ -421,3 +421,60 @@ fn a_held_reference_surface_does_not_clip() {
     let (walls, all, _) = trace("dummy", &s);
     assert_eq!(walls, all);
 }
+
+/// 中空のダハ `V`（部品が保持する）を、広がる光が 1 回目は細く、2 回目（`pass`）は部品より太く通る系。2 回目の面も保持する面に
+/// 入り、素子の無い所で反射した光線は通らない
+#[test]
+fn light_outside_a_held_prism_on_its_second_pass_is_clipped() {
+    let build = |holds: &str| {
+        let p = Project::from_json(&format!(
+            r#"{{"wavelengths": [{{"um": 0.5876}}], "aperture": {{"type": "epd", "value": 4}},
+            "fields": {{"points": [[0, 0]]}}, "glass_catalogs": ["SCHOTT"],
+            "blocks": [{{"type": "stop", "id": "stop"}}, {{"type": "air", "t": 60}},
+              {{"type": "prism", "id": "V", "kind": "roof", "size": 20, "length": 20, "offset": [0, 3]}},
+              {{"type": "air", "t": 40}},
+              {{"type": "mirror", "surface": {{"radius": 12, "semi": 10}}}},
+              {{"type": "air", "t": 40}},
+              {{"type": "pass", "id": "P", "prism": "V"}}, {{"type": "air", "t": 60}}],
+            "mechanics": [{{"name": "T", "mech": {{"bores": [{{"z0": 0, "z1": 20, "diameter": 25.5}}], "length": 20,
+                "outer_diameter": 30.5, "holds": {{"diameter": 25.5}}}},
+              "on": {{"block": "stop"}}, "offset": [0, 3, 55], "holds": [{holds}]}}]}}"#
+        ))
+        .unwrap();
+        expand(&p, &env(), &ExpandOpts::default()).unwrap().system
+    };
+    let s = build(r#""V""#);
+    let faces: Vec<usize> = (1..s.image())
+        .filter(|&j| s.surfaces[j].comment.starts_with("V "))
+        .collect();
+    assert_eq!(faces.len(), 4);
+    assert_eq!(s.mechanics[0].holds, faces);
+    // 2 回目のブロックも書いた系と同じ（同じ面を 2 度入れない）
+    assert_eq!(build(r#""V", "P""#).mechanics[0].holds, faces);
+
+    let (wall, cut, points) = trace("roof", &s);
+    let f = frames(&s, &s.mechanics).unwrap();
+    let (o, z) = (f[0].0, axis(&f[0]));
+    let (mut inside, mut outside, mut leaked) = (0, 0, 0);
+    for (i, pts) in points.iter().enumerate() {
+        let Some(pts) = pts else { continue };
+        // 2 回目の 2 面の、部品の軸からの距離の大きい方
+        let r = pts
+            .iter()
+            .filter(|q| faces[2..].contains(&q.0))
+            .map(|q| {
+                let d = sub(q.1, o);
+                norm(sub(d, scale(z, dot(d, z))))
+            })
+            .fold(0.0, f64::max);
+        if r > 12.76 {
+            outside += 1;
+            leaked += usize::from(wall[i] == 0);
+            assert!(cut[i] != 0, "光線 {i} が軸から {r} のプリズムの外を通った");
+        } else if cut[i] == 0 {
+            inside += 1;
+        }
+    }
+    // 部品の壁だけでは切れない光線がある
+    assert!(inside > 0 && leaked > 0, "{inside} {outside} {leaked}");
+}

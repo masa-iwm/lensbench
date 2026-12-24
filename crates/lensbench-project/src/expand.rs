@@ -138,7 +138,8 @@ pub struct SurfOrigin {
     pub(crate) part: Option<(usize, usize)>,
     /// BS の分けない面なら、その面（光束の `turn` で指す名前。[`crate::turn_points`]）
     pub(crate) bs_face: Option<crate::BsFace>,
-    /// 順次の面だけでは閉じない立体（プリズム）の面なら、その立体の本当の形（場面で面を切り、立体を閉じる）
+    /// 順次の面だけでは閉じない立体（プリズム）の面なら、その立体の本当の形（場面で面を切り、立体を閉じる）。同じプリズムの面は
+    /// どの回（`back`・`pass`）も同じ `Arc`
     pub outline: Option<std::sync::Arc<crate::solid::Outline>>,
 }
 
@@ -1069,12 +1070,7 @@ pub(crate) fn place_mechanics(
             if !part0.offset.iter().all(|v| v.is_finite()) {
                 return Err(format!("{tag}: offset is not a number").into());
             }
-            for b in &m.holds {
-                match crate::held::block_faces(s, map, b) {
-                    Some(x) => part0.holds.extend(x),
-                    None => warn.push(format!("{tag}: no block {b} for holds")),
-                }
-            }
+            part0.holds = crate::held::faces(s, map, &m.holds, &tag, warn);
             part0.step = step_file;
             part0.step_flip = m.reversed;
             fins.extend(crate::finish::mech(&part0.name, m));
@@ -1159,12 +1155,7 @@ pub(crate) fn place_mechanics(
             return Err(format!("{tag}: offset or tilt is not a number").into());
         }
         let mut part = spec.part(&name, surface, offset, tilt);
-        for b in &m.holds {
-            match crate::held::block_faces(s, map, b) {
-                Some(x) => part.holds.extend(x),
-                None => warn.push(format!("{tag}: no block {b} for holds")),
-            }
-        }
+        part.holds = crate::held::faces(s, map, &m.holds, &tag, warn);
         part.step = step_file;
         part.step_flip = m.reversed;
         // 玉を保持する部品には、同じカタログの同じねじの間隔環の品（保持する玉の間の確認で近い組を選ぶ）
