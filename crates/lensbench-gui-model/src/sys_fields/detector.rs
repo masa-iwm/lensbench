@@ -2,6 +2,7 @@
 
 use lensbench_docedit::sys_doc::SysDoc;
 use lensbench_docedit::sys_parts::SysParts;
+use lensbench_gui_base::i18n::tr;
 use lensbench_project::device_ref::sensor_ref;
 use serde_json::{json, Map, Value};
 
@@ -13,44 +14,44 @@ pub fn camera_specs() -> Vec<Value> {
             "sensor.pixel_um",
             "nums",
             "µm",
-            "Pixel size [µm] (x, y; one value for square pixels)",
+            tr("Pixel size [µm] (x, y; one value for square pixels)"),
             true,
         ),
-        f("sensor.pixels", "nums", "", "Pixel count (x, y)", true),
+        f("sensor.pixels", "nums", "", tr("Pixel count (x, y)"), true),
         f(
             "sensor.qe",
             "json",
             "",
-            "Quantum efficiency (a number or [[wavelength µm, QE], …])",
+            tr("Quantum efficiency (a number or [[wavelength µm, QE], …])"),
             true,
         ),
         f(
             "sensor.full_well",
             "num",
             "e-",
-            "Full well [e-] (0 or empty: no saturation)",
+            tr("Full well [e-] (0 or empty: no saturation)"),
             false,
         ),
         f(
             "sensor.read_noise",
             "num",
             "e-",
-            "Read noise [e- rms]",
+            tr("Read noise [e- rms]"),
             false,
         ),
         f(
             "sensor.bits",
             "count",
             "",
-            "AD bits (0 or empty: not quantized)",
+            tr("AD bits (0 or empty: not quantized)"),
             false,
         ),
-        f("exposure_s", "num", "s", "Exposure time [s]", false),
+        f("exposure_s", "num", "s", tr("Exposure time [s]"), false),
         f(
             "exposure_target_e",
             "num",
             "e-",
-            "Exposure target [e-]: electrons of the brightest pixel per exposure",
+            tr("Exposure target [e-]: electrons of the brightest pixel per exposure"),
             false,
         ),
     ];

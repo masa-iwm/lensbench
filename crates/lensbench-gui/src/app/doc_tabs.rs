@@ -233,15 +233,29 @@ impl App {
 impl Core {
     /// 今の文書の開いていた様子（作業の保存。パネルの並び・設定も）
     pub(super) fn doc_session(&self) -> Session {
+        let saved = self.d.loc.saved_combo.get();
+        // 「保存しないで閉じる」を選んだ文書は、最後に保存した形で戻す
+        let last = saved.filter(|_| self.discarded.contains(&self.d.id));
+        let mut board = self.board_now().0;
+        let keeps_unsaved = self.d.p.keeps_unsaved && last.is_none();
+        let mut panels = self.panels_value();
+        if last.is_some() {
+            let (compare, keeps, design) = super::board_doc::filed(self.d.loc.doc_path.as_deref());
+            if self.d.p.keeps_unsaved {
+                (board.compare, board.keeps) = (compare, keeps);
+            }
+            // 公差などの設定は、捨てた変更の要素や面の番号を指していることがある
+            panels = design;
+        }
         Session {
-            combo: self.d.doc.mark_ref(),
+            combo: last.cloned().unwrap_or_else(|| self.d.doc.mark_ref()),
             area_tabs: Some(self.d.lay.clone()),
             params: self.d.ses.params.clone(),
             view_plane: self.d.ses.view_plane,
             conds: self.d.ses.conds,
-            panels: self.panels_value(),
-            board: self.board_now().0.to_value(),
-            keeps_unsaved: self.d.p.keeps_unsaved,
+            panels,
+            board: board.to_value(),
+            keeps_unsaved,
             others: Vec::new(),
             at: 0,
             doc_path: self
@@ -256,7 +270,7 @@ impl Core {
                 .doc_from
                 .as_ref()
                 .map(|p| p.display().to_string()),
-            saved: self.d.loc.saved_combo.get().cloned(),
+            saved: saved.cloned(),
         }
     }
 

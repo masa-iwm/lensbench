@@ -500,12 +500,17 @@ pub(super) fn spot(v: &SpotOut, fx: &FigureCx) -> Option<Figure> {
             "{} · {}",
             vec![
                 fx.field_name(r.field).into(),
-                format!(
-                    "RMS {} · GEO {} {unit}",
-                    sig(r.rms_chief * k, 4),
-                    sig(r.geo * k, 4)
-                )
-                .into(),
+                // 光線が 1 本も届かない視野（全部ケラレるなど）は半径が無い
+                if r.points.iter().any(|w| !w.points.is_empty()) {
+                    format!(
+                        "RMS {} · GEO {} {unit}",
+                        sig(r.rms_chief * k, 4),
+                        sig(r.geo * k, 4)
+                    )
+                    .into()
+                } else {
+                    Text::of("No rays reach the image", vec![]).into()
+                },
             ],
         ));
         for w in &r.points {

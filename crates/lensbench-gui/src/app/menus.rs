@@ -366,8 +366,9 @@ impl Core {
             match crate::samples::extract() {
                 Ok((g, l)) => {
                     let mut added = false;
-                    for (d, v) in [(g, &mut self.s.glass_dirs), (l, &mut self.s.lens_dirs)] {
-                        added |= super::folders::add_dir(v, &d);
+                    added |= super::folders::add_dir(&mut self.s.glass_dirs, &g);
+                    for d in l {
+                        added |= super::folders::add_dir(&mut self.s.lens_dirs, &d);
                     }
                     if added {
                         self.refresh_catalog();

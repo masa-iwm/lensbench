@@ -3273,3 +3273,12 @@ Click to read all of it	押すと全文を出します
 The value you choose goes into the whole selected range	選んだ値は、選択範囲の全部に入ります
 {} cells were not changed: {}	{} 個のセルは変わりませんでした: {}
 Open the block to change its surfaces	ブロックの中の面を変えるには、ブロックを開いてください
+Pixel size [µm] (x, y; one value for square pixels)	画素のサイズ [µm]（x, y。正方形なら 1 つ）
+Pixel count (x, y)	画素の数（x, y）
+Quantum efficiency (a number or [[wavelength µm, QE], …])	量子効率（数か [[波長 µm, QE], …]）
+Full well [e-] (0 or empty: no saturation)	飽和電荷量 [e-]（0 か空なら飽和なし）
+Read noise [e- rms]	読み出し雑音 [e- rms]
+AD bits (0 or empty: not quantized)	AD のビット数（0 か空なら量子化しない）
+Exposure time [s]	露光時間 [s]
+Exposure target [e-]: electrons of the brightest pixel per exposure	露光の目標 [e-]: 1 回の露光で最も明るい画素の電子数
+No rays reach the image	像面に届く光線がありません

@@ -163,7 +163,7 @@ impl App {
         let Some(Closing {
             ids,
             step: Step::Ask,
-            ..
+            quit,
         }) = &self.c.closing_many
         else {
             return;
@@ -175,6 +175,7 @@ impl App {
         let ask = docs::ask_many(names);
         // Some(None) はやめる
         let mut choice = None;
+        let mut discard = false;
         egui::Window::new(tr("Unsaved changes"))
             .id(egui::Id::unique("docs-close-ask"))
             .collapsible(false)
@@ -197,6 +198,7 @@ impl App {
                     }
                     if ui.button(tr("Close without saving")).clicked() {
                         choice = Some(Some(Step::Close));
+                        discard = *quit;
                     }
                     if ui.button(tr("Cancel")).clicked()
                         || ui.input(|i| i.key_pressed(egui::Key::Escape))
@@ -210,6 +212,9 @@ impl App {
             Some(None) => self.c.closing_many = None,
             Some(Some(step)) => {
                 if let Some(m) = &mut self.c.closing_many {
+                    if discard {
+                        self.c.discarded.clone_from(&m.ids);
+                    }
                     m.step = step;
                 }
                 ctx.request_repaint();

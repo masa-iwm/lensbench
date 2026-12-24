@@ -380,6 +380,8 @@ struct Core {
     status_log_open: bool,
     /// 未保存の確認の後に閉じる（もう聞かない）
     close_ok: bool,
+    /// 「保存しないで閉じる」で窓を閉じる文書。作業の保存には、変更を入れずに最後に保存した形で残す
+    discarded: Vec<u64>,
     /// 未完のカタログ品を、行を選んだら裏で補う
     auto_fill: crate::fill::AutoFill,
     saves: save_as::Saves,
@@ -1884,6 +1886,7 @@ impl Core {
             key_values: None,
             status_log_open: false,
             close_ok: false,
+            discarded: Vec::new(),
             auto_fill: Default::default(),
             saves: Default::default(),
             browser: Browser::default(),

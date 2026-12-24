@@ -41,12 +41,12 @@ fn list_in(base: &Path) -> Vec<String> {
         .collect()
 }
 
-/// 見本の全ファイルを書き出す（中身が同じなら書かない）。書けたら (ガラスのフォルダ, レンズのフォルダ)
-pub(crate) fn extract() -> Result<(String, String), String> {
+/// 見本の全ファイルを書き出す（中身が同じなら書かない）。書けたら (ガラスのフォルダ, レンズのカタログのフォルダ)
+pub(crate) fn extract() -> Result<(String, Vec<String>), String> {
     extract_to(&base())
 }
 
-fn extract_to(base: &Path) -> Result<(String, String), String> {
+fn extract_to(base: &Path) -> Result<(String, Vec<String>), String> {
     for (rel, b) in FILES {
         let p = base.join(rel);
         if std::fs::read(&p).is_ok_and(|x| x == *b) {
@@ -59,8 +59,25 @@ fn extract_to(base: &Path) -> Result<(String, String), String> {
     }
     Ok((
         base.join("tests/glass").display().to_string(),
-        base.join("examples/lenses").display().to_string(),
+        lens_dirs(base),
     ))
+}
+
+/// 見本のレンズカタログのフォルダ。.zmx はメーカーのフォルダの親でまとめて読めるが、.json のカタログ（カメラ・光源・
+/// 機構部品・ステージ）は置いてあるフォルダしか読まれないので、それも並べる
+fn lens_dirs(base: &Path) -> Vec<String> {
+    let all = Path::new("examples/lenses");
+    let mut v = vec![all];
+    let json = FILES.iter().map(|(p, _)| Path::new(p));
+    let json = json.filter(|p| p.extension() == Some("json".as_ref()));
+    for d in json.filter_map(Path::parent) {
+        if d.parent() == Some(all) && !v.contains(&d) {
+            v.push(d);
+        }
+    }
+    v.iter()
+        .map(|d| base.join(d).display().to_string())
+        .collect()
 }
 
 /// このパスが同梱の見本か（開く前に書き出す）。利用者が書き出し先の `samples` に置いた自分のファイルは見本でない
@@ -94,7 +111,13 @@ mod tests {
         assert!(!is_sample_in(&d.join("examples/projects/mine.json"), &d));
         let (g, lens) = extract_to(&d).unwrap();
         assert!(Path::new(&g).join("SCHOTT.AGF").is_file());
-        assert!(Path::new(&lens).is_dir());
+        assert!(lens.iter().all(|d| Path::new(d).is_dir()));
+        // カメラ・光源・機構部品・ステージの .json も登録したフォルダから読める
+        let dirs: Vec<PathBuf> = lens.iter().map(PathBuf::from).collect();
+        let json = lensbench_project::catalog_json_files(&dirs);
+        for n in ["devices.json", "parts.json", "stages.json"] {
+            assert!(json.iter().any(|p| p.ends_with(n)), "{n}: {json:?}");
+        }
         assert!(l.iter().all(|f| Path::new(f).is_file()));
         // 2 回目は書かずに通る
         extract_to(&d).unwrap();

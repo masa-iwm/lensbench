@@ -196,8 +196,8 @@ fn flow_close_all_stops_the_running_calculation() {
     wait(&mut d, false);
 }
 
-/// 窓を閉じる: 今のタブだけでなく、ほかのタブの保存していない変更も並べて聞く。やめると閉じず、保存せずに閉じても
-/// タブは作業の保存に残る（次に開いたときに戻る）
+/// 窓を閉じる: 今のタブだけでなく、ほかのタブの保存していない変更も並べて聞く。やめると閉じない。保存せずに
+/// 閉じると、タブは最後に保存した形で作業の保存に残る（それまでの作業の保存には変更が入り、落ちたときは戻る）
 #[test]
 fn flow_close_window_lists_every_unsaved_tab() {
     let mut d = Drive::quiet("close window", open(P5));
@@ -210,16 +210,46 @@ fn flow_close_window_lists_every_unsaved_tab() {
     assert!(d.lists("P6_states_focus_group.json"));
     d.press("Cancel");
     assert!(!d.asked() && !d.app().c.close_ok);
+    let changed = |d: &mut Drive| {
+        let ses = d.h.state_mut().c.all_sessions();
+        assert_eq!(ses.others.len(), 1);
+        [&ses, &ses.others[0]].map(|s| s.combo.file() != s.saved.as_ref().unwrap().file())
+    };
+    assert_eq!(changed(&mut d), [true, true]);
     d.close_window();
     d.press("Close without saving");
     assert!(d.app().c.close_ok && !d.asked());
     assert_eq!(d.app().c.order, [first, second]);
-    let ses = d.h.state_mut().c.all_sessions();
-    assert_eq!(ses.others.len(), 1);
-    for s in [&ses, &ses.others[0]] {
-        let saved = s.saved.as_ref().unwrap();
-        assert!(s.combo.file() != saved.file(), "the change is not kept");
+    assert_eq!(changed(&mut d), [false, false]);
+}
+
+/// 「保存しないで閉じる」では、実行の設定もファイルに保存した分に戻る（捨てた変更の要素を指したまま残さない）
+#[test]
+fn flow_close_without_saving_drops_the_run_settings() {
+    let dir = std::env::temp_dir().join(format!("lensbench-close-sets-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("sets.json");
+    let mut v: Value =
+        serde_json::from_str(&std::fs::read_to_string(root().join(P5)).unwrap()).unwrap();
+    let tol = |name: &str| json!({"tolerance": {"tols": [{"param": name, "pm": 0.01}]}});
+    v["design"] = tol("1.r");
+    std::fs::write(&file, v.to_string()).unwrap();
+    let mut d = Drive::quiet("close window, settings", open(P6));
+    d.add_state();
+    d.open_tab(file.clone());
+    d.add_state();
+    for id in d.app().c.order.clone() {
+        let c = &mut d.h.state_mut().c;
+        c.switch_doc(id);
+        c.set_panels(&tol("2.r"));
     }
+    d.settle_rest();
+    d.close_window();
+    d.press("Close without saving");
+    let ses = d.h.state_mut().c.all_sessions();
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(ses.panels["tolerance"]["tols"][0]["param"], "1.r");
+    assert!(ses.others[0].panels.is_null(), "{}", ses.others[0].panels);
 }
 
 /// 窓を閉じるときの「すべて保存して閉じる」: 裏のタブもそれぞれの保存先へ書いてから閉じる。無題の文書は聞かない

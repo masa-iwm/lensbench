@@ -1266,6 +1266,22 @@ fn spot_points_and_figure() {
             &lensbench_analysis::figure::FigureCx::of(&s)
         )
         .is_none());
+    // 光線が 1 本も届かない視野は、半径の代わりにそう書く
+    let mut v = serde_json::to_value(o).unwrap();
+    for w in v["spot"][1]["points"].as_array_mut().unwrap() {
+        w["points"] = json!([]);
+    }
+    v["spot"][1]["rms_chief"] = serde_json::Value::Null;
+    v["spot"][1]["geo"] = serde_json::Value::Null;
+    let f = def
+        .figure(
+            &lensbench_analysis::Typed::json("spot", v),
+            &lensbench_analysis::figure::FigureCx::of(&s),
+        )
+        .unwrap();
+    let title = |k: usize| format!("{:?}", f.views[0].panels[k].title);
+    assert!(title(0).contains("RMS ") && !title(1).contains("RMS "));
+    assert!(title(1).contains("No rays reach the image"));
 }
 
 /// 図の点は値を求めた光線そのもの: 輪の数で本数が変わり、点の重心からの最大の距離が GEO。輪の数が上限を超えると

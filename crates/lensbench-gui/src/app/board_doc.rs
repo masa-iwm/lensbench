@@ -3,8 +3,31 @@
 //! 開くときはカードを解析のパネルにする。比べる相手と控えは文書のパネルの状態（[`DocPanels::board`]）が持つ
 
 use super::*;
-use lensbench_docedit::board::{Board, BoardSet, Card, CardView, ARMS, INTERFERENCE};
+use lensbench_docedit::board::{
+    Board, BoardSet, Card, CardView, Compare, Keep, ARMS, INTERFERENCE,
+};
 use lensbench_project::report_layout::AnalysisItem;
+
+/// 控えの相対パスを、ファイルのフォルダ `dir` からの絶対パスにする
+fn absolute(b: &mut Board, dir: Option<&Path>) {
+    if let Some(dir) = dir.filter(|d| !d.as_os_str().is_empty()) {
+        for k in &mut b.keeps {
+            lensbench_project::doc_ops::absolutize(&mut k.project, dir);
+        }
+    }
+}
+
+/// プロジェクトのファイルに保存してある比べる相手と控え、パネルの設定（読めない・無いなら空）
+pub(super) fn filed(file: Option<&Path>) -> (Compare, Vec<Keep>, Value) {
+    let read = |f: &Path| -> Option<Value> {
+        serde_json::from_str(&std::fs::read_to_string(f).ok()?).ok()
+    };
+    let mut v = file.and_then(read).unwrap_or_default();
+    let board = |v: &Value| Board::from_value(v.pointer("/gui/board")?).ok();
+    let mut b = board(&v).unwrap_or_default();
+    absolute(&mut b, file.and_then(Path::parent));
+    (b.compare, b.keeps, v["design"].take())
+}
 
 fn card_view(v: View) -> CardView {
     match v {
@@ -173,11 +196,7 @@ impl Core {
         if !build.is_empty() {
             spaces.insert(Space::Build, build);
         }
-        if let Some(dir) = dir.filter(|d| !d.as_os_str().is_empty()) {
-            for k in &mut b.keeps {
-                lensbench_project::doc_ops::absolutize(&mut k.project, dir);
-            }
-        }
+        absolute(&mut b, dir);
         self.d.p.board = b;
         if spaces.is_empty() {
             return self.fit_board();
