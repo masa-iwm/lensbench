@@ -1121,7 +1121,8 @@ fn flow_type_faster_than_the_frames() {
     }
 }
 
-/// 打ってすぐ別のセルを押しても、打った字で決まる（入力欄が字を受ける前にフォーカスが外れても、元の値を消さない）
+/// 打ってすぐ別のセルを押しても、打った字で決まる（入力欄が字を受ける前にフォーカスが外れても、元の値を消さない）。
+/// 打った字とクリックが 1 フレームに重なっても（wait 0）、字は元のセルに入り、押したセルでは書き換えが始まらない
 #[test]
 fn flow_type_then_click_away_at_once() {
     use egui::{Event, ImeEvent};
@@ -1147,7 +1148,7 @@ fn flow_type_then_click_away_at_once() {
             Event::Text("12.5".into()),
             Event::Ime(ImeEvent::Commit("１２．５".into())),
         ] {
-            for (wait, split) in (2..12).map(|k| (k / 2, k % 2 == 1)) {
+            for (wait, split) in (0..12).map(|k| (k / 2, k % 2 == 1)) {
                 if field && !d.shown(cell) {
                     // 面を押すと、プロパティは要素の欄に替わる
                     d.h.state_mut().update(Msg::SystemSettings);
@@ -1204,6 +1205,52 @@ fn flow_type_then_click_away_at_once() {
             }
         }
     }
+}
+
+/// レンズデータ: 面を足した・消した直後の字とほかのセルのクリックが 1 フレームに重なったら、ほかの面に入れず、入れなかったと知らせる
+#[test]
+fn flow_insert_type_and_click_at_once() {
+    use egui::{Event, Key};
+    let mut d = Drive::quiet("insert and click", open("tests/refs/A0/system.zmx"));
+    let radii = |d: &Drive| {
+        let v = serde_json::to_value(d.app().c.d.doc.truth_ref()).unwrap();
+        v["blocks"][2]["source"]["surfaces"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|s| s["radius"].as_f64())
+            .collect::<Vec<_>>()
+    };
+    let before = radii(&d);
+    for (key, more) in [(Key::Insert, 1), (Key::Delete, 0)] {
+        d.press("Surface 3 Radius");
+        let at = d.rects(&named("Surface 2 Radius", None))[0].center();
+        let ev = &mut d.h.input_mut().events;
+        ev.extend([
+            Event::Key {
+                key,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: Default::default(),
+            },
+            Event::Text("77".into()),
+            Event::PointerMoved(at),
+        ]);
+        ev.extend([true, false].map(|pressed| Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Default::default(),
+        }));
+        d.settle();
+        let got = radii(&d);
+        assert_eq!(got.len() as i32, before.len() as i32 + more, "{key:?}");
+        assert!(!got.contains(&Some(77.0)), "{key:?} {got:?}");
+        let status = &d.app().c.d.status.text;
+        assert!(status.contains("77 was not entered"), "{key:?} {status}");
+    }
+    assert_eq!(radii(&d), before);
 }
 
 /// レンズデータ: 半径のセルの欄（Shift+F10）からピックアップを作り、行を写して別の行に貼ると、数値と一緒にピックアップも付く

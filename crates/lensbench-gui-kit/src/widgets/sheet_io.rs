@@ -23,12 +23,35 @@ fn take(st: &mut SheetState, out: &mut Out, p: Pasted) {
     }
 }
 
-/// 貼る前の確かめの一覧（書けない値と、残りを書く・やめる）
-pub(super) fn pending_ui(ui: &mut Ui, st: &mut SheetState, sh: &dyn Sheet, out: &mut Out) {
+/// 貼る前の確かめの一覧のキー（表のキーより先に取る）: Enter で残りを書く、Esc でやめる。free は、フォーカスを持つ部品が
+/// 無い（一覧のボタンを Tab で選んでいれば、Enter はそのボタンに任せる）
+pub(super) fn pending_keys(ui: &mut Ui, st: &SheetState, free: bool) -> Option<bool> {
+    let p = st.pending.as_ref()?;
+    if !st.active.held() || st.edit.is_some() || ui.ctx().text_edit_focused() {
+        return None;
+    }
+    let none = egui::Modifiers::NONE;
+    let (enter, esc) = ui.input_mut(|i| {
+        (
+            free && i.consume_key(none, egui::Key::Enter),
+            i.consume_key(none, egui::Key::Escape),
+        )
+    });
+    p.answer(enter, esc)
+}
+
+/// 貼る前の確かめの一覧（書けない値と、残りを書く・やめる）。answered はキーで決めた答え
+pub(super) fn pending_ui(
+    ui: &mut Ui,
+    st: &mut SheetState,
+    sh: &dyn Sheet,
+    out: &mut Out,
+    answered: Option<bool>,
+) {
     let Some(p) = st.pending.as_ref().map(|x| &x.plan) else {
         return;
     };
-    let mut done = None;
+    let mut done = answered;
     egui::Frame::group(ui.style()).show(ui, |ui| {
         let warn = ui.visuals().warn_fg_color;
         ui.label(
@@ -55,11 +78,12 @@ pub(super) fn pending_ui(ui: &mut Ui, st: &mut SheetState, sh: &dyn Sheet, out: 
             let n = p.writes.len();
             if ui
                 .add_enabled(n > 0, egui::Button::new(trf("Paste the other {}", &[&n])))
+                .on_hover_text("Enter")
                 .clicked()
             {
                 done = Some(true);
             }
-            if ui.button(tr("Cancel")).clicked() {
+            if ui.button(tr("Cancel")).on_hover_text("Esc").clicked() {
                 done = Some(false);
             }
         });

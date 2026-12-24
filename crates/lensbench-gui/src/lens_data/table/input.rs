@@ -225,6 +225,44 @@ pub(super) fn key_input(ui: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, out: 
     }
 }
 
+/// キー・字と、ほかの所を押した出来事が 1 フレームに重なったとき（描画が遅い）: 押すより前に届いた分を、今のセルに当てて
+/// から描く（打った字は今のセルに書く）
+pub(super) fn keys_before_press(ui: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, out: &mut Out) {
+    let free = ui.memory(|m| m.focused().is_none());
+    if !(free && st.active.held() && st.edit.is_none() && st.kbd_menu.is_none()) {
+        return;
+    }
+    let mut pre = Out::default();
+    let cell = st.cell_rect;
+    if !cell_ime::before_press(ui, cell, |ui| key_input(ui, st, c, v, &mut pre)) {
+        return;
+    }
+    let start = pre.start.take().filter(|x| x.2.is_some());
+    // 面を足す・消すキーは字より先に届いている。効くのは文書を組み直してからで、続けて打った字を入れる面はまだ無い
+    surfaces(st, c, v, &mut pre);
+    let fx = &pre.fx;
+    let edited = (fx.insert || fx.duplicate || fx.delete)
+        && !matches!(pre.acts.last(), Some(Act::Refused(_)));
+    if let Some(((j, col, _), typed)) = start.zip(cell_ime::typed_at_once(ui)) {
+        let names = if col == Col::Coating {
+            c.coats
+        } else {
+            c.glasses
+        };
+        if edited {
+            let why = trf(
+                "{} was not entered: the surfaces were just added or deleted (type it again)",
+                &[&typed],
+            );
+            pre.acts.push(Act::Refused(why));
+        } else {
+            pre.commit = Some((j, col, settle(col, names, c.rows, typed)));
+        }
+    }
+    apply(ui, st, c, v, &mut pre);
+    out.acts.append(&mut pre.acts);
+}
+
 /// キーボード（Shift+F10）・セルの [...] で開いたセルの欄（右クリックと同じ中身。Esc・外のクリックで閉じる）
 pub(super) fn kbd_menu(ui: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, out: &mut Out) {
     if let Some((j, col, pos, cell_only)) = st.kbd_menu {

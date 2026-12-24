@@ -170,3 +170,25 @@ fn csv_file_round_trip() {
     assert!(p.by_name);
     assert_eq!((p.writes.len(), p.problems.len()), (0, 0), "{p:?}");
 }
+
+/// Excel の既定の CSV（Shift_JIS）も読む。UTF-8 と読めるものは UTF-8、どちらでも読めないものは誤り
+#[test]
+fn csv_in_shift_jis() {
+    // 「名前,コメント(μm)\r\nレンズ①,表\r\n」（「①」は CP932 の拡張、「表」の 2 バイト目は `\`）
+    let sjis = b"\x96\xbc\x91\x4f,\x83\x52\x83\x81\x83\x93\x83\x67(\x83\xca\x6d)\r\n\
+        \x83\x8c\x83\x93\x83\x59\x87\x40,\x95\x5c\r\n";
+    let text = "名前,コメント(\u{3bc}m)\r\nレンズ①,表\r\n";
+    assert_eq!(decode_csv(sjis.to_vec()).as_deref(), Ok(text));
+    assert_eq!(decode_csv(text.into()).as_deref(), Ok(text));
+    let bom = format!("\u{feff}{text}");
+    assert_eq!(decode_csv(bom.clone().into()), Ok(bom));
+    // 両方に読める並びは UTF-8
+    assert_eq!(decode_csv(vec![0xc2, 0xb5]).as_deref(), Ok("µ"));
+    // UTF-16（Unicode テキスト）、途中で壊れた UTF-8（BOM つき）
+    assert!(decode_csv(vec![0xff, 0xfe, 0x41, 0x00]).is_err());
+    assert!(decode_csv(vec![0xef, 0xbb, 0xbf, 0x83, 0x8c]).is_err());
+    // 見出しの「µ」は、表計算が「μ」にして保存しても同じ列
+    let names = ["Name".to_string(), "Comment (µm)".to_string()];
+    let first = ["Name".to_string(), "Comment (\u{3bc}m)".to_string()];
+    assert_eq!(header_columns(&names, &first), Some(vec![Some(0), Some(1)]));
+}

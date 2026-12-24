@@ -230,6 +230,81 @@ pub(super) fn missed(ui: &Ui, typed: bool) -> Vec<Event> {
     evs
 }
 
+/// このフレームで、セル cell（前に描いた所）の外を押した出来事の番号
+fn press_outside(ui: &Ui, cell: Option<Rect>) -> Option<usize> {
+    ui.input(|i| {
+        let press = |e: &Event| match e {
+            Event::PointerButton {
+                pos, pressed: true, ..
+            } => !cell.is_some_and(|r| r.contains(*pos)),
+            _ => false,
+        };
+        i.events.iter().position(press)
+    })
+}
+
+/// 表を描く前に呼ぶ: キー・字と、今のセル cell の外を押した出来事が 1 フレームに重なっていれば、押すより前に届いた分だけを
+/// f（表のキーを読む）に渡して true。描いた後に読むと、押した先のセルのキーになる。f が読まなかった分は入力に戻す
+pub fn before_press(ui: &mut Ui, cell: Option<Rect>, mut f: impl FnMut(&mut Ui)) -> bool {
+    let Some(k) = press_outside(ui, cell) else {
+        return false;
+    };
+    let is_key = |e: &Event| {
+        for_editor(e)
+            || matches!(
+                e,
+                Event::Key { .. } | Event::Copy | Event::Cut | Event::Paste(_)
+            )
+    };
+    if !ui.input(|i| i.events[..k].iter().any(is_key)) {
+        return false;
+    }
+    let rest = ui.input_mut(|i| i.events.split_off(k));
+    f(ui);
+    // 表のキーの後に届いた字（[`wait`] が次に回した分）
+    if with(ui, |k| k.later) {
+        let left = ui.input_mut(|i| std::mem::take(&mut i.events));
+        f(ui);
+        ui.input_mut(|i| drop(i.events.splice(0..0, left)));
+    }
+    ui.input_mut(|i| i.events.extend(rest));
+    true
+}
+
+/// 表を描いた後に呼ぶ: 今のセル cell の外を押したフレームなら、押した後に届いたキー・字だけを f に渡す
+pub fn after_press(ui: &mut Ui, cell: Option<Rect>, f: impl FnOnce(&mut Ui)) {
+    let mut head = match press_outside(ui, cell) {
+        Some(k) => ui.input_mut(|i| i.events.drain(..k).collect()),
+        None => Vec::new(),
+    };
+    f(ui);
+    ui.input_mut(|i| {
+        head.append(&mut i.events);
+        i.events = head;
+    });
+}
+
+/// 入力欄を開かずに決める字（[`before_press`] で書き換えが始まったとき）: 決めるキー（Enter・Tab・↑↓）までの字。
+/// Esc でやめていれば None
+pub fn typed_at_once(ui: &Ui) -> Option<String> {
+    let mut evs = with(ui, |k| {
+        k.later = false;
+        std::mem::take(&mut k.waiting)
+    });
+    let key = |e: &Event, keys: &[egui::Key]| matches!(e, Event::Key { key, pressed: true, .. } if keys.contains(key));
+    use egui::Key::{ArrowDown, ArrowUp, Enter, Escape, Tab};
+    let end = |e: &Event| key(e, &[Enter, Tab, ArrowUp, ArrowDown, Escape]);
+    if let Some(n) = evs.iter().position(end) {
+        if key(&evs[n], &[Escape]) {
+            return None;
+        }
+        evs.truncate(n);
+    }
+    let mut text = String::new();
+    unread(&mut text, &evs);
+    Some(text)
+}
+
 #[cfg(test)]
 mod tests {
     use super::unread;

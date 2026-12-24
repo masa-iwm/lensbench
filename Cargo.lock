@@ -3179,6 +3179,7 @@ dependencies = [
 name = "lensbench-gui-base"
 version = "0.28.0-dev"
 dependencies = [
+ "encoding_rs",
  "lensbench-core",
  "lensbench-draw",
  "lensbench-lang",

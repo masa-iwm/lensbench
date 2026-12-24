@@ -13,7 +13,8 @@ use super::bar::{bar_ui, block_menu};
 use super::prefs::columns_menu;
 use super::*;
 use cells::{block_cell, cell, num_cell, row_end};
-use input::{apply, csv, kbd_menu, key_input, surfaces};
+use input::{apply, csv, kbd_menu, key_input, keys_before_press, surfaces};
+use lensbench_gui_kit::widgets::cell_ime;
 
 /// このフレームの表（行・列・選択など、描く前に一度だけ求めるもの）
 struct View {
@@ -307,6 +308,7 @@ pub(crate) fn ui(ui: &mut Ui, st: &mut LensData, pf: &mut LensTable, c: &Ctx) ->
             .layout(egui::Layout::top_down(egui::Align::Min)),
     );
     top.set_clip_rect(rect.intersect(top.clip_rect()));
+    keys_before_press(ui, st, c, &v, &mut out);
     table(&mut top, st, pf, c, &v, npar, &mut out);
     if out.cancel {
         st.edit = None;
@@ -330,8 +332,10 @@ pub(crate) fn ui(ui: &mut Ui, st: &mut LensData, pf: &mut LensTable, c: &Ctx) ->
         && st.kbd_menu.is_none()
         && ui.memory(|m| m.focused().is_none())
     {
-        key_input(ui, st, c, &v, &mut out);
+        let was = st.cell_rect;
+        cell_ime::after_press(ui, was, |ui| key_input(ui, st, c, &v, &mut out));
     }
+    st.cell_rect = out.cur_rect;
     kbd_menu(ui, st, c, &v, &mut out);
     surfaces(st, c, &v, &mut out);
     // 書き換え中の行が見える所の外へ送られた: 行は描かれずフォーカスが消えるので、外を押したときと同じに決める

@@ -2669,7 +2669,8 @@ This row appears more than once	この行が 2 回以上あります
 Save table as CSV…	表を CSV で保存…
 Load CSV…	CSV を開く…
 Rows and columns are matched by name, as when pasting with headings	見出しつきの貼り付けと同じく、行と列を名前で合わせます
-save the CSV as UTF-8	CSV は UTF-8 で保存してください
+{} was not entered: the surfaces were just added or deleted (type it again)	「{}」は入れていません。面を足した・消した直後でした（もう一度打ってください）
+the CSV is neither UTF-8 nor Shift_JIS	CSV が UTF-8 でも Shift_JIS でもありません
 Conditions	条件
 Pin: keep this analysis's own field and wavelength instead of following the conditions bar	留める: 条件の帯に従わず、この解析だけの視野と波長を持つ
 Pin the field and wavelength	視野と波長を留める

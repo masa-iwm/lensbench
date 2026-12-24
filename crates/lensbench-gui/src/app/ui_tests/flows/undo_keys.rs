@@ -776,6 +776,51 @@ fn flow_undo_after_a_drag_skips_the_values_on_the_way() {
     }
 }
 
+/// ポインタを押している間の Ctrl+Z・Ctrl+Y は受けない: ドラッグは 1 段のままで、離した後の 1 回で始めに戻る
+#[test]
+fn flow_undo_keys_wait_for_the_pointer() {
+    let mut d = Drive::quiet(
+        "keys in a drag",
+        open("examples/projects/P20_mach_zehnder.json"),
+    );
+    let mut docs = vec![d.doc()];
+    d.shift("M2", 0.5);
+    docs.push(d.doc());
+    d.hold(true);
+    d.shift_now("M1", 0.1);
+    d.settle();
+    let half = d.doc();
+    d.command(egui::Key::Z);
+    d.command(egui::Key::Y);
+    assert!(d.doc() == half, "undone in the middle of a drag");
+    d.shift_now("M1", 0.2);
+    d.hold(false);
+    d.settle();
+    docs.push(d.doc());
+    d.walk_steps(&docs, "keys in a drag");
+}
+
+/// 文書が持てない値（BS の面のコメント・曲率半径）を面の表の行に当てても、表に出したままにしない
+#[test]
+fn flow_values_a_splitter_cannot_hold_are_not_shown() {
+    for (file, j, key, v) in [
+        ("P20_mach_zehnder", 15, "comment", json!("abc")),
+        ("P16_twyman_green", 12, "r", json!(123.0)),
+    ] {
+        let mut d = Drive::quiet("splitter", open(&format!("examples/projects/{file}.json")));
+        let row = |d: &mut Drive| {
+            d.h.state_mut().c.with_ld_ctx(|_, _, ctx| {
+                let r = &ctx.rows[j];
+                (r.comment.clone(), r.r)
+            })
+        };
+        let (was, doc) = (row(&mut d), d.doc());
+        d.set_cell(j, key, v);
+        assert!(d.doc() == doc, "{file}: the document took the value");
+        assert_eq!(row(&mut d), was, "{file}");
+    }
+}
+
 /// 前の変更の組み直しを待っている間に次のドラッグを始めても、別の段のまま
 #[test]
 fn flow_a_drag_right_after_an_edit_is_its_own_step() {

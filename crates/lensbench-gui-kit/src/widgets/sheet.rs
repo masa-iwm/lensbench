@@ -124,6 +124,8 @@ pub struct SheetState {
     aimed: bool,
     /// 書けない値があって、残りを書くかを聞いている貼り付け
     pending: Option<Pending>,
+    /// 今のセルの範囲（最後に描いたとき）
+    cell_rect: Option<egui::Rect>,
 }
 
 impl SheetState {
@@ -291,6 +293,7 @@ pub fn show(
     su: &mut dyn SheetUi,
 ) -> bool {
     let id = egui::Id::unique(id);
+    let early = keys_before_press(ui, st, su.sheet_mut());
     let sh = su.sheet();
     let (n, m) = (sh.rows(), sh.cols());
     // 最後の行の下の空の行（行 n。左端の列だけ）
@@ -383,7 +386,9 @@ pub fn show(
     let at = st.cur;
     if out.clicked {
         st.active.take();
-        st.note = None;
+        if early.is_none() {
+            st.note = None;
+        }
         // 表をクリックしたら、前にフォーカスを取った部品（表の中のチェック・ほかの欄）から外す。残すと表のキー・
         // 打ち込みが効かない
         if st.edit.is_none() {
@@ -400,7 +405,14 @@ pub fn show(
     {
         st.active.release();
     }
-    if st.active.held() && st.edit.is_none() && free && keys(ui, st, sh, &mut out) {
+    let mut tab = false;
+    let answered = io::pending_keys(ui, st, free);
+    if answered.is_none() && st.active.held() && st.edit.is_none() && free {
+        let was = st.cell_rect;
+        super::cell_ime::after_press(ui, was, |ui| tab = keys(ui, st, sh, &mut out));
+    }
+    st.cell_rect = out.cur_rect;
+    if tab {
         // Tab はセルを移すのに使った（ボタンへ移ったフォーカスを外す）
         if let Some(f) = ui.memory(|mm| mm.focused()) {
             ui.memory_mut(|mm| mm.surrender_focus(f));
@@ -409,8 +421,8 @@ pub fn show(
     st.aimed |= st.cur != at;
     io::take_delivered(st, sh, &mut out);
     io::request(sh, &out);
-    io::pending_ui(ui, st, sh, &mut out);
-    let changed = apply(ui, st, sh, out);
+    io::pending_ui(ui, st, sh, &mut out, answered);
+    let changed = apply(ui, st, sh, out) | early.unwrap_or(false);
     // 行の全体の選びをやめた後に広げたセルの範囲を、行の選びと見ない
     st.whole = st.whole_rows(sh.cols());
     if let Some(t) = &st.note {
@@ -421,6 +433,60 @@ pub fn show(
         );
     }
     changed
+}
+
+/// キー・字と、ほかの所を押した出来事が 1 フレームに重なったとき（描画が遅い）: 押すより前に届いた分を、今のセルに当てて
+/// から描く（打った字は今のセルに書く）。当てたら Some(書き換えたか)
+fn keys_before_press(ui: &mut Ui, st: &mut SheetState, sh: &mut dyn Sheet) -> Option<bool> {
+    let free = ui.memory(|mm| mm.focused().is_none());
+    if !(free && st.active.held() && st.edit.is_none() && st.pending.is_none()) {
+        return None;
+    }
+    let cell = st.cell_rect;
+    let (mut read, mut changed, mut start) = (false, false, None);
+    // 字の前に表のキー（Delete・Insert など）があれば 2 回呼ばれる。届いた順に効くように、1 回ごとに当てる
+    if !super::cell_ime::before_press(ui, cell, |ui| {
+        if !std::mem::replace(&mut read, true) {
+            // 表の下の知らせは、次のキーで消す（描いた後のキーと同じ）
+            st.note = None;
+        }
+        let mut out = Out::default();
+        keys(ui, st, sh, &mut out);
+        start = out.start.take().filter(|x| x.2.is_some());
+        changed |= apply(ui, st, sh, out);
+    }) {
+        return None;
+    }
+    let mut out = Out::default();
+    if let Some(((r, c, _), typed)) = start.zip(super::cell_ime::typed_at_once(ui)) {
+        let cell = if r < sh.rows() {
+            Some(sh.cell(r, c))
+        } else {
+            sh.new_row(true)
+        };
+        match cell {
+            Some(Cell { ro: Some(why), .. }) => st.note = Some(why).filter(|w| !w.is_empty()),
+            Some(cell) if cell.kind != Kind::Bool => {
+                let text = match &cell.kind {
+                    Kind::List { items, free } => {
+                        lensbench_gui_base::choices::settle(items, *free, &typed)
+                    }
+                    _ => typed,
+                };
+                // 書けなければ、この欄を開いたまま理由を出す（[`apply`]）
+                st.edit = Some(Edit {
+                    row: r,
+                    col: c,
+                    text: text.clone(),
+                    filtered: true,
+                    ..Default::default()
+                });
+                out.commit = Some((r, c, text));
+            }
+            _ => {}
+        }
+    }
+    Some(changed | apply(ui, st, sh, out))
 }
 
 impl Out {
@@ -1205,8 +1271,6 @@ use keys::keys;
 
 #[path = "sheet_edit.rs"]
 mod edit;
-#[cfg(test)]
-use edit::completion;
 use edit::{col_target, edit_ui, ghost_ui, row_target};
 
 #[cfg(test)]

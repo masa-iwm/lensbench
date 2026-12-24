@@ -291,19 +291,7 @@ fn edit_cell(ui: &mut Ui, e: &mut Editing, c: &Ctx, v: &View, out: &mut Out, j: 
             x.0 == e.text && x.1 == e.filtered && x.2 == names.len() && x.3 == c.rows.len()
         });
         if !fresh {
-            let mut used: Vec<String> = Vec::new();
-            if matches!(col, Col::Material | Col::Coating) {
-                for x in c.rows {
-                    let n = if col == Col::Coating {
-                        x.coating.trim()
-                    } else {
-                        x.material.trim()
-                    };
-                    if !n.is_empty() && !used.iter().any(|u| u.eq_ignore_ascii_case(n)) {
-                        used.push(n.to_string());
-                    }
-                }
-            }
+            let used = used_names(c.rows, col);
             let m = list_choices(col, names, &used, &e.text, e.filtered);
             e.choices = Some((
                 e.text.clone(),
@@ -365,16 +353,11 @@ fn edit_cell(ui: &mut Ui, e: &mut Editing, c: &Ctx, v: &View, out: &mut Out, j: 
         .show(ui, resp.id.with("choices"), resp.rect);
         let chosen = shown.clicked.and_then(|k| m.get(k)).map(|x| x.0.clone());
         let hover = shown.hovered;
-        // 種類は選んでいる候補、ガラスは ↑↓ で選んだか打った文字で始まる候補（ほかは打った文字のまま）。膜はどんな名前も
-        // 書けるので、↑↓ で選んだか同じ名前の候補だけ（打った文字で始まる別の膜に替えない）
+        // ↑↓ で選んだ候補か、打った文字で決まる候補（[`takes_choice`]）
         let pick = m.get(e.pick).map(|x| x.0.clone()).filter(|x| {
             e.moved
                 || (!e.filtered && x.eq_ignore_ascii_case(&e.text))
-                || (col == Col::Type && e.filtered)
-                || (col == Col::Coating && x.eq_ignore_ascii_case(e.text.trim()))
-                || (col == Col::Material
-                    && !e.text.trim().is_empty()
-                    && x.to_uppercase().starts_with(&e.text.trim().to_uppercase()))
+                || ((col != Col::Type || e.filtered) && takes_choice(col, x, &e.text))
         });
         // 打って絞った・↑↓ で選んだときだけ候補を当てる
         let leave = match &pick {

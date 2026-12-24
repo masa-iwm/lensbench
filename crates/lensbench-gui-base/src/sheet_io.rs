@@ -141,6 +141,15 @@ pub fn paste(sh: &dyn Sheet, text: String, at: (usize, usize), sel: Option<Range
 }
 
 impl Pending {
+    /// 一覧を出している間のキーの答え: Esc は何も書かない（Some(false)）、Enter は残りを書く（Some(true)。書ける値が無ければ
+    /// 答えない）
+    pub fn answer(&self, enter: bool, esc: bool) -> Option<bool> {
+        if esc {
+            return Some(false);
+        }
+        (enter && !self.plan.writes.is_empty()).then_some(true)
+    }
+
     /// 残りを書くと決めた: 今の表で段取りを作り直す（待つ間に元に戻す・ほかの編集で行が変わっても、違う行に
     /// 書かない）。書けない値が変わったら、もう一度聞く
     pub fn accept(mut self, sh: &dyn Sheet) -> Pasted {

@@ -2,6 +2,7 @@
 
 use super::*;
 use egui::{Event, Key, Modifiers, PointerButton, Pos2, Rect};
+use lensbench_gui_base::choices::completion;
 
 /// 表の行の間隔（行の高さ＋上下のセルの余白。試験は既定の見た目で回す）
 const PITCH: f32 = ROW_H + 2.0 * 2.0;
@@ -1142,4 +1143,149 @@ fn a_choice_fills_the_range() {
     let p = at(&h, "Row 5 On").center();
     press(&mut h, p, Modifiers::NONE);
     assert_eq!(col(&h, 1), "true true true false true");
+}
+
+/// 1 フレームに、events と p を押して放す出来事を重ねる
+fn with_click(b: &mut Bench, mut events: Vec<Event>, p: Pos2) {
+    b.t += 1.0;
+    b.frame(vec![Event::PointerMoved(p)]);
+    events.extend([true, false].map(|pressed| Event::PointerButton {
+        pos: p,
+        button: PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    }));
+    b.frame(events);
+    b.frame(vec![]);
+    b.frame(vec![]);
+}
+
+fn press_key(key: Key) -> Event {
+    Event::Key {
+        key,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers::NONE,
+    }
+}
+
+/// 描画が遅く、打った字とほかのセルのクリックが 1 フレームに重なっても、字は元のセルに入り、押したセルが今のセルになる
+#[test]
+fn typing_and_clicking_in_one_frame() {
+    let text = |t: &str| Event::Text(t.into());
+    let mut b = Bench::new(4);
+    let (a, to) = (b.cell_pos(0, "Name"), b.cell_pos(2, "Name"));
+    b.click(a);
+    with_click(&mut b, vec![text("x"), text("y")], to);
+    assert_eq!(names(&b), ["xy", "v1", "v2", "v3"]);
+    assert_eq!((b.st.cur, b.st.edit.is_some()), (Some((2, 0)), false));
+    // 表の外を押しても同じ
+    b.click(a);
+    with_click(&mut b, vec![text("z")], Pos2::new(500.0, 350.0));
+    assert_eq!(names(&b), ["z", "v1", "v2", "v3"]);
+    assert!(b.st.edit.is_none());
+    // 字の前の矢印は、元のセルから動く。Delete も元のセルに
+    b.click(a);
+    with_click(&mut b, vec![press_key(Key::ArrowDown), text("w")], to);
+    assert_eq!(names(&b), ["z", "w", "v2", "v3"]);
+    assert_eq!(b.st.cur, Some((2, 0)));
+    with_click(&mut b, vec![press_key(Key::Delete)], a);
+    assert_eq!(names(&b), ["z", "w", "", "v3"]);
+    assert_eq!(b.st.cur, Some((0, 0)));
+    // 押した後の字は押したセルに
+    b.t += 1.0;
+    b.frame(vec![Event::PointerMoved(to)]);
+    let mut evs: Vec<Event> = vec![text("p")];
+    evs.extend([true, false].map(|pressed| Event::PointerButton {
+        pos: to,
+        button: PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    }));
+    evs.push(text("q"));
+    b.frame(evs);
+    b.frame(vec![]);
+    b.key(Key::Enter);
+    assert_eq!(names(&b), ["p", "w", "q", "v3"]);
+    // 今のセルそのものを押したときは、そのセルの書き換えが続く
+    b.click(a);
+    with_click(&mut b, vec![text("k")], a);
+    b.key(Key::Enter);
+    assert_eq!(names(&b), ["k", "w", "q", "v3"]);
+}
+
+/// 字の前の Delete・Insert・行の削除も、届いた順に効いてから、字が今のセルに入る（ほかの行を書き換えない）
+#[test]
+fn table_keys_before_the_letters_work_in_order() {
+    let text = |t: &str| Event::Text(t.into());
+    let run = |row: bool, keys: Vec<Event>, click: bool| {
+        let mut b = Bench::new(4);
+        let (a, to) = (b.cell_pos(0, "Name"), b.cell_pos(2, "Name"));
+        b.click(a);
+        if row {
+            b.key_mods(Key::Space, Modifiers::SHIFT);
+        }
+        match click {
+            true => with_click(&mut b, keys, to),
+            false => {
+                b.frame(keys);
+                b.frame(vec![]);
+                b.frame(vec![]);
+                b.key(Key::Enter);
+            }
+        }
+        assert!(b.st.edit.is_none());
+        names(&b).iter().map(|x| x.to_string()).collect::<Vec<_>>()
+    };
+    let (del, ins) = (press_key(Key::Delete), press_key(Key::Insert));
+    for (row, key, want) in [
+        (false, &del, vec!["x", "v1", "v2", "v3"]),
+        (false, &ins, vec!["x", "v0", "v1", "v2", "v3"]),
+        (true, &del, vec!["x", "v2", "v3"]),
+    ] {
+        for click in [false, true] {
+            let got = run(row, vec![key.clone(), text("x")], click);
+            assert_eq!(got, want, "{row} {key:?} {click}");
+        }
+    }
+}
+
+/// 書けない字と、ほかのセルのクリックが重なったら、元のセルの欄を開いたまま理由を出す（打った字を黙って捨てない）
+#[test]
+fn a_refused_value_stays_open_when_clicking_away() {
+    let mut b = Bench::new(3);
+    let (a, to) = (b.cell_pos(0, "Value"), b.cell_pos(2, "Name"));
+    b.click(a);
+    with_click(&mut b, vec![Event::Text("abc".into())], to);
+    let e = b.st.edit.as_ref().expect("still editing");
+    assert_eq!((e.row, e.col, e.text.as_str()), (0, 1, "abc"));
+    assert!(e.error.is_some());
+    b.key(Key::Escape);
+    assert_eq!(b.rows.0[0][1], "0.5");
+}
+
+/// 貼る前の確かめの一覧: Esc で何も書かずに閉じ、Enter で残りを書く
+#[test]
+fn keys_answer_the_paste_question() {
+    let mut b = Bench::new(3);
+    let paste = || vec![Event::Paste("n0\t9.5\nn1\tx\n".into())];
+    b.click(b.cell_pos(0, "Name"));
+    b.frame(paste());
+    assert!(b.st.pending().is_some());
+    b.key(Key::Escape);
+    assert!(b.st.pending().is_none());
+    assert_eq!(names(&b), ["v0", "v1", "v2"]);
+    // 表の番は残る（続けて貼れる）
+    b.frame(paste());
+    assert!(b.st.pending().is_some());
+    b.key(Key::Enter);
+    assert!(b.st.pending().is_none() && b.st.edit.is_none());
+    assert_eq!(names(&b), ["n0", "n1", "v2"]);
+    assert_eq!(b.rows.0[0][1], "9.5");
+    // 書ける値が無ければ Enter では閉じない
+    b.click(b.cell_pos(0, "Value"));
+    b.frame(vec![Event::Paste("x\ny\n".into())]);
+    b.key(Key::Enter);
+    assert!(b.st.pending().is_some() && b.st.edit.is_none());
 }

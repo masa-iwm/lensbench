@@ -2,7 +2,7 @@
 
 use std::cell::Cell;
 
-use lensbench_gui_base::i18n::tr;
+use lensbench_gui_base::table_io::decode_csv;
 use lensbench_gui_kit::widgets::sheet::{deliver_csv, take_file_requests, FileReq};
 
 use super::*;
@@ -50,14 +50,11 @@ impl Core {
             let Some(id) = OPENING.with(|o| o.take()) else {
                 return;
             };
-            match lensbench_core::vfs::read_to_string(&p) {
+            let text = lensbench_core::vfs::read(&p)
+                .map_err(|e| e.to_string())
+                .and_then(decode_csv);
+            match text {
                 Ok(t) => deliver_csv(id, t),
-                // UTF-8 でない（表計算の既定の CSV は Shift_JIS など）
-                Err(e) if e.kind() == std::io::ErrorKind::InvalidData => self.fail(format!(
-                    "{}: {e} ({})",
-                    p.display(),
-                    tr("save the CSV as UTF-8")
-                )),
                 Err(e) => self.fail(format!("{}: {e}", p.display())),
             }
         }

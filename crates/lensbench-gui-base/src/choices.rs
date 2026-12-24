@@ -77,6 +77,32 @@ pub fn filter_items(items: &[(String, String)], q: &str) -> Vec<(String, String)
     head
 }
 
+/// 打った文字 q に続く候補（大小を問わない前方一致で q より長い最初の候補）。q と同じ名前の候補があれば補わない
+pub fn completion(items: &[(String, String)], q: &str) -> Option<String> {
+    let ql = q.to_lowercase();
+    if ql.trim().is_empty() || items.iter().any(|x| x.0.to_lowercase() == ql) {
+        return None;
+    }
+    items
+        .iter()
+        .map(|x| &x.0)
+        .find(|x| x.chars().count() > q.chars().count() && x.to_lowercase().starts_with(&ql))
+        .cloned()
+}
+
+/// 候補の一覧を出さずに決める名前: 打った文字 q（続く候補で補う）と同じ名前の候補。無ければ、候補に無い文字を書ける欄
+/// （free）は打った文字、ほかは絞った候補の最初（一覧を出して Enter で決めたときと同じ）
+pub fn settle(items: &[(String, String)], free: bool, q: &str) -> String {
+    let text = completion(items, q).unwrap_or_else(|| q.to_string());
+    let same = |x: &&(String, String)| x.0.eq_ignore_ascii_case(text.trim());
+    if let Some(x) = items.iter().find(same) {
+        return x.0.clone();
+    }
+    let first = || filter_items(items, q).into_iter().next();
+    let name = if free { None } else { first() };
+    name.map_or(text, |x| x.0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -107,5 +133,18 @@ mod tests {
         let f: Vec<String> = by_name(&names, " f2 ").into_iter().map(|x| x.0).collect();
         assert_eq!(f, ["F2", "F2HT", "MGF2", "SF2"]);
         assert_eq!(by_name(&names, "").len(), 4);
+    }
+
+    #[test]
+    fn typed_names_settle_as_enter_does() {
+        let items: Vec<(String, String)> = ["lens1", "lens10", "trax"]
+            .map(|s| (s.to_string(), String::new()))
+            .into();
+        assert_eq!(settle(&items, false, "TR"), "trax");
+        assert_eq!(settle(&items, false, "LENS1"), "lens1");
+        assert_eq!(settle(&items, false, "ens10"), "lens10");
+        assert_eq!(settle(&items, false, "zz"), "zz");
+        assert_eq!(settle(&items, true, "ens10"), "ens10");
+        assert_eq!(settle(&items, true, "tr"), "trax");
     }
 }

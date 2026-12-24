@@ -3,6 +3,7 @@
 use egui::{RichText, Sense, Ui};
 
 use super::{Edit, Grab, Out, SheetState, ARROW_W};
+use lensbench_gui_base::choices::completion;
 use lensbench_gui_base::i18n::tr;
 use lensbench_gui_base::sheet::{Cell, Kind, Sheet, RANGE};
 
@@ -253,17 +254,4 @@ pub(super) fn edit_ui(ui: &mut Ui, st: &mut SheetState, name: &str, cell: &Cell,
     }
     e.list_hover = res.hovered;
     e.listed = true;
-}
-
-/// 打った文字 q に続く候補（大小を問わない前方一致で q より長い最初の候補）。q と同じ名前の候補があれば補わない
-pub(super) fn completion(items: &[(String, String)], q: &str) -> Option<String> {
-    let ql = q.to_lowercase();
-    if ql.trim().is_empty() || items.iter().any(|x| x.0.to_lowercase() == ql) {
-        return None;
-    }
-    items
-        .iter()
-        .map(|x| &x.0)
-        .find(|x| x.chars().count() > q.chars().count() && x.to_lowercase().starts_with(&ql))
-        .cloned()
 }

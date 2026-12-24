@@ -349,6 +349,8 @@ pub(crate) struct LensData {
     pub cur_folded: bool,
     /// キーを表で使う（表をクリックした後）
     active: KeyTurn,
+    /// 今のセルの範囲（最後に描いたとき）
+    cell_rect: Option<egui::Rect>,
     /// 選んだ面の設定の欄
     pub insp: crate::surf_edit::Inspector,
     /// 「ブロック」の見せ方で開いたブロック

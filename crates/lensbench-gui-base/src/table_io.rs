@@ -167,6 +167,21 @@ pub fn csv_file(g: &dyn Grid) -> String {
     )
 }
 
+/// 開いた CSV のファイルの中身を字に。UTF-8 として読めれば UTF-8、読めなければ Shift_JIS（CP932。日本語の表計算の既定の
+/// CSV）。両方に読める並び（`C2 B5` は UTF-8 の「µ」で Shift_JIS の「ﾂｵ」など）は UTF-8 と見る。頭に UTF-8 の BOM が
+/// あれば Shift_JIS では読み直さない。どちらでも読めなければ誤り
+pub fn decode_csv(bytes: Vec<u8>) -> Result<String, String> {
+    let bytes = match String::from_utf8(bytes) {
+        Ok(t) => return Ok(t),
+        Err(e) => e.into_bytes(),
+    };
+    (!bytes.starts_with("\u{feff}".as_bytes()))
+        .then(|| encoding_rs::SHIFT_JIS.decode_without_bom_handling_and_without_replacement(&bytes))
+        .flatten()
+        .map(|t| t.into_owned())
+        .ok_or_else(|| tr("the CSV is neither UTF-8 nor Shift_JIS").to_string())
+}
+
 /// CSV の中身を貼り付けの字（タブ区切り）に
 pub fn csv_to_tsv(text: &str) -> String {
     write(&read(text, Sep::Comma), Sep::Tab)
@@ -202,8 +217,9 @@ fn same(old: &str, new: &str) -> bool {
             && matches!(a.to_ascii_lowercase().as_str(), "true" | "false"))
 }
 
+/// 名前を比べる形に。Shift_JIS に無い「µ」（U+00B5）は表計算が「μ」（U+03BC）にして保存するので、同じ字と見る
 fn norm(s: &str) -> String {
-    s.trim().to_lowercase()
+    s.trim().to_lowercase().replace('\u{b5}', "\u{3bc}")
 }
 
 /// 1 行目が見出しか: 列の名前 names に合う欄が 2 つ以上（1 列の表は 1 つ）で、空でない欄の半分以上。

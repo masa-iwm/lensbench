@@ -344,7 +344,8 @@ pub(super) fn to_front(ctx: &egui::Context) {
     }
 }
 
-/// Ctrl+Z・Ctrl+Y（Ctrl+Shift+Z）: 系の変更を元に戻す・やり直す（文字を書いている間は欄の文字の取り消し）
+/// Ctrl+Z・Ctrl+Y（Ctrl+Shift+Z）: 系の変更を元に戻す・やり直す（文字を書いている間は欄の文字の取り消し）。ポインタを
+/// 押している間は受けない（ドラッグの途中で戻すと、そのドラッグが 2 段に分かれる）
 fn undo_msg(ctx: &egui::Context) -> Option<Msg> {
     if typing(ctx) {
         return None;
@@ -356,7 +357,8 @@ fn undo_msg(ctx: &egui::Context) -> Option<Msg> {
             i.consume_key(Modifiers::COMMAND, Key::Z),
         )
     });
-    (undo || redo).then_some(Msg::Undo(undo, 1))
+    let held = ctx.input(|i| i.pointer.any_down());
+    ((undo || redo) && !held).then_some(Msg::Undo(undo, 1))
 }
 
 /// パネルを描いた後のキーの操作
