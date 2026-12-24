@@ -1043,6 +1043,9 @@ pub fn insert_merit(txt: &str, rows: &[crate::zmx::merit::MeritRow]) -> String {
     }
 }
 
+/// [`write_notes`] の最後の案内
+const KEEP_ALL: &str = "write a system file (.json) to keep everything";
+
 /// .zmx に書くと落ちる・変わるもの（以前は黙って落としていた）。空なら系の全部を書ける。欠けなく残すなら系ファイル（.json）
 pub fn write_notes(s: &System) -> Vec<String> {
     let mut out = Vec::new();
@@ -1110,7 +1113,7 @@ pub fn write_notes(s: &System) -> Vec<String> {
     }
     out.extend(config_notes(s));
     if !out.is_empty() {
-        out.push("write a system file (.json) to keep everything".to_string());
+        out.push(KEEP_ALL.to_string());
     }
     out
 }
@@ -1218,7 +1221,8 @@ fn same_wavelengths(t: &lensbench_core::coating::Table) -> Vec<(f64, Vec<[f64; 9
 /// 面は「全部の系で同じ先頭の面」＋「系ごとの残りの面」＋「像面」の順に並べ、構成 k では系 k 以外の残りの面を
 /// 無視する（マルチコンフィグの IGNR。無視した面は厚さ・座標ブレークも効かない）。先頭の面で厚さだけが違えば THIC、
 /// 絞りが構成で違えば STPS、像面の半径が違えば SDIA の行を足す。系の値（視野・波長・開口など）は全部の系で同じでなければならない。
-/// ピックアップ・ソルブは値にして書く（構成ごとに面の番号が違うため）。玉・群の動きは座標ブレークにする
+/// ピックアップ・ソルブは値にして書く（構成ごとに面の番号が違うため）。玉・群の動きは座標ブレークに、機構部品の穴と
+/// 壁は系ごとに開口のダミー面にする
 pub fn write_configs(systems: &[System]) -> Result<String> {
     Ok(write_configs_as(systems, DEFAULT_COAT_FILE)?.0)
 }
@@ -1242,12 +1246,19 @@ fn write_configs_as(systems: &[System], coat_file: &str) -> Result<(String, Syst
         if let lensbench_core::system::FieldType::Solve(_) = s.field_type {
             notimpl!("a field set by a condition can't be written to .zmx");
         }
-        let t = if s.units.iter().any(|u| u.moved()) {
-            s.flatten_units()?
+        // 面を足す・変えるものは、構成の表の面の番号を決める前に系ごとに済ませる
+        let t = if s.mech_clip && !s.mechanics.is_empty() {
+            lensbench_core::mech::as_apertures(s)?.0
         } else {
             s.clone()
         };
+        let t = if t.units.iter().any(|u| u.moved()) {
+            t.flatten_units()?
+        } else {
+            t
+        };
         let mut t = t.into_prescription();
+        t.mechanics.clear();
         t.units.clear();
         t.pickups.clear();
         t.solves.clear();
@@ -1424,12 +1435,36 @@ fn write_configs_as(systems: &[System], coat_file: &str) -> Result<(String, Syst
     Ok((o, m))
 }
 
-/// [`write_configs`] を UTF-16LE で書く（膜の表は [`save`] と同じく隣の膜ファイルに）
-pub fn save_configs(path: &Path, systems: &[System]) -> Result<()> {
+/// [`write_configs`] を UTF-16LE で書く（膜の表は [`save`] と同じく隣の膜ファイルに）。書けなかったもの・変えたものの注意
+/// （[`write_notes`]）を返す。全部の系に出る注意は 1 度だけ、ほかは構成の番号を付ける
+pub fn save_configs(path: &Path, systems: &[System]) -> Result<Vec<String>> {
     let name = coat_file_for(path);
     let (txt, m) = write_configs_as(systems, &name)?;
     save_coating(path, &name, &m)?;
-    save_utf16(path, &txt)
+    save_utf16(path, &txt)?;
+    Ok(configs_notes(systems))
+}
+
+/// 系ごとの注意（[`write_notes`]）を 1 つにまとめる
+fn configs_notes(systems: &[System]) -> Vec<String> {
+    let all: Vec<Vec<String>> = systems.iter().map(write_notes).collect();
+    let mut out: Vec<String> = Vec::new();
+    for (i, notes) in all.iter().enumerate() {
+        for n in notes.iter().filter(|n| *n != KEEP_ALL) {
+            let n = if all.iter().all(|v| v.contains(n)) {
+                n.clone()
+            } else {
+                format!("configuration {}: {e}", i + 1, e = n)
+            };
+            if !out.contains(&n) {
+                out.push(n);
+            }
+        }
+    }
+    if !out.is_empty() {
+        out.push(KEEP_ALL.to_string());
+    }
+    out
 }
 
 /// マクロの名前（番号がなければ空）

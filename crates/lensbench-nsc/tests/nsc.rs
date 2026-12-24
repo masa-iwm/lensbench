@@ -1231,3 +1231,56 @@ fn mounts_absorb_the_same_light_as_the_sequential_trace() {
     let mirror = r#""fold": [45, 0], "surface": {"semi": 12.7}"#;
     assert_eq!(detected(10.0, mirror, fold), 1.0);
 }
+
+/// 角の部品は四隅まで光を止める。側面に接する穴の部品は四隅だけが残る。順次の追跡で通る割合と同じ
+#[test]
+fn square_parts_absorb_to_their_corners() {
+    let part = |bores: &str, length: f64, offset: [f64; 3], tilt: [f64; 3]| {
+        let p = Project::from_json(&format!(
+            r#"{{"wavelengths": [{{"um": 0.5876}}], "aperture": {{"type": "epd", "value": 20}},
+            "fields": {{"points": [[0, 0]]}},
+            "blocks": [{{"type": "stop", "id": "stop", "semi": 13}}, {{"type": "air", "t": 60}}],
+            "mechanics": [{{"name": "P", "mech": {{"bores": [{bores}], "length": {length}, "outer_diameter": 30,
+              "outline": "square"}}, "on": {{"block": "stop"}}, "offset": {offset:?}, "tilt": {tilt:?}}}]}}"#
+        ))
+        .unwrap();
+        let env = Env {
+            step_files: None,
+            base: PathBuf::from("."),
+            glass_dirs: Vec::new(),
+            catalog: None,
+        };
+        let s = expand(&p, &env, &ExpandOpts::default()).unwrap().system;
+        let sc = scene_of(&s);
+        let coat = Coatings::for_system(&s).unwrap();
+        let src = system_source(&s, &[0], 41, s.primary, 1.0, None).unwrap();
+        let r = Tracer::new(&sc, &[&s], &coat, &wide())
+            .unwrap()
+            .run(&src)
+            .unwrap();
+        let power: f64 = r.detectors[0].power.iter().sum();
+        let g: Vec<(f64, f64)> = (0..41 * 41)
+            .map(|i| ((i % 41) as f64 / 20.0 - 1.0, (i / 41) as f64 / 20.0 - 1.0))
+            .filter(|(x, y)| x * x + y * y <= 1.0 + 1e-12)
+            .collect();
+        let (px, py): (Vec<f64>, Vec<f64>) = g.into_iter().unzip();
+        let t = s
+            .try_trace(FieldSel::Index(0), &px, &py, None, None, false)
+            .unwrap();
+        let pass = t.rays.iter().filter(|r| r.vig == 0).count() as f64 / px.len() as f64;
+        assert!((power - pass).abs() < 1e-9, "{bores}: {power} {pass}");
+        pass
+    };
+    let none = [0.0; 3];
+    // 穴の無い板の角（部品の中心から 21.2 mm）が光の真ん中に来る置き方: 角の 1/4 だけ切る
+    let corner = part("", 3.0, [15.2, 15.2, 20.0], none);
+    assert!((0.7..0.8).contains(&corner), "{corner}");
+    // 軸まわりに回した板、傾けた長い板（光が側面に当たる）
+    part("", 3.0, [15.2, 15.2, 20.0], [0.0, 0.0, 30.0]);
+    part("", 25.0, [18.0, 14.0, 10.0], [8.0, -12.0, 0.0]);
+    // 側面に接する穴（径 = 一辺 30）は四隅だけが残る
+    let bore = r#"{"z0": 0, "z1": 25, "diameter": 30}"#;
+    let ring = part(bore, 25.0, [14.13, 14.07, 10.0], none);
+    assert!(ring > 0.8 && ring < 1.0, "{ring}");
+    part(bore, 25.0, [14.13, 14.07, 10.0], [8.0, -12.0, 0.0]);
+}

@@ -807,6 +807,8 @@ fn wall_points(p: &MechPart, n: usize) -> Vec<V3> {
     v
 }
 
+/// 外形が穴より細く書かれた部品も、穴の縁に薄い壁があるとみなす: 外形の半径は、穴の半径のこの倍率より小さくしない
+const THIN_WALL: f64 = 1.0 + 1e-6;
 /// 壁の端の面から、この長さ [mm] より中へ入った光線を切る（面に触れるだけの光線を除く）
 const CLOSED_TOL: f64 = 1e-6;
 
@@ -851,7 +853,7 @@ fn wall_range(a: V3, b: V3, bore: &Bore, outline: &Outline) -> Option<(f64, f64)
     }
     // 外形が穴より細く書かれた部品も、穴の縁に薄い壁があるとみなす
     let body = Outline {
-        half: outline.half.max(bore.radius * (1.0 + 1e-6)),
+        half: outline.half.max(bore.radius * THIN_WALL),
         ..*outline
     };
     let (t0, t1) = body.clip(a, b, t0, t1)?;

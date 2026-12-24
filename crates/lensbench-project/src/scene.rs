@@ -20,6 +20,7 @@ use lensbench_core::math::{add, col, dot, mtv, mv, norm, sub, V3};
 use lensbench_core::surface::{Aperture, Surface};
 use lensbench_core::system::Frame;
 use lensbench_core::{invalid, Result, System};
+use std::f64::consts::SQRT_2;
 
 /// 同じ面とみなす位置のずれ [mm]（頂点・面の上の点）と軸の向きのずれ（1 − |cos|）
 pub const SAME_TOL: f64 = 1e-9;
@@ -54,6 +55,23 @@ pub enum Shape {
     Annulus { r0: f64, r1: f64, z: f64 },
     /// z 軸のまわりの円柱（半径、z の範囲）
     Cylinder { r: f64, z0: f64, z1: f64 },
+    /// z = 一定の平らな正方形の板（半径 r0 の丸い穴の外、一辺の半分 half まで。辺は x・y 軸に沿う）
+    Plate { r0: f64, half: f64, z: f64 },
+    /// z 軸に沿う正方形の柱の 4 つの側面（一辺の半分、z の範囲）
+    Sides { half: f64, z0: f64, z1: f64 },
+}
+
+impl Shape {
+    /// 局所の原点からの大きさの上限
+    pub fn reach(&self) -> f64 {
+        match self {
+            Shape::Optical { extent, .. } => *extent,
+            Shape::Annulus { r1, z, .. } => r1 + z.abs(),
+            Shape::Cylinder { r, z0, z1 } => r + z0.abs().max(z1.abs()),
+            Shape::Plate { half, z, .. } => half * SQRT_2 + z.abs(),
+            Shape::Sides { half, z0, z1, .. } => half * SQRT_2 + z0.abs().max(z1.abs()),
+        }
+    }
 }
 
 /// 面がどの系の何番の面から来たか
@@ -753,7 +771,7 @@ impl Scene {
             name: name.to_string(),
             kind: ObjectKind::Mech,
             faces: Vec::new(),
-            closed: !square,
+            closed: true,
         });
         let add = |sc: &mut Scene, shape: Shape| {
             sc.faces.push(Face {
@@ -775,9 +793,23 @@ impl Scene {
             if ri > 0.0 {
                 add(self, Shape::Cylinder { r: ri, z0, z1 });
             }
-            add(self, Shape::Cylinder { r: ro, z0, z1 });
+            let outer = if square {
+                Shape::Sides { half: ro, z0, z1 }
+            } else {
+                Shape::Cylinder { r: ro, z0, z1 }
+            };
+            add(self, outer);
             for z in [z0, z1] {
-                add(self, Shape::Annulus { r0: ri, r1: ro, z });
+                let end = if square {
+                    Shape::Plate {
+                        r0: ri,
+                        half: ro,
+                        z,
+                    }
+                } else {
+                    Shape::Annulus { r0: ri, r1: ro, z }
+                };
+                add(self, end);
             }
         }
     }

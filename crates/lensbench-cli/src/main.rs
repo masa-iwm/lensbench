@@ -754,7 +754,7 @@ fn execute(cmd: Cmd) -> Result<(bool, Value), AppError> {
         Cmd::Zmx { c, sel, out } => {
             let systems = overlay_systems(&c, &sel)?;
             let v: Vec<System> = systems.iter().map(|x| x.1.clone()).collect();
-            zmx_write::save_configs(&out, &v).map_err(e)?;
+            warn_notes(zmx_write::save_configs(&out, &v).map_err(e)?);
             (
                 c.json,
                 json!({

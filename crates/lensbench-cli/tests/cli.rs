@@ -1038,6 +1038,34 @@ fn project_beams() {
         body.lines().any(|l| l.trim().starts_with("MNUM 2")),
         "{body}"
     );
+    // 1 つの系でも複数の構成でも、書けなかったものの注意を convert と同じように出す
+    let q = dir.join("mech.json");
+    std::fs::write(
+        &q,
+        r#"{"wavelengths": [{"um": 0.5876}], "aperture": {"type": "epd", "value": 10},
+        "fields": {"points": [[0, 0]]},
+        "blocks": [{"type": "stop", "id": "stop", "semi": 6}, {"type": "air", "t": 50}],
+        "states": [{"name": "s1"}, {"name": "s2"}],
+        "mechanics": [{"name": "A", "mech": {"bores": [{"z0": 0, "z1": 2, "diameter": 8}], "length": 2, "outer_diameter": 30},
+          "on": {"block": "stop"}, "offset": [0, 0, 5], "tilt": [3, 0, 0]}]}"#,
+    )
+    .unwrap();
+    let q = q.to_str().unwrap();
+    let to = dir.join("mech.zmx");
+    let to = to.to_str().unwrap();
+    let (ok, _, want) = run(&["convert", q, "--out", to]);
+    assert!(ok && want.contains("was not written"), "{want}");
+    for a in [vec![], vec!["--states", "s1,s2"]] {
+        let (ok, _, err) = run(&[&["zmx", q, "--out", to], &a[..]].concat());
+        assert!(ok, "{err}");
+        assert_eq!(err, want, "{a:?}");
+    }
+    // 構成の番号の付いた注意も、中身まで日本語になる
+    lensbench_lang::register();
+    let ja = lensbench_core::i18n::translate(
+        "warning: configuration 2: the bore end 0 of mechanical part A was not written (no surface gap along the part axis holds it)",
+    );
+    assert!(ja.starts_with("注意: コンフィグ 2: 穴の端 0"), "{ja}");
     // 経路を選んで読んでも、重ねる光束は光束の経路で展開する
     let one = |extra: &[&str]| {
         let mut a = vec![

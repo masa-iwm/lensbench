@@ -59,11 +59,8 @@ impl MechPart {
                 .filter(|b| b.z0.min(b.z1) <= m && m <= b.z0.max(b.z1))
                 .map(|b| b.radius)
                 .fold(f64::INFINITY, f64::min);
-            q[2] = if bore.is_finite() {
-                bore.min(q[3])
-            } else {
-                0.0
-            };
+            q[2] = if bore.is_finite() { bore } else { 0.0 };
+            q[3] = q[3].max(q[2] * super::THIN_WALL);
             q[0] += super::CLOSED_TOL;
             q[1] -= super::CLOSED_TOL;
         }

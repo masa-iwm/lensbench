@@ -1,6 +1,7 @@
 //! 迷光の PST（点光源透過率）: 視野の外の平行光の角度ごとに、非順次の追跡（[`lensbench_nsc`]）で検出器
 //! （像面）へ届くパワーを数え、検出器の平均の照度を入射の照度で割った値と、効いている経路の表を出す
 
+use std::f64::consts::SQRT_2;
 use std::path::PathBuf;
 
 use lensbench_core::coating::C64;
@@ -80,7 +81,7 @@ impl Default for PstParams {
 
 pub(super) struct Pst;
 
-/// 円板の光源の既定の半径: 系の面の半直径・機械半径と機構部品の外径の最大の 1.1 倍
+/// 円板の光源の既定の半径: 系の面の半直径・機械半径と機構部品の外形（角の部品は四隅まで）の半径の最大の 1.1 倍
 fn default_radius(s: &System) -> f64 {
     let surf = s
         .surfaces
@@ -92,8 +93,11 @@ fn default_radius(s: &System) -> f64 {
     let mech = s
         .mechanics
         .iter()
-        .flat_map(|p| p.profile())
-        .map(|q| q[3])
+        .filter(|p| !p.profile().is_empty())
+        .map(|p| {
+            // 角の部品は四隅まで
+            p.outer() * if p.square { SQRT_2 } else { 1.0 }
+        })
         .fold(0.0, f64::max);
     1.1 * surf.max(mech)
 }

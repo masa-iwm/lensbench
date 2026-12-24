@@ -133,6 +133,50 @@ fn states_round_trip() {
     round_trip(&ss, &names, "p6");
 }
 
+/// 機構部品で切る系: 開口のダミー面を足しても、構成の表の面の番号と、構成ごとの部品の位置がずれない。書けなかった
+/// ものの注意は、全部の構成に出るものは 1 度だけ、ほかは構成の番号を付けて返す
+#[test]
+fn mechanical_parts_round_trip() {
+    let state = |air: f64, plate: f64| {
+        let p = Project::from_json(&format!(
+            r#"{{"wavelengths": [{{"um": 0.5876}}], "aperture": {{"type": "epd", "value": 10}},
+            "fields": {{"points": [[0, 0], [0, 2]]}},
+            "blocks": [{{"type": "stop", "id": "stop", "semi": 6}}, {{"type": "air", "t": {air}}},
+              {{"type": "surfaces", "id": "L", "surfaces": [{{"semi": 12}}]}}, {{"type": "air", "t": 50}}],
+            "mechanics": [
+              {{"name": "A", "mech": {{"bores": [{{"z0": 0, "z1": 2, "diameter": 8.5}}], "length": 2, "outer_diameter": 30}},
+                "on": {{"block": "stop"}}, "offset": [0, 0, {plate}]}},
+              {{"name": "B", "mech": {{"bores": [{{"z0": 0, "z1": 2, "diameter": 7}}], "length": 2, "outer_diameter": 30}},
+                "on": {{"block": "L"}}, "offset": [0, 0, 5], "tilt": [{}, 0, 0]}}]}}"#,
+            if air > 20.0 { 3.0 } else { 0.0 }
+        ))
+        .unwrap();
+        expand(&p, &env(), &ExpandOpts::default()).unwrap().system
+    };
+    // 傾いた部品の無い 2 つの系は、読み戻しても同じ光線が切れる
+    let ss = [state(20.0, 3.0), state(15.0, 6.0)];
+    assert!(ss.iter().all(|s| s
+        .try_trace(FieldSel::Index(0), &PX, &PY, None, None, false)
+        .unwrap()
+        .rays
+        .iter()
+        .any(|r| r.vig != 0)));
+    round_trip(&ss, &["near".into(), "far".into()], "mech");
+    // 傾いた部品の穴の端は書けない: その構成の番号を付けた注意
+    let p = std::env::temp_dir().join(format!("lb_cfgnotes_{}.zmx", std::process::id()));
+    let notes = zmx_write::save_configs(&p, &[state(20.0, 3.0), state(25.0, 3.0)]).unwrap();
+    let _ = std::fs::remove_file(&p);
+    let n = |t: &str| notes.iter().filter(|n| n.contains(t)).count();
+    assert_eq!(n("were written as circular apertures"), 1, "{notes:?}");
+    assert_eq!(
+        n("configuration 2: the bore end 0 of mechanical part B was not written"),
+        1,
+        "{notes:?}"
+    );
+    assert_eq!(n("configuration 1"), 0, "{notes:?}");
+    assert_eq!(n("write a system file"), 1, "{notes:?}");
+}
+
 #[test]
 fn different_system_values_are_refused() {
     let p = project("P16_twyman_green.json");

@@ -100,12 +100,7 @@ pub fn disc_source(
         .iter()
         .map(|f| {
             let d = norm(lensbench_core::math::sub(f.frame.o, c));
-            let e = match &f.shape {
-                Shape::Optical { extent, .. } => *extent,
-                Shape::Annulus { r1, z, .. } => r1 + z.abs(),
-                Shape::Cylinder { r, z0, z1 } => r + z0.abs().max(z1.abs()),
-            };
-            d + e
+            d + f.shape.reach()
         })
         .fold(0.0, f64::max);
     let back = far + radius + 1.0;

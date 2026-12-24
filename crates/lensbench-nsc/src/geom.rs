@@ -68,6 +68,38 @@ fn shape_hit(f: &Face, bound: Bound, p: V3, k: V3, tmin: f64) -> Option<LocalHit
                 n: [0.0, 0.0, 1.0],
             })
         }
+        Shape::Plate { r0, half, z } => {
+            if kl[2] == 0.0 {
+                return None;
+            }
+            let t = (z - pl[2]) / kl[2];
+            if t.is_nan() || t <= tmin {
+                return None;
+            }
+            let q = add(pl, [kl[0] * t, kl[1] * t, kl[2] * t]);
+            (q[0].hypot(q[1]) >= *r0 && q[0].abs().max(q[1].abs()) <= *half).then_some(LocalHit {
+                t,
+                p: [q[0], q[1], *z],
+                n: [0.0, 0.0, 1.0],
+            })
+        }
+        Shape::Sides { half, z0, z1 } => {
+            let mut best: Option<LocalHit> = None;
+            for (i, side) in [(0, -half), (0, *half), (1, -half), (1, *half)] {
+                let t = (side - pl[i]) / kl[i];
+                if !t.is_finite() || t <= tmin || best.is_some_and(|b| b.t <= t) {
+                    continue;
+                }
+                let mut q = add(pl, [kl[0] * t, kl[1] * t, kl[2] * t]);
+                q[i] = side;
+                if q[1 - i].abs() <= *half && (*z0..=*z1).contains(&q[2]) {
+                    let mut n = [0.0; 3];
+                    n[i] = side.signum();
+                    best = Some(LocalHit { t, p: q, n });
+                }
+            }
+            best
+        }
         Shape::Cylinder { r, z0, z1 } => {
             let a = kl[0] * kl[0] + kl[1] * kl[1];
             if a == 0.0 {
@@ -253,6 +285,14 @@ pub(super) fn bbox(f: &Face, bound: Bound) -> Option<[V3; 2]> {
         (Shape::Cylinder { r, z0, z1 }, _) => {
             let pad = 1e-6 * (1.0 + r);
             [[-r - pad, -r - pad, z0 - pad], [r + pad, r + pad, z1 + pad]]
+        }
+        (Shape::Plate { half, z, .. }, _) => {
+            let (h, pad) = (half, 1e-6 * (1.0 + half));
+            [[-h - pad, -h - pad, z - pad], [h + pad, h + pad, z + pad]]
+        }
+        (Shape::Sides { half, z0, z1 }, _) => {
+            let (h, pad) = (half, 1e-6 * (1.0 + half));
+            [[-h - pad, -h - pad, z0 - pad], [h + pad, h + pad, z1 + pad]]
         }
     };
     let mut lo = [f64::INFINITY; 3];

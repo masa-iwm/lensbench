@@ -182,7 +182,7 @@ fn a_singlet_is_a_closed_solid() {
         match sc.faces[k].shape {
             Shape::Annulus { r0, r1, z } => ann.push((r0, r1, z)),
             Shape::Cylinder { r, z0, z1 } => cyl.push((r, z0, z1)),
-            Shape::Optical { .. } => {}
+            Shape::Optical { .. } | Shape::Plate { .. } | Shape::Sides { .. } => {}
         }
     }
     // 面 1 は半径 6 で形が終わり、玉の半径 8 まで平ら
