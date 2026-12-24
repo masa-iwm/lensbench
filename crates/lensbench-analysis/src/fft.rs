@@ -79,7 +79,7 @@ impl Fft2 {
 
     /// 変換に要る作業のメモリ [バイト]（格子 a のほかに、転置の作業域 1 面）
     pub fn work_bytes(w: usize, h: usize) -> u64 {
-        (w * h * std::mem::size_of::<C64>()) as u64
+        lensbench_core::mem::area(w, h).saturating_mul(std::mem::size_of::<C64>() as u64)
     }
 
     /// a（w × h）をその場で変換する。t は転置の作業域（大きさは合わせる。続けて変換するときに使い回す）

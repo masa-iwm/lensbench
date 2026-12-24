@@ -796,3 +796,49 @@ fn bfs_of_plane() {
     }
     panic!("no plane surface in the test systems");
 }
+
+/// 微分が NaN になる項（grad が NaN を返す）
+struct NanGrad;
+
+impl UserTerm for NanGrad {
+    fn name(&self) -> &str {
+        "nan_grad"
+    }
+    fn rows(&self) -> usize {
+        1
+    }
+    fn eval(&self, systems: &[&System]) -> Result<Vec<Vec<f64>>> {
+        systems
+            .iter()
+            .map(|s| {
+                let t = s.try_trace(FieldSel::Index(0), &[0.0], &[0.7], None, None, false)?;
+                Ok(vec![t.rays[0].xyz[1]])
+            })
+            .collect()
+    }
+    fn grad(&self, _s: &System, ps: &[Param]) -> Result<Option<Vec<f64>>> {
+        Ok(Some(vec![f64::NAN; ps.len()]))
+    }
+}
+
+/// 解析の微分が有限でない変数は差分で求める（前は、効かない変数とみなして動かさなかった）
+#[test]
+fn a_nan_derivative_falls_back_to_differences() {
+    let s = load("A0");
+    let name = format!("{}.t", s.image() - 1);
+    let f = s.param(&name).unwrap();
+    let s0 = s
+        .with_params(&[(f, s.get_param(f).unwrap() + 0.5)])
+        .unwrap();
+    let mut p = Problem::single(s0);
+    p.add_var(&name).unwrap();
+    p.terms.push(Term {
+        side: Default::default(),
+        config: 0,
+        weight: 1.0,
+        kind: TermKind::User(UserTermRef(Arc::new(NanGrad))),
+    });
+    let r = dls(&p, &DlsOpts::default()).unwrap();
+    assert!(r.inactive.is_empty(), "{:?}", r.inactive);
+    assert!(r.merit < 1e-6 * r.merit0, "{} {}", r.merit0, r.merit);
+}

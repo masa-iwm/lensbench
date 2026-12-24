@@ -922,7 +922,7 @@ pub trait UserTerm: Send + Sync {
     fn rows(&self) -> usize;
     /// 系の並びの残差をまとめて求める（系ごとに rows 個）。差分のヤコビアンでは、ずらした系をすべて 1 回で渡す
     fn eval(&self, systems: &[&System]) -> Result<Vec<Vec<f64>>>;
-    /// 残差の偏微分（行優先 [残差][params]）。None なら差分にする
+    /// 残差の偏微分（行優先 [残差][params]）。None なら差分にする。有限でない微分のあるパラメータも差分にする
     fn grad(&self, _s: &System, _params: &[Param]) -> Result<Option<Vec<f64>>> {
         Ok(None)
     }

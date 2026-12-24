@@ -981,8 +981,11 @@ impl<'a> SwapSearch<'a> {
     }
 
     /// 組 i を評価した結果（組 i だけから決まる）。評価できなければ error に理由
-    pub fn eval(&self, i: usize) -> SwapResult {
-        self.result(i, self.optimize(&self.assign(i)))
+    pub fn eval(&self, i: usize) -> Option<SwapResult> {
+        match self.optimize(&self.assign(i)) {
+            Err(lensbench_core::Error::Cancelled) => None,
+            r => Some(self.result(i, r)),
+        }
     }
 
     /// 組 i の最適化の結果 fit を [`SwapResult`] に
@@ -1046,7 +1049,12 @@ impl<'a> SwapSearch<'a> {
             .entry(canon.clone())
             .or_default()
             .clone();
-        cell.get_or_init(|| self.optimize_one(&canon)).clone()
+        let r = cell.get_or_init(|| self.optimize_one(&canon)).clone();
+        if matches!(r, Err(lensbench_core::Error::Cancelled)) {
+            // 途中で止めた結果は覚えない（同じ探索をもう一度回せば評価し直す）
+            self.fits.lock_ok().remove(&canon);
+        }
+        r
     }
 
     /// 覚えている最適化の結果の数（仲間のいる代表の組だけ。試験用）
@@ -1081,10 +1089,13 @@ impl<'a> SwapSearch<'a> {
         specs
     }
 
+    /// 途中で中断を頼まれたら、そこまでの解（最適化しきっていない値）を返さずに [`lensbench_core::Error::Cancelled`]
     fn optimize_one(&self, a: &[Option<usize>]) -> lensbench_core::Result<SwapFit> {
         let (s, pr0, n_image) = self.problem_of(a, self.spec.rings)?;
         self.efl_reachable(&pr0)?;
-        let (start, pr, r, names) = self.best_start(a, pr0)?;
+        let best = self.best_start(a, pr0);
+        lensbench_core::par::check_cancel()?;
+        let (start, pr, r, names) = best?;
         self.report(&s, n_image, start, pr, r, names)
     }
 
@@ -1130,6 +1141,10 @@ impl<'a> SwapSearch<'a> {
         };
         let sum = lensbench_runs::run(n, 0, &ro, |i, _| {
             let v = self.coarse_merit(i, pre.rings);
+            if par::cancelled() {
+                // 途中で止めた値は書かない（続きから回すときに評価し直す）
+                return Ok(String::new());
+            }
             vals.lock_ok()[i] = v;
             serde_json::to_string(&v).map_err(|e| lensbench_core::Error::Invalid(e.to_string()))
         })?;
@@ -1370,8 +1385,11 @@ impl<'a> SwapSearch<'a> {
             keep_going: false,
         };
         lensbench_runs::run(idx.len(), 0, &o, |j, _| {
-            serde_json::to_string(&self.eval(idx[j]))
-                .map_err(|e| lensbench_core::Error::Invalid(e.to_string()))
+            // 途中で止めた組は書かない（続きから回すときに評価し直す）
+            let Some(r) = self.eval(idx[j]) else {
+                return Ok(String::new());
+            };
+            serde_json::to_string(&r).map_err(|e| lensbench_core::Error::Invalid(e.to_string()))
         })
         .map_err(|e| {
             let e = e.to_string();
@@ -1404,7 +1422,10 @@ impl<'a> SwapSearch<'a> {
             return self.beam_run(threads).0;
         }
         let idx = self.screened(threads);
-        let mut v = par::with_threads(threads, || par::map(&idx, |&i| self.eval(i)));
+        let mut v = par::with_threads(threads, || par::map(&idx, |&i| self.eval(i)))
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>();
         sort_results(&mut v);
         v
     }

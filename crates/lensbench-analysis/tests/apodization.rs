@@ -573,3 +573,64 @@ fn polarization_transmission_matches_opticstudio() {
         );
     }
 }
+
+/// 幾何の encircled energy・line spread もアポダイゼーションの光量で数える: 焦点を 1 mm ずらした理想レンズの像は瞳の
+/// 縮小（縁の半径 0.05 mm）なので、瞳の半径 ρ の中の割合はガウスの瞳で (1 − e^{−2Gρ²}) / (1 − e^{−2G})
+#[test]
+fn geometric_energy_is_apodized() {
+    use lensbench_analysis::energy::{EnergyShape, Spots};
+    let mut s = ideal("GFAC 1.5 1\n", None);
+    let last = s.image() - 1;
+    s.edit(|p| {
+        p.surfaces[last].t += 1.0;
+        Ok(())
+    })
+    .unwrap();
+    let sp = Spots::geometric(&s, FieldSel::Index(0), Waves::One(0), 400).unwrap();
+    for rho in [0.3f64, 0.5, 0.8] {
+        let want = (1.0 - (-3.0 * rho * rho).exp()) / (1.0 - (-3.0f64).exp());
+        let got = sp.fraction(sp.chief, EnergyShape::Circle, 0.05 * rho);
+        assert!((got - want).abs() < 3e-3, "{rho}: {got} {want}");
+    }
+}
+
+/// 線の焦点（円柱の面）が 45° に回った系: 像空間の角度が 1 方向だけに広がるので PSF は求まらない。NaN を返さずに誤りにする
+#[test]
+fn a_line_focus_at_45_degrees_has_no_psf() {
+    let sys = |rot: f64| {
+        let t = format!(
+            "VERS 260327 42\nMODE SEQ\nUNIT MM X W X CM MR CPMM\nENPD 10\nFTYP 0 0 1 1 0 0 0\n\
+XFLN 0\nYFLN 0\nFWGN 1\nWAVM 1 0.55 1\nPWAV 1\nSURF 0\n  TYPE STANDARD\n  CURV 0.0\n  DISZ INFINITY\n\
+SURF 1\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 10\n\
+SURF 2\n  TYPE COORDBRK\n  PARM 5 {rot}\n  DISZ 0\n\
+SURF 3\n  STOP\n  TYPE TOROIDAL\n  CURV 0.02\n  PARM 1 0\n  DISZ 3\n  GLAS ___BLANK 1 0 1.5 60 0\n\
+SURF 4\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 100\n\
+SURF 5\n  TYPE COORDBRK\n  PARM 5 {}\n  DISZ 0\n\
+SURF 6\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n",
+            -rot
+        );
+        zmx::build(
+            &zmx::parse_text(&t).unwrap(),
+            &Default::default(),
+            &[],
+            None,
+        )
+        .unwrap()
+    };
+    let o = PsfOpts {
+        pupil: Some(32),
+        image: 32,
+        ..Default::default()
+    };
+    for rot in [0.0, 45.0] {
+        let mut s = sys(rot);
+        // 像面は回す前の向き
+        s.edit(|p| {
+            p.surfaces[4].t = 98.0;
+            Ok(())
+        })
+        .unwrap();
+        let r = psf::psf(&s, FieldSel::Index(0), Waves::All, o);
+        assert!(r.is_err(), "{rot}: peak {:?}", r.map(|p| p.peak));
+    }
+}

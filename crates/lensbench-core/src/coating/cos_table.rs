@@ -120,8 +120,7 @@ fn sample(f: &Iface, c0: f64) -> Option<[f64; 5]> {
 fn layer_phase_sum(layers: &[(C64, f64)], b: f64) -> f64 {
     let mut s = 0.0;
     for &(n, dj) in layers {
-        let q = C64::new(n.re * n.re - b * b, 0.0).sqrt();
-        s += dj * (C64::new(b * b, 0.0) / q).re;
+        s += dj * layer_path(n.re, b);
     }
     s
 }

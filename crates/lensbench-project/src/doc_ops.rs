@@ -509,7 +509,14 @@ pub fn apply(p: &Project, ops: &[DocOp]) -> Result<Project, String> {
         return res;
     }
     let v = serde_json::to_value(p).map_err(|e| e.to_string())?;
-    read_checked(apply_value(v, ops)?)
+    let q = read_checked(apply_value(v, ops)?)?;
+    // 保存したファイルとして読めるか。前から読めない所のある文書は、ほかの所を直せるように通す
+    if let Err(e) = q.validate() {
+        if p.validate().is_ok() {
+            return Err(e.to_string());
+        }
+    }
+    Ok(q)
 }
 
 /// ops を順に当てたプロジェクトの JSON（v はプロジェクトを型から書いた JSON。切れた参照は確かめ、型では読まない）
@@ -584,8 +591,12 @@ fn one(v: &mut Value, op: &DocOp) -> Result<(), String> {
             merge(o, fields);
             let new = o.get("surface_edits").cloned().unwrap_or(Value::Null);
             // 型で読めるか（項目の名前・値の形）
-            serde_json::from_value::<Block>(list[i].clone())
+            let b = serde_json::from_value::<Block>(list[i].clone())
                 .map_err(|e| format!("block {block}: {e}"))?;
+            let unknown = crate::model::unknown_keys(&list[i], &b);
+            if !unknown.is_empty() {
+                return Err(format!("block {block}: unknown key {}", unknown.join(", ")));
+            }
             if old != new {
                 follow::follow_base_edits(v, block, &old, &new);
             }

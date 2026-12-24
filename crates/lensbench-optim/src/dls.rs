@@ -758,7 +758,12 @@ impl Problem {
                             );
                         }
                         j.copy_from_slice(&g);
-                        Vec::new()
+                        // 有限でない微分は差分で求め直す
+                        let na = act.len();
+                        (0..na)
+                            .filter(|&c| !finite_col(&j, na, c))
+                            .map(|c| act[c])
+                            .collect()
                     }
                     None => act.clone(),
                 };
@@ -829,6 +834,11 @@ impl Problem {
             let mut fd: Vec<usize> = act.clone();
             if ok {
                 let ja = ja.expect("ok means the analytic Jacobian was computed");
+                // 有限でない微分（面の形の定義の端など）は差分で求め直す: NaN の列は効かない変数とみなされて動かなくなる
+                let bad: Vec<usize> = (0..ps.len())
+                    .filter(|&k| !finite_col(&ja, ps.len(), k))
+                    .map(|k| analytic[k])
+                    .collect();
                 for (k, &q) in analytic.iter().enumerate() {
                     let c = act
                         .binary_search(&q)
@@ -837,7 +847,7 @@ impl Problem {
                         j[i * na + c] = ja[i * ps.len() + k];
                     }
                 }
-                fd.retain(|q| !analytic.contains(q));
+                fd.retain(|q| !analytic.contains(q) || bad.contains(q));
             }
             Ok(Part {
                 r,
@@ -965,6 +975,11 @@ impl Problem {
             cols,
         })
     }
+}
+
+/// 行優先の行列 j（列の数 n）の列 c がすべて有限か
+fn finite_col(j: &[f64], n: usize, c: usize) -> bool {
+    j.iter().skip(c).step_by(n.max(1)).all(|v| v.is_finite())
 }
 
 /// 変数を ±h ずらした系と h（光線の始め方の連鎖律）

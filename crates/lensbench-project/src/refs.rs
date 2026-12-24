@@ -170,6 +170,12 @@ fn path_head(k: &str) -> &str {
     k.split_once('/').map_or(k, |(h, _)| h)
 }
 
+/// 動かす量の範囲（`ranges`）の住所 `ブロック.項目` のブロックと項目（系の値は None。[`crate::ValueAt`] と同じく最後の
+/// `.` で分ける）
+fn range_of(s: &str) -> Option<(&str, &str)> {
+    s.trim().rsplit_once('.')
+}
+
 /// 部品表の利用者の欄（`parts`）の `at` の、ブロックを指す頭の段（`外/中` の `外`）。機構部品の名前・id の無いブロックの位置
 /// （`#3` など、`#` の段を含むもの）・空は None
 fn part_at_head(at: &str) -> Option<&str> {
@@ -203,6 +209,17 @@ pub fn rename(v: &mut Value, from: &str, to: &str) {
             *x = Value::from(to);
         }
     });
+    for r in arr_mut(v, "ranges") {
+        let new = r["value"]
+            .as_str()
+            .and_then(range_of)
+            .and_then(|(b, item)| {
+                (path_head(b) == from).then(|| format!("{to}{}.{item}", &b[from.len()..]))
+            });
+        if let Some(new) = new {
+            r["value"] = Value::from(new);
+        }
+    }
     // 状態の `set` の鍵: id と、取り込みの中への道 `from/L2` の頭
     keyed(v, &mut |m| {
         let keys: Vec<String> = m.keys().filter(|k| path_head(k) == from).cloned().collect();
@@ -252,7 +269,7 @@ pub fn rename_block(v: &mut Value, from: &str, to: &str) -> Result<(), String> {
 }
 
 /// 消えた id（gone）を指す参照を消す。消せない参照（視野の条件の面・合流の入る BS）が残れば、その所を返す。
-/// 状態のピックアップ・光束の折り返し・`surface_ops` の操作・機構部品の `holds` は、消えた id を指すものを並びから外し、
+/// 状態のピックアップ・光束の折り返し・`surface_ops` の操作・機構部品の `holds`・動かす量の範囲（`ranges`）は、消えた id を指すものを並びから外し、
 /// `glrs`・機構部品の `on` は項目を消す（既定に戻る）
 pub fn forget(v: &mut Value, gone: &BTreeSet<String>) -> Vec<String> {
     let hits = |x: &Value| faces_in(x).iter().any(|b| gone.contains(b));
@@ -342,6 +359,13 @@ pub fn forget(v: &mut Value, gone: &BTreeSet<String>) -> Vec<String> {
             gone.iter()
                 .any(|id| crate::var_refs::rename_name(s, id, id).is_some())
                 .then_some(None)
+        });
+    }
+    // 動かす量の範囲: 消えたブロックの量の範囲を外す
+    if let Some(Value::Array(a)) = v.get_mut("ranges") {
+        a.retain(|r| {
+            let b = r["value"].as_str().and_then(range_of);
+            !b.is_some_and(|(b, _)| gone.contains(path_head(b)))
         });
     }
     // 部品表の利用者の欄: 消えたブロックを置いた所で指す項目を外す

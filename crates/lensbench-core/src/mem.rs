@@ -48,6 +48,11 @@ pub mod size {
     pub const RAY: u64 = 210;
 }
 
+/// 格子の点の数 w × h（wasm32 の usize では積があふれて [`need`] をすり抜けるので、見積もりは u64 で掛ける）
+pub fn area(w: usize, h: usize) -> u64 {
+    (w as u64).saturating_mul(h as u64)
+}
+
 /// プロセスの既定の予算（0 は無し: 実メモリから）
 static DEFAULT: AtomicU64 = AtomicU64::new(0);
 

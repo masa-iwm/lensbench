@@ -182,20 +182,25 @@ pub(crate) fn surf_gh(d: &crate::surface::Surface, pass: bool, q: V3) -> (V3, [f
             ],
         )
     } else {
-        // トロイダル面・自由曲面。2 階微分は勾配の中心差分（Grid Sag の升目の境では片側に寄らない平均になる）
+        // トロイダル面・自由曲面。2 階微分は勾配の中心差分（Grid Sag の升目の境では片側に寄らない平均になる）。
+        // 片側に面の値が無ければ（値のない升目・形の定義域の縁）、交点の勾配との片側差分
         let (_, zx, zy) = sh.sag(q[0], q[1]);
         let hh = 1e-5 * (1.0 + q[0].abs().max(q[1].abs()));
-        let gx = |x: f64, y: f64| {
+        let at = |x: f64, y: f64| {
             let (_, a, b) = sh.sag(x, y);
-            (a, b)
+            [a, b]
         };
-        let (ax1, bx1) = gx(q[0] + hh, q[1]);
-        let (ax0, bx0) = gx(q[0] - hh, q[1]);
-        let (_, by1) = gx(q[0], q[1] + hh);
-        let (_, by0) = gx(q[0], q[1] - hh);
-        let zxx = (ax1 - ax0) / (2.0 * hh);
-        let zxy = (bx1 - bx0) / (2.0 * hh);
-        let zyy = (by1 - by0) / (2.0 * hh);
+        let diff = |hi: [f64; 2], lo: [f64; 2]| {
+            let ok = |v: &[f64; 2]| v.iter().all(|a| a.is_finite());
+            let (hi, lo, w) = match (ok(&hi), ok(&lo)) {
+                (true, false) => (hi, [zx, zy], hh),
+                (false, true) => ([zx, zy], lo, hh),
+                _ => (hi, lo, 2.0 * hh),
+            };
+            [(hi[0] - lo[0]) / w, (hi[1] - lo[1]) / w]
+        };
+        let [zxx, zxy] = diff(at(q[0] + hh, q[1]), at(q[0] - hh, q[1]));
+        let [_, zyy] = diff(at(q[0], q[1] + hh), at(q[0], q[1] - hh));
         ([-zx, -zy, 1.0], [zxx, zxy, zyy])
     }
 }
@@ -944,6 +949,13 @@ impl System {
             })
             .collect();
         let (n_in, n_out, own_in) = self.rec_media(t, w);
+        if want_opl {
+            if let Some(j) = self.unrefracted_boundary(t, &n_in, &n_out) {
+                notimpl!(
+                    "dOPL/dp of rays through a Jones surface between different media (surface {j})"
+                );
+            }
+        }
         // パラメータごとの剛体運動の範囲 [s, e)（a, ω）
         let same = |p: &(V3, V3), q: &(V3, V3)| {
             (0..3).all(|i| (p.0[i] - q.0[i]).abs() <= 1e-12 * (1.0 + p.0[i].abs()))

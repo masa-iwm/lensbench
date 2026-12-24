@@ -353,3 +353,44 @@ SURF 8\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n"
     let b = free.opl_grad(&tr, 0, &p[..1]).unwrap()[0];
     assert!((a - b).abs() > 1e-3, "{a} {b}");
 }
+
+/// 前後の媒質が違う Jones の面は光線を屈折させないので、光路長は通る点について停留でない（端点を固定した微分に
+/// (n − n′) k·dx の 1 次の項が残る）。微分は求めず、呼び手が差分にする
+#[test]
+fn a_jones_surface_between_media_has_no_gradient() {
+    use lensbench_core::landing::Sel;
+    use lensbench_core::surface::SurfType;
+    let mut s = load("A0");
+    let j = (1..s.image())
+        .find(|&j| s.surfaces[j].mat.is_medium() && !s.surfaces[j].mat.is_air())
+        .unwrap();
+    let grads = |s: &System| {
+        let p = ps(s, &[&format!("{j}.t")]);
+        let t = s.trace_spec(
+            s.object_spec(0.0, 0.0).unwrap(),
+            &[0.3],
+            &[0.4],
+            s.primary,
+            lensbench_core::TraceOpts::new()
+                .vig([0.0; 5])
+                .upto(s.image())
+                .record()
+                .hxy((0.0, 0.0)),
+        );
+        assert!(t.rays[0].status.is_ok());
+        (
+            s.opl_grad(&t, s.primary, &p),
+            s.land_opl_grad(&t, s.primary, &p, false, Sel::All),
+        )
+    };
+    let (a, b) = grads(&s);
+    assert!(a.is_ok() && b.is_ok(), "{a:?} {b:?}");
+    s.edit(|p| {
+        p.surfaces[j].c = 0.0;
+        p.surfaces[j].set_type(SurfType::Jones);
+        Ok(())
+    })
+    .unwrap();
+    let (a, b) = grads(&s);
+    assert!(a.is_err() && b.is_err(), "{a:?} {b:?}");
+}

@@ -339,11 +339,13 @@ pub(crate) mod simd {
 
     /// L 本の光線の値（2 本ずつ f64x2）
     #[derive(Clone, Copy)]
+    #[repr(transparent)]
     #[doc(hidden)]
     pub struct F([v128; NW]);
 
     /// L 本の光線の真偽（2 本ずつ、各 64 ビットが全部 1 か 0）
     #[derive(Clone, Copy)]
+    #[repr(transparent)]
     #[doc(hidden)]
     pub struct B([v128; NW]);
 

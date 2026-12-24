@@ -74,6 +74,7 @@ pub mod surface_edit;
 pub mod surface_ops;
 pub mod surface_view;
 pub(crate) use surf_aperture::surf_ap;
+mod validate;
 pub mod value_at;
 pub mod var_refs;
 pub use surface::{

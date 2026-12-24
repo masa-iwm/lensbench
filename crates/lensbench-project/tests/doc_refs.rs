@@ -672,3 +672,95 @@ fn state_set_paths_follow_the_import_id() {
     let keys: Vec<&String> = v["states"][0]["set"].as_object().unwrap().keys().collect();
     assert_eq!(keys, ["L1"]);
 }
+
+/// 文書の操作は、書き出すと読めなくなるプロジェクトを作らない（id の綴り・状態の知らない項目）。すでに読めない所のある
+/// 文書は、ほかの所の編集を止めない
+#[test]
+fn operations_keep_the_project_readable() {
+    let p = Project::from_json(
+        &json!({
+            "format": "lensbench-project", "format_version": 2,
+            "wavelengths": [{"um": 0.55}],
+            "aperture": {"type": "epd", "value": 4},
+            "fields": {"type": "angle", "points": [[0, 0]]},
+            "blocks": [
+                { "type": "stop", "id": "S", "semi": 2.0 },
+                { "type": "air", "id": "A", "t": 5.0 },
+                { "type": "stop", "id": "T", "semi": 3.0 },
+            ],
+            "states": [{ "name": "s1" }],
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let bad = [
+        json!({ "op": "rename_block", "block": "S", "to": "a/b" }),
+        json!({ "op": "rename_block", "block": "S", "to": "a:b" }),
+        json!({ "op": "rename_block", "block": "S", "to": " a" }),
+        json!({ "op": "group", "first": "S", "last": "T", "group": "a/b" }),
+        json!({ "op": "insert_block", "block": { "type": "stop", "id": "a:b", "semi": 1.0 } }),
+        json!({ "op": "set_state", "state": "s1", "block": "A", "fields": { "nope": 1.0 } }),
+        json!({ "op": "set_block", "block": "S", "fields": { "nope": 1.0 } }),
+    ];
+    let mut passed = Vec::new();
+    for v in &bad {
+        let op: DocOp = serde_json::from_value(v.clone()).unwrap();
+        if let Ok(q) = apply(&p, &[op]) {
+            passed.push((v.to_string(), Project::from_json(&q.to_json()).err()));
+        }
+    }
+    assert!(passed.is_empty(), "{passed:#?}");
+    // 前から読めない文書（手で組んだもの）でも、ほかの所は直せる
+    let mut old = p.clone();
+    let lensbench_project::Block::Stop { id, .. } = &mut old.blocks[0] else {
+        unreachable!()
+    };
+    *id = "a/b".into();
+    let op = serde_json::from_value(json!({
+        "op": "set_block", "block": "T", "fields": { "semi": 4.0 }
+    }))
+    .unwrap();
+    apply(&old, &[op]).unwrap();
+}
+
+/// 動かす量の範囲（`ranges`）は、ブロックの id の変更に付いていき、ブロックを消すと外れる（残ると開けないファイルになる）
+#[test]
+fn ranges_follow_the_blocks() {
+    let p = Project::from_json(
+        &json!({
+            "format": "lensbench-project", "format_version": 2,
+            "wavelengths": [{"um": 0.55}],
+            "aperture": {"type": "epd", "value": 4},
+            "fields": {"type": "angle", "points": [[0, 0]]},
+            "blocks": [
+                { "type": "stop", "id": "S", "semi": 2.0 },
+                { "type": "air", "id": "A", "t": 5.0 },
+                { "type": "stop", "id": "T", "semi": 3.0 },
+                { "type": "air", "id": "B", "t": 5.0 },
+            ],
+            "ranges": [{ "value": "A.t", "max": 9.0 }, { "value": "B.t", "max": 8.0 }],
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let names = |p: &Project| {
+        Project::from_json(&p.to_json())
+            .unwrap()
+            .ranges
+            .iter()
+            .map(|r| r.value.clone())
+            .collect::<Vec<_>>()
+    };
+    let q = apply(
+        &p,
+        &ops(json!([{ "op": "rename_block", "block": "A", "to": "gap" }])),
+    )
+    .unwrap();
+    assert_eq!(names(&q), ["gap.t", "B.t"]);
+    let q = apply(
+        &q,
+        &ops(json!([{ "op": "remove_block", "block": "S", "air": true }])),
+    )
+    .unwrap();
+    assert_eq!(names(&q), ["B.t"]);
+}

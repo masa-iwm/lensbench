@@ -96,8 +96,7 @@ pub fn model_from_layers(
                     let m = layer_matrix(&ls, wl, b);
                     let mut psi = 0.0;
                     for &(n, dj) in &ls {
-                        let q = C64::new(n.re * n.re - b * b, 0.0).sqrt();
-                        psi += dj * (C64::new(b * b, 0.0) / q).re;
+                        psi += dj * layer_path(n.re, b);
                     }
                     if m.iter().flatten().any(|z| !(z.re.is_finite() && z.im.is_finite()))
                         || (b <= bmax && !psi.is_finite())

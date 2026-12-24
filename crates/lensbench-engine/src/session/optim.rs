@@ -761,7 +761,10 @@ pub fn swap(sess: &Session, r: &SwapReq) -> Result<lensbench_design::swap::SwapR
                 j.count = Some((o.stage, 0, idx.len()));
             }
             let sum = lensbench_runs::run(idx.len(), 0, &o, |j, _| {
-                let v = s.eval(idx[j]);
+                // 途中で止めた組は結果に入れない
+                let Some(v) = s.eval(idx[j]) else {
+                    return Ok(String::new());
+                };
                 rows.lock_ok().push(v);
                 Ok("{}".into())
             })?;

@@ -456,7 +456,7 @@ fn efl_target() {
         spec(vec![slot("A")]),
     )
     .unwrap();
-    let x = s0.eval(0).to_value();
+    let x = s0.eval(0).unwrap().to_value();
     assert_eq!(x["image_merit"], x["merit"]);
 }
 
@@ -560,7 +560,7 @@ fn errors() {
     let mut sp = spec(vec![slot("A")]);
     sp.vars = vec!["nothere.t".into()];
     let s = SwapSearch::new(&p, &e, &c, sp).unwrap();
-    let r = s.eval(0).to_value();
+    let r = s.eval(0).unwrap().to_value();
     assert!(r["error"].as_str().is_some(), "{r}");
 }
 
@@ -579,7 +579,7 @@ fn terms_with_bounds_and_starts() {
     };
     let run = |sp: SwapSpec, i: usize| {
         let s = SwapSearch::new(&p, &env(dir.clone()), &c, sp).unwrap();
-        s.eval(i).to_value()
+        s.eval(i).unwrap().to_value()
     };
     let free = run(base.clone(), 0);
     let efl0 = free["efl"].as_f64().unwrap();
@@ -648,7 +648,7 @@ fn states_with_per_state_vars() {
     sp.iters = 20;
     let s = SwapSearch::new(&p, &env(dir.clone()), &c, sp.clone()).unwrap();
     assert!(s.count() > 0);
-    let r = s.eval(0).to_value();
+    let r = s.eval(0).unwrap().to_value();
     assert!(r.get("error").is_none(), "{r}");
     let vars = r["vars"].as_array().unwrap();
     assert_eq!(vars.len(), 4, "{r}");
@@ -706,7 +706,7 @@ fn clear_aperture_terms_keep_rays_inside() {
     sp.clear_aperture = true;
     let s = SwapSearch::new(&p, &env(dir), &c, sp).unwrap();
     for i in 0..s.count() {
-        let r = s.eval(i).to_value();
+        let r = s.eval(i).unwrap().to_value();
         if r.get("error").is_some() {
             continue;
         }
@@ -783,7 +783,7 @@ fn clear_aperture_with_fixed_semi_diameters() {
     let s = SwapSearch::new(&p, &env(pdir), &c, sp).unwrap();
     let mut ok = 0;
     for i in 0..s.count() {
-        let r = s.eval(i).to_value();
+        let r = s.eval(i).unwrap().to_value();
         if r.get("error").is_none() {
             ok += 1;
             let (sys, pr) = s.problem(i).unwrap();
@@ -916,7 +916,10 @@ fn paraxial_prescreen_drops_unreachable_combinations() {
     let n = s0.count();
     let (mut dropped, mut kept) = (0, 0);
     for i in 0..n {
-        let (a, b) = (s0.eval(i).to_value(), s1.eval(i).to_value());
+        let (a, b) = (
+            s0.eval(i).unwrap().to_value(),
+            s1.eval(i).unwrap().to_value(),
+        );
         match b["error"].as_str() {
             Some(e) => {
                 assert!(e.contains("paraxial"), "{e}");
@@ -1073,4 +1076,28 @@ impl SwapHammerRunCmp {
 /// 項の JSON を読む（試験用）
 fn mt(v: serde_json::Value) -> lensbench_design::merit_term::MeritTerm {
     lensbench_design::merit_term::MeritTerm::from_value(&v).unwrap()
+}
+
+/// 途中で止めた組は、最適化しきっていない解を結果にしない・覚えない（続きから回すと、止めずに回したときと同じ結果）
+#[test]
+fn a_cancelled_combination_leaves_no_result() {
+    let (p, dir) = project();
+    let c = cat();
+    let mut sp = spec(vec![slot("A")]);
+    sp.vars = vec!["gap.t=0.5:40".into(), "bfl.t=1:200".into()];
+    sp.efl = Some(40.0);
+    sp.iters = 40;
+    let s = SwapSearch::new(&p, &env(dir), &c, sp).unwrap();
+    let t = par::CancelToken::new();
+    t.cancel();
+    assert!(par::with_cancel(Some(&t), || s.eval(0)).is_none());
+    let tmp = std::env::temp_dir().join(format!("lb-swap-cancel-{}", std::process::id()));
+    std::fs::create_dir_all(&tmp).unwrap();
+    let f = tmp.join("r.jsonl");
+    let _ = par::with_cancel(Some(&t), || s.run_to(Some(&f), false, None));
+    let done = std::fs::read_to_string(&f).unwrap_or_default();
+    // 頭の行だけで、組の行は無い
+    assert!(done.lines().count() <= 1, "{done}");
+    let _ = std::fs::remove_dir_all(&tmp);
+    assert!(s.eval(0).unwrap().to_value()["merit"].is_number());
 }

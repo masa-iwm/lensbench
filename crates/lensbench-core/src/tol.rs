@@ -88,5 +88,9 @@ pub const PUPIL_RIM: f64 = 1e-12;
 /// とみなして MTF を求めない
 pub const JACOBIAN_MIN: f64 = 1e-12;
 
+/// J の行（L・M の微分）が平行とみなす比 |det J| / (|行 1| |行 2|)。これ以下なら像空間の開口は 1 つの向きにしか広がらない
+/// （x・y に対して回った円柱の線の焦点）
+pub const JACOBIAN_FLAT: f64 = 1e-9;
+
 /// 瞳の縮尺 J を対角・等方とみなす比: 非対角（と x・y の差）が対角のこの比以下なら丸めの差として扱う
 pub const JACOBIAN_REL: f64 = 1e-12;

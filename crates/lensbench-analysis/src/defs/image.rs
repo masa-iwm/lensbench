@@ -929,7 +929,8 @@ impl Analysis for SurfaceMtf {
                 } else {
                     // 同時に求める視野の数はメモリの予算で抑える（PSF と、像 2·瞳 の格子の複素数の OTF）
                     let ni = 2 * p.pupil;
-                    let otf = 2 * lensbench_core::mem::size::C64 * (ni * ni) as u64;
+                    let otf =
+                        2 * lensbench_core::mem::size::C64 * lensbench_core::mem::area(ni, ni);
                     let per = psf::field_bytes(Some(p.pupil), ni) + otf;
                     lensbench_core::par::try_map_within(&fl, per, |&i| one(i))
                 }

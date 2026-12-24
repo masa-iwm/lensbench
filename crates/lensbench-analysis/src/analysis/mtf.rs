@@ -288,15 +288,16 @@ pub(crate) fn pupil_shift(j: &[[f64; 2]; 2], lam: f64, dir: usize) -> (f64, f64)
 /// n = 2048 が 0.34 GB、4096 が 1.2〜1.4 GB を測った）。FFT の道は加えて瞳の標本 ns²（ns = 2n を
 /// `Tuning::fft_min`〜`Tuning::fft_max` に収めたもの）の OPD・位相因子の行
 pub(crate) fn wave_bytes(n: usize, fft: bool) -> u64 {
-    use lensbench_core::mem::size;
-    let n2 = (n * n) as u64;
-    let ns = (2 * n).clamp(T.fft_min, T.fft_max) as u64;
-    WAVE_BYTES_PER_POINT * n2
-        + if fft {
-            ns * ns * (size::F64 + size::C64)
-        } else {
-            0
-        }
+    use lensbench_core::mem::{area, size};
+    let ns = n.saturating_mul(2).clamp(T.fft_min, T.fft_max);
+    let rows = if fft {
+        area(ns, ns).saturating_mul(size::F64 + size::C64)
+    } else {
+        0
+    };
+    WAVE_BYTES_PER_POINT
+        .saturating_mul(area(n, n))
+        .saturating_add(rows)
 }
 
 /// [`wave_bytes`] の n² あたりのバイト数（補間の格子・確かめの直接追跡の光線。実測から）

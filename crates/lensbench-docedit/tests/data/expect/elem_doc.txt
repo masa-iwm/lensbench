@@ -1736,7 +1736,7 @@ bs_in_group BS None join: 6fd94a4b20cb1f92
 bs_in_group M1 None read: a5cbec24077f86af
 bs_in_group M1 None on: 90cd86bc51c20270
 bs_in_group M1 None place: c15a5bb040162197
-bs_in_group M1 None ungroup or group: 05daad6cf14bcf19
+bs_in_group M1 None ungroup or group: refused
 bs_in_group M1 None new inner group: b8b50820180bf5ea
 bs_in_group M1 None bs fields: 6fd94a4b20cb1f92
 bs_in_group M1 None bs at: 6fd94a4b20cb1f92
@@ -1745,7 +1745,7 @@ bs_in_group M1 None join: 6fd94a4b20cb1f92
 bs_in_group M2 None read: 14cd0104019bd8b4
 bs_in_group M2 None on: 37c262f9371ea026
 bs_in_group M2 None place: a594025156aab9b6
-bs_in_group M2 None ungroup or group: bc16862b5093686f
+bs_in_group M2 None ungroup or group: refused
 bs_in_group M2 None new inner group: 754f5e069ddc7eb6
 bs_in_group M2 None bs fields: 6fd94a4b20cb1f92
 bs_in_group M2 None bs at: 6fd94a4b20cb1f92
@@ -1756,7 +1756,7 @@ bs_in_group L1 None on: 58e4c668c4d45da0
 bs_in_group L1 None place: 30c28ab7c43dd48b
 bs_in_group L1 None air: fdc3fd59b530ebf4
 bs_in_group L1 None medium: 139ecfc02f1c0a41
-bs_in_group L1 None ungroup or group: d316d7b5dd7bc717
+bs_in_group L1 None ungroup or group: refused
 bs_in_group L1 None new inner group: bbd5b27ed6e6fa1e
 bs_in_group L1 None reverse: 08ee65660b65dc6e
 bs_in_group L1 None bs fields: 6fd94a4b20cb1f92

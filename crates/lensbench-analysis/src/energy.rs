@@ -51,7 +51,8 @@ pub struct Spots {
 
 impl Spots {
     /// 瞳の n × n の格子の升の中心のうち瞳の中の点の光線（波長 w、None なら全部の波長を波長の重みで）の像面の点。
-    /// 波長ごとに、届いた光線の重みの和を波長の重みにそろえる。けられ係数は系のとおり
+    /// 光線の重みは系のアポダイゼーションの強度で、波長ごとに、届いた光線の重みの和を波長の重みにそろえる。けられ係数は
+    /// 系のとおり
     pub fn geometric(s: &System, field: FieldSel, w: Waves, n: usize) -> Result<Spots> {
         if n < 4 {
             invalid!("geometric encircled energy needs a pupil grid of 4 or more ({n})");
@@ -72,15 +73,20 @@ impl Spots {
             Some(w) => vec![w],
             None => (0..s.wavelengths.len()).collect(),
         };
+        let amp = crate::analysis::apodized(s, field, &px, &py, &vec![1.0; px.len()])?;
         let mut pts = Vec::new();
         for &wi in &ws {
             let t = s.try_trace(field, &px, &py, Some(wi), None, false)?;
             let ok: Vec<_> = (0..t.rays.len()).filter(|&i| t.ok(i)).collect();
-            if ok.is_empty() {
+            let sum: f64 = ok.iter().map(|&i| amp[i]).sum();
+            if !(sum > 0.0) {
                 continue;
             }
-            let wt = if ws.len() == 1 { 1.0 } else { s.weights[wi] } / ok.len() as f64;
-            pts.extend(ok.iter().map(|&i| [t.rays[i].xyz[0], t.rays[i].xyz[1], wt]));
+            let wt = if ws.len() == 1 { 1.0 } else { s.weights[wi] } / sum;
+            pts.extend(
+                ok.iter()
+                    .map(|&i| [t.rays[i].xyz[0], t.rays[i].xyz[1], wt * amp[i]]),
+            );
         }
         if pts.is_empty() {
             invalid!("no ray of the field reaches the image");
@@ -523,7 +529,11 @@ pub fn strehl(s: &System, field: FieldSel, w: Waves, pupil: Option<usize>) -> Re
         None => (0..s.wavelengths.len()).collect(),
     };
     let mut top = 0.0f64;
-    for wi in ws {
+    for &wi in &ws {
+        // 重み 0 の波長は多色の PSF に入らない
+        if ws.len() > 1 && !(s.weights[wi] > 0.0) {
+            continue;
+        }
         let c = crate::analysis::mtf_cutoff(s, field, wi)?;
         top = top.max(c.tan).max(c.sag);
     }

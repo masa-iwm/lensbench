@@ -12,8 +12,9 @@ use lensbench_docedit::doc_view::DocView;
 pub(super) struct ViewCache {
     /// 行と、作ったときの版
     view: std::cell::RefCell<Option<(u64, std::rc::Rc<DocView>)>>,
-    /// 構造の木の行（[`ViewCache::tree`]）
-    tree: std::cell::RefCell<Option<std::rc::Rc<lensbench_docedit::tree::Tree>>>,
+    /// 構造の木の行と、日本語で作ったか（行の名前に「絞り」「群」などの文が入る。[`ViewCache::tree`]）
+    #[allow(clippy::type_complexity)]
+    tree: std::cell::RefCell<Option<(bool, std::rc::Rc<lensbench_docedit::tree::Tree>)>>,
     /// 組合せの版（[`ViewCache::set_rev`]）
     rev: std::cell::Cell<u64>,
     /// マルチコンフィグの表が読む文書と、作ったときの版（[`ViewCache::mc`]）
@@ -62,19 +63,23 @@ impl ViewCache {
         *self.view.borrow_mut() = Some((rev, std::rc::Rc::new(x)));
     }
 
-    /// 文書 p と見え方 v の構造の木（左の区画が毎画面読む。版が進むまで作り直さない）
+    /// 文書 p と見え方 v の構造の木（左の区画が毎画面読む。版が進むか言語が替わるまで作り直さない）
     pub(super) fn tree(
         &self,
         p: &lensbench_project::Project,
         v: &lensbench_docedit::gui_view::GuiView,
     ) -> std::rc::Rc<lensbench_docedit::tree::Tree> {
         let rows = self.get(p, v);
-        self.tree
-            .borrow_mut()
-            .get_or_insert_with(|| {
-                std::rc::Rc::new(lensbench_docedit::tree::Tree::build(p, v, &rows))
-            })
-            .clone()
+        let ja = lensbench_gui_base::i18n::is_ja();
+        let mut t = self.tree.borrow_mut();
+        match &*t {
+            Some((l, x)) if *l == ja => x.clone(),
+            _ => {
+                let x = std::rc::Rc::new(lensbench_docedit::tree::Tree::build(p, v, &rows));
+                *t = Some((ja, x.clone()));
+                x
+            }
+        }
     }
 
     /// 組合せの版が進んだ（次に読むとき作り直す）

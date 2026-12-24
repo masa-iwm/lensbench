@@ -60,8 +60,10 @@ pub struct Psf {
 /// 瞳の標本あたり [`PSF_BYTES_PER_SAMPLE`]（瞳関数・OPD・FFT の複素数の配列と作業の写し。C0 で np = 2048 が 0.76 GB、
 /// 4096 が 2.8 GB を測った）と、像の格子の和と 1 波長分
 pub(crate) fn psf_bytes(np: usize, ni: usize) -> u64 {
-    use lensbench_core::mem::size;
-    PSF_BYTES_PER_SAMPLE * (np * np) as u64 + 2 * size::F64 * (ni * ni) as u64
+    use lensbench_core::mem::{area, size};
+    PSF_BYTES_PER_SAMPLE
+        .saturating_mul(area(np, np))
+        .saturating_add((2 * size::F64).saturating_mul(area(ni, ni)))
 }
 
 /// 視野ごとに並列に求めるときの 1 視野の見積もり [バイト]: 瞳の格子 pupil（None は自動。上限 [`PSF_PUPIL_CAP`] か

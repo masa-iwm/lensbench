@@ -1150,8 +1150,6 @@ impl Project {
             )
             .into());
         }
-        crate::faces::check_op_refs(&p.blocks).map_err(|e| format!("project file: {e}"))?;
-        crate::faces::check_state_op_refs(&p.states).map_err(|e| format!("project file: {e}"))?;
         if let Some(f) = p.format.as_deref().filter(|f| *f != PROJECT_FORMAT) {
             return Err(
                 format!("project file: format {f} (a project file is {PROJECT_FORMAT})").into(),
@@ -1163,17 +1161,7 @@ impl Project {
             )
             .into());
         }
-        crate::ids::check_ids(&p.blocks)?;
-        check_detectors(&p.blocks)?;
-        check_branches(&p.blocks)?;
-        crate::finish::specs(&p)?;
-        p.check_beams()?;
-        p.check_sources()?;
-        p.check_ranges()?;
-        // 状態の set・project は当てる先の型で読むときに確かめる（綴りの誤り・変えられない項目を、展開の前に出す）
-        for st in &p.states {
-            p.state_values(st)?;
-        }
+        p.validate()?;
         Ok(p)
     }
 

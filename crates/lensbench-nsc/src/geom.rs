@@ -256,18 +256,27 @@ pub(super) fn bbox(f: &Face, bound: Bound) -> Option<[V3; 2]> {
             let sh = surface.shape();
             let (mut z0, mut z1) = (0.0f64, 0.0f64);
             let n = 24;
+            let mut take = |x: f64, y: f64| {
+                let z = sh.sag(x, y).0;
+                if z.is_finite() {
+                    z0 = z0.min(z);
+                    z1 = z1.max(z);
+                }
+            };
             for i in 0..=n {
                 for j in 0..=n {
                     let x = hx * (2.0 * i as f64 / n as f64 - 1.0);
                     let y = hy * (2.0 * j as f64 / n as f64 - 1.0);
-                    if round.is_some_and(|r| x.hypot(y) > r) {
-                        continue;
+                    if round.is_none_or(|r| x.hypot(y) <= r) {
+                        take(x, y);
                     }
-                    let z = sh.sag(x, y).0;
-                    if z.is_finite() {
-                        z0 = z0.min(z);
-                        z1 = z1.max(z);
-                    }
+                }
+            }
+            // 丸い縁の上（格子の点は縁に載らないので、45° の非点収差のような形は縁の山を外す）
+            if let Some(r) = round {
+                for i in 0..2 * n {
+                    let (s, c) = (std::f64::consts::PI * i as f64 / n as f64).sin_cos();
+                    take(r * c, r * s);
                 }
             }
             // 格子の間の膨らみと丸めの分を広げる

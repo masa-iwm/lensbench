@@ -100,7 +100,7 @@ P22_swap_ideal_pair L swap 1: none
 P23_stage_ranges stop remove: 871de1edcf304eed
 P23_stage_ranges stop swap -1: none
 P23_stage_ranges stop swap 1: cea6215fe04ecfbe
-P23_stage_ranges L1 remove: 7ec17bdc1d35ab10
+P23_stage_ranges L1 remove: 4877930870b4a4b9
 P23_stage_ranges L1 swap -1: cea6215fe04ecfbe
 P23_stage_ranges L1 swap 1: none
 P24_tube_spacer L1 remove: d4328cc0c1fbf6b7
@@ -109,7 +109,7 @@ P24_tube_spacer L1 swap 1: 946e9283aa0f4b98
 P24_tube_spacer L2 remove: d24e14da5e65e9cf
 P24_tube_spacer L2 swap -1: 946e9283aa0f4b98
 P24_tube_spacer L2 swap 1: none
-P25_delay_line STO1 remove: 26889793051b3d9e
+P25_delay_line STO1 remove: 8d0ddf45eea2ea3f
 P25_delay_line STO1 swap -1: none
 P25_delay_line STO1 swap 1: c6b6eb3c73102e88
 P25_delay_line V1 remove: refused

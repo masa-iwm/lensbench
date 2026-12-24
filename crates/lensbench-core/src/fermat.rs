@@ -476,6 +476,27 @@ impl System {
         (n_in, n_out, own_in)
     }
 
+    /// 前後の屈折率が違うのに光線を屈折させない面（媒質の境に置いた Jones の面）の番号。光路長がその面を通る点について
+    /// 停留でないので、フェルマーの原理で光路長の微分を求められない（n_in・n_out は [`System::rec_media`] の値）
+    pub(crate) fn unrefracted_boundary(
+        &self,
+        t: &Trace,
+        n_in: &[f64],
+        n_out: &[f64],
+    ) -> Option<usize> {
+        t.rec
+            .iter()
+            .enumerate()
+            .find(|&(k, rs)| {
+                n_in[k] != n_out[k]
+                    && matches!(
+                        self.surfaces[rs.surf].action(),
+                        crate::action::Action::Jones(_)
+                    )
+            })
+            .map(|(_, rs)| rs.surf)
+    }
+
     /// params の微分にピックアップ・ソルブ・玉や群の組合せの分を足す必要がない（[`System::grad_with_pickups`] が
     /// raw をそのまま返す。ZPL マクロのソルブがある系は誤りになるので false）
     pub(crate) fn grads_plain(&self, params: &[Param]) -> bool {
@@ -577,6 +598,11 @@ impl System {
         // 面ごとの前後の屈折率と、前の媒質を決める面
         let ns = t.rec.len();
         let (n_in, n_out, own_in) = self.rec_media(t, w);
+        if let Some(j) = self.unrefracted_boundary(t, &n_in, &n_out) {
+            notimpl!(
+                "dOPL/dp of rays through a Jones surface between different media (surface {j})"
+            );
+        }
         let f0 = fr.surf[0];
         // 物体に固定した座標系での各面の座標系（パラメータの動き glob と同じ座標）
         let base = raw_frames_d(self, Param::new(0, Kind::Dn));

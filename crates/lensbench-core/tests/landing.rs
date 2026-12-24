@@ -421,6 +421,55 @@ fn freeform_surfaces() {
     check("A0+Zernike・Grid dz", &s, 3, 0, s.image(), Some(0.3), &p);
 }
 
+/// 値のない升目との境（Grid Sag）に当たる光線の微分も有限で、境から少し離れた光線の微分とつながる
+#[test]
+fn gradient_next_to_a_cell_without_data() {
+    use lensbench_core::freeform::GridSag;
+    let (nx, ny) = (21, 21);
+    let s = load("A0");
+    let mut rx = s.into_prescription();
+    let d = &mut rx.surfaces[1];
+    d.set_type(SurfType::GridSag);
+    // z = 1e-3 (x² + y²)。x < 0 の升目は値が無い
+    *d.grid_mut().unwrap() = Some(std::sync::Arc::new(GridSag {
+        nx,
+        ny,
+        dx: 1.0,
+        dy: 1.0,
+        xdec: 0.0,
+        ydec: 0.0,
+        z: (0..nx * ny)
+            .map(|k| {
+                let (x, y) = ((k % nx) as f64 - 10.0, (k / nx) as f64 - 10.0);
+                [1e-3 * (x * x + y * y), 2e-3 * x, 2e-3 * y, 0.0]
+            })
+            .collect(),
+        nodata: (0..nx * ny).map(|k| k % nx < 10).collect(),
+        linear: false,
+        cells: Default::default(),
+    }));
+    let s = rx.build_raw().unwrap();
+    let p = ps(&s, &["1.dx", "1.c"]);
+    let grad = |x: f64| {
+        let t = s.trace_spec(
+            s.object_spec(0.0, 0.0).unwrap(),
+            &[x],
+            &[0.3],
+            s.primary,
+            lensbench_core::TraceOpts::new().record(),
+        );
+        assert!(t.rays[0].status.is_ok());
+        s.land_grad(&t, s.primary, &p, None).unwrap()
+    };
+    let (edge, inside) = (grad(0.0), grad(1e-4));
+    for (a, b) in edge.iter().zip(&inside) {
+        assert!(
+            (a - b).abs() < 1e-3 * (1.0 + b.abs()),
+            "{edge:?} {inside:?}"
+        );
+    }
+}
+
 /// 記録なしの追跡はエラー、dz のずらしは光路長と大域の位置も直す
 #[test]
 fn shift_end_and_errors() {

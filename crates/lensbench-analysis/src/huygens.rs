@@ -516,8 +516,10 @@ pub const HUYGENS_PUPIL_CAP: usize = 256;
 /// Huygens PSF の 1 視野が使うメモリの見積もり [バイト]（瞳の格子 np、像の格子 ni）: 瞳の標本ごとに瞳関数
 /// （[`lensbench_core::mem::size::PUPIL_SAMPLE`]）と光源の成分の配列（f64 を 16 個ほど）、像の点ごとに和と座標
 pub(crate) fn huygens_bytes(np: usize, ni: usize) -> u64 {
-    use lensbench_core::mem::size;
-    (size::PUPIL_SAMPLE + 16 * size::F64) * (np * np) as u64 + 6 * size::F64 * (ni * ni) as u64
+    use lensbench_core::mem::{area, size};
+    (size::PUPIL_SAMPLE + 16 * size::F64)
+        .saturating_mul(area(np, np))
+        .saturating_add((6 * size::F64).saturating_mul(area(ni, ni)))
 }
 
 fn huygens_once(

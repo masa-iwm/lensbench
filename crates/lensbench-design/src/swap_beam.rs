@@ -127,7 +127,8 @@ impl SwapSearch<'_> {
                     })
                 });
                 for (a, r) in todo.into_iter().zip(out) {
-                    let Some(r) = r else {
+                    let Some(r) = r.filter(|r| !matches!(r, Err(lensbench_core::Error::Cancelled)))
+                    else {
                         stopped = true;
                         continue;
                     };

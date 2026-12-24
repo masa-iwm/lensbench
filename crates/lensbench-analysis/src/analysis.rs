@@ -119,11 +119,17 @@ fn dir_jacobian(s: &System, field: FieldSel, w: usize) -> Result<[[f64; 2]; 2]> 
     Ok(rim_j(&ref_dirs(s, field, &r)?))
 }
 
-/// 光線の向きの差で求めた傾き J の対角が 0 なら（像空間が平行光）、MTF・PSF は求めない
+/// 光線の向きの差で求めた傾き J の対角が 0（像空間が平行光）か、行が平行（斜めに回った円柱の線の焦点。1 つの向きには
+/// 平行光）なら、MTF・PSF は求めない
 pub(crate) fn check_aperture(jm: &[[f64; 2]; 2]) -> Result<()> {
     if !(jm[0][0].abs() > lensbench_core::tol::JACOBIAN_MIN
         && jm[1][1].abs() > lensbench_core::tol::JACOBIAN_MIN)
     {
+        notimpl!("MTF: the image space aperture is 0 (afocal?)");
+    }
+    let [[a, b], [c, d]] = *jm;
+    let flat = lensbench_core::tol::JACOBIAN_FLAT * a.hypot(b) * c.hypot(d);
+    if !((a * d - b * c).abs() > flat) {
         notimpl!("MTF: the image space aperture is 0 (afocal?)");
     }
     Ok(())

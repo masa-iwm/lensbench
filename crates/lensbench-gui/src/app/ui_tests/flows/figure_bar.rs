@@ -400,6 +400,19 @@ fn flow_status_after_the_language() {
     assert_eq!((ja.as_str(), kept.as_str()), ("", "failed"));
 }
 
+/// 言語を替えると、構造の木の行の名前（システム・群など）も、文書を変えなくてもその言語になる
+#[test]
+fn flow_the_tree_follows_the_language() {
+    use lensbench_gui_base::i18n::Lang;
+    let mut d = Drive::new("tree language", open(P5));
+    let mut first = |l: Lang| {
+        d.h.state_mut().update(Msg::Lang(l));
+        d.app().c.d.doc.tree().nodes[0].name.clone()
+    };
+    let names = [Lang::En, Lang::Ja, Lang::En].map(&mut first);
+    assert_eq!(names, ["System", "システム", "System"]);
+}
+
 /// 状態を多く重ねても、名前の一覧は図の上の 2 行まで。入らない分は「ほか N」にまとめ、指すと全部の名前が出る
 /// （2D・3D、広い窓と小さい窓で）
 #[test]

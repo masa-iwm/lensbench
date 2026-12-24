@@ -397,6 +397,10 @@ fn sim(s: &System, src: &SimImage, o: &ImageSimOpts) -> Result<ImageSimOut> {
         Some(p) => invalid!("image simulation: detector pixel {p}"),
         None => pixel_img.0.max(pixel_img.1),
     };
+    // 視野を動かしても像が動かない系（像空間が平行光など）では、画素の大きさが決まらない
+    if !(pixel > 0.0 && pixel.is_finite()) {
+        invalid!("image simulation: the image of a source pixel has no size (afocal image space?); give the detector pixel");
+    }
     let (w1, h1) = o.size.unwrap_or((w0, h0));
     if w1 == 0 || h1 == 0 {
         invalid!("image simulation: detector size {w1} × {h1}");
@@ -486,7 +490,7 @@ fn sim(s: &System, src: &SimImage, o: &ImageSimOpts) -> Result<ImageSimOut> {
                 }
             }
         };
-        Ok((Some(bin_kernel(&p, pixel)), p.warnings.clone()))
+        Ok((Some(bin_kernel(&p, pixel, reach)), p.warnings.clone()))
     };
     let mut wl: Vec<usize> = Vec::new();
     for ws in &chans {
@@ -544,7 +548,8 @@ fn sim(s: &System, src: &SimImage, o: &ImageSimOpts) -> Result<ImageSimOut> {
             }
             // 格子点ごとの重みつきの理想の像
             lensbench_core::mem::need(
-                lensbench_core::mem::size::F64 * (gx * gy * w1 * h1) as u64,
+                (lensbench_core::mem::size::F64 * lensbench_core::mem::area(gx, gy))
+                    .saturating_mul(lensbench_core::mem::area(w1, h1)),
                 "image simulation: images per PSF grid point",
             )?;
             let mut ideal = vec![vec![0.0; w1 * h1]; gx * gy];
@@ -762,11 +767,14 @@ fn geo_kernel(
 }
 
 /// FFT PSF の格子を検出器の画素（大きさ pixel）の核に積分する（各標本を双線形に置く。和を 1 に）。
-/// 返り値は (一辺 n（奇数）, 行優先の値。行 0 が +y)
-fn bin_kernel(p: &crate::psf::Psf, pixel: f64) -> (usize, Vec<f64>) {
+/// 返り値は (一辺 n（奇数）, 行優先の値。行 0 が +y)。核は [`geo_kernel`] と同じく検出器の端から端まで（reach 画素）で
+/// 切り、和は切る前の全部の光で割る（画素が PSF の格子よりずっと細かいとき、核がメモリを使い切らない）
+#[doc(hidden)]
+pub fn bin_kernel(p: &crate::psf::Psf, pixel: f64, reach: usize) -> (usize, Vec<f64>) {
     let (xs, ys) = (p.i.x(), p.i.y());
     let half_w = xs.iter().chain(ys).fold(0.0f64, |a, v| a.max(v.abs()));
-    let r = (half_w / pixel).ceil() as usize + 1;
+    let r = ((half_w / pixel).ceil() as usize).min(reach) + 1;
+    let cut = half_w / pixel > reach as f64;
     let n = 2 * r + 1;
     let mut k = vec![0.0; n * n];
     // PSF の標本の間隔が検出器の画素より大きいと点で置くと櫛になるので、標本を q × q に分けて置く
@@ -792,7 +800,11 @@ fn bin_kernel(p: &crate::psf::Psf, pixel: f64) -> (usize, Vec<f64>) {
             }
         }
     }
-    let tot: f64 = k.iter().sum();
+    let tot: f64 = if cut {
+        p.i.rows().flatten().filter(|v| v.is_finite()).sum()
+    } else {
+        k.iter().sum()
+    };
     if tot > 0.0 {
         for v in &mut k {
             *v /= tot;
@@ -846,7 +858,9 @@ pub fn convolve_sum(items: &[(&[f64], &[f64], usize)], w: usize, h: usize) -> Re
     // 足す順を番号の順に決める（スレッドの数で値が変わらない）。並列に求めるのは決まった数ずつ（使う記憶を抑える。
     // 1 つあたり複素数の配列 2 つで、メモリの予算に収まる数まで）
     const BATCH: usize = 8;
-    let per = 2 * lensbench_core::mem::size::C64 * (pw * ph) as u64;
+    let per =
+        (2 * lensbench_core::mem::size::C64).saturating_mul(lensbench_core::mem::area(pw, ph));
+    lensbench_core::mem::need(per, "image simulation: convolution grid")?;
     let batch_len = BATCH.min(lensbench_core::mem::parallel(per));
     let mut acc = zero();
     for batch in items.chunks(batch_len) {
