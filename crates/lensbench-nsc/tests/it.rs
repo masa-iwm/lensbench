@@ -4,6 +4,7 @@
 
 mod fixtures;
 mod nsc;
+mod nsc_contact;
 mod nsc_scatter;
 mod unit;
 

@@ -91,6 +91,58 @@ fn turn_rows_are_beams() {
     );
 }
 
+/// 平らな面で接した 2 枚の玉: 前の玉の後ろの面でも、後の玉の前の面でも、折り返す経路は光束になる
+#[test]
+fn turns_at_lenses_in_contact_are_beams() {
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+    let dir = std::env::temp_dir().join(format!("lb-nsc-contact-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let txt = std::fs::read_to_string(format!("{root}/examples/projects/P16_twyman_green.json"));
+    let mut v: serde_json::Value = serde_json::from_str(&txt.unwrap()).unwrap();
+    v.as_object_mut().unwrap().remove("beams");
+    let arm = v["blocks"][2]["ports"]["b"].as_array_mut().unwrap();
+    let i = arm.iter().position(|b| b["id"] == "TEST").unwrap();
+    let lens = |id: &str, surfaces: serde_json::Value| serde_json::json!({"type": "lens", "id": id, "source": {"surfaces": surfaces}});
+    arm.splice(
+        i..=i,
+        [
+            lens(
+                "T1",
+                serde_json::json!([{"radius": 60, "semi": 10, "t": 4, "medium": "N-BK7"}, {"semi": 10}]),
+            ),
+            lens(
+                "T2",
+                serde_json::json!([{"semi": 10, "t": 4, "medium": "F2"}, {"radius": -60, "semi": 10}]),
+            ),
+        ],
+    );
+    let f = dir.join("contact.json");
+    std::fs::write(&f, v.to_string()).unwrap();
+    let f = f.display().to_string();
+    let mut a = vec!["nsc", &f];
+    a.extend(OPTS);
+    let k = a.iter().position(|x| *x == "--paths").unwrap();
+    a[k + 1] = "60";
+    let v = run(&a);
+    let turns: Vec<&serde_json::Value> = v["paths"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| &r["sequential"])
+        .filter(|q| q["kind"] == "beam")
+        .map(|q| &q["turn"])
+        .collect();
+    for (block, surface) in [("T1", 1), ("T2", 0)] {
+        assert!(
+            turns
+                .iter()
+                .any(|t| t["block"] == block && t["surface"] == surface),
+            "{block}: {turns:?}"
+        );
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// キューブの BS のマイケルソン: BS の面（分けない面）で反射する経路は、その面で折り返す光束（`face`）。BS の中で
 /// 反射して分ける面をもう一度通る経路も、経路の文字と一緒に光束になる
 #[test]

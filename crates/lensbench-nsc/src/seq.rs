@@ -103,45 +103,15 @@ pub fn face_key(
         .find_map(|r| keys.get(r.system)?.get(r.surf)?.clone())
 }
 
-/// 場面に無い順次の系 s（足した光束の系など）の主の経路が events と同じか。系の面は同じ所（頂点と軸の向き）の場面の
-/// 面に対応させる。像面の検出はどの検出器でもよい
+/// 場面に無い順次の系 s（足した光束の系など）の主の経路が events と同じか。系の面は場面の面に対応させる
+/// （[`Scene::locate_system`]）。像面の検出はどの検出器でもよい
 pub fn is_placed_path(sc: &Scene, s: &System, events: &[(usize, EventKind)]) -> Result<bool> {
     let p = RayPath::sequential(s, None)?;
     let img = s.image();
-    let fr = s.frames();
-    let mut got = Vec::new();
-    for e in &p.0 {
-        if e.surf == img {
-            continue;
-        }
-        let Some(f) = fr
-            .surf
-            .get(e.surf)
-            .copied()
-            .flatten()
-            .and_then(|q| face_at(sc, &q))
-        else {
-            continue;
-        };
-        if !silent(sc, f) {
-            got.push((f, e.kind));
-        }
-    }
+    let at = sc.locate_system(s);
+    let got = scene_events(sc, &p, |j| (j != img).then(|| at[j]).flatten());
     let Some((_, last)) = events.last() else {
         return Ok(false);
     };
     Ok(*last == EventKind::Detect && same_events(&got, &events[..events.len() - 1]))
-}
-
-/// 順次の系の面の座標 f と同じ所の場面の面（頂点が 1e-7 mm、軸が向きを問わず 1e-9 で合うもの）
-fn face_at(sc: &Scene, f: &lensbench_core::system::Frame) -> Option<usize> {
-    let ax = [f.r[0][2], f.r[1][2], f.r[2][2]];
-    sc.faces.iter().position(|g| {
-        let d = (0..3)
-            .map(|i| (g.frame.o[i] - f.o[i]).abs())
-            .fold(0.0, f64::max);
-        let a = g.axis();
-        let dot = a[0] * ax[0] + a[1] * ax[1] + a[2] * ax[2];
-        d < 1e-7 && dot.abs() > 1.0 - 1e-9 && !g.refs.is_empty()
-    })
 }

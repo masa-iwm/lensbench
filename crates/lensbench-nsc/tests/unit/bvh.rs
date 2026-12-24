@@ -267,6 +267,7 @@ fn empty_face(object: usize, shape: Shape, z: f64) -> Face {
         minus: Material::Air,
         plus: Material::Air,
         coat: String::new(),
+        stack: None,
         refs: Vec::new(),
         outline: None,
     }
@@ -822,6 +823,7 @@ fn tracer_nearest_matches_bruteforce_on_seams_and_reference_systems() {
                 minus: Material::Air,
                 plus: Material::Air,
                 coat: coat_s.into(),
+                stack: None,
                 refs: Vec::new(),
                 outline: None,
             });

@@ -2,7 +2,8 @@
 //! 1 回だけ置いた並びを作る。
 //!
 //! - 順次の系の面は、大域の座標で同じ所・同じ形の面（往復で 2 回通る面、BS の別の経路の同じ面）を 1 つの面にまとめる。
-//!   同じかどうかは、頂点・軸（向きは逆でもよい）と、面の上の点が相手の面の上に乗ることで見る（[`SAME_TOL`]）
+//!   同じかどうかは、頂点・軸（向きは逆でもよい）と、面の上の点が相手の面の上に乗ることで見る（[`SAME_TOL`]）。
+//!   同じ系の中で反射を挟まずに続く面（間隔 0 で重ねた ND・開口、接したレンズ）は、同じ所にあっても別の面のまま
 //! - 玉は、ガラスを挟む 2 面ごとの区間（[`Region`]）でつながった面の集まり。区間の縁は OpticStudio の玉の形と同じ:
 //!   面の形はクリア半径＋チップゾーン（[`System::flat_from`]）まで、その外は玉の半径（[`System::lens_radius`]）まで
 //!   平らな輪、側面は玉の半径の円柱。2 面の軸がそろわない区間（偏心した玉）と、円でない開口の面（BS のキューブ）の
@@ -87,6 +88,15 @@ pub struct SurfRef {
     pub face: Option<FaceId>,
 }
 
+/// 同じ所に重なった面の組の中での順（間隔 0 なので座標では決まらない）
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Stack {
+    /// 組の最初の面（[`Scene::faces`]）
+    pub first: usize,
+    /// 組の中での位置（組の最初の面の局所の +z の向きに増える）
+    pub level: f64,
+}
+
 /// 場面の面
 #[derive(Debug, Clone)]
 pub struct Face {
@@ -100,6 +110,8 @@ pub struct Face {
     pub plus: Material,
     /// 膜の名前（無ければ空）
     pub coat: String,
+    /// ほかの面と同じ所に重なった面（間隔 0 で続く ND・開口・接したレンズの面など）なら、その組の中での順
+    pub stack: Option<Stack>,
     /// 来た順次の系の面（縁の面は空）
     pub refs: Vec<SurfRef>,
     /// 順次の面だけでは閉じない立体（プリズム）の面・閉じる面なら、その本当の形（面は立体の内側だけ）
@@ -190,6 +202,130 @@ fn same_mat(a: &Material, b: &Material) -> bool {
         (Material::Glass(x), Material::Glass(y)) => x.eq_ignore_ascii_case(y),
         _ => a == b,
     }
+}
+
+/// 場面の面 g が、頂点 f・面 d（形の半径 extent）と同じ所・同じ形の光学面か: (g の面, 局所の z が逆向きか)
+fn same_place<'a>(g: &'a Face, f: &Frame, d: &Surface, extent: f64) -> Option<(&'a Surface, bool)> {
+    let Shape::Optical {
+        surface,
+        extent: e2,
+    } = &g.shape
+    else {
+        return None;
+    };
+    let scale = 1.0 + norm(f.o);
+    if norm(sub(g.frame.o, f.o)) > SAME_TOL * scale {
+        return None;
+    }
+    let c = dot(col(&f.r, 2), g.axis());
+    if 1.0 - c.abs() > SAME_TOL {
+        return None;
+    }
+    // 面の上の点が相手の面に乗る（小さい方の半径の中の点）
+    let r = extent.min(*e2);
+    let (sh, sh2) = (d.shape(), surface.shape());
+    let pts = [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (-0.7, 0.7), (0.5, -0.5)];
+    let ok = pts.iter().all(|&(u, v)| {
+        let (x, y) = (u * r, v * r);
+        let z = sh.sag(x, y).0;
+        let p = add(f.o, mv(&f.r, [x, y, z]));
+        let q = g.to_local(p);
+        let z2 = sh2.sag(q[0], q[1]).0;
+        (z.is_nan() && z2.is_nan()) || (q[2] - z2).abs() <= SAME_TOL * scale
+    });
+    ok.then_some((surface, c < 0.0))
+}
+
+/// 順次の系の面 1 つを光が通るところ（場面の面にするか、場面の面と比べるもの）
+struct Pass {
+    /// 系の面の番号
+    surf: usize,
+    kind: ObjectKind,
+    frame: Frame,
+    /// 光学面の半径（玉は平らな縁の始まり）
+    extent: f64,
+    /// 局所の −z 側・+z 側の媒質（部分反射の面は、入った側と向こうの媒質）
+    minus: Material,
+    plus: Material,
+    /// 軸の光線の大域の向き（面に入る前）
+    dir: V3,
+}
+
+impl Pass {
+    /// 局所の z が逆向き（flipped）の場面の面から見た、−z 側・+z 側の媒質
+    fn media(&self, flipped: bool) -> (&Material, &Material) {
+        if flipped {
+            (&self.plus, &self.minus)
+        } else {
+            (&self.minus, &self.plus)
+        }
+    }
+}
+
+/// 系をたどる間に通った場面の面
+#[derive(Default)]
+struct Walk {
+    /// これまでに通った反射の数
+    turns: usize,
+    /// 場面の面 → 最後に通ったときの反射の数
+    last: std::collections::HashMap<usize, usize>,
+}
+
+impl Walk {
+    /// 通ったばかりで、その後に反射していない面か（光はその面に戻れない）
+    fn just_passed(&self, k: usize) -> bool {
+        self.last.get(&k) == Some(&self.turns)
+    }
+
+    /// 場面の面 k を、系の面 d として通る
+    fn pass(&mut self, k: usize, d: &Surface) {
+        self.turns += usize::from(d.is_mirror());
+        self.last.insert(k, self.turns);
+    }
+}
+
+/// 系 s の、場面の物になる面を光の順に（md は [`media`]）。軸の光線の大域の向きは、物体の空間の軸から始め、反射の面
+/// （頂点の法線＝面の局所の z）で折り返す。面の局所の +z へ進むかはこの向きと面の z の内積で決める。鏡の回数の偶奇では
+/// 決めない: BS を大域の座標に置く（`at`）・合流で入る BS は、座標ブレークで局所の z を光の進む向きにそろえるので、
+/// 偶奇と合わない
+fn passes(s: &System, md: &[(Material, Material)]) -> Vec<Pass> {
+    let fr = s.frames();
+    let mut dir = col(&fr.obj.r, 2);
+    let mut out = Vec::new();
+    for j in (1..=s.image()).filter(|&j| counts(s, j)) {
+        let d = &s.surfaces[j];
+        let Some(frame) = fr.surf[j] else { continue };
+        let n = col(&frame.r, 2);
+        let along = dot(dir, n);
+        let dir_in = dir;
+        if d.is_mirror() {
+            dir = [0, 1, 2].map(|i| dir[i] - 2.0 * along * n[i]);
+        }
+        let (before, after) = sides(d, &md[j]);
+        // 空気中の膜の無いダミー面: 物ではない
+        let Some(kind) = kind_of(s, j, &before, &after) else {
+            continue;
+        };
+        let (minus, plus) = if along >= 0.0 {
+            (before, after)
+        } else {
+            (after, before)
+        };
+        out.push(Pass {
+            surf: j,
+            kind,
+            frame,
+            extent: if kind == ObjectKind::Lens {
+                s.flat_from(j)
+            } else {
+                d.semi
+            },
+            minus,
+            plus,
+            dir: dir_in,
+        });
+    }
+    out
 }
 
 /// 面 d の両側の媒質（md は [`media`] の面 d の値）。境界での部分反射（光束の turn・BS の反射）は、向こうの媒質が
@@ -307,6 +443,15 @@ pub fn expansions(p: &Project, env: &Env) -> Result<Vec<(String, Expansion)>> {
         .collect()
 }
 
+/// 重なった面の組の中の位置 s に、向き d の光が当たる順（小さい方が先）
+pub fn stack_rank(faces: &[Face], s: Stack, d: V3) -> f64 {
+    if dot(d, faces[s.first].axis()) >= 0.0 {
+        s.level
+    } else {
+        -s.level
+    }
+}
+
 impl Scene {
     pub fn new() -> Scene {
         Scene::default()
@@ -347,49 +492,23 @@ impl Scene {
         let fr = s.frames();
         let md = media(s);
         let img = s.image();
-        // 軸の光線の大域の向き: 物体の空間の軸から始め、反射の面（頂点の法線＝面の局所の z）で折り返す。面の局所の
-        // +z へ進むか（fwd）はこの向きと面の z の内積で決める。鏡の回数の偶奇では決めない: BS を大域の座標に置く
-        // （`at`）・合流で入る BS は、座標ブレークで局所の z を光の進む向きにそろえるので、偶奇と合わない
-        let zcol = |r: &lensbench_core::math::M3| [r[0][2], r[1][2], r[2][2]];
-        let mut dir = zcol(&fr.obj.r);
+        let mut walk = Walk::default();
+        // この系で直前に通った場面の面
+        let mut prev: Option<usize> = None;
         // 系の面 j → 場面の面
         let mut at: Vec<Option<usize>> = vec![None; s.surfaces.len()];
-        for j in 1..=img {
-            if !counts(s, j) {
-                continue;
-            }
+        for pass in passes(s, &md) {
+            let j = pass.surf;
             let d = &s.surfaces[j];
-            let Some(f) = fr.surf[j] else { continue };
-            let n = zcol(&f.r);
-            let along = dir[0] * n[0] + dir[1] * n[1] + dir[2] * n[2];
-            let fwd = along >= 0.0;
-            if d.is_mirror() {
-                dir = [0, 1, 2].map(|i| dir[i] - 2.0 * along * n[i]);
-            }
-            let (before, after) = sides(d, &md[j]);
-            // 空気中の膜の無いダミー面: 物ではない
-            let Some(kind) = kind_of(s, j, &before, &after) else {
-                continue;
-            };
-            let lens = kind == ObjectKind::Lens;
-            let extent = if lens { s.flat_from(j) } else { d.semi };
-            let edge = lens.then(|| (s.flat_from(j), s.lens_radius(j).max(s.flat_from(j))));
-            // 局所の −z 側・+z 側（部分反射の面は、入った側と向こうの媒質）
-            let (minus, plus) = if fwd {
-                (before.clone(), after.clone())
-            } else {
-                (after.clone(), before.clone())
-            };
+            let extent = pass.extent;
+            let edge = (pass.kind == ObjectKind::Lens)
+                .then(|| (s.flat_from(j), s.lens_radius(j).max(s.flat_from(j))));
             let face = map.and_then(|m| m[j].face.clone());
-            let k = match self.find_same(kind, &f, d, extent) {
+            let k = match self.find_same(&pass, d, &walk) {
                 Some((k, flipped)) => {
                     self.merge(k, d.semi, extent, edge);
                     // 同じ面の両側の媒質が系の間で合うか
-                    let (m2, p2) = if flipped {
-                        (&plus, &minus)
-                    } else {
-                        (&minus, &plus)
-                    };
+                    let (m2, p2) = pass.media(flipped);
                     let g = &self.faces[k];
                     if !same_mat(&g.minus, m2) || !same_mat(&g.plus, p2) {
                         let (a, b) = (m2.name(), p2.name());
@@ -412,23 +531,25 @@ impl Scene {
                         .and_then(|m| m[j].blocks.first().cloned())
                         .or_else(|| unit_of(s, j).map(str::to_string))
                         .unwrap_or_default();
+                    let stack = self.stack_of(&pass, d, prev);
                     let o = self.objects.len();
                     self.objects.push(Object {
                         name,
-                        kind,
+                        kind: pass.kind,
                         faces: Vec::new(),
                         closed: true,
                     });
                     self.faces.push(Face {
                         object: o,
-                        frame: f,
+                        frame: pass.frame,
                         shape: Shape::Optical {
                             surface: Box::new(d.clone()),
                             extent,
                         },
-                        minus,
-                        plus,
+                        minus: pass.minus,
+                        plus: pass.plus,
                         coat: d.coat.clone(),
+                        stack,
                         refs: vec![SurfRef {
                             system: sys,
                             surf: j,
@@ -444,6 +565,8 @@ impl Scene {
                 }
             };
             at[j] = Some(k);
+            walk.pass(k, d);
+            prev = Some(k);
         }
         // ガラスの区間: 媒質がガラスの、続く 2 つの光学面
         let js: Vec<usize> = (1..=img).filter(|&j| at[j].is_some()).collect();
@@ -531,49 +654,77 @@ impl Scene {
             .position(|f| f.refs.iter().any(|r| r.face.as_ref() == Some(id)))
     }
 
-    /// 頂点 f・面 d と同じ所・同じ形の光学面: (場面の面, 局所の z が逆向きか)
-    fn find_same(
-        &self,
-        kind: ObjectKind,
-        f: &Frame,
-        d: &Surface,
-        extent: f64,
-    ) -> Option<(usize, bool)> {
-        let ax = col(&f.r, 2);
-        let scale = 1.0 + norm(f.o);
-        let sh = d.shape();
-        self.faces.iter().enumerate().find_map(|(k, g)| {
-            let Shape::Optical {
-                surface,
-                extent: e2,
-            } = &g.shape
-            else {
-                return None;
-            };
-            if self.objects[g.object].kind != kind {
+    /// 場面に足していない順次の系 s の面ごとの、場面の面（同じ所に無ければ None）。面の選び方は [`Self::add_system`] と同じ
+    pub fn locate_system(&self, s: &System) -> Vec<Option<usize>> {
+        let mut at = vec![None; s.surfaces.len()];
+        let mut walk = Walk::default();
+        for pass in passes(s, &media(s)) {
+            let d = &s.surfaces[pass.surf];
+            let k = self.find_same(&pass, d, &walk).map(|x| x.0);
+            match k {
+                Some(k) => walk.pass(k, d),
+                None => walk.turns += usize::from(d.is_mirror()),
+            }
+            at[pass.surf] = k;
+        }
+        at
+    }
+
+    /// 系の面 d の通り p と同じ所・同じ形の光学面: (場面の面, 局所の z が逆向きか)。同じ系で通ったばかりで、その後に
+    /// 反射していない面（[`Walk`]）は別の面。同じ所に重なった面がいくつもあれば、両側の媒質・膜・開口の合う数が
+    /// 最も多い面で、同じ数なら光が先に当たる面（同じ膜の板を重ねて往復すると、戻りは逆の順に通る）
+    fn find_same(&self, p: &Pass, d: &Surface, walk: &Walk) -> Option<(usize, bool)> {
+        let hits = self.faces.iter().enumerate().filter_map(|(k, g)| {
+            if self.objects[g.object].kind != p.kind || walk.just_passed(k) {
                 return None;
             }
-            if norm(sub(g.frame.o, f.o)) > SAME_TOL * scale {
-                return None;
+            let (surface, flipped) = same_place(g, &p.frame, d, p.extent)?;
+            let (a, b) = p.media(flipped);
+            let score = usize::from(same_mat(&g.minus, a) && same_mat(&g.plus, b))
+                + usize::from(g.coat == d.coat)
+                + usize::from(surface.ap == d.ap);
+            let rank = g.stack.map_or(0.0, |s| stack_rank(&self.faces, s, p.dir));
+            Some((score, rank, k, flipped))
+        });
+        hits.min_by(|a, b| b.0.cmp(&a.0).then(a.1.total_cmp(&b.1)).then(a.2.cmp(&b.2)))
+            .map(|(_, _, k, flipped)| (k, flipped))
+    }
+
+    /// 新しい面 d（通り p）が場面の面と同じ所に重なるなら、その組の中での順（[`Face::stack`]）。直前に通った面 prev が
+    /// 同じ組なら、光の向きでそのすぐ後ろ。そうでなければ、組のどの面よりも手前
+    fn stack_of(&mut self, p: &Pass, d: &Surface, prev: Option<usize>) -> Option<Stack> {
+        let dir = p.dir;
+        let k = self
+            .faces
+            .iter()
+            .position(|g| same_place(g, &p.frame, d, p.extent).is_some())?;
+        let first = self.faces[k]
+            .stack
+            .get_or_insert(Stack {
+                first: k,
+                level: 0.0,
+            })
+            .first;
+        let rank = |g: &Face| {
+            g.stack
+                .filter(|s| s.first == first)
+                .map(|s| stack_rank(&self.faces, s, dir))
+        };
+        let ranks = || self.faces.iter().filter_map(rank);
+        let at = match prev.and_then(|k| rank(&self.faces[k])) {
+            Some(p) => {
+                let next = ranks().filter(|&v| v > p).fold(f64::INFINITY, f64::min);
+                if next.is_finite() {
+                    0.5 * (p + next)
+                } else {
+                    p + 1.0
+                }
             }
-            let c = dot(ax, g.axis());
-            if 1.0 - c.abs() > SAME_TOL {
-                return None;
-            }
-            // 面の上の点が相手の面に乗る（小さい方の半径の中の点）
-            let r = extent.min(*e2);
-            let sh2 = surface.shape();
-            let pts = [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (-0.7, 0.7), (0.5, -0.5)];
-            let ok = pts.iter().all(|&(u, v)| {
-                let (x, y) = (u * r, v * r);
-                let z = sh.sag(x, y).0;
-                let p = add(f.o, mv(&f.r, [x, y, z]));
-                let q = g.to_local(p);
-                let z2 = sh2.sag(q[0], q[1]).0;
-                (z.is_nan() && z2.is_nan()) || (q[2] - z2).abs() <= SAME_TOL * scale
-            });
-            ok.then_some((k, c < 0.0))
-        })
+            None => ranks().fold(f64::INFINITY, f64::min) - 1.0,
+        };
+        // 組の軸に沿う位置に戻す（符号は自分の逆）
+        let level = stack_rank(&self.faces, Stack { first, level: at }, dir);
+        Some(Stack { first, level })
     }
 
     /// まとめた面の半径を広げる（経路で自動の半直径が違うとき、大きい方）
@@ -680,6 +831,7 @@ impl Scene {
                     minus,
                     plus,
                     coat: String::new(),
+                    stack: None,
                     refs: Vec::new(),
                     outline: None,
                 });
@@ -698,6 +850,7 @@ impl Scene {
                 minus: r.material.clone(),
                 plus: out_a,
                 coat: String::new(),
+                stack: None,
                 refs: Vec::new(),
                 outline: None,
             });
@@ -745,6 +898,7 @@ impl Scene {
                 minus: glass.clone(),
                 plus: Material::Air,
                 coat: String::new(),
+                stack: None,
                 refs: Vec::new(),
                 outline: Some(o.clone()),
             });
@@ -781,6 +935,7 @@ impl Scene {
                 minus: Material::Air,
                 plus: Material::Air,
                 coat: String::new(),
+                stack: None,
                 refs: Vec::new(),
                 outline: None,
             });

@@ -2,7 +2,7 @@
 
 use lensbench_core::math::{add, mtv, mv, V3};
 use lensbench_core::surface::Aperture;
-use lensbench_project::scene::{Face, Shape};
+use lensbench_project::scene::{stack_rank, Face, Shape, Stack};
 
 /// 自分の面に戻る交点として除く距離 [mm]（反射・屈折した直後の同じ面）
 pub const SELF_EPS: f64 = 1e-7;
@@ -408,11 +408,28 @@ fn t_key(t: f64) -> f64 {
 }
 
 /// `t_min + SELF_EPS` の範囲にある候補から、訪問順によらず同じ 1 面を選ぶ。
-/// 同じ物の中では `(縁の面か, 距離, 面の番号)` が最小の 1 つを代表にし、物どうしでは `(代表の距離, 面の番号)` が最小を選ぶ
+/// 同じ物の中では `(縁の面か, 距離, 面の番号)` が最小の 1 つを代表にし、物どうしでは `(代表の距離, 面の番号)` が最小を選ぶ。
+/// 選んだ面が同じ所に重なった面の組（[`Face::stack`]）にあれば、候補のうち光の向き k で組の最も手前の面にする（距離の差は
+/// 丸めだけで、通る順を表さない）
 pub(super) fn pick_nearest(
     faces: &[Face],
+    k: V3,
     hits: &mut [(usize, LocalHit)],
 ) -> Option<(usize, LocalHit)> {
+    let best = pick_one(faces, hits)?;
+    let Some(st) = faces[best.0].stack else {
+        return Some(best);
+    };
+    hits.iter()
+        .filter_map(|h| {
+            let s = faces[h.0].stack.filter(|s| s.first == st.first)?;
+            Some((stack_rank(faces, s, k), *h))
+        })
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|(_, h)| h)
+}
+
+fn pick_one(faces: &[Face], hits: &mut [(usize, LocalHit)]) -> Option<(usize, LocalHit)> {
     match hits.len() {
         0 => None,
         1 => Some(hits[0]),
@@ -465,7 +482,7 @@ pub fn face_hit_t(f: &Face, p: V3, k: V3) -> Option<f64> {
     intersect(f, Bound::Extent, p, k, MIN_T).map(|h| h.t)
 }
 
-/// 候補 `(面の番号, 交点距離)` の列から選択規則だけを検証する（単体試験用）
+/// 候補 `(面の番号, 交点距離)` の列から選択規則だけを検証する（光は +z へ。単体試験用）
 pub fn select_nearest_hits(faces: &[Face], cands: &[(usize, f64)]) -> Option<usize> {
     let mut hits = NearHits::new();
     for &(i, t) in cands {
@@ -478,7 +495,7 @@ pub fn select_nearest_hits(faces: &[Face], cands: &[(usize, f64)]) -> Option<usi
             },
         );
     }
-    pick_nearest(faces, hits.as_mut_slice()).map(|(i, _)| i)
+    pick_nearest(faces, [0.0, 0.0, 1.0], hits.as_mut_slice()).map(|(i, _)| i)
 }
 
 /// 今の点の面の物（ふつうは 1〜2 個）を引いて、`tmin` を決める補助
@@ -487,10 +504,14 @@ struct SkipObjs<'a> {
     skip: &'a [usize],
     at: [usize; 4],
     few: bool,
+    /// 光の向き
+    k: V3,
+    /// 今の点で最後に当たった面が重なった面の組にあれば、その順
+    stack: Option<Stack>,
 }
 
 impl<'a> SkipObjs<'a> {
-    fn new(faces: &'a [Face], skip: &'a [usize]) -> Self {
+    fn new(faces: &'a [Face], skip: &'a [usize], k: V3) -> Self {
         let mut at = [usize::MAX; 4];
         let few = skip.len() <= at.len();
         if few {
@@ -503,11 +524,20 @@ impl<'a> SkipObjs<'a> {
             skip,
             at,
             few,
+            k,
+            stack: skip.last().and_then(|&j| faces[j].stack),
         }
     }
 
     #[inline]
     fn tmin(&self, i: usize) -> f64 {
+        // 同じ所に重なった面どうしは、光の向きで先にある面だけが残っている（反射して戻る光は、通った面にもう一度当たる）
+        if let Some(a) = self.stack {
+            if let Some(b) = self.faces[i].stack.filter(|b| b.first == a.first) {
+                let ahead = stack_rank(self.faces, b, self.k) > stack_rank(self.faces, a, self.k);
+                return if ahead { MIN_T } else { SELF_EPS };
+            }
+        }
         let o = self.faces[i].object;
         let here = if self.few {
             self.at[..self.skip.len()].contains(&o)
@@ -533,7 +563,7 @@ pub(super) fn nearest_bvh(
     skip: &[usize],
 ) -> Option<(usize, LocalHit)> {
     let mut hits = NearHits::new();
-    let sk = SkipObjs::new(faces, skip);
+    let sk = SkipObjs::new(faces, skip, k);
     let mut test = |i: usize| -> f64 {
         if let Some(h) = intersect(&faces[i], bound(i), p, k, sk.tmin(i)) {
             hits.push(i, h)
@@ -547,7 +577,7 @@ pub(super) fn nearest_bvh(
     }
     let inv = k.map(|x| 1.0 / x);
     bvh.visit(p, inv, tmax, &mut test);
-    pick_nearest(faces, hits.as_mut_slice())
+    pick_nearest(faces, k, hits.as_mut_slice())
 }
 
 /// 最も近い交点（全面の線形走査、単体試験用）
@@ -559,11 +589,11 @@ pub(super) fn nearest_brute(
     skip: &[usize],
 ) -> Option<(usize, LocalHit)> {
     let mut hits = NearHits::new();
-    let sk = SkipObjs::new(faces, skip);
+    let sk = SkipObjs::new(faces, skip, k);
     for i in 0..faces.len() {
         if let Some(h) = intersect(&faces[i], bound(i), p, k, sk.tmin(i)) {
             hits.push(i, h);
         }
     }
-    pick_nearest(faces, hits.as_mut_slice())
+    pick_nearest(faces, k, hits.as_mut_slice())
 }
