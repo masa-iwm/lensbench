@@ -184,7 +184,7 @@ let p = psf::psf(&sys, FieldSel::Index(0), Waves::All, PsfOpts::default())?;
   保存する JSON と変更の印は `doc_save`。今の文書を替えるのは操作を当てる側（GUI）だけ
 
 画面に出す行・列・字と、打った字の読み方、頼む操作、変えられない理由は lensbench-gui-model（ツールキットに依らない。今はレンズ
-データの表 `lens_data`・状態の表 `state_table`・右の設定の要素 `elem_fields`、システム `sys_fields`、面の詳細 `surf_fields`、機構部品 `mech`・上の帯のメニューとパレット `menu`・構造の木の物への操作 `node`・注意の一覧
+データの表 `lens_data`・状態の表 `state_table`・プロパティの要素 `elem_fields`、システム `sys_fields`、面の詳細 `surf_fields`、機構部品 `mech`・上の帯のメニューとパレット `menu`・構造の木の物への操作 `node`・注意の一覧
 `notices`・カタログの部品とガラス `catalog`・カタログに無いガラスで開けなかったシステム `missing_glass`・実行の設定 `run_set`・解析の結果の表 `results`・スクリプトの実行の中身 `script`）。設定の欄は `fields` の `Row` の並びで、値を読む・書く関数を持つ。メニューは画面が今の様子を `menu::Host` で答えて行を受け取り、押した行の `Cmd` を当てる。面の挿入・削除（`SysOps`）、面の値の変更（`route`・`write_ops`）、状態の表の編集
 （`McEdit::ops`）は、文書を借りて読み、`DocOp` の並びを返す。当てるのは画面の側。
 カタログは、serve の `lenses`・`glasses` の答えを行に読み（`parse_lenses`・`parse_glasses`）、絞り込み・並べ替え・選んだ行を `List` が持つ。文書に足す・

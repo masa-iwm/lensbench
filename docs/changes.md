@@ -10,8 +10,8 @@
 - `spot` の `points`（スポットダイアグラムの点）は、値を求めた光線の点になった。前は `rings` によらず 8 リングの六角の点で、先頭が
   主光線だった。前と近い細かさの点が要るときは `rings` を 8 にする（値も 8 リングで求まる）。主光線の位置は `chief` で読む。Rust の
   `analysis::spot_points(s, field, sp, waves)` は `analysis::spot` の結果を渡す形になり、`analysis::hexapolar` は無くなった
-- GUI の「システム」と「システムの設定」のパネルは、右の設定（選んだ物に従う 1 枚のパネル）になった。serve の `gui_open` の `panel` の
-  `system` は無くなり、`settings` は右の設定を出す（選んでいる物があればその欄。システムの設定を見るには選択を外す）。`system` を
+- GUI の「システム」と「システムの設定」のパネルは、プロパティ（選んだ物に従う 1 枚のパネル）になった。serve の `gui_open` の `panel` の
+  `system` は無くなり、`settings` はプロパティを出す（選んでいる物があればその欄。システムの設定を見るには選択を外す）。`system` を
   渡していたコードは `settings` にする
 - GUI のスクリプトのパネルは、実行の種類の 1 つになった（上の帯の「▼」で「スクリプト」を選ぶ）。serve の `gui_open` の `panel` に
   `scripts` を渡していたコードは `script` にする
@@ -23,13 +23,22 @@
 - GUI の解析の「コピー」「保存」の CSV・テキスト（タブ区切り）は、画面の表と同じ形になった。行の中の小さい組は `rays.total` のような列に、
   同じ項目を持つ組の並びは 1 つの表に、行列は 1 つの表にまとまり、座標・方向の 3 つ組は `vertex[1]`・`vertex[2]`・`vertex[3]` の列に、文字の並びは 1 つの欄に入る。前は組ごと・行ごとに別の表だった。
   列の名前や `# 名前` の行で表を探していたコードは直す。JSON の形は変わらない（決まった形が要るときは JSON を使う）
-- GUI のパネルは役割の決まった区画に入る。名前を付けて保存した並び（「今の並びを保存」）は無くなり、前の版で閉じたときのパネルの並びは
-  読まない（初めの並びになる）。区画の大きさとたたみはアプリの設定 `frame` に入る
+- GUI のパネルは役割の決まったエリアに入る。名前を付けて保存した並び（「今の並びを保存」）は無くなり、前の版で閉じたときのパネルの並びは
+  読まない（初めの並びになる）。エリアの大きさとたたみはアプリの設定 `frame` に入る
 - 機構部品の寸法の `holds` に `seat_back` を足した。光の入る側の止め輪で奥の固定の縁に押し当てる部品は、座を縁（光学素子の後ろの面が
   当たる位置）にして `seat_back: true` と書く。`catalog-step`・`cad-step` は、止め輪が前半にあり、その奥に保持径より細い穴の縁が
   あれば、座を縁にして `seat_back` を返す（前は止め輪の奥の面を前面の座にしていた）。カタログのそのような品を `"seat": true` で
   置いたプロジェクトは、光学素子の厚みで部品の位置が変わる（厚みが前の座から縁までの長さと違うとき）。自分で測って保存した品は
   そのまま読める
+- 機構部品の `fold`（光軸を折る部品）は、保持する光学素子の座に置く（`holds` に書き、`"seat": true`）。`on`・`at`・`gap`・`after` で置くと
+  「光軸を折る部品は保持する光学素子の座に置きます」のエラーになる。光を分ける部品（`fold.through`）は `reversed` でもエラーになる。前の版の
+  まっすぐな部品として置いていたプロジェクトは、光学素子の座に置き直す（光を分ける部品は `reversed` も外す）
+- アプリの設定: 図の書き出しの設定（幅・注記の大きさと桁数など。`rays` から `export` に移った）と、レンズデータで隠した列（`lens_hide` から
+  `lens_table.hide` に移った）は、前の版で保存した設定を読むと初めの値に戻る。見た目・フォルダ・メモリの上限・計算時間の表示・開いていた文書と
+  最適化の設定は残る
+- 機構部品の外形（`outer_diameter`）を書いた部品は、壁を外形までにした（`outline` が `square` なら正方形）。前は穴の外の光をすべて切っていたので、外形の外を通る光と
+  光学素子は切れず、`mech-check` の `collision` にもならない。同じミラーを別のブロックでもう一度書いた系では、`holds` に 1 つ目だけを書くと 2 つ目の面は
+  切られなくなる。両方を `holds` に書く
 - `"seat": true` で置く機構部品は、光学素子の面が座の縁で当たる所（矢高）で置く。前は面の頂点を座に合わせていたので、座の穴に
   入る凸の面・縁で当たる凹の面の部品は、矢高の分だけ位置が変わる。裏返した部品（`reversed`）の座は、光学素子の後ろの面が当たる
   座になる（`MechSpec::flipped` は厚みを取らない）
@@ -76,7 +85,7 @@
 - 熱の構成の設定 `lensbench_engine::ThermalReq` は消え、`lensbench_core::thermal::ThermalSpec`（serde で読み書きできるようになった）に
   なった。型の名前を替える（欄と JSON の形は変わらない）
 - 最適化・ズーム軌跡・熱の構成の結果の型 `OptimizeView`・`TermValue`・`RayCount`・`GlobalView`・`HammerView`・`SolutionView`・`AsphereView`・
-  `AsphereTryView`・`GlassView`・`GlassChangeView`・`ZoomView`・`ZoomPoint`・`ThermalView`・`ThermalPoint` と、マルチコンフィグの表の行
+  `AsphereTryView`・`GlassView`・`GlassChangeView`・`ZoomView`・`ZoomPoint`・`ThermalView`・`ThermalPoint` と、状態の表の行
   `ConfigRow` は、`lensbench_engine::session::views` から `lensbench_design::views` に移った。`use` の行を直す（欄と JSON の形は変わらない）
 - カタログの一覧の行を分ける欄の名前 `REST_KEYS` は、`lensbench_engine` から `lensbench_catalog::spec` に移った。`use` の行を直す（中身は同じ）
 - Web Worker の入口 `lensbench_gui::web_worker` は、新しいクレート `lensbench-gui-run` の `lensbench_gui_run::worker::entry` に移った。

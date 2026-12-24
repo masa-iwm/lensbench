@@ -657,3 +657,48 @@ fn flow_low_figure_picks_the_pressed_lens() {
         d.select_element(id);
     }
 }
+
+/// 測定のワークスペースの光束・光源は、ノートでも半分の窓でも、一覧の行（右クリック）とプロパティの「…」から消せる。
+/// Ctrl+Z で戻る。押す先はその窓の中に見えている（[`Drive::inside`]）
+#[test]
+fn flow_measure_list_removes_in_small_windows() {
+    for (name, size) in [("note", NOTE), ("half", HALF)] {
+        let mut d = Drive::sized(
+            "small measure remove",
+            open("examples/projects/P5_triplet_blocks.json"),
+            size,
+        );
+        d.space_key(egui::Key::Num5);
+        d.press("+ Beam");
+        d.press("+ Light source");
+        d.settle_rest();
+        let count = |d: &Drive| {
+            let p = d.app().c.d.doc.truth_ref();
+            (p.beams.len(), p.sources.len())
+        };
+        assert_eq!(count(&d), (1, 1), "[{name}] added");
+        let source = d.app().c.d.doc.truth_ref().sources[0].id.clone();
+        // 光源の行（左の一覧）。1 区画ずつの窓では先に一覧の区画（測定）を出す
+        if d.app().areas_ui.tier == Tier::One {
+            d.press("Show Measure");
+        }
+        d.inside(&source, size);
+        d.right_click(&source);
+        d.press_role("Remove", egui::accesskit::Role::Button);
+        d.settle_rest();
+        assert_eq!(count(&d), (1, 0), "[{name}] the right-click menu");
+        d.space_key(egui::Key::Z);
+        d.settle_rest();
+        assert_eq!(count(&d), (1, 1), "[{name}] undo");
+        // プロパティの「…」から
+        d.press(&source);
+        if d.app().areas_ui.tier == Tier::One {
+            d.press("Show Properties");
+        }
+        d.inside("More for the selected item", size);
+        d.press("More for the selected item");
+        d.press_role("Remove", egui::accesskit::Role::Button);
+        d.settle_rest();
+        assert_eq!(count(&d), (1, 0), "[{name}] the menu of the properties");
+    }
+}

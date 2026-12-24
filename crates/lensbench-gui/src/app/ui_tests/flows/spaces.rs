@@ -302,6 +302,7 @@ fn flow_measure_cards_follow_the_sources() {
 #[test]
 fn flow_measure_list_removes_beams_and_sources() {
     let mut d = Drive::quiet("measure remove", open(P5));
+    d.wide();
     d.space_key(egui::Key::Num5);
     let count = |d: &Drive| {
         let p = d.app().c.d.doc.truth_ref();
@@ -354,6 +355,7 @@ fn flow_measure_list_removes_beams_and_sources() {
 #[test]
 fn flow_removing_a_used_source_asks() {
     let mut d = Drive::quiet("source of a beam", open(P5));
+    d.wide();
     d.space_key(egui::Key::Num5);
     d.press("+ Beam");
     d.press("+ Light source");
@@ -385,6 +387,7 @@ fn flow_removing_a_used_source_asks() {
 #[test]
 fn flow_measure_list_copies_and_moves() {
     let mut d = Drive::quiet("measure copy", open(P5));
+    d.wide();
     d.space_key(egui::Key::Num5);
     let names = |d: &Drive| -> [Vec<String>; 2] {
         let p = d.app().c.d.doc.truth_ref();

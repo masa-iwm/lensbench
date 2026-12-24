@@ -243,7 +243,11 @@ fn flow_os_window_keys_bring_the_main_window() {
         match k {
             0 => w.press(&mut d, "Close"),
             1 => w.click_at(&mut d, egui::pos2(20.0, 780.0), |_| {}),
-            _ => d.click_at(egui::pos2(700.0, 20.0)),
+            _ => {
+                // 本体の右下の隅（どの幅でも部品が無い所。上の帯は幅によって検索の欄などが来る）
+                let size = start_size();
+                d.click_at(egui::pos2(size.x - 8.0, size.y - 8.0))
+            }
         }
         d.settle();
         assert!(!d.app().palette.open, "click {k}");

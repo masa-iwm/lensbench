@@ -325,6 +325,7 @@ fn flow_bare_ground_shows_the_theme_color() {
         "ground",
         open("examples/projects/P6_states_focus_group.json"),
     );
+    d.wide();
     for mode in [Mode::Light, Mode::Dark] {
         for space in [Space::Build, Space::Evaluate] {
             let msgs = &mut d.h.state_mut().c.msgs;

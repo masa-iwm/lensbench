@@ -96,6 +96,7 @@ fn flow_cursor_coordinates() {
         let mut args = open(&format!("examples/projects/{f}.json"));
         args.lens_dirs = vec![root().join("examples/lenses").display().to_string()];
         let mut d = Drive::new(f, args);
+        d.wide();
         d.add_analysis("Prescription data");
         assert!(d.compare_vertices(1) >= 3, "[cursor] {f}: too few vertices");
         d.press("XZ");
@@ -109,6 +110,7 @@ fn flow_cursor_coordinates() {
 #[test]
 fn flow_global_reference_surface() {
     let mut d = Drive::new("global reference", open(P5));
+    d.wide();
     // 傾けていない要素（傾けた要素なら系の全体が回って見える）
     let id = d.view_ids().pop().unwrap();
     let dir = std::env::temp_dir().join(format!("lb-flow-glrs-{}", std::process::id()));
