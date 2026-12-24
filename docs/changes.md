@@ -40,6 +40,19 @@
   ブロックの往路の最後の面の `t`・`medium`・`dn`・`disp`、戻るミラーの `t`・`medium`）。レンズの最後の面の `t` を変えていたピックアップは、後ろの
   間隔のブロックに id を付けて `{"to": {"block": "d1", "item": "t"}, …}` にする（値・倍率・足す量はそのまま）
 
+- v0.27.0 までの GUI の面の表の「状態ごとに変える」で足した行（`states` の `set` の `surface_edits`）には、次の 2 つの形が文書に残る。
+  自動では直さない。当てはまる文書は直す
+  - 要素（レンズ）の最後の面の `t`（`"surface_edits": [{"surface": 最後の面, "set": {"t": 値}}]`）: その状態を選ぶと
+    `the thickness after the last surface of a lens isn't used` の誤りで組めない。値は、要素の後ろの空気のブロックに `id` を付けて
+    状態の `set` に `{"d1": {"t": 値}}` と書き、最後の面の `t` の行は消す（GUI では状態の表の要素の「後ろの間隔」の行）
+  - 鏡で折り返した後の要素の面の `radius`・`c`・`asph` の係数・途中の面の `t`（`radius`・`c`・`asph` はその面より前の反射面が奇数枚、
+    `t` は面自身までを数えて奇数枚）: 値が系の符号（折り返した後の向き）で書かれていたので、状態を選ぶと符号が基本と反対になる
+    （値を変えていなくても）。0.28.0 から値は要素を光が進む向きで書く（基本の `surface_edits` と同じ）。値の符号を逆にするか
+    （`conic` は変えない）、行を消して状態の表で足し直す
+  - 同じ折り返した後の面を行き先にした状態のピックアップ（`states[].picks` の `to` が `{"block": id, "surface": i, "field": "radius"}` など）:
+    `offset` も系の符号で書かれていたので、符号が反対になる。`radius`・`c`・`asph`・`t` の行き先は `offset` の符号を逆にする
+    （`scale` は、行き先と元の面で折り返しの向き〔反射面の枚数の奇数・偶数〕が違うときだけ逆にする）。またはピックアップを付け直す
+
 ### Rust の API
 - 図の記述 `lensbench_analysis::figure::Figure` に欄 `warnings`（結果への注意）を足し、`notes` から分けた
 - 面の表の答え（serve の `surface`、`Answer` の面の表）の型 `SurfacesView`・`SurfaceView`・`UnitView`・`SolveView`・`PickupView` は、
