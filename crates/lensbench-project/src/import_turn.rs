@@ -245,21 +245,31 @@ impl Ctx<'_, '_> {
         }
     }
 
-    /// カタログの品の取り込み id で足した面（start から）に、品の中のブロックへの道 `id/中の id` を足す
-    /// g は品の中身
-    pub(crate) fn qualify_item(&mut self, id: &str, g: &Block, start: usize) {
+    /// カタログの品の枠を足し、品の面（範囲 own）に番号を付ける
+    pub(crate) fn add_item_frame(&mut self, name: String, f: MechSpec, own: &[[usize; 2]]) {
+        let k = self.frames.len();
+        self.frames.push((name, f));
+        for &[s, e] in own {
+            self.map[s..e].iter_mut().for_each(|o| o.frame = Some(k));
+        }
+    }
+
+    /// カタログの品の取り込み id で足した面（範囲 own。品の外へ出てたどった面は除く）に、品の中のブロックへの道 `id/中の id`
+    /// を足す。g は品の中身
+    pub(crate) fn qualify_item(&mut self, id: &str, g: &Block, own: &[[usize; 2]]) {
         fn turns(b: &Block) -> bool {
             matches!(b, Block::Splitter { .. } | Block::Mirror { back: true, .. })
                 || crate::model::kids(b).into_iter().flatten().any(turns)
         }
-        let made = &mut self.map[start..];
-        if turns(g) || made.iter().any(|o| o.edit.turns) {
-            made.iter_mut().for_each(|o| o.edit.turns = true);
+        let made = || own.iter().flat_map(|&[s, e]| s..e);
+        if turns(g) || made().any(|j| self.map[j].edit.turns) {
+            made().for_each(|j| self.map[j].edit.turns = true);
         }
         if id.is_empty() {
             return;
         }
-        for o in &mut self.map[start..] {
+        for j in made() {
+            let o = &mut self.map[j];
             let inner: Vec<String> = o
                 .blocks
                 .iter()

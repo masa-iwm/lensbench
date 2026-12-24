@@ -809,7 +809,7 @@ fn walk(
 /// 展開の中のプリズム（[`Ctx::prisms`]）
 #[derive(Default)]
 pub(crate) struct Prisms {
-    /// 通ったプリズム（鍵ごと、[`Ctx::prism_key`]）
+    /// 通ったプリズム（鍵ごと、[`Ctx::block_key`]）
     pub(crate) passes: std::collections::HashMap<String, PrismPass>,
     /// 順次の面の並びでは形の決まらない立体の描く形（系の `solids`）
     pub(crate) drawn: Vec<lensbench_core::mech::DrawnSolid>,
@@ -844,15 +844,6 @@ pub(crate) struct PrismPass {
 }
 
 impl Ctx<'_, '_> {
-    /// プリズムのブロックの鍵（往路と復路で同じ。写した並びの中でも木の位置で引く）
-    pub(crate) fn prism_key(&self, b: &crate::Block) -> String {
-        let a = b as *const crate::Block as usize;
-        match self.nodes.get(&a) {
-            Some(n) => format!("{n:?}"),
-            None => format!("@{a}"),
-        }
-    }
-
     /// ガラスの主波長の屈折率（系と同じ温度・気圧で。光軸をたどるときだけ。見つからなければ 1.5）
     fn prism_index(&self, glass: &str) -> f64 {
         if glass.is_empty() {
@@ -990,6 +981,8 @@ impl Ctx<'_, '_> {
                 break;
             }
         }
+        // 厚さの符号は、鏡が奇数枚の後では光の進む向きと逆
+        let room = room * self.parity;
         if back > room + 1e-9 {
             return Err(format!(
                 "prism {name}: the entrance face comes {back:.4} mm before the start of the block, past the surface before it ({room:.4} mm of air): lengthen the air before the prism or change offset or rotate"

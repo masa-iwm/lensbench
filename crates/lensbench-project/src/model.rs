@@ -467,7 +467,7 @@ pub enum Block {
         /// カタログの鏡: 面は品から引く（変えるのは `surface_edits`）
         #[serde(default, skip_serializing_if = "Option::is_none")]
         source: Option<crate::PartSource>,
-        /// 往路を戻る: 同じ並び（群）で鏡より前のブロックを、逆の順・逆の向きにたどる
+        /// 往路を戻る: 鏡より前のブロックを、逆の順・逆の向きにたどる（群の中の鏡なら、群の前のブロックも）
         #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         back: bool,
         /// 大域の座標に置く（[`crate::At`]。`o` は鏡の頂点、`tilt` は鏡の軸（来る光が進む向きが z）の傾き）。前のブロックから

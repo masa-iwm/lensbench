@@ -131,6 +131,7 @@ pub fn block_item(
         },
         turn: Default::default(),
         media: HashMap::new(),
+        inside: HashMap::new(),
         prisms: Default::default(),
         group_ret: HashMap::new(),
         frames: Vec::new(),

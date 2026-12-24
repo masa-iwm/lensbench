@@ -14,11 +14,12 @@ pub(crate) fn faces(
 ) -> Vec<usize> {
     let mut out: Vec<usize> = Vec::new();
     for b in ids {
-        if b.is_empty() || !map.iter().any(|o| o.is_in(b)) {
+        let held = |o: &SurfOrigin| o.is_in(b) || o.joined.contains(b);
+        if b.is_empty() || !map.iter().any(held) {
             warn.push(format!("{tag}: no block {b} for holds"));
             continue;
         }
-        for j in element_faces(s, map, |j| map[j].is_in(b)) {
+        for j in element_faces(s, map, |j| held(&map[j])) {
             if !out.contains(&j) {
                 out.push(j);
             }

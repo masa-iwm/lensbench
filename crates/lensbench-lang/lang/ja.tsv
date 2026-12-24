@@ -4235,3 +4235,8 @@ detector {id}	検出器 {id}
 the source has only the nominal wavelength {center_um} µm: computed with an assumed laser FWHM of {nm} nm (the coherence differs from the real source)	光源は公称の波長 {center_um} µm だけです。レーザーの仮の半値全幅 {nm} nm で計算しました（可干渉性は実際の光源と違います）
 the source has only the nominal wavelength {center_um} µm: computed with an assumed broadband FWHM of {nm} nm (the coherence differs from the real source)	光源は公称の波長 {center_um} µm だけです。広帯域の光源の仮の半値全幅 {nm} nm で計算しました（可干渉性は実際の光源と違います）
 {}: the coating {} has no model and is left out; light, polarization and ghost results treat those faces as uncoated (a mirror face becomes an ideal mirror, reflectance 1)	{}: コーティング {} はモデルが無いので使いません。光量・偏光・ゴーストの結果はその面をコーティングなしとして扱います（ミラーの面は理想のミラー、反射 1 になります）
+a decentered, tilted or moved group can't hold a mirror that sends the light back out of it (tilt the mirror itself and set shift to 0)	偏心・チルト・移動のある群には、光を群の外へ戻すミラーを入れられません（ミラー自身を傾け、shift は 0 にしてください）
+join to {}: the light can't go on to the blocks after a decentered, tilted or moved group or a catalog item (put the BS outside the group)	{} への合流: 偏心・チルト・移動のある群やカタログの品の後ろのブロックへは、光が続けません（BS を群の外に置いてください）
+block {id}: a join enters the group in the middle, so surface_edits, surface_ops and stop of the group can't be used for the surfaces after the BS (write them in the blocks inside)	ブロック {id}: 合流が群の途中から入るので、BS より後の面には群の surface_edits・surface_ops・stop を使えません（中のブロックに書いてください）
+the return path can't leave the group (internal error)	復路が群の外へ出られません（内部エラー）
+a join can't leave the group (internal error)	合流が群の外へ出られません（内部エラー）

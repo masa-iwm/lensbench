@@ -111,6 +111,8 @@ pub struct Expansion {
 pub struct SurfOrigin {
     /// 面を足した id のあるブロック・群（内から外へ。.zmx の取り込みの群も）
     pub blocks: Vec<String>,
+    /// 合流（`join`）で途中から入った群（面の番号が群の初めからと合わないので、`blocks` には入れない）
+    pub(crate) joined: Vec<String>,
     /// 鏡の `back` で復路にたどった面
     pub back: bool,
     /// 裏返して置いた玉（`reversed`）の面なら、その玉の番号（1 始まり、展開の中で数える）
@@ -452,6 +454,7 @@ pub(crate) fn expand_body(
         split: mode.split_state(path, search)?,
         turn: TurnState::new(p),
         media: HashMap::new(),
+        inside: HashMap::new(),
         prisms: Default::default(),
         group_ret: HashMap::new(),
         frames: Vec::new(),

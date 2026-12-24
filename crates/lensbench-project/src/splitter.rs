@@ -600,16 +600,17 @@ pub(crate) struct SplitInfo {
     /// BS の座標（大域）
     s: (V3, M3),
     /// 分岐のない BS で、1 回目に出た口（後ろのブロックが続く口）
-    fwd: usize,
+    pub(crate) fwd: usize,
     off: bool,
-    /// BS を置いた並びとその中の位置、その並びの段
-    parent: Arc<Vec<Block>>,
-    pidx: usize,
-    plevel: Level,
-    /// BS を置いたときの段の全部（外から。戻る道で親の並びを往路でたどり直すときに使う）
-    plevels: Vec<Level>,
-    spec: Arc<SplitterSpec>,
-    id: String,
+    /// BS を置いた並びとその中の位置
+    pub(crate) parent: Arc<Vec<Block>>,
+    pub(crate) pidx: usize,
+    /// BS を置いたときの段の全部（外から。最後が BS を置いた並びの段）
+    pub(crate) plevels: Vec<Level>,
+    /// BS の外の群ごと（内から外へ）の、群の初めから BS までの面の数（座標ブレークを除く）
+    pub(crate) skipped: Vec<usize>,
+    pub(crate) spec: Arc<SplitterSpec>,
+    pub(crate) id: String,
     /// 写した並び・腕のブロック（アドレス）ごとの木の位置（ほかの展開で集めた置き方で合流したときも、腕に置いた品の
     /// 置いた所（`item_at`）が元のブロックと同じになるように）
     nodes: Arc<std::collections::HashMap<usize, crate::expand::NodePath>>,
@@ -618,8 +619,8 @@ pub(crate) struct SplitInfo {
 /// 今たどっている並びの段
 #[derive(Clone, Debug)]
 pub(crate) enum Level {
-    /// 一番外・群の中
-    Other,
+    /// 群の中
+    Group(Arc<crate::groups::GroupAt>),
     /// BS の分岐（BS の鍵、口）
     Branch { key: String, port: usize },
 }
@@ -631,7 +632,16 @@ pub(crate) struct SplitState {
     pub pos: usize,
     pub strict: bool,
     pub info: std::collections::HashMap<String, SplitInfo>,
+    /// 一番外の並びなら空
     pub levels: Vec<Level>,
+    /// 群の中から外へ出てたどった面の範囲（群の所、[`Ctx::own_ranges`]）
+    pub(crate) outside: Vec<(String, [usize; 2])>,
+    /// カタログの品の中身の群に入る前: 品の外の基準のフォルダ（[`Ctx::group_level`] が取る）
+    pub(crate) item_base: Option<std::path::PathBuf>,
+    /// 写した並びと BS の指定。展開の終わりまで持つ（鍵・木の位置はアドレスで覚えるので、捨てると、後で読んだ品の中身が
+    /// 同じアドレスに来て取り違える）
+    pub(crate) kept: Vec<Arc<Vec<Block>>>,
+    pub(crate) kept_specs: Vec<Arc<SplitterSpec>>,
     /// 復路が BS で A 以外の口へ出た（前のブロックはもう戻らない）
     pub stopped: bool,
     /// 分岐の先まで進んだ（経路の終わり）
@@ -895,7 +905,7 @@ impl<'a, 'b> Ctx<'a, 'b> {
         if info.off {
             return err("the BS is OFF");
         }
-        if info.plevels.iter().any(|l| matches!(l, Level::Other)) {
+        if info.plevels.iter().any(|l| matches!(l, Level::Group(_))) {
             return err("a BS inside a group can't be turned in");
         }
         let n = match sp.form {
@@ -1017,7 +1027,7 @@ impl<'a, 'b> Ctx<'a, 'b> {
     }
 
     /// 分岐（口 port の先）を進む。終わりまで進んだら経路の終わり
-    fn traverse_branch(&mut self, key: &str, port: usize) -> lensbench_core::Result<()> {
+    pub(crate) fn traverse_branch(&mut self, key: &str, port: usize) -> lensbench_core::Result<()> {
         let spec = self.split.info[key].spec.clone();
         let bl = spec.branch(port);
         self.split.levels.push(Level::Branch {
@@ -1056,7 +1066,6 @@ impl<'a, 'b> Ctx<'a, 'b> {
             ).into());
         }
         let key = self.split_key(id);
-        let level = self.split.levels.last().cloned().unwrap_or(Level::Other);
         if self.sf.is_empty() {
             self.put(crate::cb([0.0; 5], 0, 0.0));
         }
@@ -1086,9 +1095,9 @@ impl<'a, 'b> Ctx<'a, 'b> {
             )
         };
         // 写した並び・腕のブロックも、元のブロックと同じ木の位置を出どころにする（腕の中の面がそのブロックの面になる）
-        let parent = Arc::new(siblings.to_vec());
+        let parent = self.copy_list(siblings);
         let spec_copy = Arc::new(spec.clone());
-        self.alias_nodes(siblings, &parent);
+        self.split.kept_specs.push(spec_copy.clone());
         for (a, b) in [
             (&spec.ports.b, &spec_copy.ports.b),
             (&spec.ports.c, &spec_copy.ports.c),
@@ -1105,6 +1114,7 @@ impl<'a, 'b> Ctx<'a, 'b> {
         ] {
             self.copy_nodes(l, &mut nodes);
         }
+        self.copy_group_nodes(&mut nodes);
         self.split.info.insert(
             key.clone(),
             SplitInfo {
@@ -1113,8 +1123,8 @@ impl<'a, 'b> Ctx<'a, 'b> {
                 off: !place.on,
                 parent,
                 pidx: idx,
-                plevel: level,
                 plevels: self.split.levels.clone(),
+                skipped: self.skipped_faces(),
                 spec: spec_copy,
                 id: id.to_string(),
                 nodes: Arc::new(nodes),
@@ -1210,25 +1220,7 @@ impl<'a, 'b> Ctx<'a, 'b> {
         let start = self.sf.len();
         let (out, _) = self.bs_pass(&key, port, true)?;
         self.tag_split(id, start);
-        if !info.spec.branch(out).is_empty() {
-            self.traverse_branch(&key, out)?;
-        } else if !info.spec.has_branches() && out == info.fwd {
-            // 分岐の無い BS: 1 回目に出た口なら BS の後のブロックへ続く
-            let parent = info.parent.clone();
-            self.split.levels.push(info.plevel.clone());
-            let mut r = Ok(());
-            for (i, x) in parent.iter().enumerate().skip(info.pidx + 1) {
-                if self.split.done {
-                    break;
-                }
-                r = self.block(x, &parent, i);
-                if r.is_err() {
-                    break;
-                }
-            }
-            self.split.levels.pop();
-            r?;
-        }
+        self.join_onward(&key, &info, out, start)?;
         self.split.done = true;
         Ok(())
     }
@@ -1295,10 +1287,13 @@ impl<'a, 'b> Ctx<'a, 'b> {
         }
     }
 
-    /// 復路で並びの初めまで戻った（level はその並びの段）。BS の分岐なら BS を通る
-    pub(crate) fn return_at(&mut self, level: Level) -> lensbench_core::Result<()> {
-        let Level::Branch { key, port } = level else {
-            return Ok(());
+    /// 復路で並びの初めまで戻った（levels はその並びまでの段の全部、外から）。BS の分岐なら BS を通り、群なら群の前の
+    /// ブロックを戻る
+    pub(crate) fn return_at(&mut self, levels: &[Level]) -> lensbench_core::Result<()> {
+        let (key, port) = match levels.split_last() {
+            None => return Ok(()),
+            Some((Level::Group(g), outer)) => return self.return_from_group(g, outer),
+            Some((Level::Branch { key, port }, _)) => (key.clone(), *port),
         };
         let info = self.split.info[&key].clone();
         if info.off {
@@ -1324,7 +1319,7 @@ impl<'a, 'b> Ctx<'a, 'b> {
         if self.split.stopped {
             return Ok(());
         }
-        self.return_at(info.plevel.clone())
+        self.return_at(&info.plevels)
     }
 }
 

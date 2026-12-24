@@ -179,15 +179,15 @@ impl TurnState {
 
 impl Ctx<'_, '_> {
     /// 鏡の `back`・`turn` の後: 前のブロックを戻る。BS で A 以外の口へ出たら止まり、並びの初めまで戻れば
-    /// （BS の分岐なら）BS を通る
+    /// BS の分岐なら BS を通り、群の中なら群の前のブロックを戻る
     pub(crate) fn go_back(&mut self, siblings: &[Block], idx: usize) -> lensbench_core::Result<()> {
         self.split.stopped = false;
         self.back_seq(siblings, idx, None)?;
         if self.split.stopped {
             return Ok(());
         }
-        let lv = self.split.levels.last().cloned().unwrap_or(Level::Other);
-        self.return_at(lv)
+        let levels = self.split.levels.clone();
+        self.return_at(&levels)
     }
 
     /// 戻る道で並び seq の upto より前のブロックを逆の順にたどる。戻る道で折り返す玉（光束の `turn`）があれば
@@ -269,7 +269,7 @@ impl Ctx<'_, '_> {
                 continue;
             }
             // 往路で玉を抜けた: 並びの続きを往路でたどり、経路を終える（群の中なら群の後へ出られない）
-            if levels.is_none() && matches!(self.split.levels.last(), Some(Level::Other)) {
+            if levels.is_none() && matches!(self.split.levels.last(), Some(Level::Group(_))) {
                 return Err(
                     "turn: going out again from a lens in a group (put the turns outside the group, or turn once in it)"
                         .into(),
@@ -433,7 +433,7 @@ impl Ctx<'_, '_> {
             .split
             .levels
             .iter()
-            .skip_while(|l| !matches!(l, Level::Other))
+            .skip_while(|l| !matches!(l, Level::Group(_)))
             .any(|l| matches!(l, Level::Branch { .. }))
         {
             return Err("turn: a lens in a BS branch inside a group can't be turned in".into());
@@ -614,7 +614,7 @@ impl Ctx<'_, '_> {
     ) -> lensbench_core::Result<()> {
         self.turn.pending = false;
         self.split.loose = false;
-        if matches!(self.split.levels.last(), Some(Level::Other)) {
+        if matches!(self.split.levels.last(), Some(Level::Group(_))) {
             // 群の中: 群の中の前のブロックを戻り、群の前へ出たら群のブロックの展開が続きを戻る
             self.split.stopped = false;
             self.back_seq(siblings, idx, None)?;
@@ -680,7 +680,7 @@ impl Ctx<'_, '_> {
         if let (Some(s), Some(r)) = (self.sf.last(), self.map.last().and_then(|m| m.ret.as_ref())) {
             let [dx2, dy2, ..] = s.cb();
             let v = [dx2, dy2, r.t2, r.tail.unwrap_or(0.0)];
-            self.group_ret.insert(b as *const Block as usize, v);
+            self.group_ret.insert(self.block_key(b), v);
         }
     }
 
@@ -695,7 +695,7 @@ impl Ctx<'_, '_> {
         if !place.moved() {
             return Ok(None);
         }
-        let Some(&[dx2, dy2, t2, tail]) = self.group_ret.get(&(b as *const Block as usize)) else {
+        let Some(&[dx2, dy2, t2, tail]) = self.group_ret.get(&self.block_key(b)) else {
             return Err(
                 "a decentered or tilted group on the return path that the forward path did not pass"
                     .into(),

@@ -573,9 +573,9 @@ fn group_edits_reach_both_passes_when_the_group_ends_in_a_back_mirror() {
     }
 }
 
-/// ミラーの手前の玉だけを戻る群（中の群が往路を戻るミラーで終わる）: 復路の面は往路の番号で、戻らない玉は往路だけ
+/// 中の群が往路を戻るミラーで終わる群: 光は中の群を出て前の玉も戻り、復路の面は往路の番号
 #[test]
-fn group_edits_number_a_partial_return_from_the_mirror() {
+fn group_edits_reach_the_return_through_an_inner_group() {
     let last = r#"{"type": "air", "t": 20}"#;
     let inner = |r1: f64, r2: f64, t: f64| {
         format!(
@@ -606,7 +606,7 @@ fn group_edits_number_a_partial_return_from_the_mirror() {
             edits,
         );
     }
-    // 復路の面の名前も往路の番号（戻らない玉 0〜2 には無い）
+    // 復路の面の名前も往路の番号
     let s = round_trip_group(&base, "[]", last).unwrap();
     let mut back: Vec<(&str, f64)> = (s.surface_names.iter())
         .filter(|n| n.name.starts_with("G:") && n.name.ends_with(":back"))
@@ -614,6 +614,9 @@ fn group_edits_number_a_partial_return_from_the_mirror() {
         .collect();
     back.sort_by_key(|x| x.0);
     let want = [
+        ("G:0:back", 1.0 / 50.0),
+        ("G:1:back", -1.0 / 30.0),
+        ("G:2:back", -1.0 / 80.0),
         ("G:3:back", 1.0 / 50.0),
         ("G:4:back", -1.0 / 35.0),
         ("G:5:back", -1.0 / 80.0),

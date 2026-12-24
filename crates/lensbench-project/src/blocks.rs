@@ -131,13 +131,15 @@ pub(crate) struct Ctx<'a, 'b> {
     pub(crate) notes: Vec<String>,
     /// 経路の終わり（像面）に置いた検出器のブロック（最上位の並びか BS の口の先の並びの最後。面は足さない）
     pub(crate) end_detector: Option<DetectorBlock>,
-    /// 往路で面の並びのブロック（アドレス）の前にあった媒質。復路で並びを逆にするときの最後の面の後の媒質
-    pub(crate) media: HashMap<usize, Material>,
-    /// 往路で通したプリズム（木の位置か、木の外ならアドレス → 置き方と順）。復路で同じ面をたどる
+    /// カタログの品の中のブロック（アドレス）の鍵（[`Ctx::seat_item`]）
+    pub(crate) inside: HashMap<usize, String>,
+    /// 往路で面の並びのブロック（[`Ctx::block_key`]）の前にあった媒質。復路で並びを逆にするときの最後の面の後の媒質
+    pub(crate) media: HashMap<String, Material>,
+    /// 往路で通したプリズム（[`Ctx::block_key`] → 置き方と順）。復路で同じ面をたどる
     pub(crate) prisms: crate::prism::Prisms,
-    /// 往路で偏心・傾きをつけた群（アドレス）の戻りの座標ブレークの (dx2, dy2, t2, tail)（[`Ctx::placed`]）。
+    /// 往路で偏心・傾きをつけた群（[`Ctx::block_key`]）の戻りの座標ブレークの (dx2, dy2, t2, tail)（[`Ctx::placed`]）。
     /// 復路で群を逆にたどるときに同じ点へ戻る
-    pub(crate) group_ret: HashMap<usize, [f64; 4]>,
+    pub(crate) group_ret: HashMap<String, [f64; 4]>,
 }
 
 /// 品の枠（向きを当てる前）と向き
@@ -284,60 +286,6 @@ impl<'a, 'b> Ctx<'a, 'b> {
             self.leaf.pop();
         }
         r
-    }
-
-    /// 品を取り込むブロック b を置いた所（[`Self::item_at`]）
-    pub(crate) fn item_place(&self, b: &Block) -> String {
-        self.nodes
-            .get(&(b as *const Block as usize))
-            .map(|n| format!("{n:?}"))
-            .unwrap_or_default()
-    }
-
-    /// 並び v のブロック（入れ子の群・BS の腕も）の木の位置を out に写す
-    pub(crate) fn copy_nodes(
-        &self,
-        v: &[Block],
-        out: &mut HashMap<usize, crate::expand::NodePath>,
-    ) {
-        for b in v {
-            if let Some(n) = self.nodes.get(&(b as *const Block as usize)) {
-                out.insert(b as *const Block as usize, n.clone());
-            }
-            match b {
-                Block::Group { blocks, .. } => self.copy_nodes(blocks, out),
-                Block::Splitter { spec, .. } => {
-                    for l in [&spec.ports.b, &spec.ports.c, &spec.ports.d] {
-                        self.copy_nodes(l, out);
-                    }
-                }
-                _ => {}
-            }
-        }
-    }
-
-    /// 写したブロックの並び copy（from の写し）の各ブロックを、元と同じ木の位置にする（入れ子の群・BS の腕も）
-    pub(crate) fn alias_nodes(&mut self, from: &[Block], copy: &[Block]) {
-        for (a, b) in from.iter().zip(copy) {
-            if let Some(n) = self.nodes.get(&(a as *const Block as usize)).cloned() {
-                self.nodes.insert(b as *const Block as usize, n);
-            }
-            match (a, b) {
-                (Block::Group { blocks: x, .. }, Block::Group { blocks: y, .. }) => {
-                    self.alias_nodes(x, y)
-                }
-                (Block::Splitter { spec: x, .. }, Block::Splitter { spec: y, .. }) => {
-                    for (l, m) in [
-                        (&x.ports.b, &y.ports.b),
-                        (&x.ports.c, &y.ports.c),
-                        (&x.ports.d, &y.ports.d),
-                    ] {
-                        self.alias_nodes(l, m);
-                    }
-                }
-                _ => {}
-            }
-        }
     }
 
     /// id の空気が入る面（gap の前に呼ぶ）
@@ -630,7 +578,7 @@ impl<'a, 'b> Ctx<'a, 'b> {
                 self.gap(tail);
                 let before = self
                     .media
-                    .get(&(b as *const Block as usize))
+                    .get(&self.block_key(b))
                     .cloned()
                     .unwrap_or_default();
                 self.back_placed(place, len, &reverse_surfaces(&v, &before)?)?;
@@ -661,6 +609,7 @@ impl<'a, 'b> Ctx<'a, 'b> {
                 ..
             } => {
                 let (g, dir, key) = self.user_group(b)?;
+                self.seat_item(b, &g);
                 let base = std::mem::replace(&mut self.base, dir);
                 self.loading.push(key);
                 self.item_at.push(self.item_place(b));
@@ -670,11 +619,11 @@ impl<'a, 'b> Ctx<'a, 'b> {
                 self.loading.pop();
                 self.base = base;
                 r?;
-                self.qualify_item(block_id(b), &g, start);
+                self.qualify_item(block_id(b), &g, &[[start, self.sf.len()]]);
             }
             Block::Mirror { .. } => return Err("a mirror on the return path".into()),
-            Block::Prism { place, .. } => self.prism_back(self.prism_key(b), place.on)?,
-            Block::Pass { prism, .. } => self.pass_back(self.prism_key(b), prism)?,
+            Block::Prism { place, .. } => self.prism_back(self.block_key(b), place.on)?,
+            Block::Pass { prism, .. } => self.pass_back(self.block_key(b), prism)?,
             Block::Splitter { id, spec, .. } => {
                 if spec.has_branches() {
                     return Err(format!(
@@ -1049,7 +998,7 @@ impl<'a, 'b> Ctx<'a, 'b> {
         // 鏡は鏡の面だけ（往路を戻る面は除く）。中で覚える
         if !matches!(b, Block::Mirror { .. } | Block::Splitter { .. }) {
             let end = self.turn.left.take().unwrap_or(self.sf.len());
-            self.note_to(block_id(b), b.faces(), start, end);
+            self.note_own(b, idx, start, end);
         }
         if self.turn.pending {
             self.finish_turn(siblings, idx)?;
@@ -1149,7 +1098,7 @@ impl<'a, 'b> Ctx<'a, 'b> {
                 let v = self.crystal_plates(v)?;
                 crate::surface::check_crystal_order(&v)?;
                 let m = self.medium();
-                self.media.insert(b as *const Block as usize, m);
+                self.media.insert(self.block_key(b), m);
                 self.placed(place, &mut |c: &mut Self| {
                     for s in &v {
                         c.push(s.clone());
@@ -1383,12 +1332,14 @@ impl<'a, 'b> Ctx<'a, 'b> {
                     ImportSource::File(_) => unreachable!(),
                 };
                 let (g, dir, key, frame) = self.user_group_frame(b)?;
+                self.seat_item(b, &g);
                 if let Some(at) = self.turn_here(b) {
                     self.item_turn(block_id(b), &g, &at)?;
                 }
                 let base = std::mem::replace(&mut self.base, dir);
                 self.loading.push(key);
                 self.item_at.push(self.item_place(b));
+                self.split.item_base = Some(base.clone());
                 let start = self.sf.len();
                 // 品の群は取り込みのブロックの所に置く: 群の中の玉で光束の turn の戻る道が群の前へ出たら、取り込みの前の
                 // ブロック（siblings の idx より前）を戻る。群の範囲（turn.left）と id は取り込みのブロックの展開が覚える
@@ -1398,7 +1349,8 @@ impl<'a, 'b> Ctx<'a, 'b> {
                 self.loading.pop();
                 self.base = base;
                 r?;
-                self.qualify_item(id, &g, start);
+                let own = self.own_ranges(idx, start, self.sf.len());
+                self.qualify_item(id, &g, &own);
                 // 品の枠は、外側の品（項目の中の項目でない）だけ置く
                 if let Some((f, rev)) =
                     frame.filter(|_| self.loading.len() == self.outer && self.sf.len() > start)
@@ -1410,11 +1362,7 @@ impl<'a, 'b> Ctx<'a, 'b> {
                     };
                     // 逆向きの枠は、座がガラスの後ろの面を受ける（置くときにガラスの厚みで前面を決める）
                     let f = if rev { f.flipped() } else { f };
-                    let k = self.frames.len();
-                    self.frames.push((name, f));
-                    for o in &mut self.map[start..] {
-                        o.frame = Some(k);
-                    }
+                    self.add_item_frame(name, f, &own);
                 }
             }
             Block::Splitter {
@@ -1423,9 +1371,9 @@ impl<'a, 'b> Ctx<'a, 'b> {
                 self.splitter_forward(id, spec, place, siblings, idx)?;
             }
             Block::Prism { id, spec, place, .. } => {
-                self.prism_forward(self.prism_key(b), id, spec, place)?
+                self.prism_forward(self.block_key(b), id, spec, place)?
             }
-            Block::Pass { prism, order, .. } => self.prism_pass(self.prism_key(b), prism, order)?,
+            Block::Pass { prism, order, .. } => self.prism_pass(self.block_key(b), prism, order)?,
             Block::Join { splitter, port, .. } => {
                 if idx + 1 != siblings.len() {
                     return Err(format!(
@@ -1455,7 +1403,8 @@ impl<'a, 'b> Ctx<'a, 'b> {
                 let bl = blocks;
                 self.gap(*shift);
                 let start = self.sf.len();
-                self.split.levels.push(Level::Other);
+                let level = self.group_level(bl, (place, *shift), siblings, idx);
+                self.split.levels.push(level);
                 let r = self.placed(place, &mut |c: &mut Self| {
                     for (i, x) in bl.iter().enumerate() {
                         // 光束の turn の戻る道が群の前へ出たら、折り返した玉の後ろのブロックはたどらない

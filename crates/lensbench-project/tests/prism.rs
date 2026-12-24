@@ -983,3 +983,74 @@ fn catalog_prism_mode_defaults_to_the_item() {
     }
     std::fs::remove_dir_all(&dir).ok();
 }
+
+/// 鏡が奇数枚の後（光が −z へ進み、厚さが負）でも、前の空気が足りていればガラスのプリズムを置ける・もう一度通れる。空気が
+/// 足りなければ、偶数枚のときと同じ誤り
+#[test]
+fn a_glass_prism_after_an_odd_number_of_mirrors() {
+    let mirror = r#"{"type": "mirror", "fold": [45, 0], "surface": {"semi": 20}}"#;
+    let run = |mirrors: usize, air: f64, prism: &str| {
+        let folds = vec![mirror; mirrors].join(r#", {"type": "air", "t": 40}, "#)
+            + if mirrors > 0 { ", " } else { "" };
+        let p = Project::from_json(&format!(
+            r#"{{"wavelengths": [{{"um": 0.5876}}], "glass_catalogs": ["SCHOTT"], "aperture": {{"type": "epd", "value": 2}},
+            "blocks": [{{"type": "stop"}}, {{"type": "air", "t": 60}}, {folds}{{"type": "air", "t": {air}}}, {prism}, {{"type": "air", "t": 40}}]}}"#
+        ))
+        .unwrap();
+        expand(&p, &env(), &ExpandOpts::default())
+            .map(|e| e.system)
+            .map_err(|e| e.to_string())
+    };
+    let kinds = [
+        r#""kind": "right_angle", "size": 20, "glass": "N-BK7""#,
+        r#""kind": "right_angle", "mode": "retro", "size": 20, "length": 20, "offset": [0, 3], "glass": "N-BK7""#,
+        r#""kind": "corner_cube", "size": 20, "offset": [2, 3], "glass": "N-BK7""#,
+    ];
+    // 主光線が、プリズムに入ってから像面まで進む長さ（鏡の数によらない）
+    let length = |s: &System| {
+        let j = (s.surfaces.iter())
+            .position(|d| d.comment.starts_with("V "))
+            .unwrap();
+        let t = s
+            .try_trace(FieldSel::Index(0), &[0.0], &[0.0], None, None, true)
+            .unwrap();
+        assert!(t.traced(0) && t.rays[0].vig == 0);
+        let p: Vec<V3> = (t.rec.iter().filter(|q| q.surf >= j))
+            .map(|q| q.entry(0).p)
+            .collect();
+        p.windows(2).map(|w| norm(sub(w[1], w[0]))).sum::<f64>()
+    };
+    for k in kinds {
+        let prism = format!(r#"{{"type": "prism", "id": "V", {k}}}"#);
+        let want = length(&run(0, 10.0, &prism).unwrap());
+        assert!(want > 40.0);
+        for n in 1..4 {
+            let s = run(n, 10.0, &prism).unwrap_or_else(|e| panic!("{k} {n}: {e}"));
+            assert!(
+                (length(&s) - want).abs() < 1e-9,
+                "{k} {n}: {} {want}",
+                length(&s)
+            );
+        }
+    }
+    // 折り返して、間の鏡 1 枚でもう一度通る
+    let again = format!(
+        r#"{{"type": "prism", "id": "V", {}}}, {{"type": "air", "t": 40}}, {{"type": "mirror", "surface": {{"semi": 20}}}},
+        {{"type": "air", "t": 40}}, {{"type": "pass", "prism": "V"}}"#,
+        kinds[1]
+    );
+    run(0, 10.0, &again).unwrap();
+    // 傾けた入口が前の面より手前に来る（空気 0.02 mm、入口は約 0.052 mm 手前。ずらす向きのどちらか）なら誤り
+    for n in 1..4 {
+        let at = |air: f64, y: f64| {
+            let prism = format!(
+                r#"{{"type": "prism", "kind": "right_angle", "glass": "N-BK7", "size": 15, "rotate": [1, 0], "offset": [0, {y}]}}"#
+            );
+            run(n, air, &prism).err()
+        };
+        let e: Vec<String> = [3.0, -3.0].iter().filter_map(|&y| at(0.02, y)).collect();
+        assert_eq!(e.len(), 1, "{n}: {e:?}");
+        assert!(e[0].contains("(0.0200 mm of air)"), "{n}: {e:?}");
+        assert!([3.0, -3.0].iter().all(|&y| at(0.06, y).is_none()), "{n}");
+    }
+}
