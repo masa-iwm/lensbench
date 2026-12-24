@@ -1,6 +1,7 @@
 """一括実行: 抽選・掃引、スレッド並列、逐次書き出しと再開、進み具合。"""
 
 import json
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -115,3 +116,42 @@ def test_old_nan_lines_and_non_string_keys(tmp_path):
     assert v[0] != v[0] and v[1] == 1
     r = lb.run_batch(f, p, n=3, out=str(out), threads=1, progress=False)
     assert len(r) == 3 and r[2]["v"] == 2 and r[0]["v"] != r[0]["v"]
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="SIGINT を子に送るのは POSIX で")
+@pytest.mark.parametrize("call", [
+    "lb.run_batch(lambda i, q, seed: time.sleep(0.01), lb.Grid(s, {'8.t': [1.0 + 1e-4 * i for i in range(20000)]}), threads=2, progress=False)",
+    # 組の中の run_batch も一緒に止まる（内側だけで 15 秒かかる）
+    "lb.run_batch(lambda i, q, seed: lb.run_batch(lambda j, r, e: time.sleep(0.01), lb.Grid(q, {'8.t': [1.0 + 1e-4 * k for k in range(1500)]}), "
+    "threads=1, progress=False), lb.Grid(s, {'3.t': [10.0, 10.1]}), threads=1, progress=False)",
+    "s.run('huygens-mtf', pupil=512, image=512, exact=True, device='cpu')",
+], ids=["run_batch", "nested", "analysis"])
+def test_ctrl_c_interrupts(call):
+    """長い計算は Ctrl-C（SIGINT）で KeyboardInterrupt になって止まる（組は主スレッドの外で回る）"""
+    import signal
+    import subprocess
+    import time
+
+    code = (
+        "import lensbench as lb, sys, time\n"
+        f"s = lb.System.load({str(ROOT / 'tests' / 'refs' / 'A0' / 'system.zmx')!r}, glass_dirs=[{str(ROOT / 'tests' / 'glass')!r}])\n"
+        "print('start', flush=True)\n"
+        "try:\n"
+        f"    {call}\n"
+        "except KeyboardInterrupt:\n"
+        "    print('interrupted', flush=True)\n"
+        "    sys.exit(3)\n"
+    )
+    p = subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE, text=True)
+    assert p.stdout.readline().strip() == "start"
+    time.sleep(1.0)
+    t0 = time.monotonic()
+    p.send_signal(signal.SIGINT)
+    try:
+        out, _ = p.communicate(timeout=20)
+    except subprocess.TimeoutExpired:
+        p.kill()
+        raise
+    assert p.returncode == 3, out
+    assert "interrupted" in out
+    assert time.monotonic() - t0 < 10

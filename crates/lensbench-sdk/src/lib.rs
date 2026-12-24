@@ -111,6 +111,7 @@ pub mod detector {
 
 /// 足し忘れの検査: GUI の見せ方の無い解析、検出器の欄の無い検出器（feature `gui` のとき）、反転の約束を守らない
 /// 利用者定義の面のモデル、約束（有限・勾配と微分が差分と合う）を守らない利用者定義の形のモデル、約束（有限・重みが 0 以上・同じ設定で同じ光線）を守らない光源のモデル、
+/// 試しの設定が無くて確かめられないモデル（既定値の無いパラメータがあるのに `example_config` を書いていない）、
 /// 約束を守らない・同じカタログに同じ名前のある材料のモデル（同梱のガラスのカタログと同じ名前の材料のカタログは、
 /// 表を作れない誤りとして挙がる）、約束を守らない膜の一覧（2 つの一覧の同じ名前の膜は、表を作れない誤りとして挙がる）。見つけたものの説明を返す（空なら問題なし）。雛形と exe の試験で呼ぶ
 pub fn check(ext: &Extensions) -> Vec<String> {
@@ -140,25 +141,31 @@ pub fn check(ext: &Extensions) -> Vec<String> {
     #[cfg(not(feature = "gui"))]
     let _ = &table;
     for m in ext.surface_models() {
-        if let Some(c) = m.example_config() {
-            if let Err(e) = lensbench_core::usersurf::check_flip(m.as_ref(), &c) {
-                out.push(format!("surface model {}: {e}", m.name()));
-            }
+        let Some(c) = m.example_config() else {
+            out.push(no_example("surface", m.name()));
+            continue;
+        };
+        if let Err(e) = lensbench_core::usersurf::check_flip(m.as_ref(), &c) {
+            out.push(format!("surface model {}: {e}", m.name()));
         }
     }
     for m in ext.shape_models() {
-        if let Some(c) = m.example_config() {
-            let r = m.example_radius();
-            if let Err(e) = lensbench_core::usershape::check_shape(m.as_ref(), &c, r) {
-                out.push(format!("shape model {}: {e}", m.name()));
-            }
+        let Some(c) = m.example_config() else {
+            out.push(no_example("shape", m.name()));
+            continue;
+        };
+        let r = m.example_radius();
+        if let Err(e) = lensbench_core::usershape::check_shape(m.as_ref(), &c, r) {
+            out.push(format!("shape model {}: {e}", m.name()));
         }
     }
     for m in ext.source_models() {
-        if let Some(c) = m.example_config() {
-            if let Err(e) = lensbench_core::usersource::check_source(m.as_ref(), &c) {
-                out.push(format!("source model {}: {e}", m.name()));
-            }
+        let Some(c) = m.example_config() else {
+            out.push(no_example("source", m.name()));
+            continue;
+        };
+        if let Err(e) = lensbench_core::usersource::check_source(m.as_ref(), &c) {
+            out.push(format!("source model {}: {e}", m.name()));
         }
     }
     for (cat, ms) in ext.material_catalogs() {
@@ -181,6 +188,13 @@ pub fn check(ext: &Extensions) -> Vec<String> {
         }
     }
     out
+}
+
+/// 試しの設定が無いモデルの説明（黙って飛ばすと、確かめたように見える）
+fn no_example(kind: &str, name: &str) -> String {
+    format!(
+        "{kind} model {name} was not checked: a parameter has no default (return a config from example_config)"
+    )
 }
 
 /// CLI の入口（feature `cli`）

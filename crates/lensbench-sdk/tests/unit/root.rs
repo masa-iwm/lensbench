@@ -4,6 +4,8 @@ use lensbench_engine::Extensions;
 
 use lensbench_sdk::*;
 
+use std::sync::Arc;
+
 /// 同梱の利用者定義の面（反転の約束を守る）は検査を通る。組み込みと同じ名前の検出器は表を作れずに挙がる
 #[test]
 fn check_passes_a_good_model_and_reports_errors() {
@@ -28,6 +30,30 @@ fn check_passes_a_good_model_and_reports_errors() {
         "{c:?}"
     );
     assert!(e.ext().is_err());
+}
+
+/// 既定値の無いパラメータがあって試しの設定を作れないモデルは、確かめていないと挙げる
+#[test]
+fn check_reports_a_model_without_an_example() {
+    use lensbench_core::plugin::{Config, ParamSpec, ParamType};
+    use lensbench_core::usersource::{SourceInstance, SourceModel};
+    struct NoDefault;
+    impl SourceModel for NoDefault {
+        fn name(&self) -> &str {
+            "sdk-test-source"
+        }
+        fn params(&self) -> Vec<ParamSpec> {
+            vec![ParamSpec::new("w", ParamType::Num, None, "mm", "Waist")]
+        }
+        fn prepare(&self, _: &Config) -> lensbench_core::Result<Arc<dyn SourceInstance>> {
+            unreachable!("not prepared without a config")
+        }
+    }
+    let c = check(&Extensions::named("t").source_model(Arc::new(NoDefault)));
+    assert!(
+        c.len() == 1 && c[0].contains("source model sdk-test-source was not checked"),
+        "{c:?}"
+    );
 }
 
 /// GUI の見せ方の無い検出器を挙げ、足せば挙げない

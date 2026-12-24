@@ -13,7 +13,7 @@ use lensbench_project::{Env, Project};
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList};
 
-use crate::{err, PySystem, VarArg};
+use crate::{err, interruptible, PySystem, VarArg};
 
 /// 名前の決まった値（"spot" など）を読む
 pub(crate) fn pick<T: std::str::FromStr<Err = String>>(what: &str, v: &str) -> PyResult<T> {
@@ -29,7 +29,7 @@ pub(crate) fn pick<T: std::str::FromStr<Err = String>>(what: &str, v: &str) -> P
 /// None for points in between), target, value (paraxial quantity), x, merit (merit of the image only), stop ("failed" if not solved; the point keeps its start values), error (why), iterations), systems (solved system
 /// per state), warnings
 #[pyfunction]
-#[pyo3(signature = (systems, vars, efl=None, pmag=None, steps=0, merit="spot", reference="centroid", rings=3, iters=50, tol=1e-8, threads=None, method="lagrange", qr=false, gtol=0.0, active_set=false, stopped_as_vignetted=false))]
+#[pyo3(signature = (systems, vars, *, efl=None, pmag=None, steps=0, merit="spot", reference="centroid", rings=3, iters=50, tol=1e-8, threads=None, method="lagrange", qr=false, gtol=0.0, active_set=false, stopped_as_vignetted=false))]
 #[allow(clippy::too_many_arguments)]
 fn zoom<'py>(
     py: Python<'py>,
@@ -77,9 +77,8 @@ fn zoom<'py>(
     let names: Vec<String> = (1..=cs.len()).map(|k| k.to_string()).collect();
     let sp = zp.spec(&cs, &names).map_err(err)?;
     let q = sp.q;
-    let r = py
-        .detach(|| with_threads(threads, || zoom_core::solve(&cs, &sp)))
-        .map_err(err)?;
+    let r =
+        interruptible(py, || with_threads(threads, || zoom_core::solve(&cs, &sp)))?.map_err(err)?;
     let d = PyDict::new(py);
     d.set_item("quantity", q.name())?;
     let names: Vec<String> = sp.moving.iter().map(|&p| cs[0].param_name(p)).collect();
@@ -144,44 +143,45 @@ fn swap_search<'py>(
     let st = json_text(spec, "spec")?;
     let glass_dirs = glass_dirs.unwrap_or_default();
     let lens_catalogs = lens_catalogs.unwrap_or_default();
-    let out = py
-        .detach(|| -> Result<serde_json::Value, String> {
-            let txt = std::fs::read_to_string(&project)
-                .map_err(lensbench_core::Error::io_at(project.display()))?;
-            let p = Project::from_json(&txt)?;
-            let spec = SwapSpec::from_json(&st)?;
-            spec.check_stops()?;
-            let cat = lensbench_project::load_lens_catalog(&lens_catalogs)?;
-            let base = project
-                .parent()
-                .map(|p| p.to_path_buf())
-                .unwrap_or_default();
-            // 候補の要約も threads の指定で作る（Env は Sync でないので中で作る）
-            let s = with_threads(threads, || {
-                let env = Env {
-                    step_files: None,
-                    base,
-                    glass_dirs: glass_dirs.clone(),
-                    catalog: None,
-                };
-                SwapSearch::new(&p, &env, &cat, spec)
-            })?;
-            let mut r = s.run_to(out.as_deref(), resume, threads)?;
-            if let Some(path) = &write {
-                let best = r
-                    .first()
-                    .filter(|x| x.fit.is_some())
-                    .ok_or("swap_search write: no set was evaluated")?;
-                let (proj, _) = s.fitted_project(best)?;
-                std::fs::write(path, proj.to_json())
-                    .map_err(lensbench_core::Error::io_at(path.display()))?;
-            }
-            if top > 0 {
-                r.truncate(top);
-            }
-            serde_json::to_value(&r).map_err(|e| e.to_string())
-        })
-        .map_err(err)?;
+    let out = interruptible(py, || -> Result<serde_json::Value, String> {
+        let txt = std::fs::read_to_string(&project)
+            .map_err(lensbench_core::Error::io_at(project.display()))?;
+        let p = Project::from_json(&txt)?;
+        let spec = SwapSpec::from_json(&st)?;
+        spec.check_stops()?;
+        let cat = lensbench_project::load_lens_catalog(&lens_catalogs)?;
+        let base = project
+            .parent()
+            .map(|p| p.to_path_buf())
+            .unwrap_or_default();
+        // 候補の要約も threads の指定で作る（Env は Sync でないので中で作る）
+        let s = with_threads(threads, || {
+            let env = Env {
+                step_files: None,
+                base,
+                glass_dirs: glass_dirs.clone(),
+                catalog: None,
+            };
+            SwapSearch::new(&p, &env, &cat, spec)
+        })?;
+        let mut r = s.run_to(out.as_deref(), resume, threads)?;
+        // 止められた探索の途中の組は書かない
+        lensbench_core::par::check_cancel().map_err(|e| e.to_string())?;
+        if let Some(path) = &write {
+            let best = r
+                .first()
+                .filter(|x| x.fit.is_some())
+                .ok_or("swap_search write: no set was evaluated")?;
+            let (proj, _) = s.fitted_project(best)?;
+            std::fs::write(path, proj.to_json())
+                .map_err(lensbench_core::Error::io_at(path.display()))?;
+        }
+        if top > 0 {
+            r.truncate(top);
+        }
+        serde_json::to_value(&r).map_err(|e| e.to_string())
+    })?
+    .map_err(err)?;
     crate::pyjson::to_py(py, &out)
 }
 

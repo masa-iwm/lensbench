@@ -30,9 +30,9 @@ OUT = HERE / "lensbench.pyi"
 OVERRIDES: dict[str, dict[str, str]] = {
     "catalog_search": {"return": "list[dict[str, Any]]"},
     "camera_sensor": {"return": "dict[str, Any]"},
-    "System.trace": {"record": "bool | Sequence[int | str]", "pol": "bool | int | None", "dz": "float | ArrayLike | None"},
-    "System.trace_rays": {"record": "bool | Sequence[int | str]", "pol": "bool | int | None", "dz": "float | ArrayLike | None"},
-    "trace_many": {"systems": "Sequence[System]", "record": "bool | Sequence[int | str]", "pol": "bool | int | None", "dz": "float | ArrayLike | None"},
+    "System.trace": {"record": "bool | Sequence[int | str]", "pol": "bool | int | None"},
+    "System.trace_rays": {"record": "bool | Sequence[int | str]", "pol": "bool | int | None"},
+    "trace_many": {"systems": "Sequence[System]", "record": "bool | Sequence[int | str]", "pol": "bool | int | None"},
     "System.set_params": {"changes": "Mapping[str, float] | Sequence[tuple[str, float]]"},
     "System.with_params": {"changes": "Mapping[str, float] | Sequence[tuple[str, float]]"},
     "System.insert_surface": {"kw": "Any"},
@@ -43,7 +43,7 @@ OVERRIDES: dict[str, dict[str, str]] = {
     "coating_catalogs": {"return": "dict[str, list[str]]"},
     "source_models": {"return": "dict[str, str]"},
     "plot_figure": {"figure": "Mapping[str, Any]", "view": "int | None", "log": "bool", "tr": "Callable[[str], str] | None"},
-    "run_batch": {"func": "Callable[..., Any]", "progress": "Callable[[int, int], Any] | None"},
+    "run_batch": {"func": "Callable[..., Any]", "progress": "bool | Callable[[dict[str, Any]], Any] | None"},
     "System.run": {"return": "dict[str, Any]"},
     "System.analyze": {"name": "str", "kw": "Any", "return": "dict[str, Any]"},
     "System.analyze_file": {"path": "StrPath", "name": "str", "kw": "Any", "return": "dict[str, Any]"},
@@ -239,7 +239,7 @@ def rust_fns(srcs: list[Path]) -> tuple[dict[str, dict], dict[str, str]]:
     return fns, classes
 
 
-ARGISH = {"FieldArg": "Field", "SurfArg": "Surf", "ObjArg": "ObjectPoint", "VarArg": "str | tuple[str, float, float]"}
+ARGISH = {"FieldArg": "Field", "SurfArg": "Surf", "ObjArg": "ObjectPoint", "VarArg": "str | tuple[str, float | None, float | None]"}
 
 
 def conv(ty: str, classes: dict[str, str], ret: bool) -> str:
@@ -447,8 +447,8 @@ def render(lb, srcs: list[Path]) -> str:
         "Field = int | tuple[float, float]",
         "#: Surface: a number (OpticStudio's surface number) or a name (comment)",
         "Surf = int | str",
-        "#: Object point: (x, y) [mm] on the object surface, angles (θx, θy) [deg] at infinity",
-        "ObjectPoint = tuple[float, float] | Sequence[float]",
+        "#: Object: a point (x, y) [mm] on the surface of a finite object, a direction (l, m, n) for an object at infinity",
+        "ObjectPoint = tuple[float, ...]",
         "",
         "__version__: str",
         "#: Build identity: version, commit, dirty (uncommitted changes), profile, target, target_cpu, rustc, private",

@@ -141,9 +141,10 @@ pub(crate) fn run<'py>(
         flip_image: flip_of("flip_image", &a.flip_image)?,
     };
     let fh = o.field_height;
-    let r = py
-        .detach(|| with_threads(a.threads, || core::image_sim(s, &src, &o)))
-        .map_err(err)?;
+    let r = crate::interruptible(py, || {
+        with_threads(a.threads, || core::image_sim(s, &src, &o))
+    })?
+    .map_err(err)?;
     let im = r.image;
     let d = PyDict::new(py);
     let (w1, h1) = (im.width, im.height);

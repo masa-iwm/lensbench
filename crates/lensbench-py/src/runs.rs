@@ -17,7 +17,7 @@ use pyo3::exceptions::PyKeyboardInterrupt;
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList, PyTuple};
 
-use crate::{err, PySystem};
+use crate::{cancel_token, err, interruptible_with, PySystem};
 
 /// A distribution: ("normal", σ[, mean]), ("uniform", lo, hi), ("trunc", σ, cut[, mean]), ("fixed", value); a number alone is the σ of a normal distribution
 fn dist_of(v: &Bound<'_, PyAny>) -> PyResult<Dist> {
@@ -324,7 +324,7 @@ fn run_batch<'py>(
     let mem: Mutex<Vec<(usize, String)>> = Mutex::new(Vec::new());
     let keep_mem = out.is_none();
     let first_err: Arc<Mutex<Option<PyErr>>> = Arc::default();
-    let cancel = lensbench_core::par::CancelToken::new();
+    let cancel = cancel_token();
     let report: Option<lensbench_core::par::ProgressFn> = (show || cb_py.is_some()).then(|| {
         let last = Mutex::new(Instant::now() - std::time::Duration::from_secs(10));
         let (first_err, cancel) = (first_err.clone(), cancel.clone());
@@ -375,7 +375,6 @@ fn run_batch<'py>(
             .changes(i, &pb.base)
             .and_then(|c| pb.base.with_params(&c));
         if let Some(t) = &native {
-            Python::attach(|py| py.check_signals()).map_err(fail)?;
             let sys = sys.map_err(|e| fail(err(e)))?;
             let t = t.run_json(&sys, s).map_err(|e| fail(err(e)))?;
             if keep_mem {
@@ -384,7 +383,6 @@ fn run_batch<'py>(
             return Ok(t);
         }
         Python::attach(|py| -> lensbench_core::Result<String> {
-            py.check_signals().map_err(fail)?;
             let sys = match sys {
                 Ok(s) => s,
                 Err(e) => return Err(fail(err(e))),
@@ -407,11 +405,10 @@ fn run_batch<'py>(
         resume,
         ..Default::default()
     };
-    let res = py.detach(|| {
-        lensbench_core::par::with_cancel(Some(&cancel), || {
-            lensbench_core::par::with_progress(report, || lensbench_runs::run(n, seed, &opts, task))
-        })
-    });
+    // Ctrl-C を受けるのは主スレッドだけなので、組は別のスレッドで回し、ここで待つ
+    let res = interruptible_with(py, &cancel, || {
+        lensbench_core::par::with_progress(report, || lensbench_runs::run(n, seed, &opts, task))
+    })?;
     if let Some(e) = first_err.lock_ok().take() {
         return Err(e);
     }

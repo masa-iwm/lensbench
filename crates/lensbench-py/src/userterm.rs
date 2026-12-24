@@ -84,7 +84,6 @@ impl UserTerm for PyUserTerm {
     }
     fn eval(&self, systems: &[&System]) -> lensbench_core::Result<Vec<Vec<f64>>> {
         Python::attach(|py| {
-            py.check_signals()?;
             let l = self.py_systems(py, systems)?;
             let r = self.f.call1(py, (l,))?;
             to_rows(r.bind(py), systems.len(), Some(self.rows))
@@ -97,7 +96,6 @@ impl UserTerm for PyUserTerm {
         };
         let names: Vec<String> = params.iter().map(|p| s.param_name(*p)).collect();
         Python::attach(|py| {
-            py.check_signals()?;
             let ps = PySystem::new(s.clone(), Default::default());
             let r = jac.call1(py, (ps, names))?;
             // (残差, 変数) を「系」の代わりに残差を行にして読む

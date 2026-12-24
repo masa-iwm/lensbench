@@ -63,7 +63,7 @@ fn interferogram<'py>(
 /// Returned dict: x and y (pixel centers [mm]), intensity, i_sample and i_reference ((npx, npx), rows = y), opd [waves] and
 /// visibility (only pixels both reach, NaN elsewhere), ok_sample and ok_reference, wavelength [µm], fold (fraction folded back)
 #[pyfunction]
-#[pyo3(signature = (sample, reference, field=FieldArg::Index(1), wave=None, pupil=65, npx=256, center=None, width=None,
+#[pyo3(signature = (sample, reference, *, field=FieldArg::Index(1), wave=None, pupil=65, npx=256, center=None, width=None,
     sample_power=1.0, reference_power=1.0, delay=0.0, polarized=false, sample_input="x", reference_input="x",
     threads=None))]
 #[allow(clippy::too_many_arguments)]

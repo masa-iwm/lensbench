@@ -126,9 +126,10 @@ pub(crate) fn result_dict<'py>(
     let r = &run.result;
     let pair = |t: &optim::TermValue| (t.value(), t.kind_name());
     let tv = |q: &optim::Problem, x: &[f64]| -> PyResult<(Vec<f64>, Vec<&str>)> {
-        let v = py
-            .detach(|| lensbench_core::with_threads(threads, || q.term_values(x)))
-            .map_err(err);
+        let v = crate::interruptible(py, || {
+            lensbench_core::with_threads(threads, || q.term_values(x))
+        })?
+        .map_err(err);
         userterm::raise_user_errors(users)?;
         Ok(v?[n_default..].iter().map(pair).unzip())
     };

@@ -473,6 +473,11 @@ impl SurfaceModel for IdealMapping {
         ]
     }
 
+    /// f と表の列には既定値が無い
+    fn example_config(&self) -> Option<Config> {
+        Some(Config::from([("f".to_string(), Value::Num(50.0))]))
+    }
+
     /// 回転対称で、光の向き（k の z の符号）によらない曲げ方なので、どちらに裏返しても同じ設定
     fn flip(&self, config: &Config, _how: Flip) -> Result<Option<Config>> {
         Ok(Some(config.clone()))

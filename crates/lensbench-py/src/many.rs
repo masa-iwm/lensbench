@@ -9,7 +9,7 @@ use super::*;
 /// Parallel over both systems and rays, so all cores are used even with few rays per system.
 /// threads is the total number of threads (1 for sequential)
 #[pyfunction]
-#[pyo3(signature = (systems, field, px, py, waves=None, last=None, record=RecArg::Flag(false), pol=None, pol_phase=false, globals=false, object=None, grad=None, threads=None, pupil="normalized", dz=None, land=false))]
+#[pyo3(signature = (systems, field, px, py, waves=None, *, last=None, record=RecArg::Flag(false), pol=None, pol_phase=false, globals=false, object=None, grad=None, threads=None, pupil="normalized", dz=None, land=false))]
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn trace_many<'py>(
     gil: Python<'py>,

@@ -207,3 +207,49 @@ def test_builtin_errors_are_translated_in_japanese():
     ).stdout
     assert "IndexError 視野 99 は" in out, out
     assert "ValueError 分布" in out and "nosuch" in out, out
+
+
+def test_argument_types_match_the_implementation(tmp_path):
+    """実行時に受け取る引数の形が型検査も通り、受け取らない形は型検査でも誤りになる（型の表の手で書いた所）"""
+    pytest.importorskip("mypy")
+    s = lb.System.load(str(ROOT / "tests" / "refs" / "A0" / "system.zmx"), glass_dirs=[str(ROOT / "tests" / "glass")])
+    got = []
+    plan = lb.Grid(s, {"8.t": [1.0, 1.1]})
+    lb.run_batch(lambda i, q, seed: i, plan, threads=1, progress=got.append)
+    lb.run_batch(lambda i, q, seed: i, plan, threads=1, progress=False)
+    assert got and all(set(d) == {"done", "total", "ran", "elapsed", "eta"} for d in got)
+    s.optimize([("8.t", None, 200.0)], iters=1)
+    s.trace(None, [0.0], [0.0], object=(0.0, 0.0, 1.0))
+    with pytest.raises(TypeError):
+        s.trace(1, [0.0], [0.0], dz=[0.0, 0.1])
+    with pytest.raises(TypeError):
+        s.trace(None, [0.0], [0.0], object=[0.0, 0.0, 1.0])
+    # 引数の多いメソッドの設定は名前でだけ渡せる
+    with pytest.raises(TypeError):
+        s.optimize(["8.t"], "spot")
+    head = (
+        "from typing import Any\n"
+        "import lensbench as lb\n"
+        "def cb(d: dict[str, Any]) -> None: ...\n"
+        "def cb2(done: int, total: int) -> None: ...\n"
+        "def f(s: lb.System, plan: lb.Grid) -> None:\n"
+    )
+    good = (
+        "    lb.run_batch(lambda i, q, seed: i, plan, progress=cb)\n"
+        "    lb.run_batch(lambda i, q, seed: i, plan, progress=False)\n"
+        "    s.optimize([('8.t', None, 200.0)])\n"
+        "    s.trace(None, [0.0], [0.0], object=(0.0, 0.0, 1.0))\n"
+        "    s.trace(None, [0.0], [0.0], object=(0.0, 1.0), dz=0.1)\n"
+    )
+    bad = (
+        "    lb.run_batch(lambda i, q, seed: i, plan, progress=cb2)\n"
+        "    s.trace(1, [0.0], [0.0], dz=[0.0, 0.1])\n"
+        "    s.trace(None, [0.0], [0.0], object=[0.0, 0.0, 1.0])\n"
+        "    s.optimize(['8.t'], 'spot')\n"
+    )
+    for name, body, n in (("good", good, 0), ("bad", bad, 4)):
+        p = tmp_path / f"use_{name}.py"
+        p.write_text(head + body, encoding="utf-8")
+        r = subprocess.run([sys.executable, "-m", "mypy", "--strict", str(p)], capture_output=True, text=True, encoding="utf-8", errors="replace")
+        lines = {x.split(":")[1] for x in r.stdout.splitlines() if ": error:" in x}
+        assert len(lines) == n, r.stdout + r.stderr

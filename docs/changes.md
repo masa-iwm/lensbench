@@ -5,6 +5,11 @@
 
 ## 次の版（v0.27.0 の後）
 
+- Python の引数の多いメソッドの設定は、名前でだけ渡せる。`optimize(vars, *, merit=…)`・`image_sim(image, *, …)`・`zoom(systems, vars, *, …)`・
+  `interference_detector(sample, reference, *, …)`・`trace(field, px, py, waves, *, …)`・`trace_rays(start, direction, waves, *, …)`・
+  `trace_many(systems, field, px, py, waves, *, …)`。`optimize(v, "spot")` のように並び順で渡していたら `optimize(v, merit="spot")` と書く
+- Python の `run_batch` の関数は、`threads=1` でも主スレッドの外で呼ばれる（待つ側が Ctrl-C を受けるため）。主スレッドでしか使えない物
+  （`signal.signal` など）は関数の外で用意する。拡張の検査 `lensbench_sdk::check` は、試しの設定を作れないモデルも挙げる（`example_config` を書く）
 - 傾けた（`tilt`）レンズ・群のすぐ後ろの面の厚みのパラメータ（`a9.t`・`7.t`）は、後ろの間隔だけの値になった（空気のブロックに書いた値と同じ）。
   前は、元の光軸へ戻る座標ブレークの分（1 mm に満たない端数）も入っていた。前の版で読んだ値を範囲や目標に書いていたら、空気の値に直す。
   面の表の `t` は前と同じ和のまま。傾けた群の最後の空気の名前（`g1.t`）も、この面の厚みを指す（前は動かしても正しくない面を指していた）

@@ -16,10 +16,11 @@ mod errors;
 pub mod ext;
 mod imagesim;
 mod interference;
+mod interrupt;
 mod many;
 mod names;
 mod surfs;
-use crate::errors::{index_err, runtime_err, type_err, value_err};
+use crate::errors::{index_err, type_err, value_err};
 use names::warn_all;
 mod analyses;
 mod beams;
@@ -94,48 +95,8 @@ pub(crate) fn set_coatings(
     .map_err(err)
 }
 
-/// Run a long calculation in another thread and watch for Ctrl-C (signals) in the calling thread (Python's main thread).
-/// When a signal comes, set stop, wait for the calculation to end and return an exception such as KeyboardInterrupt.
-/// The calculation runs under a cancel token (lensbench_core::par::with_cancel) and stops at the next check (each iteration or trial)
-pub fn interruptible<R: Send>(py: Python<'_>, f: impl FnOnce() -> R + Send) -> PyResult<R> {
-    let stop = lensbench_core::par::CancelToken::new();
-    std::thread::scope(|sc| {
-        let (tx, rx) = std::sync::mpsc::channel();
-        let t = stop.clone();
-        sc.spawn(move || {
-            // 受け手が先に去っていても（例外で返った後）送りの失敗は気にしない
-            let _ = tx.send(std::panic::catch_unwind(std::panic::AssertUnwindSafe(
-                || lensbench_core::par::with_cancel(Some(&t), f),
-            )));
-        });
-        let tick = std::time::Duration::from_millis(100);
-        // Receiver は Sync でないので、GIL を外す間は持ち出して返してもらう
-        let mut rx = Some(rx);
-        loop {
-            let (got, r) = py.detach(|| {
-                let r = rx.take().unwrap();
-                (r.recv_timeout(tick), r)
-            });
-            rx = Some(r);
-            match got {
-                Ok(r) => return r.map_err(|_| runtime_err("the computing thread panicked")),
-                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
-                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
-                    return Err(runtime_err("the computing thread ended"))
-                }
-            }
-            if let Err(e) = py.check_signals() {
-                stop.cancel();
-                // 計算が stop を見て止まるのを待つ（scope の終わりで join する）
-                let r = rx.take().unwrap();
-                let _ = py.detach(move || r.recv());
-                return Err(e);
-            }
-        }
-    })
-}
-
 pub use errors::{err, ErrSrc};
+pub use interrupt::{cancel_token, interruptible, interruptible_with};
 
 /// An optical system (read from .zmx or a project file .json)
 #[pyclass(module = "lensbench", name = "System", frozen)]
@@ -1462,7 +1423,7 @@ impl PySystem {
     /// opl (optical path length), opl_os (OpticStudio's raw optical path length), lens_opd (phase of ideal lenses), err and vig (number of the surface where the ray stopped
     /// or was vignetted, 0 if it passed), ok (err and vig both 0). Also waves (numbers), last, hx and hy for a field,
     /// object for an object. With record, rec_surfaces and rec_x … rec_opl (rec_gx, rec_gy, rec_gz are global)
-    #[pyo3(signature = (field, px, py, waves=None, last=None, record=RecArg::Flag(false), pol=None, pol_phase=false, globals=false, object=None, grad=None, threads=None, pupil="normalized", dz=None, land=false, pol_grid=None))]
+    #[pyo3(signature = (field, px, py, waves=None, *, last=None, record=RecArg::Flag(false), pol=None, pol_phase=false, globals=false, object=None, grad=None, threads=None, pupil="normalized", dz=None, land=false, pol_grid=None))]
     #[allow(clippy::too_many_arguments)]
     fn trace<'py>(
         &self,
@@ -1522,7 +1483,7 @@ impl PySystem {
     /// - start, direction: (ray, 3) arrays. Directions are normalized (a zero vector is a stopped ray). The optical path length is from the start position
     /// - frame: "object" (default; local coordinates of the object surface for a finite object, the coordinates before the transform of surface 1 for an infinite object) or "global"
     /// - the other arguments are as in trace. objx and objy of grad are derivatives with the start positions moving with the object surface
-    #[pyo3(signature = (start, direction, waves=None, last=None, record=RecArg::Flag(false), pol=None, pol_phase=false, globals=false, frame="object", grad=None, threads=None, dz=None, land=false))]
+    #[pyo3(signature = (start, direction, waves=None, *, last=None, record=RecArg::Flag(false), pol=None, pol_phase=false, globals=false, frame="object", grad=None, threads=None, dz=None, land=false))]
     #[allow(clippy::too_many_arguments)]
     fn trace_rays<'py>(
         &self,
@@ -1692,7 +1653,7 @@ impl PySystem {
     /// target_vd, nd, vd, merit and configs (positions in the given configurations, from 1, only when not all); materials as (surface, name) of the first configuration; config_materials as (surface, names per configuration) where they differ;
     /// reset as (parameter, value) of the fixed dn/disp set to 0; tried; merit_before),
     /// best_asphere (with best_asphere: base_merit (spherical), surfaces, tries with surface, level, merit, added as (name, value) of the added variables and note, best first)
-    #[pyo3(signature = (vars, merit=Some("spot"), reference="centroid", rings=3, iters=50, jac="auto", threads=None, terms=None, qr=false, gtol=0.0, active_set=false, stopped_as_vignetted=false, starts=0, seed=1, keep=5, spread=0.5, hammer=None, glass=None, best_asphere=None))]
+    #[pyo3(signature = (vars, *, merit=Some("spot"), reference="centroid", rings=3, iters=50, jac="auto", threads=None, terms=None, qr=false, gtol=0.0, active_set=false, stopped_as_vignetted=false, starts=0, seed=1, keep=5, spread=0.5, hammer=None, glass=None, best_asphere=None))]
     #[allow(clippy::too_many_arguments)]
     fn optimize<'py>(
         &self,
@@ -1824,7 +1785,7 @@ impl PySystem {
         let (p, users, _) =
             opt_problem(py, &s, &vars, merit, reference, rings, jac, terms.as_ref())?;
         let x = p.x0().map_err(err)?;
-        let rj = py.detach(|| with_threads(threads, || p.jacobian(&x)));
+        let rj = interruptible(py, || with_threads(threads, || p.jacobian(&x)))?;
         userterm::raise_user_errors(&users)?;
         let (r, j) = rj.map_err(err)?;
         let (m, n) = (r.len(), x.len());
@@ -1863,7 +1824,7 @@ impl PySystem {
     /// wavelengths 1 to 3, shortest as B, if omitted). pixel is the detector pixel [lens units] (the on-axis image of one source pixel if omitted), size
     /// (width, height) the detector pixels. flip_source ("none", "top-bottom", "left-right" or "both") and rotate (counterclockwise, 0, 90, 180 or 270 degrees,
     /// after the flip) turn the source, flip_image the detector image. Returns image (same layout; 1 is the on-axis value of an unaberrated uniform source of 1), pixel, center, field_height and warnings
-    #[pyo3(signature = (image, field_height=None, psf_grid=(5, 5), aberrations="diffraction", pixel=None, size=None, relative_illumination=true, rgb_waves=None, wave=None, pupil=None, psf_points=64, map_grid=17, field=None, flip_source="none", rotate=0, flip_image="none", threads=None))]
+    #[pyo3(signature = (image, *, field_height=None, psf_grid=(5, 5), aberrations="diffraction", pixel=None, size=None, relative_illumination=true, rgb_waves=None, wave=None, pupil=None, psf_points=64, map_grid=17, field=None, flip_source="none", rotate=0, flip_image="none", threads=None))]
     #[allow(clippy::too_many_arguments)]
     fn image_sim<'py>(
         &self,

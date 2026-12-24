@@ -14,8 +14,8 @@ _StrPath = str | os.PathLike[str]
 _Field = int | tuple[float, float]
 #: Surface: a number (OpticStudio's surface number) or a name (comment)
 _Surf = int | str
-#: Object point: (x, y) [mm] on the object surface, angles (θx, θy) [deg] at infinity
-_ObjectPoint = tuple[float, float] | Sequence[float]
+#: Object: a point (x, y) [mm] on the surface of a finite object, a direction (l, m, n) for an object at infinity
+_ObjectPoint = tuple[float, ...]
 
 __version__: str
 #: Build identity: version, commit, dirty (uncommitted changes), profile, target, target_cpu, rustc, private
@@ -837,7 +837,7 @@ class System:
     def image(self) -> int:
         """Surface number of the image surface"""
 
-    def image_sim(self, image: Any, field_height: float | None = None, psf_grid: tuple[int, int] = ..., aberrations: str = "diffraction", pixel: float | None = None, size: tuple[int, int] | None = None, relative_illumination: bool = True, rgb_waves: tuple[int, int, int] | None = None, wave: int | None = None, pupil: int | None = None, psf_points: int = 64, map_grid: int = 17, field: int | None = None, flip_source: str = "none", rotate: int = 0, flip_image: str = "none", threads: int | None = None) -> dict[str, Any]:
+    def image_sim(self, image: Any, *, field_height: float | None = None, psf_grid: tuple[int, int] = ..., aberrations: str = "diffraction", pixel: float | None = None, size: tuple[int, int] | None = None, relative_illumination: bool = True, rgb_waves: tuple[int, int, int] | None = None, wave: int | None = None, pupil: int | None = None, psf_points: int = 64, map_grid: int = 17, field: int | None = None, flip_source: str = "none", rotate: int = 0, flip_image: str = "none", threads: int | None = None) -> dict[str, Any]:
         """Image simulation (as OpticStudio's Image Simulation): places image ((height, width) gray or (height, width, 3) RGB, row 0 at the top = field +y)
         in the object field, field_height (full height in field units; √2 × the largest field if omitted) high and centered on the axis (or on field, a field number from 1;
         the detector is then centered on its chief ray image), and images it onto
@@ -1018,7 +1018,7 @@ class System:
     @mech_clip.setter
     def mech_clip(self, value: bool) -> None: ...
 
-    def merit_jacobian(self, vars: Sequence[str | tuple[str, float, float]], merit: str | None = ..., reference: str = "centroid", rings: int = 3, jac: str = "auto", threads: int | None = None, terms: Any = None) -> tuple[Any, Any]:
+    def merit_jacobian(self, vars: Sequence[str | tuple[str, float | None, float | None]], merit: str | None = ..., reference: str = "centroid", rings: int = 3, jac: str = "auto", threads: int | None = None, terms: Any = None) -> tuple[Any, Any]:
         """Return the residuals r of the optimization merit and the Jacobian J ([residual][variable]) at the current variable values (for running the iterations yourself.
         Arguments as in optimize; terms work too). The merit is the square root of Σ r² / Σ weights. Residuals are in term order
         (terms of the default merit, then terms in order), each multiplied by the square root of its weight
@@ -1171,7 +1171,7 @@ class System:
         description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
         """
 
-    def optimize(self, vars: Sequence[str | tuple[str, float, float]], merit: str | None = ..., reference: str = "centroid", rings: int = 3, iters: int = 50, jac: str = "auto", threads: int | None = None, terms: Any = None, qr: bool = False, gtol: float = 0.0, active_set: bool = False, stopped_as_vignetted: bool = False, starts: int = 0, seed: int = 1, keep: int = 5, spread: float = 0.5, hammer: Any = None, glass: Any = None, best_asphere: Any = None) -> _OptimizeResult:
+    def optimize(self, vars: Sequence[str | tuple[str, float | None, float | None]], *, merit: str | None = ..., reference: str = "centroid", rings: int = 3, iters: int = 50, jac: str = "auto", threads: int | None = None, terms: Any = None, qr: bool = False, gtol: float = 0.0, active_set: bool = False, stopped_as_vignetted: bool = False, starts: int = 0, seed: int = 1, keep: int = 5, spread: float = 0.5, hammer: Any = None, glass: Any = None, best_asphere: Any = None) -> _OptimizeResult:
         """Return the system optimized by damped least squares (DLS) (the original system is not changed). vars is a list of variables, each "7.t" or
         ("7.t", lower, upper) (None for no bound on that side). The default merit function merit is "spot" (RMS spot) or "wavefront" (RMS wavefront),
         over all fields (field weights) and wavelengths. None for only the terms. jac is "auto" (analytic for terms with 2 or more analytic columns, central differences for the others),
@@ -1810,7 +1810,7 @@ class System:
         errors (with samples true, also deltas and eval per trial)
         """
 
-    def trace(self, field: _Field | None, px: ArrayLike, py: ArrayLike, waves: Sequence[int] | None = None, last: _Surf | None = None, record: bool | Sequence[int | str] = ..., pol: bool | int | None = None, pol_phase: bool = False, globals: bool = False, object: _ObjectPoint | None = None, grad: Sequence[str] | None = None, threads: int | None = None, pupil: str = "normalized", dz: float | ArrayLike | None = None, land: bool = False, pol_grid: Any = None) -> _TraceResult:
+    def trace(self, field: _Field | None, px: ArrayLike, py: ArrayLike, waves: Sequence[int] | None = None, *, last: _Surf | None = None, record: bool | Sequence[int | str] = ..., pol: bool | int | None = None, pol_phase: bool = False, globals: bool = False, object: _ObjectPoint | None = None, grad: Sequence[str] | None = None, threads: int | None = None, pupil: str = "normalized", dz: float | None = None, land: bool = False, pol_grid: Any = None) -> _TraceResult:
         """Trace rays and return a dict of numpy arrays.
 
         - field: a field number (from 1) or a normalized field (hx, hy). None when object is given
@@ -1853,7 +1853,7 @@ class System:
         object for an object. With record, rec_surfaces and rec_x … rec_opl (rec_gx, rec_gy, rec_gz are global)
         """
 
-    def trace_rays(self, start: ArrayLike, direction: ArrayLike, waves: Sequence[int] | None = None, last: _Surf | None = None, record: bool | Sequence[int | str] = ..., pol: bool | int | None = None, pol_phase: bool = False, globals: bool = False, frame: str = "object", grad: Sequence[str] | None = None, threads: int | None = None, dz: float | ArrayLike | None = None, land: bool = False) -> _TraceResult:
+    def trace_rays(self, start: ArrayLike, direction: ArrayLike, waves: Sequence[int] | None = None, *, last: _Surf | None = None, record: bool | Sequence[int | str] = ..., pol: bool | int | None = None, pol_phase: bool = False, globals: bool = False, frame: str = "object", grad: Sequence[str] | None = None, threads: int | None = None, dz: float | None = None, land: bool = False) -> _TraceResult:
         """Trace from start positions and directions given directly. The returned dict is the same as [`trace`] (without hx, hy and object).
 
         - start, direction: (ray, 3) arrays. Directions are normalized (a zero vector is a stopped ray). The optical path length is from the start position
@@ -2042,7 +2042,7 @@ def defaults(name: str) -> Any:
     """
 
 
-def interference_detector(sample: System, reference: System, field: _Field = ..., wave: int | None = None, pupil: int = 65, npx: int = 256, center: tuple[float, float] | None = None, width: float | None = None, sample_power: float = 1.0, reference_power: float = 1.0, delay: float = 0.0, polarized: bool = False, sample_input: str = "x", reference_input: str = "x", threads: int | None = None) -> _InterferenceDetector:
+def interference_detector(sample: System, reference: System, *, field: _Field = ..., wave: int | None = None, pupil: int = 65, npx: int = 256, center: tuple[float, float] | None = None, width: float | None = None, sample_power: float = 1.0, reference_power: float = 1.0, delay: float = 0.0, polarized: bool = False, sample_input: str = "x", reference_input: str = "x", threads: int | None = None) -> _InterferenceDetector:
     """Interferogram on the image surface: interpolates the ray grids (pupil², uniformly illuminated) of the two paths, sample and reference, onto the
     pixels of the image surface (npx², center center = (x, y), side width [mm]; the range both reach if omitted) and adds the fields.
     With polarized, superposes the fields of polarization traces (input polarizations sample_input and reference_input; coatings from the sample system).
@@ -2136,7 +2136,7 @@ def register_surface(name: str, func: Any, params: Any = None) -> None:
     """
 
 
-def run_batch(func: Callable[..., Any], plan: Any, n: int | None = None, out: _StrPath | None = None, threads: int | None = None, resume: bool = True, progress: Callable[[int, int], Any] | None = None, header: Any = None) -> list[Any]:
+def run_batch(func: Callable[..., Any], plan: Any, n: int | None = None, out: _StrPath | None = None, threads: int | None = None, resume: bool = True, progress: bool | Callable[[dict[str, Any]], Any] | None = None, header: Any = None) -> list[Any]:
     """Batch run: calls func(i, system, seed) for each set of plan. Passing an extension's Rust simulation (`crate::ext::NativeTask`) as func
     runs it on the set's system in Rust (without the GIL).
 
@@ -2191,7 +2191,7 @@ def swap_search(project: _StrPath, spec: Any, glass_dirs: Sequence[_StrPath] | N
     """
 
 
-def trace_many(systems: Sequence[System], field: _Field | None, px: ArrayLike, py: ArrayLike, waves: Sequence[int] | None = None, last: _Surf | None = None, record: bool | Sequence[int | str] = ..., pol: bool | int | None = None, pol_phase: bool = False, globals: bool = False, object: _ObjectPoint | None = None, grad: Sequence[str] | None = None, threads: int | None = None, pupil: str = "normalized", dz: float | ArrayLike | None = None, land: bool = False) -> list[_TraceResult]:
+def trace_many(systems: Sequence[System], field: _Field | None, px: ArrayLike, py: ArrayLike, waves: Sequence[int] | None = None, *, last: _Surf | None = None, record: bool | Sequence[int | str] = ..., pol: bool | int | None = None, pol_phase: bool = False, globals: bool = False, object: _ObjectPoint | None = None, grad: Sequence[str] | None = None, threads: int | None = None, pupil: str = "normalized", dz: float | None = None, land: bool = False) -> list[_TraceResult]:
     """Trace many systems together in one call. Returns a list of dicts, one per system,
     each bit for bit the same as `systems[i].trace(field, px, py, ...)` (for any number of threads).
 
@@ -2234,7 +2234,7 @@ def verify_compare(actual: Mapping[str, Any], expected: Mapping[str, Any], check
     """
 
 
-def zoom(systems: Sequence[System], vars: Sequence[str | tuple[str, float, float]], efl: Sequence[float | None] | None = None, pmag: Sequence[float | None] | None = None, steps: int = 0, merit: str = "spot", reference: str = "centroid", rings: int = 3, iters: int = 50, tol: float = 1e-8, threads: int | None = None, method: str = "lagrange", qr: bool = False, gtol: float = 0.0, active_set: bool = False, stopped_as_vignetted: bool = False) -> _Zoom:
+def zoom(systems: Sequence[System], vars: Sequence[str | tuple[str, float | None, float | None]], *, efl: Sequence[float | None] | None = None, pmag: Sequence[float | None] | None = None, steps: int = 0, merit: str = "spot", reference: str = "centroid", rings: int = 3, iters: int = 50, tol: float = 1e-8, threads: int | None = None, method: str = "lagrange", qr: bool = False, gtol: float = 0.0, active_set: bool = False, stopped_as_vignetted: bool = False) -> _Zoom:
     """Zoom trajectory: solves vars ("G2.shift" or ("G2.shift", lower, upper)) for each state (systems: a system per zoom position, all of the same form).
     The merit is the RMS of the image (merit: "spot", "wavefront"; all fields, polychromatic) and
     the target of efl or pmag (a list of values per state; None for no target). steps is the number of points between neighboring states (continuation).

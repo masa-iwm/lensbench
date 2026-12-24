@@ -94,17 +94,16 @@ pub(crate) fn run<'py>(
         Some(d) => pyjson::from_py(d.as_any())?,
         None => Value::Null,
     };
-    let v = py
-        .detach(|| {
-            lensbench_core::with_threads(threads, || {
-                let cx = lensbench_analysis::Cx::new(s);
-                if figure {
-                    lensbench_analysis::run_with_figure(a.as_ref(), &cx, &p)
-                } else {
-                    a.run_json(&cx, &p)
-                }
-            })
+    let v = crate::interruptible(py, || {
+        lensbench_core::with_threads(threads, || {
+            let cx = lensbench_analysis::Cx::new(s);
+            if figure {
+                lensbench_analysis::run_with_figure(a.as_ref(), &cx, &p)
+            } else {
+                a.run_json(&cx, &p)
+            }
         })
-        .map_err(crate::errors::err)?;
+    })?
+    .map_err(crate::errors::err)?;
     pyjson::result(py, &v, raw)
 }
