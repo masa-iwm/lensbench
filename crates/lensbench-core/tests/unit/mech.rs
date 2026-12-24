@@ -111,3 +111,68 @@ fn clip_point_from_outside_is_on_the_outline() {
     assert_eq!((c.part, c.surface, c.index), (0, 2, 1));
     assert!((c.point[1] - 8.0).abs() < 1e-9, "{c:?}");
 }
+
+/// 閉じた壁（穴の無い z の範囲）: 軸の上の光線も切り、面に触れるだけ・外形の外なら切らない。長さのある穴の端に触れるだけでも
+/// 切らず、長さ 0 の穴（薄い開口）は切る
+#[test]
+fn closed_walls_and_touching_ends() {
+    let p: MechPart = serde_json::from_str(
+        r#"{"name": "T", "surface": 1, "bores": [{"z0": 4, "z1": 10, "radius": 5}], "length": 12, "outer_radius": 8}"#,
+    )
+    .unwrap();
+    assert_eq!(p.closed(), [[0.0, 4.0], [10.0, 12.0]]);
+    let hit = |p: &MechPart, a, b| {
+        p.walls()
+            .iter()
+            .any(|w| segment_clipped(a, b, w, &p.outline()))
+    };
+    assert!(hit(&p, [0.0, 0.0, -5.0], [0.0, 0.0, 5.0]));
+    assert!(!hit(&p, [0.0, 0.0, -5.0], [0.0, 0.0, 0.0]));
+    assert!(!hit(&p, [0.0, 0.0, 4.0], [0.0, 0.0, 10.0]));
+    assert!(!hit(&p, [0.0, 9.0, -5.0], [0.0, 9.0, 20.0]));
+    let c = clip_point(
+        &[(1, [0.0, 0.0, -5.0]), (2, [0.0, 0.0, 5.0])],
+        std::slice::from_ref(&p),
+        &[(
+            [0.0; 3],
+            [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+        )],
+        &[],
+    )
+    .unwrap();
+    assert!(c.point[2].abs() < 1e-5, "{c:?}");
+    // 穴の端の面で終わる光線（端に当てたミラー）
+    let lip = MechPart {
+        bores: vec![Bore {
+            z0: 0.0,
+            z1: 4.0,
+            radius: 5.0,
+        }],
+        length: 4.0,
+        ..p.clone()
+    };
+    assert!(!hit(&lip, [0.0, 6.0, -5.0], [0.0, 6.0, 0.0]));
+    assert!(hit(&lip, [0.0, 6.0, -5.0], [0.0, 6.0, 0.1]));
+    let thin = Bore {
+        z0: 0.0,
+        z1: 0.0,
+        radius: 5.0,
+    };
+    assert!(segment_clipped(
+        [0.0, 6.0, -5.0],
+        [0.0, 6.0, 0.0],
+        &thin,
+        &p.outline()
+    ));
+    // 光軸を折る部品の枝と、形の分からない部品には閉じた壁が無い
+    let fold = MechPart {
+        fold_with: "X".into(),
+        ..p.clone()
+    };
+    let unknown = MechPart {
+        bores: vec![],
+        outer_radius: 0.0,
+        ..p
+    };
+    assert!(fold.closed().is_empty() && unknown.closed().is_empty());
+}

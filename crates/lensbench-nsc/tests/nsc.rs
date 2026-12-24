@@ -1151,3 +1151,83 @@ fn surface_density_dims_the_nsc_paths() {
         );
     }
 }
+
+/// 機構部品の壁: 後ろがふさがったミラーのホルダは、開いた側からの光だけ通す（順次の追跡と同じ）。光軸を折る部品は、
+/// 穴の並びが折れる点の手前までしか無くても光を通す（折れる点の先を詰まった壁としない）。
+/// 素子を受ける保持径より細い縁は、素子の前にあれば光を切り、後ろにあれば切らない
+#[test]
+fn mounts_absorb_the_same_light_as_the_sequential_trace() {
+    let detected = |epd: f64, mirror: &str, mech: &str| {
+        let seat = if mech.contains("\"on\"") {
+            ""
+        } else {
+            r#", "holds": ["M"], "seat": true"#
+        };
+        let p = Project::from_json(&format!(
+            r#"{{"wavelengths": [{{"um": 0.5876}}], "aperture": {{"type": "epd", "value": {epd}}},
+            "fields": {{"points": [[0, 0]]}},
+            "blocks": [{{"type": "stop", "id": "stop", "semi": 13}}, {{"type": "air", "t": 60}},
+              {{"type": "mirror", "id": "M", {mirror}}}, {{"type": "air", "t": 60}}],
+            "mechanics": [{{"name": "H", {mech}{seat}}}]}}"#
+        ))
+        .unwrap();
+        let env = Env {
+            step_files: None,
+            base: PathBuf::from("."),
+            glass_dirs: Vec::new(),
+            catalog: None,
+        };
+        let s = expand(&p, &env, &ExpandOpts::default()).unwrap().system;
+        let sc = scene_of(&s);
+        let coat = Coatings::for_system(&s).unwrap();
+        let src = system_source(&s, &[0], 41, s.primary, 1.0, None).unwrap();
+        let r = Tracer::new(&sc, &[&s], &coat, &wide())
+            .unwrap()
+            .run(&src)
+            .unwrap();
+        // 順次の追跡で通る割合（非順次の光源と同じ 41 × 41 の瞳の格子）
+        let g: Vec<(f64, f64)> = (0..41 * 41)
+            .map(|i| ((i % 41) as f64 / 20.0 - 1.0, (i / 41) as f64 / 20.0 - 1.0))
+            .filter(|(x, y)| x * x + y * y <= 1.0)
+            .collect();
+        let (px, py): (Vec<f64>, Vec<f64>) = g.into_iter().unzip();
+        let t = s
+            .try_trace(FieldSel::Index(0), &px, &py, None, None, false)
+            .unwrap();
+        let pass = t.rays.iter().filter(|r| r.vig == 0).count() as f64 / px.len() as f64;
+        let power: f64 = r.detectors[0].power.iter().sum();
+        // 鏡の反射率（膜なしの既定の金属）で割ると同じ割合
+        assert!(
+            (power / 0.943 - pass).abs() < 0.03,
+            "{mech}: {power} {pass}"
+        );
+        pass
+    };
+    let holder = |reversed: bool| {
+        format!(
+            r#""mech": {{"bores": [{{"z0": 10, "z1": 15, "diameter": 25.5}}], "length": 15, "outer_diameter": 30,
+            "holds": {{"diameter": 25.4, "seat_z": 10}}}}, "reversed": {reversed}"#
+        )
+    };
+    let flat = r#""surface": {"semi": 12.7}"#;
+    assert_eq!(detected(20.0, flat, &holder(false)), 0.0);
+    assert_eq!(detected(20.0, flat, &holder(true)), 1.0);
+    // 縁（径 18）が素子の前・後ろ
+    let lip = |reversed: bool| {
+        format!(
+            r#""mech": {{"bores": [{{"z0": 0, "z1": 2, "diameter": 18}}, {{"z0": 2, "z1": 9, "diameter": 25.5}}], "length": 9, "outer_diameter": 30,
+            "holds": {{"diameter": 25.4, "seat_z": 2}}}}, "reversed": {reversed}"#
+        )
+    };
+    let cut = detected(24.0, flat, &lip(false));
+    assert!((0.5..0.62).contains(&cut), "{cut}");
+    assert_eq!(detected(24.0, flat, &lip(true)), 1.0);
+    // 保持径の無い部品の縁の端が、ミラーの面に重なる
+    let bare = r#""mech": {"bores": [{"z0": 0, "z1": 3, "diameter": 10}], "length": 3, "outer_diameter": 30}, "on": {"block": "M"}"#;
+    assert_eq!(detected(20.0, flat, bare), 1.0);
+    let fold = r#""mech": {"bores": [{"z0": 0, "z1": 3, "diameter": 25.4}], "length": 30, "outer_diameter": 30,
+        "holds": {"diameter": 25.5},
+        "fold": {"z": 15, "angle": 90, "exit": {"bores": [{"z0": 13, "z1": 15, "diameter": 25.4}], "length": 15}}}"#;
+    let mirror = r#""fold": [45, 0], "surface": {"semi": 12.7}"#;
+    assert_eq!(detected(10.0, mirror, fold), 1.0);
+}

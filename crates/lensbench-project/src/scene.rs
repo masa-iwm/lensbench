@@ -466,9 +466,8 @@ impl Scene {
         // 機構部品
         for part in &s.mechanics {
             let (o, r) = part.frame_in(fr)?;
-            // 表が外に出たマウントの、素子の穴より奥は中まで詰まった形でない（裏の脚の穴が別の部品）ので、壁にしない
-            let mut rings = part.profile();
-            rings.retain(|q| !part.open_front || q[2] > 0.0);
+            // 描く断面（`profile`）と違い、保持径より細い縁も壁
+            let rings = part.opaque();
             self.add_mech(&part.name, Frame { o, r }, &rings, part.square);
         }
         Ok(())

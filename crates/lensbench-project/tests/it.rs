@@ -5,6 +5,7 @@
 
 mod beams;
 mod catalog;
+mod closed_wall;
 mod configs_zmx;
 mod detector;
 mod doc_diff;

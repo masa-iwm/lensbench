@@ -4,6 +4,7 @@
 //! （光学系の位置は変えない）。部品の穴（[`Bore`]）は部品の z 軸のまわりの円柱で、z の範囲 `z0`〜`z1` の中で
 //! 半径 `radius` の外の壁に当たった光線を切る。壁は部品の外形（[`Outline`]）までで、外形の外を通る光線は切らない
 //! （光軸を折る系では、ほかの腕の光路が部品の z の範囲を横切る）。外形の寸法が無い部品は、穴の外をすべて壁とする。
+//! 部品の長さのうち穴の無い z の範囲は閉じた壁で、外形の内側へ来た光線をすべて切る（[`MechPart::closed`]）。
 //! 光線は面 1 から（物体面から面 1 までの区間は見ない）。部品が保持する素子の外（保持径の外）で素子の面を通った光線も
 //! 切る（[`Landing`]）。
 //!
@@ -14,6 +15,7 @@ use crate::math::{add, col, dot, mm, mtv, mv, norm, rot, sub, M3, V3};
 use crate::system::{FieldSel, System};
 
 mod landing;
+mod walls;
 pub(crate) use landing::landings_at;
 #[doc(hidden)]
 pub use landing::{landings, Landing};
@@ -805,6 +807,9 @@ fn wall_points(p: &MechPart, n: usize) -> Vec<V3> {
     v
 }
 
+/// 壁の端の面から、この長さ [mm] より中へ入った光線を切る（面に触れるだけの光線を除く）
+const CLOSED_TOL: f64 = 1e-6;
+
 /// 線分 a → b（部品の座標）のうち z の範囲 [z0, z1] に入る助変数の区間
 fn z_part(a: V3, b: V3, z0: f64, z1: f64) -> Option<(f64, f64)> {
     let dz = b[2] - a[2];
@@ -825,7 +830,16 @@ fn solid_range(a: V3, b: V3, z0: f64, z1: f64, outline: &Outline) -> Option<(f64
 /// 線分 a → b（部品の座標）が穴 `bore` の壁（穴の外で外形 `outline` の内側）に当たるなら、穴の z の範囲で外形の
 /// 内側にある助変数の区間
 fn wall_range(a: V3, b: V3, bore: &Bore, outline: &Outline) -> Option<(f64, f64)> {
+    if bore.radius <= 0.0 {
+        // 閉じた壁: 面に触れるだけ（壁に当てたミラーで折り返す光など）では切らない。中へ入れば、軸の上の光線も切る
+        return solid_range(a, b, bore.z0 + CLOSED_TOL, bore.z1 - CLOSED_TOL, outline);
+    }
     let (t0, t1) = z_part(a, b, bore.z0.min(bore.z1), bore.z0.max(bore.z1))?;
+    // 長さのある穴の端の面に触れるだけなら切らない（後ろの縁に当てたミラーで折り返す光）。中へ進む光は次の区間で見る
+    let dz = (b[2] - a[2]).abs();
+    if dz > CLOSED_TOL && (t1 - t0) * dz <= CLOSED_TOL && (bore.z1 - bore.z0).abs() > CLOSED_TOL {
+        return None;
+    }
     let r2 = bore.radius * bore.radius;
     let out = |t: f64| {
         let x = a[0] + t * (b[0] - a[0]);
@@ -908,6 +922,7 @@ pub fn vignetting(
         .map(|k| lands.iter().filter(|l| l.part == k).collect())
         .collect();
     let outlines: Vec<Outline> = parts.iter().map(MechPart::outline).collect();
+    let walls: Vec<Vec<Bore>> = parts.iter().map(MechPart::walls).collect();
     let mut out = Vec::new();
     for &fi in fields {
         for &w in waves {
@@ -936,11 +951,11 @@ pub fn vignetting(
                     .collect();
                 // 部品ごとの、最初に切れた区間（終わりの面の番号）
                 let mut hit: Vec<Option<usize>> = vec![None; parts.len()];
-                for (k, (p, (o, m))) in parts.iter().zip(&frames).enumerate() {
+                for (k, (_, (o, m))) in parts.iter().zip(&frames).enumerate() {
                     for seg in pts.windows(2) {
                         let a = mtv(m, sub(seg[0].1, *o));
                         let b = mtv(m, sub(seg[1].1, *o));
-                        if p.bores
+                        if walls[k]
                             .iter()
                             .any(|bo| segment_clipped(a, b, bo, &outlines[k]))
                             || held[k]
@@ -1013,7 +1028,7 @@ fn exit_param(a: V3, b: V3, bore: &Bore, outline: &Outline) -> Option<f64> {
     let r2 = bore.radius * bore.radius;
     let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
     let at = |t: f64| (a[0] + t * dx).powi(2) + (a[1] + t * dy).powi(2);
-    if at(t0) > r2 * (1.0 + 1e-12) {
+    if bore.radius <= 0.0 || at(t0) > r2 * (1.0 + 1e-12) {
         return Some(t0);
     }
     // |a + t d|² = r² の大きい方の根（区間の始まりは内側なので、外へ出るのは大きい根）
@@ -1038,12 +1053,13 @@ pub fn clip_point(
     frames: &[(V3, M3)],
     lands: &[Landing],
 ) -> Option<ClipPoint> {
+    let walls: Vec<Vec<Bore>> = parts.iter().map(MechPart::walls).collect();
     for (s, seg) in pts.windows(2).enumerate() {
         let mut best: Option<(f64, usize)> = None;
         for (k, (p, (o, m))) in parts.iter().zip(frames).enumerate() {
             let u = mtv(m, sub(seg[0].1, *o));
             let v = mtv(m, sub(seg[1].1, *o));
-            for bo in &p.bores {
+            for bo in &walls[k] {
                 if let Some(t) = exit_param(u, v, bo, &p.outline()) {
                     if best.is_none_or(|(bt, _)| t < bt) {
                         best = Some((t, k));
@@ -1172,6 +1188,8 @@ struct EndPlane {
     dx: f64,
     dy: f64,
     label: String,
+    /// 閉じた壁（円板の遮蔽。半径 `radius` の内側を切る）
+    disc: bool,
 }
 
 /// 穴の端の平面が面の頂点の上にあって前後 2 つの隙間に入るとき、どちらに置くかを決める。lensbench の判定
@@ -1235,6 +1253,7 @@ fn on_vertex(
 ///
 /// 面と面の間の直線の上の x² + y² の最大は z の範囲の端なので、穴の中に光学面が無い隙間では端の 2 面の判定は
 /// [`segment_clipped`] と同じ。穴の中に光学面があると（玉を保持する部品）、その面の交点での判定は落ちる。
+/// 閉じた壁（[`MechPart::closed`]）は、隙間と重なる範囲の真ん中の平面に外形の半径の円板の遮蔽を置く（角の部品の四隅は切らない）。
 /// 部品の外形の外を通る光線も開口の面では切れる。隙間の軸が外形の外を通る隙間（折った光路のほかの腕）には置かない。
 /// 端が面の頂点の上にあれば前後の隙間の一方に置く（`on_vertex`）。置けない端（部品が隙間の軸に対して
 /// 傾いている・どの隙間にも無い・頂点の上で面の矢高の向きがそろわない・鏡の頂点の上などで 2 つ以上の隙間に
@@ -1280,6 +1299,7 @@ pub fn as_apertures(s: &System) -> Result<(System, Vec<String>)> {
             let (o, m) = p.frame(s)?;
             let n = col(&m, 2);
             let outline = p.outline();
+            let along = |ax: &[V3; 3]| dot(n, ax[2]).abs() > 1.0 - 1e-9;
             for b in &p.bores {
                 for (z, end) in [(b.z0, "z0"), (b.z1, "z1")] {
                     let q = add(o, crate::math::scale(n, z));
@@ -1308,6 +1328,7 @@ pub fn as_apertures(s: &System) -> Result<(System, Vec<String>)> {
                                 dx: dot(v, ax[0]),
                                 dy: dot(v, ax[1]),
                                 label: label.clone(),
+                                disc: false,
                             })
                         })
                         .collect();
@@ -1327,6 +1348,41 @@ pub fn as_apertures(s: &System) -> Result<(System, Vec<String>)> {
                             z, p.name
                         )),
                     }
+                }
+            }
+            // 閉じた壁: 隙間と重なる範囲の真ん中の平面に、外形の大きさの円板の遮蔽を置く（往復で壁の中を 2 回以上横切る系は、
+            // どの回にも）。部品の軸と平行でない隙間が壁を横切るなら書けない
+            for [z0, z1] in p.closed() {
+                let mut tilted = !gaps.iter().any(|g| along(&g.2));
+                for &(j, a, ax, t, _) in &gaps {
+                    let v = sub(o, a);
+                    if !along(&ax) {
+                        let b = add(a, crate::math::scale(ax[2], t));
+                        let (u, w) = (mtv(&m, sub(a, o)), mtv(&m, sub(b, o)));
+                        let (z0, z1) = (z0 + CLOSED_TOL, z1 - CLOSED_TOL);
+                        tilted |= solid_range(u, w, z0, z1, &outline).is_some();
+                        continue;
+                    }
+                    let at = |z: f64| dot(add(v, crate::math::scale(n, z)), ax[2]);
+                    let lo = at(z0).min(at(z1)).max(t.min(0.0));
+                    let hi = at(z0).max(at(z1)).min(t.max(0.0));
+                    if hi - lo > 2.0 * CLOSED_TOL {
+                        planes.push(EndPlane {
+                            gap: j,
+                            d: 0.5 * (lo + hi),
+                            radius: p.outer(),
+                            dx: dot(v, ax[0]),
+                            dy: dot(v, ax[1]),
+                            label: format!("MECH {} closed", p.name),
+                            disc: true,
+                        });
+                    }
+                }
+                if tilted {
+                    notes.push(format!(
+                        "the closed section of mechanical part {} was not written (a surface gap crosses it at an angle to the part axis)",
+                        p.name
+                    ));
                 }
             }
         }
@@ -1352,13 +1408,22 @@ pub fn as_apertures(s: &System) -> Result<(System, Vec<String>)> {
                     comment: e.label.clone(),
                     mat: mat.clone(),
                     semi: e.radius,
-                    ap: crate::surface::Aperture::Circular {
-                        min: 0.0,
-                        max: e.radius,
-                        dx: e.dx,
-                        dy: e.dy,
-                        hdx: 0.0,
-                        hdy: 0.0,
+                    ap: if e.disc {
+                        crate::surface::Aperture::Obsc {
+                            min: 0.0,
+                            max: e.radius,
+                            dx: e.dx,
+                            dy: e.dy,
+                        }
+                    } else {
+                        crate::surface::Aperture::Circular {
+                            min: 0.0,
+                            max: e.radius,
+                            dx: e.dx,
+                            dy: e.dy,
+                            hdx: 0.0,
+                            hdy: 0.0,
+                        }
                     },
                     ..Default::default()
                 };

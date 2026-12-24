@@ -201,6 +201,7 @@ pub(crate) struct MechBody {
     pub(crate) o: V3,
     /// 列が軸の回転
     pub(crate) m: M3,
+    /// 光線を切る壁（[`crate::mech::MechPart::walls`]）
     pub(crate) bores: Vec<crate::mech::Bore>,
     pub(crate) outline: crate::mech::Outline,
 }
@@ -252,7 +253,12 @@ impl MechSet {
                     .iter()
                     .map(|b| b.radius)
                     .fold(f64::INFINITY, f64::min);
-                r * r * (1.0 - 1e-9)
+                // 閉じた壁があれば、軸の上の光線も見る
+                if r > 0.0 {
+                    r * r * (1.0 - 1e-9)
+                } else {
+                    -1.0
+                }
             })
             .collect();
         let plain = parts.iter().map(|p| p.m == I3).collect();
@@ -407,12 +413,13 @@ impl<'a> Plan<'a> {
             self.sys
                 .mechanics
                 .iter()
-                .filter(|p| !p.bores.is_empty())
-                .filter_map(|p| {
+                .map(|p| (p, p.walls()))
+                .filter(|(_, walls)| !walls.is_empty())
+                .filter_map(|(p, walls)| {
                     p.frame_in(fr).ok().map(|(o, m)| MechBody {
                         o,
                         m,
-                        bores: p.bores.clone(),
+                        bores: walls,
                         outline: p.outline(),
                     })
                 })

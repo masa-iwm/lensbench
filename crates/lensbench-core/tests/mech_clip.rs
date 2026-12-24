@@ -88,19 +88,28 @@ fn with_parts(n: usize, seed: u64) -> System {
         let plain = k % 2 == 0;
         let semi = semis[j].max(1.0);
         let nb = 1 + (rng.next() * 3.0) as usize;
-        let bores: Vec<Bore> = (0..nb)
+        // 穴は前の穴の途中から始める（穴の無い所は閉じた壁になり、光を全部止める）。10 個に 1 つは穴の無い細いロッド
+        let rod = k % 10 == 9;
+        let mut z0 = rng.range(-6.0, 6.0);
+        let mut bores: Vec<Bore> = (0..nb)
             .map(|_| {
-                let z0 = rng.range(-6.0, 6.0);
-                Bore {
+                let b = Bore {
                     z0,
                     z1: z0 + rng.range(0.5, 8.0),
                     radius: semi * rng.range(0.7, 1.6),
-                }
+                };
+                z0 = rng.range(b.z0, b.z1);
+                b
             })
             .collect();
+        if rod {
+            bores.clear();
+        }
         // 3 つに 2 つは外形の寸法があり（丸と角）、光束の端がその外を通る
         let widest = bores.iter().map(|b| b.radius).fold(0.0, f64::max);
-        let outer_radius = if k % 3 == 0 {
+        let outer_radius = if rod {
+            0.1 * semi
+        } else if k % 3 == 0 {
             0.0
         } else {
             widest + 0.02 * semi
@@ -123,7 +132,7 @@ fn with_parts(n: usize, seed: u64) -> System {
                 [rng.range(-4.0, 4.0), rng.range(-4.0, 4.0), 0.0]
             },
             bores,
-            length: 0.0,
+            length: if rod { 4.0 } else { 0.0 },
             outer_radius,
             hold_radius: 0.0,
             rod_spacing: 0.0,
@@ -177,7 +186,13 @@ fn expected(s: &System, fi: usize, px: &[f64], py: &[f64]) -> Vec<(usize, Option
             for seg in pts.windows(2) {
                 let hit = off.mechanics.iter().zip(&frames).any(|(p, (o, m))| {
                     let (u, w) = (mtv(m, sub(seg[0].1, *o)), mtv(m, sub(seg[1].1, *o)));
+                    let rod = Bore {
+                        z0: 0.0,
+                        z1: p.length,
+                        radius: 0.0,
+                    };
                     p.bores.iter().any(|bo| clipped_ref(u, w, bo, p))
+                        || (p.bores.is_empty() && clipped_ref(u, w, &rod, p))
                 });
                 if hit {
                     return (seg[1].0, None);

@@ -90,7 +90,7 @@ fn tube_clips_the_oblique_field_at_its_exit() {
     let (px, py) = pupil(31);
     // 絞りから 5〜35 mm、内径 11（光束の半径 5、5° の視野は 35 mm で 3.06 mm ずれる）
     let m = system(
-        r#"{"name": "tube", "mech": {"bores": [{"z0": 5, "z1": 35, "diameter": 11}], "length": 30, "outer_diameter": 14}, "on": {"block": "stop"}}"#,
+        r#"{"name": "tube", "mech": {"bores": [{"z0": 0, "z1": 30, "diameter": 11}], "length": 30, "outer_diameter": 14}, "on": {"block": "stop"}, "offset": [0, 0, 5]}"#,
         None,
     );
     let v = vignetting(&m, &m.mechanics, &[0, 1], &[0], &px, &py).unwrap();
@@ -612,7 +612,7 @@ fn trace_clips_like_mech_check() {
     for mech in [
         r#"{"name": "front", "mech": {"bores": [{"z0": 0, "z1": 2, "diameter": 8}]}, "on": {"block": "stop"}, "offset": [0, 0, 5]},
            {"name": "back", "mech": {"bores": [{"z0": 0, "z1": 2, "diameter": 7}]}, "on": {"block": "L1", "surface": 1}, "offset": [0, 0, 2]}"#,
-        r#"{"name": "tube", "mech": {"bores": [{"z0": 5, "z1": 35, "diameter": 11}], "length": 30, "outer_diameter": 14}, "on": {"block": "stop"}, "tilt": [1.5, 0, 0]}"#,
+        r#"{"name": "tube", "mech": {"bores": [{"z0": 0, "z1": 30, "diameter": 11}], "length": 30, "outer_diameter": 14}, "on": {"block": "stop"}, "offset": [0, 0, 5], "tilt": [1.5, 0, 0]}"#,
     ] {
         let s = system(mech, None);
         assert!(s.mech_clip, "既定はける");
@@ -888,7 +888,7 @@ fn finishes_on_blocks_and_parts_reach_the_system() {
            "source": {"surfaces": [{"radius": 50, "t": 4, "medium": "N-BK7"}, {"radius": -50, "scatter": {"model": "lambert"}}]}},
           {"type": "air", "t": 45}],
         "mechanics": [{"name": "tube", "reflectance": 0.2,
-          "mech": {"bores": [{"z0": 5, "z1": 35, "diameter": 11}], "length": 30, "outer_diameter": 14}, "on": {"block": "stop"}}]}"#,
+          "mech": {"bores": [{"z0": 0, "z1": 30, "diameter": 11}], "length": 30, "outer_diameter": 14}, "on": {"block": "stop"}, "offset": [0, 0, 5]}]}"#,
     )
     .unwrap();
     let s = expand(&p, &env(), &ExpandOpts::default()).unwrap().system;
