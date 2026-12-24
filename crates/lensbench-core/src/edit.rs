@@ -680,7 +680,7 @@ impl System {
 
 /// 面 j を消す前に、j を参照するピックアップ・ソルブ・表の行・玉・群の範囲を外す。説明を返す
 fn drop_refs(s: &mut System, j: usize) -> Vec<String> {
-    let mut notes = Vec::new();
+    let mut notes = s.rx_mut().drop_place_returns(j);
     s.rx_mut().surface_names.retain(|n| n.surface != j);
     for (k, d) in s.rx_mut().surfaces.iter_mut().enumerate() {
         if d.coord_return.is_some_and(|c| c.surf == j) {
@@ -818,6 +818,7 @@ fn drop_refs(s: &mut System, j: usize) -> Vec<String> {
 /// （範囲の前に入る）。削除の範囲は [`drop_refs`] で済ませている
 fn renumber(s: &mut System, m: impl Fn(usize) -> Option<usize>, at: usize, insert: bool) {
     let mm = |j: usize| m(j).unwrap_or(j);
+    s.rx_mut().renumber_place_returns(mm);
     for d in s.rx_mut().surfaces.iter_mut() {
         if let Some(c) = &mut d.coord_return {
             c.surf = mm(c.surf);

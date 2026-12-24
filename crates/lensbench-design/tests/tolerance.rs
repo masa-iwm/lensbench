@@ -751,10 +751,15 @@ fn a_placed_double_pass_lens_errors_on_both_passes() {
     let r = changed("L2 R1");
     assert_eq!(r.len(), 2, "{r:?}");
     assert!((r[0].1 - r[1].1).abs() < 1e-12, "{r:?}");
-    // 厚さ: 往きと戻りの 2 面が逆の符号で同じだけ
+    // 厚さ: 往きと戻りの 2 面が逆の符号で同じだけ。傾けた玉の後ろの戻り（元の光軸の、玉の長さだけ進んだ点）も往復で
     let t = changed("L2 thickness 1");
-    assert_eq!(t.len(), 2, "{t:?}");
-    assert!((t[0].2 + t[1].2).abs() < 1e-12 && t[0].2 != 0.0, "{t:?}");
+    assert_eq!(t.len(), 4, "{t:?}");
+    assert!((t[0].2 + t[3].2).abs() < 1e-12 && t[0].2 != 0.0, "{t:?}");
+    let back = t[0].2 * (1.0 - (1.5f64.to_radians().cos() * 0.7f64.to_radians().cos()));
+    assert!(
+        (t[1].2 - back).abs() < 1e-12 && (t[2].2 + back).abs() < 1e-12,
+        "{t:?} {back}"
+    );
 }
 
 /// `lenses` の "*"（全部の玉）・組つきの項目・lens1 … の名前で書いた上書き

@@ -115,7 +115,10 @@ pub(super) fn surfaces_view(sess: &Session) -> Result<SurfacesView, RpcErr> {
             if let (Some(o), Value::Object(x)) = (f.as_object_mut(), sp) {
                 o.extend(x);
             }
-            super::views::read::<SurfaceView>(&f).map_err(RpcErr::app)
+            let mut v: SurfaceView = super::views::read(&f).map_err(RpcErr::app)?;
+            let (t, gap) = (s.surfaces[j].t, s.gap_thickness(j));
+            v.t_return = if t == gap { 0.0 } else { t - gap };
+            Ok::<_, RpcErr>(v)
         })
         .collect::<Result<Vec<_>, _>>()?;
     // 玉・群（ブロック）の面の範囲も（GUI の面の表の階層）

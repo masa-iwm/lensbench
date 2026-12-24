@@ -188,6 +188,12 @@ pub struct Prescription {
     /// マルチコンフィグの表（[`crate::edit`]）。None なら構成は 1 つ
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub configs: Option<crate::configs::Configs>,
+    /// 偏心・傾けて置いた範囲の戻り（中の厚さに従う座標ブレーク、[`crate::place_return`]）
+    #[serde(
+        default,
+        skip_serializing_if = "crate::place_return::PlaceReturns::is_empty"
+    )]
+    pub place_returns: crate::place_return::PlaceReturns,
 }
 
 /// 系: 文書（[`Prescription`]、[`Arc`] で共有）と、そこから作る追跡の準備（座標系・近軸量・追跡の表などのキャッシュ）。
@@ -678,6 +684,7 @@ impl System {
             ports: Vec::new(),
             finishes: Vec::new(),
             configs: None,
+            place_returns: Default::default(),
         }
         .build_raw()?;
         Ok(s)
@@ -778,6 +785,9 @@ impl System {
     pub(crate) fn changed(&mut self) -> Result<()> {
         if self.surfaces.iter().any(|d| d.coord_return.is_some()) {
             crate::coord_return::resolve(self.rx_mut())?;
+        }
+        if !self.place_returns.is_empty() {
+            crate::place_return::resolve(self.rx_mut())?;
         }
         self.cache = Cache::default();
         self.resolve_media()?;

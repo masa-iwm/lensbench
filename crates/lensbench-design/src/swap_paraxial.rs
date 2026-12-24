@@ -66,14 +66,14 @@ impl SwapSearch<'_> {
             }) {
                 return Err("paraxial: the variables must be thicknesses with a range".into());
             }
-            // ピックアップ・ソルブ・マクロで他の値が追従する系や、屈折率分布の媒質の厚さは 1 次とは限らないので、
+            // ピックアップ・ソルブ・マクロで他の値が追従する系や、屈折率分布の媒質・傾けた範囲の中の厚さは 1 次とは限らないので、
             // その状態は確かめない（落とさない）
             if !(sys.pickups.is_empty() && sys.solves.is_empty() && sys.macros.is_empty())
                 || vs.iter().any(|v| {
-                    v.param
-                        .surface()
-                        .and_then(|j| sys.surfaces.get(j))
-                        .is_none_or(|s| s.grin().is_some())
+                    v.param.surface().is_none_or(|j| {
+                        (sys.surfaces.get(j)).is_none_or(|s| s.grin().is_some())
+                            || sys.place_returns.follow(j)
+                    })
                 })
             {
                 continue;

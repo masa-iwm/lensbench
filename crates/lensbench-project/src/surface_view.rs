@@ -112,6 +112,14 @@ pub struct SurfaceView {
     pub n: Vec<f64>,
     pub solves: Vec<SolveView>,
     pub pickups: Vec<PickupView>,
+    /// 厚さ `t` のうち、傾けた範囲の後ろで元の光軸に戻る分（[`lensbench_core::place_return`]。0 なら書かない）。パラメータ
+    /// `7.t` の値は `t` からこれを引いた後ろの間隔
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub t_return: f64,
+}
+
+fn is_zero(x: &f64) -> bool {
+    *x == 0.0
 }
 
 /// 面のソルブ（surface_data・surface の solves の 1 つ。有限でない値は null）

@@ -51,6 +51,7 @@ impl Ctx<'_, '_> {
         self.push(cb([dx, dy, tx, ty, tz], 0, 0.0));
         self.mark_placed();
         let start = self.sf.len();
+        let gaps = self.gaps.len();
         let p0 = self.parity;
         self.moved_in += 1;
         let r = body(self);
@@ -76,6 +77,11 @@ impl Ctx<'_, '_> {
         let tail = self.sf.last().map(|s| s.t).unwrap_or(0.0) - keep;
         if let Some(s) = self.sf.last_mut() {
             s.t = keep;
+        }
+        // 後ろへ回した空気は、名前も戻りの面の厚さを指す
+        let last = self.sf.len();
+        for g in self.gaps[gaps..].iter_mut().filter(|g| g.1 == last) {
+            g.1 = last + 1;
         }
         // 今の座標の z で。中身の先頭の空気（置き方の座標ブレークの厚さ）も傾けた座標で進む。中の置き方は戻りの
         // 厚さ t2 の分だけ厚さの和より z が短い（戻りの点は傾けた座標で進んだ長さの所）

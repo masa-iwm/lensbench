@@ -534,6 +534,7 @@ pub fn assemble(base: &System, els: &[Element]) -> Result<System> {
     let mut s = base.clone();
     s.rx_mut().surfaces = sf;
     // 面の番号が変わるので、ピックアップ・厚さのソルブは引き継がない（値はそのまま）
+    s.rx_mut().place_returns = Default::default();
     s.rx_mut().pickups.clear();
     s.rx_mut().solves.clear();
     s.rx_mut().units.clear();

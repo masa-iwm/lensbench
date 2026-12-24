@@ -482,6 +482,7 @@ impl System {
         let linear_unit = |p: &Param| p.kind.is_unit() && !p.kind.is_unit_motion();
         self.macro_parms.is_empty()
             && self.pickups.is_empty()
+            && self.place_returns.is_empty()
             && self.solves.is_empty()
             && !params.iter().any(linear_unit)
     }
@@ -496,7 +497,11 @@ impl System {
         if !self.macro_parms.is_empty() {
             crate::notimpl!("analytic derivatives of a system with ZPL macro solves on parameters");
         }
-        if self.pickups.is_empty() && self.solves.is_empty() && !params.iter().any(linear_unit) {
+        if self.pickups.is_empty()
+            && self.place_returns.is_empty()
+            && self.solves.is_empty()
+            && !params.iter().any(linear_unit)
+        {
             return raw(params);
         }
         let chains = self.full_chains(params)?;

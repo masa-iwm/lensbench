@@ -22,7 +22,7 @@ pub fn var_value(rows: &[crate::lens_data::Row], name: &str) -> Option<f64> {
     let (j, f) = name.trim().split_once('.')?;
     let r = rows.get(j.parse::<usize>().ok()?)?;
     Some(match f {
-        "t" => r.t,
+        "t" => r.gap(),
         "r" => r.r,
         // 平面は r = ∞（0 で持つ行も平面）
         "c" if r.r == 0.0 => 0.0,

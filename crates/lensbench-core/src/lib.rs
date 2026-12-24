@@ -55,6 +55,7 @@ pub mod par;
 pub mod param;
 pub mod phase;
 pub mod pickup;
+pub mod place_return;
 pub mod plugin;
 pub mod pupil;
 pub mod quantity;

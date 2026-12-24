@@ -71,6 +71,7 @@ pub(crate) fn prescription(s: &System) -> lensbench_core::Result<Prescription> {
         mechanics: s.mechanics.clone(),
         finishes: s.finishes.clone(),
         configs: s.configs.clone(),
+        place_returns: s.place_returns.clone(),
         glass_catalogs: catalogs::refs(s)?,
         coating_files: coat_files::refs(s),
     })

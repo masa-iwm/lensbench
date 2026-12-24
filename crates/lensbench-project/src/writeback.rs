@@ -561,7 +561,13 @@ fn param_op(run: &mut Option<System>, x: Edited, op: &EditOp) -> Result<Option<E
         .with_params(&[(Param::new(j, kind), value.0)])
         .map_err(|e| e.to_string())?;
     if let Some(key) = key {
-        fields.insert(key.into(), Value::from(value.0));
+        // 厚さのパラメータは後ろの間隔だけの値。面の値は偏心・傾けた範囲の戻りの分も入る
+        let v = if kind == Kind::Thick {
+            next.surfaces[j].t
+        } else {
+            value.0
+        };
+        fields.insert(key.into(), Value::from(v));
         *cur = next;
         return Ok(Some(EditOp::SetSurface {
             surface: Ref::Index(j),

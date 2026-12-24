@@ -810,7 +810,7 @@ impl System {
                 .user_shape()
                 .and_then(|u| u.value(k.name()))
                 .unwrap_or(0.0),
-            Kind::Thick => d.t,
+            Kind::Thick => self.gap_thickness(p.index()),
             Kind::Semi => d.semi,
             Kind::Ignore => f64::from(u8::from(d.ignore)),
             Kind::Material => invalid!("{}: a material is a name, not a number", p.name()),
@@ -1006,7 +1006,7 @@ impl System {
             let th: Vec<(Param, f64, bool)> = shifted
                 .iter()
                 .filter(|x| x.1 != 0.0)
-                .map(|&(j, d)| (Param::new(j, Kind::Thick), self.surfaces[j].t + d, true))
+                .map(|&(j, d)| (Param::new(j, Kind::Thick), self.gap_thickness(j) + d, true))
                 .collect();
             flat.splice(at..at, th);
         }
@@ -1331,6 +1331,10 @@ impl System {
                 solve::set_solve_value(self.rx_mut(), p, v);
                 continue;
             }
+            if p.kind == Kind::Thick {
+                self.rx_mut().set_gap_thickness(p.index(), v);
+                continue;
+            }
             let d = &mut self.rx_mut().surfaces[p.index()];
             match p.kind {
                 Kind::Curv => d.c = v,
@@ -1362,7 +1366,8 @@ impl System {
                         .with_value(k.name(), v)?;
                     *slot = Some(u);
                 }
-                Kind::Thick => d.t = v,
+                // 上で入れた
+                Kind::Thick => {}
                 Kind::Semi => {
                     d.semi = v;
                     d.semi_auto = false;
@@ -1435,7 +1440,8 @@ impl System {
         }
         // 座標の戻りは、前の面の形が変われば傾き・偏心・厚さを求め直す（厚さが変われば近軸量も変わる）
         let cr = changes.iter().any(|(p, _)| p.kind.is_coord_return());
-        if crate::coord_return::resolve_changed(self.rx_mut())? || cr {
+        let moved = !self.place_returns.is_empty() && crate::place_return::resolve(self.rx_mut())?;
+        if crate::coord_return::resolve_changed(self.rx_mut())? || cr || moved {
             return Ok(Keep {
                 frames: false,
                 paraxial: false,

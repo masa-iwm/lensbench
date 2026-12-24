@@ -82,8 +82,12 @@ impl Pickup {
 
     /// 元の面 a から求めた、先の量の値（元の面にその量がなければ None）
     pub fn value(&self, a: &Surface) -> Option<f64> {
+        self.value_from(a, pick_get(a, self.source())?)
+    }
+
+    /// 元の面 a の元の量が v のときの、先の量の値
+    fn value_from(&self, a: &Surface, v: f64) -> Option<f64> {
         let from = self.source();
-        let v = pick_get(a, from)?;
         if self.what == Kind::Curv && !matches!(from, Kind::Curv | Kind::Radius) {
             return Some(if v == 0.0 || !v.is_finite() {
                 0.0
@@ -124,15 +128,13 @@ impl Pickup {
             return (self.src < s.surfaces.len() && self.dst < s.surfaces.len())
                 .then(|| self.scale * s.lens_radius_but(self.src, Some(self.dst)) + self.offset);
         }
-        self.value(s.surfaces.get(self.src)?)
+        let a = s.surfaces.get(self.src)?;
+        self.value_from(a, s.pick_value(self.src, self.source())?)
     }
 
     /// 系 s でこのピックアップの関係がいまの値で成り立っているか（相対 1e-12。面がないか量がなければ false）
     pub fn holds(&self, s: &System) -> bool {
-        let Some(b) = s.surfaces.get(self.dst) else {
-            return false;
-        };
-        match (self.value_in(s), pick_get(b, self.what)) {
+        match (self.value_in(s), s.pick_value(self.dst, self.what)) {
             (Some(v), Some(y)) => v == y || (v - y).abs() <= 1e-12 * (1.0 + v.abs().max(y.abs())),
             _ => false,
         }
@@ -308,6 +310,15 @@ pub fn kind_of_pick(d: &Surface, what: Kind) -> Option<Kind> {
 }
 
 impl System {
+    /// 面 j のピックアップの量の値。厚さは後ろの間隔（[`crate::system::Prescription::gap_thickness`]）
+    pub fn pick_value(&self, j: usize, what: Kind) -> Option<f64> {
+        let d = self.surfaces.get(j)?;
+        match what {
+            Kind::Thick => Some(self.gap_thickness(j)),
+            _ => pick_get(d, what),
+        }
+    }
+
     /// パラメータ p がピックアップ先ならそのピックアップ
     pub fn pickup_of(&self, p: Param) -> Option<Pickup> {
         let j = p.surface()?;
@@ -373,9 +384,12 @@ impl System {
                 let Some(v) = q.value_in(self) else {
                     invalid!("surface {} {:?} can't be picked up", q.src, q.source());
                 };
-                let d = &mut self.rx_mut().surfaces[q.dst];
-                let before = pick_get(d, q.what);
-                if before != Some(v) {
+                let before = self.pick_value(q.dst, q.what);
+                if before != Some(v) && q.what == Kind::Thick {
+                    self.rx_mut().set_gap_thickness(q.dst, v);
+                    changed = true;
+                } else if before != Some(v) {
+                    let d = &mut self.rx_mut().surfaces[q.dst];
                     let created = matches!(q.what, Kind::After(_)) && d.after == After::None;
                     let made_before = matches!(q.what, Kind::Before(_)) && d.before.is_none();
                     let after_was = d.after;
@@ -412,7 +426,8 @@ impl System {
         invalid!("pickups don't converge (a loop?)")
     }
 
-    /// パラメータ p を動かしたときに一緒に動くパラメータと、その倍率 d(先)/d(p)（p 自身を含む）。
+    /// パラメータ p を動かしたときに一緒に動くパラメータと、その倍率 d(先)/d(p)（p 自身を含む。同じパラメータが
+    /// 2 回出たら倍率は和）。
     /// ピックアップ先の量が Param で表せない（トロイダルのパラメータなど）なら未対応
     pub(crate) fn pickup_chain(&self, p: Param) -> Result<Vec<(Param, f64)>> {
         if p.kind.is_unit() && !p.kind.is_unit_motion() {
@@ -426,7 +441,10 @@ impl System {
             return Ok(out);
         }
         let mut out = vec![(p, 1.0)];
-        if p.kind.is_global() || p.kind.is_unit() || self.pickups.is_empty() {
+        if p.kind.is_global()
+            || p.kind.is_unit()
+            || (self.pickups.is_empty() && self.place_returns.is_empty())
+        {
             return Ok(out);
         }
         // 半径を変えたときの曲率の変化 dc/dR = −c²
@@ -442,6 +460,11 @@ impl System {
             depth += 1;
             if depth > 64 * self.surfaces.len() {
                 invalid!("pickups go round in a loop");
+            }
+            // 偏心・傾けた範囲の中の厚さは、範囲の戻りも動かす（戻りの分はピックアップが見ないので、その先は無い）
+            if q.kind == Kind::Thick {
+                let ret = self.place_return_slopes(q.index());
+                out.extend(ret.into_iter().map(|(r, k)| (r, f * k)));
             }
             let Some(what) = pick_kind(&self.surfaces[q.index()], q.kind) else {
                 continue;

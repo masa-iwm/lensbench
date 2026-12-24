@@ -262,6 +262,8 @@ pub(crate) fn write_as(s: &System, coat_file: &str) -> Result<String> {
         f.configs = None;
         return write_as(&f.build_raw()?, coat_file);
     }
+    // 偏心・傾けた範囲の戻りは、値の座標ブレークで書く
+    let s = &s.without_place_returns()?;
     let mut o = write_header(s, coat_file)?;
     let w = |o: &mut String, l: String| {
         o.push_str(&l);
@@ -1264,6 +1266,7 @@ fn write_configs_as(systems: &[System], coat_file: &str) -> Result<(String, Syst
         };
         let mut t = t.into_prescription();
         t.mechanics.clear();
+        t.place_returns = Default::default();
         t.units.clear();
         t.pickups.clear();
         t.solves.clear();

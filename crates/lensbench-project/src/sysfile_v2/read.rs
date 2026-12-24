@@ -130,6 +130,8 @@ pub(crate) fn system(
     }
     s.finishes = p.finishes;
     s.configs = p.configs;
+    (p.place_returns.check(&s.surfaces)).map_err(|e| e.to_string())?;
+    s.place_returns = p.place_returns;
     // 範囲の外を指すもので refresh が panic しないよう先に確かめる
     crate::sysfile::check_refs(&s)?;
     // 波長板の複屈折材の板・ゴーストの反射の媒質をガラスから引く

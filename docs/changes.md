@@ -5,6 +5,11 @@
 
 ## 次の版（v0.27.0 の後）
 
+- 傾けた（`tilt`）レンズ・群のすぐ後ろの面の厚みのパラメータ（`a9.t`・`7.t`）は、後ろの間隔だけの値になった（空気のブロックに書いた値と同じ）。
+  前は、元の光軸へ戻る座標ブレークの分（1 mm に満たない端数）も入っていた。前の版で読んだ値を範囲や目標に書いていたら、空気の値に直す。
+  面の表の `t` は前と同じ和のまま。傾けた群の最後の空気の名前（`g1.t`）も、この面の厚みを指す（前は動かしても正しくない面を指していた）
+- 傾けたブロックのあるシステムを書いたシステムファイルに `place_returns`（後ろの要素が従う範囲）が入り、`system_hash` が変わる。0.27.0 までの版は
+  このファイルを読めない。.zmx には値で書くので、OpticStudio や .zmx を直に開いた系では、傾けた範囲の中の厚みを変えても後ろは動かない
 - Rust の評価関数の項（`lensbench_design::term_spec`）の `surf`・`to`・`from` は `usize` から `lensbench_core::SurfSel`（番号か名前）に、
   `GlassParams::surfaces`・`AsphereParams::surfaces` は `Vec<usize>` から `SurfList` になった。番号は `5.into()`、並びは
   `SurfList(vec![1.into(), 3.into()])` と書く。JSON・CLI・Python の番号の書き方はそのまま使える

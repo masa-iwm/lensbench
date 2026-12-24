@@ -128,10 +128,12 @@ pub fn cut_differences(s: &System, out: &System) -> Option<(usize, usize)> {
 /// 屈折率分布の媒質の中・マルチコンフィグの系）は書かずに注意を返す
 pub fn as_apertures(s: &System) -> Result<(System, Vec<String>)> {
     let mut notes = Vec::new();
-    let mut out = s.clone();
     if s.mechanics.is_empty() {
-        return Ok((out, notes));
+        return Ok((s.clone(), notes));
     }
+    // 間隔を面で区切るので、戻りの関係は値にしてから
+    let s = &s.without_place_returns()?;
+    let mut out = s.clone();
     if s.configs.is_some() {
         notes.push(format!(
             "{} mechanical parts were not written (a multi-configuration system)",

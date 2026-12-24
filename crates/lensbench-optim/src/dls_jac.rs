@@ -390,7 +390,7 @@ pub(super) fn typical(k: Kind) -> f64 {
 }
 
 /// パラメータ p がこの系では何も変えないか: 無視している面（IGNR）のパラメータで、ほかの面がピックアップせず、
-/// ソルブも参照しない（マルチコンフィグで、ほかの構成でだけ使う面の変数。無視している面は厚さも座標系に効かない）
+/// ソルブ・傾けた範囲の戻りも参照しない（マルチコンフィグで、ほかの構成でだけ使う面の変数。無視している面は厚さも座標系に効かない）
 pub(super) fn inert(s: &System, p: Param) -> bool {
     let Some(j) = p.surface() else {
         return false;
@@ -398,7 +398,8 @@ pub(super) fn inert(s: &System, p: Param) -> bool {
     if j == 0 || j >= s.surfaces.len() || !s.surfaces[j].ignore || !s.macro_parms.is_empty() {
         return false;
     }
-    if s.pickups.iter().any(|q| q.src == j) {
+    // 傾けた範囲の中の面の厚さは、範囲の戻りの長さに入る
+    if s.pickups.iter().any(|q| q.src == j) || s.place_returns.follow(j) {
         return false;
     }
     !s.solves.iter().any(|q| match q.kind {

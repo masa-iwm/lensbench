@@ -194,7 +194,11 @@ fn airs_merged_into_one_keep_the_rest_of_the_gap() {
 /// 状態が群を動かす・傾けるズームでも、群の前後の空気の変数は、群の移動の分を残してその空気の分だけを動かす
 #[test]
 fn airs_beside_a_group_keep_the_move_of_each_state() {
-    for set in [json!({"shift": 1.5}), json!({"tilt": [5, 0, 0]})] {
+    for set in [
+        json!({"shift": 1.5}),
+        json!({"tilt": [5, 0, 0]}),
+        json!({"tilt": [5, 3, 0], "decenter": [0.2, 0.1], "shift": 1.5}),
+    ] {
         let v = project(
             vec![
                 json!({"type": "stop", "id": "S", "semi": 3}),
@@ -202,12 +206,30 @@ fn airs_beside_a_group_keep_the_move_of_each_state() {
                 json!({"type": "group", "id": "G", "blocks": [lens("L", [60.0, -60.0], 3.0)]}),
                 air("a1", 25.0),
             ],
-            json!([{"name": "p"}, {"name": "q", "set": {"G": set}}]),
+            json!([{"name": "p"}, {"name": "q", "set": {"G": &set}}]),
         );
         let (a0, a1) = (("a0.t", "/blocks/1/t", 6.0), ("a1.t", "/blocks/3/t", 22.0));
+        // 傾けた群の中の厚みを変えても、群の後ろは文書の値を変えたときと同じ所へ動く
+        let inner = "/blocks/2/blocks/0/source/surfaces/0/t";
+        let t = ("L:0.t", inner, 4.5);
         for names in [["p", "q"], ["q", "p"]] {
-            for x in [vec![a0], vec![a1], vec![a0, a1]] {
+            let mut start = Vec::new();
+            for x in [
+                vec![a0],
+                vec![a1],
+                vec![t],
+                vec![a0, a1],
+                vec![t, a1],
+                vec![a0, t, a1],
+            ] {
                 check(&v, &names, &x);
+                let list: Vec<&str> = x.iter().map(|x| x.0).collect();
+                let p = problem(&v, &names, &list);
+                start.push(p.merit(&p.x0().unwrap()).unwrap());
+            }
+            // 始めの評価値は、何を変数にしても同じ
+            for m in &start {
+                assert!((m - start[0]).abs() < 1e-12, "{names:?} {set}: {start:?}");
             }
         }
     }

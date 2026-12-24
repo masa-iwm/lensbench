@@ -28,6 +28,7 @@ mod os_p0;
 mod pickup_identity;
 mod pickups;
 mod place_at;
+mod place_returns;
 mod prism;
 mod ranges;
 mod raypath;

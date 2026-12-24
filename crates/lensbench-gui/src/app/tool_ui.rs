@@ -46,7 +46,9 @@ impl Core {
         // 要素の面の上書きにする（返事で要素に入れて作り直す）
         let Some(edits) = vals
             .iter()
-            .map(|(n, x)| lensbench_gui_model::run_set::opt::combo_edit(n, *x).ok())
+            .map(|(n, x)| {
+                lensbench_gui_model::run_set::opt::combo_edit(&self.d.sys.ld_rows, n, *x).ok()
+            })
             .collect::<Option<Vec<_>>>()
         else {
             use lensbench_project::edit_spec::{EditOp, Num};

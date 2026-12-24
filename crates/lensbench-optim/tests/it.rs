@@ -12,6 +12,7 @@ mod global;
 mod hammer;
 mod optim;
 mod optim_terms;
+mod place_returns;
 mod zoom;
 mod zplm;
 

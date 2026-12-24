@@ -248,10 +248,17 @@ pub(crate) fn settings(s: &System, path: &str) -> lensbench_core::Result<Value> 
 }
 
 /// 2 つの系が同じか。名前・読込の注意・ガラスの表（屈折率は面ごとに比べる）・玉の表と、物体面・像面の半直径
-/// （描画にだけ使う）は見ない。自動の半直径は光線から求めた値なので 1e-9 mm まで。違えば最初のいくつかの違い
+/// （描画にだけ使う）は見ない。自動の半直径は光線から求めた値なので 1e-9 mm まで。違えば最初のいくつかの違い。
+///
+/// a は元の系、b はそれを書き直した系: 傾けた範囲の戻りの関係（[`lensbench_core::place_return`]）は、展開が足したもの（a に
+/// 無く b にある）は値だけを比べ、a にあれば b にも要る
 pub fn same_system(a: &System, b: &System) -> lensbench_core::Result<()> {
     let va = comparable(a)?;
-    let vb = comparable(b)?;
+    let vb = if a.place_returns.is_empty() {
+        comparable(&b.without_place_returns()?)?
+    } else {
+        comparable(b)?
+    };
     let mut out = Vec::new();
     diff(&va, &vb, &mut String::new(), &mut out);
     if out.is_empty() {
@@ -276,6 +283,13 @@ fn comparable(s: &System) -> lensbench_core::Result<Value> {
         "surface_names",
     ] {
         m.remove(k);
+    }
+    // 傾けた範囲の戻りは、どの面が従うかだけ（値は面の並びにある）
+    m.remove("place_returns");
+    let list = &s.place_returns.list;
+    if !list.is_empty() {
+        let at: Vec<_> = list.iter().map(|r| (r.span, r.back, r.gap)).collect();
+        m.insert("place_returns".into(), json!(at));
     }
     // 物体面・像面の半直径は描画にだけ使うので、そのピックアップも見ない
     let last = s.surfaces.len().saturating_sub(1);

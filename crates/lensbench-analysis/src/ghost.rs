@@ -400,6 +400,7 @@ fn renumber(g: &mut lensbench_core::Prescription, origin: &[Option<usize>]) {
     for d in &mut g.surfaces {
         d.coord_return = None;
     }
+    g.place_returns = Default::default();
     g.pickups.clear();
     g.solves.clear();
     g.macros.clear();

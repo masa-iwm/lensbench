@@ -869,6 +869,7 @@ pub(crate) fn expand_body(
     apply_surface_edits(&mut s, &sites, &map, &p.blocks)?;
     crate::faces::apply_picked_faces(&mut s, &p.picked, &map, &p.blocks)?;
     replace_returns(&mut s, &mut map, &rets)?;
+    link_returns(&mut s, &map)?;
     let (w, stopped) = apply_surface_ops(&mut s, &sites, &map, &zpicks)?;
     // 間隔環で決まる空気の厚さ（コバ厚のソルブ）。部品の寸法は place_mechanics と同じに引く
     let spacers = crate::spacer::apply(

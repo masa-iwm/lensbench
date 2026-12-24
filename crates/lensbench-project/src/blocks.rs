@@ -440,6 +440,46 @@ impl<'a, 'b> Ctx<'a, 'b> {
         }
     }
 
+    /// 取り込み inst の系にある偏心・傾けた範囲の戻り list のうち、面 start から後ろに範囲の全部を足したものを、置き方の
+    /// 戻りにする（展開の終わりに [`replace_returns`] が今の向き・長さで置き直す）。sign は取り込んだ向き
+    fn carry_returns(
+        &mut self,
+        list: &[lensbench_core::place_return::PlaceReturn],
+        inst: usize,
+        sign: f64,
+        start: usize,
+    ) {
+        for r in list {
+            let [a, b] = r.span;
+            let at = |j: usize| {
+                let of = |o: &SurfOrigin| o.zmx == Some((inst, j));
+                self.map[start..].iter().position(of).map(|k| start + k)
+            };
+            let (Some(entry), Some(ret)) = (at(a), at(b + 1)) else {
+                continue;
+            };
+            if ret - entry != b + 1 - a || self.map[ret].ret.is_some() {
+                continue;
+            }
+            // 入口の座標ブレークが置き方そのもの（逆にたどる範囲は、偏心を出口が戻す）
+            let ([.., tx, ty, tz], [dx, dy, ..]) = if r.back {
+                (self.sf[entry].cb(), self.sf[ret].cb().map(|v| -v))
+            } else {
+                (self.sf[entry].cb(), self.sf[entry].cb())
+            };
+            self.map[ret].ret = Some(PlacedRet {
+                span: ret - entry,
+                place: Place {
+                    decenter: [dx, dy],
+                    tilt: [tx, ty, tz],
+                    ..Default::default()
+                },
+                t2: r.thickness() * if r.back { -sign } else { sign },
+                tail: (!r.back).then_some(0.0),
+            });
+        }
+    }
+
     /// id のあるブロックが sf の start から足した面を、玉・群の範囲として覚える。faces に展開の番号
     /// （[`FaceMods::site`]）があれば、その番号も残す
     pub(crate) fn note(&mut self, id: &str, faces: Option<&FaceMods>, start: usize) {
@@ -595,9 +635,11 @@ impl<'a, 'b> Ctx<'a, 'b> {
                 }
                 // 復路では後の間隔が先: 往路で引いた分を引き、群の後（往路の前の間隔）で足す
                 self.gap(-shift);
+                let gaps = self.gaps.len();
                 let moved = self.back_group_enter(b, place)?;
                 for x in blocks.iter().rev() {
                     self.back_block(x)?;
+                    self.name_tail_before(gaps, moved);
                     if self.split.stopped {
                         return Ok(());
                     }
@@ -1284,6 +1326,7 @@ impl<'a, 'b> Ctx<'a, 'b> {
                 }
                 let spans = zmx_group_spans(&keep, groups).map_err(|e| format!("{path}: {e}"))?;
                 let first = self.sf.len();
+                let returns = &s.place_returns.list;
                 self.placed(place, &mut |c: &mut Self| {
                     let sign = c.parity;
                     c.zpicks[inst].sign = sign;
@@ -1301,6 +1344,7 @@ impl<'a, 'b> Ctx<'a, 'b> {
                             for e in &keep[a..=z] {
                                 c.element_from(e, sign, Some(inst));
                             }
+                            c.carry_returns(returns, inst, sign, start);
                             Ok(())
                         })?;
                         c.note(&gr.id, Some(&gr.faces), start);
@@ -1312,6 +1356,7 @@ impl<'a, 'b> Ctx<'a, 'b> {
                         c.element(&Element::air(-gr.shift), sign);
                         i = z + 1;
                     }
+                    c.carry_returns(returns, inst, sign, first);
                     Ok(())
                 })?;
                 if let Some(m) = &inner {

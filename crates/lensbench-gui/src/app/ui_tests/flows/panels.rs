@@ -977,3 +977,45 @@ fn flow_tolerance_for_all_surfaces() {
         assert!(run.result.result.is_some(), "{file}: the run failed");
     }
 }
+
+/// 傾けた玉の厚みと後ろの空気に結果の値を当てた文書は、系の値を変えた系と同じ（後ろの面の行の厚さには、元の光軸へ戻る分も
+/// 入っている。変数の値は後ろの間隔）
+#[test]
+fn values_on_a_tilted_lens_apply_as_the_system_changed_them() {
+    use lensbench_project::{expand, Env, ExpandOpts};
+    let mut d = Drive::new(
+        "values on a tilted lens",
+        open("examples/projects/P1_tilted.json"),
+    );
+    let read = |d: &Drive| {
+        let env = Env::in_dir(&root(), &[root().join("tests/glass")], None);
+        let p = d.app().c.d.doc.truth_ref().clone();
+        expand(&p, &env, &ExpandOpts::default()).unwrap().system
+    };
+    let s = read(&d);
+    let l = s.param("L:0.t").unwrap().surface().unwrap();
+    let vals = [(format!("{l}.t"), 6.0), (format!("{}.t", l + 2), 33.0)];
+    let rows = &d.app().c.d.sys.ld_rows;
+    for (n, _) in &vals {
+        let now = lensbench_gui_model::run_set::opt::sheets::var_value(rows, n).unwrap();
+        let q = s.get_param(s.param(n).unwrap()).unwrap();
+        assert!((now - q).abs() < 1e-12, "{n}: {now} {q}");
+    }
+    assert!(rows[l + 2].t_return != 0.0, "{:?}", rows[l + 2]);
+    let to: Vec<_> = (vals.iter())
+        .map(|(n, x)| (s.param(n).unwrap(), *x))
+        .collect();
+    let want = s.with_params(&to).unwrap();
+    let put = d.h.state_mut().c.apply_values(&vals);
+    assert!(matches!(put, crate::app::run_ops::Put::Done));
+    d.settle();
+    let got = read(&d);
+    for (j, (a, b)) in got.surfaces.iter().zip(&want.surfaces).enumerate() {
+        assert!(
+            a.t == b.t || (a.t - b.t).abs() < 1e-9,
+            "{j}: {} {}",
+            a.t,
+            b.t
+        );
+    }
+}

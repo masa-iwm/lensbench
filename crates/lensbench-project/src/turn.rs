@@ -9,13 +9,18 @@ use splitter::Level;
 /// 座標ブレーク（順序 0 で −t、偏心 (dx2, dy2)、厚さ t2）の値: (dx2, dy2, t2) = l e_z − d − R e_z l（R = Rx Ry Rz）
 pub(crate) fn cb_return(place: &Place, l: f64) -> (f64, f64, f64) {
     let [dx, dy] = place.decenter;
+    let [x, y, t2] = lensbench_core::place_return::step_back(tilted_axis(place), l);
+    (-dx + x, -dy + y, t2)
+}
+
+/// 傾けた座標の z の、元の座標での向き R e_z
+pub(crate) fn tilted_axis(place: &Place) -> [f64; 3] {
     let [tx, ty, tz] = place.tilt;
     let r: M3 = lensbench_core::math::mm(
         &lensbench_core::math::mm(&rot(0, tx), &rot(1, ty)),
         &rot(2, tz),
     );
-    let rz = mv(&r, [0.0, 0.0, l]);
-    (-dx - rz[0], -dy - rz[1], l - rz[2])
+    mv(&r, [0.0, 0.0, 1.0])
 }
 
 /// 面の並びを逆向きに（厚さは 1 つ前の面のもの、曲率の符号を変える）。最後の面の厚さは 0。面の後の媒質も
@@ -655,6 +660,7 @@ pub(crate) fn fill_turned(
         if !rx.surfaces.iter().any(|d| d.stop) {
             rx.surfaces[1].stop = true;
         }
+        rx.place_returns = Default::default();
         rx.pickups.clear();
         rx.solves.clear();
         rx.units.clear();
@@ -707,6 +713,15 @@ impl Ctx<'_, '_> {
         self.mark_placed();
         self.gap(tail * self.parity);
         Ok(Some((self.sf.len() - 1, t2)))
+    }
+
+    /// 群の終わりの空気は、復路でも群の入口の座標ブレークの前の厚さに入る（往路で戻りの後へ回した分、
+    /// [`Self::back_group_enter`]）。gaps 番目から後ろの空気の名前のうち、入口の座標ブレークを指すものを、その前の面へ
+    pub(crate) fn name_tail_before(&mut self, gaps: usize, moved: Option<(usize, f64)>) {
+        let Some((start, _)) = moved else { return };
+        for g in self.gaps[gaps..].iter_mut().filter(|g| g.1 == start + 1) {
+            g.1 = start;
+        }
     }
 
     /// 復路で群の中身を逆にたどった後: 置き方を逆にして群の前の元の軸へ（[`Self::back_group_enter`] の答え moved）

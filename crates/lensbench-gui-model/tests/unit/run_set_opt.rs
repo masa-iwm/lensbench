@@ -157,11 +157,23 @@ fn params_round_trip() {
 
 #[test]
 fn combo_edits() {
-    assert_eq!(combo_edit("7.t", 2.0).unwrap(), (7, "t", json!(2.0)));
-    assert_eq!(combo_edit("3.c", 0.02).unwrap(), (3, "r", json!(50.0)));
-    assert_eq!(combo_edit("3.c", 0.0).unwrap(), (3, "r", json!(0.0)));
-    assert!(combo_edit("lens1.tx", 1.0).is_err());
-    assert!(combo_edit("3.dx", 1.0).is_err());
+    assert_eq!(combo_edit(&[], "7.t", 2.0).unwrap(), (7, "t", json!(2.0)));
+    assert_eq!(combo_edit(&[], "3.c", 0.02).unwrap(), (3, "r", json!(50.0)));
+    assert_eq!(combo_edit(&[], "3.c", 0.0).unwrap(), (3, "r", json!(0.0)));
+    assert!(combo_edit(&[], "lens1.tx", 1.0).is_err());
+    assert!(combo_edit(&[], "3.dx", 1.0).is_err());
+    // 傾けた玉の後ろの面: 変数の値は後ろの間隔、行の厚さは戻りの分も入る
+    let rows = [lensbench_gui_model::lens_data::Row {
+        t: 20.015,
+        t_return: 0.015,
+        ..Default::default()
+    }];
+    let near = |v: f64, w: f64| assert!((v - w).abs() < 1e-12, "{v} {w}");
+    near(sheets::var_value(&rows, "0.t").unwrap(), 20.0);
+    near(
+        combo_edit(&rows, "0.t", 18.0).unwrap().2.as_f64().unwrap(),
+        18.015,
+    );
 }
 
 /// 大域の探索（始点が 2 以上のときだけ）とガラスの置き換えの設定を保存し、読み戻せる。設定の型として読める

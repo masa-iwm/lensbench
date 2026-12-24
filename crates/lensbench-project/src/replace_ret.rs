@@ -131,6 +131,19 @@ pub(crate) fn seen_from_outside(s: &System, map: &mut [SurfOrigin], blocks: &[Bl
     }
 }
 
+/// 系の置き方の戻りを、中の厚さに従う形で系に付ける（[`lensbench_core::place_return`]。後からパラメータ・ソルブ・
+/// ピックアップで中の厚さが変わっても、展開し直した系と同じ所へ戻る）。傾きの無い置き方の戻りは長さによらない
+pub(crate) fn link_returns(s: &mut System, map: &[SurfOrigin]) -> lensbench_core::Result<()> {
+    let list = returns(map).into_iter().filter_map(|(j, r)| {
+        let axis = tilted_axis(&r.place);
+        let entry = j.checked_sub(r.span)?;
+        (axis != [0.0, 0.0, 1.0]).then(|| {
+            lensbench_core::place_return::PlaceReturn::new([entry, j - 1], r.tail.is_none(), axis)
+        })
+    });
+    s.add_place_returns(list.collect())
+}
+
 fn returns(map: &[SurfOrigin]) -> Vec<(usize, PlacedRet)> {
     map.iter()
         .enumerate()

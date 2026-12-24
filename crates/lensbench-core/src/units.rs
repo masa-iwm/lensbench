@@ -434,7 +434,7 @@ impl System {
     /// 座標ブレークに厚さが付き、近軸量がその分だけ動かした系（近軸量は動きを見ない）と違う。2 つ目からの
     /// 範囲の入口の向きが最初の範囲と違う玉・群は未対応
     pub fn flatten_units(&self) -> Result<System> {
-        let mut s = self.clone();
+        let mut s = self.without_place_returns()?;
         loop {
             let ord = order(&s.units);
             let Some(&u) = ord.first() else { break };

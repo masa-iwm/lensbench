@@ -186,6 +186,12 @@ pub struct Prescription {
     /// マルチコンフィグの表
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub configs: Option<Configs>,
+    /// 偏心・傾けて置いた範囲の戻り（中の厚さに従う座標ブレーク。`surfaces` の値はそれを解いた後のもの）
+    #[serde(
+        default,
+        skip_serializing_if = "lensbench_core::place_return::PlaceReturns::is_empty"
+    )]
+    pub place_returns: lensbench_core::place_return::PlaceReturns,
     /// 使ったガラスのカタログ（名前で引く順）と、保存したときのファイルの hash
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub glass_catalogs: Vec<CatalogRef>,

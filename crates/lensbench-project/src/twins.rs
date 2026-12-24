@@ -4,7 +4,7 @@
 
 use super::*;
 use lensbench_core::param::Kind;
-use lensbench_core::pickup::{pick_get, Pickup};
+use lensbench_core::pickup::Pickup;
 
 /// 面の形・置き方の量（同じ面の別のたどりでも同じ値。座標は鏡で裏返らないので符号も同じ）
 fn shape_kinds(a: &Surface, b: &Surface) -> Vec<Kind> {
@@ -136,7 +136,7 @@ pub(crate) fn link(
             {
                 continue;
             }
-            let (Some(x), Some(y)) = (pick_get(&sf[sr], what), pick_get(&sf[d], what)) else {
+            let (Some(x), Some(y)) = (s.pick_value(sr, what), s.pick_value(d, what)) else {
                 continue;
             };
             // 展開で決まった符号の向きで値が合うもの（値が 0 なら決めた向き）
@@ -191,7 +191,7 @@ pub(crate) fn name_blocks(
             continue;
         }
         // 同じ面の厚さに入っている、この空気以外の分
-        let rest = p0 * sf[j0].t - own;
+        let rest = p0 * s.gap_thickness(j0) - own;
         let shared = rest.abs() > 1e-12 * (1.0 + sf[j0].t.abs())
             || gaps.iter().any(|g| g.1 == j0 && g.0 != id);
         names.push(ParamName {
@@ -208,8 +208,9 @@ pub(crate) fn name_blocks(
                 continue;
             }
             let k = p * p0;
-            let mut q = Pickup::new(j, j0, Kind::Thick, k, sf[j].t - k * sf[j0].t);
-            if q.offset.abs() < 1e-12 * (1.0 + sf[j].t.abs()) {
+            let (t0, t) = (s.gap_thickness(j0), s.gap_thickness(j));
+            let mut q = Pickup::new(j, j0, Kind::Thick, k, t - k * t0);
+            if q.offset.abs() < 1e-12 * (1.0 + t.abs()) {
                 q.offset = 0.0;
             }
             add.push(q);

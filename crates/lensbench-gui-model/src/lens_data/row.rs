@@ -18,6 +18,8 @@ pub struct Row {
     /// 曲率半径（平面は inf）
     pub r: f64,
     pub t: f64,
+    /// 厚さのうち、傾けた範囲の後ろで元の光軸に戻る分（変数 `7.t` の値は、これを除いた [`Row::gap`]）
+    pub t_return: f64,
     pub material: String,
     pub coating: String,
     pub semi: f64,
@@ -116,6 +118,13 @@ fn solve_text(q: &SolveView) -> (String, String) {
     (q.what.clone(), t)
 }
 
+impl Row {
+    /// 後ろの間隔（変数・パラメータ `7.t` の値）
+    pub fn gap(&self) -> f64 {
+        self.t - self.t_return
+    }
+}
+
 /// ピックアップ（serve の pickups の 1 つ）の量と説明
 fn pickup_text(p: &PickupView) -> (String, String) {
     let t = format!(
@@ -147,6 +156,7 @@ pub fn parse_view(r: SurfacesView) -> (Vec<Row>, Vec<Unit>) {
             comment: f.comment,
             r: f.r,
             t: f.t,
+            t_return: f.t_return,
             material: f.material,
             coating: f.coating,
             semi: f.semi,

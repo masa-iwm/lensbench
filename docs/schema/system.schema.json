@@ -1338,6 +1338,33 @@
       },
       "type": "object"
     },
+    "GapThickness": {
+      "additionalProperties": false,
+      "description": "戻りの厚さが足されている面の、後ろの間隔（戻りの分を除いた厚さ）",
+      "properties": {
+        "surface": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "t": {
+          "anyOf": [
+            {
+              "format": "double",
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/NonFinite"
+            }
+          ]
+        }
+      },
+      "required": [
+        "surface",
+        "t"
+      ],
+      "type": "object"
+    },
     "GlassTemplate": {
       "description": "ガラス置換のテンプレート（OpticStudio の Glass Substitution Template、.zmx の GSTD）。最適化のガラスの置き換えの候補の\n絞り込みに使う（lensbench-design の `glass_sub`）。並びは GSTD と同じで、OpticStudio 2026 R1.01 で 1 欄ずつ確かめた",
       "properties": {
@@ -3024,6 +3051,125 @@
       ],
       "type": "object"
     },
+    "PlaceReturn": {
+      "additionalProperties": false,
+      "description": "偏心・傾けて置いた範囲の戻り 1 つ",
+      "properties": {
+        "axis": {
+          "description": "元の座標で見た、傾けた光軸の向き（単位ベクトル）",
+          "items": {
+            "anyOf": [
+              {
+                "format": "double",
+                "type": "number"
+              },
+              {
+                "$ref": "#/$defs/NonFinite"
+              }
+            ]
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "back": {
+          "description": "範囲を逆向きにたどる（鏡で戻る光）。偏心を合わせるのは入口の座標ブレーク、厚さは入口の前の面で合わせる。\nfalse なら、どちらも出口の座標ブレーク（範囲の次の面）で合わせる",
+          "type": "boolean"
+        },
+        "decenter": {
+          "description": "長さが `placed` のときの、座標ブレークの偏心 x・y",
+          "items": {
+            "anyOf": [
+              {
+                "format": "double",
+                "type": "number"
+              },
+              {
+                "$ref": "#/$defs/NonFinite"
+              }
+            ]
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "gap": {
+          "description": "戻りの厚さを足す面",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "length": {
+          "anyOf": [
+            {
+              "format": "double",
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/NonFinite"
+            }
+          ],
+          "description": "今の値に入っている長さ"
+        },
+        "placed": {
+          "anyOf": [
+            {
+              "format": "double",
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/NonFinite"
+            }
+          ],
+          "description": "置いたときの長さ"
+        },
+        "span": {
+          "description": "中身の長さ L を測る面の範囲 [最初, 最後]（入口の座標ブレークから、出口の座標ブレークの前の面まで）",
+          "items": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        }
+      },
+      "required": [
+        "span",
+        "gap",
+        "axis",
+        "placed",
+        "length",
+        "decenter"
+      ],
+      "type": "object"
+    },
+    "PlaceReturns": {
+      "additionalProperties": false,
+      "description": "系の戻りの全部",
+      "properties": {
+        "gaps": {
+          "description": "戻りの厚さが足されている面の後ろの間隔",
+          "items": {
+            "$ref": "#/$defs/GapThickness"
+          },
+          "type": "array"
+        },
+        "list": {
+          "description": "戻りの並び",
+          "items": {
+            "$ref": "#/$defs/PlaceReturn"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "list",
+        "gaps"
+      ],
+      "type": "object"
+    },
     "Plate": {
       "additionalProperties": false,
       "description": "波長板の複屈折材の板",
@@ -3296,6 +3442,10 @@
             "$ref": "#/$defs/Pickup"
           },
           "type": "array"
+        },
+        "place_returns": {
+          "$ref": "#/$defs/PlaceReturns",
+          "description": "偏心・傾けて置いた範囲の戻り（中の厚さに従う座標ブレーク。`surfaces` の値はそれを解いた後のもの）"
         },
         "primary": {
           "description": "主波長の番号（1 始まり）",

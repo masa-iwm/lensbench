@@ -454,13 +454,18 @@ pub fn term_json(t: &TermRow) -> Result<Value, String> {
     Ok(Value::Object(o))
 }
 
-/// 組合せに当てる面の値: "7.t" → (7, "t", 値)。曲率 c は曲率半径 r に。当てられない変数は Err（名前）
-pub fn combo_edit(name: &str, x: f64) -> Result<(usize, &'static str, Value), String> {
+/// 組合せに当てる面の値: "7.t" → (7, "t", 値)。曲率 c は曲率半径 r に、厚さは面の表 rows の行の厚さ（変数の値の後ろの間隔に、
+/// 傾けた範囲の戻りの分を足す）に。当てられない変数は Err（名前）
+pub fn combo_edit(
+    rows: &[crate::lens_data::Row],
+    name: &str,
+    x: f64,
+) -> Result<(usize, &'static str, Value), String> {
     let bad = || name.to_string();
     let (s, k) = name.rsplit_once('.').ok_or_else(bad)?;
     let j: usize = s.trim().parse().map_err(|_| bad())?;
     match k.trim().to_ascii_lowercase().as_str() {
-        "t" => Ok((j, "t", json!(x))),
+        "t" => Ok((j, "t", json!(x + rows.get(j).map_or(0.0, |r| r.t_return)))),
         "r" => Ok((j, "r", json!(x))),
         // 曲率 0 は平面（半径 0 の約束）
         "c" => Ok((j, "r", json!(if x == 0.0 { 0.0 } else { 1.0 / x }))),
