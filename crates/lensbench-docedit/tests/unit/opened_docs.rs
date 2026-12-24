@@ -604,6 +604,47 @@ fn state_surface_edits_are_kept() {
     assert!(format!("{:?}", base.surfaces[j].mat).contains("N-BK7"));
 }
 
+/// 基本の上書きを外した状態は、状態の表が基本の値を見せてしまうので、開かずに外した項目を言う
+#[test]
+fn a_state_without_a_base_edit_is_refused() {
+    let doc = |edits: Value| {
+        json!({ "wavelengths": [{ "um": 0.5876 }], "aperture": { "type": "epd", "value": 6 },
+            "blocks": [{ "type": "stop", "semi": 3 }, { "type": "air", "t": 5 },
+              { "type": "lens", "id": "L", "source": { "surfaces": [{ "radius": 60, "t": 4, "medium": "N-BK7", "semi": 8 }, { "radius": -60, "semi": 8 }] },
+                "surface_edits": [{ "surface": 1, "set": { "conic": -0.5 } }] },
+              { "type": "air", "t": 30 }],
+            "states": [{ "name": "A", "set": { "L": { "surface_edits": edits } } }] })
+    };
+    for edits in [
+        json!([]),
+        json!([{ "surface": 0, "set": { "radius": 50.0 } }]),
+    ] {
+        let e = open(&doc(edits), &root()).unwrap_err();
+        assert!(
+            e.contains("state A") && e.contains("block L leaves out conic of surface 1"),
+            "{e}"
+        );
+    }
+    open(
+        &doc(json!([{ "surface": 1, "set": { "conic": 0 } }])),
+        &root(),
+    )
+    .unwrap();
+    // 座標ブレークの番号は面の番号と別なので、座標ブレークと言う
+    let v = json!({ "wavelengths": [{ "um": 0.5876 }], "aperture": { "type": "epd", "value": 6 },
+        "blocks": [{ "type": "stop", "semi": 3 }, { "type": "air", "t": 5 },
+          { "type": "surfaces", "id": "S",
+            "surfaces": [{ "coordinate_break": { "decenter": [0, 0], "tilt": [0, 0, 0] } }, { "radius": 50 }],
+            "surface_edits": [{ "coordinate_break": 0, "set": { "t": 2 } }] },
+          { "type": "air", "t": 30 }],
+        "states": [{ "name": "A", "set": { "S": { "surface_edits": [{ "surface": 0, "set": { "t": 2 } }] } } }] });
+    let e = open(&v, &root()).unwrap_err();
+    assert!(
+        e.contains("block S leaves out t of coordinate_break 0"),
+        "{e}"
+    );
+}
+
 /// 座標ブレークの状態の値（surface_edits の coordbrk）はそのまま持ち、展開した系では状態ごとに座標ブレークの無視・
 /// 偏心が変わる
 #[test]

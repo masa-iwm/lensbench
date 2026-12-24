@@ -240,7 +240,9 @@ fn check_list(bs: &[Block], branch: bool) -> R<()> {
     Ok(())
 }
 
-/// 状態の面の上書きが、基本の上書きを外していないか（組合せは基本の上書きを状態で外す形を書けなかった）
+/// 状態の面の上書きが、基本の上書きを外していないか。外した項目の値は玉の中身（カタログ・.zmx なら展開しないと分からない）の
+/// 値になるが、状態の表は「状態の並びに無い項目は基本の値」と読む（値を戻す操作・基本の変更の写しも同じ）ので、違う値を
+/// 見せてしまう
 fn check_states(p: &Project) -> R<()> {
     use crate::block_read::BlockRead;
     for st in &p.states {
@@ -257,11 +259,18 @@ fn check_states(p: &Project) -> R<()> {
                     named.push((surface, field));
                 }
             }
-            if b.edits()
-                .iter()
-                .any(|e| !named.contains(&(e.surface, e.field.clone())))
-            {
-                return Err(format!("state {} {id} drops surface edits", st.name));
+            let left =
+                (b.edits().into_iter()).find(|e| !named.contains(&(e.surface, e.field.clone())));
+            if let Some(e) = left {
+                let (coordbrk, set) = crate::face_items::edit_set(&e)?;
+                let key = set.keys().next().map_or(e.field.as_str(), String::as_str);
+                let (state, i) = (&st.name, e.surface);
+                // 座標ブレークの番号は、座標ブレークだけを数えたもの（面の番号とは別）
+                return Err(if coordbrk {
+                    format!("state {state}: surface_edits of block {id} leaves out {key} of coordinate_break {i}, which the base changes. The GUI can't show such a state (write the value this state should use, e.g. the block's own value without surface_edits)")
+                } else {
+                    format!("state {state}: surface_edits of block {id} leaves out {key} of surface {i}, which the base changes. The GUI can't show such a state (write the value this state should use, e.g. the block's own value without surface_edits)")
+                });
             }
         }
     }

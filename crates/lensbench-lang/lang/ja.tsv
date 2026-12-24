@@ -1228,6 +1228,8 @@ the beam passes this surface more than once inside the imported project, so this
 block {id} is in a file imported by a catalog item, so a pickup can't change it	ブロック {id} はカタログの品の中でインポートしたファイルにあるので、ピックアップで変えられません
 surface values of the beam splitter {id} can't be changed by a pickup (pick up its own values such as size or glass)	ビームスプリッター {id} の面の値はピックアップで変えられません（大きさ・ガラスなどのブロックの値を使ってください）
 block {block} surface {surface} is before the imported surfaces (the first is {cut})	ブロック {block} の面 {surface} は、インポートする範囲より前です（最初の面は {cut}）
+state {state}: surface_edits of block {id} leaves out {key} of coordinate_break {i}, which the base changes. The GUI can't show such a state (write the value this state should use, e.g. the block's own value without surface_edits)	状態 {state}: ブロック {id} の surface_edits に、基本で変えている座標ブレーク {i} の {key} がありません。この状態は GUI では表示できません（この状態で使う値を書いてください。基本の上書きを使わないなら、ブロックの中身の元の値）
+state {state}: surface_edits of block {id} leaves out {key} of surface {i}, which the base changes. The GUI can't show such a state (write the value this state should use, e.g. the block's own value without surface_edits)	状態 {state}: ブロック {id} の surface_edits に、基本で変えている面 {i} の {key} がありません。この状態は GUI では表示できません（この状態で使う値を書いてください。基本の上書きを使わないなら、ブロックの中身の元の値）
 change the thickness and material of the last surface of a round-trip block in the air block after it	往復するブロックの最後の面の厚み・材料は、後ろの間隔のブロックで変えてください
 change the thickness and material next to a mirror that goes back in the block in front of the mirror	往路を戻るミラーの前後の厚み・材料は、ミラーの手前のブロックで変えてください
 filter OD {}	フィルタの OD {}
