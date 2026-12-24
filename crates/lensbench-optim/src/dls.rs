@@ -78,12 +78,22 @@ impl Var {
     fn applies(&self, c: usize) -> bool {
         self.configs.as_ref().is_none_or(|v| v.contains(&c))
     }
+    /// 構成が n 個のとき、初期値（[`Problem::x0`]）を読む (構成, パラメータ, 掛ける倍率)
+    pub fn source(&self, n: usize) -> (usize, Param, f64) {
+        match (0..n).find(|&c| self.applies(c)) {
+            Some(c) => (c, self.param, 1.0),
+            None => match self.links.first() {
+                Some(l) => (l.config, l.param, l.scale),
+                None => (0, self.param, 1.0),
+            },
+        }
+    }
     /// 構成 c のつないだ所
     fn links_in(&self, c: usize) -> impl Iterator<Item = &Link> {
         self.links.iter().filter(move |l| l.config == c)
     }
     /// 構成 c で動かすパラメータ（param と links）と、今の値に足すだけの所か（[`Link::part`]）
-    fn params_in(&self, c: usize) -> Vec<(Param, bool)> {
+    pub fn params_in(&self, c: usize) -> Vec<(Param, bool)> {
         let own = self.applies(c).then_some((self.param, false));
         own.into_iter()
             .chain(self.links_in(c).map(|l| (l.param, l.part)))
@@ -425,13 +435,8 @@ impl Problem {
 
     /// 変数 v の初期値（効く最初の構成の値）
     fn start(&self, v: &Var) -> Result<f64> {
-        match (0..self.configs.len()).find(|&c| v.applies(c)) {
-            Some(c) => self.configs[c].get_param(v.param),
-            None => match v.links.first() {
-                Some(l) => Ok(self.configs[l.config].get_param(l.param)? * l.scale),
-                None => self.configs[0].get_param(v.param),
-            },
-        }
+        let (c, p, scale) = v.source(self.configs.len());
+        Ok(self.configs[c].get_param(p)? * scale)
     }
 
     /// 変数の値 x で構成 c の系に当てるパラメータの値

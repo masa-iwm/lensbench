@@ -8,7 +8,7 @@ use lensbench_core::param::{Kind, Param};
 use lensbench_core::System;
 use lensbench_design::montecarlo::{self as tolerance, Dist, LensTol, McMethod, McSpec, Tol};
 use lensbench_formats::zmx::{self, LoadOptions};
-use lensbench_optim::{DefaultMerit, Problem, Var};
+use lensbench_optim::{DefaultMerit, Link, Problem, Var};
 use lensbench_runs::{Draws, Joint, Rng};
 
 fn load(name: &str) -> System {
@@ -533,4 +533,105 @@ fn surrogate_falls_back_to_full() {
     let b = tolerance::run(&spec).unwrap();
     assert_eq!(a.trials, b.trials);
     assert_eq!(a.sensitivity, b.sensitivity);
+}
+
+/// 2 構成の A0（2 つ目は中ほどの間隔を 0.05 mm 広げた系）の、感度だけの設定。公差は params の 1 つずつ
+fn a0_two_configs(var: Var, params: &[Param]) -> McSpec {
+    let s = load("A0");
+    let gap = Param::new(2, Kind::Thick);
+    let t = s.get_param(gap).unwrap();
+    let mut p = Problem::new(vec![
+        s.clone(),
+        s.with_params_fast(&[(gap, t + 0.05)]).unwrap(),
+    ]);
+    p.add_default(DefaultMerit::Wavefront, 3, RmsRef::Centroid);
+    p.vars.push(var);
+    let tols = params
+        .iter()
+        .map(|&q| Tol::pm(format!("{q:?}"), q, 0.02))
+        .collect();
+    let mut spec = McSpec::new(p, tols);
+    spec.trials = 0;
+    spec
+}
+
+/// 代理モデルのまま返した感度（評価関数と補償子の値）が、全追跡と合うか
+fn sens_matches_full(mut spec: McSpec) {
+    // 全追跡に戻さず、全追跡に置き換えられなかった感度も代理の値のまま比べる
+    spec.surrogate_tol = 1e9;
+    let a = tolerance::run(&spec).unwrap();
+    assert!(!a.surrogate.as_ref().unwrap().fell_back);
+    spec.method = McMethod::Full;
+    let b = tolerance::run(&spec).unwrap();
+    let m0 = b.nominal.merit;
+    let of = |e: &Option<tolerance::Eval>| {
+        let e = e.as_ref().unwrap();
+        (e.merit - m0, e.comp[0])
+    };
+    let ends = |r: &tolerance::McResult| -> Vec<(f64, f64)> {
+        r.sensitivity
+            .iter()
+            .flat_map(|s| [of(&s.lo), of(&s.hi)])
+            .collect()
+    };
+    let (a, b) = (ends(&a), ends(&b));
+    let most = b.iter().fold(0.0f64, |m, d| m.max(d.0.abs()));
+    assert!(most > 0.005, "{most}");
+    for (x, y) in a.iter().zip(&b) {
+        assert!((x.0 - y.0).abs() < 0.1 * most, "{x:?} {y:?} {most}");
+        // 補償子は公差（0.02 mm）の 5 % まで
+        assert!((x.1 - y.1).abs() < 0.001, "{x:?} {y:?}");
+    }
+}
+
+#[test]
+fn surrogate_compensator_in_some_configs() {
+    let last = Param::new(load("A0").image() - 1, Kind::Thick);
+    sens_matches_full(a0_two_configs(
+        Var::new(last).in_configs(vec![1]),
+        &[last, Param::new(2, Kind::Thick), Param::new(1, Kind::Thick)],
+    ));
+}
+
+#[test]
+fn surrogate_compensator_with_scaled_links() {
+    let last = Param::new(load("A0").image() - 1, Kind::Thick);
+    let gap = Param::new(2, Kind::Thick);
+    let link = |config, param, scale, part| Link {
+        config,
+        param,
+        scale,
+        part,
+    };
+    let tols = [last, gap, Param::new(1, Kind::Thick)];
+    let tilt = |j| Param::new(j, Kind::Tx);
+    for l in [
+        // 動いた分だけを足す所
+        link(1, last, 1.0, true),
+        link(1, gap, -1.0, true),
+        // 公差の無い所にも足す
+        link(0, Param::new(4, Kind::Thick), 1.0, true),
+    ] {
+        sens_matches_full(a0_two_configs(
+            Var::new(last).in_configs(vec![0]).link(l),
+            &tols,
+        ));
+    }
+    // 値を倍率つきのつないだ所（構成 2 の最後の間隔の −1 倍）から読む補償子
+    let v = Var::new(gap).in_configs(Vec::new());
+    sens_matches_full(a0_two_configs(v.link(link(1, last, -1.0, false)), &tols));
+    // 符号が逆の傾き（値は両方 0）
+    let v = Var::new(tilt(2)).in_configs(vec![0]);
+    sens_matches_full(a0_two_configs(v.link(link(1, tilt(2), -1.0, false)), &tols));
+}
+
+#[test]
+fn surrogate_linked_compensator() {
+    let last = Param::new(load("A0").image() - 1, Kind::Thick);
+    sens_matches_full(a0_two_configs(
+        Var::new(last)
+            .in_configs(vec![0])
+            .linked(1, Param::new(1, Kind::Thick)),
+        &[last, Param::new(2, Kind::Thick), Param::new(1, Kind::Thick)],
+    ));
 }

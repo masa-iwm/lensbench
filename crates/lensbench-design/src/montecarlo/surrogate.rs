@@ -7,14 +7,15 @@
 //! [`McSpec::surrogate_tol`] を超えたら、全部を全追跡で回し直す。J・Δk は試行を [`BLOCK`] 個ずつまとめた行列の積。
 
 use super::*;
+use lensbench_optim::{Link, Var};
 use std::collections::HashMap;
 
 /// 代理モデル
 struct Model {
     /// 補償子の数
     nc: usize,
-    /// 公差のパラメータ（補償子と同じものは補償子の列を使う）: パラメータ → 列
-    cols: HashMap<Param, usize>,
+    /// 公差のパラメータ → ずれの与え方
+    cols: HashMap<Param, TolCols>,
     /// ガラスの nd・vd のずれの列: (面, abbe) → 列
     glass: HashMap<(usize, bool), usize>,
     /// 列の数
@@ -28,6 +29,90 @@ struct Model {
     /// 補償子の正規方程式 J_cᵀ W² J_c（減衰つき）の LU
     lu: Option<lensbench_core::linalg::Lu>,
     x_nom: Vec<f64>,
+}
+
+/// 公差のパラメータ 1 つのずれの与え方（[`tol_columns`]）
+struct TolCols {
+    /// ずれを与える列（補償子・`q.vars` に足した列）
+    cols: Vec<usize>,
+    /// つないだ所のある列（[`tol_columns`] の linked の番号）
+    linked: Option<usize>,
+    /// 値にずれの入る補償子と、ずれに掛ける倍率
+    shift: Vec<(usize, f64)>,
+}
+
+/// 全部の構成のパラメータ pp に同じずれ d を与えるときの列。変数 q.vars の先頭の nc 個が補償子で、要る列は q.vars の後ろか、
+/// 補償子と同じ所を動かすので別に微分を求める linked に足す。
+/// 全追跡（ずらした系から補償子を当てる）と同じ系になるように、次の所を動かす:
+/// - 値を pp から読む補償子は、値が（読む倍率）× d 動く。値をそのまま当てる所（[`Link::part`] でない所）も一緒に動く。
+///   `part` の所は、読んだ値から動いた分だけを足すので、これでは動かない
+/// - 補償子が値をそのまま当てない構成の pp は、d 動く（`part` で足すだけの所も）
+///
+/// 補償子が値を当てる構成で pp が値の出どころでなければ、ずれは補償子の値で上書きされるので、どの列にも入らない
+fn tol_columns(q: &mut Problem, nc: usize, linked: &mut Vec<Var>, pp: Param) -> Result<TolCols> {
+    let n = q.configs.len();
+    let shift: Vec<(usize, f64)> = (0..nc)
+        .filter_map(|k| {
+            let (_, p, scale) = q.vars[k].source(n);
+            (p == pp).then_some((k, scale))
+        })
+        .collect();
+    let free: Vec<usize> = (0..n)
+        .filter(|&c| {
+            !q.vars[..nc]
+                .iter()
+                .any(|v| v.values_in(c, 0.0).iter().any(|x| x.0 == pp))
+        })
+        .collect();
+    let read_linked = shift.iter().any(|&(k, _)| !q.vars[k].links.is_empty());
+    let added = |c: usize| {
+        let mut p = q.vars[..nc].iter().flat_map(|v| v.params_in(c));
+        p.any(|x| x.0 == pp)
+    };
+    if read_linked || free.iter().any(|&c| added(c)) {
+        // 補償子のつないだ所に関わるなら、動く所を全部「今の値に足す」でつないだ列 1 つ（微分は差分）
+        let part = |config: usize, param: Param, scale: f64| Link {
+            config,
+            param,
+            scale,
+            part: true,
+        };
+        let mut v = Var::new(pp).in_configs(Vec::new());
+        v.links = free.iter().map(|&c| part(c, pp, 1.0)).collect();
+        for &(k, s) in &shift {
+            for c in 0..n {
+                let places = q.vars[k].values_in(c, s);
+                v.links.extend(places.iter().map(|x| part(c, x.0, x.1)));
+            }
+        }
+        linked.push(v);
+        return Ok(TolCols {
+            cols: Vec::new(),
+            linked: Some(linked.len() - 1),
+            shift,
+        });
+    }
+    // 関わらなければ、補償子の列と、pp だけを動かす列（1 つの列は構成に同じ値を当てるので、今の値ごとに分ける）
+    let mut groups: Vec<(f64, Vec<usize>)> = Vec::new();
+    for c in free {
+        let x = q.configs[c].get_param(pp)?;
+        match groups.iter_mut().find(|g| g.0 == x) {
+            Some(g) => g.1.push(c),
+            None => groups.push((x, vec![c])),
+        }
+    }
+    let mut cols: Vec<usize> = shift.iter().map(|s| s.0).collect();
+    cols.extend(q.vars.len()..q.vars.len() + groups.len());
+    for (_, cs) in groups {
+        let v = Var::new(pp);
+        q.vars
+            .push(if cs.len() == n { v } else { v.in_configs(cs) });
+    }
+    Ok(TolCols {
+        cols,
+        linked: None,
+        shift,
+    })
 }
 
 impl Model {
@@ -50,7 +135,8 @@ impl Model {
         let cfgs = p.systems(x_nom)?;
         let mut q = p.with_configs(cfgs.clone());
         let nc = q.vars.len();
-        let mut cols: Vec<(Param, usize)> = Vec::new();
+        let mut cols: Vec<(Param, TolCols)> = Vec::new();
+        let mut linked: Vec<Var> = Vec::new();
         let mut glass: Vec<((usize, bool), usize)> = Vec::new();
         for t in &spec.tols {
             if let Some(g) = &t.glass {
@@ -63,28 +149,37 @@ impl Model {
                 if cols.iter().any(|x| x.0 == pp) {
                     continue;
                 }
-                let c = match q.vars[..nc].iter().position(|v| v.param == pp) {
-                    Some(c) => c,
-                    None => {
-                        q.vars.push(lensbench_optim::Var::new(pp));
-                        q.vars.len() - 1
-                    }
-                };
+                let c = tol_columns(&mut q, nc, &mut linked, pp)?;
                 cols.push((pp, c));
             }
         }
-        let nv = q.vars.len();
+        let nq = q.vars.len();
+        for (_, t) in &mut cols {
+            t.cols.extend(t.linked.map(|k| nq + k));
+        }
+        let nv = nq + linked.len();
         let ng = glass.len();
         for (k, g) in glass.iter_mut().enumerate() {
             g.1 = nv + k;
         }
         let nk = nv + ng;
-        let x0 = q.x0()?;
+        // 補償子の値は公称の値（倍率つきのつないだ所から読み直すと、±1 でない倍率では変わる）
+        let mut x0 = q.x0()?;
+        x0[..nc].copy_from_slice(x_nom);
         let (r0, jv) = q.jacobian_raw(&x0)?;
         let m = r0.len();
         let mut j = vec![0.0; m * nk];
         for i in 0..m {
-            j[i * nk..i * nk + nv].copy_from_slice(&jv[i * nv..(i + 1) * nv]);
+            j[i * nk..i * nk + nq].copy_from_slice(&jv[i * nq..(i + 1) * nq]);
+        }
+        if !linked.is_empty() {
+            let nl = linked.len();
+            let mut q = p.with_configs(cfgs.clone());
+            q.vars = linked;
+            let (_, jl) = q.jacobian_raw(&q.x0()?)?;
+            for i in 0..m {
+                j[i * nk + nq..i * nk + nv].copy_from_slice(&jl[i * nl..(i + 1) * nl]);
+            }
         }
         // ガラス: 公差の大きさの割線（中心差分）
         let gcols = par::try_map(&glass, |&((surf, abbe), _)| -> Result<Vec<f64>> {
@@ -165,16 +260,22 @@ impl Model {
         })
     }
 
-    /// ずれ deltas の、列ごとのずれ（補償子・パラメータ・ガラスの順）
-    fn dk(&self, spec: &McSpec, deltas: &[f64]) -> Result<Vec<f64>> {
+    /// ずれ deltas の、列ごとのずれ（補償子・パラメータ・ガラスの順）と、補償子の値に入るずれ
+    fn dk(&self, spec: &McSpec, deltas: &[f64]) -> Result<(Vec<f64>, Vec<f64>)> {
         let (ch, gl) = changes(spec, &spec.problem.configs[0], deltas)?;
         let mut dk = vec![0.0; self.nk];
+        let mut dx = vec![0.0; self.nc];
         for (pp, dv) in ch {
-            let c = *self
+            let t = self
                 .cols
                 .get(&pp)
-                .expect("a column for every tolerance parameter");
-            dk[c] += dv;
+                .expect("columns for every tolerance parameter");
+            for &c in &t.cols {
+                dk[c] += dv;
+            }
+            for &(k, scale) in &t.shift {
+                dx[k] += scale * dv;
+            }
         }
         for (surf, a, b) in gl {
             for (abbe, d) in [(false, a), (true, b)] {
@@ -187,7 +288,7 @@ impl Model {
                 }
             }
         }
-        Ok(dk)
+        Ok((dk, dx))
     }
 
     /// ずれの組の代理の評価。J・Δk は BLOCK 個ずつまとめて行列の積にする（J を 1 回読むだけで済む）。
@@ -196,11 +297,12 @@ impl Model {
         let (m, nk) = (self.m, self.nk);
         let mut out = Vec::with_capacity(deltas.len());
         for blk in deltas.chunks(BLOCK) {
-            let mut dks: Vec<Result<Vec<f64>>> = blk.iter().map(|d| self.dk(spec, d)).collect();
+            let mut dks: Vec<Result<(Vec<f64>, Vec<f64>)>> =
+                blk.iter().map(|d| self.dk(spec, d)).collect();
             // 列 k ごとに試行を BLOCK 個並べる（足りない分は 0。内側の回りが試行でベクトルになる）
             let mut dt = vec![0.0; nk * BLOCK];
             for (t, d) in dks.iter().enumerate() {
-                if let Ok(d) = d {
+                if let Ok((d, _)) = d {
                     for k in 0..nk {
                         dt[k * BLOCK + t] = d[k];
                     }
@@ -214,10 +316,10 @@ impl Model {
                 }
             }
             for (t, d) in dks.iter_mut().enumerate() {
-                out.push(match std::mem::replace(d, Ok(Vec::new())) {
-                    Ok(dk) => {
+                out.push(match std::mem::replace(d, Ok(Default::default())) {
+                    Ok((_, dx)) => {
                         let r = (0..m).map(|i| rs[i * BLOCK + t]).collect();
-                        self.finish(spec, &dk, r)
+                        self.finish(spec, &dx, r)
                     }
                     Err(e) => Err(e),
                 });
@@ -226,13 +328,13 @@ impl Model {
         out
     }
 
-    /// 残差 r = r0 + J Δk から補償子を合わせて評価する
-    fn finish(&self, spec: &McSpec, dk: &[f64], mut r: Vec<f64>) -> Result<Eval> {
+    /// 残差 r = r0 + J Δk から補償子を合わせて評価する（dx は公差で動いた補償子の値）
+    fn finish(&self, spec: &McSpec, dx: &[f64], mut r: Vec<f64>) -> Result<Eval> {
         let (m, nk, nc) = (self.m, self.nk, self.nc);
         let mut x = self.x_nom.clone();
-        // 補償子が公差のパラメータでもあれば、そのずれは補償子の値に入る
+        // 補償子が値を公差のパラメータから読むなら、そのずれは補償子の値に入る
         for k in 0..nc {
-            x[k] += dk[k];
+            x[k] += dx[k];
         }
         if let Some(lu) = &self.lu {
             let mut g = vec![0.0; nc];
