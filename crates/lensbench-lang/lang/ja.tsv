@@ -104,6 +104,17 @@ tolerance set {n} (commercial, precision, high, none)	公差の組 {n}（commerc
 {}: the output is not real	{}: 出力が実数ではありません
 {}: index {i} (the output has {} elements)	{}: index {i}（要素は {} 個）
 {}: output has {} values (expected {})	{}: 出力 {} 個（{} 個のはず）
+tsag term has no target (or min and max)	tsag の項に target（または min と max）がありません
+bfs term has no target (or min and max)	bfs の項に target（または min と max）がありません
+energy term has no target (or min and max)	energy の項に target（または min と max）がありません
+param term has no target (or min and max)	param の項に target（または min と max）がありません
+strehl term has no target (or min and max)	strehl の項に target（または min と max）がありません
+illum term has no target (or min and max)	illum の項に target（または min と max）がありません
+spread term has no target (or min and max)	spread の項に target（または min と max）がありません
+data {k} (0 to 3)	データ {k}（0〜3）
+data {k} (0 to 2)	データ {k}（0〜2）
+coefficient {}	係数 {}
+no term	項がありません
 
 # export
 no field {} (1 to {nf})	視野 {} はありません（1〜{nf}）
@@ -125,6 +136,13 @@ wavelengths is only for .zmx and project files	wavelengths は .zmx とプロジ
 choose the state with {state}, not {cfg}, in a project file	プロジェクトファイルでは {cfg} ではなく {state} で状態を選択してください
 {state} is only for project files (.json) (.zmx uses {cfg})	{state} はプロジェクトファイル（.json）だけに使えます（.zmx は {cfg} を使ってください）
 {split} is only for project files (.json)	{split} はプロジェクトファイル（.json）だけに使えます
+system is not an object	system はオブジェクトにしてください
+surface_edits is not a list	surface_edits は並びにしてください
+a surface edit is not an object	面の上書きはオブジェクトにしてください
+the surface is not on the first forward pass of its block	面がブロックの往路の 1 回目の面ではありません
+the air is not an object	air はオブジェクトにしてください
+the project is not an object	プロジェクトはオブジェクトにしてください
+block {} coordinate break {} ({} coordinate breaks)	ブロック {} の座標ブレーク {}（座標ブレークは {} 個）
 
 # runs
 read noise and saturation must be 0 or more ({}, {})	読み出し雑音・飽和は 0 以上にしてください（{}・{}）
