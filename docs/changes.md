@@ -5,6 +5,15 @@
 
 ## 次の版（v0.27.0 の後）
 
+- Rust の評価関数の項（`lensbench_design::term_spec`）の `surf`・`to`・`from` は `usize` から `lensbench_core::SurfSel`（番号か名前）に、
+  `GlassParams::surfaces`・`AsphereParams::surfaces` は `Vec<usize>` から `SurfList` になった。番号は `5.into()`、並びは
+  `SurfList(vec![1.into(), 3.into()])` と書く。JSON・CLI・Python の番号の書き方はそのまま使える
+- 複数の状態を並べた最適化で、空気・玉などの名前で書いた変数（`A3.t`・`L1.dx`）は、状態ごとにその名前の物を動かす。前は最初の状態で
+  引いた番号を全部の状態に使い、要素を外した状態などで別の面を動かしていた。ミラーを外して光の向きが変わる状態では厚さと曲率の符号を
+  合わせ、空気が 1 つに合わさる状態ではその空気の分だけを動かす。公差では、名前の指す番号か、前にある反射の数が状態で違えばエラーになる
+- 奇数回の反射の後にある群の `shift`（変数・公差・`set_params` など）は、光の進む向きが正になった（前は逆。プロジェクトファイルの `shift` は
+  前から光の進む向きが正）。Rust の `lensbench_optim::Var::links` は `(構成, パラメータ)` の組から `Link` になった
+- 面の名前 `object`・`image` は、物体面・像面を指す（コメントが `image` の別の面より先に引く）
 - 図の記述の JSON（serve の `figure: true`、Python の `plot_figure` に渡すもの）で、結果への注意が `notes` から新しい欄 `warnings` に
   分かれた。`notes` は図に添える断り書きだけになる。注意の文を `notes` から読んでいたコードは `warnings` を読む
 - `spot` の `points`（スポットダイアグラムの点）は、値を求めた光線の点になった。前は `rings` によらず 8 リングの六角の点で、先頭が

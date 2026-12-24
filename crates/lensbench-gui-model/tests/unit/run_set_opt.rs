@@ -222,7 +222,7 @@ fn search_settings_round_trip() {
     let d: lensbench_design::dls_spec::OptimizeParams = serde_json::from_value(v.clone()).unwrap();
     assert_eq!((d.starts, d.seed, d.keep), (12, 7, 3));
     let g = d.glass.unwrap();
-    assert_eq!(g.surfaces, vec![1, 3, 6]);
+    assert_eq!(json!(g.surfaces), json!([1, 3, 6]));
     assert_eq!(g.catalogs, vec!["SCHOTT", "OHARA"]);
     assert_eq!((g.candidates, g.passes), (5, 2));
     let mut q = OptSet::new();
@@ -345,7 +345,7 @@ fn fields_from_schema() {
     assert_eq!(f("hammer.batch").default, json!(h.batch));
     assert_eq!(f("hammer.batch").min, Some(1.0));
     assert_eq!(f("best_asphere.terms").max, Some(7.0));
-    assert_eq!(f("glass.surfaces").ty, "counts");
+    assert_eq!(f("glass.surfaces").ty, "keys");
     assert_eq!(f("glass.catalogs").ty, "str");
     assert!(f("glass.catalogs").repeat);
     assert_eq!(f("glass.dpgf_step").ty, "num");

@@ -16,6 +16,7 @@
 //!
 //! 候補の焦点距離はカタログの値（無ければ玉の .zmx の主波長の近軸の値）、径は面の半径の最大の 2 倍。
 
+use crate::var_link::Place;
 use lensbench_analysis::sweep::RmsRef;
 use lensbench_core::catalog::{LensCatalog, VendorKey};
 use lensbench_core::elements::{self, Kind as EKind};
@@ -879,13 +880,18 @@ impl<'a> SwapSearch<'a> {
         for (v, cfg) in self.var_specs(a) {
             let (spec, range) = v.parts()?;
             let c = cfg.unwrap_or(0);
-            let param = var_param(&systems[c], &gapss[c], spec)?;
+            let place = |k: usize| -> lensbench_core::Result<Place> {
+                let q = var_param(&systems[k], &gapss[k], spec)?;
+                Ok(Place::read(k, &systems[k], spec, q))
+            };
+            let at = place(c)?;
+            let param = at.param;
             if cfg.is_none() {
-                // 共通の変数は全状態で同じ面のパラメータでなければならない
-                for (k, (sk, gk)) in systems.iter().zip(&gapss).enumerate().skip(1) {
-                    if var_param(sk, gk, spec)? != param {
+                // 共通の変数は全状態で同じ面のパラメータ（合わさった間隔なら、ほかの分も同じ）でなければならない
+                for k in 1..systems.len() {
+                    if !place(k)?.same(&at) {
                         return Err(format!(
-                            "variable {spec} points at another surface in state {} (put it in state_vars)",
+                            "variable {spec} points at another surface or gap in state {} (put it in state_vars)",
                             self.spec.states[k]
                         ).into());
                     }

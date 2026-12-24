@@ -37,12 +37,14 @@ pub const FIELDS: &[Field] = &[
     Field::new("hammer.batch", "Trials per round").tip("Perturbed solutions optimized in parallel in each round"),
     Field::new("best_asphere", "Find the best asphere").tip("After the optimization, make each candidate surface an even asphere in turn, optimize with its conic and even terms added level by level, and rank the surfaces (like OpticStudio's Find Best Asphere). The system is not changed"),
     Field::new("best_asphere.surfaces", "Surfaces")
+        .ty("keys")
         .hint("All")
         .tip("Candidate surfaces (comma-separated). Empty: every refracting or reflecting standard or even asphere surface"),
     Field::new("best_asphere.terms", "Even terms up to").tip("Highest number of even terms from r⁴ (1: r⁴, 2: up to r⁶ ...)"),
     Field::new("best_asphere.conic", "Conic"),
     Field::new("glass", "Substitute glasses after optimizing").tip("Choose the glass of the listed surfaces from catalog glasses: for each surface, the candidates nearest in nd and vd to its current medium are tried with the variables re-optimized. Model glasses and surfaces with dn/disp are always replaced by a real glass; real glasses only when the merit improves"),
     Field::new("glass.surfaces", "Surfaces to substitute")
+        .ty("keys")
         .example("1, 3, 6")
         .required(),
     Field::new("glass.catalogs", "Glass catalogs")

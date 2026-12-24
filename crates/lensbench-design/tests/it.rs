@@ -8,12 +8,14 @@ mod coat_fit;
 mod glass_sub;
 mod montecarlo;
 mod schema;
+mod surface_names;
 mod swap;
 mod swap_ideal;
 mod tolerance;
 mod tolerance_os;
 mod unit;
 mod var_ranges;
+mod var_states;
 
 /// tests/ の .rs が全部上の一覧にある（autotests = false なので、足し忘れると黙って回らなくなる）
 #[test]

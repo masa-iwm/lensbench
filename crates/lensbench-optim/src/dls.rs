@@ -11,6 +11,7 @@ use lensbench_core::param::{Kind, Param};
 use lensbench_core::pupil::{exit_pupil_near, RefSurface};
 use lensbench_core::surface::SurfType;
 use lensbench_core::system::{Cols, FieldSel, System};
+use lensbench_core::units::UnitKind;
 use lensbench_core::{invalid, Waves};
 use std::sync::Arc;
 
@@ -23,9 +24,22 @@ pub struct Var {
     /// 範囲（既定は ±∞）
     pub lo: f64,
     pub hi: f64,
-    /// 同じ値を当てるほかの (構成, パラメータ)。光束ごとの系で同じブロックの面が別の番号になるとき・往復で 2 面になるとき。
-    /// つないだ列の微分は差分
-    pub links: Vec<(usize, Param)>,
+    /// 一緒に動かすほかの所。光束ごとの系で同じブロックの面が別の番号になるとき・往復で 2 面になるとき・構成で光の向きか
+    /// 間隔の中身が違うとき。つないだ列の微分は差分
+    pub links: Vec<Link>,
+}
+
+/// 変数につないだ、ほかの所（[`Var::links`]）
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Link {
+    /// 構成の番号
+    pub config: usize,
+    pub param: Param,
+    /// 変数の値に掛ける倍率（鏡の後で符号が逆になる所は −1）
+    pub scale: f64,
+    /// 変数の動いた分だけを今の値に足すか（要素を外して 1 つに合わさった間隔。ほかの変数と同じ所を分けて動かせる）。
+    /// false なら変数の値 × scale を当てる
+    pub part: bool,
 }
 
 impl Var {
@@ -39,8 +53,17 @@ impl Var {
         }
     }
     /// 構成 c のパラメータ p にも同じ値を当てる（[`Var::links`]）
-    pub fn linked(mut self, c: usize, p: Param) -> Var {
-        self.links.push((c, p));
+    pub fn linked(self, c: usize, p: Param) -> Var {
+        self.link(Link {
+            config: c,
+            param: p,
+            scale: 1.0,
+            part: false,
+        })
+    }
+    /// ほかの所を l の決まりでつなぐ（[`Var::links`]）
+    pub fn link(mut self, l: Link) -> Var {
+        self.links.push(l);
         self
     }
     pub fn bounds(mut self, lo: f64, hi: f64) -> Var {
@@ -55,22 +78,36 @@ impl Var {
     fn applies(&self, c: usize) -> bool {
         self.configs.as_ref().is_none_or(|v| v.contains(&c))
     }
-    /// 構成 c で値を当てるパラメータ（param と links）
-    fn params_in(&self, c: usize) -> Vec<Param> {
-        let mut v: Vec<Param> = Vec::new();
-        if self.applies(c) {
-            v.push(self.param);
-        }
-        v.extend(self.links.iter().filter(|l| l.0 == c).map(|l| l.1));
-        v
+    /// 構成 c のつないだ所
+    fn links_in(&self, c: usize) -> impl Iterator<Item = &Link> {
+        self.links.iter().filter(move |l| l.config == c)
+    }
+    /// 構成 c で動かすパラメータ（param と links）と、今の値に足すだけの所か（[`Link::part`]）
+    fn params_in(&self, c: usize) -> Vec<(Param, bool)> {
+        let own = self.applies(c).then_some((self.param, false));
+        own.into_iter()
+            .chain(self.links_in(c).map(|l| (l.param, l.part)))
+            .collect()
+    }
+    /// 変数の値 x で構成 c に当てる (パラメータ, 値)。今の値に足すだけの所（[`Link::part`]）は除く
+    pub fn values_in(&self, c: usize, x: f64) -> Vec<(Param, f64)> {
+        let own = self.applies(c).then_some((self.param, x));
+        let links = self.links_in(c).filter(|l| !l.part);
+        own.into_iter()
+            .chain(links.map(|l| (l.param, l.scale * x)))
+            .collect()
+    }
+    /// 変数の値をそのまま構成 c に当てるか（構成 c だけの系に、変数の値をパラメータの値として書ける）
+    pub fn same_value_in(&self, c: usize) -> bool {
+        self.applies(c) || self.links_in(c).any(|l| l.scale == 1.0 && !l.part)
     }
     /// 構成 c に効くか
     fn acts(&self, c: usize) -> bool {
-        self.applies(c) || self.links.iter().any(|l| l.0 == c)
+        self.applies(c) || self.links_in(c).next().is_some()
     }
     /// 構成 c で param 1 つだけに当てるか（解析的な微分を使える）
     fn plain_in(&self, c: usize) -> bool {
-        self.applies(c) && !self.links.iter().any(|l| l.0 == c)
+        self.applies(c) && self.links_in(c).next().is_none()
     }
 }
 
@@ -321,7 +358,7 @@ impl Problem {
             }
             let mut any = false;
             for (c, s) in self.configs.iter().enumerate() {
-                for p in v.params_in(c) {
+                for (p, _) in v.params_in(c) {
                     if p.kind.is_object() || p.kind.is_system_value() || p.kind.is_table_only() {
                         invalid!("variable {q}: {} is not a variable", p.name());
                     }
@@ -329,17 +366,38 @@ impl Problem {
                     any = true;
                 }
             }
-            if v.links.iter().any(|l| l.0 >= self.configs.len()) {
+            if v.links.iter().any(|l| l.config >= self.configs.len()) {
                 invalid!("variable {q}: a link to a configuration out of range");
             }
             if !any {
                 invalid!("variable {q}: no configuration it acts on");
             }
-            if self.vars[..q]
-                .iter()
-                .any(|u| u.param == v.param && overlap(u, v))
-            {
+            // どちらも今の値に動いた分を足すだけなら、同じ所を分けて動かせる
+            let twice = (0..self.configs.len()).any(|c| {
+                let own = v.params_in(c);
+                (self.vars[..q].iter().flat_map(|u| u.params_in(c)))
+                    .any(|(p, part)| own.iter().any(|x| x.0 == p && !(x.1 && part)))
+            });
+            if twice {
                 invalid!("variable {q}: the same parameter twice in overlapping configurations");
+            }
+            // 群の移動は前後の間隔の厚さを今の値から動かすので、その厚さも変数だと片方の値が消える
+            for (c, s) in self.configs.iter().enumerate() {
+                for (a, _) in v.params_in(c) {
+                    for (b, _) in self.vars[..q].iter().flat_map(|u| u.params_in(c)) {
+                        let (Some(u), Some(j)) = (shifted(a).or(shifted(b)), gap(a).or(gap(b)))
+                        else {
+                            continue;
+                        };
+                        let unit = &s.units[u];
+                        if unit.spans.iter().any(|r| r[0] == j + 1 || r[1] == j) {
+                            invalid!(
+                                "variable {q}: the shift of {} also moves the thickness of surface {j}; vary either the shift or the thicknesses on both sides",
+                                unit.name
+                            );
+                        }
+                    }
+                }
             }
         }
         for (i, t) in self.terms.iter().enumerate() {
@@ -362,16 +420,39 @@ impl Problem {
 
     /// 変数の初期値（効く最初の構成の値）
     pub fn x0(&self) -> Result<Vec<f64>> {
-        self.vars
-            .iter()
-            .map(|v| match (0..self.configs.len()).find(|&c| v.applies(c)) {
-                Some(c) => self.configs[c].get_param(v.param),
-                None => match v.links.first() {
-                    Some(&(c, p)) => self.configs[c].get_param(p),
-                    None => self.configs[0].get_param(v.param),
-                },
-            })
-            .collect()
+        self.vars.iter().map(|v| self.start(v)).collect()
+    }
+
+    /// 変数 v の初期値（効く最初の構成の値）
+    fn start(&self, v: &Var) -> Result<f64> {
+        match (0..self.configs.len()).find(|&c| v.applies(c)) {
+            Some(c) => self.configs[c].get_param(v.param),
+            None => match v.links.first() {
+                Some(l) => Ok(self.configs[l.config].get_param(l.param)? * l.scale),
+                None => self.configs[0].get_param(v.param),
+            },
+        }
+    }
+
+    /// 変数の値 x で構成 c の系に当てるパラメータの値
+    pub fn values_in(&self, c: usize, x: &[f64]) -> Result<Vec<(Param, f64)>> {
+        if x.len() != self.vars.len() {
+            invalid!("{} values for {} variables", x.len(), self.vars.len());
+        }
+        let mut ch: Vec<(Param, f64)> = Vec::new();
+        for (v, &xv) in self.vars.iter().zip(x) {
+            ch.extend(v.values_in(c, xv));
+        }
+        for (v, &xv) in self.vars.iter().zip(x) {
+            for l in v.links_in(c).filter(|l| l.part) {
+                let d = l.scale * (xv - self.start(v)?);
+                match ch.iter_mut().find(|x| x.0 == l.param) {
+                    Some(x) => x.1 += d,
+                    None => ch.push((l.param, self.configs[c].get_param(l.param)? + d)),
+                }
+            }
+        }
+        Ok(ch)
     }
 
     /// 変数の値 x での各構成の系
@@ -387,14 +468,9 @@ impl Problem {
     }
 
     fn system(&self, c: usize, x: &[f64]) -> Result<System> {
-        if x.len() != self.vars.len() {
-            invalid!("{} values for {} variables", x.len(), self.vars.len());
-        }
         let ch: Vec<(Param, f64)> = self
-            .vars
-            .iter()
-            .zip(x)
-            .flat_map(|(v, &xv)| v.params_in(c).into_iter().map(move |p| (p, xv)))
+            .values_in(c, x)?
+            .into_iter()
             // 今の値と同じものは変えない（傾き偏心のない面に偏心 0 を与えると、回転対称でない系の扱いになり
             // 射出瞳の求め方が変わるため。初期値の系を元の系と同じにする）
             .filter(|&(p, xv)| self.configs[c].get_param(p).ok() != Some(xv))
@@ -900,11 +976,14 @@ pub(crate) struct Jac {
     pub(crate) cols: Vec<Vec<usize>>,
 }
 
-fn overlap(a: &Var, b: &Var) -> bool {
-    match (&a.configs, &b.configs) {
-        (Some(x), Some(y)) => x.iter().any(|c| y.contains(c)),
-        _ => true,
-    }
+/// p が玉・群の移動なら、その玉・群の番号
+fn shifted(p: Param) -> Option<usize> {
+    (p.kind == Kind::Unit(UnitKind::Shift)).then(|| p.index())
+}
+
+/// p が面の後の厚さなら、その面の番号
+fn gap(p: Param) -> Option<usize> {
+    (p.kind == Kind::Thick).then(|| p.index())
 }
 
 /// 差分が射出瞳の揺れに負ける組（回転対称でない系か、対称を崩す変数での波面の項）

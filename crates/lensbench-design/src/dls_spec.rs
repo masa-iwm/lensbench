@@ -3,9 +3,10 @@
 //! 既定値は [`OptimizeParams`]・[`ZoomParams`] の `Default` だけに書く。CLI の `default_value_t`、Python の引数の既定は
 //! ここから取り（Python は試験で突き合わせる）、serve は JSON をこの型に読む。
 
+use crate::var_link::{numbered, var_at, Place};
 use lensbench_analysis::sweep::RmsRef;
 use lensbench_core::param::{Kind, Param};
-use lensbench_core::{Error, Result, System};
+use lensbench_core::{Error, Result, SurfList, SurfSel, System};
 use lensbench_optim::zoom::{TargetMethod, ZoomSpec};
 use lensbench_optim::{DefaultMerit, DlsOpts, JacMode, ParaxQ, Problem, Var};
 use schemars::JsonSchema;
@@ -500,8 +501,8 @@ pub struct OptimizeParams {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct AsphereParams {
-    /// 候補の面（空なら、屈折するか反射する標準面・偶数次非球面のすべて）
-    pub surfaces: Vec<usize>,
+    /// 候補の面（番号か名前。空なら、屈折するか反射する標準面・偶数次非球面のすべて）
+    pub surfaces: SurfList,
     /// 偶数次の係数の数の最大（1〜7。r⁴ から）。段ごとに 1 つずつ足して試す
     #[schemars(extend("x-min" = 1, "x-max" = 7))]
     pub terms: usize,
@@ -513,7 +514,7 @@ impl Default for AsphereParams {
     fn default() -> Self {
         let d = lensbench_optim::AsphereOpts::default();
         AsphereParams {
-            surfaces: d.surfaces,
+            surfaces: SurfList(d.surfaces.into_iter().map(Into::into).collect()),
             terms: d.terms,
             conic: d.conic,
         }
@@ -559,8 +560,8 @@ impl Default for HammerParams {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct GlassParams {
-    /// 置き換える面の番号
-    pub surfaces: Vec<usize>,
+    /// 置き換える面（番号か名前）
+    pub surfaces: SurfList,
     /// 候補のカタログ（"SCHOTT" など。省けば系の読み込んだガラス）
     #[serde(deserialize_with = "seq")]
     pub catalogs: Vec<String>,
@@ -654,7 +655,7 @@ impl GlassParams {
 impl Default for GlassParams {
     fn default() -> Self {
         GlassParams {
-            surfaces: Vec::new(),
+            surfaces: SurfList::default(),
             catalogs: Vec::new(),
             candidates: 8,
             passes: 2,
@@ -803,9 +804,10 @@ impl OptimizeParams {
         let mut glass = None;
         let cancelled = result.stop == lensbench_optim::Stop::Cancelled;
         if let (Some(gp), false) = (&self.glass, cancelled) {
+            let faces = same_surfaces(&gp.surfaces, &p.configs)?;
             let pool = crate::glass_sub::candidate_pool(&p.configs[0], &gp.catalogs, glass_dirs)?;
             let go = crate::glass_sub::GlassSubOpts {
-                surfaces: gp.surfaces.clone(),
+                surfaces: faces.clone(),
                 glasses: pool,
                 candidates: gp.candidates,
                 passes: gp.passes,
@@ -837,13 +839,11 @@ impl OptimizeParams {
             let mut r = g.result;
             r.x0 = result.x0.clone();
             r.merit0 = result.merit0;
-            let materials = gp
-                .surfaces
+            let materials = faces
                 .iter()
                 .map(|&j| (j, g.problem.configs[0].surfaces[j].mat.name()))
                 .collect();
-            let config_materials = gp
-                .surfaces
+            let config_materials = faces
                 .iter()
                 .filter_map(|&j| {
                     let v: Vec<String> = g
@@ -858,8 +858,7 @@ impl OptimizeParams {
             // 置き換えた面の固定の dn・disp（変数のものは結果の値で当たる）
             let mut reset = Vec::new();
             let s0 = &p.configs[0];
-            for j in gp
-                .surfaces
+            for j in faces
                 .iter()
                 .filter(|j| g.changes.iter().any(|c| c.surface == **j))
             {
@@ -905,7 +904,7 @@ impl OptimizeParams {
             result.stop == lensbench_optim::Stop::Cancelled,
         ) {
             let ao = lensbench_optim::AsphereOpts {
-                surfaces: ap.surfaces.clone(),
+                surfaces: same_surfaces(&ap.surfaces, &problem.configs)?,
                 terms: ap.terms,
                 conic: ap.conic,
                 local: o,
@@ -974,20 +973,10 @@ impl OptimizeParams {
         for v in &self.vars {
             let d = v.resolve(p.configs.len())?;
             if let Some(face) = lensbench_project::face_var(&d.name) {
-                p.vars.push(face_variable(&p, spans, &d, face)?);
+                p.vars.push(face_variable(&mut p.configs, spans, &d, face)?);
                 continue;
             }
-            let first = d
-                .configs
-                .as_ref()
-                .and_then(|c| c.first().copied())
-                .unwrap_or(0);
-            let param = p.configs[first].param(&d.name)?;
-            let mut var = Var::new(param).bounds(d.lo, d.hi);
-            if let Some(c) = d.configs {
-                var = var.in_configs(c);
-            }
-            p.vars.push(var);
+            p.vars.push(named_variable(&mut p.configs, &d)?);
         }
         if let Some(k) = self.merit.default_merit() {
             p.add_default(k, self.rings, self.reference.into());
@@ -1021,11 +1010,57 @@ impl OptimizeParams {
     }
 }
 
+/// 面の並び v の番号。1 つの番号をどの構成にも使うので、名前で書いた面の番号が構成で違えば誤り
+fn same_surfaces(v: &SurfList, configs: &[System]) -> Result<Vec<usize>> {
+    let first = configs
+        .first()
+        .ok_or_else(|| Error::Invalid("no configurations".into()))?;
+    v.0.iter()
+        .map(|x| {
+            let j = x.index(first)?;
+            for c in &configs[1..] {
+                // 名前の面は、光の向きも同じでないと 1 つの係数を当てられない
+                let named = !matches!(x, SurfSel::Index(_));
+                if x.index(c)? != j || (named && c.light_dir(j) != first.light_dir(j)) {
+                    return Err(Error::Invalid(format!(
+                        "surface {x} has different numbers in the configurations"
+                    )));
+                }
+            }
+            Ok(j)
+        })
+        .collect()
+}
+
+/// 名前 d の変数。名前（空気の id・玉・復路の面など）が指す番号・光の向き・間隔の中身が構成で違えば、構成ごとの所を
+/// その分を合わせてつなぐ（[`var_at`]）。効く構成を書いていなければ、その名前の無い構成（要素を外した状態など）には効かない
+fn named_variable(configs: &mut [System], d: &VarDef) -> Result<Var> {
+    let used = (d.configs.clone()).unwrap_or_else(|| (0..configs.len()).collect());
+    let mut at = Vec::new();
+    let mut missing = None;
+    for c in used {
+        match Place::named(c, &configs[c], &d.name) {
+            Ok(q) => at.push(q),
+            Err(e) if d.configs.is_none() && !numbered(&d.name) => missing = Some(e),
+            Err(e) => return Err(e),
+        }
+    }
+    if at.is_empty() {
+        return Err(missing.unwrap_or_else(|| Error::Invalid("no configurations".into())));
+    }
+    let mut var = var_at(configs, &at)?.bounds(d.lo, d.hi);
+    // 全部の構成に効く変数は、効く構成を書かない
+    if d.configs.is_none() && var.configs.as_ref().map(Vec::len) == Some(configs.len()) {
+        var.configs = None;
+    }
+    Ok(var)
+}
+
 /// ブロックの面の変数 `ブロック:面.種類`（[`OptimizeParams::problem_with`]）: 効く構成のうち、そのブロックの面が通る
-/// すべての面に同じ値を当てる。種類は面の形（c・r・k・非球面・Zernike の係数）と、ブロックの中の厚さ t（最後の面の後の
+/// すべての面に、光の向きの符号を合わせて同じ値を当てる。種類は面の形（c・r・k・非球面・Zernike の係数）と、ブロックの中の厚さ t（最後の面の後の
 /// 厚さは後の空気のブロックの `id.t`）
 fn face_variable(
-    p: &Problem,
+    configs: &mut [System],
     spans: &[Vec<lensbench_project::BlockSpans>],
     d: &VarDef,
     face: lensbench_project::value_at::FaceAt,
@@ -1041,10 +1076,10 @@ fn face_variable(
     let cs: Vec<usize> = d
         .configs
         .clone()
-        .unwrap_or_else(|| (0..p.configs.len()).collect());
-    let mut at: Vec<(usize, Param)> = Vec::new();
+        .unwrap_or_else(|| (0..configs.len()).collect());
+    let mut at: Vec<Place> = Vec::new();
     for c in cs {
-        let s = &p.configs[c];
+        let s = &configs[c];
         let sp = spans.get(c).map(Vec::as_slice).unwrap_or(&[]);
         let js = lensbench_project::face_surfaces(s, sp, block, k)
             .map_err(|e| Error::Invalid(format!("variable {name}: {e}")))?;
@@ -1079,12 +1114,17 @@ fn face_variable(
                     "variable {name}: a block face variable takes a surface shape (c, r, k, aspheric or Zernike terms) or the thickness inside the block (t)"
                 )));
             }
-            at.push((c, q));
+            let to = Place::of(c, s, q);
+            // 裏から通る面の形は、表から通るときと符号が逆（厚さは往路の 1 回だけなので、ここには来ない）
+            let back = (sp.iter().filter(|b| b.id == block))
+                .any(|b| b.back.iter().any(|r| r[0] <= j && j <= r[1]));
+            let shape = !matches!(q.kind, Kind::Conic | Kind::Thick);
+            at.push(if back && shape { to.flipped() } else { to });
         }
         // 厚さは面の形と違い、復路では別の間隔になる。往路の 1 回だけ通るブロックに限る
         if at
             .iter()
-            .filter(|(x, q)| *x == c && q.kind == Kind::Thick)
+            .filter(|x| x.config == c && x.param.kind == Kind::Thick)
             .count()
             > 1
         {
@@ -1093,16 +1133,12 @@ fn face_variable(
             )));
         }
     }
-    let Some(&(c0, q0)) = at.first() else {
+    if at.is_empty() {
         return Err(Error::Invalid(format!(
             "variable {name}: block {block} is in none of the configurations"
         )));
-    };
-    let mut var = Var::new(q0).bounds(d.lo, d.hi).in_configs(vec![c0]);
-    for &(c, q) in &at[1..] {
-        var = var.linked(c, q);
     }
-    Ok(var)
+    Ok(var_at(configs, &at)?.bounds(d.lo, d.hi))
 }
 
 /// 状態ごとの近軸量の目標: 数の並び（null は目標なし）、または CLI の書き方 "50,-,80"

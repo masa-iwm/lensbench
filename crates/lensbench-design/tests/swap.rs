@@ -7,6 +7,7 @@ use lensbench_core::param::{Kind, Param};
 use lensbench_design::swap::{self, Filter, PartRef, Slot, SwapSearch, SwapSpec};
 use lensbench_optim::{DefaultMerit, DlsOpts};
 use lensbench_project::{expand, Env, ExpandOpts, Project};
+use serde_json::json;
 use std::path::PathBuf;
 
 fn root() -> PathBuf {
@@ -672,6 +673,28 @@ fn states_with_per_state_vars() {
     let mut bad = sp;
     bad.states.clear();
     assert!(SwapSearch::new(&p, &env(dir), &c, bad).is_err());
+}
+
+/// 後ろの玉を外して空気が合わさる状態では、共通の変数の間隔の中身が違うので断る（面の番号は同じ）
+#[test]
+fn a_common_air_merged_in_one_state_is_refused() {
+    let (p, dir) = project();
+    let mut v = serde_json::to_value(&p).unwrap();
+    v["states"] =
+        json!([{"name": "both"}, {"name": "front", "set": {"B": {"on": false, "off": "air"}}}]);
+    let p = Project::from_json(&v.to_string()).unwrap();
+    let c = cat();
+    let run = |vars: &[&str], state_vars: &[&str]| {
+        let mut sp = spec(vec![slot("A")]);
+        sp.vars = vars.iter().map(|x| (*x).into()).collect();
+        sp.state_vars = state_vars.iter().map(|x| (*x).into()).collect();
+        sp.states = vec!["both".into(), "front".into()];
+        let s = SwapSearch::new(&p, &env(dir.clone()), &c, sp).map_err(|e| e.to_string())?;
+        s.problem(0).map(|_| ()).map_err(|e| e.to_string())
+    };
+    let e = run(&["gap.t=0.5:20"], &[]).unwrap_err();
+    assert!(e.contains("another surface or gap in state front"), "{e}");
+    run(&[], &["gap.t=0.5:20"]).unwrap();
 }
 
 /// 有効径の条件: 差し替えた玉の面で瞳の縁の光線が半径の内側

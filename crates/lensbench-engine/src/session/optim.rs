@@ -276,7 +276,7 @@ pub fn optimize(
     let applicable: Vec<bool> = prob
         .vars
         .iter()
-        .map(|v| cur_idx.is_some_and(|c| v.configs.as_ref().is_none_or(|cs| cs.contains(&c))))
+        .map(|v| cur_idx.is_some_and(|c| v.same_value_in(c)))
         .collect();
     // 置き換えた面の最後の材料（置き換えの記録のある面。同じガラスでも dn・disp を 0 にしたものを含む）。材料が構成で
     // 違う面は、読み込んだ系の構成（無ければ最初の構成）の材料
@@ -317,7 +317,7 @@ pub fn optimize(
             .zip(&run.x)
             .zip(&applicable)
             .filter(|(_, &a)| a)
-            .map(|((v, &x), _)| (v.param, x))
+            .flat_map(|((v, &x), _)| v.values_in(cur_idx.unwrap_or(0), x))
             .collect();
         // 置き換えたガラスは読み込んだ系のガラスの表に同じものがあるときだけ当てられる（別のカタログから選んだときは当てない）
         let mut missing: Vec<&str> = Vec::new();

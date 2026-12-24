@@ -68,6 +68,7 @@ use crate::tol_report::{
 use crate::tol_spec::{
     self, CatEntry, CompModeName, Face, MeritName, MethodName, TolItem, TolSpec, VarSpec,
 };
+use crate::var_link::{var_at, Place};
 use lensbench_project::lenient;
 
 use lensbench_project::{Block, LensSource, Project};
@@ -292,7 +293,8 @@ pub fn reversed_lenses(p: &Project) -> HashSet<String> {
 }
 
 /// "9.t"・"G1.shift=-1:1"・{"param", "lo", "hi", "configs"}
-fn var_from(v: &VarSpec, s: &System) -> lensbench_core::Result<Var> {
+/// 補償子の変数。構成で光の向き・合わさった間隔の中身が違えば、その分を合わせてつなぐ（[`var_at`]）
+fn var_from(v: &VarSpec, all: &mut [System]) -> lensbench_core::Result<Var> {
     let (spec, lo, hi, configs) = match v {
         VarSpec::Text(t) => match t.split_once('=') {
             Some((a, r)) => {
@@ -327,19 +329,57 @@ fn var_from(v: &VarSpec, s: &System) -> lensbench_core::Result<Var> {
                 o.hi.unwrap_or(f64::INFINITY),
                 o.configs
                     .as_ref()
-                    .map(|c| c.iter().map(|k| k - 1).collect()),
+                    .map(|c| c.iter().map(|k| k - 1).collect::<Vec<_>>()),
             )
         }
     };
-    let p = s.param(&spec)?;
-    let v = Var::new(p).bounds(lo, hi);
+    let used: Vec<usize> = match &configs {
+        Some(c) => c.iter().copied().filter(|&k| k < all.len()).collect(),
+        None => (0..all.len()).collect(),
+    };
+    let at = used
+        .iter()
+        .map(|&k| Place::named(k, &all[k], &spec))
+        .collect::<lensbench_core::Result<Vec<_>>>()?;
+    same_surface(&spec, &at)?;
+    let v = var_at(all, &at)?.bounds(lo, hi);
     Ok(match configs {
-        Some(c) => v.in_configs(c),
-        None => v,
+        // 書いた構成のほか、つないだ構成が無ければ書いたまま
+        Some(c) if v.links.is_empty() => v.in_configs(c),
+        None if v.links.is_empty() => Var { configs: None, ..v },
+        _ => v,
     })
 }
 
-fn tol_from(m: &TolItem, s: &System, dist: Dist, i: usize) -> lensbench_core::Result<Tol> {
+/// 名前 n の所 at が、どの構成でも同じ面の番号か（公差は 1 つの面の番号をどの構成にも使う）
+fn same_surface(n: &str, at: &[Place]) -> lensbench_core::Result<()> {
+    if at.windows(2).any(|w| w[0].param != w[1].param) {
+        return Err(format!("{n} is on different surface numbers in the configurations").into());
+    }
+    Ok(())
+}
+
+/// 名前 n のパラメータ。1 つの面の番号をどの構成にも使うので、名前が指す面の番号が構成で違えば誤り
+fn same_param(n: &str, configs: &[&System]) -> lensbench_core::Result<Param> {
+    let at = configs
+        .iter()
+        .enumerate()
+        .map(|(k, s)| Place::named(k, s, n))
+        .collect::<lensbench_core::Result<Vec<_>>>()?;
+    let first = at.first().ok_or("no configurations")?;
+    same_surface(n, &at)?;
+    // ずれの向きも 1 つなので、光の向きが構成で違う面（反射の数が違う）には当てられない
+    if at.iter().any(|p| p.sign != first.sign) {
+        return Err(format!(
+            "{n} is after a different number of mirrors in the configurations, so one tolerance can't be used for all of them"
+        )
+        .into());
+    }
+    Ok(first.param)
+}
+
+fn tol_from(m: &TolItem, all: &[&System], dist: Dist, i: usize) -> lensbench_core::Result<Tol> {
+    let s = *all.first().ok_or("no configurations")?;
     let aux = matches!(m.dist, Some(Dist::DirAngle | Dist::DirComp));
     let names: Vec<String> = match (&m.param, &m.params) {
         (Some(p), None) => vec![p.clone()],
@@ -353,6 +393,8 @@ fn tol_from(m: &TolItem, s: &System, dist: Dist, i: usize) -> lensbench_core::Re
     // "j.nd"・"j.vd": モデルガラスの式で d 線の屈折率・アッベ数を変える（面の dnd・dvd に足す）
     if let [n] = names.as_slice() {
         if let Some((j, which)) = glass_dn_param(n) {
+            let at = |e: lensbench_core::Error| e.map_message(|e| format!("tolerance {i}: {e}"));
+            let j = same_param(&format!("{j}.dn"), all).map_err(at)?.index();
             if m.scale.is_some() {
                 return Err(format!("tolerance {i}: {n} takes no scale").into());
             }
@@ -368,7 +410,7 @@ fn tol_from(m: &TolItem, s: &System, dist: Dist, i: usize) -> lensbench_core::Re
                     scale: None,
                     ..m.clone()
                 },
-                s,
+                all,
                 dist,
                 i,
             )?;
@@ -385,8 +427,7 @@ fn tol_from(m: &TolItem, s: &System, dist: Dist, i: usize) -> lensbench_core::Re
             continue;
         }
         params.push(
-            s.param(n)
-                .map_err(|e| e.map_message(|e| format!("tolerance {i}: {e}")))?,
+            same_param(n, all).map_err(|e| e.map_message(|e| format!("tolerance {i}: {e}")))?,
         );
     }
     let (lo, hi) = match (m.pm, m.lo, m.hi) {
@@ -420,10 +461,9 @@ fn tol_from(m: &TolItem, s: &System, dist: Dist, i: usize) -> lensbench_core::Re
     })
 }
 
-/// "j.nd"・"j.vd"（面の番号 j と、nd なら false・vd なら true）
-fn glass_dn_param(n: &str) -> Option<(usize, bool)> {
-    let (j, k) = n.trim().split_once('.')?;
-    let j: usize = j.trim().parse().ok()?;
+/// "j.nd"・"j.vd"（面の番号か名前 j と、nd なら false・vd なら true）
+fn glass_dn_param(n: &str) -> Option<(&str, bool)> {
+    let (j, k) = n.trim().rsplit_once('.')?;
     match k.trim() {
         "nd" => Some((j, false)),
         "vd" => Some((j, true)),
@@ -559,8 +599,9 @@ pub fn spec_from_read(
     if let Some(e) = base_err.into_inner() {
         return Err(e);
     }
+    let all: Vec<&System> = configs.iter().collect();
     for (i, x) in m.tols.iter().flatten().enumerate() {
-        tols.push(tol_from(x, &s0, dist, i + 1)?);
+        tols.push(tol_from(x, &all, dist, i + 1)?);
     }
     let mut p = Problem::new(configs);
     let comp_mode = match m.comp_mode {
@@ -571,7 +612,8 @@ pub fn spec_from_read(
     // 補償子は DLS で合わせるときだけ（ほかの補償のしかたでは使わない。OpticStudio も同じ）
     if comp_mode == CompMode::Optimize {
         for x in m.compensators.iter().flat_map(|c| c.list()) {
-            p.vars.push(var_from(x, &s0)?);
+            let v = var_from(x, &mut p.configs)?;
+            p.vars.push(v);
         }
     }
     let rings = m.rings;

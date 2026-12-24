@@ -1,0 +1,308 @@
+//! 状態をまたぐ変数: 名前の変数に値を当てた系が、文書のその値を変えて展開した系と、どの状態でも同じになる
+//! （折り返しのミラーを外して光の向きが変わる状態・要素を外して空気が合わさる状態）
+
+use lensbench_core::System;
+use lensbench_design::dls_spec::OptimizeParams;
+use lensbench_optim::Problem;
+use lensbench_project::{block_spans, expand, BlockSpans, Env, ExpandOpts, Project};
+use serde_json::{json, Value};
+
+fn lens(id: &str, r: [f64; 2], t: f64) -> Value {
+    json!({"type": "lens", "id": id, "source": {"surfaces": [
+        {"radius": r[0], "t": t, "conic": -0.5, "asph": [0, 1e-6], "medium": {"n": 1.5, "v": 60}, "semi": 8},
+        {"radius": r[1], "semi": 8}]}})
+}
+
+fn air(id: &str, t: f64) -> Value {
+    json!({"type": "air", "id": id, "t": t})
+}
+
+fn project(blocks: Vec<Value>, states: Value) -> Value {
+    json!({
+        "format": "lensbench-project", "format_version": 2,
+        "wavelengths": [{"um": 0.55}], "aperture": {"type": "epd", "value": 4},
+        "fields": {"type": "angle", "points": [[0, 0]]},
+        "blocks": blocks, "states": states,
+    })
+}
+
+/// 絞り・玉 A・45° のミラー M・玉 C。状態 `out` は M を外す（C の前後の厚さと曲率の符号が逆になる）
+fn folded() -> Value {
+    project(
+        vec![
+            json!({"type": "stop", "id": "S", "semi": 3}),
+            air("G0", 1.0),
+            lens("A", [60.0, -60.0], 3.0),
+            air("G1", 20.0),
+            json!({"type": "mirror", "id": "M", "surface": {"semi": 15}, "fold": [45, 0]}),
+            air("G2", 25.0),
+            json!({"type": "group", "id": "Z", "shift": 1, "blocks": [lens("C", [60.0, -70.0], 2.0)]}),
+            air("G3", 30.0),
+        ],
+        json!([{"name": "in"}, {"name": "out", "set": {"M": {"on": false, "off": "air"}}}]),
+    )
+}
+
+/// 絞り・玉 A・玉 B・玉 C。状態 `short` は B を外す（G1・B の厚み・G2 が 1 つの間隔になる）
+fn merged(states: Value) -> Value {
+    project(
+        vec![
+            json!({"type": "stop", "id": "S", "semi": 3}),
+            air("G0", 1.0),
+            lens("A", [60.0, -60.0], 3.0),
+            air("G1", 5.0),
+            lens("B", [80.0, -80.0], 4.0),
+            air("G2", 7.0),
+            lens("C", [60.0, -60.0], 2.0),
+            air("G3", 30.0),
+        ],
+        states,
+    )
+}
+
+fn full_short() -> Value {
+    json!([{"name": "full"}, {"name": "short", "set": {"B": {"on": false, "off": "air"}}}])
+}
+
+/// 文書 v のすべての状態（names の順）の系と、ブロックの面の範囲
+fn systems(v: &Value, names: &[&str]) -> (Vec<System>, Vec<Vec<BlockSpans>>) {
+    let p = Project::from_json(&v.to_string()).unwrap();
+    let env = Env {
+        step_files: None,
+        base: ".".into(),
+        glass_dirs: vec![],
+        catalog: None,
+    };
+    names
+        .iter()
+        .map(|n| {
+            let e = expand(&p.with_state(n).unwrap(), &env, &ExpandOpts::default()).unwrap();
+            let spans = block_spans(&e.map);
+            (e.system, spans)
+        })
+        .unzip()
+}
+
+fn params(vars: &[&str]) -> OptimizeParams {
+    serde_json::from_value(json!({"merit": "spot", "vars": vars})).unwrap()
+}
+
+fn problem(v: &Value, names: &[&str], vars: &[&str]) -> Problem {
+    let (s, spans) = systems(v, names);
+    params(vars).problem_with(s, &spans).unwrap().0
+}
+
+#[track_caller]
+fn assert_same(a: &System, b: &System, what: &str) {
+    assert_eq!(a.surfaces.len(), b.surfaces.len(), "{what}");
+    for (j, (x, y)) in a.surfaces.iter().zip(&b.surfaces).enumerate() {
+        for (n, u, w) in [("t", x.t, y.t), ("c", x.c, y.c), ("k", x.k, y.k)] {
+            let same = u == w || (u - w).abs() <= 1e-12 * (1.0 + u.abs());
+            assert!(same, "{what}: surface {j} {n}: {u} and {w}");
+        }
+        assert_eq!(x.asph(), y.asph(), "{what}: surface {j}");
+    }
+}
+
+/// 名前の変数 name の値を文書の値 to にして、どの状態の系も edit した文書の系と比べる
+fn check(v: &Value, names: &[&str], vars: &[(&str, &str, f64)]) {
+    let list: Vec<&str> = vars.iter().map(|x| x.0).collect();
+    let p = problem(v, names, &list);
+    let x0 = p.x0().unwrap();
+    let what = format!("{names:?} {list:?}");
+    for (a, b) in p.systems(&x0).unwrap().iter().zip(systems(v, names).0) {
+        assert_same(a, &b, &format!("{what} at the start"));
+    }
+    let mut doc = v.clone();
+    let mut x = Vec::new();
+    for ((_, at, to), x0) in vars.iter().zip(&x0) {
+        let place = doc.pointer_mut(at).unwrap();
+        let from = place.as_f64().unwrap();
+        *place = json!(to);
+        // 曲率は半径の逆数。変数の値は最初の状態のもの（鏡の後は符号が逆、群の移動も入った間隔ならその分も含む）
+        let (from, to) = match at.ends_with("radius") {
+            true => (1.0 / from, 1.0 / to),
+            false => (from, *to),
+        };
+        x.push(x0 + (to - from) * (x0 / from).signum());
+    }
+    let want = systems(&doc, names).0;
+    for (a, b) in p.systems(&x).unwrap().iter().zip(&want) {
+        assert_same(a, b, &what);
+    }
+    // 途中の値の系を元にし直しても（大域の探索・公差の試行）同じ
+    let half: Vec<f64> = x.iter().zip(&x0).map(|(a, b)| 0.5 * (a + b)).collect();
+    let q = p.with_configs(p.systems(&half).unwrap());
+    for (a, b) in q.systems(&x).unwrap().iter().zip(&want) {
+        assert_same(a, b, &format!("{what} from the middle"));
+    }
+}
+
+#[test]
+fn variables_follow_the_light_when_a_fold_mirror_is_removed() {
+    let v = folded();
+    for names in [["in", "out"], ["out", "in"]] {
+        for x in [
+            ("G1.t", "/blocks/3/t", 18.0),
+            ("G2.t", "/blocks/5/t", 22.0),
+            ("G3.t", "/blocks/7/t", 28.0),
+            ("C:0.c", "/blocks/6/blocks/0/source/surfaces/0/radius", 50.0),
+            (
+                "C:1.c",
+                "/blocks/6/blocks/0/source/surfaces/1/radius",
+                -50.0,
+            ),
+            ("C:0.k", "/blocks/6/blocks/0/source/surfaces/0/conic", -0.7),
+            ("C:0.t", "/blocks/6/blocks/0/source/surfaces/0/t", 2.5),
+            ("Z.shift", "/blocks/6/shift", 3.0),
+        ] {
+            // G1 は out でミラーの後の G2 と合わさる
+            check(&v, &names, &[x]);
+        }
+        let (g1, g2) = (("G1.t", "/blocks/3/t", 18.0), ("G2.t", "/blocks/5/t", 22.0));
+        check(&v, &names, &[g1, g2]);
+        // 群の移動と、その前後の間隔を一緒には動かせない（片方の値が消える）
+        for x in [
+            ["G2.t", "Z.shift"],
+            ["Z.shift", "G1.t"],
+            ["Z.shift", "G3.t"],
+        ] {
+            let e = problem(&v, &names, &x).check().unwrap_err().to_string();
+            assert!(e.contains("shift of Z"), "{names:?} {x:?}: {e}");
+        }
+    }
+}
+
+#[test]
+fn airs_merged_into_one_keep_the_rest_of_the_gap() {
+    let v = merged(full_short());
+    let g1 = ("G1.t", "/blocks/3/t", 6.0);
+    let g2 = ("G2.t", "/blocks/5/t", 4.0);
+    let g3 = ("G3.t", "/blocks/7/t", 28.0);
+    for names in [["full", "short"], ["short", "full"]] {
+        for x in [vec![g1], vec![g2], vec![g3], vec![g1, g2, g3], vec![g2, g1]] {
+            check(&v, &names, &x);
+        }
+    }
+    // 2 つの空気が両方の状態で合わさっていれば、1 つの厚さを 2 つの変数にはできない
+    let (s, _) = systems(&v, &["short"]);
+    let (p, _) = params(&["G1.t", "G2.t"]).problem(s).unwrap();
+    let e = p.check().unwrap_err().to_string();
+    assert!(e.contains("twice"), "{e}");
+}
+
+/// 状態が群を動かす・傾けるズームでも、群の前後の空気の変数は、群の移動の分を残してその空気の分だけを動かす
+#[test]
+fn airs_beside_a_group_keep_the_move_of_each_state() {
+    for set in [json!({"shift": 1.5}), json!({"tilt": [5, 0, 0]})] {
+        let v = project(
+            vec![
+                json!({"type": "stop", "id": "S", "semi": 3}),
+                air("a0", 5.0),
+                json!({"type": "group", "id": "G", "blocks": [lens("L", [60.0, -60.0], 3.0)]}),
+                air("a1", 25.0),
+            ],
+            json!([{"name": "p"}, {"name": "q", "set": {"G": set}}]),
+        );
+        let (a0, a1) = (("a0.t", "/blocks/1/t", 6.0), ("a1.t", "/blocks/3/t", 22.0));
+        for names in [["p", "q"], ["q", "p"]] {
+            for x in [vec![a0], vec![a1], vec![a0, a1]] {
+                check(&v, &names, &x);
+            }
+        }
+    }
+}
+
+/// 状態が空気の厚さを変えていれば、合わさった間隔でもその空気の分を最初の状態の値にそろえる（合わさっていない空気と同じ）
+#[test]
+fn a_state_value_of_a_merged_air_is_made_common() {
+    let v = merged(json!([{"name": "full"},
+        {"name": "short", "set": {"B": {"on": false, "off": "air"}, "G1": {"t": 9}}}]));
+    let p = problem(&v, &["full", "short"], &["G1.t"]);
+    let j = systems(&v, &["short"]).0[0].param("G1.t").unwrap();
+    for (x, want) in [(5.0, 16.0), (6.0, 17.0)] {
+        let t = p.systems(&[x]).unwrap()[1].get_param(j).unwrap();
+        assert!((t - want).abs() < 1e-12, "{x}: {t}");
+    }
+}
+
+/// 状態を並べた最適化は、1 状態ずつと同じ評価値から始まり、どの状態でも同じ系なら 1 状態の解と同じ解になる
+#[test]
+fn all_states_start_and_end_like_each_state() {
+    let run = |names: &[&str], var: &str| {
+        let p = problem(&folded(), names, &[var]);
+        let m = p.merit(&p.x0().unwrap()).unwrap();
+        (m, params(&[var]).run(&p).unwrap().x[0])
+    };
+    for var in ["G3.t", "C:0.c"] {
+        let (m_in, x_in) = run(&["in"], var);
+        let (m_out, x_out) = run(&["out"], var);
+        let (m, x) = run(&["in", "out"], var);
+        assert!(
+            (m_in - m_out).abs() < 1e-9 && (m - m_in).abs() < 1e-9,
+            "{var}: {m_in} {m_out} {m}"
+        );
+        assert!(
+            (x_in + x_out).abs() < 1e-5 * x_in.abs(),
+            "{var}: {x_in} {x_out}"
+        );
+        assert!((x - x_in).abs() < 1e-5 * x_in.abs(), "{var}: {x_in} {x}");
+    }
+    let one = |n: &str| {
+        let p = problem(&merged(full_short()), &[n], &["G3.t"]);
+        p.merit(&p.x0().unwrap()).unwrap()
+    };
+    let want = ((one("full").powi(2) + one("short").powi(2)) / 2.0).sqrt();
+    for var in ["G1.t", "G2.t", "G3.t"] {
+        let p = problem(&merged(full_short()), &["full", "short"], &[var]);
+        let m = p.merit(&p.x0().unwrap()).unwrap();
+        assert!((m - want).abs() < 1e-9, "{var}: {m} {want}");
+    }
+}
+
+/// 公差の補償子も、合わさった間隔ではその空気の分だけを動かす
+#[test]
+fn a_compensator_moves_its_part_of_a_merged_gap() {
+    let v = merged(full_short());
+    let (s, _) = systems(&v, &["full", "short"]);
+    let spec = lensbench_design::tolerance::spec_from_json(
+        &json!({"merit": "spot", "preset": "none", "compensators": ["G1.t"],
+            "tols": [{"param": "3.c", "pm": 0.0001}]}),
+        s.clone(),
+        &Default::default(),
+    )
+    .unwrap();
+    let p = &spec.problem;
+    for (a, b) in p.systems(&p.x0().unwrap()).unwrap().iter().zip(&s) {
+        assert_same(a, b, "at the start");
+    }
+    let mut doc = v;
+    *doc.pointer_mut("/blocks/3/t").unwrap() = json!(6);
+    for (a, b) in (p.systems(&[6.0]).unwrap().iter()).zip(systems(&doc, &["full", "short"]).0) {
+        assert_same(a, &b, "moved");
+    }
+}
+
+/// 前にある反射の数が構成で違う面には、1 つの公差を当てられない（ずれの向きが逆になる）
+#[test]
+fn a_tolerance_needs_the_same_light_direction() {
+    use lensbench_core::param::{Kind, Param};
+    let s = systems(&folded(), &["in"]).0.remove(0);
+    let m = (0..s.surfaces.len()).find(|&j| s.surfaces[j].is_mirror());
+    let off = s.with_params(&[(Param::new(m.unwrap(), Kind::Ignore), 1.0)]);
+    let all = vec![s.clone(), off.unwrap()];
+    let spec = |param: &str| {
+        lensbench_design::tolerance::spec_from_json(
+            &json!({"merit": "spot", "preset": "none", "tols": [{"param": param, "pm": 0.01}]}),
+            all.clone(),
+            &Default::default(),
+        )
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+    };
+    for n in ["C:0.c", "G3.t"] {
+        let e = spec(n).unwrap_err();
+        assert!(e.contains("different number of mirrors"), "{n}: {e}");
+    }
+    spec("A:0.c").unwrap();
+}

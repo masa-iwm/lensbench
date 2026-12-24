@@ -1668,7 +1668,7 @@ impl PySystem {
     /// best_asphere is a dict {"surfaces": [], "terms": 2, "conic": True} to find the best surface to make aspheric after all the optimization (like OpticStudio's Find Best Asphere):
     /// each candidate surface (default: every refracting or reflecting standard or even asphere surface) is made an even asphere and optimized with its conic (level 0) and the even terms
     /// from r⁴ added one per level up to terms; the returned system is not changed.
-    /// glass is a dict {"surfaces": [1, 3], "catalogs": ["SCHOTT"], "candidates": 8, "passes": 2} for glass substitution after the optimization: the glass of each surface
+    /// glass is a dict {"surfaces": [1, "L2:0"], "catalogs": ["SCHOTT"], "candidates": 8, "passes": 2} for glass substitution after the optimization: the glass of each surface
     /// is chosen among the candidates nearest in nd and vd to its current medium, re-optimizing the variables for each (model glasses and surfaces with dn/disp are always
     /// replaced by a real glass, real glasses only when the merit improves; catalogs default to the glasses loaded for the system). The candidates can be narrowed like
     /// OpticStudio's glass substitution template: max_cost (relative cost), max_cr, max_fr, max_sr, max_ar, max_pr (resistance classes), status (a list of "standard",

@@ -36,7 +36,7 @@ use lensbench_analysis::analysis::ZernKind;
 use lensbench_analysis::fiber::FiberOpts;
 use lensbench_analysis::sweep::RmsRef;
 use lensbench_core::seidel::DistComp;
-use lensbench_core::{FieldSel, System};
+use lensbench_core::{FieldSel, SurfSel, System};
 use lensbench_optim::zplm::ZplmTerm;
 use lensbench_optim::{
     CalcArg, CalcOp, CardQ, DispQ, DistMode, Each, EdgeAxis, EnergyMethod, EnergyQ, Medium, MtfDir,
@@ -77,6 +77,34 @@ fn field(f: FieldRef, s: &System) -> lensbench_core::Result<FieldSel> {
         FieldRef::Index(i) if i >= 1 && i <= s.fields.len() => Ok(FieldSel::Index(i - 1)),
         FieldRef::Index(i) => Err(format!("no field {i} (1 to {})", s.fields.len()).into()),
     }
+}
+
+/// 項の面: 番号はそのまま（範囲は項を計算するときに確かめる）、名前は系 s の面を引く
+fn surface(x: &SurfSel, s: &System) -> lensbench_core::Result<usize> {
+    match x {
+        SurfSel::Index(j) => Ok(*j),
+        SurfSel::Name(_) => x.index(s),
+    }
+}
+
+/// 構成をまたぐ項（spread・diff）は 1 つの面の番号をどの構成にも使うので、名前で書いた面の番号が構成 `used` で
+/// 基準の構成 s と違えば誤り
+fn same_surfaces<'a>(
+    t: &TermSpec,
+    s: &System,
+    used: impl Iterator<Item = &'a System>,
+) -> lensbench_core::Result<()> {
+    for c in used {
+        for x in t.surfaces() {
+            if surface(x, s)? != surface(x, c)? {
+                return Err(format!(
+                    "surface {x} has different numbers in the configurations the term compares"
+                )
+                .into());
+            }
+        }
+    }
+    Ok(())
 }
 
 fn wave(w: Option<usize>, s: &System) -> lensbench_core::Result<Option<usize>> {
@@ -178,6 +206,14 @@ pub fn term_of(t: &MeritTerm, configs: &[System]) -> lensbench_core::Result<Term
     };
     let spec = t.spec.clone();
     let s = configs.get(config).ok_or("no configurations")?;
+    match &spec {
+        TermSpec::Spread(t) => same_surfaces(&t.term, s, configs.iter())?,
+        TermSpec::Diff(t) => {
+            let used = [t.a, t.b].map(|k| configs.get(k.wrapping_sub(1)));
+            same_surfaces(&t.term, s, used.into_iter().flatten())?;
+        }
+        _ => {}
+    }
     let kind = kind_of(spec, s)?;
     let single = matches!(
         kind,
@@ -257,6 +293,7 @@ fn kind_of(spec: TermSpec, s: &System) -> lensbench_core::Result<TermKind> {
     let user = |t: std::sync::Arc<dyn lensbench_optim::UserTerm>| {
         TermKind::User(lensbench_optim::UserTermRef(t))
     };
+    let at = |x: SurfSel| surface(&x, s);
     Ok(match spec {
         TermSpec::Spot(r) => TermKind::Spot {
             field: field(r.field, s)?,
@@ -324,7 +361,7 @@ fn kind_of(spec: TermSpec, s: &System) -> lensbench_core::Result<TermKind> {
                 wave: wave(t.wave, s)?,
                 px: t.px.unwrap_or(0.0),
                 py: t.py.unwrap_or(0.0),
-                surf: t.surf.unwrap_or(s.image()),
+                surf: t.surf.map_or(Ok(s.image()), at)?,
                 q: RayQ::parse(&t.q)?,
                 target: t.target.unwrap_or(0.0),
             }
@@ -335,8 +372,8 @@ fn kind_of(spec: TermSpec, s: &System) -> lensbench_core::Result<TermKind> {
                 wave: wave(t.wave, s)?,
                 px: t.px.unwrap_or(0.0),
                 py: t.py.unwrap_or(0.0),
-                surf: t.surf.ok_or("to goes with surf")?,
-                to,
+                surf: at(t.surf.ok_or("to goes with surf")?)?,
+                to: at(to)?,
                 q: RayQ::parse(&t.q)?,
                 upper: None,
                 target: t.target.unwrap_or(0.0),
@@ -346,7 +383,7 @@ fn kind_of(spec: TermSpec, s: &System) -> lensbench_core::Result<TermKind> {
                 wave: wave(t.wave, s)?,
                 px: t.px.unwrap_or(0.0),
                 py: t.py.unwrap_or(0.0),
-                surf: t.surf,
+                surf: t.surf.map(at).transpose()?,
                 q: RayQ::parse(&t.q)?,
                 target: t.target.unwrap_or(0.0),
             },
@@ -409,8 +446,8 @@ fn kind_of(spec: TermSpec, s: &System) -> lensbench_core::Result<TermKind> {
                 return Err(format!("zone {zone} (more than 0, up to 1)").into());
             }
             TermKind::Thickness {
-                surf: t.surf,
-                to: t.to.unwrap_or(t.surf),
+                surf: at(t.surf.clone())?,
+                to: at(t.to.unwrap_or(t.surf))?,
                 target: t.target.unwrap_or(0.0),
                 edge: (t.edge == Some(true)).then_some(zone),
                 clear: t.clear == Some(true),
@@ -460,8 +497,8 @@ fn kind_of(spec: TermSpec, s: &System) -> lensbench_core::Result<TermKind> {
                 }
                 return Ok(TermKind::SurfEach {
                     q,
-                    surf: t.surf,
-                    to,
+                    surf: at(t.surf)?,
+                    to: at(to)?,
                     upper: false,
                     target: t.target.ok_or("surface term with to has no min or max")?,
                 });
@@ -472,7 +509,7 @@ fn kind_of(spec: TermSpec, s: &System) -> lensbench_core::Result<TermKind> {
                     .into());
             }
             TermKind::Surface {
-                surf: t.surf,
+                surf: at(t.surf)?,
                 q,
                 x: t.x.unwrap_or(0.0),
                 y: t.y.unwrap_or(0.0),
@@ -483,8 +520,8 @@ fn kind_of(spec: TermSpec, s: &System) -> lensbench_core::Result<TermKind> {
             }
         }
         TermSpec::Volume(t) => TermKind::Volume {
-            surf: t.surf,
-            to: t.to.unwrap_or(t.surf),
+            surf: at(t.surf.clone())?,
+            to: at(t.to.unwrap_or(t.surf))?,
             mass: t.mass.unwrap_or(false),
             clear: t.clear.unwrap_or(false),
             cylinder: t.cylinder.unwrap_or(false),
@@ -493,7 +530,7 @@ fn kind_of(spec: TermSpec, s: &System) -> lensbench_core::Result<TermKind> {
                 .ok_or("volume term has no target (or min and max)")?,
         },
         TermSpec::Tsag(t) => TermKind::Shape {
-            surf: t.surf,
+            surf: at(t.surf)?,
             q: lensbench_optim::ShapeQ::Tsag {
                 p: t.point.unwrap_or([0.0; 3]),
                 tilt: t.tilt.unwrap_or([0.0; 3]),
@@ -502,7 +539,7 @@ fn kind_of(spec: TermSpec, s: &System) -> lensbench_core::Result<TermKind> {
             target: t.target.ok_or("tsag term has no target (or min and max)")?,
         },
         TermSpec::Bfs(t) => TermKind::Shape {
-            surf: t.surf,
+            surf: at(t.surf)?,
             q: lensbench_optim::ShapeQ::Bfs {
                 data: lensbench_optim::BfsData::parse(&t.q).ok_or_else(|| {
                     format!(
@@ -517,7 +554,7 @@ fn kind_of(spec: TermSpec, s: &System) -> lensbench_core::Result<TermKind> {
             target: t.target.ok_or("bfs term has no target (or min and max)")?,
         },
         TermSpec::LocalCurv(t) => TermKind::Shape {
-            surf: t.surf,
+            surf: at(t.surf)?,
             q: lensbench_optim::ShapeQ::Curv {
                 data: lensbench_optim::CurvData::parse(&t.q).ok_or_else(|| {
                     format!(
@@ -539,8 +576,8 @@ fn kind_of(spec: TermSpec, s: &System) -> lensbench_core::Result<TermKind> {
                 .find(|&j| !s.surfaces[j].ignore)
                 .unwrap_or(1);
             TermKind::Cardinal {
-                from: t.from.unwrap_or(1),
-                to: t.to.unwrap_or(last),
+                from: t.from.map_or(Ok(1), at)?,
+                to: t.to.map_or(Ok(last), at)?,
                 q: CardQ::parse(&t.q)?,
                 wave: wave(t.wave, s)?,
                 target: t
@@ -569,7 +606,7 @@ fn kind_of(spec: TermSpec, s: &System) -> lensbench_core::Result<TermKind> {
             target: t.target.ok_or("fnum term has no target (or min and max)")?,
         },
         TermSpec::Seidel(t) => TermKind::Seidel {
-            surf: t.surf.unwrap_or(0),
+            surf: t.surf.map_or(Ok(0), at)?,
             q: SeidelQ::parse(&t.q)?,
             wave: wave(t.wave, s)?,
             target: t
@@ -721,8 +758,8 @@ fn kind_of(spec: TermSpec, s: &System) -> lensbench_core::Result<TermKind> {
         },
         TermSpec::Semi(t) => TermKind::SurfEach {
             q: SurfQ::Semi,
-            surf: t.surf,
-            to: t.to.unwrap_or(t.surf),
+            surf: at(t.surf.clone())?,
+            to: at(t.to.unwrap_or(t.surf))?,
             upper: false,
             target: t.target.ok_or("semi term has no min or max")?,
         },

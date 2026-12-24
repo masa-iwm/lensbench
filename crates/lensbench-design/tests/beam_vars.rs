@@ -75,7 +75,7 @@ fn a_block_face_variable_moves_every_pass_of_every_beam() {
     // test・ghost: 往路の面だけ（復路・戻りの面は展開が往路の面のピックアップでつなぐので従う）、refb: なし
     let n = |c: usize| {
         usize::from(v.configs.as_ref().unwrap().contains(&c))
-            + v.links.iter().filter(|l| l.0 == c).count()
+            + v.links.iter().filter(|l| l.config == c).count()
     };
     assert_eq!((n(0), n(1), n(2)), (1, 0, 1));
     assert_eq!(prob.x0().unwrap(), vec![60.0]);

@@ -2,6 +2,7 @@
 //! 共通のキー `weight`・`config`・`min`・`max` は [`crate::merit_term::MeritTerm`] が先に外し、ここには種類の
 //! キーだけが来る。番号・面・目標の意味は [`crate::merit`] の表。`docs/schema/terms.schema.json` はこの型から作る。
 
+use lensbench_core::SurfSel;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -194,11 +195,11 @@ pub struct RaySpec {
     /// 正規化瞳座標の y（既定 0）
     pub py: Option<f64>,
     /// 面の番号（物体 0、既定は像面）
-    pub surf: Option<usize>,
+    pub surf: Option<SurfSel>,
     /// true で近軸光線（x・y を別々に近軸で追う。q は x・y・z・l・m・n・r・nl・nm・nn・tanx・tany、OpticStudio の PARX〜PATY）
     pub paraxial: Option<bool>,
     /// 面 surf から to まで（q は opth で面の間の光路長、aoi・aoe は min・max と面ごとに比べてはみ出しを足す）
-    pub to: Option<usize>,
+    pub to: Option<SurfSel>,
     /// 量（x・y・z・l・m・n。trax・tray・trar は主波長の主光線からのずれ、opth は光路長。gx〜gn はグローバル座標の交点と方向、
     /// r は交点の半径、ang は z 軸との角 [rad]、tanx・tany は l/n・m/n、nl〜nn は面の法線、aoi・aoe は入射角・射出角 [度]、
     /// cosi・cose はその cos）
@@ -263,10 +264,10 @@ pub struct ZernSpec {
 #[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct ThickSpec {
-    /// 面の番号（物体面 0）
-    pub surf: usize,
+    /// 面（番号か名前。物体面 0）
+    pub surf: SurfSel,
     /// 和をとる最後の面（既定 surf）
-    pub to: Option<usize>,
+    pub to: Option<SurfSel>,
     /// 目標 [レンズ単位]
     pub target: Option<f64>,
     /// 縁の厚み（面とその次の面の矢高を、それぞれの面の形が終わる半径（クリア半径 + チップゾーン）× zone の高さで測る）
@@ -285,8 +286,8 @@ pub struct ThickSpec {
 #[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct SurfSpec {
-    /// 面の番号（物体面 0）
-    pub surf: usize,
+    /// 面（番号か名前。物体面 0）
+    pub surf: SurfSel,
     /// 量（curv・conic・sag・sagx・sagy・thick・total・total_clear・diam・mech_diam・gx・gy・gz・ga・gb・gc・power・ynip・
     /// index・nd・vd・dpgf・cost・tce・semi・param）
     pub q: String,
@@ -294,7 +295,7 @@ pub struct SurfSpec {
     pub param: Option<u8>,
     /// 範囲の最後の面（semi・nd・vd・dpgf・cost・tce だけ）。書けば面 surf から to までを面ごとに min か max と比べ、
     /// はみ出しを足す（ガラスの量はガラスの面だけ）
-    pub to: Option<usize>,
+    pub to: Option<SurfSel>,
     /// sag・thick を測る点 [レンズ単位]（既定 0）。total・total_clear は測る向き（既定 +y）
     pub x: Option<f64>,
     /// x と組にする y の成分（既定 0）
@@ -310,9 +311,9 @@ pub struct SurfSpec {
 #[serde(deny_unknown_fields)]
 pub struct VolumeSpec {
     /// 最初の面の番号（面 i の要素は面 i と i + 1 の間、空気の間も含む）
-    pub surf: usize,
+    pub surf: SurfSel,
     /// 最後の面（既定 surf）
-    pub to: Option<usize>,
+    pub to: Option<SurfSel>,
     /// ガラスの要素だけの質量 [g]（密度はカタログ）。既定は体積
     pub mass: Option<bool>,
     /// 外径をクリア半径でとる。既定は玉の半径（mech_diam の半分）
@@ -328,8 +329,8 @@ pub struct VolumeSpec {
 #[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct TsagSpec {
-    /// 面の番号（物体面 0）
-    pub surf: usize,
+    /// 面（番号か名前。物体面 0）
+    pub surf: SurfSel,
     /// 測る点の面の局所座標 [x, y, z]（既定 [0, 0, 0]）
     pub point: Option<[f64; 3]>,
     /// 測る向き: z 軸を x・y・z 軸まわりに回す角 [deg]（既定 [0, 0, 0]）
@@ -344,8 +345,8 @@ pub struct TsagSpec {
 #[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct BfsSpec {
-    /// 面の番号（物体面 0）
-    pub surf: usize,
+    /// 面（番号か名前。物体面 0）
+    pub surf: SurfSel,
     /// 量（curv・radius・vertex・depth・volume・slope・depth_rms・slope_rms）
     pub q: String,
     /// 当てはめる半径の範囲の内側（既定 0）
@@ -360,8 +361,8 @@ pub struct BfsSpec {
 #[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct LocalCurvSpec {
-    /// 面の番号（物体面 0）
-    pub surf: usize,
+    /// 面（番号か名前。物体面 0）
+    pub surf: SurfSel,
     /// 量（min・max・inflection）。inflection は min κ·sgn（sgn は |κ| の最も大きい所の符号）で、0 以上なら変曲点が無い
     pub q: String,
     /// 見る半径の範囲の内側（既定 0）
@@ -381,9 +382,9 @@ pub struct CardSpec {
     /// f_* は媒質の中の焦点距離、位置は物体空間の点が面 from の頂点から、像空間の点が面 to の頂点から [レンズ単位]
     pub q: String,
     /// 面の範囲（既定は面 1 から像面の手前の面まで）
-    pub from: Option<usize>,
+    pub from: Option<SurfSel>,
     /// 面の範囲の最後の面（既定は像面の手前の面）
-    pub to: Option<usize>,
+    pub to: Option<SurfSel>,
     /// 波長の番号。null・省略は主波長
     pub wave: Option<usize>,
     /// 目標（target・min・max のどれかが要る）
@@ -430,7 +431,7 @@ pub struct SeidelSpec {
     /// 量（spha・coma・asti・fcur・dist、波面収差の係数 W040・W131・W222・W220・W311 [波]）
     pub q: String,
     /// 面の番号（0・省略は全部の面の和）
-    pub surf: Option<usize>,
+    pub surf: Option<SurfSel>,
     /// 波長の番号。null・省略は主波長
     pub wave: Option<usize>,
     /// 目標（target・min・max のどれかが要る）
@@ -563,9 +564,9 @@ pub struct LatColorSpec {
 #[serde(deny_unknown_fields)]
 pub struct SemiSpec {
     /// 面の範囲（to の既定は surf）
-    pub surf: usize,
+    pub surf: SurfSel,
     /// 範囲の最後の面（既定 surf）
-    pub to: Option<usize>,
+    pub to: Option<SurfSel>,
     /// 目標（min か max が要る。面ごとに半直径と比べてはみ出しを足す）
     pub target: Option<f64>,
 }
@@ -705,6 +706,7 @@ pub enum TermSpec {
     /// 最適球の量
     Bfs(BfsSpec),
     /// 面の断面の局所の曲率
+    #[serde(rename = "local_curv")]
     LocalCurv(LocalCurvSpec),
     /// 主要点（焦点・主点・節点）の位置と焦点距離
     Cardinal(CardSpec),
@@ -827,6 +829,37 @@ pub enum CalcName {
     Acos,
     /// atan [rad]
     Atan,
+}
+
+impl TermSpec {
+    /// 面を書く欄（calc・spread・diff の中の項のものも）
+    pub fn surfaces(&self) -> Vec<&SurfSel> {
+        fn span<'a>(a: &'a SurfSel, b: &'a Option<SurfSel>) -> Vec<&'a SurfSel> {
+            std::iter::once(a).chain(b).collect()
+        }
+        match self {
+            TermSpec::Ray(t) => t.surf.iter().chain(&t.to).collect(),
+            TermSpec::Thickness(t) => span(&t.surf, &t.to),
+            TermSpec::Surface(t) => span(&t.surf, &t.to),
+            TermSpec::Volume(t) => span(&t.surf, &t.to),
+            TermSpec::Semi(t) => span(&t.surf, &t.to),
+            TermSpec::Tsag(t) => vec![&t.surf],
+            TermSpec::Bfs(t) => vec![&t.surf],
+            TermSpec::LocalCurv(t) => vec![&t.surf],
+            TermSpec::Cardinal(t) => t.from.iter().chain(&t.to).collect(),
+            TermSpec::Seidel(t) => t.surf.iter().collect(),
+            TermSpec::Calc(t) => (t.args.iter())
+                .filter_map(|a| match a {
+                    CalcArgSpec::Term(t) => Some(t.surfaces()),
+                    CalcArgSpec::Num(_) => None,
+                })
+                .flatten()
+                .collect(),
+            TermSpec::Spread(t) => t.term.surfaces(),
+            TermSpec::Diff(t) => t.term.surfaces(),
+            _ => Vec::new(),
+        }
+    }
 }
 
 /// calc の引数

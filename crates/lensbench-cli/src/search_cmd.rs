@@ -168,18 +168,18 @@ pub(crate) struct SearchArgs {
     /// Find the best asphere: after all the optimization, make each candidate surface an even asphere in turn and optimize with its conic and even terms added level by level (conic only, up to r⁴, up to r⁶ ...), and rank the surfaces (like OpticStudio's Find Best Asphere). The result system is not changed
     #[arg(long = "best-asphere")]
     pub best_asphere: bool,
-    /// Find the best asphere: candidate surfaces (comma-separated). Default: every refracting or reflecting standard or even asphere surface
+    /// Find the best asphere: candidate surfaces (numbers or names such as L1:0, comma-separated). Default: every refracting or reflecting standard or even asphere surface
     #[arg(long = "best-asphere-surfaces", value_delimiter = ',')]
-    pub best_asphere_surfaces: Vec<usize>,
+    pub best_asphere_surfaces: Vec<String>,
     /// Find the best asphere: highest number of even terms from r⁴ (1 to 7)
     #[arg(long = "best-asphere-terms", default_value_t = ASPH.terms)]
     pub best_asphere_terms: usize,
     /// Find the best asphere: keep the conic fixed (only the even terms are added)
     #[arg(long = "best-asphere-no-conic")]
     pub best_asphere_no_conic: bool,
-    /// Glass substitution: surfaces whose glass is chosen from catalog glasses after the optimization (comma-separated, e.g. "1,3,6"). Model glasses and surfaces with dn/disp are replaced by the nearest real glass; real glasses are swapped only when the merit improves
+    /// Glass substitution: surfaces whose glass is chosen from catalog glasses after the optimization (numbers or names, comma-separated, e.g. "1,3,L2:0"). Model glasses and surfaces with dn/disp are replaced by the nearest real glass; real glasses are swapped only when the merit improves
     #[arg(long = "glass-surfaces", value_delimiter = ',')]
-    pub glass_surfaces: Vec<usize>,
+    pub glass_surfaces: Vec<String>,
     /// Glass substitution: glass catalogs to choose from (e.g. SCHOTT, or SCHOTT,OHARA; more than one allowed). Default: the glasses loaded for the system
     #[arg(long = "glass-catalog", value_delimiter = ',')]
     pub glass_catalogs: Vec<String>,
@@ -261,7 +261,7 @@ impl SearchArgs {
             g.or(
                 "best_asphere_surfaces",
                 &mut self.best_asphere_surfaces,
-                a.surfaces.clone(),
+                a.surfaces.0.iter().map(ToString::to_string).collect(),
             );
             g.or("best_asphere_terms", &mut self.best_asphere_terms, a.terms);
             g.or(
@@ -274,7 +274,7 @@ impl SearchArgs {
             g.or(
                 "glass_surfaces",
                 &mut self.glass_surfaces,
-                x.surfaces.clone(),
+                x.surfaces.0.iter().map(ToString::to_string).collect(),
             );
             g.or(
                 "glass_catalogs",
@@ -361,7 +361,7 @@ impl SearchArgs {
         }
         if self.best_asphere {
             op.best_asphere = Some(lensbench_design::dls_spec::AsphereParams {
-                surfaces: self.best_asphere_surfaces.clone(),
+                surfaces: surf_list(&self.best_asphere_surfaces),
                 terms: self.best_asphere_terms,
                 conic: !self.best_asphere_no_conic,
             });
@@ -372,7 +372,7 @@ impl SearchArgs {
         op.spread = self.spread;
         if !self.glass_surfaces.is_empty() {
             op.glass = Some(lensbench_design::dls_spec::GlassParams {
-                surfaces: self.glass_surfaces.clone(),
+                surfaces: surf_list(&self.glass_surfaces),
                 catalogs: self.glass_catalogs.clone(),
                 candidates: self.glass_candidates,
                 passes: self.glass_passes,
@@ -392,6 +392,11 @@ impl SearchArgs {
         }
         Ok(())
     }
+}
+
+/// 面の並びの引数（番号か名前）
+fn surf_list(v: &[String]) -> lensbench_core::SurfList {
+    lensbench_core::SurfList(v.iter().map(|x| x.as_str().into()).collect())
 }
 
 /// optimize の結果の変数の行（名前・前・後・動かさなかったか）。ガラスの置き換えで外した dn・disp の変数は動かさなかったに数えない

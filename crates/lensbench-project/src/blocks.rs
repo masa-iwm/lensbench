@@ -289,9 +289,10 @@ impl<'a, 'b> Ctx<'a, 'b> {
     }
 
     /// id の空気が入る面（gap の前に呼ぶ）
-    pub(crate) fn note_gap(&mut self, id: &str) {
+    pub(crate) fn note_gap(&mut self, id: &str, t: f64) {
         if !id.is_empty() {
-            self.gaps.push((id.to_string(), self.sf.len(), self.parity));
+            self.gaps
+                .push((id.to_string(), self.sf.len(), self.parity, t));
         }
     }
 
@@ -490,7 +491,7 @@ impl<'a, 'b> Ctx<'a, 'b> {
                         s.mat = m;
                     }
                 }
-                self.note_gap(id);
+                self.note_gap(id, *t);
                 self.gap(*t)
             }
             Block::Stop {
@@ -1017,7 +1018,7 @@ impl<'a, 'b> Ctx<'a, 'b> {
                 if let Some(m) = medium {
                     self.fill_gap(m)?;
                 }
-                self.note_gap(id);
+                self.note_gap(id, *t);
                 self.gap(*t)
             }
             Block::Stop {

@@ -302,9 +302,9 @@ pub(crate) fn fwd_run(map: &[SurfOrigin], id: &str) -> Option<[usize; 2]> {
     block_runs(map, id, Some(false)).into_iter().next()
 }
 
-/// id のある空気のブロックが入る面: (id, 面番号, 向き)。向きは鏡の後（光が −z へ進む）で −1（面の厚さは −t）。
+/// id のある空気のブロックが入る面: (id, 面番号, 向き, 空気の厚さ)。向きは鏡の後（光が −z へ進む）で −1（面の厚さは −t）。
 /// 往復で 2 回通る空気は 2 つ並ぶ。面の厚さには、同じ面に入る他の空気・群の移動も足されている
-pub type Gap = (String, usize, f64);
+pub type Gap = (String, usize, f64, f64);
 
 /// プロジェクトを順次の面の列の系に展開する。誤りはブロックの中で起きたらその位置を持つ（[`ExpandError`]。
 /// `?` で [`lensbench_core::Error`] に直すとブロックの名前が文の前に付く）

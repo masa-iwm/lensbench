@@ -34,7 +34,8 @@ pub fn rows_from_terms(
             ));
             continue;
         };
-        let out = match row_of(t, s) {
+        let numbered = numbered(t, s);
+        let out = match numbered.and_then(|t| row_of(&t, s)) {
             Ok(r) => r,
             Err(e) => {
                 notes.push(format!("term {}: {e}; not written to the .zmx", i + 1));
@@ -76,6 +77,28 @@ pub fn rows_from_terms(
         }
     }
     (rows, notes)
+}
+
+/// 名前で書いた面を系 s の番号にした項（.zmx の行は番号しか書けない）
+fn numbered(t: &Value, s: &lensbench_core::System) -> Result<Value, String> {
+    let mut t = t.clone();
+    let Some(o) = t.as_object_mut() else {
+        return Ok(t);
+    };
+    for (k, v) in o.iter_mut() {
+        match (k.as_str(), &*v) {
+            ("surf" | "to" | "from", Value::String(n)) => {
+                *v = json!(s.find_surface(n).map_err(|e| e.to_string())?);
+            }
+            ("term", Value::Object(_)) => *v = numbered(v, s)?,
+            ("args", Value::Array(a)) => {
+                let a: Result<Vec<_>, _> = a.iter().map(|x| numbered(x, s)).collect();
+                *v = Value::Array(a?);
+            }
+            _ => {}
+        }
+    }
+    Ok(t)
 }
 
 /// 書いた行の OpticStudio の値が項の値と違うとき、その理由: Zernike の当てはめる項の数が OpticStudio の ZERN（Fringe は 37、

@@ -518,6 +518,10 @@ pub struct ParamName {
     pub name: String,
     /// 名前が指す面のパラメータ
     pub param: Param,
+    /// 空気の名前で、同じ面の厚さにほかの間隔も入っているとき（間の要素を外して前後の空気が合わさった所・群の移動）、
+    /// この空気以外の分 [mm]（光の進む向きが正）。この空気だけなら無し
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rest: Option<f64>,
 }
 
 impl System {
@@ -561,7 +565,9 @@ impl System {
             invalid!("no lens or group named {}", t.trim());
         }
         if let Some(u) = unit {
-            if force.is_none() && self.find_surface(t).is_ok() {
+            // 物体面・像面の名前（object・image）と同じ名前の玉・群は、玉・群のほうに読む
+            let end = matches!(t.trim(), "object" | "image");
+            if force.is_none() && !end && self.find_surface(t).is_ok() {
                 let t = t.trim();
                 invalid!("{t} is the name of a surface and of a lens or group (write unit:{t}.{k} or surf:{t}.{k})");
             }
@@ -574,6 +580,39 @@ impl System {
         let p = Param::new(surf, kind);
         self.check_param(p)?;
         Ok(p)
+    }
+
+    /// 名前 spec の空気が、ほかの間隔と 1 つの面の厚さを分け合っているときの、ほかの分（[`ParamName::rest`]）
+    pub fn param_rest(&self, spec: &str) -> Option<f64> {
+        let (t, k) = spec.trim().rsplit_once('.')?;
+        let k = Kind::parse(k).ok()?;
+        let hit = (self.names.iter())
+            .find(|n| n.name.eq_ignore_ascii_case(t.trim()) && n.param.kind == k)?;
+        hit.rest
+    }
+
+    /// 面 j に来た光の向き（z の向きが 1、奇数回の反射の後が −1）
+    pub fn light_dir(&self, j: usize) -> f64 {
+        let n = (self.surfaces.iter().take(j))
+            .filter(|s| s.is_mirror() && !s.ignore)
+            .count();
+        if n % 2 == 0 {
+            1.0
+        } else {
+            -1.0
+        }
+    }
+
+    /// 面のパラメータ p の値の符号の向き: 光の進む向きで書いた量に掛けると p の値になる（厚さは面の後、曲率・非球面・
+    /// Zernike の係数は面の前の光の向き。ほかの量は光の向きによらず 1）
+    pub fn light_sign(&self, p: Param) -> f64 {
+        match (p.target, p.kind) {
+            (Target::Surf(j), Kind::Thick) => self.light_dir(j + 1),
+            (Target::Surf(j), Kind::Curv | Kind::Radius | Kind::Asph(_) | Kind::Zern(_)) => {
+                self.light_dir(j)
+            }
+            _ => 1.0,
+        }
     }
 
     /// パラメータの名前（玉・群は名前で）
@@ -995,7 +1034,7 @@ impl System {
     }
 
     /// 玉・群の shift・dn・disp を、面のパラメータの組合せ（パラメータ, 係数）にする。
-    /// shift: 範囲ごとに前の間隔 +1・後の間隔 −1（無限遠の物体距離・厚さのソルブの面・ピックアップ先で元も
+    /// shift: 範囲ごとに前の間隔 +1・後の間隔 −1（最初の範囲が奇数回の反射の後なら符号を逆に。無限遠の物体距離・厚さのソルブの面・ピックアップ先で元も
     /// 組合せに入る面は除く）。dn・disp: 範囲の中の媒質ごとに +1
     pub(crate) fn unit_linear(&self, p: Param) -> Result<Vec<(Param, f64)>> {
         self.unit_terms(p, true)
@@ -1014,9 +1053,11 @@ impl System {
                     Some(x) => x.1 += f,
                     None => out.push((Param::new(j, Kind::Thick), f)),
                 };
+                // 光の進む向きを正に（奇数回の反射の後は光が −z へ進む）
+                let d = u.spans.first().map_or(1.0, |s| self.light_dir(s[0]));
                 for s in &u.spans {
-                    add(s[0] - 1, 1.0);
-                    add(s[1], -1.0);
+                    add(s[0] - 1, d);
+                    add(s[1], -d);
                 }
                 out.retain(|(q, f)| {
                     *f != 0.0

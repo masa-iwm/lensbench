@@ -2936,6 +2936,21 @@
         "param": {
           "$ref": "#/$defs/Param",
           "description": "名前が指す面のパラメータ"
+        },
+        "rest": {
+          "anyOf": [
+            {
+              "format": "double",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            {
+              "$ref": "#/$defs/NonFinite"
+            }
+          ],
+          "description": "空気の名前で、同じ面の厚さにほかの間隔も入っているとき（間の要素を外して前後の空気が合わさった所・群の移動）、\nこの空気以外の分 [mm]（光の進む向きが正）。この空気だけなら無し"
         }
       },
       "required": [

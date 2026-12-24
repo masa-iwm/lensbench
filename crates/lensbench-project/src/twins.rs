@@ -173,28 +173,33 @@ pub(crate) fn name_blocks(
     let dst_of =
         |q: &[Pickup], j: usize, what: Kind| q.iter().any(|x| x.dst == j && x.what == what);
     let mut ids: Vec<&str> = Vec::new();
-    for (id, _, _) in gaps {
+    for (id, ..) in gaps {
         if !ids.contains(&id.as_str()) {
             ids.push(id);
         }
     }
     for id in ids {
-        let at: Vec<(usize, f64)> = gaps
+        let at: Vec<(usize, f64, f64)> = gaps
             .iter()
             .filter(|g| g.0 == id && g.1 < sf.len())
-            .map(|g| (g.1, g.2))
+            .map(|g| (g.1, g.2, g.3))
             .collect();
-        let Some(&(j0, p0)) = at.first() else {
+        let Some(&(j0, p0, own)) = at.first() else {
             continue;
         };
         if dst_of(&s.pickups, j0, Kind::Thick) || s.solves.iter().any(|x| x.surf == j0) {
             continue;
         }
+        // 同じ面の厚さに入っている、この空気以外の分
+        let rest = p0 * sf[j0].t - own;
+        let shared = rest.abs() > 1e-12 * (1.0 + sf[j0].t.abs())
+            || gaps.iter().any(|g| g.1 == j0 && g.0 != id);
         names.push(ParamName {
             name: id.to_string(),
             param: Param::new(j0, Kind::Thick),
+            rest: (shared && rest.is_finite()).then_some(rest),
         });
-        for &(j, p) in &at[1..] {
+        for &(j, p, _) in &at[1..] {
             if j == j0
                 || dst_of(&s.pickups, j, Kind::Thick)
                 || dst_of(&add, j, Kind::Thick)
@@ -231,6 +236,7 @@ pub(crate) fn name_blocks(
             names.push(ParamName {
                 name: id,
                 param: Param::new(j, Kind::Semi),
+                rest: None,
             });
         }
     }
@@ -258,6 +264,7 @@ pub(crate) fn name_blocks(
                 names.push(ParamName {
                     name: id.clone(),
                     param: p,
+                    rest: None,
                 });
             }
         }

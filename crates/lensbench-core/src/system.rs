@@ -265,6 +265,15 @@ impl From<usize> for SurfSel {
     }
 }
 
+/// 書いた字から（数字だけなら番号、ほかは名前）
+impl From<&str> for SurfSel {
+    fn from(t: &str) -> Self {
+        let t = t.trim();
+        t.parse()
+            .map_or_else(|_| SurfSel::Name(t.to_string()), SurfSel::Index)
+    }
+}
+
 impl std::fmt::Display for SurfSel {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
@@ -316,10 +325,7 @@ impl<'de> serde::Deserialize<'de> for SurfList {
                 .split(',')
                 .map(str::trim)
                 .filter(|x| !x.is_empty())
-                .map(|x| match x.parse::<usize>() {
-                    Ok(j) => SurfSel::Index(j),
-                    Err(_) => SurfSel::Name(x.to_string()),
-                })
+                .map(SurfSel::from)
                 .collect(),
         }))
     }
@@ -344,7 +350,7 @@ impl schemars::JsonSchema for SurfList {
 
 impl Prescription {
     /// 面を番号か、面の名前（[`Prescription::surface_names`]、プロジェクトのブロックの面 `L1:0`。大文字小文字を区別する）か、
-    /// コメント（前後の空白と大文字小文字は区別しない）で探す。コメントが複数の面にあれば不正
+    /// 物体面・像面の `object`・`image` か、コメント（前後の空白と大文字小文字は区別しない）で探す。コメントが複数の面にあれば不正
     pub fn find_surface(&self, target: &str) -> Result<usize> {
         let t = target.trim();
         if let Ok(j) = t.parse::<usize>() {
@@ -357,6 +363,11 @@ impl Prescription {
         let named = self.surface_names.iter().find(|n| n.name == t);
         if let Some(n) = named.filter(|n| n.surface < self.surfaces.len()) {
             return Ok(n.surface);
+        }
+        match t {
+            "object" => return Ok(0),
+            "image" => return Ok(self.surfaces.len() - 1),
+            _ => {}
         }
         let hits: Vec<usize> = (0..self.surfaces.len())
             .filter(|&j| self.surfaces[j].comment.trim().eq_ignore_ascii_case(t))
