@@ -505,7 +505,7 @@ class System:
         description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
         """
 
-    def coating_curve(self, surface: str | None = None, vs: Literal["angle", "wavelength"] = "angle", wavelength: float | None = None, angle: float = 0.0, min_angle: float = 0.0, max_angle: float = 90.0, min_wavelength: float | None = None, max_wavelength: float | None = None, points: int = 91, reverse: bool = False, coatings: Sequence[str | PathLike[str]] = ..., *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+    def coating_curve(self, surface: int | str | None = None, vs: Literal["angle", "wavelength"] = "angle", wavelength: float | None = None, angle: float = 0.0, min_angle: float = 0.0, max_angle: float = 90.0, min_wavelength: float | None = None, max_wavelength: float | None = None, points: int = 91, reverse: bool = False, coatings: Sequence[str | PathLike[str]] = ..., *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
         """Coating curves: reflectance, transmittance, absorption, diattenuation, phase and retardance of a surface versus angle or wavelength
 
         Coating curves of one surface (OpticStudio's Reflection, Transmission, Absorption, Diattenuation, Phase and Retardance vs Angle and vs Wavelength): s, p and their average versus the incidence angle (in the medium the light comes from) at one wavelength, or versus the wavelength at one angle. The coefficients are those of the polarization ray trace (COATING.DAT layers, TABLE, ideal I.xx coatings, measured tables and models); the reflection of a refracting surface is the one ghost paths use. The phases are those of the thin-film characteristic matrix, referred to the outer face of the coating (as in OpticStudio's coating analyses; coatings whose layers are not known use the ray trace's). Absorption is 1 − R − T, diattenuation |Rs − Rp|/(Rs + Rp) and |Ts − Tp|/(Ts + Tp), retardance the phase of p minus the phase of s (plus 180° in reflection, the thin-film convention). On a mirror T is the light that enters the mirror, 1 − R. Points that can't be computed (outside a table or a model) are null with a warning
@@ -1234,7 +1234,7 @@ class System:
         description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
         """
 
-    def pol_pupil_map(self, field: int = 1, wave: int | None = None, surface: str | None = None, sampling: int = 17, jx: float = 0.0, jy: float = 1.0, phase_x: float = 0.0, phase_y: float = 0.0, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+    def pol_pupil_map(self, field: int = 1, wave: int | None = None, surface: int | str | None = None, sampling: int = 17, jx: float = 0.0, jy: float = 1.0, phase_x: float = 0.0, phase_y: float = 0.0, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
         """Polarization pupil map: the polarization ellipse of the field after a surface across the pupil
 
         Electric field after a surface (the image if omitted) for an input polarization (jx, jy, phase_x, phase_y) on a grid of pupil points (OpticStudio's Polarization Pupil Map): the x and y amplitudes in the surface's local coordinates, the intensity |Ex|² + |Ey|², the phase of Ex minus the phase of Ey, and the orientation and semi-axes of the polarization ellipse. The transmission is the mean of |Ex|² + |Ey|² + |Ez|² over the pupil points (vignetted rays count 0). The coatings are the system's
@@ -1455,7 +1455,7 @@ class System:
         description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
         """
 
-    def rays(self, fields: Sequence[float] | None = None, waves: Sequence[float] | None = None, all_waves: bool = False, fan: Literal["y", "x", "cross", "grid", "ring"] = "grid", rays: int = 5, pupil: Sequence[float] | None = None, surface: str | None = None, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+    def rays(self, fields: Sequence[float] | None = None, waves: Sequence[float] | None = None, all_waves: bool = False, fan: Literal["y", "x", "cross", "grid", "ring"] = "grid", rays: int = 5, pupil: Sequence[float] | None = None, surface: Any | None = None, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
         """Intersections, directions and optical path lengths of rays at each surface (1 row = 1 ray × 1 surface)
 
         Intersections, directions and optical path lengths of rays at each surface (1 row = 1 ray × 1 surface). --save writes csv, json or npz
@@ -1560,7 +1560,7 @@ class System:
         result as `System.run` does (NumPy arrays, or lists with raw=True). figure=True adds the figure description
         """
 
-    def sag_table(self, surface: str | None = None, step: float = 0.0, max_y: float = 0.0, bfs: Literal["min-volume", "min-rms", "min-rms-offset"] = "min-volume", reverse: bool = False, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+    def sag_table(self, surface: int | str | None = None, step: float = 0.0, max_y: float = 0.0, bfs: Literal["min-volume", "min-rms", "min-rms-offset"] = "min-volume", reverse: bool = False, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
         """Sag table: sag, best-fit sphere, depth to remove and slopes of a surface along y
 
         Manufacturing data of one surface along y from the vertex to the clear semi-diameter (OpticStudio's Sag Table): sag, the best-fit sphere sag, their difference, the depth of material to remove from the sphere, the slopes of the surface and the sphere and their difference, and the summary (sphere radius and vertex offset, maximum and RMS depth and slope deviation, volume to remove). The sphere is fitted along y; with min-volume it lies on the air side (the side the material is removed from)
@@ -1709,7 +1709,7 @@ class System:
         description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
         """
 
-    def surface_map(self, surface: str | None = None, data: Literal["sag", "curvature", "slope", "phase", "phase-slope"] = "sag", dir: Literal["x", "y", "tangential", "sagittal", "modulus"] = "tangential", remove: Literal["none", "base-roc", "bfs"] = "none", bfs: Literal["min-volume", "min-rms", "min-rms-offset"] = "min-volume", reverse: bool = False, remove_piston: bool = False, remove_tilt_x: bool = False, remove_tilt_y: bool = False, remove_power: bool = False, sampling: int = 65, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+    def surface_map(self, surface: int | str | None = None, data: Literal["sag", "curvature", "slope", "phase", "phase-slope"] = "sag", dir: Literal["x", "y", "tangential", "sagittal", "modulus"] = "tangential", remove: Literal["none", "base-roc", "bfs"] = "none", bfs: Literal["min-volume", "min-rms", "min-rms-offset"] = "min-volume", reverse: bool = False, remove_piston: bool = False, remove_tilt_x: bool = False, remove_tilt_y: bool = False, remove_power: bool = False, sampling: int = 65, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
         """Surface map: sag, curvature, slope, phase or phase slope of a surface on a grid across its clear aperture
 
         Sag, curvature, slope, phase or phase slope of one surface on an n × n grid across the clear diameter (OpticStudio's Surface Sag, Surface Curvature, Surface Slope, Surface Phase and Phase Slope). Points outside the clear semi-diameter are null. Curvature is the normal curvature of the surface in the direction (tangential: radial from the vertex; sagittal: perpendicular to it), modulus the length of the vector of the x and y curvatures; slope is dz/ds in the direction, modulus the length of the gradient. remove subtracts the sphere of the vertex curvature (base-roc) or a best-fit sphere (bfs) from the sag before the curvature and slope are taken. The phase is in periods (2π rad); remove_piston etc. subtract Zernike terms fitted over the clear aperture
@@ -1751,7 +1751,7 @@ class System:
         description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
         """
 
-    def surface_section(self, surface: str | None = None, data: Literal["sag", "curvature", "slope", "phase", "phase-slope"] = "sag", dir: Literal["x", "y", "tangential", "sagittal", "modulus"] = "tangential", remove: Literal["none", "base-roc", "bfs"] = "none", bfs: Literal["min-volume", "min-rms", "min-rms-offset"] = "min-volume", reverse: bool = False, remove_piston: bool = False, remove_tilt_x: bool = False, remove_tilt_y: bool = False, remove_power: bool = False, sampling: int = 65, angle: float = 0.0, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+    def surface_section(self, surface: int | str | None = None, data: Literal["sag", "curvature", "slope", "phase", "phase-slope"] = "sag", dir: Literal["x", "y", "tangential", "sagittal", "modulus"] = "tangential", remove: Literal["none", "base-roc", "bfs"] = "none", bfs: Literal["min-volume", "min-rms", "min-rms-offset"] = "min-volume", reverse: bool = False, remove_piston: bool = False, remove_tilt_x: bool = False, remove_tilt_y: bool = False, remove_power: bool = False, sampling: int = 65, angle: float = 0.0, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
         """Surface cross section: sag, curvature, slope, phase or phase slope of a surface along a line through the vertex
 
         The quantities of surface-map along a line through the vertex at angle (from the local x axis) across the clear diameter (OpticStudio's Surface Sag, Curvature, Slope, Phase and Phase Slope Cross Section)

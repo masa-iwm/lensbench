@@ -1,6 +1,7 @@
 //! 実行の設定の元に戻すの段の試験
 
 use lensbench_gui_model::run_set::names::Sys;
+use lensbench_gui_model::run_set::refs::Refs;
 use lensbench_gui_model::run_set::sets::{SetMuts, SetsRef};
 use lensbench_gui_model::run_set::{opt::OptSet, swap::SwapSet, thermal::ThermalSet, tol::TolSet};
 use lensbench_gui_model::undo::sets::SetHist;

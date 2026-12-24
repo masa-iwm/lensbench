@@ -5,6 +5,7 @@ use lensbench_core::param::{Kind, Param};
 use lensbench_core::system::FieldSel;
 use lensbench_core::System;
 use lensbench_project::{expand, Env, ExpandOpts, Expansion, Project};
+use serde_json::{json, Value};
 use std::path::PathBuf;
 
 fn root() -> PathBuf {
@@ -658,4 +659,83 @@ fn a_turn_in_a_group_of_a_bs_arm_goes_on_to_the_d_arm() {
             .collect();
         assert_eq!(bs, [0, 0, 0, 1, 1, 1], "{bs:?}");
     }
+}
+
+/// 空気に id を書いても書かなくても、同じ名前（`L_air.t`）は同じ面を同じだけ動かす。往復の系（[`CASES`]）と往復の見本で。
+/// 前の要素に id が無く名前の無い空気も、復路の同じ空気とつながる（番号で変えても往路だけが動かない）
+#[test]
+fn an_air_moves_both_ways_with_or_without_an_id() {
+    // 木の中の id の無い空気に、前の要素の id から付く名前を書く。all なら、前の要素に id の無い空気にも X1 … を書く
+    fn name(blocks: &mut Value, n: &mut usize, all: bool) {
+        let mut before = String::new();
+        for b in blocks.as_array_mut().unwrap() {
+            for k in ["blocks", "/ports/b", "/ports/c", "/ports/d"] {
+                let inner = match k {
+                    "blocks" => b.get_mut(k),
+                    _ => b.pointer_mut(k),
+                };
+                if let Some(v) = inner.filter(|v| v.is_array()) {
+                    name(v, n, all);
+                }
+            }
+            let id = b["id"].as_str().unwrap_or("").to_string();
+            if b["type"] == "air" && id.is_empty() {
+                *n += 1;
+                match (before.is_empty(), all) {
+                    (false, _) => b["id"] = json!(format!("{before}_air")),
+                    (true, true) => b["id"] = json!(format!("X{n}")),
+                    _ => {}
+                }
+            }
+            before = match b["type"].as_str() {
+                Some("group" | "splitter" | "air") => String::new(),
+                _ => id,
+            };
+        }
+    }
+    let mut docs: Vec<(String, String, Option<&str>)> = (CASES.iter())
+        .map(|c| {
+            let (txt, state) = (c.make)("[]");
+            (c.name.to_string(), txt, state)
+        })
+        .collect();
+    let dir = root().join("examples/projects");
+    for f in ["P4_double_pass", "P16_twyman_green", "P25_delay_line"] {
+        let txt = std::fs::read_to_string(dir.join(f).with_extension("json")).unwrap();
+        docs.push((f.to_string(), txt, None));
+    }
+    let (mut moved, mut linked) = (0, 0);
+    for (what, txt, state) in docs {
+        let read = |v: &Value| {
+            let p = Project::from_json(&v.to_string()).unwrap();
+            let o = ExpandOpts {
+                state,
+                ..Default::default()
+            };
+            let env = Env {
+                base: dir.clone(),
+                ..env()
+            };
+            expand(&p, &env, &o).unwrap().system
+        };
+        let bare: Value = serde_json::from_str(&txt).unwrap();
+        let (mut named, mut all) = (bare.clone(), bare.clone());
+        name(&mut named["blocks"], &mut 0, false);
+        name(&mut all["blocks"], &mut 0, true);
+        let (a, b, c) = (read(&bare), read(&named), read(&all));
+        assert_eq!(a.pickups, b.pickups, "{what}");
+        assert_eq!(a.pickups, c.pickups, "{what}");
+        linked += a.pickups.iter().filter(|q| q.what == Kind::Thick).count();
+        for n in b.names.iter().filter(|n| n.name.ends_with("_air")) {
+            let q = format!("{}.t", n.name);
+            let (pa, pb) = (a.param(&q).unwrap(), b.param(&q).unwrap());
+            let v = a.get_param(pa).unwrap();
+            assert_eq!(v, b.get_param(pb).unwrap(), "{what} {q}");
+            let to = v + 0.7 * v.signum();
+            let (x, y) = (a.with_params(&[(pa, to)]), b.with_params(&[(pb, to)]));
+            same_rays(&format!("{what} {q}"), &x.unwrap(), &y.unwrap());
+            moved += 1;
+        }
+    }
+    assert!(moved >= 8 && linked >= 8, "{moved} {linked}");
 }

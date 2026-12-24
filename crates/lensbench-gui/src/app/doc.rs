@@ -77,6 +77,10 @@ pub(super) struct Doc {
     pub(super) set_hist: lensbench_gui_model::undo::sets::SetHist,
     /// 最後に直そうとした、変数の面の番号の名前（文書の版・組んだ版・残った名前）
     pub(super) numbered: Option<(u64, Option<u64>, Vec<String>)>,
+    /// カードの、直せずに残っている面の番号（[`Core::settle_cards`]）
+    pub(super) card_numbers: Option<(u64, Option<u64>, Vec<String>)>,
+    /// カードの名前の付け替えの段
+    pub(super) card_names: lensbench_gui_model::run_set::follow::NameTrack,
     /// 文書を替えた段（新規・開く）の元に戻す・やり直す
     pub(super) docs: DocHist,
     /// 前の画面の組合せの要素・状態・面の上書きの数
@@ -179,6 +183,8 @@ impl Doc {
             combo_hist: Default::default(),
             set_hist: Default::default(),
             numbered: None,
+            card_numbers: None,
+            card_names: Default::default(),
             docs: Default::default(),
             combo_census: None,
             last_set: None,

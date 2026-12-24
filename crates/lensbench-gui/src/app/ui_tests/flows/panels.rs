@@ -95,7 +95,10 @@ fn flow_cardinal() {
     d.type_into("Last surface", 0, "2");
     let after = d.expect_result("cardinal");
     assert_ne!(before, after, "[cardinal] not recomputed");
-    assert!(after.to_string().contains("\"last\":2"), "{after}");
+    assert!(
+        after.to_string().contains("\"last\":\"front:1\""),
+        "{after}"
+    );
     d.expect("Last surface", "the settings closed after a change");
 }
 
@@ -268,7 +271,8 @@ fn flow_surface_data() {
     d.type_into("Surface", 0, "3");
     let after = d.expect_result("surface-data");
     assert_ne!(before, after, "[surface-data] not recomputed");
-    assert!(after.to_string().contains("\"surf\":3"), "{after}");
+    // 打った番号は、組んだ系の面の名前で持つ
+    assert!(after.to_string().contains("\"surf\":\"L2:0\""), "{after}");
     d.expect("Surface", "the settings closed after a change");
 }
 
@@ -674,12 +678,12 @@ fn flow_universal_plot() {
     d.type_into("X variable", 0, "1.c");
     let p = d.expect_result("universal-plot");
     assert!(p.to_string().contains("\"term\":\"EFFL\""), "{p}");
-    assert!(p.to_string().contains("\"x\":\"1.c\""), "{p}");
+    assert!(p.to_string().contains("\"x\":\"L1:0.c\""), "{p}");
     d.type_into("Y variable (2-D)", 0, "2.c");
     d.expect_result("universal-plot");
     let v = d.result("universal-plot").and_then(|r| r.1).cloned();
     let v = v.unwrap_or_default();
-    assert_eq!(v["y"], "2.c", "{v}");
+    assert_eq!(v["y"], "L1:1.c", "{v}");
     assert_eq!(v["values"].as_array().map(Vec::len), Some(11), "{v}");
     d.expect("X variable", "the settings closed after a change");
 }

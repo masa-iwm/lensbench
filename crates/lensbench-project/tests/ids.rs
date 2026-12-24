@@ -1,7 +1,7 @@
 //! ブロックの id の決まり: `/`・`:`・前後の空白を使えない、木の全体で重ならない（読込と展開で誤り、符号 `project.bad_id`）
 
 use lensbench_project::value_at::ValueAt;
-use lensbench_project::Project;
+use lensbench_project::{expand, Env, Project};
 
 const HEAD: &str = r#""wavelengths": [{"um": 0.5875618}], "glass_catalogs": ["SCHOTT"],
   "aperture": {"type": "epd", "value": 4}, "object_distance": 100,"#;
@@ -121,4 +121,47 @@ fn unnamed_groups_get_ids() {
     assert_eq!(ids, ["G3", "G5", "G4"]);
     // 振った後はもう振らない（開き直しても id は変わらない）
     assert_eq!(lensbench_project::name_groups(&mut p.blocks), 0);
+}
+
+/// 文書に id の無い空気も、前の要素の id に `_air` を付けた名前で引ける。名前は面に付いて行く。群の終わりの空気・同じ名前の
+/// 要素があるとき（`#2`）も同じ。画面に出すパラメータの名前は番号のまま、付けた名前は書き出しと展開の一覧に出ない
+#[test]
+fn unnamed_airs_answer_to_their_owner() {
+    let air = |t: f64| format!(r#"{{"type": "air", "t": {t}}}"#);
+    let group = format!(
+        r#"{{"type": "group", "id": "G", "blocks": [{}, {}]}}"#,
+        lens("B"),
+        air(3.0)
+    );
+    let stop = r#"{"type": "stop", "semi": 2}"#;
+    let named = r#"{"type": "air", "id": "C_air", "t": 5}"#;
+    let (a, c) = (format!("{}, {}", lens("A"), air(2.0)), lens("C"));
+    let end = format!("{}, {named}", lens("D"));
+    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let env = Env {
+        step_files: None,
+        base: root.clone(),
+        glass_dirs: vec![root.join("tests/glass")],
+        catalog: None,
+    };
+    for blocks in [
+        format!("[{stop}, {a}, {group}, {c}, {}, {end}]", air(4.0)),
+        format!("[{stop}, {group}, {c}, {}, {a}, {end}]", air(4.0)),
+    ] {
+        let e = expand(&read(&blocks).unwrap(), &env, &Default::default()).unwrap();
+        for (name, t) in [
+            ("A_air.t", 2.0),
+            ("B_air.t", 3.0),
+            ("C_air#2.t", 4.0),
+            ("C_air.t", 5.0),
+        ] {
+            let p = e.system.param(name).unwrap();
+            assert_eq!(e.system.get_param(p).unwrap(), t, "{name}: {blocks}");
+            let shown = e.system.param_name(p);
+            assert_eq!(shown == name, name == "C_air.t", "{name} {shown}");
+        }
+        assert!(e.system.param("G_air.t").is_err());
+        let gaps: Vec<&str> = e.gaps.iter().map(|g| g.0.as_str()).collect();
+        assert_eq!(gaps, ["C_air"]);
+    }
 }

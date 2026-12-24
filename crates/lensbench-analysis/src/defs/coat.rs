@@ -7,7 +7,7 @@
 use std::path::PathBuf;
 
 use lensbench_core::coating::{Coatings, C64};
-use lensbench_core::{Error, Result, System};
+use lensbench_core::{Error, Result, SurfSel, System};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -30,8 +30,7 @@ pub enum CoatVs {
 #[serde(default, deny_unknown_fields)]
 pub(super) struct CoatCurveParams {
     /// Surface (number or comment; the first surface with a coating if omitted, else the first boundary)
-    #[serde(deserialize_with = "num_or_str")]
-    pub surface: Option<String>,
+    pub surface: Option<SurfSel>,
     /// Horizontal axis: angle (incidence angle in the medium the light comes from) or wavelength
     pub vs: CoatVs,
     /// Wavelength for vs angle (the primary wavelength if omitted)
@@ -150,22 +149,6 @@ pub struct CoatCurveOut {
     pub warnings: Vec<String>,
 }
 
-/// 面は番号（数）でも文字列でもよい（Python・serve から数で渡せる）
-pub(super) fn num_or_str<'de, D: serde::Deserializer<'de>>(
-    d: D,
-) -> std::result::Result<Option<String>, D::Error> {
-    Ok(match Option::<serde_json::Value>::deserialize(d)? {
-        None | Some(serde_json::Value::Null) => None,
-        Some(serde_json::Value::String(t)) => Some(t),
-        Some(serde_json::Value::Number(n)) => Some(n.to_string()),
-        Some(v) => {
-            return Err(serde::de::Error::custom(format!(
-                "surface: expected a number or a name, not {v}"
-            )))
-        }
-    })
-}
-
 pub(super) struct CoatCurve;
 
 /// 位相 [deg] を −180〜180 に
@@ -179,10 +162,10 @@ fn wrap_deg(d: f64) -> f64 {
 }
 
 /// 解析する面（番号かコメント。省けば膜のある最初の面、無ければ最初の境界）
-fn pick_surface(s: &System, keys: &[Option<String>], sel: Option<&str>) -> Result<usize> {
+fn pick_surface(s: &System, keys: &[Option<String>], sel: Option<&SurfSel>) -> Result<usize> {
     match sel {
         Some(t) => {
-            let k = s.find_surface(t)?;
+            let k = t.index(s)?;
             let d = &s.surfaces[k];
             if k == 0 || d.ignore || d.is_coord_break() || keys[k].is_none() {
                 return Err(Error::Invalid(format!(
@@ -247,7 +230,7 @@ impl Analysis for CoatCurve {
             co.load_file(f)?;
         }
         let (keys, before) = lensbench_core::coating::media_keys(s);
-        let k = pick_surface(s, &keys, p.surface.as_deref())?;
+        let k = pick_surface(s, &keys, p.surface.as_ref())?;
         let d = &s.surfaces[k];
         let mirror = d.is_mirror();
         if mirror && d.reflect.is_some() {

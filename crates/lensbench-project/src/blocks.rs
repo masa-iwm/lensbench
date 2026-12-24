@@ -107,6 +107,8 @@ pub(crate) struct Ctx<'a, 'b> {
     pub(crate) nstop: usize,
     /// id のある空気のブロックが入った面（id, 面番号, 向き）。差し替え探索の間隔の変数にする
     pub(crate) gaps: Vec<Gap>,
+    /// id の無い空気の名前（[`crate::auto_air`]）
+    pub(crate) auto_airs: HashMap<NodePath, String>,
     /// 外して空気で残したブロック
     pub(crate) kept: crate::kept::KeptAir,
     /// ビームスプリッターの経路
@@ -290,11 +292,17 @@ impl<'a, 'b> Ctx<'a, 'b> {
         r
     }
 
-    /// id の空気が入る面（gap の前に呼ぶ）
+    /// 空気が入る面（gap の前に呼ぶ）。id が無ければ [`crate::auto_air`] の名前で（付かない空気は覚えない）
     pub(crate) fn note_gap(&mut self, id: &str, t: f64) {
-        if !id.is_empty() {
-            self.gaps
-                .push((id.to_string(), self.sf.len(), self.parity, t));
+        let name = match id {
+            "" => {
+                let node = self.nodes.get(&self.cur_leaf());
+                node.and_then(|n| self.auto_airs.get(n)).cloned()
+            }
+            _ => Some(id.to_string()),
+        };
+        if let Some(name) = name {
+            self.gaps.push((name, self.sf.len(), self.parity, t));
         }
     }
 

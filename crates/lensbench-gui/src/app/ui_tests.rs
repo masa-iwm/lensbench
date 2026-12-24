@@ -409,7 +409,8 @@ fn bundled_gets_survive_first_error() {
         settle(&mut h);
         let vals = &h.state().c.d.sys.param_vals;
         assert!(
-            vals.contains_key("1.t") && vals.contains_key("2.t"),
+            // 番号は面と空気の名前になる
+            vals.contains_key("L1:0.t") && vals.contains_key("L1_air.t"),
             "{params:?}: {vals:?}"
         );
         assert!(!vals.contains_key("99.t"));

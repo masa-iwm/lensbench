@@ -5,6 +5,7 @@
 use super::*;
 use lensbench_core::param::Kind;
 use lensbench_core::pickup::Pickup;
+use std::collections::BTreeSet;
 
 /// 面の形・置き方の量（同じ面の別のたどりでも同じ値。座標は鏡で裏返らないので符号も同じ）
 fn shape_kinds(a: &Surface, b: &Surface) -> Vec<Kind> {
@@ -159,12 +160,13 @@ pub(crate) fn link(
 /// 空気・絞りのブロックの id で引くパラメータ（[`lensbench_core::param::ParamName`]）: 空気 `id.t` は空気が入る最初の面の
 /// 厚さ（鏡・BS の反射の後は系の厚さの符号で負）、絞り `id.semi` は絞りの面の半直径。同じ空気をまた通る面（往復・BS の
 /// 道）は最初の面の厚さのピックアップ（ずれが同じだけ入るよう倍率は向きの符号、差はオフセット）にする。面の名前（[`crate::faces::surface_names`]）も
-/// 付ける。kept は、外して空気で残したブロックの中の厚さが入った面。足したピックアップを返す
+/// 付ける。auto は id の無い空気の名前（[`crate::auto_air`]）で、id のある空気と同じにつなぐ。kept は、外して空気で残したブロックの中の厚さが入った面。足したピックアップを返す
 pub(crate) fn name_blocks(
     s: &mut System,
     map: &[SurfOrigin],
     blocks: &[Block],
     (gaps, kept): (&[Gap], &[Gap]),
+    auto: &BTreeSet<&str>,
 ) -> lensbench_core::Result<Vec<Pickup>> {
     use lensbench_core::param::{Param, ParamName};
     let mut names: Vec<ParamName> = Vec::new();
@@ -189,20 +191,29 @@ pub(crate) fn name_blocks(
         let Some(&(j0, p0, own)) = at.first() else {
             continue;
         };
-        if dst_of(&s.pickups, j0, Kind::Thick) || s.solves.iter().any(|x| x.surf == j0) {
+        let unnamed = auto.contains(id);
+        let moved = dst_of(&s.pickups, j0, Kind::Thick) || s.solves.iter().any(|x| x.surf == j0);
+        if moved && !unnamed {
             continue;
         }
         // 同じ面の厚さに入っている、この空気以外の分
         let rest = p0 * s.gap_thickness(j0) - own;
         let shared = off
             || rest.abs() > 1e-12 * (1.0 + sf[j0].t.abs())
-            || gaps.iter().any(|g| g.1 == j0 && g.0 != id);
-        names.push(ParamName {
-            name: id.to_string(),
-            param: Param::new(j0, Kind::Thick),
-            rest: (shared && rest.is_finite()).then_some(rest),
-            kept: off,
-        });
+            || (gaps.iter()).any(|g| g.1 == j0 && g.0 != id && !auto.contains(g.0.as_str()));
+        if !id.starts_with(crate::auto_air::NAMELESS) {
+            names.push(ParamName {
+                name: id.to_string(),
+                param: Param::new(j0, Kind::Thick),
+                rest: (shared && rest.is_finite()).then_some(rest),
+                kept: off,
+                auto: unnamed,
+            });
+        }
+        // 別のピックアップ・ソルブで決まる空気は、id の無い名前で値を読めるだけ
+        if moved {
+            continue;
+        }
         for &(j, p, _) in &at[1..] {
             if j == j0
                 || dst_of(&s.pickups, j, Kind::Thick)
@@ -243,6 +254,7 @@ pub(crate) fn name_blocks(
                 param: Param::new(j, Kind::Semi),
                 rest: None,
                 kept: false,
+                auto: false,
             });
         }
     }
@@ -272,6 +284,7 @@ pub(crate) fn name_blocks(
                     param: p,
                     rest: None,
                     kept: false,
+                    auto: false,
                 });
             }
         }

@@ -1352,6 +1352,7 @@ Flip the splitting surface of the BS	BS の分割面の向きを逆に
 {} must be at least {}	{} は {} 以上
 Removed {} (Ctrl+Z to undo)	{} を削除しました（Ctrl+Z で元に戻す）
 {}: the settings point at what is no longer in the system: {}	{}: 設定が、もうシステムに無い物を指しています: {}
+The settings point at what is no longer in the system: {}	設定が、もうシステムに無い物を指しています: {}
 {} is not in the system any more. Pick another one, or undo the change that removed it	{} はもうシステムにありません。別の物を選ぶか、消した変更を元に戻してください
 Added {} to the optimization variables	{} を最適化の変数に追加した
 Cannot open {}: glass {} is not in the catalogs.	{} を開けません: ガラス {} がカタログにありません。
@@ -3281,4 +3282,3 @@ Read noise [e- rms]	読み出し雑音 [e- rms]
 AD bits (0 or empty: not quantized)	AD のビット数（0 か空なら量子化しない）
 Exposure time [s]	露光時間 [s]
 Exposure target [e-]: electrons of the brightest pixel per exposure	露光の目標 [e-]: 1 回の露光で最も明るい画素の電子数
-No rays reach the image	像面に届く光線がありません

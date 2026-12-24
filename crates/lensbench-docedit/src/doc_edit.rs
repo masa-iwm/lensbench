@@ -325,10 +325,7 @@ pub fn name_air_ops(p: &Project, id: &str) -> Option<(Vec<DocOp>, String)> {
     }
     let v = serde_json::to_value(p).ok()?;
     let taken = lensbench_project::refs::ids(&v);
-    let base = format!("{id}_air");
-    let name = std::iter::once(base.clone())
-        .chain((2..).map(|j| format!("{base}#{j}")))
-        .find(|x| !taken.contains(x))?;
+    let name = lensbench_project::air_name(&taken, id);
     let mut f = Map::new();
     f.insert("id".into(), Value::from(name.clone()));
     let op = DocOp::SetAir {

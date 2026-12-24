@@ -74,6 +74,7 @@ mod board_ui;
 mod bom_edit;
 mod calc_panel;
 mod card_head;
+mod card_names;
 mod card_notes;
 mod compare;
 mod copy_panel;
@@ -142,6 +143,7 @@ use lensbench_gui_kit::palette::Palette;
 use lensbench_gui_kit::theme;
 use lensbench_gui_kit::{fonts, image_util, widgets};
 use lensbench_gui_model::missing_glass::{missing_glass_of, model_glass_zmx};
+use lensbench_gui_model::run_set::follow::GONE;
 
 /// 覚えておく好み（次に開いたときも使う）。開いていた文書と画面の様子は [`Session`] に分ける
 #[derive(Serialize, Deserialize)]
@@ -690,6 +692,13 @@ impl Core {
         self.d.results.entry(id).or_default().asked = cfg.cmd.clone();
         match Self::analysis_params(cfg, c, self.cutoff()) {
             Ok(mut p) => {
+                if let Some(m) = p.as_object_mut() {
+                    // 指していた面が無くなった: 別の面の結果にせず、カードに理由を出す
+                    if let Some(why) = card_names::args(&cfg.cmd).gone(m) {
+                        self.d.results.entry(id).or_default().error = Some(why);
+                        return;
+                    }
+                }
                 let mut args = timing::request_args(&cfg.cmd, &mut p);
                 let coarse = coarse
                     && timing::coarse_args(&cfg.cmd, &args, self.full_result(id)).is_some_and(
@@ -718,6 +727,8 @@ impl Core {
             .ses
             .params
             .iter()
+            // 指していた物が無くなった名前は読まない（計算の側に無い）
+            .filter(|p| !p.contains(GONE))
             .map(|p| Call::Get(GetReq::One(p.clone())))
             .collect();
         self.call_each(Tag::Gets, calls);

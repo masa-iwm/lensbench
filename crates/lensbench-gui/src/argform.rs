@@ -128,7 +128,9 @@ fn value_room(ui: &Ui) -> f32 {
 
 /// 文字の欄の幅（数は短く、名前・一覧・パスは長く）
 fn text_field_width(ty: &str) -> f32 {
-    let long = ["path", "str", "surface", "counts", "keys", "names"];
+    let long = [
+        "path", "str", "surface", "surfaces", "counts", "keys", "names",
+    ];
     // 数の並びの既定（迷光の PST の角度は 10 個）が「…」にならない幅
     if ty == "nums" {
         260.0

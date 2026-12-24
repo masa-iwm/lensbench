@@ -240,13 +240,18 @@ fn flow_palette_finds_things_and_parameters() {
     let t = d.app().c.d.doc.view().gap_after(0).unwrap();
     assert!((t - 6.5).abs() < 1e-9, "{t}");
     let face = format!("{id}:1.r");
-    for n in [air, face.clone()] {
+    for n in [air.clone(), face.clone()] {
         d.h.state_mut().c.msgs.push(Msg::AddParam(n));
         d.settle();
     }
     let c = &d.app().c.d;
-    assert_eq!(c.ses.params, ["2.t", face.as_str()], "{}", c.status.text);
-    assert_eq!(c.sys.param_vals.get("2.t"), Some(&6.5));
+    assert_eq!(
+        c.ses.params,
+        [air.as_str(), face.as_str()],
+        "{}",
+        c.status.text
+    );
+    assert_eq!(c.sys.param_vals.get(&air), Some(&6.5));
 }
 
 /// 選んだまま設計・公差に入ると実行の設定で、同じ物を選び直すとその物に戻る。カードを選んだまま入っても実行

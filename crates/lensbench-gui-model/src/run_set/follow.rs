@@ -11,8 +11,7 @@ use std::sync::Arc;
 use lensbench_project::doc_ops::DocOp;
 use lensbench_project::{Block, Project};
 
-use super::refs::At;
-use super::sets::{SetMuts, KINDS};
+use super::refs::{At, Refs};
 
 /// 無くなった要素・面を指す名前の印
 pub const GONE: char = '?';
@@ -71,7 +70,7 @@ impl NameTrack {
         ops: &[DocOp],
         undone: bool,
         truth: &Arc<Project>,
-        sets: &mut SetMuts<'_>,
+        sets: &mut dyn Refs,
     ) -> Followed {
         let Some(Seen { doc: prev, at }) = self.seen.back().cloned() else {
             self.see(truth, 0);
@@ -104,7 +103,7 @@ impl NameTrack {
     }
 
     /// 設定の段だけを動かした後、設定の名前を今の文書の物にする
-    pub fn settle(&mut self, sets: &mut SetMuts<'_>) {
+    pub fn settle(&mut self, sets: &mut dyn Refs) {
         if let Some(at) = self.seen.back().map(|x| x.at) {
             self.go(at, sets);
         }
@@ -140,7 +139,7 @@ impl NameTrack {
     }
 
     /// 設定 sets の名前を、段の位置 to の文書の物にする。変わったか
-    pub fn go(&mut self, to: usize, sets: &mut SetMuts<'_>) -> bool {
+    pub fn go(&mut self, to: usize, sets: &mut dyn Refs) -> bool {
         let to = to.min(self.steps.len());
         let mut done = false;
         while self.at > to {
@@ -159,7 +158,7 @@ impl NameTrack {
     }
 
     /// 新しい変更
-    fn record(&mut self, events: Vec<Event>, sets: &mut SetMuts<'_>) -> bool {
+    fn record(&mut self, events: Vec<Event>, sets: &mut dyn Refs) -> bool {
         if events.is_empty() {
             return false;
         }
@@ -195,47 +194,45 @@ fn shape(p: &Project) -> BTreeMap<String, usize> {
 }
 
 /// 設定に、面・要素を指す所があるか
-pub fn has_refs(sets: &mut SetMuts<'_>) -> bool {
+pub fn has_refs(sets: &mut dyn Refs) -> bool {
     let mut any = false;
-    for k in KINDS {
-        sets.refs(k, &mut |_, _| {
-            any = true;
-            None
-        });
-    }
+    sets.each(&mut |_, _| {
+        any = true;
+        None
+    });
     any
 }
 
 /// 設定の名前の全部（同じ設定なら、いつも同じ並び）
-fn all_names(sets: &mut SetMuts<'_>) -> Vec<String> {
+fn all_names(sets: &mut dyn Refs) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
-    for k in KINDS {
-        sets.refs(k, &mut |_, s| {
-            out.push(s.to_string());
-            None
-        });
-    }
+    sets.each(&mut |_, s| {
+        out.push(s.to_string());
+        None
+    });
     out
 }
 
-fn apply(sets: &mut SetMuts<'_>, f: &dyn Fn(At, &str) -> Option<String>) -> bool {
+fn apply(sets: &mut dyn Refs, f: &dyn Fn(At, &str) -> Option<String>) -> bool {
     let mut done = false;
-    for k in KINDS {
-        sets.refs(k, &mut |at, s| {
-            let n = f(at, s).filter(|n| n != s);
-            done |= n.is_some();
-            n
-        });
-    }
+    sets.each(&mut |at, s| {
+        let n = f(at, s).filter(|n| n != s);
+        done |= n.is_some();
+        n
+    });
     done
+}
+
+/// 文書 p に書いてある要素・群・空気の id
+fn written_ids(p: &Project) -> BTreeSet<String> {
+    lensbench_project::refs::ids(&serde_json::json!({ "blocks": p.blocks }))
 }
 
 /// 文書 p の要素・群・空気の id と、id の無い空気に付く名前（`L1_air`）
 pub fn known(p: &Project) -> BTreeSet<String> {
-    let v = serde_json::json!({ "blocks": p.blocks });
-    let ids = lensbench_project::refs::ids(&v);
+    let ids = written_ids(p);
     let airs: Vec<String> = (ids.iter())
-        .map(|id| super::doc_vars::next_air_name(&ids, id))
+        .map(|id| lensbench_project::air_name(&ids, id))
         .collect();
     ids.into_iter().chain(airs).collect()
 }
@@ -246,6 +243,8 @@ fn events(ops: &[DocOp], prev: &Project, truth: &Project) -> Vec<Event> {
         return Vec::new();
     }
     let (mut old, new) = (known(prev), known(truth));
+    // 文書に書いてある id（書いた空気の名前は、前の要素の id に付いて行かない）
+    let mut written = written_ids(prev);
     let renamed: BTreeSet<&String> = (ops.iter())
         .filter_map(|o| match o {
             DocOp::RenameBlock { to, .. } => Some(to),
@@ -264,8 +263,11 @@ fn events(ops: &[DocOp], prev: &Project, truth: &Project) -> Vec<Event> {
                 let own = [(block.clone(), to.clone()), air];
                 // id の無い空気の名前も、前の要素の id に付いて行く
                 for (from, to) in own {
-                    if old.remove(&from) && (from == *block || !new.contains(&from)) {
+                    if old.remove(&from) && (from == *block || !written.contains(&from)) {
                         old.insert(to.clone());
+                        if written.remove(&from) {
+                            written.insert(to.clone());
+                        }
                         out.push(Event::Rename { from, to });
                     }
                 }

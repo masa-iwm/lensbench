@@ -13,6 +13,7 @@ use egui_kittest::kittest::by;
 
 mod areas;
 mod board;
+mod card_names;
 mod cards;
 mod close_docs;
 mod combo_tools;

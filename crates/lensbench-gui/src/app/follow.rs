@@ -20,16 +20,20 @@ impl Core {
         // 書き換えは利用者の変更でないので、その前までの変更を先に積む
         self.commit_sets();
         let got = (self.d.set_hist).follow(&ops, undone, &truth, self.d.p.sets_mut());
-        if !got.lost.is_empty() {
-            let note = self.lost_note(&got.lost);
+        let mut lost = self.follow_card_names(&ops, undone, &truth).lost;
+        lost.extend(got.lost);
+        lost.sort();
+        lost.dedup();
+        if !lost.is_empty() {
+            let note = self.lost_note(&lost);
             self.d.lost_note = Some(note.clone());
             self.info(note);
         }
     }
 
-    /// 名前 lost を持つ種類の知らせ
-    fn lost_note(&self, lost: &[String]) -> String {
-        use lensbench_gui_model::run_set::sets::{gone_note, KINDS};
+    /// 名前 lost を持つ種類・カードの知らせ
+    fn lost_note(&mut self, lost: &[String]) -> String {
+        use lensbench_gui_model::run_set::sets::{gone_in, KINDS};
         let sys = self.param_sys();
         let mut sets = self.d.p.sets().to_sets();
         let hit = |k: &RunKind| {
@@ -37,8 +41,10 @@ impl Core {
                 .iter()
                 .any(|x| lost.contains(x))
         };
-        let kinds: Vec<RunKind> = KINDS.into_iter().filter(hit).collect();
-        gone_note(&kinds, lost)
+        let kinds = KINDS.into_iter().filter(hit);
+        let mut of: Vec<String> = kinds.map(|k| tr(k.label()).to_string()).collect();
+        of.extend(self.cards_with(lost));
+        gone_in(&of.iter().map(String::as_str).collect::<Vec<_>>(), lost)
     }
 
     /// serve の場の版が、この GUI の知らない変更で進んだら場の文書を頼む（同じプロセスの serve の外からの

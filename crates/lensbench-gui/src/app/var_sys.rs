@@ -4,6 +4,7 @@
 use super::*;
 use lensbench_gui_model::run_set::doc_vars::{doc_sys, motion_doc, settle_names, split_motions};
 use lensbench_gui_model::run_set::names::Sys;
+use lensbench_gui_model::run_set::refs::Refs;
 use lensbench_gui_model::run_set::sets::KINDS;
 
 impl Core {
@@ -17,20 +18,6 @@ impl Core {
             &sys.ld_units,
             self.waves_um().len(),
         )
-    }
-
-    /// パラメータの名前 p を、組んだ系に頼める名前に: 候補に出す「要素の id_air」のうち、文書の空気にまだ付いていない名前は
-    /// 計算の側に無いので、面の番号の名前にする
-    pub(super) fn system_param(&self, p: String) -> String {
-        let Some(air) = p.trim().strip_suffix(".t") else {
-            return p;
-        };
-        let doc = &self.d.doc.truth_ref().blocks;
-        if lensbench_docedit::doc_edit::find_block(doc, air).is_some() {
-            return p;
-        }
-        let j = (self.param_sys().airs.iter()).position(|a| a.as_deref() == Some(air));
-        j.map_or(p, |j| format!("{j}.t"))
     }
 
     /// 画面ごと: 変数に面の番号の名前があれば、読める系ができ次第直す。設定のファイル・前の実行の設定・開いた文書・戻した
@@ -54,7 +41,7 @@ impl Core {
 
     /// 面の番号を今の文書のブロックに当てられるか。組み直しの途中は当たらない。文書の元に戻す・やり直すを待つ間も、
     /// 戻した設定の番号は済んだ後の系のもの
-    fn names_ready(&self) -> bool {
+    pub(super) fn names_ready(&self) -> bool {
         let moving = self.d.pending_undo.is_some() || self.undo_sent().is_some();
         !moving && self.rows_current()
     }

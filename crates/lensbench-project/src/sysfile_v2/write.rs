@@ -66,7 +66,7 @@ pub(crate) fn prescription(s: &System) -> lensbench_core::Result<Prescription> {
         macros: s.macros.clone(),
         macro_parms: s.macro_parms.clone(),
         units: s.units.clone(),
-        names: s.names.clone(),
+        names: s.names.iter().filter(|n| !n.auto).cloned().collect(),
         surface_names: s.surface_names.clone(),
         mechanics: s.mechanics.clone(),
         finishes: s.finishes.clone(),

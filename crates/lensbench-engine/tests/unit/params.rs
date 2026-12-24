@@ -51,7 +51,7 @@ fn gui_analyses_have_args() {
             assert!(
                 [
                     "num", "count", "int", "flag", "str", "choice", "nums", "path", "paths",
-                    "json", "surface"
+                    "json", "surface", "surfaces"
                 ]
                 .contains(&t),
                 "{c} {a}"

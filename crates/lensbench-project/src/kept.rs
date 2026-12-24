@@ -92,8 +92,8 @@ impl Ctx<'_, '_> {
             let inner = own.iter().take(own.len().saturating_sub(1));
             parts.extend(inner.enumerate().map(|(i, &j)| (format!("{b}:{i}"), t[j])));
         }
-        let airs = self.gaps[from.0..]
-            .iter()
+        let airs = (self.gaps[from.0..].iter())
+            .filter(|g| !self.auto_airs.values().any(|n| *n == g.0))
             .chain(&self.kept.inside[from.1..]);
         parts.extend(airs.map(|g| (g.0.clone(), g.3)));
         Kept { len, parts }

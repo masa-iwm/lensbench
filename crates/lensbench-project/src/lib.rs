@@ -25,6 +25,7 @@ pub const BLOCK_LISTS: [&str; 4] = ["/blocks", "/ports/b", "/ports/c", "/ports/d
 /// BS の口 B・C・D の先の並びの JSON ポインター
 pub const PORT_LISTS: [&str; 3] = ["/ports/b", "/ports/c", "/ports/d"];
 
+mod auto_air;
 pub mod bom;
 pub mod catalog_spec;
 mod design;
@@ -154,6 +155,7 @@ pub mod zmx_beams;
 pub mod zmx_links;
 #[doc(hidden)]
 pub mod zmx_wrap;
+pub use auto_air::air_name;
 pub use back::*;
 pub use beams::{face_surfaces, face_var, turn_points, Beam, BeamRole, TurnFace};
 pub use block_access::name_groups;

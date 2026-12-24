@@ -5,7 +5,7 @@
 
 use super::{figs_map, figure_fns};
 use lensbench_core::bfs::{Bfs, BfsMethod};
-use lensbench_core::{Error, Result, System};
+use lensbench_core::{Error, Result, SurfSel, System};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -63,8 +63,7 @@ pub enum SurfRemove {
 #[serde(default, deny_unknown_fields)]
 pub(super) struct SurfShapeParams {
     /// Surface (number or comment)
-    #[serde(deserialize_with = "super::coat::num_or_str")]
-    pub surface: Option<String>,
+    pub surface: Option<SurfSel>,
     /// Quantity: sag, curvature, slope, phase or phase-slope
     pub data: SurfQty,
     /// Direction of the curvature or slope: tangential (radial), sagittal, x, y or modulus
@@ -180,9 +179,9 @@ pub struct SurfaceSectionOut {
 }
 
 /// 面を選ぶ（番号かコメント、省けば面 1）
-fn pick(s: &System, sel: Option<&str>) -> Result<usize> {
+fn pick(s: &System, sel: Option<&SurfSel>) -> Result<usize> {
     let k = match sel {
-        Some(t) => s.find_surface(t)?,
+        Some(t) => t.index(s)?,
         None => 1,
     };
     let d = s
@@ -327,7 +326,7 @@ fn prepare<'a>(
     p: &SurfShapeParams,
     warn: &mut Vec<String>,
 ) -> Result<(Eval<'a>, Option<SurfSphere>)> {
-    let k = pick(s, p.surface.as_deref())?;
+    let k = pick(s, p.surface.as_ref())?;
     let d = &s.surfaces[k];
     let semi = d.semi;
     if !(semi > 0.0) {
@@ -597,8 +596,7 @@ impl Analysis for SurfaceSection {
 #[serde(default, deny_unknown_fields)]
 pub(super) struct SagTableParams {
     /// Surface (number or comment)
-    #[serde(deserialize_with = "super::coat::num_or_str")]
-    pub surface: Option<String>,
+    pub surface: Option<SurfSel>,
     /// Step in y (0: a thirtieth of max_y)
     #[schemars(extend("x-unit" = "mm"))]
     pub step: f64,
@@ -675,7 +673,7 @@ impl Analysis for SagTable {
     }
     fn run(&self, cx: &Cx<'_>, p: &SagTableParams) -> Result<SagTableOut> {
         let s = cx.system;
-        let k = pick(s, p.surface.as_deref())?;
+        let k = pick(s, p.surface.as_ref())?;
         let d = &s.surfaces[k];
         let semi = d.semi;
         if !(semi > 0.0) {

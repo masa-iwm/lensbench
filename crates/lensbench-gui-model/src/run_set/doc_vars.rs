@@ -136,19 +136,10 @@ pub fn air_name_of(t: &Project, id: &str) -> String {
     let taken = serde_json::to_value(t)
         .map(|v| lensbench_project::refs::ids(&v))
         .unwrap_or_default();
-    next_air_name(&taken, id)
+    lensbench_project::air_name(&taken, id)
 }
 
-/// 要素 id の後の空気の名前の候補のうち、taken に無い最初のもの（[`lensbench_docedit::doc_edit::name_air_ops`] と同じ）
-pub(crate) fn next_air_name(taken: &std::collections::BTreeSet<String>, id: &str) -> String {
-    let base = format!("{id}_air");
-    std::iter::once(base.clone())
-        .chain((2..).map(|j| format!("{base}#{j}")))
-        .find(|x| !taken.contains(x))
-        .unwrap_or(base)
-}
-
-/// 文書 t の行 rows（経路の順）の後の空気の名前: id があればその id、無ければ付ける名前（[`next_air_name`]。付けられない
+/// 文書 t の行 rows（経路の順）の後の空気の名前: id があればその id、無ければ付ける名前（[`lensbench_project::air_name`]。付けられない
 /// 所は None）
 pub fn air_names(t: &Project, rows: &[lensbench_project::rows::Row]) -> Vec<Option<String>> {
     let taken = serde_json::to_value(t)
@@ -158,7 +149,7 @@ pub fn air_names(t: &Project, rows: &[lensbench_project::rows::Row]) -> Vec<Opti
         .map(|r| match &r.air {
             Some(a) if !a.id.is_empty() => Some(a.id.clone()),
             _ => lensbench_docedit::doc_edit::can_name_air(t, &r.id)
-                .then(|| next_air_name(&taken, &r.id)),
+                .then(|| lensbench_project::air_name(&taken, &r.id)),
         })
         .collect()
 }

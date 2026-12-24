@@ -1,0 +1,131 @@
+//! 結果のカード（とゴースト探索の設定）の解析の引数の中で、系の面・要素・空気を指す所。実行の設定と同じく名前で持ち
+//! （[`super::follow`]）、並べ替えても同じ面の結果を出す
+
+use lensbench_gui_base::argform::{value_text, ArgSpec};
+use lensbench_gui_base::i18n::trf;
+use lensbench_project::report_layout::{ReportItem, ReportLayout};
+use serde_json::{Map, Value};
+
+use super::follow::GONE;
+use super::refs::{json_term, list, one, At, Visit};
+
+/// 引数の値の形
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Arg {
+    /// 面 1 つ
+    Face,
+    /// 面の並び（カンマ区切り）
+    Faces,
+    /// パラメータの名前
+    Param,
+    /// メリットファンクションの項の JSON
+    Term,
+}
+
+/// 型では分からない、系を指す引数（解析、引数の名前、値の形）。面・面の並びは引数の型で分かる（拡張の解析も）
+pub const UNTYPED: &[(&str, &str, Arg)] = &[
+    ("universal-plot", "term", Arg::Term),
+    ("universal-plot", "x", Arg::Param),
+    ("universal-plot", "y", Arg::Param),
+];
+
+/// 解析 1 つの、系を指す引数（名前と値の形）
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Args(Vec<(String, Arg)>);
+
+impl Args {
+    /// 解析 cmd（引数の一覧 specs）の
+    pub fn of(cmd: &str, specs: &[ArgSpec]) -> Args {
+        let kind = |s: &ArgSpec| match s.ty.as_str() {
+            "surface" => Some(Arg::Face),
+            "surfaces" => Some(Arg::Faces),
+            _ => (UNTYPED.iter())
+                .find(|x| x.0 == cmd && x.1 == s.name)
+                .map(|x| x.2),
+        };
+        let hit = |s: &ArgSpec| Some((s.name.clone(), kind(s)?));
+        Args(specs.iter().filter_map(hit).collect())
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// 引数 key の値の形（系を指さなければ None）
+    pub fn get(&self, key: &str) -> Option<Arg> {
+        self.0.iter().find(|x| x.0 == key).map(|x| x.1)
+    }
+
+    /// 引数 key の欄の字 s の、系を指す所を見る
+    pub fn text(&self, key: &str, s: &mut String, f: &mut Visit<'_>) {
+        match self.get(key) {
+            Some(Arg::Face) => one(At::Face, s, f),
+            Some(Arg::Faces) => list(At::Face, s, f),
+            Some(Arg::Param) => one(At::Param, s, f),
+            Some(Arg::Term) => {
+                let Ok(old) = serde_json::from_str::<Value>(s) else {
+                    return;
+                };
+                let mut new = old.clone();
+                json_term(&mut new, f);
+                if new != old {
+                    *s = new.to_string();
+                }
+            }
+            None => {}
+        }
+    }
+
+    /// 引数 m（JSON の値）の、系を指す所を見る
+    pub fn values(&self, m: &mut Map<String, Value>, f: &mut Visit<'_>) {
+        for (key, v) in m.iter_mut() {
+            let Some(kind) = self.get(key) else {
+                continue;
+            };
+            match v {
+                Value::Object(_) if kind == Arg::Term => json_term(v, f),
+                Value::Array(a) if kind == Arg::Faces => a.iter_mut().for_each(|x| value(x, f)),
+                Value::Number(_) if kind != Arg::Term => value(v, f),
+                Value::String(s) => self.text(key, s, f),
+                _ => {}
+            }
+        }
+    }
+
+    /// 引数 m が、文書から無くなった物（印 [`GONE`] の付いた名前）を指していれば、回さずに出す理由
+    pub fn gone(&self, m: &Map<String, Value>) -> Option<String> {
+        if self.is_empty() {
+            return None;
+        }
+        let mut lost: Vec<String> = Vec::new();
+        self.values(&mut m.clone(), &mut |_, s| {
+            if s.contains(GONE) {
+                lost.push(s.to_string());
+            }
+            None
+        });
+        let note = || {
+            trf(
+                "The settings point at what is no longer in the system: {}",
+                &[&lost.join(", ")],
+            )
+        };
+        (!lost.is_empty()).then(note)
+    }
+}
+
+/// 面 1 つの値（番号か名前）
+fn value(v: &mut Value, f: &mut Visit<'_>) {
+    if let Some(n) = f(At::Face, value_text(v).trim()) {
+        *v = Value::String(n);
+    }
+}
+
+/// レポートの並び l の解析の、系を指す所を見る。args は解析の [`Args`]
+pub fn report(l: &mut ReportLayout, args: &dyn Fn(&str) -> Args, f: &mut Visit<'_>) {
+    for x in &mut l.items {
+        if let ReportItem::Analysis(a) = x {
+            args(&a.name).values(&mut a.params, f);
+        }
+    }
+}

@@ -8,11 +8,10 @@
 use super::{figs_pol, figure_fns};
 use lensbench_core::coating::{Coatings, C64};
 use lensbench_core::system::{FieldSel, PolIn, TraceOpts};
-use lensbench_core::{Error, Result, System};
+use lensbench_core::{Error, Result, SurfSel, System};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::coat::num_or_str;
 use crate::polgrid::{basis_coeffs, obj_dir};
 use crate::registry::{Analysis, Cx, Meta};
 
@@ -155,8 +154,7 @@ pub(super) struct PolPupilMapParams {
     /// Wavelength number (from 1; the primary wavelength if omitted)
     pub wave: Option<usize>,
     /// Surface after which the field is shown (number or comment; the image surface if omitted)
-    #[serde(deserialize_with = "num_or_str")]
-    pub surface: Option<String>,
+    pub surface: Option<SurfSel>,
     /// Points across the pupil diameter (odd, up to 1025; the points inside the pupil are traced)
     #[schemars(extend("x-min" = 3))]
     pub sampling: usize,
@@ -263,7 +261,7 @@ impl Analysis for PolPupilMap {
         }
         let last = s.surfaces.len() - 1;
         let surf = match &p.surface {
-            Some(t) => s.find_surface(t)?,
+            Some(t) => t.index(s)?,
             None => last,
         };
         if surf == 0 {

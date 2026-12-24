@@ -387,7 +387,7 @@ fn flow_board_settings_in_a_window() {
 
 impl Drive {
     /// 今のシステムを名前 name の控えに残す
-    fn keep_as(&mut self, name: &str) {
+    pub(super) fn keep_as(&mut self, name: &str) {
         self.press("Baseline");
         self.press("Keep the current system…");
         self.type_into("Name to save", 0, name);
@@ -412,7 +412,7 @@ impl Drive {
     }
 
     /// カード cmd の、今の系と比べた相手の結果が届くまで回す
-    fn compared(&mut self, cmd: &str) -> (Value, Value) {
+    pub(super) fn compared(&mut self, cmd: &str) -> (Value, Value) {
         let t0 = Instant::now();
         loop {
             self.settle();

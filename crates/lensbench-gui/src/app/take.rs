@@ -48,7 +48,7 @@ impl Core {
             d.split_same().into_iter().for_each(|d| self.take(d));
             if stopped {
                 for p in self.d.ses.params.clone() {
-                    if !asked.contains(&p) {
+                    if !asked.contains(&p) && !p.contains(GONE) {
                         self.call(Tag::Get, Call::Get(GetReq::One(p)));
                     }
                 }

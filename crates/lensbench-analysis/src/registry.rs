@@ -308,6 +308,8 @@ pub enum ParamTy {
     Json,
     /// 面（[`lensbench_core::SurfSel`]、スキーマの `x-kind = "surface"`）: 番号か名前。数字だけなら番号の数で渡す
     Surface,
+    /// 面の並び（[`lensbench_core::SurfList`]、スキーマの `x-kind = "surfaces"`）: 番号か名前のカンマ区切り
+    Surfaces,
 }
 
 impl ParamTy {
@@ -325,6 +327,7 @@ impl ParamTy {
             ParamTy::Paths => "path",
             ParamTy::Json => "json",
             ParamTy::Surface => "surface",
+            ParamTy::Surfaces => "surfaces",
         }
     }
 }
@@ -696,19 +699,16 @@ pub fn params_of(schema: &Value, defaults: &Value) -> Vec<Param> {
             let t = types(s);
             let ch = choices(s);
             let ext = |k: &str| s.get(k).and_then(Value::as_str).unwrap_or("").to_string();
-            // 省ける面（Option）は anyOf の中に x-kind がある
-            let surface = [s]
-                .into_iter()
-                .chain(
-                    s.get("anyOf")
-                        .and_then(Value::as_array)
-                        .into_iter()
-                        .flatten(),
-                )
-                .any(|x| x.get("x-kind").and_then(Value::as_str) == Some("surface"));
+            // 省ける面・面の並び（Option）は anyOf の中に x-kind がある
+            let of = s.get("anyOf").and_then(Value::as_array);
+            let kinds: Vec<&str> = (std::iter::once(s).chain(of.into_iter().flatten()))
+                .filter_map(|x| x.get("x-kind").and_then(Value::as_str))
+                .collect();
             let item_ty = s.get("items").map(types).unwrap_or_default();
-            let ty = if surface {
+            let ty = if kinds.contains(&"surface") {
                 ParamTy::Surface
+            } else if kinds.contains(&"surfaces") {
+                ParamTy::Surfaces
             } else if ext("x-kind") == "json" {
                 ParamTy::Json
             } else if ext("x-kind") == "path" {

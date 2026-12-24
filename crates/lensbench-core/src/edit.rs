@@ -692,7 +692,7 @@ fn drop_refs(s: &mut System, j: usize) -> Vec<String> {
     let mut gone: Vec<String> = Vec::new();
     s.rx_mut().names.retain(|n| {
         let hit = n.param.target == Target::Surf(j);
-        if hit {
+        if hit && !n.auto {
             gone.push(format!("{}.{}", n.name, n.param.kind.name()));
         }
         !hit

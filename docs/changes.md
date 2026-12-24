@@ -26,6 +26,12 @@
   合わせ、空気が 1 つに合わさる状態ではその空気の分だけを動かす。公差では、名前の指す番号か、前にある反射の数が状態で違えばエラーになる
 - 奇数回の反射の後にある群の `shift`（変数・公差・`set_params` など）は、光の進む向きが正になった（前は逆。プロジェクトファイルの `shift` は
   前から光の進む向きが正）。Rust の `lensbench_optim::Var::links` は `(構成, パラメータ)` の組から `Link` になった
+- 解析の引数の一覧（serve の `analysis_args`、Rust の `ParamTy`）に、面の並びの型 `surfaces` が増えた（`rays` の `surface` など。前は `str`）。
+  `coating-curve`・`pol-pupil-map`・`surface-map`・`surface-section`・`sag-table` の `surface` は `str` から `surface` になった。
+  値の書き方は同じ。Rust で `ParamTy` を全部挙げて分けていたら `ParamTy::Surfaces` を足す
+- 往復するシステムで、id の無い空気の厚みを番号（`5.t`）で変えると、復路の同じ空気も一緒に変わる（id のある空気と同じ）。前は往路だけが変わり、
+  1 つの空気の厚みが行きと帰りで違うシステムになっていた。展開したシステムに復路のピックアップが増え、書き出したシステムファイルの `system_hash` も
+  変わる
 - 面の名前 `object`・`image` は、物体面・像面を指す（コメントが `image` の別の面より先に引く）
 - 図の記述の JSON（serve の `figure: true`、Python の `plot_figure` に渡すもの）で、結果への注意が `notes` から新しい欄 `warnings` に
   分かれた。`notes` は図に添える断り書きだけになる。注意の文を `notes` から読んでいたコードは `warnings` を読む

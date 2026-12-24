@@ -1,8 +1,8 @@
 //! 差し替え探索に渡すプロジェクト（空気に id を付けた写し）と、文書から選べる玉・間隔・状態
 
-use crate::run_set::doc_vars::next_air_name;
 use lensbench_docedit::elem::ElemKind;
 use lensbench_gui_base::i18n::{tr, trf};
+use lensbench_project::air_name;
 use serde_json::Value;
 
 /// 候補（差し替えられる玉・間隔）
@@ -35,7 +35,7 @@ pub fn named_gaps(t: &lensbench_project::Project) -> (Value, Vec<(usize, String)
     for b in p["blocks"].as_array_mut().into_iter().flatten() {
         let id = b["id"].as_str().unwrap_or_default().to_string();
         if b["type"] == "air" && id.is_empty() && !prev.is_empty() {
-            b["id"] = next_air_name(&taken, &prev).into();
+            b["id"] = air_name(&taken, &prev).into();
         }
         prev = if b["type"] == "air" {
             String::new()

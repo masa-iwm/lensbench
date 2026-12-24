@@ -5,6 +5,7 @@ use std::sync::Arc;
 use lensbench_docedit::runs::RunKind;
 use lensbench_gui_model::run_set::follow::{known, NameTrack};
 use lensbench_gui_model::run_set::names::{AutoLens, Sys};
+use lensbench_gui_model::run_set::refs::Refs;
 use lensbench_gui_model::run_set::sets::Sets;
 use lensbench_project::doc_ops::{apply, DocOp};
 use lensbench_project::Project;
@@ -261,6 +262,30 @@ fn renamed_blocks_take_their_unnamed_air() {
     assert_eq!(w.names(), ["M:0.c", "M_air.t", "M.dx", "B_air.t"]);
     w.to(&[], true, doc(&[("A", 2), ("B", 2)]));
     assert_eq!(w.names(), ["A:0.c", "A_air.t", "A.dx", "B_air.t"]);
+}
+
+/// 1 回の変更で id を入れ替えても、id の無い空気の名前は同じ空気に付いて行く。文書に書いた空気の id は動かない
+#[test]
+fn swapped_ids_keep_their_airs() {
+    let swap = [("A", "tmp"), ("B", "A"), ("tmp", "B")].map(|(from, to)| DocOp::RenameBlock {
+        block: from.into(),
+        to: to.into(),
+    });
+    let p = doc(&[("A", 2), ("B", 2)]);
+    let mut w = Walk::new(p.clone(), &["A:0.c", "A_air.t", "B_air.t"]);
+    let new = Arc::new(apply(&p, &swap).unwrap());
+    assert!(w.to(&swap, false, new).is_empty());
+    assert_eq!(w.names(), ["B:0.c", "B_air.t", "A_air.t"]);
+    w.to(&[], true, p.clone());
+    assert_eq!(w.names(), ["A:0.c", "A_air.t", "B_air.t"]);
+
+    let mut v = serde_json::to_value(&*p).unwrap();
+    v["blocks"][1]["id"] = json!("A_air");
+    let p = Arc::new(Project::from_json(&v.to_string()).unwrap());
+    let mut w = Walk::new(p.clone(), &["A:0.c", "A_air.t"]);
+    let new = Arc::new(apply(&p, &swap[..1]).unwrap());
+    assert!(w.to(&swap[..1], false, new).is_empty());
+    assert_eq!(w.names(), ["tmp:0.c", "A_air.t"]);
 }
 
 /// 無い物を指す名前は回せない理由になる。文書にある物（ほかの状態だけにある要素も）は、今の系に無くても言わない

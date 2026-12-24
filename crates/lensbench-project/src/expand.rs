@@ -5,6 +5,7 @@ use crate::mech_source::{mech_spec, MechFound};
 use crate::zmx_links::ZmxLinks;
 use lensbench_core::error::code;
 use lensbench_core::glass::DIRS_HINT as HINT;
+use std::collections::BTreeSet;
 /// .zmx の取り込みの群の、要素の範囲 (群の番号, 最初, 最後)。最初・最後は面が from〜to に始まる要素（空気でない）
 pub(crate) fn zmx_group_spans(
     keep: &[Element],
@@ -451,6 +452,7 @@ pub(crate) fn expand_body(
         coats: HashMap::new(),
         nstop: 0,
         gaps: Vec::new(),
+        auto_airs: crate::auto_air::names(&p.blocks),
         kept: Default::default(),
         split: mode.split_state(path, search)?,
         turn: TurnState::new(p),
@@ -883,7 +885,11 @@ pub(crate) fn expand_body(
     // 往復でたどった同じ面を、最初のたどりの面のピックアップに（面の上書き・操作で置いたピックアップは残す）
     let mut linked = crate::twins::link(&mut s, &map, &p.blocks)?;
     let gaps = (&c.gaps[..], &c.kept.inside[..]);
-    linked.extend(crate::twins::name_blocks(&mut s, &map, &p.blocks, gaps)?);
+    let auto: BTreeSet<&str> = c.auto_airs.values().map(String::as_str).collect();
+    linked.extend(crate::twins::name_blocks(
+        &mut s, &map, &p.blocks, gaps, &auto,
+    )?);
+    c.gaps.retain(|g| !auto.contains(g.0.as_str()));
     // 絞りはちょうど 1 つ: 通ったブロックの stop: i が 1 つ（絞りのブロックは絞りでない面になる）か、無ければ絞りのブロックが 1 つ
     let n = if stopped > 0 { stopped } else { c.nstop };
     if n != 1 {

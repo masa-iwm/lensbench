@@ -178,10 +178,17 @@ impl SetsRef<'_> {
 
 /// 種類 kinds の設定の名前 lost が、今の文書に無い物を指すことの知らせ
 pub fn gone_note(kinds: &[RunKind], lost: &[String]) -> String {
-    let kinds: Vec<&str> = kinds.iter().map(|k| tr(k.label())).collect();
+    gone_in(
+        &kinds.iter().map(|k| tr(k.label())).collect::<Vec<_>>(),
+        lost,
+    )
+}
+
+/// 設定の持ち主の名前 of（実行の種類・カードの解析）と、今の文書に無い物を指す名前 lost の知らせ
+pub fn gone_in(of: &[&str], lost: &[String]) -> String {
     trf(
         "{}: the settings point at what is no longer in the system: {}",
-        &[&kinds.join(", "), &lost.join(", ")],
+        &[&of.join(", "), &lost.join(", ")],
     )
 }
 

@@ -526,6 +526,10 @@ pub struct ParamName {
     /// としては引けない。要素のある構成と一緒に動かすときに使う）
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub kept: bool,
+    /// 文書に id の無い空気の名前（`要素の id_air`）か。引けるが、パラメータの名前としては出さない（面の番号で書く）。
+    /// 文書から組むたびに付けるので、ファイルには書かない
+    #[serde(skip)]
+    pub auto: bool,
 }
 
 impl System {
@@ -634,7 +638,11 @@ impl System {
                 Some(u) => format!("{}.{}", u.name, k.name()),
                 None => p.name(),
             },
-            _ => match self.names.iter().find(|n| n.param == p && !n.kept) {
+            _ => match self
+                .names
+                .iter()
+                .find(|n| n.param == p && !n.kept && !n.auto)
+            {
                 Some(n) => format!("{}.{}", n.name, p.kind.name()),
                 None => p.name(),
             },

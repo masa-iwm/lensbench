@@ -662,10 +662,7 @@ impl App {
             }
             Msg::SetCompare(o) => self.set_compare(o),
             Msg::Board(b) => self.board_cmd(b),
-            Msg::AddParam(p) => {
-                let p = self.c.system_param(p);
-                self.c.call(Tag::Get, Call::Get(GetReq::One(p)))
-            }
+            Msg::AddParam(p) => self.c.call(Tag::Get, Call::Get(GetReq::One(p))),
             Msg::RemoveParam(i) => {
                 if i < self.c.d.ses.params.len() {
                     let p = self.c.d.ses.params.remove(i);
@@ -673,7 +670,6 @@ impl App {
                 }
             }
             Msg::SetParam(p, x) => {
-                let p = self.c.system_param(p);
                 self.c.d.sys.param_vals.insert(p.clone(), x);
                 self.c.d.pending_set.insert(p, x);
             }

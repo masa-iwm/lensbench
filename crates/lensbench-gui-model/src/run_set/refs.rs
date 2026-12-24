@@ -1,5 +1,5 @@
 //! 実行の設定（最適化・公差・差し替え・ズーム）の中で、系の面・要素・空気を指す所を 1 つの道でたどる: 面の番号を名前に直す
-//! （[`SetMuts::to_blocks`]）、id の変更・面の追加と削除を追う（[`super::follow`]）、無くなった物を指す所を探す（[`SetMuts::lost`]）
+//! （[`Refs::to_blocks`]）、id の変更・面の追加と削除を追う（[`super::follow`]）、無くなった物を指す所を探す（[`SetMuts::lost`]）
 
 use lensbench_docedit::runs::RunKind;
 use serde_json::Value;
@@ -26,7 +26,7 @@ pub enum At {
 pub type Visit<'a> = dyn FnMut(At, &str) -> Option<String> + 'a;
 
 /// 字 s を見て、替える。替えたか
-fn one(at: At, s: &mut String, f: &mut Visit<'_>) {
+pub(super) fn one(at: At, s: &mut String, f: &mut Visit<'_>) {
     if s.trim().is_empty() {
         return;
     }
@@ -36,7 +36,7 @@ fn one(at: At, s: &mut String, f: &mut Visit<'_>) {
 }
 
 /// カンマ区切りの並び s
-fn list(at: At, s: &mut String, f: &mut Visit<'_>) {
+pub(super) fn list(at: At, s: &mut String, f: &mut Visit<'_>) {
     let mut hit = false;
     let parts: Vec<String> = (s.split(','))
         .map(|p| match f(at, p.trim()).filter(|_| !p.trim().is_empty()) {
@@ -54,7 +54,7 @@ fn list(at: At, s: &mut String, f: &mut Visit<'_>) {
 }
 
 /// 項の JSON（`spread` の `term`・`calc` の `args` の中の項も）
-fn json_term(v: &mut Value, f: &mut Visit<'_>) {
+pub(super) fn json_term(v: &mut Value, f: &mut Visit<'_>) {
     match v {
         Value::Array(a) => a.iter_mut().for_each(|x| json_term(x, f)),
         Value::Object(o) => {
@@ -149,6 +149,44 @@ fn extra_tols(v: &mut Value, f: &mut Visit<'_>) {
     }
 }
 
+/// 系の面・要素・空気を指す所を持つ物（実行の設定・結果のカード）
+pub trait Refs {
+    /// 指す所を全部見る（同じ物なら、いつも同じ順）
+    fn each(&mut self, f: &mut Visit<'_>);
+
+    /// 面の番号（`2.r`・`2`）と並びの順の玉の名前（`lens1`）で指す所の字（系が組めたら [`Self::to_blocks`] で直す物）。
+    /// 動かない物体面（0）は入らない
+    fn numbered(&mut self) -> Vec<String> {
+        let mut out = Vec::new();
+        self.each(&mut |at, s| {
+            if is_numbered(at, s) {
+                out.push(s.to_string());
+            }
+            None
+        });
+        out
+    }
+
+    /// 面の番号・並びの順の玉の名前で指す所を、今の系 sys の名前に直す（並びが変わっても同じ所を指す）。直したか
+    fn to_blocks(&mut self, sys: &Sys) -> bool {
+        let mut done = false;
+        self.each(&mut |at, s| {
+            let n = named(sys, at, s)?;
+            done = true;
+            Some(n)
+        });
+        done
+    }
+}
+
+impl Refs for SetMuts<'_> {
+    fn each(&mut self, f: &mut Visit<'_>) {
+        for k in KINDS {
+            self.refs(k, f);
+        }
+    }
+}
+
 impl SetMuts<'_> {
     /// 種類 k の設定の、系の面・要素・空気を指す所を全部見る
     pub fn refs(&mut self, k: RunKind, f: &mut Visit<'_>) {
@@ -201,34 +239,6 @@ impl SetMuts<'_> {
             }
             RunKind::Thermal | RunKind::Nsc | RunKind::Pst | RunKind::Ghost | RunKind::Script => {}
         }
-    }
-
-    /// 面の番号（`2.r`・`2`）と並びの順の玉の名前（`lens1`）で指す所の字（系が組めたら [`Self::to_blocks`] で直す物）。
-    /// 動かない物体面（0）は入らない
-    pub fn numbered(&mut self) -> Vec<String> {
-        let mut out = Vec::new();
-        for k in KINDS {
-            self.refs(k, &mut |at, s| {
-                if is_numbered(at, s) {
-                    out.push(s.to_string());
-                }
-                None
-            });
-        }
-        out
-    }
-
-    /// 面の番号・並びの順の玉の名前で指す所を、今の系 sys の名前に直す（並びが変わっても同じ所を指す）。直したか
-    pub fn to_blocks(&mut self, sys: &Sys) -> bool {
-        let mut done = false;
-        for k in KINDS {
-            self.refs(k, &mut |at, s| {
-                let n = named(sys, at, s)?;
-                done = true;
-                Some(n)
-            });
-        }
-        done
     }
 
     /// 種類 k の設定のうち、今の文書に無い物を指す字（同じ字は 1 つ）

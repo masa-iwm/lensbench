@@ -103,7 +103,7 @@ lensbench serve --pipe lb1 system.zmx                                  # TCP の
 | `config_table` | | 状態の表: 状態の数 `n`・今の状態 `active`・行 `rows`（`param`・状態ごとの `values`・材料の行の材料の名前 `names`（values はその番号）・状態のピックアップ `picks`（`k`・`from`・`scale`・`offset`））。.zmx なら、ファイルのコンフィグの数 `zmx_cfgs` と読んだコンフィグ `zmx_cfg` |
 | `config_diff` | | .zmx のコンフィグを表にする `edit` の操作 `ops`（各コンフィグを読み、コンフィグで違う曲率・コーニック・厚み・非球面・チルト偏心・dn・disp を行に）と、表にできない違い（ガラス・無視・半径・絞り・視野・波長）の `notes`、行の数 `rows`。システムは変えない |
 | `analyze` | （下の節） | （下の節） |
-| `analysis_args` | `cmd` | 解析のサブコマンドの引数の一覧（GUI の設定欄）: `args`（`name`・`type`・`default`・`unit`・`doc`、選択肢は `choices`、旗を繰り返すものは `repeat`）。`type` は `num`・`count`（0 以上の整数）・`int`・`flag`・`str`・`choice`・`nums`（数のカンマ区切り、JSON では並び）・`path`・`surface`（面: 番号か名前 `L1:0`。数字だけなら番号の数で渡す）。システムの読み方の引数は除く |
+| `analysis_args` | `cmd` | 解析のサブコマンドの引数の一覧（GUI の設定欄）: `args`（`name`・`type`・`default`・`unit`・`doc`、選択肢は `choices`、旗を繰り返すものは `repeat`）。`type` は `num`・`count`（0 以上の整数）・`int`・`flag`・`str`・`choice`・`nums`（数のカンマ区切り、JSON では並び）・`path`・`surface`（面: 番号か名前 `L1:0`。数字だけなら番号の数で渡す）・`surfaces`（面の並び: 番号か名前のカンマ区切り、JSON では並びも）。システムの読み方の引数は除く |
 | `plugins` | | 登録された解析・検出器のプラグインの一覧: `plugins`（`name`・`kind`・`doc`・`needs_system`・`config`・`params`・`inputs`・`outputs`）。`params` は設定の項目の型・デフォルト（`analysis_args` の `args` と同じ形、個数の決まった並びは `len`）。CLI の `plugins --json` と同じ |
 | `catalog_add` | （下の節） | （下の節） |
 | `catalog_items` | `catalog` | `vendor`・`items`（`name`・`description`・`glass_catalogs`・`blocks`（ブロックの数）） |

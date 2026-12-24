@@ -37,6 +37,7 @@ impl Core {
             self.d.set_hist.sent = None;
         }
         self.settle_vars();
+        self.settle_cards(focus.is_some());
         self.record_sets(|h, p| h.track(p, busy, focus.map(|f| f.value())));
     }
 
