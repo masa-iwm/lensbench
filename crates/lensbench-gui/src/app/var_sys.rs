@@ -19,30 +19,37 @@ impl Core {
         )
     }
 
-    /// 設定を変えて、変数に面の番号の名前が入っていれば直す（設定のファイル・前の実行の設定から。段に積む前に呼ぶので、
-    /// 表を出していなくても段に番号の名前は残らない）
-    pub(super) fn settle_changed_vars(&mut self) {
-        if !self.d.set_hist.changed(self.d.p.sets()) {
+    /// 画面ごと: 変数に面の番号の名前があれば、読める系ができ次第直す。設定のファイル・前の実行の設定・開いた文書・戻した
+    /// 設定のどこから来た番号も、変数の表を出していなくても残さない（残ると、並びを変えた後で別の面を指す）
+    pub(super) fn settle_vars(&mut self) {
+        let left = self.d.p.sets_mut().numbered();
+        if left.is_empty() || !self.names_ready() {
             return;
         }
-        let numbered = |n: &mut String| n.trim_start().starts_with(|c: char| c.is_ascii_digit());
-        for k in BLOCK_KINDS {
-            if self.d.p.sets_mut().block_vars(k).into_iter().any(numbered) {
-                self.sync_var_names(k);
-            }
+        // 直せない番号（要素に属さない面）は、文書か系が変わるまで見直さない
+        let built = self.d.sys.gaps.as_ref().and_then(|g| g.rev);
+        let key = Some((self.d.doc.rev, built, left));
+        if self.d.numbered == key {
+            return;
         }
+        for k in BLOCK_KINDS {
+            self.sync_var_names(k, false);
+        }
+        self.d.numbered = key;
+    }
+
+    /// 面の番号を今の文書のブロックに当てられるか。組み直しの途中は当たらない。文書の元に戻す・やり直すを待つ間も、
+    /// 戻した設定の番号は済んだ後の系のもの
+    fn names_ready(&self) -> bool {
+        let moving = self.d.pending_undo.is_some() || self.undo_sent().is_some();
+        !moving && self.rows_current()
     }
 
     /// 最適化・ズームカーブの変数のうち、面の番号の名前をブロックの住所の名前に直し、住所の名前が指す空気の id を固める
-    /// （固めると文書が変わり、系を作り直す）
-    pub(super) fn sync_var_names(&mut self, k: RunKind) {
-        if !BLOCK_KINDS.contains(&k) {
-            return;
-        }
-        // 組み直しの途中は、行の番号が今の文書のブロックに当たらない。文書の元に戻す・やり直すを待つ間も、戻した設定の
-        // 番号は済んだ後の系のもの
-        let moving = self.d.pending_undo.is_some() || self.undo_sent().is_some();
-        if moving || !self.rows_current() {
+    /// （固めると文書が変わり、系を作り直す。設定を変えたときと、回す前 `run` だけ: いつも固めると、元に戻してもすぐ
+    /// 付け直して先へ戻れない）
+    pub(super) fn sync_var_names(&mut self, k: RunKind, run: bool) {
+        if !BLOCK_KINDS.contains(&k) || !self.names_ready() {
             return;
         }
         let sys = self.param_sys();
@@ -58,6 +65,9 @@ impl Core {
         if !typed {
             self.d.set_hist.renamed(self.d.p.sets());
         }
+        if !typed && !run {
+            return;
+        }
         let ops = match ops {
             Ok(x) => x,
             Err(e) => return self.fail(e),
@@ -68,10 +78,11 @@ impl Core {
         if let Err(e) = self.apply_doc_ops(&ops) {
             return self.fail(e);
         }
-        // 空気の id を付けた段を先に積み、設定の段から戻す（変数が残っている間は、id を外してもまた付く）
+        // 空気の id を付けた段を先に積み、設定の段から戻す
         self.d.combo_hist.commit(&mut self.d.doc);
         self.commit_sets();
-        if !self.s.auto_build {
+        // 回すなら、名前を付けた文書を先に組む
+        if run || !self.s.auto_build {
             {
                 let p = self.d.doc.project();
                 self.build_combo(p);

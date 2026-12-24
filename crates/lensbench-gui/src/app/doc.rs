@@ -73,6 +73,8 @@ pub(super) struct Doc {
     pub(super) combo_hist: ComboHist,
     /// 実行の設定の元に戻す・やり直す
     pub(super) set_hist: lensbench_gui_model::undo::sets::SetHist,
+    /// 最後に直そうとした、変数の面の番号の名前（文書の版・組んだ版・残った名前）
+    pub(super) numbered: Option<(u64, Option<u64>, Vec<String>)>,
     /// 文書を替えた段（新規・開く）の元に戻す・やり直す
     pub(super) docs: DocHist,
     /// 前の画面の組合せの要素・状態・面の上書きの数
@@ -173,6 +175,7 @@ impl Doc {
             combo_edit: None,
             combo_hist: Default::default(),
             set_hist: Default::default(),
+            numbered: None,
             docs: Default::default(),
             combo_census: None,
             last_set: None,

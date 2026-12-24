@@ -13,7 +13,7 @@ fn run_name(k: RunKind) -> String {
 
 impl Drive {
     /// 上の帯のボタンで今の種類を回す
-    fn press_run(&mut self) {
+    pub(super) fn press_run(&mut self) {
         let k = self.app().c.d.p.run_kind;
         self.press(&run_name(k));
     }
@@ -34,7 +34,7 @@ impl Drive {
     }
 
     /// 種類 k で見ている実行
-    fn run(&self, k: RunKind) -> &Run {
+    pub(super) fn run(&self, k: RunKind) -> &Run {
         (self.app().c.d.p.runs.shown(k)).unwrap_or_else(|| panic!("[{}] no run", self.flow))
     }
 

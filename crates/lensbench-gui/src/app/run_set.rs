@@ -206,7 +206,7 @@ impl Core {
                 });
             });
         if t == RunTable::Variables {
-            self.sync_var_names(k);
+            self.sync_var_names(k, false);
         }
         if eval {
             self.msgs.push(Msg::Run(RunAct::Evaluate));

@@ -168,6 +168,9 @@ impl Core {
         match a {
             // App の側で開く・切り替える分の残り
             RunAct::Open(k) | RunAct::Start(k) => {
+                if !self.run_busy(k) {
+                    self.sync_var_names(k, true);
+                }
                 let p = self.run_ready(k);
                 self.start_run(k, p, false);
             }

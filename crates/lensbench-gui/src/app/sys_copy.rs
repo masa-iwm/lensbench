@@ -122,18 +122,26 @@ impl SysCopy {
 
 impl Core {
     /// 面の表の行の番号・厚みを、今の文書への書き込みに使えるか。行は最後に組んだ文書のもので、組み直しが終わるまでは
-    /// 今の文書より古い。その間に進んだのが面の表の変更だけなら使える
+    /// 今の文書より古い。その間に進んだのが面の表の変更だけなら使える。要素の面の範囲は行より 1 つ前の返事で新しくなるので、
+    /// 行を待っている間は、その読んだ文書も今の文書に合うこと（範囲と行が別の並びの物だと、番号が違う要素に当たる）
     pub(super) fn rows_current(&self) -> bool {
-        let Some(g) = &self.d.sys.gaps else {
-            return true;
+        let sys = &self.d.sys;
+        let blocks = match &sys.loaded {
+            Loading::Unknown => true,
+            Loading::Combo(mark, rev) => sys.gaps.is_some() && self.is_now(mark, *rev),
+            Loading::Other => sys.gaps.is_none(),
         };
+        let rows = (sys.gaps.as_ref())
+            .is_none_or(|g| g.t.len() == sys.ld_rows.len() && self.is_now(&g.mark, g.rev));
+        blocks && rows
+    }
+
+    /// 組んだ文書 `mark`（版 `rev`）が今の文書と同じか、そこから面の表の変更だけで進んだか
+    fn is_now(&self, mark: &lensbench_docedit::doc::Doc, rev: Option<u64>) -> bool {
         let (doc, revs) = (&self.d.doc, self.d.sys.row_revs);
-        let linked = g
-            .rev
-            .is_some_and(|r| r == doc.rev || (revs.0 <= r && r <= revs.1 && revs.1 == doc.rev));
-        g.t.len() == self.d.sys.ld_rows.len()
-            && g.mark.view.shown() == doc.gui_view().shown()
-            && (linked || *g.mark.project == *doc.truth_ref())
+        let linked =
+            rev.is_some_and(|r| r == doc.rev || (revs.0 <= r && r <= revs.1 && revs.1 == doc.rev));
+        mark.view.shown() == doc.gui_view().shown() && (linked || *mark.project == *doc.truth_ref())
     }
 
     /// 行の番号・値をもとに文書を書く前に呼ぶ: [`Core::rows_current`] でなければ断る（自動で組み直さない設定なら

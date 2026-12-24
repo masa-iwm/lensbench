@@ -555,3 +555,206 @@ fn flow_redo_other_settings_loaded_from_a_file() {
         assert_eq!([&a, &b, &c], [&set; 3], "{k:?}");
     }
 }
+
+/// 先頭の玉 `id` を後ろへ動かす
+fn swap_first(d: &mut Drive) {
+    let c = &mut d.h.state_mut().c;
+    let id = c.d.doc.view().ids()[0].clone();
+    let ops = lensbench_docedit::doc_edit::swap_ops(c.d.doc.truth_ref(), &id, 1).unwrap();
+    c.apply_doc_ops(&ops).unwrap();
+}
+
+/// 変数の表を閉じたまま、面の番号で書いた設定がどこから来ても（組み直しの途中・自動の組み直しを切ったときに読む、開いた
+/// 文書、前の実行の設定、新規の前に戻した文書）、系ができたらブロックの名前に直り、その後の並べ替えで別の玉を指さない
+#[test]
+fn flow_numbered_variables_follow_the_lens_with_the_table_closed() {
+    // 先頭の玉の始めの面の番号（並べ替えの前と後）
+    let face = |d: &Drive| {
+        let sys = d.app().c.param_sys();
+        sys.faces.iter().position(Option::is_some).unwrap()
+    };
+    let faces = {
+        let mut d = Drive::quiet("numbers", open(P5));
+        d.settle_rest();
+        let was = face(&d);
+        swap_first(&mut d);
+        d.settle_rest();
+        [was, face(&d)]
+    };
+    for k in [RunKind::Optimize, RunKind::Zoom] {
+        for from in ["file", "file, manual", "opened", "history", "new"] {
+            let mut d = Drive::quiet("numbered variables", open(P5));
+            d.settle_rest();
+            let number = format!(
+                "{}.c",
+                faces[usize::from(!matches!(from, "opened" | "new"))]
+            );
+            let name = |d: &Drive| {
+                let mut s = d.app().c.d.p.sets().to_sets();
+                s.muts().block_vars(k)[0].clone()
+            };
+            let set = match k {
+                RunKind::Zoom => {
+                    json!({"vars": [{"name": &number, "lo": "", "hi": ""}]})
+                }
+                _ => json!({"vars": [&number]}),
+            };
+            let build = |d: &mut Drive| {
+                if from == "file, manual" {
+                    d.h.state_mut().c.build_doc();
+                }
+                d.settle_rest();
+            };
+            d.h.state_mut().c.s.auto_build = from != "file, manual";
+            match from {
+                // 組み直しを待つ間に読む
+                "file" | "file, manual" => {
+                    swap_first(&mut d);
+                    let path = std::env::temp_dir().join(format!(
+                        "lb-numbered-{}-{}.json",
+                        k.name(),
+                        std::process::id()
+                    ));
+                    std::fs::write(&path, set.to_string()).unwrap();
+                    crate::files::answer_next(Some(path.clone()));
+                    let load = Msg::Run(crate::run_data::RunAct::Load(k));
+                    d.h.state_mut().c.msgs.push(load);
+                    d.h.run_steps(3);
+                    std::fs::remove_file(&path).unwrap();
+                    if from == "file, manual" {
+                        assert_eq!(name(&d), number, "{k:?}");
+                    }
+                }
+                "history" => {
+                    let c = &mut d.h.state_mut().c;
+                    let id = c.d.p.runs.begin(k, json!({}), false, None);
+                    c.d.p.load_set(k, &set).unwrap();
+                    let was = c.d.p.tool_set(k).unwrap();
+                    c.d.p.runs.get_mut(id).unwrap().result.settings = was;
+                    c.d.p.sets_mut().put(Default::default());
+                    c.d.set_hist.settle(c.d.p.sets());
+                    swap_first(&mut d);
+                    let back = Msg::Run(crate::run_data::RunAct::UseSettings(id));
+                    d.h.state_mut().c.msgs.push(back);
+                }
+                _ => {
+                    let c = &mut d.h.state_mut().c;
+                    let mut design = serde_json::Map::new();
+                    design.insert(k.name().into(), set.clone());
+                    c.set_panels(&design.into());
+                    if from == "new" {
+                        c.new_system();
+                        d.settle_rest();
+                        command(&mut d, Key::Z);
+                    }
+                }
+            }
+            build(&mut d);
+            let first = d.ids()[0].clone();
+            assert_eq!(name(&d), format!("{first}:0.c"), "{k:?} {from}");
+            swap_first(&mut d);
+            build(&mut d);
+            assert_ne!(d.ids()[0], first);
+            assert_eq!(name(&d), format!("{first}:0.c"), "{k:?} {from}");
+        }
+    }
+}
+
+/// 組み直しの途中、要素の面の範囲だけが新しくなって面の行を待っている間に、並べ替えを元へ戻す: 前の並びの行と新しい並びの
+/// 範囲を混ぜて番号を読まず、戻した並びの系で直す。面の表からの書き込みも、その間は断る
+#[test]
+fn flow_numbered_variables_wait_for_the_rows_after_a_move_taken_back() {
+    let mut d = Drive::quiet("numbers of a move taken back", open(P5));
+    d.settle_rest();
+    let first = d.ids()[0].clone();
+    // 並びで変わる面の番号（先頭の玉の後ろの面）
+    let faces = d.app().c.param_sys().faces.clone();
+    let at = (faces.iter()).rposition(|f| f.as_ref().is_some_and(|f| f.0 == first));
+    let number = format!("{}.c", at.unwrap());
+    let half = |d: &Drive| {
+        !matches!(
+            d.app().c.d.sys.loaded,
+            crate::app::sys_copy::Loading::Unknown
+        )
+    };
+    let mut seen = false;
+    for _ in 0..50 {
+        swap_first(&mut d);
+        for _ in 0..2000 {
+            d.h.run_steps(1);
+            if half(&d) || !d.app().c.busy() {
+                break;
+            }
+        }
+        seen = half(&d);
+        // 元の並びへ戻す
+        swap_back(&mut d, &first);
+        if seen {
+            break;
+        }
+        d.settle_rest();
+    }
+    assert!(seen, "the rows never came after the blocks");
+    let set = json!({"vars": [&number], "iters": 2});
+    let c = &mut d.h.state_mut().c;
+    c.d.p.load_set(RunKind::Optimize, &set).unwrap();
+    c.settle_vars();
+    assert_eq!(c.d.p.opt.vars[0].name, number);
+    assert!(c.rows_ready().is_err());
+    d.settle_rest();
+    assert_eq!(d.ids()[0], first);
+    let name = d.app().c.d.p.opt.vars[0].name.clone();
+    assert!(name.starts_with(&format!("{first}:")), "{name}");
+}
+
+/// 要素 `first` を先頭へ戻す
+fn swap_back(d: &mut Drive, first: &str) {
+    let c = &mut d.h.state_mut().c;
+    assert_ne!(c.d.doc.view().ids()[0], first);
+    let ops = lensbench_docedit::doc_edit::swap_ops(c.d.doc.truth_ref(), first, -1).unwrap();
+    c.apply_doc_ops(&ops).unwrap();
+}
+
+/// 開いた文書の、名前の無い空気を番号で指す変数: 開いただけでは文書は変わらない。保存したファイルでは空気に名前が付き、
+/// 回すと文書の空気に名前を付けて回る。その段を元に戻しても付け直さない
+#[test]
+fn flow_run_a_numbered_air_of_an_opened_project() {
+    let mut d = Drive::quiet("numbered air", open(P5));
+    d.settle_rest();
+    let sys = d.app().c.param_sys();
+    let air = sys.airs.iter().position(Option::is_some).unwrap();
+    let want = format!("{}_air", d.ids()[0]);
+    let rev = d.app().c.d.doc.rev;
+    let design = json!({"optimize": {"vars": [format!("{air}.t")], "terms": [{"type": "spot", "field": 1}], "iters": 2}});
+    d.h.state_mut().c.set_panels(&design);
+    d.settle_rest();
+    let name = |d: &Drive| d.app().c.d.p.opt.vars[0].name.clone();
+    let named = |d: &Drive| {
+        let p = serde_json::to_value(d.app().c.d.doc.truth_ref()).unwrap();
+        lensbench_project::refs::ids(&p).contains(&want)
+    };
+    assert_eq!(name(&d), format!("{want}.t"));
+    assert_eq!((d.app().c.d.doc.rev, named(&d)), (rev, false));
+    let c = &mut d.h.state_mut().c;
+    let (doc, panels) = (c.d.doc.mark(), c.panels_value());
+    let v = lensbench_docedit::doc_save::content(&doc, &panels, Default::default(), None);
+    assert!(lensbench_project::refs::ids(&v).contains(&want));
+    d.menu(&["Run", "Optimize"]);
+    d.press_run();
+    d.settle_rest();
+    let run = d.run(RunKind::Optimize);
+    assert_eq!(run.params["vars"][0]["name"], format!("{want}.t"));
+    assert!(
+        run.result.result.is_some(),
+        "{:?} {:?} {}",
+        run.state,
+        run.note,
+        d.app().c.d.status.text
+    );
+    assert!(named(&d));
+    while !steps(&d, true).is_empty() {
+        command(&mut d, Key::Z);
+        d.settle_rest();
+    }
+    assert!(!named(&d));
+}

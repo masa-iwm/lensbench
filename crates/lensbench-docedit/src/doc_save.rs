@@ -7,12 +7,14 @@ use serde_json::Value;
 
 use crate::board::Board;
 use crate::doc::Doc;
+use crate::doc_edit::name_air_ops;
 
 /// 保存する JSON: 文書と見え方に、パネルの設定 `design`（オブジェクトの項目ごと）と `board`（`gui.board`）を足す。
 /// 文書は絶対パスで持つので、保存先のフォルダ `dir` の中のファイルは相対パスで書く（フォルダごと別の所・PC へ動かしても
-/// 読める。控えの文書も。None なら絶対のまま）
+/// 読める。控えの文書も。None なら絶対のまま）。変数が名前の無い空気を指していれば、書く文書にだけ名前を付ける
 pub fn content(d: &Doc, design: &Value, mut board: Board, dir: Option<&Path>) -> Value {
-    let mut v = d.file();
+    let named = with_named_airs(d, design);
+    let mut v = named.as_ref().unwrap_or(d).file();
     if let Some(dir) = dir {
         relativize(&mut v, dir);
         for k in &mut board.keeps {
@@ -27,6 +29,37 @@ pub fn content(d: &Doc, design: &Value, mut board: Board, dir: Option<&Path>) ->
         v["gui"]["board"] = board;
     }
     v
+}
+
+/// `design` の最適化・ズームの変数が、文書に無い「要素の id_air」を指していれば、その空気に名前を付けた文書（画面は回すまで
+/// 文書に名前を付けない。付けずに書くと、ほかの道具が変数を読めない）
+fn with_named_airs(d: &Doc, design: &Value) -> Option<Doc> {
+    let vars = ["optimize", "zoom"].map(|k| design[k]["vars"].as_array());
+    let names = (vars.into_iter().flatten().flatten()).filter_map(|v| {
+        v.as_str()
+            .or_else(|| v["name"].as_str())?
+            .trim()
+            .strip_suffix(".t")
+    });
+    let mut wanted: Vec<_> = names.filter(|n| n.contains("_air")).collect();
+    if wanted.is_empty() {
+        return None;
+    }
+    let ids = lensbench_project::refs::ids(&serde_json::to_value(&*d.project).ok()?);
+    wanted.retain(|n| !ids.contains(*n));
+    let mut out = None;
+    for id in ids
+        .iter()
+        .filter(|x| wanted.iter().any(|n| n.starts_with(*x)))
+    {
+        let now = out.as_ref().unwrap_or(d);
+        if let Some((ops, _)) =
+            name_air_ops(&now.project, id).filter(|x| wanted.contains(&x.1.as_str()))
+        {
+            out = Some(now.apply(&ops).ok()?);
+        }
+    }
+    out
 }
 
 /// 保存していない変更がある（タブの印。閉じる前に聞く）。`keeps` は控えを変えてから保存していないか、`saved` は

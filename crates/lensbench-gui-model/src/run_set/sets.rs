@@ -103,6 +103,21 @@ impl SetMuts<'_> {
         }
     }
 
+    /// [`Self::block_vars`] のうち、面の番号で始まる名前（系が組めたら [`Self::to_blocks`] で直す物）
+    pub fn numbered(&mut self) -> Vec<String> {
+        let number = |n: &&mut String| n.trim_start().starts_with(|c: char| c.is_ascii_digit());
+        let mut all = Vec::new();
+        for k in BLOCK_KINDS {
+            all.extend(
+                self.block_vars(k)
+                    .into_iter()
+                    .filter(number)
+                    .map(|n| n.clone()),
+            );
+        }
+        all
+    }
+
     /// [`Self::block_vars`] の面の番号の名前を、今の系 sys のブロックの名前に直す（面の並びが変わっても同じ所を指す）。
     /// 直したか
     pub fn to_blocks(&mut self, sys: &Sys) -> bool {
