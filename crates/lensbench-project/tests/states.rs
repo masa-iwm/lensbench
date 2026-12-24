@@ -1126,6 +1126,60 @@ fn old_format_files_point_to_the_v0_21_conversion() {
     assert!(e.contains(hint), "{e}");
 }
 
+/// 状態の `surface_edits` は基本の並びを丸ごと置き換える（足さない）。取り込みの中へ道で書いても同じ。
+/// ピックアップなら基本の上書きが残る
+#[test]
+fn surface_edits_of_a_state_replace_the_base_list() {
+    let states = |id: &str| {
+        format!(
+            r#""states": [
+            {{"name": "other"}},
+            {{"name": "one", "set": {{"{id}": {{"surface_edits": [{{"surface": 1, "set": {{"radius": -35}}}}]}}}}}},
+            {{"name": "both", "set": {{"{id}": {{"surface_edits": [
+              {{"surface": 0, "set": {{"conic": 0.47}}}}, {{"surface": 1, "set": {{"radius": -35}}}}]}}}}}},
+            {{"name": "none", "set": {{"{id}": {{"surface_edits": []}}}}}},
+            {{"name": "pick", "picks": [{{"to": {{"block": "{id}", "surface": 1, "field": "radius"}},
+              "scale": 0, "offset": -35}}]}}]"#
+        )
+    };
+    let edits = r#""surface_edits": [{"surface": 0, "set": {"conic": 0.47}}]"#;
+    let lens = |edits: &str| {
+        format!(
+            r#"{{"type": "lens", "id": "L", {edits} "source": {{"surfaces": [
+              {{"radius": 50, "t": 4, "medium": "N-BK7", "semi": 10}}, {{"radius": -30, "semi": 9}}]}}}}"#
+        )
+    };
+    let dir = std::env::temp_dir().join(format!("lb-state-edits-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let stop = r#"{"type": "stop", "semi": 5}, {"type": "air", "t": 2}"#;
+    let inner = format!("{{{HEAD} \"blocks\": [{stop}, {}]}}", lens(""));
+    std::fs::write(dir.join("in.json"), inner).unwrap();
+    let import = format!(
+        r#"{{"type": "import", "id": "T", "source": {{"file": {{"path": "in.json"}}}}, "set": {{"L": {{{edits}}}}}}}"#
+    );
+    for (block, id) in [(lens(&format!("{edits},")), "L"), (import, "T/L")] {
+        let p = parse(&format!("\"blocks\": [{stop}, {block}], {}", states(id)));
+        for (state, conic, radius) in [
+            ("other", 0.47, -30.0),
+            ("one", 0.0, -35.0),
+            ("both", 0.47, -35.0),
+            ("none", 0.0, -30.0),
+            ("pick", 0.47, -35.0),
+        ] {
+            let q = p.with_state(state).unwrap();
+            let s = expand(&q, &env_at(&dir), &ExpandOpts::default())
+                .unwrap()
+                .system;
+            let i = s.surfaces.iter().position(|x| (x.c - 0.02).abs() < 1e-15);
+            let i = i.unwrap();
+            assert_eq!(s.surfaces[i].k, conic, "{id} {state}");
+            let c = s.surfaces[i + 1].c;
+            assert!((c - 1.0 / radius).abs() < 1e-15, "{id} {state}: {c}");
+        }
+    }
+    std::fs::remove_dir_all(&dir).ok();
+}
+
 /// 状態のピックアップで求めた面の値と、同じ値を状態の `surface_edits` に書いた系が同じ（傾けた玉・往復・群・取り込みの中、
 /// 面の厚さから決まる後の処理も）
 #[test]
