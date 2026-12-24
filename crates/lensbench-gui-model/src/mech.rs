@@ -3,7 +3,7 @@
 use lensbench_core::text::fmt_num;
 use lensbench_docedit::elem::{MechExt, MechPlacement};
 use lensbench_gui_base::i18n::{tr, trf};
-use lensbench_project::{MechOutline, UserItem};
+use lensbench_project::{MechOutline, MechSpec, UserItem};
 use serde_json::Value;
 
 use crate::catalog::category_label;
@@ -144,6 +144,24 @@ pub fn fit_lines(name: &str, v: &Value) -> Vec<String> {
             } else {
                 m.to_string()
             }
+        })
+        .collect()
+}
+
+/// 寸法 s の閉じた壁（穴の無い z の範囲）の注意の行。光軸を折る部品・素子の表が外に出たマウントは、穴の先が光の折れる
+/// 空間なので出さない
+pub fn closed_lines(s: &MechSpec) -> Vec<String> {
+    if s.fold.is_some() || s.incidence.is_some() {
+        return Vec::new();
+    }
+    s.part("", 0, [0.0; 3], [0.0; 3])
+        .closed()
+        .iter()
+        .map(|[a, b]| {
+            trf(
+                "⚠ No bore from z {} to {} mm: a closed wall that blocks the light",
+                &[&fmt_num(*a), &fmt_num(*b)],
+            )
         })
         .collect()
 }

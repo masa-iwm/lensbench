@@ -245,7 +245,7 @@ fn flow_mech_parts() {
 }
 
 /// 機構部品の寸法（右の設定）: 寸法を開く → カタログから外す → 穴の z1 を変える → 部品の寸法が変わり、
-/// 系を誤りなく組み直す。Ctrl+Z で品に戻る
+/// 系を誤りなく組み直す。部品の長さより短くすると残りは閉じた壁になり、光が通らない理由が欄に出る。Ctrl+Z で品に戻る
 #[test]
 fn flow_mech_dims() {
     let mut d = Drive::new(
@@ -264,11 +264,11 @@ fn flow_mech_dims() {
         "[mechanical dimensions] not detached: {m:?}"
     );
     let gen = d.app().c.d.sys_gen;
-    d.type_into("z1", 0, "12");
+    d.type_into("z1", 0, "31");
     let m = m0(&d);
     assert_eq!(
         m.mech.as_ref().map(|x| x.bores[0].z1),
-        Some(12.0),
+        Some(31.0),
         "[mechanical dimensions] {m:?}"
     );
     assert!(
@@ -281,10 +281,15 @@ fn flow_mech_dims() {
         "{}",
         d.app().test_state()
     );
-    d.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
-    d.settle();
-    d.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
-    d.settle();
+    let wall = "⚠ No bore from z 12 to 30 mm: a closed wall that blocks the light";
+    let says = |d: &Drive| d.h.query_all(by().label(wall)).next().is_some();
+    assert!(!says(&d));
+    d.type_into("z1", 0, "12");
+    assert!(says(&d), "[mechanical dimensions] {:?}", d.labels());
+    for _ in 0..3 {
+        d.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
+        d.settle();
+    }
     assert!(
         m0(&d).source.is_some(),
         "[mechanical dimensions] undo did not bring the catalog item back: {:?}",

@@ -61,6 +61,9 @@ fn body(ui: &mut Ui, m: &mut MechPlacement) -> bool {
     if !lock && s != spec {
         m.mech = Some(s.clone());
     }
+    for t in lensbench_gui_model::mech::closed_lines(&s) {
+        ui.label(RichText::new(t).small());
+    }
     // 検査は展開と同じもの（寸法の誤り）と、mech-check の収まりの注意
     if let Err(e) = s.validate() {
         ui.colored_label(ui.visuals().error_fg_color, format!("⚠ {e}"));

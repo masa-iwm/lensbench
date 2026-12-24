@@ -2623,6 +2623,7 @@ Inner diameter	内径
 Remove bore {}	穴 {} を消す
 {} male or female	{}のオス・メス
 Adds a bore after the last one	最後の穴の後ろに穴を足します
+⚠ No bore from z {} to {} mm: a closed wall that blocks the light	⚠ z {} から {} mm は穴の無い閉じた壁で、光を止めます
 Bores (z from the part's reference end along the light)	穴（z は部品の基準の端から光の進む向き）
 This part is not from a catalog	この部品はカタログのものではありません
 Item {} is not a mechanical part	製品 {} は機構部品ではありません
