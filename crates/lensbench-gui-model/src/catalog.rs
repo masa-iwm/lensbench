@@ -31,7 +31,9 @@ pub use held::{candidates, element_diameter, held_diameter, stale_id, Candidate}
 pub use list::List;
 pub use pick::{off_axis_of, pick_from, same_file};
 pub use preview::{negative_preview_focus, preview_project};
-pub use refs::{channel_name, not_listed_text, sensor_ref_text, sensor_text, CHANNELS};
+pub use refs::{
+    channel_name, not_listed_text, sensor_ref_text, sensor_text, unknown_text, CHANNELS,
+};
 pub use rows::{parse_glasses, parse_lenses, spec_text, GlassRow, LensRow, Rest, RowKind};
 
 /// 品の種類の選択肢（serve の `category`、表示名）

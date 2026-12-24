@@ -1,153 +1,15 @@
 //! 光源（プロジェクトの `sources`）と光束の光源（`beams` の `source`）の欄（右の設定、`app/beam_ui.rs` が置く）。
-//! 変更は系の値の操作（`set_project` の `sources`・`beams`）で当て、当てる前に光源の検査（`check_sources`）を通す
+//! 決まりは共有の層（[`lensbench_gui_model::lights`]）で、ここは欄を並べる
 
 use super::bom_edit::text_cell;
 use super::*;
-use lensbench_docedit::beam_doc;
 use lensbench_gui_kit::widgets::fields::{row, row_marked};
-use lensbench_project::doc_ops::DocOp;
+use lensbench_gui_model::lights::{beam_field, fiber_mfd, fiber_na, EmKind, Lights, SpecKind};
 use lensbench_project::light::{
-    BeamProfile, Collimated, Emission, Fiber, FromBeam, LightSource, PointLaw, Spectrum,
+    BeamProfile, Collimated, Emission, Fiber, LightSource, PointLaw, Spectrum,
 };
-use lensbench_project::Project;
 
 mod catalog_use;
-
-/// 光源と光束の欄にかかわる所だけ（`sources`・`beams`）の写し
-#[derive(Debug, Clone, PartialEq)]
-pub(super) struct Lights {
-    pub sources: Vec<LightSource>,
-    pub beams: Vec<lensbench_project::Beam>,
-}
-
-impl Lights {
-    pub(super) fn of(p: &Project) -> Lights {
-        Lights {
-            sources: p.sources.clone(),
-            beams: p.beams.clone(),
-        }
-    }
-
-    /// p に入れて光源の検査を通したもの（誤りは文）
-    pub(super) fn checked(&self, p: &Project) -> Result<Lights, String> {
-        let mut q = p.clone();
-        q.sources = self.sources.clone();
-        q.beams = self.beams.clone();
-        q.check_sources().map_err(|e| e.to_string())?;
-        Ok(self.clone())
-    }
-
-    /// 系の値にする操作（空の並びは項目を消す）
-    pub(super) fn ops(&self) -> Vec<DocOp> {
-        let val = |v: Value| match &v {
-            Value::Array(a) if a.is_empty() => Value::Null,
-            _ => v,
-        };
-        let mut fields = Map::new();
-        fields.insert(
-            "sources".into(),
-            val(serde_json::to_value(&self.sources).unwrap_or(Value::Null)),
-        );
-        fields.insert(
-            "beams".into(),
-            val(serde_json::to_value(&self.beams).unwrap_or(Value::Null)),
-        );
-        vec![DocOp::SetProject { fields }]
-    }
-
-    /// 光源を 1 つ足す（[`beam_doc::new_source`]）
-    pub(super) fn add(&mut self) {
-        let s = beam_doc::new_source(&self.sources);
-        self.sources.push(s);
-    }
-
-    /// i 番目の光源の id を替える（それを指す光束も付け替える）
-    pub(super) fn rename(&mut self, i: usize, to: &str) {
-        let from = std::mem::replace(&mut self.sources[i].id, to.to_string());
-        for b in &mut self.beams {
-            if b.source.as_deref() == Some(from.as_str()) {
-                b.source = Some(to.to_string());
-            }
-        }
-    }
-
-    /// i 番目の光源のパワーの決め方を替える（光束をつなぐなら最初の光束から、出方はファイバー、スペクトルは元の光束）
-    pub(super) fn set_from_beam(&mut self, i: usize, on: bool) {
-        let first = self.beams.first().map(|b| b.name.clone());
-        let s = &mut self.sources[i];
-        match (on, first) {
-            (true, Some(beam)) => {
-                s.power_w = None;
-                s.from_beam = Some(FromBeam {
-                    beam,
-                    loss_db: 0.0,
-                    field: 1,
-                });
-                s.spectrum = None;
-                if !matches!(s.emission, Some(Emission::Fiber(_))) {
-                    s.emission = Some(Emission::Fiber(Fiber {
-                        na: Some(0.1),
-                        mfd_um: None,
-                    }));
-                }
-            }
-            (false, _) => {
-                s.from_beam = None;
-                s.power_w = Some(1e-3);
-            }
-            (true, None) => {}
-        }
-    }
-}
-
-/// 出方の種類（欄の選び）
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum EmKind {
-    Aperture,
-    Fiber,
-    Point,
-    Collimated,
-}
-
-impl EmKind {
-    const ALL: [EmKind; 4] = [
-        EmKind::Aperture,
-        EmKind::Fiber,
-        EmKind::Point,
-        EmKind::Collimated,
-    ];
-    fn of(e: Option<&Emission>) -> EmKind {
-        match e {
-            None => EmKind::Aperture,
-            Some(Emission::Fiber(_)) => EmKind::Fiber,
-            Some(Emission::Point(_)) => EmKind::Point,
-            Some(Emission::Collimated(_)) => EmKind::Collimated,
-        }
-    }
-    fn label(self) -> &'static str {
-        match self {
-            EmKind::Aperture => tr("System aperture"),
-            EmKind::Fiber => tr("Fiber end"),
-            EmKind::Point => tr("Point source"),
-            EmKind::Collimated => tr("Collimated"),
-        }
-    }
-    /// この種類の出方の初めの値
-    fn emission(self) -> Option<Emission> {
-        match self {
-            EmKind::Aperture => None,
-            EmKind::Fiber => Some(Emission::Fiber(Fiber {
-                na: Some(0.1),
-                mfd_um: None,
-            })),
-            EmKind::Point => Some(Emission::Point(PointLaw::Isotropic)),
-            EmKind::Collimated => Some(Emission::Collimated(Collimated {
-                diameter_mm: 1.0,
-                profile: BeamProfile::Gaussian,
-            })),
-        }
-    }
-}
 
 /// 一覧（ComboBox）。選び直したら新しい値
 fn pick<T: PartialEq + Clone>(
@@ -224,11 +86,7 @@ pub(super) fn source_rows(ui: &mut Ui, cur: &Lights, i: usize) -> Option<Result<
         out = Some(Ok(l));
     }
     let linked = s.from_beam.is_some();
-    let mut items = vec![(false, tr("Power").to_string())];
-    // カタログの品の光源は光束から取れない（スペクトル・出方が品のもの）
-    if !cur.beams.is_empty() && s.catalog.is_none() {
-        items.push((true, tr("From a beam").to_string()));
-    }
+    let items = cur.powers(i);
     if let Some(on) = pick_row(ui, ("source-from", key), tr("Power from"), &linked, &items) {
         let mut l = cur.clone();
         l.set_from_beam(i, on);
@@ -264,12 +122,10 @@ pub(super) fn source_rows(ui: &mut Ui, cur: &Lights, i: usize) -> Option<Result<
             }
             if let Some(x) = num_cell(ui, cell("field"), tr("Field"), Some(f.field as f64)) {
                 out = Some(need(x, tr("Field")).and_then(|v| {
-                    if v.fract() != 0.0 || v < 1.0 {
-                        return Err(trf("Field {} (a number from 1)", &[&fmt_num(v)]));
-                    }
+                    let v = beam_field(v)?;
                     Ok(edit(&|s| {
                         if let Some(f) = s.from_beam.as_mut() {
-                            f.field = v as usize;
+                            f.field = v;
                         }
                     }))
                 }));
@@ -285,29 +141,9 @@ pub(super) fn source_rows(ui: &mut Ui, cur: &Lights, i: usize) -> Option<Result<
         return out;
     }
     if s.from_beam.is_none() {
-        let kind = match &s.spectrum {
-            None => 0,
-            Some(Spectrum::Gaussian { .. }) => 1,
-            Some(Spectrum::Table(_)) => 2,
-            Some(Spectrum::Nominal { .. }) => 3,
-        };
-        let mut items = vec![
-            (0, tr("System wavelengths").to_string()),
-            (1, tr("Gaussian").to_string()),
-        ];
-        if let Some(Spectrum::Table(t)) = &s.spectrum {
-            items.push((2, trf("Table ({} points)", &[&t.len()])));
-        }
-        if let Some(Spectrum::Nominal { center_um, .. }) = &s.spectrum {
-            items.push((3, trf("Nominal {} µm (no width)", &[&fmt_num(*center_um)])));
-        }
+        let (kind, items) = SpecKind::of(s);
         if let Some(k) = pick_row(ui, ("source-spec", key), tr("Spectrum"), &kind, &items) {
-            out = Some(Ok(edit(&|s| {
-                s.spectrum = (k == 1).then_some(Spectrum::Gaussian {
-                    center_um: 0.55,
-                    fwhm_um: 0.01,
-                });
-            })));
+            out = Some(Ok(edit(&|s| s.spectrum = k.spectrum())));
         }
         if let Some(Spectrum::Gaussian { center_um, fwhm_um }) = &s.spectrum {
             let (c, w) = (*center_um, *fwhm_um);
@@ -334,26 +170,19 @@ pub(super) fn source_rows(ui: &mut Ui, cur: &Lights, i: usize) -> Option<Result<
         }
     }
     let kind = EmKind::of(s.emission.as_ref());
-    let kinds: Vec<(EmKind, String)> = EmKind::ALL
-        .iter()
-        .filter(|k| s.from_beam.is_none() || **k == EmKind::Fiber)
-        .map(|k| (*k, k.label().to_string()))
-        .collect();
+    let kinds = EmKind::choices(s);
     if let Some(k) = pick_row(ui, ("source-em", key), tr("Emission"), &kind, &kinds) {
         out = Some(Ok(edit(&|s| s.emission = k.emission())));
     }
     match &s.emission {
         None => {}
         Some(Emission::Fiber(f)) => {
-            let set = |na: Option<f64>, mfd: Option<f64>| {
-                edit(&|s| s.emission = Some(Emission::Fiber(Fiber { na, mfd_um: mfd })))
-            };
-            // NA と MFD はどちらか一方: 片方を入れたら、もう片方は消す
+            let set = |f: Fiber| edit(&|s| s.emission = Some(Emission::Fiber(f.clone())));
             if let Some(x) = num_cell(ui, cell("na"), tr("NA"), f.na) {
-                out = Some(x.map(|v| set(v, if v.is_some() { None } else { f.mfd_um })));
+                out = Some(x.map(|v| set(fiber_na(f, v))));
             }
             if let Some(x) = num_cell(ui, cell("mfd"), tr("MFD [µm]"), f.mfd_um) {
-                out = Some(x.map(|v| set(if v.is_some() { None } else { f.na }, v)));
+                out = Some(x.map(|v| set(fiber_mfd(f, v))));
             }
         }
         Some(Emission::Point(law)) => {
@@ -434,33 +263,15 @@ fn catalog_row(ui: &mut Ui, cur: &Lights, i: usize) -> Option<Result<Lights, Str
                 .on_hover_text(tr("Writes the item's spectrum and emission into the source to change them (the project no longer refers to the catalog item)"))
                 .clicked();
         let mut l = cur.clone();
-        let t = &mut l.sources[i];
-        match (picked, copy) {
+        let done = match (picked, copy) {
             (Some(Some(d)), _) => {
-                let max = d.light.as_ref().and_then(|x| x.power_max_w);
-                t.catalog = Some(lensbench_project::PartRef {
-                    vendor: d.vendor.clone(),
-                    part: d.part.clone(),
-                });
-                t.spectrum = None;
-                t.emission = None;
-                t.power_w = Some(match (t.power_w, max) {
-                    (Some(p), Some(m)) => p.min(m),
-                    (Some(p), None) => p,
-                    (None, m) => m.map_or(1e-3, |m| m.min(1e-3)),
-                });
+                l.refer(i, &d);
+                Ok(())
             }
-            // 参照を外す: 品のスペクトル・出方を写す（品が一覧に無ければ系の波長・開口に戻す）
-            (Some(None), _) | (None, true) => {
-                t.catalog = None;
-                if let Some(x) = found.as_ref().and_then(|d| d.light.as_ref()) {
-                    t.spectrum = Some(x.spectrum.clone());
-                    t.emission = x.emission.clone();
-                }
-            }
+            (Some(None), _) | (None, true) => l.unrefer(i, found.as_ref(), !devs.loaded),
             (None, false) => return,
-        }
-        out = Some(Ok(l));
+        };
+        out = Some(done.map(|()| l));
     });
     if let Some(r) = &s.catalog {
         let weak = theme::weak_text(ui.visuals());
@@ -471,7 +282,7 @@ fn catalog_row(ui: &mut Ui, cur: &Lights, i: usize) -> Option<Result<Lights, Str
             None if devs.loaded => {
                 ui.colored_label(
                     ui.visuals().warn_fg_color,
-                    trf("{} {} is not in the catalogs (add its catalog folder in File > Catalog folders…)", &[&r.vendor, &r.part]),
+                    lensbench_gui_model::catalog::not_listed_text(r),
                 );
             }
             None => {}
@@ -482,22 +293,15 @@ fn catalog_row(ui: &mut Ui, cur: &Lights, i: usize) -> Option<Result<Lights, Str
 
 /// 光束 k の光源の欄（省くと光源が 1 つならそれ）。変えたら新しい値
 pub(super) fn beam_source(ui: &mut Ui, cur: &Lights, k: usize) -> Option<Lights> {
-    let mut items = vec![(None, tr("Only source").to_string())];
-    items.extend(
-        cur.sources
-            .iter()
-            .map(|s| (Some(s.id.clone()), s.id.clone())),
-    );
     let b = &cur.beams[k];
     let v = pick(
         ui,
         ("source-of-beam", k),
         tr("Source of the beam"),
         &b.source,
-        &items,
+        &cur.choices(),
     );
-    // 光源が 2 つ以上なら、光束ごとに選ばないと解析が誤りにする
-    if cur.sources.len() > 1 && b.source.is_none() {
+    if cur.must_choose(k) {
         ui.colored_label(
             ui.visuals().error_fg_color,
             tr("Choose a source: there is more than one"),
@@ -519,71 +323,4 @@ pub(super) fn beam_rows(ui: &mut Ui, cur: &Lights) -> Option<Lights> {
         }
     }
     out
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn project() -> Project {
-        let f = concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../examples/projects/P6_states_focus_group.json"
-        );
-        let mut v: Value = std::fs::read_to_string(f)
-            .ok()
-            .and_then(|t| serde_json::from_str(&t).ok())
-            .unwrap_or_default();
-        v["sources"] = json!([{"id": "a", "power_w": 0.01}]);
-        v["beams"] = json!([{"name": "s", "source": "a"}, {"name": "r"}]);
-        serde_json::from_value(v).unwrap_or_else(|e| panic!("{e}"))
-    }
-
-    fn lights() -> Lights {
-        Lights::of(&project())
-    }
-
-    #[test]
-    fn rename_follows_the_beams() {
-        let mut l = lights();
-        l.rename(0, "laser");
-        assert_eq!(l.beams[0].source.as_deref(), Some("laser"));
-        l.add();
-        assert_eq!(l.sources[1].id, "S1");
-    }
-
-    #[test]
-    fn linking_a_beam_makes_a_fiber_without_its_own_spectrum() {
-        let mut l = lights();
-        l.sources[0].spectrum = Some(Spectrum::Gaussian {
-            center_um: 0.84,
-            fwhm_um: 0.02,
-        });
-        l.add();
-        l.set_from_beam(1, true);
-        let s = &l.sources[1];
-        assert_eq!(
-            (s.power_w, s.from_beam.as_ref().map(|f| f.beam.as_str())),
-            (None, Some("s"))
-        );
-        assert!(matches!(s.emission, Some(Emission::Fiber(_))));
-        // 元の光束 s の光源 a がファイバーでないので、検査が誤りにする
-        let p = project();
-        assert!(l.checked(&p).is_err());
-        l.sources[0].emission = EmKind::Fiber.emission();
-        assert!(l.checked(&p).is_ok(), "{:?}", l.checked(&p));
-        // 空の並びは項目を消す
-        let ops = Lights {
-            sources: vec![],
-            beams: vec![],
-        }
-        .ops();
-        let DocOp::SetProject { fields } = &ops[0] else {
-            panic!("{ops:?}")
-        };
-        assert_eq!(
-            (&fields["sources"], &fields["beams"]),
-            (&Value::Null, &Value::Null)
-        );
-    }
 }

@@ -53,6 +53,14 @@ pub fn not_listed_text(r: &PartRef) -> String {
     )
 }
 
+/// 参照の品の値が分からず、写せないときの文（reading: 一覧を読んでいる間）
+pub fn unknown_text(r: &PartRef, reading: bool) -> String {
+    match reading {
+        true => tr("Reading the catalogs…").to_string(),
+        false => not_listed_text(r),
+    }
+}
+
 impl Device {
     /// このカメラを指す検出器の `sensor`（モードは品の既定、カラーは全部の色の画素）
     pub fn sensor_ref(&self) -> Value {

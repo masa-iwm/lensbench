@@ -2,6 +2,7 @@
 
 use lensbench_docedit::elem::new_detector;
 use lensbench_gui_model::catalog::*;
+use lensbench_gui_model::lights::Lights;
 use lensbench_project::device_ref::{sensor_ref, SensorRef};
 use lensbench_project::light::{LightSource, CAMERA};
 use serde_json::{json, Value};
@@ -51,6 +52,27 @@ fn a_camera_becomes_a_reference_and_back_to_values() {
     assert_eq!(devs.sensor_without_ref(Some(&r)), None);
     let new = new_detector(CAMERA).params["sensor"].clone();
     assert_eq!(devs.sensor_without_ref(None), Some(new));
+}
+
+/// 光源の参照を外すと品の値を写す。品の値が分からなければ（読んでいる間・一覧に無い）参照のままにして理由を返す
+#[test]
+fn a_source_keeps_its_reference_until_the_item_is_known() {
+    let devs = devices("CAM-5M-GE", 0.01);
+    let d = devs.find("LB", "L").unwrap();
+    let mut l = Lights {
+        sources: serde_json::from_value(json!([{"id": "S1", "power_w": 0.001}])).unwrap(),
+        beams: vec![],
+    };
+    l.refer(0, d);
+    let old = l.clone();
+    let reading = l.unrefer(0, None, true).unwrap_err();
+    let missing = l.unrefer(0, None, false).unwrap_err();
+    assert_eq!(l, old);
+    assert_ne!(reading, missing);
+    assert!(missing.contains("LB L"), "{missing}");
+    l.unrefer(0, Some(d), false).unwrap();
+    let s = &l.sources[0];
+    assert!(s.catalog.is_none() && s.spectrum.is_some(), "{s:?}");
 }
 
 /// カメラを使う: センサを持つ検出器は種類とほかの値を残してセンサだけ、持たない種類・検出器なしは新しいカメラ

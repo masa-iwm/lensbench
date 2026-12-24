@@ -106,6 +106,34 @@ fn flow_power_budget_catalog_source() {
     assert_eq!(s.power_w, Some(0.001), "[copy values] {s:?}");
 }
 
+/// 一覧に無い光源を参照しているとき「下の欄の値」を選んでも、参照は残って理由が出る（スペクトルを黙って消さない）
+#[test]
+fn flow_an_unlisted_catalog_source_keeps_its_reference() {
+    let mut args = open("examples/projects/P6_states_focus_group.json");
+    args.lens_dirs = vec![root().join("examples/lenses/LBD").display().to_string()];
+    let mut d = Drive::new("unlisted catalog source", args);
+    d.add_analysis("Power budget");
+    d.settle();
+    std::thread::sleep(crate::app::timing::SETTLE);
+    d.settle();
+    d.choose("Add a catalog light source", 0, "LB SLD-840");
+    let mut src = d.h.state_mut().c.d.doc.truth().sources;
+    if let Some(r) = src[0].catalog.as_mut() {
+        r.part = "GONE".into();
+    }
+    let fields = serde_json::json!({ "sources": src });
+    let fields = fields.as_object().unwrap().clone();
+    d.h.state_mut().c.msgs.push(Msg::DocOps(vec![
+        lensbench_project::doc_ops::DocOp::SetProject { fields },
+    ]));
+    d.settle();
+    d.choose("Catalog light source", 0, "Values below");
+    let now = d.h.state_mut().c.d.doc.truth().sources;
+    assert_eq!(now, src, "[values below]");
+    let said = d.h.state().test_state()["status"].to_string();
+    assert!(said.contains("LB GONE"), "[values below] {said}");
+}
+
 /// 系の設定の「光源から」: カタログのカメラを検出器のセンサに、SLD-840 を光源にして、系の設定の波長の欄で数を 3 に
 /// して押す → 文書の波長が 3 つ（光源の 790–890 nm の中）で、主波長は重みの最も大きい真ん中
 #[test]

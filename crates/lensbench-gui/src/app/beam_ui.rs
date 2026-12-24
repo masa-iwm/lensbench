@@ -2,7 +2,7 @@
 //! 変更は文書の操作で当て、選んだ物は文書の選択（[`lensbench_docedit::selection`]）が持つ
 
 use super::bom_edit::text_cell;
-use super::source_edit::{beam_rows, beam_source, source_rows, Lights};
+use super::source_edit::{beam_rows, beam_source, source_rows};
 use super::*;
 use crate::combo::beams;
 use crate::combo::FigAct;
@@ -12,6 +12,7 @@ use lensbench_docedit::beam_doc::{
 use lensbench_docedit::selection::Pick;
 use lensbench_docedit::tree::What;
 use lensbench_gui_kit::widgets::fields;
+use lensbench_gui_model::lights::Lights;
 use lensbench_gui_model::node;
 use lensbench_project::doc_ops::DocOp;
 
