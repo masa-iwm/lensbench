@@ -942,6 +942,8 @@ impl Core {
         self.key_values_ui(ui);
         let cv = &mut self.d.p.combo_view;
         cv.show2 = self.s.rays.show2;
+        // 「…」から写す間は、写しが何フレーム遅れて届いてもクロスラインを入れない
+        cv.show2.cursor &= self.shot.as_ref().is_none_or(|s| s.0 != id);
         let data = (self.d.layout_data.as_ref())
             .filter(|_| !self.d.layout_old)
             .map(|d| &d.data);

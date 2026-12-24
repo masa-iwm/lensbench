@@ -303,3 +303,25 @@ fn flow_crosshair_can_be_hidden() {
     toggle(&mut d);
     shown(&mut d);
 }
+
+/// 図の画像のコピーを頼んでから写しが届くまでは、何フレーム遅れても、指していてもクロスラインを出さない。届いたら戻る
+#[test]
+fn flow_crosshair_stays_out_of_a_late_copy() {
+    let mut d = Drive::new("late copy", open(P5));
+    let p = d.app().c.d.p.combo_view.fig_rect.unwrap().center();
+    assert!(d.readout(p).is_some());
+    d.press("More for the layout");
+    d.press("Figure as image");
+    for i in 0..5 {
+        let at = p + egui::vec2(i as f32 * 3.0, 0.0);
+        assert_eq!(d.readout(at), None, "[late copy] {i}");
+    }
+    assert!(d.app().c.shot.is_some(), "[late copy] already copied");
+    let size = d.h.ctx.content_rect().size() * d.h.ctx.pixels_per_point();
+    let size = [size.x.round() as usize, size.y.round() as usize];
+    let img = egui::ColorImage::filled(size, egui::Color32::RED);
+    lensbench_gui_kit::image_util::put_screenshot(&d.h.ctx, img.into());
+    d.h.run_steps(2);
+    assert!(d.app().c.shot.is_none());
+    assert!(d.readout(p).is_some());
+}
