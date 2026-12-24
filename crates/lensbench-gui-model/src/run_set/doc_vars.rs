@@ -1,10 +1,108 @@
 //! 組合せの変数を文書から読む・文書に当てる: 空気に付ける名前、動かせる要素と群、玉・群の動きを足した文書
 
+use lensbench_docedit::doc_view::DocView;
 use lensbench_docedit::elem::{prelude::*, ElemKind};
 use lensbench_gui_base::i18n::{tr, trf};
+use lensbench_project::doc_ops::DocOp;
+use lensbench_project::Project;
+
+use super::names::Sys;
+use super::var_names;
+use crate::lens_data::{elem_spans, Built, Row};
+use crate::state_table::SysFaces;
+
+/// 名前の候補を作るための、今の系の面 rows・玉と群の名前 units・波長の数 waves と、文書 t（見え方 view）の対応
+pub fn doc_sys(
+    t: &Project,
+    view: &DocView,
+    rows: &[Row],
+    built: Built,
+    units: Vec<String>,
+    waves: usize,
+) -> Sys {
+    let n = rows.len();
+    let mut faces = vec![None; n];
+    for ((id, i), j) in SysFaces::new(rows, built, view).faces {
+        if let Some(f) = faces.get_mut(j) {
+            *f = Some((id, i));
+        }
+    }
+    // 要素の後の空気の厚さは、要素の面の範囲の最後の面（置き方の戻りの座標ブレークを含む）の厚さ
+    let mut airs = vec![None; n];
+    let spans = elem_spans(&view.span_ids(), built.fwd, view.lead_stop, rows);
+    for (a, span) in air_names(t, &view.rows).into_iter().zip(spans) {
+        if let (Some([_, b]), Some(a)) = (span, a) {
+            if let Some(x) = airs.get_mut(b).filter(|_| b + 1 < n) {
+                *x = Some(a);
+            }
+        }
+    }
+    let surf = |r: &Row| {
+        let mirror = r.material.eq_ignore_ascii_case("MIRROR");
+        (r.typ.clone(), r.comment.clone(), mirror)
+    };
+    Sys {
+        surfs: rows.iter().map(surf).collect(),
+        moves: doc_moves(t, view.groups(), &units),
+        units,
+        waves,
+        faces,
+        airs,
+    }
+}
+
+/// 変数の名前 names のうち、面の番号の名前をブロックの住所の名前に直し、それが指す id の無い空気に id を付ける操作を返す
+/// （文書 t、経路の行 rows。付けられない空気があれば理由）
+pub fn settle_names<'a>(
+    t: &Project,
+    rows: &[lensbench_project::rows::Row],
+    sys: &Sys,
+    names: impl Iterator<Item = &'a mut String>,
+) -> Result<Vec<DocOp>, String> {
+    let mut wanted = Vec::new();
+    for n in names {
+        if let Some(b) = var_names::to_block(sys, n) {
+            *n = b;
+        }
+        wanted.extend(n.trim().strip_suffix(".t").map(str::to_string));
+    }
+    // 経路の要素の後の id の無い空気のうち、変数の名前（「要素の id_air」）のものに id を付ける
+    let mut ops = Vec::new();
+    for r in rows {
+        if r.air.as_ref().is_some_and(|a| !a.id.is_empty()) {
+            continue;
+        }
+        match lensbench_docedit::doc_edit::name_air_ops(t, &r.id) {
+            Some((o, name)) if wanted.contains(&name) => ops.extend(o),
+            Some(_) => {}
+            None if wanted.contains(&air_name_of(t, &r.id)) => {
+                return Err(tr("This value cannot be changed here").into());
+            }
+            None => {}
+        }
+    }
+    Ok(ops)
+}
+
+/// 変数の値 vals を、玉・群の動き（`L1.decenter/0`・`L1.dx`・`G1.shift` …）と、ほかの値（ブロックの住所の面・空気の名前は
+/// 今の系の面の番号の名前にして）に分ける
+pub fn split_motions(sys: &Sys, vals: &[(String, f64)]) -> (Motions, Vec<(String, f64)>) {
+    let mut moves = Motions::new();
+    let mut rest = Vec::new();
+    for (n, x) in vals {
+        match var_names::motion(n) {
+            Some((id, i)) => moves.entry(id.to_string()).or_default()[i] = Some(*x),
+            None => {
+                let n = var_names::to_system(sys, n).unwrap_or_else(|| n.clone());
+                rest.push((n, *x))
+            }
+        }
+    }
+    (moves, rest)
+}
 
 /// 要素 id の後の id の無い空気に付ける名前（「要素の id_air」、ほかの id と重なれば `#2`…）
-pub fn air_name_of(t: &lensbench_project::Project, id: &str) -> String {
+pub fn air_name_of(t: &Project, id: &str) -> String {
     let taken = serde_json::to_value(t)
         .map(|v| lensbench_project::refs::ids(&v))
         .unwrap_or_default();
@@ -21,10 +119,7 @@ fn next_air_name(taken: &std::collections::BTreeSet<String>, id: &str) -> String
 }
 
 /// 文書 t の行 rows（経路の順）の後の空気の名前: id があればその id、無ければ付ける名前（[`next_air_name`]）
-pub fn air_names(
-    t: &lensbench_project::Project,
-    rows: &[lensbench_project::rows::Row],
-) -> Vec<Option<String>> {
+pub fn air_names(t: &Project, rows: &[lensbench_project::rows::Row]) -> Vec<Option<String>> {
     let taken = serde_json::to_value(t)
         .map(|v| lensbench_project::refs::ids(&v))
         .unwrap_or_default();
@@ -39,7 +134,7 @@ pub fn air_names(
 /// 最適化で動かせる要素と群（units の名前のもの）: (名前, 置き方を動かせる, 群の移動を動かせる)。構成で値が
 /// 変わる動きは候補に出さない（当てるときに断る値）。要素は名前の順、群は木の順（groups）
 pub fn doc_moves(
-    t: &lensbench_project::Project,
+    t: &Project,
     groups: &[lensbench_docedit::doc_view::DocGroup],
     units: &[String],
 ) -> Vec<(String, bool, bool)> {
@@ -101,10 +196,7 @@ pub type Motions = std::collections::BTreeMap<String, [Option<f64>; 6]>;
 
 /// 文書 t の要素・群に動き moves を足した写し（規則は組合せのときと同じ: 動くのは
 /// 置き方を持つ玉など（鏡を除く）と群、状態が置き方・移動を変えていれば断る）
-pub fn motion_doc(
-    t: &lensbench_project::Project,
-    moves: &Motions,
-) -> Result<lensbench_project::Project, String> {
+pub fn motion_doc(t: &Project, moves: &Motions) -> Result<Project, String> {
     let mut q = t.clone();
     let in_state = |id: &str, k: &str| {
         t.states

@@ -197,7 +197,7 @@ fn glass_reads_match_the_expected_values() {
         for r in &view.rows {
             let zmx = mc
                 .config(&r.id, None)
-                .unwrap_or_else(|| super::tool_ui::zmx_lens_config(&r.block));
+                .unwrap_or_else(|| lensbench_gui_model::run_apply::opt::zmx_lens_config(&r.block));
             got.push_str(&format!(" {} {zmx}", r.id));
             for n in mc.states() {
                 got.push_str(&format!(

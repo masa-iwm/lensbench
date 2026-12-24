@@ -115,99 +115,41 @@ impl Core {
         states: &[String],
         states_only: bool,
     ) -> Option<()> {
-        use lensbench_gui_model::state_table::McRead;
-        let names = self.d.doc.mc_doc().states();
-        // 問題の構成の状態（状態の無い文書・基本を開いて構成を並べなかったときは面の材料だけ）
-        let probs: Vec<String> = match (states, &self.d.doc.gui_view().state) {
-            _ if names.is_empty() => Vec::new(),
-            ([], None) => Vec::new(),
-            ([], Some(n)) => vec![n.clone()],
-            _ => states.to_vec(),
-        };
         let view = self.d.doc.view();
         let ids = view.span_ids();
-        let spans = lens_data::elem_spans(
-            &ids,
-            &self.d.sys.elem_blocks,
-            view.lead_stop,
-            &self.d.sys.ld_rows,
-        );
-        let mut base: Vec<(usize, String)> = Vec::new();
-        // 状態の上書きを書いたか
-        let mut wrote = false;
-        // 基本の系にも書く設定で、状態の上書きだけにした面（系の面の番号）
-        let mut kept: Vec<usize> = Vec::new();
-        for g in gs {
-            let j = g.surface;
-            if probs.is_empty() {
-                if let Some(Some((_, to))) = g.per.first() {
-                    base.push((j, to.clone()));
-                }
-                continue;
+        let rows = &self.d.sys.ld_rows;
+        let spans = lens_data::elem_spans(&ids, &self.d.sys.elem_blocks, view.lead_stop, rows);
+        let face = |j: usize| {
+            let (k, i) = lens_data::face_of(rows, &spans, j)?;
+            Some((view.rows.get(k)?.id.clone(), i))
+        };
+        let got = lensbench_gui_model::run_apply::opt::glass_writes(
+            self.d.doc.truth_ref(),
+            gs,
+            states,
+            self.d.doc.gui_view().state.as_deref(),
+            states_only,
+            &face,
+        )
+        .and_then(|w| {
+            if !w.ops.is_empty() {
+                self.apply_doc_ops(&w.ops)?;
             }
-            // 置き換えた状態の (状態, 前, 後)
-            let hits: Vec<(&String, &String, &String)> = probs
-                .iter()
-                .zip(&g.per)
-                .filter_map(|(n, x)| x.as_ref().map(|(a, b)| (n, a, b)))
-                .filter(|(n, _, _)| names.contains(n))
-                .collect();
-            if hits.is_empty() {
-                continue;
-            }
-            let Some((k, face)) = self.combo_face(&spans, j) else {
-                self.fail(tr("This value cannot be changed here"));
+            Ok(w)
+        });
+        let w = match got {
+            Ok(w) => w,
+            Err(e) => {
+                self.fail(e);
                 return None;
-            };
-            // 前の面に書いた状態の上書きの後の文書から読む
-            let mc = self.d.doc.mc_doc();
-            let id = view.rows.get(k)?.id.clone();
-            let own = |n: &str| mc.face(&id, n, face, "material");
-            // 基本の .zmx の構成（取り込みは状態に従わない基本の番号、.zmx の玉はブロックの構成）
-            let zmx = mc
-                .config(&id, None)
-                .unwrap_or_else(|| zmx_lens_config(&view.rows[k].block));
-            // 面の材料に従う状態と、その .zmx の構成
-            let users: Vec<(String, usize)> = names
-                .iter()
-                .filter(|n| own(n).is_none())
-                .map(|n| (n.clone(), mc.config(&id, Some(n)).unwrap_or(zmx)))
-                .collect();
-            let hits: Vec<(String, String, String)> = hits
-                .into_iter()
-                .map(|(n, a, b)| (n.clone(), a.clone(), b.clone()))
-                .collect();
-            let plan =
-                lensbench_gui_model::run_apply::opt::plan_glass(&users, &hits, zmx, states_only);
-            if plan.base_kept {
-                kept.push(j);
             }
-            if let Some((_, m)) = plan.base {
-                base.push((j, m));
-            }
-            if !plan.writes.is_empty() {
-                let writes: Vec<(String, Option<Value>)> = plan
-                    .writes
-                    .iter()
-                    .map(|(n, m)| (n.clone(), Some(json!(m))))
-                    .collect();
-                if let Err(e) = self.state_materials(&id, face, &writes) {
-                    self.fail(e);
-                    return None;
-                }
-                wrote = true;
-            }
-        }
-        if !kept.is_empty() {
-            let list: Vec<String> = kept.iter().map(usize::to_string).collect();
+        };
+        if let Some(msg) = w.note() {
             // 下の行は作り直しの知らせで消えるので、履歴にも残す
-            let msg = trf(
-                "Surface {}: the glass was written only to the states (the earlier glass of a state that follows the base system is unknown)",
-                &[&list.join(", ")],
-            );
             self.note_history(vec![msg.clone()]);
             self.info(msg);
         }
+        let (base, wrote) = (w.base, !w.ops.is_empty());
         // 面の材料は状態の上書きの後に（材料で要素を分け直すことがある）
         if !base.is_empty() {
             if !self.apply_materials(&base) {
@@ -220,37 +162,6 @@ impl Core {
             }
         }
         Some(())
-    }
-
-    /// 要素 id の面 face の、状態ごとの材料の上書き writes（状態, 値。None は上書きをやめる）を文書の操作で当てる。
-    /// 当てた要素の id を返す（元に戻すときはその id で指す）。id の無い要素（開いた文書の要素はいつも id を持つ）は断る
-    pub(super) fn state_materials(
-        &mut self,
-        id: &str,
-        face: usize,
-        writes: &[(String, Option<Value>)],
-    ) -> Result<String, String> {
-        use lensbench_docedit::elem::state_face_ops;
-        let ops = (!id.is_empty()).then(|| self.d.doc.truth()).and_then(|t| {
-            let mut doc = t;
-            let mut all = Vec::new();
-            for (n, v) in writes {
-                let ops = state_face_ops(&doc, n, id, face, "material", v.clone())?;
-                if !ops.is_empty() {
-                    doc = match lensbench_project::doc_ops::apply(&doc, &ops) {
-                        Ok(d) => d,
-                        Err(e) => return Some(Err(e)),
-                    };
-                    all.extend(ops);
-                }
-            }
-            Some(Ok(all))
-        });
-        if let Some(ops) = ops {
-            self.apply_doc_ops(&ops?)?;
-            return Ok(id.to_string());
-        }
-        Err(tr("This value cannot be changed here").to_string())
     }
 
     /// 組合せの系の設定
@@ -539,16 +450,5 @@ impl Core {
             return Ok(());
         }
         self.d.doc.apply_ops(ops, Some(&v))
-    }
-}
-
-/// .zmx の玉のブロックの構成の番号（1 始まり。ほかのブロックは 1）
-pub(super) fn zmx_lens_config(b: &lensbench_project::Block) -> usize {
-    match b {
-        lensbench_project::Block::Lens {
-            source: lensbench_project::LensSource::Zmx { config, .. },
-            ..
-        } => (*config).max(1),
-        _ => 1,
     }
 }

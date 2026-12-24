@@ -19,7 +19,9 @@ use crate::argform::DescUi;
 use lensbench_design::views::OptimizeView;
 use lensbench_gui_model::run_out;
 use lensbench_gui_model::run_set::opt::sheets::{par_cols, Cands, TermSheet, VarSheet};
-use lensbench_gui_model::run_set::opt::{type_hint, OptSet, TermRow, VarRow, DESC, TERM_TYPES};
+use lensbench_gui_model::run_set::opt::{
+    type_hint, OptSet, TermRow, VarRow, DESC, RUN_FIELDS, TERM_TYPES,
+};
 
 /// 設定の欄を並べる（names の順）。値を変えたら true
 pub(crate) fn fields_ui(ui: &mut Ui, p: &mut OptSet, salt: &str, names: &[&str]) -> bool {
@@ -208,20 +210,7 @@ pub(crate) const SHEET_KEYS: &str = n_(
 );
 
 fn settings_ui(ui: &mut Ui, p: &mut OptSet) {
-    fields_ui(
-        ui,
-        p,
-        "settings",
-        &[
-            "iters",
-            "jac",
-            "qr",
-            "active_set",
-            "stopped_as_vignetted",
-            "gtol",
-            "configs",
-        ],
-    );
+    fields_ui(ui, p, "settings", RUN_FIELDS);
 }
 
 /// 結果を描く。params は回した設定、unit は評価関数の単位

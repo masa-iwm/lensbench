@@ -647,19 +647,20 @@ fn glass_state_writes_go_through_document_ops() {
         for id in ids.iter().filter(|x| !x.is_empty()) {
             for st in &states {
                 let t0 = core.d.doc.truth();
-                let w = [(st.clone(), Some(json!("N-SF5")))];
+                let glass = Some(json!("N-SF5"));
                 let mark = core.d.doc.mark();
-                let got = core.state_materials(id, 0, &w);
+                let ops =
+                    lensbench_docedit::elem::state_face_ops(&t0, st, id, 0, "material", glass);
+                let got = ops.map(|ops| core.apply_doc_ops(&ops));
                 let mut new = serde_json::to_value(core.d.doc.truth()).unwrap();
                 new.as_object_mut().unwrap().remove("gui");
                 // 面の無い要素（絞り・BS など）は書かない
                 let mut was = serde_json::to_value(&t0).unwrap();
                 was.as_object_mut().unwrap().remove("gui");
-                let Some(got) = got.ok().filter(|_| new != was) else {
+                if !matches!(got, Some(Ok(()))) || new == was {
                     ex.line(format_args!("{f} {id} {st}"), "refused");
                     continue;
-                };
-                assert_eq!(got, *id, "{f}");
+                }
                 ex.line(format_args!("{f} {id} {st}"), crate::expect::digest(&new));
                 core.back_to_doc(mark).unwrap();
                 let back = core.d.doc.truth();

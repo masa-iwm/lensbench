@@ -84,6 +84,57 @@ impl TermRow {
     }
 }
 
+/// 回し方の欄
+pub const RUN_FIELDS: &[&str] = &[
+    "iters",
+    "jac",
+    "qr",
+    "active_set",
+    "stopped_as_vignetted",
+    "gtol",
+    "configs",
+];
+
+/// 欄の名前の並び
+type Names = &'static [&'static str];
+
+/// 入切のある探索と、入れたときの欄
+const SEARCHES: [(Names, Names); 3] = [
+    (
+        &["hammer"],
+        &["hammer.rounds", "hammer.seconds", "hammer.batch"],
+    ),
+    (
+        &["best_asphere"],
+        &[
+            "best_asphere.surfaces",
+            "best_asphere.terms",
+            "best_asphere.conic",
+        ],
+    ),
+    (
+        &["glass"],
+        &[
+            "glass.surfaces",
+            "glass.catalogs",
+            "glass.candidates",
+            "glass.passes",
+            "glass.max_cost",
+            "glass.max_cr",
+            "glass.max_fr",
+            "glass.max_sr",
+            "glass.max_ar",
+            "glass.max_pr",
+            "glass.exclude_incomplete",
+            "glass.status",
+            "glass.exclude",
+            "glass.nd_step",
+            "glass.vd_step",
+            "glass.dpgf_step",
+        ],
+    ),
+];
+
 /// 最適化の設定。serde で往復する（Web 版の別の窓との写し）。走りと結果は実行の履歴（[`lensbench_docedit::runs`]）が持つ
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
@@ -103,6 +154,19 @@ impl OptSet {
     pub fn keep_drafts(&mut self, from: &OptSet) {
         self.new_var.clone_from(&from.new_var);
         self.new_term.clone_from(&from.new_term);
+    }
+
+    /// 大域の探索・Hammer・非球面の探索・ガラスの置き換えの欄: (中の欄か, 欄の名前)。中の欄は、入れた組の分だけ
+    pub fn search_fields(&self) -> Vec<(bool, Names)> {
+        let mut v: Vec<(bool, Names)> = vec![(false, &["starts"])];
+        if self.starts() >= 2 || self.on("hammer") {
+            v.push((false, &["seed", "keep", "spread"]));
+        }
+        for (name, rest) in SEARCHES {
+            v.push((false, name));
+            v.extend(self.on(name[0]).then_some((true, rest)));
+        }
+        v
     }
 
     /// 変数があるか（無ければ回せない）

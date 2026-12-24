@@ -7,63 +7,15 @@ use lensbench_design::views::OptimizeView;
 use lensbench_gui_base::i18n::tr;
 
 pub(super) fn search_ui(ui: &mut Ui, p: &mut OptSet) {
-    fields_ui(ui, p, "starts", &["starts"]);
-    if p.starts() >= 2 || p.on("hammer") {
-        fields_ui(ui, p, "global", &["seed", "keep", "spread"]);
-    }
-    fields_ui(ui, p, "hammer", &["hammer"]);
-    if p.on("hammer") {
-        ui.indent("opt_hammer", |ui| {
-            fields_ui(
-                ui,
-                p,
-                "hammer.",
-                &["hammer.rounds", "hammer.seconds", "hammer.batch"],
-            );
-        });
-    }
-    fields_ui(ui, p, "asph", &["best_asphere"]);
-    if p.on("best_asphere") {
-        ui.indent("opt_asph", |ui| {
-            fields_ui(
-                ui,
-                p,
-                "asph.",
-                &[
-                    "best_asphere.surfaces",
-                    "best_asphere.terms",
-                    "best_asphere.conic",
-                ],
-            );
-        });
-    }
-    fields_ui(ui, p, "glass", &["glass"]);
-    if p.on("glass") {
-        ui.indent("opt_glass", |ui| {
-            fields_ui(
-                ui,
-                p,
-                "glass.",
-                &[
-                    "glass.surfaces",
-                    "glass.catalogs",
-                    "glass.candidates",
-                    "glass.passes",
-                    "glass.max_cost",
-                    "glass.max_cr",
-                    "glass.max_fr",
-                    "glass.max_sr",
-                    "glass.max_ar",
-                    "glass.max_pr",
-                    "glass.exclude_incomplete",
-                    "glass.status",
-                    "glass.exclude",
-                    "glass.nd_step",
-                    "glass.vd_step",
-                    "glass.dpgf_step",
-                ],
-            );
-        });
+    for (inner, names) in p.search_fields() {
+        match inner {
+            true => {
+                ui.indent(names[0], |ui| fields_ui(ui, p, names[0], names));
+            }
+            false => {
+                fields_ui(ui, p, names[0], names);
+            }
+        }
     }
 }
 

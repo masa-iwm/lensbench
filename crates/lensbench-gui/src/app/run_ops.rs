@@ -5,7 +5,7 @@ use super::*;
 use crate::run_data::{finished, RunAct, RunResult};
 use lensbench_docedit::runs::{Base, Progress, RunKind};
 use lensbench_docedit::selection::Pick;
-use lensbench_gui_model::run_apply::opt::{result_glass_configs, result_resets, result_values};
+use lensbench_gui_model::run_apply::opt::{all_values, problem_states, result_glass_configs};
 use lensbench_gui_model::run_set::sets::settings_label;
 use lensbench_project::doc_ops;
 
@@ -386,9 +386,7 @@ impl Core {
                     return self.fail(e);
                 }
                 // 構成の並び（問題の構成 i の状態。置き換えた材料を状態に当てる）
-                let cfgs: Vec<String> = (params["configs"].as_array().into_iter().flatten())
-                    .map(|x| x.as_str().map_or_else(|| x.to_string(), str::to_string))
-                    .collect();
+                let cfgs = problem_states(&params);
                 self.apply_optimized(&r, &cfgs)
             }
             RunResult::Swap(r) => {
@@ -507,9 +505,7 @@ impl Core {
         {
             return Put::Failed;
         }
-        // 置き換えた面の固定の dn・disp は 0 に（serve の apply と同じ）
-        let mut vals = result_values(r);
-        vals.extend(result_resets(r));
+        let vals = all_values(r);
         if vals.is_empty() && !glasses.is_empty() {
             return Put::Done;
         }
