@@ -96,11 +96,7 @@ fn preset_ui(ui: &mut Ui, p: &mut TolSet, weak: egui::Color32) {
                 }
             });
     }
-    let mut names = vec!["dist", "radial"];
-    if d.on(&p.set, "radial") {
-        names.push("radial.dist");
-    }
-    names.push("wedge_face");
+    let names = p.dist_fields();
     d.ui(ui, "dist", &mut p.set, &names);
     if !p.extra.is_empty() {
         ui.label(
@@ -189,29 +185,8 @@ pub(crate) fn tables(ui: &mut Ui, p: &mut TolSet, st: &mut TolSheets, c: &Cands)
 }
 
 fn run_ui(ui: &mut Ui, p: &mut TolSet) {
-    let d = &DESC;
-    let mut names = vec![
-        "trials",
-        "seed",
-        "comp_iters",
-        "sensitivity",
-        "comp_mode",
-        "method",
-    ];
-    if d.val(&p.set, "method") == "surrogate" {
-        names.push("surrogate_tol");
-    }
-    names.push("inverse");
-    if d.on(&p.set, "inverse") {
-        names.extend([
-            "inverse.limit",
-            "inverse.increment",
-            "inverse.skip",
-            "inverse.rtol",
-        ]);
-    }
-    names.extend(["percentiles", "threads", "samples"]);
-    d.ui(ui, "run", &mut p.set, &names);
+    let names = p.run_fields();
+    DESC.ui(ui, "run", &mut p.set, &names);
     op::fields_ui(ui, &mut p.opt, "tol", &["configs"]);
     lensbench_gui_kit::widgets::fields::note(
         ui,

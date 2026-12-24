@@ -5,6 +5,7 @@ pub mod desc;
 pub mod doc_vars;
 pub mod names;
 pub mod opt;
+pub mod sets;
 pub mod swap;
 pub mod thermal;
 pub mod tol;

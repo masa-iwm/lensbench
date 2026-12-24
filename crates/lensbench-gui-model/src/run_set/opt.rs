@@ -137,6 +137,14 @@ impl OptSet {
         self.val("starts").as_u64().unwrap_or(0)
     }
 
+    /// 既定の評価関数の欄
+    pub fn merit_fields(&self) -> Vec<&'static str> {
+        match self.merit().as_str() {
+            "none" => vec!["merit"],
+            _ => vec!["merit", "rings", "reference"],
+        }
+    }
+
     /// serve の optimize の params（保存するファイルと同じ）
     pub fn params(&self) -> Result<Value, String> {
         let num = |s: &str, what: &str| -> Result<Option<f64>, String> {

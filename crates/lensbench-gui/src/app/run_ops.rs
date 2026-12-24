@@ -6,27 +6,12 @@ use crate::run_data::{finished, RunAct, RunResult};
 use lensbench_docedit::runs::{Base, Progress, RunKind};
 use lensbench_docedit::selection::Pick;
 use lensbench_gui_model::run_apply::opt::{result_glass_configs, result_resets, result_values};
-use lensbench_gui_model::run_set::zoom;
+use lensbench_gui_model::run_set::sets::settings_label;
 use lensbench_project::doc_ops;
 
 /// 設定のファイルを選ぶ窓の名前
 fn load_id(k: RunKind) -> String {
     format!("run-load-{}", k.name())
-}
-
-/// 設定のファイルの種類の名前
-fn settings_label(k: RunKind) -> &'static str {
-    match k {
-        RunKind::Optimize => tr("Optimization settings"),
-        RunKind::Swap => tr("Lens swap settings"),
-        RunKind::Zoom => tr("Zoom curves settings"),
-        RunKind::Tolerance => tr("Tolerance settings"),
-        RunKind::Thermal => tr("Thermal states settings"),
-        RunKind::Nsc => tr("Non-sequential trace settings"),
-        RunKind::Pst => tr("Stray light PST settings"),
-        RunKind::Ghost => tr("Ghost settings"),
-        RunKind::Script => tr("Script settings"),
-    }
 }
 
 /// 反映の結果
@@ -157,28 +142,20 @@ impl Core {
 
     /// 種類 k の今の設定（serve の params。保存するファイルと同じ形）
     pub(super) fn run_settings(&self, k: RunKind) -> Result<Value, String> {
-        let p = &self.d.p;
         match k {
-            RunKind::Optimize => p.opt.params(),
-            RunKind::Swap => p.swap.spec(),
-            RunKind::Tolerance => p.tol.spec(),
-            RunKind::Zoom => zoom::params(&p.zoom, &self.zoom_cands()),
-            RunKind::Thermal => p.thermal.params(),
             RunKind::Nsc | RunKind::Pst | RunKind::Ghost => self.run_ana_params(k),
             #[cfg(not(target_arch = "wasm32"))]
             RunKind::Script => self.script_params(),
             #[cfg(target_arch = "wasm32")]
             RunKind::Script => Err(tr("Scripts run only in the desktop app").into()),
+            k => self.d.p.sets().params(k, &self.zoom_cands()),
         }
     }
 
     /// 種類 k を回せる設定（足りない・読めないものがあれば理由）
     pub(super) fn run_ready(&self, k: RunKind) -> Result<Value, String> {
-        if k == RunKind::Optimize && !self.d.p.opt.has_vars() {
-            return Err(tr("Add at least one variable (a name like 4.t in the Variables tab, or pick with […])").into());
-        }
-        if k == RunKind::Swap && !self.d.p.swap.has_slots() {
-            return Err(tr("Add at least one lens to swap").into());
+        if let Some(why) = self.d.p.sets().lacks(k) {
+            return Err(why.into());
         }
         #[cfg(not(target_arch = "wasm32"))]
         if k == RunKind::Script {
@@ -258,10 +235,9 @@ impl Core {
             }
             RunAct::SaveCsv(id) => {
                 let r = self.d.p.runs.get(id).and_then(|r| r.result.result.as_ref());
-                let csv = r.map(|r| lensbench_design::tolerance::compensators_csv(&r.json()));
-                match csv {
+                match r.and_then(RunResult::compensators_csv) {
                     Some(Ok(t)) => self.save_text("CSV", "csv", "tolerance_compensators.csv", t),
-                    Some(Err(e)) => self.fail(String::from(e)),
+                    Some(Err(e)) => self.fail(e),
                     None => {}
                 }
             }

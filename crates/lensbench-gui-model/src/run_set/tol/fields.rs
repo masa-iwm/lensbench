@@ -61,3 +61,41 @@ fn schema() -> serde_json::Value {
 
 /// 公差の設定の記述
 pub static DESC: Desc = Desc::new("tol", FIELDS, &SECTIONS, schema);
+
+impl super::TolSet {
+    /// 公差の組に続けて出す欄（分布・x/y の組・くさびの面）
+    pub fn dist_fields(&self) -> Vec<&'static str> {
+        let mut v = vec!["dist", "radial"];
+        if DESC.on(&self.set, "radial") {
+            v.push("radial.dist");
+        }
+        v.push("wedge_face");
+        v
+    }
+
+    /// 試行の欄
+    pub fn run_fields(&self) -> Vec<&'static str> {
+        let mut v = vec![
+            "trials",
+            "seed",
+            "comp_iters",
+            "sensitivity",
+            "comp_mode",
+            "method",
+        ];
+        if DESC.val(&self.set, "method") == "surrogate" {
+            v.push("surrogate_tol");
+        }
+        v.push("inverse");
+        if DESC.on(&self.set, "inverse") {
+            v.extend([
+                "inverse.limit",
+                "inverse.increment",
+                "inverse.skip",
+                "inverse.rtol",
+            ]);
+        }
+        v.extend(["percentiles", "threads", "samples"]);
+        v
+    }
+}

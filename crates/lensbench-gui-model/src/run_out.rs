@@ -11,7 +11,9 @@ pub mod tol;
 pub mod zoom;
 
 use lensbench_core::text::{fmt_num, fmt_sig};
-use lensbench_docedit::runs::{compare, metric_label, Pair, Progress, Run, RunKind, RunState};
+use lensbench_docedit::runs::{
+    compare, metric_label, plan_text, Pair, Progress, Run, RunKind, RunState, Runs,
+};
 use lensbench_gui_base::i18n::{tr, trf};
 use serde_json::Value;
 
@@ -154,6 +156,19 @@ pub fn progress_text(k: RunKind, p: &Progress, params: &Value, secs: f64) -> Str
 /// 秒の文字
 pub fn secs_text(s: f64) -> String {
     trf("{} s", &[&format!("{s:.1}")])
+}
+
+/// 計算の量の見込みと、前に終わりまで回したときの時間（どちらも無ければ空）
+pub fn plan_line<T>(runs: &Runs<T>, k: RunKind, params: &Value) -> String {
+    let last = (runs.list().iter().rev())
+        .filter(|r| r.kind == k && !r.check && r.state == RunState::Done)
+        .find_map(|r| r.secs);
+    let last = last.map(|s| trf("last run {}", &[&secs_text(s)]));
+    let parts = [plan_text(k, params), last.unwrap_or_default()];
+    let parts: Vec<&str> = (parts.iter().map(String::as_str))
+        .filter(|t| !t.is_empty())
+        .collect();
+    parts.join(" · ")
 }
 
 /// 履歴の行の、止めたか・一番大事な数・かかった時間

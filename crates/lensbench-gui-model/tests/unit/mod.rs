@@ -26,6 +26,7 @@ mod run_set_names;
 mod run_set_opt;
 mod run_set_opt_sheets;
 mod run_set_others;
+mod run_set_sets;
 mod run_set_swap;
 mod run_set_swap_sheets;
 mod run_set_tol;

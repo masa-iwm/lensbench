@@ -509,36 +509,7 @@ impl Core {
     /// 最適化・公差・差し替えのパネルの設定（変数・項・公差の表。serve の optimize・tolerance・swap と同じ形）。
     /// 空のパネルは入れない
     fn panels_value(&self) -> Value {
-        let mut v = serde_json::Map::new();
-        if self.d.p.opt.has_vars() || !self.d.p.opt.terms.is_empty() {
-            if let Ok(p) = self.d.p.opt.params() {
-                v.insert("optimize".into(), p);
-            }
-        }
-        if let Ok(p) = self.d.p.tol.spec() {
-            if p != lensbench_gui_model::run_set::tol::TolSet::default()
-                .spec()
-                .unwrap_or(Value::Null)
-            {
-                v.insert("tolerance".into(), p);
-            }
-        }
-        if let Ok(p) = self.d.p.swap.spec() {
-            if p != lensbench_gui_model::run_set::swap::SwapSet::default()
-                .spec()
-                .unwrap_or(Value::Null)
-            {
-                v.insert("swap".into(), p);
-            }
-        }
-        if let Some(p) = lensbench_gui_model::run_set::zoom::saved(&self.d.p.zoom) {
-            v.insert("zoom".into(), p);
-        }
-        if !self.d.p.thermal.is_empty() {
-            if let Ok(p) = self.d.p.thermal.params() {
-                v.insert("thermal".into(), p);
-            }
-        }
+        let mut v = self.d.p.sets().design();
         if let Some(p) = self.d.p.ana.saved() {
             v.insert("analyses".into(), p);
         }
@@ -554,13 +525,7 @@ impl Core {
 
     /// [`Core::panels_value`] をパネルに戻す（読めない項目は飛ばす）
     fn set_panels(&mut self, v: &Value) {
-        for k in [
-            RunKind::Optimize,
-            RunKind::Tolerance,
-            RunKind::Swap,
-            RunKind::Zoom,
-            RunKind::Thermal,
-        ] {
+        for k in lensbench_gui_model::run_set::sets::KINDS {
             if let Some(p) = v.get(k.name()) {
                 let _ = self.d.p.load_set(k, p);
             }

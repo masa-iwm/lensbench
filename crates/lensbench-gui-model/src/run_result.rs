@@ -67,6 +67,15 @@ impl RunResult {
         .unwrap_or_default()
     }
 
+    /// 試行ごとの評価関数・補償子の CSV（公差だけ）
+    pub fn compensators_csv(&self) -> Option<Result<String, String>> {
+        let RunResult::Tolerance(_) = self else {
+            return None;
+        };
+        let t = lensbench_design::tolerance::compensators_csv(&self.json());
+        Some(t.map_err(String::from))
+    }
+
     /// 途中で止めた結果か
     fn stopped(&self) -> bool {
         match self {

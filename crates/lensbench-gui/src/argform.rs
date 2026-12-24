@@ -138,18 +138,6 @@ fn path_button(ty: &str) -> f32 {
     }
 }
 
-/// 空の文字の欄に薄く出す既定か書き方
-fn field_hint(s: &ArgSpec) -> String {
-    match (s.default_text(), s.ty.as_str()) {
-        _ if s.hint.is_some() => tr(s.hint.unwrap_or_default()).to_string(),
-        (d, _) if !d.is_empty() => d,
-        (_, "nums") if s.required => tr("a, b, … (required)").to_string(),
-        (_, "nums") => tr("Auto (a, b, …)").to_string(),
-        _ if s.required => tr("required").to_string(),
-        _ => tr("Auto").to_string(),
-    }
-}
-
 /// 名前の字（既定から変えた欄は太く）
 fn name_text(name: &str, set: bool) -> RichText {
     let t = RichText::new(name);
@@ -205,7 +193,7 @@ pub(crate) fn form(
                 "set" => f32::INFINITY,
                 ty => {
                     // 空のときの薄い字が切れず、長い字の欄は書いた字も見える幅（書いた字では変えない）
-                    let w = text_width(ui, field_hint(s), egui::TextStyle::Body) + 20.0;
+                    let w = text_width(ui, s.hint_text(), egui::TextStyle::Body) + 20.0;
                     let long = text_field_width(ty);
                     let w = w.max(long * 0.7);
                     w.min(long) + path_button(ty)
@@ -332,7 +320,7 @@ fn value_ui(
             });
         }
         _ => {
-            let hint = field_hint(s);
+            let hint = s.hint_text();
             let w = (room - path_button(&s.ty)).min(text_field_width(&s.ty));
             let r = ui.add(
                 egui::TextEdit::singleline(t)

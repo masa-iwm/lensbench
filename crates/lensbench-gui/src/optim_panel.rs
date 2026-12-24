@@ -119,9 +119,9 @@ pub(crate) fn vars_ui(
 
 /// 既定の評価関数の欄（最適化・公差）
 pub(crate) fn merit_fields(ui: &mut Ui, p: &mut OptSet) {
-    fields_ui(ui, p, "merit", &["merit"]);
+    let names = p.merit_fields();
+    fields_ui(ui, p, "merit", &names);
     if p.merit() != "none" {
-        fields_ui(ui, p, "rings", &["rings", "reference"]);
         lensbench_gui_kit::widgets::fields::note(
             ui,
             tr("Adds the polychromatic RMS of every field (field weights) as terms."),

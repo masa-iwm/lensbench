@@ -132,6 +132,17 @@ impl Default for DocPanels {
 }
 
 impl DocPanels {
+    /// 種類ごとの実行の設定（保存する形・計算に渡す形にする）
+    pub(super) fn sets(&self) -> lensbench_gui_model::run_set::sets::SetsRef<'_> {
+        lensbench_gui_model::run_set::sets::SetsRef {
+            opt: &self.opt,
+            swap: &self.swap,
+            zoom: &self.zoom,
+            tol: &self.tol,
+            thermal: &self.thermal,
+        }
+    }
+
     /// 実行 k の設定（保存した形 v）を読む。行が入れ替わるので、設定の表の選択・書き換え中の文字は捨てる。
     /// 読めなければ何も変えない
     pub(super) fn load_set(&mut self, k: RunKind, v: &Value) -> Result<(), String> {

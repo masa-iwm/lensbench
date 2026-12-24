@@ -4,9 +4,9 @@
 use super::*;
 use crate::{optim_panel as op, swap_panel as sp, thermal_panel as hp, tol_panel as tp};
 use crate::{run_data::RunResult, zoom_panel as zp};
-use lensbench_docedit::runs::{plan_text, RunState, RunTable};
+use lensbench_docedit::runs::RunTable;
 use lensbench_gui_kit::widgets::menu;
-use lensbench_gui_model::run_out::{opt::term_vals, secs_text};
+use lensbench_gui_model::run_out::{opt::term_vals, plan_line};
 use lensbench_gui_model::run_set::{opt::sheets::Cands, swap::doc::doc_project};
 
 /// 種類を選ぶ欄。替えたら新しい種類
@@ -116,18 +116,7 @@ impl Core {
 
     /// 計算の量の見込みと、前に回したときの時間
     fn plan_line(&self, ui: &mut Ui, k: RunKind, params: &Value) {
-        let last = (self.d.p.runs.list().iter().rev())
-            .filter(|r| r.kind == k && !r.check && r.state == RunState::Done)
-            .find_map(|r| r.secs);
-        let mut t = plan_text(k, params);
-        if let Some(s) = last {
-            let last = trf("last run {}", &[&secs_text(s)]);
-            t = if t.is_empty() {
-                last
-            } else {
-                format!("{t} · {last}")
-            };
-        }
+        let t = plan_line(&self.d.p.runs, k, params);
         if !t.is_empty() {
             ui.label(RichText::new(t).small().weak());
         }
