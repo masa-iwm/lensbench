@@ -6,6 +6,8 @@
 //! 計算のクレート（engine）に依るのは、GUI の共有の層のうちここだけ（画面の中身は `lensbench-gui-model`、部品の決まりは
 //! `lensbench-gui-base`）。
 
+#[cfg(target_arch = "wasm32")]
+pub mod grow;
 pub mod pace;
 pub mod panics;
 #[cfg(any(target_arch = "wasm32", test))]

@@ -7,13 +7,14 @@
 //! 割り当てて返し、空きとして持たせる。広げる回数は大きさの対数ほどになる（wasm のメモリは縮まないので、
 //! 返した分はそのまま次の割り当てに使われる。dlmalloc は大きな塊も上の端を延ばして割り当て、返すと上の端の
 //! 空きに戻す）。スレッドありの版（共有メモリ）では、ほかのスレッドが広げた分も「広がった」に入るが、先に広げる
-//! のは 1 度に 1 つのスレッドだけ（[`BUSY`]）で、多めに確保するだけになる。ライブラリに置くので、外で組む Web の
-//! 入口はアロケータを置かない（docs/rust.md）
+//! のは 1 度に 1 つのスレッドだけ（[`BUSY`]）で、多めに確保するだけになる。`#[global_allocator]` に置くのは
+//! lensbench-web なので、外で組む Web の入口はアロケータを置かない（docs/rust.md）
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicBool, Ordering};
 
-pub(crate) struct Grow;
+/// 入口の `#[global_allocator]` に置く割り当て
+pub struct Grow;
 
 /// 先に広げている最中（その中の割り当てでは広げない）
 static BUSY: AtomicBool = AtomicBool::new(false);
