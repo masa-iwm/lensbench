@@ -326,13 +326,15 @@ fn loaded_files_stay_under_root() {
         let e = r.unwrap_err();
         assert!(e.message.contains("outside --root"), "{}", e.message);
     };
-    let mut refs = vec![secret.display().to_string(), "../secret.zmx".to_string()];
+    let refs = [secret.display().to_string(), "../secret.zmx".to_string()];
     #[cfg(unix)]
-    {
+    let link = {
         std::os::unix::fs::symlink(&secret, root.join("link.zmx")).unwrap();
-        refs.push("link.zmx".into());
-    }
-    for f in &refs {
+        Some("link.zmx".to_string())
+    };
+    #[cfg(not(unix))]
+    let link = None;
+    for f in refs.iter().chain(&link) {
         std::fs::write(root.join("p.json"), sample_with_file(f).to_string()).unwrap();
         let load = json!({ "file": "p.json", "glass_dirs": glass });
         outside(sv.call("load", &load, None));

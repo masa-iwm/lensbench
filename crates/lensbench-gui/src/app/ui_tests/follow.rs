@@ -379,11 +379,9 @@ fn panel_variables_follow_renamed_blocks_and_renumbered_faces() {
     }
     settle(&mut h);
     assert_eq!(names(&h), ["M:0?.c", "M:0.c"]);
-    assert!(
-        h.state().c.d.status.text.contains("M:0?.c"),
-        "{}",
-        h.state().c.d.status.text
-    );
+    // 下の行は、後から届いた解析の知らせに替わることがあるので、履歴を見る
+    let log = &h.state().c.status_log;
+    assert!(log.iter().any(|x| x.0.contains("M:0?.c")), "{log:?}");
 }
 
 /// 面を消す変更を元に戻す・やり直すと、パネルの変数の名前も前・後に戻る（元に戻す段は差の操作で、面の番号の
