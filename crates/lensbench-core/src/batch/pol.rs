@@ -169,6 +169,21 @@ fn cadd<V: Lanes>(a: Cl<V>, b: Cl<V>) -> Cl<V> {
     (a.0 + b.0, a.1 + b.1)
 }
 
+/// Jones 面の行列の基底 (u, v)。[`trace::apply_jones`] と同じ式（0 の足し算・引き算、z の成分が 0 の光線は +z の側に
+/// 数えることも同じ）
+#[doc(hidden)]
+#[cfg_attr(not(debug_assertions), inline(always))]
+pub fn jones_basis_l<V: Lanes>(kl: &VL<V>) -> (VL<V>, VL<V>) {
+    let (zero, one) = (V::splat(0.0), V::splat(1.0));
+    let k2 = kl[2];
+    let sz = sel(k2.lt(0.0), -one, one);
+    let inv = one / (one + k2.abs());
+    let h = [(kl[0] + 0.0) * inv, (kl[1] + 0.0) * inv, (k2 + sz) * inv];
+    let u = [one - h[0] * kl[0], zero - h[1] * kl[0], zero - h[2] * kl[0]];
+    let v = [zero - h[0] * kl[1], one - h[1] * kl[1], zero - h[2] * kl[1]];
+    (u, v)
+}
+
 /// 面での電場の変化（[`trace::pol_surface`] の組の版。複屈折材の板を除く）。g = 面の前後の方向・法線・入射角の
 /// cos、act = 処理する光線（ほかの光線の電場は使わない値になる）。係数のエラーは光線ごとに持つ
 #[cfg_attr(not(debug_assertions), inline(always))]
@@ -186,13 +201,7 @@ pub(super) fn pol_surface_l<V: Lanes, const N: usize>(
     match &pr.surf[j].kind {
         PolKind::None => {}
         PolKind::Jones(m) => {
-            // u・v は [`trace::pol_surface`] と同じ式（0 の足し算・引き算も同じ）
-            let k2 = kl[2];
-            let sz = sel(k2.gt(0.0), one, sel(k2.lt(0.0), -one, zero));
-            let inv = one / (one + k2.abs());
-            let h = [(kl[0] + 0.0) * inv, (kl[1] + 0.0) * inv, (k2 + sz) * inv];
-            let u = [one - h[0] * kl[0], zero - h[1] * kl[0], zero - h[2] * kl[0]];
-            let v = [zero - h[0] * kl[1], one - h[1] * kl[1], zero - h[2] * kl[1]];
+            let (u, v) = jones_basis_l(kl);
             let m = *m;
             e.recombine(&u, &v, &u, &v, |eu, ev| {
                 (
@@ -202,9 +211,12 @@ pub(super) fn pol_surface_l<V: Lanes, const N: usize>(
             });
         }
         PolKind::Iface(f) => {
-            // s = kin × nv（小さければ kin × x̂）を規格化
+            // s = kin × nv（小さければ [`crate::math::perpendicular`]）を規格化
             let s1 = cross_l(kin, nv);
-            let s2 = cross_l(kin, &[one, zero, zero]);
+            let sx = cross_l(kin, &[one, zero, zero]);
+            let sy = cross_l(kin, &[zero, one, zero]);
+            let ok = dot_l(&sx, &sx).sqrt().gt(crate::tol::PERPENDICULAR_MIN);
+            let s2 = sel3(ok, sx, sy);
             let ok = dot_l(&s1, &s1).sqrt().gt(1e-12);
             let sv = sel3(ok, s1, s2);
             let inv = one / dot_l(&sv, &sv).sqrt();

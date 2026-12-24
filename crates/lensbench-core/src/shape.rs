@@ -476,6 +476,7 @@ impl Irregular {
         };
         let (px, py) = (x - dx, y - dy);
         let mut z = self.local(px, py).0;
+        let mut last = f64::INFINITY;
         for _ in 0..50 {
             let qq = q(px, py, z);
             let (f, fx, fy) = self.local(qq[0], qq[1]);
@@ -487,9 +488,15 @@ impl Irregular {
             }
             let step = g / gz;
             z -= step;
+            last = step.abs();
             if step.abs() <= 1e-15 * (1.0 + z.abs()) {
                 break;
             }
+        }
+        // 刻みの丸めは Q = Mᵀ (P − d) の px・py の項からも来るので、尺度に入れる。
+        // 丸めの大きさまで縮まらずに反復が終わったら、面はこの点で求まらない（行き来する途中の値を返さない）
+        if !crate::trace::newton_done(last, px.abs() + py.abs(), z) {
+            return (f64::NAN, f64::NAN, f64::NAN);
         }
         let qq = q(px, py, z);
         let (_, fx, fy) = self.local(qq[0], qq[1]);
@@ -535,17 +542,16 @@ fn toroidal_isect(c: f64, kc: f64, a: &[f64], cx: f64, pl: V3, kl: V3, sig: f64)
     }
     let mut bad = false;
     if cx != 0.0 || a.iter().any(|&v| v != 0.0) || s == 0.0 && c != 0.0 {
-        let mut ds = f64::NAN;
         for _ in 0..60 {
             let q = add(pl, scale(kl, s));
             let (z, zx, zy) = sag_toroidal(c, kc, a, cx, q[0], q[1]);
-            ds = (q[2] - z) / (kl[2] - zx * kl[0] - zy * kl[1]);
+            let ds = (q[2] - z) / (kl[2] - zx * kl[0] - zy * kl[1]);
             s -= ds;
+            bad = !crate::trace::newton_done(ds, s, z);
             if !(ds.abs() > crate::trace::newton_tol(s, z)) {
                 break;
             }
         }
-        bad = !(ds.abs() <= 1e-10);
     }
     (s, bad)
 }

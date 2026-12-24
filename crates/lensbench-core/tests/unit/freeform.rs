@@ -209,3 +209,21 @@ fn zernike_decenter_defaults_to_zero() {
     .unwrap();
     assert_eq!(z, ZernSag::new(false, 5.0, vec![0.0, 1e-3], false));
 }
+
+/// Irregular の矢高のニュートン法が 2 点を行き来して縮まらない点は、途中の値でなく NaN。求まる点の値は面の式を満たす
+#[test]
+fn irregular_sag_is_nan_when_newton_does_not_settle() {
+    use lensbench_core::shape::Irregular;
+    let ir = Irregular::new(
+        0.04808743325491918,
+        -0.1394322794036772,
+        [-0.4109762432801276, 0.9964569829147036],
+        [12.196204920724814, 14.2558443762025],
+        [0.8154938927053301, 0.41239978884698814, -0.9898882926599071],
+        160.12819027212348,
+        10.0,
+    );
+    let (z, _, _) = ir.sag(-5.906556793723601, 9.983211182575298);
+    assert!(z.is_nan(), "{z}");
+    assert!(ir.sag(-2.0, 3.0).0.is_finite());
+}

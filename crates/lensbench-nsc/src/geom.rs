@@ -163,16 +163,18 @@ fn optical(
             cand[0] = -cc / (2.0 * b);
         }
     }
-    if kl[2] != 0.0 {
-        cand[2] = -pl[2] / kl[2];
-    }
     let conic = matches!(
         sh,
         lensbench_core::shape::Shape::Conic { .. } | lensbench_core::shape::Shape::Plane
     ) || (matches!(sh, lensbench_core::shape::Shape::EvenAsphere(_)) && !d.has_asph());
+    // 曲率のある二次曲面だけの面は上の根がそのまま交点。頂点の平面は、形をニュートン法で詰める面の初期値と平面の交点
+    let exact = conic && c != 0.0;
+    if !exact && kl[2] != 0.0 {
+        cand[2] = -pl[2] / kl[2];
+    }
     let mut best: Option<LocalHit> = None;
     for &t0 in cand.iter().filter(|t| t.is_finite()) {
-        let Some(t) = refine(&sh, pl, kl, t0, conic && c != 0.0) else {
+        let Some(t) = refine(&sh, pl, kl, t0, exact) else {
             continue;
         };
         if t.is_nan() || t <= tmin || best.is_some_and(|b| b.t <= t) {

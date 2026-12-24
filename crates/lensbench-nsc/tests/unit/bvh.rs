@@ -2,7 +2,7 @@
 //! 1. 乱数場面・同じ重心・厚さ 0 の箱・方向成分 0（`-0.0` を含む）の光線・深さ `MAX_DEPTH` に届く木で BVH と全数走査を比べる
 //! 2. 同じ物と別の物の面が 3 つ以上 `SELF_EPS` の中に重なるとき、訪問順の全順列で同じ面を選ぶ
 
-use lensbench_core::coating::Coatings;
+use lensbench_core::coating::{Coatings, C64};
 use lensbench_core::material::Material;
 use lensbench_core::math::{normalize, V3};
 use lensbench_core::rng::CounterRng;
@@ -12,7 +12,7 @@ use lensbench_core::System;
 use lensbench_formats::zmx::{load_with, LoadOptions};
 use lensbench_nsc::bvh::{slab_t, Bvh, MAX_DEPTH};
 use lensbench_nsc::geom::{face_hit_t, select_nearest_hits, MIN_T, SELF_EPS};
-use lensbench_nsc::{DetectorSpec, NscOpts, Tracer};
+use lensbench_nsc::{DetectorSpec, NscOpts, StartRay, Tracer};
 use lensbench_project::scene::{Face, Object, ObjectKind, Scene, Shape};
 use std::path::PathBuf;
 
@@ -983,5 +983,78 @@ fn tracer_nearest_matches_bruteforce_on_seams_and_reference_systems() {
             let r = tr.nearest_brute(*p, *k, skip);
             assert_eq!(b, r, "{name} ray {ri}: p={p:?} k={k:?} skip={skip:?}");
         }
+    }
+}
+
+/// 頂点のすぐ近くを通る光線は、球面の頂点の平面でなく球面の交点に当たる（平面の交点は許容差の内だが、交点ではない）
+#[test]
+fn sphere_hits_near_the_vertex_are_on_the_sphere() {
+    let c = 0.2;
+    let f = empty_face(
+        0,
+        Shape::Optical {
+            surface: Box::new(Surface {
+                c,
+                semi: 2.0,
+                ..Default::default()
+            }),
+            extent: 2.0,
+        },
+        100.0,
+    );
+    for y in [0.0f64, 1e-4, 3e-4, 8e-4, 0.1] {
+        for (z, kz) in [(0.0, 1.0), (200.0, -1.0)] {
+            let t = face_hit_t(&f, [0.0, y, z], [0.0, 0.0, kz]).unwrap();
+            let sag = c * y * y / (1.0 + (1.0 - c * c * y * y).sqrt());
+            assert!((t - (100.0 + kz * sag)).abs() < 1e-12, "{y} {kz} {t}");
+        }
+    }
+}
+
+/// ちょうど x の向きの光線が面に垂直に当たっても、電場が定まる（s の向きを決められずに NaN にならない）
+#[test]
+fn normal_incidence_along_x_has_a_finite_field() {
+    let s = load_sys("A0");
+    let coat = Coatings::for_system(&s).unwrap();
+    let opts = NscOpts::default();
+    // x の向き・z の向きを向いた、空気からガラスへの平面 1 枚
+    let run = |r: [V3; 3], k: V3| {
+        let mut sc = Scene::new();
+        sc.systems.push("system".into());
+        sc.objects = vec![Object {
+            name: "P".into(),
+            kind: ObjectKind::Lens,
+            faces: vec![0],
+            closed: true,
+        }];
+        let mut f = empty_face(0, plane_shape(5.0), 0.0);
+        f.frame.r = r;
+        f.plus = Material::Glass("N-SK16".into());
+        sc.faces.push(f);
+        let tr = Tracer::new(&sc, &[&s], &coat, &opts).unwrap();
+        let start = StartRay {
+            p: k.map(|v| -10.0 * v),
+            k,
+            e: [0.0, 1.0, 0.0].map(|v| C64::new(v, 0.0)),
+        };
+        let mut out = Vec::new();
+        tr.trace(&start, 0, true, &mut out);
+        let mut p: Vec<f64> = out.iter().map(|b| b.power).collect();
+        p.sort_by(f64::total_cmp);
+        p
+    };
+    let z = run(
+        [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+        [0.0, 0.0, 1.0],
+    );
+    let x = run(
+        [[0.0, 0.0, 1.0], [0.0, 1.0, 0.0], [-1.0, 0.0, 0.0]],
+        [1.0, 0.0, 0.0],
+    );
+    assert_eq!(z.len(), 2);
+    assert!(z[0] > 0.01 && (z[0] + z[1] - 1.0).abs() < 1e-14, "{z:?}");
+    assert_eq!(x.len(), 2);
+    for (a, b) in x.iter().zip(&z) {
+        assert!((a - b).abs() < 1e-15, "{x:?} {z:?}");
     }
 }

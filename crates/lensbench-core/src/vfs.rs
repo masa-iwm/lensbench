@@ -84,31 +84,6 @@ pub mod imp {
         }
         res
     }
-    pub(super) fn write_atomic(p: &Path, b: &[u8]) -> io::Result<()> {
-        use std::io::Write;
-        let dir = match p.parent() {
-            Some(d) if !d.as_os_str().is_empty() => d.to_path_buf(),
-            _ => PathBuf::from("."),
-        };
-        let name = p
-            .file_name()
-            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "no file name"))?;
-        let mut tmp_name = std::ffi::OsString::from(".");
-        tmp_name.push(name);
-        tmp_name.push(format!(".{}.tmp", std::process::id()));
-        let tmp = dir.join(tmp_name);
-        let r = (|| {
-            let mut f = std::fs::File::create(&tmp)?;
-            f.write_all(b)?;
-            f.sync_all()?;
-            drop(f);
-            std::fs::rename(&tmp, p)
-        })();
-        if r.is_err() {
-            let _ = std::fs::remove_file(&tmp);
-        }
-        r
-    }
     pub(super) fn append(p: &Path, b: &[u8]) -> io::Result<()> {
         use std::io::Write;
         std::fs::OpenOptions::new()
@@ -155,9 +130,6 @@ impl Fs for StdFs {
     }
     fn write(&self, p: &Path, b: &[u8]) -> io::Result<()> {
         imp::write(p, b)
-    }
-    fn write_atomic(&self, p: &Path, b: &[u8]) -> io::Result<()> {
-        imp::write_atomic(p, b)
     }
     fn append(&self, p: &Path, b: &[u8]) -> io::Result<()> {
         imp::append(p, b)

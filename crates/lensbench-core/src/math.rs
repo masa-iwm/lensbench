@@ -3,6 +3,16 @@
 pub type V3 = [f64; 3];
 pub type M3 = [[f64; 3]; 3];
 
+/// 単位ベクトル k に垂直なベクトル（規格化前）: k × x̂。k がほぼ ±x なら k × ŷ
+pub fn perpendicular(k: V3) -> V3 {
+    let u = cross(k, [1.0, 0.0, 0.0]);
+    if norm(u) > crate::tol::PERPENDICULAR_MIN {
+        u
+    } else {
+        cross(k, [0.0, 1.0, 0.0])
+    }
+}
+
 pub const I3: M3 = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
 
 #[inline]

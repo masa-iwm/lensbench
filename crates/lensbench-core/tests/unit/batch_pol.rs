@@ -100,3 +100,75 @@ fn lane_aperture_matches_scalar_for_an_off_center_hole() {
         }
     }
 }
+
+/// 垂直なベクトルは、x の向きの光線でも長さが 0 にならない
+#[test]
+fn perpendicular_is_defined_along_x() {
+    use lensbench_core::math::{dot, norm, normalize, perpendicular};
+    for k in [
+        [1.0, 0.0, 0.0],
+        [-1.0, 0.0, 0.0],
+        [1.0, 6e-17, 0.0],
+        [0.0, 0.0, 1.0],
+        normalize([0.3, -0.4, 0.5]),
+    ] {
+        let u = normalize(perpendicular(k));
+        assert!(
+            (norm(u) - 1.0).abs() < 1e-15 && dot(u, k).abs() < 1e-15,
+            "{k:?} {u:?}"
+        );
+    }
+}
+
+/// Jones 面を、面の中を進む光線（z の成分 0）でも電場の大きさを変えずに通す（単位行列）
+#[test]
+fn jones_basis_is_unitary_for_a_ray_in_the_surface() {
+    use lensbench_core::coating::C64;
+    let (o, i) = (C64::new(0.0, 0.0), C64::new(1.0, 0.0));
+    let r = std::f64::consts::FRAC_1_SQRT_2;
+    for (kl, e) in [
+        ([1.0, 0.0, 0.0], [o, C64::new(0.6, 0.0), C64::new(0.0, 0.8)]),
+        ([r, r, 0.0], [C64::new(r, 0.0), C64::new(-r, 0.0), o]),
+        ([0.0, 0.6, 0.8], [i, o, o]),
+    ] {
+        let mut x = [e];
+        trace::apply_jones(&mut x, kl, &[i, o, o, i]);
+        for c in 0..3 {
+            assert!((x[0][c] - e[c]).norm() < 1e-15, "{kl:?} {:?}", x[0]);
+        }
+    }
+}
+
+/// まとめた追跡の Jones 面の基底は、光線ごとの追跡と同じ（z の成分が 0 の光線も）
+#[test]
+fn lane_jones_basis_matches_scalar() {
+    use lensbench_core::coating::C64;
+    use lensbench_core::math::{dot, normalize};
+    let (o, i) = (C64::new(0.0, 0.0), C64::new(1.0, 0.0));
+    let ks = [
+        [1.0, 0.0, 0.0],
+        [0.6, -0.8, 0.0],
+        [0.0, 1.0, -0.0],
+        [0.0, 0.6, 0.8],
+        [0.3, 0.4, -1.0],
+        [0.0, 0.0, 1.0],
+        [0.0, 0.0, -1.0],
+    ]
+    .map(normalize);
+    for k in ks {
+        let (u, v) = jones_basis_l(&k.map(Wide::splat));
+        for l in 0..Wide::N {
+            let (u, v) = (get(&u, l), get(&v, l));
+            assert!(dot(u, k).abs() < 1e-15 && dot(v, k).abs() < 1e-15, "{k:?}");
+            // 基底の片方だけを通す行列で、その基底の電場は変わらない
+            for (b, m) in [(u, [i, o, o, o]), (v, [o, o, o, i])] {
+                let e = b.map(|x| C64::new(x, 0.0));
+                let mut x = [e];
+                trace::apply_jones(&mut x, k, &m);
+                for c in 0..3 {
+                    assert!((x[0][c] - e[c]).norm() < 1e-15, "{k:?} {b:?} {:?}", x[0]);
+                }
+            }
+        }
+    }
+}

@@ -543,3 +543,57 @@ fn pol_matches_scalar() {
     check_pol("A0+表（通る）", &s, &c, &qx, &qy);
     check_pol("A0+表（範囲外）", &s, &c, &px, &py);
 }
+
+/// 系を 1 億倍にしても、非球面・自由曲面に当たる光線は同じ（交点までの距離が数十 m を超えると、交点の丸めが
+/// ニュートン法の判定の固定の下限より大きくなる）
+#[test]
+fn newton_converges_on_huge_systems() {
+    let (px, py) = grid(21, 1.0);
+    let k = 1e8;
+    // 係数 a の項の次数（長さの n 乗分の 1。n = [傾き, 切片] の i の 1 次式）に合わせて縮める
+    let shapes: [(SurfType, Vec<f64>, [i32; 2]); 3] = [
+        (SurfType::EvenAsph, vec![0.0, 1e-6], [2, 1]),
+        (SurfType::OddAsph, vec![0.0, 0.0, 2e-5], [1, 0]),
+        (SurfType::Toroidal, vec![0.0, 1e-6], [2, 1]),
+    ];
+    for (ty, a, pow) in shapes {
+        let make = |k: f64| {
+            let mut rx = load("A0").into_prescription();
+            rx.aperture.1 *= k;
+            for d in &mut rx.surfaces {
+                d.c /= k;
+                d.t *= k;
+                d.semi *= k;
+            }
+            let d = &mut rx.surfaces[6];
+            d.set_type(ty);
+            d.set_asph(
+                a.iter()
+                    .enumerate()
+                    .map(|(i, v)| v / k.powi(pow[0] * i as i32 + pow[1]))
+                    .collect(),
+            );
+            rx.build_raw().unwrap()
+        };
+        let (s1, s2) = (make(1.0), make(k));
+        for batch in [false, true] {
+            let run = |s: &System| {
+                with_batch(batch, || {
+                    s.try_trace(
+                        FieldSel::Index(s.fields.len() - 1),
+                        &px,
+                        &py,
+                        None,
+                        None,
+                        false,
+                    )
+                    .unwrap()
+                })
+            };
+            let ok = |t: &Trace| t.rays.iter().filter(|r| r.status.is_ok()).count();
+            let (a, b) = (run(&s1), run(&s2));
+            assert!(ok(&a) > 100, "{ty:?} {}", ok(&a));
+            assert_eq!(ok(&a), ok(&b), "{ty:?} batch {batch}");
+        }
+    }
+}

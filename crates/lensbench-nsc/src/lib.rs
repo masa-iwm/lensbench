@@ -47,7 +47,7 @@ pub use lines::{spread, Polyline};
 
 use geom::{Bound, LocalHit};
 use lensbench_core::coating::{Coatings, Iface, C64};
-use lensbench_core::math::{cross, dot, norm, normalize, scale, V3};
+use lensbench_core::math::{cross, dot, norm, normalize, perpendicular, scale, V3};
 use lensbench_core::rng::CounterRng;
 use lensbench_core::scatter::{Bsdf, FinishAt, Scatter, ScatterSide};
 use lensbench_core::surface::Aperture;
@@ -1046,6 +1046,8 @@ impl<'a> Tracer<'a> {
                                         passes: s.passes,
                                         key: branch_key(s.key, 1),
                                     };
+                                    // 反射の枝の後の透過と、透過の後の反射の枝が同じ印にならないように、透過も分かれた枝にする
+                                    s.key = branch_key(s.key, 0);
                                     s.k = kt;
                                     s.e = et;
                                     // 透過を先に積むと反射の枝から先に追う（どちらでも結果は同じ）
@@ -1236,7 +1238,7 @@ fn refract(k: V3, n: V3, n1: f64, n2: f64) -> Option<V3> {
 fn coef(f: &Iface, e: CV3, kin: V3, kout: V3, nv: V3, cosi: f64, mirror: bool) -> CV3 {
     let mut sv = cross(kin, nv);
     if norm(sv).is_nan() || norm(sv) <= lensbench_core::tol::PARALLEL_SIN {
-        sv = cross(kin, [1.0, 0.0, 0.0]);
+        sv = perpendicular(kin);
     }
     let sv = normalize(sv);
     let pin = cross(sv, kin);

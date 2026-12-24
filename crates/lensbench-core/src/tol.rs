@@ -67,6 +67,12 @@ pub const AIM_LINE_MIN: f64 = 1e-6;
 /// これ以下なら、偏光の基底（s 偏光の向きなど）をその 2 本から作らずに別の決め方にする（丸めで向きが定まらないため）
 pub const PARALLEL_SIN: f64 = 1e-12;
 
+/// 向き k に垂直なベクトルを k × x̂ で作る最小の長さ（これ以下なら k × ŷ。[`crate::math::perpendicular`]）
+pub const PERPENDICULAR_MIN: f64 = 1e-6;
+
+/// 交点のニュートン法が、止める刻みに届かず反復の上限で終わっても、求まったとみなす最後の刻み [mm]
+pub const NEWTON_ACCEPT: f64 = 1e-10;
+
 /// 交点のニュートン法を止める刻みの下限 [mm]（`trace::newton_tol` とまとめた追跡で同じ）。実際の刻みはこれと距離 s・
 /// 矢高 z の丸め（8 ulp）の大きい方
 pub const NEWTON_STEP_MIN: f64 = 1e-14;

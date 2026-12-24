@@ -202,7 +202,9 @@ macro_rules! newton_l {
             let tol = sel(t.gt(tm), t, V::splat(tm));
             act = act & dn.abs().gt(tol);
         }
-        (s, go & !ds.abs().le(1e-10))
+        // trace::newton_done と同じ（act が落ちた光線は止める刻みに届いたか NaN）
+        let ok = ds.abs().le(crate::tol::NEWTON_ACCEPT) | (!act & ds.is_finite());
+        (s, go & !ok)
     }};
 }
 
@@ -532,7 +534,7 @@ fn isect_newton_impl<V: ColdLanes, const N: usize, const AVX2: bool>(
             return;
         }
     };
-    // !(|ds| <= 1e-10)（NaN も）は求まらない。位置・光路長は求まらなくても進める（光線ごとの版と同じ）
+    // 反復で求まらない光線は誤りにする。位置・光路長は求まらなくても進める（光線ごとの版と同じ）
     *err = mark(*err, bad, jf);
     *pl = sel3(m, axpy(*pl, *kl, s), *pl);
     *opl = sel(m, *opl + *nprev * s, *opl);

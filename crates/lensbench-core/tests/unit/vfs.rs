@@ -234,6 +234,36 @@ fn snapshot_answers_from_what_it_saw() {
     });
 }
 
+/// 同じファイルへ並べて保存しても、一時ファイルがぶつからない（どれも成功し、中身は書いたどれか 1 つそのもの）
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn parallel_atomic_writes_do_not_share_a_temporary_file() {
+    let d = std::env::temp_dir().join(format!("lb-vfs-parallel-{}", std::process::id()));
+    std::fs::create_dir_all(&d).unwrap();
+    let p = d.join("a.json");
+    // 同じ書き先への並行は Unix だけで見る（Windows は開いているファイルの置き換えを断ることがある）
+    #[cfg(unix)]
+    std::thread::scope(|s| {
+        for t in 0..8u8 {
+            let p = &p;
+            s.spawn(move || {
+                let body = vec![b'a' + t; 20_000 + 1000 * t as usize];
+                for _ in 0..20 {
+                    vfs::write_atomic(p, &body).unwrap();
+                    let got = std::fs::read(p).unwrap();
+                    let n = (got[0] - b'a') as usize;
+                    assert_eq!(got.len(), 20_000 + 1000 * n);
+                    assert!(got.iter().all(|&b| b == got[0]));
+                }
+            });
+        }
+    });
+    vfs::write_atomic(&p, b"last").unwrap();
+    let names = std::fs::read_dir(&d).unwrap().count();
+    assert_eq!(names, 1);
+    let _ = std::fs::remove_dir_all(&d);
+}
+
 #[test]
 fn names_below_a_folder() {
     for ok in ["a.step", "sub/a.step", "sub\\a.step", "..a", "a b.DAT"] {

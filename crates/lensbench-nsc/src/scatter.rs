@@ -245,6 +245,8 @@ impl Tracer<'_> {
                     );
                 }
                 if tis < 1.0 {
+                    // 散乱しなかった分も分かれた枝（境界の透過と同じ）
+                    s.key = branch_key(s.key, 0);
                     let a = (1.0 - tis).sqrt();
                     s.e = s.e.map(|z| z * a);
                     let ps = power_of(&s.e);

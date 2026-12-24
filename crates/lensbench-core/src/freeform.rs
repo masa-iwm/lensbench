@@ -1003,15 +1003,16 @@ pub(crate) fn isect_with(
     f: impl Fn(f64, f64) -> (f64, f64, f64),
 ) -> (f64, bool) {
     let mut s = conic_isect(c, k, pl, kl, sig);
-    let mut ds = f64::NAN;
+    let mut ok = false;
     for _ in 0..60 {
         let q = add(pl, scale(kl, s));
         let (z, zx, zy) = f(q[0], q[1]);
-        ds = (q[2] - z) / (kl[2] - zx * kl[0] - zy * kl[1]);
+        let ds = (q[2] - z) / (kl[2] - zx * kl[0] - zy * kl[1]);
         s -= ds;
+        ok = crate::trace::newton_done(ds, s, z);
         if !(ds.abs() > crate::trace::newton_tol(s, z)) {
             break;
         }
     }
-    (s, !(ds.abs() <= 1e-10))
+    (s, !ok)
 }

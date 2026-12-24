@@ -218,3 +218,22 @@ fn selfoc_meridional_ray_follows_the_cosine() {
     assert!((y - y0 * (gg * t).cos()).abs() < 1e-15);
     assert!((u + y0 * gg * (gg * t).sin()).abs() < 1e-15);
 }
+
+/// 速い経路は、長さの上限が無限でも桁あふれせずに終わり、中断も見る
+#[test]
+fn axial_path_ends_without_a_length_limit() {
+    let g = gradium([0.0; 4]);
+    let run = |max_len: f64| {
+        propagate(
+            &g,
+            0.55,
+            [0.0; 3],
+            [0.0, 0.0, 1.0],
+            // どこでも符号が変わらない（次の面に届かない）
+            |_| -1.0,
+            max_len,
+        )
+    };
+    assert!(run(f64::INFINITY).is_none());
+    assert!(run(1e30).is_none());
+}

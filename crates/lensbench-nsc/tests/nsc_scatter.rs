@@ -367,3 +367,42 @@ fn a_stop_with_a_finish_passed_twice_traces() {
     let src = system_source(s, &[0], 11, s.primary, 1.0, None).unwrap();
     check_budget("stop passed twice", &tr.run(&src).unwrap().budget, 1e-12);
 }
+
+/// 決まった分岐で、出来事の数が同じ別の経路の枝は、別の乱数で散乱する（反射と透過、散乱した分としなかった分）。
+/// 面を全部平らにした A0 の全部の面を Lambert の散乱にすると、法線がどこでも同じなので、同じ乱数なら同じ向きになる
+#[test]
+fn branches_scatter_independently() {
+    let mut rx = load("A0").into_prescription();
+    rx.surfaces.iter_mut().for_each(|d| d.c = 0.0);
+    let s = rx.build_raw().unwrap();
+    let coat = Coatings::for_system(&s).unwrap();
+    let finishes = [1, 2, 3, 4, 6, 7]
+        .map(|j| Finish {
+            surface: Some(j),
+            scatter: Some(Scatter::lambert(0.5)),
+            ..Default::default()
+        })
+        .to_vec();
+    let rough = with_finishes(&s, finishes);
+    let mut sc = Scene::new();
+    sc.add_system("system", &rough, None).unwrap();
+    sc.finish().unwrap();
+    let tr = Tracer::new(&sc, &[&rough], &coat, &NscOpts::default()).unwrap();
+    let src = system_source(&s, &[0], 1, s.primary, 1.0, None).unwrap();
+    let mut out = Vec::new();
+    tr.trace(&src[0], 0, true, &mut out);
+    // 最後の出来事が散乱だった枝の向き（z は表と裏で符号が違うので大きさ）
+    let mut seen: Vec<(usize, u64)> = Vec::new();
+    let mut dup = 0;
+    for b in &out {
+        let Some(h) = b.hits.last() else { continue };
+        if !matches!(h.kind, EventKind::Scatter | EventKind::ScatterReflect) {
+            continue;
+        }
+        let key = (h.face, (b.k[2].abs() * 1e9) as u64);
+        dup += usize::from(seen.contains(&key));
+        seen.push(key);
+    }
+    assert!(seen.len() > 20);
+    assert_eq!(dup, 0, "of {}", seen.len());
+}

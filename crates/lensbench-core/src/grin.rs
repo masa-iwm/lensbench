@@ -643,7 +643,7 @@ pub fn propagate_with(
     let mut hs = g.step().min(hmax);
     let hmin = hmax * 1e-9;
     let mut len = 0.0;
-    for i in 0..1_000_000u32 {
+    for i in 0..MAX_STEPS {
         // 長い媒質（刻みが小さいまま進む光線）でも中断を見る（中断の印。光線は誤りになり、解析が中断を返す）
         if i % 4096 == 4095 && crate::par::cancelled() {
             return None;
@@ -751,8 +751,14 @@ fn axial(
     let mut cur = (p, 0.0);
     let mut fa = fr;
     let s0 = fr.signum();
-    let npan = (max_len / AX_PANEL) as usize + 10;
-    for _ in 0..npan {
+    // 上限は一般の経路の歩の数と同じ（厚みがけた違いに大きい・無限の壊れた系でも終わる）
+    let npan = ((max_len / AX_PANEL) as usize)
+        .saturating_add(10)
+        .min(MAX_STEPS as usize);
+    for i in 0..npan {
+        if i % 4096 == 4095 && crate::par::cancelled() {
+            return Some(None);
+        }
         let za = cur.0[2];
         let zb = za + sg * AX_PANEL;
         let nb = at(cur, za, zb)?;
@@ -813,6 +819,8 @@ fn axial(
     Some(None)
 }
 
+/// 1 つの媒質の中を進む歩（速い経路では区間）の数の上限
+const MAX_STEPS: u32 = 1_000_000;
 /// 軸方向の分布の速い経路の z の区間
 const AX_PANEL: f64 = 0.5;
 

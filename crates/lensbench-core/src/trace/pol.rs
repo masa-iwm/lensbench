@@ -227,15 +227,9 @@ pub(crate) fn rotate_min(e: CV3, ax: V3, c: f64) -> CV3 {
 pub(crate) const CNAN3: CV3 = [C64::new(f64::NAN, f64::NAN); 3];
 
 /// 電場（局所座標）に Jones 行列 m = [A, B, C, D] をかける。OpticStudio の Jones 面と同じく、局所の ±z 軸を光線の
-/// 向き kl へ移す最小の回転が x・y を運んだ横の基底で（Ex' = A·Ex + B·Ey、Ey' = C·Ex + D·Ey）
+/// 向き kl へ移す最小の回転（面の中を進む光線は +z から）が x・y を運んだ横の基底で（Ex' = A·Ex + B·Ey、Ey' = C·Ex + D·Ey）
 pub fn apply_jones(e: &mut [[C64; 3]], kl: V3, m: &[C64; 4]) {
-    let sz = if kl[2] > 0.0 {
-        1.0
-    } else if kl[2] < 0.0 {
-        -1.0
-    } else {
-        0.0
-    };
+    let sz = if kl[2] < 0.0 { -1.0 } else { 1.0 };
     let h = scale(add(kl, [0.0, 0.0, sz]), 1.0 / (1.0 + kl[2].abs()));
     let u = sub([1.0, 0.0, 0.0], scale(h, kl[0]));
     let v = sub([0.0, 1.0, 0.0], scale(h, kl[1]));
@@ -261,7 +255,7 @@ fn pol_surface(
         PolKind::Iface(f) => {
             let mut sv = cross(kin, nv);
             if !(norm(sv) > PARALLEL_SIN) {
-                sv = cross(kin, [1.0, 0.0, 0.0]);
+                sv = perpendicular(kin);
             }
             let sv = normalize(sv);
             let pin = cross(sv, kin);
@@ -311,7 +305,7 @@ fn pol_surface_crystal(
     let nth = 1.0 / (ca * ca / (no * no) + (1.0 - ca * ca) / (ne * ne)).sqrt();
     let mut sv = cross(kin, nv);
     if !(norm(sv) > PARALLEL_SIN) {
-        sv = cross(kin, [1.0, 0.0, 0.0]);
+        sv = perpendicular(kin);
     }
     let sv = normalize(sv);
     let pin = cross(sv, kin);
@@ -341,11 +335,7 @@ fn crystal_basis(axis: V3, k: V3, no: f64, ne: f64) -> (V3, V3, f64) {
     let ep = sub(a, scale(k, ca));
     let sn = norm(ep);
     if !(sn > PARALLEL_SIN) {
-        let mut u = cross(k, [1.0, 0.0, 0.0]);
-        if !(norm(u) > 1e-6) {
-            u = cross(k, [0.0, 1.0, 0.0]);
-        }
-        let u = normalize(u);
+        let u = normalize(perpendicular(k));
         return (u, cross(k, u), no);
     }
     let ee = scale(ep, 1.0 / sn);
@@ -376,7 +366,7 @@ fn pol_surface_cement(
     let (eo2, ee2, n2e) = crystal_basis(b.0, kl, b.1, b.2);
     let mut sv = cross(kin, nv);
     if !(norm(sv) > PARALLEL_SIN) {
-        sv = cross(kin, [1.0, 0.0, 0.0]);
+        sv = perpendicular(kin);
     }
     let sv = normalize(sv);
     let pin = cross(sv, kin);

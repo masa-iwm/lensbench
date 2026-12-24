@@ -305,8 +305,9 @@ pub(super) fn run<V: ColdLanes, const N: usize, const AVX2: bool>(
                             let tol = sel(t.gt(m), t, V::splat(m));
                             act = act & dn.abs().gt(tol);
                         }
-                        // !(|ds| <= 1e-10)（NaN も）
-                        err = mark(err, newton & !ds.abs().le(1e-10), jf);
+                        // trace::newton_done と同じ（act が落ちた光線は止める刻みに届いたか NaN）
+                        let ok = ds.abs().le(crate::tol::NEWTON_ACCEPT) | (!act & ds.is_finite());
+                        err = mark(err, newton & !ok, jf);
                     }
                     pl = sel3(m, axpy(pl, kl, s), pl);
                     opl = sel(m, opl + nprev * s, opl);
