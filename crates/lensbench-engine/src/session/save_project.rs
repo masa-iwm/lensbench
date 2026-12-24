@@ -136,7 +136,7 @@ pub(super) fn save_project(sess: &Session, path: &Path) -> Result<Value, RpcErr>
                 .into(),
         );
     }
-    std::fs::write(&out, proj.to_json())
+    lensbench_core::vfs::write(&out, proj.to_json())
         .map_err(|e| RpcErr::app(format!("{}: {e}", path.display())))?;
     Ok(json!({ "written": path, "notes": notes }))
 }

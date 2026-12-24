@@ -297,14 +297,17 @@ pub(super) fn settings(raw: &Raw, dirs: &[PathBuf], base: Option<&Path>) -> Resu
             cofn = a.get(1).map(|s| s.trim_matches('"').to_string());
         }
     }
-    let coating_file = cofn.and_then(|c| {
-        base.into_iter()
-            .chain(dirs.iter().map(|d| d.as_path()))
-            .map(|d| d.join(&c))
-            .find(|p| lensbench_core::vfs::exists(p))
-            // 絶対パスに（系の値・hash が作業フォルダによらない）
-            .map(|p| std::path::absolute(&p).unwrap_or(p))
-    });
+    // 膜ファイルは探すフォルダの中の名前だけ（.zmx が指す外のファイルは読まない）
+    let coating_file = cofn
+        .filter(|c| lensbench_core::vfs::is_below(c))
+        .and_then(|c| {
+            base.into_iter()
+                .chain(dirs.iter().map(|d| d.as_path()))
+                .map(|d| d.join(&c))
+                .find(|p| lensbench_core::vfs::exists(p))
+                // 絶対パスに（系の値・hash が作業フォルダによらない）
+                .map(|p| std::path::absolute(&p).unwrap_or(p))
+        });
     let name = raw
         .sysl
         .get("NAME")

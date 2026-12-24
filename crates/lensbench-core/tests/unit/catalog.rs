@@ -33,6 +33,13 @@ fn lbcat_round_trips() {
     assert_eq!(decode_lbcat(&one, "STEM").unwrap()[0].vendor, "STEM");
     assert!(encode_lbcat("A\tB", "x", &[]).is_err());
     assert!(decode_lbcat(b"not zlib", "x").is_err());
+    // 展開した大きさの上限
+    let raw = miniz_oxide::inflate::decompress_to_vec_zlib(&b)
+        .unwrap()
+        .len();
+    assert_eq!(decode_lbcat_max(&b, "x", raw).unwrap().len(), 2);
+    let e = decode_lbcat_max(&b, "x", raw - 1).unwrap_err().to_string();
+    assert!(e.contains("when inflated"), "{e}");
     // 壊れた束（.zmx のバイト数が巨大）は誤りで返す（桁あふれで落ちない）
     let bad = format!("LBCAT 1\tV\tS\nA\t1\t{}\n", usize::MAX);
     let z = miniz_oxide::deflate::compress_to_vec_zlib(bad.as_bytes(), 6);

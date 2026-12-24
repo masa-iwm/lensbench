@@ -32,7 +32,17 @@ pub fn cache_path(dir: &Path, item: &str, url: &str) -> PathBuf {
 /// 品の簡易外形と測った寸法を比べる。
 /// 取れなかったら Err（呼ぶ側は簡易外形のまま描き、品ページ `url` を示す）
 pub fn fetch_item(dir: &Path, name: &str, item: &UserItem) -> lensbench_core::Result<CadStep> {
-    fetch_item_with(dir, name, item, store().as_ref())
+    fetch_item_from(dir, name, item, store().as_ref(), true)
+}
+
+/// [`fetch_item`] の、品の URL（`cad.step`）へは取りに行かない版（キャッシュと置き場だけ）。URL を決めるのが離れた所の
+/// 相手のとき（serve --allow-remote）、このプロセスから届く内側の口を読ませないように
+pub fn fetch_item_stored(
+    dir: &Path,
+    name: &str,
+    item: &UserItem,
+) -> lensbench_core::Result<CadStep> {
+    fetch_item_from(dir, name, item, store().as_ref(), false)
 }
 
 /// [`fetch_item`] の置き場を指定する版（None は置き場を使わない）
@@ -41,6 +51,16 @@ pub fn fetch_item_with(
     name: &str,
     item: &UserItem,
     store: Option<&Store>,
+) -> lensbench_core::Result<CadStep> {
+    fetch_item_from(dir, name, item, store, true)
+}
+
+fn fetch_item_from(
+    dir: &Path,
+    name: &str,
+    item: &UserItem,
+    store: Option<&Store>,
+    vendor: bool,
 ) -> lensbench_core::Result<CadStep> {
     let url = item.cad.step.trim();
     if url.is_empty() && store.is_none() {
@@ -76,6 +96,12 @@ pub fn fetch_item_with(
                     e.push_str(&format!("（{n}）"));
                 }
                 return Err(e.into());
+            }
+            None if !vendor => {
+                return Err(format!(
+                    "{name} is not in the cache or the store (with --allow-remote, STEP files are not fetched from the URLs in catalogs)"
+                )
+                .into());
             }
             None => {
                 source = Source::Vendor;
@@ -538,7 +564,8 @@ pub fn step_sources(dir: &Path) -> lensbench_core::Result<Vec<PathBuf>> {
     Ok(out)
 }
 
-/// zip の中の .step・.stp の名前（読めなければ空）
+/// zip の中の .step・.stp の名前（読めなければ空）。zip の外を指す名前（絶対パス・`..`）は除く（[`read_source`] が
+/// zip の道につないで使う）
 fn zip_steps(f: &Path) -> Vec<String> {
     let Ok(file) = std::fs::File::open(f) else {
         return Vec::new();
@@ -551,7 +578,7 @@ fn zip_steps(f: &Path) -> Vec<String> {
         .filter_map(|n| n.ok().map(|n| n.into_owned()))
         .filter(|n| {
             let l = n.to_ascii_lowercase();
-            !n.ends_with('/') && (l.ends_with(".step") || l.ends_with(".stp"))
+            lensbench_core::vfs::is_below(n) && (l.ends_with(".step") || l.ends_with(".stp"))
         })
         .collect();
     v.sort();
@@ -1070,6 +1097,25 @@ mod tests {
             ..Default::default()
         };
         assert!(plain.check_scheme().is_ok());
+    }
+
+    /// zip の外を指す名前（絶対パス・`..`）は、zip の中の STEP に数えない
+    #[test]
+    fn zip_entries_stay_in_the_zip() {
+        let d = std::env::temp_dir().join(format!("lb-cad-zip-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let mut z = zip::ZipWriter::new(std::fs::File::create(d.join("a.zip")).unwrap());
+        let o = zip::write::SimpleFileOptions::default();
+        for n in ["/etc/x.step", "../../y.step", "s/b.step", "c.stp"] {
+            z.start_file(n, o).unwrap();
+        }
+        z.finish().unwrap();
+        let zip = d.join("a.zip");
+        assert_eq!(
+            step_sources(&d).unwrap(),
+            [zip.join("c.stp"), zip.join("s/b.step")]
+        );
+        std::fs::remove_dir_all(&d).ok();
     }
 
     #[test]

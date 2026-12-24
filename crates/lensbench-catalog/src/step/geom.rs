@@ -118,6 +118,11 @@ pub(crate) struct Step<'a> {
     shells_only: bool,
 }
 
+/// 組立の深さの上限（組の入れ子。これより上は根とみなす）
+const MAX_LEVELS: usize = 16;
+/// 1 つのファイルの、立体を置く数の上限（組を重ねた小さいファイルで、計算が終わらない・メモリを使い切るのを防ぐ）
+const MAX_INSTANCES: usize = 10_000;
+
 impl<'a> Step<'a> {
     /// `hold`: 保持径の手がかりがある測り。B スプラインで描いた円柱（切り欠きのある縁・セルの内壁など、円柱の面と混ぜて
     /// 書き出す STEP がある）も読む。手がかりが無ければねじの山の谷などを穴に取り違えるので、円柱の面の無い STEP だけで読む
@@ -604,7 +609,7 @@ impl<'a> Step<'a> {
     }
 
     /// 立体を共通の座標に置く変換（組立で同じ部品を何度も使えば、その数だけ）
-    fn instances(&self) -> Vec<(u64, Rigid)> {
+    fn instances(&self) -> Res<Vec<(u64, Rigid)>> {
         // 番号の順（`iter` の順）
         let solids: Vec<u64> = self
             .f
@@ -613,7 +618,7 @@ impl<'a> Step<'a> {
             .map(|(i, _)| i)
             .collect();
         if solids.is_empty() {
-            return Vec::new();
+            return Ok(Vec::new());
         }
         // 立体の無い STEP の殻の集まりの面のモデル（SHELL_BASED_SURFACE_MODEL）は殻ごとに 1 つの立体とする（組立の全部の
         // 部品を 1 つの面のモデルの殻として書き出す STEP がある。1 つの立体として測ると、部品ごとの穴・ガラスが分からない）。
@@ -774,26 +779,41 @@ impl<'a> Step<'a> {
                 .or_default()
                 .push((parent, fp.then_after(&fc.inv())));
         }
-        // 組の、根までの変換
+        // 組 c の、根までの変換（道ごとに 1 つ）を out に足す。`on` は今の道の組、`via` はその間の変換。道の上の組へ
+        // 戻る関係は壊れたファイルの循環なので見ない。置き方の数は組を重ねるたびに掛け算で増えるので、上限を超えたら
+        // 数え切る前に false
         fn to_root(
             c: u64,
             up: &HashMap<u64, Vec<(u64, Rigid)>>,
-            depth: usize,
+            on: &mut Vec<u64>,
+            via: &mut Vec<Rigid>,
+            room: usize,
             out: &mut Vec<Rigid>,
-        ) {
-            if out.len() >= 256 {
-                return;
-            }
-            match up.get(&c) {
-                Some(es) if depth < 16 => {
-                    for (p, m) in es {
-                        let mut ps = Vec::new();
-                        to_root(*p, up, depth + 1, &mut ps);
-                        out.extend(ps.iter().map(|q| q.then_after(m)));
+        ) -> bool {
+            on.push(c);
+            let mut top = true;
+            if on.len() <= MAX_LEVELS {
+                for (p, m) in up.get(&c).into_iter().flatten() {
+                    if on.contains(p) {
+                        continue;
+                    }
+                    top = false;
+                    via.push(*m);
+                    let ok = to_root(*p, up, on, via, room, out);
+                    via.pop();
+                    if !ok {
+                        return false;
                     }
                 }
-                _ => out.push(Rigid::ID),
             }
+            on.pop();
+            if top {
+                if out.len() >= room {
+                    return false;
+                }
+                out.push(via.iter().rev().fold(Rigid::ID, |q, m| q.then_after(m)));
+            }
+            true
         }
         let mut out = Vec::new();
         for s in solids {
@@ -801,14 +821,20 @@ impl<'a> Step<'a> {
                 Some(r) => {
                     let c = find(&mut uf, *r);
                     let mut v = Vec::new();
-                    to_root(c, &up, 0, &mut v);
+                    let room = MAX_INSTANCES.saturating_sub(out.len());
+                    if !to_root(c, &up, &mut Vec::new(), &mut Vec::new(), room, &mut v) {
+                        return Err(format!(
+                            "the STEP assembly places its solids more than {MAX_INSTANCES} times"
+                        )
+                        .into());
+                    }
                     v
                 }
                 None => vec![Rigid::ID],
             };
             out.extend(ms.into_iter().map(|m| (s, m)));
         }
-        out
+        Ok(out)
     }
 }
 
@@ -843,8 +869,8 @@ use super::{Res, RetainingRing};
 mod notes;
 
 /// 立体ごとの形（共通の座標）と、全体の円と頂点（立体が無ければ全部の実体から）
-fn load(st: &Step) -> (Vec<Geo>, Geo) {
-    let inst = st.instances();
+fn load(st: &Step) -> Res<(Vec<Geo>, Geo)> {
+    let inst = st.instances()?;
     let mut cache: HashMap<u64, Geo> = HashMap::new();
     let geos: Vec<Geo> = inst
         .iter()
@@ -862,7 +888,7 @@ fn load(st: &Step) -> (Vec<Geo>, Geo) {
         }
         g
     };
-    (geos, all)
+    Ok((geos, all))
 }
 
 #[doc(hidden)]
@@ -879,7 +905,7 @@ pub(crate) fn shell_poses(f: &StepFile, k: f64, hold: Option<f64>) -> Res<Vec<su
     let Some((o, axis, x, z0)) = m.axes else {
         return Err("the mount or mechanical part coordinates can't be found from the STEP (no solid with a bore)".into());
     };
-    Ok(poses_at(f, k, add(o, scale(axis, z0)), x, axis))
+    poses_at(f, k, add(o, scale(axis, z0)), x, axis)
 }
 
 /// 光軸を折る部品（[`measure::fold::measure_fold`]）の [`shell_poses`]: 部品の座標は、置いた入る側の部品の座標
@@ -899,7 +925,7 @@ pub(crate) fn fold_shell_poses(
     };
     // 素子の表が外に出たマウント: 測った座標がそのまま部品の座標（reversed は置き方の側で y を逆にする）
     if let (Some(_), Some((o, axis, x, z0))) = (spec.incidence, m.axes) {
-        return Ok(poses_at(f, k, add(o, scale(axis, z0)), x, axis));
+        return poses_at(f, k, add(o, scale(axis, z0)), x, axis);
     }
     // 入る光軸の向きと、出る光軸の向き。素通りするかは STEP の形でなく品が決める（ミラーを付けて折るだけに使う 4 つ口の
     // キューブ、素通りの口が傾いていて測りが読まないキューブ）
@@ -917,15 +943,15 @@ pub(crate) fn fold_shell_poses(
     };
     let fz = sp.fold.map_or(0.0, |x| x.z);
     let y = unit(sub(out, scale(z, dot(out, z)))).ok_or("the folding part's axes are parallel")?;
-    Ok(poses_at(f, k, sub(fp, scale(z, fz / k)), cross(y, z), z))
+    poses_at(f, k, sub(fp, scale(z, fz / k)), cross(y, z), z)
 }
 
 /// 部品の座標（STEP の座標の原点 `o`、局所の x 軸 `x`、z 軸 `axis`）への殻ごとの置き方（[`shell_poses`]）
-fn poses_at(f: &StepFile, k: f64, o: V3, x: V3, axis: V3) -> Vec<super::ShellPose> {
+fn poses_at(f: &StepFile, k: f64, o: V3, x: V3, axis: V3) -> Res<Vec<super::ShellPose>> {
     let y = cross(axis, x);
     let st = Step::new(f, false);
     let mut out = Vec::new();
-    for (solid, rg) in st.instances() {
+    for (solid, rg) in st.instances()? {
         let shells = st.shells_of(solid);
         // p → k·B·(R p + t − o)（B の行は x・y・axis）
         let mut mtx = [[0.0; 4]; 3];
@@ -937,7 +963,7 @@ fn poses_at(f: &StepFile, k: f64, o: V3, x: V3, axis: V3) -> Vec<super::ShellPos
         }
         out.extend(shells.into_iter().map(|s| (s, mtx)));
     }
-    out
+    Ok(out)
 }
 
 trait SubSq {

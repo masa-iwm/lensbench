@@ -258,7 +258,7 @@ pub fn measure(f: &StepFile, k: f64, round: fn(f64) -> f64, hold: Option<f64>) -
     // 規格の表（同梱と LENSBENCH_STEP_STANDARDS）が読めなければ誤り
     standards()?;
     let st = Step::new(f, hold.is_some());
-    let (geos, all) = load(&st);
+    let (geos, all) = load(&st)?;
     let Some((o, axis, rmax)) = find_axis(&all, k) else {
         return boxed(&st, &all, |x| round(x * k));
     };

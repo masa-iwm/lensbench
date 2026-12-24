@@ -61,6 +61,9 @@ pub fn parse_text(txt: &str) -> Result<Raw> {
     // 古い .zmx（Edmund の一部の品など）は面の行を字下げしない。字下げした行が 1 つも無いときは、
     // SURF の後の行を全て面の行として読み、知らない行は飛ばす（小文字の stop は絞り）
     let legacy = !txt.lines().any(|l| l.starts_with("  "));
+    let surf_count = (txt.lines())
+        .filter(|l| l.split_whitespace().next() == Some("SURF"))
+        .count() as i64;
     for (no, line) in txt.lines().enumerate() {
         let t: Vec<&str> = line.split_whitespace().collect();
         if t.is_empty() {
@@ -143,7 +146,8 @@ pub fn parse_text(txt: &str) -> Result<Raw> {
                     m.4.get(1)
                         .and_then(|x| x.parse::<i64>().ok())
                         .unwrap_or(m.1)
-                        .min(m.1.saturating_add(100_000));
+                        // 面の数を超える番号で行を増やさない（始まりの番号がもう範囲の外なら、その 1 行だけ）
+                        .min(surf_count.max(m.1));
                 for k in m.1..=end {
                     raw.mce
                         .push(("IGNR".into(), k, m.2, m.3.clone(), m.4.clone()));

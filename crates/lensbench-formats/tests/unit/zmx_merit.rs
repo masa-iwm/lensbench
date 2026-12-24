@@ -95,3 +95,38 @@ fn rows_after_the_surfaces() {
     let r = raw.merit.last().unwrap();
     assert_eq!((r.row, r.op.as_str(), r.readable()), (5, "conf", false));
 }
+
+/// 面の範囲の無視（IGNM）は、終わりの番号がどれだけ大きくても、面の数までの行にしかならない
+#[test]
+fn ignore_range_stops_at_the_last_surface() {
+    let t = zmx().replace(
+        "MNUM 1 1",
+        "MNUM 1 1\nIGNM   1   1 1.0 0 999999999 0 1 1 1.0 0.0 0 \"\" 0",
+    );
+    let raw = parse_text(&t).unwrap();
+    let k: Vec<i64> = raw.mce.iter().map(|m| m.1).collect();
+    assert_eq!(k, [1, 2, 3, 4]);
+}
+
+/// COFN の膜ファイルは、探すフォルダの中の名前だけ（外を指すパスは、在っても使わない）
+#[test]
+fn coating_file_stays_in_the_searched_folders() {
+    let dir = std::env::temp_dir().join(format!("lb-cofn-{}", std::process::id()));
+    std::fs::create_dir_all(dir.join("in")).unwrap();
+    std::fs::write(dir.join("OUT.DAT"), "").unwrap();
+    std::fs::write(dir.join("in/IN.DAT"), "").unwrap();
+    let load = |name: &str| {
+        let f = dir.join("in/a.zmx");
+        let t = zmx().replace("SURF 0", &format!("COFN QF \"{name}\"\nSURF 0"));
+        std::fs::write(&f, t).unwrap();
+        let opt = LoadOptions {
+            cfg: 1,
+            ..Default::default()
+        };
+        load_with(&f, &opt).unwrap().coating_file.clone()
+    };
+    assert!(load("IN.DAT").is_some());
+    assert_eq!(load("../OUT.DAT"), None);
+    assert_eq!(load(&dir.join("OUT.DAT").display().to_string()), None);
+    std::fs::remove_dir_all(&dir).ok();
+}

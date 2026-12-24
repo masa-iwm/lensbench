@@ -50,8 +50,24 @@ pub fn encode_lbcat(vendor: &str, source: &str, lenses: &[CatalogLens]) -> crate
 
 /// [`encode_lbcat`] のバイト列を読む。メーカーは束の値（空なら `default_vendor`）
 pub fn decode_lbcat(bytes: &[u8], default_vendor: &str) -> crate::Result<Vec<CatalogLens>> {
-    let b = miniz_oxide::inflate::decompress_to_vec_zlib(bytes)
-        .map_err(|e| format!("can't be inflated ({:?})", e.status))?;
+    decode_lbcat_max(bytes, default_vendor, LBCAT_MAX)
+}
+
+/// 束を展開した大きさの上限 [バイト]（今の一番大きい束で 10 MB ほど。小さいファイルでメモリを使い切らない）
+const LBCAT_MAX: usize = 256 << 20;
+
+/// [`decode_lbcat`] の、展開した大きさの上限を決める版
+#[doc(hidden)]
+pub fn decode_lbcat_max(
+    bytes: &[u8],
+    default_vendor: &str,
+    max: usize,
+) -> crate::Result<Vec<CatalogLens>> {
+    use miniz_oxide::inflate::{decompress_to_vec_zlib_with_limit, TINFLStatus};
+    let b = decompress_to_vec_zlib_with_limit(bytes, max).map_err(|e| match e.status {
+        TINFLStatus::HasMoreOutput => format!("over {max} bytes when inflated"),
+        st => format!("can't be inflated ({st:?})"),
+    })?;
     let mut o = 0usize;
     let line = |o: &mut usize| -> crate::Result<&str> {
         let end = b[*o..]

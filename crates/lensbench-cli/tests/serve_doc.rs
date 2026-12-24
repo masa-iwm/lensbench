@@ -250,11 +250,11 @@ fn doc_paths_stay_under_root() {
         "path": canon("examples/lenses/LB/BCX-50.zmx").display().to_string() } } });
     let glass = json!([canon("tests/glass").display().to_string()]);
     // root の下なら読める
-    let sv = Session::with_files(lensbench_engine::Files::Root(canon(".")));
+    let sv = under(canon("."));
     let v = call(&sv, "doc_set", json!({ "project": p, "glass_dirs": glass }));
     assert!(v["surfaces"].as_u64().unwrap() >= 4, "{v}");
     // root の外の .zmx は読まない。作業のファイルのパスは誤りの文に出さない
-    let sv = Session::with_files(lensbench_engine::Files::Root(canon("tests/glass")));
+    let sv = under(canon("tests/glass"));
     let e = sv
         .call(
             "doc_set",
@@ -281,6 +281,142 @@ fn doc_paths_stay_under_root() {
         .unwrap_err();
     assert!(e.message.contains("outside --root"), "{}", e.message);
     assert_eq!(sv.rev(), r);
+}
+
+/// root の下だけを読み書きする場
+fn under(root: PathBuf) -> Session {
+    Session::with_files(lensbench_engine::Files::Root {
+        dir: root,
+        remote: false,
+    })
+}
+
+/// 場の root のフォルダ `<一時>/root` と、その隣の外のファイル `<一時>/secret.zmx`
+fn root_and_outside(name: &str) -> (PathBuf, PathBuf) {
+    let dir = std::env::temp_dir().join(format!("lb-root-{name}-{}", std::process::id()));
+    std::fs::create_dir_all(dir.join("root/glass")).unwrap();
+    let dir = dir.canonicalize().unwrap();
+    std::fs::copy(
+        path("examples/lenses/LB/BCX-50.zmx"),
+        dir.join("secret.zmx"),
+    )
+    .unwrap();
+    for g in ["OHARA.AGF", "SCHOTT.AGF"] {
+        let from = Path::new(&path("tests/glass")).join(g);
+        std::fs::copy(from, dir.join("root/glass").join(g)).unwrap();
+    }
+    (dir.join("root"), dir.join("secret.zmx"))
+}
+
+/// [`sample`] の玉を .zmx のファイル f からに
+fn sample_with_file(f: &str) -> Value {
+    let mut p = sample();
+    p["blocks"][2] = json!({ "type": "lens", "id": "Z", "source": { "file": { "path": f } } });
+    p
+}
+
+/// --root の場では、読み込むファイルの中のパスも root の下だけ（load・preview・reload。絶対パスでも `..` でも
+/// シンボリックリンクでも）
+#[test]
+fn loaded_files_stay_under_root() {
+    let (root, secret) = root_and_outside("load");
+    let glass = json!([root.join("glass").display().to_string()]);
+    let sv = under(root.clone());
+    let outside = |r: Result<Value, lensbench_engine::CallError>| {
+        let e = r.unwrap_err();
+        assert!(e.message.contains("outside --root"), "{}", e.message);
+    };
+    let mut refs = vec![secret.display().to_string(), "../secret.zmx".to_string()];
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(&secret, root.join("link.zmx")).unwrap();
+        refs.push("link.zmx".into());
+    }
+    for f in &refs {
+        std::fs::write(root.join("p.json"), sample_with_file(f).to_string()).unwrap();
+        let load = json!({ "file": "p.json", "glass_dirs": glass });
+        outside(sv.call("load", &load, None));
+        outside(sv.preview_layout(&load, &json!({})));
+    }
+    // 読んだ後で書き換えたファイルを読み直すとき
+    std::fs::copy(&secret, root.join("in.zmx")).unwrap();
+    std::fs::write(root.join("p.json"), sample_with_file("in.zmx").to_string()).unwrap();
+    let load = json!({ "file": "p.json", "glass_dirs": glass });
+    call(&sv, "load", load.clone());
+    sv.preview_layout(&load, &json!({})).unwrap();
+    call(&sv, "reload", json!({}));
+    std::fs::write(root.join("p.json"), sample_with_file(&refs[0]).to_string()).unwrap();
+    outside(sv.call("reload", &json!({}), None));
+    // 無いファイルは「無い」（外と言わない）
+    std::fs::write(root.join("p.json"), sample_with_file("no.zmx").to_string()).unwrap();
+    let e = sv.call("load", &load, None).unwrap_err();
+    assert!(!e.message.contains("outside --root"), "{}", e.message);
+    // 保存（新しいファイル）は root の下にできる
+    std::fs::write(root.join("p.json"), sample_with_file("in.zmx").to_string()).unwrap();
+    call(&sv, "load", load);
+    call(&sv, "write", json!({ "path": "new.zmx" }));
+    call(&sv, "save_project", json!({ "path": "new.json" }));
+    assert!(root.join("new.zmx").is_file() && root.join("new.json").is_file());
+    std::fs::remove_dir_all(root.parent().unwrap()).ok();
+}
+
+/// --root の場では、選んでいない状態の中のパスも、その状態を読むとき（文書を置いた後の解析）に確かめる
+#[test]
+fn other_states_stay_under_root() {
+    let (root, secret) = root_and_outside("state");
+    let glass = json!([root.join("glass").display().to_string()]);
+    let set = |sv: &Session, f: &Path| {
+        let mut p = sample();
+        p["states"] =
+            json!([{ "name": "S", "set": { "L": { "source": { "file": { "path": f } } } } }]);
+        p["beams"] = json!([{ "name": "a" }, { "name": "b", "state": "S" }]);
+        call(sv, "doc_set", json!({ "project": p, "glass_dirs": glass }));
+    };
+    std::fs::copy(&secret, root.join("in.zmx")).unwrap();
+    // 光束ごとの状態の系を読む解析
+    let beams = json!({ "cmd": "beams" });
+    let sv = under(root.clone());
+    set(&sv, &root.join("in.zmx"));
+    call(&sv, "analyze", beams.clone());
+    set(&sv, &secret);
+    let e = sv.call("analyze", &beams, None).unwrap_err();
+    assert!(e.message.contains("outside --root"), "{}", e.message);
+    std::fs::remove_dir_all(root.parent().unwrap()).ok();
+}
+
+/// 起動の引数で与えた系は root の外でも読め、その読み方で読み直せる（中のパスも、別の腕も）
+#[test]
+fn the_startup_file_may_be_outside_root() {
+    let (root, secret) = root_and_outside("startup");
+    let dir = root.parent().unwrap();
+    std::fs::rename(root.join("glass"), dir.join("glass")).unwrap();
+    std::fs::write(
+        dir.join("p.json"),
+        sample_with_file("secret.zmx").to_string(),
+    )
+    .unwrap();
+    let sv = under(root.clone());
+    let spec = lensbench_engine::load::SysSpec {
+        file: dir.join("p.json"),
+        glass_dir: vec![dir.join("glass")],
+        cfg: 1,
+        ..Default::default()
+    };
+    sv.open(spec, None).unwrap();
+    call(&sv, "analyze", json!({ "cmd": "spot" }));
+    call(&sv, "reload", json!({}));
+    // 起動の引数のガラスのフォルダは、置き換えた文書でも使える（文書が指す別の外のファイルは読まない）
+    call(&sv, "doc_set", json!({ "project": sample() }));
+    std::fs::copy(&secret, dir.join("other.zmx")).unwrap();
+    let e = sv
+        .call(
+            "doc_set",
+            &json!({ "project": sample_with_file(&dir.join("other.zmx").display().to_string()) }),
+            None,
+        )
+        .unwrap_err();
+    assert!(e.message.contains("outside --root"), "{}", e.message);
+    std::fs::remove_dir_all(dir).ok();
 }
 
 #[test]

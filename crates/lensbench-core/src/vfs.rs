@@ -1097,6 +1097,12 @@ pub fn canonicalize(p: impl AsRef<Path>) -> io::Result<PathBuf> {
     current().canonicalize(p.as_ref())
 }
 
+/// ファイルの中に書いてある名前 name が、フォルダの下のファイルだけを指すか（絶対パス・`..`・ドライブの名前なら false。
+/// `/` と `\\` のどちらの区切りでも、どの OS でも同じ答え）
+pub fn is_below(name: &str) -> bool {
+    !name.contains(':') && (name.split(['/', '\\'])).all(|c| !c.is_empty() && c != ".." && c != ".")
+}
+
 /// 一時ファイルのフォルダ（ネイティブは `std::env::temp_dir`、wasm は置き場の `/tmp`。wasm の
 /// `std::env::temp_dir` は panic する）
 pub fn temp_dir() -> PathBuf {

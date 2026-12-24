@@ -39,7 +39,7 @@ pub(crate) fn measure_fold(
     hold: f64,
 ) -> Res<Option<(Measure, V3, V3)>> {
     let st = Step::new(f, true);
-    let (geos, all) = load(&st);
+    let (geos, all) = load(&st)?;
     let cyls: Vec<(V3, V3, f64, &[V3])> = geos
         .iter()
         .flat_map(|g: &Geo| g.cyls.iter())

@@ -31,8 +31,9 @@ use lensbench_project::{BlockSpans, FaceId};
 pub enum Files {
     /// そのまま読み書きする（localhost だけで待ち受け、--root なし）
     Any,
-    /// このフォルダ（正規化済み）の下だけ
-    Root(PathBuf),
+    /// このフォルダ（正規化済み）の下だけ。`remote` は離れた所からの要求も受けるか（--allow-remote。カタログに書いた
+    /// URL へは取りに行かない）
+    Root { dir: PathBuf, remote: bool },
     /// 読み書きしない（--allow-remote で --root なし）
     Deny,
 }
@@ -61,7 +62,7 @@ impl Files {
             "{}: with --allow-remote, requests don't read or write files (limit the place with --root to allow it)",
             p.display()
         ))),
-        Files::Root(root) => {
+        Files::Root { dir: root, .. } => {
             let q = if p.is_absolute() {
                 p.to_path_buf()
             } else {
@@ -190,7 +191,7 @@ impl Past {
         let r = lensbench_core::vfs::with(fs, || {
             lensbench_core::vfs::write(&spec.file, text.as_bytes())
                 .map_err(|e| NotRead::Stop(RpcErr::app(format!("{}: {e}", spec.file.display()))))?;
-            sess.read_cached(&spec, false, false).map_err(|e| match e {
+            sess.read_cached(&spec, false).map_err(|e| match e {
                 // 中断で読めなかったのを、ほかの誤りの形で返す所もある
                 e if lensbench_core::par::cancelled() => NotRead::Stop(e.into()),
                 lensbench_core::Error::Cancelled => NotRead::Stop(e.into()),
@@ -219,6 +220,8 @@ const SET_MERGE_S: f64 = 1.0;
 /// 試験は場を別々に作って使う
 pub struct Session {
     pub(crate) files: Files,
+    /// 起動の引数で与えた系と、その読み方の場所（--root の外でも読む）
+    given: Mutex<root_fs::Given>,
     served: Mutex<Option<Served>>,
     /// 系を変える要求は書き、読むだけの要求は読みで取る
     request: std::sync::RwLock<()>,
@@ -326,6 +329,7 @@ impl Session {
         Session {
             id: NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             files,
+            given: Default::default(),
             served: Mutex::new(None),
             request: std::sync::RwLock::new(()),
             long: Mutex::new(()),
@@ -347,11 +351,12 @@ impl Session {
         &self.scope
     }
 
-    /// f を場の計算の既定（[`Scope`]）の下で回す（要求の処理はいつもこの中）
+    /// f を場の計算の既定（[`Scope`]）の下で、--root の場ならその下だけを読み書きするファイルの口で回す
+    /// （要求の処理はいつもこの中）
     pub fn enter<R>(&self, f: impl FnOnce() -> R) -> R {
         let sc = &self.scope;
         if sc.glass_dirs.is_none() && sc.macro_dirs.is_none() && sc.ext.is_none() {
-            return f();
+            return self.under_root(f);
         }
         let cur = lensbench_core::par::current();
         let c = lensbench_core::par::Ctx {
@@ -368,7 +373,7 @@ impl Session {
             ext: sc.ext.clone().or(cur.ext.clone()),
             ..cur
         };
-        lensbench_core::par::with_ctx(&c, f)
+        lensbench_core::par::with_ctx(&c, || self.under_root(f))
     }
 
     /// 系・元に戻す段の版。読み込み・set・edit・元に戻す・やり直す・最適化の反映など、系か段を変えるたびに上がる
@@ -431,7 +436,7 @@ impl Session {
 
     /// 系を読んで場に置く（起動の引数で与えた系。要求で与えたパスの扱いは当てない）
     pub fn open(&self, spec: LoadSpec, threads: Option<usize>) -> lensbench_core::Result<()> {
-        let r = lensbench_core::with_threads(threads, || self.read_cached(&spec, false, false))?;
+        let r = lensbench_core::with_threads(threads, || self.read_given(&spec, false))?;
         store(self, r, spec);
         Ok(())
     }
@@ -601,6 +606,7 @@ pub(crate) use doc::sweep_work_dirs;
 mod read_cache;
 #[doc(hidden)]
 pub mod request;
+mod root_fs;
 mod run;
 pub use request::{AnalyzeReq, GetReq, LoadHistory, LoadReq, LoadStep, Request};
 #[path = "session_hist.rs"]
@@ -1238,7 +1244,7 @@ impl Session {
 /// [`Session::preview`]（読み込んだ系は変えない）
 fn preview_of(sess: &Session, load: &LoadReq, opts: &LayoutReq) -> Result<Answer, RpcErr> {
     let spec = load.spec(sess)?;
-    let r = sess.read_cached(&spec, false, false)?;
+    let r = sess.read_cached(&spec, false)?;
     let mut a = layout_with(&r.sys, &spec, opts, None, r.detector.as_ref())?;
     // 要素ごとの面の範囲（GUI の組合せの図・レンズデータの要素の行）
     layout::fields(&mut a)["blocks"] = json!(r.blocks);
@@ -1360,9 +1366,13 @@ pub(crate) fn with_file_source<R>(
     let r = |s: System, to: &[Option<FaceId>], l: &str, n: &mut Vec<String>| {
         replay(s, &log, (&faces, to), l, n)
     };
-    Ok(f(
-        &crate::source::FileSource::loaded(&spec, src, &sys, &r).with_detector(detector)
-    ))
+    let fs = crate::source::FileSource::loaded(&spec, src, &sys, &r).with_detector(detector);
+    // 起動の引数で与えた系は、別の状態・経路のファイルも確かめずに読む（要求が与えたパスは前に確かめてある）
+    Ok(if sess.is_given(&spec) {
+        lensbench_core::vfs::with(lensbench_core::vfs::default_fs(), || f(&fs))
+    } else {
+        f(&fs)
+    })
 }
 
 fn is_zmx(f: &Path) -> bool {

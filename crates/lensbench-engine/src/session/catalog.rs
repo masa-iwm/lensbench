@@ -500,7 +500,10 @@ pub(super) fn cad_step(sess: &Session, r: &CadStepReq) -> Result<Value, RpcErr> 
     #[cfg(target_arch = "wasm32")]
     let r = lensbench_cad::measure_cached(&dir, name, it);
     #[cfg(not(target_arch = "wasm32"))]
-    let r = lensbench_cad::fetch_item(&dir, name, it);
+    let r = match &sess.files {
+        super::Files::Root { remote: true, .. } => lensbench_cad::fetch_item_stored(&dir, name, it),
+        _ => lensbench_cad::fetch_item(&dir, name, it),
+    };
     r.map(|r| r.to_json()).map_err(|e| {
         if it.url.is_empty() {
             RpcErr::app(e)

@@ -45,7 +45,10 @@ pub fn read_index_file(p: &Path) -> lensbench_core::Result<Vec<(String, String)>
     let mut out = Vec::new();
     for (k, h) in v["files"].as_object().into_iter().flatten() {
         let h = h.as_str().unwrap_or("");
-        if h.len() == 16 && h.bytes().all(|c| c.is_ascii_hexdigit()) && !k.contains(['/', '\\']) {
+        if h.len() == 16
+            && h.bytes().all(|c| c.is_ascii_hexdigit())
+            && !k.contains(['/', '\\', ':'])
+        {
             out.push((k.clone(), h.to_ascii_lowercase()));
         }
     }

@@ -79,3 +79,24 @@ fn head_sends_the_length_without_the_body() {
     send(&mut out, 200, "text/plain", b"hello", true).unwrap();
     assert!(String::from_utf8(out).unwrap().ends_with("\r\n\r\nhello"));
 }
+
+/// 改行の来ない長い行は、上限で切って誤りにする（来るだけ溜めない）
+#[test]
+fn head_without_newline_is_cut() {
+    let mut r = std::io::BufReader::new(std::io::repeat(b'a'));
+    assert!(read_head(&mut r).is_err());
+    let mut r =
+        std::io::Cursor::new(b"GET /x?panel=1 HTTP/1.1\r\nHost: localhost\r\n\r\n".to_vec());
+    assert!(read_head(&mut r).unwrap().is_some());
+}
+
+/// 接続の数の上限: いっぱいなら断り、閉じた分だけまた受ける
+#[test]
+fn connections_are_limited() {
+    use lensbench_engine::serve::{Slots, MAX_CONNECTIONS};
+    static S: Slots = Slots::new();
+    let mut v: Vec<_> = (0..MAX_CONNECTIONS).map(|_| S.take().unwrap()).collect();
+    assert!(S.take().is_none() && S.take().is_none());
+    v.pop();
+    assert!(S.take().is_some());
+}

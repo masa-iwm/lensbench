@@ -70,6 +70,35 @@ fn framed_assembly_splits_glass_and_frame() {
     }
 }
 
+/// 組の間に関係を何本も書いた STEP。循環（根の組がガラスの組の子でもある）は見ずに測り、重ねるたびに置く数が
+/// 増える組立は、数え切る前に誤りにする
+#[test]
+fn hostile_assemblies_end() {
+    let head = assembly_step(false);
+    let end = "ENDSEC;\nEND-ISO-10303-21;\n";
+    let rel = |id: usize, parent: usize, child: usize| {
+        format!(
+            "#{id}=( REPRESENTATION_RELATIONSHIP('','',#{parent},#{child}) REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION(#72) SHAPE_REPRESENTATION_RELATIONSHIP() );\n"
+        )
+    };
+    let body = head.strip_suffix(end).unwrap();
+    // 2 つの組の間を 10 本ずつの関係で行き来する
+    let back: String = (0..10).map(|k| rel(200 + k, 60, 62)).collect();
+    let s = lensbench_catalog::step::read_step(&format!("{body}{back}{end}"), None).unwrap();
+    assert_eq!(s.thickness, 2.0, "{s:?}");
+    // 組を 8 段、段ごとに 10 本: 10^8 通りの置き方
+    let mut deep = String::new();
+    for k in 0..8 {
+        deep += &format!("#{}=SHAPE_REPRESENTATION('a',(#4),#99);\n", 300 + k);
+        let child = if k == 0 { 62 } else { 299 + k };
+        for m in 0..10 {
+            deep += &rel(400 + 10 * k + m, 300 + k, child);
+        }
+    }
+    let e = lensbench_catalog::step::read_step(&format!("{body}{deep}{end}"), None).unwrap_err();
+    assert!(e.to_string().contains("10000 times"), "{e}");
+}
+
 /// ガラスと枠が 1 つの立体（外径 25.4、長さ 6.3、両端の縁は内径 21、z ±2.65 にガラスの面）
 #[test]
 fn merged_solid_splits_between_caps() {

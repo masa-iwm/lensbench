@@ -101,9 +101,20 @@ pub fn ungzip(b: Vec<u8>) -> Result<Vec<u8>, String> {
     if !b.starts_with(&[0x1f, 0x8b]) {
         return Ok(b);
     }
-    let mut out = Vec::with_capacity(b.len() * 4);
-    std::io::Read::read_to_end(&mut flate2::read::GzDecoder::new(&b[..]), &mut out)
+    ungzip_max(&b, UNGZIP_MAX)
+}
+
+/// 束を展開した大きさの上限 [バイト]（wasm のメモリは 4 GB まで）
+const UNGZIP_MAX: u64 = 1 << 30;
+
+fn ungzip_max(b: &[u8], max: u64) -> Result<Vec<u8>, String> {
+    let mut out = Vec::with_capacity(b.len().saturating_mul(4).min(max as usize));
+    let r = std::io::Read::take(flate2::read::GzDecoder::new(b), max + 1);
+    std::io::Read::read_to_end(&mut { r }, &mut out)
         .map_err(lensbench_core::Error::io_at("gzip can't be inflated"))?;
+    if out.len() as u64 > max {
+        return Err("the gzip content is too large".into());
+    }
     Ok(out)
 }
 
@@ -156,7 +167,11 @@ mod tests {
         // gzip の束も、gzip でない束も同じ中身になる
         let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
         std::io::Write::write_all(&mut gz, &b).unwrap();
-        assert_eq!(super::ungzip(gz.finish().unwrap()).unwrap(), b);
+        let gz = gz.finish().unwrap();
+        let n = b.len() as u64;
+        assert_eq!(super::ungzip_max(&gz, n).unwrap(), b);
+        assert!(super::ungzip_max(&gz, n - 1).is_err());
+        assert_eq!(super::ungzip(gz).unwrap(), b);
         assert_eq!(super::ungzip(b.clone()).unwrap(), b);
         assert!(super::ungzip(vec![0x1f, 0x8b, 0, 1]).is_err());
     }

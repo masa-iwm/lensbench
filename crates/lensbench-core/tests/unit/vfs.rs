@@ -233,3 +233,15 @@ fn snapshot_answers_from_what_it_saw() {
         });
     });
 }
+
+#[test]
+fn names_below_a_folder() {
+    for ok in ["a.step", "sub/a.step", "sub\\a.step", "..a", "a b.DAT"] {
+        assert!(vfs::is_below(ok), "{ok}");
+    }
+    for bad in [
+        "", "/a", "\\a", "../a", "a/../b", "a\\..\\b", "C:\\a", "C:a", "a//b", "./a",
+    ] {
+        assert!(!vfs::is_below(bad), "{bad}");
+    }
+}

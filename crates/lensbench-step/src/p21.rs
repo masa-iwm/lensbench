@@ -360,14 +360,20 @@ fn cone_to_rad(e: &mut Entity, k: f64) {
                 let cone = read_name(b, &mut i) == CONE;
                 skip_ws(b, &mut i);
                 if cone && b.get(i) == Some(&b'(') {
+                    let open = i;
                     skip_group(b, &mut i);
-                    let Some(comma) = e.body[..i].rfind(',') else {
+                    // 閉じていない括弧（途中で切れた記録）は書き直せないので、そのまま
+                    let close = i - 1;
+                    if b.get(close) != Some(&b')') {
+                        return;
+                    }
+                    let Some(comma) = e.body[open..close].rfind(',') else {
                         return;
                     };
                     *angle *= k;
                     // 指数の形なら必ず小数点が付く（STEP の実数の決まり）
                     e.body
-                        .replace_range(comma + 1..i - 1, &format!("{angle:.16E}"));
+                        .replace_range(open + comma + 1..close, &format!("{angle:.16E}"));
                     return;
                 }
                 continue;
@@ -735,6 +741,17 @@ mod tests {
                 v
             })
         };
+        // 途中で切れた記録（閉じていない括弧）でも落ちない
+        for cut in ["2.5,45.,", "2.5,45.", "2.5,(45.", "2.5,45.,'a", "2.5,45.,'"] {
+            let t = format!(
+                "DATA;\n#1=(NAMED_UNIT(*)PLANE_ANGLE_UNIT()SI_UNIT($,.RADIAN.));\n\
+#2=PLANE_ANGLE_MEASURE_WITH_UNIT(PLANE_ANGLE_MEASURE(0.0174532925199433),#1);\n\
+#3=(CONVERSION_BASED_UNIT('DEGREE',#2)NAMED_UNIT(#9)PLANE_ANGLE_UNIT());\n\
+#4=(GEOMETRIC_REPRESENTATION_CONTEXT(3)GLOBAL_UNIT_ASSIGNED_CONTEXT((#8,#3))REPRESENTATION_CONTEXT('',''));\n\
+#5=CONICAL_SURFACE({cut};\n"
+            );
+            StepFile::parse(&t).unwrap();
+        }
         assert_eq!(cones("#1"), [45.0; 2]);
         for v in cones("#3") {
             assert!((v - std::f64::consts::FRAC_PI_4).abs() < 1e-12, "{v}");

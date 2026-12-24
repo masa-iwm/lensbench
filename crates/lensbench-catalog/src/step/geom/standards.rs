@@ -83,8 +83,11 @@ pub(super) fn standards() -> lensbench_core::Result<&'static Standards> {
             .map_err(|e| format!("the built-in STEP standards: {e}"))?;
         if let Some(p) = std::env::var_os("LENSBENCH_STEP_STANDARDS").filter(|p| !p.is_empty()) {
             let p = std::path::PathBuf::from(p);
-            let txt = lensbench_core::vfs::read_to_string(&p)
-                .map_err(|e| format!("LENSBENCH_STEP_STANDARDS {}: {e}", p.display()))?;
+            // 起動した人が決めたファイルなので、要求のファイルを限る口（serve --root）を通さない
+            let txt = lensbench_core::vfs::with(lensbench_core::vfs::default_fs(), || {
+                lensbench_core::vfs::read_to_string(&p)
+            })
+            .map_err(|e| format!("LENSBENCH_STEP_STANDARDS {}: {e}", p.display()))?;
             s.extend(Standards::parse(
                 &txt,
                 &format!("LENSBENCH_STEP_STANDARDS {}", p.display()),

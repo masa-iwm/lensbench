@@ -328,9 +328,15 @@ pub fn serve(
         ).into());
     }
     let files = match (&a.root, a.allow_remote) {
-        (Some(r), _) => Files::Root(r.canonicalize().map_err(lensbench_core::Error::io_at(
-            format!("--root {}", r.display()),
-        ))?),
+        (Some(r), remote) => Files::Root {
+            dir: r
+                .canonicalize()
+                .map_err(lensbench_core::Error::io_at(format!(
+                    "--root {}",
+                    r.display()
+                )))?,
+            remote,
+        },
         (None, true) => Files::Deny,
         (None, false) => Files::Any,
     };
@@ -398,10 +404,20 @@ pub fn serve(
         json!({ "listening": addr.to_string(), "port": addr.port(), "http": http, "version": lensbench_core::VERSION })
     );
     std::io::stdout().flush().ok();
+    static SLOTS: Slots = Slots::new();
     for c in l.incoming() {
         match c {
-            Ok(c) => {
+            Ok(mut c) => {
+                let Some(slot) = SLOTS.take() else {
+                    let e = json!({ "code": -32000, "message": "too many connections" });
+                    let h = json!({ "jsonrpc": "2.0", "id": null, "error": e });
+                    // 読まない相手で受け付けを止めない（短い 1 行は送りの置き場に入る）
+                    c.set_nonblocking(true).ok();
+                    write_msg(&mut c, h, &[]).ok();
+                    continue;
+                };
                 std::thread::spawn(move || {
+                    let _slot = slot;
                     if let Err(e) = tcp_connection(docs, c, threads, limit) {
                         eprintln!(
                             "{}",
@@ -414,6 +430,41 @@ pub fn serve(
         }
     }
     Ok(())
+}
+
+/// 同時の接続の数の上限（TCP と --http のそれぞれ。接続ごとにスレッドを 1 つ使う）
+#[doc(hidden)]
+pub const MAX_CONNECTIONS: usize = 256;
+
+/// 今の接続の数（[`MAX_CONNECTIONS`] まで）
+#[doc(hidden)]
+pub struct Slots(std::sync::atomic::AtomicUsize);
+
+/// 接続 1 本の分（捨てると返る）
+#[doc(hidden)]
+pub struct Slot(&'static Slots);
+
+impl Slots {
+    #[allow(clippy::new_without_default)]
+    pub const fn new() -> Slots {
+        Slots(std::sync::atomic::AtomicUsize::new(0))
+    }
+
+    /// 1 本分を取る（上限なら None）
+    pub fn take(&'static self) -> Option<Slot> {
+        use std::sync::atomic::Ordering::AcqRel;
+        if self.0.fetch_add(1, AcqRel) >= MAX_CONNECTIONS {
+            self.0.fetch_sub(1, AcqRel);
+            return None;
+        }
+        Some(Slot(self))
+    }
+}
+
+impl Drop for Slot {
+    fn drop(&mut self) {
+        self.0 .0.fetch_sub(1, std::sync::atomic::Ordering::AcqRel);
+    }
 }
 
 /// パイプで待ち受け、接続ごとに要求を処理する（scripts は GUI が流すスクリプト向けの待ち受け: shutdown を受けない）

@@ -122,6 +122,22 @@ fn step_is_fetched_once_and_cached() {
         1,
         "キャッシュがあれば取りに行かない"
     );
+    // 離れた所からの要求（--allow-remote --root）では、キャッシュにあるものだけ（カタログの URL へは行かない）
+    let remote = |item: &str| {
+        let files = lensbench_engine::Files::Root {
+            dir: dir.canonicalize().unwrap(),
+            remote: true,
+        };
+        lensbench_engine::Session::with_files(files).call(
+            "cad_step",
+            &json!({ "catalog": "cat.json", "item": item, "cache": "cache" }),
+            None,
+        )
+    };
+    assert_eq!(remote("CP-A").unwrap()["cached"], true);
+    let e = remote("CP-B").unwrap_err();
+    assert!(e.message.contains("--allow-remote"), "{}", e.message);
+    assert_eq!(hits.load(Ordering::SeqCst), 1);
     // 簡易外形との食い違い
     let b = call("CP-B").unwrap();
     let notes: Vec<&str> = b["notes"]

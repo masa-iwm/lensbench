@@ -943,7 +943,8 @@ putting a macro value into surface {} {}	面 {} の{}にマクロの値を入れ
 
 # core (catalogs, ZPL, others)
 {what} {s:?} has a tab or line break	{what} {s:?} にタブ・改行があります
-can't be inflated ({:?})	展開できません（{:?}）
+can't be inflated ({st:?})	展開できません（{st:?}）
+over {max} bytes when inflated	展開すると {max} バイトを超えます
 a line is cut short	行が途中で切れています
 a line is not UTF-8	UTF-8 でない行
 not a lensbench lens catalog bundle	lensbench のレンズカタログの束ではありません
@@ -1880,6 +1881,8 @@ changes after loading (set, edit) are not in the item (items are made from the p
 the merit function is not finite	メリットファンクションが有限ではありません
 slot {}: no candidates (0 of the {} catalog items match the conditions)	所 {}: 候補がありません（カタログ {} 製品のうち、条件に合う製品が 0）
 {name} has no STEP URL (cad.step) and is not in the store	{name} に STEP の URL（cad.step）がなく、保管場所にもありません
+{name} is not in the cache or the store (with --allow-remote, STEP files are not fetched from the URLs in catalogs)	{name} はキャッシュにも保管場所にもありません（--allow-remote では、カタログの URL へ STEP を取りに行きません）
+the STEP assembly places its solids more than {MAX_INSTANCES} times	STEP の組立が立体を置く数が {MAX_INSTANCES} を超えます
 state {}: {} does not reach the target ({} / target {t})	状態 {}: {} が目標に届きません（{} / 目標 {t}）
 states {} and {} differ in more than the moved parameters (points between them were found with the system of state {})	状態 {} と {} は動かすパラメータのほかにも違います（間の点は状態 {} のシステムで求めました）
 a header line is longer than {HEAD_MAX} bytes	ヘッダの行が {HEAD_MAX} バイトを超えました

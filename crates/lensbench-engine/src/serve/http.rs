@@ -12,7 +12,7 @@
 //! - Host を確かめる（`--allow-remote` でなければ localhost の名前だけ。DNS の付け替えでよそのページから読ませない）。
 //!   WebSocket は Origin も確かめる（同じ Host から開いたページだけ）
 
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -68,10 +68,17 @@ pub(crate) fn start(
         token: token(),
     });
     std::thread::spawn(move || {
+        static SLOTS: super::Slots = super::Slots::new();
         for c in l.incoming() {
-            let Ok(c) = c else { continue };
+            let Ok(mut c) = c else { continue };
+            let Some(slot) = SLOTS.take() else {
+                c.set_nonblocking(true).ok();
+                respond(&mut c, 503, "text/plain", b"too many connections").ok();
+                continue;
+            };
             let dir = web_dir.clone();
             std::thread::spawn(move || {
+                let _slot = slot;
                 if let Err(e) = connection(sess, c, &dir, allow_remote) {
                     eprintln!("lensbench serve --http: {e}");
                 }
@@ -120,7 +127,8 @@ fn token() -> String {
 }
 
 /// 要求の頭（要求行と見出し）
-struct Head {
+#[doc(hidden)]
+pub struct Head {
     method: String,
     path: String,
     query: String,
@@ -142,17 +150,27 @@ impl Head {
     }
 }
 
-fn read_head(r: &mut impl BufRead) -> std::io::Result<Option<Head>> {
+/// 要求の頭の大きさの上限 [バイト]
+const HEAD_BYTES: u64 = 16 << 10;
+
+#[doc(hidden)]
+pub fn read_head(r: &mut impl BufRead) -> std::io::Result<Option<Head>> {
     let mut lines = Vec::new();
-    let mut total = 0;
+    // 改行の来ない行でも、上限の次の 1 バイトまでしか溜めない
+    let mut r = Read::take(r, HEAD_BYTES + 1);
     loop {
         let mut l = String::new();
-        if r.read_line(&mut l)? == 0 {
-            return Ok(None);
-        }
-        total += l.len();
-        if total > 16 << 10 {
+        let n = match r.read_line(&mut l) {
+            Ok(n) => n,
+            // 待つ時間の上限まで要求が来なければ閉じる
+            Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => 0,
+            Err(e) => return Err(e),
+        };
+        if r.limit() == 0 {
             return Err(std::io::Error::other("request head too large"));
+        }
+        if n == 0 {
+            return Ok(None);
         }
         let l = l.trim_end().to_string();
         if l.is_empty() {
@@ -193,8 +211,13 @@ pub fn host_ok(host: &str, allow_remote: bool) -> bool {
     matches!(name, "127.0.0.1" | "localhost" | "::1")
 }
 
+/// 要求の頭を待つ・答えを送り終わるのを待つ時間の上限
+const WAIT: Duration = Duration::from_secs(30);
+
 fn connection(sess: &Session, c: TcpStream, dir: &Path, allow_remote: bool) -> std::io::Result<()> {
     c.set_nodelay(true).ok();
+    c.set_read_timeout(Some(WAIT))?;
+    c.set_write_timeout(Some(WAIT))?;
     let mut r = BufReader::new(c.try_clone()?);
     let mut w = c;
     while let Some(h) = read_head(&mut r)? {
@@ -206,6 +229,9 @@ fn connection(sess: &Session, c: TcpStream, dir: &Path, allow_remote: bool) -> s
             .get("upgrade")
             .is_some_and(|u| u.eq_ignore_ascii_case("websocket"));
         if h.path == "/ws" && ws {
+            // 窓は開いている間ずっとつなぐ（何も送らない時間に上限は無い）
+            w.set_read_timeout(None)?;
+            w.set_write_timeout(None)?;
             return websocket(sess, &h, r, w);
         }
         if h.method != "GET" && h.method != "HEAD" {
@@ -243,6 +269,7 @@ pub fn send(
         200 => "OK",
         403 => "Forbidden",
         404 => "Not Found",
+        503 => "Service Unavailable",
         _ => "Method Not Allowed",
     };
     // COOP・COEP: ページを cross-origin isolated にして、計算の Web Worker がスレッドを使えるように（docs/web.md）
@@ -475,7 +502,7 @@ pub fn read_frame(r: &mut impl Read) -> std::io::Result<In> {
             len = u64::from_be_bytes(b);
         }
         // 窓（ブラウザ）から来るものは必ずマスクされている
-        if !masked || len as usize > MAX_MSG || msg.len() + len as usize > MAX_MSG {
+        if !masked || len > (MAX_MSG - msg.len()) as u64 {
             return Ok(In::Close);
         }
         let mut mask = [0u8; 4];

@@ -149,112 +149,15 @@ fn doc_spec(
     })
 }
 
-/// 文書の作業のファイルを読む。--root の場では、文書の中のパス（.zmx の玉・カタログ・膜・機構部品など）が root の外を
-/// 指していれば読まずに誤り（文書はクライアントが送るので、中のパスも要求で与えたパスと同じく root の下だけ）。
-/// 誤りの文の作業のファイルのパスは伏せる
+/// 文書の作業のファイルを読む。誤りの文の作業のファイルのパスは伏せる
 fn read_doc(sess: &Session, spec: &LoadSpec) -> Result<crate::load::ReadFile, RpcErr> {
-    let r = under_root(sess, spec.file.parent(), || {
-        sess.read_cached(spec, true, false)
-    });
-    r.map_err(RpcErr::from).map_err(|mut e| {
+    sess.read_cached(spec, false).map_err(|e| {
+        let mut e = RpcErr::from(e);
         e.msg = e
             .msg
             .replace(&spec.file.display().to_string(), "(document)");
         e
     })
-}
-
-/// f を回す。--root の場では、その間のファイルの口を root（と work の作業のフォルダ）の下だけを読める [`RootFs`] にする
-fn under_root<T>(sess: &Session, work: Option<&Path>, f: impl FnOnce() -> T) -> T {
-    match &sess.files {
-        Files::Root(root) => {
-            let mut allow = vec![root.clone()];
-            if let Some(d) = work {
-                allow
-                    .push(lensbench_core::vfs::canonicalize(d).unwrap_or_else(|_| d.to_path_buf()));
-            }
-            let fs: Arc<dyn lensbench_core::vfs::Fs> = Arc::new(RootFs {
-                inner: lensbench_core::vfs::current(),
-                allow,
-            });
-            lensbench_core::vfs::with(fs, f)
-        }
-        _ => f(),
-    }
-}
-
-/// 許したフォルダ（--root と作業のフォルダ）の下だけを読めるファイルの口（文書を読む間）
-struct RootFs {
-    inner: Arc<dyn lensbench_core::vfs::Fs>,
-    allow: Vec<PathBuf>,
-}
-
-impl RootFs {
-    /// p が許したフォルダの下か（在るものは実体で。無いものは読めないので外と同じに扱う）
-    fn check(&self, p: &Path) -> std::io::Result<()> {
-        let ok = self
-            .inner
-            .canonicalize(p)
-            .is_ok_and(|r| self.allow.iter().any(|a| r.starts_with(a)));
-        if ok {
-            Ok(())
-        } else {
-            Err(std::io::Error::new(
-                std::io::ErrorKind::PermissionDenied,
-                format!("{} is outside --root", p.display()),
-            ))
-        }
-    }
-}
-
-impl lensbench_core::vfs::Fs for RootFs {
-    fn read(&self, p: &Path) -> std::io::Result<Vec<u8>> {
-        self.check(p)?;
-        self.inner.read(p)
-    }
-    fn write(&self, p: &Path, b: &[u8]) -> std::io::Result<()> {
-        self.check(p)?;
-        self.inner.write(p, b)
-    }
-    fn write_atomic(&self, p: &Path, b: &[u8]) -> std::io::Result<()> {
-        self.check(p)?;
-        self.inner.write_atomic(p, b)
-    }
-    fn append(&self, p: &Path, b: &[u8]) -> std::io::Result<()> {
-        self.check(p)?;
-        self.inner.append(p, b)
-    }
-    fn is_file(&self, p: &Path) -> bool {
-        self.check(p).is_ok() && self.inner.is_file(p)
-    }
-    fn is_dir(&self, p: &Path) -> bool {
-        self.check(p).is_ok() && self.inner.is_dir(p)
-    }
-    fn read_dir(&self, p: &Path) -> std::io::Result<Vec<PathBuf>> {
-        self.check(p)?;
-        self.inner.read_dir(p)
-    }
-    fn create_dir_all(&self, p: &Path) -> std::io::Result<()> {
-        self.check(p)?;
-        self.inner.create_dir_all(p)
-    }
-    fn remove_file(&self, p: &Path) -> std::io::Result<()> {
-        self.check(p)?;
-        self.inner.remove_file(p)
-    }
-    fn rename(&self, a: &Path, b: &Path) -> std::io::Result<()> {
-        self.check(a)?;
-        self.check(b)?;
-        self.inner.rename(a, b)
-    }
-    fn stamp(&self, p: &Path) -> std::io::Result<lensbench_core::vfs::Stamp> {
-        self.check(p)?;
-        self.inner.stamp(p)
-    }
-    fn canonicalize(&self, p: &Path) -> std::io::Result<PathBuf> {
-        self.check(p)?;
-        self.inner.canonicalize(p)
-    }
 }
 
 /// 文書の作業のフォルダを消す（場を捨てるとき・プロセスを終えるとき。無ければ何もしない）

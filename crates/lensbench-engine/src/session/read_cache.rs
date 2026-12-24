@@ -4,12 +4,12 @@
 //! 開くとき、先に入った方が `expand()` を進めている間は後のワーカーが同じ結果を待ち、すでに終わったばかりの
 //! 同じ読み込み（参照先ファイルの更新の印とコンテキストも同じ）は再展開せずに返す。
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, Condvar, Mutex};
 
 use lensbench_core::{glass, vfs, Error, LockExt};
 
-use super::{Files, Session};
+use super::Session;
 use crate::load::{read_file_notes, ReadFile, SysSpec as LoadSpec};
 
 /// 場ごとの `read_file_notes` のキャッシュと実行中スロット
@@ -104,7 +104,6 @@ struct ReadKey {
     ctx_glass: Option<Arc<[PathBuf]>>,
     ctx_macro: Option<Arc<[PathBuf]>>,
     ctx_ext: Option<Arc<lensbench_core::ext::Ext>>,
-    root_allow: Option<PathBuf>,
 }
 
 fn opt_arc_ptr_eq<T>(a: Option<&Arc<T>>, b: Option<&Arc<T>>) -> bool {
@@ -128,7 +127,6 @@ impl PartialEq for ReadKey {
             && self.ctx_glass == other.ctx_glass
             && self.ctx_macro == other.ctx_macro
             && opt_arc_ptr_eq(self.ctx_ext.as_ref(), other.ctx_ext.as_ref())
-            && self.root_allow == other.root_allow
             && self.bytes == other.bytes
     }
 }
@@ -155,17 +153,8 @@ fn record_deps(entry: &CachedEntry) {
     vfs::record_stamps(&entry.dir_deps);
 }
 
-fn build_key(sess: &Session, spec: &LoadSpec, bytes: Vec<u8>, root_scoped: bool) -> ReadKey {
+fn build_key(spec: &LoadSpec, bytes: Vec<u8>) -> ReadKey {
     let cur = lensbench_core::par::current();
-    let root_allow = match (&sess.files, root_scoped) {
-        (Files::Root(_), true) => Some(
-            spec.file
-                .parent()
-                .map(Path::to_path_buf)
-                .unwrap_or_default(),
-        ),
-        _ => None,
-    };
     ReadKey {
         file: spec.file.clone(),
         bytes,
@@ -179,7 +168,6 @@ fn build_key(sess: &Session, spec: &LoadSpec, bytes: Vec<u8>, root_scoped: bool)
         ctx_glass: cur.glass_dirs,
         ctx_macro: cur.macro_dirs,
         ctx_ext: cur.ext,
-        root_allow,
     }
 }
 
@@ -216,19 +204,14 @@ fn collect_dirs(spec: &LoadSpec, key: &ReadKey) -> Vec<PathBuf> {
 impl Session {
     /// `read_file_notes` を呼ぶ（同じ入力の直前キャッシュがあればそれを返し、同時実行中の同じ読み込みがあれば待つ）。
     /// `fresh` が true（`reload`）のときは直前キャッシュを捨てて必ず読み直す
-    pub(super) fn read_cached(
-        &self,
-        spec: &LoadSpec,
-        root_scoped: bool,
-        fresh: bool,
-    ) -> Result<ReadFile, Error> {
+    pub(super) fn read_cached(&self, spec: &LoadSpec, fresh: bool) -> Result<ReadFile, Error> {
         if spec.cfg == 0 {
             return read_file_notes(spec);
         }
         let Ok((bytes, main_stamp)) = vfs::read_stamped(&spec.file) else {
             return read_file_notes(spec);
         };
-        let key = build_key(self, spec, bytes, root_scoped);
+        let key = build_key(spec, bytes);
 
         enum Action {
             CheckLast(Arc<CachedEntry>),
