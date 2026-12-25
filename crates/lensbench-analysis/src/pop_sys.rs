@@ -175,7 +175,17 @@ pub struct PopSys {
     pub warnings: Vec<String>,
 }
 
-/// 初期ビームを始めの面に置き、終わりの面まで伝える
+/// 自由空間の伝搬で増えてよいパワーの割合。標本が足りている伝搬では 1e-3 も増えず、足りないと何倍にもなる
+const MAX_FREE_GAIN: f64 = 0.01;
+/// 自由空間の伝搬で格子の外に出てよいパワーの割合。半分を超えて失った場は、その先へ伝えても元の光束を表さない
+const MAX_FREE_LOSS: f64 = 0.5;
+/// 自由空間の伝搬で格子の外に出たパワーを注意に書く割合（縁の鋭い光束を焦点へ伝えると、縞の裾が 1〜2% 出る）
+const WARN_FREE_LOSS: f64 = 0.03;
+/// 位相の標本が足りない所（[`Beam::undersampled`]）にあってよいパワーの割合（f/5 の系の途中の面で 0.11 あっても
+/// 像面は OpticStudio と合う。標本が足りずに場が乱れると 0.3〜0.9 になる）
+const MAX_UNDERSAMPLED: f64 = 0.25;
+
+/// 初期ビームを始めの面に置き、終わりの面まで伝える。標本が足りず場を追えなくなったら、値を返さずエラーにする
 pub fn pop_system(s: &System, sb: &StartBeam, o: &PopSysOpts) -> Result<PopSys> {
     let img = s.image();
     if o.start == 0 || o.start > img {
@@ -238,6 +248,14 @@ pub fn pop_system(s: &System, sb: &StartBeam, o: &PopSysOpts) -> Result<PopSys> 
             dx: 0.0,
             dy: 0.0,
         };
+        // 位相の標本が足りない場は、次の伝搬にも、面で光線の向きを作る位相の傾きにも使えない
+        let rough = b.undersampled();
+        if rough > MAX_UNDERSAMPLED {
+            invalid!(
+                "the beam cannot be followed to surface {j}: over {:.0} % of its power the phase changes by more than π/2 between samples; increase n, or use a slower beam",
+                100.0 * rough
+            );
+        }
         if d.abs() > 1e-9 {
             let r = free_space(&b, d, o.method, o.n)?;
             st.distance = d;
@@ -254,6 +272,27 @@ pub fn pop_system(s: &System, sb: &StartBeam, o: &PopSysOpts) -> Result<PopSys> 
                 warnings.push(format!(
                     "before surface {j}: the Fresnel approximation drops {:.2} rad of phase",
                     r.fresnel_error
+                ));
+            }
+            // 吸収の無い自由空間でパワーは変わらない。増えたら積分の折り返し、減ったら出力の格子の外に出た光
+            let kept = r.beam.power() / b.power();
+            if !(kept <= 1.0 + MAX_FREE_GAIN) {
+                invalid!(
+                    "the beam cannot be followed to surface {j}: propagating {d:.4} mm to it turned its power into {:.3} times, where it should not change; the samples are too few for this beam; increase n, or use a slower beam",
+                    kept
+                );
+            }
+            let out = 100.0 * (1.0 - kept);
+            if 1.0 - kept > MAX_FREE_LOSS {
+                invalid!(
+                    "the beam cannot be followed to surface {j}: propagating {d:.4} mm to it sent {:.1} % of its power outside the grid; the beam converges too fast or has too much aberration",
+                    out
+                );
+            }
+            if 1.0 - kept > WARN_FREE_LOSS {
+                warnings.push(format!(
+                    "before surface {j}: {:.1} % of the power went outside the grid and is missing from the result",
+                    out
                 ));
             }
             b = r.beam;
@@ -496,29 +535,29 @@ fn start_beam(s: &System, sb: &StartBeam, o: &PopSysOpts) -> Result<(Beam, Plane
 /// 自由空間の伝搬。角スペクトルは補間せず自然な格子（入力の |1 + κd| 倍の間隔、0 で広げた分を含む）の中央の
 /// n × n を切り出す（位相の速い場を補間すると振幅が欠ける）。積分は出力の格子を n × n・自動の幅で
 fn free_space(b: &Beam, d: f64, method: PopMethod, n: usize) -> Result<pop::Prop> {
-    match method {
-        // 格子を与えなければ、積分の出力は入力と同じ標本の数・自動の幅（auto_grid と同じ）
-        PopMethod::Auto | PopMethod::Angular => {
-            // 角スペクトルは、残りの場を放物面のパイロットでなく同じ曲率の球面に対するものに直して伝える
-            let r = pop::propagate(&to_sphere(b, 1.0), d, method, OutGrid::default())?;
-            if r.method == PopMethod::Angular {
-                let mut r = crop(r, n);
-                r.beam = to_sphere(&r.beam, -1.0);
-                return Ok(r);
-            }
-            let r = pop::propagate(b, d, method, OutGrid::default())?;
-            // Fresnel 近似の誤差が大きく、Rayleigh-Sommerfeld が重すぎて選ばれなかった（速い集光）: 入力の点ごとの
-            // 近似の誤差を出力の窓の中心で補って Fresnel の積分をやり直す
-            if method == PopMethod::Auto
-                && r.method == PopMethod::Fresnel
-                && r.fresnel_error > 0.01
-                && d > 0.0
-            {
-                return corrected_fresnel(b, d, &r);
-            }
-            Ok(r)
+    // Auto の選びは場を計算せずに決める（重い角スペクトルや積分を、選ばないのに計算しない）
+    let (method, fresnel) = if method == PopMethod::Auto {
+        let (m, p) = pop::auto_method(b, d, OutGrid::default())?;
+        (m, Some(p))
+    } else {
+        (method, None)
+    };
+    if method == PopMethod::Angular {
+        // 角スペクトルは、残りの場を放物面のパイロットでなく同じ曲率の球面に対するものに直して伝える
+        let r = pop::propagate(&to_sphere(b, 1.0), d, method, OutGrid::default())?;
+        let mut r = crop(r, n);
+        r.beam = to_sphere(&r.beam, -1.0);
+        return Ok(r);
+    }
+    match fresnel {
+        // Fresnel 近似の誤差が大きく、Rayleigh-Sommerfeld が重すぎて選ばれなかった（速い集光）: 入力の点ごとの
+        // 近似の誤差を出力の窓の中心で補って Fresnel の積分をする
+        Some(p) if method == PopMethod::Fresnel && p.fresnel_error > 0.01 && d > 0.0 => {
+            corrected_fresnel(b, d, &p)
         }
-        _ => pop::propagate(b, d, method, auto_grid(b, d, n)),
+        // 格子を与えなければ、積分の出力は入力と同じ標本の数・自動の幅（auto_grid と同じ）
+        Some(_) => pop::propagate(b, d, method, OutGrid::default()),
+        None => pop::propagate(b, d, method, auto_grid(b, d, n)),
     }
 }
 
@@ -551,8 +590,8 @@ fn to_sphere(b: &Beam, sg: f64) -> Beam {
 /// (d/r) exp(−ikr)/r（r = √(d² + ρ²)）の比を、出力の窓の中心 x_c で入力の点ごとに入力の場へ掛けてから Fresnel の積分で伝える。
 /// 残る誤差は出力の点の窓の中心からのずれの分だけ（集光の窓は小さいので、ρ⁴ の項がそのまま残る Fresnel より桁で小さい）。
 /// 戻す fresnel_error はその残りの誤差の目安
-fn corrected_fresnel(b: &Beam, d: f64, first: &pop::Prop) -> Result<pop::Prop> {
-    let o = &first.beam;
+fn corrected_fresnel(b: &Beam, d: f64, plan: &pop::Prop) -> Result<pop::Prop> {
+    let o = &plan.beam;
     let k = b.k();
     let (xc, yc) = (o.x0, o.y0);
     let corr = |x1: f64, y1: f64, x2: f64, y2: f64| -> (f64, f64) {

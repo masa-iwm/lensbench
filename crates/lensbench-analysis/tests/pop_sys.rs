@@ -790,3 +790,41 @@ fn zbf_start_beam_matches_the_gauss_start() {
     let ov = full_overlap(&a.beam, &b.beam);
     assert!(ov > 0.9995, "{ov}");
 }
+
+/// 理想レンズの焦点へ集める。標本が足りている間はウエストが q の式と合い、足りないほど速い集光では、パワーが何倍にも
+/// なった場を返さずエラーにする
+#[test]
+fn too_fast_a_beam_is_refused_instead_of_gaining_power() {
+    let s = sys(&format!(
+        "{HEAD}SURF 1\n  STOP\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 20\n\
+         SURF 2\n  TYPE PARAXIAL\n  PARM 1 50\n  PARM 2 0\n  DISZ 50\n\
+         SURF 3\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n"
+    ));
+    let go = |w0: f64, n: usize| {
+        pop_system(
+            &s,
+            &StartBeam::Gauss {
+                waist: (w0, w0),
+                waist_z: (0.0, 0.0),
+                decenter: (0.0, 0.0),
+            },
+            &PopSysOpts {
+                start: 1,
+                end: s.image(),
+                n,
+                ..Default::default()
+            },
+        )
+    };
+    for (w0, n) in [(5.0, 256), (7.0, 512)] {
+        let r = go(w0, n).unwrap();
+        let (got, want) = (r.beam.rms_width(), gauss_at_image(&s, w0));
+        assert!((got / want - 1.0).abs() < 0.02, "w0 {w0}: {got} vs {want}");
+        assert!((r.beam.power() - 1.0).abs() < 0.03, "{}", r.beam.power());
+    }
+    // 直す前のパワーは 8.9・156・8.7 倍
+    for (w0, n) in [(7.0, 256), (10.0, 256), (8.0, 512)] {
+        let e = go(w0, n).unwrap_err().to_string();
+        assert!(e.contains("cannot be followed to surface 3"), "{w0}: {e}");
+    }
+}

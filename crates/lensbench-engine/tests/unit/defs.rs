@@ -66,7 +66,7 @@ fn pop_beam_sections_match_the_phase_map() {
     let v = d
         .run_json(
             &cx,
-            &json!({ "beam": "top-hat", "waist": [5.5], "end": 7, "n": 128, "grid": true, "zernike_sphere": 50.0 }),
+            &json!({ "beam": "top-hat", "waist": [5.5], "end": 7, "n": 256, "grid": true, "zernike_sphere": 50.0 }),
         )
         .unwrap();
     let nx = v["x"].as_array().unwrap().len();
@@ -109,7 +109,10 @@ fn pop_beam_without_enough_samples_skips_zernike() {
     let d = a.iter().find(|d| d.meta().name == "pop-beam").unwrap();
     for n in [8, 16, 32] {
         let v = d
-            .run_json(&cx, &json!({ "n": n, "grid": true, "zernike": true }))
+            .run_json(
+                &cx,
+                &json!({ "n": n, "end": 2, "grid": true, "zernike": true }),
+            )
             .unwrap_or_else(|e| panic!("n {n}: {e}"));
         assert!(v["grid_irradiance"].is_array(), "n {n}");
         let w = v["warnings"].to_string();
@@ -118,6 +121,9 @@ fn pop_beam_without_enough_samples_skips_zernike() {
             "n {n}: {w}"
         );
     }
-    let e = d.run_json(&cx, &json!({ "n": 32, "zernike_circle": [0.0, 0.0, -1.0] }));
+    let e = d.run_json(
+        &cx,
+        &json!({ "n": 32, "end": 2, "zernike_circle": [0.0, 0.0, -1.0] }),
+    );
     assert!(e.is_err());
 }

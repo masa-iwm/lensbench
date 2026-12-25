@@ -215,6 +215,46 @@ impl Beam {
         m
     }
 
+    /// 隣のどれかの標本と、パイロットを除いた位相が π/2 より大きく違う標本にあるパワーの割合（照度が最大の 1e-3 倍
+    /// 以上の所だけ）。回折の縞の 0 の点は照度が小さいのでほとんど数えない（[`Beam::phase_step`] は 1 か所でもあれば π になる）
+    pub fn undersampled(&self) -> f64 {
+        let th = 1e-3 * self.peak();
+        let (nx, ny) = (self.nx, self.ny);
+        let mut bad = vec![false; self.u.len()];
+        let mut pair = |q: usize, r: usize| {
+            let (a, b) = (self.u[q], self.u[r]);
+            // 位相の差が π/2 を超える ⇔ Re(b a*) < 0
+            if a.norm_sqr() > th && b.norm_sqr() > th && (b * a.conj()).re < 0.0 {
+                bad[q] = true;
+                bad[r] = true;
+            }
+        };
+        for j in 0..ny {
+            for i in 0..nx {
+                let q = j * nx + i;
+                if i + 1 < nx {
+                    pair(q, q + 1);
+                }
+                if j + 1 < ny {
+                    pair(q, q + nx);
+                }
+            }
+        }
+        let (mut s, mut t) = (0.0, 0.0);
+        for (c, b) in self.u.iter().zip(&bad) {
+            let v = c.norm_sqr();
+            t += v;
+            if *b {
+                s += v;
+            }
+        }
+        if t > 0.0 {
+            s / t
+        } else {
+            0.0
+        }
+    }
+
     /// 開口を掛ける（開口の外は 0。縁の画素は ss × ss の副標本で面積の割合を掛ける）
     pub fn apply_aperture(&mut self, ap: Aperture, ss: usize) {
         let ss = ss.max(1);
@@ -319,26 +359,33 @@ pub fn propagate(b: &Beam, d: f64, method: PopMethod, out: OutGrid) -> Result<Pr
     }
     match method {
         PopMethod::Auto => {
-            let p = integral(b, d, PopMethod::Fresnel, out, true)?;
-            let m = 1.0 + b.pilot.curv * d;
-            // 近い距離は角スペクトル。ただし角スペクトルの方が標本化が粗ければ（遠い距離で広げ切れない）積分
-            if p.kernel_step > AUTO_STEP && m.abs() >= 0.25 {
-                let a = angular(b, d, out)?;
-                if a.kernel_step <= p.kernel_step {
-                    return Ok(a);
-                }
-            }
-            // Fresnel 近似が効かない（速い集光・ピントずれ）なら、重すぎなければ Rayleigh-Sommerfeld
-            let nz = b.u.iter().filter(|c| c.norm_sqr() > 0.0).count();
-            let cost = nz as f64 * (p.beam.nx * p.beam.ny) as f64;
-            if p.fresnel_error > AUTO_FRESNEL_ERROR && d > 0.0 && cost <= AUTO_DIRECT_COST {
-                integral(b, d, PopMethod::Direct, out, false)
-            } else {
-                integral(b, d, PopMethod::Fresnel, out, false)
-            }
+            let m = auto_method(b, d, out)?.0;
+            propagate(b, d, m, out)
         }
         PopMethod::Angular => angular(b, d, out),
         m => integral(b, d, m, out, false),
+    }
+}
+
+/// Auto で使う方法と、Fresnel の積分の格子・診断（場は計算しない）
+pub(crate) fn auto_method(b: &Beam, d: f64, out: OutGrid) -> Result<(PopMethod, Prop)> {
+    let p = integral(b, d, PopMethod::Fresnel, out, true)?;
+    let m = 1.0 + b.pilot.curv * d;
+    // 近い距離は角スペクトル。ただし角スペクトルの方が標本化が粗ければ（遠い距離で広げ切れない）積分
+    if p.kernel_step > AUTO_STEP
+        && m.abs() >= 0.25
+        && AngularGrid::new(b, d).kernel_step <= p.kernel_step
+    {
+        return Ok((PopMethod::Angular, p));
+    }
+    // Fresnel 近似が効かない（速い集光・ピントずれ）なら、重すぎなければ Rayleigh-Sommerfeld
+    let nz = b.u.iter().filter(|c| c.norm_sqr() > 0.0).count();
+    let cost = nz as f64 * (p.beam.nx * p.beam.ny) as f64;
+    let heavy = cost > AUTO_DIRECT_COST;
+    if p.fresnel_error > AUTO_FRESNEL_ERROR && d > 0.0 && !heavy {
+        Ok((PopMethod::Direct, p))
+    } else {
+        Ok((PopMethod::Fresnel, p))
     }
 }
 
@@ -470,6 +517,45 @@ fn integral(b: &Beam, d: f64, method: PopMethod, out: OutGrid, dry: bool) -> Res
     })
 }
 
+/// 角スペクトルの、0 で広げた格子の大きさと標本化の診断（場を伝える前に決まる分）
+struct AngularGrid {
+    px: usize,
+    py: usize,
+    /// 伝達関数の位相の、隣り合う周波数の間の差の最大（π を超えると回り込み）
+    kernel_step: f64,
+}
+
+impl AngularGrid {
+    fn new(b: &Beam, d: f64) -> AngularGrid {
+        let lam = b.wl / b.index;
+        let p = b.pilot;
+        let dp = d / (1.0 + p.curv * d);
+        // 広げる幅: 最も高い周波数（1/(2Δ)）の光が横に進む |d′| λ′/(2Δ) を両側に（2 倍〜8 倍）
+        let pad = |n: usize, dd: f64| {
+            let need = n + (dp.abs() * lam / (dd * dd)).ceil() as usize;
+            need.max(2 * n).min(8 * n).next_power_of_two()
+        };
+        let (px, py) = (pad(b.nx, b.dx), pad(b.ny, b.dy));
+        let (dfx, dfy) = (1.0 / (px as f64 * b.dx), 1.0 / (py as f64 * b.dy));
+        let (fmx, fmy) = (0.5 / b.dx, 0.5 / b.dy);
+        let kernel_step = if p.curv == 0.0 {
+            let fa = (p.ax / lam).abs().max((p.ay / lam).abs());
+            let st = |f: f64, df: f64| {
+                let g = (f.abs() + fa).min(0.999 / lam);
+                2.0 * PI * d.abs() * g / (1.0 / (lam * lam) - g * g).sqrt() * df
+            };
+            st(fmx, dfx).max(st(fmy, dfy))
+        } else {
+            (2.0 * PI * lam * dp.abs() * fmx * dfx).max(2.0 * PI * lam * dp.abs() * fmy * dfy)
+        };
+        AngularGrid {
+            px,
+            py,
+            kernel_step,
+        }
+    }
+}
+
 /// 角スペクトル。パイロット (a, κ) の場を、M = 1 + κd、d′ = d/M として
 /// U₂(X₂) = (1/M) F_{d′}[u](ξ)、ξ = (X₂ − a d)/M（近軸。出力のパイロットは傾き a・曲率 κ/M、中心 x0 + a d）。
 /// κ = 0 なら近似なしの伝達関数 exp(−i 2π d (w(f + a/λ′) − w(a/λ′)))、w(f) = √(1/λ′² − f²)
@@ -486,12 +572,11 @@ fn angular(b: &Beam, d: f64, out: OutGrid) -> Result<Prop> {
     let exact = p.curv == 0.0;
     let dp = d / m;
     let (nx, ny) = (b.nx, b.ny);
-    // 広げる幅: 最も高い周波数（1/(2Δ)）の光が横に進む |d′| λ′/(2Δ) を両側に（2 倍〜8 倍）
-    let pad = |n: usize, dd: f64| {
-        let need = n + (dp.abs() * lam / (dd * dd)).ceil() as usize;
-        need.max(2 * n).min(8 * n).next_power_of_two()
-    };
-    let (px, py) = (pad(nx, b.dx), pad(ny, b.dy));
+    let AngularGrid {
+        px,
+        py,
+        kernel_step,
+    } = AngularGrid::new(b, d);
     // 0 で広げる（元の格子は中央）
     let (ox, oy) = ((px - nx) / 2, (py - ny) / 2);
     let mut a = vec![C64::new(0.0, 0.0); px * py];
@@ -558,18 +643,6 @@ fn angular(b: &Beam, d: f64, out: OutGrid) -> Result<Prop> {
     fwd.process_with(&mut a, &mut work);
     lensbench_core::par::check_cancel()?;
     let norm = 1.0 / (px * py) as f64 / m;
-    // 伝達関数の位相の、隣り合う周波数の間の差の最大（π を超えると回り込み）
-    let fmx = 0.5 / b.dx;
-    let fmy = 0.5 / b.dy;
-    let kernel_step = if exact {
-        let st = |f: f64, df: f64| {
-            let g = (f.abs() + fax.abs().max(fay.abs())).min(0.999 / lam);
-            2.0 * PI * d.abs() * g / w(g * g) * df
-        };
-        st(fmx, dfx).max(st(fmy, dfy))
-    } else {
-        (2.0 * PI * lam * dp.abs() * fmx * dfx).max(2.0 * PI * lam * dp.abs() * fmy * dfy)
-    };
     // 自然な出力の格子（広げた格子の全体、間隔 |M| dx、M < 0 なら向きが反転）
     let (gx0, gy0) = (b.x0 + sx, b.y0 + sy);
     // 広げた格子の中心は元の格子の中心と同じ位置（奇数・偶数のずれを補う）
