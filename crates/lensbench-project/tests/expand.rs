@@ -1800,3 +1800,76 @@ fn a_catalog_mirror_takes_its_surface_from_the_catalog() {
     ));
     assert!(lens.unwrap_err().to_string().contains("not a mirror"));
 }
+
+/// 有限の物体では、展開した物体面の厚さは「物体までの距離＋`rows::front`」（レイアウト図の物体の寸法が読む値）。
+/// 例題の全部の状態と、先頭に群の移動・OFF・置き方のある並びで。展開しないと決まらない並びは None
+#[test]
+fn front_is_the_object_thickness_without_the_distance() {
+    use lensbench_project::rows::front;
+    let cat = lb_catalog();
+    let look = |v: &str, q: &str| cat.zmx(v, q);
+    let dirs = [root().join("tests/glass")];
+    let mut n = 0;
+    let mut check = |name: &str, p: &Project, env: &Env| {
+        let states = p.state_names();
+        for st in std::iter::once(None).chain(states.iter().map(|s| Some(&**s))) {
+            let mut q = st.map_or_else(|| p.clone(), |s| p.with_state(s).unwrap());
+            q.object_distance = Some(100.0);
+            let Ok(x) = expand(&q, env, &ExpandOpts::default()) else {
+                continue;
+            };
+            let Some(f) = front(&q) else { continue };
+            let t = x.system.surfaces[0].t;
+            assert!((t - 100.0 - f).abs() < 1e-9, "{name} {st:?}: {t} {f}");
+            n += 1;
+        }
+    };
+    for e in std::fs::read_dir(root().join("examples/projects")).unwrap() {
+        let f = e.unwrap().path();
+        if f.extension().is_some_and(|x| x == "json") {
+            let p = Project::load(&f).unwrap();
+            let name = f.display().to_string();
+            check(&name, &p, &Env::for_file(&f, &dirs, Some(&look)));
+        }
+    }
+    let of = |blocks: &str| {
+        let txt = format!("{{ {HEAD} \"blocks\": [{blocks}, {{\"type\": \"stop\", \"id\": \"S\"}}, {{\"type\": \"air\", \"t\": 9}}] }}");
+        Project::from_json(&txt).unwrap()
+    };
+    let lens = |rest: &str| {
+        format!(
+            r#"{{"type": "lens"{rest}, "source": {{"surfaces": [{{"radius": 40, "t": 3, "medium": "N-BK7"}}, {{"radius": -40}}]}}}}"#
+        )
+    };
+    let air = r#"{"type": "air", "t": 6}"#;
+    let (l, off) = (lens(""), lens(r#", "id": "A", "on": false"#));
+    let kept = lens(r#", "id": "A", "on": false, "off": "air""#);
+    let moved = lens(r#", "id": "A", "decenter": [1, 0], "tilt": [2, 0, 0]"#);
+    let group = |rest: &str| {
+        format!(
+            r#"{{"type": "group", "id": "G", "shift": 2{rest}, "blocks": [{air}, {l}]}}, {air}"#
+        )
+    };
+    for (b, want) in [
+        (l.clone(), Some(0.0)),
+        (format!("{air}, {l}"), Some(6.0)),
+        (format!("{air}, {moved}"), Some(6.0)),
+        (format!("{air}, {off}, {air}, {l}"), Some(12.0)),
+        (format!("{air}, {kept}, {air}, {l}"), None),
+        (
+            format!(r#"{{"type": "stop", "on": false}}, {air}, {l}"#),
+            Some(6.0),
+        ),
+        (group(""), Some(8.0)),
+        (
+            format!("{air}, {}", group(r#", "tilt": [1, 0, 0]"#)),
+            Some(8.0),
+        ),
+    ] {
+        let p = of(&b);
+        assert_eq!(front(&p), want, "{b}");
+        expand(&p, &env(), &ExpandOpts::default()).unwrap();
+        check(&b, &p, &env());
+    }
+    assert!(n > 30, "{n}");
+}

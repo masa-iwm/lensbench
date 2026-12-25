@@ -247,6 +247,31 @@ impl LayoutData {
             a: [a[0], a[1]],
             b: [b[0], b[1]],
             along: [u[0] * len, u[1] * len],
+            cut: false,
+        })
+    }
+
+    /// 物体面から面 k の点 b（最初の要素）までの寸法線 g。図が物体面を描いていないとき（遠い物体・虚物体）は、入って
+    /// 来る光線を描いた所から始めて、途中で切った印を付ける
+    pub fn object_gap(&self, g: usize, (k, b): (usize, [f64; 3])) -> Option<Gap> {
+        let full = self.vertex(0).and_then(|a| self.gap(g, (0, a), (k, b)))?;
+        let u = self.axes.first().copied().flatten()?.0;
+        let ahead = full.along[0] * u[0] + full.along[1] * u[1] >= 0.0;
+        if ahead && self.plates.iter().any(|p| p.0 == "object") {
+            return Some(full);
+        }
+        // 光線の始まりのうち、いちばん手前まで
+        let len = (self.rays.iter())
+            .filter(|r| !rays::class_of(r.0).1)
+            .filter_map(|r| r.1.first())
+            .map(|p| (b[0] - p[0]) * u[0] + (b[1] - p[1]) * u[1])
+            .fold(1e-3, f64::max);
+        let along = [u[0] * len, u[1] * len];
+        Some(Gap {
+            a: [b[0] - along[0], b[1] - along[1]],
+            along,
+            cut: true,
+            ..full
         })
     }
 

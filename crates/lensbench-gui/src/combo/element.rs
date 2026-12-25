@@ -241,7 +241,7 @@ pub(super) fn editor(ui: &mut Ui, w: Win, view: &mut View, changed: &mut Option<
     let dv = w.rows;
     let n = dv.len();
     if let Some(g) = view.dim {
-        if g != STOP_GAP && g >= n {
+        if after_elem(g).is_some_and(|k| k >= n) {
             view.dim = None;
             return;
         }
@@ -256,25 +256,32 @@ pub(super) fn editor(ui: &mut Ui, w: Win, view: &mut View, changed: &mut Option<
             return;
         }
         let mut x = v0;
+        let [lo, hi] = lensbench_docedit::figure::gap_range(g);
         let v = &mut x;
         let mark = |ui: &mut Ui| {
-            if g != STOP_GAP {
+            if g == OBJECT_GAP {
+                mark::sys(ui, lensbench_gui_model::state_table::SysQ::ObjDist);
+            } else if g != STOP_GAP {
                 mark::elem(ui, Item::Air);
             }
         };
         fields::row_marked(ui, tr("Gap"), "", mark, |ui, name| {
             ui.add(
                 lensbench_gui_kit::widgets::Num::new(v)
-                    .range(0.0..=1e5)
+                    .range(lo..=hi)
                     .suffix(" mm")
                     .max_decimals(4),
             )
             .labelled_by(name)
             .on_hover_text(tr("← → also move it (Shift: 1 mm, Ctrl: 0.01 mm, PageUp/PageDown ×10), or type or drag its number"));
-            let top = (*v * 2.0).max(10.0);
-            ui.add(egui::Slider::new(v, 0.0..=top).show_value(false));
+            let ends = if *v < 0.0 {
+                (*v * 2.0).min(-10.0)..=0.0
+            } else {
+                0.0..=(*v * 2.0).max(10.0)
+            };
+            ui.add(egui::Slider::new(v, ends).show_value(false));
             // 最後の間隔（像面まで）: 近軸の焦点に合わせる
-            if g != STOP_GAP && g + 1 == n {
+            if after_elem(g).is_some_and(|k| k + 1 == n) {
                 view.focus |= ui
                     .button(tr("Image at paraxial focus"))
                     .on_hover_text(tr(

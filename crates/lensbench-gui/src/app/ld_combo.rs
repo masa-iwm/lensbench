@@ -13,8 +13,7 @@ impl Core {
             &self.d.sys.ld_rows,
         );
         let rows = &self.d.sys.ld_rows;
-        let stop = rows.iter().position(|r| r.stop);
-        lensbench_docedit::figure::solved_gaps(&view, &spans, stop, |j| {
+        lensbench_docedit::figure::solved_gaps(&view, &spans, |j| {
             let r = rows.get(j)?;
             let (mark, what) = lens_data::Col::T.solved(r)?;
             Some((r.t, mark, what))

@@ -80,6 +80,7 @@ fn hits_follow_paint_order() {
             Some(v2(250.0, 100.0)),
         ],
         dims: vec![Dim {
+            cut: None,
             g: 7,
             sel: false,
             thin: [[V2::ZERO; 2]; 2],
@@ -333,6 +334,7 @@ fn two_lenses_without_a_toolkit() {
     };
     let elems = [elem("L1", [1, 2]), elem("L2", [3, 4])];
     let gaps = [Gap {
+        cut: false,
         g: 0,
         a: [2.0, 0.0],
         b: [10.0, 0.0],
@@ -356,6 +358,23 @@ fn two_lenses_without_a_toolkit() {
     let mut measure = |t: &str, _: Font| v2(6.0 * t.len() as f32, 11.0);
     let sc = scene(&l, &doc, xf, r, f.inner, &mut measure);
     assert_eq!((sc.bodies.len(), sc.marks.len(), sc.dims.len()), (2, 2, 1));
+    // 途中で切った寸法線: 切った端は引き出し線・矢印でなく斜めの 2 本。描く長さが無くても見える長さになる
+    for len in [1e-3, 8.0] {
+        let cut = [Gap {
+            cut: true,
+            g: 7,
+            a: [-len, 0.0],
+            b: [0.0, 0.0],
+            along: [len, 0.0],
+        }];
+        let doc = Doc2 { gaps: &cut, ..doc };
+        let sc = scene(&l, &doc, xf, r, f.inner, &mut measure);
+        let d = &sc.dims[0];
+        let (far, near) = (d.cut.unwrap(), xf.to([0.0, 0.0]).x);
+        assert!(near - far.x > CUT_MIN - 0.1, "{len}: {:?}", d.seg);
+        assert!(d.seg.iter().any(|p| (p.x - near).abs() < 0.1));
+        assert_eq!(d.cut, d.seg.iter().copied().find(|p| p.x < near - 1.0));
+    }
     // 名前は玉の上（光軸から離れる向き）、光軸の向きは +z
     assert!(sc.marks[0].label.bottom() < sc.marks[0].pos.y);
     assert_eq!(sc.axes, vec![V2::X, V2::X]);

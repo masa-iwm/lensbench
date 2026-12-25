@@ -1,6 +1,8 @@
 //! 選択（`selection`）の試験: id で持つので並べ替え・消すの後も同じ物を指し、消えた物は外れる
 
-use lensbench_docedit::selection::{Face, Gap, Names, Pick, Place, Selection, FRONT_GAP};
+use lensbench_docedit::selection::{
+    Face, Gap, Names, Pick, Place, Selection, FRONT_GAP, OBJECT_GAP,
+};
 
 fn ids(v: &[&str]) -> Vec<String> {
     v.iter().map(|s| s.to_string()).collect()
@@ -246,4 +248,25 @@ fn parts_go_after_the_selection() {
     s.set_mech(Some("tube"));
     let at = v.ids().iter().position(|i| i == "stop").unwrap();
     assert_eq!(s.place(&v, &p), Place::After(at));
+}
+
+/// 図の寸法の番号と、覚える場所は行き来できる。物体までの寸法は、要素が消えても選んだまま
+#[test]
+fn gaps_and_their_numbers() {
+    let a = ids(&["L1", "L2"]);
+    for (g, want) in [
+        (OBJECT_GAP, Some(Gap::Object)),
+        (FRONT_GAP, Some(Gap::Front)),
+        (1, Some(Gap::After("L2".into()))),
+        (2, None),
+    ] {
+        assert_eq!(Gap::at(g, &a), want);
+        if let Some(w) = want {
+            assert_eq!(w.index(&a), Some(g));
+        }
+    }
+    let mut s = Selection::default();
+    assert!(s.set_gap_index(OBJECT_GAP, &a));
+    s.resolve(&[], &Names::default());
+    assert_eq!(s.pick(), &Pick::Gap(Gap::Object));
 }

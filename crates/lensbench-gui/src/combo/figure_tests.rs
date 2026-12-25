@@ -871,3 +871,118 @@ fn dim_left_as_shown_keeps_every_digit() {
     f.frame(Vec::new());
     assert_eq!(f.w.gap(0), Some(10.1235));
 }
+
+/// 有限の物体までの寸法線: 近い物体では物体面から最初の面まで（先頭に絞りがあれば絞り、無ければ玉）。遠い物体・虚物体は
+/// 途中で切った線で本当の数。数を打つと物体距離が変わる（虚物体は負の数）。無限遠では出ない
+#[test]
+fn a_finite_object_gets_a_dimension() {
+    let sys = |lead: bool, dist: Option<f64>| {
+        let mut blocks = vec![
+            json!({"type": "air", "t": 3.1}),
+            test_lens("L1"),
+            json!({"type": "air", "t": 50.0}),
+        ];
+        if lead {
+            blocks.insert(0, json!({"type": "stop", "semi": 2.0}));
+        } else {
+            blocks[1]["stop"] = json!(0);
+        }
+        let mut p = test_doc(json!({"type": "epd", "value": 4.0}), blocks);
+        p.object_distance = dist;
+        p
+    };
+    let dim = |f: &mut Fig| {
+        let sh = f.frame(Vec::new());
+        sh.sc.dims.iter().find(|d| d.g == OBJECT_GAP).cloned()
+    };
+    for lead in [false, true] {
+        assert!(dim(&mut Fig::of(sys(lead, None))).is_none());
+        let front = if lead { 0.0 } else { 3.1 };
+        for (dist, cut) in [(30.0, false), (4000.0, true), (-30.0, true)] {
+            let mut f = Fig::of(sys(lead, Some(dist)));
+            let d = dim(&mut f).unwrap_or_else(|| panic!("{lead} {dist}"));
+            assert_eq!(d.cut.is_some(), cut, "{lead} {dist}");
+            assert_eq!(d.num, lensbench_core::text::fmt_num(dist + front));
+            let sc = f.frame(Vec::new()).sc;
+            // 右の端は最初の面、切っていなければ長さが値と合う
+            let right = d.seg[0].x.max(d.seg[1].x);
+            let first = match lead {
+                true => sc.stop.unwrap().0.x,
+                false => sc.mids[0].unwrap().x,
+            };
+            assert!(
+                right <= first + 1.0 && first - right < 30.0,
+                "{lead} {dist}"
+            );
+            let s = f.fit.unwrap().0 as f32;
+            let len = (d.seg[1] - d.seg[0]).length();
+            if !cut {
+                assert!((len / s - (dist + front) as f32).abs() < 0.05, "{len} {s}");
+            }
+            // 数を打つ
+            let num = f.dim_text(OBJECT_GAP);
+            f.click(num);
+            f.frame(Vec::new());
+            f.frame(vec![egui::Event::Text("-25.5".into())]);
+            f.key(Key::Enter, Modifiers::NONE);
+            f.frame(Vec::new());
+            assert!(close(f.w.p.object_distance, -25.5 - front), "{lead} {dist}");
+            // 矢印は 0 をまたがない
+            let mut p = f.w.p.clone();
+            p.object_distance = Some(0.05 - front);
+            f.w = TestWin::new(p);
+            f.key(Key::ArrowLeft, Modifiers::NONE);
+            f.frame(Vec::new());
+            assert!(close(f.w.gap(OBJECT_GAP), 0.0), "{:?}", f.w.gap(OBJECT_GAP));
+        }
+    }
+}
+
+/// 先頭に絞りがあるのに、系の絞りはレンズの面（群の中も）の系でも、先頭の絞りまでと、そこから最初の要素までの寸法線の長さは
+/// 数と同じ（系の絞りの面まで引いて、30 の線が 40 mm になっていた）。0 の距離は切った線にしない
+#[test]
+fn the_front_dimensions_end_at_the_leading_stop() {
+    let air = |t: f64| json!({"type": "air", "t": t});
+    let lens = |stop: usize| {
+        let mut b = test_lens("L1");
+        b["stop"] = json!(stop);
+        b
+    };
+    let lead = json!({"type": "stop", "semi": 2.0});
+    let group = |more: serde_json::Value| {
+        let mut g = json!({"type": "group", "id": "G", "blocks": [air(1.0), lens(0)]});
+        g.as_object_mut()
+            .unwrap()
+            .extend(more.as_object().unwrap().clone());
+        g
+    };
+    for (name, blocks, front) in [
+        ("face 0", vec![lead.clone(), air(6.0), lens(0)], Some(6.0)),
+        ("face 1", vec![lead, air(6.0), lens(1)], Some(6.0)),
+        ("group", vec![air(3.0), group(json!({}))], Some(1.0)),
+        (
+            "tilted group",
+            vec![air(3.0), group(json!({"shift": 2.0, "tilt": [5, 0, 0]}))],
+            // 数は空気のブロックの値で、群の移動の分は入らない
+            None,
+        ),
+    ] {
+        for dist in [30.0, 0.0] {
+            let mut b = blocks.clone();
+            b.push(air(50.0));
+            let mut p = test_doc(json!({"type": "epd", "value": 4.0}), b);
+            assert!(lensbench_project::rows::lead_stop(&p), "{name}");
+            p.object_distance = Some(dist);
+            let mut f = Fig::of(p);
+            let sh = f.frame(Vec::new());
+            let s = f.fit.unwrap().0 as f32;
+            let gaps = [Some((OBJECT_GAP, dist)), front.map(|t| (STOP_GAP, t))];
+            for (g, want) in gaps.into_iter().flatten() {
+                let d = sh.sc.dims.iter().find(|d| d.g == g).unwrap();
+                let len = (d.seg[1] - d.seg[0]).length() / s;
+                assert!((len - want as f32).abs() < 0.05, "{name} {dist}: {len}");
+                assert!(d.cut.is_none(), "{name} {dist}");
+            }
+        }
+    }
+}

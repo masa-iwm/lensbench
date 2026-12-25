@@ -438,7 +438,7 @@ fn interact(
             view.gap_to(
                 c,
                 g,
-                lensbench_gui_base::num::drag_value(v0, dx, false).max(0.0),
+                df::gap_moved(v0, lensbench_gui_base::num::drag_value(v0, dx, false)),
             );
         }
         return;
@@ -497,6 +497,7 @@ fn interact(
 fn dim_edit(ui: &mut Ui, resp: &egui::Response, combo: Win, view: &mut View, dims: &[Dim]) {
     let mut done = None;
     if let Some((g, text, focused)) = view.edit.as_mut() {
+        let lo = df::gap_range(*g)[0];
         if let Some(r) = dims
             .iter()
             .find(|dm| dm.g == *g)
@@ -536,7 +537,7 @@ fn dim_edit(ui: &mut Ui, resp: &egui::Response, combo: Win, view: &mut View, dim
                     .replace(',', ".")
                     .parse::<f64>()
                     .ok()
-                    .filter(|v| v.is_finite() && *v >= 0.0);
+                    .filter(|v| v.is_finite() && *v >= lo);
                 let err_id = te_id.with("err");
                 if !esc && v.is_none() {
                     // 数でない・負の値は黙って捨てず、欄を残して赤枠にする（Esc でやめる）
@@ -563,7 +564,11 @@ fn dim_edit(ui: &mut Ui, resp: &egui::Response, combo: Win, view: &mut View, dim
                     egui::Stroke::new(1.5_f32, ui.visuals().error_fg_color),
                     egui::StrokeKind::Outside,
                 );
-                te.on_hover_text(tr("A number ≥ 0 (Esc to cancel)"));
+                te.on_hover_text(if lo < 0.0 {
+                    tr("A number (Esc to cancel)")
+                } else {
+                    tr("A number ≥ 0 (Esc to cancel)")
+                });
             }
         } else {
             done = Some((*g, None));
@@ -571,7 +576,7 @@ fn dim_edit(ui: &mut Ui, resp: &egui::Response, combo: Win, view: &mut View, dim
     }
     if let Some((g, v)) = done {
         view.edit = None;
-        if let Some(v) = v.filter(|v| v.is_finite() && *v >= 0.0) {
+        if let Some(v) = v {
             view.gap_to(combo, g, v);
         }
     }
@@ -644,7 +649,9 @@ pub(super) fn type_to_edit(ui: &mut Ui, combo: Win, view: &mut View) {
                 })
                 .collect()
         });
-        if !t.is_empty() && t.chars().all(|c| c.is_ascii_digit() || ".,".contains(c)) {
+        let minus = df::gap_range(g)[0] < 0.0;
+        let ok = |c: char| c.is_ascii_digit() || ".,".contains(c) || (minus && c == '-');
+        if !t.is_empty() && t.chars().all(ok) {
             view.start_edit(combo, g);
             if let Some(e) = view.edit.as_mut() {
                 e.1 = t;

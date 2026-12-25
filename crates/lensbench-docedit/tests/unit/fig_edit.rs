@@ -202,3 +202,48 @@ fn duplicates_do_not_add_settings_problems() {
         "{copied} {stops} {expanded}"
     );
 }
+
+/// 有限の物体までの寸法は、書く先が物体距離（先頭の空気はそのまま）。状態が自分の系の値を持つか使うと選んでいればその状態へ、
+/// 無ければ基本へ。無限遠の物体では何もしない
+#[test]
+fn the_object_dimension_writes_the_object_distance() {
+    use lensbench_docedit::gui_view::GuiView;
+    use lensbench_docedit::selection::{FRONT_GAP, OBJECT_GAP};
+    let v = serde_json::json!({
+        "wavelengths": [{"um": 0.5875618}], "aperture": {"type": "epd", "value": 5.0},
+        "fields": {"type": "angle", "points": [[0.0, 0.0]]}, "object_distance": 95.0,
+        "blocks": [{"type": "air", "t": 5.0}, {"type": "stop", "id": "S", "semi": 2.0}, {"type": "air", "t": 9.0}],
+        "states": [{"name": "near", "system": {"object_distance": 20.0}}, {"name": "same"}],
+    });
+    let p = lensbench_docedit::doc_open::open(&v, "/".as_ref()).unwrap();
+    // 基本・near・same の物体距離
+    let to = |state: Option<&str>, own: bool, t: f64| {
+        let mut view = GuiView {
+            state: state.map(str::to_string),
+            ..GuiView::default()
+        };
+        if own {
+            view.sys_own.extend(state.map(str::to_string));
+        }
+        let ops = fig_ops(&p, state, &FigEdit::gap(&view, OBJECT_GAP, t));
+        let q = apply(&p, &ops.unwrap().unwrap()).unwrap();
+        assert_eq!(q.blocks.len(), p.blocks.len());
+        let of = |n: &str| q.with_state(n).unwrap().object_distance.unwrap();
+        [q.object_distance.unwrap(), of("near"), of("same")]
+    };
+    assert_eq!(to(None, false, 45.0), [40.0, 20.0, 40.0]);
+    assert_eq!(to(Some("near"), false, 45.0), [95.0, 40.0, 95.0]);
+    assert_eq!(to(Some("same"), false, 45.0), [40.0, 20.0, 40.0]);
+    assert_eq!(to(Some("same"), true, 45.0), [95.0, 20.0, 40.0]);
+    // 虚物体
+    assert_eq!(to(None, false, -45.0), [-50.0, 20.0, -50.0]);
+
+    let mut far = p.clone();
+    far.object_distance = None;
+    let e = FigEdit::gap(&GuiView::default(), OBJECT_GAP, 45.0);
+    assert!(fig_ops(&far, None, &e).is_none());
+    assert_eq!(
+        FigEdit::gap(&GuiView::default(), FRONT_GAP, 1.0),
+        FigEdit::Gap { k: None, t: 1.0 }
+    );
+}

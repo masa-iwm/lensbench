@@ -15,7 +15,7 @@
 //! 行にならないブロック: 空気（前の行の後ろの空気か、並びの頭の空気）、検出器、最上位の頭の id の無い絞り
 //! （系の入射の絞り。その後の空気は最初の行の前の空気）
 
-use crate::model::{Block, DetectorBlock, Project};
+use crate::model::{Block, DetectorBlock, OffMode, Project};
 use crate::{NodePath, NodeStep};
 
 /// 空気のブロック 1 つ（行の後ろ・前の空気）
@@ -79,6 +79,60 @@ pub fn is_on(b: &Block) -> bool {
 /// 最上位の頭の id の無い絞り（系の入射の絞り）があるか
 pub fn lead_stop(p: &Project) -> bool {
     matches!(p.blocks.first(), Some(Block::Stop { id, .. }) if id.is_empty())
+}
+
+/// 最初の面の前の長さ [mm]: 有限の物体では、物体面の厚さは [`Project::object_distance`] とこれの和になる（先頭の空気と、
+/// 最初の要素が入った群の移動）。同じ長さの空気で残す OFF の要素・移動のある .zmx の群が先頭にあると、展開しないと
+/// 決まらないので None。状態は当てない
+pub fn front(p: &Project) -> Option<f64> {
+    match walk_front(&p.blocks, 0.0) {
+        Front::Face(t) | Front::Open(t) => Some(t),
+        Front::Unknown => None,
+    }
+}
+
+/// 並びをたどった結果: 最初の面に着いた・面が無いまま並びが終わった・展開しないと決まらない（値はそこまでの長さ）
+enum Front {
+    Face(f64),
+    Open(f64),
+    Unknown,
+}
+
+fn walk_front(blocks: &[Block], mut sum: f64) -> Front {
+    for b in blocks {
+        let place = match b {
+            Block::Air { t, .. } => {
+                sum += t;
+                continue;
+            }
+            Block::Detector(_) => continue,
+            _ => b.place(),
+        };
+        let Some(place) = place else {
+            return Front::Face(sum);
+        };
+        if !place.on {
+            if place.off == OffMode::Air {
+                return Front::Unknown;
+            }
+            continue;
+        }
+        match b {
+            // 偏心・傾きのある群は、移動の後の座標ブレークが最初の面
+            Block::Group { shift, .. } if place.moved() => return Front::Face(sum + shift),
+            Block::Group { shift, blocks, .. } => match walk_front(blocks, sum + shift) {
+                Front::Open(t) => sum = t - shift,
+                f => return f,
+            },
+            Block::Import { groups, .. }
+                if !place.moved() && groups.iter().any(|g| g.shift != 0.0) =>
+            {
+                return Front::Unknown;
+            }
+            _ => return Front::Face(sum),
+        }
+    }
+    Front::Open(sum)
 }
 
 /// プロジェクトの行（状態は当てない。状態ごとの値は [`Project::with_state`] を当ててから）

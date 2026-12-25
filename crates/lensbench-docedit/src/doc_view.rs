@@ -5,6 +5,7 @@
 
 use crate::elem::ElemKind;
 use crate::gui_view::GuiView;
+use crate::selection::{FRONT_GAP, OBJECT_GAP};
 use lensbench_project::rows::{self, Row};
 
 /// 文書の行と、行ごとの見え方
@@ -18,6 +19,8 @@ pub struct DocView {
     lock_place: Vec<bool>,
     /// 最上位の頭に系の入射の絞りがある（その後の空気は最初の行の前の空気）
     pub lead_stop: bool,
+    /// 有限の物体面から最初の面まで（[`DocView::gap`]）
+    object: Option<f64>,
     /// 行ごとの基本（状態を当てる前）のブロックの面の上書き（レンズデータの表の印。状態の上書きはマルチコンフィグの表）
     base_edits: Vec<Vec<crate::elem::SurfEdit>>,
     /// 行ごとの BS の口の先の場所（「BS1:C › BS2:B」。最上位は空）
@@ -119,6 +122,11 @@ impl TreeScan<'_> {
     }
 }
 
+/// 有限の物体面から最初の面まで（レンズデータの表の物体面の厚さ）
+pub(crate) fn object_t(p: &lensbench_project::Project) -> Option<f64> {
+    Some(p.object_distance? + rows::front(p)?)
+}
+
 impl DocView {
     /// 文書 p（文書の正）から作る。on は当てる状態か光束の名前（[`GuiView::shown`]、None は基本）、
     /// ロックは見え方 view から
@@ -177,6 +185,7 @@ impl DocView {
             lock_place: rows.iter().map(|r| view.place_locked(&r.id)).collect(),
             rows,
             lead_stop: rows::lead_stop(p),
+            object: object_t(q.as_ref().unwrap_or(p)),
             base_edits,
         }
     }
@@ -339,6 +348,16 @@ impl DocView {
                 .and_then(|r| r.lead.as_ref())
                 .map_or(0.0, |a| a.t),
         )
+    }
+
+    /// 図の寸法 g の今の値（状態の値。[`FRONT_GAP`] は前の絞りから最初の要素まで、[`OBJECT_GAP`] は有限の物体面から
+    /// 最初の面まで、ほかは要素 g の後の間隔）。その寸法が無ければ None
+    pub fn gap(&self, g: usize) -> Option<f64> {
+        match g {
+            OBJECT_GAP => self.object,
+            FRONT_GAP => self.stop_gap(),
+            k => self.gap_after(k),
+        }
     }
 
     /// 行 k の BS の口の先の場所（「BS1:C › BS2:B」。最上位は空）

@@ -139,10 +139,32 @@ fn finishes_at(p: &lensbench_project::Project) -> Vec<FinishAt> {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Gap {
+    /// 有限の物体面から最初の要素（先頭に絞りがあれば絞り）まで
+    Object,
     /// 先頭の絞りから最初の要素まで
     Front,
     /// 要素（id）の後ろの空気
     After(String),
+}
+
+impl Gap {
+    /// 図の寸法の番号 g の場所（ids は経路の上の要素の id の並び）
+    pub fn at(g: usize, ids: &[String]) -> Option<Gap> {
+        match g {
+            OBJECT_GAP => Some(Gap::Object),
+            FRONT_GAP => Some(Gap::Front),
+            _ => ids.get(g).cloned().map(Gap::After),
+        }
+    }
+
+    /// 図の寸法の番号（要素 k の後ろは k、ほかは [`OBJECT_GAP`]・[`FRONT_GAP`]。要素が ids に無ければ None）
+    pub fn index(&self, ids: &[String]) -> Option<usize> {
+        match self {
+            Gap::Object => Some(OBJECT_GAP),
+            Gap::Front => Some(FRONT_GAP),
+            Gap::After(id) => ids.iter().position(|i| i == id),
+        }
+    }
 }
 
 /// 選んだ面。要素の中の何枚目か（要素の面の範囲の頭から 0 始まり）で持つ。要素の外の面（物体・像面・要素の無い系）は
@@ -184,6 +206,14 @@ pub enum Place {
 
 /// [`Gap::Front`] を番号で書くときの値（画面の寸法の番号と同じ）
 pub const FRONT_GAP: usize = usize::MAX;
+
+/// [`Gap::Object`] を番号で書くときの値
+pub const OBJECT_GAP: usize = usize::MAX - 1;
+
+/// 番号 g の寸法が要素の後ろの空気なら、その要素の番号
+pub fn after_elem(g: usize) -> Option<usize> {
+    (!matches!(g, FRONT_GAP | OBJECT_GAP)).then_some(g)
+}
 
 impl Selection {
     pub fn pick(&self) -> &Pick {
@@ -306,7 +336,7 @@ impl Selection {
         };
         match &self.pick {
             Pick::Element(id) | Pick::Gap(Gap::After(id)) => after(id),
-            Pick::Lead | Pick::Gap(Gap::Front) => Place::Front,
+            Pick::Lead | Pick::Gap(Gap::Object | Gap::Front) => Place::Front,
             Pick::Group(id) => {
                 let last = v.rows.iter().rposition(|r| r.groups.contains(id));
                 last.map_or(Place::End, Place::After)
@@ -370,11 +400,10 @@ impl Selection {
         self.elem().and_then(|id| ids.iter().position(|i| i == id))
     }
 
-    /// 選んだ寸法の番号（要素 k の後ろは k、先頭の絞りからは [`FRONT_GAP`]）
+    /// 選んだ寸法の番号（[`Gap::index`]）
     pub fn gap_index(&self, ids: &[String]) -> Option<usize> {
         match &self.pick {
-            Pick::Gap(Gap::Front) => Some(FRONT_GAP),
-            Pick::Gap(Gap::After(id)) => ids.iter().position(|i| i == id),
+            Pick::Gap(g) => g.index(ids),
             _ => None,
         }
     }
@@ -390,15 +419,7 @@ impl Selection {
 
     /// 番号 g の寸法を選ぶ（[`Selection::gap_index`] と同じ番号）
     pub fn set_gap_index(&mut self, g: usize, ids: &[String]) -> bool {
-        let p = if g == FRONT_GAP {
-            Pick::Gap(Gap::Front)
-        } else {
-            match ids.get(g) {
-                Some(id) => Pick::Gap(Gap::After(id.clone())),
-                None => Pick::None,
-            }
-        };
-        self.set_pick(p)
+        self.set_pick(Gap::at(g, ids).map_or(Pick::None, Pick::Gap))
     }
 
     /// 選んだ面の系の面の番号。spans は経路の上の要素ごとの面の範囲（ids と同じ順、要素の面が系に無ければ None）

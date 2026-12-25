@@ -487,3 +487,49 @@ fn flow_overlay_names_stay_in_the_strip() {
         }
     }
 }
+
+/// 有限の物体までの寸法: 図の数字を打つと物体までの距離が変わって図が描き直され、プロパティの欄でも変えられ、元に戻る。
+/// 無限遠の物体では寸法が無い。遠い物体（物体の側を描かない図）は途中で切った線
+#[test]
+fn flow_object_distance_dimension() {
+    use lensbench_docedit::selection::OBJECT_GAP;
+    let mut d = Drive::new("object distance", open(P5));
+    assert_eq!(d.app().c.d.doc.view().gap(OBJECT_GAP), None);
+    d.h.state_mut()
+        .c
+        .d
+        .doc
+        .edit_truth(|p| p.object_distance = Some(400.0));
+    let p = d.app().c.d.doc.project_now();
+    d.h.state_mut().c.build_combo(p);
+    d.settle();
+    let dist = |d: &Drive| d.app().c.d.doc.truth_ref().object_distance;
+    let gap = |d: &Drive| d.app().c.d.doc.view().gap(OBJECT_GAP);
+    // 図の数字の場所
+    let num = |d: &Drive, want: &str| {
+        let fig = d.app().c.d.p.combo_view.fig_rect.unwrap();
+        let hit = |s: &egui::epaint::ClippedShape| match &s.shape {
+            egui::Shape::Text(t) if t.galley.text() == want => {
+                Some(t.visual_bounding_rect().center())
+            }
+            _ => None,
+        };
+        let mut all = d.h.output().shapes.iter().filter_map(hit);
+        all.find(|p| fig.contains(*p))
+    };
+    let (was, lead) = (dist(&d), gap(&d).unwrap() - 400.0);
+    let shown = |t: f64| lensbench_core::text::fmt_num(t);
+    let at = num(&d, &shown(400.0 + lead)).expect("the dimension of a far object");
+    d.click_at(at);
+    d.type_enter("33.1");
+    d.settle();
+    assert!((dist(&d).unwrap() + lead - 33.1).abs() < 1e-9);
+    assert!(num(&d, "33.1").is_some(), "[object distance] not redrawn");
+    d.type_into("Gap", 0, "50");
+    assert!((gap(&d).unwrap() - 50.0).abs() < 1e-9);
+    for _ in 0..2 {
+        d.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
+        d.settle();
+    }
+    assert_eq!(dist(&d), was);
+}

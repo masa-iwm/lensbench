@@ -8,15 +8,23 @@ use lensbench_project::{Block, Project};
 use serde_json::Map;
 
 use crate::doc_edit::{air_ops, nested, path_to, remove_elem_ops, reverse_ops, swap_ops};
+use crate::doc_view::object_t;
+use crate::elem::end_face::end_fields;
 use crate::elem::ElemKind;
 use crate::elem_doc::ElemDoc;
+use crate::gui_view::GuiView;
 use crate::port_edit::{port_ops, PortEdit};
+use crate::selection::{after_elem, OBJECT_GAP};
+use crate::sys_doc::SysDoc;
 
 /// 図・キーの編集 1 つ
 #[derive(Debug, Clone, PartialEq)]
 pub enum FigEdit {
     /// 行 k の後の間隔を t に（None は前の絞りから最初の要素まで）
     Gap { k: Option<usize>, t: f64 },
+    /// 有限の物体面から最初の面までを t に（物体距離で合わせる）。own は、選んでいる状態が自分の系の値を使うと選んだか
+    /// （`gui.view.sys_own`。値を持つ状態は、選んでいなくてもその状態の値を変える）
+    Object { t: f64, own: bool },
     /// 行 k を光軸に沿って d mm 動かす（前の間隔に足し、後の間隔から引く）
     Shift { k: usize, d: f64 },
     /// 行 k の図の縦の偏心 d mm と傾き a°（vert は縦の偏心の番号、xz は xz 面の図）
@@ -58,6 +66,22 @@ pub enum FigEdit {
     },
     /// 前の絞り（先頭の id の無い絞り）を、後の空気ごと先頭の要素にする
     MakeStop,
+}
+
+impl FigEdit {
+    /// 図の寸法 g（[`crate::selection::Gap::index`]）を t にする編集（view は文書の見え方）
+    pub fn gap(view: &GuiView, g: usize, t: f64) -> FigEdit {
+        match g {
+            OBJECT_GAP => FigEdit::Object {
+                t,
+                own: (view.state.as_ref()).is_some_and(|n| view.sys_own.contains(n)),
+            },
+            g => FigEdit::Gap {
+                k: after_elem(g),
+                t,
+            },
+        }
+    }
 }
 
 /// 並び v の所 place に要素 pick を後の空気 air で足す編集と、像面を近軸の焦点へ動かすか。並びの最後に足すときは、前の
@@ -150,6 +174,7 @@ pub fn fig_ops(
         // 前の絞りが無ければ当てる間隔は無い（組合せは文書に出ない覚えた値に書いていた）
         FigEdit::Gap { k: None, t } => Some(stop_gap(p, *t).unwrap_or(Ok(Vec::new()))),
         FigEdit::Gap { k: Some(k), t } => gap(p, &rs, state, &after_of(&rs, *k)??, *t),
+        FigEdit::Object { t, own } => object_ops(p, state, *t, *own),
         FigEdit::Shift { k, d } => {
             let before = before_of(p, &rs, *k)?;
             let after = after_of(&rs, *k)?;
@@ -527,6 +552,27 @@ fn stop_gap(p: &Project, t: f64) -> Option<Result<Vec<DocOp>, String>> {
         after: None,
         fields: f,
     }]))
+}
+
+/// 有限の物体面から最初の面までを t にする操作（レンズデータの表の物体面の厚さと同じ書き方）
+fn object_ops(
+    p: &Project,
+    state: Option<&str>,
+    t: f64,
+    own: bool,
+) -> Option<Result<Vec<DocOp>, String>> {
+    let shown = state.and_then(|n| p.with_state(n).ok());
+    let now = object_t(shown.as_ref().unwrap_or(p))?;
+    let own = (state.filter(|_| own).map(str::to_string))
+        .into_iter()
+        .collect();
+    let mut sd = SysDoc::new(p, state, &own);
+    let mut f = Map::new();
+    f.insert("t".into(), t.into());
+    Some(
+        end_fields(&mut sd, false, 0, now, f)
+            .and_then(|()| lensbench_project::doc_ops::diff(p, &sd.doc())),
+    )
 }
 
 /// 図のドラッグの始めの値: 行 k の前と後の間隔（[`FigEdit::Drag`] の from）と、偏心 vert（[`FigEdit::Decenter`]

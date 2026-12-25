@@ -185,6 +185,8 @@ Set the last air gap to where a thin on-axis ray crosses the axis	最後の間�
 Building the system…	システムを作っています…
 Aperture stop	絞り
 Stop → first element	絞り → 最初の要素
+Object → first element	物体 → 最初の要素
+Object → stop	物体 → 絞り
 Custom lens	カスタムレンズ
 Add	追加
 No paraxial focus (the system is afocal)	近軸の焦点がありません（アフォーカルなシステム）
@@ -1350,6 +1352,7 @@ Reload	再読み込み
 Analysis	解析
 Swap	差し替え
 A number ≥ 0 (Esc to cancel)	0 以上の数（Esc でキャンセル）
+A number (Esc to cancel)	数（Esc でキャンセル）
 Flip the splitting surface of the BS	BS の分割面の向きを逆に
 {} must be at least {}	{} は {} 以上
 Removed {} (Ctrl+Z to undo)	{} を削除しました（Ctrl+Z で元に戻す）

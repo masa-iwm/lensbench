@@ -4,7 +4,7 @@
 use lensbench_docedit::doc_view::DocView;
 use lensbench_docedit::figure::*;
 use lensbench_docedit::gui_view::GuiView;
-use lensbench_docedit::selection::FRONT_GAP;
+use lensbench_docedit::selection::{FRONT_GAP, OBJECT_GAP};
 use lensbench_draw::geom::{v2, V2};
 use serde_json::json;
 
@@ -65,7 +65,7 @@ fn solved_gaps_are_the_air_after_the_elements() {
                 .contains(&j)
                 .then(|| (j as f64, 'S', "marginal".into()))
         };
-        solved_gaps(&view, &spans, Some(1), at)
+        solved_gaps(&view, &spans, at)
     };
     let gaps = |s: &[usize]| of(s).iter().map(|x| (x.gap, x.value)).collect::<Vec<_>>();
     assert_eq!(gaps(&[1, 2, 3]), [(0, 3.0), (FRONT_GAP, 1.0)]);
@@ -74,4 +74,50 @@ fn solved_gaps_are_the_air_after_the_elements() {
     assert_eq!(gap_text(&view, &one, 1), "1");
     assert!(SolvedGap::find(&one, gap_before(1)).is_some());
     assert!(SolvedGap::find(&one, gap_before(0)).is_none());
+}
+
+/// 有限の物体までの寸法: 値は物体距離と先頭の空気の和、ソルブは物体面の厚みの分。無限遠では寸法が無い
+#[test]
+fn a_finite_object_has_a_dimension() {
+    let doc = |more: serde_json::Value| {
+        let mut v = json!({
+            "wavelengths": [{"um": 0.5875618}],
+            "aperture": {"type": "epd", "value": 5.0},
+            "fields": {"type": "angle", "points": [[0.0, 0.0]]},
+            "blocks": [{"type": "air", "t": 5.0},
+                {"type": "lens", "id": "L1", "source": {"surfaces": [
+                    {"radius": 50.0, "t": 4.0, "medium": "N-BK7"}, {"radius": -50.0}]}},
+                {"type": "air", "t": 1.0}],
+            "states": [{"name": "near", "system": {"object_distance": 20.0}}],
+        });
+        v.as_object_mut()
+            .unwrap()
+            .extend(more.as_object().unwrap().clone());
+        lensbench_docedit::doc_open::open(&v, "/".as_ref()).unwrap()
+    };
+    let view = |p: &lensbench_project::Project, on| DocView::build(p, on, &GuiView::default());
+    let far = doc(json!({}));
+    assert_eq!(view(&far, None).gap(OBJECT_GAP), None);
+    // 状態だけが有限の物体を持つ
+    assert_eq!(view(&far, Some("near")).gap(OBJECT_GAP), Some(25.0));
+    let p = doc(json!({"object_distance": 395.0}));
+    let v = view(&p, None);
+    assert_eq!(gap_text(&v, &[], OBJECT_GAP), "400");
+    let solved = |v: &DocView| {
+        solved_gaps(v, &[Some([1, 2])], |j| {
+            (j == 0).then(|| (12.0, 'P', "pickup".into()))
+        })
+    };
+    let s = solved(&v);
+    assert_eq!((s.len(), s[0].gap), (1, OBJECT_GAP));
+    assert_eq!(gap_text(&v, &s, OBJECT_GAP), "12 P");
+    assert!(solved(&view(&far, None)).is_empty());
+}
+
+/// 引く・矢印では 0 をまたがない（物体は、虚物体の側なら負のまま）
+#[test]
+fn a_moved_gap_stops_at_zero() {
+    assert_eq!([gap_moved(3.0, -1.0), gap_moved(3.0, 2.0)], [0.0, 2.0]);
+    assert_eq!([gap_moved(-3.0, 1.0), gap_moved(-3.0, -4.0)], [0.0, -4.0]);
+    assert!(gap_range(OBJECT_GAP)[0] < 0.0 && gap_range(FRONT_GAP)[0] == 0.0);
 }

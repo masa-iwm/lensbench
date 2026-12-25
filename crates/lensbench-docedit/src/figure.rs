@@ -5,7 +5,7 @@ use crate::block_read::BlockRead;
 use crate::doc_view::DocView;
 use crate::elem::{ApShape, BsForm, ElemKind, STOP_SEMI};
 use crate::i18n::{tr, trf};
-use crate::selection::FRONT_GAP;
+use crate::selection::{FRONT_GAP, OBJECT_GAP};
 use lensbench_core::text::fmt_num;
 use lensbench_draw::geom::{v2, V2};
 use lensbench_draw::layout::LayoutData;
@@ -15,7 +15,7 @@ use lensbench_project::{Block, Project};
 /// ソルブで決まる寸法（図・欄・キーでは変えない）
 #[derive(Debug, Clone, PartialEq)]
 pub struct SolvedGap {
-    /// 寸法（経路に沿った要素の後の空気、[`FRONT_GAP`] は絞りから最初の要素）
+    /// 寸法の番号（[`crate::selection::Gap::index`]）
     pub gap: usize,
     /// 系の今の値（ソルブが決めた厚み）[mm]
     pub value: f64,
@@ -39,13 +39,15 @@ impl SolvedGap {
     }
 }
 
+/// 先頭に自動で置く絞りの面。系の絞りとは限らない（レンズの面を絞りにした系では、ただの平面として残る）
+const LEAD_SURFACE: usize = 1;
+
 /// レイアウト図の寸法のうち、系の厚みがソルブ・ピックアップで決まるもの（要素 g の後の空気は要素の最後の面の厚み、
-/// 先頭に自動で置く絞りから最初の要素までは絞りの面の厚み。レンズデータの表で変えられないのと同じ）。
-/// spans は行ごとの面の範囲、stop は絞りの面、at は面の厚みがソルブで決まっていれば（値、印、説明）
+/// 先頭に自動で置く絞りから最初の要素までは絞りの面の厚み、有限の物体からは物体面の厚み。レンズデータの表で変えられないのと同じ）。
+/// spans は行ごとの面の範囲、at は面の厚みがソルブで決まっていれば（値、印、説明）
 pub fn solved_gaps(
     view: &DocView,
     spans: &[Option<[usize; 2]>],
-    stop: Option<usize>,
     at: impl Fn(usize) -> Option<(f64, char, String)>,
 ) -> Vec<SolvedGap> {
     let of = |gap: usize, j: usize| {
@@ -64,12 +66,29 @@ pub fn solved_gaps(
         .filter_map(|(k, sp)| of(k, (*sp)?[1]))
         .collect();
     if view.lead_stop {
-        let inside = |j: usize| spans.iter().flatten().any(|s| s[0] <= j && j <= s[1]);
-        if let Some(j) = stop.filter(|&j| !inside(j)) {
-            out.extend(of(FRONT_GAP, j));
-        }
+        out.extend(of(FRONT_GAP, LEAD_SURFACE));
+    }
+    if view.gap(OBJECT_GAP).is_some() {
+        out.extend(of(OBJECT_GAP, 0));
     }
     out
+}
+
+/// 寸法 g に入れられる値の範囲 [mm]（物体は、最初の面の先に集まる虚物体なら負）
+pub fn gap_range(g: usize) -> [f64; 2] {
+    match g {
+        OBJECT_GAP => [-1e9, 1e9],
+        _ => [0.0, 1e5],
+    }
+}
+
+/// ドラッグ・矢印で値 from の寸法を to に動かすときの値（0 で止める。虚物体は負のまま）
+pub fn gap_moved(from: f64, to: f64) -> f64 {
+    if from < 0.0 {
+        to.min(0.0)
+    } else {
+        to.max(0.0)
+    }
 }
 
 /// 要素 k の前の寸法（最初の要素の前は [`FRONT_GAP`]）
@@ -102,12 +121,7 @@ pub fn skips_gap(dv: &DocView, k: usize) -> bool {
 
 /// 寸法線 g の今の値（行の後ろの空気。前の絞りの後は最初の行の前の空気）。今の状態を当てた行から読む
 pub fn gap_of(dv: &DocView, g: usize) -> f64 {
-    let air = if g == FRONT_GAP {
-        dv.rows.first().and_then(|r| r.lead.as_ref())
-    } else {
-        dv.rows.get(g).and_then(|r| r.air.as_ref())
-    };
-    air.map_or(0.0, |a| a.t)
+    dv.gap(g).unwrap_or(0.0)
 }
 
 /// 文書の行（今の経路に沿った並び）を図の要素に読む。s は図の 1 mm の画面の長さ（開口の縁の外の区間に使う）
@@ -165,13 +179,25 @@ pub fn gap_text(dv: &DocView, solved: &[SolvedGap], g: usize) -> String {
     }
 }
 
-/// 寸法線（要素の後の空気。最後は像面まで）の両端
+/// 寸法線（有限の物体から最初の面まで、前の絞りから最初の要素まで、要素の後の空気。最後は像面まで）の両端
 pub fn gaps(dv: &DocView, d: &LayoutData, spans: &[Option<[usize; 2]>]) -> Vec<Gap> {
     let mut out = Vec::new();
+    if dv.gap(OBJECT_GAP).is_some() {
+        // 前の絞りか、最初に系に入る要素まで
+        let first = match dv.lead_stop {
+            true => d.vertex(LEAD_SURFACE).map(|p| (LEAD_SURFACE, p)),
+            false => spans
+                .iter()
+                .flatten()
+                .next()
+                .and_then(|&sp| Some((sp[0], d.port(sp, false)?))),
+        };
+        out.extend(first.and_then(|to| d.object_gap(OBJECT_GAP, to)));
+    }
     if dv.lead_stop {
-        if let (Some(j), Some(sp)) = (d.stop, spans.first().copied().flatten()) {
-            if let (Some(a), Some(b)) = (d.vertex(j), d.port(sp, false)) {
-                out.extend(d.gap(FRONT_GAP, (j, a), (sp[0], b)));
+        if let Some(sp) = spans.first().copied().flatten() {
+            if let (Some(a), Some(b)) = (d.vertex(LEAD_SURFACE), d.port(sp, false)) {
+                out.extend(d.gap(FRONT_GAP, (LEAD_SURFACE, a), (sp[0], b)));
             }
         }
     }

@@ -18,8 +18,11 @@ pub(crate) use lensbench_docedit::elem::*;
 use lensbench_docedit::elem_doc::ElemDoc;
 use lensbench_docedit::fig_edit::FigEdit;
 pub(crate) use lensbench_docedit::figure::SolvedGap;
-use lensbench_docedit::figure::{can_decenter, drag_mm, elem_arrow, gap_arrow, ElemArrow};
-pub(crate) use lensbench_docedit::selection::FRONT_GAP as STOP_GAP;
+use lensbench_docedit::figure::{
+    can_decenter, drag_mm, elem_arrow, gap_arrow, gap_moved, ElemArrow,
+};
+use lensbench_docedit::selection::after_elem;
+pub(crate) use lensbench_docedit::selection::{FRONT_GAP as STOP_GAP, OBJECT_GAP};
 use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_gui_kit::theme;
 use lensbench_gui_kit::widgets::fields;
@@ -82,7 +85,7 @@ pub(crate) struct View {
     low: bool,
     /// 先頭に自動で置く絞り（要素ではない）を選んだ（[`View::select_lead`]。要素を選ぶと外れる）
     lead: bool,
-    /// 選んだ寸法（要素 k の後の空気。usize::MAX は絞りから最初の要素）
+    /// 選んだ寸法（要素 k の後の空気。ほかは [`STOP_GAP`]・[`OBJECT_GAP`]）
     pub dim: Option<usize>,
     /// ドラッグの始まり（ドラッグ中の動きを始まりからの差で決める）
     drag0: Option<Drag0>,
@@ -216,10 +219,10 @@ impl View {
         self.edits.push(FigAct::Edit(e));
     }
 
-    /// 寸法 g を d 増やす編集を積む（0 で止める。[`View::gap_to`]）
+    /// 寸法 g を d 増やす編集を積む（[`gap_moved`]、[`View::gap_to`]）
     fn gap_by(&mut self, w: Win, g: usize, d: f64) {
         if let Some(v) = self.gap_now(w, g) {
-            self.gap_to(w, g, (v + d).max(0.0));
+            self.gap_to(w, g, gap_moved(v, v + d));
         }
     }
 
@@ -258,12 +261,13 @@ impl View {
     /// 寸法 g を t にする編集を積む。ソルブで決まる寸法（組合せの値を変えても系ではソルブが値を決め直すので、
     /// 変えたように見えて図が変わらない）と、位置もロックした要素の後の間隔は変えない。今と同じなら積まない
     pub(crate) fn gap_to(&mut self, w: Win, g: usize, t: f64) {
-        if SolvedGap::find(&self.solved, g).is_some() || (g != STOP_GAP && w.rows.fixed(g)) {
+        if SolvedGap::find(&self.solved, g).is_some()
+            || after_elem(g).is_some_and(|k| w.rows.fixed(k))
+        {
             return;
         }
         if self.gap_now(w, g).is_some_and(|v| v != t) {
-            let k = (g != STOP_GAP).then_some(g);
-            self.push(FigEdit::Gap { k, t });
+            self.push(FigEdit::gap(w.v, g, t));
         }
     }
 

@@ -85,6 +85,8 @@ pub struct Gap {
     /// a から光軸に沿って間隔の長さだけ進む向きと長さ [mm]（[`crate::layout::LayoutData::gap`]）。寸法線はこれを引く（偏心した
     /// 要素の頂点は光軸から外れるので、両端を結んだ線は使わない）
     pub along: [f64; 2],
+    /// 途中で切った寸法線（遠い物体から。a は図に描く始まりで、本当の端ではない）
+    pub cut: bool,
 }
 
 /// 文書と画面の状態のうち、図に効くもの
@@ -401,10 +403,15 @@ pub struct Dim {
     pub seg: [V2; 2],
     pub dir: V2,
     pub arrows: bool,
+    /// 途中で切った寸法線の、切った端（引き出し線と矢印の代わりに切った印を描く）
+    pub cut: Option<V2>,
     /// 数字の範囲と字
     pub text: Rect2,
     pub num: String,
 }
+
+/// 途中で切った寸法線のいちばん短い長さ [px]（光線を描いていない図でも、切った印と矢印が入る）
+const CUT_MIN: f32 = 40.0;
 
 /// 画面の上の形
 #[derive(Debug, Clone, Default)]
@@ -792,6 +799,12 @@ pub fn scene(
             let size = measure(&num, Font::Mono(11.0));
             // 光軸の向き（横・縦に近ければそろえる）と、a から光軸に沿って進んだ端
             let v = v2((gp.along[0] * s) as f32, (-gp.along[1] * s) as f32);
+            let (a, v) = if gp.cut && v.length() < CUT_MIN {
+                let v = v.normalized() * CUT_MIN;
+                (b - v, v)
+            } else {
+                (a, v)
+            };
             let u = if v.y.abs() < 1.0 || v.y.abs() < 0.02 * v.x.abs() {
                 V2::X
             } else if v.x.abs() < 1.0 || v.x.abs() < 0.02 * v.y.abs() {
@@ -850,7 +863,14 @@ pub fn scene(
                     [Align::Min, Align::Center],
                 )
             };
+            let from_a = |p: V2| (p - a).length();
+            let near = if from_a(seg[0]) <= from_a(seg[1]) {
+                0
+            } else {
+                1
+            };
             Dim {
+                cut: gp.cut.then_some(seg[near]),
                 g: gp.g,
                 sel,
                 thin,
@@ -1276,12 +1296,23 @@ pub fn paint<'a>(
                 0.0,
             )
         };
-        out.push(Prim::Seg(dm.thin[0], thin_col, 0.5));
+        if dm.cut.is_none() {
+            out.push(Prim::Seg(dm.thin[0], thin_col, 0.5));
+        }
         out.push(Prim::Seg(dm.thin[1], thin_col, 0.5));
         out.push(Prim::Seg(dm.seg, col, w));
-        if dm.arrows {
-            out.push(arrow(dm.seg[0], dm.dir));
-            out.push(arrow(dm.seg[1], -dm.dir));
+        for (tip, dir) in [(dm.seg[0], dm.dir), (dm.seg[1], -dm.dir)] {
+            if dm.cut == Some(tip) {
+                // 切った印: 線に斜めの 2 本
+                let side = v2(-dir.y, dir.x);
+                for along in [8.0, 12.0] {
+                    let m = tip + dir * along;
+                    let half = side * 5.0 + dir * 2.0;
+                    out.push(Prim::Seg([m - half, m + half], col, w));
+                }
+            } else if dm.arrows {
+                out.push(arrow(tip, dir));
+            }
         }
         if !crowded || dm.sel || h.dim == Some(dm.g) {
             let t = Cow::Borrowed(dm.num.as_str());

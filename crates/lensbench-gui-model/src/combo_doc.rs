@@ -6,7 +6,7 @@ mod view_cache;
 use crate::catalog::Target;
 use lensbench_docedit::doc::Doc;
 use lensbench_docedit::doc_view::DocView;
-use lensbench_docedit::selection::{Place, FRONT_GAP};
+use lensbench_docedit::selection::Place;
 use view_cache::ViewCache;
 /// 文書（正と見え方）と、カタログから足すときの位置
 pub struct ComboDoc {
@@ -357,13 +357,9 @@ impl Win<'_> {
         self.len() == 0
     }
 
-    /// 寸法 g の今の値（今の状態の値。[`FRONT_GAP`] は前の絞りから最初の要素まで）
+    /// 寸法 g の今の値（[`DocView::gap`]）
     pub fn gap(&self, g: usize) -> Option<f64> {
-        if g == FRONT_GAP {
-            self.rows.stop_gap()
-        } else {
-            self.rows.gap_after(g)
-        }
+        self.rows.gap(g)
     }
 
     /// 前の絞りの半径 [mm]

@@ -323,6 +323,13 @@ fn rows_gap_name(rows: &lensbench_docedit::doc_view::DocView, g: usize) -> Strin
     if g == crate::combo::STOP_GAP {
         return format!(" {}", tr("Stop → first element"));
     }
+    if g == crate::combo::OBJECT_GAP {
+        let to = match rows.lead_stop {
+            true => tr("Object → stop"),
+            false => tr("Object → first element"),
+        };
+        return format!(" {to}");
+    }
     if g >= n {
         return String::new();
     }
