@@ -460,12 +460,8 @@ pub(super) fn fit_camera(fs: &FileSource, p: &Value) -> Result<Value, RpcErr> {
                 .ok_or_else(|| RpcErr::app(format!("mount {m} has no surface on the path")))?;
             let s = &o.system;
             let w = s.primary;
-            let range = last..s.surfaces.len() - 1;
-            Ok([
-                s.surfaces[range.clone()].iter().map(|x| x.t).sum(),
-                range.map(|j| s.surfaces[j].t / s.n(j)[w]).sum(),
-                s.n(last)[w],
-            ])
+            let [mech, reduced] = axial_length(s, last)?;
+            Ok([mech, reduced, s.n(last)[w]])
         };
         let before = length(&o)?;
         let [mech, reduced, n_air] = if with.is_some() {
@@ -832,6 +828,43 @@ fn state_air(
             )))
         }
     }
+}
+
+/// 面 last の後から像面までの、光の進む向きに測った長さ [機械の長さ Σ t, 空気換算の長さ Σ t/n]（屈折率は主波長）。
+///
+/// 厚さは面の後の座標系の z に沿った量で、折り返した後は光が −z へ進むので符号が逆になる。どちらへ進むかは鏡の数だけでは
+/// 決まらない（BS のキューブ・プリズムは、鏡の後でも座標ブレークで向きを戻して置く）ので、軸の光線（視野・瞳の中心、
+/// 主波長）を追って面ごとに見る
+fn axial_length(s: &lensbench_core::system::System, last: usize) -> Result<[f64; 2], RpcErr> {
+    use lensbench_core::math::{col, dot, mtv, I3};
+    use lensbench_core::system::{step_frame, TraceOpts};
+    let fail = |e: lensbench_core::Error| RpcErr::app(e.to_string());
+    let w = s.primary;
+    let spec = s.object_spec(0.0, 0.0).map_err(fail)?;
+    let o = TraceOpts::new().hxy((0.0, 0.0)).record();
+    let tr = s.trace_spec(spec, &[0.0], &[0.0], w, o);
+    if !tr.traced(0) {
+        return Err(RpcErr::app(
+            "the ray through the pupil center does not reach the camera, so the flange back cannot be measured",
+        ));
+    }
+    let (mut mech, mut reduced) = (0.0, 0.0);
+    // 記録は無視しない面だけ（無視する面の厚さは系に入らない）
+    for r in tr
+        .rec
+        .iter()
+        .filter(|r| (last..s.surfaces.len() - 1).contains(&r.surf))
+    {
+        let j = r.surf;
+        let d = &s.surfaces[j];
+        // 面の座標系から見た、厚さを進める z の向き（面の後の傾き・戻しの後）
+        let ((_, frame), (_, next)) = step_frame([0.0; 3], I3, d);
+        let z = mtv(&frame, col(&next, 2));
+        let t = if dot(r.lmn[0], z) < 0.0 { -d.t } else { d.t };
+        mech += t;
+        reduced += t / s.n(j)[w];
+    }
+    Ok([mech, reduced])
 }
 
 /// 群 b の終わりに並ぶ空気（その後ろに面が無い）を out に足す（入れ子の群の終わりも）。終わりの入れ子の群は id も足す

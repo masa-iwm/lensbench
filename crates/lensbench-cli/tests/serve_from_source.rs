@@ -1147,3 +1147,71 @@ fn fit_camera_without_a_mount_keeps_the_sensor_in_the_unfolded_system() {
     assert_eq!(ids[ids.len() - 2..], [&json!("cam_cover"), &json!("cam")]);
     assert_eq!(b[b.len() - 3]["t"].as_f64(), Some(49.5), "{b:?}");
 }
+
+/// 鏡で折った後のカメラにも、光の進む向きに測った長さで合わせる（鏡の後は、系の厚さの符号が逆になる。BS のキューブと
+/// プリズムは、鏡の後でも座標ブレークで向きを戻して置くので、中の厚さは鏡の数の偶奇と合わない）
+#[test]
+fn fit_camera_counts_lengths_along_the_light_after_folds() {
+    let sv = Session::new();
+    let fold =
+        |id: &str| json!({"type": "mirror", "id": id, "fold": [45, 0], "surface": {"semi": 10}});
+    let gap = |t: f64| json!({"type": "air", "t": t});
+    let cube = |arm: &str| json!({"type": "splitter", "id": "BS", "form": "cube", "size": 10, "glass": "N-BK7", "arm": arm});
+    let prism =
+        || json!({"type": "prism", "id": "P", "kind": "right_angle", "size": 10, "glass": "N-BK7"});
+    let m1 = || vec![fold("M1"), gap(30.0)];
+    // (マウントの前に足すブロック, マウントの後の空気とカメラの間に足すブロック, その中の空気の長さ, ガラスの長さ)
+    let cases = [
+        (vec![], vec![], 0.0, 0.0),
+        (m1(), vec![], 0.0, 0.0),
+        (
+            [m1(), vec![fold("M2"), gap(30.0)]].concat(),
+            vec![],
+            0.0,
+            0.0,
+        ),
+        (vec![cube("r"), gap(30.0)], vec![], 0.0, 0.0),
+        (vec![prism(), gap(30.0)], vec![], 0.0, 0.0),
+        (vec![], vec![fold("M1"), gap(8.0)], 8.0, 0.0),
+        (m1(), vec![fold("M2"), gap(8.0)], 8.0, 0.0),
+        (vec![], vec![cube("t"), gap(2.0)], 2.0, 10.0),
+        (vec![], vec![cube("r"), gap(2.0)], 2.0, 10.0),
+        (m1(), vec![cube("t"), gap(2.0)], 2.0, 10.0),
+        (m1(), vec![cube("r"), gap(2.0)], 2.0, 10.0),
+        (
+            m1(),
+            vec![fold("M2"), gap(1.0), cube("r"), gap(2.0)],
+            3.0,
+            10.0,
+        ),
+        (vec![], vec![prism(), gap(2.0)], 2.0, 10.0),
+        (m1(), vec![prism(), gap(2.0)], 2.0, 10.0),
+    ];
+    for (before, after, more, glass) in cases {
+        let mut p = camera_project();
+        let mut list = p["blocks"].as_array().unwrap().clone();
+        let at = list.iter().position(|b| b["id"] == "L").unwrap();
+        let cam = list.len() - 1;
+        list.splice(cam..cam, after.clone());
+        list.splice(at..at, before.clone());
+        let mount = at + before.len();
+        p["blocks"] = json!(list);
+        open_glass(&sv, p);
+        let v = call(&sv, "fit_camera", json!({"mount": "L"}));
+        call(&sv, "doc_edit", json!({"ops": v["ops"]}));
+        let what = format!("{before:?} {after:?}: {}", v["flange"]);
+        let nb = bk7(&sv);
+        let b = blocks(&sv);
+        let air = b[mount + 1]["t"].as_f64().unwrap();
+        // 空気 + (間のガラス + カバーガラス 0.5) / n = 17.526
+        let want = 17.526 - more - (glass + 0.5) / nb;
+        assert!((air - want).abs() < 1e-8, "{air} {want} {what}");
+        let mech = v["flange"]["mechanical_mm"].as_f64().unwrap();
+        assert!((mech - (air + more + glass + 0.5)).abs() < 1e-8, "{what}");
+        // 合っていれば変わらない
+        let v = call(&sv, "fit_camera", json!({"mount": "L"}));
+        assert_eq!(edits(&v), Vec::<Value>::new(), "{what}");
+        let was = v["flange"]["was_mm"].as_f64().unwrap();
+        assert!((was - 17.526).abs() < 1e-8, "{was} {what}");
+    }
+}
