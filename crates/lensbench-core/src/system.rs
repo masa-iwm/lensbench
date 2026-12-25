@@ -86,7 +86,7 @@ pub struct Prescription {
     pub glrs: usize,
     pub ropd: i64,
     /// 瞳のアポダイゼーション（.zmx の GFAC。PSF・MTF の瞳関数の振幅と、スポット・重心・RMS 波面・幾何 MTF・最適化の
-    /// RMS の項の光線の重み（強度）。Zernike の当てはめには入れない。[`crate::pupil::Apodization`]）
+    /// RMS の項の光線の重み（スポットは強度、波面の RMS は振幅）。Zernike の当てはめには入れない。[`crate::pupil::Apodization`]）
     #[serde(default, skip_serializing_if = "crate::pupil::Apodization::is_uniform")]
     pub apodization: crate::pupil::Apodization,
     /// 光線エイミングの瞳のずれ・圧縮（OpticStudio の Pupil Shift・Pupil Compress、.zmx の PUSH と RAIM の 10 番目）。

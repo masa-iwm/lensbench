@@ -86,6 +86,56 @@ fn defocus_difference_is_the_difference_of_wavefronts() {
     assert!(r0.pv < 1e-9, "{}", r0.pv);
 }
 
+/// RMS は 2 つの光束のアポダイゼーションの振幅の積で重みを付ける（参照球との干渉では `wavefront` の RMS と同じ重み）。
+/// P-V と縞の強度には入れない
+#[test]
+fn interferogram_rms_is_apodized() {
+    use lensbench_core::pupil::Apodization;
+    let with = |dz: f64, g: f64| {
+        let mut s = lens(dz, &[0.0]);
+        s.edit(|r| {
+            r.apodization = Apodization::Gaussian(g);
+            Ok(())
+        })
+        .unwrap();
+        s
+    };
+    let o = PupilOpts {
+        n: 128,
+        ..Default::default()
+    };
+    let f = FieldSel::Index(0);
+    let run = |a: &System, b: Option<&System>| interferogram(a, b, f, None, &o).unwrap();
+    // 焦点ずれの波面 W ρ² の、重み exp(−g ρ²) の RMS
+    let want = |w: f64, g: f64| w * (1.0 / (g * g) - 1.0 / (4.0 * (g / 2.0).sinh().powi(2))).sqrt();
+    let u = run(&lens(0.1, &[0.0]), None);
+    let g = run(&with(0.1, 3.0), None);
+    assert!((g.rms / want(u.pv, 3.0) - 1.0).abs() < 1e-2, "{}", g.rms);
+    let w = lensbench_analysis::analysis::wavefront(&with(0.1, 3.0), f, None, 128, false).unwrap();
+    assert!((g.rms / w.rms - 1.0).abs() < 1e-2, "{} {}", g.rms, w.rms);
+    // 2 光束: 係数 1 と 2 の積は係数 3 と同じ重み
+    let two = run(&with(0.1, 1.0), Some(&with(0.0, 2.0)));
+    assert!((two.rms / g.rms - 1.0).abs() < 1e-9, "{}", two.rms);
+    assert_eq!(g.pv, u.pv);
+    let (a, b) = (
+        g.intensity.to_rows().concat(),
+        u.intensity.to_rows().concat(),
+    );
+    assert!(a.iter().zip(&b).all(|(x, y)| x.to_bits() == y.to_bits()));
+    // 一様なら重みの無い式
+    let v: Vec<f64> = u
+        .delta
+        .to_rows()
+        .concat()
+        .into_iter()
+        .filter(|x| x.is_finite())
+        .collect();
+    let n = v.len() as f64;
+    let mean = v.iter().sum::<f64>() / n;
+    let plain = (v.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / n).sqrt();
+    assert!((u.rms / plain - 1.0).abs() < 1e-14);
+}
+
 #[test]
 fn same_path_on_the_detector_is_fully_coherent_and_delay_turns_the_phase() {
     // 焦点から 2 mm 外した面（瞳の像は半径 0.2 mm の円）

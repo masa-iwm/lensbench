@@ -13,7 +13,8 @@ OPD の勾配から自動で決める（`--n` で指定も可）。OpticStudio �
 （`mtf-focus`・`mtf-field`・`geo-mtf`・`huygens-mtf` も同じ）。
 `--polarization` でコーティングの透過とフレネル損失を瞳の振幅に入れる（システムの入射偏光 `input_pol`（デフォルトは偏光なし、.zmx の POLS）とシステムのコーティングを使う。OpticStudio の Use Polarization に当たる。
 `psf`・`huygens-mtf` も）。システムのコーティングの注意（登録したコーティングの一覧のコーティングがコーティングファイルの同じ名前のコーティングより先に使われた、など）は結果の `warnings` に入る
-（`relative-illumination` の `--polarization`・`ghost`・`interference` の `--polarized`・serve の `plugin` も同じ。GUI は結果の上に出す）。瞳のアポダイゼーションは常に入る。照合は `crates/lensbench-verify/src/mtf_refs.rs`（OpticStudio の FFT MTF の sampling 512・256 と 24 本で 3e-4〜2e-3）。
+（`relative-illumination` の `--polarization`・`ghost`・`interference` の `--polarized`・serve の `plugin` も同じ。GUI は結果の上に出す）。瞳のアポダイゼーションは常に入る
+（ほかの解析でのウェイトの決まりと入らない値は[波面の RMS とアポダイゼーション](#波面の-rms-とアポダイゼーション)）。照合は `crates/lensbench-verify/src/mtf_refs.rs`（OpticStudio の FFT MTF の sampling 512・256 と 24 本で 3e-4〜2e-3）。
 `--each-wave` で多色に加えて波長ごとの MTF（`waves`）も出す（波長ごとの計算を使い回すので別々に求めるより約 2 倍速い。図は視野ごとのグラフに分け、多色と波長ごとの線を描く）。
 `--method fft` は瞳関数（直径 512〜4096 点のグリッド）の自己相関を FFT で全周波数まとめて求める: 時間が周波数の数によらないので、
 周波数が多いとき（目安 100 点超）や収差の大きいシステムで速い。求積との差は 24 本で 1e-4 以下（`examples/mtf_fft.rs`）。
@@ -199,6 +200,21 @@ OpticStudio の収差図に当たる解析。どれもメリットファンク�
   不変量の取り方で少し違う（下のメリットファンクションと同じ）。
 - GUI では解析の一覧の「収差」の群。扇は視野ごとにタンジェンシャル・サジタルの 2 枚（縦軸は全部の視野でそろえる）、像面湾曲は焦点（実線がタンジェンシャル・破線がサジタル）と
   歪曲の 2 枚、ザイデル係数は面ごとの棒（最後の組が和）。Python は `System.ray_fan(field=1)` など。
+
+## 波面の RMS とアポダイゼーション
+
+システムの瞳のアポダイゼーション（.zmx の `GFAC`）は、`wavefront` の RMS、`zernike` の `rms_chief`・`rms_centroid`・`strehl`、`rms` の
+`wfe`・`strehl`、最適化の波面の項に、光線のウェイトとして入る。ウェイトは瞳の振幅 A（ガウスなら exp(−G ρ²)）で、平均を引くときも二乗平均を
+取るときも使う（収差が無いときを 1 としたストレール比を波面の 2 次まで展開すると、分散のウェイトが A になる）。OpticStudio 2026 R1.01 も同じで、
+Cooke トリプレットの 7° の視野で、係数 1.5・3 のガウスの RMS が Wavefront Map・Zernike Coefficients と 1e-4 以内で合う。
+
+- `rms_centroid` は、ピストンとチルトのフィッティングにも同じウェイトを入れる（分散が最小になる。`rms` の重心と同じ）。OpticStudio の Zernike の画面とは
+  0.3〜1 % 違う（[OpticStudio との違い](os-diff.md#3-opticstudio-の出力がマニュアルや自分の別の解析と食い違う所合わせていない)）
+- 瞳の上の干渉縞（`interference`）の `rms_waves` のウェイトは、2 つの光束の振幅の積 A₁A₂（干渉の項の大きさ）。参照球との干渉では
+  `wavefront` の RMS と同じ A になる。OpticStudio の Interferogram は RMS を出さない
+- スポット・重心・幾何の MTF と包囲エネルギーは、光線のウェイトが強度 A²
+- 入らない値: Zernike の係数、フィッティングの残りの `rms_fit`、P-V、干渉縞の強度（`interference`）、相対照度
+- アポダイゼーションの無いシステムでは、どのウェイトも 1
 
 ## Zernike 係数と視野・円環の Zernike・カーディナルポイント
 

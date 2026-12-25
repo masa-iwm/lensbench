@@ -505,9 +505,13 @@ pub struct Zernike {
     pub kind: ZernKind,
     pub pv: f64,
     pub pv_centroid: f64,
+    /// 当てはめの残りの RMS（重みなし）
     pub rms_fit: f64,
     pub max_fit: f64,
+    /// ピストンを除いた RMS。rms_chief・rms_centroid・variance・strehl は瞳のアポダイゼーションの振幅で重みを付ける
+    /// （係数と P-V には重みを入れない）
     pub rms_chief: f64,
+    /// ピストンと傾きを除いた RMS（傾きの当てはめにも同じ重み）
     pub rms_centroid: f64,
     pub variance: f64,
     pub strehl: f64,
@@ -600,7 +604,7 @@ pub fn zernike_with(
             invalid!("the subaperture radius must be above 0 and at most 1 ({sr}), and the center finite");
         }
     }
-    let (qx, qy, v) = zern_points(s, field, w, grid, ref_primary, eps, o)?;
+    let (qx, qy, v, a) = zern_points(s, field, w, grid, ref_primary, eps, o)?;
     let nm = zern_nm(kind, nterms);
     let basis = if kind == ZernKind::Annular {
         ZernBasis::annular(&nm, eps)
@@ -615,27 +619,16 @@ pub fn zernike_with(
     }
     // 正規方程式 (AᵀA) c = Aᵀv を点の塊ごとに足し（塊の分け方と足す順は固定なので、値はスレッド数によらない）、
     // Cholesky で解いて残差で 1 回補正する（Zernike の項は円の上でほぼ直交なので条件数は小さい）
-    let m = v.len();
     let c = fit_zernike_points(&basis, &qx, &qy, &v, None);
     let (_, _, res) = zern_pass(&basis, &qx, &qy, &v, Some(&c));
-    // 重心基準: 1・px・py の最小二乗（QR、列優先）
-    let q3: Vec<f64> = std::iter::repeat_n(1.0, m)
-        .chain(qx.iter().copied())
-        .chain(qy.iter().copied())
-        .collect();
-    let t = lstsq_cols(q3, m, &v);
-    let vt: Vec<f64> = qx
-        .iter()
-        .zip(&qy)
-        .zip(&v)
-        .map(|((&x, &y), vi)| vi - (t[0] + x * t[1] + y * t[2]))
-        .collect();
+    // P-V は OpticStudio と同じく重みなしの傾きを除く。RMS は瞳の振幅で重みを付ける
+    let vt = wave_rms::without_tilt(&qx, &qy, &v, None);
+    let var_c = wave_rms::centroid_variance(&qx, &qy, &v, &a);
+    let rms_c = var_c.sqrt();
     let nn = v.len() as f64;
     let ptp = |x: &[f64]| {
         x.iter().cloned().fold(f64::MIN, f64::max) - x.iter().cloned().fold(f64::MAX, f64::min)
     };
-    let mean = v.iter().sum::<f64>() / nn;
-    let rms_c = (vt.iter().map(|x| x * x).sum::<f64>() / nn).sqrt();
     Ok(Zernike {
         coef: c,
         kind,
@@ -643,16 +636,19 @@ pub fn zernike_with(
         pv_centroid: ptp(&vt),
         rms_fit: (res.iter().map(|x| x * x).sum::<f64>() / nn).sqrt(),
         max_fit: res.iter().map(|x| x.abs()).fold(0.0, f64::max),
-        rms_chief: (v.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / nn).sqrt(),
+        rms_chief: wave_rms::variance(&v, &a).sqrt(),
         rms_centroid: rms_c,
         variance: rms_c * rms_c,
         strehl: (-(2.0 * std::f64::consts::PI * rms_c).powi(2)).exp(),
     })
 }
 
-/// 当てはめる点（格子の座標 F と OPD [波]）。遮蔽比 eps の内側の点と、使えない光線は除く。部分開口・頂点の基準の
-/// ときは格子を直接追う（瞳関数のキャッシュは使わない）。部分開口の円が全体の瞳（単位円）からはみ出しても、その点も
-/// 追う（OpticStudio と同じ。開口でけられた光線だけ除く）
+/// 当てはめる点の格子の座標 x・y、OPD [波]、アポダイゼーションの振幅
+type ZernPoints = (Vec<f64>, Vec<f64>, Vec<f64>, Vec<f64>);
+
+/// 当てはめる点（格子の座標 F と OPD [波]、RMS の重みにする振幅）。遮蔽比 eps の内側の点と、使えない光線は除く。
+/// 部分開口・頂点の基準のときは格子を直接追う（瞳関数のキャッシュは使わない）。部分開口の円が全体の瞳（単位円）から
+/// はみ出しても、その点も追う（OpticStudio と同じ。開口でけられた光線だけ除く）
 fn zern_points(
     s: &System,
     field: FieldSel,
@@ -661,9 +657,9 @@ fn zern_points(
     ref_primary: bool,
     eps: f64,
     o: &ZernOpts,
-) -> Result<(Vec<f64>, Vec<f64>, Vec<f64>)> {
+) -> Result<ZernPoints> {
     let e2 = eps * eps;
-    let (mut qx, mut qy, mut v) = (Vec::new(), Vec::new(), Vec::new());
+    let (mut qx, mut qy, mut v, mut amp) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     if o.sub.is_none() && !o.vertex {
         let r = PupilFunction::trace(s, field, w, grid, ref_primary)?;
         for i in 0..r.len() {
@@ -675,9 +671,10 @@ fn zern_points(
                 qx.push(x);
                 qy.push(y);
                 v.push(d);
+                amp.push(r.amp[i]);
             }
         }
-        return Ok((qx, qy, v));
+        return Ok((qx, qy, v, amp));
     }
     let [sx, sy, sr] = o.sub.unwrap_or([0.0, 0.0, 1.0]);
     let g = grid.samples();
@@ -726,12 +723,15 @@ fn zern_points(
     } else {
         (0.0, 0.0)
     };
+    // 振幅は部分開口の座標でなく、瞳全体の座標 (px, py) で決まる
+    let apod = lensbench_core::pupil::ApodMap::new(s, field)?;
     for i in 0..px.len() {
         if op.ok(i) && op.opd[i].is_finite() {
+            amp.push(apod.amp(px[i], py[i]));
             qx.push(fx[i]);
             qy.push(fy[i]);
             v.push(op.opd[i] - piston + tx * (px[i] - sx) + ty * (py[i] - sy));
         }
     }
-    Ok((qx, qy, v))
+    Ok((qx, qy, v, amp))
 }

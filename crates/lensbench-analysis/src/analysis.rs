@@ -19,6 +19,7 @@ pub mod mtf;
 pub mod mtf_frame;
 #[doc(hidden)]
 pub mod spot;
+pub(crate) mod wave_rms;
 #[doc(hidden)]
 pub mod zernike;
 pub use at_surface::at_surface;
@@ -40,6 +41,7 @@ pub struct Wavefront {
     /// 波面 [波]（行優先、行 = y。座標は正規化瞳、x・y 共通の [`wavefront_grid`]。瞳の外・けられは NaN）
     pub w: lensbench_core::grid::Grid2,
     pub pv: f64,
+    /// 平均を除いた RMS [波]。平均も二乗平均も、瞳のアポダイゼーションの振幅で重みを付ける
     pub rms: f64,
 }
 
@@ -54,12 +56,13 @@ pub fn wavefront(
     let r = PupilFunction::trace(s, field, w, grid, ref_primary)?;
     let g = wavefront_grid(n);
     let ww = r.map();
-    let v: Vec<f64> = (0..r.len()).filter_map(|q| r.get(q)).collect();
+    let (v, a): (Vec<f64>, Vec<f64>) = (0..r.len())
+        .filter_map(|q| r.get(q).map(|d| (d, r.amp[q])))
+        .unzip();
     if v.is_empty() {
         invalid!(code = lensbench_core::error::code::ALL_VIGNETTED; "no valid rays (all vignetted)");
     }
-    let mean = v.iter().sum::<f64>() / v.len() as f64;
-    let rms = (v.iter().map(|a| (a - mean).powi(2)).sum::<f64>() / v.len() as f64).sqrt();
+    let rms = wave_rms::variance(&v, &a).sqrt();
     let pv =
         v.iter().cloned().fold(f64::MIN, f64::max) - v.iter().cloned().fold(f64::MAX, f64::min);
     Ok(Wavefront {

@@ -513,6 +513,233 @@ SURF 2\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n"
     assert_eq!(mu.tan, mz.tan);
 }
 
+/// 両凸レンズ 1 枚（モデルガラス、軸外 3° にコマ・非点）。extra は .zmx のシステムの行
+fn biconvex(extra: &str) -> System {
+    let t = format!(
+        "VERS 260327 42\nMODE SEQ\nUNIT MM X W X CM MR CPMM\nENPD 8\nFTYP 0 0 2 1 0 0 0\nXFLN 0 1\nYFLN 0 3\n\
+FWGN 1 1\nWAVM 1 0.55 1\nPWAV 1\n{extra}SURF 0\n  TYPE STANDARD\n  CURV 0.0\n  DISZ INFINITY\n\
+SURF 1\n  STOP\n  TYPE STANDARD\n  CURV 0.03333333333333333\n  DISZ 5\n  GLAS ___BLANK 1 0 1.5168 0 0 0 0 0 0\n\
+SURF 2\n  TYPE STANDARD\n  CURV -0.0125\n  DISZ 40.6\nSURF 3\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n"
+    );
+    zmx::build(
+        &zmx::parse_text(&t).unwrap(),
+        &Default::default(),
+        &[],
+        None,
+    )
+    .unwrap()
+}
+
+/// 重み w の最小二乗で v から 1・x・y を引いた残りの、重み w の RMS（正規方程式をその場で解く。照合用）
+fn tilt_removed_rms(p: &[(f64, f64, f64, f64)]) -> f64 {
+    let (mut g, mut b) = (vec![vec![0.0; 3]; 3], vec![0.0; 3]);
+    for &(x, y, v, w) in p {
+        let r = [1.0, x, y];
+        for i in 0..3 {
+            b[i] += w * r[i] * v;
+            for j in 0..3 {
+                g[i][j] += w * r[i] * r[j];
+            }
+        }
+    }
+    let c = lensbench_core::linalg::solve_or_zero(g, b);
+    let sw: f64 = p.iter().map(|q| q.3).sum();
+    let s: f64 = p
+        .iter()
+        .map(|&(x, y, v, w)| w * (v - c[0] - c[1] * x - c[2] * y).powi(2))
+        .sum();
+    (s / sw).sqrt()
+}
+
+/// 波面マップと Zernike の RMS・ストレール比は瞳の振幅 A で重みを付ける（OpticStudio の Wavefront Map・Zernike の
+/// 「光線の積分」も A）。係数・P-V・当てはめの残りには入れない（OpticStudio も同じ）。
+/// 焦点をずらした理想レンズの波面 W_d ρ² で、振幅の重みの RMS は W_d √(1/G² − 1/(4 sinh²(G/2)))、一様なら W_d / √12
+#[test]
+fn wavefront_and_zernike_rms_are_apodized() {
+    let zern = |s: &System, f: usize| {
+        analysis::zernike(
+            s,
+            FieldSel::Index(f),
+            None,
+            analysis::ZernKind::Standard,
+            37,
+            64,
+            false,
+        )
+        .unwrap()
+    };
+    let wave = |s: &System, f: usize, n: usize| {
+        analysis::wavefront(s, FieldSel::Index(f), None, n, false).unwrap()
+    };
+    let defocus = |extra: &str| {
+        let mut s = ideal(extra, None);
+        s.edit(|r| {
+            r.surfaces[2].t += 1.0;
+            Ok(())
+        })
+        .unwrap();
+        s
+    };
+    let wd = wave(&defocus(""), 0, 256).pv;
+    for gg in [1.5f64, 3.0] {
+        let want = wd * (1.0 / (gg * gg) - 1.0 / (4.0 * (gg / 2.0).sinh().powi(2))).sqrt();
+        let got = wave(&defocus(&format!("GFAC {gg} 1\n")), 0, 256).rms;
+        println!("G {gg}: {got} want {want}");
+        assert!((got / want - 1.0).abs() < 5e-3, "G {gg}: {got} {want}");
+    }
+
+    // 収差のある軸外: ガウス求積の RMS（rms の解析）と、主光線・重心の両方で合う
+    let u = biconvex("");
+    for gg in ["1.5", "3"] {
+        let g = biconvex(&format!("GFAC {gg} 1\n"));
+        for f in 0..2 {
+            let (z, zu) = (zern(&g, f), zern(&u, f));
+            let (w, wu) = (wave(&g, f, 64), wave(&u, f, 64));
+            let rms = |r| {
+                let o = lensbench_analysis::sweep::RmsOpts {
+                    rings: 12,
+                    reference: r,
+                    ..Default::default()
+                };
+                lensbench_analysis::sweep::rms(&g, FieldSel::Index(f), Waves::One(0), o)
+                    .unwrap()
+                    .wfe
+            };
+            use lensbench_analysis::sweep::RmsRef;
+            let (ch, ce) = (rms(RmsRef::Chief), rms(RmsRef::Centroid));
+            println!(
+                "G {gg} field {f}: chief {} {} {ch}, centroid {} {ce} (uniform {} {})",
+                w.rms, z.rms_chief, z.rms_centroid, zu.rms_chief, zu.rms_centroid
+            );
+            assert!((w.rms / ch - 1.0).abs() < 1e-2);
+            assert!((z.rms_chief / w.rms - 1.0).abs() < 1e-12);
+            assert!((z.rms_centroid / ce - 1.0).abs() < 1e-2);
+            assert!((zu.rms_chief / z.rms_chief - 1.0).abs() > 0.05);
+            // 傾きの当てはめにも重みを入れた定義そのもの
+            let ax = w.w.x();
+            let map = w.w.to_rows();
+            let mut p = Vec::new();
+            for (iy, row) in map.iter().enumerate() {
+                for (ix, &v) in row.iter().enumerate() {
+                    if v.is_finite() {
+                        let (x, y) = (ax[ix], ax[iy]);
+                        let a = (-gg.parse::<f64>().unwrap() * (x * x + y * y)).exp();
+                        p.push((x, y, v, a));
+                    }
+                }
+            }
+            assert!((z.rms_centroid / tilt_removed_rms(&p) - 1.0).abs() < 1e-9);
+            assert_eq!(z.variance, z.rms_centroid * z.rms_centroid);
+            assert_eq!(z.strehl, (-(2.0 * PI * z.rms_centroid).powi(2)).exp());
+            // 重みを入れないもの
+            assert_eq!(z.coef, zu.coef);
+            assert_eq!((z.pv, z.pv_centroid), (zu.pv, zu.pv_centroid));
+            assert_eq!((z.rms_fit, z.max_fit), (zu.rms_fit, zu.max_fit));
+            assert_eq!(w.pv, wu.pv);
+        }
+    }
+}
+
+/// 部分開口の Zernike の RMS の重みは、部分開口の座標でなく瞳全体の座標の振幅
+#[test]
+fn subaperture_zernike_rms_uses_the_full_pupil_amplitude() {
+    let g = biconvex("GFAC 3 1\n");
+    let f = FieldSel::Index(1);
+    let sub = [0.4, -0.2, 0.5];
+    let z = analysis::zernike_with(
+        &g,
+        f,
+        None,
+        analysis::ZernKind::Standard,
+        15,
+        64,
+        false,
+        0.0,
+        &analysis::ZernOpts {
+            sub: Some(sub),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let ax = analysis::wavefront_grid(64);
+    let (mut x, mut y) = (Vec::new(), Vec::new());
+    for &b in &ax {
+        for &a in &ax {
+            if a * a + b * b <= 1.0 + 1e-9 {
+                x.push(sub[0] + sub[2] * a);
+                y.push(sub[1] + sub[2] * b);
+            }
+        }
+    }
+    let o = analysis::opd(&g, f, &x, &y, None, false).unwrap();
+    let p: Vec<_> = (0..x.len())
+        .map(|i| {
+            (
+                x[i],
+                y[i],
+                o.opd[i],
+                (-3.0 * (x[i] * x[i] + y[i] * y[i])).exp(),
+            )
+        })
+        .collect();
+    let want = tilt_removed_rms(&p);
+    assert!(
+        (z.rms_centroid / want - 1.0).abs() < 1e-9,
+        "{} {want}",
+        z.rms_centroid
+    );
+}
+
+/// アポダイゼーションの無い系の RMS は、重みの無い式とビット単位で同じ
+#[test]
+fn uniform_pupil_rms_is_the_plain_mean() {
+    let s = biconvex("");
+    for f in 0..2 {
+        let w = analysis::wavefront(&s, FieldSel::Index(f), None, 64, false).unwrap();
+        let v: Vec<f64> =
+            w.w.to_rows()
+                .concat()
+                .into_iter()
+                .filter(|x| x.is_finite())
+                .collect();
+        let n = v.len() as f64;
+        let mean = v.iter().sum::<f64>() / n;
+        let rms = (v.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / n).sqrt();
+        assert_eq!(w.rms.to_bits(), rms.to_bits());
+        let z = analysis::zernike(
+            &s,
+            FieldSel::Index(f),
+            None,
+            analysis::ZernKind::Standard,
+            37,
+            64,
+            false,
+        )
+        .unwrap();
+        assert_eq!(z.rms_chief.to_bits(), rms.to_bits());
+        let ax = w.w.x();
+        let (mut q, mut m) = (vec![Vec::new(); 3], 0);
+        for (iy, row) in w.w.to_rows().iter().enumerate() {
+            for (ix, x) in row.iter().enumerate() {
+                if x.is_finite() {
+                    q[0].push(1.0);
+                    q[1].push(ax[ix]);
+                    q[2].push(ax[iy]);
+                    m += 1;
+                }
+            }
+        }
+        let t = lensbench_core::linalg::lstsq_cols(q.concat(), m, &v);
+        let ss: f64 = (0..m)
+            .map(|i| {
+                let r = v[i] - (t[0] + q[1][i] * t[1] + q[2][i] * t[2]);
+                r * r
+            })
+            .sum();
+        assert_eq!(z.rms_centroid.to_bits(), (ss / n).sqrt().to_bits());
+    }
+}
+
 /// Use Polarization の強度の透過率を OpticStudio 2026 R1.01 の偏光の BatchRayTrace（系の偏光と同じ Jx/Jy の与え方）と比べる
 /// （tests/pol_finite: 物体 15 mm の膜なし N-BK7 両凸、軸上と物体高 3 mm、x・y・45°・円偏光・偏光なし、瞳の 5 点）。
 /// 同梱の N-BK7 には内部透過率が無いので、絶対値は内部の吸収の分（1e-3 以内）だけ高い。同じ光線の偏光どうしの比は吸収が

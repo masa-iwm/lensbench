@@ -13,7 +13,7 @@
 use crate::raygrid::{self as rg, InputPol, RayGrid};
 use lensbench_core::coating::{Coatings, C64};
 use lensbench_core::grid::Grid2;
-use lensbench_core::pupil::{PupilFunction, PupilGrid, Rim};
+use lensbench_core::pupil::{ApodMap, PupilFunction, PupilGrid, Rim};
 use lensbench_core::system::{FieldSel, PolIn, System};
 use lensbench_core::{invalid, Result};
 
@@ -50,8 +50,10 @@ pub struct Interferogram {
     pub delta: lensbench_core::grid::Grid2,
     /// 縞の強度 (1 + cos 2πΔ) / 2（座標は delta と同じ、外は NaN）
     pub intensity: lensbench_core::grid::Grid2,
-    /// scale·(W1 − W2) の P-V・RMS [波]（傾きの縞は含めない。OpticStudio の Peak to Valley と同じ）
+    /// scale·(W1 − W2) の P-V [波]（傾きの縞は含めない。OpticStudio の Peak to Valley と同じ）
     pub pv: f64,
+    /// 同じ差の RMS [波]。2 つの光束のアポダイゼーションの振幅の積 A1·A2 で重みを付ける（干渉の項の振幅が A1·A2 に
+    /// 比例する。参照球は 1 なので、光束 1 だけのときは `wavefront` の RMS と同じ重み A1）
     pub rms: f64,
 }
 
@@ -78,9 +80,11 @@ pub fn interferogram(
         Some(s) => Some(opd_grid(s, field, w, grid)?),
         None => None,
     };
+    let a1 = ApodMap::new(beam1, field)?;
+    let a2 = beam2.map(|s| ApodMap::new(s, field)).transpose()?;
     let mut delta = vec![vec![f64::NAN; n]; n];
     let mut inten = vec![vec![f64::NAN; n]; n];
-    let mut v = Vec::new();
+    let (mut v, mut amp) = (Vec::new(), Vec::new());
     for iy in 0..n {
         for ix in 0..n {
             let a = w1[iy][ix];
@@ -96,12 +100,15 @@ pub fn interferogram(
             inten[iy][ix] = 0.5 * (1.0 + (2.0 * std::f64::consts::PI * d).cos());
             // P-V・RMS は傾きを除いた OPD の差（OpticStudio と同じ）
             v.push(o.scale * (a - b));
+            amp.push(a1.amp(p[ix], p[iy]) * a2.map_or(1.0, |m| m.amp(p[ix], p[iy])));
         }
     }
     if v.is_empty() {
         invalid!("no point where the two beams overlap");
     }
-    let (pv, rms) = pv_rms(&v);
+    let pv =
+        v.iter().cloned().fold(f64::MIN, f64::max) - v.iter().cloned().fold(f64::MAX, f64::min);
+    let rms = crate::analysis::wave_rms::variance(&v, &amp).sqrt();
     Ok(Interferogram {
         delta: lensbench_core::grid::Grid2::from_rows(p.clone(), p.clone(), delta),
         intensity: lensbench_core::grid::Grid2::from_rows(p.clone(), p, inten),
@@ -126,14 +133,6 @@ pub fn opd_grid(
         invalid!("the OPD map needs a square pupil grid");
     }
     Ok(PupilFunction::trace(s, field, w, grid, false)?.map())
-}
-
-fn pv_rms(v: &[f64]) -> (f64, f64) {
-    let mean = v.iter().sum::<f64>() / v.len() as f64;
-    let rms = (v.iter().map(|a| (a - mean).powi(2)).sum::<f64>() / v.len() as f64).sqrt();
-    let pv =
-        v.iter().cloned().fold(f64::MIN, f64::max) - v.iter().cloned().fold(f64::MAX, f64::min);
-    (pv, rms)
 }
 
 // ---------------------------------------------------------------------------------------------------------------

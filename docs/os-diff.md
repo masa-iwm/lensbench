@@ -53,6 +53,12 @@ lensbench は OpticStudio（主に 2026 R1.01、26.1）の出力と照合して�
 - ミラー 2 枚のシステムのカーディナルポイント: OpticStudio の物体空間の前側焦点・主点は、そこへ向かう光線が平行に出ない点（符号が逆）。像空間は一致
   （[カーディナルポイント](analysis.md#zernike-係数と視野円環の-zernikeカーディナルポイント)）。
 - 円環 Zernike の P-V・RMS: OpticStudio は遮蔽の内側も含めた円の上で出す。lensbench はフィッティングに使った円環の上。係数は 8 桁で合う。
+- アポダイゼーションのある瞳の Zernike の RMS（重心）・Strehl: OpticStudio の Zernike Coefficients は、チルトをウェイトなしでフィッティングしてから
+  分散だけに瞳の振幅のウェイトを入れるので、「分散を最小にする基準点」にならない。lensbench はフィッティングにもウェイトを入れる（自身の RMS vs Field と
+  同じ扱い）。Cooke トリプレットの 7° で、RMS の差はガウス 1.5 で 0.3 %、3 で 1.1 %。主光線を基準にした RMS は合う
+  （[波面の RMS とアポダイゼーション](analysis.md#波面の-rms-とアポダイゼーション)）。
+- Zernike のフィッティングの残りの RMS: OpticStudio は、残りの 2 乗の和を振幅のウェイトの和で割る（分子にウェイトが無い）ので、残りが同じでも
+  アポダイゼーションを入れると大きくなる。lensbench の `rms_fit` はウェイトなしの RMS。
 - Zernike の頂点の基準と部分開口を一緒に使うとき: OpticStudio はチルトを部分開口の座標に全体の瞳と同じ大きさで足す。lensbench は
   光路差そのもの（部分開口の比を掛けた係数）。
 - Full-Field Aberration の見出しの「Width of Y-Field」は X の幅を出す（グリッドは Y の幅どおり）。
