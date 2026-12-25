@@ -104,19 +104,21 @@ impl View {
         &'a self,
         c: &'a Ctx,
         col: &'a Col,
+        folded: &'a dyn Fn(usize) -> bool,
         ro: &'a dyn Fn(usize, Col) -> Option<String>,
     ) -> Paste<'a> {
         Paste {
             rows: c.rows,
             targets: &self.selected,
             ranged: false,
-            all: &[],
+            folded,
             cols: std::slice::from_ref(col),
             all_cols: &self.all_cols,
             ci: 0,
             ro,
             clip: None,
             derived: c.derived,
+            bare: c.bare,
         }
     }
 
@@ -126,10 +128,11 @@ impl View {
             return acts;
         }
         let ro = |k, col| self.cell_ro(c, k, col);
+        let folded = |k| self.folded(k).is_some();
         let mut out = Vec::new();
         for a in fan_out(acts, j, &self.selected, &ro) {
             match a {
-                Act::Ops(ops) => out.extend(self.fill(c, &col, &ro).fill_ops(j, ops)),
+                Act::Ops(ops) => out.extend(self.fill(c, &col, &folded, &ro).fill_ops(j, ops)),
                 a => out.push(a),
             }
         }

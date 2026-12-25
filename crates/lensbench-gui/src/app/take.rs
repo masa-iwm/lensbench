@@ -396,8 +396,10 @@ impl Core {
                         self.settle_run();
                     }
                     Err(e) => {
+                        // 誤りの色のまま残す（下の注意の文で上書きしない）
                         self.give_up_run(&e);
                         self.fail(e);
+                        return None;
                     }
                 }
                 let notes: Vec<String> = v["notes"]

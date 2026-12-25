@@ -157,6 +157,7 @@ impl Core {
             locked: &locked,
             read_only: &|j, col| faces.read_only(j, col),
             derived: &|j, col, link| faces.derived(j, col, link),
+            bare: &|j| faces.bare(j),
             overridden: &|j, col| faces.overridden(j, col),
             note: Some(tr(
                 "System built from elements: changes go into the elements (the gap after is the element spacing). Catalog lenses and imported elements keep them as surface overrides, marked in the cell (right-click to remove). Set decenter, tilt and BS in the element properties. The object row's thickness is the object distance and its material the object-space medium.",

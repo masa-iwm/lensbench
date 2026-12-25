@@ -11,7 +11,6 @@ use serde_json::{json, Map};
 fn paste_acts(
     rows: &[Row],
     targets: &[usize],
-    all: &[usize],
     cols: &[Col],
     all_cols: &[Col],
     ci: usize,
@@ -22,13 +21,14 @@ fn paste_acts(
         rows,
         targets,
         ranged: true,
-        all,
+        folded: &|_| false,
         cols,
         all_cols,
         ci,
         ro,
         clip: None,
         derived: &|_, _, _| false,
+        bare: &|_| false,
     };
     let mut out = Vec::new();
     for a in p.acts(text) {
@@ -85,7 +85,6 @@ fn copy_and_paste_rows_as_tab_separated_text() {
     let acts = paste_acts(
         &rows,
         &[2],
-        &all,
         &cols,
         &cols,
         0,
@@ -99,20 +98,21 @@ fn copy_and_paste_rows_as_tab_separated_text() {
     assert_eq!(fields.len(), 3, "{fields:?}"); // r・t・material
     assert_eq!(fields["material"], json!("N-BK7"));
     // 1 つの値を選んだ範囲の行の今の列に
-    let acts = paste_acts(&rows, &[1, 2], &all, &cols, &cols, 3, "7", &ro);
+    let acts = paste_acts(&rows, &[1, 2], &cols, &cols, 3, "7", &ro);
     assert_eq!(acts.len(), 2);
     // 範囲を選んでいなければ、今のセルだけ（下の行には書かない）
     let one = Paste {
         rows: &rows,
         targets: &[1, 2],
         ranged: false,
-        all: &all,
+        folded: &|_| false,
         cols: &cols,
         all_cols: &cols,
         ci: 3,
         clip: None,
         ro: &ro,
         derived: &|_, _, _| false,
+        bare: &|_| false,
     };
     let acts = one.acts("7");
     assert!(matches!(&acts[..], [Act::Fields { j: 1, .. }]), "{acts:?}");
@@ -120,7 +120,6 @@ fn copy_and_paste_rows_as_tab_separated_text() {
     let acts = paste_acts(
         &rows,
         &[1],
-        &all,
         &[Col::Type, Col::Par(1), Col::Par(2)],
         &cols,
         0,
@@ -142,20 +141,20 @@ fn copy_and_paste_rows_as_tab_separated_text() {
     // 変えられないセルは飛ばす
     let no = |_: usize, _: Col| Some(String::from("x"));
     assert!(matches!(
-        paste_acts(&rows, &[1], &all, &cols, &cols, 3, "7", &no)[0],
+        paste_acts(&rows, &[1], &cols, &cols, 3, "7", &no)[0],
         Act::Refused(_)
     ));
     // 全部の面を見出しつきで写して貼り戻すと何も変えない。列の並びを変えて一部の列だけ貼ると、名前の列に書く
     let t = copy_text(&rows, &all, &cols, true).0;
     assert!(t.starts_with(&format!("{}\t", tr("Type"))), "{t}");
-    assert!(paste_acts(&rows, &all, &all, &cols, &cols, 0, &t, &ro).is_empty());
+    assert!(paste_acts(&rows, &all, &cols, &cols, 0, &t, &ro).is_empty());
     // 見出しつきは今のセル（行 2）に依らず最初の面から当てる
     let edited = format!(
-        "{}\t{}\n10\t\n5\t50\n40\t-60\n",
+        "{}\t{}\n10\t\n5\t50\n40\t-60\n0\t\n",
         tr("Thickness"),
         tr("Radius")
     );
-    let acts = paste_acts(&rows, &[2], &all, &cols, &cols, 0, &edited, &ro);
+    let acts = paste_acts(&rows, &[2], &cols, &cols, 0, &edited, &ro);
     assert_eq!(acts.len(), 1, "{acts:?}");
     let Act::Fields { j: 2, fields } = &acts[0] else {
         panic!("{acts:?}")
@@ -187,19 +186,19 @@ fn linked_rows() -> Vec<Row> {
 }
 
 fn paste_all(rows: &[Row], at: &[usize], ci: usize, text: &str, clip: Option<&Clip>) -> Vec<Act> {
-    let all: Vec<usize> = (0..rows.len()).collect();
     let cols = Col::all(0);
     let p = Paste {
         rows,
         targets: at,
         ranged: false,
-        all: &all,
+        folded: &|_| false,
         cols: &cols,
         all_cols: &cols,
         ci,
         ro: &|_, _| None,
         clip,
         derived: &|_, _, _| false,
+        bare: &|_| false,
     };
     p.acts(text)
 }
@@ -318,16 +317,19 @@ fn an_empty_cell_of_a_cleared_pickup_means_flat_where_it_can() {
         rows: &rows,
         targets: &all,
         ranged: false,
-        all: &all,
+        folded: &|_| false,
         cols: &cols,
         all_cols: &cols,
         ci: 0,
         ro: &|_, _| None,
         clip: None,
         derived: &|_, _, _| false,
+        bare: &|_| false,
     };
-    // 面 0・1・2（3 と 4 は書かない）
-    let text = format!("{}\n20\t0\t\n21\t0\t\n\t\t\t\t\t\n", head.join("\t"));
+    let text = format!(
+        "{}\n20\t0\t\n21\t0\t\n\t\t\t\t\t\n23\t0\t\n24\t0\t\n",
+        head.join("\t")
+    );
     let acts = p.acts(&text);
     let [Act::Paste { ops, then }] = &acts[..] else {
         panic!("{acts:?}")
@@ -336,4 +338,90 @@ fn an_empty_cell_of_a_cleared_pickup_means_flat_where_it_can() {
     let want = json!({"r": 0.0, "k": -1.5, "cx": 0.0});
     let fields = want.as_object().unwrap().clone();
     assert_eq!(then, &[Act::Fields { j: 2, fields }]);
+}
+
+/// 見出しつきの字は全部の面の表のときだけ当てる。たたんだブロックの中の面にも入り、たたんだ行にかかる行の並びは断る（どちらも
+/// 直す前は見えている行に上から当て、ほかの面に黙って入った）
+#[test]
+fn values_never_land_on_another_surface() {
+    // 面 1〜2 をたたんだ玉（行は 0・2・3）
+    let mut rows = linked_rows();
+    rows.truncate(4);
+    rows[3].links.clear();
+    let cols = [Col::R, Col::T];
+    let go = |ci: usize, targets: &[usize], text: &str| {
+        let p = Paste {
+            rows: &rows,
+            targets,
+            ranged: targets.len() > 1,
+            folded: &|j| j == 2,
+            cols: &cols,
+            all_cols: &cols,
+            ci,
+            ro: &|_, _| None,
+            clip: None,
+            derived: &|_, _, _| false,
+            bare: &|_| false,
+        };
+        p.acts(text)
+    };
+    let refused = |v: &[Act]| matches!(v, [Act::Refused(_)]);
+    let whole = copy_text(&rows, &[0, 1, 2, 3], &cols, true).0;
+    assert_eq!(go(0, &[2], &whole), []);
+    let acts = go(0, &[2], &whole.replace("\n21\t", "\n77\t"));
+    let fields = Map::from_iter([("r".to_string(), json!(77.0))]);
+    assert_eq!(acts, [Act::Fields { j: 1, fields }]);
+    // 行の足りない・多い表（空の行が続くだけなら当てる）
+    for part in [&[1usize, 2][..], &[0, 3], &[0, 1, 2, 3, 3]] {
+        let t = copy_text(&rows, part, &cols, true).0;
+        assert!(refused(&go(0, &[0, 2, 3], &t)), "{t}");
+    }
+    assert_eq!(go(0, &[2], &format!("{whole}\n\t\n\t\n")), []);
+    // 見出しの無い字
+    assert!(refused(&go(0, &[2, 3], "21\t2\n22\t3")));
+    assert!(refused(&go(0, &[0, 2, 3], "7\n8")));
+    assert!(refused(&go(0, &[2], "7\t8")));
+    assert!(refused(&go(0, &[2], "7")));
+    assert!(matches!(go(1, &[2], "7")[..], [Act::Fields { j: 2, .. }]));
+    assert_eq!(go(0, &[0, 2, 3], "7").len(), 1);
+}
+
+/// 行の全部の写しは、今のセルの列に依らず最初の列から当てる（直す前は列がずれ、厚みがクリア半径などに入った）
+#[test]
+fn a_copied_row_stays_in_its_columns() {
+    let mut rows = linked_rows();
+    rows[3].links.clear();
+    rows[4].r = f64::INFINITY;
+    let cols = Col::all(0);
+    let ci = cols.iter().position(|c| *c == Col::T).unwrap();
+    let row = copy_text(&rows, &[3], &cols, false).0;
+    let acts = paste_all(&rows, &[1], ci, &row, None);
+    let fields = Map::from_iter([("r".into(), json!(23.0)), ("t".into(), json!(4.0))]);
+    assert_eq!(acts, [Act::Fields { j: 1, fields }]);
+    // 平面のセル 1 つは、空でなく無限大の字
+    assert_eq!(copy_text(&rows, &[4], &[Col::R], false).0, "Infinity");
+}
+
+/// 1 列だけを見出しつきで写しても、貼り戻せる（直す前は列の名前が物体面のコメントに入り、ほかは 1 行ずれた）。終わりの
+/// 空の行は数え、名前 1 つだけの字は値
+#[test]
+fn one_column_with_its_name_comes_back() {
+    let mut rows = linked_rows();
+    rows[2].comment = "stop side".into();
+    let all = [0, 1, 2, 3, 4];
+    for c in [Col::Comment, Col::Material, Col::Conic, Col::Semi] {
+        let t = copy_text(&rows, &all, &[c], true).0;
+        for end in ["", "\n", "\r\n"] {
+            assert_eq!(paste_all(&rows, &[3], 1, &format!("{t}{end}"), None), []);
+        }
+    }
+    let name = tr("Comment");
+    let acts = paste_all(&rows, &[3], 1, &format!("{name}\n\n\nfront\n\n"), None);
+    let fields = Map::from_iter([("comment".to_string(), json!("front"))]);
+    assert_eq!(acts, [Act::Fields { j: 2, fields }]);
+    let acts = paste_all(&rows, &[3], 1, &format!("{name}\r\n"), None);
+    let fields = Map::from_iter([("comment".to_string(), json!(name))]);
+    assert_eq!(acts, [Act::Fields { j: 3, fields }]);
+    let acts = paste_all(&rows, &[3], 1, &format!("{name}\na\nb"), None);
+    assert!(matches!(acts[..], [Act::Refused(_)]), "{acts:?}");
 }

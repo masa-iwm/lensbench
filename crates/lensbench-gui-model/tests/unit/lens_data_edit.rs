@@ -434,13 +434,14 @@ fn solves_spread_over_the_selected_rows() {
             rows: &rows,
             targets,
             ranged: false,
-            all: &[],
+            folded: &|_| false,
             cols: &[Col::T],
             all_cols: &[Col::T],
             ci: 0,
             clip: None,
             ro: &ro,
             derived: &|_, _, _| false,
+            bare: &|_| false,
         }
         .fill_ops(j, ops)
     };

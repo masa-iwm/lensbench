@@ -88,16 +88,21 @@ pub(super) fn key_input(ui: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, out: 
         (copy, paste)
     });
     if copy {
-        let sel: Vec<usize> = v
-            .selected
-            .iter()
-            .copied()
-            .filter(|&j| v.folded(j).is_none())
-            .collect();
-        if !sel.is_empty() {
-            // 全部の面（Ctrl+A）を写すときは見出しつき（表計算で直して貼り戻すと列を名前で合わせる）
-            let all = v.keys.iter().filter(|&&j| v.folded(j).is_none()).count();
-            let headers = sel.len() > 1 && sel.len() == all;
+        // 全部の行（Ctrl+A）を写すときは、たたんだブロックの中も全部の面を見出しつきで（表計算で直して貼り戻すと列を
+        // 名前で合わせる）。一部の行なら、たたんだ行は除く。行を選んでいなければ今のセルだけ
+        let headers = v.keys.len() > 1 && v.selected.len() == v.keys.len();
+        let sel: Vec<usize> = if headers {
+            (0..c.rows.len()).collect()
+        } else {
+            let plain = |j: &usize| v.folded(*j).is_none();
+            v.selected.iter().copied().filter(plain).collect()
+        };
+        let cell = (st.cur).filter(|x| st.anchor.is_none() && st.whole != Some(x.0));
+        if let Some((j, col)) = cell {
+            if v.folded(j).is_none() || col == Col::T {
+                ui.ctx().copy_text(copy_rows(c.rows, &[j], &[col], false));
+            }
+        } else if !sel.is_empty() {
             ui.ctx()
                 .copy_text(copy_rows(c.rows, &sel, &v.cols, headers));
         }
@@ -117,7 +122,7 @@ pub(super) fn key_input(ui: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, out: 
                 .into(),
         ));
     } else if let (Some(t), Some((j, col))) = (paste, st.cur) {
-        // 貼り付け先: 範囲を選んでいれば範囲の行、なければ今の行から下へ（たたんだ行は飛ばす）
+        // 貼り付け先: 範囲を選んでいれば範囲の行、なければ今の行から下へ
         let from = if v.selected.len() > 1 {
             v.selected[0]
         } else {
@@ -128,30 +133,22 @@ pub(super) fn key_input(ui: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, out: 
             v.selected.clone()
         } else {
             v.keys[p0..].to_vec()
-        }
-        .into_iter()
-        .filter(|&k| v.folded(k).is_none())
-        .collect();
+        };
         let ci = v.cols.iter().position(|&x| x == col).unwrap_or(0);
         // 貼り付けは 1 つの操作（元に戻すは 1 段）
-        let all: Vec<usize> = v
-            .keys
-            .iter()
-            .copied()
-            .filter(|&k| v.folded(k).is_none())
-            .collect();
         let clip = copied();
         let p = Paste {
             rows: c.rows,
             targets: &targets,
             ranged: v.selected.len() > 1,
-            all: &all,
+            folded: &|j| v.folded(j).is_some(),
             cols: &v.cols,
             all_cols: &v.all_cols,
             ci,
-            ro: &|j, col| v.cell_ro(c, j, col),
+            ro: &|j, col| c.cell_ro(j, col),
             clip: clip.as_ref(),
             derived: c.derived,
+            bare: c.bare,
         };
         out.acts.extend(p.acts(&t));
     }
@@ -188,6 +185,7 @@ pub(super) fn key_input(ui: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, out: 
             } else if up || down {
                 st.anchor = None;
             }
+            st.whole = None;
             st.cur = Some(m);
             st.picked = true;
             st.hscroll = left || right;
@@ -400,8 +398,9 @@ pub(super) fn apply(ui: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, out: &mut
         // Ctrl+Enter か候補から選んで決めると、選んだ行全部の同じ列に同じ値（変えられない・同じ値の行は飛ばす。1 つの操作）
         let fill = std::mem::take(&mut out.fill) && v.in_range(j);
         if fill && !matches!(act, Some(Act::Refused(_))) {
-            let ro = |k, col| v.cell_ro(c, k, col);
-            out.acts.extend(v.fill(c, &col, &ro).fill(&text));
+            let ro = |k, col| c.cell_ro(k, col);
+            let folded = |k| v.folded(k).is_some();
+            out.acts.extend(v.fill(c, &col, &folded, &ro).fill(&text));
             act = None;
         }
         let refused = match &act {
@@ -484,13 +483,14 @@ pub(super) fn csv(st: &mut LensData, c: &Ctx, v: &View, out: &mut Out, ask: Opti
             rows: c.rows,
             targets: &all,
             ranged: false,
-            all: &all,
+            folded: &|_| false,
             cols: &v.all_cols,
             all_cols: &v.all_cols,
             ci: 0,
-            ro: &|j, col| v.cell_ro(c, j, col),
+            ro: &|j, col| c.cell_ro(j, col),
             clip: clip.as_ref(),
             derived: c.derived,
+            bare: c.bare,
         };
         out.acts.extend(p.acts(&text));
         st.active.take();

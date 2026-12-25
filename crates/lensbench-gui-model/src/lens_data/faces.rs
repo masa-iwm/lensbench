@@ -131,6 +131,12 @@ impl<'a> Faces<'a> {
             && pass.is_some_and(|p| link.is_empty() || link == format!("pickup {}", p.own))
     }
 
+    /// ソルブ・ピックアップを置けない面か（物体面・像面・先頭に自動で置く絞りなど、要素の外の面）
+    pub fn bare(&self, j: usize) -> bool {
+        let of = |s: &[usize; 2]| s[0] <= j && j <= s[1];
+        !self.passes.contains_key(&j) && !self.map.spans.iter().flatten().any(of)
+    }
+
     /// 面 j の列 col を表で変えられない理由（ロックと、その面タイプに無いパラメータは [`cell_ro`]）
     pub fn read_only(&self, j: usize, col: Col) -> Option<String> {
         let (fm, rows) = (&self.map, self.rows);

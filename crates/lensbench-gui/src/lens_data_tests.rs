@@ -50,6 +50,7 @@ fn drive_table(
             locked,
             read_only: &ro,
             derived: &|_, _, _| false,
+            bare: &|_| false,
             overridden: &|_, _| false,
             note: None,
             glasses,
@@ -503,7 +504,11 @@ fn ui_hidden_columns_are_skipped_but_pasted_by_name() {
     go(&mut st, vec![key(egui::Key::ArrowRight)]);
     go(&mut st, vec![key(egui::Key::ArrowRight)]);
     assert_eq!(st.cur, Some((2, Col::Semi)));
-    let t = format!("{}\t{}\n\t1\nN-BK7\t2\n", tr("Material"), tr("Thickness"));
+    let mut t = format!("{}\t{}\n", tr("Material"), tr("Thickness"));
+    for (j, r) in rows.iter().enumerate() {
+        let glass = if j == 1 { "N-BK7" } else { &r.material };
+        t += &format!("{glass}\t{}\n", Col::T.edit_text(r));
+    }
     let acts = go(&mut st, vec![egui::Event::Paste(t)]);
     let Some(Act::Fields { j: 1, fields }) = acts.first() else {
         panic!("{acts:?}")

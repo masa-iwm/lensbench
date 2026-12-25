@@ -43,6 +43,7 @@ pub(super) fn num_cell(ui: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, out: &
             out.clicked_any = true;
             let col = st.cur.map_or(Col::R, |x| x.1);
             click_to(st, j, col, v.shift_down, false);
+            st.whole = Some(j);
             out.select(st, c, i);
         }
         if resp.double_clicked() {
@@ -81,6 +82,7 @@ pub(super) fn num_cell(ui: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, out: &
         let col = st.cur.map_or(Col::R, |x| x.1);
         let keep = resp.secondary_clicked() && v.selected.contains(&j);
         click_to(st, j, col, v.shift_down, keep);
+        st.whole = Some(j);
     }
     if resp.double_clicked() {
         out.fx.detail = true;
@@ -116,6 +118,7 @@ pub(super) fn block_cell(
         let col = st.cur.map_or(Col::R, |x| x.1);
         let keep = cell.secondary_clicked() && v.selected.contains(&j);
         click_to(st, j, col, v.shift_down, keep);
+        st.whole = Some(j);
     }
     lensbench_gui_kit::widgets::menu::context_form(&cell, |ui| {
         let m = match fold {
@@ -698,6 +701,7 @@ fn open_in(st: &mut LensData, v: &View, j: usize, col: Col) {
 /// セルを選ぶ（Shift は範囲を広げる、keep は範囲を残す＝範囲の中の右クリック）
 fn click_to(st: &mut LensData, j: usize, col: Col, shift: bool, keep: bool) {
     st.ins_at = None;
+    st.whole = None;
     if shift {
         if st.anchor.is_none() {
             st.anchor = Some(st.cur.map_or(j, |x| x.0));

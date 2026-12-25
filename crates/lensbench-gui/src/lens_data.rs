@@ -333,6 +333,8 @@ pub(crate) struct LensData {
     hscroll: bool,
     /// 範囲選択の起点の行（None は今のセルの行だけ）
     anchor: Option<usize>,
+    /// 面の番号・ブロックの列を押して、行の全部を選んだ（Ctrl+C は行を写す。ほかのセルに移ると消える）
+    whole: Option<usize>,
     /// 面の番号の列のドラッグで行を選んでいる途中（選び始めた行は anchor）
     drag_rows: bool,
     /// 消すよう頼む前の選び（起点の行・今のセル。断られたら戻す）
@@ -374,6 +376,8 @@ pub(crate) struct Ctx<'a> {
     /// 面・列のソルブ・ピックアップの字（空も）が、ほかの行・要素から作られたものか（復路の行・座標ブレークの行）。
     /// 置く・外すのは元の行・要素に
     pub derived: &'a dyn Fn(usize, Col, &str) -> bool,
+    /// ソルブ・ピックアップを置けない面か
+    pub bare: &'a dyn Fn(usize) -> bool,
     /// 面 j の列 c に組合せの要素の面の上書きがある（カタログの玉・取り込み。セルに印、右クリックで外す）
     pub overridden: &'a dyn Fn(usize, Col) -> bool,
     /// 表についての注意（帯の「?」に出す）

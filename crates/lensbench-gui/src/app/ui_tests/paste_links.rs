@@ -32,13 +32,14 @@ fn paste(h: &mut Harness<'static, App>, text: &str) -> usize {
                 rows: ctx.rows,
                 targets: &all,
                 ranged: false,
-                all: &all,
+                folded: &|_| false,
                 cols: &cols,
                 all_cols: &cols,
                 ci: 0,
                 ro: &|j, col| (ctx.read_only)(j, col),
                 clip: None,
                 derived: ctx.derived,
+                bare: ctx.bare,
             };
             p.acts(text)
         })
@@ -60,12 +61,12 @@ fn head(cols: &[Col]) -> String {
     cols.iter().map(name).collect::<Vec<_>>().join("\t")
 }
 
-/// 面ごとの字の並びに（書いていない面は今のまま = 短い行）
+/// 面ごとの字の並びに（書いていない面は空。終わりの空の行も落ちないよう、どの行にも区切りを置く）
 fn sheet(h: &Harness<'static, App>, cols: &[Col], cells: &[(usize, &str)]) -> String {
     let n = h.state().c.d.sys.ld_rows.len();
     let line = |j| cells.iter().find(|x| x.0 == j).map_or("", |x| x.1);
     let mut t = vec![head(cols)];
-    t.extend((0..n).map(|j| line(j).to_string()));
+    t.extend((0..n).map(|j| format!("{}\t", line(j))));
     t.join("\n")
 }
 

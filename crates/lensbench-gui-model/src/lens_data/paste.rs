@@ -8,7 +8,7 @@ use lensbench_gui_base::sheet::skipped;
 use lensbench_gui_base::table_io::{self, Sep};
 use serde_json::{json, Map, Value};
 
-use super::{batch, write_act, Act, Col, Row};
+use super::{batch, par_value, write_act, Act, Col, Row};
 
 /// 列 col のソルブ・ピックアップの列の名前
 pub fn link_name(col: Col) -> String {
@@ -25,7 +25,18 @@ pub fn copy_text(
     cols: &[Col],
     headers: bool,
 ) -> (String, Option<Clip>) {
-    let lines = text_rows(rows, sel, cols, headers);
+    let mut lines = text_rows(rows, sel, cols, headers);
+    // 平面のセル 1 つ: 空の字は貼れないので、無限大と書く
+    if let (false, [j], [c]) = (headers, sel, cols) {
+        let flat = |r: &Row| match c {
+            Col::R => r.r.is_infinite(),
+            Col::Par(i) => par_value(r, *i).is_some_and(f64::is_infinite),
+            _ => false,
+        };
+        if rows.get(*j).is_some_and(flat) {
+            lines = vec![vec!["Infinity".into()]];
+        }
+    }
     let text = table_io::write(&lines, Sep::Tab);
     let mut cells = Vec::new();
     if !headers {
@@ -82,12 +93,12 @@ enum Dst {
 /// 貼る先
 pub struct Paste<'a> {
     pub rows: &'a [Row],
-    /// 見出しなしの字を上から当てる行
+    /// 見出しなしの字を上から当てる行（表に見えている行の順。たたんだブロックの行も入れる）
     pub targets: &'a [usize],
     /// 行の範囲を選んで貼るか（1 つの値を targets の全部に書く。でなければ最初の行だけ）
     pub ranged: bool,
-    /// 見出しつきの字を上から当てる行（全部の面）
-    pub all: &'a [usize],
+    /// たたんだブロックの行か（値を書けるのは後の厚みだけ）
+    pub folded: &'a dyn Fn(usize) -> bool,
     /// 出している列
     pub cols: &'a [Col],
     /// 全部の列（隠した列も）
@@ -96,10 +107,32 @@ pub struct Paste<'a> {
     pub ci: usize,
     /// 最後にコピーしたソルブ・ピックアップ（[`copy_text`]。同じ字を貼るときだけ付ける）
     pub clip: Option<&'a Clip>,
-    /// 変えられない理由（ソルブ・ピックアップのほか）
+    /// 変えられない理由（ソルブ・ピックアップと、たたんだ行のほか）
     pub ro: &'a dyn Fn(usize, Col) -> Option<String>,
     /// 作られたソルブ・ピックアップか（[`super::Faces::derived`]）
     pub derived: &'a dyn Fn(usize, Col, &str) -> bool,
+    /// ソルブ・ピックアップを置けない面か（[`super::Faces::bare`]）
+    pub bare: &'a dyn Fn(usize) -> bool,
+}
+
+/// 1 列だけの見出しつきの字（1 行目が列の名前 names の 1 つ）なら、その列。1 列の字は終わりの空の行を読むときに落とすので、
+/// 終わりの改行の数だけ、`n` 面の分まで lines に戻す。1 行だけの字は、`n` 行の空が続くときのほかは値と見る
+fn one_column(
+    names: &[String],
+    text: &str,
+    lines: &mut Vec<Vec<String>>,
+    n: usize,
+) -> Option<Vec<Option<usize>>> {
+    let tail = &text[text.trim_end_matches(['\n', '\r']).len()..];
+    let ends = tail.replace("\r\n", "\n").len();
+    if lines.iter().any(|l| l.len() != 1) || lines.len() == 1 && ends < n {
+        return None;
+    }
+    let is = |name: &String| table_io::header_columns(std::slice::from_ref(name), &lines[0]);
+    let c = names.iter().position(|name| is(name).is_some())?;
+    let full = (n + 1).min(lines.len() + ends).max(lines.len());
+    lines.resize(full, vec![String::new()]);
+    Some(vec![Some(c)])
 }
 
 /// 貼り付けの段取り
@@ -117,6 +150,10 @@ impl Paste<'_> {
     /// 貼り付け: タブ区切りの文字を、今のセル（行 at、列 ci）から右下へ当てる。1 つの値で範囲を選んでいれば、範囲の行の
     /// 今の列に。変えられないセル・ソルブ・ピックアップで決まるセル・同じ値は飛ばす。種類は先に変える（パラメータの意味が
     /// 種類で変わる）。
+    ///
+    /// 見出しの無い字でも、列の数が出している列と同じなら行の全部と見て、最初の列から当てる。
+    /// 見出しつきの字は表の全部の面と見て、たたんだブロックの中の面も自分の面に当てる。行の数が面の数と違う字と、
+    /// たたんだ行にかかる行の並びは、どの面の値か決められないので何も書かずに断る。
     ///
     /// ソルブの列があれば、その字に合わせて外す・置く（同じ字ならそのまま。外したセルには値を書く）。
     /// 操作（文書を変えるもの 1 つにまとめる）と、当てられない字の一覧を返す
@@ -139,27 +176,66 @@ impl Paste<'_> {
             })
             .collect();
         let mut p = Plan::default();
-        if let Some(m) = table_io::header_columns(&names, &lines[0]) {
+        let n = self.rows.len();
+        let head = table_io::header_columns(&names, &lines[0]);
+        if let Some(m) = head.or_else(|| one_column(&names, text, &mut lines, n)) {
             lines.remove(0);
+            while lines.len() > n && lines[lines.len() - 1].iter().all(|t| t.trim().is_empty()) {
+                lines.pop();
+            }
+            if lines.len() != n {
+                return vec![Act::Refused(trf(
+                    "The pasted table has {} rows but the system has {} surfaces, so nothing was pasted",
+                    &[&lines.len(), &n],
+                ))];
+            }
             let map: Vec<Option<Dst>> = m.into_iter().map(|c| c.map(|c| all[c])).collect();
-            for (cells, &j) in lines.iter().zip(self.all) {
+            for (j, cells) in lines.iter().enumerate() {
                 self.row(&mut p, j, &map, cells, &[]);
             }
         } else {
             let w = lines.iter().map(Vec::len).max().unwrap_or(0);
+            // 列の数が表と同じなら行の全部の写しなので、今のセルに依らず最初の列から（ずれた列に入れない）
+            let ci = if w > 1 && w == self.cols.len() {
+                0
+            } else {
+                self.ci
+            };
             let map: Vec<Option<Dst>> = (0..w)
-                .map(|k| self.cols.get(self.ci + k).map(|c| Dst::Value(*c)))
+                .map(|k| self.cols.get(ci + k).map(|c| Dst::Value(*c)))
                 .collect();
             let clip = self.clip.map_or(&[][..], |c| c.cells(text));
-            let fill = self.ranged && lines.len() == 1 && lines[0].len() == 1;
+            let one = lines.len() == 1 && lines[0].len() == 1;
+            let fill = self.ranged && one;
+            if !one && (self.targets.iter().take(lines.len())).any(|&j| (self.folded)(j)) {
+                return vec![Act::Refused(
+                    tr("Open the block to change its surfaces").into(),
+                )];
+            }
             for (n, &j) in self.targets.iter().enumerate() {
                 let n = if fill { 0 } else { n };
                 let Some(cells) = lines.get(n) else { break };
+                if self.cols.get(self.ci).is_some_and(|&c| self.shut(j, c)) {
+                    p.skipped += 1;
+                    continue;
+                }
                 let clip: Vec<&ClipCell> = clip.iter().filter(|c| c.row == n).collect();
                 self.row(&mut p, j, &map, cells, &clip);
             }
         }
         p.finish()
+    }
+
+    /// たたんだブロックの行で、変えられない列か（見えていない最後の面の値になる）
+    fn shut(&self, j: usize, col: Col) -> bool {
+        col != Col::T && (self.folded)(j)
+    }
+
+    /// 行 j の列 col を変えられない理由（ソルブ・ピックアップのほか）
+    fn why(&self, j: usize, col: Col) -> Option<String> {
+        let shut = self.shut(j, col);
+        let open = || tr("Open the block to change its surfaces").into();
+        shut.then(open).or_else(|| (self.ro)(j, col))
     }
 
     /// 1 つの値を、選んだ行（targets）の今の列に書く。受けない値の行・変えられないセルは飛ばして、その数と最初の理由を
@@ -173,10 +249,14 @@ impl Paste<'_> {
         let mut why = None;
         for &j in self.targets {
             let was = p.skipped;
-            self.row(&mut p, j, &map, &cells, &[]);
+            if self.shut(j, *col) {
+                p.skipped += 1;
+            } else {
+                self.row(&mut p, j, &map, &cells, &[]);
+            }
             if p.skipped > was && why.is_none() {
                 let solved = || col.solved(&self.rows[j]).map_or(String::new(), |s| s.1);
-                why = Some((self.ro)(j, *col).unwrap_or_else(solved));
+                why = Some(self.why(j, *col).unwrap_or_else(solved));
             }
         }
         let bad = std::mem::take(&mut p.problems);
@@ -211,7 +291,7 @@ impl Paste<'_> {
             if !put && (old.is_empty() || old.starts_with("pickup ") != pickup) {
                 return Ok(Default::default());
             }
-            if let Some(why) = (self.ro)(k, col) {
+            if let Some(why) = self.why(k, col) {
                 return Err(why);
             }
             if (self.derived)(k, col, old) {
@@ -289,6 +369,8 @@ impl Paste<'_> {
                 },
                 Some(Dst::Value(c)) => {
                     let hit = clip.iter().find(|x| x.col == k);
+                    // 置けない面（物体面など）には値だけ
+                    let hit = hit.filter(|_| !(self.bare)(j));
                     match hit.filter(|x| Some(&x.what) == c.pick_what().as_ref()) {
                         Some(x) => (*c, x.link.as_str()),
                         None => continue,
@@ -309,6 +391,8 @@ impl Paste<'_> {
             // 今と同じ字は読み直さない（表で作れない形でも、写して貼り戻せる）
             let done = if new.trim() == old {
                 Ok(old.to_string())
+            } else if (self.bare)(j) {
+                Err(tr("Solves and pickups cannot be placed on this surface").into())
             } else {
                 links::check(new, &what, at.0, at.1).and_then(|t| match (self.ro)(j, col) {
                     _ if t == old => Ok(t),

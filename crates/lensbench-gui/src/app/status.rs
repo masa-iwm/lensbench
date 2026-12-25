@@ -51,10 +51,12 @@ impl App {
                 .unwrap_or(320.0);
             // 右の数値との間は 16 px 空ける（前は 180 px 引いていて、右に空きがあっても短く切れた）
             let room = (ui.available_width() - right_w - 16.0).max(80.0);
+            // 何行もの文は 1 行につなぐ（1 行目で切ると、貼れない値の理由が見えない）
+            let line = text.replace('\n', " ");
             let rich = if self.c.d.status.error {
-                RichText::new(text.clone()).color(theme::error(ui.visuals()))
+                RichText::new(line).color(theme::error(ui.visuals()))
             } else {
-                RichText::new(text.clone()).color(weak)
+                RichText::new(line).color(weak)
             };
             let r = ui
                 .scope(|ui| {

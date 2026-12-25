@@ -899,6 +899,75 @@ fn flow_lens_data_blocks() {
     assert_eq!(d.app().c.d.doc.view().ids(), ids);
 }
 
+/// たたんだ「ブロック」の見せ方への貼り付け: 見出しつきの表の全部は、たたんだ中の面も自分の面に当てる（直す前は見えている
+/// 行に上から当て、玉の値が像面に入った）。たたんだ行にかかる行の並びは、値がずれるので何も書かずに理由を出す
+#[test]
+fn flow_lens_data_paste_over_folded_blocks() {
+    let mut d = Drive::quiet(
+        "paste over folded blocks",
+        open("examples/projects/P5_triplet_blocks.json"),
+    );
+    let rows = |d: &Drive| d.app().c.d.sys.ld_rows.clone();
+    let radii = |d: &Drive| rows(d).iter().map(|r| r.r).collect::<Vec<_>>();
+    let first = d.app().c.d.sys.ld_blocks[0].surfs.clone();
+    let (a, b) = (first[0], first[first.len() - 1]);
+    let copy = |d: &mut Drive| {
+        d.h.event(egui::Event::Copy);
+        d.h.step();
+        let out = &d.h.output().platform_output.commands;
+        let text = out.iter().find_map(|c| match c {
+            egui::OutputCommand::CopyText(t) => Some(t.clone()),
+            _ => None,
+        });
+        text.expect("nothing copied")
+    };
+    let copy_all = |d: &mut Drive| {
+        d.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+        d.h.run_steps(2);
+        copy(d)
+    };
+    let paste = |d: &mut Drive, t: &str| {
+        d.h.event(egui::Event::Paste(t.into()));
+        d.settle();
+    };
+    d.press(&format!("Surface {a} Radius"));
+    let whole = copy_all(&mut d);
+    assert_eq!(whole.lines().count(), rows(&d).len() + 1);
+    let part = format!("{}\n{}", rows(&d)[a].r, rows(&d)[b].r);
+    d.press_role("Blocks", egui::accesskit::Role::Button);
+    let doc = |d: &Drive| serde_json::to_value(d.app().c.d.doc.truth_ref()).unwrap();
+    let (was, r0) = (doc(&d), radii(&d));
+    d.press(&format!("Surface {b} Thickness"));
+    // 同じ値なので何も変わらない
+    paste(&mut d, &whole);
+    assert_eq!(radii(&d), r0, "{}", d.app().test_state());
+    assert_eq!(doc(&d), was);
+    // たたんでいても、写すのは全部の面
+    assert_eq!(copy_all(&mut d), whole);
+    // 玉の両面の曲率半径を変えた表は、たたんだまま両面に入る（元に戻すは 1 段）
+    let mut lines: Vec<String> = whole.lines().map(String::from).collect();
+    for j in [a, b] {
+        let mut c: Vec<&str> = lines[j + 1].split('\t').collect();
+        c[2] = "77";
+        lines[j + 1] = c.join("\t");
+    }
+    paste(&mut d, &lines.join("\n"));
+    let mut want = r0.clone();
+    (want[a], want[b]) = (77.0, 77.0);
+    assert_eq!(radii(&d), want, "{}", d.app().test_state());
+    d.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
+    d.settle();
+    assert_eq!((radii(&d), doc(&d)), (r0, was.clone()));
+    // 見出しの無い 2 行を、たたんだ行から
+    d.press(&format!("Surface {b} Thickness"));
+    paste(&mut d, &part);
+    assert_eq!(doc(&d), was, "{}", d.app().test_state());
+    assert_eq!(d.app().test_state()["status_error"], true);
+    // 1 つの値は、たたんだ行の後の間隔に入る
+    paste(&mut d, "3.25");
+    assert_eq!(rows(&d)[b].t, 3.25, "{}", d.app().test_state());
+}
+
 /// レンズデータの帯: 「列」で隠した列は表から消え、好みに残る。「+ 面」は選んだ面の後ろに足し、Ctrl+D はその写し
 #[test]
 fn flow_lens_data_bar() {
@@ -1270,15 +1339,15 @@ fn flow_lens_data_copy_a_pickup() {
     let want = [("c".to_string(), "pickup 1".to_string())];
     assert_eq!(link(&d, 3), want, "{}", d.app().test_state());
     assert!((rows(&d)[3].r - rows(&d)[1].r).abs() < 1e-9);
-    // 種類の列から写す（貼る所も種類の列から）
-    let type_cell = |d: &mut Drive, j: usize| {
-        d.press(&format!("Surface {j} Radius"));
-        for _ in 0..2 {
-            d.h.key_press(egui::Key::ArrowLeft);
-            d.h.run_steps(1);
-        }
+    // 面の番号（帯の左端の下の列）を押して行の全部を写す。貼る所は、面の番号でも値のセルでも列はずれない
+    let number = |d: &mut Drive, j: usize| {
+        let (x, y) = (
+            d.find("Blocks", Some(egui::accesskit::Role::Button)),
+            d.find(&format!("Surface {j} Radius"), None),
+        );
+        d.click_at(egui::pos2(x.left() + 6.0, y.center().y));
     };
-    type_cell(&mut d, 3);
+    number(&mut d, 3);
     d.h.event(egui::Event::Copy);
     d.h.step();
     let copied =
@@ -1292,12 +1361,71 @@ fn flow_lens_data_copy_a_pickup() {
             });
     let text = copied.expect("nothing copied");
     assert!(!text.contains("pickup"), "{text}");
-    type_cell(&mut d, 6);
+    d.press("Surface 6 Thickness");
     d.h.event(egui::Event::Paste(text));
     d.settle();
     assert_eq!(link(&d, 6), want, "{}", d.app().test_state());
     assert_eq!(rows(&d)[6].material, rows(&d)[3].material);
     assert_eq!(d.app().test_state()["status_error"], false);
+}
+
+/// 厚みのセルを選んで Ctrl+C すると、行ではなくそのセルだけを写し、物体面の厚みに貼れる（直す前は行の全部を写し、厚みに
+/// 種類の「STANDARD」が当たって断られ、物体面のクリア半径に厚みが入った）
+#[test]
+fn flow_lens_data_copy_one_cell() {
+    let mut d = Drive::quiet("copy one cell", open("tests/refs/A0/system.zmx"));
+    let rows = |d: &Drive| d.app().c.d.sys.ld_rows.clone();
+    let copy = |d: &mut Drive| {
+        d.h.event(egui::Event::Copy);
+        d.h.step();
+        let out = &d.h.output().platform_output.commands;
+        let text = out.iter().find_map(|c| match c {
+            egui::OutputCommand::CopyText(t) => Some(t.clone()),
+            _ => None,
+        });
+        text.expect("nothing copied")
+    };
+    let was = rows(&d);
+    d.press("Surface 2 Thickness");
+    let text = copy(&mut d);
+    assert_eq!(text, lens_data::Col::T.edit_text(&was[2]));
+    d.press("Surface 0 Thickness");
+    d.h.event(egui::Event::Paste(text));
+    d.settle();
+    let now = rows(&d);
+    assert_eq!(now[0].t, was[2].t, "{}", d.app().test_state());
+    assert_eq!(
+        (now[0].semi_auto, now[0].typ.clone()),
+        (was[0].semi_auto, was[0].typ.clone())
+    );
+    assert_eq!(d.app().test_state()["status_error"], false);
+    // ソルブで決まる厚みは、ソルブを置けない物体面には値だけ（物体距離が変わると、ソルブの厚みは変わる）
+    let was = rows(&d);
+    assert!(
+        !was[7].link(lens_data::Col::T).is_empty(),
+        "{:?}",
+        was[7].links
+    );
+    d.press("Surface 7 Thickness");
+    let text = copy(&mut d);
+    d.press("Surface 0 Thickness");
+    d.h.event(egui::Event::Paste(text));
+    d.settle();
+    let first = rows(&d)[0].clone();
+    assert!(
+        (first.t - was[7].t).abs() < 1e-9,
+        "{}",
+        d.app().test_state()
+    );
+    assert!(first.links.is_empty(), "{:?}", first.links);
+    assert_eq!(d.app().test_state()["status_error"], false);
+    // 平面の曲率半径も写せる
+    d.press("Surface 0 Radius");
+    let flat = copy(&mut d);
+    d.press("Surface 1 Radius");
+    d.h.event(egui::Event::Paste(flat));
+    d.settle();
+    assert!(rows(&d)[1].r.is_infinite(), "{}", d.app().test_state());
 }
 
 /// レンズデータの右クリックの欄: 中の字の欄を押しても閉じず、打ってピックアップを作れる。操作を選べば閉じる

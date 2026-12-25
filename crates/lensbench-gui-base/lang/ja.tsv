@@ -3274,6 +3274,8 @@ Click to read all of it	押すと全文を出します
 The value you choose goes into the whole selected range	選んだ値は、選択範囲の全部に入ります
 {} cells were not changed: {}	{} 個のセルは変わりませんでした: {}
 Open the block to change its surfaces	ブロックの中の面を変えるには、ブロックを開いてください
+Solves and pickups cannot be placed on this surface	この面にはソルブ・ピックアップを置けません
+The pasted table has {} rows but the system has {} surfaces, so nothing was pasted	貼り付ける表は {} 行、システムは {} 面で数が合わないため、貼り付けていません
 Pixel size [µm] (x, y; one value for square pixels)	画素のサイズ [µm]（x, y。正方形なら 1 つ）
 Pixel count (x, y)	画素の数（x, y）
 Quantum efficiency (a number or [[wavelength µm, QE], …])	量子効率（数か [[波長 µm, QE], …]）
