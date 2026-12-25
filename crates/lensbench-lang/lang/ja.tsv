@@ -2265,7 +2265,7 @@ Field numbers (from 1, comma-separated; all fields if omitted)	視野の番号�
 Wavelength numbers (from 1, comma-separated, all for every one; the primary wavelength if omitted)	波長の番号（1 始まり、カンマ区切り、all で全部、省略で主波長）
 Ray pattern (y, x, cross, grid, ring). If omitted, y for 2D, ring for 3D and STEP (the chief ray and the pupil edge)	光線のパターン（y・x・cross・grid・ring）。省略で 2D は y、3D・STEP は ring（主光線と瞳の縁）
 Number of rays (rays per direction for a fan or cross, the side for grid, the rays around for ring, plus the chief ray: n+1). If omitted, 7 for y, 12 for ring	光線の本数（扇・十字は片方向の本数、grid は一辺、ring は周の本数で、主光線を追加した n+1 本）。省略で y は 7、ring は 12
-First surface to draw (if omitted, the object surface when a finite object is near, otherwise surface 1)	描き始める面（省略で、有限の物体が近ければ物体面、ほかは面 1）
+First surface to draw (if omitted, the object surface when a finite object is near, otherwise surface 1; for a far finite object the last part of the rays before surface 1 is drawn too)	描き始める面（省略で、有限の物体が近ければ物体面、ほかは面 1。遠い有限の物体では、面 1 の手前の光線も途中から描く）
 Last surface to draw (the image surface if omitted)	描き終える面（省略で像面）
 Ray colors (field, wave, cfg; cfg is per overlaid configuration). If omitted, cfg when overlaying, otherwise field	光線の色分け（field・wave・cfg。cfg は重ね描きのコンフィグごと）。省略で、重ね描きなら cfg、ほかは field
 Offset per configuration dx,dy,dz [mm] (configuration k is shifted k times; same as the OpticStudio layout offset; overlaid by default)	コンフィグごとにずらす量 dx,dy,dz [mm]（コンフィグ k は k 倍。OpticStudio のレイアウトのオフセットと同じ。デフォルトは重ねる）

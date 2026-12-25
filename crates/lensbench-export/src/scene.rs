@@ -112,8 +112,11 @@ pub struct Options {
     pub fan: Fan,
     /// 光線の本数（[`pupil`] の n）
     pub rays: usize,
-    /// 描き始める面（None で自動: 有限の物体が近ければ物体面、ほかは面 1）
+    /// 描き始める面（None で自動: 有限の物体が近ければ物体面、ほかは面 1。遠い有限の物体は、面 1 の手前に [`LEAD`] だけ
+    /// 光線を描く）
     pub first: Option<usize>,
+    /// 自動のとき、物体が近くても遠い物体と同じに描く（重ね描きで、描き始める所をそろえる）
+    pub far: bool,
     /// 描き終える面（None で像面）
     pub last: Option<usize>,
     /// 光路に沿って展開する（鏡・BS の反射で折れた後の区間を、折れる前の光軸の延長に並べ直す）。
@@ -140,6 +143,7 @@ impl Default for Options {
             fan: Fan::Y,
             rays: 7,
             first: None,
+            far: false,
             last: None,
             unfold: false,
             sensor: None,
@@ -599,16 +603,24 @@ fn surface_semi(d: &Surface) -> f64 {
     s
 }
 
-/// 描き始める面の既定: 有限の物体が近ければ（物体までが面 1〜像面の長さの 10 倍以内）物体面 0、ほかは面 1
-pub fn auto_first(s: &System) -> usize {
-    let img = s.image();
-    let track: f64 = s.surfaces[1..img]
+/// 遠い有限の物体から来る光線を面 1 の手前に描く長さ（面 1〜像面の長さとの比）。全部を描くと図が縮んでレンズが見えず、
+/// 描かないと光線が広がって来ることが分からない
+const LEAD: f64 = 0.5;
+
+/// 面 1〜像面の長さ（1 mm 以上）
+fn track(s: &System) -> f64 {
+    s.surfaces[1..s.image()]
         .iter()
         .filter(|d| !d.ignore)
         .map(|d| d.t.abs())
         .sum::<f64>()
-        .max(1.0);
-    if !s.infinite() && s.surfaces[0].t.abs() <= 10.0 * track {
+        .max(1.0)
+}
+
+/// 描き始める面の既定: 有限の物体が近ければ（物体までが面 1〜像面の長さの 10 倍以内）物体面 0、ほかは面 1。
+/// 虚物体（面 1 の先の点へ集まる光）は近くても面 1（物体面から描くと、光線が物点から面 1 へ戻る線になる）
+pub fn auto_first(s: &System) -> usize {
+    if !s.infinite() && (0.0..=10.0 * track(s)).contains(&s.surfaces[0].t) {
         0
     } else {
         1
@@ -647,8 +659,11 @@ pub fn build(s: &System, opt: &Options) -> Result<Scene> {
     // 描き始める面
     let first = match opt.first {
         Some(f) => f.min(last),
+        None if opt.far => 1.min(last),
         None => auto_first(s),
     };
+    // 遠い有限の物体から来る光線を、面 1 の手前に描く長さ
+    let lead = (opt.first.is_none() && first == 1 && !s.infinite()).then(|| LEAD * track(s));
     if first == 0 && s.infinite() {
         return Err(Error::Invalid(
             "an object at infinity can't be drawn from the object surface (draw from surface 1)"
@@ -693,6 +708,8 @@ pub fn build(s: &System, opt: &Options) -> Result<Scene> {
             let mut pts = Vec::new();
             // 点ごとに、座標ブレーク（光線の通らない座標の置き換え）の点か
             let mut cbs = Vec::new();
+            // ここまでに座標ブレークしか通っていない（光線が入って来た向きのまま）
+            let mut straight = true;
             if first == 0 && t.p0[i].iter().all(|v| v.is_finite()) {
                 pts.push(t.p0[i]);
                 cbs.push(false);
@@ -723,8 +740,8 @@ pub fn build(s: &System, opt: &Options) -> Result<Scene> {
                 // 展開した図では座標ブレークの点を飛ばす（光線の延長の上の点で、戻って見える）
                 let cb = s.surfaces[*j].is_coord_break();
                 let p = free.get(j).copied().unwrap_or(Some(e.p));
-                if let Some(p) = p.filter(|_| *j >= first.max(1) && !(opt.unfold && cb)) {
-                    let p = maps[*j].0.point(p);
+                if let Some(hit) = p.filter(|_| *j >= first.max(1) && !(opt.unfold && cb)) {
+                    let p = maps[*j].0.point(hit);
                     // 鏡の手前の座標ブレークの点が、鏡に当たる点より先（光線の延長の上）なら除く（どの鏡でも。
                     // 鏡を突き抜けて戻る線は描かない）。軸外の鏡の切り出しの中心の座標ブレークは、切り出しの手前で
                     // 当たる光線では鏡の向こうになる
@@ -740,9 +757,21 @@ pub fn build(s: &System, opt: &Options) -> Result<Scene> {
                             cbs.pop();
                         }
                     }
+                    if let (true, Some(l)) = (pts.is_empty() && straight, lead) {
+                        // 入って来る向きに手前へ。物点が手前にあるときは、物点より先へは延ばさない（虚物体は面の向こう）
+                        let k = t.k0[i];
+                        let from = dot(sub(hit, t.p0[i]), k);
+                        let l = if from > 0.0 { l.min(from) } else { l };
+                        let a = sub(hit, scale(k, l / norm(k)));
+                        if a.iter().all(|v| v.is_finite()) {
+                            pts.push(maps[*j].0.point(a));
+                            cbs.push(false);
+                        }
+                    }
                     pts.push(p);
                     cbs.push(cb);
                 }
+                straight &= cb;
             }
             let kept = drop_virtual_points(&mut pts, &cbs);
             // 除いた点の分だけ詰める（切られる点そのものは座標ブレークでないので残る）

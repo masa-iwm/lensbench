@@ -515,9 +515,17 @@ fn dim_edit(ui: &mut Ui, resp: &egui::Response, combo: Win, view: &mut View, dim
                         .margin(egui::Margin::symmetric(4, 2)),
                 )
                 .accessible_name(tr("Dimension"));
+            // 字を変えたか（変えずに決めたら、見せている丸めた数を書かない）
+            let changed_id = te_id.with("changed");
+            if te.changed() {
+                ui.data_mut(|d| d.insert_temp(changed_id, true));
+            }
             if !*focused || te.gained_focus() {
                 // 全選択（打てば今の数字が置き換わる。表のセルと同じ）。打ち込みで始めたら後ろにカーソル
                 let typed = ui.data_mut(|d| d.remove_temp::<bool>(te_id.with("typed")));
+                if !*focused {
+                    ui.data_mut(|d| d.insert_temp(changed_id, typed == Some(true)));
+                }
                 lensbench_gui_kit::widgets::cell::start(ui, &te, text, typed != Some(true));
                 *focused = true;
             } else if te.lost_focus() {
@@ -540,8 +548,8 @@ fn dim_edit(ui: &mut Ui, resp: &egui::Response, combo: Win, view: &mut View, dim
                     if esc || enter {
                         resp.request_focus();
                     }
-                    // 見せている数のままなら、丸めた値を書かない
-                    let same = combo.gap(*g).is_some_and(|v| super::dim_start(v) == *text);
+                    let changed = ui.data_mut(|d| d.remove_temp::<bool>(changed_id));
+                    let same = changed != Some(true);
                     done = Some((*g, if esc || same { None } else { v }));
                 }
             }

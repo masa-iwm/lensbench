@@ -118,13 +118,14 @@ impl Core {
             self.begin_state_marks(shown);
         }
         // 横にも送る（BS の口の並びなど、細い区画に収まらない行がある）
-        egui::ScrollArea::both()
+        let area = egui::ScrollArea::both()
             .id_salt(("settings", std::mem::discriminant(&shown)))
-            .auto_shrink([false, false])
-            .show(ui, |ui| match shown {
-                Shown::System => {
-                    if self.d.loc.combo_path.is_some() && !self.d.doc.view().is_empty() {
-                        ui.label(
+            .auto_shrink([false, false]);
+        let margin = super::frame_ui::PANE_MARGIN.rightf();
+        lensbench_gui_kit::widgets::scroll_beside(ui, margin, area, |ui| match shown {
+            Shown::System => {
+                if self.d.loc.combo_path.is_some() && !self.d.doc.view().is_empty() {
+                    ui.label(
                             RichText::new(tr(
                                 "Select an element, a dimension or a surface to change its settings here",
                             ))
@@ -132,29 +133,29 @@ impl Core {
                             .color(theme::weak_text(ui.visuals())),
                         )
                         .on_hover_text(crate::combo::element::pick_hint(false));
-                    }
-                    if can_set {
-                        self.sysset_ui(ui);
-                    } else {
-                        self.system_empty_ui(ui);
-                    }
                 }
-                Shown::Element => self.element_settings_ui(ui),
-                Shown::Group => {
-                    let rows = self.d.doc.view();
-                    let id = self.d.p.sel.group().unwrap_or_default();
-                    if let Some(e) = crate::combo::group_settings(ui, self.d.doc.win(&rows), id) {
-                        self.apply_fig(crate::combo::FigAct::Bar(e));
-                    }
+                if can_set {
+                    self.sysset_ui(ui);
+                } else {
+                    self.system_empty_ui(ui);
                 }
-                Shown::Mech => self.mech_settings_ui(ui),
-                Shown::Surface(_) => self.surface_settings_ui(ui),
-                Shown::Beam => self.beam_settings_ui(ui),
-                Shown::Source => self.source_settings_ui(ui),
-                Shown::Finish => self.finish_settings_ui(ui),
-                Shown::Card => self.card_settings_ui(ui),
-                Shown::Run => self.run_set_ui(ui),
-            });
+            }
+            Shown::Element => self.element_settings_ui(ui),
+            Shown::Group => {
+                let rows = self.d.doc.view();
+                let id = self.d.p.sel.group().unwrap_or_default();
+                if let Some(e) = crate::combo::group_settings(ui, self.d.doc.win(&rows), id) {
+                    self.apply_fig(crate::combo::FigAct::Bar(e));
+                }
+            }
+            Shown::Mech => self.mech_settings_ui(ui),
+            Shown::Surface(_) => self.surface_settings_ui(ui),
+            Shown::Beam => self.beam_settings_ui(ui),
+            Shown::Source => self.source_settings_ui(ui),
+            Shown::Finish => self.finish_settings_ui(ui),
+            Shown::Card => self.card_settings_ui(ui),
+            Shown::Run => self.run_set_ui(ui),
+        });
         if let Some(it) = crate::state_table::mark::end() {
             self.vary_by_state(it);
         }

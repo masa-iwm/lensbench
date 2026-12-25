@@ -709,6 +709,8 @@ fn table(
                         row.col(|ui| cell_ui(ui, st, su, out, r, c, weak, accent, shift));
                     }
                     row.col(|ui| {
+                        // 列の幅に収める（ふつうの余白だと右が切れて、そこは押せない）
+                        ui.spacing_mut().button_padding.x = 2.0;
                         if sh.can_remove(r)
                             && ui.small_button("✖").on_hover_text(tr("Delete")).clicked()
                         {

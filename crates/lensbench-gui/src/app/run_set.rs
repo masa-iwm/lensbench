@@ -152,11 +152,12 @@ impl Core {
         let zoom_cands = self.zoom_cands();
         let p = &mut self.d.p;
         let mut eval = false;
-        egui::ScrollArea::vertical()
+        let area = egui::ScrollArea::vertical()
             .id_salt(("run_table", t, k))
-            .auto_shrink([false, false])
-            .show(ui, |ui| {
-                ui.add_enabled_ui(!running, |ui| match (t, k) {
+            .auto_shrink([false, false]);
+        let margin = super::frame_ui::PANE_MARGIN.rightf();
+        lensbench_gui_kit::widgets::scroll_beside(ui, margin, area, |ui| {
+            ui.add_enabled_ui(!running, |ui| match (t, k) {
                     (RunTable::Tolerances, _) => tp::tables(ui, &mut p.tol, &mut p.run_sheets.tol, &cands),
                     (RunTable::Variables, RunKind::Swap) => {
                         ui.horizontal(&mut head);
@@ -204,7 +205,7 @@ impl Core {
                         op::terms_ui(ui, "opt", (&mut o.terms, &sys), &mut o.new_term, st, Some(&vals), head);
                     }
                 });
-            });
+        });
         self.sync_var_names(k, false);
         if eval {
             self.msgs.push(Msg::Run(RunAct::Evaluate));

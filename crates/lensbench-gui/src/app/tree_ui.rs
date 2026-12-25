@@ -80,6 +80,9 @@ impl Core {
         let part = egui::DragAndDrop::payload::<crate::combo::DropPart>(ui.ctx());
         let mut drop = None;
         let mut on_row = false;
+        // 行の右端の「＋」がバーの下にならないよう、バーの分の幅を空ける
+        let bar = &mut ui.spacing_mut().scroll;
+        bar.floating_allocated_width = bar.bar_width;
         egui::ScrollArea::vertical()
             .id_salt("structure-tree-scroll")
             .auto_shrink([false, false])

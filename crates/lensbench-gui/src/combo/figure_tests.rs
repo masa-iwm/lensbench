@@ -862,4 +862,12 @@ fn dim_left_as_shown_keeps_every_digit() {
     f.frame(Vec::new());
     assert!(f.view.edit.is_none());
     assert_eq!(f.w.gap(0), Some(10.123456789));
+    // 見せている数と同じ字でも、打ったら書く
+    let num = f.dim_text(0);
+    f.click(num);
+    f.frame(Vec::new());
+    f.frame(vec![egui::Event::Text("10.1235".into())]);
+    f.key(Key::Enter, Modifiers::NONE);
+    f.frame(Vec::new());
+    assert_eq!(f.w.gap(0), Some(10.1235));
 }

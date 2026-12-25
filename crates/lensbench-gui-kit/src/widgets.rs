@@ -66,6 +66,31 @@ pub fn table(ui: &mut Ui) -> egui_extras::TableBuilder<'_> {
     egui_extras::TableBuilder::new(ui).cell_layout(egui::Layout::left_to_right(egui::Align::Center))
 }
 
+/// 縦に送る欄 area を、縦のスクロールバーが右の余白 margin の中に出るように描く。egui のバーは中身の上に重なるので、そのままだと
+/// 欄の右端のボタン（表の行の「✖」など）がバーの下になって押せない。中身の幅はバーが出ても出なくても同じ
+pub fn scroll_beside<R>(
+    ui: &mut Ui,
+    margin: f32,
+    area: egui::ScrollArea,
+    add: impl FnOnce(&mut Ui) -> R,
+) -> R {
+    let rect = ui.available_rect_before_wrap();
+    let s = ui.spacing().scroll;
+    let (width, inside) = (rect.width(), s.floating_allocated_width);
+    let mut wide = rect;
+    wide.max.x += margin;
+    let mut side = ui.new_child(egui::UiBuilder::new().max_rect(wide));
+    side.spacing_mut().scroll.floating_allocated_width = s.bar_width;
+    let r = area.show(&mut side, |ui| {
+        // 中の横に送る表などは、これまでどおり
+        ui.spacing_mut().scroll.floating_allocated_width = inside;
+        ui.set_max_width(width.min(ui.available_width()));
+        add(ui)
+    });
+    ui.allocate_rect(side.min_rect().intersect(rect), egui::Sense::hover());
+    r.inner
+}
+
 /// 横に流す表の下の余白（横のスクロールバーが最後の行に重ならない）。ScrollArea::horizontal の中、表の後に置く
 pub fn scroll_gap(ui: &mut egui::Ui) {
     let s = ui.spacing().scroll;

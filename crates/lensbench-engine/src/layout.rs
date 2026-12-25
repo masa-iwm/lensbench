@@ -135,6 +135,7 @@ impl RaySel {
             fan,
             rays: self.rays.unwrap_or(n0).clamp(RAYS.0, RAYS.1),
             first: self.first,
+            far: false,
             last: self.last,
             unfold: self.unfold,
             sensor: None,

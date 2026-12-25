@@ -79,10 +79,13 @@ impl Core {
         );
         let right = right.with_min_x(right.left() + 8.0);
         ui.scope_builder(egui::UiBuilder::new().max_rect(right), |ui| {
-            egui::ScrollArea::both()
+            let area = egui::ScrollArea::both()
                 .id_salt(("definitions", format!("{was:?}")))
-                .auto_shrink([false, false])
-                .show(ui, |ui| op = op.take().or(detail(ui, p, &was, sel, tables)));
+                .auto_shrink([false, false]);
+            let margin = super::frame_ui::PANE_MARGIN.rightf();
+            lensbench_gui_kit::widgets::scroll_beside(ui, margin, area, |ui| {
+                op = op.take().or(detail(ui, p, &was, sel, tables));
+            });
         });
         // 「システムの表」の一覧は開くたびに読み直す
         tables.open = *sel == DefSel::System;

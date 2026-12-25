@@ -113,3 +113,24 @@ fn flow_system_sections() {
     d.press("Go to Fields");
     d.expect("Field type", "the section did not open");
 }
+
+/// 欄が縦に収まらず縦のスクロールバーが出ていても、表の行の右端の「✖」は右の端まで押せる（バーが上に重ならない）
+#[test]
+fn flow_delete_button_is_clear_of_the_scroll_bar() {
+    let mut d = Drive::quiet("delete at the edge", open(P5));
+    // システムの設定が縦に収まらない大きさ
+    d.h.set_size(egui::vec2(1280.0, 820.0));
+    d.settle();
+    let count = |d: &mut Drive| {
+        let v = serde_json::to_value(d.h.state_mut().c.d.doc.truth()).unwrap();
+        let n = |v: &Value| v.as_array().map_or(0, Vec::len);
+        n(&v["wavelengths"]) + n(&v["fields"]["points"])
+    };
+    let n = count(&mut d);
+    assert!(n > 2, "{n}");
+    let r = d.target("the first ✖", named("✖", None), |v| {
+        (0..v.len()).min_by(|&a, &b| v[a].top().total_cmp(&v[b].top()))
+    });
+    d.click_at(egui::pos2(r.right() - 1.0, r.center().y));
+    assert_eq!(count(&mut d), n - 1, "{r:?}");
+}

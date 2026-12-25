@@ -81,6 +81,101 @@ fn triplet_scene() {
     assert_eq!(sc.rays.len(), s.wavelengths.len() * 7);
 }
 
+/// 遠い有限の物体（面 1〜像面の長さの 10 倍より先）でも、面 1 の手前の光線を図に収まる長さだけ描く。物体が遠くなった
+/// とたんに光線が面 1 から始まって、物体が無限遠のように見えない。始めの面を面 1 と決めたら、これまでどおり面 1 から
+#[test]
+fn rays_from_a_far_finite_object_reach_surface_1() {
+    let at = |k: f64| {
+        let mut s = zmx("A0");
+        let n = s.image();
+        let track: f64 = s.surfaces[1..n].iter().map(|d| d.t.abs()).sum();
+        s.edit_raw(|p| {
+            p.surfaces[0].t = k * track;
+            Ok(())
+        })
+        .unwrap();
+        (s, track)
+    };
+    let z = |s: &System, p: V3| {
+        let f = s.frames().surf[1..].iter().find_map(|f| *f).unwrap();
+        dot(sub(p, f.o), col(&f.r, 2))
+    };
+    let (s, track) = at(9.0);
+    let near = scene::build(&s, &Options::default()).unwrap();
+    assert!(near.plates.iter().any(|p| p.name == "OBJ"));
+    assert!((z(&s, near.rays[0].points[0]) + 9.0 * track).abs() < 1e-6);
+    // 近くても、重ね描きで遠い物体と始めの所をそろえるときは同じ描き方
+    let near = Options {
+        far: true,
+        ..Default::default()
+    };
+    for (k, opt) in [(11.0, Options::default()), (9.0, near)] {
+        let (s, track) = at(k);
+        let sc = scene::build(&s, &opt).unwrap();
+        assert!(sc.plates.iter().all(|p| p.name != "OBJ"));
+        let o = s.frames().surf[0].unwrap().o;
+        for r in &sc.rays {
+            let (a, b) = (r.points[0], r.points[1]);
+            assert!((norm(sub(b, a)) - 0.5 * track).abs() < 1e-9);
+            assert!(z(&s, b) > -1e-9 && z(&s, a) < 0.0);
+            // 物点の方から来る
+            assert!(dot(sub(b, a), sub(b, o)) > 0.0);
+        }
+        let from1 = Options {
+            first: Some(1),
+            ..Default::default()
+        };
+        let one = scene::build(&s, &from1).unwrap();
+        for (r, q) in one.rays.iter().zip(&sc.rays) {
+            assert_eq!(r.points, q.points[1..]);
+        }
+    }
+    // 虚物体（面 1 の先の点へ集まる光）でも、足す点は面 1 の手前。面 1 が無視する面・座標ブレークでも、入って来る向きに足す
+    let lead = |s: &System, opt: &Options, track: f64, sign: f64| {
+        let sc = scene::build(s, opt).unwrap();
+        let o = s.frames().surf[0].unwrap().o;
+        assert!(!sc.rays.is_empty());
+        for r in &sc.rays {
+            let (a, b) = (r.points[0], r.points[1]);
+            assert!((norm(sub(b, a)) - 0.5 * track).abs() < 1e-9);
+            assert!(sub(b, a)[2] > 0.0 && z(s, a) < 0.0);
+            assert!(sign * dot(sub(b, a), sub(b, o)) > 0.0);
+        }
+    };
+    for k in [-11.0, -3.0] {
+        let (s, track) = at(k);
+        lead(&s, &Options::default(), track, -1.0);
+    }
+    for cb in [false, true] {
+        for unfold in [false, true] {
+            let (mut s, track) = at(11.0);
+            s.edit_raw(|p| {
+                let mut d = p.surfaces[p.surfaces.len() - 1].clone();
+                (d.t, d.ignore) = (0.0, !cb);
+                if cb {
+                    d.form = lensbench_core::surface::Form::of(
+                        lensbench_core::surface::SurfType::CoordBrk,
+                    );
+                }
+                p.surfaces.insert(1, d);
+                Ok(())
+            })
+            .unwrap();
+            let opt = Options {
+                unfold,
+                ..Default::default()
+            };
+            lead(&s, &opt, track, 1.0);
+        }
+    }
+    // 無限遠の物体は面 1 から
+    let (s, _) = at(f64::INFINITY);
+    assert!(s.infinite());
+    let sc = scene::build(&s, &Options::default()).unwrap();
+    assert!(!sc.rays.is_empty());
+    assert!(sc.rays.iter().all(|r| z(&s, r.points[0]) > -1e-9));
+}
+
 /// 検出器のセンサの外形: 像面の頂点の接平面の長方形（局所の x・y の大きさ）。像面まで描かなければ無い
 #[test]
 fn sensor_outline_on_the_image_plane() {

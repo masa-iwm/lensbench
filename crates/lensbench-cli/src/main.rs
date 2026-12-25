@@ -496,7 +496,7 @@ struct LayoutArgs {
     /// Number of rays (rays per direction for a fan or cross, the side for grid, the rays around for ring, plus the chief ray: n+1). If omitted, 7 for y, 12 for ring
     #[arg(long)]
     rays: Option<usize>,
-    /// First surface to draw (if omitted, the object surface when a finite object is near, otherwise surface 1)
+    /// First surface to draw (if omitted, the object surface when a finite object is near, otherwise surface 1; for a far finite object the last part of the rays before surface 1 is drawn too)
     #[arg(long)]
     first: Option<usize>,
     /// Last surface to draw (the image surface if omitted)
@@ -870,10 +870,8 @@ fn execute(cmd: Cmd) -> Result<(bool, Value), AppError> {
                 let k = usize::from(!f.is_2d());
                 if scenes[k].is_none() {
                     let mut parts = Vec::new();
-                    // 重ね描きでは描き始める面をそろえる（物体面から描けない構成があれば全部面 1 から）
-                    let first0 = (l.first.is_none()
-                        && systems.iter().any(|x| scene::auto_first(&x.1) != 0))
-                    .then_some(1);
+                    // 重ね描きでは描き始める所をそろえる（物体面から描けない構成があれば全部面 1 の手前から）
+                    let far = systems.iter().any(|x| scene::auto_first(&x.1) != 0);
                     for (name, sy) in &systems {
                         let view = match (f.is_2d(), plane) {
                             (false, _) => View::D3,
@@ -881,7 +879,7 @@ fn execute(cmd: Cmd) -> Result<(bool, Value), AppError> {
                             (true, d2::Plane::YZ) => View::YZ,
                         };
                         let mut so = rsel.options(sy, view).map_err(e)?;
-                        so.first = so.first.or(first0);
+                        so.far = far;
                         so.sensor = sensor.clone();
                         let sc = scene::build(sy, &so).map_err(|x| {
                             if name.is_empty() {
