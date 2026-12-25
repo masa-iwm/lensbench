@@ -81,6 +81,7 @@ impl Core {
                 self.d.p.ld.rows_refused();
                 return self.fail(e);
             }
+            return self.row_edit(|c| c.do_ld(a));
         }
         self.do_ld(a);
     }

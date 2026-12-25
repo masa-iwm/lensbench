@@ -150,8 +150,12 @@ impl Core {
             // 開けなかったファイルは最近のファイルから外す。ガラスが無いなら案内を出す。ほかの理由で
             // 読めなければ開く前の文書に戻す
             Tag::Load => {
+                let combo = matches!(self.d.sys.loading, sys_copy::Loading::Combo(..));
                 self.d.sys.loading = Default::default();
                 self.d.combo_hist.land(false);
+                if combo && self.rows_failed(&text) {
+                    return;
+                }
                 if missing_glass_of(e, e.code.as_deref()).is_none() {
                     self.revert_open();
                 }
@@ -497,6 +501,9 @@ impl Core {
                     }
                 }
                 self.d.sys.loaded = std::mem::take(&mut self.d.sys.loading);
+                let loaded = std::mem::take(&mut self.d.sys.loaded);
+                self.rows_built(&loaded);
+                self.d.sys.loaded = loaded;
                 self.on_loaded(v);
             }
             Tag::Set => {

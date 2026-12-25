@@ -1,6 +1,6 @@
 //! 右の設定の、要素と群の欄: どの欄を出すかと、値の読み書き。値の持ち主は文書の下書き [`ElemDoc`]（[`draft`]）。
 //!
-//! - 節「置き方」: [`place_rows`]（中身のロックで止まる）・[`mount_rows`]（「位置も」のロックで止まる）・[`medium_row`]
+//! - 節「置き方」: [`place_rows`]・[`mount_rows`]・[`medium_row`]（どれも「位置も」のロックだけが止める）
 //! - 節「状態ごとの値」: [`state_rows`]
 //! - 節「群」: [`ROLES`]・[`group_shift`]
 //! - 節「面」: [`kind_rows`]（要素の種類ごと）・面の並び [`surf_rows`]・そのまま持つブロック [`read_raw`]
@@ -35,9 +35,9 @@ pub use surfaces::{insert_row, surf_rows, write_rows, SURF_KINDS};
 /// ロックで止める所
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Part {
-    /// 中身（面・ガラス・反転など）
+    /// 中身（面・ガラスなど）
     Inside,
-    /// 位置と後の空気（「位置も」のロックだけが止める）
+    /// 位置・向き（反転・大域の座標・偏心・傾き）と後の空気（「位置も」のロックだけが止める）
     Place,
     /// ロックに関わらない（ON/OFF・群）
     Free,
@@ -77,7 +77,7 @@ pub fn drop_table_edits(p: &mut Block) {
 
 // ---- 置き方 ----
 
-/// 置き方の節の、中身のロックで止まる欄: 反転・鏡の傾き
+/// 置き方の節の頭の欄: 反転・BS の反射の向き・鏡の傾き
 pub fn place_rows(e: &ElemDoc) -> Vec<Row<ElemDoc>> {
     let mut v = Vec::new();
     if e.kind() != ElemKind::Raw && e.pick.can_reverse() {
@@ -86,6 +86,9 @@ pub fn place_rows(e: &ElemDoc) -> Vec<Row<ElemDoc>> {
             |e: &ElemDoc, _| e.pick.reversed(),
             |e, _, on| e.pick.set_reversed(on),
         ));
+    }
+    if e.kind() == ElemKind::Splitter {
+        v.push(splitter::flip());
     }
     if e.kind() == ElemKind::Mirror {
         v.extend([2, 3].map(offset));

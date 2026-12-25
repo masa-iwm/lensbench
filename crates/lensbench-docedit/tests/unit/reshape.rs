@@ -15,7 +15,13 @@ fn rows(p: &Project) -> Vec<(f64, f64, String)> {
     system(p, &root(), &glass())
         .surfaces
         .iter()
-        .map(|s| ((s.c * 1e9).round() / 1e9, s.t, s.mat.name()))
+        .map(|s| {
+            let mat = match s.is_mirror() {
+                true => "MIRROR".to_string(),
+                false => s.mat.name(),
+            };
+            ((s.c * 1e9).round() / 1e9, s.t, mat)
+        })
         .collect()
 }
 
@@ -65,6 +71,64 @@ fn plane_then_glass_then_air() {
     assert_eq!(picks(&q)[0].surf_count(), 2);
     assert!(rows(&q).iter().all(|x| x.2.is_empty()));
     assert_eq!(z(&rows(&q)), z(&before));
+}
+
+/// 面の並びの面に MIRROR を入れると、その面だけが鏡になり、前後の面は面の並びのまま（後の間隔は光の進む向きなので、系の
+/// 上では符号が変わる）。空気にすると元の並びの系に戻る
+#[test]
+fn plane_then_mirror_then_air() {
+    let p = doc_of(
+        &[(
+            "S1",
+            &surfaces(&[(30.0, 4.0), (-50.0, 6.0), (0.0, 0.0)]),
+            "",
+            20.0,
+        )],
+        json!([]),
+    );
+    let before = rows(&p);
+    let q = reshape(&p, "S1", 1, "mirror");
+    assert_eq!(
+        kinds(&q),
+        [ElemKind::Surfaces, ElemKind::Mirror, ElemKind::Surfaces]
+    );
+    let after = rows(&q);
+    assert_eq!(after.len(), before.len());
+    assert_eq!(after[3].2, "MIRROR");
+    assert_eq!(after[3].0, before[3].0);
+    assert_eq!(
+        after.iter().map(|x| x.1).collect::<Vec<_>>()[2..],
+        [4.0, -6.0, -20.0, 0.0]
+    );
+    let back = reshape(&q, &elems(&q)[1].id, 0, "");
+    assert_eq!(kinds(&back), [ElemKind::Surfaces; 3]);
+    assert_eq!(rows(&back), before);
+
+    // 最後の 1 面だけの並び
+    let p = doc_of(&[("S1", &surfaces(&[(0.0, 0.0)]), "", 0.0)], json!([]));
+    let q = reshape(&p, "S1", 0, "MIRROR");
+    assert_eq!(kinds(&q), [ElemKind::Mirror]);
+    assert_eq!(rows(&reshape(&q, "S1", 0, "")), rows(&p));
+
+    // 絞りの面・ソルブの付いた面: ミラーにして空気に戻すと、絞りもソルブも残る
+    let mut v = serde_json::to_value(&p).unwrap();
+    let blocks = v["blocks"].as_array_mut().unwrap();
+    blocks.retain(|b| b["type"] != "stop");
+    let s1 = blocks.iter_mut().find(|b| b["id"] == "S1").unwrap();
+    s1["stop"] = json!(0);
+    s1["surface_ops"] = json!([{"op": "add_solve", "surface": 0, "kind": "marginal_height",
+        "value": 0.0, "param": 0.0}]);
+    let p: Project = serde_json::from_value(v).unwrap();
+    let q = reshape(&p, "S1", 0, "MIRROR");
+    assert_eq!(kinds(&q), [ElemKind::Mirror]);
+    assert_eq!(reshape(&q, "S1", 0, "").blocks, p.blocks);
+
+    // 折り曲げた鏡は空気にしない
+    let fold = doc_of(
+        &[("M1", &Block::new(ElemKind::Mirror), "", 20.0)],
+        json!([]),
+    );
+    assert!(reshape_doc(&fold, "M1", 0, "", false).unwrap().is_err());
 }
 
 /// 要素の間の平面を外すと、間隔は前の要素の後の空気に足され、像面の位置は変わらない

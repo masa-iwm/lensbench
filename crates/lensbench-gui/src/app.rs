@@ -996,6 +996,9 @@ impl Core {
             return;
         }
         if self.build_blocked() {
+            if let Some(why) = self.settings_problem() {
+                self.rows_blocked(&why);
+            }
             return;
         }
         self.d.combo_edit = Some(web_time::Instant::now());

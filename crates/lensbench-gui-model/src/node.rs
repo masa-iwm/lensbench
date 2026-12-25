@@ -114,10 +114,9 @@ pub fn acts(p: &Project, rows: &DocView, state: Option<&str>, n: &Node) -> Vec<N
             let Some(at) = rows.rows.iter().position(|r| r.id == *id) else {
                 return Vec::new();
             };
-            let locked = rows.locked(at);
             element_acts(Some(ElementCan {
-                locked,
-                reverse: !locked && can_reverse(p, state, id),
+                locked: rows.locked(at),
+                reverse: !rows.fixed(at) && can_reverse(p, state, id),
                 earlier: rows.can_swap(at, -1),
                 later: rows.can_swap(at, 1),
                 swap: rows.lens_like(at),

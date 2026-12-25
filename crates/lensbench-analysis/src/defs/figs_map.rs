@@ -237,6 +237,15 @@ fn bar_offset(k: usize, n: usize) -> f64 {
     (k as f64 - (n as f64 - 1.0) / 2.0) * w
 }
 
+/// Zernike の種類の名前（同じ番号の項でも種類で値が違うので、題と軸に出す）
+pub(super) fn zernike_kind(k: super::ZKind) -> &'static str {
+    match k {
+        super::ZKind::Standard => "Standard",
+        super::ZKind::Fringe => "Fringe",
+        super::ZKind::Annular => "Annular",
+    }
+}
+
 /// Zernike 係数: 項の番号ごとに視野の棒を並べる
 pub(super) fn zernike(o: &ZernikeOut, fx: &FigureCx) -> Option<Figure> {
     let nf = o.zernike.len();
@@ -244,14 +253,13 @@ pub(super) fn zernike(o: &ZernikeOut, fx: &FigureCx) -> Option<Figure> {
         return None;
     }
     let width = 0.8 / nf as f64 * 0.95;
-    let kind = match o.kind {
-        super::ZKind::Standard => "Standard",
-        super::ZKind::Fringe => "Fringe",
-        super::ZKind::Annular => "Annular",
-    };
+    let kind = zernike_kind(o.kind);
     let mut p = Panel::new(
         Axis::new(Text::new("Term number")),
-        Axis::new(with_unit(Text::new("Coefficient"), &o.unit)),
+        Axis::new(with_unit(
+            Text::with("Zernike {} coefficient", &[&kind]),
+            &o.unit,
+        )),
     );
     p.bars = o
         .zernike

@@ -191,7 +191,7 @@ No paraxial focus (the system is afocal)	近軸の焦点がありません（ア
 Mirror	ミラー
 Gap	間隔
 Lock	ロック
-A locked element keeps its contents (surfaces, glass, flip); position and the gap after can still change (toggle with Ctrl+L)	ロックした要素は中身（面・ガラス・反転など）を変えられません。位置・後ろの間隔は変えられます（Ctrl+L でも切り替え）
+A locked element keeps its contents (surfaces, glass); its position, direction (reverse) and the gap after can still change (toggle with Ctrl+L)	ロックした要素は中身（面・ガラス）を変えられません。位置・向き（反転）・後ろの間隔は変えられます（Ctrl+L でも切り替え）
 Click to copy the version	クリックでバージョンをコピー
 Mirror: R = {} mm, f = {} mm, diameter {} mm	ミラー: R = {} mm、f = {} mm、径 {} mm
 New	新規
@@ -581,7 +581,7 @@ Relative illumination to the axis (relative, like RELI) or effective F-number (f
 RMS spot radius (field, wavelength; empty wavelength = polychromatic)	RMS スポット半径（視野・波長、空の波長は多色）
 RMS wavefront	RMS 波面
 RMS wavefront error [waves]	RMS 波面収差 [波]
-Zernike coefficient [waves] − target	Zernike 係数 [波] − 目標
+Zernike coefficient [waves] − target (kind is fringe if omitted; the same term number differs between fringe and standard)	Zernike 係数 [波] − 目標（kind を省くと fringe。同じ項の番号でも fringe と standard で値が違う）
 Value of {}: {}	{} の値 {}
 Value of {} is not a number: {}	{} の値 {} が数ではありません
 No further decrease (local minimum)	これ以上減りません（局所解）
@@ -1085,7 +1085,7 @@ Restore	元のサイズに戻す
 Use the OS title bar	OS のタイトルバーを使う
 When off, the top bar acts as the title bar (drag to move, double-click to maximize, drag edges to resize)	オフにすると上の帯をタイトルバーにする（ドラッグで移動、ダブルクリックで最大化、縁のドラッグで大きさを変更）
 Position too	位置も
-Also lock the position (drag, keys, decenter, tilt) and the gap after	位置（図のドラッグ・キー・偏心・チルト）と後ろの間隔も変えられないようにする
+Also lock the position and direction (drag, keys, reverse, global coordinates, decenter, tilt) and the gap after	位置と向き（ドラッグ・キー・反転・グローバル座標・偏心・チルト）と後ろの間隔もロック
 The gap after an element locked with its position cannot change	位置もロックした要素の後の間隔は変えられません
 Fit	全体
 Fit all (also Home, 0 or F, or double-click an empty spot)	全体を表示（Home・0・F・何も無い所のダブルクリックでも）
@@ -2146,7 +2146,6 @@ Prescription data	プリスクリプション
 Prescription data: system data, surface table, edge thicknesses, indices, global coordinates, element masses, F-numbers and cardinal points	プリスクリプション: システムのデータ、面の表、縁の厚み、屈折率、グローバル座標、要素の質量、F 値とカーディナルポイント
 Surface data	面のデータ
 Surface data: thickness, edge thickness, index, and surface and element powers of one surface	面のデータ: 1 つの面の厚み・縁の厚み・屈折率と、面・要素のパワー
-Coefficient [{}]	係数 [{}]
 Terms shown	表示する項
 Obscuration ratio	遮蔽比
 Add a panel	パネルを追加
@@ -3284,3 +3283,9 @@ Read noise [e- rms]	読み出し雑音 [e- rms]
 AD bits (0 or empty: not quantized)	AD のビット数（0 か空なら量子化しない）
 Exposure time [s]	露光時間 [s]
 Exposure target [e-]: electrons of the brightest pixel per exposure	露光の目標 [e-]: 1 回の露光で最も明るい画素の電子数
+Only a surface in air can be turned into a mirror with MIRROR. To add a mirror, use Add > Mirror	材料の MIRROR でミラーにできるのは空気中の面だけです。ミラーを足すときは「追加 > ミラー」
+Only a standard surface can be turned into a mirror	ミラーにできるのは標準面だけです
+Only a mirror on the axis without fold, return or catalog item can be turned into air. Remove the mirror instead	空気に戻せるのは、折り曲げ・往復・軸外でなくカタログの品でもないミラーだけです。ミラーを削除してください
+The system can't be built, so the table can't be edited. Undo the last change (Ctrl+Z) or correct it in the properties: {}	システムを組めないため、表を変えられません。直前の変更を元に戻す（Ctrl+Z）か、プロパティで直してください: {}
+The change was taken back: {}	変更を取り消しました: {}
+The changes in the table since the last update were taken back: {}	最後に更新した後の表の変更をまとめて取り消しました: {}

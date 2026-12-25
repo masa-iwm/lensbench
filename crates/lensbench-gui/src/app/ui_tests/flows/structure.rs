@@ -131,6 +131,39 @@ fn flow_structure_keyboard_menu() {
     assert_eq!(d.elem(), Some(id.as_str()));
 }
 
+/// 中身だけのロック（カタログの玉の既定）では、R と「グローバル座標に置く」が効き、面の欄は止まる。「位置も」ロックすると
+/// どちらも止まる
+#[test]
+fn flow_structure_locked_element_turns() {
+    let mut d = Drive::quiet("locked reverse", open(P5));
+    let id = d.ids()[0].clone();
+    d.press_row(&id);
+    let lock = |d: &mut Drive, place: bool| {
+        let mut v = d.app().c.d.doc.gui_view().clone();
+        v.set_lock(&id, true, place);
+        d.h.state_mut().c.apply_doc_view(&[], v).unwrap();
+        d.settle();
+    };
+    let reversed = |d: &Drive| d.app().c.d.doc.view().reversed(0);
+    let was = reversed(&d);
+    lock(&mut d, false);
+    d.key(egui::Key::R);
+    assert_ne!(reversed(&d), was);
+    d.press("Place in global coordinates");
+    d.settle();
+    assert!(d.block_of(&id)["at"].is_object(), "{}", d.block_of(&id));
+    d.press("Place in global coordinates");
+    d.settle();
+    let kept = d.block_of(&id);
+    assert!(kept["at"].is_null(), "{kept}");
+    lock(&mut d, true);
+    d.press_row(&id);
+    d.key(egui::Key::R);
+    d.press("Place in global coordinates");
+    d.settle();
+    assert_eq!(d.block_of(&id), kept);
+}
+
 /// 群を選ぶ → 右は群の欄、図は群の要素を目立たせる。機構部品を選ぶと要素の選択は外れる
 #[test]
 fn flow_structure_groups_and_parts() {

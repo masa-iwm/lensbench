@@ -17,7 +17,7 @@ pub fn type_hint(ty: &str) -> &'static str {
         "ray" => tr("Position / direction cosine of one real ray in the surface's local coordinates − target (like REAX–REAC; TRAX, OPTH, RAGX, RAID etc. by q)"),
         "centroid" => tr("x or y of the beam centroid on the image − target (same rays as the spot term; e.g. a compensator that centres the returned spot with a mirror tilt)"),
         "opd" => tr("OPD of one ray [waves] − target (like OPDC)"),
-        "zernike" => tr("Zernike coefficient [waves] − target"),
+        "zernike" => tr("Zernike coefficient [waves] − target (kind is fringe if omitted; the same term number differs between fringe and standard)"),
         "coupling" => tr("Fiber coupling efficiency − target (default target 1, finite object)"),
         "thickness" => tr("Center thickness of surface surf (the sum up to surface to) − target (like CTVA and TTHI; min or max for CTGT and CTLT). edge: edge thickness (ETVA). each: compare each surface with min or max (MNCT, MNCA, MNEG etc.)"),
         "calc" => tr("op of args (numbers or terms with a single value, e.g. {\"type\": \"paraxial\", \"q\": \"efl\", \"target\": 0}, 5) − target (like SUMM, DIFF, PROD, DIVI, ABSO, SQRT and RECI)"),
@@ -45,7 +45,9 @@ pub fn type_hint(ty: &str) -> &'static str {
 /// 種類ごとの、足したときの値
 pub(super) fn defaults(ty: &str) -> Vec<(&'static str, &'static str)> {
     match ty {
-        "spot" | "wavefront" | "opd" | "zernike" => vec![("field", "1")],
+        "spot" | "wavefront" | "opd" => vec![("field", "1")],
+        // 種類で同じ番号の項の値が違うので、省いたときの値を書いておく
+        "zernike" => vec![("field", "1"), ("kind", "fringe")],
         "mtf" => vec![("field", "1"), ("freq", "30")],
         "energy" => vec![("field", "1"), ("size_at", "0.8"), ("target", "")],
         "strehl" => vec![("field", "1"), ("target", "1")],

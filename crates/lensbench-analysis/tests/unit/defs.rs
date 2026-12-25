@@ -1393,3 +1393,22 @@ fn psf_default_runs_on_a_small_budget() {
         );
     }
 }
+
+/// Zernike の図は、題と縦軸に種類（Standard・Fringe）を出す
+#[test]
+fn zernike_figures_name_the_kind() {
+    use lensbench_analysis::figure::FigureCx;
+    let s = a0();
+    let cx = lensbench_analysis::Cx::new(&s);
+    for (kind, name) in [("standard", "Standard"), ("fringe", "Fringe")] {
+        for a in ["zernike", "zernike-field"] {
+            let def = Analyses::builtin().get(a).unwrap();
+            let p = json!({ "kind": kind, "terms": 11, "n": 16 });
+            let t = def.run_typed(&cx, &p).unwrap();
+            let f = def.figure(&t, &FigureCx::of(&s)).unwrap();
+            let y = f.views[0].panels[0].y.label.english();
+            assert_eq!(y, format!("Zernike {name} coefficient [waves]"));
+            assert!(f.title.english().contains(name), "{a}");
+        }
+    }
+}

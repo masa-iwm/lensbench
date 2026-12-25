@@ -423,8 +423,14 @@ pub enum FaceWrite {
     Reshape { k: usize, rel: usize, glass: String },
 }
 
-/// ガラスの変更が要素の分け直しになるか（kind は要素 k の種類）: 面の並びにガラスを入れる、または自作の玉の最後で
-/// ない面の後を空気にする
+/// 材料の名前が鏡（`MIRROR`）か
+pub fn is_mirror_name(v: &Value) -> bool {
+    v.as_str()
+        .is_some_and(|g| g.trim().eq_ignore_ascii_case("MIRROR"))
+}
+
+/// ガラスの変更が要素の分け直しになるか（kind は要素 k の種類）: 面の並びにガラスか鏡（`MIRROR`）を入れる、自作の玉の
+/// 最後でない面の後を空気にする、または鏡を空気の面に戻す
 pub fn material_reshapes(
     kind: Option<ElemKind>,
     m: &FaceMap,
@@ -437,8 +443,14 @@ pub fn material_reshapes(
     match kind {
         Some(ElemKind::Surfaces) => !air,
         Some(ElemKind::Lens) => air && !last,
+        // 折り曲げの座標ブレークの行は面ではない
+        Some(ElemKind::Mirror) => air && m.rows.get(j).is_some_and(|r| !r.cb),
         _ => false,
     }
+}
+
+fn only_air_to_mirror() -> String {
+    tr("Only a surface in air can be turned into a mirror with MIRROR. To add a mirror, use Add > Mirror").into()
 }
 
 impl FaceMap {
@@ -448,7 +460,7 @@ impl FaceMap {
     pub fn route(
         &self,
         j: usize,
-        fields: Map<String, Value>,
+        mut fields: Map<String, Value>,
         solved: &dyn Fn(usize, &str) -> Option<String>,
         kind: &dyn Fn(usize) -> Option<ElemKind>,
     ) -> Result<(Vec<FaceWrite>, FaceEdit), String> {
@@ -457,6 +469,9 @@ impl FaceMap {
         // 物体面・像面はプロジェクトの object・image と物体距離
         let last = m.rows.len().saturating_sub(1);
         if j == 0 || (j == last && last > 0) {
+            if fields.get("material").is_some_and(is_mirror_name) {
+                return Err(only_air_to_mirror());
+            }
             let row_t = m.rows.get(j).map_or(0.0, |r| r.t);
             let w = FaceWrite::End {
                 image: j != 0,
@@ -465,6 +480,11 @@ impl FaceMap {
                 fields,
             };
             return Ok((vec![w], out));
+        }
+        // 鏡の材料に MIRROR: もう鏡なので変えない
+        let own = m.pass_row(j).map_or(j, |p| p.own);
+        if m.elem_at(own).and_then(kind) == Some(ElemKind::Mirror) {
+            fields.retain(|k, v| k != "material" || !is_mirror_name(v));
         }
         let mut to: Vec<(usize, String, Value)> = Vec::new();
         // 行 j の後ろの間隔のうち、往路の行へ写さずに当てるもの
@@ -590,6 +610,10 @@ impl FaceMap {
                     rel: m.rel(a, j),
                     glass,
                 }
+            }
+            // 玉・平板・取り込みなどの面は鏡にできない（書くと無いガラスの名前になり、系を組めない）
+            (Some(_), "material", _) if is_mirror_name(&value) => {
+                return Err(only_air_to_mirror());
             }
             // 座標ブレークの行・面の値を持たない要素（プリズム・合流・2 回目の通り）
             (Some(k), _, _)

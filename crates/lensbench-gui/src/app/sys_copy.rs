@@ -3,6 +3,8 @@
 
 #[path = "paste_links.rs"]
 pub(super) mod paste_links;
+#[path = "row_edits.rs"]
+mod row_edits;
 
 use super::*;
 
@@ -41,6 +43,10 @@ pub(super) struct SysCopy {
     pub(super) asked_back: Option<u64>,
     /// 途中の、ソルブ・ピックアップつきの貼り付け（[`paste_links`]）
     pub(super) paste: Option<paste_links::Rest>,
+    /// 面の表からの変更で、まだ組めていないもの（[`row_edits`]）
+    pub(super) row_edits: Option<row_edits::RowEdits>,
+    /// 最後に頼んだ文書を組めなかった理由（組めたら消す）
+    pub(super) build_failed: Option<String>,
     /// 当てられなかった理由と、そのときの文書（その文書の系を組み終わってから出し直す）
     pub(super) paste_refused: Option<(lensbench_docedit::doc::Doc, String)>,
     /// 選んだ機構部品の札に出す mech-check の結果: 頼んだときの系の世代と、結果（None は待っている）
@@ -154,7 +160,18 @@ impl Core {
         if !self.s.auto_build && !self.d.loc.built_combo.same(&self.d.doc) {
             self.build_doc();
         }
-        Err(tr("The system is being rebuilt. Try again when it is done").into())
+        let blocked = self.settings_problem().is_some();
+        let waiting = self.busy_core()
+            || self.d.load_stale
+            || !blocked && !self.d.loc.built_combo.same(&self.d.doc);
+        match &self.d.sys.build_failed {
+            // 待っても行は新しくならない
+            Some(why) if !waiting => Err(trf(
+                "The system can't be built, so the table can't be edited. Undo the last change (Ctrl+Z) or correct it in the properties: {}",
+                &[why],
+            )),
+            _ => Err(tr("The system is being rebuilt. Try again when it is done").into()),
+        }
     }
 
     /// 面の操作 ops を serve の write_back に頼む（返事は [`Core::take_write_back`]）。serve の系が今の文書になってから

@@ -128,11 +128,11 @@ fn element_settings(
 fn lock_ui(ui: &mut Ui, d: &mut ElemDoc) {
     ui.horizontal_wrapped(|ui| {
         ui.checkbox(&mut d.locked, tr("Lock")).on_hover_text(tr(
-            "A locked element keeps its contents (surfaces, glass, flip); position and the gap after can still change (toggle with Ctrl+L)",
+            "A locked element keeps its contents (surfaces, glass); its position, direction (reverse) and the gap after can still change (toggle with Ctrl+L)",
         ));
         if d.locked {
             ui.checkbox(&mut d.lock_place, tr("Position too")).on_hover_text(tr(
-                "Also lock the position (drag, keys, decenter, tilt) and the gap after",
+                "Also lock the position and direction (drag, keys, reverse, global coordinates, decenter, tilt) and the gap after",
             ));
         }
     });
@@ -157,8 +157,7 @@ fn lock_ui(ui: &mut Ui, d: &mut ElemDoc) {
     }
 }
 
-/// 「置き方」: 反転・大域の座標・鏡の傾き（中身のロックで止める）と、取り付けのずれ・後ろの間隔とその媒質（「位置も」の
-/// ロックで止める）
+/// 「置き方」: 反転・大域の座標・傾き・取り付けのずれと、後ろの間隔とその媒質（どれも「位置も」のロックだけが止める）
 fn placement(ui: &mut Ui, d: &mut ElemDoc, cx: &ElemCx) {
     let id = d.id.clone();
     let rc = cx.rows(&id);
@@ -172,13 +171,11 @@ fn placement(ui: &mut Ui, d: &mut ElemDoc, cx: &ElemCx) {
             rows_ui::draw(ui, d, &r, &rc, place);
         }
     };
-    ui.add_enabled_ui(!Part::Inside.held(d), |ui| {
+    ui.add_enabled_ui(!Part::Place.held(d), |ui| {
         offsets(ui, d, ef::place_rows(d));
         if ef::can_place(d) {
             join::at_fields(ui, d, &rc);
         }
-    });
-    ui.add_enabled_ui(!Part::Place.held(d), |ui| {
         offsets(ui, d, ef::mount_rows(d));
         if d.air_gap {
             let label = ef::air_name(cx.last);

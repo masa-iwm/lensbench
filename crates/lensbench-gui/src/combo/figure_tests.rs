@@ -341,11 +341,20 @@ fn figure_keys() {
     assert!((f.w.item("L2", "tilt")[0].as_f64().unwrap() - 1.0).abs() < 1e-9);
     f.key(Key::R, none);
     assert!(f.w.item("L2", "reversed") == json!(true));
-    // ロックした要素は裏返さない（動かすのはできる）
+    // 中身だけのロックなら裏返せて、「位置も」ロックすると裏返さない
     f.key(Key::L, Modifiers::COMMAND);
     assert!(f.w.v.is_locked("L2"));
     f.key(Key::R, none);
-    assert!(f.w.item("L2", "reversed") == json!(true));
+    assert!(f.w.item("L2", "reversed") != json!(true));
+    let place = |f: &mut Fig, on: bool| {
+        let mut v = f.w.v.clone();
+        v.set_lock("L2", true, on);
+        f.w = TestWin::with_view(f.w.p.clone(), v);
+    };
+    place(&mut f, true);
+    f.key(Key::R, none);
+    assert!(f.w.item("L2", "reversed") != json!(true));
+    place(&mut f, false);
     f.key(Key::L, Modifiers::COMMAND);
     f.key(Key::Escape, none);
     assert_eq!(f.view.sel, None);

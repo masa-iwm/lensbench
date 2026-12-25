@@ -59,18 +59,20 @@ pub(super) fn rows(p: &Block) -> Vec<Row<ElemDoc>> {
             "Port to take when the path has no letter for this BS (default: transmitted)",
         )),
     );
-    v.push(
-        Row::check(
-            tr("Flip reflection"),
-            |e: &ElemDoc, _| e.pick.bs().bs_flip,
-            |e, _, on| put(e, |b| b.bs_flip = on),
-        )
-        .hint(tr(
-            "Swap the split face so the reflection goes to the other side (F key)",
-        )),
-    );
     v.extend(faces(&b).into_iter().map(|r| r.fixed(!own)));
     v
+}
+
+/// 反射の向き（置き方の節に出す）
+pub(super) fn flip() -> Row<ElemDoc> {
+    Row::check(
+        tr("Flip reflection"),
+        |e: &ElemDoc, _| e.pick.bs().bs_flip,
+        |e, _, on| put(e, |b| b.bs_flip = on),
+    )
+    .hint(tr(
+        "Swap the split face so the reflection goes to the other side (F key)",
+    ))
 }
 
 /// カタログの品の中身を自作の値に写す行

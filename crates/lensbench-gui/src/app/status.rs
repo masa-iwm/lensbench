@@ -310,6 +310,20 @@ impl Core {
         }
     }
 
+    /// 今の文書を組めない設定の問題（絞りが無いなど）
+    fn settings_problem_now(&mut self) -> Option<String> {
+        let problems = self.d.doc.mc_doc().sys().settings_problems();
+        problems.into_iter().next()
+    }
+
+    /// 組んだ文書から変わっていて、設定の問題で組めない理由（変わっていなければ調べない）
+    pub(super) fn settings_problem(&mut self) -> Option<String> {
+        if self.d.loc.built_combo.same(&self.d.doc) {
+            return None;
+        }
+        self.settings_problem_now()
+    }
+
     /// 組合せを組み直さない（[`Core::auto_build`]）: 組んだ組合せのままか、系の設定の問題で組めない。組めないときは
     /// 前の系のままなことを下の行に出し（毎フレーム呼ぶので誤りの数は数えない）、組めるようになったら消す
     pub(super) fn build_blocked(&mut self) -> bool {
@@ -320,8 +334,7 @@ impl Core {
         if same && !shown {
             return true;
         }
-        let problems = self.d.doc.mc_doc().sys().settings_problems();
-        let Some(why) = problems.into_iter().next() else {
+        let Some(why) = self.settings_problem_now() else {
             if shown {
                 self.d.status = Status::default();
             }

@@ -3809,7 +3809,6 @@ Average	平均
 Beam radius	ビーム半径
 Beam radius [{}]	ビーム半径 [{}]
 Chromatic focal shift	色焦点シフト
-Coefficient [{}]	係数 [{}]
 Dashed lines: Airy radius ±{} {}	破線は Airy 半径 ±{} {}
 Diattenuation	二色性
 Diffraction limit	回折限界
@@ -3893,7 +3892,7 @@ Wavelength {}	波長 {}
 Wavelength {} sagittal	波長 {} サジタル
 Wavelength {} tangential	波長 {} タンジェンシャル
 Wavelengths [µm]	波長 [µm]
-Zernike coefficients vs. field	視野ごとの Zernike 係数
+Zernike {} coefficients vs. field	視野ごとの Zernike {} 係数
 sagittal	サジタル
 tangential	タンジェンシャル
 {} {} sagittal	{} {} サジタル
@@ -3989,6 +3988,7 @@ Term {}	項 {}
 Universal plot	ユニバーサルプロット
 Wavefront map	波面マップ
 Zernike {} coefficients	Zernike {} 係数
+Zernike {} coefficient	Zernike {} 係数
 log10 {}	log10 {}
 modulus	長さ
 waves	波

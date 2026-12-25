@@ -639,8 +639,8 @@ fn drop_marker(ui: &Ui, rect: Rect, view: &View, at: usize, accent: Color32) {
 /// 図のキー: 選ぶ・寸法と要素を動かす・ロック・反転・消す。編集は [`View::edits`] に積む（組合せは変えない）
 fn keys(ui: &mut Ui, w: Win, view: &mut View) {
     let n = w.len();
-    // 経路に沿った要素（ロックしていない）。ロックは中身だけを止め、動かすのはできる
-    let free = |k: usize| k < n && !w.rows.locked(k);
+    // 経路に沿った要素（「位置も」のロックが無い）。中身だけのロックなら動かす・向きを変えるのはできる
+    let free = |k: usize| k < n && !w.rows.fixed(k);
     let ev: Vec<(Key, Modifiers)> = ui.input(|i| {
         i.events
             .iter()
@@ -699,7 +699,7 @@ fn keys(ui: &mut Ui, w: Win, view: &mut View) {
                 if let Some(g) = view.dim {
                     // 寸法: 右・上で広げる
                     view.gap_by(w, g, gap_arrow(de::vv(dv), step));
-                } else if let Some(k) = view.sel.filter(|&k| k < n && !w.rows.fixed(k)) {
+                } else if let Some(k) = view.sel.filter(|&k| free(k)) {
                     // 要素: 光軸に近い向きの矢印（光軸が斜めでも ← → か ↑ ↓ のどちらか一方）で光軸に沿って
                     // 動かし、もう一方で偏心（Shift で傾き）
                     let u = de::vv(view.axis(k));
@@ -738,7 +738,7 @@ fn keys(ui: &mut Ui, w: Win, view: &mut View) {
             }
             Key::Delete => {
                 // 外すのは中身だけのロック（カタログの玉の既定）でもできる。「位置も」ロックした要素は外さない
-                if let Some(k) = view.sel.filter(|&k| k < n && !w.rows.fixed(k)) {
+                if let Some(k) = view.sel.filter(|&k| free(k)) {
                     view.push(FigEdit::Remove(k));
                     view.set_sel(None);
                     view.dim = None;

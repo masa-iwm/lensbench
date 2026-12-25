@@ -1,6 +1,6 @@
 //! レンズデータの表から自由に面を足す（11/16 masa 決定）: 要素の外の空気に面を足すと平面 1 枚の面の並びを置き、
-//! 面の並びの面にガラスを入れると自作の玉に分け、自作の玉の中のガラスを外すと面の並び・2 つの玉に分け直す。
-//! 系（光線の通り方）は変えず、要素の分け方だけを変える
+//! 面の並びの面にガラスを入れると自作の玉に、鏡（`MIRROR`）を入れると鏡に分け、鏡を空気にすると面の並びに戻し、自作の玉の中のガラスを外すと面の並び・2 つの玉に分け直す。
+//! 要素の分け方だけを変え、ほかの面の値は変えない
 
 use crate::elem::prelude::*;
 use std::ops::Range;
@@ -15,7 +15,7 @@ use serde_json::Value;
 /// 分けた後の 1 つ: 種類と面の行の範囲（後の空気は範囲の最後の行の厚さ）
 type Part = (ElemKind, Range<usize>);
 
-/// 面の並び p（後の空気の厚さ air）の面 rel の後をガラス glass にした面の行と分け方
+/// 面の並び p（後の空気の厚さ air）の面 rel の後をガラス glass（`MIRROR` ならその面を鏡）にした面の行と分け方
 fn into_surfaces(
     p: &Block,
     air: f64,
@@ -28,6 +28,20 @@ fn into_surfaces(
     rows[n - 1].t += air;
     let i = nth_face(&rows, rel).ok_or_else(outside)?;
     let std = |r: &SurfRow| r.kind == SurfKind::Standard;
+    if glass.eq_ignore_ascii_case("MIRROR") {
+        if !std(&rows[i]) {
+            return Err(tr("Only a standard surface can be turned into a mirror").into());
+        }
+        let mut parts = Vec::new();
+        if i > 0 {
+            parts.push((ElemKind::Surfaces, 0..i));
+        }
+        parts.push((ElemKind::Mirror, i..i + 1));
+        if i + 1 < n {
+            parts.push((ElemKind::Surfaces, i + 1..n));
+        }
+        return Ok((rows, parts));
+    }
     if !std(&rows[i]) || rows.get(i + 1).is_some_and(|r| !std(r)) {
         return Err(tr("Only a standard surface can be followed by glass").into());
     }
@@ -80,6 +94,48 @@ fn out_of_lens(p: &Block, air: f64, rel: usize) -> Result<(Vec<SurfRow>, Vec<Par
     Ok((rows, parts))
 }
 
+/// 1 面だけの面の並び p を、同じ面の鏡（光軸に垂直）のブロックに
+fn mirror_of(p: &Block) -> Result<Block, String> {
+    let Block::Surfaces { surfaces, .. } = p else {
+        return Err(outside());
+    };
+    let mut spec = surfaces.first().cloned().ok_or_else(outside)?;
+    (spec.t, spec.medium) = (0.0, None);
+    let v = serde_json::json!({ "type": "mirror", "surface": spec });
+    crate::elem::raw::read_block(&v)
+}
+
+/// 鏡 p を、同じ面の空気中の面の並びのブロックに（id・絞り・面の上書き・操作は引き継ぐ）。折り曲げた鏡・往路を戻る鏡・
+/// 軸外の鏡・大域の座標に置いた鏡・カタログの鏡は断る（光軸の向きや面の形が鏡のブロックで決まっているため）
+fn plane_of(p: &Block) -> Result<Block, String> {
+    let Block::Mirror {
+        id,
+        fold: [0.0, 0.0],
+        off_axis: [0.0, 0.0],
+        surface,
+        source: None,
+        back: false,
+        at: None,
+        place,
+        faces,
+    } = p
+    else {
+        return Err(not_plain());
+    };
+    let mut spec = (**surface).clone();
+    spec.action = None;
+    Ok(Block::Surfaces {
+        id: id.clone(),
+        surfaces: vec![spec],
+        place: place.clone(),
+        faces: faces.clone(),
+    })
+}
+
+fn not_plain() -> String {
+    tr("Only a mirror on the axis without fold, return or catalog item can be turned into air. Remove the mirror instead").into()
+}
+
 /// 要素 p（後の空気の並び after）を、面の行 rows（厚さは次の面までの間隔）を parts に分けた要素と後の空気に
 /// する。最初の部分が id と後の空気（id・媒質）を引き継ぎ、p の面の上書き・操作は分けた先の面へ移す
 fn split(
@@ -116,7 +172,11 @@ fn split(
             // 種類は中身のブロックから
             let mut kind = part.0;
             // 中身は分けた行（玉のブロック・面の並びは下で行から作り直す）
-            q.set_block(Block::new(part.0));
+            let base = match part.0 {
+                ElemKind::Mirror => ElemKind::Surfaces,
+                k => k,
+            };
+            q.set_block(Block::new(base));
             // 行は光の進む順なので、反転は持たない（中身を作り直したので反転も消えている）
             let mut rs = rows[part.1.clone()].to_vec();
             // 最後の面の後の間隔は要素の後の空気（最初の部分は元の空気の id・媒質のまま。空気が無く間隔も 0 なら
@@ -132,7 +192,7 @@ fn split(
             if let Some(r) = rs.last_mut() {
                 r.t = 0.0;
             }
-            if part.0 == ElemKind::Surfaces {
+            if base == ElemKind::Surfaces {
                 for r in &mut rs {
                     r.glass.clear();
                 }
@@ -151,9 +211,13 @@ fn split(
             } else {
                 q.set_surf_rows(&rs);
             }
-            (q, airs)
+            if kind == ElemKind::Mirror {
+                let m = mirror_of(&q)?;
+                q.set_block(m);
+            }
+            Ok((q, airs))
         })
-        .collect();
+        .collect::<Result<_, String>>()?;
     // 面の上書き・操作を分けた先へ（ほかの部分の面を指す操作は移せないので分けない）
     for e in &p.edits() {
         if e.field.starts_with(crate::face_items::CB_FIELD) {
@@ -285,8 +349,11 @@ pub fn reshape_doc(
         .collect();
     let air_id = after.first().map(|a| a.id.clone()).unwrap_or_default();
     let air_t = after.first().map_or(0.0, |a| a.t);
+    let to_air = matches!(pk, Block::Mirror { .. });
     // 組合せと同じくガラスで分ける（空なら玉の中を空気に）
-    let shaped = if glass.is_empty() {
+    let shaped = if to_air {
+        Ok((Vec::new(), Vec::new()))
+    } else if glass.is_empty() {
         out_of_lens(&pk, air_t, rel)
     } else {
         into_surfaces(&pk, air_t, rel, glass)
@@ -334,6 +401,15 @@ pub fn reshape_doc(
             "This element has a placement, states or references from other elements, so it cannot be split into lenses and surface lists",
         )
         .into()));
+    }
+    // 鏡は 1 面のままなので、ブロックの種類だけを替える
+    if to_air {
+        let b = match plane_of(&pk) {
+            Ok(b) => b,
+            Err(e) => return Some(Err(e)),
+        };
+        list_of_mut(&mut q.blocks, id)?[i] = b.out_block(id);
+        return Some(Ok(q));
     }
     let out = match split(&pk, &after, rows, parts) {
         Ok(x) => x,

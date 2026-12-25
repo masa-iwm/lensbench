@@ -472,7 +472,7 @@ impl Core {
             },
             (Do::Node(NodeAct::Lock, _), Some(at)) => self.apply_fig(FigAct::Lock(at)),
             (Do::Node(NodeAct::Reverse, _), Some(at)) => {
-                if !rows.locked(at) && crate::combo::can_reverse(self.d.doc.win(&rows), at) {
+                if !rows.fixed(at) && crate::combo::can_reverse(self.d.doc.win(&rows), at) {
                     self.apply_fig(FigAct::Edit(FigEdit::Reverse(at)));
                 }
             }

@@ -107,3 +107,11 @@ fn var_and_term_sheets_round_trip() {
         .unwrap();
     }
 }
+
+/// 足した Zernike の項には種類が書いてある（係数のカードは standard で始まり、同じ番号でも値が違う）
+#[test]
+fn zernike_term_shows_its_kind() {
+    let t = TermRow::new("zernike");
+    assert_eq!(t.get("kind"), "fringe");
+    assert!(summary(&t).contains("fringe"), "{}", summary(&t));
+}

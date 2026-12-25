@@ -48,7 +48,7 @@ impl Core {
             // 頼んだ操作と一緒に出した理由は、当てた後の文書のものにして残す
             let kept = self.d.sys.paste_refused.take();
             let kept = kept.filter(|(mark, _)| self.d.doc.is_at(mark));
-            let done = self.take_write_back(v);
+            let done = self.row_edit(|c| c.take_write_back(v));
             if let (Some((_, why)), Ok(_)) = (kept, &done) {
                 self.keep_refusal(why);
             }
@@ -114,7 +114,7 @@ impl Core {
         let fails = self.fails;
         let ok = built && self.rows_current();
         if ok && !rest.then.is_empty() {
-            self.do_ld(lens_data::Act::Batch(rest.then));
+            self.row_edit(|c| c.do_ld(lens_data::Act::Batch(rest.then)));
         }
         // 組めない（理由はもう出ている）・値を当てられない: 貼る前に戻す
         if !ok || self.fails != fails {

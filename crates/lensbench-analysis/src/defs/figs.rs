@@ -855,9 +855,14 @@ pub(super) fn zernike_field(v: &ZernikeFieldOut, fx: &FigureCx) -> Option<Figure
     if v.terms.is_empty() {
         return None;
     }
+    let kind = super::figs_map::zernike_kind(v.kind);
     let mut p = Panel::new(
         Axis::new(Text::new("Field (normalized)")),
-        Axis::new(Text::with("Coefficient [{}]", &[&v.unit])).include(&[0.0]),
+        Axis::new(super::figs_map::with_unit(
+            Text::with("Zernike {} coefficient", &[&kind]),
+            &v.unit,
+        ))
+        .include(&[0.0]),
     );
     for (k, t) in v.terms.iter().enumerate() {
         p.series.push(Series::xy(
@@ -869,7 +874,7 @@ pub(super) fn zernike_field(v: &ZernikeFieldOut, fx: &FigureCx) -> Option<Figure
     }
     Some(
         Figure::new(
-            Text::new("Zernike coefficients vs. field"),
+            Text::with("Zernike {} coefficients vs. field", &[&kind]),
             fx,
             vec![View::single(p)],
         )
