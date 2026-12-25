@@ -41,30 +41,10 @@ impl Core {
             }
             return Put::Done;
         }
-        let vals = vals.as_slice();
         // 厚さ・半径・コーニックは要素の欄に。ほかの値（非球面係数・偏心など）があれば、serve の write_back で
         // 要素の面の上書きにする（返事で要素に入れて作り直す）
-        let Some(edits) = vals
-            .iter()
-            .map(|(n, x)| {
-                lensbench_gui_model::run_set::opt::combo_edit(&self.d.sys.ld_rows, n, *x).ok()
-            })
-            .collect::<Option<Vec<_>>>()
-        else {
-            use lensbench_project::edit_spec::{EditOp, Num};
-            let ops = vals
-                .iter()
-                .map(|(k, x)| EditOp::SetParam {
-                    param: k.clone(),
-                    value: Num(*x),
-                })
-                .collect();
-            if let Err(e) = self.ask_write_back(ops) {
-                self.fail(e);
-                return Put::Failed;
-            }
-            return Put::Asked;
-        };
+        let (edits, rest) =
+            lensbench_gui_model::run_set::opt::combo_edits(&self.d.sys.ld_rows, &vals);
         let ids = self.d.doc.view().span_ids();
         let lead = self.d.doc.view().lead_stop;
         let spans = lens_data::elem_spans(&ids, &self.d.sys.elem_blocks, lead, &self.d.sys.ld_rows);
@@ -72,6 +52,21 @@ impl Core {
             if !self.combo_surface_edit(&spans, j, key, value) {
                 return Put::Failed;
             }
+        }
+        if !rest.is_empty() {
+            use lensbench_project::edit_spec::{EditOp, Num};
+            let ops = rest
+                .into_iter()
+                .map(|(param, x)| EditOp::SetParam {
+                    param,
+                    value: Num(x),
+                })
+                .collect();
+            if let Err(e) = self.ask_write_back(ops) {
+                self.fail(e);
+                return Put::Failed;
+            }
+            return Put::Asked;
         }
         if !self.s.auto_build {
             {

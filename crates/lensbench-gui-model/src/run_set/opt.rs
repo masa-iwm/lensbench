@@ -481,3 +481,22 @@ pub fn combo_edit(
         _ => Err(bad()),
     }
 }
+
+/// 値 (系の面の番号の名前, 値) を、面の値として書くもの（[`combo_edit`]）と、計算の口に要素の面の上書きにさせるものに分ける。
+/// 面の値にならない値（非球面係数・偏心など）が混ざれば、要素の値はどれも計算の口に任せる。物体面・像面の値は要素のものでなく、
+/// 計算の口では書けないので、いつも面の値として書く
+#[allow(clippy::type_complexity)]
+pub fn combo_edits(
+    rows: &[crate::lens_data::Row],
+    vals: &[(String, f64)],
+) -> (Vec<(usize, &'static str, Value)>, Vec<(String, f64)>) {
+    let all = vals.iter().all(|(n, x)| combo_edit(rows, n, *x).is_ok());
+    let (mut edits, mut rest) = (Vec::new(), Vec::new());
+    for (n, x) in vals {
+        match combo_edit(rows, n, *x) {
+            Ok(e) if all || e.0 == 0 || e.0 + 1 == rows.len() => edits.push(e),
+            _ => rest.push((n.clone(), *x)),
+        }
+    }
+    (edits, rest)
+}

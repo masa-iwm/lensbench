@@ -2,7 +2,7 @@
 //! タブで回し、結果のカードで適用・取り消し、引き出しの履歴で比べる
 
 use super::*;
-use crate::run_data::Run;
+use crate::run_data::{Run, RunResult};
 
 const P6: &str = "examples/projects/P6_states_focus_group.json";
 
@@ -126,6 +126,41 @@ fn flow_run_apply_and_revert() {
     assert!(truth(&d) == t2);
     let r = d.app().c.d.p.runs.get(id).unwrap();
     assert!(r.applied.is_none() && r.note.is_some());
+}
+
+/// 物体距離（`0.t`）を変数にした最適化: 「適用」で文書の物体距離がカードの「後」の値になり、取り消すと戻る。像面の曲率も同じ
+/// （物体面・像面は要素の面でないので、直す前は「変えられません」と断っていた）
+#[test]
+fn flow_run_apply_object_distance() {
+    let mut d = Drive::new("run object distance", open(P6));
+    d.optimize_panel();
+    let img = d.app().c.d.sys.ld_rows.len() - 1;
+    let var = |name: String| lensbench_gui_model::run_set::opt::VarRow {
+        name,
+        ..Default::default()
+    };
+    d.h.state_mut().c.d.p.opt.vars = vec![var("0.t".into()), var(format!("{img}.c"))];
+    d.settle();
+    let t0 = d.app().c.d.doc.truth_ref().clone();
+    let row0 = d.app().c.d.sys.ld_rows[0].t;
+    let lead = row0 - t0.object_distance.unwrap();
+    d.press_run();
+    let id = d.run(RunKind::Optimize).id;
+    let want = match &d.app().c.d.p.runs.get(id).unwrap().result.result {
+        Some(RunResult::Optimize(r)) => r.own.clone(),
+        _ => panic!("no result"),
+    };
+    assert!((want[0] - row0).abs() > 1e-6, "{want:?}");
+    d.press("Apply");
+    let t1 = d.app().c.d.doc.truth_ref().clone();
+    let got = t1.object_distance.unwrap() + lead;
+    assert!((got - want[0]).abs() < 1e-9 * got, "{got} {want:?}");
+    assert!(t1.image.is_some(), "the image surface is still flat");
+    assert!(d.run(RunKind::Optimize).applied.is_some());
+    let rows = &d.app().c.d.sys.ld_rows;
+    assert!((rows[0].t - want[0]).abs() < 1e-9 * got);
+    d.press("Undo apply");
+    assert!(*d.app().c.d.doc.truth_ref() == t0);
 }
 
 /// 履歴: F9 で 2 回回す → 引き出しで前の実行と比べる → 前の実行を見て、その設定を戻す → 種類を公差に替えて回す（カードが

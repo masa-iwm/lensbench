@@ -176,6 +176,25 @@ fn combo_edits() {
     );
 }
 
+/// 面の値にならない値が混ざれば要素の値は計算の口に任せ、物体面・像面の値だけは面の値として書く
+#[test]
+fn object_and_image_values_stay_surface_values() {
+    use lensbench_gui_model::run_set::opt::combo_edits;
+    let rows: Vec<_> = (0..4)
+        .map(|_| lensbench_gui_model::lens_data::Row::default())
+        .collect();
+    let v = |l: &[(&str, f64)]| -> Vec<(String, f64)> {
+        l.iter().map(|(n, x)| (n.to_string(), *x)).collect()
+    };
+    let (edits, rest) = combo_edits(&rows, &v(&[("0.t", 480.0), ("1.r", 50.0)]));
+    assert_eq!(edits, [(0, "t", json!(480.0)), (1, "r", json!(50.0))]);
+    assert!(rest.is_empty());
+    let all = v(&[("0.t", 480.0), ("1.r", 50.0), ("1.a4", 1e-6), ("3.c", 0.02)]);
+    let (edits, rest) = combo_edits(&rows, &all);
+    assert_eq!(edits, [(0, "t", json!(480.0)), (3, "r", json!(50.0))]);
+    assert_eq!(rest, v(&[("1.r", 50.0), ("1.a4", 1e-6)]));
+}
+
 /// 大域の探索（始点が 2 以上のときだけ）とガラスの置き換えの設定を保存し、読み戻せる。設定の型として読める
 #[test]
 fn search_settings_round_trip() {

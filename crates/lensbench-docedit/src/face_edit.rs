@@ -467,19 +467,11 @@ impl FaceMap {
         let m = self;
         let mut out = FaceEdit::default();
         // 物体面・像面はプロジェクトの object・image と物体距離
-        let last = m.rows.len().saturating_sub(1);
-        if j == 0 || (j == last && last > 0) {
+        if m.is_end(j) {
             if fields.get("material").is_some_and(is_mirror_name) {
                 return Err(only_air_to_mirror());
             }
-            let row_t = m.rows.get(j).map_or(0.0, |r| r.t);
-            let w = FaceWrite::End {
-                image: j != 0,
-                j,
-                row_t,
-                fields,
-            };
-            return Ok((vec![w], out));
+            return Ok((vec![m.end_write(j, fields)], out));
         }
         // 鏡の材料に MIRROR: もう鏡なので変えない
         let own = m.pass_row(j).map_or(j, |p| p.own);
@@ -558,6 +550,22 @@ impl FaceMap {
         Ok((writes, out))
     }
 
+    /// 物体面か像面か
+    fn is_end(&self, j: usize) -> bool {
+        let last = self.rows.len().saturating_sub(1);
+        j == 0 || (j == last && last > 0)
+    }
+
+    /// 物体面・像面 j の値の当て先（プロジェクトの object・image と物体距離）
+    fn end_write(&self, j: usize, fields: Map<String, Value>) -> FaceWrite {
+        FaceWrite::End {
+            image: j != 0,
+            j,
+            row_t: self.rows.get(j).map_or(0.0, |r| r.t),
+            fields,
+        }
+    }
+
     /// 表の行 j に打った厚さ x を間隔（0 以上）に（奇数回反射した後は符号が逆）
     fn gap_of(&self, j: usize, x: f64) -> Result<f64, String> {
         let t = self.block_value(j, "t", Value::from(x));
@@ -568,8 +576,8 @@ impl FaceMap {
         Ok(t)
     }
 
-    /// 系の面 j の値 key の当て先（要素の最後の面の厚さは後の空気、ほかは要素の中身か面の上書き）。往路の 2 回目以降・
-    /// 復路の行の写し替えとソルブの確かめはしない（[`FaceMap::route`]）
+    /// 系の面 j の値 key の当て先（物体面・像面はプロジェクトの値、要素の最後の面の厚さは後の空気、ほかは要素の中身か面の
+    /// 上書き）。往路の 2 回目以降・復路の行の写し替えとソルブの確かめはしない（[`FaceMap::route`]）
     pub fn write_of(
         &self,
         j: usize,
@@ -580,6 +588,9 @@ impl FaceMap {
         let m = self;
         let cannot = || tr("This value cannot be changed here").to_string();
         let row = m.rows.get(j).ok_or_else(cannot)?;
+        if m.is_end(j) {
+            return Ok(m.end_write(j, Map::from_iter([(key.to_string(), value)])));
+        }
         let k = m.elem_at(j);
         let x = value.as_f64();
         Ok(match (k, key, x) {
