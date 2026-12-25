@@ -459,7 +459,7 @@ fn ceil_125(x: f64) -> f64 {
 }
 
 /// スポットダイアグラム: 視野ごとに 1 枚（主波長の主光線から、縦横同じ縮尺、全部の視野で同じ範囲）、波長の色の点。
-/// 見出しに RMS（主光線から）と GEO の半径。点（`points`）の無い結果は図なし
+/// 見出しに RMS と GEO の半径（どちらも重心から。GUI のカードと同じ）。点（`points`）の無い結果は図なし
 pub(super) fn spot(v: &SpotOut, fx: &FigureCx) -> Option<Figure> {
     if v.spot.iter().all(|r| r.points.is_empty()) {
         return None;
@@ -504,7 +504,7 @@ pub(super) fn spot(v: &SpotOut, fx: &FigureCx) -> Option<Figure> {
                 if r.points.iter().any(|w| !w.points.is_empty()) {
                     format!(
                         "RMS {} · GEO {} {unit}",
-                        sig(r.rms_chief * k, 4),
+                        sig(r.rms_centroid * k, 4),
                         sig(r.geo * k, 4)
                     )
                     .into()

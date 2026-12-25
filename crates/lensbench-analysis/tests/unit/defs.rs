@@ -1331,6 +1331,27 @@ fn spot_points_follow_rings() {
     }
 }
 
+/// スポットの図の見出しの RMS は、並べて出す GEO と同じく重心から（GUI のカードの値と同じ）。主光線からの値とは軸外で違う
+#[test]
+fn spot_figure_shows_the_rms_from_the_centroid() {
+    let s = a0();
+    let cx = lensbench_analysis::Cx::new(&s);
+    let def = Analyses::builtin().get("spot").unwrap();
+    let t = def.run_typed(&cx, &json!({ "points": true })).unwrap();
+    let fig = def.figure(&t, &lensbench_analysis::figure::FigureCx::of(&s));
+    let fig = fig.unwrap();
+    let out: &lensbench_analysis::defs::SpotOut = t.get().unwrap();
+    let r = &out.spot[2];
+    let um = |x: f64| format!("{:.2}", x * 1e3);
+    let title = fig.views[0].panels[2].title.as_ref().unwrap().english();
+    assert!(um(r.rms_centroid) != um(r.rms_chief));
+    assert!(
+        title.contains(&format!("RMS {}", um(r.rms_centroid))),
+        "{title}"
+    );
+    assert!(title.contains(&format!("GEO {}", um(r.geo))), "{title}");
+}
+
 /// 主光線が像面に届かない視野の点は重心から測り、重心も決まらなければ点を出さない（NaN の点を作らない）
 #[test]
 fn spot_points_without_a_chief_ray() {
