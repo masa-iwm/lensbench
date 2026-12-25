@@ -824,9 +824,9 @@ pub struct RayBeamOpts {
     pub n: usize,
     /// 場の格子の半幅 [mm]（None なら光線の届く範囲と開口から）
     pub half: Option<f64>,
-    /// 面の開口を格子の上で掛ける（絞り面で開口がなければ絞り半径の円）。このとき瞳を少し広げて光線を追う
+    /// 面の開口を格子の上で掛ける（絞り面で開口がなければ絞り半径の円）
     pub aperture: bool,
-    /// 瞳の広げ方（外の縁のある開口を掛けるときの既定 1.05、遮蔽・スパイダー・開口なしは 1）
+    /// 瞳の広げ方（既定は、円の開口が瞳の縁の全周を切るとき 1.05、ほかは 1）
     pub overfill: Option<f64>,
 }
 
@@ -885,10 +885,13 @@ pub fn beam_from_rays(
     } else {
         None
     };
-    // 瞳を広げるのは外の縁のある開口（円・矩形・楕円）だけ。遮蔽・スパイダーは外の縁が無いので、光の外の縁は
-    // 開口の無いときと同じ瞳の縁（絞り面なら絞りの円。以前は広げると光が絞り半径の外まで通っていた）
-    let rim = ap.is_some_and(|a| aperture_reach(a, 0.0, 0.0) > 0.0);
-    let of = o.overfill.unwrap_or(if rim { 1.05 } else { 1.0 });
+    // 光の外の縁は瞳の縁（単位円）。瞳を広げて光線を追うのは、瞳の縁の全周を格子の上の開口で切るときだけ。
+    // 縁が開口の中に入る所があるのに広げると、瞳の外の光が開口を通って残る
+    let of = match o.overfill {
+        Some(v) => v,
+        None if cuts_rim(s, field, w, j, ap)? => 1.05,
+        None => 1.0,
+    };
     let mut px = Vec::with_capacity(nr * nr);
     let mut py = Vec::with_capacity(nr * nr);
     let g = |i: usize| -1.0 + 2.0 * i as f64 / (nr - 1) as f64;
@@ -1033,6 +1036,14 @@ pub fn beam_from_rays(
             }
         }
     }
+    // 瞳のアポダイゼーション（瞳の単位円の中のパワーは 1 のまま）
+    let apod = lensbench_core::pupil::ApodMap::new(s, field)?;
+    if !apod.is_uniform() {
+        let m = 1.0 / mean_square(&apod).sqrt();
+        for (i, a) in amp.iter_mut().enumerate() {
+            *a *= m * apod.amp(px[i], py[i]);
+        }
+    }
     lensbench_core::par::check_cancel()?;
     // 格子
     let half = match o.half {
@@ -1143,6 +1154,41 @@ pub fn beam_from_rays(
         aperture: ap,
         transmitted,
     })
+}
+
+/// 面 j の円の開口 ap が、瞳の縁の全周を切る（縁の光線がどれも開口の縁の上か外に落ちる）
+fn cuts_rim(s: &System, field: FieldSel, w: usize, j: usize, ap: Option<Aperture>) -> Result<bool> {
+    const N: usize = 32;
+    /// 縁の上とみなす、半径の割合の差（絞りを狙う光線の誤差の分）
+    const TOL: f64 = 1e-3;
+    let Some(Aperture::Circular { max, dx, dy, .. }) = ap else {
+        return Ok(false);
+    };
+    let (px, py): (Vec<f64>, Vec<f64>) = (0..N)
+        .map(|k| (2.0 * PI * k as f64 / N as f64).sin_cos())
+        .unzip();
+    let t = s.try_trace(field, &px, &py, Some(w), Some(j), false)?;
+    Ok(t.rays.iter().all(|r| {
+        r.status.is_ok()
+            && (r.vig == 0 || r.vig == j)
+            && (r.xyz[0] - dx).hypot(r.xyz[1] - dy) >= max * (1.0 - TOL)
+    }))
+}
+
+/// アポダイゼーションの振幅の二乗の、瞳の単位円の上の平均
+fn mean_square(a: &lensbench_core::pupil::ApodMap) -> f64 {
+    const ARMS: usize = 32;
+    let (x, w) = lensbench_core::opd::gauss_legendre(32);
+    let mut sum = 0.0;
+    for (x, w) in x.iter().zip(&w) {
+        // 面積が等間隔になるよう r² で積分する
+        let r = (0.5 * (x + 1.0)).sqrt();
+        for k in 0..ARMS {
+            let t = 2.0 * PI * k as f64 / ARMS as f64;
+            sum += 0.5 * w * a.amp(r * t.cos(), r * t.sin()).powi(2);
+        }
+    }
+    sum / ARMS as f64
 }
 
 /// 面 j の開口（浮動の開口は除く。絞り面で開口がなければ絞り半径の円）

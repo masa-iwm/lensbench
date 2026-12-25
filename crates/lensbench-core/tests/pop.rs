@@ -479,6 +479,137 @@ fn a0() -> lensbench_core::System {
     lensbench_formats::zmx::load_with(&root.join("tests/refs/A0/system.zmx"), &opt).unwrap()
 }
 
+/// 光より大きい開口（絞り・絞りの後ろの面、円・矩形）は光を変えない: 光の外の縁は瞳の縁で、パワーは 1。
+/// 光より小さい開口は、開口の面積の分だけ通す
+#[test]
+fn aperture_larger_than_the_light_keeps_the_pupil_edge() {
+    let (f, epd) = (100.0, 10.0);
+    let circle = |max: f64| Aperture::Circular {
+        min: 0.0,
+        max,
+        dx: 0.0,
+        dy: 0.0,
+        hdx: 0.0,
+        hdy: 0.0,
+    };
+    let rect = |h: f64| Aperture::Rect {
+        hx: h,
+        hy: h,
+        dx: 0.0,
+        dy: 0.0,
+    };
+    // 焦点の手前半分の面（光の半径 2.5 mm）を 1 つ足す
+    let base = |ap: Aperture, at: usize| {
+        let mut s = paraxial_lens(f, epd);
+        s.edit_raw(|p| {
+            p.surfaces[1].t = 0.5 * f;
+            let mut mid = p.surfaces[2].clone();
+            mid.t = 0.5 * f;
+            p.surfaces.insert(2, mid);
+            p.surfaces[at].ap = ap;
+            Ok(())
+        })
+        .unwrap();
+        s
+    };
+    for (at, r, ap, want) in [
+        (1, 5.0, circle(8.0), 1.0),
+        (1, 5.0, rect(5.0), 1.0),
+        (2, 2.5, circle(5.0), 1.0),
+        (2, 2.5, rect(3.0), 1.0),
+        (2, 2.5, circle(1.25), 0.25),
+        (2, 2.5, circle(2.5), 1.0),
+    ] {
+        let s = base(ap, at);
+        let rb =
+            pop::beam_from_rays(&s, FieldSel::Index(0), None, at, &RayBeamOpts::default()).unwrap();
+        let b = &rb.beam;
+        // 格子の縁の段の分（一様な円の縁の標本）
+        assert!(
+            (rb.transmitted / want - 1.0).abs() < 1e-2,
+            "{at} {ap:?}: {}",
+            rb.transmitted
+        );
+        // 通った光の縁と、一様な円の 95 % が入る半径 √0.95 × 縁（標本の格子の段の分だけ割合が揺れる）
+        let edge = r * f64::sqrt(want);
+        let (mut far, mut within, mut all) = (0.0f64, 0.0, 0.0);
+        for j in 0..b.ny {
+            for i in 0..b.nx {
+                let (v, q) = (b.u[j * b.nx + i].norm_sqr(), b.x(i).hypot(b.y(j)));
+                all += v;
+                if v > 0.0 {
+                    far = far.max(q);
+                }
+                if q <= 0.95f64.sqrt() * edge {
+                    within += v;
+                }
+            }
+        }
+        assert!(
+            (within / all - 0.95).abs() < 1e-2,
+            "{at} {ap:?}: {}",
+            within / all
+        );
+        assert!(far <= edge + 1.5 * b.dx, "{at} {ap:?}: {far} > {edge}");
+    }
+}
+
+/// ケラレ係数のある視野は、瞳の単位円が絞りの円の内側に写る: 絞り面から始めても光の外の縁は瞳の縁で、パワーは 1
+#[test]
+fn vignetting_factors_keep_the_pupil_edge_at_the_stop() {
+    let (epd, vig) = (10.0, 0.3);
+    let mut s = paraxial_lens(100.0, epd);
+    s.edit_raw(|p| {
+        for f in &mut p.fields {
+            f.vcx = vig;
+            f.vcy = vig;
+        }
+        Ok(())
+    })
+    .unwrap();
+    let j = s.stop();
+    let rb = pop::beam_from_rays(&s, FieldSel::Index(0), None, j, &RayBeamOpts::default()).unwrap();
+    assert!(
+        (rb.transmitted - 1.0).abs() < 1e-2,
+        "power {}",
+        rb.transmitted
+    );
+    let b = &rb.beam;
+    let edge = (1.0 - vig) * epd / 2.0;
+    let far = (0..b.ny)
+        .flat_map(|j| (0..b.nx).map(move |i| (i, j)))
+        .filter(|&(i, j)| b.u[j * b.nx + i].norm_sqr() > 0.0)
+        .map(|(i, j)| b.x(i).hypot(b.y(j)))
+        .fold(0.0, f64::max);
+    assert!((far - edge).abs() <= 1.5 * b.dx, "{far} vs {edge}");
+}
+
+/// 瞳のアポダイゼーション: 場の照度は A² に比例し、瞳の中のパワーは 1。ガウス A = exp(−G ρ²) の中心の照度は
+/// 一様のときの 2G / (1 − exp(−2G)) 倍
+#[test]
+fn beam_from_rays_takes_the_apodization() {
+    let (f, epd, g) = (100.0, 10.0, 2.0f64);
+    let mut s = paraxial_lens(f, epd);
+    s.edit_raw(|p| {
+        p.apodization = lensbench_core::pupil::Apodization::Gaussian(g);
+        Ok(())
+    })
+    .unwrap();
+    let rb = pop::beam_from_rays(&s, FieldSel::Index(0), None, 1, &RayBeamOpts::default()).unwrap();
+    let b = &rb.beam;
+    assert!((rb.transmitted - 1.0).abs() < 2e-3, "{}", rb.transmitted);
+    let a = epd / 2.0;
+    let i0 = 2.0 * g / (1.0 - (-2.0 * g).exp()) / (PI * a * a);
+    for i in (0..b.nx).step_by(8) {
+        let r = b.x(i).hypot(b.y(b.ny / 2));
+        if r < 0.97 * a {
+            let want = i0 * (-2.0 * g * (r / a).powi(2)).exp();
+            let got = b.u[(b.ny / 2) * b.nx + i].norm_sqr();
+            assert!((got - want).abs() < 3e-3 * i0, "r {r}: {got} vs {want}");
+        }
+    }
+}
+
 /// 実レンズ（f/5 のトリプレット）: 最後の面の後ろの場を光線から作り、像面へ伝えた照度の最大は
 /// OPD から求めた Strehl 比 × 無収差の Airy の中心（π (NA/λ)²、パワー 1）。速い集光なので
 /// Fresnel 近似は効かず（誤差の目安が大きい）、Auto は Rayleigh-Sommerfeld を選ぶ
