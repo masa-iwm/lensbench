@@ -246,7 +246,7 @@ impl SysVal for SysQ {
             SysQ::FieldY(i) => Val::Num(s.fields.get(i)?.y),
             SysQ::FieldW(i) => Val::Num(s.fields.get(i)?.w),
             SysQ::ObjDist => Val::Text(match s.object_distance {
-                Some(d) => lensbench_core::text::fmt_num(d),
+                Some(d) => lensbench_gui_base::table_io::full(d),
                 None => "inf".into(),
             }),
             SysQ::Telecentric => Val::Bool(s.telecentric),

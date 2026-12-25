@@ -233,6 +233,18 @@ fn off_axis_mirror_tilts_in_states() {
     );
 }
 
+/// 物体までの距離は、見せる字だけ短い。書き換えの字は全桁なので、変えずに決めても値は変わらない
+#[test]
+fn object_distance_keeps_every_digit() {
+    let mut d = Doc::new(Vec::new(), &["A"]);
+    let od = Item::Sys(SysQ::ObjDist);
+    let x = 1234567.891234567;
+    d.set(&od, None, Val::Text(x.to_string()));
+    let v = od.val(&d, None, &none).unwrap();
+    d.set(&od, Some("A"), v);
+    assert_eq!(d.read().sys_at(Some("A")).object_distance, Some(x));
+}
+
 /// 系の値の行: 状態の列を変えるとその状態の系の値になり、基本に戻すと（ほかに違いが無ければ）状態の系の値は外れる
 #[test]
 fn system_rows() {

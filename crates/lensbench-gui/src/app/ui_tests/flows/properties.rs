@@ -249,3 +249,31 @@ fn flow_object_fields_do_not_fold() {
     bad.retain(|t| !free.iter().any(|x| t.contains(x)));
     assert!(bad.is_empty(), "[object folds] {bad:#?}");
 }
+
+/// 数の欄を押して、字を変えずに Enter か Tab で離れるだけなら、見せている丸めた値を書かない。続けて Tab で通り過ぎる欄
+/// （後ろの間隔の媒質など）にも、最初の候補を入れない
+#[test]
+fn flow_number_fields_keep_every_digit() {
+    let mut d = Drive::quiet("number fields", open(P5));
+    let ids = d.view_ids();
+    d.select_element(&ids[0]);
+    let x = 12.3456789012;
+    d.type_into("Gap after", 0, &x.to_string());
+    let was = d.h.state_mut().c.d.doc.truth();
+    assert_eq!(d.app().c.d.doc.view().air(0), Some(x));
+    for (key, n) in [
+        (egui::Key::Enter, 1),
+        (egui::Key::Tab, 1),
+        (egui::Key::Tab, 12),
+    ] {
+        let r = d.find("Gap after", Some(egui::accesskit::Role::SpinButton));
+        d.click_at(r.center());
+        for _ in 0..n {
+            d.h.key_press(key);
+            d.settle();
+        }
+        let now = d.h.state_mut().c.d.doc.truth();
+        let ops = lensbench_project::doc_ops::diff(&was, &now).unwrap();
+        assert!(ops.is_empty(), "{key:?} × {n} changed the value: {ops:?}");
+    }
+}

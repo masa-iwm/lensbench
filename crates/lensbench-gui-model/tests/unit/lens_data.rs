@@ -253,6 +253,26 @@ fn parameters_follow_opticstudio_numbers() {
     );
 }
 
+/// 非球面係数のような小さい値は 0 と見せず、指数で見せる。ほかの値は小数 6 桁まで
+#[test]
+fn small_values_do_not_look_like_zero() {
+    let r = Row {
+        typ: "EVENASPH".into(),
+        asph: vec![0.0, 5.608e-8, -6.233e-18, 1.234e-5],
+        k: -1.27712345678,
+        ..Default::default()
+    };
+    let par = |i| Col::Par(i).text(&r);
+    assert_eq!(
+        [par(1), par(2), par(3), par(4)],
+        ["0", "5.60800e-8", "-6.23300e-18", "1.23400e-5"]
+    );
+    assert_eq!(Col::Conic.text(&r), "-1.277123");
+    // 書き換えとコピーの字は全桁
+    assert_eq!(Col::Par(2).edit_text(&r).parse::<f64>().unwrap(), 5.608e-8);
+    assert_eq!(Col::Conic.edit_text(&r), "-1.27712345678");
+}
+
 fn glass(n: &str) -> GlassChoice {
     GlassChoice {
         name: n.into(),

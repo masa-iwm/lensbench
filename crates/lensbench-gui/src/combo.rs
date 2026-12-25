@@ -435,8 +435,13 @@ impl View {
             self.edit = None;
             return;
         }
-        self.edit = Some((g, fmt_num((v * 1e4).round() / 1e4), false));
+        self.edit = Some((g, dim_start(v), false));
     }
+}
+
+/// 寸法の書き換えの始めの字（図の数字と同じ桁に丸める。このままで決めたら値は変えない）
+pub(crate) fn dim_start(v: f64) -> String {
+    fmt_num((v * 1e4).round() / 1e4)
 }
 
 /// 画面から GUI に頼むこと

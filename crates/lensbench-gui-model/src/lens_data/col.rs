@@ -160,7 +160,12 @@ impl Col {
             } else if x.is_nan() {
                 "—".into()
             } else {
-                fmt_num((x * 1e6).round() / 1e6)
+                // 小さい値（非球面係数など）は丸めず指数で（丸めると 0 に見える）
+                fmt_num(if x.abs() < 1e-3 {
+                    x
+                } else {
+                    (x * 1e6).round() / 1e6
+                })
             }
         };
         match self {

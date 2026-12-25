@@ -63,6 +63,8 @@ fn cached_complete(
 #[derive(Clone, Copy, Default)]
 struct CompState {
     pick: usize,
+    /// 欄に入ってから字を打ったか ↑↓ で選んだ（Tab で入れるのはこのときだけ。Tab で通り過ぎた欄に最初の候補を入れない）
+    touched: bool,
     refocus: bool,
 }
 
@@ -89,6 +91,10 @@ pub(crate) fn edit<S: std::ops::Deref<Target = Sys>>(
     if std::mem::take(&mut st.refocus) {
         resp.request_focus();
     }
+    if resp.gained_focus() {
+        st.touched = false;
+    }
+    st.touched |= resp.changed();
     let enter = resp.lost_focus() && ui.input(|x| x.key_pressed(Key::Enter));
     let mut chosen = enter;
     if resp.has_focus() || enter {
@@ -104,6 +110,8 @@ pub(crate) fn edit<S: std::ops::Deref<Target = Sys>>(
                 x.key_pressed(Key::Tab),
             )
         });
+        st.touched |= up || down;
+        let tab = tab && st.touched;
         if up && st.pick > 0 {
             st.pick -= 1;
         }

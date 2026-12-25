@@ -550,7 +550,13 @@ impl Sheet for McSheet<'_> {
             Val::Bool(b) => Cell::boolean(*b),
             Val::Num(x) => Cell::value(*x),
             Val::Int(k) => Cell::int(k.to_string()),
-            Val::Text(t) => Cell::text(t.clone()),
+            // 物体までの距離（数か inf）は、見せる字だけ短く
+            Val::Text(t) => match t.parse::<f64>() {
+                Ok(x) if *it == Item::Sys(SysQ::ObjDist) && x.is_finite() => {
+                    Cell::text(t.clone()).shown(lensbench_core::text::fmt_num(x))
+                }
+                _ => Cell::text(t.clone()),
+            },
             Val::Choice(k, keys) => Cell::list(
                 keys.get(*k).copied().unwrap_or_default(),
                 keys.iter()

@@ -849,3 +849,17 @@ fn the_middle_of_every_element_is_that_element() {
     }
     assert!(seen > 300, "{seen}");
 }
+
+/// 寸法の数字を開いて字を変えずに決めたら、丸めた数字を書かない
+#[test]
+fn dim_left_as_shown_keeps_every_digit() {
+    let mut f = Fig::of(lens_doc(2.0, 5.0, &[10.123456789, 20.0]));
+    let num = f.dim_text(0);
+    f.click(num);
+    assert_eq!(f.view.edit.as_ref().map(|e| e.1.as_str()), Some("10.1235"));
+    f.frame(Vec::new());
+    f.key(Key::Enter, Modifiers::NONE);
+    f.frame(Vec::new());
+    assert!(f.view.edit.is_none());
+    assert_eq!(f.w.gap(0), Some(10.123456789));
+}

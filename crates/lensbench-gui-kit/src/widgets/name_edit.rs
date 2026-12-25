@@ -1,5 +1,5 @@
 //! 名前の欄の補完（ガラス・膜・群など）: 候補を打った文字で絞って出し（名前の完全一致・前方一致・部分一致の順）、
-//! ↑↓ で選び、Tab・クリック（↑↓ で選んだ後は Enter も）で入れる。候補に無い名前を受けない欄（ガラス）は、欄の横に ⚠ を出す
+//! ↑↓ で選び、Tab・クリック（↑↓ で選んだ後は Enter も）で入れる。打っても選んでもいない欄は、Tab で通り過ぎるだけ。候補に無い名前を受けない欄（ガラス）は、欄の横に ⚠ を出す
 //! （計算の前に打ち間違いに気づける）。ガラスの名前の欄は `crate::glass_edit`
 
 use std::sync::Arc;
@@ -16,6 +16,8 @@ struct Comp {
     pick: usize,
     /// ↑↓ で候補を選んだ（Enter で入れるのはこのときだけ。新しい名前も書ける欄で、打った名前を候補に置き換えない）
     moved: bool,
+    /// 欄に入ってから字を打った（Tab で入れるのは、打つか ↑↓ で選んだときだけ。Tab で通り過ぎた欄に最初の候補を入れない）
+    typed: bool,
     refocus: bool,
     /// 前のフレームでポインタが候補の一覧の上にあった。実際のマウスでは押したフレームで欄がフォーカスを失い、
     /// 離したフレーム（クリックが立つ）では has_focus も lost_focus も立たないので、その間も一覧を出し続ける
@@ -44,6 +46,11 @@ pub fn name_edit<T: Named>(
     if std::mem::take(&mut st.refocus) {
         resp.request_focus();
     }
+    if resp.gained_focus() {
+        st.typed = false;
+        st.moved = false;
+    }
+    st.typed |= resp.changed();
     let enter = resp.lost_focus() && ui.input(|x| x.key_pressed(Key::Enter));
     // Tab・候補のクリックでは欄が先にフォーカスを失うので、失ったフレームと、ポインタが一覧の上にある間も見る
     let over = std::mem::take(&mut st.over);
@@ -64,6 +71,7 @@ pub fn name_edit<T: Named>(
                 x.key_pressed(Key::Tab),
             )
         });
+        let tab = tab && (st.typed || st.moved);
         if up && st.pick > 0 {
             st.pick -= 1;
             st.moved = true;

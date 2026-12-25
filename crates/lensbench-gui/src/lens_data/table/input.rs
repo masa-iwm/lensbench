@@ -50,14 +50,19 @@ pub(super) fn key_input(ui: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, out: 
             .get(j)
             .filter(|_| col.numeric() && v.cell_ro(c, j, col).is_none())
         {
-            if let Ok(x) = col.text(r).trim().parse::<f64>() {
+            // 見せている字は丸めてあるので、全桁の値から
+            if let Ok(x) = col.edit_text(r).trim().parse::<f64>() {
                 let x = lensbench_gui_base::num::nudge(
                     x,
                     lensbench_gui_kit::widgets::num::key_step(m, false) * n,
                     false,
                 );
-                out.acts
-                    .extend(commit_act(r, j, col, &crate::json_view::fmt_num(x)));
+                out.acts.extend(commit_act(
+                    r,
+                    j,
+                    col,
+                    &lensbench_gui_base::text::edit_num(x),
+                ));
             }
         }
     }

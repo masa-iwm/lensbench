@@ -540,7 +540,9 @@ fn dim_edit(ui: &mut Ui, resp: &egui::Response, combo: Win, view: &mut View, dim
                     if esc || enter {
                         resp.request_focus();
                     }
-                    done = Some((*g, if esc { None } else { v }));
+                    // 見せている数のままなら、丸めた値を書かない
+                    let same = combo.gap(*g).is_some_and(|v| super::dim_start(v) == *text);
+                    done = Some((*g, if esc || same { None } else { v }));
                 }
             }
             if ui
