@@ -118,6 +118,8 @@ FFT の `psf`・`encircled`・`line-spread`・`image-sim` は、瞳のグリッ�
   `--device auto` では、同じシステム・同じ設定でも、プロセスがもう GPU を起動したか（GUI・serve で前に GPU を使ったか）で CPU と GPU の
   どちらで足すかが変わり、単精度の差で強度が 1e-7 倍程度違うことがある。結果をビットでそろえたいとき（照合・比べる試験）は
   `--device cpu` に固定する。
+- 光線が主光線の像点から射出瞳までの距離より遠くを通り、OPD の参照球に届かない点（像面が焦点から大きく外れたシステム）は、波面とストレール比だけを
+  空にして `warnings` に理由を残す。OPD を使うほかの解析（波面・Zernike・MTF・PSF など）と最適化の項はエラーになる。平行光を出すシステムは像空間をアフォーカルにする。
 - 横軸のある点で計算できない（瞳の縁がケラレるなど）ときはその点を空（NaN）にして `warnings` に理由を残す。
 - OpticStudio 26.1 との照合は `tests/refs/<システム>/mtf_family.json`・`psf_os.npz`（24 本、許容差と理由は `crates/lensbench-verify/src/mtf_refs.rs`）。
 - Python は `System.mtf`（`method="fft"`・`each_wave=True`・`axes=`・`polarization=`）・`mtf_focus`・`mtf_field`・`rms`（`vs=`）・`psf`（`huygens=True`）・`geo_mtf`・`huygens_mtf`（設定と結果は CLI と同じ）。

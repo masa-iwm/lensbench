@@ -121,6 +121,37 @@ pub fn ref_opl(s: &System, w: usize, pc: V3, kc: V3) -> impl Fn(V3, V3, f64) -> 
     move |q, k, opl| r.opl(ni, q, k, opl)
 }
 
+/// 像面に届く光線が参照球に届いているか。主光線の像点から射出瞳までの距離（参照球の半径）より遠くを通る光線は、参照球と
+/// 交わらず OPD が決まらない（像面が像から大きく外れた系、平行光を出す系に近い像面を置いたときなど）。けられと同じに
+/// 除くと、残った中心付近の光線だけの値が全体の値に見えるので、誤りにする。ok は像面に届き、けられていない光線、
+/// (pc, kc) は参照の主光線
+#[doc(hidden)]
+pub fn check_reference(
+    s: &System,
+    (pc, kc): (V3, V3),
+    opd: &[f64],
+    ok: impl Fn(usize) -> bool,
+) -> Result<()> {
+    let crate::pupil::RefSurface::Sphere { radius, .. } = crate::pupil::RefSurface::of(s, pc, kc)
+    else {
+        return Ok(());
+    };
+    let (mut n, mut missed) = (0usize, 0usize);
+    for (i, v) in opd.iter().enumerate() {
+        if ok(i) {
+            n += 1;
+            missed += usize::from(v.is_nan());
+        }
+    }
+    if missed > 0 {
+        invalid!(
+            code = crate::error::code::OPD_REFERENCE_MISSED;
+            "{missed} of {n} rays pass farther from the chief ray's image point than the exit pupil distance ({radius:.4} mm) and don't reach the OPD reference sphere, so the OPD isn't defined (move the image surface to the focus, or make the image space afocal if the output is collimated)"
+        );
+    }
+    Ok(())
+}
+
 /// 視野の光線 (px, py) の OPD [波]。ref_primary: 参照球の中心を主波長の主光線に（OpticStudio の光線の OPD）、
 /// false なら波長 w 自身の主光線に（Zernike、波面マップ）
 pub fn opd(
@@ -134,7 +165,8 @@ pub fn opd(
     Ok(opd_chief(s, field, px, py, w, ref_primary)?.0)
 }
 
-/// [`opd`] と、参照球の中心に使った主光線の追跡（ref_primary なら主波長、でなければ波長 w）
+/// [`opd`] と、参照球の中心に使った主光線の追跡（ref_primary なら主波長、でなければ波長 w）。瞳（単位円）の中の光線が
+/// 参照球に届かなければ誤り（[`check_reference`]）。瞳の外の点（補間の格子の外側など）は NaN のまま返す
 #[doc(hidden)]
 pub fn opd_chief(
     s: &System,
@@ -172,6 +204,9 @@ pub fn opd_chief(
     let wl = s.wave(w).mm();
     let opd = (0..r.len())
         .map(|i| (lc - (to(r.xyz[i], r.lmn[i], r.opl[i]) + r.lens_opd[i])) / wl)
-        .collect();
+        .collect::<Vec<f64>>();
+    check_reference(s, (pc, kc), &opd, |i| {
+        r.ok(i) && px[i] * px[i] + py[i] * py[i] <= 1.0 + 1e-9
+    })?;
     Ok((Opd { rays: r, opd }, rp))
 }

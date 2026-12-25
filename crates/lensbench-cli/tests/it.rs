@@ -15,6 +15,7 @@ mod extend;
 mod load_notes;
 mod nsc_auto;
 mod nsc_seq;
+mod opd_reference_missed;
 mod power_budget;
 mod run;
 mod search;

@@ -2015,6 +2015,7 @@ Vignetted by an aperture	開口で切れる
 Trace stopped	追跡が止まる
 Field {} · wave {}	視野 {}・波長 {}
 Passes {} %, aperture {} %	通る {} %、開口 {} %
+The image surface is far from the focus: move it to the focus, or turn on Afocal for the image space (system properties)	像面が焦点から大きく外れています: 焦点に動かすか、像空間のアフォーカル（システムのプロパティ）をオンにしてください
 All rays of the field are vignetted: check the apertures, the mechanical parts (system properties) and the fields	視野の光線はすべてケラレます: 開口・機構部品（システムのプロパティ）・視野を確かめてください
 Non-sequential trace	非順次の追跡
 Non-sequential trace: detector irradiance and power by ray path (reflections, ghosts) with the energy budget	非順次の追跡: 検出器の放射照度と光線の経路ごとのパワー（反射・ゴースト）、エネルギーの収支

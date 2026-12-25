@@ -696,6 +696,9 @@ fn zern_points(
         py.push(sy);
     }
     let (op, chief) = opd_chief(s, field, &px, &py, w, ref_primary)?;
+    // 部分開口の円が瞳からはみ出した所の点も当てはめに入るので、そこも確かめる
+    let c = &chief.rays[0];
+    lensbench_core::opd::check_reference(s, (c.xyz, c.lmn), &op.opd, |i| op.ok(i))?;
     let piston = if center {
         let i = px.len() - 1;
         px.pop();

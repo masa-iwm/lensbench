@@ -247,6 +247,9 @@ pub(super) fn error_hint(e: &crate::worker::CallErr) -> Option<String> {
         code::ALL_VIGNETTED => {
             "All rays of the field are vignetted: check the apertures, the mechanical parts (system properties) and the fields"
         }
+        code::OPD_REFERENCE_MISSED => {
+            "The image surface is far from the focus: move it to the focus, or turn on Afocal for the image space (system properties)"
+        }
         "not_implemented" => {
             "Not supported yet: the manual lists the supported surfaces and items (Reading .zmx files)"
         }

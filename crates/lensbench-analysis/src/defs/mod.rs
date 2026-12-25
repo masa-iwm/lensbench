@@ -174,17 +174,23 @@ pub fn field_vignetted(e: &Error) -> bool {
     matches!(e.code(), code::ALL_VIGNETTED | code::PUPIL_VIGNETTED)
 }
 
-/// 視野 i の結果 r を [`skip_vignetted`] の行にする。けられ（[`field_vignetted`]）は行として残し、それ以外の誤りは
+/// その視野だけ結果を出せない誤り（[`field_vignetted`]、または光線が参照球に届かず OPD が決まらない）か。後の方は光が
+/// 像面に届いているので、けられとして暗く数えてはいけない
+fn field_skipped(e: &Error) -> bool {
+    field_vignetted(e) || e.code() == lensbench_core::error::code::OPD_REFERENCE_MISSED
+}
+
+/// 視野 i の結果 r を [`skip_vignetted`] の行にする。出せない誤り（[`field_skipped`]）は行として残し、それ以外の誤りは
 /// 誤りとして返す。視野の繰り返しの中で `?` を付けるか [`lensbench_core::par::try_map`] の中で使うと、誤りが出た
 /// 時点でほかの視野の計算をやめる（[`skip_vignetted`] はどのみち最初のその誤りを返すので、待っても結果は同じ）
 pub(super) fn keep_vignetted<T>(i: usize, r: Result<T>) -> Result<(usize, Result<T>)> {
     match r {
-        Err(e) if !field_vignetted(&e) => Err(e),
+        Err(e) if !field_skipped(&e) => Err(e),
         r => Ok((i, r)),
     }
 }
 
-/// 視野ごとの結果を集める。視野全体がけられた視野（[`field_vignetted`]）は飛ばして注意「field N: …」を `warn` に足し、
+/// 視野ごとの結果を集める。結果を出せない視野（[`field_skipped`]）は飛ばして注意「field N: …」を `warn` に足し、
 /// ほかの視野の結果を返す（spot が全部けられた視野を空にするのと同じく、1 つの視野で解析全体を止めない）。
 /// どの視野も残らないときと、ほかの誤りはそのまま誤り
 pub(super) fn skip_vignetted<T>(
@@ -195,7 +201,7 @@ pub(super) fn skip_vignetted<T>(
     for (i, r) in rows {
         match r {
             Ok(x) => out.push(x),
-            Err(e) if field_vignetted(&e) => {
+            Err(e) if field_skipped(&e) => {
                 warn.push(format!("field {}: {e}", i + 1, e = e.warning_text()));
                 first.get_or_insert(e);
             }

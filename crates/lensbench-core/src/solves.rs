@@ -921,16 +921,19 @@ impl System {
         self.finish_thick(k, old, t)
     }
 
-    /// OPD の厚さのソルブの、今の系での像面の OPD [波] − 目標（光線が通らなければ NaN）
+    /// OPD の厚さのソルブの、今の系での像面の OPD [波] − 目標（光線が通らない・参照球に届かなければ NaN）
     fn opd_residual(&self, opd: f64, zone: f64) -> Result<f64> {
-        let o = crate::opd::opd(
+        let o = match crate::opd::opd(
             self,
             crate::system::FieldSel::Norm(0.0, 0.0),
             &[0.0],
             &[zone],
             None,
             true,
-        )?;
+        ) {
+            Err(e) if e.code() == crate::error::code::OPD_REFERENCE_MISSED => return Ok(f64::NAN),
+            o => o?,
+        };
         if !o.ok(0) {
             return Ok(f64::NAN);
         }

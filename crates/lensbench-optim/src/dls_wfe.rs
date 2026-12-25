@@ -159,6 +159,7 @@ pub(super) fn wfe_term(
         let opd: Vec<f64> = (0..b.len())
             .map(|i| (lc - (to(b.xyz[i], b.lmn[i], b.opl[i]) + b.lens_opd[i])) / wl)
             .collect();
+        lensbench_core::opd::check_reference(s, (pc, kc), &opd, |i| b.ok(i))?;
         let idx: Vec<usize> = (0..n).filter(|&i| b.ok(i) && opd[i].is_finite()).collect();
         let sw: f64 = idx.iter().map(|&i| wts[i]).sum();
         if idx.is_empty() || !(sw > 0.0) {

@@ -675,6 +675,7 @@ coating table {k} differs between configurations	コーティングの表 {k} �
 # core (analyses, units, plugins)
 the exit pupil can't be found (the pupil helper rays can't be solved); no OPD reference	射出瞳が求められません（瞳の算出の補助の光線が解けません）。OPD の基準が決められません
 the chief ray (wavelength {}) doesn't reach the image (surface {}, {why}); no OPD reference	主光線（波長 {}）が像面に届きません（面 {}{why}）。OPD の基準が決められません
+{missed} of {n} rays pass farther from the chief ray's image point than the exit pupil distance ({radius:.4} mm) and don't reach the OPD reference sphere, so the OPD isn't defined (move the image surface to the focus, or make the image space afocal if the output is collimated)	光線 {n} 本のうち {missed} 本が、主光線の像点から射出瞳までの距離（{radius:.4} mm）より遠くを通り、OPD の参照球に届かないので、OPD が決まりません（像面を焦点に置くか、平行光を出すシステムなら像空間をアフォーカルにしてください）
 grid side {n} must be an even number 4 or more	グリッドサイズ {n} は 4 以上の偶数にしてください
 MTF: the image space aperture is 0 (afocal?)	MTF: 像空間の開口が 0（アフォーカル？）
 MTF: the chief ray doesn't reach the image (the pupil size can't be set)	MTF: 主光線が像面に届きません（瞳の大きさを決められません）

@@ -9,7 +9,7 @@
 //! 理由を残し、ほかの点は続ける。
 
 use crate::analysis::{self, MtfAxes};
-use lensbench_core::error::Result;
+use lensbench_core::error::{Error, Result};
 use lensbench_core::focus::{FocusBase, FocusShift};
 use lensbench_core::invalid;
 use lensbench_core::pupil::{PupilAmp, PupilFunction, PupilGrid};
@@ -563,8 +563,18 @@ fn wfe_var(s: &System, os: &[&PupilFunction], r: RmsRef) -> Result<Vec<f64>> {
 
 /// 1 点の RMS（スポット半径・x・y、波面、ストレール比）。w None なら多色
 pub fn rms(s: &System, field: FieldSel, w: Waves, o: RmsOpts) -> Result<Rms> {
+    whole(rms_point(s, field, w, o)?)
+}
+
+/// 波面まで求まった値だけを返す
+fn whole((r, missed): (Rms, Option<Error>)) -> Result<Rms> {
+    missed.map_or(Ok(r), Err)
+}
+
+/// [`rms`] の値と、波面だけ求められなかった理由（[`rms_parts`]）
+fn rms_point(s: &System, field: FieldSel, w: Waves, o: RmsOpts) -> Result<(Rms, Option<Error>)> {
     if !o.polarization {
-        return rms_amp(s, field, w, o, None);
+        return rms_parts(s, field, w, o, None);
     }
     let co = lensbench_core::coating::Coatings::for_system(s)?;
     let ws: Vec<usize> = w
@@ -578,7 +588,7 @@ pub fn rms(s: &System, field: FieldSel, w: Waves, o: RmsOpts) -> Result<Rms> {
         crate::pupil_amp::POL_GRID,
         s.input_pol.jones(),
     )?;
-    rms_amp(s, field, w, o, Some(&pa))
+    rms_parts(s, field, w, o, Some(&pa))
 }
 
 /// [`rms`] に、膜・偏光の振幅 extra（[`PupilAmp`]、OpticStudio の「Use Polarization」）を足す。スポットの光線の重みに透過の
@@ -591,6 +601,18 @@ pub fn rms_amp(
     o: RmsOpts,
     extra: Option<&dyn PupilAmp>,
 ) -> Result<Rms> {
+    whole(rms_parts(s, field, w, o, extra)?)
+}
+
+/// [`rms_amp`] の値と、波面だけ求められなかった理由（光線が OPD の参照球に届かない
+/// [`lensbench_core::error::code::OPD_REFERENCE_MISSED`]。スポットは OPD によらないので値を返し、波面とストレール比は NaN）
+fn rms_parts(
+    s: &System,
+    field: FieldSel,
+    w: Waves,
+    o: RmsOpts,
+    extra: Option<&dyn PupilAmp>,
+) -> Result<(Rms, Option<Error>)> {
     let w = w.one();
     if o.rings == 0 {
         invalid!("the number of rings must be 1 or more");
@@ -633,34 +655,41 @@ pub fn rms_amp(
     let smp = grid.samples();
     let (px, py, wt) = (&smp.px, &smp.py, &smp.wt);
     let poly = w.is_none();
-    // OPD を求めた波長は Ok（瞳関数）、重み 0 の波長は Err（スポット用の追跡だけ）
+    // OPD を求めた波長は Ok（瞳関数）、重み 0 の波長と OPD の決まらない波長は Err（スポット用の追跡だけ）
     type Traced = std::result::Result<std::sync::Arc<PupilFunction>, RayBuf>;
     let mut rs: Vec<(usize, Traced)> = Vec::with_capacity(ws.len());
+    let mut missed: Option<Error> = None;
     for &wi in &ws {
-        rs.push(if ks.iter().any(|k| k.0 == wi) {
-            (
-                wi,
-                Ok(PupilFunction::trace_amp(
-                    s,
-                    field,
-                    Some(wi),
-                    grid,
-                    poly,
-                    extra,
-                )?),
-            )
-        } else {
-            let mut b = RayBuf::with_cols(Cols::XYZ | Cols::LMN);
-            s.try_trace_into(field, px, py, Some(wi), None, &mut b)?;
-            (wi, Err(b))
-        });
+        if ks.iter().any(|k| k.0 == wi) {
+            match PupilFunction::trace_amp(s, field, Some(wi), grid, poly, extra) {
+                Ok(p) => {
+                    rs.push((wi, Ok(p)));
+                    continue;
+                }
+                Err(e) if e.code() == lensbench_core::error::code::OPD_REFERENCE_MISSED => {
+                    missed.get_or_insert(e);
+                }
+                Err(e) => return Err(e),
+            }
+        }
+        let mut b = RayBuf::with_cols(Cols::XYZ | Cols::LMN);
+        s.try_trace_into(field, px, py, Some(wi), None, &mut b)?;
+        rs.push((wi, Err(b)));
     }
     let os: Vec<&PupilFunction> = rs
         .iter()
         .filter_map(|(_, r)| r.as_ref().ok().map(|p| &**p))
         .collect();
     // スポットの主光線は単色ならその波長、多色なら主波長（OPD の参照の主光線と同じ）
-    let rc = &os[0].chief;
+    let chief;
+    let rc = match os.first() {
+        Some(o) => &o.chief,
+        None => {
+            let wc = if poly { s.primary } else { ks[0].0 };
+            chief = s.try_trace(field, &[0.0], &[0.0], Some(wc), None, false)?;
+            &chief
+        }
+    };
     let tr: Vec<(usize, &RayBuf)> = rs
         .iter()
         .map(|(wi, r)| (*wi, r.as_ref().map_or_else(|t| t, |o| &o.rays)))
@@ -689,19 +718,29 @@ pub fn rms_amp(
     };
     let sx = mom(&|i| (sp.x[i] - rx).powi(2));
     let sy = mom(&|i| (sp.y[i] - ry).powi(2));
+    if missed.is_some() {
+        let r = Rms {
+            spot: sx.hypot(sy),
+            spot_x: sx,
+            spot_y: sy,
+            ..Rms::NAN
+        };
+        return Ok((r, missed));
+    }
     let vars = wfe_var(s, &os, o.reference)?;
     let (mut var, mut st) = (0.0, 0.0);
     for (&(_, k), &v) in ks.iter().zip(&vars) {
         var += k * v;
         st += k * (-(2.0 * std::f64::consts::PI).powi(2) * v).exp();
     }
-    Ok(Rms {
+    let r = Rms {
         spot: sx.hypot(sy),
         spot_x: sx,
         spot_y: sy,
         wfe: (var / wsum).sqrt(),
         strehl: st / wsum,
-    })
+    };
+    Ok((r, None))
 }
 
 /// 横軸を振った RMS
@@ -716,7 +755,7 @@ pub struct RmsSweep {
 fn rms_sweep(
     x: &[f64],
     label: impl Fn(f64) -> String,
-    one: impl Fn(f64) -> Result<Rms> + Sync + Send,
+    one: impl Fn(f64) -> Result<(Rms, Option<Error>)> + Sync + Send,
 ) -> RmsSweep {
     let mut warnings = Vec::new();
     // 点ごとに独立なので並列（警告は点の順）
@@ -724,10 +763,11 @@ fn rms_sweep(
         .into_iter()
         .zip(x)
         .map(|(r, &v)| {
-            r.unwrap_or_else(|e| {
+            let (r, e) = r.unwrap_or_else(|e| (Rms::NAN, Some(e)));
+            if let Some(e) = e {
                 warnings.push(format!("{}: {e}", label(v), e = e.warning_text()));
-                Rms::NAN
-            })
+            }
+            r
         })
         .collect();
     RmsSweep {
@@ -769,7 +809,7 @@ pub fn rms_vs_field(s: &System, axis: FieldAxis, h: &[f64], w: Waves, o: RmsOpts
     let mut r = rms_sweep(
         h,
         |h| format!("field {h}"),
-        |h| rms(&s, axis.sel(h), Waves::all_or(w), o),
+        |h| rms_point(&s, axis.sel(h), Waves::all_or(w), o),
     );
     r.warnings.splice(0..0, warn);
     r
@@ -800,7 +840,7 @@ pub fn rms_map(s: &System, pts: &[(f64, f64)], w: Waves, o: RmsOpts) -> RmsSweep
         },
         |k| {
             let (x, y) = pts[k as usize];
-            rms(&s, FieldSel::Norm(x, y), Waves::all_or(w), o)
+            rms_point(&s, FieldSel::Norm(x, y), Waves::all_or(w), o)
         },
     );
     r.warnings.splice(0..0, warn);
@@ -815,7 +855,7 @@ pub fn rms_vs_focus(s: &System, field: FieldSel, dz: &[f64], w: Waves, o: RmsOpt
         dz,
         |z| format!("shift {z}"),
         |z| {
-            rms(
+            rms_point(
                 &defocus_shared(s, z, fb.as_ref())?,
                 field,
                 Waves::all_or(w),
@@ -833,7 +873,7 @@ pub fn rms_vs_wavelength(s: &System, field: FieldSel, lams: &[f64], o: RmsOpts) 
         |l| {
             let (d, w) = s.with_wavelength(l)?;
             let d2: std::borrow::Cow<'_, System> = field_at_wave(&d, w, o)?;
-            rms(&d2, field, Waves::One(w), o)
+            rms_point(&d2, field, Waves::One(w), o)
         },
     )
 }

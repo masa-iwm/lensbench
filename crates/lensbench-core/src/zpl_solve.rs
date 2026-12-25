@@ -255,7 +255,10 @@ impl<'a> SysHost<'a> {
         self.opdc = if r.status.surf().is_some() {
             0.0
         } else {
-            crate::opd::opd(s, field, &[x[2]], &[x[3]], Some(w), true)?.opd[0]
+            match crate::opd::opd(s, field, &[x[2]], &[x[3]], Some(w), true) {
+                Err(e) if e.code() == crate::error::code::OPD_REFERENCE_MISSED => f64::NAN,
+                o => o?.opd[0],
+            }
         };
         Ok(Flow::Go)
     }
