@@ -13,6 +13,7 @@ mod config_table;
 mod detector_sensor;
 mod extend;
 mod irradiance;
+mod irradiance_wave;
 mod load_notes;
 mod nsc_auto;
 mod nsc_seq;

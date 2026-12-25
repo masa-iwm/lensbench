@@ -662,3 +662,29 @@ fn real_lens_peak_matches_strehl_from_opd() {
         "POP {got} vs Strehl {strehl}"
     );
 }
+
+/// 後ろの空間の座標を変える面からは伝えない（変換の中身が 0 なら伝える）
+#[test]
+fn distance_refuses_a_surface_that_moves_the_space_after_it() {
+    use lensbench_core::surface::{After, Tilt};
+    let tilt = |d: [f64; 5]| Tilt { d, order: 0 };
+    let s = paraxial_lens(100.0, 10.0);
+    let free = pop::distance_to(&s, 1, 2, 1.0).unwrap();
+    let try_with = |before: Option<Tilt>, after: After| {
+        let mut turned = s.clone();
+        turned
+            .edit(|rx| {
+                rx.surfaces[1].before = before;
+                rx.surfaces[1].after = after;
+                Ok(())
+            })
+            .unwrap();
+        pop::distance_to(&turned, 1, 2, 1.0)
+    };
+    let (still, wedge) = (tilt([0.0; 5]), tilt([0.0, 0.0, 0.1, 0.0, 0.0]));
+    assert!(try_with(Some(wedge), After::Reverse).is_err());
+    assert!(try_with(None, After::Tilt(tilt([0.0, 0.5, 0.0, 0.0, 0.0]))).is_err());
+    assert_eq!(try_with(Some(wedge), After::None).unwrap(), free);
+    assert_eq!(try_with(Some(still), After::Reverse).unwrap(), free);
+    assert_eq!(try_with(None, After::Tilt(still)).unwrap(), free);
+}

@@ -302,6 +302,7 @@ pub(super) fn run_beam(
                 });
                 hits.push(Hit {
                     tri,
+                    wave: w,
                     pupil: [m.cx[q], m.cy[q]],
                     w: p,
                     e: p * epj,

@@ -3295,7 +3295,7 @@ The system can't be built, so the table can't be edited. Undo the last change (C
 The change was taken back: {}	変更を取り消しました: {}
 The changes in the table since the last update were taken back: {}	最後に更新した後の表の変更をまとめて取り消しました: {}
 Irradiance distribution	照度分布
-Irradiance distribution: a map on the image surface or the camera from the light source's power [W/mm²], without diffraction	照度分布: 光源のパワーから求めた像面・カメラの照度の図 [W/mm²]（回折は入らない）
+Irradiance distribution: a map on the image surface or the camera from the light source's power [W/mm²], by rays or with diffraction	照度分布: 光源のパワーから求めた像面・カメラの照度の図 [W/mm²]（光線か、回折を入れた計算）
 Map area	図の範囲
 Map half width	図の半幅
 Map center	図の中心

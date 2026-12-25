@@ -1,6 +1,7 @@
 //! 像面の照度分布（`irradiance`）: 光源のパワー・スペクトル・出方と、コーティングの損失・ケラレを入れて、像面（カメラが
 //! あればセンサ）の照度の図を出す。計算は光量の通し計算（[`super::power`]）と同じ光線と、瞳を分けた三角形
-//! （[`super::sensor`]）で、幾何光学（回折は入らない）
+//! （[`super::sensor`]）で、幾何光学（回折は入らない）。`method` を `diffraction` にすると、像面の前の自由空間の始めに
+//! 光線から作った場を像面まで伝える（[`super::irradiance_wave`]）
 
 use lensbench_core::{Error, FieldSel, Result, System};
 use schemars::JsonSchema;
@@ -11,6 +12,7 @@ use lensbench_analysis::{Analysis, Cx, Meta, Saved, Variant};
 use lensbench_export::table;
 use lensbench_project::light::{Camera, Exposure};
 
+use super::irradiance_wave::{detector_stats, Waves};
 use super::power::{
     beam_source, detector_camera, pupil_launch, run_beam, BeamIn, PowerParams, Resolved, Want,
 };
@@ -29,6 +31,17 @@ pub(super) enum Area {
     Light,
 }
 
+/// 計算の方法
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub(super) enum Method {
+    /// Geometrical optics (no diffraction)
+    #[default]
+    Rays,
+    /// The field made from the rays is propagated to the image surface, with diffraction
+    Diffraction,
+}
+
 /// 照度分布の設定
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
@@ -36,6 +49,8 @@ pub(super) struct IrradianceParams {
     /// Field number (from 1)
     #[schemars(extend("x-min" = 1))]
     pub field: usize,
+    /// How to compute the map
+    pub method: Method,
     /// Power of the light source (the project's light source if omitted; 1 W without one)
     #[schemars(extend("x-unit" = "W"))]
     pub power: Option<f64>,
@@ -61,6 +76,7 @@ impl Default for IrradianceParams {
     fn default() -> Self {
         IrradianceParams {
             field: 1,
+            method: Method::Rays,
             power: None,
             area: Area::Auto,
             half: None,
@@ -103,7 +119,7 @@ impl Analysis for Irradiance {
         Meta {
             name: "irradiance",
             about: "Irradiance on the image surface or the sensor: a map from the light source's power [W/mm²]",
-            help: "Irradiance map on the image surface [W/mm²] from the project's light source (its power, spectrum and emission, for example the Gaussian emission of a fiber), with coating losses, absorption and vignetting, computed with the same rays as power-budget: the pupil is split into triangles without gaps and the power of each is spread over the area where it lands. This is geometrical optics: diffraction is not included, and a warning is given when the light is about as narrow as its diffraction spread. With a camera (a detector block with a sensor) at the image surface the map covers the sensor by default, and the result also has the electrons per pixel and the same detector values as power-budget. The light source is the one of the loaded beam; without a light source (and for .zmx) 1 W is used. Works for ideal (paraxial) lenses. grid_irradiance has index j·nx + i, j along +y",
+            help: "Irradiance map on the image surface [W/mm²] from the project's light source (its power, spectrum and emission, for example the Gaussian emission of a fiber), with coating losses, absorption and vignetting, computed with the same rays as power-budget: the pupil is split into triangles without gaps and the power of each is spread over the area where it lands. This is geometrical optics (method rays): diffraction is not included, and a warning is given when the light is about as narrow as its diffraction spread. With method diffraction the field made from the rays, with the same power distribution, is propagated through the free space before the image surface, so the map has the diffraction spread and the fringes of a focused or clipped beam (each wavelength is coherent, and the wavelengths are summed in power). With a camera (a detector block with a sensor) at the image surface the map covers the sensor by default, and the result also has the electrons per pixel and the same detector values as power-budget. The light source is the one of the loaded beam; without a light source (and for .zmx) 1 W is used. Works for ideal (paraxial) lenses. grid_irradiance has index j·nx + i, j along +y",
         }
     }
     fn run(&self, cx: &Cx<'_>, a: &IrradianceParams) -> Result<Value> {
@@ -164,13 +180,37 @@ impl Analysis for Irradiance {
             return Err(Error::Invalid("no light reaches the image surface".into()));
         }
         let sensor = cam.as_ref().map(|(_, _, c)| &c.sensor);
-        let win = window(a, sensor, hits)?;
-        let shares = win.shares(hits);
-        let map = win.map(&shares, |k| hits[k].w);
+        let mut detector = o.row["detector"].clone();
+        let m = match a.method {
+            Method::Rays => {
+                let win = window(a, sensor, extent(hits))?;
+                let shares = win.shares(hits);
+                let light = Light::of(hits);
+                notes.extend(diffraction_note(s, f, hits, &light)?);
+                Map {
+                    irradiance: win.map(&shares, |k| hits[k].w),
+                    electrons: win.map(&shares, |k| hits[k].e),
+                    arrived: hits.iter().map(|h| h.w).sum(),
+                    light,
+                    win,
+                }
+            }
+            Method::Diffraction => {
+                let waves = Waves::new(s, f, &source, hits, a.grid, &mut notes)?;
+                let win = window(a, sensor, waves.extent())?;
+                let (map, spots) = waves.map(win, hits, cam.is_some())?;
+                if let Some((_, _, c)) = &cam {
+                    let (id, kind) = (detector["id"].take(), detector["kind"].take());
+                    detector = detector_stats(c, &spots, exposure);
+                    detector["id"] = id;
+                    detector["kind"] = kind;
+                }
+                map
+            }
+        };
+        let (win, light, map) = (&m.win, &m.light, &m.irradiance);
         let [dx, dy] = win.step();
-        let arrived: f64 = hits.iter().map(|h| h.w).sum();
         let inside: f64 = map.iter().sum::<f64>() * dx * dy;
-        let light = Light::of(hits);
         // 断面は光の重心を通る（重心が窓の外なら窓の端）
         let [nx, ny] = win.cells;
         let at: [usize; 2] = std::array::from_fn(|q| {
@@ -181,36 +221,31 @@ impl Analysis for Irradiance {
         let (x, y) = (win.axis(0), win.axis(1));
         let section_x = |m: &[f64]| m[at[1] * nx..(at[1] + 1) * nx].to_vec();
         let section_y = |m: &[f64]| -> Vec<f64> { (0..ny).map(|j| m[j * nx + at[0]]).collect() };
-        if let Some(n) = diffraction_note(s, f, hits, &light)? {
-            notes.push(n);
-        }
         let mut out = json!({
             "field": a.field,
             "source": { "id": source.id, "from": from, "power_w": o.row["source_power_w"], "from_beam": link,
                         "coupled": o.row["coupled"] },
-            "method": "rays",
+            "method": a.method,
             "center_mm": win.center, "size_mm": win.size, "cells": win.cells, "cell_mm": [dx, dy],
-            "arrived_w": arrived, "in_map_w": inside,
+            "arrived_w": m.arrived, "in_map_w": inside,
             "peak_w_mm2": map.iter().copied().fold(0.0, f64::max),
             "light_center_mm": light.center, "light_rms_radius_mm": light.rms,
             "x": x, "y": y,
             "section_at_mm": [x[at[0]], y[at[1]]],
-            "irradiance_x": section_x(&map), "irradiance_y": section_y(&map),
+            "irradiance_x": section_x(map), "irradiance_y": section_y(map),
         });
         if let Some(sn) = sensor {
             let px = sn.pixel_mm();
             // 露光時間があれば露光の間の、無ければ 1 秒あたりの、画素 1 つの電子数
-            let t = o.row["detector"]["exposure_s"].as_f64();
+            let t = detector["exposure_s"].as_f64();
             let area = px[0] * px[1] * t.unwrap_or(1.0);
-            let e: Vec<f64> = (win.map(&shares, |k| hits[k].e).into_iter())
-                .map(|v| v * area)
-                .collect();
+            let e: Vec<f64> = m.electrons.iter().map(|v| v * area).collect();
             out["cell_pixels"] = json!([dx / px[0], dy / px[1]]);
             out["electrons_unit"] = json!(if t.is_some() { "e⁻" } else { "e⁻/s" });
             out["electrons_x"] = json!(section_x(&e));
             out["electrons_y"] = json!(section_y(&e));
             out["grid_electrons"] = json!(e);
-            out["detector"] = o.row["detector"].clone();
+            out["detector"] = detector;
         }
         out["grid_irradiance"] = json!(map);
         let mut seen = std::collections::HashSet::new();
@@ -218,6 +253,18 @@ impl Analysis for Irradiance {
         out["warnings"] = json!(notes);
         Ok(out)
     }
+}
+
+/// 像面の照度の図 1 つ
+pub(super) struct Map {
+    pub win: Window,
+    /// 升ごとの照度 [W/mm²]
+    pub irradiance: Vec<f64>,
+    /// 升ごとの電子数の毎秒の面密度 [1/(s·mm²)]
+    pub electrons: Vec<f64>,
+    /// 像面に届くパワー [W]
+    pub arrived: f64,
+    pub light: Light,
 }
 
 fn save_cells(v: &Value, path: &std::path::Path) -> Result<Saved> {
@@ -293,17 +340,17 @@ fn camera(cx: &Cx<'_>, notes: &mut Vec<String>) -> Result<Option<(String, String
 }
 
 /// 像面の光の重心と RMS 半径（パワーの重み）
-struct Light {
-    center: P2,
-    rms: f64,
+pub(super) struct Light {
+    pub center: P2,
+    pub rms: f64,
 }
 
 impl Light {
-    fn of(hits: &[Hit]) -> Light {
+    pub(super) fn of(hits: &[Hit]) -> Light {
         Self::weigh(hits.iter().flat_map(|h| h.tri.map(|p| (p, h.w / 3.0))))
     }
 
-    fn weigh(points: impl Iterator<Item = (P2, f64)>) -> Light {
+    pub(super) fn weigh(points: impl Iterator<Item = (P2, f64)>) -> Light {
         let (mut w, mut c, mut r2) = (0.0, [0.0; 2], 0.0);
         for (p, v) in points {
             // 重みつきの平均と分散を 1 点ずつ更新する（中心から離れた小さい光でも桁落ちしない）
@@ -323,11 +370,22 @@ impl Light {
     }
 }
 
-/// 図の窓
+/// 三角形の範囲 [下, 上]（x・y の順）
+pub(super) fn extent<'a>(hits: impl IntoIterator<Item = &'a Hit>) -> [P2; 2] {
+    let mut e = [[f64::MAX, f64::MIN]; 2];
+    for p in hits.into_iter().flat_map(|h| h.tri) {
+        for q in 0..2 {
+            e[q] = [e[q][0].min(p[q]), e[q][1].max(p[q])];
+        }
+    }
+    e
+}
+
+/// 図の窓。e は光の範囲
 fn window(
     a: &IrradianceParams,
     sensor: Option<&lensbench_project::light::Sensor>,
-    hits: &[Hit],
+    e: [P2; 2],
 ) -> Result<Window> {
     let of_sensor = match (a.area, sensor) {
         (Area::Sensor, None) => {
@@ -341,12 +399,6 @@ fn window(
     let (mut center, mut size) = match of_sensor {
         Some(s) => ([0.0; 2], s.size_mm()),
         None => {
-            let mut e = [[f64::MAX, f64::MIN]; 2];
-            for p in hits.iter().flat_map(|h| h.tri) {
-                for q in 0..2 {
-                    e[q] = [e[q][0].min(p[q]), e[q][1].max(p[q])];
-                }
-            }
             // 光の外側に 1 割の余白。点に集まる光は 1 µm か画素 8 つの幅で見る
             let min = sensor.map_or(1e-3, |s| 8.0 * s.pixel_mm()[0].max(s.pixel_mm()[1]));
             let side = (1.1 * (e[0][1] - e[0][0]).max(e[1][1] - e[1][0])).max(min);
@@ -373,43 +425,47 @@ fn window(
     })
 }
 
-/// 光の広がりが回折の広がりに近いとき、照度の図が当てにならないことの注意。
+/// 面 j の光の回折の広がりの半径 [mm]（系の主波長）。
 ///
-/// 絞りの光の半径 a から、絞りの中心を出た傾き u の光線が像面で高さ B·u に来る系の、回折の広がりは 0.61·λ·|B|/a
-/// （焦点ならエアリーディスクの半径。平行光なら絞りから像面までの距離で決まる）。半径は RMS 半径の √2 倍（一様な円の半径、
-/// ガウスの 1/e² 半径）で比べる
+/// 絞りの光の半径 a から、絞りの中心を出た傾き u の光線が面 j で高さ B·u に来る系の、回折の広がりは 0.61·λ·|B|/a
+/// （焦点ならエアリーディスクの半径。平行光なら絞りから面までの距離で決まる）。半径は RMS 半径の √2 倍（一様な円の半径、
+/// ガウスの 1/e² 半径）
+pub(super) fn blur(s: &System, f: FieldSel, hits: &[Hit], j: usize) -> Result<f64> {
+    let (w, stop) = (s.primary, s.stop());
+    let (y, _) = s.ptrace_from(stop, 0.0, 1.0, w, None);
+    let n = s.index_before(stop, w);
+    let a = std::f64::consts::SQRT_2 * light_at(s, f, hits, stop)?.rms;
+    Ok(0.61 * s.wavelengths[w] * 1e-3 / n * y[j].abs() / a)
+}
+
+/// 面 j の光の重心と RMS 半径（像面の三角形 hits の重心の光線から）
+pub(super) fn light_at(s: &System, f: FieldSel, hits: &[Hit], j: usize) -> Result<Light> {
+    let w = s.primary;
+    let hxy = s.try_trace(f, &[0.0], &[0.0], Some(w), None, false)?.hx_hy;
+    let (px, py): (Vec<f64>, Vec<f64>) = hits.iter().map(|h| (h.pupil[0], h.pupil[1])).unzip();
+    let spec = s.object_spec(hxy.0, hxy.1)?;
+    let t = s.trace_launch(&pupil_launch(spec, hxy, &px, &py), w, Some(j), false);
+    Ok(Light::weigh(
+        (hits.iter().enumerate())
+            .filter(|(k, _)| t.traced(*k))
+            .map(|(k, h)| ([t.rays[k].xyz[0], t.rays[k].xyz[1]], h.w)),
+    ))
+}
+
+/// 光の広がりが回折の広がりに近いとき、光線の照度の図が当てにならないことの注意
 fn diffraction_note(
     s: &System,
     f: FieldSel,
     hits: &[Hit],
     light: &Light,
 ) -> Result<Option<String>> {
-    let (w, stop) = (s.primary, s.stop());
-    let c = s.try_trace(f, &[0.0], &[0.0], Some(w), None, false)?;
-    let hxy = c.hx_hy;
-    let (px, py): (Vec<f64>, Vec<f64>) = hits.iter().map(|h| (h.pupil[0], h.pupil[1])).unzip();
-    let t = s.trace_launch(
-        &pupil_launch(s.object_spec(hxy.0, hxy.1)?, hxy, &px, &py),
-        w,
-        Some(stop),
-        false,
-    );
-    let on_stop = Light::weigh(
-        (hits.iter().enumerate())
-            .filter(|(k, _)| t.traced(*k))
-            .map(|(k, h)| ([t.rays[k].xyz[0], t.rays[k].xyz[1]], h.w)),
-    );
-    let (y, _) = s.ptrace_from(stop, 0.0, 1.0, w, None);
-    let n = s.index_before(stop, w);
-    let b = y[s.image()].abs();
-    let r2 = std::f64::consts::SQRT_2;
-    let blur = 0.61 * s.wavelengths[w] * 1e-3 / n * b / (r2 * on_stop.rms);
-    let radius = r2 * light.rms;
+    let blur = blur(s, f, hits, s.image())?;
+    let radius = std::f64::consts::SQRT_2 * light.rms;
     if !(blur.is_finite() && radius < 4.0 * blur) {
         return Ok(None);
     }
     Ok(Some(format!(
-        "the light on the image surface (radius {:.3e} mm) is not much wider than its diffraction spread (about {:.3e} mm): the peak and the shape are geometrical and not reliable here; use the physical optics propagation (pop, pop-beam)",
+        "the light on the image surface (radius {:.3e} mm) is not much wider than its diffraction spread (about {:.3e} mm): the peak and the shape are geometrical and not reliable here; use method diffraction",
         radius, blur
     )))
 }

@@ -8,6 +8,7 @@ pub mod figs;
 mod imagesim;
 mod interference;
 mod irradiance;
+mod irradiance_wave;
 mod nsc;
 mod nsc_seq;
 mod pop_beam;

@@ -77,6 +77,7 @@ lensbench layout   project.json --beams all --out beams.svg          # プロジ
 lensbench beams    project.json                                      # 光束の表（透過・けられ・主光線の光路長と参照との差）
 lensbench power-budget project.json                                  # 光量の通し計算（光源のパワーをブロックごと・センサの画素の電子数まで）
 lensbench irradiance project.json --area light                      # 像面の照度分布 [W/mm²]（カメラがあればセンサ全体の図と画素の電子数。--area light で光の広がりに合わせる）
+lensbench irradiance project.json --area light --method diffraction # 同じ図を、回折を入れて計算する（焦点の近く）
 lensbench source-waves project.json --count 5                       # 光源のスペクトル × 検出器の QE から波長とウェイト（GUI の「光源から」と同じ。プロジェクトは変えない）
 lensbench bom      project.json --save bom.csv                       # 部品表（品ごとの個数。--by placement で置いた品ごとの大域の座標）
 lensbench rays     system.zmx --fan grid --rays 7 --save rays.npz

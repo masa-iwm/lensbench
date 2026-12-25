@@ -785,6 +785,7 @@ surface {j} (1 to the image)	面 {j}（1〜像面）
 too few rays reach surface {j} ({used})	面 {j} に届く光線が少ないです（{used} 本）
 surface {to} must come after surface {j} (up to the image)	面 {to} は面 {j} より後の面（〜像面）
 surface {q} between surfaces {j} and {to} (only flat dummy surfaces may be between)	面 {j} と面 {to} の間の面 {q}（間は平面のダミー面だけ）
+surface {q} tilts or decenters the space after it: put a flat dummy surface after it and start there	面 {q} の「後」のチルト・偏心で、後ろの空間の座標が変わります。その面の後に平面のダミー面を置いて、そこから始めてください
 surface {to} is not ahead in the propagation direction (distance {t})	面 {to} は伝搬の向きの後ろにありません（距離 {t}）
 the PSF pupil grid {:?} must be 4 or more and the image grid {ni} 2 or more	PSF の瞳のグリッド {:?} は 4 以上、像のグリッド {ni} は 2 以上にしてください
 PSF: the chief ray is parallel to the image surface	PSF: 主光線が像面に平行です
@@ -4309,7 +4310,7 @@ the medium of a mirror can't be changed (change the block instead)	ミラーの�
 surface_edits: surface {surface}: {why}	surface_edits: 面 {surface}: {why}
 surface_edits: coordinate break {surface}: {why}	surface_edits: 座標ブレーク {surface}: {why}
 Irradiance on the image surface or the sensor: a map from the light source's power [W/mm²]	像面・センサの照度分布: 光源のパワーから求めた図 [W/mm²]
-Irradiance map on the image surface [W/mm²] from the project's light source (its power, spectrum and emission, for example the Gaussian emission of a fiber), with coating losses, absorption and vignetting, computed with the same rays as power-budget: the pupil is split into triangles without gaps and the power of each is spread over the area where it lands. This is geometrical optics: diffraction is not included, and a warning is given when the light is about as narrow as its diffraction spread. With a camera (a detector block with a sensor) at the image surface the map covers the sensor by default, and the result also has the electrons per pixel and the same detector values as power-budget. The light source is the one of the loaded beam; without a light source (and for .zmx) 1 W is used. Works for ideal (paraxial) lenses. grid_irradiance has index j·nx + i, j along +y	プロジェクトの光源（パワー・スペクトル・ファイバーのガウスなどの出方）から求めた、像面の照度の図 [W/mm²]。コーティングの損失・吸収・ケラレを入れ、光量の通し計算（power-budget）と同じ光線で計算する: 瞳を隙間なく三角形に分け、それぞれのパワーを光の落ちる面積に広げる。幾何光学なので回折は入らず、光の幅が回折の広がりと同じくらいのときは注意を出す。像面にカメラ（センサのある検出器のブロック）があれば、デフォルトではセンサ全体の図になり、画素ごとの電子数と、power-budget と同じ検出器の値も出る。光源は読み込んだ光束のもの。光源が無いとき（.zmx も）は 1 W とする。理想レンズ（近軸の面）にも使える。grid_irradiance の番号は j·nx + i、j は +y の向き
+Irradiance map on the image surface [W/mm²] from the project's light source (its power, spectrum and emission, for example the Gaussian emission of a fiber), with coating losses, absorption and vignetting, computed with the same rays as power-budget: the pupil is split into triangles without gaps and the power of each is spread over the area where it lands. This is geometrical optics (method rays): diffraction is not included, and a warning is given when the light is about as narrow as its diffraction spread. With method diffraction the field made from the rays, with the same power distribution, is propagated through the free space before the image surface, so the map has the diffraction spread and the fringes of a focused or clipped beam (each wavelength is coherent, and the wavelengths are summed in power). With a camera (a detector block with a sensor) at the image surface the map covers the sensor by default, and the result also has the electrons per pixel and the same detector values as power-budget. The light source is the one of the loaded beam; without a light source (and for .zmx) 1 W is used. Works for ideal (paraxial) lenses. grid_irradiance has index j·nx + i, j along +y	プロジェクトの光源（パワー・スペクトル・ファイバーのガウスなどの出方）から求めた、像面の照度の図 [W/mm²]。コーティングの損失・吸収・ケラレを入れ、光量の通し計算（power-budget）と同じ光線で計算する: 瞳を隙間なく三角形に分け、それぞれのパワーを光の落ちる面積に広げる。これは幾何光学（method rays）で、回折は入らず、光の幅が回折の広がりと同じくらいのときは注意を出す。method diffraction は、同じパワーの分布で光線から作った場を、像面の前の自由空間で像面まで伝えるので、集光した光や縁で切られた光の回折の広がりと縞が入る（波長ごとにコヒーレントで、波長の間はパワーで足す）。像面にカメラ（センサのある検出器のブロック）があれば、デフォルトではセンサ全体の図になり、画素ごとの電子数と、power-budget と同じ検出器の値も出る。光源は読み込んだ光束のもの。光源が無いとき（.zmx も）は 1 W とする。理想レンズ（近軸の面）にも使える。grid_irradiance の番号は j·nx + i、j は +y の向き
 The whole sensor when a detector with a sensor sits at the image surface, otherwise the extent of the light	像面にセンサのある検出器があればセンサ全体、無ければ光の広がり
 The whole sensor	センサ全体
 The extent of the light on the image surface	像面の光の広がり
@@ -4323,7 +4324,17 @@ no light source: the values are for 1 W (give power, or add a light source to th
 no light reaches the image surface	像面に光が届きません
 give 2 values for center	center には値を 2 つ与えてください
 area sensor needs a detector with a sensor (a camera) at the image surface	area sensor には、像面にセンサのある検出器（カメラ）が要ります
-the light on the image surface (radius {:.3e} mm) is not much wider than its diffraction spread (about {:.3e} mm): the peak and the shape are geometrical and not reliable here; use the physical optics propagation (pop, pop-beam)	像面の光（半径 {:.3e} mm）が回折の広がり（約 {:.3e} mm）に比べて十分に広くありません。最大値と形は幾何光学の値で、ここでは当てになりません。波動光学の伝搬（pop・pop-beam）を使ってください
+the light on the image surface (radius {:.3e} mm) is not much wider than its diffraction spread (about {:.3e} mm): the peak and the shape are geometrical and not reliable here; use method diffraction	像面の光（半径 {:.3e} mm）が回折の広がり（約 {:.3e} mm）に比べて十分に広くありません。最大値と形は幾何光学の値で、ここでは当てになりません。方法（method）を diffraction にしてください
+How to compute the map	図の計算の方法
+Geometrical optics (no diffraction)	幾何光学（回折は入らない）
+The field made from the rays is propagated to the image surface, with diffraction	光線から作った場を像面まで伝える（回折が入る）
+method diffraction needs free space straight in front of the image surface (the image surface must not be tilted or decentered; if the surface before it tilts or decenters the space after it, put a flat dummy surface after that surface); otherwise use method rays	method diffraction には、像面のすぐ前に自由空間が要ります（像面のチルト・偏心は不可。前の面が「後」のチルト・偏心を持つときは、その面の後に平面のダミー面を置く）。できなければ method rays を使ってください
+method diffraction needs a flat image surface; use method rays	method diffraction には平らな像面が要ります。method rays を使ってください
+the light is narrow (close to a focus) at surface {}, where the field is made from the rays: the diffraction before that surface is not included, and the map is not reliable	光線から場を作る面 {} で、光が細くなっています（焦点に近い）。その面より前の回折は入らないので、図は当てになりません
+the light on the image surface (half width {:.3e} mm) is too wide for method diffraction: its fringes are about {:.3e} mm fine; use method rays, which is accurate there	像面の光（半幅 {:.3e} mm）が method diffraction には広すぎます（縞の細かさは約 {:.3e} mm）。method rays を使ってください（この広さなら正確です）
+{:.1} % of the light is clipped at the image surface; this clipping is not in the map	光の {:.1} % が像面でケラレになります。このケラレは図に入っていません
+the light is propagated to the image surface with the paraxial approximation, which misplaces its edge by up to {:.3e} mm; use method rays for the position and size of the light	像面までの伝搬が近軸の近似なので、光の縁の位置が最大 {:.3e} mm ずれます。光の位置と大きさは method rays で見てください
+Computed with diffraction	回折を入れて計算
 Irradiance distribution	照度分布
 Electrons per pixel: average over the color and polarizer pixels (the detector values give each kind)	画素の電子数: 色や偏光子の画素の種類の平均（種類ごとの値は検出器の値を見てください）
 Electrons per pixel	画素の電子数

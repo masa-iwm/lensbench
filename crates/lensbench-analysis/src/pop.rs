@@ -768,7 +768,7 @@ fn support(b: &Beam) -> ((f64, f64), (f64, f64)) {
 }
 
 /// 場のある範囲の、中心からの半幅（x・y）
-pub(crate) fn extent(b: &Beam) -> (f64, f64) {
+pub fn extent(b: &Beam) -> (f64, f64) {
     let (sx, sy) = support(b);
     let ex = (sx.1 - b.x0).abs().max((sx.0 - b.x0).abs()) + 0.5 * b.dx;
     let ey = (sy.1 - b.y0).abs().max((sy.0 - b.y0).abs()) + 0.5 * b.dy;
@@ -937,6 +937,9 @@ fn square_to_disk(u: f64, v: f64) -> (f64, f64) {
     )
 }
 
+/// 瞳座標 (px, py) の点ごとの、瞳の面積あたりのパワー（相対値）
+pub type PupilPower<'a> = &'a dyn Fn(&[f64], &[f64]) -> Result<Vec<f64>>;
+
 /// 視野 field・波長 w の光線を面 j まで追跡し、面 j の接平面の上の場を作る（面 j の後の媒質の中）
 pub fn beam_from_rays(
     s: &System,
@@ -944,6 +947,30 @@ pub fn beam_from_rays(
     w: Option<usize>,
     j: usize,
     o: &RayBeamOpts,
+) -> Result<RayBeam> {
+    // 瞳のアポダイゼーション（瞳の単位円の中のパワーは 1 のまま）
+    let apod = lensbench_core::pupil::ApodMap::new(s, field)?;
+    let m = if apod.is_uniform() {
+        1.0
+    } else {
+        1.0 / mean_square(&apod)
+    };
+    let power = |px: &[f64], py: &[f64]| {
+        Ok((px.iter().zip(py))
+            .map(|(&x, &y)| m * apod.amp(x, y).powi(2))
+            .collect())
+    };
+    beam_from_rays_weighted(s, field, w, j, o, &power)
+}
+
+/// [`beam_from_rays`] と同じで、瞳の上のパワーの分布を瞳のアポダイゼーションの代わりに power で与える
+pub fn beam_from_rays_weighted(
+    s: &System,
+    field: FieldSel,
+    w: Option<usize>,
+    j: usize,
+    o: &RayBeamOpts,
+    power: PupilPower<'_>,
 ) -> Result<RayBeam> {
     let w = w.unwrap_or(s.primary);
     if j == 0 || j > s.image() {
@@ -1109,13 +1136,8 @@ pub fn beam_from_rays(
             }
         }
     }
-    // 瞳のアポダイゼーション（瞳の単位円の中のパワーは 1 のまま）
-    let apod = lensbench_core::pupil::ApodMap::new(s, field)?;
-    if !apod.is_uniform() {
-        let m = 1.0 / mean_square(&apod).sqrt();
-        for (i, a) in amp.iter_mut().enumerate() {
-            *a *= m * apod.amp(px[i], py[i]);
-        }
+    for (a, p) in amp.iter_mut().zip(power(&px, &py)?) {
+        *a *= p.max(0.0).sqrt();
     }
     lensbench_core::par::check_cancel()?;
     // 格子
@@ -1299,7 +1321,8 @@ fn aperture_reach(a: Aperture, xc: f64, yc: f64) -> f64 {
     }
 }
 
-/// 面 j の後の空間を、次の面（間はすべて平面のダミー面で媒質が同じ）の頂点面まで進む距離（伝搬の向きに測る）
+/// 面 j の後の空間を、面 to（間はすべて平面のダミー面で媒質が同じ）の頂点面まで進む距離（伝搬の向きに測る）。頂点面は
+/// 面 j の座標の z に垂直な面で、面 to 自身の「前」のチルト・偏心は入らない
 pub fn distance_to(s: &System, j: usize, to: usize, dir: f64) -> Result<f64> {
     if to <= j || to > s.image() {
         invalid!("surface {to} must come after surface {j} (up to the image)");
@@ -1311,13 +1334,16 @@ pub fn distance_to(s: &System, j: usize, to: usize, dir: f64) -> Result<f64> {
             let plain = d.typ() == lensbench_core::surface::SurfType::Standard
                 && d.c == 0.0
                 && !d.is_mirror()
-                && d.before.is_none()
+                && !d.moves_before()
                 && d.mat == s.surfaces[j].mat;
             if !plain {
                 notimpl!("surface {q} between surfaces {j} and {to} (only flat dummy surfaces may be between)");
             }
         }
         if !d.ignore {
+            if d.moves_after() {
+                notimpl!("surface {q} tilts or decenters the space after it: put a flat dummy surface after it and start there");
+            }
             t += d.t;
         }
     }

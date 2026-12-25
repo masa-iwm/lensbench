@@ -508,6 +508,20 @@ pub fn medium_edges(surfaces: &[Surface]) -> Vec<bool> {
 }
 
 impl Surface {
+    /// 「前」の変換が座標を動かす
+    pub fn moves_before(&self) -> bool {
+        self.before.is_some_and(|t| t.d != [0.0; 5])
+    }
+
+    /// 「後」の変換で、次の面へ渡す座標がこの面の座標から（z の間隔のほかに）動く
+    pub fn moves_after(&self) -> bool {
+        match self.after {
+            After::None => false,
+            After::Reverse => self.moves_before(),
+            After::Tilt(t) => t.d != [0.0; 5],
+        }
+    }
+
     /// 鏡（材料が [`Material::Mirror`]）
     pub fn is_mirror(&self) -> bool {
         self.mat.is_mirror()

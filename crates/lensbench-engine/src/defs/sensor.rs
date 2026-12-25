@@ -156,6 +156,8 @@ fn clip(p: &[P2], r: [P2; 2]) -> Vec<P2> {
 /// 像面に落ちた三角形 1 つ
 pub(super) struct Hit {
     pub tri: Tri,
+    /// 波長の番号
+    pub wave: usize,
     /// 三角形の重心の瞳座標
     pub pupil: P2,
     /// パワー [W]

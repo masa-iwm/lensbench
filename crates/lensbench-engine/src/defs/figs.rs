@@ -379,6 +379,9 @@ pub fn irradiance(v: &Value, fx: &FigureCx) -> Option<Figure> {
             &n(&v["section_at_mm"][1], 4),
         ],
     ));
+    if v["method"] == "diffraction" {
+        f = f.note(Text::new("Computed with diffraction"));
+    }
     let d = &v["detector"];
     if d.is_object() {
         f = f.note(Text::with(

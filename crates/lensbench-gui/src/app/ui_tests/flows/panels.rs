@@ -954,6 +954,35 @@ fn flow_irradiance_distribution() {
     );
 }
 
+/// 照度分布の方法を回折に替える → 同じパワーで計算し直し、図に「回折を入れて計算」の注が出る
+#[test]
+fn flow_irradiance_with_diffraction() {
+    let mut d = Drive::new(
+        "diffraction",
+        open("examples/projects/P16_twyman_green.json"),
+    );
+    d.add_analysis("Irradiance distribution");
+    d.expect_result("irradiance");
+    let value = |d: &Drive| {
+        d.result("irradiance")
+            .and_then(|r| r.1.cloned())
+            .unwrap_or_default()
+    };
+    let v = value(&d);
+    d.press("Irradiance distribution");
+    d.choose("Method", 0, "diffraction");
+    let p = d.expect_result("irradiance");
+    assert_eq!(p["method"], "diffraction", "{p}");
+    let w = value(&d);
+    assert_eq!(w["method"], "diffraction");
+    let (a, b) = (v["arrived_w"].as_f64(), w["arrived_w"].as_f64());
+    assert!(
+        a.zip(b).is_some_and(|(a, b)| (a - b).abs() < 1e-9 * a),
+        "{a:?} {b:?}"
+    );
+    assert_ne!(v["peak_w_mm2"], w["peak_w_mm2"]);
+}
+
 /// 系をまたぐ POP: 足す → 計算される → 位相・Zernike の札に切り替える → 設定で Zernike の円を打つ → その円で計算し直す
 #[test]
 fn flow_pop_beam_zernike() {
