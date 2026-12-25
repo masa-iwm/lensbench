@@ -127,6 +127,9 @@ fn flow_an_unlisted_catalog_source_keeps_its_reference() {
         lensbench_project::doc_ops::DocOp::SetProject { fields },
     ]));
     d.settle();
+    // 解析の自動のやり直し（待ってから始まる）を終わらせてから選ぶ。後から届くと、下で見る下の行の理由を上書きする
+    std::thread::sleep(crate::app::timing::SETTLE);
+    d.settle();
     d.choose("Catalog light source", 0, "Values below");
     let now = d.h.state_mut().c.d.doc.truth().sources;
     assert_eq!(now, src, "[values below]");
