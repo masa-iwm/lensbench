@@ -221,6 +221,35 @@ fn narrow_cards_stack_and_scroll() {
     assert!(is_table(&f.views[0]) && plot(&f, &look).needed(300.0, 300.0, &mut m) > 1500.0);
 }
 
+/// 1 字だけの狭い列や空の列があっても、右の列まで描く。残りの幅が無くなったら、そこから右は描かない
+#[test]
+fn a_narrow_column_does_not_end_the_table() {
+    let row = |i: usize| Row {
+        label: T::raw(format!("{i}")),
+        value: T::raw(""),
+        more: vec![T::raw(format!("key{i}")), T::raw("table")],
+    };
+    let mut p = Panel::rows((1..4).map(row).collect());
+    p.head = ["面", "", "境界", "種類"].map(T::raw).to_vec();
+    let f = fig(vec![p], 1);
+    let at = |w: f32| {
+        texts(
+            &plot(&f, &Look::default())
+                .draw(&Zoom::new(), v2(w, 300.0), &mut m)
+                .prims,
+        )
+    };
+    let t = at(400.0);
+    for s in ["面", "境界", "種類", "1", "key1", "3", "key3", "table"] {
+        assert!(t.iter().any(|x| x == s), "{s} in {t:?}");
+    }
+    let t = at(50.0);
+    assert!(
+        t.iter().any(|x| x == "3") && !t.iter().any(|x| x == "種類"),
+        "{t:?}"
+    );
+}
+
 /// 凡例で隠した系列は、線・カーソルの値・縦軸の範囲から消え、凡例には薄く残って戻せる
 #[test]
 fn a_hidden_curve_leaves_the_graph_but_not_the_legend() {

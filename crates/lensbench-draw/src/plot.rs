@@ -729,14 +729,14 @@ impl Plot<'_> {
                 .fold(0.0, f32::max);
             // 最後の列のほかは、残りの幅の半分まで
             let left = r.right() - x;
+            if left < 12.0 {
+                break;
+            }
             let w = if c + 1 < n {
                 want.min(left * 0.6)
             } else {
                 left
             };
-            if w < 12.0 {
-                break;
-            }
             for (i, t) in rows
                 .iter()
                 .enumerate()

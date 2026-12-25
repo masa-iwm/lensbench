@@ -2,6 +2,7 @@
 
 use lensbench_core::freeform::sag_xy;
 use lensbench_core::material::Material;
+use lensbench_core::math::{cross, norm};
 use lensbench_core::report::system_data;
 use lensbench_core::seidel::{seidel_info, signed_indices};
 use lensbench_core::system::FieldSel;
@@ -338,11 +339,8 @@ fn fno_at(s: &System, f: usize, w: usize) -> [f64; 2] {
     };
     let k0 = r.rays[0].lmn;
     let n = s.image_index(w).abs();
-    let sin = |i: usize| {
-        let k = r.rays[i].lmn;
-        let c = (k0[0] * k[0] + k0[1] * k[1] + k0[2] * k[2]).clamp(-1.0, 1.0);
-        (1.0 - c * c).sqrt()
-    };
+    // 外積から出す（内積の 1 − cos² は、ほぼ平行な光で桁落ちする）
+    let sin = |i: usize| norm(cross(k0, r.rays[i].lmn));
     [1.0 / (n * (sin(1) + sin(2))), 1.0 / (n * (sin(3) + sin(4)))]
 }
 

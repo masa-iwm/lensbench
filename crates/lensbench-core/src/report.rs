@@ -19,8 +19,9 @@ pub(crate) fn working_fnum(s: &System) -> f64 {
     let m: f64 = r.rays[1..]
         .iter()
         .map(|x| {
-            let c = dot(x.lmn, k0).clamp(-1.0, 1.0);
-            1.0 - c * c
+            // sin² は外積から出す（内積の 1 − cos² は、ほぼ平行な光で桁落ちする）
+            let v = cross(x.lmn, k0);
+            dot(v, v)
         })
         .sum::<f64>()
         / 4.0;

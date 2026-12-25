@@ -225,3 +225,60 @@ SURF 3\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n",
     assert!(out.shift.iter().all(|v| v.is_nan()), "{:?}", out.shift);
     assert!(out.range.is_nan(), "{}", out.range);
 }
+
+/// 像空間で光がほぼ平行な系でも、作動 F 値（システムデータと、処方の視野・波長ごと）が桁落ちしない。
+/// 向きの差の長さ d = 2 sin(θ/2) から出した sin θ = d·√(1 − d²/4) と比べる
+#[test]
+fn the_working_fnumber_keeps_its_digits_near_collimation() {
+    let sin = |a: [f64; 3], b: [f64; 3]| {
+        let d2: f64 = (0..3).map(|i| (a[i] - b[i]).powi(2)).sum();
+        (d2 * (1.0 - d2 / 4.0)).sqrt()
+    };
+    for r in [2e3, 3e4, 7e5, 2e6] {
+        let raw = zmx::parse_text(&format!(
+            "VERS 260327 42\nMODE SEQ\nUNIT MM X W X CM MR CPMM\nENPD 10\nFTYP 0 0 2 1 0 0 0\n\
+XFLN 0 0\nYFLN 0 5\nFWGN 1 1\nWAVM 1 0.5875618 1\nPWAV 1\n\
+SURF 0\n  TYPE STANDARD\n  CURV 0.0\n  DISZ INFINITY\n\
+SURF 1\n  STOP\n  TYPE STANDARD\n  CURV {}\n  DISZ 5\n{}\
+SURF 2\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 100\n\
+SURF 3\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n",
+            1.0 / r,
+            glas(1.5168),
+        ))
+        .unwrap();
+        let s = zmx::build(&raw, &Default::default(), &[], None).unwrap();
+        let out = Analyses::builtin()
+            .get("prescription")
+            .unwrap()
+            .run_json(&Cx::new(&s), &json!({}))
+            .unwrap();
+        for f in 0..2 {
+            let t = s
+                .try_trace(
+                    FieldSel::Index(f),
+                    &[0.0, 0.0, 0.0, 1.0, -1.0],
+                    &[0.0, 1.0, -1.0, 0.0, 0.0],
+                    Some(0),
+                    None,
+                    false,
+                )
+                .unwrap();
+            let k = |i: usize| sin(t.rays[i].lmn, t.rays[0].lmn);
+            let want = [1.0 / (k(1) + k(2)), 1.0 / (k(3) + k(4))];
+            let got = &out["fno"][f];
+            for (key, want) in ["tan", "sag"].into_iter().zip(want) {
+                close(
+                    got[key].as_f64().unwrap(),
+                    want,
+                    1e-8,
+                    &format!("R {r} field {f} {key}"),
+                );
+            }
+            if f == 0 {
+                let m = (1..5).map(|i| k(i) * k(i)).sum::<f64>() / 4.0;
+                let wfno = lensbench_core::report::system_data(&s).wfno;
+                close(wfno, 0.5 / m.sqrt(), 1e-8, "wfno");
+            }
+        }
+    }
+}
