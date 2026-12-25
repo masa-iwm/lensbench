@@ -212,8 +212,8 @@ Cooke トリプレットの 7° の視野で、係数 1.5・3 のガウスの RM
   0.3〜1 % 違う（[OpticStudio との違い](os-diff.md#3-opticstudio-の出力がマニュアルや自分の別の解析と食い違う所合わせていない)）
 - 瞳の上の干渉縞（`interference`）の `rms_waves` のウェイトは、2 つの光束の振幅の積 A₁A₂（干渉の項の大きさ）。参照球との干渉では
   `wavefront` の RMS と同じ A になる。OpticStudio の Interferogram は RMS を出さない
-- スポット・重心・幾何の MTF と包囲エネルギーは、光線のウェイトが強度 A²
-- 入らない値: Zernike の係数、フィッティングの残りの `rms_fit`、P-V、干渉縞の強度（`interference`）、相対照度
+- スポット・重心・幾何の MTF と包囲エネルギー、相対照度と実効 F 値は、光線のウェイトが強度 A²（光の量）
+- 入らない値: Zernike の係数、フィッティングの残りの `rms_fit`、P-V、干渉縞の強度（`interference`）
 - アポダイゼーションの無いシステムでは、どのウェイトも 1
 
 ## Zernike 係数と視野・円環の Zernike・カーディナルポイント
@@ -315,7 +315,9 @@ Cooke トリプレットの 7° の視野で、係数 1.5・3 のガウスの RM
   通る割合 `through`、この面でケラレる割合 `clipped`。面より前でケラレた光線は描かない。視野のケラレ係数を使う（OpticStudio と同じ。
   `--no-vignetting-factors` で使わずに、瞳全体を面の開口だけでケラレさせる）。自動のクリア半径では光線は切られない（開口・固定のクリア半径の面が切る）。
 - `relative-illumination`（Relative Illumination 相当）: 正規化視野 0〜1 を `--points` 点で、主光線の像点に届く光束の射影立体角から求めた軸上に対する
-  照度（RELI）と実効 F 値（EFNO）。面の開口でケラレる向きは光束の縁を探して入れる。`--polarization` で瞳で平均したコーティング・
+  照度（RELI）と実効 F 値（EFNO）。瞳のアポダイゼーションがあれば、射影立体角に光の量 A² のウェイトを掛けて積分する（OpticStudio は A⁴ に
+  当たる値を出す。[OpticStudio との違い](os-diff.md#4-物理として違う扱いにした所)）。中心の遮蔽のように光束の縁の内側をさえぎる開口は、
+  アポダイゼーションの有無によらず数えない。面の開口でケラレる向きは光束の縁を探して入れる。`--polarization` で瞳で平均したコーティング・
   フレネルの透過率の軸上との比を掛け、実効 F 値は透過を含めた F/√T にする（OpticStudio の Use Polarization と同じ）。OpticStudio の図の実効 F 値は
   瞳の標本（デフォルトの Ray Density 10）で数 % 大きく出る（標本を増やすと lensbench の値に近づく）。OpticStudio は物体の 1 点の光束で求めるので、収差がとても大きく像の 1 点に
   広い視野の光が集まるシステムでは違う（超広角の `tests/aim_wide/W2` の視野 0.6 で OpticStudio 0.964・lensbench 0.81。外側の視野から来る光が面 2 に当たらず抜ける分が lensbench だけに入る）。

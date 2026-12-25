@@ -2897,6 +2897,7 @@ an f-theta distortion term has no field, reference or peak	f-θ の歪曲の項�
 the distortion of field ({hx}, {hy}) needs field angles below 90 degrees	視野 ({hx}, {hy}) の歪曲には 90 度より小さい視野の角が要ります
 the grid distortion needs a field off the axis	グリッド歪曲には軸外の視野が要ります
 the relative illumination needs a field off the axis (in the field direction)	相対照度には（視野を振る向きに）軸外の視野が要ります
+{missing} of {} rays inside the pupil (direction {a:.3} rad) can't be solved to reach the image point, so the illumination can't be weighted by the apodization	瞳の内側の光線 {missing} / {} 本（向き {a:.3} rad）を像点に届くように解けないので、照度にアポダイゼーションのウェイトを付けられません
 the vignetting plot needs a field off the axis (in the field direction)	ケラレ図には（視野を振る向きに）軸外の視野が要ります
 the grid distortion needs field angles below 90 degrees	グリッド歪曲には 90 度より小さい視野の角が要ります
 the chief ray of field ({}, {}) stopped (surface {j})	視野 ({}, {}) の主光線が止まりました（面 {j}）

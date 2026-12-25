@@ -5,11 +5,16 @@
 //! 物体の輝度が一様なら Ωp に比例する（輝度は光線に沿って保たれる）。けられ係数は使わず、面の開口でけられる向きは
 //! 瞳の半径を縮めて縁を探す（縁が中心から見て星形であること）。
 //!
+//! 系に瞳のアポダイゼーションがあれば、面積の代わりに、瞳の点の光量の重み A²（振幅 A、[`ApodMap`]）を掛けた積分
+//! ∫ A² dΩp を使う（[`weighted`]。像面の照度は届く光の量に比例する。スポットの重みと同じ）。OpticStudio の
+//! Relative Illumination・RELI・EFNO は A⁴ に当たる値を出すが、合わせない。
+//!
 //! 1 つの物体点からの光束の向き（像点はばらつく）で測ると、照度は収差の分だけずれる（照合の系で 3e-3）。
 
 use lensbench_core::error::Result;
 use lensbench_core::invalid;
 use lensbench_core::math::*;
+use lensbench_core::pupil::ApodMap;
 use lensbench_core::system::{FieldSel, System};
 use lensbench_core::trace::RayOut;
 
@@ -21,6 +26,8 @@ struct Ctx<'a> {
     s: &'a System,
     w: usize,
     tr: &'a Tracer<'a>,
+    /// 面の開口でけられた光線も届いたものとする（縁の内側の光線。中の遮蔽は、縁だけを見る一様な瞳と同じく数えない）
+    pass: bool,
 }
 
 /// 縁の点の数の既定（面積はリチャードソン外挿で 1/n⁴ の誤差、照合の系で 128 と 512 の差が 1e-7 以下）
@@ -103,7 +110,7 @@ fn ray(
     };
     let (p0, k0) = s.pupil_ray(spec, v);
     let r = (cx.tr)(p0, k0);
-    if r.status.surf().is_some() || r.vig != 0 || !r.xyz[0].is_finite() {
+    if r.status.surf().is_some() || (r.vig != 0 && !cx.pass) || !r.xyz[0].is_finite() {
         return Ok(None);
     }
     *near = Some(Near { h, p: q, v, jac });
@@ -221,29 +228,25 @@ fn ray_to(
 /// その先の 1 刻みの中を二分法で詰める。像面が焦点から大きく外れた系（二回通過で像面が瞳の近くにある系など）では、
 /// 縁の光線を像点に着けるには視野を何倍も動かす必要があり、中心から 1 歩で跳ぶとニュートン法が収束しないことがある。
 /// 前は解けなかった最初の半径を境目と決めていたので、けられの無い系でも縁を内側に取り、相対照度が所々 0.2〜3 % 落ちた
-fn rim_dir(cx: &Ctx, x0: (f64, f64), h0: (f64, f64), c0: Near, a: f64) -> Result<V3> {
+///
+/// 返すのは解けた縁の光線と、縁の半径（けられなければ 1）
+fn rim_dir(cx: &Ctx, x0: (f64, f64), h0: (f64, f64), c0: Near, a: f64) -> Result<(Solved, f64)> {
     let (c, sn) = (a.cos(), a.sin());
     let mut h = h0;
     // 近くの届いた光線（[`ray`]）。初めは主光線、継続法・二分法では届いた半径の下端の光線から
     let mut near = Some(c0);
     if let Some(k) = ray_to(cx, x0, &mut h, (c, sn), &mut near, Start::Far)? {
-        return Ok(k);
+        return Ok(((k, h, near.expect("届いた光線")), 1.0));
     }
     let mut best = None;
     let (mut lo, mut hl, mut near_lo) = (0.0, h0, c0);
-    // 解けた半径の下端 lo から、刻み step 先を解く
-    let try_at = |m: f64, hl: (f64, f64), near_lo: Near, start| -> Result<Option<Solved>> {
-        let mut hm = hl;
-        let mut near = Some(near_lo);
-        Ok(ray_to(cx, x0, &mut hm, (m * c, m * sn), &mut near, start)?
-            .map(|k| (k, hm, near.expect("届いた光線"))))
-    };
+    let try_at = |m: f64, hl, near_lo, start| solve_at(cx, x0, (m * c, m * sn), hl, near_lo, start);
     let mut step: f64 = 0.25;
     while lo < 1.0 && step >= RIM_STEP_MIN {
         let m = (lo + step).min(1.0);
         match try_at(m, hl, near_lo, Start::Step)? {
             Some((k, hm, nm)) => {
-                (lo, hl, near_lo, best) = (m, hm, nm, Some(k));
+                (lo, hl, near_lo, best) = (m, hm, nm, Some((k, hm, nm)));
                 step *= 2.0;
             }
             None => step *= 0.5,
@@ -255,17 +258,194 @@ fn rim_dir(cx: &Ctx, x0: (f64, f64), h0: (f64, f64), c0: Near, a: f64) -> Result
         while hi - lo > RIM_TOL {
             let m = 0.5 * (lo + hi);
             match try_at(m, hl, near_lo, Start::Bisect)? {
-                Some((k, hm, nm)) => (lo, hl, near_lo, best) = (m, hm, nm, Some(k)),
+                Some((k, hm, nm)) => (lo, hl, near_lo, best) = (m, hm, nm, Some((k, hm, nm))),
                 None => hi = m,
             }
         }
     }
     match best {
-        Some(k) => Ok(k),
+        Some(k) => Ok((k, lo)),
         None => invalid!(
             "no ray of the field reaches its image point through the pupil (direction {a:.3} rad)"
         ),
     }
+}
+
+/// 解けた光線（視野 h、届いた光線 near）から、瞳の点 p を通って像点 x0 に着く光線を解く
+fn solve_at(
+    cx: &Ctx,
+    x0: (f64, f64),
+    p: (f64, f64),
+    mut h: (f64, f64),
+    near: Near,
+    start: Start,
+) -> Result<Option<Solved>> {
+    let mut near = Some(near);
+    Ok(ray_to(cx, x0, &mut h, p, &mut near, start)?.map(|k| (k, h, near.expect("届いた光線"))))
+}
+
+/// 瞳の向き a の、縁より内側の半径 rs（昇順）を通って像点 x0 に着く光線の向き。1 つ内側の解けた光線から外へ順に解く。
+/// 解けなければ、主光線・縁の光線から 1 歩で跳び（面の形の段などで像点への着き方が途中で跳ぶと、内側から続けて
+/// 進めない）、それでも解けなければ間を半分ずつに刻む。
+///
+/// 段のすぐ近くでは、どの視野の光線も像点に着かない瞳の点がある（光が来ない隙間）。そこは両隣の解けた向きの間を
+/// 半径で直線につなぐ（縁の面積の中での取り分が、隣の点の重みになるだけ）。1/4 を超える点が解けなければ誤り
+fn inner_dirs(
+    cx: &Ctx,
+    x0: (f64, f64),
+    center: Solved,
+    (rim, rim_r): (Solved, f64),
+    a: f64,
+    rs: &[f64],
+) -> Result<Vec<V3>> {
+    let (c, sn) = (a.cos(), a.sin());
+    let at = |m: f64, from: Solved, start| solve_at(cx, x0, (m * c, m * sn), from.1, from.2, start);
+    let (mut lo, mut last) = (0.0, center);
+    let mut out: Vec<Option<V3>> = Vec::with_capacity(rs.len());
+    for &target in rs {
+        let mut hit = at(target, last, Start::Step)?;
+        for from in [center, rim] {
+            if hit.is_none() {
+                hit = at(target, from, Start::Far)?;
+            }
+        }
+        let mut step = 0.5 * (target - lo);
+        while hit.is_none() && step >= RIM_STEP_MIN {
+            let m = (lo + step).min(target);
+            match at(m, last, Start::Step)? {
+                Some(k) => {
+                    (lo, last) = (m, k);
+                    if m == target {
+                        hit = Some(k);
+                    }
+                }
+                None => step *= 0.5,
+            }
+        }
+        if let Some(k) = hit {
+            (lo, last) = (target, k);
+        }
+        out.push(hit.map(|k| k.0));
+    }
+    let missing = out.iter().filter(|k| k.is_none()).count();
+    if 4 * missing > rs.len() {
+        invalid!(
+            "{missing} of {} rays inside the pupil (direction {a:.3} rad) can't be solved to reach the image point, so the illumination can't be weighted by the apodization",
+            rs.len()
+        );
+    }
+    // 解けた点 [中心, …, 縁] の間を直線でつなぐ
+    let known: Vec<(f64, V3)> = std::iter::once((0.0, center.0))
+        .chain(rs.iter().zip(&out).filter_map(|(&r, k)| k.map(|k| (r, k))))
+        .chain([(rim_r, rim.0)])
+        .collect();
+    Ok(rs
+        .iter()
+        .zip(&out)
+        .map(|(&r, k)| {
+            k.unwrap_or_else(|| {
+                let i = known.partition_point(|q| q.0 < r);
+                let ((r0, a), (r1, b)) = (known[i - 1], known[i]);
+                let f = (r - r0) / (r1 - r0);
+                std::array::from_fn(|x| a[x] + f * (b[x] - a[x]))
+            })
+        })
+        .collect())
+}
+
+/// アポダイゼーションのある瞳の、縁までの半径を 1 とした動径 t の求積（[0, 1] のガウス・ルジャンドル）と、点での微分
+struct Radial {
+    t: Vec<f64>,
+    w: Vec<f64>,
+    /// 点 j での t の微分を、値の並び [中心, t の点…, 縁] の重みで表したもの（全部の点を通る多項式の微分）
+    d: Vec<Vec<f64>>,
+}
+
+impl Radial {
+    /// 重み A² の求積が足りる点の数を、光線を追わずに瞳の面積の積分 ∫ A² t dt で選ぶ
+    fn new(ap: &ApodMap) -> Radial {
+        const MAX: usize = 64;
+        let probe = |n: usize| -> Vec<f64> {
+            let (x, w) = lensbench_core::opd::gauss_legendre(n);
+            (0..8)
+                .map(|k| {
+                    let (sn, c) = (k as f64 * std::f64::consts::FRAC_PI_4).sin_cos();
+                    x.iter()
+                        .zip(&w)
+                        .map(|(&x, &w)| {
+                            let t = 0.5 * (x + 1.0);
+                            w * t * ap.amp(t * c, t * sn).powi(2)
+                        })
+                        .sum()
+                })
+                .collect()
+        };
+        let full = probe(MAX);
+        let n = [8, 12, 16, 24, 32, 48]
+            .into_iter()
+            .find(|&n| {
+                probe(n)
+                    .iter()
+                    .zip(&full)
+                    .all(|(a, b)| (a - b).abs() <= 1e-8 * b)
+            })
+            .unwrap_or(MAX);
+        let (x, w) = lensbench_core::opd::gauss_legendre(n);
+        let t: Vec<f64> = x.iter().map(|x| 0.5 * (x + 1.0)).collect();
+        let w = w.iter().map(|w| 0.5 * w).collect();
+        let nodes: Vec<f64> = std::iter::once(0.0)
+            .chain(t.iter().copied())
+            .chain([1.0])
+            .collect();
+        // 重心形の重み（ラグランジュ補間の微分の行列）
+        let b: Vec<f64> = (0..nodes.len())
+            .map(|i| {
+                (0..nodes.len())
+                    .filter(|&k| k != i)
+                    .map(|k| 0.25 / (nodes[i] - nodes[k]))
+                    .product()
+            })
+            .collect();
+        let d = (1..=n)
+            .map(|j| {
+                let mut row: Vec<f64> = (0..nodes.len())
+                    .map(|i| {
+                        if i == j {
+                            0.0
+                        } else {
+                            b[i] / b[j] / (nodes[j] - nodes[i])
+                        }
+                    })
+                    .collect();
+                row[j] = -row.iter().sum::<f64>();
+                row
+            })
+            .collect();
+        Radial { t, w, d }
+    }
+}
+
+/// 瞳の向き 1 本の、求積の点ごとの (向きの動径の微分 ∂u/∂t, 向き u, 光量の重み A²)
+type Spoke = Vec<([f64; 2], [f64; 2], f64)>;
+
+/// 重み付きの射影立体角 ∫ A² dΩp = ∫∫ A² (∂u/∂t × ∂u/∂a) dt da（u は接平面の向き (L, M)）。瞳の向き a の微分は両隣の
+/// 差にする。A が 1 なら、縁の点の多角形の面積と同じ値になる（多角形の面積の t の微分がこの和）
+fn weighted(q: &Radial, spokes: &[Spoke], step: usize) -> f64 {
+    let m = spokes.len() / step;
+    let mut s = 0.0;
+    for i in 0..m {
+        let (here, next, prev) = (
+            &spokes[i * step],
+            &spokes[(i + 1) % m * step],
+            &spokes[(i + m - 1) % m * step],
+        );
+        for (j, w) in q.w.iter().enumerate() {
+            let (ut, _, a2) = here[j];
+            let (n, p) = (next[j].1, prev[j].1);
+            s += w * a2 * 0.5 * (ut[0] * (n[1] - p[1]) - ut[1] * (n[0] - p[0]));
+        }
+    }
+    s.abs()
 }
 
 /// [`ray_to`] の始めの点
@@ -309,7 +489,7 @@ const RIM_TOL: f64 = 1e-10;
 const RIM_STEP_MIN: f64 = 1.0 / 1024.0;
 
 /// 視野 field の波長 w の主光線が像面に当たる点に届く光束の射影立体角 Ωp に、像空間の屈折率の 2 乗をかけたもの
-/// （光学的な方向余弦 n′L・n′M の面積）。n は縁の点の数（偶数、8 以上）
+/// （光学的な方向余弦 n′L・n′M の面積）。アポダイゼーションがあれば、瞳の点の光量の重み A²（瞳の中心で 1）を掛けた積分。n は縁の点の数（偶数、8 以上）
 pub fn exit_cone(s: &System, field: FieldSel, w: usize, n: usize) -> Result<f64> {
     if s.afocal {
         invalid!("the illumination of an afocal image space is not supported");
@@ -323,7 +503,13 @@ pub fn exit_cone(s: &System, field: FieldSel, w: usize, n: usize) -> Result<f64>
     let h0 = s.field_sel_norm(field, w)?;
     let tr = s.ray_tracer(w);
     let mut v0 = None;
-    let cx = Ctx { s, w, tr: &tr };
+    let cx = Ctx {
+        s,
+        w,
+        tr: &tr,
+        pass: false,
+    };
+    let inner = Ctx { pass: true, ..cx };
     let Some(c) = ray(&cx, h0, (0.0, 0.0), &mut v0)? else {
         invalid!(code = lensbench_core::error::code::PUPIL_VIGNETTED; "the chief ray doesn't reach the image");
     };
@@ -340,15 +526,39 @@ pub fn exit_cone(s: &System, field: FieldSel, w: usize, n: usize) -> Result<f64>
     let nrm = normalize([-zx, -zy, 1.0]);
     let e1 = normalize(sub([1.0, 0.0, 0.0], scale(nrm, nrm[0])));
     let e2 = cross(nrm, e1);
+    let apod = ApodMap::new(s, field)?;
+    let radial = (!apod.is_uniform()).then(|| Radial::new(&apod));
+    let plane = |d: V3| [dot(d, e1), dot(d, e2)];
     // 縁の点は独立に解く（並列、結果はスレッド数によらない）
     let ks: Vec<usize> = (0..n).collect();
-    let pts = lensbench_core::par::try_map(&ks, |&k| -> Result<(f64, f64)> {
+    let pts = lensbench_core::par::try_map(&ks, |&k| -> Result<((f64, f64), Spoke)> {
         lensbench_core::par::check_cancel()?;
         let a = 2.0 * std::f64::consts::PI * k as f64 / n as f64;
-        let d = rim_dir(&cx, x0, h0, v0, a)?;
-        Ok((dot(d, e1), dot(d, e2)))
+        let (rim_ray, r) = rim_dir(&cx, x0, h0, v0, a)?;
+        let rim = plane(rim_ray.0);
+        let mut spoke = Spoke::new();
+        if let Some(q) = &radial {
+            let rs: Vec<f64> = q.t.iter().map(|t| t * r).collect();
+            let mut u = vec![plane(c.2)];
+            u.extend(
+                inner_dirs(&inner, x0, (c.2, h0, v0), (rim_ray, r), a, &rs)?
+                    .into_iter()
+                    .map(plane),
+            );
+            u.push(rim);
+            for (j, row) in q.d.iter().enumerate() {
+                let ut = [0, 1].map(|x| row.iter().zip(&u).map(|(d, u)| d * u[x]).sum());
+                let a2 = apod.amp(rs[j] * a.cos(), rs[j] * a.sin()).powi(2);
+                spoke.push((ut, u[j + 1], a2));
+            }
+        }
+        Ok(((rim[0], rim[1]), spoke))
     })?;
+    let (pts, spokes): (Vec<(f64, f64)>, Vec<Spoke>) = pts.into_iter().unzip();
     let area = |step: usize| -> f64 {
+        if let Some(q) = &radial {
+            return weighted(q, &spokes, step);
+        }
         let m = n / step;
         let mut a = 0.0;
         for i in 0..m {

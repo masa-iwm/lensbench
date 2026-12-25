@@ -236,7 +236,7 @@ pub struct RelIllumOut {
     /// 実効 F ナンバー（演算子 EFNO と同じ）
     #[serde(deserialize_with = "crate::nan::v")]
     pub effective_fno: Vec<f64>,
-    /// 瞳の上で平均した膜・フレネルの透過率（polarization のときだけ）
+    /// 瞳の上で平均した膜・フレネルの透過率（polarization のときだけ。アポダイゼーションの光量の重み付き）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[serde(deserialize_with = "crate::nan::ov")]
     pub transmission: Option<Vec<f64>>,
@@ -247,6 +247,16 @@ pub struct RelIllumOut {
 /// [`crate::polgrid::basis_coeffs`]）。入力の偏光の強度を 1 にそろえる（斜めの光線で射影の分だけ小さく出さない。
 /// OpticStudio の Relative Illumination の Use Polarization と同じく、軸外でも透過率だけの比になる）
 pub fn mean_transmission(s: &System, f: FieldSel, w: usize) -> Result<f64> {
+    transmission_mean(s, f, w, |_, _| 1.0)
+}
+
+/// [`mean_transmission`] で、瞳の点 (px, py) に重み weight を付けた平均
+fn transmission_mean(
+    s: &System,
+    f: FieldSel,
+    w: usize,
+    weight: impl Fn(f64, f64) -> f64,
+) -> Result<f64> {
     use lensbench_core::system::Launch;
     let c = s.try_trace(f, &[0.0], &[0.0], Some(w), None, false)?;
     let (hx, hy) = c.hx_hy;
@@ -259,19 +269,20 @@ pub fn mean_transmission(s: &System, f: FieldSel, w: usize) -> Result<f64> {
         vig: Some(s.vig_factors(hx, hy)?),
         hxy: Some((hx, hy)),
     };
-    let (mut sum, mut n) = (0.0, 0usize);
-    for t in ray_transmissions(s, &l, w, None)?.into_iter().flatten() {
-        if t[0].is_finite() {
-            sum += t[0];
-            n += 1;
+    let (mut sum, mut n) = (0.0, 0.0);
+    for (i, t) in ray_transmissions(s, &l, w, None)?.into_iter().enumerate() {
+        if let Some(t) = t.filter(|t| t[0].is_finite()) {
+            let q = weight(px[i], py[i]);
+            sum += q * t[0];
+            n += q;
         }
     }
-    if n == 0 {
+    if !(n > 0.0) {
         return Err(Error::Invalid(
             "no ray of the pupil has a transmission".into(),
         ));
     }
-    Ok(sum / n as f64)
+    Ok(sum / n)
 }
 
 /// 光線の始め方 l の光線ごとの、面 last（None は像面）までの強度の透過率 [全体, x, y, Re(Ex Ey*)]（膜・フレネル・吸収・
@@ -363,8 +374,13 @@ impl Analysis for RelIllum {
         let h = steps01(p.points.max(2));
         let mut warnings = Vec::new();
         let a0 = crate::illum::exit_cone(s, FieldSel::Norm(0.0, 0.0), w, p.rim)?;
+        // 透過率の瞳の平均も、相対照度と同じくアポダイゼーションの光量で重みを付ける
+        let mean = |f: FieldSel| -> Result<f64> {
+            let a = lensbench_core::pupil::ApodMap::new(s, f)?;
+            transmission_mean(s, f, w, |x, y| a.amp(x, y).powi(2))
+        };
         let t0 = if p.polarization {
-            Some(mean_transmission(s, FieldSel::Norm(0.0, 0.0), w)?)
+            Some(mean(FieldSel::Norm(0.0, 0.0))?)
         } else {
             None
         };
@@ -383,7 +399,7 @@ impl Analysis for RelIllum {
                 }
             }
             if let Some(t0) = t0 {
-                let t = mean_transmission(s, f, w).unwrap_or_else(|e| {
+                let t = mean(f).unwrap_or_else(|e| {
                     warnings.push(format!("field {}: {e}", f3(hh), e = e.warning_text()));
                     f64::NAN
                 });

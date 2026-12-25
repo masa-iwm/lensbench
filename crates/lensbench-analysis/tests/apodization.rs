@@ -740,6 +740,154 @@ fn uniform_pupil_rms_is_the_plain_mean() {
     }
 }
 
+/// 相対照度・実効 F 値の射影立体角は、アポダイゼーションの光量 A² で重みを付ける
+/// - 理想レンズ（f 100、F/10）の軸上: sin²θ = c²u / (1 + c²u)（u = ρ²、c = 0.05）なので ∫ e^{−2Gu} π d(sin²θ)
+/// - 面の開口でけられる軸外: 視野の光線の格子の向きの差から直に足した値
+/// - 係数が 0 に近づくと一様の値（縁の多角形の面積）に続く
+#[test]
+fn relative_illumination_is_apodized() {
+    use lensbench_analysis::illum::{effective_fno, exit_cone, relative_illumination};
+    let axis = FieldSel::Norm(0.0, 0.0);
+    for gg in [1.5f64, 3.0, 20.0] {
+        let s = ideal(&format!("GFAC {gg} 1\n"), None);
+        let c2 = 0.05f64.powi(2);
+        let n = 20000;
+        let want: f64 = (0..n)
+            .map(|i| {
+                let u = (i as f64 + 0.5) / n as f64;
+                PI * (-2.0 * gg * u).exp() * c2 / (1.0 + c2 * u).powi(2) / n as f64
+            })
+            .sum();
+        let got = exit_cone(&s, axis, 0, 64).unwrap();
+        println!("G {gg}: {got} want {want}");
+        assert!((got / want - 1.0).abs() < 1e-5, "G {gg}: {got} {want}");
+        let f = effective_fno(&s, axis, 0, 64).unwrap();
+        assert!((f - 0.5 / (want / PI).sqrt()).abs() < 1e-4 * f);
+    }
+
+    // レンズ（絞り）の 50 mm 前の半径 6 の開口。5° の光束は 4.4 mm ずれて片側がけられる
+    let clipped = |g: f64| {
+        let mut s = ideal(&format!("GFAC {g} 1\n"), None);
+        s.edit(|r| {
+            r.fields[1].y = 5.0;
+            r.surfaces[1].t = 50.0;
+            r.surfaces[1].ap = lensbench_core::surface::Aperture::Circular {
+                min: 0.0,
+                max: 6.0,
+                dx: 0.0,
+                dy: 0.0,
+                hdx: 0.0,
+                hdy: 0.0,
+            };
+            Ok(())
+        })
+        .unwrap();
+        s
+    };
+    let f = FieldSel::Index(1);
+    // 格子の光線の向きの差から: Σ A² |∂(L, M)/∂(px, py)|
+    let direct = |s: &System, f: FieldSel| -> f64 {
+        let (n, d) = (201, 1e-3);
+        let map = ApodMap::new(s, f).unwrap();
+        let mut sum = 0.0;
+        let (mut x, mut y) = (Vec::new(), Vec::new());
+        for i in 0..n {
+            for j in 0..n {
+                let (a, b) = (
+                    2.0 * (i as f64 + 0.5) / n as f64 - 1.0,
+                    2.0 * (j as f64 + 0.5) / n as f64 - 1.0,
+                );
+                if a * a + b * b < 1.0 {
+                    x.extend([a, a + d, a]);
+                    y.extend([b, b, b + d]);
+                }
+            }
+        }
+        let t = s.try_trace(f, &x, &y, Some(0), None, false).unwrap();
+        for k in (0..x.len()).step_by(3) {
+            if t.ok(k) && t.ok(k + 1) && t.ok(k + 2) {
+                let u = |i: usize| t.rays[k + i].lmn;
+                let (a, b, c) = (u(0), u(1), u(2));
+                let j = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+                sum += map.amp(x[k], y[k]).powi(2) * j.abs() / (d * d);
+            }
+        }
+        sum * (2.0 / n as f64).powi(2)
+    };
+    let mut last = 0.0;
+    for g in [0.0, 1.5, 3.0] {
+        let s = clipped(g);
+        let ri = relative_illumination(&s, f, 0, 128).unwrap();
+        let want = direct(&s, f) / direct(&s, axis);
+        println!("clipped G {g}: {ri} direct {want}");
+        assert!((ri / want - 1.0).abs() < 2e-3, "G {g}: {ri} {want}");
+        assert!(ri > last + 0.02);
+        last = ri;
+    }
+    let (u, near) = (clipped(0.0), clipped(1e-9));
+    for f in [axis, f] {
+        let (a, b) = (
+            exit_cone(&u, f, 0, 128).unwrap(),
+            exit_cone(&near, f, 0, 128).unwrap(),
+        );
+        println!("G to 0: {a} {b}");
+        assert!((b / a - 1.0).abs() < 1e-6, "{a} {b}");
+    }
+}
+
+/// 瞳の中ほどの光線に続けて進めない系でも、アポダイゼーションのある相対照度が全部の視野で出る
+/// - 中心をずらした遮蔽（A0 の面 1）: 一様な瞳と同じく中の遮蔽は数えないので、遮蔽の無い系と同じ値
+/// - 瞳の途中で像面の着地点が跳ぶ系（Z3、Zernike の面の段）
+#[test]
+fn apodized_illumination_crosses_obscurations_and_steps() {
+    use lensbench_analysis::illum::exit_cone;
+    let root = crate::common::root();
+    let load = |name: &str, g: f64, obsc: bool| {
+        let mut s = zmx::load_with(
+            &root.join("tests/refs").join(name).join("system.zmx"),
+            &zmx::LoadOptions {
+                catalog_dirs: vec![root.join("tests/glass")],
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        s.edit(|r| {
+            r.apodization = Apodization::Gaussian(g);
+            if obsc {
+                r.surfaces[1].ap = lensbench_core::surface::Aperture::Obsc {
+                    min: 0.0,
+                    max: 0.4,
+                    dx: 0.0,
+                    dy: 2.0,
+                };
+            }
+            Ok(())
+        })
+        .unwrap();
+        s
+    };
+    let cone = |s: &System, h: f64| {
+        exit_cone(s, FieldSel::Norm(0.0, h), s.primary, 128).unwrap_or_else(|e| panic!("{h}: {e}"))
+    };
+    for h in [0.0, 0.4, 1.0] {
+        for g in [0.0, 1.5, 3.0] {
+            let (a, b) = (
+                cone(&load("A0", g, true), h),
+                cone(&load("A0", g, false), h),
+            );
+            assert!((a / b - 1.0).abs() < 1e-9, "A0 G {g} h {h}: {a} {b}");
+        }
+    }
+    let z = [0.0, 1e-9, 3.0].map(|g| load("Z3", g, false));
+    for i in 0..=20 {
+        let h = i as f64 / 20.0;
+        let [u, near, g] = [0, 1, 2].map(|k| cone(&z[k], h));
+        println!("Z3 h {h}: {u} {near} {g}");
+        assert!((near / u - 1.0).abs() < 1e-5, "Z3 h {h}: {near} {u}");
+        assert!(g < u && g > 0.0);
+    }
+}
+
 /// Use Polarization の強度の透過率を OpticStudio 2026 R1.01 の偏光の BatchRayTrace（系の偏光と同じ Jx/Jy の与え方）と比べる
 /// （tests/pol_finite: 物体 15 mm の膜なし N-BK7 両凸、軸上と物体高 3 mm、x・y・45°・円偏光・偏光なし、瞳の 5 点）。
 /// 同梱の N-BK7 には内部透過率が無いので、絶対値は内部の吸収の分（1e-3 以内）だけ高い。同じ光線の偏光どうしの比は吸収が
