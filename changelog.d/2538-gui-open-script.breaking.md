@@ -1,1 +1,0 @@
-- **serve の `gui_open` の `panel` の `scripts` を `script` にした**: スクリプトが実行の種類の 1 つになったため（`docs/changes.md`）

@@ -3,7 +3,7 @@
 版を上げるときに読むための、使い方が変わる変更の一覧（新しい順）。細かい経緯は各 PR。版ごとのまとめは
 [CHANGELOG](https://github.com/masa-iwm/lensbench/blob/main/CHANGELOG.md)、版の付け方は [版の付け方](versioning.md)。
 
-## 次の版（v0.27.0 の後）
+## v0.27.0 の後・v0.28.0 まで
 
 - 光量の通し計算（`power-budget`）の照度の平均 `mean_w_mm2` は、センサの面全体の平均（入るパワー ÷ センサの面積）になった。前は光線の
   当たった箱だけの平均。光がセンサに当たらないときの `peak_w_mm2`・`peak_pixel_e_per_s` は null でなく 0 になる
