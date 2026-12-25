@@ -72,6 +72,49 @@ fn flow_palette_closes_by_pointer() {
     }
 }
 
+/// 外を押すと閉じるだけで、押した所の物は変わらない: 表のセル・スクロールバー・上の帯のボタン。フォーカスと表のキーの番も
+/// 開く前のまま。メニューを閉じる押下も同じ
+#[test]
+fn flow_closing_by_a_press_outside_changes_nothing() {
+    let mut d = Drive::quiet("press outside", open(A0));
+    d.press("Surface 2 Thickness");
+    let other = d.find("Surface 3 Thickness", None).center();
+    let doc = d.doc_text();
+    for by_menu in [false, true] {
+        for drag in [false, true] {
+            if by_menu {
+                d.press("Edit");
+                assert!(egui::Popup::is_any_open(&d.h.ctx));
+            } else {
+                d.press_search();
+                assert!(d.palette_open());
+            }
+            if drag {
+                d.drag(other, other + egui::vec2(60.0, 40.0));
+            } else {
+                d.click_at(other);
+            }
+            d.settle();
+            assert!(!d.palette_open() && !egui::Popup::is_any_open(&d.h.ctx));
+            assert_eq!(d.doc_text(), doc);
+            let at = d.app().c.d.p.ld.cur.map(|x| x.0);
+            assert_eq!(at, Some(2), "menu {by_menu}, drag {drag}");
+            if by_menu {
+                // 表がキーを受ける番は、メニューの名前を押したときに離れている
+                continue;
+            }
+            // 打った字は、選んだままの面 2 に入る
+            let t = if drag { "6.25" } else { "5.25" };
+            d.type_cell(t);
+            assert!(d.doc_text().contains(t), "drag {drag}");
+            d.h.key_press_modifiers(egui::Modifiers::COMMAND, Key::Z);
+            d.settle();
+            assert_eq!(d.doc_text(), doc);
+            d.press("Surface 2 Thickness");
+        }
+    }
+}
+
 /// 閉じると、フォーカスは開く前の部品に戻る
 #[test]
 fn flow_palette_gives_the_focus_back() {

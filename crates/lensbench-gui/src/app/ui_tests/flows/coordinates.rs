@@ -140,7 +140,6 @@ fn flow_global_reference_surface() {
     assert_eq!(was[0], (1, [0.0; 3]), "[global reference] surface 1");
     assert!(d.app().c.d.doc.truth_ref().glrs.is_none());
 
-    d.press_role("System", Role::Button);
     let item: &'static str = Box::leak(format!("{id} surface 1 (S").into_boxed_str());
     d.choose_reference(item);
     let at = d.app().c.d.doc.truth_ref().glrs.clone().expect("glrs");

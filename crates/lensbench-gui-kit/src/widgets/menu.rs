@@ -403,6 +403,7 @@ pub fn float_menu(
     add: impl FnOnce(&mut Ui) -> bool,
 ) -> bool {
     let mut done = false;
+    super::outside::watch_menu(ui.ctx());
     let area = egui::Area::new(id)
         .order(egui::Order::Foreground)
         .fixed_pos(pos)

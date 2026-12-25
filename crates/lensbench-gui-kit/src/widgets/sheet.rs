@@ -114,6 +114,9 @@ pub struct SheetState {
     drag_sel: bool,
     /// 行の番号のドラッグで行を選んでいる途中（選び始めた行）
     drag_rows: Option<usize>,
+    /// 最後に押したセル（行の番号なら列は 0）。ドラッグを始めた所はこれで決める: 押下と動きが同じフレームに届くと、
+    /// ドラッグの応答は動いた先のセルに来る
+    press: Option<(usize, usize)>,
     /// 行の全体を選んだ（行の番号・Shift+Space。[`SheetState::whole_rows`] で見る）
     whole: bool,
     grab: Option<Grab>,
@@ -326,8 +329,11 @@ pub fn show(
     };
     if !ui.input(|i| i.pointer.primary_down()) {
         st.drag = None;
-        st.drag_sel = false;
-        st.drag_rows = None;
+        // 離したフレームは、離した所のセルまで広げてから終える（最後の動きが同じフレームに届く）
+        if !ui.input(|i| i.pointer.any_released()) {
+            st.drag_sel = false;
+            st.drag_rows = None;
+        }
         // 見出しのドラッグを放した: 行・列を動かす
         match st.grab.take() {
             Some(Grab::Rows { lo, hi, at, to }) if to != at && hi < n => {
@@ -339,6 +345,12 @@ pub fn show(
             Some(Grab::Col { at, to }) if at != to && to < m => out.move_col = Some((at, to)),
             _ => {}
         }
+    }
+    if ui.input(|i| i.pointer.any_pressed()) {
+        st.press = None;
+        // 前のフレームで離したドラッグを続けない
+        st.drag_sel = false;
+        st.drag_rows = None;
     }
     if st.grab.is_some() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
@@ -646,6 +658,12 @@ fn table(
                             Sense::click_and_drag(),
                         );
                         ui.label(RichText::new(format!("{}", r + 1)).monospace().color(weak));
+                        if pressed_in(ui, ui.max_rect()) {
+                            st.press = Some((r, 0));
+                            if let Some(from) = st.drag_rows.as_mut().filter(|_| !shift) {
+                                *from = r;
+                            }
+                        }
                         // 行の番号のドラッグ: 選んだ行の番号なら、その行を動かす。でなければ、続く行を選ぶ
                         if resp.drag_started() {
                             out.clicked = true;
@@ -660,7 +678,7 @@ fn table(
                                 }
                                 _ => {
                                     let from = st.anchor.or(st.cur).filter(|_| shift);
-                                    let from = from.map_or(r, |x| x.0);
+                                    let from = from.or(st.press).map_or(r, |x| x.0);
                                     st.select_rows(Some(from), r, m);
                                     st.drag_rows = Some(from);
                                 }
@@ -702,6 +720,14 @@ fn table(
             });
             super::scroll_gap(ui);
         });
+}
+
+/// このフレームに rect の中が押された
+pub fn pressed_in(ui: &Ui, rect: egui::Rect) -> bool {
+    ui.input(|i| {
+        let p = &i.pointer;
+        p.any_pressed() && p.press_origin().is_some_and(|q| rect.contains(q))
+    })
 }
 
 /// 今のセルを (r, c) に。Shift なら行の範囲を広げる。keep は範囲を残す（範囲の中の右クリック）
@@ -888,15 +914,23 @@ fn cell_ui(
             egui::StrokeKind::Inside,
         );
     }
+    if pressed_in(ui, rect) {
+        st.press = Some((r, c));
+        // 先に描いた行で始まった範囲
+        if st.drag_sel && !shift {
+            st.anchor = Some((r, c));
+        }
+    }
     if resp.drag_started() {
         let press = ui.input(|i| i.pointer.press_origin());
         let from_grip = press.is_some_and(|p| grip.contains(p));
-        if !(drag_ok && (alt || from_grip)) {
+        let here = st.press.is_none_or(|x| x == (r, c));
+        if !(drag_ok && (alt && here || from_grip)) {
             // 範囲の選択を始める（Shift なら今の範囲から）
             out.clicked = true;
             st.whole = false;
             if !shift || st.cur.is_none() {
-                st.anchor = Some((r, c));
+                st.anchor = st.press.or(Some((r, c)));
             } else if st.anchor.is_none() {
                 st.anchor = st.cur;
             }

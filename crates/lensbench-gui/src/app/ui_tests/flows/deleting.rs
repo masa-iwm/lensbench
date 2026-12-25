@@ -283,3 +283,65 @@ fn flow_state_row_delete() {
     assert!(d.app().c.d.doc.is_at(&c0), "{}", d.app().test_state());
     assert_eq!((rows(&d), states(&d)), (n, before));
 }
+
+/// 番号の列の速いドラッグ: 押下か離したのが動きと同じフレームに届いても、押した行から離した行までを選ぶ（向きによらない）
+#[test]
+fn flow_fast_drag_on_the_numbers_keeps_both_ends() {
+    let mut d = Drive::quiet(
+        "fast drag",
+        open("examples/projects/P5_triplet_blocks.json"),
+    );
+    let button = |pos, pressed| egui::Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    };
+    for (a, b) in [(1, 4), (4, 1)] {
+        let (p, q) = (face_number(&mut d, a), face_number(&mut d, b));
+        let events = [
+            button(p, true),
+            egui::Event::PointerMoved(q),
+            egui::Event::PointerMoved(q),
+            button(q, false),
+        ];
+        for split in [[2, 1, 1], [1, 1, 2]] {
+            d.h.hover_at(p);
+            d.h.run_steps(1);
+            let mut left = events.iter().cloned();
+            for n in split {
+                d.h.input_mut().events.extend(left.by_ref().take(n));
+                d.h.step();
+            }
+            d.settle();
+            let ld = &d.app().c.d.p.ld;
+            let picked = (ld.anchor(), ld.cur.map(|x| x.0));
+            assert_eq!(picked, (Some(a), Some(b)), "{split:?}");
+        }
+    }
+    // 離したすぐ次のフレームに番号の列の外（見出しの行）を押して引いても、選んだ行は変わらない
+    let (p, q, far) = (
+        face_number(&mut d, 1),
+        face_number(&mut d, 2),
+        face_number(&mut d, 4),
+    );
+    let head = d.find("Columns", None).center();
+    let frames = [
+        vec![egui::Event::PointerMoved(p)],
+        vec![button(p, true)],
+        vec![egui::Event::PointerMoved(p + (q - p) * 0.7)],
+        vec![egui::Event::PointerMoved(q)],
+        vec![button(q, false)],
+        vec![egui::Event::PointerMoved(head), button(head, true)],
+        vec![egui::Event::PointerMoved(far)],
+        vec![button(far, false)],
+    ];
+    for e in frames {
+        d.h.input_mut().events.extend(e);
+        d.h.step();
+    }
+    d.settle();
+    let ld = &d.app().c.d.p.ld;
+    let picked = (ld.anchor(), ld.cur.map(|x| x.0));
+    assert_eq!(picked, (Some(1), Some(2)));
+}

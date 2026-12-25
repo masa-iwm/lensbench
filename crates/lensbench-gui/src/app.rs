@@ -1407,6 +1407,7 @@ impl App {
         fonts::follow_lang(&cc.egui_ctx);
         theme::apply(&cc.egui_ctx, &s.look);
         widgets::a11y::install(&cc.egui_ctx);
+        widgets::outside::install(&cc.egui_ctx);
         click_away::install(&cc.egui_ctx);
         s.cad_store.apply();
         // 計算の場は入口で決める（1 つ目の文書は serve --gui と同じプロセスで共通の場）

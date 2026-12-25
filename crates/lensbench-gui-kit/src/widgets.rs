@@ -15,6 +15,7 @@ pub mod mark;
 pub mod menu;
 pub mod name_edit;
 pub mod num;
+pub mod outside;
 pub mod pick_rows;
 pub mod scale_bar;
 pub mod sheet;

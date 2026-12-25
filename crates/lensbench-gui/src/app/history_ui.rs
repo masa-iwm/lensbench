@@ -55,6 +55,7 @@ impl App {
         if !self.history_open {
             return;
         }
+        widgets::outside::watch_menu(ui.ctx());
         let bar = ui.min_rect();
         let at = self
             .history_at

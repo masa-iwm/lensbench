@@ -211,7 +211,13 @@ pub(crate) fn ui(ui: &mut Ui, st: &mut LensData, pf: &mut LensTable, c: &Ctx) ->
     {
         st.sel = None;
     }
-    st.drag_rows &= ui.input(|i| i.pointer.primary_down());
+    // 離したフレームは、離した所の行まで広げてから終える
+    st.drag_rows &= ui.input(|i| i.pointer.primary_down() || i.pointer.any_released());
+    if ui.input(|i| i.pointer.any_pressed()) {
+        st.press = None;
+        // 前のフレームで離したドラッグを続けない
+        st.drag_rows = false;
+    }
     let bar = bar_ui(ui, st, pf, c);
     out.export_btn = bar.export;
     out.fx = bar.fx;

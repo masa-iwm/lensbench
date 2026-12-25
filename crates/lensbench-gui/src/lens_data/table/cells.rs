@@ -15,10 +15,17 @@ fn num_response(
 ) -> egui::Response {
     let id = ui.scope_id().with("ld_num");
     let resp = ui.interact(ui.max_rect(), id, Sense::click_and_drag());
+    if lensbench_gui_kit::widgets::sheet::pressed_in(ui, ui.max_rect()) {
+        st.press = Some(j);
+        // 先に描いた行で始まった範囲
+        if st.drag_rows && !v.shift_down {
+            st.anchor = Some(j);
+        }
+    }
     if resp.drag_started_by(egui::PointerButton::Primary) {
         out.clicked_any = true;
         let from = st.anchor.or(st.cur.map(|x| x.0));
-        let from = from.filter(|_| v.shift_down).unwrap_or(j);
+        let from = from.filter(|_| v.shift_down).or(st.press).unwrap_or(j);
         let col = st.cur.map_or(Col::R, |x| x.1);
         click_to(st, j, col, false, false);
         st.anchor = Some(from);

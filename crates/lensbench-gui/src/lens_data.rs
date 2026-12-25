@@ -337,6 +337,8 @@ pub(crate) struct LensData {
     whole: Option<usize>,
     /// 面の番号の列のドラッグで行を選んでいる途中（選び始めた行は anchor）
     drag_rows: bool,
+    /// 番号の列で最後に押した行（ドラッグを始めた所。速いドラッグの応答は、動いた先の行に来る）
+    press: Option<usize>,
     /// 消すよう頼む前の選び（起点の行・今のセル。断られたら戻す）
     deleted: Option<Selected>,
     /// キーボード（Shift+F10）・セルの [...] で開いたセルの欄（面、列、出す所、セルの欄だけか）

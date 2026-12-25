@@ -1044,8 +1044,10 @@ fn drawer(
         });
     // 外を押したら閉じる。重ねた区画の中から開いたメニュー・一覧（区画の外へはみ出す）を押したときは閉じない
     let ctx = ui.ctx();
+    widgets::outside::not_menu(ctx, r.response.layer_id);
     let outside = ui.input(|i| i.pointer.any_pressed())
         && !egui::Popup::is_any_open(ctx)
+        && !widgets::outside::used(ctx)
         && ctx.pointer_interact_pos().is_some_and(|p| {
             // 下のタブは自分で開け閉めする
             !r.response.rect.contains(p)

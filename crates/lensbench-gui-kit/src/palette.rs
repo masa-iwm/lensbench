@@ -1,5 +1,5 @@
 //! コマンドパレット（Ctrl+K）: 操作を名前で探して実行する。キーボードだけで、↑↓ で選び Enter で実行、Esc で閉じる。
-//! 外を押すか、✖・開いたボタンを押しても閉じる。
+//! 外（開いたボタンも）を押すか、✖ を押しても閉じる。外を押した操作は、閉じるだけで下の物に渡さない（[`outside`]）。
 //! 行の絞り込みと並びは [`lensbench_gui_base::palette`]
 
 use egui::{Key, RichText};
@@ -8,13 +8,14 @@ use lensbench_gui_base::i18n::tr;
 use lensbench_gui_base::palette::{order, used, Item};
 
 use crate::widgets::key_turn::Held;
+use crate::widgets::outside;
 
 #[derive(Default)]
 pub struct Palette {
     pub open: bool,
     pub query: String,
     pub sel: usize,
-    /// 開いた最初のフレーム（欄にフォーカスを移す。開いたクリックを、外のクリックに数えない）
+    /// 開いた最初のフレーム（欄にフォーカスを移す）
     fresh: bool,
     /// 次に描くときに閉じる（[`Palette::toggle_off`]）
     leave: bool,
@@ -50,7 +51,7 @@ impl Palette {
         self.keys = Held::now();
     }
 
-    /// 開いたボタン・キーをもう一度押した: 次に描くときに閉じる
+    /// 開いたキーをもう一度押した: 次に描くときに閉じる
     pub fn toggle_off(&mut self) {
         self.leave = true;
     }
@@ -69,7 +70,8 @@ impl Palette {
         if !self.open {
             return None;
         }
-        if std::mem::take(&mut self.leave) {
+        // 両方の印を必ず消す（`||` では片方が次に開いたときまで残る）
+        if std::mem::take(&mut self.leave) | outside::pressed(ctx) {
             self.close(ctx);
             return None;
         }
@@ -155,15 +157,15 @@ impl Palette {
             });
         if shut {
             self.close(ctx);
-        } else if !fresh && area.response.clicked_elsewhere() {
-            // フォーカスは押した先に任せる（ふだんのクリックと同じ）
-            self.open = false;
         }
         if chosen.is_some() {
             self.open = false;
             if let Some(l) = chosen_label {
                 used(&mut self.recent, l);
             }
+        }
+        if self.open {
+            outside::watch(ctx, area.response.rect);
         }
         chosen
     }

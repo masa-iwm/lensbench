@@ -570,6 +570,88 @@ fn drag_selects_range() {
     assert!(!b.changed);
 }
 
+/// 速いドラッグ: 押下か離したのが動きと同じフレームに届いても、押した所から離した所までを選ぶ（向きによらない）
+#[test]
+fn fast_drag_keeps_both_ends() {
+    let num = |r: usize| Pos2::new(20.0, 8.0 + PITCH * (r as f32 + 1.5));
+    for up in [false, true] {
+        for numbers in [false, true] {
+            // 1 つのフレームに入れる出来事の数
+            for split in [&[1, 2, 1][..], &[2, 1, 1], &[1, 1, 2], &[1, 1, 1, 1]] {
+                let mut b = Bench::new(4);
+                b.frame(vec![]);
+                let (mut p, mut q) = match numbers {
+                    true => (num(0), num(3)),
+                    false => (b.cell_pos(0, "Name"), b.cell_pos(3, "Value")),
+                };
+                if up {
+                    std::mem::swap(&mut p, &mut q);
+                }
+                let button = |pos, pressed| Event::PointerButton {
+                    pos,
+                    button: PointerButton::Primary,
+                    pressed,
+                    modifiers: Modifiers::NONE,
+                };
+                let half = p + (q - p) * 0.5;
+                let mut events = vec![
+                    button(p, true),
+                    Event::PointerMoved(half),
+                    Event::PointerMoved(q),
+                    button(q, false),
+                ]
+                .into_iter();
+                b.frame(vec![Event::PointerMoved(p)]);
+                for n in split {
+                    b.frame(events.by_ref().take(*n).collect());
+                }
+                b.frame(vec![]);
+                let what = format!("up {up}, numbers {numbers}, {split:?}");
+                assert_eq!(b.st.selection(), Some((0..=3, 0..=1)), "{what}");
+                assert!(!b.changed);
+                // 離した後の動きでは変わらない
+                b.frame(vec![Event::PointerMoved(half)]);
+                assert_eq!(b.st.selection(), Some((0..=3, 0..=1)), "{what}");
+            }
+        }
+    }
+}
+
+/// 範囲を選んで離したすぐ次のフレームに、表の外を押して表の上へ引いても、範囲は変わらない
+#[test]
+fn a_press_right_after_a_drag_starts_over() {
+    let num = |r: usize| Pos2::new(20.0, 8.0 + PITCH * (r as f32 + 1.5));
+    let button = |pos, pressed| Event::PointerButton {
+        pos,
+        button: PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    };
+    for numbers in [false, true] {
+        let mut b = Bench::new(4);
+        b.frame(vec![]);
+        let at: Vec<Pos2> = (0..4)
+            .map(|r| match numbers {
+                true => num(r),
+                false => b.cell_pos(r, "Name"),
+            })
+            .collect();
+        b.frame(vec![Event::PointerMoved(at[0])]);
+        b.frame(vec![button(at[0], true)]);
+        b.frame(vec![Event::PointerMoved(at[0] + (at[1] - at[0]) * 0.5)]);
+        b.frame(vec![Event::PointerMoved(at[1])]);
+        b.frame(vec![button(at[1], false)]);
+        let was = b.st.selection();
+        assert_eq!(was.as_ref().map(|s| s.0.clone()), Some(0..=1));
+        let out = Pos2::new(400.0, 300.0);
+        b.frame(vec![Event::PointerMoved(out), button(out, true)]);
+        b.frame(vec![Event::PointerMoved(at[3])]);
+        b.frame(vec![button(at[3], false)]);
+        b.frame(vec![]);
+        assert_eq!(b.st.selection(), was, "numbers {numbers}");
+    }
+}
+
 /// 候補のあるセルの右の ▼ を押すと候補の一覧で書き始める
 #[test]
 fn arrow_opens_choices() {
