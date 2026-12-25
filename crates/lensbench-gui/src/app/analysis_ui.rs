@@ -77,6 +77,10 @@ impl Core {
             ui.horizontal(|ui| {
                 let lbl = ui.label(RichText::new(p).monospace());
                 match self.d.sys.param_vals.get(p).copied() {
+                    Some(x) if !super::params::writable(p) => {
+                        ui.label(x.to_string())
+                            .on_hover_text(super::params::elsewhere(p));
+                    }
                     Some(mut x) => {
                         let r = ui
                             .add(lensbench_gui_kit::widgets::Num::new(&mut x).max_decimals(8))

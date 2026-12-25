@@ -253,7 +253,7 @@ fn read_only(
 }
 
 /// 要素 k の後の間隔を変えられない理由（位置ごとのロック）
-fn gap_fixed(view: &DocView, k: usize) -> Option<String> {
+pub(crate) fn gap_fixed(view: &DocView, k: usize) -> Option<String> {
     (view.fixed(k))
         .then(|| tr("The gap after an element locked with its position cannot change").into())
 }

@@ -121,10 +121,12 @@ impl App {
         }
         // 貼り付けの残りがあれば、値まで当ててから段を区切る
         let wait = self.c.paste_tick() | self.c.refocusing();
+        // 見るパラメータの値を書き終えるまでも区切らない（ドラッグの最後の値は、離した後に書くことがある）
+        let hold = wait || self.c.setting();
         self.c
             .d
             .combo_hist
-            .track(&mut self.c.d.doc, (busy, wait, focus.map(|f| f.value())));
+            .track(&mut self.c.d.doc, (busy, hold, focus.map(|f| f.value())));
         self.c.track_sets(busy, focus);
         // 像面合わせまで終わった: 部品がフォーカスを持ったままでも、ここで区切る
         if std::mem::replace(&mut self.c.d.combo_hist.waited, wait) && !wait {
@@ -265,6 +267,8 @@ impl App {
             None => {}
         }
         self.c.flush_set();
+        self.c.save_held();
+        self.c.run_put_off();
     }
 
     /// BS・玉・鏡の欄で「大域の座標に置く」を入れた: 文書を展開して今の置き方を求め、`at` に書く（文書の操作で、

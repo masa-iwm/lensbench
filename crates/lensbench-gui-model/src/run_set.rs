@@ -7,6 +7,7 @@ pub mod doc_vars;
 pub mod follow;
 pub mod names;
 pub mod opt;
+pub mod placed;
 pub mod refs;
 pub mod sets;
 pub mod swap;

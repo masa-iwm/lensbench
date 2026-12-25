@@ -37,6 +37,7 @@ pub use choices::{
     glass_known, list_choices, material_ok, settle, takes_choice, used_names, GlassChoice,
 };
 pub use col::{config_param, mc_field, Col, MAX_PAR};
+pub(crate) use faces::gap_fixed;
 pub use faces::{
     cell_ro, face_map, face_of, groups, overridden, override_fields, solved_reason, BlockSpans,
     Built, Faces,

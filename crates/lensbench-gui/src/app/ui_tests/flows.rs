@@ -30,6 +30,7 @@ mod opening;
 mod os_window;
 mod palette;
 mod panels;
+mod params;
 mod perf;
 mod properties;
 mod report_order;

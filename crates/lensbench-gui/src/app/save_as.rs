@@ -57,8 +57,15 @@ impl Core {
         }
     }
 
-    /// 保存先を選んでいる途中か
+    /// 保存の途中か（保存先を選んでいる・書き終えていない値を待っている）
     pub(super) fn saving(&self) -> bool {
+        self.save_dialog_open()
+            || self.d.save_later.is_some()
+            || self.others.iter().any(|d| d.save_later.is_some())
+    }
+
+    /// 保存先を選ぶ窓を出しているか
+    pub(super) fn save_dialog_open(&self) -> bool {
         !self.saves.wait.is_empty()
     }
 
@@ -80,8 +87,25 @@ impl Core {
         self.saves.wait = keep;
     }
 
-    /// 組合せをプロジェクトの .json として path に書く（[`Core::save`] が書き先を決めてから）
+    /// 組合せをプロジェクトの .json として path に書く（[`Core::save`] が書き先を決めてから）。見るパラメータの値が
+    /// まだ文書に入っていなければ、入ってから書く（[`Core::save_held`]）
     pub(super) fn save_to(&mut self, path: PathBuf) {
+        self.d.save_later = Some(path);
+        self.flush_set();
+        self.save_held();
+        if self.d.save_later.is_some() {
+            self.info(tr("The project will be saved when the system is rebuilt"));
+        }
+    }
+
+    /// 待たせた保存を、値を書き終えていれば書く（値を断ったら保存もやめ、理由を残す。[`Core::refuse_set`]）
+    pub(super) fn save_held(&mut self) {
+        if !self.d.pending_set.is_empty() || self.d.sys.asked_back.is_some() {
+            return;
+        }
+        let Some(path) = self.d.save_later.take() else {
+            return;
+        };
         {
             let (doc, panels) = (self.d.doc.mark(), self.panels_value());
             let (board, errs) = self.board_file();

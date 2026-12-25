@@ -39,6 +39,7 @@ mod cond_bar;
 mod open_doc;
 mod palette_items;
 mod panels;
+mod params;
 mod record;
 mod report_ui;
 mod result;
@@ -720,20 +721,6 @@ impl Core {
         }
     }
 
-    /// 見るパラメータの値を 1 つの要求でまとめて読む（途中の誤りで止まれば残りは take が 1 つずつ頼み直す）
-    fn read_params(&mut self) {
-        let calls = self
-            .d
-            .ses
-            .params
-            .iter()
-            // 指していた物が無くなった名前は読まない（計算の側に無い）
-            .filter(|p| !p.contains(GONE))
-            .map(|p| Call::Get(GetReq::One(p.clone())))
-            .collect();
-        self.call_each(Tag::Gets, calls);
-    }
-
     /// 組合せのプロジェクトを一時フォルダに書いて開く
     fn build_combo(&mut self, project: Value) {
         self.build_combo_with(project, None);
@@ -841,28 +828,6 @@ impl Core {
             }
         };
         self.save_to(path);
-    }
-
-    /// 値の変更を送る（計算中なら終わってからまとめて）
-    /// 値の変更を送る。解析でない要求（読み込み・前の値の変更）を待っている間だけ待つ。解析が回っている間は
-    /// 送れば中断する（Set は系を変える）が、動かし続けると解析が 1 つも出ないので 250 ms に 1 回まで
-    fn flush_set(&mut self) {
-        if self.d.pending_set.is_empty() || self.busy_core() {
-            return;
-        }
-        if self.busy_short()
-            && self
-                .d
-                .last_set
-                .is_some_and(|t| t.elapsed() < std::time::Duration::from_millis(250))
-        {
-            return;
-        }
-        let values = std::mem::take(&mut self.d.pending_set)
-            .into_iter()
-            .collect();
-        self.call_refreshing(Tag::Set, Some(Call::Set { values }));
-        self.d.last_set = Some(web_time::Instant::now());
     }
 
     fn info_num(&self, k: &str) -> Option<f64> {

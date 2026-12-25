@@ -37,7 +37,9 @@ impl Core {
         // 読めない文書は開かずに理由を出す（空の文書にすると、保存で元のファイルを空で上書きする）
         let made = |v: &Value| v.get("doc").map(lensbench_docedit::doc::Doc::of_file);
         let name = waiting::file_name(p);
-        self.flush_set();
+        if self.put_off(super::params::PutOff::Open(p.to_path_buf(), v.cloned())) {
+            return;
+        }
         // モデルガラスの写しを開き直すときは、元のファイルを開いたときの段を使う
         if !std::mem::take(&mut self.d.reopen_same) || !self.d.docs.opening {
             self.push_opening(trf("Open {}", &[&name]));

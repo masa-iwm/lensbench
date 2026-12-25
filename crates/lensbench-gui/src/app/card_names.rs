@@ -155,6 +155,7 @@ impl Core {
                     self.d.ses.params.push(p);
                 }
             }
+            self.read_params();
         }
         let left = refs(&mut self.d).numbered();
         self.d.card_numbers = Some((self.d.doc.rev, built, left));

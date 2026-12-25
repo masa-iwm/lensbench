@@ -16,8 +16,7 @@ impl Core {
 
     pub(super) fn take(&mut self, mut d: Done) {
         // GUI が頼んだ系を変える要求で進んだ場の版は追わない（serve の外からの変更だけを追う）。読むだけの要求（解析・表・
-        // 図など）の返事では見たことにしない（待っている間の外の変更を吸ってしまう）。見るパラメータの set は場の組合せに
-        // 当たるので追う
+        // 図など）の返事では見たことにしない（待っている間の外の変更を吸ってしまう）
         if !d.tag.quiet() && d.tag != Tag::Set {
             self.absorb_rev();
         }
@@ -145,6 +144,9 @@ impl Core {
             Tag::WriteBack => {
                 self.d.sys.asked_back = None;
                 self.d.sys.paste = None;
+                self.d.param_back = false;
+                self.drop_waiting();
+                self.read_params();
                 self.give_up_run(&lensbench_core::i18n::tr(e));
             }
             // 開けなかったファイルは最近のファイルから外す。ガラスが無いなら案内を出す。ほかの理由で
@@ -392,7 +394,13 @@ impl Core {
                 return None;
             }
             Tag::WriteBack => {
-                match self.paste_back(&v) {
+                let done = self.paste_back(&v);
+                self.d.param_back = false;
+                if !matches!(done, Ok(true)) {
+                    // 書けなかった値は、見るパラメータの欄も今の値に戻す
+                    self.read_params();
+                }
+                match done {
                     Ok(changed) => {
                         if changed && !self.s.auto_build {
                             self.build_doc();
@@ -400,6 +408,7 @@ impl Core {
                         self.settle_run();
                     }
                     Err(e) => {
+                        self.drop_waiting();
                         // 誤りの色のまま残す（下の注意の文で上書きしない）
                         self.give_up_run(&e);
                         self.fail(e);

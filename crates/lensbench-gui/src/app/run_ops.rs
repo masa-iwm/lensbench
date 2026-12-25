@@ -534,7 +534,7 @@ impl Core {
     }
 
     /// 自動で組み直さない設定なら、今の文書の系を組む
-    fn rebuild_if_manual(&mut self) {
+    pub(super) fn rebuild_if_manual(&mut self) {
         if !self.s.auto_build {
             self.build_doc();
         }

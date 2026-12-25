@@ -391,8 +391,10 @@ impl App {
     pub(super) fn update(&mut self, msg: Msg) -> Vec<Effect> {
         // 操作は元に戻す段の区切り: 前の入力・ドラッグと、この操作の変更をそれぞれ 1 段に。欄の値の書き換えは
         // 区切らない（欄を離れたときに [`ComboHist::track`] が区切る）
-        let step = !matches!(&msg, Msg::Edit(_) | Msg::DocOps(_))
+        let step = !matches!(&msg, Msg::Edit(_) | Msg::DocOps(_) | Msg::SetParam(..))
             && !matches!(&msg, Msg::Replayed(_, m) if matches!(**m, Msg::Edit(_) | Msg::DocOps(_)));
+        // 値を書き終えるまで待つ操作は、書き終えたところで区切る（[`Core::put_off`]）
+        let step = step && !(self.c.setting() && matches!(&msg, Msg::Undo(..) | Msg::New));
         if step {
             self.c.commit_steps();
             // この操作の段の名前の頭（最適化の反映・差し替えなど）
@@ -413,7 +415,8 @@ impl App {
         self.update_state(msg);
         let step = step && !self.c.refocusing();
         // serve の段の元に戻すは返事を待って当たる: 操作としては残さず、当たった変更を次の操作の前に残す
-        let rec = rec.filter(|_| !(undo && (waited || self.c.d.pending_undo.is_some())));
+        let waits = waited || self.c.d.pending_undo.is_some() || !self.c.d.put_off.is_empty();
+        let rec = rec.filter(|_| !(undo && waits));
         if step {
             self.c.commit_steps();
         }
@@ -662,17 +665,14 @@ impl App {
             }
             Msg::SetCompare(o) => self.set_compare(o),
             Msg::Board(b) => self.board_cmd(b),
-            Msg::AddParam(p) => self.c.call(Tag::Get, Call::Get(GetReq::One(p))),
+            Msg::AddParam(p) => self.c.add_param(p),
             Msg::RemoveParam(i) => {
                 if i < self.c.d.ses.params.len() {
                     let p = self.c.d.ses.params.remove(i);
                     self.c.d.sys.param_vals.remove(&p);
                 }
             }
-            Msg::SetParam(p, x) => {
-                self.c.d.sys.param_vals.insert(p.clone(), x);
-                self.c.d.pending_set.insert(p, x);
-            }
+            Msg::SetParam(p, x) => self.c.set_param(p, x),
             Msg::Edit(e) => {
                 // Web 版の別の窓から届いた書き換え（文書の操作と見え方）
                 let v = e.view.unwrap_or_else(|| self.c.d.doc.gui_view().clone());

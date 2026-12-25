@@ -89,7 +89,8 @@ impl Core {
     pub(super) fn can_undo(&self, back: bool) -> bool {
         let c = &self.d;
         // まだ段に積んでいない変更（書いている途中の欄など）も戻せる
-        let typing = back && (c.combo_hist.can(&c.doc, true) || c.set_hist.typing());
+        let typing =
+            back && (self.setting() || c.combo_hist.can(&c.doc, true) || c.set_hist.typing());
         typing || !self.merged(back).is_empty()
     }
 
@@ -102,6 +103,9 @@ impl Core {
     /// n 段元に戻す（back）・やり直す（Ctrl+Z・Ctrl+Y、編集メニューの一覧）。設定の段はその場で、文書の段は
     /// [`Core::undo_doc`] で戻す（1 回で動かせるのは文書の 1 つの層の中まで）
     pub(super) fn undo(&mut self, back: bool, n: usize) {
+        if self.put_off(super::params::PutOff::Undo(back, n)) {
+            return;
+        }
         self.commit_steps();
         let all = self.merged(back);
         if all.is_empty() {

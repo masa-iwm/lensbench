@@ -55,6 +55,12 @@ pub(super) struct Doc {
     pub(super) new_param: String,
     /// まだ送っていない値の変更（計算中に動かした分はまとめて送る）
     pub(super) pending_set: std::collections::BTreeMap<String, f64>,
+    /// 見るパラメータの値を serve の write_back に頼んでいる
+    pub(super) param_back: bool,
+    /// 書き終えていない値を待っている保存の書き先（[`Core::save_to`]）
+    pub(super) save_later: Option<PathBuf>,
+    /// 書き終えていない値を待っている操作（頼んだ順。[`Core::put_off`]）
+    pub(super) put_off: Vec<super::params::PutOff>,
     /// 開いている解析をすべて計算し直す（true は live の解析だけ）
     pub(super) rerun: Option<bool>,
     /// 組合せ（GUI が持つ文書）と、カタログから足す位置
@@ -85,8 +91,6 @@ pub(super) struct Doc {
     pub(super) docs: DocHist,
     /// 前の画面の組合せの要素・状態・面の上書きの数
     pub(super) combo_census: Option<[usize; 3]>,
-    /// 最後に値の変更を送った時刻（解析を中断して送る間隔）
-    pub(super) last_set: Option<web_time::Instant>,
     /// 今の誤りの文への案内（誤りの文、案内と符号）。文が変われば出さない
     pub(super) status_hint: Option<(String, String)>,
     /// 結果・系の概要を受け取った回数（Web 版の別のタブに送り直す目安）
@@ -172,6 +176,9 @@ impl Doc {
             results: HashMap::new(),
             new_param: String::new(),
             pending_set: Default::default(),
+            param_back: false,
+            save_later: None,
+            put_off: Vec::new(),
             rerun: None,
             doc,
             layout_data: None,
@@ -187,7 +194,6 @@ impl Doc {
             card_names: Default::default(),
             docs: Default::default(),
             combo_census: None,
-            last_set: None,
             rev: 0,
             param_sys_cache: Default::default(),
             field_labels_cache: Default::default(),
@@ -211,6 +217,10 @@ impl Doc {
 
     /// 保存していない変更（控えも）がある（タブの印。保存先の無い文書は組合せに要素があれば）
     pub(super) fn dirty(&self) -> bool {
+        // まだ文書に書いていない値も、閉じると失う
+        if !self.pending_set.is_empty() || self.param_back {
+            return true;
+        }
         let saved = &self.loc.saved_combo;
         doc_save::dirty(
             self.p.keeps_unsaved,

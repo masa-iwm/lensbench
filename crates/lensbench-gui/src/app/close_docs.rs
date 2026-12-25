@@ -134,7 +134,7 @@ impl App {
                 Some(&id) => {
                     // どの文書の保存先かが分かるように、その文書のタブに切り替える
                     self.c.switch_doc(id);
-                    if self.c.saving() {
+                    if self.c.save_dialog_open() {
                         // 別の保存の窓がもう出ている
                         self.c.d.status = save_as::busy_status();
                         return;

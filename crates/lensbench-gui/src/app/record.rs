@@ -15,7 +15,7 @@ use lensbench_project::Project;
 pub(super) const FORMAT: &str = "lensbench-gui-ops";
 /// 記録のファイルの今の版。前の版は読まない（版 3: 文書の変更を組合せの道でなく、serve の `doc_edit` と同じ文書の
 /// 操作で残す。記録を始めたときの文書もプロジェクトの形）
-pub(super) const VERSION: u32 = 3;
+pub(super) const VERSION: u32 = 4;
 
 /// 記録した 1 つの操作（ファイルの `ops` の 1 行。`op` で種類を分ける）
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -30,11 +30,7 @@ pub(super) enum Rec {
         back: bool,
         steps: usize,
     },
-    /// 見るパラメータの値を変える・足す・外す
-    SetParam {
-        param: String,
-        value: f64,
-    },
+    /// 見るパラメータを足す・外す（値を変えるのは文書の変更なので [`Rec::Edit`]）
     AddParam {
         param: String,
     },
@@ -61,10 +57,6 @@ impl Rec {
             Msg::Undo(back, n) => Rec::Undo {
                 back: *back,
                 steps: *n,
-            },
-            Msg::SetParam(p, x) => Rec::SetParam {
-                param: p.clone(),
-                value: *x,
             },
             Msg::AddParam(p) | Msg::ShowParam(p) => Rec::AddParam { param: p.clone() },
             Msg::RemoveParam(i) => Rec::RemoveParam { index: *i },
@@ -125,6 +117,7 @@ impl Rec {
             | Msg::Reveal(_)
             | Msg::AddPart(..)
             | Msg::Plane(_)
+            | Msg::SetParam(..)
             | Msg::DisplaySettings
             | Msg::ExportLayout
             | Msg::Manual(_)
@@ -175,7 +168,6 @@ impl Rec {
         match self {
             Rec::Edit { ops } => Msg::DocOps(ops),
             Rec::Undo { back, steps } => Msg::Undo(back, steps),
-            Rec::SetParam { param, value } => Msg::SetParam(param, value),
             Rec::AddParam { param } => Msg::AddParam(param),
             Rec::RemoveParam { index } => Msg::RemoveParam(index),
             Rec::CycleConfig { back } => Msg::CycleConfig(back),
@@ -445,9 +437,8 @@ mod tests {
     fn record_round_trips_through_text() {
         let mut r = Record::new(None);
         r.ops = vec![
-            Rec::SetParam {
+            Rec::AddParam {
                 param: "1.t".into(),
-                value: 2.5,
             },
             Rec::LensData {
                 act: lens_data::Act::Edit {
@@ -463,7 +454,7 @@ mod tests {
             Rec::Build,
         ];
         let text = r.text();
-        assert!(text.contains("\"op\": \"set_param\""), "{text}");
+        assert!(text.contains("\"op\": \"add_param\""), "{text}");
         assert!(text.contains("\"par\": 3"), "{text}");
         assert_eq!(Record::read(&text).unwrap(), r);
     }
@@ -484,12 +475,11 @@ mod tests {
     fn version_3_files_read() {
         let text = r#"{
   "format": "lensbench-gui-ops",
-  "version": 3,
+  "version": 4,
   "start": {"wavelengths": [{"um": 0.55}], "aperture": {"type": "epd", "value": 4}, "blocks": []},
   "ops": [
     {"op": "edit", "ops": [{"op": "set_air", "after": "L1", "fields": {"t": 12.5}}, {"op": "set_project", "fields": {"note": null}}]},
     {"op": "undo", "back": true, "steps": 2},
-    {"op": "set_param", "param": "1.t", "value": 2.5},
     {"op": "add_param", "param": "EFFL"},
     {"op": "remove_param", "index": 0},
     {"op": "cycle_config", "back": false},
@@ -503,10 +493,10 @@ mod tests {
     {"op": "lens_data", "act": {"drop_override": {"j": 4, "col": "conic"}}}
   ]
 }"#;
-        let r = Record::read(text).expect("version 3");
+        let r = Record::read(text).expect("version 4");
         // 前の版（組合せの道の書き換え）は読まない
-        let old = text.replace("\"version\": 3", "\"version\": 2");
-        assert!(Record::read(&old).unwrap_err().contains('2'));
+        let old = text.replace("\"version\": 4", "\"version\": 3");
+        assert!(Record::read(&old).unwrap_err().contains('3'));
         let ld = |act| Rec::LensData { act };
         use lens_data::{Act, Col};
         let mut fields = Map::new();
@@ -531,10 +521,6 @@ mod tests {
                 Rec::Undo {
                     back: true,
                     steps: 2
-                },
-                Rec::SetParam {
-                    param: "1.t".into(),
-                    value: 2.5
                 },
                 Rec::AddParam {
                     param: "EFFL".into()
@@ -569,8 +555,7 @@ mod tests {
     fn only_document_changes_are_recorded() {
         assert!(Rec::from_msg(&Msg::RunAll).is_none());
         assert!(Rec::from_msg(&Msg::LensData(lens_data::Act::NeedGlasses)).is_none());
-        let m = Msg::SetParam("2.r".into(), 10.0);
-        let r = Rec::from_msg(&m).unwrap();
-        assert!(matches!(r.into_msg(), Msg::SetParam(p, x) if p == "2.r" && x == 10.0));
+        // パラメータの値は、文書に書いた変更として残る（操作としても残すと、流し直しで 2 回当てる）
+        assert!(Rec::from_msg(&Msg::SetParam("2.r".into(), 10.0)).is_none());
     }
 }

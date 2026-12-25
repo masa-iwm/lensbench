@@ -3,6 +3,7 @@
 //! その名前で serve の段に積み、元に戻す・やり直すは serve の undo・redo（serve の外から戻しても同じ段）。
 //! 組合せの段の中身は [`lensbench_gui_model::undo`]。ここは画面の文書・serve とつなぐ所
 
+use super::params::PutOff;
 use super::*;
 use lensbench_core::history::History;
 use lensbench_gui_model::run_set::sets::Sets;
@@ -93,6 +94,9 @@ impl Core {
 
     /// 今の文書を写しに移す（文書の欄は空になる）
     fn take_snap(&mut self) -> NewSnap {
+        // 書き終えていない値はこの文書のもの（利用者の操作は書き終えてから文書を替える。[`Core::put_off`]）
+        self.d.pending_set.clear();
+        self.drop_waiting();
         // 戻すときは serve の段を空から読むので、返事を待っている段も手元に。待たせた元に戻すはこの文書のもの
         self.d.combo_hist.land(false);
         self.d.pending_undo = None;
@@ -233,7 +237,7 @@ impl Core {
 
     /// 新規: 組合せと開いている系を空にする（前の文書は元に戻す段に。確かめずに空にし、元に戻せる）
     pub(super) fn new_system(&mut self) {
-        if self.doc_empty() {
+        if self.doc_empty() || self.put_off(PutOff::New) {
             return;
         }
         self.push_doc(tr("New").into());
@@ -292,6 +296,9 @@ impl Core {
 
     /// 文書を替えた段を戻す（back）・やり直す
     fn step_doc(&mut self, back: bool) -> bool {
+        if self.put_off(PutOff::Undo(back, 1)) {
+            return false;
+        }
         let top = if back || self.doc_redo_ok() {
             self.d.docs.hist.pop(back)
         } else {
@@ -300,7 +307,6 @@ impl Core {
         let Some((snap, label)) = top else {
             return false;
         };
-        self.flush_set();
         let was_empty = self.doc_empty();
         // 今の文書を反対の段に（空の文書も: 新規をやり直せる）
         let cur = self.take_snap();
