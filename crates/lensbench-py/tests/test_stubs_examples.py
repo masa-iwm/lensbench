@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -251,5 +252,6 @@ def test_argument_types_match_the_implementation(tmp_path):
         p = tmp_path / f"use_{name}.py"
         p.write_text(head + body, encoding="utf-8")
         r = subprocess.run([sys.executable, "-m", "mypy", "--strict", str(p)], capture_output=True, text=True, encoding="utf-8", errors="replace")
-        lines = {x.split(":")[1] for x in r.stdout.splitlines() if ": error:" in x}
+        # 行番号は ": error:" の直前の数（Windows のパスはドライブ名の ":" を含む）
+        lines = set(re.findall(r":(\d+): error:", r.stdout))
         assert len(lines) == n, r.stdout + r.stderr
