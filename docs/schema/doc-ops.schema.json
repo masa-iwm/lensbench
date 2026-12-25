@@ -5068,7 +5068,7 @@
       "type": "object"
     }
   },
-  "$id": "https://masa-iwm.github.io/lensbench/schema/v0.28/doc-ops.schema.json",
+  "$id": "https://masa-iwm.github.io/lensbench/schema/v0.29/doc-ops.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "items": {
     "$ref": "#/$defs/DocOp"
