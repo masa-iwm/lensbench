@@ -268,9 +268,8 @@ pub fn part_id(part: &str) -> String {
     part.trim().replace(['/', ':'], "-")
 }
 
-/// 要素 pick に付ける id（文書に無い最初の `L1`・`L2`…、カタログの品は型番・`型番#2`…。型番の `/`・`:` は `-` に）
-pub fn new_id(p: &Project, pick: &Block) -> String {
-    let mut taken = std::collections::BTreeSet::new();
+/// 文書のブロックの id（群の中・口の先も）
+pub(crate) fn block_ids(p: &Project) -> std::collections::BTreeSet<&str> {
     fn walk<'x>(bs: &'x [Block], out: &mut std::collections::BTreeSet<&'x str>) {
         for b in bs {
             out.insert(b.id());
@@ -285,7 +284,14 @@ pub fn new_id(p: &Project, pick: &Block) -> String {
             }
         }
     }
-    walk(&p.blocks, &mut taken);
+    let mut out = std::collections::BTreeSet::new();
+    walk(&p.blocks, &mut out);
+    out
+}
+
+/// 要素 pick に付ける id（文書に無い最初の `L1`・`L2`…、カタログの品は型番・`型番#2`…。型番の `/`・`:` は `-` に）
+pub fn new_id(p: &Project, pick: &Block) -> String {
+    let taken = block_ids(p);
     let part = part_id(&pick.part_no());
     let catalog = pick.kind() == ElemKind::Catalog && !part.is_empty();
     let base = if catalog {

@@ -177,3 +177,68 @@ fn same_state_values_leave_the_view_alone() {
     }
     assert!(n >= 2, "{n}");
 }
+
+/// 例題 name を開く
+fn sample(name: &str) -> lensbench_project::Project {
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/projects/");
+    let t = std::fs::read_to_string(format!("{root}{name}")).unwrap();
+    lensbench_project::Project::from_json(&t).unwrap()
+}
+
+/// 名前の無いカメラ
+fn camera() -> lensbench_docedit::elem::DetectorBlock {
+    lensbench_docedit::elem::new_detector("camera")
+}
+
+/// 分岐のある BS で終わる文書: 検出器は今の経路の光が終わる口の先に付く。往復の 2 つの腕はどちらも口 D で終わり、同じ
+/// 検出器を見る。外すと元の文書に戻る
+#[test]
+fn a_detector_goes_to_the_port_the_light_ends_in() {
+    let p = sample("P16_twyman_green.json");
+    let none = BTreeSet::new();
+    let mut d = SysDoc::new(&p, Some("test arm"), &none);
+    assert_eq!(d.detector_blocked(), None);
+    assert!(d.detector().is_none());
+    d.set_detector(Some(camera()));
+    let q = d.doc();
+    let v = serde_json::to_value(&q).unwrap();
+    assert_eq!(v["blocks"].as_array().unwrap().len(), 3, "{}", v["blocks"]);
+    let port = &v["blocks"][2]["ports"]["d"];
+    assert_eq!(port[1]["type"], "camera", "{port}");
+    assert_eq!(port[1]["id"], "cam1", "{port}");
+    let other = SysDoc::new(&q, Some("reference arm"), &none);
+    assert_eq!(other.detector().map(|x| x.id.as_str()), Some("cam1"));
+    d.set_detector(None);
+    assert!(d.detector().is_none());
+    assert_eq!(d.doc().blocks, p.blocks);
+    // 往路の途中で口 A へ戻る経路には、置く並びが無い
+    let mut a = p.clone();
+    a.path = Some("TT".into());
+    let mut d = SysDoc::new(&a, None, &none);
+    assert!(d.detector_blocked().is_some());
+    d.set_detector(Some(camera()));
+    assert_eq!(d.doc().blocks, a.blocks);
+}
+
+/// 光束を替えると、その光束の光が終わる口の検出器になる（合流する 2 つの腕は合流した BS の口の先。検出器は光束ごと）
+#[test]
+fn each_beam_has_the_detector_of_its_port() {
+    let mut p = sample("P20_mach_zehnder.json");
+    for (name, path) in [("dark T", "TR"), ("dark R", "RT")] {
+        let b = serde_json::json!({"name": name, "path": path});
+        p.beams.push(serde_json::from_value(b).unwrap());
+    }
+    let none = BTreeSet::new();
+    let at = |p: &lensbench_project::Project, b: &str| SysDoc::new(p, None, &none).on_beam(Some(b));
+    let mut d = at(&p, "arm T");
+    d.set_detector(Some(camera()));
+    let id = |p: &lensbench_project::Project, b: &str| at(p, b).detector().map(|x| x.id.clone());
+    let q = d.doc();
+    let both = |q: &lensbench_project::Project| {
+        ["arm T", "arm R", "dark T", "dark R"].map(|b| id(q, b).unwrap_or_default())
+    };
+    assert_eq!(both(&q), ["cam1", "cam1", "", ""]);
+    let mut d = at(&q, "dark R");
+    d.set_detector(Some(camera()));
+    assert_eq!(both(&d.doc()), ["cam1", "cam1", "cam2", "cam2"]);
+}

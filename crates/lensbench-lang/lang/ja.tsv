@@ -4211,7 +4211,7 @@ window must be true or false	window は true か false で与えてください
 nothing to fit (give mount for the flange back, or window)	合わせるものがありません（フランジバックには mount を、または window を与えてください）
 fit_camera needs a project	fit_camera にはプロジェクトが要ります
 no camera at the end of the path	経路の終わりにカメラがありません
-the camera is not in the top-level sequence of blocks	カメラが最上位のブロックの並びにありません
+the camera is not the last block of the list the light ends in	カメラが、光が終わる並びの最後のブロックではありません
 the camera's sensor is not a catalog camera (sensor: {"catalog": …})	カメラのセンサがカタログのカメラではありません（sensor: {"catalog": …}）
 camera {part} has no window plates	カメラ {part} にセンサの前の板がありません
 the block id {id} for the {kind} plate is used elsewhere	板 {kind} のブロックの id {id} はほかで使われています
@@ -4228,7 +4228,7 @@ camera {part}: the {kind} plate {id} has its coatings ({front}, {back}): its ref
 no air {what}	空気がありません（{what}）
 camera {part} has no flange_back_mm (and its mount has no standard flange back)	カメラ {part} に flange_back_mm がありません（マウントにも規格のフランジバックがありません）
 camera {part}: the flange back {fb} mm is the standard value of the {} mount	カメラ {part}: フランジバック {fb} mm は {} マウントの規格の値です
-mount {m} is not a block before the camera in the top-level sequence	mount {m} が最上位の並びでカメラより前のブロックではありません
+mount {m} is not a block before the camera in the same list (the top level or a BS port)	mount {m} が、カメラと同じ並び（最上位か BS の口の先）でカメラより前のブロックではありません
 mount {m} has no surface on the path	mount {m} の面が経路にありません
 the flange back {fb} mm is shorter than the parts between mount {m} and the sensor (air {gap:.4} mm)	フランジバック {fb} mm が mount {m} とセンサの間の部品より短いです（空気 {gap:.4} mm）
 the air before the camera ({gap} mm) is thinner than the window plates ({added} mm)	カメラの前の空気（{gap} mm）がセンサの前の板（{added} mm）より薄いです
@@ -4297,3 +4297,27 @@ MIRROR is not a medium (remove it and use a mirror block, or "action": "reflect"
 the medium of a mirror can't be changed (change the block instead)	ミラーの媒質は変えられません（ブロックを変えます）
 surface_edits: surface {surface}: {why}	surface_edits: 面 {surface}: {why}
 surface_edits: coordinate break {surface}: {why}	surface_edits: 座標ブレーク {surface}: {why}
+Irradiance on the image surface or the sensor: a map from the light source's power [W/mm²]	像面・センサの照度分布: 光源のパワーから求めた図 [W/mm²]
+Irradiance map on the image surface [W/mm²] from the project's light source (its power, spectrum and emission, for example the Gaussian emission of a fiber), with coating losses, absorption and vignetting, computed with the same rays as power-budget: the pupil is split into triangles without gaps and the power of each is spread over the area where it lands. This is geometrical optics: diffraction is not included, and a warning is given when the light is about as narrow as its diffraction spread. With a camera (a detector block with a sensor) at the image surface the map covers the sensor by default, and the result also has the electrons per pixel and the same detector values as power-budget. The light source is the one of the loaded beam; without a light source (and for .zmx) 1 W is used. Works for ideal (paraxial) lenses. grid_irradiance has index j·nx + i, j along +y	プロジェクトの光源（パワー・スペクトル・ファイバーのガウスなどの出方）から求めた、像面の照度の図 [W/mm²]。コーティングの損失・吸収・ケラレを入れ、光量の通し計算（power-budget）と同じ光線で計算する: 瞳を隙間なく三角形に分け、それぞれのパワーを光の落ちる面積に広げる。幾何光学なので回折は入らず、光の幅が回折の広がりと同じくらいのときは注意を出す。像面にカメラ（センサのある検出器のブロック）があれば、デフォルトではセンサ全体の図になり、画素ごとの電子数と、power-budget と同じ検出器の値も出る。光源は読み込んだ光束のもの。光源が無いとき（.zmx も）は 1 W とする。理想レンズ（近軸の面）にも使える。grid_irradiance の番号は j·nx + i、j は +y の向き
+The whole sensor when a detector with a sensor sits at the image surface, otherwise the extent of the light	像面にセンサのある検出器があればセンサ全体、無ければ光の広がり
+The whole sensor	センサ全体
+The extent of the light on the image surface	像面の光の広がり
+Power of the light source (the project's light source if omitted; 1 W without one)	光源のパワー（省略でプロジェクトの光源。無ければ 1 W）
+Area of the map	図の範囲
+Half width of a square map instead of area	範囲（area）の代わりに、正方形の図の半幅
+Center x,y of the map on the image surface (the middle of the area if omitted)	像面の上の図の中心 x,y（省略で範囲の真ん中）
+Cells of the map along its longer side (a cell is never smaller than a pixel of the sensor)	図の長い辺の升の数（升はセンサの画素より小さくならない）
+Side of the pupil ray grid	瞳の光線のグリッドの一辺
+no light source: the values are for 1 W (give power, or add a light source to the project)	光源がありません: 値は 1 W のときのものです（power を与えるか、プロジェクトに光源を足してください）
+no light reaches the image surface	像面に光が届きません
+give 2 values for center	center には値を 2 つ与えてください
+area sensor needs a detector with a sensor (a camera) at the image surface	area sensor には、像面にセンサのある検出器（カメラ）が要ります
+the light on the image surface (radius {:.3e} mm) is not much wider than its diffraction spread (about {:.3e} mm): the peak and the shape are geometrical and not reliable here; use the physical optics propagation (pop, pop-beam)	像面の光（半径 {:.3e} mm）が回折の広がり（約 {:.3e} mm）に比べて十分に広くありません。最大値と形は幾何光学の値で、ここでは当てになりません。波動光学の伝搬（pop・pop-beam）を使ってください
+Irradiance distribution	照度分布
+Electrons per pixel: average over the color and polarizer pixels (the detector values give each kind)	画素の電子数: 色や偏光子の画素の種類の平均（種類ごとの値は検出器の値を見てください）
+Electrons per pixel	画素の電子数
+Electrons per pixel [e⁻]	画素の電子数 [e⁻]
+Electrons per pixel [e⁻/s]	画素の電子数 [e⁻/s]
+Power {} W on the image surface · {} W in the map · peak {} W/mm² · sections through {}, {} mm	像面のパワー {} W · 図の中 {} W · 最大 {} W/mm² · 断面の位置 {}, {} mm
+Sensor {} × {} mm · {} W on the sensor · mean {} W/mm²	センサ {} × {} mm · センサに入るパワー {} W · 平均 {} W/mm²
+the ray through the pupil center does not reach the camera, so the flange back cannot be measured	瞳の中心の光線がカメラまで届かないので、フランジバックを測れません

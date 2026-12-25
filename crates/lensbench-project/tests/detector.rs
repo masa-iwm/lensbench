@@ -169,3 +169,191 @@ fn detector_errors_in() {
     )
     .is_err());
 }
+
+/// 経路の光が終わる並び（`rows::exit`）の最後に検出器を足すと、その経路で展開した系の検出器になる（見本の全部の
+/// プロジェクトの、一覧に出る全部の経路。BS の口・往復・合流）。並びの無い終わり（口 A へ戻る）では検出器が無い
+#[test]
+fn a_detector_put_where_the_light_ends_is_on_the_path() {
+    use lensbench_project::rows::{exit, Exit};
+    let dir = root().join("examples/projects");
+    let (mut ports, mut nested, mut back) = (0, 0, 0);
+    // 輪（出た BS へ合流で戻る）
+    let mut docs = vec![("ring".to_string(), crate::ring::ring(1.0, "c", true))];
+    let mut files: Vec<PathBuf> = std::fs::read_dir(&dir)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|f| f.extension().is_some_and(|x| x == "json"))
+        .collect();
+    files.sort();
+    for f in files {
+        let p = Project::from_json(&std::fs::read_to_string(&f).unwrap()).unwrap();
+        docs.push((f.display().to_string(), p));
+    }
+    for (name, p) in docs {
+        let Ok(paths) = lensbench_project::paths(&p, &env()) else {
+            continue; // カタログの要る見本
+        };
+        for path in paths {
+            let mut q = p.clone();
+            q.path = (!path.is_empty()).then(|| path.clone());
+            let at = format!("{name} {path}");
+            let e = exit(&q);
+            let det = json!({"type": "camera", "id": "probe",
+                "sensor": {"pixel_um": 5, "pixels": [10, 10], "qe": 1}});
+            let det: Block = serde_json::from_value(det).unwrap();
+            match q.exit_list_mut(&e) {
+                Some(l) => {
+                    if let Some(Block::Detector(_)) = l.last() {
+                        l.pop();
+                    }
+                    l.push(det);
+                }
+                None => {
+                    assert_eq!(e, Exit::Back, "{at}");
+                    back += 1;
+                    continue;
+                }
+            }
+            if let Exit::Port { node, .. } = &e {
+                ports += 1;
+                nested += usize::from(node.0.len() > 1);
+            }
+            let x =
+                expand(&q, &env(), &ExpandOpts::default()).unwrap_or_else(|e| panic!("{at}: {e}"));
+            assert_eq!(
+                x.detector.map(|d| d.id).as_deref(),
+                Some("probe"),
+                "{at} {e:?}"
+            );
+            assert_eq!(q.detector().map(|d| d.id.as_str()), Some("probe"), "{at}");
+        }
+    }
+    eprintln!("ports {ports} nested {nested} back {back}");
+    assert!(
+        ports >= 8 && nested >= 2,
+        "ports {ports} nested {nested} back {back}"
+    );
+}
+
+/// OFF の BS・戻る鏡・群は経路を変えない（展開と同じ）: 並びの最後の検出器が、展開した系の検出器と同じ
+#[test]
+fn blocks_that_are_off_do_not_steer_the_light() {
+    let air = || json!({"type": "air", "t": 20});
+    let cam = |id: &str| {
+        json!({"type": "camera", "id": id,
+            "sensor": {"pixel_um": 5, "pixels": [10, 10], "qe": 1}})
+    };
+    let bs = |id: &str, b: Value, c: Value| {
+        json!({"type": "splitter", "id": id, "form": "ideal", "ratio": 0.5,
+            "ports": {"b": b, "c": c}})
+    };
+    let two = || bs("BS", json!([air(), cam("cb")]), json!([air(), cam("cc")]));
+    let plain = || json!({"type": "splitter", "id": "B0", "form": "ideal", "ratio": 0.5});
+    let group = |b: Value| json!({"type": "group", "id": "G", "blocks": b});
+    let back = || json!({"type": "mirror", "id": "M", "back": true});
+    let off = |mut v: Value| {
+        v["on"] = json!(false);
+        v
+    };
+    // 並び（絞りと空気の後）、経路、検出器
+    let cases = [
+        (json!([plain(), air(), two()]), "TR", Some("cc")),
+        (json!([off(plain()), air(), two()]), "R", Some("cc")),
+        (json!([off(plain()), air(), two()]), "T", Some("cb")),
+        (
+            json!([off(group(json!([plain()]))), air(), two()]),
+            "R",
+            Some("cc"),
+        ),
+        (json!([off(group(json!([two()])))]), "", None),
+        (
+            json!([off(group(json!([two()]))), cam("end")]),
+            "",
+            Some("end"),
+        ),
+        (
+            json!([off(group(json!([back()]))), air(), two()]),
+            "R",
+            Some("cc"),
+        ),
+        (json!([off(two())]), "", Some("cb")),
+        // OFF の BS（口 B）の先の BS が、1 つ目の文字を使う
+        (
+            json!([off(bs("B1", json!([air(), two()]), json!([air()])))]),
+            "R",
+            Some("cc"),
+        ),
+        // 口の最後の OFF の戻る鏡の後ろには置けない（下）
+        (
+            json!([bs(
+                "B1",
+                json!([air(), off(group(json!([back()])))]),
+                json!([air()])
+            )]),
+            "T",
+            None,
+        ),
+        (
+            json!([bs("B1", json!([air(), off(back())]), json!([air()]))]),
+            "T",
+            None,
+        ),
+    ];
+    for (blocks, path, want) in cases {
+        let mut list = vec![json!({"type": "stop", "semi": 1}), air()];
+        list.extend(blocks.as_array().unwrap().iter().cloned());
+        let mut v = project(json!(list));
+        if !path.is_empty() {
+            v["path"] = json!(path);
+        }
+        let p = Project::from_json(&v.to_string()).unwrap();
+        let at = format!("{path} {blocks}");
+        let x = expand(&p, &env(), &ExpandOpts::default()).unwrap_or_else(|e| panic!("{at}: {e}"));
+        assert_eq!(x.detector.map(|d| d.id).as_deref(), want, "{at}");
+        assert_eq!(p.detector().map(|d| d.id.as_str()), want, "{at}");
+        let e = lensbench_project::rows::exit(&p);
+        let mirror = at.contains("\"B1\"") && at.contains("\"M\"");
+        assert_eq!(
+            e == lensbench_project::rows::Exit::Mirror,
+            mirror,
+            "{at} {e:?}"
+        );
+    }
+}
+
+/// 戻る鏡から BS へ戻った後に、光が並びの最後で終わらない経路では、検出器を置く所を決めない
+#[test]
+fn paths_that_come_back_twice_or_leave_a_plain_splitter_have_no_place() {
+    use lensbench_project::rows::{exit, Exit};
+    let cam = json!({"type": "camera", "id": "cd",
+        "sensor": {"pixel_um": 5, "pixels": [10, 10], "qe": 1}});
+    let air = json!({"type": "air", "t": 20});
+    let back = |id: &str| json!({"type": "mirror", "id": id, "back": true});
+    let plain = json!({"type": "splitter", "id": "B0", "form": "ideal", "ratio": 0.5});
+    let doc = |c: Value, d: Value, path: &str| {
+        let mut v = project(json!([{"type": "stop", "semi": 1}, air,
+            {"type": "splitter", "id": "BS", "form": "ideal", "ratio": 0.5,
+             "ports": {"b": [air], "c": c, "d": d}}]));
+        v["path"] = json!(path);
+        Project::from_json(&v.to_string()).unwrap()
+    };
+    // 口 D の先にも ON の戻る鏡
+    let p = doc(json!([air, back("M")]), json!([air, back("N")]), "RTR");
+    assert_eq!(exit(&p), Exit::Unknown);
+    // 口 C の分岐の無い BS を、行きと戻りで同じ側へ通れば D の検出器、違えば外へ抜ける
+    let c = json!([air, plain, air, back("M")]);
+    for (path, want) in [
+        ("RTTT", Some("cd")),
+        ("RRRT", Some("cd")),
+        ("RR", None),
+        ("RTR", None),
+        ("RRT", None),
+    ] {
+        let p = doc(c.clone(), json!([air, cam]), path);
+        assert_eq!(p.detector().map(|d| d.id.as_str()), want, "{path}");
+        assert_eq!(exit(&p) == Exit::Unknown, want.is_none(), "{path}");
+        let x = expand(&p, &env(), &ExpandOpts::default());
+        let got = x.ok().and_then(|x| x.detector).map(|d| d.id);
+        assert_eq!(got.as_deref(), want, "{path}");
+    }
+}

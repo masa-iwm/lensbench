@@ -224,3 +224,59 @@ fn branching_a_splitter_in_a_group_gives_the_expected_documents() {
         .collect();
     assert!(ts.contains(&3.0) && y["blocks"][3]["id"] == "BS", "{y}");
 }
+
+/// 検出器は並びの最後に残る: 口の先に足す要素は検出器の前に入り、分岐を作る・やめると検出器は光の終わる並びへ移る
+#[test]
+fn the_detector_stays_last() {
+    let lens = |id: &str| {
+        serde_json::json!({"type": "lens", "id": id, "source": {"surfaces": [
+            {"radius": 50, "t": 2, "medium": "N-BK7", "semi": 5}, {"semi": 5}]}})
+    };
+    let air = serde_json::json!({"type": "air", "t": 20});
+    let cam = serde_json::json!({"type": "camera", "id": "cam",
+        "sensor": {"pixel_um": 5, "pixels": [10, 10], "qe": 1}});
+    let p = Project::from_json(
+        &serde_json::json!({
+            "wavelengths": [{"um": 0.55}], "aperture": {"type": "epd", "value": 4},
+            "blocks": [{"type": "splitter", "id": "BS", "form": "cube", "size": 10, "glass": "N-BK7"},
+                air, lens("L1"), air, cam]
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let ids = |l: &[Block]| -> Vec<String> {
+        let l = l.iter().filter(|b| !matches!(b, Block::Air { .. }));
+        l.map(|b| b.id().to_string()).collect()
+    };
+    let port = |p: &Project, bs: usize| match &p.blocks[bs] {
+        Block::Splitter { spec, .. } => spec.ports.b.clone(),
+        b => panic!("{b:?}"),
+    };
+    let edit = |p: &Project, e: PortEdit| apply(p, &port_ops(p, &e).unwrap().unwrap()).unwrap();
+    let branch = |on| PortEdit::Branch {
+        bs: "BS".into(),
+        on,
+    };
+    let q = edit(&p, branch(true));
+    assert_eq!(ids(&q.blocks), ["BS"]);
+    assert_eq!(ids(&port(&q, 0)), ["L1", "cam"]);
+    let add = |join: bool| PortEdit::Add {
+        bs: "BS".into(),
+        port: 0,
+        pick: Box::new(if join {
+            let j = serde_json::json!({"type": "join", "splitter": "BS", "port": "d"});
+            serde_json::from_value(j).unwrap()
+        } else {
+            Block::new(ElemKind::Mirror)
+        }),
+        air: 5.0,
+    };
+    let r = edit(&q, add(false));
+    let l = port(&r, 0);
+    assert_eq!(ids(&l).last().map(String::as_str), Some("cam"));
+    assert_eq!(ids(&l).len(), 3);
+    assert!(matches!(l[l.len() - 2], Block::Air { t: 5.0, .. }));
+    assert!(port_ops(&q, &add(true)).unwrap().is_err());
+    let back = edit(&q, branch(false));
+    assert_eq!(ids(&back.blocks), ["BS", "L1", "cam"]);
+}

@@ -23,6 +23,7 @@ pub const ANALYSES: &[(&str, &str, bool)] = &[
     ("mtf-map", n_("MTF map"), false),
     ("surface-mtf", n_("Surface MTF"), false),
     ("interference", n_("Two-beam fringes"), true),
+    ("irradiance", n_("Irradiance distribution"), false),
     ("pop", n_("Simple POP"), true),
     ("pop-beam", n_("POP through the system"), false),
     ("image-sim", n_("Image simulation"), false),
@@ -107,6 +108,7 @@ pub fn help(cmd: &str) -> Option<&'static str> {
         "rms-map" => "RMS field map: RMS spot radius, wavefront and Strehl ratio on a grid of fields in x and y",
         "full-field-aberration" => "Full-field aberration: Zernike defocus, astigmatism, coma or one term on a grid of fields in x and y",
         "interference" => "Two-beam fringes: overlap of two states",
+        "irradiance" => "Irradiance distribution: a map on the image surface or the camera from the light source's power [W/mm²], without diffraction",
         "pop" => "Simple POP: irradiance of a field built from rays and propagated",
         "pop-beam" => "POP through the system: a beam propagated surface by surface (Gaussian, top hat or from rays)",
         "image-sim" => "Image simulation: a source image through the diffraction PSF, distortion and relative illumination",
@@ -208,8 +210,8 @@ pub fn group(cmd: &str) -> &'static str {
         | "vignetting" => "Image quality",
         "mtf" | "geo-mtf" | "huygens-mtf" | "mtf-field" | "mtf-focus" | "mtf-map"
         | "surface-mtf" | "psf" | "image-sim" | "encircled" | "line-spread" => "MTF / PSF",
-        "interference" | "pop" | "pop-beam" | "gaussian-beam" | "fiber-coupling" | "nsc"
-        | "pst" => "Interference / propagation",
+        "interference" | "irradiance" | "pop" | "pop-beam" | "gaussian-beam" | "fiber-coupling"
+        | "nsc" | "pst" => "Interference / propagation",
         "ray-fan" | "opd-fan" | "pupil-fan" | "field-curvature" | "longitudinal"
         | "lateral-color" | "focal-shift" | "grid-distortion" | "seidel" => "Aberrations",
         "rays" | "coatings" | "coating-curve" | "info" | "elements" | "cardinal" | "dispersion"

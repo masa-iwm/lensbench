@@ -78,7 +78,7 @@ pub struct Node {
     pub note: String,
     /// 要素が ON（今の状態・光束で。要素のほかはいつも true）
     pub on: bool,
-    /// 今の経路の上にある（要素のほかはいつも true）。経路の外の要素は、経路を替えないと選べない
+    /// 今の経路の上にある（要素と検出器のほかはいつも true）。経路の外の物は、経路を替えないと選べない
     pub on_path: bool,
     /// 中身をロックした要素
     pub locked: bool,
@@ -193,6 +193,8 @@ struct Walk<'a> {
     view: &'a GuiView,
     /// 今の経路の上の要素の id
     path: BTreeSet<&'a str>,
+    /// 今の経路の光が終わる並び（その最後の検出器が系の検出器）
+    end: Option<&'a [Block]>,
 }
 
 impl Walk<'_> {
@@ -206,7 +208,7 @@ impl Walk<'_> {
         self.out.len() - 1
     }
 
-    /// 並び bs の要素を親 parent の下に（top なら最後の検出器は系の検出器）
+    /// 並び bs の要素を親 parent の下に（top は最上位の並び）
     fn list(&mut self, bs: &[Block], parent: usize, top: bool) {
         for (i, b) in bs.iter().enumerate() {
             let id = b.id().to_string();
@@ -219,8 +221,9 @@ impl Walk<'_> {
                 }
                 Block::Detector(d) => {
                     let name = if id.is_empty() { &d.kind } else { &id }.clone();
-                    let main = top && i + 1 == bs.len();
-                    let n = Node::new(What::Detector(id, main), name, tr("Detector"));
+                    let main = i + 1 == bs.len() && self.end.is_some_and(|e| std::ptr::eq(e, bs));
+                    let mut n = Node::new(What::Detector(id, main), name, tr("Detector"));
+                    n.on_path = main;
                     self.push(n, Some(parent));
                 }
                 Block::Group { blocks, .. } => {
@@ -284,12 +287,15 @@ impl Tree {
     /// 文書 p（文書の正）と見え方 v から作る。rows は同じ文書と見え方の行（[`DocView::build`]）
     pub fn build(p: &Project, v: &GuiView, rows: &DocView) -> Tree {
         let q = v.shown().and_then(|n| p.with_state(n).ok());
+        let shown = q.as_ref().unwrap_or(p);
+        let end = lensbench_project::rows::exit(shown);
         let mut w = Walk {
             out: vec![Node::new(What::System, tr("System"), p.name.as_str())],
             view: v,
             path: rows.rows.iter().map(|r| r.id.as_str()).collect(),
+            end: shown.exit_list(&end).map(Vec::as_slice),
         };
-        let blocks = &q.as_ref().unwrap_or(p).blocks;
+        let blocks = &shown.blocks;
         if blocks.iter().any(|b| !matches!(b, Block::Air { .. })) {
             let h = w.push(
                 Node::new(What::Section(Section::Elements), tr("Elements"), ""),
@@ -330,7 +336,16 @@ impl Tree {
     }
 }
 
-/// 今の経路の外の要素 id を通る見え方（光束・状態を選び直したもの）。状態を選んでいれば状態から、ほかは光束から探す。
+/// id が今の経路の終わりの検出器（システムの設定で見る物）か
+pub fn is_end_detector(p: &Project, v: &GuiView, id: &str) -> bool {
+    let q = v.shown().and_then(|n| p.with_state(n).ok());
+    q.as_ref()
+        .unwrap_or(p)
+        .detector()
+        .is_some_and(|d| d.id == id)
+}
+
+/// 今の経路の外の要素（経路の終わりの検出器も）id を通る見え方（光束・状態を選び直したもの）。状態を選んでいれば状態から、ほかは光束から探す。
 /// 通る光束も状態も無ければ None（基本の経路を変えないと選べない）
 pub fn reach(p: &Project, v: &GuiView, id: &str) -> Option<GuiView> {
     let beams = p.beams.iter().map(|b| {
@@ -350,8 +365,9 @@ pub fn reach(p: &Project, v: &GuiView, id: &str) -> Option<GuiView> {
         if x.shown().is_some() && q.is_none() {
             return false;
         }
-        let rows = lensbench_project::rows::rows(q.as_ref().unwrap_or(p));
-        rows.iter().any(|r| r.id == id)
+        let q = q.as_ref().unwrap_or(p);
+        lensbench_project::rows::rows(q).iter().any(|r| r.id == id)
+            || q.detector().is_some_and(|d| d.id == id)
     };
     if v.beam.is_none() && v.state.is_some() {
         states.chain(beams).find(passes)

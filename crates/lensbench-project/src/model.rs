@@ -748,16 +748,6 @@ pub(crate) fn check_branches(blocks: &[Block]) -> lensbench_core::Result<()> {
     walk(blocks, false, &mut None)
 }
 
-impl Project {
-    /// 最後のブロックの検出器（なければ None）
-    pub fn detector(&self) -> Option<&DetectorBlock> {
-        match self.blocks.last() {
-            Some(Block::Detector(d)) => Some(d),
-            _ => None,
-        }
-    }
-}
-
 /// 群の役割
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, JsonSchema)]
 #[serde(rename_all = "snake_case")]

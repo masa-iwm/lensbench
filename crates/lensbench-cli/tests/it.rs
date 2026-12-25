@@ -12,6 +12,7 @@ mod coat_tables;
 mod config_table;
 mod detector_sensor;
 mod extend;
+mod irradiance;
 mod load_notes;
 mod nsc_auto;
 mod nsc_seq;

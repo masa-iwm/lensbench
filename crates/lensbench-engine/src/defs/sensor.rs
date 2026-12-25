@@ -5,7 +5,7 @@ use lensbench_core::system::Trace;
 use lensbench_project::light::{Exposure, Sensor};
 use serde_json::{json, Value};
 
-type P2 = [f64; 2];
+pub(super) type P2 = [f64; 2];
 type Tri = [P2; 3];
 
 /// 三角形の点・線とみなす幅 [mm]（これより細いと、面積の割合が丸めで決まらない）
@@ -156,6 +156,8 @@ fn clip(p: &[P2], r: [P2; 2]) -> Vec<P2> {
 /// 像面に落ちた三角形 1 つ
 pub(super) struct Hit {
     pub tri: Tri,
+    /// 三角形の重心の瞳座標
+    pub pupil: P2,
     /// パワー [W]
     pub w: f64,
     /// 電子数の毎秒
@@ -297,6 +299,67 @@ impl Boxes {
         (sum, peak)
     }
 }
+
+/// 像面の窓の中の照度の地図の升目
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Window {
+    /// 窓の中心と大きさ [mm]
+    pub center: P2,
+    pub size: P2,
+    /// 升の数 [x, y]
+    pub cells: [usize; 2],
+}
+
+impl Window {
+    /// 升 1 つの大きさ [mm]
+    pub(super) fn step(&self) -> P2 {
+        std::array::from_fn(|q| self.size[q] / self.cells[q] as f64)
+    }
+
+    /// 升の中心の座標（向き q）
+    pub(super) fn axis(&self, q: usize) -> Vec<f64> {
+        let (n, d) = (self.cells[q], self.step()[q]);
+        (0..n)
+            .map(|i| self.center[q] + (i as f64 + 0.5 - 0.5 * n as f64) * d)
+            .collect()
+    }
+
+    /// 三角形ごとの値を升に配る割合。[`Window::map`] に渡す
+    pub(super) fn shares(&self, hits: &[Hit]) -> Shares {
+        let mut b = Boxes {
+            pixels: [1.0; 2],
+            shares: Vec::new(),
+            size: self.size,
+            pixel: self.step(),
+        };
+        for (k, h) in hits.iter().enumerate() {
+            b.add(
+                k,
+                &h.tri
+                    .map(|p| [p[0] - self.center[0], p[1] - self.center[1]]),
+            );
+        }
+        b.shares.sort_by_key(|s| (s.0, s.1));
+        Shares(b.shares)
+    }
+
+    /// 三角形ごとの値 v の、升ごとの面積あたりの値（升 j·nx + i、j は +y の向き）
+    pub(super) fn map(&self, s: &Shares, v: impl Fn(usize) -> f64) -> Vec<f64> {
+        let [nx, ny] = self.cells;
+        let step = self.step();
+        let mut out = vec![0.0; nx * ny];
+        for &([i, j], k, f) in &s.0 {
+            out[(j as usize).min(ny - 1) * nx + (i as usize).min(nx - 1)] += f * v(k);
+        }
+        for p in &mut out {
+            *p /= step[0] * step[1];
+        }
+        out
+    }
+}
+
+/// 三角形を升に配る割合（[`Window::shares`]）
+pub(super) struct Shares(Vec<([i64; 2], usize, f64)>);
 
 /// 1 画素の電子数の毎秒 rate から、飽和までの時間と、露光時間・その間の電子数
 fn exposure_of(out: &mut Value, sn: &Sensor, rate: f64, exposure: Exposure) {

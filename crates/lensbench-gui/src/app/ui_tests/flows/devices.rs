@@ -198,6 +198,34 @@ fn flow_aperture_from_the_light_source() {
     );
 }
 
+/// 分岐のある BS で終わる見本（往復の干渉計）でカタログのカメラを「検出器のセンサにする」→ 2 つの腕の光が終わる口 D の先に
+/// カメラが付き、系の設定の検出器の欄がそのカメラを変える
+#[test]
+fn flow_camera_behind_a_branched_splitter() {
+    let mut args = open("examples/projects/P16_twyman_green.json");
+    args.lens_dirs = vec![root().join("examples/lenses/LBD").display().to_string()];
+    let mut d = Drive::new("camera behind a branched splitter", args);
+    let ports = |d: &mut Drive| {
+        let (b, _) = last_and_sources(d);
+        b["ports"].clone()
+    };
+    d.settle();
+    let was = ports(&mut d);
+    pick_row(&mut d, "LB CAM-5M-GE");
+    d.press("📷 Use as the detector's sensor");
+    let p = ports(&mut d);
+    assert_eq!(
+        p["d"][1]["sensor"],
+        json!({"catalog": {"vendor": "LB", "part": "CAM-5M-GE"}}),
+        "[camera] {p}"
+    );
+    assert_eq!((&p["b"], &p["c"]), (&was["b"], &was["c"]), "[arms]");
+    d.press_where("Detector", |l| l.starts_with("Detector"));
+    d.choose("Mode", 0, "8bit");
+    let p = ports(&mut d);
+    assert_eq!(p["d"][1]["sensor"]["mode"], "8bit", "[mode] {p}");
+}
+
 /// 系の設定の「カメラに合わせる」: カタログのカメラ LB CAM-5M-GE（カバーガラス N-BK7 0.5 mm、フランジバック 17.526 mm）を
 /// 検出器のセンサにし（id の無いカメラ）、マウントの面に L3 を選んで押す → カメラの前にカバーガラスの玉、L3 の後ろの空気が
 /// 空気換算で 17.526 − 0.5 / n mm（n は N-BK7 の主波長の屈折率）

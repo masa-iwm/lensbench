@@ -193,7 +193,7 @@ pub fn name(n: &Node) -> String {
 /// ホバーの案内
 pub fn hint(n: &Node) -> Option<&'static str> {
     Some(match &n.what {
-        What::Element(_) if !n.on_path => {
+        What::Element(_) | What::Detector(..) if !n.on_path => {
             tr("Not on the current path. Double-click to choose a beam or state that passes it")
         }
         What::Element(_) => tr("Double-click to show its surfaces in the lens data"),

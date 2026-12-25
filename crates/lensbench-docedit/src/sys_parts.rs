@@ -30,9 +30,9 @@ pub trait SysParts {
     /// 状態の系の値を使うと選んだ状態（見え方の `gui.view.sys_own`）
     fn sys_own(&self) -> &BTreeSet<String>;
     fn sys_own_mut(&mut self) -> &mut BTreeSet<String>;
-    /// 最後に置く検出器
+    /// 今の経路の光が終わる所（最上位の並びか、BS の口の先の並びの最後）の検出器
     fn detector(&self) -> Option<&DetectorBlock>;
-    /// 最後に検出器を置けない理由（最上位の並びの終わりが分岐のある BS か合流のとき。光は口の先へ進む）
+    /// 今の経路の終わりに検出器を置けない理由（終わりに並びが無い: BS の口 A へ戻って出る・`turn` で折り返す光束）
     fn detector_blocked(&self) -> Option<&'static str>;
     /// 前の絞りの半径（開口が EPD なら入射瞳径の半分）
     fn lead_semi(&self) -> f64;
@@ -523,7 +523,7 @@ pub trait SysHead {
     fn make_stop_element(&mut self) -> Option<usize>;
     /// [`StopAt::Pick`] の番号の要素の名前
     fn stop_label(&self, k: usize) -> String;
-    /// 最後に置く検出器を替える
+    /// 今の経路の光が終わる所の検出器を替える
     fn set_detector(&mut self, d: Option<DetectorBlock>);
     /// 今の状態（あるものだけ。None は基本）
     fn active_state(&self) -> Option<&str>;
@@ -557,15 +557,4 @@ fn settings_of(sys: &Project, fs: &FieldSolve) -> Result<Project, String> {
         _ => None,
     };
     Ok(s)
-}
-
-/// 並びの終わりの要素が分岐のある BS・合流なら、後に検出器を置けない理由
-pub(crate) fn blocked_after(branched: bool, join: bool) -> Option<&'static str> {
-    if branched {
-        Some("The last element is a beam splitter with branches: the light goes on into its ports, so a detector cannot follow it. Put the detector at the end of a port")
-    } else if join {
-        Some("The last element is a join: a detector cannot follow it. Put the detector at the end of the port the light leaves by")
-    } else {
-        None
-    }
 }

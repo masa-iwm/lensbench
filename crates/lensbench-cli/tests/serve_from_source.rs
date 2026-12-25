@@ -473,6 +473,42 @@ fn fit_camera_adds_the_cover_glass_and_sets_the_flange_back() {
     assert!((air - (17.526 - 0.5 / nb)).abs() < 1e-9, "{air}");
 }
 
+/// BS の口の先のカメラにも合わせる（経路の光が終わる口の並びの中で、板を足し、マウントの後の空気を変える）
+#[test]
+fn fit_camera_works_at_the_end_of_a_splitter_port() {
+    let sv = Session::new();
+    let mut p = camera_project();
+    let list = p["blocks"].as_array().unwrap().clone();
+    let at = list.iter().position(|b| b["id"] == "L").unwrap();
+    let (head, tail) = list.split_at(at);
+    let mut arm = vec![json!({"type": "air", "t": 5})];
+    arm.extend_from_slice(tail);
+    let mut top = head.to_vec();
+    top.push(
+        json!({"type": "splitter", "id": "BS", "form": "cube", "size": 10, "glass": "N-BK7",
+        "ports": {"b": [{"type": "air", "t": 20}], "c": arm}}),
+    );
+    p["blocks"] = json!(top);
+    p["path"] = json!("R");
+    open_glass(&sv, p.clone());
+    let v = call(&sv, "fit_camera", json!({"mount": "L"}));
+    assert_eq!(v["window"], json!(["cam_cover"]), "{v}");
+    call(&sv, "doc_edit", json!({"ops": v["ops"]}));
+    let nb = bk7(&sv);
+    let b = blocks(&sv);
+    let ports = &b.last().unwrap()["ports"];
+    let arm = ports["c"].as_array().unwrap();
+    assert_eq!(arm[arm.len() - 2]["id"], "cam_cover", "{ports}");
+    let air = arm[arm.len() - 3]["t"].as_f64().unwrap();
+    assert!((air + 0.5 / nb - 17.526).abs() < 1e-9, "{air}");
+    assert_eq!(ports["b"], json!([{"type": "air", "t": 20.0}]));
+    // カメラの無い口で終わる経路では誤り
+    p["path"] = json!("T");
+    open_glass(&sv, p);
+    let e = sv.call("fit_camera", &json!({}), None).unwrap_err();
+    assert!(e.message.contains("no camera at the end"), "{}", e.message);
+}
+
 /// 主波長での N-BK7 の屈折率（足したカバーガラスの面の後の媒質）
 fn bk7(sv: &Session) -> f64 {
     let s = call(sv, "surface", json!({}));

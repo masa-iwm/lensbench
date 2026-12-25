@@ -97,7 +97,7 @@ P26_arm_stops 14: 40fbd135b2b46340
 P26_arm_stops 15: bfa6106011ed6dfe
 P26_arm_stops 16: 079a51185061cf62
 P26_arm_stops 17: a7ac31db1d3d8c70
-P27_power_budget 0: 3333ecb99100abc4
+P27_power_budget 0: 13832a0795e508a2
 P27_power_budget 0 back: 9960cd2cc71d855f
 cube_R 0: 618d735aee644c05
 cube_R 0 back: bf796ca431b95f92

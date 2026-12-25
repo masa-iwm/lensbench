@@ -6,7 +6,7 @@ use super::expect::docs;
 use lensbench_docedit::doc_view::DocView;
 use lensbench_docedit::gui_view::GuiView;
 use lensbench_docedit::selection::{Pick, Place, Selection};
-use lensbench_docedit::tree::{reach, Act, Section, Tree, TreeView, What};
+use lensbench_docedit::tree::{is_end_detector, reach, Act, Section, Tree, TreeView, What};
 use lensbench_project::Project;
 
 /// 見本を画面で開いたときの文書（無い id を付けた形）
@@ -240,4 +240,51 @@ fn removing_the_current_row_stays_near() {
     let t = Rc::new(tree(&p, &GuiView::default()));
     v.sync(&t, &s);
     assert_eq!(v.cursor(), Some(at(&t, &ids[ids.len() - 2])));
+}
+
+/// 口の先の検出器: 今の経路が終わる口の物だけがシステムの検出器（押すとシステムの設定）。ほかの口の物は経路の外で、
+/// その口で終わる光束に替えて見る
+#[test]
+fn port_detectors_follow_the_path() {
+    let mut v = serde_json::to_value(open("P20_mach_zehnder")).unwrap();
+    let cam = |id: &str| {
+        serde_json::json!({"type": "camera", "id": id,
+            "sensor": {"pixel_um": 5, "pixels": [10, 10], "qe": 1}})
+    };
+    let bs1 = v["blocks"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|b| b["type"] == "splitter")
+        .unwrap();
+    let last = bs1["ports"]["b"]
+        .as_array_mut()
+        .unwrap()
+        .last_mut()
+        .unwrap();
+    for (port, id) in [("b", "bright"), ("c", "dark")] {
+        last["ports"][port].as_array_mut().unwrap().push(cam(id));
+    }
+    v["beams"]
+        .as_array_mut()
+        .unwrap()
+        .push(serde_json::json!({"name": "out", "path": "TR"}));
+    let p = Project::from_json(&v.to_string()).unwrap();
+    let mut view = GuiView::default();
+    view.set_beam(&p, "arm T");
+    let acts = |view: &GuiView| {
+        let t = tree(&p, view);
+        ["bright", "dark"].map(|id| {
+            let n = t.nodes.iter().find(|n| n.name == id).unwrap();
+            (n.on_path, n.act() == Some(Act::System))
+        })
+    };
+    let first = acts(&view);
+    assert_eq!(first.iter().filter(|x| **x == (true, true)).count(), 1);
+    assert_eq!(first.iter().filter(|x| **x == (false, false)).count(), 1);
+    let off = if first[0].0 { "dark" } else { "bright" };
+    let to = reach(&p, &view, off).unwrap();
+    assert_eq!(to.beam.as_deref(), Some("out"));
+    assert!(is_end_detector(&p, &to, off) && !is_end_detector(&p, &view, off));
+    assert_eq!(acts(&to), [first[1], first[0]]);
 }

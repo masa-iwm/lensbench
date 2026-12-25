@@ -74,10 +74,10 @@ pub fn keep_sensor(was: &Map<String, Value>, new: &mut Map<String, Value>) {
     }
 }
 
-/// マウントの面にできる要素の id（最上位の並びの、空気と検出器でない物）
+/// マウントの面にできる要素の id（検出器と同じ並びの、空気と検出器でない物）
 pub fn mount_ids(d: &SysDoc) -> Vec<String> {
     let own = d.detector().map_or("", |d| d.id.as_str());
-    let blocks = d.sys().blocks.iter();
+    let blocks = d.exit_list().unwrap_or_default().iter();
     blocks
         .filter(|b| !matches!(b, lensbench_project::Block::Air { .. }))
         .map(|b| b.id())

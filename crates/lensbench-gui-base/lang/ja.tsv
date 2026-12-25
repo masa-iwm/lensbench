@@ -1038,9 +1038,10 @@ from the STEP	STEP から
 from the spec table; the glass is assumed centered	仕様表から。座の位置は中央と仮定
 Also save the mount (placed as a mechanical part when the item is added to a system)	マウントも保存します（システムに置くと、機構部品として付きます）
 Others	そのほか
-Detector block at the image surface (the last block of the project; the last air is the distance to the detector). Empty fields use the defaults	像面に置く検出器のブロック（プロジェクトの最後のブロック、最後の間隔が検出器までの距離）。空の欄はデフォルト値
-The last element is a beam splitter with branches: the light goes on into its ports, so a detector cannot follow it. Put the detector at the end of a port	最後の要素が分岐のある BS です。光は口の先へ進むので、後に検出器は置けません。検出器は口の先の最後に置いてください
-The last element is a join: a detector cannot follow it. Put the detector at the end of the port the light leaves by	最後の要素が合流です。後に検出器は置けません。検出器は光が出ていく口の先の最後に置いてください
+Detector block at the image surface (the end of the current path: the last block of the project or of a beam-splitter port; the last air is the distance to the detector). Empty fields use the defaults	像面に置く検出器のブロック（今の経路の終わり: プロジェクトか BS の口の先の最後のブロック。最後の間隔が検出器までの距離）。空の欄はデフォルト値
+On this path the light goes back out of port A of the beam splitter, so there is no place for a detector after it. Choose a beam or a path that leaves by another port	この経路では光が BS の口 A から戻って出るので、後に検出器を置く所がありません。ほかの口から出る光束か経路を選んでください
+This path ends with a mirror that goes back (now off), which must stay the last block of the port, so a detector can't follow it. Delete the mirror, or choose another path	この経路は、往路を戻るミラー（今は OFF）で終わります。このミラーは口の並びの最後でなければならないので、後ろに検出器を置けません。ミラーを削除するか、別の経路を選んでください
+The light of this beam or path turns back again or leaves by another side of a beam splitter, so the end of its path is not a fixed place in the project. Choose a beam or a path that ends after the last block of a port, and put the detector there	この光束・経路の光は、途中でもう 1 度折り返すか、BS の別の側へ抜けるので、終わりがプロジェクトの中の決まった所になりません。口の並びの最後で終わる光束か経路を選んで、検出器を置いてください
 Detector	検出器
 Detector {} is not available in this build (its settings are kept)	検出器 {} はこの版で使えません（設定はそのまま残します）
 Detector settings: {}	検出器の設定: {}
@@ -3292,3 +3293,17 @@ Only a mirror on the axis without fold, return or catalog item can be turned int
 The system can't be built, so the table can't be edited. Undo the last change (Ctrl+Z) or correct it in the properties: {}	システムを組めないため、表を変えられません。直前の変更を元に戻す（Ctrl+Z）か、プロパティで直してください: {}
 The change was taken back: {}	変更を取り消しました: {}
 The changes in the table since the last update were taken back: {}	最後に更新した後の表の変更をまとめて取り消しました: {}
+Irradiance distribution	照度分布
+Irradiance distribution: a map on the image surface or the camera from the light source's power [W/mm²], without diffraction	照度分布: 光源のパワーから求めた像面・カメラの照度の図 [W/mm²]（回折は入らない）
+Map area	図の範囲
+Map half width	図の半幅
+Map center	図の中心
+Map cells	図の升の数
+Power on the image surface	像面のパワー
+Power in the map	図の中のパワー
+Center of the light	光の重心
+RMS radius of the light	光の RMS 半径
+Map size	図の大きさ
+Cell size	升の大きさ
+Cell size in pixels	升の大きさ（画素）
+Sections through	断面の位置

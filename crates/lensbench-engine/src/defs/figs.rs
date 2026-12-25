@@ -310,6 +310,95 @@ pub fn image_sim(
     )
 }
 
+/// 照度分布: 照度の地図と断面、センサがあれば画素の電子数の地図と断面
+pub fn irradiance(v: &Value, fx: &FigureCx) -> Option<Figure> {
+    let (xs, ys) = (f64s(&v["x"]), f64s(&v["y"]));
+    let (nx, ny) = (xs.len(), ys.len());
+    let [hx, hy] = [0, 1].map(|q| 0.5 * v["size_mm"][q].as_f64().unwrap_or(0.0));
+    let [cx, cy] = [0, 1].map(|q| v["center_mm"][q].as_f64().unwrap_or(0.0));
+    // 名前・地図・断面から 1 つの見方
+    let view = |label: Text, value: Text, grid: &str, sx: &str, sy: &str| -> Option<View> {
+        let g = f64s(&v[grid]);
+        let (ix, iy) = (f64s(&v[sx]), f64s(&v[sy]));
+        if nx == 0 || ny == 0 || g.len() != nx * ny || ix.len() != nx || iy.len() != ny {
+            return None;
+        }
+        let top = g.iter().copied().fold(0.0, f64::max);
+        let rows: Vec<Vec<f64>> = g.chunks(nx).map(<[f64]>::to_vec).collect();
+        let mut im = Image::from_rows(&xs, &ys, &rows)?;
+        // 升が 1 つの向きは座標から幅が決まらないので、窓の大きさから
+        im.extent = [cx - hx, cx + hx, cy - hy, cy + hy];
+        im.colors = Colormap::Viridis;
+        im.range = [0.0, if top > 0.0 { top } else { 1.0 }];
+        im.value = value.clone();
+        let mut cut = Panel::new(
+            Axis::new(Text::new("Position [mm]")).unit("mm"),
+            Axis::new(value).include(&[0.0]),
+        );
+        cut.series = vec![
+            Series::xy(Text::new("x section"), Tone::Index(0), &xs, &ix),
+            Series::xy(Text::new("y section"), Tone::Index(1), &ys, &iy).stroke(Stroke::Dashed),
+        ];
+        let (ax, ay) = (
+            Axis::new(Text::raw("x [mm]")).unit("mm"),
+            Axis::new(Text::raw("y [mm]")).unit("mm"),
+        );
+        Some(View {
+            label,
+            columns: 1,
+            panels: vec![Panel::image(ax, ay, im), cut],
+            ..Default::default()
+        })
+    };
+    let mut views = vec![view(
+        Text::new("Irradiance"),
+        Text::new("Irradiance [W/mm²]"),
+        "grid_irradiance",
+        "irradiance_x",
+        "irradiance_y",
+    )?];
+    let per_s = v["electrons_unit"] == "e⁻/s";
+    views.extend(view(
+        Text::new("Electrons per pixel"),
+        if per_s {
+            Text::new("Electrons per pixel [e⁻/s]")
+        } else {
+            Text::new("Electrons per pixel [e⁻]")
+        },
+        "grid_electrons",
+        "electrons_x",
+        "electrons_y",
+    ));
+    let mut f = Figure::new(Text::new("Irradiance distribution"), fx, views).note(Text::with(
+        "Power {} W on the image surface · {} W in the map · peak {} W/mm² · sections through {}, {} mm",
+        &[
+            &n(&v["arrived_w"], 4),
+            &n(&v["in_map_w"], 4),
+            &n(&v["peak_w_mm2"], 4),
+            &n(&v["section_at_mm"][0], 4),
+            &n(&v["section_at_mm"][1], 4),
+        ],
+    ));
+    let d = &v["detector"];
+    if d.is_object() {
+        f = f.note(Text::with(
+            "Sensor {} × {} mm · {} W on the sensor · mean {} W/mm²",
+            &[
+                &n(&d["sensor_mm"][0], 4),
+                &n(&d["sensor_mm"][1], 4),
+                &n(&d["on_sensor_w"], 4),
+                &n(&d["mean_w_mm2"], 4),
+            ],
+        ));
+        if d["cells"].is_array() {
+            f = f.note(Text::new(
+                "Electrons per pixel: average over the color and polarizer pixels (the detector values give each kind)",
+            ));
+        }
+    }
+    Some(f.warnings(&warnings(v)))
+}
+
 /// 像の模擬の JSON（width・height・pixel・center・image）から
 pub fn image_sim_json(v: &Value, fx: &FigureCx) -> Option<Figure> {
     let ch: Vec<Vec<f64>> = v["image"]

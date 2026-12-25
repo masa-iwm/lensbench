@@ -20,7 +20,7 @@ pub enum PortEdit {
     Branch { bs: String, on: bool },
     /// 口の先の頭の空気（口から最初の要素まで）を t mm に（空気が無ければ足す）
     Air { bs: String, port: usize, t: f64 },
-    /// 口の先の並びの最後（合流があればその前。最後が分岐した BS なら、その既定の口の先の頭）に要素 pick を、後の
+    /// 口の先の並びの最後（合流・検出器があればその前。最後が分岐した BS なら、その既定の口の先の頭）に要素 pick を、後の
     /// 空気 air mm ごと足す（合流は後の空気を持たない）
     Add {
         bs: String,
@@ -71,7 +71,7 @@ pub fn port_ops(p: &Project, e: &PortEdit) -> Option<Result<Vec<DocOp>, String>>
             // した BS の後の要素は口の先の頭へ移る）
             if pick.is_join() && ends(port_ref(&ports, *port)?) {
                 return Some(Err(
-                    "the row already ends with a join or a branched BS".into()
+                    "the row already ends with a join, a branched BS or a detector".into(),
                 ));
             }
             let mut way = vec![*port];
@@ -97,7 +97,8 @@ pub fn port_ops(p: &Project, e: &PortEdit) -> Option<Result<Vec<DocOp>, String>>
                     .take_while(|b| matches!(b, Block::Air { .. }))
                     .count()
             } else {
-                list.len() - usize::from(matches!(list.last(), Some(Block::Join { .. })))
+                let last = matches!(list.last(), Some(Block::Join { .. } | Block::Detector(_)));
+                list.len() - usize::from(last)
             };
             let mut add = vec![pick.out_block(&id)];
             // 合流は並びの終わりで、後の空気を持たない
@@ -123,10 +124,10 @@ pub(crate) fn lead_air(p: &Project, bs: &str, port: usize) -> Option<f64> {
     }
 }
 
-/// 並びが合流か分岐した BS で終わる（合流を足せない）
+/// 並びが合流・分岐した BS・検出器で終わる（合流を足せない）
 pub fn ends(list: &[Block]) -> bool {
     match list.last() {
-        Some(Block::Join { .. }) => true,
+        Some(Block::Join { .. } | Block::Detector(_)) => true,
         Some(b) => crate::doc_edit::nested(b) && matches!(b, Block::Splitter { .. }),
         None => false,
     }
@@ -358,25 +359,18 @@ fn branch_ops(p: &Project, bs: &str, on: bool) -> Option<Result<Vec<DocOp>, Stri
     if on {
         // 分岐のある BS は並びの最後で、群に入れない: 群から出す
         while lift(&mut p2.blocks, bs) {}
-        let (list, i, top) = parent(&mut p2.blocks, bs, true, false)?;
+        // 後のブロックは、並びの最後の検出器（光が終わる所に付く）ごと口の先へ
+        let (list, i, _) = parent(&mut p2.blocks, bs, true, false)?;
         let mut rest = list.split_off(i + 1);
-        // 最上位の並びの最後の検出器は系の物で、並びに残す
-        let det = if top {
-            let n = rest
-                .iter()
-                .rev()
-                .take_while(|b| matches!(b, Block::Detector(_)))
-                .count();
-            rest.split_off(rest.len() - n)
-        } else {
-            Vec::new()
-        };
-        // 往路を戻る鏡は口の先の最後で、後の空気（戻る光の像面までの間）は持たない（戻る光は口 D の先へ）
+        let mut back_det = None;
+        // 往路を戻る鏡は口の先の最後で、後の空気（戻る光の像面までの間）は持たない（戻る光は口 D の先へ。検出器も）
         if let Some(m) = rest
             .iter()
             .position(|b| matches!(b, Block::Mirror { back: true, .. }))
         {
-            if rest[m + 1..].iter().all(|b| matches!(b, Block::Air { .. })) {
+            let end = rest.len() - usize::from(matches!(rest.last(), Some(Block::Detector(_))));
+            if (rest[(m + 1).min(end)..end].iter()).all(|b| matches!(b, Block::Air { .. })) {
+                back_det = rest.split_off(end).pop();
                 rest.truncate(m + 1);
             }
         }
@@ -389,8 +383,8 @@ fn branch_ops(p: &Project, bs: &str, on: bool) -> Option<Result<Vec<DocOp>, Stri
             d: vec![air(NEW_PORT_AIR)],
         };
         *port_mut(&mut ps, port)? = rest;
+        ps.d.extend(back_det);
         spec.ports = ps;
-        list.extend(det);
     } else {
         // 既定の口の先は BS の後へ。群の中の BS なら群の後ろへ（組合せと同じ。分岐した BS は群の最後）
         let (list, i, _) = parent(&mut p2.blocks, bs, true, false)?;

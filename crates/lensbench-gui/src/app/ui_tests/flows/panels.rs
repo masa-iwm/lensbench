@@ -914,6 +914,46 @@ fn flow_pixel_mtf_through_focus() {
     assert!(v.get("pixel_mtf_um").is_some(), "[pixel mtf focus] {v}");
 }
 
+/// 照度分布: 足す → 光源のパワーでカメラの照度が出る → 画素の電子数に切り替える → 範囲を光に合わせ、升の数を変えて計算し直す
+#[test]
+fn flow_irradiance_distribution() {
+    let mut d = Drive::new(
+        "irradiance",
+        open("examples/projects/P27_power_budget.json"),
+    );
+    d.add_analysis("Irradiance distribution");
+    let value = |d: &Drive| {
+        d.result("irradiance")
+            .and_then(|r| r.1.cloned())
+            .unwrap_or_default()
+    };
+    d.expect_result("irradiance");
+    let v = value(&d);
+    assert_eq!(
+        v["source"]["from"], "sources",
+        "[irradiance] {}",
+        v["source"]
+    );
+    assert_eq!(v["size_mm"], v["detector"]["sensor_mm"]);
+    d.figure_view("Irradiance distribution", "Electrons per pixel");
+    d.press("Irradiance distribution");
+    d.choose("Map area", 0, "light");
+    d.type_into("Map cells", 0, "40");
+    let p = d.expect_result("irradiance");
+    assert_eq!(
+        (&p["area"], &p["cells"]),
+        (&"light".into(), &40.into()),
+        "{p}"
+    );
+    let w = value(&d);
+    assert_ne!(v["size_mm"], w["size_mm"], "[irradiance] not recomputed");
+    assert!(
+        w["cells"][0].as_u64().is_some_and(|n| n <= 40),
+        "{}",
+        w["cells"]
+    );
+}
+
 /// 系をまたぐ POP: 足す → 計算される → 位相・Zernike の札に切り替える → 設定で Zernike の円を打つ → その円で計算し直す
 #[test]
 fn flow_pop_beam_zernike() {

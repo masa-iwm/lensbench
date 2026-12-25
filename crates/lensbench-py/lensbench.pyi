@@ -899,6 +899,25 @@ class System:
         description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
         """
 
+    def irradiance(self, field: int = 1, power: float | None = None, area: Literal["auto", "sensor", "light"] = "auto", half: float | None = None, center: Sequence[float] | None = None, cells: int = 128, grid: int = 64, exposure: float | None = None, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+        """Irradiance on the image surface or the sensor: a map from the light source's power [W/mm²]
+
+        Irradiance map on the image surface [W/mm²] from the project's light source (its power, spectrum and emission, for example the Gaussian emission of a fiber), with coating losses, absorption and vignetting, computed with the same rays as power-budget: the pupil is split into triangles without gaps and the power of each is spread over the area where it lands. This is geometrical optics: diffraction is not included, and a warning is given when the light is about as narrow as its diffraction spread. With a camera (a detector block with a sensor) at the image surface the map covers the sensor by default, and the result also has the electrons per pixel and the same detector values as power-budget. The light source is the one of the loaded beam; without a light source (and for .zmx) 1 W is used. Works for ideal (paraxial) lenses. grid_irradiance has index j·nx + i, j along +y
+
+        Settings (only the ones given are passed; the others take the defaults of the definition):
+            field: Field number (from 1)
+            power [W]: Power of the light source (the project's light source if omitted; 1 W without one)
+            area: Area of the map
+            half [mm]: Half width of a square map instead of area
+            center [mm]: Center x,y of the map on the image surface (the middle of the area if omitted)
+            cells: Cells of the map along its longer side (a cell is never smaller than a pixel of the sensor)
+            grid: Side of the pupil ray grid
+            exposure: Exposure time [s] (the camera's exposure_s or exposure_target_e if omitted)
+
+        The same as System.run("irradiance", ...): threads is the number of threads, figure=True adds the figure
+        description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
+        """
+
     def lateral_color(self, points: int = 21, axis: Literal["y", "x", "-y", "-x"] = "y", *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
         """Lateral color versus field (real chief ray height of each wavelength minus the primary wavelength)
 

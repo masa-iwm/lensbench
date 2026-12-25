@@ -7,7 +7,7 @@ use crate::combo::FigAct;
 use egui::emath::GuiRounding as _;
 use lensbench_docedit::fig_edit::{duplicate_edits, FigEdit};
 use lensbench_docedit::selection::{Pick, Place};
-use lensbench_docedit::tree::{reach, Act, Node, Tree, What};
+use lensbench_docedit::tree::{is_end_detector, reach, Act, Node, Tree, What};
 use lensbench_gui_kit::fonts::middle;
 use lensbench_gui_kit::widgets::mark::{triangle, Dir};
 use lensbench_gui_model::node::{self, NodeAct, NodeItem};
@@ -463,6 +463,7 @@ impl Core {
             }
             (Do::Open(_), None) => match &n.what {
                 What::Element(id) => self.reach_element(id),
+                What::Detector(id, false) => self.reach_element(id),
                 What::Beam(b) => self.apply_fig(FigAct::Beam(b.clone())),
                 _ if n.kids && n.act().is_none() => {
                     let open = self.d.p.tree.is_open(k);
@@ -545,10 +546,9 @@ impl Core {
         }
     }
 
-    /// ブロック id を選ぶ: システムの検出器はシステムの設定に、今の経路の外の要素は通る光束・状態に替えて
+    /// ブロック id を選ぶ: 今の経路の終わりの検出器はシステムの設定に、今の経路の外の要素は通る光束・状態に替えて
     pub(super) fn show_block(&mut self, id: &str) {
-        let main = |b: &lensbench_project::Block| matches!(b, lensbench_project::Block::Detector(d) if d.id == id);
-        if self.d.doc.truth_ref().blocks.last().is_some_and(main) {
+        if is_end_detector(self.d.doc.truth_ref(), self.d.doc.gui_view(), id) {
             self.msgs.push(Msg::SystemSettings);
         } else if self.d.doc.view().ids().iter().any(|i| i == id) {
             self.choose(Pick::Element(id.to_string()));
@@ -558,11 +558,14 @@ impl Core {
         }
     }
 
-    /// 今の経路の外の要素を、通る光束・状態に替えて選ぶ
+    /// 今の経路の外の要素・検出器を、通る光束・状態に替えて選ぶ
     fn reach_element(&mut self, id: &str) {
         let p = self.d.doc.truth_ref();
         match reach(p, self.d.doc.gui_view(), id) {
             Some(v) => match self.apply_doc_view(&[], v) {
+                Ok(()) if is_end_detector(self.d.doc.truth_ref(), self.d.doc.gui_view(), id) => {
+                    self.msgs.push(Msg::SystemSettings)
+                }
                 Ok(()) => self.choose(Pick::Element(id.to_string())),
                 Err(e) => self.fail(e),
             },

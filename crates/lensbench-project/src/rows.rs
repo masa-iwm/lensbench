@@ -7,10 +7,15 @@
 //! 行は文書から毎回作る見え方で、保存しない（文書はブロックの木だけ）。状態ごとの値は、状態を当てた
 //! プロジェクト（[`Project::with_state`]）から作る。
 //!
+//! OFF のブロックも行になるが、光は素通りする（展開と同じ）: OFF の BS は経路の文字を使わず口 B へ進み、OFF の戻る鏡では
+//! 戻らず、OFF の群の中の BS・鏡・合流は経路を変えない。
+//!
+//! 経路の光が終わる並び（最後に検出器を置く所）は [`exit`]。
+//!
 //! 行にならないブロック: 空気（前の行の後ろの空気か、並びの頭の空気）、検出器、最上位の頭の id の無い絞り
 //! （系の入射の絞り。その後の空気は最初の行の前の空気）
 
-use crate::model::{Block, Project};
+use crate::model::{Block, DetectorBlock, Project};
 use crate::{NodePath, NodeStep};
 
 /// 空気のブロック 1 つ（行の後ろ・前の空気）
@@ -64,6 +69,8 @@ pub fn is_on(b: &Block) -> bool {
         | Block::Surfaces { place, .. }
         | Block::Import { place, .. }
         | Block::Splitter { place, .. }
+        | Block::Prism { place, .. }
+        | Block::Group { place, .. }
         | Block::Mirror { place, .. } => place.on,
         _ => true,
     }
@@ -76,6 +83,11 @@ pub fn lead_stop(p: &Project) -> bool {
 
 /// プロジェクトの行（状態は当てない。状態ごとの値は [`Project::with_state`] を当ててから）
 pub fn rows(p: &Project) -> Vec<Row> {
+    walk(p).0.out
+}
+
+/// 最上位の並びをたどる
+fn walk(p: &Project) -> (Walker, Flow) {
     let letters: Vec<char> = p
         .path
         .as_deref()
@@ -89,12 +101,184 @@ pub fn rows(p: &Project) -> Vec<Row> {
         out: Vec::new(),
         open: None,
         lead: None,
+        end: None,
+        off: false,
     };
     let skip = usize::from(lead_stop(p));
-    let mut passed = 0;
+    let mut passed = Vec::new();
     let mut pre = Vec::new();
-    w.list(&p.blocks, skip, &mut pre, None, &[], &mut passed);
-    w.out
+    let flow = w.list(&p.blocks, skip, &mut pre, None, &[], &mut passed);
+    (w, flow)
+}
+
+/// 経路の光が終わる並び（最後に検出器を置く所）
+#[derive(Debug, Clone, PartialEq)]
+pub enum Exit {
+    /// 最上位の並び
+    Top,
+    /// 分岐のある BS（木の中の場所 `node`）の口（0 = B、1 = C、2 = D）の先の並び
+    Port { node: NodePath, port: u8 },
+    /// BS の口 A から戻って出る（並びが無い）
+    Back,
+    /// 口の先の並びが OFF の戻る鏡で終わる（光は素通りするが、戻る鏡は並びの最後でなければならず、後ろに置けない）
+    Mirror,
+    /// 並びからは決まらない（光束の `turn` の折り返し・合流の後や口 D の先で往路を戻る・戻りに分岐の無い BS で別の口へ
+    /// 抜ける）
+    Unknown,
+}
+
+/// 合流でたどる BS の上限（輪の回りすぎを止める）
+const MAX_JOINS: usize = 16;
+
+/// 並びの最後（空気と検出器を除く）が分岐のある BS か合流（光は並びの先へは進まない）
+fn leaves(list: &[Block]) -> bool {
+    // OFF の群は中の BS・合流ごと素通りする
+    let last = (list.iter().rev()).find(|b| !matches!(b, Block::Air { .. } | Block::Detector(_)));
+    match last {
+        Some(Block::Splitter { spec, .. }) => !spec.ports.is_empty(),
+        Some(Block::Group { blocks, place, .. }) => place.on && leaves(blocks),
+        Some(Block::Join { .. }) => true,
+        _ => false,
+    }
+}
+
+/// 並びの最後が往路を戻る鏡（群の中も。ON/OFF によらない。[`crate::model::check_branches`] と同じ見方）
+fn ends_back(list: &[Block]) -> bool {
+    match list.last() {
+        Some(Block::Mirror { back, .. }) => *back,
+        Some(Block::Group { blocks, .. }) => ends_back(blocks),
+        _ => false,
+    }
+}
+
+/// プロジェクトの経路の光が終わる並び（状態・光束は当てない。[`rows`] と同じ）。合流は合流先の BS の先へ続ける
+pub fn exit(p: &Project) -> Exit {
+    if !leaves(&p.blocks) {
+        return Exit::Top;
+    }
+    if !p.turn.is_empty() {
+        return Exit::Unknown;
+    }
+    let (mut w, mut flow) = walk(p);
+    for _ in 0..MAX_JOINS {
+        let (id, from) = match (w.end.take(), flow) {
+            (Some(End::Port(node, port)), Flow::On) => {
+                let e = Exit::Port { node, port };
+                return if p.exit_list(&e).is_some_and(|l| ends_back(l)) {
+                    Exit::Mirror
+                } else {
+                    e
+                };
+            }
+            (Some(End::Join(id, from)), Flow::On) => (id, from),
+            (None, Flow::Back) => return Exit::Back,
+            _ => return Exit::Unknown,
+        };
+        let Some((mut node, Block::Splitter { spec, place, .. })) = find(&p.blocks, &id) else {
+            return Exit::Unknown;
+        };
+        // OFF の BS へは合流できない
+        if !place.on {
+            return Exit::Unknown;
+        }
+        // 透過は向かいの口（A↔B、C↔D）、反射は A↔C、B↔D
+        let through = w.letter(spec.arm == crate::splitter::Arm::R) == 'T';
+        let out = match (from, through) {
+            (0, true) | (3, false) => 1,
+            (0, false) | (3, true) => 2,
+            (1, false) | (2, true) => 3,
+            _ => return Exit::Back,
+        };
+        let port = (out - 1) as u8;
+        let list = [&spec.ports.b, &spec.ports.c, &spec.ports.d][usize::from(port)];
+        flow = w.list(list, 0, &mut node, Some(port), &[], &mut Vec::new());
+        if matches!(flow, Flow::Back) {
+            return Exit::Unknown;
+        }
+        w.land(&node, port);
+    }
+    Exit::Unknown
+}
+
+/// id のブロックと、木の中の場所の段
+fn find<'p>(blocks: &'p [Block], id: &str) -> Option<(Vec<NodeStep>, &'p Block)> {
+    fn go<'p>(
+        list: &'p [Block],
+        arm: Option<u8>,
+        id: &str,
+        pre: &mut Vec<NodeStep>,
+    ) -> Option<&'p Block> {
+        for (i, b) in list.iter().enumerate() {
+            pre.push(match arm {
+                Some(a) => NodeStep::Arm(a, i),
+                None => NodeStep::Block(i),
+            });
+            let hit = match b {
+                _ if crate::model::block_id(b) == id => Some(b),
+                Block::Group { blocks, .. } => go(blocks, None, id, pre),
+                Block::Splitter { spec, .. } => (0u8..)
+                    .zip([&spec.ports.b, &spec.ports.c, &spec.ports.d])
+                    .find_map(|(a, l)| go(l, Some(a), id, pre)),
+                _ => None,
+            };
+            if hit.is_some() {
+                return hit;
+            }
+            pre.pop();
+        }
+        None
+    }
+    let mut pre = Vec::new();
+    let b = go(blocks, None, id, &mut pre)?;
+    Some((pre, b))
+}
+
+impl Project {
+    /// 終わり `e` の並び（無ければ None）
+    pub fn exit_list(&self, e: &Exit) -> Option<&Vec<Block>> {
+        match e {
+            Exit::Top => Some(&self.blocks),
+            Exit::Port { node, port } => match crate::writeback::node(&self.blocks, node)? {
+                Block::Splitter { spec, .. } => [&spec.ports.b, &spec.ports.c, &spec.ports.d]
+                    .get(usize::from(*port))
+                    .copied(),
+                _ => None,
+            },
+            Exit::Back | Exit::Mirror | Exit::Unknown => None,
+        }
+    }
+
+    /// 終わり `e` の並び（書き換える口）
+    pub fn exit_list_mut(&mut self, e: &Exit) -> Option<&mut Vec<Block>> {
+        match e {
+            Exit::Top => Some(&mut self.blocks),
+            Exit::Port { node, port } => {
+                match crate::writeback::node_mut(&mut self.blocks, node)? {
+                    Block::Splitter { spec, .. } => match port {
+                        0 => Some(&mut spec.ports.b),
+                        1 => Some(&mut spec.ports.c),
+                        2 => Some(&mut spec.ports.d),
+                        _ => None,
+                    },
+                    _ => None,
+                }
+            }
+            Exit::Back | Exit::Mirror | Exit::Unknown => None,
+        }
+    }
+
+    /// プロジェクトの経路の光が終わる並びの最後の検出器（状態・光束は当てない。無ければ None）
+    pub fn detector(&self) -> Option<&DetectorBlock> {
+        self.detector_at(&exit(self))
+    }
+
+    /// 終わり `e` の並びの最後の検出器
+    pub fn detector_at(&self, e: &Exit) -> Option<&DetectorBlock> {
+        match self.exit_list(e)?.last() {
+            Some(Block::Detector(d)) => Some(d),
+            _ => None,
+        }
+    }
 }
 
 enum Flow {
@@ -110,6 +294,28 @@ struct Walker {
     open: Option<usize>,
     /// 次の行の前の空気（並びの頭の空気）
     lead: Option<Air>,
+    /// 経路の終わり（分岐のある BS の口の先か合流で終わったとき）
+    end: Option<End>,
+    /// OFF の群の中（行は並べるが、経路は変えない）
+    off: bool,
+}
+
+/// 往路で通った分岐の無い BS（戻りにもう 1 度文字を使う）
+struct Pass {
+    /// 反射したか
+    r: bool,
+    /// 文字を省いたときに反射するか
+    default_r: bool,
+}
+
+/// 経路の終わり
+enum End {
+    /// 分岐のある BS の口の先の並びの最後
+    Port(NodePath, u8),
+    /// 合流先の BS の id と、入る口（0 = A 〜 3 = D）
+    Join(String, usize),
+    /// 並びからは決まらない（戻りに分岐の無い BS で別の口へ抜ける、口 D の先でも戻る）
+    Lost,
 }
 
 fn air_of(b: &Block, node: &[NodeStep]) -> Option<Air> {
@@ -128,6 +334,12 @@ fn air_of(b: &Block, node: &[NodeStep]) -> Option<Air> {
 }
 
 impl Walker {
+    /// BS（場所 node）の口 port の先の並びを最後まで進んだ（中の BS・合流で先に終わっていればそのまま）
+    fn land(&mut self, node: &[NodeStep], port: u8) {
+        self.end
+            .get_or_insert_with(|| End::Port(NodePath(node.to_vec()), port));
+    }
+
     fn letter(&mut self, default_r: bool) -> char {
         self.letters
             .next()
@@ -147,7 +359,7 @@ impl Walker {
         });
     }
 
-    /// 並び v（skip 番目から）をたどる。arm は BS の腕の中なら腕の番号。passed は並びの中で通った分岐の無い BS の数
+    /// 並び v（skip 番目から）をたどる。arm は BS の腕の中なら腕の番号。passed は並びの中で通った分岐の無い BS（通った順）
     fn list(
         &mut self,
         v: &[Block],
@@ -155,7 +367,7 @@ impl Walker {
         pre: &mut Vec<NodeStep>,
         arm: Option<u8>,
         groups: &[String],
-        passed: &mut usize,
+        passed: &mut Vec<Pass>,
     ) -> Flow {
         for (i, b) in v.iter().enumerate().skip(skip) {
             pre.push(match arm {
@@ -178,7 +390,7 @@ impl Walker {
         b: &Block,
         node: &mut Vec<NodeStep>,
         groups: &[String],
-        passed: &mut usize,
+        passed: &mut Vec<Pass>,
     ) -> Option<Flow> {
         match b {
             Block::Air { .. } => {
@@ -190,34 +402,62 @@ impl Walker {
                 None
             }
             Block::Detector(_) => None,
-            Block::Group { id, blocks, .. } => {
+            Block::Group {
+                id, blocks, place, ..
+            } => {
                 let mut g = groups.to_vec();
                 g.push(id.clone());
-                match self.list(blocks, 0, node, None, &g, passed) {
+                let off = self.off;
+                self.off |= !place.on;
+                let flow = self.list(blocks, 0, node, None, &g, passed);
+                self.off = off;
+                match flow {
                     Flow::On => None,
                     Flow::Back => Some(Flow::Back),
                 }
             }
-            Block::Splitter { spec, .. } => {
-                let port = usize::from(self.letter(spec.arm == crate::splitter::Arm::R) == 'R');
+            Block::Splitter { spec, place, .. } => {
+                let on = place.on && !self.off;
+                let r = on && self.letter(spec.arm == crate::splitter::Arm::R) == 'R';
+                let port = usize::from(r);
                 self.open = None;
                 self.push(b, node, groups, Some(port));
                 let k = self.out.len() - 1;
                 let arms = [&spec.ports.b, &spec.ports.c, &spec.ports.d];
                 if arms.iter().all(|a| a.is_empty()) {
-                    *passed += 1;
+                    if on {
+                        passed.push(Pass {
+                            r,
+                            default_r: spec.arm == crate::splitter::Arm::R,
+                        });
+                    }
                     self.open = Some(k);
                     return None;
                 }
                 // 分岐のある BS: 出る口の先へ（頭の空気は BS の後ろの空気）
                 self.open = Some(k);
-                let mut sub = 0;
-                match self.list(arms[port], 0, node, Some(port as u8), groups, &mut sub) {
-                    Flow::On => Some(Flow::On),
+                let mut sub = Vec::new();
+                let flow = self.list(arms[port], 0, node, Some(port as u8), groups, &mut sub);
+                if self.off {
+                    return None;
+                }
+                match flow {
+                    Flow::On => {
+                        self.land(node, port as u8);
+                        Some(Flow::On)
+                    }
+                    // OFF の BS は戻りも素通りして A へ
+                    Flow::Back if !on => {
+                        passed.append(&mut sub);
+                        Some(Flow::Back)
+                    }
                     Flow::Back => {
-                        // 戻る途中で通る分岐の無い BS の文字（A へ戻るとする）
-                        for _ in 0..sub {
-                            self.letters.next();
+                        // 戻る途中で通る分岐の無い BS: 行きと同じ文字なら A へ、違えば別の口から出て終わる
+                        for p in sub.iter().rev() {
+                            if (self.letter(p.default_r) == 'R') != p.r {
+                                self.end = Some(End::Lost);
+                                return Some(Flow::On);
+                            }
                         }
                         // B から戻る: 透過で A・反射で D。C から戻る: 透過で D・反射で A
                         let l = self.letter(spec.arm == crate::splitter::Arm::R);
@@ -225,8 +465,12 @@ impl Walker {
                             self.out[k].back_to_d = true;
                             self.open = None;
                             self.lead = None;
-                            let mut d = 0;
-                            self.list(arms[2], 0, node, Some(2), groups, &mut d);
+                            let mut d = Vec::new();
+                            match self.list(arms[2], 0, node, Some(2), groups, &mut d) {
+                                Flow::On => self.land(node, 2),
+                                // もう 1 度戻る（続きはたどらない）
+                                Flow::Back => self.end = Some(End::Lost),
+                            }
                             Some(Flow::On)
                         } else {
                             Some(Flow::Back)
@@ -234,12 +478,15 @@ impl Walker {
                     }
                 }
             }
-            Block::Mirror { back: true, .. } => {
+            Block::Mirror {
+                back: true, place, ..
+            } if place.on && !self.off => {
                 self.open = None;
                 self.push(b, node, groups, None);
                 Some(Flow::Back)
             }
-            Block::Join { .. } => {
+            Block::Join { splitter, port, .. } if !self.off => {
+                self.end = Some(End::Join(splitter.clone(), port.index()));
                 self.open = None;
                 self.push(b, node, groups, None);
                 Some(Flow::On)

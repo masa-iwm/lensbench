@@ -25,6 +25,8 @@
 
 ### 変更履歴
 
+- **4.5**: 足したもの: 解析のメソッド `System.irradiance`（像面・センサの照度分布。プロジェクトの光源を使うときは
+  `System.run_file(path, "irradiance")`。CLI の `irradiance` と同じ値）
 - **4.4**: 足したもの: 解析 `source-waves`（プロジェクトの光束の光源のスペクトル × 検出器の QE から波長とウェイト。GUI のシステムのプロパティの
   「光源から」・CLI の `source-waves` と同じ値。プロジェクトのファイルからは `System.run_file(path, "source-waves", count=5)`）。
   `pixel_mtf` 引数（画素の MTF。`geo_mtf`・`huygens_mtf`・`mtf_focus`・`mtf_field`・`mtf_map` など）も、この版から 4.4 に数える（0.25.0 の配布物は同じ引数を持つが 4.3 のまま）。

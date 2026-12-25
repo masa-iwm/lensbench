@@ -123,29 +123,45 @@ pub(super) fn aperture_size(s: &System, f: FieldSel) -> Result<ApertureSize> {
 }
 
 /// 光束 1 本の計算に要るもの
-struct BeamIn<'a> {
-    name: Option<&'a str>,
-    system: std::borrow::Cow<'a, System>,
-    map: Option<BlockMap>,
-    source: &'a LightSource,
+pub(super) struct BeamIn<'a> {
+    pub name: Option<&'a str>,
+    pub system: std::borrow::Cow<'a, System>,
+    pub map: Option<BlockMap>,
+    pub source: &'a LightSource,
 }
 
 /// 光束 1 本の光源（光束をつなぐ光源は解いた後）と、つないだときの内訳
-struct Resolved {
-    source: LightSource,
-    link: Value,
+pub(super) struct Resolved {
+    pub source: LightSource,
+    pub link: Value,
 }
 
 /// 光束 1 本の結果と、センサの最大の画素の電子数の毎秒（干渉の山）
-struct BeamOut {
-    row: Value,
+pub(super) struct BeamOut {
+    pub row: Value,
     peak_e_s: Option<f64>,
     /// 像面に届くパワー [W]（システムの波長ごと）
-    at_image: Vec<f64>,
+    pub at_image: Vec<f64>,
+    /// 像面に落ちた三角形（センサがあるときと、[`Want::hits`] のとき）
+    pub hits: Vec<Hit>,
+}
+
+/// 光束の計算で要るもの
+pub(super) struct Want<'a> {
+    /// 像面のセンサ (id, 種類, センサ)
+    pub camera: Option<(&'a str, &'a str, &'a Camera)>,
+    pub exposure: Exposure,
+    /// センサが無くても、像面に落ちた三角形を返す
+    pub hits: bool,
 }
 
 /// 瞳座標の光線の始め方。ケラレ係数で瞳を縮めない（開口でけられる光線もパワーを持つ）
-fn pupil_launch<'a>(spec: ObjSpec, hxy: (f64, f64), px: &'a [f64], py: &'a [f64]) -> Launch<'a> {
+pub(super) fn pupil_launch<'a>(
+    spec: ObjSpec,
+    hxy: (f64, f64),
+    px: &'a [f64],
+    py: &'a [f64],
+) -> Launch<'a> {
     Launch::Pupil {
         spec,
         signed: false,
@@ -156,14 +172,14 @@ fn pupil_launch<'a>(spec: ObjSpec, hxy: (f64, f64), px: &'a [f64], py: &'a [f64]
     }
 }
 
-fn run_beam(
+pub(super) fn run_beam(
     b: &BeamIn<'_>,
     r: &Resolved,
     f: FieldSel,
     a: &PowerParams,
-    camera: Option<(&str, &str, &Camera)>,
-    exposure: Exposure,
+    want: &Want<'_>,
 ) -> Result<BeamOut> {
+    let (camera, exposure) = (want.camera, want.exposure);
     let s = &b.system;
     let src = &r.source;
     let src_w = src.power()?;
@@ -187,7 +203,7 @@ fn run_beam(
     let mut coupled = 0.0;
     let mut waves = Vec::new();
     // センサの照度のための瞳の分割と、像面に落ちた三角形
-    let mesh = camera.map(|_| PupilMesh::new(a.grid));
+    let mesh = (camera.is_some() || want.hits).then(|| PupilMesh::new(a.grid));
     let mut hits: Vec<Hit> = Vec::new();
     // 色と偏光子の格子のあるセンサの組（Sensor::cells）
     let cells = match camera {
@@ -242,30 +258,19 @@ fn run_beam(
             }
         }
         at_image[w] = prev.iter().sum();
-        if let (Some((_, _, cam)), Some(m)) = (camera, &mesh) {
-            let epj = cam.sensor.electrons_per_joule(l)?;
+        if let Some(m) = &mesh {
+            let sensor = camera.map(|(_, _, cam)| &cam.sensor);
+            let epj = match sensor {
+                Some(x) => x.electrons_per_joule(l)?,
+                None => 0.0,
+            };
             // 組ごとの 1 J あたりの電子の数: 偏光子のある組は透過軸に沿った直線偏光での値（偏光子は場に掛ける）
-            let cell_epj: Vec<(f64, Option<(f64, f64)>)> = cells
-                .iter()
-                .map(|c| -> Result<_> {
-                    let k = lensbench_project::light::photons_per_joule(l);
-                    Ok(
-                        match (
-                            c.angle_deg,
-                            cam.sensor
-                                .filter
-                                .as_ref()
-                                .and_then(|f| f.polarizer.as_ref()),
-                        ) {
-                            (Some(a), Some(p)) => (
-                                cam.sensor.cell_qe_axis_at(c, l)? * k,
-                                Some((a.to_radians(), p.extinction_at(l, c.channel)?)),
-                            ),
-                            _ => (cam.sensor.cell_qe_at(c, l)? * k, None),
-                        },
-                    )
-                })
-                .collect::<Result<_>>()?;
+            let cell_epj: Vec<(f64, Option<(f64, f64)>)> = match sensor {
+                Some(x) => (cells.iter())
+                    .map(|c| cell_electrons(x, c, l))
+                    .collect::<Result<_>>()?,
+                None => Vec::new(),
+            };
             let t = ray_transmissions(s, &pupil_launch(spec_obj, (hx, hy), &m.cx, &m.cy), w, None)?;
             // 三角形が運ぶパワー（全体を p_in に）と、像面に届く分
             let wt: Vec<f64> = (m.area.iter().zip(m.cx.iter().zip(&m.cy)))
@@ -286,17 +291,18 @@ fn run_beam(
             let trace = |x: &[f64], y: &[f64]| {
                 s.trace_launch(&pupil_launch(spec_obj, (hx, hy), x, y), w, None, false)
             };
-            for ((tri, p), t) in m.on_image(&trace, &need).into_iter().zip(p).zip(&t) {
-                let (Some(tri), Some(t)) = (tri, *t) else {
+            for (q, tri) in m.on_image(&trace, &need).into_iter().enumerate() {
+                let (Some(tri), Some(t)) = (tri, t[q]) else {
                     continue;
                 };
-                let p = p * k;
+                let p = p[q] * k;
                 let of_cell = cell_epj.iter().map(|(e, pol)| match pol {
                     Some((a, er)) => p * analyzer_fraction(t, *a, *er) * e,
                     None => p * e,
                 });
                 hits.push(Hit {
                     tri,
+                    pupil: [m.cx[q], m.cy[q]],
                     w: p,
                     e: p * epj,
                     cells: of_cell.collect(),
@@ -339,6 +345,25 @@ fn run_beam(
         row,
         peak_e_s,
         at_image,
+        hits,
+    })
+}
+
+/// 波長 l [µm] の、画素の組 c の 1 J あたりの電子の数。偏光子のある組は透過軸に沿った直線偏光での値と、偏光子の
+/// (向き [rad], 消光比)（偏光子は場に掛ける）
+fn cell_electrons(
+    sensor: &lensbench_project::light::Sensor,
+    c: &lensbench_project::light::PixelCell,
+    l: f64,
+) -> Result<(f64, Option<(f64, f64)>)> {
+    let k = lensbench_project::light::photons_per_joule(l);
+    let polarizer = sensor.filter.as_ref().and_then(|f| f.polarizer.as_ref());
+    Ok(match (c.angle_deg, polarizer) {
+        (Some(a), Some(p)) => (
+            sensor.cell_qe_axis_at(c, l)? * k,
+            Some((a.to_radians(), p.extinction_at(l, c.channel)?)),
+        ),
+        _ => (sensor.cell_qe_at(c, l)? * k, None),
     })
 }
 
@@ -355,7 +380,7 @@ fn analyzer_fraction(t: [f64; 4], a: f64, er: f64) -> f64 {
 type OnDetector = (String, String, Vec<(String, f64)>);
 
 /// 検出器のブロックの JSON から、センサ（項目 `sensor` と `exposure_s`・`exposure_target_e`）: (id, 種類, センサ)。sensor の無い種類は None
-fn detector_camera(d: &Value) -> Result<Option<(String, String, Camera)>> {
+pub(super) fn detector_camera(d: &Value) -> Result<Option<(String, String, Camera)>> {
     let Some(m) = d.as_object() else {
         return Ok(None);
     };
@@ -477,9 +502,11 @@ impl Analysis for PowerBudget {
                 &Resolved { source, link },
                 f,
                 a,
-                cam.as_ref()
-                    .map(|(id, kind, c)| (id.as_str(), kind.as_str(), c)),
-                exposure,
+                &Want {
+                    camera: (cam.as_ref()).map(|(id, kind, c)| (id.as_str(), kind.as_str(), c)),
+                    exposure,
+                    hits: false,
+                },
             )
             .map_err(|e| match b.name {
                 Some(n) => Error::Invalid(format!("beam {n}: {e}")),
@@ -582,7 +609,12 @@ pub fn detector_light(
         source: source.clone(),
         link,
     };
-    let o = run_beam(&b, &r, field, &a, None, Exposure::Rate)?;
+    let want = Want {
+        camera: None,
+        exposure: Exposure::Rate,
+        hits: false,
+    };
+    let o = run_beam(&b, &r, field, &a, &want)?;
     Ok(Some(DetectorLight {
         source: source.id.clone(),
         from: from.into(),

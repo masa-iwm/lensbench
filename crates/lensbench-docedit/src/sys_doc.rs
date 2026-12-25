@@ -7,6 +7,7 @@ use crate::elem::{Block, DetectorBlock, ElemKind, STOP_SEMI};
 use crate::sys_parts::{SysHead, SysParts};
 use crate::sysset::{ApertureKind, FieldSolve, SolveCond, StopAt};
 use lensbench_project::edit_ops::SurfaceOp;
+use lensbench_project::rows::Exit;
 use lensbench_project::{FieldSolveSpec, Project, State};
 use std::borrow::Cow;
 use std::collections::BTreeSet;
@@ -21,6 +22,8 @@ pub struct SysDoc {
     p: Arc<Project>,
     /// 絞りの場所の控え（文書を変えたら捨てる）
     stop: OnceLock<StopSeen>,
+    /// 光が終わる並び（検出器を置く所）の控え（文書を変えたら捨てる。状態の名前は控えたときの状態）
+    exit: OnceLock<(Option<String>, Exit)>,
     /// 条件の視野の面の下書き（打った文字のまま）
     pub field_solve: FieldSolve,
     /// 文書の視野の条件（下書きが読めない間はこれを書く）
@@ -29,7 +32,7 @@ pub struct SysDoc {
     pub sys_own: BTreeSet<String>,
     /// 今の状態（None は基本）
     pub state: Option<String>,
-    /// 今の光束（絞りを探す経路。None は状態か基本の経路）
+    /// 今の光束（絞りと検出器を探す経路。None は状態か基本の経路）
     beam: Option<String>,
 }
 
@@ -62,6 +65,7 @@ impl SysDoc {
         SysDoc {
             p: Arc::new(p),
             stop: OnceLock::new(),
+            exit: OnceLock::new(),
             field_solve,
             solve,
             sys_own: sys_own.iter().filter(|n| has(n)).cloned().collect(),
@@ -70,10 +74,11 @@ impl SysDoc {
         }
     }
 
-    /// 光束 beam の経路で見る（絞りの行をその経路の上で探す。値の当て先は状態のまま）
+    /// 光束 beam の経路で見る（絞りの行と検出器をその経路の上で探す。値の当て先は状態のまま）
     pub fn on_beam(mut self, beam: Option<&str>) -> SysDoc {
         self.beam = beam.map(str::to_string);
         self.stop = OnceLock::new();
+        self.exit = OnceLock::new();
         self
     }
 
@@ -85,6 +90,7 @@ impl SysDoc {
     /// 文書を変える口
     fn p_mut(&mut self) -> &mut Project {
         self.stop = OnceLock::new();
+        self.exit = OnceLock::new();
         Arc::make_mut(&mut self.p)
     }
 
@@ -148,6 +154,22 @@ impl SysDoc {
         } else {
             Cow::Owned(self.find_stop())
         }
+    }
+
+    /// 今の経路の光が終わる並び
+    fn exit(&self) -> Cow<'_, Exit> {
+        let find = || lensbench_project::rows::exit(&self.shown());
+        let (state, e) = self.exit.get_or_init(|| (self.state.clone(), find()));
+        if *state == self.state {
+            Cow::Borrowed(e)
+        } else {
+            Cow::Owned(find())
+        }
+    }
+
+    /// 今の経路の光が終わる並び（検出器はこの最後に置く）。並びの無い終わり（口 A へ戻るなど）では None
+    pub fn exit_list(&self) -> Option<&[Block]> {
+        self.p.exit_list(&self.exit()).map(Vec::as_slice)
     }
 
     /// 新しい文書の系の値（ブロック・状態の無い既定の系）。系の値を読み書きする規則（[`SysParts`]）を当てる台
@@ -230,22 +252,15 @@ impl SysParts for SysDoc {
         &mut self.sys_own
     }
     fn detector(&self) -> Option<&DetectorBlock> {
-        match self.p.blocks.last() {
-            Some(Block::Detector(d)) => Some(d),
-            _ => None,
-        }
+        self.p.detector_at(&self.exit())
     }
     fn detector_blocked(&self) -> Option<&'static str> {
-        let last = self
-            .p
-            .blocks
-            .iter()
-            .rev()
-            .find(|b| !matches!(b, Block::Air { .. } | Block::Detector(_)))?;
-        crate::sys_parts::blocked_after(
-            matches!(last, Block::Splitter { spec, .. } if !spec.ports.is_empty()),
-            matches!(last, Block::Join { .. }),
-        )
+        match *self.exit() {
+            Exit::Top | Exit::Port { .. } => None,
+            Exit::Back => Some("On this path the light goes back out of port A of the beam splitter, so there is no place for a detector after it. Choose a beam or a path that leaves by another port"),
+            Exit::Mirror => Some("This path ends with a mirror that goes back (now off), which must stay the last block of the port, so a detector can't follow it. Delete the mirror, or choose another path"),
+            Exit::Unknown => Some("The light of this beam or path turns back again or leaves by another side of a beam splitter, so the end of its path is not a fixed place in the project. Choose a beam or a path that ends after the last block of a port, and put the detector there"),
+        }
     }
     fn lead_semi(&self) -> f64 {
         crate::figure::lead_semi(&self.p)
@@ -386,13 +401,31 @@ impl SysHead for SysDoc {
     }
 
     fn set_detector(&mut self, d: Option<DetectorBlock>) {
-        if let Some(Block::Detector(_)) = self.p.blocks.last() {
-            self.p_mut().blocks.pop();
+        let e = self.exit().into_owned();
+        let d = d.map(|mut d| {
+            // 口の先の検出器はいくつも置けるので、名前で見分ける
+            if d.id.is_empty() && matches!(e, Exit::Port { .. }) {
+                d.id = detector_id(&self.p);
+            }
+            Block::Detector(d)
+        });
+        let Some(list) = self.p_mut().exit_list_mut(&e) else {
+            return;
+        };
+        if let Some(Block::Detector(_)) = list.last() {
+            list.pop();
         }
-        if let Some(d) = d {
-            self.p_mut().blocks.push(Block::Detector(d));
-        }
+        list.extend(d);
     }
+}
+
+/// 空いている検出器の名前（`cam1`・`cam2`…）
+fn detector_id(p: &Project) -> String {
+    let taken = crate::fig_edit::block_ids(p);
+    (1..)
+        .map(|k| format!("cam{k}"))
+        .find(|id| !taken.contains(id.as_str()))
+        .unwrap_or_default()
 }
 
 /// id の無い空気のブロック

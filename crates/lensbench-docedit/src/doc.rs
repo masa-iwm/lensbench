@@ -159,7 +159,8 @@ impl Doc {
 
     /// 系の設定の欄が見る値（状態の値を変える欄なら、その状態の値を当てた写し）
     pub fn sys_seen(&self) -> SysDoc {
-        let mut d = SysDoc::new(&self.project, self.state(), &BTreeSet::new());
+        let mut d = SysDoc::new(&self.project, self.state(), &BTreeSet::new())
+            .on_beam(self.view.beam.as_deref());
         if let Some(s) = self.sys_owner().map(|n| snap(&d, Some(n))) {
             d.apply_snap(&s);
         }
@@ -168,7 +169,8 @@ impl Doc {
 
     /// 系の値を共有の層の口で書き換える操作。状態の値を変える欄なら、状態ごとに持てる値はその状態に、ほかは共通の値に
     pub fn sys_change(&self, f: impl FnOnce(&mut SysDoc)) -> Result<Vec<DocOp>, String> {
-        let mut d = SysDoc::new(&self.project, self.state(), &BTreeSet::new());
+        let mut d = SysDoc::new(&self.project, self.state(), &BTreeSet::new())
+            .on_beam(self.view.beam.as_deref());
         let base = d.snap();
         match self.sys_owner() {
             Some(n) => {

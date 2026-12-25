@@ -111,7 +111,7 @@ fn detector_ui(
         });
         ui.label(
             RichText::new(tr(
-                "Detector block at the image surface (the last block of the project; the last air is the distance to the detector). Empty fields use the defaults",
+                "Detector block at the image surface (the end of the current path: the last block of the project or of a beam-splitter port; the last air is the distance to the detector). Empty fields use the defaults",
             ))
             .small()
             .color(weak),

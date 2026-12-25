@@ -225,12 +225,36 @@ pub(super) fn fit_camera(fs: &FileSource, p: &Value) -> Result<Value, RpcErr> {
     let proj = file
         .project()
         .ok_or_else(|| RpcErr::app("fit_camera needs a project"))?;
+    // カメラのある並び（今の経路の光が終わる所: 最上位の並びか、BS の口の先）
+    let mut shown = match t.beam.as_ref().or(spec.state.as_ref()) {
+        Some(n) => proj.with_state(n)?,
+        None => proj.clone(),
+    };
+    if t.beam
+        .as_ref()
+        .and_then(|b| proj.beam(b)?.path.as_ref())
+        .is_none()
+    {
+        shown.path = spec.path.clone().or(shown.path);
+    }
+    let end = lensbench_project::rows::exit(&shown);
     let blocks: Vec<Value> = proj
-        .blocks
+        .exit_list(&end)
+        .ok_or_else(|| RpcErr::app("no camera at the end of the path"))?
         .iter()
         .map(serde_json::to_value)
         .collect::<Result<_, _>>()
         .map_err(|e| RpcErr::app(e.to_string()))?;
+    // その並びを v に替えたプロジェクト
+    let with_list = |v: &[Value]| -> Result<lensbench_project::Project, RpcErr> {
+        let mut q = proj.clone();
+        let list = q
+            .exit_list_mut(&end)
+            .ok_or_else(|| RpcErr::app("no camera at the end of the path"))?;
+        *list = serde_json::from_value(Value::Array(v.to_vec()))
+            .map_err(|e| RpcErr::app(e.to_string()))?;
+        Ok(q)
+    };
     let id_of = |b: &Value| b.get("id").and_then(Value::as_str).map(str::to_string);
     // 長さは状態を当てない基本の系で測る（書き換えるのも基本のブロックの並び）。経路は光束のものか読み込んだもの
     let state = spec.state.clone();
@@ -242,9 +266,7 @@ pub(super) fn fit_camera(fs: &FileSource, p: &Value) -> Result<Value, RpcErr> {
     let base = LoadSpec {
         cfg: 1,
         state: None,
-        path: beam
-            .and_then(|b| b.path.clone())
-            .or_else(|| spec.path.clone()),
+        path: shown.path.clone(),
         ..spec.clone()
     };
     let o = crate::load::load_source_turns(&file, &base)?;
@@ -270,7 +292,7 @@ pub(super) fn fit_camera(fs: &FileSource, p: &Value) -> Result<Value, RpcErr> {
         None => (blocks.last().map(|b| b.get("type")) == Some(det.get("type")))
             .then(|| blocks.len() - 1),
     }
-    .ok_or_else(|| RpcErr::app("the camera is not in the top-level sequence of blocks"))?;
+    .ok_or_else(|| RpcErr::app("the camera is not the last block of the list the light ends in"))?;
     let r = match blocks[k]
         .get("sensor")
         .and_then(lensbench_project::device_ref::sensor_ref)
@@ -322,6 +344,9 @@ pub(super) fn fit_camera(fs: &FileSource, p: &Value) -> Result<Value, RpcErr> {
         .sum();
     if want_window {
         new.drain(j0..k);
+        // 前の板を外した文書（足す板の名前が、並びの外のブロックとも重ならないか見る）
+        let rest = serde_json::to_value(with_list(&new)?.blocks)
+            .map_err(|e| RpcErr::app(e.to_string()))?;
         if item.window.is_empty() {
             notes.push(format!("camera {part} has no window plates"));
         }
@@ -336,9 +361,7 @@ pub(super) fn fit_camera(fs: &FileSource, p: &Value) -> Result<Value, RpcErr> {
                 n => format!("{cam_id}_{kind}{n}"),
             };
             for id in [id.clone(), format!("{id}_air")] {
-                if has_id(&Value::Array(blocks[..j0].to_vec()), &id)
-                    || has_id(&Value::Array(blocks[k..].to_vec()), &id)
-                {
+                if has_id(&rest, &id) {
                     return Err(RpcErr::app(format!(
                         "the block id {id} for the {kind} plate is used elsewhere"
                     )));
@@ -433,7 +456,7 @@ pub(super) fn fit_camera(fs: &FileSource, p: &Value) -> Result<Value, RpcErr> {
             .filter(|&i| i < j0)
             .ok_or_else(|| {
                 RpcErr::params(format!(
-                    "mount {m} is not a block before the camera in the top-level sequence"
+                    "mount {m} is not a block before the camera in the same list (the top level or a BS port)"
                 ))
             })?;
         // 板を足した系（足していなければ今の系）で、マウント（群なら群）の最後の面から像面までの軸上の長さ:
@@ -441,9 +464,7 @@ pub(super) fn fit_camera(fs: &FileSource, p: &Value) -> Result<Value, RpcErr> {
         let with = if new == blocks {
             None
         } else {
-            let mut q = proj.clone();
-            q.blocks = serde_json::from_value(Value::Array(new.clone()))
-                .map_err(|e| RpcErr::app(e.to_string()))?;
+            let q = with_list(&new)?;
             Some(
                 file.with_project(q)
                     .ok_or_else(|| RpcErr::app("fit_camera needs a project"))?,
@@ -558,7 +579,8 @@ pub(super) fn fit_camera(fs: &FileSource, p: &Value) -> Result<Value, RpcErr> {
     let mut ops = if new == blocks {
         Vec::new()
     } else {
-        vec![json!({"op": "replace_blocks", "blocks": new})]
+        let q = with_list(&new)?;
+        vec![json!({"op": "replace_blocks", "blocks": q.blocks})]
     };
     ops.extend(state_ops);
     ops.push(mark_op(

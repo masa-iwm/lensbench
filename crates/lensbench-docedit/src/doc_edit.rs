@@ -534,7 +534,7 @@ pub(crate) fn path_to(blocks: &[Block], id: &str) -> Option<Vec<(String, String,
         out: &mut Vec<(String, String, bool, bool)>,
     ) -> bool {
         let elems: Vec<usize> = (0..blocks.len())
-            .filter(|&i| !matches!(blocks[i], Block::Air { .. }))
+            .filter(|&i| !matches!(blocks[i], Block::Air { .. } | Block::Detector(_)))
             .collect();
         for (i, b) in blocks.iter().enumerate() {
             let edge = (elems.first() == Some(&i), elems.last() == Some(&i));

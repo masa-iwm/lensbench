@@ -17,7 +17,7 @@ pub struct Edited<'a> {
 }
 
 /// 木の位置のブロック
-fn node_mut<'p>(blocks: &'p mut [Block], path: &NodePath) -> Option<&'p mut Block> {
+pub(crate) fn node_mut<'p>(blocks: &'p mut [Block], path: &NodePath) -> Option<&'p mut Block> {
     let (first, rest) = path.0.split_first()?;
     let b = match *first {
         NodeStep::Block(i) => blocks.get_mut(i)?,

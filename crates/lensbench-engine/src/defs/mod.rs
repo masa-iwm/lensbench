@@ -7,6 +7,7 @@ pub mod bom;
 pub mod figs;
 mod imagesim;
 mod interference;
+mod irradiance;
 mod nsc;
 mod nsc_seq;
 mod pop_beam;
@@ -41,6 +42,7 @@ pub fn register(a: &mut lensbench_analysis::Analyses) {
     a.add(imagesim::ImageSim);
     a.add(beams::Beams);
     a.add(power::PowerBudget);
+    a.add(irradiance::Irradiance);
     a.add(bom::Bom);
     a.add(source_waves::SourceWaves);
     a.add(nsc::Nsc);
