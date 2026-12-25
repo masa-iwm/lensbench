@@ -99,7 +99,7 @@ fn glass_harness(b: Browser, size: egui::Vec2) -> Harness<'static, (Browser, Vec
         .with_size(size)
         .build_ui_state(
             |ui, (b, acts): &mut (Browser, Vec<GlassAct>)| {
-                acts.extend(b.glasses_ui(ui, 1, Some(("Use for L1", "N-BK7"))));
+                acts.extend(b.glasses_ui(ui, 1, Some(("Use for L1", "N-BK7@SCHOTT"))));
             },
             (b, Vec::new()),
         );
@@ -725,7 +725,7 @@ fn glass_panel_gives_the_picked_glass() {
     h.run_steps(3);
     h.get_by_label("Use for L1").click();
     h.run_steps(3);
-    let used = GlassAct::Use("S-BSL7".into());
+    let used = GlassAct::Use("S-BSL7@OHARA".into());
     assert_eq!(h.state().1, std::slice::from_ref(&used));
     // 行を押した後の Enter でも返す
     h.get_by_label("OHARA S-BSL7").click();

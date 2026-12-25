@@ -56,7 +56,7 @@ impl Core {
     }
 
     /// レンズデータの表の操作
-    pub(super) fn on_ld(&mut self, a: lens_data::Act) {
+    pub(super) fn on_ld(&mut self, mut a: lens_data::Act) {
         use lens_data::Act;
         // 行の番号から文書を書く操作は、行が今の文書のものでない間は断る。まとめた操作は最初に 1 回だけ見る
         // （途中は自分の変更で文書が進む）
@@ -80,6 +80,12 @@ impl Core {
             if let Err(e) = self.rows_ready() {
                 self.d.p.ld.rows_refused();
                 return self.fail(e);
+            }
+            let glasses = self.doc_glasses();
+            let named = lens_data::name_glasses(&mut a, &glasses, &self.d.sys.ld_rows);
+            // 候補をまだ読んでいない（欄を開かずに貼り付けたなど）: 次に書くときのために読む
+            if named && glasses.is_empty() && !self.browser.loaded {
+                self.refresh_catalog();
             }
             return self.row_edit(|c| c.do_ld(a));
         }

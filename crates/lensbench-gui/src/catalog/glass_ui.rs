@@ -32,7 +32,7 @@ impl Browser {
         }
     }
 
-    /// target は選んだガラスの行き先の欄（ボタンの字と、欄の今の字）
+    /// target は選んだガラスの行き先の欄（ボタンの字と、欄の今のガラスのカタログを付けた名前）
     pub(crate) fn glasses_ui(
         &mut self,
         ui: &mut Ui,
@@ -115,7 +115,7 @@ impl Browser {
             if let Some((text, cur)) = target {
                 let b = ui
                     .add_enabled(
-                        !g.name.eq_ignore_ascii_case(cur),
+                        !g.full().eq_ignore_ascii_case(cur),
                         egui::Button::new(text),
                     )
                     .on_hover_text(trf(
@@ -123,7 +123,7 @@ impl Browser {
                         &[&if cur.is_empty() { "—" } else { cur }],
                     ));
                 if b.clicked() {
-                    act = Some(GlassAct::Use(g.name.clone()));
+                    act = Some(GlassAct::Use(g.full()));
                 }
             }
             if ui.button(tr("Copy name")).clicked() {
@@ -172,7 +172,7 @@ impl Browser {
             .filter(|_| target.is_some())
             .and_then(|i| self.list.glasses.get(i))
         {
-            act = Some(GlassAct::Use(g.name.clone()));
+            act = Some(GlassAct::Use(g.full()));
         }
         act
     }

@@ -1,15 +1,79 @@
 //! 種類・ガラス・膜の列の候補と、ガラスの欄に入れられる字
 
+use std::collections::HashMap;
+
+use lensbench_core::glass::qualified;
 use lensbench_gui_base::choices::{by_name, Named};
 use lensbench_gui_base::i18n::{tr, trf};
 
 use super::{type_matches, Col, Row, TYPE_NAMES};
 
 /// ガラスの候補（GUI のガラスカタログの名前と、カタログ・nd・νd の説明）
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct GlassChoice {
+    /// 欄に入れる字
     pub name: String,
     pub desc: String,
+    /// ガラスのカタログの名前（膜などガラスでない候補は空）
+    pub catalog: String,
+}
+
+impl GlassChoice {
+    /// カタログの中の名前（`名前@カタログ` の前）
+    fn base(&self) -> &str {
+        match self.name.rsplit_once('@') {
+            Some((n, c)) if c.eq_ignore_ascii_case(&self.catalog) => n,
+            _ => &self.name,
+        }
+    }
+
+    /// カタログを付けた名前
+    fn full(&self) -> String {
+        qualified(self.base(), &self.catalog)
+    }
+}
+
+/// フォルダの全部のガラス all（名前はカタログの中の名前）を、ガラスカタログが catalogs の文書の欄に入れる候補にする。
+/// 名前だけのガラスは文書のカタログから順に引くので、名前だけでは引けない物は `名前@カタログ` にする
+pub fn doc_glasses(all: &[GlassChoice], catalogs: &[String]) -> Vec<GlassChoice> {
+    let order = |g: &GlassChoice| {
+        let mut c = catalogs.iter();
+        c.position(|c| c.eq_ignore_ascii_case(&g.catalog))
+    };
+    // 名前だけで引けるガラスのカタログ
+    let mut first: HashMap<&str, usize> = HashMap::new();
+    for g in all {
+        if let Some(k) = order(g) {
+            let e = first.entry(&g.name).or_insert(k);
+            *e = k.min(*e);
+        }
+    }
+    all.iter()
+        .map(|g| {
+            let plain = order(g).is_some_and(|k| first.get(g.name.as_str()) == Some(&k));
+            let mut g = g.clone();
+            if !plain && !g.catalog.is_empty() {
+                g.name = g.full();
+            }
+            g
+        })
+        .collect()
+}
+
+/// 名前 name だけでは引けず、カタログを付ければ引ける候補
+fn outside<'a>(name: &str, glasses: &'a [GlassChoice]) -> Vec<&'a GlassChoice> {
+    if glasses.iter().any(|g| g.name.eq_ignore_ascii_case(name)) {
+        return Vec::new();
+    }
+    let same = |g: &&GlassChoice| g.base().eq_ignore_ascii_case(name);
+    glasses.iter().filter(same).collect()
+}
+
+/// ガラスの欄の字 name のガラスを、カタログを付けた名前で（候補に無ければ字のまま）。欄の字と一覧のガラスを比べるときに使う
+pub fn full_name(name: &str, glasses: &[GlassChoice]) -> String {
+    let n = name.trim();
+    let hit = glasses.iter().find(|g| g.name.eq_ignore_ascii_case(n));
+    hit.map_or_else(|| n.to_string(), GlassChoice::full)
 }
 
 impl Named for GlassChoice {
@@ -76,6 +140,8 @@ pub fn list_choices(
         used.iter()
             .filter(|u| !skip(u))
             .filter(|u| !names.iter().any(|g| g.name.eq_ignore_ascii_case(u)))
+            // カタログを付けた名前が 1 つだけなら、同じガラスを 2 行にしない
+            .filter(|u| col != Col::Material || outside(u, names).len() != 1)
             .map(|u| (u.clone(), tr("used in this system").to_string()))
             .collect()
     };
@@ -122,29 +188,44 @@ pub fn list_choices(
 /// ガラスの欄の名前を受けるか: 空・AIR・MIRROR、カタログのガラス、モデルガラス nd,νd、medium なら屈折率（1 以上の数）。
 /// カタログをまだ読んでいなければ受ける
 pub fn glass_known(t: &str, glasses: &[GlassChoice], medium: bool) -> bool {
-    material_ok(t, glasses, &[]).is_ok()
+    glass_name(t, glasses, &[]).is_ok()
         || (medium && t.trim().parse::<f64>().is_ok_and(|n| n >= 1.0))
 }
 
-/// ガラスの欄の文字を入れられるか: 空・AIR・MIRROR、nd,νd[,ΔPgF] のモデルガラス、カタログのガラス、表で使っている
-/// ガラス。カタログをまだ読んでいなければ serve に任せる
-pub fn material_ok(text: &str, glasses: &[GlassChoice], rows: &[Row]) -> Result<(), String> {
+/// ガラスの欄に打った字を、文書に入れる名前にする: 空・AIR・MIRROR、nd,νd[,ΔPgF] のモデルガラス、表で使っているガラスは
+/// そのまま。カタログのガラスは候補（[`doc_glasses`]）の名前に（文書のガラスカタログに無いガラスは `名前@カタログ`。同じ名前が
+/// 複数のカタログにあれば一覧の先のもの）。カタログをまだ読んでいなければ serve に任せる。無いガラスは断る理由
+pub fn glass_name(text: &str, glasses: &[GlassChoice], rows: &[Row]) -> Result<String, String> {
     let m = text.trim();
+    let as_is = Ok(m.to_string());
     if m.is_empty()
         || m.eq_ignore_ascii_case("AIR")
         || m.eq_ignore_ascii_case("MIRROR")
         || glasses.is_empty()
-        || glasses.iter().any(|g| g.name.eq_ignore_ascii_case(m))
-        || rows.iter().any(|r| r.material.eq_ignore_ascii_case(m))
     {
-        return Ok(());
+        return as_is;
+    }
+    // カタログを付けて打ったガラスも、名前だけで引けるなら名前だけに
+    let same = |g: &&GlassChoice| {
+        g.name.eq_ignore_ascii_case(m) || m.contains('@') && g.full().eq_ignore_ascii_case(m)
+    };
+    if let Some(g) = glasses.iter().find(same) {
+        return Ok(g.name.clone());
+    }
+    let used = rows.iter().any(|r| r.material.eq_ignore_ascii_case(m));
+    match outside(m, glasses)[..] {
+        // 表で使っているガラスと同じ名前が複数のカタログにあれば、どれか決められないので、表と同じ名前のまま
+        [_, _, ..] if used => return as_is,
+        [g, ..] => return Ok(g.name.clone()),
+        [] if used => return as_is,
+        [] => {}
     }
     let v: Vec<f64> = m
         .split(',')
         .filter_map(|x| x.trim().parse::<f64>().ok())
         .collect();
     if (2..=3).contains(&v.len()) && m.split(',').count() == v.len() && v[0] > 0.0 {
-        return Ok(());
+        return as_is;
     }
     Err(trf(
         "Glass {} is not in the catalogs (write a model glass as nd,νd like 1.5,60; add catalogs in File > Catalog folders…)",

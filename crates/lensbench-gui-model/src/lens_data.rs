@@ -28,13 +28,14 @@ mod typed;
 mod types;
 mod values;
 
-pub use act::{batch, commit_act, fan_out, typed_act, typed_text, write_act, Act};
+pub use act::{batch, commit_act, fan_out, name_glasses, typed_act, typed_text, write_act, Act};
 pub use blocks::{
     block_locked, elem_spans, insert_after_face, insert_line, locked_at, locked_cell, path_to,
     tree, Block,
 };
 pub use choices::{
-    glass_known, list_choices, material_ok, settle, takes_choice, used_names, GlassChoice,
+    doc_glasses, full_name, glass_known, glass_name, list_choices, settle, takes_choice,
+    used_names, GlassChoice,
 };
 pub use col::{config_param, mc_field, Col, MAX_PAR};
 pub(crate) use faces::gap_fixed;

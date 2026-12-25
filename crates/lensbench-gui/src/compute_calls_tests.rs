@@ -167,6 +167,8 @@ const USES: &[(&str, &str)] = &[
     ("lensbench_core::glass::decode_text", "決まり"),
     // 同梱のガラスの名前（同梱のカタログから取ったガラスを知らせる）
     ("lensbench_core::glass::builtin::FILES", "決まり"),
+    // 文書のガラスカタログに無いガラスの名前（名前@カタログ）
+    ("lensbench_core::glass::qualified", "決まり"),
     ("lensbench_core::vfs", "枠"),
     ("lensbench_core::i18n::", "枠"),
     ("lensbench_core::text::", "枠"),

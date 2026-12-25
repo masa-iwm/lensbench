@@ -262,6 +262,11 @@ pub(super) fn s(v: &Value) -> String {
 }
 
 impl GlassRow {
+    /// カタログを付けた名前（`名前@カタログ`）
+    pub fn full(&self) -> String {
+        lensbench_core::glass::qualified(&self.name, &self.catalog)
+    }
+
     /// 名前とカタログ
     pub fn title(&self) -> String {
         format!("{} ({})", self.name, self.catalog)
@@ -300,6 +305,7 @@ impl GlassRow {
                 num_or_dash(self.nd, |x| format!("{x:.5}")),
                 num_or_dash(self.vd, |x| format!("{x:.2}")),
             ),
+            catalog: self.catalog.clone(),
         }
     }
 }

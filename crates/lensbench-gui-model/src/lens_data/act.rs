@@ -2,7 +2,7 @@
 
 use serde_json::{json, Map, Value};
 
-use super::{material_ok, par_fields, par_value, Col, GlassChoice, Row};
+use super::{glass_name, par_fields, par_value, Col, GlassChoice, Row};
 
 /// 表から GUI に頼むこと（文書を変える操作は記録のファイルにこの形で残る）
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -156,13 +156,42 @@ pub fn typed_act(
     col: Col,
     text: &str,
 ) -> Option<Act> {
-    let act = commit_act(&rows[j], j, col, text);
-    if col == Col::Material && matches!(act, Some(Act::Edit { .. })) {
-        if let Err(e) = material_ok(text, glasses, rows) {
-            return Some(Act::Refused(e));
-        }
+    let act = commit_act(&rows[j], j, col, text)?;
+    if col != Col::Material || !matches!(act, Act::Edit { .. }) {
+        return Some(act);
     }
-    act
+    match glass_name(text, glasses, rows) {
+        Ok(name) => commit_act(&rows[j], j, col, &name),
+        Err(e) => Some(Act::Refused(e)),
+    }
+}
+
+/// 面の値を書く操作 a の材料を、文書に入れる名前（[`glass_name`]）にする。貼り付け・複数の行への変更など、欄を通らない道も
+/// ここで揃える。カタログに無い名前はそのまま（組めない理由は serve が返す）。材料を書く操作なら true
+pub fn name_glasses(a: &mut Act, glasses: &[GlassChoice], rows: &[Row]) -> bool {
+    let name = |v: &mut Value| {
+        let n = v.as_str().and_then(|t| glass_name(t, glasses, rows).ok());
+        if let Some(n) = n {
+            *v = n.into();
+        }
+        true
+    };
+    match a {
+        Act::Edit {
+            col: Col::Material,
+            value,
+            ..
+        } => name(value),
+        Act::Fields { fields, .. } => fields.get_mut(Col::Material.field()).is_some_and(name),
+        Act::Batch(all) | Act::Paste { then: all, .. } => {
+            let mut named = false;
+            for a in all {
+                named |= name_glasses(a, glasses, rows);
+            }
+            named
+        }
+        _ => false,
+    }
 }
 
 impl Act {

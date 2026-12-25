@@ -575,7 +575,7 @@ fn ui_content_does_not_set_column_widths() {
 fn glass(n: &str) -> GlassChoice {
     GlassChoice {
         name: n.into(),
-        desc: String::new(),
+        ..Default::default()
     }
 }
 

@@ -204,9 +204,11 @@ impl Core {
         if drawn.lost {
             self.fail(tr("The glass field to fill is no longer in the settings"));
         }
+        let glasses = self.doc_glasses();
         let to = &mut self.d.p.glass_to;
         if let Some(f) = drawn.ask {
-            self.msgs.push(Msg::ShowGlass(f.text.clone()));
+            self.msgs
+                .push(Msg::ShowGlass(lens_data::full_name(&f.text, &glasses)));
             *to = Some(f);
         } else {
             // 同じ物の欄を選んで開いていれば、その欄のまま（字は今のものに）

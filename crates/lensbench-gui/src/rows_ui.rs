@@ -185,6 +185,12 @@ fn word<T>(ui: &mut Ui, v: &mut T, r: &Row<T>, cx: &RowCx, lbl: egui::Id) {
             )
             .labelled_by(lbl),
     };
+    // 空のときの字が無い欄（ガラスなど）は、行の名前が欄の名前
+    let out = if empty.is_empty() && *list != List::Free {
+        out.labelled_by(lbl)
+    } else {
+        out
+    };
     hover(out, &r.hint);
     if t != was {
         set(v, r.i, t);

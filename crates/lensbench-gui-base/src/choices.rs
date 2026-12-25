@@ -35,20 +35,24 @@ pub fn match_rank(name: &str, desc: &str, q: &str) -> Option<bool> {
     }
 }
 
-/// 候補を打った文字で絞る（完全一致、前方一致、部分一致の順。説明にも当てる。大文字・小文字は区別しない）
+/// 候補を打った文字で絞る（完全一致、`名前@カタログ` の名前の完全一致、前方一致、部分一致の順。説明にも当てる。大文字・小文字は区別しない）
 pub fn by_name<T: Named>(items: &[T], text: &str) -> Vec<(String, String)> {
     let q = text.trim().to_uppercase();
-    let (mut exact, mut head, mut rest) = (Vec::new(), Vec::new(), Vec::new());
+    let (mut exact, mut same, mut head, mut rest) =
+        (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     for it in items {
         let u = it.name().to_uppercase();
+        let base = u.split_once('@').map(|x| x.0);
         let pair = || (it.name().to_string(), it.desc().to_string());
         match match_rank(&u, &it.desc().to_uppercase(), &q) {
             Some(true) if u == q => exact.push(pair()),
+            Some(true) if base == Some(&q) => same.push(pair()),
             Some(true) => head.push(pair()),
             Some(false) => rest.push(pair()),
             None => {}
         }
     }
+    exact.extend(same);
     exact.extend(head);
     exact.extend(rest);
     exact

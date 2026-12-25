@@ -256,7 +256,7 @@ fn parameters_follow_opticstudio_numbers() {
 fn glass(n: &str) -> GlassChoice {
     GlassChoice {
         name: n.into(),
-        desc: String::new(),
+        ..Default::default()
     }
 }
 
@@ -279,10 +279,12 @@ fn coating_choices_list_coatings_with_their_origin_and_used_names() {
         GlassChoice {
             name: "AR".into(),
             desc: "COATING.DAT".into(),
+            ..Default::default()
         },
         GlassChoice {
             name: "AR_V".into(),
             desc: "MY_CAT".into(),
+            ..Default::default()
         },
     ];
     let names = |text: &str, filter: bool| -> Vec<(String, String)> {
@@ -313,10 +315,92 @@ fn material_names_that_can_be_written() {
         "1.5,60",
         "1.5, 60, 0.01",
     ] {
-        assert!(material_ok(ok, &g, &used).is_ok(), "{ok}");
+        assert!(glass_name(ok, &g, &used).is_ok(), "{ok}");
     }
     for bad in ["N-BK8", "1.5", "1.5,x", "0,60"] {
-        assert!(material_ok(bad, &g, &used).is_err(), "{bad}");
+        assert!(glass_name(bad, &g, &used).is_err(), "{bad}");
     }
-    assert!(material_ok("N-BK8", &[], &used).is_ok());
+    assert!(glass_name("N-BK8", &[], &used).is_ok());
+}
+
+/// 文書のガラスカタログに無いガラスは、候補・打った字・貼り付けのどれでも `名前@カタログ` になる。名前だけのガラスは文書の
+/// カタログの順のまま。同じ名前が複数のカタログにあれば、候補で選んだ方になる
+#[test]
+fn glasses_outside_the_catalogs_of_the_document() {
+    let of = |n: &str, c: &str| GlassChoice {
+        name: n.into(),
+        desc: format!("{c}  nd"),
+        catalog: c.into(),
+    };
+    let all = [
+        of("F2", "AAA"),
+        of("G1", "AAA"),
+        of("G2", "AAA"),
+        of("F2", "SCHOTT"),
+        of("F2HT", "SCHOTT"),
+        of("G2", "ZZZ"),
+    ];
+    let names = |cats: &[&str]| -> Vec<String> {
+        let cats: Vec<String> = cats.iter().map(|c| c.to_string()).collect();
+        let v = doc_glasses(&all, &cats);
+        v.into_iter().map(|g| g.name).collect()
+    };
+    assert_eq!(
+        names(&["schott"]),
+        ["F2@AAA", "G1@AAA", "G2@AAA", "F2", "F2HT", "G2@ZZZ"]
+    );
+    // 先のカタログのガラスが名前だけで引ける
+    assert_eq!(
+        names(&["SCHOTT", "AAA"]),
+        ["F2@AAA", "G1", "G2", "F2", "F2HT", "G2@ZZZ"]
+    );
+    let g = doc_glasses(&all, &["SCHOTT".into()]);
+    let row = |m: &str| Row {
+        material: m.into(),
+        ..Default::default()
+    };
+    let name = |t: &str, used: &[Row]| glass_name(t, &g, used).unwrap();
+    for (typed, put) in [
+        ("f2", "F2"),
+        ("F2@schott", "F2"),
+        ("F2@AAA", "F2@AAA"),
+        ("g1", "G1@AAA"),
+        ("G2", "G2@AAA"),
+        ("G2@ZZZ", "G2@ZZZ"),
+    ] {
+        assert_eq!(name(typed, &[]), put, "{typed}");
+    }
+    // 系で使っているガラスと同じ名前: 1 つに決まればカタログを付け、決まらなければ同じ名前のまま
+    assert_eq!(name("G1", &[row("G1")]), "G1@AAA");
+    assert_eq!(name("G2", &[row("G2")]), "G2");
+    assert!(glass_name("F2@NONE", &g, &[]).is_err());
+    // 打った字と同じガラスが一覧の先に
+    let list = |t: &str, used: &[&str]| -> Vec<String> {
+        let used: Vec<String> = used.iter().map(|u| u.to_string()).collect();
+        let v = list_choices(Col::Material, &g, &used, t, true);
+        v.into_iter().map(|x| x.0).collect()
+    };
+    assert_eq!(list("f2", &[]), ["F2", "F2@AAA", "F2HT"]);
+    assert_eq!(list("G1", &["G1"]), ["G1@AAA"]);
+    assert_eq!(list("G2", &["G2"]), ["G2", "G2@AAA", "G2@ZZZ"]);
+    assert_eq!(settle(Col::Material, &g, &[], "g1".into()), "G1@AAA");
+    // 欄を通らない変更（まとめた貼り付け）
+    let mut a = Act::Batch(vec![
+        Act::Edit {
+            j: 1,
+            col: Col::Material,
+            value: json!("G1"),
+        },
+        Act::Fields {
+            j: 2,
+            fields: serde_json::Map::from_iter([
+                ("material".into(), json!("F2")),
+                ("t".into(), json!(1.0)),
+            ]),
+        },
+    ]);
+    assert!(name_glasses(&mut a, &g, &[]));
+    let Act::Batch(v) = a else { unreachable!() };
+    assert!(matches!(&v[0], Act::Edit { value, .. } if value == "G1@AAA"));
+    assert!(matches!(&v[1], Act::Fields { fields, .. } if fields["material"] == "F2"));
 }

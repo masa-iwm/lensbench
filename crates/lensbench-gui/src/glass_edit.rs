@@ -13,7 +13,7 @@ use egui::{Id, Response, Ui};
 use lensbench_docedit::selection::Pick;
 use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_gui_kit::widgets::name_edit::name_edit;
-use lensbench_gui_model::lens_data::{glass_known, GlassChoice};
+use lensbench_gui_model::lens_data::{glass_known, glass_name, GlassChoice};
 
 fn glass_id() -> Id {
     Id::unique("lensbench-glass-names")
@@ -170,7 +170,21 @@ pub(crate) fn glass_edit(
     } else {
         tr("Not in the glass catalogs (write a model glass as nd,νd like 1.5,60; add catalogs in File > Catalog folders…)")
     };
-    let mut r = name_edit(ui, s, width, hint, &glasses, known, unknown);
+    // 文書に入れるのは、打った字のガラスの名前（文書のガラスカタログに無いガラスは `名前@カタログ`）。打っている間は、欄には
+    // 打った字のまま出す
+    let typed_id = ui.next_auto_id().with("glass_typed");
+    let typed: Option<(String, String)> = ui.data_mut(|d| d.remove_temp(typed_id));
+    let shown = typed
+        .filter(|x| x.1 == *s)
+        .map_or_else(|| s.clone(), |x| x.0);
+    let mut t = shown.clone();
+    let mut r = name_edit(ui, &mut t, width, hint, &glasses, known, unknown);
+    if t != shown {
+        *s = glass_name(&t, &glasses, &[]).unwrap_or_else(|_| t.clone());
+    }
+    if r.has_focus() && t != *s {
+        ui.data_mut(|d| d.insert_temp(typed_id, (t, s.clone())));
+    }
     if desk_ui(ui, s, medium) {
         r.mark_changed();
     }
@@ -225,7 +239,7 @@ mod tests {
         assert!(!take_glass_request(&ctx));
         let g = vec![GlassChoice {
             name: "N-BK7".into(),
-            desc: String::new(),
+            ..Default::default()
         }];
         // 読む前（候補が空）は何でも受ける
         assert!(glass_known("XX", &[], false));

@@ -12,13 +12,40 @@ pub(super) fn sys_faces(
     lensbench_gui_model::state_table::SysFaces::new(&d.ld_rows, d.built(), &doc.view())
 }
 
+/// [`Core::doc_glasses`] の控え
+#[derive(Default)]
+pub(in crate::app) struct DocGlasses {
+    all: Choices,
+    catalogs: Vec<String>,
+    made: Choices,
+}
+
+type Choices = std::sync::Arc<Vec<lens_data::GlassChoice>>;
+
 impl Core {
+    /// 今の文書の欄に入れる名前のガラスの候補（文書のガラスカタログに無いガラスは `名前@カタログ`）
+    pub(in crate::app) fn doc_glasses(&mut self) -> Choices {
+        let (now, catalogs) = (
+            &mut self.doc_glasses,
+            &self.d.doc.truth_ref().glass_catalogs,
+        );
+        if !std::sync::Arc::ptr_eq(&now.all, &self.ld_glasses) || now.catalogs != *catalogs {
+            *now = DocGlasses {
+                all: self.ld_glasses.clone(),
+                catalogs: catalogs.clone(),
+                made: std::sync::Arc::new(lens_data::doc_glasses(&self.ld_glasses, catalogs)),
+            };
+        }
+        now.made.clone()
+    }
+
     /// ガラスの候補を要素の欄（ガラス・媒質の補完）へ渡す。欄が頼んだら、まだ読んでいなければカタログを読む
     pub(super) fn share_glasses(&mut self, ctx: &egui::Context) {
         if crate::glass_edit::take_glass_request(ctx) && !self.browser.loaded {
             self.refresh_catalog();
         }
-        crate::glass_edit::set_glasses(ctx, self.ld_glasses.clone());
+        let glasses = self.doc_glasses();
+        crate::glass_edit::set_glasses(ctx, glasses);
         // カタログのカメラ・光源（検出器のセンサ・光源の欄）も同じ形で。パネルを描く前に呼ぶ（App::ui の始めの方）。
         // 最初のフレームで欄が先に読むと空の一覧（loaded が偽）で、頼みが出るだけ
         if crate::catalog::devices::take_request(ctx) && !self.browser.loaded {
@@ -125,6 +152,7 @@ impl Core {
         f: impl FnOnce(&mut lens_data::LensData, &mut lens_data::LensTable, &lens_data::Ctx) -> R,
     ) -> R {
         let now = self.rows_now();
+        let glasses = self.doc_glasses();
         let view = self.d.doc.view();
         let ids = view.ids();
         let locked: BTreeSet<String> = ids
@@ -148,7 +176,7 @@ impl Core {
         let ctx = lens_data::Ctx {
             macros: &macros,
             groups: &groups,
-            glasses: &self.ld_glasses,
+            glasses: &glasses,
             glasses_loaded: self.browser.loaded && !self.browser.glasses_pending,
             coats: &coats,
             rows,

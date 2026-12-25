@@ -23,6 +23,7 @@ mod deleting;
 mod devices;
 mod figure_bar;
 mod file_menu;
+mod glass_catalogs;
 mod menu_bar;
 mod new_fields;
 mod notices;

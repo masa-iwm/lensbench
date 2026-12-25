@@ -738,7 +738,11 @@ pub(super) fn coat_choices(v: &Value) -> Vec<lens_data::GlassChoice> {
                 "store" => tr("shared store").to_string(),
                 o => o.to_string(),
             };
-            Some(lens_data::GlassChoice { name, desc })
+            Some(lens_data::GlassChoice {
+                name,
+                desc,
+                ..Default::default()
+            })
         })
         .collect()
 }

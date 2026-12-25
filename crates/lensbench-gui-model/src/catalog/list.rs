@@ -57,7 +57,9 @@ impl List {
     /// 一覧に無い名前なら何もしない
     pub fn show_wanted(&mut self) -> Option<usize> {
         let name = self.glass_want.take()?;
-        let i = (self.glasses.iter()).position(|g| g.name.eq_ignore_ascii_case(&name))?;
+        let find = |f: &dyn Fn(&GlassRow) -> bool| self.glasses.iter().position(f);
+        let i = find(&|g| g.full().eq_ignore_ascii_case(&name))
+            .or_else(|| find(&|g| g.name.eq_ignore_ascii_case(&name)))?;
         self.glass_sel = Some(i);
         // 前の絞り込みで隠れるガラスなら、絞り込みを外して見せる
         if !self.glass_idx().contains(&i) {

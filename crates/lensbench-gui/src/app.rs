@@ -363,6 +363,8 @@ struct Core {
     fx: msg::Fx,
     /// レンズデータのガラスの候補（ガラスカタログを読んだときに作る）
     ld_glasses: std::sync::Arc<Vec<lens_data::GlassChoice>>,
+    /// 今の文書の欄に入れる名前のガラスの候補（[`Self::doc_glasses`]）と、元の候補・文書のガラスカタログ
+    doc_glasses: lens_data_ui::DocGlasses,
     /// 図を画像にする（パネル、写すか、解析の名前）。画面の写しが届いたら切り出す
     shot: Option<(u64, bool, String)>,
     /// 印刷する図（パネル、解析の名前、見出し）。画面の写しが届いたら切り出して印刷のページを開く
@@ -1107,10 +1109,13 @@ impl Core {
             _ => self.picked_name(),
         };
         let text = to.as_ref().map(|f| f.use_text(&name));
-        let target = text.as_deref().zip(to.as_ref().map(|f| f.text.as_str()));
+        let glasses = self.doc_glasses();
+        let cur = (to.as_ref()).map(|f| lens_data::full_name(&f.text, &glasses));
+        let target = text.as_deref().zip(cur.as_deref());
         let act = (self.browser).glasses_ui(ui, self.s.glass_dirs.len(), target);
         match (act, to) {
             (Some(catalog::GlassAct::Use(g)), Some(f)) => {
+                let g = lens_data::glass_name(&g, &glasses, &[]).unwrap_or(g);
                 self.msgs.push(Msg::UseGlass(Box::new(f), g));
             }
             (Some(catalog::GlassAct::Folders), _) => {
@@ -1855,6 +1860,7 @@ impl Core {
             preview_req: None,
             p: Panels::default(),
             ld_glasses: Default::default(),
+            doc_glasses: Default::default(),
             status_log: Vec::new(),
             shot: None,
             print_shot: None,
