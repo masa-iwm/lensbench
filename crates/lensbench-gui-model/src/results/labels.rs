@@ -233,7 +233,7 @@ const LABELS: &[(&str, &str, &str, Q)] = &[
     ("power-budget", "electrons_per_s", n_("Electrons"), Q::In("e⁻/s")),
     ("power-budget", "bin_pixels", n_("Bin size in pixels"), Q::Plain),
     ("power-budget", "peak_w_mm2", n_("Peak irradiance"), Q::In("W/mm²")),
-    ("power-budget", "mean_w_mm2", n_("Mean irradiance"), Q::In("W/mm²")),
+    ("power-budget", "mean_w_mm2", n_("Mean irradiance over the sensor"), Q::In("W/mm²")),
     ("power-budget", "peak_pixel_w", n_("Power on the brightest pixel"), Q::In("W")),
     ("power-budget", "peak_pixel_e_per_s", n_("Electrons of the brightest pixel"), Q::In("e⁻/s")),
     ("power-budget", "saturation_s", n_("Time to saturation"), Q::In("s")),

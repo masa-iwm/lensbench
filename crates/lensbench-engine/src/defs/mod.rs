@@ -14,6 +14,7 @@ mod power;
 pub use power::{beam_source, detector_light};
 mod power_link;
 mod pst;
+mod sensor;
 pub mod source_waves;
 pub use source_waves::{SourceWavesOut, SourceWavesParams};
 mod ranges;

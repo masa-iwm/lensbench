@@ -703,3 +703,149 @@ fn color_polarizer_sensor_cells() {
     let (ok, out, _) = budget("mono", &hand_system(), &[]);
     assert!(ok && out["beams"][0]["detector"].get("cells").is_none());
 }
+
+/// 点光源 1 W（sin で一様か、NA na のファイバー）→ NA 0.05 の円錐 → 100 mm 先の、pixels 画素（10 µm）のカメラ
+fn cone_on_a_camera(pixels: [u32; 2], na: Option<f64>) -> Value {
+    let mut v = json!({
+        "wavelengths": [{"um": 0.5}],
+        "aperture": {"type": "na", "value": 0.05},
+        "fields": {"type": "object_height", "points": [[0, 0]]},
+        "object_distance": 10,
+        "sources": [{"id": "s", "power_w": 1}],
+        "blocks": [
+            {"type": "stop", "semi": 100},
+            {"type": "air", "t": 90},
+            {"type": "camera", "id": "cam", "exposure_target_e": 5000,
+             "sensor": {"pixel_um": 10, "pixels": pixels, "qe": 0.5, "full_well": 10000}}
+        ]
+    });
+    if let Some(na) = na {
+        v["sources"][0]["emission"] = json!({"fiber": {"na": na}});
+    }
+    v
+}
+
+/// 検出器の値を、設定 runs ごとに、面積の平均 mean と最大 peak [W/mm²]・入るパワー on [W] の解析の値と比べる（電子数と時間も）
+fn check_sensor(name: &str, v: &Value, [on, mean, peak]: [f64; 3], rel: f64, runs: &[&[&str]]) {
+    for extra in runs {
+        let (ok, r, err) = budget(name, v, extra);
+        assert!(ok, "{err}");
+        let d = &r["beams"][0]["detector"];
+        let get = |k: &str| d[k].as_f64().unwrap_or(f64::NAN);
+        let rate = peak * 1e-4 * 0.5 * photons_per_joule(0.5);
+        for (k, want) in [
+            ("on_sensor_w", on),
+            ("mean_w_mm2", mean),
+            ("peak_w_mm2", peak),
+            ("peak_pixel_w", peak * 1e-4),
+            ("electrons_per_s", on * 0.5 * photons_per_joule(0.5)),
+            ("peak_pixel_e_per_s", rate),
+            ("saturation_s", 10000.0 / rate),
+            ("exposure_s", 5000.0 / rate),
+        ] {
+            assert!(
+                close(get(k), want, rel),
+                "{name} {extra:?} {k}: {} {want}",
+                get(k)
+            );
+        }
+    }
+}
+
+#[test]
+fn sensor_irradiance_of_known_light() {
+    // 像面での円の半径（円錐の縁 sin 0.05、100 mm 先）
+    let edge = 100.0 * 0.05f64.asin().tan();
+    let e = 1.0 / (std::f64::consts::PI * edge * edge);
+    // sin で一様な光は、像面（r = z tan θ）でも 0.3 % 以内で一様。一様な光の値は箱と光線の数によらない
+    let runs: [&[&str]; 3] = [&[], &["--bins", "8"], &["--grid", "64"]];
+    // センサが光より大きい（20 mm 角）・小さい（4 mm・1 mm・光線の間隔より小さい 0.6 × 0.3 mm）
+    let big = 20.0 * 20.0;
+    check_sensor(
+        "flat2000",
+        &cone_on_a_camera([2000, 2000], None),
+        [1.0, 1.0 / big, e],
+        5e-3,
+        &runs,
+    );
+    for px in [[400, 400], [100, 100], [60, 30]] {
+        let area = f64::from(px[0]) * f64::from(px[1]) * 1e-4;
+        check_sensor(
+            &format!("flat{}", px[0]),
+            &cone_on_a_camera(px, None),
+            [e * area, e, e],
+            5e-3,
+            &runs,
+        );
+    }
+    // 分布のある光の最大は箱の中の平均なので、箱は粗くしない
+    let runs: [&[&str]; 2] = [&[], &["--grid", "64", "--bins", "64"]];
+    // ファイバー（sin θ のガウス、1/e² の半角 0.03）。中心の照度は 2 P / (π (z·0.03)²)、開口 0.05 の外の
+    // exp(−2 (5/3)²) = 0.4 % は入らない
+    let w = 100.0 * 0.03;
+    let coupled = 1.0 - (-2.0f64 * (0.05f64 / 0.03).powi(2)).exp();
+    let peak = 2.0 / (std::f64::consts::PI * w * w);
+    // 一辺 a のセンサに入る分（1 次元の積分を中点の和で）
+    let on = |a: f64| {
+        let n = 2000;
+        let s: f64 = (0..n)
+            .map(|i| {
+                let x = a * ((f64::from(i) + 0.5) / f64::from(n) - 0.5);
+                (-2.0 * (x / w).powi(2)).exp() * a / f64::from(n)
+            })
+            .sum();
+        peak * s * s
+    };
+    check_sensor(
+        "gauss2000",
+        &cone_on_a_camera([2000, 2000], Some(0.03)),
+        [coupled, coupled / big, peak],
+        1.5e-2,
+        &runs,
+    );
+    for px in [200u32, 50] {
+        let a = f64::from(px) * 0.01;
+        check_sensor(
+            &format!("gauss{px}"),
+            &cone_on_a_camera([px, px], Some(0.03)),
+            [on(a), on(a) / (a * a), peak],
+            1.5e-2,
+            &runs,
+        );
+    }
+}
+
+#[test]
+fn sensor_irradiance_off_the_light() {
+    // 物点を x にずらした物体側テレセントリックの系: 像面の円も同じだけずれる（半径 5 mm のまま）
+    let detector = |x: f64| {
+        let mut v = cone_on_a_camera([400, 400], None);
+        v["telecentric"] = json!(true);
+        v["fields"]["points"] = json!([[x, 0]]);
+        let (ok, r, err) = budget("off", &v, &[]);
+        assert!(ok, "{err}");
+        r["beams"][0]["detector"].clone()
+    };
+    // x = 5 mm: 円の縁がセンサ（±2 mm）の真ん中を通る。入るパワーは重なる面積 × 照度、最大は当たった所の照度
+    let edge = 100.0 * 0.05f64.asin().tan();
+    let e = 1.0 / (std::f64::consts::PI * edge * edge);
+    let n = 4000;
+    let overlap: f64 = (0..n)
+        .map(|i| {
+            let x = -2.0 + 4.0 * (f64::from(i) + 0.5) / f64::from(n);
+            let half = (edge * edge - (x - 5.0).powi(2)).max(0.0).sqrt();
+            2.0 * half.min(2.0) * 4.0 / f64::from(n)
+        })
+        .sum();
+    let d = detector(5.0);
+    let get = |k: &str| d[k].as_f64().unwrap();
+    assert!(close(get("on_sensor_w"), e * overlap, 1e-2), "{d}");
+    assert!(close(get("mean_w_mm2"), e * overlap / 16.0, 1e-2), "{d}");
+    assert!(close(get("peak_w_mm2"), e, 5e-3), "{d}");
+    // x = 20 mm: 光はセンサに当たらない
+    let d = detector(20.0);
+    for k in ["on_sensor_w", "mean_w_mm2", "peak_w_mm2"] {
+        assert_eq!(d[k], 0.0, "{d}");
+    }
+    assert!(d.get("saturation_s").is_none(), "{d}");
+}

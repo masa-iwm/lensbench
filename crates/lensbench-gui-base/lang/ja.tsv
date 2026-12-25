@@ -3008,7 +3008,7 @@ Power on the sensor	センサに入るパワー
 Electrons	電子数
 Bin size in pixels	区切りの画素数
 Peak irradiance	照度のピーク
-Mean irradiance	照度の平均
+Mean irradiance over the sensor	照度の平均（センサ全体）
 Power on the brightest pixel	最も明るい画素のパワー
 Electrons of the brightest pixel	最も明るい画素の電子数
 Time to saturation	飽和までの時間
