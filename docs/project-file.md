@@ -70,7 +70,7 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
   同じ名前の項目に書く（`"toroid": {"radius_x": 80}`、`"zernike": {…}`、`"grid": {…}`、`"tilted": {"tan": [a, b]}`、`"irregular": {…}`、
   `"user": {"model": …}`。Grid Sag の項は `zernike` ではなく `grid`）
 - 媒質: `medium` にガラスの名前（`"N-BK7"`）・屈折率の数（`1.5`）・モデルガラス `{"n": 1.6, "v": 40}`・GRIN `{"grin": {…}}`。省略は空気。
-  数を文字列で書いたもの（`"1.5"`・`"1.6,40"`）はエラー
+  数を文字列で書いたもの（`"1.5"`・`"1.6,40"`）と `"MIRROR"` はエラー（反射は次の `action`）
 - 働き: `action` に `"reflect"`（ミラー）・`{"paraxial": {"f": 50}}`・`{"jones": {"matrix": [8 つ]}}`・`{"polarizer": {…}}`・`{"waveplate": {…}}`・
   `{"binary2": {…}}`・`{"fresnel": {}}`・`{"cylinder_fresnel": {…}}`・`{"birefringent_in": {…}}`・`"birefringent_out"` など。省略は屈折
 - 座標ブレーク: `"coordinate_break": {"decenter": [dx, dy], "tilt": [tx, ty, tz], "order": 1}`（形・媒質・働きは書かない）。面の前後のチルト偏心は

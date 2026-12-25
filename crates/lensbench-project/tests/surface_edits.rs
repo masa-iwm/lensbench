@@ -701,3 +701,59 @@ fn group_edits_past_a_back_mirror_are_errors() {
         "{e}"
     );
 }
+
+/// 反射は媒質ではない: 面の上書き・レンズの面・空気の媒質に MIRROR と書くと、直し方を出して断る（黙って反射に変えると、
+/// 後ろの面が反射した向きに並ばない）。ミラーの媒質も変えられない
+#[test]
+fn mirror_is_not_a_medium() {
+    let says = |r: lensbench_core::Result<System>, what: &str| {
+        let e = r.expect_err(what).to_string();
+        assert!(e.contains("mirror"), "{what}: {e}");
+    };
+    for i in [0, 1] {
+        for m in ["MIRROR", "mirror"] {
+            let e = format!(r#"[{{"surface": {i}, "set": {{"medium": "{m}"}}}}]"#);
+            // どの面の上書きかが分かる
+            let r = project("", &e);
+            let why = r.as_ref().err().map(|x| x.to_string());
+            assert!(
+                why.is_some_and(|w| w.contains(&format!("surface {i}"))),
+                "{e}"
+            );
+            says(r, &e);
+        }
+    }
+    let blocks = |b: &str| {
+        let txt = format!(
+            r#"{{ "glass_catalogs": ["SCHOTT"], "wavelengths": [{{"um": 0.5875618}}],
+            "aperture": {{"type": "epd", "value": 5}},
+            "blocks": [{{"type": "stop", "semi": 2.5}}, {{"type": "air", "t": 20}}, {b},
+              {{"type": "air", "t": 30}}] }}"#
+        );
+        expand(&Project::from_json(&txt)?, &env(), &ExpandOpts::default())
+            .map_err(lensbench_core::Error::from)
+            .map(|x| x.system)
+    };
+    let lens = |last: &str| {
+        format!(
+            r#"{{"type": "lens", "id": "L1", "source": {{"surfaces": [
+            {{"radius": 50, "t": 4, "medium": "N-BK7"}}, {{"radius": -50{last}}}]}}}}"#
+        )
+    };
+    assert!(blocks(&lens("")).is_ok());
+    says(blocks(&lens(r#", "medium": "MIRROR""#)), "last surface");
+    says(
+        blocks(r#"{"type": "air", "t": 1, "medium": "MIRROR"}"#),
+        "air",
+    );
+    let mirror = |edit: &str| {
+        blocks(&format!(
+            r#"{{"type": "mirror", "id": "M1", "surface": {{"radius": -100}}{edit}}}"#
+        ))
+    };
+    assert!(mirror("").is_ok());
+    for m in [r#""N-BK7""#, "null"] {
+        let e = format!(r#", "surface_edits": [{{"surface": 0, "set": {{"medium": {m}}}}}]"#);
+        says(mirror(&e), &e);
+    }
+}

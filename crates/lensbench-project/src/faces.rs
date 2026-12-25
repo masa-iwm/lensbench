@@ -897,7 +897,14 @@ fn apply_surface_edit(
             let f = edit_ops::surf_fields(&Value::Object(named))
                 .map_err(|x| format!("surface_edits: {x}"))?;
             if !f.is_empty() {
+                // 反射する面に媒質を入れると屈折の面になり、後ろの面が反射した向きのまま残る
+                let mirror = s.surfaces[j].is_mirror();
                 s.set_surface_fields(j, &f).map_err(err)?;
+                if mirror && !s.surfaces[j].is_mirror() {
+                    return Err(err(
+                        "the medium of a mirror can't be changed (change the block instead)".into(),
+                    ));
+                }
             }
             if !data.is_empty() {
                 edit_ops::set_surface_data(s, j, &data).map_err(err)?;

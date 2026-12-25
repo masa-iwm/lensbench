@@ -452,9 +452,20 @@ impl MediumSpec {
 }
 
 impl MediumSpec {
+    /// 名前が MIRROR なら誤り。反射は媒質ではなく面の働きで、媒質だけを替えると後ろの面が反射した向きに並ばない
+    fn not_mirror(&self) -> Result<(), String> {
+        match self {
+            MediumSpec::Name(n) if n.trim().eq_ignore_ascii_case("MIRROR") => Err(
+                "MIRROR is not a medium (remove it and use a mirror block, or \"action\": \"reflect\" on a surface inside a lens)".into(),
+            ),
+            _ => Ok(()),
+        }
+    }
+
     /// 空気の間隔などを満たす媒質（屈折率分布は使えない）
     pub fn material(&self) -> lensbench_core::Result<lensbench_core::material::Material> {
         use lensbench_core::material::Material;
+        self.not_mirror()?;
         Ok(match self {
             MediumSpec::Name(n) => Material::parse(n),
             MediumSpec::Index(n) => Material::Index(*n),
@@ -567,6 +578,9 @@ impl SurfSpec {
 
     /// システムファイルの行の値に（種類に合わない欄は誤り）
     pub fn to_row(&self) -> Result<Row, String> {
+        self.medium
+            .as_ref()
+            .map_or(Ok(()), MediumSpec::not_mirror)?;
         let c = self.curv()?;
         let k = self.conic;
         let a = self.asph.clone();

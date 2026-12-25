@@ -504,7 +504,13 @@ impl TryFrom<SurfaceEditRepr> for SurfaceEdit {
             _ => return Err("a surface edit has surface or coordinate_break (one of them)".into()),
         };
         // 鍵と値の形はここで確かめる（綴りの誤りを読むときに出す）
-        set_to_fields(&r.set, coordbrk, 1.0, 1.0)?;
+        set_to_fields(&r.set, coordbrk, 1.0, 1.0).map_err(|why| {
+            if coordbrk {
+                format!("surface_edits: coordinate break {surface}: {why}")
+            } else {
+                format!("surface_edits: surface {surface}: {why}")
+            }
+        })?;
         Ok(SurfaceEdit {
             surface,
             coordbrk,

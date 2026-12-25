@@ -4293,3 +4293,7 @@ a join can't leave the group (internal error)	合流が群の外へ出られま�
 No rays reach the image	像面に届く光線がありません
 a point or fiber source needs a finite object distance (the source sits at the object point)	点光源・ファイバーの光源には、有限の物体距離が必要です（光源は物点に置きます）
 a collimated source needs the object at infinity	平行光の光源を使うには、物体を無限遠にしてください
+MIRROR is not a medium (remove it and use a mirror block, or "action": "reflect" on a surface inside a lens)	MIRROR は媒質ではありません（消して、ミラーのブロックを使うか、レンズの中の面に "action": "reflect" と書きます）
+the medium of a mirror can't be changed (change the block instead)	ミラーの媒質は変えられません（ブロックを変えます）
+surface_edits: surface {surface}: {why}	surface_edits: 面 {surface}: {why}
+surface_edits: coordinate break {surface}: {why}	surface_edits: 座標ブレーク {surface}: {why}
