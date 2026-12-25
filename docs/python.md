@@ -202,7 +202,7 @@ help(lb.System.mtf)                        # 設定の説明・単位・既定�
 - 数の並び（入れ子でも、長さがそろっていれば）は NumPy の配列。全部が整数なら int64、そうでなければ float64（null は NaN）
 - 数・文字列・真偽だけの dict の並び（psf・spot の点など）は、鍵ごとの列の dict（`{"x": 配列, "y": 配列, "i": 配列, ...}`）
 
-`figure=True` で、GUI の解析のウィンドウ・レポート・CLI の `--plot` と同じ図の記述（形は [serve の「図の記述」](serve.md)）が結果の
+`figure=True` で、GUI の結果のカード・レポート・CLI の `--plot` と同じ図の記述（形は [serve の「図の記述」](serve.md)）が結果の
 `figure` に入ります（図の無い解析は None。図の記述は serve と同じリストのまま）。`lb.plot_figure` で matplotlib に描けます（matplotlib は別に入れる）。
 見方（GUI の札）ごとに 1 枚の Figure を返し、`view=0` でその 1 枚だけ、`log=True` で PSF などを対数で描きます:
 
