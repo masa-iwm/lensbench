@@ -328,6 +328,12 @@ pub fn can_reverse(p: &Project, state: Option<&str>, id: &str) -> bool {
     ElemDoc::read(p, state, id).is_some_and(|d| d.kind() != ElemKind::Raw && d.pick.can_reverse())
 }
 
+/// 要素 id（カタログの品）を反転できない理由（[`RetypeEdit::reverse_refusal`]。反転できれば None）
+pub fn reverse_refusal(p: &Project, state: Option<&str>, id: &str) -> Option<String> {
+    let d = ElemDoc::read(p, state, id)?;
+    (!d.pick.can_reverse()).then(|| d.pick.reverse_refusal())?
+}
+
 impl ElemDoc {
     /// 要素の種類（欄で書けないブロックは [`ElemKind::Raw`]）
     pub fn kind(&self) -> ElemKind {

@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::elem::prelude::*;
+use crate::i18n::trf;
 use lensbench_project::{Block, OffMode};
 
 /// 要素の種類を変える・差し替える、置き方・ON/OFF・前面の絞り（要素のブロック [`lensbench_project::Block`] に）
@@ -18,12 +19,14 @@ pub trait RetypeEdit {
     /// 反転は新しい品が反転できるときだけ残す。id が前の型番から作った id（[`crate::fig_edit::part_id`]）そのものなら、新しい型番から付け直す（空いていれば
     /// 新しい型番。文書では id の変更で、id を指す所も付いていく）
     fn replaced_by(&self, new: Block) -> Block;
-    /// 反転できる（玉。ユーザーカタログの項目は群として入るので反転は無い）。自作の玉は、係数の符号を変えるだけで
-    /// 反転できる面だけのとき（Zernike・Grid Sag などの面があれば反転しない）。反転したものは戻せる
+    /// 反転できる（玉と、[`RetypeEdit::reverse_refusal`] の無いカタログの品）。自作の玉は反転できる面だけのとき。
+    /// 反転したものは戻せる
     fn can_reverse(&self) -> bool;
+    /// カタログの品を反転できない理由（中身が玉と空気だけでない品。反転できる品・読めない品・品でないものは None）
+    fn reverse_refusal(&self) -> Option<String>;
     /// 玉を反転して置く（ブロックの reversed）
     fn reversed(&self) -> bool;
-    /// 玉の反転を書く（反転を持つ種類だけ。ユーザーカタログの項目は群なので持たない）
+    /// 玉・品の反転を書く（反転を持つ種類だけ）
     fn set_reversed(&mut self, on: bool);
     /// 前面を絞りにする（玉は面 0、.zmx の取り込みは .zmx の絞りの面を [`Block::stop`] にする）
     fn stop_front(&self) -> bool;
@@ -92,26 +95,38 @@ impl RetypeEdit for Block {
         let kind = matches!(
             self.kind(),
             ElemKind::Catalog | ElemKind::Lens | ElemKind::Zmx
-        ) && !self.is_user_item();
+        );
         let faces = self.kind() != ElemKind::Lens
             || self.lens_rows().iter().all(|r| {
                 !r.special()
                     || serde_json::from_value::<lensbench_project::SurfSpec>(r.json())
                         .is_ok_and(|q| lensbench_project::spec_reversible(&q))
             });
-        kind && (faces || self.reversed())
+        kind && ((faces && self.reverse_refusal().is_none()) || self.reversed())
+    }
+
+    fn reverse_refusal(&self) -> Option<String> {
+        let why = crate::block_read::item_refusal(&self.item_source()?)?;
+        Some(trf(
+            "This item can't be reversed: {}",
+            &[&lensbench_core::i18n::tr(&why)],
+        ))
     }
 
     fn reversed(&self) -> bool {
-        matches!(*self, Block::Lens { reversed: true, .. })
+        matches!(
+            *self,
+            Block::Lens { reversed: true, .. } | Block::Import { reversed: true, .. }
+        )
     }
 
     fn set_reversed(&mut self, on: bool) {
         let lens = matches!(
             self.kind(),
             ElemKind::Catalog | ElemKind::Zmx | ElemKind::Lens | ElemKind::Plate
-        ) && !self.is_user_item();
-        if let (true, Block::Lens { reversed, .. }) = (lens, self) {
+        );
+        if let (true, Block::Lens { reversed, .. } | Block::Import { reversed, .. }) = (lens, self)
+        {
             *reversed = on;
         }
     }

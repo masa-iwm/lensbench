@@ -21,6 +21,7 @@ mod fig_edit;
 mod figure;
 mod group_edit;
 mod gui_view;
+mod item_refusal;
 mod mech_detach;
 mod opened_docs;
 mod port_edit;

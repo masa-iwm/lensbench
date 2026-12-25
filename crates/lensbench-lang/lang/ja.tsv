@@ -690,6 +690,13 @@ MTF: no wavelength with positive weight	MTF: ウェイトが正の波長があ�
 a system whose object space is not air is not split into lenses	物体空間が空気でないシステムはレンズに分けません
 a system whose image space is not air is not split into lenses	像空間が空気でないシステムはレンズに分けません
 only a lens can be reversed	反転できるのはレンズだけです
+import {label}: the item can't be reversed: {e}	インポート {label}: この品は反転できません: {e}
+import {path}: reversed is only for a catalog item (an imported file can't be reversed)	インポート {path}: reversed を書けるのはカタログの品だけです（インポートしたファイルは反転できません）
+it has no lens	レンズがありません
+it has a decentered or tilted {} block	偏心・チルトのある {} のブロックがあります
+it has a lens placed with at	at で置いたレンズがあります
+it has a surface that can't be reversed	反転できない面があります
+it has a {} block (only lenses, plates and air can be reversed)	{} のブロックがあります（反転できるのはレンズ・平板・空気だけの品です）
 a lens with surface tilts or decenters is not reversed	面のチルト・偏心があるレンズは反転しません
 a lens with a Jones surface is not reversed	Jones 面のあるレンズは反転しません
 a lens with a paraxial surface is not reversed	理想レンズのあるレンズは反転しません

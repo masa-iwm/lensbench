@@ -370,7 +370,13 @@ pub(crate) fn bake_lens(s: &System, item: &mut UserItem, id: &str) -> lensbench_
 /// 面を前後反転できるか（[`lensbench_core::elements::reversible`]。読めない面は false）。GUI が玉の反転を
 /// 出すかを決める
 pub fn spec_reversible(q: &SurfSpec) -> bool {
-    crate::expand::surf(q).is_ok_and(|s| lensbench_core::elements::reversible(&s))
+    crate::expand::surf(q).is_ok_and(|s| {
+        lensbench_core::elements::reversible(&s)
+            && !s.is_mirror()
+            && s.bire.is_none()
+            && s.before.is_none()
+            && s.after == lensbench_core::surface::After::None
+    })
 }
 
 /// 展開した系の面を、面を直接書いた玉の面（[`SurfSpec`]、曲率は `c`）に戻す。`surface_spec` → `surf` で同じ面に
@@ -465,6 +471,7 @@ pub(crate) fn portable(
             mut source,
             groups,
             set,
+            reversed,
             place,
             faces,
         } => {
@@ -478,6 +485,7 @@ pub(crate) fn portable(
                 source,
                 groups,
                 set,
+                reversed,
                 place,
                 faces,
             }

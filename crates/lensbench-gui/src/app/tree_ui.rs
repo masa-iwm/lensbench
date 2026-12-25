@@ -354,9 +354,10 @@ impl Core {
                 Some(mut on) => ui.checkbox(&mut on, it.label),
                 None => ui.add_enabled(it.on, egui::Button::new(it.label)),
             };
-            let r = match it.tip {
+            let r = match &*it.tip {
                 "" => r,
-                t => r.on_hover_text(t),
+                t if it.on => r.on_hover_text(t),
+                t => r.on_disabled_hover_text(t),
             };
             if r.clicked() {
                 out = Some(Do::Node(it.act, k));
@@ -473,8 +474,10 @@ impl Core {
             },
             (Do::Node(NodeAct::Lock, _), Some(at)) => self.apply_fig(FigAct::Lock(at)),
             (Do::Node(NodeAct::Reverse, _), Some(at)) => {
-                if !rows.fixed(at) && crate::combo::can_reverse(self.d.doc.win(&rows), at) {
-                    self.apply_fig(FigAct::Edit(FigEdit::Reverse(at)));
+                if !rows.fixed(at) {
+                    if let Some(a) = crate::combo::reverse_act(self.d.doc.win(&rows), at) {
+                        self.apply_fig(a);
+                    }
                 }
             }
             (Do::Node(NodeAct::Duplicate, _), Some(at)) => self.duplicate_elem(at, &n.name),

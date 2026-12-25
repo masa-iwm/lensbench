@@ -71,18 +71,49 @@ pub(crate) fn extent(ap: ApData, semi: f64, dec: [f64; 2]) -> f64 {
 /// カタログの BS のブロックに書く使い方の項目
 pub(crate) const USAGE: [&str; 6] = ["id", "source", "angle", "arm", "ports", "at"];
 
-/// カタログの BS の品の中身（ユーザーカタログのファイル、登録されたカタログは最後に読んだものから。読めなければ None）
-pub(crate) fn splitter_item(b: &Block) -> Option<Value> {
+/// 品 src の中のブロック（ユーザーカタログのファイル、登録されたカタログは最後に読んだものから。読めなければ None）
+pub(crate) fn item_blocks(src: &PartSource) -> Option<Vec<Block>> {
+    item_file(src, None).map(|x| x.1)
+}
+
+/// カタログの品 src を反転できない理由（中の品も調べる。反転できるか、品が引けなければ None）
+pub(crate) fn item_refusal(src: &PartSource) -> Option<String> {
+    /// base は品のファイルのフォルダ（中の品の相対パスの元）、left は入れ子の残り（輪になった品で止まるように）
+    fn why(src: &PartSource, base: Option<&std::path::Path>, left: usize) -> Option<String> {
+        let (file, blocks) = item_file(src, base)?;
+        if let Err(e) = lensbench_project::reversed_blocks(&blocks) {
+            return Some(e);
+        }
+        let left = left.checked_sub(1)?;
+        (blocks.iter().filter_map(Block::item_source)).find_map(|s| why(&s, file.parent(), left))
+    }
+    why(src, None, 16)
+}
+
+/// カタログの品のファイルと中身
+fn item_file(
+    src: &PartSource,
+    base: Option<&std::path::Path>,
+) -> Option<(std::path::PathBuf, Vec<Block>)> {
     use lensbench_project::CatalogAccess;
-    let (f, item) = match b.splitter_source()? {
-        PartSource::User(u) => (std::path::PathBuf::from(&u.path), &u.item),
+    let (f, item) = match src {
+        PartSource::User(u) => {
+            let f = std::path::PathBuf::from(&u.path);
+            (base.map_or(f.clone(), |b| b.join(&f)), &u.item)
+        }
         PartSource::Catalog(r) => (
             lensbench_project::Registered::last()?.item_file(&r.vendor, &r.part)?,
             &r.part,
         ),
     };
     let c = lensbench_project::UserCatalog::load_shared(&f).ok()?;
-    match c.items.get(item)?.blocks() {
+    let blocks = c.items.get(item)?.blocks().to_vec();
+    Some((f, blocks))
+}
+
+/// カタログの BS の品の中身（[`item_blocks`]）
+pub(crate) fn splitter_item(b: &Block) -> Option<Value> {
+    match &item_blocks(b.splitter_source()?)?[..] {
         [b @ Block::Splitter { .. }] => serde_json::to_value(b).ok(),
         _ => None,
     }

@@ -663,6 +663,11 @@
               "description": "系に入れるか（false で外す。外し方は `off`）",
               "type": "boolean"
             },
+            "reversed": {
+              "default": false,
+              "description": "カタログの品を裏返して置く（玉のブロックの `reversed` と同じ。玉が複数なら、間の空気ごと順を逆にする。面の番号は\n置いた向きで前から数える）。中身が玉（平板も）と空気だけの品に書ける。ファイルの取り込みには書けない",
+              "type": "boolean"
+            },
             "set": {
               "additionalProperties": {
                 "additionalProperties": true,

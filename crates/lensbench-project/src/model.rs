@@ -506,6 +506,10 @@ pub enum Block {
         /// 中は道 `U/L2`）。取り込んだプロジェクト（.json）とカタログの品だけ。状態の `set` の `T/L2` もここに足して当てる
         #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
         set: BTreeMap<String, Map<String, Value>>,
+        /// カタログの品を裏返して置く（玉のブロックの `reversed` と同じ。玉が複数なら、間の空気ごと順を逆にする。面の番号は
+        /// 置いた向きで前から数える）。中身が玉（平板も）と空気だけの品に書ける。ファイルの取り込みには書けない
+        #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
+        reversed: bool,
         #[serde(flatten)]
         place: Place,
         #[serde(flatten)]

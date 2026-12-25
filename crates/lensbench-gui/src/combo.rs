@@ -729,8 +729,9 @@ fn keys(ui: &mut Ui, w: Win, view: &mut View) {
                 }
             }
             Key::R if m.is_none() => {
-                if let Some(k) = view.sel.filter(|&k| free(k) && can_reverse(w, k)) {
-                    view.push(FigEdit::Reverse(k));
+                let k = view.sel.filter(|&k| free(k));
+                if let Some(a) = k.and_then(|k| reverse_act(w, k)) {
+                    view.edits.push(a);
                 }
             }
             Key::F if m.is_none() => {
@@ -754,10 +755,14 @@ fn keys(ui: &mut Ui, w: Win, view: &mut View) {
     }
 }
 
-/// 行 k の要素を反転できる（R のキーを押したときだけ読む）
-pub(crate) fn can_reverse(w: Win, k: usize) -> bool {
-    let id = w.rows.rows.get(k).map(|r| r.id.as_str());
-    id.is_some_and(|id| lensbench_docedit::elem_doc::can_reverse(w.p, w.state(), id))
+/// 行 k の要素を反転する編集（R のキー・木の操作で。反転できない種類なら None、反転できないカタログの品なら理由の誤り）
+pub(crate) fn reverse_act(w: Win, k: usize) -> Option<FigAct> {
+    use lensbench_docedit::elem_doc::{can_reverse, reverse_refusal};
+    let id = w.rows.rows.get(k)?.id.as_str();
+    if can_reverse(w.p, w.state(), id) {
+        return Some(FigAct::Edit(FigEdit::Reverse(k)));
+    }
+    reverse_refusal(w.p, w.state(), id).map(|why| FigAct::Doc(Err(why)))
 }
 
 fn role_combo(ui: &mut Ui, id: impl std::hash::Hash + std::fmt::Debug, role: &mut String) {

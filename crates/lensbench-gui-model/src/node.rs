@@ -3,12 +3,13 @@
 
 use lensbench_docedit::beam_doc::move_light_ops;
 use lensbench_docedit::doc_view::DocView;
-use lensbench_docedit::elem_doc::can_reverse;
+use lensbench_docedit::elem_doc::{can_reverse, reverse_refusal};
 use lensbench_docedit::fig_edit::duplicate_edits;
 use lensbench_docedit::selection::Selection;
 use lensbench_docedit::tree::{Node, Tree, What};
 use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_project::Project;
+use std::borrow::Cow;
 
 /// 物への操作
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -34,7 +35,7 @@ pub struct NodeItem {
     pub act: NodeAct,
     pub label: &'static str,
     /// 説明（無ければ空）
-    pub tip: &'static str,
+    pub tip: Cow<'static, str>,
     pub on: bool,
     /// 印（ロック）
     pub check: Option<bool>,
@@ -47,15 +48,18 @@ impl NodeItem {
         NodeItem {
             act,
             label,
-            tip: "",
+            tip: "".into(),
             on,
             check: None,
             sep: false,
         }
     }
 
-    fn tip(self, tip: &'static str) -> NodeItem {
-        NodeItem { tip, ..self }
+    fn tip(self, tip: impl Into<Cow<'static, str>>) -> NodeItem {
+        NodeItem {
+            tip: tip.into(),
+            ..self
+        }
     }
 
     fn sep(self) -> NodeItem {
@@ -67,6 +71,8 @@ impl NodeItem {
 struct ElementCan {
     locked: bool,
     reverse: bool,
+    /// 反転できない理由
+    no_reverse: Option<String>,
     earlier: bool,
     later: bool,
     swap: bool,
@@ -93,7 +99,11 @@ fn element_acts(can: Option<ElementCan>) -> Vec<NodeItem> {
             can.is_some(),
         ),
         lock,
-        NodeItem::new(NodeAct::Reverse, tr("Reverse"), on(|c| c.reverse)),
+        NodeItem::new(NodeAct::Reverse, tr("Reverse"), on(|c| c.reverse)).tip(
+            (can.as_ref())
+                .and_then(|c| c.no_reverse.clone())
+                .unwrap_or_default(),
+        ),
         NodeItem::new(NodeAct::Move(-1), tr("Earlier"), on(|c| c.earlier)),
         NodeItem::new(NodeAct::Move(1), tr("Later"), on(|c| c.later)),
         NodeItem::new(NodeAct::Save, tr("Save to catalog…"), can.is_some())
@@ -114,9 +124,11 @@ pub fn acts(p: &Project, rows: &DocView, state: Option<&str>, n: &Node) -> Vec<N
             let Some(at) = rows.rows.iter().position(|r| r.id == *id) else {
                 return Vec::new();
             };
+            let turns = can_reverse(p, state, id);
             element_acts(Some(ElementCan {
                 locked: rows.locked(at),
-                reverse: !rows.fixed(at) && can_reverse(p, state, id),
+                reverse: turns && !rows.fixed(at),
+                no_reverse: (!turns).then(|| reverse_refusal(p, state, id)).flatten(),
                 earlier: rows.can_swap(at, -1),
                 later: rows.can_swap(at, 1),
                 swap: rows.lens_like(at),

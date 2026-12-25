@@ -265,6 +265,7 @@ impl Ctx<'_, '_> {
             }
             let start = self.sf.len();
             let out = self.in_node(x, |c| c.turn_walk(&id, &e, place, false, k, file.as_ref()))?;
+            self.mark_flip(e.reversed, start);
             if let Some((t, m)) = file.as_ref().and_then(|t| Some((t, t.inner.as_ref()?))) {
                 let src = self.turned_src(t, start);
                 self.qualify(&id, m, start, &src);
@@ -397,6 +398,16 @@ impl Ctx<'_, '_> {
             self.turn.seen = 0;
             surface as usize
         }))
+    }
+
+    /// 面 start から後が、裏返して置いた玉の面なら、その印を付ける（[`SurfOrigin::flip`]）
+    pub(crate) fn mark_flip(&mut self, reversed: bool, start: usize) {
+        if !reversed || self.map.len() <= start {
+            return;
+        }
+        self.nflip += 1;
+        let k = Some(self.nflip);
+        self.map[start..].iter_mut().for_each(|o| o.flip = k);
     }
 
     /// 最後に足した面を、面 n 枚の玉の面 j と覚える（[`SurfOrigin::part`]）
@@ -733,4 +744,19 @@ impl Ctx<'_, '_> {
             self.mark_ret(place, self.sf.len() - 1 - start, t2, None);
         }
     }
+}
+
+/// 面の範囲 r が、裏返して置いた玉か（偏心・傾きの座標ブレークを除いた面が、ちょうど 1 つの裏返した玉の面すべて。
+/// 光束の `turn` で折り返しながらたどった玉は面が何回も並ぶので、どの面も裏返した玉の面ならよい）
+pub(crate) fn is_flipped(s: &System, map: &[SurfOrigin], r: &[usize; 2]) -> bool {
+    let faces: Vec<usize> = (r[0]..=r[1].min(map.len() - 1))
+        .filter(|&j| !s.surfaces[j].is_coord_break())
+        .collect();
+    let Some(k) = faces.first().and_then(|&j| map[j].flip) else {
+        return false;
+    };
+    let turned = (faces.iter()).all(|&j| map[j].part.is_some() && map[j].flip.is_some());
+    turned
+        || (faces.iter().all(|&j| map[j].flip == Some(k))
+            && map.iter().filter(|o| o.flip == Some(k)).count() == faces.len())
 }

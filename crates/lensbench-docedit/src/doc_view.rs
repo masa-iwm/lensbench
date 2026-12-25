@@ -262,17 +262,17 @@ impl DocView {
     pub fn reversed(&self, k: usize) -> bool {
         matches!(
             self.rows.get(k).map(|r| &r.block),
-            Some(lensbench_project::Block::Lens { reversed: true, .. })
+            Some(
+                lensbench_project::Block::Lens { reversed: true, .. }
+                    | lensbench_project::Block::Import { reversed: true, .. }
+            )
         )
     }
 
-    /// 行 k を反転できる種類（玉。lensbench 形式の品は群として入るので除く）
+    /// 行 k を反転できるか（`Block` の `can_reverse`）
     pub fn reversible(&self, k: usize) -> bool {
-        self.lens_like(k)
-            && self
-                .rows
-                .get(k)
-                .is_some_and(|r| r.block.item_source().is_none())
+        use crate::elem::prelude::*;
+        self.rows.get(k).is_some_and(|r| r.block.can_reverse())
     }
 
     /// 行 k が口の先に並びを持つ BS（分岐の先は組合せの図・要素の設定で）

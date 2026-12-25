@@ -59,6 +59,8 @@ pub mod ranges;
 pub mod raypath;
 pub mod refs;
 pub mod report_layout;
+mod reversed;
+pub use reversed::reversed_blocks;
 pub mod retarget;
 pub mod rows;
 pub mod scene;

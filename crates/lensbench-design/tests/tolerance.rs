@@ -489,6 +489,47 @@ fn wedge_face_follows_lens_orientation() {
     }
 }
 
+/// ユーザーカタログの品の玉も、くさびの面は玉のもとの向きの後ろ。品の中の玉と取り込みの両方が裏返っていても同じ面
+#[test]
+fn wedge_face_follows_the_lens_in_a_catalog_item() {
+    let dir = std::env::temp_dir().join(format!("lb-wedge-item-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let env = Env {
+        step_files: None,
+        base: dir.clone(),
+        glass_dirs: vec![root().join("tests/glass")],
+        catalog: None,
+    };
+    let lens = |rev: bool| {
+        json!({"glass_catalogs": ["SCHOTT"], "blocks": [{"type": "lens", "reversed": rev, "source": {"surfaces": [
+            {"radius": 80, "t": 3, "medium": "N-BK7"}, {"radius": 0}]}}]})
+    };
+    let cat = json!({"items": {"PLAIN": lens(false), "BACK": lens(true)}});
+    std::fs::write(dir.join("cat.json"), cat.to_string()).unwrap();
+    for (item, inner) in [("PLAIN", false), ("BACK", true)] {
+        for outer in [false, true] {
+            let p = json!({"wavelengths": [{"um": 0.5875618}], "aperture": {"type": "na", "value": 0.05},
+                "fields": {"type": "object_height", "points": [[0, 0]]}, "object_distance": 50,
+                "blocks": [{"type": "stop", "semi": 5}, {"type": "air", "t": 5},
+                    {"type": "import", "id": "T", "reversed": outer,
+                     "source": {"user": {"path": "cat.json", "item": item}}},
+                    {"type": "air", "t": 60}]});
+            let p = Project::from_json(&p.to_string()).unwrap();
+            let s = expand(&p, &env, &ExpandOpts::default())
+                .map(|x| x.system)
+                .unwrap();
+            for face in ["front", "back"] {
+                let v = json!({"wedge_face": face});
+                let r = reversed_lenses(&p);
+                let m = spec_from_json_with(&v, vec![s.clone()], &HashMap::new(), &r).unwrap();
+                let t = m.tols.iter().find(|t| t.label == "T wedge x").unwrap();
+                let flat = s.surfaces[t.params[0].index()].c == 0.0;
+                assert_eq!(flat, face == "back", "{item} {inner} {outer} {face}");
+            }
+        }
+    }
+}
+
 #[test]
 fn groups_on_lens_blocks() {
     // 玉 1 つのブロック（往復する玉も）に groups を書くと、玉の公差と別に組立の偏心・傾き・移動を足す

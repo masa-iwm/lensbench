@@ -272,7 +272,8 @@ pub fn catalog_vendors(p: &Project) -> HashMap<String, String> {
     m
 }
 
-/// 裏返して置いた玉のブロックの id（`reversed` の玉。[`spec_from_json_with`] の reversed に渡す）
+/// 裏返して置いた玉のブロックの id（`reversed` の玉。カタログの品の取り込みは、品の中の玉も裏返っていれば元の向きなので
+/// 入れない。系の印（[`lensbench_core::units::Unit::flipped`]）で分かる。[`spec_from_json_with`] の reversed に渡す）
 pub fn reversed_lenses(p: &Project) -> HashSet<String> {
     fn walk(bs: &[Block], m: &mut HashSet<String>) {
         for b in bs {

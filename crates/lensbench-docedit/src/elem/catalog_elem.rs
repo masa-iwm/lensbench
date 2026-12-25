@@ -14,7 +14,7 @@ pub trait CatalogEdit {
     fn new_user_item(file: &str, item: &str) -> Block;
     /// 登録されたカタログの lensbench 形式の品（vendor の part。パスを書かない）
     fn new_catalog_item(vendor: &str, part: &str) -> Block;
-    /// lensbench 形式の品（ユーザーカタログの項目か登録されたカタログの品）か（群として入るので、反転・前面の
+    /// lensbench 形式の品（ユーザーカタログの項目か登録されたカタログの品）か（群として入るので、前面の
     /// 絞りを持たない）
     fn is_user_item(&self) -> bool;
     /// 型番（カタログの玉・品・鏡の出どころ。ほかとそのまま持つブロックは空）
@@ -55,6 +55,7 @@ impl CatalogEdit for Block {
             }),
             groups: Vec::new(),
             set: Default::default(),
+            reversed: false,
             place: Default::default(),
             faces: Default::default(),
         });
@@ -71,6 +72,7 @@ impl CatalogEdit for Block {
             }),
             groups: Vec::new(),
             set: Default::default(),
+            reversed: false,
             place: Default::default(),
             faces: Default::default(),
         });

@@ -86,6 +86,8 @@ pub fn place_rows(e: &ElemDoc) -> Vec<Row<ElemDoc>> {
             |e: &ElemDoc, _| e.pick.reversed(),
             |e, _, on| e.pick.set_reversed(on),
         ));
+    } else if let Some(why) = e.pick.reverse_refusal() {
+        v.push(Row::note(why));
     }
     if e.kind() == ElemKind::Splitter {
         v.push(splitter::flip());

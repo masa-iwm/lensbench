@@ -1075,7 +1075,10 @@ impl<'a, 'b> Ctx<'a, 'b> {
                         return Err("turn: the block is OFF".into());
                     }
                     // 戻る道で玉の前へ出たら、玉のブロックを覚えてから前のブロックを戻る（[`Ctx::block`]）
-                    if !self.turn_walk(block_id(b), &e, place, true, k, None)? {
+                    let start = self.sf.len();
+                    let out = self.turn_walk(block_id(b), &e, place, true, k, None)?;
+                    self.mark_flip(*reversed, start);
+                    if !out {
                         self.turn.pending = true;
                     }
                     return Ok(());
@@ -1093,13 +1096,7 @@ impl<'a, 'b> Ctx<'a, 'b> {
                             c.push(s.clone());
                         }
                     }
-                    if rev && c.sf.len() > start {
-                        c.nflip += 1;
-                        let k = c.nflip;
-                        for o in &mut c.map[start..] {
-                            o.flip = Some(k);
-                        }
-                    }
+                    c.mark_flip(rev, start);
                     Ok(())
                 })?;
                 self.keep_for_return(b);
@@ -1220,10 +1217,17 @@ impl<'a, 'b> Ctx<'a, 'b> {
                     }),
                 groups,
                 set,
+                reversed,
                 place,
                 faces,
                 ..
             } => {
+                if *reversed {
+                    return Err(format!(
+                        "import {path}: reversed is only for a catalog item (an imported file can't be reversed)"
+                    )
+                    .into());
+                }
                 let (s, inner) = self.load_file(
                     path,
                     *config,

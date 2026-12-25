@@ -3165,6 +3165,7 @@ Shows the Parts panel: choose a part there and press Replace	部品のパネル�
 Side of the thread	ねじのオス・メス
 Source of each beam	光束ごとの光源
 Splitting face tilt y	分割面のチルト y
+This item can't be reversed: {}	この品は反転できません: {}
 The surfaces come from the catalog item (see them in Lens Data)	面はカタログの品のものです（レンズデータで見られます）
 Tilt/decenter	チルト/偏心
 Turns and shifts the prism shape about the point where the axis enters it; the optical axis of the following elements follows the light through the turned shape. Decenter and tilt under Placement are mounting errors that the axis does not follow	軸が入る点のまわりにプリズムの形を回し、ずらします。後ろの要素の光軸は、回した形を通る光について行きます。「置き方」の偏心・チルトは取り付けのずれで、軸はついて行きません

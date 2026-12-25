@@ -356,11 +356,16 @@ impl Walk<'_, '_, '_> {
                 self.blocks(blocks, base, prefix, None)
             }
             Block::Import {
-                id, source, place, ..
+                id,
+                source,
+                place,
+                reversed,
+                ..
             } if place.on => match source {
                 ImportSource::User(r) => {
                     let mut it = self.item(id, prefix, "lens");
                     self.catalog(&mut it, &PartSource::User(r.clone()), base, ItemKind::Lens);
+                    it.reversed = *reversed;
                     self.out.push(it);
                 }
                 ImportSource::Catalog(r) => {
@@ -371,6 +376,7 @@ impl Walk<'_, '_, '_> {
                         base,
                         ItemKind::Lens,
                     );
+                    it.reversed = *reversed;
                     self.out.push(it);
                 }
                 ImportSource::File(f) => self.import_file(id, &f.path, base, prefix),

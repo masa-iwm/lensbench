@@ -269,6 +269,74 @@ fn flow_structure_edits_the_order() {
     assert_eq!(d.ids(), ids0);
 }
 
+/// カタログの品の反転: 見本 P5 の後ろにユーザーカタログのメニスカスの品と偏光子の品を置く → R・右クリック・プロパティの欄の
+/// どれでもメニスカスが反転し、面の並びが裏返る。偏光子は反転できず、理由がプロパティと状態の行に出る
+#[test]
+fn flow_structure_reverses_a_catalog_item() {
+    let mut d = Drive::quiet("reverse item", open(P5));
+    let dir = std::env::temp_dir().join(format!("lb-gui-reverse-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("cat.json");
+    let cat = json!({"items": {
+        "MENISCUS": {"glass_catalogs": ["SCHOTT"], "blocks": [{"type": "lens", "source": {"surfaces": [
+            {"radius": 50, "t": 3, "medium": "N-BK7", "semi": 10}, {"radius": 80, "semi": 10}]}}]},
+        "POLARIZER": {"blocks": [{"type": "surfaces", "surfaces": [
+            {"action": {"polarizer": {}}, "semi": 10}]}]},
+    }});
+    std::fs::write(&file, cat.to_string()).unwrap();
+    for part in ["MENISCUS", "POLARIZER"] {
+        let pick = crate::combo::Block::new_user_item(&file.display().to_string(), part);
+        let edit = lensbench_docedit::fig_edit::FigEdit::Insert {
+            at: d.app().c.d.doc.view().len(),
+            pick: Box::new(pick),
+            air: 5.0,
+            split: false,
+            lock: false,
+        };
+        (d.h.state_mut().c.d.doc).apply_cat(lensbench_gui_model::catalog::CatEdit::Fig {
+            edits: vec![edit],
+            refocus: false,
+        });
+        d.settle();
+    }
+    // 文書の向きと、系の品の 2 面の曲率
+    let faces = |d: &Drive| {
+        let id = "MENISCUS";
+        let sys = &d.app().c.d.sys;
+        let span = sys
+            .elem_blocks
+            .iter()
+            .find(|b| b.0 == id)
+            .expect("a block")
+            .1[0];
+        let c = |i: usize| 1.0 / sys.ld_rows[span[0] + i].r;
+        (d.block_of(id)["reversed"] == json!(true), c(0), c(1))
+    };
+    let (rev, a, b) = faces(&d);
+    assert!(!rev && a != -b, "{a} {b}");
+    let (plain, turned) = ((false, a, b), (true, -b, -a));
+    d.press_row("MENISCUS");
+    d.key(egui::Key::R);
+    assert_eq!(faces(&d), turned);
+    d.right_click("MENISCUS");
+    d.press("Reverse");
+    assert_eq!(faces(&d), plain);
+    d.press_role("Reverse", egui::accesskit::Role::CheckBox);
+    assert_eq!(faces(&d), turned);
+    assert!(!d.app().c.d.status.error);
+    d.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
+    d.settle();
+    assert_eq!(faces(&d), plain);
+    d.press_row("POLARIZER");
+    let why = "This item can't be reversed: it has a surfaces block (only lenses, plates and air can be reversed)";
+    let note = egui_kittest::kittest::by().predicate(move |n| n.value().is_some_and(|v| v == why));
+    assert!(d.h.query(note).is_some());
+    let was = d.block_of("POLARIZER");
+    d.key(egui::Key::R);
+    assert_eq!(d.block_of("POLARIZER"), was);
+    assert!(d.app().c.d.status.error && d.app().c.d.status.text.ends_with(why));
+}
+
 /// 高さ 600 の窓: 木・検索・一覧の 3 行・「追加」がどれも窓の中にあり、送らずに木で選んだ要素の後ろへ足せる
 #[test]
 fn flow_parts_add_in_a_low_window() {

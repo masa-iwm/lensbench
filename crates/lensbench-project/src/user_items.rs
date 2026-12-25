@@ -23,6 +23,7 @@ impl<'a, 'b> Ctx<'a, 'b> {
                 place,
                 groups,
                 set,
+                reversed,
                 ..
             },
             Some(src),
@@ -104,6 +105,10 @@ impl<'a, 'b> Ctx<'a, 'b> {
         let mut blocks = it.blocks().to_vec();
         crate::state_picks::set_blocks(&mut blocks, set)
             .map_err(|e| e.map_message(|e| format!("import {label}: set: {e}")))?;
+        if *reversed {
+            blocks = crate::reversed_blocks(&blocks)
+                .map_err(|e| format!("import {label}: the item can't be reversed: {e}"))?;
+        }
         Ok((
             Block::Group {
                 id: id.clone(),
@@ -117,7 +122,8 @@ impl<'a, 'b> Ctx<'a, 'b> {
             },
             dir,
             key,
-            it.frame().map(|f| (f.spec.clone(), f.reversed)),
+            it.frame()
+                .map(|f| (f.spec.clone(), f.reversed != *reversed)),
         ))
     }
 }
