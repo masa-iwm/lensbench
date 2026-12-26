@@ -3404,6 +3404,26 @@ Sections through	断面の位置
 Catalog lenses and cameras: set the path to this port, then add them from Parts	カタログのレンズ・カメラは、経路をこのポートへ替えてから、部品のパネルで追加します
 The system could not be updated, so the values were not set	システムを更新できなかったので、値を入れませんでした
 State {} reverses this lens, so its stop, overrides or solves would move to another surface there. Remove them or the reversal in the state first	状態 {} がこのレンズを反転しているので、レンズの絞り・面の上書き・ソルブがその状態では別の面に移ってしまいます。先にそれらか、状態の反転を外してください
+Can't be moved here	ここへは動かせません
+The position of {} is locked	{} の位置はロック中
+{} joins another arm, so it stays at the end of its list	{} は別の腕への合流なので、並びの最後から動かせません
+{} has elements beyond its ports, so it can't be moved	{} はポートの先に要素があるので動かせません
+Nothing can follow {}, where the light joins another arm	{} で光が別の腕へ合流するので、その後ろには置けません
+The light leaves {} through its ports: drop on a port or on an element beyond it	光は {} のポートから出ます。ポートの行か、その先の要素に落としてください
+{} can't be moved into itself	{} を自分の中へは動かせません
+Surfaces of group {} are named by number elsewhere, so its elements can't be moved in, out or around	群 {} の面を番号で指す所があるので、中の要素の出し入れや並べ替えはできません
+Nothing can follow {}, which sends the light back	{} で光が戻るので、その後ろには置けません
+{} passes {} again, so it stays after it	{} は {} をもう 1 度通る所なので、その後ろから動かせません
+Select elements next to each other to make a group	群にするには、続いて並ぶ要素を選んでください
+{} can't be removed	{} は削除できません
+Puts the selected elements in a new group (Ctrl+click or Shift+click in the tree selects several)	選んだ要素を新しい群にまとめます（ツリーの Ctrl+クリック・Shift+クリックで複数を選べます）
+Ungroup	群を解除
+Several elements are selected: select one to do this	複数の要素を選んでいます。この操作は 1 つだけ選んで行ってください
+Drag a row	行をドラッグ
+Move the element or group (on a group row: into the group; Esc cancels)	要素・群を動かす（群の行の上なら群の中へ。Esc で取り消し）
+Ctrl+click / Shift+click / Shift+↑ ↓	Ctrl+クリック / Shift+クリック / Shift+↑ ↓
+Select several elements or groups to move, group or remove together	複数の要素・群を選ぶ（まとめて移動・群にする・削除）
+Make a group of the selected elements / ungroup	選んだ要素を群にする / 群を解除
 A name can't be only digits (that is a surface number)	数字だけの名前は使えません（面の番号と紛れます）
 A name can't contain / : or .	名前に / : . は使えません
 Click to select the block, double-click to rename	クリックでブロックを選択、ダブルクリックで名前を変える

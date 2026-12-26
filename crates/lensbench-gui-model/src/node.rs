@@ -8,7 +8,9 @@ use lensbench_docedit::fig_edit::duplicate_edits;
 use lensbench_docedit::gui_view::GuiView;
 use lensbench_docedit::selection::Selection;
 use lensbench_docedit::tree::{reach, Node, Tree, What};
+use lensbench_docedit::tree_move::{group_marked_ops, remove_marked_ops};
 use lensbench_gui_base::i18n::{tr, trf};
+use lensbench_project::doc_ops::DocOp;
 use lensbench_project::Project;
 use std::borrow::Cow;
 
@@ -29,6 +31,10 @@ pub enum NodeAct {
     Swap,
     /// 写しを後ろに足す
     Duplicate,
+    /// 選んだ要素（集めた要素の全部）を 1 つの群にする
+    Group,
+    /// 群を解く
+    Ungroup,
     Remove,
 }
 
@@ -80,6 +86,8 @@ struct ElementCan {
     later: bool,
     swap: bool,
     duplicate: bool,
+    /// 群にできない理由
+    no_group: Option<String>,
     remove: bool,
 }
 
@@ -123,8 +131,48 @@ fn element_acts(can: Option<ElementCan>) -> Vec<NodeItem> {
             .sep(),
         swap_item(on(|c| c.swap)),
         NodeItem::new(NodeAct::Duplicate, tr("Duplicate"), on(|c| c.duplicate)),
+        group_item(
+            on(|c| c.no_group.is_none()),
+            can.as_ref().and_then(|c| c.no_group.clone()),
+        ),
         NodeItem::new(NodeAct::Remove, tr("Remove"), on(|c| c.remove)),
     ]
+}
+
+fn group_item(on: bool, no: Option<String>) -> NodeItem {
+    let tip = tr("Puts the selected elements in a new group (Ctrl+click or Shift+click in the tree selects several)");
+    let item = NodeItem::new(NodeAct::Group, tr("Make group"), on);
+    match no {
+        Some(why) => item.tip(why),
+        None => item.tip(tip),
+    }
+}
+
+/// 木で選び集めた要素・群 `ids` への操作の一覧
+pub fn marked_acts(p: &Project, v: &GuiView, ids: &[String]) -> Vec<NodeItem> {
+    let no = remove_marked_ops(p, v, ids).err();
+    let remove = NodeItem::new(NodeAct::Remove, tr("Remove"), no.is_none());
+    vec![
+        match group_marked_ops(p, ids) {
+            Ok(_) => group_item(true, None),
+            Err(why) => group_item(false, Some(why)),
+        },
+        remove.tip(no.unwrap_or_default()),
+    ]
+}
+
+/// 選び集めた要素・群 `ids` に操作 `a` を当てる操作と、当てた後に選ぶ群。1 つずつにしか効かない操作は誤り
+pub fn marked_ops(
+    p: &Project,
+    v: &GuiView,
+    ids: &[String],
+    a: NodeAct,
+) -> Result<(Vec<DocOp>, Option<String>), String> {
+    match a {
+        NodeAct::Group => group_marked_ops(p, ids).map(|(ops, g)| (ops, Some(g))),
+        NodeAct::Remove => remove_marked_ops(p, v, ids).map(|ops| (ops, None)),
+        _ => Err(tr("Several elements are selected: select one to do this").to_string()),
+    }
 }
 
 /// 木の行 `n` の物への操作の一覧（操作の無い物は空）。`rows` は文書 `p` の今の経路の並び、`state` は今の状態
@@ -139,10 +187,11 @@ pub fn acts(p: &Project, rows: &DocView, state: Option<&str>, n: &Node) -> Vec<N
                 locked: rows.locked(at),
                 reverse: turns && !rows.fixed(at),
                 no_reverse: (!turns).then(|| reverse_refusal(p, state, id)).flatten(),
-                earlier: rows.can_swap(at, -1),
-                later: rows.can_swap(at, 1),
+                earlier: !rows.fixed(at) && rows.can_swap(at, -1),
+                later: !rows.fixed(at) && rows.can_swap(at, 1),
                 swap: rows.lens_like(at),
                 duplicate: duplicate_edits(p, rows, at).is_some(),
+                no_group: group_marked_ops(p, std::slice::from_ref(id)).err(),
                 remove: !rows.fixed(at),
             }))
         }
@@ -150,10 +199,13 @@ pub fn acts(p: &Project, rows: &DocView, state: Option<&str>, n: &Node) -> Vec<N
             let locked = locked_in(p, rows, id)
                 .map(|x| lensbench_gui_base::i18n::trf("{} is locked", &[&x]));
             let why = group_refusal(p, state, id).or(locked);
+            let no = group_marked_ops(p, std::slice::from_ref(id)).err();
             vec![
                 rename_item(true),
                 NodeItem::new(NodeAct::Reverse, tr("Reverse"), why.is_none())
                     .tip(why.unwrap_or_default()),
+                group_item(no.is_none(), no).sep(),
+                NodeItem::new(NodeAct::Ungroup, tr("Ungroup"), true),
             ]
         }
         What::Mech(_) => vec![

@@ -40,6 +40,20 @@ pub fn renumber_name(
     Some(map(i).map(|j| format!("{lead}{id}:{j}{kind}{tail}")))
 }
 
+/// 変数・面の名前 s が id のブロックの面を指すなら、面の番号を to の (ブロックの id, 面の番号) に替えた名前（Some(None) は to が
+/// 決められない）。指さなければ None
+pub(crate) fn move_name(
+    s: &str,
+    id: &str,
+    to: &dyn Fn(usize) -> Option<(String, usize)>,
+) -> Option<Option<String>> {
+    let (lead, body, tail) = parts(s);
+    let rest = body.strip_prefix(id)?.strip_prefix(':')?;
+    let (i, kind) = rest.split_at(rest.find([':', '.']).unwrap_or(rest.len()));
+    let i: usize = i.parse().ok()?;
+    Some(to(i).map(|(b, j)| format!("{lead}{b}:{j}{kind}{tail}")))
+}
+
 /// 名前を値に持つ欄（変数・パラメータの名前、差し替えの所のブロック、メリットファンクションの項の面）。`param` は
 /// カンマ区切りの並び
 const NAME_KEYS: [&str; 6] = ["name", "block", "param", "surf", "to", "from"];

@@ -45,4 +45,5 @@ pub mod sys_parts;
 pub mod sysset;
 pub mod trail;
 pub mod tree;
+pub mod tree_move;
 pub mod undo_part;

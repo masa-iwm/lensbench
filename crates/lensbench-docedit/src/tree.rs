@@ -394,6 +394,11 @@ pub struct TreeView {
     at: Option<usize>,
     /// 前に見た選択（変わったら今の行を合わせる）
     seen: Option<Selection>,
+    /// 選び集めた要素・群の行（鍵。まとめて動かす・群にする・外す）と、範囲を選び始めた行
+    marks: BTreeSet<String>,
+    from: Option<String>,
+    /// 引いている行
+    pub lift: Option<crate::tree_move::Lift>,
 }
 
 impl TreeView {
@@ -418,6 +423,72 @@ impl TreeView {
     pub fn set_cursor(&mut self, k: usize) {
         self.cur = self.tree.nodes.get(k).map(Node::key);
         self.find_cursor();
+    }
+
+    /// 行 k を集めに入れる・外す（Ctrl+クリック）。集めが空なら、今の行から始める。集められない行なら何もしない。選ぶ行を返す
+    pub fn mark(&mut self, k: usize) -> Option<usize> {
+        let tree = self.tree.clone();
+        let key = |k: usize| {
+            let n = tree.nodes.get(k)?;
+            crate::tree_move::handle(n).map(|_| n.key())
+        };
+        let new = key(k)?;
+        if self.marks.is_empty() {
+            self.marks.extend(self.at.and_then(key));
+        }
+        self.set_cursor(k);
+        self.from = Some(new.clone());
+        if self.marks.contains(&new) && self.marks.len() > 1 {
+            self.marks.remove(&new);
+            // 選んだ物も集めの中に残す
+            return (0..tree.nodes.len())
+                .find(|&i| key(i).is_some_and(|x| self.marks.contains(&x)));
+        }
+        self.marks.insert(new);
+        Some(k)
+    }
+
+    /// 選び始めた行から行 k までの見える要素・群を集める（Shift+クリック・Shift+↑↓）。選ぶ行を返す
+    pub fn mark_to(&mut self, k: usize) -> Option<usize> {
+        let tree = self.tree.clone();
+        let row = |key: &str| self.rows.iter().position(|&r| tree.nodes[r].key() == key);
+        let from = (self.from.as_deref().and_then(row))
+            .or_else(|| self.rows.iter().position(|&r| Some(r) == self.at))?;
+        let to = self.rows.iter().position(|&r| r == k)?;
+        let span = &self.rows[from.min(to)..=from.max(to)];
+        let rows: Vec<usize> = (span.iter().copied())
+            .filter(|&r| crate::tree_move::handle(&tree.nodes[r]).is_some())
+            .collect();
+        self.from = Some(tree.nodes[self.rows[from]].key());
+        self.marks = rows.iter().map(|&r| tree.nodes[r].key()).collect();
+        self.set_cursor(k);
+        match rows.contains(&k) {
+            true => Some(k),
+            false => rows.first().copied(),
+        }
+    }
+
+    /// 集めるのをやめる（1 行だけを選ぶ）
+    pub fn unmark(&mut self) {
+        self.marks.clear();
+        self.from = None;
+    }
+
+    /// 行 k が選び集めた行か
+    pub fn is_marked(&self, k: usize) -> bool {
+        !self.marks.is_empty()
+            && (self.tree.nodes.get(k)).is_some_and(|n| self.marks.contains(&n.key()))
+    }
+
+    /// 選び集めた要素・群の id（木の順。2 つ以上のときだけ）
+    pub fn marked(&self) -> Vec<String> {
+        if self.marks.len() < 2 {
+            return Vec::new();
+        }
+        (self.tree.nodes.iter())
+            .filter(|n| self.marks.contains(&n.key()))
+            .filter_map(|n| crate::tree_move::handle(n).map(str::to_string))
+            .collect()
     }
 
     /// 今の行の物が文書から消えたら、近くの行に移す（次の ↓ が頭へ飛ばない）: 同じ親の次の行、無ければ前の行。
@@ -461,6 +532,10 @@ impl TreeView {
             let was = (self.at, std::mem::take(&mut self.rows));
             self.lay();
             self.keep_place(&old, was);
+            if !self.marks.is_empty() {
+                let now: BTreeSet<String> = self.tree.nodes.iter().map(Node::key).collect();
+                self.marks.retain(|k| now.contains(k));
+            }
         }
         if self.seen.as_ref() == Some(sel) {
             return false;
@@ -475,6 +550,10 @@ impl TreeView {
             None if sel.is_empty() => None,
             None => tree.picked(sel),
         };
+        // 集めた物の外を選び直したら、集めるのをやめる
+        if !at.is_some_and(|k| self.is_marked(k)) {
+            self.unmark();
+        }
         let Some(k) = at else {
             return false;
         };

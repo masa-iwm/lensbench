@@ -1077,3 +1077,164 @@ fn flow_structure_rename() {
     assert_eq!(d.elem(), Some("eye"));
     assert!(d.row_shown("eye") && !d.row_shown("L1"));
 }
+
+fn button(d: &mut Drive, p: egui::Pos2, pressed: bool, modifiers: egui::Modifiers) {
+    d.h.event(egui::Event::PointerButton {
+        pos: p,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers,
+    });
+}
+
+impl Drive {
+    /// 木の行 name をつかんで、行 to の上から frac の所まで引く（まだ離さない）
+    fn carry(&mut self, name: &str, to: &str, frac: f32) -> egui::Pos2 {
+        let from = self.tree_row(name).center();
+        let r = self.tree_row(to);
+        let to = egui::pos2(r.center().x, r.top() + r.height() * frac);
+        self.h.hover_at(from);
+        self.h.run_steps(1);
+        button(self, from, true, Default::default());
+        self.h.run_steps(1);
+        for k in 1..=8 {
+            self.h.hover_at(from + (to - from) * (k as f32 / 8.0));
+            self.h.run_steps(1);
+        }
+        self.h.run_steps(1);
+        to
+    }
+
+    fn drop_row(&mut self, name: &str, to: &str, frac: f32) {
+        let p = self.carry(name, to, frac);
+        button(self, p, false, Default::default());
+        self.settle();
+        self.h.run_steps(8);
+    }
+
+    /// 修飾キーを押しながら行を押す
+    fn press_row_with(&mut self, name: &str, m: egui::Modifiers) {
+        let p = self.tree_row(name).center();
+        self.h.hover_at(p);
+        self.h.event(egui::Event::ModifiersChanged(m));
+        self.h.run_steps(1);
+        for on in [true, false] {
+            button(self, p, on, m);
+        }
+        self.h.run_steps(1);
+        self.h
+            .event(egui::Event::ModifiersChanged(Default::default()));
+        self.settle();
+        self.h.run_steps(8);
+    }
+
+    fn undo(&mut self) {
+        self.h
+            .key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
+        self.settle();
+    }
+
+    fn path_of(&self, id: &str) -> Vec<String> {
+        let blocks = &self.app().c.d.doc.truth_ref().blocks;
+        lensbench_docedit::elem_doc::group_path(blocks, id).unwrap()
+    }
+}
+
+/// 行を引いて並べ替える・群に入れる・出す。離すまで文書は変わらず、Esc でやめ、Ctrl+Z 1 回で戻る。落とせない所は理由を出す
+#[test]
+fn flow_structure_drag_rows() {
+    let mut d = Drive::quiet("drag rows", open(P5));
+    let ids = d.ids();
+    let start = d.app().c.d.doc.truth_ref().clone();
+    let [a, b, c] = [0, 1, 3].map(|k| ids[k].clone());
+    // Esc でやめる（選びは残る）
+    d.press_row(&a);
+    let p = d.carry(&a, &c, 0.8);
+    assert!(d
+        .app()
+        .c
+        .d
+        .p
+        .tree
+        .lift
+        .as_ref()
+        .is_some_and(|l| l.shown().is_some()));
+    assert!(*d.app().c.d.doc.truth_ref() == start);
+    d.h.key_press(egui::Key::Escape);
+    d.h.run_steps(2);
+    assert!(d.app().c.d.p.tree.lift.is_none());
+    button(&mut d, p, false, Default::default());
+    d.settle();
+    d.h.run_steps(8);
+    assert!(*d.app().c.d.doc.truth_ref() == start);
+    assert_eq!(d.elem(), Some(a.as_str()));
+    // 並べ替え: 1 段で戻る
+    d.drop_row(&a, &c, 0.8);
+    assert_eq!(
+        d.ids(),
+        [&ids[1], &ids[2], &ids[3], &ids[0]].map(String::clone)
+    );
+    assert_eq!(d.app().c.undo_list(true).len(), 1);
+    assert_eq!(d.elem(), Some(a.as_str()));
+    d.undo();
+    assert!(*d.app().c.d.doc.truth_ref() == start);
+    // Ctrl+クリックで 2 つ選び、Ctrl+G で群に。群の行には、その群を選んだ欄が出る
+    d.press_row(&a);
+    d.press_row_with(&b, egui::Modifiers::COMMAND);
+    assert_eq!(d.app().c.d.p.tree.marked(), [a.clone(), b.clone()]);
+    let command = egui::Modifiers::COMMAND;
+    d.h.key_press_modifiers(command, egui::Key::G);
+    d.settle();
+    assert_eq!(d.app().c.d.p.sel.group(), Some("G1"));
+    assert_eq!(
+        (d.path_of(&a), d.path_of(&b)),
+        (vec!["G1".into()], vec!["G1".into()])
+    );
+    // 群の行の真ん中に落とすと中へ、群の上の端に落とすと外へ
+    d.drop_row(&c, "G1", 0.5);
+    assert_eq!(d.path_of(&c), ["G1"]);
+    d.drop_row(&c, "G1", 0.1);
+    assert!(d.path_of(&c).is_empty());
+    assert_eq!(d.ids()[0], c);
+    // 群を自分の中へは落とせず、理由が出る
+    d.drop_row("G1", &b, 0.8);
+    assert_eq!(d.app().c.d.status.text, "G1 can't be moved into itself");
+    assert_eq!(d.ids()[0], c);
+    // 解く
+    d.press_row("G1");
+    d.h.key_press_modifiers(command | egui::Modifiers::SHIFT, egui::Key::G);
+    d.settle();
+    assert!(!d.row_shown("G1") && d.path_of(&a).is_empty());
+}
+
+/// Shift+クリック・Shift+↓ で続く行を選び、まとめて動かす・外す。ふつうに押すと 1 つに戻る
+#[test]
+fn flow_structure_several_rows() {
+    let mut d = Drive::quiet("several rows", open(P5));
+    let ids = d.ids();
+    let start = d.app().c.d.doc.truth_ref().clone();
+    d.press_row(&ids[0]);
+    d.press_row_with(&ids[1], egui::Modifiers::SHIFT);
+    assert_eq!(d.app().c.d.p.tree.marked(), ids[..2]);
+    d.drop_row(&ids[1], &ids[3], 0.8);
+    assert_eq!(d.ids(), [2, 3, 0, 1].map(|k| ids[k].clone()));
+    d.undo();
+    assert!(*d.app().c.d.doc.truth_ref() == start);
+    d.press_row(&ids[0]);
+    assert!(d.app().c.d.p.tree.marked().is_empty());
+    d.h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::ArrowDown);
+    d.settle();
+    assert_eq!(d.app().c.d.p.tree.marked(), ids[..2]);
+    // 1 つずつの操作は断る
+    d.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::D);
+    d.settle();
+    assert!(
+        d.app().c.d.status.text.contains("select one"),
+        "{}",
+        d.app().c.d.status.text
+    );
+    d.key(egui::Key::Delete);
+    assert_eq!(d.ids(), ids[2..]);
+    d.undo();
+    assert!(*d.app().c.d.doc.truth_ref() == start);
+}

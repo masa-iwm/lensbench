@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;
 
 use lensbench_project::doc_ops::DocOp;
+use lensbench_project::group_faces::MovedFaces;
 use lensbench_project::row_refs::{row_count, RowList};
 use lensbench_project::{reversed_names, Block, Project, ReversedNames};
 
@@ -38,6 +39,8 @@ enum Event {
     Turn(Box<ReversedNames>),
     /// 要素・群・空気が無くなった
     Gone(String),
+    /// 群の中の並びが変わったか群を解いて、群の面の番号が別の面を指すようになった
+    Moved(Box<MovedFaces>),
     /// 視野・波長・状態の行が動いた
     Rows(Box<RowEvent>),
 }
@@ -341,6 +344,13 @@ fn events(ops: &[DocOp], prev: &Project, truth: &Project) -> Vec<Event> {
             _ => {}
         }
     }
+    // 反転は群の面の番号も付け替えるので、並びの変わりとは見ない
+    let turned = ops.iter().any(|o| matches!(o, DocOp::ReverseGroup { .. }));
+    let moved = MovedFaces::between(prev, truth);
+    if !turned && !moved.is_empty() {
+        out.push(Event::Moved(Box::new(moved)));
+    }
+    // 解いた群の面は、群が無くなったと見る前に中の要素の面にする
     out.extend(old.difference(&new).cloned().map(Event::Gone));
     out
 }
@@ -427,6 +437,14 @@ impl Event {
                 let rest = after(at, s, &format!("{id}{}", marks(n)))?;
                 Some(format!("{id}{}{rest}", marks(n + 1)))
             }
+            // 群の番号で指していた面を持つ要素の名前に。文書から決められなければ印を付ける
+            Event::Moved(m) => m.groups().find_map(|g| {
+                let (i, gone, rest) = face(at, s, g, false)?;
+                Some(match m.to(g, i).filter(|_| gone == 0) {
+                    Some((id, j)) => format!("{id}:{j}{rest}"),
+                    None => format!("{g}:{i}{}{rest}", marks(gone + 1)),
+                })
+            }),
             // 名前だけでは直らない（[`Refs::flip`]）
             Event::Turn(_) | Event::Rows(_) => None,
             Event::Shift {
@@ -464,6 +482,11 @@ impl Event {
                 let rest = after(at, s, &format!("{id}{}", marks(n)))?;
                 Some(format!("{id}{}{rest}", marks(n.checked_sub(1)?)))
             }
+            // 要素の名前にした物は、戻した文書でも同じ面を指す
+            Event::Moved(m) => m.groups().find_map(|g| {
+                let (i, gone, rest) = face(at, s, g, false)?;
+                Some(format!("{g}:{i}{}{rest}", marks(gone.checked_sub(1)?)))
+            }),
             Event::Turn(_) | Event::Rows(_) => None,
             Event::Shift {
                 block,

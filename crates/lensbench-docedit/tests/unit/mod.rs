@@ -38,5 +38,6 @@ mod sys_doc;
 mod sysset_diff;
 mod trail;
 mod tree;
+mod tree_move;
 mod zmx_doc;
 mod zmx_states;

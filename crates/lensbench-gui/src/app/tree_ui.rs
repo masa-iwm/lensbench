@@ -7,9 +7,11 @@ pub(super) mod rename;
 use super::*;
 use crate::combo::FigAct;
 use egui::emath::GuiRounding as _;
+use lensbench_docedit::doc_edit::ungroup_ops;
 use lensbench_docedit::fig_edit::{duplicate_edits, FigEdit};
 use lensbench_docedit::selection::{Pick, Place};
 use lensbench_docedit::tree::{is_end_detector, reach, Act, Node, Tree, What};
+use lensbench_docedit::tree_move::{self, handle, Lift};
 use lensbench_gui_kit::fonts::middle;
 use lensbench_gui_kit::widgets::mark::{triangle, Dir};
 use lensbench_gui_model::node::{self, NodeAct, NodeItem};
@@ -31,6 +33,12 @@ pub(super) enum Do {
     Open(usize),
     /// 開閉
     Toggle(usize),
+    /// 選び集めに出し入れする（Ctrl+クリック）
+    Mark(usize),
+    /// 選び始めた行からここまでを集める（Shift+クリック・Shift+↑↓）
+    MarkTo(usize),
+    /// 引き始める
+    Lift(usize),
     /// 物への操作
     Node(NodeAct, usize),
 }
@@ -54,6 +62,11 @@ impl Core {
             .accessible_name(tr("System tree"));
         let mut todo = Vec::new();
         let mut show = moved;
+        // 行を引いている間（Esc でやめたら、印を消すだけで選びは残す）
+        let lifted = self.d.p.tree.lift.is_some();
+        if egui::DragAndDrop::payload::<TreeRow>(ui.ctx()).is_none() {
+            self.d.p.tree.lift = None;
+        }
         if focus.has_focus() {
             ui.memory_mut(|m| {
                 m.set_focus_lock_filter(
@@ -67,9 +80,10 @@ impl Core {
                 )
             });
             // 欄を出している間のキーは欄のもの（Esc で選択まで外さない）
-            if ui
-                .data(|d| d.get_temp::<egui::Pos2>(id.with("menu")))
-                .is_none()
+            if !lifted
+                && ui
+                    .data(|d| d.get_temp::<egui::Pos2>(id.with("menu")))
+                    .is_none()
             {
                 show |= self.tree_keys(ui, &tree, &mut todo);
             }
@@ -106,6 +120,23 @@ impl Core {
                         ui.scroll_to_rect(row(i), None);
                     }
                 }
+                let lift = self.d.p.tree.lift.is_some();
+                let pointer = ui.input(|i| i.pointer.latest_pos());
+                if let Some(q) = pointer.filter(|_| lift) {
+                    // 端まで引いたら送る
+                    let r = ui.clip_rect();
+                    let by = (r.top() + ROW - q.y).max(0.0) - (q.y - r.bottom() + ROW).max(0.0);
+                    if by != 0.0 && r.x_range().contains(q.x) {
+                        ui.scroll_with_delta(egui::vec2(0.0, by.clamp(-ROW, ROW) * 0.4));
+                        ui.ctx().request_repaint();
+                    }
+                    let at = r.contains(q).then(|| {
+                        let y = (q.y - top.y) / ROW;
+                        let k = self.d.p.tree.rows().get(y.max(0.0) as usize);
+                        k.map(|&k| (k, y.fract()))
+                    });
+                    self.lift_over(at);
+                }
                 // 見える行だけ描く（要素の多い系でも 1 フレームが重くならない）
                 let first = (view.min.y / ROW).floor().max(0.0) as usize;
                 let last = ((view.max.y / ROW).ceil().max(0.0) as usize).min(n);
@@ -135,6 +166,11 @@ impl Core {
                             drop_mark(ui, row(i), line);
                         }
                     }
+                    let shown = self.d.p.tree.lift.as_ref().and_then(|l| l.shown());
+                    if let Some(s) = shown.filter(|s| s.row == Some(k)) {
+                        let deep = tree.nodes[k].depth + usize::from(s.deep);
+                        lift_mark(ui, row(i), INDENT * deep as f32, &s);
+                    }
                     if focus.has_focus() && cur == Some(k) {
                         ui.painter().rect_stroke(
                             row(i).shrink(1.0),
@@ -145,6 +181,11 @@ impl Core {
                     }
                 }
             });
+        // 行の下の空いた所は並びの最後
+        let shown = self.d.p.tree.lift.as_ref().and_then(|l| l.shown());
+        if let Some(s) = shown.filter(|s| s.row.is_none()) {
+            lift_mark(ui, rect, 0.0, &s);
+        }
         // 足すボタンは右上に浮かせる（送っても残る）
         let at = egui::Rect::from_min_size(
             egui::pos2(rect.right() - ADD, rect.top()),
@@ -173,6 +214,10 @@ impl Core {
         for a in todo {
             self.tree_do(&tree, a);
         }
+        if lifted && ui.input(|i| i.pointer.any_released()) {
+            egui::DragAndDrop::clear_payload(ui.ctx());
+            self.drop_lift();
+        }
         if let Some(part) = part {
             // 行の下の空いた所は並びの最後
             if !on_row && ui.rect_contains_pointer(rect) {
@@ -196,10 +241,15 @@ impl Core {
         todo: &mut Vec<Do>,
     ) -> egui::Response {
         let v = ui.visuals();
-        let (weak, selected) = (theme::weak_text(v), n.selected(&self.d.p.sel));
+        let marked = self.d.p.tree.is_marked(k);
+        let (weak, selected) = (theme::weak_text(v), marked || n.selected(&self.d.p.sel));
         let id = ui.scope_id().with(("structure-row", k));
         // 行はキーのフォーカスを取らない（木が 1 つのフォーカスを持ち、矢印で行を動く）
-        let resp = ui.interact(rect, id, egui::Sense::CLICK);
+        let sense = match handle(n) {
+            Some(_) => egui::Sense::CLICK | egui::Sense::DRAG,
+            None => egui::Sense::CLICK,
+        };
+        let resp = ui.interact(rect, id, sense);
         let bg = if selected {
             v.selection.bg_fill
         } else if resp.hovered() {
@@ -278,9 +328,21 @@ impl Core {
         resp.widget_info(|| {
             egui::WidgetInfo::selected(egui::Role::TreeItem, true, selected, &name)
         });
-        if resp.double_clicked() {
+        let (keys, touch) = ui.input(|i| (i.modifiers, i.any_touches()));
+        if resp.dragged() && touch {
+            // 指では送る（引いて動かすのはマウスとペンだけ）
+            ui.scroll_with_delta(egui::vec2(0.0, resp.drag_delta().y));
+        } else if resp.drag_started_by(egui::PointerButton::Primary) {
+            egui::DragAndDrop::set_payload(ui.ctx(), TreeRow);
+            todo.push(Do::Lift(k));
+        }
+        if resp.clicked() && keys.command {
+            todo.push(Do::Mark(k));
+        } else if resp.clicked() && keys.shift {
+            todo.push(Do::MarkTo(k));
+        } else if resp.double_clicked() {
             todo.push(Do::Open(k));
-        } else if resp.clicked() || (resp.secondary_clicked() && n.act().is_some()) {
+        } else if resp.clicked() || (resp.secondary_clicked() && n.act().is_some() && !marked) {
             todo.push(Do::Pick(k));
         }
         if node::has_menu(n) {
@@ -342,9 +404,69 @@ impl Core {
         self.tree_do(&tree, if on_path { Do::Pick(k) } else { Do::Open(k) });
     }
 
-    /// 物への操作の一覧（木の右クリック・プロパティの「…」・「編集」のメニュー）
+    /// 引いている行の、ポインタの下の所を決める（at は木の番号と行の中の高さ。Some(None) は行の下、None は木の外）
+    fn lift_over(&mut self, at: Option<Option<(usize, f32)>>) {
+        let Some(mut l) = self.d.p.tree.lift.take() else {
+            return;
+        };
+        match at {
+            Some(row) => {
+                let d = &self.d.doc;
+                l.over((d.truth_ref(), d.gui_view()), &self.d.p.tree, row);
+            }
+            None => l.leave(),
+        }
+        self.d.p.tree.lift = Some(l);
+    }
+
+    /// 引いてきた行を離した
+    fn drop_lift(&mut self) {
+        let Some(l) = self.d.p.tree.lift.take() else {
+            return;
+        };
+        let ops = l.drop(self.d.doc.truth_ref(), self.d.doc.gui_view());
+        self.put_ops(ops);
+    }
+
+    /// 木の操作を文書に当てる（できなければ理由を出して false）
+    fn put_ops(&mut self, ops: Result<Vec<lensbench_project::doc_ops::DocOp>, String>) -> bool {
+        let done = ops.and_then(|ops| match ops.is_empty() {
+            true => Ok(false),
+            false => self.apply_doc_ops(&ops).map(|()| true),
+        });
+        match done {
+            Err(e) => self.fail(e),
+            Ok(true) if !self.s.auto_build => {
+                let p = self.d.doc.project();
+                self.build_combo(p);
+            }
+            Ok(_) => {}
+        }
+        !self.d.status.error
+    }
+
+    /// 選び集めた要素に操作 a を当てる
+    fn act_marked(&mut self, ids: &[String], a: NodeAct) {
+        let (p, v) = (self.d.doc.truth_ref(), self.d.doc.gui_view());
+        match node::marked_ops(p, v, ids, a) {
+            Ok((ops, group)) => {
+                if self.put_ops(Ok(ops)) {
+                    if let Some(g) = group {
+                        self.choose(Pick::Group(g));
+                    }
+                }
+            }
+            Err(e) => self.fail(e),
+        }
+    }
+
+    /// 物への操作の一覧（木の右クリック・プロパティの「…」・「編集」のメニュー）。選び集めた物なら、まとめての操作
     pub(super) fn node_acts(&self, n: &Node) -> Vec<NodeItem> {
         let d = &self.d.doc;
+        let ids = self.d.p.tree.marked();
+        if handle(n).is_some_and(|id| ids.iter().any(|x| x == id)) {
+            return node::marked_acts(d.truth_ref(), d.gui_view(), &ids);
+        }
         node::acts(d.truth_ref(), &d.view(), d.gui_view().state.as_deref(), n)
     }
 
@@ -401,6 +523,24 @@ impl Core {
                     todo.extend(cur.map(|k| Do::Node(NodeAct::Duplicate, k)));
                     None
                 }
+                egui::Key::G if m.command => {
+                    let a = match m.shift {
+                        true => NodeAct::Ungroup,
+                        false => NodeAct::Group,
+                    };
+                    todo.extend(cur.map(|k| Do::Node(a, k)));
+                    None
+                }
+                egui::Key::ArrowUp | egui::Key::ArrowDown if m.shift_only() => {
+                    let by = if key == egui::Key::ArrowUp { -1 } else { 1 };
+                    if let Some(from) = cur {
+                        let to = t.step(by);
+                        t.set_cursor(from);
+                        todo.extend(to.map(Do::MarkTo));
+                    }
+                    moved = true;
+                    None
+                }
                 egui::Key::ArrowUp if m.alt => {
                     todo.extend(cur.map(|k| Do::Node(NodeAct::Move(-1), k)));
                     None
@@ -453,8 +593,39 @@ impl Core {
 
     /// 行への操作を当てる
     pub(super) fn tree_do(&mut self, tree: &Tree, a: Do) {
-        let (Do::Pick(k) | Do::Open(k) | Do::Toggle(k) | Do::Node(_, k)) = a;
+        let (Do::Pick(k)
+        | Do::Open(k)
+        | Do::Toggle(k)
+        | Do::Mark(k)
+        | Do::MarkTo(k)
+        | Do::Lift(k)
+        | Do::Node(_, k)) = a;
         let n = &tree.nodes[k];
+        match a {
+            Do::Mark(_) | Do::MarkTo(_) => {
+                let t = &mut self.d.p.tree;
+                let to = match a {
+                    Do::Mark(_) => t.mark(k),
+                    _ => t.mark_to(k),
+                };
+                if let Some(to) = to {
+                    self.tree_pick(&tree.nodes[to]);
+                }
+                return;
+            }
+            Do::Lift(_) => {
+                self.d.p.tree.lift = Lift::start(&self.d.p.tree, k);
+                return;
+            }
+            Do::Node(act, _) => {
+                let ids = self.d.p.tree.marked();
+                if handle(n).is_some_and(|id| ids.iter().any(|x| x == id)) {
+                    return self.act_marked(&ids, act);
+                }
+            }
+            Do::Pick(_) => self.d.p.tree.unmark(),
+            Do::Open(_) | Do::Toggle(_) => {}
+        }
         self.d.p.tree.set_cursor(k);
         // 今の経路の上の番号（要素のほか・経路の外は None）
         let rows = self.d.doc.view();
@@ -495,11 +666,24 @@ impl Core {
                 }
             }
             (Do::Node(NodeAct::Duplicate, _), Some(at)) => self.duplicate_elem(at, &n.name),
-            (Do::Node(NodeAct::Move(dir), _), Some(at)) if rows.can_swap(at, dir) => {
+            (Do::Node(NodeAct::Move(dir), _), Some(at))
+                if rows.can_swap(at, dir) && !rows.fixed(at) =>
+            {
                 self.apply_fig(FigAct::Edit(FigEdit::Swap { k: at, dir }));
             }
             (Do::Node(NodeAct::Duplicate, _), None) => self.copy_light(&n.what),
             (Do::Node(NodeAct::Move(dir), _), None) => self.move_light(&n.what, dir),
+            (Do::Node(NodeAct::Group, _), _) => {
+                if let Some(id) = handle(n) {
+                    self.act_marked(&[id.to_string()], NodeAct::Group);
+                }
+            }
+            (Do::Node(NodeAct::Ungroup, _), _) => {
+                if let What::Group(id) = &n.what {
+                    let ops = ungroup_ops(self.d.doc.truth_ref(), id);
+                    self.put_ops(Ok(ops.unwrap_or_default()));
+                }
+            }
             // 外すのは中身だけのロックでもできる（図の Delete と同じ）
             (Do::Node(NodeAct::Remove, _), Some(at)) => self.remove_elem(at),
             (Do::Node(NodeAct::Remove, _), None) => match &n.what {
@@ -623,6 +807,29 @@ impl Core {
             None => self.info(node::no_reach(id)),
         }
     }
+}
+
+/// 木の行を引いている印（[`egui::DragAndDrop`] に載せる。引いている物は [`TreeView::lift`]。Esc で消える）
+///
+/// [`TreeView::lift`]: lensbench_docedit::tree::TreeView::lift
+pub(super) struct TreeRow;
+
+/// 引いてきた行を落とす所の印: 入る段から始まる線か、行の枠。落とせない所は赤く
+fn lift_mark(ui: &Ui, r: egui::Rect, indent: f32, s: &tree_move::Shown) {
+    let color = match s.no {
+        Some(_) => ui.visuals().error_fg_color,
+        None => ui.visuals().selection.stroke.color,
+    };
+    let line = egui::Stroke::new(2.5_f32, color);
+    let x = egui::Rangef::new(r.left() + indent, r.right());
+    match s.mark {
+        tree_move::Mark::Above => ui.painter().hline(x, r.top() + 1.0, line),
+        tree_move::Mark::Below => ui.painter().hline(x, r.bottom() - 1.0, line),
+        tree_move::Mark::Frame => {
+            let kind = egui::StrokeKind::Inside;
+            ui.painter().rect_stroke(r.shrink(1.0), 3.0, line, kind)
+        }
+    };
 }
 
 /// カタログの行を落とす所の印: 行の下の線か、行の枠

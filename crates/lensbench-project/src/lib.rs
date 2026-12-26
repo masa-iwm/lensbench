@@ -41,6 +41,7 @@ pub mod finish;
 pub mod finish_json;
 pub mod fit_mark;
 mod fold_mech;
+pub mod group_faces;
 mod groups;
 mod held;
 mod ids;

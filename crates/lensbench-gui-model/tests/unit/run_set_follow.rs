@@ -312,6 +312,65 @@ fn faces_of_a_reversed_group_are_followed() {
     assert_eq!(w.names(), names);
 }
 
+/// 群の中の並びが変わると、群の面の番号は、同じ面を持つ要素の名前になる。面の数の分からない品の後ろの面には印を付ける
+#[test]
+fn faces_of_a_reordered_group_are_followed() {
+    let list = [("A", 3), ("B", 2), ("C", 2)];
+    let of = |ids: [usize; 3], last: &str| {
+        let p = doc(&ids.map(|i| list[i]));
+        let group = DocOp::Group {
+            first: list[ids[0]].0.into(),
+            last: last.into(),
+            group: "G".into(),
+        };
+        Arc::new(apply(&p, &[group]).unwrap())
+    };
+    let p = of([0, 1, 2], "B");
+    let names = ["G:1.c", "G:4.c", "A:0.c", "G.shift", "C:0.c", "G:9.c"];
+    let mut w = Walk::new(p.clone(), &names);
+    let moved = ["A:1.c", "B:1.c", "A:0.c", "G.shift", "C:0.c", "G:9?.c"];
+    assert_eq!(w.to(&[], false, of([1, 0, 2], "A")), ["G:9?.c"]);
+    assert_eq!(w.names(), moved);
+    // 戻しても同じ面（要素の名前のまま）
+    w.to(&[], true, p.clone());
+    let back = ["A:1.c", "B:1.c", "A:0.c", "G.shift", "C:0.c", "G:9.c"];
+    assert_eq!(w.names(), back);
+    // 群の外だけが変わったなら、番号のまま
+    let mut w = Walk::new(p.clone(), &names);
+    assert!(w.to(&[], false, doc_after(&p)).is_empty());
+    assert_eq!(w.names(), names);
+}
+
+/// 群を解いても、実行の設定の群の面は中の要素の同じ面を指す。戻しても同じ面で、群そのものの値は印が外れる
+#[test]
+fn faces_of_a_dissolved_group_are_followed() {
+    let group = DocOp::Group {
+        first: "A".into(),
+        last: "B".into(),
+        group: "G".into(),
+    };
+    let p = Arc::new(apply(&doc(&[("A", 3), ("B", 2)]), &[group]).unwrap());
+    let mut w = Walk::new(p.clone(), &["G:1.c", "G:4.c", "G.shift", "A:0.c"]);
+    let un = DocOp::Ungroup { group: "G".into() };
+    let q = Arc::new(apply(&p, &[un]).unwrap());
+    assert_eq!(w.to(&[], false, q), ["G?.shift"]);
+    assert_eq!(w.names(), ["A:1.c", "B:1.c", "G?.shift", "A:0.c"]);
+    w.to(&[], true, p);
+    assert_eq!(w.names(), ["A:1.c", "B:1.c", "G.shift", "A:0.c"]);
+}
+
+/// 最後の要素を頭へ動かした文書
+fn doc_after(p: &Project) -> Arc<Project> {
+    let to = DocOp::MoveBlock {
+        block: "C".into(),
+        after: None,
+        before: Some("G".into()),
+        into: None,
+        air: true,
+    };
+    Arc::new(apply(p, &[to]).unwrap())
+}
+
 /// 群を反転すると、実行の表の範囲・目標・公差も符号と間隔が合う。直せない行は印が付いて回せない。元に戻すと書いたとおりに戻る
 #[test]
 fn run_settings_follow_a_reversed_group() {

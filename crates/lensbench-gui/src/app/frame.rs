@@ -140,19 +140,27 @@ impl App {
             dragging,
         } = self.show_areas(ui);
         self.drag_out(ctx, dragging);
-        // カタログの行を引きずっている間は、ポインタの横に名前を出す
-        if let (Some(p), Some(q)) = (
-            egui::DragAndDrop::payload::<combo::DropPart>(ctx),
-            ctx.pointer_latest_pos(),
-        ) {
-            ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
+        // カタログ・ツリーの行を引きずっている間は、ポインタの横に名前（落とせない所では理由も）を出す
+        let part = egui::DragAndDrop::payload::<combo::DropPart>(ctx);
+        let lift = self.c.d.p.tree.lift.as_ref();
+        let label = part.map(|p| (format!("{} {}", p.0.vendor, p.0.part), None));
+        let label = label.or_else(|| lift.map(|l| (l.label(), l.shown().and_then(|s| s.no))));
+        if let (Some((name, no)), Some(q)) = (label, ctx.pointer_latest_pos()) {
+            ctx.set_cursor_icon(match no {
+                Some(_) => egui::CursorIcon::NoDrop,
+                None => egui::CursorIcon::Grabbing,
+            });
             egui::Area::new(egui::Id::unique("lensbench-drop-pick"))
                 .order(egui::Order::Tooltip)
                 .fixed_pos(q + egui::vec2(14.0, 10.0))
                 .interactable(false)
                 .show(ctx, |ui| {
                     egui::Frame::popup(ui.style()).show(ui, |ui| {
-                        ui.label(format!("{} {}", p.0.vendor, p.0.part));
+                        ui.set_max_width(280.0);
+                        ui.label(name);
+                        if let Some(why) = no {
+                            ui.colored_label(ui.visuals().error_fg_color, why);
+                        }
                     });
                 });
         }

@@ -474,7 +474,7 @@ pub(crate) fn unwrap_mechs(v: &mut Value, id: &str, inner: &[Value]) {
 
 /// 並び bs の k 番目の面（座標ブレークを除いて 0 から）の (ブロックの id, そのブロックの面の番号)。k 番より前のブロックの面の数が
 /// 文書に書いていなければ None
-fn inner_face(bs: &[Value], mut k: usize) -> Option<(String, usize)> {
+pub(crate) fn inner_face(bs: &[Value], mut k: usize) -> Option<(String, usize)> {
     for b in bs {
         // 面の数。中身がカタログ・ファイルにあれば None（1 つ以上ある）
         let n = match b["type"].as_str()? {

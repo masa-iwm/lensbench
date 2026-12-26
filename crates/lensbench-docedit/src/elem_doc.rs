@@ -594,6 +594,7 @@ pub fn regroup_ops(p: &Project, id: &str, path: &[String]) -> Result<Vec<DocOp>,
             s.set.remove(g);
         }
     }
+    let q = crate::tree_move::keep_faces(p, &q)?;
     lensbench_project::doc_ops::diff(p, &q)
 }
 

@@ -112,8 +112,9 @@ pub enum DocOp {
         /// 作る群の id
         group: String,
     },
-    /// 群 `group` を解く: 中のブロックをその場所に戻し、群を指す参照（状態の値など）を消す。群の面に置いた機構部品は、同じ面の
-    /// 中のブロックに置き直す（中のブロックの面の数が文書から分からなければ、部品も消す）
+    /// 群 `group` を解く: 中のブロックをその場所に戻し、群を指す参照（状態の値など）を消す。群の面を番号で指す所
+    /// （機構部品・変数・解析の面・ピックアップなど）は、中のブロックの同じ面を指すようにする（中のブロックの面の数が文書から
+    /// 分からなければ消す）
     Ungroup {
         /// 解く群の id
         group: String,
@@ -837,7 +838,7 @@ fn one(v: &mut Value, op: &DocOp) -> Result<(), String> {
                 _ => Vec::new(),
             };
             list.splice(i..i, inner.iter().cloned());
-            crate::refs::unwrap_mechs(v, group, &inner);
+            crate::group_faces::leave(v, group, &inner);
             let gone = std::iter::once(group.clone()).collect();
             if let Some(e) = crate::refs::forget(v, &gone).into_iter().next() {
                 return Err(format!("ungroup {group}: {e}"));

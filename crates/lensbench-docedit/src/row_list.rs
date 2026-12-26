@@ -95,6 +95,51 @@ impl Rows {
         }
     }
 
+    /// 行ごとの群の道（外から内へ）
+    pub(crate) fn paths(&self) -> Vec<Vec<String>> {
+        let at = |i: usize| {
+            let mut on: Vec<&Span> = (self.spans.iter())
+                .filter(|s| s.lo <= i && i < s.hi)
+                .collect();
+            on.sort_by_key(|s| s.depth);
+            on.iter().map(|s| s.head.id().to_string()).collect()
+        };
+        (0..self.items.len()).map(at).collect()
+    }
+
+    /// 群のブロック（中の並びは空）
+    pub(crate) fn heads(&self) -> impl Iterator<Item = &Block> {
+        self.spans.iter().map(|s| &s.head)
+    }
+
+    /// 行を並べ直す: 行ごとの群の道（続く同じ道の行が 1 つの群）と、群のブロック
+    pub(crate) fn set_items(&mut self, items: Vec<(Item, Vec<String>)>, heads: &[Block]) {
+        self.spans.clear();
+        let deep = items.iter().map(|x| x.1.len()).max().unwrap_or(0);
+        for d in 0..deep {
+            let mut i = 0;
+            while i < items.len() {
+                let Some(g) = items[i].1.get(d) else {
+                    i += 1;
+                    continue;
+                };
+                let n = (items[i..].iter())
+                    .take_while(|x| x.1.get(..=d) == items[i].1.get(..=d))
+                    .count();
+                if let Some(head) = heads.iter().find(|h| h.id() == g) {
+                    self.spans.push(Span {
+                        head: head.clone(),
+                        lo: i,
+                        hi: i + n,
+                        depth: d,
+                    });
+                }
+                i += n;
+            }
+        }
+        self.items = items.into_iter().map(|x| x.0).collect();
+    }
+
     /// 要素と群のブロックを、同じ id の q のブロックにする（外す操作がほかの所の参照を消した後の値）
     pub(crate) fn refresh(&mut self, q: &Project) {
         for it in &mut self.items {
@@ -257,5 +302,6 @@ pub(crate) fn swap_rows_ops(p: &Project, id: &str, dir: i32) -> Option<Vec<DocOp
     }
     rows.items.swap(i, j);
     let q = with_rows(p, &key, &rows)?;
+    let q = crate::tree_move::keep_faces(p, &q).ok()?;
     doc_ops::diff(p, &q).ok()
 }
