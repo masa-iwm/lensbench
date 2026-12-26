@@ -125,7 +125,7 @@ pub fn xlsx(
     if !warn.is_empty() {
         let mut sh = Sheet::new(tr("Notes"));
         for w in warn {
-            sh.push(vec![(Val::from(w), Style::Plain)]);
+            sh.push(vec![(Val::from(super::folders::strip(&w)), Style::Plain)]);
         }
         sheets.push(sh);
     }

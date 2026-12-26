@@ -35,16 +35,21 @@ impl Core {
             if p.extension().is_none() {
                 p.set_extension(if xlsx { "xlsx" } else { "html" });
             }
-            let layout = Some(c.report_layout_to_write());
-            c.call(
-                Tag::Report,
-                Call::Report(Box::new(lensbench_engine::ReportReq {
-                    file: p.display().to_string(),
-                    layout,
-                    ..Default::default()
-                })),
-            )
+            let r = c.report_req(&p);
+            c.call(Tag::Report, Call::Report(Box::new(r)))
         });
+    }
+
+    /// レポートを `to` に書く頼み。計算が読むのは一時ファイルなので、文書の名前を渡す（保存していなければ空）
+    pub(super) fn report_req(&mut self, to: &Path) -> lensbench_engine::ReportReq {
+        let name = self.d.loc.shown().and_then(|p| p.file_name());
+        let source = name.map_or_else(String::new, |n| n.to_string_lossy().into());
+        lensbench_engine::ReportReq {
+            file: to.display().to_string(),
+            layout: Some(self.report_layout_to_write()),
+            source: Some(source),
+            ..Default::default()
+        }
     }
 
     /// 要素の図面（ISO 10110、特注の要素）を HTML に書き出す（保存先を選ぶ）

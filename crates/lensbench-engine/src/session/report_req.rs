@@ -10,6 +10,10 @@ pub struct ReportReq {
     /// 題（省略は系の名前）
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub title: String,
+    /// 表紙に書く、開いている文書の名前（省略は読んだファイルの名前、空なら書かない）。読んだファイルが画面の一時ファイルの
+    /// ときに渡す
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
     /// 作った日（省略は今日、UTC）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub date: Option<String>,
@@ -34,6 +38,7 @@ impl ReportReq {
             &[
                 "file",
                 "title",
+                "source",
                 "date",
                 "no_analyses",
                 "analyses",
@@ -95,6 +100,7 @@ impl ReportReq {
         Ok(ReportReq {
             file,
             title: s("title")?.unwrap_or_default(),
+            source: s("source")?,
             date: s("date")?,
             no_analyses,
             analyses,
@@ -112,7 +118,7 @@ pub fn report(sess: &Session, r: &ReportReq) -> Result<Value, RpcErr> {
     let placed = crate::session::with_source(sess, crate::defs::bom::placements)??;
     let o = crate::report::Options {
         title: r.title.clone(),
-        source: c.src.path().display().to_string(),
+        source: (r.source.clone()).unwrap_or_else(|| c.src.path().display().to_string()),
         date: r.date.clone().unwrap_or_else(crate::report::today),
         no_analyses: r.no_analyses,
         analyses: r.analyses.clone(),

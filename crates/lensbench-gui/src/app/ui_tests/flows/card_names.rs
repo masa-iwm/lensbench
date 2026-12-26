@@ -187,19 +187,18 @@ fn flow_plots_and_reports_stay_on_their_surfaces() {
         .push(Msg::Board(crate::app::board_sets::BoardCmd::ToReport));
     d.settle_rest();
     let c = &mut d.h.state_mut().c;
-    let layout = Some(c.report_layout_to_write());
-    assert!(layout
+    let file = std::env::temp_dir().join(format!("lb-card-report-{}.html", std::process::id()));
+    let req = c.report_req(&file);
+    assert!(req
+        .layout
         .as_ref()
         .unwrap()
         .to_value()
         .to_string()
         .contains(&air));
-    let file = std::env::temp_dir().join(format!("lb-card-report-{}.html", std::process::id()));
-    let req = lensbench_engine::ReportReq {
-        file: file.display().to_string(),
-        layout,
-        ..Default::default()
-    };
+    // 計算が読む一時ファイルのパスは書かない
+    let work = c.d.loc.combo_path.clone().unwrap();
+    let work = work.parent().unwrap().display().to_string();
     c.call(
         crate::worker::Tag::Report,
         crate::worker::Call::Report(Box::new(req)),
@@ -208,6 +207,7 @@ fn flow_plots_and_reports_stay_on_their_surfaces() {
     let text = std::fs::read_to_string(&file).unwrap();
     std::fs::remove_file(&file).unwrap();
     assert!(!text.contains("no surface named"));
+    assert!(!text.contains(&work), "{work}");
 }
 
 /// 系を指す引数は型から分かり、型で分からない物の表（[`lensbench_gui_model::run_set::card_refs::UNTYPED`]）は今の解析に合う

@@ -460,7 +460,7 @@ fn report_writes_one_html() {
     let v: serde_json::Value = serde_json::from_str(&out).unwrap();
     assert_eq!(v["parts"], 4);
     let h = std::fs::read_to_string(&f).unwrap();
-    assert!(h.contains("examples/projects/P10_catalog_four.json · Date: 2026-12-01"));
+    assert!(h.contains("File: P10_catalog_four.json · Date: 2026-12-01"));
     assert_eq!(h.matches("<svg").count(), 4);
     // 注記つきのレイアウト図を足す
     let (ok, _, err) = run(&[

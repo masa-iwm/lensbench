@@ -408,13 +408,15 @@ impl Walk<'_, '_, '_> {
     /// 取り込んだファイル: lensbench のプロジェクトなら中の品を、ほか（.zmx・系ファイル）は 1 行の特注の系
     fn import_file(&mut self, id: &str, path: &str, base: &Path, prefix: &str) {
         let file = base.join(path);
+        // 部品表は人に渡すので、フォルダ（PC の利用者の名前が入りうる）は書かず、ファイルの名前だけ
+        let name = path.rsplit(['/', '\\']).next().unwrap_or(path);
         let inner = (self.depth < 8)
             .then(|| crate::open::Source::read(&file).ok())
             .flatten()
             .and_then(|s| s.project().cloned());
         match inner {
             Some(q) => {
-                let sub = join(prefix, if id.is_empty() { path } else { id });
+                let sub = join(prefix, if id.is_empty() { name } else { id });
                 let dir = file.parent().map(Path::to_path_buf).unwrap_or_default();
                 // 中の品の位置は取り込んだプロジェクトの木の中で数える
                 let node = std::mem::take(&mut self.node);
@@ -427,7 +429,7 @@ impl Walk<'_, '_, '_> {
             }
             None => {
                 let mut it = self.item(id, prefix, "assembly");
-                it.title = path.to_string();
+                it.title = name.to_string();
                 self.out.push(it);
             }
         }

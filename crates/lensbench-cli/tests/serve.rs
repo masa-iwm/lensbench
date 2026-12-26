@@ -896,6 +896,108 @@ fn report_writes_html() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// 書き出すファイルに、読んだファイル・ガラス・コーティングのあるフォルダ（PC の利用者の名前が入りうる）を書かない。
+/// レポートの「ファイル」と題は名前だけで、画面が渡した文書の名前（source）があればそれ、空なら書かない
+#[test]
+fn exports_do_not_name_the_folders() {
+    use std::io::Read as _;
+    let user = "lb-secret-user";
+    let dir = std::env::temp_dir().join(format!("{user}-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let from = Path::new(ROOT).join("tests/projects/P0");
+    std::fs::copy(from.join("template.zmx"), dir.join("template.zmx")).unwrap();
+    for f in std::fs::read_dir(Path::new(ROOT).join("tests/glass")).unwrap() {
+        let f = f.unwrap();
+        std::fs::copy(f.path(), dir.join(f.file_name())).unwrap();
+    }
+    std::fs::write(
+        dir.join("coat.dat"),
+        "MATE FILM\nWAVE 0.55 1.38 0\n\nCOAT AR\nFILM 0.25\n",
+    )
+    .unwrap();
+    let t = std::fs::read_to_string(from.join("project.json")).unwrap();
+    let mut p: Value = serde_json::from_str(&t).unwrap();
+    // 画面が計算に読ませる一時ファイルと同じく、ファイルは絶対パスで指す
+    p["blocks"][3]["source"]["file"]["path"] = json!(dir.join("template.zmx"));
+    p["coating_file"] = json!(dir.join("coat.dat"));
+    p["blocks"][1]["source"]["surfaces"][0]["coating"] = json!("AR");
+    // 取り込んだプロジェクトの中の品の場所も
+    std::fs::write(dir.join("inner.json"), &t).unwrap();
+    let inner =
+        json!({ "type": "import", "source": { "file": { "path": dir.join("inner.json") } } });
+    p["blocks"].as_array_mut().unwrap().push(inner);
+    let doc = dir.join("doc-0.json");
+    std::fs::write(&doc, p.to_string()).unwrap();
+    let mut sv = Server::start(&[]);
+    sv.call("load", json!({ "file": doc, "glass_dirs": [dir] }));
+    // 中身の字（.xlsx は中の全部のシート）
+    let text = |f: &Path| -> String {
+        let b = std::fs::read(f).unwrap();
+        if f.extension().is_some_and(|e| e == "xlsx") {
+            let mut z = zip::ZipArchive::new(std::io::Cursor::new(b)).unwrap();
+            let mut out = String::new();
+            for i in 0..z.len() {
+                let mut e = z.by_index(i).unwrap();
+                let mut b = Vec::new();
+                e.read_to_end(&mut b).unwrap();
+                out += &String::from_utf8_lossy(&b);
+            }
+            return out;
+        }
+        // .zmx は UTF-16
+        String::from_utf8_lossy(&b).replace('\0', "")
+    };
+    for (i, ext) in ["html", "xlsx"].into_iter().enumerate() {
+        let f = dir.join(format!("r{i}.{ext}"));
+        for (source, want) in [(None, true), (Some("doc-0.json"), true), (Some(""), false)] {
+            let mut r = json!({ "file": f });
+            if let Some(x) = source {
+                r["source"] = json!(x);
+            }
+            sv.call("report", r);
+            let t = text(&f);
+            assert!(!t.contains(user), "{ext} {source:?}");
+            assert_eq!(t.contains("doc-0"), want, "{ext} {source:?}");
+        }
+    }
+    let mut files = vec![dir.join("d.html"), dir.join("w.zmx")];
+    sv.call("drawing", json!({ "file": files[0] }));
+    sv.call("write", json!({ "path": files[1] }));
+    for ext in ["svg", "dxf", "gltf", "glb", "obj", "stl", "step"] {
+        let f = dir.join(format!("l.{ext}"));
+        let plane = if ["svg", "dxf"].contains(&ext) {
+            "yz"
+        } else {
+            "3d"
+        };
+        sv.call("layout_export", json!({ "file": f, "plane": plane }));
+        files.push(f);
+    }
+    for f in &files {
+        let t = text(f);
+        assert!(!t.contains(user) && !t.contains("doc-0"), "{}", f.display());
+    }
+    // 「注意」の節の誤りの文も（元の画像が無い画像シミュレーション、状態が取り込む .zmx が無い）
+    p["blocks"][3]["id"] = json!("I");
+    let mut gone = p["blocks"][3]["source"]["file"].clone();
+    gone["path"] = json!(dir.join("gone.zmx"));
+    p["states"] =
+        json!([{ "name": "a", "set": { "I": { "source": { "file": gone } } } }, { "name": "b" }]);
+    std::fs::write(&doc, p.to_string()).unwrap();
+    sv.call("load", json!({ "file": doc, "glass_dirs": [dir] }));
+    let sim = json!({ "kind": "analysis", "name": "image-sim", "params": { "input": dir.join("no.png") } });
+    let layout = json!({ "items": [{ "kind": "summary" }, sim, { "kind": "states" }] });
+    for (ext, wants) in [("html", &["no.png"][..]), ("xlsx", &["no.png", "gone.zmx"])] {
+        let f = dir.join(format!("n.{ext}"));
+        sv.call("report", json!({ "file": f, "layout": layout }));
+        let t = text(&f);
+        assert!(!t.contains(user), "{ext}");
+        assert!(wants.iter().all(|w| t.contains(w)), "{ext}");
+    }
+    sv.stop();
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 /// report の .xlsx: 状態のあるプロジェクトは状態のシートつきのブック
 #[test]
 fn report_writes_xlsx() {

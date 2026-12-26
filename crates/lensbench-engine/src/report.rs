@@ -11,6 +11,7 @@ pub mod plot;
 
 mod book;
 mod figsheet;
+mod folders;
 pub use book::{is_xlsx, state_label, states_of, states_sel, xlsx, Book, States};
 #[doc(hidden)]
 pub use figsheet::figure as figure_sheet;
@@ -82,7 +83,7 @@ pub fn catalog_parts(
 pub struct Options {
     /// 題（空なら系の名前、それも無ければファイルの名前）
     pub title: String,
-    /// 系のファイル（表紙に書く）
+    /// 系のファイル（表紙には名前だけを書く。フォルダには PC の利用者の名前が入りうる）
     pub source: String,
     /// 作った日（表紙に書く。空なら書かない）
     pub date: String,
@@ -382,7 +383,7 @@ fn html_item(o: &mut String, it: &Item) {
         Item::Notes(v) => {
             o.push_str(r#"<ul class="notes">"#);
             for w in v {
-                let _ = write!(o, "<li>{}</li>", esc(w));
+                let _ = write!(o, "<li>{}</li>", esc(&folders::strip(w)));
             }
             o.push_str("</ul>\n");
         }
@@ -523,14 +524,15 @@ fn build(s: &System, placed: &[crate::defs::bom::BomRow], o: &Options) -> Result
     } else if !s.name.is_empty() {
         s.name.clone()
     } else {
-        std::path::Path::new(&o.source)
+        std::path::Path::new(folders::name(&o.source))
             .file_stem()
             .map(|x| x.to_string_lossy().into_owned())
             .unwrap_or_else(|| tr("System report"))
     };
     let mut meta = Vec::new();
-    if !o.source.is_empty() {
-        meta.push((tr("File"), o.source.clone()));
+    let file = folders::name(&o.source);
+    if !file.is_empty() {
+        meta.push((tr("File"), file.to_owned()));
     }
     if !o.date.is_empty() {
         meta.push((tr("Date"), o.date.clone()));
