@@ -264,6 +264,15 @@ Set the BS in the element properties	BS は要素のプロパティで
 Saved to {}	保存しました: {}
 {} is locked	{} はロック中
 {} is not a number	{} は数ではありません
+{} is not a whole number	{} は整数ではありません
+{} is out of range	{} は範囲の外です
+{} is out of range ({} to {})	{} は範囲の外です（{}〜{}）
+{} is out of range ({} or more)	{} は範囲の外です（{} 以上）
+{} is out of range ({} or less)	{} は範囲の外です（{} 以下）
+Enter a number	数を入れてください
+Enter a glass name, or a model glass as nd,νd like 1.5,60	ガラスの名前か、1.5,60 のようなモデルガラス（nd,νd）を入れてください
+{} is not a glass name (write a model glass as nd,νd like 1.5,60)	{} はガラスの名前ではありません（モデルガラスは 1.5,60 のように nd,νd で書きます）
+{} is not a refractive index (write 1 or more, a glass name, or a model glass as nd,νd like 1.5,60)	{} は屈折率ではありません（1 以上の数、ガラスの名前、1.5,60 のようなモデルガラス nd,νd のどれかを書きます）
 This value cannot be changed here	この値は変えられません
 The change could not be applied	変更を適用できませんでした
 Comment	コメント
@@ -947,8 +956,6 @@ Reflection	反射
 Also give reflection	反射も書く
 Use it by writing the name in the coating field of a mirror or BS, or the coating of a surface in the surface table. Takes precedence over the same name in coating files and user catalogs	名前をミラー・BS のコーティングの欄、面の表のコーティング（coating）に書いて使います。コーティングファイル・ユーザーカタログの同じ名前より優先
 Absorptive (no reflection)	吸収型（反射 0）
-Not in the glass catalogs (write a model glass as nd,νd like 1.5,60; add catalogs in File > Catalog folders…)	ガラスがカタログにありません（モデルガラスは 1.5,60 のように nd,νd で。カタログはファイル > カタログのフォルダ…）
-Not in the glass catalogs (write a glass name, a refractive index, or a model glass as nd,νd like 1.5,60)	ガラスがカタログにありません（ガラスの名前、屈折率、または 1.5,60 のように nd,νd のモデルガラスで）
 Effective index	実効屈折率
 In-band transmission	帯域内の透過
 Out-of-band OD	帯域外の OD

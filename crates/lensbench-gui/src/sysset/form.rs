@@ -257,12 +257,8 @@ fn surface(ui: &mut Ui, f: &mut SysForm, r: &Row<SysForm>) {
     let mut t = was.clone();
     fields::row(ui, &r.name, |ui, lbl| {
         let wide = rows_ui::hint_width(ui, empty, 70.0);
-        ui.add(
-            egui::TextEdit::singleline(&mut t)
-                .hint_text(*empty)
-                .desired_width(wide),
-        )
-        .labelled_by(lbl);
+        lensbench_gui_kit::widgets::word(ui, &mut t, |e| e.hint_text(*empty).desired_width(wide))
+            .labelled_by(lbl);
     });
     if t != was {
         set(f, r.i, t);

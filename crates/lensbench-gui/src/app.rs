@@ -1714,6 +1714,10 @@ impl eframe::App for App {
         self.show_panels(ui);
         self.background_docs(ctx);
         self.handle_held_input(held);
+        // 欄を離れたときに断った字（値は元のまま）
+        if let Some(why) = widgets::take_refused(ctx) {
+            self.c.fail(why);
+        }
         self.handle_late_input(ctx);
         self.show_dialogs(ctx);
         self.tour_frame(ctx);

@@ -139,30 +139,14 @@ pub(super) fn parts_ops(parts: &[PartInfo]) -> Vec<DocOp> {
     vec![DocOp::SetProject { fields }]
 }
 
-/// 入力欄（Enter・フォーカスを外したときに、今の値と違えば新しい文字を返す）。打っている間の字は egui の記憶に置く
-pub(super) fn text_cell(
-    ui: &mut Ui,
-    key: egui::Id,
-    name: &str,
-    cur: &str,
-    width: f32,
-) -> Option<String> {
-    let mut buf = ui
-        .data(|d| d.get_temp::<String>(key))
-        .unwrap_or_else(|| cur.to_string());
-    let r = ui
-        // Grid のセルは使える幅で入力欄を縮めるので、幅は大きさで決める（desired_width だけだと 40 px ほどになる）
-        .add_sized(
-            [width, ui.spacing().interact_size.y],
-            egui::TextEdit::singleline(&mut buf),
-        )
-        .accessible_name(name);
-    if r.has_focus() {
-        ui.data_mut(|d| d.insert_temp(key, buf.clone()));
-    } else {
-        ui.data_mut(|d| d.remove::<String>(key));
-    }
-    (r.lost_focus() && buf.trim() != cur.trim()).then(|| buf.trim().to_string())
+/// 入力欄（決めたときに、今の値と違えば新しい文字を返す）
+pub(super) fn text_cell(ui: &mut Ui, name: &str, cur: &str, width: f32) -> Option<String> {
+    let mut t = cur.to_string();
+    // Grid のセルは使える幅で入力欄を縮めるので、幅は大きさで決める（desired_width だけだと 40 px ほどになる）
+    let size = egui::vec2(width, ui.spacing().interact_size.y);
+    let r = lensbench_gui_kit::widgets::word(ui, &mut t, |e| e.min_size(size));
+    r.accessible_name(name);
+    (t.trim() != cur.trim()).then(|| t.trim().to_string())
 }
 
 impl Core {
@@ -263,24 +247,20 @@ impl Core {
             });
         }
         let info = it.info(parts, by_place);
-        let id = |f: &str| egui::Id::unique(("bom-cell", key, f));
         let price = info.price.map(fmt_num).unwrap_or_default();
-        if let Some(t) = text_cell(ui, id("price"), tr("Price"), &price, 70.0) {
+        if let Some(t) = text_cell(ui, tr("Price"), &price, 70.0) {
             out = Some(
                 lensbench_gui_base::num::parse_num(&t, tr("Price"))
                     .map(|x| it.edit(parts, by_place, |p| p.price = x)),
             );
         }
-        let text = |ui: &mut Ui, f: &str, name: &str, cur: &str, w: f32| {
-            text_cell(ui, id(f), name, cur, w)
-        };
-        if let Some(t) = text(ui, "currency", tr("Currency"), &info.currency, 50.0) {
+        if let Some(t) = text_cell(ui, tr("Currency"), &info.currency, 50.0) {
             out = Some(Ok(it.edit(parts, by_place, |p| p.currency = t)));
         }
-        if let Some(t) = text(ui, "lead", tr("Lead time"), &info.lead_time, 80.0) {
+        if let Some(t) = text_cell(ui, tr("Lead time"), &info.lead_time, 80.0) {
             out = Some(Ok(it.edit(parts, by_place, |p| p.lead_time = t)));
         }
-        if let Some(t) = text(ui, "note", tr("Note"), &info.note, 160.0) {
+        if let Some(t) = text_cell(ui, tr("Note"), &info.note, 160.0) {
             out = Some(Ok(it.edit(parts, by_place, |p| p.note = t)));
         }
         out

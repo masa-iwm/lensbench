@@ -40,6 +40,7 @@ mod runs;
 mod selection;
 mod set_undo;
 mod settings;
+mod settings_text;
 mod small_screen;
 mod spaces;
 mod structure;

@@ -96,10 +96,13 @@ pub(crate) fn box_width(ui: &mut Ui, unit: &str, st: &mut crate::figures::FigSta
                         format!("{} {unit}", fmt_sig(v, 6))
                     }
                 })
-                // 「40 µm」も「40」も読む。数でなければ（「自動」など）0＝自動
+                // 「40 µm」も「40」も読む。空と「自動」は 0＝自動
                 .custom_parser(|t| {
                     let t = t.trim().trim_end_matches(unit).trim();
-                    Some(t.parse::<f64>().unwrap_or(0.0))
+                    match t.is_empty() || t.eq_ignore_ascii_case(tr("Auto")) {
+                        true => Some(0.0),
+                        false => t.parse().ok(),
+                    }
                 }),
         )
         .on_hover_text(tr("Width of each box and length of the scale bar below it (0: automatic), like Scale in OpticStudio"))

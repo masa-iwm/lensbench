@@ -537,7 +537,6 @@ fn dim_edit(ui: &mut Ui, resp: &egui::Response, combo: Win, view: &mut View, dim
                     ui.input(|i| (i.key_pressed(Key::Escape), i.key_pressed(Key::Enter)));
                 let v = text
                     .trim()
-                    .replace(',', ".")
                     .parse::<f64>()
                     .ok()
                     .filter(|v| v.is_finite() && *v >= lo);

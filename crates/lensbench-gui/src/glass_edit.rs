@@ -13,7 +13,7 @@ use egui::{Id, Response, Ui};
 use lensbench_docedit::selection::Pick;
 use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_gui_kit::widgets::name_edit::name_edit;
-use lensbench_gui_model::lens_data::{glass_known, glass_name, GlassChoice};
+use lensbench_gui_model::lens_data::{glass_check, glass_name, GlassChoice};
 
 fn glass_id() -> Id {
     Id::unique("lensbench-glass-names")
@@ -155,7 +155,7 @@ fn desk_ui(ui: &mut Ui, s: &mut String, medium: bool) -> bool {
 }
 
 /// ガラスの名前の欄。候補はガラスカタログ。モデルガラス nd,νd も受け、medium なら屈折率の数も受ける
-/// （間隔の媒質）。カタログに無い名前は ⚠
+/// （間隔の媒質）。カタログに無い名前は入らず、理由が出る（[`glass_check`]）
 pub(crate) fn glass_edit(
     ui: &mut Ui,
     s: &mut String,
@@ -164,26 +164,13 @@ pub(crate) fn glass_edit(
     medium: bool,
 ) -> Response {
     let glasses: Arc<Vec<GlassChoice>> = ui.data(|d| d.get_temp(glass_id())).unwrap_or_default();
-    let known = |t: &str| glass_known(t, &glasses, medium);
-    let unknown = if medium {
-        tr("Not in the glass catalogs (write a glass name, a refractive index, or a model glass as nd,νd like 1.5,60)")
-    } else {
-        tr("Not in the glass catalogs (write a model glass as nd,νd like 1.5,60; add catalogs in File > Catalog folders…)")
-    };
-    // 文書に入れるのは、打った字のガラスの名前（文書のガラスカタログに無いガラスは `名前@カタログ`）。打っている間は、欄には
-    // 打った字のまま出す
-    let typed_id = ui.next_auto_id().with("glass_typed");
-    let typed: Option<(String, String)> = ui.data_mut(|d| d.remove_temp(typed_id));
-    let shown = typed
-        .filter(|x| x.1 == *s)
-        .map_or_else(|| s.clone(), |x| x.0);
-    let mut t = shown.clone();
-    let mut r = name_edit(ui, &mut t, width, hint, &glasses, known, unknown);
-    if t != shown {
-        *s = glass_name(&t, &glasses, &[]).unwrap_or_else(|_| t.clone());
-    }
-    if r.has_focus() && t != *s {
-        ui.data_mut(|d| d.insert_temp(typed_id, (t, s.clone())));
+    let mut t = s.clone();
+    let mut r = name_edit(ui, &mut t, width, hint, &glasses, |t| {
+        glass_check(t, &glasses, medium)
+    });
+    // 文書に入れるのは、打った字のガラスの名前（文書のガラスカタログに無いガラスは `名前@カタログ`）
+    if t != *s {
+        *s = glass_name(&t, &glasses, &[]).unwrap_or(t);
     }
     if desk_ui(ui, s, medium) {
         r.mark_changed();
@@ -241,13 +228,16 @@ mod tests {
             name: "N-BK7".into(),
             ..Default::default()
         }];
-        // 読む前（候補が空）は何でも受ける
-        assert!(glass_known("XX", &[], false));
-        assert!(glass_known("n-bk7", &g, false));
-        assert!(glass_known("1.5,60", &g, false));
-        assert!(!glass_known("N-BK8", &g, false));
-        assert!(!glass_known("1.33", &g, false));
-        assert!(glass_known("1.33", &g, true));
+        let ok = |t: &str, g: &[GlassChoice], medium| glass_check(t, g, medium).is_ok();
+        // 読む前（候補が空）は名前なら何でも受ける
+        assert!(ok("XX", &[], false));
+        assert!(ok("n-bk7", &g, false) && ok("1.5,60", &g, false));
+        for t in ["N-BK8", "1.33", "0", "", "0,0", "1,5", "nan"] {
+            assert!(!ok(t, &g, false), "{t}");
+        }
+        assert!(!ok("0", &[], false));
+        assert!(ok("1.33", &g, true) && ok("", &g, true));
+        assert!(!ok("0", &g, true) && !ok("1e999", &g, true));
         set_glasses(&ctx, Arc::new(g));
         frame(&ctx, Vec::new(), glass);
         assert!(!take_glass_request(&ctx));

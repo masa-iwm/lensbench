@@ -16,7 +16,7 @@ pub(crate) enum MechAct {
 /// 打ちかけの部品の名前（今の名前と、欄の字）。欄が描かれないまま選択が替わっても、呼ぶ側が当てられるように持つ
 pub(crate) type NameDraft = Option<(String, String)>;
 
-/// 部品の名前の欄（Enter・フォーカスを外したときに決める）
+/// 部品の名前の欄（Enter・フォーカスを外したときに決め、Esc でやめる）
 fn name_ui(ui: &mut Ui, cur: &str, draft: &mut NameDraft) -> Option<String> {
     let mut buf = match draft.take() {
         Some((n, b)) if n == cur => b,
@@ -31,7 +31,8 @@ fn name_ui(ui: &mut Ui, cur: &str, draft: &mut NameDraft) -> Option<String> {
         *draft = Some((cur.to_string(), buf));
         return None;
     }
-    Some(buf.trim().to_string()).filter(|n| n != cur)
+    let esc = ui.input(|i| i.key_pressed(egui::Key::Escape));
+    Some(buf.trim().to_string()).filter(|n| n != cur && !esc)
 }
 
 /// 部品の欄の選択肢の元

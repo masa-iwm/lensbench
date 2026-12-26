@@ -174,11 +174,9 @@ pub(crate) fn fields(ui: &mut Ui, p: &Project, b: &mut Beam) {
     let bs = lensbench_docedit::beam_doc::bs_faces(p);
     row(ui, tr("BS path"), |ui, _| {
         let mut path = b.path.clone().unwrap_or_default();
-        ui.add(
-            egui::TextEdit::singleline(&mut path)
-                .desired_width(120.0)
-                .hint_text(tr("Default")),
-        )
+        lensbench_gui_kit::widgets::word(ui, &mut path, |t| {
+            t.desired_width(120.0).hint_text(tr("Default"))
+        })
         .accessible_name(tr("BS path"))
         .on_hover_text(tr(
             "T (transmit) and R (reflect) at each BS in the order passed. Empty uses the path of the state or the system",
@@ -325,7 +323,7 @@ fn turn_cell(ui: &mut Ui, b: &mut Beam, lenses: &[String], bs: &[(String, Vec<Bs
                     } else {
                         let mut s = t.surface.unwrap_or(0);
                         ui.add(
-                            egui::DragValue::new(&mut s)
+                            lensbench_gui_kit::widgets::Num::new(&mut s)
                                 .range(0..=99)
                                 .prefix(format!("{} ", tr("Surface"))),
                         )
@@ -333,7 +331,7 @@ fn turn_cell(ui: &mut Ui, b: &mut Beam, lenses: &[String], bs: &[(String, Vec<Bs
                         t.surface = Some(s);
                     }
                     ui.add(
-                        egui::DragValue::new(&mut t.pass)
+                        lensbench_gui_kit::widgets::Num::new(&mut t.pass)
                             .range(0..=9)
                             .prefix(format!("{} ", tr("Pass"))),
                     )

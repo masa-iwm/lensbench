@@ -34,7 +34,7 @@ pub use blocks::{
     tree, Block,
 };
 pub use choices::{
-    doc_glasses, full_name, glass_known, glass_name, list_choices, settle, takes_choice,
+    doc_glasses, full_name, glass_check, glass_name, list_choices, settle, takes_choice,
     used_names, GlassChoice,
 };
 pub use col::{config_param, mc_field, Col, MAX_PAR};

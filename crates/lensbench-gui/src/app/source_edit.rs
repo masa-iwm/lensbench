@@ -40,14 +40,9 @@ fn pick<T: PartialEq + Clone>(
 }
 
 /// 数の欄 1 行（変えたら数。空は None）
-fn num_cell(
-    ui: &mut Ui,
-    key: egui::Id,
-    name: &str,
-    cur: Option<f64>,
-) -> Option<Result<Option<f64>, String>> {
+fn num_cell(ui: &mut Ui, name: &str, cur: Option<f64>) -> Option<Result<Option<f64>, String>> {
     let s = cur.map(fmt_num).unwrap_or_default();
-    row(ui, name, |ui, _| text_cell(ui, key, name, &s, 80.0))
+    row(ui, name, |ui, _| text_cell(ui, name, &s, 80.0))
         .map(|t| lensbench_gui_base::num::parse_num(&t, name))
 }
 
@@ -70,7 +65,6 @@ fn need(x: Result<Option<f64>, String>, name: &str) -> Result<f64, String> {
 /// 光源 i の欄（id・パワーか光束をつなぐ・スペクトル・出方）。変えたら新しい値
 pub(super) fn source_rows(ui: &mut Ui, cur: &Lights, i: usize) -> Option<Result<Lights, String>> {
     let (s, key) = (&cur.sources[i], i);
-    let cell = |f: &str| egui::Id::unique(("source-cell", key, f));
     let edit = |f: &dyn Fn(&mut LightSource)| {
         let mut l = cur.clone();
         f(&mut l.sources[i]);
@@ -78,7 +72,7 @@ pub(super) fn source_rows(ui: &mut Ui, cur: &Lights, i: usize) -> Option<Result<
     };
     let mut out: Option<Result<Lights, String>> = None;
     let id = row(ui, tr("Id"), |ui, _| {
-        text_cell(ui, cell("id"), tr("Source id"), &s.id, 80.0)
+        text_cell(ui, tr("Source id"), &s.id, 80.0)
     });
     if let Some(t) = id {
         let mut l = cur.clone();
@@ -94,7 +88,7 @@ pub(super) fn source_rows(ui: &mut Ui, cur: &Lights, i: usize) -> Option<Result<
     }
     match &s.from_beam {
         None => {
-            if let Some(x) = num_cell(ui, cell("power"), tr("Power [W]"), s.power_w) {
+            if let Some(x) = num_cell(ui, tr("Power [W]"), s.power_w) {
                 out = Some(need(x, tr("Power [W]")).map(|w| edit(&|s| s.power_w = Some(w))));
             }
         }
@@ -111,7 +105,7 @@ pub(super) fn source_rows(ui: &mut Ui, cur: &Lights, i: usize) -> Option<Result<
                     }
                 })));
             }
-            if let Some(x) = num_cell(ui, cell("loss"), tr("Loss [dB]"), Some(f.loss_db)) {
+            if let Some(x) = num_cell(ui, tr("Loss [dB]"), Some(f.loss_db)) {
                 out = Some(x.map(|v| {
                     edit(&|s| {
                         if let Some(f) = s.from_beam.as_mut() {
@@ -120,7 +114,7 @@ pub(super) fn source_rows(ui: &mut Ui, cur: &Lights, i: usize) -> Option<Result<
                     })
                 }));
             }
-            if let Some(x) = num_cell(ui, cell("field"), tr("Field"), Some(f.field as f64)) {
+            if let Some(x) = num_cell(ui, tr("Field"), Some(f.field as f64)) {
                 out = Some(need(x, tr("Field")).and_then(|v| {
                     let v = beam_field(v)?;
                     Ok(edit(&|s| {
@@ -147,7 +141,7 @@ pub(super) fn source_rows(ui: &mut Ui, cur: &Lights, i: usize) -> Option<Result<
         }
         if let Some(Spectrum::Gaussian { center_um, fwhm_um }) = &s.spectrum {
             let (c, w) = (*center_um, *fwhm_um);
-            if let Some(x) = num_cell(ui, cell("center"), tr("Center [µm]"), Some(c)) {
+            if let Some(x) = num_cell(ui, tr("Center [µm]"), Some(c)) {
                 out = Some(need(x, tr("Center [µm]")).map(|v| {
                     edit(&|s| {
                         s.spectrum = Some(Spectrum::Gaussian {
@@ -157,7 +151,7 @@ pub(super) fn source_rows(ui: &mut Ui, cur: &Lights, i: usize) -> Option<Result<
                     })
                 }));
             }
-            if let Some(x) = num_cell(ui, cell("fwhm"), tr("FWHM [µm]"), Some(w)) {
+            if let Some(x) = num_cell(ui, tr("FWHM [µm]"), Some(w)) {
                 out = Some(need(x, tr("FWHM [µm]")).map(|v| {
                     edit(&|s| {
                         s.spectrum = Some(Spectrum::Gaussian {
@@ -178,10 +172,10 @@ pub(super) fn source_rows(ui: &mut Ui, cur: &Lights, i: usize) -> Option<Result<
         None => {}
         Some(Emission::Fiber(f)) => {
             let set = |f: Fiber| edit(&|s| s.emission = Some(Emission::Fiber(f.clone())));
-            if let Some(x) = num_cell(ui, cell("na"), tr("NA"), f.na) {
+            if let Some(x) = num_cell(ui, tr("NA"), f.na) {
                 out = Some(x.map(|v| set(fiber_na(f, v))));
             }
-            if let Some(x) = num_cell(ui, cell("mfd"), tr("MFD [µm]"), f.mfd_um) {
+            if let Some(x) = num_cell(ui, tr("MFD [µm]"), f.mfd_um) {
                 out = Some(x.map(|v| set(fiber_mfd(f, v))));
             }
         }
@@ -196,7 +190,7 @@ pub(super) fn source_rows(ui: &mut Ui, cur: &Lights, i: usize) -> Option<Result<
         }
         Some(Emission::Collimated(c)) => {
             let profile = c.profile;
-            if let Some(x) = num_cell(ui, cell("dia"), tr("Diameter [mm]"), Some(c.diameter_mm)) {
+            if let Some(x) = num_cell(ui, tr("Diameter [mm]"), Some(c.diameter_mm)) {
                 out = Some(need(x, tr("Diameter [mm]")).map(|d| {
                     edit(&|s| {
                         s.emission = Some(Emission::Collimated(Collimated {

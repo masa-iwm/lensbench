@@ -35,8 +35,8 @@ fn split_at(events: &[Event]) -> Option<(usize, bool)> {
     None
 }
 
-/// ほかを押して離すところなら、書いている欄のフォーカスを外す。欄の中を押したとき、候補の一覧のような手前に出す物が
-/// 関わるとき、引きずったときは egui に任せる
+/// ほかを押して離すところなら、書いている欄のフォーカスを外す（吹き出しの中の欄でも。吹き出しは離したフレームで閉じ、欄が
+/// 描かれなくなる）。欄の中を押したとき、欄より手前の候補の一覧のような物を押したとき、引きずったときは egui に任せる
 fn leave_field(ctx: &egui::Context) {
     let field = ctx
         .memory(|m| m.focused())
@@ -49,8 +49,8 @@ fn leave_field(ctx: &egui::Context) {
         return;
     };
     let plain = |o: Order| matches!(o, Order::Background | Order::Middle);
-    let over = ctx.layer_id_at(at).is_none_or(|l| plain(l.order));
-    if over && plain(field.layer_id.order) && !field.interact_rect.contains(at) {
+    let over = (ctx.layer_id_at(at)).is_none_or(|l| plain(l.order) || l == field.layer_id);
+    if over && !field.interact_rect.contains(at) {
         ctx.memory_mut(|m| m.stop_text_input());
     }
 }

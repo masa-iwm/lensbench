@@ -2,8 +2,10 @@
 //!
 //! - パネルの数の欄は [`Num`]（egui の DragValue を包む。ドラッグの速さを上と同じにし、書き換え中の Alt+↑↓・
 //!   PageUp/PageDown を足す）。字を変えずに決めたら値は変えず、0 でない値を 0 と見せない
+//! - 打った字は、決めたとき（Enter・Tab・ほかを押す）に値へ書く。Esc でやめると何も書かない。数でない字・範囲の外は、
+//!   別の数に直さずに断る（Enter なら欄に残して理由を出し、欄を離れたら元の値に戻して [`super::refuse`] で知らせる）
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::ops::RangeInclusive;
 
 use egui::{Key, Modifiers, Response, Ui, Widget};
@@ -52,8 +54,8 @@ type Parse<'a> = Box<dyn 'a + Fn(&str) -> Option<f64>>;
 
 /// パネルの数の欄。egui の DragValue と同じ書き方で、ドラッグの速さ・Alt+↑↓ をどこでも同じにする
 ///
-/// egui の DragValue は、押して離れるだけで、見せている字（小数を丸めた字）を読み直して値に書く。ここでは字を変えていなければ
-/// 書かない（[`Draft`]）
+/// egui の DragValue は、打っている途中の字も、押して離れただけの字（小数を丸めた字）も値に書き、範囲の外は端に丸める。ここでは
+/// 字は控えに取るだけにして（[`Draft`]）、打った字を決めたときに、読めた数だけを書く
 pub struct Num<'a> {
     get_set: Box<dyn 'a + FnMut(Option<f64>) -> f64>,
     int: bool,
@@ -65,10 +67,14 @@ pub struct Num<'a> {
     parse: Option<Parse<'a>>,
 }
 
-/// 書き換え中の欄の覚え: 開いてから字を変えたかと、そのときの値（外から値が変われば字は入れ直しになる）
-#[derive(Clone, Copy, Default)]
+/// 書き換え中の欄の覚え
+#[derive(Clone, Default)]
 struct Draft {
-    typed: bool,
+    /// 打った字（開いてから字を変えていなければ無し）
+    text: Option<String>,
+    /// 決められなかった理由
+    error: Option<String>,
+    /// そのときの値（外から値が変われば字は入れ直しになる）
     value: f64,
 }
 
@@ -153,50 +159,70 @@ impl Widget for Num<'_> {
         if active {
             super::soft_kbd::want_numeric(ui.ctx());
         }
-        // 字を変えたか（前のフレームまで）。値が外から変わったら、字は新しい値から入れ直される
-        let draft = egui::Id::unique(("num-draft", id));
+        let read = |t: &str| {
+            let x = match &parse {
+                Some(f) => f(t),
+                None => plain_number(t),
+            };
+            num::accept(t, x, int, *range.start(), *range.end())
+        };
+        let draft_id = egui::Id::unique(("num-draft", id));
         let now = get_set(None);
-        let typed = ui
-            .data_mut(|d| d.remove_temp::<Draft>(draft))
-            .is_some_and(|d| d.typed && d.value == now);
-        let typed = Cell::new(typed);
-        let mut keyed = false;
+        let mut draft = ui
+            .data_mut(|d| d.remove_temp::<Draft>(draft_id))
+            .filter(|d| d.value == now)
+            .unwrap_or_default();
+        let mut wrote = false;
         if active && ui.is_enabled() {
-            if let Some((n, m)) = take_alt_arrows(ui) {
-                let x = get_set(None);
-                let d = key_step(m, int) * n;
-                let v = if int {
-                    (x + d).round()
-                } else {
-                    nudge(x, d, false)
-                };
-                get_set(Some(v.clamp(*range.start(), *range.end())));
-                // 打ち込み中の文字は捨てて、新しい値を出す
-                ui.data_mut(|d| d.remove::<String>(id));
-                typed.set(false);
-                keyed = true;
+            // 打った字から増減する。読めない字のままでは増減しない
+            let typed = draft.text.as_deref().map(&read).transpose();
+            match typed {
+                Ok(x) => {
+                    let keys = take_alt_arrows(ui);
+                    let plain = [Key::ArrowUp, Key::ArrowDown];
+                    let plain = ui.input(|i| plain.iter().any(|k| i.key_pressed(*k)));
+                    if let Some(x) = x.filter(|_| keys.is_some() || plain) {
+                        get_set(Some(x));
+                        draft = Draft::default();
+                        wrote = true;
+                    }
+                    if let Some((n, m)) = keys {
+                        let x = get_set(None);
+                        let d = key_step(m, int) * n;
+                        let v = if int {
+                            (x + d).round()
+                        } else {
+                            nudge(x, d, false)
+                        };
+                        get_set(Some(v.clamp(*range.start(), *range.end())));
+                        wrote = true;
+                    }
+                }
+                Err(e) => {
+                    let mut hit = take_alt_arrows(ui).is_some();
+                    for k in [Key::ArrowUp, Key::ArrowDown] {
+                        hit |= ui.input_mut(|i| i.consume_key(Modifiers::NONE, k));
+                    }
+                    if hit {
+                        draft.error = Some(e);
+                    }
+                }
             }
         }
         let x = get_set(None);
         let speed = if int { 0.1 } else { drag_speed(x) };
-        // 範囲は利用者が変えた値（ドラッグ・打ち込み）だけに効かせる。egui の既定は描くだけで今の値を範囲に丸めて書き戻し、
-        // 欄を見せただけで文書が変わって元に戻すの段が積まれる（半直径 0 の要素の詳細で 0 → 0.001）
-        // 字を変えずに離れたときの書き込みは、元の値のまま（範囲の外の値もそのまま）
-        let keep = Cell::new(false);
-        let last = Cell::new(x);
-        let get_set = |v: Option<f64>| {
-            let y = get_set(v.filter(|_| !keep.take()));
-            last.set(y);
-            y
-        };
         let plain = ui.style().number_formatter.clone();
         // このフレームで書き換え中か。Tab で離れるときは DragValue の中でフォーカスが外れるので、上の active では分からない
         // （字を作るのは、その後・字を読む前）
         let editing = Cell::new(false);
+        // このフレームに変わった字
+        let changed = RefCell::new(None);
         let ctx = ui.ctx().clone();
-        let mut dv = egui::DragValue::from_get_set(get_set)
+        // 範囲は利用者が変えた値だけに効かせる。egui の既定は描くだけで今の値を範囲に丸めて書き戻し、欄を見せただけで文書が
+        // 変わって元に戻すの段が積まれる（半直径 0 の要素の詳細で 0 → 0.001）
+        let mut dv = egui::DragValue::from_get_set(|v| get_set(v.filter(|x| x.is_finite())))
             .speed(speed)
-            .range(range)
+            .range(range.clone())
             .clamp_existing_to_range(false)
             .prefix(prefix)
             .suffix(suffix);
@@ -213,40 +239,59 @@ impl Widget for Num<'_> {
                 },
             )
         });
-        // DragValue が字を読むのは、書き換え中に字が変わったときと、欄を離れたとき
+        // DragValue が字を読ませるのは、書き換え中に字が変わったときと、欄を離れたとき。どちらも DragValue には書かせない
         dv = dv.custom_parser(|t| {
             if editing.get() {
-                typed.set(true);
-            } else if !typed.get() {
-                keep.set(true);
-                return Some(x);
+                changed.replace(Some(t.to_string()));
             }
-            match &parse {
-                Some(f) => f(t),
-                // 空白（桁の区切り）とマイナスの記号は egui の既定と同じに読む
-                None => {
-                    let t: String = num::half_width(t)
-                        .chars()
-                        .filter(|c| !c.is_whitespace())
-                        .map(|c| if c == '−' { '-' } else { c })
-                        .collect();
-                    t.parse().ok()
-                }
-            }
+            None
         });
         let mut r = dv.ui(ui);
-        if editing.get() {
-            let d = Draft {
-                typed: typed.get(),
-                value: last.get(),
-            };
-            ui.data_mut(|m| m.insert_temp(draft, d));
+        if let Some(t) = changed.take() {
+            draft.text = Some(t);
+            draft.error = None;
         }
-        if keyed {
+        let esc = ui.input(|i| i.key_pressed(Key::Escape));
+        let mut open = ui.memory(|m| m.has_focus(id));
+        // 欄を離れた: 打った字を決める
+        if let Some(t) = draft.text.as_deref().filter(|_| !open && !esc) {
+            match read(t) {
+                Ok(x) => {
+                    get_set(Some(x));
+                    wrote = true;
+                    // 新しい値の字で描き直す
+                    ui.ctx().request_repaint();
+                }
+                Err(e) if editing.get() && ui.input(|i| i.key_pressed(Key::Enter)) => {
+                    draft.error = Some(e);
+                    r.request_focus();
+                    open = true;
+                }
+                Err(e) => super::refuse(ui.ctx(), e),
+            }
+        }
+        if open {
+            if let Some(why) = &draft.error {
+                super::cell::show_error(ui, &r, why);
+            }
+            draft.value = get_set(None);
+            ui.data_mut(|d| d.insert_temp(draft_id, draft));
+        }
+        if wrote {
             r.mark_changed();
         }
         r
     }
+}
+
+/// 数の字を読む。空白（桁の区切り）とマイナスの記号は egui の既定と同じ
+fn plain_number(t: &str) -> Option<f64> {
+    let t: String = num::half_width(t)
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .map(|c| if c == '−' { '-' } else { c })
+        .collect();
+    t.parse().ok()
 }
 
 #[cfg(test)]
@@ -311,27 +356,116 @@ mod tests {
         }
     }
 
+    /// 開いた欄（全部を選んである）に t を打つ
+    fn typed(h: &mut Harness<'static, f64>, t: &str) {
+        open(h);
+        h.event(egui::Event::Text(t.into()));
+        h.run_steps(2);
+    }
+
     #[test]
-    fn typed_text_is_written_even_when_it_reads_the_same() {
-        let mut h = field(400.123456789, Some(3));
-        open(&mut h);
-        h.event(egui::Event::Text("4".into()));
-        h.run_steps(2);
-        assert_eq!(*h.state(), 4.0);
-        h.event(egui::Event::Text("00.123".into()));
-        h.run_steps(2);
-        h.key_press(Key::Enter);
-        h.run_steps(3);
-        assert_eq!(*h.state(), 400.123);
-        // 範囲は打った値に効く。桁の区切りの空白も読む
-        for (t, want) in [("-5", 0.0), ("2.5e-7", 2.5e-7), ("1 000.5", 1000.5)] {
+    fn typed_text_is_written_when_it_is_decided() {
+        for key in [Some(Key::Enter), Some(Key::Tab), None] {
+            let mut h = field(400.123456789, Some(3));
+            typed(&mut h, "4");
+            h.event(egui::Event::Text("00.123".into()));
+            h.run_steps(2);
+            // 打っている途中の値は書かない
+            assert_eq!(*h.state(), 400.123456789);
+            match key {
+                Some(k) => h.key_press(k),
+                None => h.get_by_label("other").click(),
+            }
+            h.run_steps(3);
+            assert_eq!(*h.state(), 400.123, "{key:?}");
+        }
+        // 桁の区切りの空白も読む。打った字と Enter が同じフレームに届いても読む
+        let mut h = field(1.0, None);
+        for (t, want) in [("2.5e-7", 2.5e-7), ("1 000.5", 1000.5)] {
             open(&mut h);
-            // 打った字と Enter が同じフレームに届いても読む
             h.event(egui::Event::Text(t.into()));
             h.key_press(Key::Enter);
             h.run_steps(3);
             assert_eq!(*h.state(), want, "{t}");
         }
+    }
+
+    #[test]
+    fn escape_keeps_the_value() {
+        let mut h = field(12.5, None);
+        for t in ["7.5", "1,5", "abc"] {
+            typed(&mut h, t);
+            h.key_press(Key::Escape);
+            h.run_steps(4);
+            assert_eq!(*h.state(), 12.5, "{t}");
+            assert!(super::super::take_refused(&h.ctx).is_none(), "{t}");
+            // やめた字は、次に開いたときに残っていない
+            open(&mut h);
+            h.key_press(Key::Enter);
+            h.run_steps(3);
+            assert_eq!(*h.state(), 12.5, "{t}");
+        }
+    }
+
+    #[test]
+    fn text_that_is_not_a_value_of_the_field_is_refused() {
+        for t in ["1,5", "2*3", "nan", "inf", "1e999", "-5", "2e9", "abc", ""] {
+            // Enter: 欄に残り、理由が出る。直して決められる
+            let mut h = field(12.5, None);
+            typed(&mut h, "x");
+            h.key_press(Key::Backspace);
+            h.event(egui::Event::Text(t.into()));
+            h.run_steps(2);
+            h.key_press(Key::Enter);
+            h.run_steps(3);
+            assert_eq!(*h.state(), 12.5, "{t}");
+            assert!(h.ctx.text_edit_focused(), "{t}");
+            assert!(h.query_by_label_contains("Esc to cancel").is_some(), "{t}");
+            h.key_press_modifiers(Modifiers::COMMAND, Key::A);
+            h.event(egui::Event::Text("3".into()));
+            h.run_steps(2);
+            assert!(h.query_by_label_contains("Esc to cancel").is_none(), "{t}");
+            h.key_press(Key::Enter);
+            h.run_steps(3);
+            assert_eq!(*h.state(), 3.0, "{t}");
+            // 欄を離れる: 元の値のまま、理由を 1 度だけ知らせる
+            for tab in [true, false] {
+                typed(&mut h, "x");
+                h.key_press(Key::Backspace);
+                h.event(egui::Event::Text(t.into()));
+                h.run_steps(2);
+                match tab {
+                    true => h.key_press(Key::Tab),
+                    false => h.get_by_label("other").click(),
+                }
+                h.run_steps(4);
+                assert_eq!(*h.state(), 3.0, "{t}");
+                assert!(super::super::take_refused(&h.ctx).is_some(), "{t}");
+                h.run_steps(2);
+                assert!(super::super::take_refused(&h.ctx).is_none(), "{t}");
+            }
+        }
+    }
+
+    #[test]
+    fn arrows_step_from_the_typed_number() {
+        let alt = Modifiers::ALT;
+        let mut h = field(12.5, None);
+        typed(&mut h, "7.5");
+        h.key_press_modifiers(alt, Key::ArrowUp);
+        h.run_steps(3);
+        assert_eq!(*h.state(), 7.6);
+        h.key_press(Key::Enter);
+        h.run_steps(3);
+        assert_eq!(*h.state(), 7.6);
+        // 読めない字は増減しない
+        typed(&mut h, "1,5");
+        for m in [alt, Modifiers::NONE] {
+            h.key_press_modifiers(m, Key::ArrowUp);
+            h.run_steps(3);
+            assert_eq!(*h.state(), 7.6);
+        }
+        assert!(h.query_by_label_contains("Esc to cancel").is_some());
     }
 
     #[test]

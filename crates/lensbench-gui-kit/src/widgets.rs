@@ -20,7 +20,9 @@ pub mod pick_rows;
 pub mod scale_bar;
 pub mod sheet;
 pub mod soft_kbd;
+pub mod word;
 pub use num::Num;
+pub use word::word;
 #[cfg(test)]
 mod ui_tests;
 
@@ -40,6 +42,21 @@ pub fn name_field(r: &egui::Response, name: &str, text: &str) {
         w.current_text_value = Some(text.to_owned());
         w
     });
+}
+
+fn refused_id() -> egui::Id {
+    egui::Id::unique("lensbench-refused-text")
+}
+
+/// 欄を離れたときに断った字の理由を置く（値は元のまま。欄はもう書き換え中でないので、アプリが下の行に出す）
+pub fn refuse(ctx: &egui::Context, why: String) {
+    ctx.data_mut(|d| d.insert_temp(refused_id(), why));
+    ctx.request_repaint();
+}
+
+/// 前に見てから断った字があれば、その理由
+pub fn take_refused(ctx: &egui::Context) -> Option<String> {
+    ctx.data_mut(|d| d.remove_temp(refused_id()))
 }
 
 /// 折り返す行（`horizontal_wrapped`）で、幅 w の塊が行の残りに入らなければ先に折り返す。ComboBox や組にした

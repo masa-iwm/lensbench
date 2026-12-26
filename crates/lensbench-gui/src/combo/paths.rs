@@ -54,11 +54,9 @@ pub(crate) fn path_select(ui: &mut Ui, w: Win, paths: &[String]) -> Option<FigAc
             }
             ui.horizontal(|ui| {
                 let lbl = ui.label(tr("Other"));
-                ui.add(
-                    egui::TextEdit::singleline(&mut path)
-                        .desired_width(64.0)
-                        .hint_text("TR…"),
-                )
+                lensbench_gui_kit::widgets::word(ui, &mut path, |t| {
+                    t.desired_width(64.0).hint_text("TR…")
+                })
                 .labelled_by(lbl.id);
             });
             // どこの経路を変えるか

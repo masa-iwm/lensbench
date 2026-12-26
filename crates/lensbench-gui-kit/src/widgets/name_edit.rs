@@ -1,6 +1,6 @@
 //! 名前の欄の補完（ガラス・膜・群など）: 候補を打った文字で絞って出し（名前の完全一致・前方一致・部分一致の順）、
-//! ↑↓ で選び、Tab・クリック（↑↓ で選んだ後は Enter も）で入れる。打っても選んでもいない欄は、Tab で通り過ぎるだけ。候補に無い名前を受けない欄（ガラス）は、欄の横に ⚠ を出す
-//! （計算の前に打ち間違いに気づける）。ガラスの名前の欄は `crate::glass_edit`
+//! ↑↓ で選び、Tab・クリック（↑↓ で選んだ後は Enter も）で入れる。打っても選んでもいない欄は、Tab で通り過ぎるだけ。字は決めたとき（Enter・Tab・ほかを押す）に値へ書き、
+//! Esc でやめると元のまま。受けない名前（カタログに無いガラスなど）は、打っている間は欄の横に ⚠ を出し、決めても書かずに断る。ガラスの名前の欄は `crate::glass_edit`
 
 use std::sync::Arc;
 
@@ -22,27 +22,34 @@ struct Comp {
     /// 前のフレームでポインタが候補の一覧の上にあった。実際のマウスでは押したフレームで欄がフォーカスを失い、
     /// 離したフレーム（クリックが立つ）では has_focus も lost_focus も立たないので、その間も一覧を出し続ける
     over: bool,
+    /// 打っている途中の字と、打ち始めたときの値
+    draft: Option<(String, String)>,
+    /// 決められなかった理由
+    error: Option<String>,
 }
 
-/// 補完つきの名前の欄。known が false を返す名前（空でない）には欄の横に ⚠ を出し、unknown をホバーで見せる。
-/// 候補を選んで値を変えたときも changed
+/// 補完つきの名前の欄。check は名前（空も）を受けるか、受けない理由。決めた値を書いたときだけ changed
 pub fn name_edit<T: Named>(
     ui: &mut Ui,
     s: &mut String,
     width: f32,
     hint: &str,
     items: &[T],
-    known: impl Fn(&str) -> bool,
-    unknown: &str,
+    check: impl Fn(&str) -> Result<(), String>,
 ) -> Response {
+    let id = ui.next_auto_id();
+    let sid = id.with("name_comp");
+    let mut st: Comp = ui.data(|d| d.get_temp(sid)).unwrap_or_default();
+    let mut text = (st.draft.take().filter(|d| d.1 == *s)).map_or_else(|| s.clone(), |d| d.0);
     let mut resp = ui.add(
-        egui::TextEdit::singleline(s)
+        egui::TextEdit::singleline(&mut text)
+            .id(id)
             .hint_text(hint)
             .desired_width(width),
     );
-    crate::widgets::name_field(&resp, hint, s);
-    let sid = resp.id.with("name_comp");
-    let mut st: Comp = ui.data(|d| d.get_temp(sid)).unwrap_or_default();
+    crate::widgets::name_field(&resp, hint, &text);
+    let typed = resp.changed();
+    resp.flags.remove(egui::response::Flags::CHANGED);
     if std::mem::take(&mut st.refocus) {
         resp.request_focus();
     }
@@ -50,20 +57,24 @@ pub fn name_edit<T: Named>(
         st.typed = false;
         st.moved = false;
     }
-    st.typed |= resp.changed();
+    st.typed |= typed;
+    if typed {
+        st.error = None;
+    }
     let enter = resp.lost_focus() && ui.input(|x| x.key_pressed(Key::Enter));
     // Tab・候補のクリックでは欄が先にフォーカスを失うので、失ったフレームと、ポインタが一覧の上にある間も見る
     let over = std::mem::take(&mut st.over);
+    let mut chosen = false;
     if resp.has_focus() || resp.lost_focus() || over {
-        let key = (s.clone(), items.len());
+        let key = (text.clone(), items.len());
         if st.key.as_ref() != Some(&key) {
-            st.list = Arc::new(by_name(items, s));
+            st.list = Arc::new(by_name(items, &text));
             st.key = Some(key);
             st.pick = 0;
             st.moved = false;
         }
         let m = st.list.clone();
-        let exact = m.iter().any(|x| x.0.eq_ignore_ascii_case(s.trim()));
+        let exact = m.iter().any(|x| x.0.eq_ignore_ascii_case(text.trim()));
         let (up, down, tab) = ui.input(|x| {
             (
                 x.key_pressed(Key::ArrowUp),
@@ -80,7 +91,7 @@ pub fn name_edit<T: Named>(
             st.pick += 1;
             st.moved = true;
         }
-        if !m.is_empty() && !(exact && m.len() == 1) {
+        if st.error.is_none() && !m.is_empty() && !(exact && m.len() == 1) {
             let shown = crate::widgets::choices::Choices {
                 scroll_to: (up || down).then_some(st.pick),
                 max_height: 240.0,
@@ -88,7 +99,9 @@ pub fn name_edit<T: Named>(
             }
             .show(ui, resp.id.with("comp"), resp.rect);
             // クリックで入れたら一覧を閉じる（欄のフォーカスは戻さない）
-            st.over = shown.hovered && shown.clicked.is_none();
+            // （Enter・Tab で決めたときは、ポインタが一覧の上にあっても閉じる）
+            let decided = resp.lost_focus() && !ui.input(|x| x.pointer.any_down());
+            st.over = shown.hovered && shown.clicked.is_none() && !decided;
             let set = if let Some(k) = shown.clicked {
                 m.get(k)
             } else if tab || (enter && st.moved) {
@@ -97,18 +110,45 @@ pub fn name_edit<T: Named>(
             } else {
                 None
             };
-            if let Some(n) = set.filter(|n| n.0 != *s) {
-                *s = n.0.clone();
-                resp.mark_changed();
+            if let Some(n) = set {
+                text = n.0.clone();
+                // 選んだ候補は、続けて打てるように欄に残るときも、すぐ書く
+                chosen = true;
             }
         }
     } else {
         st.key = None;
     }
+    let esc = ui.input(|i| i.key_pressed(Key::Escape));
+    let why = check(&text).err().filter(|_| text != *s);
+    let mut open = resp.has_focus() || st.refocus || st.over;
+    if (chosen || !open) && !esc && text != *s {
+        match &why {
+            None => {
+                s.clone_from(&text);
+                resp.mark_changed();
+            }
+            Some(e) if enter => {
+                st.error = Some(e.clone());
+                st.refocus = true;
+                open = true;
+            }
+            Some(e) => crate::widgets::refuse(ui.ctx(), e.clone()),
+        }
+    }
+    if open && !esc {
+        if let Some(e) = &st.error {
+            crate::widgets::cell::show_error(ui, &resp, e);
+        }
+        st.draft = Some((text, s.clone()));
+    } else {
+        st.error = None;
+    }
     ui.data_mut(|d| d.insert_temp(sid, st));
-    if !s.trim().is_empty() && !known(s.trim()) {
+    // 今の値が受けない名前なら、打っていなくても
+    if let Some(e) = why.or_else(|| check(s).err()) {
         let c = ui.visuals().warn_fg_color;
-        ui.label(RichText::new("⚠").color(c)).on_hover_text(unknown);
+        ui.label(RichText::new("⚠").color(c)).on_hover_text(e);
     }
     resp
 }

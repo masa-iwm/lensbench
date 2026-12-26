@@ -198,7 +198,7 @@ impl Core {
         let r = ui.horizontal(|ui| {
             let lbl = ui.label(tr("Name"));
             let w = (ui.available_width() - 2.0 * ui.spacing().button_padding.x).clamp(60.0, 260.0);
-            ui.add(egui::TextEdit::singleline(&mut name).desired_width(w))
+            lensbench_gui_kit::widgets::word(ui, &mut name, |t| t.desired_width(w))
                 .labelled_by(lbl.id)
         });
         if r.inner.changed() {

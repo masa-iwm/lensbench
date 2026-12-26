@@ -735,7 +735,7 @@ fn name_edit_completes() {
     let rect = Cell::new(Rect::NOTHING);
     let changed = Cell::new(false);
     let body = |ui: &mut Ui| {
-        let r = ne::name_edit(ui, &mut s.borrow_mut(), 80.0, "", &items, |_| true, "");
+        let r = ne::name_edit(ui, &mut s.borrow_mut(), 80.0, "", &items, |_| Ok(()));
         rect.set(r.rect);
         changed.set(changed.get() || r.changed());
     };
@@ -763,6 +763,15 @@ fn name_edit_completes() {
         b.frame(Vec::new(), &body);
         assert_eq!(*s.borrow(), want, "{text}");
     }
+    // 打っている途中は書かず、Esc でやめると元のまま
+    *s.borrow_mut() = "BAK1".into();
+    changed.set(false);
+    b.click(rect.get().center(), PointerButton::Primary, &body);
+    b.frame(vec![Event::Text("N-".into())], &body);
+    assert_eq!(*s.borrow(), "BAK1");
+    b.frame(vec![key(Key::Escape)], &body);
+    b.frame(Vec::new(), &body);
+    assert!(*s.borrow() == "BAK1" && !changed.get());
     // 候補のクリック: 押したフレームで欄がフォーカスを失い、離したフレームでクリックが立つ
     s.borrow_mut().clear();
     changed.set(false);
@@ -782,6 +791,33 @@ fn name_edit_completes() {
     b.click(p, PointerButton::Primary, &body);
     b.frame(Vec::new(), &body);
     assert_eq!(*s.borrow(), "N-BK7");
+}
+
+/// 受けない名前は書かない: Enter なら欄に残り、ほかを押すと元の値に戻って理由を置く
+#[test]
+fn name_edit_refuses_unknown_names() {
+    use super::name_edit as ne;
+    let mut b = Bench::new();
+    let s = std::cell::RefCell::new("A".to_string());
+    let rect = Cell::new(Rect::NOTHING);
+    let body = |ui: &mut Ui| {
+        let check = |t: &str| (t.len() == 1).then_some(()).ok_or(format!("no {t}"));
+        let r = ne::name_edit(ui, &mut s.borrow_mut(), 80.0, "", &["A".to_string()], check);
+        rect.set(r.rect);
+    };
+    b.frame(Vec::new(), &body);
+    b.click(rect.get().center(), PointerButton::Primary, &body);
+    b.frame(vec![Event::Text("abc".into())], &body);
+    b.frame(vec![key(Key::Enter)], &body);
+    b.frame(Vec::new(), &body);
+    assert!(b.ctx.text_edit_focused());
+    assert_eq!(super::take_refused(&b.ctx), None);
+    b.click(Pos2::new(500.0, 300.0), PointerButton::Primary, &body);
+    b.frame(Vec::new(), &body);
+    assert!(!b.ctx.text_edit_focused());
+    assert_eq!(*s.borrow(), "A");
+    let why = super::take_refused(&b.ctx);
+    assert!(why.is_some_and(|w| w.starts_with("no ")));
 }
 
 /// 図のキー（ポインタが図の上）: ＋・－は図の中心で拡大縮小、0・F・Home は全体、矢印は移動、Backspace・Alt＋←→ は

@@ -131,7 +131,7 @@ fn text(ui: &mut Ui, label: &str, v: &mut String, hint: &str) {
         hint,
         |_| (),
         |ui, lbl| {
-            ui.add(egui::TextEdit::singleline(v).desired_width(60.0))
+            lensbench_gui_kit::widgets::word(ui, v, |t| t.desired_width(60.0))
                 .labelled_by(lbl)
                 .on_hover_text(hint);
         },

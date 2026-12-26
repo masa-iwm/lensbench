@@ -801,11 +801,9 @@ fn zgroups_ui(ui: &mut Ui, p: &mut Block) {
                 let lbl = ui.label("〜");
                 ui.add(lensbench_gui_kit::widgets::Num::new(&mut g.to).range(1..=9999))
                     .labelled_by(lbl.id);
-                ui.add(
-                    egui::TextEdit::singleline(&mut g.name)
-                        .hint_text(tr("Name"))
-                        .desired_width(50.0),
-                );
+                lensbench_gui_kit::widgets::word(ui, &mut g.name, |t| {
+                    t.hint_text(tr("Name")).desired_width(50.0)
+                });
                 role_combo(ui, ("zg_role", path.as_str(), i), &mut g.role);
                 if ui.small_button("✖").on_hover_text(tr("Remove")).clicked() {
                     remove = Some(i);
@@ -894,8 +892,7 @@ fn group_field(ui: &mut Ui, group: &mut Vec<String>, groups: &[String]) {
                 80.0,
                 none,
                 groups,
-                |_| true,
-                "",
+                |_| Ok(()),
             )
             .on_hover_text(hint)
             .changed()

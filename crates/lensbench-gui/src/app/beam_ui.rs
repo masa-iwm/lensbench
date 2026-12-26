@@ -176,8 +176,7 @@ impl Core {
         let mut ops: Option<Result<Vec<DocOp>, String>> = None;
         ui.push_id(("beam", i), |ui| {
             fields::row(ui, tr("Name"), |ui, _| {
-                let key = egui::Id::unique(("beam-name", i));
-                if let Some(to) = text_cell(ui, key, tr("Beam name"), name, 120.0) {
+                if let Some(to) = text_cell(ui, tr("Beam name"), name, 120.0) {
                     ops = Some(renamed(p, i, &to));
                 }
             });

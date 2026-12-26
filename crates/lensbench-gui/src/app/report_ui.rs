@@ -186,12 +186,10 @@ impl ReportEd {
                                         params,
                                         title,
                                     }) => {
-                                        changed |= ui
-                                            .add(
-                                                egui::TextEdit::singleline(title)
-                                                    .desired_width(140.0)
-                                                    .hint_text(layout::analysis_label(name)),
-                                            )
+                                        let hint = layout::analysis_label(name);
+                                        changed |= lensbench_gui_kit::widgets::word(ui, title, |t| {
+                                            t.desired_width(140.0).hint_text(hint)
+                                        })
                                             .on_hover_text(tr("Heading (empty: the analysis title)"))
                                             .changed();
                                         let b = &mut self.params[i];

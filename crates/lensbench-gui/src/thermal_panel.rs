@@ -25,8 +25,10 @@ pub(crate) fn settings(ui: &mut Ui, p: &mut ThermalSet) {
     section(ui, "thermal_sec", tr("Settings"), |ui| {
         let field = |ui: &mut Ui, name: &str, text: &mut String, hint: &str| {
             row(ui, name, |ui, id| {
-                let edit = egui::TextEdit::singleline(text).hint_text(hint);
-                ui.add(edit.desired_width(130.0)).labelled_by(id);
+                lensbench_gui_kit::widgets::word(ui, text, |t| {
+                    t.hint_text(hint).desired_width(130.0)
+                })
+                .labelled_by(id);
             });
         };
         field(ui, tr("Temperatures [°C]"), &mut p.temps, "-20, 60");

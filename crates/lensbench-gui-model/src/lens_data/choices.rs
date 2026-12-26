@@ -185,11 +185,27 @@ pub fn list_choices(
     }
 }
 
-/// ガラスの欄の名前を受けるか: 空・AIR・MIRROR、カタログのガラス、モデルガラス nd,νd、medium なら屈折率（1 以上の数）。
-/// カタログをまだ読んでいなければ受ける
-pub fn glass_known(t: &str, glasses: &[GlassChoice], medium: bool) -> bool {
-    glass_name(t, glasses, &[]).is_ok()
-        || (medium && t.trim().parse::<f64>().is_ok_and(|n| n >= 1.0))
+/// 要素のガラスの欄の字を受けるか、受けない理由。受けるのはカタログのガラスとモデルガラス nd,νd。媒質の欄（medium）は空
+/// （空気）と屈折率（1 以上の数）も。カタログをまだ読んでいなければ、名前は受ける
+pub fn glass_check(t: &str, glasses: &[GlassChoice], medium: bool) -> Result<(), String> {
+    let t = t.trim();
+    if t.is_empty() && !medium {
+        return Err(tr("Enter a glass name, or a model glass as nd,νd like 1.5,60").to_string());
+    }
+    if let Ok(n) = t.parse::<f64>() {
+        return match medium {
+            true if n.is_finite() && n >= 1.0 => Ok(()),
+            true => Err(trf(
+                "{} is not a refractive index (write 1 or more, a glass name, or a model glass as nd,νd like 1.5,60)",
+                &[&t],
+            )),
+            false => Err(trf(
+                "{} is not a glass name (write a model glass as nd,νd like 1.5,60)",
+                &[&t],
+            )),
+        };
+    }
+    glass_name(t, glasses, &[]).map(|_| ())
 }
 
 /// ガラスの欄に打った字を、文書に入れる名前にする: 空・AIR・MIRROR、nd,νd[,ΔPgF] のモデルガラス、表で使っているガラスは
@@ -224,7 +240,7 @@ pub fn glass_name(text: &str, glasses: &[GlassChoice], rows: &[Row]) -> Result<S
         .split(',')
         .filter_map(|x| x.trim().parse::<f64>().ok())
         .collect();
-    if (2..=3).contains(&v.len()) && m.split(',').count() == v.len() && v[0] > 0.0 {
+    if (2..=3).contains(&v.len()) && m.split(',').count() == v.len() && v[0] > 1.0 {
         return as_is;
     }
     Err(trf(

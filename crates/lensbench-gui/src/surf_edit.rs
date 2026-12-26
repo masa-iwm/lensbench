@@ -191,7 +191,7 @@ pub(crate) fn bire_ui(ui: &mut Ui, dj: usize, cur: &Value) -> Option<Value> {
     (now != was).then(|| now.value())
 }
 
-/// 入力欄（Enter・フォーカスを外したときに、今の値と違えば新しい文字を返す）
+/// 入力欄（Enter・フォーカスを外したときに、今の値と違えば新しい文字を返す。Esc で元の字に戻す）
 fn text_field(
     ui: &mut Ui,
     bufs: &mut HashMap<String, String>,
@@ -203,10 +203,14 @@ fn text_field(
     let r = ui
         .add(egui::TextEdit::singleline(buf).desired_width(f32::INFINITY))
         .accessible_name(name);
-    if r.lost_focus() && buf.trim() != cur.trim() {
-        return Some(buf.clone());
+    if !r.lost_focus() || buf.trim() == cur.trim() {
+        return None;
     }
-    None
+    if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+        *buf = cur;
+        return None;
+    }
+    Some(buf.clone())
 }
 
 /// 面 j の設定の欄。read_only は変えられない理由（ロック・組合せの要素の設定で変える面など）

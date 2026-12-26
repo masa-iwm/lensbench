@@ -46,7 +46,7 @@ impl Drive {
     }
 
     /// 文書 id の中身
-    fn text_of(&mut self, id: u64) -> String {
+    pub(super) fn text_of(&mut self, id: u64) -> String {
         let c = &mut self.h.state_mut().c;
         let v = c.with_doc(id, |c| c.d.doc.project_now().to_string());
         v.expect("the document is open")

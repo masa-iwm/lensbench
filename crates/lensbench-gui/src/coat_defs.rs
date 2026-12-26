@@ -294,7 +294,7 @@ pub(crate) fn detail(
     act
 }
 
-/// 名前の行（打ち終わったら変える）と、消すボタン
+/// 名前の行（打ち終わったら変える。Esc でやめる）と、消すボタン
 fn name_row(
     ui: &mut Ui,
     id: egui::Id,
@@ -334,7 +334,8 @@ fn name_row(
     if remove {
         return Some(Act::Remove);
     }
-    (done && !taken && !to.is_empty() && to != name).then_some(Act::Rename(to))
+    let esc = ui.input(|i| i.key_pressed(egui::Key::Escape));
+    (done && !esc && !taken && !to.is_empty() && to != name).then_some(Act::Rename(to))
 }
 
 /// 実測表・モデルのファイル（プロジェクトの `coating_tables`、後のものが勝つ）: 足す・外す

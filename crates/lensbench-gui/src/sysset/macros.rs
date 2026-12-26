@@ -29,7 +29,7 @@ pub(crate) fn ui<C: SysParts + SysHead>(ui: &mut Ui, c: &mut C, weak: egui::Colo
         let lbl = ui.label(RichText::new(format!("{}. {name}", i + 1)).strong());
         ui.horizontal(|ui| {
             ui.label(RichText::new(tr("Macro name")).color(weak));
-            if let Some(n) = name_field(ui, i, &name) {
+            if let Some(n) = name_field(ui, &name) {
                 rename = Some((i, n));
             }
             let b = ui
@@ -82,25 +82,13 @@ pub(crate) fn ui<C: SysParts + SysHead>(ui: &mut Ui, c: &mut C, weak: egui::Colo
     changed
 }
 
-/// 名前の欄（Enter・欄の外のクリックで決める）。決めた名前（変わったときだけ）
-fn name_field(ui: &mut Ui, i: usize, name: &str) -> Option<String> {
-    let id = ui.make_persistent_id(("macro_name", i));
-    let mut buf = ui
-        .data(|d| d.get_temp::<String>(id))
-        .unwrap_or_else(|| name.to_string());
-    let r = ui.add(
-        egui::TextEdit::singleline(&mut buf)
-            .desired_width(160.0)
-            .hint_text(tr("Macro name")),
-    );
-    let r = r.on_hover_text(tr("Macro name"));
-    if r.has_focus() {
-        ui.data_mut(|d| d.insert_temp(id, buf));
-        return None;
-    }
-    ui.data_mut(|d| d.remove::<String>(id));
-    let n = buf.trim();
-    (r.lost_focus() && n != name).then(|| n.to_string())
+/// 名前の欄。決めた名前（変わったときだけ）
+fn name_field(ui: &mut Ui, name: &str) -> Option<String> {
+    let mut t = name.to_string();
+    let hint = tr("Macro name");
+    lensbench_gui_kit::widgets::word(ui, &mut t, |e| e.desired_width(160.0).hint_text(hint))
+        .on_hover_text(hint);
+    Some(t.trim().to_string()).filter(|n| n != name)
 }
 
 /// マクロ i を指すソルブの数（名前か番号で指すもの。組合せの要素の面の操作）

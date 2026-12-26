@@ -1,7 +1,7 @@
 //! 設定の欄の並び（[`lensbench_gui_model::fields::Row`]）の egui の描き
 
 use lensbench_gui_kit::widgets::name_edit::name_edit;
-use lensbench_gui_kit::widgets::Num;
+use lensbench_gui_kit::widgets::{word as word_edit, Num};
 use lensbench_gui_model::fields::{self as mf, Kind, List, Many, Row};
 
 use egui::{RichText, Ui};
@@ -176,14 +176,10 @@ fn word<T>(ui: &mut Ui, v: &mut T, r: &Row<T>, cx: &RowCx, lbl: egui::Id) {
     let wide = hint_width(ui, empty, least);
     let out = match list {
         List::Glass => crate::glass_edit::glass_edit(ui, &mut t, wide, empty, false),
-        List::Coat => name_edit(ui, &mut t, wide, empty, cx.coats, |_| true, ""),
-        List::Free => ui
-            .add(
-                egui::TextEdit::singleline(&mut t)
-                    .desired_width(wide)
-                    .hint_text(*empty),
-            )
-            .labelled_by(lbl),
+        List::Coat => name_edit(ui, &mut t, wide, empty, cx.coats, |_| Ok(())),
+        List::Free => {
+            word_edit(ui, &mut t, |e| e.desired_width(wide).hint_text(*empty)).labelled_by(lbl)
+        }
     };
     // 空のときの字が無い欄（ガラスなど）は、行の名前が欄の名前
     let out = if empty.is_empty() && *list != List::Free {
@@ -258,8 +254,7 @@ fn many<T>(ui: &mut Ui, v: &mut T, r: &Row<T>, how: Many, all: &[Row<T>]) {
             (Many::Plate, Kind::Word { get, set, .. }, Kind::Num(n)) => {
                 let was = get(v, a.i);
                 let mut t = was.clone();
-                ui.add(egui::TextEdit::singleline(&mut t).desired_width(80.0))
-                    .accessible_name(r.name.as_ref());
+                word_edit(ui, &mut t, |e| e.desired_width(80.0)).accessible_name(r.name.as_ref());
                 if t != was {
                     set(v, a.i, t);
                 }

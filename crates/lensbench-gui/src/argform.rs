@@ -333,12 +333,23 @@ fn value_ui(
         }
         _ => {
             let hint = s.hint_text();
+            let was = t.clone();
             let w = (room - path_button(&s.ty)).min(text_field_width(&s.ty));
             let r = ui.add(
                 egui::TextEdit::singleline(t)
                     .hint_text(hint)
                     .desired_width(w),
             );
+            // Esc でやめたら、欄に入ったときの字に戻す
+            let was_id = r.id.with("arg-was");
+            if r.gained_focus() {
+                ui.data_mut(|d| d.insert_temp(was_id, was));
+            } else if r.lost_focus() {
+                let was = ui.data_mut(|d| d.remove_temp::<String>(was_id));
+                if let Some(was) = was.filter(|_| ui.input(|i| i.key_pressed(egui::Key::Escape))) {
+                    *t = was;
+                }
+            }
             let num = matches!(s.ty.as_str(), "num" | "count" | "int" | "surface");
             if num && r.has_focus() {
                 // ほかの数の欄と同じ刻み（素の ↑↓・Alt+↑↓ は 0.1、Shift で 1、Ctrl で 0.01、整数は 1・Shift 10。

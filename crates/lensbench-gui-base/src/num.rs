@@ -5,7 +5,7 @@
 //! - ドラッグ: [`drag_value`]。1 点で今の値の桁の 1/100（0 は 0.01）、整数は 10 点で 1。Shift で 1/10
 //! - 打った字: 全角は [`half_width`] で半角にし、[`parse_num`] で読む
 
-use crate::i18n::trf;
+use crate::i18n::{tr, trf};
 
 /// キーの増減の値（d を足し、浮動小数の端数を丸める。整数は 0 以上）
 pub fn nudge(x: f64, d: f64, int: bool) -> f64 {
@@ -80,6 +80,30 @@ pub fn num_in(t: &str, what: &str, def: f64, lo: f64, hi: f64) -> Result<f64, St
     Ok(x)
 }
 
+/// 数の欄に打った字 text が読めた値 x（読めなければ None）を、そのまま入れてよいか。数でない・有限でない・範囲 lo〜hi の外・
+/// （int なら）整数でない字は、別の数に直さずに断る。返すのは断る理由
+pub fn accept(text: &str, x: Option<f64>, int: bool, lo: f64, hi: f64) -> Result<f64, String> {
+    let t = text.trim();
+    if t.is_empty() {
+        return Err(tr("Enter a number").to_string());
+    }
+    let x = (x.filter(|x| x.is_finite())).ok_or_else(|| trf("{} is not a number", &[&t]))?;
+    // 型の端（i64 の最大など）は、範囲が無いのと同じ
+    let end = |x: f64| (x.abs() < 1e15).then(|| lensbench_core::text::fmt_num(x));
+    if x < lo || x > hi {
+        return Err(match (end(lo), end(hi)) {
+            (Some(lo), Some(hi)) => trf("{} is out of range ({} to {})", &[&t, &lo, &hi]),
+            (Some(lo), None) => trf("{} is out of range ({} or more)", &[&t, &lo]),
+            (None, Some(hi)) => trf("{} is out of range ({} or less)", &[&t, &hi]),
+            (None, None) => trf("{} is out of range", &[&t]),
+        });
+    }
+    if int && x.fract() != 0.0 {
+        return Err(trf("{} is not a whole number", &[&t]));
+    }
+    Ok(x)
+}
+
 /// 数の欄に打った全角の数字・英字・記号を半角に（IME を ON にしたまま打った数）
 pub fn half_width(s: &str) -> String {
     let half = |c: char| match c {
@@ -124,6 +148,22 @@ mod tests {
         for s in ["inf", "-inf", "nan", "NaN", "abc"] {
             assert!(parse_num(s, "x").is_err(), "{s}");
         }
+    }
+
+    #[test]
+    fn only_the_typed_number_is_accepted() {
+        let ok = |x: f64, int, lo, hi| accept("t", Some(x), int, lo, hi).is_ok();
+        assert!(ok(2.5, false, 0.0, 10.0) && ok(3.0, true, 1.0, 9.0));
+        assert!(ok(-1e30, false, f64::NEG_INFINITY, f64::INFINITY));
+        assert!(!ok(2.5, true, 1.0, 9.0) && !ok(-0.1, false, 0.0, 10.0));
+        for x in [None, Some(f64::NAN), Some(f64::INFINITY)] {
+            let e = accept(" 1,5 ", x, false, f64::MIN, f64::MAX).unwrap_err();
+            assert_eq!(e, "1,5 is not a number");
+        }
+        let e = |lo, hi| accept("-7", Some(-7.0), false, lo, hi).unwrap_err();
+        assert_eq!(e(0.001, 1e4), "-7 is out of range (0.001 to 10000)");
+        assert_eq!(e(0.0, f64::INFINITY), "-7 is out of range (0 or more)");
+        assert_eq!(e(f64::MIN, -8.0), "-7 is out of range (-8 or less)");
     }
 
     #[test]
