@@ -696,6 +696,13 @@ fn coating_models_come_from_the_store_when_missing() {
     std::fs::remove_dir_all(dir.join("cache")).unwrap();
     let e = lensbench_cad::coat_remote::fetch(lensbench_cad::store().as_ref(), "ZEC_R", &h)
         .unwrap_err();
+    // 系の読みは続け、その膜を使うときの誤りに取れなかった理由を出す
+    let c = Coatings::for_system(&s).unwrap();
+    assert!(
+        c.unfetched["zec_r"].contains("match the index"),
+        "{:?}",
+        c.unfetched
+    );
     assert!(
         e.message()
             .unwrap_or_default()

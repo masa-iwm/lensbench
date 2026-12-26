@@ -4,6 +4,7 @@
 
 use egui::{Color32, RichText, Ui};
 use lensbench_docedit::sys_parts::SysParts;
+use lensbench_project::FitMark;
 
 use crate::coat_defs::SysTables;
 use lensbench_docedit::sys_parts::SysHead;
@@ -407,22 +408,26 @@ pub(crate) struct SourceWaves {
     pub(crate) got: Option<(Vec<Wave>, usize)>,
     /// 最後の返事の注意か誤り
     pub(crate) notes: Option<Result<Vec<String>, String>>,
-    /// 作る波長の数（None は 5）
+    /// 打ち直した波長の数（None は印の値か 5）
     count: Option<usize>,
     /// 「開口を光源から」（serve の aperture_from_source）
     pub(crate) ap: OpsReq,
-    /// 開口を遠視野の 1/e² の NA の何倍にするか（None は 1）
+    /// 開口を遠視野の 1/e² の NA の何倍にするか（打ち直した値。None は印の値か 1）
     ap_scale: Option<f64>,
     /// 「カメラに合わせる」（serve の fit_camera）
     pub(crate) cam: OpsReq,
-    /// マウントの面にする要素の id（None はフランジバックを合わせない）
-    cam_mount: Option<String>,
-    /// センサの前の板（カバーガラス・IRCF など）を足すか（None は足す）
+    /// 選び直したマウントの面にする要素の id（中の None はフランジバックを合わせない、外の None は印の値か無し）
+    cam_mount: Option<Option<String>>,
+    /// センサの前の板（カバーガラス・IRCF など）を足すか（None は印の値か、足す）
     cam_window: Option<bool>,
     /// 合わせた値が今の光源・カメラに合っているか（serve の fit_check の `checks`。None はまだ・印が無い）
     pub(crate) check: Option<Vec<serde_json::Value>>,
     /// check を頼んだ文書の版
     pub(crate) check_rev: Option<u64>,
+    /// 今の光束の、合わせた印（文書の `fitted`。欄の初めの値になる）
+    marks: Vec<FitMark>,
+    /// 頼む前に、今の文書の組み直しを始めた
+    pub(crate) rebuilt: bool,
 }
 
 /// 返事の文書の操作を App が当てる要求（params・待ち・最後の返事の注意か誤り）
@@ -487,6 +492,32 @@ impl SourceWaves {
         self.check = v.and_then(|v| v["checks"].as_array().cloned());
     }
 
+    /// 今の光束の合わせた印 marks に替える。変わったら（合わせた・元に戻した・別の文書）、欄は印の値から始める
+    pub(crate) fn set_marks(&mut self, marks: Vec<FitMark>) {
+        if self.marks != marks {
+            self.marks = marks;
+            (self.count, self.ap_scale) = (None, None);
+            (self.cam_mount, self.cam_window) = (None, None);
+        }
+    }
+
+    /// 頼む物があるか
+    pub(crate) fn wants(&self) -> bool {
+        self.want.is_some() || self.ap.want.is_some() || self.cam.want.is_some()
+    }
+
+    /// 頼もうとした物を、理由 e でやめる
+    pub(crate) fn give_up(&mut self, e: &str) {
+        if self.want.take().is_some() {
+            self.failed(e);
+        }
+        for r in [&mut self.ap, &mut self.cam] {
+            if r.want.take().is_some() {
+                r.done(Err(e.to_string()));
+            }
+        }
+    }
+
     /// 種類 kind（`waves`・`aperture`・`camera`）の合わせた値が合っていなければ、その注意の行（⚠）
     fn check_ui(&self, ui: &mut Ui, kind: &str) {
         let col = lensbench_gui_kit::theme::warn(ui.visuals());
@@ -508,7 +539,11 @@ impl SourceWaves {
         let weak = theme::weak_text(ui.visuals());
         fields::flow(ui, |ui| {
             let (first, min, max) = sf::FIT_COUNT;
-            let was = self.count.unwrap_or(first);
+            let mark = self.marks.iter().find_map(|m| match m {
+                FitMark::Waves { count, .. } => Some(*count),
+                _ => None,
+            });
+            let was = self.count.or(mark).unwrap_or(first);
             let mut n = was;
             let lbl = ui.label(RichText::new(tr("Count")).small().color(weak));
             ui.add(lensbench_gui_kit::widgets::Num::new(&mut n).range(min..=max))
@@ -537,7 +572,11 @@ impl SourceWaves {
         let weak = theme::weak_text(ui.visuals());
         fields::flow(ui, |ui| {
             let (first, min, max) = sf::FIT_SCALE;
-            let was = self.ap_scale.unwrap_or(first);
+            let mark = self.marks.iter().find_map(|m| match m {
+                FitMark::Aperture { scale, .. } => Some(*scale),
+                _ => None,
+            });
+            let was = self.ap_scale.or(mark).unwrap_or(first);
             let mut k = was;
             let lbl = ui.label(RichText::new(tr("× fiber NA")).small().color(weak));
             ui.add(
@@ -567,25 +606,31 @@ impl SourceWaves {
     fn camera_ui(&mut self, ui: &mut Ui, ids: &[String], id: egui::Id) {
         let weak = theme::weak_text(ui.visuals());
         fields::flow(ui, |ui| {
-            let mut window = self.cam_window.unwrap_or(true);
+            let mark = self.marks.iter().find_map(|m| match m {
+                FitMark::Camera { mount, window, .. } => Some((mount.clone(), *window)),
+                _ => None,
+            });
+            let (mount, plates) = mark.unwrap_or((None, true));
+            let mut window = self.cam_window.unwrap_or(plates);
             ui.checkbox(&mut window, tr("Sensor window plates"))
                 .on_hover_text(tr("The camera's plates in front of the sensor: cover glass, IR cut filter, low-pass filter, protective window"));
             self.cam_window = Some(window);
             let lbl = ui.label(RichText::new(tr("Mount face after")).small().color(weak));
             let none = tr("(flange back not set)");
-            let cur = self.cam_mount.clone().filter(|m| ids.contains(m));
+            let cur = self.cam_mount.clone().unwrap_or(mount);
+            let cur = cur.filter(|m| ids.contains(m));
             egui::ComboBox::from_id_salt(id.with("cam_mount"))
                 .selected_text(cur.clone().unwrap_or_else(|| none.to_string()))
                 .show_ui(ui, |ui| {
                     if ui.selectable_label(cur.is_none(), none).clicked() {
-                        self.cam_mount = None;
+                        self.cam_mount = Some(None);
                     }
                     for m in ids {
                         if ui
                             .selectable_label(cur.as_deref() == Some(m.as_str()), m)
                             .clicked()
                         {
-                            self.cam_mount = Some(m.clone());
+                            self.cam_mount = Some(Some(m.clone()));
                         }
                     }
                 })

@@ -206,6 +206,113 @@ fn flow_aperture_from_the_light_source() {
     d.choose("Apodization type", 0, "Cosine cubed");
     assert_eq!(apod(&mut d), "cosine_cubed", "[type]");
     assert!(!d.shown("Apodization factor"), "[factor is hidden]");
+    // 倍率は合わせた印から戻る（保存して開き直しても、1 に戻らない）
+    let op =
+        json!({"op": "set_project", "fields": {"fitted": [{"fit": "aperture", "scale": 1.6}]}});
+    d.h.state_mut()
+        .c
+        .apply_doc_ops(&[serde_json::from_value(op).unwrap()])
+        .unwrap();
+    d.settle();
+    d.press("Aperture from the light source");
+    d.settle_rest();
+    let a = d.app().c.d.doc.truth_ref().aperture.value;
+    assert!((a - 0.16).abs() < 1e-12, "[the factor of the mark] {a}");
+}
+
+/// 自動で組み直さない設定で、足したばかりの光源から開口を合わせる: 先に組んでから答える（光源が無いと断らない）
+#[test]
+fn flow_aperture_from_a_source_not_built_yet() {
+    let mut d = Drive::new(
+        "aperture from a source not built yet",
+        open("examples/projects/P27_power_budget.json"),
+    );
+    d.menu(&["System", "Aperture and stop"]);
+    let was = d.app().c.d.doc.truth_ref().sources.clone();
+    let set = |d: &mut Drive, s: &Value| {
+        let op = json!({"op": "set_project", "fields": {"sources": s}});
+        let c = &mut d.h.state_mut().c;
+        c.apply_doc_ops(&[serde_json::from_value(op).unwrap()])
+            .unwrap();
+    };
+    set(&mut d, &json!([]));
+    d.settle();
+    d.settle_rest();
+    d.h.state_mut().c.s.auto_build = false;
+    set(&mut d, &json!(was));
+    d.settle();
+    d.press("Aperture from the light source");
+    d.settle_rest();
+    let a = &d.app().c.d.doc.truth_ref().aperture;
+    assert_eq!(a.value, 0.1, "[aperture] {a:?}");
+}
+
+/// 光束を見ているときの倍率は、先に書いた基本の印でなく、その光束の印から始まる
+#[test]
+fn flow_aperture_factor_of_the_shown_beam() {
+    let mut d = Drive::new(
+        "aperture factor of the shown beam",
+        open("examples/projects/P27_power_budget.json"),
+    );
+    let op = json!({"op": "set_project", "fields": {
+        "beams": [{"name": "b"}],
+        "fitted": [
+            {"fit": "aperture", "scale": 1.2},
+            {"fit": "aperture", "beam": "b", "scale": 1.6}
+        ]
+    }});
+    let c = &mut d.h.state_mut().c;
+    c.apply_doc_ops(&[serde_json::from_value(op).unwrap()])
+        .unwrap();
+    let mut g = c.d.doc.gui_view().clone();
+    g.set_beam(&c.d.doc.truth(), "b");
+    c.apply_doc_view(&[], g).unwrap();
+    d.settle();
+    d.menu(&["System", "Aperture and stop"]);
+    d.press("Aperture from the light source");
+    d.settle_rest();
+    let p = serde_json::to_value(d.app().c.d.doc.truth_ref()).unwrap();
+    let marks = p["fitted"].as_array().unwrap();
+    let b = marks.iter().find(|m| m["beam"] == "b").unwrap();
+    assert_eq!(b["scale"], 1.6, "{marks:?}");
+    assert!(!d.app().c.d.status.error, "{}", d.app().c.d.status.text);
+}
+
+/// 空の文書にカメラを先に置き、その後でレンズを足す: レンズはカメラの前に入る
+#[test]
+fn flow_a_lens_after_a_camera() {
+    use lensbench_docedit::fig_edit::FigEdit;
+    use lensbench_project::Block;
+    let mut d = Drive::quiet(
+        "a lens after a camera",
+        Args {
+            lens_dirs: vec![root().join("examples/lenses/LBD").display().to_string()],
+            ..Args::default()
+        },
+    );
+    d.settle();
+    pick_row(&mut d, "LB CAM-5M-GE");
+    d.press("📷 Use as the detector's sensor");
+    let lens = FigEdit::Insert {
+        at: 0,
+        pick: Box::new(Block::new(lensbench_docedit::elem::ElemKind::Lens)),
+        air: 5.0,
+        split: false,
+        lock: false,
+    };
+    let p = d.app().c.d.doc.truth_ref().clone();
+    let ops = lensbench_docedit::fig_edit::fig_ops(&p, None, &lens);
+    d.h.state_mut()
+        .c
+        .apply_doc_ops(&ops.expect("can insert").unwrap())
+        .unwrap();
+    d.settle();
+    let b = &d.app().c.d.doc.truth_ref().blocks;
+    assert!(
+        b.iter().any(|b| matches!(b, Block::Lens { .. }))
+            && matches!(b.last(), Some(Block::Detector(_))),
+        "{b:?}"
+    );
 }
 
 /// 分岐のある BS で終わる見本（往復の干渉計）でカタログのカメラを「検出器のセンサにする」→ 2 つの腕の光が終わる口 D の先に

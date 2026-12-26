@@ -4,7 +4,7 @@
 use super::*;
 use crate::run_data::RunResult;
 use lensbench_core::i18n::tr as tr_core;
-use lensbench_gui_model::notices::result_notes;
+use lensbench_gui_model::notices::{off_cards, result_notes};
 
 /// 全文の欄の幅
 const WIDTH: f32 = 420.0;
@@ -18,7 +18,8 @@ impl Core {
         let head = crate::figure_view::head(ui.ctx(), id, &cfg.cmd);
         let over = head.as_ref().filter(|_| cfg.view == View::Figure);
         let over = over.map_or(&[][..], |h| &h.notes);
-        notes_mark(ui, &result_notes(v, &self.d.sys.notices.list), over);
+        let doc = off_cards(&self.d.sys.notices.list);
+        notes_mark(ui, &result_notes(v, &doc), over);
     }
 
     /// カード id が見せている、解析 cmd の結果（計算できなかったカードは誤りだけなので None）

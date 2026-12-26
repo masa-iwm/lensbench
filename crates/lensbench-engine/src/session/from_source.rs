@@ -637,12 +637,14 @@ pub(crate) struct Fit {
 }
 
 /// 合わせた値が今の光源・カメラに合っていないときの注意（[`fit_check`] の `notes`。印が無い・プロジェクトでなければ
-/// 空）。解析の結果の `warnings` に足す（CLI・Python・serve で同じ文）。判定できなければその誤りを注意に
-pub fn fit_notes(fs: &FileSource) -> Vec<String> {
-    fit(fs).notes
+/// 空）と、系 sys の光束が玉や鏡より太いときの注意。解析の結果の `warnings` に足す（CLI・Python・serve で同じ文）。判定できなければその誤りを注意に
+pub fn system_notes(fs: &FileSource, sys: &lensbench_core::System) -> Vec<String> {
+    let mut out = fit(fs).notes;
+    out.extend(lensbench_analysis::footprint::overfill_note(sys));
+    out
 }
 
-/// [`fit_notes`] と、印ごとの `checks`
+/// 合わせた値の注意と、印ごとの `checks`
 pub(crate) fn fit(fs: &FileSource) -> Fit {
     // 印の無い系（.zmx・系ファイル・合わせていないプロジェクト）は何も計算しない。まだ読んでいないファイル
     // （CLI・Python）は、文書に印の鍵が無ければプロジェクトとして読みもしない（面の多い系でも解析の速さを変えない）

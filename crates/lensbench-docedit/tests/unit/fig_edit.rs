@@ -133,19 +133,31 @@ fn insert_into_an_empty_system_goes_before_the_detector() {
         (ElemKind::Lens, 7.5, true),
         (ElemKind::Surfaces, 0.0, false),
     ] {
-        let e = FigEdit::Insert {
-            at: 0,
+        let insert = |at| FigEdit::Insert {
+            at,
             pick: Box::new(Block::new(kind)),
             air,
             split,
             lock: false,
         };
-        let q = apply(&p, &fig_ops(&p, None, &e).unwrap().unwrap()).unwrap();
+        let q = apply(&p, &fig_ops(&p, None, &insert(0)).unwrap().unwrap()).unwrap();
         assert!(matches!(
             q.blocks.last(),
             Some(lensbench_project::Block::Detector(_))
         ));
         ex.line(format!("{kind:?}"), outcome(&Ok(q)));
+        // カタログのカメラを先に置いた文書のように、検出器に id が無くても、要素の後ろへ足しても同じ
+        let mut p = p.clone();
+        p.blocks.last_mut().unwrap().id_mut().clear();
+        for at in [0, 1] {
+            p = apply(&p, &fig_ops(&p, None, &insert(at)).unwrap().unwrap()).unwrap();
+            assert!(matches!(
+                p.blocks.last(),
+                Some(lensbench_project::Block::Detector(d)) if d.id.is_empty()
+            ));
+        }
+        let same = |b: &&Block| b.kind() == kind;
+        assert_eq!(p.blocks.iter().filter(same).count(), 2, "{:?}", p.blocks);
     }
     ex.check();
 }

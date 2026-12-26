@@ -73,6 +73,10 @@ pub(super) fn add_menu(ui: &mut Ui, ends: bool, bs_ids: &[String]) -> Option<Blo
         ui.close();
         return Some(Block::join(&bs_ids[0], "d"));
     }
+    ui.separator();
+    ui.weak(tr(
+        "Catalog lenses and cameras: set the path to this port, then add them from Parts",
+    ));
     None
 }
 

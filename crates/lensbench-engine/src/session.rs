@@ -247,6 +247,8 @@ pub struct Session {
     read_cache: read_cache::ReadCache,
     /// 合わせた値の判定（[`Session::fit`]。serve の `fit_check` と解析の `warnings`）と、それを出した系の版（[`Session::rev`]）
     fit: Mutex<Option<(u64, Arc<from_source::Fit>)>>,
+    /// 光束が玉より太いときの注意（[`Session::overfill`]）と、それを出した系の版
+    overfill: Mutex<Option<(u64, Option<String>)>>,
 }
 
 /// 場ごとの計算の既定。None の項目はプロセスの既定（入口が環境変数・登録で決めたもの）を使う。
@@ -343,6 +345,7 @@ impl Session {
             scope,
             read_cache: Default::default(),
             fit: Default::default(),
+            overfill: Default::default(),
         }
     }
 
@@ -396,11 +399,6 @@ impl Session {
         let f = Arc::new(with_file_source(self, from_source::fit).unwrap_or_default());
         *self.fit.lock_ok() = Some((rev, f.clone()));
         f
-    }
-
-    /// [`Session::fit`] の注意
-    pub(crate) fn fit_notes(&self) -> Vec<String> {
-        self.fit().notes.clone()
     }
 
     /// 系か段を変えた（[`Session::rev`] を上げる）
@@ -617,7 +615,7 @@ pub mod args;
 #[doc(hidden)]
 pub mod catalog;
 mod from_source;
-pub use from_source::fit_notes;
+pub use from_source::system_notes;
 #[doc(hidden)]
 pub mod layout;
 mod layout3d;

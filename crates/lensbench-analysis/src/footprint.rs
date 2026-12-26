@@ -3,8 +3,9 @@
 //! 瞳の格子（`lensbench_core::opd::pupil_grid`）の光線を系のケラレ係数込みで追跡し、選んだ面の局所座標の交点を集める。
 //! その面より前でけられた光線は面に届かないので点にしない（その面でけられる光線は点にし、外れたことは割合に出す）。
 
-use lensbench_core::surface::Aperture;
+use lensbench_core::surface::{Aperture, SurfType};
 use lensbench_core::system::{FieldSel, Launch, RecSel, Trace};
+use lensbench_core::trace::RayStatus;
 use lensbench_core::{invalid, Result, System};
 
 /// 円を描く点の数
@@ -239,4 +240,55 @@ pub fn unvignetted(s: &System, field: FieldSel, w: usize, n: usize, vig: bool) -
     let t = trace(s, field, w, &px, &py, vig, RecSel::Off)?;
     let ok = (0..px.len()).filter(|&i| t.ok(i)).count();
     Ok(ok as f64 / px.len() as f64)
+}
+
+/// [`overfill_note`] の瞳の格子（n×n）
+const OVERFILL_GRID: usize = 15;
+/// 注意を出す、届かない光線の割合。中心遮蔽の望遠鏡（面積で 1〜2 割）は超えない
+const OVERFILL_SHARE: f64 = 0.3;
+
+/// 光束が玉や鏡より太く、光線の多く（[`OVERFILL_SHARE`] より多く）が像面へ届かないときの注意（英語）。軸に一番近い視野の
+/// 主波長で見る。わざと切る所（空気の中の絞り・開口・遮蔽）で止まる光線は
+/// 数えない（玉や鏡の面が絞りなら、その縁で止まる分も数える）。追跡できない系は None
+/// （解析そのものが誤りを出す）
+pub fn overfill_note(s: &System) -> Option<String> {
+    let far = |i: &usize| s.fields[*i].x.hypot(s.fields[*i].y);
+    let f = (0..s.fields.len()).min_by(|a, b| far(a).total_cmp(&far(b)))?;
+    let (px, py) = lensbench_core::opd::pupil_grid(OVERFILL_GRID);
+    let t = trace(s, f.into(), s.primary, &px, &py, true, RecSel::Off).ok()?;
+    let edge = lensbench_core::surface::medium_edges(&s.surfaces);
+    let part = |k: usize| {
+        let d = &s.surfaces[k];
+        edge[k] || d.is_mirror() || d.typ() == SurfType::Paraxial
+    };
+    let mut lost = vec![0usize; s.surfaces.len()];
+    for r in &t.rays {
+        match r.status {
+            RayStatus::Ok if r.vig > 0 && part(r.vig) => lost[r.vig] += 1,
+            // 先に開口でけられた光線は、その開口で数える
+            RayStatus::Missed { surf } | RayStatus::Tir { surf } => {
+                let k = if r.vig > 0 { r.vig } else { surf };
+                if r.vig == 0 || part(k) {
+                    lost[k] += 1;
+                }
+            }
+            _ => {}
+        }
+    }
+    let share = lost.iter().sum::<usize>() as f64 / px.len() as f64;
+    if share <= OVERFILL_SHARE {
+        return None;
+    }
+    let k = (0..lost.len()).max_by_key(|&k| (lost[k], std::cmp::Reverse(k)))?;
+    let d = &s.surfaces[k];
+    let size = match d.ap {
+        Aperture::Circular { max, .. } => max,
+        Aperture::Floating { semi } => semi,
+        _ => d.semi,
+    } * 2.0;
+    let (pct, epd) = (format!("{:.0}", share * 100.0), s.paraxial().epd);
+    Some(format!(
+        "{pct} % of the rays of field {f} at the primary wavelength don't get through the lenses and mirrors; surface {k} (diameter {size:.4} mm) stops the most, and the entrance pupil diameter is {epd:.4} mm",
+        f = f + 1,
+    ))
 }

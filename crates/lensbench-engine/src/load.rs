@@ -651,6 +651,8 @@ pub struct CoatInterfaces {
     pub auto: Vec<AutoCoat>,
     /// 登録した膜の一覧から入れた膜（膜, 一覧の名前）
     pub registered: Vec<(String, String)>,
+    /// 共有の置き場から取れなかった膜（名前 → 理由）
+    pub unfetched: std::collections::HashMap<String, String>,
     /// 注意（同じ名前の膜が 2 か所にあったときなど）
     pub notes: Vec<String>,
 }
@@ -702,6 +704,7 @@ pub fn coat_interfaces(s: &System, tables: &[PathBuf]) -> lensbench_core::Result
     Ok(CoatInterfaces {
         list: v,
         needs: need,
+        unfetched: c.unfetched,
         auto,
         registered: c.registered.clone(),
         notes: c.notes.clone(),

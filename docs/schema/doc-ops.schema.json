@@ -1440,7 +1440,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "ブロックを足す。`after`・`before` は同じ並びのブロックの id（どちらも無ければ最上位の並びの最後、\n`into` があればその群の並びの最後）。id は文書の中で別々に",
+          "description": "ブロックを足す。`after`・`before` は同じ並びのブロックの id（どちらも無ければ最上位の並びの最後。最後が\n検出器ならその前。`into` があればその群の並びの最後）。id は文書の中で別々に",
           "properties": {
             "after": {
               "description": "このブロック（id）のすぐ後に置く",

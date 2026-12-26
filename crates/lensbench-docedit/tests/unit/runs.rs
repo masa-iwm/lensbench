@@ -127,7 +127,7 @@ fn applying_and_reverting_keeps_later_edits() {
         serde_json::to_value(&back.blocks).unwrap(),
         serde_json::to_value(doc(1.0, 9.0).blocks).unwrap()
     );
-    r.reverted(a);
+    r.reverted(a, &now, &back);
     assert!(r.get(a).unwrap().applied.is_none());
 }
 
@@ -506,4 +506,45 @@ fn going_back_past_two_results_clears_both() {
     r.settle(&doc(1.5, 3.0));
     r.follow(&doc(1.0, 2.0));
     assert!(!r.any_applied());
+}
+
+/// 元に戻した反映を、やり直すと印も戻る。反映を戻すボタンの後も、元に戻す・やり直すに合わせて印が付いて外れる
+#[test]
+fn redoing_puts_the_mark_back() {
+    let row = |r: &R, id| r.get(id).unwrap().applied.as_ref().map(|a| a.row);
+    let mut r = R::default();
+    let a = done(&mut r, RunKind::Optimize, 1);
+    let s = done(&mut r, RunKind::Swap, 2);
+    let docs = [doc(1.0, 2.0), doc(1.5, 2.0), doc(1.6, 2.0), doc(1.7, 2.0)];
+    r.applied(a, docs[0].clone(), None);
+    r.settle(&docs[1]);
+    // 同じ実行の別の組を続けて入れる
+    for k in [0, 1] {
+        r.applied(s, docs[k + 1].clone(), Some(k));
+        r.settle(&docs[k + 2]);
+    }
+    let want = [
+        (None, None),
+        (Some(None), None),
+        (Some(None), Some(Some(0))),
+        (Some(None), Some(Some(1))),
+    ];
+    for k in [2, 1, 0, 1, 2, 3, 0, 3] {
+        r.follow(&docs[k]);
+        assert_eq!((row(&r, a), row(&r, s)), want[k], "{k}");
+    }
+    // やり直した後も、後のものから戻せる
+    assert!(r.last_applied(s) && !r.last_applied(a));
+    // 後で別の所を変えてから、反映を戻すボタンで戻す
+    let edited = doc(1.7, 9.0);
+    r.follow(&edited);
+    let ops = r.revert_ops(s, &edited).unwrap();
+    let back = doc_ops::apply(&edited, &ops).unwrap();
+    r.reverted(s, &edited, &back);
+    r.follow(&back);
+    assert_eq!((row(&r, a), row(&r, s)), want[1]);
+    r.follow(&edited);
+    assert_eq!((row(&r, a), row(&r, s)), want[3]);
+    r.follow(&back);
+    assert_eq!((row(&r, a), row(&r, s)), want[1]);
 }

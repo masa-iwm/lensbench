@@ -545,6 +545,8 @@ impl Analysis for PowerBudget {
                     None => on_detector.push((id.clone(), kind.clone(), vec![(name, e)])),
                 }
             }
+            notes.extend(super::sensor::coupling_note(&o.row));
+            notes.extend(super::sensor::saturation_note(&o.row["detector"]));
             beams.push(o.row);
         }
         let detectors: Vec<Value> = on_detector

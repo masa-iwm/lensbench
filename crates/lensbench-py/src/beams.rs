@@ -150,8 +150,11 @@ pub(crate) fn run_file<'py>(
             } else {
                 an.run_json(&cx, params)
             }?;
-            // ボタンで合わせた値が今の光源・カメラに合っていなければ注意に（CLI・serve と同じ文）
-            lensbench_analysis::add_warnings(&mut v, &lensbench_engine::session::fit_notes(&src));
+            // 合わせた値が今の光源・カメラに合っていない・光束が玉より太いなら注意に（CLI・serve と同じ文）
+            lensbench_analysis::add_warnings(
+                &mut v,
+                &lensbench_engine::session::system_notes(&src, &s),
+            );
             Ok(v)
         })
     })?

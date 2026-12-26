@@ -383,6 +383,32 @@ fn exposure_of(out: &mut Value, sn: &Sensor, rate: f64, exposure: Exposure) {
     }
 }
 
+/// 飽和した検出器 det（照度の計算の `detector`）の注意
+pub(super) fn saturation_note(det: &Value) -> Option<String> {
+    let (e, t, full) = (
+        det["peak_pixel_e"].as_f64()?,
+        det["exposure_s"].as_f64()?,
+        det["saturation_s"].as_f64()?,
+    );
+    (det["saturated"] == true).then(|| {
+        format!(
+            "detector {id}: the brightest pixel saturates; it would collect {e:.0} e⁻, {x:.1} times its full well (the electrons shown are not cut at the full well)",
+            id = det["id"].as_str().filter(|x| !x.is_empty()).unwrap_or("camera"),
+            x = t / full,
+        )
+    })
+}
+
+/// 光束の開口が光源の光を切っているときの注意（row は光量の通し計算の 1 つの光束）。1 % までは出さない
+pub(super) fn coupling_note(row: &Value) -> Option<String> {
+    let c = row["coupled"].as_f64().filter(|c| *c < 0.99)?;
+    Some(format!(
+        "source {id}: {p:.1} % of its power is outside the aperture of the system and is not counted (set the aperture from the light source with a larger factor to take it in)",
+        id = row["source"].as_str().unwrap_or_default(),
+        p = (1.0 - c) * 100.0,
+    ))
+}
+
 /// センサの面に落ちた光 hits から、面に入るパワー・照度・画素の電子数と、色と偏光子の組 cells ごとの電子数
 pub(super) fn sensor_stats(
     sn: &Sensor,

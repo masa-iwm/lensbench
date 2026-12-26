@@ -72,7 +72,7 @@ pub(crate) fn run(
         })?
         .map_err(analysis_err)?;
         let mut v = v;
-        lensbench_analysis::add_warnings(&mut v, &sess.fit_notes());
+        lensbench_analysis::add_warnings(&mut v, &sess.system_notes());
         return Ok(Answer::Json(v));
     }
     // 書き出さないなら結果は型のまま（同じプロセスの呼び手は JSON を通さずに読む）
@@ -85,7 +85,7 @@ pub(crate) fn run(
             def.run_typed(&cx, &params)
         })?
         .map_err(analysis_err)?;
-        let t = t.with_warnings(sess.fit_notes());
+        let t = t.with_warnings(sess.system_notes());
         return Ok(Answer::Analysis(Box::new(t)));
     }
     let (out, to_save) = crate::session::with_source(sess, |src| {
@@ -97,7 +97,7 @@ pub(crate) fn run(
     })?
     .map_err(analysis_err)?;
     let mut out = out;
-    lensbench_analysis::add_warnings(&mut out, &sess.fit_notes());
+    lensbench_analysis::add_warnings(&mut out, &sess.system_notes());
     if let (Some(p), Some(v)) = (&save, to_save.value(&out)) {
         // 書き出しの provenance には今の系（編集も入る）の hash を刻む
         crate::provenance::set(&sys);

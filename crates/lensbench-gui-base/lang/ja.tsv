@@ -3339,4 +3339,6 @@ Map size	図の大きさ
 Cell size	升の大きさ
 Cell size in pixels	升の大きさ（画素）
 Sections through	断面の位置
+Catalog lenses and cameras: set the path to this port, then add them from Parts	カタログのレンズ・カメラは、経路をこのポートへ替えてから、部品のパネルで追加します
+The system could not be updated, so the values were not set	システムを更新できなかったので、値を入れませんでした
 State {} reverses this lens, so its stop, overrides or solves would move to another surface there. Remove them or the reversal in the state first	状態 {} がこのレンズを反転しているので、レンズの絞り・面の上書き・ソルブがその状態では別の面に移ってしまいます。先にそれらか、状態の反転を外してください

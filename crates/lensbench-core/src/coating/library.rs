@@ -140,6 +140,8 @@ pub struct Coatings {
     /// 自動で膜ファイルに入れた層の並び・表の膜の名前（近似の膜 `.lbcs`・登録した一覧・登録した形式。明示して読んだ
     /// モデル・実測表のある膜から外すため）
     pub auto_stacks: Vec<String>,
+    /// 共有の置き場から取れなかった膜（系の膜の名前 → 理由）
+    pub unfetched: HashMap<String, String>,
     /// 注意（同じ名前の膜が 2 か所にあり、先のものを使ったときなど）
     pub notes: Vec<String>,
     /// 偏光追跡の層の並びの境界の表（[`Coatings::stack_table`]）
@@ -329,6 +331,7 @@ impl Coatings {
             auto_measured: Vec::new(),
             registered: Vec::new(),
             auto_stacks: Vec::new(),
+            unfetched: HashMap::new(),
             notes: Vec::new(),
             cos_tables: CosTables::default(),
         };
@@ -514,12 +517,16 @@ impl Coatings {
             let remote;
             let p = match found.get(&coat.to_uppercase()) {
                 Some((_, p)) => p,
-                None => match super::remote::remote_loader().and_then(|f| f(dir, coat)) {
-                    Some(r) => {
+                None => match super::remote::remote_loader().map(|f| f(dir, coat)) {
+                    Some(Ok(Some(r))) => {
                         remote = r;
                         &remote
                     }
-                    None => continue,
+                    Some(Err(why)) => {
+                        self.unfetched.insert(coat.to_string(), why);
+                        continue;
+                    }
+                    Some(Ok(None)) | None => continue,
                 },
             };
             // 足した形式（同梱と同じ拡張子なら足した方）

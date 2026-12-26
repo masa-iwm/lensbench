@@ -512,6 +512,7 @@ impl Core {
 
     /// 実行 id の反映を戻す（反映の後に変えた所は残す）
     fn revert_run(&mut self, id: u64) {
+        let was = self.d.doc.truth_ref().clone();
         let r = self
             .d
             .p
@@ -520,7 +521,7 @@ impl Core {
             .and_then(|ops| self.apply_doc_ops(&ops));
         match r {
             Ok(()) => {
-                self.d.p.runs.reverted(id);
+                self.d.p.runs.reverted(id, &was, self.d.doc.truth_ref());
                 self.rebuild_if_manual();
             }
             Err(e) => {

@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 
 /// フォルダに無い膜のモデルを取る口（膜ファイルのフォルダ、膜の名前）→ 取ったファイル（`.lbcb` など）
-pub type RemoteLoader = fn(&Path, &str) -> Option<PathBuf>;
+pub type RemoteLoader = fn(&Path, &str) -> Result<Option<PathBuf>, String>;
 
 /// 拡張の表（[`crate::ext::Ext`]）の欄: フォルダに無い膜のモデルを取る口
 #[derive(Clone, Copy, Default)]

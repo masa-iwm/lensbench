@@ -33,6 +33,7 @@ fn kind_label(kind: &str) -> &'static str {
         "mech" => n_("Mechanics"),
         "model_glass" => n_("Glass"),
         "coating" => n_("Coating"),
+        "overfill" => n_("Vignetting"),
         "load" => n_("Reading the file"),
         _ => n_("Notices"),
     }
@@ -66,6 +67,13 @@ pub fn clipping(v: &Value) -> Vec<Clip<'_>> {
 
 /// 解析の結果の中の、注意の文の並びの鍵
 pub const RESULT_NOTES: [&str; 2] = ["warnings", "notes"];
+
+/// カードの印に出さない文書の注意（注意の一覧だけに出す）。光束が玉より太い注意は、そのカードの値の読み方が変わるので
+/// カードにも出す
+pub fn off_cards(doc: &[Notice]) -> Vec<Notice> {
+    let v = doc.iter().filter(|n| n.kind != "overfill");
+    v.cloned().collect()
+}
 
 /// 解析の結果 v の注意（英語の文。同じ文は 1 つ）。文書の注意 doc に同じ文があるもの（合わせた値の注意。どの解析の結果
 /// にも付く）は除く

@@ -732,9 +732,23 @@ pub struct Runs<R> {
     /// 反映の後の文書を待っている実行（返事を待って当たる値がある）
     #[serde(skip)]
     settling: Option<u64>,
+    /// 反映・反映を戻すの前と後の文書と、そのときの反映の印（新しいものが後ろ）。元に戻す・やり直すで同じ文書に来たら
+    /// この印に合わせる
+    #[serde(skip)]
+    marks: Vec<Marks>,
     /// 変わるたびに増える（別の窓へ送る写しが変わったか）
     rev: u64,
 }
+
+/// 文書 at での反映の印（実行の番号と印。無い実行は反映していない）
+#[derive(Debug, Clone)]
+struct Marks {
+    at: Arc<Project>,
+    on: Vec<(u64, Applied)>,
+}
+
+/// 覚えておく [`Marks`] の数
+const MARKS_MAX: usize = 64;
 
 impl<R> Default for Runs<R> {
     fn default() -> Self {
@@ -744,6 +758,7 @@ impl<R> Default for Runs<R> {
             shown: BTreeMap::new(),
             versus: None,
             settling: None,
+            marks: Vec::new(),
             rev: 0,
         }
     }
@@ -914,6 +929,7 @@ impl<R> Runs<R> {
             shown: self.shown.clone(),
             versus: self.versus,
             settling: None,
+            marks: std::mem::take(&mut self.marks),
             rev: self.rev,
         };
         self.settling = None;
@@ -931,6 +947,7 @@ impl<R> Runs<R> {
         self.shown = old.shown;
         self.versus = old.versus;
         self.settling = old.settling;
+        self.marks = old.marks;
         self.rev = self.rev.max(old.rev) + 1;
         self.forget_gone();
     }
@@ -954,6 +971,10 @@ impl<R> Runs<R> {
             .map(|a| a.order)
             .max()
             .unwrap_or(0);
+        if self.get(id).is_none() {
+            return;
+        }
+        self.mark(Arc::new(before.clone()));
         let Some(run) = self.get_mut(id) else {
             return;
         };
@@ -1009,10 +1030,17 @@ impl<R> Runs<R> {
         let Some(id) = self.settling.take() else {
             return;
         };
-        if let Some(a) = self.get_mut(id).and_then(|r| r.applied.as_mut()) {
-            a.after = Some(Arc::new(now.clone()));
+        let now = Arc::new(now.clone());
+        let a = self.get_mut(id).and_then(|r| r.applied.as_mut());
+        // 何も変えなかった反映は印を残さない（前の文書の印に合わせる）
+        let same = a.is_some_and(|a| {
+            a.after = Some(now.clone());
+            a.before.as_ref() == Some(&now)
+        });
+        if !same {
+            self.mark(now.clone());
         }
-        self.follow(now);
+        self.follow(&now);
     }
 
     /// 反映したままの実行があるか
@@ -1020,21 +1048,32 @@ impl<R> Runs<R> {
         self.list.iter().any(|r| r.applied.is_some())
     }
 
-    /// 文書が now になった: 元に戻すなどで反映の前の文書に戻った実行と、それより後に反映した実行は、反映の印を外す
+    /// 反映の印を文書に合わせる物があるか（無ければ [`Self::follow`] は何もしない）
+    pub fn has_marks(&self) -> bool {
+        !self.marks.is_empty()
+    }
+
+    /// 今の印を、文書 at のものとして覚える
+    fn mark(&mut self, at: Arc<Project>) {
+        let on = (self.list.iter())
+            .filter_map(|r| Some((r.id, r.applied.clone()?)))
+            .collect();
+        self.marks.retain(|m| m.at != at);
+        self.marks.push(Marks { at, on });
+        let over = self.marks.len().saturating_sub(MARKS_MAX);
+        self.marks.drain(..over);
+    }
+
+    /// 文書が now になった: 元に戻す・やり直すなどで反映の前か後の文書に来たら、反映の印をそのときのものに合わせる
     pub fn follow(&mut self, now: &Project) {
-        let settling = self.settling;
-        let first = (self.list.iter())
-            .filter(|r| settling != Some(r.id))
-            .filter_map(|r| r.applied.as_ref())
-            .filter(|a| a.after.is_some() && a.before.as_deref() == Some(now))
-            .map(|a| a.order)
-            .min();
-        let Some(first) = first else {
+        let Some(m) = self.marks.iter().rfind(|m| *m.at == *now) else {
             return;
         };
+        let settling = self.settling;
         for r in self.list.iter_mut().filter(|r| settling != Some(r.id)) {
-            if r.applied.as_ref().is_some_and(|a| a.order >= first) {
-                r.applied = None;
+            let on = m.on.iter().find(|x| x.0 == r.id).map(|x| &x.1);
+            if r.applied.as_ref() != on {
+                r.applied = on.cloned();
                 self.rev += 1;
             }
         }
@@ -1082,11 +1121,13 @@ impl<R> Runs<R> {
             })
     }
 
-    /// 反映を戻した
-    pub fn reverted(&mut self, id: u64) {
+    /// 反映を戻した（文書は was から now に）
+    pub fn reverted(&mut self, id: u64, was: &Project, now: &Project) {
+        self.mark(Arc::new(was.clone()));
         if let Some(r) = self.get_mut(id) {
             r.applied = None;
             r.note = None;
         }
+        self.mark(Arc::new(now.clone()));
     }
 }

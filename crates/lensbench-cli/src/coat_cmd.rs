@@ -665,6 +665,7 @@ pub(crate) fn coatings(a: &CoatingsArgs) -> Result<Value, AppError> {
             auto: au,
             registered: re,
             notes: no,
+            .. // 取れなかった膜は、境界の行の kind と読んだときの知らせで分かる
         } = coat_interfaces(s, tables)?;
         for r in re {
             if !registered.contains(&r) {

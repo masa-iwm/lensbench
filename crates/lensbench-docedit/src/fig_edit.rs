@@ -423,7 +423,7 @@ fn insert_ops(
         }
         Some(path[cur].1.clone())
     } else if n == 0 {
-        before_detector(p)?
+        None
     } else {
         // 最後の行の後: 分岐した BS なら出る口の先の頭、口の先の並びの中なら並びの最後（合流の前）へ。最上位の並びなら
         // 最後（群の最後なら群の後ろ、検出器の前）
@@ -466,7 +466,7 @@ fn insert_ops(
                 fields: f,
             });
         }
-        before_detector(p)?
+        None
     };
     ops.push(DocOp::InsertBlock {
         block,
@@ -481,15 +481,6 @@ fn insert_ops(
         fields: f,
     });
     Some(Ok(ops))
-}
-
-/// 最上位の並びの最後に足すときの置き場: 検出器（最後のブロック）があればその前（id の無い検出器は None）
-fn before_detector(p: &Project) -> Option<Option<String>> {
-    match p.blocks.last() {
-        Some(Block::Detector(d)) if d.id.is_empty() => None,
-        Some(Block::Detector(d)) => Some(Some(d.id.clone())),
-        _ => Some(None),
-    }
 }
 
 /// 前の絞りを、後の空気ごと先頭の要素にする操作（[`FigEdit::MakeStop`]）。前の絞りが無ければ None

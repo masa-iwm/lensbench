@@ -28,8 +28,8 @@ pub enum DocOp {
         /// 変える項目（ブロックの JSON の項目名と値、null は既定に戻す）
         fields: Map<String, Value>,
     },
-    /// ブロックを足す。`after`・`before` は同じ並びのブロックの id（どちらも無ければ最上位の並びの最後、
-    /// `into` があればその群の並びの最後）。id は文書の中で別々に
+    /// ブロックを足す。`after`・`before` は同じ並びのブロックの id（どちらも無ければ最上位の並びの最後。最後が
+    /// 検出器ならその前。`into` があればその群の並びの最後）。id は文書の中で別々に
     InsertBlock {
         /// 足すブロック
         block: Box<Block>,
@@ -599,6 +599,14 @@ fn read_checked(v: Value) -> Result<Project, String> {
     Ok(q)
 }
 
+/// ブロックの JSON b が検出器か
+fn is_detector(b: &Value) -> bool {
+    matches!(
+        serde_json::from_value::<Block>(b.clone()),
+        Ok(Block::Detector(_))
+    )
+}
+
 /// ブロック b を置く（`after`・`before`・`into` は [`DocOp::InsertBlock`] と同じ）
 fn place(
     blocks: &mut Vec<Value>,
@@ -624,7 +632,11 @@ fn place(
                 _ => return Err(format!("block {g} is not a group")),
             }
         }
-        (None, None, None) => blocks.push(b),
+        (None, None, None) => {
+            // 検出器は最後のブロックなので、後ろには置けない
+            let end = blocks.last().is_some_and(is_detector);
+            blocks.insert(blocks.len() - usize::from(end), b);
+        }
         _ => return Err("give at most one of after, before and into".into()),
     }
     Ok(())

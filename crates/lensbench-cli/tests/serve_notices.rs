@@ -416,6 +416,63 @@ fn notes_of_an_imported_range_point_at_the_import() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
+/// 光束が玉より太く、光線の多くが玉の縁で切れる系は、注意の一覧と解析の結果に注意を出す（一番多く切る要素を指す）。
+/// 細い光束と、絞り・遮蔽でわざと切る系は出さない
+#[test]
+fn a_beam_wider_than_the_lens_is_noted() {
+    let sv = Session::new();
+    let doc = |epd: f64, before: Value| {
+        json!({
+            "wavelengths": [{"um": 0.55}],
+            "aperture": {"type": "epd", "value": epd},
+            "glass_catalogs": ["SCHOTT"],
+            "blocks": [
+                before,
+                {"type": "air", "t": 5},
+                {"type": "lens", "id": "L", "source": {"surfaces": [
+                    {"c": 0.01, "t": 5, "medium": "N-BK7", "semi": 12.7},
+                    {"c": 0, "semi": 12.7}
+                ]}},
+                {"type": "air", "t": 190}
+            ]
+        })
+    };
+    let found = |sv: &Session| {
+        let n = notices(sv).into_iter().find(|n| n.kind == "overfill");
+        let v = call(sv, "analyze", json!({"cmd": "spot"}));
+        let w = v["warnings"].to_string();
+        let on = n.as_ref().is_some_and(|n| w.contains(&n.text));
+        assert_eq!(on, n.is_some(), "{w}");
+        assert_eq!(on, w.contains("don't get through"), "{w}");
+        n
+    };
+    let stop = json!({"type": "stop", "semi": 60});
+    open(&sv, doc(100.0, stop.clone()));
+    let n = found(&sv).expect("a note");
+    assert!(!n.error);
+    assert_eq!(n.target, Some(Target::Block("L".into())));
+    assert!(
+        n.text.contains("diameter 25.4000 mm") && n.text.contains("diameter is 100.0000 mm"),
+        "{}",
+        n.text
+    );
+    // レンズの前の面が絞りでも、その縁で切れる分を数える
+    let mut own = doc(100.0, stop.clone());
+    own["blocks"].as_array_mut().unwrap().drain(..2);
+    own["blocks"][0]["stop"] = json!(0);
+    open(&sv, own);
+    let n = found(&sv).expect("a note");
+    assert_eq!(n.target, Some(Target::Block("L".into())));
+    open(&sv, doc(20.0, stop));
+    assert_eq!(found(&sv), None);
+    // 前に置いた中心の遮蔽がほとんどを止める
+    let block = json!({"type": "surfaces", "id": "O", "stop": 0, "surfaces": [
+        {"c": 0, "aperture": {"type": "circular", "min": 9, "max": 60}}
+    ]});
+    open(&sv, doc(20.0, block));
+    assert_eq!(found(&sv), None);
+}
+
 /// 要素に書いた膜の名前がどこにも無ければ、その要素を指して出る（黙って膜なしになるのでも、計算するまで分からないのでもない）
 #[test]
 fn coatings_without_data_are_listed() {

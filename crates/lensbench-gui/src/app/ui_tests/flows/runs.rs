@@ -116,6 +116,20 @@ fn flow_run_apply_and_revert() {
         d.run(k).applied.is_none(),
         "[run apply] the mark stays after Undo"
     );
+    // やり直せば反映した文書なので、印も「適用を取り消す」も戻る
+    d.h.state_mut().c.msgs.push(Msg::Undo(false, 1));
+    d.settle();
+    assert!(truth(&d) == t1 && d.run(k).applied.is_some());
+    d.press("Undo apply");
+    assert!(truth(&d) == t0 && d.run(k).applied.is_none());
+    // ダブルクリックの 2 回目は、入れ替わったボタンを押さない
+    d.wait(1.0);
+    let at = d.find("Apply", None).center();
+    d.double_click_at(at);
+    assert!(truth(&d) == t1 && d.run(k).applied.is_some());
+    d.wait(1.0);
+    d.press("Undo apply");
+    assert!(truth(&d) == t0 && d.run(k).applied.is_none());
     // 文書を変えた後の古い結果は当てず、理由を出す
     let mut t2 = t0.clone();
     t2.aperture.value *= 0.9;

@@ -24,6 +24,7 @@ lensbench-export = { path = "../lensbench-export" }
 # 置き場の STEP（gzip）を展開する（ネイティブと Web 版）
 flate2 = "1"
 serde_json = { version = "1", features = ["preserve_order"] }
+web-time = "1"
 
 # 取った STEP を読んで三角形にする（Web 版でも）。--cfg lensbench_no_mesh では組まない
 [target.'cfg(not(lensbench_no_mesh))'.dependencies]

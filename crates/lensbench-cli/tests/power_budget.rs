@@ -122,6 +122,16 @@ fn hand_traceable_chain() {
     let (ok, v, err) = budget("hand", &hand_system(), &["--exposure", "1e-6"]);
     assert!(ok, "{err}");
     assert_eq!(v["beams"][0]["detector"]["saturated"], true);
+    // 飽和と、開口の外にある光源の光は注意に
+    let notes = v["notes"].to_string();
+    let times = rate * 1e-6 / 10000.0;
+    assert!(
+        notes.contains(&format!(
+            "brightest pixel saturates; it would collect {:.0} e⁻, {times:.1} times its full well",
+            rate * 1e-6
+        )) && notes.contains("60.7 % of its power is outside the aperture"),
+        "{notes}"
+    );
     assert_eq!(v["beams"][0]["detector"]["exposure_from"], "time");
     // 露光の目標: 最も明るい画素の 1 露光の電子数から要る露光時間。飽和を超える目標は注意
     let mut s = hand_system();

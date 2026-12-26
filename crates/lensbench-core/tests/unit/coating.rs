@@ -526,6 +526,7 @@ fn kinds() {
         registered: Vec::new(),
         auto_stacks: Vec::new(),
         user: HashMap::new(),
+        unfetched: HashMap::new(),
         notes: Vec::new(),
         cos_tables: Default::default(),
     };

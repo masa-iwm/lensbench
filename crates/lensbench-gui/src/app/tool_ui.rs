@@ -162,20 +162,23 @@ impl Core {
     pub(super) fn sysset_ui(&mut self, ui: &mut Ui) {
         self.ask_folders();
         self.doc_name_ui(ui);
+        let v = self.d.doc.gui_view();
+        let here =
+            |b: Option<&str>| b.is_none() || b == v.beam.as_deref() || b == v.state.as_deref();
+        let marks = self.d.doc.truth_ref().fitted.iter();
+        let mut marks: Vec<_> = marks.filter(|m| here(m.beam())).cloned().collect();
+        // 欄は最初の印から始まる: 光束の印、状態の印、基本の印の順
+        marks.sort_by_key(|m| match m.beam() {
+            None => 2,
+            b => usize::from(b != v.beam.as_deref()),
+        });
+        self.d.p.sys_tables.waves.set_marks(marks);
         self.sysset_doc_ui(ui);
         crate::sysset::section(ui, crate::sysset::Sec::Params, |ui| self.params_ui(ui));
         if std::mem::take(&mut self.d.p.sys_tables.show) {
             self.msgs.push(Msg::FocusKind(Kind::Definitions));
         }
-        if let Some(p) = self.d.p.sys_tables.waves.want.take() {
-            self.calc(Tag::SourceWaves, p);
-        }
-        if let Some(p) = self.d.p.sys_tables.waves.ap.want.take() {
-            self.calc(Tag::SourceAperture, p);
-        }
-        if let Some(p) = self.d.p.sys_tables.waves.cam.want.take() {
-            self.calc(Tag::FitCamera, p);
-        }
+        self.ask_fits();
         // ボタンで合わせた値が今の光源・カメラに合っているか: 合わせた印がある間、文書が変わるたびに 1 回
         // （系の設定の窓を開いているときだけ。配置図・編集の画面の時間は変えない）。確かめは系を変える要求を
         // 待たずに回るので、文書の変更が場に届いてから頼む（先に回ると前の系の答えが残る）
@@ -190,6 +193,37 @@ impl Core {
         } else if w.check_rev != Some(rev) && !behind {
             w.check_rev = Some(rev);
             self.calc(Tag::FitCheck, serde_json::json!({}));
+        }
+    }
+
+    /// 「光源から」「開口を光源から」「カメラに合わせる」を頼む。答えは場の系（組んだ文書）の光源・カメラから作るので、
+    /// 組んでいない変更があれば先に組み、組み終わってから頼む（足したばかりの光源が「無い」と断られない）
+    fn ask_fits(&mut self) {
+        if !self.d.p.sys_tables.waves.wants() || self.busy_core() || self.d.load_stale {
+            return;
+        }
+        if !self.d.loc.built_combo.same(&self.d.doc) {
+            if !std::mem::replace(&mut self.d.p.sys_tables.waves.rebuilt, true) {
+                return self.build_doc();
+            }
+            // 組めなかった（理由は組み直しの誤りに出ている）
+            let w = &mut self.d.p.sys_tables.waves;
+            w.rebuilt = false;
+            return w.give_up(tr(
+                "The system could not be updated, so the values were not set",
+            ));
+        }
+        let w = &mut self.d.p.sys_tables.waves;
+        w.rebuilt = false;
+        let asks = [
+            (Tag::SourceWaves, w.want.take()),
+            (Tag::SourceAperture, w.ap.want.take()),
+            (Tag::FitCamera, w.cam.want.take()),
+        ];
+        for (tag, p) in asks {
+            if let Some(p) = p {
+                self.calc(tag, p);
+            }
         }
     }
 

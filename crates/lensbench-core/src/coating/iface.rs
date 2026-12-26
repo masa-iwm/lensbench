@@ -145,9 +145,14 @@ impl Coatings {
                         n1,
                         wl,
                     }),
-                    None => notimpl!(
+                    None => match self.unfetched.get(coat) {
+                        Some(why) => notimpl!(
+                            "coating {coat} (interface {key}): its model can't be fetched ({why}). Connect to the network, wait a minute and load the system again, or give the surface another coating (for example I.995 for 99.5 % transmission)"
+                        ),
+                        None => notimpl!(
                         "coating {coat} (interface {key}): not in the coating file, and no measured table or model (an encrypted coating?)"
-                    ),
+                        ),
+                    },
                 };
             }
             CoatKind::User => {

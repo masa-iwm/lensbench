@@ -9,6 +9,30 @@ use lensbench_project::light::{Sensor, Spectrum};
 use lensbench_project::notices::{surface_in, Notice, NoticesView, Target};
 use lensbench_project::{medium_text, MediumSpec, Project};
 
+impl Session {
+    /// 今の系の、光束が玉や鏡より太く光線の多くが届かないときの注意
+    /// （[`lensbench_analysis::footprint::overfill_note`]。系の版ごとに覚えて使い回す）
+    pub(crate) fn overfill(&self) -> Option<String> {
+        let rev = self.rev();
+        if let Some((r, n)) = &*self.overfill.lock_ok() {
+            if *r == rev {
+                return n.clone();
+            }
+        }
+        let sys = self.current_system().ok()?;
+        let n = lensbench_analysis::footprint::overfill_note(&sys);
+        *self.overfill.lock_ok() = Some((rev, n.clone()));
+        n
+    }
+
+    /// 解析の結果に足す、解析の外の注意（[`Session::fit`] と [`Session::overfill`]）
+    pub(crate) fn system_notes(&self) -> Vec<String> {
+        let mut out = self.fit().notes.clone();
+        out.extend(self.overfill());
+        out
+    }
+}
+
 fn notice(kind: &str, error: bool, text: String, target: Option<Target>) -> Notice {
     Notice {
         kind: kind.into(),
@@ -29,7 +53,7 @@ fn headed(head: &str, msg: &str) -> String {
 }
 
 /// `notices` {}: 読み込んだ文書の注意の一覧（[`NoticesView`]）。並びは 合わせた値 → 光源 → 検出器 → 機構部品 →
-/// 代わりのモデルガラス → データの無い膜 → 読んだとき。同じ文は 1 つにまとめる。システムは変えない
+/// 代わりのモデルガラス → データの無い膜 → 光束が玉より太い → 読んだとき。同じ文は 1 つにまとめる。システムは変えない
 pub(super) fn notices(sess: &Session, p: &Value) -> Result<Value, RpcErr> {
     known_keys(p, &[])?;
     let mut out = Vec::new();
@@ -105,12 +129,17 @@ pub(super) fn notices(sess: &Session, p: &Value) -> Result<Value, RpcErr> {
         stand_in_notices(p, doc, &sys, &mut out);
         coating_notices(doc, &sys, &mut out);
     }
-    // 読んだときの注意
     let (load, blocks) = sess
         .served()
         .as_ref()
         .map(|x| (x.notes.clone(), x.blocks.clone()))
         .unwrap_or_default();
+    // 光束が玉や鏡より太い（光線を一番止める面の要素を指す）
+    if let Some(t) = sess.overfill() {
+        let at = placed(&t, &blocks).map(|id| Target::Block(id.into()));
+        out.push(notice("overfill", false, t, at));
+    }
+    // 読んだときの注意
     out.extend(load.into_iter().map(|t| {
         let at = placed(&t, &blocks).map(|id| Target::Block(id.into()));
         notice("load", false, t, at)
@@ -177,9 +206,16 @@ fn coating_notices(doc: &Value, sys: &System, out: &mut Vec<Notice>) {
         if !gone.iter().any(|g| g.eq_ignore_ascii_case(name)) {
             continue;
         }
-        let t = format!(
-            "coating {name} has no data, so transmittance and polarization can't be calculated (choose a coating from the list, define it in the system's coatings, or set a coating file that has it)"
-        );
+        let why = c.unfetched.iter().find(|x| x.0.eq_ignore_ascii_case(name));
+        let t = match why {
+            // 目録にはある（別の膜を選ばせない）
+            Some((_, why)) => format!(
+                "coating {name}: its model can't be fetched ({why}), so transmittance and polarization can't be calculated. Connect to the network, wait a minute and load the system again, or choose another coating"
+            ),
+            None => format!(
+                "coating {name} has no data, so transmittance and polarization can't be calculated (choose a coating from the list, define it in the system's coatings, or set a coating file that has it)"
+            ),
+        };
         out.push(notice(
             "coating",
             false,

@@ -31,6 +31,24 @@ fn apply_tip(k: RunKind) -> Option<&'static str> {
     }
 }
 
+/// 適用と適用を取り消すが入れ替わってから、押しても効かない時間 [s]。同じ場所に出るので、ダブルクリックの 2 回目が
+/// 入れ替わった後のボタンを押して、適用を取り消してしまう
+const SWAP_GUARD: f64 = 0.6;
+
+/// 実行 no のボタンが、いま（[`SWAP_GUARD`] の間に）適用（undo が false）か適用を取り消す（true）に入れ替わったか
+fn just_swapped(ui: &Ui, no: u64, undo: bool) -> bool {
+    let id = egui::Id::unique("lensbench-run-apply-swap").with(no);
+    let now = ui.input(|i| i.time);
+    let old: Option<(bool, f64)> = ui.data(|d| d.get_temp(id));
+    let at = match old {
+        Some((was, at)) if was == undo => at,
+        Some(_) => now,
+        None => f64::NEG_INFINITY,
+    };
+    ui.data_mut(|d| d.insert_temp(id, (undo, at)));
+    now - at < SWAP_GUARD
+}
+
 impl Core {
     /// 別の窓に 1 枚で出した実行: 題と道具の行、中身
     pub(super) fn run_pane_ui(&mut self, ui: &mut Ui, id: u64, k: RunKind) {
@@ -118,6 +136,7 @@ impl Core {
             return;
         };
         let undo = r.applied.is_some() && runs.last_applied(no);
+        let fresh = just_swapped(ui, no, undo);
         let act = if undo {
             ui.button(tr("Undo apply"))
                 .on_hover_text(tr(
@@ -137,7 +156,7 @@ impl Core {
             let t = RichText::new(tr("Applied")).small();
             ui.label(t.color(theme::ok(ui.visuals())));
         }
-        self.msgs.extend(act.map(Msg::Run));
+        self.msgs.extend(act.filter(|_| !fresh).map(Msg::Run));
     }
 
     /// 実行 no の「…」に出すものがあるか（検査だけの実行と、回っている間は無い。スクリプトは回っている間もある）

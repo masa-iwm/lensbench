@@ -7,9 +7,11 @@
 //! 目録と置き場への上げは [`upload_dir`]、まとめて取ってフォルダに置くのは [`fetch_dir`]
 //! （Python など、置き場を見ない使い方のため）。どちらも CLI のサブコマンドは置き場を持つ配る版の exe が足す。
 use crate as cad;
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::time::Duration;
+use web_time::Instant;
 
 /// 目録のファイル名
 pub const INDEX: &str = "lbcb-remote.json";
@@ -83,33 +85,38 @@ pub fn fetch(
     Ok(path)
 }
 
-/// [`lensbench_core::coating::set_remote_loader`] に渡す口。取れなければ None（初回だけ誤りを stderr に出す）
-pub fn remote_loader(dir: &Path, coat: &str) -> Option<PathBuf> {
-    static MISSES: Mutex<Option<HashMap<String, ()>>> = Mutex::new(None);
-    let idx = read_index(dir).ok()?;
-    let (name, hash) = idx.iter().find(|(n, _)| n.eq_ignore_ascii_case(coat))?;
+/// [`lensbench_core::coating::set_remote_loader`] に渡す口。目録に無い膜は None、取れなければその理由（初回だけ stderr
+/// にも出す）。取れなかった膜は [`RETRY`] の間は取り直さない
+pub fn remote_loader(dir: &Path, coat: &str) -> Result<Option<PathBuf>, String> {
+    static MISSES: Mutex<BTreeMap<String, (Instant, String)>> = Mutex::new(BTreeMap::new());
+    let misses = || MISSES.lock().unwrap_or_else(|e| e.into_inner());
+    let Ok(idx) = read_index(dir) else {
+        return Ok(None);
+    };
+    let Some((name, hash)) = idx.iter().find(|(n, _)| n.eq_ignore_ascii_case(coat)) else {
+        return Ok(None);
+    };
     let k = key_of(name, hash);
-    if MISSES
-        .lock()
-        .ok()?
-        .get_or_insert_with(HashMap::new)
-        .contains_key(&k)
-    {
-        return None;
-    }
-    match fetch(cad::store().as_ref(), name, hash) {
-        Ok(p) => Some(p),
-        Err(e) => {
-            eprintln!("the model of coating {name} can't be fetched: {e}");
-            MISSES
-                .lock()
-                .ok()?
-                .get_or_insert_with(HashMap::new)
-                .insert(k, ());
-            None
+    let missed = misses().get(&k).cloned();
+    if let Some((at, why)) = &missed {
+        if at.elapsed() < RETRY {
+            return Err(why.clone());
         }
     }
+    fetch(cad::store().as_ref(), name, hash)
+        .map(Some)
+        .map_err(|e| {
+            let e = e.to_string();
+            if missed.is_none() {
+                eprintln!("the model of coating {name} can't be fetched: {e}");
+            }
+            misses().insert(k, (Instant::now(), e.clone()));
+            e
+        })
 }
+
+/// 取れなかった膜を取り直すまでの時間（つながらない間、系を読むたびに待たせない）
+const RETRY: Duration = Duration::from_secs(60);
 
 /// [`lensbench_core::coating::set_remote_lister`] に渡す口: フォルダの目録の膜の名前（読めなければ空）
 pub fn remote_names(dir: &Path) -> Vec<String> {

@@ -248,6 +248,8 @@ impl Analysis for Irradiance {
             out["grid_electrons"] = json!(e);
             out["detector"] = detector;
         }
+        notes.extend(super::sensor::coupling_note(&o.row));
+        notes.extend(super::sensor::saturation_note(&out["detector"]));
         out["grid_irradiance"] = json!(map);
         let mut seen = std::collections::HashSet::new();
         notes.retain(|n| seen.insert(n.clone()));

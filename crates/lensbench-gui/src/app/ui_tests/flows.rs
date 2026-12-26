@@ -456,6 +456,14 @@ impl Drive {
         self.settle();
     }
 
+    /// 何もしないで画面の時計を secs 秒進める
+    fn wait(&mut self, secs: f64) {
+        let end = self.h.ctx.input(|i| i.time) + secs;
+        while self.h.ctx.input(|i| i.time) < end {
+            self.h.run_steps(1);
+        }
+    }
+
     /// from から to へポインタで引きずる（窓の題の帯を持って動かすなど）
     fn drag(&mut self, from: egui::Pos2, to: egui::Pos2) {
         self.h.hover_at(from);
