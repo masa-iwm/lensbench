@@ -3,11 +3,13 @@
 use lensbench_design::tol_report::{CompStats, TiltStats};
 use lensbench_design::tolerance::ToleranceReport;
 use lensbench_design::views::{OptimizeView, TermValue, ZoomView};
-use lensbench_docedit::runs::{Progress, RunKind};
+use lensbench_docedit::runs::{Progress, RunKind, Runs, Summary};
 use lensbench_gui_base::i18n::tr;
 use lensbench_gui_model::run_out::opt::term_vals;
 use lensbench_gui_model::run_out::tol::{histogram, term_unit, Comps, TolView};
-use lensbench_gui_model::run_out::{opt, progress_text, swap, tol, zoom, Cell, Grid, Look, Part};
+use lensbench_gui_model::run_out::{
+    mark_text, opt, progress_text, swap, tol, versus, zoom, Cell, Grid, Look, Part,
+};
 use lensbench_gui_model::run_set::opt::{OptSet, TermRow};
 use serde_json::{json, Value};
 
@@ -327,6 +329,34 @@ fn zoom_values_are_in_the_terms_of_their_ranges() {
     };
     let y: Vec<f64> = f.lines.iter().map(|l| l.points[0][1]).collect();
     assert_eq!(y, [70.5, -3.0]);
+}
+
+/// 数えただけの差し替えの組の数は、履歴の行でも比べる表でも丸めない（結果のカードの数と同じ）
+#[test]
+fn counts_are_not_rounded_in_the_history() {
+    let mut runs = Runs::<()>::default();
+    let mut add = |n: usize| {
+        let id = runs.begin(RunKind::Swap, json!({}), true, None);
+        let s = Summary::of(RunKind::Swap, &json!({ "count": n }), (1.0, ""));
+        runs.get_mut(id).unwrap().summary = s;
+        id
+    };
+    let (a, b) = (add(17359), add(1720415));
+    let (a, b) = (runs.get(a).unwrap(), runs.get(b).unwrap());
+    assert_eq!(mark_text(a), "Sets 17359");
+    let all = versus(a, b);
+    let texts: Vec<&str> = (all.iter())
+        .filter_map(|p| match p {
+            Part::Grid(g) => Some(g.rows.iter().flatten()),
+            _ => None,
+        })
+        .flatten()
+        .filter_map(|c| match c {
+            Cell::Num(t) => Some(t.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(texts, ["17359", "1720415", "1703056"]);
 }
 
 /// 残りの見込みは、2 秒を過ぎて 2 % を超えてから出す

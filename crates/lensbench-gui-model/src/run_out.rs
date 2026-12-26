@@ -195,6 +195,16 @@ pub fn plan_line<T>(runs: &Runs<T>, k: RunKind, params: &Value) -> String {
     parts.join(" · ")
 }
 
+/// 有効数字 n 桁。整数（組の数・試行の数など）は桁が多くても丸めない（結果のカードの数と食い違うため）
+fn short(x: f64, n: i32) -> String {
+    if x.fract() == 0.0 && x.abs() < 1e10 {
+        // -0 は 0 と書く
+        format!("{:.0}", x + 0.0)
+    } else {
+        fmt_sig(x, n)
+    }
+}
+
 /// 履歴の行の、止めたか・一番大事な数・かかった時間
 pub fn mark_text<T>(r: &Run<T>) -> String {
     let mut t: Vec<String> = Vec::new();
@@ -202,7 +212,7 @@ pub fn mark_text<T>(r: &Run<T>) -> String {
         t.push(tr("Stopped").into());
     }
     if let Some((n, x, u)) = r.summary.metrics.first() {
-        let v = fmt_sig(*x, 4);
+        let v = short(*x, 4);
         t.push(format!("{} {v} {u}", metric_label(n)).trim_end().into());
     }
     if let Some(s) = r.secs {
@@ -218,7 +228,7 @@ pub fn mark_text<T>(r: &Run<T>) -> String {
 fn value_text(v: &Option<Value>) -> String {
     match v {
         None | Some(Value::Null) => "—".into(),
-        Some(Value::Number(n)) => n.as_f64().map_or_else(|| n.to_string(), |x| fmt_sig(x, 6)),
+        Some(Value::Number(n)) => n.as_f64().map_or_else(|| n.to_string(), |x| short(x, 6)),
         Some(Value::String(s)) => s.clone(),
         Some(v) => v.to_string(),
     }
@@ -242,7 +252,7 @@ pub fn versus<T>(a: &Run<T>, b: &Run<T>) -> Vec<Part> {
         for (n, x, y) in pairs {
             let num = |v: &Option<Value>| v.as_ref().and_then(Value::as_f64);
             let d = match (num(x), num(y)) {
-                (Some(x), Some(y)) => fmt_sig(y - x, 4),
+                (Some(x), Some(y)) => short(y - x, 4),
                 _ => String::new(),
             };
             rows.push(vec![

@@ -20,7 +20,7 @@ const SCRIPT: &str = r#"(function () {
 
 /// 子のプロセスの入口: `--webview URL --download-dir DIR [--title T] [--hidden]`。
 /// `--hidden` は窓を見せずに開き、標準入力に `show` が来たら見せる（行を選んだときの裏の読み取り）
-pub fn run(args: &[String]) -> std::process::ExitCode {
+pub(crate) fn run(args: &[String]) -> std::process::ExitCode {
     use std::io::Write;
     use tao::event::{Event, WindowEvent};
     use tao::event_loop::{ControlFlow, EventLoopBuilder};
