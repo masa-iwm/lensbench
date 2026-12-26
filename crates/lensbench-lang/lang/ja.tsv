@@ -1495,6 +1495,11 @@ save must be a file path	save はファイルのパスにしてください
 table must be a list of paths	table はパスの並びにしてください
 no coatings argument {k} (only table and table_rows)	coatings の引数 {k} はありません（table と table_rows だけ）
 table_rows must be true or false	table_rows は true か false にしてください
+strict_macros must be true or false	strict_macros は true か false にしてください
+step must be a string	step は文字列にしてください
+notes must be a string (labels, dims, all or none)	notes は文字列（labels・dims・all・none）にしてください
+the store can't be read ({u})	保管場所を読めません（{u}）
+the STEP can't be fetched ({url})	STEP を取れません（{url}）
 no mirror surface	ミラーの面がありません
 no lenses	レンズがありません
 a system file can't draw overlaid configurations (--cfgs, --states and --beam-paths are only for .zmx and projects)	システムファイルは状態を重ねて描けません（--cfgs・--states・--beam-paths は .zmx・プロジェクトだけ）
@@ -3792,7 +3797,6 @@ RMS radius {} · GEO radius {} {}	RMS 半径 {} · GEO 半径 {} {}
 GEO radius	GEO 半径
 Chief ray x, y	主光線 x, y
 Spatial frequency	空間周波数
-Modulus	MTF
 Field curvature	像面湾曲
 Distortion	歪曲
 max	最大

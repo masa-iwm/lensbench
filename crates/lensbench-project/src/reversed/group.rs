@@ -607,9 +607,11 @@ fn owner(b: &Value) -> Option<String> {
 pub(crate) fn reverse_group(v: &mut Value, group: &str, sizes: &Sizes) -> Res<ReversedNames> {
     let taken = crate::refs::ids(v);
     let ptr = pointer(&v["blocks"], group, "/blocks").ok_or_else(|| format!("no block {group}"))?;
-    let inner = crate::refs::ids_in(v.pointer(&ptr).ok_or("no group")?);
+    let inner = crate::refs::ids_in(v.pointer(&ptr).ok_or_else(|| format!("no block {group}"))?);
     name_airs(&mut v["blocks"], &inner, &taken);
-    let at = v.pointer_mut(&ptr).ok_or("no group")?;
+    let at = v
+        .pointer_mut(&ptr)
+        .ok_or_else(|| format!("no block {group}"))?;
     if at["type"] != "group" {
         return Err(format!("block {group} is not a group"));
     }

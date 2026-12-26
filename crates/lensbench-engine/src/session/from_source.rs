@@ -605,7 +605,9 @@ pub(super) fn fit_camera(fs: &FileSource, p: &Value) -> Result<Value, RpcErr> {
 /// 合わせた印 m を文書の合わせた印（`fitted`）に入れる操作（同じ種類・同じ光束の印は置き換える）
 fn mark_op(fs: &FileSource, m: lensbench_project::FitMark) -> Result<Value, RpcErr> {
     let file = fs.file()?;
-    let p = file.project().ok_or_else(|| RpcErr::app("no project"))?;
+    let p = file
+        .project()
+        .ok_or_else(|| RpcErr::app("the loaded system is not a project"))?;
     let mut list: Vec<lensbench_project::FitMark> = p
         .fitted
         .iter()
