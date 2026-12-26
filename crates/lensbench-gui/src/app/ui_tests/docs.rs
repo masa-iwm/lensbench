@@ -886,7 +886,13 @@ fn results_keep_the_time_after_a_change() {
 fn has_python(h: &mut Harness<'static, App>) -> bool {
     let ctx = h.ctx.clone();
     loop {
-        if let Some(f) = h.state_mut().c.p.scripts.python("", &ctx) {
+        if let Some(f) = h
+            .state_mut()
+            .c
+            .p
+            .scripts
+            .python("", &crate::scripts::wake(&ctx))
+        {
             if f.is_err() {
                 eprintln!("no Python; skipped");
             }
@@ -899,7 +905,7 @@ fn has_python(h: &mut Harness<'static, App>) -> bool {
 /// フォルダ dir のスクリプト name を引数 args で、画面と同じ操作で始める
 fn start_script(h: &mut Harness<'static, App>, dir: &std::path::Path, name: &str, args: &str) {
     let app = h.state_mut();
-    app.c.s.scripts = crate::scripts::ScriptSet {
+    app.c.s.scripts = lensbench_gui_model::script_set::ScriptSet {
         folder: dir.display().to_string(),
         script: name.into(),
         args: args.into(),
@@ -936,9 +942,11 @@ fn script_runs(
     let d = (std::iter::once(&c.d).chain(&c.others)).find(|d| d.id == doc);
     (d.unwrap().p.runs.list().iter().rev())
         .filter_map(|r| match &r.result.result {
-            Some(crate::run_data::RunResult::Script(x)) => {
-                Some((r.id, r.state.clone(), crate::scripts::lock(x).clone()))
-            }
+            Some(crate::run_data::RunResult::Script(x)) => Some((
+                r.id,
+                r.state.clone(),
+                lensbench_gui_model::script::lock(x).clone(),
+            )),
             _ => None,
         })
         .collect()
@@ -1124,13 +1132,13 @@ fn script_results_are_kept_across_runs() {
     // 前の実行の図と、表を描く（描けて矩形が残る）
     let show = |h: &mut Harness<'static, App>, id: u64, name: &str| {
         let app = h.state_mut();
-        app.c.p.scripts.fig_rect = None;
-        app.c.p.scripts.pick = name.into();
+        app.c.p.script_view.fig_rect = None;
+        app.c.p.script_view.pick = name.into();
         app.c.msgs.push(Msg::Run(RunAct::Show(id)));
         settle(h);
     };
     show(&mut h, runs[2].0, "fig");
-    assert!(h.state().c.p.scripts.fig_rect.is_some());
+    assert!(h.state().c.p.script_view.fig_rect.is_some());
     // 2 つ目の見方を選べる（カードの図の見方の選びと並ぶので、2 つ目）
     // 低いエリアでは送った先にあるので、窓を高くしてから押す
     h.set_size(egui::vec2(2200.0, 2400.0));
@@ -1140,7 +1148,7 @@ fn script_results_are_kept_across_runs() {
     settle(&mut h);
     h.get_by_label("VB").click();
     settle(&mut h);
-    assert_eq!(h.state().c.p.scripts.figs["fig"].view, 1);
+    assert_eq!(h.state().c.p.script_view.figs["fig"].view, 1);
     show(&mut h, runs[1].0, "tab");
     h.get_by_label("b");
     close_served(&mut h);
@@ -1212,10 +1220,10 @@ fn script_jobs_show_in_the_table_and_stop_with_the_script() {
     );
     // ジョブを選ぶと、結果はそのジョブだけ（描いて、そのジョブの表の列が出る）
     h.state_mut().c.switch_doc(first);
-    h.state_mut().c.p.scripts.job_pick = Some("s3".into());
+    h.state_mut().c.p.script_view.job_pick = Some("s3".into());
     settle(&mut h);
-    assert_eq!(h.state().c.p.scripts.pick, "s3/res");
-    h.state_mut().c.p.scripts.job_pick = None;
+    assert_eq!(h.state().c.p.script_view.pick, "s3/res");
+    h.state_mut().c.p.script_view.job_pick = None;
     close_served(&mut h);
 
     // 停止はジョブの子も止める（Unix はプロセスグループごと）

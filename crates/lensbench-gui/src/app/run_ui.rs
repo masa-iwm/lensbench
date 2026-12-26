@@ -225,7 +225,7 @@ impl Core {
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(live) = self.p.scripts.live().filter(|_| self.p.scripts.running()) {
             let (name, p) = {
-                let r = crate::scripts::lock(live);
+                let r = lensbench_gui_model::script::lock(live);
                 (r.script.clone(), r.progress.clone().unwrap_or_default())
             };
             let part =

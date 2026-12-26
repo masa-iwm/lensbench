@@ -61,6 +61,7 @@ pub mod run_result;
 pub mod run_set;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod script;
+pub mod script_set;
 pub mod sections;
 pub mod show2;
 pub mod state_table;

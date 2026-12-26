@@ -1,5 +1,7 @@
 //! スクリプトの実行 1 回の中身（`lensbench_client.table`・`figure` の表・図、`show` の系、ジョブ、ログ）: 読み方と、
-//! フォルダの束への書き出し（アプリ版だけ）
+//! フォルダの束への書き出し（アプリ版だけ）。設定は [`crate::script_set`]、子のプロセスを流す所は [`runner`]
+
+pub mod runner;
 
 use lensbench_gui_base::i18n::tr;
 use std::path::{Path, PathBuf};

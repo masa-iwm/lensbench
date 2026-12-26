@@ -144,7 +144,7 @@ impl Core {
         match k {
             RunKind::Nsc | RunKind::Pst | RunKind::Ghost => self.run_ana_params(k),
             #[cfg(not(target_arch = "wasm32"))]
-            RunKind::Script => self.script_params(),
+            RunKind::Script => self.p.scripts.params_of(&self.s.scripts),
             #[cfg(target_arch = "wasm32")]
             RunKind::Script => Err(tr("Scripts run only in the desktop app").into()),
             k => self.d.p.sets().params(k, &self.zoom_cands()),
@@ -158,7 +158,7 @@ impl Core {
         }
         #[cfg(not(target_arch = "wasm32"))]
         if k == RunKind::Script {
-            self.script_python()?;
+            self.p.scripts.python_for(&self.s.scripts)?;
         }
         let p = self.run_settings(k)?;
         let why = (k == RunKind::Optimize)
@@ -216,7 +216,7 @@ impl Core {
                 };
                 #[cfg(not(target_arch = "wasm32"))]
                 if k == RunKind::Script {
-                    return self.set_script_params(&v);
+                    return self.p.scripts.put_params(&mut self.s.scripts, &v);
                 }
                 self.d.p.set_tool_set(k, &v);
             }
@@ -643,7 +643,9 @@ impl Core {
             if k == RunKind::Script {
                 let r = std::fs::read_to_string(&path).map_err(|e| e.to_string());
                 match r.and_then(|t| serde_json::from_str::<Value>(&t).map_err(|e| e.to_string())) {
-                    Ok(v) if v["script"].is_string() => self.set_script_params(&v),
+                    Ok(v) if v["script"].is_string() => {
+                        self.p.scripts.put_params(&mut self.s.scripts, &v)
+                    }
                     // ほかの種類の設定で今の欄を空にしない
                     Ok(_) => self.fail(trf("{}: not the settings of a script", &[&path.display()])),
                     Err(e) => self.fail(format!("{}: {e}", path.display())),

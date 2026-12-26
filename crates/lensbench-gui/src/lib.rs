@@ -56,6 +56,7 @@ mod run_data;
 mod run_out_ui;
 #[cfg(not(target_arch = "wasm32"))]
 mod samples;
+#[cfg(not(target_arch = "wasm32"))]
 mod scripts;
 mod split;
 mod state_table;

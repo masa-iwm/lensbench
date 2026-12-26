@@ -12,7 +12,10 @@ pub(super) struct Panels {
     pub(super) fill: crate::fill::FillWin,
     /// スクリプトを流す所（中身は始めた文書の履歴が持つ）
     #[cfg(not(target_arch = "wasm32"))]
-    pub(super) scripts: crate::scripts::Runner,
+    pub(super) scripts: lensbench_gui_model::script::runner::Runner,
+    /// スクリプトの実行のカードの見方
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(super) script_view: super::script_results_ui::View,
 }
 
 /// 実行の設定と結果の表の選択・書き換え中の文字（設定とは別に持つ。写した設定を当てても残る）

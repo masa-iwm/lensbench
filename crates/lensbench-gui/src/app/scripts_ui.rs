@@ -1,11 +1,12 @@
 //! スクリプトの実行（アプリ版だけ）: 利用者が選んだフォルダーの Python スクリプトを PC の Python で流す。右の設定の欄と、流す・
 //! 終わりを履歴に入れる・束を開く操作。スクリプトは `lensbench_client.Client.from_env()` で窓の系につなぐ（裏は
-//! [`crate::scripts`]、結果のカードは [`super::script_results_ui`]）
+//! [`lensbench_gui_model::script::runner`]、結果のカードは [`super::script_results_ui`]）
 
 use super::*;
 use crate::run_data::{finished, trim, RunResult};
-use crate::scripts::{lock, End, Live};
 use lensbench_docedit::runs::RunState;
+use lensbench_gui_model::script::runner::{opened_params, said};
+use lensbench_gui_model::script::{lock, Live};
 use std::sync::Arc;
 
 /// 右の設定の欄の幅（区画の幅まで）
@@ -50,7 +51,7 @@ impl Core {
                 r.reprobe();
             }
         });
-        match r.python(&set.python, &ctx) {
+        match r.python(&set.python, &crate::scripts::wake(&ctx)) {
             None => {
                 ui.label(RichText::new(tr("Looking for Python…")).color(weak));
             }
@@ -163,77 +164,22 @@ impl Core {
         }
     }
 
-    /// 流せる Python（探している間・見つからないときは理由）
-    pub(super) fn script_python(&self) -> Result<Vec<String>, String> {
-        match self.p.scripts.python_found(&self.s.scripts.python) {
-            None => Err(tr("Looking for Python…").into()),
-            Some(Ok((py, _))) => Ok(py),
-            Some(Err(tried)) => Err(format!("{} ({tried})", tr("Python was not found"))),
-        }
-    }
-
-    /// 今の設定（フォルダー・スクリプト・引数と、引数の欄の値）
-    pub(super) fn script_params(&self) -> Result<Value, String> {
-        let set = &self.s.scripts;
-        if set.folder().is_empty() {
-            return Err(
-                tr("Choose the folder of your scripts. Only the .py files in it are run").into(),
-            );
-        }
-        let Some(path) = set.path() else {
-            return Err(tr("Choose a script").into());
-        };
-        let form: Map<String, Value> = (self.p.scripts.form.iter())
-            .filter(|(p, _)| *p == path)
-            .flat_map(|(_, v)| v)
-            .map(|(s, val)| (s.flag.clone(), json!(val)))
-            .collect();
-        Ok(json!({
-            "folder": set.folder(),
-            "script": set.script,
-            "args": set.args,
-            "form": form,
-        }))
-    }
-
-    /// 設定 v（[`Core::script_params`] の形）を欄に戻す
-    pub(super) fn set_script_params(&mut self, v: &Value) {
-        let set = &mut self.s.scripts;
-        let of = |k: &str| v[k].as_str().unwrap_or_default().to_string();
-        set.folder = of("folder");
-        set.script = of("script");
-        set.args = of("args");
-        if let Some(path) = set.path() {
-            for (s, val) in self.p.scripts.form(&path) {
-                if let Some(x) = v["form"][&s.flag].as_str() {
-                    *val = x.to_string();
-                }
-            }
-        }
-    }
-
     /// 今の設定でスクリプトを流し、今の文書の履歴に入れる
     pub(super) fn start_script(&mut self) {
-        // 欄を描く前でも、頭の記述の既定値を渡す
-        if let Some(path) = self.s.scripts.path() {
-            self.p.scripts.form(&path);
-        }
-        let (py, params) = match (self.script_python(), self.script_params()) {
-            (Ok(py), Ok(p)) => (py, p),
-            (Err(e), _) | (_, Err(e)) => return self.fail(e),
-        };
-        let set = self.s.scripts.clone();
-        let r = &mut self.p.scripts;
         // スクリプトが開く文書のフォルダーは窓と同じ
-        r.folders = json!({
+        let folders = json!({
             "glass_dirs": self.s.glass_dirs,
             "lens_catalogs": self.s.lens_catalogs(),
         });
-        r.params = params.clone();
-        let Some(live) = r.run(&py, set.folder(), &set.script, &set.args) else {
-            return;
-        };
-        self.add_script_run(params, live);
+        let r = &mut self.p.scripts;
+        match r.start(&self.s.scripts, folders, crate::scripts::host) {
+            Ok(Some((params, live))) => {
+                self.p.script_view.job_pick = None;
+                self.add_script_run(params, live);
+            }
+            Ok(None) => {}
+            Err(e) => self.fail(e),
+        }
     }
 
     /// 中身 live の実行を今の文書の履歴に足し、カードを出す
@@ -276,22 +222,10 @@ impl Core {
             }
         };
         let name = lock(&live).script.clone();
-        let state = match end {
-            End::Exit(Some(0)) => RunState::Done,
-            End::Stopped => RunState::Stopped,
-            End::Exit(c) => RunState::Failed(match c {
-                Some(c) => trf("The script ended with exit code {} (see the log)", &[&c]),
-                None => tr("The script was killed").into(),
-            }),
-            End::Failed(e) => RunState::Failed(e),
-        };
-        match &state {
-            RunState::Failed(e) => self.fail(format!("{name}: {e}")),
-            RunState::Stopped => self.info(trf("{}: stopped", &[&name])),
-            _ => self.info(trf(
-                "{}: finished ({})",
-                &[&name, &lensbench_gui_model::run_out::secs_text(secs)],
-            )),
+        let state = end.state();
+        match said(&name, &state, secs) {
+            Ok(t) => self.info(t),
+            Err(e) => self.fail(e),
         }
         let i = self.other_index(doc);
         let p = match i {
@@ -307,11 +241,7 @@ impl Core {
             Ok(r) => r,
             Err(e) => return self.fail(e),
         };
-        let params = json!({
-            "script": run.script,
-            "args": run.args.join(" "),
-            "opened": dir.display().to_string(),
-        });
+        let params = opened_params(&run, dir);
         let live = Arc::new(std::sync::Mutex::new(run));
         let id = self.add_script_run(params, live.clone());
         finish_script(&mut self.d.p, id, live, RunState::Done, None);

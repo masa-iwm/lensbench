@@ -184,7 +184,7 @@ pub(crate) struct Settings {
     pub show_timing: bool,
     /// 最適化が終わったら、結果を自動で文書に入れる
     pub auto_apply: bool,
-    pub scripts: crate::scripts::ScriptSet,
+    pub scripts: lensbench_gui_model::script_set::ScriptSet,
     /// 系のまとめの既定の並び（並びの JSON の字、空は同梱の並び。並びの無い文書が使う、[`report_ui`]）
     pub report_order: String,
 }

@@ -3,8 +3,21 @@
 
 use super::*;
 use crate::run_data::RunResult;
-use crate::scripts::{lock, Job, JobState, Result1, Run, Runner, Shown};
-use lensbench_gui_model::script::jobs_text;
+use lensbench_gui_model::script::{jobs_text, lock, Job, JobState, Live, Result1, Run, Shown};
+
+/// カードの見方（どの実行のカードにも共通）
+#[derive(Default)]
+pub(super) struct View {
+    /// ジョブの表で選んだジョブ（結果とログをそのジョブだけに）
+    pub(super) job_pick: Option<String>,
+    /// 結果の図を描いた矩形（図を画像にするとき切り出す）
+    pub(super) fig_rect: Option<egui::Rect>,
+    /// 選んでいる結果の名前と、図ごとの見せ方
+    pub(super) pick: String,
+    pub(super) figs: std::collections::HashMap<String, crate::figures::FigState>,
+    /// 「実行を保存…」を押した（次の画面でフォルダの窓を出す）
+    ask_save: bool,
+}
 
 /// カードで頼まれたこと（描いた後に Core が当てる）
 enum ResultAct {
@@ -19,12 +32,12 @@ enum ResultAct {
 }
 
 /// 見ている結果（選んだ名前。無ければ最後のもの）
-fn picked<'a>(r: &Runner, run: &'a Run) -> Option<&'a Result1> {
+fn picked<'a>(r: &View, run: &'a Run) -> Option<&'a Result1> {
     run.picked(r.job_pick.as_deref(), &r.pick)
 }
 
 /// 実行 no の中身を描く
-fn run_ui(ui: &mut Ui, r: &mut Runner, no: (u64, u64), run: &Run) -> Option<ResultAct> {
+fn run_ui(ui: &mut Ui, r: &mut View, no: (u64, u64), run: &Run) -> Option<ResultAct> {
     let mut act = None;
     let weak = theme::weak_text(ui.visuals());
     if !run.args.is_empty() {
@@ -131,7 +144,7 @@ fn log_ui(ui: &mut Ui, no: (u64, u64), run: &Run, job: Option<&str>, weak: Color
 }
 
 /// ジョブの表（`lensbench_client.jobs` で流した子）: 名前・進み具合・様子。名前を押すと結果とログをそのジョブだけにする
-fn jobs_ui(ui: &mut Ui, r: &mut Runner, jobs: &[Job], weak: Color32) {
+fn jobs_ui(ui: &mut Ui, r: &mut View, jobs: &[Job], weak: Color32) {
     if r.job_pick
         .as_ref()
         .is_some_and(|p| !jobs.iter().any(|j| &j.name == p))
@@ -275,7 +288,7 @@ impl Core {
         let act = {
             let run = lock(&live);
             let mut act = None;
-            if let Some(x) = picked(&self.p.scripts, &run) {
+            if let Some(x) = picked(&self.p.script_view, &run) {
                 act = lensbench_gui_kit::widgets::menu::menu_button(
                     ui,
                     tr("Save the result"),
@@ -291,7 +304,7 @@ impl Core {
                 ))
                 .clicked()
             {
-                self.p.scripts.ask_save = true;
+                self.p.script_view.ask_save = true;
                 ui.close();
             }
             if ui.button(tr("Copy the log")).clicked() {
@@ -311,7 +324,7 @@ impl Core {
             return;
         };
         // フォルダの窓の答えは、一覧を閉じた後のフレームで来る
-        let ask = std::mem::take(&mut self.p.scripts.ask_save);
+        let ask = std::mem::take(&mut self.p.script_view.ask_save);
         let new = crate::files::FileDialog::new;
         if let Some(base) = crate::files::open_folder("scripts-save-run", ask, new) {
             let run = lock(&live).clone();
@@ -320,7 +333,7 @@ impl Core {
         let mut act = None;
         {
             let run = lock(&live);
-            let Some(x) = picked(&self.p.scripts, &run) else {
+            let Some(x) = picked(&self.p.script_view, &run) else {
                 return;
             };
             super::card_head::copy_button(ui, Ok(()), |ui| {
@@ -329,7 +342,7 @@ impl Core {
             });
             if matches!(x.shown, Shown::Figure(_)) {
                 let fig = fig_id((self.d.id, no));
-                let st = self.p.scripts.figs.entry(x.name.clone()).or_default();
+                let st = self.p.script_view.figs.entry(x.name.clone()).or_default();
                 super::card_head::view_choice(ui, fig, &x.name, &mut st.view);
             }
         }
@@ -339,7 +352,7 @@ impl Core {
     }
 
     /// 履歴のスクリプトの実行 no の中身
-    fn live_of(&self, no: u64) -> Option<crate::scripts::Live> {
+    fn live_of(&self, no: u64) -> Option<Live> {
         match &self.d.p.runs.get(no)?.result.result {
             Some(RunResult::Script(live)) => Some(live.clone()),
             _ => None,
@@ -362,7 +375,7 @@ impl Core {
             if running {
                 self.script_progress(ui, &g);
             }
-            run_ui(ui, &mut self.p.scripts, (self.d.id, no), &g)
+            run_ui(ui, &mut self.p.script_view, (self.d.id, no), &g)
         };
         if let Some(a) = act {
             self.script_result_act(ui, id, a);
@@ -398,7 +411,7 @@ impl Core {
             ResultAct::Copy(t) => ui.ctx().copy_text(t),
             ResultAct::Save(filter, ext, name, text) => self.save_text(filter, ext, &name, text),
             ResultAct::Shot(copy, name) => {
-                if let Some(r) = self.p.scripts.fig_rect {
+                if let Some(r) = self.p.script_view.fig_rect {
                     self.fig_rects.insert(id, r);
                 }
                 self.shot = Some((id, copy, name));
