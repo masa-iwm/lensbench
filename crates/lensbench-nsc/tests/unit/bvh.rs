@@ -589,6 +589,7 @@ fn tracer_nearest_matches_bruteforce_on_seams_and_reference_systems() {
         detector: DetectorSpec {
             half: Some([100.0, 100.0]),
             pixels: [4, 4],
+            ..Default::default()
         },
         ..Default::default()
     };

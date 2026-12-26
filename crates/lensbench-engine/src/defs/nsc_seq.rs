@@ -7,7 +7,7 @@ use lensbench_analysis::Cx;
 use lensbench_core::Result;
 use lensbench_nsc::seq;
 use lensbench_project::raypath::EventKind;
-use lensbench_project::scene::{ObjectKind, Scene};
+use lensbench_project::scene::{common_global, ObjectKind, Scene};
 use serde_json::{json, Value};
 
 use super::nsc::SceneSystem;
@@ -43,7 +43,7 @@ pub(super) fn sequential(
     {
         return Ok(none("the path scatters"));
     }
-    for (k, (label, s, _)) in systems.iter().enumerate() {
+    for (k, (label, s, v0)) in systems.iter().enumerate() {
         if let Some((a, b)) = seq::ghost_of(sc, k, s, events)? {
             let mut v = json!({"kind": "ghost", "system": label, "a": a, "b": b});
             if let Some(dir) = out {
@@ -55,7 +55,12 @@ pub(super) fn sequential(
                     format!("ghost_{a}_{b}.zmx")
                 };
                 let f = dir.join(name);
-                let g = lensbench_analysis::ghost::ghost_system(s, a, b)?;
+                // 書く系の大域座標は、場面のものでなくプロジェクトの基準の面（`glrs`）のまま
+                let own = match cx.source {
+                    Some(src) if src.is_project() => &src.load(v0, &mut Vec::new())?,
+                    _ => s,
+                };
+                let g = lensbench_analysis::ghost::ghost_system(own, a, b)?;
                 notes.extend(lensbench_formats::zmx_write::save(&f, &g.sys)?);
                 v["file"] = json!(f.display().to_string());
             }
@@ -118,9 +123,10 @@ pub(super) fn sequential(
                 }
                 let mut n = Vec::new();
                 let r = src.load_extra_beam(&beam, &mut n);
-                let Ok(Some((s, _))) = r else {
+                let Ok(Some((mut s, _))) = r else {
                     continue;
                 };
+                common_global(&mut s)?;
                 if seq::is_placed_path(sc, &s, events)? {
                     return Ok(json!({"kind": "beam", "path": path, "turn": turn}));
                 }

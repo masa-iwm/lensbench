@@ -16,6 +16,7 @@ mod irradiance;
 mod irradiance_wave;
 mod load_notes;
 mod nsc_auto;
+mod nsc_project;
 mod nsc_seq;
 mod opd_reference_missed;
 mod power_budget;

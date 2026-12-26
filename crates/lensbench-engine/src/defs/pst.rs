@@ -42,7 +42,7 @@ pub(super) struct PstParams {
     /// Maximum number of events of a ray (if omitted, 10 per face of the scene and at least 256)
     #[schemars(extend("x-min" = 1))]
     pub max_events: Option<usize>,
-    /// Half widths of the detector rectangle [mm] (x, y; one value for a square; the image semi-diameter if omitted)
+    /// Half widths of the detector rectangle [mm] (x, y; one value for a square; if omitted, the sensor of the camera at the image surface, else the image semi-diameter)
     pub half: Option<Vec<f64>>,
     /// Rows of the path table for each angle (largest power first)
     pub paths: usize,
@@ -135,11 +135,17 @@ impl Analysis for Pst {
             }
         };
         let Prepared {
+            base,
             systems,
             scene: sc,
             coat: co,
             mut notes,
+            ..
         } = prepare(cx, &a.coatings, a.finishes.as_deref())?;
+        let sensors = match half {
+            Some(_) => Vec::new(),
+            None => super::nsc::sensors(cx, &systems, &mut notes)?,
+        };
         let opts = NscOpts {
             wave: Some(w),
             split: match a.split {
@@ -149,6 +155,7 @@ impl Analysis for Pst {
             threshold: a.threshold,
             max_events: super::nsc::max_events(a.max_events, &sc),
             detector: DetectorSpec {
+                sensors,
                 half,
                 pixels: [1, 1],
             },
@@ -161,7 +168,7 @@ impl Analysis for Pst {
         let labels = tr.labels();
         let radius = a.radius.unwrap_or_else(|| default_radius(s0));
         // 光源の円板の中心の直線: 面 1 の頂点を通る。向きは物体の座標系で傾ける
-        let fr = s0.frames();
+        let fr = base.frames();
         let obj = fr.obj;
         let j1 = (1..s0.surfaces.len())
             .find(|&j| !s0.surfaces[j].ignore && !s0.surfaces[j].is_coord_break())

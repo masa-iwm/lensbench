@@ -72,9 +72,11 @@ pub enum Split {
 /// 検出器の矩形と画素
 #[derive(Debug, Clone, PartialEq)]
 pub struct DetectorSpec {
-    /// 半幅 (x, y) [mm]（像面の局所座標。None なら像面の半直径の正方形。像面の半直径が 0 ならその系の面の半直径の
-    /// 最大）
+    /// 半幅 (x, y) [mm]（像面の局所座標。None なら `sensors`、それも無ければ像面の半直径の正方形。像面の半直径が
+    /// 決まっていなければ、視野の光線が像面に着く高さの最大）
     pub half: Option<[f64; 2]>,
+    /// 系ごとの、像面に置いたセンサの半幅 (x, y) [mm]（系の番号の順。足りない所と None はセンサなし）
+    pub sensors: Vec<Option<[f64; 2]>>,
     /// 画素の数 (x, y)
     pub pixels: [usize; 2],
 }
@@ -83,6 +85,7 @@ impl Default for DetectorSpec {
     fn default() -> Self {
         DetectorSpec {
             half: None,
+            sensors: Vec::new(),
             pixels: [100, 100],
         }
     }
@@ -550,7 +553,11 @@ impl<'a> Tracer<'a> {
                     // 像面の半直径。決まっていない（0・自動）なら、その系の視野の光線（主光線と瞳の縁）が像面に着く高さの最大
                     // （自動の半直径と同じ求め方）。系の面の半直径の最大にはしない: 口の大きい部品があるだけで
                     // 大きくなり、折り返しの系では像面の位置を横切る途中の光束を受けてしまう
-                    let semi = match opts.detector.half {
+                    let given = opts.detector.half.or_else(|| {
+                        (f.refs.iter())
+                            .find_map(|r| opts.detector.sensors.get(r.system).copied().flatten())
+                    });
+                    let semi = match given {
                         Some(_) => 0.0,
                         // 自動の半直径も光線から（場面の面は光束の系の値の最大なので、検出器の元の系で求め直す）
                         None => surf
@@ -564,9 +571,9 @@ impl<'a> Tracer<'a> {
                                 sy.ray_heights().get(j).copied().flatten().unwrap_or(0.0)
                             }),
                     };
-                    let [hx, hy] = opts.detector.half.unwrap_or([semi, semi]);
+                    let [hx, hy] = given.unwrap_or([semi, semi]);
                     if !(hx > 0.0 && hy > 0.0 && hx.is_finite() && hy.is_finite()) {
-                        if opts.detector.half.is_none() {
+                        if given.is_none() {
                             invalid!("nsc: the image surface has no semi-diameter and no ray of the fields reaches it, so give the detector half widths (half) ({lab})");
                         }
                         invalid!("nsc: detector half widths {hx} × {hy} mm ({lab})");

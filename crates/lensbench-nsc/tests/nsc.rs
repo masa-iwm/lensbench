@@ -39,6 +39,7 @@ fn wide() -> NscOpts {
         detector: DetectorSpec {
             half: Some([1e3, 1e3]),
             pixels: [8, 8],
+            ..Default::default()
         },
         ..Default::default()
     }
@@ -544,6 +545,7 @@ fn monte_carlo_agrees_with_the_deterministic_split() {
         detector: DetectorSpec {
             half: None,
             pixels: [8, 8],
+            ..Default::default()
         },
         ..Default::default()
     };
@@ -974,6 +976,7 @@ fn delay_line_scene_matches_the_passes() {
         detector: DetectorSpec {
             half: Some([3.0, 3.0]),
             pixels: [8, 8],
+            ..Default::default()
         },
         ..Default::default()
     };

@@ -4,11 +4,13 @@
 use std::path::PathBuf;
 
 use lensbench_core::coating::{Coatings, C64};
+use lensbench_core::math::{add, mv, V3};
+use lensbench_core::system::Frame;
 use lensbench_core::{Error, Result, System};
 use lensbench_nsc::{
     spread, system_source, DetectorSpec, NscOpts, PathFilter, Split, StartRay, Tracer,
 };
-use lensbench_project::scene::Scene;
+use lensbench_project::scene::{common_global, Scene};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -89,7 +91,7 @@ pub(super) struct NscParams {
     /// Maximum number of events of a ray (if omitted, 10 per face of the scene and at least 256: a ray that crosses many surfaces back and forth needs more events)
     #[schemars(extend("x-min" = 1))]
     pub max_events: Option<usize>,
-    /// Half widths of the detector rectangle [mm] (x, y; one value for a square; the image semi-diameter if omitted)
+    /// Half widths of the detector rectangle [mm] (x, y; one value for a square; if omitted, the sensor of the camera at the image surface, else the image semi-diameter)
     pub half: Option<Vec<f64>>,
     /// Pixels on a side of the detector
     #[schemars(extend("x-min" = 1))]
@@ -167,7 +169,8 @@ fn scene_systems(cx: &Cx<'_>, notes: &mut Vec<String>) -> Result<Vec<SceneSystem
                     beam: Some(b.clone()),
                     ..Default::default()
                 };
-                Ok((format!("beam {b}"), src.load(&v, notes)?, v))
+                let s = src.load(&v, notes)?;
+                Ok((format!("beam {b}"), s, v))
             })
             .collect();
     }
@@ -182,7 +185,8 @@ fn scene_systems(cx: &Cx<'_>, notes: &mut Vec<String>) -> Result<Vec<SceneSystem
                 path: Some(q.clone()),
                 ..Default::default()
             };
-            Ok((format!("path {q}"), src.load(&v, notes)?, v))
+            let s = src.load(&v, notes)?;
+            Ok((format!("path {q}"), s, v))
         })
         .collect()
 }
@@ -202,6 +206,10 @@ pub(super) fn read_finishes(
 
 /// 場面とその系・膜: 場面の系（[`scene_systems`]）に仕上げのファイルを最初の系へ足し、膜の表を読む
 pub(super) struct Prepared {
+    /// 見ている系を、場面の座標で（光源を置く）
+    pub base: System,
+    /// 場面の座標から見ている系の大域座標（レイアウト図の座標）への変換。同じなら None
+    pub to_view: Option<Frame>,
     pub systems: Vec<SceneSystem>,
     pub scene: Scene,
     pub coat: Coatings,
@@ -215,6 +223,19 @@ pub(super) fn prepare(
 ) -> Result<Prepared> {
     let mut notes = Vec::new();
     let mut systems = scene_systems(cx, &mut notes)?;
+    let mut base = cx.system.clone();
+    let mut to_view = None;
+    // プロジェクトでは、場面の系も光源を置く系も、大域座標の基準を最初の面にそろえる
+    if cx.source.is_some_and(|x| x.is_project()) {
+        for (_, s, _) in &mut systems {
+            common_global(s)?;
+        }
+        if base.glrs != 1 {
+            // 場面の座標の基準（最初の有効な面）の、見ている系の大域座標での位置と向き
+            to_view = base.frames().surf.iter().skip(1).flatten().next().copied();
+            common_global(&mut base)?;
+        }
+    }
     if let Some(f) = finishes {
         let add = read_finishes(f)?;
         let s = &mut systems[0].1;
@@ -234,11 +255,36 @@ pub(super) fn prepare(
         co.load_file(f)?;
     }
     Ok(Prepared {
+        base,
+        to_view,
         systems,
         scene: sc,
         coat: co,
         notes,
     })
+}
+
+/// 場面の系ごとの、像面に置いたカメラ（BS の口の先も）のセンサの半幅 (x, y) [mm]。無ければ None
+pub(super) fn sensors(
+    cx: &Cx<'_>,
+    systems: &[SceneSystem],
+    notes: &mut Vec<String>,
+) -> Result<Vec<Option<[f64; 2]>>> {
+    let Some(src) = cx.source else {
+        return Ok(Vec::new());
+    };
+    (systems.iter())
+        .map(|(_, _, v)| {
+            let Some((Some(det), more)) = src.detector_block(v)? else {
+                return Ok(None);
+            };
+            let Some((_, _, cam)) = super::power::detector_camera(&det)? else {
+                return Ok(None);
+            };
+            notes.extend(more);
+            Ok(Some(cam.sensor.size_mm().map(|v| 0.5 * v)))
+        })
+        .collect()
 }
 
 /// 出来事の数の上限: 省けば場面の面 1 つあたり [`EVENTS_PER_FACE`]・256 以上（多くの面を行き来する光線が
@@ -295,11 +341,17 @@ impl Analysis for Nsc {
             }
         };
         let Prepared {
+            base,
+            to_view,
             systems,
             scene: sc,
             coat: co,
             mut notes,
         } = prepare(cx, &a.coatings, a.finishes.as_deref())?;
+        let sensors = match half {
+            Some(_) => Vec::new(),
+            None => sensors(cx, &systems, &mut notes)?,
+        };
         let mut opts = NscOpts {
             wave: Some(w),
             split: match a.split {
@@ -309,6 +361,7 @@ impl Analysis for Nsc {
             threshold: a.threshold,
             max_events: max_events(a.max_events, &sc),
             detector: DetectorSpec {
+                sensors,
                 half,
                 pixels: [a.pixels, a.pixels],
             },
@@ -329,7 +382,7 @@ impl Analysis for Nsc {
             Some(p) => (p, Value::Null),
             None => source_power(cx, s0, &fs, w)?,
         };
-        let src: Vec<StartRay> = system_source(s0, &fs, a.grid, w, power, pol)?;
+        let src: Vec<StartRay> = system_source(&base, &fs, a.grid, w, power, pol)?;
         let mut tr = Tracer::new(&sc, &refs, &co, &opts)?;
         if a.split == NscSplit::Auto {
             // 決まった分岐の枝は、反射の多い経路が残るほど面数の何乗にも増える（膜の無い面の 4 % の反射が 4 回で
@@ -446,6 +499,10 @@ impl Analysis for Nsc {
             .collect();
         // 追い直すのは描ける本数まで（出力の上限と同じ）
         let ids = spread(src.len(), a.layout_rays.min(MAX_LINES));
+        let view = |p: V3| match &to_view {
+            Some(f) => add(f.o, mv(&f.r, p)),
+            None => p,
+        };
         let lines: Vec<Value> = tr
             .polylines(&src, &ids)?
             .into_iter()
@@ -455,7 +512,7 @@ impl Analysis for Nsc {
                     "path": rank.get(&l.events[..]).copied().unwrap_or(0),
                     "reflections": l.events.iter().filter(|e| e.1.reflects()).count(),
                     "power_w": l.power,
-                    "pts": l.pts,
+                    "pts": l.pts.iter().map(|&p| view(p)).collect::<Vec<_>>(),
                 })
             })
             .collect();

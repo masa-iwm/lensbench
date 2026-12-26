@@ -1159,7 +1159,7 @@ class System:
             seed: Random seed (monte-carlo, and scatter directions)
             threshold: Branches weaker than this fraction of their source ray are dropped (deterministic) or go to Russian roulette (monte-carlo)
             max_events: Maximum number of events of a ray (if omitted, 10 per face of the scene and at least 256: a ray that crosses many surfaces back and forth needs more events)
-            half: Half widths of the detector rectangle [mm] (x, y; one value for a square; the image semi-diameter if omitted)
+            half: Half widths of the detector rectangle [mm] (x, y; one value for a square; if omitted, the sensor of the camera at the image surface, else the image semi-diameter)
             pixels: Pixels on a side of the detector
             reflections: Count in the detector image only the paths with this number of reflections (one value, or the least and the most)
             paths: Rows of the path table (largest power first)
@@ -1421,7 +1421,7 @@ class System:
             seed: Random seed (monte-carlo, and scatter directions)
             threshold: Branches weaker than this fraction of their source ray are dropped (deterministic) or go to Russian roulette (monte-carlo)
             max_events: Maximum number of events of a ray (if omitted, 10 per face of the scene and at least 256)
-            half: Half widths of the detector rectangle [mm] (x, y; one value for a square; the image semi-diameter if omitted)
+            half: Half widths of the detector rectangle [mm] (x, y; one value for a square; if omitted, the sensor of the camera at the image surface, else the image semi-diameter)
             paths: Rows of the path table for each angle (largest power first)
             scatter_rays: Scattered rays made at each scattering event (deterministic split; monte-carlo scatters one ray)
             coatings: Measured coating tables (LBCT) and models (LBCM) (more than one allowed)

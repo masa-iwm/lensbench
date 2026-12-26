@@ -43,6 +43,7 @@ fn both(p: &Project) -> Vec<Pair> {
         detector: DetectorSpec {
             half: Some([1e3, 1e3]),
             pixels: [8, 8],
+            ..Default::default()
         },
         ..Default::default()
     };

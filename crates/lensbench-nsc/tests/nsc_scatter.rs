@@ -87,6 +87,7 @@ fn compare_with_bsdf(label: &str, scatter: &Scatter, split: Split) {
         detector: DetectorSpec {
             half: Some([half, half]),
             pixels: [n, n],
+            ..Default::default()
         },
         seed: 3,
         ..Default::default()
@@ -215,6 +216,7 @@ fn scatter_on_lens_surfaces() {
         detector: DetectorSpec {
             half: None,
             pixels: [16, 16],
+            ..Default::default()
         },
         ..Default::default()
     };

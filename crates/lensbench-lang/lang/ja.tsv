@@ -3257,7 +3257,7 @@ Branches weaker than this fraction of their source ray are dropped (deterministi
 Maximum number of events of a ray	1 本の光線のイベントの数の上限
 Maximum number of events of a ray (if omitted, 10 per face of the scene and at least 256: a ray that crosses many surfaces back and forth needs more events)	1 本の光線のイベントの数の上限（省くと場面の面 1 つあたり 10、256 以上。多くの面を行き来する光線にはイベントが多く要ります）
 Maximum number of events of a ray (if omitted, 10 per face of the scene and at least 256)	1 本の光線のイベントの数の上限（省くと場面の面 1 つあたり 10、256 以上）
-Half widths of the detector rectangle [mm] (x, y; one value for a square; the image semi-diameter if omitted)	検出器の矩形の半幅 [mm]（x、y。1 つなら正方形、省略で像面の半径）
+Half widths of the detector rectangle [mm] (x, y; one value for a square; if omitted, the sensor of the camera at the image surface, else the image semi-diameter)	検出器の矩形の半幅 [mm]（x、y。1 つなら正方形。省略で像面のカメラのセンサ、無ければ像面の半径）
 Pixels on a side of the detector	検出器の一辺の画素の数
 Count in the detector image only the paths with this number of reflections (one value, or the least and the most)	検出器の像にこの反射の回数の経路だけを数える（1 つか、最小と最大）
 Rows of the path table (largest power first)	経路の表の行数（パワーの大きい順）

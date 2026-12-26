@@ -393,6 +393,18 @@ fn counts(s: &System, j: usize) -> bool {
     j >= 1 && !s.surfaces[j].ignore && !s.surfaces[j].is_coord_break()
 }
 
+/// 系の大域座標を、プロジェクトの光束・経路で共通のもの（最初の面が基準。`at` と同じ座標）にする。`glrs` が像面などだと、
+/// 基準の面の場所は光束・経路ごとに違うので、そのまま 1 つの場面に重ねると同じ物が別の場所に 2 つ置かれる
+pub fn common_global(s: &mut System) -> Result<()> {
+    if s.glrs != 1 {
+        s.edit_raw(|rx| {
+            rx.glrs = 1;
+            Ok(())
+        })?;
+    }
+    Ok(())
+}
+
 /// 場面を作るプロジェクトの展開と名前: 光束があれば光束ごと（`beam 名前`）、無ければ BS の経路ごと（`path TR`、BS が
 /// 無ければ `system` の 1 つ）。展開の間はファイル・合流の先の BS の置き方を使い回す
 pub fn expansions(p: &Project, env: &Env) -> Result<Vec<(String, Expansion)>> {
@@ -460,7 +472,8 @@ impl Scene {
     /// プロジェクトの場面: [`expansions`] の展開を全部足したもの
     pub fn from_project(p: &Project, env: &Env) -> Result<Scene> {
         let mut sc = Scene::new();
-        for (label, x) in expansions(p, env)? {
+        for (label, mut x) in expansions(p, env)? {
+            common_global(&mut x.system)?;
             sc.add_system(&label, &x.system, Some(&x.map))?;
         }
         sc.finish()?;
