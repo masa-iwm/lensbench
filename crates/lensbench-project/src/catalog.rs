@@ -1,6 +1,7 @@
 //! ユーザーカタログと機構部品の形、カタログのファイル（gzip を含む）の読み
 
 use super::*;
+pub use lensbench_core::mech::SeatKind;
 use lensbench_core::LockExt;
 /// ユーザーカタログ（JSON）: 名前 → 保存した玉・ブロックの並び
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
@@ -586,10 +587,11 @@ pub struct HoldSpec {
     /// 素子を挟む（素子の縁にだけ当たり、穴で切らない）。0 は径の決まった部品
     #[serde(default, skip_serializing_if = "is_zero_f64")]
     pub max_diameter: f64,
-    /// 座の位置をまだ確かめていない（形の測りからは決まらず、部品の端などに仮に置いた）。座に合わせて置く（`seat`）と、
-    /// 部品と素子の z の位置がずれることがあるので、`mech-check` の `fit` が注意を出す
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub seat_unverified: bool,
+    /// 座の決まり方。省略すると `fixed`（部品の形で決まった座）。`adjustable` は決まった座が無い部品（素子の両側を止め輪で
+    /// 挟むなど、素子の位置を組むときに選ぶ）、`unverified` は座の位置をまだ確かめていない部品で、どちらも `seat_z` は部品の端
+    /// などの仮の位置。座に合わせて置く（`seat`）と、部品と素子の z の位置がずれることがあるので、`mech-check` の `fit` が注意を出す
+    #[serde(default, skip_serializing_if = "SeatKind::is_fixed")]
+    pub seat_kind: SeatKind,
 }
 
 impl HoldSpec {
@@ -888,7 +890,7 @@ impl MechSpec {
             spacers: Vec::new(),
             fold_with: String::new(),
             open_front: self.incidence.is_some(),
-            seat_unverified: false,
+            seat_kind: SeatKind::Fixed,
         }
     }
 }

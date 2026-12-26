@@ -949,7 +949,7 @@ fn glass_mount(cx: &Ctx, sols: &[Sol], rings: &[&Sol], glass: &[&Sol], merged: u
             seat_z: cx.sc(g0 - all0),
             seat_back: false,
             max_diameter: 0.0,
-            seat_unverified: false,
+            seat_kind: Default::default(),
         }),
         ..Default::default()
     };
@@ -1174,7 +1174,7 @@ fn mech_part(cx: &Ctx, geos: &[Geo], sols: &[Sol], rings: &[&Sol]) -> Option<Mea
             seat_z: seat,
             seat_back,
             max_diameter: 0.0,
-            seat_unverified: false,
+            seat_kind: Default::default(),
         }),
         front_thread,
         back_thread,

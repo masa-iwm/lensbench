@@ -2,7 +2,7 @@
 
 use lensbench_docedit::elem::{MechExt, MechPlacement};
 use lensbench_gui_base::i18n::tr;
-use lensbench_project::{BoreSpec, HoldSpec, MechOutline, MechSpec, ThreadEnd};
+use lensbench_project::{BoreSpec, HoldSpec, MechOutline, MechSpec, SeatKind, ThreadEnd};
 
 /// 部品 m の寸法（カタログの品なら品の寸法。読めない・機構部品でなければ None）
 pub fn spec_of(m: &MechPlacement) -> Option<MechSpec> {
@@ -145,15 +145,15 @@ pub fn set_holds(s: &mut MechSpec, on: bool) {
         seat_z: 0.0,
         seat_back: false,
         max_diameter: 0.0,
-        seat_unverified: false,
+        seat_kind: SeatKind::Fixed,
     });
 }
 
-/// was から座を自分で決めた寸法 s なら、「座は未確認」の印を外す
+/// was から座を自分で決めた寸法 s なら、座の決まり方（調整・未確認）の印を外す
 pub fn settle_seat(was: &MechSpec, s: &mut MechSpec) {
     if let (Some(a), Some(b)) = (&was.holds, &mut s.holds) {
         if (a.seat_z, a.seat_back) != (b.seat_z, b.seat_back) {
-            b.seat_unverified = false;
+            b.seat_kind = SeatKind::Fixed;
         }
     }
 }

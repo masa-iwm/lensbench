@@ -5,6 +5,7 @@ use lensbench_gui_model::mech::place::{
     hold, holdable, name_error, rename, takes_face, takes_seat, Place, Places,
 };
 use lensbench_gui_model::mech::{check_lines, closed_lines, dims};
+use lensbench_project::SeatKind;
 use serde_json::{json, Value};
 
 /// 部品の行: 計算中・誤り・視野と波長ごとの割合・収まりの注意。無い部品は空
@@ -102,13 +103,13 @@ fn dimensions_start_from_the_bores() {
     dims::set_holds(&mut s, true);
     let h = s.holds.as_mut().unwrap();
     assert_eq!(h.diameter, 23.0);
-    h.seat_unverified = true;
+    h.seat_kind = SeatKind::Unverified;
     let was = s.clone();
     dims::settle_seat(&was, &mut s);
-    assert!(s.holds.unwrap().seat_unverified);
+    assert_eq!(s.holds.unwrap().seat_kind, SeatKind::Unverified);
     s.holds.as_mut().unwrap().seat_z = 2.0;
     dims::settle_seat(&was, &mut s);
-    assert!(!s.holds.unwrap().seat_unverified);
+    assert_eq!(s.holds.unwrap().seat_kind, SeatKind::Fixed);
     for back in [false, true] {
         dims::set_end(dims::end(&mut s, back), true);
         for n in dims::end_nums(back) {

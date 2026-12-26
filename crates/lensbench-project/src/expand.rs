@@ -1167,7 +1167,9 @@ pub(crate) fn place_mechanics(
         part.holds = crate::held::faces(s, map, &m.holds, &tag, warn);
         part.step = step_file;
         part.step_flip = m.reversed;
-        part.seat_unverified = m.seat && spec.holds.is_some_and(|h| h.seat_unverified);
+        if let (true, Some(h)) = (m.seat, spec.holds) {
+            part.seat_kind = h.seat_kind;
+        }
         // 玉を保持する部品には、同じカタログの同じねじの間隔環の品（保持する玉の間の確認で近い組を選ぶ）
         if spec.holds.is_some() {
             if let (Some(f), Some(t)) = (&file, &thread) {

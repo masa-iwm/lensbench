@@ -127,9 +127,38 @@ pub struct MechPart {
     /// [`fit_check`] は奥へのはみ出しだけを確かめる
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub open_front: bool,
-    /// 座の位置を確かめていない部品を、座に合わせて置いた（[`fit_check`] が注意を出す）
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub seat_unverified: bool,
+    /// 座に合わせて置いた部品の、座の決まり方（決まった座でなければ [`fit_check`] が注意を出す）
+    #[serde(default, skip_serializing_if = "SeatKind::is_fixed")]
+    pub seat_kind: SeatKind,
+}
+
+/// 素子を当てる座の決まり方
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    Default,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    serde::Deserialize,
+    schemars::JsonSchema,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum SeatKind {
+    /// 部品の形で決まった座
+    #[default]
+    Fixed,
+    /// 決まった座が無い（素子の両側を止め輪で挟むなど、素子の位置を組むときに選ぶ部品）
+    Adjustable,
+    /// 座の位置をまだ確かめていない
+    Unverified,
+}
+
+impl SeatKind {
+    pub fn is_fixed(&self) -> bool {
+        *self == Self::Fixed
+    }
 }
 
 /// 部品に入る間隔環の品
@@ -351,7 +380,7 @@ pub struct FitIssue {
     /// "collision"（素子の縁が部品の壁に当たる）・"protrude"（保持する素子が部品の外にはみ出す）・
     /// "loose"（保持径より素子が細い、注意）・"overlap"（部品どうしが重なる）・"rod"（ケージのロッドの長さ、注意）・
     /// "rod_mismatch"（同じ軸のケージ板でロッドの間隔が違う）・"spacer"（保持する玉の間に要る間隔環の長さ、注意）・
-    /// "seat"（座の位置を確かめていない部品を座に合わせて置いた、注意）
+    /// "seat"（決まった座の無い部品か、座の位置を確かめていない部品を座に合わせて置いた、注意）
     pub kind: &'static str,
     /// 誤り（false は注意）
     pub error: bool,
@@ -418,7 +447,18 @@ pub fn fit_check(s: &System, parts: &[MechPart]) -> Result<Vec<FitIssue>> {
         let prof = part.profile();
         let [lo, hi] = part.z_range();
         let once = held_once(s, part);
-        if part.seat_unverified {
+        let seat = match part.seat_kind {
+            SeatKind::Fixed => None,
+            SeatKind::Adjustable => Some(format!(
+                "{} has no fixed seat (retaining rings set where its held element sits), so check the position of the part along the axis and move it if needed",
+                part.name
+            )),
+            SeatKind::Unverified => Some(format!(
+                "the seat position of {} is unverified, so the part may be shifted along the axis from its held element (check the manufacturer's drawing)",
+                part.name
+            )),
+        };
+        if let Some(message) = seat {
             out.push(FitIssue {
                 kind: "seat",
                 error: false,
@@ -427,10 +467,7 @@ pub fn fit_check(s: &System, parts: &[MechPart]) -> Result<Vec<FitIssue>> {
                 surface: part.holds.first().copied(),
                 value: 0.0,
                 pick: None,
-                message: format!(
-                    "the seat position of {} is unverified, so the part may be shifted along the axis from its held element (check the manufacturer's drawing)",
-                    part.name
-                ),
+                message,
             });
         }
         for (j, semi, pts) in &rims {

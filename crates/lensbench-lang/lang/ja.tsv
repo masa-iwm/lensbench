@@ -2068,6 +2068,7 @@ the edge of surface {j} (radius {semi:.3}) hits the wall of {} by {worst:.3} mm	
 held surface {j} sticks out of {} by {out_by:.3} mm (part length {:.3}); reverse the part or use a deeper one	保持する面 {j} が {} の外に {out_by:.3} mm はみ出します（部品の長さ {:.3}）。部品を反転するか、もっと深い品に替えてください
 surface {j} (diameter {:.3}) is smaller than {}, whose holding diameter is {:.3} (needs an adapter)	面 {j}（直径 {:.3}）は {} の保持径 {:.3} より細いです（アダプタが必要です）
 {} and {} overlap	{} と {} が重なります
+{} has no fixed seat (retaining rings set where its held element sits), so check the position of the part along the axis and move it if needed	{} には決まった座がありません（保持する光学素子の位置は止め輪で決まります）。部品の光軸方向の位置を確かめて、必要ならずらしてください
 the seat position of {} is unverified, so the part may be shifted along the axis from its held element (check the manufacturer's drawing)	{} の座の位置は未確認なので、部品が保持する光学素子から光軸方向にずれていることがあります（メーカーの図面で確かめてください）
 the rod spacing of {} and {} differs ({:.3} and {:.3})	{} と {} のロッドの間隔が違います（{:.3} と {:.3}）
 the rods of the cage ({}) need {:.3} mm or more (spacing {:.3})	ケージ（{}）のロッドは {:.3} mm 以上（間隔 {:.3}）

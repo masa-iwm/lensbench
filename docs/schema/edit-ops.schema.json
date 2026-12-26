@@ -1038,9 +1038,9 @@
           "format": "double",
           "type": "number"
         },
-        "seat_unverified": {
-          "description": "座の位置を確かめていない部品を、座に合わせて置いた（[`fit_check`] が注意を出す）",
-          "type": "boolean"
+        "seat_kind": {
+          "$ref": "#/$defs/SeatKind",
+          "description": "座に合わせて置いた部品の、座の決まり方（決まった座でなければ [`fit_check`] が注意を出す）"
         },
         "spacers": {
           "description": "この部品に入る間隔環の品（同じカタログの同じねじの系列）。保持する玉の間に要る長さに近い組を\n[`fit_check`] が選ぶ",
@@ -1128,6 +1128,26 @@
         }
       ],
       "description": "番号か名前。面は OpticStudio の面番号か面のコメント、玉・群と機構部品は 0 始まりの番号か名前"
+    },
+    "SeatKind": {
+      "description": "素子を当てる座の決まり方",
+      "oneOf": [
+        {
+          "const": "fixed",
+          "description": "部品の形で決まった座",
+          "type": "string"
+        },
+        {
+          "const": "adjustable",
+          "description": "決まった座が無い（素子の両側を止め輪で挟むなど、素子の位置を組むときに選ぶ部品）",
+          "type": "string"
+        },
+        {
+          "const": "unverified",
+          "description": "座の位置をまだ確かめていない",
+          "type": "string"
+        }
+      ]
     },
     "SolveWhat": {
       "description": "ソルブを外す量",
