@@ -1142,6 +1142,14 @@ impl<'a, 'b> Ctx<'a, 'b> {
                         "a mirror that goes back has no fold (tilt the mirror with tilt)".into(),
                     );
                 }
+                // 光軸が鏡の面と平行になる角（どちらかが ±90°）は反射の向きが決まらない（当たらない光を、桁落ちした座標で
+                // 追ってしまう）
+                if folded && (fold[0].to_radians().cos() * fold[1].to_radians().cos()).abs() < 1e-9 {
+                    return Err(
+                        "the fold angle of a mirror makes its face parallel to the optical axis (the angles x and y must not be ±90°)"
+                            .into(),
+                    );
+                }
                 let mut m = match source {
                     None => mirror_spec_surface(surface)?,
                     Some(src) => {

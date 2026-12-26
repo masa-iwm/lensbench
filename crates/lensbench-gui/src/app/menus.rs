@@ -227,6 +227,7 @@ impl App {
                     )
                     .clicked()
                 {
+                    ui.close();
                     *cmd = Some(Msg::Accent(i));
                 }
             }

@@ -342,3 +342,20 @@ fn flow_menu_bar_waits_for_the_question() {
         assert!(!d.focused("File"), "{key:?}");
     }
 }
+
+/// 印（チェック・丸）の付く項目を選んでもメニューは開いたまま（区画の表示などを続けて切り替えられる）。印の無い項目は選ぶと閉じる
+#[test]
+fn flow_menu_bar_marked_items_keep_the_menu_open() {
+    let mut d = Drive::quiet("menu marked items", open(P5));
+    d.wide();
+    d.press_role("View", Role::Button);
+    assert!(d.shown("Show timings"));
+    d.press("Show timings");
+    assert!(d.shown("Show timings"), "a marked item closed the menu");
+    d.press("Show timings");
+    assert!(d.shown("Show timings"), "a second press closed the menu");
+    // 印の無い項目は閉じる（ファイルの「新規」）
+    d.press_role("File", Role::Button);
+    d.press(FILE);
+    assert!(!d.shown(FILE), "an unmarked item left the menu open");
+}

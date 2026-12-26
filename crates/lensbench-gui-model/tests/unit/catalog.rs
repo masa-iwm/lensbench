@@ -515,3 +515,21 @@ fn glasses_without_nd_show_a_dash() {
     assert_eq!(g[1].values(), "nd 1.5168, νd 64.17");
     assert_eq!(g[1].choice().desc, "S  nd 1.51680  νd 64.17");
 }
+
+/// 焦点距離の無い品（efl が無い）の説明に「f = NaN mm」を出さない
+#[test]
+fn catalog_detail_omits_a_missing_focal_length() {
+    let r = LensRow {
+        vendor: "TL".into(),
+        part: "WINDOW".into(),
+        efl: f64::NAN,
+        diameter: 25.4,
+        thickness: 3.0,
+        pieces: 1,
+        glasses: vec!["N-BK7".into()],
+        ..Default::default()
+    };
+    let t = row_detail(&r);
+    assert!(!t.contains("NaN") && !t.contains("f ="), "{t}");
+    assert!(t.contains("25.4") && t.contains("N-BK7"), "{t}");
+}

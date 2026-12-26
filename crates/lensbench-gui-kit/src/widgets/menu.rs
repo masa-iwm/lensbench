@@ -65,7 +65,26 @@ pub fn menu_button<'a, R>(
     atoms: impl IntoAtoms<'a>,
     add: impl FnOnce(&mut Ui) -> R,
 ) -> InnerResponse<Option<R>> {
+    menu_button_in(ui, atoms, false, add)
+}
+
+/// [`menu_button`]。`keep_open` なら、中を押しても閉じない（外を押すか、中身が `ui.close()` を呼んだときだけ閉じる。
+/// 印の付く項目を続けて切り替えられる）。中のメニューの閉じ方は、根のメニューのものに従う
+fn menu_button_in<'a, R>(
+    ui: &mut Ui,
+    atoms: impl IntoAtoms<'a>,
+    keep_open: bool,
+    add: impl FnOnce(&mut Ui) -> R,
+) -> InnerResponse<Option<R>> {
     if !egui::containers::menu::is_in_menu(ui) {
+        if keep_open {
+            let config = egui::containers::menu::MenuConfig::new()
+                .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
+            let (response, inner) = egui::containers::menu::MenuButton::new(atoms)
+                .config(config)
+                .ui(ui, |ui| dropdown(ui, add));
+            return InnerResponse::new(inner.map(|i| i.inner), response);
+        }
         #[allow(clippy::disallowed_methods)]
         return ui.menu_button(atoms, |ui| dropdown(ui, add));
     }
@@ -266,7 +285,8 @@ fn lock_arrows(ctx: &egui::Context, id: Id, on: bool) {
 
 /// 横に並ぶメニューの帯。`add(ui, k)` は k 番目のメニューの中身を描く。名前のボタンを返す（メニューの中なら空）。1 つ開いている間は、ポインタを隣の名前に載せるか
 /// ← → で隣が開く（子のメニューのある項目の → と、子のメニューの中の ← は egui の決まりのまま: 子に入る・戻る）。
-/// メニューの中（「☰」にまとめた形）に置くと、子のメニューの並びになる
+/// メニューの中（「☰」にまとめた形）に置くと、子のメニューの並びになる。中を押しても閉じない（項目は選んだら `ui.close()` を呼ぶ。
+/// 印の付く項目は呼ばずに、開いたまま続けて切り替える）
 pub fn bar(ui: &mut Ui, names: &[&str], mut add: impl FnMut(&mut Ui, usize)) -> Vec<Response> {
     if egui::containers::menu::is_in_menu(ui) {
         for (k, n) in names.iter().enumerate() {
@@ -286,7 +306,7 @@ pub fn bar(ui: &mut Ui, names: &[&str], mut add: impl FnMut(&mut Ui, usize)) -> 
 
     let names = names.iter().enumerate();
     let buttons: Vec<Response> = names
-        .map(|(k, n)| menu_button(ui, *n, |ui| add(ui, k)).response)
+        .map(|(k, n)| menu_button_in(ui, *n, true, |ui| add(ui, k)).response)
         .collect();
     let popup = |k: usize| Popup::default_response_id(&buttons[k]);
     let Some(now) = (0..buttons.len()).find(|&k| Popup::is_id_open(&ctx, popup(k))) else {

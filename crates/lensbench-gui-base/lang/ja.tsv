@@ -132,6 +132,7 @@ Number of surfaces	面の数
 (none)	（なし）
 + {}	＋ {}
 + Add parameter	＋ パラメータを追加
+diameter {} mm, thickness {} mm, {} element(s), glass {}	径 {} mm、厚み {} mm、{} 枚、ガラス {}
 f = {} mm, diameter {} mm, thickness {} mm, {} element(s), glass {}	f = {} mm、径 {} mm、厚み {} mm、{} 枚、ガラス {}
 ⟳ Reload	⟳ 再読み込み
 Search	検索

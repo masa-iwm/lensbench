@@ -4,7 +4,7 @@
 //! 広げる。ブラウザによっては 1 回広げる手間が今のメモリの大きさに比例し（Windows の Chrome で 800 MB のとき
 //! 1 回 約 8 ms）、数万品のカタログの一覧のように細かい割り当てを数百 MB 重ねると、広げる回数 × 大きさで
 //! 数十秒かかる。ここでは割り当ての中でメモリが広がったら、続けて今の大きさの半分（16〜256 MiB）を 1 度に
-//! 割り当てて返し、空きとして持たせる。広げる回数は大きさの対数ほどになる（wasm のメモリは縮まないので、
+//! 割り当てて返し、空きとして持たせる（1 回で足す分以上に広がったときは足さない）。広げる回数は大きさの対数ほどになる（wasm のメモリは縮まないので、
 //! 返した分はそのまま次の割り当てに使われる。dlmalloc は大きな塊も上の端を延ばして割り当て、返すと上の端の
 //! 空きに戻す）。スレッドありの版（共有メモリ）では、ほかのスレッドが広げた分も「広がった」に入るが、先に広げる
 //! のは 1 度に 1 つのスレッドだけ（[`BUSY`]）で、多めに確保するだけになる。`#[global_allocator]` に置くのは
@@ -32,8 +32,10 @@ unsafe fn grown<T>(f: impl FnOnce() -> T) -> T {
     let before = pages();
     let r = f();
     let now = pages();
-    if now > before && !BUSY.swap(true, Ordering::Acquire) {
-        let size = (now * PAGE / 2).clamp(MIN, MAX);
+    let size = (now * PAGE / 2).clamp(MIN, MAX);
+    // 1 回の大きな割り当て（配列など）で、足す分以上に広がったときは、続けて足さない
+    let grew = (now - before.min(now)) * PAGE;
+    if grew > 0 && grew < size && !BUSY.swap(true, Ordering::Acquire) {
         if let Ok(l) = Layout::from_size_align(size, 16) {
             // SAFETY: 割り当てた塊をそのまま返すだけ（中身に触れない）
             let p = unsafe { System.alloc(l) };

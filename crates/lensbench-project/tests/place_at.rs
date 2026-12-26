@@ -224,6 +224,12 @@ fn a_mirror_placed_with_at_folds_like_fold() {
     )
     .unwrap_err();
     assert!(e.contains("a mirror placed with at can't have fold"), "{e}");
+    // 光軸と平行になる角はエラー（前は当たらない光を桁落ちした座標で追っていた）
+    for f in ["[30, 90]", "[90, 0]", "[-90, 20]"] {
+        let e = sys(&mirror("M", &format!(r#", "fold": {f}"#)), "").unwrap_err();
+        assert!(e.contains("parallel to the optical axis"), "{f}: {e}");
+    }
+    assert!(sys(&mirror("M", r#", "fold": [45, 0]"#), "").is_ok());
     // 光が鏡の裏から来る
     let e = sys(
         &mirror("M", r#", "at": {"o": [0, 0, 1], "tilt": [180, 0, 0]}"#),

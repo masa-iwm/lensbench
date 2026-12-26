@@ -444,6 +444,7 @@ impl App {
                 let tip = trf("Move {} back to the main window", &[name]);
                 let x = ui.add(egui::Button::new("✖").small().frame(false));
                 if x.on_hover_text(&tip).accessible_name(tip).clicked() {
+                    ui.close();
                     *cmd = Some(Msg::CloseWindow(Some(*k)));
                 }
             });

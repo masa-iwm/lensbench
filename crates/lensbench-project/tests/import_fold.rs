@@ -120,7 +120,7 @@ fn project(blocks: &[Value], fold: bool) -> Value {
         json!({"type": "air", "id": "o1", "t": 20}),
     ];
     if fold {
-        b.push(json!({"type": "mirror", "id": "F", "fold": [90, 0], "surface": {"semi": 60}}));
+        b.push(json!({"type": "mirror", "id": "F", "fold": [45, 0], "surface": {"semi": 60}}));
     }
     b.push(json!({"type": "air", "id": "o2", "t": 30}));
     b.extend_from_slice(blocks);

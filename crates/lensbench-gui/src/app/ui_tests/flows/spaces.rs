@@ -136,6 +136,10 @@ fn flow_folded_names_follow_the_workspace() {
         assert!(shown(&d).is_empty());
         // メニューの「エリア」も同じ名前
         d.menu(&["View", "Areas", name]);
+        // 印の付く項目はメニューを開いたままにする: 閉じてから見る
+        if egui::Popup::is_any_open(&d.h.ctx) {
+            egui::Popup::close_all(&d.h.ctx);
+        }
         d.settle();
         assert_eq!(shown(&d), [name], "[folded names] menu {s:?}");
         d.press(&format!("Open {name}"));

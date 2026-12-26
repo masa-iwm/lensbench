@@ -109,6 +109,18 @@ pub fn row_detail(r: &LensRow) -> String {
         }
         return t;
     }
+    // 焦点距離の無い品（窓・フィルターなど）は「f = NaN mm」と書かず、焦点距離を省く
+    if !r.efl.is_finite() {
+        return trf(
+            "diameter {} mm, thickness {} mm, {} element(s), glass {}",
+            &[
+                &fmt_num(r.diameter),
+                &fmt_num(r.thickness),
+                &r.pieces,
+                &r.glasses.join(" / "),
+            ],
+        );
+    }
     trf(
         "f = {} mm, diameter {} mm, thickness {} mm, {} element(s), glass {}",
         &[

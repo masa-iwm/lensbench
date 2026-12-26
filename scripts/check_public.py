@@ -1,22 +1,22 @@
 #!/usr/bin/env python3
 """公開リポジトリに置いてはいけないファイルが追跡されていないかを調べる。
 
-- 拡張子: ZMF・ZEC・ZDA・ZAR（Zemax のカタログ、暗号化膜、アーカイブ）と LBCAT（メーカーのカタログを変換したレンズカタログの束）
+- 拡張子: ZMF・ZEC・ZDA・ZAR（Zemax のカタログ、暗号化膜、アーカイブ）と LBCAT・LBCB・LBCS・LBCT・LBCM・CTAB・BGF（メーカーのカタログを変換したレンズ・ガラス・膜の束）
 - AGF: tests/glass/ 以下のテスト用カタログと、同梱するカタログ（crates/lensbench-core/assets/glass/）だけを許す。
   履歴（--history）では同梱のカタログの前の場所（crates/lensbench-gui/assets/glass/、今は core へ移した）も許す。
   どちらも refractiveindex.info のデータベース（CC0）から作ったもので、先頭の CC 行に出典を書くこと（今の版だけ検査）
-- COATING.DAT などメーカー・Zemax 由来の名前
+- COATING.DAT（V31_COATING.DAT のように前に名前が付くものも）などメーカー・Zemax 由来の名前
 使い方: python3 scripts/check_public.py [--history]
   --history を付けると、全コミットの全ファイル名を調べる（公開前の検査）。
 """
 import subprocess, sys, re
 
-DENY_EXT = re.compile(r"\.(zmf|zec|zda|zar|lbcat)$", re.I)
+DENY_EXT = re.compile(r"\.(zmf|zec|zda|zar|lbcat|lbcb|lbcs|lbct|lbcm|ctab|bgf)$", re.I)
 AGF = re.compile(r"\.agf$", re.I)
 AGF_OK = re.compile(r"^(tests/glass|crates/lensbench-core/assets/glass)/[^/]+\.agf$", re.I)
 # 履歴だけ: 同梱のカタログの前の場所（中身は同じ CC0 のデータ）
 AGF_OK_HISTORY = re.compile(r"^crates/lensbench-gui/assets/glass/(OHARA|SCHOTT)\.agf$", re.I)
-DENY_NAME = re.compile(r"(^|/)(coating\.dat)$", re.I)
+DENY_NAME = re.compile(r"(^|/)([^/]*coating\.dat)$", re.I)
 
 def files(history):
     if history:
