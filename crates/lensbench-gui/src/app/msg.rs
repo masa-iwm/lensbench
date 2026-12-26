@@ -387,9 +387,9 @@ impl App {
             // 記録するのは文書の段だけ
             Msg::Undo(back, n) => match self.c.doc_part(*back, *n) {
                 0 => None,
-                n => super::record::Rec::from_msg(&Msg::Undo(*back, n)),
+                n => super::record::from_msg(&Msg::Undo(*back, n)),
             },
-            m => super::record::Rec::from_msg(m),
+            m => super::record::from_msg(m),
         });
         let undo = matches!(&msg, Msg::Undo(..))
             || matches!(&msg, Msg::Replayed(_, m) if matches!(**m, Msg::Undo(..)));
@@ -686,7 +686,7 @@ impl App {
                     return;
                 }
                 let fails = self.c.fails;
-                // 記録した書き換えは記録を始めた組合せから順に当てるので、必ず何かを変える（変えなければ当たっていない）
+                // 記録した書き換えが何も変えなければ、当たっていない
                 // 文書（正）と見え方で比べる（組合せの形の違いを変わったと見ない）
                 let now = |c: &Core| (c.d.doc.truth_ref().clone(), c.d.doc.gui_view().clone());
                 let before = matches!(*m, Msg::Edit(_) | Msg::DocOps(_)).then(|| now(&self.c));
@@ -696,8 +696,7 @@ impl App {
                     m => self.update_state(m),
                 }
                 if self.c.fails == fails && before.is_some_and(|b| b == now(&self.c)) {
-                    self.c
-                        .fail(tr("The recorded change did not change the document"));
+                    self.c.fail(lensbench_gui_model::record::no_change());
                 }
                 self.c.replayed(i, fails);
             }

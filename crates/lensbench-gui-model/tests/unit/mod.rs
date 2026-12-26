@@ -24,6 +24,7 @@ mod missing_glass;
 mod notices;
 mod overlay;
 mod print;
+mod record;
 mod refocus;
 mod report_order;
 mod results_labels;

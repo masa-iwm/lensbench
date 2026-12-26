@@ -79,7 +79,7 @@ fn recorded_operations_replay_to_the_same_combination() {
     assert_ne!(end_doc, start);
     // やめるときに最後の変更も残る（保存の窓は出さずに中身を取る）
     let mut rec = app.c.rec.take().expect("recording");
-    rec.note(&mut app.c.d.doc);
+    rec.note(Some(app.c.d.doc.truth()));
     let rec = rec.file;
     // 構成の切り替えは文書を変えない（見え方の今の状態）ので操作で残る
     let kinds: Vec<&str> = rec

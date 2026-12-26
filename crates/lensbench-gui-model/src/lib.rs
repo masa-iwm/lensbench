@@ -17,6 +17,7 @@
 //! - 状態の表（[`state_table`]）
 //! - 右の設定の要素と群（[`elem_fields`]。欄の並びの型は [`fields`]）・システム（[`sys_fields`]）・面の詳細（[`surf_fields`]）・機構部品（[`mech`]、寸法の断面図は [`mech_section`]）
 //! - 実行（最適化・差し替え探索・ズーム軌跡・公差・熱の構成）の設定（[`run_set`]）
+//! - 操作の記録と流し直し（[`record`]）
 //! - 拡張が足す解析・検出器の見せ方と、解析の一覧（[`ext`]）
 //! - 解析の結果の表と書き出し（[`results`]）、スクリプトの実行の中身（[`script`]。アプリ版だけ）、印刷の
 //!   ページ（[`print`]）
@@ -45,6 +46,7 @@ pub mod overlay;
 pub mod panel;
 pub mod plane;
 pub mod print;
+pub mod record;
 pub mod refocus;
 pub mod report_order;
 pub mod results;

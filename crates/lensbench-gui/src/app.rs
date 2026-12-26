@@ -356,8 +356,8 @@ struct Core {
     msgs: Vec<msg::Msg>,
     /// 操作の記録（記録中だけ）
     rec: Option<record::Recording>,
-    /// 流し直している記録（[`record::Replaying`]）
-    replay: Option<record::Replaying>,
+    /// 流し直している記録
+    replay: Option<lensbench_gui_model::record::Replay>,
     /// 誤りを出した数（流し直しで当たらなかった操作を見つける）
     fails: u64,
     /// まだ当てていない外への作用（計算の要求など）
