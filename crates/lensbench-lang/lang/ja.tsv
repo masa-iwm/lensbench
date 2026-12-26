@@ -820,6 +820,8 @@ object-space telecentric with an object at infinity	無限遠物体で物体側�
 ray aiming with object-space telecentric	物体側テレセントリックで光線エイミング
 object height field with an object at infinity	無限遠物体で物体高の視野
 object-space telecentric needs an object-space NA or cone angle aperture	物体側テレセントリックには物体側 NA かコーン角の絞りが必要です
+object-space NA {v} must be less than the index of the object space ({n})	物体側 NA {v} は物体空間の屈折率（{n}）より小さくしてください
+object cone angle {v}° must be less than 90°	物体側のコーン角 {v}° は 90° より小さくしてください
 stop surface {st}	絞り面 {st}
 surface {j} ({:?}) can't hold these asphere coefficients (asph)	面 {j}（{:?}）はこの非球面の係数を持てません（asph）
 {names} not used by a {typ:?} surface (remove the values or change typ)	{names} は {typ:?} の面では使いません（値を消すか typ を変える）
@@ -3063,6 +3065,7 @@ geometric encircled energy needs a pupil grid of 4 or more ({n})	幾何の包囲
 illum q {q:?}	illum の q {q:?}
 illum q {q} (relative or fno)	illum の q {q}（relative・fno）
 no ray of the field reaches the image	視野の光線が像に届きません
+the chief ray reaches the image, but none of the sampled rays passes the apertures (the aperture is small compared with the pupil); trace more rays or use a smaller system aperture	主光線は像に届きますが、標本の光線が 1 本も開口を通りません（瞳に比べて開口が小さいため）。光線を増やすか、システムの開口を小さくしてください
 only the Huygens MTF without polarization, of the current configuration, with the default image delta is supported	偏光なし・今の状態・デフォルトの像の間隔の Huygens MTF だけに対応しています
 only the MTF modulation (Grid 0 or 1, Data Type 0) is supported	MTF の変調（Grid 0・1、Data Type 0）だけに対応しています
 only the Strehl ratio without polarization, of the current configuration, is supported	偏光なし・今の状態のストレール比だけに対応しています
@@ -3895,6 +3898,8 @@ Fraction of enclosed energy	囲まれた光量の割合
 Half width [{}]	半幅 [{}]
 Huygens MTF	Huygens MTF
 Image plane shift [lens units]	像面シフト [レンズ単位]
+Input beam: waist radius w₀ = {} {} at {} {} from surface 1 (default)	入射ビーム: ウエスト半径 w₀ = {} {}、面 1 から {} {} の位置（デフォルト）
+Input beam: waist radius w₀ = {} {} at {} {} from surface 1	入射ビーム: ウエスト半径 w₀ = {} {}、面 1 から {} {} の位置
 Image: beam radius {} {} · waist {} {} · waist to image {} {} · divergence {} mrad	像面: ビーム半径 {} {} · ウエスト {} {} · ウエストから像面まで {} {} · 広がり角 {} mrad
 Incidence angle [deg]	入射角 [deg]
 Includes the coating and Fresnel transmission relative to the axis	コーティングとフレネルの透過率（軸上との比）を含みます
@@ -4066,6 +4071,7 @@ Memory the analyses may use: bytes, a size such as 8G or 512M, or a percentage o
 {} — {}	{} — {}
 Can't overlay {}: the figures have different views	{} を重ねられません: 図の見方が違います
 Can't overlay {}: the figures have different graphs	{} を重ねられません: 図のグラフの数が違います
+Can't overlay {}: the figures have different units	{} を重ねられません: 図の単位が違います
 {} curves of {} have no match here (different fields, wavelengths or settings)	{} 本の曲線（{}）はこちらに合うものがありません（視野・波長・設定が違う）
 Can't take the difference with {}: {}	{} との差を出せません: {}
 Color images have no difference	色そのものの図は差を出しません

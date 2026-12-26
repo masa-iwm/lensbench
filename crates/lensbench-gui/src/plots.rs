@@ -126,6 +126,8 @@ pub(crate) fn spot(
         let scale = sp::scale(&rays, sys.primary);
         (rays, scale)
     });
+    // 単位の違う結果（アフォーカルに切り替えたときの長さと角度）とは、差を出さない
+    let prev = prev.filter(|p| result.is_some_and(|r| r.unit == p.unit));
     let (rays, (fields, centers, rmax)) = (&made.0, &made.1);
     let rmax = *rmax;
     let (k, unit) = result.map_or((1e3, "µm"), spot_unit);

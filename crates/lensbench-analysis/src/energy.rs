@@ -10,6 +10,9 @@ use lensbench_core::invalid;
 use lensbench_core::system::{FieldSel, System};
 use lensbench_core::Waves;
 
+/// 主光線は届くのに、瞳の標本の光線が 1 本も開口を通らないときの理由（光が来ないのではない）
+pub(crate) const THROUGH_THE_GAPS: &str = "the chief ray reaches the image, but none of the sampled rays passes the apertures (the aperture is small compared with the pupil); trace more rays or use a smaller system aperture";
+
 /// 光量を数える形
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum EnergyShape {
@@ -88,11 +91,14 @@ impl Spots {
                     .map(|&i| [t.rays[i].xyz[0], t.rays[i].xyz[1], wt * amp[i]]),
             );
         }
+        let c = s.try_trace(field, &[0.0], &[0.0], Some(s.primary), None, false)?;
+        if pts.is_empty() && c.ok(0) {
+            invalid!("{THROUGH_THE_GAPS}");
+        }
         if pts.is_empty() {
             invalid!("no ray of the field reaches the image");
         }
         let total = pts.iter().map(|p| p[2]).sum();
-        let c = s.try_trace(field, &[0.0], &[0.0], Some(s.primary), None, false)?;
         if !c.ok(0) {
             return Err(lensbench_core::Error::Invalid(
                 s.advise_aiming("the chief ray doesn't reach the image", !c.traced(0)),

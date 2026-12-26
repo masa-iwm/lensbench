@@ -1510,3 +1510,98 @@ fn zernike_figures_name_the_kind() {
         }
     }
 }
+
+/// 瞳に比べて小さい開口: 主光線は届くのに標本が全部外れるときは、光が届かないとは言わない（光線を増やせば値が出る）
+#[test]
+fn a_small_opening_between_the_samples_is_named() {
+    let raw = lensbench_formats::zmx::parse_text(
+        "VERS 260327 42\nMODE SEQ\nUNIT MM X W X CM MR CPMM\nENPD 200\nFTYP 0 0 1 1 0 0 0\n\
+         XFLN 0\nYFLN 0\nFWGN 1\nWAVM 1 0.55 1\nPWAV 1\n\
+         SURF 0\n  TYPE STANDARD\n  CURV 0.0\n  DISZ INFINITY\n\
+         SURF 1\n  STOP\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 10\n  CLAP 0 2.5 0\n\
+         SURF 2\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n",
+    )
+    .unwrap();
+    let s = lensbench_formats::zmx::build(&raw, &Default::default(), &[], None).unwrap();
+    let cx = lensbench_analysis::registry::Cx::new(&s);
+    let run =
+        |cmd: &str, p: serde_json::Value| Analyses::builtin().get(cmd).unwrap().run_json(&cx, &p);
+    let v = run("spot", json!({})).unwrap();
+    assert!(v["spot"][0]["rms_centroid"].is_null(), "{v}");
+    let w = v["warnings"][0].as_str().unwrap();
+    assert!(
+        w.contains("none of the sampled rays passes the apertures"),
+        "{w}"
+    );
+    let v = run("spot", json!({ "rings": 60 })).unwrap();
+    assert!(v["spot"][0]["rms_centroid"].is_number(), "{v}");
+}
+
+/// アフォーカルに切り替えた前後の図は、長さと角度の軸を重ねない。単位の変わらない軸（歪曲の %・波面・Strehl 比）は重ねる
+#[test]
+fn figures_before_and_after_afocal_are_not_overlaid() {
+    use lensbench_analysis::figure::{Overlay, Text};
+    let mm = a0();
+    let mut mrad = mm.clone();
+    mrad.edit(|p| {
+        p.afocal = true;
+        Ok(())
+    })
+    .unwrap();
+    let a = Analyses::builtin();
+    // グラフごとに、重ねた後に線が増えたか
+    let grown = |name: &'static str, p: serde_json::Value| -> Vec<bool> {
+        let fig = |s: &lensbench_core::System| {
+            let cx = lensbench_analysis::registry::Cx::new(s);
+            let a = a.get(name).unwrap();
+            let v = a.run_json(&cx, &p).unwrap();
+            let t = lensbench_analysis::Typed::json(name, v);
+            a.figure(&t, &Default::default()).unwrap()
+        };
+        let (now, was) = (fig(&mrad), fig(&mm));
+        let lines = |f: &lensbench_analysis::figure::Figure| -> Vec<usize> {
+            let panels = f.views.iter().flat_map(|v| &v.panels);
+            panels.map(|p| p.series.len()).collect()
+        };
+        let one = |how: &Overlay| -> Vec<bool> {
+            let (a, b) = (lines(&now), lines(&now.overlay(&was, how)));
+            a.iter().zip(&b).map(|(a, b)| b > a).collect()
+        };
+        let out = one(&Overlay::Prev);
+        assert_eq!(out, one(&Overlay::Other(Text::raw("B"))), "{name}");
+        out
+    };
+    for name in [
+        "ray-fan",
+        "longitudinal",
+        "lateral-color",
+        "focal-shift",
+        "grid-distortion",
+    ] {
+        let g = grown(name, json!({}));
+        assert!(!g.is_empty() && !g.contains(&true), "{name}: {g:?}");
+    }
+    assert_eq!(grown("field-curvature", json!({})), [false, true]);
+    // スポット・波面・Strehl 比
+    assert_eq!(grown("rms", json!({})), [false, true, true]);
+}
+
+/// 近軸ガウスビームの図には、系から決まらない入射ビームの値を書く。省いたときの値なら、そうだと分かるように
+#[test]
+fn the_gaussian_beam_figure_tells_its_input() {
+    let s = a0();
+    let cx = lensbench_analysis::registry::Cx::new(&s);
+    let a = Analyses::builtin().get("gaussian-beam").unwrap();
+    let notes = |p: serde_json::Value| {
+        let v = a.run_json(&cx, &p).unwrap();
+        let t = lensbench_analysis::Typed::json("gaussian-beam", v.clone());
+        let f = a.figure(&t, &Default::default()).unwrap();
+        (v, serde_json::to_string(&f).unwrap())
+    };
+    let (v, f) = notes(json!({}));
+    assert_eq!(v["input_waist"], json!(0.5));
+    assert!(f.contains("from surface 1 (default)"), "{f}");
+    let (v, f) = notes(json!({ "waist": 0.2 }));
+    assert_eq!(v["input_waist"], json!(0.2));
+    assert!(f.contains("Input beam") && !f.contains("(default)"), "{f}");
+}

@@ -386,6 +386,14 @@ impl ComboHist {
         let last = self.last.take();
         self.settle(doc);
         self.last_at.set(None);
+        let looked = |l: &Side, c: &Side| l.mark.differs_only_in_shown(&c.mark);
+        if (last.as_ref().zip(self.last.as_ref())).is_some_and(|(l, c)| looked(l, c)) {
+            // 状態・光束を選んで見ただけ: 段にせず、やり直す段も残す。serve には段をそのままで読ませる（下書きで読ませた
+            // 後なら、serve は下書きの前の系から戻すので、そのままでよい）
+            self.finish_draft(doc);
+            self.from_serve = false;
+            return;
+        }
         let (Some(last), Some(cur)) = (last, self.last.as_ref()) else {
             return;
         };
@@ -407,13 +415,17 @@ impl ComboHist {
         self.hist.record(undo, what);
         self.later += 1;
         self.shifted(false, 1);
-        if self.draft.as_ref().is_some_and(|d| d.same(doc)) {
-            // 最後に組んだ下書きのまま終わった: 組んだ文書はこの段まで
-            self.draft = None;
-            self.newer = Some(0);
-        }
+        self.finish_draft(doc);
         for d in self.drafts() {
             d.settle(doc);
+        }
+    }
+
+    /// 変更が文書 doc で終わった: 最後に組んだ下書きのままなら、組んだ文書はここまで
+    fn finish_draft(&mut self, doc: &ComboDoc) {
+        if self.draft.as_ref().is_some_and(|d| d.same(doc)) {
+            self.draft = None;
+            self.newer = Some(0);
         }
     }
 

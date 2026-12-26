@@ -54,3 +54,34 @@ fn the_chosen_beam_brings_its_state() {
     let (_, v) = apply(&v, beam_ops(&q, &q.beams[1..]).unwrap());
     assert_eq!((v.beam.as_deref(), v.state.as_deref()), (None, Some("B")));
 }
+
+/// 比べる相手の名前には、状態か光束のある文書だけ、見せている物を付ける。見せている物だけが違う文書は変更ではない
+#[test]
+fn a_compared_document_is_named_with_what_it_shows() {
+    use lensbench_docedit::doc::Doc;
+    let p = |states: serde_json::Value| -> lensbench_project::Project {
+        serde_json::from_value(serde_json::json!({
+            "name": "t", "wavelengths": [{"um": 0.55}], "aperture": {"type": "epd", "value": 1.0},
+            "blocks": [], "states": states,
+        }))
+        .unwrap()
+    };
+    let (one, two) = (
+        p(serde_json::json!([])),
+        p(serde_json::json!([{"name": "wide"}, {"name": "tele"}])),
+    );
+    let mut v = GuiView::default();
+    assert_eq!(v.label(&one, "B.zmx"), "B.zmx");
+    assert_eq!(v.label(&two, "B.zmx"), "B.zmx [Base]");
+    v.set_state(Some("tele".into()));
+    assert_eq!(v.label(&two, "B.zmx"), "B.zmx [tele]");
+
+    let base = Doc::new(two.clone(), &GuiView::default()).unwrap();
+    let tele = base.viewed(|w| w.set_state(Some("tele".into())));
+    assert!(tele.differs_only_in_shown(&base) && base.differs_only_in_shown(&tele));
+    assert!(!base.differs_only_in_shown(&base.clone()));
+    let locked = tele.viewed(|w| w.locked = vec!["L1".into()]);
+    assert!(!locked.differs_only_in_shown(&base));
+    let other = Doc::new(one, &GuiView::default()).unwrap();
+    assert!(!tele.differs_only_in_shown(&other));
+}

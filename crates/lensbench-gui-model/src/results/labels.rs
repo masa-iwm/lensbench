@@ -339,6 +339,8 @@ const LABELS: &[(&str, &str, &str, Q)] = &[
     ("footprint", "through", n_("Passed fraction"), Q::Plain),
     ("footprint", "clipped", n_("Clipped fraction"), Q::Plain),
     ("gaussian-beam", "m2", n_("M²"), Q::Plain),
+    ("gaussian-beam", "input_waist", n_("Input waist radius"), Q::Length),
+    ("gaussian-beam", "input_distance", n_("Surface 1 to waist"), Q::Length),
     ("gaussian-beam", "orientation", n_("Orientation"), Q::Plain),
     ("gaussian-beam", "rows", n_("By surface"), Q::Plain),
     ("gaussian-beam", "size", n_("Beam size"), Q::Length),

@@ -64,6 +64,17 @@ pub fn moved_rows(rows: Vec<RowMove>) -> Option<DocOp> {
 }
 
 impl Doc {
+    /// 文書 `o` と、見せている状態・光束だけが違うか（見て回っただけで、変更ではない。元に戻す段にしない）
+    pub fn differs_only_in_shown(&self, o: &Doc) -> bool {
+        if self == o {
+            return false;
+        }
+        let mut view = o.view.clone();
+        view.state.clone_from(&self.view.state);
+        view.beam.clone_from(&self.view.beam);
+        self.view == view && (Arc::ptr_eq(&self.project, &o.project) || self.project == o.project)
+    }
+
     /// 文書と見え方（無い状態・光束を指していれば外す）
     pub fn new(project: Project, view: &GuiView) -> Result<Doc, String> {
         let (p, view) = view.apply_with(project, &[], false)?;

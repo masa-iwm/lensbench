@@ -323,7 +323,7 @@ impl Figure {
                 continue;
             }
             let keyed = !v.key.is_empty();
-            let mut any = false;
+            let (mut any, mut units) = (false, None);
             for (p, op) in v.panels.iter_mut().zip(&ov.panels) {
                 if !p.table.is_empty() {
                     if let Some(name) = name {
@@ -332,6 +332,13 @@ impl Figure {
                     continue;
                 }
                 if p.image.is_some() {
+                    continue;
+                }
+                // 軸の単位が違えば（長さとアフォーカルの角度など）、同じ目盛りには置けない
+                if p.x.units() != op.x.units() || p.y.units() != op.y.units() {
+                    if let Some(name) = name {
+                        units = Some(name);
+                    }
                     continue;
                 }
                 let now = keys(&p.series);
@@ -379,6 +386,12 @@ impl Figure {
                 }
                 any |= !add.is_empty();
                 p.series.extend(add);
+            }
+            if let Some(name) = units {
+                v.notes.push(Text::of(
+                    "Can't overlay {}: the figures have different units",
+                    vec![name.clone().into()],
+                ));
             }
             if keyed && any {
                 let name = name.cloned().unwrap_or_else(|| Text::new(BEFORE));

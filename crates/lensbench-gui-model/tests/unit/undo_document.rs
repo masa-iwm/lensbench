@@ -123,7 +123,14 @@ fn undo_steps_restore_each_document() {
             e(&mut d);
             h.commit(&mut d);
             let x = now(&mut d);
-            if x != *docs.last().unwrap() {
+            // 見ている状態だけの違いは段にならず、今の段の見え方が替わる
+            let last = docs.last_mut().unwrap();
+            let (mut p, mut q) = (last.clone(), x.clone());
+            p.1.remove("state");
+            q.1.remove("state");
+            if p == q {
+                *last = x;
+            } else {
                 docs.push(x);
             }
         }

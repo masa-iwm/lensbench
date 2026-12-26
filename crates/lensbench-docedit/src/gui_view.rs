@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::elem::McComment;
+use crate::i18n::tr;
 
 /// 見え方。JSON は保存の `gui.view` の形（空の項目は書かない）
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -85,6 +86,16 @@ impl GuiView {
     /// 計算する系の名前（光束か状態。None は基本。読み込みの `state` に渡す）
     pub fn shown(&self) -> Option<&str> {
         self.beam.as_deref().or(self.state.as_deref())
+    }
+
+    /// 比べる相手にしたときの、文書 p の名前: 状態か光束があれば、見せている物を付ける（`B.zmx [tele]`。相手は相手の選んで
+    /// いる状態で計算するので、名前だけでは今の文書とどこが違うか分からない）
+    pub fn label(&self, p: &lensbench_project::Project, name: &str) -> String {
+        match self.shown() {
+            Some(s) => format!("{name} [{s}]"),
+            None if p.states.is_empty() && p.beams.is_empty() => name.to_owned(),
+            None => format!("{name} [{}]", tr("Base")),
+        }
     }
 
     /// 文書 p を今の経路で見た写し（[`crate::beam_doc::on_path`]）

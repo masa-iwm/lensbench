@@ -720,6 +720,22 @@ impl System {
         if self.telecentric && !matches!(self.aperture.0, ApertureKind::Na | ApertureKind::Cone) {
             invalid!("object-space telecentric needs an object-space NA or cone angle aperture");
         }
+        // 物体側の開きが 90° 以上になる開口は、縁の光線が無い（入射瞳径が NaN か負になる）
+        let v = self.aperture.1;
+        match self.aperture.0 {
+            ApertureKind::Na => {
+                let n = self.n(0)[self.primary];
+                if !(v / n.abs()).is_finite() || (v / n).abs() >= 1.0 {
+                    invalid!(
+                        "object-space NA {v} must be less than the index of the object space ({n})"
+                    );
+                }
+            }
+            ApertureKind::Cone if !v.is_finite() || v.abs() >= 90.0 => {
+                invalid!("object cone angle {v}° must be less than 90°");
+            }
+            _ => {}
+        }
         // Jones の面は頂点の平面だけ（曲率の残った面の交点・法線は決まらない）
         if let Some(j) = sf
             .iter()

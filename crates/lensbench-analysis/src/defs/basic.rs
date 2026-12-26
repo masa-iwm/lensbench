@@ -193,7 +193,10 @@ impl Analysis for Spot {
                 Vec::new()
             };
             // 1 本も届かない視野・主光線の届かない視野は値が空になるので、理由を言う
-            let missing = if sp.x.is_empty() {
+            let missing = if sp.x.is_empty() && sp.chief.0.is_finite() {
+                // 主光線は届くのに標本が全部外れた（瞳に比べて開口が小さい）: 光が来ないのではない
+                Some(crate::energy::THROUGH_THE_GAPS)
+            } else if sp.x.is_empty() {
                 Some("no ray of the field reaches the image")
             } else if sp.chief.0.is_nan() {
                 Some("the chief ray doesn't reach the image, so the values relative to it aren't defined")

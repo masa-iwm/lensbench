@@ -246,7 +246,19 @@ impl Widget for Num<'_> {
             }
             None
         });
+        // 書き換え中も、書き換える前と同じ幅にする。DragValue の書き換えの欄は前後の字（単位など）の分だけ狭く、押したとたんに
+        // 右の物が寄って、ダブルクリックの 2 回目が隣のボタンに当たる
+        let width_id = egui::Id::unique(("num-width", id));
+        let usual = ui.spacing().interact_size.x;
+        if let Some(w) = ui.data(|d| d.get_temp::<f32>(width_id)).filter(|_| active) {
+            ui.spacing_mut().interact_size.x = w.max(usual);
+        }
         let mut r = dv.ui(ui);
+        ui.spacing_mut().interact_size.x = usual;
+        if !active {
+            let w = r.rect.width();
+            ui.data_mut(|d| d.insert_temp(width_id, w));
+        }
         if r.gained_focus() {
             super::cell::undo_to(ui.ctx(), id, None);
         }
@@ -320,6 +332,45 @@ mod tests {
         );
         h.run_steps(3);
         h
+    }
+
+    /// 押して書き換えを始めても、右の物は動かない（ダブルクリックの 2 回目が隣に当たらない）。ダブルクリックしてから打った値が入る
+    #[test]
+    fn opening_the_field_moves_nothing_beside_it() {
+        let mut h = Harness::new_ui_state(
+            |ui, (x, gone): &mut (f64, bool)| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.add(Num::new(x).range(0.0..=1e5).prefix("air ").suffix(" mm"));
+                    *gone |= ui.small_button("remove").clicked();
+                });
+            },
+            (123.4567, false),
+        );
+        h.run_steps(3);
+        let beside = |h: &Harness<'_, (f64, bool)>| h.get_by_label("remove").rect();
+        let was = beside(&h);
+        // 単位のある、欄の右の端を押す
+        let field = h.get_by_role(Role::SpinButton).rect();
+        let at = field.right_center() - egui::vec2(6.0, 0.0);
+        for _ in 0..2 {
+            for pressed in [true, false] {
+                h.event(egui::Event::PointerMoved(at));
+                h.event(egui::Event::PointerButton {
+                    pos: at,
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers: Default::default(),
+                });
+                h.run_steps(1);
+            }
+            assert_eq!(beside(&h), was);
+        }
+        h.key_press_modifiers(egui::Modifiers::COMMAND, Key::A);
+        h.event(egui::Event::Text("7.5".into()));
+        h.run_steps(2);
+        h.key_press(Key::Enter);
+        h.run_steps(3);
+        assert_eq!(*h.state(), (7.5, false));
     }
 
     fn open(h: &mut Harness<'static, f64>) {

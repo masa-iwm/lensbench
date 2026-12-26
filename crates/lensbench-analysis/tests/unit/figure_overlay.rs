@@ -158,6 +158,24 @@ fn other_adds_table_columns() {
     assert_eq!(text_diff("1 mm", "2 µm"), None);
 }
 
+/// 軸の単位が違えば（長さと、アフォーカルに切り替えた後の角度など）重ねない。比べる相手なら理由を書く
+#[test]
+fn curves_in_other_units_are_not_overlaid() {
+    let of = |unit: &str| {
+        let mut f = fig(&[("F1", Stroke::Solid)]);
+        f.views[0].panels[0].y.unit = unit.into();
+        f
+    };
+    let (um, mrad) = (of("µm"), of("mrad"));
+    for how in [Overlay::Prev, Overlay::Other(Text::raw("B"))] {
+        let o = um.overlay(&mrad, &how);
+        assert_eq!(o.views[0].panels[0].series.len(), 1);
+        let said = (o.views[0].notes.iter()).any(|n| n.english().contains("different units"));
+        assert_eq!(said, matches!(how, Overlay::Other(_)));
+        assert_eq!(um.overlay(&um, &how).views[0].panels[0].series.len(), 2);
+    }
+}
+
 /// 見出しに書いた値は、比べる相手の値と差を並べた表になる（スポットの半径）
 #[test]
 fn readings_become_a_table_with_the_difference() {

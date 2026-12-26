@@ -98,6 +98,12 @@ pub struct GaussOut {
     /// 波長の番号（1 始まり）
     pub wave: usize,
     pub m2: f64,
+    /// 入射ビームのウエスト半径（設定の値。物体空間、埋め込みのガウスビーム）
+    #[serde(deserialize_with = "crate::nan::f")]
+    pub input_waist: f64,
+    /// 面 1 から入射ビームのウエストまでの距離（設定の値）
+    #[serde(deserialize_with = "crate::nan::f")]
+    pub input_distance: f64,
     pub orientation: Orientation,
     /// 面 1 から像面まで（座標ブレーク・無視する面は直前の面と同じ値）
     pub rows: Vec<GaussRow>,
@@ -149,6 +155,8 @@ impl Analysis for Gauss {
             wavelength: s.wavelengths[w],
             wave: w + 1,
             m2: p.m2,
+            input_waist: p.waist,
+            input_distance: p.surf1_to_waist,
             orientation: p.orientation,
             rows: g
                 .rows

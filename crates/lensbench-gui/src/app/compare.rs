@@ -145,8 +145,18 @@ impl Core {
         self.order
             .iter()
             .filter(|&&id| id != self.d.id)
-            .filter_map(|&id| Some((id, self.doc_label(id)?.0)))
+            .filter_map(|&id| Some((id, self.compared_label(id)?)))
             .collect()
+    }
+
+    /// 比べる相手としての文書 id の名前（選んでいる状態つき。控えは今の文書と同じ状態で計算するので、控えの名前だけ）
+    pub(super) fn compared_label(&self, id: u64) -> Option<String> {
+        let (name, _) = self.doc_label(id)?;
+        let d = self.doc_by_id(id)?;
+        Some(match d.kept {
+            Some(_) => name,
+            None => d.doc.gui_view().label(d.doc.truth_ref(), &name),
+        })
     }
 
     /// 今の文書のボードが比べている、開いているほかの文書（控えなら、控えを計算する裏の文書。[`super::kept`]）

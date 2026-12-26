@@ -373,7 +373,7 @@ impl Core {
     /// 比べる相手の文書と名前（いなければ無しと空）
     fn compare_name(&self) -> (Option<u64>, String) {
         let vs = self.compare_doc();
-        let name = vs.and_then(|o| self.doc_label(o)).map(|l| l.0);
+        let name = vs.and_then(|o| self.compared_label(o));
         (vs, name.unwrap_or_default())
     }
 

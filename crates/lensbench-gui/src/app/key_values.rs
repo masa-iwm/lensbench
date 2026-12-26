@@ -42,7 +42,8 @@ impl Core {
             return out;
         };
         let before = self.d.p.board.compare == Compare::Before;
-        let prev = r.prev.as_ref().filter(|_| before);
+        // 単位の違う結果（アフォーカルに切り替えたときの長さと角度）とは、差を出さない
+        let prev = (r.prev.as_ref()).filter(|p| before && p["unit"] == v["unit"]);
         let (k, unit) = match v["unit"].as_str() {
             Some("mm") | None => (1e3, "µm"),
             Some(u) => (1.0, u),

@@ -1895,6 +1895,8 @@ Beam file	ビームファイル
 Waist radius	ウエストの半径
 Surface 1 to waist	面 1 からウエストまで
 Orientation	断面
+Input beam: waist radius w₀ = {} {} at {} {} from surface 1 (default)	入射ビーム: ウエスト半径 w₀ = {} {}、面 1 から {} {} の位置（デフォルト）
+Input beam: waist radius w₀ = {} {} at {} {} from surface 1	入射ビーム: ウエスト半径 w₀ = {} {}、面 1 から {} {} の位置
 Image: beam radius {} {} · waist {} {} · waist to image {} {} · divergence {} mrad	像面: ビーム半径 {} {} · ウエスト {} {} · ウエストから像面まで {} {} · 広がり角 {} mrad
 Position along the axis [{}]	光軸に沿った位置 [{}]
 Beam radius [{}]	ビーム半径 [{}]
@@ -3493,6 +3495,7 @@ Spherical aberration	球面収差
 Total internal reflection	全反射
 Transverse aberration	横収差
 Unvignetted fraction	ケラレない割合
+Input waist radius	入射ウエストの半径
 Waist size	ウエストの大きさ
 Waist size (M²)	ウエストの大きさ（M²）
 Warnings	注意

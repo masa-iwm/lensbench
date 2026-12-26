@@ -377,6 +377,14 @@ impl Axis {
         self
     }
 
+    /// 軸の単位: カーソルの値の単位と、軸の名前の [ ] の中（名前にだけ単位を書く軸もある）
+    pub(crate) fn units(&self) -> (&str, Vec<String>) {
+        let name = self.label.english();
+        let inside = name.split('[').skip(1);
+        let inside = inside.filter_map(|x| Some(x.split_once(']')?.0.to_string()));
+        (&self.unit, inside.collect())
+    }
+
     /// 決まった範囲
     pub fn range(mut self, lo: f64, hi: f64) -> Axis {
         self.range = Some([lo, hi]);

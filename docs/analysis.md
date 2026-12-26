@@ -390,6 +390,7 @@ Cooke トリプレットの 7° の視野で、係数 1.5・3 のガウスの RM
   （負ならウエストはこの先）・波面の曲率半径 `radius`（ウエストの上は null）・漸近線の半角 `divergence`（atan(w₀ / z_R)）・レイリー長 `rayleigh`
   （その媒質の中）を出す。M² の混合モードのビームは `mixed_size`・`mixed_waist`（基本モードの √M² 倍）・`mixed_divergence`
   （atan(√M² w₀ / z_R)）で、曲率半径・位置・レイリー長は基本モードと同じ（OpticStudio と同じ約束）。
+  入射のビームはシステムからは決まらない（省くとウエストの半径 0.5 mm が面 1 にある）ので、使った値を `input_waist`・`input_distance` と図の注に出す。
 - `position`・`radius` の符号は面の局所 z の向き（奇数回の反射の後は逆。OpticStudio と同じ）。`profile` は光軸に沿った基本モードの半径
   （展開した面 1 からの位置。GRIN の媒質の中と無限の間隔は入れない）。
 - `--orientation x` は XZ 面の近軸の曲率で運ぶ（OpticStudio の X-Direction）。トロイダル面は回転の曲率 cx、円柱面・Cylinder Fresnel は 0、

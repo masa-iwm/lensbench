@@ -2,6 +2,7 @@
 //! ガウスビーム・膜の特性）。各解析の [`crate::Analysis::figure`] がここを呼ぶ。GUI・レポート・CLI の `--plot` は
 //! どれもこの記述から描くので、図を変えるときはここだけを直す。
 
+use super::beam::GaussParams;
 use super::{
     CoatCurveOut, CoatVs, DistKind, EncircledOut, EnergyShapeSel, FanOut, FieldCurvOut, GaussOut,
     LatOut, LineSpreadOut, LongOut, MtfDiffLimit, MtfFieldOut, MtfFocusOut, MtfRow, OtfType,
@@ -949,6 +950,15 @@ pub(super) fn gauss(v: &GaussOut, fx: &FigureCx) -> Option<Figure> {
         fx,
         vec![View::single(p)],
     );
+    // 入射ビームは系からは決まらない設定なので、値をいつも見せる（省いたときは既定の値だと分かるように）
+    let given = GaussParams::default();
+    let default = (v.input_waist, v.input_distance) == (given.waist, given.surf1_to_waist);
+    let key = match default {
+        true => "Input beam: waist radius w₀ = {} {} at {} {} from surface 1 (default)",
+        false => "Input beam: waist radius w₀ = {} {} at {} {} from surface 1",
+    };
+    let (w0, at) = (sig(v.input_waist, 4), sig(v.input_distance, 4));
+    f = f.note(Text::with(key, &[&w0, &v.unit, &at, &v.unit]));
     if let Some(last) = v.rows.last() {
         f = f.note(Text::with(
             "Image: beam radius {} {} · waist {} {} · waist to image {} {} · divergence {} mrad",

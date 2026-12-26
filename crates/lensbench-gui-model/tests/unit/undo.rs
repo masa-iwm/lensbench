@@ -172,3 +172,44 @@ fn serve_steps_keep_their_times() {
     let ats: Vec<_> = h.list(true).iter().map(|s| s.at).collect();
     assert_eq!(ats, [named[2].at, named[1].at]);
 }
+
+/// 状態を選んで見て回っても段にならず、やり直す段も残る。元に戻すと、その変更をした所の状態に戻る
+#[test]
+fn looking_at_the_states_adds_no_step() {
+    use lensbench_gui_model::combo_doc::ComboDoc;
+    let mut d = ComboDoc::default();
+    let mut p = lensbench_gui_model::combo_doc::lens_doc(2.5, 2.0, &[5.0]);
+    p.states =
+        serde_json::from_value(serde_json::json!([{"name": "wide"}, {"name": "tele"}])).unwrap();
+    d.put_doc(p, &Default::default()).unwrap();
+    let idle = (false, false, None);
+    let look = |h: &mut ComboHist, d: &mut ComboDoc, st: Option<&str>| {
+        let mut v = d.gui_view().clone();
+        v.set_state(st.map(str::to_owned));
+        d.apply_ops(&[], Some(&v)).unwrap();
+        h.track(d, idle);
+    };
+    let mut h = ComboHist::default();
+    h.track(&mut d, idle);
+    for st in [Some("wide"), Some("tele"), None, Some("wide")] {
+        look(&mut h, &mut d, st);
+    }
+    assert!(h.list(true).is_empty() && !h.can(&d, true));
+    assert_eq!(h.serve_step, None);
+
+    d.edit_truth(|p| p.name = "a".into());
+    h.track(&mut d, idle);
+    look(&mut h, &mut d, Some("tele"));
+    assert_eq!(h.local_len(true), 1);
+    let title = h.list(true)[0].title.clone();
+    assert_eq!(h.serve_step, Some(title));
+    // 戻すと、変えたときに見ていた状態へ
+    assert!(h.step(&mut d, true, 1).0 > 0);
+    assert_eq!(d.gui_view().state.as_deref(), Some("wide"));
+    assert_ne!(d.name(), "a");
+    // 戻した後に見て回っても、やり直せる
+    look(&mut h, &mut d, None);
+    assert!(h.can(&d, false));
+    assert!(h.step(&mut d, false, 1).0 > 0);
+    assert_eq!(d.name(), "a");
+}

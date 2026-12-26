@@ -1000,3 +1000,38 @@ YFIE 2 1 5 0 0 0 1 1 1 0 0 \"\" 0\nYFIE 2 2 2 0 0 0 1 1 1 0 0 \"\" 0\n";
         "{e}"
     );
 }
+
+/// 物体側の開きが 90° 以上になる開口は断る（縁の光線が無く、入射瞳径が NaN になる）
+#[test]
+fn an_object_side_aperture_beyond_90_degrees_is_refused() {
+    let of = |kind, v| {
+        let mut sf = vec![surf(10.0), surf(10.0), surf(0.0)];
+        sf[1].stop = true;
+        System::new(
+            sf,
+            vec![0.5876],
+            vec![1.0],
+            0,
+            vec![Field::xy(0.0, 0.0)],
+            FieldType::ObjH,
+            FieldNorm::Radial,
+            (kind, v),
+            false,
+            Aiming::Off,
+            HashMap::new(),
+        )
+    };
+    for (kind, v) in [
+        (ApertureKind::Na, 1.0),
+        (ApertureKind::Na, 1.2),
+        (ApertureKind::Na, 10.0),
+        (ApertureKind::Na, f64::NAN),
+        (ApertureKind::Cone, 90.0),
+    ] {
+        let e = of(kind, v).err().unwrap().to_string();
+        assert!(e.contains("must be less than"), "{e}");
+    }
+    for (kind, v) in [(ApertureKind::Na, 0.95), (ApertureKind::Cone, 80.0)] {
+        assert!(of(kind, v).unwrap().paraxial().epd.is_finite());
+    }
+}
