@@ -192,6 +192,14 @@ pub fn gone_in(of: &[&str], lost: &[String]) -> String {
     )
 }
 
+/// 要素を消したときに、その要素に置いてあったので一緒に消えた機構部品 names の知らせ
+pub fn dropped_mechs(names: &[String]) -> String {
+    trf(
+        "Mechanical parts placed on it were removed too: {} (Ctrl+Z to undo)",
+        &[&names.join(", ")],
+    )
+}
+
 impl Sets {
     /// 書き換えるために借りる
     pub fn muts(&mut self) -> SetMuts<'_> {

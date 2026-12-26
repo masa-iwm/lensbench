@@ -764,3 +764,196 @@ fn ranges_follow_the_blocks() {
     .unwrap();
     assert_eq!(names(&q), ["B.t"]);
 }
+
+/// 機構部品つきの系: 筒 tube は L1 の後ろの面、cap はその後ろにつなぐ。holder は L1 を座に当てて持つ。ring は空気 A1 の間隔環、
+/// clamp は L1 も持つが L2 の面に置く。first は基準の面を書かない（システムの最初の面）
+fn doc_mechs() -> Value {
+    let part = |name: &str, x: Value| {
+        let mut m = json!({"name": name, "mech": {"outer_diameter": 30, "length": 4}});
+        m.as_object_mut()
+            .unwrap()
+            .extend(x.as_object().unwrap().clone());
+        m
+    };
+    let mut d = doc();
+    d["mechanics"] = json!([
+        part("first", json!({})),
+        part(
+            "tube",
+            json!({"on": {"block": "L1", "surface": 1}, "offset": [0, 0, 6]})
+        ),
+        part("cap", json!({"after": "tube"})),
+        part("holder", json!({"seat": true, "holds": ["L1", "L2"]})),
+        part("ring", json!({"gap": "A1"})),
+        part(
+            "clamp",
+            json!({"on": {"block": "L2"}, "holds": ["L1", "L2"]})
+        ),
+    ]);
+    d["parts"] = json!([{"at": "cap", "price": 1}, {"at": "clamp", "price": 2}]);
+    d
+}
+
+fn mech_list(v: &Value) -> Vec<&str> {
+    let a = v["mechanics"].as_array();
+    (a.into_iter().flatten())
+        .map(|m| m["name"].as_str().unwrap())
+        .collect()
+}
+
+/// 要素を消すと、その要素に置いた機構部品（面・座・間隔環）と、後ろにつないだ部品も消え、名前が分かる。前は `on` だけが
+/// 落ちて、部品がシステムの最初の面へ移っていた
+#[test]
+fn mechanics_go_with_the_element_they_are_placed_on() {
+    let p = Project::from_json(&doc_mechs().to_string()).unwrap();
+    let cut = |o: Value| {
+        let o = ops(o);
+        let q = apply(&p, &o).unwrap();
+        let gone = lensbench_project::doc_ops::dropped_mechs(&o, &p, &q);
+        (serde_json::to_value(&q).unwrap(), gone)
+    };
+    let (v, gone) = cut(json!([{"op": "remove_block", "block": "L1"}]));
+    assert_eq!(mech_list(&v), ["first", "ring", "clamp"]);
+    assert_eq!(v["mechanics"][2]["holds"], json!(["L2"]));
+    assert_eq!(gone, ["tube", "cap", "holder"]);
+    // 消えた部品の、部品表の欄も外す
+    assert_eq!(v["parts"].as_array().unwrap().len(), 1);
+    assert_eq!(v["parts"][0]["at"], "clamp");
+    // 後の空気ごと
+    let (v, gone) = cut(json!([{"op": "remove_block", "block": "L1", "air": true}]));
+    assert_eq!(mech_list(&v), ["first", "clamp"]);
+    assert_eq!(gone, ["tube", "cap", "holder", "ring"]);
+    // 間隔環の空気の id を変えると付いていく
+    let (v, gone) = cut(json!([{"op": "rename_block", "block": "A1", "to": "B1"}]));
+    assert_eq!(v["mechanics"][4]["gap"], "B1");
+    assert!(gone.is_empty());
+}
+
+/// 群を消すと、中の要素に置いた機構部品も消える（視野の条件の無い系で）
+#[test]
+fn mechanics_go_with_a_removed_group() {
+    let mut d = doc_mechs();
+    d["fields"] = json!({"type": "angle", "points": [[0, 0]]});
+    let p = Project::from_json(&d.to_string()).unwrap();
+    let o = ops(json!([{"op": "remove_block", "block": "G"}]));
+    let q = apply(&p, &o).unwrap();
+    let v = serde_json::to_value(&q).unwrap();
+    assert_eq!(mech_list(&v), ["first", "tube", "cap", "holder", "ring"]);
+    assert_eq!(v["mechanics"][3]["holds"], json!(["L1"]));
+}
+
+/// 群の面に置いた機構部品は、群を解くと同じ面を持つ中の要素に置き直す。中の要素の面の数が文書に無く、決められなければ
+/// 部品を消して名前を出す
+#[test]
+fn ungroup_keeps_mechanics_on_the_same_face() {
+    let mut d = doc();
+    d["fields"] = json!({"type": "angle", "points": [[0, 0]]});
+    let l3 = json!({"type": "lens", "id": "L3",
+        "source": {"surfaces": [{"radius": 50, "t": 2, "medium": "N-BK7"}, {"radius": -50}]}});
+    let inner = d["blocks"][4]["blocks"].as_array_mut().unwrap();
+    inner.extend([json!({"type": "air", "t": 3}), l3]);
+    let on = |k: usize| {
+        json!({"name": format!("m{k}"), "mech": {"outer_diameter": 30, "length": 4},
+            "on": {"block": "G", "surface": k}})
+    };
+    d["mechanics"] = json!([on(0), on(1), on(2), on(3)]);
+    let o = ops(json!([{"op": "ungroup", "group": "G"}]));
+    let run = |d: &Value| {
+        let p = Project::from_json(&d.to_string()).unwrap();
+        let q = apply(&p, &o).unwrap();
+        let gone = lensbench_project::doc_ops::dropped_mechs(&o, &p, &q);
+        (serde_json::to_value(&q).unwrap(), gone)
+    };
+    let (v, gone) = run(&d);
+    let at: Vec<(&str, u64)> = (v["mechanics"].as_array().unwrap().iter())
+        .map(|m| {
+            let on = &m["on"];
+            (
+                on["block"].as_str().unwrap(),
+                on["surface"].as_u64().unwrap_or(0),
+            )
+        })
+        .collect();
+    assert_eq!(at, [("L2", 0), ("L2", 1), ("L3", 0), ("L3", 1)]);
+    assert!(gone.is_empty());
+    // 先頭の玉がカタログの品なら、面の数が文書から分からない
+    d["blocks"][4]["blocks"][0]["source"] = json!({"catalog": {"vendor": "V", "part": "P"}});
+    let (v, gone) = run(&d);
+    assert_eq!(mech_list(&v), ["m0"]);
+    assert_eq!(v["mechanics"][0]["on"]["block"], "L2");
+    assert_eq!(gone, ["m1", "m2", "m3"]);
+}
+
+/// 名前を書いていない機構部品（展開では品の名前か mech1・mech2… と呼ぶ）も、同じ物を指し続ける
+#[test]
+fn unnamed_mechanics_keep_their_places() {
+    let base = |mechs: Value, parts: Value| {
+        let lens = |id: &str| {
+            json!({"type": "lens", "id": id, "source": {"surfaces": [
+            {"radius": 30, "t": 3, "medium": "N-BK7", "semi": 5}, {"radius": -30, "semi": 5}]}})
+        };
+        json!({
+            "wavelengths": [{"um": 0.55}], "glass_catalogs": ["SCHOTT"],
+            "aperture": {"type": "epd", "value": 4},
+            "blocks": [{"type": "stop", "semi": 2}, {"type": "air", "t": 5}, lens("L0"),
+                {"type": "air", "t": 5}, lens("L1"), {"type": "air", "t": 20}],
+            "mechanics": mechs, "parts": parts,
+        })
+    };
+    let on = |id: &str| json!({"mech": {"outer_diameter": 30, "length": 4}, "on": {"block": id}});
+    let after =
+        |n: &str| json!({"name": "c", "mech": {"outer_diameter": 30, "length": 4}, "after": n});
+    let cut = |v: Value| {
+        let p = Project::from_json(&v.to_string()).unwrap();
+        let o = ops(json!([{"op": "remove_block", "block": "L1"}]));
+        let q = apply(&p, &o).unwrap();
+        let gone = lensbench_project::doc_ops::dropped_mechs(&o, &p, &q);
+        let glass = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/glass");
+        let env = lensbench_project::Env {
+            glass_dirs: vec![glass],
+            ..Default::default()
+        };
+        let x = lensbench_project::expand(&q, &env, &Default::default()).unwrap();
+        let at: Vec<(String, usize)> = x
+            .system
+            .mechanics
+            .iter()
+            .map(|m| (m.name.clone(), m.surface))
+            .collect();
+        (serde_json::to_value(&q).unwrap(), gone, at)
+    };
+    let at = |n: &str, k: usize| (n.to_string(), k);
+    // 消えた無名の部品の後ろの部品も消える
+    let (v, gone, _) = cut(base(json!([on("L1"), after("mech1")]), json!([])));
+    assert!(
+        v["mechanics"].is_null() || v["mechanics"] == json!([]),
+        "{v}"
+    );
+    assert_eq!(gone, ["mech1", "c"]);
+    // 番号の詰まる部品は、指されていれば前の番号の名前を書いて残す
+    let (_, gone, places) = cut(base(json!([on("L1"), on("L0"), after("mech2")]), json!([])));
+    assert_eq!(gone, ["mech1"]);
+    assert_eq!(places[0].0, "mech2");
+    assert_eq!(places[1], at("c", places[0].1));
+    // 消えた部品を指していた物は、番号の詰まった別の部品につながらない
+    let (_, gone, places) = cut(base(json!([on("L1"), on("L0"), after("mech1")]), json!([])));
+    assert_eq!(gone, ["mech1", "c"]);
+    assert_eq!(places.len(), 1);
+    // 部品表が番号の名前で指していても断らない
+    let parts = json!([{"at": "mech1", "price": 1}, {"at": "mech2", "price": 2}]);
+    let (v, gone, _) = cut(base(json!([on("L1"), on("L0")]), parts));
+    assert_eq!(v["parts"], json!([{"at": "mech2", "price": 2.0}]));
+    assert_eq!(
+        (v["mechanics"][0]["name"].as_str(), gone),
+        (Some("mech2"), vec!["mech1".to_string()])
+    );
+    // 指されていなければ、名前は書かない。知らせる名前は、カタログの品なら品の名前
+    let (v, _, places) = cut(base(json!([on("L1"), on("L0")]), json!([])));
+    assert!(v["mechanics"][0]["name"].is_null());
+    assert_eq!(places[0].0, "mech1");
+    let mut item = on("L1");
+    item.as_object_mut().unwrap().remove("mech");
+    item["source"] = json!({"user": {"path": "x.json", "item": "TUBE"}});
+    let (_, gone, _) = cut(base(json!([item]), json!([])));
+    assert_eq!(gone, ["TUBE"]);
+}

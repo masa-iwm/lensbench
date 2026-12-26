@@ -5,13 +5,15 @@
 //! - 合流（`join`）の入る BS（`splitter`）
 //! - 面の参照 `{"block": id, "surface": i}`: 光束の `turn`、視野の条件（`fields.solve`）、`glrs`、ブロックの
 //!   `surface_ops`（状態の `system`・`set` の中も）
-//! - 機構部品の `on.block`・`holds`
+//! - 機構部品の `on.block`・`holds`・`gap`（置く基準のブロックを消すと、その部品も消す。[`forget`]）
 //! - GUI の見え方（`gui.view` の `locked`・`lock_place`・`mc_order` の要素）
 //! - ボタンで合わせた印（`fitted`）のカメラのマウント（ブロックを消すとその印は外す）
 //! - 設計の設定（`design`）の変数の名前と id（[`crate::var_refs`]。ブロックを消すとそのブロックを指す変数は外す）
 
 use serde_json::{Map, Value};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+
+use crate::mech_source::called_json;
 
 /// 文書の中の id（ブロック・群・BS の口の先のブロック・取り込みの中の群）。id の無いブロックは入れない
 pub fn ids(v: &Value) -> BTreeSet<String> {
@@ -185,14 +187,10 @@ fn part_at_head(at: &str) -> Option<&str> {
     at.split('/').next()
 }
 
-/// 機構部品の名前（`mechanics[].name`）
+/// 機構部品の名前（書いていない部品は品の名前か番号の名前。[`called_json`]）
 fn mech_names(v: &Value) -> BTreeSet<String> {
-    v["mechanics"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|m| m["name"].as_str().map(str::to_string))
-        .collect()
+    let ms = v["mechanics"].as_array().into_iter().flatten();
+    ms.enumerate().map(|(k, m)| called_json(m, k)).collect()
 }
 
 /// id `from` を指す参照を全部 `to` にする（ブロックの id そのものは変えない）
@@ -209,6 +207,11 @@ pub fn rename(v: &mut Value, from: &str, to: &str) {
             *x = Value::from(to);
         }
     });
+    for m in arr_mut(v, "mechanics") {
+        if m["gap"] == from {
+            m["gap"] = Value::from(to);
+        }
+    }
     for r in arr_mut(v, "ranges") {
         let new = r["value"]
             .as_str()
@@ -270,7 +273,7 @@ pub fn rename_block(v: &mut Value, from: &str, to: &str) -> Result<(), String> {
 
 /// 消えた id（gone）を指す参照を消す。消せない参照（視野の条件の面・合流の入る BS）が残れば、その所を返す。
 /// 状態のピックアップ・光束の折り返し・`surface_ops` の操作・機構部品の `holds`・動かす量の範囲（`ranges`）は、消えた id を指すものを並びから外し、
-/// `glrs`・機構部品の `on` は項目を消す（既定に戻る）
+/// `glrs` は項目を消す（既定に戻る）。消えた id に置いた機構部品は、置く所が無くなるので部品ごと消す（[`placed_on`]）
 pub fn forget(v: &mut Value, gone: &BTreeSet<String>) -> Vec<String> {
     let hits = |x: &Value| faces_in(x).iter().any(|b| gone.contains(b));
     let drop_from = |a: &mut Value| {
@@ -332,12 +335,10 @@ pub fn forget(v: &mut Value, gone: &BTreeSet<String>) -> Vec<String> {
             }
         }
     }
+    drop_mechs(v, gone);
     for m in arr_mut(v, "mechanics") {
-        if let Some(o) = m.as_object_mut() {
-            clear(o, "on");
-            if let Some(Value::Array(h)) = o.get_mut("holds") {
-                h.retain(|x| !x.as_str().is_some_and(|s| gone.contains(s)));
-            }
+        if let Some(Value::Array(h)) = m.get_mut("holds") {
+            h.retain(|x| !x.as_str().is_some_and(|s| gone.contains(s)));
         }
     }
     if let Some(Value::Array(a)) = v.get_mut("fitted") {
@@ -377,6 +378,104 @@ pub fn forget(v: &mut Value, gone: &BTreeSet<String>) -> Vec<String> {
         });
     }
     dangling(v)
+}
+
+/// 機構部品 m を置く所が、消えた id（gone）のブロックか: 基準の面（`on`）、座を当てる最初の素子（`seat` と `holds`）、
+/// 厚さを決める空気（`gap`）
+fn placed_on(m: &Value, gone: &BTreeSet<String>) -> bool {
+    let hit = |x: &Value| x.as_str().is_some_and(|s| gone.contains(s));
+    hit(&m["on"]["block"]) || hit(&m["gap"]) || m["seat"] == true && hit(&m["holds"][0])
+}
+
+/// 消えた id（gone）に置いた機構部品と、その後ろにつないだ（`after`）部品を消す。部品表の欄（`parts`）の、消した部品を
+/// 名前で指す項目も外す
+fn drop_mechs(v: &mut Value, gone: &BTreeSet<String>) {
+    let before = mech_names(v);
+    let named = |k: &str, at: &str| -> Vec<String> {
+        let a = v[k].as_array().into_iter().flatten();
+        a.filter_map(|x| x[at].as_str().map(str::to_string))
+            .collect()
+    };
+    let used: Vec<String> = [named("mechanics", "after"), named("parts", "at")].concat();
+    let Some(Value::Array(a)) = v.get_mut("mechanics") else {
+        return;
+    };
+    // 名前 → その名前の一番後ろの部品を消したか（`after` は前に書いた同じ名前の部品の最後のものを指す）
+    let mut dropped: BTreeMap<String, bool> = BTreeMap::new();
+    let mut old = Vec::new();
+    let mut k = 0;
+    a.retain(|m| {
+        let after = m["after"].as_str().and_then(|n| dropped.get(n));
+        let gone = placed_on(m, gone) || after == Some(&true);
+        let name = called_json(m, k);
+        k += 1;
+        dropped.insert(name.clone(), gone);
+        old.extend((!gone).then_some(name));
+        !gone
+    });
+    // 番号の名前（mech2 など）は、前の部品が消えると変わる。その名前で指す所があれば、前の名前を書いて残す
+    let shifted: Vec<usize> = (0..a.len())
+        .filter(|&k| called_json(&a[k], k) != old[k])
+        .collect();
+    let auto = |n: &String| {
+        let k = n.strip_prefix("mech").and_then(|k| k.parse::<usize>().ok());
+        k.is_some() && before.contains(n)
+    };
+    if used.iter().any(auto) {
+        for k in shifted {
+            a[k]["name"] = Value::from(old[k].as_str());
+        }
+    }
+    if a.is_empty() {
+        v.as_object_mut().map(|o| o.remove("mechanics"));
+    }
+    let left = mech_names(v);
+    if let Some(Value::Array(a)) = v.get_mut("parts") {
+        a.retain(|p| {
+            let at = p["at"].as_str().unwrap_or_default();
+            !before.contains(at) || left.contains(at)
+        });
+    }
+}
+
+/// 群 id を解く前に、群の面に置いた機構部品（`on`）を、同じ面を持つ中のブロックに置き直す。中のブロックの面の数が文書から
+/// 分からず、同じ面を決められない部品はそのまま（[`forget`] が消す）
+pub(crate) fn unwrap_mechs(v: &mut Value, id: &str, inner: &[Value]) {
+    for m in arr_mut(v, "mechanics") {
+        if m["on"]["block"] != id {
+            continue;
+        }
+        let k = m["on"]["surface"].as_u64().unwrap_or(0) as usize;
+        if let Some((block, surface)) = inner_face(inner, k) {
+            m["on"] = serde_json::json!({ "block": block, "surface": surface });
+        }
+    }
+}
+
+/// 並び bs の k 番目の面（座標ブレークを除いて 0 から）の (ブロックの id, そのブロックの面の番号)。k 番より前のブロックの面の数が
+/// 文書に書いていなければ None
+fn inner_face(bs: &[Value], mut k: usize) -> Option<(String, usize)> {
+    for b in bs {
+        // 面の数。中身がカタログ・ファイルにあれば None（1 つ以上ある）
+        let n = match b["type"].as_str()? {
+            "air" => continue,
+            // 外してある要素は、状態で戻すと面が増える
+            _ if b["on"] == false => return None,
+            "stop" => Some(1),
+            "lens" => b["source"]["surfaces"].as_array().map(|a| {
+                let cb = |s: &&Value| !s["coordinate_break"].is_null();
+                a.len() - a.iter().filter(cb).count()
+            }),
+            "mirror" | "surfaces" | "import" | "group" | "splitter" | "prism" => None,
+            _ => return None,
+        };
+        if k < n.unwrap_or(1) {
+            let id = b["id"].as_str().filter(|s| !s.is_empty())?;
+            return Some((id.to_string(), k));
+        }
+        k -= n?;
+    }
+    None
 }
 
 /// x の中の面の参照の id

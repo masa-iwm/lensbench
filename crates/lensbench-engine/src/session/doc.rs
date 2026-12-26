@@ -66,7 +66,7 @@ pub(super) fn doc_edit(sess: &Session, p: &Value) -> Result<Value, RpcErr> {
             notes.join("; ")
         )));
     }
-    let next = apply_ops(&cur, &spec, ops)?;
+    let next = apply_ops(&cur, &spec, ops.clone())?;
     if serde_json::to_value(&next).ok() == serde_json::to_value(&cur).ok() {
         return Ok(json!({ "changed": false, "rev": sess.rev() }));
     }
@@ -75,8 +75,16 @@ pub(super) fn doc_edit(sess: &Session, p: &Value) -> Result<Value, RpcErr> {
     if let Some(d) = spec.file.parent() {
         lensbench_project::doc_ops::absolutize(&mut v, d);
     }
+    let gone = lensbench_project::doc_ops::dropped_mechs(&ops, &cur, &next);
     let next = Project::from_json(&v.to_string()).map_err(RpcErr::app)?;
-    build(sess, &next, &json!({}), json!({ "doc": "edit" }))
+    let mut out = build(sess, &next, &json!({}), json!({ "doc": "edit" }))?;
+    if let (false, Some(notes)) = (gone.is_empty(), out["notes"].as_array_mut()) {
+        notes.push(json!(format!(
+            "mechanical parts placed on what was removed are gone too: {}",
+            gone.join(", ")
+        )));
+    }
+    Ok(out)
 }
 
 /// 文書 cur に操作を順に当てる。群の反転は、面の数・長さ（`sizes`）が無ければ系を組んで測る

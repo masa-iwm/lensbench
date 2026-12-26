@@ -64,10 +64,10 @@ P18_swap_two A swap 1: 6eae4180b288a6e9
 P18_swap_two B remove: 69a715d5edff7289
 P18_swap_two B swap -1: 6eae4180b288a6e9
 P18_swap_two B swap 1: none
-P19_tube_cage stop remove: 7733191b8ff30ace
+P19_tube_cage stop remove: a628bcba392b0a11
 P19_tube_cage stop swap -1: none
 P19_tube_cage stop swap 1: f6a9132f4e8ad053
-P19_tube_cage L1 remove: e8ab45a0c90266b3
+P19_tube_cage L1 remove: 0532fef59ba51795
 P19_tube_cage L1 swap -1: f6a9132f4e8ad053
 P19_tube_cage L1 swap 1: none
 P1_tilted L remove: 85275b2b467b1d11
@@ -97,13 +97,13 @@ P21_dispersion_balance BS2 swap 1: none
 P22_swap_ideal_pair L remove: 86526b14bac79b1a
 P22_swap_ideal_pair L swap -1: none
 P22_swap_ideal_pair L swap 1: none
-P23_stage_ranges stop remove: 871de1edcf304eed
+P23_stage_ranges stop remove: 41192141532399e4
 P23_stage_ranges stop swap -1: none
 P23_stage_ranges stop swap 1: cea6215fe04ecfbe
-P23_stage_ranges L1 remove: 4877930870b4a4b9
+P23_stage_ranges L1 remove: a7798c83934ec38b
 P23_stage_ranges L1 swap -1: cea6215fe04ecfbe
 P23_stage_ranges L1 swap 1: none
-P24_tube_spacer L1 remove: d4328cc0c1fbf6b7
+P24_tube_spacer L1 remove: 46497f497f2d622f
 P24_tube_spacer L1 swap -1: none
 P24_tube_spacer L1 swap 1: 946e9283aa0f4b98
 P24_tube_spacer L2 remove: d24e14da5e65e9cf

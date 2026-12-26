@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use lensbench_project::doc_ops::{apply, diff, map_paths, DocOp};
+use lensbench_project::doc_ops::{apply, diff, dropped_mechs, map_paths, DocOp};
 use lensbench_project::Project;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::{json, Value};
@@ -38,6 +38,8 @@ pub struct Doc {
     /// 当てた操作のうち、要素・面の名前を付け替える物（当てた順）。文書の外の名前（実行の設定）を付いて行かせる側が
     /// 読んで空にする。保存にも比べるのにも入らない
     pub renames: Vec<DocOp>,
+    /// 要素を消した・群を解いた操作で、置く所が無くなって一緒に消えた機構部品の名前（[`dropped_mechs`]）。画面が知らせて空にする
+    pub dropped: Vec<String>,
 }
 
 // 大きい文書を比べるのは、写しが別のときだけ
@@ -60,6 +62,7 @@ impl Doc {
             project,
             view,
             renames: Vec::new(),
+            dropped: Vec::new(),
         }
     }
 
@@ -101,8 +104,10 @@ impl Doc {
                     | DocOp::ReverseGroup { .. }
             )
         });
+        let dropped = dropped_mechs(ops, &self.project, &p);
         Ok(Doc {
             renames: self.renames.iter().chain(renames).cloned().collect(),
+            dropped: self.dropped.iter().cloned().chain(dropped).collect(),
             ..Doc::of(Arc::new(p), view)
         })
     }

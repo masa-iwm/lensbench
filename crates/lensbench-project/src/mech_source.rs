@@ -16,6 +16,34 @@ pub(crate) struct MechFound {
     pub thread: Option<String>,
 }
 
+/// k 番目（0 始まり）の機構部品の名前: 書いた名前 name、無ければ品の名前 item、それも無ければ mech1, mech2, …。`after`・部品表・
+/// 仕上げはこの名前で指す
+pub(crate) fn called(name: &str, item: &str, k: usize) -> String {
+    match (name, item) {
+        ("", "") => format!("mech{}", k + 1),
+        ("", n) | (n, _) => n.to_string(),
+    }
+}
+
+/// [`called`] を、機構部品の JSON から
+pub(crate) fn called_json(m: &serde_json::Value, k: usize) -> String {
+    let text = |p: &str| m.pointer(p).and_then(|x| x.as_str());
+    let item = text("/source/user/item").or_else(|| text("/source/catalog/part"));
+    called(
+        text("/name").unwrap_or_default(),
+        item.unwrap_or_default(),
+        k,
+    )
+}
+
+impl MechPlacement {
+    /// k 番目（0 始まり）に置いたときの名前（書いていなければ品の名前か mech1, mech2, …）
+    pub fn called(&self, k: usize) -> String {
+        let item = self.source.as_ref().map_or("", |s| s.name().1);
+        called(&self.name, item, k)
+    }
+}
+
 /// 置き方 m の部品の寸法（その場の寸法か、カタログの品）
 pub(crate) fn mech_spec(
     m: &MechPlacement,

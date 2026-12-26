@@ -444,3 +444,37 @@ fn panel_variables_follow_undo_of_face_removal() {
     settle(&mut h);
     assert!(names(&h).is_empty(), "{:?}", names(&h));
 }
+
+/// 機構部品を置いた要素を消すと、部品も一緒に消えて名前を知らせる。元に戻すと部品も戻る
+#[test]
+fn removing_an_element_takes_its_mechanical_parts_and_says_so() {
+    use lensbench_project::doc_ops::DocOp;
+    let _g = serial();
+    let mut h = harness(Args::default());
+    click(&mut h, "+ Add a surface");
+    let id = h.state().c.d.doc.view().ids()[0].clone();
+    let ms = serde_json::from_value(json!([
+        {"name": "tube", "mech": {"outer_diameter": 30, "length": 4}, "on": {"block": id}},
+        {"name": "free", "mech": {"outer_diameter": 30, "length": 4}},
+    ]));
+    h.state_mut().c.set_mechanics(ms.unwrap()).unwrap();
+    settle(&mut h);
+    let names = |h: &Harness<'static, App>| -> Vec<String> {
+        let p = h.state().c.d.doc.truth_ref();
+        p.mechanics.iter().map(|m| m.name.clone()).collect()
+    };
+    assert_eq!(names(&h), ["tube", "free"]);
+    let ops = [DocOp::RemoveBlock {
+        block: id,
+        air: true,
+    }];
+    h.state_mut().c.apply_doc_ops(&ops).unwrap();
+    h.step();
+    assert_eq!(names(&h), ["free"]);
+    let said = h.state().c.d.lost_note.clone().unwrap_or_default();
+    assert!(said.contains("tube") && !said.contains("free"), "{said}");
+    settle(&mut h);
+    h.state_mut().c.undo(true, 1);
+    settle(&mut h);
+    assert_eq!(names(&h), ["tube", "free"]);
+}

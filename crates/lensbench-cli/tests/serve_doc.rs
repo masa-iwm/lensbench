@@ -209,6 +209,27 @@ fn doc_edit_reverses_a_group() {
     assert!(sv.call("doc_edit", &bad, None).is_err());
 }
 
+/// 要素を消すと、その要素に置いた機構部品も消え、返事の `notes` に名前が出る
+#[test]
+fn doc_edit_names_the_mechanical_parts_it_removes() {
+    let sv = Session::new();
+    let tube = json!({ "outer_diameter": 30, "length": 4 });
+    let mut p = sample();
+    p["mechanics"] = json!([
+        { "name": "tube", "mech": tube, "on": { "block": "L", "surface": 1 } },
+        { "name": "front", "mech": tube },
+    ]);
+    let set = json!({ "project": p, "glass_dirs": [path("tests/glass")] });
+    call(&sv, "doc_set", set);
+    let ops = json!([{ "op": "remove_block", "block": "L", "air": true }]);
+    let v = call(&sv, "doc_edit", json!({ "ops": ops }));
+    let notes = v["notes"].to_string();
+    assert!(notes.contains("tube") && !notes.contains("front"), "{v}");
+    let left = doc(&sv)["mechanics"].clone();
+    assert_eq!(left.as_array().unwrap().len(), 1, "{left}");
+    assert_eq!(left[0]["name"], "front");
+}
+
 /// 読み込んだプロジェクトの相対パス（機構部品のカタログ）は、doc_edit の後も元のフォルダから
 #[test]
 fn doc_edit_keeps_relative_paths_of_the_loaded_file() {

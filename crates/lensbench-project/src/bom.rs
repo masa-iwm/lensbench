@@ -115,13 +115,7 @@ pub fn items(p: &Project, env: &Env, faces: &[Option<FaceId>]) -> Vec<Item> {
             }
         }
         // 展開の機構部品の名前と同じ決め方（expand::place_mechanics）
-        let name = if !m.name.is_empty() {
-            m.name.clone()
-        } else if !item_name.is_empty() {
-            item_name
-        } else {
-            format!("mech{}", k + 1)
-        };
+        let name = crate::mech_source::called(&m.name, &item_name, k);
         it.at = name.clone();
         it.mech = Some(name);
         w.out.push(it);

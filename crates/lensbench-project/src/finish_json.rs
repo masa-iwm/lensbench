@@ -64,7 +64,7 @@ pub fn gather(v: &mut Value) -> Vec<Value> {
     }
     if let Some(Value::Array(ms)) = v.get_mut("mechanics") {
         for k in 0..ms.len() {
-            let name = mech_name(&ms[k], k);
+            let name = crate::mech_source::called_json(&ms[k], k);
             if let Some(m) = ms[k].as_object_mut() {
                 if let Some(x) = take(m) {
                     out.push(with(json!({"mech": name}), x));
@@ -194,22 +194,12 @@ fn face_of(b: &Value) -> Result<(String, usize), String> {
     Ok((id.to_string(), i))
 }
 
-/// 機構部品 k の名前（名前・品の名前・mech1, mech2, … の順。展開の名前の付け方と同じ）
-fn mech_name(x: &Value, k: usize) -> String {
-    for key in ["name", "item"] {
-        if let Some(s) = x.get(key).and_then(Value::as_str).filter(|s| !s.is_empty()) {
-            return s.to_string();
-        }
-    }
-    format!("mech{}", k + 1)
-}
-
 /// 名前 m の機構部品
 fn mech_named<'a>(ms: &'a mut [Value], m: &str) -> Option<&'a mut Map<String, Value>> {
     let k = ms
         .iter()
         .enumerate()
-        .position(|(k, x)| mech_name(x, k) == m)?;
+        .position(|(k, x)| crate::mech_source::called_json(x, k) == m)?;
     ms[k].as_object_mut()
 }
 

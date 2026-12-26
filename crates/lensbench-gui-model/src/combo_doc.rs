@@ -30,6 +30,8 @@ pub struct ComboDoc {
     /// 当てた操作のうち、パネルの設定の変数の名前を付け替えるもの（id の変更・面の番号の付け替え）。
     /// 使う側が取り出してパネルに当てる
     pub renames: Vec<lensbench_project::doc_ops::DocOp>,
+    /// 置いてあった要素と一緒に消えた機構部品の名前（[`Doc::dropped`]）。使う側が取り出して知らせる
+    pub dropped: Vec<String>,
 }
 
 impl Default for ComboDoc {
@@ -105,6 +107,7 @@ impl ComboDoc {
             census_at: Default::default(),
             ranges_at: Default::default(),
             renames: Vec::new(),
+            dropped: Vec::new(),
         }
     }
 
@@ -305,6 +308,7 @@ impl ComboDoc {
         self.sync();
         let mut d = self.doc.apply_with(ops, view)?;
         self.renames.append(&mut d.renames);
+        self.dropped.append(&mut d.dropped);
         self.set_doc(d);
         Ok(())
     }

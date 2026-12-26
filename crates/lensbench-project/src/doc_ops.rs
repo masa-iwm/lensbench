@@ -60,7 +60,8 @@ pub enum DocOp {
         stop: Option<Box<Block>>,
     },
     /// ブロック `block`（id）を消す（群・BS は中のブロックごと）。消えたブロックを指す参照（状態の値・ピックアップ・
-    /// 光束の折り返し・`surface_ops`・機構部品の `on`・`holds`・`glrs`）も消す。視野の条件の面・合流（`join`）が指していれば誤り。
+    /// 光束の折り返し・`surface_ops`・機構部品の `holds`・`glrs`）も消す。消えたブロックに置いた機構部品（`on`・`seat`・`gap`）と、
+    /// その後ろにつないだ部品（`after`）も一緒に消す。視野の条件の面・合流（`join`）が指していれば誤り。
     /// `air` ならすぐ後に続く空気（id のあるものも）も消す（要素を後の空気ごと外すとき）
     RemoveBlock {
         /// 消すブロックの id
@@ -110,7 +111,8 @@ pub enum DocOp {
         /// 作る群の id
         group: String,
     },
-    /// 群 `group` を解く: 中のブロックをその場所に戻し、群を指す参照（状態の値など）を消す
+    /// 群 `group` を解く: 中のブロックをその場所に戻し、群を指す参照（状態の値など）を消す。群の面に置いた機構部品は、同じ面の
+    /// 中のブロックに置き直す（中のブロックの面の数が文書から分からなければ、部品も消す）
     Ungroup {
         /// 解く群の id
         group: String,
@@ -530,6 +532,36 @@ pub fn apply(p: &Project, ops: &[DocOp]) -> Result<Project, String> {
     Ok(q)
 }
 
+/// 操作 ops で a から b にしたとき、置いてあったブロックと一緒に消えた機構部品の名前
+/// （書いていない部品は、展開と同じ品の名前か `mech1`・`mech2`…）
+pub fn dropped_mechs(ops: &[DocOp], a: &Project, b: &Project) -> Vec<String> {
+    let takes = |o: &DocOp| matches!(o, DocOp::RemoveBlock { .. } | DocOp::Ungroup { .. });
+    if a.mechanics.len() <= b.mechanics.len() || !ops.iter().any(takes) {
+        return Vec::new();
+    }
+    // 部品は並びの順のまま抜けるので、残った部品は前から順に見つかる。strict なら置いた面も同じ物だけ
+    let lost = |strict: bool| {
+        let same = |k: usize, x: &crate::MechPlacement, y: &crate::MechPlacement| {
+            // 番号の名前は、書いて残すことがある
+            (x.name == y.name || x.called(k) == y.name)
+                && (&x.source, &x.mech, &x.offset, &x.after)
+                    == (&y.source, &y.mech, &y.offset, &y.after)
+                && (!strict || (&x.on, x.seat, &x.gap) == (&y.on, y.seat, &y.gap))
+        };
+        let mut left = b.mechanics.iter().peekable();
+        let names: Vec<String> = (a.mechanics.iter().enumerate())
+            .filter(|(k, m)| left.next_if(|x| same(*k, m, x)).is_none())
+            .map(|(k, m)| m.called(k))
+            .collect();
+        (left.next().is_none(), names)
+    };
+    // 群を解いて置き直した部品は、置いた面が変わる
+    match lost(true) {
+        (true, names) => names,
+        _ => lost(false).1,
+    }
+}
+
 /// ops を順に当てたプロジェクトの JSON（v はプロジェクトを型から書いた JSON。切れた参照は確かめ、型では読まない）
 fn apply_value(mut v: Value, ops: &[DocOp]) -> Result<Value, String> {
     let before = crate::refs::dangling(&v);
@@ -779,7 +811,8 @@ fn one(v: &mut Value, op: &DocOp) -> Result<(), String> {
                 Some(Value::Array(a)) => a,
                 _ => Vec::new(),
             };
-            list.splice(i..i, inner);
+            list.splice(i..i, inner.iter().cloned());
+            crate::refs::unwrap_mechs(v, group, &inner);
             let gone = std::iter::once(group.clone()).collect();
             if let Some(e) = crate::refs::forget(v, &gone).into_iter().next() {
                 return Err(format!("ungroup {group}: {e}"));

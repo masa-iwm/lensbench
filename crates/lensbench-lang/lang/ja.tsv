@@ -1249,6 +1249,7 @@ of mechanics {}	（機構部品 {}）
 {tag}: offset is not a number	{tag}: offset が数ではありません
 {tag}: seat needs holds (the seat position) in the part size	{tag}: seat には部品の寸法の holds（座の位置）が必要です
 {tag}: seat needs holds (the held element)	{tag}: seat には holds（保持する光学素子）が必要です
+mechanical parts placed on what was removed are gone too: {}	消したブロックに置いてあった機構部品も消しました: {}
 {tag}: no block {b}, not placed	{tag}: ブロック {b} が無いので置きません
 {tag}: offset or tilt is not a number	{tag}: offset・tilt が数ではありません
 {tag}: {e} (not placed)	{tag}: {e}（置きません）

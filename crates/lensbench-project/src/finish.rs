@@ -129,16 +129,12 @@ pub(crate) fn specs(p: &Project) -> Result<Vec<FinishSpec>> {
 }
 
 /// プロジェクトに書いてある仕上げの一覧（要素の面・玉の縁、機構部品の順）。対象や値の確かめはしない。
-/// 名前の無い機構部品は mech1, mech2, …（[`crate::finish_json`] と同じ）
+/// 機構部品は展開と同じ名前（[`crate::MechPlacement::called`]）
 pub fn list(p: &Project) -> Result<Vec<FinishSpec>> {
     let mut out = Vec::new();
     collect(&p.blocks, &mut out)?;
     for (k, m) in p.mechanics.iter().enumerate() {
-        if m.name.is_empty() {
-            out.extend(mech(&format!("mech{}", k + 1), m));
-        } else {
-            out.extend(mech(&m.name, m));
-        }
+        out.extend(mech(&m.called(k), m));
     }
     Ok(out)
 }

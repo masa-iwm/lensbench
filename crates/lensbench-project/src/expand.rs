@@ -1008,13 +1008,7 @@ pub(crate) fn place_mechanics(
         };
         // 裏返す（z の大きい端から光が入る）。前面を受ける座は保持する素子の後ろの面を受ける座になる
         let spec = crate::fold_mech::oriented(spec, m.reversed);
-        let name = if !m.name.is_empty() {
-            m.name.clone()
-        } else if !item_name.is_empty() {
-            item_name.clone()
-        } else {
-            format!("mech{}", k + 1)
-        };
+        let name = crate::mech_source::called(&m.name, &item_name, k);
         let at = crate::place_at::mech_at(s, m).map_err(|e| format!("{tag}: {e}"))?;
         // 前の部品の後ろの端につなぐ
         if let Some(prev_name) = &m.after {

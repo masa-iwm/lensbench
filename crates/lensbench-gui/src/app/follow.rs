@@ -7,6 +7,7 @@ impl Core {
     /// （[`lensbench_gui_model::run_set::follow`]）。指していた物が無くなった名前は、残したまま知らせる
     pub(super) fn follow_names(&mut self) {
         let ops = std::mem::take(&mut self.d.doc.renames);
+        let dropped = std::mem::take(&mut self.d.doc.dropped);
         // Web 版の別の窓のパネルは元のタブの写し（元のタブが付け替えて送る）
         if self.d.popup_doc.copies.follower {
             return;
@@ -24,8 +25,15 @@ impl Core {
         lost.extend(got.lost);
         lost.sort();
         lost.dedup();
+        let mut notes: Vec<String> = Vec::new();
+        if !dropped.is_empty() {
+            notes.push(lensbench_gui_model::run_set::sets::dropped_mechs(&dropped));
+        }
         if !lost.is_empty() {
-            let note = self.lost_note(&lost);
+            notes.push(self.lost_note(&lost));
+        }
+        if !notes.is_empty() {
+            let note = notes.join(" · ");
             self.d.lost_note = Some(note.clone());
             self.info(note);
         }
