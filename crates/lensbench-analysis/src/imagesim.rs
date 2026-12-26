@@ -728,7 +728,11 @@ fn geo_kernel(
     }
     let c = s.try_trace(field, &[0.0], &[0.0], Some(s.primary), None, false)?;
     if !c.traced(0) {
-        invalid!(code = lensbench_core::error::code::PUPIL_VIGNETTED; "image simulation: the chief ray doesn't reach the image (geometric PSF)");
+        return Err(lensbench_core::Error::Invalid(s.advise_aiming(
+            "image simulation: the chief ray doesn't reach the image (geometric PSF)",
+            true,
+        ))
+        .with_code(lensbench_core::error::code::PUPIL_VIGNETTED));
     }
     let c0 = (c.rays[0].xyz[0], c.rays[0].xyz[1]);
     let (px, py) = lensbench_core::opd::pupil_grid(n);

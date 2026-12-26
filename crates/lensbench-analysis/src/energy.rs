@@ -94,7 +94,10 @@ impl Spots {
         let total = pts.iter().map(|p| p[2]).sum();
         let c = s.try_trace(field, &[0.0], &[0.0], Some(s.primary), None, false)?;
         if !c.ok(0) {
-            invalid!("the chief ray doesn't reach the image");
+            return Err(lensbench_core::Error::Invalid(
+                s.advise_aiming("the chief ray doesn't reach the image", !c.traced(0)),
+            )
+            .with_code(lensbench_core::error::code::CHIEF_RAY_MISSED));
         }
         Ok(Spots {
             pts,

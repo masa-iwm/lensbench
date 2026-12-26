@@ -511,7 +511,12 @@ pub fn exit_cone(s: &System, field: FieldSel, w: usize, n: usize) -> Result<f64>
     };
     let inner = Ctx { pass: true, ..cx };
     let Some(c) = ray(&cx, h0, (0.0, 0.0), &mut v0)? else {
-        invalid!(code = lensbench_core::error::code::PUPIL_VIGNETTED; "the chief ray doesn't reach the image");
+        // 止まったのか、開口でけられただけか
+        let t = s.try_trace(field, &[0.0], &[0.0], Some(w), None, false)?;
+        return Err(lensbench_core::Error::Invalid(
+            s.advise_aiming("the chief ray doesn't reach the image", !t.traced(0)),
+        )
+        .with_code(lensbench_core::error::code::PUPIL_VIGNETTED));
     };
     let v0 = v0.expect("届いた光線の入射瞳の座標");
     let x0 = (c.0, c.1);

@@ -192,6 +192,18 @@ impl Analysis for Spot {
             } else {
                 Vec::new()
             };
+            // 1 本も届かない視野・主光線の届かない視野は値が空になるので、理由を言う
+            let missing = if sp.x.is_empty() {
+                Some("no ray of the field reaches the image")
+            } else if sp.chief.0.is_nan() {
+                Some("the chief ray doesn't reach the image, so the values relative to it aren't defined")
+            } else {
+                None
+            };
+            if let Some(m) = missing {
+                let m = s.advise_aiming(m, sp.chief.0.is_nan());
+                warnings.push(format!("field {}: {m}", i + 1));
+            }
             v.push(SpotRow {
                 field: i + 1,
                 rms_centroid: sp.rms_centroid,

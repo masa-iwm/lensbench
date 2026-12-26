@@ -6,6 +6,7 @@ cancelled	中断しました
 
 # words used inside other messages
 PSF result table of {rows_n} points	PSF の結果の表 {rows_n} 点
+image simulation	像の模擬
 image simulation: images per PSF grid point	像の模擬: PSF のグリッド点ごとの像
 image simulation: convolution grid	像の模擬: 畳み込みのグリッド
 PSF pupil grid {need}	PSF の瞳のグリッド {need}
@@ -675,11 +676,14 @@ coating table {k} differs between configurations	コーティングの表 {k} �
 
 # core (analyses, units, plugins)
 the exit pupil can't be found (the pupil helper rays can't be solved); no OPD reference	射出瞳が求められません（瞳の算出の補助の光線が解けません）。OPD の基準が決められません
-the chief ray (wavelength {}) doesn't reach the image (surface {}, {why}); no OPD reference	主光線（波長 {}）が像面に届きません（面 {}{why}）。OPD の基準が決められません
+the chief ray (wavelength {w}) doesn't reach the image (surface {surf}, {why}); no OPD reference	主光線（波長 {w}）が像面に届きません（面 {surf} {why}）。OPD の基準が決められません
+Ray aiming is off; for a wide field, try turning it on	光線エイミングがオフです。広い視野では、オンにすると届くことがあります
+the chief ray doesn't reach the image, so the values relative to it aren't defined	主光線が像面に届かないので、主光線を基準にした値が決まりません
 {missed} of {n} rays pass farther from the chief ray's image point than the exit pupil distance ({radius:.4} mm) and don't reach the OPD reference sphere, so the OPD isn't defined (move the image surface to the focus, or make the image space afocal if the output is collimated)	光線 {n} 本のうち {missed} 本が、主光線の像点から射出瞳までの距離（{radius:.4} mm）より遠くを通り、OPD の参照球に届かないので、OPD が決まりません（像面を焦点に置くか、平行光を出すシステムなら像空間をアフォーカルにしてください）
 grid side {n} must be an even number 4 or more	グリッドサイズ {n} は 4 以上の偶数にしてください
 MTF: the image space aperture is 0 (afocal?)	MTF: 像空間の開口が 0（アフォーカル？）
-MTF: the chief ray doesn't reach the image (the pupil size can't be set)	MTF: 主光線が像面に届きません（瞳の大きさを決められません）
+the chief ray doesn't reach the image (the pupil size can't be set)	主光線が像面に届きません（瞳の大きさを決められません）
+the chief ray doesn't reach the image (geometric PSF)	主光線が像面に届きません（幾何 PSF）
 MTF: rays on the pupil axes are vignetted (the pupil size can't be set)	MTF: 瞳の軸の上の光線がケラレます（瞳の大きさを決められません）
 MTF: the beam width of the afocal image space is 0	MTF: アフォーカル像空間のビームの幅が 0
 MTF: rays inside the pupil are vignetted too (the pupil size can't be set)	MTF: 瞳の内側の光線もケラレます（瞳の大きさを決められません）

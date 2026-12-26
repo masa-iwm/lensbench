@@ -4,7 +4,7 @@
 //! （像面から EXPP）と交わる点を通る。各光線を像面から参照球まで戻し、(主光線の光路 − 光線の光路) を
 //! その光線の波長の波数で表す（主光線はその波長のもの）。ROPD「無限遠」は主光線に垂直な平面。
 
-use crate::error::Result;
+use crate::error::{Error, Result};
 use crate::invalid;
 use crate::math::*;
 use crate::pupil::{PupilGrid, Rim};
@@ -187,14 +187,11 @@ pub fn opd_chief(
         s.try_trace(field, &[0.0], &[0.0], Some(s.primary), None, false)?
     };
     for (t, wi) in [(&rc, w), (&rp, s.primary)] {
-        let c = &t.rays[0];
-        if let Some(surf) = c.status.surf() {
-            let why = c.status.why();
-            invalid!(
-                "the chief ray (wavelength {}) doesn't reach the image (surface {}, {why}); no OPD reference",
-                wi + 1,
-                surf
-            );
+        if let Some(surf) = t.rays[0].status.surf() {
+            let (w, why) = (wi + 1, t.rays[0].status.why());
+            let e = format!("the chief ray (wavelength {w}) doesn't reach the image (surface {surf}, {why}); no OPD reference");
+            return Err(Error::Invalid(s.advise_aiming(e, true))
+                .with_code(crate::error::code::CHIEF_RAY_MISSED));
         }
     }
     let (pc, kc) = (rp.rays[0].xyz, rp.rays[0].lmn);

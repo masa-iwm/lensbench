@@ -21,11 +21,15 @@ fn chief_point(s: &System, field: FieldSel, w: usize) -> Result<(f64, f64)> {
     let t = s.try_trace(field, &[0.0], &[0.0], Some(w), None, false)?;
     if !t.traced(0) {
         let r = &t.rays[0];
-        invalid!(
-            "the chief ray (wavelength {}) doesn't reach the image (surface {})",
-            w + 1,
-            r.status.code()
-        );
+        return Err(lensbench_core::Error::Invalid(s.advise_aiming(
+            format!(
+                "the chief ray (wavelength {}) doesn't reach the image (surface {})",
+                w + 1,
+                r.status.code()
+            ),
+            true,
+        ))
+        .with_code(lensbench_core::error::code::CHIEF_RAY_MISSED));
     }
     let r = &t.rays[0];
     Ok(s.image_point(r.xyz, r.lmn))

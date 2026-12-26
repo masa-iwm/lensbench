@@ -204,7 +204,11 @@ fn afocal_jacobian(s: &System, field: FieldSel, w: usize) -> Result<[[f64; 2]; 2
     }
     let r = s.try_trace(field, &px, &py, Some(w), None, false)?;
     if !r.traced(0) {
-        invalid!(code = lensbench_core::error::code::PUPIL_VIGNETTED; "MTF: the chief ray doesn't reach the image (the pupil size can't be set)");
+        return Err(lensbench_core::Error::Invalid(s.advise_aiming(
+            "MTF: the chief ray doesn't reach the image (the pupil size can't be set)",
+            true,
+        ))
+        .with_code(lensbench_core::error::code::PUPIL_VIGNETTED));
     }
     let (q0, k0) = (r.rays[0].xyz, r.rays[0].lmn);
     // 射出瞳の位置で主光線に垂直な平面（OPD の基準の平面、[`to_ref`]）まで光線を延ばした点の、主光線からの差。
@@ -284,7 +288,11 @@ fn dir_jacobian_inner(s: &System, field: FieldSel, w: usize) -> Result<[[f64; 2]
             [(p[0] - m[0]) / h, (p[1] - m[1]) / h]
         } else {
             if !r.traced(0) {
-                invalid!(code = lensbench_core::error::code::PUPIL_VIGNETTED; "MTF: the chief ray doesn't reach the image (the pupil size can't be set)");
+                return Err(lensbench_core::Error::Invalid(s.advise_aiming(
+                    "MTF: the chief ray doesn't reach the image (the pupil size can't be set)",
+                    true,
+                ))
+                .with_code(lensbench_core::error::code::PUPIL_VIGNETTED));
             }
             let o = lm(0);
             let one = (0..A.len())

@@ -111,6 +111,27 @@ mod tests {
             tr("field 3, wavelength 1: the chief ray doesn't reach the image"),
             "視野 3、波長 1: 主光線が像面に届きません"
         );
+        // 頭に「MTF: 」の付く文と、光線エイミングの案内の 2 文
+        let aim = "Ray aiming is off; for a wide field, try turning it on";
+        for (e, ja) in [
+            (
+                "MTF: the chief ray doesn't reach the image (the pupil size can't be set)",
+                "MTF: 主光線が像面に届きません（瞳の大きさを決められません）",
+            ),
+            (
+                "image simulation: the chief ray doesn't reach the image (geometric PSF)",
+                "像の模擬: 主光線が像面に届きません（幾何 PSF）",
+            ),
+            (
+                "the chief ray (wavelength 1) doesn't reach the image (surface 12, missed); no OPD reference",
+                "主光線（波長 1）が像面に届きません（面 12 に当たりません）。OPD の基準が決められません",
+            ),
+        ] {
+            assert_eq!(
+                tr(&format!("field 2: {e}. {aim}")),
+                format!("視野 2: {ja}。光線エイミングがオフです。広い視野では、オンにすると届くことがあります")
+            );
+        }
         assert_eq!(
             tr(&format!("wavelength 2, field 3: {nv}")),
             "波長 2、視野 3: 有効な光線がありません（すべてケラレました）"

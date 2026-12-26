@@ -197,6 +197,18 @@ impl System {
         }
     }
 
+    /// 主光線が像面に届かない文 e に、光線エイミングなしの系で主光線が途中で止まった（stopped。面に当たらない・全反射）なら
+    /// エイミングの案内を足す（光線を近軸の入射瞳へ向けるので、広い視野では絞りから外れやすい）。像面まで追えて開口で
+    /// けられただけの主光線（中央遮蔽など）は、エイミングを入れても変わらないので案内しない。物体側テレセントリックは
+    /// エイミングを使えないので案内しない。設定は変えない
+    pub fn advise_aiming(&self, e: impl std::fmt::Display, stopped: bool) -> String {
+        if stopped && self.aiming == Aiming::Off && !self.telecentric {
+            format!("{e}. Ray aiming is off; for a wide field, try turning it on")
+        } else {
+            e.to_string()
+        }
+    }
+
     /// [`Self::aim_pupil`] で、近くの光線（物体 from・入射瞳の座標 v0。隣の視野・瞳の点）から解く（近くの光線を 1 本ずつ
     /// 続けて追う解析で、光線ごとに主光線の継続法から解き直さないため）。解けなければ None（そのときは
     /// [`Self::aim_pupil`] で解き直す）。エイミングの無い系は近軸の入射瞳の点
