@@ -1,6 +1,9 @@
 //! `lensbench_engine::defs` の試験（元はソースの中の単体試験。ライブラリを試験用に二重にビルドしないよう結合試験へ移した）
 
-use serde_json::json;
+use lensbench_analysis::Cx;
+use lensbench_core::param::Kind;
+use lensbench_core::pickup::Pickup;
+use serde_json::{json, Value};
 
 /// ここの解析はどれも既定の設定で動く（機構部品の無い系の mech-check、系の読み方の無い interference は誤り）。
 /// info は系の読み方が無くても系の値を出す
@@ -33,6 +36,11 @@ fn each_runs_with_defaults() {
                 .message()
                 .unwrap_or_default()
                 .contains("no mechanical parts")),
+            "glass-near" => assert!(r
+                .unwrap_err()
+                .message()
+                .unwrap_or_default()
+                .contains("no model glass")),
             "interference" | "beams" | "bom" | "power-budget" | "range-check" | "source-waves" => {
                 assert!(r
                     .unwrap_err()
@@ -126,4 +134,112 @@ fn pop_beam_without_enough_samples_skips_zernike() {
         &json!({ "n": 32, "end": 2, "zernike_circle": [0.0, 0.0, -1.0] }),
     );
     assert!(e.is_err());
+}
+
+/// 近い実在のガラス: N-SK16 の値のモデルガラスには N-SK16 が一番近く、替えただけの値が元のガラスの系の値に戻る。候補は近い順、
+/// 系のカタログに無いガラスは `名前@カタログ`、系の波長が範囲の外のガラスは値なし
+#[test]
+fn glass_near_finds_the_glass_a_model_came_from() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let opt = lensbench_formats::zmx::LoadOptions {
+        catalog_dirs: vec![root.join("tests/glass")],
+        ..Default::default()
+    };
+    let glass =
+        lensbench_formats::zmx::load_with(&root.join("tests/refs/A0/system.zmx"), &opt).unwrap();
+    let mut a = lensbench_analysis::Analyses::default();
+    lensbench_engine::defs::register(&mut a);
+    let d = a.iter().find(|d| d.meta().name == "glass-near").unwrap();
+    let run = |s: &lensbench_core::System, p: Value| d.run_json(&Cx::new(s), &p);
+    // ガラスだけの系で面を省けば誤り。面を書けば今のガラス自身が一番近い
+    let e = run(&glass, json!({})).unwrap_err().to_string();
+    assert!(e.contains("no model glass"), "{e}");
+    let v = run(&glass, json!({"surfaces": [1], "count": 1})).unwrap();
+    let own = v["surfaces"][0]["material"].as_str().unwrap().to_string();
+    assert_eq!(v["surfaces"][0]["glasses"][0]["glass"], own.as_str());
+    let (merit0, nd, vd) = (
+        v["merit0"].as_f64().unwrap(),
+        v["surfaces"][0]["nd"].as_f64().unwrap(),
+        v["surfaces"][0]["vd"].as_f64().unwrap(),
+    );
+    let mut s = glass.clone();
+    s.set_material(1, &format!("{},{}", nd + 1e-4, vd)).unwrap();
+    s.set_material(3, "1.6,38").unwrap();
+    let v = run(&s, json!({"count": 6})).unwrap();
+    assert_eq!(v["surfaces"].as_array().unwrap().len(), 2);
+    let g = v["surfaces"][0]["glasses"].as_array().unwrap();
+    assert_eq!((g.len(), g[0]["glass"].as_str()), (6, Some(own.as_str())));
+    let num = |x: &Value| x.as_f64().unwrap();
+    let (dnd, now) = (num(&g[0]["dnd"]), num(&v["surfaces"][0]["nd"]));
+    assert!((dnd - (num(&g[0]["nd"]) - now)).abs() < 1e-12);
+    // モデルガラスの分散の式は d 線でちょうど nd にならない（ここでは 2e-6）
+    assert!((dnd + 1e-4).abs() < 5e-6, "{dnd}");
+    let far = |x: &Value| x["distance"].as_f64().unwrap();
+    assert!(g.windows(2).all(|w| far(&w[0]) <= far(&w[1])));
+    assert!(g.iter().all(|x| x["merit"].is_number()), "{g:?}");
+    assert!(v["merit_all"].is_number());
+    // 面 3 の値だけを戻した系では、N-SK16 に替えた値は元のガラスの系の値
+    let mut one = glass.clone();
+    one.set_material(1, &format!("{},{}", nd + 1e-4, vd))
+        .unwrap();
+    let v = run(&one, json!({"surfaces": [1], "count": 1})).unwrap();
+    let m = v["surfaces"][0]["glasses"][0]["merit"].as_f64().unwrap();
+    assert!((m - merit0).abs() < 1e-12, "{m} {merit0}");
+    assert_ne!(v["merit0"].as_f64().unwrap(), merit0);
+    // カタログを限る・無いカタログ
+    let v = run(&one, json!({"catalogs": "OHARA", "count": 1})).unwrap();
+    let t = v["surfaces"][0]["glasses"][0]["glass"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert!(t.ends_with("@OHARA"), "{t}");
+    let e = run(&one, json!({"catalogs": "NOPE"}))
+        .unwrap_err()
+        .to_string();
+    assert!(e.contains("NOPE"), "{e}");
+    // 波長が範囲の外なら、並べて範囲の外と示し、値は出さない
+    let mut ir = one.clone();
+    ir.edit(|rx| {
+        rx.wavelengths.push(9.0);
+        rx.weights.push(1.0);
+        Ok(())
+    })
+    .unwrap();
+    let v = run(&ir, json!({"count": 3})).unwrap();
+    let of = |v: &Value| v["surfaces"][0]["glasses"].as_array().unwrap().clone();
+    for g in &of(&v) {
+        assert_eq!((&g["in_range"], &g["merit"]), (&json!(false), &Value::Null));
+    }
+    // 近い 3 つ（OHARA、2.4 µm まで）が全部範囲の外なら、範囲に入る一番近いガラスが後ろに付き、まとめて替えた値もそれで出る
+    ir.edit(|rx| {
+        *rx.wavelengths.last_mut().unwrap() = 2.45;
+        Ok(())
+    })
+    .unwrap();
+    ir.set_material(1, "1.8515,40.78").unwrap();
+    let g = of(&run(&ir, json!({"count": 3})).unwrap());
+    assert!(g[..3].iter().all(|x| x["in_range"] == false), "{g:?}");
+    assert_eq!((g.len(), &g[3]["in_range"]), (4, &json!(true)), "{g:?}");
+    assert!(g[3]["merit"].is_number() && far(&g[2]) <= far(&g[3]));
+    ir.set_material(3, "1.6,38").unwrap();
+    let v = run(&ir, json!({"count": 3})).unwrap();
+    assert!(v["merit_all"].is_number(), "{}", v["merit_all"]);
+
+    // 材料がピックアップの面は替えても元に戻るので、まとめて見る面に入らず、書けば断る
+    let mut p = one;
+    p.edit(|rx| {
+        rx.pickups.push(Pickup::new(5, 1, Kind::Dn, 1.0, 0.0));
+        Ok(())
+    })
+    .unwrap();
+    let v = run(&p, json!({"count": 2})).unwrap();
+    let on: Vec<_> = v["surfaces"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|x| &x["surface"])
+        .collect();
+    assert_eq!(on, [1]);
+    let e = run(&p, json!({"surfaces": [5]})).unwrap_err().to_string();
+    assert!(e.contains("picked up from surface 1"), "{e}");
 }

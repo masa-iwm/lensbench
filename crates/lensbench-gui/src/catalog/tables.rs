@@ -142,15 +142,26 @@ impl Browser {
 
     /// ガラスの一覧の表（idx は絞り込みの後の並び）。ダブルクリックした行を返す
     pub(super) fn glass_table(&mut self, ui: &mut Ui, idx: &[usize]) -> Option<usize> {
+        // 近い順の候補は列が違うので、列の幅を別に覚える
+        ui.push_id(self.list.near.is_some(), |ui| self.glass_rows(ui, idx))
+            .inner
+    }
+
+    fn glass_rows(&mut self, ui: &mut Ui, idx: &[usize]) -> Option<usize> {
         let sel = self.list.glass_sel;
         let nav = &mut self.glass_nav;
         if let Some(p) = nav.keys(ui, idx.len(), || idx.iter().position(|&i| Some(i) == sel)) {
             self.list.glass_sel = Some(idx[p]);
         }
         let (rows, sel) = (&self.list.glasses, self.list.glass_sel);
+        let near = self.list.near.as_ref();
         let (mut clicked, mut twice) = (None, None);
         // 細い所では波長の列を出さない（選んだガラスの行に出る。列がはみ出すとマップが隠れる）
-        let wide = ui.available_width() >= 370.0;
+        let room = ui.available_width();
+        let (wide, full) = (
+            room >= 370.0,
+            room >= if near.is_some() { 550.0 } else { 370.0 },
+        );
         ui.style_mut().interaction.selectable_labels = false;
         // 狭いパネルで残りの列（波長）が細くなっても折り返さない（折り返すと行が高くなり、表が間延びした）
         ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
@@ -168,20 +179,37 @@ impl Browser {
                     .column(Column::initial(if wide { 110.0 } else { 88.0 }))
                     .column(Column::initial(if wide { 80.0 } else { 72.0 }))
                     .column(Column::initial(if wide { 70.0 } else { 54.0 }));
-                let table = if wide {
-                    (table.column(Column::initial(60.0))).column(Column::remainder())
-                } else {
-                    table.column(Column::remainder())
+                let table = match (near, full) {
+                    // 差・評価関数の列と、広ければ nd・νd
+                    (Some(_), true) => table
+                        .columns(Column::initial(66.0), 3)
+                        .column(Column::remainder()),
+                    (Some(_), false) => {
+                        (table.column(Column::initial(54.0))).column(Column::remainder())
+                    }
+                    (None, true) => {
+                        (table.column(Column::initial(60.0))).column(Column::remainder())
+                    }
+                    (None, false) => table.column(Column::remainder()),
                 };
                 table
                     .header(22.0, |mut h| {
-                        let wl = wide.then(|| tr("Wavelengths [µm]"));
-                        for t in [tr("Glass"), tr("Catalog"), "nd", "νd"]
-                            .into_iter()
-                            .chain(wl)
-                        {
+                        let mut heads = vec![tr("Glass"), tr("Catalog")];
+                        if near.is_some() {
+                            heads.extend(near_heads());
+                        }
+                        if full || near.is_none() {
+                            heads.extend(["nd", "νd"]);
+                        }
+                        if full && near.is_none() {
+                            heads.push(tr("Wavelengths [µm]"));
+                        }
+                        for t in heads {
                             h.col(|ui| {
-                                ui.strong(t);
+                                let r = ui.strong(t);
+                                if t == near_heads()[2] {
+                                    r.on_hover_text(near_merit_hint());
+                                }
                             });
                         }
                     })
@@ -196,10 +224,15 @@ impl Browser {
                             row.col(|ui| {
                                 ui.label(&g.catalog);
                             });
+                            for t in near.into_iter().flat_map(|n| n.cells(g)) {
+                                row.col(|ui| right(ui, t.into()));
+                            }
                             let [nd, vd, range] = g.cells();
-                            row.col(|ui| right(ui, nd.into()));
-                            row.col(|ui| right(ui, vd.into()));
-                            if wide {
+                            if near.is_none() || full {
+                                row.col(|ui| right(ui, nd.into()));
+                                row.col(|ui| right(ui, vd.into()));
+                            }
+                            if full && near.is_none() {
                                 row.col(|ui| {
                                     if !range.is_empty() {
                                         ui.label(range);
@@ -207,6 +240,10 @@ impl Browser {
                                 });
                             }
                             let resp = row.response();
+                            let resp = match near {
+                                Some(n) => resp.on_hover_text(n.detail(g)),
+                                None => resp,
+                            };
                             // 読み上げ・試験で行を探せるように（品の一覧と同じ）
                             let on = sel == Some(i);
                             let name = format!("{} {}", g.catalog, g.name);

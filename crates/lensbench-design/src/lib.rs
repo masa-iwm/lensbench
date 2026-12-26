@@ -11,6 +11,7 @@
 pub mod coat_design;
 pub mod coat_fit;
 pub mod dls_spec;
+pub mod glass_near;
 pub mod glass_sub;
 pub mod merit;
 pub mod merit_term;

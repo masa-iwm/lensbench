@@ -195,6 +195,7 @@ Rust は `optim::best_asphere`）は、すべての最適化（大域の探索�
 
 `--glass-surfaces 1,3,6`（`L2:0` のような名前でも。serve・Python は `glass: {"surfaces": [1, 3, 6], ...}`、Rust は `lensbench_design::glass_sub`）は、
 最適化（大域の探索・Hammer）の後に、並べた面のガラスをカタログの実在のガラスから選ぶ（OpticStudio のガラス置換、Hammer のガラスの入れ替えに当たる）。
+最適化せずに近いガラスを並べて見るだけなら、解析 `glass-near`（同じ近さ。GUI では[近いガラスの候補](gui.md#近いガラスの候補)）を使う。
 
 - 面ごとに、今の媒質の実効の nd・vd（d・F・C 線、システムの温度・気圧で）に近いガラスを `--glass-candidates`（デフォルト 8）個選び、
   それぞれに入れ替えたシステムで残りの変数を最適化し直して、メリットファンクションの最も良いガラスを残す。近さは (Δnd / `--glass-nd-step`)² +

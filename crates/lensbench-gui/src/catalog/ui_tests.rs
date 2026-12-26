@@ -100,7 +100,7 @@ fn glass_harness(b: Browser, size: egui::Vec2) -> Harness<'static, (Browser, Vec
         .with_size(size)
         .build_ui_state(
             |ui, (b, acts): &mut (Browser, Vec<GlassAct>)| {
-                acts.extend(b.glasses_ui(ui, 1, Some(("Use for L1", "N-BK7@SCHOTT"))));
+                acts.extend(b.glasses_ui(ui, (1, 0), Some(("Use for L1", "N-BK7@SCHOTT"))));
             },
             (b, Vec::new()),
         );

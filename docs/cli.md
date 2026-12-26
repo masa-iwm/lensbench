@@ -64,6 +64,8 @@ lensbench cad-step --catalog thorlabs.json --item CP02F       # 品の公式の 
 lensbench layout project.json --mech-detail --out tubes.glb --out tubes.step   # 機構部品を取った STEP の詳しい形で
 lensbench mech-check project.json --rays 4000                  # 機構部品（チューブ・ケージ板）で切れる光線の割合
 lensbench range-check project.json                            # 状態・光束ごとに、動かす量の範囲の外・機構の当たり・ケラレ
+lensbench glass-near system.zmx                                # モデルガラスの面ごとに、近い実在のガラスと、替えただけのときのメリットファンクション（最適化しない）
+lensbench glass-near system.zmx --surfaces 3 --catalogs SCHOTT,OHARA --count 5
 lensbench coat-kinks scan.ctab
 lensbench coat-model measured.ctab --out coat_models.lbcm --kinks 0.45,0.5
 lensbench layout   system.zmx --out layout.svg --out layout.png --out lens.glb --out lens.step

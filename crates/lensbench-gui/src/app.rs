@@ -87,6 +87,7 @@ mod doc_reads_tests;
 mod finish_ui;
 mod follow;
 mod glass_ask;
+mod glasses_ui;
 mod lens_data_ui;
 mod notices_ui;
 mod perf_probe;
@@ -369,6 +370,8 @@ struct Core {
     ld_glasses: std::sync::Arc<Vec<lens_data::GlassChoice>>,
     /// 今の文書の欄に入れる名前のガラスの候補（[`Self::doc_glasses`]）と、元の候補・文書のガラスカタログ
     doc_glasses: lens_data_ui::DocGlasses,
+    /// モデルガラスをまとめて替える窓
+    glass_swaps: Option<glasses_ui::SwapWin>,
     /// 図を画像にする（パネル、写すか、解析の名前）。画面の写しが届いたら切り出す
     shot: Option<(u64, bool, String)>,
     /// 印刷する図（パネル、解析の名前、見出し）。画面の写しが届いたら切り出して印刷のページを開く
@@ -1107,47 +1110,6 @@ impl Core {
         self.apply_catalog_edits();
     }
 
-    /// ガラスの一覧とマップ。選んだガラスは、右の設定で選んでいる物のガラスの欄へ返す
-    fn glasses_ui(&mut self, ui: &mut Ui) {
-        if !self.browser.loaded {
-            self.refresh_catalog();
-        }
-        let now = self.d.p.sel.pick();
-        // 面の詳細などに替えた後も、設定の区画を描くまでは前の欄が残っている（1 区画ずつの画面・たたんだとき）
-        let shown = self.settings_shown();
-        let to = (self.d.p.glass_to.clone()).filter(|f| {
-            f.owner == *now
-                && match shown {
-                    settings_ui::Shown::Element => f.face.is_none(),
-                    settings_ui::Shown::Surface(j) => f.face == Some(j),
-                    _ => false,
-                }
-        });
-        let name = match now {
-            _ if to.as_ref().is_some_and(|f| f.face.is_some()) => {
-                let j = to.as_ref().and_then(|f| f.face).unwrap_or_default();
-                trf("Surface {}", &[&j])
-            }
-            lensbench_docedit::selection::Pick::Element(id) => id.clone(),
-            _ => self.picked_name(),
-        };
-        let text = to.as_ref().map(|f| f.use_text(&name));
-        let glasses = self.doc_glasses();
-        let cur = (to.as_ref()).map(|f| lens_data::full_name(&f.text, &glasses));
-        let target = text.as_deref().zip(cur.as_deref());
-        let act = (self.browser).glasses_ui(ui, self.s.glass_dirs.len(), target);
-        match (act, to) {
-            (Some(catalog::GlassAct::Use(g)), Some(f)) => {
-                let g = lens_data::glass_name(&g, &glasses, &[]).unwrap_or(g);
-                self.msgs.push(Msg::UseGlass(Box::new(f), g));
-            }
-            (Some(catalog::GlassAct::Folders), _) => {
-                self.msgs.push(Msg::Catalog(catalog::Action::Settings))
-            }
-            _ => {}
-        }
-    }
-
     /// カタログで選んだ玉の断面を下書きで作る（選び直したら作り直す）
     fn lens_preview(&mut self) {
         let b = &self.browser;
@@ -1872,6 +1834,7 @@ impl Core {
             p: Panels::default(),
             ld_glasses: Default::default(),
             doc_glasses: Default::default(),
+            glass_swaps: None,
             status_log: Vec::new(),
             shot: None,
             print_shot: None,

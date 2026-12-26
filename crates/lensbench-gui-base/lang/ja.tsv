@@ -3566,3 +3566,21 @@ The glass catalogs are not loaded yet. Try again in a moment	ガラスカタロ�
 To enter the index directly, type nd,νd such as 1.5,60	屈折率を直接指定するには、1.5,60 のように nd,νd を打ちます
 {} type	{}の種類
 Material type	材料の種類
+Closest to {}	{} に近い順
+Closest glasses	近いガラス
+Show candidates…	候補を表示…
+Lists the catalog glasses closest to this nd and νd in the glass list, with the merit function when only the glass is changed	この nd・νd に近いカタログのガラスを、ガラスだけを替えたときのメリットファンクションと並べて、ガラスの一覧に出します
+Show all the glasses	ガラスを全部表示
+Merit now {}	今のメリットファンクション {}
+Merit function (the optimization settings; RMS spot radius [mm] by default) with only this glass changed. Nothing is optimized	ガラスだけをこれに替えたときのメリットファンクション（最適化の設定のもの。デフォルトは RMS スポット半径 [mm]）。最適化はしません
+Relative cost {}	相対価格 {}
+The system's wavelengths are outside the range of the dispersion formula	システムの波長が分散式の範囲の外にあります
+Replace all model glasses…	モデルガラスをすべて置き換え…
+Replace all model glasses	モデルガラスをすべて置き換え
+Lists the closest catalog glass for every model glass (nd, νd) before replacing them together	モデルガラス（nd・νd）ごとに一番近いカタログのガラスを一覧にし、確かめてからまとめて置き換えます
+Each model glass becomes the closest catalog glass. Nothing is optimized (to choose glasses while optimizing, use Glass substitution in the Optimize settings)	モデルガラスをそれぞれ一番近いカタログのガラスに置き換えます。最適化はしません（最適化しながらガラスを選ぶには、最適化の設定の「ガラスの置き換え」を使います）
+Surface {}: no glass covers the system's wavelengths	面 {}: システムの波長に使えるガラスがありません
+Merit function: {} now, {} after	メリットファンクション: 今 {}、置き換え後 {}
+Status: {}	状態: {}
+Now	今
+Replace	置き換える

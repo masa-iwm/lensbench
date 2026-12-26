@@ -58,6 +58,8 @@ fn every_tag_method_is_answered() {
         Tag::PopupDoc,
         Tag::Coatings,
         Tag::MechCheck,
+        Tag::GlassNear,
+        Tag::GlassSwaps,
         Tag::Undo,
         Tag::SourceWaves,
         Tag::SourceAperture,

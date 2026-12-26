@@ -128,6 +128,9 @@ impl lensbench_analysis::Source for FileSource<'_> {
     fn path(&self) -> Option<String> {
         self.c.path.clone()
     }
+    fn glass_dirs(&self) -> &[std::path::PathBuf] {
+        &self.c.glass_dir
+    }
     fn load(&self, v: &lensbench_analysis::Variant, notes: &mut Vec<String>) -> Result<System> {
         let project = self.is_project();
         let (cfg, state) = match (&v.beam, project) {

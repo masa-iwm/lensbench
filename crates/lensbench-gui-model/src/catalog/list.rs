@@ -9,6 +9,7 @@ use super::devices::Devices;
 use super::edit::Target;
 use super::filter::{filter_glasses, filter_lenses, GlassFilter, KindChoices};
 use super::held::element_diameter;
+use super::near::Near;
 use super::rows::{fits_hold, hold_diameter, hold_max, GlassRow, LensRow, RowKind};
 
 /// 一覧の版（入れ替えた回数、件数）
@@ -16,6 +17,9 @@ type ListKey = (u64, usize);
 
 /// 条件・並べ方と、その結果の行の番号
 type LensIdx = (ListKey, LensFilter, LensSort, bool, Arc<[usize]>);
+
+/// ガラスの条件・近い順にする的（[`Near::nums`]）と、その結果の行の番号
+type GlassIdx = (ListKey, GlassFilter, Option<[f64; 3]>, Arc<[usize]>);
 
 /// [`List`] の一覧から作るもの。`gen` は一覧を入れ替えた回数（[`List::set_lenses`]）。
 /// 毎フレーム渡すので中身は Arc（複製しない）
@@ -31,7 +35,7 @@ struct ListCache {
     /// 選んだ要素のカタログの品（メーカー、型番）の径（毎フレーム一覧を探さない）
     part_d: Option<(ListKey, String, String, Option<f64>)>,
     glass_meta: Option<(ListKey, Arc<[String]>)>,
-    glass_idx: Option<(ListKey, GlassFilter, Arc<[usize]>)>,
+    glass_idx: Option<GlassIdx>,
     /// 選んだ行の写し（毎フレーム LensRow を複製しない）
     lens_picked: Option<(ListKey, usize, Arc<LensRow>)>,
 }
@@ -45,8 +49,10 @@ pub struct List {
     /// 部品の絞り込み・並べ方・選んだ品・好み
     pub parts: Parts,
     pub glass_sel: Option<usize>,
-    /// 一覧で選んで見せるガラスの名前（欄から開いたとき。[`List::show_wanted`] が選ぶ）
+    /// 一覧で選んで見せるガラスの名前か、直接指定した材料の字（欄から開いたとき。[`List::show_wanted`] が見せる）
     pub glass_want: Option<String>,
+    /// 直接指定した材料に近い順に見せる（None はいつもの一覧）
+    pub near: Option<Near>,
     /// 一覧のカメラ・光源の品（検出器のセンサ・光源の欄が選ぶ）
     pub devices: Arc<Devices>,
     cache: ListCache,
@@ -54,9 +60,14 @@ pub struct List {
 
 impl List {
     /// 頼まれたガラス（[`List::glass_want`]）を選び、絞り込んだ並びの何行目かを返す（絞り込みで隠れていれば外す）。
-    /// 一覧に無い名前なら何もしない
+    /// 直接指定の材料なら近い順の候補にし（[`List::near`]）、一覧に無い名前なら何もしない
     pub fn show_wanted(&mut self) -> Option<usize> {
         let name = self.glass_want.take()?;
+        self.near = Near::of(&name);
+        if self.near.is_some() {
+            (self.glass_q, self.glass_sel) = (GlassFilter::default(), None);
+            return None;
+        }
         let find = |f: &dyn Fn(&GlassRow) -> bool| self.glasses.iter().position(f);
         let i = find(&|g| g.full().eq_ignore_ascii_case(&name))
             .or_else(|| find(&|g| g.name.eq_ignore_ascii_case(&name)))?;
@@ -227,16 +238,21 @@ impl List {
         cats
     }
 
-    /// 絞り込んだガラスの行の番号
+    /// 絞り込んだガラスの行の番号（[`List::near`] があれば近い順の候補）
     pub fn glass_idx(&mut self) -> Arc<[usize]> {
         let key = self.glass_key();
-        if let Some(c) =
-            (self.cache.glass_idx.as_ref()).filter(|c| c.0 == key && c.1 == self.glass_q)
+        let near = self.near.as_ref().map(Near::nums);
+        if let Some(c) = (self.cache.glass_idx.as_ref())
+            .filter(|c| c.0 == key && c.1 == self.glass_q && c.2 == near)
         {
-            return c.2.clone();
+            return c.3.clone();
         }
-        let idx: Arc<[usize]> = filter_glasses(&self.glasses, &self.glass_q).into();
-        self.cache.glass_idx = Some((key, self.glass_q.clone(), idx.clone()));
+        let mut v = filter_glasses(&self.glasses, &self.glass_q);
+        if let Some(n) = &self.near {
+            v = n.sort(&self.glasses, v);
+        }
+        let idx: Arc<[usize]> = v.into();
+        self.cache.glass_idx = Some((key, self.glass_q.clone(), near, idx.clone()));
         idx
     }
 }

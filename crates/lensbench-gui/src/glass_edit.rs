@@ -132,8 +132,13 @@ pub(crate) fn fields_of(
     }
 }
 
-/// 欄 s の番号を数え、入れる名前があれば入れ（true）、「カタログで探す…」を出す。右の設定の外の欄では何もしない
-fn desk_ui(ui: &mut Ui, s: &mut String, medium: bool) -> bool {
+/// 欄 s の番号を数え、入れる名前があれば入れ（true）、ボタン button（「カタログで探す…」）を出す。右の設定の外の欄では何もしない
+fn desk_ui(
+    ui: &mut Ui,
+    s: &mut String,
+    medium: bool,
+    button: impl FnOnce(&mut Ui) -> bool,
+) -> bool {
     let Some(mut desk) = ui.data(|d| d.get_temp::<Desk>(desk_id())) else {
         return false;
     };
@@ -148,13 +153,7 @@ fn desk_ui(ui: &mut Ui, s: &mut String, medium: bool) -> bool {
         text: s.clone(),
     };
     let put = desk.put.take_if(|(f, _)| f.same(&at));
-    let hit = (ui.small_button("🔍"))
-        .on_hover_text(tr(
-            "Search the glass catalog… (opens the glass list and map)",
-        ))
-        .accessible_name(tr("Search the glass catalog…"))
-        .clicked();
-    if hit {
+    if button(ui) {
         desk.ask = Some(at.clone());
     }
     desk.fields.push(at);
@@ -162,6 +161,25 @@ fn desk_ui(ui: &mut Ui, s: &mut String, medium: bool) -> bool {
     let Some((_, name)) = put else { return false };
     *s = name;
     true
+}
+
+/// 名前の欄の横の「カタログで探す…」
+fn search(ui: &mut Ui) -> bool {
+    (ui.small_button("🔍"))
+        .on_hover_text(tr(
+            "Search the glass catalog… (opens the glass list and map)",
+        ))
+        .accessible_name(tr("Search the glass catalog…"))
+        .clicked()
+}
+
+/// 直接指定の数の下の「近いガラス」
+fn closest(ui: &mut Ui) -> bool {
+    (ui.button(tr("Show candidates…")))
+        .on_hover_text(tr(
+            "Lists the catalog glasses closest to this nd and νd in the glass list, with the merit function when only the glass is changed",
+        ))
+        .clicked()
 }
 
 /// 今の画面のガラスの候補
@@ -188,7 +206,7 @@ fn glass_edit(ui: &mut Ui, s: &mut String, width: f32, hint: &str, medium: bool)
     if t != *s {
         *s = glass_name(&t, &glasses, &[]).unwrap_or(t);
     }
-    if desk_ui(ui, s, medium) {
+    if desk_ui(ui, s, medium, search) {
         r.mark_changed();
     }
     // 候補が無ければ、欄に入ったときに頼む（欄を出しただけではカタログを読まない。表のガラスの欄と同じ）
@@ -246,9 +264,6 @@ pub(crate) fn material(
                 Err(e) => lensbench_gui_kit::widgets::refuse(ui.ctx(), e),
             }
         }
-        if !was.named() {
-            desk_ui(ui, s, look.place == MatPlace::Medium);
-        }
     });
     // 種類を替えたフレームは前の種類の行のまま（ガラスの欄の番号がずれない）
     if was.named() {
@@ -286,6 +301,11 @@ pub(crate) fn material(
             *s = with_mat_num(s, n.i, x);
             hit = Some(n.i);
         }
+    }
+    if !was.nums().is_empty() {
+        fields::row(ui, tr("Closest glasses"), |ui, _| {
+            desk_ui(ui, s, look.place == MatPlace::Medium, closest);
+        });
     }
     hit
 }

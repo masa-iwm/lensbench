@@ -534,3 +534,21 @@ fn catalog_detail_omits_a_missing_focal_length() {
     assert!(!t.contains("NaN") && !t.contains("f ="), "{t}");
     assert!(t.contains("25.4") && t.contains("N-BK7"), "{t}");
 }
+
+/// 近いガラスの値は、面・カタログ・系の版・評価関数の設定のどれかが変わったときだけ頼み直す
+#[test]
+fn near_glasses_are_asked_again_when_the_merit_function_changes() {
+    let mut n = Near::of("1.6,40").unwrap();
+    let (spot, wave) = (json!({"merit": "spot"}), json!({"merit": "wavefront"}));
+    let mut ask = |j, at, m| {
+        n.ask("1.6,40", Some(j), at, Some(m))
+            .map(|p| p["merit"].clone())
+    };
+    assert_eq!(ask(1, ("", 1), &spot), Some(spot.clone()));
+    assert_eq!(ask(1, ("", 1), &spot), None);
+    assert_eq!(ask(1, ("", 1), &wave), Some(wave.clone()));
+    assert!(ask(1, ("OHARA", 1), &wave).is_some());
+    assert!(ask(1, ("OHARA", 2), &wave).is_some());
+    assert!(ask(3, ("OHARA", 2), &wave).is_some());
+    assert_eq!(ask(3, ("OHARA", 2), &wave), None);
+}

@@ -118,6 +118,7 @@ impl Core {
             Tag::FitCamera => self.d.p.sys_tables.waves.cam.done(Err(e.to_string())),
             Tag::FitCheck => self.d.p.sys_tables.waves.checked(None),
             Tag::Notices => self.d.sys.notices.took(None),
+            Tag::GlassNear | Tag::GlassSwaps => self.took_near(&d.tag, Err(&e.to_string())),
             Tag::MechCheck => self
                 .d
                 .sys
@@ -240,6 +241,10 @@ impl Core {
                 if v.get("tables").is_some() {
                     self.d.p.sys_tables.took(&v["tables"]);
                 }
+                return None;
+            }
+            Tag::GlassNear | Tag::GlassSwaps => {
+                self.took_near(&d.tag, Ok(&v));
                 return None;
             }
             Tag::MechCheck => {

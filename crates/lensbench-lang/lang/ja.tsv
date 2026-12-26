@@ -4499,6 +4499,19 @@ the system is afocal, so the targets were left empty	システムがアフォー
 the system has no states	システムに状態がありません
 gradient index profile file	屈折率分布のファイル
 the automatic semi-diameter of the stop was written as a fixed value (it sets the aperture of a state)	絞りの自動のクリア半径を固定の値にして書きました（状態の開口を決めるため）
+Real glasses close to the model glass of a surface, with the merit function after only changing the glass	面のモデルガラスに近い実在のガラスと、ガラスだけを替えたときのメリットファンクション
+Real glasses close to the index and dispersion of surfaces (model glasses, media given only by an index, or catalog glasses), closest first by sqrt((Δnd / nd_step)² + (Δvd / vd_step)²), the same closeness as the glass substitution of optimize. Each glass comes with nd, vd and ΔPgF at the system's temperature and pressure and their differences, whether the system's wavelengths are inside the range of its dispersion formula, the relative cost and status of the catalog, and the merit function when only the glass is changed (nothing is optimized; merit0 is the current value, merit_all the value with every surface on its closest glass). The system is not changed. glass is the name to write as the material: name@catalog when the catalog is not one of the system's	面の屈折率と分散（モデルガラス・屈折率だけの媒質・カタログのガラス）に近い実在のガラスを、sqrt((Δnd / nd_step)² + (Δvd / vd_step)²) の小さい順に並べます（optimize のガラスの置き換えと同じ近さ）。ガラスごとに、システムの温度・気圧での nd・vd・ΔPgF とその差、システムの波長が分散式の範囲に入るか、カタログの相対価格と状態、ガラスだけを替えたときのメリットファンクション（最適化はしない。merit0 が今の値、merit_all がどの面も一番近いガラスにしたときの値）を出します。システムは変えません。glass は材料に書く名前で、カタログがシステムのものでなければ 名前@カタログ です
+Surfaces whose glass to look for (all the surfaces with a model glass if omitted)	近いガラスを探す面（省くと、モデルガラスの面すべて）
+Glass catalogs to choose from, separated by commas (SCHOTT,OHARA). All the catalogs in the glass folders and the built-in ones if omitted	候補のガラスカタログ（カンマ区切り、SCHOTT,OHARA）。省くと、ガラスフォルダと同梱のカタログすべて
+Number of glasses for each surface, closest first. If none of them covers the system's wavelengths, the closest one that does is added	面ごとに出すガラスの数（近い順）。どれもシステムの波長に使えなければ、使えるもののうち一番近いものを 1 つ足します
+Step of nd in the closeness (Δnd / nd_step)² + (Δvd / vd_step)²	近さ (Δnd / nd_step)² + (Δvd / vd_step)² の nd の刻み
+Step of vd in the closeness	近さの vd の刻み
+Adds (ΔPgF / dpgf_step)² to the closeness (ΔPgF is not compared if omitted)	近さに (ΔPgF / dpgf_step)² を足します（省くと ΔPgF は比べません）
+Merit function to compare the glasses with: settings of optimize (merit, reference, rings, terms and so on; variables and searches are not used). RMS spot radius if omitted	ガラスを比べるメリットファンクション。optimize の設定（merit・reference・rings・terms など。変数と探索は使いません）。省くと RMS スポット半径
+glass catalogs not found: {list}	ガラスカタログが見つかりません: {list}
+the system has no model glass (give surfaces to look for glasses close to a catalog glass)	システムにモデルガラスがありません（カタログのガラスに近いガラスを探すときは surfaces を書いてください）
+{left} of the {n} merit function terms have no value in this system (such as fields with no rays) and are left out	メリットファンクションの項 {n} 個のうち {left} 個は、このシステムでは値が無い（光線の届かない視野など）ので外しています
+the merit function has no value: {e}	メリットファンクションの値がありません: {e}
 {} · RMS radius	{} · RMS 半径
 Full well	飽和電子数
 ⚠ Saturated: the brightest pixel would collect {} e⁻, {} % of its full well, in {} s (red in the electron map: pixels over the full well)	⚠ 飽和: 最も明るい画素の電子数は {} e⁻（飽和電子数の {} %、露光時間 {} s）。電子数の図の赤は、飽和電子数を超えた画素です
@@ -4506,3 +4519,4 @@ Brightest pixel: {} e⁻, {} % of its full well, in {} s	最も明るい画素: 
 no standard output	標準出力がありません
 {}: the states started from different values and all ended at the same value, because nothing in the merit function keeps them apart (add a term per state, such as a focal length target, or solve the zoom curves)	{}: 状態ごとに違う値から始めて、どの状態も同じ値に着きました。メリットファンクションに状態を分ける項がないためです（焦点距離の目標など、状態ごとの項を足すか、ズームカーブで解いてください）
 a radius variable is flat in one configuration and curved in another (vary the curvature, c)	半径の変数の面が、平面の状態と曲面の状態の両方にあります（曲率 c を変数にしてください）
+surface {j}: the material is picked up from surface {k} (look for glasses for that surface)	面 {j}: 材料は面 {k} のピックアップです（近いガラスはその面で探してください）

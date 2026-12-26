@@ -190,7 +190,7 @@ impl Default for Closeness {
 }
 
 impl Closeness {
-    fn check(&self) -> Result<()> {
+    pub(crate) fn check(&self) -> Result<()> {
         let ok = |x: f64| x.is_finite() && x > 0.0;
         if !ok(self.nd_step) || !ok(self.vd_step) || self.dpgf_step.is_some_and(|x| !ok(x)) {
             invalid!("the closeness steps (nd_step, vd_step, dpgf_step) must be positive");
@@ -198,9 +198,13 @@ impl Closeness {
         Ok(())
     }
 
-    /// nd・vd・ΔPgF の a と b の離れ（小さいほど近い）
+    /// nd・vd・ΔPgF の a と b の離れ（小さいほど近い）。分散の無い媒質（屈折率だけ。vd は無限大）とは nd だけで比べる
     pub fn distance2(&self, a: Nv, b: Nv) -> f64 {
-        let mut d = ((a.0 - b.0) / self.nd_step).powi(2) + ((a.1 - b.1) / self.vd_step).powi(2);
+        let mut d = ((a.0 - b.0) / self.nd_step).powi(2);
+        if a.1.is_infinite() || b.1.is_infinite() {
+            return d;
+        }
+        d += ((a.1 - b.1) / self.vd_step).powi(2);
         if let Some(s) = self.dpgf_step {
             d += ((a.2 - b.2) / s).powi(2);
         }
@@ -271,7 +275,7 @@ pub fn effective_nd_vd(s: &System, j: usize) -> Result<(f64, f64)> {
 }
 
 /// 面 j の今の媒質の ΔPgF（モデルガラスはその値、ガラスはカタログの値。無ければ 0）
-fn effective_dpgf(s: &System, j: usize) -> f64 {
+pub(crate) fn effective_dpgf(s: &System, j: usize) -> f64 {
     match &s.surfaces[j].mat {
         Material::Model { dpgf, .. } => *dpgf,
         Material::Glass(m) => s
@@ -283,19 +287,26 @@ fn effective_dpgf(s: &System, j: usize) -> f64 {
     }
 }
 
-/// ガラス g の系 s の温度・気圧での nd・vd（系の波長の範囲の外のガラス・求められないガラスは None）
-fn glass_nd_vd(s: &System, g: &Glass) -> Option<(f64, f64)> {
+/// ガラスの、系の温度・気圧での値
+pub(crate) struct GlassValues {
+    pub nv: Nv,
+    /// 系の波長がすべて分散式の範囲に入るか
+    pub in_range: bool,
+}
+
+/// ガラス g の系 s の温度・気圧での nd・vd と ΔPgF（求められないガラスは None）
+pub(crate) fn glass_values(s: &System, g: &Glass) -> Option<GlassValues> {
     if lensbench_core::usermaterial::missing(g).is_some() {
         return None;
     }
-    if let Some([lo, hi]) = g.ld {
-        if s.wavelengths.iter().any(|&w| w < lo || w > hi) {
-            return None;
-        }
-    }
     let (t, p, a) = (s.temperature, s.pressure, s.adjust_index);
     let (nd, vd) = nd_vd(|l| g.index(l, t, p, a));
-    (nd.is_finite() && vd.is_finite() && nd > 1.0 && vd > 0.0).then_some((nd, vd))
+    let dpgf = g.props.map_or(0.0, |p| p.dpgf);
+    let out = |[lo, hi]: [f64; 2]| s.wavelengths.iter().any(|&w| w < lo || w > hi);
+    (nd.is_finite() && vd.is_finite() && nd > 1.0 && vd > 0.0).then(|| GlassValues {
+        nv: (nd, vd, dpgf),
+        in_range: !g.ld.is_some_and(out),
+    })
 }
 
 /// 目標の nd・vd・ΔPgF に近い候補 n 個（名前の順で同じ近さを分ける）。絞り込みに合わないガラスと exclude の名前は除く
@@ -311,13 +322,9 @@ fn nearest(
         .iter()
         .filter(|(k, g)| Some(k.as_str()) != exclude && o.filter.allows(k, g))
         .filter_map(|(k, g)| {
-            let (nd, vd) = glass_nd_vd(s, g)?;
-            let dp = g.props.map_or(0.0, |p| p.dpgf);
-            Some((
-                o.closeness.distance2((nd, vd, dp), target),
-                k.clone(),
-                (nd, vd),
-            ))
+            let v = glass_values(s, g).filter(|v| v.in_range)?;
+            let near = o.closeness.distance2(v.nv, target);
+            Some((near, k.clone(), (v.nv.0, v.nv.1)))
         })
         .collect();
     v.sort_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
@@ -326,7 +333,7 @@ fn nearest(
 
 /// 面 j の材料をガラス name（表 pool のガラス g）にし、dn・disp を 0 にした系と、材料に書いた名前。系に同じ名前で値の違う
 /// ガラスがあれば（別のカタログの同じ名前など）、`名前@カタログ` の名前で足す
-fn with_glass(s: &System, j: usize, name: &str, g: &Glass) -> Result<(System, String)> {
+pub(crate) fn with_glass(s: &System, j: usize, name: &str, g: &Glass) -> Result<(System, String)> {
     let mut t = s.clone();
     let used = match t.glasses.get(name) {
         Some(h) if h == g => name.to_string(),

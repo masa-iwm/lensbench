@@ -147,6 +147,10 @@ pub trait Source {
     fn project_devices(&self, _notes: &mut Vec<String>) -> Result<Option<String>> {
         self.project_text()
     }
+    /// 系を読むときに与えたガラスのカタログのフォルダ（既定のフォルダは含まない）
+    fn glass_dirs(&self) -> &[std::path::PathBuf] {
+        &[]
+    }
     /// 系の hash（系ファイルの形の。結果・書き出しの provenance に刻む）
     fn system_hash(&self, s: &System) -> Result<String>;
 }

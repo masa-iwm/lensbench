@@ -135,6 +135,13 @@ impl MapView {
         out
     }
 
+    /// 探している値の印（十字）
+    pub fn target(&self, rect: Rect2, (vd, nd): (f64, f64), style: Style) -> Vec<Prim<'static>> {
+        let c = self.to(rect, vd, nd);
+        let arm = |d: V2| Prim::Line(vec![c - d, c + d], style.highlight, 2.0);
+        vec![arm(v2(7.0, 0.0)), arm(v2(0.0, 7.0))]
+    }
+
     /// 画面の点 p にいちばん近いガラス（pts の何番目か。点を描く所の外や、近くに無ければ None）
     pub fn near(&self, rect: Rect2, pts: impl Iterator<Item = (f64, f64)>, p: V2) -> Option<usize> {
         if !rect.expand(3.0).contains(p) {
@@ -172,6 +179,21 @@ impl MapView {
 
     pub fn is_full(&self) -> bool {
         *self == Self::FULL
+    }
+
+    /// 点 pts (νd, nd) が全部入る範囲（まわりに 1 割ずつあける。点が無ければ全体）
+    pub fn around(pts: impl Iterator<Item = (f64, f64)>) -> MapView {
+        let mut v: Option<[f64; 4]> = None;
+        for (x, y) in pts.filter(|p| p.0.is_finite() && p.1.is_finite()) {
+            let [a, b, c, d] = v.unwrap_or([x, x, y, y]);
+            v = Some([a.max(x), b.min(x), c.min(y), d.max(y)]);
+        }
+        let mut out = Self::FULL;
+        if let Some([a, b, c, d]) = v {
+            let (w, h) = (0.1 * (a - b), 0.1 * (d - c));
+            out.set_range(a + w, b - w, c - h, d + h);
+        }
+        out
     }
 
     /// (vd, nd) を中心に factor 倍に拡大する（1 より小さければ縮小）。全体より広くはしない
@@ -318,6 +340,24 @@ mod tests {
         assert_eq!(d, 3);
         assert!(t.iter().all(|&x| (1.512..=1.53).contains(&x)));
         assert_eq!(ticks(1.0, 1.0, 5), (vec![], 0));
+    }
+
+    /// 点のまわりに合わせた範囲は、全体の内側で全部の点を含む。1 点だけなら拡大の限りまで、点が無ければ全体
+    #[test]
+    fn map_view_around_points() {
+        let pts = [(40.0, 1.85), (37.0, 1.80), (f64::NAN, 1.0)];
+        let v = MapView::around(pts.into_iter());
+        assert!(
+            (v.vd0 - 40.3).abs() < 1e-9 && (v.vd1 - 36.7).abs() < 1e-9,
+            "{v:?}"
+        );
+        assert!(
+            (v.nd0 - 1.795).abs() < 1e-9 && (v.nd1 - 1.855).abs() < 1e-9,
+            "{v:?}"
+        );
+        let one = MapView::around([(40.0, 1.85)].into_iter());
+        assert!((one.vd0 - one.vd1 - MapView::MIN_VD).abs() < 1e-9);
+        assert!(MapView::around([].into_iter()).is_full());
     }
 
     /// 点は見える範囲の写しで置き、指した点はいちばん近いもの（遠い・外は無し）。全体表示では案内を出さない

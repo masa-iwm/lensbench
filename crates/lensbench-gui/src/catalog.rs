@@ -67,6 +67,8 @@ pub(crate) struct Browser {
 
     /// ガラスマップの見えている範囲
     pub glass_view: MapView,
+    /// ガラスマップの範囲を合わせてある近い順の的（変わったら、その候補が入る範囲にする）
+    glass_near: Option<[f64; 3]>,
     /// 一覧を一度でも読んだか
     pub loaded: bool,
     /// 読み込み中の一覧（頼んで返事を待っている。0 件と見分ける）

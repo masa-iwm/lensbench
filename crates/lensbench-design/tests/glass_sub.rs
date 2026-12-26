@@ -479,3 +479,13 @@ fn configs_with_different_materials_are_substituted_separately() {
         None => assert_eq!(m1, "F2"),
     }
 }
+
+/// 屈折率だけの媒質（分散が無く vd は無限大）は、nd の近い順に並ぶ（前は離れがどれも無限大で、名前の順だった）
+#[test]
+fn index_only_medium_is_compared_by_nd() {
+    let c = Closeness::default();
+    let at = (1.52, f64::INFINITY, 0.0);
+    let (near, far) = ((1.5168, 64.17, 0.0), (1.8, 25.0, 0.0));
+    assert!(c.distance2(near, at) < c.distance2(far, at));
+    assert!(c.distance2(far, at).is_finite());
+}

@@ -790,6 +790,24 @@ class System:
     def ghost_pairs(self, first: _Surf = ..., last: _Surf | None = None) -> list[tuple[int, int]]:
         """Pairs of double reflections [(a, b), ...] (a > b, a reflects first). Surfaces first..=last (numbers or names; 1 to the image surface if omitted; the image surface only with a coating)"""
 
+    def glass_near(self, surfaces: Any = ..., catalogs: str = "", count: int = 8, nd_step: float = 0.01, vd_step: float = 1.0, dpgf_step: float | None = None, merit: Any | None = None, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+        """Real glasses close to the model glass of a surface, with the merit function after only changing the glass
+
+        Real glasses close to the index and dispersion of surfaces (model glasses, media given only by an index, or catalog glasses), closest first by sqrt((Δnd / nd_step)² + (Δvd / vd_step)²), the same closeness as the glass substitution of optimize. Each glass comes with nd, vd and ΔPgF at the system's temperature and pressure and their differences, whether the system's wavelengths are inside the range of its dispersion formula, the relative cost and status of the catalog, and the merit function when only the glass is changed (nothing is optimized; merit0 is the current value, merit_all the value with every surface on its closest glass). The system is not changed. glass is the name to write as the material: name@catalog when the catalog is not one of the system's
+
+        Settings (only the ones given are passed; the others take the defaults of the definition):
+            surfaces: Surfaces whose glass to look for (all the surfaces with a model glass if omitted)
+            catalogs: Glass catalogs to choose from, separated by commas (SCHOTT,OHARA). All the catalogs in the glass folders and the built-in ones if omitted
+            count: Number of glasses for each surface, closest first. If none of them covers the system's wavelengths, the closest one that does is added
+            nd_step: Step of nd in the closeness (Δnd / nd_step)² + (Δvd / vd_step)²
+            vd_step: Step of vd in the closeness
+            dpgf_step: Adds (ΔPgF / dpgf_step)² to the closeness (ΔPgF is not compared if omitted)
+            merit: Merit function to compare the glasses with: settings of optimize (merit, reference, rings, terms and so on; variables and searches are not used). RMS spot radius if omitted
+
+        The same as System.run("glass-near", ...): threads is the number of threads, figure=True adds the figure
+        description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
+        """
+
     def grid_distortion(self, wave: int | None = None, grid: int = 9, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
         """Grid distortion: real chief ray image points of a square grid of fields against the paraxial ideal grid
 

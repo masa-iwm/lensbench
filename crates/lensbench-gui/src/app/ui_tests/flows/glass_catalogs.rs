@@ -302,12 +302,56 @@ fn flow_model_glass_is_edited_one_number_at_a_time() {
         }
         undo(&mut d);
     }
-    // 面の詳細の「🔍」からも、選んだガラスがその面に入る
-    d.press("Search the glass catalog…");
+    // 面の詳細の「近いガラス」からも、選んだガラスがその面に入る（候補が選んだ材料に近い順に並び、替えたときの値が付く）
+    d.press("Show candidates…");
     settle(&mut d);
+    let near = |d: &Drive| d.app().c.browser.list.near.clone().unwrap();
+    assert_eq!(near(&d).title(), "Closest to 1.8515, 40.78");
+    assert!(
+        near(&d).state().starts_with("Merit now "),
+        "{}",
+        near(&d).state()
+    );
+    let first = |d: &mut Drive| {
+        let l = &mut d.h.state_mut().c.browser.list;
+        let i = l.glass_idx()[0];
+        l.glasses[i].clone()
+    };
+    let g = first(&mut d);
+    let [dnd, dvd, merit] = near(&d).cells(&g);
+    assert_eq!(dnd, format!("{:+.5}", g.nd - 1.8515));
+    assert_eq!(dvd, format!("{:+.2}", g.vd - 40.78228997348117));
+    assert!(merit.parse::<f64>().unwrap() > 0.0, "{merit}");
     let to = format!("Use for Surface {j}");
-    d.press_where("a glass in the list", |l| l == "SCHOTT F2");
+    let row = format!("{} {}", g.catalog, g.name);
+    d.press_where("the closest glass in the list", move |l| l == row);
     d.press(&to);
     settle(&mut d);
-    assert_eq!(medium(&d), "F2");
+    assert_eq!(medium(&d), json!(g.name));
+    // 替えた後も、前の値に近い順のまま選び比べられる
+    assert_eq!(near(&d).title(), "Closest to 1.8515, 40.78");
+    undo(&mut d);
+
+    // 的の数を変えると、候補も変わる
+    d.type_into("Glass nd", 0, "1.6");
+    settle(&mut d);
+    assert_eq!(near(&d).title(), "Closest to 1.6, 40.78");
+    assert_ne!(first(&mut d), g);
+    undo(&mut d);
+    d.press("Show all the glasses");
+    assert!(d.app().c.browser.list.near.is_none());
+
+    // モデルガラスをまとめて: 一覧を見てから替える（元に戻すは 1 回）
+    d.press("Replace all model glasses…");
+    settle(&mut d);
+    let rows = |d: &Drive| {
+        let w = d.app().c.glass_swaps.as_ref().unwrap();
+        w.got.clone().unwrap().unwrap().rows
+    };
+    let r = rows(&d);
+    assert_eq!((r.len(), r[0].surface, &r[0].to), (1, j, &g.name));
+    d.press("Replace");
+    settle(&mut d);
+    assert_eq!(medium(&d), json!(g.name));
+    undo(&mut d);
 }

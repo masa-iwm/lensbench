@@ -9,6 +9,8 @@ pub(crate) enum GlassAct {
     Use(String),
     /// カタログのフォルダを開く
     Folders,
+    /// モデルガラスをまとめて一番近いガラスに替える窓を出す
+    SwapModels,
 }
 
 impl Browser {
@@ -32,11 +34,11 @@ impl Browser {
         }
     }
 
-    /// target は選んだガラスの行き先の欄（ボタンの字と、欄の今のガラスのカタログを付けた名前）
+    /// models はモデルガラスの面の数。target は選んだガラスの行き先の欄（ボタンの字と、欄の今のガラスのカタログを付けた名前）
     pub(crate) fn glasses_ui(
         &mut self,
         ui: &mut Ui,
-        n_dirs: usize,
+        (n_dirs, models): (usize, usize),
         target: Option<(&str, &str)>,
     ) -> Option<GlassAct> {
         let mut act = None;
@@ -102,7 +104,16 @@ impl Browser {
                 ui.weak(format!("{shown} / {total}"))
                     .on_hover_text(tr("Glasses shown / in the catalogs"));
             }
+            if models > 0 {
+                let b = (ui.button(tr("Replace all model glasses…"))).on_hover_text(tr(
+                    "Lists the closest catalog glass for every model glass (nd, νd) before replacing them together",
+                ));
+                if b.clicked() {
+                    act = Some(GlassAct::SwapModels);
+                }
+            }
         });
+        self.near_line(ui);
         super::item_ui::progress_line(ui, pending);
         let idx = self.list.glass_idx();
         let picked = self.list.glass_picked();
@@ -132,6 +143,16 @@ impl Browser {
             ui.label(RichText::new(g.title()).strong());
             ui.add(egui::Label::new(g.values()).truncate());
         });
+        let near = self.list.near.as_ref();
+        if near.map(Near::nums) != self.glass_near && !idx.is_empty() {
+            self.glass_near = near.map(Near::nums);
+            let pts = idx.iter().map(|&i| &self.list.glasses[i]);
+            let pts = pts.map(|g| (g.vd, g.nd)).chain(near.and_then(Near::at));
+            self.glass_view = match near {
+                Some(_) => MapView::around(pts),
+                None => MapView::FULL,
+            };
+        }
         let mut twice = None;
         // 目盛りも入らない低さでは表だけにする
         if ui.available_height() < 80.0 {
@@ -157,6 +178,7 @@ impl Browser {
                         &self.list.glasses,
                         &idx,
                         self.list.glass_sel,
+                        self.list.near.as_ref(),
                     ) {
                         self.list.glass_sel = Some(i);
                     }
@@ -176,6 +198,25 @@ impl Browser {
         }
         act
     }
+
+    /// 近い順の候補のときの行: 的・評価関数の今の値・注意と、いつもの一覧に戻すボタン
+    fn near_line(&mut self, ui: &mut Ui) {
+        let Some(n) = &self.list.near else { return };
+        let mut off = false;
+        ui.horizontal(|ui| {
+            ui.strong(n.title());
+            off = (ui.small_button("×"))
+                .on_hover_text(tr("Show all the glasses"))
+                .accessible_name(tr("Show all the glasses"))
+                .clicked();
+            let t = n.state();
+            ui.add(egui::Label::new(RichText::new(&t).weak()).truncate())
+                .on_hover_text(t);
+        });
+        if off {
+            self.list.near = None;
+        }
+    }
 }
 
 /// ガラスマップ（横 νd（右ほど小さい）、縦 nd）。クリックした点に一番近いガラスを返す。
@@ -186,6 +227,7 @@ fn glass_map(
     rows: &[GlassRow],
     idx: &[usize],
     sel: Option<usize>,
+    near_to: Option<&Near>,
 ) -> Option<usize> {
     let size = egui::vec2(
         ui.available_width(),
@@ -214,6 +256,10 @@ fn glass_map(
         &painter.with_clip_rect(de::rect(rect.expand(3.0))),
         view.points(rect, pts(), sel, style),
     );
+    if let Some(at) = near_to.and_then(Near::at) {
+        let clip = painter.with_clip_rect(de::rect(rect));
+        de::paint2(&clip, view.target(rect, at, style));
+    }
     lensbench_gui_kit::widgets::paint_zoom_tools(ui, &resp);
     let near = |p: egui::Pos2| view.near(rect, pts(), de::v(p)).map(|k| idx[k]);
     if let Some(p) = resp.hover_pos() {

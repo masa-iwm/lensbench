@@ -27,9 +27,9 @@ fn num(x: f64) -> Value {
     }
 }
 
-/// フォルダ（1 階層）の AGF を全部読み、ガラスの一覧を返す。nd・vd はカタログ温度の分散式から求める。
-/// 同じフォルダが重ねて与えられても 1 回だけ読む。
-pub fn glasses(dirs: &[PathBuf]) -> Value {
+/// ガラスのカタログ（名前・パス（同梱は "(built-in)"）・ガラス）: フォルダ dirs と既定のフォルダ（1 階層）の AGF の全部、続けて
+/// フォルダに無い同梱のカタログ。同じフォルダが重ねて与えられても 1 回だけ読む
+pub(crate) fn glass_sets(dirs: &[PathBuf]) -> Vec<(String, String, glass::builtin::Glasses)> {
     let mut files: Vec<PathBuf> = Vec::new();
     let mut seen = std::collections::HashSet::new();
     for d in glass::catalog_dirs(dirs) {
@@ -50,7 +50,6 @@ pub fn glasses(dirs: &[PathBuf]) -> Value {
             }
         }
     }
-    // フォルダの AGF、続けてフォルダに無い同梱のカタログ（path は "(built-in)"）
     let mut sets: Vec<(String, String, glass::builtin::Glasses)> = Vec::new();
     for f in &files {
         let Ok(gs) = glass::load_agf(f) else {
@@ -66,6 +65,12 @@ pub fn glasses(dirs: &[PathBuf]) -> Value {
             }
         }
     }
+    sets
+}
+
+/// ガラスの一覧（[`glass_sets`]）。nd・vd はカタログ温度の分散式から求める
+pub fn glasses(dirs: &[PathBuf]) -> Value {
+    let sets = glass_sets(dirs);
     let mut catalogs = Vec::new();
     let mut out = Vec::new();
     for (stem, path, gs) in &sets {

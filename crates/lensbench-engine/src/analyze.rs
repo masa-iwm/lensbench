@@ -59,6 +59,14 @@ pub(crate) fn run(
                 .to_string(),
         );
     }
+    // 評価関数の項の中のファイルも
+    if let Some(terms) = params.pointer_mut("/merit/terms") {
+        let mut v = lensbench_design::merit_term::MeritTerm::list(terms).map_err(RpcErr::params)?;
+        for t in &mut v {
+            sess.files.check_term_paths(t)?;
+        }
+        *terms = v.iter().map(|t| t.to_value()).collect();
+    }
     if figure {
         if save.is_some() {
             return Err(RpcErr::params("figure can't be used with save"));

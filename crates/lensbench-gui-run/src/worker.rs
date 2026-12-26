@@ -101,6 +101,10 @@ pub enum Tag {
     Coatings,
     /// 選んだ機構部品の札のケラレと収まり（serve の analyze の mech-check）
     MechCheck,
+    /// ガラスの一覧の近い候補の値（serve の analyze の glass-near）
+    GlassNear,
+    /// モデルガラスをまとめて替える一覧（同じ解析）
+    GlassSwaps,
     /// serve の外から変わった場の文書を追う（serve の doc_get。Web 版は serve が同じプロセスに無いので使わない）
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     Follow,
@@ -160,6 +164,8 @@ impl Tag {
             | Tag::Compare(..)
             | Tag::Coatings
             | Tag::MechCheck
+            | Tag::GlassNear
+            | Tag::GlassSwaps
             | Tag::Focus => "analyze",
             Tag::Glasses => "glasses",
             Tag::Lenses => "lenses",
@@ -233,6 +239,8 @@ impl Tag {
                 | Tag::Configs
                 | Tag::Coatings
                 | Tag::MechCheck
+                | Tag::GlassNear
+                | Tag::GlassSwaps
                 | Tag::Refresh
                 | Tag::Folders
                 | Tag::PopupDoc

@@ -5,6 +5,7 @@ mod beams;
 #[doc(hidden)]
 pub mod bom;
 pub mod figs;
+mod glass_near;
 mod imagesim;
 mod interference;
 mod irradiance;
@@ -44,6 +45,7 @@ pub fn register(a: &mut lensbench_analysis::Analyses) {
     a.add(beams::Beams);
     a.add(power::PowerBudget);
     a.add(irradiance::Irradiance);
+    a.add(glass_near::GlassNear);
     a.add(bom::Bom);
     a.add(source_waves::SourceWaves);
     a.add(nsc::Nsc);

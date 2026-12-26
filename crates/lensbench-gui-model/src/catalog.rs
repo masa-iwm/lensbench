@@ -14,6 +14,7 @@ pub mod fill;
 mod filter;
 mod held;
 mod list;
+mod near;
 mod pick;
 mod preview;
 mod refs;
@@ -32,6 +33,9 @@ pub use filter::{
 };
 pub use held::{candidates, element_diameter, held_diameter, stale_id, Candidate};
 pub use list::List;
+pub use near::{
+    field_surface, merit_params, model_count, near_heads, near_merit_hint, Near, Swap, Swaps,
+};
 pub use pick::{off_axis_of, pick_from, same_file};
 pub use preview::{negative_preview_focus, preview_project};
 pub use refs::{
