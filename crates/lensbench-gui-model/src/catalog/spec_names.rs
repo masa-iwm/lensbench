@@ -69,6 +69,8 @@ const NAMES: &[(&str, &str)] = &[
     ("fiber", n_("Fiber")),
     ("deviation", n_("Deviation angle")),
     ("dimensions", n_("Dimensions")),
+    ("spectrum_from", n_("Spectrum source")),
+    ("qe_from", n_("QE source")),
 ];
 
 /// 仕様 `key` の画面での名前。絞り込みの条件に書くのは鍵なので、呼ぶ側はツールチップに鍵を出す

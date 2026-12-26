@@ -226,6 +226,9 @@ impl Analysis for Irradiance {
             "field": a.field,
             "source": { "id": source.id, "from": from, "power_w": o.row["source_power_w"], "from_beam": link,
                         "coupled": o.row["coupled"] },
+            // どの経路・状態の、どの検出器の結果か
+            "path": cx.source.and_then(|x| x.path()),
+            "state": cx.source.and_then(|x| x.state()),
             "method": a.method,
             "center_mm": win.center, "size_mm": win.size, "cells": win.cells, "cell_mm": [dx, dy],
             "arrived_w": m.arrived, "in_map_w": inside,

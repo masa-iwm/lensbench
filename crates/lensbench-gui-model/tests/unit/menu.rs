@@ -324,6 +324,28 @@ fn the_palette_finds_parts_by_number() {
     assert!(find("ab").is_empty());
 }
 
+/// レンズでない要素は「カタログの品と差し替え」を押せず、理由と代わりの手順を言う。レンズでは押せる
+#[test]
+fn replacing_an_element_that_is_not_a_lens_says_why() {
+    let mut f = fake();
+    let item = |f: &Fake| {
+        let all = f.picked_acts();
+        let it = all.into_iter().find(|i| i.act == node::NodeAct::Swap);
+        it.map(|i| (i.on, i.tip.to_string())).unwrap()
+    };
+    let (on, how) = item(&f);
+    assert!(on && how.contains("press Replace"), "{how}");
+    let v =
+        json!({"type": "surfaces", "id": "S", "surfaces": [{"action": {"paraxial": {"f": 25}}}]});
+    f.p.blocks[0] = serde_json::from_value(v).unwrap();
+    f.sel.choose(Pick::Element("S".into()));
+    let (on, why) = item(&f);
+    assert!(
+        !on && why.starts_with("Only a lens can be replaced."),
+        "{why}"
+    );
+}
+
 /// ロックした要素の説明は、中身だけのロックなら変えられるものを、位置もロックしたなら後ろの間隔も変えられないことを書く
 #[test]
 fn a_locked_element_says_what_can_still_change() {

@@ -85,7 +85,7 @@ pub(super) fn cell_menu(
     col: Col,
     r: &Row,
     bire: Option<&Value>,
-    macros: &[String],
+    (macros, vars): (&[String], &[String]),
 ) -> Vec<Act> {
     let mut ops: Vec<Value> = Vec::new();
     let mut acts = Vec::new();
@@ -144,7 +144,10 @@ pub(super) fn cell_menu(
         // 一覧だけが残っていた
         let arrow = if m.kind_open { "⏶" } else { "⏷" };
         if ui
-            .button(format!("{} {arrow}", trf("Kind: {}", &[&m.kind])))
+            .button(format!(
+                "{} {arrow}",
+                trf("Kind: {}", &[&solve_name(&m.kind)])
+            ))
             .clicked()
         {
             m.kind_open = !m.kind_open;
@@ -155,7 +158,9 @@ pub(super) fn cell_menu(
                 .max_height(220.0)
                 .show(ui, |ui| {
                     for k in &kinds {
-                        if ui.selectable_label(m.kind == *k, *k).clicked() {
+                        // 名前はプロジェクトファイル・CLI で書く鍵も分かるように
+                        let r = ui.selectable_label(m.kind == *k, solve_name(k));
+                        if r.on_hover_text(*k).clicked() {
                             m.kind = k.to_string();
                             m.kind_open = false;
                         }
@@ -302,17 +307,15 @@ pub(super) fn cell_menu(
         }
         ui.separator();
     }
-    if let Some(name) = config_param(r, j, col) {
-        // 最適化の変数にする（ガラスの dn は除く）
-        if col != Col::Material
-            && ui
-                .button(trf("Make an optimization variable ({})", &[&name]))
-                .on_hover_text(tr(
-                    "Adds it to the Variables table of the Optimize panel and shows the panel",
-                ))
-                .clicked()
+    if !vars.is_empty() {
+        if ui
+            .button(make_vars(vars))
+            .on_hover_text(tr(
+                "Adds the value to the Variables table of the Optimize panel. With several rows selected, adds the value of each",
+            ))
+            .clicked()
         {
-            acts.push(Act::OptVar(name.clone()));
+            acts.push(Act::OptVar(vars.to_vec()));
         }
         ui.separator();
     }

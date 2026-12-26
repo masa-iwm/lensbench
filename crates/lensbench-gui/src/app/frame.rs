@@ -221,6 +221,7 @@ impl App {
         self.close_docs_window(ctx);
         self.take_shot(ctx);
         self.c.missing_glass_window(ctx);
+        self.c.missing_files_window(ctx);
         self.c.swaps_window(ctx);
         if self.c.help_open {
             self.c.help_window(ctx);

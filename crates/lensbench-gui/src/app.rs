@@ -84,6 +84,7 @@ mod copy_panel;
 mod definitions_ui;
 #[cfg(test)]
 mod doc_reads_tests;
+mod file_ask;
 mod finish_ui;
 mod follow;
 mod glass_ask;

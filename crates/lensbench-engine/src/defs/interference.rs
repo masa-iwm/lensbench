@@ -23,6 +23,13 @@ pub(super) struct InfoParams {}
 
 pub(super) struct Info;
 
+/// 像面から主波長の近軸の焦点（軸上の物点の像）まで [mm]。光の進む向きに正（像面より後ろ）。出る光が平行なら None
+fn defocus(s: &lensbench_core::system::System) -> Option<f64> {
+    let z = lensbench_core::report::image_of_object(s, s.primary, s.image());
+    // 鏡が奇数枚なら、光は面の局所の z と逆に進む
+    z.is_finite().then_some(z * s.light_dir(s.image()))
+}
+
 impl Analysis for Info {
     type Params = InfoParams;
     type Output = Value;
@@ -38,6 +45,7 @@ impl Analysis for Info {
         let d = report::system_data(s);
         let src = cx.source;
         Ok(json!({
+            "paraxial_defocus": defocus(s),
             "name": s.name, "wavelengths_um": s.wavelengths, "primary": s.primary + 1,
             "fields": s.fields.iter().map(|f| [f.x, f.y]).collect::<Vec<_>>(),
             "effl": d.effl, "epd": d.epdi, "enpp": d.enpp, "exp_diameter": d.expd,

@@ -882,11 +882,11 @@ fn flow_undo_buttons_and_history_drawer() {
     assert!(!d.app().history_open, "the button closes the drawer");
     d.press("History");
     assert!(d.app().history_open);
-    // 2 番目の段の行は 2 つとも戻す（段の名前が同じなら下の行）
+    // 2 番目の段の行を押すと、その段の直後に戻る
     let t = title(&d, true, 1);
     d.press_where("the older step", t);
     let back = all.len() - d.ids().len();
-    assert!(back <= 1, "{back}");
+    assert_eq!(back, 1);
     assert!(d.app().history_open, "the drawer stays open");
     d.h.key_press(egui::Key::Escape);
     d.settle();
@@ -897,8 +897,8 @@ fn flow_undo_buttons_and_history_drawer() {
     assert_eq!(d.ids(), two);
     // 編集のメニューの同じ一覧
     d.menu(&["Edit", "History"]);
-    let t = title(&d, true, 0);
-    d.press_where("the last step in the menu", t);
+    let t = title(&d, true, 1);
+    d.press_where("the older step in the menu", t);
     assert_eq!(d.ids().len(), two.len() + 1);
     // 題の帯（文書のタブの行より上）にファイルの名前は無い
     let top = d.find("Undo", None).bottom();

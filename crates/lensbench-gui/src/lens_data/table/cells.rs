@@ -615,7 +615,8 @@ fn value_cell(
     lensbench_gui_kit::widgets::menu::context_form(&resp, |ui| {
         if ro.is_none() {
             out.fx.acts.extend(override_item(ui, c, j, col));
-            let a = cell_menu(ui, &mut st.menu, j, col, r, v.bire_of(j), c.macros);
+            let of = (c.macros, &v.var_names(c, j, col)[..]);
+            let a = cell_menu(ui, &mut st.menu, j, col, r, v.bire_of(j), of);
             // 選んだ行が複数なら、[…] で変えた値は選んだ行全部に
             out.fx.acts.extend(v.spread(c, j, col, a));
         }

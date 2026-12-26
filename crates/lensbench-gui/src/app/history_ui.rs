@@ -1,8 +1,8 @@
 //! 操作の履歴: 上の帯の元に戻す・やり直すのボタンと、その横の引き出し（編集メニューの「履歴」も同じ一覧）。元に戻す・
-//! やり直す段を 1 本の時間の並びで見せ、行のクリックでその段まで一度に戻す・進める
+//! やり直す段を 1 本の時間の並びで見せ、行のクリックでその操作の直後まで一度に戻す・進める
 
 use super::super::*;
-use super::Step;
+use lensbench_docedit::steps::history_rows;
 use lensbench_gui_kit::theme;
 use lensbench_gui_kit::widgets::menu;
 
@@ -87,29 +87,37 @@ impl App {
 }
 
 impl Core {
-    /// 段の一覧。押した段まで戻す・進める操作を返す
+    /// 段の一覧。押した行の操作の直後まで戻す・進める操作を返す
     pub(in crate::app) fn history_list(&self, ui: &mut Ui) -> Option<Msg> {
         let weak = theme::weak_text(ui.visuals());
-        let undo = self.undo_list(true);
-        let redo = self.undo_list(false);
-        let mut out = None;
-        if undo.is_empty() && redo.is_empty() {
+        let rows = history_rows(&self.undo_list(true), &self.undo_list(false));
+        if rows.is_empty() {
             ui.label(RichText::new(tr("No steps yet")).color(weak));
-            return None;
         }
-        // やり直す段（先のものほど上）。行を押すとその段まで進める
-        for (i, l) in redo.iter().enumerate().rev() {
-            if let Some(n) = step_row(ui, l, i, false, weak) {
-                out = Some(Msg::Undo(false, n));
+        let mut out = None;
+        for r in rows {
+            let now = r.jump.is_none();
+            let mut t = RichText::new(match now {
+                true => format!("▶ {}", r.line),
+                false => r.line,
+            });
+            if now {
+                t = t.strong();
+            } else if r.redo {
+                t = t.color(weak).italics();
             }
-        }
-        ui.label(RichText::new(tr("▶ Now")).strong()).on_hover_text(tr(
-            "Click a step to go back (or forward) to just before it. Newest at the top; redo steps above Now",
-        ));
-        // 元に戻す段（新しい順）。行を押すとその段を戻す（その段の前へ）
-        for (i, l) in undo.iter().enumerate() {
-            if let Some(n) = step_row(ui, l, i, true, weak) {
-                out = Some(Msg::Undo(true, n));
+            let b = ui.selectable_label(false, t).on_hover_text(tr(
+                "Click a row to go to the system right after that step. Newest at the top; the rows above Now are steps to redo",
+            ));
+            let b = match r.tip {
+                Some(tip) => b.on_hover_text(tip),
+                None => b,
+            };
+            if let Some((back, n)) = r.jump.filter(|_| b.clicked()) {
+                out = Some(Msg::Undo(back, n));
+            }
+            if r.end {
+                ui.separator();
             }
         }
         out
@@ -145,26 +153,4 @@ fn arrow_button(ui: &mut Ui, back: bool, on: bool, h: f32) -> egui::Response {
     p.line(path, line);
     p.line(vec![at(-2.5, -6.0), at(-6.0, -2.5), at(-2.5, 1.0)], line);
     b
-}
-
-/// 段の 1 行（やり直す段は薄く）。押したら戻す・進める段の数
-fn step_row(ui: &mut Ui, l: &Step, i: usize, back: bool, weak: Color32) -> Option<usize> {
-    // 文書を替えた段（新規・開く）の前で区切る（その先は前の文書）
-    if back && l.doc && i > 0 {
-        ui.separator();
-    }
-    let mut t = RichText::new(format!("{}   {}", l.title, l.age()));
-    if !back {
-        t = t.color(weak).italics();
-    }
-    let r = ui.selectable_label(false, t);
-    let r = if l.details.len() > 1 {
-        r.on_hover_text(l.tip())
-    } else {
-        r
-    };
-    if !back && l.doc && i > 0 {
-        ui.separator();
-    }
-    r.clicked().then_some(i + 1)
 }

@@ -323,7 +323,7 @@ impl Figure {
                 continue;
             }
             let keyed = !v.key.is_empty();
-            let (mut any, mut units) = (false, None);
+            let (mut any, mut lines, mut units) = (false, false, None);
             for (p, op) in v.panels.iter_mut().zip(&ov.panels) {
                 if !p.table.is_empty() {
                     if let Some(name) = name {
@@ -385,6 +385,7 @@ impl Figure {
                     widen(&mut p.y, &op.y, &add, 1);
                 }
                 any |= !add.is_empty();
+                lines |= add.iter().any(|s| !s.dots);
                 p.series.extend(add);
             }
             if let Some(name) = units {
@@ -394,8 +395,14 @@ impl Figure {
                 ));
             }
             if keyed && any {
-                let name = name.cloned().unwrap_or_else(|| Text::new(BEFORE));
-                v.key.push(Key::stroke(Stroke::Dotted, name));
+                v.key.push(match name {
+                    // 相手の点は × で描く
+                    Some(name) if !lines => Key::cross(name.clone()),
+                    _ => {
+                        let before = || Text::new(BEFORE);
+                        Key::stroke(Stroke::Dotted, name.cloned().unwrap_or_else(before))
+                    }
+                });
             }
             if let Some(name) = name {
                 if let Some(t) = readings_table(&v.panels, &ov.panels, name) {

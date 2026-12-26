@@ -1,6 +1,6 @@
 //! セルの欄で打ったソルブ・ピックアップを、serve の `edit` の操作に
 
-use lensbench_gui_base::i18n::tr;
+use lensbench_gui_base::i18n::{n_, tr};
 use serde_json::{json, Value};
 
 use super::{Col, Row};
@@ -30,6 +30,37 @@ pub fn solve_kinds(what: &str, macros: &[String]) -> Vec<&'static str> {
         kinds.push(macro_kind(what));
     }
     kinds
+}
+
+/// ソルブの種類の、画面での名前
+#[rustfmt::skip]
+const SOLVE_NAMES: &[(&str, &str)] = &[
+    ("marginal_height", n_("Marginal ray height")),
+    ("marginal_height_zone", n_("Real marginal ray height (pupil zone)")),
+    ("chief_height", n_("Chief ray height")),
+    ("pupil_position", n_("Pupil position")),
+    ("edge", n_("Edge thickness")),
+    ("opd", n_("OPD")),
+    ("position", n_("Distance from a surface")),
+    ("compensator", n_("Thickness compensator")),
+    ("center_of_curvature", n_("Center of curvature")),
+    ("marginal_angle", n_("Marginal ray angle")),
+    ("chief_angle", n_("Chief ray angle")),
+    ("marginal_normal", n_("Normal to the marginal ray")),
+    ("chief_normal", n_("Normal to the chief ray")),
+    ("aplanatic", n_("Aplanatic")),
+    ("element_power", n_("Element power")),
+    ("concentric_surface", n_("Concentric with a surface")),
+    ("concentric_radius", n_("Concentric with the center of a radius")),
+    ("f_number", n_("F-number")),
+    ("macro_curv", n_("Macro")),
+    ("macro_thick", n_("Macro")),
+];
+
+/// ソルブの種類 kind の名前（表に無ければ鍵のまま）
+pub fn solve_name(kind: &str) -> &str {
+    let found = SOLVE_NAMES.iter().find(|n| n.0 == kind);
+    found.map_or(kind, |n| tr(n.1))
 }
 
 /// 種類 kind が値 what のマクロのソルブか（値・param の代わりにマクロを選ぶ）

@@ -70,6 +70,9 @@ fn flow_state_mark() {
     });
     let air = |l: &str| l.starts_with("Change per state: ") && l.to_lowercase().contains("air");
     d.press_where("the mark of the gap after the element", air);
+    // 状態がまだ無ければ、押しただけでは作らずに確かめる
+    assert!(d.app().c.d.doc.truth_ref().states.is_empty());
+    d.press("Change per state (makes 2 states)");
     let names = |d: &Drive| -> Vec<String> {
         let t = d.app().c.d.doc.truth_ref();
         t.states.iter().map(|s| s.name.clone()).collect()
@@ -389,7 +392,7 @@ fn flow_lens_data_refused_duplicate() {
     assert_eq!(d.app().c.d.p.ld.cur, cur);
 }
 
-/// マクロのソルブ: プロジェクトにマクロを置く → 厚さのセルの欄で種類 macro_thick とマクロを選んでソルブにする →
+/// マクロのソルブ: プロジェクトにマクロを置く → 厚さのセルの欄で種類「マクロ」とマクロを選んでソルブにする →
 /// 系の設定でマクロの名前を変えると、ソルブの指す名前も変わる
 #[test]
 fn flow_macro_solve() {
@@ -406,7 +409,7 @@ fn flow_macro_solve() {
     d.h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::F10);
     d.settle();
     d.press_where("the kind of the solve", |l| l.starts_with("Kind: "));
-    d.press("macro_thick");
+    d.press("Macro");
     d.press("+ Make solve");
     let solve_of = |d: &Drive| -> Option<Ref> {
         d.app()

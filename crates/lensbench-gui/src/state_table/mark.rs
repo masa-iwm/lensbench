@@ -10,7 +10,7 @@ use egui::{Rect, Sense, Ui};
 
 use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_gui_kit::theme;
-use lensbench_gui_model::state_table::{row_mark, Face, Id, Item, McDoc, McRead, SysQ};
+use lensbench_gui_model::state_table::{row_mark, stateless, Face, Id, Item, McDoc, McRead, SysQ};
 
 /// プロパティを描く間の、印の読む物と押された値
 struct Desk {
@@ -91,8 +91,22 @@ pub(crate) fn mark(ui: &mut Ui, it: Item) {
     let enabled = ui.is_enabled();
     let name = trf("Change per state: {}", &[&label]);
     r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, name.as_str()));
-    if r.on_hover_text(hint(on)).clicked() {
+    let r = r.on_hover_text(hint(on));
+    // 状態が無ければ、この印を別の意味（コピーなど）と思って押しても 2 つの状態ができないよう、項目で確かめる
+    let first = DESK.with_borrow(|d| d.as_ref().is_some_and(|d| stateless(&*d.mc)));
+    if first {
+        let name = tr("Change per state (makes 2 states)");
+        egui::Popup::menu(&r).show(|ui| vary_item(ui, name, it, on));
+    } else if r.clicked() {
         ask(it);
+    }
+}
+
+/// 欄の項目「状態ごとに変える」
+fn vary_item(ui: &mut Ui, name: &str, it: Item, on: bool) {
+    if ui.button(name).on_hover_text(hint(on)).clicked() {
+        ask(it);
+        ui.close();
     }
 }
 
@@ -153,12 +167,6 @@ pub(crate) fn sys(ui: &mut Ui, q: SysQ) {
 pub(crate) fn menu(ui: &mut Ui, q: SysQ) {
     let it = Item::Sys(q);
     let Some((_, on)) = look(&it) else { return };
-    if (ui.button(tr("Change per state")))
-        .on_hover_text(hint(on))
-        .clicked()
-    {
-        ask(it);
-        ui.close();
-    }
+    vary_item(ui, tr("Change per state"), it, on);
     ui.separator();
 }

@@ -14,6 +14,19 @@ pub use keys::{keys, TERM_TYPES};
 use kinds::defaults;
 pub use kinds::{image_unit, image_unit_of, merit_unit, swap_unit, type_hint};
 
+/// 変数を足す欄に薄く出す例。combo は文書のブロックの名前で指す表（候補の一覧と同じ書き方にする）
+pub fn var_example(combo: bool) -> &'static str {
+    match combo {
+        true => tr("L1:0.r, L1_air.t, …"),
+        false => tr("7.t, lens2.tx, …"),
+    }
+}
+
+/// コンペンセータの表が空のときの説明（公差は、足すまで補正なしで評価する）
+pub fn no_compensators() -> &'static str {
+    tr("None yet: each trial is evaluated without compensation. Add what is adjusted at assembly (e.g. the gap before the image)")
+}
+
 /// 項のキーの値の書き方
 #[derive(Clone, Copy, PartialEq)]
 pub enum KeyKind {
@@ -152,6 +165,24 @@ pub struct OptSet {
 }
 
 impl OptSet {
+    /// 値 names を変数の表に足す（空の行があればそこに）。今の系 sys での住所の名前でも、もうある物は足さない
+    pub fn add_vars(&mut self, sys: &super::names::Sys, names: &[String]) {
+        for n in names {
+            let block = super::var_names::to_block(sys, n);
+            let same = |v: &VarRow| v.name.trim() == n || block.as_deref() == Some(v.name.trim());
+            if self.vars.iter().any(same) {
+                continue;
+            }
+            match self.vars.iter_mut().find(|v| v.name.trim().is_empty()) {
+                Some(v) => v.name = n.clone(),
+                None => self.vars.push(VarRow {
+                    name: n.clone(),
+                    ..Default::default()
+                }),
+            }
+        }
+    }
+
     /// 足す前の名前を書く欄（設定そのものではない）を from の値にする
     pub fn keep_drafts(&mut self, from: &OptSet) {
         self.new_var.clone_from(&from.new_var);
@@ -516,4 +547,27 @@ pub fn combo_edits(
         }
     }
     (edits, rest)
+}
+
+/// 足す変数の名前の並びを短く（4 つまでは全部、多ければ最初と最後と数）
+pub fn short_names(names: &[String]) -> String {
+    match names {
+        [first, .., last] if names.len() > 4 => format!("{first} … {last} ({})", names.len()),
+        _ => names.join(", "),
+    }
+}
+
+/// 右クリックで変数にする項目の文
+pub fn make_vars(names: &[String]) -> String {
+    let list = short_names(names);
+    match names.len() {
+        1 => trf("Make an optimization variable ({})", &[&list]),
+        _ => trf("Make optimization variables ({})", &[&list]),
+    }
+}
+
+/// 変数にした後の知らせ
+pub fn made_vars(names: &[String]) -> String {
+    let list = short_names(names);
+    trf("Added {} to the optimization variables", &[&list])
 }

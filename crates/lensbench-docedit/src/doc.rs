@@ -55,6 +55,20 @@ impl PartialEq for Doc {
     }
 }
 
+impl Doc {
+    /// `o` と、保存する中身が同じか。どの状態・光束を見ているかは数えない（切り替えて見ただけでは、保存していない変更に
+    /// しない）
+    pub fn same_content(&self, o: &Doc) -> bool {
+        let plain = |v: &GuiView| GuiView {
+            state: None,
+            beam: None,
+            ..v.clone()
+        };
+        plain(&self.view) == plain(&o.view)
+            && (Arc::ptr_eq(&self.project, &o.project) || self.project == o.project)
+    }
+}
+
 /// 視野・波長の行の動きだけを書いた操作（[`Doc::renames`] に入れる形）
 pub fn moved_rows(rows: Vec<RowMove>) -> Option<DocOp> {
     (!rows.is_empty()).then(|| DocOp::SetProject {
@@ -66,13 +80,7 @@ pub fn moved_rows(rows: Vec<RowMove>) -> Option<DocOp> {
 impl Doc {
     /// 文書 `o` と、見せている状態・光束だけが違うか（見て回っただけで、変更ではない。元に戻す段にしない）
     pub fn differs_only_in_shown(&self, o: &Doc) -> bool {
-        if self == o {
-            return false;
-        }
-        let mut view = o.view.clone();
-        view.state.clone_from(&self.view.state);
-        view.beam.clone_from(&self.view.beam);
-        self.view == view && (Arc::ptr_eq(&self.project, &o.project) || self.project == o.project)
+        self != o && self.same_content(o)
     }
 
     /// 文書と見え方（無い状態・光束を指していれば外す）

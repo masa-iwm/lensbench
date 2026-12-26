@@ -166,7 +166,9 @@ impl Browser {
             };
             // 欄の幅は、右の「絞り込み」を除いた残り
             let font = egui::TextStyle::Button.resolve(ui.style());
-            let b = ui.fonts_mut(|f| f.layout_no_wrap(text.clone(), font, egui::Color32::WHITE));
+            // ボタンの幅は条件の数によらず同じに（変わると、ボタンに付けた欄が選ぶたびに横へずれる）
+            let wide = trf("Filters ({})", &[&8]);
+            let b = ui.fonts_mut(|f| f.layout_no_wrap(wide, font, egui::Color32::WHITE));
             let pad = 2.0 * ui.spacing().button_padding.x;
             let w = ui.available_width() - b.size().x - pad - gap - pad;
             let r = ui.add(
@@ -176,7 +178,11 @@ impl Browser {
             );
             lensbench_gui_kit::widgets::name_field(&r, tr("Part, vendor, glass"), &q.text);
             let b = ui
-                .add(egui::Button::new(text).selected(active > 0))
+                .add(
+                    egui::Button::new(text)
+                        .selected(active > 0)
+                        .min_size(egui::vec2(b.size().x + pad, 0.0)),
+                )
                 .on_hover_text(tr(
                     "Kind, vendor, sign, lens count, focal length, diameter, specs",
                 ));
@@ -232,6 +238,9 @@ impl Browser {
         let bad = parse_spec_filters(&q.spec).err().filter(|_| !filters_open);
         if let Some(e) = bad {
             ui.colored_label(theme::error(ui.visuals()), lensbench_core::i18n::tr(&e));
+        }
+        if let Some(why) = self.list.why_none().filter(|_| n.is_some()) {
+            ui.label(RichText::new(&*why).color(ui.visuals().warn_fg_color));
         }
         act
     }

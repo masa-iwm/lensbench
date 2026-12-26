@@ -151,6 +151,8 @@ impl Core {
         // 干渉縞の光束は文書の状態・光束から選ぶ欄に、GUI が既定で足す周波数は欄の薄い字に
         let mut own = beams::arm_specs(&cfg.cmd, &all, self.d.doc.truth_ref());
         own.extend(ana_params::freqs_spec(&cfg.cmd, &all, self.cutoff()));
+        let sys = self.d.doc.truth_ref();
+        ana_params::angle_freqs(&all, &mut own, sys.afocal.then(|| sys.afocal_unit.label()));
         ShownSpecs { all, keep, own }
     }
 

@@ -986,11 +986,11 @@ impl<R> Runs<R> {
         self.rev += 1;
     }
 
-    /// 種類 kind で見ている実行と比べる実行（自分自身・回っている実行とは比べない）
+    /// 種類 kind で見ている実行と比べる、同じ種類の実行（自分自身・回っている実行とは比べない）
     pub fn versus(&self, kind: RunKind) -> Option<&Run<R>> {
         let me = self.shown(kind)?.id;
         self.get(self.versus?)
-            .filter(|r| r.id != me && !r.running())
+            .filter(|r| r.kind == kind && r.id != me && !r.running())
     }
 
     /// 履歴から消す（回っている実行は消さない）

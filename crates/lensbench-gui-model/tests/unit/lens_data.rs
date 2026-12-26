@@ -165,6 +165,26 @@ fn multi_config_rows_of_surface_parameters() {
     }
 }
 
+/// 右クリックで変数にする値: 選んだ行の全部。変えられない行・平面・無限遠は飛ばし、選びの外の行ならその行だけ
+#[test]
+fn variables_of_the_selected_rows() {
+    let row = |r: f64, t: f64| Row {
+        typ: "STANDARD".into(),
+        r,
+        t,
+        ..Default::default()
+    };
+    let inf = f64::INFINITY;
+    let rows = [row(inf, inf), row(20.0, 3.0), row(inf, 5.0), row(-9.0, 1.0)];
+    let ro = |k: usize, _: Col| (k == 3).then(|| "locked".to_string());
+    let of = |j, col, sel: &[usize]| var_names(&rows, (j, col), sel, &ro);
+    assert_eq!(of(1, Col::T, &[0, 1, 2, 3]), ["1.t", "2.t"]);
+    assert_eq!(of(1, Col::R, &[0, 1, 2, 3]), ["1.r"]);
+    assert_eq!(of(2, Col::T, &[0, 1]), ["2.t"]);
+    assert!(of(1, Col::Material, &[1, 2]).is_empty());
+    assert!(of(1, Col::Semi, &[1]).is_empty());
+}
+
 /// セルの「マルチコンフィグの行にする」の名前は core のマルチコンフィグの名前として読める
 #[test]
 fn config_param_names() {

@@ -131,9 +131,9 @@ impl App {
         // 系の数値と面・視野・波長の数。左の状態の文に [`TEXT_W`] を残し、入らない分は大事でない方から出さない
         // （系のパネルと同じ名前にして長くなったので、狭い窓で重ならないように）
         let mut parts: Vec<(String, String)> = Vec::new();
-        if let Some(info) = &self.c.d.sys.info {
-            let all = lensbench_gui_model::sys_numbers::numbers(info);
-            parts.extend(all.into_iter().map(|(k, v)| (k.to_string(), v)));
+        if let Some(i) = &self.c.d.sys.info {
+            let v = lensbench_gui_model::key_numbers::status(i);
+            parts.extend(v.into_iter().map(|(k, v)| (k.to_string(), v)));
         }
         if let Some(s) = &self.c.d.sys.summary {
             parts.push((

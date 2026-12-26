@@ -73,7 +73,7 @@ pub fn fetch(
     if path.is_file() {
         return Ok(path);
     }
-    let s = store.ok_or("no store (LENSBENCH_CAD_STORE)")?;
+    let s = store.ok_or("the store of coating models is not set up")?;
     let key = key_of(name, hash);
     let b = s
         .get_raw(&key)?

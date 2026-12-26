@@ -131,3 +131,56 @@ fn renamed_variables_reach_the_steps() {
     h.step(p.muts(), true);
     assert_eq!(name(&p), "B:0.c");
 }
+
+/// 段には、何をどの値からどの値へ変えたかが出る（内部の名前は出さない）
+#[test]
+fn a_settings_step_says_what_changed() {
+    use lensbench_gui_model::run_set::swap::{SlotRow, VarRow};
+    let mut p = Panels::default();
+    let mut h = SetHist::default();
+    h.track(p.refs(), false, None);
+    let mut step = |p: &Panels| {
+        h.commit(p.refs());
+        let s = h.list(true).next().unwrap();
+        (s.title.clone(), s.details.clone())
+    };
+    p.swap.set.insert("rings".into(), "7".into());
+    let (t, d) = step(&p);
+    assert!(
+        t.starts_with("Settings: Lens swap: Rings: ") && t.ends_with(" → 7"),
+        "{t}"
+    );
+    assert_eq!(d.len(), 1);
+    p.swap.set.insert("hammer".into(), "true".into());
+    p.swap.set.insert("hammer.rounds".into(), "9".into());
+    let (t, d) = step(&p);
+    assert!(t.ends_with(" and 1 more") && d.len() == 2, "{t} {d:?}");
+    p.swap.slots = vec![SlotRow {
+        block: "L1".into(),
+        ..Default::default()
+    }];
+    assert_eq!(step(&p).0, "Settings: Lens swap: Lenses to swap: added L1");
+    p.swap.slots[0].efl = ["10".into(), "20".into()];
+    assert_eq!(
+        step(&p).0,
+        "Settings: Lens swap: Lenses to swap L1 · Focal length: — → 10 – 20"
+    );
+    p.swap.vars = ["d1", "d2"]
+        .map(|n| VarRow {
+            name: n.into(),
+            ..Default::default()
+        })
+        .into();
+    assert_eq!(step(&p).0, "Settings: Lens swap: Variables: added d1, d2");
+    p.swap.vars[1].hi = "5".into();
+    assert_eq!(step(&p).0, "Settings: Lens swap: Variables d2 · Max: — → 5");
+    p.swap.vars.remove(0);
+    assert_eq!(step(&p).0, "Settings: Lens swap: Variables: removed d1");
+    p.thermal.temps = "60".into();
+    assert_eq!(
+        step(&p).0,
+        "Settings: Thermal states: Temperatures [°C]: — → 60"
+    );
+    p.zoom.steps += 1;
+    assert!(step(&p).0.contains("Points between states: "));
+}

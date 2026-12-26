@@ -2,10 +2,8 @@
 //! 設定の「計測を表示」で、1 フレームの時間（画面を組む時間）と、値を変えてから各解析の結果までの時間を出す
 
 use super::*;
-#[cfg(test)]
-pub(super) use lensbench_gui_run::pace::LIGHT_MS;
 pub(super) use lensbench_gui_run::pace::{
-    coarse_args, has_coarse, request_args, Coarse, DocTiming, Grid, SETTLE,
+    coarse_args, has_coarse, request_args, Coarse, DocTiming, Grid, LIGHT_MS, SETTLE,
 };
 
 /// 系を読んだ後に、どの解析を計算し直すか（結果の無い解析はいつも計算する）
@@ -44,6 +42,18 @@ impl Core {
             && !self.reruns(Rerun::System, id, cfg)
             && !self.d.rerun.is_some_and(|how| self.reruns(how, id, cfg))
             && !self.d.run_after.contains(&id)
+    }
+
+    /// 結果が値を変える前の物で、時間のかかる計算を待っている（カードの結果を薄くする）。すぐ返る解析と粗い格子の下書きを
+    /// 先に出す解析は、値を引くたびに薄くなるだけなので除く
+    pub(super) fn awaits(&self, id: u64, cfg: &AnaCfg) -> bool {
+        self.last_ms(id, cfg).is_some_and(|ms| ms > LIGHT_MS)
+            && self.reruns(Rerun::System, id, cfg)
+            && (self.setting()
+                || self.busy_core()
+                || !self.d.loc.built_combo.same(&self.d.doc)
+                || (self.d.results.get(&id)).is_some_and(|r| r.sys_gen != self.d.sys_gen))
+            && !self.coarsens(id, cfg)
     }
 
     /// 頼まれた計算（「計算（F5）」・カードの「計算」）。変えた値をまだ組み終えていなければ、組んだ後にも計算する

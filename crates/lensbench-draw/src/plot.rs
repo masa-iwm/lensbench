@@ -118,8 +118,8 @@ const MIN: V2 = v2(150.0, 120.0);
 /// 縦横の縮尺をそろえるグラフの最小の高さ（軸の名前を横に置けるので低くてよい）
 const MIN_EQUAL: f32 = 104.0;
 const GAP: f32 = 8.0;
-/// 色の帯とその値の幅
-const BAR: f32 = 58.0;
+/// 色の帯とその値（`3.23e-7` まで）の幅
+const BAR: f32 = 66.0;
 
 fn put(
     out: &mut Vec<Prim<'static>>,
@@ -524,6 +524,8 @@ fn legend_rows<'e>(es: &'e [Entry], w: f32, m: Measure) -> Vec<Vec<(&'e Entry, f
 struct Entry {
     color: Rgba,
     stroke: Option<Stroke>,
+    /// 比べる相手の点の印
+    cross: bool,
     label: String,
     /// 系列の名前（押すと隠せる。見方が持つ凡例は意味の色の説明なので隠せない）
     series: bool,
@@ -541,6 +543,7 @@ impl Plot<'_> {
                 .map(|k| Entry {
                     color: k.tone.map_or(st.weak, |t| st.color(t, waves)),
                     stroke: k.stroke,
+                    cross: k.cross,
                     label: k.label.english(),
                     series: false,
                     off: false,
@@ -553,15 +556,21 @@ impl Plot<'_> {
                 .series
                 .iter()
                 .filter(|s| s.legend && s.layer != Layer::Prev && !s.points.is_empty());
-            let lines = lines.map(|s| (s.tone, (!s.dots).then_some(s.stroke), s.name.english()));
-            let bars = p.bars.iter().map(|b| (b.tone, None, b.name.english()));
-            for (t, stroke, label) in lines.chain(bars) {
+            let lines = lines.map(|s| {
+                let cross = s.dots && s.layer == Layer::Other;
+                let stroke = (!s.dots).then_some(s.stroke);
+                (s.tone, stroke, cross, s.name.english())
+            });
+            let bars = p.bars.iter();
+            let bars = bars.map(|b| (b.tone, None, false, b.name.english()));
+            for (t, stroke, cross, label) in lines.chain(bars) {
                 if !label.is_empty() && !out.iter().any(|e| e.label == label) {
                     let off = self.look.hidden.contains(&label);
                     let color = st.color(t, waves).fade(if off { 0.35 } else { 1.0 });
                     out.push(Entry {
                         color,
                         stroke,
+                        cross,
                         label,
                         series: true,
                         off,
@@ -587,6 +596,7 @@ impl Plot<'_> {
         Some(Entry {
             color: self.style.weak.fade(if off { 0.35 } else { 1.0 }),
             stroke: (!s.dots).then_some(s.stroke),
+            cross: false,
             label,
             series: true,
             off,
@@ -613,6 +623,7 @@ impl Plot<'_> {
             for (e, x) in row {
                 match e.stroke {
                     Some(s) => out.push(stroke(vec![v2(*x, y), v2(x + 20.0, y)], s, e.color, 1.6)),
+                    None if e.cross => out.extend(cross(v2(x + 10.0, y), 3.5, e.color)),
                     None => out.push(Prim::Fill(
                         Rect2::from_center_size(v2(x + 10.0, y), v2(9.0, 9.0)),
                         e.color,
@@ -1071,6 +1082,15 @@ impl Plot<'_> {
     }
 }
 
+/// × の印（中心と、腕の縦横の長さ）
+fn cross(c: V2, r: f32, color: Rgba) -> [Prim<'static>; 2] {
+    let arm = |s: f32| {
+        let ends = vec![v2(c.x - r, c.y - s * r), v2(c.x + r, c.y + s * r)];
+        Prim::Line(ends, color, 1.0)
+    };
+    [arm(1.0), arm(-1.0)]
+}
+
 /// 系列 1 本（横軸の値が end までの点だけ）
 fn series(out: &mut Vec<Prim<'static>>, s: &Series, g: &Graph, c: Rgba, end: f64) {
     let r = g.rect;
@@ -1080,10 +1100,13 @@ fn series(out: &mut Vec<Prim<'static>>, s: &Series, g: &Graph, c: Rgba, end: f64
         } else {
             c
         };
-        // 点の雲は小さい四角で（円より速い）、少ない点は円の印で。比べる相手の点は白抜き
+        // 点の雲は小さい四角で（円より速い）、少ない点は円の印で。比べる相手の点は × で
         let cloud = s.points.len() > 50;
         let near = r.expand(0.5);
-        // 小さいグラフでは何千もの点がほぼ同じ所に重なるので、半分の画素の升に 1 つだけ塗る
+        let other = s.layer == Layer::Other;
+        // 小さいグラフでは何千もの点がほぼ同じ所に重なるので、半分の画素の升に 1 つだけ塗る。× は印の大きさの升に 1 つ
+        // （重なると形が見えない）
+        let fine = if other { 0.2 } else { 2.0 };
         let mut seen = std::collections::HashSet::new();
         for q in s
             .points
@@ -1091,14 +1114,18 @@ fn series(out: &mut Vec<Prim<'static>>, s: &Series, g: &Graph, c: Rgba, end: f64
             .filter(|q| q[0].is_finite() && q[1].is_finite())
         {
             let p = g.at(*q);
-            if !near.contains(p) || cloud && !seen.insert(((p.x * 2.0) as i32, (p.y * 2.0) as i32))
+            if !near.contains(p)
+                || cloud && !seen.insert(((p.x * fine) as i32, (p.y * fine) as i32))
             {
                 continue;
             }
-            out.push(match s.layer {
-                Layer::Other => Prim::Ring(p, if cloud { 1.5 } else { 3.5 }, c, 0.8),
-                _ if cloud => Prim::Fill(Rect2::from_center_size(p, V2::splat(1.6)), c),
-                _ => Prim::Dot(p, 3.0, c),
+            if other {
+                out.extend(cross(p, if cloud { 2.0 } else { 3.5 }, c));
+                continue;
+            }
+            out.push(match cloud {
+                true => Prim::Fill(Rect2::from_center_size(p, V2::splat(1.6)), c),
+                false => Prim::Dot(p, 3.0, c),
             });
         }
         return;

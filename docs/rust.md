@@ -173,7 +173,7 @@ let p = psf::psf(&sys, FieldSel::Index(0), Waves::All, PsfOpts::default())?;
   読み直して確かめる。2 つの文書の差を操作にする `diff` もここ。serve の `doc_edit` はこの操作をそのまま受ける。
   画面の言葉（行・欄・図の場所）は知らない
 - **lensbench-docedit（文書の編集）**: GUI の編集を文書の操作にする。要素の欄（`elem_doc`）・図のキー・ドラッグ・差し込み
-  （`fig_edit`）・BS の口の先（`port_edit`）・上の並びの状態・群・経路（`bar_edit`）・光束と仕上げ（`beam_doc`）・システムの設定
+  （`fig_edit`）・BS のポートの先（`port_edit`）・上の並びの状態・群・経路（`bar_edit`）・光束と仕上げ（`beam_doc`）・システムの設定
   （`sys_doc`）・面の表（`doc_edit`・`face_edit`）が、文書と見え方を読んで `DocOp` の並びを返す。見え方は、保存の
   `gui.view`（`gui_view`。ロック・今の状態と光束）と、それを当てた要素の行の並び（`doc_view`）。図・要素の札・面の表で選んだ物（`selection`、要素の id と要素の中の面の番号で持つ）と、
   計算の条件の帯（`conditions`）、結果のボードのカード・組・比較の基準・文書の控え（`board`。カードの解析はレポートの並びの `AnalysisItem` と同じ型）も

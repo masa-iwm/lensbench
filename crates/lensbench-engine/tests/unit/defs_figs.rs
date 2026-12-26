@@ -153,3 +153,33 @@ fn mech_check_is_a_table_and_pupils() {
     assert_eq!(pupil.key.len(), 3);
     assert_eq!(english(&f.warnings), ["tube and cage overlap"]);
 }
+
+/// 検出器の上の縞: 量の名前は英字の鍵のままにせず、差と縞の本数を注意の先頭に
+#[test]
+fn interference_tells_the_number_of_fringes_first() {
+    let v = json!({
+        "mode": "detector", "quantity": "intensity", "nx": 2, "ny": 2,
+        "top_left_pixel_center_mm": [-0.5, 0.5], "pixel_mm": 1.0, "grid": [1.0, 2.0, 3.0, 4.0],
+        "wavelength_um": 0.5, "visibility_mean": 0.9, "path_difference_mm": 0.25,
+        "tilt_difference_deg": [0.0286478897565, 0.0], "beam1": "a", "beam2": "b",
+    });
+    let f = interference(&v, &FigureCx::default()).unwrap();
+    let notes: Vec<_> = f.notes.iter().map(|t| t.english()).collect();
+    // 傾き 0.5 mrad・幅 2 mm・波長 0.5 µm なら 2 本
+    let at = |s: &str| notes.iter().position(|t| t.starts_with(s));
+    let n = at("Tilt fringes: 2 across the width, 0 across the height");
+    let head = at("Intensity · detector");
+    assert!(n.is_some() && n < head, "{notes:?}");
+    let im = f.views[0].panels[0].image.as_ref().unwrap();
+    assert_eq!(im.value.english(), "Intensity");
+}
+
+/// 照度の図の先頭に、光源・状態・経路・検出器（検出器の飽和の注意があればその次）
+#[test]
+fn irradiance_tells_where_the_light_came_from() {
+    let v = json!({ "x": [-1.0, 0.0, 1.0], "y": [0.0], "size_mm": [3.0, 1.0], "center_mm": [0.0, 0.0],
+        "grid_irradiance": [1.0, 2.0, 1.0], "irradiance_x": [1.0, 2.0, 1.0], "irradiance_y": [2.0],
+        "source": { "id": "src" }, "state": "Wide", "path": "reference", "detector": { "id": "cam2" } });
+    let f = irradiance(&v, &FigureCx::default()).unwrap();
+    assert_eq!(f.notes[0].english(), "src → Wide → reference → cam2");
+}

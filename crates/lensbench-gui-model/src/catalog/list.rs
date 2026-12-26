@@ -7,7 +7,7 @@ use lensbench_gui_base::parts::{FitFilter, FitMode, LensFilter, LensSort, Parts}
 
 use super::devices::Devices;
 use super::edit::Target;
-use super::filter::{filter_glasses, filter_lenses, GlassFilter, KindChoices};
+use super::filter::{filter_glasses, filter_lenses, why_none, GlassFilter, KindChoices};
 use super::held::element_diameter;
 use super::near::Near;
 use super::rows::{fits_hold, hold_diameter, hold_max, GlassRow, LensRow, RowKind};
@@ -30,6 +30,8 @@ struct ListCache {
     /// メーカー・品の種類の選択肢
     lens_meta: Option<(ListKey, Arc<[String]>, Arc<KindChoices>)>,
     lens_idx: Option<LensIdx>,
+    /// 1 件も残らない訳（[`List::why_none`]）
+    why_none: Option<(ListKey, LensFilter, Arc<str>)>,
     /// 選んだ行と対応する品（素子なら入る機構部品、機構部品なら入る素子。行の番号）
     lens_fit: Option<(ListKey, usize, Arc<[usize]>)>,
     /// 選んだ要素のカタログの品（メーカー、型番）の径（毎フレーム一覧を探さない）
@@ -193,6 +195,20 @@ impl List {
         let idx: Arc<[usize]> = filter_lenses(&self.lenses, &p.filter, p.sort, p.desc).into();
         self.cache.lens_idx = Some((key, p.filter.clone(), p.sort, p.desc, idx.clone()));
         idx
+    }
+
+    /// 絞り込みで 1 件も残らないとき、その訳
+    pub fn why_none(&mut self) -> Option<Arc<str>> {
+        if self.lenses.is_empty() || !self.lens_idx().is_empty() {
+            return None;
+        }
+        let (key, q) = (self.lens_key(), &self.parts.filter);
+        if let Some(c) = (self.cache.why_none.as_ref()).filter(|c| c.0 == key && c.1 == *q) {
+            return Some(c.2.clone());
+        }
+        let why: Arc<str> = why_none(&self.lenses, q).into();
+        self.cache.why_none = Some((key, q.clone(), why.clone()));
+        Some(why)
     }
 
     /// 行 `sel`（品 `r`）と対応する品の行: 機構部品なら保持径に入る素子、素子ならその径が入る機構部品

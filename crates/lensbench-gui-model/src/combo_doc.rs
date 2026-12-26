@@ -61,6 +61,8 @@ pub struct Snap {
     pub rev: Option<u64>,
     /// 今の文書と比べた版と、そのときの答え
     seen_at: std::cell::Cell<Option<(u64, bool)>>,
+    /// [`Self::same_content`] の版と答え
+    content_at: std::cell::Cell<Option<(u64, bool)>>,
 }
 
 impl Snap {
@@ -70,6 +72,7 @@ impl Snap {
             mark: Some(doc.mark_ref()),
             rev: Some(doc.rev),
             seen_at: std::cell::Cell::new(Some((doc.rev, true))),
+            content_at: Default::default(),
         }
     }
 
@@ -79,6 +82,7 @@ impl Snap {
             mark: Some(m),
             rev: None,
             seen_at: Default::default(),
+            content_at: Default::default(),
         }
     }
 
@@ -100,6 +104,16 @@ impl Snap {
         }
         let same = self.mark.as_ref().is_some_and(|m| doc.is_at(m));
         self.seen_at.set(Some((doc.rev, same)));
+        same
+    }
+
+    /// doc の今の文書と、保存する中身が同じか（[`Doc::same_content`]）。比べた版のままなら前の答えを返す
+    pub fn same_content(&self, doc: &ComboDoc) -> bool {
+        if let Some((_, same)) = self.content_at.get().filter(|x| x.0 == doc.rev) {
+            return same;
+        }
+        let same = (self.mark.as_ref()).is_some_and(|m| doc.mark_ref().same_content(m));
+        self.content_at.set(Some((doc.rev, same)));
         same
     }
 }

@@ -20,14 +20,9 @@ type Line = (String, String, Option<(String, Color32)>);
 impl Core {
     fn key_lines(&self, vis: &egui::Visuals, card: Option<(u64, bool)>) -> Vec<Line> {
         let mut out = Vec::new();
-        for (k, name, dec, unit) in [
-            ("effl", tr("Focal length"), 1e3, " mm"),
-            ("wfno", tr("Working F/#"), 1e2, ""),
-        ] {
-            if let Some(x) = self.info_num(k) {
-                let v = format!("{}{unit}", fmt_num((x * dec).round() / dec));
-                out.push((name.to_string(), v, None));
-            }
+        if let Some(i) = &self.d.sys.info {
+            let v = lensbench_gui_model::key_numbers::watched(i);
+            out.extend(v.into_iter().map(|(k, v)| (k.to_string(), v, None)));
         }
         let Some((id, old)) = card else { return out };
         if old {

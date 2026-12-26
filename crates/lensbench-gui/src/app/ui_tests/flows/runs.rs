@@ -52,9 +52,14 @@ impl Drive {
 
     /// 文字だけの部品に text が出ているか（ラベルの字は要素の木の値に入る）
     fn says(&self, text: &str) -> bool {
+        self.said(text) > 0
+    }
+
+    /// 字 text が画面にいくつあるか（設定の欄の名前と、比べる表の行は同じ字）
+    fn said(&self, text: &str) -> usize {
         let text = text.to_owned();
         let p = by().predicate(move |n| n.value().is_some_and(|v| v == text));
-        self.h.query_all(p).next().is_some()
+        self.h.query_all(p).count()
     }
 
     /// カード title の道具 tools が、題と同じ 1 行にあるか
@@ -220,13 +225,17 @@ fn flow_run_history_and_comparison() {
     let b = d.run(k).id;
     assert!(b > a, "[run history] F9 didn't start a run");
     assert_eq!(d.app().c.d.p.runs.list().len(), 2);
+    let before = d.said("Max iterations");
     d.in_drawer("Compare");
     d.expect("Comparison", "no comparison");
     assert!(
         d.says("Settings that differ"),
         "no settings in the comparison"
     );
-    assert!(d.says("iters"), "the changed setting is not listed");
+    assert!(
+        d.said("Max iterations") > before,
+        "the changed setting is not listed"
+    );
     // 前の実行を見る
     d.in_drawer("#1 Optimize");
     assert_eq!(d.run(k).id, a);
@@ -297,7 +306,7 @@ fn flow_run_settings_and_tables() {
     let why =
         "⚠ Add at least one variable (a name like 4.t in the Variables tab, or pick with […])";
     assert!(d.says(why), "[run settings] no reason");
-    d.type_into("7.t, lens2.tx, …", 0, "3.t");
+    d.type_into("L1:0.r, L1_air.t, …", 0, "3.t");
     assert_eq!(d.app().c.d.p.opt.vars.len(), 1);
     assert!(!d.says(why));
     // 差し替え: 玉を足して、数えるだけ
@@ -311,12 +320,16 @@ fn flow_run_settings_and_tables() {
     d.expect("Add a tolerance", "no tolerances table");
     d.press("Table: Variables");
     assert!(!shown(&d, "Add a tolerance"));
+    // 公差で合わせ直す値の表は「コンペンセータ」と呼び、空の間は補正なしで評価することを言う
+    let texts = d.texts();
+    assert!(texts.iter().any(|t| t == "Compensators"));
+    assert!(texts.iter().any(|t| t.starts_with("None yet: each trial")));
     // 1 区画ずつの画面では、種類の一覧は表の頭の 1 つだけが出ている
     d.go_to(crate::layout::Area::Table);
     let nth = d.rects(&named("Run type", None)).len() - 1;
     d.choose("Run type", nth, "Optimize");
     assert_eq!(d.app().c.d.p.run_kind, RunKind::Optimize);
-    d.expect("7.t, lens2.tx, …", "the table was changed");
+    d.expect("L1:0.r, L1_air.t, …", "the table was changed");
     // 欄の誤り
     d.in_drawer("Tolerance");
     let set = |d: &mut Drive, v: &str| {
@@ -649,8 +662,12 @@ fn flow_run_nsc_and_branches() {
     d.press_run();
     let b = d.run_json(k);
     assert_ne!(a["source_rays"], b["source_rays"]);
+    let before = d.said("Pupil ray grid");
     d.in_drawer("Compare");
-    assert!(d.says("grid"), "the changed setting is not listed");
+    assert!(
+        d.said("Pupil ray grid") > before,
+        "the changed setting is not listed"
+    );
     d.press("Show on the layout");
     assert_eq!(d.branches(), 0);
     d.press("Show on the layout");

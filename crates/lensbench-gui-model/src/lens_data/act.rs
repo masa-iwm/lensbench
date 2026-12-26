@@ -47,7 +47,7 @@ pub enum Act {
     /// 膜の列を書き換え始めた: 膜の候補（[`Ctx::coats`]）を頼む
     NeedCoatings,
     /// 最適化の変数に足す（名前は serve の set と同じ 4.t など）
-    OptVar(String),
+    OptVar(Vec<String>),
     /// 面 j の列 col の値をマルチコンフィグの表（状態の表）の行にする
     ConfigRow { j: usize, col: Col },
     /// 面 j の列 col の面の上書きを外す（組合せの系、要素の元の値に戻す）

@@ -300,3 +300,29 @@ pub fn config_param(r: &Row, j: usize, col: Col) -> Option<String> {
     };
     Some(format!("{j}.{k}"))
 }
+
+/// 面 j の列 col の右クリックで最適化の変数にする値の名前。今の行が選んだ行 sel（2 行以上）に入っていれば選んだ行の
+/// 全部で、変えられない行・平面の曲率半径・無限遠の厚さは飛ばす。ガラスの dn は変数にしない
+pub fn var_names(
+    rows: &[Row],
+    (j, col): (usize, Col),
+    sel: &[usize],
+    ro: &dyn Fn(usize, Col) -> Option<String>,
+) -> Vec<String> {
+    let name = |k: usize| config_param(rows.get(k)?, k, col);
+    let Some(own) = name(j).filter(|_| col != Col::Material) else {
+        return Vec::new();
+    };
+    if sel.len() < 2 || !sel.contains(&j) {
+        return vec![own];
+    }
+    let flat = |r: &Row| match col {
+        Col::R => !r.r.is_finite() || r.r == 0.0,
+        Col::T => !r.t.is_finite(),
+        _ => false,
+    };
+    let fits = |k: &usize| *k == j || ro(*k, col).is_none() && !rows.get(*k).is_none_or(flat);
+    (sel.iter().filter(|k| fits(k)))
+        .filter_map(|k| name(*k))
+        .collect()
+}

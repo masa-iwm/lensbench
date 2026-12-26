@@ -5,7 +5,7 @@ use lensbench_gui_base::i18n::trf;
 use lensbench_project::surface_view::{PickupView, SolveView, SurfacesView};
 use serde_json::{json, Value};
 
-use super::Col;
+use super::{solve_name, Col};
 
 /// 玉・群（serve の surface の units）
 pub use lensbench_project::surface_view::UnitView as Unit;
@@ -113,7 +113,7 @@ fn solve_text(q: &SolveView) -> (String, String) {
     if let Some(m) = &q.macro_name {
         return (q.what.clone(), trf("macro {}", &[m]));
     }
-    let mut t = format!("{} {}", q.kind, fmt_num(q.value));
+    let mut t = format!("{} {}", solve_name(&q.kind), fmt_num(q.value));
     if let Some(o) = q.other {
         t += &trf("(surface {})", &[&o]);
     }

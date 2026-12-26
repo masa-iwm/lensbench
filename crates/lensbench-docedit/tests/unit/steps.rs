@@ -2,7 +2,7 @@
 
 use lensbench_docedit::doc_view::DocView;
 use lensbench_docedit::gui_view::GuiView;
-use lensbench_docedit::steps::{describe_docs, Step};
+use lensbench_docedit::steps::{describe_docs, history_rows, Step};
 use lensbench_project::Project;
 use serde_json::{json, Value};
 
@@ -223,4 +223,38 @@ fn state_steps_name_gaps_and_states() {
             .push(json!({"name": "U"}));
         assert_eq!(title(&a, &b), "states: 2 items → 3 items");
     }
+}
+
+/// 履歴の行はその操作の直後の状態: 一番新しい段が今、一番下はどの段よりも前。文書を替えた段の下で区切る
+#[test]
+fn a_history_row_goes_to_the_system_right_after_its_step() {
+    let s = |t: &str| Step::new(t, Vec::new());
+    let undo = [s("c"), s("b"), Step::doc("Open")];
+    let redo = [s("d"), s("e")];
+    let rows = history_rows(&undo, &redo);
+    let got: Vec<_> = (rows.iter())
+        .map(|r| {
+            let name = r.line.split("   ").next().unwrap();
+            (name, r.jump, r.redo, r.end)
+        })
+        .collect();
+    let want = [
+        ("e", Some((false, 2)), true, false),
+        ("d", Some((false, 1)), true, false),
+        ("Now: c", None, false, false),
+        ("b", Some((true, 1)), false, false),
+        ("Open", Some((true, 2)), false, true),
+        (
+            "Start (before all the steps)",
+            Some((true, 3)),
+            false,
+            false,
+        ),
+    ];
+    assert_eq!(got, want);
+    // 全部戻した後は、最初の状態が今
+    let rows = history_rows(&[], &redo);
+    assert_eq!(rows[2].line, "Now: Start (before all the steps)");
+    assert_eq!(rows[2].jump, None);
+    assert!(history_rows(&[], &[]).is_empty());
 }

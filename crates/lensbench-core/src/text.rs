@@ -50,39 +50,16 @@ pub fn fill(t: &str, args: &[&dyn std::fmt::Display]) -> String {
     out
 }
 
-/// 有効数字 n 桁（[`fmt_num`] の形）
+/// 有効数字 n 桁（[`fmt_num`] の形。指数で書くときも n 桁までで、足りない桁を 0 で埋めない）
 pub fn fmt_sig(x: f64, n: i32) -> String {
     if x == 0.0 || !x.is_finite() {
         return fmt_num(x);
     }
     let e = x.abs().log10().floor() as i32;
     let k = crate::jet::powi(10f64, n - 1 - e);
-    fmt_num((x * k).round() / k)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn numbers() {
-        assert_eq!(fmt_num(2.0), "2");
-        assert_eq!(fmt_num(-0.5), "-0.5");
-        assert_eq!(fmt_num(0.1234567), "0.123457");
-        assert_eq!(fmt_num(1e-3), "0.001");
-        assert_eq!(fmt_num(9.99e-4), "9.99000e-4");
-        assert_eq!(fmt_num(1e6 + 0.5), "1.00000e6");
-        assert_eq!(fmt_sig(123.456, 3), "123");
-        assert_eq!(fmt_sig(0.0012345, 2), "0.0012");
-        assert_eq!(fmt_sig(0.0, 3), "0");
+    let t = fmt_num((x * k).round() / k);
+    if t.contains('e') {
+        return format!("{x:.*e}", (n - 1).max(0) as usize);
     }
-
-    #[test]
-    fn holes() {
-        assert_eq!(fill("{} and {}", &[&1, &"b"]), "1 and b");
-        assert_eq!(fill("{1} before {0}", &[&"a", &"b"]), "b before a");
-        assert_eq!(fill("{} {}", &[&1]), "1 ");
-        assert_eq!(fill("open { brace", &[]), "open { brace");
-        assert_eq!(fill("{x} stays", &[&1]), "{x} stays");
-    }
+    t
 }

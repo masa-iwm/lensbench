@@ -473,7 +473,7 @@ fn flow_optimize_block_vars() {
     assert!((after.tilt[0] - 1.5).abs() < 1e-12, "{after:?}");
     d.h.state_mut().c.back_to_doc(t0).unwrap();
     assert_eq!(place(&d), before);
-    d.expect("7.t, lens2.tx, …", "the table closed");
+    d.expect("L1:0.r, L1_air.t, …", "the table closed");
 }
 
 /// 公差: パネルを開く → 試行の数を打つ → 公差を 1 行足す
@@ -534,7 +534,9 @@ fn flow_tolerance_in_bulk() {
     }
     // 面ごとの公差: 曲率半径を全部の面に足し、± をまとめて替える
     d.press("Add for all surfaces");
-    d.press_where("the radius item", |l| l.starts_with("Radius (ratio) ("));
+    d.press_where("the radius item", |l| {
+        l.starts_with("Radius (fraction of the radius) (")
+    });
     let n = d.app().c.d.p.tol.tols.len();
     assert!(n >= 4, "{n}");
     d.h.event(egui::Event::Text("0.004".into()));

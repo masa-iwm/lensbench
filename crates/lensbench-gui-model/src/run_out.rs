@@ -17,6 +17,8 @@ use lensbench_docedit::runs::{
 use lensbench_gui_base::i18n::{tr, trf};
 use serde_json::Value;
 
+use crate::undo::set_lines::place_name;
+
 /// 字の見せ方
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Look {
@@ -230,6 +232,10 @@ fn value_text(v: &Option<Value>) -> String {
         None | Some(Value::Null) => "—".into(),
         Some(Value::Number(n)) => n.as_f64().map_or_else(|| n.to_string(), |x| short(x, 6)),
         Some(Value::String(s)) => s.clone(),
+        Some(Value::Bool(true)) => tr("On").into(),
+        Some(Value::Bool(false)) => tr("Off").into(),
+        // 既定のままの組（省けばしない探し方など）
+        Some(Value::Object(m)) if m.is_empty() => tr("On").into(),
         Some(v) => v.to_string(),
     }
 }
@@ -241,10 +247,19 @@ pub fn versus<T>(a: &Run<T>, b: &Run<T>) -> Vec<Part> {
         let t = tr("These runs started from different systems (or from another state or beam)");
         Part::line(t, Look::Warn)
     });
+    let desc = crate::run_set::desc_of(a.kind);
+    let settings: Vec<Pair> = (c.settings.iter())
+        .map(|(n, x, y)| {
+            // 解析と同じ欄の実行（ゴースト・ノンシーケンシャルなど）は、解析の欄の名前
+            let form = lensbench_gui_base::argform::analysis_label(a.kind.name(), n);
+            let name = form.map_or_else(|| place_name(desc, n), str::to_owned);
+            (name, x.clone(), y.clone())
+        })
+        .collect();
     let parts: [(&str, &[Pair]); 3] = [
         (tr("Result"), &c.metrics),
         (tr("Solved values"), &c.values),
-        (tr("Settings that differ"), &c.settings),
+        (tr("Settings that differ"), &settings),
     ];
     let mut rows = Vec::new();
     for (title, pairs) in parts.into_iter().filter(|p| !p.1.is_empty()) {

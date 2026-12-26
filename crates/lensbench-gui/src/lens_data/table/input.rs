@@ -289,7 +289,8 @@ pub(super) fn kbd_menu(ui: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, out: &
                             done = true;
                             out.acts.push(a);
                         }
-                        let a = cell_menu(ui, menu, j, col, r, v.bire_of(j), c.macros);
+                        let of = (c.macros, &v.var_names(c, j, col)[..]);
+                        let a = cell_menu(ui, menu, j, col, r, v.bire_of(j), of);
                         done |= !a.is_empty();
                         // 選んだ行が複数なら、[…] で変えた値は選んだ行全部に
                         out.acts.extend(v.spread(c, j, col, a));

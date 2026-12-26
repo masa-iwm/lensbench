@@ -11,10 +11,11 @@ const ALL: Modifiers = Modifiers {
 };
 
 impl Drive {
-    /// ファイル p を新しいタブに開く
+    /// ファイル p を新しいタブに開く（別の所へ写したファイルで、参照しているファイルが無くても）
     fn open_tab(&mut self, p: PathBuf) -> u64 {
         crate::files::answer_next(Some(p));
         self.menu(&["File", "Open… (Ctrl+O)"]);
+        self.open_as_is();
         self.app().c.d.id
     }
 
@@ -186,6 +187,7 @@ fn flow_close_stops_the_running_calculation() {
 /// 文書 at で公差を回して閉じる。saved があれば、変えてから 1 枚を「保存して閉じる」
 fn close_running(at: &str, saved: Option<&std::path::Path>) {
     let mut d = Drive::quiet("close, stop", open(at));
+    d.open_as_is();
     if saved.is_some() {
         d.add_state();
     }

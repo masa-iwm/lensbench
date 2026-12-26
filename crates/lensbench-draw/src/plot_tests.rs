@@ -1,5 +1,5 @@
 use super::*;
-use lensbench_analysis::figure::{Axis, Row, Text as T};
+use lensbench_analysis::figure::{Axis, Key, Overlay, Row, Text as T};
 
 /// 字は 1 字 6×12 点とみる
 fn m(t: &str, _: Font) -> V2 {
@@ -180,6 +180,37 @@ fn a_cloud_paints_each_place_once() {
             .count(),
         70
     );
+}
+
+/// 重ねた比べる相手の点は × で、今の点（四角）と形で見分けられる。凡例も ×
+#[test]
+fn points_of_the_other_result_are_crosses() {
+    let pts: Vec<_> = (0..400)
+        .map(|i| [(i % 20) as f64, (i / 20) as f64])
+        .collect();
+    let mut p = Panel::new(Axis::default(), Axis::default());
+    p.series = vec![Series::new(T::raw("a"), Tone::Index(0), pts).dots()];
+    p.legend = true;
+    let now = fig(vec![p], 1);
+    // （四角、×）の数。× は斜めの線 2 本
+    let count = |f: &Figure| {
+        let d = drawn(f, &Look::default(), &Zoom::new());
+        let slanted = |p: &&Prim| matches!(p, Prim::Line(q, _, _) if q.len() == 2 && q[0].x != q[1].x && q[0].y != q[1].y);
+        let squares = d.prims.iter().filter(|p| matches!(p, Prim::Fill(..)));
+        (squares.count(), d.prims.iter().filter(slanted).count() / 2)
+    };
+    assert_eq!(count(&now), (400, 0));
+    let mut both = now.overlay(&now, &Overlay::Other(T::raw("kept")));
+    // 凡例の四角 1 つと × 1 つが増える
+    let (squares, crosses) = count(&both);
+    assert_eq!(squares, 401);
+    assert!(crosses > 100, "{crosses}");
+    // 見方が凡例を持つ図（スポット）でも、相手の名前の見本は ×
+    let mut keyed = now.clone();
+    keyed.views[0].key = vec![Key::tone(Tone::Index(0), T::raw("0.55 µm"))];
+    both = keyed.overlay(&keyed, &Overlay::Other(T::raw("kept")));
+    let k = both.views[0].key.last().unwrap();
+    assert!(k.cross && k.stroke.is_none() && k.label == T::raw("kept"));
 }
 
 /// 縦に並ぶ同じ軸のグラフは、横軸の名前をいちばん下にだけ出す

@@ -39,6 +39,16 @@ impl Step {
         }
     }
 
+    /// 変わった所の一覧 `details` の要約を、名前 `kind` に添えた段
+    pub fn with_details(kind: String, mut details: Vec<String>) -> Step {
+        let title = match summary(&details) {
+            Some(t) => format!("{kind}: {t}"),
+            None => kind,
+        };
+        cut(&mut details);
+        Step::new(title, details)
+    }
+
     /// 文書を替えた段（新規・開く）
     pub fn doc(title: &str) -> Step {
         Step {
@@ -70,6 +80,74 @@ impl Step {
     }
 }
 
+/// 変わった所の一覧の 1 行の要約（空なら None）
+fn summary(details: &[String]) -> Option<String> {
+    match details {
+        [] => None,
+        [one] => Some(one.clone()),
+        [first, rest @ ..] => Some(trf("{} and {} more", &[first, &rest.len()])),
+    }
+}
+
+/// 変わった所の一覧を上限までにする
+fn cut(details: &mut Vec<String>) {
+    if details.len() > MAX_DETAILS {
+        let more = details.len() - MAX_DETAILS;
+        details.truncate(MAX_DETAILS);
+        details.push(trf("{} more", &[&more]));
+    }
+}
+
+/// 履歴の一覧の 1 行: その段の直後の状態（一番下の行は、どの段よりも前の状態）
+pub struct HistoryRow {
+    /// 行の字（段の名前と、積んでからの時間）
+    pub line: String,
+    /// ホバーの文（変わった所が 2 つ以上の段だけ）
+    pub tip: Option<String>,
+    /// 押すと戻す（true）・やり直す向きと段の数。今の状態の行は None
+    pub jump: Option<(bool, usize)>,
+    /// やり直す段（薄く書く）
+    pub redo: bool,
+    /// 下に区切りの線を引く（文書を替えた段。その下は前の文書）
+    pub end: bool,
+}
+
+/// 履歴の一覧の行（新しい順）。`undo` は元に戻す段の新しい順、`redo` はやり直す段の次の順。どの行を押しても、その行の
+/// 操作をした直後の状態になる。段が 1 つも無ければ空
+pub fn history_rows(undo: &[Step], redo: &[Step]) -> Vec<HistoryRow> {
+    if undo.is_empty() && redo.is_empty() {
+        return Vec::new();
+    }
+    let row = |s: &Step, jump: Option<(bool, usize)>| {
+        let line = format!("{}   {}", s.title, s.age());
+        HistoryRow {
+            line: match jump {
+                Some(_) => line,
+                None => trf("Now: {}", &[&line]),
+            },
+            tip: (s.details.len() > 1).then(|| s.tip()),
+            jump,
+            redo: jump.is_some_and(|j| !j.0),
+            end: s.doc,
+        }
+    };
+    let back = |k: usize| (k > 0).then_some((true, k));
+    let first = tr("Start (before all the steps)");
+    let start = HistoryRow {
+        line: match undo.is_empty() {
+            true => trf("Now: {}", &[&first]),
+            false => first.into(),
+        },
+        tip: None,
+        jump: back(undo.len()),
+        redo: false,
+        end: false,
+    };
+    let ahead = (redo.iter().enumerate().rev()).map(|(i, s)| row(s, Some((false, i + 1))));
+    let done = undo.iter().enumerate().map(|(i, s)| row(s, back(i)));
+    ahead.chain(done).chain([start]).collect()
+}
+
 /// 要素の面の値の、文書の値（要素を光が進む向き）と面の表の値の符号の比（±1）: 要素の id・面（座標ブレークを除く、
 /// 系の並びの向き）・値の名前（[`crate::face_edit::block_sign`]）から。分からない面は 1
 pub type SignOf<'a> = &'a dyn Fn(&str, usize, &str) -> f64;
@@ -89,16 +167,8 @@ pub fn describe_docs(
     } else {
         Vec::new()
     };
-    let title = match details.as_slice() {
-        [] => base,
-        [one] => one.clone(),
-        [first, rest @ ..] => trf("{} and {} more", &[first, &rest.len()]),
-    };
-    if details.len() > MAX_DETAILS {
-        let more = details.len() - MAX_DETAILS;
-        details.truncate(MAX_DETAILS);
-        details.push(trf("{} more", &[&more]));
-    }
+    let title = summary(&details).unwrap_or(base);
+    cut(&mut details);
     let title = match kind {
         Some(k) => format!("{k}: {title}"),
         None => title,

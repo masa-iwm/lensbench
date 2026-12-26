@@ -68,3 +68,46 @@ fn flow_selection_follows_reorder_and_undo() {
     assert_eq!(d.app().c.d.p.sel.elem(), None);
     assert_eq!(d.app().c.d.p.combo_view.sel(), None);
 }
+
+/// 面をまとめて選んで最適化の変数にする: 選んだ面の厚さが全部入り、表の画面のまま続けて選べる。もう一度押しても増えない
+#[test]
+fn flow_selected_rows_become_variables() {
+    let mut d = Drive::quiet("rows to variables", open("tests/refs/A0/system.zmx"));
+    d.press_where("a thickness cell", |l| l == "Surface 1 Thickness");
+    for _ in 0..2 {
+        d.h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::ArrowDown);
+        d.h.run_steps(1);
+    }
+    for _ in 0..2 {
+        d.h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::F10);
+        d.h.run_steps(2);
+        d.press("Make optimization variables (1.t, 2.t, 3.t)");
+        d.settle();
+        let sys = d.app().c.param_sys();
+        let vars = d.app().c.d.p.opt.vars.iter();
+        let faces: Vec<_> = vars
+            .map(|v| lensbench_gui_model::run_set::var_names::to_system(&sys, &v.name))
+            .collect();
+        let want = ["1.t", "2.t", "3.t"].map(|n| Some(n.to_string()));
+        assert_eq!(faces, want);
+        assert!(d.labels().iter().any(|l| l == "Surface 1 Thickness"));
+    }
+}
+
+/// 群を選ぶと、移動の欄の下に、どの状態の値かが出る
+#[test]
+fn flow_group_shift_says_whose_state_it_is() {
+    let mut d = Drive::quiet(
+        "group state",
+        open("examples/projects/P6_states_focus_group.json"),
+    );
+    // 基本を見ている間は出ない
+    d.press_row("front");
+    let note = "This is the shift in state";
+    assert!(!d.texts().iter().any(|t| t.starts_with(note)));
+    d.h.state_mut().c.msgs.push(Msg::CycleConfig(false));
+    d.settle();
+    let state = (d.app().c.d.doc.gui_view().state.clone()).expect("a state is shown");
+    let want = format!("This is the shift in state “{state}”; the other states keep theirs");
+    assert!(d.texts().contains(&want), "{:?}", d.texts());
+}

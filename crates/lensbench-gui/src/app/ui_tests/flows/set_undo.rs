@@ -47,10 +47,19 @@ fn flow_undo_tolerance_settings() {
     d.settle();
     seen.push(tol(&d));
     d.press("Add for all surfaces");
-    d.press_where("the radius item", |l| l.starts_with("Radius (ratio) ("));
+    d.press_where("the radius item", |l| {
+        l.starts_with("Radius (fraction of the radius) (")
+    });
     seen.push(tol(&d));
     assert!(seen.windows(2).all(|w| w[0] != w[1]), "{seen:?}");
-    assert_eq!(steps(&d, true), vec!["Settings: Tolerance"; 3]);
+    let titles = steps(&d, true);
+    assert_eq!(titles.len(), 3);
+    assert!(
+        titles
+            .iter()
+            .all(|t| t.starts_with("Settings: Tolerance: ")),
+        "{titles:?}"
+    );
     let built = d.app().c.d.sys_gen;
     for v in seen.iter().rev().skip(1) {
         command(&mut d, Key::Z);
@@ -144,7 +153,11 @@ fn flow_undo_new_brings_the_settings_back() {
     d.settle();
     assert_eq!(tol(&d), was);
     assert!(!d.ids().is_empty());
-    assert_eq!(steps(&d, true), ["Settings: Tolerance"]);
+    let titles = steps(&d, true);
+    assert!(
+        titles.len() == 1 && titles[0].starts_with("Settings: Tolerance: "),
+        "{titles:?}"
+    );
 }
 
 /// 実行の設定と表を出すだけでは、段は積まれない
@@ -380,7 +393,11 @@ fn flow_choice_into_a_range_of_settings() {
     let lenses = after["lenses"].as_object().expect("lens rows");
     assert_eq!(lenses.len(), 3, "{after}");
     assert!(lenses.values().all(|l| l == "precision"), "{after}");
-    assert_eq!(steps(&d, true), ["Settings: Tolerance"]);
+    let titles = steps(&d, true);
+    assert!(
+        titles.len() == 1 && titles[0].starts_with("Settings: Tolerance: "),
+        "{titles:?}"
+    );
     command(&mut d, Key::Z);
     d.settle();
     assert_eq!(tol(&d), before);

@@ -60,6 +60,19 @@ impl Core {
         v.sort_unstable_by_key(|c| c.0);
         v
     }
+
+    /// 今の場のカードの図に付く注意（比べる相手との違いなど。題の行の印にも数えるもの）
+    pub(super) fn all_figure_notes(&self, ctx: &egui::Context) -> Vec<(u64, &str, Vec<String>)> {
+        let mut v: Vec<_> = (self.d.results.iter())
+            .filter(|(_, r)| !r.parked && r.error.is_none())
+            .filter_map(|(id, r)| {
+                let h = crate::figure_view::head(ctx, *id, &r.cmd)?;
+                (!h.notes.is_empty()).then(|| (*id, r.cmd.as_str(), h.notes.clone()))
+            })
+            .collect();
+        v.sort_unstable_by_key(|c| c.0);
+        v
+    }
 }
 
 /// 題の行の印。notes は結果の注意（英語の文）、more は訳した文。無ければ出さない

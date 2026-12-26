@@ -346,6 +346,11 @@ fn doc_unit(doc: &str) -> Option<String> {
     (!u.is_empty() && u.chars().count() <= 12).then(|| u.to_string())
 }
 
+/// 解析 `cmd` の引数 `name` の欄の名前（決めた短い名前が無ければ None）
+pub fn analysis_label(cmd: &str, name: &str) -> Option<&'static str> {
+    labels::analysis_label(cmd, name).map(tr)
+}
+
 /// 解析 `cmd` の欄の一覧。`args` は計算の側が返す引数の一覧（serve の `analysis_args`）
 pub fn analysis_specs(cmd: &str, args: Vec<Value>) -> Vec<ArgSpec> {
     let mut v = ArgSpec::parse_list(&Value::Array(args));

@@ -185,6 +185,14 @@ Decenter y	偏心 y
 Tilt x	チルト x
 Tilt y	チルト y
 Image at paraxial focus	像面を近軸の焦点へ
+File not found	ファイルが見つかりません
+{} uses files that can't be found: {}	{} が使うファイルが見つかりません: {}
+Open as is	このまま開く
+Opens the project without these files. It can't be computed until they are replaced or removed.	これらのファイルが無いまま開きます。差し替えるか消すまで、計算はできません。
+Choose the location of {}…	{} の場所を選ぶ…
+Choose where the file is now. Files that moved together are found in the same folder. The project itself changes only when you save it.	ファイルの今の場所を選んでください。一緒に移したファイルは、同じフォルダから探します。プロジェクトのファイルは、保存するまで変わりません。
+The paraxial focus is {} mm behind the image plane	近軸の焦点は像面の {} mm 後ろです
+The paraxial focus is {} mm in front of the image plane	近軸の焦点は像面の {} mm 手前です
 focusing	ピント合わせ
 Image at paraxial focus (last air {} mm)	像面を近軸の焦点へ（最後の間隔 {} mm）
 Image at smallest spot	像面を最小スポットへ
@@ -332,6 +340,7 @@ The system changed before the edit was finished, so the edit was not applied. Tr
 The previous edit is still being applied. Try again when it is done	前の変更を当てています。終わってからもう一度変えてください
 The system is being rebuilt. Try again when it is done	組み直しています。終わってからもう一度変えてください
 The project will be saved when the system is rebuilt	組み直しが終わったら保存します
+∞ (collimated output)	∞（出る光が平行）
 {} decides this value, so the value written here ({}) is not used. To use it, remove it in the Lens Data table (right-click the cell)	{} が値を決めているので、ここに書いた値（{}）は使われません。使うには、レンズデータの表で外してください（セルを右クリック）
 The thickness of a glass must be 0 or more	ガラスの厚みは 0 以上
 The spacing after this surface is on the coordinate row after it	この面の後の間隔は、後ろの座標の行にあります
@@ -617,6 +626,9 @@ The range has no .zmx stop surface	範囲に .zmx の絞りの面がありませ
 OPD of one ray [waves] − target (like OPDC)	1 本の光線の OPD [波] − 目標（OPDC 相当）
 x or y of the beam centroid on the image − target (same rays as the spot term; e.g. a compensator that centres the returned spot with a mirror tilt)	像面の光束の重心の x か y − 目標（スポットの項と同じ光線。ミラーのチルトで像点を合わせる補償など）
 Position / direction cosine of one real ray in the surface's local coordinates − target (like REAX–REAC; TRAX, OPTH, RAGX, RAID etc. by q)	1 本の実光線の面のローカル座標での位置・方向余弦 − 目標（REAX〜REAC 相当。q で TRAX・OPTH・RAGX・RAID なども）
+L1:0.r, L1_air.t, …	L1:0.r・L1_air.t など
+None yet: each trial is evaluated without compensation. Add what is adjusted at assembly (e.g. the gap before the image)	まだありません。試行は補正なしで評価します。組み立てで合わせる値（像面の前の間隔など）を足してください
+Type a name, or pick one with […]	名前を打つか、「…」から選んでください
 7.t, lens2.tx, …	7.t・lens2.tx など
 MTF − target (default target 1). kind: diffraction, square (square-wave response, like MSW*), geometric (like GMT*; diff_limit scales by the diffraction limit) or huygens (like MTH*). dir avg: mean of tan and sag (like MTFA)	MTF − 目標（デフォルトの目標 1）。kind: diffraction（回折）・square（矩形波の応答、MSW* 相当）・geometric（GMT* 相当、diff_limit で回折限界をかける）・huygens（MTH* 相当）。dir avg: タンジェンシャルとサジタルの平均（MTFA 相当）
 Enclosed energy − target: with size_at the size [lens units] that holds that fraction of the light (like GENC and DENC), with fraction_at the fraction inside that size (like GENF and DENF). method: geometric rays, fft or huygens PSF; airy multiplies the geometric circle by the Airy disk	包囲エネルギー − 目標: size_at ならその割合の光が入る大きさ [レンズ単位]（GENC・DENC 相当）、fraction_at ならその大きさに入る光の割合（GENF・DENF 相当）。method: geometric（光線）・fft・huygens（PSF）。airy は幾何の円にエアリー像の割合をかける
@@ -805,7 +817,7 @@ The system has no lens with this name, so the row has no effect	この名前の�
 The system has no group or element with this name, so the row has no effect	この名前の群・要素はシステムに無いので、この行は効かない
 ± (0: no tolerance, empty: the value shown in gray)	±（0 は公差なし、空なら薄い字の値）
 A tolerance is 0 or more	公差は 0 以上
-Radius (ratio)	曲率半径（比）
+Radius (fraction of the radius)	曲率半径（半径に対する割合）
 Thickness and air gaps	厚み・空気の間隔
 Surface decenter X and Y	面の偏心 X・Y
 Surface tilt X and Y	面のチルト X・Y
@@ -1081,10 +1093,10 @@ from the STEP	STEP から
 from the spec table; the glass is assumed centered	仕様表から。座の位置は中央と仮定
 Also save the mount (placed as a mechanical part when the item is added to a system)	マウントも保存します（システムに置くと、機構部品として付きます）
 Others	そのほか
-Detector block at the image surface (the end of the current path: the last block of the project or of a beam-splitter port; the last air is the distance to the detector). Empty fields use the defaults	像面に置く検出器のブロック（今の経路の終わり: プロジェクトか BS の口の先の最後のブロック。最後の間隔が検出器までの距離）。空の欄はデフォルト値
-On this path the light goes back out of port A of the beam splitter, so there is no place for a detector after it. Choose a beam or a path that leaves by another port	この経路では光が BS の口 A から戻って出るので、後に検出器を置く所がありません。ほかの口から出る光束か経路を選んでください
-This path ends with a mirror that goes back (now off), which must stay the last block of the port, so a detector can't follow it. Delete the mirror, or choose another path	この経路は、往路を戻るミラー（今は OFF）で終わります。このミラーは口の並びの最後でなければならないので、後ろに検出器を置けません。ミラーを削除するか、別の経路を選んでください
-The light of this beam or path turns back again or leaves by another side of a beam splitter, so the end of its path is not a fixed place in the project. Choose a beam or a path that ends after the last block of a port, and put the detector there	この光束・経路の光は、途中でもう 1 度折り返すか、BS の別の側へ抜けるので、終わりがプロジェクトの中の決まった所になりません。口の並びの最後で終わる光束か経路を選んで、検出器を置いてください
+Detector block at the image surface (the end of the current path: the last block of the project or of a beam-splitter port; the last air is the distance to the detector). Empty fields use the defaults	像面に置く検出器のブロック（今の経路の終わり: プロジェクトか BS のポートの先の最後のブロック。最後の間隔が検出器までの距離）。空の欄はデフォルト値
+On this path the light goes back out of port A of the beam splitter, so there is no place for a detector after it. Choose a beam or a path that leaves by another port	この経路では光が BS のポート A から戻って出るので、後に検出器を置く所がありません。ほかのポートから出る光束か経路を選んでください
+This path ends with a mirror that goes back (now off), which must stay the last block of the port, so a detector can't follow it. Delete the mirror, or choose another path	この経路は、往路を戻るミラー（今は OFF）で終わります。このミラーはポートの並びの最後でなければならないので、後ろに検出器を置けません。ミラーを削除するか、別の経路を選んでください
+The light of this beam or path turns back again or leaves by another side of a beam splitter, so the end of its path is not a fixed place in the project. Choose a beam or a path that ends after the last block of a port, and put the detector there	この光束・経路の光は、途中でもう 1 度折り返すか、BS の別の側へ抜けるので、終わりがプロジェクトの中の決まった所になりません。ポートの並びの最後で終わる光束か経路を選んで、検出器を置いてください
 Detector	検出器
 Detector {} is not available in this build (its settings are kept)	検出器 {} はこの版で使えません（設定はそのまま残します）
 Detector settings: {}	検出器の設定: {}
@@ -1439,8 +1451,9 @@ Copied the figure as an image	図を画像でコピーしました
 Remove (Ctrl+Z to undo)	削除（Ctrl+Z で元に戻す）
 Next state of the system (Shift: previous). In the Lens Data table, selects all rows	システムの次の状態（Shift で前へ）。レンズデータの表を使っているときは全部の行を選択
 New (Ctrl+Z to undo)	新規（Ctrl+Z で戻す）
-Adds it to the Variables table of the Optimize panel and shows the panel	最適化のパネルの変数の表に追加して、パネルを出す
+Adds the value to the Variables table of the Optimize panel. With several rows selected, adds the value of each	最適化のパネルの変数の表に追加する。行をまとめて選んでいるときは、選んだ行の全部を追加する
 Make an optimization variable ({})	最適化の変数にする（{}）
+Make optimization variables ({})	まとめて最適化の変数にする（{}）
 {} states	状態 {} 個
 Status history	状態の履歴
 {} elements	要素 {} 個
@@ -1805,7 +1818,7 @@ A group name cannot contain /	群の名前に / は使えない
 A group named {} already exists	群 {} はもうある
 Select whole elements to make a group	群にするには要素をまるごと選ぶ
 A group must be consecutive elements in one path (not across a beam splitter)	群は 1 つの光路の続いた要素だけ（BS をまたげない）
-A beam splitter with arms cannot be put in a group	口の先の並びを持つ BS は群に入れられない
+A beam splitter with arms cannot be put in a group	ポートの先の並びを持つ BS は群に入れられない
 The range covers only part of a group (select the whole group, or only inside it)	範囲が群の一部だけにかかる（群をまるごとか、群の中だけを選ぶ）
 {} is not a group of the system	{} はシステムの群でない
 role {}	役割 {}
@@ -1875,8 +1888,15 @@ Glass substitution: merit {} → {} ({} candidates tried)	ガラス置換: メ�
 No glass was changed (none improved the merit)	ガラスは変わりませんでした（メリットファンクションの良くなる候補がありません）
 History	操作の履歴
 History: go back or forward several steps at once	操作の履歴: 何段でもまとめて戻す・進める
-Click a step to go back (or forward) to just before it. Newest at the top; redo steps above Now	段を押すと、その段の前まで一度に戻る（やり直す段は進む）。新しい段が上、やり直す段は「今」の上
-▶ Now	▶ 今
+Click a row to go to the system right after that step. Newest at the top; the rows above Now are steps to redo	行を押すと、その操作をした直後のシステムになります。新しい段が上で、「今」より上はやり直す段です
+Now: {}	今: {}
+Start (before all the steps)	最初（どの操作よりも前）
+Variables per state	状態ごとの変数
+Merit terms	メリットファンクションの項
+Groups	群
+Write substituted glasses only to the states	置換したガラスは状態だけに書く
+{}: removed {}	{}: {} を削除
+{}: added {}	{}: {} を追加
 No steps yet	まだ段は無い
 Paraxial Gaussian beam	近軸ガウスビーム
 Paraxial Gaussian beam: beam size, waist, divergence and Rayleigh range after each surface	近軸ガウスビーム: 各面の後のビーム径・ウエスト・広がり角・レイリー長
@@ -1971,7 +1991,7 @@ Two or more beams are named {}	光束 {} が 2 つ以上あります
 Which pass through the lens since the last turn (from 0)	前の折り返しからレンズを何回目に通るか（0 から）
 Which pass through the BS since the last turn, in either direction (from 0)	前の折り返しから BS を何回目に通るか（向きによらず、0 から）
 BS face	BS の面
-The face of the BS that partly reflects the beam (a to d of a cube, front or back of a plate). After a reflection inside the BS, the next letter of the path chooses the port	光束を部分反射で戻す BS の面（キューブは a〜d、平板は front か back）。BS の中で反射した後は、経路の次の文字で口を選びます
+The face of the BS that partly reflects the beam (a to d of a cube, front or back of a plate). After a reflection inside the BS, the next letter of the path chooses the port	光束を部分反射で戻す BS の面（キューブは a〜d、平板は front か back）。BS の中で反射した後は、経路の次の文字でポートを選びます
 Turn {} at	{} 回目の折り返し
 Turn back again at another surface (the direction alternates: out, back, out…)	もう一度、別の面で折り返します（向きは往路・復路・往路…と入れ替わります）
 Pass	回
@@ -1999,6 +2019,7 @@ Change item…	品を変える…
 No mechanical part {}	機構部品 {} がありません
 No other part of the same kind in the catalogs	カタログに同じ種類のほかの品がありません
 Only a catalog lens can replace a lens	レンズはカタログのレンズでだけ差し替えられます
+Only a lens can be replaced. To use a catalog part here, add it after this element, then remove this element	差し替えられるのはレンズだけです。ここにカタログの品を使うには、この要素の後に足してから、この要素を削除してください
 Only a lens can be replaced with a catalog lens	カタログのレンズで差し替えられるのはレンズだけです
 Only a mechanical part can replace a mechanical part	機構部品は機構部品でだけ差し替えられます
 Replaced {} with {}	{} を {} に差し替えました
@@ -2230,7 +2251,7 @@ Subaperture	部分開口
 Full-field aberration: Zernike defocus, astigmatism, coma or one term on a grid of fields in x and y	視野全体の収差: x・y の視野のグリッドの上の Zernike の焦点ずれ・非点・コマか 1 つの項
 Surface map	面の図
 Surface cross section	面の断面
-Sag table	Sag Table
+Sag table	サグの表
 Slope deviation	勾配の差
 Polarization pupil map	偏光の瞳の図
 Transmission fan	透過の扇
@@ -3157,6 +3178,7 @@ Add a state copied from {}	{} を写した状態を足す
 Add a state with the base values	基本の値の状態を足す
 + State	＋ 状態
 Change per state	状態ごとに変える
+Change per state (makes 2 states)	状態ごとに変える（状態を 2 つ作る）
 Change per state: {}	状態ごとに変える: {}
 Adds this value as a row of the States table, so each state can have its own value	この値を「状態」の表の行にし、状態ごとに値を変えられるようにする
 Change this value per state: adds it as a row of the States table (with no states yet, two are added)	この値を状態ごとに変える: 「状態」の表に行を足す（状態がまだ無ければ 2 つ足す）
@@ -3550,6 +3572,28 @@ No group shift or gap differs between the states, so the parameters were left as
 Filled in {} states and {} parameters	状態 {} 個と解くパラメータ {} 個を入れました
 Solved from: {}	解き始めの値: {}
 Small colored numbers: difference from before the change	色つきの小さい数: 変更前との差
+No part meets all the filters. Parts are found without one of these: {}	すべての条件に合う品はありません。次のどれかを外すと品が出ます: {}
+No part meets these filters	この条件に合う品はありません
+{}: Min is greater than Max	{}: 最小が最大より大きくなっています
+Marginal ray height	マージナル光線の高さ
+Real marginal ray height (pupil zone)	実光線のマージナル光線の高さ（瞳の帯）
+Chief ray height	主光線の高さ
+Pupil position	瞳の位置
+Distance from a surface	面からの距離
+Thickness compensator	厚みの和を一定に
+Center of curvature	曲率中心
+Marginal ray angle	マージナル光線の角度
+Chief ray angle	主光線の角度
+Normal to the marginal ray	マージナル光線に垂直
+Normal to the chief ray	主光線に垂直
+Aplanatic	不遊
+Element power	要素のパワー
+Concentric with a surface	面と同心
+Concentric with the center of a radius	曲率中心と同心
+F-number	F 値
+Spectrum source	スペクトルの出どころ
+QE source	QE の出どころ
+This is the shift in state “{}”; the other states keep theirs	状態「{}」での移動です。ほかの状態の値は変わりません
 {}: the states change this value, so the result can't be put into them together (only group shifts and gaps can have a value per state; optimize one state at a time)	{}: 状態がこの値を変えているので、結果をまとめて入れられません（状態ごとの値にできるのは群の移動と間隔だけです。状態を 1 つずつ最適化してください）
 {}: only group shifts and gaps can be varied in some of the states (leave its State cell empty)	{}: 一部の状態だけで変えられるのは群の移動と間隔だけです（「状態」の列を空にしてください）
 {} (change or remove the settings marked with ?)	{}（? の付いた設定を直すか、外してください）

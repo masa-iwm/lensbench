@@ -26,6 +26,7 @@ use lensbench_gui_base::links::Clip;
 use lensbench_gui_kit::theme;
 use lensbench_gui_kit::widgets::key_turn::KeyTurn;
 pub(crate) use lensbench_gui_model::lens_data::*;
+use lensbench_gui_model::run_set::opt::make_vars;
 
 /// 写した表の列の名前（パラメータは番号の名前）
 #[cfg(test)]

@@ -371,3 +371,51 @@ fn the_time_left_waits_for_a_steady_guess() {
     assert!(t(10.0).contains("30"), "{}", t(10.0));
     assert!(t(10.0).len() > t(1.0).len());
 }
+
+/// 2 つの実行の違う設定は、JSON の鍵でなく画面の名前と値で並べる
+#[test]
+fn settings_that_differ_carry_their_names() {
+    let mut r = lensbench_docedit::runs::Runs::<Option<u32>>::default();
+    let mut run = |p: Value| {
+        let id = r.begin(RunKind::Swap, p, false, None);
+        r.finish(RunKind::Swap, 1.0, Ok((None, Default::default(), false)));
+        id
+    };
+    let a = run(json!({"vars": [{"name": "a.t", "hi": 5.0}]}));
+    let b = run(json!({"vars": [{"name": "a.t", "hi": 9.0}], "hammer": {}}));
+    let parts = versus(r.get(a).unwrap(), r.get(b).unwrap());
+    let cell = |c: &Cell| match c {
+        Cell::Text(t) | Cell::Num(t) | Cell::Look(t, _) => t.clone(),
+        c => panic!("{c:?}"),
+    };
+    let rows: Vec<Vec<String>> = (grid(&parts, "run_versus").rows.iter())
+        .map(|r| r.iter().map(cell).collect())
+        .collect();
+    let row = |t: &str| rows.iter().find(|r| r[0] == t).map(|r| r[1..3].to_vec());
+    assert_eq!(
+        row("Hammer"),
+        Some(vec!["—".into(), "On".into()]),
+        "{rows:?}"
+    );
+    assert_eq!(
+        row("Variables 1 · Max"),
+        Some(vec!["5".into(), "9".into()]),
+        "{rows:?}"
+    );
+}
+
+/// 解析と同じ欄の実行は、解析の欄の名前で並べる
+#[test]
+fn trace_settings_that_differ_carry_their_names() {
+    let mut r = lensbench_docedit::runs::Runs::<Option<u32>>::default();
+    let mut run = |p: Value| {
+        let id = r.begin(RunKind::Nsc, p, false, None);
+        r.finish(RunKind::Nsc, 1.0, Ok((None, Default::default(), false)));
+        id
+    };
+    let (a, b) = (run(json!({"grid": 5})), run(json!({"grid": 9})));
+    let parts = versus(r.get(a).unwrap(), r.get(b).unwrap());
+    let rows = &grid(&parts, "run_versus").rows;
+    let named = |c: &Cell| matches!(c, Cell::Text(t) if t == "Pupil ray grid");
+    assert!(rows.iter().any(|r| named(&r[0])));
+}

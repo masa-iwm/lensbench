@@ -1115,7 +1115,7 @@ lens surface {}: not glass after it	レンズの面 {}: 後がガラスではあ
 lens surface {}: the first and last surfaces of a lens can't be mirrors	レンズの面 {}: レンズの最初と最後の面はミラーにできません
 both blocks after a mirror and BS branches (a return path going into a BS branch)	ミラーの後のブロックと、BS の分岐の両方があります（復路が BS の分岐へ進む経路）
 a group with a mirror can't be moved (set shift to 0)	ミラーを含む群は動かせません（shift は 0 に）
-a detector must be the last block of the project or of a BS port (not inside a group or user catalog)	検出器はプロジェクトか BS の口の先の並びの最後のブロックだけに置けます（群・ユーザーカタログの中には置けません）
+a detector must be the last block of the project or of a BS port (not inside a group or user catalog)	検出器はプロジェクトか BS のポートの先の並びの最後のブロックだけに置けます（群・ユーザーカタログの中には置けません）
 the object-side aperture angle can't be found (the marginal rays don't start)	物体側の開口の角を求められません（周辺光線が出ません）
 the source puts no power on the pupil rays	光源が瞳の光線にパワーを与えません
 exposure {t} (more than 0)	露光時間 {t}（0 より大きい値）
@@ -1365,7 +1365,7 @@ a decentered or tilted import on the return path is not supported	往路を戻�
 beam {name}: turn block {}: write a path into an import as import/block	光束 {name}: turn のブロック {}: インポートの中への道は インポート/ブロック と書いてください
 turn: a lens in a BS branch inside a group can't be turned in	turn: 群の中の BS の分岐のレンズでは折り返せません
 turn: going out again from a lens in a group (put the turns outside the group, or turn once in it)	turn: 群の中のレンズからもう一度往路へは折り返せません（折り返しを群の外に置くか、群の中では 1 回だけにしてください）
-turn: the return path leaves a BS without branches (write the arms as the BS ports b, c and d)	turn: 戻りの道が分岐の無い BS から出ます（腕を BS の口の先 b・c・d に書いてください）
+turn: the return path leaves a BS without branches (write the arms as the BS ports b, c and d)	turn: 戻りの道が分岐の無い BS から出ます（腕を BS のポートの先 b・c・d に書いてください）
 turn: the block is OFF	turn: ブロックが OFF です
 turn: block {} (pass {}) is not on the path	turn: ブロック {}（{} 回目）は経路にありません
 beam {name}: a turn takes either surface (a lens) or face (a BS)	光束 {name}: turn には surface（レンズ）か face（BS）のどちらか 1 つを書きます
@@ -1383,9 +1383,9 @@ the face splits the beam (write R in the path for its reflection)	光束を分�
 a plate has the faces front and back	平板の面は front と back です
 a cube has the faces a, b, c and d	キューブの面は a・b・c・d です
 a hexagonal prism has the faces a, b, c and d	六角柱の面は a・b・c・d です
-turn: BS {} face {}: the beam doesn't meet the face on this pass (it goes from port {} to port {})	turn: BS {} の面 {}: この回の光束はその面に当たりません（口 {} から口 {} へ進みます）
+turn: BS {} face {}: the beam doesn't meet the face on this pass (it goes from port {} to port {})	turn: BS {} の面 {}: この回の光束はその面に当たりません（ポート {} からポート {} へ進みます）
 turn: BS {id} is entered by a join, so it can't be turned in	turn: BS {id} には合流で入るので折り返せません
-turn: the beam turned in BS {id} leaves by port {port}, which has no branch (write the arms as the BS ports b, c and d)	turn: BS {id} で折り返した光束は分岐の無い口 {port} から出ます（腕を BS の口の先 b・c・d に書いてください）
+turn: the beam turned in BS {id} leaves by port {port}, which has no branch (write the arms as the BS ports b, c and d)	turn: BS {id} で折り返した光束は分岐の無いポート {port} から出ます（腕を BS のポートの先 b・c・d に書いてください）
 turn {}: block {} surface {} (pass {}) is not on the way back	turn {}: ブロック {} の面 {}（{} 回目）は復路にありません
 turn {}: block {} surface {} (pass {}) is not on the way out	turn {}: ブロック {} の面 {}（{} 回目）は往路にありません
 block {b} pass {k} ({n} forward passes)	ブロック {b} の {k} 回目（往路は {n} 回）
@@ -1409,7 +1409,7 @@ join to {splitter}: a join must be the last block of its list	{splitter} への�
 join to {id}: no BS {id} is placed on a path that doesn't go through a join	{id} への合流: 合流を通らない経路に BS {id} が置かれていません
 join to {id}: BS {id} is OFF	{id} への合流: BS {id} は OFF です
 item {item}: an item with a join can be placed only once in another item	品 {item}: 合流を持つ品は、ほかの品の中には 1 か所だけ置けます
-BS {id}: the beam doesn't head into port {name}	BS {id}: 光束が口 {name} へ向かっていません
+BS {id}: the beam doesn't head into port {name}	BS {id}: 光束がポート {name} へ向かっていません
 BS {id}: at can't be used with decenter or tilt	BS {id}: at は偏心・チルトと一緒に使えません
 BS {id}: a BS placed in global coordinates (at) can't be inside a decentered or tilted block, or one kept as air	BS {id}: グローバル座標に置いた BS（at）は、偏心・チルトしたブロックや空気で残すブロックの中に置けません
 no DATA section in the STEP	STEP の DATA 部がありません
@@ -1495,8 +1495,8 @@ the configurations share no surfaces before or after the BS	コンフィグに B
 surface {entry} (the last surface the configurations share) doesn't enter a BS cube	面 {entry}（コンフィグに共通の最後の面）が BS のキューブに入りません
 surface {exit} (the cube's exit face) doesn't leave into air	面 {exit}（キューブの出口の面）の後ろが空気ではありません
 configuration {}: the BS's splitting face differs from configuration 1	コンフィグ {}: BS の分ける面がコンフィグ 1 と違います
-configuration {}: the light leaves the BS through port A (it must come back to port D)	コンフィグ {}: 光が BS の口 A から出ます（口 D に戻る必要があります）
-two configurations go out through BS port {} into different arms	2 つのコンフィグが BS の口 {} から違う腕へ出ます
+configuration {}: the light leaves the BS through port A (it must come back to port D)	コンフィグ {}: 光が BS のポート A から出ます（ポート D に戻る必要があります）
+two configurations go out through BS port {} into different arms	2 つのコンフィグが BS のポート {} から違う腕へ出ます
 configuration {}: the stop (surface {j}) is on a face the BS writes	コンフィグ {}: 絞り（面 {j}）が BS の書く面にあります
 too few surfaces between the BS's entrance and exit faces	BS の入口と出口の面の間の面が足りません
 surfaces {}–{} are not a BS's splitting face (a coordinate break, a flat surface and a coordinate break)	面 {}–{} は BS の分ける面（座標ブレーク・平面・座標ブレーク）ではありません
@@ -1832,6 +1832,7 @@ shared memory	共有メモリ
 can't listen on --pipe {path}	--pipe {path} で待ち受けられません
 pipe connection	パイプの接続
 no store (LENSBENCH_CAD_STORE)	保管場所がありません（LENSBENCH_CAD_STORE）
+the store of coating models is not set up	コーティングのモデルの保管場所が設定されていません
 no model of coating {name} in the store ({key})	保管場所にコーティング {name} のモデルがありません（{key}）
 the store's coating {name} doesn't match the index ({key})	保管場所のコーティング {name} の中身が目録と違います（{key}）
 the model of coating {name} can't be fetched: {e}	コーティング {name} のモデルを取れません: {e}
@@ -2556,8 +2557,8 @@ note_digits must be 0..{NOTE_DIGITS} (got {v})	note_digits は 0〜{NOTE_DIGITS}
 --notes can't be used when configurations are overlaid	状態を重ねて描くときは --notes を使えません
 Parts list: every part placed in a project (blocks and mechanical parts) with its maker, part number, count, place and mass	部品表: プロジェクトに置いた品（ブロックと機構部品）ごとのメーカー・型番・個数・置いた所・質量
 Power budget: the power of the project's light sources through each beam, block by block, to the sensor	光量の通し計算: プロジェクトの光源のパワーを光束ごとにブロックを追ってセンサまで
-Power budget of a project file: for each beam (or the loaded system when the project has no beams), the power of its light source (sources; the beam's source, or the only source), the part that enters the system aperture (from the source's emission and the object-side aperture), and the power after each block with an id (the innermost block, each pass of a round trip separately) and at the image surface, with the x and y components (local axes of that surface), the vignetted part and the part lost to coatings, absorption and splitting. When a detector block with a sensor (camera) sits at the image surface, also the power on the sensor area (pixel size times pixel count, centred on the image surface vertex), the peak irradiance and the mean over the whole sensor area, the electrons per second of the brightest pixel (integrated over the spectrum with the quantum efficiency), the exposure time to saturation, and with an exposure time (or the camera's exposure target, the electrons of the brightest pixel per exposure, which gives the exposure time) the electrons of that pixel. The detector can also be the last block of a BS port. A sensor with a color or polarizer pixel grid (filter) also gives cells: for each cell of pixels of the same color and polarizer angle, the electrons per second of its pixel at the brightest spot (the polarizer passes the field of the ray along its axis and 1/extinction across it), the exposure time to saturation and the electrons at the exposure time. Beams that fall on the same detector also give the interference peak bound (sum of the square roots)². Beams marked analyze: false are left out unless all	プロジェクトファイルの光量の通し計算: 光束ごと（光束の無いプロジェクトは読み込んだシステム）に、光源（sources。光束の source か、ただ 1 つの光源）のパワー、システムの開口に入る分（光源の出方と物体側の開口から）、id を持つブロックごと（いちばん内側のブロック、往復は通るたびに別に）と像面でのパワーを、x・y の成分（その面の局所の軸）、ケラレた分、コーティング・吸収・分岐で失った分と一緒に出します。像面にセンサ（カメラ）を持つ検出器のブロックがあれば、センサの範囲（画素の大きさ × 画素数、像面の頂点が中心）に入るパワー、放射照度の最大とセンサの面全体の平均、いちばん明るい画素の毎秒の電子数（量子効率をかけてスペクトルで積分）、飽和までの露光時間、露光時間（かカメラの露光の目標＝1 回の露光でのいちばん明るい画素の電子数。これから露光時間が決まる）があればその画素の電子数も出します。検出器は BS の口の最後のブロックでもかまいません。色か偏光子の画素のグリッド（filter）を持つセンサは、色と偏光子の向きが同じ画素の組ごとに、いちばん明るい所にあるその組の画素の電子数の毎秒（偏光子は光線の場の透過軸に沿った成分を通し、直交する成分は 1/消光比）、飽和までの露光時間、露光時間での電子数も出します（cells）。同じ検出器に落ちる光束からは、干渉の山の上限（平方根の和）² も出します。analyze: false の光束は、全部がそうでなければ外します
-Parts list (bill of materials) of a project file: every placed part (lenses, mirrors, beam splitters, waveplates, polarizers, filters, detectors (a catalog camera when the detector sensor refers to one), light sources taken from a catalog and mechanical parts, also inside groups, beam splitter branches and imported projects) with its kind, maker, part number, title, product page, count, place (block id or mechanical part name) and the mass of one piece from its glass volume and density. Parts that are not in a catalog (custom lenses, mirrors and parts written in place) get origin custom. by placement gives one row per placed part with its surfaces and global vertex and axis. all_states gives the rows of every state and of the union of all states (state *)	プロジェクトファイルの部品表: 置いた品（レンズ・ミラー・ビームスプリッター・波長板・偏光子・フィルタ・検出器（センサがカタログのカメラを引けばそのカメラ）・カタログから引いた光源・機構部品。群・ビームスプリッターの口の先・インポートしたプロジェクトの中も）ごとの種類・メーカー・型番・名前・製品ページ・個数・置いた所（ブロックの id か機構部品の名前）と、ガラスの体積と密度から求めた 1 つの質量。カタログに無い品（特注のレンズ・その場で書いたミラーや部品）は出所が custom。by が placement なら置いた品ごとに 1 行で、面と大域の頂点・向きも出す。all_states で全部の状態ごとの行と、全部の状態の和集合（状態 *）の行
+Power budget of a project file: for each beam (or the loaded system when the project has no beams), the power of its light source (sources; the beam's source, or the only source), the part that enters the system aperture (from the source's emission and the object-side aperture), and the power after each block with an id (the innermost block, each pass of a round trip separately) and at the image surface, with the x and y components (local axes of that surface), the vignetted part and the part lost to coatings, absorption and splitting. When a detector block with a sensor (camera) sits at the image surface, also the power on the sensor area (pixel size times pixel count, centred on the image surface vertex), the peak irradiance and the mean over the whole sensor area, the electrons per second of the brightest pixel (integrated over the spectrum with the quantum efficiency), the exposure time to saturation, and with an exposure time (or the camera's exposure target, the electrons of the brightest pixel per exposure, which gives the exposure time) the electrons of that pixel. The detector can also be the last block of a BS port. A sensor with a color or polarizer pixel grid (filter) also gives cells: for each cell of pixels of the same color and polarizer angle, the electrons per second of its pixel at the brightest spot (the polarizer passes the field of the ray along its axis and 1/extinction across it), the exposure time to saturation and the electrons at the exposure time. Beams that fall on the same detector also give the interference peak bound (sum of the square roots)². Beams marked analyze: false are left out unless all	プロジェクトファイルの光量の通し計算: 光束ごと（光束の無いプロジェクトは読み込んだシステム）に、光源（sources。光束の source か、ただ 1 つの光源）のパワー、システムの開口に入る分（光源の出方と物体側の開口から）、id を持つブロックごと（いちばん内側のブロック、往復は通るたびに別に）と像面でのパワーを、x・y の成分（その面の局所の軸）、ケラレた分、コーティング・吸収・分岐で失った分と一緒に出します。像面にセンサ（カメラ）を持つ検出器のブロックがあれば、センサの範囲（画素の大きさ × 画素数、像面の頂点が中心）に入るパワー、放射照度の最大とセンサの面全体の平均、いちばん明るい画素の毎秒の電子数（量子効率をかけてスペクトルで積分）、飽和までの露光時間、露光時間（かカメラの露光の目標＝1 回の露光でのいちばん明るい画素の電子数。これから露光時間が決まる）があればその画素の電子数も出します。検出器は BS のポートの最後のブロックでもかまいません。色か偏光子の画素のグリッド（filter）を持つセンサは、色と偏光子の向きが同じ画素の組ごとに、いちばん明るい所にあるその組の画素の電子数の毎秒（偏光子は光線の場の透過軸に沿った成分を通し、直交する成分は 1/消光比）、飽和までの露光時間、露光時間での電子数も出します（cells）。同じ検出器に落ちる光束からは、干渉の山の上限（平方根の和）² も出します。analyze: false の光束は、全部がそうでなければ外します
+Parts list (bill of materials) of a project file: every placed part (lenses, mirrors, beam splitters, waveplates, polarizers, filters, detectors (a catalog camera when the detector sensor refers to one), light sources taken from a catalog and mechanical parts, also inside groups, beam splitter branches and imported projects) with its kind, maker, part number, title, product page, count, place (block id or mechanical part name) and the mass of one piece from its glass volume and density. Parts that are not in a catalog (custom lenses, mirrors and parts written in place) get origin custom. by placement gives one row per placed part with its surfaces and global vertex and axis. all_states gives the rows of every state and of the union of all states (state *)	プロジェクトファイルの部品表: 置いた品（レンズ・ミラー・ビームスプリッター・波長板・偏光子・フィルタ・検出器（センサがカタログのカメラを引けばそのカメラ）・カタログから引いた光源・機構部品。群・ビームスプリッターのポートの先・インポートしたプロジェクトの中も）ごとの種類・メーカー・型番・名前・製品ページ・個数・置いた所（ブロックの id か機構部品の名前）と、ガラスの体積と密度から求めた 1 つの質量。カタログに無い品（特注のレンズ・その場で書いたミラーや部品）は出所が custom。by が placement なら置いた品ごとに 1 行で、面と大域の頂点・向きも出す。all_states で全部の状態ごとの行と、全部の状態の和集合（状態 *）の行
 Rows: part (one row per part with its count) or placement (one row per placed item with its global vertex and axis)	行の単位: part（品ごとに 1 行、個数つき）か placement（置いた品ごとに 1 行、大域の頂点と向きつき）
 All states: the rows of each state and of the union of all states (state *)	全部の状態: 状態ごとの行と、全部の状態の和集合（状態 *）の行
 the parts list is only for project files (.json)	部品表はプロジェクトファイル（.json）だけです
@@ -3545,7 +3546,7 @@ Surface map: sag, curvature, slope, phase or phase slope of a surface on a grid 
 Sag, curvature, slope, phase or phase slope of one surface on an n × n grid across the clear diameter (OpticStudio's Surface Sag, Surface Curvature, Surface Slope, Surface Phase and Phase Slope). Points outside the clear semi-diameter are null. Curvature is the normal curvature of the surface in the direction (tangential: radial from the vertex; sagittal: perpendicular to it), modulus the length of the vector of the x and y curvatures; slope is dz/ds in the direction, modulus the length of the gradient. remove subtracts the sphere of the vertex curvature (base-roc) or a best-fit sphere (bfs) from the sag before the curvature and slope are taken. The phase is in periods (2π rad); remove_piston etc. subtract Zernike terms fitted over the clear aperture	1 つの面の矢高・曲率・勾配・位相・位相の勾配を、クリア径にわたる n × n のグリッドで出す（OpticStudio の Surface Sag・Surface Curvature・Surface Slope・Surface Phase・Phase Slope）。クリア半径の外の点は null。曲率はその向きの面の法曲率（tangential: 頂点から半径の向き、sagittal: それに垂直）、modulus は x・y の曲率のベクトルの長さ。勾配はその向きの dz/ds、modulus は勾配の長さ。remove は曲率・勾配を求める前に矢高から頂点の曲率の球（base-roc）か最適球（bfs）を引く。位相の単位は周期（2π rad）。remove_piston などはクリア径でフィッティングした Zernike の項を引く
 Surface cross section: sag, curvature, slope, phase or phase slope of a surface along a line through the vertex	面の断面: 面の矢高・曲率・勾配・位相・位相の勾配を頂点を通る線に沿って
 The quantities of surface-map along a line through the vertex at angle (from the local x axis) across the clear diameter (OpticStudio's Surface Sag, Curvature, Slope, Phase and Phase Slope Cross Section)	surface-map の量を、頂点を通り角度 angle（ローカルの x 軸から）の線に沿ってクリア径にわたって出す（OpticStudio の Surface Sag・Curvature・Slope・Phase・Phase Slope Cross Section）
-Sag table: sag, best-fit sphere, depth to remove and slopes of a surface along y	Sag Table: 面の y に沿った矢高・最適球・削る深さ・勾配
+Sag table: sag, best-fit sphere, depth to remove and slopes of a surface along y	サグの表: 面の y に沿った矢高・最適球・削る深さ・勾配
 Manufacturing data of one surface along y from the vertex to the clear semi-diameter (OpticStudio's Sag Table): sag, the best-fit sphere sag, their difference, the depth of material to remove from the sphere, the slopes of the surface and the sphere and their difference, and the summary (sphere radius and vertex offset, maximum and RMS depth and slope deviation, volume to remove). The sphere is fitted along y; with min-volume it lies on the air side (the side the material is removed from)	1 つの面の頂点からクリア半径までの y に沿った製造用のデータ（OpticStudio の Sag Table）: 矢高、最適球の矢高、その差、球から削る深さ、面と球の勾配とその差、要約（球の半径と頂点のずれ、削る深さと勾配の差の最大と RMS、削る体積）。球は y に沿ってフィッティングし、min-volume では空気の側（材料を削る側）に置く
 Surface (number or comment)	面（番号かコメント）
 Quantity: sag, curvature, slope, phase or phase-slope	量: sag（矢高）・curvature（曲率）・slope（勾配）・phase（位相）・phase-slope（位相の勾配）
@@ -4029,7 +4030,15 @@ Max depth {} · volume {} mm³ · max slope deviation {}	削る深さの最大 {
 Min {} · max {}	最小 {} · 最大 {}
 P-V {} · RMS {}	P-V {} · RMS {}
 P-V {} · RMS {} {}	P-V {} · RMS {} {}
-Peak {} (aberration-free center = 1)	ピーク {}（収差のない瞳の中心 = 1）
+Peak {} (1 = the center for this pupil, with its vignetting, without aberration)	ピーク {}（1 = 遮蔽も含めた同じ瞳で、収差が無いときの中心）
+Before the change	変更前
+Intensity	強度
+Phase difference	位相の差
+Path difference	光路差
+Visibility	ビジビリティ
+Intensity of beam 1	光束 1 の強度
+Intensity of beam 2	光束 2 の強度
+Tilt fringes: {} across the width, {} across the height	チルトの差による縞の本数: 幅に {}、高さに {}
 Phase slope ({})	位相の勾配（{}）
 Position along {} deg [mm]	{} deg の向きの位置 [mm]
 Pupil x	瞳 x
@@ -4037,7 +4046,7 @@ Pupil y	瞳 y
 RMS field map	RMS フィールドマップ
 Relative intensity	相対強度
 Sag	矢高
-Sag table	Sag Table
+Sag table	サグの表
 Seidel diagram	ザイデル係数
 Seidel sum [{}]	ザイデル和 [{}]
 Slope ({})	勾配（{}）
@@ -4127,7 +4136,7 @@ block {label} stop: surface {i} ({n} surfaces in the block)	ブロック {label}
 block {label} stop: surface {i} is not in the system	ブロック {label} の stop: 面 {i} はシステムにありません
 stop: surface {i} ({} surfaces in the block)	stop: 面 {i}（ブロックの面は {} 枚）
 table phase has {} rows (the table has {})	表の位相が {} 行あります（表は {} 行）
-mirror {m} goes back in a BS branch, so it must be the last block of the branch	ミラー {m} は BS の口の先で往路を戻るので、口の先の並びの最後に置きます
+mirror {m} goes back in a BS branch, so it must be the last block of the branch	ミラー {m} は BS のポートの先で往路を戻るので、ポートの先の並びの最後に置きます
 airs that can't be joined (ids or different media) follow each other before the first element (join them into one block or put a stop before them)	最初の要素の前に、まとめられない空気（id か媒質が違う）が続いています（1 つのブロックにまとめるか、前に絞りを置いてください）
 a block id can't be empty	ブロックの id は空にできません
 a state name can't be empty	状態の名前は空にできません
@@ -4298,7 +4307,7 @@ camera {part}: the {kind} plate {id} has its coatings ({front}, {back}): its ref
 no air {what}	空気がありません（{what}）
 camera {part} has no flange_back_mm (and its mount has no standard flange back)	カメラ {part} に flange_back_mm がありません（マウントにも規格のフランジバックがありません）
 camera {part}: the flange back {fb} mm is the standard value of the {} mount	カメラ {part}: フランジバック {fb} mm は {} マウントの規格の値です
-mount {m} is not a block before the camera in the same list (the top level or a BS port)	mount {m} が、カメラと同じ並び（最上位か BS の口の先）でカメラより前のブロックではありません
+mount {m} is not a block before the camera in the same list (the top level or a BS port)	mount {m} が、カメラと同じ並び（最上位か BS のポートの先）でカメラより前のブロックではありません
 mount {m} has no surface on the path	mount {m} の面が経路にありません
 the flange back {fb} mm is shorter than the parts between mount {m} and the sensor (air {gap:.4} mm)	フランジバック {fb} mm が mount {m} とセンサの間の部品より短いです（空気 {gap:.4} mm）
 the air before the camera ({gap} mm) is thinner than the window plates ({added} mm)	カメラの前の空気（{gap} mm）がセンサの前の板（{added} mm）より薄いです
@@ -4438,7 +4447,7 @@ surface {k}: the air up to the next lens or mirror (surface {j}) is negative in 
 detector {id}: the brightest pixel saturates; it would collect {e:.0} e⁻, {x:.1} times its full well (the electrons shown are not cut at the full well)	検出器 {id}: 一番明るい画素が飽和します。溜まる電子は {e:.0} e⁻ で、飽和電荷量の {x:.1} 倍です（表示の電子数は飽和で切っていません）
 source {id}: {p:.1} % of its power is outside the aperture of the system and is not counted (set the aperture from the light source with a larger factor to take it in)	光源 {id}: パワーの {p:.1} % がシステムの開口の外にあり、数えていません（入れるには「開口を光源から」の倍率を大きくします）
 coating {coat} (interface {key}): its model can't be fetched ({why}). Connect to the network, wait a minute and load the system again, or give the surface another coating (for example I.995 for 99.5 % transmission)	コーティング {coat}（境界 {key}）: モデルを取れません（{why}）。ネットワークにつなぎ、1 分ほど待ってからシステムを読み直すか、面のコーティングを替えてください（例: I.995 は透過 99.5 %）
-coating {name}: its model can't be fetched ({why}), so transmittance and polarization can't be calculated. Connect to the network, wait a minute and load the system again, or choose another coating	コーティング {name}: モデルを取れない（{why}）ので、透過率と偏光を計算できません。ネットワークにつなぎ、1 分ほど待ってからシステムを読み直すか、別のコーティングを選んでください
+the models of these coatings can't be fetched ({why}), so transmittance and polarization can't be calculated: {}. Connect to the network, wait a minute and load the system again, or choose other coatings	コーティングのモデルを取れない（{why}）ので、透過率と偏光を計算できません: {}。ネットワークにつなぎ、1 分ほど待ってからシステムを読み直すか、別のコーティングを選んでください
 The other analyses also vignette rays at the mechanical parts (system properties).	ほかの解析でも機構部品で光線をケラレとしています（システムのプロパティ）。
 The other analyses do not vignette rays at the mechanical parts (system properties). The layout draws the clipped rays faint.	ほかの解析では機構部品で光線をケラレとしていません（システムのプロパティ）。レイアウト図では切られる光線を薄く描きます。
 Passes [%]	通る [%]

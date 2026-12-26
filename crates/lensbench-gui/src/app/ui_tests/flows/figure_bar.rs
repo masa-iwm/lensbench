@@ -364,6 +364,29 @@ fn flow_image_at_paraxial_focus() {
     assert!((gap(&d) - focus).abs() < 1e-6, "{} {focus}", gap(&d));
 }
 
+/// 波長を変えて像面が近軸の焦点から離れたら、波長の欄の下にその距離とボタンが出て、押せば合って消える
+#[test]
+fn flow_the_wavelengths_move_the_focus() {
+    let mut d = Drive::new("defocus by wavelength", open(P5));
+    d.menu(&["System", "Image at paraxial focus"]);
+    d.h.state_mut().update(Msg::SystemSettings);
+    d.settle();
+    d.press("Go to Wavelengths");
+    let said = |d: &Drive| {
+        d.texts()
+            .iter()
+            .any(|t| t.starts_with("The paraxial focus is"))
+    };
+    assert!(!said(&d), "{:?}", d.texts());
+    let i = d.app().c.d.doc.truth_ref().primary - 1;
+    d.press(&format!("Row {} Wavelengths [µm]", i + 1));
+    d.type_cell("1.55");
+    d.settle_rest();
+    assert!(said(&d), "{:?}", d.texts());
+    d.press("Image at paraxial focus");
+    assert!(!said(&d), "{:?}", d.texts());
+}
+
 /// 最後の要素の後ろに足すと像面が近軸の焦点へ動き、足す前の間隔と一緒に下の行で知らせる
 #[test]
 fn flow_adding_at_the_end_tells_the_moved_image() {
@@ -496,6 +519,32 @@ fn flow_auto_update() {
     let t = d.texts();
     assert!(t.iter().any(|t| t == only) && !t.iter().any(|t| t == old));
     assert!(d.app().c.s.auto_update && !d.shown("Update"));
+}
+
+/// 時間のかかる解析のカードは、値を変えてから計算し直すまでの間、前の結果を薄くする。すぐ返る解析は薄くしない
+#[test]
+fn flow_a_slow_card_fades_while_it_waits() {
+    let mut d = Drive::new("slow card", open(P5));
+    d.add_analysis("RMS");
+    d.settle_rest();
+    let (id, cfg) = {
+        let all = d.app().analyses();
+        all.into_iter().find(|a| a.1.cmd == "rms").unwrap()
+    };
+    let first = d.view_ids()[0].clone();
+    d.select_element(&first);
+    for (ms, gap, fades) in [(2000.0, "7", true), (1.0, "9", false)] {
+        let c = &mut d.h.state_mut().c;
+        c.d.results.get_mut(&id).unwrap().ms = ms;
+        assert!(!c.awaits(id, &cfg));
+        c.d.hold_build = true;
+        d.type_into("Gap after", 0, gap);
+        assert_eq!(d.app().c.awaits(id, &cfg), fades, "{ms} ms");
+        d.h.state_mut().c.d.hold_build = false;
+        d.settle_rest();
+        let c = &d.app().c;
+        assert_eq!(c.d.results[&id].sys_gen, c.d.sys_gen);
+    }
 }
 
 /// 視野の数の違う状態・重ねる状態・視野を減らす編集でも、図は今の系を描く（帯の視野がその系に無ければ全視野。前は要求が

@@ -13,6 +13,7 @@ use serde_json::Value;
 
 use crate::combo_doc::{ComboDoc, Snap};
 
+pub(crate) mod set_lines;
 pub mod sets;
 
 /// 入力を受けている欄の印（使う側のツールキットの番号。同じ欄かだけを見る）

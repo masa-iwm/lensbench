@@ -345,31 +345,12 @@ impl Core {
                 // 系で使える膜は系（膜ファイル・フォルダ）と登録した一覧で変わるので、書き換え始めるたびに頼む
                 self.calc(Tag::Coatings, serde_json::json!({ "cmd": "coatings" }));
             }
-            Act::OptVar(name) => {
-                if !self.d.p.opt.vars.iter().any(|v| v.name.trim() == name) {
-                    // 空の行があればそこに入れる
-                    match self
-                        .d
-                        .p
-                        .opt
-                        .vars
-                        .iter_mut()
-                        .find(|v| v.name.trim().is_empty())
-                    {
-                        Some(v) => v.name = name.clone(),
-                        None => self
-                            .d
-                            .p
-                            .opt
-                            .vars
-                            .push(lensbench_gui_model::run_set::opt::VarRow {
-                                name: name.clone(),
-                                ..Default::default()
-                            }),
-                    }
-                }
-                self.msgs.push(Msg::FocusKind(Kind::Run(RunKind::Optimize)));
-                self.info(trf("Added {} to the optimization variables", &[&name]));
+            Act::OptVar(names) => {
+                // 続けてほかの値も足せるように、画面は切り替えない
+                let sys = self.param_sys();
+                self.d.p.opt.add_vars(&sys, &names);
+                self.sync_var_names(RunKind::Optimize, false);
+                self.info(lensbench_gui_model::run_set::opt::made_vars(&names));
             }
             Act::NeedData(j) => {
                 self.call(

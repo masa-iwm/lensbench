@@ -17,3 +17,14 @@ pub mod thermal;
 pub mod tol;
 pub mod var_names;
 pub mod zoom;
+
+/// 種類 `k` の実行の設定の欄の記述（欄だけで持つ種類は無し）
+pub fn desc_of(k: lensbench_docedit::runs::RunKind) -> Option<&'static desc::Desc> {
+    use lensbench_docedit::runs::RunKind;
+    match k {
+        RunKind::Optimize => Some(&opt::DESC),
+        RunKind::Swap => Some(&swap::DESC),
+        RunKind::Tolerance => Some(&tol::DESC),
+        _ => None,
+    }
+}

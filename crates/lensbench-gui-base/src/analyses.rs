@@ -154,20 +154,29 @@ pub fn help(cmd: &str) -> Option<&'static str> {
 /// 一覧の 1 群: 群の名前と、解析（cmd・表示名）
 pub type Group = (&'static str, Vec<(&'static str, &'static str)>);
 
-/// 解析 all（cmd・表示名）を群に分けた一覧。q を打っていれば、cmd・名前（英語と今の言語）・説明に q を含むものだけ
+/// 解析 all（cmd・表示名）を群に分けた一覧。q を打っていれば、cmd・名前（英語と今の言語）・説明に q を含むものだけ。
+/// 名前に合うもの（cmd がそのままの字なら先頭）を、説明にだけ合うものより前に並べる（群も、群の中も）
 pub fn grouped(all: &[(&'static str, &'static str)], q: &str) -> Vec<Group> {
     let q = q.trim().to_lowercase();
     let hit = |cmd: &str, label: &'static str| {
         let has = |t: &str| t.to_lowercase().contains(&q);
         q.is_empty() || by_name(cmd, label, &q) || help(cmd).is_some_and(|h| has(tr(h)))
     };
-    (GROUPS.iter())
+    let rank = |a: &(&str, &'static str)| (a.0 != q, !by_name(a.0, a.1, &q));
+    let mut out: Vec<Group> = (GROUPS.iter())
         .map(|g| {
             let of = all.iter().filter(|a| group(a.0) == *g && hit(a.0, a.1));
             (*g, of.copied().collect())
         })
         .filter(|g: &Group| !g.1.is_empty())
-        .collect()
+        .collect();
+    if !q.is_empty() {
+        for g in &mut out {
+            g.1.sort_by_key(rank);
+        }
+        out.sort_by_key(|g| rank(&g.1[0]));
+    }
+    out
 }
 
 /// cmd か名前に q（小文字）を含む
@@ -175,14 +184,6 @@ fn by_name(cmd: &str, label: &'static str, q: &str) -> bool {
     [cmd, label, tr(label)]
         .iter()
         .any(|t| t.to_lowercase().contains(q))
-}
-
-/// 打った字 q で絞った一覧の、初めに選んでおく行（群をまたいで数えた番号）: 名前に合う最初の行、無ければ先頭（説明に
-/// だけ合う解析が、名前に合う解析より前に並ぶことがある）
-pub fn first_hit(list: &[Group], q: &str) -> usize {
-    let q = q.trim().to_lowercase();
-    let mut rows = list.iter().flat_map(|g| &g.1);
-    rows.position(|a| by_name(a.0, a.1, &q)).unwrap_or(0)
 }
 
 /// 解析の群の並び
@@ -227,7 +228,7 @@ pub fn group(cmd: &str) -> &'static str {
 mod tests {
     use super::*;
 
-    /// 群は決まった順に、どの解析も 1 度だけ並ぶ。打つと群をまたいで絞り、名前に合う行を初めに選ぶ
+    /// 群は決まった順に、どの解析も 1 度だけ並ぶ。打つと群をまたいで絞り、名前に合う行が先頭になる
     #[test]
     fn the_list_is_grouped_and_filtered() {
         let list: Vec<_> = ANALYSES.iter().map(|a| (a.0, a.1)).collect();
@@ -241,10 +242,13 @@ mod tests {
         // 「coma」は名前には無く、説明にある
         assert!(!grouped("coma").is_empty());
         assert!(grouped("no such analysis").is_empty());
-        let q = "polarization ray";
-        let hit = grouped(q);
-        let rows: Vec<_> = hit.iter().flat_map(|g| &g.1).collect();
-        assert_eq!(rows[first_hit(&hit, q)].0, "pol-ray-trace");
-        assert_eq!(first_hit(&grouped("coma"), "coma"), 0);
+        // 「PSF」は、前に並ぶ解析の説明にもある
+        for (q, cmd) in [
+            ("polarization ray", "pol-ray-trace"),
+            ("PSF", "psf"),
+            ("mtf", "mtf"),
+        ] {
+            assert_eq!(grouped(q)[0].1[0].0, cmd, "{q}");
+        }
     }
 }

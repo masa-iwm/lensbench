@@ -3,6 +3,7 @@
 
 use super::doc::DocAct;
 use super::*;
+use lensbench_gui_model::missing_files::MissingFiles;
 
 impl Core {
     /// 利用者が選んだ系のファイルを開く（最近のファイルに足す）。今の文書が空でなければ新しいタブに開く。組合せを同梱したプロジェクト（`gui.combo`）は
@@ -69,6 +70,17 @@ impl Core {
         }
         // 複数のファイルをまとめた文書か（まだどのファイルでもない）
         let merged = v.and_then(|v| v.get("states")).map(state_list);
+        // 参照しているファイルが無い: 組めないので、開く前に今の場所を聞く（「このまま開く」なら聞かない）
+        let gone = |v: &Value| MissingFiles::of(p, v.get("doc")?.clone());
+        if let Some((m, v)) = v
+            .filter(|v| merged.is_none() && v.get(super::file_ask::AS_IS).is_none())
+            .and_then(|v| Some((gone(v)?, v)))
+        {
+            self.revert_open();
+            self.fail(m.text());
+            self.d.missing_files = Some(super::file_ask::Asking::new(m, v.clone()));
+            return;
+        }
         if let Some(mut m) = v.and_then(made) {
             // モデルガラスにした写し: 元のガラスの名前を文書に残す（保存して開き直しても注意の一覧に出る）
             let sub = self.d.missing_glass.as_ref();
@@ -89,7 +101,13 @@ impl Core {
                 self.set_panels(g);
             }
             self.open_board(v.and_then(|v| v.pointer("/gui/board")), p.parent());
-            self.d.loc.saved_combo = crate::combo_doc::Snap::of(&self.d.doc);
+            // 見つからないファイルの場所を選び直したなら、保存してあるのは選び直す前の中身
+            let was = v.and_then(|v| v.get(super::file_ask::WAS));
+            let was = was.and_then(|w| lensbench_docedit::doc::Doc::of_file(w).ok());
+            self.d.loc.saved_combo = match was {
+                Some(was) => crate::combo_doc::Snap::of_mark(was),
+                None => crate::combo_doc::Snap::of(&self.d.doc),
+            };
             // 別の組合せ: 元に戻す段は空から
             self.d.combo_hist = Default::default();
             self.d.set_hist = Default::default();

@@ -140,3 +140,21 @@ fn what_counts_as_unsaved() {
     assert!(dirty(true, Some(true), || true));
     assert!(quit_loses(true, true) && !quit_loses(true, false) && !quit_loses(false, true));
 }
+
+/// 別の状態に切り替えて見ただけの文書は、保存する中身が同じ。値かロックを変えれば違う
+#[test]
+fn looking_at_another_state_is_not_an_unsaved_change() {
+    let (v, dir) = example("P17_zoom_three_groups.json");
+    let d = Doc::open(&v, &dir, None).unwrap();
+    let other = d.viewed(|v| v.set_state(Some("tele".into())));
+    assert!(other != d && other.same_content(&d));
+    let id = d.base_rows().ids()[0].clone();
+    assert!(!d.viewed(|v| v.set_lock(&id, true, false)).same_content(&d));
+    let mut p = (*d.project).clone();
+    p.name.push('x');
+    let named = Doc {
+        project: p.into(),
+        ..d.clone()
+    };
+    assert!(!named.same_content(&d));
+}

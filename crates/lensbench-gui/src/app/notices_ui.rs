@@ -112,6 +112,7 @@ impl Core {
             last_error: self.last_error(),
             cards: self.failed_cards(),
             card_notes: Vec::new(),
+            figure_notes: Vec::new(),
             doc: &self.d.sys.notices.list,
             clipping: self.known_clipping().unwrap_or_default(),
             builtin: &self.d.sys.builtin_glass,
@@ -151,6 +152,7 @@ impl Core {
         }
         let found = Found {
             card_notes: self.all_card_notes(),
+            figure_notes: self.all_figure_notes(ui.ctx()),
             ..self.found()
         };
         let rows = found.rows(&layout::analysis_label);

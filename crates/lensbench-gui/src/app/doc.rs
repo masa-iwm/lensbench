@@ -17,6 +17,8 @@ pub(super) struct Doc {
     pub(super) ask: Option<ask::Ask>,
     /// 開けなかった系の、カタログに無いガラス（案内の窓）
     pub(super) missing_glass: Option<MissingGlass>,
+    /// 参照しているファイルが無くて、場所を聞いているプロジェクト
+    pub(super) missing_files: Option<super::file_ask::Asking>,
     /// 開いていた文書と画面の様子のうち、画面で使い続けるもの（見るパラメータ・図の面・ロック）。組合せ・並び・
     /// パネルの設定・表の見せ方は開いたときに取り出し、保存するときだけ今のものを入れる
     pub(super) ses: Session,
@@ -152,6 +154,7 @@ impl Doc {
             p: Default::default(),
             ask: None,
             missing_glass: None,
+            missing_files: None,
             ses,
             #[cfg(not(target_arch = "wasm32"))]
             follow_rev: worker.engine().rev(),
@@ -241,7 +244,7 @@ impl Doc {
         let saved = &self.loc.saved_combo;
         doc_save::dirty(
             self.p.keeps_unsaved,
-            (!saved.is_none()).then(|| saved.same(&self.doc)),
+            (!saved.is_none()).then(|| saved.same_content(&self.doc)),
             || self.doc.view().is_empty(),
         )
     }

@@ -47,6 +47,7 @@ fn errors_come_first_and_the_counts_match() {
         last_error: Some("bad"),
         cards: vec![(7, "spot", "no rays")],
         card_notes: vec![(8, "mtf", vec!["capped"])],
+        figure_notes: vec![(9, "spot", vec!["other scale".into()])],
         doc: &doc,
         clipping: vec![Clip {
             name: "ring",
@@ -65,8 +66,10 @@ fn errors_come_first_and_the_counts_match() {
     let of_card: Vec<&Row> = (rows.iter().filter(|r| r.at == Some(At::Card(8)))).collect();
     assert_eq!(of_card.len(), 1);
     assert_eq!(of_card[0].text, "MTF: capped");
-    assert_eq!(f.counts(), (3, rows.len() - 4));
-    assert_eq!(head_text(&rows), "3 errors · 3 notices · 1 from the cards");
+    // 図に付く注意（比べる相手との違いなど）も並ぶ
+    assert!((rows.iter()).any(|r| r.at == Some(At::Card(9)) && r.text == "SPOT: other scale"));
+    assert_eq!(f.counts(), (3, rows.len() - 5));
+    assert_eq!(head_text(&rows), "3 errors · 3 notices · 2 from the cards");
     assert_eq!(rows[1].at, Some(At::Card(7)));
     assert_eq!(rows[2].at, Some(At::Doc(Target::Mech("ring".into()))));
     assert_eq!(Found::default().counts(), (0, 0));

@@ -214,26 +214,50 @@ fn coating_notices(doc: &Value, sys: &System, out: &mut Vec<Notice>) {
     let gone: Vec<&str> = (c.needs.iter())
         .map(|k| k.split('|').next().unwrap_or_default())
         .collect();
+    // 取れなかった理由ごとに、膜の名前と最初の要素（部品ごとに名前の違う膜が並んでも、理由が同じなら 1 行に）
+    let mut lost: Vec<Lost<'_>> = Vec::new();
     for (name, id) in named {
         if !gone.iter().any(|g| g.eq_ignore_ascii_case(name)) {
             continue;
         }
         let why = c.unfetched.iter().find(|x| x.0.eq_ignore_ascii_case(name));
-        let t = match why {
-            // 目録にはある（別の膜を選ばせない）
-            Some((_, why)) => format!(
-                "coating {name}: its model can't be fetched ({why}), so transmittance and polarization can't be calculated. Connect to the network, wait a minute and load the system again, or choose another coating"
-            ),
-            None => format!(
-                "coating {name} has no data, so transmittance and polarization can't be calculated (choose a coating from the list, define it in the system's coatings, or set a coating file that has it)"
-            ),
-        };
+        // 目録にはある（別の膜を選ばせない）
+        if let Some((_, why)) = why {
+            add_lost(&mut lost, why, name, id);
+            continue;
+        }
+        let t = format!(
+            "coating {name} has no data, so transmittance and polarization can't be calculated (choose a coating from the list, define it in the system's coatings, or set a coating file that has it)"
+        );
         out.push(notice(
             "coating",
             false,
             t,
             id.map(|id| Target::Block(id.into())),
         ));
+    }
+    for (why, names, id) in lost {
+        let t = format!(
+            "the models of these coatings can't be fetched ({why}), so transmittance and polarization can't be calculated: {}. Connect to the network, wait a minute and load the system again, or choose other coatings",
+            names.join(", ")
+        );
+        out.push(notice(
+            "coating",
+            false,
+            t,
+            id.map(|id| Target::Block(id.into())),
+        ));
+    }
+}
+
+/// 取れなかった理由と、その理由で取れなかった膜の名前・最初の要素
+type Lost<'a> = (&'a str, Vec<&'a str>, Option<&'a str>);
+
+/// 理由 why で取れなかった膜 name（要素 id）を、同じ理由の並びに足す
+fn add_lost<'a>(lost: &mut Vec<Lost<'a>>, why: &'a str, name: &'a str, id: Option<&'a str>) {
+    match lost.iter_mut().find(|x| x.0 == why) {
+        Some(x) => x.1.push(name),
+        None => lost.push((why, vec![name], id)),
     }
 }
 

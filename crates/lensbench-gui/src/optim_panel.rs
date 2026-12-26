@@ -11,7 +11,7 @@ use serde_json::Value;
 use crate::param_pick as pp;
 use crate::run_out_ui;
 use lensbench_gui_base::i18n::{n_, tr};
-use lensbench_gui_kit::widgets::{help, sheet::SheetState};
+use lensbench_gui_kit::widgets::{fields, help, sheet::SheetState};
 use lensbench_gui_model::run_set::names::{self, Set};
 
 mod search;
@@ -20,7 +20,7 @@ use lensbench_design::views::OptimizeView;
 use lensbench_gui_model::run_out;
 use lensbench_gui_model::run_set::opt::sheets::{par_cols, Cands, TermSheet, VarSheet};
 use lensbench_gui_model::run_set::opt::{
-    type_hint, OptSet, TermRow, VarRow, DESC, RUN_FIELDS, TERM_TYPES,
+    no_compensators, type_hint, var_example, OptSet, TermRow, VarRow, DESC, RUN_FIELDS, TERM_TYPES,
 };
 
 /// 設定の欄を並べる（names の順）。値を変えたら true
@@ -68,13 +68,17 @@ pub(crate) fn vars_ui(
     head: impl FnOnce(&mut Ui),
 ) {
     let set = Set::Var { combo: c.combo };
+    let tol = note.is_some();
     ui.horizontal_wrapped(|ui| {
         head(ui);
+        if tol {
+            ui.strong(tr("Compensators"));
+        }
         let (_, mut enter) = pp::edit(
             ui,
             &mut p.new_var,
             110.0,
-            tr("7.t, lens2.tx, …"),
+            var_example(c.combo),
             || &*c.sys,
             set,
         );
@@ -88,7 +92,10 @@ pub(crate) fn vars_ui(
             enter = true;
         }
         let name = p.new_var.trim().to_string();
-        if (ui.button(tr("Add")).clicked() || enter) && !name.is_empty() {
+        let add = ui
+            .add_enabled(!name.is_empty(), egui::Button::new(tr("Add")))
+            .on_disabled_hover_text(tr("Type a name, or pick one with […]"));
+        if (add.clicked() || enter) && !name.is_empty() {
             if !p.vars.iter().any(|v| v.name == name) {
                 p.vars.push(VarRow {
                     name,
@@ -106,6 +113,9 @@ pub(crate) fn vars_ui(
         help.push(tr(SHEET_KEYS));
         help::mark(ui, tr("About the variables"), &help.join("\n\n"));
     });
+    if tol && p.vars.is_empty() {
+        fields::note(ui, no_compensators());
+    }
     if !p.vars.is_empty() {
         let multi = p.val("configs").as_array().is_some_and(|a| !a.is_empty());
         let mut vs = VarSheet {
@@ -129,7 +139,7 @@ fn merit_fields(ui: &mut Ui, p: &mut OptSet) {
 /// 既定の評価関数を足すとき（on）の説明（最適化・公差）
 pub(crate) fn merit_note(ui: &mut Ui, on: bool) {
     if on {
-        lensbench_gui_kit::widgets::fields::note(
+        fields::note(
             ui,
             tr("Adds the polychromatic RMS of every field (field weights) as terms."),
         );

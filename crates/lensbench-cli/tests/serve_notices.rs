@@ -580,3 +580,43 @@ fn coatings_without_data_are_listed() {
         assert_eq!(notices(&sv), Vec::new(), "{c}");
     }
 }
+
+/// 置き場から取れない膜は、同じ理由なら 1 行にまとめ、理由が違えば分ける
+#[test]
+fn coatings_lost_for_one_reason_share_a_line() {
+    // この試験だけの名前の膜（ほかの試験の膜には答えない）
+    lensbench_core::coating::set_remote_loader(|_, name| match name {
+        "LOSTX" | "LOSTZ" => Err("no network".into()),
+        "LOSTY" => Err("no space".into()),
+        _ => Ok(None),
+    });
+    let dir = std::env::temp_dir().join(format!("lb_lost_coatings_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("own.dat");
+    std::fs::write(&file, "").unwrap();
+    let mut p = project(
+        json!({"pixel_um": 5, "pixels": [100, 100], "qe": 0.5}),
+        cat_source("SLD-840"),
+    );
+    p["coating_file"] = json!(file);
+    let lens = |id: &str, a: &str, b: &str| {
+        let s = json!([{"radius": 50, "t": 3, "medium": "N-BK7", "coating": a},
+                       {"radius": -50, "coating": b}]);
+        json!({"type": "lens", "id": id, "source": {"surfaces": s}})
+    };
+    p["blocks"][2] = lens("L", "LOSTX", "LOSTY");
+    p["blocks"][3] = json!({"type": "air", "t": 2});
+    let camera = p["blocks"][4].clone();
+    p["blocks"][4] = lens("M", "LOSTZ", "LOSTX");
+    let blocks = p["blocks"].as_array_mut().unwrap();
+    blocks.push(json!({"type": "air", "t": 50}));
+    blocks.push(camera);
+    let sv = Session::new();
+    open(&sv, p);
+    let n = notices(&sv);
+    std::fs::remove_dir_all(&dir).ok();
+    let at = Target::Block("L".into());
+    assert_eq!(kinds(&n), [("coating", Some(&at)); 2], "{n:?}");
+    assert!(n[0].text.contains("(no network)") && n[0].text.contains(": LOSTX, LOSTZ."));
+    assert!(n[1].text.contains("(no space)") && n[1].text.contains(": LOSTY."));
+}

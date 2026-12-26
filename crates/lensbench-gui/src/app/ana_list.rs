@@ -2,7 +2,7 @@
 //! 選びで共通。横に開く幅の無い窓では、群を押すと同じ枠の中が群の中の一覧に替わる（上の「‹ 群の名前」で戻る）。欄から ↓ で群へ、→ で群の中へ入る。打つと、群をまたいで絞った 1 枚の一覧になり、↑↓ で選んで Enter で決める
 
 use super::*;
-use lensbench_gui_base::analyses::{first_hit, Group};
+use lensbench_gui_base::analyses::Group;
 
 /// 一覧の幅（欄が使える幅いっぱいに広がらないように決めておく）
 const WIDTH: f32 = 260.0;
@@ -96,7 +96,7 @@ pub(super) fn show(
     s.group = None;
     let n: usize = list.iter().map(|g| g.1.len()).sum();
     if te.changed() {
-        s.at = first_hit(&list, &s.q);
+        s.at = 0;
     }
     if n > 0 {
         s.at = (s.at.min(n - 1) + n + down % n - up % n) % n;

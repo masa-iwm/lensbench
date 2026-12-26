@@ -35,6 +35,7 @@ mod scatter;
 mod solve;
 mod system;
 mod system_near;
+mod text;
 mod trace_aperture;
 mod trace_uniaxial;
 mod trig;

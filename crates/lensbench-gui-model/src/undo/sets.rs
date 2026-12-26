@@ -11,7 +11,7 @@ use lensbench_project::doc_ops::DocOp;
 use lensbench_project::{Project, ZoomSaved};
 use web_time::{Duration, Instant};
 
-use super::Field;
+use super::{set_lines, Field};
 use crate::run_set::follow::{has_refs, Followed, NameTrack};
 use crate::run_set::sets::{SetMuts, Sets, SetsRef};
 use crate::run_set::{opt::OptSet, swap::SwapSet, thermal::ThermalSet, tol::TolSet};
@@ -74,7 +74,26 @@ struct Change {
     after: One,
 }
 
+impl Change {
+    /// 何がどの値からどの値へ変わったか
+    fn lines(&self) -> Vec<String> {
+        let desc = crate::run_set::desc_of(self.kind);
+        set_lines::lines(desc, &self.before.json(), &self.after.json())
+    }
+}
+
 impl One {
+    fn json(&self) -> serde_json::Value {
+        match self {
+            One::Opt(x) => serde_json::to_value(x),
+            One::Swap(x) => serde_json::to_value(x),
+            One::Zoom(x) => serde_json::to_value(x),
+            One::Tol(x) => serde_json::to_value(x),
+            One::Thermal(x) => serde_json::to_value(x),
+        }
+        .unwrap_or_default()
+    }
+
     /// 画面の設定にする（足す前の名前を書く欄は今のまま）
     fn put(&self, p: &mut SetMuts<'_>) {
         match self.clone() {
@@ -211,7 +230,9 @@ impl SetHist {
             }
         }
         let names: Vec<&str> = now.iter().map(|c| tr(c.kind.label())).collect();
-        let what = Step::new(trf("Settings: {}", &[&names.join(", ")]), Vec::new());
+        let title = trf("Settings: {}", &[&names.join(", ")]);
+        let lines = now.iter().flat_map(Change::lines).collect();
+        let what = Step::with_details(title, lines);
         self.joined = remote.then_some(what.at);
         let at = self.names.at();
         self.hist.record(SetStep { changes: now, at }, what);

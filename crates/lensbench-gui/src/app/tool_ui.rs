@@ -243,8 +243,14 @@ impl Core {
         let (sys, doc) = (&self.d.sys, &self.d.doc);
         let faces = || super::lens_data_ui::sys_faces(sys, doc);
         let tables = &mut self.d.p.sys_tables;
+        let info = self.d.sys.info.as_ref();
+        tables.waves.defocus = info.and_then(lensbench_gui_model::key_numbers::defocus);
         // 右の設定の中（設定の欄がまとめて送る）
         crate::sysset::ui(ui, &mut sd, cats, &faces, tables);
+        if std::mem::take(&mut tables.waves.focus) {
+            let how = lensbench_gui_model::refocus::Refocus::Asked;
+            self.msgs.push(Msg::FocusImage(how));
+        }
         if sd == before {
             self.d.p.sys_doc = Some((rev, sd));
             return;

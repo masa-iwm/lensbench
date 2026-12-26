@@ -145,6 +145,7 @@ fn flow_save_while_typing_writes_the_value() {
     let mut args = open(P5);
     args.open = Some(file.clone());
     let mut d = Drive::new("typing save", args);
+    d.open_as_is();
     d.half_type(CELLS[1], "6.25");
     d.h.key_press_modifiers(CTRL, Key::S);
     d.settle();

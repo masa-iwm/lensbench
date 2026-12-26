@@ -195,6 +195,34 @@ fn catalog_search_and_sign_filter() {
     assert_eq!(st.b.list.lenses[idx[0]].part, "A-m30");
 }
 
+/// 絞り込みの欄は、選んで条件の数が変わっても横へずれない。1 件も残らなければ、どの条件を外せば出るかを出す
+#[test]
+fn catalog_filters_stay_put_and_say_why_none_is_left() {
+    let _g = serial();
+    let mut h = harness(loaded(), (1, 1));
+    h.get_by_label("Filters").click_accesskit();
+    h.run_steps(4);
+    let at = |h: &Harness<'static, St>| h.get_by_label("Both signs").rect().min.x;
+    let x0 = at(&h);
+    h.get_by_label("Negative").click_accesskit();
+    h.run_steps(4);
+    assert_eq!(at(&h), x0);
+    let q = &mut h.state_mut().b.list.parts.filter;
+    q.efl.min = Some(29.0);
+    q.efl.max = Some(31.0);
+    // 「負」なら 29〜31 は大きさ（−30 の玉が残る）
+    assert_eq!(h.state_mut().b.list.lens_idx().len(), 1);
+    h.state_mut().b.list.parts.filter.text = "nothing-like-this".into();
+    h.run_steps(4);
+    assert_eq!(at(&h), x0);
+    h.get_by_label(
+        "No part meets all the filters. Parts are found without one of these: “nothing-like-this” (1)",
+    );
+    h.state_mut().b.list.parts.filter.efl.min = Some(50.0);
+    h.run_steps(4);
+    h.get_by_label("Focal length [mm]: Min is greater than Max");
+}
+
 /// 読めない仕様の条件は欄の横に誤りが出る（一覧は絞らない）
 #[test]
 fn catalog_bad_spec_shows_error() {

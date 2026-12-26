@@ -157,6 +157,36 @@ fn thermal_working_fnumber_is_that_of_the_system_data() {
     assert_eq!(t.configs[0].wfno, w);
 }
 
+/// `info` の像面から近軸の焦点までの距離は、光の進む向きに正（鏡 1 枚の折り返しでも。局所の z とは向きが逆になる）
+#[test]
+fn info_tells_how_far_the_paraxial_focus_is() {
+    use lensbench_engine::session::Session;
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    for f in ["P5_triplet_blocks", "P3_fold"] {
+        let sess = Session::new();
+        let call = |m: &str, p: serde_json::Value| {
+            sess.call(m, &p, None)
+                .unwrap_or_else(|e| panic!("{f} {m}: {e:?}"))
+        };
+        let file = root.join(format!("examples/projects/{f}.json"));
+        call(
+            "load",
+            json!({ "file": file, "glass_dirs": [root.join("tests/glass")] }),
+        );
+        let info = || call("analyze", json!({ "cmd": "info" }));
+        let z = || info()["paraxial_defocus"].as_f64().unwrap();
+        let c = call("analyze", json!({ "cmd": "cardinal" }));
+        let n = c["index"]["image"].as_f64().unwrap();
+        let local = c["paraxial_image"].as_f64().unwrap();
+        assert!(
+            (z() - local * n.signum()).abs() < 1e-9,
+            "{f}: {} {local} {n}",
+            z()
+        );
+        assert!(z().abs() > 1e-6, "{f}: nothing to tell");
+    }
+}
+
 /// 熱の構成の表: 構成 1 は今の系、近軸の像の位置は後側焦点と同じ、write の thermal と同じ表で、読み込んだ系は変わらない
 #[test]
 fn thermal_lists_the_configurations_and_keeps_the_system() {

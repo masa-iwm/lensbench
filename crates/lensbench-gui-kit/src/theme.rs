@@ -59,6 +59,8 @@ fn light(accent: Color32) -> Visuals {
     v.window_fill = rgb(0xFFFFFF);
     v.extreme_bg_color = rgb(0xFFFFFF);
     v.faint_bg_color = rgb(0xEEF1F4);
+    // 入力の欄は背景も白に近く、枠が無いと欄に見えない
+    v.widgets.inactive.bg_stroke = Stroke::new(1.0_f32, rgb(0x9AA4B0));
     v.widgets.hovered.bg_stroke = Stroke::new(1.0_f32, accent);
     v.widgets.active.bg_stroke = Stroke::new(1.0_f32, accent);
     v

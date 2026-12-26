@@ -184,6 +184,23 @@ pub fn freqs_spec(cmd: &str, specs: &[ArgSpec], cutoff: Option<f64>) -> Option<A
     })
 }
 
+/// アフォーカル像空間（角度の単位 `angle`）の系で、周波数の欄の単位を cycles/角度の単位 にする。像の位置が mm の系では
+/// そのまま。`own` は一覧の代わりに使う欄で、変えた欄をここに足す
+pub fn angle_freqs(specs: &[ArgSpec], own: &mut Vec<ArgSpec>, angle: Option<&str>) {
+    let Some(angle) = angle else {
+        return;
+    };
+    let freq = |s: &ArgSpec| s.unit_text() == "cycles/mm";
+    for s in specs.iter().filter(|s| freq(s)) {
+        if !own.iter().any(|o| o.name == s.name) {
+            own.push(s.clone());
+        }
+    }
+    for s in own.iter_mut().filter(|s| freq(s)) {
+        s.unit = format!("cycles/{angle}");
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -304,5 +321,36 @@ mod tests {
         let f = freqs_spec("mtf-focus", &s, None).unwrap();
         assert_eq!(f.default_text(), "10.0, 20.0, 40.0");
         assert!(freqs_spec("mtf", &s, None).is_none());
+    }
+
+    /// 周波数の欄の単位は、像の位置を角度で表す系では cycles/角度の単位。ほかの欄と、像が mm の系はそのまま
+    #[test]
+    fn frequencies_are_per_angle_in_afocal_image_space() {
+        let v = [
+            ("freqs", "cycles/mm"),
+            ("max_freq", "cycles/mm"),
+            ("r", "mm"),
+        ]
+        .map(|(n, u)| json!({ "name": n, "type": "num", "unit": u }));
+        let s = crate::argform::analysis_specs("mtf-focus", v.to_vec());
+        let units = |own: &[ArgSpec]| -> Vec<String> {
+            let of = |s: &ArgSpec| {
+                own.iter()
+                    .find(|o| o.name == s.name)
+                    .unwrap_or(s)
+                    .unit_text()
+            };
+            s.iter().map(of).collect()
+        };
+        // 既定の周波数を入れた欄（own にすでにある）の単位も変える
+        let mut own = vec![freqs_spec("mtf-focus", &s, None).unwrap()];
+        angle_freqs(&s, &mut own, None);
+        assert_eq!(units(&own), ["cycles/mm", "cycles/mm", "mm"]);
+        angle_freqs(&s, &mut own, Some("mrad"));
+        assert_eq!(units(&own), ["cycles/mrad", "cycles/mrad", "mm"]);
+        assert_eq!(
+            (own.len(), own[0].default_text().as_str()),
+            (2, "10.0, 20.0, 40.0")
+        );
     }
 }

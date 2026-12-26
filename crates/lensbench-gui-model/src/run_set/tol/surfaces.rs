@@ -19,7 +19,7 @@ pub struct What {
 
 pub const WHATS: [What; 4] = [
     What {
-        label: n_("Radius (ratio)"),
+        label: n_("Radius (fraction of the radius)"),
         keys: &["r"],
         relative: true,
         pm: |t| t.radius_rel,

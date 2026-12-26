@@ -103,12 +103,24 @@ pub struct Found<'a> {
     pub cards: Vec<(u64, &'a str, &'a str)>,
     /// カードの結果の注意（番号・解析・[`result_notes`]）。計算のたびに増減するので、[`Found::counts`] には数えない
     pub card_notes: Vec<(u64, &'a str, Vec<&'a str>)>,
+    /// カードの図に付く注意（番号・解析・今の言語の文。比べる相手との違いなど、結果の注意に無いもの）
+    pub figure_notes: Vec<(u64, &'a str, Vec<String>)>,
     /// serve の注意
     pub doc: &'a [Notice],
     /// 計算してあるケラレ
     pub clipping: Vec<Clip<'a>>,
     /// 同梱のカタログから取ったガラス
     pub builtin: &'a [String],
+}
+
+/// カードの注意の行
+fn card_row(id: u64, card: &str, text: &str) -> Row {
+    Row {
+        error: false,
+        kind: n_("Analysis"),
+        text: format!("{card}: {text}"),
+        at: Some(At::Card(id)),
+    }
 }
 
 impl Found<'_> {
@@ -140,12 +152,12 @@ impl Found<'_> {
             });
         }
         for (id, cmd, notes) in &self.card_notes {
-            out.extend(notes.iter().map(|t| Row {
-                error: false,
-                kind: n_("Analysis"),
-                text: format!("{}: {}", card(cmd), lensbench_core::i18n::tr(t)),
-                at: Some(At::Card(*id)),
-            }));
+            out.extend(
+                (notes.iter()).map(|t| card_row(*id, &card(cmd), &lensbench_core::i18n::tr(t))),
+            );
+        }
+        for (id, cmd, notes) in &self.figure_notes {
+            out.extend(notes.iter().map(|t| card_row(*id, &card(cmd), t)));
         }
         for c in &self.clipping {
             out.push(Row {

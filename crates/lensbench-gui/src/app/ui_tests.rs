@@ -383,19 +383,19 @@ fn solve_kind_pick_keeps_menu() {
         h.query_by(move |n| n.label().is_some_and(|l| l.starts_with(&want)))
             .is_some()
     };
-    assert!(kind_btn(&h, "marginal_height"));
-    assert!(h.query_by_label("edge").is_none());
+    assert!(kind_btn(&h, "Marginal ray height"));
+    assert!(h.query_by_label("Edge thickness").is_none());
     h.get(
         egui_kittest::kittest::by()
             .predicate(|n| n.label().is_some_and(|l| l.starts_with("Kind: "))),
     )
     .click_accesskit();
     h.run_steps(2);
-    h.get_by_label("edge").click_accesskit();
+    h.get_by_label("Edge thickness").click_accesskit();
     h.run_steps(2);
-    assert!(kind_btn(&h, "edge"), "{}", h.state().test_state());
+    assert!(kind_btn(&h, "Edge thickness"), "{}", h.state().test_state());
     // 一覧は閉じ、欄は残る
-    assert!(h.query_by_label("chief_height").is_none());
+    assert!(h.query_by_label("Chief ray height").is_none());
     assert!(h.query_by_label("+ Make solve").is_some());
 }
 
@@ -547,14 +547,14 @@ fn panel_messages_apply_without_a_frame() {
         ..Args::default()
     });
     let app = h.state_mut();
-    let fx = app.update(Msg::LensData(lens_data::Act::OptVar("T3".into())));
+    let fx = app.update(Msg::LensData(lens_data::Act::OptVar(vec!["T3".into()])));
     assert!(fx.is_empty(), "{fx:?}");
     assert!(app.c.d.p.opt.vars.iter().any(|v| v.name == "T3"));
     assert!(app.pane_of(|k| matches!(k, Kind::Run(_))).is_none());
-    assert!(matches!(
-        app.c.msgs.as_slice(),
-        [Msg::FocusKind(Kind::Run(RunKind::Optimize))]
-    ));
+    // 続けてほかの値も足せるように、画面は切り替えない
+    let moved = |m: &Msg| matches!(m, Msg::FocusKind(_));
+    assert!(!app.c.msgs.iter().any(moved));
+    app.update(Msg::FocusKind(Kind::Run(RunKind::Optimize)));
     h.run_steps(1);
     assert_eq!(h.state().c.d.p.run_kind, RunKind::Optimize);
     let vars = Kind::RunTable(lensbench_docedit::runs::RunTable::Variables);
@@ -1244,8 +1244,9 @@ fn history_drawer_jumps_to_a_step() {
         .bounding_box()
         .is_some()
     };
-    assert!(h.query_by_label("▶ Now").is_some());
-    // 3 番目の段（最初の書き換え）を押すと、3 段戻って元の値
+    // 今の状態の行はいちばん新しい段
+    assert!(row(&h, format!("▶ Now: {}", list[0].title)));
+    // 3 番目の段（最初の書き換え）を押すと、2 段戻ってその書き換えの直後の値
     let title = list[2].title.clone();
     assert!(row(&h, title.clone()));
     let t2 = title.clone();
@@ -1257,12 +1258,12 @@ fn history_drawer_jumps_to_a_step() {
     settle(&mut h);
     assert_eq!(
         h.state().c.d.doc.lead_dia(),
-        epd0,
+        epd0 + 1.0,
         "{}",
         h.state().test_state()
     );
     let redo = h.state().c.undo_list(false);
-    assert_eq!(redo.len(), 3, "{redo:?}");
+    assert_eq!(redo.len(), 2, "{redo:?}");
     // やり直す段の 2 番目を押すと 2 段進む
     let t = redo[1].title.clone();
     h.get(
@@ -1271,7 +1272,7 @@ fn history_drawer_jumps_to_a_step() {
     )
     .click_accesskit();
     settle(&mut h);
-    assert_eq!(h.state().c.d.doc.lead_dia(), epd0 + 2.0);
+    assert_eq!(h.state().c.d.doc.lead_dia(), epd0 + 3.0);
 }
 
 /// 往路を戻る鏡のある組合せで、復路の面にピックアップを置ける（serve の書き戻しがブロックの面の back で要素の操作に

@@ -307,6 +307,16 @@ pub fn group_shift(g: &DocGroup, state: Option<&str>) -> f64 {
     state.and(g.state_shift).unwrap_or(g.shift)
 }
 
+/// 群の移動の欄の下に書く、どの状態の値か（状態を選んでいるときだけ）
+pub fn shift_state(state: Option<&str>) -> Option<String> {
+    state.map(|n| {
+        trf(
+            "This is the shift in state “{}”; the other states keep theirs",
+            &[&n],
+        )
+    })
+}
+
 /// 群の欄の名前 t（`many` は入れ子で、どの群の値かを名前に添える）
 pub fn group_label(t: &str, id: &str, many: bool) -> String {
     if many {

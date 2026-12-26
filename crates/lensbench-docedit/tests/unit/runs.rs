@@ -72,6 +72,8 @@ fn the_shown_run_is_the_last_unless_one_is_chosen() {
     assert_eq!(shown(&r, RunKind::Optimize), Some(a));
     r.compare_with(Some(b));
     assert_eq!(r.versus(RunKind::Optimize).map(|x| x.id), Some(b));
+    // 違う種類の実行は並べない（結果の数も設定も別の物）
+    assert!(r.versus(RunKind::Swap).is_none());
     // 見ている実行は自分と比べない
     r.show(b);
     assert!(r.versus(RunKind::Optimize).is_none());

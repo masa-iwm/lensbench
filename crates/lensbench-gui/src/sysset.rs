@@ -390,6 +390,12 @@ impl form::Extra for ComboExtra<'_> {
     }
 
     fn after_waves(&mut self, ui: &mut Ui, f: &mut SysForm) {
+        // 波長を変えると焦点が動く: 像面が離れたままなことと、合わせるボタンをその場に出す
+        if let Some(t) = &self.1.defocus {
+            let how = lensbench_gui_model::refocus::Refocus::Asked;
+            ui.label(RichText::new(t).small());
+            self.1.focus |= ui.button(how.label()).on_hover_text(how.tip()).clicked();
+        }
         if !self.0.sys().sources.is_empty() {
             self.1.ui(ui, f);
         }
@@ -404,6 +410,10 @@ impl form::Extra for ComboExtra<'_> {
 /// 返事の波長は次の画面で欄に入れ、ほかの欄と同じく文書に当てる（状態だけの値を使う状態ではその状態に）
 #[derive(Debug, Default)]
 pub(crate) struct SourceWaves {
+    /// 像面が近軸の焦点から離れているときの文（[`lensbench_gui_model::key_numbers::defocus`]）
+    pub(crate) defocus: Option<String>,
+    /// 「像面を近軸の焦点へ」を押した
+    pub(crate) focus: bool,
     /// 頼む params（App が serve へ）
     pub(crate) want: Option<serde_json::Value>,
     /// 頼んで返事を待っている

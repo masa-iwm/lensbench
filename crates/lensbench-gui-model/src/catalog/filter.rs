@@ -75,6 +75,9 @@ pub fn parse_spec_filters(q: &str) -> Result<Vec<SpecFilter>, String> {
 pub fn filter_lenses(rows: &[LensRow], q: &LensFilter, sort: LensSort, desc: bool) -> Vec<usize> {
     // 読めない仕様の条件は無視する（欄の横に誤りを出す）
     let specs = parse_spec_filters(&q.spec).unwrap_or_default();
+    // 「負」を選んだ範囲を 45〜55 のように符号なしで打てば、大きさで比べる
+    let size =
+        q.sign == Sign::Negative && [q.efl.min, q.efl.max].iter().flatten().all(|x| *x >= 0.0);
     // 検索語は 1 度だけ小文字に。行の文字列は安い条件を通った行だけ、検索語があるときだけ作る
     let words: Vec<String> = q.text.split_whitespace().map(str::to_lowercase).collect();
     let mut v: Vec<usize> = (0..rows.len())
@@ -82,7 +85,7 @@ pub fn filter_lenses(rows: &[LensRow], q: &LensFilter, sort: LensSort, desc: boo
             let r = &rows[i];
             (q.vendor.is_empty() || r.vendor == q.vendor)
                 && q.category.as_ref().is_none_or(|c| &r.category == c)
-                && q.efl.contains(r.efl)
+                && q.efl.contains(if size { r.efl.abs() } else { r.efl })
                 && q.diameter.contains(r.diameter)
                 && match q.sign {
                     Sign::Any => true,
@@ -180,6 +183,48 @@ fn text_match(query: &str, fields: &[&str]) -> bool {
         let w = w.to_lowercase();
         hay.iter().any(|h| h.contains(&w))
     })
+}
+
+/// 1 件も残らない訳: 下限が上限より大きい範囲か、外せば品が出る条件とその数
+pub(super) fn why_none(rows: &[LensRow], q: &LensFilter) -> String {
+    for (name, r) in [
+        (tr("Focal length [mm]"), q.efl),
+        (tr("Diameter [mm]"), q.diameter),
+    ] {
+        if matches!((r.min, r.max), (Some(a), Some(b)) if a > b) {
+            return trf("{}: Min is greater than Max", &[&name]);
+        }
+    }
+    let mut without: Vec<(String, LensFilter)> = Vec::new();
+    let mut off = |name: String, f: &dyn Fn(&mut LensFilter)| {
+        let mut q = q.clone();
+        f(&mut q);
+        without.push((name, q));
+    };
+    if !q.text.trim().is_empty() {
+        off(format!("“{}”", q.text.trim()), &|q| q.text.clear());
+    }
+    if q.category.is_some() || q.kind_group.is_some() {
+        off(kind_name(q).into(), &|q| {
+            q.category = None;
+            q.kind_group = None;
+        });
+    }
+    for (c, name) in q.active() {
+        off(name, &|q| q.clear(c));
+    }
+    let hits: Vec<String> = (without.iter())
+        .map(|(t, q)| (t, filter_lenses(rows, q, LensSort::Vendor, false).len()))
+        .filter(|(_, n)| *n > 0)
+        .map(|(t, n)| format!("{t} ({n})"))
+        .collect();
+    if hits.is_empty() || without.len() < 2 {
+        return tr("No part meets these filters").into();
+    }
+    trf(
+        "No part meets all the filters. Parts are found without one of these: {}",
+        &[&hits.join(", ")],
+    )
 }
 
 /// 種類の札

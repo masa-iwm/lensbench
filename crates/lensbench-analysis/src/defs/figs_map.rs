@@ -222,7 +222,7 @@ pub fn psf(o: &PsfOut, fx: &FigureCx) -> Option<Figure> {
                 im,
             );
             v.notes.push(Text::with(
-                "Peak {} (aberration-free center = 1)",
+                "Peak {} (1 = the center for this pupil, with its vignetting, without aberration)",
                 &[&sig(peak, 4)],
             ));
             v

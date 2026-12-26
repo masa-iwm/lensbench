@@ -860,6 +860,9 @@ fn groups_ui(ui: &mut Ui, w: Win, only: &[String]) -> Option<BarEdit> {
                 value_num(ui, lbl, &mut x, " mm", f64::NEG_INFINITY);
             },
         );
+        if let Some(t) = ef::shift_state(w.state()) {
+            ui.label(RichText::new(t).small().color(theme::state(ui.visuals())));
+        }
         if x != cur {
             edit = Some(BarEdit::GroupShift {
                 group: n.clone(),

@@ -80,6 +80,10 @@ struct Bench {
     scroll: Option<f32>,
     /// 最後にクリップボードへ写した字
     copied: Option<String>,
+    /// 窓の幅
+    width: f32,
+    /// 最後のフレームで見える所に描いた字
+    seen: Vec<String>,
 }
 
 impl Bench {
@@ -97,13 +101,18 @@ impl Bench {
             changed: false,
             scroll: None,
             copied: None,
+            width: 600.0,
+            seen: Vec::new(),
         }
     }
 
     fn frame_mods(&mut self, events: Vec<Event>, mods: Modifiers) {
         self.t += 0.05;
         let raw = egui::RawInput {
-            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(600.0, 400.0))),
+            screen_rect: Some(Rect::from_min_size(
+                Pos2::ZERO,
+                egui::vec2(self.width, 400.0),
+            )),
             time: Some(self.t),
             // egui 0.37 から修飾キーは RawInput の欄でなく出来事で渡す
             events: std::iter::once(egui::Event::ModifiersChanged(mods))
@@ -123,6 +132,14 @@ impl Bench {
                 }
             });
         });
+        self.seen = (full.shapes.iter())
+            .filter_map(|s| match &s.shape {
+                egui::Shape::Text(t) if s.clip_rect.contains(t.pos) => {
+                    Some(t.galley.text().to_string())
+                }
+                _ => None,
+            })
+            .collect();
         for c in full.platform_output.commands {
             if let egui::OutputCommand::CopyText(t) = c {
                 self.copied = Some(t);
@@ -226,6 +243,28 @@ fn arrows_scroll_to_the_current_cell() {
         "Ctrl+Home: offset {:?}",
         b.scroll
     );
+}
+
+/// 列が窓に入りきらない表で、矢印で動いた先の列が見える所まで横へ送る
+#[test]
+fn arrows_scroll_sideways_to_the_current_cell() {
+    let mut b = Bench::new(3);
+    b.width = 110.0;
+    b.frame(vec![]);
+    b.click(b.cell_pos(0, "Name"));
+    let sees = |b: &Bench, t: &str| b.seen.iter().any(|s| s == t);
+    assert!(sees(&b, "v0") && !sees(&b, "0.5"), "{:?}", b.seen);
+    b.key(Key::ArrowRight);
+    for _ in 0..3 {
+        b.frame(vec![]);
+    }
+    assert_eq!(b.st.cur(), Some((0, 1)));
+    assert!(sees(&b, "0.5"), "{:?}", b.seen);
+    b.key(Key::ArrowLeft);
+    for _ in 0..3 {
+        b.frame(vec![]);
+    }
+    assert!(sees(&b, "v0"), "{:?}", b.seen);
 }
 
 /// 打った文字から書き始め、Enter で確定（数でなければ理由を出して書き換えを続ける）

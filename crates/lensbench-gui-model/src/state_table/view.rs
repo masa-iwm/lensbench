@@ -192,6 +192,11 @@ pub fn row_mark(c: &dyn McRead, pinned: &[Item], it: &Item) -> Option<(String, b
     Some((it.label(c), on))
 }
 
+/// 状態がまだ無い文書か（印を押してすぐ 2 つの状態を作らず、項目を出して確かめる）
+pub fn stateless(c: &dyn McRead) -> bool {
+    c.states().is_empty()
+}
+
 /// 今の状態（文書に無い名前は None）
 fn current(c: &dyn McRead) -> Option<String> {
     let states = c.states();

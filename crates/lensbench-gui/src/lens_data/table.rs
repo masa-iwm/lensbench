@@ -108,6 +108,13 @@ impl View {
         c.cell_ro(j, col)
     }
 
+    /// 面 j の列 col の右クリックで最適化の変数にする値（選んだ行の全部）
+    fn var_names(&self, c: &Ctx, j: usize, col: Col) -> Vec<String> {
+        var_names(c.rows, (j, col), &self.selected, &|k, col| {
+            self.cell_ro(c, k, col)
+        })
+    }
+
     /// 今の列 col を、選んだ行にまとめて書く
     fn fill<'a>(
         &'a self,

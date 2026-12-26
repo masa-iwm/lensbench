@@ -590,6 +590,11 @@ fn table(
                 });
                 for c in 0..m {
                     h.col(|ui| {
+                        // キーで動いた今の列が見える所まで横へ送る（縦は表の外で送る）
+                        if st.reveal && st.cur.is_some_and(|x| x.1 == c) {
+                            let still = egui::style::ScrollAnimation::none();
+                            ui.scroll_to_rect_animation(ui.max_rect(), None, still);
+                        }
                         // クリックは見出しのセル全体で受ける（文字の上だけでなく）
                         let t = sh.header(c, cur_row);
                         let r = ui.interact(

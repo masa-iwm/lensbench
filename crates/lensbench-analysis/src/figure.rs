@@ -789,6 +789,9 @@ pub struct Key {
     /// 線の見本（None なら色の四角）
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stroke: Option<Stroke>,
+    /// 比べる相手の点の印（×）の見本
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub cross: bool,
     pub label: Text,
 }
 
@@ -797,17 +800,26 @@ impl Key {
     pub fn tone(t: Tone, label: Text) -> Key {
         Key {
             tone: Some(t),
-            stroke: None,
             label,
+            ..Key::default()
         }
     }
 
     /// 線の種類の見本
     pub fn stroke(s: Stroke, label: Text) -> Key {
         Key {
-            tone: None,
             stroke: Some(s),
             label,
+            ..Key::default()
+        }
+    }
+
+    /// 比べる相手の点の印
+    pub fn cross(label: Text) -> Key {
+        Key {
+            cross: true,
+            label,
+            ..Key::default()
         }
     }
 }

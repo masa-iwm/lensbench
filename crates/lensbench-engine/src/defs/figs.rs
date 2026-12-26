@@ -76,13 +76,26 @@ pub fn interference_image(v: &Value, gray_intensity: bool) -> Option<Image> {
         ],
         ..Default::default()
     }
-    .auto(colors, Text::raw(q));
+    .auto(colors, quantity(q));
     let [lo, hi] = im.range;
     Some(if colors == Colormap::Gray && lo >= 0.0 {
         im.range(0.0, hi.max(1e-300))
     } else {
         im
     })
+}
+
+/// 干渉縞の量の名前
+fn quantity(q: &str) -> Text {
+    match q {
+        "intensity" => Text::new("Intensity"),
+        "delta" => Text::new("Phase difference"),
+        "opd" => Text::new("Path difference"),
+        "visibility" => Text::new("Visibility"),
+        "sample" => Text::new("Intensity of beam 1"),
+        "reference" => Text::new("Intensity of beam 2"),
+        _ => Text::raw(q),
+    }
 }
 
 /// 干渉縞の図（瞳の上は正規化瞳座標、検出器の上は mm）
@@ -94,18 +107,22 @@ pub fn interference(v: &Value, fx: &FigureCx) -> Option<Figure> {
         (
             Text::new("Pupil x"),
             Text::new("Pupil y"),
-            Text::with(
+            Text::of(
                 "{} · pupil · P-V {} · RMS {} waves",
-                &[&q, &n(&v["pv_waves"], 3), &n(&v["rms_waves"], 3)],
+                vec![
+                    quantity(q).into(),
+                    n(&v["pv_waves"], 3).into(),
+                    n(&v["rms_waves"], 3).into(),
+                ],
             ),
         )
     } else {
         (
             Text::raw("x [mm]"),
             Text::raw("y [mm]"),
-            Text::with(
+            Text::of(
                 "{} · detector · mean visibility {}",
-                &[&q, &n(&v["visibility_mean"], 3)],
+                vec![quantity(q).into(), n(&v["visibility_mean"], 3).into()],
             ),
         )
     };
@@ -113,11 +130,12 @@ pub fn interference(v: &Value, fx: &FigureCx) -> Option<Figure> {
         Text::new("Interferogram"),
         fx,
         vec![image_view(Axis::new(xl), Axis::new(yl), im)],
-    )
-    .note(note);
-    if let Some(t) = arms_note(v) {
+    );
+    // 差と縞の本数を先に（低いカードでは下の行が隠れる）
+    for t in [arms_note(v), fringes_note(v)].into_iter().flatten() {
         f = f.note(t);
     }
+    f = f.note(note);
     // 偏光の追跡でない 2 本の強さは、どちらも透過率 1 とした値（光束の並びを重ねる縞は、光束ごとの透過率が入る）
     if !pupil && v["polarized"] == false && v["beams"].is_null() {
         f = f.note(Text::new(
@@ -125,6 +143,23 @@ pub fn interference(v: &Value, fx: &FigureCx) -> Option<Figure> {
         ));
     }
     Some(f.warnings(&warnings(v)))
+}
+
+/// 検出面の幅・高さに並ぶ、傾きの差による縞の本数（波面の曲がりの分は入らない）
+fn fringes_note(v: &Value) -> Option<Text> {
+    let um = v["wavelength_um"].as_f64()?;
+    let tilt = f64s(&v["tilt_difference_deg"]);
+    let across = |n: &Value, tilt: Option<&f64>| {
+        let mm = n.as_f64()? * v["pixel_mm"].as_f64()?;
+        Some(mm * tilt?.to_radians().sin().abs() / (um * 1e-3))
+    };
+    let nx = across(&v["nx"], tilt.first())?;
+    let ny = across(&v["ny"], tilt.get(1))?;
+    let n = |x: f64| sig(if x < 1e-3 { 0.0 } else { x }, 3);
+    Some(Text::with(
+        "Tilt fringes: {} across the width, {} across the height",
+        &[&n(nx), &n(ny)],
+    ))
 }
 
 /// 重ねた 2 本の光束の名前と、主光線の光路長・傾きの差（参照球との縞・主光線の届かない光束では None）
@@ -422,6 +457,12 @@ pub fn irradiance(v: &Value, fx: &FigureCx) -> Option<Figure> {
             &n(&v["section_at_mm"][1], 4),
         ],
     ));
+    // どの光源・状態・経路・検出器の結果か（カードを並べたときに取り違えない）
+    let from = [&v["source"]["id"], &v["state"], &v["path"], &d["id"]];
+    let from: Vec<&str> = from.iter().filter_map(|x| x.as_str()).collect();
+    if !from.is_empty() {
+        f.notes.insert(0, Text::raw(from.join(" → ")));
+    }
     if v["method"] == "diffraction" {
         f = f.note(Text::new("Computed with diffraction"));
     }

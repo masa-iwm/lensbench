@@ -129,7 +129,13 @@ fn element_acts(can: Option<ElementCan>) -> Vec<NodeItem> {
                 "Save this element (or a range) as an item of a user catalog",
             ))
             .sep(),
-        swap_item(on(|c| c.swap)),
+        match on(|c| c.swap) || can.is_none() {
+            true => swap_item(can.is_some()),
+            // レンズでない要素: 押せない理由と、代わりの手順
+            false => swap_item(false).tip(tr(
+                "Only a lens can be replaced. To use a catalog part here, add it after this element, then remove this element",
+            )),
+        },
         NodeItem::new(NodeAct::Duplicate, tr("Duplicate"), on(|c| c.duplicate)),
         group_item(
             on(|c| c.no_group.is_none()),

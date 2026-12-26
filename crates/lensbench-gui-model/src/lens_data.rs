@@ -40,7 +40,7 @@ pub use choices::{
     doc_glasses, full_name, glass_check, glass_footer, glass_name, list_choices, settle,
     takes_choice, used_names, GlassChoice,
 };
-pub use col::{config_param, mc_field, Col, MAX_PAR};
+pub use col::{config_param, mc_field, var_names, Col, MAX_PAR};
 pub(crate) use faces::gap_fixed;
 pub use faces::{
     cell_ro, face_map, face_of, glass_thickness, groups, overridden, override_fields, solved_by,
@@ -48,8 +48,8 @@ pub use faces::{
 };
 pub use lines::{in_block, lines_of, run_end, selection, visible_key, Line};
 pub use links::{
-    drop_pickup_ops, is_macro_kind, macro_solve_op, picks_name, pickup_ops, solve_kinds, solve_op,
-    PickText, SolveText,
+    drop_pickup_ops, is_macro_kind, macro_solve_op, picks_name, pickup_ops, solve_kinds,
+    solve_name, solve_op, PickText, SolveText,
 };
 pub use material::{
     mat_full, mat_nums, mat_short, to_mat_kind, with_mat_num, MatKind, MatNum, MatPlace,

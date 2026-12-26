@@ -33,7 +33,7 @@ pub use read::{McDoc, McElem, McRead};
 pub use sheet::{check, Act, CellMenu, Done, McSheet, PartChoice, Parts, Row, Source};
 pub use stages::stage_ranges;
 pub use sys_faces::{FaceIndex, FaceSigns, SysFaces};
-pub use view::{about, row_mark, View};
+pub use view::{about, row_mark, stateless, View};
 
 /// 要素の面の値（マルチコンフィグの面の行）。面は要素の面のうち座標ブレークを除いた番号、field は面の値の名前
 /// （[`lensbench_core::edit::SURF_FIELDS`]）、idx は並びの値（asph）の何番目か
