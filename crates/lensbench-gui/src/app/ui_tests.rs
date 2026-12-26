@@ -533,23 +533,6 @@ fn update_applies_a_message_and_returns_effects() {
     settle(&mut h);
 }
 
-/// Ctrl+Shift+Tab はパネルを逆順に出す（Ctrl+Tab が先に取っていた）
-#[test]
-fn ctrl_shift_tab_cycles_backwards() {
-    let _g = serial();
-    let mut h = harness(Args::default());
-    let focused = |h: &mut Harness<'static, App>| h.state().focused_pane().map(|p| p.id);
-    h.key_press_modifiers(Modifiers::COMMAND, Key::Tab);
-    h.run_steps(2);
-    let a = focused(&mut h);
-    h.key_press_modifiers(Modifiers::COMMAND, Key::Tab);
-    h.run_steps(2);
-    assert_ne!(focused(&mut h), a);
-    h.key_press_modifiers(Modifiers::COMMAND | Modifiers::SHIFT, Key::Tab);
-    h.run_steps(2);
-    assert_eq!(focused(&mut h), a);
-}
-
 /// パネルの操作も画面なしで当てられる: 面の表から最適化の変数に足すと、変数の行が増え、最適化のパネルを出す
 /// 操作が続く（続く操作はパネルを描いた後に続けて当てる）
 #[test]

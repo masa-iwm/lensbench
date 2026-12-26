@@ -21,6 +21,7 @@ mod conditions;
 mod coordinates;
 mod deleting;
 mod devices;
+mod doc_tabs;
 mod figure_bar;
 mod file_menu;
 mod glass_catalogs;

@@ -432,6 +432,26 @@ fn run_rows(h: &dyn Host) -> Vec<Row> {
     v
 }
 
+/// 開いている文書の一覧と、次・前のタブ（「表示」のメニューと、文書のタブの端の「▾」）
+pub fn doc_rows(h: &dyn Host) -> Vec<Row> {
+    let docs = h.open_docs();
+    let several = docs.len() > 1;
+    let one = |d: super::OpenDoc| -> Row {
+        let words = "go switch document tab file";
+        item(d.text, words, Cmd::GoTab(d.id)).here(d.now).into()
+    };
+    let mut v: Vec<Row> = docs.into_iter().map(one).collect();
+    v.push(Row::Sep);
+    for (label, back) in [
+        (tr("Next tab (Ctrl+Tab)"), false),
+        (tr("Previous tab (Ctrl+Shift+Tab)"), true),
+    ] {
+        let words = "next previous tab document ctrl+tab";
+        v.push(item(label, words, Cmd::CycleTab(back)).on(several).into());
+    }
+    v
+}
+
 fn view_rows(h: &dyn Host) -> Vec<Row> {
     let (frame, tier) = (h.frame(), h.tier());
     let plane = h.plane();
@@ -549,6 +569,7 @@ fn view_rows(h: &dyn Host) -> Vec<Row> {
             .into()
     });
     v.push(Row::Sub(tr("In a separate window").into(), away.into()));
+    v.push(Row::Sub(tr("Open documents").into(), doc_rows(h)));
     v.push(Row::Own(Own::Windows));
     v.push(Row::Sep);
     let (mode, lang) = (h.mode(), h.lang());

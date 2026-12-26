@@ -126,7 +126,6 @@ impl Rec {
             | Msg::Pick(_)
             | Msg::Select(_)
             | Msg::Properties
-            | Msg::CyclePanes(_)
             | Msg::InMain(..)
             | Msg::PaletteIn(_)
             | Msg::ToWindow(..)

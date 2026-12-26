@@ -33,6 +33,8 @@ const SETTLE: u32 = 6;
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct Args {
     pub open: Option<PathBuf>,
+    /// `open` の後に、それぞれのタブに開くファイル
+    pub also: Vec<PathBuf>,
     pub tour: Option<PathBuf>,
     /// 速さの計測（`--perf OUT`）: 結果の JSON の書き先
     pub perf: Option<PathBuf>,
@@ -55,11 +57,11 @@ pub struct Args {
 /// `--help` の使い方（Web 版は引数を取らない）
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) const USAGE: &str =
-    "usage: lensbench-gui [FILE] [--glass-dir DIR]... [--lens-catalog DIR]... [--settings FILE]
+    "usage: lensbench-gui [FILE]... [--glass-dir DIR]... [--lens-catalog DIR]... [--settings FILE]
                      [--tour DIR [--tour-timeout SECONDS]] [--perf OUT]
        lensbench-gui --serve-json SETTINGS   (started by lensbench serve --gui)
 
-  FILE              system file to open (.json project, .zmx)
+  FILE              system file to open (.json project, .zmx; each in its own tab)
   --glass-dir DIR   glass catalog (.AGF) folder (repeatable)
   --lens-catalog D  lens catalog folder (folders of .zmx files; repeatable)
   --settings FILE   settings file (default: portable file next to the exe, else the OS location)
@@ -69,7 +71,7 @@ pub(crate) const USAGE: &str =
   -h, --help        show this help";
 
 impl Args {
-    /// `[--tour DIR] [--tour-timeout 秒] [--glass-dir D]... [--lens-catalog D]... [--settings FILE] [系のファイル]`
+    /// `[--tour DIR] [--tour-timeout 秒] [--glass-dir D]... [--lens-catalog D]... [--settings FILE] [系のファイル]...`
     pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Args, String> {
         let mut a = Args::default();
         let mut it = args.into_iter();
@@ -90,7 +92,8 @@ impl Args {
                     a.tour_timeout = Some(Duration::from_secs(sec));
                 }
                 s if s.starts_with("--") => return Err(format!("unknown argument {s}")),
-                _ => a.open = Some(PathBuf::from(x)),
+                _ if a.open.is_none() => a.open = Some(PathBuf::from(x)),
+                _ => a.also.push(PathBuf::from(x)),
             }
         }
         Ok(a)
@@ -445,6 +448,9 @@ mod tests {
             Args::parse(v("a.zmx")).unwrap().open,
             Some(PathBuf::from("a.zmx"))
         );
+        let a = Args::parse(v("a.zmx b.json --glass-dir g c.zmx")).unwrap();
+        assert_eq!(a.open, Some(PathBuf::from("a.zmx")));
+        assert_eq!(a.also, ["b.json", "c.zmx"].map(PathBuf::from));
         assert!(Args::parse(v("--tour")).is_err());
         assert!(Args::parse(v("--what")).is_err());
         let a = Args::parse(v("--perf r.json sys.zmx")).unwrap();

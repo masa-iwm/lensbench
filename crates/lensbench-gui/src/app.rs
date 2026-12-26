@@ -1528,6 +1528,12 @@ impl App {
         {
             app.c.open_at_start(p, args.serve);
         }
+        // ほかのファイルは次からのタブに。1 つ目の要求は、足した文書に渡らないよう先に出す
+        if !args.also.is_empty() {
+            app.flush_fx(&cc.egui_ctx);
+            let also = args.also.iter().cloned();
+            app.c.msgs.extend(also.map(Msg::OpenFile));
+        }
         app.c.tell_restored();
     }
 
@@ -1577,30 +1583,6 @@ impl App {
             }
             self.mark_if_folded(a);
         }
-    }
-
-    /// 次（前）のパネルへ
-    fn cycle(&mut self, back: bool) {
-        let ids: Vec<u64> = self.c.d.lay.areas.tabs().map(|p| p.id).collect();
-        if ids.is_empty() {
-            return;
-        }
-        let last = self.areas_ui.last.unwrap_or(layout::Area::Figure);
-        let cur = self
-            .c
-            .d
-            .lay
-            .areas
-            .shown(last)
-            .map(|p| p.id)
-            .and_then(|id| ids.iter().position(|&x| x == id))
-            .unwrap_or(0);
-        let k = if back {
-            (cur + ids.len() - 1) % ids.len()
-        } else {
-            (cur + 1) % ids.len()
-        };
-        self.focus(ids[k]);
     }
 
     fn pane_of(&self, f: impl Fn(&Kind) -> bool) -> Option<u64> {

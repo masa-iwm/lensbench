@@ -143,7 +143,13 @@ impl App {
     }
 
     /// メニューの行を描く。項目を押したら閉じる（印の付く項目は開いたまま）
-    fn rows_ui(&mut self, ctx: &egui::Context, ui: &mut Ui, rows: Vec<Row>, cmd: &mut Option<Msg>) {
+    pub(super) fn rows_ui(
+        &mut self,
+        ctx: &egui::Context,
+        ui: &mut Ui,
+        rows: Vec<Row>,
+        cmd: &mut Option<Msg>,
+    ) {
         let weak = theme::weak_text(ui.visuals());
         for r in rows {
             match r {
@@ -170,14 +176,14 @@ impl App {
                     let r = ui.add_enabled_ui(on, |ui| match mark {
                         Mark::None => ui.add(egui::Button::new(label).wrap_mode(wrap)),
                         Mark::Check(mut v) => ui.checkbox(&mut v, label),
-                        Mark::Radio(v) => ui.radio(v, label),
+                        Mark::Radio(v) | Mark::Here(v) => ui.radio(v, label),
                     });
                     let r = match tip.is_empty() {
                         true => r.inner,
                         false => r.inner.on_hover_text(tip),
                     };
                     if r.clicked() {
-                        if mark == Mark::None {
+                        if !mark.stays() {
                             ui.close();
                         }
                         *cmd = Some(self.c.menu_msg(act));

@@ -40,6 +40,39 @@ pub fn tab_text(name: &str, dirty: bool) -> String {
     }
 }
 
+/// 縮めたタブの名前の長さ（半角の字の数。全角の字は 2）と、そのうち頭に残す分
+const SHORT: usize = 30;
+const SHORT_HEAD: usize = 10;
+
+/// 長い名前を、頭と終わりを残して縮める（続きのファイルの名前は終わりの方が違うことが多い）
+pub fn short_name(name: &str) -> String {
+    let wide = |c: char| if c.is_ascii() { 1 } else { 2 };
+    if name.chars().map(wide).sum::<usize>() <= SHORT {
+        return name.to_string();
+    }
+    let within = |cs: &mut dyn Iterator<Item = char>, room: usize| -> Vec<char> {
+        let mut used = 0;
+        cs.take_while(|&c| {
+            used += wide(c);
+            used <= room
+        })
+        .collect()
+    };
+    let head = within(&mut name.chars(), SHORT_HEAD);
+    let mut tail = within(&mut name.chars().rev(), SHORT - SHORT_HEAD - 1);
+    tail.reverse();
+    head.into_iter().chain(['…']).chain(tail).collect()
+}
+
+/// タブに出す名前。`room` に全部が並べばそのまま、並ばなければ長い名前を縮める（[`short_name`]）。`width` は、名前が
+/// その字のときのタブ 1 つの幅
+pub fn tab_names(names: Vec<String>, room: f32, width: impl Fn(&str) -> f32) -> Vec<String> {
+    if names.iter().map(|n| width(n)).sum::<f32>() <= room {
+        return names;
+    }
+    names.iter().map(|n| short_name(n)).collect()
+}
+
 /// 窓の題。`name` は文書のファイルの名前（ファイルが無ければ None）
 pub fn window_title(name: Option<&str>, dirty: bool) -> String {
     match name {

@@ -160,12 +160,6 @@ pub fn items<C>(
         let to = Cmd::Reveal(n.what.clone());
         add(format!("{kind}: {name}"), words.into(), to);
     }
-    if h.tabs() > 1 {
-        for (label, back) in [(tr("Next tab"), false), (tr("Previous tab"), true)] {
-            let words = "next previous tab document";
-            add(label.into(), words.into(), Cmd::CycleTab(back));
-        }
-    }
     v.extend(own);
     let mut add = |label: String, hint: &str, cmd: Cmd| {
         v.extend(to(cmd).map(|cmd| Item {

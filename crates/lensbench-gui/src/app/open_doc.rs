@@ -8,8 +8,10 @@ impl Core {
     /// 組合せに戻して系を作る。同梱していないブロックのプロジェクトも、組合せで書ければ組合せにする
     /// 開く前の文書は元に戻す段に積む（確かめずに替え、元に戻せる）
     pub(super) fn open_doc(&mut self, p: &Path) {
-        // 今の文書が空でなければ新しいタブに開く（「今のタブに開く」を選んだときは置き換える）
-        if !std::mem::take(&mut self.open_here) && !self.doc_empty() {
+        // 今の文書が空でなければ（先に開いたファイルを読んでいる間も）新しいタブに開く。「今のタブに開く」を選んだときは
+        // 置き換える
+        let free = self.doc_empty() && self.d.reading.is_none();
+        if !std::mem::take(&mut self.open_here) && !free {
             self.add_doc(Session::default());
         }
         self.push_recent(&p.display().to_string());
@@ -116,9 +118,12 @@ impl Core {
 impl Core {
     /// 開くファイルを選び終わっていれば開く（毎フレーム。Web 版は選び終わった後のフレームで返る）
     pub(super) fn poll_open(&mut self) {
-        if let Some(p) = crate::files::open("open-system", false, crate::files::FileDialog::new) {
-            self.open_doc(&p);
-        }
+        let Some(files) = crate::files::picked("open-system") else {
+            return;
+        };
+        // 選ぶのをやめたら、「今のタブに開く」も終わり（次に落としたファイルなどで今の文書を置き換えない）
+        self.open_here &= !files.is_empty();
+        self.msgs.extend(files.into_iter().map(Msg::OpenFile));
     }
 
     /// 開くファイルを選ぶ窓を出す
@@ -126,7 +131,9 @@ impl Core {
         self.dialog(
             "open-system",
             crate::files::FileDialog::new()
-                .add_filter(tr("Systems (.zmx, project .json)"), &["zmx", "json"]),
+                .add_filter(tr("Systems (.zmx, project .json)"), &["zmx", "json"])
+                // 今のタブに開くのは 1 つだけ
+                .several(!self.open_here),
         );
     }
 }

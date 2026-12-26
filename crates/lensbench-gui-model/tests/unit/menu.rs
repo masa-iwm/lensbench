@@ -13,7 +13,7 @@ use lensbench_gui_base::frame::Frame;
 use lensbench_gui_base::i18n::Lang;
 use lensbench_gui_model::menu::palette::{items, Found};
 use lensbench_gui_model::menu::{
-    card_groups, prune, recent_label, rows, Cmd, Host, Menu, Own, Row,
+    card_groups, doc_rows, prune, recent_label, rows, Cmd, Host, Menu, OpenDoc, Own, Row,
 };
 use lensbench_gui_model::node::{self, NodeItem};
 use lensbench_gui_model::plane::ViewPlane;
@@ -25,6 +25,7 @@ struct Fake {
     p: Project,
     sel: Selection,
     recent: Vec<String>,
+    docs: Vec<String>,
 }
 
 fn fake() -> Fake {
@@ -45,6 +46,7 @@ fn fake() -> Fake {
         p: open(&v, std::path::Path::new(".")).unwrap(),
         sel,
         recent: Vec::new(),
+        docs: vec!["a.zmx".into()],
     }
 }
 
@@ -109,8 +111,13 @@ impl Host for Fake {
     fn tree(&self) -> Rc<Tree> {
         Rc::new(Tree::build(&self.p, &GuiView::default(), &self.rows()))
     }
-    fn tabs(&self) -> usize {
-        1
+    fn open_docs(&self) -> Vec<OpenDoc> {
+        let one = |(k, t): (usize, &String)| OpenDoc {
+            id: k as u64 + 7,
+            text: t.clone(),
+            now: k == 0,
+        };
+        self.docs.iter().enumerate().map(one).collect()
     }
 }
 
@@ -261,7 +268,17 @@ fn the_palette_reads_the_menus() {
     assert_eq!(find("Redo (Ctrl+Y)"), None);
     assert!(v.iter().any(|x| x.0.starts_with("Element: L2")), "{v:?}");
     // タブが 1 つなら次のタブは無い
-    assert_eq!(find("Next tab"), None);
+    let next = "Open documents: Next tab (Ctrl+Tab)";
+    assert_eq!(find(next), None);
+    assert_eq!(find("Open documents: a.zmx"), Some(Cmd::GoTab(7)));
+    let mut two = fake();
+    two.docs.push("● b.zmx".into());
+    let v = palette(&two, "", |_| true);
+    let find2 = |l: &str| v.iter().find(|x| x.0 == l).map(|x| x.1.clone());
+    assert_eq!(find2(next), Some(Cmd::CycleTab(false)));
+    assert_eq!(find2("Open documents: ● b.zmx"), Some(Cmd::GoTab(8)));
+    let want = ["*a.zmx", "● b.zmx", "---", "Next tab (Ctrl+Tab)"];
+    assert_eq!(text(&doc_rows(&two))[..4], want);
     let all = items(&h, "", &Found::default(), Vec::new(), Some);
     let danger: Vec<&Cmd> = all.iter().filter(|i| i.danger).map(|i| &i.cmd).collect();
     assert!(danger.contains(&&Cmd::New) && !danger.contains(&&Cmd::NewTab));

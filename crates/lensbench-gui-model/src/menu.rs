@@ -23,8 +23,8 @@ pub mod palette;
 mod rows;
 mod space;
 
-pub use host::Host;
-pub use rows::{can_save, card_groups, recent_label, rows, run_kinds};
+pub use host::{Host, OpenDoc};
+pub use rows::{can_save, card_groups, doc_rows, recent_label, rows, run_kinds};
 pub use space::{area_title, space_rows, space_tip, view_name};
 
 /// 上の帯のメニュー（並びの順）
@@ -105,6 +105,8 @@ pub enum Cmd {
     CloseAll,
     /// 次（true は前）のタブ
     CycleTab(bool),
+    /// 開いている文書のタブへ
+    GoTab(u64),
     /// 最近のファイルの一覧を空にする
     ClearRecent,
     Reload,
@@ -241,6 +243,8 @@ pub enum Mark {
     Check(bool),
     /// どれか 1 つ（選んでもメニューを閉じない）
     Radio(bool),
+    /// 一覧の今の物（選ぶとそこへ移り、メニューを閉じる）
+    Here(bool),
 }
 
 impl Mark {
@@ -248,8 +252,13 @@ impl Mark {
     pub fn state(self) -> Option<bool> {
         match self {
             Mark::None => None,
-            Mark::Check(v) | Mark::Radio(v) => Some(v),
+            Mark::Check(v) | Mark::Radio(v) | Mark::Here(v) => Some(v),
         }
+    }
+
+    /// 選んでもメニューを閉じない（続けて切り替えられる）
+    pub fn stays(self) -> bool {
+        matches!(self, Mark::Check(_) | Mark::Radio(_))
     }
 }
 
@@ -302,6 +311,11 @@ impl Entry {
 
     fn radio(mut self, v: bool) -> Entry {
         self.mark = Mark::Radio(v);
+        self
+    }
+
+    fn here(mut self, v: bool) -> Entry {
+        self.mark = Mark::Here(v);
         self
     }
 }

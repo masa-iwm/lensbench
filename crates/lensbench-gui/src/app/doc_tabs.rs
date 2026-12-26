@@ -3,6 +3,19 @@
 
 use super::doc::DocAct;
 use super::*;
+use lensbench_gui_kit::widgets::menu;
+use lensbench_gui_model::menu as model;
+
+/// タブの間
+const TAB_GAP: f32 = 6.0;
+
+/// 字の幅
+fn text_width(ui: &Ui, t: &str, font: &egui::FontId) -> f32 {
+    let g = ui
+        .painter()
+        .layout_no_wrap(t.to_owned(), font.clone(), egui::Color32::WHITE);
+    g.size().x
+}
 
 impl App {
     /// フレームの始め: 前のフレームで頼んだタブの操作を当てる。その前に、今の文書に向けて残っている操作と作用を
@@ -101,70 +114,113 @@ impl App {
         }
     }
 
-    /// 文書のタブの帯（上の帯の下）。押すと切り替え、× で閉じる、＋で新しいタブ
+    /// 文書のタブの帯（上の帯の下）。押すと切り替え、× で閉じる、＋で新しいタブ、▾ で一覧。あふれたら長い名前を縮め、
+    /// それでも入らなければホイールで横に送る（スクロールバーはタブに重なるので出さない）。今のタブは見える所まで送る
     pub(super) fn doc_tabs(&mut self, ui: &mut Ui) {
+        let docs = model::Host::open_docs(self);
+        let several = docs.len() > 1;
+        // ＋（と▾）は送らずに、いつも出しておく
+        let gap = ui.spacing().item_spacing.x;
+        let font = egui::TextStyle::Button.resolve(ui.style());
+        let pad = 2.0 * ui.spacing().button_padding.x;
+        let button = |t: &str| text_width(ui, t, &font) + pad + gap;
+        let list = if several { button("▼") } else { 0.0 };
+        let room = ui.available_width() - button("+") - list;
+        let close = text_width(ui, "×", &font);
+        let wide = |t: &str| text_width(ui, t, &font) + pad + close + 2.0 * gap + TAB_GAP;
+        let names = docs.iter().map(|d| d.text.clone()).collect();
+        let names = docs::tab_names(names, room, wide);
         let mut act = None;
-        let weak = theme::weak_text(ui.visuals());
-        egui::ScrollArea::horizontal()
-            .id_salt("doc-tabs")
-            .show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    for &id in &self.c.order {
-                        let Some((name, dirty)) = self.c.doc_label(id) else {
-                            continue;
-                        };
-                        let cur = id == self.c.d.id;
-                        let text = docs::tab_text(&name, dirty);
-                        let mut text = RichText::new(text);
-                        if cur {
-                            text = text.strong();
-                        }
-                        let r = ui.selectable_label(cur, text);
-                        let path = self
-                            .c
-                            .doc_by_id(id)
-                            .and_then(|d| d.loc.shown())
-                            .map(|p| p.display().to_string());
-                        let r = match path {
-                            Some(p) => r.on_hover_text(p),
-                            None => r,
-                        };
-                        if r.clicked() && !cur {
-                            act = Some(DocAct::Switch(id));
-                        }
-                        if r.middle_clicked() {
-                            act = Some(DocAct::Close(id));
-                        }
-                        lensbench_gui_kit::widgets::menu::context_menu(&r, |ui| {
-                            if ui.button(tr("Close all (Ctrl+Shift+W)")).clicked() {
-                                ui.close();
-                                act = Some(DocAct::CloseAll);
+        // 今のタブ・数・名前の縮め方・幅が変わったら送る
+        let key = (self.c.d.id, names.clone(), room as i32);
+        let seen = egui::Id::unique("doc-tab-shown");
+        let bring = ui.data(|d| d.get_temp(seen)) != Some(key.clone());
+        ui.horizontal(|ui| {
+            // 横にしか送らないので、縦のホイールでも送る
+            let was = std::mem::replace(&mut ui.style_mut().always_scroll_the_only_direction, true);
+            egui::ScrollArea::horizontal()
+                .id_salt("doc-tabs")
+                .max_width(room.max(0.0))
+                .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
+                .show(ui, |ui| {
+                    ui.style_mut().always_scroll_the_only_direction = was;
+                    ui.horizontal(|ui| {
+                        for (d, name) in docs.iter().zip(&names) {
+                            let r = ui.scope(|ui| self.doc_tab(ui, d, name, several, &mut act));
+                            if d.now && bring {
+                                ui.scroll_to_rect(r.response.rect, None);
                             }
-                            let others = egui::Button::new(tr("Close others"));
-                            if ui.add_enabled(self.c.order.len() > 1, others).clicked() {
-                                ui.close();
-                                act = Some(DocAct::CloseOthers(id));
-                            }
-                        });
-                        let x = ui
-                            .add(egui::Button::new(RichText::new("×").color(weak)).frame(false))
-                            .on_hover_text(tr("Close this document (Ctrl+W)"));
-                        if x.clicked() {
-                            act = Some(DocAct::Close(id));
+                            ui.add_space(TAB_GAP);
                         }
-                        ui.add_space(6.0);
-                    }
-                    if ui
-                        .small_button("+")
-                        .on_hover_text(tr("New document tab (Ctrl+T)"))
-                        .clicked()
-                    {
-                        act = Some(DocAct::New);
-                    }
+                    });
                 });
-            });
+            ui.style_mut().always_scroll_the_only_direction = was;
+            let new = ui.small_button("+");
+            if new.on_hover_text(tr("New document tab (Ctrl+T)")).clicked() {
+                act = Some(DocAct::New);
+            }
+            if several {
+                let ctx = ui.ctx().clone();
+                let mut cmd = None;
+                let list = menu::menu_button(ui, "▼", |ui| {
+                    self.rows_ui(&ctx, ui, model::doc_rows(self), &mut cmd);
+                });
+                let list = list.response.on_hover_text(tr("Open documents"));
+                list.accessible_name(tr("Open documents"));
+                self.c.msgs.extend(cmd);
+            }
+        });
+        ui.data_mut(|d| d.insert_temp(seen, key));
         if let Some(a) = act {
             self.c.doc_req = Some(a);
+        }
+    }
+
+    /// タブ 1 つ（`name` は出す名前）と、閉じる ×
+    fn doc_tab(
+        &self,
+        ui: &mut Ui,
+        d: &model::OpenDoc,
+        name: &str,
+        several: bool,
+        act: &mut Option<DocAct>,
+    ) {
+        let mut text = RichText::new(name);
+        if d.now {
+            text = text.strong();
+        }
+        let r = ui.selectable_label(d.now, text);
+        // 縮めた名前でも、読み上げは全部
+        let r = r.accessible_name(d.text.clone());
+        let doc = self.c.doc_by_id(d.id);
+        let path = doc.and_then(|d| d.loc.shown());
+        let r = match path {
+            Some(p) => r.on_hover_text(p.display().to_string()),
+            None => r,
+        };
+        if r.clicked() && !d.now {
+            *act = Some(DocAct::Switch(d.id));
+        }
+        if r.middle_clicked() {
+            *act = Some(DocAct::Close(d.id));
+        }
+        menu::context_menu(&r, |ui| {
+            if ui.button(tr("Close all (Ctrl+Shift+W)")).clicked() {
+                ui.close();
+                *act = Some(DocAct::CloseAll);
+            }
+            let others = egui::Button::new(tr("Close others"));
+            if ui.add_enabled(several, others).clicked() {
+                ui.close();
+                *act = Some(DocAct::CloseOthers(d.id));
+            }
+        });
+        let weak = theme::weak_text(ui.visuals());
+        let x = ui
+            .add(egui::Button::new(RichText::new("×").color(weak)).frame(false))
+            .on_hover_text(tr("Close this document (Ctrl+W)"));
+        if x.clicked() {
+            *act = Some(DocAct::Close(d.id));
         }
     }
 

@@ -1,6 +1,8 @@
 //! 開いている文書の並び（タブ）の決まり
 
-use lensbench_docedit::docs::{ask_many, ask_one, beside, place, remember, tab_text, window_title};
+use lensbench_docedit::docs::{
+    self, ask_many, ask_one, beside, place, remember, tab_text, window_title,
+};
 
 #[test]
 fn tabs_go_after_the_current_one_and_cycle() {
@@ -51,4 +53,24 @@ fn the_question_before_closing() {
     assert_eq!(many(&["a"]).save, one.save);
     assert_ne!(many(&["a", "b"]).save, one.save);
     assert_eq!(many(&["a", "b"]).names, ["a", "b"]);
+}
+
+/// 長い名前は頭と終わりを残して縮め、続きの番号の違いは残る。全角の字は 2 と数える。全部が並ぶなら縮めない
+#[test]
+fn long_tab_names_keep_their_ends() {
+    let name = |f: &str| format!("canon-rf-7-14mm-f28-35-l-fisheye-stm-{f}mm-inf.zmx");
+    let all = ["7.2", "9.58", "13.6"].map(name).to_vec();
+    let width = |t: &str| t.chars().count() as f32;
+    let short = docs::tab_names(all.clone(), 100.0, width);
+    assert_eq!(short[1], "canon-rf-7…-stm-9.58mm-inf.zmx");
+    assert!(short.iter().all(|n| n.chars().count() == 30), "{short:?}");
+    assert!(short[0] != short[1] && short[1] != short[2]);
+    assert_eq!(docs::tab_names(all.clone(), 1000.0, width), all);
+    assert_eq!(docs::short_name("A0/system.zmx"), "A0/system.zmx");
+    let wide = docs::short_name(&format!("{}終.zmx", "対物レンズの設計".repeat(4)));
+    assert!(
+        wide.starts_with("対物レンズ…") && wide.ends_with("終.zmx"),
+        "{wide}"
+    );
+    assert!(wide.chars().count() < 20);
 }

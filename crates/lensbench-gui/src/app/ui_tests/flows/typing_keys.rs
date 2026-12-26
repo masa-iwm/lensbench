@@ -16,7 +16,7 @@ const CELLS: [&str; 2] = ["Surface 2 Thickness", "Row 2 y [°]"];
 
 impl Drive {
     /// 欄を開いて text を打ち、決めずに止める
-    fn half_type(&mut self, cell: &str, text: &str) {
+    pub(super) fn half_type(&mut self, cell: &str, text: &str) {
         if cell.starts_with("Row") {
             self.press("Go to Fields");
         }
@@ -125,7 +125,7 @@ fn flow_wrong_text_stays_after_a_shortcut() {
     let mut d = Drive::new("typing keys wrong", open(A0));
     let before = d.doc_text();
     d.half_type(CELLS[0], "6.2x");
-    d.h.key_press_modifiers(CTRL, Key::Tab);
+    d.h.key_press(Key::F6);
     d.settle();
     d.press("Lens Data");
     assert_eq!(d.doc_text(), before);

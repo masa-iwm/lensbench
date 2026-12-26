@@ -268,15 +268,11 @@ fn flow_os_window_keys_bring_the_main_window() {
         assert_eq!(front, main);
     }
 
-    // 次のパネルは窓の区画から数える。本体の区画へ移れば本体、別の窓の区画へ戻ればその窓が前に出る
-    d.h.state_mut().areas_ui.last = Some(Area::Results);
+    // 次の文書へ移ると、本体が前に出る（文書が 1 つなら、そのまま本体へ）
+    let id = d.app().c.d.id;
     let (front, _) = w.key(&mut d, CTRL, Key::Tab);
-    let next = d.app().areas_ui.last;
-    assert!(next.is_some_and(|a| a != Area::Structure && a != Area::Results));
     assert_eq!(front, main);
-    d.h.key_press_modifiers(CTRL | SHIFT, Key::Tab);
-    d.settle();
-    assert_eq!(d.app().areas_ui.last, Some(Area::Structure));
+    assert_eq!(d.app().c.d.id, id);
 
     // すべて閉じる: 窓は閉じず、本体を前に出してそこで聞く（ヘルプは、低い画面では表にかぶる）
     d.h.state_mut().c.help_open = false;

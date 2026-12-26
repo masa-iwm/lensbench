@@ -4,6 +4,7 @@
 //! 作用を確かめられる。パネルの中で直接変える状態はまだ残っており、その計算の要求も作用として溜め、フレームの
 //! 終わりに当てる（[`App::flush_fx`]）
 
+use super::doc::DocAct;
 use super::*;
 
 /// パレット・メニュー・キー・パネルから出す操作
@@ -11,7 +12,7 @@ use super::*;
 pub(super) enum Msg {
     New,
     /// 文書のタブの操作（新しいタブ・今のタブに開く・切り替え・閉じる）
-    Doc(super::doc::DocAct),
+    Doc(DocAct),
     /// 元に戻す（true）・やり直す、段の数
     Undo(bool, usize),
     Open,
@@ -76,11 +77,9 @@ pub(super) enum Msg {
     Select(lensbench_docedit::selection::Pick),
     /// 選んだ物のプロパティを出してキーのフォーカスを移す。1 区画ずつの画面では、もう一度で元の区画に戻る
     Properties,
-    /// パネルを順に表に出す（true は逆順）
-    CyclePanes(bool),
-    /// OS の別の窓（区画の窓ならその区画）のキーで頼んだ、結果が本体に出る操作（パレット・キーの一覧・新しいタブ・
-    /// 次のパネル）。窓の文書を今の文書にして当て、本体を前に出す
-    InMain(Option<crate::layout::Area>, Box<Msg>),
+    /// OS の別の窓のキーで頼んだ、結果が本体に出る操作（パレット・キーの一覧・新しいタブ・次の文書）。窓の文書を今の
+    /// 文書にして当て、本体を前に出す
+    InMain(Box<Msg>),
     /// 別の窓のキーで頼んだパレット（その窓の中に開く・閉じる）
     PaletteIn(super::windows::WinKey),
     /// パネルを別の窓に出す（窓の番号があればその窓のタブに足す）
@@ -451,17 +450,19 @@ impl App {
     }
 
     /// 別の窓のキーで頼んだ、結果が本体に出る操作（[`Msg::InMain`]）
-    fn in_main(&mut self, at: Option<crate::layout::Area>, m: Msg) {
+    fn in_main(&mut self, m: Msg) {
         // 裏の文書の窓なら、その文書のタブに切り替える（今の文書なら何も変わらない）
-        self.c.doc_req = Some(super::doc::DocAct::Switch(self.c.d.id));
+        self.c.doc_req = Some(DocAct::Switch(self.c.d.id));
         // 出す先が別の窓の区画のことがある操作
-        let shows = matches!(m, Msg::CyclePanes(_) | Msg::Focus(_) | Msg::Add(_));
-        if matches!(m, Msg::CyclePanes(_)) && at.is_some() {
-            self.areas_ui.last = at;
-        }
+        let shows = matches!(m, Msg::Focus(_) | Msg::Add(_));
         match m {
             // 本体でもう開いていれば、閉じずに前に出すだけ
             Msg::ToggleHelp if self.c.help_open => {}
+            // 窓の文書から数える（裏の文書の窓でも）
+            Msg::Doc(DocAct::Cycle(back)) => {
+                let to = self.c.cycle_doc(back).unwrap_or(self.c.d.id);
+                self.c.doc_req = Some(DocAct::Switch(to));
+            }
             m => self.update_state(m),
         }
         // 出したパネルが別の窓の区画なら、その窓が前に出る（mark_if_folded）
@@ -475,13 +476,16 @@ impl App {
         match msg {
             Msg::New => self.c.new_system(),
             // タブを替える・閉じるのは次のフレームの始め（この画面で頼んだ操作・計算を今の文書に当て終えてから）
-            Msg::Doc(super::doc::DocAct::OpenHere) => {
+            Msg::Doc(DocAct::OpenHere) => {
                 self.c.open_here = true;
                 self.c.pick_and_open();
             }
             Msg::Doc(a) => self.c.doc_req = Some(a),
             Msg::Undo(back, n) => self.c.undo(back, n),
-            Msg::Open => self.c.pick_and_open(),
+            Msg::Open => {
+                self.c.open_here = false;
+                self.c.pick_and_open();
+            }
             // Web 版: 再読み込みの後の Google Drive・OneDrive のファイルは読み直してから開く
             #[cfg(target_arch = "wasm32")]
             Msg::OpenFile(f) if crate::web_cloud::reopen(&f) => {}
@@ -575,8 +579,7 @@ impl App {
                     self.focus(id);
                 }
             }
-            Msg::CyclePanes(back) => self.cycle(back),
-            Msg::InMain(at, m) => self.in_main(at, *m),
+            Msg::InMain(m) => self.in_main(*m),
             Msg::ToWindow(id, win) => self.detach(id, win),
             Msg::PaletteIn(k) => {
                 if self.palette.open && self.wins.palette == Some(k) {

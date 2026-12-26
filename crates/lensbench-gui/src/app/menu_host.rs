@@ -6,7 +6,7 @@ use std::rc::Rc;
 use lensbench_docedit::board::{self, BoardSet, Compare};
 use lensbench_docedit::tree::Tree;
 use lensbench_gui_base::frame::{Area, Frame, Tier};
-use lensbench_gui_model::menu::{Cmd, Export, Host};
+use lensbench_gui_model::menu::{Cmd, Export, Host, OpenDoc};
 use lensbench_gui_model::node::{self, NodeItem};
 
 use super::board_sets::BoardCmd;
@@ -146,8 +146,16 @@ impl Host for App {
         self.c.d.doc.tree()
     }
 
-    fn tabs(&self) -> usize {
-        self.c.doc_count()
+    fn open_docs(&self) -> Vec<OpenDoc> {
+        let one = |&id: &u64| {
+            let (name, dirty) = self.c.doc_label(id)?;
+            Some(OpenDoc {
+                id,
+                text: docs::tab_text(&name, dirty),
+                now: id == self.c.d.id,
+            })
+        };
+        self.c.order.iter().filter_map(one).collect()
     }
 }
 
@@ -163,6 +171,7 @@ impl Core {
             Cmd::CloseTab => Msg::Doc(DocAct::Close(self.d.id)),
             Cmd::CloseAll => Msg::Doc(DocAct::CloseAll),
             Cmd::CycleTab(back) => Msg::Doc(DocAct::Cycle(back)),
+            Cmd::GoTab(id) => Msg::Doc(DocAct::Switch(id)),
             Cmd::ClearRecent => Msg::ClearRecent,
             Cmd::Reload => Msg::Reload,
             Cmd::Save(new) => Msg::Save(new),

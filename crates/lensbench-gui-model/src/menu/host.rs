@@ -10,6 +10,16 @@ use lensbench_gui_base::i18n::Lang;
 use crate::node::NodeItem;
 use crate::plane::ViewPlane;
 
+/// 開いている文書 1 つ
+#[derive(Clone, Debug, PartialEq)]
+pub struct OpenDoc {
+    pub id: u64,
+    /// タブの字（縮めない名前。保存していない変更があれば印も）
+    pub text: String,
+    /// 今の文書
+    pub now: bool,
+}
+
 /// メニューの行を作るのに要る、画面の今の様子。行を作るときに要る物だけを聞く。初めからある答えは、その機能を持たない
 /// 画面の答え
 pub trait Host {
@@ -107,6 +117,6 @@ pub trait Host {
 
     /// 構造の木
     fn tree(&self) -> Rc<Tree>;
-    /// タブの数
-    fn tabs(&self) -> usize;
+    /// 開いている文書（タブの順）
+    fn open_docs(&self) -> Vec<OpenDoc>;
 }

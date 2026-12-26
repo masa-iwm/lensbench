@@ -190,10 +190,6 @@ fn window_keys(ctx: &egui::Context, key: WinKey) -> Vec<Msg> {
 /// 窓で頼んだ操作の当て方。窓の文書に当たるだけの操作はそのまま（窓は前に出したまま）、パレットはその窓の中に、
 /// 結果や確かめが本体に出る操作は本体を前に出す
 fn from_window(key: WinKey, m: Msg) -> Msg {
-    let area = match key {
-        WinKey::Area(a) => Some(a),
-        WinKey::Panes(_) => None,
-    };
     match m {
         Msg::TogglePalette => Msg::PaletteIn(key),
         m @ (Msg::Save(_)
@@ -212,7 +208,7 @@ fn from_window(key: WinKey, m: Msg) -> Msg {
         | Msg::AreaWindow(..)
         | Msg::RaiseWindow(_)
         | Msg::CloseWindow(_)) => m,
-        m => Msg::InMain(area, Box::new(m)),
+        m => Msg::InMain(Box::new(m)),
     }
 }
 

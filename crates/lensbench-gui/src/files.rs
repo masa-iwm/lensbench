@@ -21,6 +21,8 @@ pub(crate) struct FileDialog {
     file_name: Option<String>,
     /// 始めのフォルダ（開いているファイルのフォルダなど。無ければ OS が決める）
     directory: Option<PathBuf>,
+    /// 開くファイルをいくつでも選べる（答えは [`picked`]）
+    several: bool,
 }
 
 impl FileDialog {
@@ -30,6 +32,10 @@ impl FileDialog {
     pub(crate) fn add_filter(mut self, name: impl Into<String>, ext: &[impl ToString]) -> Self {
         self.filters
             .push((name.into(), ext.iter().map(|e| e.to_string()).collect()));
+        self
+    }
+    pub(crate) fn several(mut self, on: bool) -> Self {
+        self.several = on;
         self
     }
     pub(crate) fn set_file_name(mut self, n: impl Into<String>) -> Self {
@@ -62,6 +68,16 @@ impl FileDialog {
             d = d.set_parent(&o);
         }
         d
+    }
+
+    /// 開くファイルを選ぶ（1 つか、いくつでも）
+    #[cfg(not(target_arch = "wasm32"))]
+    fn pick(&self) -> Vec<PathBuf> {
+        if self.several {
+            self.rfd().pick_files().unwrap_or_default()
+        } else {
+            self.rfd().pick_file().into_iter().collect()
+        }
     }
 
     #[cfg(target_os = "linux")]
@@ -107,17 +123,26 @@ pub(crate) fn open(id: &str, start: bool, dialog: impl FnOnce() -> FileDialog) -
     #[cfg(not(target_arch = "wasm32"))]
     {
         if start {
-            native::spawn(id, dialog(), |d| d.rfd().pick_file());
+            native::spawn(id, dialog(), FileDialog::pick);
         }
-        native::take(id).flatten()
+        native::take(id)?.pop()
     }
     #[cfg(target_arch = "wasm32")]
     {
         if start {
             web::pick(id, dialog(), false);
         }
-        web::take(id)
+        web::take(id).pop()
     }
+}
+
+/// 出しておいた「開く」の窓で選んだファイルの全部（[`FileDialog::several`]）。まだなら None、やめたら空（wasm は
+/// やめても None のまま）
+pub(crate) fn picked(id: &str) -> Option<Vec<PathBuf>> {
+    #[cfg(not(target_arch = "wasm32"))]
+    return native::take(id);
+    #[cfg(target_arch = "wasm32")]
+    Some(web::take(id)).filter(|v| !v.is_empty())
 }
 
 /// フォルダを選ぶ（wasm は複数のファイルを選んで 1 つのフォルダに入れ、そのフォルダを返す）
@@ -129,16 +154,18 @@ pub(crate) fn open_folder(
     #[cfg(not(target_arch = "wasm32"))]
     {
         if start {
-            native::spawn(id, dialog(), |d| d.rfd().pick_folder());
+            native::spawn(id, dialog(), |d| {
+                d.rfd().pick_folder().into_iter().collect()
+            });
         }
-        native::take(id).flatten()
+        native::take(id)?.pop()
     }
     #[cfg(target_arch = "wasm32")]
     {
         if start {
             web::pick(id, dialog(), true);
         }
-        web::take(id)
+        web::take(id).pop()
     }
 }
 
@@ -149,9 +176,9 @@ pub(crate) fn save(id: &str, start: bool, dialog: impl FnOnce() -> FileDialog) -
     #[cfg(not(target_arch = "wasm32"))]
     {
         if start {
-            native::spawn(id, dialog(), |d| d.rfd().save_file());
+            native::spawn(id, dialog(), |d| d.rfd().save_file().into_iter().collect());
         }
-        native::take(id).flatten()
+        native::take(id)?.pop()
     }
     #[cfg(target_arch = "wasm32")]
     {
@@ -175,7 +202,7 @@ pub(crate) fn start(id: &str, kind: DialogKind, d: FileDialog) {
         DialogKind::Save => start_save(id, d),
         DialogKind::Open => {
             #[cfg(not(target_arch = "wasm32"))]
-            native::spawn(id, d, |d| d.rfd().pick_file());
+            native::spawn(id, d, FileDialog::pick);
             #[cfg(target_arch = "wasm32")]
             web::pick(id, d, false);
         }
@@ -185,7 +212,7 @@ pub(crate) fn start(id: &str, kind: DialogKind, d: FileDialog) {
 /// 保存先を選び始める（答えは [`finished`] で受ける。毎フレーム同じ所で呼べない所から使う）
 pub(crate) fn start_save(id: &str, d: FileDialog) {
     #[cfg(not(target_arch = "wasm32"))]
-    native::spawn(id, d, |d| d.rfd().save_file());
+    native::spawn(id, d, |d| d.rfd().save_file().into_iter().collect());
     #[cfg(target_arch = "wasm32")]
     SAVED.with(|m| m.borrow_mut().insert(id.to_string(), d.save_file()));
 }
@@ -193,7 +220,7 @@ pub(crate) fn start_save(id: &str, d: FileDialog) {
 /// [`start_save`] の答え: 選び終わっていなければ None、選んだら Some(パス)、やめたら Some(None)
 pub(crate) fn finished(id: &str) -> Option<Option<PathBuf>> {
     #[cfg(not(target_arch = "wasm32"))]
-    return native::take(id);
+    return native::take(id).map(|mut v| v.pop());
     #[cfg(target_arch = "wasm32")]
     SAVED.with(|m| m.borrow_mut().remove(id))
 }
@@ -214,8 +241,8 @@ mod native {
     use std::path::PathBuf;
     use std::sync::Mutex;
 
-    /// 選び終わった窓の答え（id → 選んだパス、やめたら None）と、窓を出している id
-    static DONE: Mutex<Option<HashMap<String, Option<PathBuf>>>> = Mutex::new(None);
+    /// 選び終わった窓の答え（id → 選んだパス、やめたら空）と、窓を出している id
+    static DONE: Mutex<Option<HashMap<String, Vec<PathBuf>>>> = Mutex::new(None);
     static OPEN: Mutex<Option<HashSet<String>>> = Mutex::new(None);
     static CTX: Mutex<Option<egui::Context>> = Mutex::new(None);
 
@@ -279,7 +306,7 @@ mod native {
     pub(super) fn spawn(
         id: &str,
         d: FileDialog,
-        f: impl FnOnce(&FileDialog) -> Option<PathBuf> + Send + 'static,
+        f: impl FnOnce(&FileDialog) -> Vec<PathBuf> + Send + 'static,
     ) {
         if !OPEN
             .lock_ok()
@@ -326,15 +353,15 @@ mod native {
         });
     }
 
-    /// 選び終わっていれば Some（やめたら Some(None)）
-    pub(super) fn take(id: &str) -> Option<Option<PathBuf>> {
+    /// 選び終わっていれば Some（やめたら空）
+    pub(super) fn take(id: &str) -> Option<Vec<PathBuf>> {
         DONE.lock_ok().as_mut().and_then(|d| d.remove(id))
     }
 }
 
-/// 試験: 次に出すファイルの窓の答え（選んだパス、None はやめた）と、答えるまでの時間
+/// 試験: 次に出すファイルの窓の答え（選んだパス、空はやめた）と、答えるまでの時間
 #[cfg(all(test, not(target_arch = "wasm32")))]
-static ANSWER: std::sync::Mutex<Option<(Option<PathBuf>, std::time::Duration)>> =
+static ANSWER: std::sync::Mutex<Option<(Vec<PathBuf>, std::time::Duration)>> =
     std::sync::Mutex::new(None);
 
 /// 試験: 次に出すファイルの窓（開く・保存・フォルダ）を出さずに、答え p を返させる
@@ -347,7 +374,14 @@ pub(crate) fn answer_next(p: Option<PathBuf>) {
 #[cfg(all(test, not(target_arch = "wasm32")))]
 pub(crate) fn answer_after(p: Option<PathBuf>, late: std::time::Duration) {
     use lensbench_core::LockExt;
-    *ANSWER.lock_ok() = Some((p, late));
+    *ANSWER.lock_ok() = Some((p.into_iter().collect(), late));
+}
+
+/// 試験: [`answer_next`] と同じ。いくつも選んだ答え
+#[cfg(all(test, not(target_arch = "wasm32")))]
+pub(crate) fn answer_several(p: Vec<PathBuf>) {
+    use lensbench_core::LockExt;
+    *ANSWER.lock_ok() = Some((p, std::time::Duration::ZERO));
 }
 
 /// ファイルを選ぶ窓が出せなかった（やめたのとは別）。[`take_failed`] で読んで戻す
@@ -359,17 +393,21 @@ pub(crate) fn take_failed() -> bool {
     FAILED.swap(false, std::sync::atomic::Ordering::Relaxed)
 }
 
-/// 窓に落としたファイルのパス。wasm はブラウザが中身を後から渡すので、ここでは読み始めるだけで None を返し、
-/// `/uploads/` に書けたら [`take_dropped`] で返す（egui 0.37 から落としたファイルの中身は非同期に読む）
-pub(crate) fn dropped(f: &egui::DroppedFileHandle) -> Option<PathBuf> {
+/// 窓に落としたファイル `now` のパス。wasm はブラウザが中身を後から渡すので、ここでは読み始めるだけで、前に落としたうち
+/// `/uploads/` に書けたもの（と、Google Drive・OneDrive から開いたもの）を返す
+pub(crate) fn dropped(now: Vec<egui::DroppedFileHandle>) -> Vec<PathBuf> {
     #[cfg(not(target_arch = "wasm32"))]
     {
-        Some(f.path().to_path_buf())
+        now.iter().map(|f| f.path().to_path_buf()).collect()
     }
     #[cfg(target_arch = "wasm32")]
     {
-        web::read_dropped(f.clone());
-        None
+        if !now.is_empty() {
+            web::read_dropped(now);
+        }
+        let mut v = web::take(web::DROPPED);
+        v.extend(crate::web_cloud::take_opened());
+        v
     }
 }
 
@@ -382,19 +420,6 @@ pub(crate) fn writes_back(p: &std::path::Path) -> bool {
     {
         let _ = p;
         true
-    }
-}
-
-/// wasm: 窓に落としたファイルを `/uploads/` に書き終えたら、そのパス（一度だけ）。ネイティブは常に None
-pub(crate) fn take_dropped() -> Option<PathBuf> {
-    #[cfg(target_arch = "wasm32")]
-    {
-        // Google Drive・OneDrive から開いたファイルも同じに開く
-        web::take(web::DROPPED).or_else(crate::web_cloud::take_opened)
-    }
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        None
     }
 }
 
@@ -500,6 +525,10 @@ mod zenity {
         pub(super) fn pick_file(self) -> Option<PathBuf> {
             run(&self.args(&[])).map(PathBuf::from)
         }
+        pub(super) fn pick_files(self) -> Option<Vec<PathBuf>> {
+            let s = run(&self.args(&["--multiple", "--separator=\n"]))?;
+            Some(s.lines().map(PathBuf::from).collect())
+        }
         pub(super) fn pick_folder(self) -> Option<PathBuf> {
             run(&self.args(&["--directory"])).map(PathBuf::from)
         }
@@ -529,7 +558,7 @@ mod web {
 
     thread_local! {
         /// 選び終わったファイル（id → パス）
-        static DONE: RefCell<HashMap<String, PathBuf>> = RefCell::new(HashMap::new());
+        static DONE: RefCell<HashMap<String, Vec<PathBuf>>> = RefCell::new(HashMap::new());
         static CTX: RefCell<Option<egui::Context>> = const { RefCell::new(None) };
     }
 
@@ -537,8 +566,22 @@ mod web {
         CTX.with(|c| *c.borrow_mut() = Some(ctx.clone()));
     }
 
-    pub(super) fn take(id: &str) -> Option<PathBuf> {
-        DONE.with(|d| d.borrow_mut().remove(id))
+    /// 選び終わったファイル（まだなら空）
+    pub(super) fn take(id: &str) -> Vec<PathBuf> {
+        DONE.with(|d| d.borrow_mut().remove(id)).unwrap_or_default()
+    }
+
+    /// 選び終わったファイルを置いて、描き直させる
+    fn done(id: &str, files: Vec<PathBuf>) {
+        DONE.with(|d| {
+            let mut d = d.borrow_mut();
+            d.entry(id.to_string()).or_default().extend(files);
+        });
+        CTX.with(|c| {
+            if let Some(c) = &*c.borrow() {
+                c.request_repaint();
+            }
+        });
     }
 
     /// 読み込むたびに別のフォルダにする（同じ名前のファイルを読み直しても前のものと混ざらない。
@@ -569,59 +612,50 @@ mod web {
                 return;
             };
             let dir = next_dir();
-            let mut first: Option<(usize, PathBuf)> = None;
+            // 形式の並びの番号（どれでもなければ最後）とパス
+            let mut got: Vec<(usize, PathBuf)> = Vec::new();
             for f in files {
                 let name = file_name_only(&f.file_name());
                 let p = dir.join(&name);
                 if lensbench_core::vfs::write(&p, f.read().await).is_err() {
                     continue;
                 }
-                // 開くのは、形式の並びで先に来る拡張子のファイル（無ければ最初のファイル）
-                let rank = exts
-                    .iter()
-                    .position(|e| {
-                        name.to_ascii_lowercase()
-                            .ends_with(&format!(".{}", e.to_ascii_lowercase()))
-                    })
-                    .unwrap_or(exts.len());
-                if first.as_ref().is_none_or(|(r, _)| rank < *r) {
-                    first = Some((rank, p));
-                }
+                let low = name.to_ascii_lowercase();
+                let of = |e: &String| low.ends_with(&format!(".{}", e.to_ascii_lowercase()));
+                got.push((exts.iter().position(of).unwrap_or(exts.len()), p));
             }
+            let known = |g: &(usize, PathBuf)| g.0 < exts.len();
             let out = if folder {
-                Some(dir)
+                vec![dir]
+            } else if d.several && got.iter().any(known) {
+                got.into_iter().filter(known).map(|g| g.1).collect()
             } else {
-                first.map(|x| x.1)
+                // 1 つだけ開くなら、形式の並びで先に来る拡張子のファイル（無ければ最初のファイル）
+                let first = got.into_iter().min_by_key(|g| g.0);
+                first.map(|g| g.1).into_iter().collect()
             };
-            if let Some(p) = out {
-                DONE.with(|d| d.borrow_mut().insert(id, p));
-            }
-            CTX.with(|c| {
-                if let Some(c) = &*c.borrow() {
-                    c.request_repaint();
-                }
-            });
+            done(&id, out);
         });
     }
 
     /// 落としたファイルを選び終わったファイルと同じ表に入れるときの id
     pub(super) const DROPPED: &str = "lensbench-dropped";
 
-    pub(super) fn read_dropped(f: egui::DroppedFileHandle) {
+    /// 一緒に落としたファイルは同じフォルダに置く（系のファイルが隣のファイルを読める）
+    pub(super) fn read_dropped(files: Vec<egui::DroppedFileHandle>) {
         wasm_bindgen_futures::spawn_local(async move {
-            let Ok(bytes) = f.bytes_async().await else {
-                return;
-            };
-            let name = file_name_only(&f.path().to_string_lossy());
-            let p = next_dir().join(name);
-            if lensbench_core::vfs::write(&p, bytes).is_ok() {
-                DONE.with(|d| d.borrow_mut().insert(DROPPED.to_string(), p));
-            }
-            CTX.with(|c| {
-                if let Some(c) = &*c.borrow() {
-                    c.request_repaint();
+            let dir = next_dir();
+            let mut out = Vec::new();
+            for f in files {
+                let Ok(bytes) = f.bytes_async().await else {
+                    continue;
+                };
+                let p = dir.join(file_name_only(&f.path().to_string_lossy()));
+                if lensbench_core::vfs::write(&p, bytes).is_ok() {
+                    out.push(p);
                 }
-            });
+            }
+            done(DROPPED, out);
         });
     }
 
