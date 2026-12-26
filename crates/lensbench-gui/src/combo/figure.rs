@@ -17,6 +17,7 @@ use lensbench_draw::geom::Rect2;
 use lensbench_draw::view2d as d2;
 pub(super) use lensbench_draw::view2d::{Dim, Xform, LOW_FIGURE};
 use lensbench_gui_base::colors;
+use lensbench_gui_kit::widgets::cell_ime;
 use lensbench_gui_model::show2;
 use std::sync::Arc;
 
@@ -559,6 +560,12 @@ fn dim_edit(ui: &mut Ui, resp: &egui::Response, combo: Win, view: &mut View, dim
             let r =
                 Rect::from_center_size(r.center(), egui::vec2(r.width().max(40.0) + 36.0, 20.0));
             let te_id = egui::Id::unique(("lensbench-dim-edit", *g));
+            // 字を変えたか（変えずに決めたら、見せている丸めた数を書かない）
+            let changed_id = te_id.with("changed");
+            let now = ui
+                .data(|d| d.get_temp::<bool>(changed_id).unwrap_or(false))
+                .then(|| text.clone());
+            let dropped = cell_ime::before(ui, te_id, now.as_deref());
             let te = ui
                 .put(
                     r,
@@ -569,12 +576,14 @@ fn dim_edit(ui: &mut Ui, resp: &egui::Response, combo: Win, view: &mut View, dim
                         .margin(egui::Margin::symmetric(4, 2)),
                 )
                 .accessible_name(tr("Dimension"));
-            // 字を変えたか（変えずに決めたら、見せている丸めた数を書かない）
-            let changed_id = te_id.with("changed");
             if te.changed() {
                 // Ctrl+Z で元の字に戻したら、変えていないのと同じ
                 let typed = !lensbench_gui_kit::widgets::cell::undone(ui);
                 ui.data_mut(|d| d.insert_temp(changed_id, typed));
+            }
+            if let Some(back) = cell_ime::after(ui, te_id, dropped) {
+                ui.data_mut(|d| d.insert_temp(changed_id, back.is_some()));
+                *text = back.unwrap_or_else(|| was.clone());
             }
             if !*focused || te.gained_focus() {
                 // 全選択（打てば今の数字が置き換わる。表のセルと同じ）。打ち込みで始めたら後ろにカーソル

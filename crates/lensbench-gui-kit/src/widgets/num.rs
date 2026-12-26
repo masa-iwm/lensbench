@@ -253,7 +253,9 @@ impl Widget for Num<'_> {
         if let Some(w) = ui.data(|d| d.get_temp::<f32>(width_id)).filter(|_| active) {
             ui.spacing_mut().interact_size.x = w.max(usual);
         }
+        let dropped = super::cell_ime::before(ui, id, draft.text.as_deref());
         let mut r = dv.ui(ui);
+        let back = super::cell_ime::after(ui, id, dropped);
         ui.spacing_mut().interact_size.x = usual;
         if !active {
             let w = r.rect.width();
@@ -266,6 +268,9 @@ impl Widget for Num<'_> {
             // Ctrl+Z で戻るのは、欄に入ったときの字だけ（[`super::cell::undo_to`]）。見せている丸めた字なので、値は書かない
             draft.text = (!super::cell::undone(ui)).then_some(t);
             draft.error = None;
+        }
+        if let Some(t) = back {
+            draft.text = t;
         }
         let esc = ui.input(|i| i.key_pressed(Key::Escape));
         let mut open = ui.memory(|m| m.has_focus(id));
@@ -560,6 +565,104 @@ mod tests {
                 h.run_steps(3);
                 assert_eq!(*h.state(), x, "{typed} {frames}");
             }
+        }
+    }
+    /// 変換をとりやめる（IME が Ctrl+Z・Esc を取る）と、変換の前の字に戻り、離れても打っていない値は入らない
+    #[test]
+    fn dropped_composition_goes_back_to_the_text_before_it() {
+        use egui::{Event, ImeEvent};
+        let pre = |t: &str| {
+            Event::Ime(ImeEvent::Preedit {
+                text: t.into(),
+                active_range_chars: None,
+            })
+        };
+        // 変換の前に打つ字と、残る値（None は元の値）
+        for (first, x) in [("", None), ("8", Some(8.0))] {
+            for click_at_once in [false, true] {
+                let mut h = field(1.0 / 3.0, Some(3));
+                let was = *h.state();
+                open(&mut h);
+                if !first.is_empty() {
+                    h.event(Event::Text(first.into()));
+                    h.run_steps(2);
+                }
+                for e in [pre("２"), pre("２７")] {
+                    h.event(e);
+                    h.run_steps(2);
+                }
+                h.input_mut().events.push(pre(""));
+                if !click_at_once {
+                    h.run_steps(2);
+                }
+                h.get_by_label("other").click();
+                h.run_steps(3);
+                assert_eq!(*h.state(), x.unwrap_or(was), "{first} {click_at_once}");
+            }
+        }
+    }
+
+    fn pre(t: &str) -> egui::Event {
+        egui::Event::Ime(egui::ImeEvent::Preedit {
+            text: t.into(),
+            active_range_chars: None,
+        })
+    }
+
+    /// 欄 v を開いて frames の出来事を順に届け、ほかの所を押して離れた後の値
+    fn after_events(v: f64, frames: &[Vec<egui::Event>]) -> f64 {
+        let mut h = field(v, Some(3));
+        open(&mut h);
+        for f in frames {
+            h.input_mut().events.extend(f.clone());
+            h.run_steps(2);
+        }
+        h.get_by_label("other").click();
+        h.run_steps(3);
+        *h.state()
+    }
+
+    fn key(key: Key, modifiers: Modifiers) -> egui::Event {
+        egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers,
+        }
+    }
+
+    /// 変換をとりやめた後に続けて打った字は、変換の前の字とカーソルの続きに入る。Ctrl+Z は元の値まで戻る
+    #[test]
+    fn typing_goes_on_after_a_dropped_composition() {
+        let t = |t: &str| vec![egui::Event::Text(t.into())];
+        let drop = || [vec![pre("２")], vec![pre("")]].concat();
+        let v = 1.0 / 3.0;
+        assert_eq!(after_events(v, &[t("8"), drop(), t("5")]), 85.0);
+        let two = [t("8"), vec![pre("２")], vec![pre("")], t("5")];
+        assert_eq!(after_events(v, &two), 85.0);
+        // 値の字（0.333）のまま、後ろにカーソルを置いて
+        let end = vec![key(Key::End, Modifiers::NONE)];
+        let shown = after_events(0.5, &[end.clone(), t("5")]);
+        assert_ne!(shown, 5.0);
+        let dropped = [end, vec![pre("２")], vec![pre("")], t("5")];
+        assert_eq!(after_events(0.5, &dropped), shown);
+        // 全部を選んだままなら、値の字と置き換わる
+        assert_eq!(after_events(v, &[drop(), t("5")]), 5.0);
+        let undo = vec![key(Key::Z, Modifiers::COMMAND)];
+        for first in [vec![], t("8")] {
+            let frames = [first, vec![pre("２")], vec![pre("")], undo.clone()];
+            assert_eq!(after_events(v, &frames), v, "{frames:?}");
+        }
+    }
+
+    /// 同じフレームに ↑・↓ があっても（数の欄が描く間に入力から抜く）、とりやめで落ちない
+    #[test]
+    fn a_composition_dropped_with_an_arrow_key() {
+        for k in [Key::ArrowUp, Key::ArrowDown] {
+            let k = key(k, Modifiers::NONE);
+            after_events(0.5, &[vec![k.clone(), pre("２"), pre("")]]);
+            after_events(0.5, &[vec![pre("２")], vec![k, pre("")]]);
         }
     }
 }

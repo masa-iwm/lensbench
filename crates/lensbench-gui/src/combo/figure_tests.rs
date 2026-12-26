@@ -888,6 +888,35 @@ fn dim_left_as_shown_keeps_every_digit() {
     f.key(Key::Enter, Modifiers::NONE);
     f.frame(Vec::new());
     assert_eq!(f.w.gap(0), Some(10.123456789));
+    // 日本語入力の変換をとりやめたときも同じ
+    let num = f.dim_text(0);
+    f.click(num);
+    f.frame(Vec::new());
+    for t in ["２", "２７", ""] {
+        f.frame(vec![egui::Event::Ime(egui::ImeEvent::Preedit {
+            text: t.into(),
+            active_range_chars: None,
+        })]);
+    }
+    assert_eq!(f.view.edit.as_ref().map(|e| e.1.as_str()), Some("10.1235"));
+    f.key(Key::Enter, Modifiers::NONE);
+    f.frame(Vec::new());
+    assert_eq!(f.w.gap(0), Some(10.123456789));
+    // 打ってから変換をとりやめ、続けて打つと、前に打った字の続きに入る
+    let num = f.dim_text(0);
+    f.click(num);
+    f.frame(Vec::new());
+    f.frame(vec![egui::Event::Text("2".into())]);
+    for t in ["２", ""] {
+        f.frame(vec![egui::Event::Ime(egui::ImeEvent::Preedit {
+            text: t.into(),
+            active_range_chars: None,
+        })]);
+    }
+    f.frame(vec![egui::Event::Text("7".into())]);
+    f.key(Key::Enter, Modifiers::NONE);
+    f.frame(Vec::new());
+    assert_eq!(f.w.gap(0), Some(27.0));
     // 見せている数と同じ字でも、打ったら書く
     let num = f.dim_text(0);
     f.click(num);

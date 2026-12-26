@@ -41,12 +41,17 @@ pub fn name_edit<T: Named>(
     let sid = id.with("name_comp");
     let mut st: Comp = ui.data(|d| d.get_temp(sid)).unwrap_or_default();
     let mut text = (st.draft.take().filter(|d| d.1 == *s)).map_or_else(|| s.clone(), |d| d.0);
+    let now = (text != *s).then(|| text.clone());
+    let dropped = crate::widgets::cell_ime::before(ui, id, now.as_deref());
     let mut resp = ui.add(
         egui::TextEdit::singleline(&mut text)
             .id(id)
             .hint_text(hint)
             .desired_width(width),
     );
+    if let Some(back) = crate::widgets::cell_ime::after(ui, id, dropped) {
+        text = back.unwrap_or_else(|| s.clone());
+    }
     crate::widgets::name_field(&resp, hint, &text);
     let typed = resp.changed();
     resp.flags.remove(egui::response::Flags::CHANGED);

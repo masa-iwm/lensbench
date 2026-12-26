@@ -65,27 +65,37 @@ pub fn undo_to(ctx: &egui::Context, id: egui::Id, was: Option<&str>) {
     }
     s.set_undoer(u);
     s.store(ctx, id);
+    super::cell_ime::forget(ctx, id);
 }
 
 /// このフレームに Ctrl+Z を押した（[`undo_to`] の欄の字が変わっていれば、書き換える前の字に戻った）
 pub fn undone(ui: &Ui) -> bool {
-    ui.input(|i| i.key_pressed(Key::Z) && i.modifiers.command && !i.modifiers.shift)
+    // Ctrl を離したのが同じフレームに届くことがあるので、出来事ごとの修飾キーを見る（欄も同じ）
+    let undo = |e: &egui::Event| {
+        matches!(e, egui::Event::Key { key: Key::Z, pressed: true, modifiers: m, .. }
+            if m.command && !m.shift)
+    };
+    ui.input(|i| i.events.iter().any(undo))
 }
 
 /// 入力欄を開いた最初のフレーム: フォーカスを取り、select_all なら全部を選ぶ（でなければ後ろにカーソル）。Ctrl+Z は
 /// 書き換える前の字 was に戻す
 pub fn start(ui: &Ui, resp: &Response, text: &str, was: &str, select_all: bool) {
     resp.request_focus();
-    if let Some(mut s) = egui::TextEdit::load_state(ui.ctx(), resp.id) {
-        let n = text.chars().count();
-        let from = if select_all { 0 } else { n };
+    let n = text.chars().count();
+    select(ui, resp.id, if select_all { 0 } else { n }, n);
+    undo_to(ui.ctx(), resp.id, Some(was));
+}
+
+/// 欄 id の from から to までの字を選ぶ
+fn select(ui: &Ui, id: egui::Id, from: usize, to: usize) {
+    if let Some(mut s) = egui::TextEdit::load_state(ui.ctx(), id) {
         s.cursor.set_char_range(Some(egui::text::CCursorRange::two(
             egui::text::CCursor::new(from),
-            egui::text::CCursor::new(n),
+            egui::text::CCursor::new(to),
         )));
-        s.store(ui.ctx(), resp.id);
+        s.store(ui.ctx(), id);
     }
-    undo_to(ui.ctx(), resp.id, Some(was));
 }
 
 /// 決められなかった理由を、欄の赤枠と下の吹き出しで出す（Esc でやめる）
@@ -164,7 +174,14 @@ pub fn input(
     } else {
         (CellKeys::default(), None)
     };
+    let id = ui.next_auto_id();
+    let typed_id = id.with("typed");
+    // 打った字から始めた欄は、欄が字を受けるまで空でも、書き換える前と同じ（now は None）
+    let typed = *started && ui.data(|d| d.get_temp::<bool>(typed_id).unwrap_or(false));
+    let now = (typed || *text == was).then(|| text.clone());
+    let dropped = (*started).then(|| super::cell_ime::before(ui, id, now.as_deref()));
     let te = egui::TextEdit::singleline(text)
+        .id(id)
         .desired_width(f32::INFINITY)
         .lock_focus(true);
     let te = if right {
@@ -178,6 +195,15 @@ pub fn input(
             super::cell_ime::unread(text, &evs);
         }
     }
+    let mut typed = typed || resp.changed();
+    if let Some(back) = super::cell_ime::after(ui, id, dropped.flatten()) {
+        typed = back.is_some();
+        if back.is_none() {
+            select(ui, id, 0, was.chars().count());
+        }
+        *text = back.unwrap_or_else(|| was.to_string());
+    }
+    ui.data_mut(|d| d.insert_temp(typed_id, typed));
     // 数の入ったセル（書き換えを始めたときの中身が数）は数字のソフトキーボード（ガラスの名前などは普通の）
     let num_id = resp.id.with("numeric");
     if !*started {

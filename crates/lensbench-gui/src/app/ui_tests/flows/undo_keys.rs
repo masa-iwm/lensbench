@@ -1256,3 +1256,153 @@ fn flow_undo_in_a_cell_goes_back_to_its_value() {
     d.settle();
     assert_eq!(d.app().c.d.sys.ld_rows[1].r, 27.0);
 }
+
+/// 日本語入力の変換中に Ctrl+Z（か Esc）を押すと、IME がキーを取り、欄には「変換の字が無くなった」としか届かない。その後に
+/// 離れても元の値のまま（直す前は欄が空になり、平面・空気が入った）。同じ欄で打ち直せば、打った字が入る
+#[test]
+fn flow_dropped_composition_keeps_the_value() {
+    use egui::{Event, ImeEvent};
+    let pre = |t: &str| {
+        Event::Ime(ImeEvent::Preedit {
+            text: t.into(),
+            active_range_chars: None,
+        })
+    };
+    let commit = |t: &str| Event::Ime(ImeEvent::Commit(t.into()));
+    let mut d = Drive::quiet("dropped composition", open(A0));
+    let doc = |d: &Drive| d.app().c.d.doc.project_now();
+    let was = doc(&d);
+    let cols = [
+        "Radius",
+        "Thickness",
+        "Material",
+        "Semi-diameter",
+        "Comment",
+    ];
+    for col in cols {
+        for f2 in [false, true] {
+            // 変換の字と、そのとりやめが届くフレーム
+            let cases = [
+                vec![vec![pre("２")], vec![pre("２７")], vec![pre("")]],
+                vec![vec![pre("２")], vec![], vec![], vec![commit("")]],
+                vec![vec![pre("２")], vec![pre("２７"), pre("")]],
+                vec![vec![pre("２"), pre("２７"), pre("")]],
+            ];
+            for (k, frames) in cases.iter().enumerate() {
+                for wait in [0, 3] {
+                    let at = format!("{col} {f2} {k} {wait}");
+                    d.press(&format!("Surface 1 {col}"));
+                    if f2 {
+                        d.h.key_press(egui::Key::F2);
+                        d.h.run_steps(3);
+                    }
+                    let away = d.rects(&named("Surface 3 Comment", None))[0].center();
+                    for evs in frames {
+                        d.h.input_mut().events.extend(evs.iter().cloned());
+                        if wait > 0 || evs != frames.last().unwrap() {
+                            d.h.step();
+                        }
+                    }
+                    d.h.run_steps(wait);
+                    // wait 0 は、とりやめと押すのが 1 フレームに重なる
+                    for pressed in [true, false] {
+                        d.h.input_mut().events.extend([
+                            Event::PointerMoved(away),
+                            Event::PointerButton {
+                                pos: away,
+                                button: egui::PointerButton::Primary,
+                                pressed,
+                                modifiers: Default::default(),
+                            },
+                        ]);
+                        d.h.step();
+                    }
+                    d.settle();
+                    assert_eq!(doc(&d), was, "{at}");
+                    assert!(!d.app().c.can_undo(true), "{at}");
+                }
+            }
+        }
+    }
+    // とりやめた後の Ctrl+Y では何も変わらず、打てば元の字と入れ替わる
+    d.press("Surface 1 Radius");
+    for e in [pre("２"), pre("")] {
+        d.h.event(e);
+        d.h.run_steps(2);
+    }
+    d.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Y);
+    d.h.run_steps(2);
+    for e in [pre("３"), commit("３１")] {
+        d.h.event(e);
+        d.h.run_steps(2);
+    }
+    d.press("Surface 3 Comment");
+    d.settle();
+    assert_eq!(d.app().c.d.sys.ld_rows[1].r, 31.0);
+    // 変換の前に打った字は残る。自分で消した欄は、今までどおり平面
+    for (evs, want) in [
+        (vec![Event::Text("4".into()), pre("２"), pre("")], 4.0),
+        (vec![Event::Text("4".into())], f64::INFINITY),
+    ] {
+        d.press("Surface 1 Radius");
+        for e in evs {
+            d.h.event(e);
+            d.h.run_steps(2);
+        }
+        if want.is_infinite() {
+            d.h.key_press(egui::Key::Backspace);
+            d.h.run_steps(2);
+        }
+        d.press("Surface 3 Comment");
+        d.settle();
+        assert_eq!(d.app().c.d.sys.ld_rows[1].r, want);
+    }
+}
+
+/// 変換をとりやめた後に続けて打った字は、変換の前に打った字の続きに入る（前に打った字が消え、違う値が入っていた）
+#[test]
+fn flow_typing_goes_on_after_a_dropped_composition() {
+    use egui::{Event, ImeEvent, Key};
+    let pre = |t: &str| {
+        Event::Ime(ImeEvent::Preedit {
+            text: t.into(),
+            active_range_chars: None,
+        })
+    };
+    let t = |t: &str| Event::Text(t.into());
+    let commit = |t: &str| Event::Ime(ImeEvent::Commit(t.into()));
+    let mut d = Drive::quiet("typing after a dropped composition", open(A0));
+    for (evs, want) in [
+        (vec![t("4"), pre("２"), pre(""), t("5")], 45.0),
+        (vec![t("4"), t("1"), pre("２"), pre(""), t("5")], 415.0),
+        (vec![pre("２"), pre(""), t("5")], 5.0),
+        (
+            vec![t("4"), pre("２"), pre(""), pre("５"), commit("５")],
+            45.0,
+        ),
+    ] {
+        d.press("Surface 1 Radius");
+        for e in &evs {
+            d.h.event(e.clone());
+            d.h.run_steps(2);
+        }
+        d.press("Surface 3 Comment");
+        d.settle();
+        // 半径は曲率で持つので、丸めの分だけずれる
+        let r = d.app().c.d.sys.ld_rows[1].r;
+        assert!((r / want - 1.0).abs() < 1e-12, "{evs:?}: {r}");
+    }
+    // 字の途中に置いたカーソルも残る（45 → F2 で開いて、先頭で変換をとりやめて 1）
+    d.press("Surface 1 Radius");
+    d.h.key_press(Key::F2);
+    d.h.run_steps(3);
+    d.h.key_press(Key::Home);
+    for e in [pre("２"), pre(""), t("1")] {
+        d.h.event(e);
+        d.h.run_steps(2);
+    }
+    d.press("Surface 3 Comment");
+    d.settle();
+    let r = d.app().c.d.sys.ld_rows[1].r;
+    assert!((r / 145.0 - 1.0).abs() < 1e-12, "{r}");
+}

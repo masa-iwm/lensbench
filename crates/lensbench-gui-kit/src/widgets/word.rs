@@ -43,7 +43,12 @@ pub fn word_at(
     let mut text = draft
         .filter(|d| d.of == *s)
         .map_or_else(|| s.clone(), |d| d.text);
+    let now = (text != *s).then(|| text.clone());
+    let dropped = super::cell_ime::before(ui, id, now.as_deref());
     let mut r = ui.add(build(TextEdit::singleline(&mut text).id(id)));
+    if let Some(back) = super::cell_ime::after(ui, id, dropped) {
+        text = back.unwrap_or_else(|| s.clone());
+    }
     r.flags.remove(egui::response::Flags::CHANGED);
     if r.gained_focus() {
         super::cell::undo_to(ui.ctx(), id, Some(s));
@@ -123,6 +128,73 @@ mod tests {
             h.get_by_label("other").click();
             h.run_steps(3);
             assert_eq!(h.state(), want, "{typed}");
+        }
+    }
+    /// 選んだ字に重ねた変換をとりやめると、選んだ字が戻る
+    #[test]
+    fn dropped_composition_brings_the_selected_text_back() {
+        use egui::{Event, ImeEvent};
+        let mut h = Harness::new_ui_state(
+            |ui, s: &mut String| {
+                word(ui, s, |t| t.desired_width(80.0)).accessible_name("name");
+                let _ = ui.button("other");
+            },
+            "ab".to_string(),
+        );
+        h.run_steps(2);
+        h.get_by_role(Role::TextInput).click();
+        h.run_steps(2);
+        h.key_press(Key::End);
+        h.event(Event::Text("c".into()));
+        h.run_steps(2);
+        h.key_press_modifiers(egui::Modifiers::SHIFT, Key::ArrowLeft);
+        h.run_steps(2);
+        for t in ["２", "２７", ""] {
+            h.event(Event::Ime(ImeEvent::Preedit {
+                text: t.into(),
+                active_range_chars: None,
+            }));
+            h.run_steps(2);
+        }
+        h.get_by_label("other").click();
+        h.run_steps(3);
+        assert_eq!(h.state(), "abc");
+    }
+
+    /// 変換をとりやめた後に続けて打った字は、変換の前のカーソルの所に入る
+    #[test]
+    fn typing_goes_on_after_a_dropped_composition() {
+        fn pre(t: &str) -> egui::Event {
+            egui::Event::Ime(egui::ImeEvent::Preedit {
+                text: t.into(),
+                active_range_chars: None,
+            })
+        }
+        let text = |t: &str| egui::Event::Text(t.into());
+        for (first, want) in [(Some("c"), "abcd"), (None, "abd")] {
+            let mut h = Harness::new_ui_state(
+                |ui, s: &mut String| {
+                    word(ui, s, |t| t.desired_width(80.0)).accessible_name("name");
+                    let _ = ui.button("other");
+                },
+                "ab".to_string(),
+            );
+            h.run_steps(2);
+            h.get_by_role(Role::TextInput).click();
+            h.run_steps(2);
+            h.key_press(Key::End);
+            h.run_steps(2);
+            for e in first
+                .map(text)
+                .into_iter()
+                .chain([pre("２"), pre(""), text("d")])
+            {
+                h.event(e);
+                h.run_steps(2);
+            }
+            h.get_by_label("other").click();
+            h.run_steps(3);
+            assert_eq!(h.state(), want);
         }
     }
 }
