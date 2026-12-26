@@ -403,6 +403,7 @@ fn exposed_body(
             seat_z: depth,
             seat_back: true,
             max_diameter: 0.0,
+            seat_unverified: false,
         }),
         incidence: Some(incidence),
         rear: rear_bores(
@@ -654,6 +655,7 @@ fn arms(
             seat_z: 0.0,
             seat_back: false,
             max_diameter: 0.0,
+            seat_unverified: false,
         }),
         fold: Some(lensbench_project::FoldSpec {
             z: zi,

@@ -43,6 +43,7 @@ fn frame(len: f64, od: f64, bore: f64) -> lensbench_project::MechSpec {
             seat_z: 0.5,
             seat_back: false,
             max_diameter: 0.0,
+            seat_unverified: false,
         }),
         ..Default::default()
     }

@@ -342,6 +342,40 @@ fn flow_mech_seat_back() {
     );
 }
 
+/// 座が未確認の部品: 寸法で座を自分で決めると `holds.seat_unverified` が消える
+#[test]
+fn flow_mech_seat_unverified() {
+    let dir = std::env::temp_dir().join(format!("lb-flow-mech-seat-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+    let text = std::fs::read_to_string(root.join("projects/P19_tube_cage.json")).unwrap();
+    let mut v: Value = serde_json::from_str(&text).unwrap();
+    v["mechanics"] = json!([{"name": "tube", "holds": ["L1"], "seat": true, "mech": {
+        "bores": [{"z0": 0, "z1": 20, "diameter": 25.6}, {"z0": 20, "z1": 30, "diameter": 23}],
+        "length": 30, "outer_diameter": 30,
+        "holds": {"diameter": 25.4, "seat_z": 20, "seat_unverified": true}}}]);
+    let file = dir.join("seat.json");
+    std::fs::write(&file, v.to_string()).unwrap();
+    let mut d = Drive::new("unverified seat", open(&file.display().to_string()));
+    d.pick_first_part();
+    let r = d.nth_rect("Dimensions", 0);
+    d.click_at(r.center());
+    let hold = |d: &Drive| {
+        d.app().c.d.doc.truth_ref().mechanics[0]
+            .mech
+            .as_ref()
+            .and_then(|m| m.holds)
+            .expect("a holder")
+    };
+    assert!(hold(&d).seat_unverified && !hold(&d).seat_back);
+    d.press("Seat takes the back");
+    assert!(
+        hold(&d).seat_back && !hold(&d).seat_unverified,
+        "[unverified seat] {:?}",
+        hold(&d)
+    );
+}
+
 /// 保持する要素は並びで持つ: 2 つ保持する部品の欄に両方と、無くなった要素（⚠）が出て、1 つを足す・外すとほかは残る
 #[test]
 fn flow_mech_holds_several() {

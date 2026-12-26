@@ -2786,6 +2786,10 @@
           "default": 0.0,
           "description": "ケージのロッドの間隔 [mm]（0 はケージ板でない）"
         },
+        "seat_unverified": {
+          "description": "座の位置を確かめていない部品を、座に合わせて置いた（[`fit_check`] が注意を出す）",
+          "type": "boolean"
+        },
         "spacers": {
           "description": "この部品に入る間隔環の品（同じカタログの同じねじの系列）。保持する玉の間に要る長さに近い組を\n[`fit_check`] が選ぶ",
           "items": {

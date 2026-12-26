@@ -241,6 +241,29 @@ fn fit_collision_protrude_loose() {
         .all(|x| x.kind == "loose" && !x.error && (x.value - 2.3).abs() < 1e-9));
 }
 
+/// 座を確かめていない部品は、座に合わせて置いたときだけ注意が出る（逆向きに置いても出る。面に置けば座は使わないので出ない）
+#[test]
+fn an_unverified_seat_is_noted_when_the_part_is_placed_by_it() {
+    let seats = |unverified: bool, how: &str| {
+        let s = fit_system(&format!(
+            r#"{{"mech": {{"bores": [{{"z0": 0, "z1": 40, "diameter": 25.6}}], "length": 40, "outer_diameter": 34,
+                "holds": {{"diameter": 25.4, "seat_z": 0, "seat_unverified": {unverified}}}}}, "holds": ["L1"], {how}}}"#
+        ));
+        let f = lensbench_core::mech::fit_check(&s, &s.mechanics).unwrap();
+        f.iter()
+            .filter(|x| x.kind == "seat")
+            .map(|x| (x.error, x.surface))
+            .collect::<Vec<_>>()
+    };
+    for how in [r#""seat": true"#, r#""seat": true, "reversed": true"#] {
+        let v = seats(true, how);
+        assert_eq!(v.len(), 1, "{how}");
+        assert!(!v[0].0 && v[0].1.is_some(), "{how}");
+        assert!(seats(false, how).is_empty(), "{how}");
+    }
+    assert!(seats(true, r#""on": {"block": "stop"}"#).is_empty());
+}
+
 #[test]
 fn fit_overlap_and_cage() {
     let tube = |z: f64, d: f64, o: f64| {

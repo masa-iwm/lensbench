@@ -181,9 +181,11 @@ fn spec_fields(ui: &mut Ui, s: &mut MechSpec) {
             seat_z: 0.0,
             seat_back: false,
             max_diameter: 0.0,
+            seat_unverified: false,
         });
     }
     if let Some(h) = &mut s.holds {
+        let seat = (h.seat_z, h.seat_back);
         mm(ui, tr("Holding diameter"), &mut h.diameter, "");
         row(ui, tr("Seat z"), |ui, lbl| {
             ui.add(Num::new(&mut h.seat_z).suffix(" mm"))
@@ -193,6 +195,10 @@ fn spec_fields(ui: &mut Ui, s: &mut MechSpec) {
         check(ui, &mut h.seat_back, tr("Seat takes the back")).on_hover_text(tr(
             "The seat is a fixed lip the back of the element rests on, pressed by a retaining ring on the light-entering side (the front of the element is the seat z minus its thickness)",
         ));
+        // 座を自分で決めたら「座は未確認」の印を外す
+        if (h.seat_z, h.seat_back) != seat {
+            h.seat_unverified = false;
+        }
         let hint = tr("Largest element diameter for holders that clamp any diameter from the holding diameter up to this (0 for a fixed diameter)");
         mm(ui, tr("Max diameter"), &mut h.max_diameter, hint);
     }

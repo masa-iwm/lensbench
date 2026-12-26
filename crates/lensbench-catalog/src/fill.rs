@@ -314,6 +314,7 @@ pub fn page_frame(
             seat_z: seat,
             seat_back: false,
             max_diameter: 0.0,
+            seat_unverified: false,
         }),
         ..Default::default()
     })

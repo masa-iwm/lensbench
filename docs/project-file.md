@@ -647,7 +647,7 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
 
 - 機構部品: ユーザーカタログの品に `kind`（tube・cage_plate・mount・rod・spacer（間隔環）・retaining_ring（止め輪）・adapter）と `mech`
   （`bores`: 光の通る穴 `{"z0", "z1", "diameter"}` の並び、z は部品の基準面から光の進む向き。`length`・`outer_diameter`・
-  `thread`・`rod_spacing`・`holds` `{"diameter", "seat_z", "seat_back", "max_diameter"}`（`seat_z` は保持する光学素子の前面を当てる座の z。`seat_back: true` なら座は光学素子の後ろの面が当たる固定の縁で、光の入る側の止め輪で押し当てる部品（止め輪は光学素子の厚みに合わせて動くので、前面は `seat_z` から厚みだけ前）。`max_diameter` は上下から挟むホルダー（バー型・ジョー型）のように径を選ばない部品の入る径の上限で、`diameter`〜`max_diameter` の光学素子が入る。保持径が太すぎる確認はしない）・`front_thread`・`back_thread`・`outline`・`fold`）を書く（`blocks` は省略できる）。プロジェクトの `mechanics` に
+  `thread`・`rod_spacing`・`holds` `{"diameter", "seat_z", "seat_back", "max_diameter", "seat_unverified"}`（`seat_z` は保持する光学素子の前面を当てる座の z。`seat_back: true` なら座は光学素子の後ろの面が当たる固定の縁で、光の入る側の止め輪で押し当てる部品（止め輪は光学素子の厚みに合わせて動くので、前面は `seat_z` から厚みだけ前）。`max_diameter` は上下から挟むホルダー（バー型・ジョー型）のように径を選ばない部品の入る径の上限で、`diameter`〜`max_diameter` の光学素子が入る。保持径が太すぎる確認はしない。`seat_unverified: true` は座の位置を確かめていない印で、`"seat": true` で置くと `mech-check` が注意を出す）・`front_thread`・`back_thread`・`outline`・`fold`）を書く（`blocks` は省略できる）。プロジェクトの `mechanics` に
   `{"name", "source": {"catalog": {"vendor", "part"}}, "on": {"block": id, "surface": i}, "offset": [dx, dy, dz], "tilt": [tx, ty, tz]}`
   （`source` は登録されたカタログの品をメーカーと型番で引く `catalog` か、プロジェクトのフォルダからのユーザーカタログの品
   `{"user": {"path", "item"}}`。`source` の代わりに寸法の `mech` をその場で書いてもよい（両方はエラー）。`on` を省くとシステムの最初の面。`tilt` はずらした後に x → y → z の順で、ブロックの置き方の
@@ -692,7 +692,8 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
   はみ出す `protrude`、保持径より光学素子が 0.5 mm 以上細い `loose`（注意）、部品どうしの壁が重なる `overlap`、同じ軸のケージプレートの組の
   ロッドの要る長さ `rod`（注意）とロッドの間隔の違い `rod_mismatch`、同じ部品が保持するレンズの間（空気をはさんで隣り合う面）に要る
   間隔環の長さ `spacer`（注意。前の面の縁のいちばん後ろから後の面の縁のいちばん前まで、部品の軸に沿って。間に別の部品
-  （`gap` で置いた間隔環など）があれば出さない）を出す。`spacer` は、部品がカタログの品で、同じカタログのファイルに同じねじの
+  （`gap` で置いた間隔環など）があれば出さない）、座の位置を確かめていない部品（`holds` の `seat_unverified`）を `"seat": true` で置いた `seat`（注意。
+  保持する光学素子と部品が光軸方向にずれていることがある）を出す。`spacer` は、部品がカタログの品で、同じカタログのファイルに同じねじの
   系列（寸法の `thread`、無ければ端のねじ、仕様の `thread`）の間隔環（種類 `spacer`）があれば、1 個か 2 個の組で長さがいちばん近いものを
   `items`（品の名前）と `items_length`（長さの和）に添える。`layout` の 2D（SVG・DXF の MECH レイヤー・PNG）・
   3D（glTF・OBJ・STL）・STEP は部品を軸のまわりの輪（内壁〜外径。穴のない区間は詰まった円柱）で描く。寸法に
