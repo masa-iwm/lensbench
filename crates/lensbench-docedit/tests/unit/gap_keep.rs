@@ -36,12 +36,17 @@ fn air(t: f64) -> Value {
     json!({ "type": "air", "t": t })
 }
 
-/// 並びの要素の id と空気の厚さ（状態 state）
-fn list(p: &Project, state: Option<&str>) -> Vec<String> {
-    let q = match state {
+/// 状態 state の文書
+fn at_state(p: &Project, state: Option<&str>) -> Project {
+    match state {
         Some(n) => p.with_state(n).unwrap(),
         None => p.clone(),
-    };
+    }
+}
+
+/// 並びの要素の id と空気の厚さ（状態 state）
+fn list(p: &Project, state: Option<&str>) -> Vec<String> {
+    let q = at_state(p, state);
     fn walk(bs: &[Block], out: &mut Vec<String>) {
         for b in bs {
             match b {
@@ -287,6 +292,8 @@ fn gaps_of_state_pickups_keep_the_total() {
             { "name": "chain", "picks": [
                 { "to": to("A1"), "from": "twice", "src": to("A0") },
                 { "to": to("A2"), "from": "chain", "src": to("A1"), "scale": -1.0, "offset": 60.0 }] },
+            { "name": "tilt", "picks": [
+                { "to": { "block": "E0", "item": "decenter/0" }, "src": to("A0"), "scale": 0.01 }] },
             { "name": "own", "set": { "A0": { "t": 14.0 } } },
             { "name": "far", "picks": [{ "to": { "system": "object_distance" }, "scale": 3.0 }] }] }),
     );
@@ -310,11 +317,20 @@ fn gaps_of_state_pickups_keep_the_total() {
         same(&remove(&p, id), &format!("remove {id}"));
     }
     let q = go("E1", Spot::End);
+    // 間隔を元にした偏心も、値は変わらない
+    let dec = |p: &Project| {
+        let s = p.with_state("tilt").unwrap();
+        let b = lensbench_docedit::doc_edit::find_block(&s.blocks, "E0").unwrap();
+        serde_json::to_value(b).unwrap()["decenter"][0]
+            .as_f64()
+            .unwrap()
+    };
+    assert!((dec(&p) - 0.1).abs() < 1e-12 && (dec(&q) - 0.1).abs() < 1e-9);
     let pick = &q.states[0].picks[0];
     assert_eq!((pick.scale, pick.offset), (2.0, -20.0));
     // 基本と同じ間隔の状態は、ピックアップもそのまま
     assert_eq!(q.states[1].picks, p.states[1].picks);
-    assert_eq!(q.states[4].picks, p.states[4].picks);
+    assert_eq!(q.states[5].picks, p.states[5].picks);
     // 間に足すと、どの状態でも半分ずつ
     let edit = FigEdit::Insert {
         at: 1,
@@ -329,8 +345,97 @@ fn gaps_of_state_pickups_keep_the_total() {
         // 見ている状態によらず同じ文書になる
         assert_eq!(list(&q, None)[2..6], ["E0", "5", "S1", "5"]);
         assert_eq!(list(&q, Some("own"))[2..6], ["E0", "7", "S1", "7"]);
-        assert_eq!(q.states[4].set.len(), 0);
+        assert_eq!(q.states[5].set.len(), 0);
     }
+}
+
+/// 空気が 2 つ続く所（要素の後ろ・群の最後の空気と群の後ろの空気・口の先）へ間に足しても、合計は変わらず和を半分ずつに分ける
+#[test]
+fn inserting_between_two_airs_keeps_the_total() {
+    let group = |v: Value| json!({ "type": "group", "id": "G", "blocks": v });
+    let named = |t: f64| json!({ "type": "air", "id": "A", "t": t });
+    let bs = |port: Value| {
+        json!({ "type": "splitter", "id": "BS", "form": "cube", "size": 10,
+            "glass": "N-BK7", "ports": { "b": port } })
+    };
+    let cases = [
+        json!([plate("E0"), named(10.0), air(2.0), plate("E1"), air(20.0)]),
+        json!([
+            group(json!([plate("E0"), named(4.0)])),
+            air(8.0),
+            plate("E1"),
+            air(20.0)
+        ]),
+        json!([
+            plate("E0"),
+            named(4.0),
+            group(json!([air(8.0), plate("E1")])),
+            air(20.0)
+        ]),
+        // 口の先の 2 つ目の要素の前と、頭の空気
+        json!([bs(json!([
+            air(30.0),
+            plate("E0"),
+            named(4.0),
+            air(8.0),
+            plate("E1"),
+            air(20.0)
+        ]))]),
+        json!([bs(json!([named(4.0), air(8.0), plate("E1"), air(20.0)]))]),
+    ];
+    for (n, blocks) in cases.into_iter().enumerate() {
+        for states in [
+            json!([]),
+            json!([{ "name": "own", "set": { "A": { "t": 6.0 } } }]),
+        ] {
+            let p = doc(blocks.clone(), json!({ "states": states }));
+            let at = (lensbench_project::rows::rows(&p).iter())
+                .position(|r| r.id == "E1")
+                .unwrap();
+            let edit = FigEdit::Insert {
+                at,
+                pick: Box::new(serde_json::from_value(plate("N")).unwrap()),
+                air: 5.0,
+                split: true,
+                lock: false,
+            };
+            for s in std::iter::once(None).chain(p.states.iter().map(|s| Some(s.name.as_str()))) {
+                let q = apply(&p, &fig_ops(&p, s, &edit).unwrap().unwrap()).unwrap();
+                let was = lensbench_project::rows::rows(&at_state(&p, s))[at].before;
+                let rs = lensbench_project::rows::rows(&at_state(&q, s));
+                let got = (rs[at].id.as_str(), rs[at].before, rs[at].after);
+                assert_eq!(got, ("S1", was / 2.0, was / 2.0), "{n} {s:?}");
+                assert_eq!(rs[at + 1].id, "E1");
+            }
+        }
+    }
+}
+
+/// 口の先で空気が 2 つ続く所の後ろの要素をドラッグしても、口の頭の空気は変えない（手前の要素は動かない）
+#[test]
+fn dragging_behind_two_airs_in_a_port_leaves_the_head() {
+    let port = json!([
+        air(30.0),
+        plate("E0"),
+        air(4.0),
+        air(8.0),
+        plate("E1"),
+        air(20.0)
+    ]);
+    let p = doc(
+        json!([{ "type": "splitter", "id": "BS", "form": "cube", "size": 10,
+            "glass": "N-BK7", "ports": { "b": port } }]),
+        json!({}),
+    );
+    let k = (lensbench_project::rows::rows(&p).iter())
+        .position(|r| r.id == "E1")
+        .unwrap();
+    assert!(fig_ops(&p, None, &FigEdit::Shift { k, d: 1.0 }).is_none());
+    // 頭の要素は、頭の空気で動く
+    let shift = FigEdit::Shift { k: k - 1, d: 1.0 };
+    let q = apply(&p, &fig_ops(&p, None, &shift).unwrap().unwrap()).unwrap();
+    let rs = lensbench_project::rows::rows(&q);
+    assert_eq!((rs[k - 1].before, rs[k - 1].after), (31.0, 11.0));
 }
 
 /// 状態ごとの間隔も、状態ごとに合計を保つ。名前の無い空気には画面と同じ名前が付く

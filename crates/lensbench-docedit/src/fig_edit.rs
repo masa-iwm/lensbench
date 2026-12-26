@@ -282,7 +282,7 @@ pub fn fig_ops(
             air,
             split,
             ..
-        } => insert_ops(p, &rs, state, *at, pick, *air, *split),
+        } => insert_ops(p, &rs, *at, pick, *air, *split),
         FigEdit::MakeStop => Some(Ok(make_stop_ops(p).unwrap_or_default())),
     }
 }
@@ -373,7 +373,6 @@ pub fn new_id(p: &Project, pick: &Block) -> String {
 fn insert_ops(
     p: &Project,
     rs: &[Row],
-    state: Option<&str>,
     at: usize,
     pick: &Block,
     air: f64,
@@ -387,41 +386,17 @@ fn insert_ops(
     }
     let id = new_id(p, pick);
     let mut ops = Vec::new();
-    let mut new_air = air;
-    let whole = |ops: Vec<DocOp>, parted: bool| match parted && !p.states.is_empty() {
+    // 前の間隔を、差し込んだ後に基本と全部の状態で分ける（空気が 2 つ以上続く所も、その和を分ける）。前の絞りの後の空気は
+    // 分けない。最後の行の後で分けるのは、分岐した BS の出る口の先の頭の空気だけ
+    let parted = split
+        && match at < n {
+            true => at > 0,
+            false => (rs.last()).is_some_and(|r| nested(&r.block) && r.port.is_some()),
+        };
+    let whole = |ops: Vec<DocOp>| match parted {
         true => crate::gap_keep::halve(p, ops, &id),
         false => Ok(ops),
     };
-    let mut parted = false;
-    // 前の空気を分ける（前の絞りの後の空気は分けない）。最後の行の後は、分岐した BS の出る口の先の頭の空気
-    let before = if at < n {
-        (at > 0).then(|| before_of(p, rs, at)).flatten()
-    } else {
-        rs.last().and_then(|r| match after_of(rs, n - 1) {
-            Some(Some(a @ At::Port(..))) if nested(&r.block) => Some(Some(a)),
-            _ => None,
-        })
-    };
-    let mut q = p.clone();
-    if split {
-        if let Some(Some(b)) = &before {
-            let half = gap_val(p, rs, state, b)? / 2.0;
-            match gap(p, rs, state, b, half)? {
-                // 状態のある文書は、差し込んだ後に全部の状態の間隔を分ける（見ている状態の値だけを書かない）
-                Ok(_) if !p.states.is_empty() => {}
-                Ok(o) => {
-                    q = match apply(p, &o) {
-                        Ok(q) => q,
-                        Err(e) => return Some(Err(e)),
-                    };
-                    ops.extend(o);
-                }
-                Err(e) => return Some(Err(e)),
-            }
-            new_air = half;
-            parted = true;
-        }
-    }
     let block = Box::new(pick.out_block(&id));
     let before = if at < n {
         // 群の頭なら群の前へ（群の途中は群の中へ）。道の段は（入っている並び, id, 並びの頭か, 最後か）
@@ -454,17 +429,17 @@ fn insert_ops(
         if let Some((bs, port)) = port {
             return Some(
                 port_ops(
-                    &q,
+                    p,
                     &PortEdit::Add {
                         bs,
                         port,
                         pick: Box::new(pick.clone()),
-                        air: new_air,
+                        air,
                     },
                 )?
                 .and_then(|o| {
                     ops.extend(o);
-                    whole(ops, parted)
+                    whole(ops)
                 }),
             );
         }
@@ -487,12 +462,12 @@ fn insert_ops(
         into: None,
     });
     let mut f = Map::new();
-    f.insert("t".into(), new_air.into());
+    f.insert("t".into(), air.into());
     ops.push(DocOp::SetAir {
         after: Some(id.clone()),
         fields: f,
     });
-    Some(whole(ops, parted))
+    Some(whole(ops))
 }
 
 /// 前の絞りを、後の空気ごと先頭の要素にする操作（[`FigEdit::MakeStop`]）。前の絞りが無ければ None
@@ -524,7 +499,12 @@ fn before_of(p: &Project, rs: &[Row], k: usize) -> Option<Option<At>> {
     }
     let r = rs.get(k)?;
     if r.lead.is_some() {
-        let (bs, port) = port_of(p, &r.id)?;
+        let at = port_of(p, &r.id)?;
+        // 口の先でも、頭の要素でなければ空気が 2 つ続く所（頭の空気を変えると手前の要素も動く）
+        if port_of(p, &rs[k - 1].id).as_ref() == Some(&at) {
+            return None;
+        }
+        let (bs, port) = at;
         return Some(Some(At::Port(bs, port)));
     }
     after_of(rs, k - 1)

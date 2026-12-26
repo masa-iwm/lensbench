@@ -121,7 +121,7 @@ fn object_at() -> ValueAt {
 impl Held {
     fn read(p: &Project) -> Held {
         let one = |s: &State| {
-            // 組めない状態は値が無い
+            // 組めない状態（ピックアップの輪など）は値が無いので、合わせずにそのまま残す
             let q = (!s.picks.is_empty()).then(|| p.with_state(&s.name).ok());
             let Some(q) = q.flatten() else {
                 return Vec::new();
