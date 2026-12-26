@@ -40,7 +40,9 @@ fn turned(b: &Block) -> Result<Block, String> {
     }
     match &mut b {
         Block::Air { .. } => {}
-        Block::Lens { at: Some(_), .. } => return Err("it has a lens placed with at".into()),
+        Block::Lens { at: Some(_), .. } => {
+            return Err("it has a lens placed in global coordinates (at)".into())
+        }
         Block::Lens {
             source, reversed, ..
         } => {

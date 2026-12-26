@@ -25,7 +25,6 @@ fn every_tag_method_is_answered() {
         Tag::Lenses,
         Tag::Get,
         Tag::Gets,
-        Tag::Set,
         Tag::Write,
         Tag::Layout,
         Tag::Preview,

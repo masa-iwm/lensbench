@@ -5,6 +5,8 @@
 
 ## 次の版（v0.28.0 の後）
 
+- GUI の `gui.board` に、見るパラメータの名前の並び `params` を足した。0.28.0 までの版は `params` の入ったボードを読めない（カードが初めの
+  並びになる）
 - Zernike 係数の解析（`zernike`・`zernike-field`。CLI・serve・Python・GUI のカード）とプラグイン `zernike` の `kind` のデフォルトは
   `fringe` になった（前は `standard`。メリットファンクションの項 `zernike` は前から `fringe`）。`kind` を書いていない呼び出し・
   プロジェクトファイルのカード・`--params-file`・メリットファンクションの項 `plugin` は、エラーにならずに値が変わる（同じ番号の項でも種類で

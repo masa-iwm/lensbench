@@ -290,13 +290,12 @@ impl Core {
     }
 }
 
-/// serve の要求の名前を画面の言葉に（状態の行）
-fn method_label(m: &str) -> String {
-    let ja = match m {
+/// serve の要求の名前を画面の言葉に（状態の行。画面に言葉の無い要求は None）
+fn method_label(m: &str) -> Option<&'static str> {
+    let label = match m {
         "load" => "Load",
         "reload" => "Reload",
         "edit" => "Edit",
-        "set" => "Value change",
         "analyze" => "Analysis",
         "save" => "Save",
         "write" => "Export",
@@ -308,9 +307,9 @@ fn method_label(m: &str) -> String {
         "thermal" => "Thermal states",
         "surface" => "Lens Data",
         "history" => "Revert",
-        _ => return m.to_string(),
+        _ => return None,
     };
-    tr(ja).to_string()
+    Some(tr(label))
 }
 
 /// カタログに無いガラスで開けなかった系

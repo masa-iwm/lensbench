@@ -38,7 +38,6 @@ pub enum Tag {
     Get,
     /// 見るパラメータの get を束ねた要求（返事は 1 つずつ Get として受ける。途中の誤りで止まっても分かるように別の印）
     Gets,
-    Set,
     Write,
     /// 組合せのレイアウト図
     Layout,
@@ -159,7 +158,6 @@ impl Tag {
             Tag::Glasses => "glasses",
             Tag::Lenses => "lenses",
             Tag::Get | Tag::Gets => "get",
-            Tag::Set => "set",
             Tag::Write => "write",
             Tag::Layout => "layout",
             Tag::Preview | Tag::LensPreview(_) => "preview",
@@ -241,8 +239,7 @@ impl Tag {
         }
     }
 
-    /// 系を変えた後に読み直す表（[`Tag::Refresh`] の呼び出し、面の表と要約）。系を変える要求に続けて付けることも
-    /// ある。途中の誤りで止まれば残りは 1 つずつ頼み直す
+    /// 系を変えた後に読み直す表（[`Tag::Refresh`] の呼び出し、面の表と要約）。途中の誤りで止まれば残りは 1 つずつ頼み直す
     pub fn refresh_calls() -> Vec<Call> {
         vec![
             Call::Surfaces,
@@ -276,7 +273,7 @@ impl Tag {
 
     /// serve の系を変える要求（出す前に、待っている・回っている解析をやめる）
     pub fn changes_system(&self) -> bool {
-        matches!(self, Tag::Load | Tag::Set | Tag::Undo)
+        matches!(self, Tag::Load | Tag::Undo)
     }
 }
 
@@ -483,19 +480,6 @@ impl Done {
     /// 最初の呼び出しの型の答えを取り出す（無ければ None。そのときは [`Done::take_first`] の JSON を読む）
     pub fn take_typed(&mut self) -> Option<Answer> {
         self.replies.first_mut().and_then(|r| r.typed.take())
-    }
-
-    /// 系を変える要求に付けた読み直し（GUI の call_refreshing）を分ける: 変更の返事と、残りを [`Tag::Refresh`] の返事として
-    pub fn split_change(mut self) -> (Done, Done) {
-        let rest = self.replies.split_off(1.min(self.replies.len()));
-        let r = Done {
-            tag: Tag::Refresh,
-            replies: rest,
-            ms: self.ms,
-            skipped: self.skipped,
-            gen: self.gen,
-        };
-        (self, r)
     }
 
     /// 返事ごとに同じ tag の Done に分ける（束ねた get）
@@ -994,14 +978,6 @@ impl Worker {
     /// 1 つの呼び出し
     pub fn send(&mut self, tag: Tag, call: Call) {
         self.send_batch(tag, vec![call]);
-    }
-
-    /// 印の要求に、面の表・要約の読み直し（[`Tag::refresh_calls`]）を続けて付ける。呼び出しが無ければ
-    /// （[`Tag::Refresh`]）読み直しだけ
-    pub fn send_refreshing(&mut self, tag: Tag, call: Option<Call>) {
-        let mut calls: Vec<Call> = call.into_iter().collect();
-        calls.extend(Tag::refresh_calls());
-        self.send_batch(tag, calls);
     }
 
     /// 複数の呼び出しを 1 つの要求として順に（途中でエラーになればそこで止める）

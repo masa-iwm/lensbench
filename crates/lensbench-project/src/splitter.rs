@@ -1075,7 +1075,7 @@ impl<'a, 'b> Ctx<'a, 'b> {
             }
             if self.moved_in > 0 {
                 return Err(format!(
-                    "BS {id}: a BS placed with at can't be inside a decentered or tilted block, or one kept as air"
+                    "BS {id}: a BS placed in global coordinates (at) can't be inside a decentered or tilted block, or one kept as air"
                 )
                 .into());
             }

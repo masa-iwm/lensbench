@@ -275,6 +275,8 @@ pub struct Board {
     pub compare: Compare,
     /// 文書の控え（残した順）
     pub keeps: Vec<Keep>,
+    /// 見るパラメータの名前（システムのプロパティの「パラメータ」の節。画面は別に持ち、文書のファイルを読み書きするときだけ入れる）
+    pub params: Vec<String>,
 }
 
 /// 名前を付けたカードの組（並びと大きさも持つ）
@@ -401,7 +403,11 @@ fn cards_of(v: Option<&Value>, what: &str) -> Result<Vec<Card>, String> {
 impl Board {
     /// 文書の `gui.board` の JSON から。知らないキー・控えに無い比較の基準は誤り
     pub fn from_value(v: &Value) -> Result<Board, String> {
-        unknown_key(v, &["cards", "spaces", "compare", "keeps"], "the board")?;
+        unknown_key(
+            v,
+            &["cards", "spaces", "compare", "keeps", "params"],
+            "the board",
+        )?;
         let cards = cards_of(v.get("cards"), "board")?;
         let mut spaces = BTreeMap::new();
         if let Some(o) = v.get("spaces") {
@@ -426,11 +432,18 @@ impl Board {
             Some(Value::String(n)) => Compare::Keep(n.clone()),
             Some(_) => return Err("board compare must be the name of a keep or false".into()),
         };
+        let params = match v.get("params") {
+            None => Vec::new(),
+            Some(p) => {
+                serde_json::from_value(p.clone()).map_err(|e| format!("board params: {e}"))?
+            }
+        };
         let mut b = Board {
             cards,
             spaces,
             compare: Compare::Before,
             keeps,
+            params,
         };
         for (i, k) in b.keeps.iter().enumerate() {
             if b.keeps[..i].iter().any(|x| x.name == k.name) {
@@ -466,6 +479,9 @@ impl Board {
                 "keeps".into(),
                 serde_json::to_value(&self.keeps).unwrap_or(Value::Null),
             );
+        }
+        if !self.params.is_empty() {
+            m.insert("params".into(), Value::from(self.params.clone()));
         }
         if m.is_empty() {
             Value::Null

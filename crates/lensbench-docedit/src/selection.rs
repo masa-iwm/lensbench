@@ -85,6 +85,8 @@ impl FinishAt {
 /// 選べる物の名前の並び（[`Selection::resolve`]・[`Selection::follow`]）
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Names {
+    /// 群のほかのブロックの id（空気は除く。経路に依らず、BS の口の先・群の中も文書の順に）
+    pub elems: Vec<String>,
     /// 群の id（BS の口の先の群も）
     pub groups: Vec<String>,
     /// 機構部品の名前
@@ -100,27 +102,30 @@ pub struct Names {
 impl Names {
     /// 文書 p の名前
     pub fn of(p: &lensbench_project::Project) -> Names {
-        fn groups(bs: &[lensbench_project::Block], out: &mut Vec<String>) {
+        fn walk(bs: &[lensbench_project::Block], elems: &mut Vec<String>, gs: &mut Vec<String>) {
             use lensbench_project::Block;
             for b in bs {
                 match b {
                     Block::Group { id, blocks, .. } => {
-                        out.push(id.clone());
-                        groups(blocks, out);
+                        gs.push(id.clone());
+                        walk(blocks, elems, gs);
                     }
                     Block::Splitter { spec, .. } => {
+                        elems.push(b.id().to_string());
                         for l in [&spec.ports.b, &spec.ports.c, &spec.ports.d] {
-                            groups(l, out);
+                            walk(l, elems, gs);
                         }
                     }
-                    _ => {}
+                    Block::Air { .. } => {}
+                    _ => elems.push(b.id().to_string()),
                 }
             }
         }
-        let mut gs = Vec::new();
-        groups(&p.blocks, &mut gs);
+        let (mut elems, mut groups) = (Vec::new(), Vec::new());
+        walk(&p.blocks, &mut elems, &mut groups);
         Names {
-            groups: gs,
+            elems,
+            groups,
             mechs: p.mechanics.iter().map(|m| m.name.clone()).collect(),
             beams: p.beams.iter().map(|b| b.name.clone()).collect(),
             sources: p.sources.iter().map(|s| s.id.clone()).collect(),
@@ -447,7 +452,8 @@ impl Selection {
         self.set_face(f)
     }
 
-    /// 文書の名前が old から new に変わった: 名前だけを変えた光束・光源・機構部品を新しい名前で指す（元に戻すの後も）
+    /// 文書の名前が old から new に変わった: 名前だけを変えた要素（カタログの品で差し替えると id が新しい品の名前になる）・
+    /// 群・光束・光源・機構部品を新しい名前で指す（元に戻すの後も）
     pub fn follow(&mut self, old: &Names, new: &Names) {
         use crate::beam_doc::follow_name;
         if let Some(to) = (self.mech.as_deref())
@@ -457,7 +463,19 @@ impl Selection {
             self.mech = Some(to);
             self.rev += 1;
         }
+        let elem = |id: &str| follow_name(&old.elems, &new.elems, id);
+        if let Some(f) = &mut self.face {
+            if let Some(to) =
+                (f.elem.as_deref().and_then(elem)).filter(|t| f.elem.as_ref() != Some(t))
+            {
+                f.elem = Some(to);
+                self.rev += 1;
+            }
+        }
         let to = match &self.pick {
+            Pick::Element(id) => elem(id).map(Pick::Element),
+            Pick::Gap(Gap::After(id)) => elem(id).map(|id| Pick::Gap(Gap::After(id))),
+            Pick::Group(id) => follow_name(&old.groups, &new.groups, id).map(Pick::Group),
             Pick::Beam(n) => follow_name(&old.beams, &new.beams, n).map(Pick::Beam),
             Pick::Source(n) => follow_name(&old.sources, &new.sources, n).map(Pick::Source),
             Pick::Finish(at) => follow_finish(&old.finishes, &new.finishes, at).map(Pick::Finish),

@@ -32,7 +32,7 @@ pub(super) struct NewSnap {
     saved_combo: crate::combo_doc::Snap,
     /// 実行の履歴（回っている実行は今の画面に残す）
     runs: crate::run_data::Runs,
-    /// 比べる相手と控え、控えの変更をまだ保存していないか
+    /// 比べる相手と控え・見るパラメータ、控えの変更をまだ保存していないか
     board: (lensbench_docedit::board::Board, bool),
     /// 実行の設定と、その段
     sets: (Sets, SetHist),
@@ -51,13 +51,6 @@ pub(super) struct DocHist {
     at_start: bool,
     /// 読めたら、開くの前に積んだ段を消す（前の文書に失うものが無い。[`Core::push_opening`]）
     forget: bool,
-}
-
-impl DocHist {
-    /// 文書の中の編集をした（やり直す段は捨てる）
-    pub(super) fn edited(&mut self) {
-        self.hist.clear_redo();
-    }
 }
 
 impl Core {
@@ -108,6 +101,7 @@ impl Core {
         self.d.sys.emptied = false;
         self.d.layout_old = self.d.layout_data.is_some();
         self.drop_kept(self.d.id);
+        self.d.p.board.params = std::mem::take(&mut self.d.ses.params);
         NewSnap {
             combo: {
                 let m = self.d.doc.mark();
@@ -270,6 +264,10 @@ impl Core {
         self.d.p.sets_mut().put(sets);
         self.d.set_hist = hist;
         self.d.set_hist.settle(self.d.p.sets());
+        // 見るパラメータは戻した文書の物: 残るカードの名前だけを先に付いて行かせる
+        self.d.ses.params.clear();
+        self.follow_names();
+        self.d.ses.params = std::mem::take(&mut self.d.p.board.params);
         (n.summary, n.file)
     }
 

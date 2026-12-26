@@ -152,6 +152,11 @@ impl Core {
         mark.view.shown() == doc.gui_view().shown() && (linked || *mark.project == *doc.truth_ref())
     }
 
+    /// 今の文書を組めず、結果が最後に組めた系の物のままか（直して組み直せるまで）
+    pub(super) fn behind(&self) -> bool {
+        self.d.sys.build_failed.is_some() && !self.rows_current()
+    }
+
     /// 行の番号・値をもとに文書を書く前に呼ぶ: [`Core::rows_current`] でなければ断る（自動で組み直さない設定なら
     /// ここで組み直す）
     pub(super) fn rows_ready(&mut self) -> Result<(), String> {

@@ -1873,3 +1873,25 @@ fn front_is_the_object_thickness_without_the_distance() {
     }
     assert!(n > 30, "{n}");
 }
+
+/// 開口を絞りの大きさで決める系で、絞りの面のクリア半径が自動だと開口が 0 になる。黙って進めず、注意で知らせる
+#[test]
+fn an_automatic_stop_that_sets_the_aperture_is_noted() {
+    let notes = |ap: &str, semi: &str| {
+        let txt = format!(
+            r#"{{"glass_catalogs": ["SCHOTT"], "wavelengths": [{{"um": 0.5875618}}], "aperture": {ap}, "blocks": [
+            {{"type": "lens", "id": "A", "stop": 0, "source": {{"surfaces": [
+                {{"radius": 50, "t": 3, "medium": "N-BK7"{semi}}}, {{"radius": -50}}]}}}}, {{"type": "air", "t": 40}}]}}"#
+        );
+        let p = Project::from_json(&txt).unwrap();
+        let x = expand(&p, &env(), &ExpandOpts::default()).unwrap();
+        (x.notes.into_iter())
+            .filter(|n| n.kind == lensbench_project::NoteKind::Aperture)
+            .map(|n| n.block)
+            .collect::<Vec<_>>()
+    };
+    let float = r#"{"type": "float"}"#;
+    assert_eq!(notes(float, ""), [Some("A".to_string())]);
+    assert!(notes(float, r#", "semi": 5"#).is_empty());
+    assert!(notes(r#"{"type": "epd", "value": 5}"#, "").is_empty());
+}

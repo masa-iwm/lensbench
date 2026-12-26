@@ -441,7 +441,7 @@ fn refusal(b: &Block) -> Option<String> {
         Block::Splitter { .. } | Block::Join { .. } => format!("{id} is a beam splitter block"),
         Block::Prism { .. } | Block::Pass { .. } => format!("{id} is a prism block"),
         Block::Detector(_) => format!("{id} is a detector"),
-        Block::Lens { at: Some(_), .. } => format!("{id} is placed with at"),
+        Block::Lens { at: Some(_), .. } => format!("{id} is placed in global coordinates (at)"),
         Block::Import {
             source: ImportSource::File(_),
             ..

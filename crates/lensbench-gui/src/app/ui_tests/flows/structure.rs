@@ -164,6 +164,45 @@ fn flow_structure_locked_element_turns() {
     assert_eq!(d.block_of(&id), kept);
 }
 
+/// 光が往復する玉はグローバル座標に置けない: 画面の言葉で断り、カードの結果に前のシステムの物の印が付く。戻すと印は消える
+#[test]
+fn flow_a_lens_on_the_way_back_stays_in_the_row() {
+    let dir = std::env::temp_dir().join(format!("lb_way_back_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("back.json");
+    let doc = json!({
+        "wavelengths": [{"um": 0.5876}], "glass_catalogs": ["SCHOTT"],
+        "aperture": {"type": "epd", "value": 6}, "fields": {"points": [[0, 0]]},
+        "blocks": [
+            {"type": "stop", "id": "S"}, {"type": "air", "t": 5},
+            {"type": "lens", "id": "L1", "source": {"surfaces": [
+                {"radius": 40, "t": 4, "medium": "N-BK7", "semi": 6}, {"radius": -60, "semi": 6}]}},
+            {"type": "air", "t": 5},
+            {"type": "mirror", "id": "M", "back": true, "surface": {"radius": 0, "semi": 6}}
+        ]
+    });
+    std::fs::write(&file, doc.to_string()).unwrap();
+    let mut d = Drive::quiet("way back", open(file.to_str().unwrap()));
+    d.add_analysis("Spot");
+    let marked = |d: &Drive| {
+        let t = "Result before the last change (the system can't be built now)";
+        d.texts().iter().any(|x| x == t)
+    };
+    assert!(!d.app().c.d.status.error, "{}", d.app().c.d.status.text);
+    assert!(!marked(&d));
+    d.press_row("L1");
+    d.press("Place in global coordinates");
+    d.settle();
+    let said = d.app().c.d.status.text.clone();
+    assert!(said.contains("placed in global coordinates"), "{said}");
+    assert!(!said.contains("configs"), "{said}");
+    assert!(marked(&d), "the old result is not marked: {:?}", d.texts());
+    d.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
+    d.settle();
+    assert!(!marked(&d), "the mark stays");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// 群を選ぶ → 右は群の欄、図は群の要素を目立たせる。機構部品を選ぶと要素の選択は外れる
 #[test]
 fn flow_structure_groups_and_parts() {
@@ -428,6 +467,45 @@ fn flow_parts_add_in_a_low_window() {
     assert_eq!(now.len(), ids0.len() + 1);
     assert_eq!(now[2], "BCX-50", "{now:?}");
     assert_eq!(d.elem(), Some("BCX-50"));
+}
+
+/// 足した品を一覧の別の品に差し替えると、差し替えた玉が選ばれたままで、続けて別の品に差し替えられる（直す前は選びが外れた）。
+/// 元に戻す・やり直すの後も
+#[test]
+fn flow_replace_an_element_again_and_again() {
+    let mut args = open(P5);
+    args.lens_dirs = vec![root().join("examples/lenses").display().to_string()];
+    let mut d = Drive::quiet("replace again", args);
+    let at = d.ids()[1].clone();
+    d.press_row(&at);
+    let pick = |d: &mut Drive, part: &str| {
+        let row = d.find(&format!("LB {part}"), Some(egui::accesskit::Role::Row));
+        d.click_at(egui::pos2(row.left() + 30.0, row.center().y));
+    };
+    pick(&mut d, "BCX-50");
+    let add = d.find_last("➕ Add");
+    d.click_at(add.center());
+    let ids = d.ids();
+    let mut was = "BCX-50";
+    for part in ["BCC-32", "MEN-75"] {
+        assert_eq!(d.elem(), Some(was));
+        pick(&mut d, part);
+        if !d.shown(&format!("⇄ Replace {was}")) {
+            d.press(&format!("Show the details of LB {part}"));
+        }
+        d.press(&format!("⇄ Replace {was}"));
+        was = part;
+    }
+    assert_eq!((d.ids().len(), d.elem()), (ids.len(), Some("MEN-75")));
+    for (key, part) in [
+        (egui::Key::Z, "BCC-32"),
+        (egui::Key::Z, "BCX-50"),
+        (egui::Key::Y, "BCC-32"),
+    ] {
+        d.h.key_press_modifiers(egui::Modifiers::COMMAND, key);
+        d.settle();
+        assert_eq!(d.elem(), Some(part));
+    }
 }
 
 /// 部品の名前を打ち、Enter を押さずにほかの所を押しても、打った名前が入る（木の要素・別の部品・システム、図、表）

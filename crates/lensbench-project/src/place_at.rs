@@ -122,7 +122,7 @@ impl Ctx<'_, '_> {
         }
         if self.moved_in > 0 {
             return Err(
-                "a lens placed with at can't be inside a decentered or tilted block, or one kept as air".into(),
+                "a lens placed in global coordinates (at) can't be inside a decentered or tilted block, or one kept as air".into(),
             );
         }
         let (o, r) = at.frame();
@@ -141,18 +141,20 @@ impl Ctx<'_, '_> {
     ) -> lensbench_core::Result<()> {
         if moved {
             return Err(
-                "a mirror placed with at can't have fold, off_axis, back, decenter or tilt".into(),
+                "a mirror placed in global coordinates (at) can't have fold, off_axis, back, decenter or tilt".into(),
             );
         }
         if m.before.is_some() || m.after != After::None {
-            return Err("a mirror placed with at can't have before or after on its surface".into());
+            return Err("a mirror placed in global coordinates (at) can't have before or after on its surface".into());
         }
         let (o, f) = at.frame();
         let (_, r) = self.current_frame();
         let dir = scale(mv(&r, [0.0, 0.0, 1.0]), self.parity);
         let n = mv(&f, [0.0, 0.0, 1.0]);
         if dot(dir, n) <= HEAD_INTO_MIN {
-            return Err("the beam doesn't head into the mirror placed with at".into());
+            return Err(
+                "the beam doesn't head into the mirror placed in global coordinates (at)".into(),
+            );
         }
         self.go_frame(o, f);
         if self.parity < 0.0 {

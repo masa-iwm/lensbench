@@ -111,10 +111,15 @@ pub fn follow_lang(ctx: &egui::Context) {
 }
 
 /// フォントの並び。文章は、ja なら日本語のフォントを先に（欧文・全角の括弧も同じフォントで並べ、高さを揃える。
-/// 記号は欧文のフォントに残る）、英語なら欧文を先に。等幅はいつも欧文の等幅を先に、足りない字だけ日本語
+/// 記号は欧文のフォントに残る）、英語なら欧文を先に。等幅はいつも欧文の等幅を先に、足りない字だけ日本語。
+/// 文章の最後には欧文の等幅も置く（「e⁻」「θ₊」の上付き・下付きの符号は、文章のどのフォントにも無いことがある）
 fn arrange(fonts: &mut FontDefinitions, ja: bool) {
     fonts.families = FontDefinitions::default().families;
+    let mono = fonts.families[&FontFamily::Monospace].first().cloned();
     for (family, names) in &mut fonts.families {
+        if *family == FontFamily::Proportional {
+            names.extend(mono.clone());
+        }
         if ja && *family == FontFamily::Proportional {
             names.insert(0, JA.into());
             for n in names {
@@ -219,6 +224,18 @@ mod tests {
             off = (mid - h / 2.0) / size;
         });
         off
+    }
+
+    /// 画面に出す上付き・下付きの符号は、日本語のフォントに無くても文章の字で描ける（どちらの言語の並びでも）
+    #[test]
+    fn signs_above_and_below_the_line_have_a_glyph() {
+        let mut fonts = with_japanese(FontData::from_owned(gap_font()), 0.0);
+        for ja in [true, false] {
+            arrange(&mut fonts, ja);
+            for c in ['⁻', '₊', '₋', '⁴', '¹'] {
+                off_center(&fonts, &FontFamily::Proportional, c);
+            }
+        }
     }
 
     /// 日本語のフォントが先頭の行でも、記号が日本語の字と同じだけ下がって行の真ん中に来る。

@@ -173,6 +173,17 @@ impl Core {
                 ui.label(RichText::new(t).small().color(weak));
             }
         }
+        // 今の文書を組めない間は、カードの結果は最後に組めたシステムの物（計算の誤りなら上で断り済み）
+        if r.error.is_none() && r.value.is_some() && r.cmd == cfg.cmd && self.behind() {
+            ui.label(
+                RichText::new(tr(
+                    "Result before the last change (the system can't be built now)",
+                ))
+                .small()
+                .color(ui.visuals().warn_fg_color),
+            );
+            ui.set_opacity(0.45);
+        }
         // 別の解析に切り替えた直後は、前の解析の結果を出さずに計算中だけ（種類の違う表・図は紛れる）
         let Some(v) = r.value.as_ref().filter(|_| r.cmd == cfg.cmd) else {
             // 切り替えた解析が失敗して何も待っていなければ、誤り（上）だけ

@@ -17,8 +17,6 @@ pub(super) struct Doc {
     pub(super) ask: Option<ask::Ask>,
     /// 開けなかった系の、カタログに無いガラス（案内の窓）
     pub(super) missing_glass: Option<MissingGlass>,
-    /// 系を変える要求の返事に付けた読み直しを受け取っている間（[`Core::refresh`] で頼み直さない）
-    pub(super) bundled_refresh: bool,
     /// 開いていた文書と画面の様子のうち、画面で使い続けるもの（見るパラメータ・図の面・ロック）。組合せ・並び・
     /// パネルの設定・表の見せ方は開いたときに取り出し、保存するときだけ今のものを入れる
     pub(super) ses: Session,
@@ -146,7 +144,6 @@ impl Doc {
             ask: None,
             missing_glass: None,
             ses,
-            bundled_refresh: false,
             #[cfg(not(target_arch = "wasm32"))]
             follow_rev: worker.engine().rev(),
             #[cfg(target_arch = "wasm32")]
@@ -218,7 +215,8 @@ impl Doc {
     /// 保存していない変更（控えも）がある（タブの印。保存先の無い文書は組合せに要素があれば）
     pub(super) fn dirty(&self) -> bool {
         // まだ文書に書いていない値も、閉じると失う
-        if !self.pending_set.is_empty() || self.param_back {
+        let queued = |o: &super::params::PutOff| matches!(o, super::params::PutOff::Set(..));
+        if !self.pending_set.is_empty() || self.param_back || self.put_off.iter().any(queued) {
             return true;
         }
         let saved = &self.loc.saved_combo;

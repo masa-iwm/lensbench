@@ -398,6 +398,12 @@ fn table(
                 .size()
                 .x + 2.0 * ui.spacing().item_spacing.x
                     + 4.0;
+            // パラメータの列は、小さい係数の指数まで入る幅から
+            let par_w = lensbench_gui_kit::widgets::fields::text_width(
+                ui,
+                "-8.88888e-88",
+                egui::TextStyle::Body,
+            ) + 2.0 * ui.spacing().item_spacing.x;
             // 列の並びが変わったら、覚えた幅から決め直す
             let look = (
                 npar,
@@ -429,7 +435,8 @@ fn table(
                     Column::remainder().at_least(50.0)
                 } else {
                     let usual = match col {
-                        Col::Type | Col::Par(_) => 70.0,
+                        Col::Type => 70.0,
+                        Col::Par(_) => par_w,
                         // 平らな面の「Infinity」が切れない幅
                         c if c.numeric() => 92.0,
                         _ => 90.0,

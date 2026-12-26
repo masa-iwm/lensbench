@@ -409,7 +409,7 @@ fn websocket(
                         again = true;
                     }
                 }
-                again |= ["hello", "resend", "flat"]
+                again |= ["hello", "flat"]
                     .iter()
                     .any(|k| m[*k].as_bool() == Some(true));
             }
@@ -458,7 +458,6 @@ fn doc_frame(sess: &Session, token: &str, to: u64) -> Option<Vec<u8>> {
             glass_dirs: vec!["glass".into()],
             ..Default::default()
         },
-        "ops": [],
         "flat": true,
         "files": files,
     })

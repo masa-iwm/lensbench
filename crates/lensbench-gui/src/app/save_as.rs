@@ -59,9 +59,7 @@ impl Core {
 
     /// 保存の途中か（保存先を選んでいる・書き終えていない値を待っている）
     pub(super) fn saving(&self) -> bool {
-        self.save_dialog_open()
-            || self.d.save_later.is_some()
-            || self.others.iter().any(|d| d.save_later.is_some())
+        self.save_dialog_open() || self.d.save_waits() || self.others.iter().any(|d| d.save_waits())
     }
 
     /// 保存先を選ぶ窓を出しているか
@@ -88,12 +86,16 @@ impl Core {
     }
 
     /// 組合せをプロジェクトの .json として path に書く（[`Core::save`] が書き先を決めてから）。見るパラメータの値が
-    /// まだ文書に入っていなければ、入ってから書く（[`Core::save_held`]）
+    /// まだ文書に入っていなければ、入ってから書く（[`Core::save_held`]）。待たせた操作があれば、それを終えてから
     pub(super) fn save_to(&mut self, path: PathBuf) {
-        self.d.save_later = Some(path);
-        self.flush_set();
-        self.save_held();
-        if self.d.save_later.is_some() {
+        if self.d.put_off.is_empty() {
+            self.d.save_later = Some(path);
+            self.flush_set();
+            self.save_held();
+        } else {
+            self.d.queue(super::params::PutOff::Save(path));
+        }
+        if self.d.save_waits() {
             self.info(tr("The project will be saved when the system is rebuilt"));
         }
     }

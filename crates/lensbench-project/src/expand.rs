@@ -960,6 +960,7 @@ pub(crate) fn expand_body(
         })?;
     }
     warn.extend(crate::expand_error::in_medium_notes(&s, &map));
+    warn.extend(crate::expand_error::zero_stop_note(&s, &map));
     s.validate()?;
     Ok(Walk::Done(Box::new(Expansion {
         system: s,

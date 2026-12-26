@@ -232,7 +232,7 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
 - 知らないキー（綴りの違いなど）はエラーにする（`design` の中の項目名も）。GUI は見え方（システムの表など）を `gui` に残す。
   `gui.board` は結果のボード（`cards` に組むのワークスペースの解析のカード `{"analysis": {"name", "params", "title"}, "pin", "size", "view", "live", "look"}`。`look` は GUI の図の見せ方で、中身は GUI が決める、`spaces` に
   ほかの[ワークスペース](gui.md#ワークスペース)のカードを `evaluate`・`design`・`tolerance`・`measure`・`output` をキーに同じ形で、省いたワークスペースは最初のカード、`keeps` に
-  名前を付けて残した時点の文書の控え、`compare` に比較の基準: 省けば変更前、`false` ならなし、控えなら名前）。カードの `analysis` は `design.report` の解析の項目と同じ形
+  名前を付けて残した時点の文書の控え、`compare` に比較の基準: 省けば変更前、`false` ならなし、控えなら名前、`params` に「パラメータ」の節で見る名前の並び）。カードの `analysis` は `design.report` の解析の項目と同じ形
 
 ## ビームスプリッター
 

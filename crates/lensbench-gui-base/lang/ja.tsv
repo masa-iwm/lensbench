@@ -1334,7 +1334,6 @@ Nothing to undo	元に戻す変更がありません
 Nothing to redo	やり直す変更がありません
 The edits made while waiting don't fit the undone system, so they were kept as they are	待つ間の編集が戻した後のシステムに合わないため、元に戻さずに編集を残しました
 Change {} elements	{} 個の要素を変える
-Value change	値の変更
 System settings	システムの設定
 Change element {} ({})	要素 {} を変える（{}）
 Remove element ({})	要素を削除（{}）
@@ -2348,6 +2347,7 @@ Baseline	比較の基準
 Before the change	変更前
 The result before the last change of the system	システムを最後に変える前の結果です
 Previous result (this run failed)	前の結果（今回の計算はエラー）
+Result before the last change (the system can't be built now)	最後の変更の前の結果（今はシステムを組めません）
 Show timings	計測を表示
 Show the time to build one frame in the status bar, and on each analysis the computation time and the time from the last change to its result	下の行に 1 フレームを組む時間を、解析のパネルに計算の時間と、最後の変更から結果までの時間を出します
 Computed in {} ms, {} ms after the change	計算 {} ms、変更から {} ms

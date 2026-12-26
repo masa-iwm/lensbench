@@ -271,7 +271,7 @@ fn groups_that_cannot_be_reversed_say_why() {
     bad(
         json!([with(l1(), json!({"at": {"o": [0, 0, 5]}}))]),
         none(),
-        "L1 is placed with at",
+        "L1 is placed in global coordinates (at)",
     );
     bad(
         json!([with(

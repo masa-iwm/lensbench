@@ -532,7 +532,10 @@ impl<'a, 'b> Ctx<'a, 'b> {
                 ..
             } => {
                 if at.is_some() {
-                    return Err("a lens placed with at on the return path".into());
+                    return Err(
+                        "a lens placed in global coordinates (at) can't be on the return path"
+                            .into(),
+                    );
                 }
                 let mut e = self.lens_element(source)?;
                 if *reversed {
@@ -1068,7 +1071,7 @@ impl<'a, 'b> Ctx<'a, 'b> {
                 e.surfaces.iter_mut().for_each(|s| s.stop = false);
                 if let Some(at) = self.turn_here(b) {
                     if lens_at.is_some() {
-                        return Err("turn: a lens placed with at can't be turned in".into());
+                        return Err("turn: a lens placed in global coordinates (at) can't be turned in".into());
                     }
                     let k = at.lens(block_id(b))?;
                     if !place.on {

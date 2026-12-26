@@ -26,6 +26,25 @@ pub(super) enum PutOff {
     Open(PathBuf, Option<Value>),
     /// 元に戻す（true）・やり直すと、段の数
     Undo(bool, usize),
+    /// 待たせた操作の後に変えた値（操作の前に書くと、元に戻すがこの値を戻す）
+    Set(String, f64),
+    /// 待たせた操作と、その後に変えた値を入れて保存する
+    Save(PathBuf),
+}
+
+impl Doc {
+    /// 値と保存を、待たせた操作の後に回す。文書を替える操作があれば、その前に（どちらも、頼んだときに見えていた文書の
+    /// もの。後に回すと、値は落ち、次の文書が前の文書のファイルに書かれる）
+    pub(super) fn queue(&mut self, op: PutOff) {
+        let leaves = |o: &PutOff| matches!(o, PutOff::New | PutOff::Open(..));
+        let at = self.put_off.iter().position(leaves);
+        self.put_off.insert(at.unwrap_or(self.put_off.len()), op);
+    }
+
+    /// 値を書き終えるのを待っている保存があるか
+    pub(super) fn save_waits(&self) -> bool {
+        self.save_later.is_some() || self.put_off.iter().any(|o| matches!(o, PutOff::Save(_)))
+    }
 }
 
 impl Core {
@@ -78,6 +97,9 @@ impl Core {
             return self.fail(elsewhere(&name));
         }
         self.d.sys.param_vals.insert(name.clone(), x);
+        if !self.d.put_off.is_empty() {
+            return self.d.queue(PutOff::Set(name, x));
+        }
         self.d.pending_set.insert(name, x);
     }
 
@@ -99,18 +121,28 @@ impl Core {
         true
     }
 
-    /// 待たせた操作を、値を書き終えていれば頼んだ順に行う
+    /// 待たせた操作を、値を書き終えていれば頼んだ順に行う。間に変えた値・保存があれば、続きの操作はそれを書き終えるまで待つ
     pub(super) fn run_put_off(&mut self) {
         if self.d.put_off.is_empty() || self.setting() || self.d.save_later.is_some() {
             return;
         }
-        for op in std::mem::take(&mut self.d.put_off) {
-            // 書いた値までを 1 段に
-            self.commit_steps();
+        let mut ops = std::mem::take(&mut self.d.put_off).into_iter();
+        while let Some(op) = ops.next() {
+            let waits = !matches!(op, PutOff::Set(..));
+            if waits && (self.setting() || self.d.save_later.is_some()) {
+                self.d.put_off = std::iter::once(op).chain(ops).collect();
+                return;
+            }
+            if waits {
+                // 書いた値までを 1 段に
+                self.commit_steps();
+            }
             match op {
                 PutOff::New => self.new_system(),
                 PutOff::Open(p, v) => self.open_doc_peeked(&p, v.as_ref()),
                 PutOff::Undo(back, n) => self.undo(back, n),
+                PutOff::Set(name, x) => self.set_param(name, x),
+                PutOff::Save(path) => self.save_to(path),
             }
         }
     }

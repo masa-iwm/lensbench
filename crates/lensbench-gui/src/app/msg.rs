@@ -168,15 +168,13 @@ pub(super) enum Calls {
     One(Call),
     /// 順に（[`Worker::send_batch`]）
     Each(Vec<Call>),
-    /// 面の表・要約の読み直しを付ける（[`Worker::send_refreshing`]。None は読み直しだけ）
-    Refreshing(Option<Call>),
 }
 
 impl Calls {
     /// 順番待ちに入る要求か（呼び出しが空なら何も出さない）
     fn sends(&self, _tag: &Tag) -> bool {
         match self {
-            Calls::One(_) | Calls::Refreshing(_) => true,
+            Calls::One(_) => true,
             Calls::Each(v) => !v.is_empty(),
         }
     }
@@ -288,21 +286,6 @@ impl Core {
         });
     }
 
-    /// 本体に、面の表・要約の読み直しを付けた要求を出す（印が [`Tag::Refresh`] なら読み直しだけ）
-    pub(super) fn calc_refreshing(&mut self, tag: Tag, params: Value) {
-        let c = tag.method().map(|_| tag.call(params));
-        self.call_refreshing(tag, c);
-    }
-
-    /// 型の要求に、面の表・要約の読み直しを付けて出す
-    pub(super) fn call_refreshing(&mut self, tag: Tag, c: Option<Call>) {
-        self.fx.push(Effect::Calc {
-            pool: Pool::Main,
-            tag,
-            calls: Calls::Refreshing(c),
-        });
-    }
-
     /// 下書きの順番待ちに要求を出す
     pub(super) fn draft(&mut self, tag: Tag, params: Value) {
         let c = tag.call(params);
@@ -375,7 +358,6 @@ impl Core {
                     match calls {
                         Calls::One(c) => w.send(tag, c),
                         Calls::Each(v) => w.send_batch(tag, v),
-                        Calls::Refreshing(c) => w.send_refreshing(tag, c),
                     }
                 }
                 Effect::DropQueued => self.d.worker.drop_queued(),

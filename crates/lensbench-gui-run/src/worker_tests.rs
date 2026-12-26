@@ -90,7 +90,7 @@ fn a_long_run_does_not_take_the_token_of_an_analysis() {
         Kind::Test(fake),
     );
     let hold = || Call::json("hold", Value::Null);
-    let set = || Call::json("set", Value::Null);
+    let undo = || Call::json("undo", Value::Null);
     // 中断の印を持つ解析が回っている間に
     let got = |w: &mut Worker, long: Tag, change: bool| {
         w.send(Tag::Analyze(1), hold());
@@ -98,7 +98,7 @@ fn a_long_run_does_not_take_the_token_of_an_analysis() {
         w.send(long.clone(), hold());
         std::thread::sleep(Duration::from_millis(50));
         if change {
-            w.send(Tag::Set, set());
+            w.send(Tag::Undo, undo());
         } else {
             assert_eq!(w.stop_run(long.run_kind().unwrap()), run_queue::Stop::Asked);
         }
@@ -167,7 +167,7 @@ fn changing_the_system_cancels_and_drops_analyses_but_not_other_jobs() {
     w.send_batch(Tag::Analyze(1), vec![Call::json("spin", Value::Null)]);
     w.send_batch(Tag::Analyze(2), vec![Call::json("info", Value::Null)]);
     wait_started();
-    w.send_batch(Tag::Set, vec![Call::json("set", Value::Null)]);
+    w.send_batch(Tag::Undo, vec![Call::json("undo", Value::Null)]);
     w.send_batch(Tag::Analyze(3), vec![Call::json("info", Value::Null)]);
     let d = wait_all(&mut w, 4);
     let got: Vec<(Tag, bool)> = d.iter().map(|d| (d.tag.clone(), d.skipped)).collect();
@@ -176,7 +176,7 @@ fn changing_the_system_cancels_and_drops_analyses_but_not_other_jobs() {
         vec![
             (Tag::Analyze(1), true),
             (Tag::Analyze(2), true),
-            (Tag::Set, false),
+            (Tag::Undo, false),
             (Tag::Analyze(3), false),
         ]
     );
@@ -186,11 +186,11 @@ fn changing_the_system_cancels_and_drops_analyses_but_not_other_jobs() {
     w.send_batch(Tag::Optimize, vec![Call::json("spin", Value::Null)]);
     wait_started();
     assert!(w.busy() && !w.busy_short() && !w.busy_core());
-    w.send_batch(Tag::Set, vec![Call::json("set", Value::Null)]);
+    w.send_batch(Tag::Undo, vec![Call::json("undo", Value::Null)]);
     w.send_batch(Tag::Analyze(4), vec![Call::json("info", Value::Null)]);
     let d = wait_all(&mut w, 3);
     let tags: Vec<Tag> = d.iter().map(|d| d.tag.clone()).collect();
-    assert_eq!(tags, vec![Tag::Set, Tag::Analyze(4), Tag::Optimize]);
+    assert_eq!(tags, vec![Tag::Undo, Tag::Analyze(4), Tag::Optimize]);
     assert!(!d[2].skipped);
     assert_eq!(d[2].first().2, Ok(&Value::from("timeout")));
     assert!(!w.busy());

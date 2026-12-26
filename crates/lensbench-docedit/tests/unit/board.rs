@@ -23,6 +23,7 @@ fn board() -> Board {
     b.keep("before", json!({"blocks": [], "gui": {"view": {}}}))
         .unwrap();
     b.set_compare(Compare::Keep("before".into())).unwrap();
+    b.params = vec!["L1.tx".into(), "L1.ty".into()];
     b
 }
 
@@ -36,6 +37,7 @@ fn the_board_round_trips_through_json() {
     assert_eq!(v["cards"][1]["view"], "table");
     assert_eq!(v["cards"][1]["live"], false);
     assert_eq!(v["compare"], "before");
+    assert_eq!(v["params"], json!(["L1.tx", "L1.ty"]));
     assert!(v["keeps"][0]["project"].get("gui").is_none());
     assert_eq!(Board::from_value(&v).unwrap(), b);
     assert_eq!(Board::default().to_value(), serde_json::Value::Null);

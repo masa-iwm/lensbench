@@ -459,7 +459,6 @@ impl App {
                     t.names.remove(&id);
                 }
                 Ev::Flat(id) => self.c.popup_wants_flat(id),
-                Ev::Resend(id) => self.c.popup_restarted(id),
                 Ev::Recopy(id) => self.c.d.popup_doc.copies.sync.restart(id),
                 Ev::Busy(id, busy, focus) => {
                     self.c.d.popup_doc.copies.busy.insert(id, (busy, focus));

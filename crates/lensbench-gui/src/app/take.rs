@@ -5,19 +5,15 @@ use crate::worker::Answer;
 use lensbench_project::surface_view::SurfacesView;
 
 impl Core {
-    /// 面の表と要約を 1 つの要求で読み直す（途中の状態を見せない）。系を変える要求に
-    /// 付けて読み直す途中（[`Core::call_refreshing`]）なら頼まない
+    /// 面の表と要約を 1 つの要求で読み直す（途中の状態を見せない）
     pub(super) fn refresh(&mut self) {
-        if self.d.bundled_refresh {
-            return;
-        }
-        self.calc_refreshing(Tag::Refresh, Value::Null);
+        self.call_each(Tag::Refresh, Tag::refresh_calls());
     }
 
     pub(super) fn take(&mut self, mut d: Done) {
         // GUI が頼んだ系を変える要求で進んだ場の版は追わない（serve の外からの変更だけを追う）。読むだけの要求（解析・表・
         // 図など）の返事では見たことにしない（待っている間の外の変更を吸ってしまう）
-        if !d.tag.quiet() && d.tag != Tag::Set {
+        if !d.tag.quiet() {
             self.absorb_rev();
         }
         // 別の窓に写す系（下の行・解析の印は変えない）
@@ -54,26 +50,13 @@ impl Core {
             }
             return;
         }
-        // 系を変える要求に付けた読み直し（call_refreshing）: 変更の返事を先に受け、通ったら残りを読み直しとして受ける。
-        // 断られたら読み直しは回っていない（途中の誤りで止まる）
-        if matches!(d.tag, Tag::Set) && d.replies.len() > 1 {
-            let (d, rest) = d.split_change();
-            let ok = d.error().is_none() && !d.skipped;
-            self.d.bundled_refresh = ok;
-            self.take(d);
-            self.d.bundled_refresh = false;
-            if ok {
-                self.take(rest);
-            }
-            return;
-        }
         self.d.rev += 1;
-        let changes = matches!(d.tag, Tag::Load | Tag::Set);
+        let changes = d.tag == Tag::Load;
         if changes {
             self.d.sys_gen += 1;
         }
         let ms = d.ms;
-        // 解析のパネルの別の窓に写すため、読んだ文書とその後の変更を覚える。系を変えたかは最初の呼び出しで
+        // 解析のパネルの別の窓に写すため、読んだ文書を覚える。系を変えたかは最初の呼び出しで
         // 決める（後ろに付けた読み直しの誤りでは、系は変わっている）
         if changes {
             if d.replies.first().is_some_and(|r| r.result.is_ok()) {
@@ -88,7 +71,7 @@ impl Core {
         let text = trf(
             "{} done ({} ms)",
             &[
-                &method_label(&d.replies[0].method),
+                &method_label(&d.replies[0].method).unwrap_or(&d.replies[0].method),
                 &fmt_num((ms * 10.0).round() / 10.0),
             ],
         );
@@ -104,17 +87,16 @@ impl Core {
         let Some((method, e)) = d.error() else {
             return;
         };
+        let why = super::status::plain_error(e);
         let asked = (d.tag == Tag::Get).then(|| get_param(&d.replies[0].call));
-        let text = match asked.flatten() {
-            Some(p) => trf(
+        // 画面が自分で頼む要求（状態の一覧など）の名前は、画面に無い言葉なので出さない
+        let text = match (asked.flatten(), method_label(method)) {
+            (Some(p), _) => trf(
                 "{} is not a parameter of this system (choose one from the list, such as 2.t for the thickness of surface 2)",
                 &[&p],
             ),
-            None => format!(
-                "{}: {}",
-                method_label(method),
-                super::status::plain_error(e)
-            ),
+            (None, Some(m)) => format!("{m}: {why}"),
+            (None, None) => why,
         };
         if let Some(k) = d.tag.run_kind() {
             // そこまでの結果を返さない種類は、止めると「中断」の誤りで返る
@@ -239,7 +221,7 @@ impl Core {
             Tag::Glasses | Tag::Lenses | Tag::UserCatalog(_) | Tag::CatalogFill => {
                 return Some(self.catalog_done(d, v, ms, text));
             }
-            Tag::Load | Tag::Set | Tag::Surfaces => {
+            Tag::Load | Tag::Surfaces => {
                 return self.system_done(d, (v, typed), text);
             }
             Tag::Info => self.d.sys.info = Some(v),
@@ -521,13 +503,6 @@ impl Core {
                 self.rows_built(&loaded);
                 self.d.sys.loaded = loaded;
                 self.on_loaded(v);
-            }
-            Tag::Set => {
-                self.d.docs.edited();
-                // 値を変えたら面の表・要約と、開いている解析を計算し直す
-                self.refresh();
-                self.call(Tag::Layout, Call::Layout(Box::new(self.layout_params())));
-                self.d.rerun = Some(true);
             }
             Tag::Surfaces => {
                 // 同じプロセスの計算は型のまま、Web 版は JSON を型に読む

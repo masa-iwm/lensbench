@@ -167,6 +167,7 @@ impl Core {
             }
         }
         b.spaces.retain(|s, v| *v != s.first_cards(p));
+        b.params.clone_from(&self.d.ses.params);
         (b, errs)
     }
 
@@ -177,12 +178,13 @@ impl Core {
         self.d.p.keeps_unsaved = self.d.ses.keeps_unsaved;
     }
 
-    /// 開いたファイルの `gui.board`: 比べる相手と控えを持ち、カードがあれば今の解析のパネルをそれに置き換える
+    /// 開いたファイルの `gui.board`: 比べる相手と控え・見るパラメータを持ち、カードがあれば今の解析のパネルをそれに置き換える
     /// （無ければ [`Core::fit_board`]）。控えの相対パスはファイルのフォルダ dir から。読めなければ下の行に誤りを出し、ボードは空
     pub(super) fn open_board(&mut self, v: Option<&Value>, dir: Option<&Path>) {
         self.d.p.board = Board::default();
         self.d.p.keeps_unsaved = false;
         self.d.p.cards_seen = None;
+        self.d.ses.params.clear();
         self.drop_kept(self.d.id);
         let Some(v) = v.filter(|v| !v.is_null()) else {
             return self.fit_board();
@@ -197,6 +199,10 @@ impl Core {
             spaces.insert(Space::Build, build);
         }
         absolute(&mut b, dir);
+        // ファイルのカードと見るパラメータの名前は、開いた文書の物（前の文書から名前を追わない）
+        let truth = self.d.doc.mark_ref().project;
+        self.follow_card_names(&[], false, &truth);
+        self.d.ses.params = std::mem::take(&mut b.params);
         self.d.p.board = b;
         if spaces.is_empty() {
             return self.fit_board();

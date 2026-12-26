@@ -137,6 +137,8 @@ pub enum NoteKind {
     Medium,
     /// 置いた品の寸法がメーカーの値でなく見積り（仕様の `<名前>_source` が `assumed`）
     Catalog,
+    /// 開口を絞りの大きさで決めるのに、絞りの半径が無い（開口が 0）
+    Aperture,
 }
 
 impl Note {
@@ -161,6 +163,25 @@ impl std::fmt::Display for Note {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(&self.text)
     }
+}
+
+/// 開口を絞りの大きさで決める系で、絞りの半径が 0（クリア半径が自動のまま）のときの注意。絞りの半径は開口そのものなので
+/// 光線からは求まらず、開口が 0 のまま計算が進む
+pub(crate) fn zero_stop_note(
+    s: &lensbench_core::system::System,
+    map: &[crate::SurfOrigin],
+) -> Option<Note> {
+    let j = s.stop();
+    if s.aperture.0 != lensbench_core::system::ApertureKind::Float || s.surfaces[j].semi != 0.0 {
+        return None;
+    }
+    let block = map.get(j).and_then(|o| o.blocks.first().cloned());
+    let a = block.clone().unwrap_or_else(|| format!("surface {j}"));
+    Some(Note::new(
+        NoteKind::Aperture,
+        block,
+        format!("The aperture is set by the stop size, but the stop on {a} has no clear semi-diameter, so the aperture is 0 (enter its clear semi-diameter)"),
+    ))
 }
 
 /// 空気でない媒質（液浸の .zmx の像空間など）で終わるブロックの後に別のブロックの面が続くときの注意。間に空気は

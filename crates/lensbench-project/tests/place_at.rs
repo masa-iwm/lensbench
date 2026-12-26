@@ -155,7 +155,7 @@ fn a_lens_placed_with_at_sits_where_the_path_puts_it() {
     )
     .unwrap_err();
     assert!(
-        e.contains("BS B: a BS placed with at can't be inside"),
+        e.contains("BS B: a BS placed in global coordinates (at) can't be inside"),
         "{e}"
     );
     let e = sys(
@@ -168,7 +168,7 @@ fn a_lens_placed_with_at_sits_where_the_path_puts_it() {
     )
     .unwrap_err();
     assert!(
-        e.contains("a lens placed with at on the return path"),
+        e.contains("a lens placed in global coordinates (at) can't be on the return path"),
         "{e}"
     );
 }
@@ -223,7 +223,10 @@ fn a_mirror_placed_with_at_folds_like_fold() {
         "",
     )
     .unwrap_err();
-    assert!(e.contains("a mirror placed with at can't have fold"), "{e}");
+    assert!(
+        e.contains("a mirror placed in global coordinates (at) can't have fold"),
+        "{e}"
+    );
     // 光軸と平行になる角はエラー（前は当たらない光を桁落ちした座標で追っていた）
     for f in ["[30, 90]", "[90, 0]", "[-90, 20]"] {
         let e = sys(&mirror("M", &format!(r#", "fold": {f}"#)), "").unwrap_err();

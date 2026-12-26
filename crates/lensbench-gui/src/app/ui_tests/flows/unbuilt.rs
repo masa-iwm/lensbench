@@ -1,4 +1,4 @@
-//! 面の材料の MIRROR と、系を組めない値を打った後の表
+//! 面の材料の MIRROR と、系を組めない値を打った後の表、小さい値が読める列の幅
 
 use super::*;
 use crate::lens_data::{Act, Col};
@@ -267,4 +267,23 @@ fn flow_lens_data_says_that_several_changes_went_back() {
     assert!(d.app().c.d.doc.is_at(&was), "{}", d.status());
     let s = d.status();
     assert!(s.contains("changes in the table"), "{s}");
+}
+
+/// 小さい非球面係数は、パラメータの列の初めの幅で指数まで読める
+#[test]
+fn flow_lens_data_small_coefficients_fit() {
+    let mut d = Drive::quiet("small coefficients", open("tests/refs/C0/system.zmx"));
+    d.go_to(crate::layout::Area::Table);
+    let j = (d.app().c.d.sys.ld_rows.iter())
+        .position(|r| r.typ == "EVENASPH")
+        .unwrap();
+    let name = lensbench_gui_model::lens_data::Col::Par(2).header(Some("EVENASPH"));
+    let cell = format!("Surface {j} {name}");
+    let wide = d.h.get_by_label(&cell).rect().width();
+    let mut need = 0.0;
+    let _ = d.h.ctx.clone().run_ui(Default::default(), |ui| {
+        let t = lensbench_core::text::fmt_num(-5.60843e-12);
+        need = lensbench_gui_kit::widgets::fields::text_width(ui, t, egui::TextStyle::Body);
+    });
+    assert!(wide >= need, "{wide} < {need}");
 }

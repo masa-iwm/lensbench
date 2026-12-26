@@ -13,9 +13,9 @@
 //!   - 窓 → 元 `{sid, from, hello}`（パネルの設定が届くまで 1 秒ごと）・`{sid, from}`（2 秒ごと、長い計算が走っている間は
 //!     0.2 秒ごと）・`{sid, from, pane}`（パネルの設定を変えた）・`{sid, from, flat}`（写した文書を読めなかった）・
 //!     `{sid, from, busy, focus, ops}`（窓でした操作と、ポインタを押しているか・入力を受けている欄。変わったときも）・
-//!     `{sid, from, resend}`・`{sid, from, recopy}`（写しが続かなかった）・`{sid, from, bye}`（閉じた。pagehide で送る）
+//!     `{sid, from, recopy}`（写しが続かなかった）・`{sid, from, bye}`（閉じた。pagehide で送る）
 //!   - 元 → 窓 `{sid, to, pane}`（hello への返事）、`{sid, closed}`（元のタブを閉じた）と系の写し（`LBD1` の頭、系を変えるたび。
-//!     元のタブが読んだ文書のファイルと読み方・その後の変更。写せなければ平たい系ファイル）、組合せ・見え方・長い計算の
+//!     元のタブが読んだ文書のファイルと読み方。写せなければ平たい系ファイル）、組合せ・見え方・長い計算の
 //!     パネルの写し（`LBC1` の頭、`{combo}`・`{view}`・`{tool}` の JSON。変わったとき）
 //! - 元のタブが裏に回るとブラウザはその画面（requestAnimationFrame）を止めるが、メッセージは届くので、
 //!   別の窓の知らせ・計算の結果を合図に元のタブが回して写しを送る（[`crate::web_bg`]）
@@ -349,8 +349,6 @@ pub(crate) enum Ev {
     Pane(u64, Value),
     /// 別の窓の解析のパネルが、写した文書を読めなかった（平たい系ファイルで送り直す）
     Flat(u64),
-    /// 別の窓の解析のパネルに届いた写しが前のものと続かなかった（全部を送り直す）
-    Resend(u64),
     /// 写しを持つ別の窓でした操作（[`crate::app`] の送る操作の JSON）
     Ops(u64, Vec<Value>),
     /// 写しを持つ別の窓に届いた組合せの写しが続かなかった（全部を送り直す）
@@ -363,7 +361,7 @@ impl Ev {
     /// どの窓（パネルの番号）から届いたか
     pub(crate) fn id(&self) -> u64 {
         match self {
-            Ev::Gone(i) | Ev::Hello(i) | Ev::Flat(i) | Ev::Resend(i) | Ev::Recopy(i) => *i,
+            Ev::Gone(i) | Ev::Hello(i) | Ev::Flat(i) | Ev::Recopy(i) => *i,
             Ev::Pane(i, _) | Ev::Ops(i, _) | Ev::Busy(i, ..) => *i,
         }
     }
@@ -484,9 +482,6 @@ impl Tabs {
                 }
                 if m["flat"].as_bool() == Some(true) {
                     out.push(Ev::Flat(id));
-                }
-                if m["resend"].as_bool() == Some(true) {
-                    out.push(Ev::Resend(id));
                 }
                 if let Some(b) = m["busy"].as_bool() {
                     out.push(Ev::Busy(id, b, m["focus"].as_u64()));
@@ -717,13 +712,6 @@ impl Calc {
     pub(crate) fn ask_flat(&self) {
         if let Some(c) = &self.link {
             c.post(&json!({ "sid": self.sid, "from": self.id, "flat": true }));
-        }
-    }
-
-    /// 届いた写しが前のものと続かなかったと元のタブへ知らせる（全部を送り直してもらう）
-    pub(crate) fn ask_resend(&self) {
-        if let Some(c) = &self.link {
-            c.post(&json!({ "sid": self.sid, "from": self.id, "resend": true }));
         }
     }
 

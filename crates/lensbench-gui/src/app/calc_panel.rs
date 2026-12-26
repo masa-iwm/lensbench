@@ -2,33 +2,25 @@
 //! 送り、別の窓はそれを読んで自分の計算の Web Worker で解析を回す。元のタブが裏に回ってブラウザに止められても、
 //! 別の窓の解析は動く。
 //!
-//! 写しは、元のタブが読んだ文書（ファイルの中身と load の引数）と、読んだ後の変更（set・undo・redo の引数）。
-//! 別の窓は同じに読んで同じ変更を当てるので、文書の読み方が要る解析（2 つの状態・構成・経路を重ねる interference
+//! 写しは、元のタブが読んだ文書（ファイルの中身と load の引数）。別の窓は同じに読むので、文書の読み方が要る解析（2 つの状態・構成・経路を重ねる interference
 //! など）も元のタブと同じに動く。読んだ文書が分からない（読む前の系へ戻した）ときと、別の窓が写しを読めなかった
 //! ときは、serve の save で書き出した平たい系ファイルを送る（膜のファイルは付かない）。
-//!
-//! 同じ文書を送り続けている窓には、前に送った後に増えた変更だけを送る（ドラッグで値を変え続けても、別の窓は
-//! 読み直さずに増えた分だけ当てる）。別の窓は届いた写しが前のものと続かなければ、全部を送り直してもらう。
 
 use super::*;
 
 /// 元のタブ: 別の窓に写す系
 #[derive(Default)]
 pub(super) struct PopupDoc {
-    /// 読んだ文書と、その後の変更（None は文書が分からない: 平たい系ファイルで送る）
+    /// 読んだ文書（None は文書が分からない: 平たい系ファイルで送る）
     base: Option<Base>,
     /// 平たい系ファイルの書き出しを頼んだときの系の世代（[`Core::sys_gen`]）
     asked: Option<u64>,
     /// 書き出した平たい系ファイルの世代と中身
     #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
     flat: Option<(u64, std::sync::Arc<Vec<u8>>)>,
-    /// 別の窓ごとに、送った系
+    /// 別の窓ごとに、送った系の世代
     #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
-    sent: HashMap<u64, Sent>,
-    /// 読んだ文書の通し番号（読むたびに増やす）
-    seq: u64,
-    /// 別の窓: 当てた写し（文書の通し番号と当てた変更の数。平たい系ファイルなら None）
-    at: Option<(u64, usize)>,
+    sent: HashMap<u64, u64>,
     /// 別の窓: 今の写しを読み始めたときの計算の世代。これ以前に出した要求（前の写し）の誤りは数えない
     since: u64,
     /// 写した文書を読めなかった別の窓（平たい系ファイルで送る）
@@ -41,38 +33,14 @@ pub(super) struct PopupDoc {
     pub(super) copies: super::copy_panel::Copies,
 }
 
-/// 別の窓に送った系
-#[derive(Debug, Clone, Copy, PartialEq)]
-struct Sent {
-    /// 系の世代（[`Core::sys_gen`]）
-    gen: u64,
-    /// 文書の通し番号と送った変更の数（平たい系ファイルなら None）
-    doc: Option<(u64, usize)>,
-}
-
-/// 別の窓が届いた写しをどう当てるか
-#[derive(Debug, PartialEq)]
-enum Accept {
-    /// 読み直して全部の変更を当てる
-    Reload,
-    /// 読み直さず、届いた変更だけを当てる
-    Append,
-    /// 前の写しと続かない（全部を送り直してもらう）
-    Resend,
-}
-
-/// 読んだ文書と、その後の変更
+/// 読んだ文書
 struct Base {
-    /// 文書の通し番号
-    seq: u64,
     /// load の引数（file はファイルのパス）
     #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
     load: Value,
     /// 読んだときのファイルの中身
     #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
     bytes: std::sync::Arc<Vec<u8>>,
-    /// 読んだ後の変更（`{"set": 引数}`・`{"history": 引数}`）
-    ops: Vec<Value>,
 }
 
 /// 平たい系ファイルを置くパス（元のタブ・別の窓とも置き場の中）
@@ -158,35 +126,22 @@ impl PopupDoc {
         }
     }
 
-    /// 系を変える要求の返事（[`Core::take`]、誤りでないもの）: 読んだ文書とその後の変更を覚える
+    /// 読み込みの返事（[`Core::take`]、誤りでないもの）: 読んだ文書を覚える
     pub(super) fn track(&mut self, d: &Done) {
         let c = &d.replies[0].call;
-        // 写しは要求の serde の形の params（別の窓は [`wire_call`] で型の要求に戻す）
-        let params = || {
-            serde_json::to_value(c)
-                .map(|v| v["params"].clone())
-                .unwrap_or_default()
+        let Call::Load(l) = c else {
+            return;
         };
-        match c {
-            Call::Load(l) => {
-                // 読んだときの中身（組合せの作り直しは同じパスに書き直すので、読んだときに持つ）
-                let bytes = lensbench_core::vfs::read(&l.file).ok();
-                self.seq += 1;
-                let seq = self.seq;
-                self.base = bytes.map(|b| Base {
-                    seq,
-                    load: params(),
-                    bytes: std::sync::Arc::new(b),
-                    ops: Vec::new(),
-                });
-            }
-            Call::Set { .. } => {
-                if let Some(b) = &mut self.base {
-                    b.ops.push(json!({ "set": params() }));
-                }
-            }
-            _ => {}
-        }
+        // 写しは要求の serde の形の params（別の窓は [`wire_call`] で型の要求に戻す）
+        let load = serde_json::to_value(c)
+            .map(|v| v["params"].clone())
+            .unwrap_or_default();
+        // 読んだときの中身（組合せの作り直しは同じパスに書き直すので、読んだときに持つ）
+        let bytes = lensbench_core::vfs::read(&l.file).ok();
+        self.base = bytes.map(|b| Base {
+            load,
+            bytes: std::sync::Arc::new(b),
+        });
     }
 
     /// 別の窓: 系を変える要求が通らなかった（gen はその要求を出したときの計算の世代）。今の写しを読み始める前に
@@ -194,41 +149,6 @@ impl PopupDoc {
     pub(super) fn failed(&mut self, gen: u64) {
         if gen > self.since {
             self.failed = true;
-        }
-    }
-
-    /// 元のタブ: 窓 id に送る写し（読み方と変更の JSON、ファイルの中身を付けるか）。前に同じ文書を送っていれば、
-    /// その後に増えた変更だけ（`from` は前に送った変更の数）
-    #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
-    fn doc_for(&self, id: u64) -> Option<(Value, bool)> {
-        let b = self.base.as_ref()?;
-        Some(match self.sent.get(&id).and_then(|s| s.doc) {
-            Some((seq, n)) if seq == b.seq && n <= b.ops.len() => (
-                json!({ "seq": b.seq, "from": n, "ops": &b.ops[n..] }),
-                false,
-            ),
-            _ => (json!({ "load": b.load, "ops": b.ops, "seq": b.seq }), true),
-        })
-    }
-
-    /// 別の窓: 届いた写し how をどう当てるか決め、当てた写しを覚える
-    #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
-    fn accept(&mut self, how: &Value) -> Accept {
-        let seq = how["seq"].as_u64();
-        let n = how["ops"].as_array().map_or(0, Vec::len);
-        let Some(from) = how["from"].as_u64() else {
-            self.at = seq.map(|s| (s, n));
-            return Accept::Reload;
-        };
-        match self.at {
-            Some((s, k)) if Some(s) == seq && k as u64 == from => {
-                self.at = Some((s, k + n));
-                Accept::Append
-            }
-            _ => {
-                self.at = None;
-                Accept::Resend
-            }
         }
     }
 }
@@ -261,18 +181,17 @@ impl Core {
         let todo: Vec<u64> = ids
             .iter()
             .copied()
-            .filter(|id| pd.sent.get(id).map(|s| s.gen) != Some(gen))
+            .filter(|id| pd.sent.get(id) != Some(&gen))
             .collect();
         let (flat, doc): (Vec<u64>, Vec<u64>) = todo
             .into_iter()
             .partition(|id| pd.base.is_none() || pd.flat_only.contains(id));
         for id in doc {
-            let (Some((how, whole)), Some(b)) = (pd.doc_for(id), pd.base.as_ref()) else {
+            let Some(b) = pd.base.as_ref() else {
                 continue;
             };
-            t.send_doc(id, &how, if whole { &b.bytes[..] } else { &[] });
-            let doc = Some((b.seq, b.ops.len()));
-            pd.sent.insert(id, Sent { gen, doc });
+            t.send_doc(id, &json!({ "load": b.load }), &b.bytes);
+            pd.sent.insert(id, gen);
         }
         if flat.is_empty() {
             return;
@@ -289,10 +208,10 @@ impl Core {
         let load = serde_json::to_value(Call::Load(Box::new(self.load_req(&flat_path()))))
             .map(|v| v["params"].clone())
             .unwrap_or_default();
-        let how = json!({ "load": load, "ops": [], "flat": true });
+        let how = json!({ "load": load, "flat": true });
         for id in flat {
             t.send_doc(id, &how, &bytes);
-            self.d.popup_doc.sent.insert(id, Sent { gen, doc: None });
+            self.d.popup_doc.sent.insert(id, gen);
         }
     }
 
@@ -307,35 +226,26 @@ impl Core {
         self.d.popup_doc.flat_only.insert(id);
     }
 
-    /// 別の窓: 元のタブの系の写しを読む（how は読み方と変更、bytes は読むファイルの中身）。前の系の待っている解析は
-    /// 要らない。段は積まない（元に戻すのは元のタブ）。前の写しと続かない増えた分だけの写しなら false
-    /// （全部を送り直してもらう）
-    fn open_popup_doc(&mut self, how: &Value, bytes: Vec<u8>) -> bool {
-        match self.d.popup_doc.accept(how) {
-            Accept::Resend => return false,
-            Accept::Append => {
-                self.apply_popup_ops(how);
-                return true;
-            }
-            Accept::Reload => {}
-        }
+    /// 別の窓: 元のタブの系の写しを読む（how は読み方、bytes は読むファイルの中身）。前の系の待っている解析は
+    /// 要らない。段は積まない（元に戻すのは元のタブ）
+    fn open_popup_doc(&mut self, how: &Value, bytes: Vec<u8>) {
         let (how, bytes) = match serve_files(how, bytes) {
             Ok(x) => x,
             Err(e) => {
                 self.fail(e);
-                return true;
+                return;
             }
         };
         let how = &how;
         let Some(Call::Load(l)) = wire_call("load", &how["load"]) else {
-            return true;
+            return;
         };
         let file = l.file.clone();
         // 同じ中身なら書かない（ブラウザに残すファイルを書き直さない）
         if lensbench_core::vfs::read(&file).ok().as_deref() != Some(&bytes[..]) {
             if let Err(e) = lensbench_core::vfs::write(&file, bytes) {
                 self.fail(format!("{}: {e}", file.display()));
-                return true;
+                return;
             }
         }
         self.d.popup_doc.failed = false;
@@ -343,17 +253,6 @@ impl Core {
         self.drop_queued();
         self.d.sys.loading = sys_copy::Loading::Other;
         self.call(Tag::Load, Call::Load(l));
-        self.apply_popup_ops(how);
-        true
-    }
-
-    /// 別の窓: 写しの変更を当てる
-    fn apply_popup_ops(&mut self, how: &Value) {
-        for op in how["ops"].as_array().into_iter().flatten() {
-            if let Some(c) = op.get("set").and_then(|p| wire_call("set", p)) {
-                self.call_refreshing(Tag::Set, Some(c));
-            }
-        }
     }
 }
 
@@ -382,7 +281,6 @@ impl App {
             return;
         };
         let mut flat = None;
-        let mut resend = false;
         let mut recopy = false;
         let mut doc_name = None;
         for e in k.events(ctx) {
@@ -395,10 +293,8 @@ impl App {
                     }
                 }
                 CalcEv::Doc(how, b) => {
-                    if how["from"].is_null() {
-                        flat = Some(how["flat"].as_bool() == Some(true));
-                    }
-                    resend |= !self.c.open_popup_doc(&how, b);
+                    flat = Some(how["flat"].as_bool() == Some(true));
+                    self.c.open_popup_doc(&how, b);
                 }
                 CalcEv::Copy(v) => {
                     let c = &mut self.c;
@@ -460,9 +356,6 @@ impl App {
             }
         }
         if let Some(k) = &self.calc {
-            if resend {
-                k.ask_resend();
-            }
             if recopy {
                 k.ask_recopy();
             }
@@ -623,104 +516,12 @@ mod tests {
 
     #[test]
     fn copied_calls_come_back_typed() {
-        let set = Call::Set {
-            values: vec![("3.thic".into(), 2.5)],
-        };
-        let p = serde_json::to_value(&set).unwrap()["params"].clone();
-        assert_eq!(wire_call("set", &p), Some(set));
         let load = Call::Load(Box::new(lensbench_engine::LoadReq {
             file: "a.json".into(),
             ..Default::default()
         }));
         let p = serde_json::to_value(&load).unwrap()["params"].clone();
         assert_eq!(wire_call("load", &p), Some(load));
-    }
-
-    fn base(seq: u64, ops: usize) -> Base {
-        Base {
-            seq,
-            load: json!({ "file": "a.json" }),
-            bytes: std::sync::Arc::new(b"x".to_vec()),
-            ops: (0..ops).map(|i| json!({ "set": { "value": i } })).collect(),
-        }
-    }
-
-    /// 元のタブは、同じ文書を送った窓には増えた変更だけ、違う文書・初めての窓には全部を送る
-    #[test]
-    fn sends_only_new_ops_of_the_same_doc() {
-        let mut pd = PopupDoc {
-            base: Some(base(3, 5)),
-            ..Default::default()
-        };
-        let (how, whole) = pd.doc_for(1).unwrap();
-        assert!(whole);
-        assert_eq!(how["ops"].as_array().unwrap().len(), 5);
-        assert!(how["from"].is_null());
-        pd.sent.insert(
-            1,
-            Sent {
-                gen: 7,
-                doc: Some((3, 2)),
-            },
-        );
-        let (how, whole) = pd.doc_for(1).unwrap();
-        assert!(!whole);
-        assert_eq!(
-            (how["seq"].as_u64(), how["from"].as_u64()),
-            (Some(3), Some(2))
-        );
-        assert_eq!(
-            how["ops"],
-            json!([{ "set": { "value": 2 } }, { "set": { "value": 3 } }, { "set": { "value": 4 } }])
-        );
-        // 読み直した文書（通し番号が違う）・平たい系ファイルを送った窓には全部
-        pd.sent.insert(
-            1,
-            Sent {
-                gen: 7,
-                doc: Some((2, 2)),
-            },
-        );
-        assert!(pd.doc_for(1).unwrap().1);
-        pd.sent.insert(1, Sent { gen: 7, doc: None });
-        assert!(pd.doc_for(1).unwrap().1);
-        pd.base = None;
-        assert!(pd.doc_for(1).is_none());
-    }
-
-    /// 別の窓は、前の写しに続く増えた分だけを当て、続かなければ送り直してもらう
-    #[test]
-    fn popup_accepts_only_continuing_ops() {
-        let mut pd = PopupDoc::default();
-        // 増えた分だけが先に届いた（前の写しが無い）
-        let add = json!({ "seq": 3, "from": 0, "ops": [{}] });
-        assert_eq!(pd.accept(&add), Accept::Resend);
-        let full = json!({ "seq": 3, "load": {}, "ops": [{}, {}] });
-        assert_eq!(pd.accept(&full), Accept::Reload);
-        assert_eq!(pd.at, Some((3, 2)));
-        assert_eq!(
-            pd.accept(&json!({ "seq": 3, "from": 2, "ops": [{}] })),
-            Accept::Append
-        );
-        assert_eq!(pd.at, Some((3, 3)));
-        // 抜けがある・別の文書
-        assert_eq!(
-            pd.accept(&json!({ "seq": 3, "from": 5, "ops": [{}] })),
-            Accept::Resend
-        );
-        assert_eq!(pd.at, None);
-        pd.accept(&full);
-        assert_eq!(
-            pd.accept(&json!({ "seq": 4, "from": 2, "ops": [] })),
-            Accept::Resend
-        );
-        // 平たい系ファイル（通し番号なし）の後に増えた分は続かない
-        pd.accept(&json!({ "load": {}, "ops": [], "flat": true }));
-        assert_eq!(pd.at, None);
-        assert_eq!(
-            pd.accept(&json!({ "seq": 3, "from": 0, "ops": [] })),
-            Accept::Resend
-        );
     }
 
     /// 今の写しを読み始める前に出した要求（前の写し）の誤りでは、平たい系ファイルに落ちない

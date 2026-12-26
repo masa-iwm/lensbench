@@ -385,6 +385,65 @@ fn flow_params_undo_before_written() {
     }
 }
 
+/// 元に戻すを頼んだ後にもう一度変えた値は戻さない（戻すのは、頼む前に変えた分だけ）
+#[test]
+fn flow_params_changed_after_the_undo() {
+    for n in ["d.t", "L1:1.t"] {
+        let mut d = Drive::quiet("params after undo", open(P6));
+        add(&mut d, n);
+        let was = value(&d, n);
+        set_while_busy(&mut d, n, 2.2);
+        let c = &mut d.h.state_mut().c;
+        c.undo(true, 1);
+        assert!(!c.d.put_off.is_empty(), "{n}: the undo did not wait");
+        c.set_param(n.into(), 3.3);
+        d.settle_rest();
+        assert!(close(value(&d, n), 3.3), "{n}: {}", value(&d, n));
+        d.h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+        d.settle_rest();
+        assert!(close(value(&d, n), was), "{n}: {}", value(&d, n));
+    }
+}
+
+/// 元に戻すを待つ間に変えた値は、続けて頼んだ保存にも入る（直す前は、戻す前の値がファイルに入った）。その後に文書を
+/// 替えても、保存は前の文書を書く
+#[test]
+fn flow_params_saved_after_the_undo() {
+    for (i, n) in ["d.t", "L1:1.t", "L3:0.dx"].iter().enumerate() {
+        // 保存だけ / 保存の後に新規 / 新規の後に保存（画面はまだ前の文書）
+        for order in 0..3 {
+            let mut d = Drive::quiet("params save after undo", open(P6));
+            add(&mut d, n);
+            let name = format!("lb-gui-params-undo-{}-{i}-{order}.json", std::process::id());
+            let file = std::env::temp_dir().join(name);
+            set_while_busy(&mut d, n, 2.2);
+            let c = &mut d.h.state_mut().c;
+            c.undo(true, 1);
+            if order == 2 {
+                c.new_system();
+            }
+            c.set_param(n.to_string(), 3.3);
+            c.save_to(file.clone());
+            assert!(c.saving() && c.d.dirty() && !file.exists(), "{n} {order}");
+            if order == 1 {
+                c.new_system();
+            }
+            d.settle_rest();
+            let c = &d.app().c;
+            assert!(!c.saving() && c.d.put_off.is_empty(), "{n} {order}");
+            if order == 0 {
+                assert!(!c.d.dirty(), "{n}: {}", c.d.status.text);
+                assert!(close(value(&d, n), 3.3), "{n}: {}", value(&d, n));
+            } else {
+                assert!(c.d.doc.view().is_empty(), "{n} {order}");
+            }
+            let d = reopen(d, &file, &[n]);
+            let _ = std::fs::remove_file(&file);
+            assert!(close(value(&d, n), 3.3), "{n} {order}: {}", value(&d, n));
+        }
+    }
+}
+
 /// 「自動で更新」を切って右の設定で値を変え、「更新」を押さずに面の表へ値を打っても、その値は消えずに両方が入る。
 /// 待っている変更は「更新」のボタンで分かる
 #[test]

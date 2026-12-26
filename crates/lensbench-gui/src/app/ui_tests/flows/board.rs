@@ -67,6 +67,10 @@ fn flow_board_in_the_document() {
         d.settle();
     }
     d.settle();
+    let params = |d: &Drive| d.app().c.d.ses.params.clone();
+    let watched = [format!("{}.tx", d.ids()[0])];
+    d.h.state_mut().c.add_param(watched[0].clone());
+    assert_eq!(params(&d), watched, "[parameter]");
     let want: Vec<String> = d.ana_cfgs().iter().map(|a| a.cmd.clone()).collect();
     assert!(want.contains(&"rms".to_string()), "[add] {want:?}");
     let saved = dir.join("board.json");
@@ -107,6 +111,7 @@ fn flow_board_in_the_document() {
     // 系のファイルにはボードが無い: 控えは前の文書の物なので持ち越さない
     d.open_file(&root().join("tests/refs/A0/system.zmx"));
     assert!(d.app().c.d.p.board.keeps.is_empty(), "[open zmx]");
+    assert!(params(&d).is_empty(), "[open zmx]");
     assert_eq!(d.app().c.d.p.board.compare, Compare::Before, "[open zmx]");
     // ほかの解析を足してから開き直す: パネルは保存したカードに置き換わる
     d.add_analysis("Spot");
@@ -123,6 +128,7 @@ fn flow_board_in_the_document() {
     let r = back.iter().find(|a| a.cmd == "rms").unwrap();
     assert_eq!(r.pin, Some(Conds { field: 1, wave: 0 }), "[reopen]");
     assert!(!r.live, "[reopen]");
+    assert_eq!(params(&d), watched, "[reopen]");
     let board = &d.app().c.d.p.board;
     assert_eq!(board.compare, Compare::Keep("before".into()), "[reopen]");
     let kept = &board.keep_of("before").expect("[reopen] no keep").project;

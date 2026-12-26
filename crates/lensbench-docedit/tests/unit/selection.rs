@@ -174,6 +174,50 @@ fn beams_and_sources_follow_their_names() {
     assert_eq!(s.pick(), &Pick::Source("laser".into()));
 }
 
+/// 差し替えで id が変わった要素・要素の面・要素の後ろの寸法・名前を変えた群は、選んだまま。要素を足し引きしたときは追わない
+#[test]
+fn elements_follow_their_new_ids() {
+    let n = |elems: &[&str], groups: &[&str]| Names {
+        elems: ids(elems),
+        groups: ids(groups),
+        ..Default::default()
+    };
+    let (a, b) = (n(&["L1", "P50"], &["G1"]), n(&["L1", "P100"], &["front"]));
+    let face = |id: &str| Face {
+        elem: Some(id.into()),
+        k: 1,
+    };
+    let mut s = Selection::default();
+    s.set_pick(Pick::Element("P50".into()));
+    s.set_face(Some(face("P50")));
+    s.follow(&a, &b);
+    assert!(!s.resolve(&ids(&["L1", "P100"]), &b));
+    assert_eq!(s.elem(), Some("P100"));
+    assert_eq!(s.shown_face(), Some(&face("P100")));
+    // 元に戻した後も
+    s.follow(&b, &a);
+    assert_eq!(s.elem(), Some("P50"));
+    for (from, to) in [
+        (
+            Pick::Gap(Gap::After("P50".into())),
+            Pick::Gap(Gap::After("P100".into())),
+        ),
+        (Pick::Group("G1".into()), Pick::Group("front".into())),
+    ] {
+        let mut s = Selection::default();
+        s.set_pick(from);
+        s.follow(&a, &b);
+        assert_eq!(s.pick(), &to);
+    }
+    // 消した要素の所に来た別の要素は選ばない
+    let mut s = Selection::default();
+    s.set_pick(Pick::Element("L1".into()));
+    let c = n(&["P50"], &["G1"]);
+    s.follow(&a, &c);
+    assert!(s.resolve(&ids(&["P50"]), &c));
+    assert_eq!(s.pick(), &Pick::None);
+}
+
 /// 群の選択: BS の口の先の群も名前に入り、群が無くなると外れる
 #[test]
 fn group_is_dropped_with_its_block() {

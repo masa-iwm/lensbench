@@ -39,7 +39,7 @@ impl Core {
             &self.d.sys.ld_rows,
         );
         let names = Names::of(self.d.doc.truth_ref());
-        // 名前だけを変えた光束・光源を選んだままにする
+        // 名前だけを変えた物・差し替えた要素を選んだままにする
         if let Some(old) = &self.d.p.sel_path {
             self.d.p.sel.follow(&old.names, &names);
         }
