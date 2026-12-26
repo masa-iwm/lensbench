@@ -11,6 +11,9 @@
 //! 目標のない状態では、解いた後の近軸量の値を間の点の目標に使う。間の点の系は前の状態の系に変数の値を入れたもの
 //! （状態どうしが動かすパラメータのほかにも違うときは警告を返す）。
 //!
+//! たどった先が次の状態の解とは別の解だと、軌跡がとぶ。最後の間の点から次の状態の目標まで解いて、着いた解が状態の解と違えば
+//! 警告する。途中で別の解へ移った所は、隣の点への動きが近くの点の間の動きに比べて大きすぎることで見つける。
+//!
 //! 1 点が解けなかった（追跡できない系になったなど）ときは、その点を [`PointStop::Failed`] として残し（変数は解き始めの値、
 //! 近軸量・評価関数は NaN）、警告を足して残りの点を続ける。設定の誤り（問題の確かめを通らない: 動かすパラメータが
 //! 状態の系にない、範囲が逆など）と中断（[`lensbench_core::Error::Cancelled`]）は全体を止めて誤りを返す。
@@ -320,6 +323,70 @@ fn interp(a: f64, b: f64, f: f64) -> f64 {
     }
 }
 
+/// とびと見なす、近くの点の間の動きに対する比（[`jump`]）
+const JUMP_RATIO: f64 = 5.0;
+
+/// 解いた点の並び seg（位置の順）で、動かすパラメータのどれかが、前後の 2 つずつの点の間の動きより
+/// [`JUMP_RATIO`] 倍を超えて動く所: (手前の点の番号, パラメータの番号)。いくつもあれば比の一番大きい所。
+/// 点の間が 3 つより少なければ、カーブの折り返しと見分けられないので見ない
+fn jump(seg: &[&ZoomPoint]) -> Option<(usize, usize)> {
+    if seg.len() < 4 {
+        return None;
+    }
+    let mut worst: Option<(f64, usize, usize)> = None;
+    for q in 0..seg[0].x.len() {
+        let d: Vec<f64> = seg
+            .windows(2)
+            .map(|w| (w[1].x[q] - w[0].x[q]).abs())
+            .collect();
+        let size = seg.iter().fold(0.0_f64, |m, p| m.max(p.x[q].abs()));
+        let floor = rounding(size);
+        for (k, &x) in d.iter().enumerate() {
+            let near = (k.saturating_sub(2)..(k + 3).min(d.len()))
+                .filter(|&i| i != k)
+                .fold(floor / JUMP_RATIO, |m, i| m.max(d[i]));
+            let r = x / near;
+            if r > JUMP_RATIO && worst.is_none_or(|w| r > w.0) {
+                worst = Some((r, k, q));
+            }
+        }
+    }
+    worst.map(|(_, k, q)| (k, q))
+}
+
+/// 解の丸めほどの動き（値の大きさ size のパラメータ）。これより小さい違いは同じ値とみる
+fn rounding(size: f64) -> f64 {
+    (1e-3 * size).max(1e-6)
+}
+
+/// たどった軌跡 seg（最後は次の状態の点）の最後の間の点から、その系 s のまま次の状態の目標 target まで解いて着く解が、次の
+/// 状態の解と違うか。違うパラメータのうち、点の間の平均の動きに比べて一番違う物の番号
+fn lands_elsewhere(
+    s: &System,
+    seg: &[&ZoomPoint],
+    spec: &ZoomSpec,
+    target: f64,
+) -> Result<Option<usize>> {
+    let Some((end, way)) = seg.split_last().filter(|(_, w)| w.len() > 1) else {
+        return Ok(None);
+    };
+    let (got, _) = solve_point(s, spec, Some(target), None, end.pos)?;
+    if got.stop.error().is_some() {
+        return Ok(None);
+    }
+    let mut worst: Option<(f64, usize)> = None;
+    for q in 0..end.x.len() {
+        let moved: f64 = seg.windows(2).map(|w| (w[1].x[q] - w[0].x[q]).abs()).sum();
+        let size = way.iter().fold(end.x[q].abs(), |m, p| m.max(p.x[q].abs()));
+        let same = (0.5 * moved / way.len() as f64).max(rounding(size));
+        let r = (got.x[q] - end.x[q]).abs() / same;
+        if r > 1.0 && worst.is_none_or(|w| r > w.0) {
+            worst = Some((r, q));
+        }
+    }
+    Ok(worst.map(|(_, q)| q))
+}
+
 /// 状態（configs、ズーム位置ごとの系）ごとに群の位置を解き、間をたどる
 pub fn solve(configs: &[System], spec: &ZoomSpec) -> Result<ZoomResult> {
     let n = configs.len();
@@ -438,6 +505,7 @@ pub fn solve(configs: &[System], spec: &ZoomSpec) -> Result<ZoomResult> {
             .map(|q| (states[k + 1].x[q] - states[k].x[q]) / (spec.steps + 1) as f64)
             .collect();
         let mut x = states[k].x.clone();
+        let mut last = None;
         for j in 1..=spec.steps {
             let f = j as f64 / (spec.steps + 1) as f64;
             let start: Vec<(Param, f64)> = (0..nx)
@@ -452,7 +520,7 @@ pub fn solve(configs: &[System], spec: &ZoomSpec) -> Result<ZoomResult> {
             lensbench_core::par::check_cancel()?;
             let s0 = systems[k].with_params(&start)?;
             let pos = k as f64 + f;
-            let (p, _) = solve_point(&s0, spec, Some(interp(ta, tb, f)), None, pos)?;
+            let (p, sys) = solve_point(&s0, spec, Some(interp(ta, tb, f)), None, pos)?;
             tick();
             if let Some(e) = p.stop.error() {
                 warnings.push(format!(
@@ -462,7 +530,30 @@ pub fn solve(configs: &[System], spec: &ZoomSpec) -> Result<ZoomResult> {
                 ));
             }
             x = p.x.clone();
+            last = p.stop.error().is_none().then_some(sys);
             path.push(p);
+        }
+        let from = path.len() - spec.steps - 1;
+        let seg: Vec<&ZoomPoint> = (path[from..].iter().chain([&states[k + 1]]))
+            .filter(|p| p.stop.error().is_none())
+            .collect();
+        // 最後の間の点が次の状態とは別の解に居るか、途中で別の解へ移ったか
+        let mut at = None;
+        if let Some(s) = last.filter(|_| states[k + 1].stop.error().is_none()) {
+            lensbench_core::par::check_cancel()?;
+            at = lands_elsewhere(&s, &seg, spec, tb)?.map(|q| (seg.len() - 2, q));
+        }
+        if let Some((i, q)) = at.or_else(|| jump(&seg)) {
+            let (a, b) = (seg[i], seg[i + 1]);
+            warnings.push(format!(
+                "between states {} and {} at {:.3}: the path jumps to another solution ({} goes from {:.4} to {:.4})",
+                k + 1,
+                k + 2,
+                a.pos - k as f64,
+                systems[k].param_name(spec.moving[q]),
+                a.x[q],
+                b.x[q]
+            ));
         }
     }
     Ok(ZoomResult {

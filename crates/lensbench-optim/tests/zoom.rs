@@ -168,6 +168,39 @@ fn path_between_states_is_continuous() {
 }
 
 #[test]
+fn jump_to_another_solution_is_warned() {
+    // 状態 wide（70 mm）からたどった解は、100 mm の手前で状態 mid の解とは別の解に居る（G3 が 10 mm を超えてとぶ）
+    let cs = states();
+    for steps in [2, 9, 19, 39] {
+        let mut sp = spec(&cs[0], vec![Some(70.0), Some(100.0), Some(170.0)]);
+        sp.steps = steps;
+        let r = zoom::solve(&cs, &sp).unwrap();
+        let (a, b) = (&r.path[steps], &r.path[steps + 1]);
+        assert!((b.x[1] - a.x[1]).abs() > 10.0, "{:?} {:?}", a.x, b.x);
+        assert_eq!(r.warnings.len(), 1, "{steps}: {:?}", r.warnings);
+        assert!(
+            r.warnings[0].starts_with("between states 1 and 2 at ")
+                && r.warnings[0].contains("jumps to another solution"),
+            "{:?}",
+            r.warnings
+        );
+    }
+    // 滑らかなカーブには出さない（点が少なくても、G2 の動きが小さくなる所でも）
+    for t in [
+        [95.0, 110.0, 130.0],
+        [105.0, 130.0, 175.0],
+        [140.0, 160.0, 175.0],
+    ] {
+        for steps in [1, 2, 3, 5, 19] {
+            let mut sp = spec(&cs[0], t.map(Some).to_vec());
+            sp.steps = steps;
+            let r = zoom::solve(&cs, &sp).unwrap();
+            assert!(r.warnings.is_empty(), "{t:?} {steps}: {:?}", r.warnings);
+        }
+    }
+}
+
+#[test]
 fn state_without_target_and_errors() {
     let cs = states();
     // 目標のない状態は像の項だけで解き、間の点の目標にはその値を使う

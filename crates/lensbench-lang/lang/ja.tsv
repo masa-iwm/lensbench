@@ -242,6 +242,7 @@ no parameters to move	動かすパラメータがありません
 weight of the paraxial term {}	近軸量の項のウェイト {}
 state {}: not solved ({e})	状態 {}: 解けませんでした（{e}）
 between states {} and {} at {f:.3}: not solved ({e})	状態 {} と {} の間 {f:.3}: 解けませんでした（{e}）
+between states {} and {} at {:.3}: the path jumps to another solution ({} goes from {:.4} to {:.4})	状態 {} と {} の間 {:.3}: 軌跡が別の解にとんでいます（{} が {:.4} から {:.4} へ）
 points between states {} and {} were skipped (a state without a target was not solved)	状態 {} と {} の間の点は飛ばしました（目標のない状態が解けませんでした）
 ZPLM macro {}: value {v} of OPTRETURN {}	ZPLM のマクロ {}: OPTRETURN {} の値 {v}
 {name} takes no arguments	{name} は引数なし
