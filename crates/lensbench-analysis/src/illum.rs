@@ -15,7 +15,8 @@ use lensbench_core::error::Result;
 use lensbench_core::invalid;
 use lensbench_core::math::*;
 use lensbench_core::pupil::ApodMap;
-use lensbench_core::system::{FieldSel, System};
+use lensbench_core::system::launch::{is_steep, normal_axes};
+use lensbench_core::system::{FieldSel, ObjSpec, System};
 use lensbench_core::trace::RayOut;
 
 /// 1 本ずつ像面まで追う関数（[`System::ray_tracer`]）
@@ -28,6 +29,28 @@ struct Ctx<'a> {
     tr: &'a Tracer<'a>,
     /// 面の開口でけられた光線も届いたものとする（縁の内側の光線。中の遮蔽は、縁だけを見る一様な瞳と同じく数えない）
     pass: bool,
+    /// 視野が 90° の近くのときの、視野の点の座標の取り方（[`Chart`]）
+    chart: Option<Chart>,
+}
+
+/// 90° の近くの視野のまわりの視野の点の座標。角度の視野は (tan x, tan y, 1) の向きなので、y が 90° では x をいくら変えても
+/// 向きが変わらず、像点に着く視野をニュートン法で解けない。主光線の向き d に垂直な 2 軸 u の向きのずれを座標にする
+#[derive(Clone, Copy)]
+struct Chart {
+    h0: (f64, f64),
+    d: V3,
+    u: [V3; 2],
+}
+
+impl Ctx<'_> {
+    /// 視野の点 h の物体の指定（[`Chart`] が無ければ正規化視野）
+    fn spec(&self, h: (f64, f64)) -> Result<ObjSpec> {
+        let Some(c) = &self.chart else {
+            return self.s.object_spec(h.0, h.1);
+        };
+        let t = add(scale(c.u[0], h.0 - c.h0.0), scale(c.u[1], h.1 - c.h0.1));
+        Ok(ObjSpec::Dir(normalize(add(c.d, t))))
+    }
 }
 
 /// 縁の点の数の既定（面積はリチャードソン外挿で 1/n⁴ の誤差、照合の系で 128 と 512 の差が 1e-7 以下）
@@ -46,21 +69,20 @@ struct Near {
 /// 視野 h・正規化瞳座標 p の光線の入射瞳の座標を、近くの届いた光線 n から、視野と瞳座標を一緒に少しずつ動かして
 /// （継続法、各点は [`System::aim_pupil_near`]）解く。1 歩で解けなければ刻みを半分にし、1/16 より小さくなったら None
 fn aim_from(
-    s: &System,
+    cx: &Ctx,
     n: &Near,
     h: (f64, f64),
     p: [f64; 2],
-    w: usize,
 ) -> Option<([f64; 2], Option<[f64; 4]>)> {
     let lerp = |a: f64, b: f64, t: f64| if t >= 1.0 { b } else { a + t * (b - a) };
-    let (mut from, mut v, mut jac) = (s.object_spec(n.h.0, n.h.1).ok()?, n.v, n.jac);
+    let (mut from, mut v, mut jac) = (cx.spec(n.h).ok()?, n.v, n.jac);
     let (mut t, mut dt) = (0.0f64, 1.0f64);
     while t < 1.0 {
         let tn = if dt >= 1.0 - t { 1.0 } else { t + dt };
         let hn = (lerp(n.h.0, h.0, tn), lerp(n.h.1, h.1, tn));
         let pn = [lerp(n.p[0], p[0], tn), lerp(n.p[1], p[1], tn)];
-        let r = s.object_spec(hn.0, hn.1).ok().and_then(|spec| {
-            s.aim_pupil_near(from, v, spec, pn, w, jac)
+        let r = cx.spec(hn).ok().and_then(|spec| {
+            cx.s.aim_pupil_near(from, v, spec, pn, cx.w, jac)
                 .map(|vn| (spec, vn))
         });
         match r {
@@ -97,12 +119,12 @@ fn ray(
 ) -> Result<Option<(f64, f64, V3)>> {
     let (s, w) = (cx.s, cx.w);
     // 視野の範囲の外（ニュートン法の途中）は届かない光線として扱い、呼ぶ側の二分法に回す
-    let Ok(spec) = s.object_spec(h.0, h.1) else {
+    let Ok(spec) = cx.spec(h) else {
         return Ok(None);
     };
     let q = [p.0, p.1];
     let v = match *near {
-        Some(n) => aim_from(s, &n, h, q, w),
+        Some(n) => aim_from(cx, &n, h, q),
         None => s.aim_pupil(spec, q, w).map(|v| (v, None)),
     };
     let Some((v, jac)) = v else {
@@ -503,11 +525,20 @@ pub fn exit_cone(s: &System, field: FieldSel, w: usize, n: usize) -> Result<f64>
     let h0 = s.field_sel_norm(field, w)?;
     let tr = s.ray_tracer(w);
     let mut v0 = None;
+    let chart = match s.object_spec(h0.0, h0.1)? {
+        spec @ ObjSpec::Dir(d) if is_steep(spec) => Some(Chart {
+            h0,
+            d,
+            u: normal_axes(d),
+        }),
+        _ => None,
+    };
     let cx = Ctx {
         s,
         w,
         tr: &tr,
         pass: false,
+        chart,
     };
     let inner = Ctx { pass: true, ..cx };
     let Some(c) = ray(&cx, h0, (0.0, 0.0), &mut v0)? else {

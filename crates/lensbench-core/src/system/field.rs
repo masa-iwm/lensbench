@@ -3,6 +3,17 @@
 use super::*;
 use crate::quantity::Angle;
 
+/// 角度の視野 (x, y) [°] の光の向き: tan の比 (tan x, tan y, 1) を cos x·cos y 倍してから規格化する（90° でも有限で、90° を
+/// 超えると光は物体側の後ろから来る = 方向余弦 n < 0。OpticStudio と同じ）。x・y とも 90° のときだけ向きが決まらない
+pub fn angle_dir(x: f64, y: f64) -> Result<V3> {
+    let ((sx, cx), (sy, cy)) = (Angle::from_deg(x).sin_cos(), Angle::from_deg(y).sin_cos());
+    let v = [sx * cy, sy * cx, cx * cy];
+    if !(norm(v) > 1e-15) {
+        notimpl!("angle field ({x}°, {y}°): both angles are 90°");
+    }
+    Ok(normalize(v))
+}
+
 impl System {
     pub fn field_norm_values(&self) -> (f64, f64) {
         let or1 = |v: f64| if v == 0.0 { 1.0 } else { v };
@@ -180,16 +191,8 @@ impl System {
             FieldType::ObjH => return Ok(ObjSpec::Point([x, y])),
         };
         if self.infinite() {
-            // 角度の視野が 90° を超えると光は物体側の後ろから来る（方向余弦 n < 0。OpticStudio と同じ）。
-            // tan のままでは向きが反対になるので符号を戻す。ちょうど 90° は向きが決まらない
             if self.field_type == FieldType::Angle {
-                let c = Angle::from_deg(x).cos() * Angle::from_deg(y).cos();
-                if c == 0.0 || !c.is_finite() {
-                    notimpl!("angle field ({x}°, {y}°): a field of exactly 90°");
-                }
-                if c < 0.0 {
-                    return Ok(ObjSpec::Dir(normalize([-tx, -ty, -1.0])));
-                }
+                return Ok(ObjSpec::Dir(angle_dir(x, y)?));
             }
             return Ok(ObjSpec::Dir(normalize([tx, ty, 1.0])));
         }

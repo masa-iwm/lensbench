@@ -251,7 +251,16 @@ pub(super) fn run<V: ColdLanes, const N: usize, const AVX2: bool>(
             }
         }
         // 頂点面へ（GRIN の媒質から来た光線はもう面の上なので 0）
-        let s = if on_surf { zero } else { -pl[2] / kl[2] };
+        let mut s = if on_surf { zero } else { -pl[2] / kl[2] };
+        // 頂点面にほぼ沿う光線（90° 前後の視野の面 1 など）は頂点面との交点が遠くへ飛んで桁が落ちるので、曲面なら
+        // 光線の上で頂点に最も近い点から測る（下の交点の式は z ≠ 0 の点からでも同じ根）
+        let along: V::B = kl[2].abs().lt(crate::tol::GRAZING_N);
+        let grazing =
+            !on_surf && d.c != 0.0 && matches!(st.kind.isect, Isect::Std { .. }) && along.any();
+        if grazing {
+            let near = zero - (pl[0] * kl[0] + pl[1] * kl[1] + pl[2] * kl[2]);
+            s = sel(along, near, s);
+        }
         err = mark(err, err.eq(0.0) & !s.is_finite(), jf);
         pl = axpy(pl, kl, s);
         opl += nprev * s;
@@ -276,8 +285,13 @@ pub(super) fn run<V: ColdLanes, const N: usize, const AVX2: bool>(
                     let c = d.c;
                     let mut s = zero;
                     if c != 0.0 {
-                        let ff = (pl[0] * pl[0] + pl[1] * pl[1]) * c;
-                        let gg = kl[2] - (pl[0] * kl[0] + pl[1] * kl[1]) * c;
+                        let mut ff = (pl[0] * pl[0] + pl[1] * pl[1]) * c;
+                        let mut gg = kl[2] - (pl[0] * kl[0] + pl[1] * kl[1]) * c;
+                        if grazing {
+                            let kz = pl[2] * st.k1 * c;
+                            ff = sel(along, ff + kz * pl[2] - pl[2] * 2.0, ff);
+                            gg = sel(along, gg - kz * kl[2], gg);
+                        }
                         let aa = (kl[0] * kl[0] + kl[1] * kl[1] + kl[2] * st.k1 * kl[2]) * c;
                         let disc = gg * gg - aa * ff;
                         s = conic_root_l(ff, gg, aa, disc.max0(), st.sig);

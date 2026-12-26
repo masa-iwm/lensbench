@@ -52,7 +52,7 @@ use lensbench_analysis::polgrid::{self, PolGrid};
 use lensbench_core::coating::{Coatings, C64};
 use lensbench_core::solve::{RayProblem, Residual, Unknown};
 use lensbench_core::system::{
-    Aiming, Cols, Field, FieldCond, FieldSel, FieldType, Launch, ObjSpec, PolIn, RayBuf,
+    Aiming, Cols, Field, FieldCond, FieldSel, FieldType, Launch, ObjSpec, PolBasis, PolIn, RayBuf,
 };
 use lensbench_core::{param::Param, RwLockExt};
 use lensbench_core::{with_threads, RecSel, System};

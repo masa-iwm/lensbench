@@ -829,7 +829,7 @@ surface {k} ({typ:?}) after the GRIN medium of surface {j}	面 {j} の GRIN の�
 wavelength number {wn} ({nw} in all)	波長の番号 {wn}（全 {nw}）
 field number {} ({} in all)	視野の番号 {}（全 {}）
 vignetting factors of field ({hx}, {hy})	視野 ({hx}, {hy}) のケラレ係数
-angle field ({x}°, {y}°): a field of exactly 90°	角度の視野 ({x}°, {y}°): ちょうど 90° の視野
+angle field ({x}°, {y}°): both angles are 90°	角度の視野 ({x}°, {y}°): x・y とも 90° の視野
 {}: a mirror at the entrance of a birefringent plate Mode {mode} can't be traced	{}: 複屈折材の板の Mode {mode} の入口のミラーは追跡できません
 {}: a mirror at the exit of a birefringent plate Mode {mode} can't be traced	{}: 複屈折材の板の Mode {mode} の出口のミラーは追跡できません
 {}: a mirror, GRIN medium or refracting surface inside the birefringent plate Mode {mode} of {} can't be traced	{}: {} の複屈折材の板の Mode {mode} の中のミラー・GRIN の媒質・屈折する面は追跡できません
@@ -2955,6 +2955,7 @@ the relative illumination needs a field off the axis (in the field direction)	�
 {missing} of {} rays inside the pupil (direction {a:.3} rad) can't be solved to reach the image point, so the illumination can't be weighted by the apodization	瞳の内側の光線 {missing} / {} 本（向き {a:.3} rad）を像点に届くように解けないので、照度にアポダイゼーションのウェイトを付けられません
 the vignetting plot needs a field off the axis (in the field direction)	ケラレ図には（視野を振る向きに）軸外の視野が要ります
 the grid distortion needs field angles below 90 degrees	グリッド歪曲には 90 度より小さい視野の角が要ります
+Seidel coefficients need field angles below 90 degrees	ザイデル係数には 90 度より小さい視野の角が要ります
 the chief ray of field ({}, {}) stopped (surface {j})	視野 ({}, {}) の主光線が止まりました（面 {j}）
 the distortion against the axis needs a rotationally symmetric system	軸上を基準にした歪曲には回転対称なシステムが要ります
 the distortion needs a field other than the axis	歪曲には軸上でない視野が要ります

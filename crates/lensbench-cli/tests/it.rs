@@ -13,6 +13,7 @@ mod coat_tables;
 mod config_table;
 mod detector_sensor;
 mod extend;
+mod field_90;
 mod irradiance;
 mod irradiance_wave;
 mod load_notes;

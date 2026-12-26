@@ -6,15 +6,18 @@
 
 use lensbench_core::coating::{media_keys, Coatings, Iface, C64};
 use lensbench_core::math::*;
-use lensbench_core::system::{PolIn, TraceOpts};
+use lensbench_core::system::{PolBasis, PolIn, TraceOpts};
 use lensbench_core::trace::PolKind;
 use lensbench_core::{Error, Result, System};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::pol::{ellipse, wave_one, PolInput};
-use crate::polgrid::{basis_coeffs, obj_dir};
 use crate::registry::{Analysis, Cx, Meta};
+
+/// 無限遠の物体の最初の道のりは面 1 の頂点の面から測る。向きの z 成分がこれ以下の光線（視野 90°）はその面と交わらないので、
+/// 光線の上で頂点に最も近い点から測る
+const ALONG: f64 = 1e-12;
 
 /// 偏光の追跡の表の設定
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
@@ -60,7 +63,7 @@ pub struct PrtSurface {
     pub surface: usize,
     /// 面の前の媒質
     pub medium: String,
-    /// 前の面（面 1 は無限遠の物体なら面 1 の z = 0 の面、ほかは物点）からの道のり [mm]
+    /// 前の面（面 1 は無限遠の物体なら面 1 の z = 0 の面、その面と交わらない視野 90° は頂点に最も近い点、ほかは物点）からの道のり [mm]
     pub tau: f64,
     /// 媒質の強度の吸収係数 [1/mm]
     pub alpha: f64,
@@ -230,15 +233,9 @@ pub(super) fn chain(
     let fr = s.frames();
     // 入射の場（物体の座標系 → 大域）
     let k0 = tr.k0[0];
-    let kk = obj_dir(s, k0);
     let n = (j[0].norm_sqr() + j[1].norm_sqr()).sqrt();
-    let c = basis_coeffs([j[0] / n, j[1] / n], kk[0], kk[1]);
-    let kz = (1.0 - kk[0] * kk[0] - kk[1] * kk[1]).max(0.0).sqrt();
-    let kl = [kk[0], kk[1], kz];
-    let px = sub([1.0, 0.0, 0.0], scale(kl, kl[0]));
-    let py = sub([0.0, 1.0, 0.0], scale(kl, kl[1]));
-    let mut eg = cmv(&fr.obj.r, comb(c[0], px, c[1], py));
     let mut kg = normalize(k0);
+    let mut eg = PolBasis::Orthonormal.field([j[0] / n, j[1] / n], &fr.obj.r, kg);
     let mut pg = tr.p0[0];
     let inf = s.surfaces[0].t.is_infinite();
     let mut surfs = Vec::new();
@@ -262,7 +259,11 @@ pub(super) fn chain(
         let kin = mtv(&f.r, kg);
         let kout = rec.lmn[0];
         let tau = if first && inf {
-            xyz[2] / kin[2]
+            if kin[2].abs() > ALONG {
+                xyz[2] / kin[2]
+            } else {
+                dot(xyz, kin)
+            }
         } else {
             norm(sub(rec.p[0], pg))
         };

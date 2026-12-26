@@ -192,7 +192,7 @@ pub(crate) fn compute(
     let jones = match (o.pw, coat) {
         (Some(w), Some(c)) if o.pol_grid.is_some() => {
             let (nx, ny) = o.pol_grid.unwrap();
-            let pg = PolGrid::trace(sys, launch, w, c, nx, ny)?;
+            let pg = PolGrid::trace(sys, launch, w, c, PolBasis::Projected, nx, ny)?;
             let (px, py) = match *launch {
                 Launch::Pupil { px, py, .. } => (px, py),
                 _ => unreachable!("PolGrid::trace が瞳座標以外を断る"),

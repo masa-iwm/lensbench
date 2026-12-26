@@ -244,7 +244,7 @@ pub struct RelIllumOut {
 }
 
 /// 視野 f の瞳の上で平均した強度の透過率（膜・フレネル、系の入射偏光。偏光なし = 光線に垂直な面の正規直交の基底の 2 つの偏光の平均、
-/// [`crate::polgrid::basis_coeffs`]）。入力の偏光の強度を 1 にそろえる（斜めの光線で射影の分だけ小さく出さない。
+/// [`lensbench_core::system::PolBasis::Orthonormal`]）。入力の偏光の強度を 1 にそろえる（斜めの光線で射影の分だけ小さく出さない。
 /// OpticStudio の Relative Illumination の Use Polarization と同じく、軸外でも透過率だけの比になる）
 pub fn mean_transmission(s: &System, f: FieldSel, w: usize) -> Result<f64> {
     transmission_mean(s, f, w, |_, _| 1.0)
@@ -296,7 +296,7 @@ pub fn ray_transmissions(
     last: Option<usize>,
 ) -> Result<Vec<Option<[f64; 4]>>> {
     use lensbench_core::coating::C64;
-    use lensbench_core::system::{PolIn, RecSel};
+    use lensbench_core::system::{PolBasis, PolIn, RecSel};
     let co = lensbench_core::coating::Coatings::for_system(s)?;
     let (one, zero) = (C64::new(1.0, 0.0), C64::new(0.0, 0.0));
     let pol = s.input_pol.jones();
@@ -309,7 +309,9 @@ pub fn ray_transmissions(
         l,
         w,
         last,
-        PolIn::new(&[[one, zero], [zero, one]], &co).no_phase(),
+        PolIn::new(&[[one, zero], [zero, one]], &co)
+            .no_phase()
+            .basis(PolBasis::Orthonormal),
         RecSel::Off,
     )?;
     let mut out = Vec::with_capacity(p.trace.rays.len());
@@ -318,11 +320,9 @@ pub fn ray_transmissions(
             out.push(None);
             continue;
         }
-        let [kx, ky] = crate::polgrid::obj_dir(s, p.trace.k0[k]);
         let e = &p.e[k];
         // 正規直交の基底 e_x'・e_y' の 2 つの偏光の成分ごとの強度（OpticStudio の系の偏光と同じ基底）
-        let i = |j: [C64; 2]| {
-            let c = crate::polgrid::basis_coeffs(j, kx, ky);
+        let i = |c: [C64; 2]| {
             let f: [C64; 3] = std::array::from_fn(|q| e[0][q] * c[0] + e[1][q] * c[1]);
             let q: [f64; 3] = std::array::from_fn(|q| f[q].norm_sqr());
             [q.iter().sum::<f64>(), q[0], q[1], (f[0] * f[1].conj()).re]

@@ -7,11 +7,15 @@ use super::*;
 pub(super) enum Starts {
     Done(Vec<(V3, V3)>),
     Pupil {
-        geom: StartGeom,
+        geom: Box<StartGeom>,
         ex: Vec<f64>,
         ey: Vec<f64>,
     },
 }
+
+/// エイミングした平行光の光線の座標を、入射瞳の面でなく光に垂直な面で測る、方向余弦 n の大きさの上限（視野 84.3° から 95.7°）。
+/// 入射瞳の面の座標は光が面に沿うほど伸び（1/n 倍、90° で無限大）、差分の刻みと桁がなくなって光線が解けない
+const STEEP_N: f64 = 0.1;
 
 /// [`System::start_ray`] のうち瞳の点によらない量（物体の座標系、入射瞳の位置、平行光の方向・物点）。
 /// 光線ごとに座標系・近軸量を引き直さないよう、1 回の追跡で 1 度だけ求める。値は同じ式・同じ順なので同じビット
@@ -27,16 +31,28 @@ pub(super) struct StartGeom {
 pub(super) enum StartKind {
     /// 大域の方向
     Dir(V3),
+    /// 大域の方向 d と、入射瞳の中心を通り d に垂直な面の座標軸（大域。[`STEEP_N`]）
+    Steep { d: V3, u: [V3; 2] },
     /// 大域の物点
     Point(V3),
 }
 
 impl StartGeom {
+    /// 系のエイミングの設定での瞳座標の光線（エイミングなしなら、いつも入射瞳の面の座標）
     pub(super) fn new(s: &System, spec: ObjSpec) -> StartGeom {
+        StartGeom::with(s, spec, s.aiming != Aiming::Off)
+    }
+
+    /// aimed: 座標を解いて決める光線（[`StartKind::Steep`] を使ってよい）か
+    pub(super) fn with(s: &System, spec: ObjSpec, aimed: bool) -> StartGeom {
         let fr = s.frames();
         let (o1, r0) = (fr.obj.o, fr.obj.r);
         let z = s.paraxial().enpp.min(ENPP_MAX);
         let kind = match spec {
+            ObjSpec::Dir(d) if aimed && is_steep(spec) => StartKind::Steep {
+                d: mv(&r0, d),
+                u: normal_axes(d).map(|u| mv(&r0, u)),
+            },
             ObjSpec::Dir(d) => StartKind::Dir(mv(&r0, d)),
             ObjSpec::Point(pt) => {
                 let f0 = fr.surf[0].expect("有限物体の座標系");
@@ -56,9 +72,15 @@ impl StartGeom {
     #[inline]
     pub(super) fn ray(&self, ex: f64, ey: f64) -> (V3, V3) {
         let (o1, r0) = (self.o1, &self.r0);
-        let e = add(o1, mv(r0, [ex, ey, self.z]));
+        let e = match self.kind {
+            StartKind::Steep { u, .. } => {
+                let c = add(o1, mv(r0, [0.0, 0.0, self.z]));
+                add(c, add(scale(u[0], ex), scale(u[1], ey)))
+            }
+            _ => add(o1, mv(r0, [ex, ey, self.z])),
+        };
         match self.kind {
-            StartKind::Dir(d) => {
+            StartKind::Dir(d) | StartKind::Steep { d, .. } => {
                 let p = sub(e, scale(d, dot(sub(e, o1), d)));
                 (p, d)
             }
@@ -71,6 +93,36 @@ impl StartGeom {
             }
         }
     }
+}
+
+impl StartGeom {
+    /// [`Self::ray`] の逆: 点 c（物体の座標系）を通るこの物体の光線の座標 (ex, ey)
+    pub(super) fn coords(&self, c: V3) -> [f64; 2] {
+        let d = match self.kind {
+            StartKind::Steep { u, .. } => {
+                let q = mv(&self.r0, sub(c, [0.0, 0.0, self.z]));
+                return u.map(|u| dot(q, u));
+            }
+            StartKind::Dir(d) => mtv(&self.r0, d),
+            StartKind::Point(o) => sub(c, mtv(&self.r0, sub(o, self.o1))),
+        };
+        let e = add(c, scale(d, (self.z - c[2]) / d[2]));
+        [e[0], e[1]]
+    }
+}
+
+/// 向き d（単位ベクトル、d ≠ −z）に垂直な面の座標軸: z 軸を d へ移す最小の回転で x・y 軸を移したもの
+pub fn normal_axes(d: V3) -> [V3; 2] {
+    let k = 1.0 / (1.0 + d[2]);
+    [
+        [1.0 - d[0] * d[0] * k, -d[0] * d[1] * k, -d[0]],
+        [-d[0] * d[1] * k, 1.0 - d[1] * d[1] * k, -d[1]],
+    ]
+}
+
+/// 平行光が入射瞳の面にほぼ沿うか（視野が 90° の近く。[`STEEP_N`]）
+pub fn is_steep(spec: ObjSpec) -> bool {
+    matches!(spec, ObjSpec::Dir(d) if d[2].abs() < STEEP_N)
 }
 
 impl Starts {
@@ -116,7 +168,7 @@ impl System {
         last: Option<usize>,
         record: bool,
         hxy: Option<(f64, f64)>,
-        pol: Option<(&[[C64; 2]], &[PolSurf], bool)>,
+        pol: Option<(PolIn, &[PolSurf])>,
     ) -> (Trace, PolField, Option<Error>) {
         let l = Launch::Pupil {
             spec,
@@ -263,7 +315,7 @@ impl System {
                 let Ok([vdx, vdy, vcx, vcy, van]) = vig else {
                     return (
                         Starts::Pupil {
-                            geom: StartGeom::new(self, spec),
+                            geom: Box::new(StartGeom::new(self, spec)),
                             ex: vec![f64::NAN; n],
                             ey: vec![f64::NAN; n],
                         },
@@ -297,7 +349,7 @@ impl System {
                 }
                 (
                     Starts::Pupil {
-                        geom: StartGeom::new(self, spec),
+                        geom: Box::new(StartGeom::new(self, spec)),
                         ex,
                         ey,
                     },
@@ -407,8 +459,7 @@ impl System {
         rec: RecSel<'r>,
     ) -> Result<PolTrace> {
         let ps = self.pol_surfaces(w, pol.coat)?;
-        let (t, e, err) =
-            self.trace_launch_inner(l, w, last, rec, Some((pol.pols, &ps, pol.phase)));
+        let (t, e, err) = self.trace_launch_inner(l, w, last, rec, Some((pol, &ps)));
         if let Some(e) = err {
             return Err(e);
         }
@@ -477,7 +528,7 @@ impl System {
         w: usize,
         last: Option<usize>,
         rec: RecSel<'_>,
-        pol: Option<(&[[C64; 2]], &[PolSurf], bool)>,
+        pol: Option<(PolIn, &[PolSurf])>,
     ) -> (Trace, PolField, Option<Error>) {
         let mut dst = Dst::trace();
         let (d, es, err) = self.trace_launch_core(l, w, last, rec, pol, &mut dst);
@@ -555,7 +606,7 @@ impl System {
         w: usize,
         last: Option<usize>,
         rec: RecSel<'_>,
-        pol: Option<(&[[C64; 2]], &[PolSurf], bool)>,
+        pol: Option<(PolIn, &[PolSurf])>,
         dst: &mut Dst,
     ) -> (Done, PolField, Option<Error>) {
         let (starts, fail) = self.launch_starts(l, w);
@@ -627,15 +678,10 @@ impl System {
             };
         }
         let ptrs = SoaPtrs::new(&mut rec_out, slot, n);
-        // 偏光: 物体の座標系の (Ex, Ey, 0) を光線に垂直な面へ射影する（規格化しない、OpticStudio と同じ）
-        let e_start = |inp: &[[C64; 2]], k: V3, out: &mut Vec<CV3>| {
-            out.extend(inp.iter().map(|a| {
-                let j: CV3 = [0, 1, 2].map(|c| a[0] * fr.obj.r[c][0] + a[1] * fr.obj.r[c][1]);
-                let jk = j[0] * k[0] + j[1] * k[1] + j[2] * k[2];
-                [0, 1, 2].map(|c| j[c] - jk * k[c])
-            }))
+        let e_start = |inp: &PolIn, k: V3, out: &mut Vec<CV3>| {
+            out.extend(inp.pols.iter().map(|&a| inp.basis.field(a, &fr.obj.r, k)))
         };
-        let phase = pol.is_some_and(|p| p.2);
+        let phase = pol.is_some_and(|p| p.0.phase);
         // 最後の面の局所座標の電場に伝搬の位相 exp(−i k OPL) をかける（phase のとき）
         let put_phase = |e: &mut [CV3], opl: f64| {
             if phase {
@@ -671,10 +717,11 @@ impl System {
             let (p, k) = start_of(i);
             let mut row = SoaRow { out: &ptrs, i };
             let rec: Option<&mut dyn trace::RecSink> = if record { Some(&mut row) } else { None };
-            let mut pr = pol.map(|(inp, surf, _)| {
-                let mut e = Vec::with_capacity(inp.len());
-                e_start(inp, k, &mut e);
-                batch::PolLanes::<1>::new(e, inp.len(), surf)
+            let mut pr = pol.map(|(inp, surf)| {
+                let np = inp.pols.len();
+                let mut e = Vec::with_capacity(np);
+                e_start(&inp, k, &mut e);
+                batch::PolLanes::<1>::new(e, np, surf)
             });
             let mut r = match pr.as_mut() {
                 Some(q) => batch::trace_one_pol(&plan, p, k, rec, q),
@@ -741,16 +788,16 @@ impl System {
             } else {
                 (0..ng).for_each(group);
             }
-        } else if let (Some(plan), Some((inp, surf, _))) = (&pol_plan, pol) {
+        } else if let (Some(plan), Some((inp, surf))) = (&pol_plan, pol) {
             // 偏光あり: L 本ずつまとめて追う（電場も 1 本ずつと同じ演算）
-            let np = inp.len();
+            let np = inp.pols.len();
             let group = |b: usize| {
                 let idx: [usize; L] = std::array::from_fn(|l| (b * L + l).min(n - 1));
                 let start = idx.map(start_of);
                 let (p, k) = (start.map(|s| s.0), start.map(|s| s.1));
                 let mut e = Vec::with_capacity(L * np);
                 for kk in &k {
-                    e_start(inp, *kk, &mut e);
+                    e_start(&inp, *kk, &mut e);
                 }
                 let mut pl = batch::PolLanes::<L>::new(e, np, surf);
                 let mut sink = SoaLanes {
@@ -798,7 +845,7 @@ impl System {
             } else {
                 (0..n).map(one).collect()
             };
-            es.reserve(n * pol.map_or(0, |p| p.0.len()));
+            es.reserve(n * pol.map_or(0, |p| p.0.pols.len()));
             for b in pes.into_iter().flatten() {
                 let (good, e, perr) = *b;
                 es.extend_from_slice(&e);
@@ -822,7 +869,7 @@ impl System {
                 last,
                 hx_hy: hxy.unwrap_or((0.0, 0.0)),
             },
-            PolField::from_flat(pol.map_or(0, |p| p.0.len()), es),
+            PolField::from_flat(pol.map_or(0, |p| p.0.pols.len()), es),
             first_err,
         )
     }

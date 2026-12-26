@@ -13,6 +13,9 @@
   意味が違う。デフォーカスの Z4 は √3 倍）。前の値が要るときは `kind` に `standard` と書く。GUI では、前の版で standard を選んで保存した
   カードにも種類は書かれていないので、カードの設定で standard を選び直す（種類は図の題と縦軸に出る）。`fringe` は 37 項までなので、`terms` を
   38 以上にして `kind` を省くとエラーになる。照合のファイル（`verify`）も、`config` に `kind` が無ければ書き足す
+- Rust の `lensbench_analysis::polgrid` の `basis_coeffs`・`obj_dir` を消した。入射の偏光を光線に垂直な面の正規直交の基底で与えるときは、
+  `PolIn::new(..).basis(PolBasis::Orthonormal)` と書く。`PolGrid::trace` は引数に `PolBasis` を取り（前と同じ値は `Projected`）、格子の値は
+  6 つ（Jones 行列と z 成分）になった
 
 ## v0.27.0 の後・v0.28.0 まで
 

@@ -920,6 +920,7 @@ impl System {
 
 mod aiming;
 mod field;
+pub use field::angle_dir;
 #[doc(hidden)]
 pub mod launch;
 #[doc(hidden)]
@@ -929,7 +930,7 @@ pub mod paraxial;
 pub use paraxial::Section;
 #[doc(hidden)]
 pub mod pol;
-pub use pol::PolIn;
+pub use pol::{PolBasis, PolIn};
 #[doc(hidden)]
 pub mod raybuf;
 #[doc(hidden)]

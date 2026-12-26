@@ -172,7 +172,7 @@ impl System {
             o.upto,
             o.record,
             o.hxy,
-            Some((pol.pols, &ps, pol.phase)),
+            Some((pol, &ps)),
         );
         if let Some(e) = err {
             return Err(e);
@@ -182,13 +182,55 @@ impl System {
     }
 }
 
-/// 偏光追跡の入力: 入力の偏光（物体の座標系の (Ex, Ey)）、膜、伝搬の位相をかけるか
+/// 入力の偏光 (Jx, Jy) から入射の電場を作る基底（物体の座標系で測る）
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum PolBasis {
+    /// (Jx, Jy, 0) を光線に垂直な面へ射影する（規格化しない。斜めの光線では射影の分だけ弱い。OpticStudio の偏光追跡と同じ）
+    #[default]
+    Projected,
+    /// 光線に垂直な面の正規直交の基底 e_x' = x の射影を規格化したもの、e_y' = k × e_x' で E = Jx·e_x' + Jy·e_y'
+    /// （OpticStudio の系の偏光と同じ、2026 R1.01 で実測）。|E|² = |Jx|² + |Jy|²
+    Orthonormal,
+}
+
+impl PolBasis {
+    /// 向き k（大域の単位ベクトル）の光線の、入射の電場（大域）。r は物体の座標系の向き
+    pub fn field(self, j: [C64; 2], r: &M3, k: V3) -> CV3 {
+        match self {
+            PolBasis::Projected => {
+                let e: CV3 = [0, 1, 2].map(|c| j[0] * r[c][0] + j[1] * r[c][1]);
+                let ek = e[0] * k[0] + e[1] * k[1] + e[2] * k[2];
+                [0, 1, 2].map(|c| e[c] - ek * k[c])
+            }
+            PolBasis::Orthonormal => {
+                // 物体の座標系で作って大域へ回す。kz で割らないので、視野が 90° でも、それを超えても連続
+                let [kx, ky, kz] = mtv(r, k);
+                let s = ky.hypot(kz);
+                let ex = if s > X_AXIS {
+                    [s, -kx * ky / s, -kx * kz / s]
+                } else {
+                    // 光線が x 軸に沿うと x の射影が無い。kz > 0 の側から近づいたときの向き
+                    [0.0, 0.0, -kx.signum()]
+                };
+                let (gx, gy) = (mv(r, ex), mv(r, cross([kx, ky, kz], ex)));
+                [0, 1, 2].map(|c| j[0] * gx[c] + j[1] * gy[c])
+            }
+        }
+    }
+}
+
+/// 光線が x 軸に沿うとみなす、x 軸との角の正弦（丸めの大きさより十分大きく、扱う視野の刻みより十分小さい）
+const X_AXIS: f64 = 1e-12;
+
+/// 偏光追跡の入力: 入力の偏光（物体の座標系の (Ex, Ey)、基底 basis）、膜、伝搬の位相をかけるか
 #[derive(Debug, Clone, Copy)]
 pub struct PolIn<'a> {
     pub pols: &'a [[C64; 2]],
     pub coat: &'a Coatings,
     /// 伝搬の位相 exp(−i k OPL) をかける（既定 true）
     pub phase: bool,
+    /// 入射の電場の作り方（既定は射影）
+    pub basis: PolBasis,
 }
 
 impl<'a> PolIn<'a> {
@@ -197,7 +239,13 @@ impl<'a> PolIn<'a> {
             pols,
             coat,
             phase: true,
+            basis: PolBasis::default(),
         }
+    }
+    /// 入射の電場を基底 basis で作る
+    pub fn basis(mut self, basis: PolBasis) -> Self {
+        self.basis = basis;
+        self
     }
     /// 伝搬の位相をかけない
     pub fn no_phase(self) -> Self {
@@ -267,14 +315,9 @@ impl System {
             });
         }
         let (p, k) = st[0];
-        // 物体の座標系の (Ex, Ey, 0) を光線に垂直な面へ射影する（trace_launch_core と同じ）
         let e = pols
             .iter()
-            .map(|a| {
-                let j: CV3 = [0, 1, 2].map(|c| a[0] * fr.obj.r[c][0] + a[1] * fr.obj.r[c][1]);
-                let jk = j[0] * k[0] + j[1] * k[1] + j[2] * k[2];
-                [0, 1, 2].map(|c| j[c] - jk * k[c])
-            })
+            .map(|&a| PolBasis::Projected.field(a, &fr.obj.r, k))
             .collect();
         let path = self.pol_path(1, last, w)?;
         Ok(self.pol_ray_along(

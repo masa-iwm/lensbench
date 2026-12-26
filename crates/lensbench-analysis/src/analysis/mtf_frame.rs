@@ -3,7 +3,6 @@
 use super::pupil_jacobian;
 use lensbench_core::error::Result;
 use lensbench_core::math::V3;
-use lensbench_core::quantity::Angle;
 use lensbench_core::system::{FieldSel, FieldType, System};
 
 /// MTF の子午・球欠の向き
@@ -49,7 +48,8 @@ impl MtfFrame {
         let (x, y) = (hx * nx, hy * ny);
         // 角度の視野の向きは (tan θx, tan θy)（物体の側の主光線の向き。方位 45° 以外では (θx, θy) の向きと違う）
         let (x, y) = if s.field_type == FieldType::Angle {
-            (Angle::from_deg(x).tan(), Angle::from_deg(y).tan())
+            let d = lensbench_core::system::angle_dir(x, y)?;
+            (d[0], d[1])
         } else {
             (x, y)
         };

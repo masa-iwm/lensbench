@@ -970,6 +970,13 @@ impl Analysis for SeidelCoef {
     fn run(&self, cx: &Cx<'_>, p: &SeidelParams) -> Result<SeidelOut> {
         let s = cx.system;
         let w = wave(s, p.wave)?.unwrap_or(s.primary);
+        if s.field_type == lensbench_core::system::FieldType::Angle
+            && s.fields.iter().any(|f| f.x.hypot(f.y) >= 90.0)
+        {
+            return Err(Error::Invalid(
+                "Seidel coefficients need field angles below 90 degrees".into(),
+            ));
+        }
         let sd = seidel::seidel(s, w)?;
         let by = |f: fn(&f64, &f64) -> bool| {
             let mut k = 0;

@@ -96,7 +96,7 @@ impl System {
         let fr = self.frames();
         let plan = batch::Plan::new(self, fr, w, s, false);
         let r0 = fr.obj.r;
-        let geom = StartGeom::new(self, spec);
+        let geom = StartGeom::with(self, spec, true);
         let start = |v: [f64; 2]| -> (V3, V3) {
             match spec {
                 ObjSpec::Dir(_) => geom.ray(v[0], v[1]),
@@ -406,7 +406,8 @@ impl System {
         // 近軸の入射瞳から始めると光線が絞りまで届かない系（超広角など）: 主光線を視野の継続法で解き、
         // 初期値をその入射瞳上の点だけずらす（届く系はずらさない。結果は今までと同じビット）
         // 90° を超える視野（物体側の後ろから来る光）は、届いても光線を逆向きに進めた別の解のことがあるので必ず継続法で
-        let behind = matches!(spec, ObjSpec::Dir(d) if d[2] < 0.0);
+        // （面に沿う光も同じ）
+        let behind = matches!(spec, ObjSpec::Dir(d) if d[2] < 0.0) || super::launch::is_steep(spec);
         let shift = if !behind && at_stop([0.0, 0.0]).iter().all(|v| v.is_finite()) {
             None
         } else {
@@ -772,15 +773,16 @@ impl System {
             // 近くの光線の z = 0 の点 c（物体の座標系）
             let (p0, k0) = StartGeom::new(self, from).ray(v0[0], v0[1]);
             let (q, kk) = (mtv(&geom.r0, sub(p0, geom.o1)), mtv(&geom.r0, k0));
-            let c = add(q, scale(kk, -q[2] / kk[2]));
-            // spec の向き（物体の座標系）で c を通る光線の、入射瞳の面 z の点
-            let d = match geom.kind {
-                super::launch::StartKind::Dir(d) => mtv(&geom.r0, d),
-                super::launch::StartKind::Point(o) => sub(c, mtv(&geom.r0, sub(o, geom.o1))),
+            let c = if super::launch::is_steep(from) {
+                // 面 1 の頂点の面にほぼ沿う光は、面との交点でなく光線の上の点（始まりの点）で
+                q
+            } else {
+                add(q, scale(kk, -q[2] / kk[2]))
             };
-            let e = add(c, scale(d, (geom.z - c[2]) / d[2]));
+            // c を通る spec の光線の座標
+            let e = geom.coords(c);
             if e[0].is_finite() && e[1].is_finite() {
-                [e[0], e[1]]
+                e
             } else {
                 v0
             }
@@ -984,13 +986,11 @@ impl System {
             }
         }
         match spec {
-            // 入射瞳の面（物体の座標系の z = 近軸の入射瞳の位置）での座標に直す
+            // 瞳座標の光線の座標（[`StartGeom::coords`]）に直す
             ObjSpec::Dir(d) => {
                 let (u1, u2) = basis(d);
                 let q = add(scale(u1, v[0]), scale(u2, v[1]));
-                let zp = self.paraxial().enpp.min(ENPP_MAX);
-                let t = (zp - q[2]) / d[2];
-                let e = [q[0] + t * d[0], q[1] + t * d[1]];
+                let e = StartGeom::new(self, spec).coords(q);
                 (e[0].is_finite() && e[1].is_finite()).then_some(e)
             }
             ObjSpec::Point(_) => Some(v),

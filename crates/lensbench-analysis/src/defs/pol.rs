@@ -2,32 +2,30 @@
 //! （Transmission Fan）・偏光による位相収差（Phase Aberration）
 //!
 //! 光線ごとに入射の x・y の偏光で偏光追跡し（[`System::trace_pol_spec`]）、入射の偏光 (Jx, Jy) の場はその重ね合わせ
-//! （[`basis_coeffs`]、OpticStudio の系の偏光と同じ基底）。強度は |E|²（OpticStudio の偏光追跡と同じ約束で、入射の
+//! （[`PolBasis::Orthonormal`]、OpticStudio の系の偏光と同じ基底）。強度は |E|²（OpticStudio の偏光追跡と同じ約束で、入射の
 //! |J|² = 1 に対する比）。膜は系の膜（[`Coatings::for_system`]）。
 
 use super::{figs_pol, figure_fns};
 use lensbench_core::coating::{Coatings, C64};
-use lensbench_core::system::{FieldSel, PolIn, TraceOpts};
+use lensbench_core::system::{FieldSel, PolBasis, PolIn, TraceOpts};
 use lensbench_core::{Error, Result, SurfSel, System};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::polgrid::{basis_coeffs, obj_dir};
 use crate::registry::{Analysis, Cx, Meta};
 
-/// 1 本の光線の、入射の x・y の偏光ごとの電場（面の局所座標）と物体空間の向き
+/// 1 本の光線の、入射の x・y の偏光ごとの電場（面の局所座標）
 #[derive(Debug, Clone, Copy)]
 struct RayE {
     ex: [C64; 3],
     ey: [C64; 3],
-    k: [f64; 2],
 }
 
 impl RayE {
     /// 入射の偏光 j の電場（|j| = 1 に規格化した入射に対して）
     fn field(&self, j: [C64; 2]) -> [C64; 3] {
         let n = (j[0].norm_sqr() + j[1].norm_sqr()).sqrt();
-        let c = basis_coeffs([j[0] / n, j[1] / n], self.k[0], self.k[1]);
+        let c = [j[0] / n, j[1] / n];
         [0, 1, 2].map(|a| self.ex[a] * c[0] + self.ey[a] * c[1])
     }
 
@@ -62,15 +60,15 @@ fn trace(
     let x = [C64::new(1.0, 0.0), C64::new(0.0, 0.0)];
     let y = [C64::new(0.0, 0.0), C64::new(1.0, 0.0)];
     let o = TraceOpts::new().vig(vig).hxy((hx, hy)).upto_opt(upto);
-    let p = s.trace_pol_spec(spec, px, py, w, o, PolIn::new(&[x, y], co).phase(phase))?;
+    let pol = [x, y];
+    let pol = PolIn::new(&pol, co)
+        .phase(phase)
+        .basis(PolBasis::Orthonormal);
+    let p = s.trace_pol_spec(spec, px, py, w, o, pol)?;
     Ok((0..px.len())
         .map(|k| {
             let e = &p.e[k];
-            let r = RayE {
-                ex: e[0],
-                ey: e[1],
-                k: obj_dir(s, p.trace.k0[k]),
-            };
+            let r = RayE { ex: e[0], ey: e[1] };
             let fin =
                 r.ex.iter()
                     .chain(&r.ey)
