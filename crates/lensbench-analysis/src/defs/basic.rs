@@ -308,11 +308,11 @@ impl Analysis for Wavefront {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum ZKind {
-    /// Standard（Noll の順）
+    /// Fringe（37 項まで。メリットファンクションの項の既定と同じ）
     #[default]
-    Standard,
-    /// Fringe（37 項まで）
     Fringe,
+    /// Standard（Noll の順）
+    Standard,
     /// Annular（円環の上で直交、Standard の順と正規化。遮蔽比は obscuration）
     Annular,
 }
@@ -335,7 +335,7 @@ pub(super) struct ZernikeParams {
     pub field: Option<usize>,
     /// Wavelength number (from 1; polychromatic if omitted)
     pub wave: Option<usize>,
-    /// standard, fringe or annular
+    /// fringe, standard or annular
     pub kind: ZKind,
     /// Obscuration ratio of the annular pupil (annular only; 0 or more and below 1, rays inside it are not used)
     #[schemars(extend("x-min" = 0.0))]
@@ -359,7 +359,7 @@ impl Default for ZernikeParams {
         ZernikeParams {
             field: None,
             wave: None,
-            kind: ZKind::Standard,
+            kind: ZKind::default(),
             obscuration: 0.0,
             terms: 37,
             n: 64,
@@ -437,7 +437,7 @@ pub(super) struct Zernike;
 pub(super) struct ZernikeFieldParams {
     /// Wavelength number (from 1; polychromatic if omitted)
     pub wave: Option<usize>,
-    /// standard, fringe or annular
+    /// fringe, standard or annular
     pub kind: ZKind,
     /// Obscuration ratio of the annular pupil (annular only)
     #[schemars(extend("x-min" = 0.0))]
@@ -467,7 +467,7 @@ impl Default for ZernikeFieldParams {
     fn default() -> Self {
         ZernikeFieldParams {
             wave: None,
-            kind: ZKind::Standard,
+            kind: ZKind::default(),
             obscuration: 0.0,
             terms: 37,
             coefs: (1..=11).collect(),
@@ -592,7 +592,7 @@ impl Analysis for ZernikeField {
 fn check_zernike(kind: ZKind, terms: usize, obscuration: f64) -> Result<()> {
     if kind == ZKind::Fringe && terms > 37 {
         return Err(lensbench_core::Error::Invalid(
-            "Fringe has at most 37 terms".into(),
+            "Fringe has at most 37 terms; use kind standard for more".into(),
         ));
     }
     if kind != ZKind::Annular && obscuration != 0.0 {

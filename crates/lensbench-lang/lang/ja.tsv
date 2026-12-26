@@ -249,7 +249,7 @@ OPTRETURN number {n} (0 to {OPTRETURN_MAX})	OPTRETURN の番号 {n}（0〜{OPTRE
 OPTRETURN takes (number, value)	OPTRETURN の引数は (番号, 値)
 
 # analysis
-Fringe has at most 37 terms	Fringe は 37 項までです
+Fringe has at most 37 terms; use kind standard for more	Fringe は 37 項までです。それより多い項は kind を standard にしてください
 field is not used with vs field	vs field では field は使いません
 wave is not used with vs wavelength	vs wavelength では wave は使いません
 no field {i} (1 to {})	視野 {i} はありません（1〜{}）
@@ -281,7 +281,7 @@ setting method must be auto, fresnel, angular or direct ({x})	設定 method は 
 setting out_center needs 2 values ({} values)	設定 out_center は 2 個にしてください（{} 個）
 wave can't be used with ghost (computed at the primary wavelength)	ghost に wave は使えません（主波長で求めます）
 setting beam1 must be 1 or more (a configuration number)	設定 beam1 は 1 以上にしてください（状態の番号）
-setting kind must be standard or fringe ({x})	設定 kind は standard か fringe にしてください（{x}）
+setting kind must be fringe or standard ({x})	設定 kind は fringe か standard にしてください（{x}）
 ghost doesn't use fields	ghost は視野を使いません
 not a ghost	ghost ではありません
 this analysis needs the system file (how to read it)	この解析はシステムのファイル（読み方）が必要です
@@ -2363,7 +2363,7 @@ Wavefront aberration (OPD relative to the chief ray, P-V and RMS [waves])	波面
 Grid side	グリッドサイズ
 Also output the wavefront grid ("p": normalized pupil coordinates, "map": W[iy][ix], null outside the pupil or when vignetted; the GUI wavefront map)	波面のグリッドも出す（"p": 正規化瞳座標、"map": W[iy][ix]、瞳の外・ケラレは null。GUI の波面図）
 Zernike coefficients [waves]	Zernike 係数 [波]
-standard, fringe or annular	standard・fringe・annular
+fringe, standard or annular	fringe・standard・annular
 Number of terms	項数
 Ghosts (double reflections): focus position, blur at the image and intensity ratio	ゴースト（2 回反射）の一覧: 焦点の位置・像面でのぼけ・強度の比
 First surface to reflect at (number or name)	反射させる最初の面（番号か名前）

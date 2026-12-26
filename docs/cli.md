@@ -203,7 +203,8 @@ RMS スポット半径・RMS 波面収差を視野・フォーカス・波長に
 
 ### Zernike 係数（zernike）
 
-Fringe（`--kind fringe`）か Standard の係数 [波]。
+Fringe（デフォルト、正規化なし、37 項まで）か Standard（`--kind standard`、Noll の順、OpticStudio と同じ正規化）の係数 [波]。同じ番号の項でも
+値が違う（デフォーカスの Z4 は Standard が Fringe の 1/√3）。`zernike-field` とメリットファンクションの項 `zernike` のデフォルトも Fringe。
 
 {{#include gen/zernike.md}}
 

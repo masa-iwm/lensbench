@@ -244,7 +244,7 @@ Cooke トリプレットの 7° の視野で、係数 1.5・3 のガウスの RM
   フィッティングし（`terms` 項、瞳 `n`、`zernike` の `subaperture`・`vertex`・`surface` も使える）、`aberration` の defocus（Z4）・astigmatism
   （大きさ √(Z5² + Z6²)、向き atan2(−Z5, −Z6)/2）・coma（√(Z7² + Z8²)、atan2(−Z7, −Z8)）か term（`term` の項）を出す。`display` の relative は
   全部の点の平均を引き、average は平均（非点・コマは項ごと）。`average` は平均の大きさ。OpticStudio 2026 R1.01 と A0・D0 の 13 通りで
-  表の桁（大きさ 4e-7 波、向き 5e-5°）まで合う。OpticStudio の出力の見出しの「Width of Y-Field」は X の幅を出す（グリッドは Y の幅どおり）。
+  表の桁（大きさ 4e-7 波、向き 5e-5°）まで合う。係数はいつも Standard（種類の設定は無い）なので、`zernike` の係数と比べるときは、`zernike` の側に `--kind standard` を付ける。OpticStudio の出力の見出しの「Width of Y-Field」は X の幅を出す（グリッドは Y の幅どおり）。
   GUI では「画質」の群で、地図（非点・コマは大きさと向きを選ぶ）。
 - `cardinal`（Cardinal Points 相当）: 面 `first`〜`last`（デフォルトは面 1〜像面）の近軸のシステムの焦点・主点・反主点・節点・反節点と焦点距離（媒質の中・空気換算）。
   物体空間の点は面 `first` の頂点から、像空間の点は面 `last` の頂点から、それぞれの局所 z で測る。値は Python の `System.cardinal()`（CLI の `cardinal` と同じ）・

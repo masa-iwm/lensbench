@@ -1980,13 +1980,13 @@ class System:
     def with_params(self, changes: Mapping[str, float] | Sequence[tuple[str, float]]) -> System:
         """Return a new changed system (the original system is not changed; a light copy)"""
 
-    def zernike(self, field: int | None = None, wave: int | None = None, kind: Literal["standard", "fringe", "annular"] = "standard", obscuration: float = 0.0, terms: int = 37, n: int = 64, subaperture: Sequence[float] | None = None, vertex: bool = False, surface: int | str | None = None, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+    def zernike(self, field: int | None = None, wave: int | None = None, kind: Literal["fringe", "standard", "annular"] = "fringe", obscuration: float = 0.0, terms: int = 37, n: int = 64, subaperture: Sequence[float] | None = None, vertex: bool = False, surface: int | str | None = None, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
         """Zernike coefficients [waves]
 
         Settings (only the ones given are passed; the others take the defaults of the definition):
             field: Field number (from 1; all fields if omitted)
             wave: Wavelength number (from 1; polychromatic if omitted)
-            kind: standard, fringe or annular
+            kind: fringe, standard or annular
             obscuration: Obscuration ratio of the annular pupil (annular only; 0 or more and below 1, rays inside it are not used)
             terms: Number of terms
             n: Grid side
@@ -1998,14 +1998,14 @@ class System:
         description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
         """
 
-    def zernike_field(self, wave: int | None = None, kind: Literal["standard", "fringe", "annular"] = "standard", obscuration: float = 0.0, terms: int = 37, coefs: Sequence[float] = ..., points: int = 21, axis: Literal["y", "x", "-y", "-x"] = "y", n: int = 64, subaperture: Sequence[float] | None = None, vertex: bool = False, surface: int | str | None = None, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+    def zernike_field(self, wave: int | None = None, kind: Literal["fringe", "standard", "annular"] = "fringe", obscuration: float = 0.0, terms: int = 37, coefs: Sequence[float] = ..., points: int = 21, axis: Literal["y", "x", "-y", "-x"] = "y", n: int = 64, subaperture: Sequence[float] | None = None, vertex: bool = False, surface: int | str | None = None, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
         """Zernike coefficients versus field [waves]
 
         Zernike coefficients versus field (OpticStudio's Zernike Coefficients vs. Field): the Zernike fit of the wavefront (the same as zernike) at points steps of the normalized field 0 to 1 along axis, and the coefficients of the terms coefs. Polychromatic if wave is omitted. A point whose fit fails is null with a warning
 
         Settings (only the ones given are passed; the others take the defaults of the definition):
             wave: Wavelength number (from 1; polychromatic if omitted)
-            kind: standard, fringe or annular
+            kind: fringe, standard or annular
             obscuration: Obscuration ratio of the annular pupil (annular only)
             terms: Number of terms of the fit
             coefs: Term numbers to show (from 1; every fitted term if empty)

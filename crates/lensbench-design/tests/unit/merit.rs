@@ -189,6 +189,39 @@ fn zplm_term() {
     }
 }
 
+/// 種類を省いた Zernike は、係数の解析・視野の解析・プラグイン・メリットファンクションの項で同じ種類（fringe）
+#[test]
+fn zernike_default_kind_is_the_same_everywhere() {
+    use lensbench_analysis::registry::{Analyses, Cx};
+    let s = sys();
+    let cx = Cx::new(&s);
+    let ana = |name: &str, p: serde_json::Value| {
+        let v = Analyses::builtin()
+            .get(name)
+            .unwrap()
+            .run_json(&cx, &p)
+            .unwrap();
+        assert_eq!(v["kind"], "fringe", "{name}");
+        v
+    };
+    let card = ana("zernike", serde_json::json!({"field": 1, "wave": 1}))["zernike"][0]["coef"][3]
+        .as_f64()
+        .unwrap();
+    let field = ana("zernike-field", serde_json::json!({"wave": 1, "points": 2}));
+    assert_eq!(field["terms"][3]["term"], 4);
+    let v = serde_json::json!([
+        {"type": "zernike", "field": 1, "wave": 1, "term": 4},
+        {"type": "zernike", "field": 1, "wave": 1, "term": 4, "kind": "standard"},
+        {"type": "plugin", "name": "zernike", "field": 1, "output": "coef", "args": {"wave": 1}, "index": 3}
+    ]);
+    let mut p = lensbench_optim::Problem::single(s.clone());
+    p.terms = terms_from_json(&v, std::slice::from_ref(&s)).unwrap();
+    let r = p.residuals(&[]).unwrap();
+    assert!((r[0] - card).abs() < 1e-9 * card.abs(), "{r:?} {card}");
+    assert!((r[2] - card).abs() < 1e-9 * card.abs(), "{r:?} {card}");
+    assert!((r[1] - card).abs() > 0.1 * card.abs(), "{r:?} {card}");
+}
+
 #[test]
 fn plugin_term() {
     let s = sys();

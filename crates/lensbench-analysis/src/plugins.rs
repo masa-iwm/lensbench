@@ -9,7 +9,7 @@
 //! |---|---|---|
 //! | `spot` | `wave`・`rings`（6） | `x`・`y`・`weight`・`wave`・`centroid`・`chief`・`rms_centroid`・`rms_chief`・`geo` |
 //! | `wavefront` | `wave`・`n`（64）・`ref_primary`（0） | `p`・`w`（(n, n)、外は NaN）・`pv`・`rms` |
-//! | `zernike` | `wave`・`kind`（standard）・`terms`（37）・`n`（64）・`ref_primary`（0） | `coef`・`pv`・`pv_centroid`・`rms_fit`・`max_fit`・`rms_chief`・`rms_centroid`・`variance`・`strehl` |
+//! | `zernike` | `wave`・`kind`（fringe）・`terms`（37）・`n`（64）・`ref_primary`（0） | `coef`・`pv`・`pv_centroid`・`rms_fit`・`max_fit`・`rms_chief`・`rms_centroid`・`variance`・`strehl` |
 //! | `mtf` | `wave`・`freqs`（省けば遮断周波数の 0〜0.95 を 21 点）・`n`・`method`（auto・interp・direct・fft） | `freqs`・`tan`・`sag`・`cutoff` |
 //! | `psf` | `wave`・`pupil`（自動）・`image`（128）・`pixel`・`plane`（image・chief） | `x`・`y`・`i`（(image, image)）・`center`・`pixel`・`peak`・`pupil`・`phase_step`・`enclosed` |
 //! | `rms` | `wave`・`rings`（6）・`reference`（centroid・chief） | `spot`・`spot_x`・`spot_y`・`wfe`・`strehl` |
@@ -246,7 +246,7 @@ impl Analysis {
                 wave(),
                 p(
                     "kind",
-                    ch(&["standard", "fringe"]),
+                    ch(&["fringe", "standard"]),
                     reg(),
                     "",
                     "Ordering",
@@ -873,7 +873,7 @@ fn zern_kind(s: &str) -> Result<ZernKind> {
     match s.to_ascii_lowercase().as_str() {
         "standard" => Ok(ZernKind::Standard),
         "fringe" => Ok(ZernKind::Fringe),
-        x => invalid!("setting kind must be standard or fringe ({x})"),
+        x => invalid!("setting kind must be fringe or standard ({x})"),
     }
 }
 

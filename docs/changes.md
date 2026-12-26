@@ -5,6 +5,13 @@
 
 ## 次の版（v0.28.0 の後）
 
+- Zernike 係数の解析（`zernike`・`zernike-field`。CLI・serve・Python・GUI のカード）とプラグイン `zernike` の `kind` のデフォルトは
+  `fringe` になった（前は `standard`。メリットファンクションの項 `zernike` は前から `fringe`）。`kind` を書いていない呼び出し・
+  プロジェクトファイルのカード・`--params-file`・メリットファンクションの項 `plugin` は、エラーにならずに値が変わる（同じ番号の項でも種類で
+  意味が違う。デフォーカスの Z4 は √3 倍）。前の値が要るときは `kind` に `standard` と書く。GUI では、前の版で standard を選んで保存した
+  カードにも種類は書かれていないので、カードの設定で standard を選び直す（種類は図の題と縦軸に出る）。`fringe` は 37 項までなので、`terms` を
+  38 以上にして `kind` を省くとエラーになる。照合のファイル（`verify`）も、`config` に `kind` が無ければ書き足す
+
 ## v0.27.0 の後・v0.28.0 まで
 
 - 光量の通し計算（`power-budget`）の照度の平均 `mean_w_mm2` は、センサの面全体の平均（入るパワー ÷ センサの面積）になった。前は光線の
