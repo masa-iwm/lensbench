@@ -182,7 +182,7 @@ fn kinds(s: &lensbench_core::System) -> Vec<(&'static str, usize, Option<usize>,
         .collect()
 }
 
-/// 部品の断面の輪: 穴の端で区切り、保持径があれば内側はそれと太い方
+/// 部品の断面の輪: 穴の端で区切り、内側は穴の半径（保持径 22 より細い受けの段も、書いてある径のまま）
 #[test]
 fn profile_rings() {
     let s = fit_system(
@@ -192,11 +192,23 @@ fn profile_rings() {
     assert_eq!(
         p.profile(),
         vec![
-            [0.0, 3.0, 11.0, 15.0],
+            [0.0, 3.0, 10.0, 15.0],
             [3.0, 10.0, 12.0, 15.0],
             [10.0, 12.0, 0.0, 15.0]
         ]
     );
+    // どの穴も保持径より細ければ、一番太い穴だけを保持径まで広げる（段は残る）
+    let u = fit_system(
+        r#"{"mech": {"bores": [{"z0": 0, "z1": 3, "diameter": 20}, {"z0": 3, "z1": 10, "diameter": 24}], "outer_diameter": 30, "holds": {"diameter": 25}}, "on": {"block": "stop"}}"#,
+    );
+    assert_eq!(
+        u.mechanics[0].profile(),
+        vec![[0.0, 3.0, 10.0, 15.0], [3.0, 10.0, 12.5, 15.0]]
+    );
+    // 光軸を折る部品の枝は広げない（素子は穴に斜めで、穴に入らない）
+    let mut f = u.mechanics[0].clone();
+    f.fold_with = "exit".into();
+    assert_eq!(f.profile()[1][2], 12.0);
     // 外径なしは一番太い穴 + 1.5
     let t = fit_system(
         r#"{"mech": {"bores": [{"z0": 0, "z1": 3, "diameter": 20}]}, "on": {"block": "stop"}}"#,
@@ -431,7 +443,30 @@ fn seat_places_the_part_on_the_held_element() {
     let m = &s.mechanics[0];
     assert_eq!(m.surface, m.holds[0], "L1 の前面");
     assert_offset(m, 0.5 - (2.0 - l1_sag_at_11()));
-    assert!(kinds(&s).is_empty(), "{:?}", kinds(&s));
+    // 部品を 0.5 mm 奥へずらすと、段（半径 11）がレンズの縁（半径 12.7）に 1.7 mm 食い込む
+    let k = kinds(&s);
+    assert_eq!(k.len(), 1, "{k:?}");
+    assert!(
+        k[0].0 == "collision" && (k[0].3 - 1.7).abs() < 1e-9,
+        "{k:?}"
+    );
+    // 座に正しく載れば当たらない（前から・裏返し・凸と凹）
+    for r in [60.0, -60.0] {
+        for extra in ["", r#", "reversed": true"#] {
+            let p = Project::from_json(&format!(
+                r#"{{"wavelengths": [{{"um": 0.5876}}], "aperture": {{"type": "epd", "value": 10}},
+                "blocks": [{{"type": "stop"}}, {{"type": "air", "t": 20}},
+                  {{"type": "lens", "id": "L1", "source": {{"surfaces": [{{"radius": {r}, "t": 5, "medium": "N-BK7", "semi": 12.7}}, {{"radius": {}, "semi": 12.7}}]}}}},
+                  {{"type": "air", "t": 50}}],
+                "mechanics": [{{"mech": {{"bores": [{{"z0": 0, "z1": 2, "diameter": 22}}, {{"z0": 2, "z1": 12, "diameter": 25.6}}],
+                  "outer_diameter": 30, "holds": {{"diameter": 25.6, "seat_z": 2}}}}, "holds": ["L1"], "seat": true{extra}}}]}}"#,
+                -r
+            ))
+            .unwrap();
+            let s = expand(&p, &env(), &ExpandOpts::default()).unwrap().system;
+            assert!(kinds(&s).is_empty(), "{r}{extra}: {:?}", kinds(&s));
+        }
+    }
     // 座に接する細い穴の無い座（枠の端）は、面の全体が座を越えないように置く: 凸の前面は頂点が座。裏返すと凸の後ろの面の
     // 頂点が座（後ろの端）に来る
     let end = |extra: &str| {

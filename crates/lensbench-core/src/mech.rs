@@ -89,7 +89,7 @@ pub struct MechPart {
     /// 外径の半径 [mm]（0 なら穴から決める）
     #[serde(default)]
     pub outer_radius: f64,
-    /// 素子を保持する内壁の半径（保持径の半分）。0 なら穴の半径が内壁
+    /// 保持する素子の半径（保持径の半分）。0 なら保持径なし
     #[serde(default)]
     pub hold_radius: f64,
     /// ケージのロッドの間隔 [mm]（0 はケージ板でない）
@@ -269,9 +269,20 @@ impl MechPart {
             + 1.5
     }
 
+    /// 穴 b の描く・当たりを見る半径。書いてあるとおりで、素子を受ける縁（保持径より細い穴）も広げない。どの穴も保持径より
+    /// 細い部品は、素子の入る穴が書いていない（有効径だけを書いた筒など）ので、一番太い穴を素子の入る穴とみなして保持径まで
+    /// 広げる。光軸を折る部品の枝（素子は軸に斜めで、穴に入らない）と、表が外に出たマウントは広げない
+    fn wall_radius(&self, b: &Bore) -> f64 {
+        let widest = self.bores.iter().map(|b| b.radius).fold(0.0, f64::max);
+        if !self.folds() && b.radius >= widest {
+            b.radius.max(self.hold_radius)
+        } else {
+            b.radius
+        }
+    }
+
     /// 断面の輪 [z0, z1, 内側の半径, 外側の半径]（部品の座標、z の小さい順）。z の範囲を穴の端で区切り、
-    /// 区間の内側は覆う穴の一番太い半径（保持径があればそれと太い方）、穴のない区間は内側 0（中の詰まった円柱）。
-    /// 長さ 0 の部品は空
+    /// 区間の内側は覆う穴の一番太い半径（`wall_radius`）、穴のない区間は内側 0（中の詰まった円柱）。長さ 0 の部品は空
     pub fn profile(&self) -> Vec<[f64; 4]> {
         let [lo, hi] = self.z_range();
         if hi - lo <= 0.0 {
@@ -295,13 +306,9 @@ impl MechPart {
                     .bores
                     .iter()
                     .filter(|b| b.z0.min(b.z1) <= m && m <= b.z0.max(b.z1))
-                    .map(|b| b.radius)
+                    .map(|b| self.wall_radius(b))
                     .fold(f64::NAN, f64::max);
-                let ri = if rb.is_nan() {
-                    0.0
-                } else {
-                    rb.max(self.hold_radius)
-                };
+                let ri = if rb.is_nan() { 0.0 } else { rb };
                 [w[0], w[1], ri.min(ro), ro]
             })
             .collect()

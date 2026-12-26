@@ -1024,6 +1024,60 @@ fn mechanics_are_drawn() {
     assert!(lo[1] <= -20.5 && hi[1] >= 20.5);
 }
 
+/// 素子を受ける段（保持径より細い穴）は、場面の輪・STEP の円筒・側面図のどれでも書いてある径のまま
+#[test]
+fn the_lip_that_holds_the_lens_is_drawn() {
+    let p = lensbench_project::Project::from_json(
+        r#"{"wavelengths": [{"um": 0.5876}], "aperture": {"type": "epd", "value": 5},
+        "blocks": [{"type": "stop"}, {"type": "air", "t": 20},
+          {"type": "lens", "id": "L1", "source": {"surfaces": [{"radius": 60, "t": 5, "medium": "N-BK7", "semi": 12.7}, {"radius": -60, "semi": 12.7}]}},
+          {"type": "air", "t": 50}],
+        "mechanics": [{"name": "tube", "holds": ["L1"], "seat": true, "mech": {"length": 25.4, "outer_diameter": 30.48,
+          "bores": [{"z0": 0, "z1": 3.81, "diameter": 24.003}, {"z0": 3.81, "z1": 4.572, "diameter": 27.305},
+            {"z0": 4.572, "z1": 25.4, "diameter": 26.289}],
+          "holds": {"diameter": 25.4, "seat_z": 3.81}}}]}"#,
+    )
+    .unwrap();
+    let env = lensbench_project::Env::for_file(
+        std::path::Path::new(ROOT),
+        &[format!("{ROOT}/tests/glass").into()],
+        None,
+    );
+    let s = lensbench_project::expand(&p, &env, &Default::default())
+        .unwrap()
+        .system;
+    let sc = scene::build(&s, &Options::default()).unwrap();
+    let inner: Vec<f64> = sc.mechs[0].rings.iter().map(|q| q[2]).collect();
+    assert_eq!(inner, [12.0015, 13.6525, 13.1445]);
+    let mut b = Vec::new();
+    step::write_step(&mut b, &sc, &Default::default()).unwrap();
+    let t = String::from_utf8(b).unwrap();
+    let cylinders: Vec<f64> = t
+        .lines()
+        .filter(|l| l.contains("CYLINDRICAL_SURFACE("))
+        .filter_map(|l| {
+            l.rsplit(',')
+                .next()?
+                .trim_end_matches([')', ';'])
+                .parse()
+                .ok()
+        })
+        .collect();
+    for r in [12.0015, 13.6525, 13.1445, 15.24] {
+        assert!(
+            cylinders.iter().any(|c| (c - r).abs() < 1e-9),
+            "{r}: {cylinders:?}"
+        );
+    }
+    // 側面図: 段の内側の縁（軸から 12.0015）の点がある
+    let v = d2::shapes(&sc, &Options2D::default());
+    let side = v
+        .iter()
+        .filter(|x| x.layer == d2::Layer::Mech)
+        .any(|x| format!("{x:?}").contains("12.0015"));
+    assert!(side);
+}
+
 /// ガラスの立体・鏡の名前は、面を含むプロジェクトの要素の id（id の無い要素は L1 … のまま）
 #[test]
 fn solids_are_named_after_project_elements() {

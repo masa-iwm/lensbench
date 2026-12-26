@@ -984,7 +984,7 @@
         },
         "hold_radius": {
           "default": 0.0,
-          "description": "素子を保持する内壁の半径（保持径の半分）。0 なら穴の半径が内壁",
+          "description": "保持する素子の半径（保持径の半分）。0 なら保持径なし",
           "format": "double",
           "type": "number"
         },

@@ -620,7 +620,7 @@ impl Scene {
         // 機構部品
         for part in &s.mechanics {
             let (o, r) = part.frame_in(fr)?;
-            // 描く断面（`profile`）と違い、保持径より細い縁も壁
+            // 描く断面（`profile`）と違い、保持径までは広げない（光を切る穴は書いてある径）
             let rings = part.opaque();
             self.add_mech(&part.name, Frame { o, r }, &rings, part.square);
         }
