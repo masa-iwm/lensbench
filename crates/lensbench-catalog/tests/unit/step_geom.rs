@@ -556,6 +556,57 @@ fn optosigma_grooves_blank_plate_and_two_rod_patterns() {
     }
 }
 
+/// 外に出ていない円柱はオスのねじとしない: 後ろの端の付属の止め輪は部品のメスのねじの中、カバーの筒の下はねじ込めない。
+/// ねじの長さは、ねじより太い段（肩）まで
+#[test]
+fn only_an_exposed_male_thread_is_read() {
+    let threads = |txt: &str| {
+        let f = lensbench_catalog::step::read_step(txt, None)
+            .unwrap()
+            .frame
+            .unwrap();
+        let end = |t: Option<lensbench_project::ThreadEnd>| t.map(|t| (t.thread, t.male, t.length));
+        (end(f.front_thread), end(f.back_thread))
+    };
+    let near = |t: &Option<(String, bool, f64)>, name: &str, male: bool, length: f64| {
+        let ok = t
+            .as_ref()
+            .is_some_and(|t| t.0 == name && t.1 == male && (t.2 - length).abs() < 1e-6);
+        assert!(ok, "{name} {male} {length}: {t:?}");
+    };
+    // SM1 のメスの枠と、後ろの端に入った止め輪（端の面取りの所は枠の穴の外）
+    let mount: &[Face] = &[
+        (0.0, 0.0, 0.0, 10.16, 15.24, false),
+        (0.0, 0.0, 0.0, 1.016, 11.8745, true),
+        (0.0, 0.0, 1.016, 9.8, 12.8016, true),
+    ];
+    let ring: &[Face] = &[
+        (0.0, 0.0, 8.38, 9.97, 13.1445, false),
+        (0.0, 0.0, 8.38, 10.16, 11.4554, true),
+    ];
+    let (front, back) = threads(&solids(&[mount, ring]));
+    assert_eq!(front, None);
+    near(&back, "SM1", false, 9.144);
+    // 全長にわたる外径 26.289 の筒と、それを囲むカバー。後ろの端に出ているのは 3 mm だけ
+    let tube: &[Face] = &[
+        (0.0, 0.0, 0.0, 54.0, 13.1445, false),
+        (0.0, 0.0, 0.0, 54.0, 11.5, true),
+    ];
+    let cover: &[Face] = &[
+        (0.0, 0.0, 0.0, 51.0, 17.0, false),
+        (0.0, 0.0, 0.0, 51.0, 13.2, true),
+    ];
+    near(&threads(&solids(&[tube, cover])).1, "SM1", true, 3.0);
+    // ねじ 4 mm の後ろに、ねじより太く外径より細い胴
+    let stepped = solid(&[
+        (0.0, 0.0, 0.0, 4.0, 12.7, false),
+        (0.0, 0.0, 4.0, 40.0, 14.0, false),
+        (0.0, 0.0, 40.0, 50.0, 18.0, false),
+        (0.0, 0.0, 0.0, 50.0, 10.0, true),
+    ]);
+    near(&threads(&stepped).0, "C-Mount", true, 4.0);
+}
+
 /// メスのねじの長さは、同じ径の内壁が端から続くところまで（短い輪の内壁と本体の長い内壁が同じ径でも、面の並びに
 /// よらず本体の長さ）
 #[test]

@@ -5,6 +5,7 @@
 
 mod seat;
 mod slack;
+mod thread;
 mod wheel;
 use super::standards::{standards, Thread};
 use super::{
@@ -13,6 +14,7 @@ use super::{
 };
 use lensbench_step::StepFile;
 use serde_json::json;
+use thread::{end_thread, Ends};
 
 /// 向きが平行とみなす余弦の絶対値の下限
 const PARALLEL_COS: f64 = 0.999;
@@ -1319,116 +1321,6 @@ fn rod_spacing(cx: &Ctx, geos: &[Geo], bore_r: f64) -> Option<f64> {
         .0;
     let mm = spacing_mm(rho);
     Some(standard(mm).unwrap_or_else(|| (cx.round)(mm)))
-}
-
-/// 端のねじを探す材料: 止め輪を除いた立体、穴の並び [mm]、外形の幅、z の範囲
-struct Ends<'a> {
-    keep: &'a [&'a Sol],
-    bores: &'a [lensbench_project::BoreSpec],
-    outer: f64,
-    z: [f64; 2],
-}
-
-/// 端 `end`（z）のねじ: 端に接する、ねじの谷の径の外向きの円柱（オス、外径より細い）か内壁（メス）。`front` は前の端
-fn end_thread(cx: &Ctx, e: &Ends, end: f64, front: bool) -> Option<lensbench_project::ThreadEnd> {
-    let (rmax, eps) = (cx.rmax, cx.eps);
-    let relief = |major: f64| relief_next_to(e.bores, major);
-    let thread_of = |r: f64, female: bool| thread_fits(cx.sc(2.0 * r), female, &relief);
-    // 端から 1 mm 以内（面取りの分）
-    let tol = END_TOL_MM / cx.k;
-    let dist = |zz: [f64; 2]| (zz[0] - end).abs().min((zz[1] - end).abs());
-    let far = |zz: [f64; 2]| (zz[0] - end).abs().max((zz[1] - end).abs());
-    // オス: 外径より細い外向きの円柱が端から続く範囲（ねじと逃げ）がねじ込む長さ
-    let narrow: Vec<(f64, [f64; 2])> = e
-        .keep
-        .iter()
-        .flat_map(|x| x.outs.iter().copied())
-        .filter(|o| 2.0 * o.0 < e.outer - SAME_REL * rmax)
-        .collect();
-    if let Some(t) = narrow
-        .iter()
-        .filter(|o| dist(o.1) <= tol)
-        .find_map(|o| thread_of(o.0, false))
-    {
-        let mut reach = 0.0f64;
-        loop {
-            let next = narrow
-                .iter()
-                .filter(|o| dist(o.1) <= reach + tol && far(o.1) > reach + 1e-9)
-                .map(|o| far(o.1))
-                .fold(reach, f64::max);
-            if next <= reach + 1e-9 {
-                break;
-            }
-            reach = next;
-        }
-        if cx.sc(reach) < MIN_THREAD_MM {
-            return None;
-        }
-        return Some(lensbench_project::ThreadEnd {
-            thread: t.name.to_string(),
-            male: true,
-            length: cx.sc(reach),
-            recess: 0.0,
-        });
-    }
-    // メス: 端から最も近い内壁がねじの径（ケージ板のように、ねじの穴の端が外形の端から引っ込んでいても。
-    // 引っ込みは recess）
-    // 同じ近さの内壁が複数なら、ねじの径のもの、次に細いもの（面をたどる順によらない）
-    let nearest = e.keep.iter().flat_map(|x| x.walls.iter()).min_by(|a, b| {
-        let (da, db) = (dist(a.1), dist(b.1));
-        if (da - db).abs() > eps {
-            return da.partial_cmp(&db).unwrap_or(std::cmp::Ordering::Equal);
-        }
-        let ta = thread_of(a.0, true).is_none();
-        let tb = thread_of(b.0, true).is_none();
-        ta.cmp(&tb)
-            .then(a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal))
-    })?;
-    let t = thread_of(nearest.0, true)?;
-    // 山の径で描いたメスと同じ径の素の穴: 前の端で、手がかりがねじの素子と違い内径の幅にだけ合えば素の穴（奥で保持する枠の前の板）
-    let other = |h: f64| t.holds > 0.0 && (h - t.holds).abs() > HOLD_BELOW_MM;
-    let plain =
-        front && cx.hold.is_some_and(other) && (t.major - cx.sc(2.0 * nearest.0)).abs() > 0.05;
-    // ねじの奥: 同じねじの径の内壁が続く範囲（別の立体の短い輪が同じ径の内壁を持っていても、本体の
-    // 長い内壁まで。面をたどる順によらない）
-    let mut reach = far(nearest.1);
-    loop {
-        let next = e
-            .keep
-            .iter()
-            .flat_map(|x| x.walls.iter())
-            .filter(|w| {
-                thread_of(w.0, true).is_some_and(|u| u.name == t.name) && dist(w.1) <= reach + eps
-            })
-            .map(|w| far(w.1))
-            .fold(reach, f64::max);
-        if next <= reach + eps {
-            break;
-        }
-        reach = next;
-    }
-    // ねじの長さは面取りも含める（端から 1 mm 以内の面取りは端まで）
-    let total = e.z[1] - e.z[0];
-    let start = if dist(nearest.1) <= tol {
-        0.0
-    } else {
-        dist(nearest.1)
-    };
-    let stop = if total - reach <= tol { total } else { reach };
-    (!plain && dist(nearest.1) < 0.5 * total && cx.sc(stop - start) >= MIN_THREAD_MM).then(|| {
-        lensbench_project::ThreadEnd {
-            thread: t.name.to_string(),
-            male: false,
-            length: cx.sc(stop - start),
-            // 1 mm 以内は面取り（オスの肩は端の面に当たる）
-            recess: if dist(nearest.1) <= tol {
-                0.0
-            } else {
-                cx.sc(dist(nearest.1))
-            },
-        }
-    })
 }
 
 /// 枠の分からない品: 軸に平行な円の最大の直径と、軸の向きの広がり
