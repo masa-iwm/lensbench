@@ -438,13 +438,6 @@ impl SysHead for SysDoc {
             .map_or(0.0, |g| crate::doc_view::clean(g.t + self.front_inside))
     }
 
-    fn stop_gap_min(&self) -> f64 {
-        front_gap(&self.p, self.active_state()).map_or(0.0, |g| {
-            let t = g.t + self.front_inside;
-            crate::doc_view::clean(t - g.air).max(0.0).min(t)
-        })
-    }
-
     fn set_stop_gap(&mut self, t: f64) -> Result<(), String> {
         let e = FigEdit::Span {
             k: None,

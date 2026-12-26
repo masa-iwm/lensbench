@@ -325,8 +325,9 @@ fn a_dimension_next_to_a_shifted_group_moves_the_air() {
     let q = set(&p, Some("far"), 0, 6.5).unwrap();
     assert_eq!(gaps(&q, Some("far")), [11.0, 6.5, 30.0]);
     assert_eq!(gaps(&q, None), [8.0, 7.0, 30.0]);
-    let e = set(&p, None, FRONT_GAP, 1.0).unwrap_err();
-    assert!(e.contains("2 mm"), "{e}");
+    // 群の移動（2 mm）より短い寸法は、空気が負になる
+    let q = set(&p, None, FRONT_GAP, 1.0).unwrap();
+    assert_eq!(gaps(&q, None), [1.0, 7.0, 30.0]);
     // 絞りの後に空気が無い群・群の中に頭の空気がある群
     for inner in [vec![lens("L1")], vec![air(1.0), lens("L1")]] {
         let p = open(Vec::new(), inner);

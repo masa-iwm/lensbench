@@ -210,6 +210,9 @@ fn rows_follow_state_values() {
     d.set(&Item::Air("P".into()), Some("State 2"), Val::Num(7.0));
     assert_eq!(d.read().air("P", Some("State 2")), Some(7.0));
     assert_eq!(d.read().air("P", None), Some(10.0));
+    // 負の間隔も状態の値になる（0 に切り上げない）
+    d.set(&Item::Air("P".into()), Some("State 2"), Val::Num(-3.5));
+    assert_eq!(d.read().air("P", Some("State 2")), Some(-3.5));
 }
 
 /// 軸外の鏡の傾きは置き方の tilt（取り付けのずれ）: 状態の列で変えると状態の値は tilt に書かれ、表は fold でなく tilt を読む
@@ -603,7 +606,7 @@ fn sheet_cells_and_set() {
     let mut sh = mk!(&r);
     // inf は読めるが、無限大は面の曲率半径だけ（空気の厚みは誤り）
     assert!(sh.set(0, 2, "inf").is_err());
-    assert!(sh.set(0, 2, "-1").is_err());
+    sh.set(0, 2, "-1").unwrap();
     // ピックアップのセルは書けない
     assert!(sh.cell(0, 3).ro.is_some());
     // 空にすると基本の値

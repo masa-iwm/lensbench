@@ -193,11 +193,7 @@ pub fn fig_ops(
             let mut ops = Vec::new();
             if let Some(b) = before {
                 let v = gap_val(&q, &rs, state, &b)?;
-                let v = match b {
-                    At::Stop => (v + d).max(0.0),
-                    _ => v + d,
-                };
-                let more = match gap(&q, &rs, state, &b, v)? {
+                let more = match gap(&q, &rs, state, &b, v + d)? {
                     Ok(o) => o,
                     Err(e) => return Some(Err(e)),
                 };
@@ -250,11 +246,7 @@ pub fn fig_ops(
             let mut q = p.clone();
             let mut ops = Vec::new();
             if let (Some(b), Some(v)) = (before_of(p, &rs, *k)?, from.0) {
-                let v = match b {
-                    At::Stop => (v + d).max(0.0),
-                    _ => v + d,
-                };
-                let more = match gap(&q, &rs, state, &b, v)? {
+                let more = match gap(&q, &rs, state, &b, v + d)? {
                     Ok(o) => o,
                     Err(e) => return Some(Err(e)),
                 };
@@ -662,16 +654,13 @@ fn span(
             return Some(Ok(Vec::new()));
         };
         let x = crate::face_edit::air_part(t, g.t + inside, g.air);
-        return Some(x.map(|x| vec![g.set_air(p, state, x)]));
+        return Some(Ok(vec![g.set_air(p, state, x)]));
     };
     let shown = state.and_then(|n| p.with_state(n).ok());
     let now = shown.as_ref().map_or_else(|| rs.to_vec(), rows::rows);
     let r = now.get(k)?;
     let air = r.air_t().unwrap_or(0.0);
-    let x = match crate::face_edit::air_part(t, r.after + inside, air) {
-        Ok(x) => x,
-        Err(e) => return Some(Err(e)),
-    };
+    let x = crate::face_edit::air_part(t, r.after + inside, air);
     gap(p, rs, state, &after_of(rs, k)??, x)
 }
 

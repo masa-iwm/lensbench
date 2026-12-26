@@ -533,8 +533,6 @@ pub trait SysHead {
     fn set_stop_semi(&mut self, r: f64);
     /// 前の絞りから最初の要素までの間隔 [mm]（図の寸法と同じ、今の状態の面の間の長さ。群の移動なども入る）
     fn stop_gap(&self) -> f64;
-    /// 間隔の下限 [mm]（空気でない分。これより短くはできない）
-    fn stop_gap_min(&self) -> f64;
     /// 間隔を t にする（図の寸法と同じ空気に書く）
     fn set_stop_gap(&mut self, t: f64) -> Result<(), String>;
     /// 最初の要素の前の空気 [mm]（前の絞りが無いとき）

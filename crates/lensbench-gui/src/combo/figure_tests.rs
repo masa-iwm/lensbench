@@ -243,7 +243,7 @@ fn click_selects_lead_stop() {
     assert!(!f.frame(Vec::new()).sc.lead);
 }
 
-/// 寸法の数字をクリックして打ち、Enter で決める。負の値は欄を残し、Esc でやめる
+/// 寸法の数字をクリックして打ち、Enter で決める。数でない字は欄を残し、Esc でやめる。負の値も入る
 #[test]
 fn dim_number_edit() {
     let mut f = Fig::new();
@@ -256,11 +256,11 @@ fn dim_number_edit() {
     f.frame(Vec::new());
     assert!(f.view.edit.is_none());
     assert!(close(f.w.gap(0), 12.5));
-    // 負の値: 欄が残り、値は変えない
+    // 数でない字: 欄が残り、値は変えない
     let num = f.dim_text(0);
     f.click(num);
     f.frame(Vec::new());
-    f.frame(vec![egui::Event::Text("-1".into())]);
+    f.frame(vec![egui::Event::Text("-1x".into())]);
     f.key(Key::Enter, Modifiers::NONE);
     f.frame(Vec::new());
     assert!(f.view.edit.is_some());
@@ -270,6 +270,14 @@ fn dim_number_edit() {
     f.frame(Vec::new());
     assert!(f.view.edit.is_none());
     assert!(close(f.w.gap(0), 12.5));
+    let num = f.dim_text(0);
+    f.click(num);
+    f.frame(Vec::new());
+    f.frame(vec![egui::Event::Text("-1".into())]);
+    f.key(Key::Enter, Modifiers::NONE);
+    f.frame(Vec::new());
+    assert!(f.view.edit.is_none());
+    assert!(close(f.w.gap(0), -1.0));
 }
 
 /// 要素を光軸に沿ってドラッグすると前の間隔が増え後の間隔が減る（合計は変わらない）
@@ -1163,9 +1171,6 @@ fn a_dimension_after_an_import_counts_the_length_inside_it() {
         let (gap, air) = (f.w.gap(k).unwrap(), f.w.win().rows.gap_after(k).unwrap());
         assert!((gap - 30.0).abs() < 1e-9, "{name} {gap}");
         assert!((air - (30.0 - rest)).abs() < 1e-9, "{name} {air}");
-        // 厚みより短くはできない
-        let lo = gap_bounds(f.w.win().rows, k, gap)[0];
-        assert!((lo - rest).abs() < 1e-9, "{name} {lo}");
     }
     std::fs::remove_dir_all(&dir).ok();
 }
@@ -1245,8 +1250,6 @@ fn a_dimension_before_an_import_counts_the_length_inside_it() {
             (air.unwrap() - (30.0 - rest)).abs() < 1e-9,
             "{name} {air:?}"
         );
-        let lo = gap_bounds(rows, g, 30.0)[0];
-        assert!((lo - rest).abs() < 1e-9, "{name} {lo}");
     }
     // 有限の物体から: 変えるのは物体距離
     let mut p = test_doc(json!({"type": "epd", "value": 4.0}), vec![before()]);

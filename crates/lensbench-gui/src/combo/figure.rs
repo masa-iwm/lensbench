@@ -488,7 +488,7 @@ fn interact(
                 c,
                 g,
                 df::within(
-                    df::gap_bounds(c.rows, g, v0),
+                    df::gap_bounds(v0),
                     lensbench_gui_base::num::drag_value(v0, dx, false),
                 ),
             );
@@ -594,7 +594,7 @@ fn dim_edit(ui: &mut Ui, resp: &egui::Response, combo: Win, view: &mut View, dim
                     .filter(|v| v.is_finite() && *v >= lo);
                 let err_id = te_id.with("err");
                 if !esc && v.is_none() {
-                    // 数でない・負の値は黙って捨てず、欄を残して赤枠にする（Esc でやめる）
+                    // 数でない・範囲の外の値は黙って捨てず、欄を残して赤枠にする（Esc でやめる）
                     ui.data_mut(|d| d.insert_temp(err_id, true));
                     *focused = false;
                 } else {
@@ -618,11 +618,7 @@ fn dim_edit(ui: &mut Ui, resp: &egui::Response, combo: Win, view: &mut View, dim
                     egui::Stroke::new(1.5_f32, ui.visuals().error_fg_color),
                     egui::StrokeKind::Outside,
                 );
-                te.on_hover_text(if lo < 0.0 {
-                    tr("A number (Esc to cancel)")
-                } else {
-                    tr("A number ≥ 0 (Esc to cancel)")
-                });
+                te.on_hover_text(tr("A number (Esc to cancel)"));
             }
         } else {
             done = Some((*g, None));
@@ -703,8 +699,7 @@ pub(super) fn type_to_edit(ui: &mut Ui, combo: Win, view: &mut View) {
                 })
                 .collect()
         });
-        let minus = df::gap_range(g)[0] < 0.0;
-        let ok = |c: char| c.is_ascii_digit() || ".,".contains(c) || (minus && c == '-');
+        let ok = |c: char| c.is_ascii_digit() || ".,-".contains(c);
         if !t.is_empty() && t.chars().all(ok) {
             view.start_edit(combo, g);
             if let Some(e) = view.edit.as_mut() {

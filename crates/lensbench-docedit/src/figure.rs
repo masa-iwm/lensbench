@@ -74,20 +74,20 @@ pub fn solved_gaps(
     out
 }
 
-/// 寸法 g に入れられる値の範囲 [mm]（物体は、最初の面の先に集まる虚物体なら負）
+/// 寸法に入れられる値の範囲 [mm]。負は、仮の面・虚像・虚物体の側
 pub fn gap_range(g: usize) -> [f64; 2] {
     match g {
         OBJECT_GAP => [-1e9, 1e9],
-        _ => [0.0, 1e5],
+        _ => [-1e5, 1e5],
     }
 }
 
-/// ドラッグ・矢印で値 from の寸法 g を動かせる範囲（0 と、空気が 0 になる所で止める。虚物体は負のまま）
-pub fn gap_bounds(dv: &DocView, g: usize, from: f64) -> [f64; 2] {
-    match g {
-        OBJECT_GAP if from < 0.0 => [f64::NEG_INFINITY, 0.0],
-        OBJECT_GAP => [0.0, f64::INFINITY],
-        _ => [dv.gap_rest(g).max(0.0).min(from), f64::INFINITY],
+/// ドラッグ・矢印で値 from の寸法を動かせる範囲。引いたはずみで面が入れ替わらないように 0 で止め、もう負なら負のまま
+/// （0 をまたぐ値は打って入れる）
+pub fn gap_bounds(from: f64) -> [f64; 2] {
+    match from < 0.0 {
+        true => [f64::NEG_INFINITY, 0.0],
+        false => [0.0, f64::INFINITY],
     }
 }
 

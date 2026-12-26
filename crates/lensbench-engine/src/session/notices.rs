@@ -25,11 +25,12 @@ impl Session {
         n
     }
 
-    /// 解析の結果に足す、解析の外の注意（[`Session::fit`]・[`from_source::glass_notes`]・[`Session::overfill`]）
+    /// 解析の結果に足す、解析の外の注意（[`Session::fit`]・[`from_source::glass_notes`]・[`from_source::overlap_notes`]・[`Session::overfill`]）
     pub(crate) fn system_notes(&self) -> Vec<String> {
         let mut out = self.fit().notes.clone();
         if let Ok(sys) = self.current_system() {
             out.extend(from_source::glass_notes(&sys));
+            out.extend(from_source::overlap_notes(&sys));
         }
         out.extend(self.overfill());
         out
@@ -140,6 +141,10 @@ pub(super) fn notices(sess: &Session, p: &Value) -> Result<Value, RpcErr> {
     for t in from_source::glass_notes(&sys) {
         let at = placed(&t, &blocks).map(|id| Target::Block(id.into()));
         out.push(notice("glass_thickness", false, t, at));
+    }
+    for t in from_source::overlap_notes(&sys) {
+        let at = placed(&t, &blocks).map(|id| Target::Block(id.into()));
+        out.push(notice("overlap", false, t, at));
     }
     // 光束が玉や鏡より太い（光線を一番止める面の要素を指す）
     if let Some(t) = sess.overfill() {

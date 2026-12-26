@@ -357,7 +357,7 @@ fn value_ops(
         }
         (Item::Air(id), Some(Val::Num(x))) => {
             find_block(&s.doc.blocks, id)?;
-            de::air_ops(&s.doc, id, Some(n), Some(x.max(0.0)))?
+            de::air_ops(&s.doc, id, Some(n), Some(x))?
         }
         // 操作にできない空気（後に空気を置けない鏡・入れ子の群や BS の後）は、状態が値を持たなければやめるものも
         // 無い。値を持てば断る

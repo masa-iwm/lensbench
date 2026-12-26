@@ -515,13 +515,38 @@ fn a_negative_glass_thickness_is_noted() {
         .map(|d| d.unwrap().path())
         .filter(|d| d.is_dir())
         .collect();
+    // 空気は、次の玉までの合計が負のときだけ（虚像の側の像面までは見ない）
+    let gaps = |a: f64, b: f64| {
+        let mut p = doc(a, lens(5.0));
+        let blocks = p["blocks"].as_array_mut().unwrap();
+        let next = json!({"type": "lens", "id": "H", "source": {"surfaces": lens(5.0)}});
+        let dummy = json!({"type": "surfaces", "id": "D", "surfaces": [{}]});
+        blocks.splice(
+            4..4,
+            [
+                dummy,
+                json!({"type": "air", "t": b}),
+                next,
+                json!({"type": "air", "t": -30}),
+            ],
+        );
+        open(&sv, p);
+        let n = notices(&sv).into_iter();
+        n.filter(|n| n.kind == "overlap").collect::<Vec<_>>()
+    };
+    assert!(gaps(-4.0, 14.0).is_empty());
+    let n = gaps(-4.0, 1.0);
+    assert!(n.len() == 1 && n[0].text.contains("(-3 mm)"), "{n:?}");
+    assert_eq!(n[0].target, Some(Target::Block("G".into())));
+
     for f in std::fs::read_dir(path("examples/projects")).unwrap() {
         let f = f.unwrap().path();
         if f.extension().is_some_and(|x| x == "json") {
             let p = json!({"file": f, "lens_catalogs": cats,
                            "glass_dirs": [path("tests/glass")]});
             call(&sv, "load", p);
-            assert!(found(&sv).is_empty(), "{}: {:?}", f.display(), found(&sv));
+            let bad = |n: &Notice| ["glass_thickness", "overlap"].contains(&n.kind.as_str());
+            assert!(!notices(&sv).iter().any(bad), "{}", f.display());
         }
     }
 }

@@ -1036,6 +1036,25 @@ fn a_solved_thickness_is_marked_in_the_states_table() {
     assert!(pos.unwrap().is_ok());
 }
 
+/// 面の表の空気の間隔は負も入り、入った負の値を打ち直せる（仮の面・虚像。ガラスの厚みは断る）
+#[test]
+fn a_negative_gap_can_be_typed() {
+    use super::turn_rows::{open_sample, type_cell};
+    let _g = serial();
+    let mut h = open_sample("P5_triplet_blocks");
+    let rows = &h.state().c.d.sys.ld_rows;
+    let n = rows.len();
+    let gap = n - 2;
+    let glass = (1..n).find(|&j| !rows[j].material.is_empty()).unwrap();
+    assert!(rows[gap].material.is_empty() && rows[gap].t > 0.0);
+    for t in [-4.0, -3.5, -3.5, 6.0] {
+        assert!(type_cell(&mut h, gap, lens_data::Col::T, t), "{t}");
+        settle(&mut h);
+        assert_eq!(h.state().c.d.sys.ld_rows[gap].t, t);
+    }
+    assert!(!type_cell(&mut h, glass, lens_data::Col::T, -1.0));
+}
+
 /// 見本 f の、傾けた・折った後のレンズとビームスプリッターの面: (面, 向きが逆の厚みを断るか)
 pub(super) fn turned_glass(f: &str, state: Option<&str>) -> &'static [(usize, bool)] {
     match f {

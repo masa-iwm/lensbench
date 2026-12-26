@@ -369,16 +369,6 @@ impl DocView {
         }
     }
 
-    /// 寸法 g（物体までのほか）のうち、空気のブロック 1 つの値でない分 [mm]（群の移動など。寸法を変えても残る）
-    pub fn gap_rest(&self, g: usize) -> f64 {
-        let air = match g {
-            OBJECT_GAP => return 0.0,
-            FRONT_GAP => self.stop_gap(),
-            k => self.gap_after(k),
-        };
-        clean(self.gap(g).unwrap_or(0.0) - air.unwrap_or(0.0))
-    }
-
     /// インポートの中にある前後の長さ inside を、行の間の長さに足す。文書には無い長さで、系を組んだ答えから入れる
     /// （[`lensbench_draw::blocks::block_inside`]）。OFF のインポートには足さない
     pub fn with_inside(mut self, inside: &[Inside]) -> DocView {

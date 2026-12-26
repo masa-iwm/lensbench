@@ -309,7 +309,7 @@ fn the_gap_after_the_stop_writes_a_named_air() {
     }
 }
 
-/// 前の絞りの後の間隔は、群の移動も入れた面の間の長さ。空気でない分より短くはできず、断っても文書は変わらない
+/// 前の絞りの後の間隔は、群の移動も入れた面の間の長さ。変えても移動は残り、負にもできる（絞りがレンズの中）
 #[test]
 fn the_gap_after_the_stop_keeps_the_group_shift() {
     let v = serde_json::json!({
@@ -320,15 +320,16 @@ fn the_gap_after_the_stop_keeps_the_group_shift() {
     });
     let p = lensbench_docedit::doc_open::open(&v, "/".as_ref()).unwrap();
     let mut d = SysDoc::new(&p, None, &Default::default());
-    assert_eq!((d.stop_gap(), d.stop_gap_min()), (2.0, 2.0));
+    assert_eq!(d.stop_gap(), 2.0);
     d.set_stop_gap(5.0).unwrap();
-    assert_eq!((d.stop_gap(), d.stop_gap_min()), (5.0, 2.0));
-    let before = d.clone();
-    assert!(d.set_stop_gap(1.0).is_err());
-    assert_eq!(d, before);
+    assert_eq!(d.stop_gap(), 5.0);
+    for t in [1.0, -3.0, 5.0] {
+        d.set_stop_gap(t).unwrap();
+        assert_eq!(d.stop_gap(), t);
+    }
     // 最初のインポートの中にある前の長さも同じ
     d.front_inside = 4.0;
-    assert_eq!((d.stop_gap(), d.stop_gap_min()), (9.0, 6.0));
+    assert_eq!(d.stop_gap(), 9.0);
     d.set_stop_gap(10.0).unwrap();
-    assert_eq!((d.stop_gap(), d.stop_gap_min()), (10.0, 6.0));
+    assert_eq!(d.stop_gap(), 10.0);
 }

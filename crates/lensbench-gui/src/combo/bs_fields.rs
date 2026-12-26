@@ -32,7 +32,7 @@ pub(crate) fn bs_ports(ui: &mut Ui, t: &lensbench_project::Project, id: &str) ->
             let mut air = p.air;
             ui.add(
                 lensbench_gui_kit::widgets::Num::new(&mut air)
-                    .range(0.0..=1e5)
+                    .range(-1e5..=1e5)
                     .max_decimals(4)
                     .prefix(format!("{} ", tr("air")))
                     .suffix(" mm"),

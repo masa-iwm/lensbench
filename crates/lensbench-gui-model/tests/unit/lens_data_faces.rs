@@ -285,6 +285,12 @@ fn a_negative_glass_thickness_is_refused() {
     assert!(put(&s, -50.0).unwrap_err().contains("0 or more"));
     s.rows[2].material = s.rows[1].material.clone();
     assert!(put(&s, -50.0).is_ok());
+    // 要素の後ろの空気は負でもよい（仮の面・虚像）
+    let t = Map::from_iter([("t".to_string(), json!(-4.0))]);
+    let w = route(&s.doc, &s.map(), &s.rows, 2, t).unwrap().0;
+    let w = (s.map().to_air(2, s.rows[2].t, w, &s.doc, None)).unwrap();
+    let gap = write_ops(&s.doc, &s.gui, &s.map(), &s.rows, &w).unwrap();
+    assert_eq!(s.after(&gap.ops)["blocks"][1]["t"], json!(-4.0));
 }
 
 /// 空気の中の座標ブレーク・折りミラーの後のガラスは、ガラスの厚み。ガラスの中で折った後は、ガラスの一部

@@ -153,7 +153,7 @@ fn object_thickness_follows_the_state() {
 }
 
 /// 行の厚さに空気のほかの分（群の移動・外した要素の後の空気・面の並びの自分の厚さ）が入っていれば、変えた分だけ空気を
-/// 動かす。空気が負になるまで短くはできない。空気だけなら打った値のまま
+/// 動かす。空気だけ負になってもよい。空気だけなら打った値のまま
 #[test]
 fn gaps_move_the_air_by_the_change() {
     use lensbench_docedit::elem::ElemKind;
@@ -184,10 +184,11 @@ fn gaps_move_the_air_by_the_change() {
     let zoom = |s, row, x| to_air("P17_zoom_three_groups", "G1", Some(s), row, x);
     assert_eq!(zoom("mid", 42.0, 42.5), Ok(40.5));
     assert_eq!(zoom("wide", 40.0, 41.3), Ok(41.3));
-    assert!(zoom("mid", 42.0, 1.5).is_err());
+    assert_eq!(zoom("mid", 42.0, 1.5), Ok(-0.5));
+    assert_eq!(zoom("wide", 40.0, -4.0), Ok(-4.0));
     // 外した L2 の厚さ 2 と後の空気 60 が入る
     assert_eq!(to_air("P2_off_air", "L", None, 65.0, 65.5), Ok(3.5));
     // ND の自分の厚さ 5（後の空気は無い）
     assert_eq!(to_air("P27_power_budget", "ND", None, 5.0, 5.5), Ok(0.5));
-    assert!(to_air("P27_power_budget", "ND", None, 5.0, 4.5).is_err());
+    assert_eq!(to_air("P27_power_budget", "ND", None, 5.0, 4.5), Ok(-0.5));
 }

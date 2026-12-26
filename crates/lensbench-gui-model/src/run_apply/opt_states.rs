@@ -225,9 +225,6 @@ pub fn state_values(
             }
             continue;
         };
-        if i.item == "t" && x < 0.0 {
-            return Err(tr("The spacing must be 0 or more").into());
-        }
         out.ops.extend(writes(t, &i, x, &on, &off));
         put.push((name, i, x, on));
     }

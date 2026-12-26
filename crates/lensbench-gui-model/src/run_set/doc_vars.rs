@@ -235,9 +235,6 @@ impl Motions {
 pub fn motion_doc(t: &Project, state: Option<&str>, moves: &Motions) -> Result<Project, String> {
     let mut q = t.clone();
     for (id, x) in &moves.airs {
-        if *x < 0.0 {
-            return Err(tr("The spacing must be 0 or more").into());
-        }
         let ops = lensbench_docedit::doc_edit::air_ops(&q, id, state, Some(*x));
         let ops = ops.ok_or_else(|| tr("This value cannot be changed here").to_string())?;
         q = lensbench_project::doc_ops::apply(&q, &ops)?;

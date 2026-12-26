@@ -339,33 +339,39 @@ fn params_carry_their_target() {
     }
 }
 
+/// 厚みと後ろの媒質だけの面の並び（面 1 が絞り。edit で面を直す）
+fn simple(
+    rows: &[(f64, lensbench_core::material::Material)],
+    edit: impl Fn(&mut Vec<lensbench_core::surface::Surface>),
+) -> System {
+    let mut s = load("A0");
+    s.edit(|p| {
+        p.units.clear();
+        p.solves.clear();
+        p.pickups.clear();
+        p.surfaces.truncate(rows.len());
+        for (d, (t, m)) in p.surfaces.iter_mut().zip(rows) {
+            *d = lensbench_core::surface::Surface {
+                t: *t,
+                mat: m.clone(),
+                ..Default::default()
+            };
+        }
+        p.surfaces[1].stop = true;
+        p.glrs = 1;
+        edit(&mut p.surfaces);
+        Ok(())
+    })
+    .unwrap();
+    s
+}
+
 /// 負のガラスの厚みは光の進む向きで見る: 裏面鏡の戻り（系の厚みは負）は正しく、往路か復路が逆なら挙げる
 #[test]
 fn negative_glass_follows_the_light() {
     use lensbench_core::material::Material;
-    use lensbench_core::surface::Surface;
     let glass = || Material::Glass("N-BK7".into());
-    let of = |rows: &[(f64, Material)]| {
-        let mut s = load("A0");
-        s.edit(|p| {
-            p.units.clear();
-            p.solves.clear();
-            p.pickups.clear();
-            p.surfaces.truncate(rows.len());
-            for (d, (t, m)) in p.surfaces.iter_mut().zip(rows) {
-                *d = Surface {
-                    t: *t,
-                    mat: m.clone(),
-                    ..Surface::default()
-                };
-            }
-            p.surfaces[1].stop = true;
-            p.glrs = 1;
-            Ok(())
-        })
-        .unwrap();
-        s.negative_glass()
-    };
+    let of = |rows: &[(f64, Material)]| simple(rows, |_| {}).negative_glass();
     let air = || Material::Air;
     let back = |go: f64, ret: f64| {
         let mirror = (ret, Material::Mirror);
@@ -392,4 +398,51 @@ fn negative_glass_follows_the_light() {
     };
     assert!(inner(8.0, -3.0).is_empty());
     assert_eq!(inner(3.0, -8.0), [(1, -5.0)]);
+}
+
+/// 玉・鏡の間の空気は合計で見る: 間の仮の面・絞りの手前が負でも、次の玉が先にあれば挙げない。物体と像面までは見ない
+#[test]
+fn overlaps_look_at_the_whole_air_between_lenses() {
+    use lensbench_core::material::Material;
+    use lensbench_core::surface::Tilt;
+    let (air, glass) = (|| Material::Air, || Material::Glass("N-BK7".into()));
+    // 玉（厚み 3）・空気 a・仮の面・空気 b・玉・像まで c
+    let two = |a: f64, b: f64, c: f64, tilt: f64| {
+        let rows = [
+            (10.0, air()),
+            (3.0, glass()),
+            (a, air()),
+            (b, air()),
+            (3.0, glass()),
+            (c, air()),
+            (0.0, air()),
+        ];
+        let turn = |v: &mut Vec<lensbench_core::surface::Surface>| {
+            let d = [0.0, 0.0, tilt, 0.0, 0.0];
+            v[3].before = (tilt != 0.0).then_some(Tilt { d, order: 0 });
+        };
+        simple(&rows, turn).overlaps()
+    };
+    assert!(two(-4.0, 14.0, 40.0, 0.0).is_empty());
+    assert!(two(14.0, -4.0, -40.0, 0.0).is_empty());
+    assert!(two(-4.0, 4.0, 40.0, 0.0).is_empty());
+    assert_eq!(two(-4.0, 1.0, 40.0, 0.0), [(2, 4, -3.0)]);
+    // 間で傾いても同じ
+    assert!(two(-4.0, 14.0, 40.0, 5.0).is_empty());
+    assert_eq!(two(-4.0, 1.0, 40.0, 5.0).len(), 1);
+    // 鏡の後ろは負の厚みが光の向き
+    let back = |t: f64| {
+        let rows = [
+            (10.0, air()),
+            (3.0, glass()),
+            (40.0, air()),
+            (t, Material::Mirror),
+            (-3.0, glass()),
+            (-20.0, air()),
+            (0.0, air()),
+        ];
+        simple(&rows, |_| {}).overlaps()
+    };
+    assert!(back(-10.0).is_empty());
+    assert_eq!(back(10.0), [(3, 4, -10.0)]);
 }

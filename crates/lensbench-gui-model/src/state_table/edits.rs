@@ -208,7 +208,7 @@ impl McEdit {
             }
             McEdit::Clear(Item::On(l), n) => de::on_ops(t, &id(l)?, Some(n), None)?,
             McEdit::Set(Item::Air(l), st, Val::Num(x)) => {
-                de::air_ops(t, &id(l)?, st.as_deref(), Some(x.max(0.0)))?
+                de::air_ops(t, &id(l)?, st.as_deref(), Some(*x))?
             }
             McEdit::Clear(Item::Air(l), n) => de::air_ops(t, &id(l)?, Some(n), None)?,
             McEdit::AddState { name, from, after } => vec![DocOp::AddState {

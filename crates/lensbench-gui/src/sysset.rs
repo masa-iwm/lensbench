@@ -316,13 +316,12 @@ impl form::Extra for ComboExtra<'_> {
                     fields::row(ui, tr("Gap"), |ui, lbl| {
                         ui.add(
                             lensbench_gui_kit::widgets::Num::new(&mut t)
-                                .range(c.stop_gap_min()..=1e5)
+                                .range(-1e5..=1e5)
                                 .suffix(" mm"),
                         )
                         .labelled_by(lbl);
                     });
                     if t != t0 {
-                        // 断るのは下限より短い値だけで、欄の範囲が止めている
                         c.set_stop_gap(t).ok();
                     }
                 }

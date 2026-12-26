@@ -214,7 +214,7 @@ impl View {
     /// 寸法 g を d 増やす編集を積む（[`gap_bounds`]、[`View::gap_to`]）
     fn gap_by(&mut self, w: Win, g: usize, d: f64) {
         if let Some(v) = self.gap_now(w, g) {
-            self.gap_to(w, g, within(gap_bounds(w.rows, g, v), v + d));
+            self.gap_to(w, g, within(gap_bounds(v), v + d));
         }
     }
 

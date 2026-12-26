@@ -4,7 +4,7 @@
 //! （serve の `blocks`）を使う。
 
 use crate::elem::ElemKind;
-use crate::i18n::{tr, trf};
+use crate::i18n::tr;
 use lensbench_project::{Block, Project};
 use serde_json::{Map, Value};
 
@@ -80,20 +80,15 @@ pub fn with_sign(v: Value, s: f64) -> Value {
     }
 }
 
-/// 今 now の間隔（うち空気のブロックが air）を t にするときの空気の値。ほかの分（群の移動など）は残すので、それより短くは
-/// できない
-pub fn air_part(t: f64, now: f64, air: f64) -> Result<f64, String> {
+/// 今 now の間隔（うち空気のブロックが air）を t にするときの空気の値。ほかの分（群の移動など）は残すので、空気だけ負に
+/// なることもある
+pub fn air_part(t: f64, now: f64, air: f64) -> f64 {
     let other = now - air;
     if other.abs() <= 1e-9 {
-        return Ok(t);
+        return t;
     }
     // 引き算の丸めの端を文書に残さない
-    let x = crate::doc_view::clean(t - other);
-    // もう負の空気（状態の移動を戻した後など）を伸ばすのは断らない
-    if x < 0.0 && x < air {
-        return Err(trf("The spacing here includes {} mm besides the gap after the element (its own thickness, a group shift), so it can't be made shorter than that", &[&((other * 1e6).round() / 1e6)]));
-    }
-    Ok(x)
+    crate::doc_view::clean(t - other)
 }
 
 impl FaceMap {
@@ -233,7 +228,7 @@ impl FaceMap {
                 | FaceWrite::BackGap { t, .. }
                 | FaceWrite::StopGap(t) = &mut w
                 {
-                    *t = air_part(*t, row, air)?;
+                    *t = air_part(*t, row, air);
                 }
                 Ok(w)
             })
@@ -580,12 +575,12 @@ impl FaceMap {
         }
     }
 
-    /// 表の行 j に打った厚さ x を間隔（0 以上）に（奇数回反射した後は符号が逆）
+    /// 表の行 j に打った厚さ x を間隔に（奇数回反射した後は符号が逆）。空気なら負にもなる（仮の面・虚像）
     fn gap_of(&self, j: usize, x: f64) -> Result<f64, String> {
         let t = self.block_value(j, "t", Value::from(x));
         let t = t.as_f64().unwrap_or(x);
-        if t < 0.0 {
-            return Err(tr("The spacing must be 0 or more").into());
+        if t < 0.0 && self.rows.get(j).is_some_and(|r| r.glass) {
+            return Err(negative_glass());
         }
         Ok(t)
     }

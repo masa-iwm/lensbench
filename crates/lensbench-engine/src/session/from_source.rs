@@ -639,10 +639,11 @@ pub(crate) struct Fit {
 }
 
 /// 合わせた値が今の光源・カメラに合っていないときの注意（[`fit_check`] の `notes`。印が無い・プロジェクトでなければ
-/// 空）と、系 sys の厚みが負のガラス（[`glass_notes`]）と、光束が玉や鏡より太いときの注意。解析の結果の `warnings` に足す（CLI・Python・serve で同じ文）。判定できなければその誤りを注意に
+/// 空）と、系 sys の厚みが負のガラス（[`glass_notes`]）・重なる玉や鏡（[`overlap_notes`]）と、光束が玉や鏡より太いときの注意。解析の結果の `warnings` に足す（CLI・Python・serve で同じ文）。判定できなければその誤りを注意に
 pub fn system_notes(fs: &FileSource, sys: &lensbench_core::System) -> Vec<String> {
     let mut out = fit(fs).notes;
     out.extend(glass_notes(sys));
+    out.extend(overlap_notes(sys));
     out.extend(lensbench_analysis::footprint::overfill_note(sys));
     out
 }
@@ -653,6 +654,16 @@ pub(crate) fn glass_notes(sys: &lensbench_core::System) -> Vec<String> {
         .map(|(k, t)| {
             let t = lensbench_core::text::fmt_num((t * 1e6).round() / 1e6);
             format!("surface {k}: the glass after it has a negative thickness ({t} mm), so the results are not those of a lens that can be made")
+        })
+        .collect()
+}
+
+/// 光の進む向きに見て、次の玉か鏡が手前にある（間の空気の合計が負の）注意。前の面を言う
+pub(crate) fn overlap_notes(sys: &lensbench_core::System) -> Vec<String> {
+    (sys.overlaps().iter())
+        .map(|(k, j, t)| {
+            let t = lensbench_core::text::fmt_num((t * 1e6).round() / 1e6);
+            format!("surface {k}: the air up to the next lens or mirror (surface {j}) is negative in total ({t} mm), so the two overlap")
         })
         .collect()
 }

@@ -418,7 +418,6 @@ pub fn check(it: &Item, v: &Val, what: &str) -> Result<(), String> {
                 Err(trf("Value of {} is not a number: {}", &[&what, &t]))
             }
         }
-        (Item::Air(_), Val::Num(x)) if *x < 0.0 => Err(trf("{} must be 0 or more", &[&what])),
         (Item::Config(_), Val::Int(0)) => Err(trf("{} must be more than 0", &[&what])),
         _ => Ok(()),
     }

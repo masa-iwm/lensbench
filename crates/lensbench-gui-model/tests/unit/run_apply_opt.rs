@@ -227,7 +227,11 @@ fn results_over_states_go_to_the_states_they_were_solved_for() {
     let (p, rest) = put(&one, &[], Some("b")).unwrap();
     assert_eq!(["a", "b", "c"].map(|n| at(&p, n)[1]), [0.0, 3.0, 5.0]);
     assert_eq!(rest, [("d2.t".to_string(), 6.0)]);
-    assert!(put(&result(&[("d1.t", -1.0, None)]), &all, None).is_err());
+    // 間隔は負の結果もそのまま入る（共通の値も、状態の値も）
+    let neg = result(&[("d1.t", -1.5, None), ("d2.t", -2.5, Some(&[2]))]);
+    let (p, _) = put(&neg, &all, None).unwrap();
+    assert_eq!(["a", "b", "c"].map(|n| at(&p, n)[0]), [-1.5; 3]);
+    assert_eq!(["a", "b", "c"].map(|n| at(&p, n)[2]), [6.0, -2.5, 6.0]);
 }
 
 /// 結果を入れられない変数は、回す前に理由を出す。群の移動・間隔は断らない

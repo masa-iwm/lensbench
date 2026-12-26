@@ -332,10 +332,8 @@ The system changed before the edit was finished, so the edit was not applied. Tr
 The previous edit is still being applied. Try again when it is done	前の変更を当てています。終わってからもう一度変えてください
 The system is being rebuilt. Try again when it is done	組み直しています。終わってからもう一度変えてください
 The project will be saved when the system is rebuilt	組み直しが終わったら保存します
-The spacing must be 0 or more	間隔は 0 以上
 {} decides this value, so the value written here ({}) is not used. To use it, remove it in the Lens Data table (right-click the cell)	{} が値を決めているので、ここに書いた値（{}）は使われません。使うには、レンズデータの表で外してください（セルを右クリック）
 The thickness of a glass must be 0 or more	ガラスの厚みは 0 以上
-The spacing here includes {} mm besides the gap after the element (its own thickness, a group shift), so it can't be made shorter than that	この間隔には要素の後ろの間隔のほかに {} mm（要素の厚み・群の移動など）が入っているので、それより短くできません
 The spacing after this surface is on the coordinate row after it	この面の後の間隔は、後ろの座標の行にあります
 The position of the next element sets this spacing, so it can't be changed here	この間隔は次の要素の位置で決まるので、ここでは変えられません
 Changed in Lens Data: {}	面の表で変えた値 {} 件
@@ -1394,7 +1392,6 @@ Load	読み込み
 Reload	再読み込み
 Analysis	解析
 Swap	差し替え
-A number ≥ 0 (Esc to cancel)	0 以上の数（Esc でキャンセル）
 A number (Esc to cancel)	数（Esc でキャンセル）
 Flip the splitting surface of the BS	BS の分割面の向きを逆に
 {} must be at least {}	{} は {} 以上

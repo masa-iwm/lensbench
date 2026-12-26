@@ -114,7 +114,7 @@ fn a_finite_object_has_a_dimension() {
     assert!(solved(&view(&far, None)).is_empty());
 }
 
-/// 引く・矢印では 0 をまたがない（物体は、虚物体の側なら負のまま）。群の移動の入る寸法は、空気が 0 になる所で止まる
+/// 引く・矢印では 0 をまたがない（もう負なら負のまま）。打てば負も入る。群の移動の入る寸法も、面の間の長さが 0 の所で止まる
 #[test]
 fn a_moved_gap_stops_at_zero() {
     let v = json!({
@@ -128,13 +128,30 @@ fn a_moved_gap_stops_at_zero() {
     });
     let p = lensbench_docedit::doc_open::open(&v, "/".as_ref()).unwrap();
     let dv = DocView::build(&p, None, &GuiView::default());
-    let go = |g, from, to| within(gap_bounds(&dv, g, from), to);
-    let object = |from, to| go(OBJECT_GAP, from, to);
-    assert_eq!([object(3.0, -1.0), object(3.0, 2.0)], [0.0, 2.0]);
-    assert_eq!([object(-3.0, 1.0), object(-3.0, -4.0)], [0.0, -4.0]);
-    assert!(gap_range(OBJECT_GAP)[0] < 0.0 && gap_range(FRONT_GAP)[0] == 0.0);
+    let go = |from, to| within(gap_bounds(from), to);
+    assert_eq!([go(3.0, -1.0), go(3.0, 2.0)], [0.0, 2.0]);
+    assert_eq!([go(-3.0, 1.0), go(-3.0, -4.0)], [0.0, -4.0]);
+    assert!([OBJECT_GAP, FRONT_GAP, 0]
+        .iter()
+        .all(|&g| gap_range(g)[0] < 0.0));
     // 前は空気 5 と移動 2、後ろは空気 7 から移動 2 を引く
     assert_eq!([dv.gap(FRONT_GAP), dv.gap(0)], [Some(7.0), Some(5.0)]);
-    assert_eq!([dv.gap_rest(FRONT_GAP), dv.gap_rest(0)], [2.0, -2.0]);
-    assert_eq!([go(FRONT_GAP, 7.0, 1.0), go(0, 5.0, -1.0)], [2.0, 0.0]);
+    // 負の値を打つと、群の移動は残して空気だけが変わる
+    let typed = |k, t| {
+        let e = lensbench_docedit::fig_edit::FigEdit::Span { k, t, inside: 0.0 };
+        let ops = lensbench_docedit::fig_edit::fig_ops(&p, None, &e);
+        let q = lensbench_project::doc_ops::apply(&p, &ops.unwrap().unwrap()).unwrap();
+        let dv = DocView::build(&q, None, &GuiView::default());
+        let g = k.unwrap_or(FRONT_GAP);
+        (
+            dv.gap(g),
+            if k.is_none() {
+                dv.stop_gap()
+            } else {
+                dv.gap_after(0)
+            },
+        )
+    };
+    assert_eq!(typed(None, -1.0), (Some(-1.0), Some(-3.0)));
+    assert_eq!(typed(Some(0), -4.0), (Some(-4.0), Some(-2.0)));
 }
