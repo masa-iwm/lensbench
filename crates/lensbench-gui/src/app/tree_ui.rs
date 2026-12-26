@@ -501,7 +501,11 @@ impl Core {
             (Do::Node(NodeAct::Save, _), Some(at)) => {
                 self.msgs.push(Msg::Combo(combo::Act::SaveToCatalog(at)))
             }
-            (Do::Node(NodeAct::Swap, _), _) => self.msgs.push(Msg::FocusKind(Kind::Catalog)),
+            (Do::Node(NodeAct::Swap, _), _) => {
+                self.msgs.push(Msg::FocusKind(Kind::Catalog));
+                // 部品の区画がもう出ていると何も変わって見えないので、次にすることを出す
+                self.info(tr("Choose a part in the Parts panel and press Replace"));
+            }
             (Do::Node(NodeAct::Reverse, _), None) => {
                 if let What::Group(id) = &n.what {
                     self.reverse_group(n, id);

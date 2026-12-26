@@ -169,6 +169,8 @@ fn catalog_ids_avoid_bad_characters() {
     let id = |part: &str| lensbench_docedit::fig_edit::new_id(&p, &Block::new_catalog("V", part));
     assert_eq!(id("AC254-050-A"), "AC254-050-A");
     assert_eq!(id(" LA1/2:B "), "LA1-2-B");
+    // 数字だけの型番は面の番号と紛れてレンズ・群の名前にできない
+    assert_eq!(id("32917"), "P32917");
     assert_eq!(id("  "), ElemKind::Catalog.prefix().to_string() + "1");
 }
 

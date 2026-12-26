@@ -40,6 +40,11 @@ fn flow_property_more_menu() {
     d.select_element(&ids[1]);
     d.press(MORE);
     d.press("Replace from the catalog…");
+    assert!(
+        d.app().c.d.status.text.starts_with("Choose a part"),
+        "nothing tells what to do: {:?}",
+        d.app().c.d.status.text
+    );
     assert!(d.app().c.d.p.sel.elem() == Some(ids[1].as_str()));
     assert!(
         d.app().c.d.lay.areas.single_of(&Kind::Catalog).is_some(),

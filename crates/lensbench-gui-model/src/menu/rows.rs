@@ -261,7 +261,8 @@ fn system_rows(h: &dyn Host) -> Vec<Row> {
     let sec =
         |s: Sec, words: &str| -> Row { item(s.name(), words, Cmd::Section(s)).on(can).into() };
     let focus = |how: Refocus, words: &str| -> Row {
-        item(how.label(), words, Cmd::FocusImage(how))
+        let words = format!("{words} {}", tr("focusing"));
+        item(how.label(), &words, Cmd::FocusImage(how))
             .on(h.can_refocus())
             .tip(how.tip())
             .into()

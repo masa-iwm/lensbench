@@ -244,8 +244,8 @@ pub fn unvignetted(s: &System, field: FieldSel, w: usize, n: usize, vig: bool) -
 
 /// [`overfill_note`] の瞳の格子（n×n）
 const OVERFILL_GRID: usize = 15;
-/// 注意を出す、届かない光線の割合。中心遮蔽の望遠鏡（面積で 1〜2 割）は超えない
-const OVERFILL_SHARE: f64 = 0.3;
+/// 注意を出す、届かない光線の割合。穴のある鏡の中心遮蔽（面積で 1 割前後）はふつう超えない
+const OVERFILL_SHARE: f64 = 0.2;
 
 /// 光束が玉や鏡より太く、光線の多く（[`OVERFILL_SHARE`] より多く）が像面へ届かないときの注意（英語）。軸に一番近い視野の
 /// 主波長で見る。わざと切る所（空気の中の絞り・開口・遮蔽）で止まる光線は

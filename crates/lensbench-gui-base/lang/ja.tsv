@@ -175,6 +175,7 @@ Decenter y	偏心 y
 Tilt x	チルト x
 Tilt y	チルト y
 Image at paraxial focus	像面を近軸の焦点へ
+focusing	ピント合わせ
 Image at paraxial focus (last air {} mm)	像面を近軸の焦点へ（最後の間隔 {} mm）
 Image at smallest spot	像面を最小スポットへ
 Image at smallest spot (last air {} mm)	像面を最小スポットへ（最後の間隔 {} mm）
@@ -3206,6 +3207,7 @@ Part of the system	使う
 More for the selected item	選んだものの操作
 Mounting error: decenter and tilt move only this element; the optical axis of the following elements stays where it was	取り付けのずれ: 偏心・チルトはこの要素だけを動かします。後ろの要素の光軸は元のままです
 Place at	置く所
+Choose a part in the Parts panel and press Replace	部品パネルで品を選んで「差し替え」を押してください
 Replace from the catalog…	カタログの品と差し替え…
 Save to catalog…	カタログに保存…
 Save, replace, duplicate, remove and other actions (the right-click menu of the tree)	保存・差し替え・複製・削除などの操作（ツリーの右クリックのメニューと同じ）

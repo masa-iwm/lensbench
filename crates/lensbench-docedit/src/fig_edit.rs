@@ -298,7 +298,13 @@ pub fn fig_ops(
 /// 型番 part から作る id の元（[`new_id`] がカタログの品に付ける id の頭）。型番の `/`・`:` は id に使えない
 /// （`project.bad_id`）ので `-` に、前後の空白は外す。差し替えで id を付け直すかの判定もこれと比べる
 pub fn part_id(part: &str) -> String {
-    part.trim().replace(['/', ':'], "-")
+    let id = part.trim().replace(['/', ':'], "-");
+    // 数字だけの名前は面の番号と紛れてレンズ・群の名前にできない
+    if id.parse::<usize>().is_ok() {
+        format!("P{id}")
+    } else {
+        id
+    }
 }
 
 /// id が型番 part から付けたもの（[`new_id`] の `型番`・`型番#2`…）か。差し替えたら新しい型番に付け直す

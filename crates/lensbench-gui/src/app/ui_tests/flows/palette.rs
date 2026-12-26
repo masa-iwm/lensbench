@@ -151,3 +151,19 @@ fn flow_palette_gives_the_focus_back() {
         assert!(d.doc_text().contains(t), "by_close {by_close}");
     }
 }
+
+/// 打った語が見本の名前にも合うとき、Enter では見本でなく操作が走る
+#[test]
+fn flow_palette_runs_commands_before_samples() {
+    let mut d = Drive::quiet("palette samples", open(A0));
+    d.press_search();
+    d.h.event(egui::Event::Text("focus".into()));
+    d.settle();
+    d.h.key_press(egui::Key::Enter);
+    d.settle();
+    assert!(!d.palette_open());
+    assert!(
+        !d.shown("P6_states_focus_group.json"),
+        "a sample was opened"
+    );
+}

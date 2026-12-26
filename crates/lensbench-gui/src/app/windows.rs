@@ -44,7 +44,12 @@ pub(super) struct Wins {
     /// つながっているモニタ（`[左, 上, 右, 下]`、論理座標）と、本体の窓の左上
     screens: Vec<[f32; 4]>,
     main: Option<egui::Pos2>,
+    /// 起動のときに開き直した窓と、描いた回数。本体の窓は後から出て重なるので、出た後に前に出す
+    reopened: std::collections::HashMap<WinKey, u8>,
 }
+
+/// 起動のときに開き直した窓を前に出すまでに描くフレーム数
+const REOPEN_RAISE_AFTER: u8 = 3;
 
 /// 窓を 1 フレーム描いた結果
 struct Shown {
@@ -96,6 +101,9 @@ impl Wins {
         mut body: impl FnMut(&mut Ui, &mut Vec<Msg>),
     ) -> Shown {
         let (screens, main) = (&self.screens, self.main);
+        if !self.init.contains_key(&key) && ctx.cumulative_pass_nr() < 5 {
+            self.reopened.insert(key, 0);
+        }
         let init = *self.init.entry(key).or_insert_with(|| {
             // もう無いモニタに置いてあった窓は、本体の上に
             let pos = match main {
@@ -125,6 +133,15 @@ impl Wins {
                 egui::ViewportCommand::Focus,
             ] {
                 ctx.send_viewport_cmd_to(vid, c);
+            }
+        }
+        if let Some(n) = self.reopened.get_mut(&key) {
+            *n += 1;
+            if *n > REOPEN_RAISE_AFTER {
+                self.reopened.remove(&key);
+                ctx.send_viewport_cmd_to(vid, egui::ViewportCommand::Focus);
+            } else {
+                ctx.request_repaint();
             }
         }
         let own = self.palette == Some(key);

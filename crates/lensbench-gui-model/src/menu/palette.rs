@@ -195,6 +195,9 @@ pub fn items<C>(
         let label = trf("Add part: {}", &[&format!("{vendor} {part}")]);
         add(label, query, Cmd::AddPart(vendor.clone(), part.clone()));
     }
+    // 見本は操作より後に（打った語が見本の名前に合っても、Enter で見本が開かない）
+    let sample = format!("{}: ", tr("Samples"));
+    v.sort_by_key(|i| i.label.starts_with(&sample));
     v
 }
 
