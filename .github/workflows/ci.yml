@@ -204,6 +204,8 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: "3.13"
+      # 雛形の Cargo.lock は git に無い。キャッシュの鍵に入るよう、キャッシュより先に写す
+      - run: cp Cargo.lock examples/extension/Cargo.lock
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
         with:
           workspaces: examples/extension -> target
@@ -227,10 +229,7 @@ jobs:
           rustup target add wasm32-unknown-unknown wasm32-wasip1
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
       # wasm-opt（binaryen）。無いと build_web.sh が黙って飛ばしていた（REQUIRE_WASM_OPT で失敗にする）
-      - run: |
-          v=version_123
-          curl -sSfL "https://github.com/WebAssembly/binaryen/releases/download/$v/binaryen-$v-x86_64-linux.tar.gz" | tar xz -C "$RUNNER_TEMP"
-          echo "$RUNNER_TEMP/binaryen-$v/bin" >> "$GITHUB_PATH"
+      - run: .github/scripts/install_binaryen.sh
       # wasm-bindgen-cli は Cargo.lock の wasm-bindgen と同じ版
       - run: |
           v=$(grep -A1 '^name = "wasm-bindgen"$' Cargo.lock | sed -n 's/^version = "\(.*\)"/\1/p')

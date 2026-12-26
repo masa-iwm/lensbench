@@ -10,6 +10,10 @@ CI で apt の包みを入れる（`ci.yml` の gui-tour、`pages.yml`）。
 
 web ジョブの Playwright は `--with-deps` を使わない。Chromium の共有ライブラリはランナーの像に入っており、apt の障害で落ちないようにするため。
 
+## install_binaryen.sh
+
+Web 版のビルドで使う wasm-opt（binaryen）を入れる。版と SHA-256 はこのファイルに書き、合わなければ止める。版を上げるときは、リリースに付いている `.sha256` の値も一緒に書き換える。
+
 ## ci_artifact_run.sh
 
 コミットの CI の成果物（`site-book` など）を持つ成功した run を探す（`pages.yml`）。その run → そのコミットの push の run → 同じ木の PR の head の run の順。

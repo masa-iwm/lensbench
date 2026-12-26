@@ -128,9 +128,7 @@ jobs:
           rustup toolchain install "$nightly" --profile minimal -c rust-src -t wasm32-unknown-unknown
           rustup toolchain install
           rustup target add wasm32-unknown-unknown
-          v=version_123
-          curl -sSfL "https://github.com/WebAssembly/binaryen/releases/download/$v/binaryen-$v-x86_64-linux.tar.gz" | tar xz -C "$RUNNER_TEMP"
-          echo "$RUNNER_TEMP/binaryen-$v/bin" >> "$GITHUB_PATH"
+          .github/scripts/install_binaryen.sh
       - if: steps.src.outputs.run == ''
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
       # wasm-bindgen-cli は Cargo.lock の wasm-bindgen と同じ版
