@@ -8,6 +8,7 @@ use crate::gui_view::GuiView;
 use crate::selection::{FRONT_GAP, OBJECT_GAP};
 use lensbench_draw::blocks::Inside;
 use lensbench_project::rows::{self, Row};
+use lensbench_project::Block;
 
 /// 文書の行と、行ごとの見え方
 #[derive(Default)]
@@ -98,7 +99,6 @@ impl TreeScan<'_> {
 
     /// 並びの要素（gp は並びの中で入っている群、BS の口の先で空に戻る）
     fn elems_in(&mut self, blocks: &[lensbench_project::Block], at: &[String], gp: &[String]) {
-        use lensbench_project::Block;
         for b in blocks {
             if !b.id().is_empty() {
                 self.wheres.insert(b.id().to_string(), at.join(" › "));
@@ -324,7 +324,6 @@ impl DocView {
     /// 行 k の後ろの空気の厚さ（今の状態の値。空気のブロックが無ければ 0）。空気を持てない行（往路を戻る鏡・合流・
     /// 口の先に並びを持つ BS。BS の空気は口の先の頭の空気で、組合せの図・要素の設定で）は None
     pub fn air(&self, k: usize) -> Option<f64> {
-        use lensbench_project::Block;
         let r = self.rows.get(k)?;
         let none = self.branched(k)
             || matches!(
@@ -337,7 +336,6 @@ impl DocView {
     /// 行 k の後の間隔の今の値（状態の値。図の寸法 k）。分岐した BS は出る口の先の頭の空気、空気のブロックが
     /// 無ければ 0。往路を戻る鏡・合流は間隔が無いので None
     pub fn gap_after(&self, k: usize) -> Option<f64> {
-        use lensbench_project::Block;
         let r = self.rows.get(k)?;
         match r.block {
             Block::Mirror { back: true, .. } | Block::Join { .. } => None,
@@ -473,6 +471,11 @@ impl DocView {
                 }
             })
         };
-        list(k).is_some() && list(k) == list(j) && !self.branched(k) && !self.branched(j)
+        // 往路を戻る鏡・合流の後ろには何も来ない
+        let ends = matches!(
+            self.rows.get(k.max(j)).map(|r| &r.block),
+            Some(Block::Mirror { back: true, .. } | Block::Join { .. })
+        );
+        !ends && list(k).is_some() && list(k) == list(j) && !self.branched(k) && !self.branched(j)
     }
 }

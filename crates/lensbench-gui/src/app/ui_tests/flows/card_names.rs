@@ -81,7 +81,9 @@ fn flow_cards_stay_on_their_surfaces() {
     let (p0, r0) = (power(&d), radius(&d));
     assert_eq!(at(&d), j);
     let c = &mut d.h.state_mut().c;
-    let ops = lensbench_docedit::doc_edit::swap_ops(c.d.doc.truth_ref(), &first, 1).unwrap();
+    let ops = lensbench_docedit::doc_edit::swap_ops(c.d.doc.truth_ref(), &first, 1)
+        .unwrap()
+        .unwrap();
     c.apply_doc_ops(&ops).unwrap();
     d.settle_rest();
     assert_ne!(at(&d), j);
@@ -161,7 +163,9 @@ fn flow_plots_and_reports_stay_on_their_surfaces() {
     let face = format!("{first}:1");
     for k in 0..3 {
         let c = &mut d.h.state_mut().c;
-        let ops = lensbench_docedit::doc_edit::swap_ops(c.d.doc.truth_ref(), &first, 1).unwrap();
+        let ops = lensbench_docedit::doc_edit::swap_ops(c.d.doc.truth_ref(), &first, 1)
+            .unwrap()
+            .unwrap();
         c.apply_doc_ops(&ops).unwrap();
         d.settle_rest();
         let (mine, kept) = d.compared("universal-plot");

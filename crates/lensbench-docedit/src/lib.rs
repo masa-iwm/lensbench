@@ -26,6 +26,7 @@ pub mod face_edit;
 pub mod face_items;
 pub mod fig_edit;
 pub mod figure;
+pub(crate) mod gap_keep;
 pub mod group_edit;
 pub mod gui_view;
 pub mod i18n;

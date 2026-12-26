@@ -29,7 +29,7 @@ pub enum PortEdit {
         pick: Box<Block>,
         air: f64,
     },
-    /// 口の先の要素 id を後の空気ごと消す
+    /// 口の先の要素 id を消す（後ろの間隔は前の間隔に足す）
     Remove { bs: String, port: usize, id: String },
 }
 
@@ -113,10 +113,13 @@ pub fn port_ops(p: &Project, e: &PortEdit) -> Option<Result<Vec<DocOp>, String>>
             list.splice(at..at, add);
             Some(set_ports(bs, &ports))
         }
-        PortEdit::Remove { id, .. } => Some(Ok(vec![DocOp::RemoveBlock {
-            block: id.clone(),
-            air: true,
-        }])),
+        PortEdit::Remove { id, .. } => {
+            let ops = vec![DocOp::RemoveBlock {
+                block: id.clone(),
+                air: true,
+            }];
+            Some(crate::gap_keep::keep(p, ops, std::slice::from_ref(id)))
+        }
     }
 }
 

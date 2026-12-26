@@ -225,7 +225,9 @@ fn deleting_every_surface_removes_the_element() {
     };
     let ops = s.sys(|o| o.delete(&[1, 2])).unwrap();
     assert_eq!(ids(&s.after(&ops)), ["L2"]);
-    let tree = lensbench_docedit::doc_edit::remove_elem_ops(&s.doc, "L1").unwrap();
+    let tree = lensbench_docedit::doc_edit::remove_elem_ops(&s.doc, "L1")
+        .unwrap()
+        .unwrap();
     assert_eq!(s.after(&ops), s.after(&tree));
     // 物体・像の行、何個もの要素にまたがる選び
     let ops = s.sys(|o| o.delete(&[0, 1, 2, 3, 4, 5])).unwrap();

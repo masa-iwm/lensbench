@@ -112,7 +112,9 @@ fn detector_only() -> Project {
         .find(|(f, _)| f == "P27_power_budget")
         .unwrap();
     while let Some((id, _)) = chain(&p).into_iter().next() {
-        let ops = lensbench_docedit::doc_edit::remove_elem_ops(&p, &id).unwrap();
+        let ops = lensbench_docedit::doc_edit::remove_elem_ops(&p, &id)
+            .unwrap()
+            .unwrap();
         p = apply(&p, &ops).unwrap();
     }
     p

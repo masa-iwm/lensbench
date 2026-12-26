@@ -27,7 +27,7 @@ mod key_values;
 mod ld_combo;
 
 use history::DocHist;
-use lensbench_gui_model::refocus::{FocusPoint, Refocus};
+use lensbench_gui_model::refocus::{image_gap, FocusPoint, Refocus};
 use lensbench_gui_model::undo::ComboHist;
 pub(crate) mod frame;
 mod frame_ui;
@@ -1043,15 +1043,15 @@ impl Core {
             // 焦点を頼んだ後に文書が変わった: 組み直した系で頼み直す
             Some(_) if !self.d.loc.built_combo.same(&self.d.doc) => self.d.doc.refocus = Some(how),
             Some(p) if p.allows(how) => {
-                let t = p.gap;
-                if let Err(e) = self.set_image_gap(t) {
+                let was = self.d.doc.gap_was.take();
+                let was = was.or_else(|| image_gap(&self.d.doc.view()));
+                if let Err(e) = self.set_image_gap(p.gap) {
                     return self.fail(e);
                 }
-                let mm = fmt_num((t * 1e4).round() / 1e4);
-                self.info(match how {
-                    Refocus::Spot => trf("Image at smallest spot (last air {} mm)", &[&mm]),
-                    _ => trf("Image at paraxial focus (last air {} mm)", &[&mm]),
-                });
+                // 組み直しが終わった知らせに消されないように、その後にも出す
+                let note = how.moved(was, p.gap);
+                self.d.load_note = Some(note.clone());
+                self.info(note);
             }
             None if how.asked() => self.fail(how.none()),
             _ => self.info(tr(

@@ -28,7 +28,7 @@ impl Drive {
         assert!(self.h.ctx.text_edit_focused(), "{name}");
     }
 
-    fn last_status(&self) -> (String, bool) {
+    pub(super) fn last_status(&self) -> (String, bool) {
         let s = &self.app().c.d.status;
         (s.text.clone(), s.error)
     }

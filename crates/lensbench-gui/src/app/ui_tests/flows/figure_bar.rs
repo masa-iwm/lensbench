@@ -364,6 +364,30 @@ fn flow_image_at_paraxial_focus() {
     assert!((gap(&d) - focus).abs() < 1e-6, "{} {focus}", gap(&d));
 }
 
+/// 最後の要素の後ろに足すと像面が近軸の焦点へ動き、足す前の間隔と一緒に下の行で知らせる
+#[test]
+fn flow_adding_at_the_end_tells_the_moved_image() {
+    let mut d = Drive::new("added at the end", open(P5));
+    let n = d.view_ids().len();
+    let v = d.app().c.d.doc.view();
+    let before = v.air(n - 1).unwrap();
+    let pick = lensbench_docedit::elem::Block::new(lensbench_docedit::elem::ElemKind::Lens);
+    let place = lensbench_docedit::selection::Place::End;
+    let (edits, refocus) = lensbench_docedit::fig_edit::add_edits(&v, place, pick, 5.0, false);
+    assert!(refocus);
+    d.h.state_mut()
+        .c
+        .apply_cat(lensbench_gui_model::catalog::CatEdit::Fig { edits, refocus });
+    d.settle();
+    let now = d.app().c.d.doc.view().air(n).unwrap();
+    let (why, error) = d.last_status();
+    let mm = |t: f64| lensbench_core::text::fmt_num((t * 1e4).round() / 1e4);
+    let told = [mm(now), mm(before)]
+        .iter()
+        .all(|x| why.contains(x.as_str()));
+    assert!(!error && told, "{why}: {before} {now}");
+}
+
 /// 像面を最小スポットへ: 近軸の焦点とは違う所へ動き、もう一度頼んでも動かず、メニューからも同じ所。元に戻す 1 段で戻る
 #[test]
 fn flow_image_at_smallest_spot() {

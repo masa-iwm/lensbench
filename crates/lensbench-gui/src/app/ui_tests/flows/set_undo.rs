@@ -455,7 +455,9 @@ fn load_and_redo(
     d.settle_rest();
     let c = &mut d.h.state_mut().c;
     let id = c.d.doc.view().ids()[0].clone();
-    let ops = lensbench_docedit::doc_edit::swap_ops(c.d.doc.truth_ref(), &id, 1).unwrap();
+    let ops = lensbench_docedit::doc_edit::swap_ops(c.d.doc.truth_ref(), &id, 1)
+        .unwrap()
+        .unwrap();
     c.apply_doc_ops(&ops).unwrap();
     d.settle_rest();
     if let Some(t) = table {
@@ -560,7 +562,9 @@ fn flow_redo_other_settings_loaded_from_a_file() {
 fn swap_first(d: &mut Drive) {
     let c = &mut d.h.state_mut().c;
     let id = c.d.doc.view().ids()[0].clone();
-    let ops = lensbench_docedit::doc_edit::swap_ops(c.d.doc.truth_ref(), &id, 1).unwrap();
+    let ops = lensbench_docedit::doc_edit::swap_ops(c.d.doc.truth_ref(), &id, 1)
+        .unwrap()
+        .unwrap();
     c.apply_doc_ops(&ops).unwrap();
 }
 
@@ -711,7 +715,9 @@ fn flow_numbered_variables_wait_for_the_rows_after_a_move_taken_back() {
 fn swap_back(d: &mut Drive, first: &str) {
     let c = &mut d.h.state_mut().c;
     assert_ne!(c.d.doc.view().ids()[0], first);
-    let ops = lensbench_docedit::doc_edit::swap_ops(c.d.doc.truth_ref(), first, -1).unwrap();
+    let ops = lensbench_docedit::doc_edit::swap_ops(c.d.doc.truth_ref(), first, -1)
+        .unwrap()
+        .unwrap();
     c.apply_doc_ops(&ops).unwrap();
 }
 

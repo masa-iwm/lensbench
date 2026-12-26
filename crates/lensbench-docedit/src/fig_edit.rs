@@ -182,7 +182,7 @@ pub fn fig_ops(
     let id = |k: usize| rs.get(k).map(|r| r.id.as_str()).filter(|x| !x.is_empty());
     match e {
         // 前の絞りが無ければ当てる間隔は無い（組合せは文書に出ない覚えた値に書いていた）
-        FigEdit::Gap { k: None, t } => Some(stop_gap(p, *t).unwrap_or(Ok(Vec::new()))),
+        FigEdit::Gap { k: None, t } => Some(stop_gap(p, state, *t).unwrap_or(Ok(Vec::new()))),
         FigEdit::Gap { k: Some(k), t } => gap(p, &rs, state, &after_of(&rs, *k)??, *t),
         FigEdit::Span { k, t, inside } => span(p, &rs, state, *k, (*t, *inside)),
         FigEdit::Object { t, own, inside } => object_ops(p, state, (*t, *inside), *own),
@@ -245,7 +245,7 @@ pub fn fig_ops(
             x.pick.edit_bs(|b| b.bs_flip = !b.bs_flip);
             Some(x.ops(&d0, p, state))
         }
-        FigEdit::Remove(k) => remove_elem_ops(p, id(*k)?).map(Ok),
+        FigEdit::Remove(k) => remove_elem_ops(p, id(*k)?),
         FigEdit::Drag { k, from, d } => {
             let mut q = p.clone();
             let mut ops = Vec::new();
@@ -283,7 +283,7 @@ pub fn fig_ops(
             x.es.place.decenter[*vert] = from + d;
             Some(x.ops(&d0, p, state))
         }
-        FigEdit::Swap { k, dir } => swap_ops(p, id(*k)?, *dir).map(Ok),
+        FigEdit::Swap { k, dir } => swap_ops(p, id(*k)?, *dir),
         FigEdit::Insert {
             at,
             pick,
@@ -542,10 +542,10 @@ fn port_of(p: &Project, id: &str) -> Option<(String, usize)> {
 /// 間隔の今の値（状態の値）
 fn gap_val(p: &Project, rs: &[Row], state: Option<&str>, at: &At) -> Option<f64> {
     match at {
-        At::Stop => match p.blocks.get(1) {
-            Some(Block::Air { t, .. }) => Some(*t),
-            _ => None,
-        },
+        At::Stop => stop_air(p)
+            .then(|| front_gap(p, state))
+            .flatten()
+            .map(|g| g.air),
         At::Row(k) => {
             let id = rs.get(*k).map(|r| r.id.as_str())?;
             Some(ElemDoc::read(p, state, id)?.air)
@@ -563,7 +563,7 @@ fn gap(
     t: f64,
 ) -> Option<Result<Vec<DocOp>, String>> {
     match at {
-        At::Stop => stop_gap(p, t),
+        At::Stop => stop_gap(p, state, t),
         At::Row(k) => {
             let r = rs.get(*k)?;
             if r.id.is_empty() || after_of(rs, *k)?.is_none() {
@@ -582,17 +582,15 @@ fn gap(
     }
 }
 
-/// 前の絞りの後の空気を t にする操作
-fn stop_gap(p: &Project, t: f64) -> Option<Result<Vec<DocOp>, String>> {
-    if !rows::lead_stop(p) || !matches!(p.blocks.get(1), Some(Block::Air { .. })) {
-        return None;
-    }
-    let mut f = Map::new();
-    f.insert("t".into(), t.into());
-    Some(Ok(vec![DocOp::SetAir {
-        after: None,
-        fields: f,
-    }]))
+/// 前の絞りのすぐ後に空気がある
+fn stop_air(p: &Project) -> bool {
+    rows::lead_stop(p) && matches!(p.blocks.get(1), Some(Block::Air { .. }))
+}
+
+/// 前の絞りの後の空気を t にする操作（状態 state が自分の値を持つ空気なら、その値）
+fn stop_gap(p: &Project, state: Option<&str>, t: f64) -> Option<Result<Vec<DocOp>, String>> {
+    let g = stop_air(p).then(|| front_gap(p, state)).flatten()?;
+    Some(Ok(vec![g.set_air(p, state, t)]))
 }
 
 /// 前の絞りから最初の要素までの間隔（[`front_gap`]）

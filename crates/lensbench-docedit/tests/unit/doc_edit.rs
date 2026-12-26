@@ -16,6 +16,17 @@ fn applied(
     }
 }
 
+/// 断ることのある操作 ops を当てた結果
+fn tried(
+    p: &lensbench_project::Project,
+    ops: Option<Result<Vec<lensbench_project::doc_ops::DocOp>, String>>,
+) -> String {
+    match ops {
+        Some(Err(_)) => "refused".into(),
+        ops => applied(p, ops.and_then(Result::ok)),
+    }
+}
+
 /// 経路に沿った要素の連続した範囲（3 つまで）を群にする・群を解く操作の結果が期待値と同じ
 #[test]
 fn group_ops_give_the_expected_documents() {
@@ -210,12 +221,12 @@ fn remove_and_swap_ops_give_the_expected_documents() {
             }
             ex.line(
                 format!("{f} {id} remove"),
-                applied(&p, remove_elem_ops(&p, &id)),
+                tried(&p, remove_elem_ops(&p, &id)),
             );
             for d in [-1, 1] {
                 ex.line(
                     format!("{f} {id} swap {d}"),
-                    applied(&p, swap_ops(&p, &id, d)),
+                    tried(&p, swap_ops(&p, &id, d)),
                 );
             }
         }

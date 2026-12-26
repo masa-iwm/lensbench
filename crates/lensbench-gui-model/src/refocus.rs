@@ -1,6 +1,8 @@
 //! 像面を近軸の焦点（軸上の物点の近軸像）か、RMS スポットが最小の位置へ動かすところの決まり
 
-use lensbench_gui_base::i18n::tr;
+use lensbench_core::text::fmt_num;
+use lensbench_docedit::doc_view::DocView;
+use lensbench_gui_base::i18n::{tr, trf};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
@@ -51,6 +53,24 @@ impl Refocus {
         (cmd, Map::from_iter([(key.to_string(), value)]))
     }
 
+    /// 動かした知らせ: 最後の間隔が was から gap に変わった（was が無い・同じなら、今の値だけ）
+    pub fn moved(self, was: Option<f64>, gap: f64) -> String {
+        let mm = |t: f64| fmt_num((t * 1e4).round() / 1e4);
+        let now = mm(gap);
+        match (self, was.map(mm).filter(|w| *w != now)) {
+            (Refocus::Spot, Some(w)) => trf(
+                "Moved the image to the smallest spot (last air {} mm, was {} mm)",
+                &[&now, &w],
+            ),
+            (_, Some(w)) => trf(
+                "Moved the image to the paraxial focus (last air {} mm, was {} mm)",
+                &[&now, &w],
+            ),
+            (Refocus::Spot, None) => trf("Image at smallest spot (last air {} mm)", &[&now]),
+            (_, None) => trf("Image at paraxial focus (last air {} mm)", &[&now]),
+        }
+    }
+
     /// 位置が無いときの理由
     pub fn none(self) -> &'static str {
         match self {
@@ -71,6 +91,11 @@ pub struct FocusPoint {
     pub gap: f64,
     /// 焦点距離（アフォーカルなら無い）
     efl: Option<f64>,
+}
+
+/// 並び v の、最後の要素から像面までの間隔（[`Refocus::moved`] の was）
+pub fn image_gap(v: &DocView) -> Option<f64> {
+    v.rows.last().map(|r| r.after)
 }
 
 /// 要素を足した続きで像面を動かす距離の上限（焦点距離の倍数。物体が焦点のすぐ近くにあると、像ははるか遠くになる）

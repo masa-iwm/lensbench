@@ -4,6 +4,7 @@
 use std::rc::Rc;
 
 use super::expect::docs;
+use super::gap_keep::{total, walk_ids};
 use lensbench_docedit::doc_edit::swap_ops;
 use lensbench_docedit::doc_open;
 use lensbench_docedit::doc_view::DocView;
@@ -79,28 +80,31 @@ fn before(x: &str) -> Spot {
     Spot::Before(x.into())
 }
 
-/// 要素・群を前後・群の中と外へ。後ろの空気は一緒に動き、空になった群は無くなる
+/// 要素・群を前後・群の中と外へ。間隔の合計は変わらず、空になった群は無くなる
 #[test]
-fn elements_move_with_the_air_behind_them() {
+fn elements_move_and_the_gaps_keep_their_total() {
     let p = grouped(json!({}));
     let t = |ids: &[&str], to: Spot| text(&moved(&p, ids, to).unwrap().blocks);
     assert_eq!(text(&p.blocks), "L1 5 G[L2 6 L3] 7 L4 8");
-    assert_eq!(t(&["L4"], before("L1")), "L4 8 L1 5 G[L2 6 L3] 7");
-    assert_eq!(t(&["L4"], Spot::Front), "L4 8 L1 5 G[L2 6 L3] 7");
-    assert_eq!(t(&["L1"], Spot::End), "G[L2 6 L3] 7 L4 8 L1 5");
+    assert_eq!(t(&["L4"], before("L1")), "L4 7 L1 5 G[L2 6 L3] 8");
+    assert_eq!(t(&["L4"], Spot::Front), "L4 7 L1 5 G[L2 6 L3] 8");
+    assert_eq!(t(&["L1"], Spot::End), "G[L2 6 L3] 7 L4 5 L1 8");
     // 群の中へ・外へ
-    assert_eq!(t(&["L4"], after("L2")), "L1 5 G[L2 6 L4 8 L3] 7");
+    assert_eq!(t(&["L4"], after("L2")), "L1 5 G[L2 2.8 L4 3.2 L3] 15");
     assert_eq!(t(&["L4"], Spot::Into("G".into())), "L1 5 G[L2 6 L3 7 L4] 8");
     assert_eq!(t(&["L1"], Spot::Head("G".into())), "G[L1 5 L2 6 L3] 7 L4 8");
     assert_eq!(t(&["L2"], before("G")), "L1 5 L2 6 G[L3] 7 L4 8");
     assert_eq!(t(&["L3"], after("G")), "L1 5 G[L2] 6 L3 7 L4 8");
     // 群ごと、まとめて（選んだ順でなく文書の順に並ぶ）
-    assert_eq!(t(&["G"], after("L4")), "L1 5 L4 8 G[L2 6 L3] 7");
-    assert_eq!(t(&["L4", "L2"], before("L1")), "L2 6 L4 8 L1 5 G[L3] 7");
-    assert_eq!(t(&["G", "L2"], before("L1")), "G[L2 6 L3] 7 L1 5 L4 8");
-    assert_eq!(t(&["L3", "L2"], Spot::End), "L1 5 L4 8 L2 6 L3 7");
+    let want = "L1 12 L4 3.333333333333 G[L2 6 L3] 4.666666666667";
+    assert_eq!(t(&["G"], after("L4")), want);
+    assert_eq!(t(&["L4", "L2"], before("L1")), "L2 5 L4 7 L1 6 G[L3] 8");
+    assert_eq!(t(&["G", "L2"], before("L1")), "G[L2 6 L3] 5 L1 7 L4 8");
+    let want = "L1 12 L4 3.333333333333 L2 6 L3 4.666666666667";
+    assert_eq!(t(&["L3", "L2"], Spot::End), want);
     // 離れた物は、落とした所に集まる
-    assert_eq!(t(&["L1", "L4"], after("L4")), "G[L2 6 L3] 7 L1 5 L4 8");
+    let want = "G[L2 6 L3] 6.666666666667 L1 6.666666666667 L4 6.666666666667";
+    assert_eq!(t(&["L1", "L4"], after("L4")), want);
     // 同じ所なら何もしない
     for (id, to) in [
         ("L1", after("L1")),
@@ -118,7 +122,8 @@ fn elements_move_with_the_air_behind_them() {
     assert_eq!(e, "G can't be moved into itself");
 }
 
-/// 見本の全部の要素の組で: 隣への移しは前後の入れ替えと同じ文書になり、どこへ動かしても要素と空気は増えも減りもしない
+/// 見本の全部の要素の組で: 隣への移しは前後の入れ替えと同じ文書になり、どこへ動かしても要素は増えも減りもせず、
+/// 同じ並びの中なら間隔の合計も変わらない
 #[test]
 fn moves_match_the_swap_and_lose_nothing() {
     fn parts(bs: &[Block], out: &mut Vec<String>) {
@@ -131,8 +136,8 @@ fn moves_match_the_swap_and_lose_nothing() {
                         parts(l, out);
                     }
                 }
-                // 並びの最後だった要素の後ろに足す 0 の空気は数えない
-                Block::Air { t, .. } if *t == 0.0 => {}
+                // 間隔は合計を見る（下の total）
+                Block::Air { .. } => {}
                 b => out.push(serde_json::to_string(b).unwrap()),
             }
         }
@@ -149,6 +154,8 @@ fn moves_match_the_swap_and_lose_nothing() {
         let rows = DocView::build(&p, None, &v);
         let ids: Vec<String> = rows.ids().into_iter().filter(|x| !x.is_empty()).collect();
         let was = sorted(&p);
+        let mut lines = Vec::new();
+        walk_ids(&p.blocks, String::new(), &mut lines);
         for (k, id) in ids.iter().enumerate() {
             let me = [id.clone()];
             if let (Some(ops), Some(next)) = (swap_ops(&p, id, 1), ids.get(k + 1)) {
@@ -156,7 +163,7 @@ fn moves_match_the_swap_and_lose_nothing() {
                 let there = rows.rows.iter().position(|r| r.id == *next).unwrap();
                 if plain == rows.group_path(there) {
                     // 光を戻すミラーを腕の途中へ入れ替えた文書は読めない
-                    let a = apply(&p, &ops);
+                    let a = ops.and_then(|ops| apply(&p, &ops));
                     let b = move_ops(&p, &v, &me, &after(next));
                     assert!(a.is_ok() || b.is_err(), "{f}: {id} after {next}");
                     if let (Ok(a), Ok(b)) = (a, b) {
@@ -171,6 +178,11 @@ fn moves_match_the_swap_and_lose_nothing() {
                         let q =
                             apply(&p, &ops).unwrap_or_else(|e| panic!("{f}: {id} {spot:?}: {e}"));
                         assert_eq!(sorted(&q), was, "{f}: {id} {spot:?}");
+                        let line = |x: &str| lines.iter().find(|y| y.1 == x).map(|y| &y.0);
+                        if line(id) == line(to) {
+                            let (a, b) = (total(&p, None), total(&q, None));
+                            assert!((a - b).abs() < 1e-6, "{f}: {id} {spot:?}: {a} -> {b}");
+                        }
                         moves += 1;
                     }
                 }
@@ -310,7 +322,10 @@ fn references_stay_on_the_same_things() {
     // 開くときに画面の設定へ移るので、開いた後に入れる
     p.design.optimize = Some(json!({"vars": ["G:3.r", "L2:0.r", "G.shift"]}));
     let q = moved(&p, &["L2"], Spot::End).unwrap();
-    assert_eq!(text(&q.blocks), "L1 5 G[L3] 7 L4 8 L2 6");
+    assert_eq!(
+        text(&q.blocks),
+        "L1 11 G[L3] 7 L4 3.636363636364 L2 4.363636363636"
+    );
     let v = serde_json::to_value(&q).unwrap();
     // 群の 3 枚目・4 枚目の面は、L3 の 1 枚目・2 枚目
     assert_eq!(v["mechanics"][0]["on"]["block"], "L3", "{v}");
@@ -324,7 +339,7 @@ fn references_stay_on_the_same_things() {
     assert_eq!(v["states"][0]["set"]["L3"]["decenter"], json!([0.1, 0.0]));
     assert_eq!(v["states"][0]["set"]["G"]["shift"], 1.0);
     // 前後の入れ替えも同じ
-    let s = apply(&p, &swap_ops(&p, "L2", 1).unwrap()).unwrap();
+    let s = apply(&p, &swap_ops(&p, "L2", 1).unwrap().unwrap()).unwrap();
     let on = serde_json::to_value(&s).unwrap()["mechanics"][0]["on"].clone();
     assert_eq!(on["block"], "L3", "{on}");
     // 群ごと動かすなら、群の面の番号はそのまま
@@ -334,7 +349,10 @@ fn references_stay_on_the_same_things() {
     // 最後の 1 枚まで出すと群は無くなり、群の状態の値も消える。群に置いた部品は中の要素へ
     let q = moved(&p, &["L2", "L3"], Spot::End).unwrap();
     let v = serde_json::to_value(&q).unwrap();
-    assert_eq!(text(&q.blocks), "L1 5 L4 8 L2 6 L3 7");
+    assert_eq!(
+        text(&q.blocks),
+        "L1 12 L4 3.333333333333 L2 6 L3 4.666666666667"
+    );
     assert!(v["states"][0]["set"]["G"].is_null(), "{v}");
     assert_eq!(v["mechanics"][0]["on"]["block"], "L3", "{v}");
     // 群そのものの面の上書きは、番号を付け替えられないので断る
@@ -366,14 +384,14 @@ fn the_place_under_the_pointer() {
         (s.map(|s| (s.mark, s.no)), text(&q.blocks))
     };
     let ok = |m| Some((m, None));
-    let want = "L4 8 L1 5 G[L2 6 L3] 7";
+    let want = "L4 7 L1 5 G[L2 6 L3] 8";
     assert_eq!(at(&t, "L1", 0.2), (ok(Mark::Above), want.into()));
-    let want = "L1 5 L4 8 G[L2 6 L3] 7";
+    let want = "L1 2.333333333333 L4 2.666666666667 G[L2 6 L3] 15";
     assert_eq!(at(&t, "L1", 0.8), (ok(Mark::Below), want.into()));
     assert_eq!(at(&t, "G", 0.1), (ok(Mark::Above), want.into()));
     let want = "L1 5 G[L2 6 L3 7 L4] 8";
     assert_eq!(at(&t, "G", 0.5), (ok(Mark::Frame), want.into()));
-    let want = "L1 5 G[L4 8 L2 6 L3] 7";
+    let want = "L1 2.333333333333 G[L4 2.666666666667 L2 6 L3] 15";
     assert_eq!(at(&t, "G", 0.9), (ok(Mark::Below), want.into()));
     // 閉じた群の下は、群の後ろ（今の所なので印は無い）
     let g = row(&t, "G");
@@ -437,6 +455,6 @@ fn marked_rows_act_together() {
         let q = apply(&p, &ops).unwrap();
         text(&q.blocks)
     };
-    assert_eq!(gone(&["L1", "L3"]), "G[L2] 6 L4 8");
-    assert_eq!(gone(&["G", "L2"]), "L1 5 L4 8");
+    assert_eq!(gone(&["L1", "L3"]), " 5 G[L2] 13 L4 8");
+    assert_eq!(gone(&["G", "L2"]), "L1 18 L4 8");
 }

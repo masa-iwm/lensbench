@@ -259,7 +259,7 @@ impl<'a> SysOps<'a> {
         if plane && !self.view.locked(k) {
             return de::remove_plane_ops(self.doc, id).ok_or_else(outside)?;
         }
-        de::remove_elem_ops(self.doc, id).ok_or_else(outside)
+        de::remove_elem_ops(self.doc, id).ok_or_else(outside)?
     }
 
     /// 要素 k の面 i だけを消す

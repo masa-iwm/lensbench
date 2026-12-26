@@ -189,6 +189,9 @@ focusing	ピント合わせ
 Image at paraxial focus (last air {} mm)	像面を近軸の焦点へ（最後の間隔 {} mm）
 Image at smallest spot	像面を最小スポットへ
 Image at smallest spot (last air {} mm)	像面を最小スポットへ（最後の間隔 {} mm）
+Moved the image to the paraxial focus (last air {} mm, was {} mm)	像面を近軸の焦点へ動かしました（最後の間隔 {} mm、前は {} mm）
+Moved the image to the smallest spot (last air {} mm, was {} mm)	像面を最小スポットへ動かしました（最後の間隔 {} mm、前は {} mm）
+The spacings around the element cannot be kept	要素の前後の間隔を決められません
 Set the last air gap to where the RMS spot radius is smallest, over all fields and wavelengths with their weights	最後の間隔を、全視野・全波長（ウェイトつき）の RMS スポット半径が最小になる所までにする
 The position of the smallest spot could not be found	スポットが最小になる位置が求まりません
 Smallest spot	最小スポット

@@ -19,6 +19,7 @@ mod face_edit;
 mod face_edit_speed;
 mod fig_edit;
 mod figure;
+mod gap_keep;
 mod group_edit;
 mod gui_view;
 mod item_refusal;

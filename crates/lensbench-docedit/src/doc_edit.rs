@@ -1190,20 +1190,24 @@ pub fn write_back_ops(
     Ok((ops, hit_locked))
 }
 
-/// 要素 id を後の空気ごと外す操作（組合せの `remove_chain` と同じ。分岐した BS は分岐ごと）。id が無いときは None。
+/// 要素 id を外す操作（分岐した BS は分岐ごと）。後ろの間隔は前の間隔に足す（[`crate::gap_keep`]）。id が無いときは None。
 /// 外すと系の絞りが無くなるときは前の絞りを置く（[`stop_ops`] と同じ既定の値）
-pub fn remove_elem_ops(p: &Project, id: &str) -> Option<Vec<DocOp>> {
+pub fn remove_elem_ops(p: &Project, id: &str) -> Option<Result<Vec<DocOp>, String>> {
     let b = find_block(&p.blocks, id)?;
     // 群の端の要素: 組合せでは群は行の範囲で、群の後の空気は群の最後の要素の後の空気なので、組合せに当てる
     let path = path_to(&p.blocks, id)?;
     let (at, _, first, last) = path.last()?;
     let edge = !at.is_empty() && !at.contains('/') && (*first || *last);
-    let remove = || match edge {
-        true => crate::row_list::remove_ops(p, id, |_, _| {}),
-        false => Some(vec![DocOp::RemoveBlock {
+    let ops = match edge {
+        true => crate::row_list::remove_ops(p, id, |_, _| {})?,
+        false => vec![DocOp::RemoveBlock {
             block: id.to_string(),
             air: true,
-        }]),
+        }],
+    };
+    let mut ops = match crate::gap_keep::keep(p, ops, &[id.to_string()]) {
+        Ok(ops) => ops,
+        Err(e) => return Some(Err(e)),
     };
     let holds_stop =
         |x: &Block| matches!(x, Block::Stop { .. }) || x.faces().and_then(|f| f.stop).is_some();
@@ -1228,19 +1232,23 @@ pub fn remove_elem_ops(p: &Project, id: &str) -> Option<Vec<DocOp>> {
             }
         }
         if !others {
-            let mut ops = remove()?;
             let q = lensbench_project::doc_ops::apply(p, &ops).ok()?;
             ops.extend(stop_ops(&q, None)?);
-            return Some(ops);
         }
     }
-    remove()
+    Some(Ok(ops))
 }
 
-/// 要素 id を同じ並びの前（dir < 0）・後の要素と、後の空気ごと入れ替える操作（組合せの `swap_chain` と同じ）。
+/// 要素 id を同じ並びの前（dir < 0）・後の要素の向こうへ動かす操作。間隔の合計は変わらない（[`crate::gap_keep`]）。
 /// 群は組合せでは行の範囲なので、群の中の要素・群と隣り合う要素は行の並びで入れ替える（群の端の要素は隣の行と群を
 /// 入れ替わる、[`crate::row_list`]）。入れ替えられなければ（並びの端、分岐した BS）None
-pub fn swap_ops(p: &Project, id: &str, dir: i32) -> Option<Vec<DocOp>> {
+pub fn swap_ops(p: &Project, id: &str, dir: i32) -> Option<Result<Vec<DocOp>, String>> {
+    let ops = pass_ops(p, id, dir)?;
+    Some(crate::gap_keep::keep(p, ops, &[id.to_string()]))
+}
+
+/// [`swap_ops`] の並びの入れ替え（空気は要素と一緒に動く）
+fn pass_ops(p: &Project, id: &str, dir: i32) -> Option<Vec<DocOp>> {
     let in_group = path_to(&p.blocks, id)
         .and_then(|q| q.last().cloned())
         .is_some_and(|(at, ..)| !at.is_empty() && !at.contains('/'));

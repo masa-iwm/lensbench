@@ -1,5 +1,5 @@
 //! 構造の木の行を引いて動かす: 要素・群を並べ替える、群・BS の口の先の並びへ出し入れする操作と、落とす所の決まり。
-//! 後ろの空気は前後の入れ替え（[`crate::doc_edit::swap_ops`]）と同じく、要素と一緒に動く。画面の側は [`Lift`] を持ち、
+//! 間隔は前後の入れ替え（[`crate::doc_edit::swap_ops`]）と同じ決まりで決め直す（[`crate::gap_keep`]）。画面の側は [`Lift`] を持ち、
 //! ポインタの下の行を [`Lift::over`] に渡して、返った印を描き、離したら操作を当てる
 
 use std::collections::BTreeSet;
@@ -421,6 +421,7 @@ pub fn move_ops(p: &Project, v: &GuiView, ids: &[String], to: &Spot) -> Result<V
         return Ok(ops);
     }
     check_order(p, &q)?;
+    let q = crate::gap_keep::settle(&base, &q, &ids)?;
     let q = keep_faces(&base, &q)?;
     ops.extend(doc_ops::diff(&base, &q)?);
     Ok(ops)
@@ -515,7 +516,7 @@ pub fn group_marked_ops(p: &Project, ids: &[String]) -> Result<(Vec<DocOp>, Stri
     Ok((crate::doc_edit::group_ops(p, a, b, &name)?, name))
 }
 
-/// 選び集めた要素・群 ids を後ろの空気ごと外す操作。位置をロックした物があれば理由の誤り
+/// 選び集めた要素・群 ids を外す操作（間隔は残す。[`crate::gap_keep`]）。位置をロックした物があれば理由の誤り
 pub fn remove_marked_ops(p: &Project, v: &GuiView, ids: &[String]) -> Result<Vec<DocOp>, String> {
     let (mut q, mut ops) = (p.clone(), Vec::new());
     let mut leaves = Vec::new();
@@ -544,7 +545,7 @@ pub fn remove_marked_ops(p: &Project, v: &GuiView, ids: &[String]) -> Result<Vec
             continue;
         }
         let one = crate::doc_edit::remove_elem_ops(&q, id)
-            .ok_or_else(|| trf("{} can't be removed", &[id]))?;
+            .ok_or_else(|| trf("{} can't be removed", &[id]))??;
         q = doc_ops::apply(&q, &one)?;
         ops.extend(one);
     }

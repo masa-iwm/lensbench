@@ -20,6 +20,8 @@ pub struct ComboDoc {
     pub refocus: Option<crate::refocus::Refocus>,
     /// 像面を動かす先の計算を頼んだ（返事を待っている）
     pub focusing: Option<crate::refocus::Refocus>,
+    /// 要素を足した続きの像面合わせ（[`crate::refocus::Refocus::Added`]）の、足す前の像面までの間隔
+    pub gap_was: Option<f64>,
     /// 文書の版。文書を置くたび（[`ComboDoc::set_doc`]）に 1 つ進める（写しと同じかは版で見て、毎フレーム文書を
     /// 丸ごと比べない）
     pub rev: u64,
@@ -109,6 +111,7 @@ impl ComboDoc {
             place: Place::End,
             picked: None,
             refocus: None,
+            gap_was: None,
             focusing: None,
             rev: 0,
             views: ViewCache::default(),
@@ -316,7 +319,7 @@ impl ComboDoc {
 
     /// 待っている像面合わせをやめる
     pub fn stop_refocus(&mut self) {
-        (self.refocus, self.focusing) = (None, None);
+        (self.refocus, self.focusing, self.gap_was) = (None, None, None);
     }
 
     /// 今の文書を d にする。版を進め、画面の行も作る
