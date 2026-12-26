@@ -48,6 +48,7 @@ pub trait SysParts {
     fn snap(&self) -> SysSnap {
         SysSnap {
             aperture: self.sys().aperture,
+            apodization: self.sys().apodization,
             field_kind: self.sys().fields.kind,
             field_solve: self.field_solve().clone(),
             fields: self.fields().clone(),
@@ -63,6 +64,7 @@ pub trait SysParts {
     /// [`Self::snap`] の値を当てる
     fn apply_snap(&mut self, s: &SysSnap) {
         self.sys_mut().aperture = s.aperture;
+        self.sys_mut().apodization = s.apodization;
         self.sys_mut().fields.kind = s.field_kind;
         *self.field_solve_mut() = s.field_solve.clone();
         self.set_fields(&s.fields);

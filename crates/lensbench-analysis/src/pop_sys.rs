@@ -181,9 +181,11 @@ const MAX_FREE_GAIN: f64 = 0.01;
 const MAX_FREE_LOSS: f64 = 0.5;
 /// 自由空間の伝搬で格子の外に出たパワーを注意に書く割合（縁の鋭い光束を焦点へ伝えると、縞の裾が 1〜2% 出る）
 const WARN_FREE_LOSS: f64 = 0.03;
-/// 位相の標本が足りない所（[`Beam::undersampled`]）にあってよいパワーの割合（f/5 の系の途中の面で 0.11 あっても
-/// 像面は OpticStudio と合う。標本が足りずに場が乱れると 0.3〜0.9 になる）
-const MAX_UNDERSAMPLED: f64 = 0.25;
+/// 位相の標本が足りない所（[`Beam::undersampled`]）にあってよいパワーの割合。基準の系（`tests/refs`）では、パワーの保たれる
+/// 伝搬で 0.25〜0.40 なら像面のパワー・ピークが 1024 標本と 3% 以内（幅は裾の分だけ違う）、0.69 からは数割〜何倍も違うことがある
+const MAX_UNDERSAMPLED: f64 = 0.5;
+/// 位相の標本が足りない所のパワーを注意に書く割合
+const WARN_UNDERSAMPLED: f64 = 0.25;
 
 /// 初期ビームを始めの面に置き、終わりの面まで伝える。標本が足りず場を追えなくなったら、値を返さずエラーにする
 pub fn pop_system(s: &System, sb: &StartBeam, o: &PopSysOpts) -> Result<PopSys> {
@@ -252,9 +254,15 @@ pub fn pop_system(s: &System, sb: &StartBeam, o: &PopSysOpts) -> Result<PopSys> 
         let rough = b.undersampled();
         if rough > MAX_UNDERSAMPLED {
             invalid!(
-                "the beam cannot be followed to surface {j}: over {:.0} % of its power the phase changes by more than π/2 between samples; increase n, or use a slower beam",
+                "the beam cannot be followed to surface {j}: over {:.0} % of its power the phase changes by more than π/2 between samples; use a slower or narrower beam, or a much larger n (after a strong surface, twice n may still not be enough)",
                 100.0 * rough
             );
+        }
+        if rough > WARN_UNDERSAMPLED {
+            warnings.push(format!(
+                "before surface {j}: over {:.0} % of the power the phase changes by more than π/2 between samples; the width and the tails can be off; check with a larger n",
+                100.0 * rough
+            ));
         }
         if d.abs() > 1e-9 {
             let r = free_space(&b, d, o.method, o.n)?;
@@ -278,7 +286,7 @@ pub fn pop_system(s: &System, sb: &StartBeam, o: &PopSysOpts) -> Result<PopSys> 
             let kept = r.beam.power() / b.power();
             if !(kept <= 1.0 + MAX_FREE_GAIN) {
                 invalid!(
-                    "the beam cannot be followed to surface {j}: propagating {d:.4} mm to it turned its power into {:.3} times, where it should not change; the samples are too few for this beam; increase n, or use a slower beam",
+                    "the beam cannot be followed to surface {j}: propagating {d:.4} mm to it turned its power into {:.3} times, where it should not change; the samples are too few for this beam; use a slower or narrower beam, or a much larger n (after a strong surface, twice n may still not be enough)",
                     kept
                 );
             }

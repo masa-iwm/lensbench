@@ -392,12 +392,16 @@ pub(super) fn layout_scene(
     use lensbench_export::scene;
     // 描き始める所をそろえる（物体面から描けない構成があれば全部面 1 の手前から。CLI の layout と同じ）
     let far = systems.iter().any(|x| scene::auto_first(&x.1) != 0);
+    let to = crate::layout::placements(&systems, &sel, Some(s), spec.path.as_deref());
     let mut parts = Vec::with_capacity(systems.len());
-    for (name, sy) in &systems {
+    for ((name, sy), to) in systems.iter().zip(&to) {
         // 視野・波長の数は構成ごとに違いうるので、選びも構成ごとに
         let mut opt = r.scene_opts(sy)?;
         opt.far = far;
-        let sc = scene::build(sy, &opt).map_err(|x| RpcErr::app(format!("{name}: {x}")))?;
+        let mut sc = scene::build(sy, &opt).map_err(|x| RpcErr::app(format!("{name}: {x}")))?;
+        if let Some(f) = to {
+            sc.place(f);
+        }
         parts.push((name.clone(), sc));
     }
     Ok((scene::overlay(parts, offset)?, notes))

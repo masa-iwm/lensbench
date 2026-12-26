@@ -515,6 +515,35 @@ pub struct Port {
 }
 
 impl Scene {
+    /// 場面の全部を、f の局所座標にあったとみて大域座標へ移す（p → f.o + f.r·p。f.r は回転）
+    pub fn place(&mut self, f: &Frame) {
+        let point = |p: &mut V3| *p = add(f.o, mv(&f.r, *p));
+        let dir = |v: &mut V3| *v = mv(&f.r, *v);
+        let frame = |g: &mut Frame| {
+            g.o = add(f.o, mv(&f.r, g.o));
+            g.r = mm(&f.r, &g.r);
+        };
+        for sd in &mut self.solids {
+            frame(&mut sd.front.frame);
+            frame(&mut sd.back.frame);
+            if let Some(p) = &mut sd.poly {
+                p.pts.iter_mut().for_each(point);
+                p.faces.iter_mut().for_each(|x| dir(&mut x.0));
+            }
+        }
+        self.plates
+            .iter_mut()
+            .for_each(|p| frame(&mut p.face.frame));
+        self.mechs.iter_mut().for_each(|m| frame(&mut m.frame));
+        for r in &mut self.rays {
+            r.points.iter_mut().for_each(point);
+        }
+        self.ports.iter_mut().for_each(|p| point(&mut p.p));
+        for a in self.axes.iter_mut().flatten() {
+            dir(&mut a.dir);
+        }
+    }
+
     /// 全部の点の箱（最小・最大）
     pub fn bounds(&self) -> (V3, V3) {
         let mut lo = [f64::INFINITY; 3];

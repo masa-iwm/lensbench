@@ -214,6 +214,8 @@ pub const AFOCAL_UNITS: [AfocalUnit; 6] = [
 #[serde(default)]
 pub struct SysSnap {
     pub aperture: lensbench_project::ApertureSpec,
+    /// 瞳の振幅の分布
+    pub apodization: lensbench_core::pupil::Apodization,
     pub field_kind: FieldKind,
     pub field_solve: FieldSolve,
     pub fields: Vec<FieldPt>,

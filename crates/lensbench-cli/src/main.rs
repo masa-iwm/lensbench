@@ -872,7 +872,13 @@ fn execute(cmd: Cmd) -> Result<(bool, Value), AppError> {
                     let mut parts = Vec::new();
                     // 重ね描きでは描き始める所をそろえる（物体面から描けない構成があれば全部面 1 の手前から）
                     let far = systems.iter().any(|x| scene::auto_first(&x.1) != 0);
-                    for (name, sy) in &systems {
+                    let to = lensbench_engine::layout::placements(
+                        &systems,
+                        &l.sel.overlay(),
+                        None,
+                        c.spec().path.as_deref(),
+                    );
+                    for ((name, sy), to) in systems.iter().zip(&to) {
                         let view = match (f.is_2d(), plane) {
                             (false, _) => View::D3,
                             (true, d2::Plane::XZ) => View::XZ,
@@ -881,13 +887,16 @@ fn execute(cmd: Cmd) -> Result<(bool, Value), AppError> {
                         let mut so = rsel.options(sy, view).map_err(e)?;
                         so.far = far;
                         so.sensor = sensor.clone();
-                        let sc = scene::build(sy, &so).map_err(|x| {
+                        let mut sc = scene::build(sy, &so).map_err(|x| {
                             if name.is_empty() {
                                 e(x)
                             } else {
                                 AppError::Core(x.at(name))
                             }
                         })?;
+                        if let Some(f) = to {
+                            sc.place(f);
+                        }
                         parts.push((name.clone(), sc));
                     }
                     scenes[k] = Some(scene::overlay(parts, offset).map_err(e)?);

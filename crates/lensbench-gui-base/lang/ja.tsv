@@ -1538,6 +1538,8 @@ Parameter {} pickup value {}	パラメータ {} のピックアップの値 {}
 {} after the surface	面の後の{}
 Apodization type	アポダイゼーションの種類
 Apodization factor	アポダイゼーションの係数
+Cosine cubed	cos³
+G of the pupil amplitude exp(−G ρ²), ρ: 1 at the pupil edge. The intensity at the edge is exp(−2G) (G 1: 1/e²)	瞳の振幅 exp(−G ρ²) の G（ρ は瞳の縁で 1）。縁の強度は exp(−2G)（G が 1 で 1/e²）
 OPD reference	OPD の基準
 Pupil shift X	瞳のずれ X
 Pupil shift Y	瞳のずれ Y

@@ -172,7 +172,7 @@ fn flow_waves_from_the_light_source() {
 }
 
 /// 系の設定の「開口を光源から」: 見本 P27（物点のファイバー NA 0.1、開口 NA 0.05）で押す → 開口が NA 0.1、
-/// アポダイゼーションが縁で 1/e² のガウス（G 1）
+/// アポダイゼーションが縁で 1/e² のガウス（G 1）。その種類と係数を欄で直せる
 #[test]
 fn flow_aperture_from_the_light_source() {
     let mut d = Drive::new(
@@ -196,6 +196,16 @@ fn flow_aperture_from_the_light_source() {
         "[aperture] {}",
         p["aperture"]
     );
+    // 入った設定は欄に見えて、直せる。係数の欄はガウスのときだけ
+    let apod = |d: &mut Drive| {
+        serde_json::to_value(d.h.state_mut().c.d.doc.truth()).unwrap_or_default()["apodization"]
+            .clone()
+    };
+    d.type_into("Apodization factor", 0, "2.5");
+    assert_eq!(apod(&mut d), json!({"gaussian": 2.5}), "[factor]");
+    d.choose("Apodization type", 0, "Cosine cubed");
+    assert_eq!(apod(&mut d), "cosine_cubed", "[type]");
+    assert!(!d.shown("Apodization factor"), "[factor is hidden]");
 }
 
 /// 分岐のある BS で終わる見本（往復の干渉計）でカタログのカメラを「検出器のセンサにする」→ 2 つの腕の光が終わる口 D の先に

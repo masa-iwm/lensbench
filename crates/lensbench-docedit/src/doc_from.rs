@@ -417,6 +417,7 @@ pub(crate) fn snap_from(base: &crate::sysset::SysSnap, v: &Value) -> R<crate::sy
     if sys.aperture.kind == ApertureKind::Float {
         sys.aperture.value = 0.0;
     }
+    sys.apodization = p.apodization;
     sys.object_distance = p.object_distance;
     sys.telecentric = p.telecentric;
     sys.aiming = p.aiming;

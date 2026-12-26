@@ -55,8 +55,11 @@ fn num(
     } else {
         String::new()
     };
-    let r = rows_ui::num_edit(ui, f, r, n, &suffix).labelled_by(name);
-    *busy |= r.dragged() || r.has_focus();
+    let mut out = rows_ui::num_edit(ui, f, r, n, &suffix).labelled_by(name);
+    if !r.hint.is_empty() {
+        out = out.on_hover_text(r.hint.as_ref());
+    }
+    *busy |= out.dragged() || out.has_focus();
 }
 
 /// 一覧から選ぶ欄の箱（番号 skip から後ろだけ）。名前は呼ぶ側が付ける
@@ -149,6 +152,12 @@ pub(crate) fn ui(ui: &mut Ui, f: &mut SysForm, ex: &mut dyn Extra) -> bool {
             let unit = f.aperture.has_value() && value;
             line(ui, &r.name, value.then_some(SysQ::ApValue), |ui, lbl| {
                 num(ui, f, r, lbl, &mut busy, unit)
+            });
+        }
+        pick(ui, f, &sf::apodization_kind(), id.with("apod"), None);
+        if let Some(r) = sf::apodization_factor(f) {
+            line(ui, &r.name, None, |ui, lbl| {
+                num(ui, f, &r, lbl, &mut busy, false)
             });
         }
         ex.after_aperture(ui, f);

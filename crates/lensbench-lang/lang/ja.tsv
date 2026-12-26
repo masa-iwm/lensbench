@@ -2473,9 +2473,10 @@ power {}	パワー {}
 the beam axis does not reach surface {j}	ビームの軸が面 {j} に届きません
 the beam axis does not pass surface {j}	ビームの軸が面 {j} を通りません
 the beam axis does not reach the plane after surface {j}	ビームの軸が面 {j} の後の平面に届きません
-the beam cannot be followed to surface {j}: over {:.0} % of its power the phase changes by more than π/2 between samples; increase n, or use a slower beam	面 {j} まで光束を追えません: パワーの {:.0} % の所で、標本の間の位相の差が π/2 を超えています。n を増やすか、集光の遅い光束にしてください
-the beam cannot be followed to surface {j}: propagating {d:.4} mm to it turned its power into {:.3} times, where it should not change; the samples are too few for this beam; increase n, or use a slower beam	面 {j} まで光束を追えません: 面までの {d:.4} mm の伝搬で、変わらないはずのパワーが {:.3} 倍になりました。この光束には標本が足りません。n を増やすか、集光の遅い光束にしてください
+the beam cannot be followed to surface {j}: over {:.0} % of its power the phase changes by more than π/2 between samples; use a slower or narrower beam, or a much larger n (after a strong surface, twice n may still not be enough)	面 {j} まで光束を追えません: パワーの {:.0} % の所で、標本の間の位相の差が π/2 を超えています。集光の遅い光束か細い光束にするか、n を何倍にも増やしてください（強い面の後では 2 倍でも足りないことがあります）
+the beam cannot be followed to surface {j}: propagating {d:.4} mm to it turned its power into {:.3} times, where it should not change; the samples are too few for this beam; use a slower or narrower beam, or a much larger n (after a strong surface, twice n may still not be enough)	面 {j} まで光束を追えません: 面までの {d:.4} mm の伝搬で、変わらないはずのパワーが {:.3} 倍になりました。この光束には標本が足りません。集光の遅い光束か細い光束にするか、n を何倍にも増やしてください（強い面の後では 2 倍でも足りないことがあります）
 the beam cannot be followed to surface {j}: propagating {d:.4} mm to it sent {:.1} % of its power outside the grid; the beam converges too fast or has too much aberration	面 {j} まで光束を追えません: 面までの {d:.4} mm の伝搬で、パワーの {:.1} % がグリッドの外に出ました。光束の集光が速すぎるか、収差が大きすぎます
+over {:.0} % of the power the phase changes by more than π/2 between samples; the width and the tails can be off; check with a larger n	パワーの {:.0} % の所で、標本の間の位相の差が π/2 を超えています。幅と裾の値がずれることがあります。n を増やして確かめてください
 {:.1} % of the power went outside the grid and is missing from the result	パワーの {:.1} % がグリッドの外に出て、結果に入っていません
 surface {j} has no position	面 {j} の位置が決まりません
 the chief ray does not reach surface {j}	主光線が面 {j} に届きません

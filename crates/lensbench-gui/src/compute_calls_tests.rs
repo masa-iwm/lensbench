@@ -149,6 +149,7 @@ const USES: &[(&str, &str)] = &[
     ("lensbench_design::swap::pair_gap_var", "決まり"),
     ("lensbench_design::swap::placed_blocks", "決まり"),
     // lensbench_core
+    ("lensbench_core::pupil::Apodization", "型"),
     ("lensbench_core::system::", "型"),
     ("lensbench_core::surface::SurfType", "型"),
     ("lensbench_core::scatter::", "型"),

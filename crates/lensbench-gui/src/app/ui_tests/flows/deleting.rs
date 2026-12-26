@@ -32,13 +32,14 @@ fn flow_lens_data_delete_locked() {
     assert!(s["status"].as_str().unwrap().contains("is locked"), "{s}");
 }
 
-/// 面 j の番号のセルの位置
+/// 面 j の番号のセルの位置（同じ高さにある右のプロパティの表の同じ数と取り違えないよう、厚みのセルより左から探す）
 fn face_number(d: &mut Drive, j: usize) -> egui::Pos2 {
-    let y = d.find(&format!("Surface {j} Thickness"), None).center().y;
+    let t = d.find(&format!("Surface {j} Thickness"), None);
+    let (y, right) = (t.center().y, t.left());
     let t = j.to_string();
     let n = by().predicate(move |n| n.value().as_deref() == Some(&t));
     let mut at = d.h.query_all(n).filter_map(|n| rect_of(&n));
-    at.find(|r| r.y_range().contains(y))
+    at.find(|r| r.y_range().contains(y) && r.right() < right)
         .unwrap_or_else(|| panic!("no number of surface {j}"))
         .center()
 }

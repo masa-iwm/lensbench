@@ -3,6 +3,8 @@
 //! 光線の選び方（[`RaySel`]）と書き出しの形（[`Draw`]）の既定値・範囲はここだけに書く。CLI は旗から、serve は params
 //! の JSON からこの型を作り、同じ関数で場面と書き出しの設定にする。
 
+use lensbench_core::math::{mm, mv, sub, transpose};
+use lensbench_core::system::Frame;
 use lensbench_core::{Error, Result, System};
 use lensbench_export::d2::{self, ColorBy, Plane};
 use lensbench_export::mesh;
@@ -373,6 +375,53 @@ impl Draw {
             },
         ))
     }
+}
+
+/// 重ね描きの構成の並びの、場面を見ている系の大域座標へ移す変換（[`scene::Scene::place`]。要らない構成は None）。
+///
+/// グローバル座標の基準の面（`glrs`）が像面などだと、基準の面の場所は BS の経路・光束ごとに違うので、そのまま重ねると同じ
+/// 部品が別の場所に 2 つ描かれる。経路と光束はどれも同じ最初の面から始まるので、最初の面を合わせる。合わせる先は、
+/// 見ている系 view（無ければ経路 path の構成か、並びの初め）。状態も重ねるなら状態ごとに、経路 path の構成（無ければ
+/// その状態の初めの経路）。状態だけ・.zmx のコンフィグの重ね描きは、基準の面を合わせたまま（OpticStudio と同じ）
+pub fn placements(
+    systems: &[(String, System)],
+    sel: &crate::load::Overlay,
+    view: Option<&System>,
+    path: Option<&str>,
+) -> Vec<Option<Frame>> {
+    let n = systems.len();
+    if sel.paths.is_none() && sel.beams.is_none() || systems.iter().all(|x| x.1.glrs == 1) {
+        return vec![None; n];
+    }
+    // 名前は「状態/経路」（crate::load::overlay_in）。経路の名前に / は無い
+    let split = |k: usize| systems[k].0.rsplit_once('/').unwrap_or(("", &systems[k].0));
+    let first = |s: &System| s.frames().surf.iter().skip(1).flatten().next().copied();
+    let at: Vec<Option<Frame>> = systems.iter().map(|x| first(&x.1)).collect();
+    let to = |k: usize| {
+        if sel.states.is_none() {
+            if let Some(s) = view {
+                return first(s);
+            }
+        }
+        let same = |i: &usize| sel.states.is_none() || split(*i).0 == split(k).0;
+        let named = |i: &usize| path.is_some_and(|p| split(*i).1.eq_ignore_ascii_case(p));
+        let i = (0..n)
+            .filter(same)
+            .find(named)
+            .or_else(|| (0..n).find(same))?;
+        at[i]
+    };
+    (0..n)
+        .map(|k| {
+            let (a, b) = (at[k]?, to(k)?);
+            // 構成の座標 → 最初の面の局所座標 → 合わせる先の座標
+            let r = mm(&b.r, &transpose(&a.r));
+            Some(Frame {
+                o: sub(b.o, mv(&r, a.o)),
+                r,
+            })
+        })
+        .collect()
 }
 
 /// 構成ごとのずらし dx,dy,dz（3 つでなければ誤り）

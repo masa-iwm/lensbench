@@ -1,5 +1,5 @@
 //! BS の経路のあるプロジェクトの非順次の追跡（`nsc`）: 経路ごとの系を 1 つの場面に正しく重ねるか、口の先のカメラの
-//! センサを検出器の大きさに使うか
+//! センサを検出器の大きさに使うか。レイアウト図（`layout`）の経路・光束の重ね描きも同じ
 
 use serde_json::{json, Value};
 use std::process::Command;
@@ -142,4 +142,46 @@ fn port_camera_sets_the_detector_size() {
     assert_eq!(halves(&r), [json!([1.0, 1.0]), json!([1.0, 1.0])]);
     let r = run("pst", "pst", &v, &["--angles", "0", "--grid", "5"]);
     assert_eq!(r["detector"]["half_mm"], json!([2.0, 1.5]));
+}
+
+/// レイアウト図に経路・光束を重ねても、基準の面を像面にしたときに部品が 2 つに分かれない。座標は見ている経路の系のもの
+#[test]
+fn overlaid_layout_keeps_one_place_for_each_part() {
+    let mut v = project();
+    v["states"] = json!([{"name": "a"}, {"name": "b", "set": {"L": {"on": false, "off": "air"}}}]);
+    v["beams"] = json!([{"name": "t", "path": "T"}, {"name": "r", "path": "R"}]);
+    let mut w = v.clone();
+    w["glrs"] = json!("image");
+    let out = std::env::temp_dir().join(format!("lensbench-paths-{}.svg", std::process::id()));
+    let draw = |name: &str, v: &Value, sel: &[&str]| {
+        let args = [&["--out", out.to_str().unwrap()][..], sel].concat();
+        let r = run("layout", name, v, &args);
+        let n = r["solids"].as_array().unwrap().len();
+        let b = [&r["bounds_mm"][0], &r["bounds_mm"][1]].map(|p| [0, 1, 2].map(|i| num(&p[i])));
+        (n, b)
+    };
+    let near = |a: [[f64; 3]; 2], b: [[f64; 3]; 2]| {
+        (a.iter().flatten().zip(b.iter().flatten())).all(|(x, y)| (x - y).abs() < 1e-6)
+    };
+    // 経路 T の像面は最初の面から z = 50.7
+    let back = |b: [[f64; 3]; 2]| b.map(|p| [p[0], p[1], p[2] - 50.7]);
+    for (name, sel) in [
+        ("paths", &["--beam-paths", "all"][..]),
+        ("beams", &["--beams", "all"]),
+        ("states", &["--states", "a,b", "--beam-paths", "all"]),
+    ] {
+        let (n, b) = draw(name, &v, sel);
+        let (m, c) = draw(&format!("{name}-image"), &w, sel);
+        assert_eq!(n, m, "{name}");
+        assert!(near(back(b), c), "{name}: {b:?} {c:?}");
+    }
+    // 見ている経路を R にすると、経路 R だけの図と同じ所に R の部品と光線がある
+    let sel = ["--beam-paths", "all"];
+    let (n, _) = draw("paths", &v, &sel);
+    let (m, c) = draw("paths-r", &w, &[&sel[..], &["--beam-path", "R"]].concat());
+    let (_, r) = draw("only-r", &w, &["--beam-path", "R"]);
+    assert_eq!(n, m);
+    let holds = (0..3).all(|i| c[0][i] <= r[0][i] + 1e-6 && r[1][i] <= c[1][i] + 1e-6);
+    assert!(holds, "{c:?} {r:?}");
+    std::fs::remove_file(&out).ok();
 }

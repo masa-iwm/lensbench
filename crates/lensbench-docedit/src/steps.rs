@@ -663,6 +663,8 @@ fn sys_field(path: &[String]) -> String {
         ["fields", ..] => tr("Fields").into(),
         ["aperture", "value"] => SysQ::ApValue.label(),
         ["aperture", ..] => SysQ::ApType.label(),
+        ["apodization", "gaussian"] => tr("Apodization factor").into(),
+        ["apodization", ..] => tr("Apodization type").into(),
         ["primary"] => SysQ::Primary.label(),
         ["object_distance"] => SysQ::ObjDist.label(),
         ["glrs"] => tr("Global reference surface").into(),

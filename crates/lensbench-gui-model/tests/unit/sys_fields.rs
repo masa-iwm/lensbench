@@ -1,5 +1,6 @@
 //! 右の設定のシステムの欄（開口・視野・波長・環境・検出器）の試験
 
+use lensbench_core::pupil::Apodization;
 use lensbench_core::system::ApertureKind;
 use lensbench_docedit::sys_doc::SysDoc;
 use lensbench_docedit::sys_parts::{SysHead, SysParts};
@@ -86,11 +87,42 @@ fn aperture_fields_follow_the_kind() {
     assert_eq!((d.sys().aperture.value, d.stop_semi()), (0.0, 4.5));
 }
 
+/// アポダイゼーションの係数の欄はガウスだけに出る。ガウスに変えると縁が 1/e² の係数 1 から、選び直しても係数は残り、
+/// 文書の値になる
+#[test]
+fn the_apodization_factor_is_for_the_gaussian() {
+    let mut f = blank();
+    assert!(apodization_factor(&f).is_none());
+    pick(&mut f, apodization_kind(), 1);
+    assert_eq!(f.apodization, Apodization::Gaussian(1.0));
+    let Kind::Num(n) = apodization_factor(&f).unwrap().kind else {
+        panic!("not a number");
+    };
+    (n.set)(&mut f, 0, 2.5);
+    pick(&mut f, apodization_kind(), 1);
+    assert_eq!((n.get)(&f, 0), 2.5);
+    let mut d = sample("P1_tilted.json");
+    let mut g = SysForm::of_combo(&d);
+    g.apodization = Apodization::Gaussian(2.5);
+    g.apply_to(&mut d);
+    assert_eq!(d.sys().apodization, Apodization::Gaussian(2.5));
+    pick(&mut g, apodization_kind(), 2);
+    assert!(apodization_factor(&g).is_none());
+    g.apply_to(&mut d);
+    assert_eq!(d.sys().apodization, Apodization::CosineCubed);
+}
+
 /// どの欄も、書いた値を読み返す
 #[test]
 fn every_field_reads_back_what_it_writes() {
     let mut f = blank();
-    for r in [aiming(), afocal(), field_kind(), field_norm()] {
+    for r in [
+        aiming(),
+        apodization_kind(),
+        afocal(),
+        field_kind(),
+        field_norm(),
+    ] {
         let Kind::Pick { all, .. } = &r.kind else {
             panic!("{}", r.name)
         };

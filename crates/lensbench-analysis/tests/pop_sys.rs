@@ -828,3 +828,41 @@ fn too_fast_a_beam_is_refused_instead_of_gaining_power() {
         assert!(e.contains("cannot be followed to surface 3"), "{w0}: {e}");
     }
 }
+
+/// 位相の標本が少し足りないだけの光束は、警告を付けて値を出す。像面のパワーとピークは標本を増やした値と合う
+#[test]
+fn a_slightly_undersampled_beam_gives_a_result_with_a_warning() {
+    use crate::common::root;
+    let opts = zmx::LoadOptions {
+        catalog_dirs: vec![root().join("tests/glass")],
+        ..Default::default()
+    };
+    let s = zmx::load_with(&root().join("tests/refs/Z2/system.zmx"), &opts).unwrap();
+    let go = |n: usize| {
+        let sb = StartBeam::Gauss {
+            waist: (4.0, 4.0),
+            waist_z: (0.0, 0.0),
+            decenter: (0.0, 0.0),
+        };
+        let o = PopSysOpts {
+            start: 1,
+            end: s.image(),
+            n,
+            ..Default::default()
+        };
+        pop_system(&s, &sb, &o).unwrap()
+    };
+    let (few, many) = (go(128), go(512));
+    let said = |r: &lensbench_analysis::pop_sys::PopSys| {
+        r.warnings
+            .iter()
+            .any(|w| w.contains("check with a larger n"))
+    };
+    assert!(said(&few) && !said(&many), "{:?}", few.warnings);
+    for (a, b) in [
+        (few.beam.power(), many.beam.power()),
+        (few.beam.peak(), many.beam.peak()),
+    ] {
+        assert!((a / b - 1.0).abs() < 0.02, "{a} vs {b}");
+    }
+}

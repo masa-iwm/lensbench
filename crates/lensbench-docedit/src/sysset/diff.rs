@@ -128,6 +128,7 @@ pub fn list_map<T: PartialEq>(old: &[T], new: &[T]) -> Option<Vec<Option<usize>>
 #[serde(default)]
 pub struct SysDiff {
     pub aperture: Option<lensbench_project::ApertureSpec>,
+    pub apodization: Option<lensbench_core::pupil::Apodization>,
     pub field_kind: Option<FieldKind>,
     pub field_solve: Option<FieldSolve>,
     pub fields: ListDiff<FieldPt>,
@@ -158,6 +159,7 @@ impl SysDiff {
     pub fn of(base: &SysSnap, s: &SysSnap) -> SysDiff {
         SysDiff {
             aperture: d(&base.aperture, &s.aperture),
+            apodization: d(&base.apodization, &s.apodization),
             field_kind: d(&base.field_kind, &s.field_kind),
             field_solve: d(&base.field_solve, &s.field_solve),
             fields: ListDiff::of(&base.fields, &s.fields),
@@ -174,6 +176,7 @@ impl SysDiff {
     pub fn apply(&self, base: &SysSnap) -> SysSnap {
         SysSnap {
             aperture: self.aperture.unwrap_or(base.aperture),
+            apodization: self.apodization.unwrap_or(base.apodization),
             field_kind: self.field_kind.unwrap_or(base.field_kind),
             field_solve: self
                 .field_solve

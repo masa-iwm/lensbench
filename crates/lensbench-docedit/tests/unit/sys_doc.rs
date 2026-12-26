@@ -178,6 +178,36 @@ fn same_state_values_leave_the_view_alone() {
     assert!(n >= 2, "{n}");
 }
 
+/// 状態が持つアポダイゼーションは、その状態の値として欄に見えて直せる。基本の値は変わらず、基本と同じにすると状態の項目が消える
+#[test]
+fn a_state_has_its_own_apodization() {
+    use lensbench_core::pupil::Apodization;
+    use lensbench_docedit::doc::Doc;
+    let mut p = sample("P6_states_focus_group.json");
+    let n = p.states[0].name.clone();
+    p.states[0]
+        .system
+        .insert("apodization".into(), serde_json::json!({"gaussian": 2.0}));
+    let d = SysDoc::new(&p, Some(&n), &BTreeSet::new());
+    assert_eq!(
+        d.state_snap(&n).map(|s| s.apodization),
+        Some(Apodization::Gaussian(2.0))
+    );
+    let v = serde_json::to_value(&p).unwrap();
+    let gui = serde_json::json!({"view": {"state": n}});
+    let d = Doc::open(&v, std::path::Path::new("."), Some(&gui)).unwrap();
+    assert_eq!(d.sys_seen().sys().apodization, Apodization::Gaussian(2.0));
+    let set = |a: Apodization| {
+        let ops = d.sys_change(|s| s.sys_mut().apodization = a).unwrap();
+        lensbench_project::doc_ops::apply(&d.project, &ops).unwrap()
+    };
+    let q = set(Apodization::CosineCubed);
+    assert_eq!(q.states[0].system["apodization"], "cosine_cubed");
+    assert_eq!(q.apodization, Apodization::Uniform);
+    let q = set(Apodization::Uniform);
+    assert!(!q.states[0].system.contains_key("apodization"));
+}
+
 /// 例題 name を開く
 fn sample(name: &str) -> lensbench_project::Project {
     let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/projects/");

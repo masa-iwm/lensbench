@@ -9,6 +9,7 @@
 mod detector;
 mod sheets;
 
+use lensbench_core::pupil::Apodization;
 use lensbench_core::system::{AfocalUnit, Aiming, ApertureKind, FieldKind, FieldNorm, VigInterp};
 use lensbench_docedit::sys_parts::{SysHead, SysParts};
 use lensbench_docedit::sysset::{
@@ -33,6 +34,8 @@ pub struct SysForm {
     pub ap_value: f64,
     /// 入射瞳径 [mm]（種類を変えても残す）
     pub epd: f64,
+    /// 瞳の振幅の分布
+    pub apodization: Apodization,
     pub field_kind: FieldKind,
     /// 条件で定める視野の条件
     pub field_solve: FieldSolve,
@@ -62,6 +65,7 @@ impl SysForm {
                 0.0
             },
             epd: 2.0 * SysParts::lead_semi(c),
+            apodization: c.sys().apodization,
             field_kind: c.sys().fields.kind,
             field_solve: c.field_solve().clone(),
             field_rect: c.sys().fields.norm == FieldNorm::Rect,
@@ -93,6 +97,7 @@ impl SysForm {
         } else {
             self.epd / 2.0
         });
+        c.sys_mut().apodization = self.apodization;
         c.sys_mut().fields.kind = self.field_kind;
         *c.field_solve_mut() = self.field_solve.clone();
         c.sys_mut().fields.norm = if self.field_rect {
@@ -171,6 +176,34 @@ pub fn aperture_rows(f: &SysForm, lead: bool) -> Vec<Row<SysForm>> {
         _ => {}
     }
     v
+}
+
+/// 瞳のアポダイゼーションの種類（番号は .zmx の GFAC と同じ）。ガウスに変えると、縁の強度が 1/e² の係数 1 から
+pub fn apodization_kind() -> Row<SysForm> {
+    Row::pick(
+        tr("Apodization type"),
+        || vec![tr("Uniform"), tr("Gaussian"), tr("Cosine cubed")],
+        |f: &SysForm, _| usize::try_from(f.apodization.os_code()).ok(),
+        |f, _, k| {
+            if f.apodization.os_code() != k as i64 {
+                f.apodization = Apodization::from_os_code(k as i64, 1.0);
+            }
+        },
+    )
+}
+
+/// ガウスのアポダイゼーションの係数（ほかの種類には無い）
+pub fn apodization_factor(f: &SysForm) -> Option<Row<SysForm>> {
+    matches!(f.apodization, Apodization::Gaussian(_)).then(|| {
+        Row::num(
+            (tr("Apodization factor"), "", 0.0),
+            |f: &SysForm, _| f.apodization.factor(),
+            |f, _, x| f.apodization = Apodization::Gaussian(x),
+        )
+        .hint(tr("G of the pupil amplitude exp(−G ρ²), ρ: 1 at the pupil edge. The intensity at the edge is exp(−2G) (G 1: 1/e²)"))
+        .up_to(1e6)
+        .with(|n| n.decimals = Some(6))
+    })
 }
 
 /// 光線のエイミング
