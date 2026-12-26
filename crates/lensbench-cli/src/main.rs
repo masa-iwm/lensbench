@@ -516,6 +516,9 @@ struct LayoutArgs {
     /// Unfold along the light path (lay the sections after mirrors and BSs along the extension of the axis before the fold; 2D output only)
     #[arg(long)]
     unfold: bool,
+    /// Draw only the rays that reach the image surface: rays stopped on the way by an aperture, a mechanical part or a ray error are left out (their number is in hidden_rays_2d and hidden_rays_3d of the output)
+    #[arg(long)]
+    whole_rays: bool,
 }
 
 impl LayoutArgs {
@@ -534,6 +537,7 @@ impl LayoutArgs {
             first: self.first,
             last: self.last,
             unfold: self.unfold,
+            whole_rays: self.whole_rays,
         })
     }
 }
@@ -931,6 +935,10 @@ fn execute(cmd: Cmd) -> Result<(bool, Value), AppError> {
                     "rays_3d": scenes[1].as_ref().map(|x| x.rays.len()),
                     "bounds_mm": [lo, hi],
             });
+            if l.whole_rays {
+                v["hidden_rays_2d"] = json!(scenes[0].as_ref().map(|x| x.hidden_rays));
+                v["hidden_rays_3d"] = json!(scenes[1].as_ref().map(|x| x.hidden_rays));
+            }
             if !sensor_notes.is_empty() {
                 v["notes"] = json!(sensor_notes);
             }

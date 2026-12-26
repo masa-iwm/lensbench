@@ -122,7 +122,7 @@ pub(super) fn figure(
     let weak = theme::weak_text(&vis);
     let painter = ui.painter_at(rect);
     painter.rect_filled(rect, 8.0, vis.extreme_bg_color);
-    let legend = crate::view3d::legend(&painter, resp, rect, &d.configs, weak);
+    let legend = crate::view3d::legend(&painter, resp, rect, &d.configs, d.hidden_rays, weak);
     let Some((xf, inner)) = xform(ui, rect, resp, dv.is_empty(), d, view, legend.height) else {
         return;
     };

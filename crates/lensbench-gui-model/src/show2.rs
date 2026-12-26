@@ -25,6 +25,12 @@ impl Default for Show2 {
     }
 }
 
+/// 描く光線の選び「像面まで届く光線だけ」（2D・3D の図と書き出し。初めは切: けられに気づけるように）の名前と説明
+pub const WHOLE_RAYS: (&str, &str) = (
+    n_("Only rays that reach the image"),
+    n_("Leaves out the rays stopped on the way by an aperture, a mechanical part or a ray error (2D, 3D and exports). The figure says how many are left out"),
+);
+
 /// 項目 1 つの、[`Show2`] の中の場所
 pub type Item = fn(&mut Show2) -> &mut bool;
 

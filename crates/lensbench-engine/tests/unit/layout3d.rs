@@ -52,6 +52,18 @@ fn bytes_give_back_the_same_layout() {
     assert_eq!(Layout3d::from_bytes(&none.to_bytes()).unwrap(), none);
 }
 
+/// 描いていない光線の数は、型のままの答えからも JSON からも 3D の場面に入る
+#[test]
+fn the_figure_knows_how_many_rays_are_hidden() {
+    let mut l = sample();
+    l.rest["hidden_rays"] = json!(7);
+    let fig = l.figure();
+    assert_eq!((fig.hidden_rays, fig.d3.unwrap().hidden_rays), (7, 7));
+    let v = json!({ "plane": "3d", "meshes": [], "rays": [], "hidden_rays": 7 });
+    let fig = lensbench_draw::layout::LayoutData::parse(&v);
+    assert_eq!((fig.hidden_rays, fig.d3.unwrap().hidden_rays), (7, 7));
+}
+
 #[test]
 fn broken_bytes_are_errors() {
     let b = sample().to_bytes();

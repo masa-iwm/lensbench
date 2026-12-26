@@ -93,6 +93,8 @@ pub struct RaySel {
     pub last: Option<usize>,
     /// 光路に沿って展開する（2D だけ）
     pub unfold: bool,
+    /// 像面まで届く光線だけを描く（[`scene::Options::whole_rays`]）
+    pub whole_rays: bool,
 }
 
 fn index0(v: &Option<Pick>, n: usize, what: &str) -> Result<Option<Vec<usize>>> {
@@ -141,6 +143,7 @@ impl RaySel {
             last: self.last,
             unfold: self.unfold,
             sensor: None,
+            whole_rays: self.whole_rays,
         })
     }
 }

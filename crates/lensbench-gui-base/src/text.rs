@@ -48,6 +48,11 @@ pub fn figure_point(p: [f64; 2], px_per_mm: f64, xz: bool, unfold: bool) -> Stri
     line.trim_start().to_string()
 }
 
+/// 途中で止まる光線を描いていない図の断り（n は描いていない数。無ければ None）
+pub fn hidden_rays(n: usize) -> Option<String> {
+    (n > 0).then(|| trf("Rays stopped on the way, not drawn: {}", &[&n]))
+}
+
 /// 書き換え用の数の字（丸めない。無限大は `Infinity`）
 pub fn edit_num(x: f64) -> String {
     if x.is_infinite() {

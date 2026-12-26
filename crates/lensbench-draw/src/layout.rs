@@ -23,6 +23,8 @@ pub struct LayoutData {
     pub rays: Vec<(usize, Vec<[f64; 2]>)>,
     /// 重ねた構成の名前（2 つ以上のとき光線は構成ごとの色）
     pub configs: Vec<String>,
+    /// 途中で止まるので描いていない光線の数（serve の `hidden_rays`）
+    pub hidden_rays: usize,
     /// 面の頂点 [z, y]
     pub vertices: Vec<Option<[f64; 2]>>,
     /// 面の頂点の、図の面に垂直な座標 [mm]（yz 面なら x）
@@ -95,7 +97,10 @@ impl LayoutData {
                 rays::split_faint(tag.faint, c, pts.iter().map(f).collect())
             })
             .collect();
-        d.d3 = Some(std::sync::Arc::new(Scene3::new(meshes, rays)));
+        d.d3 = Some(std::sync::Arc::new(Scene3 {
+            hidden_rays: d.hidden_rays,
+            ..Scene3::new(meshes, rays)
+        }));
         d
     }
 
@@ -163,6 +168,7 @@ impl LayoutData {
                 })
                 .collect(),
             configs,
+            hidden_rays: us(&v["hidden_rays"]),
             vertices: arr("surfaces").iter().map(|s| pt2(&s["vertex"])).collect(),
             depths: arr("surfaces")
                 .iter()

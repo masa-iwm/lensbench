@@ -26,6 +26,8 @@ pub struct Legend {
     items: Vec<(V2, usize, String)>,
     /// 「ほか N」の左上と字
     more: Option<(V2, String)>,
+    /// 一覧の下の 1 行（[`Legend::with_note`]）の左上と字
+    note: Option<(V2, String)>,
     /// 全部を広げているときの下地
     back: Option<Rect2>,
     /// 図の上に空ける高さ [px]（重ねていなければ 0）。広げても変わらない
@@ -60,6 +62,15 @@ impl Legend {
         out
     }
 
+    /// 一覧の下（一覧が無ければ図の上の端）に、断りの 1 行 text を足す（帯もその分だけ高くする）。rect は [`Legend::new`] と同じ
+    pub fn with_note(mut self, text: &str, rect: Rect2, measure: &mut Measure) -> Legend {
+        let top = self.height.max(EDGE);
+        let text = elide(text, rect.width() - 2.0 * EDGE, measure);
+        self.note = Some((rect.min + v2(EDGE, top), text));
+        self.height = top + LINE;
+        self
+    }
+
     /// 図の矩形 rect から、一覧の帯を除いた所（要素の名前・寸法を置く範囲。図の端から離す分は、一覧の行の間で足りる）
     pub fn below(&self, rect: Rect2) -> Rect2 {
         let under = (self.height - LABEL_EDGE).max(0.0);
@@ -78,7 +89,9 @@ impl Legend {
                 color: ink,
             })
         };
-        let mut out: Vec<Prim> = self.back.map(|r| Prim::Fill(r, back)).into_iter().collect();
+        let note = self.note.iter().map(|(p, t)| text(*p, t));
+        let mut out: Vec<Prim> = note.collect();
+        out.extend(self.back.map(|r| Prim::Fill(r, back)));
         for (p, k, name) in &self.items {
             let q = *p + v2(-MARK, 6.0);
             let end = q + v2(14.0, 0.0);
@@ -214,6 +227,25 @@ mod tests {
         assert!(legend(&names(3), 640.0, 400.0, Some(v2(120.0, 60.0)))
             .back
             .is_none());
+    }
+
+    /// 断りの行は一覧の下（無ければ上の端）に出て、帯はその分だけ高い。長い字は切る
+    #[test]
+    fn a_note_goes_under_the_names() {
+        let r = Rect2::from_min_size(v2(100.0, 50.0), v2(300.0, 400.0));
+        for n in [0, 1, 3, 40] {
+            let l = legend(&names(n), 300.0, 400.0, None);
+            let low = l.items.iter().map(|i| i.0.y + LINE).fold(50.0, f32::max);
+            let old = l.height;
+            let l = l.with_note(&"x".repeat(200), r, &mut measure);
+            let (p, t) = l.note.clone().unwrap();
+            assert!(p.y >= low && p.y + LINE <= 50.0 + l.height, "{n}");
+            assert!(l.height > old && p.x + measure(&t, FONT).x <= 390.0, "{n}");
+            let c = Rgba::hex(0);
+            let drawn = l.prims(&|_| c, c, c);
+            let has = |x: &Prim| matches!(x, Prim::Text(x) if x.text == t);
+            assert!(drawn.iter().any(has), "{n}");
+        }
     }
 
     /// 色の線は図の光線と同じ種類（9 つ目から破線）

@@ -1222,6 +1222,44 @@ fn preview_layout_overlay() {
     );
 }
 
+/// `whole_rays`: 途中で止まる光線を除き、数を `hidden_rays` に書く。2D・3D（型のままの答えも）・書き出しで同じ
+#[test]
+fn layout_without_the_stopped_rays() {
+    let load = json!({
+        "file": Path::new(ROOT).join("examples/projects/P19_tube_cage.json").display().to_string(),
+        "glass_dirs": [Path::new(ROOT).join("tests/glass").display().to_string()],
+    });
+    let call = |o: Value| lensbench_engine::Session::new().preview_layout(&load, &o);
+    let count = |v: &Value| v["rays"].as_array().unwrap().len();
+    for plane in ["yz", "xz", "3d"] {
+        let o = json!({ "plane": plane, "fan": "cross" });
+        let all = call(o.clone()).unwrap();
+        assert!(all.get("hidden_rays").is_none());
+        let mut o = o;
+        o["whole_rays"] = json!(true);
+        let v = call(o).unwrap();
+        let hidden = v["hidden_rays"].as_u64().unwrap() as usize;
+        assert!(hidden > 0 && count(&v) > 0, "{plane}: {hidden}");
+        assert_eq!(count(&v) + hidden, count(&all), "{plane}");
+    }
+    assert!(call(json!({ "whole_rays": 1 })).is_err());
+
+    let mut sv = Server::start(&[]);
+    sv.call("load", load);
+    let dir = std::env::temp_dir().join(format!("lensbench-whole-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    for ext in ["svg", "glb"] {
+        let file = dir.join(format!("a.{ext}")).display().to_string();
+        let all = sv.call("layout_export", json!({ "file": file }));
+        let v = sv.call("layout_export", json!({ "file": file, "whole_rays": true }));
+        let n = |v: &Value, k: &str| v[k].as_u64().unwrap();
+        assert!(n(&v, "hidden_rays") > 0, "{v}");
+        assert_eq!(n(&v, "rays") + n(&v, "hidden_rays"), n(&all, "rays"));
+    }
+    sv.stop();
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 /// layout の展開: 折り曲げの系で、展開した図では光線が光軸の向きへだけ進み（z が減らない）、
 /// 立体・面の数は同じ。3D（plane "3d"）は立体と面の網（面の番号つき）と 3 次元の光線
 #[test]

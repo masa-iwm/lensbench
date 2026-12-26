@@ -22,6 +22,8 @@ pub struct Scene3 {
     pub radius: f32,
     /// 範囲の箱の半分の大きさ（初めの拡大を、見えている広がりに合わせる）
     pub half: [f32; 3],
+    /// 途中で止まるので描いていない光線の数（serve の `hidden_rays`）
+    pub hidden_rays: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -111,7 +113,10 @@ impl Scene3 {
                 crate::rays::split_faint(tag.faint, c, pts)
             })
             .collect();
-        Scene3::new(meshes, rays)
+        Scene3 {
+            hidden_rays: us(&v["hidden_rays"]),
+            ..Scene3::new(meshes, rays)
+        }
     }
 
     /// 網と光線（色の番号と点）から、真ん中と広がりを求めて
@@ -146,6 +151,7 @@ impl Scene3 {
             center,
             radius,
             half,
+            hidden_rays: 0,
         }
     }
 }

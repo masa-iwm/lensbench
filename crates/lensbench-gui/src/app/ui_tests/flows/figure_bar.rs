@@ -106,6 +106,51 @@ fn flow_display_settings() {
     assert_eq!(fields(&d), Some(Nums::Present(vec![2])), "follows again");
 }
 
+/// 表示の設定の「像面まで届く光線だけ」（初めは切）: 入れると 2D でも 3D でも途中で止まる光線が消え、本数が図に出る。
+/// 切ると元に戻る
+#[test]
+fn flow_only_rays_that_reach_the_image() {
+    const P19: &str = "examples/projects/P19_tube_cage.json";
+    let mut d = Drive::new("whole rays", open(P19));
+    let toggle = |d: &mut Drive| {
+        d.press("Display settings");
+        d.press("Only rays that reach the image");
+        d.h.key_press(egui::Key::Escape);
+        d.settle();
+    };
+    // 図の光線の数と、描いていない数
+    let rays = |d: &Drive| {
+        let fig = &d.app().c.d.layout_data.as_ref().expect("the figure").data;
+        match &fig.d3 {
+            Some(sc) => (sc.rays.len(), sc.hidden_rays),
+            None => (fig.rays.len(), fig.hidden_rays),
+        }
+    };
+    let said = |d: &Drive, n: usize| {
+        let note = format!("Rays stopped on the way, not drawn: {n}");
+        d.h.output()
+            .shapes
+            .iter()
+            .any(|s| matches!(&s.shape, egui::Shape::Text(t) if t.galley.text() == note.as_str()))
+    };
+    for plane in ["YZ", "3D"] {
+        d.press(plane);
+        d.settle();
+        let all = rays(&d);
+        assert_eq!(all.1, 0, "[whole rays] {plane}");
+        toggle(&mut d);
+        let (n, hidden) = rays(&d);
+        assert!(
+            hidden > 0 && n < all.0,
+            "[whole rays] {plane}: {n} {hidden}"
+        );
+        assert!(said(&d, hidden), "[whole rays] {plane}: no note");
+        toggle(&mut d);
+        assert_eq!(rays(&d), all, "[whole rays] {plane}");
+        assert!(!said(&d, hidden), "[whole rays] {plane}: the note stays");
+    }
+}
+
 /// 書き出しの窓: 「…」→ 窓 → 形式を選ぶ → 保存先 → ファイルができ、窓は閉じる
 #[test]
 fn flow_export_layout() {

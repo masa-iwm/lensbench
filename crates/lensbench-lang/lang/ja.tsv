@@ -1598,7 +1598,7 @@ layout_export needs file	layout_export には file が必要です
 tube must be a positive number [mm]	tube は正の数 [mm] にしてください
 {k} must be a string or a list of numbers	{k} は文字列か番号の並びにしてください
 {k} must be a string or a list of numbers ("all" for all)	{k} は文字列か番号の並びにしてください（"all" で全部）
-unfold must be true or false	unfold は true か false にしてください
+{k} must be true or false	{k} は true か false にしてください
 unfold is only for 2D (plane yz or xz)	unfold は 2D（plane が yz・xz）だけに使えます
 plane must be "yz", "xz" or "3d"	plane は "yz"・"xz"・"3d" にしてください
 configs must be a list of project state names	configs はプロジェクトの状態の名前の並びにしてください
@@ -2303,6 +2303,7 @@ Ray colors (field, wave, cfg; cfg is per overlaid configuration). If omitted, cf
 Offset per configuration dx,dy,dz [mm] (configuration k is shifted k times; same as the OpticStudio layout offset; overlaid by default)	コンフィグごとにずらす量 dx,dy,dz [mm]（コンフィグ k は k 倍。OpticStudio のレイアウトのオフセットと同じ。デフォルトは重ねる）
 Unfold along the light path (lay the sections after mirrors and BSs along the extension of the axis before the fold; 2D output only)	光路に沿って展開する（ミラー・BS で折れた後の区間を、折れる前の光軸の延長に並べ直す。2D のエクスポートだけ）
 Files to write (more than one allowed)	エクスポートするファイル（複数可）
+Draw only the rays that reach the image surface: rays stopped on the way by an aperture, a mechanical part or a ray error are left out (their number is in hidden_rays_2d and hidden_rays_3d of the output)	像面まで届く光線だけを描く。途中の開口・機構部品やエラーで止まる光線は始めから描かない（その数は出力の hidden_rays_2d・hidden_rays_3d）
 2D projection plane (yz or xz)	2D の投影面（yz か xz）
 PNG width [px]	PNG の横幅 [px]
 Number of divisions around (3D) and of surface lines (2D)	周方向の分割数（3D）・面の線の分割数（2D）

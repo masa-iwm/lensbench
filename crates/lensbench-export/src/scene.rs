@@ -7,7 +7,8 @@
 //! - 空気中の鏡は、光の来ない側に厚さ（半径の 1/10）を付けた立体にする。
 //! - 像面・有限の物体面・理想レンズは厚さのない面（[`Plate`]）にする。
 //! - 機構部品（系の `mechanics`）は部品の軸のまわりの輪（[`MechShape`]、内側の半径〜外側の半径）にする。
-//! - 光線は面ごとの交点を結ぶ。けられた光線はけられた面まで、エラーの光線は止まった面の手前まで描く。
+//! - 光線は面ごとの交点を結ぶ。けられた光線はけられた面まで、エラーの光線は止まった面の手前まで描く
+//!   （[`Options::whole_rays`] なら像面まで届く光線だけ）。
 
 use lensbench_core::elements::air_after;
 use lensbench_core::math::*;
@@ -126,6 +127,9 @@ pub struct Options {
     pub unfold: bool,
     /// 像面に置いた検出器のセンサの外形（像面の頂点の接平面の長方形。描き終える面が像面のときだけ）
     pub sensor: Option<Sensor>,
+    /// 像面まで届く光線だけを描く。面の開口・機構部品に切られる光線（系の `mech_clip` が切でも）と、エラーで止まる光線は
+    /// 始めから描かず、数だけを [`Scene::hidden_rays`] に持つ
+    pub whole_rays: bool,
 }
 
 /// 検出器のセンサの外形（[`Options::sensor`]）
@@ -149,6 +153,7 @@ impl Default for Options {
             last: None,
             unfold: false,
             sensor: None,
+            whole_rays: false,
         }
     }
 }
@@ -504,6 +509,8 @@ pub struct Scene {
     pub ports: Vec<Port>,
     /// 面ごとの、その面を出た後の光軸（展開した場面では展開した向き。無視する面は None）
     pub axes: Vec<Option<crate::axis::AxisStep>>,
+    /// 途中で止まるので描いていない光線の数（[`Options::whole_rays`]）
+    pub hidden_rays: usize,
 }
 
 /// 光軸がブロックに入る点・出る点（[`lensbench_core::mech::Port`] を大域座標で）
@@ -715,6 +722,9 @@ pub fn build(s: &System, opt: &Options) -> Result<Scene> {
     // 光線（半径の決まっていない面の大きさにも使う）
     let (px, py) = pupil(opt.fan, opt.rays);
     let mut rays = Vec::new();
+    let mut hidden_rays = 0;
+    // 届くかは、描き終える面より後ろで止まる光線もあるので、像面まで追って見る
+    let traced = if opt.whole_rays { img } else { last };
     let mut reach = vec![0.0f64; s.surfaces.len()];
     // 機構部品の座標系（座標の決まらない部品があれば、部品で切る点を求めない）
     let mframes = lensbench_core::mech::frames(s, &s.mechanics).ok();
@@ -724,7 +734,7 @@ pub fn build(s: &System, opt: &Options) -> Result<Scene> {
     let lead_in =
         (mframes.as_ref()).map(|f| lensbench_core::mech::Lead::new(s, s.mechanics.iter().zip(f)));
     let mut trace_into = |fi: usize, w: usize, px: &[f64], py: &[f64], keep: bool| -> Result<()> {
-        let t = s.try_trace(FieldSel::Index(fi), px, py, Some(w), Some(last), true)?;
+        let t = s.try_trace(FieldSel::Index(fi), px, py, Some(w), Some(traced), true)?;
         for i in 0..px.len() {
             let r = &t.rays[i];
             // 機構部品に最初に切られる所（mech-check と同じ）
@@ -747,11 +757,17 @@ pub fn build(s: &System, opt: &Options) -> Result<Scene> {
                 }
                 _ => None,
             };
+            let stopped = r.vig != 0 || r.status.surf().is_some() || cut.is_some();
+            if opt.whole_rays && keep && stopped {
+                hidden_rays += 1;
+            }
+            // 描くのは描き終える面まで（像面まで追っても、線は途中まで追ったときと同じ）
+            let rec = &t.rec[..t.rec.partition_point(|rs| rs.surf <= last)];
             // 直交する鏡の組は、光線ごとに本当に当たる順で描き直す（展開した図は面の順の写像で描くので、そのまま）
             let free = if opt.unfold {
                 std::collections::HashMap::new()
             } else {
-                free_points(s, &t.rec, i)
+                free_points(s, rec, i)
             };
             let mut faint = None;
             let mut pts = Vec::new();
@@ -763,7 +779,7 @@ pub fn build(s: &System, opt: &Options) -> Result<Scene> {
                 pts.push(t.p0[i]);
                 cbs.push(false);
             }
-            for rs in &t.rec {
+            for rs in rec {
                 let (j, e) = (&rs.surf, rs.entry(i));
                 let stop_here = r.status.surf().is_some_and(|s| *j >= s);
                 if stop_here || !e.p.iter().all(|v| v.is_finite()) {
@@ -832,7 +848,7 @@ pub fn build(s: &System, opt: &Options) -> Result<Scene> {
                 kept.get(..k)
                     .map_or(k, |v| v.iter().filter(|&&x| x).count())
             });
-            if keep {
+            if keep && !(opt.whole_rays && stopped) {
                 rays.push(RayPath {
                     field: fi,
                     wave: w,
@@ -1175,6 +1191,7 @@ pub fn build(s: &System, opt: &Options) -> Result<Scene> {
         configs: Vec::new(),
         ports,
         axes: crate::axis::steps(s, &maps),
+        hidden_rays,
     })
 }
 
@@ -1286,6 +1303,7 @@ pub fn overlay(parts: Vec<(String, Scene)>, offset: V3) -> Result<Scene> {
         configs: parts.iter().map(|p| p.0.clone()).collect(),
         ports: Vec::new(),
         axes: Vec::new(),
+        hidden_rays: 0,
     };
     let mut skeys: Vec<Vec<i64>> = Vec::new();
     let mut pkeys: Vec<Vec<i64>> = Vec::new();
@@ -1342,6 +1360,7 @@ pub fn overlay(parts: Vec<(String, Scene)>, offset: V3) -> Result<Scene> {
             out.axes = sc.axes;
         }
         out.fields = out.fields.max(sc.fields);
+        out.hidden_rays += sc.hidden_rays;
     }
     Ok(out)
 }

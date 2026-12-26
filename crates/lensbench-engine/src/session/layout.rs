@@ -20,6 +20,9 @@ pub struct LayoutReq {
     pub last: Option<usize>,
     /// 折り返しを展開して描く
     pub unfold: bool,
+    /// 像面まで届く光線だけを描く（描かない数は答えの `hidden_rays`）
+    #[serde(default)]
+    pub whole_rays: bool,
     /// 光線の色分け（field・wave・cfg、小文字）
     pub color: Option<String>,
     /// 機構部品を取った STEP の詳しい形で描く
@@ -69,11 +72,12 @@ impl LayoutReq {
                 }
             }
         };
-        let unfold = match p.get("unfold") {
-            None | Some(Value::Null) => false,
-            Some(Value::Bool(b)) => *b,
-            Some(_) => return Err(RpcErr::params("unfold must be true or false")),
+        let flag = |k: &str| match p.get(k) {
+            None | Some(Value::Null) => Ok(false),
+            Some(Value::Bool(b)) => Ok(*b),
+            Some(_) => Err(RpcErr::params(format!("{k} must be true or false"))),
         };
+        let unfold = flag("unfold")?;
         let plane = match p.get("plane") {
             None | Some(Value::Null) => View::YZ,
             Some(Value::String(x)) => x.parse().map_err(RpcErr::params)?,
@@ -139,6 +143,7 @@ impl LayoutReq {
             first: opt_usize(p, "first")?,
             last: opt_usize(p, "last")?,
             unfold,
+            whole_rays: flag("whole_rays")?,
             color,
             mech_detail: p["mech_detail"] == true,
             cfgs: one("cfgs")?,
@@ -180,6 +185,7 @@ impl LayoutReq {
             first: self.first,
             last: self.last,
             unfold: self.unfold,
+            whole_rays: self.whole_rays,
         })
     }
 
@@ -267,6 +273,9 @@ pub(super) fn layout_with(
     if let Some(c) = &r.color {
         v["color"] = json!(c);
     }
+    if r.whole_rays {
+        v["hidden_rays"] = json!(sc.hidden_rays);
+    }
     Ok(a)
 }
 
@@ -328,14 +337,18 @@ pub fn layout_export(sess: &Session, r: &LayoutExportReq) -> Result<Value, RpcEr
     }
     let w = lensbench_export::write_layout(&path, &sc, &o2, &o3).map_err(RpcErr::app)?;
     notes.extend(w.notes);
-    Ok(json!({
+    let mut v = json!({
         "written": path.display().to_string(),
         "format": format!("{f:?}").to_lowercase(),
         "solids": sc.solids.len(),
         "mechanics": sc.mechs.len(),
         "rays": sc.rays.len(),
         "notes": notes,
-    }))
+    });
+    if r.layout.whole_rays {
+        v["hidden_rays"] = json!(sc.hidden_rays);
+    }
+    Ok(v)
 }
 
 /// 選んだ構成の系と名前と、読み直した構成に変更を当てられなかった説明。ファイルから展開した構成には、読み込んだ

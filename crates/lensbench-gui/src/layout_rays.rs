@@ -56,6 +56,8 @@ pub(crate) struct RaySet {
     pub fan: String,
     /// 光線の本数（0 は既定）
     pub rays: usize,
+    /// 像面まで届く光線だけを描く
+    pub whole_rays: bool,
     /// 描き始める面・描き終える面（0 は既定）
     pub first: usize,
     pub last: usize,
@@ -82,6 +84,7 @@ impl RaySet {
         r.waves = pick(&self.own_waves, conds.wave);
         r.fan = some(&self.fan);
         r.rays = pos(self.rays);
+        r.whole_rays = self.whole_rays;
         r.first = pos(self.first);
         r.last = (self.last > 0 && self.last >= self.first).then_some(self.last);
         r.color = some(&self.color);
@@ -107,6 +110,9 @@ impl RaySet {
         });
         field_row(ui, tr("Rays"), |ui, id| {
             zero_auto(ui, &mut self.rays, 1..=200, id);
+            let (name, why) = show2::WHOLE_RAYS;
+            ui.checkbox(&mut self.whole_rays, tr(name))
+                .on_hover_text(tr(why));
         });
         field_row(ui, tr("Color by"), |ui, _| {
             choices(ui, &mut self.color, COLORS);
@@ -455,6 +461,7 @@ mod tests {
             own_waves: Some(vec![2, 4]),
             fan: "grid".into(),
             rays: 9,
+            whole_rays: true,
             first: 2,
             last: 1,
             color: "wave".into(),
@@ -469,6 +476,7 @@ mod tests {
                 waves: Some(Pick::Present(vec![2, 4])),
                 fan: Some("grid".into()),
                 rays: Some(9),
+                whole_rays: true,
                 first: Some(2),
                 color: Some("wave".into()),
                 ..Default::default()

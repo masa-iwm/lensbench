@@ -38,6 +38,7 @@ pub(crate) fn legend(
     resp: &egui::Response,
     rect: egui::Rect,
     configs: &[String],
+    hidden_rays: usize,
     weak: Color32,
 ) -> Legend {
     let mut measure = |t: &str, f: lensbench_draw::prim::Font| {
@@ -48,9 +49,13 @@ pub(crate) fn legend(
         )
     };
     let at = resp.hover_pos().filter(|_| !resp.dragged()).map(de::v);
-    Legend::new(configs, de::rect2(rect), at, &mut measure, &|n| {
+    let l = Legend::new(configs, de::rect2(rect), at, &mut measure, &|n| {
         trf("+{} more", &[&n])
-    })
+    });
+    match lensbench_gui_base::text::hidden_rays(hidden_rays) {
+        Some(t) => l.with_note(&t, de::rect2(rect), &mut measure),
+        None => l,
+    }
 }
 
 pub(crate) fn paint_legend(painter: &egui::Painter, l: &Legend, vis: &egui::Visuals) {
@@ -88,7 +93,7 @@ pub(crate) fn show(
     let mut cam: Cam = ui.data(|d| d.get_temp(id)).unwrap_or_default();
     // 全体が入る倍率: 全体表示のときの向きで箱の 8 つの角を画面へ写した広がりで決め、回す間は変えない
     // （系を直して場面の箱が変わったときも決め直す）
-    let legend = legend(&painter, resp, rect, configs, weak);
+    let legend = legend(&painter, resp, rect, configs, sc.hidden_rays, weak);
     cam.top = legend.height;
     cam.track(sc);
     // 拡大・移動・全体表示・戻るはほかの図と同じ操作（widgets::pan_zoom）。左ドラッグは回す（Shift+左は移動）、

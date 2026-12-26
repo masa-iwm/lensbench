@@ -21,7 +21,7 @@ pub struct Layout3d {
     pub meshes: Vec<Mesh3d>,
     /// 光線の折れ線（点が 2 つ以上のもの）
     pub rays: Vec<scene::RayPath>,
-    /// 網と光線のほかの欄（`surfaces`・`units`・`configs`・`plane`、あれば `notes`・`color`・`blocks`）
+    /// 網と光線のほかの欄（`surfaces`・`units`・`configs`・`plane`、あれば `notes`・`color`・`hidden_rays`・`blocks`）
     pub rest: Value,
 }
 
@@ -59,6 +59,7 @@ impl Layout3d {
             configs: sc.configs.clone(),
             ports: Vec::new(),
             axes: Vec::new(),
+            hidden_rays: 0,
         };
         let (ns, np) = (sc.solids.len(), sc.plates.len());
         let meshes = mesh::meshes(&only, &o, None)

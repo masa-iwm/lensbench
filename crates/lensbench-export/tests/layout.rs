@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 
 use lensbench_core::math::*;
+use lensbench_core::surface::Aperture;
 use lensbench_core::System;
 use lensbench_export::d2::{self, Options2D};
 use lensbench_export::mesh::{self, Options3D};
@@ -1229,6 +1230,91 @@ fn rays_clipped_by_mechanics_stop_or_turn_faint() {
             .count()
     };
     assert_eq!(thin(&b), thin(&a) + cut);
+}
+
+/// 像面まで届く光線だけを描く設定: 面の開口・機構部品（部品で切らない設定でも）・途中の面を外れて止まる光線は無くなり、
+/// 数だけが残る。届く光線と玉の形は変わらず、描き終える面より後ろで止まる光線も描かない
+#[test]
+fn only_rays_that_reach_the_image() {
+    let whole = |s: &System, o: &Options| {
+        let o = Options {
+            whole_rays: true,
+            ..o.clone()
+        };
+        scene::build(s, &o).unwrap()
+    };
+    let check = |s: &System, name: &str| {
+        let o = Options {
+            rays: 21,
+            ..Options::default()
+        };
+        let all = scene::build(s, &o).unwrap();
+        let got = whole(s, &o);
+        let reach: Vec<_> = (all.rays.iter())
+            .filter(|r| r.vig == 0 && r.err == 0 && r.faint.is_none())
+            .cloned()
+            .collect();
+        assert_eq!(all.hidden_rays, 0, "{name}");
+        assert_eq!(got.rays, reach, "{name}");
+        assert_eq!(got.hidden_rays, all.rays.len() - reach.len(), "{name}");
+        let rims = |sc: &scene::Scene| sc.solids.iter().map(|x| x.rim).collect::<Vec<_>>();
+        assert_eq!(rims(&got), rims(&all), "{name}");
+        // 絞りの手前で描き終えても、後ろで止まる光線は描かない
+        let front = Options { last: Some(2), ..o };
+        let short = whole(s, &front);
+        assert_eq!(short.hidden_rays, got.hidden_rays, "{name}");
+        for (a, b) in short.rays.iter().zip(&reach) {
+            assert!(b.points.starts_with(&a.points), "{name}");
+        }
+        (got.rays.len(), got.hidden_rays)
+    };
+    let mut s = zmx("A0");
+    assert_eq!(check(&s, "nothing stops").1, 0);
+    let j = s.image() - 1;
+    let semi = 0.7 * s.surfaces[j].semi;
+    s.edit_raw(|p| {
+        p.surfaces[j].ap = Aperture::Circular {
+            min: 0.0,
+            max: semi,
+            dx: 0.0,
+            dy: 0.0,
+            hdx: 0.0,
+            hdy: 0.0,
+        };
+        Ok(())
+    })
+    .unwrap();
+    let (n, cut) = check(&s, "aperture");
+    assert!(n > 0 && cut > 0, "{n} {cut}");
+    for clip in [true, false] {
+        let s = project_with("P19_tube_cage", |t| {
+            let with = format!("\"mech_clip\": {clip}, \"fields\"");
+            t.replacen("\"fields\"", &with, 1)
+        });
+        let (n, cut) = check(&s, "mechanics");
+        assert!(n > 0 && cut > 0, "{clip}: {n} {cut}");
+    }
+    // 止まる光線の無い系は、どの面で描き終えても入・切で同じ（直交する鏡の組の途中でも）
+    let s = project_with("P25_delay_line", |t| t);
+    for unfold in [false, true] {
+        for last in 1..=s.image() {
+            let o = Options {
+                last: Some(last),
+                unfold,
+                ..Options::default()
+            };
+            let got = whole(&s, &o);
+            assert_eq!(got.hidden_rays, 0, "P25 {last} {unfold}");
+            let all = scene::build(&s, &o).unwrap();
+            assert_eq!(got.rays, all.rays, "P25 {last} {unfold}");
+        }
+    }
+    // 重ね描きでは合わせた数
+    let o = Options::default();
+    let one = whole(&s, &o);
+    let k = one.hidden_rays;
+    let two = vec![("a".to_string(), one.clone()), ("b".to_string(), one)];
+    assert_eq!(scene::overlay(two, [0.0; 3]).unwrap().hidden_rays, 2 * k);
 }
 
 /// プリズムのブロックは本当の形の凸多面体で描く: 中実は立体 1 つ（直角プリズムは三角柱、体積は a²/2 × 稜の長さ）、

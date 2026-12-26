@@ -3159,6 +3159,9 @@ Display settings	表示の設定
 Element names	要素の名前
 Show in 2D	2D に出すもの
 Cursor coordinates and crosshair	カーソルの座標とクロスライン
+Only rays that reach the image	像面まで届く光線だけ
+Leaves out the rays stopped on the way by an aperture, a mechanical part or a ray error (2D, 3D and exports). The figure says how many are left out	途中の開口・機構部品やエラーで止まる光線を始めから描きません（2D・3D・エクスポート）。描いていない本数は図に出します
+Rays stopped on the way, not drawn: {}	途中で止まる光線 {} 本を隠しています
 Export the layout	レイアウトをエクスポート
 Export the layout…	レイアウトをエクスポート…
 How to use the layout	レイアウトの操作
