@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use super::{fields, keep_vignetted, skip_vignetted, spot_unit, wave};
 use super::{figs, figs_map, figure_fns};
 use crate::registry::{Analysis, Cx, Meta};
+use crate::sweep;
 
 // ---------------------------------------------------------------------------------------- spot
 
@@ -28,6 +29,21 @@ pub(super) struct SpotParams {
     pub rings: usize,
     /// Also output the spot diagram ("points": per wavelength, the unvignetted rays of the quadrature, relative to the chief ray of the primary wavelength; the figure of --plot and the report)
     pub points: bool,
+    /// Also output the position of the image surface with the smallest RMS spot ("best_focus": moved along the axis, over the fields of the result with the field and wavelength weights)
+    pub best_focus: bool,
+}
+
+/// RMS スポットが最小になる像面の位置
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema)]
+pub struct BestFocusOut {
+    /// Shift from the current image surface (lens units, positive along the light)
+    pub shift: f64,
+    /// Distance from the surface before the image (lens units, positive along the light)
+    pub distance: f64,
+    /// Thickness of the surface before the image in the lens data (lens units, along local z: negative after an odd number of mirrors)
+    pub thickness: f64,
+    /// RMS spot radius there (root of the weighted mean square over the fields, from the centroid of each field)
+    pub rms: f64,
 }
 
 impl Default for SpotParams {
@@ -37,6 +53,7 @@ impl Default for SpotParams {
             wave: None,
             rings: 6,
             points: false,
+            best_focus: false,
         }
     }
 }
@@ -107,6 +124,9 @@ pub struct SpotOut {
     /// 位置の単位（lens、アフォーカル像空間では角度の単位）
     pub unit: String,
     pub spot: Vec<SpotRow>,
+    /// Position of the image surface with the smallest RMS spot (with best_focus)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub best_focus: Option<BestFocusOut>,
     /// 像面の検出器のセンサの画素の大きさ [µm]（x, y）。センサのある検出器を置いたプロジェクトだけ（図に画素の升を描く）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pixel_um: Option<[f64; 2]>,
@@ -189,9 +209,21 @@ impl Analysis for Spot {
             // 画素の升は図の添え物なので、読めなければ注意を出さずに描かない
             crate::detector::DetectorPixels::of(cx, &mut Vec::new()).map(|d| d.pixel_um)
         };
+        let best_focus = if p.best_focus {
+            let b = sweep::best_spot_focus(s, &fields(s, p.field)?, Waves::all_or(w), p.rings)?;
+            Some(BestFocusOut {
+                shift: b.shift,
+                distance: b.distance,
+                thickness: b.thickness,
+                rms: b.rms,
+            })
+        } else {
+            None
+        };
         Ok(SpotOut {
             unit: spot_unit(s),
             spot: v,
+            best_focus,
             pixel_um,
             warnings,
         })

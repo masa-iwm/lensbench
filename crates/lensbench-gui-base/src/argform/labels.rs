@@ -214,6 +214,7 @@ pub(super) fn analysis_label(cmd: &str, name: &str) -> Option<&'static str> {
         (_, "freq_steps") => "Frequency steps",
         (_, "rings") => "Rings",
         ("spot", "points") => "Include spot diagram points",
+        ("spot", "best_focus") => "Best focus",
         ("wavefront", "map") => "Include wavefront grid",
         (_, "kind") => "Type",
         (_, "terms") => "Terms",

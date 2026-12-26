@@ -6,8 +6,11 @@ use serde_json::{json, Value};
 #[test]
 fn the_point_follows_the_light_and_only_near_real_images_move_by_themselves() {
     let at = |z: Value, n: f64| {
-        FocusPoint::of(&json!({"paraxial_image": z, "efl": 10.0, "bfl": 9.0,
-            "index": {"object": 1.0, "image": n}}))
+        FocusPoint::of(
+            Refocus::Asked,
+            &json!({"paraxial_image": z, "efl": 10.0, "bfl": 9.0,
+            "index": {"object": 1.0, "image": n}}),
+        )
     };
     let gap = |z: f64, n: f64| at(json!(z), n).unwrap();
     assert_eq!((gap(-3.5, -1.0).z, gap(-3.5, -1.0).gap), (-3.5, 3.5));
@@ -17,4 +20,17 @@ fn the_point_follows_the_light_and_only_near_real_images_move_by_themselves() {
         assert_eq!(gap(z, 1.0).allows(Refocus::Added), near, "{z}");
         assert!(gap(z, 1.0).allows(Refocus::Asked));
     }
+}
+
+/// 最小スポットは spot の結果から（鏡が奇数枚なら面の表の厚みは負）。求めていない結果からは決めない
+#[test]
+fn the_smallest_spot_comes_from_the_spot_analysis() {
+    let (cmd, args) = Refocus::Spot.analysis(5);
+    assert_eq!((cmd, json!(args)), ("spot", json!({"best_focus": true})));
+    let v =
+        json!({"best_focus": {"shift": 0.1, "distance": 30.0, "thickness": -30.0, "rms": 0.002}});
+    let p = FocusPoint::of(Refocus::Spot, &v).unwrap();
+    assert_eq!((p.gap, p.z), (30.0, -30.0));
+    assert!(p.allows(Refocus::Spot));
+    assert_eq!(FocusPoint::of(Refocus::Spot, &json!({"spot": []})), None);
 }

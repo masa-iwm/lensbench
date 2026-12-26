@@ -67,7 +67,7 @@ pub(super) enum Fwd {
     /// 今の組合せで系を作る
     Build,
     /// 像面を近軸の焦点へ
-    FocusImage,
+    FocusImage(lensbench_gui_model::refocus::Refocus),
     /// 要素 index の面を面の表で見る（図の要素のダブルクリック）
     OpenElement {
         index: usize,
@@ -193,7 +193,7 @@ impl Fwd {
             Msg::OpenFile(p) => Fwd::OpenFile { path: p.clone() },
             Msg::Save(as_new) => Fwd::Save { as_new: *as_new },
             Msg::Combo(combo::Act::Build) => Fwd::Build,
-            Msg::Combo(combo::Act::Focus) | Msg::FocusImage => Fwd::FocusImage,
+            Msg::Combo(combo::Act::Focus(how)) | Msg::FocusImage(how) => Fwd::FocusImage(*how),
             Msg::Combo(combo::Act::Open(k)) => Fwd::OpenElement { index: *k },
             Msg::Combo(combo::Act::SaveToCatalog(k)) => Fwd::SaveToCatalog { index: *k },
             Msg::FocusKind(k) => Fwd::FocusKind { kind: k.clone() },
@@ -226,7 +226,7 @@ impl Fwd {
             Fwd::OpenFile { path } => Msg::OpenFile(path),
             Fwd::Save { as_new } => Msg::Save(as_new),
             Fwd::Build => Msg::Combo(combo::Act::Build),
-            Fwd::FocusImage => Msg::FocusImage,
+            Fwd::FocusImage(how) => Msg::FocusImage(how),
             Fwd::OpenElement { index } => Msg::Combo(combo::Act::Open(index)),
             Fwd::SaveToCatalog { index } => Msg::Combo(combo::Act::SaveToCatalog(index)),
             Fwd::FocusKind { kind } => Msg::FocusKind(kind),
@@ -487,7 +487,7 @@ mod tests {
             Msg::OpenFile("/uploads/a.zmx".into()),
             Msg::LensData(lens_data::Act::Lock("L1".into(), true)),
             Msg::Combo(combo::Act::Build),
-            Msg::FocusImage,
+            Msg::FocusImage(lensbench_gui_model::refocus::Refocus::Spot),
             Msg::Combo(combo::Act::Open(2)),
             Msg::Combo(combo::Act::SaveToCatalog(1)),
             Msg::SystemSettings,

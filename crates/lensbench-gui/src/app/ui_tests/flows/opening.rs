@@ -221,7 +221,7 @@ fn flow_focus_from_the_menu_does_not_use_the_old_figure() {
                     d.h.run_steps(5);
                 }
             }
-            d.h.state_mut().c.msgs.push(Msg::FocusImage);
+            d.h.state_mut().c.msgs.push(Msg::FocusImage(Refocus::Asked));
             d.h.run_steps(3);
             if when != "settled" {
                 d.step_until("the focus is found", |a| {

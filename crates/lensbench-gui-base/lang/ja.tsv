@@ -175,6 +175,13 @@ Tilt x	チルト x
 Tilt y	チルト y
 Image at paraxial focus	像面を近軸の焦点へ
 Image at paraxial focus (last air {} mm)	像面を近軸の焦点へ（最後の間隔 {} mm）
+Image at smallest spot	像面を最小スポットへ
+Image at smallest spot (last air {} mm)	像面を最小スポットへ（最後の間隔 {} mm）
+Set the last air gap to where the RMS spot radius is smallest, over all fields and wavelengths with their weights	最後の間隔を、全視野・全波長（ウェイトつき）の RMS スポット半径が最小になる所までにする
+The position of the smallest spot could not be found	スポットが最小になる位置が求まりません
+Smallest spot	最小スポット
+Shift of the image surface	像面のずらし
+Distance from the surface before the image	像面の手前の面からの距離
 Earlier	前へ
 Semi-diameter	クリア半径
 Follow reflected arm	反射側へ進む
@@ -469,6 +476,7 @@ Area width	範囲の一辺
 Write rebuilt system	組み直したシステムを出力
 Frequencies	周波数
 Include wavefront grid	波面のグリッドも出す
+Best focus	最小スポットの位置
 Include spot diagram points	スポットダイアグラムの点も出す
 Terms	項数
 Direct trace	直接追跡

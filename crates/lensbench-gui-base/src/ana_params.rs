@@ -163,6 +163,7 @@ pub fn shown_args(
                 && matches!(
                     (cmd, s.name.as_str()),
                     ("wavefront", "map")
+                        | ("spot", "best_focus")
                         | ("interference" | "pop" | "pop-beam", "grid")
                         | ("pop-beam", "zernike")
                 ))

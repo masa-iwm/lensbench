@@ -1691,7 +1691,7 @@ class System:
         description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
         """
 
-    def spot(self, field: int | None = None, wave: int | None = None, rings: int = 6, points: bool = False, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+    def spot(self, field: int | None = None, wave: int | None = None, rings: int = 6, points: bool = False, best_focus: bool = False, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
         """Spot (RMS and GEO radius)
 
         Settings (only the ones given are passed; the others take the defaults of the definition):
@@ -1699,6 +1699,7 @@ class System:
             wave: Wavelength number (from 1; polychromatic if omitted)
             rings: Number of rings of the Gaussian quadrature (the values and the spot diagram; the diagram has at most 32 rings)
             points: Also output the spot diagram ("points": per wavelength, the unvignetted rays of the quadrature, relative to the chief ray of the primary wavelength; the figure of --plot and the report)
+            best_focus: Also output the position of the image surface with the smallest RMS spot ("best_focus": moved along the axis, over the fields of the result with the field and wavelength weights)
 
         The same as System.run("spot", ...): threads is the number of threads, figure=True adds the figure
         description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.

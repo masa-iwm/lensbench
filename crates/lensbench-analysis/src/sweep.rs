@@ -870,6 +870,114 @@ pub fn rms_vs_focus(s: &System, field: FieldSel, dz: &[f64], w: Waves, o: RmsOpt
     )
 }
 
+/// RMS スポットが最小になる像面の位置（[`best_spot_focus`]）
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct BestFocus {
+    /// 今の像面からのずらし（光の進む向きに正）
+    pub shift: f64,
+    /// 像面の手前の面から像面までの間隔（光の進む向きに正）
+    pub distance: f64,
+    /// 像面の手前の面の厚み（面の表と同じ向き。鏡が奇数枚なら光の進む向きと逆）
+    pub thickness: f64,
+    /// そこでの RMS スポット半径（視野のウェイトで平均した二乗平均の平方根）
+    pub rms: f64,
+}
+
+/// 像面を平行に動かして、視野 fields（0 始まり）と波長 w（既定は全波長、波長のウェイトつき）の重心からの RMS スポット半径の
+/// 二乗平均（視野のウェイトつき）を最小にする位置。平らな像面なら二乗平均はずらしの 2 次式なので 1 回で決まり、曲がった・
+/// 傾いた像面は 2 次式の当てはめを繰り返す。光線の届かない視野は除く
+pub fn best_spot_focus(s: &System, fields: &[usize], w: Waves, rings: usize) -> Result<BestFocus> {
+    if s.afocal {
+        invalid!("best focus: the image space is afocal");
+    }
+    let w = w.one();
+    let fb = FocusBase::new(s);
+    // 視野ごとの (ウェイト, 番号)。ウェイトが全部 0 なら同じ重み
+    let total: f64 = fields.iter().map(|&f| s.fields[f].w).sum();
+    let weight = |f: usize| if total > 0.0 { s.fields[f].w } else { 1.0 };
+    let squares = |z: f64| -> Result<Vec<f64>> {
+        let d = defocus_shared(s, z, fb.as_ref())?;
+        let one = |&f: &usize| match analysis::spot(&d, FieldSel::Index(f), Waves::all_or(w), rings)
+        {
+            Ok(p) => Ok(p.rms_centroid * p.rms_centroid),
+            Err(e) if crate::defs::field_vignetted(&e) => Ok(f64::NAN),
+            Err(e) => Err(e),
+        };
+        fields.iter().map(one).collect()
+    };
+    let start = squares(0.0)?;
+    let used: Vec<bool> = (start.iter().zip(fields))
+        .map(|(v, &f)| v.is_finite() && weight(f) > 0.0)
+        .collect();
+    let sum: f64 = (used.iter().zip(fields))
+        .filter(|(u, _)| **u)
+        .map(|(_, &f)| weight(f))
+        .sum();
+    if !(sum > 0.0) {
+        invalid!("best focus: no rays reach the image");
+    }
+    let mean = |v: &[f64]| -> f64 {
+        (v.iter().zip(fields).zip(&used))
+            .filter(|(_, u)| **u)
+            .map(|((v, &f), _)| v * weight(f))
+            .sum::<f64>()
+            / sum
+    };
+    let j = s.image() - 1;
+    let t = s.surfaces[j].t;
+    let mirrors = (s.surfaces[1..=j].iter())
+        .filter(|d| !d.ignore && d.is_mirror())
+        .count();
+    let sign = if mirrors % 2 == 1 { -1.0 } else { 1.0 };
+
+    let small = 1e-3 * t.abs().max(1.0);
+    let (mut z, mut at) = (0.0, mean(&start));
+    let mut settled = false;
+    for _ in 0..FOCUS_ROUNDS {
+        // 最小から遠いと、細かい刻みの曲がりは今の値の丸めに埋もれる: 見えるまで 1 mm まで刻みを広げる（45 m 先の最小まで
+        // 見える）。それでも見えなければ、光束の開きが無い（平行光）
+        let mut fit = None;
+        for step in [small, 0.01, 0.1, 1.0] {
+            if step < small {
+                continue;
+            }
+            let (lo, hi) = (mean(&squares(z - step)?), mean(&squares(z + step)?));
+            let bend = hi + lo - 2.0 * at;
+            if bend > 1e-9 * at {
+                fit = Some(0.5 * step * (hi - lo) / bend);
+                break;
+            }
+        }
+        let Some(back) = fit else {
+            invalid!("best focus: the spot has no minimum along the axis (collimated light)");
+        };
+        let next = z - back;
+        let there = mean(&squares(next)?);
+        // 当てはめた最小が今より悪ければ、今の位置が答え（丸めの差か、曲がった像面の行き過ぎ）
+        settled = !(there < at);
+        if settled {
+            break;
+        }
+        (z, at) = (next, there);
+        settled = back.abs() <= 1e-3 * small;
+        if settled {
+            break;
+        }
+    }
+    if !settled {
+        invalid!("best focus: the position did not settle");
+    }
+    Ok(BestFocus {
+        shift: sign * z,
+        distance: sign * (t + z),
+        thickness: t + z,
+        rms: at.sqrt(),
+    })
+}
+
+/// [`best_spot_focus`] の当てはめの回数の上限
+const FOCUS_ROUNDS: usize = 30;
+
 /// RMS vs Wavelength: 波長 lams [µm] ごとの単色（主波長・視野の定義は系のまま。o.field_wave で実像高の視野を各波長で解く）
 pub fn rms_vs_wavelength(s: &System, field: FieldSel, lams: &[f64], o: RmsOpts) -> RmsSweep {
     rms_sweep(

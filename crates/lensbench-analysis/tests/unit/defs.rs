@@ -43,13 +43,18 @@ fn params_from_schema() {
 }
 
 fn a0() -> lensbench_core::System {
+    system("A0")
+}
+
+fn system(name: &str) -> lensbench_core::System {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let opt = lensbench_formats::zmx::LoadOptions {
         cfg: 1,
         catalog_dirs: vec![root.join("tests/glass")],
         ..Default::default()
     };
-    lensbench_formats::zmx::load_with(&root.join("tests/refs/A0/system.zmx"), &opt).unwrap()
+    lensbench_formats::zmx::load_with(&root.join(format!("tests/refs/{name}/system.zmx")), &opt)
+        .unwrap()
 }
 
 /// 同梱の解析はどれも既定の設定（周波数の要るものは周波数だけ足す）で動き、結果は core の関数と同じ値
@@ -1353,6 +1358,96 @@ fn spot_figure_shows_the_rms_from_the_centroid() {
         title.contains(&format!("GEO radius {}", um(r.geo))),
         "{title}"
     );
+}
+
+/// 最小スポットの位置: そこへずらした系の RMS（視野のウェイトつき）が書いた値になり、前後では大きい。ずらした系からもう
+/// 一度求めても動かない。鏡が奇数枚でも、距離は光の進む向きに正で、厚みは面の表の符号
+#[test]
+fn best_focus_is_the_smallest_weighted_spot() {
+    use lensbench_analysis::defs::{BestFocusOut, SpotOut};
+    use lensbench_analysis::sweep::defocus;
+    let run = |s: &lensbench_core::System, args: serde_json::Value| {
+        let a = Analyses::builtin();
+        let def = a.get("spot").unwrap();
+        let t = def.run_typed(&lensbench_analysis::registry::Cx::new(s), &args)?;
+        Ok::<SpotOut, lensbench_core::Error>(t.get::<SpotOut>().unwrap().clone())
+    };
+    let best = |s: &lensbench_core::System| -> BestFocusOut {
+        run(s, json!({ "best_focus": true }))
+            .unwrap()
+            .best_focus
+            .unwrap()
+    };
+    let rms = |s: &lensbench_core::System, dz: f64| {
+        let d = defocus(s, dz).unwrap();
+        let out = run(&d, json!({})).unwrap();
+        let (mut sum, mut all) = (0.0, 0.0);
+        for (r, f) in out.spot.iter().zip(&d.fields) {
+            sum += f.w * r.rms_centroid * r.rms_centroid;
+            all += f.w;
+        }
+        (sum / all).sqrt()
+    };
+    let mirror = system("G3");
+    let mut a0 = a0();
+    a0.edit_raw(|p| {
+        p.fields[1].w = 3.0;
+        Ok(())
+    })
+    .unwrap();
+    for (name, s, sign) in [("A0", &a0, 1.0), ("G3", &mirror, -1.0)] {
+        let b = best(s);
+        let t = s.surfaces[s.image() - 1].t;
+        assert!((b.thickness - (t + sign * b.shift)).abs() < 1e-12, "{name}");
+        assert!((b.distance - sign * b.thickness).abs() < 1e-12, "{name}");
+        let dz = sign * b.shift;
+        let least = rms(s, dz);
+        assert!((least - b.rms).abs() < 1e-9, "{name}: {least} {}", b.rms);
+        assert!(least <= rms(s, 0.0), "{name}");
+        for d in [-0.01, 0.01] {
+            assert!(rms(s, dz + d) > least, "{name} {d}");
+        }
+        let again = best(&defocus(s, dz).unwrap());
+        assert!(again.shift.abs() < 1e-5, "{name}: {}", again.shift);
+    }
+    // 最後の間隔が短いまま像面が遠く離れていても（手前の間隔を変えた）、同じ所を見つける
+    let near = best(&a0).thickness;
+    let before = a0.image() - 2;
+    for far in [-20.0, 60.0, 3000.0] {
+        let mut s = a0.clone();
+        s.edit_raw(|p| {
+            p.surfaces[before].t += far;
+            Ok(())
+        })
+        .unwrap();
+        let miss = (best(&s).thickness + far - near).abs();
+        assert!(miss < 1e-5, "{far}: {miss}");
+    }
+    // 像面を最後の面のすぐ後ろに置いたままでも、鏡の後ろでも同じ
+    for s in [&a0, &mirror] {
+        let near = best(s).thickness;
+        for gap in [0.0, 1.0] {
+            let mut s = s.clone();
+            let last = s.image() - 1;
+            s.edit_raw(|p| {
+                p.surfaces[last].t = gap;
+                Ok(())
+            })
+            .unwrap();
+            let miss = (best(&s).thickness - near).abs();
+            assert!(miss < 1e-5, "{gap}: {miss}");
+        }
+    }
+    // 平行光（曲がりの無い面だけ）には最小が無い
+    let mut flat = a0.clone();
+    flat.edit_raw(|p| {
+        p.surfaces.iter_mut().for_each(|f| f.c = 0.0);
+        Ok(())
+    })
+    .unwrap();
+    let e = run(&flat, json!({ "best_focus": true })).unwrap_err();
+    assert!(e.to_string().contains("collimated"), "{e}");
+    assert!(run(&a0, json!({})).unwrap().best_focus.is_none());
 }
 
 /// 主光線が像面に届かない視野の点は重心から測り、重心も決まらなければ点を出さない（NaN の点を作らない）

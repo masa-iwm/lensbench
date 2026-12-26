@@ -648,7 +648,7 @@ fn focus_moves_the_image_to_the_paraxial_focus() {
             ..Args::default()
         });
         settle(&mut h);
-        h.state_mut().c.msgs.push(Msg::FocusImage);
+        h.state_mut().c.msgs.push(Msg::FocusImage(Refocus::Asked));
         settle(&mut h);
         // 最後の要素の後（像面まで）の空気
         let v = h.state().c.d.doc.view();
@@ -685,7 +685,7 @@ fn focus_uses_the_object_distance() {
         ..Args::default()
     });
     settle(&mut h);
-    h.state_mut().c.msgs.push(Msg::FocusImage);
+    h.state_mut().c.msgs.push(Msg::FocusImage(Refocus::Asked));
     settle(&mut h);
     let v = h.state().c.d.doc.view();
     let t = v.air(v.len() - 1).unwrap();

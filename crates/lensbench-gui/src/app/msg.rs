@@ -123,7 +123,7 @@ pub(super) enum Msg {
     /// マルチコンフィグの次・前（true）の構成
     CycleConfig(bool),
     /// 像面を近軸の焦点へ
-    FocusImage,
+    FocusImage(lensbench_gui_model::refocus::Refocus),
     /// 実行（最適化・差し替え探索・ズーム軌跡・公差）の操作
     Run(crate::run_data::RunAct),
     /// パネルの操作: 組合せの図・カタログ
@@ -635,7 +635,7 @@ impl App {
             }
             Msg::ToggleHistory => self.history_open = !self.history_open,
             Msg::CycleConfig(back) => self.c.cycle_config(back),
-            Msg::FocusImage => self.c.focus_image(),
+            Msg::FocusImage(how) => self.c.focus_image(how),
             Msg::Run(a) => self.on_run(a),
             Msg::Combo(a) => self.c.on_combo(a),
             Msg::Catalog(a) => self.c.on_catalog(a),

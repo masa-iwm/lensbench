@@ -135,7 +135,7 @@ pub enum Cmd {
     /// パネルを表に出す（無ければ足す）
     Show(Panel),
     /// 像面を近軸の焦点へ
-    FocusImage,
+    FocusImage(crate::refocus::Refocus),
     /// 今の文書をこの名前の控えに戻す
     RestoreKeep(String),
     /// 解析のカードを足す

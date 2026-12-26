@@ -27,6 +27,7 @@ use lensbench_gui_kit::theme;
 use lensbench_gui_kit::widgets::fields;
 use lensbench_gui_model::elem_fields as ef;
 use lensbench_gui_model::fields::Kind;
+use lensbench_gui_model::refocus::Refocus;
 use lensbench_gui_model::state_table::Item;
 
 pub(crate) mod add;
@@ -93,7 +94,7 @@ pub(crate) struct View {
     /// 要素の欄で押した機構部品（呼ぶ側が選ぶ）
     pub mech: Option<String>,
     /// 像面を近軸の焦点に合わせる（最後の間隔の欄のボタン）
-    focus: bool,
+    focus: Option<Refocus>,
     /// 図が xz 面（[`LayoutData::xz`]）
     xz: bool,
     /// 偏心・傾きの操作を止める（展開した図・3D）
@@ -443,7 +444,7 @@ fn dim_text(v: f64) -> String {
 #[derive(Clone, Debug)]
 pub(crate) enum Act {
     /// 像面を近軸の焦点に合わせる
-    Focus,
+    Focus(Refocus),
     /// 今の組合せで系を作る
     Build,
     /// 要素 k の面を面の表で見る（図の要素のダブルクリック）
@@ -592,7 +593,7 @@ pub(crate) fn settings(
     if let Some(k) = view.open.take() {
         return Some(Act::Open(k));
     }
-    std::mem::take(&mut view.focus).then_some(Act::Focus)
+    view.focus.take().map(Act::Focus)
 }
 
 /// 右の設定の、選んだ群の欄（役割・移動）。変えたら編集

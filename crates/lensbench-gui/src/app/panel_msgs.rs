@@ -10,7 +10,7 @@ impl Core {
                 let p = self.d.doc.project();
                 self.build_combo(p)
             }
-            combo::Act::Focus => self.focus_image(),
+            combo::Act::Focus(how) => self.focus_image(how),
             combo::Act::SaveToCatalog(k) => {
                 self.p.cat_save.open_for(k, &self.d.doc);
                 self.list_cat_save();

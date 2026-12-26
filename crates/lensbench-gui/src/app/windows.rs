@@ -204,7 +204,7 @@ fn from_window(key: WinKey, m: Msg) -> Msg {
         | Msg::Reload
         | Msg::Undo(..)
         | Msg::CycleConfig(_)
-        | Msg::FocusImage
+        | Msg::FocusImage(_)
         | Msg::Theme(_)
         | Msg::Accent(_)
         | Msg::Lang(_)

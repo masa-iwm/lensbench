@@ -151,7 +151,7 @@ impl Rec {
             | Msg::ToggleHelp
             | Msg::TogglePalette
             | Msg::ToggleHistory
-            | Msg::FocusImage
+            | Msg::FocusImage(_)
             | Msg::Analyze(_)
             | Msg::SetCompare(_)
             | Msg::Board(_)

@@ -10,7 +10,7 @@ pub(in crate::app) fn msg_kind(msg: &Msg) -> Option<&'static str> {
         Msg::Catalog(_) => tr("Catalog"),
         Msg::LensData(_) => tr("Lens Data"),
         Msg::Combo(_) => tr("System"),
-        Msg::FocusImage => tr("Image at paraxial focus"),
+        Msg::FocusImage(how) => how.label(),
         Msg::CycleConfig(_) => tr("State"),
         Msg::SetParam(..) | Msg::AddParam(_) | Msg::RemoveParam(_) => tr("Parameters"),
         Msg::Replayed(_, m) => return msg_kind(m),

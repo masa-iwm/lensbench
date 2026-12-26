@@ -224,6 +224,35 @@ fn flow_image_at_paraxial_focus() {
     assert!((gap(&d) - focus).abs() < 1e-6, "{} {focus}", gap(&d));
 }
 
+/// 像面を最小スポットへ: 近軸の焦点とは違う所へ動き、もう一度頼んでも動かず、メニューからも同じ所。元に戻す 1 段で戻る
+#[test]
+fn flow_image_at_smallest_spot() {
+    use lensbench_docedit::selection::Gap;
+    let mut d = Drive::new("smallest spot", open(P5));
+    let last = d.view_ids().last().cloned().unwrap();
+    d.h.state_mut()
+        .update(Msg::Pick(Pick::Gap(Gap::After(last))));
+    d.settle();
+    let gap = |d: &Drive| {
+        let v = d.app().c.d.doc.view();
+        v.air(v.len() - 1).unwrap()
+    };
+    d.press("Image at paraxial focus");
+    let paraxial = gap(&d);
+    let steps = d.app().c.undo_list(true).len();
+    d.press("Image at smallest spot");
+    let best = gap(&d);
+    assert!((best - paraxial).abs() > 1e-3, "{best} {paraxial}");
+    assert_eq!(d.app().c.undo_list(true).len(), steps + 1);
+    d.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
+    d.settle();
+    assert!((gap(&d) - paraxial).abs() < 1e-9, "{}", gap(&d));
+    d.menu(&["System", "Image at smallest spot"]);
+    assert!((gap(&d) - best).abs() < 1e-6, "{} {best}", gap(&d));
+    d.press("Image at smallest spot");
+    assert!((gap(&d) - best).abs() < 1e-4, "{} {best}", gap(&d));
+}
+
 /// 自動で更新: 切ると値を変えても系を作り直さず、「更新」で作り直す。入れると「更新」は消える
 #[test]
 fn flow_auto_update() {

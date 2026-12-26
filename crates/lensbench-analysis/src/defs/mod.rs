@@ -67,8 +67,8 @@ pub use aber::{
     LongWave, SeidelOut, SeidelRow, SeidelWaves, ShiftOut,
 };
 pub use basic::{
-    GhostOut, GhostRow, RayCountsOut, SpotOut, SpotPoints, SpotRow, WavefrontOut, WavefrontRow,
-    ZKind, ZernikeFieldOut, ZernikeOut, ZernikeRow, ZernikeTerm,
+    BestFocusOut, GhostOut, GhostRow, RayCountsOut, SpotOut, SpotPoints, SpotRow, WavefrontOut,
+    WavefrontRow, ZKind, ZernikeFieldOut, ZernikeOut, ZernikeRow, ZernikeTerm,
 };
 pub use beam::{FiberOut, GaussOut, GaussRow, Orientation as GaussOrientation};
 pub use centers::{ApparentPoint, CenterRow, CentersOut};

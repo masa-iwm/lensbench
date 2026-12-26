@@ -280,14 +280,13 @@ pub(super) fn editor(ui: &mut Ui, w: Win, view: &mut View, changed: &mut Option<
                 0.0..=(*v * 2.0).max(10.0)
             };
             ui.add(egui::Slider::new(v, ends).show_value(false));
-            // 最後の間隔（像面まで）: 近軸の焦点に合わせる
+            // 最後の間隔（像面まで）: 近軸の焦点か、スポットが最小の位置に合わせる
             if after_elem(g).is_some_and(|k| k + 1 == n) {
-                view.focus |= ui
-                    .button(tr("Image at paraxial focus"))
-                    .on_hover_text(tr(
-                        "Set the last air gap to where a thin on-axis ray crosses the axis",
-                    ))
-                    .clicked();
+                for how in [Refocus::Asked, Refocus::Spot] {
+                    if ui.button(how.label()).on_hover_text(how.tip()).clicked() {
+                        view.focus = Some(how);
+                    }
+                }
             }
         });
         // 欄で変えたときだけ（図・キーが同じフレームに積んだ寸法の編集を、欄の前の値で打ち消さない）

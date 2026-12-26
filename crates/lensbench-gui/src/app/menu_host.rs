@@ -183,7 +183,7 @@ impl Core {
             Cmd::Add(a) => Msg::AddThing(a),
             Cmd::Section(s) => Msg::SystemSec(s),
             Cmd::Show(p) => Msg::FocusKind(p.into()),
-            Cmd::FocusImage => Msg::FocusImage,
+            Cmd::FocusImage(how) => Msg::FocusImage(how),
             Cmd::Card(cmd) => Msg::Add(Kind::Analysis(AnaCfg::new(&cmd))),
             Cmd::Recompute => Msg::RunAll,
             Cmd::Compare(c) => Msg::SetCompare(c),

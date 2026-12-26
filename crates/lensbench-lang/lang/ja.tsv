@@ -2363,6 +2363,11 @@ Wavelength number (from 1; polychromatic if omitted)	波長の番号（1 始ま�
 Number of rings of the Gaussian quadrature	ガウス求積のリング数
 Number of rings of the Gaussian quadrature (the values and the spot diagram; the diagram has at most 32 rings)	ガウス求積のリング数（値とスポットダイアグラムの両方。図は 32 リングまで）
 Also output the spot diagram ("points": per wavelength, the unvignetted rays of the quadrature, relative to the chief ray of the primary wavelength; the figure of --plot and the report)	スポットダイアグラムも出す（"points": 波長ごとに、求積の光線のうちケラレずに届いたもの。主波長の主光線から。--plot とレポートの図）
+Also output the position of the image surface with the smallest RMS spot ("best_focus": moved along the axis, over the fields of the result with the field and wavelength weights)	RMS スポットが最小になる像面の位置も出す（"best_focus"。軸に沿って動かし、結果に出る視野について視野と波長のウェイトつきで求める）
+best focus: the image space is afocal	最小スポットの位置: 像空間がアフォーカルです
+best focus: the position did not settle	最小スポットの位置: 位置が定まりません
+best focus: no rays reach the image	最小スポットの位置: 像面に届く光線がありません
+best focus: the spot has no minimum along the axis (collimated light)	最小スポットの位置: 軸に沿って動かしてもスポットが最小になりません（平行光）
 Wavefront aberration (OPD relative to the chief ray, P-V and RMS [waves])	波面収差（主光線基準の OPD、P-V・RMS [波]）
 Grid side	グリッドサイズ
 Also output the wavefront grid ("p": normalized pupil coordinates, "map": W[iy][ix], null outside the pupil or when vignetted; the GUI wavefront map)	波面のグリッドも出す（"p": 正規化瞳座標、"map": W[iy][ix]、瞳の外・ケラレは null。GUI の波面図）

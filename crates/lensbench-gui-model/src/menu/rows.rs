@@ -13,6 +13,7 @@ use super::{area_title, item, panel, space, view_name, Cmd, Export, Host, Menu, 
 use crate::add::Add;
 use crate::panel::Panel;
 use crate::plane::ViewPlane;
+use crate::refocus::Refocus;
 use crate::sections::Sec;
 
 /// ヘルプのメニューのページ（名前、マニュアルの中のページ、説明）
@@ -259,6 +260,12 @@ fn system_rows(h: &dyn Host) -> Vec<Row> {
     let can = h.has_system() || h.has_combination();
     let sec =
         |s: Sec, words: &str| -> Row { item(s.name(), words, Cmd::Section(s)).on(can).into() };
+    let focus = |how: Refocus, words: &str| -> Row {
+        item(how.label(), words, Cmd::FocusImage(how))
+            .on(h.can_refocus())
+            .tip(how.tip())
+            .into()
+    };
     vec![
             sec(Sec::Aperture, "aperture stop f-number na"),
             sec(Sec::Fields, "fields field points angle height"),
@@ -281,16 +288,11 @@ fn system_rows(h: &dyn Host) -> Vec<Row> {
                 Cmd::Show(Panel::Definitions),
             )
             .into(),
-            item(
-                tr("Image at paraxial focus"),
-                "focus image paraxial",
-                Cmd::FocusImage,
-            )
-            .on(h.can_refocus())
-            .tip(tr(
-                "Set the last air gap to where a thin on-axis ray crosses the axis",
-            ))
-            .into(),
+            focus(Refocus::Asked, "focus image paraxial"),
+            focus(
+                Refocus::Spot,
+                "focus image smallest best spot rms quick focus",
+            ),
             item(
                 tr("Make thermal states…"),
                 "thermal temperature pressure states configurations zmx",
