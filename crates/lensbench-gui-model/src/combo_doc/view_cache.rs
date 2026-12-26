@@ -1,6 +1,7 @@
 //! 文書の行（[`DocView`]）と、行から作る一覧の写し。組合せが変わったときだけ作り直す（[`crate::combo_doc::ComboDoc::view`]）
 
 use lensbench_docedit::doc_view::DocView;
+use lensbench_draw::blocks::Inside;
 
 /// 文書の行の写し（組合せと別に借りられるよう、文書と別の値）。組合せの版（[`ComboDoc::sync`] が画面ごとに 1 回
 /// 進める）と経路の要素の数・前の絞りの有無が作ったときと同じ間は作り直さない。組合せを毎回比べない（大きい組合せでは
@@ -27,19 +28,19 @@ impl ViewCache {
         self.view.borrow_mut().take();
     }
 
-    /// 文書の正 p と見え方 v の行（tails は [`DocView::with_tails`]）。版の行（[`ViewCache::put`]）があればそれを使い、無ければ作る
+    /// 文書の正 p と見え方 v の行（inside は [`DocView::with_inside`]）。版の行（[`ViewCache::put`]）があればそれを使い、無ければ作る
     pub(super) fn get(
         &self,
         p: &lensbench_project::Project,
         v: &lensbench_docedit::gui_view::GuiView,
-        tails: &[(String, f64)],
+        inside: &[Inside],
     ) -> std::rc::Rc<DocView> {
         let mut x = self.view.borrow_mut();
         let rev = self.rev.get();
         match &*x {
             Some((r, d)) if *r == rev => d.clone(),
             _ => {
-                let d = std::rc::Rc::new(DocView::build(p, v.shown(), v).with_tails(tails));
+                let d = std::rc::Rc::new(DocView::build(p, v.shown(), v).with_inside(inside));
                 *x = Some((rev, d.clone()));
                 d
             }
@@ -74,9 +75,9 @@ impl ViewCache {
         &self,
         p: &lensbench_project::Project,
         v: &lensbench_docedit::gui_view::GuiView,
-        tails: &[(String, f64)],
+        inside: &[Inside],
     ) -> std::rc::Rc<lensbench_docedit::tree::Tree> {
-        let rows = self.get(p, v, tails);
+        let rows = self.get(p, v, inside);
         let ja = lensbench_gui_base::i18n::is_ja();
         let mut t = self.tree.borrow_mut();
         match &*t {

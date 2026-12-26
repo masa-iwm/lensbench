@@ -22,12 +22,16 @@ use crate::sys_doc::SysDoc;
 pub enum FigEdit {
     /// 行 k の後の空気を t に（None は前の絞りの後）
     Gap { k: Option<usize>, t: f64 },
-    /// 図の寸法: 行 k の後（None は前の絞りから最初の要素まで）の面の間の長さを t に。群の移動と、行 k のインポートの中の後ろの長さ
-    /// tail（[`crate::doc_view::DocView::tail`]）はそのままで、空気を変える
-    Span { k: Option<usize>, t: f64, tail: f64 },
+    /// 図の寸法: 行 k の後（None は前の絞りから最初の要素まで）の面の間の長さを t に。群の移動と、両側のインポートの中の長さ inside
+    /// （[`crate::doc_view::DocView::inside_gap`]）はそのままで、空気を変える
+    Span {
+        k: Option<usize>,
+        t: f64,
+        inside: f64,
+    },
     /// 有限の物体面から最初の面までを t に（物体距離で合わせる）。own は、選んでいる状態が自分の系の値を使うと選んだか
-    /// （`gui.view.sys_own`。値を持つ状態は、選んでいなくてもその状態の値を変える）
-    Object { t: f64, own: bool },
+    /// （`gui.view.sys_own`。値を持つ状態は、選んでいなくてもその状態の値を変える）。inside は [`FigEdit::Span`] と同じ
+    Object { t: f64, own: bool, inside: f64 },
     /// 行 k を光軸に沿って d mm 動かす（前の間隔に足し、後の間隔から引く）
     Shift { k: usize, d: f64 },
     /// 行 k の図の縦の偏心 d mm と傾き a°（vert は縦の偏心の番号、xz は xz 面の図）
@@ -74,15 +78,17 @@ pub enum FigEdit {
 impl FigEdit {
     /// 図の寸法 g（[`crate::selection::Gap::index`]）を t にする編集（view は文書の見え方、rows はその行）
     pub fn gap(view: &GuiView, rows: &crate::doc_view::DocView, g: usize, t: f64) -> FigEdit {
+        let inside = rows.inside_gap(g);
         match g {
             OBJECT_GAP => FigEdit::Object {
                 t,
+                inside,
                 own: (view.state.as_ref()).is_some_and(|n| view.sys_own.contains(n)),
             },
             g => FigEdit::Span {
                 k: after_elem(g),
                 t,
-                tail: after_elem(g).map_or(0.0, |k| rows.tail(k)),
+                inside,
             },
         }
     }
@@ -178,8 +184,8 @@ pub fn fig_ops(
         // 前の絞りが無ければ当てる間隔は無い（組合せは文書に出ない覚えた値に書いていた）
         FigEdit::Gap { k: None, t } => Some(stop_gap(p, *t).unwrap_or(Ok(Vec::new()))),
         FigEdit::Gap { k: Some(k), t } => gap(p, &rs, state, &after_of(&rs, *k)??, *t),
-        FigEdit::Span { k, t, tail } => span(p, &rs, state, *k, (*t, *tail)),
-        FigEdit::Object { t, own } => object_ops(p, state, *t, *own),
+        FigEdit::Span { k, t, inside } => span(p, &rs, state, *k, (*t, *inside)),
+        FigEdit::Object { t, own, inside } => object_ops(p, state, (*t, *inside), *own),
         FigEdit::Shift { k, d } => {
             let before = before_of(p, &rs, *k)?;
             let after = after_of(&rs, *k)?;
@@ -637,28 +643,28 @@ impl FrontGap {
     }
 }
 
-/// 寸法（行 k の後、None は前の絞りから最初の要素まで）を t にする操作。寸法には空気のほかに群の移動と、行 k の
-/// インポートの中の後ろの長さ tail も入るので、変えた分だけ空気を動かす（レンズデータの表の厚さと同じ。
+/// 寸法（行 k の後、None は前の絞りから最初の要素まで）を t にする操作。寸法には空気のほかに群の移動と、両側の
+/// インポートの中の長さ inside も入るので、変えた分だけ空気を動かす（レンズデータの表の厚さと同じ。
 /// [`crate::face_edit::air_part`]）
 fn span(
     p: &Project,
     rs: &[Row],
     state: Option<&str>,
     k: Option<usize>,
-    (t, tail): (f64, f64),
+    (t, inside): (f64, f64),
 ) -> Option<Result<Vec<DocOp>, String>> {
     let Some(k) = k else {
         let Some(g) = front_gap(p, state) else {
             return Some(Ok(Vec::new()));
         };
-        let x = crate::face_edit::air_part(t, g.t, g.air);
+        let x = crate::face_edit::air_part(t, g.t + inside, g.air);
         return Some(x.map(|x| vec![g.set_air(p, state, x)]));
     };
     let shown = state.and_then(|n| p.with_state(n).ok());
     let now = shown.as_ref().map_or_else(|| rs.to_vec(), rows::rows);
     let r = now.get(k)?;
     let air = r.air_t().unwrap_or(0.0);
-    let x = match crate::face_edit::air_part(t, r.after + tail, air) {
+    let x = match crate::face_edit::air_part(t, r.after + inside, air) {
         Ok(x) => x,
         Err(e) => return Some(Err(e)),
     };
@@ -676,11 +682,11 @@ fn own_t(p: &Project, n: &str, id: &str) -> bool {
 fn object_ops(
     p: &Project,
     state: Option<&str>,
-    t: f64,
+    (t, inside): (f64, f64),
     own: bool,
 ) -> Option<Result<Vec<DocOp>, String>> {
     let shown = state.and_then(|n| p.with_state(n).ok());
-    let now = object_t(shown.as_ref().unwrap_or(p))?;
+    let now = object_t(shown.as_ref().unwrap_or(p))? + inside;
     let own = (state.filter(|_| own).map(str::to_string))
         .into_iter()
         .collect();

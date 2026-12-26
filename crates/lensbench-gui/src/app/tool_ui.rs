@@ -266,6 +266,7 @@ impl Core {
                 sd
             }
         };
+        sd.front_inside = self.d.doc.view().inside_gap(crate::combo::STOP_GAP);
         let before = sd.clone();
         let cats = &self.folders.agf;
         let (sys, doc) = (&self.d.sys, &self.d.doc);

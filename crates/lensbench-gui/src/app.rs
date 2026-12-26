@@ -897,7 +897,7 @@ impl Core {
         self.d.sys.elem_turned = lensbench_draw::blocks::block_turned(&v);
         self.d
             .doc
-            .set_tails(lensbench_draw::blocks::block_tails(&v));
+            .set_inside(lensbench_draw::blocks::block_inside(&v));
         self.d.sys.summary = Some(v);
         self.d.sys.emptied = false;
         self.d.sys.info = None;

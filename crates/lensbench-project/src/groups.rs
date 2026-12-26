@@ -95,9 +95,25 @@ impl Ctx<'_, '_> {
         out
     }
 
-    /// インポート id が sf の start から足した最後の面の後ろの長さを、後ろの空気を足す前に覚える（[`SurfOrigin::tail`]）
-    pub(crate) fn note_tail(&mut self, id: &str, start: usize) {
+    /// 面 start の前の厚さ（最初の面の前なら物体距離に足す分）と、今の光の向き
+    pub(crate) fn before(&self, start: usize) -> (f64, f64) {
+        let t = match start.checked_sub(1) {
+            Some(i) => self.sf[i].t,
+            None => self.lead,
+        };
+        (t, self.parity)
+    }
+
+    /// インポート id が sf の start から足した面の前後の長さを、後ろの空気を足す前に覚える（[`Inside`]）。before は足す前の
+    /// [`Self::before`]。光束の `turn` で折り返す途中なら、後ろの長さは無い
+    pub(crate) fn note_inside(&mut self, id: &str, start: usize, before: (f64, f64)) {
         if id.is_empty() || self.sf.len() <= start {
+            return;
+        }
+        let (t, dir) = before;
+        let head = (self.before(start).0 - t) * if start > 0 { dir } else { 1.0 };
+        self.map[start].head = Some((id.to_string(), head));
+        if self.turn.pending {
             return;
         }
         let (Some(s), Some(o)) = (self.sf.last(), self.map.last_mut()) else {
@@ -305,8 +321,26 @@ impl Ctx<'_, '_> {
     }
 }
 
-/// 展開した系の面 map の、インポート id の中にある最後の面の後ろの長さ（無ければ 0。[`Ctx::note_tail`]）
-pub(crate) fn tail_of(map: &[crate::SurfOrigin], id: &str) -> f64 {
-    let tail = |o: &crate::SurfOrigin| o.tail.as_ref().filter(|x| x.0 == id).map(|x| x.1);
-    map.iter().find_map(tail).unwrap_or(0.0)
+/// インポートの中にある前後の長さ [mm]（光の進む向き）。前後の空気のブロック・群の移動は入らず、文書のブロックからは
+/// 分からない
+#[derive(Debug, Clone, Copy, Default, PartialEq, serde::Serialize)]
+pub struct Inside {
+    /// 最初の面の前（カタログの品の並びの先頭の空気など）
+    #[serde(skip_serializing_if = "crate::catalog::is_zero_f64")]
+    pub head: f64,
+    /// 最後の面の後ろ
+    #[serde(skip_serializing_if = "crate::catalog::is_zero_f64")]
+    pub tail: f64,
+}
+
+/// 展開した系の面 map の、インポート id の中にある前後の長さ（無ければ 0。[`Ctx::note_inside`]）
+pub(crate) fn inside_of(map: &[crate::SurfOrigin], id: &str) -> Inside {
+    let of = |f: fn(&crate::SurfOrigin) -> &Option<(String, f64)>| {
+        let hit = |o| f(o).as_ref().filter(|x| x.0 == id).map(|x| x.1);
+        map.iter().find_map(hit).unwrap_or(0.0)
+    };
+    Inside {
+        head: of(|o| &o.head),
+        tail: of(|o| &o.tail),
+    }
 }

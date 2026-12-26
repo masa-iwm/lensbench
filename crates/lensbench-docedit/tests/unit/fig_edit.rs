@@ -265,7 +265,7 @@ fn the_object_dimension_writes_the_object_distance() {
         FigEdit::Span {
             k: None,
             t: 1.0,
-            tail: 0.0
+            inside: 0.0
         }
     );
 }

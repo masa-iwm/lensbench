@@ -241,7 +241,7 @@ impl View {
                 }
             }
         }
-        let rows = DocView::build(&q, w.v.shown(), w.v).with_tails(w.rows.tails());
+        let rows = DocView::build(&q, w.v.shown(), w.v).with_inside(w.rows.inside());
         Win {
             p: &q,
             rows: &rows,

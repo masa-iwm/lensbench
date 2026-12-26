@@ -173,6 +173,7 @@ pub use expand::*;
 pub use expand_error::{BlockAt, ExpandError, Note, NoteKind};
 use faces::*;
 pub use fit_mark::FitMark;
+pub use groups::Inside;
 pub use import_source::{ImportFile, ImportSource, PartRef, PartSource, UserRef};
 pub use light::{LightSource, Sensor};
 pub use model::*;

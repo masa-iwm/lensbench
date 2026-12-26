@@ -7,6 +7,7 @@ use crate::catalog::Target;
 use lensbench_docedit::doc::Doc;
 use lensbench_docedit::doc_view::DocView;
 use lensbench_docedit::selection::Place;
+use lensbench_draw::blocks::Inside;
 use view_cache::ViewCache;
 /// 文書（正と見え方）と、カタログから足すときの位置
 pub struct ComboDoc {
@@ -23,8 +24,8 @@ pub struct ComboDoc {
     views: ViewCache,
     /// 今の文書（正と見え方）
     doc: Doc,
-    /// 組んだ系のインポートの中の後ろの長さ（[`ComboDoc::set_tails`]）
-    tails: Vec<(String, f64)>,
+    /// 組んだ系のインポートの中の前後の長さ（[`ComboDoc::set_inside`]）
+    inside: Vec<Inside>,
     /// 数えた版と [`ComboDoc::census`]（毎画面数え直さない）
     census_at: std::cell::Cell<Option<(u64, [usize; 3])>>,
     /// 品のストロークを入れた範囲と、作った版・カタログ（[`ComboDoc::ranges`]。毎画面引き直さない）
@@ -106,7 +107,7 @@ impl ComboDoc {
             rev: 0,
             views: ViewCache::default(),
             doc: Doc::default(),
-            tails: Vec::new(),
+            inside: Vec::new(),
             census_at: Default::default(),
             ranges_at: Default::default(),
             renames: Vec::new(),
@@ -276,13 +277,13 @@ impl ComboDoc {
     /// 文書の行（今の正から。版が前に作ったときと同じなら作り直さない）
     pub fn view(&self) -> std::rc::Rc<DocView> {
         self.views
-            .get(&self.doc.project, &self.doc.view, &self.tails)
+            .get(&self.doc.project, &self.doc.view, &self.inside)
     }
 
     /// 構造の木の行（版が前に作ったときと同じなら作り直さない）
     pub fn tree(&self) -> std::rc::Rc<lensbench_docedit::tree::Tree> {
         self.views
-            .tree(&self.doc.project, &self.doc.view, &self.tails)
+            .tree(&self.doc.project, &self.doc.view, &self.inside)
     }
 
     /// 組合せの窓が読む文書（正・見え方と行 rows＝[`ComboDoc::view`]）
@@ -297,17 +298,17 @@ impl ComboDoc {
     /// 今の文書を d にする。版を進め、画面の行も作る
     fn set_doc(&mut self, d: Doc) {
         self.rev += 1;
-        let x = DocView::build(&d.project, d.view.shown(), &d.view).with_tails(&self.tails);
+        let x = DocView::build(&d.project, d.view.shown(), &d.view).with_inside(&self.inside);
         self.doc = d;
         self.views.put(self.rev, x);
         self.views.set_rev(self.rev);
     }
 
-    /// 組んだ系の答えから、インポートの中にある最後の面の後ろの長さを置く（[`DocView::with_tails`]）。文書ではないので、
+    /// 組んだ系の答えから、インポートの中にある前後の長さを置く（[`DocView::with_inside`]）。文書ではないので、
     /// 版・元に戻す・保存には入らない
-    pub fn set_tails(&mut self, tails: Vec<(String, f64)>) {
-        if self.tails != tails {
-            self.tails = tails;
+    pub fn set_inside(&mut self, inside: Vec<Inside>) {
+        if self.inside != inside {
+            self.inside = inside;
             self.views.forget_rows();
         }
     }

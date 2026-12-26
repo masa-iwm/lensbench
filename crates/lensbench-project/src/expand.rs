@@ -136,8 +136,8 @@ pub struct SurfOrigin {
     pub(crate) ret: Option<PlacedRet>,
     /// 面の上書きが書く番号・厚さとの違い（[`EditShift`]）
     pub(crate) edit: EditShift,
-    /// インポートの最後の面なら、そのブロックの id と、インポートの中にある最後の面の後ろの長さ [mm]（光の進む向き。
-    /// 後ろの空気のブロック・群の移動は入らない。[`BlockSpans::tail`]）
+    /// インポートの最初・最後の面なら、そのブロックの id と、インポートの中にある前・後ろの長さ [mm]（[`BlockSpans::inside`]）
+    pub(crate) head: Option<(String, f64)>,
     pub(crate) tail: Option<(String, f64)>,
     /// 光束の `turn` で折り返しながらたどった玉の面なら、玉の面の番号（座標ブレークを除いて 0 から）と玉の面の数。
     /// 範囲が玉の途中から始まる・終わるので、ブロックの面はこの番号で引く
@@ -239,10 +239,9 @@ pub struct BlockSpans {
     /// 光束の `turn` で折り返しながらたどった玉の面: (系の面, 玉の面の番号)
     #[serde(rename = "turned", skip_serializing_if = "Vec::is_empty")]
     pub(crate) parts: Vec<(usize, usize)>,
-    /// インポートの中にある、最後の面の後ろの長さ [mm]（光の進む向き）。後ろの空気のブロックの前にこれだけ進む。文書の
-    /// ブロックからは分からない
-    #[serde(skip_serializing_if = "crate::catalog::is_zero_f64")]
-    pub tail: f64,
+    /// インポートの中にある前後の長さ
+    #[serde(flatten)]
+    pub inside: crate::Inside,
 }
 
 /// id のあるブロック・群（BS・開口・絞り・群も。面を足さない空気は出ない）ごとの系の面の範囲。並びは最初の面の順
@@ -262,7 +261,7 @@ pub fn block_spans(map: &[SurfOrigin]) -> Vec<BlockSpans> {
             forward: block_runs(map, id, Some(false)),
             back: block_runs(map, id, Some(true)),
             parts: crate::turn::parts(map, id),
-            tail: crate::groups::tail_of(map, id),
+            inside: crate::groups::inside_of(map, id),
         })
         .collect()
 }

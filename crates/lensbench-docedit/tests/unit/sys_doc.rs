@@ -326,4 +326,9 @@ fn the_gap_after_the_stop_keeps_the_group_shift() {
     let before = d.clone();
     assert!(d.set_stop_gap(1.0).is_err());
     assert_eq!(d, before);
+    // 最初のインポートの中にある前の長さも同じ
+    d.front_inside = 4.0;
+    assert_eq!((d.stop_gap(), d.stop_gap_min()), (9.0, 6.0));
+    d.set_stop_gap(10.0).unwrap();
+    assert_eq!((d.stop_gap(), d.stop_gap_min()), (10.0, 6.0));
 }

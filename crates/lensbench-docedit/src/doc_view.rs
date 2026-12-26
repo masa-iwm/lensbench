@@ -6,6 +6,7 @@
 use crate::elem::ElemKind;
 use crate::gui_view::GuiView;
 use crate::selection::{FRONT_GAP, OBJECT_GAP};
+use lensbench_draw::blocks::Inside;
 use lensbench_project::rows::{self, Row};
 
 /// 文書の行と、行ごとの見え方
@@ -21,8 +22,8 @@ pub struct DocView {
     pub lead_stop: bool,
     /// 有限の物体面から最初の面まで（[`DocView::gap`]）
     object: Option<f64>,
-    /// インポート（id）の中にある最後の面の後ろの長さ [mm]（[`DocView::with_tails`]）
-    tails: Vec<(String, f64)>,
+    /// インポートの中にある前後の長さ（[`DocView::with_inside`]）
+    inside: Vec<Inside>,
     /// 行ごとの基本（状態を当てる前）のブロックの面の上書き（レンズデータの表の印。状態の上書きはマルチコンフィグの表）
     base_edits: Vec<Vec<crate::elem::SurfEdit>>,
     /// 行ごとの BS の口の先の場所（「BS1:C › BS2:B」。最上位は空）
@@ -193,7 +194,7 @@ impl DocView {
             rows,
             lead_stop: rows::lead_stop(p),
             object: object_t(q.as_ref().unwrap_or(p)),
-            tails: Vec::new(),
+            inside: Vec::new(),
             base_edits,
         }
     }
@@ -380,32 +381,51 @@ impl DocView {
         clean(self.gap(g).unwrap_or(0.0) - air.unwrap_or(0.0))
     }
 
-    /// インポートの中にある最後の面の後ろの長さ tails（id ごと）を、行の間の長さに足す。文書には無い長さで、系を
-    /// 組んだ答えから入れる（`lensbench_draw::blocks::block_tails`）。OFF のインポートには足さない
-    pub fn with_tails(mut self, tails: &[(String, f64)]) -> DocView {
-        self.tails = tails.to_vec();
+    /// インポートの中にある前後の長さ inside を、行の間の長さに足す。文書には無い長さで、系を組んだ答えから入れる
+    /// （[`lensbench_draw::blocks::block_inside`]）。OFF のインポートには足さない
+    pub fn with_inside(mut self, inside: &[Inside]) -> DocView {
+        self.inside = inside.to_vec();
+        self.object = self.object.map(|t| t + self.inside_gap(OBJECT_GAP));
         for k in 0..self.rows.len() {
-            let t = self.tail(k);
-            self.rows[k].after += t;
+            let [head, tail] = self.ends(k);
+            self.rows[k].before += head;
+            self.rows[k].after += tail;
+            if let Some(b) = k.checked_sub(1) {
+                self.rows[b].after += head;
+            }
             if let Some(n) = self.rows.get_mut(k + 1) {
-                n.before += t;
+                n.before += tail;
             }
         }
         self
     }
 
-    /// 入れた [`DocView::with_tails`]（同じ系の別の写しへ渡す）
-    pub fn tails(&self) -> &[(String, f64)] {
-        &self.tails
+    /// 入れた [`DocView::with_inside`]（同じ系の別の写しへ渡す）
+    pub fn inside(&self) -> &[Inside] {
+        &self.inside
     }
 
-    /// 行 k の後の長さのうち、インポートの中にある分 [mm]
-    pub fn tail(&self, k: usize) -> f64 {
-        let of = |r: &lensbench_project::rows::Row| {
-            let import = matches!(r.block, lensbench_project::Block::Import { .. }) && r.on();
-            (self.tails.iter()).find(|(id, _)| import && *id == r.id)
-        };
-        self.rows.get(k).and_then(of).map_or(0.0, |x| x.1)
+    /// 行 k のインポートの中にある前・後ろの長さ [mm]
+    fn ends(&self, k: usize) -> [f64; 2] {
+        let import =
+            |r: &&Row| matches!(r.block, lensbench_project::Block::Import { .. }) && r.on();
+        let of = |r: &Row| self.inside.iter().find(|x| x.id == r.id);
+        let x = self.rows.get(k).filter(import).and_then(of);
+        x.map_or([0.0; 2], |x| [x.head, x.tail])
+    }
+
+    /// 寸法 g（[`DocView::gap`]）のうち、両側のインポートの中にある分 [mm]
+    pub fn inside_gap(&self, g: usize) -> f64 {
+        match g {
+            // 前の絞りがあれば絞りの面まで、無ければ ON の最初の行まで
+            OBJECT_GAP if self.lead_stop => 0.0,
+            OBJECT_GAP => {
+                let first = self.rows.iter().position(Row::on);
+                first.map_or(0.0, |k| self.ends(k)[0])
+            }
+            FRONT_GAP => self.ends(0)[0],
+            k => self.ends(k)[1] + self.ends(k + 1)[0],
+        }
     }
 
     /// 行 k の BS の口の先の場所（「BS1:C › BS2:B」。最上位は空）

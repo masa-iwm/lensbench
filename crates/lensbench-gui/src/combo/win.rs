@@ -1,6 +1,7 @@
 //! 試験だけ: 組合せの窓が読む文書（[`Win`]）に、図・キーの編集を当てる
 
 use super::*;
+use lensbench_draw::blocks::Inside;
 
 /// 試験だけ: 窓が読む文書（正・見え方と、正から作った行）。図・キーの編集を窓の当てる側（`Core::apply_fig`）と
 /// 同じく文書の操作と見え方で当てる
@@ -33,13 +34,13 @@ impl TestWin {
         v: lensbench_docedit::gui_view::GuiView,
     ) -> TestWin {
         let mut n = TestWin::with_view(p, v);
-        n.set_tails(self.rows.tails());
+        n.set_inside(self.rows.inside());
         n
     }
 
-    /// インポートの中にある後ろの長さを置く（窓は組んだ系の答えから置く）
-    pub(crate) fn set_tails(&mut self, tails: &[(String, f64)]) {
-        self.rows = DocView::build(&self.p, self.v.shown(), &self.v).with_tails(tails);
+    /// インポートの中にある前後の長さを置く（窓は組んだ系の答えから置く）
+    pub(crate) fn set_inside(&mut self, inside: &[Inside]) {
+        self.rows = DocView::build(&self.p, self.v.shown(), &self.v).with_inside(inside);
     }
 
     pub(crate) fn win(&self) -> Win<'_> {

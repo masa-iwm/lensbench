@@ -55,7 +55,7 @@ impl Fig {
         lensbench_core::vfs::remove_file(&f).ok();
         let v = v.map_err(|e| e.message)?;
         let mut w = TestWin::new(p);
-        w.set_tails(&lensbench_draw::blocks::block_tails(&v));
+        w.set_inside(&lensbench_draw::blocks::block_inside(&v));
         let mut f = Fig {
             ctx: egui::Context::default(),
             w,
@@ -1168,6 +1168,115 @@ fn a_dimension_after_an_import_counts_the_length_inside_it() {
         assert!((lo - rest).abs() < 1e-9, "{name} {lo}");
     }
     std::fs::remove_dir_all(&dir).ok();
+}
+
+/// カタログの品の並びが空気で始まると、手前の寸法の数はその分も入れた線の長さ（中の空気の分だけ短かった）。数を変えると
+/// 中の空気は残して外の空気が変わる。前が玉・前の絞り・有限の物体のとき、反転・偏心・群の中・ミラーの後・品が続くときも
+#[test]
+fn a_dimension_before_an_import_counts_the_length_inside_it() {
+    let f_item =
+        std::env::temp_dir().join(format!("lensbench-fighead-{}.json", std::process::id()));
+    let air = |t: f64| json!({"type": "air", "t": t});
+    let item = json!({"items": {"L": {"glass_catalogs": ["SCHOTT"],
+        "blocks": [air(4.0), test_lens("N"), air(7.0)]}}});
+    std::fs::write(&f_item, item.to_string()).unwrap();
+    let import = |id: &str, more: serde_json::Value| {
+        let mut b = json!({"type": "import", "id": id,
+            "source": {"user": {"path": f_item.display().to_string(), "item": "L"}}});
+        for (k, v) in more.as_object().unwrap() {
+            b[k] = v.clone();
+        }
+        b
+    };
+    let one = |more: serde_json::Value| vec![import("I", more)];
+    let group = json!({"type": "group", "id": "G", "shift": 1.5, "blocks": one(json!({}))});
+    let fold = || {
+        let mut b = Block::new(ElemKind::Mirror).block("M1");
+        b["fold"] = json!([45.0, 0.0]);
+        b
+    };
+    let before = || test_lens("L0");
+    // (前の要素, 品の並び, 手前の寸法のうち空気でない分)
+    let cases = [
+        ("plain", Some(before()), one(json!({})), 4.0),
+        (
+            "reversed",
+            Some(before()),
+            one(json!({"reversed": true})),
+            4.0,
+        ),
+        // 置き方の座標ブレークは品の空気の前にあり、線もそこまで
+        (
+            "decentered",
+            Some(before()),
+            one(json!({"decenter": [0.0, 1.0]})),
+            0.0,
+        ),
+        ("group", Some(before()), vec![group], 5.5),
+        ("mirror", Some(fold()), one(json!({})), 4.0),
+        ("two", Some(import("H", json!({}))), one(json!({})), 11.0),
+        ("stop", None, one(json!({})), 4.0),
+    ];
+    for (name, head, item, rest) in cases {
+        let mut blocks = vec![json!({"type": "stop", "semi": 2.0}), air(3.0)];
+        let g = if head.is_some() { 0 } else { STOP_GAP };
+        blocks.extend(head);
+        if g != STOP_GAP {
+            blocks.push(air(20.0));
+        }
+        blocks.extend(item);
+        blocks.extend([air(20.0), test_lens("L9"), air(40.0)]);
+        let mut f = Fig::of(test_doc(json!({"type": "epd", "value": 4.0}), blocks));
+        check_lines(name, &mut f);
+        let gap = f.w.gap(g).unwrap();
+        let outer = if g == STOP_GAP { 3.0 } else { 20.0 };
+        assert!((gap - outer - rest).abs() < 1e-9, "{name} {gap}");
+        let mut v = View::default();
+        v.gap_to(f.w.win(), g, 30.0);
+        f.w.take(&mut v);
+        let rows = f.w.win().rows;
+        let air = if g == STOP_GAP {
+            rows.stop_gap()
+        } else {
+            rows.gap_after(g)
+        };
+        assert!((f.w.gap(g).unwrap() - 30.0).abs() < 1e-9, "{name}");
+        assert!(
+            (air.unwrap() - (30.0 - rest)).abs() < 1e-9,
+            "{name} {air:?}"
+        );
+        let lo = gap_bounds(rows, g, 30.0)[0];
+        assert!((lo - rest).abs() < 1e-9, "{name} {lo}");
+    }
+    // 有限の物体から: 変えるのは物体距離
+    let mut p = test_doc(json!({"type": "epd", "value": 4.0}), vec![before()]);
+    let mut last = test_lens("L9");
+    last["stop"] = json!(0);
+    let blocks = json!([air(3.0), one(json!({}))[0], air(20.0), last, air(40.0)]);
+    p.blocks = serde_json::from_value(blocks).unwrap();
+    p.object_distance = Some(50.0);
+    let mut f = Fig::of(p);
+    check_lines("object", &mut f);
+    assert_eq!(f.w.gap(OBJECT_GAP), Some(57.0));
+    let mut v = View::default();
+    v.gap_to(f.w.win(), OBJECT_GAP, 60.0);
+    f.w.take(&mut v);
+    assert_eq!(f.w.gap(OBJECT_GAP), Some(60.0));
+    assert_eq!(f.w.win().p.object_distance, Some(53.0));
+    std::fs::remove_file(&f_item).ok();
+}
+
+/// 図の切っていない寸法の数がどれも線の長さと同じ
+fn check_lines(name: &str, f: &mut Fig) {
+    let sh = f.frame(Vec::new());
+    let s = f.fit.unwrap().0;
+    let dims: Vec<_> = sh.sc.dims.iter().filter(|d| d.cut.is_none()).collect();
+    assert!(!dims.is_empty(), "{name}");
+    for d in dims {
+        let len = f64::from((d.seg[1] - d.seg[0]).length()) / s;
+        let num: f64 = d.num.parse().unwrap();
+        assert!((len - num).abs() < 0.01, "{name} {}: {num} {len}", d.g);
+    }
 }
 
 /// 要素の多い系: 出す名前と寸法の数字はどれも重ならない。拡大すると出てくる。出していない物も、選べば出る（重なる隣が隠れる）

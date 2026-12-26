@@ -19,10 +19,30 @@ pub fn block_turned(v: &Value) -> Vec<(String, Vec<[usize; 2]>)> {
     out
 }
 
-/// serve の `blocks` の、インポートの中にある最後の面の後ろの長さ [mm]（文書のブロックからは分からない。0 なら入れない）
-pub fn block_tails(v: &Value) -> Vec<(String, f64)> {
+/// インポートの中にある前後の長さ [mm]（文書のブロックからは分からない）
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Inside {
+    /// インポートのブロックの id
+    pub id: String,
+    /// 最初の面の前
+    pub head: f64,
+    /// 最後の面の後ろ
+    pub tail: f64,
+}
+
+/// serve の `blocks` の、インポートの中にある前後の長さ（どちらも 0 なら入れない）
+pub fn block_inside(v: &Value) -> Vec<Inside> {
+    let of = |b: &Value| {
+        let (head, tail) = (b["head"].as_f64(), b["tail"].as_f64());
+        let id = b["id"].as_str().filter(|_| head.or(tail).is_some())?;
+        Some(Inside {
+            id: id.to_string(),
+            head: head.unwrap_or(0.0),
+            tail: tail.unwrap_or(0.0),
+        })
+    };
     (v["blocks"].as_array().into_iter().flatten())
-        .filter_map(|b| Some((b["id"].as_str()?.to_string(), b["tail"].as_f64()?)))
+        .filter_map(of)
         .collect()
 }
 

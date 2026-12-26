@@ -40,6 +40,8 @@ pub struct SysDoc {
     beam: Option<String>,
     /// 欄が見せている視野・波長の行の出どころ（今の状態が自分の値を使うなら、その状態の行）
     from: RowFrom,
+    /// 前の絞りの後の間隔のうち、最初のインポートの中にある分 [mm]（[`crate::doc_view::DocView::inside_gap`]。文書には無い）
+    pub front_inside: f64,
 }
 
 /// 状態 state で見た絞りの場所と、1 つに決まるときのその要素の名前
@@ -89,6 +91,7 @@ impl SysDoc {
             state,
             beam: None,
             from,
+            front_inside: 0.0,
         }
     }
 
@@ -431,12 +434,14 @@ impl SysHead for SysDoc {
     }
 
     fn stop_gap(&self) -> f64 {
-        front_gap(&self.p, self.active_state()).map_or(0.0, |g| crate::doc_view::clean(g.t))
+        front_gap(&self.p, self.active_state())
+            .map_or(0.0, |g| crate::doc_view::clean(g.t + self.front_inside))
     }
 
     fn stop_gap_min(&self) -> f64 {
         front_gap(&self.p, self.active_state()).map_or(0.0, |g| {
-            crate::doc_view::clean(g.t - g.air).max(0.0).min(g.t)
+            let t = g.t + self.front_inside;
+            crate::doc_view::clean(t - g.air).max(0.0).min(t)
         })
     }
 
@@ -444,7 +449,7 @@ impl SysHead for SysDoc {
         let e = FigEdit::Span {
             k: None,
             t,
-            tail: 0.0,
+            inside: self.front_inside,
         };
         let p = self.doc();
         let Some(ops) = fig_ops(&p, self.active_state(), &e) else {
