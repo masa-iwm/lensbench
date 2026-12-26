@@ -77,7 +77,7 @@ pub struct Solution {
 /// 大域の探索の結果
 #[derive(Debug, Clone)]
 pub struct GlobalResult {
-    /// 最良の解の局所の最適化の結果（x0・merit0 は今の値の始点のもの、history は最良の解の始点からのもの）
+    /// 最良の解の局所の最適化の結果（x0・merit0 は今の値のもの、history は最良の解の始点からのもの）
     pub best: DlsResult,
     /// 最良の解の始点の番号
     pub best_start: usize,
@@ -242,9 +242,9 @@ pub fn global_search(p: &Problem, o: &GlobalOpts) -> Result<GlobalResult> {
         }
     }
     let (best_start, _, mut best) = ok.swap_remove(0);
-    // 今の値からの比べ: x0・merit0 は今の値の始点のもの
+    // 今の値からの比べ: x0・merit0 は今の値のもの
     best.x0 = x0.clone();
-    best.merit0 = p.merit(&start_point(p, &x0, o, 0)).unwrap_or(f64::NAN);
+    best.merit0 = p.merit(&x0).unwrap_or(f64::NAN);
     if cancelled {
         best.stop = Stop::Cancelled;
     }

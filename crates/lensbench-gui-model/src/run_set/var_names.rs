@@ -50,6 +50,15 @@ pub fn to_system(sys: &Sys, name: &str) -> Option<String> {
     Some(format!("{j}.t"))
 }
 
+/// 空気の名前 name（`d1.t`）の厚さに入っている、ほかの分（[`Sys::rests`]。空気の名前でなければ 0）
+pub fn rest(sys: &Sys, name: &str) -> f64 {
+    let own = |a: &Option<String>| a.as_deref() == name.trim().strip_suffix(".t");
+    (sys.airs.iter().position(|a| a.is_some() && own(a)))
+        .and_then(|j| sys.rests.get(j))
+        .copied()
+        .unwrap_or(0.0)
+}
+
 /// 面の番号の名前 name（`7.c`）の値の、今の系での光の向きの符号（光の進む向きで書いた値に掛けると系の値になる。
 /// [`lensbench_core::System::light_sign`] と同じ決まり）
 pub fn light(sys: &Sys, name: &str) -> f64 {

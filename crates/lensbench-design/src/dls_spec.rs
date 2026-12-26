@@ -3,12 +3,12 @@
 //! 既定値は [`OptimizeParams`]・[`ZoomParams`] の `Default` だけに書く。CLI の `default_value_t`、Python の引数の既定は
 //! ここから取り（Python は試験で突き合わせる）、serve は JSON をこの型に読む。
 
-use crate::var_link::{numbered, var_at, Place};
+use crate::var_link::{floor_gap, numbered, own_bounds, var_at, Place};
 use lensbench_analysis::sweep::RmsRef;
 use lensbench_core::param::{Kind, Param};
 use lensbench_core::{Error, Result, SurfList, SurfSel, System};
 use lensbench_optim::zoom::{TargetMethod, ZoomSpec};
-use lensbench_optim::{DefaultMerit, DlsOpts, JacMode, ParaxQ, Problem, Var};
+use lensbench_optim::{DefaultMerit, DlsOpts, JacMode, ParaxQ, Problem, Quad, TermKind, Var};
 use schemars::JsonSchema;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
@@ -695,6 +695,82 @@ pub struct OptimizeRun {
     pub asphere: Option<lensbench_optim::AsphereResult>,
 }
 
+/// けられの確かめで、評価関数のリングの数を増やす倍率と、増やした後の最少の数
+const DENSE: usize = 4;
+const DENSE_MIN: usize = 12;
+
+/// けられの確かめで、リングを増やした値とこの比より違えば知らせる
+const DENSE_TOL: f64 = 0.1;
+
+impl OptimizeRun {
+    /// 結果を読むときの注意: 範囲の外にあった今の値、今の系より悪い結果、けられの境を捉えられていない評価関数。
+    /// p は元の問題、names はその変数の名前（[`OptimizeParams::var_names`]）
+    pub fn notes(&self, p: &Problem, names: &[String]) -> Vec<String> {
+        let r = &self.result;
+        let mut out = Vec::new();
+        for ((v, n), &x) in p.vars.iter().zip(names).zip(&r.x0) {
+            if x < v.lo || x > v.hi {
+                let own = |x: f64| lensbench_core::text::fmt_num(v.own_value(x));
+                out.push(format!(
+                    "{}: the current value {} is outside its range, so the search started from the end of the range, {}",
+                    n,
+                    own(x),
+                    own(x.clamp(v.lo, v.hi))
+                ));
+            }
+        }
+        if r.merit > r.merit0 {
+            out.push("the result is worse than the current system".into());
+        }
+        out.extend(self.coarse());
+        out
+    }
+
+    /// けられがあり、既定の並べ方の瞳の光線（[`Quad::Lensbench`]）のリングを増やすと評価関数の値が変わるなら、その注意
+    /// （少ないリングでは、けられの境がリングの間に落ちて捉えられない）
+    fn coarse(&self) -> Option<String> {
+        if self.result.stop == lensbench_optim::Stop::Cancelled {
+            return None;
+        }
+        let mut q = self.problem.clone();
+        let mut from = None;
+        for t in &mut q.terms {
+            if let TermKind::Spot {
+                rings,
+                quad: Quad::Lensbench,
+                ..
+            }
+            | TermKind::Wavefront {
+                rings,
+                quad: Quad::Lensbench,
+                ..
+            } = &mut t.kind
+            {
+                if *rings < DENSE_MIN {
+                    from = Some(from.map_or(*rings, |n: usize| n.min(*rings)));
+                    *rings = (DENSE * *rings).max(DENSE_MIN);
+                }
+            }
+        }
+        let from = from?;
+        let x = &self.result.x;
+        let cut = q.ray_counts(x).ok()?;
+        if !cut.iter().flatten().any(|c| c.vignetted > 0) {
+            return None;
+        }
+        let (now, dense) = (self.result.merit, q.merit(x).ok()?);
+        let d = dense / now - 1.0;
+        let change = format!("{:+.0}", 100.0 * d);
+        (d.is_finite() && d.abs() > DENSE_TOL).then(|| {
+            format!(
+                "vignetting: {} pupil rings are too few to follow the edge of the clipped beam (with more rings the merit changes by {} %; increase the rings)",
+                from,
+                change
+            )
+        })
+    }
+}
+
 /// ガラスの置き換えの記録
 #[derive(Debug, Clone)]
 pub struct GlassRun {
@@ -996,10 +1072,12 @@ impl OptimizeParams {
         for v in &self.vars {
             let d = v.resolve(p.configs.len())?;
             if let Some(face) = lensbench_project::face_var(&d.name) {
-                p.vars.push(face_variable(&mut p.configs, spans, &d, face)?);
+                let v = face_variable(&mut p.configs, spans, &d, face)?;
+                p.vars.push(floor_gap(&p.configs, v, &d.name)?);
                 continue;
             }
-            p.vars.push(named_variable(&mut p.configs, &d)?);
+            let v = named_variable(&mut p.configs, &d)?;
+            p.vars.push(floor_gap(&p.configs, v, &d.name)?);
         }
         if let Some(k) = self.merit.default_merit() {
             p.add_default(k, self.rings, self.reference.into());
@@ -1077,7 +1155,7 @@ fn named_variable(configs: &mut [System], d: &VarDef) -> Result<Var> {
         return Err(missing.unwrap_or_else(|| Error::Invalid("no configurations".into())));
     }
     at.append(&mut off);
-    let mut var = var_at(configs, &at)?.bounds(d.lo, d.hi);
+    let mut var = own_bounds(var_at(configs, &at)?, d.lo, d.hi);
     // 全部の構成に効く変数は、効く構成を書かない
     if d.configs.is_none() && var.configs.as_ref().map(Vec::len) == Some(configs.len()) {
         var.configs = None;
@@ -1182,7 +1260,7 @@ fn face_variable(
         )));
     }
     at.append(&mut off);
-    Ok(var_at(configs, &at)?.bounds(d.lo, d.hi))
+    Ok(own_bounds(var_at(configs, &at)?, d.lo, d.hi))
 }
 
 /// 状態ごとの近軸量の目標: 数の並び（null は目標なし）、または CLI の書き方 "50,-,80"

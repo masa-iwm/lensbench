@@ -70,7 +70,7 @@ RESULTS: dict[str, tuple[str, dict[str, str], dict[str, str]]] = {
         "Result of System.optimize",
         {"system": "System", "names": "list[str]", "x0": "list[float]", "x": "list[float]", "merit0": "float",
          "merit": "float", "history": "list[float]", "iterations": "int", "evals": "int", "stop": "str",
-         "note": "str | None", "inactive": "list[str]", "term_values0": "list[float]", "term_values": "list[float]",
+         "note": "str | None", "notes": "list[str]", "inactive": "list[str]", "term_values0": "list[float]", "term_values": "list[float]",
          "term_value_kinds": "list[str]"},
         {"global_search": "dict[str, Any]", "hammer": "dict[str, Any]", "glass": "dict[str, Any]", "best_asphere": "dict[str, Any]"},
     ),

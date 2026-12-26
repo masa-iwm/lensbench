@@ -2,6 +2,7 @@
 
 use lensbench_core::text::fmt_num;
 use lensbench_design::views::{AsphereView, OptimizeView, SolutionView, TermValue};
+use lensbench_docedit::runs::by_number;
 use lensbench_gui_base::i18n::{tr, trf};
 use serde_json::Value;
 
@@ -59,7 +60,6 @@ fn stop_label(s: &str) -> &'static str {
         "no_progress" => tr("No further decrease (local minimum)"),
         "max_iter" => tr("Max iterations"),
         "cancelled" => tr("Stopped"),
-        "no_vars" => tr("No variables"),
         _ => "",
     }
 }
@@ -73,8 +73,12 @@ pub fn parts(r: &OptimizeView, params: &Value, (scale, unit): (f64, &str)) -> Ve
             format!("{} {unit}", fmt_g(x * scale))
         }
     };
-    let mut out = vec![Part::Line {
-        text: trf(
+    // 「評価」: 変数を動かしていないので、前と後・反復・変数は無い
+    let still = r.stop == "no_vars";
+    let head = if still {
+        trf("Merit {}", &[&v(r.merit)])
+    } else {
+        trf(
             "Merit {} → {} ({} iterations, {})",
             &[
                 &v(r.merit0),
@@ -82,13 +86,18 @@ pub fn parts(r: &OptimizeView, params: &Value, (scale, unit): (f64, &str)) -> Ve
                 &r.iterations,
                 &stop_label(&r.stop),
             ],
-        ),
+        )
+    };
+    let mut out = vec![Part::Line {
+        text: head,
         look: Look::Body,
         tip: unit.is_empty().then(|| {
             tr("The merit is √(Σ weight × residual² / Σ weight). Its terms have different units, so it has none").into()
         }),
     }];
-    if !r.history.is_empty() {
+    let notes = r.notes.iter();
+    out.extend(notes.map(|n| Part::line(lensbench_core::i18n::tr(n), Look::SmallWarn)));
+    if !still && !r.history.is_empty() {
         let h: Vec<f64> = (r.history.iter().copied())
             .filter(|x| x.is_finite())
             .collect();
@@ -96,19 +105,27 @@ pub fn parts(r: &OptimizeView, params: &Value, (scale, unit): (f64, &str)) -> Ve
     }
     let at = |v: &[f64], i: usize| Cell::Num(fmt_num(v.get(i).copied().unwrap_or(f64::NAN)));
     let var = |(i, n): (usize, &String)| {
-        let mut row = vec![Cell::Text(n.clone()), at(&r.x0, i), at(&r.x, i)];
+        // 要素の物は、範囲・要素の欄と同じ、光の進む向きで書いた値（面の番号の物は面の表の値）
+        let (x0, x) = if by_number(n) {
+            (&r.x0, &r.x)
+        } else {
+            (&r.own0, &r.own)
+        };
+        let mut row = vec![Cell::Text(n.clone()), at(x0, i), at(x, i)];
         if r.applicable.get(i) == Some(&false) {
             let t = tr("Does not apply to the open system's state");
             row.push(Cell::Look(t.into(), Look::Note));
         }
         row
     };
-    out.push(Part::Grid(Grid {
-        id: "opt_res_vars",
-        head: texts([tr("Variables"), tr("Before"), tr("After")]),
-        rows: r.names.iter().enumerate().map(var).collect(),
-        ..Grid::default()
-    }));
+    if !still {
+        out.push(Part::Grid(Grid {
+            id: "opt_res_vars",
+            head: texts([tr("Variables"), tr("Before"), tr("After")]),
+            rows: r.names.iter().enumerate().map(var).collect(),
+            ..Grid::default()
+        }));
+    }
     search(&mut out, r, &v);
     let extra: Vec<&TermValue> = r.terms.iter().filter(|t| !t.default).collect();
     if !extra.is_empty() {
@@ -127,7 +144,6 @@ pub fn parts(r: &OptimizeView, params: &Value, (scale, unit): (f64, &str)) -> Ve
             ..Grid::default()
         }));
     }
-    out.extend(r.notes.iter().map(|n| Part::note(n)));
     out
 }
 

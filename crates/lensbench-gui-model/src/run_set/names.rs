@@ -23,6 +23,9 @@ pub struct Sys {
     pub faces: Vec<Option<(String, usize)>>,
     /// 組合せの系: 面ごとの、その面の厚さが入る空気の id（固めていない空気は付ける名前）
     pub airs: Vec<Option<String>>,
+    /// 組合せの系: 面ごとの、その面の厚さに入っている `airs` の空気以外の分 [mm]（群の移動・合わさったほかの空気。
+    /// 光の進む向きが正。[`lensbench_core::System::param_rest`] と同じ）。短ければ無いとみる
+    pub rests: Vec<f64>,
     /// 面ごとの名前（`L1:0`・`L1:0:back`・`L1:cb0` など）。設定の面の番号は、これで直す
     pub points: Vec<Option<String>>,
     /// 文書の要素・群・空気の id（[`crate::run_set::follow::known`]。空なら文書の無い系）

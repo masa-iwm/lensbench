@@ -146,6 +146,7 @@ pub(crate) fn result_dict<'py>(
                 .is_some_and(|i| r.inactive.contains(&i))
         })
         .collect();
+    d.set_item("notes", run.notes(p, &names))?;
     d.set_item("names", names)?;
     d.set_item("x0", r.x0.clone())?;
     d.set_item("x", run.x.clone())?;

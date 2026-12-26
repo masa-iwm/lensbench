@@ -124,6 +124,49 @@ fn optimize_parts_say_what_does_not_apply() {
     assert!(matches!(&p[0], Part::Line { tip: None, .. }));
 }
 
+/// 「評価」は値だけで、反復・変数の無いことを書かない。要素の変数は光の進む向きの値、面の番号の変数は面の表の値を出し、
+/// 計算の側の注意は値のすぐ下に注意の色で出す
+#[test]
+fn optimize_parts_of_an_evaluation_and_of_gaps_after_a_mirror() {
+    let r = OptimizeView {
+        merit: 2.0,
+        merit0: 2.0,
+        history: vec![2.0],
+        stop: "no_vars".into(),
+        ..Default::default()
+    };
+    let p = opt::parts(&r, &Value::Null, (1.0, "mm"));
+    assert_eq!(p.len(), 1);
+    assert!(matches!(&p[0], Part::Line { text, .. } if !text.contains('→')));
+    let r = OptimizeView {
+        names: vec!["bfl.t".into(), "7.t".into()],
+        x0: vec![-60.0, -5.0],
+        x: vec![-45.0, -4.0],
+        own0: vec![60.0, 5.0],
+        own: vec![45.0, 4.0],
+        applicable: vec![true, true],
+        notes: vec!["n".into()],
+        ..Default::default()
+    };
+    let p = opt::parts(&r, &Value::Null, (1.0, "mm"));
+    assert!(matches!(
+        &p[1],
+        Part::Line {
+            look: Look::SmallWarn,
+            ..
+        }
+    ));
+    let num = |c: &Cell| match c {
+        Cell::Num(t) => t.parse::<f64>().unwrap(),
+        _ => panic!("{c:?}"),
+    };
+    let g = grid(&p, "opt_res_vars");
+    let got: Vec<f64> = (g.rows.iter())
+        .flat_map(|r| [num(&r[1]), num(&r[2])])
+        .collect();
+    assert_eq!(got, [60.0, 45.0, -5.0, -4.0]);
+}
+
 /// 追跡できなかった組は使えず、理由を書く。入れた行には印
 #[test]
 fn swap_rows_that_failed_cannot_be_used() {

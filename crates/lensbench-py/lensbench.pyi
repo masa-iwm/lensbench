@@ -91,6 +91,7 @@ class _OptimizeResultBase(TypedDict):
     evals: int
     stop: str
     note: str | None
+    notes: list[str]
     inactive: list[str]
     term_values0: list[float]
     term_values: list[float]
@@ -1224,7 +1225,7 @@ class System:
         With g(system, names), the partial derivatives of the residuals (number of residuals, len(names)) are computed with it.
 
         Returned dict: system (optimized system), x0, x (variable values), merit0, merit, history (merit per iteration),
-        iterations, evals, stop ("converged", "small_step", "small_gradient", "no_progress", "max_iter", "jacobian_failed"), note (details of why it stopped),
+        iterations, evals, stop ("converged", "small_step", "small_gradient", "no_progress", "max_iter", "jacobian_failed"), note (details of why it stopped), notes (cautions about the result: a start outside its range, a result worse than the current system, too few rings for a clipped beam),
         inactive (numbers of variables considered ineffective and not moved), term_values0, term_values (values per term of terms), term_value_kinds ("quantity": the value itself for terms with a target, "rms": √Σr² for the others),
         global_search (with starts ≥ 2: ran, failed, skipped (starts not begun because it was stopped), best_start, solutions with start, merit and x, best first), hammer (with hammer: rounds, tried, failed, accepted, restarts, best_trial,
         history (best merit after trial 0 and each round), end ("rounds", "time", "cancelled", "no_vars"), elapsed, solutions as in global_search with start the trial number), glass (with glass: changes with surface, from, to, target_nd,

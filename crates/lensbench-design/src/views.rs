@@ -58,6 +58,9 @@ pub struct OptimizeView {
     pub x0: Vec<f64>,
     #[serde(deserialize_with = "nan_for_null")]
     pub x: Vec<f64>,
+    /// 変数の初めの値を、`own` と同じ書き方にしたもの
+    #[serde(deserialize_with = "nan_for_null")]
+    pub own0: Vec<f64>,
     /// 最適化した値を、名前の指す面・空気だけの値にしたもの（光の進む向きで書き、合わさったほかの間隔を除く。プロジェクトの
     /// その項目に書ける値で、x と違い、どの状態の値かによらない）
     #[serde(deserialize_with = "nan_for_null")]

@@ -372,6 +372,8 @@ impl Core {
             return;
         };
         let (base, params) = (run.base.clone(), run.params.clone());
+        // 前に断った理由は、もう今の事情でない
+        self.d.p.runs.clear_note(id);
         let before = self.d.doc.mark();
         let put = match res {
             RunResult::Optimize(r) => {

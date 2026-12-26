@@ -627,7 +627,6 @@ Max iterations	反復の上限
 Undo apply	適用を取り消す
 Converged	収束した
 Variables	変数
-No variables	変数がありません
 Variables barely move	変数がほとんど動きません
 After	後
 Derivatives	微分
@@ -645,6 +644,8 @@ Settings	設定
 Save settings…	設定を保存…
 Load settings…	設定を読み込む…
 Merit function	メリットファンクション
+Merit {}	メリットファンクション {}
+The current value is outside its range. The search will start from the end of the range, and the result can be worse than the current system	今の値が範囲の外にあります。探索は範囲の端から始まるので、結果が今のシステムより悪くなることがあります
 Merit {} → {} ({} iterations, {})	メリットファンクション {} → {}（反復 {}、{}）
 Merit (log10)	メリットファンクション（log10）
 System quantity such as a paraxial value − target (same values as System Data)	近軸量などシステム全体の量 − 目標（System Data と同じ値）

@@ -1,7 +1,8 @@
 //! 範囲を書いた量を変数にすると、プロジェクトの `ranges` の範囲が変数の既定になる
 
-use lensbench_design::dls_spec::{fill_ranges, VarSpec};
-use lensbench_project::Project;
+use lensbench_design::dls_spec::{fill_ranges, OptimizeParams, OptimizeRun, VarSpec};
+use lensbench_project::{expand, Env, Project};
+use serde_json::json;
 
 #[test]
 fn project_ranges_fill_variables_without_a_range() {
@@ -79,4 +80,117 @@ fn ranges_of_moves_start_from_the_state() {
     }];
     assert!(fill_ranges(&mut v, Some(&p), &st(&["home", "pushed", "also"])).is_empty());
     assert!(close(range(&v[0]), (-0.7, 0.5)), "{:?}", v[0]);
+}
+
+/// 絞り・（45° のミラー）・間隔 g 20 mm・N-BK7 の平凸（半径 r、クリア半径 semi）・間隔 bfl の系
+fn single(mirror: bool, epd: f64, (r, semi, bfl): (f64, f64, f64)) -> lensbench_core::System {
+    let mut blocks = vec![json!({"type": "stop", "semi": epd / 2.0})];
+    if mirror {
+        blocks.push(json!({"type": "air", "t": 10}));
+        blocks.push(json!({"type": "mirror", "surface": {"semi": 10}, "fold": [45, 0]}));
+    }
+    blocks.extend([
+        json!({"type": "air", "id": "g", "t": 20}),
+        json!({"type": "lens", "id": "L", "source": {"surfaces": [
+            {"radius": r, "t": 4, "medium": "N-BK7", "semi": semi}, {"semi": semi}]}}),
+        json!({"type": "air", "id": "bfl", "t": bfl}),
+    ]);
+    let v = json!({"glass_catalogs": ["SCHOTT"], "wavelengths": [{"um": 0.5875618}],
+        "aperture": {"type": "epd", "value": epd}, "blocks": blocks});
+    let env = Env {
+        step_files: None,
+        base: Default::default(),
+        glass_dirs: vec![std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/glass")],
+        catalog: None,
+    };
+    let p = Project::from_json(&v.to_string()).unwrap();
+    expand(&p, &env, &Default::default()).unwrap().system
+}
+
+/// 変数 var で系 s を最適化した結果、結果の要素の値、注意
+fn run(s: lensbench_core::System, var: &str) -> (OptimizeRun, f64, Vec<String>) {
+    let op = OptimizeParams {
+        vars: vec![VarSpec::from(var)],
+        ..Default::default()
+    };
+    let (p, _) = op.problem(vec![s]).unwrap();
+    let r = op.run(&p).unwrap();
+    let own = op.own_values(&p, &r.x)[0];
+    let notes = r.notes(&p, &op.var_names(&p));
+    (r, own, notes)
+}
+
+/// 要素の間隔の範囲は、ミラーの後ろでも、プロジェクトに書く値（光の進む向き）で効く
+#[test]
+fn ranges_after_a_mirror_are_in_the_direction_of_light() {
+    let lens = (40.0, 6.0, 60.0);
+    let free = run(single(true, 8.0, lens), "bfl.t").1;
+    let (r, x, notes) = run(single(true, 8.0, lens), "bfl.t=10:500");
+    assert!((x - free).abs() < 1e-6 && x > 60.0, "{x} {free}");
+    assert!(r.result.merit < 0.1 * r.result.merit0);
+    assert!(notes.is_empty(), "{notes:?}");
+    let x = run(single(true, 8.0, lens), "bfl.t=10:62").1;
+    assert!((x - 62.0).abs() < 1e-9, "{x}");
+}
+
+/// 今の値が範囲の外なら、前の値は今の系のもので、結果が悪くなったことと始めた所を知らせる
+#[test]
+fn a_start_outside_the_range_is_reported() {
+    let s = || single(false, 8.0, (40.0, 6.0, 73.0));
+    let now = {
+        let op = OptimizeParams::default();
+        let (p, _) = op.problem(vec![s()]).unwrap();
+        p.merit(&[]).unwrap()
+    };
+    for starts in [1, 3] {
+        let op = OptimizeParams {
+            vars: vec![VarSpec::from("bfl.t=1:15")],
+            starts,
+            ..Default::default()
+        };
+        let (p, _) = op.problem(vec![s()]).unwrap();
+        let r = op.run(&p).unwrap();
+        assert_eq!(r.result.merit0, now, "starts {starts}");
+        assert!(r.result.merit > now);
+        let notes = r.notes(&p, &op.var_names(&p));
+        assert_eq!(notes.len(), 2, "{notes:?}");
+        assert!(
+            notes[0].contains("73") && notes[0].contains("15"),
+            "{notes:?}"
+        );
+        assert!(notes[1].contains("worse"), "{notes:?}");
+    }
+}
+
+/// 下限を書かない間隔は 0 で止まる（書けば負にもできる）。面の番号で書いても、ミラーの後ろでも同じ
+#[test]
+fn gaps_without_a_lower_limit_stop_at_zero() {
+    // 焦点を通り過ぎて負の側へ向かう: 凹の面なので虚像がレンズの前にある
+    let s = |m| single(m, 4.0, (-40.0, 6.0, 5.0));
+    for m in [false, true] {
+        let k = s(m).param("bfl.t").unwrap().index();
+        for v in ["bfl.t", "bfl.t=:80", &format!("{k}.t")] {
+            let (r, x, _) = run(s(m), v);
+            assert!(x.abs() < 1e-9, "{m} {v}: {x}");
+            assert!(r.result.merit < r.result.merit0);
+        }
+        let x = run(s(m), "bfl.t=-30:").1;
+        assert!((x + 30.0).abs() < 1e-9, "{m}: {x}");
+        // 今の値が負なら、そのまま動かす
+        let x = run(single(m, 4.0, (-40.0, 6.0, -5.0)), "bfl.t").1;
+        assert!(x < -30.0, "{m}: {x}");
+    }
+}
+
+/// けられの境がリングの間に落ちる評価関数には、リングが足りないことを知らせる（30 mm の光を直径 25.4 mm のレンズに）
+#[test]
+fn too_few_rings_for_the_clipped_beam_are_reported() {
+    let lens = (77.26, 12.7, 147.0);
+    let (_, _, notes) = run(single(false, 30.0, lens), "bfl.t");
+    assert!(
+        notes.len() == 1 && notes[0].starts_with("vignetting: 3 pupil rings"),
+        "{notes:?}"
+    );
+    let (_, _, notes) = run(single(false, 20.0, lens), "bfl.t");
+    assert!(notes.is_empty(), "{notes:?}");
 }

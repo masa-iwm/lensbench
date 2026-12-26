@@ -267,6 +267,7 @@ pub fn optimize(
     let run = run_job(&sess.opt_run, job, || op.run_in(&prob, &spec.glass_dir))?;
     let r = &run.result;
     let names = op.var_names(&prob);
+    notes.extend(run.notes(&prob, &names));
     // 前は元の問題、後は最後の問題（ガラスの置き換えで材料が変わり、dn・disp の変数が外れることがある）
     let (tv0, pc0) = prob.term_values_contrib(&r.x0)?;
     let (tv, pc) = run.problem.term_values_contrib(&r.x)?;
@@ -445,6 +446,7 @@ pub fn optimize(
     let v = views::OptimizeView {
         names,
         x0: r.x0.clone(),
+        own0: op.own_values(&prob, &r.x0),
         own: op.own_values(&prob, &run.x),
         x: run.x.clone(),
         applicable,

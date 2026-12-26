@@ -899,6 +899,7 @@ impl<'a> SwapSearch<'a> {
                 var.configs = Some(vec![k]);
             }
             if let Some((lo, hi)) = range {
+                let (lo, hi) = at.range(lo, hi);
                 var = var.bounds(lo, hi);
             }
             pr.vars.push(var);

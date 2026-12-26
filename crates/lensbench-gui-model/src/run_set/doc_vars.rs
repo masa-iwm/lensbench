@@ -33,12 +33,17 @@ pub fn doc_sys(
         }
     }
     // 要素の後の空気の厚さは、要素の面の範囲の最後の面（置き方の戻りの座標ブレークを含む）の厚さ
-    let mut airs = vec![None; n];
+    let (mut airs, mut rests) = (vec![None; n], vec![0.0; n]);
     let spans = elem_spans(&view.span_ids(), built.fwd, view.lead_stop, rows);
-    for (a, span) in air_names(t, &view.rows).into_iter().zip(spans) {
+    for ((a, span), r) in air_names(t, &view.rows)
+        .into_iter()
+        .zip(spans)
+        .zip(&view.rows)
+    {
         if let (Some([_, b]), Some(a)) = (span, a) {
-            if let Some(x) = airs.get_mut(b).filter(|_| b + 1 < n) {
-                *x = Some(a);
+            if b + 1 < n {
+                airs[b] = Some(a);
+                rests[b] = r.air.as_ref().map_or(0.0, |x| r.after - x.t);
             }
         }
     }
@@ -53,6 +58,7 @@ pub fn doc_sys(
         waves,
         faces,
         airs,
+        rests,
         points: rows.iter().map(|r| r.name.clone()).collect(),
         known: super::follow::known(t),
         gaps: super::swap::doc::gap_names(t),

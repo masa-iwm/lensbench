@@ -305,7 +305,7 @@ fn script_summary_and_title() {
 fn comparison_lines_up_metrics_values_and_changed_settings() {
     let mut r = R::default();
     let mut run = |params: Value, merit: f64, names: Value, x: Value| {
-        let v = json!({"merit": merit, "merit0": 2.0, "iterations": 3, "names": names, "x": x});
+        let v = json!({"merit": merit, "merit0": 2.0, "iterations": 3, "names": names, "x": x, "own": x});
         let s = Summary::of(RunKind::Optimize, &v, (1000.0, "µm"));
         r.begin(RunKind::Optimize, params, false, None);
         r.finish(RunKind::Optimize, 1.0, Ok((None, s, false)))
@@ -547,4 +547,24 @@ fn redoing_puts_the_mark_back() {
     assert_eq!((row(&r, a), row(&r, s)), want[3]);
     r.follow(&back);
     assert_eq!((row(&r, a), row(&r, s)), want[1]);
+}
+
+/// もう一度反映を試す前に、前に断った理由を消す。値は要素の物だけ、光の進む向きで書いたものを出す
+#[test]
+fn a_retry_clears_the_old_reason() {
+    let mut r = R::default();
+    let id = r.begin(RunKind::Optimize, json!({}), false, None);
+    r.get_mut(id).unwrap().note = Some("old".into());
+    r.clear_note(id);
+    assert_eq!(r.get(id).unwrap().note, None);
+    let v =
+        json!({"merit": 1.0, "names": ["bfl.t", "7.t"], "x": [-60.0, -5.0], "own": [60.0, 5.0]});
+    let s = Summary::of(RunKind::Optimize, &v, (1.0, ""));
+    assert_eq!(
+        s.values,
+        [
+            ("bfl.t".to_string(), json!(60.0)),
+            ("7.t".to_string(), json!(-5.0))
+        ]
+    );
 }

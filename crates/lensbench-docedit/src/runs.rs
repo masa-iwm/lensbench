@@ -337,7 +337,9 @@ impl Summary {
                     s.put("Iterations", r["iterations"].as_f64(), "");
                 }
                 for (i, n) in names.iter().enumerate() {
-                    s.values.push((text(n), r["x"][i].clone()));
+                    // 要素の物は光の進む向きで書いた値（結果のカードと同じ）
+                    let x = if by_number(&text(n)) { "x" } else { "own" };
+                    s.values.push((text(n), r[x][i].clone()));
                 }
                 for m in list(&r["glass"]["materials"]) {
                     s.values
@@ -478,6 +480,12 @@ impl Summary {
             self.metrics.push((key.into(), x, unit.into()));
         }
     }
+}
+
+/// 変数の名前 name が、面の番号で書いたもの（`7.t`）か。ほかは要素・群・空気の物
+pub fn by_number(name: &str) -> bool {
+    name.split_once('.')
+        .is_some_and(|(j, _)| j.trim().parse::<usize>().is_ok())
 }
 
 fn list(v: &Value) -> &[Value] {
@@ -958,6 +966,15 @@ impl<R> Runs<R> {
         self.shown.retain(|_, i| has(i));
         self.versus = self.versus.filter(has);
         self.settling = self.settling.filter(has);
+    }
+
+    /// 実行 id の、反映・戻すを断った理由を消す（もう一度試す前に）
+    pub fn clear_note(&mut self, id: u64) {
+        if self.get(id).is_some_and(|r| r.note.is_some()) {
+            if let Some(r) = self.get_mut(id) {
+                r.note = None;
+            }
+        }
     }
 
     /// 反映した: before は反映の前の文書、row は入れた結果の行。同じ実行を続けて反映した（差し替え探索の別の組）なら、

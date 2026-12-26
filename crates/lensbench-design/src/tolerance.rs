@@ -68,7 +68,7 @@ use crate::tol_report::{
 use crate::tol_spec::{
     self, CatEntry, CompModeName, Face, MeritName, MethodName, TolItem, TolSpec, VarSpec,
 };
-use crate::var_link::{var_at, Place};
+use crate::var_link::{own_bounds, var_at, Place};
 use lensbench_project::lenient;
 
 use lensbench_project::{Block, LensSource, Project};
@@ -343,7 +343,7 @@ fn var_from(v: &VarSpec, all: &mut [System]) -> lensbench_core::Result<Var> {
         .map(|&k| Place::named(k, &all[k], &spec))
         .collect::<lensbench_core::Result<Vec<_>>>()?;
     same_surface(&spec, &at)?;
-    let v = var_at(all, &at)?.bounds(lo, hi);
+    let v = own_bounds(var_at(all, &at)?, lo, hi);
     Ok(match configs {
         // 書いた構成のほか、つないだ構成が無ければ書いたまま
         Some(c) if v.links.is_empty() => v.in_configs(c),

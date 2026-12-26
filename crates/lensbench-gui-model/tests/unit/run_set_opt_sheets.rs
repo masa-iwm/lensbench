@@ -27,6 +27,121 @@ fn gux21_var_value_reads_surface_rows() {
     assert_eq!(var_value(&rows, "G1.shift"), None);
 }
 
+/// 今の値が範囲の外なら、回す前にその欄に印。要素の間隔は、ミラーの後ろでも範囲と同じ正の値で比べる
+#[test]
+fn the_current_value_outside_its_range_is_marked() {
+    use lensbench_gui_base::sheet::Sheet;
+    let row = |t: f64| lensbench_gui_model::lens_data::Row {
+        t,
+        ..Default::default()
+    };
+    let rows = vec![row(0.0), row(-28.898)];
+    let sys = Sys {
+        surfs: vec![
+            (String::new(), String::new(), false),
+            (String::new(), String::new(), true),
+        ],
+        airs: vec![None, Some("d1".into())],
+        ..Default::default()
+    };
+    let var = |name: &str, lo: &str, hi: &str| VarRow {
+        name: name.into(),
+        lo: lo.into(),
+        hi: hi.into(),
+        ..Default::default()
+    };
+    let mut vars = vec![
+        var("d1.t", "", "15"),
+        var("d1.t", "0", "30"),
+        var("d1.t", "", ""),
+        var("1.t", "-30", "-20"),
+        var("1.t", "0", ""),
+    ];
+    let sh = VarSheet {
+        vars: &mut vars,
+        rows: &rows,
+        sys: &sys,
+        names: Vec::new(),
+        multi: false,
+    };
+    let marked: Vec<bool> = (0..5).map(|i| sh.cell(i, 1).warn).collect();
+    assert_eq!(marked, [true, false, false, false, true]);
+    assert!(sh.cell(0, 1).text.starts_with("28.898"));
+    assert!(sh.cell(3, 1).text.starts_with("-28.898"));
+    // 空欄なら 0 で止まる側の薄い字（面の番号の名前は、ミラーの後ろの値が負なので上限）
+    let hints = |i: usize| [2, 3].map(|c| sh.cell(i, c).hint.to_string());
+    assert_eq!(hints(2), ["0", "∞"]);
+    assert_eq!(hints(3), ["−∞", "0"]);
+}
+
+/// 群の移動と合わさった間隔は、面の厚さから移動の分を引いた、その間隔だけの値で範囲と比べる（計算の側の範囲と同じ）
+#[test]
+fn a_gap_shared_with_a_group_shift_shows_its_own_value() {
+    use lensbench_docedit::{doc_view::DocView, gui_view::GuiView};
+    use lensbench_gui_base::sheet::Sheet;
+    let p = lensbench_project::Project::from_json(
+        &json!({
+            "format": "lensbench-project", "format_version": 2,
+            "wavelengths": [{"um": 0.55}], "aperture": {"type": "epd", "value": 4.0},
+            "blocks": [
+                {"type": "surfaces", "id": "A", "surfaces": [{"radius": 50.0}]},
+                {"type": "air", "id": "d1", "t": 40.0},
+                {"type": "group", "id": "G2", "shift": 5.0, "blocks": [
+                    {"type": "surfaces", "id": "B", "surfaces": [{"radius": -50.0}]}]},
+                {"type": "air", "id": "d2", "t": 20.0},
+            ]
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let view = DocView::build(&p, None, &GuiView::default());
+    let r = &view.rows[0];
+    assert_eq!((r.air.as_ref().unwrap().t, r.after), (40.0, 45.0));
+    // 面: 物体・A・B・像
+    let rows: Vec<_> = [0.0, 45.0, 15.0, 0.0]
+        .map(|t| lensbench_gui_model::lens_data::Row {
+            t,
+            ..Default::default()
+        })
+        .into();
+    let spans = vec![("A".into(), vec![[1, 1]]), ("B".into(), vec![[2, 2]])];
+    let none = Vec::new();
+    let built = lensbench_gui_model::lens_data::Built {
+        fwd: &spans,
+        back: &none,
+        turned: &none,
+    };
+    let sys = lensbench_gui_model::run_set::doc_vars::doc_sys(&p, &view, &rows, built, &[], 1);
+    let var = |name: &str, lo: &str, hi: &str| VarRow {
+        name: name.into(),
+        lo: lo.into(),
+        hi: hi.into(),
+        ..Default::default()
+    };
+    let mut vars = vec![
+        var("d1.t", "30", "42"),
+        var("d1.t", "42", "50"),
+        var("d2.t", "18", ""),
+    ];
+    let sh = VarSheet {
+        vars: &mut vars,
+        rows: &rows,
+        sys: &sys,
+        names: Vec::new(),
+        multi: false,
+    };
+    let now = |i: usize| {
+        (
+            sh.cell(i, 1).text.parse::<f64>().unwrap(),
+            sh.cell(i, 1).warn,
+        )
+    };
+    assert_eq!(
+        [0, 1, 2].map(now),
+        [(40.0, false), (40.0, true), (20.0, false)]
+    );
+}
+
 /// コメントの行: JSON は type と text だけ、要約は文
 #[test]
 fn comment_rows() {

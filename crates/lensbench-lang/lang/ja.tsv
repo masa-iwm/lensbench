@@ -3184,6 +3184,9 @@ surface {j} to substitute glass on (1 to {})	ガラスを置き換える面 {j}�
 surface {j} given twice	面 {j} が 2 回あります
 surface {j}: no candidate glass passes the filter and covers the system wavelengths	面 {j}: 絞り込みに合い、システムの波長をすべて含む候補のガラスがありません
 surface {j}: no candidate glass could be traced and optimized	面 {j}: 追跡・最適化できる候補のガラスがありません
+{}: the current value {} is outside its range, so the search started from the end of the range, {}	{}: 今の値 {} が範囲の外にあるので、範囲の端の {} から探索を始めました
+the result is worse than the current system	結果は今のシステムより悪くなっています
+vignetting: {} pupil rings are too few to follow the edge of the clipped beam (with more rings the merit changes by {} %; increase the rings)	ケラレがあります。瞳のリング {} 本ではケラレの境を捉えられません（リングを増やすとメリットファンクションが {} % 変わります。リングを増やしてください）
 the result was not applied: the substituted glasses {} are not in the system's glass catalogs (add the catalogs to the system first)	結果をシステムに当てませんでした。置き換えたガラス {} がシステムのガラスカタログにありません（先にカタログをシステムに追加してください）
 Global search: number of start points (the current values are the first). Each start is optimized locally (in parallel) and the best solutions are kept. Variables with both bounds are drawn uniformly in their range, others within ±--spread of their size. 0 or 1: local optimization only	グローバルサーチ: 始点の数（最初は今の値）。始点ごとにローカルの最適化を（並列に）かけ、良い解を残す。両側に範囲のある変数は範囲の中から一様に、ほかは大きさの ±--spread の中から選ぶ。0・1 はローカルの最適化だけ
 Global search: random seed (the same seed gives the same start points)	グローバルサーチ: 乱数シード（同じシードなら同じ始点）

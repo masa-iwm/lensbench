@@ -105,9 +105,10 @@ pub use lensbench_core::par::Iter as Progress;
 pub struct DlsResult {
     pub x0: Vec<f64>,
     pub x: Vec<f64>,
+    /// 今の値 x0 の評価関数（今の値が範囲の外でも、範囲に切り詰める前のもの。追跡できなければ NaN）
     pub merit0: f64,
     pub merit: f64,
-    /// 反復ごとの評価関数の値（初期値を含む）
+    /// 反復ごとの評価関数の値（初めは、x0 を範囲に切り詰めた始点の値）
     pub history: Vec<f64>,
     pub iterations: usize,
     pub evals: usize,
@@ -209,8 +210,14 @@ fn dls_report(p: &Problem, o: &DlsOpts) -> Result<DlsResult> {
     let jac = p.jacobian_checked(&x, Vec::new())?;
     let (mut r, mut j, mut term_of, mut cols) = (jac.r, jac.j, jac.term_of, jac.cols);
     let mut f = dot_n(&r, &r);
-    let merit0 = p.merit_of(&r);
-    let mut history = vec![merit0];
+    let start = p.merit_of(&r);
+    // 今の値が範囲の外なら、始点は今の系でない: 前の値は今の系のもの
+    let merit0 = if x == x0 {
+        start
+    } else {
+        p.merit(&x0).unwrap_or(f64::NAN)
+    };
+    let mut history = vec![start];
     let mut mu = o.damping;
     let mut nu = 2.0;
     let mut stop = Stop::MaxIter;

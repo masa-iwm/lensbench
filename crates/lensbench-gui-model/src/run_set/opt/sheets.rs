@@ -3,7 +3,7 @@
 use super::{int_list, keys, pair, type_hint, KeyKind, TermRow, VarRow, TERM_TYPES};
 use crate::run_set::names as pp;
 use crate::run_set::refs::At;
-use crate::run_set::var_names::{face_no, point};
+use crate::run_set::var_names::{face_no, light, point, rest, to_system};
 use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_gui_base::sheet::{Cell, Sheet};
 
@@ -45,6 +45,37 @@ pub struct VarSheet<'a> {
     pub multi: bool,
 }
 
+impl VarSheet<'_> {
+    /// 変数 name の今の値。要素の物（ブロックの住所の名前）は、範囲と同じ、光の進む向きで書いたその物だけの値
+    fn now(&self, name: &str) -> Option<f64> {
+        let Some(n) = to_system(self.sys, name) else {
+            return var_value(self.rows, name);
+        };
+        var_value(self.rows, &n).map(|x| light(self.sys, &n) * x - rest(self.sys, name))
+    }
+
+    /// 空欄のままなら 0 で止まる欄の列（プロジェクトの間隔・厚さで、今の値が負でないもの。計算の側の既定と同じ）。
+    /// ミラーの後ろの面の番号の名前は、面の表の値が負なので上限
+    fn zero_end(&self, name: &str) -> Option<usize> {
+        let j = name.trim().strip_suffix(".t")?;
+        if to_system(self.sys, name).is_some() {
+            return (self.now(name)? >= 0.0).then_some(2);
+        }
+        let j: usize = j.parse().ok()?;
+        let has = |v: Option<bool>| v.unwrap_or(false);
+        let own = has(self.sys.airs.get(j).map(Option::is_some))
+            || has(self.sys.faces.get(j).map(Option::is_some));
+        let sign = light(self.sys, name.trim());
+        (own && sign * self.now(name)? >= 0.0).then_some(if sign > 0.0 { 2 } else { 3 })
+    }
+}
+
+/// 今の値 x が、変数の行 v に書いた範囲の外か
+fn outside(x: f64, v: &VarRow) -> bool {
+    let end = |t: &str| t.trim().parse::<f64>().ok();
+    end(&v.lo).is_some_and(|lo| x < lo) || end(&v.hi).is_some_and(|hi| x > hi)
+}
+
 impl Sheet for VarSheet<'_> {
     /// 変数の名前で行を合わせる（表計算から貼り戻すとき）
     fn key_col(&self) -> Option<usize> {
@@ -75,16 +106,27 @@ impl Sheet for VarSheet<'_> {
                     .tip(pp::param_desc(&v.name));
                 pp::flagged(c, self.sys, At::Param, &v.name)
             }
-            1 => var_value(
-                self.rows,
-                &crate::run_set::var_names::to_system(self.sys, &v.name)
-                    .unwrap_or_else(|| v.name.clone()),
-            )
-            .map_or_else(|| Cell::num(""), Cell::value)
-            .hint("—")
-            .ro(Some(String::new())),
-            2 => Cell::num(v.lo.clone()).hint("−∞"),
-            3 => Cell::num(v.hi.clone()).hint("∞"),
+            1 => {
+                let now = self.now(&v.name);
+                let c = now
+                    .map_or_else(|| Cell::num(""), Cell::value)
+                    .hint("—")
+                    .ro(Some(String::new()));
+                if now.is_some_and(|x| outside(x, v)) {
+                    c.warn(tr("The current value is outside its range. The search will start from the end of the range, and the result can be worse than the current system"))
+                } else {
+                    c
+                }
+            }
+            2 | 3 => {
+                let (t, open) = if col == 2 {
+                    (&v.lo, "−∞")
+                } else {
+                    (&v.hi, "∞")
+                };
+                let zero = self.zero_end(&v.name) == Some(col);
+                Cell::num(t.clone()).hint(if zero { "0" } else { open })
+            }
             _ => Cell::text(v.configs.clone())
                 .hint(tr("All"))
                 .tip(tr("States it applies to (comma separated, empty = all)")),

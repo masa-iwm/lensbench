@@ -180,7 +180,12 @@ pub(crate) fn optimize(a: OptimizeArgs) -> Result<(bool, Value), AppError> {
         warn_notes(zmx_write::save_with_merit(path, &r.systems[0], &rows).map_err(e)?);
     }
     let stop = r.stop.as_str();
-    let vs = search_cmd::vars_json(&op.var_names(&p), &p, &run);
+    let names = op.var_names(&p);
+    let vs = search_cmd::vars_json(&names, &p, &run);
+    let notes = run.notes(&p, &names);
+    for n in &notes {
+        eprintln!("{}", lensbench_core::i18n::warning(n));
+    }
     if let Some(n) = &r.note {
         eprintln!("{}", lensbench_core::i18n::warning(n));
     }
@@ -196,6 +201,7 @@ pub(crate) fn optimize(a: OptimizeArgs) -> Result<(bool, Value), AppError> {
     let mut out_v = json!({
         "merit": merit.as_str(), "merit0": r.merit0, "merit_final": r.merit, "iterations": r.iterations,
         "evals": r.evals, "stop": stop, "note": r.note, "vars": vs, "terms": ts, "history": r.history,
+        "notes": notes,
     });
     search_cmd::add_search_json(&run, &mut out_v);
     Ok((c.json, out_v))
