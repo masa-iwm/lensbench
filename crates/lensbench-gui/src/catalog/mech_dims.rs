@@ -6,8 +6,9 @@ use crate::combo::{MechExt, MechPlacement};
 use crate::draw_egui as de;
 use lensbench_gui_kit::widgets::fields::{check, row, row_marked, section};
 use lensbench_gui_kit::widgets::Num;
+use lensbench_gui_model::mech::dims;
 use lensbench_gui_model::mech_section;
-use lensbench_project::{BoreSpec, HoldSpec, MechOutline, MechSpec, ThreadEnd};
+use lensbench_project::{MechOutline, MechSpec};
 
 /// 部品 m の寸法の折りたたみ（k は部品の番号）。「品として保存…」を押したら true
 pub(super) fn dims_ui(ui: &mut Ui, m: &mut MechPlacement, k: usize) -> bool {
@@ -47,17 +48,14 @@ fn body(ui: &mut Ui, m: &mut MechPlacement) -> bool {
         }
     }
     let lock = m.source.is_some();
-    let spec = match (&m.source, &m.mech) {
-        (None, Some(x)) => x.clone(),
-        _ => match m.lookup().map(|it| it.mech().cloned()) {
-            Ok(Some(x)) => x,
-            _ => return false,
-        },
+    let Some(spec) = dims::spec_of(m) else {
+        return false;
     };
     let mut s = spec.clone();
     // 断面図（z と半径。外形・穴・座・端のねじ）を欄の上に
     section_view(ui, &spec);
     ui.add_enabled_ui(!lock, |ui| spec_fields(ui, &mut s));
+    dims::settle_seat(&spec, &mut s);
     if !lock && s != spec {
         m.mech = Some(s.clone());
     }
@@ -108,17 +106,19 @@ fn section_view(ui: &mut Ui, s: &MechSpec) {
     de::paint2(&p, prims);
 }
 
-/// 数の欄（名前 label と説明 hint、単位 mm、0 以上）
-fn mm(ui: &mut Ui, label: &str, v: &mut f64, hint: &str) {
+/// 数の欄
+fn mm(ui: &mut Ui, n: dims::Num, s: &mut MechSpec) {
+    let (lo, hi) = n.range();
+    let Some(v) = (n.value)(s) else { return };
     row_marked(
         ui,
-        label,
-        hint,
+        n.name,
+        n.hint,
         |_| (),
         |ui, lbl| {
-            ui.add(Num::new(v).range(0.0..=1e5).suffix(" mm"))
+            ui.add(Num::new(v).range(lo..=hi).suffix(" mm"))
                 .labelled_by(lbl)
-                .on_hover_text(hint);
+                .on_hover_text(n.hint);
         },
     );
 }
@@ -155,18 +155,12 @@ fn spec_fields(ui: &mut Ui, s: &mut MechSpec) {
                 "Shape of the simple outline drawn in the layout, 3D and exports",
             ));
     });
-    let hint = tr("Outline from z 0 to this length (0 uses the bores' z range)");
-    mm(ui, tr("Length"), &mut s.length, hint);
-    let od = if square {
-        tr("Side")
-    } else {
-        tr("Outer diameter")
-    };
-    mm(ui, od, &mut s.outer_diameter, "");
+    for n in dims::size_nums(s) {
+        mm(ui, n, s);
+    }
     let hint = tr("Thread series (e.g. SM1), used to find spacer rings of the same series");
     text(ui, tr("Thread"), &mut s.thread, hint);
-    let hint = tr("Spacing of the cage rods (0 for no cage)");
-    mm(ui, tr("Rod spacing"), &mut s.rod_spacing, hint);
+    mm(ui, dims::rod_num(), s);
     // 保持
     let mut on = s.holds.is_some();
     if check(ui, &mut on, tr("Holds an element"))
@@ -175,79 +169,62 @@ fn spec_fields(ui: &mut Ui, s: &mut MechSpec) {
         ))
         .changed()
     {
-        let d = s.bores.iter().map(|b| b.diameter).fold(0.0, f64::max);
-        s.holds = on.then_some(HoldSpec {
-            diameter: if d > 0.0 { d } else { 25.4 },
-            seat_z: 0.0,
-            seat_back: false,
-            max_diameter: 0.0,
-            seat_unverified: false,
-        });
+        dims::set_holds(s, on);
     }
-    if let Some(h) = &mut s.holds {
-        let seat = (h.seat_z, h.seat_back);
-        mm(ui, tr("Holding diameter"), &mut h.diameter, "");
-        row(ui, tr("Seat z"), |ui, lbl| {
-            ui.add(Num::new(&mut h.seat_z).suffix(" mm"))
-                .labelled_by(lbl)
-                .on_hover_text(tr("z of the seat the front of the held element rests on"));
-        });
-        check(ui, &mut h.seat_back, tr("Seat takes the back")).on_hover_text(tr(
-            "The seat is a fixed lip the back of the element rests on, pressed by a retaining ring on the light-entering side (the front of the element is the seat z minus its thickness)",
-        ));
-        // 座を自分で決めたら「座は未確認」の印を外す
-        if (h.seat_z, h.seat_back) != seat {
-            h.seat_unverified = false;
+    if s.holds.is_some() {
+        let [diameter, seat, max] = dims::hold_nums();
+        mm(ui, diameter, s);
+        mm(ui, seat, s);
+        if let Some(h) = &mut s.holds {
+            check(ui, &mut h.seat_back, tr("Seat takes the back")).on_hover_text(tr(
+                "The seat is a fixed lip the back of the element rests on, pressed by a retaining ring on the light-entering side (the front of the element is the seat z minus its thickness)",
+            ));
         }
-        let hint = tr("Largest element diameter for holders that clamp any diameter from the holding diameter up to this (0 for a fixed diameter)");
-        mm(ui, tr("Max diameter"), &mut h.max_diameter, hint);
+        mm(ui, max, s);
     }
     // 両端のねじ
-    thread_end(ui, tr("Front thread"), "front", &mut s.front_thread);
-    thread_end(ui, tr("Back thread"), "back", &mut s.back_thread);
-    bores_ui(ui, &mut s.bores, s.length);
+    thread_end(ui, tr("Front thread"), false, s);
+    thread_end(ui, tr("Back thread"), true, s);
+    bores_ui(ui, s);
 }
 
 /// 端のねじの欄（名前・オスかメス・長さ・引っ込み）
-fn thread_end(ui: &mut Ui, label: &str, salt: &str, t: &mut Option<ThreadEnd>) {
-    let mut on = t.is_some();
+fn thread_end(ui: &mut Ui, label: &str, back: bool, s: &mut MechSpec) {
+    let mut on = dims::end(s, back).is_some();
     if check(ui, &mut on, label)
         .on_hover_text(tr(
             "Thread at this end, checked when parts are connected (the male thread screws into the female one by its length)",
         ))
         .changed()
     {
-        *t = on.then(|| ThreadEnd {
-            thread: String::new(),
-            male: false,
-            length: 0.0,
-            recess: 0.0,
-        });
+        dims::set_end(dims::end(s, back), on);
     }
-    let Some(t) = t else {
+    if !on {
         return;
-    };
-    ui.indent(("thread-end", salt), |ui| {
-        let hint = tr("Thread name (e.g. SM1); mates with the same name");
-        text(ui, tr("Name"), &mut t.thread, hint);
-        row(ui, tr("Side of the thread"), |ui, _| {
-            egui::ComboBox::from_id_salt(("thread-sex", salt))
-                .selected_text(if t.male { tr("Male") } else { tr("Female") })
-                .show_ui(ui, |ui| {
-                    ui.selectable_value(&mut t.male, true, tr("Male"));
-                    ui.selectable_value(&mut t.male, false, tr("Female"));
-                })
-                .response
-                .accessible_name(trf("{} male or female", &[&label]));
-        });
-        mm(ui, tr("Thread length"), &mut t.length, "");
-        let hint = tr("From the end of the part to where the thread starts");
-        mm(ui, tr("Recess"), &mut t.recess, hint);
+    }
+    ui.indent(("thread-end", back), |ui| {
+        if let Some(t) = dims::end(s, back) {
+            let hint = tr("Thread name (e.g. SM1); mates with the same name");
+            text(ui, tr("Name"), &mut t.thread, hint);
+            row(ui, tr("Side of the thread"), |ui, _| {
+                egui::ComboBox::from_id_salt(("thread-sex", back))
+                    .selected_text(if t.male { tr("Male") } else { tr("Female") })
+                    .show_ui(ui, |ui| {
+                        ui.selectable_value(&mut t.male, true, tr("Male"));
+                        ui.selectable_value(&mut t.male, false, tr("Female"));
+                    })
+                    .response
+                    .accessible_name(trf("{} male or female", &[&label]));
+            });
+        }
+        for n in dims::end_nums(back) {
+            mm(ui, n, s);
+        }
     });
 }
 
 /// 穴の表（1 行 1 つの穴: z0・z1・内径、✖ で消す、＋で足す）
-fn bores_ui(ui: &mut Ui, bores: &mut Vec<BoreSpec>, length: f64) {
+fn bores_ui(ui: &mut Ui, s: &mut MechSpec) {
     ui.label(tr(
         "Bores (z from the part's reference end along the light)",
     ));
@@ -257,7 +234,7 @@ fn bores_ui(ui: &mut Ui, bores: &mut Vec<BoreSpec>, length: f64) {
         let z1 = ui.weak("z1");
         let d = ui.weak(tr("Inner diameter"));
         ui.end_row();
-        for (i, b) in bores.iter_mut().enumerate() {
+        for (i, b) in s.bores.iter_mut().enumerate() {
             ui.push_id((i, "z0"), |ui| {
                 ui.add(Num::new(&mut b.z0).suffix(" mm")).labelled_by(z0.id);
             });
@@ -280,19 +257,13 @@ fn bores_ui(ui: &mut Ui, bores: &mut Vec<BoreSpec>, length: f64) {
         }
     });
     if let Some(i) = remove {
-        bores.remove(i);
+        s.bores.remove(i);
     }
     if ui
         .button(tr("+ Add bore"))
         .on_hover_text(tr("Adds a bore after the last one"))
         .clicked()
     {
-        let last = bores.last().copied();
-        let z0 = last.map_or(0.0, |b| b.z1);
-        bores.push(BoreSpec {
-            z0,
-            z1: if length > z0 { length } else { z0 + 1.0 },
-            diameter: last.map_or(10.0, |b| b.diameter),
-        });
+        dims::add_bore(s);
     }
 }

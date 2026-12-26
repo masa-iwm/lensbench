@@ -8,8 +8,11 @@ use serde_json::Value;
 
 use crate::catalog::category_label;
 
-/// 部品の説明の行（種類と寸法、品の説明、穴・保持、置いた所、保持する要素。名前と品番の行は画面ごとに付ける）
-pub fn card(m: &MechPlacement) -> Vec<String> {
+pub mod dims;
+pub mod place;
+
+/// 品の説明の行（種類と寸法、品の説明、穴・保持）
+pub fn item_lines(m: &MechPlacement) -> Vec<String> {
     let mut v = Vec::new();
     match m.lookup() {
         Ok(it) => {
@@ -45,6 +48,12 @@ pub fn card(m: &MechPlacement) -> Vec<String> {
         }
         Err(e) => v.push(format!("⚠ {e}")),
     }
+    v
+}
+
+/// 部品の説明の行（[`item_lines`] と、置いた所、保持する要素。名前と品番の行は画面ごとに付ける）
+pub fn card(m: &MechPlacement) -> Vec<String> {
+    let mut v = item_lines(m);
     v.push(m.placement());
     if !m.holds.is_empty() {
         v.push(trf("Holds {}", &[&m.holds.join(", ")]));

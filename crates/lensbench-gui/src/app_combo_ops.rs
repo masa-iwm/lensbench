@@ -41,18 +41,19 @@ impl Core {
         self.apply_doc_ops(&lensbench_project::doc_ops::diff(&t, &d)?)
     }
 
-    /// 機構部品 name の名前を n にする。選択・ほかの部品の「後ろ」は名前で指すので、空・ほかの部品と重なる名前は断る
+    /// 機構部品 name の名前を n にする（名前で指す所も付け替える）。空・ほかの部品と重なる名前は断る
     pub(super) fn rename_mech(&mut self, name: &str, n: String) {
-        if n.is_empty() {
-            return self.fail(tr("Give the mechanical part a name"));
+        let t = self.d.doc.truth();
+        let Some(i) = t.mechanics.iter().position(|m| m.name == name) else {
+            return;
+        };
+        let mut d = t.clone();
+        let done = lensbench_gui_model::mech::place::rename(&mut d, i, &n)
+            .and_then(|()| lensbench_project::doc_ops::diff(&t, &d))
+            .and_then(|ops| self.apply_doc_ops(&ops));
+        if let Err(e) = done {
+            self.fail(e);
         }
-        if self.d.doc.truth_ref().mechanics.iter().any(|m| m.name == n) {
-            return self.fail(trf("Another mechanical part is named {}", &[&n]));
-        }
-        self.edit_mech(name, |m| {
-            m.name = n;
-            true
-        });
     }
 
     /// 打ちかけの名前の部品から選択が替わっていれば、その名前を当てる（木・図は右の設定より先に描くので、欄は

@@ -3,6 +3,7 @@
 use super::*;
 use crate::combo::{MechExt, MechPlacement};
 use lensbench_gui_kit::widgets::fields::{check, row, section};
+use lensbench_gui_model::mech::place::{self, Place, Places};
 
 /// 機構部品の欄でした操作（値の書き換えのほか）
 #[derive(Debug, Clone, PartialEq)]
@@ -114,85 +115,30 @@ fn place_ui(
     ids: &[String],
     airs: &[String],
 ) {
-    let none = tr("(surface 1)").to_string();
-    // 消した・名前の変わった要素は ⚠ を付けて選び直してもらう
-    let show = |id: &str| {
-        if stale_id(id, ids) {
-            format!("⚠ {id}")
-        } else {
-            id.to_string()
-        }
-    };
     let gone = tr("The element is gone (removed or renamed). Choose it again");
-    // 置く所: 要素か、前の機構部品の後ろ（つなぐ）か、間隔環として id のある空気の中（空気の厚さを決める）
-    let after_text = |n: &str| trf("Connect after {}", &[&n]);
-    let gap_text = |n: &str| trf("Spacer in air {}", &[&n]);
-    let (cur_at, cur_after) = (m.at().to_string(), m.after_name().to_string());
-    let cur_gap = m.gap.clone().unwrap_or_default();
-    let stale_after = !cur_after.is_empty() && !prev.contains(&cur_after);
-    let stale_gap = !cur_gap.is_empty() && !airs.contains(&cur_gap);
+    let places = Places { ids, airs, prev };
+    let now = Place::of(m);
+    let stale = places.stale(&now);
     row(ui, tr("Place at"), |ui, lbl| {
+        let mark = if stale { "⚠ " } else { "" };
         egui::ComboBox::from_id_salt(("mech-at", k))
-        .selected_text(if !cur_gap.is_empty() {
-            if stale_gap {
-                format!("⚠ {}", gap_text(&cur_gap))
-            } else {
-                gap_text(&cur_gap)
-            }
-        } else if !cur_after.is_empty() {
-            if stale_after {
-                format!("⚠ {}", after_text(&cur_after))
-            } else {
-                after_text(&cur_after)
-            }
-        } else if cur_at.is_empty() {
-            none.clone()
-        } else {
-            show(&cur_at)
-        })
-        .show_ui(ui, |ui| {
-            let mut pick = |ui: &mut Ui, at: &str, after: &str, gap: &str, label: String| {
-                let sel = m.at() == at
-                    && m.after_name() == after
-                    && m.gap.as_deref().unwrap_or("") == gap;
-                if ui.selectable_label(sel, label).clicked() {
-                    let face = m.face();
-                    m.set_on(at, face);
-                    m.set_after(after);
-                    m.gap = (!gap.is_empty()).then(|| gap.to_string());
-                    if !after.is_empty() || !gap.is_empty() {
-                        m.seat = false;
+            .selected_text(format!("{mark}{}", now.label()))
+            .show_ui(ui, |ui| {
+                for p in places.all() {
+                    if ui.selectable_label(p == now, p.label()).clicked() {
+                        p.put(m);
                     }
                 }
-            };
-            pick(ui, "", "", "", none.clone());
-            for id in ids {
-                pick(ui, id, "", "", id.clone());
-            }
-            for n in prev {
-                pick(ui, "", n, "", after_text(n));
-            }
-            for a in airs {
-                pick(ui, "", "", a, gap_text(a));
-            }
-        })
-        .response
-        .labelled_by(lbl)
-        .on_hover_text(if stale_id(&cur_at, ids) || stale_after || stale_gap {
-            gone
-        } else if !cur_gap.is_empty() {
-            tr("A spacer ring in this air: the air thickness is solved so that the ring's length is the edge thickness where it touches the lenses (give the air an id to list it here)")
-        } else if !cur_after.is_empty() {
-            tr("Connects to the back end of the earlier part. If both ends have threads, checks that they mate and overlaps by the male thread length")
-        } else {
-            tr("Element to place at")
-        });
+            })
+            .response
+            .labelled_by(lbl)
+            .on_hover_text(if stale { gone } else { now.hint() });
     });
     let mut face = m.face();
     row(ui, tr("Surface"), |ui, lbl| {
         // 置く要素が無い（系の面 1）間は面の番号を持てないので、欄は触れなくする
         ui.add_enabled(
-            !m.at().is_empty() && m.gap.is_none(),
+            place::takes_face(m),
             lensbench_gui_kit::widgets::Num::new(&mut face).range(0..=99),
         )
         .on_hover_text(tr("Which surface of the element to place at (0-based)"))
@@ -209,10 +155,8 @@ fn place_ui(
             ))
             .labelled_by(lbl);
     });
-    row(ui, tr("Holds"), |ui, lbl| {
-        holds_ui(ui, lbl, &mut m.holds, k, ids)
-    });
-    let seat = !m.holds.is_empty() && m.after_name().is_empty() && m.gap.is_none();
+    row(ui, tr("Holds"), |ui, lbl| holds_ui(ui, lbl, m, k, ids));
+    let seat = place::takes_seat(m);
     row(ui, "", |ui, _| {
         ui.add_enabled(seat, egui::Checkbox::new(&mut m.seat, tr("Seat on element")))
     })
@@ -223,7 +167,7 @@ fn place_ui(
 
 /// 保持する要素の欄: 閉じていれば並びの名前、開くと要素ごとのチェック（いくつでも）。足した要素は並びの最後に入る
 /// （座に合わせるのは最初の要素）。一覧に無い要素も ⚠ を付けて並べ、外せる
-fn holds_ui(ui: &mut Ui, lbl: egui::Id, holds: &mut Vec<String>, k: usize, ids: &[String]) {
+fn holds_ui(ui: &mut Ui, lbl: egui::Id, m: &mut MechPlacement, k: usize, ids: &[String]) {
     /// 閉じた欄に出す名前の数（残りは数だけ。名前は開くか、マウスを載せると全部出る）
     const SHOWN: usize = 3;
     let mark = |id: &String| {
@@ -233,13 +177,13 @@ fn holds_ui(ui: &mut Ui, lbl: egui::Id, holds: &mut Vec<String>, k: usize, ids: 
             id.clone()
         }
     };
-    let names: Vec<String> = holds.iter().map(mark).collect();
+    let names: Vec<String> = m.holds.iter().map(mark).collect();
     let text = match names.len() {
         0 => tr("Holds nothing").to_string(),
         n if n > SHOWN => format!("{} +{}", names[..SHOWN].join(", "), n - SHOWN),
         _ => names.join(", "),
     };
-    let mut hover = if holds.iter().any(|h| stale_id(h, ids)) {
+    let mut hover = if m.holds.iter().any(|h| stale_id(h, ids)) {
         tr("The element is gone (removed or renamed). Choose it again").to_string()
     } else {
         tr("Elements the part holds (checks protrusion and hold diameter). The seat takes the first one")
@@ -248,21 +192,14 @@ fn holds_ui(ui: &mut Ui, lbl: egui::Id, holds: &mut Vec<String>, k: usize, ids: 
     if names.len() > SHOWN {
         hover = format!("{}\n{hover}", names.join(", "));
     }
-    let gone: Vec<String> = (holds.iter())
-        .filter(|h| stale_id(h, ids))
-        .cloned()
-        .collect();
     egui::ComboBox::from_id_salt(("mech-holds", k))
         .selected_text(text)
         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
         .show_ui(ui, |ui| {
-            for id in ids.iter().chain(&gone) {
-                let mut on = holds.contains(id);
-                if ui.checkbox(&mut on, mark(id)).changed() {
-                    holds.retain(|h| h != id);
-                    if on {
-                        holds.push(id.clone());
-                    }
+            for id in place::holdable(m, ids) {
+                let mut on = m.holds.contains(&id);
+                if ui.checkbox(&mut on, mark(&id)).changed() {
+                    place::hold(m, &id, on);
                 }
             }
         })
