@@ -9,8 +9,9 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;
 
 use lensbench_project::doc_ops::DocOp;
-use lensbench_project::{Block, Project};
+use lensbench_project::{reversed_names, Block, Project, ReversedNames};
 
+use super::flip::Flip;
 use super::refs::{At, Refs};
 
 /// 無くなった要素・面を指す名前の印
@@ -31,6 +32,8 @@ enum Event {
         remove: bool,
         cb: bool,
     },
+    /// 群を反転した（中の面の番号・間隔・値の符号が変わった）
+    Turn(Box<ReversedNames>),
     /// 要素・群・空気が無くなった
     Gone(String),
 }
@@ -145,12 +148,21 @@ impl NameTrack {
         while self.at > to {
             self.at -= 1;
             for e in self.steps[self.at].iter().rev() {
-                done |= apply(sets, &|at, s| e.undo(at, s));
+                done |= match e {
+                    Event::Turn(n) => sets.flip(&Flip {
+                        names: &n.inverse(),
+                        undo: true,
+                    }),
+                    e => apply(sets, &|at, s| e.undo(at, s)),
+                };
             }
         }
         while self.at < to {
             for e in &self.steps[self.at] {
-                done |= apply(sets, &|at, s| e.redo(at, s));
+                done |= match e {
+                    Event::Turn(names) => sets.flip(&Flip { names, undo: false }),
+                    e => apply(sets, &|at, s| e.redo(at, s)),
+                };
             }
             self.at += 1;
         }
@@ -256,7 +268,7 @@ fn events(ops: &[DocOp], prev: &Project, truth: &Project) -> Vec<Event> {
         .filter(|x| !old.contains(*x) && !renamed.contains(x))
         .map(|x| Event::Gone(x.clone()))
         .collect();
-    for o in ops {
+    for (k, o) in ops.iter().enumerate() {
         match o {
             DocOp::RenameBlock { block, to } => {
                 let air = (format!("{block}_air"), format!("{to}_air"));
@@ -283,6 +295,12 @@ fn events(ops: &[DocOp], prev: &Project, truth: &Project) -> Vec<Event> {
                 remove: *remove,
                 cb: *coordbrk,
             }),
+            // 操作は続けて当てるので、前の操作の後の文書で見る
+            DocOp::ReverseGroup { group, sizes } => {
+                let now = lensbench_project::doc_ops::apply(prev, &ops[..k]);
+                let names = now.ok().and_then(|p| reversed_names(&p, group, sizes));
+                out.extend(names.map(|n| Event::Turn(Box::new(n))));
+            }
             _ => {}
         }
     }
@@ -333,6 +351,8 @@ impl Event {
                 let rest = after(at, s, &format!("{id}{}", marks(n)))?;
                 Some(format!("{id}{}{rest}", marks(n + 1)))
             }
+            // 名前だけでは直らない（[`Refs::flip`]）
+            Event::Turn(_) => None,
             Event::Shift {
                 block,
                 at: k,
@@ -368,6 +388,7 @@ impl Event {
                 let rest = after(at, s, &format!("{id}{}", marks(n)))?;
                 Some(format!("{id}{}{rest}", marks(n.checked_sub(1)?)))
             }
+            Event::Turn(_) => None,
             Event::Shift {
                 block,
                 at: k,

@@ -96,7 +96,9 @@ impl Doc {
         let renames = (ops.iter()).filter(|o| {
             matches!(
                 o,
-                DocOp::RenameBlock { .. } | DocOp::RenumberSurfaces { .. }
+                DocOp::RenameBlock { .. }
+                    | DocOp::RenumberSurfaces { .. }
+                    | DocOp::ReverseGroup { .. }
             )
         });
         Ok(Doc {

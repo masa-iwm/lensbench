@@ -89,7 +89,7 @@ fn block_ops(bs: &mut Value, f: &mut dyn FnMut(&mut Value)) {
     }
 }
 
-fn arr_mut<'v>(v: &'v mut Value, k: &str) -> impl Iterator<Item = &'v mut Value> {
+pub(crate) fn arr_mut<'v>(v: &'v mut Value, k: &str) -> impl Iterator<Item = &'v mut Value> {
     v.get_mut(k)
         .and_then(Value::as_array_mut)
         .into_iter()

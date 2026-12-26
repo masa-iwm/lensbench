@@ -154,6 +154,7 @@ impl GuiView {
                     | DocOp::RemoveBlock { .. }
                     | DocOp::Ungroup { .. }
                     | DocOp::RenumberSurfaces { .. }
+                    | DocOp::ReverseGroup { .. }
                     | DocOp::RenumberGroups { .. }
                     | DocOp::AddState { .. }
                     | DocOp::MoveState { .. }

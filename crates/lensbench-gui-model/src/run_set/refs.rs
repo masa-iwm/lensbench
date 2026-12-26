@@ -4,6 +4,7 @@
 use lensbench_docedit::runs::RunKind;
 use serde_json::Value;
 
+use super::flip::Flip;
 use super::names::Sys;
 use super::opt::{keys, KeyKind, OptSet, TermRow};
 use super::sets::{SetMuts, KINDS};
@@ -90,7 +91,7 @@ fn key_at(ty: &str, k: &str) -> Option<At> {
     (kind == KeyKind::Face).then_some(At::Face)
 }
 
-fn term(t: &mut TermRow, f: &mut Visit<'_>) {
+pub(super) fn term(t: &mut TermRow, f: &mut Visit<'_>) {
     let ty = t.ty.clone();
     for (k, s) in &mut t.vals {
         if let Some(at) = key_at(&ty, k) {
@@ -135,16 +136,14 @@ fn opt(o: &mut OptSet, f: &mut Visit<'_>) {
 }
 
 /// 欄で表せずに JSON のまま持つ個別の公差
-fn extra_tols(v: &mut Value, f: &mut Visit<'_>) {
-    for t in v.as_array_mut().into_iter().flatten() {
-        if let Some(Value::String(s)) = t.get_mut("param") {
-            list(At::Param, s, f);
-        }
-        let many = t.get_mut("params").and_then(Value::as_array_mut);
-        for x in many.into_iter().flatten() {
-            if let Value::String(s) = x {
-                one(At::Param, s, f);
-            }
+pub(super) fn extra_tol(t: &mut Value, f: &mut Visit<'_>) {
+    if let Some(Value::String(s)) = t.get_mut("param") {
+        list(At::Param, s, f);
+    }
+    let many = t.get_mut("params").and_then(Value::as_array_mut);
+    for x in many.into_iter().flatten() {
+        if let Value::String(s) = x {
+            one(At::Param, s, f);
         }
     }
 }
@@ -153,6 +152,9 @@ fn extra_tols(v: &mut Value, f: &mut Visit<'_>) {
 pub trait Refs {
     /// 指す所を全部見る（同じ物なら、いつも同じ順）
     fn each(&mut self, f: &mut Visit<'_>);
+
+    /// 群の反転に付いて行かせる（名前と、一緒に符号の変わる値）。変わったか
+    fn flip(&mut self, t: &Flip<'_>) -> bool;
 
     /// 面の番号（`2.r`・`2`）と並びの順の玉の名前（`lens1`）で指す所の字（系が組めたら [`Self::to_blocks`] で直す物）。
     /// 動かない物体面（0）は入らない
@@ -185,6 +187,10 @@ impl Refs for SetMuts<'_> {
             self.refs(k, f);
         }
     }
+
+    fn flip(&mut self, t: &Flip<'_>) -> bool {
+        super::flip::sets(self, t)
+    }
 }
 
 impl SetMuts<'_> {
@@ -209,7 +215,7 @@ impl SetMuts<'_> {
                     one(At::Block, &mut g.name, f);
                 }
                 if let Some(v) = t.extra.get_mut("tols") {
-                    extra_tols(v, f);
+                    (v.as_array_mut().into_iter().flatten()).for_each(|t| extra_tol(t, f));
                 }
                 if let Some(Value::Object(m)) = t.extra.get_mut("lenses") {
                     *m = std::mem::take(m)

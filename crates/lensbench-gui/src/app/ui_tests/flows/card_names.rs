@@ -109,6 +109,37 @@ fn flow_cards_stay_on_their_surfaces() {
     assert!((power(&d) - p0).abs() < 1e-12);
 }
 
+/// 群を反転しても、カードの設定は同じ面・同じ間隔の結果を出す（項の目標の符号も合う）。元に戻すと書いたとおりに戻る
+#[test]
+fn flow_cards_follow_a_reversed_group() {
+    let p6 = "examples/projects/P6_states_focus_group.json";
+    let mut d = Drive::quiet("reversed cards", open(p6));
+    d.settle_rest();
+    add_card(&mut d, "surface-data", &[("surf", "L1:0")]);
+    let term = |v: Value| v.to_string();
+    let curv = term(json!({"type": "surface", "surf": "L1:0", "q": "curv", "target": 0.5}));
+    let plot = [("term", curv.as_str()), ("x", "L1:0.t"), ("x_steps", "3")];
+    add_card(&mut d, "universal-plot", &plot);
+    let before = (args(&d, "surface-data"), args(&d, "universal-plot"));
+    d.press_row("front");
+    d.key(Key::R);
+    d.settle_rest();
+    assert_eq!(args(&d, "surface-data"), ["L1:1"]);
+    let now = args(&d, "universal-plot");
+    let read: Value = serde_json::from_str(&now[0]).unwrap();
+    assert_eq!(
+        (&read["surf"], &read["target"]),
+        (&json!("L1:1"), &json!(-0.5))
+    );
+    assert_eq!(now[1], "L1:0.t");
+    d.h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+    d.settle_rest();
+    let back = args(&d, "universal-plot");
+    assert_eq!(args(&d, "surface-data"), before.0);
+    let same = |s: &str| serde_json::from_str::<Value>(s).unwrap();
+    assert_eq!(same(&back[0]), same(&before.1[0]));
+}
+
 /// 汎用プロットは、玉を並べ替えた直後も、並べ替える前の控えでも、同じ玉の面・空気を動かす。レポートの並びの面の番号も付いて行き、
 /// 名前の無い空気を動かすプロットも載る
 #[test]

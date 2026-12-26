@@ -67,6 +67,10 @@ impl Drive {
     /// 文言の部品を右クリックする
     pub(super) fn right_click(&mut self, label: &str) {
         let pos = self.find(label, None).center();
+        self.right_click_at(pos);
+    }
+
+    pub(super) fn right_click_at(&mut self, pos: egui::Pos2) {
         self.h.hover_at(pos);
         for pressed in [true, false] {
             self.h.event(egui::Event::PointerButton {

@@ -503,6 +503,9 @@ impl Core {
             }
             (Do::Node(NodeAct::Swap, _), _) => self.msgs.push(Msg::FocusKind(Kind::Catalog)),
             (Do::Node(NodeAct::Reverse, _), None) => {
+                if let What::Group(id) = &n.what {
+                    self.reverse_group(n, id);
+                }
                 if let What::Mech(m) = &n.what {
                     self.edit_mech(m, |m| {
                         m.reversed = !m.reversed;
@@ -511,6 +514,27 @@ impl Core {
                 }
             }
             _ => {}
+        }
+    }
+
+    /// 群 id（木の行 n）を反転する（できなければ理由を出す）
+    fn reverse_group(&mut self, n: &Node, id: &str) {
+        let acts = self.node_acts(n);
+        if let Some(i) = acts.iter().find(|i| i.act == NodeAct::Reverse && !i.on) {
+            return self.fail(i.tip.to_string());
+        }
+        let r = self
+            .with_env(|p, env| {
+                lensbench_project::reverse_group_op(p, env, id).map_err(|e| e.to_string())
+            })
+            .and_then(|op| self.apply_doc_ops(&[op]));
+        match r {
+            Err(e) => self.fail(e),
+            Ok(()) if !self.s.auto_build => {
+                let p = self.d.doc.project();
+                self.build_combo(p);
+            }
+            Ok(()) => {}
         }
     }
 

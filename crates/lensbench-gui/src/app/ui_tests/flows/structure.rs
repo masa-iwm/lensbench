@@ -318,8 +318,10 @@ fn flow_structure_reverses_a_catalog_item() {
     d.press_row("MENISCUS");
     d.key(egui::Key::R);
     assert_eq!(faces(&d), turned);
-    d.right_click("MENISCUS");
-    d.press("Reverse");
+    // 同じ名前の表の行ではなく木の行、同じ文言のチェックではなくメニューの項目
+    let row = d.tree_row("MENISCUS").center();
+    d.right_click_at(row);
+    d.press_role("Reverse", egui::accesskit::Role::Button);
     assert_eq!(faces(&d), plain);
     d.press_role("Reverse", egui::accesskit::Role::CheckBox);
     assert_eq!(faces(&d), turned);
@@ -335,6 +337,48 @@ fn flow_structure_reverses_a_catalog_item() {
     d.key(egui::Key::R);
     assert_eq!(d.block_of("POLARIZER"), was);
     assert!(d.app().c.d.status.error && d.app().c.d.status.text.ends_with(why));
+}
+
+/// 群の反転: 見本 P6 の群の行を右クリックで反転すると、中の玉の順と向きが逆になり、R でもう一度反転すると元の並び。
+/// 元に戻すは 1 段。中の玉を「位置も」ロックすると、反転せず理由が出る
+#[test]
+fn flow_structure_reverses_a_group() {
+    let mut d = Drive::quiet(
+        "reverse group",
+        open("examples/projects/P6_states_focus_group.json"),
+    );
+    let inner = |d: &Drive| -> Vec<(String, bool)> {
+        let v = d.block_of("front");
+        (v["blocks"].as_array().unwrap().iter())
+            .filter(|b| b["type"] == "lens")
+            .map(|b| {
+                let id = b["id"].as_str().unwrap_or_default().to_string();
+                (id, b["reversed"] == json!(true))
+            })
+            .collect()
+    };
+    let of = |id: &str, on: bool| (id.to_string(), on);
+    let plain = vec![of("L1", false), of("L2", false)];
+    let turned = vec![of("L2", true), of("L1", true)];
+    assert_eq!(inner(&d), plain);
+    d.right_click("front — Group");
+    d.press("Reverse");
+    assert_eq!(inner(&d), turned);
+    assert!(!d.app().c.d.status.error, "{}", d.app().c.d.status.text);
+    d.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
+    d.settle();
+    assert_eq!(inner(&d), plain);
+    d.press_row("front");
+    d.key(egui::Key::R);
+    assert_eq!(inner(&d), turned);
+    d.key(egui::Key::R);
+    assert_eq!(inner(&d), plain);
+    (d.h.state_mut().c.d.doc).edit_view(|v| v.set_lock("L2", true, true));
+    d.settle();
+    d.press_row("front");
+    d.key(egui::Key::R);
+    assert_eq!(inner(&d), plain);
+    assert!(d.app().c.d.status.error);
 }
 
 /// 高さ 600 の窓: 木・検索・一覧の 3 行・「追加」がどれも窓の中にあり、送らずに木で選んだ要素の後ろへ足せる

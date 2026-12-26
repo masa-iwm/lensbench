@@ -288,6 +288,93 @@ fn swapped_ids_keep_their_airs() {
     assert_eq!(w.names(), ["tmp:0.c", "A_air.t"]);
 }
 
+/// 群を反転すると、中の面の番号が逆になり、間隔・面の厚さ・空気の名前は同じ所を指す。元に戻すと戻る
+#[test]
+fn faces_of_a_reversed_group_are_followed() {
+    let p = doc(&[("A", 3), ("B", 2)]);
+    let group = |first: &str, last: &str| DocOp::Group {
+        first: first.into(),
+        last: last.into(),
+        group: "G".into(),
+    };
+    let p = Arc::new(apply(&p, &[group("A", "B")]).unwrap());
+    let names = ["A:0.c", "A:0.t", "A:1.t", "B:1.c", "A_air.t"];
+    let mut w = Walk::new(p.clone(), &names);
+    let size = |faces| lensbench_project::BlockSize { faces, length: 1.0 };
+    let turn = DocOp::ReverseGroup {
+        group: "G".into(),
+        sizes: [("A".to_string(), size(3)), ("B".to_string(), size(2))].into(),
+    };
+    let new = Arc::new(apply(&p, std::slice::from_ref(&turn)).unwrap());
+    assert!(w.to(&[turn], false, new).is_empty());
+    assert_eq!(w.names(), ["A:2.c", "A:1.t", "A:0.t", "B:0.c", "A_air.t"]);
+    w.to(&[], true, p);
+    assert_eq!(w.names(), names);
+}
+
+/// 群を反転すると、実行の表の範囲・目標・公差も符号と間隔が合う。直せない行は印が付いて回せない。元に戻すと書いたとおりに戻る
+#[test]
+fn run_settings_follow_a_reversed_group() {
+    let p = doc(&[("A", 3), ("B", 2)]);
+    let group = DocOp::Group {
+        first: "A".into(),
+        last: "B".into(),
+        group: "G".into(),
+    };
+    let p = Arc::new(apply(&p, &[group]).unwrap());
+    let mut sets = Sets::of_design(&json!({
+        "optimize": {"vars": [{"name": "A:0.c", "lo": -0.01, "hi": 0.05}],
+            "terms": [
+                {"type": "thickness", "surf": "A:0", "min": 2},
+                {"type": "param", "name": "A:0.c", "target": 0.02},
+                {"type": "surface", "surf": "A:0", "q": "curv", "max": 0.03},
+                {"type": "tsag", "surf": "A:0", "target": 1}],
+            "glass": {"surfaces": ["A:0"]}},
+        "tolerance": {"tols": [{"param": "A:0.nd", "pm": 0.001}, {"param": "A:0.c", "lo": -1, "hi": 3}],
+            "lenses": {"B": {"space": 0.1}}},
+        "swap": {"vars": ["A:0.c=-1:2"], "starts": [{"A:0.c": 0.5}]},
+    }));
+    let old = sets.clone();
+    let mut track = NameTrack::default();
+    track.follow(&[], false, &p, &mut sets.muts());
+    let size = |faces| lensbench_project::BlockSize { faces, length: 1.0 };
+    let turn = DocOp::ReverseGroup {
+        group: "G".into(),
+        sizes: [("A".to_string(), size(3)), ("B".to_string(), size(2))].into(),
+    };
+    let new = Arc::new(apply(&p, std::slice::from_ref(&turn)).unwrap());
+    let lost = track.follow(&[turn], false, &new, &mut sets.muts()).lost;
+    assert_eq!(lost, ["A:0?", "B?"]);
+    let v = &sets.opt.vars[0];
+    assert_eq!((&*v.name, &*v.lo, &*v.hi), ("A:2.c", "-0.05", "0.01"));
+    let t = &sets.opt.terms;
+    assert_eq!((t[0].get("surf"), t[0].get("min")), ("A:1", "2"));
+    assert_eq!((t[1].get("name"), t[1].get("target")), ("A:2.c", "-0.02"));
+    let curv = (t[2].get("surf"), t[2].get("min"), t[2].get("max"));
+    assert_eq!(curv, ("A:2", "-0.03", ""));
+    assert_eq!((t[3].get("surf"), t[3].get("target")), ("A:0?", "1"));
+    assert_eq!(sets.opt.set["glass.surfaces"], "A:1");
+    let t = &sets.tol.tols;
+    assert_eq!((&*t[0].param, &*t[0].pm), ("A:1.nd", "0.001"));
+    assert_eq!((&*t[1].param, &*t[1].lo, &*t[1].hi), ("A:2.c", "-3", "1"));
+    assert_eq!(sets.swap.vars[0].name, "A:2.c");
+    assert_eq!(sets.swap.starts[0]["A:2.c"], -0.5);
+    track.follow(&[], true, &p, &mut sets.muts());
+    assert_eq!(names(&mut sets, RunKind::Optimize), {
+        let mut old = old.clone();
+        names(&mut old, RunKind::Optimize)
+    });
+    let (v, w) = (&sets.opt.vars[0], &old.opt.vars[0]);
+    assert_eq!((&v.lo, &v.hi), (&w.lo, &w.hi));
+    assert_eq!(sets.opt.terms[1], old.opt.terms[1]);
+    assert_eq!(sets.opt.terms[2].get("max"), "0.03");
+    assert_eq!(
+        (&sets.tol.tols, &sets.tol.lenses),
+        (&old.tol.tols, &old.tol.lenses)
+    );
+    assert_eq!(sets.swap.starts, old.swap.starts);
+}
+
 /// 無い物を指す名前は回せない理由になる。文書にある物（ほかの状態だけにある要素も）は、今の系に無くても言わない
 #[test]
 fn names_of_missing_elements_refuse_the_run() {

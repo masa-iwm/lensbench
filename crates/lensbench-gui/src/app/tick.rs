@@ -278,27 +278,15 @@ impl App {
             return;
         };
         let t = self.c.d.doc.truth();
-        let paths = |v: &[String]| v.iter().map(std::path::PathBuf::from).collect::<Vec<_>>();
-        let glass = paths(&self.c.s.glass_dirs);
-        let cat = lensbench_project::Registered::load(&paths(&self.c.s.lens_catalogs_here()));
-        let base = (self.c.d.loc.combo_path.as_ref())
-            .and_then(|p| p.parent())
-            .map(|p| p.to_path_buf())
-            .unwrap_or_else(|| self.c.d.work.clone());
         let gone = || tr("The element is no longer there").to_string();
         let before = lensbench_docedit::elem_doc::ElemDoc::read(&t, None, &id).ok_or_else(gone);
         let bs =
             matches!(&before, Ok(b) if matches!(b.pick, lensbench_project::Block::Splitter { .. }));
-        let frames = crate::work_fs::with(|| {
-            let look = cat.map_err(|e| e.to_string())?;
-            let env = lensbench_project::Env {
-                catalog: Some(&look),
-                ..lensbench_project::Env::in_dir(&base, &glass, None)
-            };
+        let frames = self.c.with_env(|t, env| {
             let f = if bs {
-                lensbench_project::splitter_frames(&t, &env, None)
+                lensbench_project::splitter_frames(t, env, None)
             } else {
-                lensbench_project::block_frames(&t, &env, None)
+                lensbench_project::block_frames(t, env, None)
             };
             f.map_err(|e| e.to_string())
         });
@@ -575,5 +563,29 @@ impl App {
         if t.any_open() {
             ctx.request_repaint_after(std::time::Duration::from_millis(500));
         }
+    }
+}
+
+impl Core {
+    /// 今の文書と、その系を組む環境（文書のフォルダ・ガラス・レンズカタログ）で f を呼ぶ
+    pub(super) fn with_env<R>(
+        &self,
+        f: impl FnOnce(&lensbench_project::Project, &lensbench_project::Env) -> Result<R, String>,
+    ) -> Result<R, String> {
+        let paths = |v: &[String]| v.iter().map(std::path::PathBuf::from).collect::<Vec<_>>();
+        let glass = paths(&self.s.glass_dirs);
+        let cat = lensbench_project::Registered::load(&paths(&self.s.lens_catalogs_here()));
+        let base = (self.d.loc.combo_path.as_ref())
+            .and_then(|p| p.parent())
+            .map(|p| p.to_path_buf())
+            .unwrap_or_else(|| self.d.work.clone());
+        crate::work_fs::with(|| {
+            let look = cat.map_err(|e| e.to_string())?;
+            let env = lensbench_project::Env {
+                catalog: Some(&look),
+                ..lensbench_project::Env::in_dir(&base, &glass, None)
+            };
+            f(self.d.doc.truth_ref(), &env)
+        })
     }
 }

@@ -188,6 +188,27 @@ fn doc_is_the_loaded_project_with_its_changes() {
     assert!(e.message.contains("save or undo"), "{}", e.message);
 }
 
+/// 群の反転: 大きさ（`sizes`）を渡さなければ場の側で測る
+#[test]
+fn doc_edit_reverses_a_group() {
+    let sv = Session::new();
+    let set = json!({ "project": sample(), "glass_dirs": [path("tests/glass")] });
+    call(&sv, "doc_set", set);
+    let group = json!({ "op": "group", "first": "L", "last": "L", "group": "G" });
+    let edit = json!({ "op": "set_block", "block": "L", "fields": { "tilt": [2, 0, 0],
+        "surface_edits": [{ "surface": 0, "set": { "conic": -1.0 } }] } });
+    let turn = json!({ "op": "reverse_group", "group": "G" });
+    call(&sv, "doc_edit", json!({ "ops": [group, edit, turn] }));
+    let g = doc(&sv)["blocks"][2].clone();
+    let l = (g["blocks"].as_array().unwrap().iter()).find(|b| b["id"] == "L");
+    let l = l.unwrap();
+    assert_eq!(l["reversed"], true);
+    assert_eq!(l["tilt"][0], -2.0);
+    assert_eq!(l["surface_edits"][0]["surface"], 1);
+    let bad = json!({ "ops": [{ "op": "reverse_group", "group": "L" }] });
+    assert!(sv.call("doc_edit", &bad, None).is_err());
+}
+
 /// 読み込んだプロジェクトの相対パス（機構部品のカタログ）は、doc_edit の後も元のフォルダから
 #[test]
 fn doc_edit_keeps_relative_paths_of_the_loaded_file() {

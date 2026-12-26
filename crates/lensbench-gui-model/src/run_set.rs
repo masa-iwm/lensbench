@@ -4,6 +4,7 @@
 pub mod card_refs;
 pub mod desc;
 pub mod doc_vars;
+pub mod flip;
 pub mod follow;
 pub mod names;
 pub mod opt;

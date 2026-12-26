@@ -3168,6 +3168,7 @@ Shows the Parts panel: choose a part there and press Replace	部品のパネル�
 Side of the thread	ねじのオス・メス
 Source of each beam	光束ごとの光源
 Splitting face tilt y	分割面のチルト y
+This group can't be reversed: {}	この群は反転できません: {}
 This item can't be reversed: {}	この品は反転できません: {}
 The surfaces come from the catalog item (see them in Lens Data)	面はカタログの品のものです（レンズデータで見られます）
 Tilt/decenter	チルト/偏心

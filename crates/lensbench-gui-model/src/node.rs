@@ -3,7 +3,7 @@
 
 use lensbench_docedit::beam_doc::move_light_ops;
 use lensbench_docedit::doc_view::DocView;
-use lensbench_docedit::elem_doc::{can_reverse, reverse_refusal};
+use lensbench_docedit::elem_doc::{can_reverse, group_refusal, reverse_refusal};
 use lensbench_docedit::fig_edit::duplicate_edits;
 use lensbench_docedit::selection::Selection;
 use lensbench_docedit::tree::{Node, Tree, What};
@@ -136,6 +136,15 @@ pub fn acts(p: &Project, rows: &DocView, state: Option<&str>, n: &Node) -> Vec<N
                 remove: !rows.fixed(at),
             }))
         }
+        What::Group(id) => {
+            let locked = locked_in(p, rows, id)
+                .map(|x| lensbench_gui_base::i18n::trf("{} is locked", &[&x]));
+            let why = group_refusal(p, state, id).or(locked);
+            vec![
+                NodeItem::new(NodeAct::Reverse, tr("Reverse"), why.is_none())
+                    .tip(why.unwrap_or_default()),
+            ]
+        }
         What::Mech(_) => vec![
             NodeItem::new(NodeAct::Reverse, tr("Reverse"), true),
             swap_item(true),
@@ -153,6 +162,13 @@ pub fn acts(p: &Project, rows: &DocView, state: Option<&str>, n: &Node) -> Vec<N
         What::Finish(_) => vec![NodeItem::new(NodeAct::Remove, tr("Remove"), true)],
         _ => Vec::new(),
     }
+}
+
+/// 群 `id` の中で、位置もロックした要素の名前（無ければ None）
+fn locked_in(p: &Project, rows: &DocView, id: &str) -> Option<String> {
+    let ids = lensbench_docedit::doc_edit::group_ids(p, id);
+    let k = (0..rows.rows.len()).find(|&k| rows.fixed(k) && ids.contains(&rows.rows[k].id))?;
+    Some(rows.label(k))
 }
 
 /// 物 `w` を消す前に聞くこと（聞かずに消してよければ None）: 光束が選んでいる光源は、消すと光束の光源が変わる
@@ -180,7 +196,7 @@ pub fn no_acts() -> Vec<NodeItem> {
 /// 操作の欄（右クリック・Shift+F10）のある行
 pub fn has_menu(n: &Node) -> bool {
     match n.what {
-        What::Element(_) | What::Mech(_) => n.on_path,
+        What::Element(_) | What::Mech(_) | What::Group(_) => n.on_path,
         What::Beam(_) | What::Source(_) | What::Finish(_) => true,
         _ => false,
     }

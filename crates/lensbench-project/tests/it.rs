@@ -14,6 +14,7 @@ mod edit_ops;
 mod expand;
 mod field_solve;
 mod filter;
+mod group_reversed;
 mod groups;
 mod held_light;
 mod ids;

@@ -4305,6 +4305,34 @@ a join can't leave the group (internal error)	合流が群の外へ出られま�
 No rays reach the image	像面に届く光線がありません
 a point or fiber source needs a finite object distance (the source sits at the object point)	点光源・ファイバーの光源には、有限の物体距離が必要です（光源は物点に置きます）
 a collimated source needs the object at infinity	平行光の光源を使うには、物体を無限遠にしてください
+{id} is a mirror	{id} がミラーです
+{id} is a beam splitter block	{id} が BS のブロックです
+{id} is a prism block	{id} がプリズムのブロックです
+{id} is a detector	{id} が検出器です
+{id} is placed with at	{id} が at で置いてあります
+{id} is an imported file	{id} がファイルのインポートです
+the group {id} in it is tilted	中の群 {id} がチルトしています
+{id} has a surface that can't be reversed	{id} に反転できない面があります
+{id} has a thickness after its last surface	{id} の最後の面の後に厚みがあります
+it has no element	要素がありません
+no group {group}	群 {group} がありません
+the group {group} can't be reversed: {e}	群 {group} は反転できません: {e}
+the number of surfaces of {id} is not known	{id} の面の数が分かりません
+the length of the tilted block {id} is not known	チルトしたブロック {id} の長さが分かりません
+{id} has an edited coordinate break	{id} に座標ブレークの上書きがあります
+the edit of {k} on surface {i} of {id} can't be reversed	{id} の面 {i} の {k} の上書きは反転できません
+a solve or a pickup of {id} can't be reversed	{id} のソルブかピックアップを反転できません
+a solve or a pickup ({kind}) of {own} can't be reversed	{own} のソルブかピックアップ（{kind}）を反転できません
+a solve or a pickup names a coordinate break of {id}	ソルブかピックアップが {id} の座標ブレークを指しています
+state {name} changes {k} of {id}	状態 {name} が {id} の {k} を変えています
+a pickup of {f} of {id} can't be reversed	{id} の {f} のピックアップは反転できません
+a {} block with surface edits has no id	面の上書きのある {} のブロックに id がありません
+the group {id} around it names surfaces by number	外側の群 {id} が面の番号で値を持っています
+state {name} changes the length of the tilted block {id}	状態 {name} が、チルトしたブロック {id} の長さを変えています
+the setting of {} can't be reversed	{} の設定は反転できません
+the {ty} term of {name} can't be reversed	{name} の項 {ty} は反転できません
+{id} has no surface {i}	{id} に面 {i} はありません
+a spider aperture with an odd number of arms can't be reversed	腕が奇数本のスパイダーの開口は反転できません
 MIRROR is not a medium (remove it and use a mirror block, or "action": "reflect" on a surface inside a lens)	MIRROR は媒質ではありません（消して、ミラーのブロックを使うか、レンズの中の面に "action": "reflect" と書きます）
 the medium of a mirror can't be changed (change the block instead)	ミラーの媒質は変えられません（ブロックを変えます）
 surface_edits: surface {surface}: {why}	surface_edits: 面 {surface}: {why}

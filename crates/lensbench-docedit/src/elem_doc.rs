@@ -328,6 +328,28 @@ pub fn can_reverse(p: &Project, state: Option<&str>, id: &str) -> bool {
     ElemDoc::read(p, state, id).is_some_and(|d| d.kind() != ElemKind::Raw && d.pick.can_reverse())
 }
 
+/// 群 id を反転できない理由（種類・面の形・中の品だけで見る。値を指す所は反転するときに確かめる。反転できそうなら None）
+pub fn group_refusal(p: &Project, state: Option<&str>, id: &str) -> Option<String> {
+    fn items(p: &Project, state: Option<&str>, v: &[Block]) -> Option<String> {
+        v.iter().find_map(|b| match b {
+            Block::Group { blocks, .. } => items(p, state, blocks),
+            Block::Import { id, .. } => reverse_refusal(p, state, id).map(|e| format!("{id}: {e}")),
+            _ => None,
+        })
+    }
+    let Some(Block::Group { blocks, .. }) = find_block(&p.blocks, id) else {
+        return None;
+    };
+    lensbench_project::group_refusal(blocks)
+        .map(|e| {
+            crate::i18n::trf(
+                "This group can't be reversed: {}",
+                &[&lensbench_core::i18n::tr(&e)],
+            )
+        })
+        .or_else(|| items(p, state, blocks))
+}
+
 /// 要素 id（カタログの品）を反転できない理由（[`RetypeEdit::reverse_refusal`]。反転できれば None）
 pub fn reverse_refusal(p: &Project, state: Option<&str>, id: &str) -> Option<String> {
     let d = ElemDoc::read(p, state, id)?;

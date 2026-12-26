@@ -1350,6 +1350,28 @@
       ],
       "description": "面の操作の面: 当てる面（surface・dst）はこのブロックの面の番号（0 始まり、座標ブレークを除く）か 面の名前かブロックの面 {\"block\": id, \"surface\": i}、ほかの面（src・other）はブロックの面だけ"
     },
+    "BlockSize": {
+      "additionalProperties": false,
+      "description": "系を組んで分かる、ブロックの大きさ",
+      "properties": {
+        "faces": {
+          "description": "面の数（座標ブレークを除く）",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "length": {
+          "default": 0.0,
+          "description": "最初の面から最後の面までの長さ [mm]",
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "required": [
+        "faces"
+      ],
+      "type": "object"
+    },
     "Channel": {
       "description": "カラーのセンサの色（[`crate::UserCatalog::camera_sensor`] で 1 本の量子効率を選ぶ）",
       "enum": [
@@ -1663,6 +1685,32 @@
             "op": {
               "const": "ungroup",
               "type": "string"
+            }
+          },
+          "required": [
+            "op",
+            "group"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "群 `group` を同じ場所で前後に裏返す（y 軸のまわりに 180°）: 中のブロックの順を逆にして、レンズ・品の `reversed`、\n偏心・傾き、面の上書きを裏返した値に書き直し、中の面・値を指す所（状態・ピックアップ・範囲・設計の変数・`turn` など）も\n直す。群の前後の端の空気と、群そのものの置き方は変えない。ミラー・BS・プリズムを含む群や、裏返した値に\n書けないものがあれば誤り",
+          "properties": {
+            "group": {
+              "description": "裏返す群の id",
+              "type": "string"
+            },
+            "op": {
+              "const": "reverse_group",
+              "type": "string"
+            },
+            "sizes": {
+              "additionalProperties": {
+                "$ref": "#/$defs/BlockSize"
+              },
+              "description": "中のブロックと群の大きさ（id ごと。系を組むと分かる）。面の番号で値を持つブロックと、傾いたブロックに要る",
+              "type": "object"
             }
           },
           "required": [

@@ -569,6 +569,14 @@ fn nested_bs(b: &Block) -> bool {
     matches!(b, Block::Splitter { spec, .. } if !spec.ports.is_empty())
 }
 
+/// 群 name の中のブロックの id（入れ子も）
+pub fn group_ids(p: &Project, name: &str) -> std::collections::BTreeSet<String> {
+    find_block(&p.blocks, name)
+        .and_then(|b| serde_json::to_value(b).ok())
+        .map(|b| lensbench_project::refs::ids_in(&b))
+        .unwrap_or_default()
+}
+
 /// 群 name を解く操作（文書に id が name の群が無ければ None）
 pub fn ungroup_ops(p: &Project, name: &str) -> Option<Vec<DocOp>> {
     match find_block(&p.blocks, name)? {

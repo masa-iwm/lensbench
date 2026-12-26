@@ -6,6 +6,7 @@ use lensbench_gui_base::i18n::trf;
 use lensbench_project::report_layout::{ReportItem, ReportLayout};
 use serde_json::{Map, Value};
 
+use super::flip::Flip;
 use super::follow::GONE;
 use super::refs::{json_term, list, one, At, Visit};
 
@@ -92,6 +93,49 @@ impl Args {
         }
     }
 
+    /// 引数 m を、群の反転に付いて行かせる。変わったか
+    pub fn flip(&self, m: &mut Map<String, Value>, t: &Flip<'_>) -> bool {
+        let mut done = false;
+        for (key, v) in m.iter_mut() {
+            let Some(kind) = self.get(key) else {
+                continue;
+            };
+            match v {
+                Value::Object(_) if kind == Arg::Term => done |= t.json(v),
+                Value::Array(a) if kind == Arg::Faces => {
+                    for x in a {
+                        if let Value::String(s) = x {
+                            done |= t.surface(s);
+                        }
+                    }
+                }
+                Value::String(s) => done |= self.flip_text(key, s, t),
+                _ => {}
+            }
+        }
+        done
+    }
+
+    /// 引数 key の欄の字 s を、群の反転に付いて行かせる。変わったか
+    pub fn flip_text(&self, key: &str, s: &mut String, t: &Flip<'_>) -> bool {
+        match self.get(key) {
+            Some(Arg::Face) => t.surface(s),
+            Some(Arg::Faces) => t.surfaces(s),
+            Some(Arg::Param) => t.param(s),
+            Some(Arg::Term) => {
+                let Ok(mut v) = serde_json::from_str::<Value>(s) else {
+                    return false;
+                };
+                let done = t.json(&mut v);
+                if done {
+                    *s = v.to_string();
+                }
+                done
+            }
+            None => false,
+        }
+    }
+
     /// 引数 m が、文書から無くなった物（印 [`GONE`] の付いた名前）を指していれば、回さずに出す理由
     pub fn gone(&self, m: &Map<String, Value>) -> Option<String> {
         if self.is_empty() {
@@ -119,6 +163,17 @@ fn value(v: &mut Value, f: &mut Visit<'_>) {
     if let Some(n) = f(At::Face, value_text(v).trim()) {
         *v = Value::String(n);
     }
+}
+
+/// レポートの並び l の解析を、群の反転に付いて行かせる。変わったか
+pub fn flip_report(l: &mut ReportLayout, args: &dyn Fn(&str) -> Args, t: &Flip<'_>) -> bool {
+    let mut done = false;
+    for x in &mut l.items {
+        if let ReportItem::Analysis(a) = x {
+            done |= args(&a.name).flip(&mut a.params, t);
+        }
+    }
+    done
 }
 
 /// レポートの並び l の解析の、系を指す所を見る。args は解析の [`Args`]

@@ -66,7 +66,7 @@ pub(super) fn doc_edit(sess: &Session, p: &Value) -> Result<Value, RpcErr> {
             notes.join("; ")
         )));
     }
-    let next = lensbench_project::doc_ops::apply(&cur, &ops).map_err(RpcErr::app)?;
+    let next = apply_ops(&cur, &spec, ops)?;
     if serde_json::to_value(&next).ok() == serde_json::to_value(&cur).ok() {
         return Ok(json!({ "changed": false, "rev": sess.rev() }));
     }
@@ -77,6 +77,35 @@ pub(super) fn doc_edit(sess: &Session, p: &Value) -> Result<Value, RpcErr> {
     }
     let next = Project::from_json(&v.to_string()).map_err(RpcErr::app)?;
     build(sess, &next, &json!({}), json!({ "doc": "edit" }))
+}
+
+/// 文書 cur に操作を順に当てる。群の反転は、面の数・長さ（`sizes`）が無ければ系を組んで測る
+fn apply_ops(cur: &Project, spec: &LoadSpec, ops: Vec<DocOp>) -> Result<Project, RpcErr> {
+    let bare = |o: &DocOp| matches!(o, DocOp::ReverseGroup { sizes, .. } if sizes.is_empty());
+    let apply =
+        |p: &Project, ops: &[DocOp]| lensbench_project::doc_ops::apply(p, ops).map_err(RpcErr::app);
+    if !ops.iter().any(bare) {
+        return apply(cur, &ops);
+    }
+    let look = lensbench_project::Registered::load(&spec.lens_catalog)?;
+    let env = lensbench_project::Env {
+        step_files: None,
+        base: (spec.file.parent().map(|x| x.to_path_buf())).unwrap_or_default(),
+        glass_dirs: spec.glass_dir.clone(),
+        catalog: Some(&look),
+    };
+    let mut p = cur.clone();
+    for o in ops {
+        let o = match o {
+            DocOp::ReverseGroup { group, sizes } if sizes.is_empty() => {
+                lensbench_project::reverse_group_op(&p, &env, &group)
+                    .map_err(|e| RpcErr::app(e.to_string()))?
+            }
+            o => o,
+        };
+        p = apply(&p, &[o])?;
+    }
+    Ok(p)
 }
 
 /// 文書を作業のファイルに書いて読み、場に置く。前の系は what の名前で元に戻す段に積む

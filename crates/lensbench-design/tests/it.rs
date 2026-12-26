@@ -6,6 +6,7 @@
 mod beam_vars;
 mod coat_fit;
 mod glass_sub;
+mod group_reversed;
 mod montecarlo;
 mod schema;
 mod surface_names;

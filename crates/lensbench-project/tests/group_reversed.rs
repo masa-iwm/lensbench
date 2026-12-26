@@ -1,0 +1,318 @@
+//! 文書の群の反転（`reverse_group`）: 群の面が、群の中心で y 軸のまわりに 180° 回した位置・向き・形になる。2 回で元に
+//! 戻り、面と値を指す所（状態・ピックアップ・範囲・変数・`turn`）も付いて行く。裏返せない群は理由の誤りになる
+
+use lensbench_core::System;
+use lensbench_project::doc_ops::{apply, DocOp};
+use lensbench_project::{expand, reverse_group_op, Env, ExpandOpts, Expansion, Project};
+use serde_json::{json, Value};
+use std::path::PathBuf;
+
+fn env() -> Env<'static> {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    Env {
+        step_files: None,
+        base: root.join("tests/refs"),
+        glass_dirs: vec![root.join("tests/glass")],
+        catalog: None,
+    }
+}
+
+fn project(blocks: Value, more: Value) -> Project {
+    let mut v = json!({"name": "t", "glass_catalogs": ["SCHOTT"],
+        "wavelengths": [{"um": 0.55}], "aperture": {"type": "epd", "value": 4},
+        "fields": {"type": "angle", "points": [[0, 0]]}, "blocks": blocks});
+    for (k, x) in more.as_object().unwrap() {
+        v[k] = x.clone();
+    }
+    serde_json::from_value(v).unwrap()
+}
+
+fn reversed(p: &Project, id: &str) -> Result<Project, String> {
+    let op = reverse_group_op(p, &env(), id).map_err(|e| e.to_string())?;
+    apply(p, &[op])
+}
+
+fn build(p: &Project, state: Option<&str>) -> Expansion {
+    let o = ExpandOpts {
+        state,
+        ..ExpandOpts::default()
+    };
+    expand(p, &env(), &o).unwrap()
+}
+
+/// ブロック id の面（座標ブレークを除く）
+fn faces(e: &Expansion, id: &str) -> Vec<usize> {
+    let [a, z] = e.block_spans().iter().find(|s| s.id == id).unwrap().forward[0];
+    (a..=z)
+        .filter(|&j| !e.system.surfaces[j].is_coord_break())
+        .collect()
+}
+
+/// 点を y 軸のまわりに 180° 回した向き
+fn turn(p: [f64; 3]) -> [f64; 3] {
+    [-p[0], p[1], -p[2]]
+}
+
+/// 群 g の面が、前の系 a を裏返した位置・向き・形で b にある。c は回す中心の z の 2 倍
+fn check(a: &Expansion, b: &Expansion, g: &str) {
+    let (ja, jb) = (faces(a, g), faces(b, g));
+    assert_eq!(ja.len(), jb.len());
+    let frame = |s: &System, j: usize| {
+        let f = s.frames().surf[j].unwrap();
+        (f.o, f.r)
+    };
+    // 絞りの前後に関わらず大域の座標の原点は動くので、群の後ろの最初の面（回さない）との差で比べる
+    let near = |x: f64, y: f64, what: &str| assert!((x - y).abs() < 1e-9, "{what}: {x} {y}");
+    let n = ja.len();
+    let last = |s: &System| s.surfaces.len() - 1;
+    let (ra, rb) = (
+        frame(&a.system, last(&a.system)),
+        frame(&b.system, last(&b.system)),
+    );
+    let rel = |p: [f64; 3], q: [f64; 3]| [p[0] - q[0], p[1] - q[1], p[2] - q[2]];
+    // 回す中心: 1 枚目の面から決め、ほかの面が同じ中心で合うことを見る
+    let mut twice = None;
+    for i in 0..n {
+        let (x, y) = (ja[i], jb[n - 1 - i]);
+        let ((oa, ma), (ob, mb)) = (frame(&a.system, x), frame(&b.system, y));
+        let (pa, pb) = (turn(rel(oa, ra.0)), rel(ob, rb.0));
+        near(pa[0], pb[0], "x");
+        near(pa[1], pb[1], "y");
+        near(pb[2] - pa[2], *twice.get_or_insert(pb[2] - pa[2]), "z");
+        let axis = |m: [[f64; 3]; 3], k: usize| [m[0][k], m[1][k], m[2][k]];
+        for (k, s) in [(0, -1.0), (1, 1.0), (2, -1.0)] {
+            let (u, w) = (turn(axis(ma, k)), axis(mb, k));
+            (0..3).for_each(|q| near(u[q] * s, w[q], "axis"));
+        }
+        let (fa, fb) = (&a.system.surfaces[x], &b.system.surfaces[y]);
+        near(fa.c, -fb.c, "c");
+        assert_eq!(fa.k, fb.k);
+        for (q, w) in fa.asph().iter().zip(fb.asph()) {
+            near(*q, -w, "asph");
+        }
+        if i + 1 < n {
+            assert_eq!(a.system.n(x), b.system.n(jb[n - 2 - i]));
+        }
+        assert_eq!(a.system.stop() == x, b.system.stop() == y);
+    }
+}
+
+fn l1() -> Value {
+    json!({"type": "lens", "id": "L1", "source": {"surfaces": [
+        {"radius": 30, "conic": -1.2, "asph": [0, 2e-6], "semi": 8, "t": 5, "medium": "N-BK7"},
+        {"radius": -80, "semi": 7}]}})
+}
+
+fn l2() -> Value {
+    json!({"type": "lens", "id": "L2", "source": {"surfaces": [
+        {"radius": 40, "t": 3, "medium": "F2", "semi": 9}, {"radius": 100, "semi": 8}]}})
+}
+
+fn with(mut b: Value, more: Value) -> Value {
+    for (k, x) in more.as_object().unwrap() {
+        b[k] = x.clone();
+    }
+    b
+}
+
+fn air(t: f64) -> Value {
+    json!({"type": "air", "t": t})
+}
+
+fn system(group: Value) -> Value {
+    let mut first = json!({"type": "surfaces", "id": "IN", "surfaces": [{"semi": 9}]});
+    // 系の絞りは 1 つ
+    if !group.to_string().contains("\"stop\"") {
+        first["stop"] = json!(0);
+    }
+    let g = json!({"type": "group", "id": "G", "blocks": group});
+    json!([first, air(20.0), g, air(30.0)])
+}
+
+/// 傾き・偏心・絞り・理想レンズ・入れ子の群・面の上書きの入った群
+fn rich() -> Project {
+    let nested = json!({"type": "group", "id": "N", "shift": 0.4, "decenter": [0.1, 0.2],
+        "blocks": [with(l2(), json!({"id": "L4"})), air(1.5), with(l1(), json!({"id": "L5"}))]});
+    let faces = json!({"type": "surfaces", "id": "S", "surfaces": [
+        {"radius": 50, "t": 2, "semi": 6}, {"action": {"paraxial": {"f": 90}}, "semi": 6}]});
+    let ideal = json!({"type": "surfaces", "id": "P", "surfaces": [
+        {"action": {"paraxial": {"f": 80}}, "semi": 9}]});
+    project(
+        system(json!([
+            air(1.0),
+            with(l1(), json!({"tilt": [3, -4, 5], "decenter": [0.3, -0.2],
+                "surface_edits": [{"surface": 0, "set": {"conic": -1.5, "t": 5.5}}, {"surface": 1, "set": {"c": -0.01}}]})),
+            air(3.0),
+            with(l2(), json!({"decenter": [0.5, 0.1], "reversed": true})),
+            {"type": "stop", "id": "ST", "aperture": {"type": "rect", "hx": 2, "hy": 3, "dx": 0.5}},
+            air(2.0), nested, air(1.0), faces, air(0.5), ideal,
+            with(l2(), json!({"id": "L6", "tilt": [-2, 6, 0]})),
+        ])),
+        json!({}),
+    )
+}
+
+#[test]
+fn a_reversed_group_is_the_group_turned_around() {
+    let p = rich();
+    let q = reversed(&p, "G").unwrap();
+    let (a, b) = (build(&p, None), build(&q, None));
+    check(&a, &b, "G");
+    // 前後の面の位置は変わらない（軸に沿った全長）
+    let z = |e: &Expansion| {
+        let f = &e.system.frames().surf;
+        f.last().unwrap().unwrap().o[2] - f[faces(e, "IN")[0]].unwrap().o[2]
+    };
+    assert!((z(&a) - z(&b)).abs() < 1e-9);
+    // もう 1 回で元の系
+    let c = build(&reversed(&q, "G").unwrap(), None);
+    check(&b, &c, "G");
+    for (x, y) in faces(&a, "G").into_iter().zip(faces(&c, "G")) {
+        let (x, y) = (&a.system.surfaces[x], &c.system.surfaces[y]);
+        assert!((x.c - y.c).abs() < 1e-15 && (x.t - y.t).abs() < 1e-12);
+    }
+}
+
+/// 傾きの無い群は、2 回で同じ文書に戻る（id の無かった空気に名前が付くだけ）
+#[test]
+fn twice_gives_the_same_document() {
+    let g = json!([
+        air(1.0),
+        with(l1(), json!({"decenter": [0.3, -0.2], "surface_edits": [{"surface": 0, "set": {"c": 0.02, "t": 4.0}}]})),
+        {"type": "air", "id": "A", "t": 3.0},
+        with(l2(), json!({"reversed": true, "stop": 1})),
+        {"type": "air", "id": "B", "t": 2.0}
+    ]);
+    let p = project(system(g), json!({}));
+    let mut p = apply(&p, &[]).unwrap();
+    let once = reversed(&p, "G").unwrap();
+    let twice = reversed(&once, "G").unwrap();
+    // 群のすぐ後の空気の名前
+    if let lensbench_project::Block::Air { id, .. } = &mut p.blocks[3] {
+        *id = String::new();
+    }
+    assert_eq!(
+        serde_json::to_value(&p).unwrap(),
+        serde_json::to_value(&twice).unwrap()
+    );
+    let v = serde_json::to_value(&once).unwrap();
+    let ids: Vec<&str> = (v["blocks"][2]["blocks"].as_array().unwrap().iter())
+        .map(|b| b["id"].as_str().unwrap_or_default())
+        .collect();
+    assert_eq!(ids, ["", "L2", "A", "L1", "B"]);
+    assert_eq!(v["blocks"][2]["blocks"][1]["stop"], 0);
+}
+
+#[test]
+fn values_that_point_into_the_group_follow_it() {
+    let g = json!([
+        with(l1(), json!({"tilt": [2, 0, 0]})), {"type": "air", "id": "A", "t": 3.0},
+        with(l2(), json!({"decenter": [0.5, 0.1], "surface_ops": [
+            {"op": "add_pickup", "dst": 0, "src": {"block": "L1", "surface": 0}, "what": "c", "scale": 0.5, "offset": 0.001},
+            {"op": "add_pickup", "dst": 0, "src": {"block": "L1", "surface": 0}, "what": "t"}]})),
+        air(2.0), with(l2(), json!({"id": "L3"}))
+    ]);
+    let more = json!({
+        "states": [
+            {"name": "s", "set": {"L2": {"decenter": [0.7, 0.3]}, "A": {"t": 6.0},
+                "L3": {"reversed": true, "surface_edits": [{"surface": 1, "set": {"c": 0.004}}]}}},
+            {"name": "t", "picks": [{"to": {"block": "L3", "surface": 0, "field": "c"},
+                "src": {"block": "IN", "surface": 0, "field": "c"}, "offset": 0.02}]}],
+        "beams": [{"name": "g", "turn": [{"block": "L3", "surface": 1}, {"block": "L1", "surface": 0}]}],
+        "ranges": [{"value": "L2.decenter/0", "min": -1, "max": 2}, {"value": "A.t", "min": 1, "max": 9}],
+        "design": {"optimize": {"vars": ["L1:0.c=-0.1:0.2", "L1:0.t", "L2.decenter/0", "L3_air.t", "L2_air.t"]}}
+    });
+    let p = project(system(g), more);
+    let q = reversed(&p, "G").unwrap();
+    for s in [None, Some("s"), Some("t")] {
+        check(&build(&p, s), &build(&q, s), "G");
+    }
+    let v = serde_json::to_value(&q).unwrap();
+    assert_eq!(
+        v["beams"][0]["turn"],
+        json!([{"block": "L1", "surface": 1}, {"block": "L3", "surface": 0}])
+    );
+    assert_eq!(v["ranges"][0]["min"], -2.0);
+    assert_eq!(v["ranges"][0]["max"], 1.0);
+    let more = v["ranges"][1]["min"].as_f64().unwrap() - 1.0;
+    assert!(more > 0.0 && more < 0.1, "{more}");
+    assert_eq!(
+        v["design"]["optimize"]["vars"],
+        json!([
+            "L1:1.c=-0.2:0.1",
+            "L1:0.t",
+            "L2.decenter/0",
+            "L3_air.t",
+            "L2_air.t"
+        ])
+    );
+    // 名前の付いていなかった間隔は、同じ間隔のまま
+    let b = build(&q, None);
+    let id = |s: &str| faces(&b, s);
+    assert!(id("L3")[0] < id("L2")[0]);
+    let list = v["blocks"][2]["blocks"].as_array().unwrap();
+    assert_eq!(list[1]["id"], "L2_air");
+    assert_eq!(v["blocks"][3]["id"], "L3_air");
+}
+
+#[test]
+fn groups_that_cannot_be_reversed_say_why() {
+    let bad = |g: Value, more: Value, why: &str| {
+        let e = reversed(&project(system(g), more), "G").unwrap_err();
+        assert!(e.contains(why), "{e} / {why}");
+    };
+    let none = || json!({});
+    bad(
+        json!([l1(), air(2.0), {"type": "mirror", "id": "M"}]),
+        none(),
+        "M is a mirror",
+    );
+    bad(json!([air(2.0)]), none(), "no element");
+    bad(
+        json!([with(l1(), json!({"at": {"o": [0, 0, 5]}}))]),
+        none(),
+        "L1 is placed with at",
+    );
+    bad(
+        json!([with(
+            l1(),
+            json!({"surface_ops": [{"op": "add_solve", "surface": 0, "kind": "marginal_angle"}]})
+        )]),
+        none(),
+        "a solve or a pickup (add_solve) of L1",
+    );
+    bad(
+        json!([with(l1(), json!({"tilt": [1, 0, 0]}))]),
+        json!({"states": [{"name": "s", "set": {"L1": {"tilt": [2, 0, 0]}}}]}),
+        "state s changes tilt of L1",
+    );
+    bad(
+        json!([with(
+            l1(),
+            json!({"surface_edits": [{"surface": 1, "set": {"shape": "odd_asphere"}}]})
+        )]),
+        none(),
+        "the edit of shape on surface 1 of L1",
+    );
+    // 基本の上書きの厚みを、状態の上書きが外す（偏心と前後の間隔の補正が、状態の長さと合わなくなる）
+    let edit = |set: Value| json!([{"surface": 0, "set": set}]);
+    let state = |l: Value| json!({"states": [{"name": "s", "set": {"L1": l}}]});
+    let tilted = |tilt: Value| {
+        let more = json!({"tilt": tilt, "surface_edits": edit(json!({"t": 3.4}))});
+        json!([with(l1(), more)])
+    };
+    let other = state(json!({"surface_edits": edit(json!({"conic": -1}))}));
+    let why = "state s changes the length of the tilted block L1";
+    bad(tilted(json!([-3, 2, 1])), other.clone(), why);
+    let flat = project(system(tilted(json!([0, 0, 0]))), other);
+    let q = reversed(&flat, "G").unwrap();
+    check(&build(&flat, Some("s")), &build(&q, Some("s")), "G");
+    let e = apply(
+        &project(system(json!([with(l1(), json!({"stop": 0}))])), none()),
+        &[DocOp::ReverseGroup {
+            group: "G".into(),
+            sizes: Default::default(),
+        }],
+    );
+    assert!(e.unwrap_err().contains("the number of surfaces of L1"));
+}

@@ -1,0 +1,910 @@
+//! 文書の群を、同じ場所で前後に裏返す（[`crate::doc_ops::DocOp::ReverseGroup`]）。群に印は付けず、中のブロックの順と値を
+//! 書き直す: 玉・品の `reversed`、偏心・傾き、面の上書き・ソルブ・絞りの面、それらを指す所（状態・ピックアップ・範囲・
+//! 設計の変数・光束の `turn`）。群の前後の端の空気と、群そのものの置き方・移動は変えない
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Map, Value};
+
+use super::names::{Change, ReversedNames};
+use super::reversed_surfaces;
+use crate::model::block_id;
+use crate::turn::tilted_axis;
+use crate::{Block, FaceMods, ImportSource, LensSource, Place, Project, SurfAperture};
+
+/// 系を組んで分かる、ブロックの大きさ
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct BlockSize {
+    /// 面の数（座標ブレークを除く）
+    pub faces: usize,
+    /// 最初の面から最後の面までの長さ [mm]
+    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
+    pub length: f64,
+}
+
+/// ブロックの大きさの表（id → 大きさ）
+pub type Sizes = BTreeMap<String, BlockSize>;
+
+/// 群 group の中のブロックと群の大きさ（[`reverse_group`] に渡す）。状態を当てず、中の OFF のブロックも置いて系を組む。
+/// 経路の外で面の無いブロックは入らない
+pub fn group_sizes(p: &Project, env: &crate::Env, group: &str) -> lensbench_core::Result<Sizes> {
+    measure(p, env, group, None)
+}
+
+/// 状態 state の大きさ（[`group_sizes`]）
+fn measure(
+    p: &Project,
+    env: &crate::Env,
+    group: &str,
+    state: Option<&str>,
+) -> lensbench_core::Result<Sizes> {
+    fn on(v: &mut [Block]) {
+        for b in v {
+            if let Some(p) = b.place_mut() {
+                p.on = true;
+            }
+            if let Block::Group { blocks, .. } = b {
+                on(blocks);
+            }
+        }
+    }
+    let mut q = p.clone();
+    let ids = match crate::find_block_mut(&mut q.blocks, group) {
+        Some(b @ Block::Group { .. }) => {
+            on(std::slice::from_mut(b));
+            crate::refs::ids_in(&serde_json::to_value(&*b).unwrap_or_default())
+        }
+        _ => return Err(format!("no group {group}").into()),
+    };
+    let o = crate::ExpandOpts {
+        state,
+        ..crate::ExpandOpts::default()
+    };
+    let e = crate::expand(&q, env, &o)?;
+    let sf = &e.system.surfaces;
+    Ok(e.block_spans()
+        .into_iter()
+        .filter(|s| ids.contains(&s.id))
+        .filter_map(|s| {
+            let [a, z] = *s.forward.first()?;
+            let real: Vec<usize> = (a..=z).filter(|&j| !sf[j].is_coord_break()).collect();
+            let (a, z) = (*real.first()?, *real.last()?);
+            let size = BlockSize {
+                faces: real.len(),
+                length: sf[a..z].iter().map(|x| x.t).sum(),
+            };
+            Some((s.id, size))
+        })
+        .collect())
+}
+
+/// 群 group を裏返す操作（[`crate::doc_ops::DocOp::ReverseGroup`]）。当てた文書の系が、基本と、前に組めた状態で組めることと、
+/// チルトした要素の長さ（偏心と前後の間隔の補正に使う）がどの状態でも同じことを確かめる
+pub fn reverse_group_op(
+    p: &Project,
+    env: &crate::Env,
+    group: &str,
+) -> lensbench_core::Result<crate::doc_ops::DocOp> {
+    let sizes = group_sizes(p, env, group)?;
+    let mut q = p.clone();
+    let mut tilted = |id: &String| {
+        let b = crate::find_block_mut(&mut q.blocks, id);
+        b.is_some_and(|b| b.place().is_some_and(|p| p.tilt != [0.0; 3]))
+    };
+    let tilted: Vec<(&String, f64)> = (sizes.iter())
+        .filter(|(id, _)| *id != group && tilted(id))
+        .map(|(id, x)| (id, x.length))
+        .collect();
+    for s in p.states.iter().filter(|_| !tilted.is_empty()) {
+        // 組めない状態は、下で前後を比べる
+        let Ok(now) = measure(p, env, group, Some(&s.name)) else {
+            continue;
+        };
+        let same = |id: &String, l: f64| now.get(id).is_none_or(|x| (x.length - l).abs() < 1e-12);
+        if let Some((id, _)) = tilted.iter().find(|(id, l)| !same(id, *l)) {
+            let name = &s.name;
+            let why = format!("state {name} changes the length of the tilted block {id}");
+            return Err(why.into());
+        }
+    }
+    let op = crate::doc_ops::DocOp::ReverseGroup {
+        group: group.to_string(),
+        sizes,
+    };
+    let q = crate::doc_ops::apply(p, std::slice::from_ref(&op))?;
+    let states = p.states.iter().map(|s| Some(s.name.as_str()));
+    for state in std::iter::once(None).chain(states) {
+        let o = crate::ExpandOpts {
+            state,
+            ..crate::ExpandOpts::default()
+        };
+        if let Err(e) = crate::expand(&q, env, &o) {
+            if crate::expand(p, env, &o).is_ok() {
+                return Err(format!("the group {group} can't be reversed: {e}").into());
+            }
+        }
+    }
+    Ok(op)
+}
+
+pub(super) type Res<T> = Result<T, String>;
+
+/// 面の欄を裏返したときの扱い
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Turn {
+    /// 値はそのまま、面の番号だけ変わる
+    Same,
+    /// 符号が変わる
+    Odd,
+    /// 面の後の間隔のもの（番号が 1 つずれる）
+    Gap,
+}
+
+/// 面の欄・変数の種類 key の扱い（裏返した値に書けない欄は None）
+pub(super) fn field_turn(key: &str) -> Option<Turn> {
+    let asph = |k: &str| {
+        k.strip_prefix('a')
+            .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+    };
+    Some(match key {
+        "radius" | "r" | "c" | "curv" | "asph" | "dx" | "tx" | "tz" => Turn::Odd,
+        k if asph(k) => Turn::Odd,
+        "conic" | "k" | "coating" | "semi" | "mech" | "chip" | "ignore" | "comment" | "density"
+        | "scatter" | "reflectance" | "dy" | "ty" => Turn::Same,
+        "t" | "thick" | "thickness" | "medium" | "dn" | "disp" | "nd" | "vd" | "dpgf" | "tce" => {
+            Turn::Gap
+        }
+        _ => return None,
+    })
+}
+
+/// 裏返すと符号の変わるブロックの項目（`decenter/0` など）
+pub(super) fn odd_item(item: &str) -> bool {
+    matches!(
+        item,
+        "decenter/0" | "dx" | "tilt/0" | "tilt/2" | "tx" | "tz" | "shift"
+    )
+}
+
+/// 番号 i の面（n 枚の並び）の、欄 key の新しい番号
+pub(super) fn face_to(i: usize, n: usize, turn: Turn) -> Option<usize> {
+    match turn {
+        Turn::Gap => n.checked_sub(i + 2),
+        _ => n.checked_sub(i + 1),
+    }
+}
+
+/// 数か数の並びの符号を変える（自動・無限大の文字、null はそのまま）
+fn negate(v: &Value) -> Value {
+    match v {
+        Value::Array(a) => a.iter().map(negate).collect(),
+        v => v.as_f64().map_or_else(|| v.clone(), |x| json!(0.0 - x)),
+    }
+}
+
+/// 開口を x について映す
+pub(super) fn mirror_aperture(a: &mut SurfAperture) -> Res<()> {
+    match a {
+        SurfAperture::Circular { dx, hole_dx, .. } => {
+            *hole_dx = 0.0 - *hole_dx;
+            *dx = 0.0 - *dx;
+        }
+        SurfAperture::Spider { arms, .. } if *arms % 2 == 1 => {
+            return Err("a spider aperture with an odd number of arms can't be reversed".into())
+        }
+        SurfAperture::Rect { dx, .. }
+        | SurfAperture::Ellipse { dx, .. }
+        | SurfAperture::Obscuration { dx, .. }
+        | SurfAperture::Spider { dx, .. } => *dx = 0.0 - *dx,
+        SurfAperture::Floating { .. } => {}
+    }
+    Ok(())
+}
+
+fn mirror_aperture_value(v: &Value) -> Res<Value> {
+    if v.is_null() {
+        return Ok(Value::Null);
+    }
+    let mut a: SurfAperture = serde_json::from_value(v.clone()).map_err(|e| e.to_string())?;
+    mirror_aperture(&mut a)?;
+    serde_json::to_value(a).map_err(|e| e.to_string())
+}
+
+/// 裏返す群の中のブロック 1 つ
+struct Inner {
+    /// 傾いたブロック（置き方の値が前後の間隔とつながる）
+    tilted: bool,
+    /// 位置を保つために直す偏心（[`moved_front`] の x・y）
+    shift: [f64; 2],
+    air: bool,
+}
+
+struct Turner<'a> {
+    sizes: &'a Sizes,
+    inner: BTreeMap<String, Inner>,
+    /// 空気 id → 足した厚さ
+    airs: BTreeMap<String, f64>,
+}
+
+impl Turner<'_> {
+    fn faces(&self, id: &str) -> Res<usize> {
+        self.sizes
+            .get(id)
+            .map(|s| s.faces)
+            .filter(|n| *n > 0)
+            .ok_or_else(|| format!("the number of surfaces of {id} is not known"))
+    }
+
+    /// 面の上書きの並び（JSON）を裏返す
+    fn edits(&self, id: &str, v: &Value) -> Res<Value> {
+        let list = v.as_array().map(Vec::as_slice).unwrap_or_default();
+        if list.is_empty() {
+            return Ok(v.clone());
+        }
+        let n = self.faces(id)?;
+        let mut out: BTreeMap<usize, Map<String, Value>> = BTreeMap::new();
+        for e in list {
+            let Some(i) = e["surface"].as_u64() else {
+                return Err(format!("{id} has an edited coordinate break"));
+            };
+            for (k, x) in e["set"].as_object().into_iter().flatten() {
+                let no = || format!("the edit of {k} on surface {i} of {id} can't be reversed");
+                let (turn, x) = match (k.as_str(), field_turn(k)) {
+                    ("aperture", _) => (Turn::Same, mirror_aperture_value(x)?),
+                    (_, Some(Turn::Odd)) => (Turn::Odd, negate(x)),
+                    (_, Some(t)) => (t, x.clone()),
+                    (_, None) => return Err(no()),
+                };
+                let j = face_to(i as usize, n, turn).ok_or_else(no)?;
+                out.entry(j).or_default().insert(k.clone(), x);
+            }
+        }
+        Ok(out
+            .into_iter()
+            .map(|(j, set)| json!({"surface": j, "set": set}))
+            .collect())
+    }
+
+    /// 面の参照 r（own はその操作を持つブロック）が裏返すブロックの面なら、その番号を欄の扱い turn で直して true
+    fn face_ref(&self, r: &mut Value, own: &str, turn: Turn) -> Res<bool> {
+        let id = match &*r {
+            Value::Object(o) => o["block"].as_str().unwrap_or_default().to_string(),
+            _ => own.to_string(),
+        };
+        if !self.inner.contains_key(&id) {
+            return Ok(false);
+        }
+        let n = self.faces(&id)?;
+        let slot = match r {
+            Value::Object(o) if o.get("coordbrk") == Some(&Value::Bool(true)) => {
+                return Err(format!(
+                    "a solve or a pickup names a coordinate break of {id}"
+                ))
+            }
+            Value::Object(o) => o.entry("surface").or_insert(json!(0)),
+            r => r,
+        };
+        let j = (slot.as_u64()).and_then(|i| face_to(i as usize, n, turn));
+        let j = j.ok_or_else(|| format!("a solve or a pickup of {id} can't be reversed"))?;
+        *slot = json!(j);
+        Ok(true)
+    }
+
+    /// ブロック own の面の操作（ソルブ・ピックアップ）の並びを直す
+    fn ops(&self, own: &str, v: &mut Value) -> Res<()> {
+        for o in v.as_array_mut().into_iter().flatten() {
+            let kind = o["op"].as_str().unwrap_or_default().to_string();
+            let what = o["what"].as_str().map(str::to_string);
+            let no = || format!("a solve or a pickup ({kind}) of {own} can't be reversed");
+            let turn = match kind.as_str() {
+                "remove_solve" => field_turn(what.as_deref().unwrap_or("t")),
+                "add_pickup" if o["from"].is_null() || o["from"] == o["what"] => {
+                    what.as_deref().and_then(field_turn)
+                }
+                "remove_pickup" => what.as_deref().and_then(field_turn),
+                _ => None,
+            };
+            let keys = ["surface", "dst", "src", "other"];
+            let Some(turn) = turn else {
+                // 直せない操作は、裏返すブロックに触れていなければそのまま
+                let hit = keys.iter().any(|k| match &o[*k] {
+                    Value::Null => false,
+                    Value::Object(r) => (r.get("block").and_then(Value::as_str))
+                        .is_some_and(|b| self.inner.contains_key(b)),
+                    _ => self.inner.contains_key(own),
+                });
+                if hit {
+                    return Err(no());
+                }
+                continue;
+            };
+            let mut moved = |k: &str| -> Res<bool> {
+                match o.get_mut(k) {
+                    Some(r) if !r.is_null() => self.face_ref(r, own, turn),
+                    _ => Ok(false),
+                }
+            };
+            moved("surface")?;
+            let (dst, src) = (moved("dst")?, moved("src")?);
+            if turn == Turn::Odd && kind == "add_pickup" {
+                scale_pick(o, dst, src);
+            }
+        }
+        Ok(())
+    }
+
+    /// ブロック id の項目の表 m（ブロックの JSON か、状態の `set`）の、面を指す欄を裏返す
+    fn mods(&self, id: &str, m: &mut Map<String, Value>) -> Res<()> {
+        if let Some(v) = m.get_mut("surface_edits") {
+            *v = self.edits(id, v)?;
+        }
+        if let Some(i) = m.get("stop").and_then(Value::as_u64) {
+            let n = self.faces(id)?;
+            let j = face_to(i as usize, n, Turn::Same)
+                .ok_or_else(|| format!("{id} has no surface {i}"))?;
+            m.insert("stop".into(), json!(j));
+        }
+        Ok(())
+    }
+
+    /// 状態 name がブロック id に当てる値の表を直す
+    fn state(&self, name: &str, id: &str, m: &mut Map<String, Value>) -> Res<()> {
+        let b = &self.inner[id];
+        self.mods(id, m)?;
+        for (k, x) in m.iter_mut() {
+            let no = || Err(format!("state {name} changes {k} of {id}"));
+            match k.as_str() {
+                "reversed" => *x = json!(!x.as_bool().unwrap_or_default()),
+                "decenter" => {
+                    let d = |i: usize| x[i].as_f64().unwrap_or_default();
+                    *x = json!([0.0 - d(0) + b.shift[0], d(1) + b.shift[1]]);
+                }
+                "aperture" => *x = mirror_aperture_value(x)?,
+                "shift" => *x = negate(x),
+                "t" if b.air => {
+                    if let (Some(d), Some(t)) = (self.airs.get(id), x.as_f64()) {
+                        *x = json!(t + d);
+                    }
+                }
+                "source" if !b.tilted => {}
+                "surface_edits" | "surface_ops" | "stop" | "on" | "off" | "semi" | "medium"
+                | "edge" | "set" | "reflectance" | "scatter" | "name" | "role" => {}
+                _ => return no(),
+            }
+        }
+        Ok(())
+    }
+
+    /// 値の住所 v（状態のピックアップの行）が裏返すブロックを指すなら直して、符号が変わるかを返す
+    fn address(&self, v: &mut Value) -> Res<bool> {
+        let Some(id) = v["block"].as_str().map(str::to_string) else {
+            return Ok(false);
+        };
+        let Some(b) = self.inner.get(&id) else {
+            return Ok(false);
+        };
+        if let Some(f) = v["field"].as_str().map(str::to_string) {
+            let no = || format!("a pickup of {f} of {id} can't be reversed");
+            let turn = field_turn(&f).ok_or_else(no)?;
+            let i = v["surface"].as_u64().unwrap_or_default() as usize;
+            v["surface"] = json!(face_to(i, self.faces(&id)?, turn).ok_or_else(no)?);
+            return Ok(turn == Turn::Odd);
+        }
+        let item = v["item"].as_str().unwrap_or_default();
+        let place = item.starts_with("decenter") || item.starts_with("tilt");
+        let whole = matches!(item, "decenter" | "tilt" | "stop" | "reversed" | "aperture")
+            || item.starts_with("surface_")
+            || item.starts_with("aperture/");
+        if whole || (b.tilted && (place || item == "source")) || self.airs.contains_key(&id) {
+            return Err(format!("a pickup of {item} of {id} can't be reversed"));
+        }
+        Ok(odd_item(item))
+    }
+}
+
+/// ピックアップ（値 = 元 × scale + offset）を、先・元の符号が変わる（dst・src）ときに合わせる
+fn scale_pick(o: &mut Value, dst: bool, src: bool) {
+    if dst != src {
+        let s = o["scale"].as_f64().unwrap_or(1.0);
+        o["scale"] = json!(-s);
+    }
+    if dst {
+        if let Some(x) = o.get("offset").and_then(Value::as_f64) {
+            o["offset"] = json!(0.0 - x);
+        }
+    }
+}
+
+/// 長さ l のブロックを置き方 p で置いたものを y 軸のまわりに 180° 回したときの、新しい前面の頂点の、回した呼びの前面からの
+/// ずれ [x, y, z]。傾きの中心が前面の頂点から後面の頂点に移る分（傾いていなければ 0、z は 0 以上）
+fn moved_front(p: &Place, l: f64) -> [f64; 3] {
+    if p.tilt == [0.0; 3] {
+        return [0.0; 3];
+    }
+    let [x, y, z] = tilted_axis(p);
+    [0.0 - l * x, l * y, l * (1.0 - z)]
+}
+
+fn mirror_place(p: &mut Place, shift: [f64; 2]) {
+    p.decenter = [0.0 - p.decenter[0] + shift[0], p.decenter[1] + shift[1]];
+    p.tilt = [0.0 - p.tilt[0], p.tilt[1], 0.0 - p.tilt[2]];
+}
+
+/// 裏返す並びに入れられないブロックの理由
+fn refusal(b: &Block) -> Option<String> {
+    let id = block_id(b);
+    Some(match b {
+        Block::Mirror { .. } => format!("{id} is a mirror"),
+        Block::Splitter { .. } | Block::Join { .. } => format!("{id} is a beam splitter block"),
+        Block::Prism { .. } | Block::Pass { .. } => format!("{id} is a prism block"),
+        Block::Detector(_) => format!("{id} is a detector"),
+        Block::Lens { at: Some(_), .. } => format!("{id} is placed with at"),
+        Block::Import {
+            source: ImportSource::File(_),
+            ..
+        } => format!("{id} is an imported file"),
+        Block::Group { place, .. } if place.tilt != [0.0; 3] => {
+            format!("the group {id} in it is tilted")
+        }
+        _ => return None,
+    })
+}
+
+/// ブロックの並び v を丸ごと裏返す（端の空気も）
+fn turn_list(v: &[Block], t: &mut Turner) -> Res<Vec<Block>> {
+    // (ブロック, 前の間隔に足す厚さ, 後の間隔に足す厚さ)
+    let mut out: Vec<Block> = Vec::with_capacity(v.len());
+    // 次のブロックの前に足す厚さ
+    let mut carry = 0.0;
+    for b in v.iter().rev() {
+        let (b, dz) = turn_block(b, t)?;
+        if let Block::Air { .. } = b {
+            out.push(b);
+            continue;
+        }
+        gap(&mut out, carry + dz, t);
+        carry = -dz;
+        out.push(b);
+    }
+    gap(&mut out, carry, t);
+    Ok(out)
+}
+
+/// 群の中の並び v を、ブロックの種類・面の形だけで見て裏返せない理由（裏返せそうなら None。値を指す所は見ない）
+pub fn group_refusal(v: &[Block]) -> Option<String> {
+    if v.iter().all(|b| matches!(b, Block::Air { .. })) {
+        return Some("it has no element".into());
+    }
+    v.iter().find_map(|b| {
+        let own = refusal(b).or_else(|| turned_block(b).err());
+        own.or_else(|| match b {
+            Block::Group { blocks, .. } => group_refusal(blocks),
+            _ => None,
+        })
+    })
+}
+
+/// 並びの最後の空気の厚さに d を足す（最後が空気でなければ空気を足す）
+fn gap(out: &mut Vec<Block>, d: f64, t: &mut Turner) {
+    if d == 0.0 {
+        return;
+    }
+    if let Some(Block::Air { t: x, id, .. }) = out.last_mut() {
+        *x += d;
+        *t.airs.entry(id.clone()).or_default() += d;
+        return;
+    }
+    out.push(Block::Air {
+        id: String::new(),
+        t: d,
+        medium: None,
+    });
+}
+
+/// ブロック 1 つを裏返す。返すのは裏返したブロックと、呼びの前面から新しい前面までの z のずれ
+fn turn_block(b: &Block, t: &mut Turner) -> Res<(Block, f64)> {
+    if let Some(why) = refusal(b) {
+        return Err(why);
+    }
+    let id = block_id(b).to_string();
+    let mut b = b.clone();
+    let tilted = b.place().is_some_and(|p| p.tilt != [0.0; 3]);
+    let front = match b.place() {
+        Some(p) if tilted => {
+            let l = if matches!(b, Block::Stop { .. }) {
+                0.0
+            } else {
+                (t.sizes.get(&id))
+                    .ok_or_else(|| format!("the length of the tilted block {id} is not known"))?
+                    .length
+            };
+            moved_front(p, l)
+        }
+        _ => [0.0; 3],
+    };
+    let shift = [front[0], front[1]];
+    let air = matches!(b, Block::Air { .. });
+    if !id.is_empty() {
+        t.inner.insert(id.clone(), Inner { tilted, shift, air });
+    } else if b.faces().is_some_and(|f| *f != FaceMods::default()) {
+        return Err(format!(
+            "a {} block with surface edits has no id",
+            b.type_name()
+        ));
+    }
+    if let Block::Group { blocks, shift, .. } = &mut b {
+        *blocks = turn_list(blocks, t)?;
+        *shift = 0.0 - *shift;
+    } else {
+        b = turned_block(&b)?;
+    }
+    if let Some(p) = b.place_mut() {
+        if p.moved() {
+            mirror_place(p, shift);
+        }
+    }
+    Ok((b, front[2]))
+}
+
+/// 中身（置き方・面を指す値のほか）を裏返したブロック。群はそのまま
+fn turned_block(b: &Block) -> Res<Block> {
+    let mut b = b.clone();
+    let id = block_id(&b).to_string();
+    match &mut b {
+        Block::Lens {
+            source, reversed, ..
+        } => {
+            if let LensSource::Surfaces { surfaces } = source {
+                if !surfaces.iter().all(crate::spec_reversible) {
+                    return Err(format!("{id} has a surface that can't be reversed"));
+                }
+            }
+            *reversed = !*reversed;
+        }
+        Block::Import { reversed, .. } => *reversed = !*reversed,
+        Block::Stop {
+            aperture: Some(a), ..
+        } => mirror_aperture(a)?,
+        Block::Surfaces { surfaces, .. } => {
+            *surfaces = reversed_surfaces(&id, surfaces)?;
+        }
+        _ => {}
+    }
+    Ok(b)
+}
+
+/// 要素 inner の後の、id の無い空気に、いまの名前（`L1_air`。[`crate::auto_air`] と同じ付け方）を id として書く。順が
+/// 変わっても、名前で指す所（最適化の変数など）が同じ間隔を指すように。群のすぐ後の空気も、群の中の最後の要素の名前を持つ
+fn name_airs(list: &mut Value, inner: &BTreeSet<String>, taken: &BTreeSet<String>) {
+    let mut before: Option<String> = None;
+    for b in list.as_array_mut().into_iter().flatten() {
+        let bare = b["type"] == "air" && b["id"].as_str().unwrap_or_default().is_empty();
+        if let Some(x) = before.filter(|x| bare && inner.contains(x)) {
+            b["id"] = json!(crate::air_name(taken, &x));
+        }
+        for k in crate::BLOCK_LISTS {
+            if let Some(sub) = b.pointer_mut(k) {
+                name_airs(sub, inner, taken);
+            }
+        }
+        before = owner(b);
+    }
+}
+
+/// ブロック b の後の空気が属する要素（群なら、中の最後の要素）
+fn owner(b: &Value) -> Option<String> {
+    match b["type"].as_str()? {
+        "air" | "splitter" => None,
+        "group" => owner(b["blocks"].as_array()?.last()?),
+        _ => (b["id"].as_str().filter(|x| !x.is_empty())).map(str::to_string),
+    }
+}
+
+/// 文書の JSON v の群 id を裏返す（[`crate::doc_ops::DocOp::ReverseGroup`]）
+pub(crate) fn reverse_group(v: &mut Value, group: &str, sizes: &Sizes) -> Res<ReversedNames> {
+    let taken = crate::refs::ids(v);
+    let ptr = pointer(&v["blocks"], group, "/blocks").ok_or_else(|| format!("no block {group}"))?;
+    let inner = crate::refs::ids_in(v.pointer(&ptr).ok_or("no group")?);
+    name_airs(&mut v["blocks"], &inner, &taken);
+    let at = v.pointer_mut(&ptr).ok_or("no group")?;
+    if at["type"] != "group" {
+        return Err(format!("block {group} is not a group"));
+    }
+    let blocks: Vec<Block> =
+        serde_json::from_value(at["blocks"].clone()).map_err(|e| e.to_string())?;
+    let air = |b: &Block| matches!(b, Block::Air { .. });
+    let first = blocks.iter().position(|b| !air(b));
+    let last = blocks.iter().rposition(|b| !air(b));
+    let (Some(a), Some(z)) = (first, last) else {
+        return Err("it has no element".into());
+    };
+    let mut t = Turner {
+        sizes,
+        inner: BTreeMap::new(),
+        airs: BTreeMap::new(),
+    };
+    let mut out = blocks[..a].to_vec();
+    let mut mid = turn_list(&blocks[a..=z], &mut t)?;
+    let mut tail = blocks[z + 1..].to_vec();
+    // 端の要素の傾きの分の間隔は、群の端の空気に足す
+    if let (Some(Block::Air { t: d, .. }), Some(Block::Air { t: x, id, .. })) =
+        (mid.first().cloned(), out.last_mut())
+    {
+        *x += d;
+        *t.airs.entry(id.clone()).or_default() += d;
+        mid.remove(0);
+    }
+    if let (Some(Block::Air { t: d, .. }), Some(Block::Air { t: x, id, .. })) =
+        (mid.last().cloned(), tail.first_mut())
+    {
+        *x += d;
+        *t.airs.entry(id.clone()).or_default() += d;
+        mid.pop();
+    }
+    out.append(&mut mid);
+    out.append(&mut tail);
+    for id in t.airs.keys().filter(|x| !x.is_empty()) {
+        t.inner.entry(id.clone()).or_insert(Inner {
+            tilted: false,
+            shift: [0.0; 2],
+            air: true,
+        });
+    }
+    // 群そのものは、面の番号だけが変わる
+    let place = Inner {
+        tilted: false,
+        shift: [0.0; 2],
+        air: false,
+    };
+    t.inner.insert(group.to_string(), place);
+    at["blocks"] = serde_json::to_value(out).map_err(|e| e.to_string())?;
+    ancestors(v, &ptr)?;
+    turn_mods(&mut v["blocks"], &t)?;
+    let names = names(group, &blocks[a..=z], &t);
+    turn_refs(v, group, &t, &names)?;
+    Ok(names)
+}
+
+/// 文書 p の群 group を反転したときの、名前の直し方（反転できなければ None）
+pub fn reversed_names(p: &Project, group: &str, sizes: &Sizes) -> Option<ReversedNames> {
+    reverse_group(&mut serde_json::to_value(p).ok()?, group, sizes).ok()
+}
+
+/// 反転した並び v（もとの順）の、名前の直し方
+fn names(group: &str, v: &[Block], t: &Turner) -> ReversedNames {
+    /// 空気と群を除いた要素の並び（id の無い・OFF の要素は None）と、群の (id, 最初, 最後)
+    fn flat(v: &[Block], out: &mut Vec<Option<String>>, sets: &mut Vec<(String, usize, usize)>) {
+        for b in v {
+            let id = block_id(b).to_string();
+            match b {
+                Block::Air { .. } => {}
+                Block::Group { blocks, .. } => {
+                    let a = out.len();
+                    flat(blocks, out, sets);
+                    if out.len() > a {
+                        sets.push((id, a, out.len() - 1));
+                    }
+                }
+                _ => {
+                    let on = b.place().is_none_or(|p| p.on);
+                    out.push(Some(id).filter(|x| on && !x.is_empty()));
+                }
+            }
+        }
+    }
+    let (mut list, mut sets) = (Vec::new(), Vec::new());
+    flat(v, &mut list, &mut sets);
+    let n = list.len();
+    let single = |(i, x): (usize, &Option<String>)| Some((x.clone()?, i, i));
+    sets.extend(list.iter().enumerate().filter_map(single));
+    let mut out = ReversedNames {
+        group: group.to_string(),
+        tilted: t.inner.values().any(|b| b.tilted),
+        ..ReversedNames::default()
+    };
+    for (id, a, z) in sets.into_iter().filter(|x| !x.0.is_empty()) {
+        if let Some(x) = &list[(z + 1) % n] {
+            out.after.insert(id.clone(), x.clone());
+        }
+        if let Some(x) = &list[(a + n - 1) % n] {
+            out.before.insert(id.clone(), x.clone());
+        }
+        if a == 0 {
+            out.first.insert(id.clone());
+        }
+        if z + 1 == n {
+            out.last.insert(id);
+        }
+    }
+    out.first.insert(group.to_string());
+    out.last.insert(group.to_string());
+    for (id, b) in &t.inner {
+        let faces = t.sizes.get(id).map_or(0, |x| x.faces);
+        out.faces.insert(id.clone(), if b.air { 0 } else { faces });
+        if b.tilted {
+            for (k, neg) in [(0, true), (1, false)] {
+                let change = Change {
+                    neg,
+                    add: b.shift[k],
+                };
+                out.items
+                    .insert((id.clone(), format!("decenter/{k}")), change);
+            }
+        }
+        if let Some(add) = t.airs.get(id).copied() {
+            let change = Change { neg: false, add };
+            out.items.insert((id.clone(), "t".into()), change);
+        }
+    }
+    out
+}
+
+/// id のブロックの JSON の道
+fn pointer(v: &Value, id: &str, at: &str) -> Option<String> {
+    for (i, b) in v.as_array()?.iter().enumerate() {
+        let here = format!("{at}/{i}");
+        if !id.is_empty() && b["id"] == id {
+            return Some(here);
+        }
+        for k in crate::BLOCK_LISTS {
+            if let Some(p) = (b.pointer(k)).and_then(|sub| pointer(sub, id, &format!("{here}{k}")))
+            {
+                return Some(p);
+            }
+        }
+    }
+    None
+}
+
+/// 群を持つ外の群が、面の番号で値を持てば誤り（外の群の中の番号が途中だけ変わる）
+fn ancestors(v: &Value, ptr: &str) -> Res<()> {
+    let mut at = ptr;
+    while let Some((up, _)) = at.rsplit_once('/') {
+        at = up;
+        let Some(b) = v.pointer(up).filter(|b| b["type"] == "group") else {
+            continue;
+        };
+        let id = b["id"].as_str().unwrap_or_default();
+        let own = ["surface_edits", "surface_ops", "stop"];
+        let used = own.iter().any(|k| !b[*k].is_null())
+            || (v["states"].as_array().into_iter().flatten())
+                .any(|s| own.iter().any(|k| !s["set"][id][*k].is_null()));
+        let mut w = v.clone();
+        let hit = std::cell::Cell::new(false);
+        crate::refs::renumber_faces(&mut w, id, false, &|i| {
+            hit.set(true);
+            Some(i)
+        })?;
+        if used || hit.get() {
+            return Err(format!("the group {id} around it names surfaces by number"));
+        }
+    }
+    Ok(())
+}
+
+/// 並びの中のブロックの、面を指す欄とソルブ・ピックアップを直す
+fn turn_mods(bs: &mut Value, t: &Turner) -> Res<()> {
+    for b in bs.as_array_mut().into_iter().flatten() {
+        let id = b["id"].as_str().unwrap_or_default().to_string();
+        if let (true, Some(m)) = (t.inner.contains_key(&id), b.as_object_mut()) {
+            t.mods(&id, m)?;
+        }
+        if let Some(o) = b.get_mut("surface_ops") {
+            t.ops(&id, o)?;
+        }
+        for g in b
+            .get_mut("groups")
+            .and_then(Value::as_array_mut)
+            .into_iter()
+            .flatten()
+        {
+            if let Some(o) = g.get_mut("surface_ops") {
+                t.ops("", o)?;
+            }
+        }
+        for k in crate::BLOCK_LISTS {
+            if let Some(sub) = b.pointer_mut(k) {
+                turn_mods(sub, t)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// ブロックの並びの外で、裏返すブロックを指す所を直す
+fn turn_refs(v: &mut Value, group: &str, t: &Turner, names: &ReversedNames) -> Res<()> {
+    for st in crate::refs::arr_mut(v, "states") {
+        let name = st["name"].as_str().unwrap_or_default().to_string();
+        for p in crate::refs::arr_mut(st, "picks") {
+            let own = p["src"].is_null();
+            let dst = t.address(&mut p["to"])?;
+            let src = if own { dst } else { t.address(&mut p["src"])? };
+            if own {
+                if let Some(o) = p.as_object_mut() {
+                    o.remove("src");
+                }
+            }
+            scale_pick(p, dst, src);
+        }
+        for (id, m) in (st.get_mut("set").and_then(Value::as_object_mut))
+            .into_iter()
+            .flatten()
+        {
+            let Some(m) = m.as_object_mut() else { continue };
+            if let Some(o) = m.get_mut("surface_ops") {
+                t.ops(id, o)?;
+            }
+            if id == group {
+                t.mods(id, m)?;
+            } else if t.inner.contains_key(id) {
+                t.state(&name, id, m)?;
+            }
+        }
+    }
+    for r in crate::refs::arr_mut(v, "ranges") {
+        let Some(value) = r["value"].as_str().map(str::to_string) else {
+            continue;
+        };
+        let (Some(x), Some(o)) = (names.param(&value), r.as_object_mut()) else {
+            continue;
+        };
+        let (name, change) = x?;
+        o.insert("value".into(), json!(name));
+        change.range(o, "min", "max");
+        change.field(o, "center");
+    }
+    let sized = || (t.inner.keys()).filter_map(|id| Some((id, t.sizes.get(id)?.faces)));
+    if let Some(d) = v.get_mut("design") {
+        names.design(d)?;
+    }
+    // 光束の折り返し: 面は同じ面に付いて行く。全部が中の面なら、通る順も逆になる
+    for b in crate::refs::arr_mut(v, "beams") {
+        let Some(Value::Array(a)) = b.get_mut("turn") else {
+            continue;
+        };
+        for x in a.iter_mut() {
+            let Some((_, n)) = sized().find(|(id, _)| x["block"] == **id) else {
+                continue;
+            };
+            let i = x["surface"].as_u64().unwrap_or_default() as usize;
+            if let Some(j) = face_to(i, n, Turn::Same) {
+                x["surface"] = json!(j);
+            }
+        }
+        if a.iter()
+            .all(|x| x["block"].as_str().is_some_and(|b| t.inner.contains_key(b)))
+        {
+            a.reverse();
+        }
+    }
+    // ほかの面の参照（glrs・視野の条件・表の行の並び）。機構部品は、玉の反転と同じく置いた向きの番号のまま
+    let mut rest = json!({});
+    let keys = ["glrs", "fields", "gui"];
+    for k in keys {
+        if let Some(x) = v.get_mut(k) {
+            rest[k] = x.take();
+        }
+    }
+    rest["blocks"] = json!([]);
+    let systems: Vec<Value> = crate::refs::arr_mut(v, "states")
+        .map(|s| json!({"system": s.get_mut("system").map(Value::take).unwrap_or_default()}))
+        .collect();
+    rest["states"] = Value::Array(systems);
+    for (id, n) in sized() {
+        crate::refs::renumber_faces(&mut rest, id, false, &|i| face_to(i, n, Turn::Same))?;
+    }
+    for k in keys {
+        if let (Some(slot), Some(x)) = (v.get_mut(k), rest.get_mut(k)) {
+            *slot = x.take();
+        }
+    }
+    for (s, r) in crate::refs::arr_mut(v, "states").zip(crate::refs::arr_mut(&mut rest, "states")) {
+        if let Some(slot) = s.get_mut("system") {
+            *slot = r["system"].take();
+        }
+    }
+    Ok(())
+}

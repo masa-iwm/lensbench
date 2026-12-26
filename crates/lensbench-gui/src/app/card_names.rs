@@ -3,7 +3,8 @@
 //! 名前の付け替えの段も実行の設定とは別に持つ
 
 use super::*;
-use lensbench_gui_model::run_set::card_refs::{report, Args};
+use lensbench_gui_model::run_set::card_refs::{flip_report, report, Args};
+use lensbench_gui_model::run_set::flip::Flip;
 use lensbench_gui_model::run_set::follow::{has_refs, Followed};
 use lensbench_gui_model::run_set::refs::{At, Refs, Visit};
 use lensbench_project::doc_ops::DocOp;
@@ -55,6 +56,29 @@ impl Refs for CardRefs<'_> {
         if let Some(l) = &mut self.report {
             report(l, &args, f);
         }
+    }
+
+    fn flip(&mut self, t: &Flip<'_>) -> bool {
+        let mut done = false;
+        for c in &mut self.cards {
+            let to = args(&c.cmd);
+            for (k, s) in &mut c.args {
+                done |= to.flip_text(k, s, t);
+            }
+            if let Ok(mut m) = serde_json::from_str::<Map<String, Value>>(&c.extra) {
+                if to.flip(&mut m, t) {
+                    c.extra = Value::Object(m).to_string();
+                    done = true;
+                }
+            }
+        }
+        for p in self.params.iter_mut() {
+            done |= t.param(p);
+        }
+        if let Some(l) = &mut self.report {
+            done |= flip_report(l, &args, t);
+        }
+        done
     }
 }
 

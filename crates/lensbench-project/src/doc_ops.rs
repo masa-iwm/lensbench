@@ -115,6 +115,17 @@ pub enum DocOp {
         /// 解く群の id
         group: String,
     },
+    /// 群 `group` を同じ場所で前後に裏返す（y 軸のまわりに 180°）: 中のブロックの順を逆にして、レンズ・品の `reversed`、
+    /// 偏心・傾き、面の上書きを裏返した値に書き直し、中の面・値を指す所（状態・ピックアップ・範囲・設計の変数・`turn` など）も
+    /// 直す。群の前後の端の空気と、群そのものの置き方は変えない。ミラー・BS・プリズムを含む群や、裏返した値に
+    /// 書けないものがあれば誤り
+    ReverseGroup {
+        /// 裏返す群の id
+        group: String,
+        /// 中のブロックと群の大きさ（id ごと。系を組むと分かる）。面の番号で値を持つブロックと、傾いたブロックに要る
+        #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+        sizes: crate::Sizes,
+    },
     /// ブロック `block` の面 `at`（座標ブレークを除く番号）の前に面を 1 つ足した（`remove` なら面 `at` を消した）
     /// ように、その面を指す所（ほかのブロックの面の参照・状態の上書き・ピックアップなど）の番号を付け替える。消した面を
     /// 指すものは外す。`coordbrk` なら座標ブレーク（座標ブレークだけを数えた番号）を指す所を付け替える。ブロックの
@@ -754,6 +765,10 @@ fn one(v: &mut Value, op: &DocOp) -> Result<(), String> {
                 return Err(format!("no block {block}"));
             }
             crate::refs::renumber_groups(v, block, map);
+        }
+        DocOp::ReverseGroup { group, sizes } => {
+            crate::reverse_group(v, group, sizes)
+                .map_err(|e| format!("the group {group} can't be reversed: {e}"))?;
         }
         DocOp::Ungroup { group } => {
             let (list, i) = find(blocks, group).ok_or_else(|| format!("no block {group}"))?;
