@@ -9,6 +9,7 @@ use crate::json_view::fmt_num;
 use lensbench_core::text::fmt_sig;
 use lensbench_draw::spot::{self as sp, SpotRays, SpotView};
 use lensbench_gui_base::i18n::{tr, trf};
+use lensbench_gui_base::text::{rms_radius, RMS_TIP};
 use lensbench_gui_kit::theme;
 
 /// 図に要る系の値
@@ -233,7 +234,7 @@ pub(crate) fn spot(
                         prev.and_then(|p| spot_rms(p, f)).map(|x| x * k),
                     )
                     .map_or(0.0, |(t, _)| sp.item_spacing.x + w(t, &smallf));
-                    sp.item_spacing.x + w(format!("RMS {} {unit}", fmt_sig(r * k, 3)), &mono) + d
+                    sp.item_spacing.x + w(rms_radius(r * k, unit), &mono) + d
                 });
                 w(namer(f), &body) + rms
             })
@@ -318,10 +319,10 @@ pub(crate) fn spot(
                     let rms_row = |ui: &mut Ui| {
                         if let Some(rms) = result.and_then(|r| spot_rms(r, f)) {
                             let um = rms * k;
-                            let t =
-                                RichText::new(format!("RMS {} {unit}", fmt_sig(um, 3))).monospace();
+                            let t = RichText::new(rms_radius(um, unit)).monospace();
                             // 2 行に分けるほど狭いときは小さい字にして折り返しを避ける
-                            ui.label(if two_lines { t.size(small) } else { t });
+                            ui.label(if two_lines { t.size(small) } else { t })
+                                .on_hover_text(tr(RMS_TIP));
                             if let Some((t, col)) = delta_text(
                                 &vis,
                                 um,

@@ -187,6 +187,7 @@ impl Core {
             Cmd::Card(cmd) => Msg::Add(Kind::Analysis(AnaCfg::new(&cmd))),
             Cmd::Recompute => Msg::RunAll,
             Cmd::Compare(c) => Msg::SetCompare(c),
+            Cmd::RestoreKeep(n) => Msg::Board(BoardCmd::RestoreKeep(n)),
             Cmd::UseSet(set) => Msg::Board(BoardCmd::Apply { set, add: false }),
             Cmd::SaveSet => Msg::Board(BoardCmd::AskSet),
             Cmd::RunToggle => Msg::Run(RunAct::Toggle),

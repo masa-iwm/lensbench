@@ -545,7 +545,13 @@ impl Core {
                         &crate::worker::agf_names(&self.s.glass_dirs),
                     );
                     if !used.is_empty() && !self.d.status.error {
-                        self.info(lensbench_gui_model::notices::builtin_text(&used));
+                        let text = lensbench_gui_model::notices::builtin_text(&used);
+                        // 前回の続きを戻した・設定の指す物が無くなった知らせは残す（ガラスは注意の一覧にも出る）
+                        if self.d.load_said.as_ref() == Some(&self.d.status.text) {
+                            self.note_history(vec![text]);
+                        } else {
+                            self.info(text);
+                        }
                     }
                     self.d.sys.builtin_glass = used;
                 }
@@ -692,9 +698,13 @@ impl Core {
     pub(super) fn set_done_status(&mut self, tag: &Tag, text: String) {
         if !tag.quiet() {
             self.d.status_err = None;
-            // 変えた文書を読み終えても、設定の指す物が無くなった知らせは消さない
-            let lost = matches!(tag, Tag::Load).then(|| self.d.lost_note.take());
-            self.info(lost.flatten().unwrap_or(text));
+            // 文書を読み終えても、設定の指す物が無くなった・前回の続きを戻した知らせは消さない
+            let note = matches!(tag, Tag::Load).then(|| self.d.load_note.take());
+            let note = note.flatten();
+            if note.is_some() {
+                self.d.load_said.clone_from(&note);
+            }
+            self.info(note.unwrap_or(text));
             return;
         }
         if self.d.status_err.as_ref().is_some_and(|(t, _)| t == tag) {

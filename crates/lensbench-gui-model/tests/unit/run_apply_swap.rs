@@ -64,6 +64,49 @@ fn another_set_goes_into_the_system_before_the_first_one() {
     assert!(e.contains("The system changed"), "{e}");
 }
 
+/// 前の型番から付けた名前の玉は、入れた品の型番の名前になり、状態・最適化の変数の参照も付いていく。続けて別の組を
+/// 入れても同じ。人が付けた名前（L2）は変えない
+#[test]
+fn a_lens_named_after_its_part_takes_the_new_part_number() {
+    let mut v = serde_json::to_value(doc()).unwrap();
+    v["blocks"][0]["id"] = json!("OLD");
+    v["states"][0]["set"] = json!({"OLD": {"reversed": true}});
+    v["design"] = json!({"optimize": {"vars": [{"name": "OLD_air.t"}]}});
+    let start = Project::from_json(&v.to_string()).unwrap();
+    let put = |part: &str| -> SwapResult {
+        serde_json::from_value(json!({
+            "i": 0, "merit": 0.1, "stop": "", "iterations": 1,
+            "lenses": [
+                {"block": "OLD", "vendor": "LB", "part": part, "reversed": false},
+                {"block": "L2", "vendor": "LB", "part": part, "reversed": false},
+            ],
+            "vars": [{"name": "OLD_air.t", "param": "OLD_air.t", "x": 9.0}],
+        }))
+        .unwrap()
+    };
+    let mut runs: Runs<()> = Runs::default();
+    let base = Base::of(&start, &GuiView::default());
+    let id = runs.begin(RunKind::Swap, json!({}), false, Some(base));
+    let ops = apply_ops(&runs, id, &put("A/1"), &start).unwrap();
+    let first = doc_ops::apply(&start, &ops).unwrap();
+    let check = |p: &Project, id: &str| {
+        let v = serde_json::to_value(p).unwrap();
+        assert_eq!(
+            (&v["blocks"][0]["id"], &v["blocks"][2]["id"]),
+            (&json!(id), &json!("L2"))
+        );
+        assert_eq!(v["blocks"][1]["t"], 9.0);
+        assert_eq!(v["states"][0]["set"], json!({id: {"reversed": true}}));
+        let var = &v["design"]["optimize"]["vars"][0]["name"];
+        assert_eq!(var, &json!(format!("{id}_air.t")));
+    };
+    check(&first, "A-1");
+    runs.applied(id, start.clone(), Some(0));
+    runs.settle(&first);
+    let ops = apply_ops(&runs, id, &put("B2"), &first).unwrap();
+    check(&doc_ops::apply(&first, &ops).unwrap(), "B2");
+}
+
 /// 足す候補は表に無い玉だけ。変数でない名前の出発点と、系に無い名前は注意に出る
 #[test]
 fn rows_are_added_from_the_system() {

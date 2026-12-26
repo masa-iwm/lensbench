@@ -136,6 +136,8 @@ pub enum Cmd {
     Show(Panel),
     /// 像面を近軸の焦点へ
     FocusImage,
+    /// 今の文書をこの名前の控えに戻す
+    RestoreKeep(String),
     /// 解析のカードを足す
     Card(String),
     /// 開いている解析を全部計算し直す

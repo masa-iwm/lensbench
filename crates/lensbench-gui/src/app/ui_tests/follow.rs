@@ -471,7 +471,7 @@ fn removing_an_element_takes_its_mechanical_parts_and_says_so() {
     h.state_mut().c.apply_doc_ops(&ops).unwrap();
     h.step();
     assert_eq!(names(&h), ["free"]);
-    let said = h.state().c.d.lost_note.clone().unwrap_or_default();
+    let said = h.state().c.d.load_note.clone().unwrap_or_default();
     assert!(said.contains("tube") && !said.contains("free"), "{said}");
     settle(&mut h);
     h.state_mut().c.undo(true, 1);

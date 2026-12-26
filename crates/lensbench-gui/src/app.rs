@@ -1525,6 +1525,7 @@ impl App {
         {
             app.c.open_at_start(p, args.serve);
         }
+        app.c.tell_restored();
     }
 
     /// ドックの文言を今の言語に（すべての文書のドック）

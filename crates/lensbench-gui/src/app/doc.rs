@@ -34,8 +34,10 @@ pub(super) struct Doc {
     pub(super) serve_hist: lensbench_gui_model::undo::ServeHist,
     /// 次に文書が変わるのは、元に戻す・やり直す（[`Core::follow_names`]）
     pub(super) name_undone: bool,
-    /// 設定の指す物が無くなった知らせ（変えた文書を読み終えたときに出し直す）
-    pub(super) lost_note: Option<String>,
+    /// 文書を読み終えたときに出す知らせ（設定の指す物が無くなった・前回の続きを戻した）
+    pub(super) load_note: Option<String>,
+    /// 読み終えて出した [`Doc::load_note`]（下の行に出ている間は、続いて届く同梱のガラスの知らせで上書きしない）
+    pub(super) load_said: Option<String>,
     /// 実行の設定の名前を付いて行かせた文書の版
     pub(super) name_rev: Option<u64>,
     /// 頼んだ元に戻す・やり直す（back, 段の数）。前の組み直しを読み終えてから serve に送る（[`Core::send_undo`]）
@@ -155,7 +157,8 @@ impl Doc {
             follow_from: None,
             serve_hist: Default::default(),
             name_undone: false,
-            lost_note: None,
+            load_note: None,
+            load_said: None,
             name_rev: None,
             pending_undo: None,
             status,

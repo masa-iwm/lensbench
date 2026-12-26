@@ -502,10 +502,13 @@ pub(super) fn spot(v: &SpotOut, fx: &FigureCx) -> Option<Figure> {
                 fx.field_name(r.field).into(),
                 // 光線が 1 本も届かない視野（全部ケラレるなど）は半径が無い
                 if r.points.iter().any(|w| !w.points.is_empty()) {
-                    format!(
-                        "RMS {} · GEO {} {unit}",
-                        sig(r.rms_centroid * k, 4),
-                        sig(r.geo * k, 4)
+                    Text::of(
+                        "RMS radius {} · GEO radius {} {}",
+                        vec![
+                            sig(r.rms_centroid * k, 4).into(),
+                            sig(r.geo * k, 4).into(),
+                            unit.clone().into(),
+                        ],
                     )
                     .into()
                 } else {

@@ -358,7 +358,19 @@ fn baseline_rows(h: &dyn Host) -> Vec<Row> {
     let keeps = h.keeps();
     if !keeps.is_empty() {
         v.push(Row::Head(tr("Kept systems")));
-        v.extend((keeps.into_iter()).map(|k| one(k.clone(), Compare::Keep(k))));
+        v.extend((keeps.iter()).map(|k| one(k.clone(), Compare::Keep(k.clone()))));
+        v.push(Row::Sep);
+        v.extend(keeps.into_iter().map(|k| -> Row {
+            item(
+                trf("Go back to {}", &[&k]),
+                "restore kept system baseline",
+                Cmd::RestoreKeep(k),
+            )
+            .tip(tr(
+                "Put this kept system back into the document (one step of undo)",
+            ))
+            .into()
+        }));
     }
     v
 }

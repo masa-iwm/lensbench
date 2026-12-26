@@ -21,6 +21,8 @@ pub(super) enum BoardCmd {
     /// 今の文書をこの名前の控えに残し、比べる相手にする
     Keep(String),
     DropKeep(String),
+    /// 今の文書を、この名前の控えのシステムに戻す
+    RestoreKeep(String),
     /// レポートの並びの解析を、今のカードにする
     ToReport,
     /// カードを、レポートの並びの解析にする
@@ -94,6 +96,11 @@ impl App {
                 }
                 self.c.d.p.board.drop_keep(&name);
                 self.c.d.p.keeps_unsaved = true;
+            }
+            BoardCmd::RestoreKeep(name) => {
+                if let Err(e) = self.c.restore_keep(&name) {
+                    self.c.fail(e);
+                }
             }
             BoardCmd::ToReport => self.c.cards_to_report(),
             BoardCmd::FromReport => self.c.report_to_cards(),

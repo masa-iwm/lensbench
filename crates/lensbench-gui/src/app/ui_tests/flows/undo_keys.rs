@@ -1109,6 +1109,39 @@ fn flow_opening_at_the_start_keeps_only_unsaved_work() {
     assert!(d.app().c.d.loc.shown().is_some_and(|p| p.ends_with(P5)));
 }
 
+/// ファイルに保存していない前回の文書を戻したら、下の行で知らせる（系を読み終えても残る）。変えていない文書だけなら言わない
+#[test]
+fn flow_the_start_says_the_last_work_came_back() {
+    let said = |d: &Drive| d.app().c.d.status.text.clone();
+    let d = Drive::restored("came back", stored(true), Args::default());
+    let t = said(&d);
+    assert!(
+        t.starts_with("Brought back the work of the last session"),
+        "{t}"
+    );
+    assert!(t.contains("P5_triplet_blocks.json"), "{t}");
+    drop(d);
+    let d = Drive::restored("came back, unchanged", stored(false), Args::default());
+    assert!(!said(&d).contains("last session"), "{}", said(&d));
+    drop(d);
+    // 一度もファイルにしていない文書
+    let mut d = Drive::quiet("untitled, before", Args::default());
+    d.h.state_mut().c.apply_fig(FigAct::Edit(FigEdit::Insert {
+        at: 0,
+        pick: Box::new(crate::combo::Block::new(crate::combo::ElemKind::Plate)),
+        air: 5.0,
+        split: false,
+        lock: false,
+    }));
+    d.settle();
+    let mut kept = Kept::default();
+    eframe::App::save(d.h.state_mut(), &mut kept);
+    drop(d);
+    let d = Drive::restored("came back, untitled", kept, Args::default());
+    let t = said(&d);
+    assert!(t.ends_with("(not saved to a file: Untitled)"), "{t}");
+}
+
 /// 起動で渡したファイルを読み終わる前に、戻った前の文書を変えたら、その文書は元に戻す段に残る
 #[test]
 fn flow_edit_while_the_first_file_is_read_can_be_undone_to() {

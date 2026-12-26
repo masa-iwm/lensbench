@@ -298,7 +298,7 @@ impl Target<'_> {
     /// 当てた文書に順に積む）、機構部品は並びの差、差し替えは要素のブロックの置き換え（`replace_block`、id を型番から
     /// 付け直すなら `rename_block`）。操作にできない形は断る
     pub fn ops(&self, e: &CatEdit) -> Result<CatOps, String> {
-        use lensbench_docedit::fig_edit::new_id;
+        use lensbench_docedit::fig_edit::part_rename_op;
         use lensbench_project::doc_ops::{apply, diff, DocOp};
         let cant = || tr("This value cannot be changed here").to_string();
         let t = &self.doc.project;
@@ -323,16 +323,8 @@ impl Target<'_> {
                     with: Box::new(p.out_block(&id)),
                 }];
                 // 型番を id にしていた玉は、新しい品の型番（使われていれば `型番#2`…）に付け直す
-                if p.id().is_empty() && lensbench_docedit::fig_edit::part_id(&p.part_no()) != id {
-                    let d = apply(t, &ops)?;
-                    let to = new_id(&d, p);
-                    if to != id {
-                        ops.push(DocOp::RenameBlock {
-                            block: id.clone(),
-                            to,
-                        });
-                    }
-                }
+                let old = self.pick_at(*k).ok_or_else(cant)?;
+                ops.extend(part_rename_op(&apply(t, &ops)?, &old, p));
                 // 差し替えた先はカタログの玉なので中身をロックする（位置のロックは元のまま。見え方は操作の前に当てる
                 // ので前の id で、付け直した id に付いていく）
                 Ok((ops, None, vec![id]))

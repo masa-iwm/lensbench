@@ -16,8 +16,8 @@ pub trait RetypeEdit {
     fn is_lens_like(&self) -> bool;
     /// カタログの玉 `new`（[`crate::catalog::pick_from`] で作ったもの）に差し替えた要素。中身は新しい品のもの、
     /// 置き方・ON/OFF・id・前の絞りは元の要素のまま（[`Block::retyped`] と同じものを持ち越す）。
-    /// 反転は新しい品が反転できるときだけ残す。id が前の型番から作った id（[`crate::fig_edit::part_id`]）そのものなら、新しい型番から付け直す（空いていれば
-    /// 新しい型番。文書では id の変更で、id を指す所も付いていく）
+    /// 反転は新しい品が反転できるときだけ残す。前の型番から付けた id は、当てた後に付け直す
+    /// （[`crate::fig_edit::part_rename_op`]）
     fn replaced_by(&self, new: Block) -> Block;
     /// 反転できる（玉と、[`RetypeEdit::reverse_refusal`] の無いカタログの品）。自作の玉は反転できる面だけのとき。
     /// 反転したものは戻せる
@@ -76,14 +76,8 @@ impl RetypeEdit for Block {
 
     fn replaced_by(&self, new: Block) -> Block {
         let keep = self.retyped(new.kind());
-        let id = if !keep.id().is_empty() && keep.id() == crate::fig_edit::part_id(&self.part_no())
-        {
-            String::new()
-        } else {
-            keep.id().to_string()
-        };
         let mut p = new;
-        *p.id_mut() = id;
+        *p.id_mut() = keep.id().to_string();
         p.keep_place(self);
         p.set_stop_front(self.stop_front());
         let rev = self.reversed() && p.can_reverse();

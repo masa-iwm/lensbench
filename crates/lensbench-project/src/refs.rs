@@ -264,9 +264,16 @@ pub fn rename_block(v: &mut Value, from: &str, to: &str) -> Result<(), String> {
         }
     }
     walk(&mut v["blocks"], from, to);
-    rename(v, from, to);
-    if let Some(d) = v.get_mut("design") {
-        crate::var_refs::rename_vars(d, from, to);
+    // 後ろの id の無い空気の名前（`L1_air`）も、要素の id に付いて行く
+    let mut now = all.clone();
+    now.remove(from);
+    now.insert(to.to_string());
+    let air = (crate::air_name(&all, from), crate::air_name(&now, to));
+    for (from, to) in [(from, to), (air.0.as_str(), air.1.as_str())] {
+        rename(v, from, to);
+        if let Some(d) = v.get_mut("design") {
+            crate::var_refs::rename_vars(d, from, to);
+        }
     }
     Ok(())
 }

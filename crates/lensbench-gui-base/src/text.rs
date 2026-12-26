@@ -1,6 +1,15 @@
 //! 値の文字
 
-use crate::i18n::tr;
+use crate::i18n::{n_, tr, trf};
+
+/// スポットの枠の下の RMS 半径（r は unit の値）
+pub fn rms_radius(r: f64, unit: &str) -> String {
+    let r = lensbench_core::text::fmt_sig(r, 3);
+    trf("RMS radius {} {}", &[&r, &unit])
+}
+
+/// [`rms_radius`] の説明
+pub const RMS_TIP: &str = n_("Root mean square distance of the rays from their centroid (a radius, not a diameter). The dashed circle is the Airy disk: when the spot is smaller than it, diffraction sets the real blur (see the PSF or the encircled energy)");
 
 /// 縮尺の長さの文字（1 mm 以上は mm、1 µm 以上は µm、それより短ければ nm）
 pub fn length(mm: f64) -> String {

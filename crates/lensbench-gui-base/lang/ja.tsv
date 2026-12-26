@@ -1439,8 +1439,8 @@ Field #	視野の番号
 Wave #	波長の番号
 GEO radius	GEO 半径
 Strehl ratio	ストレール比
-RMS (centroid)	RMS（重心基準）
-RMS (chief ray)	RMS（主光線基準）
+RMS radius (centroid)	RMS 半径（重心基準）
+RMS radius (chief ray)	RMS 半径（主光線基準）
 PV	PV
 PV (centroid)	PV（重心基準）
 RMS of fit	フィッティングの RMS
@@ -2342,6 +2342,14 @@ Keep the system as it is now under a name in this document and compare with it w
 Name (a kept system of the same name is overwritten)	名前（同じ名前の控えは上書き）
 Kept {}	控え {}
 The kept system {} can't be computed: {}	控え {} を計算できません: {}
+RMS radius {} {}	RMS 半径 {} {}
+Root mean square distance of the rays from their centroid (a radius, not a diameter). The dashed circle is the Airy disk: when the spot is smaller than it, diffraction sets the real blur (see the PSF or the encircled energy)	光線の重心からの距離の二乗平均平方根です（直径ではなく半径）。破線の円は Airy 半径で、スポットがこれより小さいときの実際のぼけは回折で決まります（PSF・包囲エネルギーで見ます）
+Go back	戻す
+Go back to {}	{} に戻す
+Put this kept system back into the document (one step of undo)	文書をこの控えのシステムに戻します（元に戻すの 1 段）
+Go back to a kept system	控えに戻す
+Went back to the kept system {}	控え {} に戻しました
+Brought back the work of the last session (not saved to a file: {})	前回の続きを戻しました（ファイルに未保存: {}）
 Delete {}	{} を削除
 Baseline	比較の基準
 Before the change	変更前

@@ -852,3 +852,129 @@ fn flow_figure_legend_hides_a_curve() {
     d.press(&all[0].0);
     assert_eq!(names(&d), all);
 }
+
+/// 控えに戻す: 比較の基準の欄の「戻す」で、控えたときのシステムになる。元に戻す 1 段で、控えも比べる相手も残る
+#[test]
+fn flow_go_back_to_a_kept_system() {
+    let p5 = "examples/projects/P5_triplet_blocks.json";
+    let mut d = Drive::new("go back to keep", open(p5));
+    d.add_analysis("Spot");
+    d.keep_as("start");
+    let doc = |d: &Drive| d.app().c.d.doc.truth_ref().clone();
+    let start = doc(&d);
+    for id in d.view_ids().iter().take(2) {
+        d.select_element(id);
+        d.type_into("Gap after", 0, "7");
+    }
+    let changed = doc(&d);
+    assert!(changed != start);
+    let steps = d.app().c.undo_list(true).len();
+    d.press("Baseline");
+    d.press("Go back to start");
+    assert!(doc(&d) == start, "[go back] not the kept system");
+    assert_eq!(d.app().c.undo_list(true).len(), steps + 1);
+    let board = &d.app().c.d.p.board;
+    assert_eq!(board.compare, Compare::Keep("start".into()));
+    assert_eq!(board.keeps.len(), 1);
+    // 結果も戻ったシステムの物
+    d.compared_same("spot");
+    d.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
+    d.settle();
+    assert!(
+        doc(&d) == changed,
+        "[go back] one undo does not bring it back"
+    );
+    // メニューからも。同じシステムのときに戻しても段は増えない
+    for _ in 0..2 {
+        let back = d
+            .app()
+            .c
+            .menu_msg(lensbench_gui_model::menu::Cmd::RestoreKeep("start".into()));
+        d.h.state_mut().c.msgs.push(back);
+        d.settle();
+        assert!(doc(&d) == start);
+        assert_eq!(d.app().c.undo_list(true).len(), steps + 1);
+    }
+}
+
+/// 組んでいない変更が残っていても（「自動で更新」を切っている）、系が組めなくなっていても、控えに戻る。書き終えていない値と
+/// 続きの像面合わせは、戻した後の文書に入らない
+#[test]
+fn flow_go_back_from_an_unbuilt_system() {
+    let p5 = "examples/projects/P5_triplet_blocks.json";
+    let air = json!([{"op": "set_air", "after": "L2", "fields": {"t": 9.0}}]);
+    let glass = json!([{"op": "set_block", "block": "L2", "fields": {"source": {"surfaces": [
+        {"radius": 20.0, "t": 3.0, "medium": "NO-SUCH-GLASS"}, {"radius": -20.0}]}}}]);
+    for (auto, op) in [(false, &air), (false, &glass), (true, &glass)] {
+        let at = format!("auto {auto}, {op}");
+        let mut d = Drive::quiet("go back unbuilt", open(p5));
+        d.settle_rest();
+        d.keep_as("start");
+        let doc = |d: &Drive| d.app().c.d.doc.truth_ref().clone();
+        let start = doc(&d);
+        let c = &mut d.h.state_mut().c;
+        c.s.auto_build = auto;
+        let ops: Vec<lensbench_project::doc_ops::DocOp> =
+            serde_json::from_value(op.clone()).unwrap();
+        c.apply_doc_ops(&ops).unwrap();
+        d.settle();
+        d.settle_rest();
+        let changed = doc(&d);
+        assert!(changed != start, "{at}");
+        let steps = d.app().c.undo_list(true).len();
+        let c = &mut d.h.state_mut().c;
+        assert!(!c.rows_current(), "{at}");
+        c.d.pending_set.insert("L2_air.t".into(), 3.0);
+        // 面の表・状態の表で打って、組み直しを待つ値
+        let held = lens_data::Act::Edit {
+            j: 1,
+            col: lens_data::Col::R,
+            value: json!(33.0),
+        };
+        assert!(c.hold_rows(&held), "{at}");
+        let late = lensbench_gui_model::state_table::McEdit::AddState {
+            name: "late".into(),
+            from: None,
+            after: None,
+        };
+        c.d.p.states.pending.push(late);
+        c.d.doc.refocus = Some(lensbench_gui_model::refocus::Refocus::Asked);
+        c.msgs
+            .push(Msg::Board(BoardCmd::RestoreKeep("start".into())));
+        d.settle();
+        d.settle_rest();
+        assert!(doc(&d) == start, "{at}: {}", d.app().c.d.status.text);
+        assert_eq!(d.app().c.undo_list(true).len(), steps + 1, "{at}");
+        let c = &mut d.h.state_mut().c;
+        assert!(
+            c.rows_current() && !c.setting(),
+            "{at}: {}",
+            c.d.status.text
+        );
+        d.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
+        d.settle();
+        d.settle_rest();
+        // 組めない段は、元に戻すで飛ばす（壊す前に着く）
+        let want = if op == &air { &changed } else { &start };
+        assert!(doc(&d) == *want, "{at}: undo {}", d.app().c.d.status.text);
+    }
+}
+
+/// スポットの枠の下は「RMS radius」と書き、乗せると半径の意味と回折の話が出る
+#[test]
+fn flow_spot_radius_says_what_it_is() {
+    let mut d = Drive::new("spot radius", open(A0));
+    d.add_analysis("Spot");
+    d.settle();
+    let label = (d.texts().into_iter())
+        .find(|t| t.starts_with("RMS radius "))
+        .expect("no RMS radius below the spot");
+    assert!(label.ends_with("µm"), "{label}");
+    let at = d.h.get_all_by_label(&label).next().unwrap().rect().center();
+    d.h.hover_at(at);
+    d.h.run_steps(60);
+    assert!(d
+        .texts()
+        .iter()
+        .any(|t| t.contains("a radius, not a diameter")));
+}

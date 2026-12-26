@@ -15,7 +15,7 @@ fn spot_columns_in_um() {
     let u = units("spot", "mm", None);
     assert_eq!(
         u.column("rms_centroid"),
-        ("RMS (centroid) [µm]".into(), 1e3)
+        ("RMS radius (centroid) [µm]".into(), 1e3)
     );
     assert_eq!(u.column("centroid[2]"), ("Centroid y [µm]".into(), 1e3));
     assert_eq!(u.column("field").1, 1.0);
@@ -25,7 +25,7 @@ fn spot_columns_in_um() {
     let c = units("spot", "mm", Some("B"));
     assert_eq!(
         c.column("rms_centroid_other"),
-        ("RMS (centroid) [µm] — B".into(), 1e3)
+        ("RMS radius (centroid) [µm] — B".into(), 1e3)
     );
     assert!(c.column("rms_centroid_diff").0.starts_with("Δ "));
     assert_eq!(u.column("rms_diff").0, "rms diff");

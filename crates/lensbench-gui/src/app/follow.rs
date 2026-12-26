@@ -34,7 +34,7 @@ impl Core {
         }
         if !notes.is_empty() {
             let note = notes.join(" · ");
-            self.d.lost_note = Some(note.clone());
+            self.d.load_note = Some(note.clone());
             self.info(note);
         }
     }

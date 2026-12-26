@@ -3783,6 +3783,7 @@ Nodal plane	節点
 Anti-nodal plane	負の節点
 RMS radius (chief)	RMS 半径（主光線）
 RMS radius (centroid)	RMS 半径（重心）
+RMS radius {} · GEO radius {} {}	RMS 半径 {} · GEO 半径 {} {}
 GEO radius	GEO 半径
 Chief ray x, y	主光線 x, y
 Spatial frequency	空間周波数

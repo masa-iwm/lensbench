@@ -114,6 +114,32 @@ impl Core {
         }
     }
 
+    /// 今の文書を控え name のシステムに戻す（元に戻す 1 段。控えと比べる相手はそのまま）
+    pub(super) fn restore_keep(&mut self, name: &str) -> Result<(), String> {
+        let keep = (self.d.p.board.keep_of(name)).ok_or_else(|| "no such keep".to_string())?;
+        let m = lensbench_docedit::doc::Doc::of_file(&keep.project)?;
+        // 文書の丸ごとの置き換えで、面の表の行は使わないので、組み直しを待たず、組めない系からも戻せる。書き終えていない
+        // 値（面の表・状態の表の組み直しを待つ値も）と、それを待つ保存・操作は戻る前の文書のものなのでやめる（頼んだ書き戻しの返事は、
+        // 文書の版が違うので当たらない）
+        self.d.doc.sync();
+        self.d.pending_set.clear();
+        self.d.sys.held_rows.clear();
+        self.d.p.states.pending.clear();
+        self.drop_waiting();
+        self.drop_paste();
+        // 戻す変更に続く像面合わせもやめる
+        self.d.doc.refocus = None;
+        self.d.combo_hist.focusing = None;
+        // 控えに戻す前の、まだ積んでいない変更を先に積む
+        self.d.combo_hist.commit(&mut self.d.doc);
+        self.d.combo_hist.kind = Some(tr("Go back to a kept system"));
+        self.adopt_mark(m);
+        self.d.combo_hist.commit(&mut self.d.doc);
+        self.info(trf("Went back to the kept system {}", &[&name]));
+        self.rebuild_if_manual();
+        Ok(())
+    }
+
     /// 控え name の裏の文書を足す（今の文書の控えの裏の文書は 1 つだけ）
     fn add_kept(&mut self, name: &str) -> Result<u64, String> {
         let owner = self.d.id;

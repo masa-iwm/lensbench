@@ -1346,10 +1346,13 @@ fn spot_figure_shows_the_rms_from_the_centroid() {
     let title = fig.views[0].panels[2].title.as_ref().unwrap().english();
     assert!(um(r.rms_centroid) != um(r.rms_chief));
     assert!(
-        title.contains(&format!("RMS {}", um(r.rms_centroid))),
+        title.contains(&format!("RMS radius {}", um(r.rms_centroid))),
         "{title}"
     );
-    assert!(title.contains(&format!("GEO {}", um(r.geo))), "{title}");
+    assert!(
+        title.contains(&format!("GEO radius {}", um(r.geo))),
+        "{title}"
+    );
 }
 
 /// 主光線が像面に届かない視野の点は重心から測り、重心も決まらなければ点を出さない（NaN の点を作らない）

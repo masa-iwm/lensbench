@@ -296,6 +296,32 @@ pub fn part_id(part: &str) -> String {
     part.trim().replace(['/', ':'], "-")
 }
 
+/// id が型番 part から付けたもの（[`new_id`] の `型番`・`型番#2`…）か。差し替えたら新しい型番に付け直す
+pub fn is_part_id(id: &str, part: &str) -> bool {
+    let base = part_id(part);
+    let numbered = |rest: &str| {
+        (rest.strip_prefix('#'))
+            .is_some_and(|n| !n.is_empty() && n.bytes().all(|c| c.is_ascii_digit()))
+    };
+    !base.is_empty()
+        && id
+            .strip_prefix(base.as_str())
+            .is_some_and(|r| r.is_empty() || numbered(r))
+}
+
+/// 要素 old を品 new に差し替えた文書 p（ブロックの id はまだ前の id のまま）で、前の型番から付けた id を新しい型番に
+/// 付け直す操作（使われていれば `型番#2`…。状態・変数などの参照も付いていく）。人が付けた名前・同じ品なら None
+pub fn part_rename_op(p: &Project, old: &Block, new: &Block) -> Option<DocOp> {
+    let part = new.part_no();
+    if !is_part_id(old.id(), &old.part_no()) || is_part_id(old.id(), &part) {
+        return None;
+    }
+    Some(DocOp::RenameBlock {
+        block: old.id().to_string(),
+        to: new_id(p, new),
+    })
+}
+
 /// 文書のブロックの id（群の中・口の先も）
 pub(crate) fn block_ids(p: &Project) -> std::collections::BTreeSet<&str> {
     fn walk<'x>(bs: &'x [Block], out: &mut std::collections::BTreeSet<&'x str>) {

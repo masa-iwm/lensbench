@@ -193,6 +193,17 @@ impl Core {
                     ui.horizontal(|ui| {
                         ui.selectable_value(&mut sel, Compare::Keep(k.name.clone()), &k.name);
                         if ui
+                            .small_button(tr("Go back"))
+                            .on_hover_text(tr(
+                                "Put this kept system back into the document (one step of undo)",
+                            ))
+                            .accessible_name(trf("Go back to {}", &[&k.name]))
+                            .clicked()
+                        {
+                            cmd = Some(BoardCmd::RestoreKeep(k.name.clone()));
+                            ui.close();
+                        }
+                        if ui
                             .small_button("✖")
                             .on_hover_text(tr("Delete"))
                             .accessible_name(trf("Delete {}", &[&k.name]))

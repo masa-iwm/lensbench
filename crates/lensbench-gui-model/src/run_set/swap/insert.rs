@@ -5,16 +5,16 @@ use serde_json::json;
 use lensbench_design::swap::SwapResult;
 
 use lensbench_gui_base::i18n::trf;
+use lensbench_project::doc_ops::DocOp;
 
 /// 結果の行の組を文書に入れる操作（組合せに入れる前の当て方と同じ: 玉をカタログの玉のブロックに置き換え
 /// （`replace_block`）、変数の間隔 `L1_air.t` を空気に書く）。入れられなければ理由。置く先の空気を指せない形（id の無い
-/// ブロックの後の id の無い空気）なら None
+/// ブロックの後の id の無い空気）なら None。前の型番から付けた id は、最後に新しい型番へ付け直す
 pub fn insert_row_ops(
     t: &lensbench_project::Project,
     row: &SwapResult,
 ) -> Option<Result<Vec<lensbench_project::doc_ops::DocOp>, String>> {
     use lensbench_design::swap::{pair_gap_var, placed_blocks};
-    use lensbench_project::doc_ops::DocOp;
     use lensbench_project::Block;
     let vars: Vec<_> = row.fit.iter().flat_map(|f| &f.vars).collect();
     // 2 枚組の間の空気の変数（置くブロックの中の空気に入れる）
@@ -127,5 +127,32 @@ pub fn insert_row_ops(
         });
     }
     ops.extend(lens_ops);
-    Some(Ok(ops))
+    match part_names(t, row, ops) {
+        Ok(ops) => Some(Ok(ops)),
+        Err(e) => Some(Err(e)),
+    }
+}
+
+/// 組を入れる操作 ops の後に、前の型番から付けた id を新しい型番へ付け直す操作を足す
+fn part_names(
+    t: &lensbench_project::Project,
+    row: &SwapResult,
+    mut ops: Vec<DocOp>,
+) -> Result<Vec<DocOp>, String> {
+    use lensbench_project::doc_ops::{apply, find_block};
+    let read = |p: &lensbench_project::Project, id: &str| {
+        let b = find_block(&p.blocks, id)?;
+        lensbench_docedit::doc_from::block_of(&serde_json::to_value(b).ok()?).ok()
+    };
+    let mut now = apply(t, &ops)?;
+    for l in &row.lenses {
+        let (Some(old), Some(new)) = (read(t, &l.block), read(&now, &l.block)) else {
+            continue;
+        };
+        if let Some(op) = lensbench_docedit::fig_edit::part_rename_op(&now, &old, &new) {
+            now = apply(&now, std::slice::from_ref(&op))?;
+            ops.push(op);
+        }
+    }
+    Ok(ops)
 }

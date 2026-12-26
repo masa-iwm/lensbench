@@ -171,9 +171,21 @@ fn swapping_renames_ids_made_from_part_numbers() {
     let (_, e) = d.target().replace_row(0, &row("CD:3")).unwrap();
     d.apply_cat(e);
     assert_eq!(d.view().ids(), vec!["CD-3".to_string()]);
-    let p = lensbench_docedit::doc_edit::pick_in(d.truth_ref(), "CD-3").unwrap();
-    let q = p.replaced_by(lensbench_gui_model::catalog::pick_from(&row("EF/4")).0);
-    assert_eq!(q.id(), "", "the id is made again from the new part");
+    // 同じ品の 2 個目の `型番#2` も付け直し、人が付けた名前は残す
+    let e = d.target().add_row(&row("CD:3"), &[]);
+    d.apply_cat(e);
+    assert_eq!(d.view().ids(), vec!["CD-3".to_string(), "CD-3#2".into()]);
+    let (_, e) = d.target().replace_row(1, &row("EF/4")).unwrap();
+    d.apply_cat(e);
+    assert_eq!(d.view().ids(), vec!["CD-3".to_string(), "EF-4".into()]);
+    let named = lensbench_project::doc_ops::DocOp::RenameBlock {
+        block: "EF-4".into(),
+        to: "EF-4#x".into(),
+    };
+    d.apply_ops(&[named], None).unwrap();
+    let (_, e) = d.target().replace_row(1, &row("GH")).unwrap();
+    d.apply_cat(e);
+    assert_eq!(d.view().ids(), vec!["CD-3".to_string(), "EF-4#x".into()]);
 }
 
 /// カタログの玉を最後に足すと、前の最後の玉の後（像面までだった空気）は 5 mm になり、像面は系ができたら近軸の

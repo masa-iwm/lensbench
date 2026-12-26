@@ -65,6 +65,26 @@ impl Default for Session {
     }
 }
 
+impl Core {
+    /// 起動で、ファイルに保存していない前回の文書を戻したことを、下の行に出す（閉じるときに聞かずに残した無題の文書など）
+    pub(super) fn tell_restored(&mut self) {
+        let names: Vec<String> = (self.order.iter())
+            .filter_map(|&id| self.doc_label(id))
+            .filter_map(|(name, dirty)| dirty.then_some(name))
+            .collect();
+        if names.is_empty() {
+            return;
+        }
+        let names = names.join(tr(", "));
+        let note = trf(
+            "Brought back the work of the last session (not saved to a file: {})",
+            &[&names],
+        );
+        self.d.load_note = Some(note.clone());
+        self.info(note);
+    }
+}
+
 impl Session {
     /// 読んだ組合せの相対パスを、設定のフォルダから戻す（ポータブル・--settings のとき）
     pub(super) fn resolve_paths(&mut self) {
