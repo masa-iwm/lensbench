@@ -385,10 +385,13 @@ impl Analysis for RelIllum {
             None
         };
         let (mut rel, mut fno, mut trans) = (Vec::new(), Vec::new(), Vec::new());
+        let mut beyond = Vec::new();
         for &hh in &h {
             let f = ax.sel(hh);
-            match crate::illum::exit_cone(s, f, w, p.rim) {
-                Ok(a) => {
+            match crate::illum::beam_cone(s, f, w, p.rim) {
+                Ok(c) => {
+                    let a = c.area;
+                    beyond.extend(c.beyond.then(|| f3(hh)));
                     rel.push(a / a0);
                     fno.push(1.0 / (2.0 * (a / std::f64::consts::PI).sqrt()));
                 }
@@ -412,6 +415,12 @@ impl Analysis for RelIllum {
                     *n /= t.sqrt();
                 }
             }
+        }
+        if !beyond.is_empty() {
+            warnings.push(format!(
+                "at the normalized fields {}, light also reaches the image point through the pupil from directions outside the beam around the chief ray (large aberrations); it is not counted in the relative illumination",
+                beyond.join(", ")
+            ));
         }
         warnings.extend(coat_notes(s, p.polarization)?);
         Ok(RelIllumOut {

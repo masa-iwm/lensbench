@@ -2949,7 +2949,9 @@ an f-theta distortion term has no field, reference or peak	f-θ の歪曲の項�
 the distortion of field ({hx}, {hy}) needs field angles below 90 degrees	視野 ({hx}, {hy}) の歪曲には 90 度より小さい視野の角が要ります
 the grid distortion needs a field off the axis	グリッド歪曲には軸外の視野が要ります
 the relative illumination needs a field off the axis (in the field direction)	相対照度には（視野を振る向きに）軸外の視野が要ります
-{missing} of {} rays inside the pupil (direction {a:.3} rad) can't be solved to reach the image point, so the illumination can't be weighted by the apodization	瞳の内側の光線 {missing} / {} 本（向き {a:.3} rad）を像点に届くように解けないので、照度にアポダイゼーションのウェイトを付けられません
+{missing} of {} rays inside the beam can't be solved to reach the image point, so the illumination can't be weighted by the apodization	光束の内側の光線 {missing} / {} 本を像点に届くように解けないので、照度にアポダイゼーションのウェイトを付けられません
+the rays next to the chief ray don't reach the image	主光線のすぐ隣の光線が像面に届きません
+at the normalized fields {}, light also reaches the image point through the pupil from directions outside the beam around the chief ray (large aberrations); it is not counted in the relative illumination	正規化視野 {} では、主光線の周りの光束の外の向きからも、瞳を通って像点に届く光があります（収差が大きい）。相対照度には数えていません
 the vignetting plot needs a field off the axis (in the field direction)	ケラレ図には（視野を振る向きに）軸外の視野が要ります
 the grid distortion needs field angles below 90 degrees	グリッド歪曲には 90 度より小さい視野の角が要ります
 Seidel coefficients need field angles below 90 degrees	ザイデル係数には 90 度より小さい視野の角が要ります

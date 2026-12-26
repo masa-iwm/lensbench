@@ -326,6 +326,9 @@ Cooke トリプレットの 7° の視野で、係数 1.5・3 のガウスの RM
   フレネルの透過率の軸上との比を掛け、実効 F 値は透過を含めた F/√T にする（OpticStudio の Use Polarization と同じ）。OpticStudio の図の実効 F 値は
   瞳の標本（デフォルトの Ray Density 10）で数 % 大きく出る（標本を増やすと lensbench の値に近づく）。OpticStudio は物体の 1 点の光束で求めるので、収差がとても大きく像の 1 点に
   広い視野の光が集まるシステムでは違う（超広角の `tests/aim_wide/W2` の視野 0.6 で OpticStudio 0.964・lensbench 0.81。外側の視野から来る光が面 2 に当たらず抜ける分が lensbench だけに入る）。
+  像点に入る向きを先に決めて物体側の光線を解き、主光線の向きから外へ、瞳の縁か開口でケラレる所まで進んだ範囲を光束とする。収差がとても大きいと、
+  その外の向きにも瞳を通って同じ像点に届く光がある。その光は値に入れず、該当する視野を注意に出す（ふつうは 8 つの向きで調べるので、狭い範囲から届く光は見落とすことがある。ピントから大きく外れたシステムで、値の数割から
+  数倍になることがある。入れた照度は光線を多数追って数えるしかない）。
 - ケラレ係数（`relative-illumination`・`vignetting`）: デフォルト（`remove_vignetting_factors`）では OpticStudio のデフォルトの Remove Vignetting Factors と同じく、
   係数を使った今のクリア半径（自動の値も）を全部の面で固定にし、前後で媒質が変わる面に浮動開口を付けて、係数を 0 にしたシステムで計算する（係数の無いシステムはそのまま。クリア半径を書いていない面には付けない。OpticStudio 2026 R1.01 の
   A6 で、OpticStudio の道具 Replace Vignetting With Apertures と同じ開口）。ケラレる視野では、OpticStudio の相対照度は瞳の標本が粗く、自分の Vignetting Plot
