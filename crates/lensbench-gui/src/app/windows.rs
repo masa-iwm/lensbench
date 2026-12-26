@@ -7,6 +7,7 @@ use super::held_keys::HeldKeys;
 use super::*;
 use crate::layout::{Area, Areas, OsWin, WinPlace, WinTab};
 use lensbench_gui_base::frame::{Frame, WINDOW_MIN};
+use lensbench_gui_base::on_screen::Keeper;
 use lensbench_gui_model::menu::area_title;
 
 /// 引きずったタブを足せる所: 窓の上の縁からの高さ（題の帯とタブの行）
@@ -44,6 +45,8 @@ pub(super) struct Wins {
     /// つながっているモニタ（`[左, 上, 右, 下]`、論理座標）と、本体の窓の左上
     screens: Vec<[f32; 4]>,
     main: Option<egui::Pos2>,
+    /// 画面からはみ出さないように見張る（None は本体の窓）
+    keepers: HashMap<Option<WinKey>, Keeper>,
     /// 起動のときに開き直した窓と、描いた回数。本体の窓は後から出て重なるので、出た後に前に出す
     reopened: std::collections::HashMap<WinKey, u8>,
 }
@@ -60,8 +63,12 @@ struct Shown {
 }
 
 impl Wins {
-    /// モニタと本体の窓の場所を見る（覚えた窓がもう無いモニタにあるときの置き場に使う）
-    pub(super) fn look(&mut self, ctx: &egui::Context, frame: &eframe::Frame) {
+    /// モニタと本体の窓の場所を見る（覚えた窓がもう無いモニタにあるときの置き場に使う）。framed は、本体の窓の OS の枠を
+    /// 付ける・外すを決めた後か。起こした最初のフレームはまだ枠があり、その大きさで収めると枠の分だけ余分に動く
+    pub(super) fn look(&mut self, ctx: &egui::Context, frame: &eframe::Frame, framed: bool) {
+        if framed {
+            on_screen::keep(ctx, self.keepers.entry(None).or_default());
+        }
         self.main = ctx.input(|i| i.viewport().outer_rect).map(|r| r.min);
         self.was_typing = std::mem::take(&mut self.typing);
         #[cfg(not(target_arch = "wasm32"))]
@@ -87,6 +94,7 @@ impl Wins {
     /// 閉じた窓の様子を捨てる
     pub(super) fn forget(&mut self, k: WinKey) {
         self.init.remove(&k);
+        self.keepers.remove(&Some(k));
         self.held.remove(&k);
     }
 
@@ -150,9 +158,11 @@ impl Wins {
             place: None,
         };
         let held = self.held.entry(key).or_default();
+        let keeper = self.keepers.entry(Some(key)).or_default();
         let (settle, any_typing) = (self.settle, &mut self.typing);
         ctx.show_viewport_immediate(vid, b, |ui, _| {
             let ctx = &ui.ctx().clone();
+            on_screen::keep(ctx, keeper);
             let typing = super::frame::typing(ctx) && !(own && palette.open);
             let closes = ctx.input(|i| i.viewport().close_requested());
             let mut new = window_keys(ctx, key);
@@ -546,7 +556,7 @@ impl App {
         let Some((pane, home)) = self.c.d.lay.take(id) else {
             return;
         };
-        let k = &pane.kind;
+        let (k, placed) = (&pane.kind, pos.is_some());
         let mut place = (self.c.s.frame).pane_window(k.window_key(), k.window_size());
         place.pos = pos.or(place.pos);
         while let Some(p) = place.pos.as_mut().filter(|p| {
@@ -556,11 +566,16 @@ impl App {
         }) {
             *p = [p[0] + 28.0, p[1] + 28.0];
         }
-        self.add_window(vec![WinTab { pane, home }], place);
+        self.add_window(vec![WinTab { pane, home }], place, placed);
     }
 
-    fn add_window(&mut self, tabs: Vec<WinTab>, place: WinPlace) {
+    /// placed は、利用者が離した所に出すか（画面の端にかかっても動かさない）
+    fn add_window(&mut self, tabs: Vec<WinTab>, place: WinPlace, placed: bool) {
         let id = self.c.new_id();
+        if placed {
+            let key = Some(WinKey::Panes(id));
+            self.wins.keepers.entry(key).or_default().by_hand(true, 0.0);
+        }
         self.c.d.lay.wins.push(OsWin {
             id,
             tabs,
@@ -608,7 +623,7 @@ impl App {
                 pos: Some((r.min + base).into()),
                 size: [r.width().max(WINDOW_MIN[0]), r.height().max(280.0)],
             };
-            self.add_window(tabs, place);
+            self.add_window(tabs, place, true);
         }
     }
 

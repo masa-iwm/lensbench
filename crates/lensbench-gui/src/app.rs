@@ -91,6 +91,7 @@ mod glass_ask;
 mod glasses_ui;
 mod lens_data_ui;
 mod notices_ui;
+mod on_screen;
 mod perf_probe;
 #[cfg(not(target_arch = "wasm32"))]
 mod script_results_ui;
@@ -1668,7 +1669,7 @@ impl eframe::App for App {
 
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         held_output::clear(ui.ctx());
-        self.wins.look(ui.ctx(), frame);
+        self.wins.look(ui.ctx(), frame, self.decorations.is_some());
         let (ctx, t0) = (&ui.ctx().clone(), web_time::Instant::now());
         #[cfg(target_arch = "wasm32")]
         if self.calc.is_some() {

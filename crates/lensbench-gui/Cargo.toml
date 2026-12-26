@@ -126,6 +126,8 @@ rfd = "0.18"
 [target.'cfg(windows)'.dependencies]
 # ファイルの窓の持ち主（本体の HWND を rfd に渡す、files.rs）
 raw-window-handle = "0.6"
+# 窓をタスクバーを除いた範囲に収める（app/on_screen.rs）
+windows-sys = { version = "0.61", features = ["Win32_Graphics_Gdi", "Win32_UI_Input_KeyboardAndMouse"] }
 
 # exe のアイコン（Windows のリソース）
 [target.'cfg(windows)'.build-dependencies]
