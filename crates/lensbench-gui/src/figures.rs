@@ -35,7 +35,7 @@ pub(crate) fn figure_params(
     };
     let f = figure.then(|| ana_params::Figure {
         add: &add,
-        ghost_dir: crate::nsc_view::ghost_dir().map(|d| d.display().to_string()),
+        ghost_dir: lensbench_gui_run::nsc_ghosts::dir().map(|d| d.display().to_string()),
     });
     ana_params::figure_params(cmd, m, cutoff, f.as_ref());
 }
@@ -235,13 +235,6 @@ fn colorbar(ui: &mut Ui, c: Cmap, lo: f64, hi: f64, height: f32) {
         );
         ui.label(RichText::new(fmt_sig(lo, 3)).small().monospace());
     });
-}
-
-/// 数の並び（数でない要素は NaN）
-pub(crate) fn f64s(v: &Value) -> Vec<f64> {
-    v.as_array()
-        .map(|a| a.iter().map(|x| x.as_f64().unwrap_or(f64::NAN)).collect())
-        .unwrap_or_default()
 }
 
 /// 解析パネルの図の見せ方（パネルごと。[`crate::layout::AnaCfg`] に入れて並びと一緒に保存する）

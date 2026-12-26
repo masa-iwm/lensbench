@@ -1,72 +1,16 @@
 //! 非順次の追跡（`nsc`）の図: エネルギーの収支の行、検出器ごとの照度の図（線形・対数、経路ごとの寄与）、
 //! 経路ごとのパワーの表と、レイアウト図に重ねる枝の折れ線（[`StrayLines`]）
 
-use egui::{Color32, RichText, Ui};
-use serde::{Deserialize, Serialize};
+use egui::{RichText, Ui};
 use serde_json::Value;
 use std::sync::Arc;
 
-use crate::figures::{f64s, heatmap, memo, weak, Cmap, FigState, Grid};
+use crate::figures::{heatmap, memo, weak, Cmap, FigState, Grid};
 use lensbench_core::text::fmt_sig;
 use lensbench_draw::stray::{StrayLines, DECADES};
 use lensbench_gui_base::i18n::{tr, trf};
-use lensbench_gui_kit::theme;
-
-/// 非順次の図の見せ方（解析のパネルごと、[`crate::figures::FigState::nsc`]。設定の欄 [`fields`] で変える）。どの経路を
-/// 見るかは図の見方（[`FigState::view`]、0 は全部の経路、k は表の k 行目）
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub(crate) struct NscFig {
-    /// 照度を対数（log10）で
-    pub log: bool,
-    /// レイアウト図に枝を重ねる
-    pub layout: bool,
-    /// レイアウト図に重ねる枝の反射の回数（最小・最大。経路を選んでいる間は使わない）
-    pub refl: [usize; 2],
-}
-
-impl Default for NscFig {
-    fn default() -> Self {
-        NscFig {
-            log: true,
-            layout: true,
-            refl: [0, 99],
-        }
-    }
-}
-
-/// 非順次の検出器の照度の格子（`irradiance`、番号 j·nx + i、j は +y の向き）。上の行から並べ直す
-pub(crate) fn nsc_grid(d: &Value) -> Option<Grid> {
-    let g = f64s(&d["irradiance"]);
-    grid_of(d, &g)
-}
-
-/// 検出器 d の大きさで、値 g（番号 j·nx + i）を上の行からの格子に
-fn grid_of(d: &Value, g: &[f64]) -> Option<Grid> {
-    let xs = f64s(&d["x"]);
-    let ys = f64s(&d["y"]);
-    let (nx, ny) = (xs.len(), ys.len());
-    let h = f64s(&d["half_mm"]);
-    if h.len() != 2 {
-        return None;
-    }
-    Grid::from_bottom_rows(nx, ny, g, [-h[0], h[0], -h[1], h[1]])
-}
-
-/// 経路の表の行 row（`pixels` の [画素, 照度] の疎な並び）の照度を、その検出器 d の格子に
-pub(crate) fn path_grid(d: &Value, row: &Value) -> Option<Grid> {
-    let n = d["nx"].as_u64()? as usize * d["ny"].as_u64()? as usize;
-    let mut g = vec![0.0; n];
-    for p in row["pixels"].as_array()? {
-        let (Some(q), Some(w)) = (p[0].as_u64(), p[1].as_f64()) else {
-            continue;
-        };
-        if let Some(x) = g.get_mut(q as usize) {
-            *x = w;
-        }
-    }
-    grid_of(d, &g)
-}
+use lensbench_gui_model::nsc;
+pub(crate) use lensbench_gui_model::nsc::{NscAct, NscFig};
 
 /// 照度の図（線形か対数）
 fn irradiance_map(ui: &mut Ui, salt: (u64, usize, usize), g: &Grid, log: bool, h: f32) {
@@ -129,26 +73,7 @@ pub(crate) fn show(ui: &mut Ui, id: u64, gen: u64, v: &Value, fig: &mut FigState
         return false;
     };
     let n = |x: &Value| fmt_sig(x.as_f64().unwrap_or(f64::NAN), 4);
-    let b = &v["budget"];
-    ui.label(weak(
-        ui,
-        trf(
-            "{} µm · {} source rays · source {} W · detected {} W · absorbed {} W · escaped {} W · dropped {} W",
-            &[
-                &n(&v["wavelength_um"]),
-                &v["source_rays"],
-                &n(&b["source_w"]),
-                &n(&b["detected_w"]),
-                &n(&b["absorbed_w"]),
-                &n(&b["escaped_w"]),
-                &fmt_sig(
-                    b["discarded_w"].as_f64().unwrap_or(0.0)
-                        + b["truncated_w"].as_f64().unwrap_or(0.0),
-                    4,
-                ),
-            ],
-        ),
-    ));
+    ui.label(weak(ui, nsc::budget_line(v)));
     let empty = Vec::new();
     let rows = v["paths"].as_array().unwrap_or(&empty);
     if fig.view > rows.len() {
@@ -175,37 +100,21 @@ pub(crate) fn show(ui: &mut Ui, id: u64, gen: u64, v: &Value, fig: &mut FigState
     if *path > 0 {
         // 選んだ経路だけの照度（その経路の検出器）
         let row = &rows[*path - 1];
-        let d = dets
-            .iter()
-            .find(|d| d["label"] == row["detector"])
-            .unwrap_or(&dets[0]);
-        ui.label(trf(
-            "Path {} on {}: {} W ({} of the source)",
-            &[
-                &*path,
-                &row["detector"].as_str().unwrap_or_default(),
-                &n(&row["power_w"]),
-                &n(&row["fraction"]),
-            ],
-        ));
+        let Some(d) = nsc::detector_of(v, row) else {
+            return false;
+        };
+        ui.label(nsc::path_line(*path, row));
         let k = *path;
-        let g = memo(ui, ("nsc-path-grid", id, k), gen, || path_grid(d, row));
+        let g = memo(ui, ("nsc-path-grid", id, k), gen, || nsc::path_grid(d, row));
         if let Some(g) = &*g {
             irradiance_map(ui, (id, k, 1), g, st.log, h);
         }
     } else {
         let grids = memo(ui, ("nsc-grid", id), gen, || {
-            dets.iter().map(nsc_grid).collect::<Vec<_>>()
+            dets.iter().map(nsc::nsc_grid).collect::<Vec<_>>()
         });
         for (k, (d, g)) in dets.iter().zip(grids.iter()).enumerate() {
-            ui.label(trf(
-                "Detector {}: {} W, peak {} W/mm²",
-                &[
-                    &d["label"].as_str().unwrap_or_default(),
-                    &n(&d["power_w"]),
-                    &n(&d["peak_w_mm2"]),
-                ],
-            ));
+            ui.label(nsc::detector_line(d));
             if let Some(g) = g {
                 irradiance_map(ui, (id, k, 0), g, st.log, h);
             }
@@ -214,10 +123,7 @@ pub(crate) fn show(ui: &mut Ui, id: u64, gen: u64, v: &Value, fig: &mut FigState
     if rows.is_empty() {
         return true;
     }
-    ui.label(trf(
-        "Ray paths by detected power ({} of {})",
-        &[&rows.len(), &v["path_count"]],
-    ));
+    ui.label(nsc::paths_line(v));
     ui.label(weak(
         ui,
         tr("Click a row to see the irradiance of that path only"),
@@ -243,7 +149,8 @@ pub(crate) fn show(ui: &mut Ui, id: u64, gen: u64, v: &Value, fig: &mut FigState
                     ui.end_row();
                     for (i, r) in rows.iter().enumerate() {
                         let k = i + 1;
-                        let mark = RichText::new(r["rank"].to_string()).color(path_color(k));
+                        let mark = RichText::new(r["rank"].to_string())
+                            .color(lensbench_gui_kit::draw::color(nsc::path_color(k)));
                         if ui
                             .selectable_label(*path == k, mark)
                             .on_hover_text(tr("Show this path only (click again for all)"))
@@ -269,30 +176,6 @@ pub(crate) fn show(ui: &mut Ui, id: u64, gen: u64, v: &Value, fig: &mut FigState
     true
 }
 
-/// 経路の表の行から頼む操作（画面の一時データに置き、[`take_request`] でアプリが受ける）
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) enum NscAct {
-    /// 組合せに迷光の光束を足す（BS の経路・玉の面で折り返す面の並び）
-    AddBeam {
-        path: Option<String>,
-        turn: Vec<lensbench_project::TurnFace>,
-    },
-    /// ゴーストの順次の系（書き出した .zmx）を開く
-    Open(std::path::PathBuf),
-}
-
-/// ゴーストの系を書く一時フォルダ（プロセスごと。いくつも開いた GUI で上書きし合わない。Web 版は無し）
-pub(crate) fn ghost_dir() -> Option<std::path::PathBuf> {
-    #[cfg(target_arch = "wasm32")]
-    return None;
-    #[cfg(not(target_arch = "wasm32"))]
-    Some(
-        std::env::temp_dir()
-            .join("lensbench")
-            .join(format!("nsc-ghosts-{}", std::process::id())),
-    )
-}
-
 fn request_id() -> egui::Id {
     egui::Id::unique("lensbench-nsc-request")
 }
@@ -307,68 +190,18 @@ pub(crate) fn take_request(ctx: &egui::Context) -> Option<NscAct> {
         .flatten()
 }
 
-/// 経路の表の行の順次の系（結果の `sequential`）から頼む操作
-pub(crate) fn sequential_act(q: &Value) -> Option<NscAct> {
-    match q["kind"].as_str()? {
-        "beam" => Some(NscAct::AddBeam {
-            path: q["path"].as_str().map(str::to_string),
-            // turn は 1 つならオブジェクト、2 つ以上は並び
-            turn: match &q["turn"] {
-                Value::Array(_) => serde_json::from_value(q["turn"].clone()).ok()?,
-                t => vec![serde_json::from_value(t.clone()).ok()?],
-            },
-        }),
-        "ghost" => Some(NscAct::Open(q["file"].as_str()?.into())),
-        _ => None,
-    }
-}
-
-/// 経路の表の「順次」の欄: 場面の系そのものは名前、ゴーストは系を開くボタン、光束に書ける経路は足すボタン、
-/// 戻せない経路は「—」（理由はホバー）
+/// 経路の表の「順次」の欄（[`nsc::sequential`]）
 fn sequential_cell(ui: &mut Ui, q: &Value) -> Option<NscAct> {
-    let act = sequential_act(q);
-    match q["kind"].as_str() {
-        Some("system") => {
-            ui.label(q["name"].as_str().unwrap_or_default())
-                .on_hover_text(tr("The path of this system of the scene"));
-        }
-        Some("ghost") => {
-            let text = trf("Ghost {}–{}", &[&q["a"], &q["b"]]);
-            let clicked = ui
-                .add_enabled(act.is_some(), egui::Button::new(text).small())
-                .on_hover_text(tr(
-                    "Open the ghost system (sequential, unfolded at the two reflecting surfaces) to see its spots and MTF",
-                ))
-                .clicked();
-            return act.filter(|_| clicked);
-        }
-        Some("beam") => {
-            let clicked = ui
-                .small_button(trf("+ {}", &[&tr("Beam")]))
-                .on_hover_text(tr(
-                    "Add this path to the beams of the system (stray light role, turned back at the lens surface)",
-                ))
-                .clicked();
-            return act.filter(|_| clicked);
-        }
-        Some(_) => {
-            let why = q["reason"].as_str().unwrap_or_default();
-            ui.label("—").on_hover_text(lensbench_core::i18n::tr(why));
-        }
-        None => {
-            ui.label("");
-        }
+    let c = nsc::sequential(q);
+    let r = match c.button {
+        true => ui.add_enabled(c.act.is_some(), egui::Button::new(c.text).small()),
+        false => ui.label(c.text),
+    };
+    let clicked = r.clicked();
+    if !c.tip.is_empty() {
+        r.on_hover_text(c.tip);
     }
-    None
-}
-
-/// 経路の表の順位 k（1 始まり、0 は表に無い経路）の色
-pub(crate) fn path_color(k: usize) -> Color32 {
-    if k == 0 {
-        Color32::from_gray(140)
-    } else {
-        theme::series(k - 1)
-    }
+    c.act.filter(|_| clicked)
 }
 
 /// レイアウト図に重ねる枝（画面の一時データ）の鍵: 作った解析のパネル・結果の世代・見せ方・見ている経路（0 は全部）
@@ -396,84 +229,7 @@ pub(crate) fn set_stray<'a>(
         return;
     }
     let lines = key.as_ref().and_then(|(id, _, st, path)| {
-        result(*id).map(|v| {
-            Arc::new(StrayLines::from_result(v, st.refl, *path, &|k| {
-                crate::draw_egui::rgba(path_color(k))
-            }))
-        })
+        result(*id).map(|v| Arc::new(StrayLines::from_result(v, st.refl, *path, &nsc::path_color)))
     });
     ctx.data_mut(|d| d.insert_temp(stray_id(), (key, lines)));
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    fn result() -> Value {
-        json!({
-            "detectors": [{"label": "IMA", "half_mm": [1.0, 1.0], "nx": 2, "ny": 2,
-                "x": [-0.5, 0.5], "y": [-0.5, 0.5], "irradiance": [1.0, 2.0, 3.0, 4.0]}],
-            "paths": [
-                {"rank": 1, "detector": "IMA", "pixels": [[0, 1.0], [3, 4.0]]},
-                {"rank": 2, "detector": "IMA", "pixels": [[2, 3.0]]},
-            ],
-        })
-    }
-
-    /// 経路の画素の疎な並びは、全体の照度と同じ並べ方（上の行から）の格子になる
-    #[test]
-    fn path_grid_matches_the_detector_layout() {
-        let v = result();
-        let d = &v["detectors"][0];
-        assert_eq!(nsc_grid(d).unwrap().v, [3.0, 4.0, 1.0, 2.0]);
-        let g = path_grid(d, &v["paths"][0]).unwrap();
-        assert_eq!(g.v, [0.0, 4.0, 1.0, 0.0]);
-        assert_eq!(g.extent, [-1.0, 1.0, -1.0, 1.0]);
-    }
-
-    /// 経路の表の「順次」の欄: 光束に書ける行は足す、ゴーストは書いた系を開く、ほかは何もしない
-    #[test]
-    fn sequential_rows_ask_for_actions() {
-        let beam = json!({"kind": "beam", "path": "TT", "turn": {"block": "L1", "surface": 1}});
-        let Some(NscAct::AddBeam { path, turn }) = sequential_act(&beam) else {
-            panic!("{beam}");
-        };
-        assert_eq!(path.as_deref(), Some("TT"));
-        assert_eq!(turn.len(), 1);
-        assert_eq!(
-            (turn[0].block.as_str(), turn[0].surface, turn[0].pass),
-            ("L1", Some(1), 0)
-        );
-        // 2 回以上の折り返しは並び
-        let two = json!({"kind": "beam", "path": null,
-            "turn": [{"block": "L1", "surface": 1}, {"block": "L1", "surface": 0}]});
-        let Some(NscAct::AddBeam { path, turn }) = sequential_act(&two) else {
-            panic!("{two}");
-        };
-        assert_eq!(path, None);
-        assert_eq!(
-            turn.iter().map(|t| t.surface).collect::<Vec<_>>(),
-            [Some(1), Some(0)]
-        );
-        let g = json!({"kind": "ghost", "system": "system", "a": 5, "b": 3, "file": "/tmp/ghost_5_3.zmx"});
-        assert_eq!(
-            sequential_act(&g),
-            Some(NscAct::Open("/tmp/ghost_5_3.zmx".into()))
-        );
-        // 書いていない（Web 版）ゴースト・系そのもの・戻せない行は頼まない
-        assert_eq!(
-            sequential_act(&json!({"kind": "ghost", "a": 5, "b": 3})),
-            None
-        );
-        assert_eq!(
-            sequential_act(&json!({"kind": "system", "name": "system"})),
-            None
-        );
-        assert_eq!(
-            sequential_act(&json!({"kind": "none", "reason": "x"})),
-            None
-        );
-        assert_eq!(sequential_act(&Value::Null), None);
-    }
 }

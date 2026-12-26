@@ -708,7 +708,7 @@ fn rect_of(n: &egui_kittest::Node<'_>) -> Option<egui::Rect> {
 impl Drop for Drive {
     /// 非順次の追跡がゴーストの系を書いた一時フォルダ（試験のプロセスのもの）を消す
     fn drop(&mut self) {
-        crate::nsc_ghosts::finish();
+        lensbench_gui_run::nsc_ghosts::finish();
     }
 }
 

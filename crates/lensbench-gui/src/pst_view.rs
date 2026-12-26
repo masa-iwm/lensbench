@@ -6,58 +6,23 @@ use serde_json::Value;
 
 use crate::figures::weak;
 use lensbench_core::text::fmt_sig;
-use lensbench_gui_base::i18n::{tr, trf};
+use lensbench_gui_base::i18n::tr;
 use lensbench_gui_kit::theme;
-
-/// 角度ごとの (角度 [deg], log10 PST)。PST が 0（何も届かない）の角度は抜く
-pub(crate) fn pst_points(v: &Value) -> Vec<[f64; 2]> {
-    v["angles"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|a| {
-            let t = a["angle_deg"].as_f64()?;
-            let p = a["pst"].as_f64()?;
-            (p > 0.0 && p.is_finite()).then(|| [t, p.log10()])
-        })
-        .collect()
-}
-
-/// 縦軸（log10）の目盛の文字: 整数の目盛は 1eN、桁の間の目盛（範囲が 1 桁より狭いとき）は値そのもの
-fn log_tick(v: f64) -> String {
-    if (v - v.round()).abs() < 1e-9 {
-        format!("1e{}", v.round())
-    } else {
-        fmt_sig(10f64.powf(v), 3)
-    }
-}
+use lensbench_gui_model::pst;
 
 /// PST の図。sel は経路の表を出す角度の番号（0 始まり。図の見方として選ぶ）
 pub(crate) fn show(ui: &mut Ui, id: u64, v: &Value, sel: &mut usize) -> bool {
     let Some(angles) = v["angles"].as_array() else {
         return false;
     };
-    let n = |x: &Value| fmt_sig(x.as_f64().unwrap_or(f64::NAN), 4);
-    ui.label(weak(
-        ui,
-        trf(
-            "{} µm · azimuth {}° · source radius {} mm · detector {} ({} mm²)",
-            &[
-                &n(&v["wavelength_um"]),
-                &n(&v["azimuth_deg"]),
-                &n(&v["source_radius_mm"]),
-                &v["detector"]["label"].as_str().unwrap_or_default(),
-                &n(&v["detector"]["area_mm2"]),
-            ],
-        ),
-    ));
-    let pts = pst_points(v);
+    ui.label(weak(ui, pst::head_line(v)));
+    let pts = pst::points(v);
     if *sel >= angles.len() {
         *sel = 0;
     }
     let mut views = Vec::new();
     if angles.len() > 1 {
-        views.extend(angles.iter().map(|a| format!("{}°", n(&a["angle_deg"]))));
+        views.extend(angles.iter().map(pst::angle_name));
     }
     crate::figure_view::set_head(
         ui,
@@ -78,7 +43,7 @@ pub(crate) fn show(ui: &mut Ui, id: u64, v: &Value, sel: &mut usize) -> bool {
         .height(h)
         .x_axis_label(tr("Source angle [deg]"))
         .y_axis_label(tr("PST (log10)"))
-        .y_axis_formatter(|m, _| log_tick(m.value));
+        .y_axis_formatter(|m, _| pst::log_tick(m.value));
     let accent = theme::series(0);
     lensbench_gui_kit::plot_tools::show(ui, plot, "°", |p, reg| {
         reg.push(lensbench_gui_kit::plot_tools::Series::new(
@@ -99,20 +64,9 @@ pub(crate) fn show(ui: &mut Ui, id: u64, v: &Value, sel: &mut usize) -> bool {
         ));
     }
     if let Some(a) = angles.get(*sel) {
-        ui.label(weak(
-            ui,
-            trf(
-                "Source angle {}° · PST {} · detected {} W ({} of the source) · {} source rays",
-                &[
-                    &n(&a["angle_deg"]),
-                    &n(&a["pst"]),
-                    &n(&a["detected_w"]),
-                    &n(&a["fraction"]),
-                    &a["source_rays"],
-                ],
-            ),
-        ));
+        ui.label(weak(ui, pst::angle_line(a)));
     }
+    let n = |x: &Value| fmt_sig(x.as_f64().unwrap_or(f64::NAN), 4);
     let empty = Vec::new();
     let rows = angles
         .get(*sel)
@@ -151,24 +105,4 @@ pub(crate) fn show(ui: &mut Ui, id: u64, v: &Value, sel: &mut usize) -> bool {
                 });
         });
     true
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    /// PST の点は log10 で、何も届かない角度は抜く
-    #[test]
-    fn pst_points_skip_dark_angles() {
-        let v = json!({"angles": [
-            {"angle_deg": 0.0, "pst": 1.0},
-            {"angle_deg": 5.0, "pst": 1e-3},
-            {"angle_deg": 10.0, "pst": 0.0},
-        ]});
-        assert_eq!(pst_points(&v), vec![[0.0, 0.0], [5.0, -3.0]]);
-        assert!(pst_points(&json!({})).is_empty());
-        assert_eq!(log_tick(-3.0), "1e-3");
-        assert_ne!(log_tick(-2.5), log_tick(-2.4));
-    }
 }

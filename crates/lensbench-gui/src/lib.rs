@@ -42,8 +42,6 @@ mod layout;
 mod layout_rays;
 mod lens_data;
 mod mem_setting;
-#[cfg(not(target_arch = "wasm32"))]
-mod nsc_ghosts;
 mod nsc_view;
 mod optim_panel;
 #[cfg(test)]
@@ -116,7 +114,7 @@ pub fn main_with(ext: lensbench_engine::Extensions) -> std::process::ExitCode {
 /// serve --gui で serve がプロセスを終える前の片付け（窓を閉じて終えるときの [`main`] の終わりと同じもの）
 #[cfg(not(target_arch = "wasm32"))]
 fn serve_exit_cleanup() {
-    nsc_ghosts::finish();
+    lensbench_gui_run::nsc_ghosts::finish();
     lensbench_engine::session::global().remove_work_files();
 }
 
@@ -232,7 +230,7 @@ pub fn main() -> std::process::ExitCode {
         ..Default::default()
     };
     // 非順次の追跡がゴーストの系を書く一時フォルダ（落ちて残った前のものを消す。終わったら自分のものも消す）
-    nsc_ghosts::start();
+    lensbench_gui_run::nsc_ghosts::start();
     let r = eframe::run_native(
         "lensbench",
         options,
@@ -252,7 +250,7 @@ pub fn main() -> std::process::ExitCode {
         }
     }
     // tour の一時フォルダを消した後に（同じ親のフォルダが空になれば親も消す）
-    nsc_ghosts::finish();
+    lensbench_gui_run::nsc_ghosts::finish();
     scripts::cleanup();
     // serve の文書の作業のファイル（serve --gui で外から doc_set・doc_edit したとき）
     lensbench_engine::session::global().remove_work_files();

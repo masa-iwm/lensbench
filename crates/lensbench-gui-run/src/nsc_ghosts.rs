@@ -1,5 +1,4 @@
-//! 非順次の追跡がゴーストの順次の系（.zmx）を書く一時フォルダ（[`crate::nsc_view::ghost_dir`]、
-//! `%TEMP%\lensbench\nsc-ghosts-<PID>`）の後始末。終わるときに自分のフォルダを消し、起動するときに、落ちて残った
+//! 非順次の追跡がゴーストの順次の系（.zmx）を書く一時フォルダ（[`dir`]、`%TEMP%\lensbench\nsc-ghosts-<PID>`）の後始末。終わるときに自分のフォルダを消し、起動するときに、落ちて残った
 //! ほかのプロセスのフォルダ（そのプロセスがもう居ないもの）を消す。
 //!
 //! プロセスが居るかは、Linux は `/proc/<PID>`、Windows はフォルダの中の `.lock`（起動の間ずっと、ほかから開けない
@@ -14,9 +13,21 @@ const PREFIX: &str = "nsc-ghosts-";
 #[cfg(windows)]
 static LOCK: std::sync::Mutex<Option<std::fs::File>> = std::sync::Mutex::new(None);
 
+/// ゴーストの系を書く一時フォルダ（プロセスごと。いくつも開いた GUI で上書きし合わない。Web 版は無し）
+pub fn dir() -> Option<std::path::PathBuf> {
+    #[cfg(target_arch = "wasm32")]
+    return None;
+    #[cfg(not(target_arch = "wasm32"))]
+    Some(
+        std::env::temp_dir()
+            .join("lensbench")
+            .join(format!("{PREFIX}{}", std::process::id())),
+    )
+}
+
 /// 起動するときに呼ぶ: 前の起動が残したフォルダを消し、Windows では自分のフォルダに `.lock` を開いておく
-pub(crate) fn start() {
-    let Some(own) = crate::nsc_view::ghost_dir() else {
+pub fn start() {
+    let Some(own) = dir() else {
         return;
     };
     if let Some(root) = own.parent() {
@@ -42,8 +53,8 @@ pub(crate) fn start() {
 }
 
 /// 終わるときに呼ぶ: 自分のフォルダを消す（空になった `lensbench` のフォルダも）
-pub(crate) fn finish() {
-    let Some(own) = crate::nsc_view::ghost_dir() else {
+pub fn finish() {
+    let Some(own) = dir() else {
         return;
     };
     // 開いている .lock を閉じてから消す

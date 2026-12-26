@@ -19,6 +19,7 @@
 //! - 実行（最適化・差し替え探索・ズーム軌跡・公差・熱の構成）の設定（[`run_set`]）
 //! - 操作の記録と流し直し（[`record`]）
 //! - 拡張が足す解析・検出器の見せ方と、解析の一覧（[`ext`]）
+//! - 非順次の追跡（[`nsc`]）と迷光の PST（[`pst`]）の結果の見せ方、系のまとめの並び（[`report_order`]）
 //! - 解析の結果の表と書き出し（[`results`]）、スクリプトの実行の中身（[`script`]。アプリ版だけ）、印刷の
 //!   ページ（[`print`]）
 //! - カタログの品（[`catalog`]）、カタログに無いガラスで開けなかった系（[`missing_glass`]）
@@ -42,10 +43,12 @@ pub mod menu;
 pub mod missing_glass;
 pub mod node;
 pub mod notices;
+pub mod nsc;
 pub mod overlay;
 pub mod panel;
 pub mod plane;
 pub mod print;
+pub mod pst;
 pub mod record;
 pub mod refocus;
 pub mod report_order;
