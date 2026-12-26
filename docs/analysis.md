@@ -92,7 +92,7 @@ FFT の `psf`・`encircled`・`line-spread`・`image-sim` は、瞳のグリッ�
 - `rms`（RMS vs Field・Focus・Wavelength 相当）: `--vs field|focus|wavelength`。量はスポット半径（`spot`・`spot_x`・`spot_y`）、
   波面収差 `wfe` [波]、ストレール比の近似 `strehl` = exp(−(2π wfe)²)。`--reference centroid`（スポットは重心、波面はピストンとチルトを除く）か
   `chief`（スポットは主光線、波面はピストンだけ除く）。瞳はガウス求積（`--rings`）。波面は各波長の主光線を基準にし、多色は
-  分散とストレール比を波長のウェイトで平均。`wavelength` はシステムの波長の最小〜最大を単色で（その波長をウェイト 0 で足す。主波長・視野は変えない）。
+  分散とストレール比を波長のウェイトで平均（全波長に共通のチルトのフィッティングも、同じウェイト）。`wavelength` はシステムの波長の最小〜最大を単色で（その波長をウェイト 0 で足す。主波長・視野は変えない）。
   `--field-wave`（Python は `field_wave=True`）で、単色の `field`・`wavelength` の掃引の実像高（と条件で定める視野）の視野を解析の波長の主光線で
   解く（OpticStudio の単色の RMS vs Field・vs Wavelength と同じ。デフォルトはスポット・演算子・多色と同じく主波長で解く）。
 - `psf`（FFT PSF 相当）: MTF と同じ瞳関数を行列の DFT で、像面のグリッドへ（デフォルト）。`--plane chief` で主光線に垂直な面のグリッドへ（OpticStudio の FFT PSF と同じ。斜めの視野では像面上より 1/cos 細かい）。強度は収差のない同じ瞳の PSF の中心を 1 とする

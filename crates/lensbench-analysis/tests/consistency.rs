@@ -386,3 +386,85 @@ fn wide_angle_clipped_mtf_is_one_at_zero() {
         );
     }
 }
+
+/// 系 s の波長と重みを替える（主波長は w[0] の番号）
+fn with_waves(s: &System, primary: usize, w: &[(f64, f64)]) -> System {
+    let mut s = s.clone();
+    s.edit_raw(|rx| {
+        rx.wavelengths = w.iter().map(|x| x.0).collect();
+        rx.weights = w.iter().map(|x| x.1).collect();
+        rx.primary = primary;
+        Ok(())
+    })
+    .unwrap();
+    s
+}
+
+/// 多色の波面の RMS・Strehl: 同じ光を波長 2 本に分けても値が同じで、重みを 0 に近づけると重み 0 の値に近づく
+/// （共通の傾きの当てはめに波長の重みを使わないと、どちらも崩れる）
+#[test]
+fn polychromatic_wavefront_uses_the_wavelength_weights() {
+    use lensbench_analysis::sweep::RmsRef;
+    use lensbench_analysis::sweep::{rms, RmsOpts};
+    let (a, b, c) = (0.486133, 0.587562, 0.656273);
+    for name in ["A0", "D4"] {
+        let base = load(name);
+        for reference in [RmsRef::Centroid, RmsRef::Chief] {
+            for polarization in [false, true] {
+                for f in 0..base.fields.len() {
+                    let of = |w: &[(f64, f64)]| {
+                        let o = RmsOpts {
+                            rings: 6,
+                            reference,
+                            polarization,
+                            ..Default::default()
+                        };
+                        let r = rms(&with_waves(&base, 1, w), FieldSel::Index(f), Waves::All, o);
+                        let r = r.unwrap();
+                        (r.wfe, r.strehl)
+                    };
+                    let near = |x: (f64, f64), y: (f64, f64), tol: f64| {
+                        assert!(
+                            (x.0 / y.0 - 1.0).abs() < tol && (x.1 - y.1).abs() < tol,
+                            "{name} {reference:?} 偏光 {polarization} 視野 {f}: {x:?} {y:?}"
+                        );
+                    };
+                    let whole = of(&[(a, 1.0), (b, 1.0), (c, 1.0)]);
+                    let split = of(&[(a, 1.0), (b, 1.0), (c, 0.5), (c, 0.5)]);
+                    near(split, whole, 1e-9);
+                    let faint = of(&[(a, 1.0), (b, 1.0), (c, 1e-9)]);
+                    let none = of(&[(a, 1.0), (b, 1.0), (c, 0.0)]);
+                    near(faint, none, 1e-6);
+                }
+            }
+        }
+    }
+}
+
+/// 波長の重みが違う系の多色の波面の RMS（重心の基準、最大の視野）を OpticStudio 26.1 の RMS vs Field と照合する
+/// （Gaussian Quadrature、Ray Density 6、Wavelength All）
+#[test]
+fn polychromatic_wavefront_weights_match_opticstudio() {
+    use lensbench_analysis::sweep::{rms, RmsOpts};
+    let (a, b, c) = (0.4861327, 0.5875618, 0.6562725);
+    // 系、視野の番号（0 始まり）、波長の重み、OpticStudio の値 [波]
+    for (name, field, w, want) in [
+        ("A0", 2, [1.0, 1.0, 1.0], 0.7810127393087437),
+        ("A0", 2, [1.0, 1.0, 0.1], 0.7988950850777208),
+        ("A0", 2, [1.0, 2.0, 0.5], 0.78301129723732),
+        ("D4", 2, [1.0, 1.0, 1.0], 2.4582197165554844),
+        ("D4", 2, [1.0, 1.0, 0.1], 2.7052082637528865),
+        ("D4", 2, [1.0, 2.0, 0.5], 2.466328191446664),
+    ] {
+        let s = with_waves(&load(name), 1, &[(a, w[0]), (b, w[1]), (c, w[2])]);
+        let o = RmsOpts {
+            rings: 6,
+            ..Default::default()
+        };
+        let got = rms(&s, FieldSel::Index(field), Waves::All, o).unwrap().wfe;
+        assert!(
+            (got / want - 1.0).abs() < 2e-5,
+            "{name} {w:?}: {got} {want}"
+        );
+    }
+}

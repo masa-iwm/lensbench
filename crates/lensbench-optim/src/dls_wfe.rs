@@ -112,7 +112,7 @@ pub(super) fn wfe_term(
     let mut jac = ps.map(|_| vec![0.0; m * np]);
     // sweep::rms と同じ定義（OpticStudio の RMS 波面）: 単色は自波長の主光線、多色は主波長の主光線を参照球の中心に。
     // chief は波長ごとのピストンを、centroid はそれに加えて方向余弦の差 (L − Lc, M − Mc) の係数（多色は全波長で共通、
-    // Lc は参照の主光線）を重み付き最小二乗で除く
+    // Lc は参照の主光線）を、波長の重みも入れた重み付き最小二乗で除く
     let poly = wave.is_none();
     let nw = ws.len();
     let nt = if reference == RmsRef::Centroid { 2 } else { 0 };
@@ -309,11 +309,14 @@ pub(super) fn wfe_term(
     }
     let basis = |j: usize| -> &[f64] { &bs[j * nu..(j + 1) * nu] };
     // 正規方程式（g は nu × nu を行ごとに並べる。足す順・積の順は光線ごと・a ごと・c ごとのまま）
+    let top = kw.iter().copied().fold(0.0, f64::max);
+    // 当てはめの重み（波長の重み × 波長の中の重み）
+    let fw: Vec<f64> = rows.iter().map(|row| kw[row.0] / top * row.5).collect();
     let mut gf = vec![0.0; nu * nu];
     let mut v = vec![0.0; nu];
-    for (row, b) in rows.iter().zip(bs.chunks_exact(nc)) {
+    for ((row, &w), b) in rows.iter().zip(&fw).zip(bs.chunks_exact(nc)) {
         for ((va, ga), &ba) in v.iter_mut().zip(gf.chunks_exact_mut(nc)).zip(b) {
-            let qa = row.5 * ba;
+            let qa = w * ba;
             *va += qa * row.2;
             for (gc, &bc) in ga.iter_mut().zip(b) {
                 *gc += qa * bc;
@@ -348,13 +351,13 @@ pub(super) fn wfe_term(
             };
             let u: Vec<f64> = (0..rows.len()).map(|j| d0[j * np + q] - dbc(j)).collect();
             let mut rhs = vec![0.0; nu];
-            for (j, row) in rows.iter().enumerate() {
+            for (j, &w) in fw.iter().enumerate() {
                 for a in 0..nu {
-                    rhs[a] += row.5 * basis(j)[a] * u[j];
+                    rhs[a] += w * basis(j)[a] * u[j];
                 }
                 if nt == 2 {
-                    rhs[nw] += row.5 * d1[j * np + q] * e[j];
-                    rhs[nw + 1] += row.5 * d2[j * np + q] * e[j];
+                    rhs[nw] += w * d1[j * np + q] * e[j];
+                    rhs[nw + 1] += w * d2[j * np + q] * e[j];
                 }
             }
             let dc = lensbench_core::linalg::solve_or_zero(g.clone(), rhs);

@@ -484,11 +484,13 @@ impl Rms {
 ///   OPD の変化と同じ形）を重み付き最小二乗で除く（瞳座標 px・py の傾きではない）。
 /// - 多色（poly = true）: 全波長の OPD を主波長の主光線を基準に。chief は波長ごとにピストンを除く。centroid は
 ///   波長ごとのピストンと、全波長に共通の (L − Lc, M − Mc) の係数 [波]（Lc は主波長の主光線）を一緒に当てはめて除く。
+///   当てはめの重みにも波長の重み ks を掛ける（後の平均と同じ重みで、平均した分散が最小になる。同じ光を波長 2 本に
+///   分けても値が変わらない）。
 /// - アフォーカル（参照が平面波）の centroid は (L − Lc, M − Mc) の代わりに瞳座標 (px, py)（参照の平面を傾けた分）。
 ///
-/// os は波長ごとの瞳関数（ガウス求積の格子。参照の主光線は多色なら主波長）。
+/// os は波長ごとの瞳関数（ガウス求積の格子。参照の主光線は多色なら主波長）、ks はその波長の重み（正。相対値）。
 /// 返すのは波長ごとの分散（os の順）
-fn wfe_var(s: &System, os: &[&PupilFunction], r: RmsRef) -> Result<Vec<f64>> {
+fn wfe_var(s: &System, os: &[&PupilFunction], ks: &[f64], r: RmsRef) -> Result<Vec<f64>> {
     let nw = os.len();
     // 波長ごとの (OPD, L − Lc, M − Mc, 重み)（重みは求積の重み × 瞳関数の振幅 A（[`analysis::apodized_amplitude`]
     // と同じ理由）で、波長の中で和 1）
@@ -524,8 +526,10 @@ fn wfe_var(s: &System, os: &[&PupilFunction], r: RmsRef) -> Result<Vec<f64>> {
     let m = nw + nt;
     let mut g = vec![vec![0.0; m]; m];
     let mut v = vec![0.0; m];
+    let top = ks.iter().copied().fold(0.0, f64::max);
     for (j, rw) in rows.iter().enumerate() {
         for &(y, dl, dm, q) in rw {
+            let q = q * (ks[j] / top);
             let mut b = vec![0.0; m];
             b[j] = 1.0;
             if nt == 2 {
@@ -727,7 +731,8 @@ fn rms_parts(
         };
         return Ok((r, missed));
     }
-    let vars = wfe_var(s, &os, o.reference)?;
+    let kw: Vec<f64> = ks.iter().map(|x| x.1).collect();
+    let vars = wfe_var(s, &os, &kw, o.reference)?;
     let (mut var, mut st) = (0.0, 0.0);
     for (&(_, k), &v) in ks.iter().zip(&vars) {
         var += k * v;

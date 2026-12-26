@@ -221,6 +221,48 @@ fn analytic_jacobian_matches_fd() {
     }
 }
 
+/// 波長の重みが違う系の波面の項: 値は rms と同じ、解析的な微分は差分と同じ（共通の傾きの当てはめにも波長の重みが入る）
+#[test]
+fn wavefront_term_with_unequal_wavelength_weights() {
+    for name in ["A0", "D4"] {
+        let mut s = load(name);
+        s.edit_raw(|rx| {
+            for (i, w) in rx.weights.iter_mut().enumerate() {
+                *w = [1.0, 2.0, 0.1][i % 3];
+            }
+            Ok(())
+        })
+        .unwrap();
+        assert!(s.weights.len() > 1, "{name}");
+        let field = FieldSel::Index(s.fields.len() - 1);
+        for reference in [RmsRef::Centroid, RmsRef::Chief] {
+            let kind = TermKind::Wavefront {
+                field,
+                wave: None,
+                rings: 3,
+                reference,
+                quad: Default::default(),
+            };
+            let o = RmsOpts {
+                rings: 3,
+                reference,
+                ..Default::default()
+            };
+            let want = rms(&s, field, Waves::All, o).unwrap().wfe;
+            let mut p = Problem::single(s.clone());
+            p.terms.push(Term {
+                side: Default::default(),
+                config: 0,
+                weight: 1.0,
+                kind: kind.clone(),
+            });
+            let m = p.merit(&[]).unwrap();
+            assert!((m / want - 1.0).abs() < 1e-12, "{name}: {m} {want}");
+            check_jac(name, &s, kind);
+        }
+    }
+}
+
 /// OPD の基準「無限遠」（半径が無限大の参照球）の OPD・波面の項と、アフォーカル像空間（角度）のスポット・重心の項の
 /// 解析的な微分も差分と合う。アフォーカルの OPD の項は基準 0〜3 のどれでも合う
 #[test]
