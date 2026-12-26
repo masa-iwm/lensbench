@@ -1134,6 +1134,7 @@ impl<'a, 'b> Ctx<'a, 'b> {
             self.bs_turn(&key)?;
             self.collect_place(&key);
             if place.off == OffMode::Air {
+                self.kept.splitters.push(id.to_string());
                 self.gap(spec.length());
             }
             if spec.has_branches() {

@@ -167,6 +167,10 @@ pub struct Prescription {
     /// [`Prescription::find_surface`] が番号の次に引く。1 つの面に名前がいくつあってもよい
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub surface_names: Vec<SurfName>,
+    /// 外して空気で残した BS のブロックの名前（`B`・`T/B`）。残した空気は BS の中の厚さとつながっていないので、BS のある構成と
+    /// 一緒に中の厚さを変数にできない。文書から組むたびに付けるので、ファイルには書かない
+    #[serde(skip)]
+    pub air_splitters: Vec<String>,
     /// 機構部品（[`crate::mech`]）。[`System::mech_clip`] なら光線の追跡で穴の外の光線をける。切ならケラレの確認と
     /// 描画だけに使う
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -686,6 +690,7 @@ impl System {
             units: Vec::new(),
             names: Vec::new(),
             surface_names: Vec::new(),
+            air_splitters: Vec::new(),
             mechanics: Vec::new(),
             solids: Vec::new(),
             mirror_sets: Vec::new(),

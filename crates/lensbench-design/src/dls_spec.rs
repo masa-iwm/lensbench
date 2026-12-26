@@ -1108,6 +1108,8 @@ fn face_variable(
         .unwrap_or_else(|| (0..configs.len()).collect());
     let mut at: Vec<Place> = Vec::new();
     let mut off: Vec<Place> = Vec::new();
+    // BS を空気に替えた構成があるか（その空気は BS の中の厚さとつながっていない）
+    let mut bs_air = false;
     for c in cs {
         let s = &configs[c];
         let sp = spans.get(c).map(Vec::as_slice).unwrap_or(&[]);
@@ -1116,6 +1118,8 @@ fn face_variable(
         // 外して空気で残した構成では、その空気の長さ
         if js.is_empty() {
             off.extend(Place::kept(c, s, name));
+            bs_air |= matches!(Kind::parse(kind), Ok(Kind::Thick))
+                && s.air_splitters.iter().any(|b| b == block);
         }
         // ブロックの最後の面の後の厚さは後のブロック（空気）のもの
         let last = !js.is_empty() && lensbench_project::face_surfaces(s, sp, block, k + 1).is_err();
@@ -1170,6 +1174,11 @@ fn face_variable(
     if at.is_empty() {
         return Err(Error::Invalid(format!(
             "variable {name}: block {block} is in none of the configurations"
+        )));
+    }
+    if bs_air {
+        return Err(Error::Invalid(format!(
+            "variable {name}: the thickness inside BS {block} can't be varied together with a state that replaces the BS with air (that air keeps its length)"
         )));
     }
     at.append(&mut off);

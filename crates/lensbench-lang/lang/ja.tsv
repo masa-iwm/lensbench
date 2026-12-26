@@ -3041,6 +3041,7 @@ term {i}: configurations {} and {} (of {n})	項 {i}: 状態 {} と {}（状態�
 variable {q}: a link to a configuration out of range	変数 {q}: つないだ状態が範囲の外です
 variable {name}: {e}	変数 {name}: {e}
 variable {name}: a block face variable takes a surface shape (c, r, k, aspheric or Zernike terms)	変数 {name}: ブロックの面の変数は面の形（c・r・k・非球面・Zernike の係数）だけです
+variable {name}: the thickness inside BS {block} can't be varied together with a state that replaces the BS with air (that air keeps its length)	変数 {name}: BS {block} の中の厚みは、BS を空気に替える状態と一緒には変数にできません（その空気の長さは変わりません）
 variable {name}: block {block} is in none of the configurations	変数 {name}: ブロック {block} はどの状態にもありません
 a block face variable needs the surfaces as the project expands them (an edit added or removed surfaces)	ブロックの面の変数は、プロジェクトを展開したままの面が要ります（面を足す・消す変更が入っています）
 bfs q {}	bfs の q {}

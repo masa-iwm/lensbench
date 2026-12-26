@@ -943,7 +943,9 @@ pub(crate) fn expand_body(
     let drawn = std::mem::take(&mut c.prisms.drawn);
     let sets = std::mem::take(&mut c.prisms.sets);
     let ports = std::mem::take(&mut c.prisms.ports);
+    let splitters = std::mem::take(&mut c.kept.splitters);
     s.edit_raw(|rx| {
+        rx.air_splitters = splitters;
         rx.mechanics = mech;
         rx.solids = drawn;
         rx.mirror_sets = sets;

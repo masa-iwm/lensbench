@@ -23,6 +23,8 @@ pub(crate) struct KeptAir {
     pub(crate) inside: Vec<Gap>,
     /// 最後に空気で残したブロック
     pub(crate) last: Option<Kept>,
+    /// 空気で残した BS の名前（[`lensbench_core::system::Prescription::air_splitters`]。長さは中の厚さとつながない）
+    pub(crate) splitters: Vec<String>,
     /// 今入れる品の、取り込みのブロックの id と面の上書き・操作（次の [`Ctx::placed`] の中身がその品）
     pub(crate) item: Option<(String, Option<FaceMods>)>,
     /// 復路のために覚えたもの（[`Ctx::block_key`] ごと）
@@ -124,6 +126,10 @@ impl Ctx<'_, '_> {
     ) {
         if let Some(m) = inner {
             self.qualify_file(id, m, inst, start);
+        }
+        if !id.is_empty() {
+            let inside = s.air_splitters.iter().map(|b| format!("{id}/{b}"));
+            self.kept.splitters.extend(inside);
         }
         for n in s.names.iter().filter(|n| n.kept && !id.is_empty()) {
             let j = n.param.index();

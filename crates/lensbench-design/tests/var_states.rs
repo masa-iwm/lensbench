@@ -466,3 +466,51 @@ fn a_tolerance_needs_the_same_light_direction() {
     }
     spec("A:0.c").unwrap();
 }
+
+/// BS の中の厚みは、BS を空気に替えた状態と一緒には変数にできない（残した空気は中の厚みとつながらない）。空気に替える状態が
+/// 無いとき・BS を丸ごと外す状態・効く状態を BS のある状態に限ったときは変数にできる
+#[test]
+fn a_thickness_inside_a_splitter_needs_the_splitter_or_no_air_in_its_place() {
+    let bs = |id: &str| json!({"type": "splitter", "id": id, "form": "cube", "size": 10, "glass": "N-BK7"});
+    let states = |id: &str| {
+        json!([{"name": "in"}, {"name": "in2", "set": {"G2": {"t": 9}}},
+            {"name": "air", "set": {id: {"on": false, "off": "air"}}},
+            {"name": "out", "set": {id: {"on": false, "off": "collapse"}}}])
+    };
+    let doc = |inner: Value, id: &str| {
+        project(
+            vec![
+                json!({"type": "stop", "id": "S", "semi": 3}),
+                lens("A", [60.0, -60.0], 3.0),
+                air("G1", 5.0),
+                inner,
+                air("G2", 30.0),
+            ],
+            states(id),
+        )
+    };
+    let group = json!({"type": "group", "id": "G", "blocks": [bs("B")]});
+    let made = |v: &Value, names: &[&str], var: Value| {
+        let (s, spans) = systems(v, names);
+        let p: OptimizeParams =
+            serde_json::from_value(json!({"merit": "spot", "vars": [var]})).unwrap();
+        p.problem_with(s, &spans)
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    };
+    for v in [doc(bs("B"), "B"), doc(group.clone(), "B")] {
+        for names in [["in", "air"], ["air", "in"]] {
+            let e = made(&v, &names, json!("B:0.t")).unwrap_err();
+            assert!(e.contains("replaces the BS with air"), "{names:?}: {e}");
+        }
+        made(&v, &["in"], json!("B:0.t")).unwrap();
+        made(&v, &["in", "in2"], json!("B:0.t")).unwrap();
+        made(&v, &["in", "out"], json!("B:0.t")).unwrap();
+        made(&v, &["in", "air"], json!({"name": "B:0.t", "configs": [1]})).unwrap();
+        // 面の形・前後の空気は残した空気の長さに関わらない
+        made(&v, &["in", "air"], json!("B:0.c")).unwrap();
+        made(&v, &["in", "air"], json!("G2.t")).unwrap();
+    }
+    // 群ごと空気で残すと、群の長さは中の厚みとつながる
+    made(&doc(group, "G"), &["in", "air"], json!("B:0.t")).unwrap();
+}

@@ -215,3 +215,34 @@ fn binary2_phase_after_a_mirror() {
         close(cardinal(&sys(&body), 0).efl, f, "比べる相手");
     }
 }
+
+/// 物体空間が媒質（n）で無限遠の物体: 近軸像高は、近軸像面へ追跡した主光線の高さ（n·efl·tan θ）。空気のときの式 efl·tan θ ではない
+#[test]
+fn paraxial_image_height_with_the_object_in_a_medium() {
+    let (n0, n1, r) = (1.4, 1.605, 30.0);
+    let mut s = sys(&format!(
+        "  GLAS ___BLANK 1 0 {n0} 0 0 0 0 0 0\nSURF 1\n  STOP\n  TYPE STANDARD\n  CURV {}\n  DISZ 8\n  GLAS ___BLANK 1 0 {n1} 0 0 0 0 0 0\n\
+SURF 2\n  TYPE STANDARD\n  CURV {}\n  DISZ 50\nSURF 3\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n",
+        1.0 / r,
+        -1.0 / r
+    ));
+    s.edit(|rx| {
+        rx.fields[0].y = 3.0;
+        Ok(())
+    })
+    .unwrap();
+    let t = 3f64.to_radians().tan();
+    let p = s.paraxial();
+    let d = lensbench_core::report::system_data(&s);
+    close(
+        d.pimh,
+        (p.chief_parimage_per_unit * t).abs(),
+        "追跡した主光線",
+    );
+    close(
+        d.pimh,
+        (cardinal(&s, 0).f_object * t).abs(),
+        "物体空間の焦点距離",
+    );
+    close(d.pimh, n0 * p.efl.abs() * t, "n·efl");
+}

@@ -59,6 +59,7 @@ impl Prescription {
             macros: _,
             macro_notes: _,
             import_notes: _,
+            air_splitters: _,
         } = self;
         let mv = |j: &mut usize| *j = m(*j);
         let target = |t: &mut Target| {

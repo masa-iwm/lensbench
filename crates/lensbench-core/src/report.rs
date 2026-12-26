@@ -55,7 +55,8 @@ pub fn system_data(s: &System) -> SystemData {
         FieldType::Angle => {
             let t = crate::quantity::Angle::from_deg(hmax).tan();
             if s.infinite() {
-                p.efl.abs() * t
+                // 物体空間の焦点距離 n·efl（efl は空気換算の 1/パワー）
+                s.n(0)[s.primary].abs() * p.efl.abs() * t
             } else {
                 (p.pmag * (s.surfaces[0].t + p.enpp) * t).abs()
             }

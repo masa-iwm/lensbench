@@ -1000,3 +1000,55 @@ fn flow_apply_in_a_state_with_other_light_direction_or_merged_air() {
         }
     }
 }
+
+/// BS の中の厚みの最適化: BS を空気に替える状態と一緒なら、実行が誤りで止まって理由が出る。BS のある状態だけなら回り、
+/// 結果は文書に書く欄が無いので入れずに知らせる
+#[test]
+fn flow_optimize_a_thickness_inside_a_splitter() {
+    let project = json!({
+        "format": "lensbench-project", "format_version": 2, "glass_catalogs": ["SCHOTT"],
+        "wavelengths": [{"um": 0.55}], "aperture": {"type": "epd", "value": 4},
+        "fields": {"type": "angle", "points": [[0, 0]]},
+        "blocks": [{"type": "stop", "id": "S", "semi": 3},
+            {"type": "lens", "id": "A", "source": {"surfaces": [
+                {"radius": 60, "t": 3, "medium": {"n": 1.5, "v": 60}, "semi": 8}, {"radius": -60, "semi": 8}]}},
+            {"type": "air", "id": "G1", "t": 5},
+            {"type": "splitter", "id": "B", "form": "cube", "size": 10, "glass": "N-BK7"},
+            {"type": "air", "id": "G2", "t": 40}],
+        "states": [{"name": "in"}, {"name": "air", "set": {"B": {"on": false, "off": "air"}}}],
+    });
+    let path = std::env::temp_dir().join(format!("lb-bs-var-{}.json", std::process::id()));
+    std::fs::write(&path, project.to_string()).unwrap();
+    let mut d = Drive::quiet(
+        "a thickness inside a splitter",
+        open(path.to_str().unwrap()),
+    );
+    let start = |d: &mut Drive, configs: &[&str]| {
+        let set = json!({"optimize": {"vars": ["B:0.t"], "configs": configs, "iters": 3}});
+        d.h.state_mut().c.set_panels(&set);
+        d.settle_rest();
+        d.menu(&["Run", "Optimize"]);
+        d.press_run();
+        d.settle_rest();
+    };
+    start(&mut d, &["in", "air"]);
+    let run = d.run(RunKind::Optimize);
+    assert!(run.result.result.is_none());
+    let why = "variable B:0.t: the thickness inside BS B can't be varied together with a state";
+    assert!(format!("{:?}", run.state).contains(why), "{:?}", run.state);
+    let text = &d.app().c.d.status.text;
+    assert!(text.contains(why), "{text}");
+    start(&mut d, &["in"]);
+    let run = d.run(RunKind::Optimize);
+    assert!(run.result.result.is_some(), "{:?}", run.note);
+    let no = run.id;
+    let before = d.app().c.d.doc.truth_ref().clone();
+    let act = crate::run_data::RunAct::Apply(no, None);
+    d.h.state_mut().c.msgs.push(Msg::Run(act));
+    d.settle_rest();
+    let run = d.run(RunKind::Optimize);
+    let note = "Does not apply to the open system's state";
+    assert_eq!(run.note.as_deref(), Some(note));
+    assert_eq!(d.app().c.d.doc.truth_ref(), &before);
+    std::fs::remove_file(&path).unwrap();
+}
