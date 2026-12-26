@@ -2,6 +2,7 @@
 //! 所に置くもの（玉 1 枚か 2 枚組）のブロックの作りと、2 枚組の合成の焦点距離
 
 use super::*;
+use lensbench_project::state_picks::ValueAt;
 use lensbench_project::{FaceMods, Place, SurfAction};
 
 /// 2 枚組（[`Slot::pair`]）: 所に玉を 2 枚、間に空気を挟んで置く。間の空気は変数 `<所>-gap.t` として組ごとに最適化する
@@ -54,14 +55,13 @@ pub(super) struct Site {
     pub stop: bool,
     /// 理想レンズの面の厚さ（置いた玉の後ろに空気のブロックで足す）
     pub after: f64,
-    /// 元のブロックの面の上書き・操作が絞りの他に無い（2 枚組・理想レンズに置ける）
-    pub plain: bool,
+    /// 前面のほかの面が絞り（2 枚組には置けない）
+    pub inner_stop: bool,
 }
 
 impl Site {
     /// 所の元のブロック b（id は block）を読む。玉でも理想レンズでもなければ誤り
     pub(super) fn of(b: &Block, block: &str) -> lensbench_core::Result<Site> {
-        let plain = |f: &FaceMods| f.surface_edits.is_empty() && f.surface_ops.is_empty();
         match b {
             Block::Lens {
                 reversed,
@@ -74,7 +74,7 @@ impl Site {
                 place: place.clone(),
                 stop: faces.stop == Some(0),
                 after: 0.0,
-                plain: plain(faces) && faces.stop.is_none_or(|k| k == 0),
+                inner_stop: faces.stop.is_some_and(|k| k != 0),
             }),
             Block::Surfaces {
                 surfaces,
@@ -97,7 +97,8 @@ impl Site {
                 if s.medium.is_some() || s.coordinate_break.is_some() {
                     return Err(not_ideal());
                 }
-                if !plain(faces) || faces.stop.is_some_and(|k| k != 0) {
+                let edited = !faces.surface_edits.is_empty() || !faces.surface_ops.is_empty();
+                if edited || faces.stop.is_some_and(|k| k != 0) {
                     return Err(format!(
                         "ideal lens {block}: surface edits and operations can't be carried to the lenses (remove them)"
                     )
@@ -112,7 +113,7 @@ impl Site {
                     place: place.clone(),
                     stop: faces.stop == Some(0),
                     after: s.t,
-                    plain: true,
+                    inner_stop: false,
                 })
             }
             _ => Err(format!(
@@ -122,10 +123,43 @@ impl Site {
         }
     }
 
-    /// 理想レンズを状態が変えないか: 面を変える状態は置いた玉に当たらないので誤り。面の厚さのある理想レンズは
+    /// 所のブロックを状態が変えないか。回す状態 used が玉の中身（品・向き・面の値）を変えるなら、候補の代わりにその値が
+    /// 入るので誤り。理想レンズは、どの状態でも面を変えるものは置いた玉に当たらないので誤りで、面の厚さがあれば
     /// 外せない（外すと元は厚さごと消えるが、置いた後は後ろの空気が残る）
-    pub(super) fn check_states(&self, p: &Project, block: &str) -> lensbench_core::Result<()> {
+    pub(super) fn check_states(
+        &self,
+        p: &Project,
+        block: &str,
+        used: &[&str],
+    ) -> lensbench_core::Result<()> {
         if self.ideal.is_none() {
+            // 光束（`状態+光束`・状態を持つ光束）も、当てる状態の名前で見る
+            let runs = |st: &str| {
+                used.iter().any(|n| {
+                    let own = |b: &str| p.beam(b).and_then(|b| b.state.as_deref()) == Some(st);
+                    *n == st || own(n) || n.split_once('+').is_some_and(|(s, _)| s.trim() == st)
+                })
+            };
+            for st in p.states.iter().filter(|st| runs(&st.name)) {
+                let set = st.set.get(block).into_iter().flat_map(|m| m.keys());
+                let picks = st.picks.iter().filter_map(|k| match &k.to {
+                    ValueAt::Item(i) if i.block == block => i.item.split('/').next(),
+                    ValueAt::Face(f) if f.block == block => Some("surface_edits"),
+                    _ => None,
+                });
+                let body = ["source", "reversed", "surface_edits", "surface_ops"];
+                if let Some(k) = set
+                    .map(String::as_str)
+                    .chain(picks)
+                    .find(|k| body.contains(k))
+                {
+                    return Err(format!(
+                        "place {block}: state {} changes the lens itself ({k}), so the candidates can't be compared as they are sold (remove it from the state)",
+                        st.name
+                    )
+                    .into());
+                }
+            }
             return Ok(());
         }
         let can_off = !self.place.on
@@ -360,26 +394,44 @@ pub(super) fn replace_block(blocks: &mut Vec<Block>, id: &str, new: Vec<Block>) 
     false
 }
 
-/// 結果の所の玉 l を置くブロックの並び（[`SwapSearch::fitted_project`] と同じ形）。プロジェクト p のブロック `l.block` が
-/// 理想レンズか、l が 2 枚組（間の空気 `<所>-gap` の厚さは gap）なら、そのブロックの代わりに置く並び（理想レンズの面の
-/// 厚さは後ろの id の無い空気）。玉のブロックに 1 枚なら None（品と向きだけ替える）
-pub fn placed_blocks(
-    p: &Project,
-    l: &SwapLens,
-    gap: f64,
-) -> lensbench_core::Result<Option<Vec<Block>>> {
+/// 玉のブロック b の中身を品 part にする。面の値の上書き・ソルブは前の玉のものなので外し、置き方・絞り・縁は残す。
+/// 玉のブロックでなければ何もしない
+pub(super) fn put_part(b: &mut Block, part: &SwapPart) {
+    if let Block::Lens {
+        source,
+        reversed,
+        faces,
+        ..
+    } = b
+    {
+        *source = LensSource::Catalog {
+            vendor: part.vendor.clone(),
+            part: part.part.clone(),
+        };
+        *reversed = part.reversed;
+        faces.surface_edits.clear();
+        faces.surface_ops.clear();
+    }
+}
+
+/// 結果の所の玉 l を置くブロックの並び（[`SwapSearch::fitted_project`] と同じ形）で、プロジェクト p のブロック `l.block` の
+/// 代わりに置く。理想レンズか、l が 2 枚組（間の空気 `<所>-gap` の厚さは gap）なら新しい並び（理想レンズの面の
+/// 厚さは後ろの id の無い空気）、玉のブロックに 1 枚なら中身だけ替えたブロック（[`put_part`]）
+pub fn placed_blocks(p: &Project, l: &SwapLens, gap: f64) -> lensbench_core::Result<Vec<Block>> {
     let b = lensbench_project::doc_ops::find_block(&p.blocks, &l.block)
         .ok_or_else(|| format!("no block {}", l.block))?;
     let site = Site::of(b, &l.block)?;
-    if site.ideal.is_none() && l.second.is_none() {
-        return Ok(None);
-    }
     let first = SwapPart {
         vendor: l.vendor.clone(),
         part: l.part.clone(),
         reversed: l.reversed,
     };
-    Ok(Some(site.blocks(&l.block, &first, l.second.as_ref(), gap)))
+    if site.ideal.is_none() && l.second.is_none() {
+        let mut b = b.clone();
+        put_part(&mut b, &first);
+        return Ok(vec![b]);
+    }
+    Ok(site.blocks(&l.block, &first, l.second.as_ref(), gap))
 }
 
 /// ブロック b が理想レンズ（面のブロックの 1 面だけの、ミラーでない `paraxial`）で、差し替えの所にできるか

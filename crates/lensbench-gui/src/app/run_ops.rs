@@ -383,7 +383,7 @@ impl Core {
                     return self.refuse_run(id, tr("The system changed after the optimization started, so the result was not applied (optimize again)"));
                 }
                 if let Err(e) = self.rows_ready() {
-                    return self.fail(e);
+                    return self.refuse_rows(e);
                 }
                 // 構成の並び（問題の構成 i の状態。置き換えた材料を状態に当てる）
                 let cfgs = problem_states(&params);
@@ -426,7 +426,7 @@ impl Core {
                     return self.refuse_run(id, tr("The system changed after the zoom curves were solved, so the values were not applied (solve again)"));
                 }
                 if let Err(e) = self.rows_ready() {
-                    return self.fail(e);
+                    return self.refuse_rows(e);
                 }
                 let sys = self.param_sys();
                 let put = lensbench_gui_model::run_apply::zoom::apply_ops(

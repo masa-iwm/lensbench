@@ -7,7 +7,6 @@ use egui::{Color32, Key, Modifiers, Pos2, Rect, RichText, Sense, Stroke, Ui, Vec
 use lensbench_docedit::elem::prelude::*;
 use lensbench_draw::view2d::Spots;
 use lensbench_gui_model::catalog::{LensRow, RowKind};
-use serde_json::Value;
 
 use crate::draw_egui as de;
 use crate::json_view::fmt_num;
@@ -58,14 +57,6 @@ pub(crate) use win::TestWin;
 
 pub(crate) use layout_answer::LayoutAnswer;
 pub(crate) use lensbench_draw::layout::LayoutData;
-
-/// 像面の前の面から近軸の焦点までの空気（光の進む向きに正）。v は像面の前の面までの cardinal の結果: 後側焦点距離
-/// `bfl` は面の局所の z（鏡が奇数枚なら像の空間の屈折率が負で、z は光の進む向きと逆）。無限（アフォーカル）なら None
-pub(crate) fn paraxial_focus(v: &Value) -> Option<f64> {
-    let bfl = v.get("bfl")?.as_f64()?;
-    let n = v.pointer("/index/image")?.as_f64()?;
-    (bfl.is_finite() && n != 0.0).then(|| if n < 0.0 { -bfl } else { bfl })
-}
 
 /// レイアウト図の画面の状態（選んだ要素・寸法）
 #[derive(Default)]

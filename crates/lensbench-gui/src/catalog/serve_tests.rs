@@ -59,7 +59,9 @@ fn combo_loads_through_serve_api() {
         (g("y"), g("z"), g("m"), g("n"))
     };
     let card = call("analyze", json!({ "cmd": "cardinal", "last": img - 1 }));
-    let t = crate::combo::paraxial_focus(&card).unwrap();
+    let t = lensbench_gui_model::refocus::FocusPoint::of(&card)
+        .unwrap()
+        .gap;
     // 平凸の後ろの焦点はほぼ焦点距離（主点のずれの分だけ短い）
     assert!(t > 0.9 * pcx.efl && t < pcx.efl, "{t}");
     d.apply_cat(lensbench_gui_model::catalog::CatEdit::Fig {

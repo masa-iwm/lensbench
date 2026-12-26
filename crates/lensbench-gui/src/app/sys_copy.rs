@@ -41,6 +41,8 @@ pub(super) struct SysCopy {
     pub(super) row_revs: (u64, u64),
     /// ソルブ・ピックアップなどを serve の write_back に頼んだときの文書の版
     pub(super) asked_back: Option<u64>,
+    /// 組み直しが終わるまで待たせている、面の表で打った値（[`super::held_rows`]）
+    pub(super) held_rows: Vec<super::held_rows::Held>,
     /// 途中の、ソルブ・ピックアップつきの貼り付け（[`paste_links`]）
     pub(super) paste: Option<paste_links::Rest>,
     /// 面の表からの変更で、まだ組めていないもの（[`row_edits`]）
@@ -160,10 +162,7 @@ impl Core {
         if !self.s.auto_build && !self.d.loc.built_combo.same(&self.d.doc) {
             self.build_doc();
         }
-        let blocked = self.settings_problem().is_some();
-        let waiting = self.busy_core()
-            || self.d.load_stale
-            || !blocked && !self.d.loc.built_combo.same(&self.d.doc);
+        let waiting = self.rebuilding();
         match &self.d.sys.build_failed {
             // 待っても行は新しくならない
             Some(why) if !waiting => Err(trf(
@@ -172,6 +171,14 @@ impl Core {
             )),
             _ => Err(tr("The system is being rebuilt. Try again when it is done").into()),
         }
+    }
+
+    /// 待てば行が今の文書のものになるか（組み直しの途中か、これから組む）
+    pub(super) fn rebuilding(&mut self) -> bool {
+        let blocked = self.settings_problem().is_some();
+        self.busy_core()
+            || self.d.load_stale
+            || !blocked && !self.d.loc.built_combo.same(&self.d.doc)
     }
 
     /// 面の操作 ops を serve の write_back に頼む（返事は [`Core::take_write_back`]）。serve の系が今の文書になってから

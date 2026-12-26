@@ -323,7 +323,7 @@ pub(crate) fn pick_hint(low: bool) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
+    use serde_json::{json, Value};
 
     /// 自作の玉は、理想レンズの面など反転できない面があれば反転を出さない（反転したものは戻せる）。
     /// Zernike・Binary 2 は反転できる

@@ -661,6 +661,51 @@ fn focus_moves_the_image_to_the_paraxial_focus() {
     assert!(t.abs() < 1e-6, "{t}");
 }
 
+/// 有限の物体では、像面は無限遠の焦点でなく物点の像へ動く。1:1 の物体距離（2f）なら像も 2f の近くで、軸上の細い光束の
+/// スポットがほぼ 0 になる
+#[test]
+fn focus_uses_the_object_distance() {
+    let _g = serial();
+    let f = std::env::temp_dir().join(format!("lb_finite_focus_{}.json", std::process::id()));
+    let p = json!({
+        "format": "lensbench-project", "format_version": 2, "glass_catalogs": ["SCHOTT"],
+        "wavelengths": [{"um": 0.5876}], "primary": 1,
+        "aperture": {"type": "na", "value": 0.001},
+        "fields": {"type": "object_height", "points": [[0.0, 0.0]]},
+        "object_distance": 100.0,
+        "blocks": [
+            {"type": "stop", "semi": 5.0},
+            {"type": "surfaces", "id": "F", "surfaces": [{"action": {"paraxial": {"f": 50.0}}, "t": 0.0}]},
+            {"type": "air", "t": 80.0}
+        ]
+    });
+    std::fs::write(&f, p.to_string()).unwrap();
+    let mut h = harness(Args {
+        open: Some(f),
+        ..Args::default()
+    });
+    settle(&mut h);
+    h.state_mut().c.msgs.push(Msg::FocusImage);
+    settle(&mut h);
+    let v = h.state().c.d.doc.view();
+    let t = v.air(v.len() - 1).unwrap();
+    assert!((t - 100.0).abs() < 1e-9, "{t}");
+    // 物体が前側焦点にあれば光は平行に出る: 要素を足した続きなら動かさずに知らせ、メニューなら誤り
+    let c = &mut h.state_mut().c;
+    let ops = vec![lensbench_project::doc_ops::DocOp::SetProject {
+        fields: Map::from_iter([("object_distance".to_string(), json!(50.0))]),
+    }];
+    c.apply_doc_ops(&ops).unwrap();
+    for (how, error) in [(Refocus::Added, false), (Refocus::Asked, true)] {
+        h.state_mut().c.d.doc.refocus = Some(how);
+        settle(&mut h);
+        let c = &h.state().c;
+        let v = c.d.doc.view();
+        assert_eq!(v.air(v.len() - 1), Some(t), "{how:?}");
+        assert_eq!(c.d.status.error, error, "{how:?}: {}", c.d.status.text);
+    }
+}
+
 /// 組合せを動かしている間は、前回の計算が軽い解析だけを系の世代ごとに 1 回回し、重い解析は止まってから回す
 /// （止まったときに軽い解析をもう一度回さない）
 #[test]

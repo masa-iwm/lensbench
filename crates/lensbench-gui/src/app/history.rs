@@ -96,6 +96,7 @@ impl Core {
     fn take_snap(&mut self) -> NewSnap {
         // 書き終えていない値はこの文書のもの（利用者の操作は書き終えてから文書を替える。[`Core::put_off`]）
         self.d.pending_set.clear();
+        self.d.sys.held_rows.clear();
         self.drop_waiting();
         // 戻すときは serve の段を空から読むので、返事を待っている段も手元に。待たせた元に戻すはこの文書のもの
         self.d.combo_hist.land(false);
@@ -395,8 +396,8 @@ impl Core {
     /// もう一度選ぶ）。まだ積んでいない段と serve より前の段はその場で戻し、serve の段は serve の undo・redo を送る
     pub(super) fn undo_doc(&mut self, back: bool, n: usize) {
         // 戻す変更に続く像面合わせはやめる
-        self.d.doc.refocus = false;
-        self.d.combo_hist.focusing = false;
+        self.d.doc.refocus = None;
+        self.d.combo_hist.focusing = None;
         self.drop_paste();
         let n = n.max(1);
         if let Some((b, m)) = self.d.pending_undo {

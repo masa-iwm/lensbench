@@ -39,6 +39,7 @@ pub mod notices;
 pub mod overlay;
 pub mod panel;
 pub mod plane;
+pub mod refocus;
 pub mod results;
 pub mod run_apply;
 pub mod run_out;

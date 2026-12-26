@@ -19,6 +19,7 @@ mod figure_bar;
 mod folders;
 mod held_keys;
 mod held_output;
+mod held_rows;
 mod help;
 mod history;
 mod kept;
@@ -26,6 +27,7 @@ mod key_values;
 mod ld_combo;
 
 use history::DocHist;
+use lensbench_gui_model::refocus::{FocusPoint, Refocus};
 use lensbench_gui_model::undo::ComboHist;
 pub(crate) mod frame;
 mod frame_ui;
@@ -975,15 +977,15 @@ impl Core {
     /// 像面を近軸の焦点へ（メニュー）。系の組み直しを待っていれば、組み直した系で求める
     fn focus_image(&mut self) {
         if self.busy_core() || !self.d.loc.built_combo.same(&self.d.doc) {
-            self.d.doc.refocus = true;
+            self.d.doc.refocus = Some(Refocus::Asked);
         } else {
-            self.request_focus();
+            self.request_focus(Refocus::Asked);
         }
     }
 
     /// 像面の前の面まで、軸上の細い光線を追う。像面の番号は読み込んだ系の面の数から（図は別に届くので、
     /// 遅れると前の系の番号になる）
-    fn request_focus(&mut self) {
+    fn request_focus(&mut self, how: Refocus) {
         let Some(img) = self
             .d
             .sys
@@ -997,10 +999,10 @@ impl Core {
         if img < 2 {
             return;
         }
-        // 近軸の焦点（厚さのソルブ「周辺光線の高さ 0」と同じ近軸の系）: 像面の前の面からの後側焦点距離
+        // 近軸の焦点（厚さのソルブ「周辺光線の高さ 0」と同じ近軸の系）: 像面の前の面から軸上の物点の近軸像まで
         let mut args = Map::new();
         args.insert("last".into(), json!(img - 1));
-        self.d.combo_hist.focusing = true;
+        self.d.combo_hist.focusing = Some(how);
         self.call(
             Tag::Focus,
             Call::Analyze(Box::new(lensbench_engine::AnalyzeReq::new(
@@ -1016,23 +1018,24 @@ impl Core {
             return false;
         }
         let busy = self.busy_core() || self.busy_short();
-        if self.d.combo_hist.focusing {
+        if self.d.combo_hist.focusing.is_some() {
             return busy;
         }
-        self.d.doc.refocus
+        self.d.doc.refocus.is_some()
             && (busy || !self.d.loc.built_combo.same(&self.d.doc) && !self.build_blocked())
     }
 
     /// 像面の前の面から近軸の焦点までを、最後の空気にする（cardinal の結果 v）
     fn focus_from(&mut self, v: &Value) {
         // 頼んだ後に元に戻した
-        if !std::mem::take(&mut self.d.combo_hist.focusing) {
+        let Some(how) = self.d.combo_hist.focusing.take() else {
             return;
-        }
-        match combo::paraxial_focus(v) {
+        };
+        match FocusPoint::of(v) {
             // 焦点を頼んだ後に文書が変わった: 組み直した系で頼み直す
-            Some(_) if !self.d.loc.built_combo.same(&self.d.doc) => self.d.doc.refocus = true,
-            Some(t) => {
+            Some(_) if !self.d.loc.built_combo.same(&self.d.doc) => self.d.doc.refocus = Some(how),
+            Some(p) if p.allows(how) => {
+                let t = p.gap;
                 if let Err(e) = self.set_image_gap(t) {
                     return self.fail(e);
                 }
@@ -1044,7 +1047,12 @@ impl Core {
                     self.build_doc();
                 }
             }
-            None => self.fail(tr("No paraxial focus (the system is afocal)")),
+            None if how == Refocus::Asked => self.fail(tr(
+                "No paraxial focus (the light leaves the system parallel to the axis)",
+            )),
+            _ => self.info(tr(
+                "The image was not moved (the added element forms no real paraxial image nearby)",
+            )),
         }
     }
 

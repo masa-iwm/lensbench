@@ -253,3 +253,65 @@ fn cardinal_mirror_system() {
     // OpticStudio の前側焦点は符号が逆（上の注）
     near(zf, -f(&q["Focal Planes"][0]), 2e-6, "focal object");
 }
+
+/// 近軸像は物体から追った細い実光線が軸を切る所（有限の物体・像面まで・鏡の後）。無限遠の物体なら後側焦点
+#[test]
+fn paraxial_image_follows_the_object() {
+    let gap = |v: &Value| f(&v["paraxial_image"]);
+    for name in ["A0", "M1"] {
+        let mut s = load(name);
+        let last = s.image() - 1;
+        for to in [last, last + 1] {
+            let v = run(&s, "cardinal", json!({ "last": to }));
+            near(gap(&v), f(&v["focal"]["image"]), 1e-7, name);
+        }
+        let far = gap(&run(&s, "cardinal", json!({ "last": last })));
+        s.edit_raw(|r| {
+            r.surfaces[0].t = 2500.0;
+            Ok(())
+        })
+        .unwrap();
+        let v = run(&s, "cardinal", json!({ "last": last }));
+        assert!((gap(&v) - far).abs() > 1e-3, "{name}: {} {far}", gap(&v));
+        // 物点から傾き u で出した近軸光線は、像の位置で高さ 0
+        let (y, u) = s.ptrace(2500.0 * 1e-4, 1e-4, s.primary, Some(last));
+        let sgn = f(&v["index"]["image"]).signum();
+        near(y[last] + u[last] * sgn * gap(&v), 0.0, 1e-9, name);
+        // 途中の面から始めても、追うのは物体から
+        let mid = run(&s, "cardinal", json!({ "first": 2, "last": last }));
+        near(gap(&mid), gap(&v), 1e-12, name);
+        let at_image = run(&s, "cardinal", json!({}));
+        near(gap(&at_image), gap(&v) - s.surfaces[last].t, 1e-9, name);
+    }
+}
+
+/// 物点が前側焦点なら近軸像は無限大。丸めで傾きが 1e-16 ほど残っても、1e18 mm のような値にしない
+#[test]
+fn paraxial_image_of_an_object_at_the_front_focus_is_infinite() {
+    let mut s = load("A0");
+    let last = s.image() - 1;
+    s.edit_raw(|r| {
+        r.surfaces[0].t = 100.0;
+        Ok(())
+    })
+    .unwrap();
+    let front = f(&run(&s, "cardinal", json!({ "last": last }))["ffl"]).abs();
+    for ulp in -3..=3 {
+        let d = f64::from_bits(front.to_bits().wrapping_add_signed(ulp));
+        s.edit_raw(|r| {
+            r.surfaces[0].t = d;
+            Ok(())
+        })
+        .unwrap();
+        let v = run(&s, "cardinal", json!({ "last": last }));
+        assert!(!f(&v["paraxial_image"]).is_finite(), "{ulp}: {v}");
+    }
+    // 少しでも外れていれば、遠くても値を持つ
+    s.edit_raw(|r| {
+        r.surfaces[0].t = front + 1e-6;
+        Ok(())
+    })
+    .unwrap();
+    let v = run(&s, "cardinal", json!({ "last": last }));
+    assert!(f(&v["paraxial_image"]).is_finite(), "{v}");
+}

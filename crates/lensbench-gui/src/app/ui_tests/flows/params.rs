@@ -384,3 +384,104 @@ fn flow_params_undo_before_written() {
         assert!(close(value(&d, n), was), "{n}: {}", value(&d, n));
     }
 }
+
+/// 「自動で更新」を切って右の設定で値を変え、「更新」を押さずに面の表へ値を打っても、その値は消えずに両方が入る。
+/// 待っている変更は「更新」のボタンで分かる
+#[test]
+fn flow_typing_in_the_table_with_changes_not_updated() {
+    use lensbench_gui_model::lens_data::{Act, Col};
+    let mut d = Drive::quiet("typed manual", open(P6));
+    d.h.state_mut().c.s.auto_build = false;
+    let air = |d: &Drive, k: usize| d.app().c.d.doc.view().air(k).unwrap();
+    // 要素の後の間隔を、面の表を通さずに変える（右の設定と同じ道）
+    let gap = |d: &mut Drive, k: usize, t: f64| {
+        let edits = vec![lensbench_docedit::fig_edit::FigEdit::Gap { k: Some(k), t }];
+        let c = &mut d.h.state_mut().c;
+        c.apply_cat(lensbench_gui_model::catalog::CatEdit::Fig {
+            edits,
+            refocus: false,
+        });
+        d.settle();
+    };
+    let n = d.app().c.d.doc.view().len();
+    let (a, b) = (0, n - 2);
+    let row = {
+        let c = &d.app().c;
+        let id = &c.d.doc.view().ids()[b];
+        let at = c.d.sys.elem_blocks.iter().find(|x| x.0 == *id).unwrap();
+        at.1[0][1]
+    };
+    let was = air(&d, b);
+    let steps = d.app().c.undo_list(true).len();
+    let t = air(&d, a) + 2.0;
+    gap(&mut d, a, t);
+    let first = air(&d, a);
+    let waiting = |d: &Drive| !d.app().c.d.loc.built_combo.same(&d.app().c.d.doc);
+    assert!(waiting(&d));
+    // 続けて 2 つ打つ（2 つ目は同じ面の別の欄）
+    for (col, value) in [(Col::T, json!(was + 1.0)), (Col::Comment, json!("typed"))] {
+        let e = Act::Edit { j: row, col, value };
+        d.h.state_mut().c.msgs.push(Msg::LensData(e));
+    }
+    d.settle();
+    assert!(!waiting(&d) && d.app().c.d.sys.held_rows.is_empty());
+    assert_eq!(air(&d, a), first);
+    assert!(close(air(&d, b), was + 1.0), "{}", air(&d, b));
+    let c = &d.app().c;
+    assert!(!c.d.status.error, "{}", c.d.status.text);
+    assert_eq!(c.d.sys.ld_rows[row].comment, "typed");
+    assert!(close(c.d.sys.ld_rows[row].t, was + 1.0));
+    assert!(c.undo_list(true).len() > steps + 1);
+    // 前の要素を外した後でも、打った行の要素に当たる（面の番号はずれる）
+    let id = d.app().c.d.doc.view().ids()[b].clone();
+    d.h.state_mut().c.remove_elem(1);
+    d.settle();
+    let e = Act::Edit {
+        j: row,
+        col: Col::T,
+        value: json!(was + 3.0),
+    };
+    d.h.state_mut().c.msgs.push(Msg::LensData(e));
+    d.settle();
+    let k = d
+        .app()
+        .c
+        .d
+        .doc
+        .view()
+        .ids()
+        .iter()
+        .position(|x| *x == id)
+        .unwrap();
+    assert!(close(air(&d, k), was + 3.0), "{}", d.app().test_state());
+    // 打った行の要素を外していたら、ほかの面に入れずに理由を残す
+    let row = d
+        .app()
+        .c
+        .d
+        .sys
+        .elem_blocks
+        .iter()
+        .find(|x| x.0 == id)
+        .unwrap()
+        .1[0][1];
+    let left = |d: &Drive| d.app().c.d.doc.truth_ref().to_json();
+    d.h.state_mut().c.remove_elem(k);
+    d.settle();
+    let before = left(&d);
+    let e = Act::Edit {
+        j: row,
+        col: Col::T,
+        value: json!(1.25),
+    };
+    d.h.state_mut().c.msgs.push(Msg::LensData(e));
+    d.settle();
+    assert_eq!(left(&d), before);
+    let st = &d.app().c.d.status;
+    assert!(
+        st.error && st.text.contains("removed or renumbered"),
+        "{}",
+        st.text
+    );
+    d.h.state_mut().c.s.auto_build = true;
+}

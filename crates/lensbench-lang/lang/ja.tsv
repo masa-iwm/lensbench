@@ -1644,7 +1644,8 @@ ideal lens {block}: surface edits and operations can't be carried to the lenses 
 ideal lens {block}: the focal length must be finite and nonzero	理想レンズ {block}: 焦点距離は有限で 0 以外にしてください
 ideal lens {block}: it can be turned off, so its surface thickness can't be carried to the air after the lens (move the thickness to an air block)	理想レンズ {block}: OFF にできるので、面の厚みをレンズの後ろの空気へ持ち越せません（厚みを空気のブロックへ移してください）
 ideal lens {block}: state {} changes it, which can't be carried to the lenses	理想レンズ {block}: 状態 {} がこれを変えていて、レンズへ持ち越せません
-place {}: surface edits and operations of the lens can't be carried to a pair (remove them)	所 {}: レンズの面の上書き・操作は 2 枚組へ持ち越せません（外してください）
+place {}: the stop on a surface other than the front of the lens can't be carried to a pair (move the stop)	所 {}: 前面でない面の絞りは 2 枚組へ持ち越せません（絞りを移してください）
+place {block}: state {} changes the lens itself ({k}), so the candidates can't be compared as they are sold (remove it from the state)	所 {block}: 状態 {} がレンズそのもの（{k}）を変えるので、候補を市販の形のまま比べられません（状態から外してください）
 slot {}: no pairs whose focal length is in the range	所 {}: 焦点距離が範囲に入る組がありません
 pair of {block}: gap_range must be finite with min ≤ gap ≤ max	{block} の 2 枚組: gap_range は有限で、下限 ≤ gap ≤ 上限にしてください
 pair of {block}: too many pairs to try ({trials}, limit {MAX_PAIR_TRIALS}; narrow the filter or use same)	{block} の 2 枚組: 試す組が多すぎます（{trials}、上限 {MAX_PAIR_TRIALS}。filter で絞るか same にしてください）

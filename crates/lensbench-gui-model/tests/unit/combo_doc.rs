@@ -192,10 +192,10 @@ fn adding_at_the_end_refocuses() {
     let mut d = ComboDoc::default();
     let e = d.target().add_row(&row("A", 45.0), &[]);
     d.apply_cat(e);
-    assert!(std::mem::take(&mut d.refocus));
+    assert!(d.refocus.take().is_some());
     let e = d.target().add_row(&row("B", 100.0), &[]);
     d.apply_cat(e);
-    assert!(d.refocus);
+    assert!(d.refocus.is_some());
     assert_eq!(d.view().len(), 2);
     assert_eq!(d.view().air(0), Some(5.0));
 }

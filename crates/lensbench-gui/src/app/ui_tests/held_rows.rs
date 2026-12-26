@@ -1,0 +1,216 @@
+//! 組み直しを待たせた値の行き先: 待つ間に玉の向き・品・状態が変わったら別の面に入れず、断ったら待たせた保存もやめる
+
+use super::turn_rows::{change, type_cell};
+use super::*;
+use lens_data::Col;
+use lensbench_gui_model::state_table::{Face, Item, McEdit};
+
+/// 絞り・玉 K（r 50/80）・玉 L の系を開き、「自動で更新」を切る
+fn open_with(name: &str, extra: &[Value], states: Value) -> Harness<'static, App> {
+    let lens = |id: &str| {
+        json!({"type": "lens", "id": id, "source": {"surfaces": [
+            {"radius": 50, "t": 3, "medium": "N-BK7", "semi": 10}, {"radius": 80, "semi": 10}]}})
+    };
+    let air = || json!({"type": "air", "t": 5.0});
+    let mut blocks = vec![json!({"type": "stop", "semi": 5.0}), air()];
+    blocks.extend([lens("K"), air(), lens("L"), air()]);
+    for b in extra {
+        blocks.extend([b.clone(), air()]);
+    }
+    let mut p = json!({
+        "format": "lensbench-project", "format_version": 2, "glass_catalogs": ["SCHOTT"],
+        "wavelengths": [{"um": 0.5876}], "primary": 1,
+        "aperture": {"type": "epd", "value": 5.0},
+        "fields": {"type": "angle", "points": [[0.0, 0.0]]},
+        "blocks": blocks,
+    });
+    if states != json!([]) {
+        p["states"] = states;
+    }
+    let f = temp(name);
+    std::fs::write(&f, p.to_string()).unwrap();
+    let r = root();
+    let mut h = harness_quiet(Args {
+        open: Some(f),
+        glass_dirs: vec![r.join("tests/glass").to_string_lossy().into_owned()],
+        ..Args::default()
+    });
+    settle(&mut h);
+    assert!(!h.state().c.d.status.error, "{}", h.state().c.d.status.text);
+    h.state_mut().c.s.auto_build = false;
+    h
+}
+
+fn temp(name: &str) -> PathBuf {
+    std::env::temp_dir().join(format!("lb_held_{name}_{}.json", std::process::id()))
+}
+
+/// 要素 id の最初の面
+fn first(h: &Harness<'static, App>, id: &str) -> usize {
+    let b = &h.state().c.d.sys.elem_blocks;
+    b.iter()
+        .find(|b| b.0 == id)
+        .unwrap_or_else(|| panic!("{b:?}"))
+        .1[0][0]
+}
+
+fn radii(h: &Harness<'static, App>) -> Vec<f64> {
+    h.state().c.d.sys.ld_rows.iter().map(|x| x.r).collect()
+}
+
+fn block<'a>(v: &'a mut Value, id: &str) -> &'a mut Value {
+    let bs = v["blocks"].as_array_mut().unwrap();
+    bs.iter_mut().find(|b| b["id"] == id).unwrap()
+}
+
+fn pick(h: &mut Harness<'static, App>, state: &str) {
+    let c = &mut h.state_mut().c;
+    c.d.p
+        .states
+        .pending
+        .push(McEdit::Current(Some(state.into())));
+    c.apply_mc_edits();
+}
+
+/// 断って、理由を下の行に残したか
+fn refused(h: &Harness<'static, App>, why: &str) {
+    let st = &h.state().c.d.status;
+    assert!(st.error && st.text.contains(why), "{}", st.text);
+}
+
+/// ユーザーカタログの品（取り込み）: 待つ間に裏返す・別の品にすると断り、ほかの玉の値だけなら入る
+#[test]
+fn a_value_typed_on_an_item_that_is_turned_or_replaced_is_refused() {
+    let _g = serial();
+    let item = |a: f64, b: f64| {
+        json!({"glass_catalogs": ["SCHOTT"], "blocks": [{"type": "lens", "source": {"surfaces": [
+            {"radius": a, "t": 3, "medium": "N-BK7", "semi": 10}, {"radius": b, "semi": 10}]}}]})
+    };
+    let cat = temp("items");
+    let items = json!({"items": {"M": item(51.0, 81.0), "N": item(33.0, 44.0)}});
+    std::fs::write(&cat, items.to_string()).unwrap();
+    let source = |n: &str| json!({"user": {"path": cat, "item": n}});
+    let m = json!({"type": "import", "id": "M", "source": source("M")});
+    for what in ["turned", "replaced", "others"] {
+        let mut h = open_with("item", std::slice::from_ref(&m), json!([]));
+        let j = first(&h, "M");
+        assert_eq!(radii(&h)[j], 51.0);
+        change(&mut h, |v| match what {
+            "turned" => block(v, "M")["reversed"] = json!(true),
+            "replaced" => block(v, "M")["source"] = source("N"),
+            _ => block(v, "K")["source"]["surfaces"][0]["radius"] = json!(55.0),
+        });
+        type_cell(&mut h, j, Col::R, 60.0);
+        settle(&mut h);
+        if what == "others" {
+            assert!(radii(&h).contains(&60.0), "{what}: {:?}", radii(&h));
+        } else {
+            refused(&h, "removed or renumbered");
+            assert!(!radii(&h).contains(&60.0), "{what}: {:?}", radii(&h));
+        }
+        h.state_mut().c.s.auto_build = true;
+    }
+}
+
+/// 待つ間に状態を替えたら断る（状態で裏返る玉の、別の面に入れない）
+#[test]
+fn a_value_typed_before_the_state_is_switched_is_refused() {
+    let _g = serial();
+    let states = json!([{"name": "fwd"}, {"name": "back", "set": {"K": {"reversed": true}}}]);
+    let mut h = open_with("state", &[], states);
+    pick(&mut h, "fwd");
+    h.state_mut().c.build_doc();
+    settle(&mut h);
+    let j = first(&h, "K");
+    pick(&mut h, "back");
+    assert_eq!(radii(&h)[j], 50.0);
+    type_cell(&mut h, j, Col::R, 60.0);
+    settle(&mut h);
+    refused(&h, "state was switched");
+    assert!(
+        !radii(&h).iter().any(|r| r.abs() == 60.0),
+        "{:?}",
+        radii(&h)
+    );
+    h.state_mut().c.s.auto_build = true;
+}
+
+/// 今の状態の値を変えて玉が裏返っても断る
+#[test]
+fn a_value_typed_before_the_state_turns_the_lens_is_refused() {
+    let _g = serial();
+    let mut h = open_with("turn", &[], json!([{"name": "one"}]));
+    pick(&mut h, "one");
+    h.state_mut().c.build_doc();
+    settle(&mut h);
+    let j = first(&h, "K");
+    change(&mut h, |v| {
+        v["states"][0]["set"] = json!({"K": {"reversed": true}});
+    });
+    type_cell(&mut h, j, Col::R, 60.0);
+    settle(&mut h);
+    refused(&h, "removed or renumbered");
+    assert!(
+        !radii(&h).iter().any(|r| r.abs() == 60.0),
+        "{:?}",
+        radii(&h)
+    );
+    h.state_mut().c.s.auto_build = true;
+}
+
+/// 待たせた値を断ったら、それを待っていた保存もしない（「保存しました」で断りが隠れる）
+#[test]
+fn a_save_that_waits_for_a_refused_value_is_dropped() {
+    let _g = serial();
+    let mut h = open_with("save", &[], json!([]));
+    let j = first(&h, "K");
+    change(&mut h, |v| {
+        v["blocks"]
+            .as_array_mut()
+            .unwrap()
+            .retain(|b| b["id"] != "K");
+    });
+    type_cell(&mut h, j, Col::R, 60.0);
+    let out = temp("out");
+    let _ = std::fs::remove_file(&out);
+    h.state_mut().c.save_to(out.clone());
+    settle(&mut h);
+    refused(&h, "removed or renumbered");
+    assert!(!out.exists() && h.state().c.d.save_later.is_none());
+    h.state_mut().c.s.auto_build = true;
+}
+
+/// 組めない系で待たせた状態の表の編集は、理由を出してやめる（直した後に突然当たらない）。それを待つ保存もしない
+#[test]
+fn a_state_edit_that_waits_for_a_failed_build_is_dropped() {
+    let _g = serial();
+    let mut h = open_with("mc", &[], json!([{"name": "one"}, {"name": "two"}]));
+    let glass = |h: &mut Harness<'static, App>, g: &str| {
+        change(h, |v| {
+            block(v, "K")["source"]["surfaces"][0]["medium"] = json!(g);
+        });
+    };
+    glass(&mut h, "NO-SUCH-GLASS");
+    let face = Face {
+        id: "K".into(),
+        surf: 0,
+        field: "r".into(),
+        idx: None,
+    };
+    h.state_mut().c.vary_by_state(Item::Face(face));
+    assert_eq!(h.state().c.d.p.states.pending.len(), 1);
+    let out = temp("mc_out");
+    let _ = std::fs::remove_file(&out);
+    h.state_mut().c.save_to(out.clone());
+    settle(&mut h);
+    refused(&h, "NO-SUCH-GLASS");
+    assert!(h.state().c.d.p.states.pending.is_empty());
+    assert!(!out.exists());
+    let states = |h: &Harness<'static, App>| h.state().c.d.doc.truth_ref().states.clone();
+    let was = states(&h);
+    glass(&mut h, "N-BK7");
+    h.state_mut().c.build_doc();
+    settle(&mut h);
+    assert_eq!(states(&h), was);
+    h.state_mut().c.s.auto_build = true;
+}

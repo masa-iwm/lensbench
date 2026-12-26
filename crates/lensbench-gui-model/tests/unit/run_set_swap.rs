@@ -219,3 +219,37 @@ fn ideal_and_pair_rows_go_in_like_swap_write() {
         }
     }
 }
+
+/// 面の値を変えた玉の所でも、結果を入れた文書は `swap --write` と同じで、回したときの系になる（前の玉の上書きは残らない）
+#[test]
+fn a_row_on_an_edited_lens_goes_in_like_swap_write() {
+    let cat = LensCatalog::load(&[root().join("examples/lenses/LB")], &[&ZmxFileSource]).unwrap();
+    let env = Env {
+        step_files: None,
+        base: root().join("examples/projects"),
+        glass_dirs: vec![root().join("tests/glass")],
+        catalog: None,
+    };
+    let text = std::fs::read_to_string(root().join("examples/projects/P18_swap_two.json")).unwrap();
+    let mut v: serde_json::Value = serde_json::from_str(&text).unwrap();
+    let k = (v["blocks"].as_array().unwrap().iter())
+        .position(|b| b["id"] == "A")
+        .unwrap();
+    v["blocks"][k]["surface_edits"] = json!([{"surface": 0, "set": {"radius": 37.0}}]);
+    let p = Project::from_json(&v.to_string()).unwrap();
+    let sp = json!({"slots": [{"block": "A"}], "vars": ["gap.t=0.5:20"], "iters": 5});
+    let s = SwapSearch::new(
+        &p,
+        &env,
+        &cat,
+        SwapSpec::from_json(&sp.to_string()).unwrap(),
+    )
+    .unwrap();
+    let r = &s.run(Some(1))[0];
+    let (want, _) = s.fitted_project(r).unwrap();
+    let ops = insert_row_ops(&p, r).unwrap().unwrap();
+    let got = lensbench_project::doc_ops::apply(&p, &ops).unwrap();
+    let blocks = |p: &Project| serde_json::to_value(&p.blocks).unwrap();
+    assert_eq!(blocks(&got), blocks(&want));
+    assert!(blocks(&got)[k].get("surface_edits").is_none());
+}

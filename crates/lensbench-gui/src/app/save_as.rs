@@ -100,7 +100,8 @@ impl Core {
 
     /// 待たせた保存を、値を書き終えていれば書く（値を断ったら保存もやめ、理由を残す。[`Core::refuse_set`]）
     pub(super) fn save_held(&mut self) {
-        if !self.d.pending_set.is_empty() || self.d.sys.asked_back.is_some() {
+        let held = self.rows_waiting();
+        if held || !self.d.pending_set.is_empty() || self.d.sys.asked_back.is_some() {
             return;
         }
         let Some(path) = self.d.save_later.take() else {

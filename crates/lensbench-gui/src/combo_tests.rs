@@ -1,19 +1,7 @@
 //! [`crate::combo`] の試験
 
 use super::*;
-use serde_json::json;
-
-#[test]
-fn focus_distance() {
-    // 鏡が奇数枚の後（像の空間の屈折率が負）は局所の z が逆向き
-    let v = serde_json::json!({"bfl": -3.5, "index": {"object": 1.0, "image": -1.0}});
-    assert_eq!(paraxial_focus(&v), Some(3.5));
-    let v = serde_json::json!({"bfl": 12.0, "index": {"object": 1.0, "image": 1.0}});
-    assert_eq!(paraxial_focus(&v), Some(12.0));
-    // アフォーカル（無限は JSON で null）
-    let v = serde_json::json!({"bfl": null, "index": {"object": 1.0, "image": 1.0}});
-    assert_eq!(paraxial_focus(&v), None);
-}
+use serde_json::{json, Value};
 
 /// 構成を重ねた layout では光線の色は構成ごと、1 つなら視野ごと
 #[test]

@@ -20,6 +20,7 @@ mod menu;
 mod missing_glass;
 mod notices;
 mod overlay;
+mod refocus;
 mod results_labels;
 mod results_sheet;
 mod results_tables;

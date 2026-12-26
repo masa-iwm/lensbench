@@ -273,7 +273,7 @@ impl Core {
     /// 元のタブ: 別の窓 id から届いた操作を当てる（操作の列に入れるか、見え方・印はここで当てる）
     pub(super) fn take_fwd(&mut self, id: u64, f: Fwd) {
         match f {
-            Fwd::Refocus => self.d.doc.refocus = true,
+            Fwd::Refocus => self.d.doc.refocus = Some(lensbench_gui_model::refocus::Refocus::Added),
             Fwd::View { view } => {
                 view.apply(self);
                 // 送ってきた窓には送り返さない（ほかの窓には送る）

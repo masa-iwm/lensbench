@@ -225,7 +225,7 @@ fn flow_focus_from_the_menu_does_not_use_the_old_figure() {
             d.h.run_steps(3);
             if when != "settled" {
                 d.step_until("the focus is found", |a| {
-                    !a.c.busy_core() && !a.c.busy_short() && !a.c.d.doc.refocus
+                    !a.c.busy_core() && !a.c.busy_short() && a.c.d.doc.refocus.is_none()
                 });
                 d.h.run_steps(5);
                 hold(Hold::Nothing);

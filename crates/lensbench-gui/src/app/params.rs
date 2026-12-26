@@ -80,7 +80,7 @@ impl Core {
 
     /// 変えた値をまだ文書に書き終えていないか
     pub(super) fn setting(&self) -> bool {
-        !self.d.pending_set.is_empty() || self.d.param_back
+        !self.d.pending_set.is_empty() || self.d.param_back || self.rows_waiting()
     }
 
     /// 書き終えていない値か、それを待つ保存があれば、操作 op を書き終えた後に回して true（値が次の文書に入る・前の文書の

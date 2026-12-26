@@ -1,7 +1,7 @@
 //! レイアウト図の当たり判定とクリック・ドラッグ・キーの試験
 
 use super::*;
-use serde_json::json;
+use serde_json::{json, Value};
 
 /// 図を画面無しで回す。文書（玉 2 枚、絞りから 5 mm・10 mm・20 mm）と、serve の layout の結果
 struct Fig {

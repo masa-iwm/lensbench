@@ -83,7 +83,7 @@ impl ComboDoc {
             (self.place, self.picked) = (Place::After(k), Some(k));
         }
         if let crate::catalog::CatEdit::Fig { refocus: true, .. } = e {
-            self.refocus = true;
+            self.refocus = Some(crate::refocus::Refocus::Added);
         }
     }
 }

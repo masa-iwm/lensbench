@@ -190,7 +190,8 @@ Object → first element	物体 → 最初の要素
 Object → stop	物体 → 絞り
 Custom lens	カスタムレンズ
 Add	追加
-No paraxial focus (the system is afocal)	近軸の焦点がありません（アフォーカルなシステム）
+No paraxial focus (the light leaves the system parallel to the axis)	近軸の焦点がありません（光が軸と平行に出ていくシステム）
+The image was not moved (the added element forms no real paraxial image nearby)	像面は動かしていません（足した要素の後の近くに、近軸の実像がありません）
 Mirror	ミラー
 Gap	間隔
 Lock	ロック
@@ -2940,6 +2941,7 @@ Principal point	主点
 Anti-principal point	反主点
 Nodal point	節点
 Anti-nodal point	反節点
+Paraxial image of the object	物体の近軸像
 General	全般
 Global reference surface	グローバル座標の基準の面
 Total mass of the lenses	レンズの質量の合計
@@ -3117,6 +3119,9 @@ Each column is a state: a set of values that differ from the base. Each row is a
 The easiest way to add a row is the mark next to a value in the properties. "+ Row" adds one from a list.	行を足すには、プロパティの値の横の印を押すのが早道です。「+ 行」では一覧から選んで足します。
 Double-click a column header to make it the current state; right-click it to copy, insert, move, rename or delete. Right-click a cell to use the base value or to pick up another state or row. Empty a cell (Delete) to use the base value. To delete rows, select them with the row numbers and press Delete.	列の見出しをダブルクリックすると今の状態になり、右クリックで写す・足す・動かす・名前を変える・消すができます。セルの右クリックで、基本の値に戻すか、ほかの状態や行をピックアップします。セルを空にする（Delete）と基本の値に戻ります。行を消すには、行の番号で行を選んで Delete を押します。
 Auto update	自動で更新
+There are changes that the system, the table and the results do not show yet	システム・表・結果にまだ反映していない変更があります
+The state was switched before the update, so the typed value was not entered. Type it again in the updated table	更新の前に状態を替えたので、値は入れていません。更新した後の表でもう一度打ってください
+The surface was removed or renumbered by the update, so the typed value was not entered. Type it again in the updated table	更新で打った面が無くなったか番号が変わったので、値は入れていません。更新した後の表でもう一度打ってください
 Add elements from the tree (＋) or the Parts panel to see the layout here (light travels left to right).	ツリーの「＋」か「部品」パネルから要素を追加すると、ここにレイアウトが出ます（光は左から右へ）。
 Press "Update" in the status bar to see the layout	下の状態の行の「更新」でレイアウトが出ます
 Place a "Stop" from the tree (＋) anywhere in the sequence to set the stop there. Without one, a stop is placed automatically before the first element.	絞りはツリーの「＋」の「絞り」を並びの好きな所に置くとそこになります。置かなければ最初の要素の前に自動で置きます。

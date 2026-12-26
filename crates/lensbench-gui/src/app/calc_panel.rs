@@ -569,7 +569,7 @@ impl App {
         }
         fwd.extend(self.c.msgs.iter().filter_map(Fwd::from_msg));
         // カタログから足した玉の像面合わせの印・見え方（選んだ要素・今のセル・自動の作り直し）も元のタブへ
-        if std::mem::take(&mut self.c.d.doc.refocus) {
+        if self.c.d.doc.refocus.take().is_some() {
             fwd.push(Fwd::Refocus);
         }
         let view = ViewCopy::of(&self.c);

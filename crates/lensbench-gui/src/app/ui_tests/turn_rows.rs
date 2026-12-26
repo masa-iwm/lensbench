@@ -342,7 +342,7 @@ fn type_gap(h: &mut Harness<'static, App>, j: usize, x: f64) {
 }
 
 /// 文書を f で変える（面の表の外からの変更）
-fn change(h: &mut Harness<'static, App>, f: impl Fn(&mut Value)) {
+pub(super) fn change(h: &mut Harness<'static, App>, f: impl Fn(&mut Value)) {
     let c = &mut h.state_mut().c;
     let t = c.d.doc.truth();
     let mut v = serde_json::to_value(&t).unwrap();
@@ -354,7 +354,12 @@ fn change(h: &mut Harness<'static, App>, f: impl Fn(&mut Value)) {
 }
 
 /// 面の表の行 j の欄 col に x を打つ（表の操作として。断られたら文書は変わらない）。当たったか
-fn type_cell(h: &mut Harness<'static, App>, j: usize, col: lens_data::Col, x: f64) -> bool {
+pub(super) fn type_cell(
+    h: &mut Harness<'static, App>,
+    j: usize,
+    col: lens_data::Col,
+    x: f64,
+) -> bool {
     let c = &mut h.state_mut().c;
     let (fails, t) = (c.fails, c.d.doc.truth());
     c.on_ld(lens_data::Act::Edit {
@@ -367,10 +372,10 @@ fn type_cell(h: &mut Harness<'static, App>, j: usize, col: lens_data::Col, x: f6
     ok
 }
 
-/// 要素の自分の厚み・群の移動を変えた後、組み直しが終わる前に後ろの間隔を打つと、打った値になるか断る（行は変える前の
-/// 系のもので、間隔のうち空気のほかの分が今の文書と違う）。組み直した後は打った値になる
+/// 要素の自分の厚み・群の移動を変えた後、組み直しが終わる前に後ろの間隔を打っても、組み直した後に打った値になる（行は
+/// 変える前の系のもので、間隔のうち空気のほかの分が今の文書と違うので、そのまま当てると別の値になる）
 #[test]
-fn a_gap_typed_after_another_change_is_right_or_refused() {
+fn a_gap_typed_after_another_change_is_right() {
     let _g = serial();
     type Change = fn(&mut Value, f64);
     let cases: [(&str, Option<&str>, usize, Change); 2] = [
@@ -396,13 +401,8 @@ fn a_gap_typed_after_another_change_is_right_or_refused() {
                     h.run_steps(i / 2);
                 }
                 let x = t0 + 2.0 + i as f64;
-                let ok = type_cell(&mut h, j, lens_data::Col::T, x);
-                assert!(!ok || i > 1, "{f}: taken from the rows of the old system");
+                assert!(type_cell(&mut h, j, lens_data::Col::T, x), "{f} {i}");
                 settle(&mut h);
-                if !ok {
-                    assert!(type_cell(&mut h, j, lens_data::Col::T, x), "{f} {i}");
-                    settle(&mut h);
-                }
                 let got = h.state().c.d.sys.ld_rows[j].t;
                 assert!((got - x).abs() < 1e-9, "{f} {auto} {i}: {x} became {got}");
             }
@@ -436,8 +436,14 @@ fn a_cell_typed_after_inserting_a_surface_is_refused() {
     h.state_mut().c.on_ld(lens_data::Act::Ops(vec![
         json!({"op": "insert_surface", "at": a + 1}),
     ]));
-    assert!(!type_cell(&mut h, a + 1, r, -50.0));
+    let faces = |h: &Harness<'static, App>| -> Vec<f64> {
+        h.state().c.d.sys.ld_rows.iter().map(|x| x.r).collect()
+    };
+    type_cell(&mut h, a + 1, r, -50.0);
     settle(&mut h);
+    assert!(!faces(&h).contains(&-50.0), "{:?}", faces(&h));
+    let st = &h.state().c.d.status;
+    assert!(st.error && st.text.contains("renumbered"), "{}", st.text);
     assert!(type_cell(&mut h, a + 2, r, -50.0));
     settle(&mut h);
     assert_eq!(h.state().c.d.sys.ld_rows[a + 2].r, -50.0);
@@ -513,10 +519,10 @@ fn a_gap_typed_after_changing_a_mirror_is_refused() {
     }
 }
 
-/// 傾けた要素・群の中の長さを変えた直後の、後ろの間隔は断る（後ろの座標の行の厚みのうち空気のほかの分が、中の長さと
-/// 傾きで変わる）。組み直した後は打った値になる
+/// 傾けた要素・群の中の長さを変えた直後の、後ろの間隔は組み直してから当てる（後ろの座標の行の厚みのうち空気のほかの分が、中の長さと
+/// 傾きで変わる）
 #[test]
-fn a_gap_typed_after_a_length_inside_a_tilted_range_is_refused() {
+fn a_gap_typed_after_a_length_inside_a_tilted_range_waits() {
     let _g = serial();
     let t = lens_data::Col::T;
     type Change = fn(&mut Value);
@@ -536,9 +542,11 @@ fn a_gap_typed_after_a_length_inside_a_tilted_range_is_refused() {
         change(&mut h, edit);
         settle(&mut h);
         assert!(type_cell(&mut h, inner, t, 9.0), "{f} {inner}");
-        assert!(!type_cell(&mut h, tail, t, 30.0), "{f} {inner}");
+        assert!(type_cell(&mut h, tail, t, 30.0), "{f} {inner}");
         settle(&mut h);
         assert_eq!(h.state().c.d.sys.ld_rows[inner].t, 9.0);
+        let got = h.state().c.d.sys.ld_rows[tail].t;
+        assert!((got - 30.0).abs() < 1e-9, "{f} {inner}: {got}");
         assert!(type_cell(&mut h, tail, t, 30.0), "{f} {inner}");
         // 群の外の間隔は、続けて打てる
         assert!(type_cell(&mut h, tail, t, 31.0), "{f} {inner}");
@@ -559,10 +567,10 @@ fn tilted_pair(v: &mut Value) {
     g["tilt"] = json!([30, 0, 0]);
 }
 
-/// 傾けた範囲の中にソルブで決まる厚みがあれば、材料を変えた直後の後ろの間隔は断る（ソルブの厚みが動くと、後ろの座標の
-/// 行の厚みのうち空気のほかの分も変わる）。組み直した後は打った値になる
+/// 傾けた範囲の中にソルブで決まる厚みがあれば、材料を変えた直後の後ろの間隔は組み直してから当てる（ソルブの厚みが動くと、後ろの座標の
+/// 行の厚みのうち空気のほかの分も変わる）
 #[test]
-fn a_gap_typed_after_a_change_that_moves_a_solve_in_a_tilted_range_is_refused() {
+fn a_gap_typed_after_a_change_that_moves_a_solve_in_a_tilted_range_waits() {
     let _g = serial();
     let mut h = open_sample("P7_zmx_groups");
     change(&mut h, |v| {
@@ -581,8 +589,6 @@ fn a_gap_typed_after_a_change_that_moves_a_solve_in_a_tilted_range_is_refused() 
     });
     assert_eq!(c.fails, fails);
     let t = lens_data::Col::T;
-    assert!(!type_cell(&mut h, 10, t, 9.75));
-    settle(&mut h);
     assert!(type_cell(&mut h, 10, t, 9.75));
     settle(&mut h);
     let got = h.state().c.d.sys.ld_rows[10].t;

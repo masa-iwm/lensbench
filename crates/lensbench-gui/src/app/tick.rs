@@ -111,13 +111,14 @@ impl App {
         // 組合せの版をここで進める（以下と次の画面の「写しと同じか」は版で見る）
         self.c.d.doc.sync();
         // 最後に玉を足した組合せの系ができたら、像面を近軸の焦点へ
-        if self.c.d.doc.refocus
+        if self.c.d.doc.refocus.is_some()
             && self.c.d.loc.file.is_some()
             && self.c.d.loc.built_combo.same(&self.c.d.doc)
             && !self.c.busy_short()
         {
-            self.c.d.doc.refocus = false;
-            self.c.request_focus();
+            if let Some(how) = self.c.d.doc.refocus.take() {
+                self.c.request_focus(how);
+            }
         }
         // 貼り付けの残りがあれば、値まで当ててから段を区切る
         let wait = self.c.paste_tick() | self.c.refocusing();
@@ -266,6 +267,8 @@ impl App {
             }
             None => {}
         }
+        self.c.held_rows_tick();
+        self.c.states_tick();
         self.c.flush_set();
         self.c.save_held();
         self.c.run_put_off();

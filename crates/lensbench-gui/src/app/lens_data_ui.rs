@@ -279,7 +279,8 @@ impl Core {
     /// 操作にできない編集は断る。どれも当たったか（当たらなければ理由を出してある）
     pub(super) fn apply_mc_edits(&mut self) -> bool {
         let mut ok = true;
-        for mut e in std::mem::take(&mut self.d.p.states.pending) {
+        let mut edits = std::mem::take(&mut self.d.p.states.pending).into_iter();
+        while let Some(mut e) = edits.next() {
             // 材料は文書に入れる名前に（レンズデータの表と同じ）
             let glasses = self.doc_glasses();
             match e.name_glass(&glasses, &self.d.sys.ld_rows) {
@@ -314,11 +315,17 @@ impl Core {
                 let ops = e.ops(&t, &*mc, self.d.doc.gui_view(), &self.d.p.states, &now);
                 (ops, read.get())
             };
-            // 今の系の値を書く編集は、行が今の文書のものになってから（自動で組み直さない設定なら、rows_ready が組み直す）
+            // 今の系の値を書く編集は、行が今の文書のものになってから（自動で組み直さない設定なら、rows_ready が組み直す）。
+            // 組み直しの途中なら、残りの編集と一緒に待たせる（[`Core::states_tick`]）
             let ops = match (ops, read) {
-                (Some(Ok(_)), true) if !current => Some(self.rows_ready().and_then(|()| {
-                    Err(tr("The system is being rebuilt. Try again when it is done").into())
-                })),
+                (Some(Ok(_)), true) if !current => {
+                    let ready = self.rows_ready();
+                    if ready.is_ok() || self.rebuilding() {
+                        self.d.p.states.pending = std::iter::once(e).chain(edits).collect();
+                        return false;
+                    }
+                    Some(ready.map(|()| Default::default()))
+                }
                 (ops, _) => ops,
             };
             match ops {
@@ -349,6 +356,27 @@ impl Core {
             }
         }
         ok
+    }
+
+    /// 組み直しを待たせた状態の表の編集を、組み直しが終わってから当てる。組めない系なら理由を出してやめる
+    pub(super) fn states_tick(&mut self) {
+        let waiting = self.busy_core() || self.busy_short() || self.d.load_stale;
+        if self.d.p.states.pending.is_empty() || waiting {
+            return;
+        }
+        let fails = self.fails;
+        match self.rows_ready() {
+            Ok(()) => _ = self.apply_mc_edits(),
+            Err(_) if self.rebuilding() => {}
+            Err(why) => {
+                self.d.p.states.pending.clear();
+                self.refuse_rows(why);
+            }
+        }
+        // 書けなければ、待たせた保存・操作もやめる
+        if self.fails != fails {
+            self.drop_waiting();
+        }
     }
 
     /// 今の系の要素の面と、系の面の番号の対応

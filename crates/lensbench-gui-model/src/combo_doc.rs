@@ -14,8 +14,8 @@ pub struct ComboDoc {
     pub place: Place,
     /// 選んでいる要素（経路の上の番号。カタログの玉に差し替える相手）
     pub picked: Option<usize>,
-    /// 最後に玉を足した: 系ができたら像面を近軸の焦点へ動かす
-    pub refocus: bool,
+    /// 系ができたら像面を近軸の焦点へ動かす（最後に玉を足した・メニューで選んだ）
+    pub refocus: Option<crate::refocus::Refocus>,
     /// 文書の版。文書を置くたび（[`ComboDoc::set_doc`]）に 1 つ進める（写しと同じかは版で見て、毎フレーム文書を
     /// 丸ごと比べない）
     pub rev: u64,
@@ -100,7 +100,7 @@ impl ComboDoc {
         ComboDoc {
             place: Place::End,
             picked: None,
-            refocus: false,
+            refocus: None,
             rev: 0,
             views: ViewCache::default(),
             doc: Doc::default(),

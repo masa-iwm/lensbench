@@ -98,6 +98,7 @@ const LABELS: &[(&str, &str, &str, Q)] = &[
     ("cardinal", "anti_principal", n_("Anti-principal point"), Q::Length),
     ("cardinal", "nodal", n_("Nodal point"), Q::Length),
     ("cardinal", "anti_nodal", n_("Anti-nodal point"), Q::Length),
+    ("cardinal", "paraxial_image", n_("Paraxial image of the object"), Q::Length),
     ("prescription", "focal_length", n_("Focal length in the medium"), Q::Length),
     ("prescription", "focal", n_("Focal point"), Q::Length),
     ("prescription", "principal", n_("Principal point"), Q::Length),

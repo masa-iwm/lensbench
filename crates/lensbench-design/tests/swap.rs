@@ -1101,3 +1101,76 @@ fn a_cancelled_combination_leaves_no_result() {
     let _ = std::fs::remove_dir_all(&tmp);
     assert!(s.eval(0).unwrap().to_value()["merit"].is_number());
 }
+
+/// 面の値を変えた玉を差し替えると、候補は市販の形のまま比べる（変えていない玉の所と同じ順位・同じ値）。書き出しにも
+/// 前の玉の上書きは残らない。前面の絞りは残る
+#[test]
+fn an_edited_lens_does_not_shape_the_candidates() {
+    let (p, dir) = project();
+    let c = cat();
+    let mut v = serde_json::to_value(&p).unwrap();
+    let at = |v: &serde_json::Value, id: &str| {
+        let bs = v["blocks"].as_array().unwrap();
+        bs.iter().position(|b| b["id"] == id).unwrap()
+    };
+    let k = at(&v, "A");
+    v["blocks"][k]["surface_edits"] = json!([{"surface": 0, "set": {"radius": 37.0}}]);
+    v["blocks"][k]["surface_ops"] =
+        json!([{"op": "add_solve", "surface": 1, "kind": "marginal_height", "value": 0}]);
+    let edited = Project::from_json(&v.to_string()).unwrap();
+    let run = |p: &Project, sp: SwapSpec| {
+        let e = env(dir.clone());
+        let s = SwapSearch::new(p, &e, &c, sp).unwrap();
+        let mut rows = s.run(None);
+        swap::sort_results(&mut rows);
+        let (best, _) = s.fitted_project(&rows[0]).unwrap();
+        (rows, serde_json::to_value(&best.blocks).unwrap())
+    };
+    let want = run(&p, spec(vec![slot("A")]));
+    assert!(want.0.len() > 1 && want.0[0].fit.is_some());
+    let got = run(&edited, spec(vec![slot("A")]));
+    assert_eq!(got.0, want.0);
+    assert_eq!(got.1, want.1);
+    assert!(got.1[k].get("surface_edits").is_none() && got.1[k].get("surface_ops").is_none());
+    // 2 枚組にも置ける
+    let mut pair = slot("A");
+    pair.pair = Some(Default::default());
+    let mut sp = spec(vec![pair]);
+    sp.iters = 3;
+    assert_eq!(run(&edited, sp.clone()).0, run(&p, sp).0);
+}
+
+/// 回す状態がレンズの中身（面の値・品・向き）を変えると、候補がその値で上書きされるので断る。回さない状態は構わない
+#[test]
+fn a_state_that_changes_the_lens_itself_is_refused() {
+    let (p, dir) = project();
+    let c = cat();
+    let mut v = serde_json::to_value(&p).unwrap();
+    v["states"] = json!([
+        {"name": "base"},
+        {"name": "bent", "set": {"A": {"surface_edits": [{"surface": 0, "set": {"radius": 37.0}}]}}},
+        {"name": "turned", "set": {"A": {"reversed": true}}},
+        {"name": "picked", "picks": [{"to": {"block": "A", "surface": 0, "field": "radius"}, "from": "bent"}]},
+        {"name": "moved", "set": {"A": {"decenter": [0.1, 0.0]}}},
+    ]);
+    let p = Project::from_json(&v.to_string()).unwrap();
+    let new = |states: &[&str], state: Option<&str>| {
+        let mut sp = spec(vec![slot("A")]);
+        sp.states = states.iter().map(|x| x.to_string()).collect();
+        sp.state = state.map(Into::into);
+        let e = env(dir.clone());
+        SwapSearch::new(&p, &e, &c, sp)
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    };
+    for bad in ["bent", "turned", "picked"] {
+        for r in [new(&["base", bad], None), new(&[], Some(bad))] {
+            let e = r.unwrap_err();
+            assert!(
+                e.contains(&format!("state {bad} changes the lens itself")),
+                "{e}"
+            );
+        }
+    }
+    new(&["base", "moved"], None).unwrap();
+}

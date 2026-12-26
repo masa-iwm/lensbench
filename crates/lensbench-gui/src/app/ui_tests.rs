@@ -15,6 +15,7 @@ mod mech_card;
 // 文書を 2 つ持つ（画面には出さない）
 mod docs;
 // 折り返す光束の面の表の値
+mod held_rows;
 mod turn_rows;
 // 操作の記録と流し直し
 mod replay;

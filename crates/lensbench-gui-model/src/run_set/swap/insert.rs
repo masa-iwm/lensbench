@@ -1,6 +1,5 @@
 //! 差し替え探索の結果の行を組合せ（文書）に入れる
 
-use lensbench_docedit::elem::{prelude::*, ElemKind};
 use serde_json::json;
 
 use lensbench_design::swap::SwapResult;
@@ -36,7 +35,7 @@ pub fn insert_row_ops(
                 &[&b],
             )));
         }
-        // 理想レンズの所・2 枚組は、置くブロックの並びに置き換える（swap --write と同じ形）
+        // 置くブロックは swap --write と同じ形
         let gap = if l.second.is_some() {
             let name = pair_gap_var(b);
             match vars.iter().find(|v| v.name == name).and_then(|v| v.x) {
@@ -53,7 +52,7 @@ pub fn insert_row_ops(
         };
         match placed_blocks(t, l, gap) {
             Err(e) => return Some(Err(e.to_string())),
-            Ok(Some(new)) => {
+            Ok(new) => {
                 let mut new = new.into_iter();
                 let first = new.next()?;
                 lens_ops.push(DocOp::ReplaceBlock {
@@ -72,22 +71,8 @@ pub fn insert_row_ops(
                         into: None,
                     });
                 }
-                continue;
             }
-            Ok(None) => {}
         }
-        let old = lensbench_project::doc_ops::find_block(&t.blocks, b)?;
-        let old = lensbench_docedit::doc_from::block_of(&serde_json::to_value(old).ok()?).ok()?;
-        let cat = Block::new_catalog(&l.vendor, &l.part);
-        let mut pk = old.retyped(ElemKind::Catalog);
-        pk.set_block(cat.clone());
-        pk.keep_place(&old);
-        pk.set_reversed(l.reversed);
-        pk.set_stop_front(old.stop_front());
-        lens_ops.push(DocOp::ReplaceBlock {
-            block: b.clone(),
-            with: Box::new(pk.out_block(b)),
-        });
     }
     // 間隔は置き換える前の文書に当てる（理想レンズの後ろに足す空気より先に、元の空気へ書く）
     let mut ops = Vec::new();

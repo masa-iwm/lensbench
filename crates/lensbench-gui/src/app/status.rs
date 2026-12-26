@@ -3,6 +3,9 @@
 use super::*;
 use lensbench_docedit::sys_parts::SysParts;
 
+/// 「自動で更新」を字で出す行の幅
+const NAMED_TOGGLE: f32 = 1100.0;
+
 impl App {
     /// 下の状態の行: 状態、面・視野・波長の数、焦点距離・F 値・NA・全長・像高、版
     pub(super) fn status_bar(&mut self, ui: &mut Ui) {
@@ -298,18 +301,36 @@ impl Core {
             return;
         }
         let auto = self.s.auto_build;
+        // 字の無い印だけでは切り替えと分からない（狭い画面では印だけ）
+        let face = if ui.available_width() > NAMED_TOGGLE {
+            format!("⟳ {}", tr("Auto update"))
+        } else {
+            "⟳".into()
+        };
         if ui
-            .selectable_label(auto, "⟳")
+            .selectable_label(auto, face)
             .accessible_name(tr("Auto update"))
             .on_hover_text(tr("Auto update: rebuild the system on every change"))
             .clicked()
         {
             self.s.auto_build = !auto;
         }
-        if (!auto || (self.d.layout_data.is_none() && !self.busy_short()))
-            && ui.button(tr("Update")).clicked()
-        {
-            self.msgs.push(Msg::Combo(combo::Act::Build));
+        if !auto || (self.d.layout_data.is_none() && !self.busy_short()) {
+            // 反映していない変更があれば、色を変えて知らせる
+            let waiting = !auto && !self.d.loc.built_combo.same(&self.d.doc);
+            let r = if waiting {
+                let text = RichText::new(format!("● {}", tr("Update")));
+                ui.button(text.color(theme::warn(ui.visuals())))
+                    .accessible_name(tr("Update"))
+                    .on_hover_text(tr(
+                        "There are changes that the system, the table and the results do not show yet",
+                    ))
+            } else {
+                ui.button(tr("Update"))
+            };
+            if r.clicked() {
+                self.msgs.push(Msg::Combo(combo::Act::Build));
+            }
         }
     }
 

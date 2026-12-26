@@ -247,7 +247,8 @@ Cooke トリプレットの 7° の視野で、係数 1.5・3 のガウスの RM
   表の桁（大きさ 4e-7 波、向き 5e-5°）まで合う。係数はいつも Standard（種類の設定は無い）なので、`zernike` の係数と比べるときは、`zernike` の側に `--kind standard` を付ける。OpticStudio の出力の見出しの「Width of Y-Field」は X の幅を出す（グリッドは Y の幅どおり）。
   GUI では「画質」の群で、地図（非点・コマは大きさと向きを選ぶ）。
 - `cardinal`（Cardinal Points 相当）: 面 `first`〜`last`（デフォルトは面 1〜像面）の近軸のシステムの焦点・主点・反主点・節点・反節点と焦点距離（媒質の中・空気換算）。
-  物体空間の点は面 `first` の頂点から、像空間の点は面 `last` の頂点から、それぞれの局所 z で測る。値は Python の `System.cardinal()`（CLI の `cardinal` と同じ）・
+  物体空間の点は面 `first` の頂点から、像空間の点は面 `last` の頂点から、それぞれの局所 z で測る。`paraxial_image` は軸上の物点の近軸像の位置
+  （面 `last` の頂点から。`first` によらず物体から追う。物体が無限遠なら後側焦点と同じ）。値は Python の `System.cardinal()`（CLI の `cardinal` と同じ）・
   メリットファンクションの CARD と同じ（OpticStudio との照合は `crates/lensbench-core/tests/cardinal.rs`）。ミラー 2 枚の M1 では、OpticStudio の物体空間の
   前側焦点・主点（−675.7・−3.2 mm）はそこへ向かう光線が平行に出ない点で、lensbench の値（+675.7・+1348.3 mm、向かう光線が平行に出る）と
   違う（像空間は一致）。GUI では「表・システム」の群。

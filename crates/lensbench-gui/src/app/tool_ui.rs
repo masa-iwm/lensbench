@@ -397,7 +397,7 @@ impl Core {
         match r {
             Ok(()) => {
                 if let CatEdit::Fig { refocus: true, .. } = e {
-                    self.d.doc.refocus = true;
+                    self.d.doc.refocus = Some(lensbench_gui_model::refocus::Refocus::Added);
                 }
             }
             Err(e) => self.fail(format!("{}: {e}", tr("The change could not be applied"))),

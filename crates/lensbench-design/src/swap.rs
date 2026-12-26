@@ -617,6 +617,9 @@ impl<'a> SwapSearch<'a> {
             all.dedup();
             fill_infos(cat, &all, &env.glass_dirs, &mut infos);
         }
+        let used: Vec<&str> = (spec.state.iter().chain(&spec.states))
+            .map(String::as_str)
+            .collect();
         let mut picks = Vec::new();
         let mut sites = Vec::new();
         let mut gap_vars = Vec::new();
@@ -637,12 +640,12 @@ impl<'a> SwapSearch<'a> {
             )
             .map_err(|e| format!("block {}: {e}", sl.block))?;
             let site = Site::of(&b, &sl.block)?;
-            site.check_states(&p, &sl.block)?;
+            site.check_states(&p, &sl.block, &used)?;
             if let Some(pr) = &sl.pair {
                 slot::check_pair(&sl.block, pr)?;
-                if !site.plain {
+                if site.inner_stop {
                     return Err(format!(
-                        "place {}: surface edits and operations of the lens can't be carried to a pair (remove them)",
+                        "place {}: the stop on a surface other than the front of the lens can't be carried to a pair (move the stop)",
                         sl.block
                     )
                     .into());
@@ -783,12 +786,12 @@ impl<'a> SwapSearch<'a> {
             let Some(c) = *c else { continue };
             let pk = &self.picks[k][c];
             let sl = &self.spec.slots[k];
+            let part = |c: &Candidate, reversed: bool| SwapPart {
+                vendor: c.vendor.clone(),
+                part: c.part.clone(),
+                reversed,
+            };
             if self.sites[k].replaces(sl.pair.as_ref()) {
-                let part = |c: &Candidate, reversed: bool| SwapPart {
-                    vendor: c.vendor.clone(),
-                    part: c.part.clone(),
-                    reversed,
-                };
                 let second = match (&pk.second, &sl.pair) {
                     (Some((b, rb)), Some(_)) => Some(part(b, *rb)),
                     _ => None,
@@ -806,15 +809,8 @@ impl<'a> SwapSearch<'a> {
                 continue;
             }
             // new で id が 1 つだけの玉のブロックであることを確かめてある
-            if let Some(Block::Lens {
-                source, reversed, ..
-            }) = find_block_mut(&mut p.blocks, &self.spec.slots[k].block)
-            {
-                *source = LensSource::Catalog {
-                    vendor: pk.lens.vendor.clone(),
-                    part: pk.lens.part.clone(),
-                };
-                *reversed = pk.reversed;
+            if let Some(b) = find_block_mut(&mut p.blocks, &sl.block) {
+                slot::put_part(b, &part(&pk.lens, pk.reversed));
             }
         }
         Ok(p)
