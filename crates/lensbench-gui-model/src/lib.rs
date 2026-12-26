@@ -46,6 +46,7 @@ pub mod panel;
 pub mod plane;
 pub mod print;
 pub mod refocus;
+pub mod report_order;
 pub mod results;
 pub mod run_apply;
 pub mod run_out;

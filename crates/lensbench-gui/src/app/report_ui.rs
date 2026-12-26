@@ -3,6 +3,8 @@
 //! 同梱の並び（[`ReportLayout::with_analyses`]）。並びのファイル（CLI の `report --layout` と同じ JSON）を読み書きする
 
 use super::*;
+pub(super) use lensbench_gui_model::report_order::{builtin, file_text, item_label};
+use lensbench_gui_model::report_order::{fixed_items, has_section, params_text, read_params, Op};
 use lensbench_project::report_layout::{ReportItem, ReportLayout};
 
 /// タブで直す並び
@@ -23,60 +25,9 @@ pub(super) struct ReportEd {
     params: Vec<(Map<String, Value>, String)>,
 }
 
-/// 同梱の並び
-pub(super) fn builtin() -> ReportLayout {
-    ReportLayout::with_analyses(&[])
-}
-
 /// 並びの JSON を読む（形と、どの解析もレポートに載せられるか）
 pub(crate) fn parse(v: &Value) -> Result<ReportLayout, String> {
-    let l = ReportLayout::from_value(v)?;
-    lensbench_engine::report::check_layout(&l)?;
-    Ok(l)
-}
-
-/// 並びのファイル（JSON、末尾に改行）
-pub(crate) fn file_text(l: &ReportLayout) -> String {
-    serde_json::to_string_pretty(&l.to_value()).unwrap_or_default() + "\n"
-}
-
-/// 項目の名前（今の言語。節の見出しと同じ言葉）
-pub(crate) fn item_label(it: &ReportItem) -> String {
-    let en = match it {
-        ReportItem::Summary => "System summary",
-        ReportItem::States => "States",
-        ReportItem::Layout { .. } => "Layout",
-        ReportItem::Surfaces => "Surfaces",
-        ReportItem::Lenses => "Lenses",
-        ReportItem::Parts => "Parts list",
-        ReportItem::Cardinal => "Cardinal points",
-        ReportItem::Analysis(a) => return layout::analysis_label(&a.name),
-    };
-    tr(en).to_string()
-}
-
-/// 足せる節（解析のほか。同じ節は 1 つだけ載るので、並びにある節は足せない）
-fn fixed_items() -> [ReportItem; 7] {
-    [
-        ReportItem::Summary,
-        ReportItem::States,
-        ReportItem::Layout {
-            labels: false,
-            dims: false,
-        },
-        ReportItem::Surfaces,
-        ReportItem::Lenses,
-        ReportItem::Parts,
-        ReportItem::Cardinal,
-    ]
-}
-
-/// 同じ種類の節か（解析は名前まで）
-fn same_kind(a: &ReportItem, b: &ReportItem) -> bool {
-    match (a, b) {
-        (ReportItem::Analysis(x), ReportItem::Analysis(y)) => x.name == y.name,
-        _ => std::mem::discriminant(a) == std::mem::discriminant(b),
-    }
+    lensbench_gui_model::report_order::parse(v, lensbench_engine::report::check_analysis)
 }
 
 /// レポートに載せられる解析（図の記述を作る解析とスポット）: (名前, 表示名)
@@ -86,35 +37,6 @@ fn report_analyses() -> Vec<(&'static str, String)> {
         .filter(|a| lensbench_engine::report::check_analysis(a.0).is_ok())
         .map(|a| (a.0, tr(a.1).to_string()))
         .collect()
-}
-
-/// 解析の設定の欄の字（空の設定は空の字）
-fn params_text(m: &Map<String, Value>) -> String {
-    if m.is_empty() {
-        String::new()
-    } else {
-        Value::Object(m.clone()).to_string()
-    }
-}
-
-/// 解析の設定の欄を読む（空は既定の設定）
-fn read_params(t: &str) -> Result<Map<String, Value>, String> {
-    if t.trim().is_empty() {
-        return Ok(Map::new());
-    }
-    match serde_json::from_str::<Value>(t) {
-        Ok(Value::Object(m)) => Ok(m),
-        Ok(_) => Err(tr("The settings must be a JSON object").to_string()),
-        Err(e) => Err(e.to_string()),
-    }
-}
-
-/// 並びの 1 行への操作
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Op {
-    Up(usize),
-    Down(usize),
-    Remove(usize),
 }
 
 impl ReportEd {
@@ -135,28 +57,8 @@ impl ReportEd {
 
     /// 行を動かす・外す（欄も一緒に）
     fn apply(&mut self, l: &mut ReportLayout, op: Op) {
-        let n = l.items.len();
-        match op {
-            Op::Up(i) if i > 0 && i < n => {
-                l.items.swap(i - 1, i);
-                if i < self.params.len() {
-                    self.params.swap(i - 1, i);
-                }
-            }
-            Op::Down(i) if i + 1 < n => {
-                l.items.swap(i, i + 1);
-                if i + 1 < self.params.len() {
-                    self.params.swap(i, i + 1);
-                }
-            }
-            Op::Remove(i) if i < n => {
-                l.items.remove(i);
-                if i < self.params.len() {
-                    self.params.remove(i);
-                }
-            }
-            _ => {}
-        }
+        op.apply(&mut self.params);
+        op.apply(&mut l.items);
     }
 
     /// 並びの表と「追加」（変えたら true）。enabled が false なら見せるだけ
@@ -244,7 +146,7 @@ impl ReportEd {
             let mut add = None;
             lensbench_gui_kit::widgets::menu::menu_button(ui, tr("Add a section"), |ui| {
                 for it in fixed_items() {
-                    let have = l.items.iter().any(|x| same_kind(x, &it));
+                    let have = has_section(l, &it);
                     if ui
                         .add_enabled(!have, egui::Button::new(item_label(&it)))
                         .clicked()
@@ -493,14 +395,6 @@ mod tests {
         d.apply(&mut l, Op::Down(last));
         d.apply(&mut l, Op::Remove(99));
         assert_eq!(l, before);
-    }
-
-    #[test]
-    fn params_field_reads_objects_only() {
-        assert_eq!(read_params("  ").unwrap(), Map::new());
-        assert_eq!(read_params(r#"{"rays": 5}"#).unwrap()["rays"], json!(5));
-        assert!(read_params("[1]").is_err());
-        assert!(read_params("{").is_err());
     }
 
     #[test]
