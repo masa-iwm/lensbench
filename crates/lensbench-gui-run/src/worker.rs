@@ -271,7 +271,7 @@ impl Tag {
     }
 
     /// 長い計算（ネイティブは別のスレッドで回し、[`Worker::busy_core`]・[`Worker::busy_short`] に数えない）。
-    /// 下書きの Worker の `cad_step`（配布元から大きい STEP を取る）とカタログの一覧（控えが無いと数秒かかる）も、
+    /// カタログの Worker の `cad_step`（配布元から大きい STEP を取る）とカタログの一覧（控えが無いと数秒かかる）も、
     /// 図の下書きとファイルを開くのを待たせない
     pub fn long(&self) -> bool {
         matches!(
@@ -284,6 +284,21 @@ impl Tag {
                 | Tag::RunAnalysis(_)
                 | Tag::CadStep
                 | Tag::Lenses
+        )
+    }
+
+    /// 文書によらない、カタログと品の要求。文書の下書きと分けて、アプリに 1 つの Worker（[`Worker::catalog`]）で回す
+    pub fn catalog(&self) -> bool {
+        matches!(
+            self,
+            Tag::Glasses
+                | Tag::Lenses
+                | Tag::LensPreview(_)
+                | Tag::Folders
+                | Tag::UserCatalog(_)
+                | Tag::CatalogFill
+                | Tag::CadStep
+                | Tag::CatalogStep
         )
     }
 
@@ -569,6 +584,8 @@ pub enum Kind {
     Main,
     /// 下書き（[`Worker::preview`]）
     Preview,
+    /// カタログ（[`Worker::catalog`]。Web 版は下書きと同じ Web Worker で回す）
+    Catalog,
     /// テスト用の呼び出し
     #[cfg(test)]
     Test(CallFn),
@@ -578,7 +595,7 @@ impl Kind {
     fn call(self) -> CallFn {
         match self {
             Kind::Main => main_call,
-            Kind::Preview => preview_call,
+            Kind::Preview | Kind::Catalog => preview_call,
             #[cfg(test)]
             Kind::Test(f) => f,
         }
@@ -588,7 +605,7 @@ impl Kind {
     #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
     fn code(self) -> u8 {
         match self {
-            Kind::Preview => 1,
+            Kind::Preview | Kind::Catalog => 1,
             _ => 0,
         }
     }
@@ -870,10 +887,17 @@ impl Worker {
         &self.engine
     }
 
-    /// レイアウト図の下書きとカタログの一覧用（`preview`・`glasses`・`lenses`・`catalog_items`・`catalog_edit`・`folders`・`cad_step`・`catalog_step`・`doc_peek`・`add_states` だけを受ける。serve の系・順番待ちとは
-    /// 別に回すので、解析を回している間も図とカタログが出る）
+    /// 文書のレイアウト図の下書きとファイルを開く前の下調べ用（`preview`・`doc_peek`・`add_states`。serve の系・順番待ちとは
+    /// 別に回すので、解析を回している間も図が出る）
     pub fn preview(engine: (Engine, u64), repaint: impl Fn() + Send + Sync + 'static) -> Worker {
         Self::with_call(engine, None, repaint, false, Kind::Preview)
+    }
+
+    /// カタログの一覧と品の要求用（[`Tag::catalog`]）。アプリに 1 つで、頼んだときの文書を閉じても返事が届く
+    pub fn catalog(engine: Engine, repaint: impl Fn() + Send + Sync + 'static) -> Worker {
+        // 文書の番号（0 から順に付く）と重ならない番号
+        let doc = u64::from(u32::MAX);
+        Self::with_call((engine, doc), None, repaint, false, Kind::Catalog)
     }
 
     #[cfg_attr(target_arch = "wasm32", allow(unused_variables))]
@@ -936,7 +960,7 @@ impl Worker {
                     })
                     .expect("cannot start the computation thread");
             };
-            // 長い要求のスレッドは本体の Worker と、下書きの Worker（品の STEP の取得）に
+            // 長い要求のスレッドは本体の Worker と、カタログの Worker（品の STEP の取得）に
             let lane = |name: &str| {
                 let (tx, jobs) = channel::<Job>();
                 // 長い要求は系が変わっても止めない（止めるのは stop）
@@ -948,9 +972,9 @@ impl Worker {
                 spawn(name, jobs, r);
                 tx
             };
-            let draft = !matches!(kind, Kind::Main);
-            let long = (cancels || draft).then(|| lane("lensbench-worker-long"));
-            let list = draft.then(|| lane("lensbench-worker-list"));
+            let catalog = !matches!(kind, Kind::Main | Kind::Preview);
+            let long = (cancels || catalog).then(|| lane("lensbench-worker-long"));
+            let list = catalog.then(|| lane("lensbench-worker-list"));
             spawn("lensbench-worker", jobs, runner);
             (long, list)
         };

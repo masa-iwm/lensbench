@@ -2,10 +2,21 @@
 
 use crate::i18n::{n_, tr, trf};
 
-/// スポットの枠の下の RMS 半径（r は unit の値）
-pub fn rms_radius(r: f64, unit: &str) -> String {
+/// スポットの枠の下の RMS 半径（r は unit の値）。枠に入るものを [`fitting`] で選べるように、長い順の書き方
+pub fn rms_radius(r: f64, unit: &str) -> [String; 3] {
     let r = lensbench_core::text::fmt_sig(r, 3);
-    trf("RMS radius {} {}", &[&r, &unit])
+    [
+        trf("RMS radius {} {}", &[&r, &unit]),
+        format!("RMS {r} {unit}"),
+        format!("{r} {unit}"),
+    ]
+}
+
+/// 並べて見せる書き方をそろえて選ぶ: 書き方ごとのいちばん広い幅 widths のうち、幅 w に入る最初のもの。どれも入らなければ最後
+pub fn fitting(widths: &[f32], w: f32) -> usize {
+    let last = widths.len().saturating_sub(1);
+    // 丸めで 1 行に入らないと言わないように
+    (widths.iter().position(|&x| x <= w + 0.5)).unwrap_or(last)
 }
 
 /// [`rms_radius`] の説明

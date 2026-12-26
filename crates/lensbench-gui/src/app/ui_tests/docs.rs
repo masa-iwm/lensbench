@@ -134,10 +134,10 @@ fn background_tab_receives_its_replies() {
     assert_eq!(h.state().c.d.id, first);
 }
 
-/// 品の一覧はアプリに 1 つ: 別の文書が後から別の並びで頼んだ一覧を、先に頼んだ文書に遅れて届いた一覧が上書きしない。
-/// 先に頼んだ方が先に届いても、後の方が届くまで読み込み中のまま
+/// 品の一覧はアプリに 1 つ: 続けて別の並びで頼むと、最後に頼んだ一覧だけを使い、それが届くまで読み込み中のまま。頼んだ
+/// 文書を閉じても一覧は届く（直す前は「読み込み中…」のまま終わらなかった）
 #[test]
-fn a_late_lens_list_of_another_tab_is_dropped() {
+fn the_lens_list_outlives_the_tab_that_asked() {
     let _g = serial();
     let mut h = harness(a0());
     let first = h.state().c.d.id;
@@ -146,35 +146,29 @@ fn a_late_lens_list_of_another_tab_is_dropped() {
     let second = h.state().c.d.id;
     settle_doc(&mut h, second);
     let ctx = h.ctx.clone();
-    let app = h.state_mut();
     let lb = root().join("examples/lenses/LB").display().to_string();
-    // 文書 id に届く返事を全部受け取る（ほかの文書の分は残す）
-    let receive = |app: &mut App, id: u64| {
+    let app = h.state_mut();
+    for (id, dirs) in [(first, vec![]), (second, vec![lb])] {
         app.c.switch_doc(id);
-        let t0 = Instant::now();
-        while app.c.d.preview.busy() {
-            app.take_replies(&ctx);
-            assert!(t0.elapsed() < Duration::from_secs(30));
-            std::thread::sleep(Duration::from_millis(5));
-        }
-    };
-    for order in [[second, first], [first, second]] {
-        for (id, dirs) in [(first, vec![]), (second, vec![lb.clone()])] {
-            app.c.switch_doc(id);
-            app.c.s.lens_dirs = dirs;
-            app.c.refresh_catalog();
-            app.flush_fx(&ctx);
-        }
-        assert!(app.c.browser.lenses_pending);
-        for id in order {
-            receive(app, id);
-            assert_eq!(
-                app.c.browser.lenses_pending,
-                order == [first, second] && id == first
-            );
-        }
-        assert!(!app.c.browser.list.lenses.is_empty(), "{order:?}");
+        app.c.s.lens_dirs = dirs;
+        app.c.refresh_catalog();
+        app.flush_fx(&ctx);
     }
+    assert!(app.c.browser.lenses_pending && app.c.browser.glasses_pending);
+    app.c.close_doc_now(second);
+    assert_eq!(app.c.d.id, first);
+    let t0 = Instant::now();
+    let loading = |h: &Harness<'static, App>| {
+        let b = &h.state().c.browser;
+        b.lenses_pending || b.glasses_pending
+    };
+    while loading(&h) {
+        assert!(t0.elapsed() < Duration::from_secs(30), "still loading");
+        h.step();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let b = &h.state().c.browser;
+    assert!(!b.list.lenses.is_empty() && b.lenses_error.is_none());
 }
 
 /// タブを閉じると場が消え、隣のタブに切り替わる。最後のタブを閉じると空の文書が 1 つ残る

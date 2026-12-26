@@ -30,8 +30,8 @@ impl App {
                 .collect();
         analyses.sort_by_key(|a| a["panel"].as_u64());
         json!({
-            "busy": c.busy() || c.preview_busy(),
-            "pending": c.pending() + c.d.preview.pending(),
+            "busy": c.busy() || c.preview_busy() || c.catalog_busy(),
+            "pending": c.pending() + c.d.preview.pending() + c.catalog.pending(),
             // 開いた文書を待っている間に各区画が出す文（無ければ null）
             "opening": c.opening(),
             "file": name(&c.d.loc.file),

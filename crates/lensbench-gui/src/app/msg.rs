@@ -249,10 +249,10 @@ impl Fx {
         n
     }
 
-    /// 下書きの順番待ちに入れる要求がある
-    fn preview_queued(&self) -> bool {
+    /// 下書き（catalog ならカタログ）の順番待ちに入れる要求がある
+    fn preview_queued(&self, catalog: bool) -> bool {
         self.0.iter().any(
-            |e| matches!(e, Effect::Calc { pool: Pool::Preview, tag, calls } if calls.sends(tag)),
+            |e| matches!(e, Effect::Calc { pool: Pool::Preview, tag, calls } if calls.sends(tag) && tag.catalog() == catalog),
         )
     }
 }
@@ -338,7 +338,12 @@ impl Core {
 
     /// 下書きの順番待ちに何かある
     pub(super) fn preview_busy(&self) -> bool {
-        self.d.preview.busy() || self.fx.preview_queued()
+        self.d.preview.busy() || self.fx.preview_queued(false)
+    }
+
+    /// カタログの要求の返事を待っている
+    pub(super) fn catalog_busy(&self) -> bool {
+        self.catalog.busy() || self.fx.preview_queued(true)
     }
 
     /// 計算の作用を順番待ちに渡す（画面に当てる作用は返す）
@@ -353,6 +358,7 @@ impl Core {
                     }
                     let w = match pool {
                         Pool::Main => &mut self.d.worker,
+                        Pool::Preview if tag.catalog() => &mut self.catalog,
                         Pool::Preview => &mut self.d.preview,
                     };
                     match calls {

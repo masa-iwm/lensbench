@@ -9,7 +9,7 @@ use crate::json_view::fmt_num;
 use lensbench_core::text::fmt_sig;
 use lensbench_draw::spot::{self as sp, SpotRays, SpotView};
 use lensbench_gui_base::i18n::{tr, trf};
-use lensbench_gui_base::text::{rms_radius, RMS_TIP};
+use lensbench_gui_base::text::{fitting, rms_radius, RMS_TIP};
 use lensbench_gui_kit::theme;
 
 /// 図に要る系の値
@@ -234,33 +234,37 @@ pub(crate) fn spot(
     let body = egui::TextStyle::Body.resolve(ui.style());
     let mono = egui::TextStyle::Monospace.resolve(ui.style());
     let smallf = egui::TextStyle::Small.resolve(ui.style());
-    let label_w = ui.fonts_mut(|fo| {
-        let mut w = |t: String, f: &egui::FontId| {
-            fo.layout_no_wrap(t, f.clone(), egui::Color32::WHITE)
+    let small = ui.text_style_height(&egui::TextStyle::Small);
+    let small_mono = egui::FontId::new(small, mono.family.clone());
+    // 1 行に並べたときの幅と、2 行に分けたときの RMS の行の幅（書き方ごと）
+    let (label_w, rms_w) = ui.fonts_mut(|fo| {
+        let mut w = |t: &str, f: &egui::FontId| {
+            fo.layout_no_wrap(t.to_owned(), f.clone(), egui::Color32::WHITE)
                 .size()
                 .x
         };
-        fields
-            .iter()
-            .map(|&f| {
-                let rms = result.and_then(|r| spot_rms(r, f)).map_or(0.0, |r| {
-                    // 前との差の表示も同じ行に並ぶ
-                    let d = delta_text(
-                        &vis,
-                        r * k,
-                        prev.and_then(|p| spot_rms(p, f)).map(|x| x * k),
-                    )
-                    .map_or(0.0, |(t, _)| sp.item_spacing.x + w(t, &smallf));
-                    sp.item_spacing.x + w(rms_radius(r * k, unit), &mono) + d
-                });
-                w(namer(f), &body) + rms
-            })
-            .fold(0.0f32, f32::max)
+        let (mut one, mut two) = (0.0f32, [0.0f32; 3]);
+        for &f in fields {
+            let mut line = w(&namer(f), &body);
+            if let Some(r) = result.and_then(|r| spot_rms(r, f)) {
+                // 前との差の表示も同じ行に並ぶ
+                let was = prev.and_then(|p| spot_rms(p, f)).map(|x| x * k);
+                let d = delta_text(&vis, r * k, was)
+                    .map_or(0.0, |(t, _)| sp.item_spacing.x + w(&t, &smallf));
+                let forms = rms_radius(r * k, unit);
+                line += sp.item_spacing.x + w(&forms[0], &mono) + d;
+                for (x, t) in two.iter_mut().zip(&forms) {
+                    *x = x.max(w(t, &small_mono) + d);
+                }
+            }
+            one = one.max(line);
+        }
+        (one, two)
     });
     let (cols, cell) = sp::grid(n, avail_w, ui.available_height(), below, line, label_w);
-    // 名前の行が枠に収まらなければ、視野の名前と RMS を 2 行に分ける
+    // 名前の行が枠に収まらなければ、視野の名前と RMS を 2 行に分ける。RMS は枠に入る書き方にする（折り返すと下が切れる）
     let two_lines = cell < label_w;
-    let small = ui.text_style_height(&egui::TextStyle::Small);
+    let form = if two_lines { fitting(&rms_w, cell) } else { 0 };
     egui::Grid::new(ui.next_auto_id())
         .spacing([sp::GAP, sp::GAP])
         .show(ui, |ui| {
@@ -336,7 +340,7 @@ pub(crate) fn spot(
                     let rms_row = |ui: &mut Ui| {
                         if let Some(rms) = result.and_then(|r| spot_rms(r, f)) {
                             let um = rms * k;
-                            let t = RichText::new(rms_radius(um, unit)).monospace();
+                            let t = RichText::new(&rms_radius(um, unit)[form]).monospace();
                             // 2 行に分けるほど狭いときは小さい字にして折り返しを避ける
                             ui.label(if two_lines { t.size(small) } else { t })
                                 .on_hover_text(tr(RMS_TIP));
@@ -352,7 +356,7 @@ pub(crate) fn spot(
                     };
                     let name = RichText::new(fname.as_str()).color(theme::weak_text(&vis));
                     if two_lines {
-                        ui.label(name.small());
+                        ui.add(egui::Label::new(name.small()).truncate());
                         ui.horizontal_wrapped(rms_row);
                     } else {
                         ui.horizontal_wrapped(|ui| {

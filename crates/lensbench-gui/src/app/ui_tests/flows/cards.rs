@@ -966,16 +966,15 @@ fn flow_go_back_from_an_unbuilt_system() {
     }
 }
 
-/// スポットの枠の下は「RMS radius」と書き、乗せると半径の意味と回折の話が出る
+/// スポットの枠の下は「RMS radius」（狭ければ「RMS」）と書き、乗せると半径の意味と回折の話が出る
 #[test]
 fn flow_spot_radius_says_what_it_is() {
     let mut d = Drive::new("spot radius", open(A0));
     d.add_analysis("Spot");
     d.settle();
     let label = (d.texts().into_iter())
-        .find(|t| t.starts_with("RMS radius "))
+        .find(|t| t.starts_with("RMS ") && t.ends_with(" µm"))
         .expect("no RMS radius below the spot");
-    assert!(label.ends_with("µm"), "{label}");
     let at = d.h.get_all_by_label(&label).next().unwrap().rect().center();
     d.h.hover_at(at);
     d.h.run_steps(60);
@@ -983,6 +982,54 @@ fn flow_spot_radius_says_what_it_is() {
         .texts()
         .iter()
         .any(|t| t.contains("a radius, not a diameter")));
+}
+
+/// 視野が 4 つのスポットでも、枠の下の RMS は折り返さず、数までカードの中に見える（直す前は「RMS radius」が枠
+/// より広く、数が次の行に折り返してカードの下で切れた）
+#[test]
+fn flow_spot_radius_is_readable_in_every_box() {
+    let mut d = Drive::new("spot radius width", open(A0));
+    d.add_analysis("Spot");
+    d.settle_rest();
+    let mut bad = Vec::new();
+    for lang in [i18n::Lang::En, i18n::Lang::Ja] {
+        i18n::set(lang);
+        for (w, h) in [(1600.0, 860.0), (1200.0, 860.0), (1024.0, 600.0)] {
+            d.h.set_size(egui::vec2(w, h));
+            d.settle_rest();
+            let v = d.result("spot").and_then(|r| r.1).expect("the spot");
+            // どの書き方でも最後は「数 単位」
+            let ends: Vec<String> = (v["spot"].as_array().unwrap().iter())
+                .map(|f| {
+                    let r = f["rms_centroid"].as_f64().unwrap() * 1e3;
+                    format!("{} µm", lensbench_core::text::fmt_sig(r, 3))
+                })
+                .collect();
+            assert_eq!(ends.len(), 4);
+            let mut seen = Vec::new();
+            for c in &d.h.output().shapes {
+                each_text(&c.shape, &mut |t| {
+                    let text = t.galley.text();
+                    if ends
+                        .iter()
+                        .any(|e| text == e || text.ends_with(&format!(" {e}")))
+                    {
+                        let r = t.galley.rect.translate(t.pos.to_vec2());
+                        let whole =
+                            t.galley.rows.len() == 1 && c.clip_rect.expand(1.0).contains_rect(r);
+                        seen.push((text.to_string(), whole, r, c.clip_rect));
+                    }
+                });
+            }
+            for e in &ends {
+                if !seen.iter().any(|s| s.1 && s.0.ends_with(e.as_str())) {
+                    bad.push(format!("{lang:?} {w}x{h}: {e}: {seen:?}"));
+                }
+            }
+        }
+    }
+    i18n::set(i18n::Lang::En);
+    assert!(bad.is_empty(), "{bad:#?}");
 }
 
 /// 状態で 2 本の腕を書いた干渉計（P16）で「干渉計」のセットを選ぶと、2 つの状態を検出面の上で重ねた縞がすぐ出る。

@@ -64,6 +64,7 @@ impl App {
             self.set_compare(Default::default());
             self.c.fail(e);
         }
+        self.take_catalog();
         self.take_replies(ctx);
         // 文書の id・面の番号の付け替えをパネルの変数の名前に
         self.c.follow_names();
@@ -146,6 +147,58 @@ impl App {
         self.bs_at_request(ctx);
     }
 
+    /// カタログと品の要求の返事を受け取り、溜まっている品の STEP の要求を出す
+    fn take_catalog(&mut self) {
+        while let Some(d) = self.c.catalog.poll() {
+            // カタログの一覧は系の要求と同じに扱う（状態の行・失敗の表示も）
+            if matches!(
+                d.tag,
+                Tag::Glasses | Tag::Lenses | Tag::UserCatalog(_) | Tag::CatalogFill
+            ) {
+                let b = &mut self.c.browser;
+                // 後から別の並びで頼み直した一覧は、届いた順によらず最後に頼んだものだけを使う（届くまで読み込み中のまま）。
+                // 順は、Web 版の画面が自分で取る一覧と Web Worker の間で入れ替わる
+                if d.tag == Tag::Lenses
+                    && d.replies.first().map(|r| &r.call) != b.lenses_asked.as_ref()
+                {
+                    continue;
+                }
+                // 失敗しても読み込み中は終わる
+                let error = d.error().map(|(_, e)| e.message.clone());
+                match d.tag {
+                    Tag::Glasses => (b.glasses_pending, b.glasses_error) = (false, error),
+                    Tag::Lenses => (b.lenses_pending, b.lenses_error) = (false, error),
+                    _ => {}
+                }
+                self.c.take(d);
+                continue;
+            }
+            let (_, params, r) = d.first();
+            match (&d.tag, r) {
+                (Tag::Folders, Ok(v)) => self.c.take_folders(params, v),
+                (Tag::CadStep, r) => self.c.browser.cad.answered(params, r.map_err(|e| &**e)),
+                (Tag::CatalogStep, r) => self.c.p.fill.stepped(params, r.map_err(|e| &**e)),
+                // カタログの玉の断面（読めなければ空の図）
+                // 頼んだ行の結果だけ受け取る（カタログを読み直す前に頼んだ分は捨てる）
+                (Tag::LensPreview(i), r) if self.c.preview_req == Some(*i) => {
+                    self.c.preview_req = None;
+                    let mut data = r.ok().map(combo::LayoutData::parse).unwrap_or_default();
+                    // 負の単レンズの断面は虚物体（前側焦点へ集まる光）。入る光を玉の前から描く
+                    data.virtual_object_from_front();
+                    self.c.browser.preview = Some((*i, data));
+                }
+                _ => {}
+            }
+        }
+        // 品の STEP の取得と簡易外形との照合、未完の品を補う窓の STEP の測り（下書きの Worker の serve の口）
+        for p in self.c.browser.cad.take_calls() {
+            self.c.draft(Tag::CadStep, p);
+        }
+        if let Some(p) = self.c.p.fill.take_step_call() {
+            self.c.draft(Tag::CatalogStep, p);
+        }
+    }
+
     /// 今の文書の順番待ちの返事を受け取り、系が変わった後の解析を回し、まとめた値の変更を送る（裏の文書も
     /// [`App::background_docs`] が今の文書にして呼ぶ）
     pub(super) fn take_replies(&mut self, ctx: &egui::Context) {
@@ -189,29 +242,6 @@ impl App {
             }
         }
         while let Some(mut d) = self.c.d.preview.poll() {
-            // カタログの一覧は系の要求と同じに扱う（状態の行・失敗の表示も）
-            if matches!(
-                d.tag,
-                Tag::Glasses | Tag::Lenses | Tag::UserCatalog(_) | Tag::CatalogFill
-            ) {
-                let b = &mut self.c.browser;
-                // 後から別の並びで頼み直した一覧は、届いた順によらず最後に頼んだものだけを使う（届くまで読み込み中のまま）。
-                // 順は、文書ごとの下書きの Worker の間や、Web 版の画面が自分で取る一覧と Web Worker の間で入れ替わる
-                if d.tag == Tag::Lenses
-                    && d.replies.first().map(|r| &r.call) != b.lenses_asked.as_ref()
-                {
-                    continue;
-                }
-                // 失敗しても読み込み中は終わる
-                let error = d.error().map(|(_, e)| e.message.clone());
-                match d.tag {
-                    Tag::Glasses => (b.glasses_pending, b.glasses_error) = (false, error),
-                    Tag::Lenses => (b.lenses_pending, b.lenses_error) = (false, error),
-                    _ => {}
-                }
-                self.c.take(d);
-                continue;
-            }
             // 失敗は系の読み込みの方で出す。組合せの図は返事を複製せずに受け取る（コピー用に持つ）
             if d.tag == Tag::Preview {
                 if d.error().is_none() && !d.skipped && !d.replies.is_empty() {
@@ -224,9 +254,6 @@ impl App {
             }
             let (_, params, r) = d.first();
             match (&d.tag, r) {
-                (Tag::Folders, Ok(v)) => self.c.take_folders(params, v),
-                (Tag::CadStep, r) => self.c.browser.cad.answered(params, r.map_err(|e| &**e)),
-                (Tag::CatalogStep, r) => self.c.p.fill.stepped(params, r.map_err(|e| &**e)),
                 // 読めないファイルは系の読み込みの方で誤りを出す
                 (Tag::OpenDoc, r) => {
                     if let Some(f) = params["file"].as_str() {
@@ -237,24 +264,8 @@ impl App {
                     }
                 }
                 (Tag::AddStates, r) => self.c.take_states(params, r.map_err(|e| &**e)),
-                // カタログの玉の断面（読めなければ空の図）
-                // 頼んだ行の結果だけ受け取る（カタログを読み直す前に頼んだ分は捨てる）
-                (Tag::LensPreview(i), r) if self.c.preview_req == Some(*i) => {
-                    self.c.preview_req = None;
-                    let mut data = r.ok().map(combo::LayoutData::parse).unwrap_or_default();
-                    // 負の単レンズの断面は虚物体（前側焦点へ集まる光）。入る光を玉の前から描く
-                    data.virtual_object_from_front();
-                    self.c.browser.preview = Some((*i, data));
-                }
                 _ => {}
             }
-        }
-        // 品の STEP の取得と簡易外形との照合、未完の品を補う窓の STEP の測り（下書きの Worker の serve の口）
-        for p in self.c.browser.cad.take_calls() {
-            self.c.draft(Tag::CadStep, p);
-        }
-        if let Some(p) = self.c.p.fill.take_step_call() {
-            self.c.draft(Tag::CatalogStep, p);
         }
         // 組合せを動かしている間は、系の作り直しとレイアウト図と軽い解析を先に回し、重い解析は止まってから
         let settle = super::timing::SETTLE;

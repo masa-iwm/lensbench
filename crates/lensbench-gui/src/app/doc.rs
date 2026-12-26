@@ -264,6 +264,28 @@ fn make_workers(ctx: &egui::Context, e: &Engine, doc: u64) -> (Worker, Worker) {
     )
 }
 
+/// カタログの要求の順番待ち（アプリに 1 つ）
+pub(super) fn catalog_worker(ctx: &egui::Context, e: Engine) -> Worker {
+    let ctx = ctx.clone();
+    Worker::catalog(e, move || repaint(&ctx))
+}
+
+/// 新しい計算の場: e と同じパスの扱い・計算の既定（Web 版は計算の Web Worker が持つので共通の場）
+pub(super) fn fresh_engine(e: &Engine) -> Engine {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        std::sync::Arc::new(lensbench_engine::Session::with_scope(
+            e.files().clone(),
+            e.scope().clone(),
+        ))
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = e;
+        lensbench_engine::global().clone()
+    }
+}
+
 /// 計算の結果が出た。画面を描き直す（Web 版は、元のタブが裏に回っていても別の窓のパネルを描き直す）
 fn repaint(ctx: &egui::Context) {
     ctx.request_repaint();
@@ -344,18 +366,12 @@ impl Core {
         docs::beside(&self.order, self.d.id, back)
     }
 
-    /// 新しい文書の計算の場: 今の文書の場と同じパスの扱い・計算の既定（Web 版は計算の Web Worker が持つ）
+    /// 新しい文書の計算の場（[`fresh_engine`]）
     pub(super) fn new_engine(&self) -> Engine {
         #[cfg(not(target_arch = "wasm32"))]
-        {
-            let e = self.d.worker.engine();
-            std::sync::Arc::new(lensbench_engine::Session::with_scope(
-                e.files().clone(),
-                e.scope().clone(),
-            ))
-        }
+        return fresh_engine(self.d.worker.engine());
         #[cfg(target_arch = "wasm32")]
-        lensbench_engine::global().clone()
+        fresh_engine(lensbench_engine::global())
     }
 
     /// 開いていた様子 ses から文書を作り、タブの並びの今の文書の後ろに足して今の文書にする（番号を返す）

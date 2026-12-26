@@ -205,7 +205,7 @@ fn changing_the_system_cancels_and_drops_analyses_but_not_other_jobs() {
     assert!(!w.busy());
 }
 
-/// 下書きの Worker: 時間のかかる品の STEP の取得とカタログの一覧はそれぞれ別のスレッドで回し、その間も組合せの図の
+/// カタログの Worker: 時間のかかる品の STEP の取得とカタログの一覧はそれぞれ別のスレッドで回し、その間も組合せの図の
 /// 下書きとファイルを開く前の下調べは先に返る。取得と一覧も互いに待たせない
 #[test]
 fn slow_draft_requests_do_not_hold_the_others() {

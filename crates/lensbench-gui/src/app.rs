@@ -344,6 +344,8 @@ struct Core {
     /// カタログの玉の断面を頼んだ行
     preview_req: Option<usize>,
     browser: Browser,
+    /// カタログと品の要求の順番待ち（一覧はアプリに 1 つなので、文書の順番待ちには入れない）
+    catalog: Worker,
     folders_open: bool,
     help_open: bool,
     /// Web 版: 今描いている別の窓のパネル（確かめをその窓に出す）
@@ -1120,7 +1122,7 @@ impl Core {
         if b.preview.as_ref().is_some_and(|p| p.0 == i) || self.preview_req == Some(i) {
             return;
         }
-        if self.preview_busy() {
+        if self.catalog_busy() {
             return;
         }
         let r = &b.list.lenses[i];
@@ -1816,6 +1818,7 @@ impl Core {
             },
         );
         let next_id = d.lay.max_id();
+        let catalog = doc::catalog_worker(repaint, doc::fresh_engine(engine));
         Core {
             _work: doc_loc::WorkDir::new(),
             d,
@@ -1850,6 +1853,7 @@ impl Core {
             auto_fill: Default::default(),
             saves: Default::default(),
             browser: Browser::default(),
+            catalog,
             folders_open: false,
             help_open: false,
             drawing_in: None,

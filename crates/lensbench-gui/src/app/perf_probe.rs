@@ -206,6 +206,7 @@ impl App {
             .get_or_insert(started.elapsed().as_secs_f64());
         let busy = self.c.pending_results() > 0
             || self.c.preview_busy()
+            || self.c.catalog_busy()
             || self.c.browser.lenses_pending
             || self.c.browser.glasses_pending;
         p.quiet = if busy { 0 } else { p.quiet + 1 };
