@@ -19,7 +19,7 @@ use lensbench_docedit::elem_doc::ElemDoc;
 use lensbench_docedit::fig_edit::FigEdit;
 pub(crate) use lensbench_docedit::figure::SolvedGap;
 use lensbench_docedit::figure::{
-    can_decenter, drag_mm, elem_arrow, gap_arrow, gap_moved, ElemArrow,
+    can_decenter, drag_mm, elem_arrow, gap_arrow, gap_bounds, within, ElemArrow,
 };
 use lensbench_docedit::selection::after_elem;
 pub(crate) use lensbench_docedit::selection::{FRONT_GAP as STOP_GAP, OBJECT_GAP};
@@ -219,10 +219,10 @@ impl View {
         self.edits.push(FigAct::Edit(e));
     }
 
-    /// 寸法 g を d 増やす編集を積む（[`gap_moved`]、[`View::gap_to`]）
+    /// 寸法 g を d 増やす編集を積む（[`gap_bounds`]、[`View::gap_to`]）
     fn gap_by(&mut self, w: Win, g: usize, d: f64) {
         if let Some(v) = self.gap_now(w, g) {
-            self.gap_to(w, g, gap_moved(v, v + d));
+            self.gap_to(w, g, within(gap_bounds(w.rows, g, v), v + d));
         }
     }
 
@@ -563,7 +563,7 @@ fn lead_stop_settings(ui: &mut Ui, w: Win, view: &mut View) {
     if let Some(sv) = SolvedGap::find(&view.solved, STOP_GAP) {
         solved_gap::show(sv, ui, tr("Gap"));
     } else {
-        let t0 = w.rows.stop_gap().unwrap_or(0.0);
+        let t0 = w.gap(STOP_GAP).unwrap_or(0.0);
         let mut t = t0;
         fields::row(ui, tr("Gap"), |ui, lbl| {
             value_num(ui, lbl, &mut t, " mm", 0.0);

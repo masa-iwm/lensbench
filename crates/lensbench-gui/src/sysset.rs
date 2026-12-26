@@ -309,17 +309,20 @@ impl form::Extra for ComboExtra<'_> {
             match crate::combo::solved_gap::current(ui.ctx(), crate::combo::STOP_GAP) {
                 Some(sv) => crate::combo::solved_gap::show(&sv, ui, tr("Gap")),
                 None => {
-                    let mut t = c.stop_gap();
+                    // 図の寸法と同じ、面の間の長さ
+                    let rest = c.stop_gap_rest();
+                    let t0 = c.stop_gap() + rest;
+                    let mut t = t0;
                     fields::row(ui, tr("Gap"), |ui, lbl| {
                         ui.add(
                             lensbench_gui_kit::widgets::Num::new(&mut t)
-                                .range(0.0..=1e5)
+                                .range(rest.max(0.0).min(t0)..=1e5)
                                 .suffix(" mm"),
                         )
                         .labelled_by(lbl);
                     });
-                    if t != c.stop_gap() {
-                        c.set_stop_gap(t);
+                    if t != t0 {
+                        c.set_stop_gap(t - rest);
                     }
                 }
             }

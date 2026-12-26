@@ -82,13 +82,18 @@ pub fn gap_range(g: usize) -> [f64; 2] {
     }
 }
 
-/// ドラッグ・矢印で値 from の寸法を to に動かすときの値（0 で止める。虚物体は負のまま）
-pub fn gap_moved(from: f64, to: f64) -> f64 {
-    if from < 0.0 {
-        to.min(0.0)
-    } else {
-        to.max(0.0)
+/// ドラッグ・矢印で値 from の寸法 g を動かせる範囲（0 と、空気が 0 になる所で止める。虚物体は負のまま）
+pub fn gap_bounds(dv: &DocView, g: usize, from: f64) -> [f64; 2] {
+    match g {
+        OBJECT_GAP if from < 0.0 => [f64::NEG_INFINITY, 0.0],
+        OBJECT_GAP => [0.0, f64::INFINITY],
+        _ => [dv.gap_rest(g).max(0.0).min(from), f64::INFINITY],
     }
+}
+
+/// [`gap_bounds`] の中に止める
+pub fn within([lo, hi]: [f64; 2], t: f64) -> f64 {
+    t.max(lo).min(hi)
 }
 
 /// 要素 k の前の寸法（最初の要素の前は [`FRONT_GAP`]）

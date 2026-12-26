@@ -513,9 +513,11 @@ pub trait SysHead {
     /// 前の絞りの半径（開口が EPD なら使わない）
     fn stop_semi(&self) -> f64;
     fn set_stop_semi(&mut self, r: f64);
-    /// 前の絞りから最初の要素まで [mm]
+    /// 前の絞りの後の空気 [mm]
     fn stop_gap(&self) -> f64;
     fn set_stop_gap(&mut self, t: f64);
+    /// 前の絞りから最初の要素までの間隔のうち、絞りの後の空気でない分 [mm]（群の移動など）
+    fn stop_gap_rest(&self) -> f64;
     /// 最初の要素の前の空気 [mm]（前の絞りが無いとき）
     fn front_air(&self) -> Option<f64>;
     fn set_front_air(&mut self, t: Option<f64>);

@@ -73,6 +73,22 @@ pub fn with_sign(v: Value, s: f64) -> Value {
     }
 }
 
+/// 今 now の間隔（うち空気のブロックが air）を t にするときの空気の値。ほかの分（群の移動など）は残すので、それより短くは
+/// できない
+pub fn air_part(t: f64, now: f64, air: f64) -> Result<f64, String> {
+    let other = now - air;
+    if other.abs() <= 1e-9 {
+        return Ok(t);
+    }
+    // 引き算の丸めの端を文書に残さない
+    let x = crate::doc_view::clean(t - other);
+    // もう負の空気（状態の移動を戻した後など）を伸ばすのは断らない
+    if x < 0.0 && x < air {
+        return Err(trf("The spacing here includes {} mm besides the gap after the element (its own thickness, a group shift), so it can't be made shorter than that", &[&((other * 1e6).round() / 1e6)]));
+    }
+    Ok(x)
+}
+
 impl FaceMap {
     /// 系の面 j の値を、要素（ブロックを光が進む向き）の値に（[`block_sign`]）
     pub fn block_value(&self, j: usize, key: &str, v: Value) -> Value {
@@ -210,16 +226,7 @@ impl FaceMap {
                 | FaceWrite::BackGap { t, .. }
                 | FaceWrite::StopGap(t) = &mut w
                 {
-                    let other = row - air;
-                    if other.abs() > 1e-9 {
-                        // 引き算の丸めの端を文書に残さない
-                        let x = ((*t - other) * 1e12).round() / 1e12;
-                        // もう負の空気（状態の移動を戻した後など）を伸ばすのは断らない
-                        if x < 0.0 && x < air {
-                            return Err(trf("The spacing here includes {} mm besides the gap after the element (its own thickness, a group shift), so it can't be made shorter than that", &[&((other * 1e6).round() / 1e6)]));
-                        }
-                        *t = x;
-                    }
+                    *t = air_part(*t, row, air)?;
                 }
                 Ok(w)
             })

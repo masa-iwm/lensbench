@@ -307,6 +307,12 @@ impl SysHead for SysDoc {
         }
     }
 
+    fn stop_gap_rest(&self) -> f64 {
+        let rows = lensbench_project::rows::rows(&self.shown());
+        let all = rows.first().map_or(0.0, |r| r.before);
+        crate::doc_view::clean(all - self.stop_gap())
+    }
+
     fn front_air(&self) -> Option<f64> {
         self.front_air_block()
     }

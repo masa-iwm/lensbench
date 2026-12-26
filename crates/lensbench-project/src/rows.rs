@@ -48,6 +48,10 @@ pub struct Row {
     pub lead: Option<Air>,
     /// 分岐のある BS: 出る口の先で往路を戻り、BS を通って口 D へ出る（2 回目に通った後の間隔は D の先の頭の空気）
     pub back_to_d: bool,
+    /// 前の行（最初の行は並びの頭）からと、次の行（最後の行は並びの終わり）までの間隔 [mm]: 空気、群の移動（入る群は足し、
+    /// 出る群は引く）、面の並びの最後の面の厚みの和で、展開した系の面の間隔。`air`・`lead` は、そのうちの空気のブロック 1 つ
+    pub before: f64,
+    pub after: f64,
 }
 
 impl Row {
@@ -157,11 +161,15 @@ fn walk(p: &Project) -> (Walker, Flow) {
         lead: None,
         end: None,
         off: false,
+        run: 0.0,
     };
     let skip = usize::from(lead_stop(p));
     let mut passed = Vec::new();
     let mut pre = Vec::new();
     let flow = w.list(&p.blocks, skip, &mut pre, None, &[], &mut passed);
+    if let Some(r) = w.out.last_mut() {
+        r.after = w.run;
+    }
     (w, flow)
 }
 
@@ -352,6 +360,8 @@ struct Walker {
     end: Option<End>,
     /// OFF の群の中（行は並べるが、経路は変えない）
     off: bool,
+    /// 直前の行（まだ無ければ並びの頭）からここまでの間隔
+    run: f64,
 }
 
 /// 往路で通った分岐の無い BS（戻りにもう 1 度文字を使う）
@@ -401,6 +411,10 @@ impl Walker {
     }
 
     fn push(&mut self, b: &Block, node: &[NodeStep], groups: &[String], port: Option<usize>) {
+        let before = std::mem::take(&mut self.run);
+        if let Some(r) = self.out.last_mut() {
+            r.after = before;
+        }
         self.out.push(Row {
             id: crate::model::block_id(b).to_string(),
             node: NodePath(node.to_vec()),
@@ -410,7 +424,18 @@ impl Walker {
             air: None,
             lead: self.lead.take(),
             back_to_d: false,
+            before,
+            after: 0.0,
         });
+        // 面の並びは、最後の面の厚みも後ろの間隔に入る（詰める OFF では無い）
+        if let Block::Surfaces {
+            surfaces, place, ..
+        } = b
+        {
+            if place.on || place.off == OffMode::Air {
+                self.run = surfaces.last().map_or(0.0, |s| s.t);
+            }
+        }
     }
 
     /// 並び v（skip 番目から）をたどる。arm は BS の腕の中なら腕の番号。passed は並びの中で通った分岐の無い BS（通った順）
@@ -447,7 +472,8 @@ impl Walker {
         passed: &mut Vec<Pass>,
     ) -> Option<Flow> {
         match b {
-            Block::Air { .. } => {
+            Block::Air { t, .. } => {
+                self.run += t;
                 let a = air_of(b, node);
                 match self.open.take() {
                     Some(k) => self.out[k].air = a,
@@ -457,13 +483,24 @@ impl Walker {
             }
             Block::Detector(_) => None,
             Block::Group {
-                id, blocks, place, ..
+                id,
+                blocks,
+                place,
+                shift,
+                ..
             } => {
                 let mut g = groups.to_vec();
                 g.push(id.clone());
-                let off = self.off;
+                let (off, run, n) = (self.off, self.run, self.out.len());
                 self.off |= !place.on;
+                self.run += shift;
                 let flow = self.list(blocks, 0, node, None, &g, passed);
+                match flow {
+                    // 行の無い OFF の群は、間隔ごと無い
+                    Flow::On if self.off && self.out.len() == n => self.run = run,
+                    Flow::On => self.run -= shift,
+                    Flow::Back => {}
+                }
                 self.off = off;
                 match flow {
                     Flow::On => None,
@@ -519,6 +556,7 @@ impl Walker {
                             self.out[k].back_to_d = true;
                             self.open = None;
                             self.lead = None;
+                            self.run = 0.0;
                             let mut d = Vec::new();
                             match self.list(arms[2], 0, node, Some(2), groups, &mut d) {
                                 Flow::On => self.land(node, 2),

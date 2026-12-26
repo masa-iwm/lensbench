@@ -34,6 +34,11 @@ impl Fig {
 
     /// 図の設定 opts（serve の layout の引数、例 `{"unfold": true}`）で
     fn of_with(p: lensbench_project::Project, opts: serde_json::Value) -> Fig {
+        Fig::try_of(p, opts).unwrap()
+    }
+
+    /// 組めない系（手元に無いカタログの品など）は Err
+    fn try_of(p: lensbench_project::Project, opts: serde_json::Value) -> Result<Fig, String> {
         let mut proj = serde_json::to_value(&p).unwrap();
         proj["glass_catalogs"] = json!(["SCHOTT"]);
         // 試験はスレッドで並べて回るので、ファイルは呼ぶたびに別の名前
@@ -46,20 +51,19 @@ impl Fig {
         let v = lensbench_engine::Session::new().preview_layout(
             &json!({ "file": f.display().to_string(), "glass_dirs": [gd.display().to_string()] }),
             &opts,
-        )
-        .unwrap();
+        );
         lensbench_core::vfs::remove_file(&f).ok();
         let mut f = Fig {
             ctx: egui::Context::default(),
             w: TestWin::new(p),
             view: View::default(),
-            d: LayoutData::parse(&v),
+            d: LayoutData::parse(&v.map_err(|e| e.message)?),
             t: 0.0,
             size: egui::vec2(900.0, 500.0),
             fit: None,
         };
         f.frame(Vec::new());
-        f
+        Ok(f)
     }
 
     /// 1 フレーム回す（図と、レイアウトのパネルと同じく図のキー）
@@ -963,7 +967,7 @@ fn the_front_dimensions_end_at_the_leading_stop() {
         (
             "tilted group",
             vec![air(3.0), group(json!({"shift": 2.0, "tilt": [5, 0, 0]}))],
-            // 数は空気のブロックの値で、群の移動の分は入らない
+            // 傾いた群の中の空気は光軸に沿うと少し短い
             None,
         ),
     ] {
@@ -985,4 +989,41 @@ fn the_front_dimensions_end_at_the_leading_stop() {
             }
         }
     }
+}
+
+/// 寸法の数は線の長さと同じ: 見本の全部の状態で（ズームの状態で群が動くと、数は動く前の空気の値のままだった）
+#[test]
+fn dimensions_say_the_length_of_their_lines() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/projects");
+    let (mut n, mut bad) = (0, Vec::new());
+    for e in std::fs::read_dir(&dir).unwrap() {
+        let path = e.unwrap().path();
+        let Some(name) = path.to_str().filter(|s| s.ends_with(".json")) else {
+            continue;
+        };
+        let v = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        let p = lensbench_docedit::doc_open::open(&v, &dir).unwrap();
+        let states = p.state_names().into_iter().map(Some);
+        for st in std::iter::once(None).chain(states) {
+            let p = match &st {
+                Some(st) => p.with_state(st).unwrap(),
+                None => p.clone(),
+            };
+            // カタログの品のある見本は飛ばす
+            let Ok(mut f) = Fig::try_of(p, json!({})) else {
+                continue;
+            };
+            let sh = f.frame(Vec::new());
+            let Some((s, ..)) = f.fit else { continue };
+            for d in sh.sc.dims.iter().filter(|d| d.cut.is_none()) {
+                let len = f64::from((d.seg[1] - d.seg[0]).length()) / s;
+                let num: f64 = d.num.parse().unwrap();
+                n += 1;
+                if (len - num).abs() > 0.01 {
+                    bad.push(format!("{name} {st:?} {}: {num} {len}", d.g));
+                }
+            }
+        }
+    }
+    assert!(bad.is_empty() && n > 100, "{n} {bad:#?}");
 }

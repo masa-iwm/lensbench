@@ -244,6 +244,62 @@ fn the_object_dimension_writes_the_object_distance() {
     assert!(fig_ops(&far, None, &e).is_none());
     assert_eq!(
         FigEdit::gap(&GuiView::default(), FRONT_GAP, 1.0),
-        FigEdit::Gap { k: None, t: 1.0 }
+        FigEdit::Span { k: None, t: 1.0 }
     );
+}
+
+/// 図の寸法は面の間の長さなので、群の移動の分は残して空気を変える（状態の移動でも）。空気が負になる長さは理由を出して断る
+#[test]
+fn a_dimension_next_to_a_shifted_group_moves_the_air() {
+    use lensbench_docedit::doc_view::DocView;
+    use lensbench_docedit::gui_view::GuiView;
+    use lensbench_docedit::selection::FRONT_GAP;
+    let lens = |id: &str| {
+        serde_json::json!({"type": "lens", "id": id, "source": {"surfaces": [
+            {"radius": 50.0, "t": 4.0, "medium": "N-BK7"}, {"radius": -50.0}]}})
+    };
+    let air = |t: f64| serde_json::json!({"type": "air", "t": t});
+    let open = |head: Vec<serde_json::Value>, inner: Vec<serde_json::Value>| {
+        let group = serde_json::json!({"type": "group", "id": "G", "shift": 2.0, "blocks": inner});
+        let mut blocks = vec![serde_json::json!({"type": "stop", "semi": 2.0})];
+        blocks.extend(head);
+        blocks.extend([group, air(9.0), lens("L2"), air(30.0)]);
+        let v = serde_json::json!({
+            "wavelengths": [{"um": 0.5875618}], "aperture": {"type": "epd", "value": 4.0},
+            "fields": {"type": "angle", "points": [[0.0, 0.0]]}, "blocks": blocks,
+            "states": [{"name": "far", "set": {"G": {"shift": 5.0}}}],
+        });
+        lensbench_docedit::doc_open::open(&v, "/".as_ref()).unwrap()
+    };
+    let view = |st: Option<&str>| GuiView {
+        state: st.map(str::to_string),
+        ..GuiView::default()
+    };
+    let gaps = |p: &Project, st: Option<&str>| {
+        let dv = DocView::build(p, st, &view(st));
+        [FRONT_GAP, 0, 1].map(|g| dv.gap(g).unwrap())
+    };
+    let set = |p: &Project, st: Option<&str>, g: usize, t: f64| {
+        let ops = fig_ops(p, st, &FigEdit::gap(&view(st), g, t)).unwrap()?;
+        apply(p, &ops)
+    };
+    let p = open(vec![air(6.0)], vec![lens("L1")]);
+    assert_eq!(gaps(&p, None), [8.0, 7.0, 30.0]);
+    assert_eq!(gaps(&p, Some("far")), [11.0, 4.0, 30.0]);
+    let q = set(&p, None, FRONT_GAP, 10.0).unwrap();
+    assert_eq!(gaps(&q, None), [10.0, 7.0, 30.0]);
+    let q = set(&p, None, 0, 1.0).unwrap();
+    assert_eq!(gaps(&q, None), [8.0, 1.0, 30.0]);
+    // 状態の寸法はその状態の空気へ
+    let q = set(&p, Some("far"), 0, 6.5).unwrap();
+    assert_eq!(gaps(&q, Some("far")), [11.0, 6.5, 30.0]);
+    assert_eq!(gaps(&q, None), [8.0, 7.0, 30.0]);
+    let e = set(&p, None, FRONT_GAP, 1.0).unwrap_err();
+    assert!(e.contains("2 mm"), "{e}");
+    // 絞りの後に空気が無い群・群の中に頭の空気がある群
+    for inner in [vec![lens("L1")], vec![air(1.0), lens("L1")]] {
+        let p = open(Vec::new(), inner);
+        let q = set(&p, None, FRONT_GAP, 9.0).unwrap();
+        assert_eq!(gaps(&q, None), [9.0, 7.0, 30.0]);
+    }
 }

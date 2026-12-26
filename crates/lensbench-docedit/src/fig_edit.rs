@@ -20,8 +20,10 @@ use crate::sys_doc::SysDoc;
 /// 図・キーの編集 1 つ
 #[derive(Debug, Clone, PartialEq)]
 pub enum FigEdit {
-    /// 行 k の後の間隔を t に（None は前の絞りから最初の要素まで）
+    /// 行 k の後の空気を t に（None は前の絞りの後）
     Gap { k: Option<usize>, t: f64 },
+    /// 図の寸法: 行 k の後（None は前の絞りから最初の要素まで）の面の間の長さを t に。群の移動はそのままで、空気を変える
+    Span { k: Option<usize>, t: f64 },
     /// 有限の物体面から最初の面までを t に（物体距離で合わせる）。own は、選んでいる状態が自分の系の値を使うと選んだか
     /// （`gui.view.sys_own`。値を持つ状態は、選んでいなくてもその状態の値を変える）
     Object { t: f64, own: bool },
@@ -76,7 +78,7 @@ impl FigEdit {
                 t,
                 own: (view.state.as_ref()).is_some_and(|n| view.sys_own.contains(n)),
             },
-            g => FigEdit::Gap {
+            g => FigEdit::Span {
                 k: after_elem(g),
                 t,
             },
@@ -174,6 +176,7 @@ pub fn fig_ops(
         // 前の絞りが無ければ当てる間隔は無い（組合せは文書に出ない覚えた値に書いていた）
         FigEdit::Gap { k: None, t } => Some(stop_gap(p, *t).unwrap_or(Ok(Vec::new()))),
         FigEdit::Gap { k: Some(k), t } => gap(p, &rs, state, &after_of(&rs, *k)??, *t),
+        FigEdit::Span { k, t } => span(p, &rs, state, *k, *t),
         FigEdit::Object { t, own } => object_ops(p, state, *t, *own),
         FigEdit::Shift { k, d } => {
             let before = before_of(p, &rs, *k)?;
@@ -552,6 +555,65 @@ fn stop_gap(p: &Project, t: f64) -> Option<Result<Vec<DocOp>, String>> {
         after: None,
         fields: f,
     }]))
+}
+
+/// 寸法（行 k の後、None は前の絞りから最初の要素まで）を t にする操作。寸法には空気のほかに群の移動も入るので、変えた分だけ
+/// 空気を動かす（レンズデータの表の厚さと同じ。[`crate::face_edit::air_part`]）
+fn span(
+    p: &Project,
+    rs: &[Row],
+    state: Option<&str>,
+    k: Option<usize>,
+    t: f64,
+) -> Option<Result<Vec<DocOp>, String>> {
+    let shown = state.and_then(|n| p.with_state(n).ok());
+    let now = shown.as_ref().map_or_else(|| rs.to_vec(), rows::rows);
+    let Some(k) = k else {
+        if !rows::lead_stop(p) {
+            return Some(Ok(Vec::new()));
+        }
+        let r = now.first()?;
+        // 変える空気: 絞りの後の空気。無ければ、群の中の頭の空気（名前で指せるとき）か、絞りの後に足す空気
+        let named = |id: &str| (!id.is_empty()).then(|| id.to_string());
+        let q = shown.as_ref().unwrap_or(p);
+        let (id, air) = match (q.blocks.get(1), &r.lead) {
+            (Some(Block::Air { id, t, .. }), _) => (named(id), *t),
+            (_, Some(a)) if !a.id.is_empty() => (named(&a.id), a.t),
+            _ => (None, 0.0),
+        };
+        let x = match crate::face_edit::air_part(t, r.before, air) {
+            Ok(x) => x,
+            Err(e) => return Some(Err(e)),
+        };
+        let mut fields = Map::new();
+        fields.insert("t".into(), x.into());
+        return Some(Ok(vec![match (id, state) {
+            (Some(block), Some(n)) if own_t(p, n, &block) => DocOp::SetState {
+                state: n.to_string(),
+                block: Some(block),
+                fields,
+            },
+            (Some(block), _) => DocOp::SetBlock { block, fields },
+            (None, _) => DocOp::SetAir {
+                after: None,
+                fields,
+            },
+        }]));
+    };
+    let r = now.get(k)?;
+    let air = r.air_t().unwrap_or(0.0);
+    let x = match crate::face_edit::air_part(t, r.after, air) {
+        Ok(x) => x,
+        Err(e) => return Some(Err(e)),
+    };
+    gap(p, rs, state, &after_of(rs, k)??, x)
+}
+
+/// 状態 n が空気 id の厚さを自分で持つか
+fn own_t(p: &Project, n: &str, id: &str) -> bool {
+    let st = p.states.iter().find(|s| s.name == n);
+    st.and_then(|s| s.set.get(id))
+        .is_some_and(|m| m.contains_key("t"))
 }
 
 /// 有限の物体面から最初の面までを t にする操作（レンズデータの表の物体面の厚さと同じ書き方）

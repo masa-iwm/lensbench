@@ -438,7 +438,10 @@ fn interact(
             view.gap_to(
                 c,
                 g,
-                df::gap_moved(v0, lensbench_gui_base::num::drag_value(v0, dx, false)),
+                df::within(
+                    df::gap_bounds(c.rows, g, v0),
+                    lensbench_gui_base::num::drag_value(v0, dx, false),
+                ),
             );
         }
         return;

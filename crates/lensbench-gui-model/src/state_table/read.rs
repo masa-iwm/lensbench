@@ -403,6 +403,8 @@ impl McRead for McDoc {
             air: None,
             lead: None,
             back_to_d: false,
+            before: 0.0,
+            after: 0.0,
         };
         Some(lensbench_docedit::row_view::label(&r))
     }

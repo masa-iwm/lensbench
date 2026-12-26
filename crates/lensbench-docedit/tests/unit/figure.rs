@@ -114,10 +114,27 @@ fn a_finite_object_has_a_dimension() {
     assert!(solved(&view(&far, None)).is_empty());
 }
 
-/// 引く・矢印では 0 をまたがない（物体は、虚物体の側なら負のまま）
+/// 引く・矢印では 0 をまたがない（物体は、虚物体の側なら負のまま）。群の移動の入る寸法は、空気が 0 になる所で止まる
 #[test]
 fn a_moved_gap_stops_at_zero() {
-    assert_eq!([gap_moved(3.0, -1.0), gap_moved(3.0, 2.0)], [0.0, 2.0]);
-    assert_eq!([gap_moved(-3.0, 1.0), gap_moved(-3.0, -4.0)], [0.0, -4.0]);
+    let v = json!({
+        "wavelengths": [{"um": 0.5875618}], "aperture": {"type": "epd", "value": 5.0},
+        "fields": {"type": "angle", "points": [[0.0, 0.0]]},
+        "blocks": [{"type": "stop", "semi": 2.5}, {"type": "air", "t": 5.0},
+            {"type": "group", "id": "G", "shift": 2.0, "blocks": [
+                {"type": "lens", "id": "A", "source": {"surfaces": [
+                    {"radius": 50.0, "t": 4.0, "medium": "N-BK7"}, {"radius": -50.0}]}}]},
+            {"type": "air", "t": 7.0}],
+    });
+    let p = lensbench_docedit::doc_open::open(&v, "/".as_ref()).unwrap();
+    let dv = DocView::build(&p, None, &GuiView::default());
+    let go = |g, from, to| within(gap_bounds(&dv, g, from), to);
+    let object = |from, to| go(OBJECT_GAP, from, to);
+    assert_eq!([object(3.0, -1.0), object(3.0, 2.0)], [0.0, 2.0]);
+    assert_eq!([object(-3.0, 1.0), object(-3.0, -4.0)], [0.0, -4.0]);
     assert!(gap_range(OBJECT_GAP)[0] < 0.0 && gap_range(FRONT_GAP)[0] == 0.0);
+    // 前は空気 5 と移動 2、後ろは空気 7 から移動 2 を引く
+    assert_eq!([dv.gap(FRONT_GAP), dv.gap(0)], [Some(7.0), Some(5.0)]);
+    assert_eq!([dv.gap_rest(FRONT_GAP), dv.gap_rest(0)], [2.0, -2.0]);
+    assert_eq!([go(FRONT_GAP, 7.0, 1.0), go(0, 5.0, -1.0)], [2.0, 0.0]);
 }
