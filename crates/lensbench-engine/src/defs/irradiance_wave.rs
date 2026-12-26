@@ -104,14 +104,15 @@ impl Waves {
             .hx_hy;
         let spec = s.object_spec(hxy.0, hxy.1)?;
         let pupil = PupilWeight::new(s, f, src.emission.as_ref())?;
-        // 瞳の面積あたりのパワー（光量の通し計算と同じ重み）
-        let weight = |x: f64, y: f64, w: usize| pupil.at(x, y, s.wavelengths[w]);
         // 瞳の光線が面 last までに運ぶパワー（相対値）
         let (gx, gy) = lensbench_core::opd::pupil_grid(grid);
+        let of_grid: Vec<Vec<f64>> = (0..s.wavelengths.len())
+            .map(|w| pupil.at(&gx, &gy, w))
+            .collect();
         let power_to = |w: usize, last: Option<usize>| -> Result<f64> {
             let t = ray_transmissions(s, &pupil_launch(spec, hxy, &gx, &gy), w, last)?;
-            Ok((t.iter().enumerate())
-                .filter_map(|(k, t)| Some(weight(gx[k], gy[k], w) * (*t)?[0]))
+            Ok((t.iter().zip(&of_grid[w]))
+                .filter_map(|(t, x)| Some(x * (*t)?[0]))
                 .sum())
         };
         let w0 = hits.first().map_or(s.primary, |h| h.wave);
@@ -147,11 +148,9 @@ impl Waves {
                 let inner = ray_transmissions(s, &pupil_launch(spec, hxy, &ix, &iy), w, Some(j))?;
                 let known: Vec<f64> = t.iter().flatten().map(|t| t[0]).collect();
                 let mean = known.iter().sum::<f64>() / known.len().max(1) as f64;
-                Ok((0..px.len())
-                    .map(|k| {
-                        let t = t[k].or(inner[k]).map_or(mean, |t| t[0]);
-                        weight(px[k], py[k], w) * t
-                    })
+                // 瞳の面積あたりのパワー（光量の通し計算と同じ重み）
+                Ok((pupil.at(px, py, w).iter().enumerate())
+                    .map(|(k, x)| x * t[k].or(inner[k]).map_or(mean, |t| t[0]))
                     .collect())
             };
             // 光線の幾何的な範囲

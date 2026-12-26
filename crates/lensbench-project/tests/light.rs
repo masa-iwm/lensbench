@@ -336,3 +336,40 @@ fn color_sensor_cells_and_checks() {
     assert_eq!(mono.cells().len(), 1);
     assert_eq!(mono.cells()[0].name(), "");
 }
+
+/// 出方の強さ（立体角・面積あたり）を開口で積分したものが、開口に入る割合（独立の式）に比例する
+#[test]
+fn intensity_integrates_to_the_fraction() {
+    let l = 0.6;
+    let fiber = Emission::Fiber(Fiber {
+        na: Some(0.3),
+        mfd_um: None,
+    });
+    let gauss = Emission::Collimated(Collimated {
+        diameter_mm: 3.0,
+        profile: BeamProfile::Gaussian,
+    });
+    let n = 20000;
+    let sum = |f: &dyn Fn(f64) -> f64, end: f64| -> f64 {
+        let h = end / f64::from(n);
+        (0..n).map(|i| f((f64::from(i) + 0.5) * h) * h).sum()
+    };
+    for e in [
+        fiber,
+        Emission::Point(PointLaw::Isotropic),
+        Emission::Point(PointLaw::Lambertian),
+    ] {
+        // ∫ I(θ) sin θ dθ
+        let part = |s: f64| sum(&|t| e.intensity(t.sin(), l) * t.sin(), s.asin());
+        let of = |s: f64| e.fraction(ApertureSize::Cone { sin: s }, l).unwrap();
+        let (a, b) = (part(0.2) / part(0.8), of(0.2) / of(0.8));
+        assert!((a / b - 1.0).abs() < 1e-6, "{e:?} {a} {b}");
+    }
+    let part = |d: f64| sum(&|r| gauss.intensity(r, l) * r, d / 2.0);
+    let of = |d: f64| {
+        let a = ApertureSize::Pupil { diameter_mm: d };
+        gauss.fraction(a, l).unwrap()
+    };
+    let (a, b) = (part(1.0) / part(4.0), of(1.0) / of(4.0));
+    assert!((a / b - 1.0).abs() < 1e-6, "{a} {b}");
+}

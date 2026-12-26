@@ -124,15 +124,24 @@ pub(super) fn aperture_size(s: &System, f: FieldSel) -> Result<ApertureSize> {
 
 /// 瞳の光線が運ぶパワーの重み（相対値）: 光源の出方があればその分布、無ければ系のアポダイゼーションの強度 A²。
 /// 光量の計算（光量の通し計算・照度の図・非順次の光源）はみなこれを使う
-pub(super) struct PupilWeight {
+pub(super) struct PupilWeight<'a> {
+    s: &'a System,
+    spec: ObjSpec,
     emission: Option<(Emission, ApertureSize)>,
     apod: lensbench_core::pupil::ApodMap,
 }
 
-impl PupilWeight {
+impl<'a> PupilWeight<'a> {
     /// 系 s の視野 f に光源の出方 emission を置いたとき
-    pub(super) fn new(s: &System, f: FieldSel, emission: Option<&Emission>) -> Result<PupilWeight> {
+    pub(super) fn new(
+        s: &'a System,
+        f: FieldSel,
+        emission: Option<&Emission>,
+    ) -> Result<PupilWeight<'a>> {
+        let (hx, hy) = s.field_sel_norm(f, s.primary)?;
         Ok(PupilWeight {
+            s,
+            spec: s.object_spec(hx, hy)?,
             emission: match emission {
                 Some(e) => Some((e.clone(), aperture_size(s, f)?)),
                 None => None,
@@ -149,12 +158,18 @@ impl PupilWeight {
         }
     }
 
-    /// 正規化瞳 (x, y) の重み（波長 l [µm]）
-    pub(super) fn at(&self, x: f64, y: f64, l: f64) -> f64 {
-        match &self.emission {
-            Some((e, ap)) => e.weight(*ap, x.hypot(y), l),
-            None => self.apod.amp(x, y).powi(2),
-        }
+    /// 正規化瞳 (px, py) の光線の、瞳の面積あたりの重み（波長の番号 w）。光源の出方は、光線が物体側で実際に占める立体角・面積を掛ける
+    pub(super) fn at(&self, px: &[f64], py: &[f64], w: usize) -> Vec<f64> {
+        let Some((e, _)) = &self.emission else {
+            return (px.iter().zip(py))
+                .map(|(&x, &y)| self.apod.amp(x, y).powi(2))
+                .collect();
+        };
+        let l = self.s.wavelengths[w];
+        let d = self.s.pupil_spread(self.spec, px, py, w);
+        (d.off.iter().zip(&d.area))
+            .map(|(&off, area)| e.intensity(off, l) * area)
+            .collect()
     }
 }
 
@@ -252,8 +267,7 @@ pub(super) fn run_beam(
         let p_in = src_w * sw * pupil.fraction(l)?;
         coupled += p_in;
         // 瞳の光線の重み（和を p_in に）
-        let weight = |x: f64, y: f64| pupil.at(x, y, l);
-        let mut wt: Vec<f64> = (0..n).map(|k| weight(px[k], py[k])).collect();
+        let mut wt = pupil.at(&px, &py, w);
         let sum: f64 = wt.iter().sum();
         if !(sum > 0.0 && sum.is_finite()) {
             return Err(Error::Invalid(
@@ -298,8 +312,8 @@ pub(super) fn run_beam(
             };
             let t = ray_transmissions(s, &pupil_launch(spec_obj, (hx, hy), &m.cx, &m.cy), w, None)?;
             // 三角形が運ぶパワー（全体を p_in に）と、像面に届く分
-            let wt: Vec<f64> = (m.area.iter().zip(m.cx.iter().zip(&m.cy)))
-                .map(|(a, (&x, &y))| a * weight(x, y))
+            let wt: Vec<f64> = (m.area.iter().zip(pupil.at(&m.cx, &m.cy, w)))
+                .map(|(a, x)| a * x)
                 .collect();
             let sum: f64 = wt.iter().sum();
             let p: Vec<f64> = (wt.iter().zip(&t))

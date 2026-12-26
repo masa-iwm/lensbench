@@ -38,7 +38,7 @@ use fx::FxMap;
 pub use probe::Probe;
 use scatter::{basis, branch_key, ScatterCx};
 pub use scatter::{face_finishes, FaceFinish};
-pub use source::{back_off, disc_source, system_source};
+pub use source::{back_off, disc_source, system_source, PupilWeights};
 #[doc(hidden)]
 pub mod lines;
 pub mod seq;

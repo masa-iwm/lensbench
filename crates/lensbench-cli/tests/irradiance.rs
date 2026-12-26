@@ -50,7 +50,7 @@ fn cells(r: &Value) -> Vec<(f64, f64, f64)> {
         .collect()
 }
 
-/// 点光源 1 W（sin で一様か、NA na のファイバー）→ NA 0.05 の円錐 → 100 mm 先のカメラ（10 µm 画素、QE 0.5）
+/// 点光源 1 W（瞳で一様か、NA na のファイバー）→ NA 0.05 の円錐 → 100 mm 先のカメラ（10 µm 画素、QE 0.5）
 fn cone(pixels: [u32; 2], na: Option<f64>) -> Value {
     let mut v = json!({
         "wavelengths": [{"um": 0.5}],
@@ -265,4 +265,117 @@ fn notes_and_defaults() {
     assert!((r["arrived_w"].as_f64().unwrap() - 0.5).abs() < 1e-9);
     let r = map("port", &v, &["--beam-path", "R"]);
     assert!(r.get("detector").is_none());
+}
+
+/// 開口の大きい点光源・ファイバー: 物点から 100 mm 先の平面（半径 60 mm の絞り、NA 0.51）の照度の形と絶対値。平面の照度は
+/// 放射強度 × cos³ / z²。光線の方法・回折の方法の元の重み（光量の通し計算の最大）・非順次で同じ
+#[test]
+fn a_wide_cone_has_the_irradiance_of_its_source() {
+    let z = 100.0;
+    let nsc = |v: &Value| {
+        // 光線の間隔 0.3 mm、画素に 17 × 17 本
+        let a = ["--half", "43.35", "--pixels", "17", "--grid", "401"];
+        let (ok, r, err) = run("nsc", "wide-nsc", v, &a);
+        assert!(ok, "{err}");
+        let d = &r["detectors"][0];
+        let (x, y, g) = (f64s(&d["x"]), f64s(&d["y"]), f64s(&d["irradiance"]));
+        let c: Vec<_> = (g.iter().enumerate())
+            .map(|(k, &e)| (x[k % x.len()], y[k / x.len()], e))
+            .collect();
+        c
+    };
+    // 向きの cos ごとの放射強度 [W/sr]（ファイバーは方向余弦の面積あたりのガウス、1/e² の半角の sin 0.4）
+    let na = 0.4f64;
+    let fiber = |c: f64| {
+        let s2 = 1.0 - c * c;
+        2.0 / (PI * na * na) * (-2.0 * s2 / (na * na)).exp() * c
+    };
+    type Law<'a> = (&'a str, Value, &'a dyn Fn(f64) -> f64);
+    let laws: [Law; 3] = [
+        ("isotropic", json!({"point": "isotropic"}), &|_| 0.25 / PI),
+        ("lambertian", json!({"point": "lambertian"}), &|c| c / PI),
+        ("fiber", json!({"fiber": {"na": na}}), &fiber),
+    ];
+    for (name, emission, law) in laws {
+        let v = json!({
+            "wavelengths": [{"um": 0.55}],
+            "aperture": {"type": "epd", "value": 120},
+            "object_distance": z,
+            "fields": {"type": "object_height", "points": [[0, 0]]},
+            "sources": [{"id": "s", "power_w": 1, "emission": emission}],
+            "blocks": [{"type": "stop", "semi": 60}, {"type": "air", "t": 0}]
+        });
+        let top = law(1.0) / (z * z);
+        let near = |c: &[(f64, f64, f64)], rel: f64, what: &str| {
+            for &(x, y, p) in c.iter().filter(|c| c.0.hypot(c.1) < 54.0) {
+                let cos = z / (z * z + x * x + y * y).sqrt();
+                let want = law(cos) * cos.powi(3) / (z * z);
+                assert!(
+                    (p - want).abs() < rel * top,
+                    "{name} {what} {x} {y} {p} {want}"
+                );
+            }
+        };
+        near(&cells(&map("wide", &v, &["--grid", "128"])), 0.012, "map");
+        near(&nsc(&v), 0.012, "nsc");
+    }
+}
+
+/// 光線エイミングは瞳の光線の並びを変えるだけで、像面の照度は変えない（絞りの前に球面収差のあるレンズ）
+#[test]
+fn aiming_does_not_change_the_irradiance() {
+    let at = |aiming: &str| {
+        let v = json!({
+            "wavelengths": [{"um": 0.55}],
+            "aperture": {"type": "float"},
+            "aiming": aiming,
+            "object_distance": 12,
+            "fields": {"type": "object_height", "points": [[0, 0]]},
+            "sources": [{"id": "s", "power_w": 1, "emission": {"point": "isotropic"}}],
+            "blocks": [
+                {"type": "lens", "id": "L", "source": {"surfaces": [
+                    {"radius": 0, "t": 5, "medium": 1.8, "semi": 12}, {"radius": -14, "semi": 12}]}},
+                {"type": "air", "t": 10}, {"type": "stop", "semi": 8}, {"type": "air", "t": 20}]
+        });
+        map(
+            &format!("aim-{aiming}"),
+            &v,
+            &["--center", "0,0", "--half", "3", "--grid", "128"],
+        )
+    };
+    let (a, b) = (cells(&at("off")), cells(&at("real")));
+    let top = a.iter().map(|c| c.2).fold(0.0, f64::max);
+    for (p, q) in a.iter().zip(&b) {
+        assert!((p.2 - q.2).abs() < 0.015 * top, "{p:?} {q:?}");
+    }
+}
+
+/// 光線エイミングの解が瞳の縁の一部で別の枝に飛ぶ系（絞りを満たす光線がレンズの縁を越える）でも、数本の光線がパワーの
+/// 大半を取らない。エイミングなしの透過に近い値になる
+#[test]
+fn aimed_rays_on_another_branch_do_not_take_the_power() {
+    let through = |aiming: &str, h: f64| {
+        let v = json!({
+            "wavelengths": [{"um": 0.55}],
+            "aperture": {"type": "float"},
+            "aiming": aiming,
+            "object_distance": 12,
+            "fields": {"type": "object_height", "points": [[0, h]]},
+            "sources": [{"id": "s", "power_w": 1, "emission": {"point": "isotropic"}}],
+            "blocks": [
+                {"type": "lens", "id": "L", "source": {"surfaces": [
+                    {"radius": 0, "t": 5, "medium": 1.8, "semi": 14}, {"radius": -14, "semi": 13}]}},
+                {"type": "air", "t": 10}, {"type": "stop", "semi": 8}, {"type": "air", "t": 20}]
+        });
+        let (ok, r, err) = run("power-budget", &format!("branch-{aiming}-{h}"), &v, &[]);
+        assert!(ok, "{err}");
+        let rows = r["beams"][0]["rows"].as_array().unwrap();
+        let p = |i: usize| rows[i]["power_w"].as_f64().unwrap();
+        p(rows.len() - 1) / p(1)
+    };
+    for (h, least) in [(1.0, 0.99), (2.0, 0.95), (3.0, 0.88)] {
+        let (off, real) = (through("off", h), through("real", h));
+        let k = real / off;
+        assert!(k > least && k < 1.01, "{h}: {real} {off}");
+    }
 }

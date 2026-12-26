@@ -199,7 +199,7 @@ pub enum BeamProfile {
     Flat,
 }
 
-/// 系の開口の大きさ（[`Emission::fraction`]・[`Emission::weight`]）
+/// 系の開口の大きさ（[`Emission::fraction`]）
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum ApertureSize {
     /// 有限の物体: 物体側の開口の半角の sin（主光線と瞳の縁の光線の角）
@@ -400,34 +400,25 @@ impl Emission {
         Ok(f.clamp(0.0, 1.0))
     }
 
-    /// 正規化瞳の半径 rho（主光線から）の光線 1 本が運ぶパワーの重み（相対値。波長 l [µm]）。瞳の光線は物体側の
-    /// 向きの sin（点・ファイバー）か入射瞳の位置（平行光）で等間隔に並ぶとみる。点・ファイバーは立体角の
-    /// ヤコビアン 1/cos θ を掛ける
-    pub fn weight(&self, a: ApertureSize, rho: f64, l: f64) -> f64 {
-        match (self, a) {
-            (Emission::Fiber(fb), ApertureSize::Cone { sin }) => {
-                let s = (rho * sin).min(1.0);
-                let na = Self::fiber_na(fb, l);
-                (-2.0 * (s / na).powi(2)).exp() / cos_of(s)
-            }
-            (Emission::Point(PointLaw::Isotropic), ApertureSize::Cone { sin }) => {
-                1.0 / cos_of((rho * sin).min(1.0))
-            }
-            (Emission::Point(PointLaw::Lambertian), ApertureSize::Cone { .. }) => 1.0,
-            (Emission::Collimated(c), ApertureSize::Pupil { diameter_mm }) => {
-                let r = rho * diameter_mm / c.diameter_mm;
+    /// 主光線から off 離れた所の強さ（相対値、波長 l [µm]）。点・ファイバーは角の sin が off の向きの放射強度（立体角あたり）、
+    /// 平行光は距離 off [mm] の照度。光線の運ぶパワーは、これに光線の占める立体角・面積を掛けたもの
+    ///
+    /// ファイバーの遠視野は、[`Emission::fraction`] と同じく方向余弦の面積（cos θ dΩ）あたりのガウスなので、放射強度には
+    /// cos θ が付く
+    pub fn intensity(&self, off: f64, l: f64) -> f64 {
+        let cos = || (1.0 - off * off).max(0.0).sqrt();
+        match self {
+            Emission::Fiber(fb) => (-2.0 * (off / Self::fiber_na(fb, l)).powi(2)).exp() * cos(),
+            Emission::Point(PointLaw::Isotropic) => 1.0,
+            Emission::Point(PointLaw::Lambertian) => cos(),
+            Emission::Collimated(c) => {
+                let r = 2.0 * off / c.diameter_mm;
                 match c.profile {
                     BeamProfile::Gaussian => (-2.0 * r * r).exp(),
-                    BeamProfile::Flat => {
-                        if r <= 1.0 {
-                            1.0
-                        } else {
-                            0.0
-                        }
-                    }
+                    // 径が入射瞳と同じとき、縁の光線を丸めで落とさない
+                    BeamProfile::Flat => f64::from(u8::from(r <= 1.0 + 1e-12)),
                 }
             }
-            _ => f64::NAN,
         }
     }
 
@@ -463,11 +454,6 @@ impl Emission {
             }
         }
     }
-}
-
-/// sin s の角の cos
-fn cos_of(s: f64) -> f64 {
-    (1.0 - s * s).max(1e-12).sqrt()
 }
 
 impl LightSource {

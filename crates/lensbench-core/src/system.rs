@@ -935,6 +935,8 @@ impl System {
 }
 
 mod aiming;
+mod pupil_spread;
+pub use pupil_spread::PupilSpread;
 mod field;
 pub use field::angle_dir;
 #[doc(hidden)]

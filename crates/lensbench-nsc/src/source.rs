@@ -35,8 +35,11 @@ fn wall_ahead(s: &System, p: V3, k: V3) -> Option<f64> {
 /// 光源の始点と壁の間に空ける長さ [mm]
 const WALL_GAP: f64 = 1e-3;
 
+/// 光線ごとの瞳の重み（視野の番号と、正規化瞳の x・y の並びから。相対値）
+pub type PupilWeights<'a> = dyn Fn(usize, &[f64], &[f64]) -> Vec<f64> + 'a;
+
 /// 系 s の視野ごとに、瞳の格子（一辺 grid 本、円の中）の光線を光源にする。全パワー power [W] を、視野には光線の数に
-/// 比例して、視野の中では瞳の重み weight（視野の番号, 正規化瞳の x・y。相対値）に比例して分ける。重み 0 の光線は除く。
+/// 比例して、視野の中では瞳の重み weight に比例して分ける。重み 0 の光線は除く。
 /// polarization が None なら偏光なし（1 本を直交する 2 本に）、あれば物体の座標系の (Ex, Ey)。エイミングで解けない
 /// 光線は除く
 pub fn system_source(
@@ -46,7 +49,7 @@ pub fn system_source(
     w: usize,
     power: f64,
     polarization: Option<[C64; 2]>,
-    weight: &dyn Fn(usize, f64, f64) -> f64,
+    weight: &PupilWeights,
 ) -> Result<Vec<StartRay>> {
     if !(power.is_finite() && power > 0.0) {
         invalid!("nsc: source power {power} W (must be positive)");
@@ -68,10 +71,10 @@ pub fn system_source(
         let (hx, hy) = s.field_sel_norm(FieldSel::Index(f), w)?;
         let spec: ObjSpec = s.object_spec(hx, hy)?;
         let first = rays.len();
-        for (x, y) in px.iter().zip(&py) {
+        for ((x, y), c) in px.iter().zip(&py).zip(weight(f, &px, &py)) {
             if let Some(v) = s.aim_pupil(spec, [*x, *y], w) {
                 let (p, k) = s.pupil_ray(spec, v);
-                rays.push((back_off(s, spec, p, k), k, weight(f, *x, *y)));
+                rays.push((back_off(s, spec, p, k), k, c));
             }
         }
         let of_field = &mut rays[first..];

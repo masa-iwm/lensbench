@@ -392,8 +392,9 @@ impl Analysis for Nsc {
                     .transpose()
             })
             .collect::<Result<Vec<_>>>()?;
-        let l = s0.wavelengths[w];
-        let weight = |f: usize, x: f64, y: f64| pupil[f].as_ref().map_or(0.0, |p| p.at(x, y, l));
+        let weight = |f: usize, x: &[f64], y: &[f64]| {
+            (pupil[f].as_ref()).map_or_else(|| vec![0.0; x.len()], |p| p.at(x, y, w))
+        };
         let src: Vec<StartRay> = system_source(&base, &fs, a.grid, w, power, pol, &weight)?;
         let mut tr = Tracer::new(&sc, &refs, &co, &opts)?;
         if a.split == NscSplit::Auto {

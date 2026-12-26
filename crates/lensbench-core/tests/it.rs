@@ -36,6 +36,7 @@ mod polarization;
 mod pop;
 mod pop_os;
 mod pupil_cache;
+mod pupil_spread;
 mod record_sel;
 mod seidel;
 mod semi_auto;

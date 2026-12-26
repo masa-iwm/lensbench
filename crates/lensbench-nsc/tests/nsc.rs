@@ -518,7 +518,7 @@ fn the_energy_budget_closes() {
             s.primary,
             1.0,
             None,
-            &|_, _, _| 1.0,
+            &|_, x, _| vec![1.0; x.len()],
         )
         .unwrap();
         let r = tr.run(&src).unwrap();
@@ -562,7 +562,10 @@ fn monte_carlo_agrees_with_the_deterministic_split() {
         split: Split::MonteCarlo { seed: 11 },
         ..det.clone()
     };
-    let src = system_source(&s, &[0], 41, s.primary, 1.0, None, &|_, _, _| 1.0).unwrap();
+    let src = system_source(&s, &[0], 41, s.primary, 1.0, None, &|_, x, _| {
+        vec![1.0; x.len()]
+    })
+    .unwrap();
     let a = Tracer::new(&sc, &[&s], &coat, &det)
         .unwrap()
         .run(&src)
@@ -666,7 +669,7 @@ fn path_pixels_and_polylines_agree_with_the_table() {
         s.primary,
         1.0,
         None,
-        &|_, _, _| 1.0,
+        &|_, x, _| vec![1.0; x.len()],
     )
     .unwrap();
     let r = tr.run(&src).unwrap();
@@ -721,7 +724,10 @@ fn rays_at_the_edge_of_a_face_are_not_trapped() {
         let coat = Coatings::for_system(&s).unwrap();
         let sc = scene_of(&s);
         let last = s.fields.len() - 1;
-        let src = system_source(&s, &[last], 5, s.primary, 1.0, None, &|_, _, _| 1.0).unwrap();
+        let src = system_source(&s, &[last], 5, s.primary, 1.0, None, &|_, x, _| {
+            vec![1.0; x.len()]
+        })
+        .unwrap();
         let t0 = std::time::Instant::now();
         let r = Tracer::new(&sc, &[&s], &coat, &NscOpts::default())
             .unwrap()
@@ -1201,7 +1207,10 @@ fn mounts_absorb_the_same_light_as_the_sequential_trace() {
         let s = expand(&p, &env, &ExpandOpts::default()).unwrap().system;
         let sc = scene_of(&s);
         let coat = Coatings::for_system(&s).unwrap();
-        let src = system_source(&s, &[0], 41, s.primary, 1.0, None, &|_, _, _| 1.0).unwrap();
+        let src = system_source(&s, &[0], 41, s.primary, 1.0, None, &|_, x, _| {
+            vec![1.0; x.len()]
+        })
+        .unwrap();
         let r = Tracer::new(&sc, &[&s], &coat, &wide())
             .unwrap()
             .run(&src)
@@ -1274,7 +1283,10 @@ fn square_parts_absorb_to_their_corners() {
         let s = expand(&p, &env, &ExpandOpts::default()).unwrap().system;
         let sc = scene_of(&s);
         let coat = Coatings::for_system(&s).unwrap();
-        let src = system_source(&s, &[0], 41, s.primary, 1.0, None, &|_, _, _| 1.0).unwrap();
+        let src = system_source(&s, &[0], 41, s.primary, 1.0, None, &|_, x, _| {
+            vec![1.0; x.len()]
+        })
+        .unwrap();
         let r = Tracer::new(&sc, &[&s], &coat, &wide())
             .unwrap()
             .run(&src)
@@ -1322,7 +1334,10 @@ fn a_bore_in_front_of_the_first_surface_absorbs_the_same_light() {
         .unwrap();
         let s = expand(&p, &env(), &ExpandOpts::default()).unwrap().system;
         let coat = Coatings::for_system(&s).unwrap();
-        let src = system_source(&s, &[0], 41, s.primary, 1.0, None, &|_, _, _| 1.0).unwrap();
+        let src = system_source(&s, &[0], 41, s.primary, 1.0, None, &|_, x, _| {
+            vec![1.0; x.len()]
+        })
+        .unwrap();
         let r = Tracer::new(&scene_of(&s), &[&s], &coat, &wide())
             .unwrap()
             .run(&src)
