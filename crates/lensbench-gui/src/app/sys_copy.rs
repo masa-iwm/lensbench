@@ -41,6 +41,8 @@ pub(super) struct SysCopy {
     pub(super) row_revs: (u64, u64),
     /// ソルブ・ピックアップなどを serve の write_back に頼んだときの文書の版
     pub(super) asked_back: Option<u64>,
+    /// ズームカーブの設定の初めの値を頼んだときの文書の版
+    pub(super) asked_zoom: Option<u64>,
     /// 組み直しが終わるまで待たせている、面の表で打った値（[`super::held_rows`]）
     pub(super) held_rows: Vec<super::held_rows::Held>,
     /// 途中の、ソルブ・ピックアップつきの貼り付け（[`paste_links`]）
@@ -199,6 +201,14 @@ impl Core {
                 tr("The previous edit is still being applied. Try again when it is done").into(),
             );
         }
+        self.build_waiting()?;
+        self.d.sys.asked_back = Some(self.d.doc.rev);
+        self.call(Tag::WriteBack, Call::WriteBack { ops });
+        Ok(())
+    }
+
+    /// 組んでいない変更があれば先に組む（この後に出す要求は今の文書の系で答える）。組み直しの途中なら断る
+    fn build_waiting(&mut self) -> Result<(), String> {
         let built = self.d.loc.built_combo.same(&self.d.doc);
         if self.d.load_stale || (!built && self.busy_core()) {
             return Err(tr("The system is being rebuilt. Try again when it is done").into());
@@ -206,9 +216,27 @@ impl Core {
         if !built {
             self.build_doc();
         }
-        self.d.sys.asked_back = Some(self.d.doc.rev);
-        self.call(Tag::WriteBack, Call::WriteBack { ops });
         Ok(())
+    }
+
+    /// ズームカーブの設定の初めの値を、今の文書の状態から頼む（返事は [`Core::take_zoom_fill`]）
+    pub(super) fn ask_zoom_fill(&mut self) {
+        self.d.doc.sync();
+        if let Err(e) = self.build_waiting() {
+            return self.fail(e);
+        }
+        self.d.sys.asked_zoom = Some(self.d.doc.rev);
+        self.calc(Tag::ZoomFromStates, serde_json::json!({}));
+    }
+
+    /// 頼んだ値を設定に入れる。待つ間に文書が変わっていれば、前の文書の値なので入れない
+    pub(super) fn take_zoom_fill(&mut self, v: &serde_json::Value) {
+        self.d.doc.sync();
+        if self.d.sys.asked_zoom != Some(self.d.doc.rev) {
+            return self.fail(tr("The document has changed; try again"));
+        }
+        let said = lensbench_gui_model::run_set::zoom::fill(&mut self.d.p.zoom, v);
+        self.info(said);
     }
 
     /// 機構部品を選んでいる間、今の系の mech-check を（無ければ）頼み、結果を図の札へ渡す（[`crate::combo::mech::check`]）

@@ -75,6 +75,8 @@ pub enum Tag {
     Tolerance,
     /// ズーム軌跡（serve の zoom）
     Zoom,
+    /// ズーム軌跡の「状態から入れる」（serve の zoom_from_states）
+    ZoomFromStates,
     /// 熱の構成（serve の thermal）
     Thermal,
     /// 実行のパネルで回す解析（serve の analyze。[`RunKind::is_analysis`] の種類）
@@ -177,6 +179,7 @@ impl Tag {
             Tag::Swap => "swap",
             Tag::Tolerance => "tolerance",
             Tag::Zoom => "zoom",
+            Tag::ZoomFromStates => "zoom_from_states",
             Tag::Thermal => "thermal",
             Tag::Folders => "folders",
             Tag::CadStep => "cad_step",

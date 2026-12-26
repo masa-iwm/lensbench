@@ -2,7 +2,7 @@
 
 use lensbench_gui_model::run_set::thermal::ThermalSet;
 use lensbench_gui_model::run_set::zoom::sheets::{StateSheet, VarSheet};
-use lensbench_gui_model::run_set::zoom::{params, saved, Cand};
+use lensbench_gui_model::run_set::zoom::{fill, params, saved, starts, Cand};
 use lensbench_project::{ZoomSaved, ZoomStateRow as StateRow, ZoomVarRow as VarRow};
 use serde_json::json;
 use std::collections::BTreeMap;
@@ -123,6 +123,7 @@ fn zoom_sheets_round_trip() {
     lensbench_gui_base::sheet::round_trip_check(&VarSheet {
         vars: &mut vars,
         sys: &Default::default(),
+        doc: None,
         names: Vec::new(),
     })
     .unwrap();
@@ -145,4 +146,56 @@ fn zoom_sheets_round_trip() {
         cands: &cands,
     })
     .unwrap();
+}
+
+/// 「状態から入れる」: 状態と目標は置き換え、同じ名前のパラメータの範囲は残す。違うパラメータが無ければ行はそのまま
+#[test]
+fn zoom_is_filled_in_from_the_states() {
+    let row = |n: &str, lo: &str| VarRow {
+        name: n.into(),
+        lo: lo.into(),
+        ..Default::default()
+    };
+    let mut z = ZoomSaved {
+        vars: vec![row("G3.shift", "-1"), row("7.t", "2")],
+        ..Default::default()
+    };
+    z.states.insert("gone".into(), StateRow::default());
+    let mut v = json!({
+        "quantity": "pmag",
+        "states": [{ "name": "a", "value": -0.123456789012 }, { "name": "b", "value": null }],
+        "vars": [{ "name": "G2.shift", "values": [0, 1] }, { "name": "G3.shift", "values": [0, 2] }],
+        "notes": ["left out"],
+    });
+    let said = fill(&mut z, &v);
+    assert!(said.contains('2') && said.ends_with("left out"), "{said}");
+    assert!(z.pmag);
+    let on = |t: &str| StateRow {
+        on: true,
+        target: t.into(),
+    };
+    let want = [("a".into(), on("-0.1234568")), ("b".into(), on(""))];
+    assert_eq!(z.states, BTreeMap::from(want));
+    assert_eq!(z.vars, [row("G2.shift", ""), row("G3.shift", "-1")]);
+    v["vars"] = json!([]);
+    let was = z.vars.clone();
+    fill(&mut z, &v);
+    assert_eq!(z.vars, was);
+}
+
+/// 解き始めの値: 状態の値、無ければ基本の値。文書で引けない名前には出さない
+#[test]
+fn zoom_parameters_tell_their_starting_values() {
+    let p = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../examples/projects/P17_zoom_three_groups.json"
+    );
+    let t = lensbench_project::Project::from_json(&std::fs::read_to_string(p).unwrap()).unwrap();
+    let s = starts(&t, "G3.shift").unwrap();
+    assert!(s.ends_with("wide 0, mid 6, tele 14"), "{s}");
+    let s = starts(&t, "d1.t").unwrap();
+    assert!(s.ends_with("wide 40, mid 40, tele 40"), "{s}");
+    for n in ["7.t", "G9.shift", "G2.decenter", ""] {
+        assert_eq!(starts(&t, n), None, "{n}");
+    }
 }

@@ -635,6 +635,7 @@ mod thermal;
 #[doc(hidden)]
 pub mod trace;
 pub mod views;
+mod zoom_start;
 use args::{known_keys, opt_f64, opt_usize, str_list};
 pub use catalog::range_system;
 pub use catalog::{

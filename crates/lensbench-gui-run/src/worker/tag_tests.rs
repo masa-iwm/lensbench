@@ -46,6 +46,7 @@ fn every_tag_method_is_answered() {
         Tag::Swap,
         Tag::Tolerance,
         Tag::Zoom,
+        Tag::ZoomFromStates,
         Tag::Thermal,
         Tag::RunAnalysis(RunKind::Nsc),
         Tag::Folders,

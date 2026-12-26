@@ -67,6 +67,8 @@ impl Sheet for StateSheet<'_> {
 pub struct VarSheet<'a> {
     pub vars: &'a mut Vec<VarRow>,
     pub sys: &'a pp::Sys,
+    /// 解き始めの値を引く文書
+    pub doc: Option<&'a lensbench_project::Project>,
     pub names: Vec<(String, String)>,
 }
 
@@ -93,7 +95,10 @@ impl Sheet for VarSheet<'_> {
             0 => {
                 let c = Cell::list(v.name.clone(), self.names.clone(), true)
                     .hint("G2.shift")
-                    .tip(pp::param_desc(&v.name));
+                    .tip(match self.doc.and_then(|d| super::starts(d, &v.name)) {
+                        Some(s) => format!("{}\n{s}", pp::param_desc(&v.name)),
+                        None => pp::param_desc(&v.name),
+                    });
                 pp::flagged(c, self.sys, At::Param, &v.name)
             }
             1 => Cell::num(v.lo.clone()).hint("−∞"),

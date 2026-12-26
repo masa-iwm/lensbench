@@ -267,6 +267,10 @@ impl Core {
                 self.d.p.sys_tables.waves.checked(Some(&v));
                 return None;
             }
+            Tag::ZoomFromStates => {
+                self.take_zoom_fill(&v);
+                return None;
+            }
             Tag::Notices => {
                 self.d.sys.notices.took(Some(&v));
                 return None;

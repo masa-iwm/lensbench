@@ -4422,3 +4422,7 @@ detector {id}: the brightest pixel saturates; it would collect {e:.0} e⁻, {x:.
 source {id}: {p:.1} % of its power is outside the aperture of the system and is not counted (set the aperture from the light source with a larger factor to take it in)	光源 {id}: パワーの {p:.1} % がシステムの開口の外にあり、数えていません（入れるには「開口を光源から」の倍率を大きくします）
 coating {coat} (interface {key}): its model can't be fetched ({why}). Connect to the network, wait a minute and load the system again, or give the surface another coating (for example I.995 for 99.5 % transmission)	コーティング {coat}（境界 {key}）: モデルを取れません（{why}）。ネットワークにつなぎ、1 分ほど待ってからシステムを読み直すか、面のコーティングを替えてください（例: I.995 は透過 99.5 %）
 coating {name}: its model can't be fetched ({why}), so transmittance and polarization can't be calculated. Connect to the network, wait a minute and load the system again, or choose another coating	コーティング {name}: モデルを取れない（{why}）ので、透過率と偏光を計算できません。ネットワークにつなぎ、1 分ほど待ってからシステムを読み直すか、別のコーティングを選んでください
+{} also differ between the states but were left out (solved gaps cannot be put into states with moved groups)	{} も状態で違いますが、入れていません（群を動かすシステムでは、解いた間隔を状態に入れられません）
+{} also differ between the states but were left out (set by a solve or a pickup)	{} も状態で違いますが、入れていません（ソルブかピックアップで決まります）
+the system is afocal, so the targets were left empty	システムがアフォーカルなので、目標は空のままにしました
+the system has no states	システムに状態がありません

@@ -10,8 +10,8 @@ use lensbench_gui_kit::widgets::sheet::{self, SheetState};
 use lensbench_gui_kit::widgets::{fields::row, Num};
 use lensbench_gui_model::run_set::names::{self, Set};
 use lensbench_gui_model::run_set::zoom::sheets::{StateSheet, VarSheet};
-use lensbench_gui_model::run_set::zoom::Cand;
-use lensbench_project::ZoomSaved;
+use lensbench_gui_model::run_set::zoom::{fill_label, fill_tip, Cand};
+use lensbench_project::{Project, ZoomSaved};
 
 use lensbench_project::ZoomVarRow as VarRow;
 
@@ -22,21 +22,29 @@ pub(crate) struct ZoomSheets {
     pub vars: SheetState,
 }
 
-/// 動かす物の表: 解く状態と目標、解くパラメータ。sys は名前の欄の補完の候補（群の名前は移動の候補にも）
+/// 動かす物の表: 解く状態と目標、解くパラメータ。sys は名前の欄の補完の候補（群の名前は移動の候補にも）、doc は解き始めの
+/// 値を引く文書。「状態から入れる」を押したら true
 pub(crate) fn tables(
     ui: &mut Ui,
     p: &mut ZoomSaved,
     st: &mut ZoomSheets,
     cands: &[Cand],
     sys: &names::Sys,
-) {
+    doc: &Project,
+) -> bool {
     let weak = theme::weak_text(ui.visuals());
+    let mut fill = false;
     section(ui, "zoom_states_sec", tr("States and targets"), |ui| {
+        fill = !cands.is_empty()
+            && (ui.button(fill_label()))
+                .on_hover_text(fill_tip())
+                .clicked();
         states_ui(ui, p, &mut st.states, cands, weak)
     });
     section(ui, "zoom_vars_sec", tr("Parameters to solve"), |ui| {
-        vars_ui(ui, p, &mut st.vars, sys, weak)
+        vars_ui(ui, p, &mut st.vars, (sys, doc), weak)
     });
+    fill
 }
 
 /// 右の設定の欄
@@ -85,7 +93,7 @@ fn vars_ui(
     ui: &mut Ui,
     p: &mut ZoomSaved,
     st: &mut SheetState,
-    sys: &names::Sys,
+    (sys, doc): (&names::Sys, &Project),
     weak: egui::Color32,
 ) {
     let units = &sys.units;
@@ -93,6 +101,7 @@ fn vars_ui(
         let mut vs = VarSheet {
             vars: &mut p.vars,
             sys,
+            doc: Some(doc),
             names: names::names(sys, Set::Var { combo: false }),
         };
         sheet::show(ui, "zoom_vars", st, &mut vs);

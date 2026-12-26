@@ -309,6 +309,7 @@ Back to the value of the element	要素の値に戻す
 Overridden in this system (right-click to remove)	このシステムで上書きした値（右クリックで解除）
 Surface outside the elements (only the thickness of the leading stop can be changed)	要素の外の面（前の絞りは厚みだけ）
 Coating	コーティング
+The document has changed; try again	システムが変わりました。もう一度実行してください
 The system changed before the edit was finished, so the edit was not applied. Try again	変更が終わる前にシステムが変わったので、当てませんでした。もう一度変えてください
 The previous edit is still being applied. Try again when it is done	前の変更を当てています。終わってからもう一度変えてください
 The system is being rebuilt. Try again when it is done	組み直しています。終わってからもう一度変えてください
@@ -3359,3 +3360,8 @@ Sections through	断面の位置
 Catalog lenses and cameras: set the path to this port, then add them from Parts	カタログのレンズ・カメラは、経路をこのポートへ替えてから、部品のパネルで追加します
 The system could not be updated, so the values were not set	システムを更新できなかったので、値を入れませんでした
 State {} reverses this lens, so its stop, overrides or solves would move to another surface there. Remove them or the reversal in the state first	状態 {} がこのレンズを反転しているので、レンズの絞り・面の上書き・ソルブがその状態では別の面に移ってしまいます。先にそれらか、状態の反転を外してください
+Fill in from the states	状態から入れる
+Select every state, set each target to the present value of the state, and list the group shifts (or the gaps) that differ between the states. Each state is always solved from its own present values	全部の状態を選び、目標にそれぞれの状態の今の値を、解くパラメータに状態で違う群の移動（無ければ間隔）を入れます。どの状態も、いつもその状態の今の値から解き始めます
+No group shift or gap differs between the states, so the parameters were left as they were	状態で違う群の移動・間隔が無いので、解くパラメータはそのままにしました
+Filled in {} states and {} parameters	状態 {} 個と解くパラメータ {} 個を入れました
+Solved from: {}	解き始めの値: {}

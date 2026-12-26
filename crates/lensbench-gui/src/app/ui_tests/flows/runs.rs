@@ -786,6 +786,73 @@ fn flow_run_zoom_applies_to_the_states() {
     assert!(d.run(k).applied.is_none() && d.run(k).note.is_some());
 }
 
+/// 「状態から入れる」を押すだけで、状態・目標・解くパラメータが入り、そのまま回して状態に入れられる
+#[test]
+fn flow_run_zoom_is_filled_in_from_the_states() {
+    let mut d = Drive::quiet(
+        "run zoom fill",
+        open("examples/projects/P17_zoom_three_groups.json"),
+    );
+    let k = RunKind::Zoom;
+    d.in_drawer("Zoom curves");
+    d.h.state_mut().c.msgs.push(Msg::FocusKind(Kind::RunTable(
+        lensbench_docedit::runs::RunTable::Variables,
+    )));
+    d.settle();
+    d.press("Fill in from the states");
+    d.settle();
+    let z = d.app().c.d.p.zoom.clone();
+    let names: Vec<&str> = z.vars.iter().map(|v| v.name.as_str()).collect();
+    assert_eq!(names, ["G2.shift", "G3.shift"]);
+    assert_eq!(z.states.len(), 3);
+    assert!(z.states.values().all(|s| s.on && !s.target.is_empty()));
+    d.press_run();
+    assert_eq!(d.run(k).error(), None);
+    d.press("Apply");
+    assert!(d.run(k).applied.is_some(), "{:?}", d.run(k).note);
+}
+
+/// 答えを待つ間に系が変わったら、前の系の値を入れずに知らせる
+#[test]
+fn flow_run_zoom_fill_is_refused_when_the_system_changed() {
+    let mut d = Drive::quiet(
+        "run zoom late",
+        open("examples/projects/P17_zoom_three_groups.json"),
+    );
+    d.in_drawer("Zoom curves");
+    d.h.state_mut().c.msgs.push(Msg::FocusKind(Kind::RunTable(
+        lensbench_docedit::runs::RunTable::Variables,
+    )));
+    d.settle();
+    let at = d.find("Fill in from the states", None).center();
+    let _r = super::opening::Release;
+    super::opening::hold(crate::worker::Hold::All);
+    for pressed in [true, false] {
+        d.h.event(egui::Event::PointerMoved(at));
+        d.h.event(egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        });
+        d.h.run_steps(1);
+    }
+    d.h.run_steps(2);
+    assert!(d.app().c.d.sys.asked_zoom.is_some(), "not asked");
+    d.h.state_mut().c.d.doc.edit_truth(|p| {
+        p.aperture.value *= 0.9;
+    });
+    d.h.run_steps(2);
+    super::opening::hold(crate::worker::Hold::Nothing);
+    d.settle();
+    assert!(d.app().c.d.p.zoom.states.is_empty());
+    assert!(d.app().c.d.p.zoom.vars.iter().all(|v| v.name.is_empty()));
+    // 変わった後の系でもう一度押せば入る
+    d.press("Fill in from the states");
+    d.settle();
+    assert_eq!(d.app().c.d.p.zoom.states.len(), 3);
+}
+
 /// 狭い窓: 幅 1024（メニューは「☰」の 1 つ）・1280 で長い名前の種類にしても、上の帯の元に戻す・やり直す・実行のボタンが左のメニューに重ならず、右の設定の
 /// 値の欄は区画の中に収まる。「＋ カードを足す」には実行は並ばない（足しても空のカードなので）
 #[test]

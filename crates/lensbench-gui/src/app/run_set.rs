@@ -153,8 +153,10 @@ impl Core {
             c
         });
         let zoom_cands = self.zoom_cands();
+        let truth = self.d.doc.truth_ref();
         let p = &mut self.d.p;
         let mut eval = false;
+        let mut fill = false;
         let area = egui::ScrollArea::vertical()
             .id_salt(("run_table", t, k))
             .auto_shrink([false, false]);
@@ -170,7 +172,7 @@ impl Core {
                     }
                     (RunTable::Variables, RunKind::Zoom) => {
                         ui.horizontal(&mut head);
-                        zp::tables(ui, &mut p.zoom, &mut p.run_sheets.zoom, &zoom_cands, &sys);
+                        fill = zp::tables(ui, &mut p.zoom, &mut p.run_sheets.zoom, &zoom_cands, &sys, truth);
                     }
                     (RunTable::Variables, RunKind::Tolerance) => {
                         let note = tr("For each trial, compensators are re-fitted on the merit function (focus gap, group shift, etc.).");
@@ -210,6 +212,9 @@ impl Core {
                 });
         });
         self.sync_var_names(k, false);
+        if fill {
+            self.ask_zoom_fill();
+        }
         if eval {
             self.msgs.push(Msg::Run(RunAct::Evaluate));
         }

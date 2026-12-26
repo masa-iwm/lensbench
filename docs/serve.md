@@ -120,6 +120,7 @@ lensbench serve --pipe lb1 system.zmx                                  # TCP の
 | `optimize` | （下の節） | （下の節） |
 | `tolerance` | （下の節） | （下の節） |
 | `zoom` | （下の節） | （下の節） |
+| `zoom_from_states` | | `zoom` の設定の初めの値を、状態の今の値から: `quantity`（`efl`、物体が全部の状態で有限なら `pmag`）・`states`（`name` と今の値 `value`）・`vars`（状態で違うパラメータの `name` と状態ごとの `values`。群の移動が違えば群の移動だけ、違わなければ間隔。ソルブ・ピックアップで決まる物は入れない）・`notes`。状態の無いシステムはエラー |
 | `thermal` | `temps`（足す状態の温度 [°C]）・`pressures`（足す状態の気圧 [atm]、省くと今の気圧） | 温度の状態を作って表にする（読み込んだシステムは変えない。.zmx に書くのは `write` の `thermal`、規則は[エクスポート](export.md) の make-thermal）。状態 1 が今のシステムの `configs`（`temperature`・`pressure`・焦点距離 `efl`・実光線の作動 F 値 `wfno`（`info` の `wfno` と同じ）・像面から近軸の像までの距離 `focus` [mm]。主波長、無限大は null）、状態の表の行 `rows`（`config_table` と同じ形）、`warnings` |
 | `swap` | （下の節） | （下の節） |
 | `configs` | | 重ねて描ける状態: `cfgs`（.zmx のコンフィグの数）、`states`（プロジェクトの状態の名前）、`beams`（光束の名前。`states` と同じく選べる）、`paths`（今の状態で BS のとれる経路） |

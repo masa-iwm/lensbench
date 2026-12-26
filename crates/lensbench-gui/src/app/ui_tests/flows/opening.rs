@@ -15,12 +15,12 @@ const HINTS: [&str; 4] = [
     "Add elements from the tree (＋) or the Parts panel to see the layout here (light travels left to right).",
 ];
 
-fn hold(h: Hold) {
+pub(super) fn hold(h: Hold) {
     *HOLD.lock().unwrap_or_else(|e| e.into_inner()) = h;
 }
 
 /// 落ちても後の試験の返事を止めたままにしない
-struct Release;
+pub(super) struct Release;
 
 impl Drop for Release {
     fn drop(&mut self) {
