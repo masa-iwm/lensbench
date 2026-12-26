@@ -126,7 +126,7 @@ impl RunKind {
 }
 
 /// 実行の設定のうち、表の区画のタブで編集する表（ほかの設定は右の設定の欄）
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RunTable {
     /// 動かす値: 最適化の変数、差し替えるレンズと間隔、ズームの状態と解くパラメータ、公差の補償子

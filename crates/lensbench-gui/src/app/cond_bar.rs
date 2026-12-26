@@ -104,7 +104,7 @@ impl Core {
             None if self.in_window => self.conds_chip(ui, id),
             None => {
                 let c = self.ana_conds(cfg);
-                ui.weak(cond_text(c));
+                ui.weak(lensbench_gui_model::ext::cond_text(c));
             }
         }
         changed
@@ -203,21 +203,6 @@ impl Core {
             }
         });
     }
-}
-
-/// 視野・波長の短い字（帯に従うパネルの頭）
-pub(super) fn cond_text(c: Conds) -> String {
-    let f = if c.field == 0 {
-        tr("All fields").to_string()
-    } else {
-        trf("Field {}", &[&c.field])
-    };
-    let w = if c.wave == 0 {
-        tr("Polychromatic").to_string()
-    } else {
-        trf("Wave {}", &[&c.wave])
-    };
-    format!("{f} · {w}")
 }
 
 impl App {

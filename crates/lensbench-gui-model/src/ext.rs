@@ -6,9 +6,10 @@
 
 use std::collections::BTreeMap;
 
+use lensbench_docedit::conditions::Conds;
 use lensbench_gui_base::analyses::{self, ANALYSES};
 use lensbench_gui_base::argform::{nest, to_map, ArgSpec};
-use lensbench_gui_base::i18n::tr;
+use lensbench_gui_base::i18n::{tr, trf};
 use serde_json::Value;
 
 /// 拡張の解析（[`Analysis::new`] から作る）
@@ -299,4 +300,17 @@ pub fn analysis_label(cmd: &str) -> String {
 /// 視野・波長を選べる解析か
 pub fn takes_sel(cmd: &str) -> bool {
     find_analysis(cmd).is_some_and(|a| a.2)
+}
+
+/// 視野・波長の短い字（カードの頭・印刷の見出し）
+pub fn cond_text(c: Conds) -> String {
+    let f = match c.field {
+        0 => tr("All fields").to_owned(),
+        n => trf("Field {}", &[&n]),
+    };
+    let w = match c.wave {
+        0 => tr("Polychromatic").to_owned(),
+        n => trf("Wave {}", &[&n]),
+    };
+    format!("{f} · {w}")
 }

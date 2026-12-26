@@ -44,7 +44,7 @@ impl Core {
         self.card_notes(ui, id, cfg);
         let mut unpinned = false;
         if let Some(c) = cfg.pin.map(|_| self.ana_conds(cfg)) {
-            let t = RichText::new(format!("📌 {}", cond_bar::cond_text(c))).small();
+            let t = RichText::new(format!("📌 {}", lensbench_gui_model::ext::cond_text(c))).small();
             // 題を押す・引く所が残るように、札を先に縮める
             let room = egui::vec2(
                 (ui.available_width() - TITLE_MIN).max(24.0),

@@ -2,8 +2,8 @@
 //! 保存、レポートに足す、設定のファイル（CLI の `--params-file` と同じ JSON）の書き出し・読み込み、計算時間
 
 use super::*;
-use crate::print::PrintDoc;
 use lensbench_gui_base::argform::value_text;
+use lensbench_gui_model::print::{Of, PrintDoc};
 
 impl Core {
     /// 題の行の「…」（ボードのカードなら card の項目も）。設定を替えて計算し直すなら true
@@ -247,69 +247,24 @@ impl Core {
 
     /// 印刷の見出し: 系・視野・波長・変えた設定
     pub(super) fn print_doc(&self, cfg: &AnaCfg) -> PrintDoc {
-        let mut lines = Vec::new();
-        let name = self
-            .d
-            .sys
-            .summary
-            .as_ref()
-            .and_then(|s| s["name"].as_str())
-            .filter(|s| !s.is_empty())
-            .map(str::to_string);
-        let file = self
-            .d
-            .loc
-            .shown()
-            .and_then(|p| p.file_name())
-            .map(|f| f.to_string_lossy().into_owned());
-        let sys = match (name, file) {
-            (Some(n), Some(f)) => format!("{n} ({f})"),
-            (Some(x), None) | (None, Some(x)) => x,
-            (None, None) => String::new(),
-        };
-        if !sys.is_empty() {
-            lines.push((tr("System").to_string(), sys));
-        }
-        if layout::takes_sel(&cfg.cmd) {
-            let c = self.ana_conds(cfg);
-            let f = if c.field == 0 {
-                tr("All fields").to_string()
-            } else {
-                trf("Field {}", &[&c.field])
-            };
-            let w = if c.wave == 0 {
-                tr("Polychromatic").to_string()
-            } else {
-                trf("Wave {}", &[&c.wave])
-            };
-            lines.push((tr("Field / wavelength").to_string(), format!("{f} · {w}")));
-        }
+        let name = self.d.sys.summary.as_ref();
+        let file = self.d.loc.shown().and_then(|p| p.file_name());
         let mut set: Vec<String> = cfg.args.iter().map(|(k, v)| format!("{k} = {v}")).collect();
         set.extend(cfg.sensor.iter().map(|(k, v)| format!("{k} = {v}")));
         if !cfg.extra.trim().is_empty() {
             set.push(cfg.extra.trim().to_string());
         }
-        lines.push((
-            tr("Settings").to_string(),
-            if set.is_empty() {
-                tr("(default)").to_string()
-            } else {
-                set.join(", ")
-            },
-        ));
-        lines.push(("lensbench".into(), lensbench_core::VERSION.to_string()));
-        PrintDoc {
-            title: layout::analysis_label(&cfg.cmd),
-            lines,
-            png: None,
-            notes: Vec::new(),
-            tables: Vec::new(),
-        }
+        let of = Of {
+            name: name.and_then(|s| s["name"].as_str()).unwrap_or(""),
+            file: file.map(|f| f.to_string_lossy().into_owned()),
+            conds: self.ana_conds(cfg),
+        };
+        PrintDoc::new(&cfg.cmd, of, &set)
     }
 
     /// 印刷の HTML を開く
     pub(super) fn finish_print(&mut self, ctx: &egui::Context, cmd: &str, doc: PrintDoc) {
-        let html = doc.html(tr("Printed"));
+        let html = doc.html();
         match crate::print::open(ctx, cmd, html) {
             Ok(Some(p)) => self.info(trf("Opened the print page {}", &[&p.display()])),
             Ok(None) => self.info(tr("Opened the print page")),

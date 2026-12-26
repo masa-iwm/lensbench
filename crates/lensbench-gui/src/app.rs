@@ -369,7 +369,7 @@ struct Core {
     /// 図を画像にする（パネル、写すか、解析の名前）。画面の写しが届いたら切り出す
     shot: Option<(u64, bool, String)>,
     /// 印刷する図（パネル、解析の名前、見出し）。画面の写しが届いたら切り出して印刷のページを開く
-    print_shot: Option<(u64, String, crate::print::PrintDoc)>,
+    print_shot: Option<(u64, String, lensbench_gui_model::print::PrintDoc)>,
     /// 名前を付けて残す物（カードの組・控え）と、打っている名前の窓
     name_dlg: Option<board_sets::NameDlg>,
     /// 別の窓の中を描いている（条件の札と計算の印を出す）
