@@ -1,7 +1,7 @@
 //! 開いている文書の並び（タブ）の決まり
 
 use lensbench_docedit::docs::{
-    self, ask_many, ask_one, beside, place, remember, tab_text, window_title,
+    self, ask_close, beside, place, remember, tab_text, window_title, Losing,
 };
 
 #[test]
@@ -44,15 +44,31 @@ fn titles_and_marks() {
     assert_eq!(window_title(None, false), "lensbench");
 }
 
-/// 1 枚なら文に名前を入れ、まとめてなら名前を並べる。ボタンは保存する枚数で
+/// 1 枚なら文に名前を入れ、まとめてなら名前を並べる。ボタンは保存する枚数で。計算中だけなら保存のボタンは無い
 #[test]
 fn the_question_before_closing() {
-    let one = ask_one("a.json");
-    assert!(one.text.starts_with("a.json ") && one.names.is_empty());
-    let many = |n: &[&str]| ask_many(n.iter().map(|s| s.to_string()).collect());
-    assert_eq!(many(&["a"]).save, one.save);
-    assert_ne!(many(&["a", "b"]).save, one.save);
-    assert_eq!(many(&["a", "b"]).names, ["a", "b"]);
+    let doc = |n: &str, dirty, running| Losing {
+        name: n.into(),
+        dirty,
+        running,
+    };
+    let one = ask_close(&[doc("a.json", true, false)], true);
+    assert!(one.text.starts_with("a.json has unsaved") && one.names.is_empty());
+    let many = |d: &[Losing]| ask_close(d, false);
+    assert_eq!(many(&[doc("a", true, false)]).save, one.save);
+    let two = many(&[doc("a", true, false), doc("b", true, false)]);
+    assert_ne!(two.save, one.save);
+    assert_eq!(two.names, ["● a", "● b"]);
+
+    let run = ask_close(&[doc("a.json", false, true)], true);
+    assert!(run.text.starts_with("a.json is still calculating"));
+    assert_eq!((run.save, run.discard), (None, "Stop and close"));
+    let both = ask_close(&[doc("a.json", true, true)], true);
+    assert!(both.text.starts_with(&one.text) && both.text.len() > one.text.len());
+    assert_eq!((both.save, both.discard), (one.save, one.discard));
+    let mixed = many(&[doc("a", true, false), doc("b", false, true)]);
+    assert_eq!(mixed.names, ["● a", "b (calculating)"]);
+    assert_eq!(mixed.save, one.save);
 }
 
 /// 長い名前は頭と終わりを残して縮め、続きの番号の違いは残る。全角の字は 2 と数える。全部が並ぶなら縮めない

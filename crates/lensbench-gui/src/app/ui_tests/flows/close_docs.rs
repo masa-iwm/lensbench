@@ -172,10 +172,23 @@ fn flow_close_other_tabs() {
     assert!(!d.app().c.d.doc.view().is_empty());
 }
 
-/// 閉じた文書で回している公差の計算は、終わりまで待たずに止まる
+/// 閉じた文書で回している公差の計算は、終わりまで待たずに止まる。まとめて閉じるときは止めてよいと答えた後に、変更もある
+/// 文書を 1 枚閉じるときは保存が済んだら
 #[test]
-fn flow_close_all_stops_the_running_calculation() {
-    let mut d = Drive::quiet("close all, stop", open(P5));
+fn flow_close_stops_the_running_calculation() {
+    let file = std::env::temp_dir().join(format!("lb-close-run-{}.json", std::process::id()));
+    std::fs::copy(root().join(P5), &file).unwrap();
+    close_running(P5, None);
+    close_running(&file.display().to_string(), Some(&file));
+    let _ = std::fs::remove_file(&file);
+}
+
+/// 文書 at で公差を回して閉じる。saved があれば、変えてから 1 枚を「保存して閉じる」
+fn close_running(at: &str, saved: Option<&std::path::Path>) {
+    let mut d = Drive::quiet("close, stop", open(at));
+    if saved.is_some() {
+        d.add_state();
+    }
     let engine = d.app().c.d.worker.engine().clone();
     let c = &mut d.h.state_mut().c;
     let mut spec = c.run_settings(RunKind::Tolerance).unwrap();
@@ -195,9 +208,41 @@ fn flow_close_all_stops_the_running_calculation() {
         }
     };
     wait(&mut d, true);
-    d.close_all_key();
-    d.expect_blank();
+    // 計算が終わるのを待たずに押す
+    let tap = |d: &mut Drive, label: &str| {
+        let pos = d.find(label, None).center();
+        d.h.hover_at(pos);
+        d.h.run_steps(1);
+        for pressed in [true, false] {
+            d.h.event(egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: Modifiers::default(),
+            });
+        }
+        d.h.run_steps(3);
+    };
+    match saved {
+        None => d.h.key_press_modifiers(ALL, Key::W),
+        Some(_) => d.h.key_press_modifiers(Modifiers::COMMAND, Key::W),
+    }
+    d.h.run_steps(5);
+    assert!(engine.tolerance_progress().is_some());
+    tap(
+        &mut d,
+        match saved {
+            None => "Stop and close",
+            Some(_) => "Save and close",
+        },
+    );
     wait(&mut d, false);
+    d.settle();
+    d.expect_blank();
+    if let Some(f) = saved {
+        let text = std::fs::read_to_string(f).unwrap();
+        assert!(text.contains("\"states\""), "not saved");
+    }
 }
 
 /// 窓を閉じる: 今のタブだけでなく、ほかのタブの保存していない変更も並べて聞く。やめると閉じない。保存せずに
@@ -328,4 +373,52 @@ fn flow_close_without_a_frame_still_asks() {
         d.settle();
         assert!(d.asked(), "minimized: {minimized}");
     }
+}
+
+/// 計算中の実行がある文書は、変更が無くても閉じる・終える前に聞く。やめれば続き、止めて閉じるは保存のボタンを出さない。
+/// 計算が終われば聞かずに閉じる
+#[test]
+fn flow_close_while_calculating_asks() {
+    let mut d = Drive::quiet("close while calculating", open(P5));
+    let first = d.app().c.d.id;
+    let second = d.open_tab(root().join(P6));
+    let begin = |d: &mut Drive| {
+        let runs = &mut d.h.state_mut().c.d.p.runs;
+        runs.begin(RunKind::Swap, json!({}), false, None)
+    };
+    let id = begin(&mut d);
+    let still = "P6_states_focus_group.json is still calculating";
+    let says = |d: &Drive, t: &str| {
+        let t = t.to_string();
+        let p = by().predicate(move |n| n.value().is_some_and(|v| v.starts_with(&t)));
+        d.h.query_all(p).next().is_some()
+    };
+    d.menu(&["File", "Close tab (Ctrl+W)"]);
+    assert!(says(&d, still) && !d.asked(), "no question");
+    d.press("Cancel");
+    assert_eq!(d.app().c.order, [first, second]);
+    // 窓を閉じる・まとめて閉じる（裏の文書でも）
+    d.h.state_mut().c.switch_doc(first);
+    d.settle();
+    for quit in [true, false] {
+        match quit {
+            true => d.close_window(),
+            false => d.close_all_key(),
+        }
+        assert!(says(&d, "P6_states_focus_group.json (calculating)"));
+        assert!(!d.asked() && !d.app().c.close_ok);
+        d.press("Cancel");
+    }
+    // 終われば聞かない
+    d.h.state_mut().c.switch_doc(second);
+    d.h.state_mut().c.d.p.runs.get_mut(id).unwrap().state = lensbench_docedit::runs::RunState::Done;
+    d.menu(&["File", "Close tab (Ctrl+W)"]);
+    assert_eq!(d.app().c.order, [first]);
+    // 変更もあれば、保存も選べる
+    d.add_state();
+    begin(&mut d);
+    d.menu(&["File", "Close tab (Ctrl+W)"]);
+    assert!(d.asked() && says(&d, "P5_triplet_blocks.json has unsaved changes"));
+    d.press("Close without saving");
+    d.expect_blank();
 }

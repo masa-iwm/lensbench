@@ -25,9 +25,12 @@ impl Session {
         n
     }
 
-    /// 解析の結果に足す、解析の外の注意（[`Session::fit`] と [`Session::overfill`]）
+    /// 解析の結果に足す、解析の外の注意（[`Session::fit`]・[`from_source::glass_notes`]・[`Session::overfill`]）
     pub(crate) fn system_notes(&self) -> Vec<String> {
         let mut out = self.fit().notes.clone();
+        if let Ok(sys) = self.current_system() {
+            out.extend(from_source::glass_notes(&sys));
+        }
         out.extend(self.overfill());
         out
     }
@@ -53,7 +56,7 @@ fn headed(head: &str, msg: &str) -> String {
 }
 
 /// `notices` {}: 読み込んだ文書の注意の一覧（[`NoticesView`]）。並びは 合わせた値 → 光源 → 検出器 → 機構部品 →
-/// 代わりのモデルガラス → データの無い膜 → 光束が玉より太い → 読んだとき。同じ文は 1 つにまとめる。システムは変えない
+/// 代わりのモデルガラス → データの無い膜 → 厚みが負のガラス → 光束が玉より太い → 読んだとき。同じ文は 1 つにまとめる。システムは変えない
 pub(super) fn notices(sess: &Session, p: &Value) -> Result<Value, RpcErr> {
     known_keys(p, &[])?;
     let mut out = Vec::new();
@@ -134,6 +137,10 @@ pub(super) fn notices(sess: &Session, p: &Value) -> Result<Value, RpcErr> {
         .as_ref()
         .map(|x| (x.notes.clone(), x.blocks.clone()))
         .unwrap_or_default();
+    for t in from_source::glass_notes(&sys) {
+        let at = placed(&t, &blocks).map(|id| Target::Block(id.into()));
+        out.push(notice("glass_thickness", false, t, at));
+    }
     // 光束が玉や鏡より太い（光線を一番止める面の要素を指す）
     if let Some(t) = sess.overfill() {
         let at = placed(&t, &blocks).map(|id| Target::Block(id.into()));

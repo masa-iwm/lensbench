@@ -215,6 +215,11 @@ impl Doc {
         }
     }
 
+    /// 実行（最適化・差し替えなど）を計算している（待っているものも。閉じると結果が残らない）
+    pub(super) fn running(&self) -> bool {
+        self.p.runs.list().iter().any(|r| r.running())
+    }
+
     /// 保存していない変更（控えも）がある（タブの印。保存先の無い文書は組合せに要素があれば）
     pub(super) fn dirty(&self) -> bool {
         // まだ文書に書いていない値も、閉じると失う

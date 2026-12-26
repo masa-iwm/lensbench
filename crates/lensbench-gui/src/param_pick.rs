@@ -5,11 +5,11 @@
 use egui::{Key, Response, Ui};
 use lensbench_gui_base::i18n::tr;
 use lensbench_gui_model::run_set::names::{
-    complete_lower, names, param_desc, surf_kinds, unit_kinds, Set, Sys,
+    cands, complete, param_desc, surf_kinds, unit_kinds, Cand, Set, Sys,
 };
 
-/// 候補の一覧（名前・説明と、その小文字）。系が変わったときだけ作り直す
-type Cands = std::sync::Arc<Vec<(String, String, String, String)>>;
+/// 候補の一覧。系が変わったときだけ作り直す
+type Cands = std::sync::Arc<Vec<Cand>>;
 
 /// 打った文字に合う候補。候補の一覧は系（と言語）が変わったときだけ、絞り込みは打った文字が変わったときだけ
 /// 作り直す（フォーカス中に毎フレーム全候補を作らない）
@@ -32,18 +32,10 @@ fn cached_complete(
     lensbench_gui_base::i18n::is_ja().hash(&mut h);
     let key = h.finish();
     let (cid, mid) = (sid.with("cands"), sid.with("matches"));
-    let cands = match ui.data(|d| d.get_temp::<(u64, Cands)>(cid)) {
+    let all = match ui.data(|d| d.get_temp::<(u64, Cands)>(cid)) {
         Some((k, c)) if k == key => c,
         _ => {
-            let c: Cands = std::sync::Arc::new(
-                names(sys, set)
-                    .into_iter()
-                    .map(|(n, d)| {
-                        let (ln, ld) = (n.to_lowercase(), d.to_lowercase());
-                        (n, d, ln, ld)
-                    })
-                    .collect(),
-            );
+            let c: Cands = std::sync::Arc::new(cands(sys, set));
             ui.data_mut(|d| d.insert_temp(cid, (key, c.clone())));
             c
         }
@@ -54,7 +46,7 @@ fn cached_complete(
             return m;
         }
     }
-    let m = std::sync::Arc::new(complete_lower(&cands, text));
+    let m = std::sync::Arc::new(complete(&all, text));
     ui.data_mut(|d| d.insert_temp::<Matches>(mid, (key, text.to_string(), m.clone())));
     m
 }

@@ -449,6 +449,7 @@ fn values_after_a_fold_keep_their_sign_per_state() {
                 surf_no: &|id, i, cb| faces.surf_no(id, i, cb),
                 sign: &|f| faces.sign(&rows, f),
                 refused: &|it| faces.refused(&rows, it),
+                row_now: &|it| faces.row_now(&rows, it),
                 ranges: &[],
                 sel: &lensbench_docedit::selection::Pick::None,
             };
@@ -961,4 +962,86 @@ fn a_lone_return_mirror_offers_no_material_row() {
     // ほかの値は変えられる
     assert!(faces.refused(rows, &row("semi")).is_none());
     std::fs::remove_file(&tmp).ok();
+}
+
+/// ソルブで決まる厚みの行は、状態の表に今の系の値と印を出し、書いた値が使われないことを言う（書いた値を系の値のように
+/// 見せない）。今の状態のほかの列は、値が分からないので出さない。ガラスの負の厚みは断る
+#[test]
+fn a_solved_thickness_is_marked_in_the_states_table() {
+    use lensbench_gui_base::sheet::Sheet as _;
+    use lensbench_gui_model::state_table::{Face, Item, McEdit, Row, Source, Val};
+    let _g = serial();
+    let mut h = super::turn_rows::open_sample("P6_states_focus_group");
+    let edit = |h: &mut Harness<'static, App>, e: McEdit| {
+        h.state_mut().c.d.p.states.pending.push(e);
+        assert!(h.state_mut().c.apply_mc_edits());
+        settle(h);
+    };
+    let names: Vec<String> = {
+        let p = h.state_mut().c.d.doc.truth();
+        p.states.iter().map(|s| s.name.clone()).collect()
+    };
+    let gap = Item::Air("L3".into());
+    let set = |n: &str, x: f64| McEdit::Set(gap.clone(), Some(n.into()), Val::Num(x));
+    edit(&mut h, set(&names[0], 17.5));
+    edit(&mut h, McEdit::Current(Some(names[0].clone())));
+    let j = h.state().c.sys_faces().surf_no("L3", 1, false).unwrap();
+    // 行 it の、列（基本・状態の順）の字と断る理由
+    let cells = |h: &mut Harness<'static, App>, it: &Item, typed: Option<&str>| {
+        let c = &mut h.state_mut().c;
+        let (faces, rows) = (c.sys_faces(), c.d.sys.ld_rows.clone());
+        let mc = c.d.doc.mc_doc();
+        let mut view = c.d.p.states.clone();
+        let src = Source {
+            read: &*mc,
+            now: &|f| faces.now(&rows, f),
+            stops: &[],
+            surf_no: &|id, i, cb| faces.surf_no(id, i, cb),
+            sign: &|f| faces.sign(&rows, f),
+            refused: &|it| faces.refused(&rows, it),
+            row_now: &|it| faces.row_now(&rows, it),
+            ranges: &[],
+            sel: &lensbench_docedit::selection::Pick::None,
+        };
+        let mut sh = view.sheet(src, &|_| Vec::new());
+        sh.rows = vec![Row::It(it.clone())];
+        let got: Vec<_> = (1..sh.cols())
+            .map(|c| sh.cell(0, c))
+            .map(|c| (c.text, c.ro))
+            .collect();
+        (got, typed.map(|t| sh.check(0, 1, t)))
+    };
+    let (was, _) = cells(&mut h, &gap, None);
+    assert_eq!((was[1].0.as_str(), &was[1].1), ("17.5", &None));
+    let solve = json!({"op": "add_solve", "surface": j, "kind": "marginal_height"});
+    h.state_mut().c.on_ld(lens_data::Act::Ops(vec![solve]));
+    settle(&mut h);
+    let t = h.state().c.d.sys.ld_rows[j].t;
+    assert!((t - 17.5).abs() > 1.0, "{t}");
+    let (got, _) = cells(&mut h, &gap, None);
+    assert_eq!(got[1].0, format!("{} S", lensbench_core::text::fmt_num(t)));
+    let why = got[1].1.as_ref().unwrap();
+    assert!(why.contains("17.5") && why.contains("not used"), "{why}");
+    assert!(got[0].0 == "— S" && got[2].0 == "— S", "{got:?}");
+
+    let glass = Item::Face(Face {
+        id: "L3".into(),
+        surf: 0,
+        field: "t".into(),
+        idx: None,
+    });
+    let (_, neg) = cells(&mut h, &glass, Some("-50"));
+    assert!(neg.unwrap().unwrap_err().contains("0 or more"));
+    let (_, pos) = cells(&mut h, &glass, Some("4"));
+    assert!(pos.unwrap().is_ok());
+}
+
+/// 見本 f の、傾けた・折った後のレンズとビームスプリッターの面: (面, 向きが逆の厚みを断るか)
+pub(super) fn turned_glass(f: &str, state: Option<&str>) -> &'static [(usize, bool)] {
+    match f {
+        "P3_fold" | "P13_spherical_fold" => &[(5, true)],
+        "P5_triplet_blocks" => &[(4, true)],
+        "P16_twyman_green" if state.is_none() => &[(2, false), (4, false)],
+        _ => &[],
+    }
 }

@@ -338,3 +338,58 @@ fn params_carry_their_target() {
         assert!(s.param(n).unwrap().kind.is_table_only(), "{n}");
     }
 }
+
+/// 負のガラスの厚みは光の進む向きで見る: 裏面鏡の戻り（系の厚みは負）は正しく、往路か復路が逆なら挙げる
+#[test]
+fn negative_glass_follows_the_light() {
+    use lensbench_core::material::Material;
+    use lensbench_core::surface::Surface;
+    let glass = || Material::Glass("N-BK7".into());
+    let of = |rows: &[(f64, Material)]| {
+        let mut s = load("A0");
+        s.edit(|p| {
+            p.units.clear();
+            p.solves.clear();
+            p.pickups.clear();
+            p.surfaces.truncate(rows.len());
+            for (d, (t, m)) in p.surfaces.iter_mut().zip(rows) {
+                *d = Surface {
+                    t: *t,
+                    mat: m.clone(),
+                    ..Surface::default()
+                };
+            }
+            p.surfaces[1].stop = true;
+            p.glrs = 1;
+            Ok(())
+        })
+        .unwrap();
+        s.negative_glass()
+    };
+    let air = || Material::Air;
+    let back = |go: f64, ret: f64| {
+        let mirror = (ret, Material::Mirror);
+        of(&[
+            (10.0, air()),
+            (go, glass()),
+            mirror,
+            (-20.0, air()),
+            (0.0, air()),
+        ])
+    };
+    assert!(back(5.0, -5.0).is_empty());
+    assert_eq!(back(-5.0, -5.0), [(1, -5.0)]);
+    assert_eq!(back(5.0, 5.0), [(2, -5.0)]);
+    // ガラスの中の境でない面は、足した厚みで見る
+    let inner = |a: f64, b: f64| {
+        of(&[
+            (10.0, air()),
+            (a, glass()),
+            (b, glass()),
+            (20.0, air()),
+            (0.0, air()),
+        ])
+    };
+    assert!(inner(8.0, -3.0).is_empty());
+    assert_eq!(inner(3.0, -8.0), [(1, -5.0)]);
+}

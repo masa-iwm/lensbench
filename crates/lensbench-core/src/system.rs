@@ -925,6 +925,7 @@ pub use field::angle_dir;
 pub mod launch;
 #[doc(hidden)]
 pub mod near;
+mod negative_glass;
 #[doc(hidden)]
 pub mod paraxial;
 pub use paraxial::Section;

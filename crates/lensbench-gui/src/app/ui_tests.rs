@@ -205,9 +205,11 @@ fn parameter_names_are_built_on_use() {
     h.get_by_label(field).type_text("2.");
     h.run_steps(3);
     assert!(built(&h));
-    h.query_all_by_label_contains("2.t")
+    // 面 2 の厚さ（名前はブロックの住所）が出て、番号の続きが同じだけの別の要素の値は出ない
+    h.query_all_by_label_contains("L1_air.t  ")
         .next()
         .expect("the list of names");
+    assert!(h.query_all_by_label_contains("L2.tilt").next().is_none());
 }
 
 /// 空の文書から表の「+ 面」と Delete で面を足し引きする。今のセルは足した面へ移る（移らないと続けて押した Delete が

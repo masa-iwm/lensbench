@@ -313,6 +313,37 @@ pub fn numbered(sys: &Sys, set: Set) -> Vec<String> {
     all.map(|(j, k)| format!("{j}.{k}")).collect()
 }
 
+/// 打って絞る欄の候補（[`complete`]）
+#[derive(Debug, Clone, PartialEq)]
+pub struct Cand {
+    pub name: String,
+    pub desc: String,
+    /// 名前と説明の小文字（打つたびに作らないように）
+    low: (String, String),
+    /// 住所で書く面・空気の、面の番号の名前（`7.t`）
+    number: Option<String>,
+}
+
+/// 候補の全部（[`names`] に、面の番号で打っても引けるように番号の名前を添えたもの）
+pub fn cands(sys: &Sys, set: Set) -> Vec<Cand> {
+    let mut number: std::collections::HashMap<String, String> = Default::default();
+    if !matches!(set, Set::Swap { .. }) {
+        for n in numbered(sys, set) {
+            if let Some(b) = super::var_names::to_block(sys, &n) {
+                number.insert(b, n);
+            }
+        }
+    }
+    (names(sys, set).into_iter())
+        .map(|(name, desc)| Cand {
+            low: (name.to_lowercase(), desc.to_lowercase()),
+            number: number.remove(&name),
+            name,
+            desc,
+        })
+        .collect()
+}
+
 /// 候補の (名前, 説明) の全部
 pub fn names(sys: &Sys, set: Set) -> Vec<(String, String)> {
     let mut v: Vec<String> = Vec::new();
@@ -370,25 +401,30 @@ pub fn names(sys: &Sys, set: Set) -> Vec<(String, String)> {
         .collect()
 }
 
-/// 打った文字に合う候補（前方一致を先に、次に名前・説明の部分一致）。多すぎるときは先頭だけ。候補は (名前, 説明) と、
-/// 打つたびに作らないように前もって作ったその小文字
-pub fn complete_lower(
-    all: &[(String, String, String, String)],
-    text: &str,
-) -> Vec<(String, String)> {
+/// 打った文字に合う候補（前方一致を先に、次に名前・説明の部分一致）。多すぎるときは先頭だけ。面の番号の名前（`7.t`）は
+/// その番号の面だけに当てる（要素の中の番号 `L1:7.t` や、続きの同じ `L7.tilt/0` を番号のつもりの字に当てない）
+pub fn complete(all: &[Cand], text: &str) -> Vec<(String, String)> {
     let q = text.trim().to_lowercase();
     if q.is_empty() {
         return Vec::new();
     }
-    let (mut head, mut rest) = (Vec::new(), Vec::new());
-    for (n, d, ln, ld) in all {
-        match lensbench_gui_base::choices::match_rank(ln, ld, &q) {
-            Some(true) => head.push((n.clone(), d.clone())),
-            Some(false) if rest.len() < 200 => rest.push((n.clone(), d.clone())),
+    let of_surface = (q.split_once('.'))
+        .is_some_and(|(j, _)| !j.is_empty() && j.bytes().all(|b| b.is_ascii_digit()));
+    let (mut same, mut head, mut rest) = (Vec::new(), Vec::new(), Vec::new());
+    for c in all {
+        let pair = || (c.name.clone(), c.desc.clone());
+        let number = c.number.as_deref().unwrap_or_default();
+        match lensbench_gui_base::choices::match_rank(&c.low.0, &c.low.1, &q) {
+            // 面の番号の名前が先（番号の名前が無い候補は number が空で、どちらにも当たらない）
+            _ if number == q => same.push(pair()),
+            _ if number.starts_with(&q) => head.push(pair()),
+            Some(true) => head.push(pair()),
+            Some(false) if !of_surface && rest.len() < 200 => rest.push(pair()),
             _ => {}
         }
     }
-    head.extend(rest);
-    head.truncate(200);
-    head
+    same.extend(head);
+    same.extend(rest);
+    same.truncate(200);
+    same
 }

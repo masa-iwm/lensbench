@@ -60,12 +60,12 @@ impl App {
         ctx.request_repaint();
     }
 
-    /// 文書を閉じる。保存していない変更があれば、その文書に切り替えて確かめる
+    /// 文書を閉じる。保存していない変更か計算中の実行があれば、その文書に切り替えて確かめる
     fn ask_close_doc(&mut self, id: u64) {
         // タブは閉じると戻せないので、保存先の無い文書も中身があれば聞く（タブの印と同じ基準）
         let loses = self.c.with_doc(id, |c| {
             c.d.doc.sync();
-            c.d.dirty()
+            c.d.dirty() || c.d.running()
         });
         match loses {
             None => {}
@@ -229,10 +229,11 @@ impl App {
         if let Some(id) = self.c.closing_pending {
             if self.c.d.id != id || self.c.d.status.error {
                 self.c.closing_pending = None;
-            } else if !self.c.dirty() && !self.c.busy() {
+            } else if !self.c.dirty() && !self.c.busy_short() {
+                // 実行の計算は待たない（閉じると止まる）
                 self.c.closing_pending = None;
                 self.c.close_doc_now(id);
-            } else if !self.c.busy() && !self.c.saving() {
+            } else if !self.c.busy_short() && !self.c.saving() {
                 // 保存の窓をやめた
                 self.c.closing_pending = None;
             }
@@ -244,10 +245,21 @@ impl App {
             self.c.closing_doc = None;
             return;
         }
-        let name = self.c.doc_label(id).map(|l| l.0).unwrap_or_default();
-        let ask = docs::ask_one(&name);
+        let (name, dirty) = self.c.doc_label(id).unwrap_or_default();
+        let running = self.c.d.running();
+        if !dirty && !running {
+            // 聞いている間に計算が終わった（結果を見てから閉じられるように残す）か、変更が無くなった
+            self.c.closing_doc = None;
+            return;
+        }
+        let losing = docs::Losing {
+            name,
+            dirty,
+            running,
+        };
+        let ask = docs::ask_close(&[losing], true);
         let mut choice = None;
-        egui::Window::new(tr("Unsaved changes"))
+        egui::Window::new(ask.title)
             .id(egui::Id::unique("doc-close-ask"))
             .collapsible(false)
             .resizable(false)
@@ -256,10 +268,12 @@ impl App {
                 ui.label(ask.text);
                 ui.add_space(8.0);
                 ui.horizontal(|ui| {
-                    if ui.button(RichText::new(ask.save).strong()).clicked() {
-                        choice = Some(0);
+                    if let Some(save) = ask.save {
+                        if ui.button(RichText::new(save).strong()).clicked() {
+                            choice = Some(0);
+                        }
                     }
-                    if ui.button(tr("Close without saving")).clicked() {
+                    if ui.button(ask.discard).clicked() {
                         choice = Some(1);
                     }
                     if ui.button(tr("Cancel")).clicked()

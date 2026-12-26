@@ -150,6 +150,7 @@ fn sheet_keys_reach_state_values() {
                     surf_no: &|_, _, _| None,
                     sign: &|_| 1.0,
                     refused: &|_| None,
+                    row_now: &|_| Default::default(),
                     ranges: &[],
                     sel: &Pick::None,
                 };

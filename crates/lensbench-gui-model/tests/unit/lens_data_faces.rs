@@ -270,6 +270,45 @@ fn outside_faces_follow_the_leading_stop() {
     assert_eq!(outside_face_after((true, false), 0), Some(0));
 }
 
+/// 負のガラスの厚みは、空気の間隔と同じように断る。ガラスの中の境でない面は、ガラスの一部の長さなので断らない
+#[test]
+fn a_negative_glass_thickness_is_refused() {
+    let mut s = Two::new();
+    s.rows[1].material = "N-BK7".into();
+    let put = |s: &Two, x: f64| {
+        let t = Map::from_iter([("t".to_string(), json!(x))]);
+        route(&s.doc, &s.map(), &s.rows, 1, t).map(|r| r.0)
+    };
+    assert!(put(&s, 3.0).is_ok() && put(&s, 0.0).is_ok());
+    assert!(put(&s, -50.0).unwrap_err().contains("0 or more"));
+    s.rows[2].material = s.rows[1].material.clone();
+    assert!(put(&s, -50.0).is_ok());
+}
+
+/// 空気の中の座標ブレーク・折りミラーの後のガラスは、ガラスの厚み。ガラスの中で折った後は、ガラスの一部
+#[test]
+fn a_glass_after_a_break_in_air_has_a_thickness() {
+    use lensbench_gui_model::lens_data::glass_thickness;
+    let base = Two::new().rows[1].clone();
+    let of = |list: &[&str], j: usize| {
+        let row = |m: &&str| {
+            let mut r = base.clone();
+            match *m {
+                "CB" => r.typ = "COORDBRK".into(),
+                m => r.material = m.into(),
+            }
+            r
+        };
+        glass_thickness(&list.iter().map(row).collect::<Vec<_>>(), j)
+    };
+    assert!(of(&["", "CB", "N-BK7", ""], 2));
+    assert!(of(&["", "CB", "MIRROR", "CB", "n-bk7", ""], 4));
+    assert!(of(&["", "F2", "CB", "N-BK7", ""], 3));
+    assert!(!of(&["", "N-BK7", "CB", "MIRROR", "CB", "N-BK7", ""], 5));
+    assert!(!of(&["", "N-BK7", "CB", "MIRROR", "CB", ""], 1));
+    assert!(!of(&["", "CB", "MIRROR", ""], 2) && !of(&["", ""], 1));
+}
+
 /// 打った値は文書の操作になり、組み直すまで行に重なる。元に戻した文書では重ならず、前の値を覚えていればそれが出る
 #[test]
 fn typed_values_show_until_the_rows_catch_up() {

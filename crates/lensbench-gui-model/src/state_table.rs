@@ -200,6 +200,28 @@ pub type FaceSign<'a> = &'a dyn Fn(&Face) -> f64;
 /// 行を足せない理由（今の系で決まるもの。[`SysFaces::refused`]）
 pub type Refused<'a> = &'a dyn Fn(&Item) -> Option<String>;
 
+/// 今の系での行の値（[`SysFaces::row_now`]）
+pub type RowsNow<'a> = &'a dyn Fn(&Item) -> RowNow;
+
+/// 行の値の、今の系で決まる性質（今の系に無い面は、どれも無し）
+#[derive(Debug, Clone, Default)]
+pub struct RowNow {
+    /// ソルブ・ピックアップが値を決めている（書いた値は使われない）
+    pub solved: Option<Solved>,
+    /// ガラスの厚み（負にしない）
+    pub glass: bool,
+}
+
+/// 値を決めているソルブ・ピックアップ
+#[derive(Debug, Clone)]
+pub struct Solved {
+    /// 今の系の値（表の符号）
+    pub value: Val,
+    /// 表の印（ソルブ 'S'・ピックアップ 'P'）と説明（レンズデータの表と同じ）
+    pub mark: char,
+    pub what: String,
+}
+
 /// 開口の種類の名前（セルの選択肢）
 pub const AP_KEYS: [&str; 6] = ["epd", "fnum", "na", "float", "pwfn", "cone"];
 const FT_KEYS: [&str; 5] = [

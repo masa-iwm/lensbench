@@ -242,6 +242,7 @@ impl Core {
             surf_no: &surf_no,
             sign: &|f| faces.sign(rows, f),
             refused: &|it| faces.refused(rows, it),
+            row_now: &|it| faces.row_now(rows, it),
             ranges: &ranges,
             sel,
         };

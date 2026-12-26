@@ -48,6 +48,8 @@ pub struct Source<'a> {
     pub sign: FaceSign<'a>,
     /// 行を足せない理由
     pub refused: Refused<'a>,
+    /// 行の値の、今の系で決まる性質
+    pub row_now: RowsNow<'a>,
     /// 動かす量の範囲（プロジェクトの `ranges`）。外の値のセルに注意を出す
     pub ranges: &'a [lensbench_project::ranges::Range],
     /// 文書で選んでいる物（その要素・群の行を目立たせる）
@@ -174,6 +176,20 @@ impl McSheet<'_> {
             pick,
             rows,
         })
+    }
+
+    /// 行 it の状態 st の値を決めているソルブ・ピックアップと、その値。ソルブは文書のものなので、どの状態でも決めている
+    /// （状態が自分のソルブを持つときは、今の状態のほかは分からない）が、値が分かるのは今の系の状態だけ（ほかは None）
+    fn solved(&self, it: &Item, st: Option<&str>) -> Option<(Solved, Option<Val>)> {
+        let s = (self.src.row_now)(it).solved?;
+        let c = self.r();
+        let active = c.active();
+        if active.as_deref() == st {
+            let v = s.value.clone();
+            return Some((s, Some(v)));
+        }
+        let same = !c.own_solves(st) && !c.own_solves(active.as_deref());
+        same.then_some((s, None))
     }
 
     /// 消す行 gone のうち、残る行がピックアップの元にしているものと、その残る行
@@ -438,7 +454,11 @@ impl McSheet<'_> {
             &self.choices(it),
         )?;
         check(it, &v, &what)?;
-        Ok((st.clone(), Some(self.turn(it, v))))
+        let v = self.turn(it, v);
+        if matches!(v, Val::Num(x) if x < 0.0) && (self.src.row_now)(it).glass {
+            return Err(lensbench_docedit::face_edit::negative_glass());
+        }
+        Ok((st.clone(), Some(v)))
     }
 }
 
@@ -519,6 +539,15 @@ impl Sheet for McSheet<'_> {
         };
         let v = self.turn(it, v);
         let own = st.is_some_and(|n| self.r().own(it, n));
+        if let Some((s, now)) = self.solved(it, st) {
+            let now = now.map_or_else(|| "—".into(), |v| val_text(self.r(), &v));
+            let why = trf(
+                "{} decides this value, so the value written here ({}) is not used. To use it, remove it in the Lens Data table (right-click the cell)",
+                &[&s.what, &val_text(self.r(), &v)],
+            );
+            let cell = Cell::text(format!("{now} {}", s.mark));
+            return cell.mark(own).ro(Some(why));
+        }
         if let Some(m) = st.and_then(|n| self.r().pick(it, n)) {
             let m = self.turn_pick(it, m);
             let mut from = if m.from.is_empty() {

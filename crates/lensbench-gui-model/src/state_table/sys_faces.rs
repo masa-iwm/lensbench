@@ -10,9 +10,10 @@ use lensbench_gui_base::i18n::tr;
 use lensbench_project::Block;
 use serde_json::Value;
 
-use super::{row_addable, Face, Id, Item, McRead, SurfNo};
+use super::{face_val, row_addable, Face, Id, Item, McRead, RowNow, Solved, SurfNo, Val};
 use crate::lens_data::{
-    elem_spans, face_value, mc_field, solved_reason, BlockSpans, Built, Col, Row,
+    elem_spans, face_value, glass_thickness, mc_field, solved_by, solved_reason, BlockSpans, Built,
+    Col, Row,
 };
 
 /// 要素の id・要素の中の番号 → 系の面
@@ -121,20 +122,7 @@ impl SysFaces {
     /// 行 it を足すと、今の系 rows が組めなくなる（か、値が効かない）理由: ソルブ・ピックアップで決まる値、光束が往復する
     /// 要素の最後の面の後ろの媒質、光束が来た道を戻るミラーの後ろの媒質と厚み、光束が中で折り返す要素の媒質と厚み。今の系に無い面は分からないので None
     pub fn refused(&self, rows: &[Row], it: &Item) -> Option<String> {
-        let surf_no = |id: &str, i: usize, cb: bool| self.surf_no(id, i, cb);
-        let (j, field) = match it {
-            Item::Face(f) => self.at(f)?,
-            Item::Air(id) => {
-                let i = (0..)
-                    .take_while(|&i| surf_no(id, i, false).is_some())
-                    .last()?;
-                (
-                    surf_no(id, i, false).filter(|_| ends(&surf_no, id, i))?,
-                    "t",
-                )
-            }
-            _ => return None,
-        };
+        let (j, field) = self.place(it)?;
         if let (Item::Face(f), "t" | "material") = (it, field) {
             if self.turned.contains(&f.id) {
                 return Some(tr("The thickness and material of this lens can't be changed while the beam turns back inside it (change the lens itself)").into());
@@ -144,12 +132,49 @@ impl SysFaces {
             }
             if field == "material"
                 && self.back.contains(&f.id)
-                && surf_no(&f.id, f.surf + 1, false).is_none()
+                && self.surf_no(&f.id, f.surf + 1, false).is_none()
             {
                 return Some(tr("The beam passes this element again on its way back, so the medium after its last surface is that of the gap after it").into());
             }
         }
         solved_reason(rows.get(j)?, field)
+    }
+
+    /// 行 it の値がある、今の系の面の番号と値の名前（要素の後の空気は、要素の最後の面の厚み）
+    fn place<'a>(&self, it: &'a Item) -> Option<(usize, &'a str)> {
+        match it {
+            Item::Face(f) => self.at(f),
+            Item::Air(id) => {
+                let surf_no = |id: &str, i: usize, cb: bool| self.surf_no(id, i, cb);
+                let i = (0..)
+                    .take_while(|&i| surf_no(id, i, false).is_some())
+                    .last()?;
+                let j = surf_no(id, i, false).filter(|_| ends(&surf_no, id, i))?;
+                Some((j, "t"))
+            }
+            _ => None,
+        }
+    }
+
+    /// 行 it の値の、今の系 rows で決まる性質
+    pub fn row_now(&self, rows: &[Row], it: &Item) -> RowNow {
+        let Some((j, field)) = self.place(it) else {
+            return RowNow::default();
+        };
+        let solved = rows.get(j).and_then(|r| {
+            let (mark, what) = solved_by(r, field)?;
+            let value = match it {
+                // 空気の行は、光の進む向きの長さ
+                Item::Air(_) => Val::Num(r.gap() * block_sign(j, "t", |i| is_mirror(&rows[i]))),
+                Item::Face(f) => face_val(field, f.idx, face_value(r, field).as_ref()),
+                _ => return None,
+            };
+            Some(Solved { value, mark, what })
+        });
+        RowNow {
+            solved,
+            glass: matches!(it, Item::Face(_)) && field == "t" && glass_thickness(rows, j),
+        }
     }
 
     /// 絞りにできる面（経路の順、面の順）

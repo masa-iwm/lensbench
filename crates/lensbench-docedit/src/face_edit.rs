@@ -19,6 +19,13 @@ pub struct FaceAt {
     pub t: f64,
     /// 鏡の面
     pub mirror: bool,
+    /// 後ろの厚さがガラスの厚み（ガラスに入る面と出る面の間。[`FaceMap::write_of`] で負を断る）
+    pub glass: bool,
+}
+
+/// 負のガラスの厚みを断る文
+pub fn negative_glass() -> String {
+    tr("The thickness of a glass must be 0 or more").into()
 }
 
 /// 位置が前の空気によらない要素（合流・プリズムの 2 回目の通り・大域の座標に置いた BS）の id
@@ -642,11 +649,15 @@ impl FaceMap {
             (Some(k), _, _) => {
                 let a = m.spans[k].map(|s| s[0]).unwrap_or(j);
                 // 表の値は系の符号、要素の値はブロックを光が進む向きの符号
+                let value = m.block_value(j, key, value);
+                if key == "t" && row.glass && value.as_f64().is_some_and(|t| t < 0.0) {
+                    return Err(negative_glass());
+                }
                 FaceWrite::Face {
                     k,
                     rel: m.rel(a, j),
                     key: key.to_string(),
-                    value: m.block_value(j, key, value),
+                    value,
                 }
             }
             _ => return Err(cannot()),

@@ -82,14 +82,25 @@ pub fn window_title(name: Option<&str>, dirty: bool) -> String {
     }
 }
 
-/// 閉じる前に、保存していない変更をどうするか聞く文
+/// 閉じる前に聞く文書: 保存していない変更があるか、実行（最適化・差し替えなど）を計算している
+#[derive(Debug, Clone, PartialEq)]
+pub struct Losing {
+    pub name: String,
+    pub dirty: bool,
+    pub running: bool,
+}
+
+/// 閉じる前に、保存していない変更と計算中の実行をどうするか聞く文
 #[derive(Debug, Clone, PartialEq)]
 pub struct CloseAsk {
+    pub title: &'static str,
     pub text: String,
-    /// 文の下に並べる文書の名前（1 枚を閉じるときは文に入れるので無い）
+    /// 文の下に並べる文書（1 枚を閉じるときは文に入れるので無い）
     pub names: Vec<String>,
-    /// 「保存して閉じる」のボタン
-    pub save: &'static str,
+    /// 「保存して閉じる」のボタン（保存する変更が無ければ無い）
+    pub save: Option<&'static str>,
+    /// 保存しないで（計算をやめて）閉じるボタン
+    pub discard: &'static str,
 }
 
 /// 複数のファイル（`n` 個）を一度に開くときに聞く文: 題と本文
@@ -105,24 +116,48 @@ pub fn merge_choices() -> [&'static str; 2] {
     [tr("One document with states"), tr("Separate tabs")]
 }
 
-/// 文書 `name` の 1 枚を閉じる
-pub fn ask_one(name: &str) -> CloseAsk {
-    CloseAsk {
-        text: trf("{} has unsaved changes. Save before closing it?", &[&name]),
-        names: Vec::new(),
-        save: tr("Save and close"),
+/// 文書 `docs` を閉じる・アプリを終える前に聞く。`one` は 1 枚を閉じるとき（まとめて閉じる・終えるなら名前を並べる）
+pub fn ask_close(docs: &[Losing], one: bool) -> CloseAsk {
+    let dirty = docs.iter().filter(|d| d.dirty).count();
+    let running = docs.iter().any(|d| d.running);
+    let name = docs.first().filter(|_| one).map(|d| &d.name);
+    let mut text = match (name, dirty) {
+        (Some(n), 0) => trf("{} is still calculating. Closing it stops the calculation, and there will be no result.", &[n]),
+        (None, 0) => tr("These documents are still calculating. Closing them stops the calculations, and there will be no results.").into(),
+        (Some(n), _) => trf("{} has unsaved changes. Save before closing it?", &[n]),
+        (None, _) => tr("These documents have unsaved changes. Save before closing them?").into(),
+    };
+    if running && dirty > 0 {
+        text.push(' ');
+        text.push_str(tr(
+            "Either way, the calculation still running stops, and there will be no result.",
+        ));
     }
-}
-
-/// まとめて（すべて・ほかを）閉じる・アプリを終える。`names` は保存していない文書
-pub fn ask_many(names: Vec<String>) -> CloseAsk {
+    let row = |d: &Losing| {
+        let t = tab_text(&d.name, d.dirty);
+        match d.running {
+            true => trf("{} (calculating)", &[&t]),
+            false => t,
+        }
+    };
     CloseAsk {
-        text: tr("These documents have unsaved changes. Save before closing them?").into(),
-        save: if names.len() == 1 {
-            tr("Save and close")
-        } else {
-            tr("Save all and close")
+        title: match dirty {
+            0 => tr("Calculating"),
+            _ => tr("Unsaved changes"),
         },
-        names,
+        text,
+        names: match one {
+            true => Vec::new(),
+            false => docs.iter().map(row).collect(),
+        },
+        save: match dirty {
+            0 => None,
+            1 => Some(tr("Save and close")),
+            _ => Some(tr("Save all and close")),
+        },
+        discard: match dirty {
+            0 => tr("Stop and close"),
+            _ => tr("Close without saving"),
+        },
     }
 }

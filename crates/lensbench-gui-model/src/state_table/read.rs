@@ -31,6 +31,8 @@ pub trait McRead {
     fn face_base(&self, id: &str, surf: usize, field: &str) -> Option<Value>;
     /// 今の状態
     fn active(&self) -> Option<String>;
+    /// 状態 st が、自分のソルブ・ピックアップ（ブロックの `surface_ops`）を持つか
+    fn own_solves(&self, st: Option<&str>) -> bool;
     /// 群の名前（[`Item::Shift`] の番号の順）
     fn groups(&self) -> Vec<String>;
     /// コメント行 k
@@ -420,6 +422,15 @@ impl McRead for McDoc {
             .into_iter()
             .find(|e| e.surface == surf && e.field == field)
             .map(|e| e.value)
+    }
+
+    fn own_solves(&self, st: Option<&str>) -> bool {
+        let mut own = self
+            .base
+            .states
+            .iter()
+            .filter(|s| Some(s.name.as_str()) == st);
+        own.any(|s| s.set.values().any(|m| m.contains_key("surface_ops")))
     }
 
     fn active(&self) -> Option<String> {

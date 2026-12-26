@@ -473,6 +473,59 @@ fn a_beam_wider_than_the_lens_is_noted() {
     assert_eq!(found(&sv), None);
 }
 
+/// ガラスの厚みが負の系は計算が通ってしまうので、注意の一覧と解析の結果で、その面を持つ要素を指す。鏡で戻る系の負の
+/// 厚み・ガラスの中で折る系には出さない
+#[test]
+fn a_negative_glass_thickness_is_noted() {
+    let sv = Session::new();
+    let found = |sv: &Session| -> Vec<Notice> {
+        let n = notices(sv).into_iter();
+        n.filter(|n| n.kind == "glass_thickness").collect()
+    };
+    let doc = |t: f64, surfaces: Value| {
+        let mut p = project(
+            json!({"pixel_um": 5, "pixels": [100, 100], "qe": 0.5}),
+            cat_source("SLD-840"),
+        );
+        let lens = json!({"type": "lens", "id": "G", "source": {"surfaces": surfaces}});
+        let blocks = p["blocks"].as_array_mut().unwrap();
+        blocks.splice(2..2, [lens, json!({"type": "air", "t": t})]);
+        p
+    };
+    let lens = |t: f64| json!([{"radius": 50, "t": t, "medium": "N-BK7"}, {"radius": -50}]);
+    open(&sv, doc(10.0, lens(-5.0)));
+    let n = found(&sv);
+    assert_eq!(n.len(), 1, "{n:?}");
+    assert_eq!(n[0].target, Some(Target::Block("G".into())));
+    assert!(!n[0].error && n[0].text.contains("(-5 mm)"), "{n:?}");
+    let v = call(&sv, "analyze", json!({"cmd": "spot"}));
+    assert!(v["warnings"].to_string().contains(&n[0].text), "{v}");
+    open(&sv, doc(10.0, lens(5.0)));
+    assert!(found(&sv).is_empty());
+    // 接合の 2 枚目だけが負なら、その面だけ
+    let two = json!([
+        {"radius": 50, "t": 5, "medium": "N-BK7"}, {"radius": -50, "t": -2, "medium": "F2"}, {"radius": -80}
+    ]);
+    open(&sv, doc(10.0, two));
+    let n = found(&sv);
+    assert!(n.len() == 1 && n[0].text.contains("(-2 mm)"), "{n:?}");
+
+    let cats: Vec<_> = std::fs::read_dir(path("examples/lenses"))
+        .unwrap()
+        .map(|d| d.unwrap().path())
+        .filter(|d| d.is_dir())
+        .collect();
+    for f in std::fs::read_dir(path("examples/projects")).unwrap() {
+        let f = f.unwrap().path();
+        if f.extension().is_some_and(|x| x == "json") {
+            let p = json!({"file": f, "lens_catalogs": cats,
+                           "glass_dirs": [path("tests/glass")]});
+            call(&sv, "load", p);
+            assert!(found(&sv).is_empty(), "{}: {:?}", f.display(), found(&sv));
+        }
+    }
+}
+
 /// 要素に書いた膜の名前がどこにも無ければ、その要素を指して出る（黙って膜なしになるのでも、計算するまで分からないのでもない）
 #[test]
 fn coatings_without_data_are_listed() {

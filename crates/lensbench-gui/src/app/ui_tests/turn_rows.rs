@@ -4,7 +4,7 @@ use super::*;
 use lensbench_project::{Beam, TurnFace};
 
 /// 見本のプロジェクト f を開く
-fn open_sample(f: &str) -> Harness<'static, App> {
+pub(super) fn open_sample(f: &str) -> Harness<'static, App> {
     let r = root();
     let mut h = harness_quiet(Args {
         open: Some(r.join(format!("examples/projects/{f}.json"))),

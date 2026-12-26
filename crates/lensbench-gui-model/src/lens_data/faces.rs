@@ -32,13 +32,13 @@ pub fn face_map(
     built: Built,
     doc: &Project,
 ) -> FaceMap {
-    let rows = rows
-        .iter()
-        .map(|r| FaceAt {
+    let rows = (rows.iter().enumerate())
+        .map(|(j, r)| FaceAt {
             cb: r.is_cb(),
             stop: r.stop,
             t: r.t,
             mirror: r.material.eq_ignore_ascii_case("MIRROR"),
+            glass: glass_thickness(rows, j),
         })
         .collect();
     let m = FaceMap {
@@ -291,9 +291,24 @@ pub fn override_fields(col: Col) -> &'static [&'static str] {
     }
 }
 
-/// 面の値 key がソルブ・ピックアップで決まっていれば、変えられない理由（開いた系で serve が断るのと同じ。
-/// 組合せでは上書きを入れると系の作り直しが誤りで止まるか、ソルブが値を戻してしまう）
-pub fn solved_reason(row: &Row, key: &str) -> Option<String> {
+/// 行 j の厚さがガラスの厚み（ガラスに入る面と出る面の間）か。前の媒質が同じガラスか、次が同じガラスの面・座標ブレークなら、
+/// ガラスの一部の長さなので違う（負にもなる）。前の座標ブレークとミラーは媒質を変えないので、その前の面で見る
+/// （空気の中で傾けたレンズ・折りミラーの後のレンズと、ガラスの中の折りを分ける）
+pub fn glass_thickness(rows: &[Row], j: usize) -> bool {
+    let mirror = |r: &Row| r.material.trim().eq_ignore_ascii_case("MIRROR");
+    let Some(row) = rows.get(j).filter(|r| !r.is_cb() && !mirror(r)) else {
+        return false;
+    };
+    let glass = row.material.trim();
+    let same = |r: &Row| r.material.trim().eq_ignore_ascii_case(glass);
+    let before = rows[..j].iter().rev().find(|r| !r.is_cb() && !mirror(r));
+    !glass.is_empty()
+        && !before.is_some_and(same)
+        && !rows.get(j + 1).is_some_and(|r| r.is_cb() || same(r))
+}
+
+/// 面の値 key を決めているソルブ・ピックアップ（表の印 'S'・'P' と説明）
+pub fn solved_by(row: &Row, key: &str) -> Option<(char, String)> {
     let col = match key {
         "t" => Col::T,
         "r" | "c" => Col::R,
@@ -303,7 +318,13 @@ pub fn solved_reason(row: &Row, key: &str) -> Option<String> {
         "coating" => Col::Coating,
         _ => return None,
     };
-    let (_, what) = col.solved(row)?;
+    col.solved(row)
+}
+
+/// 面の値 key がソルブ・ピックアップで決まっていれば、変えられない理由（開いた系で serve が断るのと同じ。
+/// 組合せでは上書きを入れると系の作り直しが誤りで止まるか、ソルブが値を戻してしまう）
+pub fn solved_reason(row: &Row, key: &str) -> Option<String> {
+    let (_, what) = solved_by(row, key)?;
     Some(trf(
         "{} decides this value. Remove it first (right-click the cell)",
         &[&what],

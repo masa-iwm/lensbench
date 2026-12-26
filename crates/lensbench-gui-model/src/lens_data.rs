@@ -40,8 +40,8 @@ pub use choices::{
 pub use col::{config_param, mc_field, Col, MAX_PAR};
 pub(crate) use faces::gap_fixed;
 pub use faces::{
-    cell_ro, face_map, face_of, groups, overridden, override_fields, solved_reason, BlockSpans,
-    Built, Faces,
+    cell_ro, face_map, face_of, glass_thickness, groups, overridden, override_fields, solved_by,
+    solved_reason, BlockSpans, Built, Faces,
 };
 pub use lines::{in_block, lines_of, run_end, selection, visible_key, Line};
 pub use links::{

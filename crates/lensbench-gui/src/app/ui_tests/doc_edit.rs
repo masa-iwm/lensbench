@@ -85,8 +85,15 @@ fn face_ops_match_the_expected_documents() {
         // 追跡で求めた値（自動の半直径・ソルブの厚さ）は OS の数学ライブラリで末尾の桁が違うので、10 桁に丸めて当てる
         // （場合の名前と文書が OS によらない）
         let r10 = |x: f64| -> f64 { format!("{x:.9e}").parse().unwrap() };
+        // 傾けたレンズ・折った後のレンズも、向きが逆の厚みを断る。ビームスプリッターのガラスの中の折りは断らない
+        for &(j, refused) in super::doc_edit_tools::turned_glass(f, state) {
+            assert!(!rows[j].material.is_empty(), "{f} surface {j}");
+            let t = Map::from_iter([("t".to_string(), json!(-rows[j].t))]);
+            let r = m.route(j, t, &|_, _| None, &kind);
+            assert_eq!(r.is_err(), refused, "{f} surface {j}");
+        }
         for (j, row) in rows.iter().enumerate() {
-            let tries = [
+            let mut tries = vec![
                 (
                     "r",
                     json!(if row.r == 0.0 { 50.0 } else { r10(row.r * 1.1) }),
@@ -103,6 +110,10 @@ fn face_ops_match_the_expected_documents() {
                 ("asph", json!([0.0, 1e-5])),
                 ("comment", json!("x")),
             ];
+            // 戻りの光の厚さは負の数が光の進む向き（ガラスの厚みは、向きが逆の正の数を断る）
+            if row.t < 0.0 {
+                tries.push(("t", json!(r10(row.t - 0.25))));
+            }
             for (key, value) in tries {
                 let mut fields = Map::new();
                 fields.insert(key.into(), value.clone());

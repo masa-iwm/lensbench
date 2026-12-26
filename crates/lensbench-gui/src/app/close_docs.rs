@@ -1,12 +1,15 @@
-//! 文書のタブをまとめて閉じる（すべて・ほかを）・窓を閉じる: 保存していない文書があれば名前を並べて 1 回だけ聞き、
+//! 文書のタブをまとめて閉じる（すべて・ほかを）・窓を閉じる: 保存していない文書か計算中の文書があれば名前を並べて 1 回だけ聞き、
 //! 保存は 1 つずつ順に。やめたとき・保存できなかったときは 1 枚も閉じない（窓も閉じない）
 
 use super::*;
+use docs::Losing;
 
 /// まとめて閉じる途中
 pub(super) struct Closing {
     /// 閉じる文書（頼んだときに開いていたもの、タブの順）
     ids: Vec<u64>,
+    /// 聞く文書（保存していないか、実行を計算している）
+    ask: Vec<Losing>,
     step: Step,
     /// タブではなく窓を閉じる（タブは閉じずに作業の保存へ残し、次に開いたときに戻す）
     quit: bool,
@@ -35,7 +38,7 @@ impl App {
             let v = i.viewport();
             (v.close_requested(), v.minimized == Some(true))
         });
-        if !asked || !(self.typing(ctx) && !self.quit_again || !self.c.losing().is_empty()) {
+        if !asked || !(self.typing(ctx) && !self.quit_again || !self.c.quit_asks().is_empty()) {
             return;
         }
         ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
@@ -57,15 +60,19 @@ impl App {
         }
         // 欄に書いている途中なら、値を決めてから閉じ直す
         let waiting = self.held_keys.waiting();
-        let ids = if waiting { Vec::new() } else { self.c.losing() };
+        let ask = if waiting {
+            Vec::new()
+        } else {
+            self.c.quit_asks()
+        };
         // 閉じるのを止めるのは 1 回だけ頼む（同じフレームの操作で変わった分は、ここで初めて分かる）
-        if !held && (waiting || !ids.is_empty()) {
+        if !held && (waiting || !ask.is_empty()) {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
         }
         if waiting {
             return;
         }
-        if ids.is_empty() {
+        if ask.is_empty() {
             // 止めた後に失う変更が無くなった（計算が元の値に戻したなど）
             if held {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
@@ -73,14 +80,15 @@ impl App {
             return;
         }
         self.c.closing_many = Some(Closing {
-            ids,
+            ids: self.c.losing(),
+            ask,
             step: Step::Ask,
             quit: true,
         });
         (self.c.closing_doc, self.c.closing_pending) = (None, None);
     }
 
-    /// 番号 keep のほかの文書を（None なら全部）閉じる。保存していない変更があれば聞く
+    /// 番号 keep のほかの文書を（None なら全部）閉じる。保存していない変更か計算中の実行があれば聞く
     pub(super) fn ask_close_docs(&mut self, ctx: &egui::Context, keep: Option<u64>) {
         let c = &mut self.c;
         // 1 枚を閉じる確かめの途中なら、こちらに替える
@@ -88,13 +96,16 @@ impl App {
         let ids: Vec<u64> = (c.order.iter().copied())
             .filter(|&id| Some(id) != keep)
             .collect();
-        let step = if c.unsaved(&ids).is_empty() || self.unattended() {
+        let dirty = c.unsaved(&ids);
+        let ask = c.asks(&dirty, &ids);
+        let step = if ask.is_empty() || self.unattended() {
             Step::Close
         } else {
             Step::Ask
         };
         self.c.closing_many = Some(Closing {
             ids,
+            ask,
             step,
             quit: false,
         });
@@ -105,6 +116,7 @@ impl App {
     pub(super) fn close_docs_step(&mut self, ctx: &egui::Context) {
         let Some(Closing {
             ids,
+            ask,
             mut step,
             quit,
         }) = self.c.closing_many.take()
@@ -113,7 +125,12 @@ impl App {
         };
         if let Step::Saving(id) = step {
             if self.c.saving() {
-                self.c.closing_many = Some(Closing { ids, step, quit });
+                self.c.closing_many = Some(Closing {
+                    ids,
+                    ask,
+                    step,
+                    quit,
+                });
                 return;
             }
             // 保存先の窓をやめた・書けなかった: 1 枚も閉じない（理由は下の行に出ている）
@@ -155,28 +172,30 @@ impl App {
             }
             return;
         }
-        self.c.closing_many = Some(Closing { ids, step, quit });
+        self.c.closing_many = Some(Closing {
+            ids,
+            ask,
+            step,
+            quit,
+        });
     }
 
     /// まとめて閉じる前の確かめの窓
     pub(super) fn close_docs_window(&mut self, ctx: &egui::Context) {
         let Some(Closing {
-            ids,
+            ask,
             step: Step::Ask,
             quit,
+            ..
         }) = &self.c.closing_many
         else {
             return;
         };
-        let names: Vec<String> = (ids.iter())
-            .filter_map(|&id| self.c.doc_label(id))
-            .filter_map(|(name, dirty)| dirty.then_some(name))
-            .collect();
-        let ask = docs::ask_many(names);
+        let ask = docs::ask_close(ask, false);
         // Some(None) はやめる
         let mut choice = None;
         let mut discard = false;
-        egui::Window::new(tr("Unsaved changes"))
+        egui::Window::new(ask.title)
             .id(egui::Id::unique("docs-close-ask"))
             .collapsible(false)
             .resizable(false)
@@ -188,15 +207,17 @@ impl App {
                     .max_height(200.0)
                     .show(ui, |ui| {
                         for n in &ask.names {
-                            ui.label(docs::tab_text(n, true));
+                            ui.label(n);
                         }
                     });
                 ui.add_space(8.0);
                 ui.horizontal(|ui| {
-                    if ui.button(RichText::new(ask.save).strong()).clicked() {
-                        choice = Some(Some(Step::Save));
+                    if let Some(save) = ask.save {
+                        if ui.button(RichText::new(save).strong()).clicked() {
+                            choice = Some(Some(Step::Save));
+                        }
                     }
-                    if ui.button(tr("Close without saving")).clicked() {
+                    if ui.button(ask.discard).clicked() {
                         choice = Some(Some(Step::Close));
                         discard = *quit;
                     }
@@ -224,6 +245,26 @@ impl App {
 }
 
 impl Core {
+    /// 窓を閉じる前に聞く文書
+    fn quit_asks(&mut self) -> Vec<Losing> {
+        let dirty = self.losing();
+        let ids = self.order.clone();
+        self.asks(&dirty, &ids)
+    }
+
+    /// ids のうち、閉じる前に聞く文書: 失う変更がある（dirty）か、実行を計算している
+    fn asks(&self, dirty: &[u64], ids: &[u64]) -> Vec<Losing> {
+        let of = |id: &u64| {
+            let (dirty, running) = (dirty.contains(id), self.doc_by_id(*id)?.running());
+            (dirty || running).then(|| Losing {
+                name: self.doc_label(*id).map(|l| l.0).unwrap_or_default(),
+                dirty,
+                running,
+            })
+        };
+        ids.iter().filter_map(of).collect()
+    }
+
     /// 窓を閉じると失う変更がある文書（タブの順。裏の文書も、この画面で変えた分を数えてから見る）
     fn losing(&mut self) -> Vec<u64> {
         let ids = self.order.clone();

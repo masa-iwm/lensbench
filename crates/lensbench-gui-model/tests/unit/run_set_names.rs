@@ -1,27 +1,7 @@
 //! パラメータの名前の候補と、ブロックの住所の名前との行き来
 
-use lensbench_gui_model::run_set::names::{complete_lower, names, param_desc, Set, Sys};
+use lensbench_gui_model::run_set::names::{cands, complete, names, param_desc, Set, Sys};
 use lensbench_gui_model::run_set::var_names::{motion, to_block, to_system};
-
-/// 打った文字に合う候補（前方一致を先に、次に名前・説明の部分一致）。多すぎるときは先頭だけ。
-/// 小文字を先に作る [`complete_lower`] の基準
-fn complete(all: Vec<(String, String)>, text: &str) -> Vec<(String, String)> {
-    let q = text.trim().to_lowercase();
-    if q.is_empty() {
-        return Vec::new();
-    }
-    let (mut head, mut rest) = (Vec::new(), Vec::new());
-    for (n, d) in all {
-        match lensbench_gui_base::choices::match_rank(&n.to_lowercase(), &d.to_lowercase(), &q) {
-            Some(true) => head.push((n, d)),
-            Some(false) => rest.push((n, d)),
-            None => {}
-        }
-    }
-    head.extend(rest);
-    head.truncate(200);
-    head
-}
 
 /// 面 0 物体、1 偶数次非球面、2 座標ブレーク、3 トロイダル、4 鏡、5 像面
 fn sys() -> Sys {
@@ -37,19 +17,6 @@ fn sys() -> Sys {
         units: vec!["G1".into()],
         waves: 2,
         ..Default::default()
-    }
-}
-
-/// 小文字を先に作った絞り込みは、前の complete と同じ結果
-#[test]
-fn complete_lower_matches_complete() {
-    let all = names(&sys(), Set::Any);
-    let low: Vec<_> = all
-        .iter()
-        .map(|(n, d)| (n.clone(), d.clone(), n.to_lowercase(), d.to_lowercase()))
-        .collect();
-    for t in ["", "1", "1.", "G", "wave", "k", "thick", "zz"] {
-        assert_eq!(complete_lower(&low, t), complete(all.clone(), t), "{t}");
     }
 }
 
@@ -103,7 +70,7 @@ fn names_follow_check_param() {
 fn completion_order() {
     let s = sys();
     let c = |t: &str| -> Vec<String> {
-        complete(names(&s, Set::Any), t)
+        complete(&cands(&s, Set::Any), t)
             .into_iter()
             .map(|x| x.0)
             .collect()
@@ -128,6 +95,33 @@ fn block_sys() -> Sys {
         airs: vec![None, None, Some("L1_air".into()), None, None],
         ..Default::default()
     }
+}
+
+/// 欄に面の番号で打った名前は、その番号の面の候補だけを出す。要素の中の番号（`L1:1.r`）や、同じ字を含む動きの名前
+/// （`L2.tilt/0`）は出さない
+#[test]
+fn a_typed_surface_number_finds_that_surface() {
+    let row = |t: &str| (t.to_string(), String::new(), false);
+    let s = Sys {
+        surfs: ["STANDARD"; 5].map(row).to_vec(),
+        points: vec![None; 5],
+        moves: vec![("L2".into(), true, false)],
+        ..block_sys()
+    };
+    let c = |t: &str| -> Vec<String> {
+        let all = complete(&cands(&s, Set::Var { combo: true }), t);
+        all.into_iter().map(|x| x.0).collect()
+    };
+    assert_eq!(c("1.r"), ["L1:0.r"]);
+    assert_eq!(c("2.r"), ["L1:1.r"]);
+    assert_eq!(c("2.t"), ["L1_air.t"]);
+    // 名前の無い面は番号のまま
+    assert_eq!(c("3.r"), ["3.r"]);
+    // 無い面・その面に無い値では、ほかの面を出さない
+    assert!(c("9.r").is_empty() && c("4.tilt").is_empty());
+    // 番号でない字は、これまでどおり名前と説明から
+    assert_eq!(c("l2.t")[0], "L2.tilt/0");
+    assert!(c("1").contains(&"L1:1.r".to_string()));
 }
 
 /// 面の番号の名前とブロックの住所の名前を行き来する（空気の厚さは空気の id、中の厚さは面の住所）
