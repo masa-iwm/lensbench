@@ -686,7 +686,7 @@ fn path_differences_match_one_unfolded_system_per_pair() {
         }
         for (label, s) in &variants {
             let ps = ghost::pairs(s, 1, s.image());
-            let fast = ghost::path_differences(s, &ps);
+            let fast = ghost::path_differences(s, &ps).unwrap();
             let slow = ghost::path_differences_unfolded(s, &ps);
             for ((a, b), (f, g)) in ps.iter().zip(fast.iter().zip(&slow)) {
                 let at = format!("{name} {label} ghost {a}-{b}");
@@ -711,6 +711,28 @@ fn path_differences_match_one_unfolded_system_per_pair() {
     }
     assert!(checked > 800, "{checked} pairs");
     assert!(missing.is_empty(), "{missing:?}");
+}
+
+/// 軸に沿わない系の光路長の差（組ごとに展開した系を追う）は、中断を頼まれると誤りにする
+#[test]
+fn path_differences_can_be_cancelled() {
+    use lensbench_core::par::{with_cancel, CancelToken};
+    let t = "VERS 260327 42\nMODE SEQ\nUNIT MM X W X CM MR CPMM\nENPD 4\nFTYP 0 0 1 1 0 0 0\n\
+         YFLN 0\nFWGN 1\nWAVM 1 0.55 1\nPWAV 1\n\
+         SURF 0\n  TYPE STANDARD\n  CURV 0.0\n  DISZ INFINITY\n\
+         SURF 1\n  STOP\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 5\n  GLAS ___BLANK 1 0 1.5 0 0 0 0 0 0\n\
+         SURF 2\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 10\n\
+         SURF 3\n  TYPE COORDBRK\n  PARM 3 5\n  DISZ 0\n\
+         SURF 4\n  TYPE STANDARD\n  CURV 0.01\n  DISZ 3\n  GLAS ___BLANK 1 0 1.7 0 0 0 0 0 0\n\
+         SURF 5\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 20\n\
+         SURF 6\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n";
+    let s = zmx::build(&zmx::parse_text(t).unwrap(), &Default::default(), &[], None).unwrap();
+    let ps = ghost::pairs(&s, 1, s.image());
+    let token = CancelToken::new();
+    let go = || with_cancel(Some(&token), || ghost::path_differences(&s, &ps));
+    assert!(go().is_ok());
+    token.cancel();
+    assert!(go().is_err_and(|e| matches!(e, lensbench_core::error::Error::Cancelled)));
 }
 
 /// 空気の屈折率（20 ℃・1 atm）と、その λ での群屈折率 n − λ dn/dλ（差分）

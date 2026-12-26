@@ -610,8 +610,10 @@ pub fn zoom(
         .iter()
         .map(|b| b.as_str().map_or_else(|| b.to_string(), String::from))
         .collect();
-    let z = crate::zoom::zoom_systems(&systems, &names, zp)
-        .map_err(|e| RpcErr::params(e.to_string()))?;
+    let z = crate::zoom::zoom_systems(&systems, &names, zp).map_err(|e| match e {
+        lensbench_core::Error::Cancelled => e.into(),
+        e => RpcErr::params(e.to_string()).with_core(&e),
+    })?;
     let mut z = z;
     z.notes = notes;
     Ok(z)

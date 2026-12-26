@@ -276,9 +276,7 @@ pub fn make_thermal(s: &System, base: usize, spec: &ThermalSpec) -> Result<Therm
         }
     }
     out.set_config_count(n)?;
-    for (p, v) in rows {
-        out.set_config_row(p, v)?;
-    }
+    out.set_config_rows(rows)?;
     let system = out.config(1)?;
     Ok(Thermal { system, warnings })
 }

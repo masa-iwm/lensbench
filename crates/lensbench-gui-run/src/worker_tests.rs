@@ -254,3 +254,64 @@ fn a_prepared_lens_list_reaches_the_app_as_json() {
     assert_eq!(json.unwrap().0, list);
     assert!(typed.is_none());
 }
+
+/// そこまでの結果を返さない実行（ズームカーブ・熱の構成・解析）は、止めると中断の印が立つ
+#[test]
+fn runs_without_a_partial_result_get_the_token() {
+    for tag in [Tag::Zoom, Tag::Thermal, Tag::RunAnalysis(RunKind::Ghost)] {
+        let mut w = Worker::with_call(
+            (Default::default(), 0),
+            Some(1),
+            || {},
+            true,
+            Kind::Test(fake),
+        );
+        w.send(tag.clone(), Call::json("hold", Value::Null));
+        std::thread::sleep(Duration::from_millis(50));
+        let k = tag.run_kind().unwrap();
+        assert!(!k.keeps_partial());
+        assert_eq!(w.stop_run(k), run_queue::Stop::Asked);
+        let d = wait_all(&mut w, 1);
+        assert_eq!(d[0].first().2, Ok(&Value::from(true)), "{tag:?}");
+    }
+}
+
+/// 比べる相手の解析を取り下げると、回っていれば途中でやめ、待っていれば回さず、どちらも捨てた扱いで届く。ほかの解析と、
+/// 取り下げた後に頼んだ同じパネルの解析は回る
+#[test]
+fn withdrawn_comparisons_do_not_hold_the_others() {
+    let mut w = Worker::with_call(
+        (Default::default(), 0),
+        Some(1),
+        || {},
+        true,
+        Kind::Test(fake),
+    );
+    let quick = || Call::json("hold", Value::Null);
+    let (run, wait, other) = (Tag::Compare(1, 7), Tag::Compare(2, 7), Tag::Compare(1, 8));
+    w.send(run.clone(), quick());
+    w.send(wait.clone(), quick());
+    w.send(other.clone(), quick());
+    w.send(Tag::Analyze(1), quick());
+    std::thread::sleep(Duration::from_millis(50));
+    w.withdraw(|t| matches!(t, Tag::Compare(_, 7)));
+    w.send(run.clone(), quick());
+    let got: Vec<_> = (wait_all(&mut w, 5).iter())
+        .map(|d| {
+            let v = d.replies.first().map(|r| r.result.clone().unwrap().0);
+            (d.tag.clone(), d.skipped, v)
+        })
+        .collect();
+    let ran = Some(Value::from(false));
+    assert_eq!(
+        got,
+        [
+            (run.clone(), true, None),
+            (wait, true, None),
+            (other, false, ran.clone()),
+            (Tag::Analyze(1), false, ran.clone()),
+            (run, false, ran),
+        ]
+    );
+    assert!(!w.busy());
+}

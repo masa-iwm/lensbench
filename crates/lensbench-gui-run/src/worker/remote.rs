@@ -247,6 +247,14 @@ impl Remote {
         }
     }
 
+    /// この文書で回している要求が取り下げたものなら、途中でやめるよう見張りに頼む
+    pub(super) fn cancel_withdrawn(&self) {
+        let s = self.s.borrow();
+        if (s.inflight.as_ref()).is_some_and(|(d, j)| *d == self.doc && j.withdrawn()) {
+            tell(serde_json::json!({ "cancel": s.inflight_id }));
+        }
+    }
+
     /// 今回っている要求がこの文書の実行 k なら、その番号
     fn running_run(&self, k: RunKind) -> Option<u32> {
         let s = self.s.borrow();
@@ -370,7 +378,7 @@ impl Shared {
             let Some((i, j)) = self.next_job() else { break };
             let slot = &mut self.slots[i];
             let old = j.tag.skippable() && j.gen != slot.gen.load(Ordering::Relaxed);
-            if old || j.run.is_some_and(|n| !slot.runs.begin(n, None)) {
+            if old || j.withdrawn() || j.run.is_some_and(|n| !slot.runs.begin(n, None)) {
                 let _ = slot.done.send(j.skip());
                 continue;
             }

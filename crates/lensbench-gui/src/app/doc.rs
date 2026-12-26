@@ -400,6 +400,10 @@ impl Core {
     pub(super) fn remove_doc(&mut self, i: usize) {
         let d = self.others.swap_remove(i);
         d.stop_calcs();
+        // 比べる相手の文書に頼んだ解析も
+        for o in std::iter::once(&self.d).chain(&self.others) {
+            (o.worker).withdraw(|t| matches!(t, Tag::Compare(_, owner) if *owner == d.id));
+        }
         // 回している計算を止め、作業のファイル（場の作業のファイルは場を捨てたときに消える）を消す
         let work = d.work.clone();
         drop(d);

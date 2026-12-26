@@ -29,6 +29,12 @@ pub(super) struct CmpRes {
     pub quiet: Option<(u64, web_time::Instant)>,
     /// 返事を待っている
     pub inflight: bool,
+    /// 頼んだときの自分の計算の世代（[`crate::worker::Worker::gen`]。横軸を合わせた頼みは、自分の系が変わったら取り下げる）
+    pub asked: u64,
+    /// 待っている頼みを取り下げた
+    pub withdrawn: bool,
+    /// 待っている頼みは横軸だけの頼み直しで、value は同じ系・引数の結果のまま（中身は value の [`CmpRes::aligned`]）
+    pub kept: Option<Option<serde_json::Map<String, Value>>>,
     /// 頼んだときの相手の系の波長・視野（相手の図の色・名前と、視野・波長が違うかの注意に）
     pub fx: lensbench_analysis::figure::FigureCx,
     /// 横軸が違ったときに相手へ足す引数（今の横軸。[`lensbench_analysis::compare::align_params`]）と、そのときの
@@ -66,25 +72,36 @@ impl Core {
             return;
         };
         if owner != self.d.id {
-            self.cmp_box.push((owner, panel, d));
+            self.cmp_box.push((owner, panel, self.d.id, d));
             return;
         }
-        self.took_compare(panel, d);
+        self.took_compare(panel, self.d.id, d);
     }
 
-    fn took_compare(&mut self, panel: u64, mut d: Done) {
+    /// パネル panel が文書 from に頼んだ解析の返事
+    fn took_compare(&mut self, panel: u64, from: u64, mut d: Done) {
         let Some(r) = self.d.results.get_mut(&panel) else {
             return;
         };
         let (gen, cmd, mine, given) = (r.gen, r.cmd.clone(), r.value.clone(), r.params.clone());
-        let Some(c) = r.cmp.as_mut() else {
+        // 前の相手に頼んだ返事は、今の相手の結果にしない
+        let Some(c) = r.cmp.as_mut().filter(|c| c.doc == from) else {
             return;
         };
         c.inflight = false;
+        let (withdrawn, kept) = (std::mem::take(&mut c.withdrawn), c.kept.take());
         if d.skipped {
-            // 相手の系が変わって捨てた: 次のフレームで頼み直す
+            // 相手の系が変わって捨てたか、取り下げた: 要るなら次のフレームで頼み直す
             c.key = None;
-            c.made = None;
+            if withdrawn {
+                // 合わせる横軸は、自分の新しい結果が落ち着いてから決め直す
+                c.extra = None;
+                c.quiet = None;
+            }
+            match kept {
+                Some(a) => c.aligned = a,
+                None => c.made = None,
+            }
             return;
         }
         let typed = d.take_typed();
@@ -218,6 +235,31 @@ impl App {
         }
     }
 
+    /// 要らなくなった相手の計算を取り下げる（相手の計算が空くのを待たせない）: 相手を替えた・やめた、パネルを消した、
+    /// 自分の系が変わって合わせる横軸が古くなった
+    fn withdraw_compares(&mut self) {
+        let (me, to) = (self.c.d.id, self.c.compare_doc());
+        let gen = self.c.d.worker.gen();
+        // まだ要る頼み（パネルと相手の文書）
+        let mut keep = std::collections::BTreeMap::new();
+        for (id, r) in &mut self.c.d.results {
+            let busy = r.inflight > 0;
+            let Some(c) = r.cmp.as_mut().filter(|c| c.inflight) else {
+                continue;
+            };
+            if to == Some(c.doc) && (c.aligned.is_none() || c.asked == gen && !busy) {
+                keep.insert(*id, c.doc);
+            } else {
+                c.withdrawn = true;
+            }
+        }
+        for o in &self.c.others {
+            o.worker.withdraw(|t| {
+                matches!(t, Tag::Compare(id, owner) if *owner == me && keep.get(id) != Some(&o.id))
+            });
+        }
+    }
+
     /// 今の文書の解析を比べる相手でも計算する: 届いた返事を受け取り、相手の系か自分の結果が変われば相手の文書で
     /// 同じ引数の解析を頼む（自動でないパネルは自分の結果が変わったときだけ）
     pub(super) fn sync_compares(&mut self, ctx: &egui::Context) {
@@ -226,9 +268,10 @@ impl App {
             .into_iter()
             .partition(|x| x.0 == me);
         self.c.cmp_box = rest;
-        for (_, panel, d) in mine {
-            self.c.took_compare(panel, d);
+        for (_, panel, from, d) in mine {
+            self.c.took_compare(panel, from, d);
         }
+        self.withdraw_compares();
         let Some(o) = self.c.compare_doc() else {
             return;
         };
@@ -307,6 +350,10 @@ impl App {
                     c.key = Some(want);
                     continue;
                 };
+                // 自分の系の変更を送ったところ: 終わってから決める
+                if self.c.d.worker.busy_core() {
+                    continue;
+                }
                 if since.is_none() {
                     c.quiet = Some((gen, web_time::Instant::now()));
                     later = Some(later.map_or(ALIGN_WAIT, |l| l.min(ALIGN_WAIT)));
@@ -316,8 +363,11 @@ impl App {
             }
             c.key = Some(want);
             let params = made.1.clone();
+            let same = c.value.is_some() && c.made.as_ref() == Some(&made);
+            c.kept = same.then(|| c.aligned.take());
             c.made = Some(made);
             c.inflight = true;
+            c.asked = self.c.d.worker.gen();
             // 横軸を今の結果に合わせる引数（自分の結果が同じ世代のとき）
             c.aligned = (c.extra.as_ref().filter(|e| e.0 == gen)).map(|e| e.1.clone());
             let params = match (&c.extra, params) {

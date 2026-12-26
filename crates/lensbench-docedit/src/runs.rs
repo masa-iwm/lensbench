@@ -98,9 +98,12 @@ impl RunKind {
         }
     }
 
-    /// 途中で止められるか（止めるとそこまでの結果が返る。解析の種類は結果なしで終わる）
-    pub fn stoppable(self) -> bool {
-        !matches!(self, RunKind::Zoom | RunKind::Thermal | RunKind::Ghost)
+    /// 途中で止めると、そこまでの結果が返るか（ほかの種類は結果なしで終わる）
+    pub fn keeps_partial(self) -> bool {
+        matches!(
+            self,
+            RunKind::Optimize | RunKind::Swap | RunKind::Tolerance | RunKind::Script
+        )
     }
 
     /// この種類の表（主な表から）

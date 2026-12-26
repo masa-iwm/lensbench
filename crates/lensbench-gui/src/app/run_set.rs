@@ -225,7 +225,7 @@ impl Core {
         let on = k == RunKind::Script || self.d.sys.summary.is_some();
         let name = tr(k.label());
         let (text, on) = if running {
-            (trf("■ Stop {} (F9)", &[&name]), k.stoppable())
+            (trf("■ Stop {} (F9)", &[&name]), true)
         } else {
             (trf("▶ {} (F9)", &[&name]), on)
         };

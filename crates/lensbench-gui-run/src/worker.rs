@@ -287,9 +287,16 @@ struct Job {
     gen: u64,
     /// 実行のパネルの計算の番号（[`run_queue::RunQueue`]）
     run: Option<u64>,
+    /// この要求だけを取り下げる印（[`Worker::withdraw`]。比べる相手の解析だけが持つ）
+    own: Option<CancelToken>,
 }
 
 impl Job {
+    /// 取り下げられた
+    fn withdrawn(&self) -> bool {
+        self.own.as_ref().is_some_and(CancelToken::is_cancelled)
+    }
+
     /// 回さずに終わらせる
     fn skip(self) -> Done {
         Done {
@@ -743,6 +750,8 @@ pub struct Worker {
     /// 系の読み込みなどを待っている間に出された長い要求（別のスレッドで回るので、先に出した系の変更が
     /// 終わるまで渡さない。渡すと前の系で計算してしまう）
     held: Vec<Job>,
+    /// 結果を待っている比べる相手の解析と、その取り下げの印（出した順）
+    own: Vec<(Tag, CancelToken)>,
     gen: Arc<AtomicU64>,
     /// 回している解析の中断の印（[`CancelToken`]。解析でない要求・下書きの Worker では None）。
     /// 印は要求ごとに作るので、最適化などの中の解析や別の Worker の計算は止めない
@@ -786,12 +795,13 @@ struct Runner {
 #[cfg(not(target_arch = "wasm32"))]
 impl Runner {
     fn run(&self, j: Job) -> Done {
-        // この要求の中断の印を置いてから、世代を確かめる（この後に系が変われば印が立つ）。実行のパネルの解析は
-        // 系が変わっても続け、利用者が止めたときだけ立つ（[`Worker::stop_run`]）
-        let cancels = self.cancels && j.tag.skippable() || matches!(j.tag, Tag::RunAnalysis(_));
-        let token = cancels.then(CancelToken::new);
+        // この要求の中断の印を置いてから、世代を確かめる（この後に系が変われば印が立つ）。実行のパネルの計算は
+        // 系が変わっても続け、利用者が止めたときだけ立つ（[`Worker::stop_run`]。そこまでの結果を返す種類は場の口で止める）
+        let run = j.tag.run_kind().is_some_and(|k| !k.keeps_partial());
+        let cancels = self.cancels && j.tag.skippable() || run;
+        let token = (j.own.clone()).or_else(|| cancels.then(CancelToken::new));
         *self.run_flag.lock_ok() = token.clone();
-        if j.tag.skippable() && j.gen != self.cur.load(Ordering::Relaxed) {
+        if j.withdrawn() || j.tag.skippable() && j.gen != self.cur.load(Ordering::Relaxed) {
             return j.skip();
         }
         // 待っている間に止めた実行は始めない
@@ -964,6 +974,7 @@ impl Worker {
             pending_core: 0,
             pending_long: 0,
             held: Vec::new(),
+            own: Vec::new(),
             gen,
             running,
             runs,
@@ -1006,11 +1017,16 @@ impl Worker {
         }
         let gen = self.gen.load(Ordering::Relaxed);
         let run = tag.run_kind().map(|k| self.runs.push(k));
+        let own = matches!(tag, Tag::Compare(..)).then(CancelToken::new);
+        if let Some(t) = &own {
+            self.own.push((tag.clone(), t.clone()));
+        }
         let job = Job {
             tag,
             calls,
             gen,
             run,
+            own,
         };
         if long && self.tx_long.is_some() && (self.pending_core > 0 || !self.held.is_empty()) {
             self.held.push(job);
@@ -1088,11 +1104,17 @@ impl Worker {
             d.skipped = true;
             d.replies.clear();
         }
+        // 取り下げた要求の結果も捨てる（同じ印の要求は出した順に終わる）
+        if let Some(i) = self.own.iter().position(|x| x.0 == d.tag) {
+            if self.own.remove(i).1.is_cancelled() {
+                d.skipped = true;
+                d.replies.clear();
+            }
+        }
         Some(d)
     }
 
     /// 今の計算の世代（系を変える要求を出すたび・[`Worker::drop_queued`] で増える）
-    #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
     pub fn gen(&self) -> u64 {
         self.gen.load(Ordering::Relaxed)
     }
@@ -1130,6 +1152,23 @@ impl Worker {
     #[cfg(not(target_arch = "wasm32"))]
     pub fn long_id(&self) -> u64 {
         self.long_id
+    }
+
+    /// 比べる相手の解析（[`Tag::Compare`]）のうち f に当てはまるものを取り下げる: 待っていれば回さず、回していれば
+    /// 途中でやめるよう頼む。結果は捨てた扱い（[`Done::skipped`]）で届く。ほかの解析は止めない
+    pub fn withdraw(&self, f: impl Fn(&Tag) -> bool) {
+        let mut any = false;
+        for (_, t) in (self.own.iter()).filter(|x| !x.1.is_cancelled() && f(&x.0)) {
+            t.cancel();
+            any = true;
+        }
+        // Web 版: 回している要求なら、計算の Web Worker の見張りに頼む
+        #[cfg(target_arch = "wasm32")]
+        if any {
+            self.remote.cancel_withdrawn();
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        let _ = any;
     }
 
     /// 待っている解析を捨て、回している解析には途中でやめるよう頼む（結果は [`Worker::poll`] で捨てる）。

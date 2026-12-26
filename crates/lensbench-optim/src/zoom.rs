@@ -267,6 +267,8 @@ fn try_point(
             Ok(r) => r,
             Err(e) => return Ok(Err(e)),
         };
+        // 最適化は止められるとその前の値を返す。解けた点と取り違えない
+        lensbench_core::par::check_cancel()?;
         iterations += r.iterations;
         tries += 1;
         let sys = &r.systems[0];

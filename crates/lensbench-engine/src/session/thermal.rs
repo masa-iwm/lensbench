@@ -36,6 +36,7 @@ pub(super) fn view(s: &System, t: &ThermalSpec) -> Result<ThermalView, RpcErr> {
     let n = th.system.configs().map_or(1, |c| c.n);
     let configs = (1..=n)
         .map(|k| {
+            lensbench_core::par::check_cancel()?;
             let c = th.system.config(k)?;
             let p = c.paraxial();
             Ok(ThermalPoint {

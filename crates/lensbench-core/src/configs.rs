@@ -240,10 +240,19 @@ impl System {
     /// 表に行を足す（同じパラメータの行は置き換える）。values の長さは構成の数。今の構成の値を系に入れる。
     /// 材料・膜の行は [`System::set_config_materials`]・[`System::set_config_coatings`] で
     pub fn set_config_row(&mut self, p: Param, values: Vec<f64>) -> Result<()> {
-        if p.kind == Kind::Material || p.kind == Kind::Coating {
-            invalid!("{}: set a material or coating row by names", p.name());
+        self.set_config_rows(vec![(p, values)])
+    }
+
+    /// [`System::set_config_row`] を行の数だけ続けたのと同じ。系の作り直しは最後の 1 回だけなので、行が多いとき（熱の構成など）
+    /// はこちらで。中断を頼まれたら誤りにし、表は変えない
+    pub fn set_config_rows(&mut self, rows: Vec<(Param, Vec<f64>)>) -> Result<()> {
+        for (p, _) in &rows {
+            if p.kind == Kind::Material || p.kind == Kind::Coating {
+                invalid!("{}: set a material or coating row by names", p.name());
+            }
         }
-        self.put_config_row(p, values, Vec::new())
+        let rows = rows.into_iter().map(|(p, v)| (p, v, Vec::new())).collect();
+        self.put_config_rows(rows)
     }
 
     /// 面 j の材料の行を足す（同じ面の材料の行は置き換える）。names は構成ごとの材料の名前（面の表の材料と同じ書き方）
@@ -278,34 +287,41 @@ impl System {
     }
 
     fn put_config_row(&mut self, p: Param, values: Vec<f64>, names: Vec<String>) -> Result<()> {
+        self.put_config_rows(vec![(p, values, names)])
+    }
+
+    /// 行（パラメータ・構成ごとの値・材料や膜の名前）を順に置いてから、どの構成も系にできるか確かめる
+    fn put_config_rows(&mut self, rows: Vec<(Param, Vec<f64>, Vec<String>)>) -> Result<()> {
         let Some(c) = &self.configs else {
             invalid!("only one configuration (set_config_count first)");
         };
-        if values.len() != c.n {
-            invalid!("{} values ({} configurations)", values.len(), c.n);
-        }
-        self.check_param(p)?;
-        if p.kind.is_object() {
-            invalid!("{} can't go in the table (it is a trace input)", p.name());
-        }
         let mut c = c.clone();
-        // ピックアップは残す（ピックアップの構成の値を変えたら、その構成のピックアップは外す）
-        let mut picks = Vec::new();
-        if let Some(old) = c.rows.iter().find(|r| r.param == p) {
-            picks = old.picks.clone();
-            picks.retain(|q| old.values.get(q.k - 1) == values.get(q.k - 1));
+        for (p, values, names) in rows {
+            if values.len() != c.n {
+                invalid!("{} values ({} configurations)", values.len(), c.n);
+            }
+            self.check_param(p)?;
+            if p.kind.is_object() {
+                invalid!("{} can't go in the table (it is a trace input)", p.name());
+            }
+            // ピックアップは残す（ピックアップの構成の値を変えたら、その構成のピックアップは外す）
+            let mut picks = Vec::new();
+            if let Some(old) = c.rows.iter().find(|r| r.param == p) {
+                picks = old.picks.clone();
+                picks.retain(|q| old.values.get(q.k - 1) == values.get(q.k - 1));
+            }
+            c.rows.retain(|r| r.param != p);
+            if !names.is_empty() {
+                // 材料・膜の番号は行ごとに付け直すので、ピックアップは番号ではなく名前で比べられない。外す
+                picks.clear();
+            }
+            c.rows.push(ConfigRow {
+                param: p,
+                values,
+                names,
+                picks,
+            });
         }
-        c.rows.retain(|r| r.param != p);
-        if !names.is_empty() {
-            // 材料・膜の番号は行ごとに付け直すので、ピックアップは番号ではなく名前で比べられない。外す
-            picks.clear();
-        }
-        c.rows.push(ConfigRow {
-            param: p,
-            values,
-            names,
-            picks,
-        });
         c.resolve_picks();
         let mut s = self.clone();
         s.rx_mut().configs = Some(c);
@@ -316,6 +332,7 @@ impl System {
             .unwrap_or((1, 1));
         // ほかの構成の値も系にできるか確かめる（範囲の外の主波長・0 の開口など）
         for j in (1..=n).filter(|&j| j != k) {
+            crate::par::check_cancel()?;
             s.config(j)?;
         }
         *self = s.config(k)?;

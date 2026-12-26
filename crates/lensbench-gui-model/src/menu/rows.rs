@@ -395,7 +395,7 @@ fn run_rows(h: &dyn Host) -> Vec<Row> {
     let busy = h.run_busy();
     let name = tr(now.label());
     let (text, on) = if busy {
-        (trf("■ Stop {} (F9)", &[&name]), now.stoppable())
+        (trf("■ Stop {} (F9)", &[&name]), true)
     } else {
         let has = now == RunKind::Script || h.has_system();
         (trf("▶ {} (F9)", &[&name]), has)

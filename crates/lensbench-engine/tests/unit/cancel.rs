@@ -12,10 +12,10 @@ fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-/// 解析 q を回し、全部回す時間の 1 割で中断を頼む: (頼んでから戻るまで, 全部回す時間)
-fn wait_after_cancel(s: &Session, q: &Value) -> (Duration, Duration) {
+/// 要求 m（解析は analyze）を回し、全部回す時間の 1 割で中断を頼む: (頼んでから戻るまで, 全部回す時間)
+fn wait_after_cancel(s: &Session, m: &str, q: &Value) -> (Duration, Duration) {
     let t0 = Instant::now();
-    s.call("analyze", q, None).unwrap();
+    s.call(m, q, None).unwrap();
     let full = t0.elapsed();
     let token = CancelToken::new();
     std::thread::scope(|sc| {
@@ -24,7 +24,7 @@ fn wait_after_cancel(s: &Session, q: &Value) -> (Duration, Duration) {
             token.cancel();
             Instant::now()
         });
-        let r = with_cancel(Some(&token), || s.call("analyze", q, None));
+        let r = with_cancel(Some(&token), || s.call(m, q, None));
         let end = Instant::now();
         let asked = h.join().unwrap();
         match r {
@@ -37,10 +37,15 @@ fn wait_after_cancel(s: &Session, q: &Value) -> (Duration, Duration) {
 
 /// 戻るまでが全部回す時間の 4 割より短い（区切りの無い計算なら残りの 9 割を待つ。混んだ機械の揺れは 3 回の最小で除く）
 fn stops_soon(s: &Session, q: Value) {
-    let w: Vec<_> = (0..3).map(|_| wait_after_cancel(s, &q)).collect();
+    call_stops_soon(s, "analyze", q);
+}
+
+/// [`stops_soon`] の、解析でない要求 m
+fn call_stops_soon(s: &Session, m: &str, q: Value) {
+    let w: Vec<_> = (0..3).map(|_| wait_after_cancel(s, m, &q)).collect();
     assert!(
         w.iter().any(|(wait, full)| *wait < *full * 4 / 10),
-        "{q}: {w:?}"
+        "{m} {q}: {w:?}"
     );
 }
 
@@ -104,15 +109,13 @@ fn propagation_stops_soon() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// 面の多い系のゴースト（組の数は面の数の 2 乗）
-#[test]
-fn ghosts_of_many_surfaces_stop_soon() {
+/// 平行平板に近い、面の数が n + 3 の系を読んだ場
+fn plates(n: usize) -> Session {
     let mut t = String::from(
         "VERS 260327 42\nMODE SEQ\nUNIT MM X W X CM MR CPMM\nENPD 10\nFTYP 0 0 1 1 0 0 0\n\
 XFLN 0\nYFLN 0\nFWGN 1\nWAVM 1 0.55 1\nPWAV 1\nGCAT SCHOTT\nSURF 0\n  TYPE STANDARD\n  CURV 0.0\n  DISZ INFINITY\n\
 SURF 1\n  STOP\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 1\n",
     );
-    let n = 160;
     for i in 0..n {
         let glass = if i % 2 == 0 {
             "  GLAS N-BK7 0 0 1.5 64 0\n"
@@ -125,12 +128,57 @@ SURF 1\n  STOP\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 1\n",
         );
     }
     t += &format!("SURF {}\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n", n + 2);
-    let dir = std::env::temp_dir().join(format!("lensbench_cancel_{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("lensbench_cancel_{n}_{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let f = dir.join("plates.zmx");
     std::fs::write(&f, t).unwrap();
     let s = Session::new();
     s.call("load", &json!({ "file": f }), None).unwrap();
-    stops_soon(&s, json!({ "cmd": "ghost" }));
     let _ = std::fs::remove_dir_all(&dir);
+    s
+}
+
+/// 面の多い系のゴースト（組の数は面の数の 2 乗）
+#[test]
+fn ghosts_of_many_surfaces_stop_soon() {
+    stops_soon(&plates(160), json!({ "cmd": "ghost" }));
+}
+
+/// 熱の構成（面と温度の多い系。行は面の数の数倍、構成は温度の数）
+#[test]
+fn thermal_states_stop_soon() {
+    let temps: Vec<f64> = (0..200).map(|k| -40.0 + 0.5 * f64::from(k)).collect();
+    call_stops_soon(&plates(100), "thermal", json!({ "temps": temps }));
+}
+
+/// ズームカーブは、点の途中でも止まる。どこで止めても、解きかけの点を成功で返さない
+#[test]
+fn zoom_curves_stop_soon_and_never_keep_a_half_solved_point() {
+    let s = Session::new();
+    let f = root().join("examples/projects/P17_zoom_three_groups.json");
+    let q = json!({ "file": f, "glass_dirs": [root().join("tests/glass")] });
+    s.call("load", &q, None).unwrap();
+    let q = json!({ "vars": ["G1.shift", "G2.shift"], "steps": 60 });
+    call_stops_soon(&s, "zoom", q);
+    let q =
+        json!({ "vars": ["G1.shift", "G2.shift", "G3.shift"], "configs": ["wide"], "rings": 20 });
+    let t0 = Instant::now();
+    let whole = s.call("zoom", &q, None).unwrap();
+    let full = t0.elapsed();
+    for k in 1..20 {
+        let token = CancelToken::new();
+        let r = std::thread::scope(|sc| {
+            sc.spawn(|| {
+                std::thread::sleep(full * k / 20);
+                token.cancel();
+            });
+            with_cancel(Some(&token), || s.call("zoom", &q, None))
+        });
+        match r {
+            // 頼む前に終わった
+            Ok(v) => assert_eq!(v, whole, "{k}"),
+            // 画面は符号で「停止」と見分ける
+            Err(e) => assert_eq!(e.data_code.as_deref(), Some("cancelled"), "{k}"),
+        }
+    }
 }

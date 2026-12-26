@@ -674,6 +674,70 @@ fn flow_board_keep_waits_to_align() {
     assert_eq!(gens(&d).1, theirs, "computed again on the same axis");
 }
 
+/// 横軸を合わせる計算を待つ間に自分の系を変えると、その計算は取り下げ、手元の結果で比べたまま新しい横軸にそろえ直す。
+/// 比べるのをやめても取り下げ、また比べると結果が出る
+#[test]
+fn flow_board_keep_withdraws_an_old_alignment() {
+    let mut d = Drive::new("keep withdraw", open(A0));
+    d.keep_as("start");
+    d.compared("mtf");
+    d.settle_rest();
+    let id = d.card_id("mtf");
+    let step_until = |d: &mut Drive, what: &str, f: &dyn Fn(&Drive) -> bool| {
+        let t0 = Instant::now();
+        while !f(d) {
+            assert!(t0.elapsed() < Duration::from_secs(30), "no {what}");
+            d.h.step();
+        }
+    };
+    let cmp = |d: &Drive, f: &dyn Fn(&crate::app::compare::CmpRes) -> bool| {
+        (d.app().c.d.results[&id].cmp.as_ref()).is_some_and(f)
+    };
+    let close = |d: &mut Drive, k: f64| {
+        d.h.state_mut().c.d.doc.edit_truth(|p| {
+            p.aperture.value *= k;
+        });
+    };
+    let asked = |d: &Drive| cmp(d, &|c| c.inflight && c.aligned.is_some());
+    // 待っている頼みは、取り下げたか、今の系で頼んだもの
+    let not_old = |d: &Drive| {
+        let now = d.app().c.d.worker.gen();
+        cmp(d, &|c| !c.inflight || c.withdrawn || c.asked == now)
+    };
+    close(&mut d, 0.7);
+    step_until(&mut d, "request on the new axis", &asked);
+    let gen = d.app().c.d.worker.gen();
+    close(&mut d, 0.8);
+    step_until(&mut d, "change of the system", &|d| {
+        d.app().c.d.worker.gen() != gen
+    });
+    d.h.step();
+    assert!(not_old(&d), "the old alignment still runs");
+    assert!(cmp(&d, &|c| c.value.is_some()), "the held result is gone");
+    step_until(&mut d, "aligned result", &|d| {
+        assert!(not_old(d), "the old alignment still runs");
+        let r = &d.app().c.d.results[&id];
+        r.inflight == 0
+            && d.app().c.d.rerun.is_none()
+            && cmp(d, &|c| {
+                !c.inflight && c.key.is_some_and(|k| k.1 == r.gen) && c.aligned.is_some()
+            })
+    });
+    // 比べるのをやめた
+    close(&mut d, 0.8);
+    step_until(&mut d, "request on the new axis", &asked);
+    let kept = d.app().c.d.p.board.compare.clone();
+    d.h.state_mut().c.msgs.push(Msg::SetCompare(Compare::Off));
+    d.h.run_steps(2);
+    assert!(
+        cmp(&d, &|c| !c.inflight || c.withdrawn),
+        "still runs with no baseline"
+    );
+    d.h.state_mut().c.msgs.push(Msg::SetCompare(kept));
+    d.settle_rest();
+    d.compared("mtf");
+}
+
 /// 控えの既定の名前は、途中の控えを消した後も残っている控えと重ならない
 #[test]
 fn flow_board_keep_names_do_not_collide() {

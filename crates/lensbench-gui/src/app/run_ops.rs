@@ -192,12 +192,10 @@ impl Core {
             #[cfg(not(target_arch = "wasm32"))]
             RunAct::Stop(RunKind::Script) => self.p.scripts.stop(),
             RunAct::Stop(k) => {
-                if k.stoppable() {
-                    // まだ始まっていない実行は、回さずに終わらせる（結果は来ない）
-                    if self.d.worker.stop_run(k) == crate::worker::run_queue::Stop::Withdrawn {
-                        self.run_stopped(k, 0.0);
-                        self.info(trf("{}: stopped", &[&tr(k.label())]));
-                    }
+                // まだ始まっていない実行は、回さずに終わらせる（結果は来ない）
+                if self.d.worker.stop_run(k) == crate::worker::run_queue::Stop::Withdrawn {
+                    self.run_stopped(k, 0.0);
+                    self.info(trf("{}: stopped", &[&tr(k.label())]));
                 }
             }
             RunAct::Show(id) => self.d.p.runs.show(id),
@@ -353,7 +351,7 @@ impl Core {
         trim(&mut self.d.p.runs);
     }
 
-    /// 種類 k の実行を途中でやめて、結果が無い（解析の種類）
+    /// 種類 k の実行を途中でやめて、結果が無い（[`RunKind::keeps_partial`] でない種類）
     pub(super) fn run_stopped(&mut self, k: RunKind, secs: f64) {
         let r = (self.d.p.runs.running(k)).map(|r| (r.result.clone(), Default::default(), true));
         self.d.p.runs.finish(k, secs, r.ok_or_else(String::new));

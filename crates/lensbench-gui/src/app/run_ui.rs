@@ -235,11 +235,10 @@ impl Core {
             {
                 self.msgs.push(Msg::FocusKind(Kind::Run(k)));
             }
-            if k.stoppable()
-                && ui
-                    .small_button(tr("Stop"))
-                    .on_hover_text(trf("Stop: {}", &[&tr(k.label())]))
-                    .clicked()
+            if ui
+                .small_button(tr("Stop"))
+                .on_hover_text(trf("Stop: {}", &[&tr(k.label())]))
+                .clicked()
             {
                 self.msgs.push(Msg::Run(RunAct::Stop(k)));
             }

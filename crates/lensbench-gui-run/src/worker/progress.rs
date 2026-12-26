@@ -118,7 +118,7 @@ pub fn analysis(w: &super::Worker) -> Vec<Analysis> {
 }
 
 /// 回している実行 k に途中でやめるよう頼む（[`super::Worker::stop_run`] から）。最適化・公差・差し替え探索はそこまでの
-/// 結果を返し、解析（非順次・PST）は中断の印（ネイティブは [`super::run_queue`] が立てる）で結果なしに終わる
+/// 結果を返し、ほかの種類は中断の印（ネイティブは [`super::run_queue`] が立てる）で結果なしに終わる
 pub(super) fn stop(w: &super::Worker, k: RunKind) {
     #[cfg(not(target_arch = "wasm32"))]
     match k {

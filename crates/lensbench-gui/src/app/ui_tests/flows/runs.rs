@@ -622,6 +622,63 @@ fn flow_run_nsc_stops() {
     d.run_json(k);
 }
 
+/// ズームカーブと熱の構成も途中で止められる: 結果なしの「停止」で履歴に残り、文書は変わらない。止めた後もまた回せる
+#[test]
+fn flow_run_zoom_and_thermal_stop() {
+    use lensbench_docedit::runs::RunState;
+    let mut d = Drive::quiet(
+        "run zoom stop",
+        open("examples/projects/P17_zoom_three_groups.json"),
+    );
+    let p = &mut d.h.state_mut().c.d.p;
+    p.zoom.vars = ["G2.shift", "G3.shift"]
+        .map(|n| lensbench_project::ZoomVarRow {
+            name: n.into(),
+            ..Default::default()
+        })
+        .to_vec();
+    let many = |n: usize| -> String {
+        let t: Vec<_> = (0..n)
+            .map(|k| format!("{}", 20.0 + 0.01 * k as f64))
+            .collect();
+        t.join(", ")
+    };
+    let before = d.app().c.d.doc.truth_ref().clone();
+    for (k, long) in [
+        (RunKind::Zoom, true),
+        (RunKind::Thermal, true),
+        (RunKind::Zoom, false),
+        (RunKind::Thermal, false),
+    ] {
+        let p = &mut d.h.state_mut().c.d.p;
+        p.zoom.steps = if long { 5000 } else { 1 };
+        p.thermal.temps = many(if long { 2000 } else { 2 });
+        d.h.state_mut().c.msgs.push(Msg::Run(RunAct::Start(k)));
+        if long {
+            d.h.run_steps(2);
+            std::thread::sleep(Duration::from_millis(50));
+            assert!(
+                d.app().c.d.p.runs.running(k).is_some(),
+                "{k:?} ended too soon"
+            );
+            let t0 = Instant::now();
+            d.h.state_mut().c.msgs.push(Msg::Run(RunAct::Stop(k)));
+            d.settle();
+            assert!(t0.elapsed() < Duration::from_secs(5), "{k:?} did not stop");
+            assert_eq!(d.run(k).state, RunState::Stopped, "{k:?}");
+            assert!(d.run(k).result.result.is_none());
+        } else {
+            d.settle();
+            assert_eq!(d.run(k).error(), None, "{k:?}");
+            assert!(d.run(k).result.result.is_some(), "{k:?}");
+        }
+        assert!(
+            *d.app().c.d.doc.truth_ref() == before,
+            "{k:?}: the document changed"
+        );
+    }
+}
+
 /// 迷光の PST を回している間に待たせた非順次の追跡を止めると、非順次だけが始まらずに終わり、PST は最後まで回る
 #[test]
 fn flow_run_stop_a_waiting_run() {

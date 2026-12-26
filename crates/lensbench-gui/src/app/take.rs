@@ -110,8 +110,8 @@ impl Core {
             super::status::plain_error(e)
         );
         if let Some(k) = d.tag.run_kind() {
-            // 解析の種類は、止めると結果なしの「中断」の誤りで返る
-            if k.is_analysis() && e.is("cancelled") {
+            // そこまでの結果を返さない種類は、止めると「中断」の誤りで返る
+            if !k.keeps_partial() && e.is("cancelled") {
                 self.run_stopped(k, d.ms / 1000.0);
                 self.info(trf("{}: stopped", &[&tr(k.label())]));
                 return;

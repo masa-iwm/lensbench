@@ -915,12 +915,13 @@ fn chief_split(
 ///
 /// 傾き・偏心の無い系で軸上の主光線が軸に沿って進む区間では、ゴーストの経路は元の経路に b と a の間の往復を足した
 /// ものなので、差はその区間の光路長の 2 倍（元の経路の区間をそのまま使う）。軸に沿わない組・反射する面が回転対称で
-/// ない組だけ、展開した系を追う（並列）。値は展開した系で求めたもの（[`path_differences_unfolded`]）と丸めの差まで同じ
-pub fn path_differences(sys: &System, ps: &[(usize, usize)]) -> Vec<Option<Disp>> {
+/// ない組だけ、展開した系を追う（並列）。値は展開した系で求めたもの（[`path_differences_unfolded`]）と丸めの差まで同じ。
+/// 中断を頼まれたら誤り
+pub fn path_differences(sys: &System, ps: &[(usize, usize)]) -> Result<Vec<Option<Disp>>> {
     let w = sys.primary;
     let lam = sys.wavelengths[w];
     let Ok(segs) = sys.ray_segments(w, (0.0, 0.0), (0.0, 0.0)) else {
-        return vec![None; ps.len()];
+        return Ok(vec![None; ps.len()]);
     };
     let nominal = Disp::of_segments(&segs, lam);
     let u = Unfolder::new(sys);
@@ -964,13 +965,14 @@ pub fn path_differences(sys: &System, ps: &[(usize, usize)]) -> Vec<Option<Disp>
         .filter(|(_, f)| f.is_none())
         .map(|(p, _)| *p)
         .collect();
-    let mut rest =
-        lensbench_core::par::map(&slow, |&(a, b)| unfolded_difference(&u, a, b, &nominal))
-            .into_iter();
-    first
+    let mut rest = lensbench_core::par::map_or_cancel(&slow, |&(a, b)| {
+        unfolded_difference(&u, a, b, &nominal)
+    })?
+    .into_iter();
+    Ok(first
         .into_iter()
         .map(|f| f.unwrap_or_else(|| rest.next().expect("one per slow pair")))
-        .collect()
+        .collect())
 }
 
 /// 組ごとに展開した系を追って求める [`path_differences`]（照合用）
