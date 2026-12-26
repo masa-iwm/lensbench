@@ -255,6 +255,64 @@ fn values_that_point_into_the_group_follow_it() {
     assert_eq!(v["blocks"][3]["id"], "L3_air");
 }
 
+/// 群そのものの置き方・移動を決める（か元にする）状態のピックアップは変えず、群の中を指すものだけ直す
+#[test]
+fn picks_of_the_place_of_the_group_stay() {
+    let at = |id: &str, item: &str| json!({"block": id, "item": item});
+    let shifts = json!([
+        {"name": "fixed", "picks": [{"to": at("G", "shift"), "scale": 0, "offset": 2.5}]},
+        {"name": "scaled", "picks": [{"to": at("G", "shift"), "scale": 2, "offset": 0.5}]},
+        {"name": "from_group", "picks": [{"to": at("N", "shift"), "src": at("G", "shift"), "scale": 0.5, "offset": 0.2}]},
+        {"name": "from_inner", "picks": [{"to": at("G", "shift"), "src": at("N", "shift"), "scale": 2, "offset": 0.2}]},
+        {"name": "inner", "picks": [{"to": at("N", "shift"), "scale": 2, "offset": 0.1}]}
+    ]);
+    let places = json!([
+        {"name": "decenter", "picks": [{"to": at("G", "decenter/0"), "scale": 3, "offset": 0.1}]},
+        {"name": "tilt", "picks": [{"to": at("G", "tilt/0"), "scale": 2, "offset": 0.7},
+            {"to": at("G", "tilt/2"), "scale": 0, "offset": 1.5}]},
+        {"name": "whole", "picks": [{"to": at("G", "decenter"), "from": "decenter"}, {"to": at("G", "tilt"), "from": "tilt"}]}
+    ]);
+    let tilted = json!({"decenter": [0.2, 0.1], "tilt": [0.5, 0.4, 0.3]});
+    for (place, states) in [(json!({}), shifts), (tilted, places)] {
+        let inner = json!({"type": "group", "id": "N", "shift": 0.3, "blocks": [l2()]});
+        let mut blocks = system(json!([
+            l1(),
+            air(5.0),
+            inner,
+            air(5.0),
+            with(l1(), json!({"id": "L3"}))
+        ]));
+        blocks[2] = with(
+            with(blocks[2].clone(), json!({"shift": 1.0})),
+            place.clone(),
+        );
+        let p = project(blocks, json!({ "states": states }));
+        let q = reversed(&p, "G").unwrap();
+        // 群の最初の面の位置と向き（群の前の面から見て）
+        let front = |e: &Expansion| {
+            let f = &e.system.frames().surf;
+            let (o, g) = (f[faces(e, "IN")[0]].unwrap(), f[faces(e, "G")[0]].unwrap());
+            let d = [g.o[0] - o.o[0], g.o[1] - o.o[1], g.o[2] - o.o[2]];
+            d.into_iter()
+                .chain(g.r.into_iter().flatten())
+                .collect::<Vec<f64>>()
+        };
+        let base = front(&build(&p, None));
+        for st in p.states.iter().map(|s| Some(s.name.as_str())).chain([None]) {
+            let (a, b) = (build(&p, st), build(&q, st));
+            for (x, y) in front(&a).into_iter().zip(front(&b)) {
+                assert!((x - y).abs() < 1e-9, "{st:?}: {x} {y}");
+            }
+            let own = !matches!(st, None | Some("inner" | "from_group"));
+            assert_eq!(front(&a) != base, own, "{st:?}");
+            // 傾いていない群は、中の面も裏返した位置にある
+            if place == json!({}) {
+                check(&a, &b, "G");
+            }
+        }
+    }
+}
+
 #[test]
 fn groups_that_cannot_be_reversed_say_why() {
     let bad = |g: Value, more: Value, why: &str| {

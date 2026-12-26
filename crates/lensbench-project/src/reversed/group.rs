@@ -223,6 +223,8 @@ struct Inner {
 }
 
 struct Turner<'a> {
+    /// 裏返す群の id（その置き方・移動は変えない）
+    group: &'a str,
     sizes: &'a Sizes,
     inner: BTreeMap<String, Inner>,
     /// 空気 id → 足した厚さ
@@ -395,6 +397,10 @@ impl Turner<'_> {
         }
         let item = v["item"].as_str().unwrap_or_default();
         let place = item.starts_with("decenter") || item.starts_with("tilt");
+        // 群そのものの置き方・移動は変わらない
+        if id == self.group && (place || item == "shift") {
+            return Ok(false);
+        }
         let whole = matches!(item, "decenter" | "tilt" | "stop" | "reversed" | "aperture")
             || item.starts_with("surface_")
             || item.starts_with("aperture/");
@@ -624,6 +630,7 @@ pub(crate) fn reverse_group(v: &mut Value, group: &str, sizes: &Sizes) -> Res<Re
         return Err("it has no element".into());
     };
     let mut t = Turner {
+        group,
         sizes,
         inner: BTreeMap::new(),
         airs: BTreeMap::new(),
