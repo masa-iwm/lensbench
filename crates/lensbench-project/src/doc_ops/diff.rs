@@ -27,7 +27,7 @@ pub fn changes(a: &Project, b: &Project) -> Result<Vec<DocOp>, String> {
     }
     let mut ops = Vec::new();
     if let Some(fields) = top(&va, &vb) {
-        ops.push(DocOp::SetProject { fields });
+        ops.push(set_project(fields));
     }
     let n = ops.len();
     let ids = (crate::refs::ids(&va), crate::refs::ids(&vb));
@@ -56,7 +56,7 @@ pub fn diff_applied(a: &Project, b: &Project) -> Result<(Vec<DocOp>, Project), S
     }
     let mut head = Vec::new();
     if let Some(fields) = top(&va, &vb) {
-        head.push(DocOp::SetProject { fields });
+        head.push(set_project(fields));
     }
     let mut fine = head.clone();
     let ids = (crate::refs::ids(&va), crate::refs::ids(&vb));
@@ -71,6 +71,16 @@ pub fn diff_applied(a: &Project, b: &Project) -> Result<(Vec<DocOp>, Project), S
     match applied(&va, &head, &vb) {
         Some(p) => Ok((head, p)),
         None => Err("the change can't be written as document operations".into()),
+    }
+}
+
+/// 系の値の操作。差は後の値をそのまま書くので、行を指す所を付いて行かせない
+fn set_project(fields: Map<String, Value>) -> DocOp {
+    let lists = ["fields", "wavelengths", "states"];
+    let rows = lists.iter().any(|k| fields.contains_key(*k));
+    DocOp::SetProject {
+        fields,
+        rows: rows.then(Vec::new),
     }
 }
 
@@ -367,6 +377,11 @@ fn id(b: &Value) -> &str {
 fn top(a: &Value, b: &Value) -> Option<Map<String, Value>> {
     let f = fields(a, b, &["blocks"])?;
     (!f.is_empty()).then_some(f)
+}
+
+/// a から b への、JSON の物の項目の差（操作の `fields` の形。消えた項目は null）
+pub fn changed_fields(a: &Value, b: &Value) -> Map<String, Value> {
+    fields(a, b, &[]).unwrap_or_default()
 }
 
 /// a・b（JSON の物）の項目の差（skip の鍵を除く。消えた項目は null）。物でなければ None

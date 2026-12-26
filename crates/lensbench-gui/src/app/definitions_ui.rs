@@ -30,7 +30,7 @@ const LIST: f32 = 200.0;
 fn set(key: &str, v: impl serde::Serialize) -> Option<DocOp> {
     let v = serde_json::to_value(v).ok()?;
     let fields = serde_json::Map::from_iter([(key.to_string(), v)]);
-    Some(DocOp::SetProject { fields })
+    Some(DocOp::SetProject { fields, rows: None })
 }
 
 /// 一覧の 1 行（名前と、弱い字の説明）

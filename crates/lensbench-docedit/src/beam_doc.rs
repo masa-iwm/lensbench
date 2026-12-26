@@ -93,7 +93,7 @@ pub fn beam_ops(p: &Project, v: &[Beam]) -> Result<Vec<DocOp>, String> {
     };
     let mut fields = Map::new();
     fields.insert("beams".into(), val);
-    Ok(vec![DocOp::SetProject { fields }])
+    Ok(vec![DocOp::SetProject { fields, rows: None }])
 }
 
 /// 光束 i の名前を to に変える操作（光束をつなぐ光源の元の光束・合わせた印の光束も付け替える）。名前にできなければ理由の誤り
@@ -102,7 +102,7 @@ pub fn rename_beam_ops(p: &Project, i: usize, to: &str) -> Result<Vec<DocOp>, St
     let b = v.get_mut(i).ok_or_else(|| format!("no beam {i}"))?;
     let from = std::mem::replace(&mut b.name, to.to_string());
     let mut ops = beam_ops(p, &v)?;
-    let Some(DocOp::SetProject { fields }) = ops.first_mut() else {
+    let Some(DocOp::SetProject { fields, .. }) = ops.first_mut() else {
         return Ok(ops);
     };
     let mut j = serde_json::to_value(p).map_err(|e| e.to_string())?;

@@ -124,7 +124,7 @@ fn flow_an_unlisted_catalog_source_keeps_its_reference() {
     let fields = serde_json::json!({ "sources": src });
     let fields = fields.as_object().unwrap().clone();
     d.h.state_mut().c.msgs.push(Msg::DocOps(vec![
-        lensbench_project::doc_ops::DocOp::SetProject { fields },
+        lensbench_project::doc_ops::DocOp::SetProject { fields, rows: None },
     ]));
     d.settle();
     // 解析の自動のやり直し（待ってから始まる）を終わらせてから選ぶ。後から届くと、下で見る下の行の理由を上書きする

@@ -68,6 +68,7 @@ fn with_state_values(mut p: Project) -> Project {
                 .as_object()
                 .unwrap()
                 .clone(),
+            rows: None,
         };
         p = lensbench_project::doc_ops::apply(&p, &[op]).unwrap();
     }

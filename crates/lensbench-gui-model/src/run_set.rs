@@ -10,6 +10,7 @@ pub mod names;
 pub mod opt;
 pub mod placed;
 pub mod refs;
+pub mod rows;
 pub mod sets;
 pub mod swap;
 pub mod thermal;

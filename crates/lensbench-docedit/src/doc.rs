@@ -5,7 +5,8 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use lensbench_project::doc_ops::{apply, diff, dropped_mechs, map_paths, DocOp};
+use lensbench_project::doc_ops::{apply, dropped_mechs, map_paths, DocOp};
+use lensbench_project::row_refs::{self, RowMove};
 use lensbench_project::Project;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::{json, Value};
@@ -47,6 +48,14 @@ impl PartialEq for Doc {
     fn eq(&self, o: &Doc) -> bool {
         self.view == o.view && (Arc::ptr_eq(&self.project, &o.project) || self.project == o.project)
     }
+}
+
+/// 視野・波長の行の動きだけを書いた操作（[`Doc::renames`] に入れる形）
+pub fn moved_rows(rows: Vec<RowMove>) -> Option<DocOp> {
+    (!rows.is_empty()).then(|| DocOp::SetProject {
+        fields: Default::default(),
+        rows: Some(rows),
+    })
 }
 
 impl Doc {
@@ -96,17 +105,23 @@ impl Doc {
             Some(v) => v.apply_with(p, ops, false)?,
             None => self.view.apply_with(p, ops, true)?,
         };
-        let renames = (ops.iter()).filter(|o| {
+        let names = |o: &&DocOp| {
             matches!(
                 o,
                 DocOp::RenameBlock { .. }
                     | DocOp::RenumberSurfaces { .. }
                     | DocOp::ReverseGroup { .. }
+                    | DocOp::AddState { .. }
+                    | DocOp::MoveState { .. }
+                    | DocOp::RenameState { .. }
+                    | DocOp::RemoveState { .. }
             )
-        });
+        };
+        let rows = moved_rows(row_refs::moves_of(ops, &self.project, &p));
+        let renames = ops.iter().filter(names).cloned().chain(rows);
         let dropped = dropped_mechs(ops, &self.project, &p);
         Ok(Doc {
-            renames: self.renames.iter().chain(renames).cloned().collect(),
+            renames: self.renames.iter().cloned().chain(renames).collect(),
             dropped: self.dropped.iter().cloned().chain(dropped).collect(),
             ..Doc::of(Arc::new(p), view)
         })
@@ -195,7 +210,7 @@ impl Doc {
                 d.base_sys_changed(&base);
             }
         }
-        diff(&self.project, &d.doc())
+        d.change(&self.project, self.sys_owner())
     }
 
     // ---- ファイル ----

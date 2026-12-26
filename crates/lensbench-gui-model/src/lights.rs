@@ -52,7 +52,7 @@ impl Lights {
             "beams".into(),
             val(serde_json::to_value(&self.beams).unwrap_or(Value::Null)),
         );
-        vec![DocOp::SetProject { fields }]
+        vec![DocOp::SetProject { fields, rows: None }]
     }
 
     /// 光源を 1 つ足す（[`beam_doc::new_source`]）

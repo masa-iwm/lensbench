@@ -15,6 +15,26 @@ use lensbench_project::{Project, State};
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
+/// 欄で変えている視野・波長の行の出どころ: 今の行ごとの、下書きを作ったときの行の番号（0 始まり、None は足した行）。
+/// 足した行は隣の行と同じ値になることがあり、値だけでは同じ行を見分けられない。行の数が合わなければ
+/// （並びをまるごと替えた）使わずに、値から決める
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct RowFrom {
+    pub fields: Vec<Option<usize>>,
+    pub waves: Vec<Option<usize>>,
+}
+
+impl RowFrom {
+    /// 視野 nf 行・波長 nw 行をまだ動かしていない
+    pub fn still(nf: usize, nw: usize) -> RowFrom {
+        let all = |n: usize| (0..n).map(Some).collect();
+        RowFrom {
+            fields: all(nf),
+            waves: all(nw),
+        }
+    }
+}
+
 /// 系の値と状態を持つもの。持ち物（系の値・視野の条件の下書き・状態・この状態だけの値を使う状態・検出器・前の
 /// 絞りの半径・絞りの場所）を返せば、読み書きの規則は既定のメソッドが持つ
 pub trait SysParts {
@@ -531,6 +551,9 @@ pub trait SysHead {
     fn set_detector(&mut self, d: Option<DetectorBlock>);
     /// 今の状態（あるものだけ。None は基本）
     fn active_state(&self) -> Option<&str>;
+    /// 欄が見せている視野・波長の行の出どころ
+    fn row_from(&self) -> &RowFrom;
+    fn set_row_from(&mut self, r: RowFrom);
     /// 要素の面の操作を全部読む（マクロのソルブが指すマクロを数える）
     fn each_op(&self, f: &mut dyn FnMut(&lensbench_project::edit_ops::SurfaceOp));
     /// 要素の面の操作を全部書き換える（マクロの名前・番号を付け替える）

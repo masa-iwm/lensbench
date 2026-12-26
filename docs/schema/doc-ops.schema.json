@@ -1907,6 +1907,16 @@
               "const": "set_state",
               "type": "string"
             },
+            "rows": {
+              "description": "状態の視野・波長（`fields`・`wavelengths`）の行の動き（`set_project` の `rows` と同じ。`state` はこの状態）",
+              "items": {
+                "$ref": "#/$defs/RowMove"
+              },
+              "type": [
+                "array",
+                "null"
+              ]
+            },
             "state": {
               "description": "状態の名前",
               "type": "string"
@@ -1948,7 +1958,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "系の値を変える（プロジェクトの JSON の最上位の項目名と値。null は項目を消して既定に戻す）。`blocks` は変えられない",
+          "description": "系の値を変える（プロジェクトの JSON の最上位の項目名と値。null は項目を消して既定に戻す）。`blocks` は変えられない。\n視野・波長・状態の並びを変えると、行を番号・名前で指す所（設計の設定の項の `field`・`wave`・`config`、解析の引数、\nピックアップ、`primary` など）も付いて行く。無くなった行を指す項は外し、解析の引数には印 `?` を付ける",
           "properties": {
             "fields": {
               "additionalProperties": true,
@@ -1958,6 +1968,16 @@
             "op": {
               "const": "set_project",
               "type": "string"
+            },
+            "rows": {
+              "description": "視野・波長の行の動き。省くと前後の行の値から決める（同じ値の行、無ければ同じ所の行。1 行も同じでなければ新しい\n並びとみて番号のまま）。空なら、どの行も動いていない",
+              "items": {
+                "$ref": "#/$defs/RowMove"
+              },
+              "type": [
+                "array",
+                "null"
+              ]
             }
           },
           "required": [
@@ -3220,6 +3240,55 @@
         "fixed"
       ],
       "type": "string"
+    },
+    "RowList": {
+      "description": "行の並びの種類",
+      "oneOf": [
+        {
+          "const": "fields",
+          "description": "視野の点",
+          "type": "string"
+        },
+        {
+          "const": "wavelengths",
+          "description": "波長",
+          "type": "string"
+        }
+      ]
+    },
+    "RowMove": {
+      "additionalProperties": false,
+      "description": "視野か波長の行の動き: 前の i 番（0 始まり）の行は `map[i]` 番になった（null は消した行）",
+      "properties": {
+        "list": {
+          "$ref": "#/$defs/RowList",
+          "description": "視野か波長か"
+        },
+        "map": {
+          "description": "前の行の番号ごとの、後の番号（0 始まり、null は消した行）",
+          "items": {
+            "format": "uint",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "type": "array"
+        },
+        "state": {
+          "description": "自分の並びを持つ状態の名前（省くとプロジェクトの並び。自分の並びを持たない状態も）",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "list",
+        "map"
+      ],
+      "type": "object"
     },
     "Scatter": {
       "additionalProperties": false,

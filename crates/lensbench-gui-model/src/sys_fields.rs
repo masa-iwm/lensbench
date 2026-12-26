@@ -11,7 +11,7 @@ mod sheets;
 
 use lensbench_core::pupil::Apodization;
 use lensbench_core::system::{AfocalUnit, Aiming, ApertureKind, FieldKind, FieldNorm, VigInterp};
-use lensbench_docedit::sys_parts::{SysHead, SysParts};
+use lensbench_docedit::sys_parts::{RowFrom, SysHead, SysParts};
 use lensbench_docedit::sysset::{
     ApertureField, Choice, FieldPt, FieldSolve, SolveCond, Wave, AFOCAL_UNITS,
 };
@@ -44,6 +44,8 @@ pub struct SysForm {
     pub waves: Vec<Wave>,
     /// 主波長（1 から）
     pub primary: usize,
+    /// 視野・波長の行の出どころ（表の挿入・消す・入れ替えで動かす）
+    pub from: RowFrom,
     pub telecentric: bool,
     pub aiming: Aiming,
     pub afocal: Option<AfocalUnit>,
@@ -72,6 +74,7 @@ impl SysForm {
             fields: c.fields().clone(),
             waves: c.sys().wavelengths.clone(),
             primary: c.sys().primary,
+            from: c.row_from().clone(),
             telecentric: c.sys().telecentric,
             aiming: c.sys().aiming,
             afocal: c.afocal(),
@@ -108,6 +111,7 @@ impl SysForm {
         c.set_fields(&self.fields.clone());
         c.sys_mut().wavelengths = self.waves.clone();
         c.sys_mut().primary = self.primary;
+        c.set_row_from(self.from.clone());
         c.sys_mut().telecentric = self.telecentric;
         c.sys_mut().aiming = self.aiming;
         c.set_afocal(self.afocal);
@@ -339,10 +343,17 @@ pub const PRESETS: &[(&str, &[f64])] = &[
     ("He-Ne", &[0.6328]),
 ];
 
+/// 波長の並びをまるごと `waves` に替える（前の行との対応は値から決める）
+pub fn use_waves(f: &mut SysForm, waves: Vec<Wave>, primary: usize) {
+    f.waves = waves;
+    f.primary = primary;
+    f.from.waves.clear();
+}
+
 /// 波長を組 `set` にする（3 つの組は真ん中が主波長）
 pub fn use_preset(f: &mut SysForm, set: &[f64]) {
-    f.waves = set.iter().map(|&u| Wave::um(u)).collect();
-    f.primary = if set.len() == 3 { 2 } else { 1 };
+    let waves = set.iter().map(|&u| Wave::um(u)).collect();
+    use_waves(f, waves, if set.len() == 3 { 2 } else { 1 });
 }
 
 // ---- 環境・ガラスカタログ ----

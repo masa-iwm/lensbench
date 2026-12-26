@@ -4,11 +4,14 @@
 
 use crate::elem::prelude::*;
 use crate::elem::{Block, DetectorBlock, ElemKind, STOP_SEMI};
-use crate::sys_parts::{SysHead, SysParts};
+use crate::sys_parts::{RowFrom, SysHead, SysParts};
 use crate::sysset::{ApertureKind, FieldSolve, SolveCond, StopAt};
+use lensbench_project::doc_ops::DocOp;
 use lensbench_project::edit_ops::SurfaceOp;
+use lensbench_project::row_refs::{self, RowList, RowMove};
 use lensbench_project::rows::Exit;
 use lensbench_project::{FieldSolveSpec, Project, State};
+use serde_json::Value;
 use std::borrow::Cow;
 use std::collections::BTreeSet;
 use std::sync::{Arc, OnceLock};
@@ -34,6 +37,8 @@ pub struct SysDoc {
     pub state: Option<String>,
     /// 今の光束（絞りと検出器を探す経路。None は状態か基本の経路）
     beam: Option<String>,
+    /// 欄が見せている視野・波長の行の出どころ（今の状態が自分の値を使うなら、その状態の行）
+    from: RowFrom,
 }
 
 /// 状態 state で見た絞りの場所と、1 つに決まるときのその要素の名前
@@ -62,6 +67,17 @@ impl SysDoc {
         let mut p = p.clone();
         let solve = p.fields.solve.take();
         let field_solve = draft_of(solve.clone());
+        let state = state.filter(|n| has(n)).map(str::to_string);
+        let sys = (p.states.iter()).find(|s| Some(&s.name) == state.as_ref());
+        let rows = |k: &str, sub: &[&str], n: usize| {
+            let own = sys.and_then(|s| s.system.get(k));
+            let own = own.map(|x| sub.iter().fold(x, |x, k| &x[*k]));
+            own.and_then(Value::as_array).map_or(n, Vec::len)
+        };
+        let from = RowFrom::still(
+            rows("fields", &["points"], p.fields.points.len()),
+            rows("wavelengths", &[], p.wavelengths.len()),
+        );
         SysDoc {
             p: Arc::new(p),
             stop: OnceLock::new(),
@@ -69,8 +85,9 @@ impl SysDoc {
             field_solve,
             solve,
             sys_own: sys_own.iter().filter(|n| has(n)).cloned().collect(),
-            state: state.filter(|n| has(n)).map(str::to_string),
+            state,
             beam: None,
+            from,
         }
     }
 
@@ -193,6 +210,128 @@ impl SysDoc {
             _ => None,
         };
         q
+    }
+
+    /// 欄で変えたこの下書きを、文書 a に当てる操作。視野・波長の行の動きも書き、行を番号で指す所が付いて行くようにする。
+    /// owner は、欄がその状態の値を変えていた状態
+    pub fn change(&self, a: &Project, owner: Option<&str>) -> Result<Vec<DocOp>, String> {
+        let b = self.doc();
+        let mut ops = lensbench_project::doc_ops::diff(a, &b)?;
+        let rows = self.moves(a, &b, owner);
+        if rows.is_empty() {
+            return Ok(ops);
+        }
+        let json = |s: &State| Value::Object(s.system.clone().into_iter().collect());
+        let listed = |l: RowList| {
+            match l {
+                RowList::Fields => serde_json::to_value(&b.fields),
+                RowList::Wavelengths => serde_json::to_value(&b.wavelengths),
+            }
+            .map_err(|e| e.to_string())
+        };
+        // 主波長は欄の値のまま（操作に書かなければ、動いた行に付いて行く）
+        let moved = |s: Option<&str>| {
+            let hit = |m: &&RowMove| m.list == RowList::Wavelengths && m.state.as_deref() == s;
+            rows.iter().find(hit).is_some()
+        };
+        let mut own = Vec::new();
+        for (x, y) in a.states.iter().zip(&b.states) {
+            let (p, q) = (json(x), json(y));
+            let mut fields = lensbench_project::doc_ops::changed_fields(&p, &q);
+            if let Some(n) = q
+                .get("primary")
+                .filter(|_| moved(Some(&y.name)) || moved(None))
+            {
+                fields.insert("primary".into(), n.clone());
+            }
+            let mine = |m: &&RowMove| m.state.as_deref() == Some(&*y.name);
+            let rows: Vec<RowMove> = rows.iter().filter(mine).cloned().collect();
+            // 同じ値の行の入れ替えでは並びの値が変わらないので、動いた並びを書く
+            for m in &rows {
+                if let Some(x) = q.get(m.list.name()) {
+                    fields.insert(m.list.name().into(), x.clone());
+                }
+            }
+            if !fields.is_empty() || !rows.is_empty() {
+                own.push(DocOp::SetState {
+                    state: y.name.clone(),
+                    block: None,
+                    fields,
+                    rows: Some(rows),
+                });
+            }
+        }
+        // 状態は系の値だけが変わる。並びをまるごと書くと、付いて行った状態のピックアップを前の文書の値で上書きする
+        let same = a.states.len() == b.states.len()
+            && (a.states.iter().zip(&b.states)).all(|(x, y)| {
+                let x = State {
+                    system: y.system.clone(),
+                    ..x.clone()
+                };
+                x == *y
+            });
+        let base: Vec<RowMove> = (rows.iter().filter(|m| m.state.is_none()).cloned()).collect();
+        for o in &mut ops {
+            let DocOp::SetProject { fields, rows } = o else {
+                continue;
+            };
+            if same {
+                fields.remove("states");
+            }
+            for m in &base {
+                fields.insert(m.list.name().into(), listed(m.list)?);
+            }
+            if moved(None) {
+                fields.insert("primary".into(), b.primary.into());
+            }
+            *rows = (!base.is_empty()).then(|| base.clone()).or(rows.take());
+        }
+        ops.retain(|o| !matches!(o, DocOp::SetProject { fields, .. } if fields.is_empty()));
+        if same {
+            ops.extend(own);
+        }
+        Ok(ops)
+    }
+
+    /// 文書 a からこの下書きの文書 b への、視野・波長の行の動き
+    fn moves(&self, a: &Project, b: &Project, owner: Option<&str>) -> Vec<RowMove> {
+        let mut out = row_refs::moves_between(a, b);
+        for list in RowList::ALL {
+            let from = match list {
+                RowList::Fields => &self.from.fields,
+                RowList::Wavelengths => &self.from.waves,
+            };
+            let len = |p: &Project, s: Option<&str>| row_refs::row_count(p, list, s);
+            let (was, now) = (len(a, owner), len(b, owner));
+            if from.len() != now || from.iter().flatten().any(|i| *i >= was) {
+                continue;
+            }
+            let at = |i: usize| from.iter().position(|x| *x == Some(i));
+            let map: Vec<Option<usize>> = (0..was).map(at).collect();
+            // 基本の行を動かすと、同じ数の行を持つ状態の行も一緒に動く
+            let follow = |s: &&State| {
+                let n = Some(s.name.as_str());
+                owner.is_none()
+                    && (row_refs::owns_rows(a, list, &s.name)
+                        || row_refs::owns_rows(b, list, &s.name))
+                    && (len(a, n), len(b, n)) == (was, now)
+            };
+            let with = b.states.iter().filter(follow).map(|s| Some(s.name.clone()));
+            for state in std::iter::once(owner.map(str::to_string)).chain(with) {
+                out.retain(|m| m.list != list || m.state != state);
+                let map = map.clone();
+                let m = RowMove { list, state, map };
+                if !m.is_still() {
+                    out.push(m);
+                }
+            }
+        }
+        out
+    }
+
+    /// 当てた後: 今の行を元の行とする
+    pub fn settle_rows(&mut self) {
+        self.from = RowFrom::still(self.from.fields.len(), self.from.waves.len());
     }
 
     /// 最初の要素の前の空気のブロック（前の絞りが無いとき）
@@ -362,6 +501,14 @@ impl SysHead for SysDoc {
 
     fn active_state(&self) -> Option<&str> {
         self.state.as_deref()
+    }
+
+    fn row_from(&self) -> &RowFrom {
+        &self.from
+    }
+
+    fn set_row_from(&mut self, r: RowFrom) {
+        self.from = r;
     }
 
     fn each_op(&self, f: &mut dyn FnMut(&SurfaceOp)) {

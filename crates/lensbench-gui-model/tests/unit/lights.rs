@@ -59,7 +59,7 @@ fn linking_a_beam_makes_a_fiber_without_its_own_spectrum() {
         beams: vec![],
     }
     .ops();
-    let DocOp::SetProject { fields } = &ops[0] else {
+    let DocOp::SetProject { fields, .. } = &ops[0] else {
         panic!("{ops:?}")
     };
     assert_eq!(

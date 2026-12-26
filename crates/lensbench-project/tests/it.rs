@@ -37,6 +37,7 @@ mod ranges;
 mod raypath;
 mod retarder;
 mod ring;
+mod row_refs;
 mod scene;
 mod schema;
 mod solve;

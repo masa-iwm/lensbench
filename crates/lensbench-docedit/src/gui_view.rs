@@ -160,7 +160,7 @@ impl GuiView {
                     | DocOp::MoveState { .. }
                     | DocOp::RenameState { .. }
                     | DocOp::RemoveState { .. }
-            ) || matches!(op, DocOp::SetProject { fields } if fields.contains_key("gui"))
+            ) || matches!(op, DocOp::SetProject { fields, .. } if ["gui", "fields", "wavelengths"].iter().any(|k| fields.contains_key(*k)))
         });
         let (q, mut v) = if touches_gui {
             t.gui = Some(serde_json::json!({ "view": self.to_map() }));

@@ -10,11 +10,11 @@ use lensbench_gui_base::sheet::{keep_range, Cell, Sheet};
 
 use super::SysForm;
 
-/// 行の範囲を消す（全部の行なら最初の行だけ残す）
-fn drain_keep<T>(v: &mut Vec<T>, rows: RangeInclusive<usize>) -> Result<(), String> {
-    let (lo, hi) = keep_range(v.len(), rows)?;
-    v.drain(lo..=hi);
-    Ok(())
+/// 行の出どころ from（[`lensbench_docedit::sys_parts::RowFrom`]）が n 行の表の物なら、f で行と同じに動かす
+fn moved(from: &mut Vec<Option<usize>>, n: usize, f: impl FnOnce(&mut Vec<Option<usize>>)) {
+    if from.len() == n {
+        f(from);
+    }
 }
 
 /// ケラレ係数の列の名前
@@ -23,6 +23,8 @@ pub const VIG: [&str; 5] = ["VDX", "VDY", "VCX", "VCY", "VAN"];
 /// 視野の表（x・y・ウェイト、vig ならケラレ係数）
 pub struct FieldSheet<'a> {
     pub fields: &'a mut Vec<FieldPt>,
+    /// 行の出どころ（[`SysForm::from`]）
+    pub from: &'a mut Vec<Option<usize>>,
     pub vig: bool,
     /// x・y の単位（「°」「 mm」、無ければ空）
     pub unit: &'static str,
@@ -99,13 +101,19 @@ impl Sheet for FieldSheet<'_> {
             .checked_sub(1)
             .and_then(|i| self.fields.get(i))
             .map_or(FieldPt::y(0.0), |p| FieldPt::xyw(p.x, p.y + 1.0, p.w));
+        moved(self.from, self.fields.len(), |v| v.insert(at, None));
         self.fields.insert(at, p);
         true
     }
     fn remove(&mut self, rows: RangeInclusive<usize>) -> Result<(), String> {
-        drain_keep(self.fields, rows)
+        // 全部の行なら最初の行だけ残す
+        let (lo, hi) = keep_range(self.fields.len(), rows)?;
+        moved(self.from, self.fields.len(), |v| drop(v.drain(lo..=hi)));
+        self.fields.drain(lo..=hi);
+        Ok(())
     }
     fn swap(&mut self, a: usize) -> bool {
+        moved(self.from, self.fields.len(), |v| v.swap(a, a + 1));
         self.fields.swap(a, a + 1);
         true
     }
@@ -173,6 +181,8 @@ impl Sheet for WaveSheet<'_> {
             .checked_sub(1)
             .and_then(|i| self.f.waves.get(i))
             .map_or(0.5875618, |w| w.um + 0.05);
+        let n = self.f.waves.len();
+        moved(&mut self.f.from.waves, n, |v| v.insert(at, None));
         self.f.waves.insert(at, Wave::um(um));
         if self.f.primary > at {
             self.f.primary += 1;
@@ -182,6 +192,7 @@ impl Sheet for WaveSheet<'_> {
     fn remove(&mut self, rows: RangeInclusive<usize>) -> Result<(), String> {
         let n = self.f.waves.len();
         let (lo, hi) = keep_range(n, rows)?;
+        moved(&mut self.f.from.waves, n, |v| drop(v.drain(lo..=hi)));
         self.f.waves.drain(lo..=hi);
         // 主波長が消えた行なら消した所の行、後ろなら消した数だけ前へ
         let p = self.f.primary.saturating_sub(1);
@@ -196,6 +207,8 @@ impl Sheet for WaveSheet<'_> {
         Ok(())
     }
     fn swap(&mut self, a: usize) -> bool {
+        let n = self.f.waves.len();
+        moved(&mut self.f.from.waves, n, |v| v.swap(a, a + 1));
         self.f.waves.swap(a, a + 1);
         if self.f.primary == a + 1 {
             self.f.primary = a + 2;

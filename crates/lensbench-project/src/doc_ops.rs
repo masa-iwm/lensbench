@@ -7,8 +7,9 @@ mod follow;
 pub use follow::{find_block, follow_base_edits};
 mod states;
 
-pub use diff::{changes, diff, diff_applied};
+pub use diff::{changed_fields, changes, diff, diff_applied};
 
+use crate::row_refs::{self, RowMove};
 use crate::{Block, Project};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -195,6 +196,9 @@ pub enum DocOp {
         block: Option<String>,
         /// 変える項目と値（null は状態から外す）
         fields: Map<String, Value>,
+        /// 状態の視野・波長（`fields`・`wavelengths`）の行の動き（`set_project` の `rows` と同じ。`state` はこの状態）
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        rows: Option<Vec<RowMove>>,
     },
     /// 状態 `state` のピックアップ（状態の `picks`）を `picks` に置き換える（空は外す）
     SetPicks {
@@ -203,10 +207,16 @@ pub enum DocOp {
         /// 新しいピックアップの並び
         picks: Vec<crate::state_picks::StatePick>,
     },
-    /// 系の値を変える（プロジェクトの JSON の最上位の項目名と値。null は項目を消して既定に戻す）。`blocks` は変えられない
+    /// 系の値を変える（プロジェクトの JSON の最上位の項目名と値。null は項目を消して既定に戻す）。`blocks` は変えられない。
+    /// 視野・波長・状態の並びを変えると、行を番号・名前で指す所（設計の設定の項の `field`・`wave`・`config`、解析の引数、
+    /// ピックアップ、`primary` など）も付いて行く。無くなった行を指す項は外し、解析の引数には印 `?` を付ける
     SetProject {
         /// 変える項目（プロジェクトの JSON の最上位の項目名と値、null は既定に戻す）
         fields: Map<String, Value>,
+        /// 視野・波長の行の動き。省くと前後の行の値から決める（同じ値の行、無ければ同じ所の行。1 行も同じでなければ新しい
+        /// 並びとみて番号のまま）。空なら、どの行も動いていない
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        rows: Option<Vec<RowMove>>,
     },
     /// ブロックの並びをまるごと置き換える（id の無いブロックの形が変わるときなど、ほかの操作で書けない変更）。
     /// 消えたブロックを指す参照は直さない（残っていれば誤り）
@@ -461,6 +471,7 @@ fn try_apply_fast(p: &Project, ops: &[DocOp]) -> Option<Result<Project, String>>
                 state,
                 block: Some(id),
                 fields,
+                ..
             } => {
                 single_finite_f64(fields, "t")?;
                 if !matches!(
@@ -500,6 +511,7 @@ fn try_apply_fast(p: &Project, ops: &[DocOp]) -> Option<Result<Project, String>>
                 state,
                 block: Some(id),
                 fields,
+                ..
             } => {
                 let (_, v) = single_finite_f64(fields, "t")?;
                 let st = q.states.iter_mut().find(|s| s.name == *state)?;
@@ -819,15 +831,32 @@ fn one(v: &mut Value, op: &DocOp) -> Result<(), String> {
                 return Err(format!("ungroup {group}: {e}"));
             }
         }
-        DocOp::AddState { state, from, after } => states::add(v, state, from, after)?,
-        DocOp::MoveState { state, after } => states::move_to(v, state, after)?,
-        DocOp::RenameState { state, to } => states::rename(v, state, to)?,
-        DocOp::RemoveState { state } => states::remove(v, state)?,
+        DocOp::AddState { state, from, after } => {
+            with_states(v, None, |v| states::add(v, state, from, after))?
+        }
+        DocOp::MoveState { state, after } => {
+            with_states(v, None, |v| states::move_to(v, state, after))?
+        }
+        DocOp::RenameState { state, to } => {
+            with_states(v, Some((state, to)), |v| states::rename(v, state, to))?
+        }
+        DocOp::RemoveState { state } => with_states(v, None, |v| states::remove(v, state))?,
         DocOp::SetState {
             state,
             block,
             fields,
-        } => states::set(v, state, block.as_deref(), fields)?,
+            rows,
+        } => {
+            if block.is_none() {
+                let mine = |m: &RowMove| RowMove {
+                    state: Some(state.clone()),
+                    ..m.clone()
+                };
+                let rows = rows.as_ref().map(|r| r.iter().map(mine).collect());
+                follow_rows(v, fields, rows, |w| states::set(w, state, None, fields))?;
+            }
+            states::set(v, state, block.as_deref(), fields)?
+        }
         DocOp::SetPicks { state, picks } => states::set_picks(v, state, picks)?,
         DocOp::ReplaceBlocks { blocks: new } => {
             *blocks = new
@@ -836,13 +865,62 @@ fn one(v: &mut Value, op: &DocOp) -> Result<(), String> {
                 .collect::<Result<_, _>>()
                 .map_err(|e| e.to_string())?;
         }
-        DocOp::SetProject { fields } => {
+        DocOp::SetProject { fields, rows } => {
             if fields.contains_key("blocks") {
                 return Err("set_project can't change blocks (use the block operations)".into());
             }
-            let o = v.as_object_mut().ok_or("the project is not an object")?;
-            merge(o, fields);
+            let set = |v: &mut Value| {
+                merge(
+                    v.as_object_mut().ok_or("the project is not an object")?,
+                    fields,
+                );
+                Ok(())
+            };
+            follow_rows(v, fields, rows.clone(), set)?;
+            set(v)?;
         }
+    }
+    Ok(())
+}
+
+/// 状態の並びを変える操作 f を当て、状態を指す所を付いて行かせる（renamed は名前を変えた状態の前と後）
+fn with_states(
+    v: &mut Value,
+    renamed: Option<(&str, &str)>,
+    f: impl FnOnce(&mut Value) -> Result<(), String>,
+) -> Result<(), String> {
+    let before = row_refs::state_names(v);
+    f(v)?;
+    let after = row_refs::state_names(v);
+    row_refs::follow_states(v, &before, &after, renamed);
+    Ok(())
+}
+
+/// 視野・波長・状態の並びを変える操作（変える項目 fields、当てる手続き set）の前に、行を指す所を直す。rows は行の動き
+/// （None は前後の値から決める）
+fn follow_rows(
+    v: &mut Value,
+    fields: &Map<String, Value>,
+    rows: Option<Vec<RowMove>>,
+    set: impl Fn(&mut Value) -> Result<(), String>,
+) -> Result<(), String> {
+    let lists = ["fields", "wavelengths", "states"];
+    if !lists.iter().any(|k| fields.contains_key(*k)) {
+        return if rows.is_some_and(|r| !r.is_empty()) {
+            Err("rows: the operation doesn't change the fields or the wavelengths".into())
+        } else {
+            Ok(())
+        };
+    }
+    let before = v.clone();
+    let mut after = v.clone();
+    set(&mut after)?;
+    let infer = rows.is_none();
+    let rows = rows.unwrap_or_else(|| row_refs::moves(&before, &after));
+    row_refs::check(&rows, &before, &after)?;
+    row_refs::follow_moves(v, &rows, &after)?;
+    if infer && fields.contains_key("states") {
+        row_refs::follow_state_list(v, &before, &after);
     }
     Ok(())
 }

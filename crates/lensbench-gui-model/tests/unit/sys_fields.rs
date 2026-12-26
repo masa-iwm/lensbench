@@ -233,8 +233,10 @@ fn camera_fit_asks_only_for_something() {
 #[test]
 fn field_sheet() {
     let mut v = vec![FieldPt::y(0.0), FieldPt::y(5.0)];
+    let mut from = vec![Some(0), Some(1)];
     let mut sh = FieldSheet {
         fields: &mut v,
+        from: &mut from,
         vig: true,
         unit: "°",
     };
@@ -251,6 +253,8 @@ fn field_sheet() {
     sh.remove(0..=2).unwrap();
     assert_eq!(sh.rows(), 1);
     assert_eq!(v[0], FieldPt::y(0.0));
+    // 残った行は、開いたときの 1 行目
+    assert_eq!(from, [Some(0)]);
 }
 
 /// 波長: 範囲・主波長は 1 つで、挿入・入れ替え・削除に付いていく
@@ -279,12 +283,71 @@ fn wave_sheet() {
     assert_eq!((sh.rows(), sh.f.primary), (1, 1));
 }
 
+/// 表の行を足す・消す・入れ替えると、同じ値の行があっても、文書の操作にどの行が動いたかを書く。今の状態が自分の波長を
+/// 持つなら、その状態の行の動き
+#[test]
+fn the_sheets_tell_which_rows_moved() {
+    use lensbench_docedit::doc::Doc;
+    use lensbench_docedit::gui_view::GuiView;
+    use lensbench_project::doc_ops::DocOp;
+    use lensbench_project::row_refs::{RowList, RowMove};
+    let mut a = sample("P6_states_focus_group.json").doc();
+    a.wavelengths[1].um = a.wavelengths[0].um;
+    // 行の動きと、操作を当てた文書
+    let moved = |a: &lensbench_project::Project, state: Option<&str>, f: &dyn Fn(&mut SysForm)| {
+        let view = GuiView {
+            state: state.map(str::to_string),
+            ..Default::default()
+        };
+        let d = Doc::new(a.clone(), &view).unwrap();
+        let edit = |d: &mut SysDoc| {
+            let mut form = SysForm::of_combo(d);
+            f(&mut form);
+            form.apply_to(d);
+        };
+        let ops = d.sys_change(edit).unwrap();
+        let p = d.apply(&ops).unwrap().project;
+        let rows = |o: DocOp| match o {
+            DocOp::SetProject { rows, .. } | DocOp::SetState { rows, .. } => rows,
+            _ => None,
+        };
+        let rows: Vec<RowMove> = ops.into_iter().filter_map(rows).flatten().collect();
+        (rows, p)
+    };
+    let mv = |list, state: Option<&str>, map: &[Option<usize>]| RowMove {
+        list,
+        state: state.map(str::to_string),
+        map: map.to_vec(),
+    };
+    let cut = |f: &mut SysForm| WaveSheet { f }.remove(0..=0).unwrap();
+    let want = [mv(RowList::Wavelengths, None, &[None, Some(0), Some(1)])];
+    let (got, p) = moved(&a, None, &cut);
+    assert_eq!((got, p.wavelengths.len(), p.primary), (want.to_vec(), 2, 1));
+    let swap = |f: &mut SysForm| assert!(WaveSheet { f }.swap(0));
+    let want = [mv(RowList::Wavelengths, None, &[Some(1), Some(0), Some(2)])];
+    let (got, p) = moved(&a, None, &swap);
+    assert_eq!((got, p.wavelengths.len(), p.primary), (want.to_vec(), 3, 1));
+    let own = serde_json::to_value(&a.wavelengths).unwrap();
+    a.states[1].system.insert("wavelengths".into(), own);
+    let want = [mv(
+        RowList::Wavelengths,
+        Some("near"),
+        &[None, Some(0), Some(1)],
+    )];
+    let (got, p) = moved(&a, Some("near"), &cut);
+    assert_eq!((got, p.wavelengths.len()), (want.to_vec(), 3));
+    let own = &p.states[1].system["wavelengths"];
+    assert_eq!(own.as_array().unwrap().len(), 2);
+}
+
 /// 視野と波長の表まるごとを見出しつきで写して貼り戻すと何も書かない（全桁）。表計算で変えた値だけ書く
 #[test]
 fn copy_paste_back_keeps_values() {
     let mut v = vec![FieldPt::y(0.0), FieldPt::y(1.0 / 3.0)];
+    let mut from = vec![Some(0), Some(1)];
     let sh = FieldSheet {
         fields: &mut v,
+        from: &mut from,
         vig: true,
         unit: "°",
     };
@@ -310,7 +373,9 @@ fn copy_paste_back_keeps_values() {
 #[test]
 fn a_shorter_table_is_not_pasted() {
     let mut v = [0.0, 7.0, 10.0].map(FieldPt::y).to_vec();
+    let mut from = vec![Some(0); v.len()];
     let sh = FieldSheet {
+        from: &mut from,
         fields: &mut v,
         vig: false,
         unit: "°",

@@ -136,7 +136,7 @@ pub(super) fn parts_ops(parts: &[PartInfo]) -> Vec<DocOp> {
     };
     let mut fields = Map::new();
     fields.insert("parts".into(), v);
-    vec![DocOp::SetProject { fields }]
+    vec![DocOp::SetProject { fields, rows: None }]
 }
 
 /// 入力欄（決めたときに、今の値と違えば新しい文字を返す）

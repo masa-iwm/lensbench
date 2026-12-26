@@ -243,3 +243,54 @@ fn surface_arguments_are_known() {
     }
     assert_eq!(left, Vec::<String>::new());
 }
+
+/// 視野の表の行を消すと、最適化の項・カードの引数・カードに留めた視野の番号が、同じ視野に付いて行く。指していた行を消すと、
+/// 別の視野の結果を出さずに知らせ、元に戻すと元の番号に戻る
+#[test]
+fn flow_field_numbers_stay_on_their_rows() {
+    let mut d = Drive::quiet("field rows", open(P5));
+    d.settle_rest();
+    let term = json!({"type": "ray", "field": 3, "wave": 2, "surf": 3, "q": "y", "target": 0.0});
+    let set = json!({"optimize": {"vars": ["2.t"], "terms": [term]}});
+    d.h.state_mut().c.set_panels(&set);
+    let mut cfg = AnaCfg::new("spot");
+    cfg.pin = Some(lensbench_docedit::conditions::Conds { field: 3, wave: 0 });
+    d.h.state_mut().c.msgs.push(Msg::Add(Kind::Analysis(cfg)));
+    add_card(&mut d, "rays", &[("fields", "3")]);
+    let now = |d: &Drive| {
+        let terms = &d.app().c.panels_value()["optimize"]["terms"];
+        let pin = card(d, "spot").1.pin.unwrap().field;
+        (terms[0]["field"].clone(), args(d, "rays")[0].clone(), pin)
+    };
+    let points = |d: &Drive| d.app().c.d.doc.truth_ref().fields.points.len();
+    let cut = |d: &mut Drive, row: usize| {
+        d.press(&format!("Row {row} y [°]"));
+        d.h.key_press_modifiers(Modifiers::SHIFT, Key::Space);
+        d.settle();
+        d.h.key_press(Key::Delete);
+        d.settle_rest();
+    };
+    let was = (json!(3), "3".to_string(), 3);
+    assert_eq!(now(&d), was);
+    cut(&mut d, 2);
+    assert_eq!(points(&d), 3);
+    assert_eq!(now(&d), (json!(2), "2".into(), 2));
+    cut(&mut d, 2);
+    assert_eq!(points(&d), 2);
+    assert_eq!(now(&d), (json!("2?"), "2?".into(), 0));
+    // カードも、印の付いたまま保存できる
+    let kept = crate::app::board_doc::card_of(card(&d, "rays").1, None).unwrap();
+    assert_eq!(kept.analysis.params["fields"], json!(["2?"]));
+    let text = &d.app().c.d.status.text;
+    assert!(text.contains("Field 2?"), "{text}");
+    let r = &d.app().c.d.results[&card(&d, "rays").0];
+    let why = r.error.clone().unwrap();
+    assert!(why.contains("no longer in the system: Field 2?"), "{why}");
+    for _ in 0..2 {
+        d.h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+        d.settle_rest();
+    }
+    assert_eq!(points(&d), 4);
+    let (term, arg, _) = now(&d);
+    assert_eq!((term, arg), (was.0, was.1));
+}

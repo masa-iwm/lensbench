@@ -289,6 +289,7 @@ fn state_value_ops(
             state: n.to_string(),
             block: Some(id.to_string()),
             fields,
+            rows: None,
         }]))
     } else if own > 0 || part.iter().any(|k| over.contains_key(*k)) {
         // 状態が替えた中身に書けない値は、状態の上書きに
@@ -395,7 +396,10 @@ pub fn face_ops(
             }
         }
         if !f.is_empty() {
-            ops.push(DocOp::SetProject { fields: f });
+            ops.push(DocOp::SetProject {
+                fields: f,
+                rows: None,
+            });
         }
     }
     ops.extend(airs);
@@ -525,6 +529,7 @@ pub fn air_ops(p: &Project, id: &str, state: Option<&str>, t: Option<f64>) -> Op
         state: n.to_string(),
         block: Some(name),
         fields: f,
+        rows: None,
     });
     Some(ops)
 }
@@ -1030,6 +1035,7 @@ pub fn remove_plane_ops(p: &Project, id: &str) -> Option<Result<Vec<DocOp>, Stri
                 "t".to_string(),
                 Value::from(at.unwrap_or(base) + rows_t + mine),
             )]),
+            rows: None,
         });
     }
     let mut ops = crate::row_list::remove_ops(p, id, |r, k| {
@@ -1313,5 +1319,6 @@ pub fn on_ops(p: &Project, id: &str, state: Option<&str>, on: Option<bool>) -> O
         state: n.to_string(),
         block: Some(id.to_string()),
         fields: f,
+        rows: None,
     }])
 }

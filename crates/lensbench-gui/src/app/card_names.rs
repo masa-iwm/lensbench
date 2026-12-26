@@ -3,10 +3,11 @@
 //! 名前の付け替えの段も実行の設定とは別に持つ
 
 use super::*;
-use lensbench_gui_model::run_set::card_refs::{flip_report, report, Args};
+use lensbench_gui_model::run_set::card_refs::{flip_report, report, report_rows, Args};
 use lensbench_gui_model::run_set::flip::Flip;
 use lensbench_gui_model::run_set::follow::{has_refs, Followed};
 use lensbench_gui_model::run_set::refs::{At, Refs, Visit};
+use lensbench_gui_model::run_set::rows::{self, RowVisit};
 use lensbench_project::doc_ops::DocOp;
 use lensbench_project::report_layout::ReportLayout;
 use std::sync::Arc;
@@ -37,8 +38,34 @@ fn visit(cfg: &mut AnaCfg, f: &mut Visit<'_>) {
     }
 }
 
+/// 解析の設定 cfg の、視野・波長・状態の行を指す所を見る
+fn visit_rows(cfg: &mut AnaCfg, f: &mut RowVisit<'_>) {
+    if let Some(p) = &mut cfg.pin {
+        rows::pin(p, f);
+    }
+    let to = args(&cfg.cmd);
+    if to.is_empty() {
+        return;
+    }
+    for (k, s) in &mut cfg.args {
+        to.row_text(k, s, f);
+    }
+    if cfg.extra.trim().is_empty() {
+        return;
+    }
+    if let Ok(old) = serde_json::from_str::<Map<String, Value>>(&cfg.extra) {
+        let mut new = old.clone();
+        to.row_values(&mut new, f);
+        if new != old {
+            cfg.extra = Value::Object(new).to_string();
+        }
+    }
+}
+
 struct CardRefs<'a> {
     cards: Vec<&'a mut AnaCfg>,
+    /// 条件の帯
+    band: &'a mut Conds,
     params: &'a mut Vec<String>,
     report: Option<&'a mut ReportLayout>,
 }
@@ -55,6 +82,16 @@ impl Refs for CardRefs<'_> {
         }
         if let Some(l) = &mut self.report {
             report(l, &args, f);
+        }
+    }
+
+    fn rows(&mut self, _states: &[String], f: &mut RowVisit<'_>) {
+        rows::pin(self.band, f);
+        for c in &mut self.cards {
+            visit_rows(c, f);
+        }
+        if let Some(l) = &mut self.report {
+            report_rows(l, &args, f);
         }
     }
 
@@ -97,6 +134,7 @@ fn refs(d: &mut doc::Doc) -> CardRefs<'_> {
     cards.extend(d.p.ana.cfg_mut(RunKind::Ghost));
     CardRefs {
         cards,
+        band: &mut d.ses.conds,
         params: &mut d.ses.params,
         report: d.p.report.as_mut(),
     }
@@ -131,6 +169,10 @@ impl Core {
                 hit |= lost.iter().any(|x| x == s);
                 None
             });
+            visit_rows(c, &mut |at, s| {
+                hit |= lost.contains(&rows::label(at, s));
+                None
+            });
             let name = layout::analysis_label(&c.cmd);
             if hit && !out.contains(&name) {
                 out.push(name);
@@ -144,6 +186,10 @@ impl Core {
         if let Some(l) = &mut self.d.p.report {
             report(l, &args, &mut |_, s| {
                 hit |= lost.iter().any(|x| x == s);
+                None
+            });
+            report_rows(l, &args, &mut |at, s| {
+                hit |= lost.contains(&rows::label(at, s));
                 None
             });
         }

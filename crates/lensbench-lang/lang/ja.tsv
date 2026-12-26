@@ -4123,6 +4123,7 @@ the chief ray of the beam a source links from doesn't reach the image	光源が�
 the sources link the beams in a loop ({})	光源が光束を輪につないでいます（{}）
 source {id}: give one of power_w and from_beam	光源 {id}: power_w と from_beam のどちらか一方を書いてください
 source {who}: from_beam: no beam {}	光源 {who}: from_beam: 光束 {} はありません
+source {id}: from_beam: field {n} of beam {} would be removed (choose another field for the source first)	光源 {id}: from_beam: 光束 {} の視野 {n} が無くなります（先に光源の視野を選び直してください）
 source {id}	光源 {id}
 source {id} ({item})	光源 {id}（{item}）
 camera {item}	カメラ {item}

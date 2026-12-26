@@ -48,6 +48,7 @@ pub fn bar_ops(p: &Project, e: &BarEdit) -> Vec<DocOp> {
                         Value::from(path.as_str())
                     },
                 ),
+                rows: None,
             }];
             // 新しい基本と同じ経路の状態は基本に従う形に
             ops.extend(
@@ -58,6 +59,7 @@ pub fn bar_ops(p: &Project, e: &BarEdit) -> Vec<DocOp> {
                         state: s.name.clone(),
                         block: None,
                         fields: one("path", Value::Null),
+                        rows: None,
                     }),
             );
             ops
@@ -75,6 +77,7 @@ pub fn bar_ops(p: &Project, e: &BarEdit) -> Vec<DocOp> {
                 state: n.clone(),
                 block: None,
                 fields: one("path", v),
+                rows: None,
             }]
         }
         BarEdit::GroupRole { group, role } => vec![DocOp::SetBlock {
@@ -104,6 +107,7 @@ pub fn bar_ops(p: &Project, e: &BarEdit) -> Vec<DocOp> {
             state: n.clone(),
             block: Some(group.clone()),
             fields: one("shift", Value::from(*x)),
+            rows: None,
         }],
     }
 }

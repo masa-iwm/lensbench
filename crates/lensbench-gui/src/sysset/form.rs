@@ -235,6 +235,7 @@ fn fields_ui(ui: &mut Ui, f: &mut SysForm, id: egui::Id, busy: &mut bool) {
     let unit = field_unit(f.field_kind);
     let mut sh = sheets::FieldUi(sf::FieldSheet {
         fields: &mut f.fields,
+        from: &mut f.from.fields,
         vig: show_vig,
         unit,
     });

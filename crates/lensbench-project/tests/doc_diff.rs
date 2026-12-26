@@ -359,6 +359,7 @@ fn fast_apply_and_diff_match_general_path() {
         state: "near".into(),
         block: Some("AF".into()),
         fields: json!({"t": 33.5}).as_object().unwrap().clone(),
+        rows: None,
     }];
     let st_p = apply(&p, &st_ops).unwrap();
     assert_eq!(
@@ -420,6 +421,7 @@ fn fast_apply_and_diff_match_general_path() {
             state: "NO_STATE".into(),
             block: Some("AF".into()),
             fields: json!({"t": 1.0}).as_object().unwrap().clone(),
+            rows: None
         }]
     )
     .is_err());

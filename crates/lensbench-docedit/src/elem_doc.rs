@@ -227,6 +227,7 @@ impl ElemDoc {
                         state: n.to_string(),
                         block: Some(id.to_string()),
                         fields: st,
+                        rows: None,
                     }],
                 )?;
             }
@@ -414,6 +415,7 @@ impl ElemDoc {
             state: n.to_string(),
             block: Some(id.to_string()),
             fields,
+            rows: None,
         }]
     }
 }
@@ -436,6 +438,7 @@ fn clear_ops(p: &Project, n: &str, id: &str) -> Vec<DocOp> {
                 state: n.to_string(),
                 block: Some(k.clone()),
                 fields: m.keys().map(|x| (x.clone(), Value::Null)).collect(),
+                rows: None,
             });
         }
     }

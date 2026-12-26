@@ -628,6 +628,7 @@ fn span(
                 state: n.to_string(),
                 block: Some(block),
                 fields,
+                rows: None,
             },
             (Some(block), _) => DocOp::SetBlock { block, fields },
             (None, _) => DocOp::SetAir {

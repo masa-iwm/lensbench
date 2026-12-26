@@ -9,11 +9,15 @@
 //! - GUI の見え方（`gui.view` の `locked`・`lock_place`・`mc_order` の要素）
 //! - ボタンで合わせた印（`fitted`）のカメラのマウント（ブロックを消すとその印は外す）
 //! - 設計の設定（`design`）の変数の名前と id（[`crate::var_refs`]。ブロックを消すとそのブロックを指す変数は外す）
+//! - 解析の引数（系のまとめ・実行のパネル・結果のカード）の面・要素の名前（無くなれば印 [`GONE`] を付ける）
+//!
+//! 視野・波長・状態の行を指す所は [`crate::row_refs`]
 
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::mech_source::called_json;
+use crate::row_refs::GONE;
 
 /// 文書の中の id（ブロック・群・BS の口の先のブロック・取り込みの中の群）。id の無いブロックは入れない
 pub fn ids(v: &Value) -> BTreeSet<String> {
@@ -271,9 +275,11 @@ pub fn rename_block(v: &mut Value, from: &str, to: &str) -> Result<(), String> {
     let air = (crate::air_name(&all, from), crate::air_name(&now, to));
     for (from, to) in [(from, to), (air.0.as_str(), air.1.as_str())] {
         rename(v, from, to);
-        if let Some(d) = v.get_mut("design") {
+        for d in crate::row_refs::var_sections(v) {
             crate::var_refs::rename_vars(d, from, to);
         }
+        let name = |s: &str| crate::var_refs::rename_name(s, from, to).map(Some);
+        crate::row_refs::each_face_name(v, &name, &str::to_string);
     }
     Ok(())
 }
@@ -362,13 +368,20 @@ pub fn forget(v: &mut Value, gone: &BTreeSet<String>) -> Vec<String> {
         }
     }
     keyed(v, &mut |m| m.retain(|k, _| !gone.contains(path_head(k))));
-    if let Some(d) = v.get_mut("design") {
+    for d in crate::row_refs::var_sections(v) {
         crate::var_refs::map_names(d, &|s| {
             gone.iter()
                 .any(|id| crate::var_refs::rename_name(s, id, id).is_some())
                 .then_some(None)
         });
     }
+    // 解析の引数は並びから外せないので、名前に印を付ける
+    let lost = |s: &str| {
+        gone.iter()
+            .find_map(|id| crate::var_refs::rename_name(s, id, &format!("{id}{GONE}")))
+            .map(Some)
+    };
+    crate::row_refs::each_face_name(v, &lost, &str::to_string);
     // 動かす量の範囲: 消えたブロックの量の範囲を外す
     if let Some(Value::Array(a)) = v.get_mut("ranges") {
         a.retain(|r| {
@@ -743,9 +756,16 @@ fn renumber_with(
     }
     // 設計の変数の面の番号（座標ブレークを数えない）。無くなった面の変数は外す
     if !cb {
-        if let Some(d) = v.get_mut("design") {
+        for d in crate::row_refs::var_sections(v) {
             crate::var_refs::renumber_vars(d, id, map);
         }
+        let mark = |s: &str| {
+            let (at, rest) = s.split_at(s.rfind(':').map_or(0, |i| i + 1));
+            let n = rest.bytes().take_while(u8::is_ascii_digit).count();
+            format!("{at}{}{GONE}{}", &rest[..n], &rest[n..])
+        };
+        let name = |s: &str| crate::var_refs::renumber_name(s, id, map);
+        crate::row_refs::each_face_name(v, &name, &mark);
     }
     if let Some(Value::Array(a)) = v.pointer_mut("/gui/view/mc_order") {
         a.retain_mut(|x| {
@@ -806,7 +826,7 @@ pub fn renumber_groups(v: &mut Value, id: &str, map: &[Option<usize>]) {
             });
         }
     }
-    if let Some(d) = v.get_mut("design") {
+    for d in crate::row_refs::var_sections(v) {
         crate::var_refs::renumber_group_vars(d, id, map);
     }
     if let Some(Value::Array(a)) = v.pointer_mut("/gui/view/mc_order") {

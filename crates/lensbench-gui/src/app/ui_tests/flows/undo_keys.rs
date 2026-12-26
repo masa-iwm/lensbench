@@ -428,7 +428,7 @@ fn flow_edits_beside_an_undone_value_do_not_bring_it_back() {
         let mut v = serde_json::to_value(d.doc()).unwrap()["wavelengths"].take();
         v[2 * k]["weight"] = json!(x);
         let fields = serde_json::from_value(json!({ "wavelengths": v })).unwrap();
-        let op = DocOp::SetProject { fields };
+        let op = DocOp::SetProject { fields, rows: None };
         d.h.state_mut().c.apply_doc_ops(&[op]).unwrap();
     };
     type Edit<'a> = &'a dyn Fn(&mut Drive, usize, f64);

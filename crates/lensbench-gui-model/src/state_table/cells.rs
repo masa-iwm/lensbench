@@ -94,6 +94,7 @@ fn sensor_ops(
             state: n.to_string(),
             block: Some(id.to_string()),
             fields: f,
+            rows: None,
         }]
     };
     let Some(v) = v else {
@@ -138,6 +139,7 @@ fn sensor_ops(
                 state: n.to_string(),
                 block: Some(id.to_string()),
                 fields: f,
+                rows: None,
             }]
         }
     })
@@ -186,7 +188,10 @@ fn source_ops(
         list[k] = source_with(&list[k], part_of(v)?)?;
         let mut f = Map::new();
         f.insert("sources".into(), Value::Array(list));
-        return Ok(vec![DocOp::SetProject { fields: f }]);
+        return Ok(vec![DocOp::SetProject {
+            fields: f,
+            rows: None,
+        }]);
     };
     let own = (t.states.iter().find(|x| x.name == n))
         .and_then(|x| x.system.get("sources"))
@@ -213,6 +218,7 @@ fn source_ops(
         state: n.to_string(),
         block: None,
         fields: f,
+        rows: None,
     }])
 }
 
@@ -362,6 +368,7 @@ fn one_value(st: Option<&str>, id: &str, k: &str, x: Option<f64>) -> Vec<DocOp> 
             state: n.to_string(),
             block: Some(id.to_string()),
             fields: f,
+            rows: None,
         }],
         None if x.is_some() => vec![DocOp::SetBlock {
             block: id.to_string(),
@@ -434,6 +441,7 @@ fn state_stop_ops(t: &Project, n: &str, v: Option<&Val>) -> Option<Result<CellOp
         state: n.to_string(),
         block: Some(id.to_string()),
         fields: Map::from_iter([("stop".to_string(), v)]),
+        rows: None,
     };
     let mut ops: Vec<DocOp> = (st.set.iter())
         .filter(|(id, f)| f.contains_key("stop") && at.is_none_or(|(a, _)| a != *id))

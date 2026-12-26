@@ -5,8 +5,10 @@ use lensbench_docedit::runs::RunKind;
 use serde_json::Value;
 
 use super::flip::Flip;
+use super::follow::GONE;
 use super::names::Sys;
 use super::opt::{keys, KeyKind, OptSet, TermRow};
+use super::rows::{self, RowVisit};
 use super::sets::{SetMuts, KINDS};
 use super::var_names::{point, to_block};
 
@@ -153,6 +155,9 @@ pub trait Refs {
     /// 指す所を全部見る（同じ物なら、いつも同じ順）
     fn each(&mut self, f: &mut Visit<'_>);
 
+    /// 視野・波長・状態の行を指す所を全部見る（同じ物なら、いつも同じ順）。states は文書の状態の名前の並び
+    fn rows(&mut self, states: &[String], f: &mut RowVisit<'_>);
+
     /// 群の反転に付いて行かせる（名前と、一緒に符号の変わる値）。変わったか
     fn flip(&mut self, t: &Flip<'_>) -> bool;
 
@@ -185,6 +190,12 @@ impl Refs for SetMuts<'_> {
     fn each(&mut self, f: &mut Visit<'_>) {
         for k in KINDS {
             self.refs(k, f);
+        }
+    }
+
+    fn rows(&mut self, states: &[String], f: &mut RowVisit<'_>) {
+        for k in KINDS {
+            self.row_refs(k, states, f);
         }
     }
 
@@ -247,12 +258,30 @@ impl SetMuts<'_> {
         }
     }
 
+    /// 種類 k の設定の、視野・波長・状態の行を指す所を全部見る（[`Refs::rows`]）
+    pub fn row_refs(&mut self, k: RunKind, states: &[String], f: &mut RowVisit<'_>) {
+        match k {
+            RunKind::Optimize => rows::opt(self.opt, states, f),
+            RunKind::Zoom => rows::zoom(self.zoom, f),
+            RunKind::Tolerance => rows::opt(&mut self.tol.opt, states, f),
+            RunKind::Swap => rows::swap(self.swap, states, f),
+            RunKind::Thermal | RunKind::Nsc | RunKind::Pst | RunKind::Ghost | RunKind::Script => {}
+        }
+    }
+
     /// 種類 k の設定のうち、今の文書に無い物を指す字（同じ字は 1 つ）
     pub fn lost(&mut self, k: RunKind, sys: &Sys) -> Vec<String> {
         let mut out: Vec<String> = Vec::new();
         self.refs(k, &mut |at, s| {
             if sys.lost(at, s) && !out.iter().any(|x| x == s) {
                 out.push(s.to_string());
+            }
+            None
+        });
+        self.row_refs(k, &[], &mut |at, s| {
+            let l = rows::label(at, s);
+            if s.contains(GONE) && !out.contains(&l) {
+                out.push(l);
             }
             None
         });

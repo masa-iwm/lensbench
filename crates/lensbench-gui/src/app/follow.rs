@@ -139,6 +139,8 @@ impl Core {
     /// m をそのまま置く
     pub(super) fn adopt_mark(&mut self, m: lensbench_docedit::doc::Doc) {
         let ops = lensbench_project::doc_ops::diff(self.d.doc.truth_ref(), &m.project).ok();
+        // 差の操作は行の動きを書かないので、前後の値から
+        let rows = lensbench_project::row_refs::moves_between(self.d.doc.truth_ref(), &m.project);
         let done = match ops {
             Some(ops) if ops.is_empty() => true,
             Some(ops) => self.d.doc.apply_ops(&ops, None).is_ok(),
@@ -147,8 +149,10 @@ impl Core {
         if !done {
             if let Err(e) = self.d.doc.put_mark(m) {
                 self.fail(e);
+                return;
             }
         }
+        (self.d.doc.renames).extend(lensbench_docedit::doc::moved_rows(rows));
     }
 
     /// 場の文書 p（プロジェクトの JSON）の写し（見え方は前にその文書を組んだときのもの、無ければ今のもの）。

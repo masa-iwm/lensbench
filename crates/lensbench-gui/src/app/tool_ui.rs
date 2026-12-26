@@ -3,6 +3,7 @@
 use super::run_ops::Put;
 use super::*;
 use lensbench_docedit::elem::prelude::*;
+use lensbench_docedit::sys_parts::SysParts;
 
 impl Core {
     /// ズーム軌跡を解ける状態（.zmx の構成か、プロジェクトの状態）
@@ -203,7 +204,7 @@ impl Core {
         });
         if r.inner.changed() {
             let fields = serde_json::Map::from_iter([("name".to_string(), name.into())]);
-            let op = lensbench_project::doc_ops::DocOp::SetProject { fields };
+            let op = lensbench_project::doc_ops::DocOp::SetProject { fields, rows: None };
             if let Err(e) = self.apply_doc_ops(&[op]) {
                 self.fail(e);
             }
@@ -245,7 +246,10 @@ impl Core {
         let r = self.apply_sys_doc(&sd);
         match r {
             // 当てたら版が進むので、次の画面で正から作り直す（下書きは残る）
-            Ok(()) => self.d.p.sys_doc = Some((self.d.doc.rev, sd)),
+            Ok(()) => {
+                sd.settle_rows();
+                self.d.p.sys_doc = Some((self.d.doc.rev, sd));
+            }
             Err(e) => self.fail(e),
         }
     }
@@ -257,8 +261,9 @@ impl Core {
         sd: &lensbench_docedit::sys_doc::SysDoc,
     ) -> Result<(), String> {
         let t = self.d.doc.truth_ref();
-        let ops = lensbench_project::doc_ops::diff(t, &sd.doc())?;
         let mut v = self.d.doc.gui_view().clone();
+        let own = |n: &&str| v.sys_own.contains(*n) || sd.state_has_sys(n);
+        let ops = sd.change(t, sd.state.as_deref().filter(own))?;
         v.sys_own.clone_from(&sd.sys_own);
         self.apply_doc_view(&ops, v)
     }

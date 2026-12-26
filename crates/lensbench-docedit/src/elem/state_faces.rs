@@ -109,5 +109,6 @@ pub fn state_face_ops(
         state: n.to_string(),
         block: Some(id.to_string()),
         fields: f,
+        rows: None,
     }])
 }

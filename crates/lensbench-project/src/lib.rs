@@ -60,6 +60,7 @@ pub mod raypath;
 pub mod refs;
 pub mod report_layout;
 mod reversed;
+pub mod row_refs;
 pub(crate) use reversed::reverse_group;
 pub use reversed::{
     group_refusal, group_sizes, reverse_group_op, reversed_blocks, reversed_names, BlockSize,

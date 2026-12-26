@@ -503,8 +503,7 @@ impl SourceWaves {
 
     fn ui(&mut self, ui: &mut Ui, f: &mut SysForm) {
         if let Some((w, p)) = self.got.take() {
-            f.waves = w;
-            f.primary = p;
+            sf::use_waves(f, w, p);
         }
         let weak = theme::weak_text(ui.visuals());
         fields::flow(ui, |ui| {

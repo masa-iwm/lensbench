@@ -236,7 +236,7 @@ impl OptSet {
             if let Some(x) = num(&v.hi, name)? {
                 o.insert("hi".into(), json!(x));
             }
-            let cs = int_list(&v.configs).map_err(|e| format!("{name}: {e}"))?;
+            let cs = row_list(&v.configs).map_err(|e| format!("{name}: {e}"))?;
             if !cs.is_empty() {
                 o.insert("configs".into(), json!(cs));
             }
@@ -348,6 +348,23 @@ pub fn text_of(v: &Value) -> String {
     }
 }
 
+/// 行の番号の字 s（無くなった行の印の付いた番号は、保存で消えないよう字のまま。回すときは断る）
+fn row_no(s: &str) -> Option<Value> {
+    let t = s.trim_end_matches(super::follow::GONE);
+    let n = t.parse::<u64>().ok()?;
+    Some(if t == s { json!(n) } else { json!(s) })
+}
+
+/// 状態の番号の並び
+fn row_list(s: &str) -> Result<Vec<Value>, String> {
+    let one = |x: &str| row_no(x).ok_or_else(|| trf("State number {} is not an integer", &[&x]));
+    s.split(',')
+        .map(str::trim)
+        .filter(|x| !x.is_empty())
+        .map(one)
+        .collect()
+}
+
 fn int_list(s: &str) -> Result<Vec<u64>, String> {
     s.split(',')
         .map(str::trim)
@@ -410,11 +427,8 @@ pub fn term_json(t: &TermRow) -> Result<Value, String> {
         };
         let x = match kind {
             KeyKind::Num => json!(v.parse::<f64>().map_err(|_| bad())?),
-            KeyKind::Int => json!(v.parse::<u64>().map_err(|_| bad())?),
-            KeyKind::Field => match v.parse::<u64>() {
-                Ok(i) => json!(i),
-                Err(_) => pair(v).ok_or_else(bad)?,
-            },
+            KeyKind::Int => row_no(v).ok_or_else(bad)?,
+            KeyKind::Field => row_no(v).or_else(|| pair(v)).ok_or_else(bad)?,
             KeyKind::Face => face_value(v),
             KeyKind::Pair => pair(v).ok_or_else(bad)?,
             KeyKind::Choice(_) | KeyKind::Text => json!(v),
@@ -454,9 +468,7 @@ pub fn term_json(t: &TermRow) -> Result<Value, String> {
         let c = t.config.trim();
         o.insert(
             "config".into(),
-            json!(c
-                .parse::<u64>()
-                .map_err(|_| trf("State number {} is not an integer", &[&c]))?),
+            row_no(c).ok_or_else(|| trf("State number {} is not an integer", &[&c]))?,
         );
     }
     Ok(Value::Object(o))

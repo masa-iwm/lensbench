@@ -694,6 +694,7 @@ fn focus_uses_the_object_distance() {
     let c = &mut h.state_mut().c;
     let ops = vec![lensbench_project::doc_ops::DocOp::SetProject {
         fields: Map::from_iter([("object_distance".to_string(), json!(50.0))]),
+        rows: None,
     }];
     c.apply_doc_ops(&ops).unwrap();
     for (how, error) in [(Refocus::Added, false), (Refocus::Asked, true)] {

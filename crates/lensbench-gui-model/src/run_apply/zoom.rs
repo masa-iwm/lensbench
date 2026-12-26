@@ -54,6 +54,7 @@ pub fn apply_ops(t: &Project, sys: &Sys, r: &ZoomView) -> Result<Vec<DocOp>, Str
             state: state.to_string(),
             block: Some(id.to_string()),
             fields,
+            rows: None,
         }));
     }
     Ok(ops)

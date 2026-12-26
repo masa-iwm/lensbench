@@ -14,6 +14,15 @@ mod labels;
 #[cfg(test)]
 mod tests;
 
+/// 視野・波長の行を番号で指す引数（1 つ、並び）
+pub const ROW_ARGS: [&str; 6] = ["field", "wave", "wave2", "fields", "waves", "rgb_waves"];
+
+/// 無くなった行の番号（`2?`）か。欄と保存した設定に残り、計算する前に断る
+fn lost_row(t: &str) -> bool {
+    let n = t.trim().trim_end_matches('?');
+    n.len() < t.trim().len() && n.parse::<u64>().is_ok()
+}
+
 /// 1 つの引数・設定の項目
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct ArgSpec {
@@ -207,6 +216,7 @@ impl ArgSpec {
         bad: impl Fn() -> String,
         num: impl Fn(&str) -> Result<f64, String>,
     ) -> Result<Value, String> {
+        let rows = ROW_ARGS.contains(&self.name.as_str());
         Ok(match self.ty.as_str() {
             "flag" => match t {
                 "true" => json!(true),
@@ -219,6 +229,7 @@ impl ArgSpec {
                 },
             },
             "num" => json!(num(t)?),
+            "count" if rows && lost_row(t) => json!(t),
             // 整数のまま読む（大きな乱数の種が f64 で丸まらない）
             "count" if t.parse::<u64>().is_ok() => json!(t.parse::<u64>().unwrap_or_default()),
             "count" => {
@@ -236,7 +247,11 @@ impl ArgSpec {
                 json!(x as i64)
             }
             "nums" => {
-                let v: Vec<f64> = split(t).map(num).collect::<Result<_, _>>()?;
+                let one = |x: &str| match rows && lost_row(x) {
+                    true => Ok(json!(x.trim())),
+                    false => num(x).map(num_json),
+                };
+                let v: Vec<Value> = split(t).map(one).collect::<Result<_, _>>()?;
                 if v.is_empty() {
                     return Ok(Value::Null);
                 }
@@ -245,8 +260,8 @@ impl ArgSpec {
                         return Err(trf("{} takes at most {} values", &[&self.name, &n]))
                     }
                     // x・y 共通（設定の JSON は 2 個が要る）
-                    Some(2) if v.len() == 1 => Value::Array(vec![num_json(v[0]); 2]),
-                    _ => Value::Array(v.into_iter().map(num_json).collect()),
+                    Some(2) if v.len() == 1 => Value::Array(vec![v[0].clone(); 2]),
+                    _ => Value::Array(v),
                 }
             }
             // 0 以上の整数の並び（面の番号など）

@@ -988,6 +988,7 @@ fn a_follower_window_forwards_document_edits() {
     let t0 = c.d.doc.truth();
     let name = lensbench_project::doc_ops::DocOp::SetProject {
         fields: Map::from_iter([("name".to_string(), json!("forwarded"))]),
+        rows: None,
     };
     c.apply_doc_ops(std::slice::from_ref(&name)).unwrap();
     // 2 つ目の操作: 機構部品を 1 つ外す
@@ -995,6 +996,7 @@ fn a_follower_window_forwards_document_edits() {
     mech.as_array_mut().unwrap().pop();
     let fewer = lensbench_project::doc_ops::DocOp::SetProject {
         fields: Map::from_iter([("mechanics".to_string(), mech)]),
+        rows: None,
     };
     c.apply_doc_ops(std::slice::from_ref(&fewer)).unwrap();
     assert_eq!(c.d.doc.truth(), t0, "the follower changed its own document");

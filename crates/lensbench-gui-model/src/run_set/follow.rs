@@ -9,10 +9,12 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;
 
 use lensbench_project::doc_ops::DocOp;
+use lensbench_project::row_refs::{row_count, RowList};
 use lensbench_project::{reversed_names, Block, Project, ReversedNames};
 
 use super::flip::Flip;
 use super::refs::{At, Refs};
+use super::rows::{self, RowEvent};
 
 /// 無くなった要素・面を指す名前の印
 pub const GONE: char = '?';
@@ -36,6 +38,8 @@ enum Event {
     Turn(Box<ReversedNames>),
     /// 要素・群・空気が無くなった
     Gone(String),
+    /// 視野・波長・状態の行が動いた
+    Rows(Box<RowEvent>),
 }
 
 /// 変更に付いて行った結果
@@ -153,6 +157,7 @@ impl NameTrack {
                         names: &n.inverse(),
                         undo: true,
                     }),
+                    Event::Rows(e) => apply_rows(sets, e, true),
                     e => apply(sets, &|at, s| e.undo(at, s)),
                 };
             }
@@ -161,6 +166,7 @@ impl NameTrack {
             for e in &self.steps[self.at] {
                 done |= match e {
                     Event::Turn(names) => sets.flip(&Flip { names, undo: false }),
+                    Event::Rows(e) => apply_rows(sets, e, false),
                     e => apply(sets, &|at, s| e.redo(at, s)),
                 };
             }
@@ -181,7 +187,7 @@ impl NameTrack {
     }
 }
 
-/// 要素の id と面の数の並び
+/// 要素の id と面の数、視野・波長・状態の行
 fn shape(p: &Project) -> BTreeMap<String, usize> {
     fn walk(bs: &[Block], out: &mut BTreeMap<String, usize>) {
         for b in bs {
@@ -202,6 +208,15 @@ fn shape(p: &Project) -> BTreeMap<String, usize> {
     }
     let mut out = BTreeMap::new();
     walk(&p.blocks, &mut out);
+    // 視野・波長の行の数と、状態の並び（要素の id と重ならない鍵で）
+    for l in RowList::ALL {
+        for s in std::iter::once(None).chain(p.states.iter().map(|s| Some(s.name.as_str()))) {
+            out.insert(format!("\0{l:?} {s:?}"), row_count(p, l, s));
+        }
+    }
+    for (i, s) in p.states.iter().enumerate() {
+        out.insert(format!("\0{}", s.name), i);
+    }
     out
 }
 
@@ -209,6 +224,10 @@ fn shape(p: &Project) -> BTreeMap<String, usize> {
 pub fn has_refs(sets: &mut dyn Refs) -> bool {
     let mut any = false;
     sets.each(&mut |_, _| {
+        any = true;
+        None
+    });
+    sets.rows(&[], &mut |_, _| {
         any = true;
         None
     });
@@ -222,7 +241,21 @@ fn all_names(sets: &mut dyn Refs) -> Vec<String> {
         out.push(s.to_string());
         None
     });
+    sets.rows(&[], &mut |at, s| {
+        out.push(rows::label(at, s));
+        None
+    });
     out
+}
+
+fn apply_rows(sets: &mut dyn Refs, e: &RowEvent, undo: bool) -> bool {
+    let mut done = false;
+    sets.rows(e.states(undo), &mut |at, s| {
+        let n = e.apply(at, s, undo).filter(|n| n != s);
+        done |= n.is_some();
+        n
+    });
+    done
 }
 
 fn apply(sets: &mut dyn Refs, f: &dyn Fn(At, &str) -> Option<String>) -> bool {
@@ -268,7 +301,11 @@ fn events(ops: &[DocOp], prev: &Project, truth: &Project) -> Vec<Event> {
         .filter(|x| !old.contains(*x) && !renamed.contains(x))
         .map(|x| Event::Gone(x.clone()))
         .collect();
+    let mut states: Vec<String> = prev.states.iter().map(|s| s.name.clone()).collect();
     for (k, o) in ops.iter().enumerate() {
+        if let Some(e) = row_event(o, prev, &mut states) {
+            out.push(Event::Rows(Box::new(e)));
+        }
         match o {
             DocOp::RenameBlock { block, to } => {
                 let air = (format!("{block}_air"), format!("{to}_air"));
@@ -306,6 +343,45 @@ fn events(ops: &[DocOp], prev: &Project, truth: &Project) -> Vec<Event> {
     }
     out.extend(old.difference(&new).cloned().map(Event::Gone));
     out
+}
+
+/// 視野・波長・状態の行を動かす操作 o の変更。states は状態の名前の並び（操作の後の並びにする）
+fn row_event(o: &DocOp, prev: &Project, states: &mut Vec<String>) -> Option<RowEvent> {
+    if let DocOp::SetProject { rows: Some(r), .. } = o {
+        return rows::rows_event(prev, r, states);
+    }
+    let before = states.clone();
+    // after の状態のすぐ後（無ければ no の場所）
+    let place = |v: &[String], after: &Option<String>, no: usize| {
+        let at = |a: &String| v.iter().position(|x| x == a).map(|i| i + 1);
+        after.as_ref().and_then(at).unwrap_or(no)
+    };
+    let mut renamed = None;
+    match o {
+        DocOp::AddState { state, after, .. } => {
+            let at = place(states, after, states.len());
+            states.insert(at, state.clone());
+        }
+        DocOp::MoveState { state, after } if after.as_ref() != Some(state) => {
+            states.retain(|x| x != state);
+            let at = place(states, after, 0);
+            states.insert(at, state.clone());
+        }
+        DocOp::RenameState { state, to } => {
+            states
+                .iter_mut()
+                .filter(|x| *x == state)
+                .for_each(|x| x.clone_from(to));
+            renamed = Some((state.clone(), to.clone()));
+        }
+        DocOp::RemoveState { state } => states.retain(|x| x != state),
+        _ => return None,
+    }
+    (before != *states).then(|| RowEvent::States {
+        before,
+        after: states.clone(),
+        renamed,
+    })
 }
 
 /// 名前 s が id を指すなら、その後の残り（`:0.r`・`.shift`・`/L2:1` など。id だけなら空）
@@ -352,7 +428,7 @@ impl Event {
                 Some(format!("{id}{}{rest}", marks(n + 1)))
             }
             // 名前だけでは直らない（[`Refs::flip`]）
-            Event::Turn(_) => None,
+            Event::Turn(_) | Event::Rows(_) => None,
             Event::Shift {
                 block,
                 at: k,
@@ -388,7 +464,7 @@ impl Event {
                 let rest = after(at, s, &format!("{id}{}", marks(n)))?;
                 Some(format!("{id}{}{rest}", marks(n.checked_sub(1)?)))
             }
-            Event::Turn(_) => None,
+            Event::Turn(_) | Event::Rows(_) => None,
             Event::Shift {
                 block,
                 at: k,

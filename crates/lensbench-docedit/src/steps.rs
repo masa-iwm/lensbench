@@ -314,7 +314,7 @@ fn changes(b: &DocView, docs: [Option<&Project>; 2], sign: SignOf) -> Vec<String
                     ));
                 }
             }
-            DocOp::SetProject { fields } => {
+            DocOp::SetProject { fields, .. } => {
                 let va =
                     va_cache.get_or_insert_with(|| serde_json::to_value(pa).unwrap_or(Value::Null));
                 for (k, new) in fields {

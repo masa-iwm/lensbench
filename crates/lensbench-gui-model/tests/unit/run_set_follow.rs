@@ -392,3 +392,163 @@ fn names_of_missing_elements_refuse_the_run() {
     s.opt.vars[0].name = "B?:1.c".into();
     assert!(s.view().lacks(RunKind::Optimize, &sys()).is_some());
 }
+
+/// 行を番号で指す設定。視野 3 つ・波長 2 つ・状態 2 つ（S2 は自分の視野を持つ）
+fn row_doc(edit: impl FnOnce(&mut Value)) -> Arc<Project> {
+    let mut v = serde_json::to_value(&*doc(&[("A", 2)])).unwrap();
+    v["wavelengths"] = json!([{"um": 0.5}, {"um": 0.6}]);
+    v["fields"]["points"] = json!([[0, 0], [0, 5], [0, 9]]);
+    v["states"] = json!([
+        {"name": "S1"},
+        {"name": "S2", "system": {"fields": {"type": "angle", "points": [[0, 1], [0, 2]]}}},
+    ]);
+    edit(&mut v);
+    Arc::new(Project::from_json(&v.to_string()).unwrap())
+}
+
+/// 視野・波長・状態の行を指す所の字の全部
+fn row_names(s: &mut Sets, states: &[&str]) -> Vec<String> {
+    let mut out = Vec::new();
+    let states: Vec<String> = states.iter().map(|s| s.to_string()).collect();
+    s.muts().rows(&states, &mut |_, n| {
+        out.push(n.to_string());
+        None
+    });
+    out
+}
+
+/// 視野・波長の行を消す・足す・入れ替えると、項の番号が同じ行に付いて行く。状態が自分の視野を持つときは、その状態の項は
+/// 動かない。無くなった行の番号には印が付き、元に戻すと外れる
+#[test]
+fn row_numbers_follow_their_rows() {
+    let start = row_doc(|_| ());
+    let ray = |field: usize, config: usize| json!({"type": "ray", "field": field, "wave": 2, "surf": "A:1", "config": config, "q": "y", "target": 0.0});
+    let mut w = Walk::new(start.clone(), &[]);
+    w.sets = Sets::of_design(&json!({"optimize": {
+        "vars": ["A:0.c"], "configs": ["S1", "S2"], "terms": [ray(3, 1), ray(2, 2), ray(2, 1)],
+    }}));
+    w.to(&[], false, start.clone());
+    let names = |w: &mut Walk| row_names(&mut w.sets, &["S1", "S2"]);
+    let was = names(&mut w);
+    let fields = |w: &mut Walk| -> Vec<String> {
+        let get = |t: &lensbench_gui_model::run_set::opt::TermRow| {
+            let hit = t.vals.iter().find(|v| v.0 == "field");
+            hit.unwrap().1.clone()
+        };
+        w.sets.opt.terms.iter().map(get).collect()
+    };
+    assert_eq!(fields(&mut w), ["3", "2", "2"]);
+    let set = |fields: Value, rows: Value| {
+        let op = json!({"op": "set_project", "fields": fields, "rows": rows});
+        serde_json::from_value::<DocOp>(op).unwrap()
+    };
+    // 基本の 2 行目を消す。S2 の視野は自分の物
+    let points = json!({"fields": {"type": "angle", "points": [[0, 0], [0, 9]]}});
+    let cut = set(points, json!([{"list": "fields", "map": [0, null, 1]}]));
+    assert_eq!(w.op(cut), ["Field 2?"]);
+    assert_eq!(fields(&mut w), ["2", "2", "2?"]);
+    // 印の付いた番号は、保存して読んでも残る。回すのは断る
+    let kept = w.sets.view().design();
+    assert_eq!(kept["optimize"]["terms"][2]["field"], "2?");
+    let mut read = Sets::of_design(&Value::Object(kept));
+    assert_eq!(read.opt.terms, w.sets.opt.terms);
+    let why = read.view().lacks(RunKind::Optimize, &sys()).unwrap();
+    assert!(why.contains("Field 2?"), "{why}");
+    read.opt.terms.pop();
+    assert_eq!(read.view().lacks(RunKind::Optimize, &sys()), None);
+    // 波長を頭に足す
+    let waves = json!({"wavelengths": [{"um": 0.4}, {"um": 0.5}, {"um": 0.6}]});
+    let add = set(waves, json!([{"list": "wavelengths", "map": [1, 2]}]));
+    assert!(w.op(add).is_empty());
+    assert!(names(&mut w).iter().any(|n| n == "3"));
+    // 2 段まとめて戻す
+    w.to(&[], true, start);
+    assert_eq!(names(&mut w), was);
+}
+
+/// 状態を足す・動かす・改名する・消すと、設定の中の状態の番号と名前が同じ状態に付いて行く
+#[test]
+fn state_rows_are_followed_by_number_and_name() {
+    let start = row_doc(|_| ());
+    let mut w = Walk::new(start.clone(), &[]);
+    let term = json!({"type": "paraxial", "q": "efl", "config": 2, "target": 50.0});
+    let far = json!({"type": "paraxial", "q": "efl", "config": 1, "target": 50.0});
+    w.sets = Sets::of_design(&json!({
+        "optimize": {"vars": ["A:0.c"], "configs": "all", "terms": [term]},
+        "swap": {"vars": ["A_air.t"], "slots": [{"block": "A"}], "states": ["S1", "S2"], "terms": [far]},
+    }));
+    w.to(&[], false, start.clone());
+    let opt = |w: &Walk| w.sets.opt.terms[0].config.clone();
+    let swap = |w: &Walk| {
+        (
+            w.sets.swap.states.clone(),
+            w.sets.swap.terms[0].config.clone(),
+        )
+    };
+    let op = |v: Value| serde_json::from_value::<DocOp>(v).unwrap();
+    assert_eq!(opt(&w), "2");
+    w.op(op(json!({"op": "move_state", "state": "S2"})));
+    // `all` の番号は文書の並び、差し替えの番号は自分の並び
+    assert_eq!(opt(&w), "1");
+    assert_eq!(swap(&w), (vec!["S1".into(), "S2".into()], "1".into()));
+    w.op(op(
+        json!({"op": "rename_state", "state": "S2", "to": "wide"}),
+    ));
+    assert_eq!(swap(&w).0, ["S1", "wide"]);
+    let lost = w.op(op(json!({"op": "remove_state", "state": "wide"})));
+    assert_eq!(lost, ["State 1?", "State wide?"]);
+    let kept = w.sets.view().design();
+    assert_eq!(kept["optimize"]["terms"][0]["config"], "1?");
+    assert_eq!(
+        (opt(&w), swap(&w).0),
+        ("1?".into(), vec!["S1".into(), "wide?".into()])
+    );
+    w.to(&[], true, start);
+    assert_eq!(
+        (opt(&w), swap(&w).0),
+        ("2".into(), vec!["S1".into(), "S2".into()])
+    );
+}
+
+/// 欄で無くなった行の印を残す引数は、行を指す引数の全部
+#[test]
+fn row_arguments_keep_the_mark_in_the_fields() {
+    use lensbench_gui_base::argform::{ArgSpec, ROW_ARGS};
+    use lensbench_project::row_refs::RowList;
+    let all = RowList::ALL.iter().map(|l| l.keys());
+    let mut keys: Vec<&str> = all.flat_map(|(a, b)| [a, b].concat()).collect();
+    let mut kept = ROW_ARGS.to_vec();
+    keys.sort();
+    kept.sort();
+    assert_eq!(keys, kept);
+    let spec = |name: &str, ty: &str| ArgSpec {
+        name: name.into(),
+        ty: ty.into(),
+        ..Default::default()
+    };
+    let value = |name: &str, ty: &str, t: &str| spec(name, ty).value(t);
+    assert_eq!(value("field", "count", "2?"), Ok(Some(json!("2?"))));
+    assert_eq!(value("fields", "nums", "1, 2?"), Ok(Some(json!([1, "2?"]))));
+    assert!(value("fields", "nums", "x?").is_err());
+    assert!(value("points", "count", "2?").is_err());
+}
+
+/// 汎用プロットの項（JSON の字）の中の番号も、行を指す引数として見る。印が付いていれば計算を断る
+#[test]
+fn rows_inside_a_term_argument_are_seen() {
+    use lensbench_gui_base::argform::ArgSpec;
+    use lensbench_gui_model::run_set::card_refs::Args;
+    let spec = ArgSpec {
+        name: "term".into(),
+        ty: "str".into(),
+        ..Default::default()
+    };
+    let args = Args::of("universal-plot", &[spec]);
+    let mut t = json!({"type": "ray", "field": 2, "wave": 1, "q": "y"}).to_string();
+    args.row_text("term", &mut t, &mut |_, s| (s == "2").then(|| "2?".into()));
+    let v: Value = serde_json::from_str(&t).unwrap();
+    assert_eq!((&v["field"], &v["wave"]), (&json!("2?"), &json!(1)));
+    let m = json!({"term": t});
+    let why = args.gone(m.as_object().unwrap()).unwrap();
+    assert!(why.contains("Field 2?"), "{why}");
+}

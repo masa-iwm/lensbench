@@ -9,6 +9,7 @@ use serde_json::{Map, Value};
 use super::flip::Flip;
 use super::follow::GONE;
 use super::refs::{json_term, list, one, At, Visit};
+use super::rows::{self, RowVisit};
 
 /// 引数の値の形
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -32,7 +33,11 @@ pub const UNTYPED: &[(&str, &str, Arg)] = &[
 
 /// 解析 1 つの、系を指す引数（名前と値の形）
 #[derive(Debug, Clone, Default, PartialEq)]
-pub struct Args(Vec<(String, Arg)>);
+pub struct Args {
+    at: Vec<(String, Arg)>,
+    /// 視野・波長・状態の行を指す引数
+    rows: Vec<(String, rows::Kind)>,
+}
 
 impl Args {
     /// 解析 cmd（引数の一覧 specs）の
@@ -45,16 +50,21 @@ impl Args {
                 .map(|x| x.2),
         };
         let hit = |s: &ArgSpec| Some((s.name.clone(), kind(s)?));
-        Args(specs.iter().filter_map(hit).collect())
+        let term = |s: &ArgSpec| (kind(s) == Some(Arg::Term)).then_some(rows::Kind::Term);
+        let row = |s: &ArgSpec| Some((s.name.clone(), rows::arg_kind(s).or_else(|| term(s))?));
+        Args {
+            at: specs.iter().filter_map(hit).collect(),
+            rows: specs.iter().filter_map(row).collect(),
+        }
     }
 
     pub fn is_empty(&self) -> bool {
-        self.0.is_empty()
+        self.at.is_empty() && self.rows.is_empty()
     }
 
     /// 引数 key の値の形（系を指さなければ None）
     pub fn get(&self, key: &str) -> Option<Arg> {
-        self.0.iter().find(|x| x.0 == key).map(|x| x.1)
+        self.at.iter().find(|x| x.0 == key).map(|x| x.1)
     }
 
     /// 引数 key の欄の字 s の、系を指す所を見る
@@ -89,6 +99,22 @@ impl Args {
                 Value::Number(_) if kind != Arg::Term => value(v, f),
                 Value::String(s) => self.text(key, s, f),
                 _ => {}
+            }
+        }
+    }
+
+    /// 引数 key の欄の字 s の、視野・波長・状態の行を指す所を見る
+    pub fn row_text(&self, key: &str, s: &mut String, f: &mut RowVisit<'_>) {
+        if let Some((_, k)) = self.rows.iter().find(|x| x.0 == key) {
+            k.text(s, f);
+        }
+    }
+
+    /// 引数 m（JSON の値）の、視野・波長・状態の行を指す所を見る
+    pub fn row_values(&self, m: &mut Map<String, Value>, f: &mut RowVisit<'_>) {
+        for (key, v) in m.iter_mut() {
+            if let Some((_, k)) = self.rows.iter().find(|x| x.0 == *key) {
+                k.value(v, f);
             }
         }
     }
@@ -148,6 +174,7 @@ impl Args {
             }
             None
         });
+        lost.extend(rows::gone(&self.rows, m));
         let note = || {
             trf(
                 "The settings point at what is no longer in the system: {}",
@@ -181,6 +208,15 @@ pub fn report(l: &mut ReportLayout, args: &dyn Fn(&str) -> Args, f: &mut Visit<'
     for x in &mut l.items {
         if let ReportItem::Analysis(a) = x {
             args(&a.name).values(&mut a.params, f);
+        }
+    }
+}
+
+/// レポートの並び l の解析の、視野・波長・状態の行を指す所を見る
+pub fn report_rows(l: &mut ReportLayout, args: &dyn Fn(&str) -> Args, f: &mut RowVisit<'_>) {
+    for x in &mut l.items {
+        if let ReportItem::Analysis(a) = x {
+            args(&a.name).row_values(&mut a.params, f);
         }
     }
 }
