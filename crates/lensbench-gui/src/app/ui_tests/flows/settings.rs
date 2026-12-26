@@ -6,6 +6,30 @@ use crate::app::settings_ui::Shown;
 
 const P5: &str = "examples/projects/P5_triplet_blocks.json";
 
+/// 部品が 1 つも無くても、波長を先に決められる。足した部品の系はその波長で組む
+#[test]
+fn flow_set_the_wavelength_before_any_part() {
+    let mut d = Drive::new("empty settings", Args::default());
+    assert!(d.app().c.d.doc.view().is_empty());
+    d.press("Go to Wavelengths");
+    d.press("Row 1 Wavelengths [µm]");
+    d.type_cell("0.6328");
+    d.settle_rest();
+    let first = |d: &Drive| d.app().c.d.doc.truth_ref().wavelengths.clone();
+    let set = serde_json::to_value(first(&d)).unwrap();
+    assert!(set.to_string().contains("0.6328"), "{set}");
+    let (why, error) = d.last_status();
+    assert!(!error, "{why}");
+    d.press("+ Add a surface");
+    d.settle_rest();
+    assert_eq!(serde_json::to_value(first(&d)).unwrap(), set);
+    let info = d.app().c.d.sys.info.clone().unwrap_or_default();
+    assert!(
+        info["wavelengths_um"].to_string().contains("0.6328"),
+        "{info}"
+    );
+}
+
 #[test]
 fn flow_settings_follow_the_selection() {
     let mut d = Drive::new("settings", open(P5));

@@ -6,6 +6,7 @@ use super::*;
 use lensbench_docedit::board::{
     Board, BoardSet, Card, CardView, Compare, Keep, ARMS, INTERFERENCE,
 };
+use lensbench_gui_model::overlay::Overlay;
 use lensbench_project::report_layout::AnalysisItem;
 
 /// 控えの相対パスを、ファイルのフォルダ `dir` からの絶対パスにする
@@ -145,6 +146,7 @@ impl Core {
     /// 今の文書の今の場のボード（カードは解析のパネルから）と、設定が読めずに既定で書いたカードの誤り
     pub(super) fn board_now(&self) -> (Board, Vec<String>) {
         let mut b = self.d.p.board.clone();
+        b.overlay = self.d.overlay.filed();
         let mut errs = Vec::new();
         b.cards = cards_in(self.d.lay.panes(), self.cutoff(), &mut errs);
         (b, errs)
@@ -175,16 +177,18 @@ impl Core {
     pub(super) fn restore_board(&mut self, v: &Value) {
         self.d.p.board = Board::from_value(v).unwrap_or_default();
         self.d.p.board.cards.clear();
+        self.d.overlay = Overlay::of_file(&self.d.p.board.overlay);
         self.d.p.keeps_unsaved = self.d.ses.keeps_unsaved;
     }
 
-    /// 開いたファイルの `gui.board`: 比べる相手と控え・見るパラメータを持ち、カードがあれば今の解析のパネルをそれに置き換える
+    /// 開いたファイルの `gui.board`: 比べる相手と控え・見るパラメータ・重ねる状態を持ち、カードがあれば今の解析のパネルをそれに置き換える
     /// （無ければ [`Core::fit_board`]）。控えの相対パスはファイルのフォルダ dir から。読めなければ下の行に誤りを出し、ボードは空
     pub(super) fn open_board(&mut self, v: Option<&Value>, dir: Option<&Path>) {
         self.d.p.board = Board::default();
         self.d.p.keeps_unsaved = false;
         self.d.p.cards_seen = None;
         self.d.ses.params.clear();
+        self.d.overlay = Overlay::default();
         self.drop_kept(self.d.id);
         let Some(v) = v.filter(|v| !v.is_null()) else {
             return self.fit_board();
@@ -203,6 +207,7 @@ impl Core {
         let truth = self.d.doc.mark_ref().project;
         self.follow_card_names(&[], false, &truth);
         self.d.ses.params = std::mem::take(&mut b.params);
+        self.d.overlay = Overlay::of_file(&b.overlay);
         self.d.p.board = b;
         if spaces.is_empty() {
             return self.fit_board();

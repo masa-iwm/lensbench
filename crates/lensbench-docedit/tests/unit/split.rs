@@ -93,7 +93,7 @@ mod tests {
             s1: 0,
             s2: base.image(),
         });
-        let a = split_parts(&s, &p, false).unwrap();
+        let a = split_parts(&s, &p, Merge::Plain).unwrap();
         assert_eq!(
             a.v["fields"]["solve"],
             json!({"cond": "dir_sum", "s1": "object", "s2": "image"})
@@ -400,6 +400,100 @@ mod tests {
         }
     }
 
+    /// 前後を同じ傾きの座標ブレークで挟んだ鏡は、折り曲げの角を持つ鏡 1 つになる（傾きが 0 の鏡と座標ブレークに
+    /// ならない）。鏡にできない並びは今までどおり座標ブレークのまま
+    #[test]
+    fn a_mirror_between_equal_coordinate_breaks_becomes_a_folding_mirror() {
+        let tmp = std::env::temp_dir().join(format!("lb_split_fold_{}", std::process::id()));
+        std::fs::create_dir_all(&tmp).unwrap();
+        // 傾いた鏡（前後の座標ブレークの PARM 3・4・6 と後の座標ブレークの追記、曲率、後の厚さ）を並べた系
+        type Fold<'a> = ([f64; 3], [f64; 3], &'a str, f64, f64);
+        let open = |name: &str, folds: &[Fold], tail: &str| {
+            let mut z = String::from(
+                "VERS 260327 42\nMODE SEQ\nUNIT MM X W X CM MR CPMM\nENPD 8\nFTYP 0 0 1 1 0 0 0\n\
+                 XFLN 0\nYFLN 1\nFWGN 1\nWAVM 1 0.5876 1\nPWAV 1\n\
+                 SURF 0\n  TYPE STANDARD\n  CURV 0.0\n  DISZ INFINITY\n\
+                 SURF 1\n  STOP\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 40\n",
+            );
+            let mut j = 2;
+            for &(a, b, more, curv, t) in folds {
+                let cb = |j: usize, p: [f64; 3], more: &str, t: f64| {
+                    let [x, y, order] = p;
+                    format!(
+                        "SURF {j}\n  TYPE COORDBRK\n  PARM 3 {x}\n  PARM 4 {y}\n  PARM 6 {order}\n{more}  DISZ {t}\n"
+                    )
+                };
+                z += &cb(j, a, "", 0.0);
+                z += &format!(
+                    "SURF {}\n  TYPE STANDARD\n  CURV {curv}\n  DISZ 0\n  GLAS MIRROR 0 0\n",
+                    j + 1
+                );
+                z += &cb(j + 2, b, more, t);
+                j += 3;
+            }
+            z += &format!("SURF {j}\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n{tail}");
+            let f = tmp.join(format!("{name}.zmx"));
+            std::fs::write(&f, z).unwrap();
+            zmx(&f, &[])
+        };
+        let mirrors = |c: &Project| -> Vec<[f64; 2]> {
+            let l = picks(c).into_iter();
+            l.filter(|p| p.kind() == ElemKind::Mirror)
+                .map(|p| p.mirror_tilt())
+                .collect()
+        };
+        let breaks = |c: &Project| {
+            let l = picks(c).into_iter();
+            l.filter(|p| p.kind() == ElemKind::Surfaces).count()
+        };
+        let x8 = [8.0, 0.0, 0.0];
+        let one = open("one", &[(x8, x8, "", -0.0025, -80.0)], "");
+        assert_eq!((mirrors(&one), breaks(&one)), (vec![[8.0, 0.0]], 1));
+        // 鏡 2 枚（奇数枚の鏡の後の折り曲げも同じ角）と、2 軸の傾き（後の座標ブレークは傾きから先に当てる）
+        let xy = |order| [30.0, -5.0, order];
+        let two = open(
+            "two",
+            &[
+                (x8, x8, "", -0.0025, -80.0),
+                (xy(0.0), xy(1.0), "", 0.0, 50.0),
+            ],
+            "",
+        );
+        assert_eq!(
+            (mirrors(&two), breaks(&two)),
+            (vec![[8.0, 0.0], [30.0, -5.0]], 1)
+        );
+        // 後の座標ブレークが前のピックアップ（OpticStudio の「折り曲げミラーを追加」の形）
+        let pick = "  PPAR 3 2 1 0 0\n  PPAR 4 2 1 0 0\n";
+        let picked = open("picked", &[(x8, x8, pick, 0.0, -80.0)], "");
+        assert_eq!((mirrors(&picked), breaks(&picked)), (vec![[8.0, 0.0]], 1));
+        // 戻す向きの傾き・順のそろわない 2 軸の傾きは、折り曲げの角 1 つでは書けない
+        let back = open("back", &[(x8, [-8.0, 0.0, 1.0], "", 0.0, -80.0)], "");
+        assert_eq!(mirrors(&back), [[0.0; 2]]);
+        let both = open("both", &[(xy(0.0), xy(0.0), "", 0.0, -80.0)], "");
+        assert_eq!(mirrors(&both), [[0.0; 2]]);
+        // マルチコンフィグ: 鏡の後の間隔は状態の値に。傾きが変わる系は開け、鏡の傾きを黙って 1 つにしない
+        let mc = |op: &str, a: f64, b: f64| {
+            format!(
+                "MNUM 2 1\n{op} 1 {a} 0 0 0 1 1 1 0 0 \"\" 0\n{op} 2 {b} 0 0 0 1 1 1 0 0 \"\" 0\n"
+            )
+        };
+        let gap = open(
+            "gap",
+            &[(x8, x8, "", 0.0, -80.0)],
+            &mc("THIC 4", -80.0, -60.0),
+        );
+        assert_eq!((mirrors(&gap), breaks(&gap)), (vec![[8.0, 0.0]], 1));
+        let turn = |j: usize| {
+            let row = |k: usize, v: f64| format!("PRAM {j} {k} {v} 0 3 0 1 1 1 0 0 \"\" 0\n");
+            row(1, 8.0) + &row(2, 10.0)
+        };
+        let rows = format!("MNUM 2 1\n{}{}", turn(2), turn(4));
+        let turned = open("turned", &[(x8, x8, "", 0.0, -80.0)], &rows);
+        assert_eq!(mirrors(&turned), [[0.0; 2]]);
+        std::fs::remove_dir_all(&tmp).ok();
+    }
+
     /// 開口（浮動の開口も）のある座標ブレーク（玉の中も）は要素に分ける
     #[test]
     fn a_coordinate_break_with_an_aperture_splits() {
@@ -596,17 +690,26 @@ mod tests {
             )
             .unwrap();
             let p = lensbench_project::zmx_project(std::slice::from_ref(&s), f).unwrap();
-            let lenses = |dp: bool| -> BTreeSet<String> {
-                let a = split_parts(&s, &p, dp).unwrap();
+            let lenses = |how: Merge| -> BTreeSet<String> {
+                let a = split_parts(&s, &p, how).unwrap();
                 labels(&a.v)
                     .iter()
                     .filter_map(|l| l.split(' ').next().map(str::to_string))
                     .collect()
             };
             // まとめた系: 往きの玉 L1 だけ。戻りの面にも同じ誤差が入る
-            assert_eq!(lenses(true), BTreeSet::from(["L1".to_string()]), "{f}");
+            assert_eq!(
+                lenses(Merge::Back),
+                BTreeSet::from(["L1".to_string()]),
+                "{f}"
+            );
             // 別の要素で開いた系: 戻りの玉が別の玉になる（往きと別に引く）
-            assert_eq!(lenses(false).len(), 2, "{f}: {:?}", lenses(false));
+            assert_eq!(
+                lenses(Merge::Plain).len(),
+                2,
+                "{f}: {:?}",
+                lenses(Merge::Plain)
+            );
         }
     }
 

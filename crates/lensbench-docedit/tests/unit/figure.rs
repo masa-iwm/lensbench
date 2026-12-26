@@ -5,7 +5,9 @@ use lensbench_docedit::doc_view::DocView;
 use lensbench_docedit::figure::*;
 use lensbench_docedit::gui_view::GuiView;
 use lensbench_docedit::selection::{FRONT_GAP, OBJECT_GAP};
+use lensbench_draw::blocks::{block_spans, spans_in};
 use lensbench_draw::geom::{v2, V2};
+use lensbench_draw::layout::LayoutData;
 use serde_json::json;
 
 const LEFT: V2 = v2(-1.0, 0.0);
@@ -154,4 +156,66 @@ fn a_moved_gap_stops_at_zero() {
     };
     assert_eq!(typed(None, -1.0), (Some(-1.0), Some(-3.0)));
     assert_eq!(typed(Some(0), -4.0), (Some(-4.0), Some(-2.0)));
+}
+
+/// 状態・経路を重ねた図でも、物体面・像面は今の系の番号で、像面までの寸法線が残る（直す前は番号が無くなり、寸法線が消えた）
+#[test]
+fn the_dimension_to_the_image_stays_in_an_overlay() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    for (name, over) in [
+        ("P17_zoom_three_groups", json!({ "states": "all" })),
+        ("P16_twyman_green", json!({ "beam_paths": "all" })),
+    ] {
+        let f = root.join(format!("examples/projects/{name}.json"));
+        // GUI と同じく、開くときに要素に id を付けたもの
+        let v = serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
+        let p = lensbench_docedit::doc_open::open(&v, f.parent().unwrap()).unwrap();
+        let f = std::env::temp_dir().join(format!("overlay-{name}-{}.json", std::process::id()));
+        std::fs::write(&f, serde_json::to_string(&p).unwrap()).unwrap();
+        let dv = DocView::build(&p, None, &GuiView::default());
+        let s = lensbench_engine::Session::new();
+        let glass = [root.join("tests/glass")];
+        s.call("load", &json!({ "file": f, "glass_dirs": glass }), None)
+            .unwrap();
+        for plane in ["yz", "3d"] {
+            let draw = |over: &serde_json::Value| {
+                let mut r = json!({ "rays": 3, "plane": plane });
+                r.as_object_mut()
+                    .unwrap()
+                    .extend(over.as_object().unwrap().clone());
+                s.call("layout", &r, None).unwrap()
+            };
+            let (one, all) = (draw(&json!({})), draw(&over));
+            let kinds = |v: &serde_json::Value| -> std::collections::BTreeSet<String> {
+                let l = v[if plane == "3d" { "meshes" } else { "plates" }].as_array();
+                (l.unwrap().iter())
+                    .filter(|x| x["kind"] == "image" || x["kind"] == "object")
+                    .map(|x| format!("{} {} {}", x["kind"], x["surface"], x["surfaces"]))
+                    .collect()
+            };
+            assert!(!kinds(&one).is_empty(), "{name} {plane}");
+            assert!(kinds(&all).is_superset(&kinds(&one)), "{name} {plane}");
+            assert!(
+                kinds(&all)
+                    .iter()
+                    .all(|k| !k.contains("null,") && !k.contains("null]")),
+                "{name} {plane}: {:?}",
+                kinds(&all)
+            );
+            if plane == "3d" {
+                continue;
+            }
+            let dims = |v: &serde_json::Value| {
+                let d = LayoutData::parse(v);
+                let stop =
+                    (v["surfaces"].as_array().unwrap().iter()).position(|x| x["stop"] == true);
+                let spans = spans_in(&block_spans(v), stop, &dv.span_ids(), dv.lead_stop);
+                assert!(d.image_surface().and_then(|j| d.vertex(j)).is_some());
+                gaps(&dv, &d, &spans).len()
+            };
+            assert!(dims(&one) > 0, "{name}");
+            assert_eq!(dims(&all), dims(&one), "{name}");
+        }
+        std::fs::remove_file(&f).unwrap();
+    }
 }

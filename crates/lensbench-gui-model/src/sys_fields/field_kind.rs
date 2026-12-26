@@ -65,7 +65,10 @@ pub fn change_field_kind(f: &mut SysForm, was: FieldKind, by: ChiefHeights) -> O
         return None;
     }
     let old = f.fields.clone();
-    let text = match converted(&old, was, to, by) {
+    // 物体側テレセントリックの入射瞳は無限遠なので、角度と高さは対応しない（1 mm が 0° になる）
+    let apart = f.telecentric && [was, to].contains(&FieldKind::Angle);
+    let new = converted(&old, was, to, by).filter(|_| !apart);
+    let text = match new {
         Some(new) => {
             f.fields = new;
             let k = (0..old.len()).max_by(|&a, &b| size(&old[a]).total_cmp(&size(&old[b])))?;

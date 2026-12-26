@@ -282,3 +282,39 @@ fn info_tells_the_heights_of_the_chief_ray() {
         assert!((got - want).abs() < 1e-9, "{f}: {got} {want}");
     }
 }
+
+/// 重ねた図の立体の番号は今の系の面の番号: 別の腕の経路だけにある参照のミラーは番号なし（直す前は、その経路の番号のままで、
+/// 今の経路の別の要素のものに見えた）。共有する BS は同じ番号
+#[test]
+fn overlaid_solids_are_numbered_by_the_loaded_system() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let s = lensbench_engine::session::Session::new();
+    let f = root.join("examples/projects/P16_twyman_green.json");
+    s.call("load", &json!({ "file": f, "beam_path": "TR" }), None)
+        .unwrap();
+    let solids = |over: serde_json::Value| -> Vec<(String, serde_json::Value)> {
+        let mut p = json!({ "rays": 3 });
+        if !over.is_null() {
+            p["beam_paths"] = over;
+        }
+        let v = s.call("layout", &p, None).unwrap();
+        let l = v["solids"].as_array().unwrap().iter();
+        l.map(|x| (x["kind"].to_string(), x["surfaces"].clone()))
+            .collect()
+    };
+    let now = solids(json!(null));
+    let mirrors = |v: &[(String, serde_json::Value)]| -> Vec<serde_json::Value> {
+        let l = v.iter().filter(|x| x.0.contains("mirror"));
+        l.map(|x| x.1.clone()).collect()
+    };
+    assert_eq!(mirrors(&now).len(), 1);
+    for order in [json!(["TR", "RT"]), json!(["RT", "TR"])] {
+        let both = solids(order);
+        let mut m = mirrors(&both);
+        m.sort_by_key(|x| x[0].is_null());
+        assert_eq!(m, [mirrors(&now)[0].clone(), json!([null, null])]);
+        for x in both.iter().filter(|x| !x.1[0].is_null()) {
+            assert!(now.contains(x), "{x:?} {now:?}");
+        }
+    }
+}

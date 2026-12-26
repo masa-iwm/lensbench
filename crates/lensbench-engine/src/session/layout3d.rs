@@ -150,7 +150,7 @@ impl Layout3d {
                 json!({
                     "name": m.name,
                     "kind": m.kind,
-                    "surfaces": m.surfaces,
+                    "surfaces": m.surfaces.map(super::layout::face_no),
                     "pos": m.pos.iter().flat_map(|p| p.map(r4)).collect::<Vec<_>>(),
                     "tris": m.tris.iter().flatten().collect::<Vec<_>>(),
                 })

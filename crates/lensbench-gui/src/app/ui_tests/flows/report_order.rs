@@ -3,13 +3,12 @@
 use super::*;
 use lensbench_project::report_layout::ReportItem;
 
+const P5: &str = "examples/projects/P5_triplet_blocks.json";
+
 /// 並びのタブを開く → この文書用に変える → 光線収差の図を足して 1 つ上へ → エクスポートと保存に同じ並び
 #[test]
 fn flow_report_order() {
-    let mut d = Drive::quiet(
-        "report order",
-        open("examples/projects/P5_triplet_blocks.json"),
-    );
+    let mut d = Drive::quiet("report order", open(P5));
     d.menu(&["File", "Export", "Report order…"]);
     d.press("Customize for this document");
     let base = d.app().c.d.p.report.clone().expect("[customize] no order");
@@ -51,4 +50,37 @@ fn flow_report_order() {
     let _ = std::fs::remove_dir_all(&dir);
     let p: Value = serde_json::from_str(&text).unwrap();
     assert_eq!(p["design"]["report"], l.to_value(), "[save as]");
+}
+
+/// レポートの「ファイル」は開いている文書の名前（保存済みも、変更があっても）。計算が読む一時ファイルのパスは書かない
+#[test]
+fn flow_the_report_names_the_document() {
+    let mut d = Drive::quiet("report file", open(P5));
+    d.settle_rest();
+    let work = d.app().c.d.loc.combo_path.clone().unwrap();
+    let work = work.parent().unwrap().display().to_string();
+    let dir = std::env::temp_dir().join(format!("lensbench-flows-report-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    for changed in [false, true] {
+        if changed {
+            let first = d.ids()[0].clone();
+            let c = &mut d.h.state_mut().c;
+            let ops = lensbench_docedit::doc_edit::swap_ops(c.d.doc.truth_ref(), &first, 1);
+            c.apply_doc_ops(&ops.unwrap().unwrap()).unwrap();
+            d.settle_rest();
+        }
+        assert_eq!(d.app().c.d.dirty(), changed);
+        for (msg, ext) in [(Msg::Report, "html"), (Msg::ReportExcel, "xlsx")] {
+            let out = dir.join(format!("r{changed}.{ext}"));
+            crate::files::answer_next(Some(out.clone()));
+            d.h.state_mut().c.msgs.push(msg);
+            d.settle_rest();
+            // .xlsx の入れ物は無圧縮なので、字がそのまま見える
+            let text = std::fs::read(&out).unwrap_or_else(|e| panic!("{changed} {ext}: {e}"));
+            let text = String::from_utf8_lossy(&text);
+            assert!(text.contains("P5_triplet_blocks.json"), "{changed} {ext}");
+            assert!(!text.contains(&work), "{changed} {ext}: {work}");
+        }
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
 }

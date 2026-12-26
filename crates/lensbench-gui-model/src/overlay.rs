@@ -27,6 +27,16 @@ impl Kind {
         }
     }
 
+    /// serve の layout の params・文書のファイルのキー
+    fn key(self) -> &'static str {
+        match self {
+            Kind::Cfg => "cfgs",
+            Kind::State => "states",
+            Kind::Beam => "beams",
+            Kind::Path => "beam_paths",
+        }
+    }
+
     /// serve の configs の答え v から、選べる物の名前
     fn names(self, v: &Value) -> Vec<String> {
         let key = match self {
@@ -89,6 +99,47 @@ impl Overlay {
         Kind::ALL.map(|k| self.pick(k)) != was
     }
 
+    /// 文書のファイルに書く選び（[`lensbench_docedit::board::Board::overlay`]。選んでいなければ空）
+    pub fn filed(&self) -> Map<String, Value> {
+        let mut m = Map::new();
+        for kind in Kind::ALL {
+            if self.is_all(kind) {
+                m.insert(kind.key().into(), json!("all"));
+                continue;
+            }
+            let on = self.of(kind).filter(|x| x.on).map(|x| x.name.as_str());
+            let on: Vec<&str> = on.collect();
+            if !on.is_empty() {
+                m.insert(kind.key().into(), json!(on));
+            }
+        }
+        if !m.is_empty() && self.offset != [0.0; 2] {
+            m.insert("offset".into(), json!(self.offset));
+        }
+        m
+    }
+
+    /// ファイルの選びから。今は無い名前は、選べる物の一覧が届いたとき（[`Overlay::update`]）に外れる
+    pub fn of_file(m: &Map<String, Value>) -> Overlay {
+        let mut o = Overlay::default();
+        for kind in Kind::ALL {
+            match m.get(kind.key()) {
+                Some(Value::String(s)) if s == "all" => o.set_all(kind, true),
+                Some(Value::Array(a)) => {
+                    let names = a.iter().filter_map(Value::as_str).map(str::to_owned);
+                    let on = true;
+                    o.items.extend(names.map(|name| Item { kind, name, on }));
+                }
+                _ => {}
+            }
+        }
+        let by = m
+            .get("offset")
+            .and_then(|v| serde_json::from_value(v.clone()).ok());
+        o.offset = by.unwrap_or_default();
+        o
+    }
+
     /// 種類 kind の選べる物
     pub fn of(&self, kind: Kind) -> impl Iterator<Item = &Item> {
         self.items.iter().filter(move |x| x.kind == kind)
@@ -140,14 +191,8 @@ impl Overlay {
 
     /// serve の layout・layout_export の params に足す物
     pub fn params(&self, plane: ViewPlane) -> Map<String, Value> {
-        let keys = [
-            ("cfgs", Kind::Cfg),
-            ("states", Kind::State),
-            ("beams", Kind::Beam),
-            ("beam_paths", Kind::Path),
-        ];
-        let mut m: Map<String, Value> = (keys.into_iter())
-            .filter_map(|(k, kind)| Some((k.to_string(), json!(self.pick(kind)?))))
+        let mut m: Map<String, Value> = (Kind::ALL.into_iter())
+            .filter_map(|k| Some((k.key().to_string(), json!(self.pick(k)?))))
             .collect();
         let by = self.shift(plane);
         if !by.is_empty() {

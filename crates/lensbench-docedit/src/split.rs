@@ -17,14 +17,29 @@ use serde_json::{json, Map, Value};
 #[doc(hidden)]
 pub mod reversed;
 
+/// 分けた要素のまとめ方
+#[doc(hidden)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Merge {
+    /// 鏡で折り返して同じ面を戻る系（ダブルパス）を、往きの要素と「往路を戻る」鏡に
+    Back,
+    /// 前後を同じ傾きの座標ブレークで挟んだ鏡を、折り曲げの角（`fold`）を持つ鏡 1 つに
+    Fold,
+    /// まとめない（面のとおり）
+    Plain,
+}
+
+impl Merge {
+    /// 試す順。同じ系にならなければ次の形にする
+    const ORDER: [Merge; 3] = [Merge::Back, Merge::Fold, Merge::Plain];
+}
+
 /// 系 s（.zmx を構成 1 で読んだもの）を、p（[`lensbench_project::zmx_project`] の設定）の blocks を要素に分けた
 /// 文書（[`crate::doc_open::open`] の形）にする。同じ系にならなければ None
 pub fn split(s: &System, p: &Value, base: &Path, glass_dirs: &[PathBuf]) -> Option<Project> {
-    // 鏡で折り返して同じ面を戻る系（ダブルパス）は、往きの要素と「往路を戻る」鏡にまとめてみる。
-    // 同じ系にならなければ、今までどおり戻りも別の要素にする
     // 前の玉を裏返した処方の玉は、前の玉の処方の裏返しにしてみる（同じ系にならなければ別の処方のまま）
-    [true, false].into_iter().find_map(|dp| {
-        let a = split_parts(s, p, dp)?;
+    Merge::ORDER.into_iter().find_map(|how| {
+        let a = split_parts(s, p, how)?;
         let t = a.compared(s);
         let mut v = a.v.clone();
         let merged = v["blocks"]
@@ -46,10 +61,7 @@ pub fn split_configs(
     base: &Path,
     glass_dirs: &[PathBuf],
 ) -> Option<Project> {
-    // ダブルパスは往きの要素と「往路を戻る」鏡にまとめてみる（[`split`] と同じ）
-    [true, false]
-        .into_iter()
-        .find_map(|dp| split_configs_with(cfgs, p, base, glass_dirs, dp))
+    (Merge::ORDER.into_iter()).find_map(|how| split_configs_with(cfgs, p, base, glass_dirs, how))
 }
 
 fn split_configs_with(
@@ -57,10 +69,10 @@ fn split_configs_with(
     p: &Value,
     base: &Path,
     glass_dirs: &[PathBuf],
-    dp: bool,
+    how: Merge,
 ) -> Option<Project> {
     let s0 = cfgs.first()?;
-    let a = split_parts(s0, p, dp)?;
+    let a = split_parts(s0, p, how)?;
     let sts = p["states"].as_array()?;
     if sts.len() != cfgs.len() {
         return None;
@@ -183,7 +195,7 @@ fn config_set(
         return None;
     }
     // 構成 k も同じ要素に分かれ、絞りのほかの操作が同じこと
-    let b = split_parts(sk, p, a.dp)?;
+    let b = split_parts(sk, p, a.how)?;
     let (ba, bb) = (a.v["blocks"].as_array()?, b.v["blocks"].as_array()?);
     if ba.len() != bb.len()
         || ba.iter().zip(bb).any(|(x, y)| {
@@ -362,14 +374,16 @@ pub struct Parts {
     cb: Vec<Option<(String, usize)>>,
     /// 空気のブロックの blocks の位置・その前のブロックの id・厚さを持つ系の面
     airs: Vec<(usize, String, usize)>,
-    /// ダブルパスを往路を戻る鏡にまとめたか
-    dp: bool,
-    /// 往路を戻る鏡にまとめて、要素に書かなくなった系の面（戻りの面と、鏡の傾きの座標ブレーク）
+    /// まとめ方
+    how: Merge,
+    /// 鏡にまとめて、要素に書かなくなった系の面（往路を戻る鏡の戻りの面と、鏡の傾きの座標ブレーク）
     folded: BTreeSet<usize>,
     /// 往路を戻る鏡の面
     back_mirror: Option<usize>,
     /// 玉の置き方にした座標ブレークの面（[`collapse_placed`]）
     placed: Vec<usize>,
+    /// 折り曲げの角にした座標ブレークのうち 1 つの軸だけの傾きの面と、展開が書く順（鏡の前は 0、後は 1）
+    one_axis: Vec<(usize, u8)>,
 }
 
 impl Parts {
@@ -398,6 +412,12 @@ impl Parts {
                     rx.surfaces[j].semi = 0.0;
                     rx.surfaces[j].semi_auto = false;
                 }
+                // 1 つの軸だけの傾きは、当てる順によらない（展開が書く順にそろえて比べる）
+                for &(j, order) in &self.one_axis {
+                    if let Some((_, o)) = rx.surfaces[j].cb_mut() {
+                        *o = order;
+                    }
+                }
                 Ok(())
             });
         }
@@ -405,10 +425,9 @@ impl Parts {
     }
 }
 
-/// 面を要素に分ける。`dp` なら、ダブルパス（鏡の後の要素が、鏡の前の要素を逆の順にたどる）を、往きの要素と
-/// 往路を戻る鏡（`back`）にまとめる。ダブルパスの形でなければ None
+/// 面を要素に分け、`how` の形にまとめる。まとめる所が無ければ None（[`Merge::Plain`] は面のとおり）
 #[doc(hidden)]
-pub fn split_parts(s: &System, p: &Value, dp: bool) -> Option<Parts> {
+pub fn split_parts(s: &System, p: &Value, how: Merge) -> Option<Parts> {
     if s.surfaces.len() < 3 {
         return None;
     }
@@ -565,7 +584,32 @@ pub fn split_parts(s: &System, p: &Value, dp: bool) -> Option<Parts> {
     let mut placed = Vec::new();
     // 往路を戻る鏡にまとめた戻りの面 → 同じ往きの面（戻りの面のソルブはブロックの面の back で書く）
     let mut back_of = BTreeMap::new();
-    if dp {
+    let mut one_axis = Vec::new();
+    if how == Merge::Fold {
+        let cbs = collapse_folds(s, &mut blocks, &mut ranges, &mut airs)?;
+        if cbs.iter().any(|&x| s.surfaces[x].stop) || cbs.contains(&s.glrs) {
+            return None;
+        }
+        // 後の座標ブレークの傾きが前のピックアップなら、鏡の角 1 つで足りる。ほかのピックアップは書く所が無くなる
+        let same = |q: &lensbench_core::pickup::Pickup| {
+            (cbs.chunks(2)).any(|c| c == [q.src, q.dst])
+                && (q.scale, q.offset) == (1.0, 0.0)
+                && q.from.is_none_or(|w| w == q.what)
+        };
+        if (s.pickups.iter()).any(|q| cbs.contains(&q.dst) && !same(q)) {
+            return None;
+        }
+        for &x in &cbs {
+            cb[x] = None;
+        }
+        let single = |x: usize| s.surfaces[x].cb().iter().filter(|v| **v != 0.0).count() == 1;
+        one_axis = (cbs.iter().zip([0, 1].into_iter().cycle()))
+            .filter(|(&x, _)| single(x))
+            .map(|(&x, order)| (x, order))
+            .collect();
+        folded = cbs.into_iter().collect();
+    }
+    if how == Merge::Back {
         // 座標ブレークで挟んだ玉は玉の置き方に（往路を戻る鏡は置き方ごと戻る）
         placed = collapse_placed(s, &mut blocks, &mut ranges, &mut airs)?;
         for &x in &placed {
@@ -605,8 +649,8 @@ pub fn split_parts(s: &System, p: &Value, dp: bool) -> Option<Parts> {
             == 1)
             .then(|| n.clone())
     };
-    // 戻りの面のソルブは往きの面の back で書く。戻りの面のマクロは書けない（まとめない）。戻りの面へのピックアップは
-    // 要らなくなる
+    // 戻りの面のソルブは往きの面の back で書く。戻りの面のマクロは書けない（まとめない）。戻りの面と折り曲げの角にした
+    // 座標ブレークへのピックアップは要らなくなる
     if s.macro_parms.iter().any(|q| folded.contains(&q.surf)) {
         return None;
     }
@@ -730,11 +774,68 @@ pub fn split_parts(s: &System, p: &Value, dp: bool) -> Option<Parts> {
         face,
         cb,
         airs,
-        dp,
+        how,
         folded,
         back_mirror,
         placed,
+        one_axis,
     })
+}
+
+/// 傾きだけの座標ブレーク（厚さ 0）・空気 0・鏡・空気 0・同じ傾きの座標ブレーク・空気の並びを、折り曲げの角（`fold`）を持つ
+/// 鏡と空気にする（展開の `fold` と同じ形）。そのままだと、鏡の傾きは 0 で、本当の傾きが前後の座標ブレークにある。2 軸の
+/// 傾きは、前が偏心から・後が傾きからの順のものだけ。鏡にした座標ブレークの面を（前, 後）の順に返す（無ければ None）
+fn collapse_folds(
+    s: &System,
+    blocks: &mut Vec<Value>,
+    ranges: &mut Vec<Option<(usize, usize)>>,
+    airs: &mut Vec<(usize, String, usize)>,
+) -> Option<Vec<usize>> {
+    let mut done = Vec::new();
+    let mut i = 0;
+    while i + 5 < blocks.len() {
+        let fold = || {
+            let cb_at = |i: usize| -> Option<usize> {
+                let (j, k) = ranges[i]?;
+                (j == k && s.surfaces[j].typ() == SurfType::CoordBrk).then_some(j)
+            };
+            let zero = |i: usize| blocks[i]["type"] == "air" && blocks[i]["t"] == json!(0.0);
+            let (c1, c2) = (cb_at(i)?, cb_at(i + 4)?);
+            let a = s.surfaces[c1].cb();
+            let [dx, dy, tx, ty, tz] = a;
+            let tilt_only = [dx, dy, tz] == [0.0; 3] && (tx != 0.0 || ty != 0.0);
+            let orders = (s.surfaces[c1].cb_order(), s.surfaces[c2].cb_order());
+            (blocks[i + 2]["type"] == "mirror"
+                && zero(i + 1)
+                && zero(i + 3)
+                && tilt_only
+                && a == s.surfaces[c2].cb()
+                && (tx == 0.0 || ty == 0.0 || orders == (0, 1)))
+                .then_some((c1, c2, [tx, ty]))
+        };
+        let Some((c1, c2, angles)) = fold() else {
+            i += 1;
+            continue;
+        };
+        let mut m = blocks[i + 2].clone();
+        m["fold"] = json!(angles);
+        let id = m["id"].as_str()?.to_string();
+        let air = blocks[i + 5].clone();
+        blocks.splice(i..i + 6, [m, air]);
+        let mirror = ranges[i + 2];
+        ranges.splice(i..i + 6, [mirror, None]);
+        // 座標ブレークの後・鏡の後の空気（0）は消え、後の座標ブレークの後の空気が鏡の後の空気になる
+        airs.retain(|(ai, ..)| *ai < i || *ai >= i + 5);
+        for (ai, aid, _) in airs.iter_mut().filter(|(ai, ..)| *ai >= i + 5) {
+            if *ai == i + 5 {
+                aid.clone_from(&id);
+            }
+            *ai -= 4;
+        }
+        done.extend([c1, c2]);
+        i += 2;
+    }
+    (!done.is_empty()).then_some(done)
 }
 
 /// 座標ブレークで挟んだ玉（偏心・傾きの座標ブレーク（順序 0、厚さ 0）・空気 0・玉・空気 0・戻しの座標ブレーク（順序 1）・空気）を、

@@ -696,6 +696,21 @@ fn flow_overlay_all_states() {
     d.press("Display settings");
     d.press_role(&was[0], Role::CheckBox);
     assert_eq!(drawn(&d), names(&d)[1..], "[overlay all] one off");
+    // 保存して開き直しても、重ねる選びは残る
+    let dir = std::env::temp_dir().join(format!("lb-flow-overlay-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("overlaid.json");
+    let c = &mut d.h.state_mut().c;
+    let v = doc_save::content(&c.d.doc.mark(), &c.panels_value(), c.board_file().0, None);
+    std::fs::write(&file, v.to_string()).unwrap();
+    let want = names(&d)[1..].to_vec();
+    d.h.state_mut().c.msgs.push(Msg::New);
+    d.settle();
+    assert!(!d.app().c.d.overlay.any(), "a new document starts plain");
+    d.h.state_mut().c.msgs.push(Msg::OpenFile(file));
+    d.open_as_is();
+    assert_eq!(drawn(&d), want, "[overlay all] reopened");
+    std::fs::remove_dir_all(&dir).ok();
 }
 
 /// 3D の操作の説明は図に重ねず、「?」に出す

@@ -122,8 +122,10 @@ impl Core {
             });
             ui.separator();
         }
-        // 系を開いていれば、システムの設定の目次は送っても頭に残す
-        let can_set = self.d.sys.summary.is_some() || self.d.loc.combo_path.is_some();
+        // システムの設定の目次は送っても頭に残す。部品が 1 つも無くても、波長や開口を先に決められる（開いている途中は欄を
+        // 出さない）
+        let opened = self.d.sys.summary.is_some() || self.d.loc.combo_path.is_some();
+        let can_set = opened || self.opening().is_none();
         if shown == Shown::System && can_set {
             if let Some(s) = self.sys_goto.take() {
                 crate::sysset::goto(ui.ctx(), s);
@@ -151,10 +153,14 @@ impl Core {
                         )
                         .on_hover_text(crate::combo::element::pick_hint(false));
                 }
+                if !opened {
+                    self.system_empty_ui(ui);
+                    if can_set {
+                        ui.separator();
+                    }
+                }
                 if can_set {
                     self.sysset_ui(ui);
-                } else {
-                    self.system_empty_ui(ui);
                 }
             }
             Shown::Element => self.element_settings_ui(ui),

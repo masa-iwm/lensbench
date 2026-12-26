@@ -6,6 +6,7 @@
 use super::params::PutOff;
 use super::*;
 use lensbench_core::history::History;
+use lensbench_gui_model::overlay::Overlay;
 use lensbench_gui_model::run_set::sets::Sets;
 use lensbench_gui_model::undo::sets::SetHist;
 use lensbench_gui_model::undo::{ComboHist, Later};
@@ -103,6 +104,7 @@ impl Core {
         self.d.layout_old = self.d.layout_data.is_some();
         self.drop_kept(self.d.id);
         self.d.p.board.params = std::mem::take(&mut self.d.ses.params);
+        self.d.p.board.overlay = self.d.overlay.filed();
         NewSnap {
             combo: {
                 let m = self.d.doc.mark();
@@ -263,6 +265,10 @@ impl Core {
         self.d.loc.saved_combo = n.saved_combo;
         self.d.p.runs.rejoin(n.runs);
         (self.d.p.board, self.d.p.keeps_unsaved) = n.board;
+        // 同じ選びなら、選べる物の一覧も持つ今のものを残す（開けずに戻したとき、一覧は届き直さない）
+        if self.d.overlay.filed() != self.d.p.board.overlay {
+            self.d.overlay = Overlay::of_file(&self.d.p.board.overlay);
+        }
         let (sets, hist) = n.sets;
         self.d.p.sets_mut().put(sets);
         self.d.set_hist = hist;

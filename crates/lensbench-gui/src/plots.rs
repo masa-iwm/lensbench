@@ -261,9 +261,14 @@ pub(crate) fn spot(
         }
         (one, two)
     });
-    let (cols, cell) = sp::grid(n, avail_w, ui.available_height(), below, line, label_w);
+    let text = sp::Caption {
+        all: label_w,
+        value: rms_w[2],
+    };
+    // 前との差が RMS の行に入らなければ次の行へ回る。その行も高さに入れる
+    let (cols, cell, lines) = sp::grid(n, avail_w, ui.available_height(), below, line, text);
     // 名前の行が枠に収まらなければ、視野の名前と RMS を 2 行に分ける。RMS は枠に入る書き方にする（折り返すと下が切れる）
-    let two_lines = cell < label_w;
+    let two_lines = lines > 1;
     let form = if two_lines { fitting(&rms_w, cell) } else { 0 };
     egui::Grid::new(ui.next_auto_id())
         .spacing([sp::GAP, sp::GAP])

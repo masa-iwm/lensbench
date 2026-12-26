@@ -106,7 +106,7 @@ pub const fn worse(dark: bool) -> Rgba {
     pick(dark, 0xFF9F43, 0xB85C00)
 }
 
-/// 図の上で選んだものの強調（面の縁・ガラスマップの点）
+/// 図の上で選んだものの強調（ガラスマップの点など）
 pub const fn highlight(dark: bool) -> Rgba {
     pick(dark, 0xFF8A3D, 0xE06C00)
 }
@@ -151,7 +151,6 @@ pub fn style2(dark: bool, accent: Rgba) -> Style2<'static> {
         mirror: Rgba::unmultiplied(0x9A, 0xA3, 0xAF, 160),
         mech_fill: Rgba::unmultiplied(0x9A, 0x8C, 0x7A, 0x60),
         mech_line: Rgba::hex(0x7A6C5A),
-        highlight: highlight(dark),
         axis: axis(dark),
         image: strong(dark),
         sensor: sensor(dark),

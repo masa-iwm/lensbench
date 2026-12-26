@@ -32,6 +32,35 @@ fn picks_survive_a_reload() {
     assert_eq!(p, json!({ "cfgs": "1,3", "offset": [5.0, 0.0, 10.0] }));
 }
 
+/// ファイルに書いて開き直しても、重ねる選びとずらす量が残る。無くなった状態は一覧が届くと外れる
+#[test]
+fn the_overlay_goes_through_the_file() {
+    use lensbench_docedit::board::Board;
+    let mut o = Overlay::default();
+    assert!(o.filed().is_empty());
+    let now = json!({ "states": ["A", "B", "C"], "paths": ["TT", "RR"] });
+    o.update(&now);
+    o.set(Kind::State, "B", true);
+    o.set(Kind::State, "C", true);
+    o.set_all(Kind::Path, true);
+    o.offset = [0.0, 40.0];
+    let b = Board {
+        overlay: o.filed(),
+        ..Board::default()
+    };
+    let v = b.to_value();
+    assert_eq!(
+        v,
+        json!({ "overlay": { "states": ["B", "C"], "beam_paths": "all", "offset": [0.0, 40.0] } })
+    );
+    let mut p = Overlay::of_file(&Board::from_value(&v).unwrap().overlay);
+    p.update(&now);
+    assert_eq!(p, o);
+    assert!(p.update(&json!({ "states": ["A", "B"], "paths": ["TT", "RR"] })));
+    assert_eq!(p.pick(Kind::State).as_deref(), Some("B"));
+    assert!(Board::from_value(&json!({ "overlay": { "state": ["B"] } })).is_err());
+}
+
 /// 「すべて」は印で持ち、後から足した状態も重ねる。1 つ外すと残りの選びになる
 #[test]
 fn all_follows_the_list() {

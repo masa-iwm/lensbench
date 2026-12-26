@@ -49,6 +49,9 @@ pub struct LayoutData {
     pub d3: Option<std::sync::Arc<Scene3>>,
 }
 
+/// 今の系に無い面の番号（重ねた別の構成だけにある立体・面。JSON では null）
+pub const NO_SURF: usize = u32::MAX as usize;
+
 /// 型のままの 3D の答えの網（座標は大域 [x, y, z] mm）
 #[derive(Debug, Clone, Copy)]
 pub struct MeshIn<'a> {
@@ -110,7 +113,8 @@ impl LayoutData {
     /// serve の `layout` の返事（JSON）から
     pub fn parse(v: &Value) -> LayoutData {
         let arr = |k: &str| v[k].as_array().cloned().unwrap_or_default();
-        let us = |x: &Value| x.as_u64().unwrap_or(0) as usize;
+        // 番号の無い面（重ねた別の構成だけにある面）は、どの面でもない番号に
+        let us = |x: &Value| x.as_u64().map_or(NO_SURF, |j| j as usize);
         let configs: Vec<String> = arr("configs")
             .iter()
             .map(|x| x.as_str().unwrap_or_default().to_string())
@@ -171,7 +175,7 @@ impl LayoutData {
                 })
                 .collect(),
             configs,
-            hidden_rays: us(&v["hidden_rays"]),
+            hidden_rays: v["hidden_rays"].as_u64().unwrap_or(0) as usize,
             points: axis_points::parse(&v["points"]),
             vertices: arr("surfaces").iter().map(|s| pt2(&s["vertex"])).collect(),
             depths: arr("surfaces")

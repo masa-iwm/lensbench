@@ -64,32 +64,55 @@ pub fn scale(rays: &[SpotRays], primary: usize) -> (Vec<usize>, Vec<(f64, f64)>,
 /// 枠どうしの間 [px]
 pub const GAP: f32 = 8.0;
 
-/// 枠の列の数と一辺。幅 w・高さ h に n 個の枠が入る中で枠がいちばん大きくなる列の数を選ぶ。枠の下には縮尺など
-/// （below）と名前の行（高さ line）。名前の行は幅 label_w で、枠より広ければ 2 行に折り返す。枠は 260 まで、狭すぎる
+/// 枠の下の字（視野の名前・RMS・前との差）の行の幅
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Caption {
+    /// 1 行に並べたときの、いちばん広い幅
+    pub all: f32,
+    /// 名前のほか（RMS と前との差）を 1 行に並べたときの、いちばん広い幅
+    pub value: f32,
+}
+
+impl Caption {
+    /// 一辺 side の枠の下の行の数: 1 = 全部を 1 行、2 = 名前・残り、3 = 名前・RMS・前との差
+    pub fn lines(&self, side: f32) -> usize {
+        match side {
+            c if c >= self.all => 1,
+            c if c + 1.0 >= self.value => 2,
+            _ => 3,
+        }
+    }
+}
+
+/// 枠の列の数・一辺・枠の下の字の行の数。幅 w・高さ h に n 個の枠が入る中で枠がいちばん大きくなる列の数を選ぶ。枠の下には縮尺など
+/// （below）と字の行（1 行の高さ line、[`Caption::lines`] 行）。枠は 260 まで、狭すぎる
 /// ときは 60 を下限にしてはみ出す
-pub fn grid(n: usize, w: f32, h: f32, below: f32, line: f32, label_w: f32) -> (usize, f32) {
+pub fn grid(n: usize, w: f32, h: f32, below: f32, line: f32, text: Caption) -> (usize, f32, usize) {
     let n = n.max(1);
     if !h.is_finite() {
         // 高さの決まらない所では幅だけで決める
         let cols = ((w / 150.0).floor() as usize).clamp(1, n);
         let c = (w - GAP * (cols as f32 - 1.0)) / cols as f32;
-        return (cols, c.clamp(60.0, 260.0));
+        let c = c.clamp(60.0, 260.0);
+        return (cols, c, text.lines(c));
     }
     let mut best = (1, f32::MIN);
     for cols in 1..=n {
         let rows = n.div_ceil(cols) as f32;
         let cw = (w - GAP * (cols as f32 - 1.0)) / cols as f32;
-        let fit = |lines: f32| {
-            let ch = (h - (below + line * lines + GAP) * rows) / rows;
+        let fit = |lines: usize| {
+            let ch = (h - (below + line * lines as f32 + GAP) * rows) / rows;
             cw.min(ch).min(260.0)
         };
-        let c1 = fit(1.0);
-        let c = if c1 >= label_w { c1 } else { fit(2.0) };
+        // 行を増やすと枠は小さくなるので、字の入るいちばん少ない行の数
+        let lines = (1..3).find(|&l| text.lines(fit(l)) <= l).unwrap_or(3);
+        let c = fit(lines);
         if c > best.1 + 0.5 {
             best = (cols, c);
         }
     }
-    (best.0, best.1.max(60.0))
+    let c = best.1.max(60.0);
+    (best.0, c, text.lines(c))
 }
 
 /// 1 つの枠の写し方: 点の中心（重心）が来る画面の点と、1 µm の画面の長さ [px]
@@ -149,6 +172,7 @@ pub fn paint<'r>(
             .collect();
         out.push(Prim::Dashed(pts, style.airy, 1.0, 3.0, 3.0));
     }
+    let (mut first, mut size) = (None, 0.0_f32);
     for r in rays {
         let col = color(r.wave);
         for i in 0..r.x.len() {
@@ -157,8 +181,13 @@ pub fn paint<'r>(
                 // 像の y は上が正
                 -((r.y[i] - center.1) * 1e3) as f32 * s,
             );
+            size = size.max((p - first.get_or_insert((p, col)).0).length());
             out.push(Prim::Dot(p, 1.3, col));
         }
+    }
+    // 全部の光線が 1 点に重なる視野（収差が 0 など）は、十字に紛れないように点を大きく
+    if let Some((p, col)) = first.filter(|_| size < 1.0) {
+        out.push(Prim::Dot(p, 3.0, col));
     }
     out
 }
@@ -248,20 +277,25 @@ mod tests {
     fn spot_grid_fits_height() {
         let (below, line) = (22.0, 22.0);
         // 幅 380・高さ 300・視野 4・名前の行 150: 最後の行の縮尺・名前（折り返しも）まで入る
-        let (cols, cell) = grid(4, 380.0, 300.0, below, line, 150.0);
-        let rows = 4usize.div_ceil(cols) as f32;
-        let lines = if cell >= 150.0 { 1.0 } else { 2.0 };
-        assert!(rows * (cell + below + line * lines + GAP) <= 300.0 + 1e-3);
-        assert!(cols as f32 * cell + (cols as f32 - 1.0) * GAP <= 380.0 + 1e-3);
+        let text = |all, value| Caption { all, value };
+        // 狭くて差が次の行へ回るときは、その行も高さに入れる（直す前は最後の行が切れた）
+        for (value, want) in [(60.0, 2), (140.0, 3)] {
+            let (cols, cell, lines) = grid(4, 380.0, 300.0, below, line, text(150.0, value));
+            let rows = 4usize.div_ceil(cols) as f32;
+            assert_eq!(lines, want, "{cell}");
+            assert!(rows * (cell + below + line * lines as f32 + GAP) <= 300.0 + 1e-3);
+            assert!(cols as f32 * cell + (cols as f32 - 1.0) * GAP <= 380.0 + 1e-3);
+        }
+        let text = text(100.0, 50.0);
         // 横長なら 1 行、縦長なら 1 列
-        assert_eq!(grid(4, 1200.0, 300.0, below, line, 100.0).0, 4);
-        assert_eq!(grid(4, 200.0, 1200.0, below, line, 100.0).0, 1);
+        assert_eq!(grid(4, 1200.0, 300.0, below, line, text).0, 4);
+        assert_eq!(grid(4, 200.0, 1200.0, below, line, text).0, 1);
         // 1 つだけなら上限 260
-        assert_eq!(grid(1, 1000.0, 1000.0, below, line, 100.0), (1, 260.0));
+        assert_eq!(grid(1, 1000.0, 1000.0, below, line, text), (1, 260.0, 1));
         // 狭すぎるときは下限 60
-        assert_eq!(grid(9, 100.0, 100.0, below, line, 100.0).1, 60.0);
+        assert_eq!(grid(9, 100.0, 100.0, below, line, text).1, 60.0);
         // 高さが決まらないときは幅だけ
-        assert_eq!(grid(4, 500.0, f32::INFINITY, below, line, 100.0).0, 3);
+        assert_eq!(grid(4, 500.0, f32::INFINITY, below, line, text).0, 3);
     }
 
     /// 十字・Airy 円・点を枠の写し方で置き、指した所は重心からの µm
@@ -270,14 +304,14 @@ mod tests {
         let rect = Rect2::from_min_size(V2::ZERO, v2(100.0, 100.0));
         let cell = SpotView::FIT.cell(rect, 2.0);
         assert_eq!(cell.center, v2(50.0, 50.0));
-        let r = [rays(1, 3, &[(0.001, 0.002)])];
+        let r = [rays(1, 3, &[(0.001, 0.002), (0.0, 0.0)])];
         let style = Style {
             grid: Rgba::rgb(1, 1, 1),
             airy: Rgba::rgb(2, 2, 2),
         };
         let col = |w: usize| Rgba::rgb(w as u8, 0, 0);
         let p = paint(rect, cell, Some(5.0), (0.0, 0.0), r.iter(), &col, style);
-        assert_eq!(p.len(), 4);
+        assert_eq!(p.len(), 5);
         assert_eq!(
             p[0],
             Prim::Seg([v2(4.0, 50.0), v2(96.0, 50.0)], style.grid, 0.5)
@@ -292,6 +326,10 @@ mod tests {
         };
         assert!((d - v2(52.0, 46.0)).length() < 1e-4 && r == 1.3 && c == col(3));
         assert!((cell.at(d) - v2(1.0, 2.0)).length() < 1e-4);
+        // 光線が全部 1 点に重なる視野は、大きい点も
+        let one = [rays(1, 3, &[(0.0, 0.0), (0.0, 0.0)])];
+        let p = paint(rect, cell, None, (0.0, 0.0), one.iter(), &col, style);
+        assert_eq!(p.last(), Some(&Prim::Dot(v2(50.0, 50.0), 3.0, col(3))));
         // 拡大して中心をずらすと、ずらした点が枠の中央
         let v = SpotView {
             z: 2.0,

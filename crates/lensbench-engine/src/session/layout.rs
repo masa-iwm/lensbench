@@ -258,7 +258,7 @@ pub(super) fn layout_with(
     loaded: Option<&Current>,
     det: Option<&Value>,
 ) -> Result<Answer, RpcErr> {
-    let (sc, notes) = layout_scene(s, spec, r, loaded, det)?;
+    let (sc, notes) = layout_scene(s, spec, r, loaded, det, loaded.map(|c| &*c.faces))?;
     let mut a = if r.plane == View::D3 {
         Answer::Layout3d(Box::new(Layout3d::build(s, &sc, r.mech_detail)))
     } else {
@@ -309,7 +309,7 @@ pub fn layout_export(sess: &Session, r: &LayoutExportReq) -> Result<Value, RpcEr
     }
     let c = sess.current_full()?;
     let (s, spec) = (&c.sys, &c.spec);
-    let (sc, mut notes) = layout_scene(s, spec, &q, Some(&c), c.detector.as_ref().as_ref())?;
+    let (sc, mut notes) = layout_scene(s, spec, &q, Some(&c), c.detector.as_ref().as_ref(), None)?;
     // 色分けの既定は CLI の layout と同じ（重ね描きなら構成ごと、ほかは視野ごと）
     let draw = Draw {
         plane: if f.is_2d() {
@@ -357,6 +357,19 @@ pub(super) fn overlaid(
     sel: &crate::load::Overlay,
     loaded: Option<&Current>,
 ) -> Result<crate::load::Overlaid, RpcErr> {
+    let (systems, notes) = overlaid_faces(spec, sel, loaded)?;
+    Ok((systems.into_iter().map(|(n, s, _)| (n, s)).collect(), notes))
+}
+
+/// [`overlaid`] の系 1 つ: 名前・系・面ごとの名前（今の系と同じ面の並びなら空）
+type NamedSystem = (String, System, crate::load::Faces);
+
+/// [`overlaid`] に、系の面ごとの名前も付けて返す
+fn overlaid_faces(
+    spec: &LoadSpec,
+    sel: &crate::load::Overlay,
+    loaded: Option<&Current>,
+) -> Result<(Vec<NamedSystem>, Vec<String>), RpcErr> {
     let (systems, mut notes) =
         crate::load::overlay_in(spec, sel, loaded.map(|c| (&*c.src, &*c.sys)))?;
     let log = loaded.map_or(&[][..], |c| &c.log[..]);
@@ -365,27 +378,29 @@ pub(super) fn overlaid(
         .into_iter()
         .map(|o| {
             if o.edited {
-                return Ok((o.name, o.sys));
+                return Ok((o.name, o.sys, Vec::new()));
             }
             let label = if o.name.is_empty() {
                 "configuration".to_string()
             } else {
                 o.name.clone()
             };
-            replay(o.sys, log, (from, &o.faces), &label, &mut notes).map(|sy| (o.name, sy))
+            replay(o.sys, log, (from, &o.faces), &label, &mut notes).map(|sy| (o.name, sy, o.faces))
         })
         .collect::<lensbench_core::Result<Vec<_>>>()
         .map_err(RpcErr::app)?;
     Ok((systems, notes))
 }
 
-/// layout・layout_export の場面（構成を選べば重ねる）と、読み直した構成に変更を当てられなかった説明
+/// layout・layout_export の場面（構成を選べば重ねる）と、読み直した構成に変更を当てられなかった説明。立体・面の番号は
+/// 各構成の系のもの。`now` を渡せば、その面の名前で今の系の番号にする
 pub(super) fn layout_scene(
     s: &System,
     spec: &LoadSpec,
     r: &LayoutReq,
     loaded: Option<&Current>,
     det: Option<&Value>,
+    now: Option<&crate::load::Faces>,
 ) -> Result<(lensbench_export::scene::Scene, Vec<String>), RpcErr> {
     let sel = r.overlay();
     if !sel.any() {
@@ -395,7 +410,9 @@ pub(super) fn layout_scene(
         opt.sensor = crate::layout::sensor(det, &spec.lens_catalog, &mut notes);
         return Ok((lensbench_export::scene::build(s, &opt)?, notes));
     }
-    let (systems, notes) = overlaid(spec, &sel, loaded)?;
+    let (systems, notes) = overlaid_faces(spec, &sel, loaded)?;
+    let (systems, faces): (Vec<_>, Vec<_>) =
+        (systems.into_iter().map(|(n, s, f)| ((n, s), f))).unzip();
     let offset = if r.offset.is_empty() {
         [0.0; 3]
     } else {
@@ -406,13 +423,28 @@ pub(super) fn layout_scene(
     let far = systems.iter().any(|x| scene::auto_first(&x.1) != 0);
     let to = crate::layout::placements(&systems, &sel, Some(s), spec.path.as_deref());
     let mut parts = Vec::with_capacity(systems.len());
-    for ((name, sy), to) in systems.iter().zip(&to) {
+    let now = now.map_or(&[][..], |f| &f[..]);
+    for (((name, sy), to), faces) in systems.iter().zip(&to).zip(&faces) {
         // 視野・波長の数は構成ごとに違いうるので、選びも構成ごとに
         let mut opt = r.scene_opts(sy)?;
         opt.far = far;
         let mut sc = scene::build(sy, &opt).map_err(|x| RpcErr::app(format!("{name}: {x}")))?;
         if let Some(f) = to {
             sc.place(f);
+        }
+        // 立体・面の番号は、今の系の同じ面の番号に（BS の別の経路は面の並びが違う）。今の系に無い面は番号なし。
+        // 物体面・像面は名前が無いので、今の系の物体面・像面に
+        if !faces.is_empty() && !now.is_empty() {
+            sc.renumber(|j| {
+                if j == 0 {
+                    return Some(0);
+                }
+                if j == sy.image() {
+                    return Some(s.image());
+                }
+                let f = faces.get(j)?.as_ref()?;
+                now.iter().position(|x| x.as_ref() == Some(f))
+            });
         }
         parts.push((name.clone(), sc));
     }
@@ -517,6 +549,11 @@ pub(super) fn units_json(s: &System) -> Vec<Value> {
         .collect()
 }
 
+/// 図の立体・面の番号（重ねた別の構成だけにある面は null）
+pub(super) fn face_no(j: usize) -> Option<usize> {
+    (j != lensbench_export::scene::NO_SURF).then_some(j)
+}
+
 /// 場面を GUI の断面図の JSON に（座標は [z, y]、xz 面なら [z, x]）
 fn scene_json(s: &System, sc: &lensbench_export::scene::Scene, plane: Plane) -> Value {
     use lensbench_export::scene;
@@ -535,7 +572,7 @@ fn scene_json(s: &System, sc: &lensbench_export::scene::Scene, plane: Plane) -> 
                     "name": sd.name,
                     "kind": match sd.kind { scene::SolidKind::Glass => "glass", scene::SolidKind::Mirror => "mirror" },
                     "material": sd.material,
-                    "surfaces": [sd.front.surf, sd.back.surf],
+                    "surfaces": [face_no(sd.front.surf), face_no(sd.back.surf)],
                     "pts": pts.into_iter().map(pr).collect::<Vec<_>>(),
                 })
             })
@@ -553,7 +590,7 @@ fn scene_json(s: &System, sc: &lensbench_export::scene::Scene, plane: Plane) -> 
                     scene::PlateKind::Paraxial => "paraxial",
                     scene::PlateKind::Sensor => "sensor",
                 },
-                "surface": pl.face.surf,
+                "surface": face_no(pl.face.surf),
                 "pts": pl.section(xz, n).into_iter().map(pr).collect::<Vec<_>>(),
             })
         })

@@ -69,7 +69,7 @@ tests/opd_solve/o7a.zmx: lens:L1 air lens:L2 air surfaces:S1 air lens:L3 air sur
 tests/opd_solve/o7b.zmx: lens:L1 air lens:L2 air surfaces:S1 air lens:L3 air surfaces:S2 air
 tests/opd_solve/o7c.zmx: lens:L1 air lens:L2 air surfaces:S1 air lens:L3 air surfaces:S2 air
 tests/pol_finite/system.zmx: lens:L1 air
-tests/pop_beam_refs/fold.zmx: surfaces:S1 air surfaces:S2 air surfaces:S3 air mirror:M1 air surfaces:S4 air
+tests/pop_beam_refs/fold.zmx: surfaces:S1 air surfaces:S2 air mirror:M1 air
 tests/pop_refs/A0/system.zmx: lens:L1 air lens:L2 air surfaces:S1 air lens:L3 air surfaces:S2 air
 tests/pop_refs/aperture/system.zmx: surfaces:S1 air surfaces:S2 air surfaces:S3 air surfaces:S4 air
 tests/pop_refs/lens25/system.zmx: surfaces:S1 air surfaces:S2 air surfaces:S3 air
@@ -120,7 +120,7 @@ tests/splitter/cube_R.zmx: surfaces:S1 air lens:L1 air lens:L2 air
 tests/splitter/cube_T.zmx: surfaces:S1 air lens:L1 air lens:L2 air
 tests/splitter/mich_RT.zmx: surfaces:S1 air lens:L1 air mirror:M1 air lens:L2 air lens:L3 air
 tests/splitter/mich_TR.zmx: surfaces:S1 air lens:L1 air surfaces:S2 air mirror:M1 air surfaces:S3 air lens:L2 air lens:L3 air
-tests/splitter/plate_R.zmx: surfaces:S1 air surfaces:S2 air mirror:M1 air surfaces:S3 air lens:L1 air
+tests/splitter/plate_R.zmx: surfaces:S1 air mirror:M1 air lens:L1 air
 tests/splitter/plate_T.zmx: surfaces:S1 air surfaces:S2 air lens:L1 air surfaces:S3 air lens:L2 air
 tests/splitter/plate_back_R.zmx: surfaces:S1 air surfaces:S2 air lens:L1 air surfaces:S3 air lens:L2 air
 tests/splitter/tg_TR.zmx: surfaces:S1 air lens:L1 air lens:L2 air mirror:M1 air lens:L3 air lens:L4 air

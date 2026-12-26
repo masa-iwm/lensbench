@@ -277,7 +277,13 @@ pub struct Board {
     pub keeps: Vec<Keep>,
     /// 見るパラメータの名前（システムのプロパティの「パラメータ」の節。画面は別に持ち、文書のファイルを読み書きするときだけ入れる）
     pub params: Vec<String>,
+    /// レイアウトに重ねる状態・光束・経路の選び（種類ごとの `"all"` か名前の並びと、ずらす量 `offset`。`params` と同じく、
+    /// 画面は別に持つ）
+    pub overlay: Map<String, Value>,
 }
+
+/// [`Board::overlay`] のキー
+pub const OVERLAY_KEYS: [&str; 5] = ["cfgs", "states", "beams", "beam_paths", "offset"];
 
 /// 名前を付けたカードの組（並びと大きさも持つ）
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -415,7 +421,7 @@ impl Board {
     pub fn from_value(v: &Value) -> Result<Board, String> {
         unknown_key(
             v,
-            &["cards", "spaces", "compare", "keeps", "params"],
+            &["cards", "spaces", "compare", "keeps", "params", "overlay"],
             "the board",
         )?;
         let cards = cards_of(v.get("cards"), "board")?;
@@ -448,7 +454,15 @@ impl Board {
                 serde_json::from_value(p.clone()).map_err(|e| format!("board params: {e}"))?
             }
         };
+        let overlay = match v.get("overlay") {
+            None => Map::new(),
+            Some(o) => {
+                unknown_key(o, &OVERLAY_KEYS, "board overlay")?;
+                o.as_object().cloned().unwrap_or_default()
+            }
+        };
         let mut b = Board {
+            overlay,
             cards,
             spaces,
             compare: Compare::Before,
@@ -492,6 +506,9 @@ impl Board {
         }
         if !self.params.is_empty() {
             m.insert("params".into(), Value::from(self.params.clone()));
+        }
+        if !self.overlay.is_empty() {
+            m.insert("overlay".into(), Value::Object(self.overlay.clone()));
         }
         if m.is_empty() {
             Value::Null

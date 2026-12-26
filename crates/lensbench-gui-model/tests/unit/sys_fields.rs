@@ -450,6 +450,16 @@ fn field_values_follow_the_field_type() {
         assert_eq!(xy(&f), [[0.0, y]]);
         assert!(note.shown(&f).unwrap().contains("not converted"));
     }
+    // 物体側テレセントリックでは角度と高さが対応しない（直す前は 1 mm が 0° に近い値になった）。高さどうしは換算する
+    let mut f = form(ObjectHeight, &[[0.0, 1.0]]);
+    f.telecentric = true;
+    let note = turn(&mut f, Angle, by).unwrap();
+    assert_eq!(xy(&f), [[0.0, 1.0]]);
+    assert!(note.shown(&f).unwrap().contains("not converted"));
+    let mut f = form(ObjectHeight, &[[0.0, 1.0]]);
+    f.telecentric = true;
+    turn(&mut f, ParaxialImageHeight, by).unwrap();
+    assert_eq!(xy(&f), [[0.0, -0.5]]);
     // 軸上だけなら何も言わない
     let mut f = form(ObjectHeight, &[[0.0, 0.0]]);
     assert!(turn(&mut f, Angle, ChiefHeights::default()).is_none());

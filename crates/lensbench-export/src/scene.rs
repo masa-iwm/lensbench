@@ -1282,6 +1282,24 @@ impl Solid {
     }
 }
 
+/// 重ねた場面の、番号を付ける系に無い面の番号（[`Scene::renumber`]）
+pub const NO_SURF: usize = u32::MAX as usize;
+
+impl Scene {
+    /// 立体と面の番号を付け直す（重ね描きで、別の構成の面を今の系の番号で指すため）。今の系に無い面（None）は
+    /// [`NO_SURF`]
+    pub fn renumber(&mut self, to: impl Fn(usize) -> Option<usize>) {
+        let faces = (self
+            .solids
+            .iter_mut()
+            .flat_map(|s| [&mut s.front, &mut s.back]))
+        .chain(self.plates.iter_mut().map(|p| &mut p.face));
+        for f in faces {
+            f.surf = to(f.surf).unwrap_or(NO_SURF);
+        }
+    }
+}
+
 /// 複数の構成（.zmx のマルチコンフィグ・プロジェクトの状態・BS の経路）の場面を 1 つに重ねる。
 ///
 /// 構成 k（0 始まり）は大域座標で k·offset だけずらす（OpticStudio のレイアウトの構成ごとのオフセットと同じ）。

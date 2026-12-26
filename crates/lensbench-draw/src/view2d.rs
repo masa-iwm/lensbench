@@ -137,8 +137,6 @@ pub struct Style2<'a> {
     pub mirror: Rgba,
     pub mech_fill: Rgba,
     pub mech_line: Rgba,
-    /// 面の表で選んだ面
-    pub highlight: Rgba,
     /// 光軸の破線
     pub axis: Rgba,
     /// 像面の線・検出器のセンサの線
@@ -1278,18 +1276,19 @@ pub fn paint<'a>(
         let (oc, ow) = outline(sel(b.k));
         out.push(Prim::Body(closed, tris, fill, oc, ow));
     }
-    // 面の表で選んだ面: その面を持つ玉の縁と、面の頂点の印
+    // 面の表で選んだ面: その面を持つ玉の縁と、面の頂点の印。選んだ要素と同じ色で、縁は要素の縁より太く
+    // （注意・悪化の橙で描くと、値を戻した後も残る警告に見える）
     for line in &sc.hl {
-        out.push(Prim::Line(line.clone(), st.highlight, 2.0));
+        out.push(Prim::Line(line.clone(), st.accent, 3.0));
     }
     if let Some((c, j)) = sc.hl_vertex {
-        out.push(Prim::Ring(c, 4.0, st.highlight, 2.0));
+        out.push(Prim::Ring(c, 4.0, st.accent, 2.0));
         out.push(text(
             c + v2(5.0, -5.0),
             BOTTOM_LEFT,
             Cow::Owned(format!("S{j}")),
             Font::Prop(11.0),
-            st.highlight,
+            st.accent,
         ));
     }
     // 機構部品: 壁の断面。選んだ部品は輪郭を目立たせ、指した壁には名前と品番
