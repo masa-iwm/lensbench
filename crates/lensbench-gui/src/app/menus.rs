@@ -231,12 +231,16 @@ impl App {
                     *cmd = Some(Msg::Accent(i));
                 }
             }
-            let mut c = Color32::from_rgb(
-                self.c.s.look.accent[0],
-                self.c.s.look.accent[1],
-                self.c.s.look.accent[2],
-            );
-            if ui.color_edit_button_srgba(&mut c).changed() {
+        });
+        // 自由な色は、メニューの中で横に開く（`color_edit_button` の浮かせた欄は、開くとメニューと置き換わる）
+        menu::menu_button(ui, tr("Custom color"), |ui| {
+            let [r, g, b] = self.c.s.look.accent;
+            let mut c = Color32::from_rgb(r, g, b);
+            if egui::color_picker::color_picker_color32(
+                ui,
+                &mut c,
+                egui::color_picker::Alpha::Opaque,
+            ) {
                 self.c.s.look.accent = [c.r(), c.g(), c.b()];
                 theme::apply(ctx, &self.c.s.look);
             }

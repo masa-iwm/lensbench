@@ -347,8 +347,6 @@ pub(crate) struct LensData {
     kbd_fresh: bool,
     /// 面の詳細を右の設定に出すよう頼まれた（ダブルクリック・Enter・右クリックの「詳細」。パネルの側が受けて消す）
     pub show_settings: bool,
-    /// 表が最後に描いたときに選んでいた行（右の設定の面の詳細が、選んだ行全部に当てる）
-    pub sel_rows: Vec<usize>,
     /// 今のセルがたたんだブロックの行か（右の設定は面でなくブロックの要素の欄を出す）
     pub cur_folded: bool,
     /// キーを表で使う（表をクリックした後）

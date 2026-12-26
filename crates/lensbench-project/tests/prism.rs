@@ -1054,3 +1054,48 @@ fn a_glass_prism_after_an_odd_number_of_mirrors() {
         assert!([3.0, -3.0].iter().all(|&y| at(0.06, y).is_none()), "{n}");
     }
 }
+
+/// 偏心で反射面の順が変わる置き方のコーナーキューブも開け、後ろの光軸は偏心の無いときと同じ（偏心は後ろの面に及ばない）
+#[test]
+fn decentered_corner_cube_keeps_the_axis_behind_it() {
+    for glass in ["", r#", "glass": "N-BK7""#] {
+        let base = format!(
+            r#""type": "prism", "kind": "corner_cube", "size": 38.5, "roll": 90, "offset": [1.39, 3.06]{glass}"#
+        );
+        let plain = sys(&project("[[0, 0]]", &format!("{{{base}}}")));
+        let s = sys(&project(
+            "[[0, 0]]",
+            &format!(r#"{{{base}, "decenter": [0, -0.9]}}"#),
+        ));
+        let image = |s: &System| {
+            let f = s.frames().surf[s.surfaces.len() - 1].unwrap();
+            (f.o, f.r)
+        };
+        let ((o0, r0), (o1, r1)) = (image(&plain), image(&s));
+        assert!(norm(sub(o0, o1)) < 1e-9, "{glass}: {o0:?} {o1:?}");
+        for i in 0..3 {
+            let col = lensbench_core::math::col;
+            assert!(norm(sub(col(&r0, i), col(&r1, i))) < 1e-12, "{glass}");
+        }
+        let (_, k0) = ray(&s, 0, 0.3, 0.2, Some(1));
+        let (_, k1) = ray(&s, 0, 0.3, 0.2, None);
+        assert!(
+            norm(sub(k1, scale(k0, -1.0))) < 1e-12,
+            "{glass}: {k0:?} {k1:?}"
+        );
+    }
+}
+
+/// 偏心で当たる面が替わるナイフエッジは、後ろの光軸が決まらないので誤り（向きと位置が別の面から作られて開かない）
+#[test]
+fn decentered_knife_edge_across_the_ridge_is_an_error() {
+    let p = project(
+        "[[0, 0]]",
+        r#"{"type": "prism", "kind": "knife_edge", "size": 20, "offset": [0, 2], "decenter": [0, -3]}"#,
+    );
+    let Err(e) = expand(&p, &env(), &ExpandOpts::default()) else {
+        panic!("opened");
+    };
+    let e = e.to_string();
+    assert!(e.contains("without decenter and tilt"), "{e}");
+}

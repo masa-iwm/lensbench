@@ -228,15 +228,8 @@ pub(crate) fn ui(ui: &mut Ui, st: &mut LensData, pf: &mut LensTable, c: &Ctx) ->
     if let Some(path) = st.reveal.as_ref().and_then(|n| path_to(c.blocks, n)) {
         st.open.extend(path);
     }
-    // 表の行: 「面」は全部の面、「ブロック」は玉・群を 1 行にたたみ（OpticStudio の Black Box のように）、開いたブロックの
-    // 中の面をその場に並べる
     let fold = pf.show == Show::Blocks;
-    let surfs: Vec<usize> = (0..c.rows.len()).collect();
-    let lines = {
-        let open_set = &st.open;
-        let is_open = |i: usize| !fold || open_set.contains(&c.blocks[i].name);
-        lines_of(c.blocks, None, &surfs, &is_open, 0)
-    };
+    let lines = row_lines(st, fold, c);
     let keys: Vec<usize> = lines.iter().map(|l| l.key).collect();
     let line_ix: HashMap<usize, usize> =
         lines.iter().enumerate().map(|(i, l)| (l.key, i)).collect();
@@ -356,8 +349,6 @@ pub(crate) fn ui(ui: &mut Ui, st: &mut LensData, pf: &mut LensTable, c: &Ctx) ->
     }
     csv(st, c, &v, &mut out, bar.csv);
     apply(ui, st, c, &v, &mut out);
-    // 右の設定の面の詳細が、選んだ行全部に当てるのに使う
-    st.sel_rows = v.selected.clone();
     st.cur_folded = st.cur.is_some_and(|(j, _)| v.folded(j).is_some());
     out.acts
 }
@@ -565,9 +556,22 @@ fn table(
         });
 }
 
+/// 表の行: 「面」は全部の面、「ブロック」（`fold`）は玉・群を 1 行にたたみ（OpticStudio の Black Box のように）、開いた
+/// ブロックの中の面をその場に並べる
+fn row_lines(st: &LensData, fold: bool, c: &Ctx) -> Vec<Line> {
+    let surfs: Vec<usize> = (0..c.rows.len()).collect();
+    let is_open = |i: usize| !fold || st.open.contains(&c.blocks[i].name);
+    lines_of(c.blocks, None, &surfs, &is_open, 0)
+}
+
 /// 右の設定の、選んだ面の詳細（開口・傾き偏心・形のデータ・全項目）。表で何行か選んでいれば、変えた値は選んだ行
 /// 全部に（変えられない行は飛ばす）
-pub(crate) fn surface_settings(ui: &mut Ui, st: &mut LensData, c: &Ctx) -> Vec<Act> {
+pub(crate) fn surface_settings(
+    ui: &mut Ui,
+    st: &mut LensData,
+    pf: &LensTable,
+    c: &Ctx,
+) -> Vec<Act> {
     let mut acts = Vec::new();
     let Some(j) = st.cur.map(|x| x.0).filter(|&j| j < c.rows.len()) else {
         return acts;
@@ -579,12 +583,15 @@ pub(crate) fn surface_settings(ui: &mut Ui, st: &mut LensData, c: &Ctx) -> Vec<A
     let ro = locked_at(c.blocks, c.locked, j)
         .map(|n| trf("{} is locked", &[&n]))
         .or_else(|| (c.read_only)(j, Col::R));
-    // 表が最後に描いた選び（今の面を含むときだけ。表を閉じていれば今の面だけ）
-    let sel: Vec<usize> = if st.sel_rows.contains(&j) {
-        st.sel_rows.clone()
-    } else {
-        vec![j]
-    };
+    // 表と同じ選び（表を閉じている間に行が変わっても、今の行の並びから作る）
+    let keys: Vec<usize> = row_lines(st, pf.show == Show::Blocks, c)
+        .iter()
+        .map(|l| l.key)
+        .collect();
+    let mut sel = selection(&keys, st.anchor, Some(j));
+    if !sel.contains(&j) {
+        sel = vec![j];
+    }
     if sel.len() > 1 && ro.is_none() {
         ui.label(
             RichText::new(trf(

@@ -1070,18 +1070,25 @@ impl Ctx<'_, '_> {
                 m = mm(&householder(col(&to_global(f, &pass.nominal).1, 2)), &m);
             }
         }
-        let (pe, de) = walk(
-            &seq,
-            &pass.nominal,
-            o0,
-            d0,
-            self.prism_index(&sp.glass),
-            None,
-        )
+        let n = self.prism_index(&sp.glass);
+        let tol = Some(EDGE_TOL * sp.size);
+        let (pe, de) = walk(&seq, &pass.nominal, o0, d0, n, None)
+            .or_else(|| {
+                // 偏心・傾きで反射面の順が変わる置き方: コーナーキューブは 3 面が直交して出射が順によらないので、
+                // ずれの無い形で届く順でたどる。ほかの形は面が替わると出射が変わるので誤りのまま
+                if sp.kind != PrismKind::CornerCube {
+                    return None;
+                }
+                walk(&seq, &pass.placed, o0, d0, n, tol)?;
+                sp.orders().iter().find_map(|ord| {
+                    let seq = sp.seq(&through, &mirrors, ord);
+                    walk(&seq, &pass.nominal, o0, d0, n, None)
+                })
+            })
         .ok_or_else(|| -> lensbench_core::Error {
             // 書いた順は、回した中実の形では屈折した光軸が届かないことがある（順を書かなければ届く順を選ぶ）
             if sp.order.is_empty() {
-                "prism: the optical axis misses a face (internal error)".into()
+                "prism: the optical axis does not reach the faces of the shape without decenter and tilt (move it with offset or change decenter and tilt)".into()
             } else {
                 let name = if pass.id.is_empty() { "prism" } else { &pass.id };
                 let order = &sp.order;

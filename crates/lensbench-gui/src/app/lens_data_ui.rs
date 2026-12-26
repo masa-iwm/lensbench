@@ -140,7 +140,7 @@ impl Core {
 
     /// 右の設定の、選んだ面の詳細（開口・傾き偏心・形のデータ・全項目）。表を閉じていても描ける
     pub(super) fn surface_settings_ui(&mut self, ui: &mut Ui) {
-        let acts = self.with_ld_ctx(|ld, _, ctx| lens_data::surface_settings(ui, ld, ctx));
+        let acts = self.with_ld_ctx(|ld, pf, ctx| lens_data::surface_settings(ui, ld, pf, ctx));
         for a in acts {
             self.msgs.push(Msg::LensData(a));
         }

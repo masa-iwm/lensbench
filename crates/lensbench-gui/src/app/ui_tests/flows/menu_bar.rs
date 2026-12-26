@@ -359,3 +359,19 @@ fn flow_menu_bar_marked_items_keep_the_menu_open() {
     d.press(FILE);
     assert!(!d.shown(FILE), "an unmarked item left the menu open");
 }
+
+/// アクセントカラーの自由な色は、メニューの中で横に開き、触ってもメニューが閉じない
+#[test]
+fn flow_menu_bar_custom_accent_color_opens_in_the_menu() {
+    let mut d = Drive::quiet("menu accent color", open(P5));
+    d.wide();
+    d.press_role("View", Role::Button);
+    d.press("Theme");
+    d.press("Custom color");
+    assert!(d.shown("Show timings"), "the menu closed");
+    d.press_role("R", Role::SpinButton);
+    assert!(
+        d.shown("Show timings"),
+        "a press in the picker closed the menu"
+    );
+}
