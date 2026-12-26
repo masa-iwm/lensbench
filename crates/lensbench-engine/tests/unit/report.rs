@@ -6,9 +6,10 @@ use lensbench_engine::report::*;
 
 #[test]
 fn dates_and_numbers() {
-    assert_eq!(civil(0), (1970, 1, 1));
-    assert_eq!(civil(20_788), (2026, 12, 1));
-    assert_eq!(civil(11_016), (2000, 2, 29));
+    // 今日は利用者の時間帯で（UTC だと、日本の朝に保存した品が前の日になる）
+    let now = || chrono::Local::now().format("%Y-%m-%d").to_string();
+    let (a, t, b) = (now(), today(), now());
+    assert!(t == a || t == b, "{t}");
     assert_eq!(num(f64::INFINITY, 6), "∞");
     assert_eq!(num(f64::NAN, 6), "—");
     assert_eq!(num(-45.01872193800704, 7), "-45.01872");

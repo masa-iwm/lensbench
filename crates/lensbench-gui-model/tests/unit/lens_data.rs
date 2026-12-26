@@ -354,6 +354,8 @@ fn material_names_that_can_be_written() {
         "myglass",
         "1.5,60",
         "1.5, 60, 0.01",
+        "ｎ－ｂｋ７",
+        "１．５，６０",
     ] {
         assert!(glass_name(ok, &g, &used).is_ok(), "{ok}");
     }
@@ -361,6 +363,8 @@ fn material_names_that_can_be_written() {
         assert!(glass_name(bad, &g, &used).is_err(), "{bad}");
     }
     assert!(glass_name("N-BK8", &[], &used).is_ok());
+    // 全角で打っても、書くのは半角
+    assert_eq!(glass_name("ｎ－ｂｋ７", &g, &used).unwrap(), "N-BK7");
 }
 
 /// 文書のガラスカタログに無いガラスは、候補・打った字・貼り付けのどれでも `名前@カタログ` になる。名前だけのガラスは文書の

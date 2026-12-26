@@ -2323,7 +2323,7 @@ An .html file is one self-contained page (figures are SVG inside it) that prints
 Order of the sections (sheets in .xlsx): a JSON file of items (summary, states, layout, surfaces, lenses, parts, cardinal, and analysis with its name, params and title). If omitted, design.report of the project, otherwise the default order with --analyses	節（.xlsx ではシート）の並び: 項目（summary・states・layout・surfaces・lenses・parts・cardinal と、名前・設定・見出しつきの analysis）の JSON のファイル。省略はプロジェクトの design.report、それも無ければデフォルトの並びに --analyses
 File to write (.html or .xlsx)	エクスポートするファイル（.html か .xlsx）
 Title (if omitted, the system name, otherwise the file name)	題（省略でシステムの名前、それも無ければファイルの名前）
-Date written on the report (if omitted, today in UTC)	レポートに書く日付（省略で今日、UTC）
+Date written on the report (if omitted, today in the local time zone)	レポートに書く日付（省略で今日、端末の時間帯）
 Leave out the analysis figures	解析の図を省く
 report needs file	report には file が要ります
 report {k} must be a string	report の {k} は文字列にしてください
@@ -3866,7 +3866,7 @@ Tolerance setting (the JSON file of tolerance) for the tolerance fields	公差�
 Draw catalog elements too	カタログ品の要素も描く
 Elements to draw (names such as lens1 or a block id; more than one allowed; all if omitted)	描く要素（lens1 やブロックの id などの名前。複数可。省略で全部）
 Title in the title block (if omitted, the system name)	表題欄の題（省略でシステムの名前）
-Date in the title block (if omitted, today in UTC)	表題欄の日付（省略で今日、UTC）
+Date in the title block (if omitted, today in the local time zone)	表題欄の日付（省略で今日、端末の時間帯）
 drawing: {e}	drawing: {e}
 # figure descriptions (figure)
 the {cmd} result has no figure	{cmd} の結果には図がありません

@@ -584,17 +584,13 @@ pub(super) fn catalog_fill(sess: &Session, r: &CatalogFillReq) -> Result<Value, 
     } else {
         cat.vendor.clone()
     };
-    let today = web_time::SystemTime::now()
-        .duration_since(web_time::UNIX_EPOCH)
-        .map(|d| cf::date_of_unix(d.as_secs()))
-        .unwrap_or_default();
     let mut filled = cf::complete(
         it,
         r.thickness,
         r.diameter.clone(),
         r.frame.clone(),
         cf::FillFrom::parse(&r.from),
-        &today,
+        &crate::report::today(),
     )
     .map_err(RpcErr::params)?;
     if let lensbench_project::ItemBody::Optic { frame: Some(f), .. } = &mut filled.body {

@@ -299,9 +299,3 @@ fn complete_builds_blocks() {
     assert_eq!(b["surface"]["aperture"]["hy"], json!(10.0));
     assert!(c.notes.iter().all(|n| !n.contains("N-BK7 instead")));
 }
-
-#[test]
-fn dates() {
-    assert_eq!(date_of_unix(0), "1970-01-01");
-    assert_eq!(date_of_unix(1_794_268_800), "2026-11-10");
-}

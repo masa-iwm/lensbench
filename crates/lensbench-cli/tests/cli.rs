@@ -498,6 +498,34 @@ fn report_writes_one_html() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// 省いた日付は端末の時間帯。時差が 26 時間ある 2 つの時間帯では、いつ試しても日付が違う（UTC で書くと同じになる）。
+/// Windows の時間帯は環境変数では替わらない
+#[cfg(unix)]
+#[test]
+fn report_date_is_of_the_local_time_zone() {
+    let dir = std::env::temp_dir().join(format!("lensbench-report-date-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let f = dir.join("d.html");
+    let date = |tz: &str| {
+        let done = Command::new(env!("CARGO_BIN_EXE_lensbench"))
+            .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
+            .args(["report", ZMX, "--glass-dir", "tests/glass"])
+            .args(["--no-analyses", "-o"])
+            .arg(&f)
+            .env("TZ", tz)
+            .output()
+            .unwrap();
+        assert!(done.status.success(), "{done:?}");
+        let h = std::fs::read_to_string(&f).unwrap();
+        let at = h.find("Date: ").unwrap() + "Date: ".len();
+        h[at..at + 10].to_owned()
+    };
+    // POSIX の書き方は符号が逆（UTC+14 と UTC-12）
+    let (east, west) = (date("<+14>-14"), date("<-12>12"));
+    assert!(east > west, "{east} {west}");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 /// report の .xlsx: 系のまとめのブック。状態のある系は状態ごとの値と状態で変わる面の厚みのシート、値は全桁、
 /// 概要にレイアウトの図
 #[test]

@@ -16,7 +16,7 @@ pub(crate) struct ReportArgs {
     /// Title (if omitted, the system name, otherwise the file name)
     #[arg(long)]
     title: Option<String>,
-    /// Date written on the report (if omitted, today in UTC)
+    /// Date written on the report (if omitted, today in the local time zone)
     #[arg(long)]
     date: Option<String>,
     /// Leave out the analysis figures
@@ -110,7 +110,7 @@ pub(crate) struct DrawingArgs {
     /// Title in the title block (if omitted, the system name)
     #[arg(long)]
     title: Option<String>,
-    /// Date in the title block (if omitted, today in UTC)
+    /// Date in the title block (if omitted, today in the local time zone)
     #[arg(long)]
     date: Option<String>,
 }

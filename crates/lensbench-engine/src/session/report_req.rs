@@ -14,7 +14,7 @@ pub struct ReportReq {
     /// ときに渡す
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<String>,
-    /// 作った日（省略は今日、UTC）
+    /// 作った日（省略は今日、端末の時間帯）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub date: Option<String>,
     /// 解析の図を省く

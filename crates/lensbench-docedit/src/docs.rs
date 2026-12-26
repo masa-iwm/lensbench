@@ -56,33 +56,89 @@ pub fn tab_label(name: &str, dirty: bool, running: bool) -> String {
 const SHORT: usize = 30;
 const SHORT_HEAD: usize = 10;
 
+/// 字の幅（半角の字の数）
+fn wide(c: char) -> usize {
+    if c.is_ascii() {
+        1
+    } else {
+        2
+    }
+}
+
+/// 幅 `room` に、頭から何字入るか
+fn fits(cs: impl Iterator<Item = char>, room: usize) -> usize {
+    let mut used = 0;
+    let fit = |c: &char| {
+        used += wide(*c);
+        used <= room
+    };
+    cs.take_while(fit).count()
+}
+
 /// 長い名前を、頭と終わりを残して縮める（続きのファイルの名前は終わりの方が違うことが多い）
 pub fn short_name(name: &str) -> String {
-    let wide = |c: char| if c.is_ascii() { 1 } else { 2 };
     if name.chars().map(wide).sum::<usize>() <= SHORT {
         return name.to_string();
     }
-    let within = |cs: &mut dyn Iterator<Item = char>, room: usize| -> Vec<char> {
-        let mut used = 0;
-        cs.take_while(|&c| {
-            used += wide(c);
-            used <= room
-        })
-        .collect()
-    };
-    let head = within(&mut name.chars(), SHORT_HEAD);
-    let mut tail = within(&mut name.chars().rev(), SHORT - SHORT_HEAD - 1);
-    tail.reverse();
-    head.into_iter().chain(['…']).chain(tail).collect()
+    let all: Vec<char> = name.chars().collect();
+    let head = &all[..fits(all.iter().copied(), SHORT_HEAD)];
+    let tail = fits(all.iter().rev().copied(), SHORT - SHORT_HEAD - 1);
+    let tail = &all[all.len() - tail..];
+    head.iter().chain(&['…']).chain(tail).collect()
 }
 
-/// タブに出す名前。`room` に全部が並べばそのまま、並ばなければ長い名前を縮める（[`short_name`]）。`width` は、名前が
+/// タブに出す名前。`room` に全部が並べばそのまま、並ばなければ長い名前を縮める（[`short_name`]。縮めると同じに
+/// なる名前は、違う所を残す）。`width` は、名前が
 /// その字のときのタブ 1 つの幅
 pub fn tab_names(names: Vec<String>, room: f32, width: impl Fn(&str) -> f32) -> Vec<String> {
     if names.iter().map(|n| width(n)).sum::<f32>() <= room {
         return names;
     }
-    names.iter().map(|n| short_name(n)).collect()
+    let mut short: Vec<String> = names.iter().map(|n| short_name(n)).collect();
+    for i in 0..names.len() {
+        // 縮めると同じになる、違う名前の組
+        let same = |k: &usize| short[*k] == short[i] && names[*k] != names[i];
+        let mut group: Vec<usize> = (0..names.len()).filter(same).collect();
+        if group.is_empty() {
+            continue;
+        }
+        group.push(i);
+        let all: Vec<&str> = group.iter().map(|k| names[*k].as_str()).collect();
+        let at = first_difference(&all);
+        let told: Vec<String> = all.iter().map(|n| short_name_at(n, at)).collect();
+        for (k, t) in group.into_iter().zip(told) {
+            short[k] = t;
+        }
+    }
+    short
+}
+
+/// 名前が初めて違う所（字の番号）
+fn first_difference(names: &[&str]) -> usize {
+    let all: Vec<Vec<char>> = names.iter().map(|n| n.chars().collect()).collect();
+    let same = |k: usize| all.iter().all(|c| c.get(k) == all[0].get(k));
+    (0..).take_while(|k| same(*k)).count()
+}
+
+/// 長い名前を、頭と `at` 番目の字のあたりを残して縮める
+fn short_name_at(name: &str, at: usize) -> String {
+    let all: Vec<char> = name.chars().collect();
+    // 違う所の前も少し見せる（「その1」の「その」）
+    let from = at.saturating_sub(4).min(all.len());
+    let head = fits(all.iter().copied(), SHORT_HEAD);
+    // 頭と違う所の間を省くほど離れていなければ、頭から続ける
+    let (head, from) = if from > head { (head, from) } else { (0, 0) };
+    let room = SHORT - 1 - if head > 0 { SHORT_HEAD + 1 } else { 0 };
+    let to = from + fits(all[from..].iter().copied(), room);
+    let mut out: String = all[..head].iter().collect();
+    if head > 0 {
+        out.push('…');
+    }
+    out.extend(&all[from..to]);
+    if to < all.len() {
+        out.push('…');
+    }
+    out
 }
 
 /// 窓の題。`name` は文書のファイルの名前（ファイルが無ければ None）

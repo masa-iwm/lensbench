@@ -6,6 +6,7 @@ use lensbench_core::glass::qualified;
 use lensbench_design::glass_sub::Closeness;
 use lensbench_gui_base::choices::{by_name, Named};
 use lensbench_gui_base::i18n::{tr, trf};
+use lensbench_gui_base::num::half_width;
 
 use super::{type_matches, Col, Row, TYPE_NAMES};
 
@@ -220,6 +221,7 @@ pub(super) const MAX_INDEX: f64 = 10.0;
 /// 要素のガラスの欄の字を受けるか、受けない理由。受けるのはカタログのガラスとモデルガラス nd,νd。媒質の欄（medium）は空
 /// （空気）と屈折率（1〜10 の数）も。カタログをまだ読んでいなければ、名前は受ける
 pub fn glass_check(t: &str, glasses: &[GlassChoice], medium: bool) -> Result<(), String> {
+    let t = half_width(t);
     let t = t.trim();
     if t.is_empty() && !medium {
         return Err(tr("Enter a glass name, or a model glass as nd,νd like 1.5,60").to_string());
@@ -242,8 +244,9 @@ pub fn glass_check(t: &str, glasses: &[GlassChoice], medium: bool) -> Result<(),
 
 /// ガラスの欄に打った字を、文書に入れる名前にする: 空・AIR・MIRROR、nd,νd[,ΔPgF] のモデルガラス、表で使っているガラスは
 /// そのまま。カタログのガラスは候補（[`doc_glasses`]）の名前に（文書のガラスカタログに無いガラスは `名前@カタログ`。同じ名前が
-/// 複数のカタログにあれば一覧の先のもの）。カタログをまだ読んでいなければ serve に任せる。無いガラスは断る理由
+/// 複数のカタログにあれば一覧の先のもの）。全角で打った字は半角にする。カタログをまだ読んでいなければ serve に任せる。無いガラスは断る理由
 pub fn glass_name(text: &str, glasses: &[GlassChoice], rows: &[Row]) -> Result<String, String> {
+    let text = half_width(text);
     let m = text.trim();
     let as_is = Ok(m.to_string());
     if m.is_empty()

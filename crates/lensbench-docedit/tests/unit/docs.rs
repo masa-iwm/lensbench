@@ -93,6 +93,33 @@ fn long_tab_names_keep_their_ends() {
     assert!(wide.chars().count() < 20);
 }
 
+/// 真ん中だけが違う長い名前は、縮めても違う所が残る（頭と終わりだけでは同じ字になる）
+#[test]
+fn long_tab_names_that_differ_in_the_middle_stay_apart() {
+    let width = |t: &str| t.chars().count() as f32;
+    let short = |l: &[String]| docs::tab_names(l.to_vec(), 10.0, width);
+    let l = [1, 2, 3]
+        .map(|k| format!("対物レンズの設計の見直しその{k}の計算の結果の控えの最終の版.json"));
+    let s = short(&l);
+    for (k, t) in s.iter().enumerate() {
+        assert!(t.contains(&format!("その{}の", k + 1)), "{s:?}");
+        assert!(t.starts_with("対物") && t.chars().count() < 30, "{s:?}");
+    }
+    // 頭の近くが違えば、頭から続ける
+    let l =
+        ["a", "b"].map(|k| format!("lens-long-{k}-with-a-rather-long-name-that-does-not-fit.zmx"));
+    let s = short(&l);
+    assert!(
+        s[0].starts_with("lens-long-a-with") && s[1].starts_with("lens-long-b-with"),
+        "{s:?}"
+    );
+    // 同じ名前は同じまま、ほかの名前は変わらない
+    let other = "canon-rf-7-14mm-f28-35-l-fisheye-stm-7.2mm-inf.zmx".to_string();
+    let l = [l[0].clone(), l[0].clone(), other.clone()];
+    let s = short(&l);
+    assert_eq!((&s[0], &s[2]), (&s[1], &docs::short_name(&other)));
+}
+
 /// 開いた後に書き換わったファイルを見分ける。印の無い文書・無くなったファイル・同じ中身は、上書きしてよい
 #[test]
 fn a_file_changed_after_it_was_opened_is_noticed() {
