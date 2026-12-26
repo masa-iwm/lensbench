@@ -35,6 +35,8 @@ pub struct ComboDoc {
     pub renames: Vec<lensbench_project::doc_ops::DocOp>,
     /// 置いてあった要素と一緒に消えた機構部品の名前（[`Doc::dropped`]）。使う側が取り出して知らせる
     pub dropped: Vec<String>,
+    /// 要素の編集で一緒に消えた要素の id（[`Doc::lost`]）。使う側が取り出して知らせる
+    pub lost: Vec<String>,
 }
 
 impl Default for ComboDoc {
@@ -112,6 +114,7 @@ impl ComboDoc {
             ranges_at: Default::default(),
             renames: Vec::new(),
             dropped: Vec::new(),
+            lost: Vec::new(),
         }
     }
 

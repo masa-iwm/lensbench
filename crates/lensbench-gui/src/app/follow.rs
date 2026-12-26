@@ -8,6 +8,7 @@ impl Core {
     pub(super) fn follow_names(&mut self) {
         let ops = std::mem::take(&mut self.d.doc.renames);
         let dropped = std::mem::take(&mut self.d.doc.dropped);
+        let gone = std::mem::take(&mut self.d.doc.lost);
         // Web 版の別の窓のパネルは元のタブの写し（元のタブが付け替えて送る）
         if self.d.popup_doc.copies.follower {
             return;
@@ -26,6 +27,9 @@ impl Core {
         lost.sort();
         lost.dedup();
         let mut notes: Vec<String> = Vec::new();
+        if !gone.is_empty() {
+            notes.push(lensbench_gui_model::run_set::sets::lost_elems(&gone));
+        }
         if !dropped.is_empty() {
             notes.push(lensbench_gui_model::run_set::sets::dropped_mechs(&dropped));
         }

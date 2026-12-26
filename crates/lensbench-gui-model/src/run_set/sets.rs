@@ -200,6 +200,14 @@ pub fn dropped_mechs(names: &[String]) -> String {
     )
 }
 
+/// BS の分岐をやめたときに一緒に消えた、ほかの口の先の要素 ids の知らせ
+pub fn lost_elems(ids: &[String]) -> String {
+    trf(
+        "Elements beyond the other ports were removed: {} (Ctrl+Z to undo)",
+        &[&ids.join(", ")],
+    )
+}
+
 impl Sets {
     /// 書き換えるために借りる
     pub fn muts(&mut self) -> SetMuts<'_> {

@@ -16,12 +16,13 @@ const NEW_PORT_AIR: f64 = 20.0;
 #[derive(Debug, Clone, PartialEq)]
 pub enum PortEdit {
     /// BS bs の分岐を作る（on、並びの BS の後のブロックを既定の口の先へ移す）・やめる（既定の口の先を BS の後へ
-    /// 戻し、ほかの口の先は消す）
+    /// 戻し、ほかの口の先は消す。消える要素は [`lost_elems`]）
     Branch { bs: String, on: bool },
     /// 口の先の頭の空気（口から最初の要素まで）を t mm に（空気が無ければ足す）
     Air { bs: String, port: usize, t: f64 },
     /// 口の先の並びの最後（合流・検出器があればその前。最後が分岐した BS なら、その既定の口の先の頭）に要素 pick を、後の
-    /// 空気 air mm ごと足す（合流は後の空気を持たない）
+    /// 空気 air mm ごと足す（合流は後の空気を持たない）。往路を戻る鏡は並びの最後に、空気を後ろに残さず足す（前に空気が
+    /// 無ければ air mm を置く。最後の検出器は口 D の先へ）
     Add {
         bs: String,
         port: usize,
@@ -67,40 +68,44 @@ pub fn port_ops(p: &Project, e: &PortEdit) -> Option<Result<Vec<DocOp>, String>>
             air,
         } => {
             let mut ports = ports_of(p, bs)?;
-            // 並びの最後が分岐した BS なら、その既定の口の先の頭（頭の空気の後）へ（組合せの `normalize` と同じく、分岐
-            // した BS の後の要素は口の先の頭へ移る）
             if pick.is_join() && ends(port_ref(&ports, *port)?) {
                 return Some(Err(
                     "the row already ends with a join, a branched BS or a detector".into(),
                 ));
             }
-            let mut way = vec![*port];
-            let mut cur = port_ref(&ports, *port)?;
-            while let Some(Block::Splitter { spec, .. }) = cur.last() {
-                if spec.ports.is_empty() {
-                    break;
-                }
-                let k = usize::from(spec.arm == Arm::R);
-                way.push(k);
-                cur = port_ref(&spec.ports, k)?;
-            }
-            let mut list = port_mut(&mut ports, way[0])?;
-            for &k in &way[1..] {
-                let Some(Block::Splitter { spec, .. }) = list.last_mut() else {
+            // 並びの最後が分岐した BS なら、その既定の口の先へ（組合せの `normalize` と同じく、分岐した BS の後の要素は
+            // 口の先へ移る）
+            let (mut cur, mut k, mut deep) = (&mut ports, *port, false);
+            while ends_branched(port_ref(cur, k)?) {
+                let Some(Block::Splitter { spec, .. }) = port_mut(cur, k)?.last_mut() else {
                     return None;
                 };
-                list = port_mut(&mut spec.ports, k)?;
+                k = usize::from(spec.arm == Arm::R);
+                cur = &mut spec.ports;
+                deep = true;
             }
-            let id = new_id(p, pick);
-            let at = if way.len() > 1 {
+            let list = port_mut(cur, k)?;
+            let block = pick.out_block(&new_id(p, pick));
+            let last = matches!(list.last(), Some(Block::Join { .. } | Block::Detector(_)));
+            let end = list.len() - usize::from(last);
+            if returns(&block) {
+                // 往路を戻る鏡は並びの最後で、空気は鏡の前にだけ置く
+                let gap = end > 0 && matches!(list[end - 1], Block::Air { .. });
+                let lead = (!gap).then(|| crate::elem::Air::new(*air).block());
+                let at = end + usize::from(!gap);
+                list.splice(end..end, lead.into_iter().chain([block]));
+                end_at_mirror(cur, k, at);
+                return Some(set_ports(bs, &ports));
+            }
+            // 分岐した BS の口の先では頭（頭の空気の後）へ
+            let at = if deep {
                 list.iter()
                     .take_while(|b| matches!(b, Block::Air { .. }))
                     .count()
             } else {
-                let last = matches!(list.last(), Some(Block::Join { .. } | Block::Detector(_)));
-                list.len() - usize::from(last)
+                end
             };
-            let mut add = vec![pick.out_block(&id)];
+            let mut add = vec![block];
             // 合流は並びの終わりで、後の空気を持たない
             if !pick.is_join() {
                 add.push(crate::elem::Air::new(*air).block());
@@ -113,6 +118,126 @@ pub fn port_ops(p: &Project, e: &PortEdit) -> Option<Result<Vec<DocOp>, String>>
             air: true,
         }])),
     }
+}
+
+/// 並びが分岐した BS で終わる
+fn ends_branched(list: &[Block]) -> bool {
+    matches!(list.last(), Some(Block::Splitter { spec, .. }) if !spec.ports.is_empty())
+}
+
+/// 往路を戻る鏡か
+fn returns(b: &Block) -> bool {
+    matches!(b, Block::Mirror { back: true, .. })
+}
+
+/// 口 port の先の並びを、番号 at の往路を戻る鏡で終える: 後の空気を外し、最後の検出器は戻る光の出る口 D の先の最後へ移す。
+/// 鏡の後にほかの要素がある・口 D の先に検出器を置けないなら変えない（文書の確かめが断る）
+fn end_at_mirror(ports: &mut Ports, port: usize, at: usize) {
+    let d_open = port != 2 && !ends(&ports.d) && !ports.d.last().is_some_and(returns);
+    let Some(list) = port_mut(ports, port) else {
+        return;
+    };
+    let det = list.len() > at + 1 && matches!(list.last(), Some(Block::Detector(_)));
+    let end = list.len() - usize::from(det);
+    let airs = list[at + 1..end]
+        .iter()
+        .all(|b| matches!(b, Block::Air { .. }));
+    if !airs || (det && !d_open) {
+        return;
+    }
+    let moved = list.split_off(end);
+    list.truncate(at + 1);
+    ports.d.extend(moved);
+}
+
+/// BS の口の先の鏡 id を往路を戻る鏡にする前に、口の先の並びを鏡で終わる形にする操作（[`end_at_mirror`]。口の先に無い・
+/// もう鏡で終わるなら空）
+pub fn close_ops(p: &Project, id: &str) -> Result<Vec<DocOp>, String> {
+    /// 鏡 id を直に持つ口の先
+    fn find<'x>(blocks: &'x mut [Block], id: &str) -> Option<(&'x mut Ports, usize, usize)> {
+        for b in blocks {
+            match b {
+                Block::Group { blocks, .. } => {
+                    if let Some(x) = find(blocks, id) {
+                        return Some(x);
+                    }
+                }
+                Block::Splitter { spec, .. } => {
+                    let ports = &spec.ports;
+                    let at = [&ports.b, &ports.c, &ports.d]
+                        .into_iter()
+                        .enumerate()
+                        .find_map(|(k, l)| Some((k, l.iter().position(|b| b.id() == id)?)));
+                    if let Some((k, at)) = at {
+                        return Some((&mut spec.ports, k, at));
+                    }
+                    let p = &mut spec.ports;
+                    for l in [&mut p.b, &mut p.c, &mut p.d] {
+                        if let Some(x) = find(l, id) {
+                            return Some(x);
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        None
+    }
+    let mut q = p.clone();
+    let Some((ports, port, at)) = find(&mut q.blocks, id) else {
+        return Ok(Vec::new());
+    };
+    end_at_mirror(ports, port, at);
+    diff(p, &q)
+}
+
+/// 編集 e で一緒に消える要素の id（分岐をやめるときの、BS の後へ戻らない口の先の要素。並びの順で、口の先の BS・群の
+/// 中も）。画面が当てた後に知らせる
+pub fn lost_elems(p: &Project, e: &PortEdit) -> Vec<String> {
+    fn ids(l: &[Block], out: &mut Vec<String>) {
+        for b in l {
+            if !b.id().is_empty() && !matches!(b, Block::Air { .. }) {
+                out.push(b.id().to_string());
+            }
+            match b {
+                Block::Group { blocks, .. } => ids(blocks, out),
+                Block::Splitter { spec, .. } => {
+                    for l in [&spec.ports.b, &spec.ports.c, &spec.ports.d] {
+                        ids(l, out);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    let mut out = Vec::new();
+    if let PortEdit::Branch { bs, on: false } = e {
+        if let Some(Block::Splitter { spec, .. }) = crate::doc_edit::find_block(&p.blocks, bs) {
+            let port = usize::from(spec.arm == Arm::R);
+            for k in dropped_ports(&spec.ports, port) {
+                ids(port_ref(&spec.ports, k).map_or(&[], |l| l), &mut out);
+            }
+        }
+    }
+    out
+}
+
+/// 分岐をやめたとき、BS の後へ戻らない口（port は既定の口）
+fn dropped_ports(ports: &Ports, port: usize) -> Vec<usize> {
+    (0..3)
+        .filter(|&k| k != port && !(k == 2 && follows_mirror(ports, port)))
+        .collect()
+}
+
+/// 口 D の先が、既定の口 port の先の戻る鏡の後（分岐を作るときに口 D の先へ移した検出器の場所）に戻せるか
+fn follows_mirror(ports: &Ports, port: usize) -> bool {
+    let Some((Block::Detector(_), rest)) = ports.d.split_last() else {
+        return false;
+    };
+    rest.iter().all(|b| matches!(b, Block::Air { .. }))
+        && port_ref(ports, port)
+            .and_then(|l| l.last())
+            .is_some_and(returns)
 }
 
 /// BS bs の口 port の先の頭の空気 [mm]（空気が無ければ 0）。BS でなければ None
@@ -326,18 +451,16 @@ fn branch_ops(p: &Project, bs: &str, on: bool) -> Option<Result<Vec<DocOp>, Stri
     let mut ops = Vec::new();
     let mut p1 = p.clone();
     if !on {
-        let mut ps = ports.clone();
-        for (k, l) in [&mut ps.b, &mut ps.c, &mut ps.d].into_iter().enumerate() {
-            if k != port {
-                ops.extend(
-                    l.iter()
-                        .filter(|b| !b.id().is_empty())
-                        .map(|b| DocOp::RemoveBlock {
-                            block: b.id().to_string(),
-                            air: false,
-                        }),
-                );
-            }
+        for k in dropped_ports(&ports, port) {
+            ops.extend(
+                port_ref(&ports, k)?
+                    .iter()
+                    .filter(|b| !b.id().is_empty())
+                    .map(|b| DocOp::RemoveBlock {
+                        block: b.id().to_string(),
+                        air: false,
+                    }),
+            );
         }
         if !ops.is_empty() {
             p1 = match apply(p, &ops) {
@@ -394,7 +517,11 @@ fn branch_ops(p: &Project, bs: &str, on: bool) -> Option<Result<Vec<DocOp>, Stri
             return None;
         };
         let mut ps = std::mem::take(&mut spec.ports);
-        let back = std::mem::take(port_mut(&mut ps, port)?);
+        let mut back = std::mem::take(port_mut(&mut ps, port)?);
+        // 戻る光の出る口 D の先の検出器は、戻る鏡の後へ（分岐を作るときの逆）
+        if follows_mirror(&ports, port) {
+            back.append(&mut ps.d);
+        }
         list.splice(i + 1..i + 1, back);
     }
     Some(diff(&p1, &p2).map(|d| {

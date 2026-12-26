@@ -343,7 +343,18 @@ impl Core {
             crate::combo::FigAct::Port(e) => {
                 lensbench_docedit::port_edit::port_ops(self.d.doc.truth_ref(), &e)
                     .ok_or_else(cant)
-                    .and_then(|ops| ops.and_then(|ops| self.apply_doc_ops(&ops)))
+                    .and_then(|ops| {
+                        let gone =
+                            lensbench_docedit::port_edit::lost_elems(self.d.doc.truth_ref(), &e);
+                        self.apply_doc_ops(&ops?)?;
+                        // Web 版の別の窓は文書を当てず、元のタブへ送る（知らせはこの窓に出す）
+                        if !gone.is_empty() && self.d.popup_doc.copies.follower {
+                            self.info(lensbench_gui_model::run_set::sets::lost_elems(&gone));
+                        } else {
+                            self.d.doc.lost.extend(gone);
+                        }
+                        Ok(())
+                    })
             }
             crate::combo::FigAct::State(st) => {
                 let mut v = self.d.doc.gui_view().clone();

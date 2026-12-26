@@ -209,6 +209,12 @@ impl ElemDoc {
                 None => pk.set_zmx_config(es.config),
             }
         }
+        // 往路を戻る鏡にするとき、BS の口の先なら並びを鏡で終わる形に（後の空気を外す）
+        let back = |b: &Block| matches!(b, Block::Mirror { back: true, .. });
+        if back(&pk) && !back(&before.pick) {
+            let more = crate::port_edit::close_ops(&q, id)?;
+            push(&mut q, more)?;
+        }
         let va = serde_json::to_value(find_block(&q.blocks, id).ok_or_else(bad)?)
             .map_err(|e| e.to_string())?;
         let mut vb = serde_json::to_value(pk.out_block(id)).map_err(|e| e.to_string())?;

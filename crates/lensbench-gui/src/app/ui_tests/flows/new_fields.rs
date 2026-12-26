@@ -641,3 +641,77 @@ fn flow_off_axis_mirror() {
     );
     assert!(d.app().c.d.sys_gen > gen, "[off-axis mirror] not rebuilt");
 }
+
+/// 空の文書から両腕の干渉計（トワイマン・グリーン）を組む: BS を足す → 分岐をオン → ポート B と C の「＋」から
+/// 往路を戻るミラー → どちらの腕の経路でも光が口 D へ戻る。分岐をオフにすると、消えた C の腕を知らせ、元に戻すと戻る
+#[test]
+fn flow_twyman_green_from_an_empty_document() {
+    use lensbench_gui_model::add::Add;
+    use lensbench_project::Block;
+    let mut d = Drive::quiet("twyman-green", Args::default());
+    d.h.set_size(egui::vec2(1280.0, 820.0));
+    d.settle();
+    d.press("Add to the system");
+    let bs = Add::Element(lensbench_docedit::elem::ElemKind::Splitter).label();
+    d.press_role(&bs, egui::accesskit::Role::Button);
+    d.settle();
+    let id = d.app().c.d.doc.view().ids().last().unwrap().clone();
+    d.select_element(&id);
+    d.press("Elements beyond ports (branch)");
+    d.settle();
+    for port in ["Beyond port B (transmitted)", "Beyond port C (reflected)"] {
+        d.press(&format!("Add {port}"));
+        d.press_role("Mirror", egui::accesskit::Role::Button);
+        d.settle();
+        assert_eq!(
+            d.app().test_state()["status_error"],
+            false,
+            "[twyman-green] {port}: {}",
+            d.app().test_state()["status"]
+        );
+    }
+    let arms = |d: &Drive| -> [Vec<String>; 2] {
+        let t = d.app().c.d.doc.truth_ref();
+        let spec = (t.blocks.iter())
+            .find_map(|b| match b {
+                Block::Splitter { spec, .. } => Some(spec),
+                _ => None,
+            })
+            .expect("splitter");
+        [&spec.ports.b, &spec.ports.c].map(|l| {
+            assert!(
+                l.is_empty() || matches!(l.last(), Some(Block::Mirror { back: true, .. })),
+                "[twyman-green] {l:?}"
+            );
+            (l.iter().map(|b| b.id().to_string()))
+                .filter(|x| !x.is_empty())
+                .collect()
+        })
+    };
+    let [b, c] = arms(&d);
+    assert_eq!((b.len(), c.len()), (1, 1), "[twyman-green] {b:?} {c:?}");
+    for (path, m) in [("TR", &b[0]), ("RT", &c[0])] {
+        d.choose("Path", 0, path);
+        d.settle();
+        let s = d.app().test_state();
+        assert_eq!(s["status_error"], false, "[twyman-green] {path}: {s}");
+        assert!(
+            d.app().c.d.doc.view().ids().contains(m),
+            "[twyman-green] {path} does not reach {m}"
+        );
+    }
+    d.choose("Path", 0, "TR");
+    d.select_element(&id);
+    let mark = d.app().c.d.doc.mark_ref();
+    d.press("Elements beyond ports (branch)");
+    d.settle();
+    let s = d.app().test_state();
+    let text = s["status"].as_str().unwrap();
+    assert!(
+        text.contains("beyond the other ports were removed") && text.contains(&c[0]),
+        "[twyman-green] {text}"
+    );
+    d.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
+    d.settle();
+    assert!(d.app().c.d.doc.is_at(&mark), "[twyman-green] undo");
+}

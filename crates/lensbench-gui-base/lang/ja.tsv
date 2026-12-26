@@ -1377,6 +1377,7 @@ Flip the splitting surface of the BS	BS の分割面の向きを逆に
 Removed {} (Ctrl+Z to undo)	{} を削除しました（Ctrl+Z で元に戻す）
 {}: the settings point at what is no longer in the system: {}	{}: 設定が、もうシステムに無い物を指しています: {}
 Mechanical parts placed on it were removed too: {} (Ctrl+Z to undo)	置いてあった機構部品も削除しました: {}（Ctrl+Z で元に戻す）
+Elements beyond the other ports were removed: {} (Ctrl+Z to undo)	ほかのポートの先にあった要素も削除しました: {}（Ctrl+Z で元に戻す）
 The settings point at what is no longer in the system: {}	設定が、もうシステムに無い物を指しています: {}
 {} is not in the system any more. Pick another one, or undo the change that removed it	{} はもうシステムにありません。別の物を選ぶか、消した変更を元に戻してください
 Added {} to the optimization variables	{} を最適化の変数に追加した

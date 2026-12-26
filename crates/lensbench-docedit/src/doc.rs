@@ -41,6 +41,8 @@ pub struct Doc {
     pub renames: Vec<DocOp>,
     /// 要素を消した・群を解いた操作で、置く所が無くなって一緒に消えた機構部品の名前（[`dropped_mechs`]）。画面が知らせて空にする
     pub dropped: Vec<String>,
+    /// 要素の編集で一緒に消えた要素の id（[`crate::port_edit::lost_elems`]）。画面が知らせて空にする
+    pub lost: Vec<String>,
 }
 
 // 大きい文書を比べるのは、写しが別のときだけ
@@ -72,6 +74,7 @@ impl Doc {
             view,
             renames: Vec::new(),
             dropped: Vec::new(),
+            lost: Vec::new(),
         }
     }
 
@@ -123,8 +126,19 @@ impl Doc {
         Ok(Doc {
             renames: self.renames.iter().cloned().chain(renames).collect(),
             dropped: self.dropped.iter().cloned().chain(dropped).collect(),
+            lost: self.lost.clone(),
             ..Doc::of(Arc::new(p), view)
         })
+    }
+
+    /// BS の分岐の欄の編集 e を当てた文書（一緒に消えた要素は [`Doc::lost`] に）
+    pub fn port_edit(&self, e: &crate::port_edit::PortEdit) -> Result<Doc, String> {
+        let ops = crate::port_edit::port_ops(&self.project, e)
+            .ok_or_else(|| tr("This value cannot be changed here").to_string())??;
+        let mut d = self.apply(&ops)?;
+        d.lost
+            .extend(crate::port_edit::lost_elems(&self.project, e));
+        Ok(d)
     }
 
     /// 図の編集（要素を足す・間隔を変えるなど）を順に当てる操作。操作にできない編集は断る
