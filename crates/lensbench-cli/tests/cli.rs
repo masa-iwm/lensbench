@@ -2898,6 +2898,58 @@ fn bom_user_columns_from_parts() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// 部品表の型番は注文の型番: 名前の `_` を `/` と読むカタログ（`slash`）の品は `T1_M` でなく `T1/M`。`parts` もその型番で当たり、
+/// 部品の名前は品の名前のまま。`slash` の無いカタログの品は名前のまま。個数の列は型番の隣
+#[test]
+fn bom_part_numbers_are_the_order_numbers() {
+    let dir = std::env::temp_dir().join(format!("lensbench-bom-slash-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let tube = serde_json::json!({"T1_M": {"kind": "tube", "mech": {
+        "bores": [{"diameter": 20, "z0": 0, "z1": 5}], "length": 5, "outer_diameter": 30}}});
+    let write = |f: &str, v: serde_json::Value| std::fs::write(dir.join(f), v.to_string()).unwrap();
+    write(
+        "a.json",
+        serde_json::json!({"vendor": "A", "slash": "_", "items": tube, "url_template": "https://example.com/{part}"}),
+    );
+    write("b.json", serde_json::json!({"vendor": "B", "items": tube}));
+    write(
+        "p.json",
+        serde_json::json!({
+            "format": "lensbench-project", "format_version": 2,
+            "wavelengths": [{"um": 0.633}], "aperture": {"type": "epd", "value": 4},
+            "blocks": [{"type": "stop", "id": "stop"}, {"type": "air", "t": 50}],
+            "mechanics": [
+                {"source": {"user": {"path": "a.json", "item": "T1_M"}}, "on": {"block": "stop"}},
+                {"name": "x", "source": {"user": {"path": "b.json", "item": "T1_M"}}, "on": {"block": "stop"}}],
+            "parts": [{"vendor": "A", "part": "T1/M", "price": 7.0, "currency": "USD"}]
+        }),
+    );
+    let p = dir.join("p.json");
+    let (ok, out, err) = run(&[
+        "bom",
+        p.to_str().unwrap(),
+        "--lens-catalog",
+        dir.to_str().unwrap(),
+        "--json",
+    ]);
+    assert!(ok, "{err}");
+    let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(
+        bom_rows(&v),
+        vec![
+            row("tube", "catalog", "T1/M", 1, "T1_M"),
+            row("tube", "catalog", "T1_M", 1, "x"),
+        ]
+    );
+    let r = v["rows"][0].as_object().unwrap();
+    assert_eq!(r["price"], 7.0);
+    // 製品ページの {part} は品の名前（カタログの一覧と同じ）
+    assert_eq!(r["url"], "https://example.com/T1_M");
+    let at = |k: &str| r.keys().position(|x| x == k).unwrap();
+    assert_eq!(at("count"), at("part") + 1, "{:?}", r.keys());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// 部品表: ユーザーカタログの波長板・偏光子、状態で入れ替わる玉（状態ごとと和集合）、置いた品ごとの座標
 #[test]
 fn bom_follows_states_and_catalog_items() {

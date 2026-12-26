@@ -29,6 +29,10 @@
   意味が違う。デフォーカスの Z4 は √3 倍）。前の値が要るときは `kind` に `standard` と書く。GUI では、前の版で standard を選んで保存した
   カードにも種類は書かれていないので、カードの設定で standard を選び直す（種類は図の題と縦軸に出る）。`fringe` は 37 項までなので、`terms` を
   38 以上にして `kind` を省くとエラーになる。照合のファイル（`verify`）も、`config` に `kind` が無ければ書き足す
+- 部品表（`bom`、レポート、レイアウト図の品の名前の注記）の型番は、注文の型番になった（`LMR1_M` → `LMR1/M`。カタログの `slash` があるとき）。
+  プロジェクトの `parts` を型番で書いていたら、`part` を注文の型番に直す（`LMR1_M` のままの項目は、どの品にも当たらず価格・メモが出ない）。
+  `count` の列は `part` の隣に移った（CSV を列の番号で読んでいたら直す）
+- Rust の `lensbench_cad::detail::details()` は `Option` でなく `Details` を返す（詳しい形を読めないビルドでは、どの部品も簡易外形になる）
 - Rust の `lensbench_analysis::polgrid` の `basis_coeffs`・`obj_dir` を消した。入射の偏光を光線に垂直な面の正規直交の基底で与えるときは、
   `PolIn::new(..).basis(PolBasis::Orthonormal)` と書く。`PolGrid::trace` は引数に `PolBasis` を取り（前と同じ値は `Projected`）、格子の値は
   6 つ（Jones 行列と z 成分）になった

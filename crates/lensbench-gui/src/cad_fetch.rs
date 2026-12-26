@@ -12,9 +12,7 @@ use lensbench_core::LockExt;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 
-use lensbench_gui_base::i18n::tr;
-#[cfg(target_arch = "wasm32")]
-use lensbench_gui_base::i18n::trf;
+use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_gui_model::catalog::cad;
 use lensbench_gui_model::catalog::LensRow;
 
@@ -39,6 +37,16 @@ pub(crate) fn set_web_store(url: Option<String>) {
 #[cfg(target_arch = "wasm32")]
 fn web_store() -> Option<String> {
     WEB_STORE.lock_ok().clone()
+}
+
+/// `AbortSignal.timeout(ms)`（無いブラウザなら None）
+#[cfg(target_arch = "wasm32")]
+fn abort_after(g: &wasm_bindgen::JsValue, ms: f64) -> Option<wasm_bindgen::JsValue> {
+    use wasm_bindgen::JsCast;
+    let class = js_sys::Reflect::get(g, &"AbortSignal".into()).ok()?;
+    let f = js_sys::Reflect::get(&class, &"timeout".into()).ok()?;
+    let f: js_sys::Function = f.dyn_into().ok()?;
+    f.call1(&class, &ms.into()).ok()
 }
 
 /// Web 版: 置き場から品の STEP を取って vfs のキャッシュに入れる（キャッシュにあれば取らない）。簡易外形との照合は、
@@ -68,8 +76,13 @@ async fn web_fetch(store: String, name: String, step: String) -> Result<bool, St
             .map_err(js)?
             .dyn_into()
             .map_err(js)?;
+        // 黙っている置き場をいつまでも待たない（ネイティブの全体の限りと同じ）
+        let init = js_sys::Object::new();
+        if let Some(signal) = abort_after(&g, 120_000.0) {
+            Reflect::set(&init, &"signal".into(), &signal).map_err(js)?;
+        }
         let p: Promise = f
-            .call1(&g, &url.as_str().into())
+            .call2(&g, &url.as_str().into(), &init)
             .map_err(js)?
             .dyn_into()
             .map_err(js)?;
@@ -113,7 +126,8 @@ async fn web_fetch(store: String, name: String, step: String) -> Result<bool, St
 /// 品の取得の状態
 #[derive(Debug, Clone)]
 pub(crate) enum CadState {
-    Pending,
+    /// 取っている（頼んだときの画面の時計 [s]）
+    Pending(f64),
     /// serve の `cad_step` と同じ結果
     Done(Value),
     Failed(String),
@@ -177,10 +191,11 @@ impl CadFetcher {
     /// step は品の `cad.step`
     #[cfg_attr(not(target_arch = "wasm32"), allow(unused_variables))]
     fn start(&mut self, ctx: &egui::Context, key: (String, String), step: String) {
-        if matches!(self.state.get(&key), Some(CadState::Pending)) {
+        if matches!(self.state.get(&key), Some(CadState::Pending(_))) {
             return;
         }
-        self.state.insert(key.clone(), CadState::Pending);
+        let now = ctx.input(|i| i.time);
+        self.state.insert(key.clone(), CadState::Pending(now));
         #[cfg(not(target_arch = "wasm32"))]
         self.calls.push(cad::call_of(&key));
         #[cfg(target_arch = "wasm32")]
@@ -237,9 +252,13 @@ impl CadFetcher {
             if let Some(key) = cad::key_of(r) {
                 let st = self.state.get(&key).cloned();
                 match st {
-                    Some(CadState::Pending) => {
+                    Some(CadState::Pending(since)) => {
                         ui.spinner();
-                        ui.label(tr("Fetching the STEP…"));
+                        let s = (ui.input(|i| i.time) - since).max(0.0) as u64;
+                        ui.label(trf("Fetching the STEP… {} s", &[&s]))
+                            .on_hover_text(tr(
+                                "Stops with a message when the store or the vendor does not answer",
+                            ));
                     }
                     _ => {
                         if ui
@@ -255,7 +274,7 @@ impl CadFetcher {
         });
         if let Some(st) = cad::key_of(r).and_then(|k| self.state.get(&k)) {
             match st {
-                CadState::Pending => {}
+                CadState::Pending(_) => {}
                 CadState::Done(v) => {
                     let path = v["path"].as_str().unwrap_or("");
                     let l = ui

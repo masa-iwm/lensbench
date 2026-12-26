@@ -215,12 +215,14 @@ pub fn load_detail(
 pub const MEMO_MAX: usize = 64;
 
 /// 詳しい形の読み手（書き出し・表示の設定 `mech_detail` に渡す）。feature `mesh` が無いか、
-/// `--cfg lensbench_no_mesh` で組んだときは None（詳しい形は描かない）
-pub fn details() -> Option<lensbench_export::detail::Details> {
+/// `--cfg lensbench_no_mesh` で組んだときは何も読めない読み手（どの部品も簡易外形で、書き出しは断りを書く）
+pub fn details() -> lensbench_export::detail::Details {
     #[cfg(all(feature = "mesh", not(lensbench_no_mesh)))]
-    return Some(lensbench_export::detail::Details::new(load_detail));
+    return lensbench_export::detail::Details::new(load_detail);
     #[cfg(not(all(feature = "mesh", not(lensbench_no_mesh))))]
-    None
+    lensbench_export::detail::Details::new(
+        |_: &str, _: Option<f64>, _: Option<lensbench_export::detail::Fold>| None,
+    )
 }
 
 /// STEP を gzip にする（キャッシュと置き場の形）

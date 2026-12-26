@@ -836,7 +836,7 @@ fn execute(cmd: Cmd) -> Result<(bool, Value), AppError> {
                 segments: Some(segments),
                 rings: Some(rings),
                 tube,
-                mech_detail: mech_detail.then(lensbench_cad::detail::details).flatten(),
+                mech_detail: mech_detail.then(lensbench_cad::detail::details),
                 notes,
                 note_size,
                 note_digits,

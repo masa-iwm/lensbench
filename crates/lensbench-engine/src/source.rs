@@ -406,7 +406,7 @@ impl lensbench_analysis::Source for FileSource<'_> {
                 let mut row = serde_json::to_value(it).unwrap_or_default();
                 if it.origin == lensbench_project::bom::Origin::Catalog && !refs.is_empty() {
                     let mut o = serde_json::json!({
-                        "vendor": it.vendor, "part": it.part, "url": it.url, "description": it.title,
+                        "vendor": it.vendor, "part": it.name, "url": it.url, "description": it.title,
                     });
                     lensbench_catalog::spec::apply_overlays(&mut o, &refs);
                     row["url"] = o["url"].clone();

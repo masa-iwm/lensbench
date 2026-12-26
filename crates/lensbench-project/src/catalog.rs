@@ -18,6 +18,10 @@ pub struct UserCatalog {
     /// 品の url が無いときの製品ページ（`{part}` を型番に置き換える）。同じメーカーのほかのカタログ（ZMF・.zmx）の品にも当てる
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub url_template: String,
+    /// 品の名前で `/` の代わりに使っている字（`_` なら品 `LMR1_M` の注文の型番は `LMR1/M`）。部品表の型番を注文の型番に戻す。
+    /// 空なら名前がそのまま型番
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub slash: String,
     /// 同じメーカーのほかのカタログの品へ足す仕様・リンク: 型番のパターン（`*`・`?`）→ 中身
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub overlay: BTreeMap<String, catalog_spec::Overlay>,
@@ -42,6 +46,7 @@ impl Default for UserCatalog {
             vendor: String::new(),
             items: BTreeMap::new(),
             url_template: String::new(),
+            slash: String::new(),
             overlay: BTreeMap::new(),
             coatings: BTreeMap::new(),
             coating_file: String::new(),
@@ -962,6 +967,15 @@ pub struct MechOn {
 }
 
 impl UserCatalog {
+    /// 品 name の注文の型番（[`UserCatalog::slash`]）
+    pub fn part_number(&self, name: &str) -> String {
+        if self.slash.is_empty() {
+            name.to_string()
+        } else {
+            name.replace(&self.slash, "/")
+        }
+    }
+
     /// JSON から読む。品の欄の組み合わせも確かめる（[`UserItem`]）。組み合わせの誤りは `items.<名前>: <理由>`
     pub fn from_json(txt: &str) -> lensbench_core::Result<UserCatalog> {
         let cat: UserCatalog = serde_json::from_str(txt).map_err(|e| {

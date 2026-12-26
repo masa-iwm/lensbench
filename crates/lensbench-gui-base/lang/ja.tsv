@@ -1107,7 +1107,8 @@ This STEP is a mechanical part without glass (tube, cage plate or mount), so the
 Connect after {}	{} の後ろにつなぐ
 Connects to the back end of the earlier part. If both ends have threads, checks that they mate and overlaps by the male thread length	前の部品の後ろの端につなぎます。両方の端にねじがあれば、合うか確かめ、オスのねじの分だけ重ねます
 Places the part reversed (light enters from its back end; bores, seat and end threads are swapped too)	部品を反転して置きます（光が部品の後ろの端から入ります。穴・座・両端のねじも入れ替わります）
-Fetching the STEP…	STEP を取得しています…
+Fetching the STEP… {} s	STEP を取得しています… {} 秒
+Stops with a message when the store or the vendor does not answer	保管場所や配布元から返事が無ければ、止めてお知らせします
 Could not fetch the STEP (drawing the simple outline): {}	STEP を取得できませんでした（簡易外形で描きます）: {}
 STEP: {}{}	STEP: {}{}
 STEP (official)	STEP（公式）

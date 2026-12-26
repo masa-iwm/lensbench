@@ -3,7 +3,7 @@
 //! 以前は CLI クレートの中にあり、GUI・Web 版が CLI ごと（clap など）依存していた。
 //! - [`detail`] は STEP を測る・三角形にする・gzip（ネイティブと Web 版の両方）。三角形にする部分（truck）は
 //!   feature `mesh`（既定で有効）。外すか `--cfg lensbench_no_mesh` で組むと
-//!   [`detail::details`] は None（詳しい形は描かない）
+//!   [`detail::details`] は何も読めない読み手（簡易外形で描く）
 //! - 取る・置き場（[`Store`]）・アップロード（ネイティブだけ）
 //! - [`measure_cached`] はキャッシュにある STEP を測る（ネイティブと Web 版。serve の `cad_step` の Web 版はこれだけ）
 //! - [`cache`] は取った STEP のキャッシュのフォルダ・ファイルの名前（ネイティブと Web 版）

@@ -76,6 +76,39 @@ impl Details {
             .map(|m| m.step.is_none() && shown.contains(m.fold_with.as_str()))
             .collect()
     }
+
+    /// 簡易外形で描く部品（詳しい形が無いか、STEP を読めない部品。[`Details::hidden`] の枝は数えない）
+    pub fn simple<'a>(
+        &self,
+        ms: &'a [crate::scene::MechShape],
+    ) -> Vec<&'a crate::scene::MechShape> {
+        let hidden = self.hidden(ms);
+        ms.iter()
+            .zip(hidden)
+            .filter(|(m, h)| !h && self.of(m).is_none())
+            .map(|(m, _)| m)
+            .collect()
+    }
+}
+
+/// 詳しい形を頼まれたのに簡易外形で書いた部品の断り（無ければ None）。光軸を折る部品の 2 つの枝は 1 つに、
+/// 重ねた構成の同じ部品も 1 つに数える
+pub(crate) fn simple_note(ms: &[&crate::scene::MechShape]) -> Option<String> {
+    let mut names: Vec<&str> = Vec::new();
+    for m in ms {
+        if !names.contains(&m.name.as_str())
+            && (m.fold_with.is_empty() || !names.contains(&m.fold_with.as_str()))
+        {
+            names.push(&m.name);
+        }
+    }
+    (!names.is_empty()).then(|| {
+        format!(
+            "{} mechanical part(s) are written as the simple outline, not the detailed shape (no readable STEP has been fetched for them): {}",
+            names.len(),
+            names.join(", ")
+        )
+    })
 }
 
 impl std::fmt::Debug for Details {

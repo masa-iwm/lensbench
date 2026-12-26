@@ -1518,8 +1518,6 @@ table_rows must be true or false	table_rows は true か false にしてくだ�
 strict_macros must be true or false	strict_macros は true か false にしてください
 step must be a string	step は文字列にしてください
 notes must be a string (labels, dims, all or none)	notes は文字列（labels・dims・all・none）にしてください
-the store can't be read ({u})	保管場所を読めません（{u}）
-the STEP can't be fetched ({url})	STEP を取れません（{url}）
 no mirror surface	ミラーの面がありません
 no lenses	レンズがありません
 a system file can't draw overlaid configurations (--cfgs, --states and --beam-paths are only for .zmx and projects)	システムファイルは状態を重ねて描けません（--cfgs・--states・--beam-paths は .zmx・プロジェクトだけ）
@@ -1844,6 +1842,9 @@ the gzip content is too large	gzip の中身が大きすぎます
 {name} has no STEP URL (cad.step)	{name} に STEP の URL（cad.step）がありません
 a store that gets a token must be https: {u}	トークンを送る保管場所は https だけ: {u}
 the store content is not a STEP ({}): {e}	保管場所の中身が STEP ではありません（{}）: {e}
+{} mechanical part(s) are written as the simple outline, not the detailed shape (no readable STEP has been fetched for them): {}	機構部品 {} 個は詳しい形でなく簡易外形でエクスポートしました（読める STEP を取得していません）: {}
+the transfer didn't finish in time	時間内に受け渡しが終わりませんでした
+timed out waiting for the server	サーバーから返事が無いので時間切れにしました
 the store can't be read ({u}): {e}	保管場所を読めません（{u}）: {e}
 the store content is too large: {u}	保管場所の中身が大きすぎます: {u}
 not uploading to a read-only store (put a write token in LENSBENCH_CAD_STORE_ID and LENSBENCH_CAD_STORE_SECRET): {}	読み取り専用の保管場所には上げません（書き込み用のトークンを環境変数 LENSBENCH_CAD_STORE_ID・LENSBENCH_CAD_STORE_SECRET に）: {}

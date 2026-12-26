@@ -1080,6 +1080,7 @@ pub fn write_step<W: Write>(w: &mut W, sc: &Scene, o: &OptionsStep) -> std::io::
     }
     // 詳しい形を描く光軸を折る部品の対の枝は書かない
     let hidden = o.mech_detail.as_ref().map(|d| d.hidden(&sc.mechs));
+    let mut simple = Vec::new();
     for (k, m) in sc.mechs.iter().enumerate() {
         if hidden.as_ref().is_some_and(|h| h[k]) {
             continue;
@@ -1090,12 +1091,14 @@ pub fn write_step<W: Write>(w: &mut W, sc: &Scene, o: &OptionsStep) -> std::io::
                 items.extend(v);
                 continue;
             }
+            simple.push(m);
         }
         for (k, q) in m.rings.iter().enumerate() {
             items.push(solid_ring(&mut e, m, k, *q));
             rep.mechs += 1;
         }
     }
+    rep.notes.extend(crate::detail::simple_note(&simple));
     // 光線と面の縁
     let mut curves = Vec::new();
     for r in &sc.rays {

@@ -35,8 +35,11 @@ pub struct Item {
     pub origin: Origin,
     /// メーカー（ユーザーカタログはそのメーカー、無ければファイルのあるフォルダの名前）。特注は空
     pub vendor: String,
-    /// 型番。特注は空
+    /// 注文の型番（[`UserCatalog::part_number`]）。特注は空
     pub part: String,
+    /// カタログの品の名前（品の仕様・リンクを引く鍵。特注は空）
+    #[serde(default)]
+    pub name: String,
     /// 品の名前・説明（カタログの title か description）。特注は空
     pub title: String,
     /// 製品ページ（カタログの url。メーカーの url_template・overlay は呼ぶ側が足す）
@@ -97,6 +100,7 @@ pub fn items(p: &Project, env: &Env, faces: &[Option<FaceId>]) -> Vec<Item> {
             origin: Origin::Custom,
             vendor: String::new(),
             part: String::new(),
+            name: String::new(),
             title: String::new(),
             url: String::new(),
             reversed: m.reversed,
@@ -108,7 +112,7 @@ pub fn items(p: &Project, env: &Env, faces: &[Option<FaceId>]) -> Vec<Item> {
         match &m.source {
             Some(src) => {
                 w.catalog(&mut it, src, &env.base, ItemKind::Mount);
-                item_name = it.part.clone();
+                item_name = it.name.clone();
             }
             None => {
                 it.kind = mech_kind(m.mech.as_ref());
@@ -199,6 +203,7 @@ impl Walk<'_, '_, '_> {
             origin: Origin::Custom,
             vendor: String::new(),
             part: String::new(),
+            name: String::new(),
             title: String::new(),
             url: String::new(),
             reversed: false,
@@ -230,10 +235,13 @@ impl Walk<'_, '_, '_> {
         it.origin = Origin::Catalog;
         let (v, p) = src.name();
         it.vendor = v.to_string();
+        it.name = p.to_string();
         it.part = p.to_string();
         it.kind = dflt.as_str().into();
         if let Ok(Some((f, name, ui))) = crate::part_source::user_item(base, self.env, src) {
-            it.part = name;
+            let cat = UserCatalog::load_shared(&f).ok();
+            it.part = cat.as_ref().map_or(name.clone(), |c| c.part_number(&name));
+            it.name = name;
             if let Some(k) = ui.kind {
                 it.kind = k.as_str().into();
             } else if let Some(k) = item_kind_of(ui.blocks()) {
@@ -246,8 +254,7 @@ impl Walk<'_, '_, '_> {
                 ui.title.clone()
             };
             if it.vendor.is_empty() {
-                it.vendor = UserCatalog::load_shared(&f)
-                    .ok()
+                it.vendor = cat
                     .map(|c| c.vendor.trim().to_string())
                     .filter(|v| !v.is_empty())
                     .unwrap_or_else(|| crate::folder_name(&f));

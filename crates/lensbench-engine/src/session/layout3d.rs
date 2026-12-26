@@ -44,7 +44,7 @@ impl Layout3d {
         let o = mesh::Options3D {
             segments: 32,
             rings: 6,
-            mech_detail: mech_detail.then(lensbench_cad::detail::details).flatten(),
+            mech_detail: mech_detail.then(lensbench_cad::detail::details),
             ..Default::default()
         };
         // 立体と面だけ網に（光線は折れ線で別に）

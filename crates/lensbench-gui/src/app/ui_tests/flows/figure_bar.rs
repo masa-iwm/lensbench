@@ -249,6 +249,33 @@ fn flow_export_layout() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+/// 「機構部品を詳しい形で」を入れて書き出すと、STEP を取っていない部品の名前が下の行に出る。入れなければ出ない
+#[test]
+fn flow_export_names_simple_parts() {
+    let mut d = Drive::new(
+        "export simple parts",
+        open("examples/projects/P19_tube_cage.json"),
+    );
+    let dir = std::env::temp_dir().join(format!("lb-flow-simple-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    for detail in [false, true] {
+        d.h.state_mut().c.s.rays.mech_detail = detail;
+        d.figure_more("Export the layout…");
+        d.press("STEP (3D)");
+        crate::files::answer_next(Some(dir.join("a.step")));
+        d.press_near("Export…", "Export the layout");
+        d.settle();
+        let t = d.app().c.d.status.text.clone();
+        assert!(t.contains("a.step"), "[export simple parts] {t}");
+        assert_eq!(
+            t.contains("simple outline") && t.contains("tube"),
+            detail,
+            "[export simple parts] {t}"
+        );
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 /// 木の「＋」: 選んだ要素の後ろに入り、足した物が選ばれる。光束・光源も足せて、右の設定にその欄が出る
 #[test]
 fn flow_add_from_tree() {

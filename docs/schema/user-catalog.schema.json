@@ -6313,6 +6313,10 @@
       "description": "カメラの品が使うセンサ（センサの型番 → 画素・画素数・フィルタ・量子効率と出どころ）。品の `camera.sensor_model`\nに名前を書く。同じセンサの機種違いは量子効率を写さずにここを引く",
       "type": "object"
     },
+    "slash": {
+      "description": "品の名前で `/` の代わりに使っている字（`_` なら品 `LMR1_M` の注文の型番は `LMR1/M`）。部品表の型番を注文の型番に戻す。\n空なら名前がそのまま型番",
+      "type": "string"
+    },
     "url_template": {
       "description": "品の url が無いときの製品ページ（`{part}` を型番に置き換える）。同じメーカーのほかのカタログ（ZMF・.zmx）の品にも当てる",
       "type": "string"

@@ -14,6 +14,7 @@ use lensbench_core::LockExt;
 use lensbench_project::UserItem;
 use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 /// 置き場とやりとりする本文の大きさの上限（受け口の上限と同じ。STEP は gzip で約 1/4 になる）
 const MAX_BYTES: u64 = 64 << 20;
@@ -105,7 +106,7 @@ fn fetch_item_from(
             }
             None => {
                 source = Source::Vendor;
-                step_bytes(download(url)?)?
+                step_bytes(download(url, SILENT, TOTAL)?)?
             }
         };
         write_cache(dir, &path, &crate::detail::gzip(&b))?;
@@ -280,9 +281,7 @@ impl Store {
 
     fn agent() -> ureq::Agent {
         // Access のログインへの転送は追わずに誤りにする（ログインのページを STEP と取り違えない）
-        ureq::Agent::config_builder()
-            .timeout_global(Some(std::time::Duration::from_secs(120)))
-            .user_agent(concat!("lensbench/", env!("CARGO_PKG_VERSION")))
+        limited(SILENT, TOTAL)
             .http_status_as_error(false)
             .max_redirects(0)
             .max_redirects_will_error(false)
@@ -330,6 +329,7 @@ impl Store {
         let mut r = self
             .auth(Self::agent().get(&u))
             .call()
+            .map_err(why)
             .map_err(|e| format!("the store can't be read ({u}): {e}"))?;
         let st = r.status().as_u16();
         if st == 404 {
@@ -343,9 +343,8 @@ impl Store {
             .as_reader()
             .take(MAX_BYTES + 1)
             .read_to_end(&mut b)
-            .map_err(lensbench_core::Error::io_at(format!(
-                "the store can't be read ({u})"
-            )))?;
+            .map_err(why_io)
+            .map_err(|e| format!("the store can't be read ({u}): {e}"))?;
         if b.len() as u64 > MAX_BYTES {
             return Err(format!("the store content is too large: {u}").into());
         }
@@ -390,6 +389,7 @@ impl Store {
                 },
             )
             .send(body)
+            .map_err(why)
             .map_err(|e| format!("can't upload to the store ({u}): {e}"))?;
         let st = r.status().as_u16();
         if (200..300).contains(&st) {
@@ -406,6 +406,7 @@ impl Store {
         let r = self
             .auth(Self::agent().head(&u))
             .call()
+            .map_err(why)
             .map_err(|e| format!("the store can't be read ({u}): {e}"))?;
         match r.status().as_u16() {
             200 => Ok(true),
@@ -787,28 +788,65 @@ pub fn upload_file(
     u
 }
 
-/// URL の中身（http・https。環境変数のプロキシを使う）
-fn download(url: &str) -> lensbench_core::Result<Vec<u8>> {
+/// 相手が黙っている時間の限り。つながらない所（パケットを捨てる網など）で、全体の限り [`TOTAL`] まで待たせない
+const SILENT: Duration = Duration::from_secs(20);
+
+/// 1 回のやりとり全体の限り（遅い回線で大きい STEP を取る分）
+const TOTAL: Duration = Duration::from_secs(120);
+
+/// 時間の限りを決めた HTTP の設定: 名前を引く・つなぐ・答えの頭を待つのがそれぞれ silent まで、本文は silent の間
+/// 1 バイトも進まなければやめる。全体は total まで
+fn limited(
+    silent: Duration,
+    total: Duration,
+) -> ureq::config::ConfigBuilder<ureq::typestate::AgentScope> {
+    let s = Some(silent);
+    ureq::Agent::config_builder()
+        .timeout_global(Some(total))
+        .timeout_resolve(s)
+        .timeout_connect(s)
+        .timeout_recv_response(s)
+        .timeout_per_read(s)
+        .timeout_per_write(s)
+        .user_agent(concat!("lensbench/", env!("CARGO_PKG_VERSION")))
+}
+
+/// 通信の誤りの文（時間切れは分かる文に）
+fn why(e: ureq::Error) -> String {
+    match e {
+        // 届いてはいるが、全体の限りまでに終わらなかった
+        ureq::Error::Timeout(ureq::Timeout::Global) => TOO_SLOW.into(),
+        ureq::Error::Timeout(_) => TIMED_OUT.into(),
+        e => e.to_string(),
+    }
+}
+
+/// 本文を読む間の誤りの文（ureq は時間切れを io の誤りに包む）
+fn why_io(e: std::io::Error) -> String {
+    why(ureq::Error::from(e))
+}
+
+const TIMED_OUT: &str = "timed out waiting for the server";
+const TOO_SLOW: &str = "the transfer didn't finish in time";
+
+/// URL の中身（http・https。環境変数のプロキシを使う）。相手が silent の間黙るか、total までに終わらなければ誤り
+fn download(url: &str, silent: Duration, total: Duration) -> lensbench_core::Result<Vec<u8>> {
     if !(url.starts_with("https://") || url.starts_with("http://")) {
         return Err(format!("STEP URLs must be http(s): {url}").into());
     }
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .timeout_global(Some(std::time::Duration::from_secs(120)))
-        .user_agent(concat!("lensbench/", env!("CARGO_PKG_VERSION")))
-        .build()
-        .into();
+    let agent: ureq::Agent = limited(silent, total).build().into();
     let mut r = agent
         .get(url)
         .call()
+        .map_err(why)
         .map_err(|e| format!("the STEP can't be fetched ({url}): {e}"))?;
     let mut b = Vec::new();
     r.body_mut()
         .as_reader()
         .take(MAX_STEP + 1)
         .read_to_end(&mut b)
-        .map_err(lensbench_core::Error::io_at(format!(
-            "the STEP can't be fetched ({url})"
-        )))?;
+        .map_err(why_io)
+        .map_err(|e| format!("the STEP can't be fetched ({url}): {e}"))?;
     if b.len() as u64 > MAX_STEP {
         return Err(format!("the STEP is too large (over {} MB): {url}", MAX_STEP >> 20).into());
     }
@@ -879,6 +917,43 @@ mod tests {
         let gz = std::fs::read(&p).unwrap();
         assert_eq!(step_bytes(gz).unwrap(), b"ISO-10303-21;");
         std::fs::remove_dir_all(&d).ok();
+    }
+
+    /// つながるが黙っている口・本文の途中で止まる口では、全体の限りを待たずに時間切れの誤りになる。少しずつ届き続ける口は
+    /// 黙っていないので、全体の限りで別の文の誤りになる
+    #[test]
+    fn a_silent_server_times_out() {
+        use std::io::Write;
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", l.local_addr().unwrap());
+        std::thread::spawn(move || {
+            let mut kept = Vec::new();
+            for mut s in l.incoming().flatten() {
+                let mut buf = [0u8; 1024];
+                let n = s.read(&mut buf).unwrap_or(0);
+                let head = b"HTTP/1.1 200 OK\r\nContent-Length: 9999\r\n\r\nISO";
+                if buf[..n].starts_with(b"GET /half") {
+                    let _ = s.write_all(head);
+                } else if buf[..n].starts_with(b"GET /slow") {
+                    let _ = s.write_all(head);
+                    while s.write_all(b"x").is_ok() {
+                        std::thread::sleep(Duration::from_millis(20));
+                    }
+                }
+                kept.push(s);
+            }
+        });
+        let ms = Duration::from_millis;
+        for (p, total, why) in [
+            ("quiet", TOTAL, TIMED_OUT),
+            ("half", TOTAL, TIMED_OUT),
+            ("slow", ms(2000), TOO_SLOW),
+        ] {
+            let t = std::time::Instant::now();
+            let e = download(&format!("{base}/{p}"), ms(1000), total).unwrap_err();
+            assert!(e.to_string().ends_with(why), "{p}: {e}");
+            assert!(t.elapsed() < Duration::from_secs(10), "{p}");
+        }
     }
 
     #[test]

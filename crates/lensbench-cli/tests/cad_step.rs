@@ -308,6 +308,38 @@ fn detail_is_drawn(dir: &std::path::Path, cat: &std::path::Path, cache: &std::pa
     let f = s.frame.clone().expect("枠");
     assert_eq!((f.length, f.outer_diameter), (8.89, 40.64), "{s:?}");
     assert_eq!(f.outline, lensbench_project::MechOutline::Square);
+    simple_parts_are_named(&p, cache);
+}
+
+/// STEP の無い部品は簡易外形で書き、名前を挙げて断る。詳しい形を頼まなければ断らない
+fn simple_parts_are_named(p: &std::path::Path, cache: &std::path::Path) {
+    let dir = p.parent().unwrap();
+    let mut v: Value = serde_json::from_slice(&std::fs::read(p).unwrap()).unwrap();
+    v["mechanics"].as_array_mut().unwrap().push(json!({ "name": "ring",
+        "mech": { "bores": [{ "z0": 0, "z1": 2, "diameter": 20 }], "length": 2, "outer_diameter": 30 },
+        "offset": [0, 0, 15] }));
+    std::fs::write(p, v.to_string()).unwrap();
+    for ext in ["step", "stl", "glb", "svg"] {
+        for detail in [true, false] {
+            let mut c = Command::new(env!("CARGO_BIN_EXE_lensbench"));
+            c.args(["layout", p.to_str().unwrap(), "--glass-dir", "tests/glass"])
+                .args(["--rays", "0", "--json", "--out"])
+                .arg(dir.join(format!("n.{ext}")))
+                .args(detail.then_some("--mech-detail"))
+                .env("LENSBENCH_CAD_CACHE", cache)
+                .current_dir(root());
+            let o = c.output().unwrap();
+            assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+            let v: Value = serde_json::from_slice(&o.stdout).unwrap();
+            let notes = v["written"][0]["notes"].to_string();
+            if detail && ext != "svg" {
+                assert!(notes.contains("1 mechanical part(s)"), "{ext}: {notes}");
+                assert!(notes.contains("for them): ring\""), "{ext}: {notes}");
+            } else {
+                assert_eq!(notes, "null", "{ext} {detail}");
+            }
+        }
+    }
 }
 
 fn b4(b: &[u8]) -> [u8; 4] {

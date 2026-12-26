@@ -43,12 +43,12 @@ pub struct BomRow {
     pub origin: Origin,
     /// メーカー（特注は空）
     pub vendor: String,
-    /// 型番（特注は空）
+    /// 注文の型番（特注は空）
     pub part: String,
-    /// 品の名前・説明（カタログから。検出器は種類）
-    pub title: String,
     /// 個数（置いた品ごとの行は 1）
     pub count: usize,
+    /// 品の名前・説明（カタログから。検出器は種類）
+    pub title: String,
     /// 置いた所: ブロックの id か機構部品の名前（取り込みの中は `外/中`）。id の無いブロックは木の中の位置（各段の id か
     /// 「#番号」、BS の腕は口の名前 b・c・d。例 `#3`・`G1/#2`）。品ごとの行は置いた所をカンマで並べる
     pub at: String,

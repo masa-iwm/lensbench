@@ -384,6 +384,11 @@ impl Core {
                     "Exported the layout to {}",
                     &[&v["written"].as_str().unwrap_or_default()],
                 );
+                // 簡易外形で書いた機構部品など
+                for n in v["notes"].as_array().into_iter().flatten() {
+                    let n = n.as_str().unwrap_or_default();
+                    text = format!("{text}\n{}", lensbench_core::i18n::tr(n));
+                }
             }
             Tag::SurfData(j) => {
                 self.d.p.ld.insp.set(j, v);

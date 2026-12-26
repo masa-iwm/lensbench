@@ -196,9 +196,7 @@ impl LayoutReq {
 
     /// 機構部品の詳しい形の読み手（mech_detail のとき）
     fn details(&self) -> Option<lensbench_export::detail::Details> {
-        self.mech_detail
-            .then(lensbench_cad::detail::details)
-            .flatten()
+        self.mech_detail.then(lensbench_cad::detail::details)
     }
 }
 
