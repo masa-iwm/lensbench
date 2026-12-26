@@ -203,6 +203,58 @@ fn paste_all(rows: &[Row], at: &[usize], ci: usize, text: &str, clip: Option<&Cl
     p.acts(text)
 }
 
+/// 表計算を通って桁が丸まっただけの値は、見出しつきでも行の並びでも書かない（変えられないセルなら断りも出さない）。
+/// 見せる桁の中で変えた値と、1 つだけ貼る値は書く
+#[test]
+fn values_rounded_by_a_spreadsheet_are_not_pasted() {
+    let mut rows = linked_rows();
+    rows[1].r = 23.6123456789012;
+    rows[1].k = -1.23456789e-7;
+    let cols = Col::all(0);
+    let rounded = |t: &str| {
+        let t = t.replace("23.6123456789012", "23.61234568");
+        let small = lensbench_gui_base::text::edit_num(-1.23456789e-7);
+        assert!(t.contains("23.61234568") && t.contains(&small), "{t}");
+        t.replace(&small, "-1.23457E-07")
+    };
+    let all: Vec<usize> = (0..rows.len()).collect();
+    let whole = rounded(&copy_text(&rows, &all, &cols, true).0);
+    assert_eq!(paste_all(&rows, &all, 0, &whole, None), []);
+    let line = rounded(&copy_text(&rows, &[1], &cols, false).0);
+    assert_eq!(paste_all(&rows, &[1], 0, &line, None), []);
+    let fixed = |_: usize, _: Col| Some("fixed".to_string());
+    assert_eq!(paste_acts(&rows, &[1], &cols, &cols, 0, &line, &fixed), []);
+    let fields = |a: Vec<Act>| match &a[..] {
+        [Act::Fields { j: 1, fields }] => serde_json::to_value(fields).unwrap(),
+        a => panic!("{a:?}"),
+    };
+    let edited = whole.replace("23.61234568", "23.6123");
+    assert_eq!(
+        fields(paste_all(&rows, &all, 0, &edited, None)),
+        json!({"r": 23.6123})
+    );
+    let r = cols.iter().position(|c| *c == Col::R).unwrap();
+    let one = paste_all(&rows, &[1], r, "23.61234568", None);
+    assert_eq!(fields(one), json!({"r": 23.61234568}));
+    // ソルブを空にして外したセルには、丸まった値でなく今の全桁の値を書く
+    rows[3].t = 4.12345678901234;
+    let (th, st) = (tr("Thickness"), link_name(Col::T));
+    let off = format!("{th}\t{st}\n1\t\n2\t\n3\t\n4.123456789\t\n5\t");
+    let acts = paste_all(&rows, &all, 0, &off, None);
+    let [Act::Paste { ops, then }] = acts.as_slice() else {
+        panic!("{acts:?}")
+    };
+    assert_eq!(ops[0]["op"], "remove_solve");
+    let whole = Map::from_iter([("t".to_string(), json!(4.12345678901234))]);
+    assert_eq!(
+        then,
+        &[Act::Fields {
+            j: 3,
+            fields: whole
+        }]
+    );
+}
+
 /// 表全体は、ソルブのある列の分だけ右にソルブの列が付き、貼り戻しても何も変わらない。ソルブの字を変えると置き直し、
 /// 空にすると外して値を書く。読めない字は一覧に出し、そのセルは変えない
 #[test]

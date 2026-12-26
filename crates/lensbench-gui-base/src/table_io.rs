@@ -7,7 +7,8 @@
 //!   選んだ範囲の左上から右下へ当てる。行を名前で合わせられない見出しつきの字は上の行から順に当てるので、行の数が
 //!   足りない（行を足せない表では、違う）ときは、どの行の値か決められず何も書かない
 //! - 今の値と同じ値は書かない（表まるごとをコピーして貼り戻しても文書が変わらない。変えられないセルも、値が同じなら
-//!   誤りにしない）
+//!   誤りにしない）。表計算は桁の長い数を丸めて渡すので、2 つ以上のセルを貼るときは、今の値を表計算が見せる字も同じ値と
+//!   見る（[`unchanged`]）
 
 use std::ops::RangeInclusive;
 
@@ -232,6 +233,33 @@ fn same(old: &str, new: &str) -> bool {
             && matches!(a.to_ascii_lowercase().as_str(), "true" | "false"))
 }
 
+/// 表を貼るとき、文書が変わらないか: [`same`] か、今の値を表計算が見せる桁に丸めただけの数。1 つの値だけを貼るときは、
+/// 丸めた値に替えたいこともあるので [`same`] で比べる
+pub fn unchanged(old: &str, new: &str) -> bool {
+    same(old, new)
+        || matches!((old.trim().parse(), new.trim().parse()), (Ok(x), Ok(y)) if shown_as(x, y))
+}
+
+/// 数 `x` を、Excel が書式の無いセル（標準）で見せる字の値が `y` か。小数点を入れて 11 字までの桁に丸め、1e-4 より小さい数と
+/// 1e11 以上の数は 1.23457E-05 の形になる。ちょうど半分の値は 2 進では上にも下にもずれるので、どちらへ丸めた値も受ける
+fn shown_as(x: f64, y: f64) -> bool {
+    let a = x.abs();
+    if a == 0.0 || !a.is_finite() || !y.is_finite() {
+        return false;
+    }
+    // y をその桁で書いた字と、その桁の 1
+    let (t, unit) = if (1e-4..1e11).contains(&a) {
+        // 整数部の桁（1 より小さい数の 0 も 1 桁）
+        let whole = format!("{}", a.trunc()).len();
+        let places = 10usize.saturating_sub(whole);
+        (format!("{y:.places$}"), 10f64.powi(-(places as i32)))
+    } else {
+        let exp = a.log10().floor() as i32;
+        (format!("{y:.5e}"), 10f64.powi(exp - 5))
+    };
+    t.parse() == Ok(y) && (y - x).abs() <= 0.5 * unit * (1.0 + 1e-6)
+}
+
 /// 名前を比べる形に。Shift_JIS に無い「µ」（U+00B5）は表計算が「μ」（U+03BC）にして保存するので、同じ字と見る
 fn norm(s: &str) -> String {
     s.trim().to_lowercase().replace('\u{b5}', "\u{3bc}")
@@ -329,9 +357,11 @@ pub fn plan(
             return p;
         }
     }
+    let one = head.is_none() && lines.len() == 1 && lines[0].len() == 1;
+    let kept = if one { same } else { unchanged };
     let put = |p: &mut Plan, line: usize, r: usize, c: usize, v: &str| {
         let v = v.trim();
-        if r < n && same(&g.text(r, c), v) {
+        if r < n && kept(&g.text(r, c), v) {
             return;
         }
         if r >= n {

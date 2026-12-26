@@ -118,6 +118,8 @@ pub struct Paste<'a> {
 /// 貼り付けの段取り
 #[derive(Default)]
 struct Plan {
+    /// 2 つ以上のセルの表か（表計算が桁を丸めた値は、今の値と同じと見る）
+    table: bool,
     swap: Swap,
     acts: Vec<Act>,
     /// 変えられないので飛ばしたセルの数（今と同じ字は数えない）
@@ -169,6 +171,7 @@ impl Paste<'_> {
                     &[&lines.len(), &n],
                 ))];
             }
+            p.table = true;
             let map: Vec<Option<Dst>> = m.into_iter().map(|c| c.map(|c| all[c])).collect();
             for (j, cells) in lines.iter().enumerate() {
                 self.row(&mut p, j, &map, cells, &[]);
@@ -187,6 +190,7 @@ impl Paste<'_> {
             let clip = self.clip.map_or(&[][..], |c| c.cells(text));
             let one = lines.len() == 1 && lines[0].len() == 1;
             let fill = self.ranged && one;
+            p.table = !one;
             if !one && (self.targets.iter().take(lines.len())).any(|&j| (self.folded)(j)) {
                 return vec![Act::Refused(
                     tr("Open the block to change its surfaces").into(),
@@ -415,6 +419,10 @@ impl Paste<'_> {
         vals.retain(|v| keep.iter().all(|k| k.0 != v.0));
         vals.extend(keep.iter().map(|k| (k.0, k.1.as_str())));
 
+        let same = |p: &Plan, col: Col, t: &str| match p.table && col.numeric() {
+            true => table_io::unchanged(&col.edit_text(r0), t),
+            false => t.trim() == col.edit_text(r0),
+        };
         let mut r = r0.clone();
         let mut fields = Map::new();
         for (col, t) in vals {
@@ -426,16 +434,24 @@ impl Paste<'_> {
                     Some((_, Some(l))) if !l.is_empty() => continue,
                     Some(_) => {}
                     None if !r0.link(col).is_empty() => {
-                        p.skipped += usize::from(t.trim() != col.edit_text(r0));
+                        p.skipped += usize::from(!same(p, col, t));
                         continue;
                     }
                     None => {}
                 }
             }
             if (self.ro)(j, col).is_some() {
-                p.skipped += usize::from(t.trim() != col.edit_text(r0));
+                p.skipped += usize::from(!same(p, col, t));
                 continue;
             }
+            // 今の値のままか（種類を変えた行では、パラメータの意味が変わる）
+            let kept = r.typ == r0.typ && col != Col::Type && same(p, col, t);
+            if kept && !force {
+                continue;
+            }
+            // ソルブを外したセルには、表計算が丸めた値でなく今の値を
+            let now = (kept && col.numeric()).then(|| col.edit_text(r0));
+            let t = now.as_deref().unwrap_or(t);
             match write_act(&r, j, col, t, force) {
                 Some(Act::Edit {
                     col: Col::Type,
