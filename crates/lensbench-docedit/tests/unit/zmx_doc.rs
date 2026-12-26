@@ -116,7 +116,7 @@ fn zmx_files_open_as_the_expected_documents() {
     }
 }
 
-/// マルチコンフィグの .zmx（`tests/bs_configs`）は構成ごとの状態「Config k」を持つ文書になる。どれも構成 1 で要素に分け、
+/// マルチコンフィグの .zmx（`tests/bs_configs`）は構成ごとの状態（名前は「Config k」か構成の題名）を持つ文書になる。どれも構成 1 で要素に分け、
 /// 構成の違い（面・座標ブレークの無視や値・鏡の無視）は状態の値に。文書の形は期待値と同じで、状態 k を展開した系は
 /// 構成 k の系と同じ
 #[test]
@@ -137,6 +137,7 @@ fn multi_config_zmx_opens_with_states() {
         "cube",
         "plate",
         "plate_back",
+        "states",
     ] {
         let f = root.join(format!("tests/bs_configs/{name}.zmx"));
         let lo = lensbench_formats::zmx::LoadOptions {
@@ -146,7 +147,13 @@ fn multi_config_zmx_opens_with_states() {
         };
         let all = lensbench_formats::zmx::load_configs(&f, &lo, &[]).unwrap();
         let (q, _) = zmx_doc(&f, &gd, &[]).unwrap_or_else(|e| panic!("{name}: {e}"));
-        let names: Vec<String> = (1..=all.len()).map(|k| format!("Config {k}")).collect();
+        // 構成の題名（LTTL）があれば状態の名前になる
+        let names: Vec<String> = match name {
+            "states" => ["Wide", "Mid, 2x", "Tele", "Telecentric"]
+                .map(String::from)
+                .into(),
+            _ => (1..=all.len()).map(|k| format!("Config {k}")).collect(),
+        };
         let states: Vec<&str> = q.states.iter().map(|s| s.name.as_str()).collect();
         assert_eq!(states, names, "{name}");
         got.push_str(&format!("{name}: {}\n", outline(&q.blocks)));

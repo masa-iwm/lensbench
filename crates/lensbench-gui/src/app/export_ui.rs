@@ -4,15 +4,16 @@
 use super::*;
 
 impl Core {
-    /// 今の系を .zmx に書き出す
-    pub(super) fn write_zmx(&mut self) {
+    /// 系を .zmx に書き出す。状態は全部を構成として、current_state なら今の状態だけ
+    pub(super) fn write_zmx(&mut self, current_state: bool) {
         let d = crate::files::FileDialog::new().add_filter("Zemax", &["zmx"]);
-        self.save_as(d, |c, p| {
+        self.save_as(d, move |c, p| {
             c.call(
                 Tag::Write,
                 Call::Write {
                     path: p,
                     thermal: None,
+                    current_state,
                 },
             )
         });

@@ -41,6 +41,33 @@ fn flow_open_and_save_as() {
     );
 }
 
+/// 状態のある文書の .zmx の書き出し: 「.zmx にエクスポート…」は全部の状態、「今の状態だけ」は 1 つの構成
+#[test]
+fn flow_export_every_state_to_zmx() {
+    let mut d = Drive::quiet(
+        "export states",
+        open("examples/projects/P6_states_focus_group.json"),
+    );
+    let n = d.app().c.d.doc.truth_ref().states.len();
+    let dir = std::env::temp_dir().join(format!("lensbench-zmx-states-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let out = dir.join("a.zmx");
+    for (item, want) in [
+        ("Export to .zmx…", n),
+        ("Export the current state to .zmx…", 0),
+    ] {
+        crate::files::answer_next(Some(out.clone()));
+        d.menu(&["File", "Export", item]);
+        d.settle();
+        let text =
+            lensbench_core::glass::read_text(&out).unwrap_or_else(|e| panic!("[{item}] {e}"));
+        let titles = text.lines().filter(|l| l.starts_with("LTTL ")).count();
+        assert_eq!(titles, want, "[{item}]");
+        std::fs::remove_file(&out).unwrap();
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// メニュー「ファイル」は、窓に入る間は送らずに最後の項目まで見える（窓に余白があるのに高さ 400 で切れていた）
 #[test]
 fn flow_menus_show_every_item_that_fits() {

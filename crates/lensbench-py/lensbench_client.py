@@ -29,6 +29,7 @@ import socket
 import subprocess
 import sys
 import time
+import warnings
 from array import array
 
 try:  # numpy は無くてもよい
@@ -380,9 +381,13 @@ class Client:
         v.update(kw)
         return self.call("set", {"values": v})[0]["changed"]
 
-    def write(self, path) -> str:
-        """今の系を .zmx に書き出す（別アプリに渡す）"""
-        return self.call("write", {"path": os.fspath(path)})[0]["written"]
+    def write(self, path, current_state: bool = False) -> str:
+        """系を .zmx に書き出す（別アプリに渡す）。状態のあるプロジェクトは全部の状態を構成として書く
+        （current_state=True なら今の状態だけ）。書けなかったものは warnings で知らせる"""
+        r = self.call("write", {"path": os.fspath(path), "current_state": current_state})[0]
+        for n in r["notes"]:
+            warnings.warn(n, stacklevel=2)
+        return r["written"]
 
     def save(self, path) -> dict:
         """今の系を系ファイル（.json）に書く。written・system_hash を返す"""

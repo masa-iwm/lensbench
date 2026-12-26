@@ -22,7 +22,8 @@ pub(super) enum Msg {
     /// 最近のファイルの一覧を空にする（Web 版はクラウドのファイルの結び付きも消す）
     ClearRecent,
     RunAll,
-    WriteZmx,
+    /// .zmx に書き出す（true は今の状態だけ、false は全部の状態を構成として）
+    WriteZmx(bool),
     /// 系のレポート（HTML）を書き出す
     Report,
     /// 系のまとめを Excel のブックに書き出す
@@ -500,7 +501,7 @@ impl App {
                 crate::web_cloud::forget_known();
             }
             Msg::RunAll => self.run_all(false),
-            Msg::WriteZmx => self.c.write_zmx(),
+            Msg::WriteZmx(one) => self.c.write_zmx(one),
             Msg::Report => self.c.write_report(false),
             Msg::ReportExcel => self.c.write_report(true),
             Msg::Drawing => self.c.write_drawings(),

@@ -165,6 +165,7 @@ impl LayoutReq {
     /// 重ねる構成
     fn overlay(&self) -> crate::load::Overlay {
         crate::load::Overlay {
+            state_list: Vec::new(),
             cfgs: self.cfgs.clone(),
             states: self.states.clone(),
             paths: self.beam_paths.clone(),

@@ -74,7 +74,7 @@ fn round_trip(systems: &[System], names: &[String], tag: &str) {
     let dir = std::env::temp_dir().join(format!("lb_cfgzmx_{}_{tag}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let p = dir.join("multi.zmx");
-    zmx_write::save_configs(&p, systems).unwrap();
+    zmx_write::save_configs(&p, systems, names).unwrap();
     let opt = zmx::LoadOptions {
         catalog_dirs: vec![root().join("tests/glass")],
         ..Default::default()
@@ -164,7 +164,7 @@ fn mechanical_parts_round_trip() {
     round_trip(&ss, &["near".into(), "far".into()], "mech");
     // 傾いた部品の穴の端は書けない: その構成の番号を付けた注意
     let p = std::env::temp_dir().join(format!("lb_cfgnotes_{}.zmx", std::process::id()));
-    let notes = zmx_write::save_configs(&p, &[state(20.0, 3.0), state(25.0, 3.0)]).unwrap();
+    let notes = zmx_write::save_configs(&p, &[state(20.0, 3.0), state(25.0, 3.0)], &[]).unwrap();
     let _ = std::fs::remove_file(&p);
     let n = |t: &str| notes.iter().filter(|n| n.contains(t)).count();
     assert_eq!(n("were written as circular apertures"), 1, "{notes:?}");
@@ -178,7 +178,7 @@ fn mechanical_parts_round_trip() {
 }
 
 #[test]
-fn different_system_values_are_refused() {
+fn different_system_values_become_rows_or_are_refused() {
     let p = project("P16_twyman_green.json");
     let a = expand(
         &p,
@@ -207,12 +207,25 @@ fn different_system_values_are_refused() {
         Ok(())
     })
     .unwrap();
-    let e = zmx_write::write_configs(&[a, b])
+    // 波長の違いは WAVE の行になる
+    let txt = zmx_write::write_configs(&[a.clone(), b.clone()], &[]).unwrap();
+    assert!(txt.lines().any(|l| l.starts_with("WAVE ")), "no WAVE row");
+    // 波長の数の違いは行が無いので、違うものの名前を挙げて断る
+    b.edit_raw(|rx| {
+        rx.wavelengths.push(0.6);
+        rx.weights.push(1.0);
+        Ok(())
+    })
+    .unwrap();
+    let e = zmx_write::write_configs(&[a, b], &[])
         .unwrap_err()
         .message()
         .unwrap_or_default()
         .to_string();
-    assert!(e.contains("configuration 2"), "{e}");
+    assert!(
+        e.contains("configuration 2") && e.contains("wavelength"),
+        "{e}"
+    );
 }
 
 #[path = "../examples/bs_configs.rs"]
@@ -302,7 +315,7 @@ fn mce_rows_have_opticstudio_layout() {
             .0
         })
         .collect();
-    let txt = zmx_write::write_configs(&ss).unwrap();
+    let txt = zmx_write::write_configs(&ss, &[]).unwrap();
     let rows: Vec<&str> = txt.lines().filter(|l| l.starts_with("IGNR ")).collect();
     assert!(!rows.is_empty());
     for r in rows {
@@ -333,7 +346,7 @@ fn negative_zero_is_the_same_surface() {
     b.set_param(Param::new(j, Kind::Curv), -0.0).unwrap();
     assert!(b.surfaces[j].c.is_sign_negative());
     let one = zmx_write::write(&a).unwrap();
-    let two = zmx_write::write_configs(&[a, b]).unwrap();
+    let two = zmx_write::write_configs(&[a, b], &[]).unwrap();
     let surfs = |t: &str| t.lines().filter(|l| l.starts_with("SURF ")).count();
     assert_eq!(surfs(&one), surfs(&two), "同じ面の並びのまま");
 }

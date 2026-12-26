@@ -100,7 +100,7 @@ impl Rec {
             | Msg::Reload
             | Msg::ClearRecent
             | Msg::RunAll
-            | Msg::WriteZmx
+            | Msg::WriteZmx(_)
             | Msg::Report
             | Msg::ReportExcel
             | Msg::Drawing

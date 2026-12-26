@@ -92,7 +92,7 @@ fn beam_path_configs_read_back_as_beams() {
     let p = Project::from_json(txt).unwrap();
     let paths = ["TR", "RT"];
     let orig: Vec<System> = paths.iter().map(|q| sys(&p, None, Some(q))).collect();
-    let zmx = lensbench_formats::zmx_write::write_configs(&orig).unwrap();
+    let zmx = lensbench_formats::zmx_write::write_configs(&orig, &[]).unwrap();
     let dir = std::env::temp_dir().join(format!("lb-zmx-beams-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let f = dir.join("paths.zmx");

@@ -20,6 +20,7 @@ tests/bs_configs/p6.zmx: ! load
 tests/bs_configs/p7.zmx: ! load
 tests/bs_configs/plate.zmx: ! load
 tests/bs_configs/plate_back.zmx: ! load
+tests/bs_configs/states.zmx: ! load
 tests/bs_configs/tg.zmx: ! load
 tests/double_pass/P11_flat_double_pass.zmx: lens:L1 air mirror:M1 air
 tests/double_pass/P12_tilted_flat_double_pass.zmx: lens:L1 air mirror:M1 air

@@ -3,6 +3,7 @@
 use clap::Args;
 use lensbench_core::System;
 
+use crate::text_out::warn_notes;
 use crate::Common;
 
 /// 重ね描き・マルチコンフィグの書き出しで並べる構成
@@ -25,6 +26,7 @@ pub(crate) struct ConfigSel {
 impl ConfigSel {
     pub(crate) fn overlay(&self) -> lensbench_engine::load::Overlay {
         lensbench_engine::load::Overlay {
+            state_list: Vec::new(),
             cfgs: self.cfgs.clone(),
             states: self.states.clone(),
             paths: self.paths.clone(),
@@ -43,6 +45,32 @@ pub(crate) fn overlay_systems(
         eprintln!("{}", lensbench_core::i18n::warning(&w));
     }
     Ok(systems)
+}
+
+/// .zmx に書く。構成を選ばず `--state` も無ければ、状態が 2 つ以上のプロジェクトは全部の状態を構成にする
+/// （[`lensbench_engine::load::zmx_set`]）。構成の名前と、最初の構成の系を返す
+pub(crate) fn write_zmx(
+    c: &Common,
+    l: &ConfigSel,
+    out: &std::path::Path,
+) -> lensbench_core::Result<(Vec<String>, System)> {
+    let mut sel = l.overlay();
+    if !sel.any() && c.state.is_none() {
+        let src = lensbench_project::open::Source::read(&c.file)?;
+        if let Some(p) = src.project() {
+            let set = lensbench_engine::load::zmx_set(p, None);
+            sel.state_list = set.states;
+            warn_notes(set.notes);
+        }
+    }
+    let (systems, notes) = lensbench_engine::load::overlay_systems(&c.spec(), &sel)?;
+    warn_notes(notes);
+    let (names, systems): (Vec<String>, Vec<System>) = systems.into_iter().unzip();
+    warn_notes(lensbench_formats::zmx_write::save_configs(
+        out, &systems, &names,
+    )?);
+    let first = systems.into_iter().next();
+    Ok((names, first.ok_or("no system to write")?))
 }
 
 /// 最適化する構成の系と、構成ごとのプロジェクトのブロックの面の範囲（変数 `ブロック:面.種類`）。構成を選ばなければ

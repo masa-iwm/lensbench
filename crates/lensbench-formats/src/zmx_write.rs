@@ -14,7 +14,9 @@ use lensbench_core::surface::{After, Aperture, Bire, Material, SurfType, Tilt};
 use lensbench_core::system::{Aiming, ApertureKind, FieldNorm, FieldType, System};
 
 mod configs;
+mod states;
 use configs::{config_notes, config_op, config_pick_unwritable, config_row_numbers};
+pub use states::{save_configs, write_configs};
 
 /// 数値を読み戻しで同じ値になる表記で（Rust の最短表記）
 fn f(v: f64) -> String {
@@ -93,6 +95,16 @@ fn write_header(s: &System, coat_file: &str) -> Result<String> {
         if let Some(g) = d.mat.glass().and_then(|m| s.glasses.get(m)) {
             if !g.catalog.is_empty() && !cats.contains(&g.catalog) {
                 cats.push(g.catalog.clone());
+            }
+        }
+    }
+    // 構成で変わる材料のカタログも（面の材料は今の構成のものだけ）
+    for r in s.configs.iter().flat_map(|c| &c.rows) {
+        for g in r.names.iter().filter(|_| r.is_material()) {
+            if let Some(g) = s.glasses.get(g.trim()) {
+                if !g.catalog.is_empty() && !cats.contains(&g.catalog) {
+                    cats.push(g.catalog.clone());
+                }
             }
         }
     }
@@ -208,18 +220,7 @@ fn write_header(s: &System, coat_file: &str) -> Result<String> {
     }
     w(&mut o, format!("PWAV {}", s.primary + 1));
     w(&mut o, format!("GLRS {} 0", s.glrs));
-    // Gradium の分布のファイル（COFN の 4 番目）。既定の PROFILE.GRD 以外なら書く
-    let grd = s
-        .surfaces
-        .iter()
-        .find_map(|d| match d.grin().map(|g| &g.kind) {
-            Some(lensbench_core::grin::GrinKind::Gradium { prof, .. })
-                if !prof.file.eq_ignore_ascii_case("PROFILE.GRD") =>
-            {
-                Some(prof.file.clone())
-            }
-            _ => None,
-        });
+    let grd = gradium_file(s);
     // 系に書いた膜の表（プロジェクト・カタログの coatings）を使う面があれば、表を足した膜ファイル（coat_file）を指す
     let coat = if uses_coat_tables(s) {
         Some(coat_file.to_string())
@@ -908,7 +909,7 @@ pub(crate) fn write_as(s: &System, coat_file: &str) -> Result<String> {
             row += 1;
             if r.is_material() {
                 for k in 1..=c.n {
-                    let name = r.name_at(k).map_err(|e| e.to_string())?;
+                    let name = glass_name(r.name_at(k).map_err(|e| e.to_string())?);
                     let p1 = r.param.index();
                     w(
                         &mut o,
@@ -1151,11 +1152,27 @@ fn save_coating(path: &Path, name: &str, s: &System) -> Result<()> {
     Ok(())
 }
 
-/// 系に書いた膜の表を使う面があるか
-fn uses_coat_tables(s: &System) -> bool {
+/// Gradium の分布のファイル（COFN の 4 番目）。既定の PROFILE.GRD か、使う面が無ければ None
+fn gradium_file(s: &System) -> Option<String> {
     s.surfaces
         .iter()
-        .any(|d| !d.coat.is_empty() && s.coat_tables.contains_key(&d.coat))
+        .find_map(|d| match d.grin().map(|g| &g.kind) {
+            Some(lensbench_core::grin::GrinKind::Gradium { prof, .. })
+                if !prof.file.eq_ignore_ascii_case("PROFILE.GRD") =>
+            {
+                Some(prof.file.clone())
+            }
+            _ => None,
+        })
+}
+
+/// 系に書いた膜の表を使う面があるか（マルチコンフィグの表のほかの構成の膜も）
+fn uses_coat_tables(s: &System) -> bool {
+    let rows = s.configs.iter().flat_map(|c| &c.rows);
+    let rows = rows.filter(|r| r.param.kind == lensbench_core::param::Kind::Coating);
+    (s.surfaces.iter().map(|d| &d.coat))
+        .chain(rows.flat_map(|r| &r.names))
+        .any(|c| !c.is_empty() && s.coat_tables.contains_key(c))
 }
 
 /// 系に書いた膜の表（[`System::coat_tables`](lensbench_core::system::Prescription::coat_tables)）を使う面があれば、その表を足した膜ファイル（COATING.DAT 形式）の中身。
@@ -1221,258 +1238,6 @@ fn same_wavelengths(t: &lensbench_core::coating::Table) -> Vec<(f64, Vec<[f64; 9
             (*a, out)
         })
         .collect()
-}
-
-/// 面の並びの違う系（BS の経路・プロジェクトの状態など）を、系ごとに 1 構成のマルチコンフィグの .zmx にまとめる。
-///
-/// 面は「全部の系で同じ先頭の面」＋「系ごとの残りの面」＋「像面」の順に並べ、構成 k では系 k 以外の残りの面を
-/// 無視する（マルチコンフィグの IGNR。無視した面は厚さ・座標ブレークも効かない）。先頭の面で厚さだけが違えば THIC、
-/// 絞りが構成で違えば STPS、像面の半径が違えば SDIA の行を足す。系の値（視野・波長・開口など）は全部の系で同じでなければならない。
-/// ピックアップ・ソルブは値にして書く（構成ごとに面の番号が違うため）。玉・群の動きは座標ブレークに、機構部品の穴と
-/// 壁は系ごとに開口のダミー面にする
-pub fn write_configs(systems: &[System]) -> Result<String> {
-    Ok(write_configs_as(systems, DEFAULT_COAT_FILE)?.0)
-}
-
-/// [`write_configs`] の本体。まとめた系（膜の表は全部の系の表を合わせる）も返す
-fn write_configs_as(systems: &[System], coat_file: &str) -> Result<(String, System)> {
-    if systems.is_empty() {
-        lensbench_core::invalid!("no system to write");
-    }
-    if systems.len() == 1 {
-        return Ok((write_as(&systems[0], coat_file)?, systems[0].clone()));
-    }
-    let mut ss: Vec<System> = Vec::with_capacity(systems.len());
-    for (i, s) in systems.iter().enumerate() {
-        if s.configs.is_some() {
-            notimpl!(
-                "configuration {}: systems with a multi-configuration table can't be merged",
-                i + 1
-            );
-        }
-        if let lensbench_core::system::FieldType::Solve(_) = s.field_type {
-            notimpl!("a field set by a condition can't be written to .zmx");
-        }
-        // 面を足す・変えるものは、構成の表の面の番号を決める前に系ごとに済ませる
-        let t = if s.mech_clip && !s.mechanics.is_empty() {
-            lensbench_core::mech::as_apertures(s)?.0
-        } else {
-            s.clone()
-        };
-        let t = if t.units.iter().any(|u| u.moved()) {
-            t.flatten_units()?
-        } else {
-            t
-        };
-        let mut t = t.into_prescription();
-        t.mechanics.clear();
-        t.place_returns = Default::default();
-        t.units.clear();
-        t.pickups.clear();
-        t.solves.clear();
-        ss.push(t.build_raw()?);
-    }
-    // 系の値（面の前の行）。名前と使うガラスのカタログ以外は同じでなければならない
-    let head = |s: &System| -> Result<Vec<String>> {
-        let mut t = s.prescription().clone();
-        t.name = String::new();
-        Ok(write_header(&t.build_raw()?, coat_file)?
-            .lines()
-            .filter(|l| !l.starts_with("GCAT") && !l.starts_with("NAME"))
-            .map(|l| l.to_string())
-            .collect())
-    };
-    let h0 = head(&ss[0])?;
-    for (i, s) in ss.iter().enumerate().skip(1) {
-        let h = head(s)?;
-        if h != h0 {
-            let d = h
-                .iter()
-                .zip(&h0)
-                .find(|(a, b)| a != b)
-                .map(|(a, _)| a.clone())
-                .unwrap_or_else(|| "the number of lines".into());
-            notimpl!(
-                "configuration {} system values differ from configuration 1 ({d})",
-                i + 1
-            );
-        }
-    }
-    // 同じ先頭の面（物体面から、どの系でも像面の手前まで）。厚さだけの違いはマルチコンフィグの THIC にする
-    let key_t = |d: &lensbench_core::surface::Surface| {
-        let mut d = d.clone();
-        d.t = 0.0;
-        // 自動の半直径は構成ごとに光線から求め直すので、値の違いは同じ面とみる
-        if d.semi_auto {
-            d.semi = 0.0;
-            if let Aperture::Floating { semi } = &mut d.ap {
-                *semi = 0.0;
-            }
-        }
-        d
-    };
-    let min_img = ss
-        .iter()
-        .map(|s| s.image())
-        .min()
-        .expect("a system has at least one configuration");
-    let mut np = 0;
-    while np < min_img
-        && ss
-            .iter()
-            .all(|s| key_t(&s.surfaces[np]) == key_t(&ss[0].surfaces[np]))
-    {
-        np += 1;
-    }
-    let thick: Vec<(usize, Vec<f64>)> = (0..np)
-        .filter_map(|j| {
-            let v: Vec<f64> = ss.iter().map(|s| s.surfaces[j].t).collect();
-            v.iter().any(|&t| t != v[0]).then_some((j, v))
-        })
-        .collect();
-    if np == 0 {
-        notimpl!("the object surface differs between configurations");
-    }
-    let glrs = ss[0].glrs;
-    if ss.iter().any(|s| s.glrs != glrs) || glrs >= np {
-        notimpl!("the global coordinate reference surface is on a per-configuration surface");
-    }
-    // 像面: 半径のほかは同じ
-    let img_key = |s: &System| {
-        let mut d = s.surfaces[s.image()].clone();
-        d.semi = 0.0;
-        d
-    };
-    if ss.iter().any(|s| img_key(s) != img_key(&ss[0])) {
-        notimpl!("the image surface (other than its radius) differs between configurations");
-    }
-    let mut surfs: Vec<lensbench_core::surface::Surface> = ss[0].surfaces[..np].to_vec();
-    // 系ごとの残りの面の番号（まとめた系の番号）と、絞りの面
-    let mut tails: Vec<Vec<usize>> = Vec::new();
-    let mut stops: Vec<usize> = Vec::new();
-    let mut ign0: Vec<bool> = Vec::new();
-    for (i, s) in ss.iter().enumerate() {
-        let mut v = Vec::new();
-        let st = s.stop();
-        let mut stop_m = if st < np { st } else { 0 };
-        for j in np..s.image() {
-            let mut d = s.surfaces[j].clone();
-            if j == st {
-                stop_m = surfs.len();
-            }
-            d.stop = false;
-            ign0.push(d.ignore);
-            if i > 0 {
-                d.ignore = true;
-            }
-            v.push(surfs.len());
-            surfs.push(d);
-        }
-        tails.push(v);
-        stops.push(stop_m);
-    }
-    for d in surfs.iter_mut() {
-        d.stop = false;
-    }
-    surfs[stops[0]].stop = stops[0] > 0;
-    let mut im = ss[0].surfaces[ss[0].image()].clone();
-    im.stop = false;
-    surfs.push(im);
-    let nimg = surfs.len() - 1;
-    let mut m = ss[0].prescription().clone();
-    m.surfaces = surfs;
-    for s in &ss[1..] {
-        if !std::sync::Arc::ptr_eq(&m.glasses, &s.glasses) {
-            let mg = std::sync::Arc::make_mut(&mut m.glasses);
-            for (k, g) in s.glasses.iter() {
-                mg.entry(k.clone()).or_insert_with(|| g.clone());
-            }
-        }
-        for (k, t) in &s.coat_tables {
-            if m.coat_tables.get(k).is_some_and(|u| u != t) {
-                notimpl!("coating table {k} differs between configurations");
-            }
-            m.coat_tables.entry(k.clone()).or_insert_with(|| t.clone());
-        }
-    }
-    let m = m.build_raw()?;
-    let mut o = write_as(&m, coat_file)?;
-    // マルチコンフィグの表（OpticStudio 26.1 が書く形: 演算子 番号1 構成 値 0 0 0 1 1 倍率 オフセット 0 "" 0。
-    // 倍率を落とすと OpticStudio は黙って値を読み違える）
-    let n = ss.len();
-    let row = |o: &mut String, op: &str, p1: usize, vals: &[f64]| {
-        for (c, v) in vals.iter().enumerate() {
-            o.push_str(&format!(
-                "{op} {p1} {} {} 0 0 0 1 1 1 0 0 \"\" 0\r\n",
-                c + 1,
-                f(*v)
-            ));
-        }
-    };
-    o.push_str(&format!("MNUM {n} 1\r\n"));
-    for (j, v) in &thick {
-        row(&mut o, "THIC", *j, v);
-    }
-    let mut t0 = 0;
-    for (i, v) in tails.iter().enumerate() {
-        for &j in v {
-            let own = ign0[t0];
-            t0 += 1;
-            let vals: Vec<f64> = (0..n)
-                .map(|c| {
-                    if c == i {
-                        f64::from(u8::from(own))
-                    } else {
-                        1.0
-                    }
-                })
-                .collect();
-            row(&mut o, "IGNR", j, &vals);
-        }
-    }
-    if stops.iter().any(|&k| k != stops[0]) {
-        let vals: Vec<f64> = stops.iter().map(|&k| k as f64).collect();
-        row(&mut o, "STPS", 0, &vals);
-    }
-    // 自動の像面の半径は構成ごとに光線から求め直すので書かない
-    let auto = ss.iter().all(|s| s.surfaces[s.image()].semi_auto);
-    let semis: Vec<f64> = ss.iter().map(|s| s.surfaces[s.image()].semi).collect();
-    if !auto && semis.iter().any(|&v| v != semis[0]) {
-        row(&mut o, "SDIA", nimg, &semis);
-    }
-    Ok((o, m))
-}
-
-/// [`write_configs`] を UTF-16LE で書く（膜の表は [`save`] と同じく隣の膜ファイルに）。書けなかったもの・変えたものの注意
-/// （[`write_notes`]）を返す。全部の系に出る注意は 1 度だけ、ほかは構成の番号を付ける
-pub fn save_configs(path: &Path, systems: &[System]) -> Result<Vec<String>> {
-    let name = coat_file_for(path);
-    let (txt, m) = write_configs_as(systems, &name)?;
-    save_coating(path, &name, &m)?;
-    save_utf16(path, &txt)?;
-    Ok(configs_notes(systems))
-}
-
-/// 系ごとの注意（[`write_notes`]）を 1 つにまとめる
-fn configs_notes(systems: &[System]) -> Vec<String> {
-    let all: Vec<Vec<String>> = systems.iter().map(write_notes).collect();
-    let mut out: Vec<String> = Vec::new();
-    for (i, notes) in all.iter().enumerate() {
-        for n in notes.iter().filter(|n| *n != KEEP_ALL) {
-            let n = if all.iter().all(|v| v.contains(n)) {
-                n.clone()
-            } else {
-                format!("configuration {}: {e}", i + 1, e = n)
-            };
-            if !out.contains(&n) {
-                out.push(n);
-            }
-        }
-    }
-    if !out.is_empty() {
-        out.push(KEEP_ALL.to_string());
-    }
-    out
 }
 
 /// マクロの名前（番号がなければ空）

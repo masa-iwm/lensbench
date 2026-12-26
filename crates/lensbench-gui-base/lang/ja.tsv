@@ -1,5 +1,8 @@
 # 画面の文字列の和訳（English<TAB>日本語）。鍵はコードの tr・trf・n_ の英語の文字列
 Export to .zmx…	.zmx にエクスポート…
+Export the current state to .zmx…	今の状態だけを .zmx にエクスポート…
+Writes every state as a configuration of one .zmx (the multi-configuration table)	全部の状態を 1 つの .zmx のコンフィグ（マルチコンフィグの表）として書きます
+Writes only the state shown now as a .zmx with one configuration	今見ている状態だけを、コンフィグ 1 つの .zmx に書きます
 No MTF result	MTF の結果がありません
 Follow the OS	OS に合わせる
 nd and νd come from the dispersion formula at the catalog temperature. Click a row or a point on the map to select	nd・νd はカタログ温度の分散式から。表の行か図の点をクリックで選択します

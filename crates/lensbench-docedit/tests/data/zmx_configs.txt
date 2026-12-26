@@ -29,3 +29,8 @@ plate: surfaces:S1 air surfaces:S2 air lens:L1 air surfaces:S3 air lens:L2 air m
 plate_back: surfaces:S1 air surfaces:S2 air lens:L1 air surfaces:S3 air lens:L2 air mirror:M1 air surfaces:S4 air surfaces:S5 air surfaces:S6 air lens:L3 air
   Config 1:
   Config 2: L1.surface_edits L2.surface_edits L3.surface_edits M1.surface_edits S3.surface_edits S4.surface_edits S5.surface_edits S6.surface_edits
+states: lens:L1 air:L1_air surfaces:S1 air lens:L2 air:L2_air
+  Wide:
+  Mid, 2x: L1_air.t L2.surface_edits L2_air.t S1.surface_edits
+  Tele: L1.stop L1_air.t L2.surface_edits L2_air.t
+  Telecentric:

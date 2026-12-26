@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 
 /// (名前, プロジェクトのファイル（リポジトリの根から）, 状態で並べるか（偽なら BS の経路）)
 #[allow(unreachable_pub)] // 試験からも mod で読む
-pub const CASES: [(&str, &str, bool); 8] = [
+pub const CASES: [(&str, &str, bool); 9] = [
     ("cube", "tests/splitter/cube_T.json", false),
     ("plate", "tests/splitter/plate_T.json", false),
     ("plate_back", "tests/splitter/plate_back_R.json", false),
@@ -20,6 +20,7 @@ pub const CASES: [(&str, &str, bool); 8] = [
     ("p16", "examples/projects/P16_twyman_green.json", false),
     ("p6", "examples/projects/P6_states_focus_group.json", true),
     ("p7", "examples/projects/P7_zmx_groups.json", true),
+    ("states", "tests/bs_configs/states.json", true),
 ];
 
 /// 構成の名前と系
@@ -89,7 +90,8 @@ fn main() {
             })
             .unwrap();
         }
-        lensbench_formats::zmx_write::save_configs(&out.join(format!("{name}.zmx")), &ss).unwrap();
+        lensbench_formats::zmx_write::save_configs(&out.join(format!("{name}.zmx")), &ss, &names)
+            .unwrap();
         println!("{name}: {} 構成 {:?}", ss.len(), names);
         list.push(format!("  \"{name}\": {:?}", names));
     }

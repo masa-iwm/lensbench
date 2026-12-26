@@ -666,11 +666,8 @@ surface {k}: no Grid Sag grid	面 {k}: Grid Sag のグリッドがありませ�
 surface {k}: writing glass {m} that is not in the catalogs	面 {k}: カタログにないガラス {m} のエクスポート
 coating name {k:?}: a name with spaces or non-ASCII characters can't go in a coating file	コーティングの名前 {k:?}: 空白・ASCII 以外の文字のある名前はコーティングファイルに書けません
 no system to write	エクスポートするシステムがありません
-configuration {}: systems with a multi-configuration table can't be merged	状態 {}: 状態の表を持つシステムはまとめられません
 a field set by a condition can't be written to .zmx	条件で定める視野は .zmx に書けません
-configuration {} system values differ from configuration 1 ({d})	状態 {} のシステムの値が状態 1 と違います（{d}）
 the object surface differs between configurations	物体面が状態で違います
-the global coordinate reference surface is on a per-configuration surface	グローバル座標の基準面が状態ごとの面にあります
 the image surface (other than its radius) differs between configurations	像面（クリア半径のほか）が状態で違います
 coating table {k} differs between configurations	コーティングの表 {k} が状態で違います
 
@@ -2067,7 +2064,6 @@ the closed section of mechanical part {} was not written (a surface gap crosses 
 user-defined materials ({}) were written by name only; OpticStudio has no catalog for them	ユーザー定義の材料（{}）は名前だけ書きました。OpticStudio にはそのカタログがありません
 the setting that floating apertures don't clip (floating_clip: false) can't be written to .zmx (they clip when read back)	浮動開口でケラレない設定（floating_clip: false）は .zmx に書けません（再読み込みするとケラレます）
 write a system file (.json) to keep everything	欠けなく残すならシステムファイル（.json）に書いてください
-the number of lines	行の数
 the edge of surface {j} (radius {semi:.3}) hits the wall of {} by {worst:.3} mm	面 {j} の縁（クリア半径 {semi:.3}）が {} の壁に {worst:.3} mm 当たります
 held surface {j} sticks out of {} by {out_by:.3} mm (part length {:.3})	保持する面 {j} が {} の外に {out_by:.3} mm はみ出します（部品の長さ {:.3}）
 surface {j} (diameter {:.3}) is smaller than {}, whose holding diameter is {:.3} (needs an adapter)	面 {j}（直径 {:.3}）は {} の保持径 {:.3} より細いです（アダプタが必要です）
@@ -2144,7 +2140,6 @@ Sequential ray tracing and analysis	順次光線追跡と解析
 Number of threads for tracing and analysis (1 runs serially; if omitted, LENSBENCH_THREADS, otherwise RAYON_NUM_THREADS on all cores). Results do not depend on the thread count	追跡・解析のスレッド数（1 で逐次。省くと LENSBENCH_THREADS、なければ全コアで RAYON_NUM_THREADS が効く）。結果はスレッド数によらず同じ
 Trace every pupil sample of the FFT PSF, encircled energy, line spread and image simulation instead of interpolating the OPD from a coarse grid (for verification; the interpolation differs by at most 1e-6 waves at the cell midpoints)	FFT の PSF・包囲エネルギー・線像・像の模擬で、瞳の OPD を粗いグリッドから補間せず標本を全部追う（照合用。補間との差は区間の中点で 1e-6 波以下）
 Write the system	システムをエクスポート
-A .json extension writes a system file (the complete lensbench format), .zmx writes .zmx. Reads .zmx, projects and system files (with --state and --cfg applied)	拡張子 .json ならシステムファイル（欠けのない lensbench の形式）、.zmx なら .zmx。読むのは .zmx・プロジェクト・システムファイル（--state・--cfg を当てたシステム）
 A .zmx file, or a project file (.json) built from blocks	.zmx ファイル、またはブロックで組んだプロジェクトファイル（.json）
 Folders to search for glass catalogs (more than one allowed; LENSBENCH_GLASSCAT is also used)	ガラスカタログを探すフォルダ（複数可。LENSBENCH_GLASSCAT も使う）
 Lens catalogs for the catalog lenses ("vendor", "part") of a project file (.zmx files, or folders of .zmx; the folder name is the maker and the file name is the part number; more than one allowed)	プロジェクトファイルのカタログレンズ（"vendor"・"part"）を探すレンズカタログ（.zmx のファイル、または .zmx を入れたフォルダ。メーカーはフォルダの名前、型番はファイル名。複数可）
@@ -2170,7 +2165,6 @@ Project file to write (.json)	エクスポートするプロジェクトのフ�
 Merge files that hold one system each into the states of one project	1 つずつ別のファイルになっているシステムを、1 つのプロジェクトの状態にまとめる
 For the same lens at several positions saved as separate files (zoom positions, focus positions). The first file is the base, and only the values that differ go into the states: spaces, surface values, glasses, the aperture, fields and wavelengths. States are named after the part of the file names that differs. Each state is checked to give the same system as its file. Files with a different number of elements or surfaces, or other differences a state can't hold, are refused with the reason	同じレンズのズームの位置やフォーカスの位置を、別々のファイルに保存したものに使う。1 つ目のファイルを基本にし、違う値（間隔・面の値・ガラス・開口・視野・波長）だけを状態にする。状態の名前は、ファイルの名前の違う所から付ける。状態ごとに元のファイルと同じシステムになることを確かめる。要素や面の数が違うなど、状態で持てない違いのあるファイルは、理由を出して断る
 Files to merge (.zmx or .json, two or more; the first is the base). A file with configurations or states gives one state for each	まとめるファイル（.zmx か .json、2 つ以上。1 つ目が基本）。コンフィグ・状態のあるファイルは、その 1 つごとに 1 つの状態になる
-With --beam-paths, --states or --cfgs, put one configuration per item into a multi-configuration .zmx (per BS path, etc.; surfaces that differ are ignored with IGNR)	--beam-paths・--states・--cfgs で、経路・状態ごとに 1 コンフィグとして、1 つの .zmx にまとめる（BS の経路ごとなど。面の並びが違う分は IGNR で無視する）
 .zmx multi-configurations (from 1, comma-separated, all for every one)	.zmx のコンフィグ（1 始まり、カンマ区切り、all で全部）
 Project states (comma-separated names, all for every one)	プロジェクトの状態（名前のカンマ区切り、all で全部）
 Beam splitter paths (comma-separated strings of T and R, all for every possible path)	ビームスプリッターの経路（T・R の文字列のカンマ区切り、all でとれる経路の全部）
@@ -4432,7 +4426,48 @@ detector {id}: the brightest pixel saturates; it would collect {e:.0} e⁻, {x:.
 source {id}: {p:.1} % of its power is outside the aperture of the system and is not counted (set the aperture from the light source with a larger factor to take it in)	光源 {id}: パワーの {p:.1} % がシステムの開口の外にあり、数えていません（入れるには「開口を光源から」の倍率を大きくします）
 coating {coat} (interface {key}): its model can't be fetched ({why}). Connect to the network, wait a minute and load the system again, or give the surface another coating (for example I.995 for 99.5 % transmission)	コーティング {coat}（境界 {key}）: モデルを取れません（{why}）。ネットワークにつなぎ、1 分ほど待ってからシステムを読み直すか、面のコーティングを替えてください（例: I.995 は透過 99.5 %）
 coating {name}: its model can't be fetched ({why}), so transmittance and polarization can't be calculated. Connect to the network, wait a minute and load the system again, or choose another coating	コーティング {name}: モデルを取れない（{why}）ので、透過率と偏光を計算できません。ネットワークにつなぎ、1 分ほど待ってからシステムを読み直すか、別のコーティングを選んでください
+the states can't be written to one .zmx, so write one state at a time	全部の状態を 1 つの .zmx に書けません。状態を 1 つずつ書いてください
+the {what} can't be written as a row of the multi-configuration table	{what}の違いはコンフィグの表の行に書けません
+the pickups and solves were written as values (they differ between the states, or the surfaces do)	ピックアップとソルブは値にして書きました（状態で違うか、面の並びが違います）
+these states were not written to the .zmx: {}	次の状態は .zmx に書いていません: {}
+these beams were not written to the .zmx (choose a beam to write it): {}	次の光束は .zmx に書いていません（書くには光束を選びます）: {}
+the base values shown now (no state) are not one of the states, so they were not written to the .zmx	今見ている基本の値（状態なし）はどの状態とも違うので、.zmx に書いていません
+only configuration 1 was written to the .zmx	コンフィグ 1 だけを .zmx に書きました
+current_state must be true or false	current_state は true か false です
+A .json extension writes a system file (the complete lensbench format), .zmx writes .zmx. Reads .zmx, projects and system files (with --state and --cfg applied). To .zmx, a project with two or more states and no --state is written with every state as a configuration	拡張子 .json ならシステムファイル（欠けのない lensbench の形式）、.zmx なら .zmx。読むのは .zmx・プロジェクト・システムファイル（--state・--cfg を当てたシステム）。.zmx には、状態が 2 つ以上のプロジェクトで --state が無ければ、全部の状態をコンフィグとして書く
+A project with two or more states is written with every state as a configuration (--state writes only that one). With --beam-paths, --states, --beams or --cfgs, put one configuration per item into a multi-configuration .zmx. Values that differ go into the multi-configuration table (THIC, CRVT, APER, YFIE, etc.); if the surfaces themselves differ (BS paths, etc.), each configuration ignores the surfaces of the others with IGNR	状態が 2 つ以上のプロジェクトは、全部の状態をコンフィグとして書く（--state を付ければその 1 つだけ）。--beam-paths・--states・--beams・--cfgs で、経路・状態ごとに 1 コンフィグとして、1 つの .zmx にまとめる。違う値はコンフィグの表の行（THIC・CRVT・APER・YFIE など）にし、面の並びが違うとき（BS の経路など）は、ほかのコンフィグの面を IGNR で無視する
+number of fields	視野の数
+number of wavelengths	波長の数
+system aperture	システムの開口
+field type, field normalization or afocal image space	視野の種類・正規化・アフォーカル像空間
+wavelengths	波長
+temperature, pressure or index adjustment	温度・気圧・屈折率の補正
+glass substitution template	ガラス置換のテンプレート
+afocal unit	アフォーカルの単位
+coating file	コーティングファイル
+input polarization	入射偏光
+ray aiming	光線エイミング
+OPD reference	OPD の基準
+apodization	アポダイゼーション
+global coordinate reference surface	グローバル座標の基準面
+field points	視野点
+conic constant	コーニック係数
+surface type or its parameters	面タイプかそのパラメータ
+material	材料
+surface aperture	面の開口
+tilt and decenter	チルト・偏心
+stop setting	絞りの指定
+ignore setting	面を無視する設定
+thermal expansion coefficient	熱膨張係数
+mechanical semi-diameter	機械半径
+chip zone	チップゾーン
+coordinate return	座標の戻り
+polarization or density	偏光・濃度の設定
+the global coordinate reference surface was changed to surface {} (it is a surface of only some states)	グローバル座標の基準面を面 {} に替えました（元の基準面は一部の状態だけの面です）
+number of surfaces	面の数
 {} also differ between the states but were left out (solved gaps cannot be put into states with moved groups)	{} も状態で違いますが、入れていません（群を動かすシステムでは、解いた間隔を状態に入れられません）
 {} also differ between the states but were left out (set by a solve or a pickup)	{} も状態で違いますが、入れていません（ソルブかピックアップで決まります）
 the system is afocal, so the targets were left empty	システムがアフォーカルなので、目標は空のままにしました
 the system has no states	システムに状態がありません
+gradient index profile file	屈折率分布のファイル
+the automatic semi-diameter of the stop was written as a fixed value (it sets the aperture of a state)	絞りの自動のクリア半径を固定の値にして書きました（状態の開口を決めるため）

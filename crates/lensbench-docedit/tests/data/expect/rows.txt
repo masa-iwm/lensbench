@@ -44,6 +44,11 @@ examples/projects/P7_zmx_groups.json Some("g2 forward"): 1 efd2555bf0cb1f72
 examples/projects/P7_zmx_groups.json Some("g2 tilted"): 1 efd2555bf0cb1f72
 examples/projects/P8_catalog_two.json None: 2 151bd13906c19b1d
 examples/projects/P9_catalog_three.json None: 4 f3ca35866d66cadb
+tests/bs_configs/states.json None: 3 4179bd94ecb805aa
+tests/bs_configs/states.json Some("Wide"): 3 4179bd94ecb805aa
+tests/bs_configs/states.json Some("Mid, 2x"): 3 a10e8e2c2183a294
+tests/bs_configs/states.json Some("Tele"): 3 3b062f0669204ffd
+tests/bs_configs/states.json Some("Telecentric"): 3 4179bd94ecb805aa
 tests/filter_os/bp_nd.json None: 2 8d4a6017ded2deb4
 tests/filter_os/curve_table.json None: 2 8d4a6017ded2deb4
 tests/filter_os/lp45_T.json None: 2 94c1686b17e5f4eb

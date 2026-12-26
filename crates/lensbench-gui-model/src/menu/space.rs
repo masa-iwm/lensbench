@@ -96,7 +96,7 @@ pub fn space_rows(h: &dyn Host) -> Vec<Row> {
             v
         }
         Space::Output => {
-            let mut v = export_rows(h.has_system());
+            let mut v = export_rows(h.has_system(), h.state_count());
             let runs = kind_rows(h);
             // Web 版にはスクリプトが無い
             if !runs.is_empty() {

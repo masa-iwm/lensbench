@@ -27,6 +27,10 @@ pub trait Host {
     fn has_system(&self) -> bool;
     /// 文書に要素が 1 つも無い
     fn is_empty(&self) -> bool;
+    /// 文書の状態の数
+    fn state_count(&self) -> usize {
+        0
+    }
     /// 開いた（か、組んで書いた）系のファイルがある
     fn has_file(&self) -> bool;
     /// 要素から組んだ文書か（計算できる系が無くても、系の設定を変えられる）

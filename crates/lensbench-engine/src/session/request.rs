@@ -138,6 +138,9 @@ pub enum Request {
         path: PathBuf,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         thermal: Option<ThermalSpec>,
+        /// 状態のあるプロジェクトでも、今の状態だけを書く（省くと全部の状態を構成として書く）
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        current_state: bool,
     },
     /// 系の編集の操作を順に当てる
     Edit {
@@ -358,6 +361,11 @@ impl Request {
                         serde_json::from_value(v.clone())
                             .map_err(|e| RpcErr::params(format!("thermal: {e}")))?,
                     ),
+                },
+                current_state: match &p["current_state"] {
+                    Value::Null => false,
+                    Value::Bool(b) => *b,
+                    _ => return Err(RpcErr::params("current_state must be true or false")),
                 },
             },
             "edit" => Request::Edit {

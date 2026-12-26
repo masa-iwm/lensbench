@@ -481,3 +481,37 @@ fn work_file_goes_with_the_session() {
     drop(moved);
     assert!(!dir.exists());
 }
+
+/// 状態のあるプロジェクトの `write` は全部の状態を構成として書く（題名は状態の名前）。`current_state` なら今の状態だけ。
+#[test]
+fn write_keeps_every_state() {
+    let dir = std::env::temp_dir().join(format!("lb_write_states_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let ex = path("examples/projects/P6_states_focus_group.json");
+    let p: Value = serde_json::from_str(&std::fs::read_to_string(&ex).unwrap()).unwrap();
+    let names: Vec<&str> = (p["states"].as_array().unwrap().iter())
+        .map(|s| s["name"].as_str().unwrap())
+        .collect();
+    assert!(names.len() > 1);
+    let sv = Session::new();
+    let glass = json!([path("tests/glass")]);
+    call(
+        &sv,
+        "load",
+        json!({ "file": ex, "glass_dirs": glass, "state": names[1] }),
+    );
+    let f = dir.join("all.zmx");
+    let r = call(&sv, "write", json!({ "path": f }));
+    assert_eq!(r["configs"], json!(names), "{r}");
+    let txt = lensbench_core::glass::read_text(&f).unwrap();
+    assert!(txt.contains(&format!("MNUM {} 1", names.len())), "{txt}");
+    for (k, n) in names.iter().enumerate() {
+        assert!(txt.contains(&format!("LTTL 0 {} \"{n}\"", k + 1)), "{n}");
+    }
+    let r = call(&sv, "write", json!({ "path": f, "current_state": true }));
+    assert!(r.get("configs").is_none(), "{r}");
+    assert!(!lensbench_core::glass::read_text(&f)
+        .unwrap()
+        .contains("MNUM"));
+    std::fs::remove_dir_all(&dir).ok();
+}

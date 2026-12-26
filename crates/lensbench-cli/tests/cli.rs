@@ -3209,3 +3209,33 @@ fn bom_prism_mass_from_its_shape() {
     assert!((got - want).abs() < 3e-3 * want, "CC {got} {want}");
     std::fs::remove_dir_all(&dir).ok();
 }
+
+/// 状態のあるプロジェクトの `zmx` と `convert` は、選ばなければ全部の状態を構成として書く。`--state` ならその状態だけ
+#[test]
+fn zmx_and_convert_write_every_state() {
+    let dir = std::env::temp_dir().join(format!("lb_zmx_states_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let to = dir.join("a.zmx");
+    let out = to.to_str().unwrap();
+    let p = "examples/projects/P6_states_focus_group.json";
+    let glass = ["--glass-dir", "tests/glass", "--out", out];
+    for cmd in ["zmx", "convert"] {
+        let (ok, _, err) = run(&[&[cmd, p], &glass[..]].concat());
+        assert!(ok, "{cmd}: {err}");
+        let txt = lensbench_core::glass::read_text(&to).unwrap();
+        assert!(txt.contains("MNUM 3 1"), "{cmd}");
+        let titles = txt.lines().filter(|l| l.starts_with("LTTL ")).count();
+        assert_eq!(titles, 3, "{cmd}");
+    }
+    let doc: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(format!("{}/../../{p}", env!("CARGO_MANIFEST_DIR"))).unwrap(),
+    )
+    .unwrap();
+    let one = doc["states"][1]["name"].as_str().unwrap();
+    let (ok, _, err) = run(&[&["zmx", p, "--state", one], &glass[..]].concat());
+    assert!(ok, "{err}");
+    assert!(!lensbench_core::glass::read_text(&to)
+        .unwrap()
+        .contains("MNUM"));
+    std::fs::remove_dir_all(&dir).ok();
+}

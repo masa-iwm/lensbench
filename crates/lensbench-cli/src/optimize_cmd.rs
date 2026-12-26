@@ -10,7 +10,7 @@ use serde_json::{json, Value};
 use crate::config_sel::{self, ConfigSel};
 use crate::error::AppError;
 use crate::search_cmd::{self, Given};
-use crate::text_out::warn_notes;
+use crate::text_out::{warn_notes, warn_only_first};
 use crate::{progress, zmx_merit, Common};
 
 /// 設定の既定値（旗の既定はここから）
@@ -178,6 +178,7 @@ pub(crate) fn optimize(a: OptimizeArgs) -> Result<(bool, Value), AppError> {
         let extra: Vec<Value> = op.terms[n_zmx..].iter().map(|t| t.to_value()).collect();
         let rows = zmx_merit::rows_to_write(zmx_rows, &extra, &r.systems);
         warn_notes(zmx_write::save_with_merit(path, &r.systems[0], &rows).map_err(e)?);
+        warn_only_first(&r.systems);
     }
     let stop = r.stop.as_str();
     let names = op.var_names(&p);

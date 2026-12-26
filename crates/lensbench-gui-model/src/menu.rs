@@ -77,7 +77,10 @@ impl Menu {
 /// 書き出す物
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Export {
+    /// .zmx（状態が 2 つ以上あれば、全部の状態を構成として）
     Zmx,
+    /// 今の状態だけの .zmx
+    ZmxState,
     /// 系のレポート（HTML）
     Report,
     /// 系のまとめ（Excel のブック）

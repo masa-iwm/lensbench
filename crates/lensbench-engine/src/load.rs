@@ -251,6 +251,8 @@ pub struct Overlay {
     pub cfgs: Option<String>,
     /// プロジェクトの状態（名前のカンマ区切り、all で全部）
     pub states: Option<String>,
+    /// プロジェクトの状態の名前の並び（空でなければ `states` の代わり。名前にカンマがあってもよい）
+    pub state_list: Vec<String>,
     /// ビームスプリッターの経路（T・R の文字列のカンマ区切り、all でとれる経路の全部）
     pub paths: Option<String>,
     /// プロジェクトの光束（名前のカンマ区切り、all で既定の組から外していない光束の全部）
@@ -260,8 +262,70 @@ pub struct Overlay {
 impl Overlay {
     /// どれか選んだか（選んでいなければ今の系 1 つ）
     pub fn any(&self) -> bool {
-        self.cfgs.is_some() || self.states.is_some() || self.paths.is_some() || self.beams.is_some()
+        self.cfgs.is_some()
+            || self.states.is_some()
+            || !self.state_list.is_empty()
+            || self.paths.is_some()
+            || self.beams.is_some()
     }
+}
+
+/// プロジェクトを .zmx に書くときの構成（[`zmx_set`]）
+#[derive(Clone, Default, Debug)]
+pub struct ZmxSet {
+    /// 構成にする状態の名前（光束を選んでいれば `状態+光束`）。空なら今の系 1 つ
+    pub states: Vec<String>,
+    /// 書かない状態・光束の注意
+    pub notes: Vec<String>,
+}
+
+/// プロジェクト p を、状態（か光束）now を選んで .zmx に書くときの構成: 状態が 2 つ以上あれば全部。自分の状態を持つ光束を
+/// 選んでいれば、ほかの状態はその光束の光でないので今の系だけ
+pub fn zmx_set(p: &lensbench_project::Project, now: Option<&str>) -> ZmxSet {
+    let mut out = ZmxSet::default();
+    let names = p.state_names();
+    // now の状態と光束
+    let (state, beam) = match now {
+        Some(n) => match p.beam(n) {
+            Some(b) => (b.state.as_deref(), Some(b)),
+            None if names.contains(&n) => (Some(n), None),
+            None => match n.split_once('+') {
+                Some((s, b)) => (Some(s.trim()), p.beam(b.trim())),
+                None => (Some(n), None),
+            },
+        },
+        None => (None, None),
+    };
+    let own = beam.is_some_and(|b| b.state.is_some());
+    if names.len() > 1 && !own {
+        out.states = names
+            .iter()
+            .map(|s| match beam {
+                Some(b) => format!("{s}+{}", b.name),
+                None => s.to_string(),
+            })
+            .collect();
+    } else {
+        let left: Vec<&str> = names.into_iter().filter(|n| Some(*n) != state).collect();
+        if !left.is_empty() {
+            out.notes.push(format!(
+                "these states were not written to the .zmx: {}",
+                left.join(", ")
+            ));
+        }
+    }
+    let left: Vec<&str> = p
+        .beam_names()
+        .into_iter()
+        .filter(|n| beam.is_none_or(|b| b.name != *n))
+        .collect();
+    if !left.is_empty() {
+        out.notes.push(format!(
+            "these beams were not written to the .zmx (choose a beam to write it): {}",
+            left.join(", ")
+        ));
+    }
+    out
 }
 
 /// 重ね描きする構成の系と名前（重ね描きでなければ今の系 1 つ、名前は空）と、読んだときの注意
@@ -424,8 +488,9 @@ pub(crate) fn overlay_in(
     if l.beams.is_some() && (l.states.is_some() || l.paths.is_some()) {
         return Err("--beams can't be combined with --states or --beam-paths".into());
     }
-    let by_state = l.states.is_some() || l.beams.is_some();
+    let by_state = l.states.is_some() || l.beams.is_some() || !l.state_list.is_empty();
     let states: Vec<Option<String>> = match (&l.states, &l.beams) {
+        _ if !l.state_list.is_empty() => l.state_list.iter().cloned().map(Some).collect(),
         (_, Some(v)) if v.eq_ignore_ascii_case("all") => {
             let n: Vec<Option<String>> = p
                 .beams

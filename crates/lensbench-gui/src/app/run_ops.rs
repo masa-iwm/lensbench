@@ -336,6 +336,7 @@ impl Core {
                 Call::Write {
                     path,
                     thermal: Some(thermal),
+                    current_state: false,
                 },
             )
         });

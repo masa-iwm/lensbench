@@ -6,5 +6,6 @@
   "mich": ["TT", "TR", "RT", "RR"],
   "p16": ["TT", "TR", "RT", "RR"],
   "p6": ["far", "near", "no L3"],
-  "p7": ["g2 forward", "g2 tilted"]
+  "p7": ["g2 forward", "g2 tilted"],
+  "states": ["Wide", "Mid, 2x", "Tele", "Telecentric"]
 }

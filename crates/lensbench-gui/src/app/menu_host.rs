@@ -26,6 +26,10 @@ impl Host for App {
         self.c.d.loc.file.is_some()
     }
 
+    fn state_count(&self) -> usize {
+        self.c.d.doc.truth_ref().states.len()
+    }
+
     fn has_combination(&self) -> bool {
         self.c.d.loc.combo_path.is_some()
     }
@@ -176,7 +180,8 @@ impl Core {
             Cmd::Reload => Msg::Reload,
             Cmd::Save(new) => Msg::Save(new),
             Cmd::Keep => Msg::Board(BoardCmd::AskKeep),
-            Cmd::Export(Export::Zmx) => Msg::WriteZmx,
+            Cmd::Export(Export::Zmx) => Msg::WriteZmx(false),
+            Cmd::Export(Export::ZmxState) => Msg::WriteZmx(true),
             Cmd::Export(Export::Report) => Msg::Report,
             Cmd::Export(Export::Excel) => Msg::ReportExcel,
             Cmd::Export(Export::Drawings) => Msg::Drawing,

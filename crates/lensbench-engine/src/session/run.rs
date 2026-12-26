@@ -115,22 +115,12 @@ pub(super) fn run(
             v["changed"] = json!(names);
             v
         }
-        // 系を .zmx に書き出す（別アプリに渡す）。thermal なら今の構成から熱の構成を作って（読み込んだ系は変えない）
-        Request::Write { path, thermal } => {
-            let (s, _) = sess.current()?;
-            let mut warnings = Vec::new();
-            let s = match thermal {
-                Some(t) => {
-                    let th = thermal::make(&s, &t)?;
-                    warnings = th.warnings;
-                    std::sync::Arc::new(th.system)
-                }
-                None => s,
-            };
-            let mut notes = zmx_write::save(&sess.files.check_path(&path, true)?, &s)?;
-            notes.splice(0..0, warnings);
-            json!({ "written": path, "notes": notes })
-        }
+        // 系を .zmx に書き出す（別アプリに渡す）。プロジェクトの状態は全部を構成にする
+        Request::Write {
+            path,
+            thermal,
+            current_state,
+        } => write_zmx(sess, &path, thermal, current_state)?,
         // 系の編集: ops の操作の列を順に当てる（どれかが失敗すれば系は変えない）
         Request::Edit { ops } => {
             let (s, spec) = sess.current()?;
@@ -276,4 +266,56 @@ fn config_table(sess: &Session) -> Result<views::ConfigTable, RpcErr> {
         zmx_cfgs,
         zmx_cfg: spec.cfg,
     })
+}
+
+/// 系を .zmx に書き出す。thermal なら今の構成から熱の構成を作って（読み込んだ系は変えない）。状態のあるプロジェクトは全部の
+/// 状態を構成として書き、current_state なら今の状態だけ。書かなかった状態・光束は注意に
+fn write_zmx(
+    sess: &Session,
+    path: &std::path::Path,
+    thermal: Option<lensbench_core::thermal::ThermalSpec>,
+    current_state: bool,
+) -> Result<Value, RpcErr> {
+    let cur = sess.current_full()?;
+    let to = sess.files.check_path(path, true)?;
+    let mut notes = Vec::new();
+    if let Some(t) = thermal {
+        let th = thermal::make(&cur.sys, &t)?;
+        notes.extend(th.warnings);
+        notes.extend(zmx_write::save(&to, &th.system)?);
+        return Ok(json!({ "written": path, "notes": notes }));
+    }
+    let set = match cur.src.project() {
+        Some(p) if !current_state => crate::load::zmx_set(p, cur.spec.state.as_deref()),
+        _ => Default::default(),
+    };
+    notes.extend(set.notes);
+    if set.states.is_empty() {
+        notes.extend(zmx_write::save(&to, &cur.sys)?);
+        return Ok(json!({ "written": path, "notes": notes }));
+    }
+    let sel = crate::load::Overlay {
+        state_list: set.states,
+        ..Default::default()
+    };
+    let (systems, said) = super::layout::overlaid(&cur.spec, &sel, Some(&cur))?;
+    notes.extend(said);
+    let (names, systems): (Vec<String>, Vec<System>) = systems.into_iter().unzip();
+    // 状態を選ばずに見ている系（状態を当てない値）が、どの状態とも違うとき
+    if cur.spec.state.is_none() {
+        let hash = |s: &System| lensbench_project::sysfile::system_hash(s).map_err(RpcErr::app);
+        let now = hash(&cur.sys)?;
+        let mut same = false;
+        for s in &systems {
+            same |= hash(s)? == now;
+        }
+        if !same {
+            notes.push(
+                "the base values shown now (no state) are not one of the states, so they were not written to the .zmx"
+                    .into(),
+            );
+        }
+    }
+    notes.extend(zmx_write::save_configs(&to, &systems, &names)?);
+    Ok(json!({ "written": path, "notes": notes, "configs": names }))
 }

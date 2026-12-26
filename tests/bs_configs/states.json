@@ -1,0 +1,291 @@
+{
+ "format": "lensbench-project",
+ "format_version": 2,
+ "glass_catalogs": [
+  "SCHOTT"
+ ],
+ "wavelengths": [
+  {
+   "um": 0.5876
+  },
+  {
+   "um": 0.6563
+  }
+ ],
+ "primary": 1,
+ "aperture": {
+  "type": "epd",
+  "value": 6.0
+ },
+ "fields": {
+  "type": "object_height",
+  "points": [
+   [
+    0.0,
+    0.0
+   ],
+   [
+    0.0,
+    4.0
+   ]
+  ],
+  "weights": [
+   1.0,
+   1.0
+  ]
+ },
+ "object_distance": 120.0,
+ "blocks": [
+  {
+   "type": "lens",
+   "id": "L1",
+   "source": {
+    "surfaces": [
+     {
+      "radius": 50.0,
+      "aperture": {
+       "type": "floating"
+      },
+      "semi": 10.0,
+      "t": 4.0,
+      "medium": "N-BK7"
+     },
+     {
+      "radius": -100.0,
+      "aperture": {
+       "type": "floating"
+      },
+      "semi": 10.0
+     }
+    ]
+   }
+  },
+  {
+   "type": "air",
+   "id": "L1_air",
+   "t": 20.0
+  },
+  {
+   "type": "surfaces",
+   "id": "S1",
+   "surfaces": [
+    {
+     "semi": 6.0
+    }
+   ],
+   "stop": 0
+  },
+  {
+   "type": "air",
+   "t": 5.0
+  },
+  {
+   "type": "lens",
+   "id": "L2",
+   "source": {
+    "surfaces": [
+     {
+      "radius": 66.66666666666667,
+      "conic": -0.5,
+      "asph": [
+       0.0,
+       1e-06,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "aperture": {
+       "type": "floating"
+      },
+      "semi": 10.0,
+      "t": 3.0,
+      "medium": "N-BK7"
+     },
+     {
+      "radius": -200.0,
+      "aperture": {
+       "type": "floating"
+      },
+      "semi": 10.0
+     }
+    ]
+   }
+  },
+  {
+   "type": "air",
+   "id": "L2_air",
+   "t": 60.0
+  }
+ ],
+ "states": [
+  {
+   "name": "Wide"
+  },
+  {
+   "name": "Mid, 2x",
+   "set": {
+    "L1_air": {
+     "t": 12.0
+    },
+    "L2": {
+     "surface_edits": [
+      {
+       "surface": 0,
+       "set": {
+        "radius": 50.0,
+        "conic": 0.0,
+        "asph": [
+         0.0,
+         2e-06,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0
+        ],
+        "medium": "F2"
+       }
+      }
+     ]
+    },
+    "L2_air": {
+     "t": 65.0
+    },
+    "S1": {
+     "surface_edits": [
+      {
+       "surface": 0,
+       "set": {
+        "semi": 5.0
+       }
+      }
+     ]
+    }
+   },
+   "system": {
+    "wavelengths": [
+     {
+      "um": 0.5461,
+      "weight": 1.0
+     },
+     {
+      "um": 0.6563,
+      "weight": 1.0
+     }
+    ],
+    "aperture": {
+     "type": "epd",
+     "value": 5.0
+    },
+    "fields": {
+     "type": "object_height",
+     "points": [
+      [
+       0.0,
+       0.0
+      ],
+      [
+       1.0,
+       3.0
+      ]
+     ],
+     "weights": [
+      1.0,
+      0.5
+     ]
+    },
+    "object_distance": 110.0
+   }
+  },
+  {
+   "name": "Tele",
+   "set": {
+    "L1": {
+     "stop": 0
+    },
+    "L1_air": {
+     "t": 6.0
+    },
+    "L2": {
+     "surface_edits": [
+      {
+       "surface": 0,
+       "set": {
+        "radius": 55.55555555555556,
+        "conic": -1.0,
+        "asph": [
+         0.0,
+         -1e-06,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0
+        ]
+       }
+      }
+     ]
+    },
+    "L2_air": {
+     "t": 72.0
+    }
+   },
+   "system": {
+    "wavelengths": [
+     {
+      "um": 0.5876,
+      "weight": 1.0
+     },
+     {
+      "um": 0.6563,
+      "weight": 0.25
+     }
+    ],
+    "aperture": {
+     "type": "epd",
+     "value": 4.0
+    },
+    "fields": {
+     "type": "object_height",
+     "points": [
+      [
+       0.0,
+       0.0
+      ],
+      [
+       -1.0,
+       2.0
+      ]
+     ],
+     "weights": [
+      1.0,
+      1.0
+     ]
+    },
+    "object_distance": 130.0,
+    "environment": {
+     "temperature_c": 40.0,
+     "adjust_index": false
+    }
+   }
+  },
+  {
+   "name": "Telecentric",
+   "system": {
+    "aperture": {
+     "type": "na",
+     "value": 0.02
+    },
+    "telecentric": true
+   }
+  }
+ ],
+ "environment": {
+  "adjust_index": false
+ }
+}

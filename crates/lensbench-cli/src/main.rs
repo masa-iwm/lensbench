@@ -127,7 +127,7 @@ impl Common {
 enum Cmd {
     /// Write the system
     ///
-    /// A .json extension writes a system file (the complete lensbench format), .zmx writes .zmx. Reads .zmx, projects and system files (with --state and --cfg applied)
+    /// A .json extension writes a system file (the complete lensbench format), .zmx writes .zmx. Reads .zmx, projects and system files (with --state and --cfg applied). To .zmx, a project with two or more states and no --state is written with every state as a configuration
     Convert {
         #[command(flatten)]
         c: Common,
@@ -139,7 +139,7 @@ enum Cmd {
     MergeStates(merge_cmd::MergeStatesArgs),
     /// Write the system to .zmx (an expanded project, etc.)
     ///
-    /// With --beam-paths, --states or --cfgs, put one configuration per item into a multi-configuration .zmx (per BS path, etc.; surfaces that differ are ignored with IGNR)
+    /// A project with two or more states is written with every state as a configuration (--state writes only that one). With --beam-paths, --states, --beams or --cfgs, put one configuration per item into a multi-configuration .zmx. Values that differ go into the multi-configuration table (THIC, CRVT, APER, YFIE, etc.); if the surfaces themselves differ (BS paths, etc.), each configuration ignores the surfaces of the others with IGNR
     Zmx {
         #[command(flatten)]
         c: Common,
@@ -740,16 +740,17 @@ fn execute(cmd: Cmd) -> Result<(bool, Value), AppError> {
         Cmd::Zoom(a) => (a.json, search_cmd::zoom(&a)?),
         Cmd::Swap(a) => (a.json, search_cmd::swap(&a)?),
         Cmd::Convert { c, out } => {
-            let s = load(&c)?;
             let zmx = out
                 .extension()
                 .is_some_and(|x| x.eq_ignore_ascii_case("zmx"));
-            if zmx {
-                warn_notes(zmx_write::save(&out, &s).map_err(e)?);
+            let s = if zmx {
+                config_sel::write_zmx(&c, &ConfigSel::default(), &out)?.1
             } else {
+                let s = load(&c)?;
                 lensbench_project::sysfile::save(&out, &s)?;
                 warn_notes(lensbench_project::sysfile::save_notes(&s));
-            }
+                s
+            };
             (
                 c.json,
                 json!({
@@ -762,14 +763,12 @@ fn execute(cmd: Cmd) -> Result<(bool, Value), AppError> {
         Cmd::MakeThermal(a) => (a.c.json, thermal_cmd::make_thermal(&a)?),
         Cmd::MergeStates(a) => (a.json, merge_cmd::merge_states(&a)?),
         Cmd::Zmx { c, sel, out } => {
-            let systems = overlay_systems(&c, &sel)?;
-            let v: Vec<System> = systems.iter().map(|x| x.1.clone()).collect();
-            warn_notes(zmx_write::save_configs(&out, &v).map_err(e)?);
+            let (names, _) = config_sel::write_zmx(&c, &sel, &out)?;
             (
                 c.json,
                 json!({
                     "file": out.display().to_string(),
-                    "configs": systems.iter().map(|x| x.0.clone()).collect::<Vec<_>>(),
+                    "configs": names,
                 }),
             )
         }
@@ -1013,6 +1012,7 @@ fn execute(cmd: Cmd) -> Result<(bool, Value), AppError> {
                         zmx_write::save(path, &sys[0])
                             .map_err(|x| format!("--out: {x} (write a .json system file)"))?,
                     );
+                    text_out::warn_only_first(&sys);
                 }
             }
             let out = lensbench_design::tolerance::result_json(&ms, &r, &oo);

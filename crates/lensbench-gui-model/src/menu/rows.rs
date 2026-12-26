@@ -139,7 +139,10 @@ fn file_rows(h: &dyn Host) -> Vec<Row> {
     #[cfg(target_arch = "wasm32")]
     v.push(Row::Own(Own::Cloud));
     v.push(Row::Sep);
-    v.push(Row::Sub(tr("Export").into(), export_rows(h.has_system())));
+    v.push(Row::Sub(
+        tr("Export").into(),
+        export_rows(h.has_system(), h.state_count()),
+    ));
     v.push(Row::Sep);
     v.push(
         item(
@@ -620,12 +623,31 @@ fn view_rows(h: &dyn Host) -> Vec<Row> {
     v
 }
 
-pub(super) fn export_rows(has: bool) -> Vec<Row> {
+/// 書き出しの行。has は計算できる系があるか、states は文書の状態の数
+pub(super) fn export_rows(has: bool, states: usize) -> Vec<Row> {
     let one = |label: &str, words: &str, cmd: Cmd, tip: &str| -> Row {
         item(label, words, cmd).on(has).tip(tip).into()
     };
-    vec![
-        one(tr("Export to .zmx…"), "write zmx export", Cmd::Export(Export::Zmx), ""),
+    let many = states > 1;
+    let mut v = vec![one(
+        tr("Export to .zmx…"),
+        "write zmx export states configurations",
+        Cmd::Export(Export::Zmx),
+        if many {
+            tr("Writes every state as a configuration of one .zmx (the multi-configuration table)")
+        } else {
+            ""
+        },
+    )];
+    if many {
+        v.push(one(
+            tr("Export the current state to .zmx…"),
+            "write zmx export state configuration",
+            Cmd::Export(Export::ZmxState),
+            tr("Writes only the state shown now as a .zmx with one configuration"),
+        ));
+    }
+    v.extend([
         one(
             tr("System report (HTML)…"),
             "report prescription print pdf html",
@@ -657,7 +679,8 @@ pub(super) fn export_rows(has: bool) -> Vec<Row> {
             Cmd::Export(Export::Layout),
             tr("Export with the current view and overlaid states. 2D formats draw the section, 3D formats the solids"),
         ),
-    ]
+    ]);
+    v
 }
 
 fn add_rows() -> Vec<Row> {

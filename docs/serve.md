@@ -83,7 +83,7 @@ lensbench serve --pipe lb1 system.zmx                                  # TCP の
 | `history` | （下の節） | （下の節） |
 | `get` | `param`（1 つ）か `params`（並び） | `value` か `values` |
 | `set` | `values`: `{"3.t": 10.5, "G1.shift": 0.2}` か `[["3.t", 10.5], ...]` | `changed`（まとめて変える） |
-| `write` | `path`・`thermal` | 今のシステムを .zmx に書く（別アプリに渡す）。`written`・`notes`（.zmx に書けず落とした・変えたものの注意）。`thermal` に `{"temps": [-20, 60], "pressures": [1, 1]}`（pressures は省略可）を与えると、温度の状態を作ったシステムを書く（読み込んだシステムは変えない、[エクスポート](export.md) の make-thermal） |
+| `write` | `path`・`thermal`・`current_state` | 今のシステムを .zmx に書く（別アプリに渡す）。状態が 2 つ以上あれば全部の状態をコンフィグとして書き、`configs` に状態の名前を返す。`current_state` を `true` にすると今の状態だけ。`written`・`notes`（.zmx に書けず落とした・変えたものの注意）。`thermal` に `{"temps": [-20, 60], "pressures": [1, 1]}`（pressures は省略可）を与えると、温度の状態を作ったシステムを書く（読み込んだシステムは変えない、[エクスポート](export.md) の make-thermal） |
 | `save` | `path` | 今のシステム（`set`・`edit` の後）をシステムファイル（.json）に書く。`written`・`system_hash`・`notes`（値が同じカタログのファイルが見つからず hash を書けないカタログ） |
 | `save_project` | （下の節） | （下の節） |
 | `write_back` | （下の節） | （下の節） |
