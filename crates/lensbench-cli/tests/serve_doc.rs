@@ -515,3 +515,39 @@ fn write_keeps_every_state() {
         .contains("MNUM"));
     std::fs::remove_dir_all(&dir).ok();
 }
+
+/// 最適化の変数・評価関数と公差の設定は .zmx に入らないので、`write` の注意に出る。無ければ出ない
+#[test]
+fn write_says_which_settings_stay_out_of_the_zmx() {
+    let dir = std::env::temp_dir().join(format!("lb_write_design_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let said = |design: Value| {
+        let mut p = sample();
+        p["design"] = design;
+        let (f, out) = (dir.join("a.json"), dir.join("a.zmx"));
+        std::fs::write(&f, p.to_string()).unwrap();
+        let sv = Session::new();
+        call(
+            &sv,
+            "load",
+            json!({ "file": f, "glass_dirs": [path("tests/glass")] }),
+        );
+        // 温度の状態にして書くときも同じ注意が出る
+        let notes = |p: Value| call(&sv, "write", p)["notes"].clone();
+        let thermal = notes(json!({ "path": out, "thermal": { "temps": [40] } })).to_string();
+        let plain = notes(json!({ "path": out }));
+        for n in plain.as_array().unwrap() {
+            assert!(thermal.contains(n.as_str().unwrap()), "{thermal}");
+        }
+        plain.to_string()
+    };
+    let r =
+        said(json!({ "optimize": { "vars": [{ "name": "L.c" }] }, "tolerance": { "trials": 3 } }));
+    assert!(
+        r.contains("the optimization variables and merit function were not written"),
+        "{r}"
+    );
+    assert!(r.contains("the tolerance settings were not written"), "{r}");
+    assert_eq!(said(json!({})), "[]");
+    std::fs::remove_dir_all(&dir).ok();
+}

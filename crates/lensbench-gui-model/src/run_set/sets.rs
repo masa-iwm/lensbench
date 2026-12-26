@@ -143,6 +143,19 @@ impl SetsRef<'_> {
             .collect()
     }
 
+    /// .zmx の書き出しの答え v の注意（`notes`）に、書かれない設定（[`lensbench_project::zmx_notes`]）を足す
+    pub fn zmx_notes_into(&self, v: &mut Value) {
+        let d = self.design();
+        let has = |k: RunKind| d.contains_key(k.name());
+        let mut notes = v["notes"].as_array().cloned().unwrap_or_default();
+        for n in lensbench_project::zmx_notes(has(RunKind::Optimize), has(RunKind::Tolerance)) {
+            if !notes.iter().any(|x| x == n) {
+                notes.push(n.into());
+            }
+        }
+        v["notes"] = notes.into();
+    }
+
     /// 種類 k の今の設定（serve の params。保存するファイルと同じ形）。`cands` はズームで選べる状態。この組に設定の無い種類は
     /// 誤り
     pub fn params(&self, k: RunKind, cands: &[Cand]) -> Result<Value, String> {

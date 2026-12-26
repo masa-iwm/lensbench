@@ -38,6 +38,20 @@ impl Design {
     pub fn is_empty(&self) -> bool {
         *self == Design::default()
     }
+
+    /// .zmx に書かない設定の注意（[`zmx_notes`]）
+    pub fn zmx_notes(&self) -> Vec<&'static str> {
+        zmx_notes(self.optimize.is_some(), self.tolerance.is_some())
+    }
+}
+
+/// .zmx に書くと残らない設計の設定の注意（最適化の変数・評価関数と、公差の設定があるとき）
+pub fn zmx_notes(optimize: bool, tolerance: bool) -> Vec<&'static str> {
+    let all = [
+        (optimize, "the optimization variables and merit function were not written to the .zmx (save the project to keep them)"),
+        (tolerance, "the tolerance settings were not written to the .zmx (save the project to keep them)"),
+    ];
+    all.into_iter().filter(|a| a.0).map(|a| a.1).collect()
 }
 
 /// ズームの軌跡の設定の状態の行（`design.zoom.states` の値。名前で覚える）

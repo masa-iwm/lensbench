@@ -65,6 +65,15 @@ fn flow_export_every_state_to_zmx() {
         assert_eq!(titles, want, "[{item}]");
         std::fs::remove_file(&out).unwrap();
     }
+    // 公差の設定は .zmx に入らないので知らせる
+    let said = |d: &Drive| d.app().c.d.status.text.contains("the tolerance settings");
+    assert!(!said(&d));
+    let tol = &mut d.h.state_mut().c.d.p.tol;
+    tol.set.insert("trials".into(), "3".into());
+    crate::files::answer_next(Some(out.clone()));
+    d.menu(&["File", "Export", "Export to .zmx…"]);
+    d.settle();
+    assert!(said(&d), "{}", d.app().c.d.status.text);
     let _ = std::fs::remove_dir_all(&dir);
 }
 

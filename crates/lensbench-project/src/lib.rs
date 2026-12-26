@@ -169,7 +169,9 @@ pub use block_access::name_groups;
 pub use blocks::*;
 pub use catalog::*;
 pub use defaults::value_with_defaults;
-pub use design::{swap_gaps, Design, ZoomNotNumber, ZoomSaved, ZoomStateRow, ZoomVarRow};
+pub use design::{
+    swap_gaps, zmx_notes, Design, ZoomNotNumber, ZoomSaved, ZoomStateRow, ZoomVarRow,
+};
 pub use expand::*;
 pub use expand_error::{BlockAt, ExpandError, Note, NoteKind};
 use faces::*;

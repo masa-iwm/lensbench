@@ -55,13 +55,14 @@ pub(crate) fn write_zmx(
     out: &std::path::Path,
 ) -> lensbench_core::Result<(Vec<String>, System)> {
     let mut sel = l.overlay();
-    if !sel.any() && c.state.is_none() {
-        let src = lensbench_project::open::Source::read(&c.file)?;
-        if let Some(p) = src.project() {
+    let src = lensbench_project::open::Source::read(&c.file)?;
+    if let Some(p) = src.project() {
+        if !sel.any() && c.state.is_none() {
             let set = lensbench_engine::load::zmx_set(p, None);
             sel.state_list = set.states;
             warn_notes(set.notes);
         }
+        warn_notes(p.design.zmx_notes().into_iter().map(String::from).collect());
     }
     let (systems, notes) = lensbench_engine::load::overlay_systems(&c.spec(), &sel)?;
     warn_notes(notes);

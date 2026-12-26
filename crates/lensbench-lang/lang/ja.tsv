@@ -4466,6 +4466,8 @@ coordinate return	座標の戻り
 polarization or density	偏光・濃度の設定
 the global coordinate reference surface was changed to surface {} (it is a surface of only some states)	グローバル座標の基準面を面 {} に替えました（元の基準面は一部の状態だけの面です）
 number of surfaces	面の数
+the optimization variables and merit function were not written to the .zmx (save the project to keep them)	最適化の変数とメリットファンクションは .zmx に書いていません（残すにはプロジェクトを保存します）
+the tolerance settings were not written to the .zmx (save the project to keep them)	公差の設定は .zmx に書いていません（残すにはプロジェクトを保存します）
 {} also differ between the states but were left out (solved gaps cannot be put into states with moved groups)	{} も状態で違いますが、入れていません（群を動かすシステムでは、解いた間隔を状態に入れられません）
 {} also differ between the states but were left out (set by a solve or a pickup)	{} も状態で違いますが、入れていません（ソルブかピックアップで決まります）
 the system is afocal, so the targets were left empty	システムがアフォーカルなので、目標は空のままにしました

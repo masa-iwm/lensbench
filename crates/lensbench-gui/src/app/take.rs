@@ -351,6 +351,8 @@ impl Core {
             Tag::Refresh | Tag::Gets => {}
             // 書き出しの注意（.zmx に書けなかったもの・熱の構成の注意）
             Tag::Write => {
+                let mut v = v;
+                self.d.p.sets().zmx_notes_into(&mut v);
                 let notes: Vec<String> = v["notes"]
                     .as_array()
                     .into_iter()

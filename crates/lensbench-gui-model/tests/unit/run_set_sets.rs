@@ -48,3 +48,16 @@ fn a_run_says_what_is_missing() {
     assert!(v.params(RunKind::Thermal, &[]).is_err());
     assert!(v.params(RunKind::Ghost, &[]).is_err());
 }
+
+/// .zmx に入らない設定の知らせ: 設定のある種類だけ、すでにある知らせは重ねない
+#[test]
+fn settings_left_out_of_the_zmx_are_added_once() {
+    let mut v = serde_json::json!({ "notes": ["a"] });
+    Sets::default().view().zmx_notes_into(&mut v);
+    assert_eq!(v["notes"], serde_json::json!(["a"]));
+    let s = Sets::of_design(&serde_json::json!({ "tolerance": { "trials": 3 } }));
+    for _ in 0..2 {
+        s.view().zmx_notes_into(&mut v);
+        assert_eq!(v["notes"].as_array().unwrap().len(), 2, "{v}");
+    }
+}

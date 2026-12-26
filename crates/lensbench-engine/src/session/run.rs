@@ -278,7 +278,10 @@ fn write_zmx(
 ) -> Result<Value, RpcErr> {
     let cur = sess.current_full()?;
     let to = sess.files.check_path(path, true)?;
-    let mut notes = Vec::new();
+    let mut notes: Vec<String> = Vec::new();
+    if let Some(p) = cur.src.project() {
+        notes.extend(p.design.zmx_notes().into_iter().map(String::from));
+    }
     if let Some(t) = thermal {
         let th = thermal::make(&cur.sys, &t)?;
         notes.extend(th.warnings);
