@@ -5,6 +5,8 @@
 
 ## 次の版（v0.28.0 の後）
 
+- コンフィグの表を持つシステムの .json を、プロジェクトのインポート・レンズの出どころ（`source.file`）に `config` を書かずに使うと、コンフィグ 1 の
+  値になる。前は、ファイルを書いたときのコンフィグの値だった。その値が要るときは `config` に番号を書く
 - 状態が 2 つ以上あるプロジェクトを .zmx に書くと、全部の状態がコンフィグとして入る（CLI の `zmx`・`convert`、serve の `write`、GUI の
   「.zmx にエクスポート…」）。前は今の状態（CLI は状態なしの値）だけを何も言わずに書いていた。1 つの状態だけを書くときは、CLI は `--state 名前`、
   serve は `"current_state": true`、Python の `Client.write` は `current_state=True`、GUI は「今の状態だけを .zmx にエクスポート…」

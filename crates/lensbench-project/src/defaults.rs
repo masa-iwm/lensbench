@@ -48,7 +48,7 @@ thread_local! {
 
 /// 既定の値も書く間か。schemars は `skip_serializing_if` が既定の値で真になると `default` を書かないので、
 /// スキーマを作る間は省かない（スキーマには既定を載せる）。状態のピックアップが項目の値を読むときも
-fn in_schema() -> bool {
+pub(crate) fn in_schema() -> bool {
     SCHEMA.with(|c| c.get())
 }
 

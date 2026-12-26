@@ -1352,3 +1352,21 @@ fn state_pickups_from_the_same_state_follow_the_earlier_ones() {
     ));
     same_surfaces(&state_sys(&p, "pk"), &state_sys(&p, "hand"));
 }
+
+/// 書いていない既定の系の値も、状態のピックアップの元と先にできる（前は「値が無い」という誤りだった）
+#[test]
+fn picks_reach_system_values_at_their_default() {
+    let p = Project::from_json(
+        r#"{"wavelengths": [{"um": 0.55}], "aperture": {"type": "epd", "value": 4},
+            "fields": {"points": [[0, 0]]}, "object_distance": 50,
+            "blocks": [{"type": "stop"}, {"type": "air", "t": 5}],
+            "states": [{"name": "A", "system": {"telecentric": true, "ropd": 1}},
+                {"name": "B", "picks": [{"to": {"system": "telecentric"}, "from": "A"},
+                    {"to": {"system": "ropd"}, "from": "A"}]},
+                {"name": "C", "system": {"telecentric": true},
+                 "picks": [{"to": {"system": "telecentric"}, "from": ""}]}]}"#,
+    )
+    .unwrap();
+    let at = |n: &str| p.with_state(n).map(|q| (q.telecentric, q.ropd)).unwrap();
+    assert_eq!((at("B"), at("C")), ((true, 1), (false, 2)));
+}

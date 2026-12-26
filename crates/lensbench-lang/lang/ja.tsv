@@ -1101,7 +1101,7 @@ a mirror with source takes its surface from the catalog (change it with surface_
 BS {id}: a BS with branches is never passed backwards (internal error)	BS {id}: 分岐のある BS を後ろから戻ることはありません（内部エラー）
 a detector must be the last block	検出器は最後のブロックだけ
 {path}: the configuration number must be 1 or more	{path}: コンフィグの番号は 1 以上
-{path}: a .json system has only configuration 1	{path}: .json のシステムではコンフィグの番号は 1 だけ
+{path}: a project file has only configuration 1 (choose one of its states)	{path}: プロジェクトファイルではコンフィグの番号は 1 だけです（状態を選んでください）
 {}: no item {item}	{}: 項目 {item} はありません
 {item}: glass catalog not found: {}. Pass catalog folders with --glass-dir (CLI), glass_dirs (serve, Python) or LENSBENCH_GLASSCAT	{item}: ガラスカタログが見つかりません: {}。カタログのフォルダは CLI の --glass-dir、serve・Python の glass_dirs、環境変数 LENSBENCH_GLASSCAT で渡してください
 {}: coating {k}: {e}	{}: コーティング {k}: {e}
@@ -1287,7 +1287,6 @@ the spaces between the elements are written differently	要素の間の間隔の
 the coordinate breaks of {} are at different surfaces	{} の座標ブレークの位置が違います
 {k} is different	{k} が違います（状態では変えられません）
 {} has different solves or pickups	{} のソルブかピックアップが違います
-the groups in {} are different	{} の中の群が違います
 {} has different surface values ({}), which a state can't hold	{} の面の値（{}）が違います（状態では変えられません）
 {k} of surface {} of {} is changed only in the first file	面 {} の {k}（{}）を、1 つ目のファイルだけが変えています
 change the thickness and material of the last surface of a round-trip block in the air block after it	往復するブロックの最後の面の厚み・材料は、後ろの間隔のブロックで変えてください

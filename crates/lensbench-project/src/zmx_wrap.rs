@@ -276,6 +276,7 @@ fn comparable(s: &System) -> lensbench_core::Result<Value> {
     for k in [
         "name",
         "import_notes",
+        "macro_notes",
         "glasses",
         "units",
         "configs",

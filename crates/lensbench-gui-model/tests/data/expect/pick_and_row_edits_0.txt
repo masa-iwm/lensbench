@@ -23,15 +23,15 @@ P10_catalog_four Sys(FieldX(3)) (28): b4ca6255fa812c7f
 P10_catalog_four Sys(FieldY(3)) (28): 63fe45adb35b22ed
 P10_catalog_four Sys(FieldW(3)) (28): fb622a15ef10a000
 P10_catalog_four Sys(ObjDist) (28): 258b228c7027824c
-P10_catalog_four Sys(Telecentric) (28): d8e907213fcf4643
-P10_catalog_four On("PCX-100") (31): 15fb202f8205343d
+P10_catalog_four Sys(Telecentric) (28): d46db358e9653149
+P10_catalog_four On("PCX-100") (31): 1281078e81c63bde
 P10_catalog_four Air("PCX-100") (31): 20be4cae5261c232
-P10_catalog_four On("ACH-45") (31): 4a50346086871018
+P10_catalog_four On("ACH-45") (31): 661be74bce0d0a3b
 P10_catalog_four Air("ACH-45") (31): 22f8e9a2d90e1402
 P10_catalog_four Air("STO1") (30): fc2fd14c99b7d305
-P10_catalog_four On("ACH-45-2") (31): 179ce47e03f18b54
+P10_catalog_four On("ACH-45-2") (31): 3121ff50d24f0c48
 P10_catalog_four Air("ACH-45-2") (31): 3d0dd74745d0de7a
-P10_catalog_four On("BCX-50") (31): 2752a0edf553e95d
+P10_catalog_four On("BCX-50") (31): 20ab67d11a53948d
 P10_catalog_four Air("BCX-50") (31): ff028e660c8b50ee
 P10_catalog_four Face(Face { id: "PCX-100", surf: 0, field: "r", idx: None }) (31): 72925e1ac6db3280
 P10_catalog_four Face(Face { id: "ACH-45", surf: 0, field: "r", idx: None }) (31): 370e96d83d868670
@@ -60,10 +60,10 @@ P14_tilted_spherical_double_pass Sys(FieldX(2)) (25): 4b278f757101c324
 P14_tilted_spherical_double_pass Sys(FieldY(2)) (25): 88e57dda878d2161
 P14_tilted_spherical_double_pass Sys(FieldW(2)) (25): a5722c4e76e59f19
 P14_tilted_spherical_double_pass Sys(ObjDist) (25): cf503c892c768e47
-P14_tilted_spherical_double_pass Sys(Telecentric) (25): 72d9018e84159c5c
-P14_tilted_spherical_double_pass On("BCX-50") (28): bf15b47f6cc180e2
+P14_tilted_spherical_double_pass Sys(Telecentric) (25): ab026843ce631568
+P14_tilted_spherical_double_pass On("BCX-50") (28): 0f6726e4e316842f
 P14_tilted_spherical_double_pass Air("BCX-50") (28): 372f00d891d16e0a
-P14_tilted_spherical_double_pass On("M1") (28): 93eca404584dc860
+P14_tilted_spherical_double_pass On("M1") (28): e6260e1f66051216
 P14_tilted_spherical_double_pass Air("M1") (28): 4e749790119e77f5
 P14_tilted_spherical_double_pass Face(Face { id: "BCX-50", surf: 0, field: "r", idx: None }) (28): 5f1146aff1b70476
 P14_tilted_spherical_double_pass Face(Face { id: "M1", surf: 0, field: "r", idx: None }) (28): 8fac1bf259c7df53
@@ -85,9 +85,9 @@ P19_tube_cage Sys(FieldX(2)) (21): 6669f096ad5ea79f
 P19_tube_cage Sys(FieldY(2)) (21): d264688c4222bfa4
 P19_tube_cage Sys(FieldW(2)) (21): 2439642c9f15f864
 P19_tube_cage Sys(ObjDist) (21): 2db3f52861dcc7d0
-P19_tube_cage Sys(Telecentric) (21): aa4d5116716d074f
+P19_tube_cage Sys(Telecentric) (21): f7df8ecf1debfa3d
 P19_tube_cage Air("stop") (23): 6c9b328a53a691a2
-P19_tube_cage On("L1") (24): f1d9ade4a145e414
+P19_tube_cage On("L1") (24): cd31a629924a517c
 P19_tube_cage Air("L1") (24): 4d78fa819e73adf2
 P19_tube_cage Face(Face { id: "stop", surf: 0, field: "r", idx: None }) (23): e0dc4e30dfbf33b7
 P19_tube_cage Face(Face { id: "L1", surf: 0, field: "r", idx: None }) (24): f33afb0e095a7a3f
@@ -113,8 +113,8 @@ P22_swap_ideal_pair Sys(FieldX(2)) (25): 022be26a3fe9e4ef
 P22_swap_ideal_pair Sys(FieldY(2)) (25): 5a3735f9ffd97a54
 P22_swap_ideal_pair Sys(FieldW(2)) (25): 73030c298af082ef
 P22_swap_ideal_pair Sys(ObjDist) (25): 5b336f9dcab5abab
-P22_swap_ideal_pair Sys(Telecentric) (25): dccd36c35ad42709
-P22_swap_ideal_pair On("L") (28): 7ed76a7e69d4e603
+P22_swap_ideal_pair Sys(Telecentric) (25): 18469b1ae2073dd7
+P22_swap_ideal_pair On("L") (28): 0f5c69d3841dd65a
 P22_swap_ideal_pair Air("L") (28): 78abddeaaf65aa2c
 P22_swap_ideal_pair Face(Face { id: "L", surf: 0, field: "r", idx: None }) (28): 4befa6d10c98a234
 P26_arm_stops doc: 46390d5cb121d31f
@@ -131,16 +131,16 @@ P26_arm_stops Sys(FieldX(1)) (19): dbb2b15b89123218
 P26_arm_stops Sys(FieldY(1)) (19): 105b0e579bbbda0f
 P26_arm_stops Sys(FieldW(1)) (19): 70d6962808fdfad2
 P26_arm_stops Sys(ObjDist) (19): 55cdfd35c689b4a3
-P26_arm_stops Sys(Telecentric) (19): 3c212434fd58e53a
-P26_arm_stops On("BS") (21): d7e63ca261280431
+P26_arm_stops Sys(Telecentric) (19): 247b1374f4d78742
+P26_arm_stops On("BS") (21): dfe44841de9a99eb
 P26_arm_stops Air("BS") (21): 6f79347d58584717
 P26_arm_stops Air("STOP_TEST") (21): 01c56ae04e77acc0
-P26_arm_stops On("TEST") (22): a58dc5cdf4a94a2d
+P26_arm_stops On("TEST") (22): 7d6b693c3516b503
 P26_arm_stops Air("TEST") (22): 91dfd7c3331e0489
-P26_arm_stops On("M_TEST") (22): ece370553918efbc
+P26_arm_stops On("M_TEST") (22): e721fdc16c1ce895
 P26_arm_stops Air("M_TEST") (22): 86595b6182997da9
 P26_arm_stops Air("STOP_REF") (21): a6f22f294d10b701
-P26_arm_stops On("M_REF") (22): 6536e3c3422575da
+P26_arm_stops On("M_REF") (22): b6c775d2f2e44044
 P26_arm_stops Air("M_REF") (22): 03710030d5c0855b
 P26_arm_stops Path (19): 6f78d4d79e76fa76
 P26_arm_stops Face(Face { id: "STOP_TEST", surf: 0, field: "r", idx: None }) (21): d557a1a871889f01
@@ -167,10 +167,10 @@ P4_double_pass Sys(FieldX(1)) (22): 7e6b29b2bb196bca
 P4_double_pass Sys(FieldY(1)) (22): aef3c5c8820f7a65
 P4_double_pass Sys(FieldW(1)) (22): 556daecf401712fb
 P4_double_pass Sys(ObjDist) (22): 1018f9f3310cac5f
-P4_double_pass Sys(Telecentric) (22): 756d07909e1bbbf5
-P4_double_pass On("L") (25): d04b345a425a510f
+P4_double_pass Sys(Telecentric) (22): 31e7fbf4c7d17bdc
+P4_double_pass On("L") (25): cc26a6ae8c0dfb28
 P4_double_pass Air("L") (25): 447c0c51a8de736d
-P4_double_pass On("M1") (25): 1e044da03ee8f3ad
+P4_double_pass On("M1") (25): 9d29e2b32d1d9e44
 P4_double_pass Air("M1") (25): 7f40d28b796920ea
 P4_double_pass Face(Face { id: "L", surf: 0, field: "r", idx: None }) (25): e051fdee3585574e
 P4_double_pass Face(Face { id: "M1", surf: 0, field: "r", idx: None }) (25): 235b39012157b140
@@ -199,10 +199,10 @@ P8_catalog_two Sys(FieldX(3)) (28): b55a52136cf32d7e
 P8_catalog_two Sys(FieldY(3)) (28): c56bfa60649ad024
 P8_catalog_two Sys(FieldW(3)) (28): e0852ab8d7dc9c61
 P8_catalog_two Sys(ObjDist) (28): 4b7bd86b95b6a107
-P8_catalog_two Sys(Telecentric) (28): 4f5ba5bd2b32b4f8
-P8_catalog_two On("PCX-100") (31): 5a92bb41a396a463
+P8_catalog_two Sys(Telecentric) (28): 04c0c73ffd62241f
+P8_catalog_two On("PCX-100") (31): cd707f800f9580bb
 P8_catalog_two Air("PCX-100") (31): 4865993250bae46f
-P8_catalog_two On("ACH-45") (31): a5a8cb46a7ac85bf
+P8_catalog_two On("ACH-45") (31): 5741aaa75e62215c
 P8_catalog_two Air("ACH-45") (31): 470b30cb90812d35
 P8_catalog_two Face(Face { id: "PCX-100", surf: 0, field: "r", idx: None }) (31): 40bcb3384cb1e091
 P8_catalog_two Face(Face { id: "ACH-45", surf: 0, field: "r", idx: None }) (31): 8f2cb00a70ca1a99

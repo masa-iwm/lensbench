@@ -673,6 +673,7 @@
                 "additionalProperties": true,
                 "type": "object"
               },
+              "default": {},
               "description": "取り込んだ中のブロックの値を変える（中のブロックの id → 変える値。状態の `set` と同じ形で、中の取り込みの\n中は道 `U/L2`）。取り込んだプロジェクト（.json）とカタログの品だけ。状態の `set` の `T/L2` もここに足して当てる",
               "type": "object"
             },
@@ -1218,6 +1219,7 @@
               "type": "string"
             },
             "order": {
+              "default": "",
               "description": "反射面の順（面の名前を当たる順に）。省くと今の光軸が通る順",
               "type": "string"
             },
@@ -2570,7 +2572,7 @@
         },
         "config": {
           "default": 1,
-          "description": ".zmx のマルチコンフィグの番号（1 始まり）",
+          "description": ".zmx・システムの .json のマルチコンフィグの番号（1 始まり）",
           "format": "uint",
           "minimum": 0,
           "type": "integer"

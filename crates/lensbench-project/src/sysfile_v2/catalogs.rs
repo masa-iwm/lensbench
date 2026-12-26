@@ -26,7 +26,8 @@ use std::sync::{Arc, Mutex};
 
 type Catalog = Arc<HashMap<String, Glass>>;
 
-/// 系が使うガラス（名前 → 系のガラス）: 面の媒質、複屈折材の異常光、波長板の板、ゴーストの反射の媒質
+/// 系が使うガラス（名前 → 系のガラス）: 面の媒質、複屈折材の異常光、波長板の板、ゴーストの反射の媒質、コンフィグの表の
+/// 材料の行（今のコンフィグで使わないガラスも、読んだ後にほかのコンフィグにするのに要る）
 fn used(s: &System) -> BTreeMap<String, &Glass> {
     let mut out = BTreeMap::new();
     let mut add = |name: &str| {
@@ -53,6 +54,18 @@ fn used(s: &System) -> BTreeMap<String, &Glass> {
         }
         if let Some(g) = &d.reflect {
             add(&g.mat);
+        }
+    }
+    for r in s.configs().iter().flat_map(|c| &c.rows) {
+        if r.is_material() {
+            let bire = (s.surfaces.get(r.param.index()))
+                .is_some_and(|d| matches!(d.bire, Some(Bire::In { .. })));
+            for n in &r.names {
+                add(n);
+                if bire {
+                    add(&Bire::e_name(n));
+                }
+            }
         }
     }
     out

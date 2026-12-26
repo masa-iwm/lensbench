@@ -311,7 +311,7 @@ pub enum LensSource {
     Zmx {
         zmx: String,
         lens: usize,
-        /// .zmx のマルチコンフィグの番号（1 始まり）
+        /// .zmx・システムの .json のマルチコンフィグの番号（1 始まり）
         config: usize,
     },
     /// レンズカタログ（メーカーと型番）
@@ -504,7 +504,7 @@ pub enum Block {
         groups: Vec<ZmxGroup>,
         /// 取り込んだ中のブロックの値を変える（中のブロックの id → 変える値。状態の `set` と同じ形で、中の取り込みの
         /// 中は道 `U/L2`）。取り込んだプロジェクト（.json）とカタログの品だけ。状態の `set` の `T/L2` もここに足して当てる
-        #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+        #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         set: BTreeMap<String, Map<String, Value>>,
         /// カタログの品を裏返して置く（玉のブロックの `reversed` と同じ。玉が複数なら、間の空気ごと順を逆にする。面の番号は
         /// 置いた向きで前から数える）。中身が玉（平板も）と空気だけの品に書ける。ファイルの取り込みには書けない
@@ -586,7 +586,7 @@ pub enum Block {
         /// 通るプリズムのブロックの id
         prism: String,
         /// 反射面の順（面の名前を当たる順に）。省くと今の光軸が通る順
-        #[serde(default, skip_serializing_if = "String::is_empty")]
+        #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         order: String,
     },
     /// 検出器（登録した種類、[`DetectorBlock`]）。`"type"` は種類の名前（このクレートの組み込みの名前でないもの）。
@@ -859,10 +859,10 @@ pub struct Project {
     #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub aiming: Aiming,
     /// 物体側テレセントリック（物体距離が有限のときだけ）
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub telecentric: bool,
     /// 像空間をアフォーカルにする
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub afocal: bool,
     /// アフォーカルの像空間の角度の単位（既定はミリラジアン）
     #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
@@ -881,16 +881,13 @@ pub struct Project {
     #[serde(default = "two_i64", skip_serializing_if = "is_two_i64")]
     pub ropd: i64,
     /// 光線エイミングの瞳のずれ・圧縮（.zmx の PUSH と RAIM の 10 番目。追跡には効かない）。省略は全部 0
-    #[serde(
-        default,
-        skip_serializing_if = "lensbench_core::system::AimPupil::is_default"
-    )]
+    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub aim_pupil: lensbench_core::system::AimPupil,
     /// 系の入射偏光（.zmx の POLS。膜・偏光を入れる解析の入射の偏光）。省略は偏光なし
-    #[serde(default, skip_serializing_if = "InputPolarization::is_default")]
+    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub input_pol: InputPolarization,
     /// ガラス置換のテンプレート（OpticStudio の Glass Substitution Template、.zmx の GSTD）。最適化のガラスの置き換えの候補を絞る
-    #[serde(default, skip_serializing_if = "GlassTemplate::is_default")]
+    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub glass_template: GlassTemplate,
     /// 定義した視野以外の点のケラレ係数の求め方（`"continuous"`・`"opticstudio"`。省略は連続）
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -935,7 +932,7 @@ pub struct Project {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub glrs: Option<SurfAt>,
     /// 温度・気圧（ガラスの屈折率の計算）。省略で 20 °C・1 atm・屈折率を補正する
-    #[serde(default, skip_serializing_if = "Environment::is_default")]
+    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub environment: Environment,
     /// 像面（省略は平面で傾きなし）。玉の面と同じ面の書き方（`SurfSpec`）で、形・面の前の傾き偏心・開口などを書く。
     /// 厚さ・媒質・絞りの印は書けない
@@ -1489,5 +1486,5 @@ fn two_i64() -> i64 {
 }
 
 fn is_two_i64(v: &i64) -> bool {
-    *v == 2
+    *v == 2 && !crate::defaults::in_schema()
 }

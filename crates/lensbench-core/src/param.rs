@@ -1396,7 +1396,11 @@ impl System {
                         *semi = v;
                     }
                 }
-                Kind::Ignore => d.ignore = v != 0.0,
+                // 無視した面は次の鏡・座標ブレークの「前の媒質」にならないので、媒質も作り直す
+                Kind::Ignore => {
+                    d.ignore = v != 0.0;
+                    index = true;
+                }
                 // 上で断った
                 Kind::Material | Kind::Coating => {}
                 Kind::ModelNd | Kind::ModelVd | Kind::ModelDpgf => {

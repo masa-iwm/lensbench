@@ -267,7 +267,8 @@ fn id(b: &Value) -> &str {
 /// 誤りの文での要素の呼び方
 fn label(b: &Value) -> String {
     match id(b) {
-        "" => format!("the {}", b["type"].as_str().unwrap_or_default()),
+        // 種類の無いのは、インポートの中の群
+        "" => format!("the {}", b["type"].as_str().unwrap_or("group")),
         id => id.to_string(),
     }
 }
@@ -301,8 +302,22 @@ fn shape(a: &Value, b: &Value, names: &mut Vec<(String, String)>, why: &mut Vec<
             ));
             continue;
         }
-        if !id(x).is_empty() && !id(y).is_empty() && id(x) != id(y) {
-            names.push((id(y).to_string(), id(x).to_string()));
+        let mut pair = |x: &Value, y: &Value| {
+            if !id(x).is_empty() && !id(y).is_empty() && id(x) != id(y) {
+                names.push((id(y).to_string(), id(x).to_string()));
+            }
+        };
+        pair(x, y);
+        // インポートの中の群
+        let (gx, gy) = (list(&x["groups"]), list(&y["groups"]));
+        gx.iter().zip(gy).for_each(|(g, h)| pair(g, h));
+        if gx.len() != gy.len() {
+            why.push(format!(
+                "{} has {} groups instead of {}",
+                label(x),
+                gy.len(),
+                gx.len()
+            ));
         }
         if let (Some(s), Some(t)) = (rows(x), rows(y)) {
             let cb = |v: &[Value]| -> Vec<bool> { v.iter().map(is_break).collect() };
@@ -342,12 +357,17 @@ fn is_break(row: &Value) -> bool {
     row.get("coordinate_break").is_some()
 }
 
-/// q の id を直したもの（参照も付いて来る）。入れ替わる id があるので、いったん別の名前にしてから
+/// q の id を直したもの（参照も付いて来る）。入れ替わる id があるので、いったん別の名前にしてから。直す先の id を、組の
+/// 無い（基本では id の無い）ブロックが使っていれば、そちらは別の名前のままにする
 fn renamed(q: &Project, names: &[(String, String)]) -> R<Project> {
     let temp = |i: usize| format!("merge#{i}");
     let one = |block: String, to: String| DocOp::RenameBlock { block, to };
+    let used = lensbench_project::refs::ids(&to_value(q)?);
+    let in_way = (names.iter().map(|x| &x.1))
+        .filter(|to| used.contains(*to) && !names.iter().any(|(from, _)| from == *to));
     let out = names.iter().enumerate();
-    let ops: Vec<DocOp> = (out.clone().map(|(i, (from, _))| one(from.clone(), temp(i))))
+    let ops: Vec<DocOp> = (names.iter().map(|x| &x.0).chain(in_way).enumerate())
+        .map(|(i, from)| one(from.clone(), temp(i)))
         .chain(out.map(|(i, (_, to))| one(temp(i), to.clone())))
         .collect();
     doc_ops::apply(q, &ops)
@@ -374,8 +394,11 @@ fn system(p: &Project, q: &Project, why: &mut Vec<String>) -> R<Map<String, Valu
     Ok(out)
 }
 
-/// ブロックの場所: 並びの鍵（[`BLOCK_LISTS`] の番号。最上位は使わない）と番号の列
+/// ブロックの場所: 並びの鍵（[`BLOCK_LISTS`] の番号か [`GROUPS`]。最上位は使わない）と番号の列
 type At = Vec<(usize, usize)>;
+
+/// インポートの中の群の並びの鍵（場所の最後だけ）
+const GROUPS: usize = BLOCK_LISTS.len();
 
 /// 並び（基本、相手、相手の既定も書いた形）のブロックごとの違いを、場所と状態の値に
 fn block_sets(
@@ -395,7 +418,7 @@ fn block_sets(
         if !set.is_empty() {
             out.push((at.clone(), set));
         }
-        for (k, ptr) in BLOCK_LISTS.iter().enumerate() {
+        for (k, ptr) in BLOCK_LISTS.iter().chain(&["/groups"]).enumerate() {
             if let (Some(p), Some(q), Some(r)) = (x.pointer(ptr), y.pointer(ptr), f.pointer(ptr)) {
                 at.push((k, 0));
                 block_sets((p, q, r), at, out, why);
@@ -412,10 +435,9 @@ fn block_set(a: &Value, b: &Value, full: &Value, why: &mut Vec<String>) -> Map<S
     let turned = [a, b].iter().any(|x| x["reversed"] == true);
     for (k, v) in changed_fields(a, b) {
         match k.as_str() {
-            // 中の並びは中のブロックごとに。名前は表示だけ
-            "id" | "name" | "blocks" | "ports" => {}
+            // 中の並びは中のブロック・群ごとに。名前は表示だけ
+            "id" | "name" | "blocks" | "groups" | "ports" => {}
             "surface_ops" => why.push(format!("{} has different solves or pickups", label(a))),
-            "groups" => why.push(format!("the groups in {} are different", label(a))),
             // 絞りを移す状態は、移す先の `stop` だけを書く
             "stop" if v.is_null() => {}
             // 面の並びの玉は面の上書きに。裏返した玉（上書きは番号と符号が行と逆）と、上書きで書けない値の違う玉は
@@ -579,21 +601,30 @@ fn surface_edits(a: &Value, b: &Value, by_row: bool, why: &mut Vec<String>) -> O
     Some(json!(es))
 }
 
-/// 場所 at のブロックの id。無ければ付ける: 空気は「前の要素の id_air」、前の絞りは要素にする（続く空気にも付ける）
+/// 場所 at のブロック・群の id。無ければ付ける: 空気は「前の要素の id_air」、前の絞りは要素にする（続く空気にも付ける）
 fn name_block(p: &mut Project, at: &[(usize, usize)]) -> R<String> {
     let v = to_value(p)?;
     let mut taken = lensbench_project::refs::ids(&v);
     let ((key, i), head) = at.split_last().expect("a place");
+    if *key == GROUPS {
+        let ((key, k), head) = head.split_last().expect("the import of a group");
+        let bs = list_at(&mut p.blocks, head, *key).ok_or("no such block")?;
+        let Some(Block::Import { groups, .. }) = bs.get_mut(*k) else {
+            return Err("no such block".into());
+        };
+        let id = &mut groups[*i].id;
+        if id.is_empty() {
+            *id = free_id(&taken, "G");
+        }
+        return Ok(id.clone());
+    }
     let bs = list_at(&mut p.blocks, head, *key).ok_or("no such block")?;
     let have = bs[*i].id().to_string();
     if !have.is_empty() {
         return Ok(have);
     }
     let stop = |taken: &mut BTreeSet<String>, b: &mut Block| {
-        let id = (1..)
-            .map(|k| format!("STO{k}"))
-            .find(|x| !taken.contains(x))
-            .expect("a free id");
+        let id = free_id(taken, "STO");
         taken.insert(id.clone());
         *b.id_mut() = id;
     };
@@ -623,6 +654,14 @@ fn name_block(p: &mut Project, at: &[(usize, usize)]) -> R<String> {
         }
     }
     Ok(bs[*i].id().to_string())
+}
+
+/// taken に無い「頭と番号」の id
+fn free_id(taken: &BTreeSet<String>, head: &str) -> String {
+    (1..)
+        .map(|k| format!("{head}{k}"))
+        .find(|x| !taken.contains(x))
+        .expect("a free id")
 }
 
 /// 空気の名前の元の要素（群なら中の最後の要素）
@@ -655,7 +694,7 @@ fn list_at<'a>(
 
 /// まとめた文書 p の状態ごとの系が、元の文書の系と同じか（光束があれば光束ごとにも）
 fn check(p: &Project, base: &Part, made: &[(String, &Part, Option<String>)], dirs: Dirs) -> R<()> {
-    let merged = source(p, base.file)?;
+    let merged = source(&stops_named(p)?, base.file)?;
     let beams: Vec<Option<&str>> = std::iter::once(None)
         .chain(p.beams.iter().map(|b| Some(b.name.as_str())))
         .collect();
@@ -664,7 +703,7 @@ fn check(p: &Project, base: &Part, made: &[(String, &Part, Option<String>)], dir
         (s, b) => s.or(b).map(str::to_string),
     };
     for (name, part, st) in made {
-        let own = source(part.project, part.file)?;
+        let own = source(&stops_named(part.project)?, part.file)?;
         for beam in &beams {
             // 自分の状態を持つ光束は、足した状態に当てられない
             if p.beams
@@ -694,6 +733,32 @@ fn check(p: &Project, base: &Part, made: &[(String, &Part, Option<String>)], dir
         }
     }
     Ok(())
+}
+
+/// id の無い絞りに id を付けた文書。往復する系では、id のある絞りだけが戻りの面の半径を行きの面に合わせる（値は同じ）。
+/// 絞りの id の有無だけの違いを、違う系と見ないため
+fn stops_named(p: &Project) -> R<Project> {
+    fn walk(bs: &mut [Block], taken: &mut BTreeSet<String>) {
+        for b in bs {
+            match b {
+                Block::Stop { id, .. } if id.is_empty() => {
+                    *id = free_id(taken, "STO");
+                    taken.insert(id.clone());
+                }
+                Block::Group { blocks, .. } => walk(blocks, taken),
+                Block::Splitter { spec, .. } => {
+                    walk(&mut spec.ports.b, taken);
+                    walk(&mut spec.ports.c, taken);
+                    walk(&mut spec.ports.d, taken);
+                }
+                _ => {}
+            }
+        }
+    }
+    let mut taken = lensbench_project::refs::ids(&to_value(p)?);
+    let mut p = p.clone();
+    walk(&mut p.blocks, &mut taken);
+    Ok(p)
 }
 
 /// 文書を系に開く口（相対パスは file のフォルダから）

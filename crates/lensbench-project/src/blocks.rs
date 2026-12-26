@@ -782,9 +782,6 @@ impl<'a, 'b> Ctx<'a, 'b> {
         if p.extension()
             .is_some_and(|x| x.eq_ignore_ascii_case("json"))
         {
-            if cfg != 1 {
-                return Err(format!("{path}: a .json system has only configuration 1").into());
-            }
             // ファイルは 1 回だけ読む（系ファイルかプロジェクトかは中身で見る）
             let (txt, file_st) = lensbench_core::vfs::read_to_string_stamped(&p)
                 .map_err(lensbench_core::Error::io_at(p.display()))?;
@@ -799,9 +796,19 @@ impl<'a, 'b> Ctx<'a, 'b> {
                     sysfile::load_text_with(&p, &txt, &self.env.glass_dirs)
                 });
                 let mut s = res?.0;
+                // コンフィグの表を持つ系は、書いたときのコンフィグによらず番号のコンフィグの値に
+                if s.configs().is_some() || cfg != 1 {
+                    s = s.config(cfg).map_err(|e| format!("{path}: {e}"))?;
+                }
                 keep(self, &s, deps);
                 self.merge_glasses(&mut s, path)?;
                 return Ok((s, None));
+            }
+            if cfg != 1 {
+                return Err(format!(
+                    "{path}: a project file has only configuration 1 (choose one of its states)"
+                )
+                .into());
             }
             let me = Loading { file, item: None };
             self.not_loading(&me)?;

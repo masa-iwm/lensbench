@@ -482,7 +482,8 @@ fn norm_states(p: &mut Project) {
                 }
             }
         }
-        for k in crate::elem::state_sys::SNAP_KEYS {
+        // 主波長は番号なので小数にしない（型で読めなくなる）
+        for k in (crate::elem::state_sys::SNAP_KEYS.into_iter()).filter(|k| *k != "primary") {
             if let Some(Value::Number(_)) = st.system.get(k) {
                 float(st.system.get_mut(k).expect("項目"));
             }

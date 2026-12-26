@@ -708,6 +708,24 @@ fn configs_solve_values() {
         .is_err());
 }
 
+/// 面の無視の行: 無視したガラスの面の後ろの鏡・像面の媒質は、無視しない前の面の媒質になる（ガラスのまま残らない）
+#[test]
+fn ignored_glass_does_not_leave_its_index_behind_a_mirror() {
+    let mut s = empty();
+    s.insert_surface(2, surf(5.0)).unwrap();
+    s.insert_surface(3, surf(-5.0)).unwrap();
+    s.set_material(2, "1.5,60").unwrap();
+    s.set_material(3, "MIRROR").unwrap();
+    s.set_config_count(2).unwrap();
+    s.set_config_row(Param::new(2, Kind::Ignore), vec![0.0, 1.0])
+        .unwrap();
+    let n = |s: &System| (s.n(3)[0], s.n(4)[0]);
+    let c2 = s.config(2).unwrap();
+    assert!(n(&s).0 > 1.4 && n(&s).0 == n(&s).1);
+    assert_eq!(n(&c2), (1.0, 1.0));
+    assert_eq!(n(&c2.config(1).unwrap()), n(&s));
+}
+
 /// 開口の種類（OpticStudio の番号）と絞りの面もマルチコンフィグの行にできる
 #[test]
 fn configs_aperture_type_and_stop() {

@@ -310,6 +310,190 @@ fn a_lens_turned_in_the_second_file_and_its_stand_in_glass() {
     std::fs::remove_dir_all(&d).ok();
 }
 
+/// 基本のファイルだけが既定と違う系の値を持つとき、状態には既定の値を書く。主波長だけ違うファイルも、まとめた文書を
+/// 開いて状態にできる
+#[test]
+fn system_values_left_out_of_the_second_file_are_written() {
+    let d = dir("defaults");
+    let blocks = || json!([lens("L", 30.0), { "type": "air", "t": 20 }]);
+    let waves = json!([{ "um": 0.5 }, { "um": 0.6 }]);
+    let a = json!({
+        "wavelengths": waves, "primary": 2, "ropd": 1, "telecentric": true, "object_distance": 50,
+        "floating_clip": false, "mech_clip": false, "input_pol": { "unpolarized": false },
+        "aim_pupil": { "shift": [0, 0, 1] }, "glass_template": { "enabled": true },
+        "environment": { "temperature_c": 30 },
+    });
+    let b = json!({ "wavelengths": waves, "object_distance": 50 });
+    let files = [
+        write(&d, "a.json", &project(blocks(), a).to_string()),
+        write(&d, "b.json", &project(blocks(), b).to_string()),
+    ];
+    // 絞りの場所は同じ（玉の前の絞り）
+    let m = merged(&files).unwrap();
+    let sys = &state(&m.project, "b").system;
+    assert_eq!(
+        (&sys["ropd"], &sys["telecentric"], &sys["primary"]),
+        (&json!(2), &json!(false), &json!(1))
+    );
+    let f = write(&d, "both.json", &m.project.to_json());
+    let doc = Doc::open_file(&f, &[], &[]).unwrap().0;
+    assert_eq!(doc.project.with_state("a").unwrap().primary, 2);
+    assert_eq!(doc.project.with_state("b").unwrap().primary, 1);
+    std::fs::remove_dir_all(&d).ok();
+}
+
+/// インポートの中の群の移動・傾き・面の値の違いも状態になる。id の無い群には id を付け、違う id は順で突き合わせる。
+/// 群の数が違えば断る
+#[test]
+fn groups_inside_an_import_merge() {
+    let d = dir("groups");
+    write(&d, "lens.zmx", &zmx(12.0, 40.0, 3.0, 10.0, 30.0, ""));
+    let p = |groups: Value| {
+        let import = json!({ "type": "import", "id": "Z", "stop": 3, "groups": groups,
+            "source": { "file": { "path": "lens.zmx" } } });
+        project(json!([import]), json!({})).to_string()
+    };
+    let near = json!([
+        { "id": "A", "from": 1, "to": 2, "shift": 0.5 },
+        { "name": "rear", "from": 4, "to": 5 },
+    ]);
+    let far = json!([
+        { "id": "B", "from": 1, "to": 2,
+          "surface_edits": [{ "surface": 0, "set": { "radius": 48.0 } }] },
+        { "id": "A", "from": 4, "to": 5, "shift": -1.5, "tilt": [0.2, 0.0, 0.0] },
+    ]);
+    let files = [
+        write(&d, "z near.json", &p(near)),
+        write(&d, "z far.json", &p(far)),
+        write(
+            &d,
+            "z one.json",
+            &p(json!([{ "id": "A", "from": 1, "to": 2 }])),
+        ),
+    ];
+    let m = merged(&files[..2]).unwrap();
+    assert_eq!(
+        serde_json::to_value(&state(&m.project, "far").set).unwrap(),
+        json!({
+            "A": { "shift": 0.0, "surface_edits": [{ "surface": 0, "set": { "radius": 48.0 } }] },
+            "G1": { "shift": -1.5, "tilt": [0.2, 0.0, 0.0] },
+        })
+    );
+    let e = merged(&[files[0].clone(), files[2].clone()]).unwrap_err();
+    assert!(e.contains("Z has 1 groups instead of 2"), "{e}");
+    std::fs::remove_dir_all(&d).ok();
+}
+
+/// 往復する系で、前の絞りの後ろの空気だけが違うファイルもまとまる（空気に名前を付けると前の絞りも要素になり、戻りの面の
+/// 半径が行きに従うようになる。値は同じ）
+#[test]
+fn the_space_after_the_front_stop_of_a_double_pass_merges() {
+    let d = dir("double");
+    let p = |t: f64| {
+        let mirror = json!({ "type": "mirror", "id": "M", "back": true,
+            "surface": { "radius": -80, "semi": 10 } });
+        project(
+            json!([{ "type": "stop", "semi": 4 }, { "type": "air", "t": t }, lens("L", 40.0),
+                { "type": "air", "t": 30 }, mirror]),
+            json!({ "aperture": { "type": "na", "value": 0.03 }, "object_distance": 100 }),
+        )
+        .to_string()
+    };
+    let files = [
+        write(&d, "p 20.json", &p(20.0)),
+        write(&d, "p 25.json", &p(25.0)),
+    ];
+    let m = merged(&files).unwrap();
+    let set = &state(&m.project, "25").set;
+    assert_eq!(set.values().collect::<Vec<_>>().len(), 1);
+    assert_eq!(set.values().next().unwrap()["t"], json!(25.0));
+    std::fs::remove_dir_all(&d).ok();
+}
+
+/// コンフィグの表を持つシステムの .json は、要素に分けられなくても、構成ごとの状態を持つ文書に開く
+#[test]
+fn a_system_file_with_a_config_table_opens() {
+    let d = dir("table");
+    // 玉の機械半径だけを書いた面は、要素に分けられない
+    let text = zmx(12.0, 40.0, 3.0, 10.0, 30.0, "").replacen(
+        "CURV 0.02 0 0 0 0 \"\"",
+        "CURV 0.02 0 0 0 0 \"\"\n  MEMA 9 1 0 0 1 \"\"",
+        1,
+    ) + "MNUM 2 1\nCRVT 1 1 0.02 0 0 0 1 1 1 0 0 \"\" 0\n"
+        + "CRVT 1 2 0.021 0 0 0 1 1 1 0 0 \"\" 0\n";
+    let f = write(&d, "two.zmx", &text);
+    let cfg = |k: usize| {
+        let o = lensbench_project::open::OpenSpec {
+            cfg: k,
+            ..Default::default()
+        };
+        lensbench_project::open::open(&f, &o).unwrap().system
+    };
+    let g = d.join("two.json");
+    // 構成 2 で書いても、状態は構成の番号のとおり
+    lensbench_project::sysfile::save(&g, &cfg(2)).unwrap();
+    let doc = Doc::open_file(&g, &[], &[]).unwrap().0;
+    assert_eq!(doc.project.blocks[0].type_name(), "import");
+    assert_eq!(doc.states(), ["Config 1", "Config 2"]);
+    let h = write(&d, "doc.json", &doc.project.to_json());
+    for k in [1, 2] {
+        let name = format!("Config {k}");
+        let o = lensbench_project::open::OpenSpec {
+            cfg: 1,
+            state: Some(&name),
+            ..Default::default()
+        };
+        let got = lensbench_project::open::open(&h, &o).unwrap().system;
+        lensbench_project::same_system(&cfg(k), &got).unwrap();
+    }
+    assert!(lensbench_project::same_system(&cfg(1), &cfg(2)).is_err());
+    std::fs::remove_dir_all(&d).ok();
+}
+
+/// 主波長がコンフィグで変わる .zmx を開くと、どの状態も選べて、状態の系がコンフィグごとに読んだ系と同じ
+#[test]
+fn the_primary_wavelength_can_differ_by_config() {
+    let d = dir("primary");
+    let text = zmx(12.0, 40.0, 3.0, 10.0, 30.0, "")
+        .replacen("WAVM 1 0.55 1", "WAVM 1 0.55 1\nWAVM 2 0.65 1", 1)
+        .replacen("FTYP 0 0 2 1 0 0 0", "FTYP 0 0 2 2 0 0 0", 1)
+        + "MNUM 2 1\nPRWV 0 1 1 0 0 0 1 1 1 0 0 \"\" 0\nPRWV 0 2 2 0 0 0 1 1 1 0 0 \"\" 0\n";
+    let f = write(&d, "two.zmx", &text);
+    let doc = Doc::open_file(&f, &[], &[]).unwrap().0;
+    let g = write(&d, "doc.json", &doc.project.to_json());
+    for k in [1, 2] {
+        let name = format!("Config {k}");
+        let open = |f: &Path, cfg: usize, state: Option<&str>| {
+            let o = lensbench_project::open::OpenSpec {
+                cfg,
+                state,
+                ..Default::default()
+            };
+            lensbench_project::open::open(f, &o).unwrap().system
+        };
+        let (a, b) = (open(&f, k, None), open(&g, 1, Some(&name)));
+        assert_eq!(a.primary, k - 1);
+        lensbench_project::same_system(&a, &b).unwrap();
+    }
+    std::fs::remove_dir_all(&d).ok();
+}
+
+/// マクロのソルブのファイルが見つからないマルチコンフィグの .zmx も、保存された値で開く（読込の注意の違いは系の違いでない）
+#[test]
+fn a_config_file_without_its_macro_opens() {
+    let d = dir("macro");
+    let text = zmx(12.0, 40.0, 3.0, 10.0, 30.0, "").replacen(
+        "CURV 0.02 0 0 0 0 \"\"",
+        "CURV 0.02 12 0 0 0 \"NOFILE\"\n  MEMA 9 1 0 0 1 \"\"",
+        1,
+    ) + "MNUM 2 1\nTHIC 5 1 40 0 0 0 1 1 1 0 0 \"\" 0\n"
+        + "THIC 5 2 41 0 0 0 1 1 1 0 0 \"\" 0\n";
+    let f = write(&d, "two.zmx", &text);
+    let doc = Doc::open_file(&f, &[], &[]).unwrap().0;
+    assert_eq!(doc.states(), ["Config 1", "Config 2"]);
+    std::fs::remove_dir_all(&d).ok();
+}
+
 /// 見本と照合の、状態・コンフィグのあるファイルを、状態ごとの文書に分けてからまとめ直す。状態ごとの系が分けた文書と
 /// 同じこと（まとめる側が確かめる）。断ってよいのは、状態で持てない違いを書いたものだけ。別のフォルダを見るときは
 /// LB_MERGE_ROOT
@@ -367,8 +551,6 @@ fn documents_split_by_state_merge_back() {
         };
         match merge(&parts[0], &parts[1..], dirs) {
             Ok(_) => ok += 1,
-            // 群の移動・傾きの違いは持てない（断る）
-            Err(e) if e.contains("the groups in ") => {}
             Err(e) => refused.push(format!("{}: {e}", f.display())),
         }
     }

@@ -510,6 +510,32 @@ fn errors_and_files() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// コンフィグの表の材料の行にだけあるカタログのガラスも、読み直した後にそのコンフィグにできる（どのコンフィグで書いても）
+#[test]
+fn glasses_of_other_configs_are_kept() {
+    let dirs = [root().join("tests/glass")];
+    let mut s = load("A0");
+    assert!(s.add_glass_catalogs(&["OHARA".into()], &dirs).is_empty());
+    let j = (1..s.image())
+        .find(|&j| s.glasses.contains_key(&s.surfaces[j].mat.name()))
+        .unwrap();
+    let own = s.surfaces[j].mat.name();
+    s.set_config_count(2).unwrap();
+    s.set_config_materials(j, &[own.clone(), "S-FSL5".into()])
+        .unwrap();
+    let f = std::env::temp_dir().join(format!("lb-config-glass-{}.json", std::process::id()));
+    for k in [1, 2] {
+        sysfile::save(&f, &s.config(k).unwrap()).unwrap();
+        let t = sysfile::load_with(&f, &dirs).unwrap().0;
+        for (k, name) in [(1, own.as_str()), (2, "S-FSL5")] {
+            let (a, b) = (s.config(k).unwrap(), t.config(k).unwrap());
+            assert_eq!(b.surfaces[j].mat.name(), name);
+            assert_eq!(a.n(j), b.n(j));
+        }
+    }
+    let _ = std::fs::remove_file(&f);
+}
+
 /// 版 1（core の System の serde をそのまま書いた形）は読まず、保存し直す手順を誤りで示す
 #[test]
 fn rejects_version_1() {

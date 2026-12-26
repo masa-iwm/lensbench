@@ -762,18 +762,30 @@ fn a_zmx_block_takes_a_lensbench_system_json() {
     ));
     assert_eq!(s.surfaces[1].c, a.surfaces[1].c);
     assert_eq!(s.surfaces[2].c, a.surfaces[2].c);
-    // 構成の番号は 1 だけ
-    let e = try_project(&format!(
-        r#"[{{"type": "import", "source": {{"file": {{"path": {}, "config": 2}}}}}}]"#,
-        serde_json::to_string(&f.display().to_string()).unwrap()
-    ))
-    .unwrap_err();
-    assert!(
-        e.message()
-            .unwrap_or_default()
-            .contains("only configuration 1"),
-        "{e}"
-    );
+    // コンフィグの表の無い系とプロジェクトは、コンフィグの番号は 1 だけ
+    let config = |f: &std::path::Path, k: usize| {
+        try_project(&format!(
+            r#"[{{"type": "import", "source": {{"file": {{"path": {}, "config": {k}}}}}, "stop": 4}}]"#,
+            serde_json::to_string(&f.display().to_string()).unwrap()
+        ))
+    };
+    let why = |f: &std::path::Path, k: usize| {
+        let e = config(f, k).unwrap_err();
+        e.message().unwrap_or_default().to_string()
+    };
+    assert!(why(&f, 2).contains("there is one configuration"));
+    assert!(why(&p, 2).contains("only configuration 1"));
+    // 表のある系は、書いたときのコンフィグ（ここでは 2）によらず、番号のコンフィグの値
+    let mut t = a.clone();
+    t.set_config_count(2).unwrap();
+    let t1 = a.surfaces[1].t;
+    let thick = lensbench_core::param::Param::new(1, lensbench_core::param::Kind::Thick);
+    t.set_config_row(thick, vec![t1, t1 + 0.5]).unwrap();
+    let g = dir.join("two.json");
+    lensbench_project::sysfile::save(&g, &t.config(2).unwrap()).unwrap();
+    assert_eq!(config(&g, 1).unwrap().surfaces[1].t, t1);
+    assert_eq!(config(&g, 2).unwrap().surfaces[1].t, t1 + 0.5);
+    assert!(why(&g, 3).contains("1 to 2"), "{}", why(&g, 3));
     let _ = std::fs::remove_dir_all(&dir);
 }
 

@@ -909,6 +909,7 @@
                 "additionalProperties": true,
                 "type": "object"
               },
+              "default": {},
               "description": "取り込んだ中のブロックの値を変える（中のブロックの id → 変える値。状態の `set` と同じ形で、中の取り込みの\n中は道 `U/L2`）。取り込んだプロジェクト（.json）とカタログの品だけ。状態の `set` の `T/L2` もここに足して当てる",
               "type": "object"
             },
@@ -1454,6 +1455,7 @@
               "type": "string"
             },
             "order": {
+              "default": "",
               "description": "反射面の順（面の名前を当たる順に）。省くと今の光軸が通る順",
               "type": "string"
             },
@@ -3079,7 +3081,7 @@
         },
         "config": {
           "default": 1,
-          "description": ".zmx のマルチコンフィグの番号（1 始まり）",
+          "description": ".zmx・システムの .json のマルチコンフィグの番号（1 始まり）",
           "format": "uint",
           "minimum": 0,
           "type": "integer"
@@ -5370,6 +5372,7 @@
                       "additionalProperties": true,
                       "type": "object"
                     },
+                    "default": {},
                     "description": "取り込んだ中のブロックの値を変える（中のブロックの id → 変える値。状態の `set` と同じ形で、中の取り込みの\n中は道 `U/L2`）。取り込んだプロジェクト（.json）とカタログの品だけ。状態の `set` の `T/L2` もここに足して当てる",
                     "type": "object"
                   },
@@ -5850,6 +5853,7 @@
                 "description": "pass のブロックの項目",
                 "properties": {
                   "order": {
+                    "default": "",
                     "description": "反射面の順（面の名前を当たる順に）。省くと今の光軸が通る順",
                     "type": "string"
                   },
@@ -6005,6 +6009,7 @@
           "description": "系の値（物体距離・開口・視野など、プロジェクトの JSON の項目名と値）",
           "properties": {
             "afocal": {
+              "default": false,
               "description": "像空間をアフォーカルにする",
               "type": "boolean"
             },
@@ -6015,6 +6020,18 @@
             },
             "aim_pupil": {
               "$ref": "#/$defs/AimPupil",
+              "default": {
+                "compress": [
+                  0.0,
+                  0.0
+                ],
+                "scale_by_field": false,
+                "shift": [
+                  0.0,
+                  0.0,
+                  0.0
+                ]
+              },
               "description": "光線エイミングの瞳のずれ・圧縮（.zmx の PUSH と RAIM の 10 番目。追跡には効かない）。省略は全部 0"
             },
             "aiming": {
@@ -6058,6 +6075,9 @@
             },
             "environment": {
               "$ref": "#/$defs/Environment",
+              "default": {
+                "adjust_index": true
+              },
               "description": "温度・気圧（ガラスの屈折率の計算）。省略で 20 °C・1 atm・屈折率を補正する"
             },
             "fields": {
@@ -6121,6 +6141,32 @@
             },
             "glass_template": {
               "$ref": "#/$defs/GlassTemplate",
+              "default": {
+                "check": [
+                  true,
+                  true,
+                  true,
+                  true,
+                  true,
+                  true
+                ],
+                "enabled": false,
+                "exclude_incomplete": false,
+                "max": [
+                  100.0,
+                  100.0,
+                  100.0,
+                  100.0,
+                  100.0,
+                  100.0
+                ],
+                "status": [
+                  true,
+                  true,
+                  false,
+                  false
+                ]
+              },
               "description": "ガラス置換のテンプレート（OpticStudio の Glass Substitution Template、.zmx の GSTD）。最適化のガラスの置き換えの候補を絞る"
             },
             "glrs": {
@@ -6150,6 +6196,13 @@
             },
             "input_pol": {
               "$ref": "#/$defs/InputPolarization",
+              "default": {
+                "jx": 0.0,
+                "jy": 1.0,
+                "phase_x": 0.0,
+                "phase_y": 0.0,
+                "unpolarized": true
+              },
               "description": "系の入射偏光（.zmx の POLS。膜・偏光を入れる解析の入射の偏光）。省略は偏光なし"
             },
             "macros": {
@@ -6225,6 +6278,7 @@
               "type": "array"
             },
             "ropd": {
+              "default": 2,
               "description": "OPD の基準（.zmx の ROPD。省略は 2: 出射瞳の参照球）",
               "format": "int64",
               "type": "integer"
@@ -6237,6 +6291,7 @@
               "type": "array"
             },
             "telecentric": {
+              "default": false,
               "description": "物体側テレセントリック（物体距離が有限のときだけ）",
               "type": "boolean"
             },
@@ -7925,6 +7980,7 @@
       "type": "string"
     },
     "afocal": {
+      "default": false,
       "description": "像空間をアフォーカルにする",
       "type": "boolean"
     },
@@ -7935,6 +7991,18 @@
     },
     "aim_pupil": {
       "$ref": "#/$defs/AimPupil",
+      "default": {
+        "compress": [
+          0.0,
+          0.0
+        ],
+        "scale_by_field": false,
+        "shift": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
       "description": "光線エイミングの瞳のずれ・圧縮（.zmx の PUSH と RAIM の 10 番目。追跡には効かない）。省略は全部 0"
     },
     "aiming": {
@@ -7992,6 +8060,9 @@
     },
     "environment": {
       "$ref": "#/$defs/Environment",
+      "default": {
+        "adjust_index": true
+      },
       "description": "温度・気圧（ガラスの屈折率の計算）。省略で 20 °C・1 atm・屈折率を補正する"
     },
     "fields": {
@@ -8055,6 +8126,32 @@
     },
     "glass_template": {
       "$ref": "#/$defs/GlassTemplate",
+      "default": {
+        "check": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          true
+        ],
+        "enabled": false,
+        "exclude_incomplete": false,
+        "max": [
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0
+        ],
+        "status": [
+          true,
+          true,
+          false,
+          false
+        ]
+      },
       "description": "ガラス置換のテンプレート（OpticStudio の Glass Substitution Template、.zmx の GSTD）。最適化のガラスの置き換えの候補を絞る"
     },
     "glrs": {
@@ -8084,6 +8181,13 @@
     },
     "input_pol": {
       "$ref": "#/$defs/InputPolarization",
+      "default": {
+        "jx": 0.0,
+        "jy": 1.0,
+        "phase_x": 0.0,
+        "phase_y": 0.0,
+        "unpolarized": true
+      },
       "description": "系の入射偏光（.zmx の POLS。膜・偏光を入れる解析の入射の偏光）。省略は偏光なし"
     },
     "macros": {
@@ -8159,6 +8263,7 @@
       "type": "array"
     },
     "ropd": {
+      "default": 2,
       "description": "OPD の基準（.zmx の ROPD。省略は 2: 出射瞳の参照球）",
       "format": "int64",
       "type": "integer"
@@ -8179,6 +8284,7 @@
       "type": "array"
     },
     "telecentric": {
+      "default": false,
       "description": "物体側テレセントリック（物体距離が有限のときだけ）",
       "type": "boolean"
     },

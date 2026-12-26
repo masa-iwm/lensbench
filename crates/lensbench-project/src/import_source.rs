@@ -28,7 +28,7 @@ pub struct ImportFile {
     /// 取り込む最後の面の番号（省略は像面の手前の面）
     #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub to: Option<usize>,
-    /// .zmx のマルチコンフィグの番号（1 始まり）
+    /// .zmx・システムの .json のマルチコンフィグの番号（1 始まり）
     #[serde(default = "one", skip_serializing_if = "crate::defaults::is_first")]
     pub config: usize,
     /// 取り込むプロジェクト（.json）の状態（省略なら状態の変更なし）
