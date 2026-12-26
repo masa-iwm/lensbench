@@ -64,6 +64,11 @@ pub(crate) fn writing_defaults<R>(f: impl FnOnce() -> R) -> R {
     f()
 }
 
+/// 省いた既定の値も書いた JSON（状態の `set`・`system` に、相手が省いた値をそのまま書くとき）
+pub fn value_with_defaults(x: &impl serde::Serialize) -> Result<serde_json::Value, String> {
+    writing_defaults(|| serde_json::to_value(x)).map_err(|e| e.to_string())
+}
+
 /// 空の並びなら書かない（要素の型が比べられないとき。スキーマには既定の `[]` を載せる）
 pub(crate) fn is_empty<T>(v: &[T]) -> bool {
     v.is_empty() && !in_schema()

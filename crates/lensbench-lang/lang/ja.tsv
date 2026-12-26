@@ -1275,6 +1275,20 @@ surface values of the beam splitter {id} can't be changed by a pickup (pick up i
 block {block} surface {surface} is before the imported surfaces (the first is {cut})	ブロック {block} の面 {surface} は、インポートする範囲より前です（最初の面は {cut}）
 state {state}: surface_edits of block {id} leaves out {key} of coordinate_break {i}, which the base changes. The GUI can't show such a state (write the value this state should use, e.g. the block's own value without surface_edits)	状態 {state}: ブロック {id} の surface_edits に、基本で変えている座標ブレーク {i} の {key} がありません。この状態は GUI では表示できません（この状態で使う値を書いてください。基本の上書きを使わないなら、ブロックの中身の元の値）
 state {state}: surface_edits of block {id} leaves out {key} of surface {i}, which the base changes. The GUI can't show such a state (write the value this state should use, e.g. the block's own value without surface_edits)	状態 {state}: ブロック {id} の surface_edits に、基本で変えている面 {i} の {key} がありません。この状態は GUI では表示できません（この状態で使う値を書いてください。基本の上書きを使わないなら、ブロックの中身の元の値）
+{file} can't be a state of {base}: {why}	{file} は {base} の状態にできません: {why}
+{file} can't be a state of {base} ({n} more differences): {why}	{file} は {base} の状態にできません（違いはほかに {n} 件）: {why}
+{file} can't be merged: the state would not give the same system ({e})	{file} はまとめられません: 状態にすると同じシステムになりません（{e}）
+{}: it has beams with their own states, which can't be merged	{}: 自分の状態を持つ光束があるので、まとめられません
+{} elements instead of {}	要素が {} 個あります（1 つ目のファイルは {} 個）
+the spaces between the elements are written differently	要素の間の間隔の書き方が違います
+{} is {} instead of {}	{} の種類が {} です（1 つ目のファイルは {}）
+{} has {} surfaces instead of {}	{} の面が {} 面です（1 つ目のファイルは {} 面）
+the coordinate breaks of {} are at different surfaces	{} の座標ブレークの位置が違います
+{k} is different	{k} が違います（状態では変えられません）
+{} has different solves or pickups	{} のソルブかピックアップが違います
+the groups in {} are different	{} の中の群が違います
+{} has different surface values ({}), which a state can't hold	{} の面の値（{}）が違います（状態では変えられません）
+{k} of surface {} of {} is changed only in the first file	面 {} の {k}（{}）を、1 つ目のファイルだけが変えています
 change the thickness and material of the last surface of a round-trip block in the air block after it	往復するブロックの最後の面の厚み・材料は、後ろの間隔のブロックで変えてください
 change the thickness and material next to a mirror that goes back in the block in front of the mirror	往路を戻るミラーの前後の厚み・材料は、ミラーの手前のブロックで変えてください
 filter OD {}	フィルタの OD {}
@@ -2148,6 +2162,9 @@ Read a multi-configuration .zmx whose configurations are the arms of a cube BS a
 Each configuration goes into the cube, out through one arm to a mirror, back along the same surfaces (written out in the .zmx) and out of the cube (the form `zmx --beam-paths` writes, or one with the arms ignored per configuration). The arms become BS branches ending in a mirror that sends the light back, and configuration k becomes beam C<k> (state "Config k")	各コンフィグは、キューブに入り、片方の腕からミラーへ出て、同じ面を戻り（.zmx に書き並べたもの）、キューブを出る（`zmx --beam-paths` で出力したもの、またはコンフィグごとに腕を無視した形）。腕は往路を戻るミラーで終わる BS の分岐に、コンフィグ k は光束 C<k>（状態 "Config k"）になる
 .zmx configurations (from 1, comma-separated, all for every one)	.zmx のコンフィグ（1 始まり、カンマ区切り、all で全部）
 Project file to write (.json)	エクスポートするプロジェクトのファイル（.json）
+Merge files that hold one system each into the states of one project	1 つずつ別のファイルになっているシステムを、1 つのプロジェクトの状態にまとめる
+For the same lens at several positions saved as separate files (zoom positions, focus positions). The first file is the base, and only the values that differ go into the states: spaces, surface values, glasses, the aperture, fields and wavelengths. States are named after the part of the file names that differs. Each state is checked to give the same system as its file. Files with a different number of elements or surfaces, or other differences a state can't hold, are refused with the reason	同じレンズのズームの位置やフォーカスの位置を、別々のファイルに保存したものに使う。1 つ目のファイルを基本にし、違う値（間隔・面の値・ガラス・開口・視野・波長）だけを状態にする。状態の名前は、ファイルの名前の違う所から付ける。状態ごとに元のファイルと同じシステムになることを確かめる。要素や面の数が違うなど、状態で持てない違いのあるファイルは、理由を出して断る
+Files to merge (.zmx or .json, two or more; the first is the base). A file with configurations or states gives one state for each	まとめるファイル（.zmx か .json、2 つ以上。1 つ目が基本）。コンフィグ・状態のあるファイルは、その 1 つごとに 1 つの状態になる
 With --beam-paths, --states or --cfgs, put one configuration per item into a multi-configuration .zmx (per BS path, etc.; surfaces that differ are ignored with IGNR)	--beam-paths・--states・--cfgs で、経路・状態ごとに 1 コンフィグとして、1 つの .zmx にまとめる（BS の経路ごとなど。面の並びが違う分は IGNR で無視する）
 .zmx multi-configurations (from 1, comma-separated, all for every one)	.zmx のコンフィグ（1 始まり、カンマ区切り、all で全部）
 Project states (comma-separated names, all for every one)	プロジェクトの状態（名前のカンマ区切り、all で全部）

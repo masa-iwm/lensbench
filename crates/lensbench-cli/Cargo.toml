@@ -41,6 +41,8 @@ lensbench-analysis = { path = "../lensbench-analysis" }
 # 解析の登録簿・系の読み方・serve の場
 lensbench-engine = { path = "../lensbench-engine" }
 lensbench-project = { path = "../lensbench-project" }
+# ファイルを要素に分けた文書にして状態にまとめる（merge-states）
+lensbench-docedit = { path = "../lensbench-docedit" }
 lensbench-catalog = { path = "../lensbench-catalog" }
 lensbench-design = { path = "../lensbench-design" }
 lensbench-export = { path = "../lensbench-export" }

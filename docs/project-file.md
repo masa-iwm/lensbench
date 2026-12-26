@@ -106,6 +106,7 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
   `{"on": false, "off": "air"}` は、要素を外して同じ長さの空気を残す（長さは面の上書き・状態のピックアップで変えた厚みも
   入れたもの。要素のピックアップ・ソルブ（`surface_ops`）は入らない。`collapse` は長さも残さない）。
   CLI は `--state 名前` で選ぶ（`info` が状態の一覧を出す）。ライブラリは `lensbench_project::expand` に `ExpandOpts { state, .. }` を渡す。
+  位置ごとに別のファイルになっているレンズは、CLI の `merge-states` で 1 つのプロジェクトの状態にまとめられる（[使い方](cli.md)）。
 - インポート（`import`）したプロジェクト（.json）・カタログの品の中のブロックは、`set` の鍵を道 `T/L2`（入れ子は `T/U/L2`）にして変える
   （例: `"set": {"T/L2": {"decenter": [0, 0.1], "surface_edits": [{"surface": 0, "set": {"radius": 33}}]}}`）。状態でなく基本で変えるときは
   インポートのブロックの `set` に中の id で書く（`{"type": "import", "id": "T", "source": {…}, "set": {"L2": {"shift": 0.2}}}`。状態の

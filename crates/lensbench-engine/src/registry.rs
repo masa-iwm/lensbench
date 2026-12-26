@@ -12,6 +12,7 @@ use lensbench_analysis::{Analyses, Analysis, DynAnalysis};
 pub const RESERVED: &[&str] = &[
     "convert",
     "make-thermal",
+    "merge-states",
     "zmx",
     "zmx-beams",
     "optimize",

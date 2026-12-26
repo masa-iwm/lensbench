@@ -237,6 +237,26 @@ impl Doc {
         Ok(Doc::of(Arc::new(p), view))
     }
 
+    /// ファイル（.zmx・システムファイル・プロジェクトの .json）を開いた文書と、プロジェクトの設計の設定（`design`）
+    pub fn open_file(
+        file: &Path,
+        glass_dirs: &[PathBuf],
+        lens_catalogs: &[PathBuf],
+    ) -> Result<(Doc, Value), String> {
+        let at = |e: String| format!("{}: {e}", file.display());
+        if lensbench_project::open::is_json(file) {
+            let b = lensbench_core::vfs::read(file).map_err(|e| at(e.to_string()))?;
+            let v: Value = serde_json::from_slice(&b).map_err(|e| at(e.to_string()))?;
+            if v.get("blocks").is_some() {
+                let file = crate::doc_from::absolute(file);
+                let d = Doc::open(&v, file.parent().unwrap_or(Path::new("")), None).map_err(at)?;
+                return Ok((d, v["design"].clone()));
+            }
+        }
+        let d = Doc::from_zmx(file, glass_dirs, lens_catalogs).map_err(|e| at(e.to_string()))?;
+        Ok((d, Value::Null))
+    }
+
     /// 保存する形: 正と見え方（`gui.view`、空なら書かない）
     pub fn file(&self) -> Value {
         let mut v = serde_json::to_value(&*self.project).unwrap_or_default();

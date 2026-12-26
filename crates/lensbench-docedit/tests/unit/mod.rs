@@ -23,6 +23,7 @@ mod group_edit;
 mod gui_view;
 mod item_refusal;
 mod mech_detach;
+mod merge_states;
 mod opened_docs;
 mod port_edit;
 mod reshape;

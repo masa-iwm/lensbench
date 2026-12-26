@@ -2995,6 +2995,7 @@ dependencies = [
  "lensbench-catalog",
  "lensbench-core",
  "lensbench-design",
+ "lensbench-docedit",
  "lensbench-engine",
  "lensbench-export",
  "lensbench-formats",

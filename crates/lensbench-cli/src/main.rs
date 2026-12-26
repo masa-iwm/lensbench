@@ -19,6 +19,7 @@ use serde_json::{json, Value};
 mod analysis_cmd;
 mod error;
 mod help_json;
+mod merge_cmd;
 mod progress;
 mod report_cmd;
 mod text_out;
@@ -135,6 +136,7 @@ enum Cmd {
         out: PathBuf,
     },
     MakeThermal(thermal_cmd::MakeThermalArgs),
+    MergeStates(merge_cmd::MergeStatesArgs),
     /// Write the system to .zmx (an expanded project, etc.)
     ///
     /// With --beam-paths, --states or --cfgs, put one configuration per item into a multi-configuration .zmx (per BS path, etc.; surfaces that differ are ignored with IGNR)
@@ -754,6 +756,7 @@ fn execute(cmd: Cmd) -> Result<(bool, Value), AppError> {
             )
         }
         Cmd::MakeThermal(a) => (a.c.json, thermal_cmd::make_thermal(&a)?),
+        Cmd::MergeStates(a) => (a.json, merge_cmd::merge_states(&a)?),
         Cmd::Zmx { c, sel, out } => {
             let systems = overlay_systems(&c, &sel)?;
             let v: Vec<System> = systems.iter().map(|x| x.1.clone()).collect();

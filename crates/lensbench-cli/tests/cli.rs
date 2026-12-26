@@ -1145,6 +1145,62 @@ fn project_beams() {
 }
 
 #[test]
+fn files_of_positions_merge_into_states() {
+    // 間隔だけ違う .zmx 2 つを 1 つのプロジェクトの状態にまとめると、状態ごとの結果は元のファイルと同じ
+    let dir = std::env::temp_dir().join(format!("lensbench-merge-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let zmx = std::fs::read(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../tests/refs/A0/system.zmx"
+    ))
+    .unwrap();
+    let words: Vec<u16> = zmx
+        .chunks(2)
+        .map(|b| u16::from_le_bytes([b[0], b[1]]))
+        .collect();
+    let zmx = String::from_utf16(&words).unwrap().replace('\u{feff}', "");
+    let file = |name: &str| dir.join(name).to_str().unwrap().to_string();
+    let (near, far, out) = (file("A0 near.zmx"), file("A0 far.zmx"), file("both.json"));
+    let moved = zmx.replace("DISZ 1.2\r\n", "DISZ 1.5\r\n");
+    assert_ne!(zmx, moved);
+    std::fs::write(&near, &zmx).unwrap();
+    std::fs::write(&far, moved).unwrap();
+    let glass = ["--glass-dir", "tests/glass", "--json"];
+    let merge = |files: &[&str]| {
+        let mut a = vec!["merge-states"];
+        a.extend(files);
+        a.extend(["--out", &out]);
+        a.extend(glass);
+        run(&a)
+    };
+    let (ok, o, err) = merge(&[&near, &far]);
+    assert!(ok, "{err}");
+    let o: serde_json::Value = serde_json::from_str(&o).unwrap();
+    assert_eq!(o["states"], serde_json::json!(["near", "far"]));
+    let spot = |file: &str, extra: &[&str]| {
+        let mut a = vec!["spot", file];
+        a.extend(glass);
+        a.extend(extra);
+        let (ok, out, err) = run(&a);
+        assert!(ok, "{err}");
+        out
+    };
+    let (a, b) = (spot(&near, &[]), spot(&far, &[]));
+    assert_ne!(a, b);
+    assert_eq!(spot(&out, &["--state", "near"]), a);
+    assert_eq!(spot(&out, &["--state", "far"]), b);
+    // 要素の数が違うファイルは、理由を出して断る（出力は書かない）
+    std::fs::remove_file(&out).unwrap();
+    let (ok, _, err) = merge(&[&near, "tests/refs/C0/system.zmx"]);
+    assert!(
+        !ok && err.contains("can't be a state of A0 near.zmx"),
+        "{err}"
+    );
+    assert!(!std::path::Path::new(&out).exists());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn layout_and_rays_follow_the_state() {
     // 状態で群を動かすと、レイアウトの大きさと光線の交点が変わる
     let p = "examples/projects/P6_states_focus_group.json";

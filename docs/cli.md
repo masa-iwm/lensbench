@@ -73,6 +73,7 @@ lensbench layout   project.json --notes all --out layout.svg --out layout.dxf   
 lensbench layout   project.json --beam-paths all --out paths.svg     # BS の経路を重ねて描く（--states・.zmx は --cfgs も）
 lensbench zmx      project.json --beam-paths all --out paths.zmx     # 経路ごとに 1 コンフィグの .zmx
 lensbench zmx-beams paths.zmx --out project.json                    # 腕ごとのコンフィグの .zmx を BS と往路を戻るミラーのプロジェクトに（コンフィグ k が光束 C<k>）
+lensbench merge-states wide.zmx mid.zmx tele.zmx --out zoom.json   # 位置ごとに分かれたファイルを 1 つのプロジェクトの状態にまとめる
 lensbench layout   project.json --beams all --out beams.svg          # プロジェクトの光束（beams）を重ねて描く
 lensbench beams    project.json                                      # 光束の表（透過・けられ・主光線の光路長と参照との差）
 lensbench power-budget project.json                                  # 光量の通し計算（光源のパワーをブロックごと・センサの画素の電子数まで）
@@ -95,6 +96,13 @@ lensbench pop-beam system.zmx --beam file --beam-file in.zbf --end 8 --save out.
 BS の腕の先に往路を戻るミラー（`back`）を置いたプロジェクトに読み替える。コンフィグ k は光束 `C<k>`（経路は往きと戻りの分ける面の
 T・R、状態 `Config k`）。コンフィグごとの絞りは状態の `set` のブロックの `stop`。戻りの面が往路の面と合わない（往路を戻らない）、
 ミラーで何度も往復する、などの形はエラー。
+
+**位置ごとのファイルを状態に（merge-states）**: ズームやフォーカスの位置ごとに分かれた同じレンズのファイル（.zmx・.json）を、1 つの
+プロジェクトの状態にまとめる。1 つ目のファイルが基本で、ほかは違う値（間隔・面の値・ガラス・絞り・開口・視野・波長など）だけを
+状態に書く。状態の名前はファイル名の共通の部分を除いた所（`lens 24mm.zmx`・`lens 70mm.zmx` なら `24mm`・`70mm`）。コンフィグや状態の
+あるファイルは、その 1 つごとに状態にする。まとめた後の状態ごとのシステムが元のファイルと同じことを確かめてから書く。要素の数・種類や
+面の数が違う、ソルブやピックアップ・群・コーティングのファイルが違うなど、状態で持てない違いがあるときは、どこが違うかを出してエラーにする。
+システムの結果を変えないもの（名前、最適化などの設計の設定、変数の範囲、部品表の欄、画面の設定）は 1 つ目のファイルのものだけを残す。
 
 **デフォルトが真の旗**: デフォルトで入っている真偽の設定（`relative-illumination`・`vignetting` の `--remove-vignetting-factors`）は、
 `--remove-vignetting-factors=false` で切る（`=` で付ける。値なしと `=true` はデフォルトと同じ）。ほかの真偽の旗は値を取らず、付けると入る。

@@ -29,6 +29,7 @@ pub mod figure;
 pub mod group_edit;
 pub mod gui_view;
 pub mod i18n;
+pub mod merge_states;
 pub mod names;
 pub mod port_edit;
 pub mod reshape;
