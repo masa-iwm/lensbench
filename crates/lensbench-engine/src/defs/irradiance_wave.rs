@@ -265,6 +265,22 @@ impl Waves {
         e
     }
 
+    /// 角スペクトル（開口の近く）の標本の 2 倍より細かい升への注意。標本は場を作る格子と同じ細かさまでで、その間は
+    /// 直線で補間するので、もっと細かい縞はならされる
+    pub(super) fn smoothing(&self, win: &Window) -> Option<String> {
+        let step = (self.waves.iter())
+            .filter(|v| v.method == PopMethod::Angular)
+            .map(|v| 2.0 * v.half / v.n as f64)
+            .fold(0.0, f64::max);
+        let [x, y] = win.step();
+        (x.min(y) < 2.0 * step).then(|| {
+            format!(
+                "the cells are finer than the calculation close to an aperture: fringes finer than about {:.3e} mm are smoothed out, and the values there can be off by tens of percent; use larger cells",
+                2.0 * step
+            )
+        })
+    }
+
     /// 窓 win の図と、spots なら像面の標本ごとの光も。rays は光線の方法の三角形
     pub(super) fn map(&self, win: Window, rays: &[Hit], spots: bool) -> Result<(Map, Vec<Hit>)> {
         let size = win.cells[0] * win.cells[1];

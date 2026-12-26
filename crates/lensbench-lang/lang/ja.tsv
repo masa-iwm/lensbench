@@ -4362,6 +4362,7 @@ the light is narrow (close to a focus) at surface {}, where the field is made fr
 the light on the image surface (half width {:.3e} mm) is too wide for method diffraction: its fringes are about {:.3e} mm fine; use method rays, which is accurate there	像面の光（半幅 {:.3e} mm）が method diffraction には広すぎます（縞の細かさは約 {:.3e} mm）。method rays を使ってください（この広さなら正確です）
 {:.1} % of the light is clipped at the image surface; this clipping is not in the map	光の {:.1} % が像面でケラレになります。このケラレは図に入っていません
 the light is propagated to the image surface with the paraxial approximation, which misplaces its edge by up to {:.3e} mm; use method rays for the position and size of the light	像面までの伝搬が近軸の近似なので、光の縁の位置が最大 {:.3e} mm ずれます。光の位置と大きさは method rays で見てください
+the cells are finer than the calculation close to an aperture: fringes finer than about {:.3e} mm are smoothed out, and the values there can be off by tens of percent; use larger cells	升が、開口の近くの計算の細かさより細かい: 約 {:.3e} mm より細かい縞はならされ、そこの値は数十 % ずれることがあります。升を大きくしてください
 Computed with diffraction	回折を入れて計算
 Irradiance distribution	照度分布
 Electrons per pixel: average over the color and polarizer pixels (the detector values give each kind)	画素の電子数: 色や偏光子の画素の種類の平均（種類ごとの値は検出器の値を見てください）

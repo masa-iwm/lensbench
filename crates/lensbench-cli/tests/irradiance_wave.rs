@@ -320,6 +320,31 @@ fn fringes_close_to_an_aperture() {
     }
 }
 
+/// 開口のすぐ後ろ: 計算より細かい升には注意を出し、大きい升とデフォルトでは出さない
+#[test]
+fn cells_finer_than_the_calculation_are_noted() {
+    let z = 10.0;
+    let v = parallel(
+        1.0,
+        0.0,
+        json!([{"type": "stop", "semi": 0.5}, {"type": "air", "t": z}]),
+    );
+    let noted = |r: &Value| notes(r).iter().any(|n| n.contains("smoothed out"));
+    let get = |half: &str, n: &str| wave("close", &v, &["--half", half, "--cells", n]);
+    assert!(noted(&get("0.032", "64")));
+    for r in [get("0.032", "8"), wave("close", &v, &[])] {
+        assert!(!noted(&r), "{:?}", notes(&r));
+    }
+    // 積分で伝える距離では、升の細かさによらない
+    let v = parallel(
+        1.0,
+        0.0,
+        json!([{"type": "stop", "semi": 0.5}, {"type": "air", "t": 30}]),
+    );
+    let r = wave("close30", &v, &["--half", "0.008", "--cells", "32"]);
+    assert!(!noted(&r), "{:?}", notes(&r));
+}
+
 /// 計算できない系・当てにならない系
 #[test]
 fn limits_are_reported() {

@@ -198,6 +198,7 @@ impl Analysis for Irradiance {
             Method::Diffraction => {
                 let waves = Waves::new(s, f, &source, hits, a.grid, &mut notes)?;
                 let win = window(a, sensor, waves.extent())?;
+                notes.extend(waves.smoothing(&win));
                 let (map, spots) = waves.map(win, hits, cam.is_some())?;
                 if let Some((_, _, c)) = &cam {
                     let (id, kind) = (detector["id"].take(), detector["kind"].take());
