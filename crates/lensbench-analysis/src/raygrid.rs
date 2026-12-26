@@ -847,20 +847,26 @@ fn trace_jones_in(
         }
         // 機構部品の壁（光線を最初にけったものごと）
         if let Some(rims) = Rims::new(sys).filter(|_| t0.rays.iter().any(|r| r.vig > 0)) {
-            let ta = sys.try_trace(field, &pxs, &pys, Some(0), None, true)?;
-            for rim in rims.cutting(&ta) {
-                let mut m = vec![f64::NAN; g * g];
-                for (&q, v) in idx.iter().zip(rims.margins(&ta, &rim)) {
-                    if good[q] {
-                        m[q] = v;
+            // 部品が切った縁は、けられた光線だけを追って探す（全面の記録は重いので、部品が切らない系では全部を追わない）
+            let hit: Vec<usize> = (0..pxs.len()).filter(|&i| t0.rays[i].vig > 0).collect();
+            let (hx, hy): (Vec<f64>, Vec<f64>) = hit.iter().map(|&i| (pxs[i], pys[i])).unzip();
+            let cut = rims.cutting(&sys.try_trace(field, &hx, &hy, Some(0), None, true)?);
+            if !cut.is_empty() {
+                let ta = sys.try_trace(field, &pxs, &pys, Some(0), None, true)?;
+                for rim in cut {
+                    let mut m = vec![f64::NAN; g * g];
+                    for (&q, v) in idx.iter().zip(rims.margins(&ta, &rim)) {
+                        if good[q] {
+                            m[q] = v;
+                        }
                     }
-                }
-                for (q, (d, _)) in distance_by_gradient(g, &m).into_iter().enumerate() {
-                    // 壁の所を通らない光線（NaN）は、この壁では限らない
-                    if edge[q].is_finite() && d < edge[q] {
-                        edge[q] = d;
-                        edge_of[q] = EdgeOf::Part(rim);
-                        edge_dm[q] = [0.0; 2];
+                    for (q, (d, _)) in distance_by_gradient(g, &m).into_iter().enumerate() {
+                        // 壁の所を通らない光線（NaN）は、この壁では限らない
+                        if edge[q].is_finite() && d < edge[q] {
+                            edge[q] = d;
+                            edge_of[q] = EdgeOf::Part(rim);
+                            edge_dm[q] = [0.0; 2];
+                        }
                     }
                 }
             }
