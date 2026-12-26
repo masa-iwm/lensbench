@@ -17,6 +17,7 @@ mod lens_data_edit;
 mod lens_data_faces;
 mod lens_data_paste;
 mod lights;
+mod macros;
 mod mech;
 mod mech_section;
 mod menu;

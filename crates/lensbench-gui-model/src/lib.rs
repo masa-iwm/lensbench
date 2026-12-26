@@ -37,6 +37,7 @@ pub mod global_ref;
 pub mod keys;
 pub mod lens_data;
 pub mod lights;
+pub mod macros;
 pub mod mech;
 pub mod mech_section;
 pub mod menu;
