@@ -41,6 +41,27 @@ pub fn new_mech(name: &str, vendor: &str, catalog: &str, item: &str) -> MechPlac
     }
 }
 
+/// 並び ms に無い、型番 item の部品の名前（`型番`・`型番 2`…。つなぐ相手を名前で選ぶので、名前は文書の中で別々に）
+pub fn free_name(ms: &[MechPlacement], item: &str) -> String {
+    let taken = |n: &String| (ms.iter().enumerate()).any(|(k, m)| m.called(k) == *n);
+    std::iter::once(item.to_string())
+        .chain((2..).map(|n| format!("{item} {n}")))
+        .find(|n| !taken(n))
+        .expect("name")
+}
+
+/// 名前 name が型番 item から付けたもの（[`free_name`] の `型番`・`型番 2`…）か。人が付けた名前と分ける
+pub fn is_item_name(name: &str, item: &str) -> bool {
+    let numbered = |rest: &str| {
+        (rest.strip_prefix(' '))
+            .is_some_and(|n| !n.is_empty() && n.bytes().all(|c| c.is_ascii_digit()))
+    };
+    !item.is_empty()
+        && name
+            .strip_prefix(item)
+            .is_some_and(|r| r.is_empty() || numbered(r))
+}
+
 /// 機構部品の品・置く所を読み書きする口
 pub trait MechExt {
     /// 登録されたカタログのメーカー（ユーザーカタログの品は空）

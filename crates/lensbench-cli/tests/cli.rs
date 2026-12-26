@@ -1307,6 +1307,31 @@ fn note_texts(svg: &str) -> Vec<(String, [f64; 4])> {
         .collect()
 }
 
+/// 日本語の寸法の「全長」は、PNG でも □ にならない: 日本語のフォントがあればその字、無ければ英語の図と同じ字で書く
+#[test]
+fn layout_png_never_draws_missing_glyphs() {
+    let dir = std::env::temp_dir().join(format!("lensbench-png-ja-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let draw = |lang: &str| {
+        let out = dir.join(format!("{lang}.png"));
+        let o = std::process::Command::new(env!("CARGO_BIN_EXE_lensbench"))
+            .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
+            .env("LENSBENCH_LANG", lang)
+            .args(["layout", "examples/projects/P10_catalog_four.json"])
+            .args(["--glass-dir", "tests/glass"])
+            .args(["--lens-catalog", "examples/lenses"])
+            .args(["--notes", "dims", "--out"])
+            .arg(&out)
+            .output()
+            .unwrap();
+        assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+        std::fs::read(&out).unwrap()
+    };
+    let same = draw("ja") == draw("en");
+    assert_eq!(same, lensbench_core::fonts::japanese().is_none());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn layout_notes_label_every_part_without_overlap() {
     // 部品の名前・型番と主な間隔の注記（折り返し・機構部品・カタログ品の例）。文字が重ならず、DXF は NOTES の層

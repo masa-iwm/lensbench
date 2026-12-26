@@ -516,9 +516,9 @@ pub(super) struct MechCheckParams {
     pub fields: Option<Vec<usize>>,
     /// Wavelength numbers (from 1, comma-separated; all wavelengths if omitted)
     pub waves: Option<Vec<usize>>,
-    /// Rays on a side of the pupil grid (points inside the unit circle are used)
-    #[schemars(extend("x-min" = 2))]
-    pub grid: usize,
+    /// Rays over the pupil (points of equal area, so the fractions are fractions of the pupil area)
+    #[schemars(extend("x-min" = 1))]
+    pub rays: usize,
 }
 
 impl Default for MechCheckParams {
@@ -526,7 +526,7 @@ impl Default for MechCheckParams {
         MechCheckParams {
             fields: None,
             waves: None,
-            grid: 21,
+            rays: lensbench_core::mech::PUPIL_RAYS,
         }
     }
 }
@@ -536,11 +536,21 @@ pub(super) struct MechCheck;
 impl Analysis for MechCheck {
     type Params = MechCheckParams;
     type Output = Value;
+    fn figure(
+        &self,
+        o: &Value,
+        fx: &lensbench_analysis::figure::FigureCx,
+    ) -> Option<lensbench_analysis::figure::Figure> {
+        super::figs::mech_check(o, fx)
+    }
+    fn has_figure(&self) -> bool {
+        true
+    }
     fn meta(&self) -> Meta {
         Meta {
             name: "mech-check",
             about: "Mechanical part vignetting: fraction of rays outside the part bores",
-            help: "Vignetting by mechanical parts (the project's mechanics): trace the rays of the pupil grid and give the fraction outside the part bores (tube inner diameter, clear aperture of cage plates and mounts) per part, field and wavelength. Per field and wavelength, passed + optical + failed + the first clip of each part add up to 100 %. Each row's state gives the result per pupil point (pupil.px, pupil.py): 0 passes, -1 aperture, -2 stopped, k >= 1 first clipped by part k",
+            help: "Vignetting by mechanical parts (the project's mechanics): trace rays spread evenly over the pupil and give the fraction outside the part bores (tube inner diameter, clear aperture of cage plates and mounts) per part, field and wavelength. Per field and wavelength, passed + optical + failed + the first clip of each part add up to 100 %. Each row's state gives the result per pupil point (pupil.px, pupil.py): 0 passes, -1 aperture, -2 stopped, k >= 1 first clipped by part k",
         }
     }
     fn run(&self, cx: &Cx<'_>, p: &MechCheckParams) -> Result<Value> {
@@ -550,14 +560,14 @@ impl Analysis for MechCheck {
                 "no mechanical parts (write them in the project's mechanics)".into(),
             ));
         }
-        if p.grid < 2 {
-            return Err(Error::Invalid("grid must be 2 or more".into()));
+        if p.rays == 0 {
+            return Err(Error::Invalid("rays must be 1 or more".into()));
         }
         let all = |n: usize| (0..n).collect::<Vec<_>>();
         let fields = indices(&p.fields, s.fields.len(), "field")?.unwrap_or(all(s.fields.len()));
         let waves = indices(&p.waves, s.wavelengths.len(), "wavelength")?
             .unwrap_or(all(s.wavelengths.len()));
-        let (px, py) = lensbench_core::mech::pupil_grid(p.grid);
+        let (px, py) = lensbench_core::mech::pupil_points(p.rays);
         let v = lensbench_core::mech::vignetting(s, &s.mechanics, &fields, &waves, &px, &py)?;
         let pct = |n: usize, d: usize| {
             if d == 0 {

@@ -4,6 +4,7 @@
 
 use std::io::Write;
 
+use ab_glyph::{Font, FontRef, PxScale, ScaleFont};
 use lensbench_core::math::V3;
 
 use crate::notes::Text;
@@ -663,11 +664,10 @@ impl Raster {
         }
     }
 
-    /// 等幅の字（Hack）の文字列。at は文字の箱の左下 [px]、h は箱の高さ [px]
+    /// 等幅の字（Hack。無い字は日本語のフォント ja）の文字列。at は文字の箱の左下 [px]、h は箱の高さ [px]
     #[doc(hidden)]
-    pub fn text(&mut self, at: [f64; 2], s: &str, h: f64, c: Rgb) {
-        use ab_glyph::{Font, FontRef, PxScale, ScaleFont};
-        let Ok(font) = FontRef::try_from_slice(epaint_default_fonts::HACK_REGULAR) else {
+    pub fn text(&mut self, at: [f64; 2], s: &str, h: f64, c: Rgb, ja: Option<&FontRef<'_>>) {
+        let Some(font) = hack() else {
             return;
         };
         // 字の大きさ（em）は箱の高さ（上がり＋下がり）に合わせる
@@ -677,7 +677,13 @@ impl Raster {
         let sf = font.as_scaled(scale);
         let base = at[1] as f32 + sf.descent();
         let mut x = at[0] as f32;
+        // 1 em の大きさをそろえた日本語のフォント
+        let per_em = |f: &FontRef<'_>| f.height_unscaled() / f.units_per_em().unwrap_or(1000.0);
+        let ja = ja.map(|f| (f, PxScale::from(em / per_em(&font) * per_em(f))));
         for ch in s.chars() {
+            let own = has(&font, ch);
+            let (font, scale) = ja.filter(|_| !own).unwrap_or((&font, scale));
+            let sf = font.as_scaled(scale);
             let gid = font.glyph_id(ch);
             let g = gid.with_scale_and_position(scale, ab_glyph::point(x, base));
             x += sf.h_advance(gid);
@@ -701,6 +707,15 @@ impl Raster {
             .flat_map(|p| p.map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8))
             .collect()
     }
+}
+
+fn hack() -> Option<FontRef<'static>> {
+    FontRef::try_from_slice(epaint_default_fonts::HACK_REGULAR).ok()
+}
+
+/// 字 c がフォント f にあるか
+fn has(f: &FontRef<'_>, c: char) -> bool {
+    f.glyph_id(c).0 != 0
 }
 
 fn seg_dist(p: [f64; 2], a: [f64; 2], b: [f64; 2]) -> f64 {
@@ -734,7 +749,27 @@ fn dashes(a: [f64; 2], b: [f64; 2], [on, off]: [f64; 2], phase: &mut f64) -> Vec
 
 /// 場面を画素に描く
 pub fn rasterize(sc: &Scene, o: &Options2D) -> Raster {
-    let (v, texts) = full(sc, o);
+    rasterize_with(sc, o, &lensbench_core::fonts::japanese)
+}
+
+/// [`rasterize`] の、日本語のフォントの探し方を渡す形（Hack に無い字があるときだけ探す）
+#[doc(hidden)]
+pub fn rasterize_with(
+    sc: &Scene,
+    o: &Options2D,
+    japanese: &dyn Fn() -> Option<lensbench_core::fonts::Found>,
+) -> Raster {
+    let (mut v, mut texts) = full(sc, o);
+    let lacks = |t: &Text| hack().is_some_and(|f| t.text.chars().any(|c| !has(&f, c)));
+    let found = texts.iter().any(lacks).then(japanese).flatten();
+    let ja =
+        (found.as_ref()).and_then(|f| FontRef::try_from_slice_and_index(&f.bytes, f.index).ok());
+    // 日本語のフォントが無ければ、決まった語は英語で書く（字が □ にならないように）
+    if ja.is_none() && texts.iter().any(lacks) {
+        let mut o = o.clone();
+        o.notes.iter_mut().for_each(|n| n.english = true);
+        (v, texts) = full(sc, &o);
+    }
     let (lo, hi) = framed(&v, &texts);
     let w = o.width.max(16) as usize;
     let sc_px = w as f64 / (hi[0] - lo[0]);
@@ -769,7 +804,7 @@ pub fn rasterize(sc: &Scene, o: &Options2D) -> Raster {
     }
     for t in &texts {
         let p = tr([t.pos[0], t.pos[1]]);
-        r.text(p, &t.text, t.h * sc_px, Rgb(60, 60, 60));
+        r.text(p, &t.text, t.h * sc_px, Rgb(60, 60, 60), ja.as_ref());
     }
     r
 }

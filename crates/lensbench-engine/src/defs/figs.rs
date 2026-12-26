@@ -2,7 +2,7 @@
 //! 結果は JSON の形（鍵の名前）で読む（GUI・serve・Python の結果と同じ）。
 
 use lensbench_analysis::figure::{
-    sig, Axis, Colormap, Figure, FigureCx, Image, Panel, Row, Series, Stroke, Text, Tone, View,
+    sig, Axis, Colormap, Figure, FigureCx, Image, Key, Panel, Row, Series, Stroke, Text, Tone, View,
 };
 use serde_json::Value;
 
@@ -447,5 +447,122 @@ pub fn image_sim_json(v: &Value, fx: &FigureCx) -> Option<Figure> {
         &ch,
         &warnings(v),
         fx,
+    )
+}
+
+/// 機構のケラレ: 視野・波長ごとの割合の表と、瞳のどこがどの部品で切れるかの図。部品の収まりは注意に出す
+pub(super) fn mech_check(v: &Value, fx: &FigureCx) -> Option<Figure> {
+    let rows = v["results"].as_array().filter(|r| !r.is_empty())?;
+    let list = |x: &Value| x.as_array().cloned().unwrap_or_default();
+    let parts: Vec<String> = (list(&v["parts"]).iter())
+        .map(|p| p["name"].as_str().unwrap_or("?").to_string())
+        .collect();
+    let nums =
+        |x: &Value| -> Vec<f64> { list(x).iter().filter_map(Value::as_f64).collect::<Vec<_>>() };
+    let pct = |x: &Value| Text::raw(x.as_f64().map_or("—".into(), |x| format!("{x:.1}")));
+    let at = |r: &Value| {
+        let k = |key: &str| r[key].as_u64().unwrap_or(0) as usize;
+        Text::of(
+            "{} · {}",
+            vec![
+                fx.field_name(k("field")).into(),
+                fx.wave_name(k("wave")).into(),
+            ],
+        )
+    };
+    let stopped = (rows.iter()).any(|r| r["failed_pct"].as_f64().is_some_and(|x| x > 0.0));
+    let table = rows.iter().map(|r| {
+        let mut row = Row::new(at(r), pct(&r["passed_pct"]));
+        row.more.push(pct(&r["optical_pct"]));
+        if stopped {
+            row.more.push(pct(&r["failed_pct"]));
+        }
+        let first = list(&r["parts"]);
+        row.more.extend(first.iter().map(|p| pct(&p["first_pct"])));
+        row
+    });
+    let mut table = Panel::rows(table.collect());
+    table.head = vec![
+        Text::new("Field, wavelength"),
+        Text::new("Passes [%]"),
+        Text::new("Aperture [%]"),
+    ];
+    if stopped {
+        table.head.push(Text::new("Stopped [%]"));
+    }
+    (table.head).extend(parts.iter().map(|p| Text::raw(format!("{p} [%]"))));
+
+    // 瞳の点の色: 通る・開口・止まる・最初に切った部品（部品は、通る・止まるの色と重ならない並びの色）
+    const PARTS: [usize; 5] = [0, 2, 4, 5, 6];
+    let (px, py) = (nums(&v["pupil"]["px"]), nums(&v["pupil"]["py"]));
+    let mut kinds: Vec<(i64, Tone, Text)> = vec![
+        (0, Tone::Index(1), Text::new("Reaches the image")),
+        (-1, Tone::Ref, Text::new("Vignetted by an aperture")),
+        (-2, Tone::Index(3), Text::new("Trace stopped")),
+    ];
+    let name = |(k, p): (usize, &String)| {
+        (
+            k as i64 + 1,
+            Tone::Index(PARTS[k % PARTS.len()]),
+            Text::raw(p),
+        )
+    };
+    kinds.extend(parts.iter().enumerate().map(name));
+    let states: Vec<Vec<i64>> = (rows.iter())
+        .map(|r| list(&r["state"]).iter().filter_map(Value::as_i64).collect())
+        .collect();
+    let panels = rows.iter().zip(&states).map(|(r, st)| {
+        let mut p = Panel {
+            title: Some(at(r)),
+            equal: true,
+            legend: false,
+            ..Panel::new(
+                Axis::new(Text::raw("Px")).range(-1.0, 1.0),
+                Axis::new(Text::raw("Py")).range(-1.0, 1.0),
+            )
+        };
+        for (q, tone, name) in &kinds {
+            let pts: Vec<[f64; 2]> = (px.iter().zip(&py).zip(st))
+                .filter(|(_, s)| *s == q)
+                .map(|((x, y), _)| [*x, *y])
+                .collect();
+            if !pts.is_empty() {
+                p.series.push(Series::new(name.clone(), *tone, pts).dots());
+            }
+        }
+        p
+    });
+    let pupil = View {
+        label: Text::new("Pupil"),
+        columns: 3,
+        panels: panels.collect(),
+        key: (kinds.iter())
+            .filter(|(q, ..)| *q == 0 || states.iter().flatten().any(|s| s == q))
+            .map(|(_, tone, name)| Key::tone(*tone, name.clone()))
+            .collect(),
+        ..Default::default()
+    };
+    let table = View {
+        label: Text::new("Table"),
+        ..View::single(table)
+    };
+    let note = if v["mech_clip"] == true {
+        Text::new(
+            "The other analyses also vignette rays at the mechanical parts (system properties).",
+        )
+    } else {
+        Text::new("The other analyses do not vignette rays at the mechanical parts (system properties). The layout draws the clipped rays faint.")
+    };
+    let fit: Vec<String> = (list(&v["fit"]).iter())
+        .filter_map(|f| f["message"].as_str().map(str::to_string))
+        .collect();
+    let title = Text::new("Mechanical vignetting");
+    Some(
+        Figure::new(title, fx, vec![table, pupil])
+            .note(Text::new(
+                "Share of the pupil: rays that pass, and rays cut first by an aperture or by each part",
+            ))
+            .note(note)
+            .warnings(&fit),
     )
 }

@@ -132,7 +132,6 @@ pub(crate) fn show(
         return crate::figure_view::show(ui, id, gen, cmd, (out, prev, cmp), st);
     }
     match cmd {
-        "mech-check" => crate::mech_table::show(ui, id, v),
         "nsc" => crate::nsc_view::show(ui, id, gen, v, st),
         "pst" => crate::pst_view::show(ui, id, v, &mut st.view),
         _ => false,

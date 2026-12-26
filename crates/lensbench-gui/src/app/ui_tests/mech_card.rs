@@ -23,9 +23,9 @@ fn selected_part_card_shows_mech_vignetting() {
     settle(&mut h);
     let v = crate::combo::mech::check(&ctx).expect("put");
     let lines = lensbench_gui_model::mech::check_lines("cage", &v);
-    // 視野 3（20°）は通らず、cage が最初に切るのは 70.3 %（tube と合わせて切るのは 91.5 %）
+    // 視野 3（20°）は通らず、cage が最初に切るのは 70.6 %（先に切れた光線も数えると 91.6 %）
     assert!(
-        lines.iter().any(|l| l == "⚠ 3, 1: 0.0 / 70.3 (91.5)"),
+        lines.iter().any(|l| l == "⚠ 3, 1: 0.0 / 70.6 (91.6)"),
         "{lines:?}"
     );
     assert!(
@@ -34,7 +34,7 @@ fn selected_part_card_shows_mech_vignetting() {
     );
     let tube = lensbench_gui_model::mech::check_lines("tube", &v);
     assert!(
-        tube.iter().any(|l| l == "⚠ 3, 1: 0.0 / 29.7 (29.7)"),
+        tube.iter().any(|l| l == "⚠ 3, 1: 0.0 / 29.4 (29.4)"),
         "{tube:?}"
     );
     assert_eq!(

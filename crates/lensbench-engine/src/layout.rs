@@ -366,6 +366,7 @@ impl Draw {
                             .unwrap_or(d.size)
                             .clamp(NOTE_SIZE.0, NOTE_SIZE.1),
                         digits: self.note_digits.unwrap_or(d.digits).min(NOTE_DIGITS),
+                        ..d
                     }
                 }),
             },

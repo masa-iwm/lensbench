@@ -1989,3 +1989,32 @@ fn overlay_keeps_pieces_on_one_face() {
     let names: Vec<&str> = sc.solids.iter().map(|x| x.name.as_str()).collect();
     assert_eq!(names, ["P1 a", "P1 b", "P1 c"]);
 }
+
+/// PNG の注記: 等幅のフォントに無い字は、渡したフォントの字で描く
+#[test]
+fn png_notes_fall_back_to_the_given_font() {
+    let sc = scene::build(&project("P19_tube_cage"), &Options::default()).unwrap();
+    let o = Options2D {
+        width: 800,
+        notes: Some(lensbench_export::notes::Notes {
+            labels: vec![lensbench_export::notes::NoteLabel {
+                text: "😀".into(),
+                surfs: vec![[1, 2]],
+                mech: None,
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let font = || {
+        Some(lensbench_core::fonts::Found {
+            path: String::new(),
+            bytes: epaint_default_fonts::NOTO_EMOJI_REGULAR.to_vec(),
+            index: 0,
+        })
+    };
+    let with = d2::rasterize_with(&sc, &o, &font);
+    let without = d2::rasterize_with(&sc, &o, &|| None);
+    assert_eq!((with.w, with.h), (without.w, without.h));
+    assert!(with.px != without.px);
+}

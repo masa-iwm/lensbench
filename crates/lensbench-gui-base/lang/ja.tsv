@@ -1958,17 +1958,6 @@ The face of the BS that partly reflects the beam (a to d of a cube, front or bac
 Turn {} at	{} 回目の折り返し
 Turn back again at another surface (the direction alternates: out, back, out…)	もう一度、別の面で折り返します（向きは往路・復路・往路…と入れ替わります）
 Pass	回
-The other analyses also vignette rays at the mechanical parts (system properties).	ほかの解析でも機構部品で光線をケラレとしています（システムのプロパティ）。
-The other analyses do not vignette rays at the mechanical parts (system properties). The layout draws the clipped rays faint.	ほかの解析では機構部品で光線をケラレとしていません（システムのプロパティ）。レイアウト図では切られる光線を薄く描きます。
-Passes [%]	通る [%]
-Aperture [%]	開口 [%]
-Stopped [%]	止まる [%]
-Rays reaching the image without being vignetted anywhere	どこでもケラレずに像面まで届く光線
-Rays vignetted by an aperture of the optical surfaces before any part	どの部品より先に、光学面の開口でケラレる光線
-Rays that missed a surface or were totally reflected	面に当たらない・全反射で止まった光線
-Rays this part clips first (along the light path)	この部品が最初に切る光線（光の通る順）
-Rays leaving this part's bore: {} % (also counting rays clipped earlier by another part or an aperture)	この部品の穴の外に出る光線: {} %（ほかの部品・開口で先に切れた光線も数える）
-Fit of the parts	部品の収まり
 Mechanical part	機構部品
 {}: length {} mm	{}: 長さ {} mm
 , bore {} mm	、内径 {} mm
@@ -1984,7 +1973,7 @@ Seated on {}, z {} mm	{} の座に合わせる、z {} mm
 At the first surface, z {} mm	最初の面、z {} mm
 At {} surface {}, z {} mm	{} の面 {}、z {} mm
 , reversed	、反転
-⌀{} mm (z {}–{} mm)	⌀{} mm（z {}–{} mm）
+Ø{} mm (z {}–{} mm)	φ{} mm（z {}–{} mm）
 Bores {}	穴 {}
 Holding diameter {} mm, seat at z {} mm	保持径 {} mm、座は z {} mm
 Holding diameter {} mm, seat at z {} mm (the back of the element)	保持径 {} mm、座は z {} mm（要素の後ろの面）
@@ -2045,12 +2034,6 @@ Mechanical vignetting: computing…	機構のケラレ: 計算中…
 Mechanical vignetting: {}	機構のケラレ: {}
 Field, wave: passes / this part first (all) [%]	視野, 波長: 通る / この部品が最初に切る（全部） [%]
 … {} more rows in the "Mechanical vignetting" analysis	… ほか {} 行は解析「機構のケラレ」で
-Where the pupil is vignetted	瞳のどこで切れるか
-Reaches the image	像面まで届く
-Vignetted by an aperture	開口で切れる
-Trace stopped	追跡が止まる
-Field {} · wave {}	視野 {}・波長 {}
-Passes {} %, aperture {} %	通る {} %、開口 {} %
 The image surface is far from the focus: move it to the focus, or turn on Afocal for the image space (system properties)	像面が焦点から大きく外れています: 焦点に動かすか、像空間のアフォーカル（システムのプロパティ）をオンにしてください
 All rays of the field are vignetted: check the apertures, the mechanical parts (system properties) and the fields	視野の光線はすべてケラレます: 開口・機構部品（システムのプロパティ）・視野を確かめてください
 Non-sequential trace	非順次の追跡
@@ -3056,7 +3039,6 @@ Placed at	置いた所
 Amount	金額
 Direction	向き
 Total count	個数の合計
-Total mass	質量の合計
 Total price	価格の合計
 From beam	つなぐ元の光束
 Coupled fraction	結合する割合

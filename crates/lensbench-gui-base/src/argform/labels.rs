@@ -66,7 +66,7 @@ pub(super) fn analysis_label(cmd: &str, name: &str) -> Option<&'static str> {
         ("interference", "center") => "Area center",
         ("pop", "center") => "Output center",
         ("interference", "width") => "Area width",
-        ("mech-check", "grid") => "Pupil grid",
+        ("mech-check", "rays") => "Pupil rays",
         ("ray-fan" | "opd-fan" | "pupil-fan", "rays") => "Rays per side",
         ("field-curvature" | "lateral-color", "points") => "Field points",
         ("longitudinal", "points") => "Pupil zones",

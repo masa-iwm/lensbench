@@ -59,3 +59,63 @@ fn image_sim_rgb() {
     assert_eq!(im.pixels(0.0, 1.0), vec![[255, 128, 0, 255]]);
     assert!(f.has_content());
 }
+
+/// 機構のケラレの図: 視野・波長の行の表と、視野・波長ごとの瞳の図（点の色は最初に切った物）。収まりは注意に
+#[test]
+fn mech_check_is_a_table_and_pupils() {
+    let v = serde_json::json!({
+        "mech_clip": true,
+        "pupil": {"px": [0.0, 0.5, -0.5], "py": [0.0, 0.0, 0.0]},
+        "parts": [{"name": "tube"}, {"name": "cage"}],
+        "results": [
+            {"field": 1, "wave": 1, "failed_pct": 0.0, "optical_pct": 0.0, "passed_pct": 100.0, "state": [0, 0, 0],
+             "parts": [{"first_pct": 0.0}, {"first_pct": 0.0}]},
+            {"field": 2, "wave": 1, "failed_pct": 0.0, "optical_pct": 33.3, "passed_pct": 33.3, "state": [0, 2, -1],
+             "parts": [{"first_pct": 0.0}, {"first_pct": 33.3}]},
+        ],
+        "fit": [{"message": "tube and cage overlap"}],
+    });
+    let fx = FigureCx {
+        wavelengths: vec![0.5876],
+        fields: vec![[0.0, 0.0], [0.0, 5.0]],
+    };
+    let d = lensbench_engine::analyses();
+    let a = d.get("mech-check").unwrap();
+    assert!(a.has_figure());
+    let out = lensbench_analysis::Typed::new("mech-check", v);
+    let f = a.figure(&out, &fx).unwrap();
+    let english = |t: &[lensbench_analysis::figure::Text]| -> Vec<String> {
+        t.iter().map(|t| t.english()).collect()
+    };
+    let [table, pupil] = &f.views[..] else {
+        panic!("{:?}", f.views)
+    };
+    let p = &table.panels[0];
+    assert_eq!(
+        english(&p.head),
+        [
+            "Field, wavelength",
+            "Passes [%]",
+            "Aperture [%]",
+            "tube [%]",
+            "cage [%]"
+        ]
+    );
+    let row = &p.table[1];
+    assert_eq!(row.label.english(), "Field 2 (0, 5) · 0.5876 µm");
+    assert_eq!(row.value.english(), "33.3");
+    assert_eq!(english(&row.more), ["33.3", "0.0", "33.3"]);
+    assert_eq!(pupil.panels.len(), 2);
+    let names = |k: usize| -> Vec<String> {
+        let s = &pupil.panels[k].series;
+        s.iter().map(|s| s.name.english()).collect()
+    };
+    assert_eq!(names(0), ["Reaches the image"]);
+    assert_eq!(
+        names(1),
+        ["Reaches the image", "Vignetted by an aperture", "cage"]
+    );
+    // 凡例は、出てくる物だけ
+    assert_eq!(pupil.key.len(), 3);
+    assert_eq!(english(&f.warnings), ["tube and cage overlap"]);
+}

@@ -1,4 +1,4 @@
-//! 日本語のフォント。exe を小さく保つため同梱せず、OS のフォントを起動時に読む（無ければ欧文だけで動く）。
+//! 日本語のフォント。exe を小さく保つため同梱せず、OS のフォント（[`lensbench_core::fonts`]）を起動時に読む（無ければ欧文だけで動く）。
 //! Web 版はページがフォントを読み込んで [`WEB_FONT`] に置く。
 
 use std::sync::Arc;
@@ -7,55 +7,11 @@ use ab_glyph::Font;
 use egui::emath::GuiRounding as _;
 use egui::{FontData, FontDefinitions, FontFamily};
 
-/// Web 版: ページが読み込んだ日本語のフォントを置く場所（lensbench_core::vfs の置き場）
-pub const WEB_FONT: &str = "/lensbench/fonts/jp.ttf";
-
-/// 探すフォント（ファイル、.ttc の中の番号）。先に見つかったものを使う
-const CANDIDATES: &[(&str, u32)] = &[
-    // Web 版
-    #[cfg(target_arch = "wasm32")]
-    (WEB_FONT, 0),
-    // Windows
-    (r"C:\Windows\Fonts\YuGothM.ttc", 0),
-    (r"C:\Windows\Fonts\meiryo.ttc", 0),
-    (r"C:\Windows\Fonts\msgothic.ttc", 0),
-    // Linux（CI・Linux で開くとき）
-    ("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc", 0),
-    ("/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc", 0),
-    (
-        "/usr/share/fonts/google-noto-cjk/NotoSansCJK-Regular.ttc",
-        0,
-    ),
-    ("/usr/share/fonts/truetype/fonts-japanese-gothic.ttf", 0),
-    ("/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc", 0),
-    // macOS
-    ("/System/Library/Fonts/ヒラギノ角ゴシック W3.ttc", 0),
-];
+pub use lensbench_core::fonts::WEB_FONT;
 
 /// 日本語のフォントを足す。読めたファイルを返す
 pub fn install(ctx: &egui::Context) -> Option<String> {
-    let windir = std::env::var("WINDIR").ok();
-    let mut found = None;
-    // LENSBENCH_GUI_FONT で好きなフォント（.ttf・.otf・.ttc の最初）を選べる
-    if let Some(p) = std::env::var_os("LENSBENCH_GUI_FONT") {
-        if let Ok(bytes) = lensbench_core::vfs::read(&p) {
-            found = Some((p.to_string_lossy().into_owned(), bytes, 0));
-        }
-    }
-    for (path, index) in CANDIDATES {
-        // Windows のフォルダが C: でないときにも探す
-        let p = match (&windir, path.strip_prefix(r"C:\Windows")) {
-            (Some(w), Some(rest)) => format!("{w}{rest}"),
-            _ => path.to_string(),
-        };
-        if found.is_some() {
-            break;
-        }
-        if let Ok(bytes) = lensbench_core::vfs::read(&p) {
-            found = Some((p, bytes, *index));
-        }
-    }
-    let (path, bytes, index) = found?;
+    let lensbench_core::fonts::Found { path, bytes, index } = lensbench_core::fonts::japanese()?;
     // LENSBENCH_GUI_FONT_Y で縦位置を手で決められる（字の大きさに対する割合、正で下へ）
     let shift = std::env::var("LENSBENCH_GUI_FONT_Y")
         .ok()
@@ -310,12 +266,10 @@ mod tests {
     /// 手元にある日本語フォントで確かめる（無ければ何もしない）
     #[test]
     fn tweak_of_installed_fonts() {
-        for (p, i) in CANDIDATES {
-            let Ok(b) = lensbench_core::vfs::read(p) else {
-                continue;
-            };
-            let y = center_tweak(&b, *i).unwrap();
-            let f = ab_glyph::FontRef::try_from_slice_and_index(&b, *i).unwrap();
+        if let Some(f) = lensbench_core::fonts::japanese() {
+            let (p, b, i) = (f.path, f.bytes, f.index);
+            let y = center_tweak(&b, i).unwrap();
+            let f = ab_glyph::FontRef::try_from_slice_and_index(&b, i).unwrap();
             println!(
                 "{p}: {y:.3}（ascent {} descent {} line gap {} em {:?}）",
                 f.ascent_unscaled(),

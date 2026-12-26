@@ -49,8 +49,8 @@ def test_p19_matches_cli():
     # 配置の確認: チューブはレンズを保持径に収める
     assert r["fit"] == []
     assert r["mech_clip"] is True
-    # 視野・波長・格子の指定
-    one = s.mech_check(fields=[3], waves=[1], grid=11)
+    # 視野・波長・光線の数の指定
+    one = s.mech_check(fields=[3], waves=[1], rays=100)
     assert len(one["results"]) == 1 and one["results"][0]["field"] == 3
     exe = cli()
     if exe is None:
@@ -69,7 +69,7 @@ def test_errors():
     with pytest.raises(ValueError):
         s.mech_check(waves=[2])
     with pytest.raises(ValueError):
-        s.mech_check(grid=1)
+        s.mech_check(rays=0)
     plain = json.loads(P19.read_text())
     plain.pop("mechanics")
     t = lb.System.from_project(plain, base=str(P19.parent), glass_dirs=GLASS)
@@ -83,7 +83,7 @@ def test_fit():
     p["mechanics"] = [{"name": "narrow", "mech": {"bores": [{"z0": 0, "z1": 40, "diameter": 20}], "outer_diameter": 30},
                        "on": {"block": "stop"}}]
     s = lb.System.from_project(p, base=str(P19.parent), glass_dirs=GLASS)
-    fit = s.mech_check(grid=5)["fit"]
+    fit = s.mech_check(rays=20)["fit"]
     # 行（数・文字列だけの dict の並び）は鍵ごとの列になる
     assert fit["kind"] == ["collision", "collision"] and fit["part"] == ["narrow", "narrow"]
     assert all(fit["error"]) and np.allclose(fit["value"], 2.7, atol=1e-9)

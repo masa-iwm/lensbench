@@ -4,13 +4,14 @@ use std::rc::Rc;
 
 use lensbench_docedit::doc::Doc;
 use lensbench_docedit::doc_view::DocView;
-use lensbench_docedit::elem::mech::MechExt;
+use lensbench_docedit::elem::mech::{self, MechExt};
 use lensbench_docedit::elem::prelude::*;
 use lensbench_docedit::elem::Block;
 use lensbench_docedit::fig_edit::FigEdit;
 use lensbench_docedit::selection::Place;
 use lensbench_gui_base::i18n::{tr, trf};
-use lensbench_project::MechPlacement;
+use lensbench_project::{MechPlacement, Project};
+use serde_json::Value;
 
 use super::held::held_diameter;
 use super::pick::pick_from;
@@ -28,10 +29,22 @@ pub type CatOps = (
 pub enum CatEdit {
     /// 図の編集（玉を足す）。refocus なら系ができたら像面を近軸の焦点へ動かす
     Fig { edits: Vec<FigEdit>, refocus: bool },
-    /// 機構部品の並び（足した・差し替えた後）
-    Mechanics(Vec<MechPlacement>),
+    /// 機構部品を足した・差し替えた後の文書と、その部品の名前（当てた後に選ぶ）
+    Mech(Box<Project>, String),
     /// 経路の k 番目の要素を pick に差し替える（id が空なら品の型番から付け直す）
     Replace(usize, Box<Block>),
+}
+
+/// 文書 p の要素 at がカタログの玉で、機構部品の品 raw の保持径に入るか（入れば保持して座に合わせる）
+fn seats_on(p: &Project, at: &str, raw: &Value, lenses: &[LensRow]) -> bool {
+    (lensbench_docedit::doc_edit::find_block(&p.blocks, at))
+        .and_then(lensbench_docedit::row_view::part)
+        .and_then(|(vendor, part)| {
+            lenses
+                .iter()
+                .find(|l| l.vendor == vendor && l.part == part && l.kind != RowKind::Mech)
+        })
+        .is_some_and(|l| lensbench_catalog::spec::fits_row(raw, l.diameter))
 }
 
 /// 品を足す・差し替える相手: 文書と行、足す所、選んでいる要素
@@ -168,17 +181,7 @@ impl Target<'_> {
         if let Some(k) = x.lens {
             return self.replace_row(k, r);
         }
-        let (mut t, e) = self.replace_mech(&x.name, r)?;
-        // 機構部品の欄の「品を変える…」の ⚠ と同じ判定。保持する要素は差し替えで変わらないので、今の文書で見る
-        let p = &self.doc.project;
-        let d = (p.mechanics.iter())
-            .find(|m| m.name == x.name)
-            .and_then(|m| held_diameter(p, m, lenses));
-        if d.is_some_and(|d| !lensbench_catalog::spec::fits_row(&r.raw, d)) {
-            t.push_str(" ⚠ ");
-            t.push_str(tr("The held element does not fit the holding diameter"));
-        }
-        Ok((t, e))
+        self.replace_mech(&x.name, r, lenses)
     }
 
     /// 素子 `lens` に合わせて機構部品を足す編集: 組合せにその素子があれば、そこに置いて保持する
@@ -209,33 +212,18 @@ impl Target<'_> {
             }
             .or_else(|| ids.iter().find(|x| !x.is_empty()).cloned())
             .unwrap_or_default();
-            // 名前は文書の中で別々に（つなぐ相手を名前で選ぶので）
-            let mut ms = self.mechanics();
-            let mut name = r.part.clone();
-            let mut n = 2;
-            while ms.iter().any(|m| m.name == name) {
-                name = format!("{} {n}", r.part);
-                n += 1;
-            }
-            // 置く要素がカタログの玉で、その径が部品の保持径に入るなら、その玉を保持して座に合わせる
-            let view = &self.rows;
-            let held = ids
-                .iter()
-                .position(|x| !at.is_empty() && *x == at)
-                .and_then(|k| view.catalog_part(k))
-                .and_then(|(vendor, part)| {
-                    lenses
-                        .iter()
-                        .find(|l| l.vendor == vendor && l.part == part && l.kind != RowKind::Mech)
-                })
-                .is_some_and(|l| lensbench_catalog::spec::fits_row(&r.raw, l.diameter));
+            let mut d = (*self.doc.project).clone();
+            let name = mech::free_name(&d.mechanics, &r.part);
             // 登録されたカタログの品をメーカーと型番で（パスを書かない）
-            let mut m = lensbench_docedit::elem::mech::new_mech(&name, &r.vendor, "", &r.part);
-            m.holds = if held { vec![at.clone()] } else { Vec::new() };
-            m.seat = held;
+            let mut m = mech::new_mech(&name, &r.vendor, "", &r.part);
+            // 置く要素がカタログの玉で、その径が部品の保持径に入るなら、その玉を保持して座に合わせる
+            if seats_on(&d, &at, &r.raw, lenses) {
+                m.holds = vec![at.clone()];
+                m.seat = true;
+            }
             m.set_on(&at, 0);
-            ms.push(m);
-            return CatEdit::Mechanics(ms);
+            d.mechanics.push(m);
+            return CatEdit::Mech(Box::new(d), name);
         }
         let (pick, air, lock) = pick_from(r);
         let (edits, refocus) =
@@ -260,31 +248,75 @@ impl Target<'_> {
         Ok((msg, CatEdit::Replace(k, Box::new(p))))
     }
 
-    /// 機構部品 `name` の品をカタログの行 `r`（機構部品）に差し替える編集（置く所・保持・座・つなぎ・反転は残す）
-    pub fn replace_mech(&self, name: &str, r: &LensRow) -> Result<(String, CatEdit), String> {
+    /// 機構部品 `name` の品をカタログの行 `r`（機構部品）に差し替える編集（[`Target::swap_mech`]）
+    pub fn replace_mech(
+        &self,
+        name: &str,
+        r: &LensRow,
+        lenses: &[LensRow],
+    ) -> Result<(String, CatEdit), String> {
         if r.kind != RowKind::Mech {
             return Err(tr("Only a mechanical part can replace a mechanical part").into());
         }
         let Some(cat) = r.source.clone() else {
             return Err(trf("{} has no catalog file", &[&r.part]));
         };
-        let mut ms = self.mechanics();
-        let m = ms
-            .iter_mut()
-            .find(|m| m.name == name)
-            .ok_or_else(|| trf("No mechanical part {}", &[&name]))?;
-        let msg = trf(
-            "Replaced {} with {}",
-            &[&format!("{name} ({})", m.item()), &r.part],
-        );
-        let vendor = m.vendor().to_string();
-        m.set_part(&vendor, &cat, &r.part);
-        Ok((msg, CatEdit::Mechanics(ms)))
+        self.swap_mech(name, (&r.vendor, &cat, &r.part), Some(&r.raw), lenses)
     }
 
-    /// 文書の機構部品の並び
-    fn mechanics(&self) -> Vec<MechPlacement> {
-        self.doc.project.mechanics.clone()
+    /// 機構部品 `name` の品を (メーカー, ファイル, 品番)（`raw` はその品の JSON、無ければ品を引く）に差し替える編集と、状態の行に出す文。
+    /// 置く所・保持・座・つなぎ・反転は残す。型番から付いた名前は新しい型番に付け直し、名前で指す所も直す。保持する要素が
+    /// 無かったのが前の品に入らないためなら、新しい品に入るときは足したときと同じく保持して座に合わせる。保持する要素が
+    /// 新しい品の保持径に入らなければ、文に注意を付ける
+    pub fn swap_mech(
+        &self,
+        name: &str,
+        (vendor, file, item): (&str, &str, &str),
+        raw: Option<&Value>,
+        lenses: &[LensRow],
+    ) -> Result<(String, CatEdit), String> {
+        let mut p = (*self.doc.project).clone();
+        let k = (p.mechanics.iter())
+            .position(|m| m.name == name)
+            .ok_or_else(|| trf("No mechanical part {}", &[&name]))?;
+        let old = p.mechanics[k].clone();
+        let mut msg = trf(
+            "Replaced {} with {}",
+            &[&format!("{name} ({})", old.item()), &item],
+        );
+        let json = |m: &MechPlacement| {
+            let it = m.lookup().ok()?;
+            serde_json::to_value(it).ok()
+        };
+        let mut new = old.clone();
+        new.set_part(vendor, file, item);
+        let raw = (raw.cloned().or_else(|| json(&new))).unwrap_or_default();
+        let was = json(&old);
+        let held_before = was.is_some_and(|w| seats_on(&p, old.at(), &w, lenses));
+        // 足したときの置き方のまま（要素の最初の面、ずれ・傾きなし）
+        let plain = old.gap.is_none()
+            && old.after.is_none()
+            && old.face() == 0
+            && old.offset == [0.0; 3]
+            && old.tilt == [0.0; 3];
+        let hold =
+            old.holds.is_empty() && plain && !held_before && seats_on(&p, old.at(), &raw, lenses);
+        if hold {
+            new.holds = vec![old.at().to_string()];
+            new.seat = true;
+        }
+        p.mechanics[k] = new;
+        let mut to = name.to_string();
+        if mech::is_item_name(name, old.item()) && !mech::is_item_name(name, item) {
+            to = mech::free_name(&p.mechanics, item);
+            crate::mech::place::rename(&mut p, k, &to)?;
+        }
+        let d = held_diameter(&p, &p.mechanics[k], lenses);
+        if d.is_some_and(|d| !lensbench_catalog::spec::fits_row(&raw, d)) {
+            msg.push_str(" ⚠ ");
+            msg.push_str(tr("The held element does not fit the holding diameter"));
+        }
+        Ok((msg, CatEdit::Mech(Box::new(p), to)))
     }
 
     /// 経路の k 番目の要素（文書の基本のブロックと後の空気から。状態は当てない）
@@ -295,7 +327,7 @@ impl Target<'_> {
 
     /// カタログの編集 e の文書の操作（今の正に当てる形）、足した要素の id（当てた後に選ぶ）と、当てた後に中身を
     /// ロックする要素の id（カタログの玉、見え方）。玉を足すのは図の編集（[`lensbench_docedit::fig_edit::fig_ops`] を
-    /// 当てた文書に順に積む）、機構部品は並びの差、差し替えは要素のブロックの置き換え（`replace_block`、id を型番から
+    /// 当てた文書に順に積む）、機構部品は文書の差、差し替えは要素のブロックの置き換え（`replace_block`、id を型番から
     /// 付け直すなら `rename_block`）。操作にできない形は断る
     pub fn ops(&self, e: &CatEdit) -> Result<CatOps, String> {
         use lensbench_docedit::fig_edit::part_rename_op;
@@ -307,11 +339,7 @@ impl Target<'_> {
                 let p = self.doc.place(edits)?;
                 Ok((p.ops, p.added, p.locks))
             }
-            CatEdit::Mechanics(ms) => {
-                let mut d = (**t).clone();
-                d.mechanics.clone_from(ms);
-                Ok((diff(t, &d)?, None, Vec::new()))
-            }
+            CatEdit::Mech(d, _) => Ok((diff(t, d)?, None, Vec::new())),
             CatEdit::Replace(k, p) => {
                 // id の無い要素（開いた文書の要素はいつも id を持つ）は断る
                 let id = self.rows.span_ids().get(*k).cloned().unwrap_or_default();

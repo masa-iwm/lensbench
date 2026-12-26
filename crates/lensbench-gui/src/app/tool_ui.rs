@@ -425,12 +425,9 @@ impl Core {
     /// 足した要素は id で選ぶ
     pub(super) fn apply_cat(&mut self, e: lensbench_gui_model::catalog::CatEdit) {
         use lensbench_gui_model::catalog::CatEdit;
-        // 足した機構部品（前に無い名前）
+        // 足した・差し替えた機構部品
         let new_mech = match &e {
-            CatEdit::Mechanics(ms) => {
-                let old = &self.d.doc.truth_ref().mechanics;
-                (ms.iter().find(|m| old.iter().all(|o| o.name != m.name))).map(|m| m.name.clone())
-            }
+            CatEdit::Mech(_, name) => Some(name.clone()),
             _ => None,
         };
         let r = self.d.doc.target().ops(&e).and_then(|(ops, sel, locks)| {

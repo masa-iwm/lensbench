@@ -234,6 +234,16 @@ fn fit_collision_protrude_loose() {
         assert_eq!(*kind, "collision");
         assert!((v - 2.7).abs() < 1e-9);
     }
+    // 肉の薄い細い筒（内径 13.58、外径 17.8）: 量は筒の肉厚（2.1）でなく、縁が内壁から外へ出た長さ
+    let thin = fit_system(
+        r#"{"mech": {"bores": [{"z0": 0, "z1": 40, "diameter": 13.58}], "outer_diameter": 17.8}, "on": {"block": "stop"}}"#,
+    );
+    let k = kinds(&thin);
+    assert_eq!(k.len(), 2, "{k:?}");
+    for (kind, _, _, v) in &k {
+        assert_eq!(*kind, "collision");
+        assert!((v - (12.7 - 6.79)).abs() < 1e-9, "{v}");
+    }
     // 長さ 22 の筒が L1 を保持: L1 は 20〜25 なので後ろが 3 mm 余りはみ出す（縁の矢高の分だけ短い）
     let out = fit_system(
         r#"{"mech": {"bores": [{"z0": 0, "z1": 22, "diameter": 23}], "outer_diameter": 30, "holds": {"diameter": 25.4}}, "on": {"block": "stop"}, "holds": ["L1"]}"#,
@@ -914,7 +924,7 @@ fn pupil_state_matches_the_counts() {
     let p = Project::from_json(&std::fs::read_to_string(&path).unwrap()).unwrap();
     let env = Env::for_file(&path, &[root().join("tests/glass")], None);
     let s = expand(&p, &env, &ExpandOpts::default()).unwrap().system;
-    let (px, py) = lensbench_core::mech::pupil_grid(21);
+    let (px, py) = lensbench_core::opd::pupil_grid(21);
     let v = vignetting(&s, &s.mechanics, &[0, 1, 2], &[0], &px, &py).unwrap();
     for r in &v {
         assert_eq!(r.state.len(), px.len());
@@ -1995,4 +2005,25 @@ fn points(
         .collect();
     q.insert(0, (0, lead.start(t.p0[i], t.k0[i], q[0].1)));
     q
+}
+
+/// 瞳の点の数の割合は、瞳の面積の割合（縁の輪だけが切れる・横にずれた円で切れる）
+#[test]
+fn pupil_points_count_areas() {
+    let (px, py) = lensbench_core::mech::pupil_points(lensbench_core::mech::PUPIL_RAYS);
+    let share = |cut: &dyn Fn(f64, f64) -> bool| {
+        let n = px.iter().zip(&py).filter(|(x, y)| cut(**x, **y)).count();
+        100.0 * n as f64 / px.len() as f64
+    };
+    for ring in [0.5, 4.33, 12.0, 40.0] {
+        let got = share(&|x, y| x * x + y * y > 1.0 - ring / 100.0);
+        assert!((got - ring).abs() <= 0.1, "{ring} {got}");
+    }
+    // 中心を d ずらした同じ半径の円の外: 1 − (2 acos(d/2) − d √(1 − d²/4))/π
+    for d in [0.1, 0.4, 0.8f64] {
+        let lens = 2.0 * (d / 2.0).acos() - d * (1.0 - d * d / 4.0).sqrt();
+        let want = 100.0 * (1.0 - lens / std::f64::consts::PI);
+        let got = share(&|x, y| (x - d).powi(2) + y * y > 1.0);
+        assert!((got - want).abs() < 0.5, "{d} {got} {want}");
+    }
 }

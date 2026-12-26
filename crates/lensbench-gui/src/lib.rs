@@ -41,8 +41,6 @@ mod json_view;
 mod layout;
 mod layout_rays;
 mod lens_data;
-mod mech_pupil;
-mod mech_table;
 mod mem_setting;
 #[cfg(not(target_arch = "wasm32"))]
 mod nsc_ghosts;

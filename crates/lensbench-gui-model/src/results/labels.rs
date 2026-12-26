@@ -220,7 +220,7 @@ const LABELS: &[(&str, &str, &str, Q)] = &[
     ("bom", "vertex", n_("Vertex"), Q::In("mm")),
     ("bom", "axis", n_("Direction"), Q::Plain),
     ("bom", "total_count", n_("Total count"), Q::Plain),
-    ("bom", "total_mass_g", n_("Total mass"), Q::In("g")),
+    ("bom", "total_mass_g", n_("Total mass of the lenses"), Q::In("g")),
     ("bom", "total_price", n_("Total price"), Q::Plain),
     ("irradiance", "arrived_w", n_("Power on the image surface"), Q::In("W")),
     ("irradiance", "in_map_w", n_("Power in the map"), Q::In("W")),

@@ -897,7 +897,8 @@ lc.table([{"seed": k, "exit": v} for k, v in codes.items()], "exit codes")
   初めてのポータブルの起動で OS の場所に設定があればインポートする（ガラス・レンズのフォルダは、exe の隣に `catalogs/` があればそちらに替える）。フォルダに書けなければ OS の場所に保存する。`--settings FILE` で
   ファイルを決めることもできる（相対パスはそのファイルのフォルダから）。ガラス・レンズのフォルダが空なら、exe の隣の
   `catalogs/glass`（ガラス）・`catalogs/lens`・`catalogs/items`（レンズ）をデフォルトに使う
-- 日本語のフォントは OS のもの（Windows は游ゴシック・メイリオ・MS ゴシックの順）を起動時に読む。`LENSBENCH_GUI_FONT` で選べる。
+- 日本語のフォントは OS のもの（Windows は游ゴシック・メイリオ・MS ゴシックの順）を起動時に読む。`LENSBENCH_GUI_FONT` で選べる
+  （エクスポートする PNG の図の字も同じフォント）。
   字の縦位置はフォントの寸法から真ん中に揃える（`LENSBENCH_GUI_FONT_Y` で手で決められる。字の大きさに対する割合、正で下へ。日本語の画面の文章だけに効き、記号も同じだけずれる）
 
 ![Ctrl+K のコマンドパレット](gen/gui/11_palette.png)

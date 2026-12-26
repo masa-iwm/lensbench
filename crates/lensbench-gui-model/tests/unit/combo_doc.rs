@@ -442,6 +442,75 @@ fn state_picks_stay_in_the_document() {
     assert_eq!(got, want, "{t}");
 }
 
+/// 機構部品を差し替えると、型番から付いた名前は新しい型番に付け直し（後ろにつないだ部品と部品表の欄も付いていく）、
+/// 前の品に入らなくて保持していなかった要素は、入る品なら保持して座に合わせる。人の付けた名前は残す
+#[test]
+fn a_replaced_mechanical_part_takes_the_new_name_and_holds() {
+    use lensbench_docedit::elem::mech::new_mech;
+    use lensbench_gui_model::catalog::RowKind;
+    let lens = LensRow {
+        vendor: "V".into(),
+        part: "AAA".into(),
+        efl: 50.0,
+        diameter: 25.4,
+        thickness: 3.0,
+        ..Default::default()
+    };
+    let mech = |part: &str, hold: f64| LensRow {
+        vendor: "V".into(),
+        part: part.into(),
+        kind: RowKind::Mech,
+        source: Some("/x/parts.json".into()),
+        raw: json!({ "mech": { "holds": { "diameter": hold } } }),
+        ..Default::default()
+    };
+    let lenses = [lens.clone()];
+    let mut d = ComboDoc::default();
+    let e = d.target().add_row(&lens, &[]);
+    d.apply_cat(e);
+    // 同じ品を 2 つ（2 つ目は「M1 2」）。径 25.4 のレンズは入らない
+    for name in ["M1", "M1 2"] {
+        let e = d.target().add_row(&mech("M1", 12.7), &lenses);
+        assert!(matches!(&e, CatEdit::Mech(_, n) if n == name), "{e:?}");
+        d.apply_cat(e);
+    }
+    let mut p = d.truth();
+    let mut tail = new_mech("tail", "V", "", "T1");
+    tail.after = Some("M1 2".into());
+    p.mechanics.push(tail);
+    p.parts = vec![lensbench_project::PartInfo {
+        at: "M1 2".into(),
+        note: "spare".into(),
+        ..Default::default()
+    }];
+    let mut d = doc_of(p);
+    assert!(d.truth_ref().mechanics[1].holds.is_empty());
+    let (_, e) = (d.target())
+        .replace_mech("M1 2", &mech("SM1L10", 25.4), &lenses)
+        .unwrap();
+    assert!(matches!(&e, CatEdit::Mech(_, n) if n == "SM1L10"), "{e:?}");
+    d.apply_cat(e);
+    let t = d.truth();
+    let m = &t.mechanics[1];
+    assert_eq!((m.name.as_str(), m.seat), ("SM1L10", true));
+    assert_eq!(m.holds, ["AAA"]);
+    assert_eq!(t.mechanics[2].after.as_deref(), Some("SM1L10"));
+    assert_eq!(t.parts[0].at, "SM1L10");
+    assert_eq!(t.mechanics[0].name, "M1");
+    // 人の付けた名前は残す。入らない品に替えても保持は残し、文に注意を付ける
+    let mut p = t.clone();
+    p.mechanics[1].name = "front tube".into();
+    p.mechanics[2].after = Some("front tube".into());
+    let d = doc_of(p);
+    let (msg, e) = (d.target())
+        .replace_mech("front tube", &mech("M1", 12.7), &lenses)
+        .unwrap();
+    assert!(msg.contains('⚠'), "{msg}");
+    let CatEdit::Mech(p, name) = e else { panic!() };
+    assert_eq!(name, "front tube");
+    assert_eq!(p.mechanics[1].holds, ["AAA"]);
+}
+
 /// 待っている像面合わせは、像面までの間隔を決めたときだけやめる（ほかの値・要素の追加では残る）
 #[test]
 fn a_decided_image_gap_stops_the_waiting_refocus() {

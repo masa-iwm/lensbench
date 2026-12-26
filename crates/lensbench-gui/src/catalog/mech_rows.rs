@@ -12,6 +12,8 @@ pub(crate) enum MechAct {
     Save(Option<lensbench_project::catalog_spec::ItemKind>),
     /// 名前を変える（空・ほかの部品と重なる名前を断るのは呼ぶ側）
     Rename(String),
+    /// 品を替える（[`lensbench_gui_model::catalog::Target::swap_mech`]）
+    Swap(Box<Candidate>),
 }
 
 /// 打ちかけの部品の名前（今の名前と、欄の字）。欄が描かれないまま選択が替わっても、呼ぶ側が当てられるように持つ
@@ -92,7 +94,9 @@ pub(crate) fn mech_ui(
                 ui.label(t).on_hover_text(e);
             }
         }
-        change_ui(ui, m, lenses, held);
+        if let Some(c) = change_ui(ui, m, lenses, held) {
+            act = Some(MechAct::Swap(Box::new(c)));
+        }
     });
     if let Ok(it) = &found {
         let info = RichText::new(lensbench_gui_model::mech::info(it)).weak();
@@ -208,8 +212,14 @@ fn holds_ui(ui: &mut Ui, lbl: egui::Id, m: &mut MechPlacement, k: usize, ids: &[
         .on_hover_text(hover);
 }
 
-/// 「品を変える…」: 置く所・保持・座・つなぎ・反転は残し、カタログのファイルと品番だけ替える（Ctrl+Z で戻る）
-fn change_ui(ui: &mut Ui, m: &mut MechPlacement, lenses: &[LensRow], held: Option<f64>) {
+/// 「品を変える…」で選んだ候補
+fn change_ui(
+    ui: &mut Ui,
+    m: &MechPlacement,
+    lenses: &[LensRow],
+    held: Option<f64>,
+) -> Option<Candidate> {
+    let mut chosen = None;
     lensbench_gui_kit::widgets::menu::menu_button(ui, tr("Change item…"), |ui| {
         let cands = candidates(m, lenses, held);
         if cands.is_empty() {
@@ -228,7 +238,7 @@ fn change_ui(ui: &mut Ui, m: &mut MechPlacement, lenses: &[LensRow], held: Optio
                     (format!("{}  {}", c.item, c.info), from.clone())
                 };
                 if ui.button(label).on_hover_text(hover).clicked() {
-                    m.set_part(&c.vendor, &c.catalog, &c.item);
+                    chosen = Some(c);
                     ui.close();
                 }
             }
@@ -236,4 +246,5 @@ fn change_ui(ui: &mut Ui, m: &mut MechPlacement, lenses: &[LensRow], held: Optio
     })
     .response
     .on_hover_text(tr("Replaces the item with another part of the same kind; placement, held elements, seat, connection and reversal are kept"));
+    chosen
 }

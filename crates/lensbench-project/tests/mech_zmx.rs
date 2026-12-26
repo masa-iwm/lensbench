@@ -49,7 +49,7 @@ fn written(s: &System, tag: &str) -> (System, Vec<String>) {
 
 /// 全視野・主波長で、通った光線の像面の位置・方向・光路長が同じことを見て、ケラレの違う光線の数と、元の系で切れた数を返す
 fn compare(a: &System, b: &System, what: &str) -> (usize, usize) {
-    let (px, py) = lensbench_core::mech::pupil_grid(101);
+    let (px, py) = lensbench_core::opd::pupil_grid(101);
     let (mut differ, mut cut) = (0, 0);
     for f in 0..a.fields.len() {
         let trace = |s: &System| {
@@ -203,7 +203,7 @@ fn a_thin_rod_across_a_folded_arm_is_noted() {
     let seen = ["20.4", "-20.4"].map(|y| {
         let p = Project::from_json(&t.replace("SIDE", y)).unwrap();
         let s = expand(&p, &env, &ExpandOpts::default()).unwrap().system;
-        let (px, py) = lensbench_core::mech::pupil_grid(101);
+        let (px, py) = lensbench_core::opd::pupil_grid(101);
         let r = s
             .try_trace(FieldSel::Index(0), &px, &py, None, None, false)
             .unwrap()

@@ -26,7 +26,7 @@ pub fn item_lines(m: &MechPlacement) -> Vec<String> {
                     .iter()
                     .map(|b| {
                         trf(
-                            "⌀{} mm (z {}–{} mm)",
+                            "Ø{} mm (z {}–{} mm)",
                             &[&fmt_num(b.diameter), &fmt_num(b.z0), &fmt_num(b.z1)],
                         )
                     })
@@ -148,10 +148,11 @@ pub fn fit_lines(name: &str, v: &Value) -> Vec<String> {
         .filter(|f| f["part"] == name || f["other"] == name)
         .map(|f| {
             let m = f["message"].as_str().unwrap_or_default();
+            let m = lensbench_core::i18n::tr(m);
             if f["error"] == true {
                 format!("⚠ {m}")
             } else {
-                m.to_string()
+                m
             }
         })
         .collect()

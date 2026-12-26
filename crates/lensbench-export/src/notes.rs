@@ -21,6 +21,8 @@ pub struct Notes {
     pub size: f64,
     /// 寸法の小数の桁
     pub digits: usize,
+    /// 決まった語（全長）も英語で書く（日本語のフォントの無い所の PNG。[`crate::d2::rasterize`] が決める）
+    pub english: bool,
 }
 
 impl Default for Notes {
@@ -30,6 +32,7 @@ impl Default for Notes {
             gaps: false,
             size: 14.0,
             digits: 2,
+            english: false,
         }
     }
 }
@@ -56,10 +59,16 @@ pub struct Text {
 /// 等幅の字の幅（高さに対する割合、Hack の字送り 0.602 em）
 pub const CHAR_W: f64 = 0.602;
 
+/// 文字列の幅（高さに対する割合。全角の字は 1、ほかは [`CHAR_W`]）
+fn text_width(s: &str) -> f64 {
+    let wide = s.chars().filter(|c| *c as u32 >= 0x1100).count();
+    wide as f64 + (s.chars().count() - wide) as f64 * CHAR_W
+}
+
 impl Text {
     /// 文字の箱 [左, 下, 右, 上]
     pub fn bounds(&self) -> [f64; 4] {
-        let w = self.text.chars().count() as f64 * CHAR_W * self.h;
+        let w = text_width(&self.text) * self.h;
         [
             self.pos[0],
             self.pos[1],
@@ -169,7 +178,7 @@ pub fn annotate(
     };
     let mut shapes = Vec::new();
     let mut texts = Vec::new();
-    let width = |s: &str| s.chars().count() as f64 * CHAR_W * h;
+    let width = |s: &str| text_width(s) * h;
 
     if n.gaps && sc.configs.len() <= 1 {
         // 面の頂点（玉・鏡・面の形の面、同じ面は 1 つ）と、ガラス・鏡の中の面の範囲
@@ -342,11 +351,11 @@ pub fn annotate(
                 if let Some(u) = straight.filter(|u| prisms.is_empty() && ahead(u)) {
                     total = dot(sub(l.1, f.1), u).abs();
                 }
-                let s = format!(
-                    "{} {}",
-                    lensbench_core::i18n::tr("Total track"),
-                    fmt_len(total, n.digits)
-                );
+                let word = match n.english {
+                    true => "Total track".to_string(),
+                    false => lensbench_core::i18n::tr("Total track"),
+                };
+                let s = format!("{word} {}", fmt_len(total, n.digits));
                 if let Some(u) = straight {
                     draw_dim(&mut b, &mut shapes, &mut texts, p, q, u, s);
                 } else {

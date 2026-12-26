@@ -451,20 +451,17 @@ pub fn fit_check(s: &System, parts: &[MechPart]) -> Result<Vec<FitIssue>> {
                 let r = (q[0] * q[0] + q[1] * q[1]).sqrt();
                 for ring in &prof {
                     if q[2] > ring[0] + TOL && q[2] < ring[1] - TOL && r > ring[2] + TOL {
-                        let reach = if body.contains(q[0], q[1]) {
-                            r
-                        } else {
+                        // 縁が外形の外なら、縁の円板が壁をまたぐときだけ
+                        if !body.contains(q[0], q[1]) {
                             let Some(f) = face else { continue };
                             let rim_z = mtv(&f.r, sub(g, f.o))[2];
                             let c = local(k, add(f.o, mv(&f.r, [0.0, 0.0, rim_z])));
-                            let Some((t0, t1)) = solid_range(q, c, ring[0], ring[1], &body) else {
+                            if solid_range(q, c, ring[0], ring[1], &body).is_none() {
                                 continue;
-                            };
-                            let at =
-                                |t: f64| (q[0] + t * (c[0] - q[0])).hypot(q[1] + t * (c[1] - q[1]));
-                            at(t0).max(at(t1))
-                        };
-                        worst = worst.max(reach.min(ring[3]) - ring[2]);
+                            }
+                        }
+                        // 量は、縁が穴の壁から外へ出た長さ（壁の厚さで頭打ちにしない）
+                        worst = worst.max(r - ring[2]);
                     }
                 }
             }
@@ -512,7 +509,7 @@ pub fn fit_check(s: &System, parts: &[MechPart]) -> Result<Vec<FitIssue>> {
                     value: out_by,
                     pick: None,
                     message: format!(
-                        "held surface {j} sticks out of {} by {out_by:.3} mm (part length {:.3})",
+                        "held surface {j} sticks out of {} by {out_by:.3} mm (part length {:.3}); reverse the part or use a deeper one",
                         part.name,
                         hi - lo
                     ),
@@ -990,11 +987,11 @@ pub fn vignetting(
                 passed: 0,
                 state: Vec::with_capacity(px.len()),
             };
-            for (i, r) in t.rays.iter().enumerate() {
+            // 光線ごとの結果と、壁に当たった部品
+            let one = |i: usize| -> (i32, Vec<usize>) {
+                let r = &t.rays[i];
                 if r.status.surf().is_some() {
-                    v.failed += 1;
-                    v.state.push(STATE_FAILED);
-                    continue;
+                    return (STATE_FAILED, Vec::new());
                 }
                 let last = if r.vig != 0 { r.vig } else { img };
                 // 光の通る順の大域座標の点（無視する面は記録がない）
@@ -1023,28 +1020,35 @@ pub fn vignetting(
                         }
                     }
                 }
-                for (k, h) in hit.iter().enumerate() {
-                    if h.is_some() {
-                        v.clipped[k] += 1;
-                    }
-                }
                 // 最初に切った部品: 区間の番号が一番小さいもの（同じ区間なら、区間の中で先に切ったもの）
                 let first = first_clip(&pts, parts, &frames, &lands, &hit);
                 // 区間は開口で切れた面までなので、部品で切れたなら開口より先
-                match (first, r.vig != 0) {
-                    (Some((k, _)), _) => {
-                        v.first[k] += 1;
-                        v.state.push(k as i32 + 1);
-                    }
-                    (None, true) => {
-                        v.optical += 1;
-                        v.state.push(STATE_OPTICAL);
-                    }
-                    (None, false) => {
-                        v.passed += 1;
-                        v.state.push(STATE_PASSED);
-                    }
+                let state = match (first, r.vig != 0) {
+                    (Some((k, _)), _) => k as i32 + 1,
+                    (None, true) => STATE_OPTICAL,
+                    (None, false) => STATE_PASSED,
+                };
+                let all = (0..parts.len()).filter(|&k| hit[k].is_some());
+                (state, all.collect())
+            };
+            const CHUNK: usize = 64;
+            let mut each = vec![(STATE_FAILED, Vec::new()); px.len()];
+            crate::par::for_each_chunk_or_cancel(&mut each, CHUNK, |c, rays| {
+                for (n, x) in rays.iter_mut().enumerate() {
+                    *x = one(c * CHUNK + n);
                 }
+            })?;
+            for (state, all) in each {
+                for k in all {
+                    v.clipped[k] += 1;
+                }
+                match state {
+                    STATE_FAILED => v.failed += 1,
+                    STATE_OPTICAL => v.optical += 1,
+                    STATE_PASSED => v.passed += 1,
+                    k => v.first[k as usize - 1] += 1,
+                }
+                v.state.push(state);
             }
             out.push(v);
         }
@@ -1155,18 +1159,20 @@ pub fn frames(s: &System, parts: &[MechPart]) -> Result<Vec<(V3, M3)>> {
     parts.iter().map(|p| p.frame(s)).collect()
 }
 
-/// 瞳の正方格子（一辺 `n` 本、-1〜1）のうち単位円の中の点 (px, py)（[`crate::pupil::PupilGrid::Linear`] の
-/// [`crate::pupil::Rim::Padded`]）。`n` < 2 なら空
-pub fn pupil_grid(n: usize) -> (Vec<f64>, Vec<f64>) {
-    if n < 2 {
-        return (Vec::new(), Vec::new());
-    }
-    let s = crate::pupil::PupilGrid::Linear {
-        n,
-        rim: crate::pupil::Rim::Padded,
-    }
-    .samples();
-    (s.px, s.py)
+/// 機構のケラレを数える瞳の点の数の既定（縁の輪だけが切れても、割合の誤差は 0.3 ポイントほど）
+pub const PUPIL_RAYS: usize = 1000;
+
+/// 瞳の点を n 個（単位円の中に、どの 1 点も同じ面積を持つように並べたひまわりの種の並び）。切れた点の数の割合が
+/// 瞳の面積の割合になる。正方の格子は縁の輪の点の数が面積と合わず、縁だけが切れる系の割合を外す
+pub fn pupil_points(n: usize) -> (Vec<f64>, Vec<f64>) {
+    let golden = std::f64::consts::PI * (3.0 - 5f64.sqrt());
+    (0..n)
+        .map(|i| {
+            let r = ((i as f64 + 0.5) / n as f64).sqrt();
+            let (y, x) = (i as f64 * golden).sin_cos();
+            (r * x, r * y)
+        })
+        .unzip()
 }
 
 /// 部品の座標の点を大域座標へ

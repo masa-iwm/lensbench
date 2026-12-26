@@ -12,14 +12,16 @@ use lensbench_analysis::{Analysis, Cx, Meta};
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub(super) struct RangeCheckParams {
-    /// Rays on a side of the pupil grid for the mechanical vignetting (points inside the unit circle are used)
-    #[schemars(extend("x-min" = 2))]
-    pub grid: usize,
+    /// Rays over the pupil for the mechanical vignetting (as in mech-check)
+    #[schemars(extend("x-min" = 1))]
+    pub rays: usize,
 }
 
 impl Default for RangeCheckParams {
     fn default() -> Self {
-        RangeCheckParams { grid: 11 }
+        RangeCheckParams {
+            rays: lensbench_core::mech::PUPIL_RAYS,
+        }
     }
 }
 
@@ -56,8 +58,8 @@ impl Analysis for RangeCheck {
                 "range-check is only for project files (.json)".into(),
             ));
         };
-        if a.grid < 2 {
-            return Err(Error::Invalid("grid must be 2 or more".into()));
+        if a.rays == 0 {
+            return Err(Error::Invalid("rays must be 1 or more".into()));
         }
         let written = lensbench_project::Project::from_json(&text)?;
         if written.ranges.is_empty() && written.mechanics.is_empty() {
@@ -82,7 +84,7 @@ impl Analysis for RangeCheck {
                 json!({"value": r.value, "min": r.min, "max": r.max, "stage": stage})
             })
             .collect();
-        let (px, py) = lensbench_core::mech::pupil_grid(a.grid);
+        let (px, py) = lensbench_core::mech::pupil_points(a.rays);
         let mut rows = Vec::new();
         let mut all_ok = true;
         for case in cases(&p) {

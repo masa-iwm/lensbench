@@ -1016,15 +1016,15 @@ class System:
         temperature, pressure and adjust_index, so it is the index a surface of that material gets (before dn)
         """
 
-    def mech_check(self, fields: Sequence[float] | None = None, waves: Sequence[float] | None = None, grid: int = 21, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+    def mech_check(self, fields: Sequence[float] | None = None, waves: Sequence[float] | None = None, rays: int = 1000, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
         """Mechanical part vignetting: fraction of rays outside the part bores
 
-        Vignetting by mechanical parts (the project's mechanics): trace the rays of the pupil grid and give the fraction outside the part bores (tube inner diameter, clear aperture of cage plates and mounts) per part, field and wavelength. Per field and wavelength, passed + optical + failed + the first clip of each part add up to 100 %. Each row's state gives the result per pupil point (pupil.px, pupil.py): 0 passes, -1 aperture, -2 stopped, k >= 1 first clipped by part k
+        Vignetting by mechanical parts (the project's mechanics): trace rays spread evenly over the pupil and give the fraction outside the part bores (tube inner diameter, clear aperture of cage plates and mounts) per part, field and wavelength. Per field and wavelength, passed + optical + failed + the first clip of each part add up to 100 %. Each row's state gives the result per pupil point (pupil.px, pupil.py): 0 passes, -1 aperture, -2 stopped, k >= 1 first clipped by part k
 
         Settings (only the ones given are passed; the others take the defaults of the definition):
             fields: Field numbers (from 1, comma-separated; all fields if omitted)
             waves: Wavelength numbers (from 1, comma-separated; all wavelengths if omitted)
-            grid: Rays on a side of the pupil grid (points inside the unit circle are used)
+            rays: Rays over the pupil (points of equal area, so the fractions are fractions of the pupil area)
 
         The same as System.run("mech-check", ...): threads is the number of threads, figure=True adds the figure
         description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
@@ -1450,13 +1450,13 @@ class System:
     def pupil_reversed(self) -> bool:
         """Whether the entrance pupil of a finite object is before the object (systems where pupil="normalized" is reversed from "signed")"""
 
-    def range_check(self, grid: int = 11, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+    def range_check(self, rays: int = 1000, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
         """Range check: values outside the ranges, mechanical collisions and vignetting for every state and beam
 
         Range check of a project file over every state and beam (the project itself if it has neither): the values of the quantities given in ranges (air thickness, group shift, decenter, tilt, system values) and whether each is inside its range (a range from a catalog stage is its center ± half the travel), the mechanical fit issues of mech-check (collision, overlap, protrude, loose, rod) and the largest fraction of rays first clipped by a mechanical part over the fields and wavelengths (mech_clipped_max_pct). ok is false when a value is outside its range or a fit issue is an error
 
         Settings (only the ones given are passed; the others take the defaults of the definition):
-            grid: Rays on a side of the pupil grid for the mechanical vignetting (points inside the unit circle are used)
+            rays: Rays over the pupil for the mechanical vignetting (as in mech-check)
 
         The same as System.run("range-check", ...): threads is the number of threads, figure=True adds the figure
         description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.

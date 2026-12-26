@@ -1,0 +1,1 @@
+- **`mech-check`・`range-check` の設定 `grid` は `rays`（瞳の光線の数）に替わった**: `grid` を書いた呼び出し・カードはエラーになる。移し方は `docs/changes.md`

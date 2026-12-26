@@ -33,6 +33,7 @@ pub mod fermat;
 #[doc(hidden)]
 pub mod fma;
 pub mod focus;
+pub mod fonts;
 pub mod form;
 pub mod freeform;
 pub mod glass;

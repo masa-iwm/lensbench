@@ -274,6 +274,17 @@ impl Core {
                 self.list_cat_save();
             }
             Some(MechAct::Rename(n)) => self.rename_mech(&name, n),
+            Some(MechAct::Swap(c)) => {
+                let t = self.d.doc.target();
+                let part = (&*c.vendor, &*c.catalog, &*c.item);
+                match t.swap_mech(&name, part, None, &self.browser.list.lenses) {
+                    Ok((msg, e)) => {
+                        self.apply_cat(e);
+                        self.info(msg);
+                    }
+                    Err(e) => self.fail(e),
+                }
+            }
             _ => {}
         }
     }

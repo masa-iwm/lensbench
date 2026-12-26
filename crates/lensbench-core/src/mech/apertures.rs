@@ -140,7 +140,7 @@ fn medium(s: &System, j: usize) -> Option<&crate::surface::Surface> {
 /// 追えない系は None
 pub fn cut_differences(s: &System, out: &System) -> Option<(usize, usize)> {
     // 細い棒や縁のわずかなケラレも拾えるだけ細かく取る（書き出しのときに 1 度だけ追う）
-    let (px, py) = pupil_grid(101);
+    let (px, py) = crate::opd::pupil_grid(101);
     let cut = |s: &System, f: usize| -> Option<Vec<bool>> {
         let t = s
             .try_trace(FieldSel::Index(f), &px, &py, None, None, false)

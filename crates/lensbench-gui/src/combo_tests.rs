@@ -726,11 +726,11 @@ fn replace_keeps_settings_and_matches_hand_written() {
         kind: RowKind::Mech,
         ..Default::default()
     };
-    let (_, e) = d.target().replace_mech("tube", &tube).unwrap();
+    let (_, e) = d.target().replace_mech("tube", &tube, &[]).unwrap();
     d.apply_cat(e);
     // 機構部品でない行・玉でない要素は差し替えない
-    assert!(d.target().replace_mech("tube", &lens).is_err());
-    assert!(d.target().replace_mech("nope", &tube).is_err());
+    assert!(d.target().replace_mech("tube", &lens, &[]).is_err());
+    assert!(d.target().replace_mech("nope", &tube, &[]).is_err());
     let stop = ids.iter().position(|x| x == "stop").unwrap();
     assert!(d.target().replace_row(stop, &lens).is_err());
 

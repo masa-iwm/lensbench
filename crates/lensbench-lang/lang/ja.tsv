@@ -2064,7 +2064,7 @@ user-defined materials ({}) were written by name only; OpticStudio has no catalo
 the setting that floating apertures don't clip (floating_clip: false) can't be written to .zmx (they clip when read back)	浮動開口でケラレない設定（floating_clip: false）は .zmx に書けません（再読み込みするとケラレます）
 write a system file (.json) to keep everything	欠けなく残すならシステムファイル（.json）に書いてください
 the edge of surface {j} (radius {semi:.3}) hits the wall of {} by {worst:.3} mm	面 {j} の縁（クリア半径 {semi:.3}）が {} の壁に {worst:.3} mm 当たります
-held surface {j} sticks out of {} by {out_by:.3} mm (part length {:.3})	保持する面 {j} が {} の外に {out_by:.3} mm はみ出します（部品の長さ {:.3}）
+held surface {j} sticks out of {} by {out_by:.3} mm (part length {:.3}); reverse the part or use a deeper one	保持する面 {j} が {} の外に {out_by:.3} mm はみ出します（部品の長さ {:.3}）。部品を反転するか、もっと深い品に替えてください
 surface {j} (diameter {:.3}) is smaller than {}, whose holding diameter is {:.3} (needs an adapter)	面 {j}（直径 {:.3}）は {} の保持径 {:.3} より細いです（アダプタが必要です）
 {} and {} overlap	{} と {} が重なります
 the seat position of {} is unverified, so the part may be shifted along the axis from its held element (check the manufacturer's drawing)	{} の座の位置は未確認なので、部品が保持する光学素子から光軸方向にずれていることがあります（メーカーの図面で確かめてください）
@@ -2530,7 +2530,7 @@ surfaces {from} to {last} (1 to the image)	面 {from}〜{last}（1〜像面）
 {} positions and {} directions	位置 {} 個と方向 {} 個
 Mechanical part vignetting: fraction of rays outside the part bores	機構部品のケラレ: 部品の穴の外に出た光線の割合
 Wavelength numbers (from 1, comma-separated; all wavelengths if omitted)	波長の番号（1 始まり、カンマ区切り、省略で全波長）
-Rays on a side of the pupil grid (points inside the unit circle are used)	瞳のグリッドサイズの本数（単位円の中の点を使う）
+Rays over the pupil (points of equal area, so the fractions are fractions of the pupil area)	瞳の光線の数（どの点も同じ面積を持つので、割合は瞳の面積に対する割合になる）
 Lens mode: show the system split into lenses, mirrors, coordinate breaks, other surfaces and air spaces	レンズモード: システムをレンズ・ミラー・座標ブレーク・その他の面と空気間隔に分けて示す
 Lens mode: show the system split into lenses, mirrors, coordinate breaks, other surfaces and air spaces. reverse flips lenses and out writes .zmx	レンズモード: システムをレンズ・ミラー・座標ブレーク・その他の面と空気間隔に分けて示す。reverse でレンズを反転し、out で .zmx にエクスポート
 Lens numbers to flip (from 1, comma-separated)	反転するレンズの番号（1 始まり、カンマ区切り）
@@ -2614,7 +2614,7 @@ Keep only the ghosts whose group path differs from the nominal one by at most th
 within {w} (0 or more)	within {w}（0 以上）
 Diffraction PSF (DFT of the pupil function). Intensity is 1 at the center of the same pupil without aberrations. Polychromatic if wave is omitted. huygens gives the Huygens PSF (secondary waves from each point of the reference sphere summed on the image surface). x and y are local image surface coordinates relative to the chief ray; with plane chief, coordinates in the plane perpendicular to the chief ray (along e1 and e2, as in OpticStudio's FFT PSF)	回折 PSF（瞳関数の DFT）。強度は収差のない同じ瞳の中心の値を 1 とする。wave を省くと多色。huygens で Huygens PSF（参照球の各点からの 2 次波を像面の上で足す）。x・y は主光線の像点からの像面のローカル座標。plane chief では主光線に垂直な面の座標（e1・e2 の向き、OpticStudio の FFT PSF と同じ）
 Simple POP: build a field from rays on the tangent plane of a surface (with the surface aperture applied) and propagate it in a uniform medium over the distance dist (to the vertex plane of the next surface if omitted); the irradiance. --save writes the grid (csv, npz) or everything (json)	簡易 POP: 光線から面の接平面の上に場を作り（面の開口を掛けて）、一様な媒質の中を距離 dist （省略で次の面の頂点面まで）伝えた放射照度。--save でグリッド（csv・npz）か全部（json）をエクスポート
-Vignetting by mechanical parts (the project's mechanics): trace the rays of the pupil grid and give the fraction outside the part bores (tube inner diameter, clear aperture of cage plates and mounts) per part, field and wavelength. Per field and wavelength, passed + optical + failed + the first clip of each part add up to 100 %. Each row's state gives the result per pupil point (pupil.px, pupil.py): 0 passes, -1 aperture, -2 stopped, k >= 1 first clipped by part k	機構部品（プロジェクトの mechanics）のケラレ: 瞳のグリッドの光線を追い、部品の穴（チューブの内径・ケージプレートやマウントのクリア開口）の外に出た割合を部品ごと・視野と波長ごとに出す。視野・波長ごとに、通る・開口で切れる・止まる・部品ごとに最初に切った割合の合計は 100 %。各行の state は瞳の点（pupil.px・pupil.py）ごとの結果: 0 = 通る、-1 = 開口、-2 = 止まる、k ≥ 1 = 部品 k が最初に切った
+Vignetting by mechanical parts (the project's mechanics): trace rays spread evenly over the pupil and give the fraction outside the part bores (tube inner diameter, clear aperture of cage plates and mounts) per part, field and wavelength. Per field and wavelength, passed + optical + failed + the first clip of each part add up to 100 %. Each row's state gives the result per pupil point (pupil.px, pupil.py): 0 passes, -1 aperture, -2 stopped, k >= 1 first clipped by part k	機構部品（プロジェクトの mechanics）のケラレ: 瞳に一様に並べた光線を追い、部品の穴（チューブの内径・ケージプレートやマウントのクリア開口）の外に出た割合を部品ごと・視野と波長ごとに出す。視野・波長ごとに、通る・開口で切れる・止まる・部品ごとに最初に切った割合の合計は 100 %。各行の state は瞳の点（pupil.px・pupil.py）ごとの結果: 0 = 通る、-1 = 開口、-2 = 止まる、k ≥ 1 = 部品 k が最初に切った
 Monochromatic interferogram: overlay the light of two configurations (.zmx) or states (project file). mode pupil is on the pupil (like OpticStudio's Interferogram: Δ = scale·(W1 − W2) + (xtilt·px + ytilt·py)/2, I = (1 + cos 2πΔ)/2), detector is on the image surface (rays interpolated to pixels and fields summed). The out extension gives csv (grid, row = +y), json (summary and grid), tif (16 bit; 32-bit float with float) or png (16 bit)	単色の干渉縞: 2 つのコンフィグ（.zmx）か状態（プロジェクトファイル）の光を重ねる。mode pupil は瞳上（OpticStudio の Interferogram に当たる: Δ = scale·(W1 − W2) + (xtilt·px + ytilt·py)/2、I = (1 + cos 2πΔ)/2）、detector は像面上（光線を画素へ補間して場を追加）。out の拡張子で csv（グリッド、行 = +y）・json（要約とグリッド）・tif（16 bit、float で 32 bit float）・png（16 bit）
 # analysis plugin descriptions (lensbench plugins)
 Calculation method	方式
@@ -3776,7 +3776,7 @@ Solve	ソルブ
 Maximum field	最大視野
 Temperature	温度
 Pressure	気圧
-Total mass of the lenses	レンズの総質量
+Total mass of the lenses	レンズの質量の合計
 Sensor size	センサの大きさ
 Sensor pixel	センサの画素
 Sensor pixels	センサの画素の数
@@ -4133,7 +4133,7 @@ the change can't be written as document operations	この変更は文書の操�
 {} is not after {} in the same list	{} は同じ並びで {} の後にありません
 Range check: values outside the ranges, mechanical collisions and vignetting for every state and beam	範囲の確かめ: 状態・光束ごとに、範囲の外の値・機構部品の当たり・ケラレ
 Range check of a project file over every state and beam (the project itself if it has neither): the values of the quantities given in ranges (air thickness, group shift, decenter, tilt, system values) and whether each is inside its range (a range from a catalog stage is its center ± half the travel), the mechanical fit issues of mech-check (collision, overlap, protrude, loose, rod) and the largest fraction of rays first clipped by a mechanical part over the fields and wavelengths (mech_clipped_max_pct). ok is false when a value is outside its range or a fit issue is an error	プロジェクトファイルの状態と光束を全部回した範囲の確かめ（どちらも無ければプロジェクトそのもの）: ranges に書いた量（空気の厚み・群の移動・偏心・チルト・システムの値）の値と範囲に入るか（カタログのステージから引いた範囲は真ん中 ± ストロークの半分）、mech-check の機構部品の当たり（collision・overlap・protrude・loose・rod）、部品が最初に切った光線の割合の視野・波長での最大（mech_clipped_max_pct）。範囲の外の値かエラーの当たりがあれば ok は false
-Rays on a side of the pupil grid for the mechanical vignetting (points inside the unit circle are used)	機構のケラレを見る瞳のグリッドの一辺の光線の数（単位円の中の点を使う）
+Rays over the pupil for the mechanical vignetting (as in mech-check)	機構のケラレを見る瞳の光線の数（mech-check と同じ）
 range-check is only for project files (.json)	range-check はプロジェクトファイル（.json）だけです
 {name}: the states move it to different values, so its range in ranges isn't used (give the range with the variable)	{name}: 状態ごとに値が違うので、ranges の範囲は使いません（変数に範囲を書いてください）
 the project has no ranges and no mechanical parts	プロジェクトに ranges も機構部品もありません
@@ -4427,6 +4427,19 @@ detector {id}: the brightest pixel saturates; it would collect {e:.0} e⁻, {x:.
 source {id}: {p:.1} % of its power is outside the aperture of the system and is not counted (set the aperture from the light source with a larger factor to take it in)	光源 {id}: パワーの {p:.1} % がシステムの開口の外にあり、数えていません（入れるには「開口を光源から」の倍率を大きくします）
 coating {coat} (interface {key}): its model can't be fetched ({why}). Connect to the network, wait a minute and load the system again, or give the surface another coating (for example I.995 for 99.5 % transmission)	コーティング {coat}（境界 {key}）: モデルを取れません（{why}）。ネットワークにつなぎ、1 分ほど待ってからシステムを読み直すか、面のコーティングを替えてください（例: I.995 は透過 99.5 %）
 coating {name}: its model can't be fetched ({why}), so transmittance and polarization can't be calculated. Connect to the network, wait a minute and load the system again, or choose another coating	コーティング {name}: モデルを取れない（{why}）ので、透過率と偏光を計算できません。ネットワークにつなぎ、1 分ほど待ってからシステムを読み直すか、別のコーティングを選んでください
+The other analyses also vignette rays at the mechanical parts (system properties).	ほかの解析でも機構部品で光線をケラレとしています（システムのプロパティ）。
+The other analyses do not vignette rays at the mechanical parts (system properties). The layout draws the clipped rays faint.	ほかの解析では機構部品で光線をケラレとしていません（システムのプロパティ）。レイアウト図では切られる光線を薄く描きます。
+Passes [%]	通る [%]
+Aperture [%]	開口 [%]
+Stopped [%]	止まる [%]
+Reaches the image	像面まで届く
+Vignetted by an aperture	開口で切れる
+Trace stopped	追跡が止まる
+Mechanical vignetting	機構のケラレ
+Table	表
+Pupil	瞳
+Field, wavelength	視野・波長
+Share of the pupil: rays that pass, and rays cut first by an aperture or by each part	瞳の面積に対する割合: 通る光線と、開口・部品ごとに最初に切る光線
 the states can't be written to one .zmx, so write one state at a time	全部の状態を 1 つの .zmx に書けません。状態を 1 つずつ書いてください
 the {what} can't be written as a row of the multi-configuration table	{what}の違いはコンフィグの表の行に書けません
 the pickups and solves were written as values (they differ between the states, or the surfaces do)	ピックアップとソルブは値にして書きました（状態で違うか、面の並びが違います）

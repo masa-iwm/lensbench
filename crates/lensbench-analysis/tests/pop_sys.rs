@@ -957,7 +957,7 @@ fn parts_clip_the_beam_like_the_rays() {
             decenter: (0.0, 0.0),
         };
         let got = pop_system(&s, &beam, &o).unwrap().beam.power();
-        let (px, py) = lensbench_core::mech::pupil_grid(201);
+        let (px, py) = lensbench_core::opd::pupil_grid(201);
         let (px, py): (Vec<f64>, Vec<f64>) =
             px.iter().zip(&py).map(|(x, y)| (0.75 * x, 0.75 * y)).unzip();
         let t = s
