@@ -96,7 +96,24 @@ impl Core {
                 }
                 let left = egui::Layout::left_to_right(egui::Align::Center);
                 ui.with_layout(left, |ui| {
-                    ui.add(egui::Label::new(RichText::new(what).strong()).truncate());
+                    let name = egui::Label::new(RichText::new(what).strong()).truncate();
+                    let id = match (shown, self.d.p.sel.pick()) {
+                        (Shown::Element, Pick::Element(id)) | (Shown::Group, Pick::Group(id)) => {
+                            Some(id.clone())
+                        }
+                        _ => None,
+                    };
+                    match id {
+                        Some(id) => {
+                            let r = ui.add(name.sense(egui::Sense::click()));
+                            if r.on_hover_text(tr("Double-click to rename")).double_clicked() {
+                                self.ask_rename(&id);
+                            }
+                        }
+                        None => {
+                            ui.add(name);
+                        }
+                    }
                     if !kind.is_empty() {
                         let weak = theme::weak_text(ui.visuals());
                         ui.add(egui::Label::new(RichText::new(kind).color(weak)).truncate());

@@ -424,3 +424,17 @@ fn glasses_outside_the_catalogs_of_the_document() {
     assert!(matches!(&v[0], Act::Edit { value, .. } if value == "G1@AAA"));
     assert!(matches!(&v[1], Act::Fields { fields, .. } if fields["material"] == "F2"));
 }
+
+/// 1 つの要素だけの群と、その要素は同じ面を持つ。系は内側から定義するので、後に出てきた群が外
+#[test]
+fn a_group_of_one_element_is_outside_it() {
+    let t = tree(&[
+        unit("L1", &[[2, 3]], false),
+        unit("G2", &[[2, 3]], false),
+        unit("G3", &[[2, 3]], false),
+    ]);
+    assert_eq!(path_to(&t, "L1").unwrap(), ["G3", "G2", "L1"]);
+    let l = lines_of(&t, None, &[0, 1, 2, 3, 4], &|_| true, 0);
+    let names = |heads: &[usize]| heads.iter().map(|&i| t[i].name.clone()).collect::<Vec<_>>();
+    assert_eq!(names(&l[2].heads), ["G3", "G2", "L1"]);
+}

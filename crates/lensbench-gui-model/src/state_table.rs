@@ -90,6 +90,20 @@ pub enum Item {
 }
 
 impl Item {
+    /// 要素の名前を付け替える（文書の付け替え `steps` に付いて行く）
+    fn rename(&mut self, steps: &[(String, String)]) {
+        match self {
+            Item::Face(Face { id, .. })
+            | Item::On(id)
+            | Item::Air(id)
+            | Item::Config(id)
+            | Item::Place(id, _)
+            | Item::ZShift(id, _)
+            | Item::Sensor(id) => lensbench_docedit::trail::follow(steps, id),
+            _ => {}
+        }
+    }
+
     /// 行の値を持つ要素の id（要素の行でなければ None）
     pub fn id(&self) -> Option<&str> {
         match self {

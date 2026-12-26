@@ -222,6 +222,7 @@ impl App {
         self.c.fill_window(ctx);
         self.c.export_window(ctx);
         self.c.name_window(ctx);
+        self.c.rename_window(ctx);
         // 別の窓で出た確かめはその窓に出す（窓が閉じていれば本体に）
         #[cfg(target_arch = "wasm32")]
         let elsewhere = self.c.ask_from().is_some_and(|id| {

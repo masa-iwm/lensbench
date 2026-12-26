@@ -36,6 +36,7 @@ mod state_reversed;
 mod steps;
 mod sys_doc;
 mod sysset_diff;
+mod trail;
 mod tree;
 mod zmx_doc;
 mod zmx_states;

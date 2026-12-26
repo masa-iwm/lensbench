@@ -40,6 +40,8 @@ pub(super) struct DocPanels {
     pub(super) glass_put: Option<(crate::glass_edit::Field, String)>,
     /// 構造の木の開閉と今の行（[`super::tree_ui`]）
     pub(super) tree: lensbench_docedit::tree::TreeView,
+    /// 要素・群の名前を変える窓
+    pub(super) rename: Option<super::tree_ui::rename::RenameDlg>,
     /// 組合せのレイアウト図の拡大・ドラッグと、写した選択
     pub(super) combo_view: combo::View,
     /// 組合せの状態の表（組合せではマルチコンフィグの表の代わり）
@@ -104,6 +106,7 @@ impl Default for DocPanels {
             glass_to: None,
             glass_put: None,
             tree: Default::default(),
+            rename: None,
             combo_view: Default::default(),
             states: Default::default(),
             states_sheet: Default::default(),

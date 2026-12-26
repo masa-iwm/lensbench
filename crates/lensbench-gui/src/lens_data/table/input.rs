@@ -206,6 +206,8 @@ pub(super) fn key_input(ui: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, out: 
                 if let Some(i) = v.child_of(j) {
                     out.fx.toggle = Some(c.blocks[i].name.clone());
                 }
+            } else if let (true, Some((_, name))) = (f2, st.block_now()) {
+                out.acts.push(Act::Rename(name.clone()));
             } else if enter_k || f2 || typed.is_some() {
                 match v.cell_ro(c, j, col) {
                     Some(why) => out.acts.push(Act::Refused(why)),

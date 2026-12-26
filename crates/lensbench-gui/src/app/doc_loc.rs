@@ -2,6 +2,8 @@
 //! 新規にする前の状態（[`NewSnap`]）にも同じ欄を写す
 
 use super::*;
+use lensbench_docedit::gui_view::GuiView;
+use lensbench_docedit::trail::Trail;
 
 /// 文書の所在
 #[derive(Default)]
@@ -18,10 +20,9 @@ pub(super) struct DocLoc {
     pub(super) built: Option<Value>,
     /// [`Self::built`] の比べの鍵（`doc_mark` が毎回作り直さないため）
     pub(super) built_key: Option<super::follow::DocKey>,
-    /// 組んだプロジェクト（型で読み直した形）とそのときの見え方（新しい順、[`MADE_MAX`] まで）。serve の段から
-    /// 戻った・追った文書が前に組んだものなら、その見え方に戻す
-    pub(super) made:
-        std::collections::VecDeque<(super::follow::DocKey, lensbench_docedit::gui_view::GuiView)>,
+    /// 組んだプロジェクト（型で読み直した形）と、そのときの見え方・名前の付け替えの跡（新しい順、[`MADE_MAX`] まで）。
+    /// serve の段から戻った・追った文書が前に組んだものなら、それに戻す
+    pub(super) made: std::collections::VecDeque<(super::follow::DocKey, (GuiView, Trail))>,
     /// 最後に系を作った文書（今の文書と違えば作り直す）
     pub(super) built_combo: crate::combo_doc::Snap,
     /// 最後に保存した・開いた文書（今の文書と違えば未保存の変更あり）
@@ -32,32 +33,32 @@ pub(super) struct DocLoc {
 pub(super) const MADE_MAX: usize = 100;
 
 impl DocLoc {
-    /// 見え方 view の文書から組んだプロジェクト project（あるいは既に計算した鍵 key）を覚える
+    /// 見え方・跡 seen の文書から組んだプロジェクト project（あるいは既に計算した鍵 key）を覚える
     pub(super) fn remember_or(
         &mut self,
         project: &Value,
         key: Option<super::follow::DocKey>,
-        view: &lensbench_docedit::gui_view::GuiView,
+        seen: (&GuiView, &Trail),
     ) {
         let Some(k) = key.or_else(|| super::follow::norm(project)) else {
             self.built_key = None;
             return;
         };
         self.built_key = Some(k.clone());
-        self.keep_view(k, view);
+        self.keep_view(k, seen);
     }
 
-    /// 組まずに段として渡した文書 project の見え方 view を覚える（組んだ文書と同じなら、組んだときの見え方のまま）
-    pub(super) fn passed(&mut self, project: &Value, view: &lensbench_docedit::gui_view::GuiView) {
+    /// 組まずに段として渡した文書 project の見え方・跡 seen を覚える（組んだ文書と同じなら、組んだときの見え方のまま）
+    pub(super) fn passed(&mut self, project: &Value, seen: (&GuiView, &Trail)) {
         let k = super::follow::norm_serialized(project);
         if self.built_key.as_ref() != Some(&k) {
-            self.keep_view(k, view);
+            self.keep_view(k, seen);
         }
     }
 
-    fn keep_view(&mut self, k: super::follow::DocKey, view: &lensbench_docedit::gui_view::GuiView) {
+    fn keep_view(&mut self, k: super::follow::DocKey, seen: (&GuiView, &Trail)) {
         self.made.retain(|(x, _)| *x != k);
-        self.made.push_front((k, view.clone()));
+        self.made.push_front((k, (seen.0.clone(), seen.1.clone())));
         self.made.truncate(MADE_MAX);
     }
 

@@ -18,6 +18,8 @@ pub enum NodeAct {
     /// 面をレンズデータの表に出す
     Surfaces,
     Lock,
+    /// 名前を変える欄を出す
+    Rename,
     Reverse,
     /// 同じ並びの前（-1）・後（1）の物と入れ替える
     Move(i32),
@@ -88,6 +90,12 @@ fn swap_item(on: bool) -> NodeItem {
     ))
 }
 
+fn rename_item(on: bool) -> NodeItem {
+    NodeItem::new(NodeAct::Rename, tr("Rename…"), on).tip(tr(
+        "Everything that refers to it by name follows (states, variables, mechanical parts, …)",
+    ))
+}
+
 /// 要素への操作の一覧（要素を選んでいなければ全部押せない）
 fn element_acts(can: Option<ElementCan>) -> Vec<NodeItem> {
     let on = |f: fn(&ElementCan) -> bool| can.as_ref().is_some_and(f);
@@ -99,6 +107,7 @@ fn element_acts(can: Option<ElementCan>) -> Vec<NodeItem> {
             tr("Show the surfaces in the lens data"),
             can.is_some(),
         ),
+        rename_item(can.is_some()),
         lock,
         NodeItem::new(NodeAct::Reverse, tr("Reverse"), on(|c| c.reverse)).tip(
             (can.as_ref())
@@ -142,6 +151,7 @@ pub fn acts(p: &Project, rows: &DocView, state: Option<&str>, n: &Node) -> Vec<N
                 .map(|x| lensbench_gui_base::i18n::trf("{} is locked", &[&x]));
             let why = group_refusal(p, state, id).or(locked);
             vec![
+                rename_item(true),
                 NodeItem::new(NodeAct::Reverse, tr("Reverse"), why.is_none())
                     .tip(why.unwrap_or_default()),
             ]

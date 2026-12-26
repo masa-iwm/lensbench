@@ -120,7 +120,11 @@ pub(super) fn block_cell(
         ui.scope_id().with("ld_blk_cell"),
         Sense::click(),
     );
-    if cell.clicked() || cell.secondary_clicked() {
+    let head = cell.clicked().then_some(blk).flatten();
+    if let Some(i) = head {
+        // 続きの行・空きを押しても、その行のブロックを選ぶ
+        click_block(st, c, v, out, i, j);
+    } else if cell.clicked() || cell.secondary_clicked() {
         out.clicked_any = true;
         let col = st.cur.map_or(Col::R, |x| x.1);
         let keep = cell.secondary_clicked() && v.selected.contains(&j);
@@ -162,7 +166,7 @@ pub(super) fn block_cell(
             };
             let text = format!("{mark}{}{}", b.name, if lk { " ■" } else { "" });
             let hint = match (v.fold, opened) {
-                (false, _) => tr("Click to select the block"),
+                (false, _) => tr("Click to select the block, double-click to rename"),
                 (true, true) => tr("Click to collapse"),
                 (true, false) => tr("Click to expand"),
             };
@@ -178,12 +182,19 @@ pub(super) fn block_cell(
             lensbench_gui_kit::widgets::menu::context_menu(&r, |ui| {
                 out.fx.merge(block_menu(ui, c, i, v.fold.then_some(opened)));
             });
+            if r.clicked() {
+                click_block(st, c, v, out, i, j);
+            }
             if v.fold && r.clicked() {
                 out.fx.toggle = Some(b.name.clone());
+                // 開いたら最初の面から
+                if let (Some((_, a)), false) = (fold, v.shift_down) {
+                    st.cur = Some((a, st.cur.map_or(Col::R, |x| x.1)));
+                    st.whole = Some(a);
+                }
             }
-            if r.clicked() {
-                st.sel = Some(b.name.clone());
-                out.acts.push(Act::Select(st.sel.clone()));
+            if !v.fold && r.double_clicked() {
+                out.acts.push(Act::Rename(b.name.clone()));
             }
         }
     });
@@ -705,6 +716,32 @@ fn open_in(st: &mut LensData, v: &View, j: usize, col: Col) {
     if let (Some(cur), true) = (st.cur.as_mut(), ranged) {
         cur.1 = col;
     }
+}
+
+/// 行 j に出ているブロック i を選ぶ: 今のセルはその最初の行に、選んだ行はブロックの全部の行に。Shift なら、前に押した
+/// ブロック（セルを選んでいれば、その行のブロック）からここまで
+fn click_block(st: &mut LensData, c: &Ctx, v: &View, out: &mut Out, i: usize, j: usize) {
+    let (mut a, mut b) = v.block_rows(c, i, j);
+    let name = c.blocks[i].name.clone();
+    let from = st.block_now().cloned().or_else(|| {
+        let k = st.cur?.0;
+        Some((k, c.blocks[v.child_of(k)?].name.clone()))
+    });
+    let from = from.filter(|_| v.shift_down);
+    if let Some((k, n)) = &from {
+        if let Some(i) = c.blocks.iter().position(|b| b.name == *n) {
+            let (x, y) = v.block_rows(c, i, *k);
+            (a, b) = (a.min(x), b.max(y));
+        }
+    }
+    st.ins_at = None;
+    st.anchor = Some(b);
+    st.cur = Some((a, st.cur.map_or(Col::R, |x| x.1)));
+    st.whole = Some(a);
+    st.by_block = Some(from.unwrap_or((j, name.clone())));
+    st.sel = Some(name.clone());
+    out.clicked_any = true;
+    out.acts.push(Act::Block(name));
 }
 
 /// セルを選ぶ（Shift は範囲を広げる、keep は範囲を残す＝範囲の中の右クリック）

@@ -7,6 +7,7 @@ use crate::catalog::Target;
 use lensbench_docedit::doc::Doc;
 use lensbench_docedit::doc_view::DocView;
 use lensbench_docedit::selection::Place;
+use lensbench_docedit::trail::Trail;
 use lensbench_draw::blocks::Inside;
 use view_cache::ViewCache;
 /// 文書（正と見え方）と、カタログから足すときの位置
@@ -235,7 +236,19 @@ impl ComboDoc {
     /// 文書を写し m にする
     pub fn put_mark(&mut self, m: Doc) -> Result<(), String> {
         let (p, view) = (std::sync::Arc::unwrap_or_clone(m.project), m.view);
-        self.put_doc(p, &view)
+        self.put_doc(p, &view)?;
+        self.doc.trail = m.trail;
+        Ok(())
+    }
+
+    /// 今の文書の、名前の付け替えの跡
+    pub fn trail(&self) -> &Trail {
+        &self.doc.trail
+    }
+
+    /// 今の文書は、名前の付け替えの跡 `t` の文書（差の操作で同じ文書にした後）
+    pub fn set_trail(&mut self, t: Trail) {
+        self.doc.trail = t;
     }
 
     /// 文書の要素・状態・面の上書きと面の操作の数（消す操作の後に戻し方を出す）

@@ -15,7 +15,8 @@ pub struct Block {
 }
 
 /// 玉・群を面の範囲の入れ子で木にする。読込で作った玉は、名前のあるブロックの中にあれば外す。同じ面の組は最初の 1 つ。
-/// ただし名前のあるブロック同士（1 つの要素だけの群と、その要素など）は両方残し、先に出てきた方を外にする
+/// ただし名前のあるブロック同士（1 つの要素だけの群と、その要素など）は両方残し、後に出てきた方を外にする（系の玉・群は
+/// 内側から定義する）
 pub fn tree(units: &[Unit]) -> Vec<Block> {
     let sets: Vec<BTreeSet<usize>> = units
         .iter()
@@ -42,17 +43,17 @@ pub fn tree(units: &[Unit]) -> Vec<Block> {
         (
             sets[i].first().copied(),
             std::cmp::Reverse(sets[i].len()),
-            i,
+            std::cmp::Reverse(i),
         )
     });
-    // 外のブロック: 面の組をすっかり含む、より大きいか、同じ大きさで先に出てきたブロックのうち一番内側
+    // 外のブロック: 面の組をすっかり含む、より大きいか、同じ大きさで後に出てきたブロックのうち一番内側
     let parent = |i: usize| {
         keep.iter()
             .enumerate()
             .filter(|(_, &j)| {
-                j != i && sets[i].is_subset(&sets[j]) && (sets[j].len() > sets[i].len() || j < i)
+                j != i && sets[i].is_subset(&sets[j]) && (sets[j].len() > sets[i].len() || j > i)
             })
-            .min_by_key(|(_, &j)| (sets[j].len(), std::cmp::Reverse(j)))
+            .min_by_key(|(_, &j)| (sets[j].len(), j))
             .map(|(b, _)| b)
     };
     keep.iter()

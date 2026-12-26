@@ -7,6 +7,7 @@ pub(super) mod paste_links;
 mod row_edits;
 
 use super::*;
+use lensbench_docedit::trail::{follow, Trail};
 
 /// serve の系の写し
 #[derive(Default)]
@@ -49,6 +50,10 @@ pub(super) struct SysCopy {
     pub(super) paste: Option<paste_links::Rest>,
     /// 面の表からの変更で、まだ組めていないもの（[`row_edits`]）
     pub(super) row_edits: Option<row_edits::RowEdits>,
+    /// 面の範囲・ブロックの名前（[`SysCopy::elem_blocks`] など）が、どの付け替えまで済んだ文書のものか（[`Core::sync_names`]）
+    pub(super) named: Trail,
+    /// serve の系を組んだ文書の、名前の付け替えの跡（返事の名前はこの文書のもの）
+    pub(super) built_named: Trail,
     /// 最後に頼んだ文書を組めなかった理由（組めたら消す）
     pub(super) build_failed: Option<String>,
     /// 当てられなかった理由と、そのときの文書（その文書の系を組み終わってから出し直す）
@@ -120,6 +125,52 @@ impl SysCopy {
 }
 
 impl SysCopy {
+    /// 読み込んだ系（[`SysCopy::loaded`]）の面の範囲を置いた: 名前を、跡 `now` の今の文書のものにする
+    pub(super) fn name_faces(&mut self, now: &Trail) {
+        let mark = match &mut self.loaded {
+            Loading::Combo(mark, _) => Some(mark),
+            _ => None,
+        };
+        self.built_named = mark.as_ref().map_or(now, |m| &m.trail).clone();
+        let steps = self.built_named.to(now);
+        if let Some(m) = mark {
+            if let Ok(d) = m.renamed(&steps) {
+                **m = d;
+            }
+        }
+        let faces = [&mut self.elem_blocks, &mut self.elem_back];
+        (faces.into_iter().flatten()).for_each(|x| follow(&steps, &mut x.0));
+        (self.elem_turned.iter_mut()).for_each(|x| follow(&steps, &mut x.0));
+    }
+
+    /// 面の表の返事のブロックを置く（名前は跡 `now` の今の文書のものに）
+    pub(super) fn put_units(&mut self, mut units: Vec<lens_data::Unit>, now: &Trail) {
+        let steps = self.built_named.to(now);
+        units.iter_mut().for_each(|u| follow(&steps, &mut u.name));
+        self.ld_blocks = lens_data::tree(&units);
+        self.ld_units = units;
+    }
+
+    /// 文書の名前を `steps` で付け替えた: 系の写しの名前も同じに
+    fn rename(&mut self, steps: &[(String, String)]) {
+        let faces = [&mut self.elem_blocks, &mut self.elem_back];
+        (faces.into_iter().flatten()).for_each(|x| follow(steps, &mut x.0));
+        (self.elem_turned.iter_mut()).for_each(|x| follow(steps, &mut x.0));
+        (self.ld_blocks.iter_mut()).for_each(|b| follow(steps, &mut b.name));
+        (self.ld_units.iter_mut()).for_each(|u| follow(steps, &mut u.name));
+        let marks = (self.gaps.iter_mut().map(|g| &mut g.mark))
+            .chain(match &mut self.loaded {
+                Loading::Combo(m, _) => Some(&mut **m),
+                _ => None,
+            })
+            .chain(self.held_rows.iter_mut().filter_map(|h| h.rename(steps)));
+        for m in marks {
+            if let Ok(d) = m.renamed(steps) {
+                *m = d;
+            }
+        }
+    }
+
     /// 文書の版が、面の表の変更で from から to に進んだ
     pub(super) fn row_step(&mut self, from: u64, to: u64) {
         if self.row_revs.1 == from {
@@ -131,6 +182,19 @@ impl SysCopy {
 }
 
 impl Core {
+    /// 今の文書で名前が付け替わっていれば、面の表・面の範囲・待たせた値の名前も付け替える（面は変わらないので、組み直しを
+    /// 待たずに同じ物を指す。前の名前のままだと、その名前を継いだほかの物に当たる）
+    pub(super) fn sync_names(&mut self) {
+        let (doc, sys) = (&self.d.doc, &mut self.d.sys);
+        let steps = sys.named.to(doc.trail());
+        if !steps.is_empty() {
+            sys.rename(&steps);
+            let pending = &mut self.d.p.states.pending;
+            pending.iter_mut().for_each(|e| e.rename(&steps));
+        }
+        sys.named = doc.trail().clone();
+    }
+
     /// 面の表の行の番号・厚みを、今の文書への書き込みに使えるか。行は最後に組んだ文書のもので、組み直しが終わるまでは
     /// 今の文書より古い。その間に進んだのが面の表の変更だけなら使える。要素の面の範囲は行より 1 つ前の返事で新しくなるので、
     /// 行を待っている間は、その読んだ文書も今の文書に合うこと（範囲と行が別の並びの物だと、番号が違う要素に当たる）

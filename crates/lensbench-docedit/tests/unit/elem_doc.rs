@@ -292,3 +292,50 @@ fn removing_an_import_group_renumbers_its_references() {
     assert_eq!(y["states"][0]["set"], json!({ "G2": { "shift": 1.0 } }));
     assert_eq!(y["gui"]["view"]["mc_order"], json!([["Z", "zshift:0"]]));
 }
+
+/// 名前を変えると、状態・ピックアップ・設計の変数・機構部品・ロックなど名前で指す所の全部が付いて行き、使えない名前は断る
+#[test]
+fn a_rename_takes_every_reference_along() {
+    use lensbench_docedit::elem_doc::rename_ops;
+    let lens = |id: &str| json!({"type": "lens", "id": id, "source": {"surfaces": [{"radius": 50.0, "t": 3.0, "medium": 1.5}, {}]}});
+    let v = json!({
+        "aperture": {"type": "epd", "value": 4.0},
+        "wavelengths": [{"um": 0.5876}],
+        "blocks": [
+            lens("L1"), {"type": "air", "t": 5.0},
+            {"type": "group", "id": "G", "blocks": [lens("L2"), {"type": "air", "t": 2.0}, lens("L3")]},
+            {"type": "air", "t": 9.0},
+        ],
+        "states": [{"name": "s", "set": {"L1": {"decenter": [0.1, 0.0]}, "G": {"shift": 1.0}}}],
+        "mechanics": [
+            {"name": "tube", "source": {"user": {"path": "parts.json", "item": "T"}},
+             "on": {"block": "L1"}, "holds": ["L1", "L2"]},
+            {"name": "cap", "source": {"user": {"path": "parts.json", "item": "C"}}, "after": "tube"},
+        ],
+    });
+    let mut p = lensbench_docedit::doc_open::open(&v, "/".as_ref()).unwrap();
+    // 設計の設定は、開くとパネルへ移るので後で入れる
+    p.design.optimize = Some(json!({"vars": ["L1.c", "G.shift", "L1_air.t"]}));
+    let old = serde_json::to_string(&p).unwrap();
+    assert!(old.contains("L1_air.t"), "{old}");
+    let go = |p: &Project, id: &str, to: &str| {
+        lensbench_project::doc_ops::apply(p, &rename_ops(p, id, to)?)
+    };
+    let q = go(&go(&p, "L1", " front ").unwrap(), "G", "zoom").unwrap();
+    let new = serde_json::to_string(&q).unwrap();
+    // 前の名前はどこにも残らず、ほかは同じ
+    let want = old
+        .replace("\"L1", "\"front")
+        .replace("\"G\"", "\"zoom\"")
+        .replace("\"G.", "\"zoom.");
+    let read = |t: &str| serde_json::from_str::<serde_json::Value>(t).unwrap();
+    assert_eq!(read(&new), read(&want));
+    // 戻すと元の文書
+    let back = go(&go(&q, "front", "L1").unwrap(), "zoom", "G").unwrap();
+    assert_eq!(read(&serde_json::to_string(&back).unwrap()), read(&old));
+    assert!(rename_ops(&p, "L1", "L1").unwrap().is_empty());
+    for bad in ["", "  ", "a/b", "a:b", "a.b", "12", "L2", "G", "L2_air"] {
+        assert!(rename_ops(&p, "L1", bad).is_err(), "{bad:?}");
+    }
+    assert!(rename_ops(&p, "none", "x").is_err());
+}

@@ -20,6 +20,7 @@ use crate::i18n::tr;
 use crate::sys_doc::SysDoc;
 use crate::sys_parts::SysParts;
 use crate::sysset::SysSnap;
+use crate::trail::Trail;
 
 /// 図の編集の文書の操作（[`Doc::place`]）
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -43,6 +44,8 @@ pub struct Doc {
     pub dropped: Vec<String>,
     /// 要素の編集で一緒に消えた要素の id（[`crate::port_edit::lost_elems`]）。画面が知らせて空にする
     pub lost: Vec<String>,
+    /// 要素・群の名前の付け替えの跡。保存にも比べるのにも入らない
+    pub trail: Trail,
 }
 
 // 大きい文書を比べるのは、写しが別のときだけ
@@ -75,6 +78,7 @@ impl Doc {
             renames: Vec::new(),
             dropped: Vec::new(),
             lost: Vec::new(),
+            trail: Trail::default(),
         }
     }
 
@@ -127,6 +131,7 @@ impl Doc {
             renames: self.renames.iter().cloned().chain(renames).collect(),
             dropped: self.dropped.iter().cloned().chain(dropped).collect(),
             lost: self.lost.clone(),
+            trail: self.trail.with(ops),
             ..Doc::of(Arc::new(p), view)
         })
     }

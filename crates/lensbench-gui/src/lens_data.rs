@@ -166,6 +166,11 @@ impl LensData {
         }
     }
 
+    /// ブロックの列を押して選んでいるなら、範囲の起点のブロック（押した行と名前）
+    fn block_now(&self) -> Option<&(usize, String)> {
+        self.by_block.as_ref().filter(|_| self.whole.is_some())
+    }
+
     /// 範囲選択の起点の行
     #[cfg(test)]
     pub(crate) fn anchor(&self) -> Option<usize> {
@@ -335,6 +340,8 @@ pub(crate) struct LensData {
     anchor: Option<usize>,
     /// 面の番号・ブロックの列を押して、行の全部を選んだ（Ctrl+C は行を写す。ほかのセルに移ると消える）
     whole: Option<usize>,
+    /// ブロックの列を押して選んだ、範囲の起点のブロック（押した行と名前。`whole` が消えると効かない）
+    by_block: Option<(usize, String)>,
     /// 面の番号の列のドラッグで行を選んでいる途中（選び始めた行は anchor）
     drag_rows: bool,
     /// 番号の列で最後に押した行（ドラッグを始めた所。速いドラッグの応答は、動いた先の行に来る）

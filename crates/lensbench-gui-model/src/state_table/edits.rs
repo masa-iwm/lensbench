@@ -44,6 +44,21 @@ pub enum McEdit {
 }
 
 impl McEdit {
+    /// 待っている間に文書の名前が `steps` で付け替わった: 同じ要素の行を指す
+    pub fn rename(&mut self, steps: &[(String, String)]) {
+        let rename = |it: &mut Item| it.rename(steps);
+        match self {
+            McEdit::Set(it, ..)
+            | McEdit::Clear(it, _)
+            | McEdit::Pick(it, ..)
+            | McEdit::AddRow(it) => rename(it),
+            McEdit::RemoveRows(l) | McEdit::Order(l) | McEdit::WithPicks(_, l) => {
+                l.iter_mut().for_each(rename);
+            }
+            _ => {}
+        }
+    }
+
     /// 面の材料を書く編集なら、値を文書に入れる名前（[`glass_name`]。文書のガラスカタログに無いガラスは
     /// `名前@カタログ`）にする。カタログに無いガラスは断る理由。材料を書く編集なら true
     pub fn name_glass(&mut self, glasses: &[GlassChoice], rows: &[LdRow]) -> Result<bool, String> {

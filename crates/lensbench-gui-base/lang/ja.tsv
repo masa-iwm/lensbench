@@ -1627,6 +1627,7 @@ No elements	要素がありません
 Object distance	物体距離
 Other system settings	そのほかのシステムの設定
 Rename	名前を変える
+Rename…	名前を変える…
 The base value is read from the built system; select Base once to read it	基本の値は組み立てたシステムから読みます。読むには一度「基本」を選んでください
 Wavelength {} [µm]	波長 {} [µm]
 Wavelength {} weight	波長 {} のウェイト
@@ -3106,7 +3107,6 @@ Click to show the settings of this card on the right, drag to move the card, dou
 About the lens data	レンズデータについて
 Add a surface after the selected row, or before the image if nothing is selected (Alt+Insert; Insert adds before the row)	選んだ行の後ろに面を足す。選んでいなければ像面の前に足す（Alt+Insert。Insert は行の前に足す）
 Choose the columns to show (also by right-clicking a heading)	出す列を選ぶ（見出しの右クリックでも）
-Click to select the block	クリックでブロックを選ぶ
 Columns ({} hidden)	列（{} 列を隠している）
 Duplicate this surface (Ctrl+D)	この面を複製（Ctrl+D）
 Every surface on its own row. Choosing a surface highlights only that surface	全部の面を 1 行ずつ並べる。面を選ぶと、その面だけをハイライトする
@@ -3387,6 +3387,18 @@ Sections through	断面の位置
 Catalog lenses and cameras: set the path to this port, then add them from Parts	カタログのレンズ・カメラは、経路をこのポートへ替えてから、部品のパネルで追加します
 The system could not be updated, so the values were not set	システムを更新できなかったので、値を入れませんでした
 State {} reverses this lens, so its stop, overrides or solves would move to another surface there. Remove them or the reversal in the state first	状態 {} がこのレンズを反転しているので、レンズの絞り・面の上書き・ソルブがその状態では別の面に移ってしまいます。先にそれらか、状態の反転を外してください
+A name can't be only digits (that is a surface number)	数字だけの名前は使えません（面の番号と紛れます）
+A name can't contain / : or .	名前に / : . は使えません
+Click to select the block, double-click to rename	クリックでブロックを選択、ダブルクリックで名前を変える
+Double-click to rename	ダブルクリックで名前を変える
+Enter a name	名前を入力してください
+Everything that refers to it by name follows (states, variables, mechanical parts, …)	名前で指している所（状態・変数・機構部品など）も付いて行く
+New name	新しい名前
+Only elements and groups can be renamed here	ここで名前を変えられるのは要素と群だけです
+{} is already used	{} はもう使われています
+{} is not in the system	{} はシステムにありません
+With a block selected: rename the element or group	ブロックを選んでいるとき: 要素・群の名前を変える
+Rename the element or group	要素・群の名前を変える
 The system changed after this search started, so its sets cannot be put in. Undo the changes to put one in, or search again	探索を始めた後にシステムが変わったので、この結果の組は入れられません。変更を元に戻すと入れられます。もう一度探索することもできます
 Variable {} cannot be put into the system (the length before the first surface is not known)	変数 {} はシステムに入れられません（最初の面の前の長さが決まりません）
 Object → first surface	物体 → 最初の面

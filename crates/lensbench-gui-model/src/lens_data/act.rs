@@ -12,6 +12,10 @@ pub enum Act {
     Edit { j: usize, col: Col, value: Value },
     /// ブロックを選ぶ（None は選ばない）
     Select(Option<String>),
+    /// ブロックの列を押してブロックを選ぶ（右の設定は、面でなくブロックの欄になる）
+    Block(String),
+    /// ブロック（要素・群）の名前を変える欄を出す
+    Rename(String),
     /// ブロックのロックを切り替える
     Lock(String, bool),
     /// ブロック（要素）の写しをその後ろに足す

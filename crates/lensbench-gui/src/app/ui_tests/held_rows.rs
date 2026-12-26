@@ -214,3 +214,87 @@ fn a_state_edit_that_waits_for_a_failed_build_is_dropped() {
     assert_eq!(states(&h), was);
     h.state_mut().c.s.auto_build = true;
 }
+
+/// 名前を変えた直後・待つ間に変えたときも、打った値は打った面に入る。前の名前をほかの玉が継いでいても取り違えない
+#[test]
+fn a_value_typed_around_a_rename_goes_to_the_same_lens() {
+    let _g = serial();
+    let rename = |h: &mut Harness<'static, App>, a: &str, b: &str| {
+        let c = &mut h.state_mut().c;
+        let ops = lensbench_docedit::elem_doc::rename_ops(c.d.doc.truth_ref(), a, b).unwrap();
+        c.apply_doc_ops(&ops).unwrap();
+    };
+    let radius = |h: &mut Harness<'static, App>, id: &str| {
+        let mut v = h.state_mut().c.d.doc.project();
+        block(&mut v, id)["source"]["surfaces"][0]["radius"].clone()
+    };
+    for what in [
+        "renamed",
+        "taken over",
+        "typed first",
+        "typed, then taken over",
+    ] {
+        let mut h = open_with("rename", &[], json!([]));
+        let j = first(&h, "K");
+        let first = what.starts_with("typed");
+        if first {
+            // 表が古い間に打つ
+            change(&mut h, |v| {
+                block(v, "L")["source"]["surfaces"][0]["radius"] = json!(55.0);
+            });
+            type_cell(&mut h, j, Col::R, 60.0);
+        }
+        rename(&mut h, "K", "X");
+        let took = what.ends_with("taken over");
+        if took {
+            rename(&mut h, "L", "K");
+        }
+        if !first {
+            type_cell(&mut h, j, Col::R, 60.0);
+        }
+        settle(&mut h);
+        h.state_mut().c.build_doc();
+        settle(&mut h);
+        let st = &h.state().c.d.status;
+        assert!(!st.error, "{what}: {}", st.text);
+        assert_eq!(radii(&h)[j], 60.0, "{what}: {:?}", radii(&h));
+        assert_eq!(radius(&mut h, "X"), 60.0, "{what}");
+        let other = if first { 55.0 } else { 50.0 };
+        assert_eq!(
+            radius(&mut h, if took { "K" } else { "L" }),
+            other,
+            "{what}"
+        );
+        h.state_mut().c.s.auto_build = true;
+    }
+}
+
+/// 待たせた状態の表の編集も、名前を変えた玉に付いて行く
+#[test]
+fn a_waiting_state_edit_follows_a_rename() {
+    let _g = serial();
+    let mut h = open_with("mc_rename", &[], json!([{"name": "one"}]));
+    change(&mut h, |v| {
+        block(v, "L")["source"]["surfaces"][0]["radius"] = json!(55.0);
+    });
+    let face = Face {
+        id: "K".into(),
+        surf: 0,
+        field: "r".into(),
+        idx: None,
+    };
+    h.state_mut().c.vary_by_state(Item::Face(face));
+    assert_eq!(h.state().c.d.p.states.pending.len(), 1);
+    for (a, b) in [("K", "X"), ("L", "K")] {
+        let c = &mut h.state_mut().c;
+        let ops = lensbench_docedit::elem_doc::rename_ops(c.d.doc.truth_ref(), a, b).unwrap();
+        c.apply_doc_ops(&ops).unwrap();
+    }
+    settle(&mut h);
+    let states = serde_json::to_string(&h.state().c.d.doc.truth_ref().states).unwrap();
+    assert!(
+        states.contains("\"X\"") && !states.contains("\"K\""),
+        "{states}"
+    );
+    h.state_mut().c.s.auto_build = true;
+}

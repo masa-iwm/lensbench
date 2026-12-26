@@ -773,7 +773,8 @@ impl Core {
         });
         match res {
             Ok(()) => {
-                self.d.loc.remember_or(&project, key, self.d.doc.gui_view());
+                let seen = (self.d.doc.gui_view(), self.d.doc.trail());
+                self.d.loc.remember_or(&project, key, seen);
                 self.d.loc.built = Some(project);
                 if self.serve_doc() {
                     // 読み込んである系は同じ組合せ（書くファイルが替わるだけ）
@@ -895,6 +896,7 @@ impl Core {
         self.d.sys.elem_blocks = lensbench_draw::blocks::block_spans(&v);
         self.d.sys.elem_back = lensbench_draw::blocks::block_back_spans(&v);
         self.d.sys.elem_turned = lensbench_draw::blocks::block_turned(&v);
+        self.d.sys.name_faces(self.d.doc.trail());
         self.d
             .doc
             .set_inside(lensbench_draw::blocks::block_inside(&v));

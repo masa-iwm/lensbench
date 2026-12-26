@@ -504,6 +504,7 @@ impl Core {
                         );
                     }
                 }
+                self.sync_names();
                 self.d.sys.loaded = std::mem::take(&mut self.d.sys.loading);
                 let loaded = std::mem::take(&mut self.d.sys.loaded);
                 self.rows_built(&loaded);
@@ -527,7 +528,8 @@ impl Core {
                         return None;
                     }
                 };
-                self.d.sys.ld_blocks = lens_data::tree(&units);
+                self.sync_names();
+                self.d.sys.put_units(units, self.d.doc.trail());
                 self.d.p.ld.insp.stale();
                 self.d.sys.put_rows(rows);
                 self.d.doc.sync();
@@ -535,7 +537,6 @@ impl Core {
                 if (self.d.sys.gaps.as_ref()).is_none_or(|g| self.d.doc.is_at(&g.mark)) {
                     self.d.sys.typed.clear();
                 }
-                self.d.sys.ld_units = units;
                 // 同梱のカタログ（屈折率だけ）から取ったガラスがあれば知らせる
                 #[cfg(not(target_arch = "wasm32"))]
                 {

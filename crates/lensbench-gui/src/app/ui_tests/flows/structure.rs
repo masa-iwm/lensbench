@@ -963,3 +963,117 @@ fn flow_base_path_keeps_the_arms() {
     d.settle();
     assert_eq!(arms(&d), was);
 }
+
+impl Drive {
+    /// レンズデータの表のブロック名 `name`（図の札ではなく、一番下のもの）
+    fn block_at(&mut self, name: &str) -> egui::Pos2 {
+        let want = name.to_owned();
+        let f: Match =
+            std::rc::Rc::new(move |l: &str, r| r == egui::accesskit::Role::Button && l == want);
+        let r = self.target(&format!("block {name:?}"), f, |v| {
+            (0..v.len()).max_by(|&a, &b| v[a].top().total_cmp(&v[b].top()))
+        });
+        r.center()
+    }
+
+    fn click_with(&mut self, p: egui::Pos2, m: egui::Modifiers) {
+        self.h.hover_at(p);
+        self.h.event(egui::Event::ModifiersChanged(m));
+        self.h.run_steps(1);
+        for pressed in [true, false] {
+            self.h.event(egui::Event::PointerButton {
+                pos: p,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: m,
+            });
+        }
+        self.h.run_steps(1);
+        self.h
+            .event(egui::Event::ModifiersChanged(Default::default()));
+        self.settle();
+        self.h.run_steps(8);
+    }
+
+    fn rows_picked(&self) -> Vec<usize> {
+        let ld = &self.app().c.d.p.ld;
+        let Some((a, _)) = ld.cur else {
+            return Vec::new();
+        };
+        let b = ld.anchor().unwrap_or(a);
+        (a.min(b)..=a.max(b)).collect()
+    }
+}
+
+/// 表のブロックの列: 名前・空き・続きの行のどこを押しても、そのブロックの行だけを選ぶ（前にいた行は残らない）。Shift で
+/// 続くブロックまで。右の設定はブロックの欄。名前は外の群から並ぶ
+#[test]
+fn flow_structure_block_column() {
+    let mut d = Drive::quiet("block column", open(P17));
+    d.press("Lens Data");
+    let ld = &d.app().c.d.sys.ld_blocks;
+    let path = lensbench_gui_model::lens_data::path_to(ld, "L1").unwrap();
+    assert_eq!(path, ["G2", "L1"]);
+    let (g, l) = (d.block_at("G2"), d.block_at("L1"));
+    assert!(g.x < l.x && (g.y - l.y).abs() < 1.0, "{g} {l}");
+    // 面のセルを選んだ後に名前を押す
+    let far = d.block_at("G1");
+    d.click_with(far + egui::vec2(260.0, 20.0), Default::default());
+    assert_eq!(d.rows_picked(), [3]);
+    assert!(matches!(d.app().c.settings_shown(), Shown::Surface(3)));
+    d.click_with(l, Default::default());
+    assert_eq!(d.rows_picked(), [4, 5]);
+    assert_eq!(d.elem(), Some("L1"));
+    assert_eq!(d.app().c.settings_shown(), Shown::Element);
+    // 続きの行の「│」のあたり
+    d.click_with(far + egui::vec2(0.0, 20.0), Default::default());
+    assert_eq!(d.rows_picked(), [2, 3]);
+    assert_eq!(d.elem(), Some("G1"));
+    // Shift はブロックの単位で、起点は最初に押したブロック
+    d.click_with(l, egui::Modifiers::SHIFT);
+    assert_eq!(d.rows_picked(), [2, 3, 4, 5]);
+    d.click_with(far, egui::Modifiers::SHIFT);
+    assert_eq!(d.rows_picked(), [2, 3]);
+    // 矢印は最初の行から続く
+    d.key(egui::Key::ArrowDown);
+    assert_eq!(d.rows_picked(), [3]);
+}
+
+/// 名前を変える: 表の F2・ダブルクリック、木の F2。使えない名前は理由が出て変わらない。状態・変数の参照が付いて行き、
+/// 選びも残り、Ctrl+Z 1 回で戻る
+#[test]
+fn flow_structure_rename() {
+    let mut d = Drive::quiet("rename", open(P17));
+    d.press("Lens Data");
+    let start = d.app().c.d.doc.truth_ref().clone();
+    let g = d.block_at("G2");
+    d.click_with(g, Default::default());
+    d.key(egui::Key::F2);
+    d.expect("Rename G2", "F2 opens the name");
+    // 全部を選んであるので、打つと置き換わる
+    d.type_cell("G3");
+    let t = d.texts();
+    assert!(t.iter().any(|t| t == "G3 is already used"), "{t:?}");
+    assert!(*d.app().c.d.doc.truth_ref() == start);
+    d.type_enter("front");
+    assert!(!d.shown("Rename G2"));
+    assert_eq!(d.app().c.d.p.sel.group(), Some("front"));
+    let t = d.app().c.d.doc.truth_ref();
+    assert!(t.states.iter().any(|s| s.set.contains_key("front")));
+    assert!(t.states.iter().all(|s| !s.set.contains_key("G2")));
+    d.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
+    d.settle();
+    assert!(*d.app().c.d.doc.truth_ref() == start);
+    // 名前のダブルクリックと、木の F2
+    let l = d.block_at("L1");
+    d.double_click_at(l);
+    d.expect("Rename L1", "a double click opens the name");
+    d.key(egui::Key::Escape);
+    assert!(!d.shown("Rename L1"));
+    d.press_row("L1");
+    d.key(egui::Key::F2);
+    d.expect("Rename L1", "F2 in the tree opens the name");
+    d.type_enter("eye");
+    assert_eq!(d.elem(), Some("eye"));
+    assert!(d.row_shown("eye") && !d.row_shown("L1"));
+}

@@ -805,3 +805,38 @@ fn order(blocks: &[Block]) -> Vec<String> {
     }
     out
 }
+
+/// 要素・群 `id` の名前を `to` に変える操作（状態・変数・機構部品など、名前で指す所も付いて行く）。同じ名前なら空、
+/// 使えない名前なら理由の誤り
+pub fn rename_ops(p: &Project, id: &str, to: &str) -> Result<Vec<DocOp>, String> {
+    use crate::i18n::{tr, trf};
+    let v = serde_json::to_value(p).map_err(|e| e.to_string())?;
+    let ids = lensbench_project::refs::ids(&v);
+    if id.is_empty() || !ids.contains(id) {
+        return Err(trf("{} is not in the system", &[&id]));
+    }
+    let to = to.trim();
+    if to == id {
+        return Ok(Vec::new());
+    }
+    if to.is_empty() {
+        return Err(tr("Enter a name").into());
+    }
+    if to.contains(['/', ':', '.']) {
+        return Err(tr("A name can't contain / : or .").into());
+    }
+    // `2.t` は面 2 の値
+    if to.bytes().all(|c| c.is_ascii_digit()) {
+        return Err(tr("A name can't be only digits (that is a surface number)").into());
+    }
+    // id の無い空気は `L1_air` の名前で指される
+    let air = |x: &String| x != id && lensbench_project::air_name(&ids, x) == to;
+    if ids.contains(to) || ids.iter().any(air) {
+        return Err(trf("{} is already used", &[&to]));
+    }
+    let op = DocOp::RenameBlock {
+        block: id.to_owned(),
+        to: to.to_owned(),
+    };
+    Ok(vec![op])
+}

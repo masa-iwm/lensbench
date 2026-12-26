@@ -2,6 +2,8 @@
 //! [`lensbench_docedit::tree`]、選んだ物は文書の選択（[`lensbench_docedit::selection`]）が持ち、ここは見える行を描いて
 //! 押した行の操作を当てるだけ
 
+pub(super) mod rename;
+
 use super::*;
 use crate::combo::FigAct;
 use egui::emath::GuiRounding as _;
@@ -420,6 +422,10 @@ impl Core {
                     todo.extend(cur.map(Do::Open));
                     None
                 }
+                egui::Key::F2 => {
+                    todo.extend(cur.map(|k| Do::Node(NodeAct::Rename, k)));
+                    None
+                }
                 egui::Key::R => {
                     todo.extend(cur.map(|k| Do::Node(NodeAct::Reverse, k)));
                     None
@@ -475,6 +481,11 @@ impl Core {
                 }
                 _ => self.tree_pick(n),
             },
+            (Do::Node(NodeAct::Rename, _), _) => {
+                if let What::Element(id) | What::Group(id) = &n.what {
+                    self.ask_rename(id);
+                }
+            }
             (Do::Node(NodeAct::Lock, _), Some(at)) => self.apply_fig(FigAct::Lock(at)),
             (Do::Node(NodeAct::Reverse, _), Some(at)) => {
                 if !rows.fixed(at) {

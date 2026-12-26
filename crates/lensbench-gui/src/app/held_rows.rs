@@ -36,6 +36,21 @@ struct FaceOf {
     len: usize,
 }
 
+impl Held {
+    /// 文書の名前を steps で付け替えた。打ったときの文書も付け替えるよう返す
+    pub(in crate::app) fn rename(
+        &mut self,
+        steps: &[(String, String)],
+    ) -> Option<&mut lensbench_docedit::doc::Doc> {
+        for f in self.faces.values_mut() {
+            if let Face::Of(f) = f {
+                lensbench_docedit::trail::follow(steps, &mut f.id);
+            }
+        }
+        self.from.as_mut()
+    }
+}
+
 /// ブロック（か、取り込みの `set` で中のブロックを変える値）b の、面の並びを決める欄: 種類・向き・品。面を直接並べた玉は、
 /// 値が変わっても同じ並びなので面の数だけ
 fn order_of(b: &Map<String, Value>) -> Value {
@@ -154,6 +169,7 @@ impl Core {
 
     /// 組み直しを待つ間の値の変更 a を預かる。預かれない操作なら false
     pub(in crate::app) fn hold_rows(&mut self, a: &Act) -> bool {
+        self.sync_names();
         let mut rows = Vec::new();
         if rows_of(a, &mut rows).is_none() {
             return false;
@@ -173,6 +189,7 @@ impl Core {
         if self.d.sys.held_rows.is_empty() {
             return;
         }
+        self.sync_names();
         let waiting = self.busy_core() || self.busy_short() || self.d.load_stale;
         if waiting || self.d.sys.asked_back.is_some() || self.d.sys.paste.is_some() {
             return;

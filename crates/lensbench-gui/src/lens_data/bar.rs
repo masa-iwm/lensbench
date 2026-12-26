@@ -129,6 +129,9 @@ pub(super) fn block_menu(ui: &mut Ui, c: &Ctx, i: usize, fold: Option<bool>) -> 
         }
         ui.separator();
     }
+    if ui.button(tr("Rename")).clicked() {
+        m.acts.push(Act::Rename(name.clone()));
+    }
     match c.groups.iter().find(|g| &g.0 == name) {
         Some((_, lost)) => {
             let r = ui.button(trf("Ungroup {}", &[name]));

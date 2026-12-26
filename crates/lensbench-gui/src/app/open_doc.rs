@@ -334,7 +334,7 @@ impl Core {
             let project = serde_json::to_value(&s.mark.project).unwrap_or_default();
             let text = project.to_string();
             // 戻ったときに、この文書の見え方にする
-            self.d.loc.passed(&project, &s.mark.view);
+            (self.d.loc).passed(&project, (&s.mark.view, &s.mark.trail));
             lensbench_engine::LoadStep {
                 name: s.name,
                 project: text,

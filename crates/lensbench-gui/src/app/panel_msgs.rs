@@ -58,6 +58,7 @@ impl Core {
     /// レンズデータの表の操作
     pub(super) fn on_ld(&mut self, a: lens_data::Act) {
         use lens_data::Act;
+        self.sync_names();
         // 行の番号から文書を書く操作は、行が今の文書のものでない間は、値の変更なら待たせ、ほかは断る。まとめた操作は最初に 1 回だけ見る
         // （途中は自分の変更で文書が進む）
         let writes = matches!(
@@ -145,6 +146,12 @@ impl Core {
                     }
                 }
             }
+            // 今のセルはブロックの最初の行へ動くが、右の設定はブロックの欄のまま
+            Act::Block(name) => {
+                self.do_ld(Act::Select(Some(name)));
+                self.d.p.sel.show_pick();
+            }
+            Act::Rename(name) => self.ask_rename(&name),
             Act::Duplicate(name) => match ids.iter().position(|i| *i == name) {
                 Some(k) => self.duplicate_elem(k, &name),
                 None => self.fail(tr("Only whole elements can be duplicated or removed here")),

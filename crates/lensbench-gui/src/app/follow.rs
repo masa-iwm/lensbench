@@ -6,6 +6,7 @@ impl Core {
     /// 文書が変わったら（id の変更・面の足し引き・要素を消した・元に戻した）、実行の設定の名前を同じ物に付いて行かせる
     /// （[`lensbench_gui_model::run_set::follow`]）。指していた物が無くなった名前は、残したまま知らせる
     pub(super) fn follow_names(&mut self) {
+        self.sync_names();
         let ops = std::mem::take(&mut self.d.doc.renames);
         let dropped = std::mem::take(&mut self.d.doc.dropped);
         let gone = std::mem::take(&mut self.d.doc.lost);
@@ -150,7 +151,9 @@ impl Core {
             Some(ops) => self.d.doc.apply_ops(&ops, None).is_ok(),
             None => false,
         };
-        if !done {
+        if done {
+            self.d.doc.set_trail(m.trail);
+        } else {
             if let Err(e) = self.d.doc.put_mark(m) {
                 self.fail(e);
                 return;
@@ -171,10 +174,14 @@ impl Core {
         }
         // 前に組んだ文書なら、そのときの見え方
         let made = self.d.loc.made.iter().find(|(x, _)| Some(x) == k.as_ref());
-        let view = made.map_or_else(|| self.d.doc.gui_view().clone(), |(_, v)| v.clone());
+        let now = || (self.d.doc.gui_view().clone(), self.d.doc.trail().clone());
+        let (view, trail) = made.map_or_else(now, |(_, v)| v.clone());
         // 開くのと同じく、id を付けた文書にする
         let truth = lensbench_docedit::doc_open::open(p, &self.d.work).ok()?;
-        Some(lensbench_docedit::doc::Doc::of(truth.into(), view))
+        Some(lensbench_docedit::doc::Doc {
+            trail,
+            ..lensbench_docedit::doc::Doc::of(truth.into(), view)
+        })
     }
 
     /// 組合せの文書からプロジェクトを組む（正規化済みの鍵を `Project::from_json` なしで作り直す）

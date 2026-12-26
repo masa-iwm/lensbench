@@ -86,6 +86,15 @@ impl View {
         self.line(j).and_then(|l| l.blk)
     }
 
+    /// 行 j のまわりで、ブロック i の面が続く行（最初と最後の鍵）
+    fn block_rows(&self, c: &Ctx, i: usize, j: usize) -> (usize, usize) {
+        let of = |k: &&usize| c.blocks[i].surfs.contains(k);
+        let at = self.keys.iter().position(|&k| k == j).unwrap_or(0);
+        let first = self.keys[..=at].iter().rev().take_while(of).last();
+        let last = self.keys[at..].iter().take_while(of).last();
+        (*first.unwrap_or(&j), *last.unwrap_or(&j))
+    }
+
     fn bire_of(&self, j: usize) -> Option<&Value> {
         self.bire.as_ref().filter(|b| b.0 == j).map(|b| &b.1)
     }
