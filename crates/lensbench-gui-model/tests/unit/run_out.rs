@@ -289,7 +289,7 @@ fn swap_values_carry_their_units() {
 fn zoom_values_that_are_missing_are_dashes() {
     let pt = |pos: f64, x: Value| {
         json!({"pos": pos, "state": null, "target": 50.0, "merit": null, "stop": "failed", "error": null,
-            "iterations": 0, "efl": 50.0, "G2.shift": x})
+            "iterations": 0, "own": [x], "efl": 50.0, "G2.shift": x})
     };
     let r: ZoomView = serde_json::from_value(json!({"quantity": "efl", "merit_kind": "spot",
         "vars": ["G2.shift"], "path": [pt(0.0, json!(1.0)), pt(1.0, Value::Null)], "warnings": []}))
@@ -302,6 +302,28 @@ fn zoom_values_that_are_missing_are_dashes() {
         panic!("no plot")
     };
     assert_eq!(f.lines[0].points, vec![[0.0, 1.0]]);
+}
+
+/// ズームカーブの表と図は、名前の変数を範囲と同じ要素の値で、面の番号の変数を面の表の値で出す
+#[test]
+fn zoom_values_are_in_the_terms_of_their_ranges() {
+    let pt = json!({"pos": 0.0, "state": "a", "target": null, "merit": 0.0, "stop": "converged", "error": null,
+        "iterations": 1, "own": [70.5, 3.0], "efl": 50.0, "bfl.t": -70.5, "7.t": -3.0});
+    let r = json!({"quantity": "efl", "merit_kind": "spot", "vars": ["bfl.t", "7.t"], "path": [pt], "warnings": []});
+    let s = lensbench_docedit::runs::Summary::of(RunKind::Zoom, &r, (1.0, ""));
+    let got: Vec<_> = s.values.iter().map(|v| v.1.as_f64().unwrap()).collect();
+    assert_eq!(got, [70.5, -3.0]);
+    let p = zoom::parts(&serde_json::from_value(r).unwrap());
+    let g = grid(&p, "zoom_path");
+    assert_eq!(
+        g.rows[0][4..6],
+        ["70.5", "-3"].map(|t| Cell::Text(t.into()))
+    );
+    let Part::Plot(f) = &p[1] else {
+        panic!("no plot")
+    };
+    let y: Vec<f64> = f.lines.iter().map(|l| l.points[0][1]).collect();
+    assert_eq!(y, [70.5, -3.0]);
 }
 
 /// 残りの見込みは、2 秒を過ぎて 2 % を超えてから出す

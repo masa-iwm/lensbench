@@ -385,10 +385,11 @@ impl Summary {
                 let bad = path.iter().filter(|p| p["error"].is_string()).count();
                 s.put("Failed", Some(bad as f64), "");
                 for p in path.iter().filter(|p| p["state"].is_string()) {
-                    for v in list(&r["vars"]) {
+                    for (i, v) in list(&r["vars"]).iter().enumerate() {
                         let v = text(v);
+                        let x = if by_number(&v) { &p[&v] } else { &p["own"][i] };
                         s.values
-                            .push((format!("{v} ({})", text(&p["state"])), p[&v].clone()));
+                            .push((format!("{v} ({})", text(&p["state"])), x.clone()));
                     }
                 }
             }

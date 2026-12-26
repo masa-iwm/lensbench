@@ -3,6 +3,8 @@
 pub mod sheets;
 
 use crate::overlay::{Kind, Overlay};
+use crate::run_set::names::Sys;
+use crate::run_set::var_names::{light, to_block};
 use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_project::doc_ops::find_block;
 use lensbench_project::{Block, Project, ZoomSaved, ZoomStateRow, ZoomVarRow};
@@ -87,6 +89,20 @@ pub fn fill(z: &mut ZoomSaved, v: &Value) -> String {
 fn target_text(x: f64) -> String {
     let short: f64 = format!("{x:.6e}").parse().unwrap_or(x);
     short.to_string()
+}
+
+/// 空欄のままなら 0 で止まる範囲の欄が上限か（文書 t の間隔で、どの状態の値も負でないもの。計算の側の既定と同じ）。
+/// ミラーの後ろの面の番号の名前だけ、面の表の値が負なので上限。止まらないパラメータは None
+pub fn zero_is_max(t: &Project, sys: &Sys, name: &str) -> Option<bool> {
+    let numbered = to_block(sys, name);
+    let id = numbered.as_deref().unwrap_or(name.trim());
+    let id = id.strip_suffix(".t")?;
+    let Block::Air { t: base, .. } = find_block(&t.blocks, id)? else {
+        return None;
+    };
+    let own = |s: &lensbench_project::State| s.set.get(id)?.get("t")?.as_f64();
+    let open = *base >= 0.0 && t.states.iter().filter_map(own).all(|x| x >= 0.0);
+    open.then(|| numbered.is_some() && light(sys, name.trim()) < 0.0)
 }
 
 /// 解くパラメータ name（群の移動か空気の厚み）の、状態ごとの解き始めの値の文（`wide 0, mid 2`）。文書 t の状態の値から。

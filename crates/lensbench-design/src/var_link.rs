@@ -82,6 +82,15 @@ impl Place {
         raw_range((self.sign, self.rest.unwrap_or(0.0)), lo, hi)
     }
 
+    /// この所だけを動かす、範囲（名前の指す物だけの値）つきの変数。構成は 1 つだけの問題に使う
+    pub(crate) fn alone(&self, lo: f64, hi: f64) -> Var {
+        own_bounds(
+            Var::new(self.param).owns(self.sign, self.rest.unwrap_or(0.0)),
+            lo,
+            hi,
+        )
+    }
+
     /// 分け合っているほかの間隔が同じか
     fn same_rest(&self, o: &Place) -> bool {
         match (self.rest, o.rest) {

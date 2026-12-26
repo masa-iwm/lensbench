@@ -66,8 +66,8 @@ impl TargetMethod {
 pub struct ZoomSpec {
     /// 状態ごとに解くパラメータ（群の移動・間隔など）
     pub moving: Vec<Param>,
-    /// 動かすパラメータの範囲（moving と同じ長さ。空なら ±∞）
-    pub bounds: Vec<(f64, f64)>,
+    /// 状態ごとの、動かすパラメータの範囲（外は状態の順、中は moving の順。空なら ±∞）。状態の間の点は前の状態の範囲
+    pub bounds: Vec<Vec<(f64, f64)>>,
     /// 近軸量の種類
     pub q: ParaxQ,
     /// 状態ごとの近軸量の目標（None は目標なし: 像の項だけで解く）。長さは状態の数
@@ -91,6 +91,11 @@ pub struct ZoomSpec {
 }
 
 impl ZoomSpec {
+    /// 軌跡の位置 pos（状態 k は k、状態の間は k + 割合）での、動かすパラメータ i の範囲
+    fn bound(&self, pos: f64, i: usize) -> Option<(f64, f64)> {
+        self.bounds.get(pos as usize)?.get(i).copied()
+    }
+
     pub fn new(moving: Vec<Param>, targets: Vec<Option<f64>>) -> ZoomSpec {
         ZoomSpec {
             moving,
@@ -172,12 +177,13 @@ fn problem(
     spec: &ZoomSpec,
     target: Option<f64>,
     weight: f64,
+    pos: f64,
 ) -> Result<(Problem, Problem)> {
     let mut img = Problem::single(s.clone());
     img.stopped_as_vignetted = spec.stopped_as_vignetted;
     for (i, &p) in spec.moving.iter().enumerate() {
         let mut v = Var::new(p);
-        if let Some(&(lo, hi)) = spec.bounds.get(i) {
+        if let Some((lo, hi)) = spec.bound(pos, i) {
             v = v.bounds(lo, hi);
         }
         img.vars.push(v);
@@ -264,7 +270,7 @@ fn try_point(
     let mut tries = 0;
     let max_tries = if lagrange { 9 } else { 4 };
     let (r, img) = loop {
-        let (full, img) = problem(&cur, spec, shifted, w)?;
+        let (full, img) = problem(&cur, spec, shifted, w, pos)?;
         full.check()?;
         let r = match unsolved(crate::dls_inner(&full, &spec.opts))? {
             Ok(r) => r,
@@ -370,7 +376,9 @@ fn lands_elsewhere(
     let Some((end, way)) = seg.split_last().filter(|(_, w)| w.len() > 1) else {
         return Ok(None);
     };
-    let (got, _) = solve_point(s, spec, Some(target), None, end.pos)?;
+    // s は前の状態の系なので、範囲も前の状態のもの
+    let pos = way[way.len() - 1].pos;
+    let (got, _) = solve_point(s, spec, Some(target), None, pos)?;
     if got.stop.error().is_some() {
         return Ok(None);
     }
@@ -399,12 +407,11 @@ pub fn solve(configs: &[System], spec: &ZoomSpec) -> Result<ZoomResult> {
     if spec.targets.len() != n {
         invalid!("{} targets for {n} states", spec.targets.len());
     }
-    if !spec.bounds.is_empty() && spec.bounds.len() != spec.moving.len() {
-        invalid!(
-            "{} ranges for {} parameters",
-            spec.bounds.len(),
-            spec.moving.len()
-        );
+    if !spec.bounds.is_empty() && spec.bounds.len() != n {
+        invalid!("{} sets of ranges for {n} states", spec.bounds.len());
+    }
+    if let Some(b) = spec.bounds.iter().find(|b| b.len() != spec.moving.len()) {
+        invalid!("{} ranges for {} parameters", b.len(), spec.moving.len());
     }
     if !(spec.target_weight > 0.0) {
         invalid!("weight of the paraxial term {}", spec.target_weight);
@@ -511,7 +518,7 @@ pub fn solve(configs: &[System], spec: &ZoomSpec) -> Result<ZoomResult> {
             let start: Vec<(Param, f64)> = (0..nx)
                 .map(|q| {
                     let mut v = x[q] + dx[q];
-                    if let Some(&(lo, hi)) = spec.bounds.get(q) {
+                    if let Some((lo, hi)) = spec.bound(k as f64, q) {
                         v = v.clamp(lo, hi);
                     }
                     (spec.moving[q], v)

@@ -101,8 +101,15 @@ impl Sheet for VarSheet<'_> {
                     });
                 pp::flagged(c, self.sys, At::Param, &v.name)
             }
-            1 => Cell::num(v.lo.clone()).hint("−∞"),
-            _ => Cell::num(v.hi.clone()).hint("∞"),
+            _ => {
+                let (t, open) = if col == 1 {
+                    (&v.lo, "−∞")
+                } else {
+                    (&v.hi, "∞")
+                };
+                let zero = (self.doc).and_then(|d| super::zero_is_max(d, self.sys, &v.name));
+                Cell::num(t.clone()).hint(if zero == Some(col == 2) { "0" } else { open })
+            }
         }
     }
     fn set(&mut self, row: usize, col: usize, text: &str) -> Result<(), String> {

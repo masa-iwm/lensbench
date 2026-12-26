@@ -2,6 +2,7 @@
 
 use lensbench_core::text::fmt_num;
 use lensbench_design::views::{ZoomPoint, ZoomView};
+use lensbench_docedit::runs::by_number;
 use lensbench_gui_base::i18n::tr;
 use serde_json::Value;
 
@@ -16,6 +17,11 @@ pub fn parts(r: &ZoomView) -> Vec<Part> {
         Cell::Text(t)
     };
     let key = |pt: &ZoomPoint, k: &str| pt.extra.get(k).and_then(Value::as_f64);
+    // 要素の物は、範囲の欄と同じ、光の進む向きで書いた値（面の番号の物は面の表の値）
+    let var = |pt: &ZoomPoint, (i, n): (usize, &String)| match by_number(n) {
+        true => key(pt, n),
+        false => pt.own.get(i).copied().filter(|x| x.is_finite()),
+    };
     let mut head: Vec<String> = [
         tr("Position"),
         tr("State"),
@@ -38,14 +44,14 @@ pub fn parts(r: &ZoomView) -> Vec<Part> {
             f(pt.target),
             f(key(pt, q)),
         ];
-        v.extend(r.vars.iter().map(|n| f(key(pt, n))));
+        v.extend(r.vars.iter().enumerate().map(|n| f(var(pt, n))));
         v.push(f(Some(pt.merit * scale)));
         v
     };
-    let line = |v: &String| Line {
-        name: v.clone(),
+    let line = |v: (usize, &String)| Line {
+        name: v.1.clone(),
         points: (r.path.iter())
-            .filter_map(|pt| Some([pt.pos, key(pt, v)?]))
+            .filter_map(|pt| Some([pt.pos, var(pt, v)?]))
             .collect(),
         dots: true,
         cumulative: false,
@@ -65,7 +71,7 @@ pub fn parts(r: &ZoomView) -> Vec<Part> {
             height: 180.0,
             x: tr("Position (state index, from 0)").into(),
             legend: true,
-            lines: r.vars.iter().map(line).collect(),
+            lines: r.vars.iter().enumerate().map(line).collect(),
             ..Plot::default()
         }),
     ];

@@ -199,3 +199,46 @@ fn zoom_parameters_tell_their_starting_values() {
         assert_eq!(starts(&t, n), None, "{n}");
     }
 }
+
+/// 範囲の薄い字: 空欄のままなら 0 で止まる間隔は下限が 0（ミラーの後ろの面の番号の名前は、面の表の値が負なので上限が 0）。
+/// 群の移動と、負の値の状態がある間隔は止まらない
+#[test]
+fn zoom_ranges_show_where_an_open_gap_stops() {
+    use lensbench_gui_base::sheet::Sheet;
+    let p = lensbench_project::Project::from_json(
+        &json!({
+            "format": "lensbench-project", "format_version": 2,
+            "wavelengths": [{"um": 0.55}], "aperture": {"type": "epd", "value": 4.0},
+            "blocks": [
+                {"type": "air", "id": "d1", "t": 40.0},
+                {"type": "air", "id": "d2", "t": 5.0},
+            ],
+            "states": [{"name": "tele", "set": {"d2": {"t": -1.0}}}]
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let face = |mirror: bool| (String::new(), String::new(), mirror);
+    let sys = lensbench_gui_model::run_set::names::Sys {
+        surfs: vec![face(false), face(true), face(false)],
+        airs: vec![None, Some("d1".into()), Some("d2".into())],
+        ..Default::default()
+    };
+    let mut vars: Vec<VarRow> = ["d1.t", "1.t", "d2.t", "G2.shift"]
+        .map(|name| VarRow {
+            name: name.into(),
+            ..Default::default()
+        })
+        .into();
+    let sh = VarSheet {
+        vars: &mut vars,
+        sys: &sys,
+        doc: Some(&p),
+        names: Vec::new(),
+    };
+    let hints = [0, 1, 2, 3].map(|i| [1, 2].map(|c| sh.cell(i, c).hint));
+    assert_eq!(
+        hints,
+        [["0", "∞"], ["−∞", "0"], ["−∞", "∞"], ["−∞", "∞"]].map(|h| h.map(String::from))
+    );
+}

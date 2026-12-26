@@ -1385,7 +1385,7 @@ impl ZoomParams {
             )));
         }
         let mut moving: Vec<Param> = Vec::new();
-        let mut bounds = Vec::new();
+        let mut bounds = vec![Vec::new(); n];
         for v in &self.vars {
             let d = v.resolve(1)?;
             let p = cs[0].param(&d.name)?;
@@ -1404,7 +1404,12 @@ impl ZoomParams {
                 }
             }
             moving.push(p);
-            bounds.push((d.lo, d.hi));
+            // 光の向きと、分け合っているほかの間隔は状態で違うことがあるので、範囲は状態ごとに直す
+            for (k, b) in bounds.iter_mut().enumerate() {
+                let place = Place::named(k, &cs[k], &d.name)?;
+                let v = floor_gap(&cs[k..=k], place.alone(d.lo, d.hi), &d.name)?;
+                b.push((v.lo, v.hi));
+            }
         }
         let mut sp = ZoomSpec::new(moving, targets);
         sp.bounds = bounds;

@@ -215,7 +215,7 @@ fn state_without_target_and_errors() {
     let mut sp = spec(&cs[0], vec![Some(95.0)]);
     assert!(zoom::solve(&cs, &sp).is_err());
     sp.targets = vec![None; 3];
-    sp.bounds = vec![(0.0, 1.0)];
+    sp.bounds = vec![vec![(0.0, 1.0)]];
     assert!(zoom::solve(&cs, &sp).is_err());
     sp.bounds.clear();
     sp.target_weight = 0.0;
@@ -239,7 +239,7 @@ fn state_without_target_and_errors() {
 fn bounds_hold() {
     let cs = states();
     let mut sp = spec(&cs[0], vec![Some(95.0), Some(110.0), Some(130.0)]);
-    sp.bounds = vec![(-10.0, 3.0), (-10.0, 30.0)];
+    sp.bounds = vec![vec![(-10.0, 3.0), (-10.0, 30.0)]; cs.len()];
     let r = zoom::solve(&cs, &sp).unwrap();
     // 望遠では G2 が上限に張り付き、残りの G3 で焦点距離を合わせる
     assert_eq!(r.states[2].x[0], 3.0);
@@ -320,7 +320,7 @@ fn lagrange_reaches_targets() {
 fn config_error_is_an_error_not_a_failed_point() {
     let cs = states();
     let mut sp = spec(&cs[0], vec![Some(95.0), Some(110.0), Some(130.0)]);
-    sp.bounds = vec![(5.0, 1.0), (f64::NEG_INFINITY, f64::INFINITY)];
+    sp.bounds = vec![vec![(5.0, 1.0), (f64::NEG_INFINITY, f64::INFINITY)]; cs.len()];
     let e = zoom::solve(&cs, &sp).unwrap_err();
     assert!(e.message().unwrap_or_default().contains("range"), "{e}");
 }

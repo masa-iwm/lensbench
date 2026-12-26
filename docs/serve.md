@@ -229,7 +229,7 @@ lensbench serve --pipe lb1 system.zmx                                  # TCP の
 #### `zoom`
 
 - params: 設定は CLI の `zoom`・Python の `zoom` と同じ型（`ZoomParams`、知らないキーはエラー）。`configs`（状態の名前か .zmx のコンフィグ番号の並び、省けばすべて）・`vars`（`"G2.shift"`・`"G2.shift=-5:20"` か `{name, lo, hi}`）・`efl` か `pmag`（状態ごとの目標の並び、`null` は目標なし。CLI の書き方 `"95,-,130"` も可）・`steps`・`merit`・`reference`・`rings`・`iters`・`tol`・`method`（`penalty`・`lagrange`）・`qr`・`gtol`・`active_set`・`stopped_as_vignetted`
-- result: ズームカーブ（CLI の `zoom --json` と同じ: `quantity`・`vars`・`path`・`warnings`）と `notes`。読み込んだ後の値の変更は各状態のシステムにも当てる
+- result: ズームカーブ（CLI の `zoom --json` と同じ: `quantity`・`vars`・`path`・`warnings`。`path` の点の `own` は変数の値を要素の値にしたもの）と `notes`。読み込んだ後の値の変更は各状態のシステムにも当てる
 
 #### `swap`
 

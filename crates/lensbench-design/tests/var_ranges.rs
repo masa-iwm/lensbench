@@ -1,6 +1,6 @@
 //! 範囲を書いた量を変数にすると、プロジェクトの `ranges` の範囲が変数の既定になる
 
-use lensbench_design::dls_spec::{fill_ranges, OptimizeParams, OptimizeRun, VarSpec};
+use lensbench_design::dls_spec::{fill_ranges, OptimizeParams, OptimizeRun, VarSpec, ZoomParams};
 use lensbench_project::{expand, Env, Project};
 use serde_json::json;
 
@@ -131,6 +131,30 @@ fn ranges_after_a_mirror_are_in_the_direction_of_light() {
     assert!(notes.is_empty(), "{notes:?}");
     let x = run(single(true, 8.0, lens), "bfl.t=10:62").1;
     assert!((x - 62.0).abs() < 1e-9, "{x}");
+}
+
+/// ズーム軌跡の変数の範囲も、最適化と同じ向きの値で効く。下限を書かなければ 0 で止まり、書けば負にもなる
+#[test]
+fn zoom_ranges_are_in_element_terms() {
+    let names = ["a".to_string(), "b".to_string()];
+    let run = |r: f64, var: &str| {
+        let cs = [60.0, 65.0].map(|bfl| single(true, 8.0, (r, 6.0, bfl)));
+        let op = ZoomParams {
+            vars: vec![VarSpec::from(var)],
+            ..Default::default()
+        };
+        let z = lensbench_optim::zoom::solve(&cs, &op.spec(&cs, &names).unwrap()).unwrap();
+        // 面の表の値は負なので、光の進む向きに
+        [0, 1].map(|k| -z.states[k].x[0])
+    };
+    let close = |a: [f64; 2], b: f64| a.iter().all(|x| (x - b).abs() < 1e-5);
+    let free = run(40.0, "bfl.t=-500:")[0];
+    assert!(free > 60.0, "{free}");
+    assert!(close(run(40.0, "bfl.t=10:500"), free));
+    assert!(close(run(40.0, "bfl.t=10:62"), 62.0));
+    // 凹レンズでは像が前にできる
+    assert!(close(run(-40.0, "bfl.t"), 0.0));
+    assert!(run(-40.0, "bfl.t=-500:").iter().all(|x| *x < -10.0));
 }
 
 /// 今の値が範囲の外なら、前の値は今の系のもので、結果が悪くなったことと始めた所を知らせる

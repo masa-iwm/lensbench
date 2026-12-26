@@ -374,7 +374,10 @@ pub struct ZoomPoint {
     /// 解けなかった理由
     pub error: Option<String>,
     pub iterations: usize,
-    /// 近軸量（`quantity` の名前の鍵）と変数の値（変数の名前の鍵）
+    /// 変数（[`ZoomView::vars`] の並び）の値を、名前の指す面・空気だけの値にしたもの（[`OptimizeView::own`] と同じ書き方）
+    #[serde(deserialize_with = "nan_for_null")]
+    pub own: Vec<f64>,
+    /// 近軸量（`quantity` の名前の鍵）と変数の値（変数の名前の鍵。面の表の値）
     #[serde(flatten)]
     pub extra: serde_json::Map<String, Value>,
 }

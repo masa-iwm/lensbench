@@ -188,3 +188,22 @@ fn load_steps_undo_one_by_one() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// ズームカーブの結果の `own` は、範囲と同じ要素の値（点の状態の群の移動を除く。間の点は前の状態のもの）
+#[test]
+fn zoom_results_are_also_in_element_terms() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let s = Session::new();
+    let f = root.join("examples/projects/P17_zoom_three_groups.json");
+    let q = json!({ "file": f, "glass_dirs": [root.join("tests/glass")] });
+    s.call("load", &q, None).unwrap();
+    let q = json!({ "vars": ["d1.t=30:39"], "steps": 1 });
+    let z = s.call("zoom", &q, None).unwrap();
+    let path = z["path"].as_array().unwrap();
+    assert_eq!(path.len(), 5);
+    for (p, shift) in path.iter().zip([0.0, 0.0, 2.0, 2.0, 5.0]) {
+        let (x, own) = (p["d1.t"].as_f64().unwrap(), p["own"][0].as_f64().unwrap());
+        assert!((x - shift - own).abs() < 1e-9, "{p}");
+        assert!((30.0 - 1e-9..=39.0 + 1e-9).contains(&own), "{p}");
+    }
+}

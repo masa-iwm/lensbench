@@ -18,7 +18,7 @@ fn view(vars: &[&str], path: Value) -> ZoomView {
 fn point(state: Option<&str>, x: &[(&str, f64)]) -> Value {
     let mut p = json!({
         "pos": 0.0, "state": state, "target": null, "merit": 0.0, "stop": "converged",
-        "error": null, "iterations": 1,
+        "error": null, "iterations": 1, "own": x.iter().map(|v| v.1).collect::<Vec<_>>(),
     });
     for (k, v) in x {
         p[*k] = json!(v);

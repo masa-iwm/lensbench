@@ -239,6 +239,7 @@ the chief ray doesn't reach the image	主光線が像面に届きません
 no states	状態がありません
 no parameters to move	動かすパラメータがありません
 {} targets for {n} states	目標の数 {}（状態は {n}）
+{} sets of ranges for {n} states	範囲の組の数 {}（状態は {n}）
 {} ranges for {} parameters	範囲の数 {}（動かすパラメータは {}）
 weight of the paraxial term {}	近軸量の項のウェイト {}
 state {}: not solved ({e})	状態 {}: 解けませんでした（{e}）
