@@ -67,7 +67,7 @@ impl Drive {
         }
     }
 
-    fn command(&mut self, k: egui::Key) {
+    pub(super) fn command(&mut self, k: egui::Key) {
         self.h.key_press_modifiers(egui::Modifiers::COMMAND, k);
         self.settle();
     }
@@ -249,7 +249,7 @@ impl Drive {
         self.app().test_state()["status_error"] == true
     }
 
-    fn doc(&self) -> lensbench_project::Project {
+    pub(super) fn doc(&self) -> lensbench_project::Project {
         self.app().c.d.doc.truth_ref().clone()
     }
 }

@@ -34,6 +34,7 @@ mod panels;
 mod params;
 mod perf;
 mod properties;
+mod random_ops;
 mod report_order;
 mod runs;
 mod selection;
