@@ -389,6 +389,8 @@ pub struct Mark {
     pub ap: Vec<(f32, f32)>,
     /// 名前の範囲（字は [`Elem::label`]）
     pub label: Rect2,
+    /// 名前を置く空いた所が無い（選んだ・指したときだけ描く）
+    pub tight: bool,
     pub sel: bool,
 }
 
@@ -408,6 +410,8 @@ pub struct Dim {
     /// 数字の範囲と字
     pub text: Rect2,
     pub num: String,
+    /// 数字がほかの寸法の数字に重なる（選んだ・指したときだけ描く）
+    pub tight: bool,
 }
 
 /// 途中で切った寸法線のいちばん短い長さ [px]（光線を描いていない図でも、切った印と矢印が入る）
@@ -688,6 +692,8 @@ pub fn scene(
     // 要素の名前（鏡・絞り・BS など玉で描かれない要素は頂点の位置に）
     let mut mids = vec![None; elems.len()];
     let mut marks: Vec<Mark> = Vec::new();
+    // 名前を置きたい所・1 行ずらす量・収める範囲
+    let mut spots: Vec<(Rect2, f32, Option<Rect2>)> = Vec::new();
     for (k, e) in elems.iter().enumerate() {
         let Some(sp) = e.span else { continue };
         let Some(front) = vtx(sp[0]) else {
@@ -750,12 +756,7 @@ pub fn scene(
         };
         // 前の要素の名前と重なれば 1 行ずつずらす（近い 2 枚の札の字が重なっていた）。図の中へ寄せた後で比べる（前は寄せる前に比べていて、2 枚とも図の端へ寄せると同じ行に重なった）
         let away = if across_y && n.y >= 0.0 { 1.0 } else { -1.0 };
-        let label = unstack(
-            label,
-            marks.iter().map(|m| m.label),
-            away * (size.y + 2.0),
-            keep.then_some(view_area),
-        );
+        spots.push((label, away * (size.y + 2.0), keep.then_some(view_area)));
         marks.push(Mark {
             k,
             kind: e.kind,
@@ -765,8 +766,13 @@ pub fn scene(
             r,
             ap,
             label,
+            tight: false,
             sel,
         });
+    }
+    for (m, spot) in marks.iter_mut().zip(name_spots(&spots)) {
+        m.tight = spot.is_none();
+        m.label = spot.unwrap_or(m.label);
     }
     // 玉・キューブの形の端まで。折り曲げる要素の光軸は入ってくる向きなので、隣の要素のある向きに測る
     let mut reach = vec![[0.0_f32; 2]; elems.len()];
@@ -788,7 +794,7 @@ pub fn scene(
     // 縦の寸法線を光軸からどれだけ離すか（要素の半径の最大 + 余白）
     let vr = (elems.iter().map(|e| e.semi).fold(doc.lead_semi, f64::max) * s) as f32 + 24.0;
     // 寸法線は、間隔の両側の要素（光軸の区間を要素の半径の最大だけ広げた所）が少しでも見えている間だけ描く
-    let dims = doc
+    let mut dims: Vec<Dim> = doc
         .gaps
         .iter()
         .map(|gp| (gp, to(gp.a), to(gp.b)))
@@ -879,9 +885,19 @@ pub fn scene(
                 arrows,
                 text: anchor(align, at, size),
                 num,
+                tight: false,
             }
         })
         .collect();
+    // 前の数字と重なる・くっつく数字は出さない
+    let mut shown: Vec<Rect2> = Vec::new();
+    for dm in &mut dims {
+        let near = dm.text.expand(1.0);
+        dm.tight = shown.iter().any(|t| t.intersects(near));
+        if !dm.tight {
+            shown.push(near);
+        }
+    }
     Scene {
         cubes,
         bodies,
@@ -902,28 +918,43 @@ pub fn scene(
     }
 }
 
-/// 名前の枠 r が前の名前 placed のどれかと重なれば、縦に step ずつ（光軸から離す向きを先に、だめなら反対へ）
-/// 4 行までずらして、重ならない所にする。area があれば、その中に収まる所だけを選ぶ。どこも重なれば元のまま
+/// 名前を前から順に置く（[`unstack`]）。置く所の無い名前は None。1 つでも置けないほど混むときは、名前が光線と要素を
+/// 覆わないよう、光軸から離れる向きの 1 行だけにずらし、横の隙間も空けて置き直す
+fn name_spots(spots: &[(Rect2, f32, Option<Rect2>)]) -> Vec<Option<Rect2>> {
+    let place = |rows: &[f32], gap: f32| {
+        let mut out: Vec<Option<Rect2>> = Vec::new();
+        for &(r, step, area) in spots {
+            let wide = |p: Rect2| Rect2::from_min_max(p.min - v2(gap, 0.0), p.max + v2(gap, 0.0));
+            let placed = out.iter().flatten().map(|&p| wide(p));
+            let spot = unstack(r, placed, step, area, rows);
+            out.push(spot);
+        }
+        out
+    };
+    let all = place(&[1.0, -1.0, 2.0, -2.0, 3.0, -3.0, 4.0, -4.0], 0.0);
+    if all.iter().all(Option::is_some) {
+        return all;
+    }
+    place(&[1.0], 6.0)
+}
+
+/// 名前の枠 r が前の名前 placed のどれかと重なれば、縦に step の `rows` 倍を順に試して、重ならない所にずらす。area が
+/// あれば、その中に収まる所だけを選ぶ。どこも重なれば None
 pub fn unstack(
     r: Rect2,
     placed: impl Iterator<Item = Rect2> + Clone,
     step: f32,
     area: Option<Rect2>,
-) -> Rect2 {
+    rows: &[f32],
+) -> Option<Rect2> {
     let free = |c: Rect2| !placed.clone().any(|p| p.intersects(c));
     if free(r) {
-        return r;
+        return Some(r);
     }
     let fits = |c: Rect2| area.is_none_or(|a| c.top() >= a.top() && c.bottom() <= a.bottom());
-    for i in 1..=4 {
-        for sgn in [1.0, -1.0] {
-            let c = r.translate(v2(0.0, sgn * step * i as f32));
-            if fits(c) && free(c) {
-                return c;
-            }
-        }
-    }
-    r
+    rows.iter()
+        .map(|i| r.translate(v2(0.0, step * i)))
+        .find(|&c| fits(c) && free(c))
 }
 
 /// 矩形 r を、軸 axis（0 = 横、1 = 縦）の向きだけ area の中へずらす（area より大きければ area の始まりにそろえる）
@@ -1014,6 +1045,37 @@ fn crowded(height: f32) -> bool {
     height < LOW_FIGURE
 }
 
+/// 描く字を決める。`pins` は選んだ・指した物の字の範囲（いつも描く）。ほかの字は、低い図でなく（`all`）、置く所があり、
+/// `pins` に重ならないときだけ
+struct Shown {
+    all: bool,
+    pins: Vec<Rect2>,
+}
+
+impl Shown {
+    fn text(&self, pinned: bool, tight: bool, r: Rect2) -> bool {
+        pinned || (self.all && !tight && !self.pins.iter().any(|p| p.intersects(r)))
+    }
+
+    /// 要素の名前。`el` は指した要素
+    fn names(sc: &Scene, all: bool, el: Option<usize>) -> Shown {
+        let pins = sc.marks.iter().filter(|m| m.sel || el == Some(m.k));
+        Shown {
+            all,
+            pins: pins.map(|m| m.label).filter(|r| r.width() > 0.0).collect(),
+        }
+    }
+
+    /// 寸法の数字。`g` は指した寸法
+    fn nums(sc: &Scene, all: bool, g: Option<usize>) -> Shown {
+        let pins = sc.dims.iter().filter(|d| d.sel || g == Some(d.g));
+        Shown {
+            all,
+            pins: pins.map(|d| d.text).collect(),
+        }
+    }
+}
+
 /// 点 q にある要素と、先頭に自動で置く絞り（要素ではない）の近くか。`names` は全部の名前を描いてあるか。
 ///
 /// 要素は、q を含む物（BS・玉の形、線で描く物の近く、描いてある名前）のうち、真ん中（線で描く物なら線）が q に
@@ -1055,6 +1117,7 @@ fn element_at(sc: &Scene, names: bool, q: V2) -> (Option<usize>, bool) {
             found.push((d, Some(*k)));
         }
     }
+    let shown = Shown::names(sc, names, None);
     for m in &sc.marks {
         let w = q - m.pos;
         let (d, t) = (w.dot(m.u).abs(), w.dot(m.n));
@@ -1072,7 +1135,8 @@ fn element_at(sc: &Scene, names: bool, q: V2) -> (Option<usize>, bool) {
         if w.length() < reach {
             found.push((w.length(), Some(m.k)));
         }
-        if (names || m.sel) && m.label.width() > 0.0 && m.label.expand(3.0).contains(q) {
+        let named = m.label.width() > 0.0 && shown.text(m.sel, m.tight, m.label);
+        if named && m.label.expand(3.0).contains(q) {
             found.push(((q - m.label.center()).length(), Some(m.k)));
         }
     }
@@ -1108,18 +1172,26 @@ pub fn hits(sc: &Scene, rect: Rect2, q: Option<V2>) -> Hits {
             }
         }
     }
+    let shown = Shown::nums(sc, true, None);
+    let mut near = 5.0_f32;
     for dm in &sc.dims {
-        if dm.text.expand(4.0).contains(q) {
+        // 出していない数字は押せない（寸法線は押せる）
+        let num = shown.text(dm.sel, dm.tight, dm.text);
+        if num && dm.text.expand(4.0).contains(q) {
             h.num = Some(dm.g);
         }
-        // 数字の近くか、寸法線から 5 px 以内
+        // 寸法線から 5 px 以内で、いちばん近いもの
         let (p0, p1) = (dm.seg[0], dm.seg[1]);
         let w = p1 - p0;
         let t = ((q - p0).dot(w) / w.length_sq().max(1e-6)).clamp(0.0, 1.0);
-        if dm.text.expand(3.0).contains(q) || (q - (p0 + w * t)).length() <= 5.0 {
+        let d = (q - (p0 + w * t)).length();
+        if d <= near {
+            near = d;
             h.dim = Some(dm.g);
         }
     }
+    // 数字の上では、その下を通る隣の寸法線でなく、数字の寸法
+    h.dim = h.num.or(h.dim);
     h
 }
 
@@ -1263,8 +1335,9 @@ pub fn paint<'a>(
             out.push(Prim::Ring(c, 6.0, st.accent, 2.0));
         }
     }
-    // 要素: 開口・遮蔽の光を遮る所の太線、名前（低い図では重なるので選んだ・指した要素だけ）、選んだ鏡・絞り・開口の丸
-    let crowded = crowded(rect.height());
+    // 要素: 開口・遮蔽の光を遮る所の太線、名前（低い図・空いた所の無い名前は、選んだ・指した要素だけ）、選んだ鏡・絞り・開口の丸
+    let all = !crowded(rect.height());
+    let shown = Shown::names(sc, all, h.el);
     for m in &sc.marks {
         let col = if m.sel { st.accent } else { st.weak };
         for (a, b) in &m.ap {
@@ -1274,7 +1347,7 @@ pub fn paint<'a>(
                 if m.sel { 3.0 } else { 2.5 },
             ));
         }
-        if !crowded || m.sel || h.el == Some(m.k) {
+        if shown.text(m.sel || h.el == Some(m.k), m.tight, m.label) {
             let t = Cow::Borrowed(elems[m.k].label.as_str());
             out.push(text(m.label.min, TOP_LEFT, t, Font::Prop(11.0), col));
         }
@@ -1283,6 +1356,7 @@ pub fn paint<'a>(
         }
     }
     // 寸法線（低い図では数字は選んだ・指した寸法だけ）
+    let shown = Shown::nums(sc, all, h.dim);
     for dm in &sc.dims {
         let col = if dm.sel { st.accent } else { st.weak };
         let w = if dm.sel { 1.5 } else { 1.0 };
@@ -1314,7 +1388,7 @@ pub fn paint<'a>(
                 out.push(arrow(tip, dir));
             }
         }
-        if !crowded || dm.sel || h.dim == Some(dm.g) {
+        if shown.text(dm.sel || h.dim == Some(dm.g), dm.tight, dm.text) {
             let t = Cow::Borrowed(dm.num.as_str());
             out.push(text(dm.text.min, TOP_LEFT, t, Font::Mono(11.0), col));
         }

@@ -40,6 +40,7 @@ fn hits_follow_paint_order() {
             Vec::new()
         },
         label,
+        tight: false,
         sel: false,
     };
     let sc = Scene {
@@ -89,6 +90,7 @@ fn hits_follow_paint_order() {
             arrows: true,
             text: rect(45.0, 185.0, 10.0, 12.0),
             num: "5".into(),
+            tight: false,
         }],
         ..Default::default()
     };
@@ -142,6 +144,7 @@ fn a_name_over_a_neighbor_does_not_take_its_middle() {
         r: 20.0,
         ap: Vec::new(),
         label,
+        tight: false,
         sel: false,
     };
     // 要素 1 の名前が要素 0 の真ん中に掛かる
@@ -276,7 +279,7 @@ fn close_labels_do_not_stack() {
     let a = rect(40.0, 0.0, 60.0, 12.0);
     // 上の端に寄せた 2 枚目（光軸から離す向き＝上は図の外なので、下へ 1 行）
     let b = rect(70.0, 0.0, 60.0, 12.0);
-    let c = unstack(b, [a].into_iter(), -14.0, Some(area));
+    let c = unstack(b, [a].into_iter(), -14.0, Some(area), &[1.0, -1.0]).unwrap();
     assert_eq!((c.min.x, c.min.y), (70.0, 14.0));
     assert!(!c.intersects(a));
     // 図の中なら光軸から離す向きを先に
@@ -286,11 +289,22 @@ fn close_labels_do_not_stack() {
         [a2].into_iter(),
         -14.0,
         Some(area),
-    );
+        &[1.0, -1.0],
+    )
+    .unwrap();
     assert_eq!(c.min.y, 36.0);
     // 重ならなければそのまま
     let far = b.translate(v2(100.0, 0.0));
-    assert_eq!(unstack(far, [a].into_iter(), -14.0, Some(area)), far);
+    assert_eq!(
+        unstack(far, [a].into_iter(), -14.0, Some(area), &[1.0, -1.0]),
+        Some(far)
+    );
+    // 空いた所が無ければ None
+    let full = [Rect2::from_min_max(v2(0.0, -200.0), v2(200.0, 300.0))];
+    assert_eq!(
+        unstack(far, full.into_iter(), -14.0, None, &[1.0, -1.0]),
+        None
+    );
 }
 
 /// 玉 2 枚と間の寸法線 1 本の図を、ツールキット無しで写し・形・当たり・塗る並びまで通す

@@ -1027,3 +1027,40 @@ fn dimensions_say_the_length_of_their_lines() {
     }
     assert!(bad.is_empty() && n > 100, "{n} {bad:#?}");
 }
+
+/// 要素の多い系: 出す名前と寸法の数字はどれも重ならない。拡大すると出てくる。出していない物も、選べば出る（重なる隣が隠れる）
+#[test]
+fn a_crowded_figure_hides_colliding_text() {
+    let mut f = Fig::of(lens_doc(2.0, 5.0, &[3.125; 160]));
+    let count = |sc: &d2::Scene| {
+        let mut shown: Vec<_> = (sc.marks.iter().filter(|m| !m.tight).map(|m| m.label))
+            .chain(sc.dims.iter().filter(|d| !d.tight).map(|d| d.text))
+            .collect();
+        let n = shown.len();
+        while let Some(a) = shown.pop() {
+            assert!(shown.iter().all(|b| !a.intersects(*b)), "{a:?}");
+        }
+        n
+    };
+    let sc = f.frame(Vec::new()).sc;
+    let all = sc.marks.len() + sc.dims.len();
+    let n = count(&sc);
+    assert!(n > 10 && n < all, "{n} / {all}");
+    // 出していない数字は、線を押して選ぶと出て、もう一度押すと直せる
+    let d = sc.dims.iter().find(|d| d.tight).unwrap();
+    let g = d.g;
+    let mid = d.seg[0] + (d.seg[1] - d.seg[0]) / 2.0;
+    f.click(de::pos(mid + lensbench_draw::geom::v2(0.0, 3.0)));
+    assert_eq!(f.view.dim, Some(g));
+    let num = f.dim_text(g);
+    f.click(num);
+    assert!(f.view.edit.is_some());
+    // 拡大: 中ほどの要素の名前と数字が全部出る
+    let mut f = Fig::of(lens_doc(2.0, 5.0, &[3.125; 160]));
+    f.view.zoom.log = 3.0;
+    let sh = f.frame(Vec::new());
+    count(&sh.sc);
+    let seen = |r: lensbench_draw::geom::Rect2| r.intersects(sh.rect);
+    assert!((sh.sc.marks.iter()).all(|m| !m.tight || !seen(m.label)));
+    assert!((sh.sc.dims.iter()).all(|d| !d.tight || !seen(d.text)));
+}
