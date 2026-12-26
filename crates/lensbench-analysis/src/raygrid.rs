@@ -17,6 +17,7 @@ use lensbench_core::surface::{Aperture, Surface};
 use lensbench_core::system::{FieldSel, Launch, PolIn, RecSel, System};
 use lensbench_core::{invalid, Result};
 use rayon::prelude::*;
+use std::borrow::Cow;
 
 fn czero() -> C64 {
     C64::new(0.0, 0.0)
@@ -658,13 +659,19 @@ fn trace_jones_in(
     let pols = [[C64::new(1.0, 0.0), czero()], [czero(), C64::new(1.0, 0.0)]];
     let pt = sys.trace_pol_launch(&launch, 0, PolIn::new(&pols, coat).no_phase(), rec)?;
     let (mut center, pol_e) = (Some(pt.trace), pt.e);
+    // 縁を求めるときは、けられた光線も値を使い、機構部品でけられたかを見るのは中心波長だけ
+    let free = if with_edge {
+        sys.without_mech_clip()?
+    } else {
+        Cow::Borrowed(sys)
+    };
     for w in 0..nw {
         let t = match center.take() {
             Some(mut t) => {
                 t.hx_hy = (hx, hy);
                 t
             }
-            None => sys.try_trace(field, &pxs, &pys, Some(w), None, false)?,
+            None => free.try_trace(field, &pxs, &pys, Some(w), None, false)?,
         };
         let chief = if phase {
             let c = sys.try_trace(field, &[0.0], &[0.0], Some(w), None, false)?;
@@ -808,7 +815,8 @@ fn trace_jones_in(
             })
             .collect();
         if !vs.is_empty() {
-            let ta = sys.try_trace(field, &pxs, &pys, Some(0), None, RecSel::Surfs(&vs))?;
+            let last = vs.last().copied();
+            let ta = free.try_trace(field, &pxs, &pys, Some(0), last, RecSel::Surfs(&vs))?;
             for &k in &vs {
                 let ap = sys.surfaces[k].ap;
                 let rec = ta.rec_at(k).expect("record");
@@ -847,12 +855,20 @@ fn trace_jones_in(
         }
         // 機構部品の壁（光線を最初にけったものごと）
         if let Some(rims) = Rims::new(sys).filter(|_| t0.rays.iter().any(|r| r.vig > 0)) {
-            // 部品が切った縁は、けられた光線だけを追って探す（全面の記録は重いので、部品が切らない系では全部を追わない）
+            // 部品が切った縁は、けられた光線だけを追って探す（部品が切らない系では全部を追わない）
             let hit: Vec<usize> = (0..pxs.len()).filter(|&i| t0.rays[i].vig > 0).collect();
             let (hx, hy): (Vec<f64>, Vec<f64>) = hit.iter().map(|&i| (pxs[i], pys[i])).unzip();
-            let cut = rims.cutting(&sys.try_trace(field, &hx, &hy, Some(0), None, true)?);
+            let vig: Vec<usize> = hit.iter().map(|&i| t0.rays[i].vig).collect();
+            // 区間の両端だけを記録し、最後の区間の終わりまで追う
+            let trace = |px: &[f64], py: &[f64], to: &[usize]| {
+                let rec = Rims::record(sys, to.iter().copied());
+                let last = rec.last().copied();
+                free.try_trace(field, px, py, Some(0), last, RecSel::Surfs(&rec))
+            };
+            let cut = rims.cutting(&vig, &trace(&hx, &hy, &vs)?);
             if !cut.is_empty() {
-                let ta = sys.try_trace(field, &pxs, &pys, Some(0), None, true)?;
+                let to: Vec<usize> = cut.iter().map(|r| r.to).collect();
+                let ta = trace(&pxs, &pys, &to)?;
                 for rim in cut {
                     let mut m = vec![f64::NAN; g * g];
                     for (&q, v) in idx.iter().zip(rims.margins(&ta, &rim)) {

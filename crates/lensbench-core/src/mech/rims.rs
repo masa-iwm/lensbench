@@ -47,7 +47,17 @@ impl Rims {
         })
     }
 
-    /// 全面を記録した追跡 `t` の光線 `i` の、面 `to` で終わる区間（大域座標）
+    /// 面 `to`（いくつでも）で終わる区間を見るのに記録の要る面: 区間の両端（小さい順）
+    pub fn record(s: &System, to: impl IntoIterator<Item = usize>) -> Vec<usize> {
+        let mut v = std::collections::BTreeSet::new();
+        for to in to {
+            v.insert(to);
+            v.extend((1..to).rev().find(|&j| !s.surfaces[j].ignore));
+        }
+        v.into_iter().collect()
+    }
+
+    /// 区間の両端（[`Rims::record`]）を記録した追跡 `t` の光線 `i` の、面 `to` で終わる区間（大域座標）
     fn segment(&self, t: &Trace, i: usize, to: usize) -> Option<(V3, V3)> {
         let b = t.rec_at(to)?.entry(i).p;
         let a = match (1..to).rev().find_map(|j| t.rec_at(j)) {
@@ -70,17 +80,14 @@ impl Rims {
         wall_margin(a, b, self.walls[rim.part].get(w)?, &self.outlines[rim.part])
     }
 
-    /// 全面を記録した追跡 `t` の光線を最初にけった縁（どれか 1 本でもけったもの）
-    pub fn cutting(&self, t: &Trace) -> Vec<Rim> {
+    /// 光線をける追跡 `vig`（光線ごとの、けられた面）と同じ光線の、けられた面の区間の両端（[`Rims::record`]）を記録した追跡
+    /// `t` から、光線を最初にけった縁（どれか 1 本でもけったもの）
+    pub fn cutting(&self, vig: &[usize], t: &Trace) -> Vec<Rim> {
         let mut out = std::collections::BTreeSet::new();
-        for (i, r) in t.rays.iter().enumerate() {
-            if r.vig == 0 {
-                continue;
-            }
-            let Some(seg) = self.segment(t, i, r.vig) else {
+        for (i, &to) in vig.iter().enumerate().filter(|(_, &to)| to > 0) {
+            let Some(seg) = self.segment(t, i, to) else {
                 continue;
             };
-            let to = r.vig;
             let walls = (0..self.walls.len()).flat_map(|part| {
                 (0..self.walls[part].len()).map(move |w| Rim {
                     part,
@@ -102,7 +109,7 @@ impl Rims {
         out.into_iter().collect()
     }
 
-    /// 全面を記録した追跡 `t` の光線ごとの、縁 `rim` までの余裕 [mm]（中が正）。壁の所を通らない光線は NaN
+    /// 縁の区間の両端（[`Rims::record`]）を記録した追跡 `t` の光線ごとの、縁 `rim` までの余裕 [mm]（中が正）。壁の所を通らない光線は NaN
     pub fn margins(&self, t: &Trace, rim: &Rim) -> Vec<f64> {
         (0..t.rays.len())
             .map(|i| {

@@ -208,9 +208,41 @@ impl<'a> Parts<'a> {
         }
     }
 
-    /// 面 j の上の点 p（大域）を通る光のうち、壁の中（穴の外）と、部品が保持する素子の外を除いた割合
-    pub(super) fn open_at(&self, j: usize, p: V3, pix: f64) -> f64 {
-        if (self.lands.iter()).any(|l| l.surface == j && l.misses(p)) {
+    /// 面 j の上の点 pts（大域）に掛かり得る部品。点ごとに全部の部品を見ないよう、点の範囲と軸上の範囲の重ならない
+    /// 部品を先に除く
+    pub(super) fn on_surface(&self, j: usize, pts: impl Iterator<Item = V3>) -> OnSurface<'_> {
+        let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+        for p in pts {
+            for c in 0..3 {
+                lo[c] = lo[c].min(p[c]);
+                hi[c] = hi[c].max(p[c]);
+            }
+        }
+        let mid = scale(add(lo, hi), 0.5);
+        let half = scale(sub(hi, lo), 0.5);
+        let near = |b: &&Body| {
+            let ez = col(&b.m, 2);
+            let z = dot(ez, sub(mid, b.o));
+            let r = (0..3).map(|c| ez[c].abs() * half[c]).sum::<f64>();
+            (b.walls.iter()).any(|w| z + r > w.z0.min(w.z1) && z - r < w.z0.max(w.z1))
+        };
+        OnSurface {
+            lands: self.lands.iter().filter(|l| l.surface == j).collect(),
+            bodies: self.bodies.iter().filter(near).collect(),
+        }
+    }
+}
+
+/// 面 1 つの上の点に掛かり得る部品（[`Parts::on_surface`]）
+pub(super) struct OnSurface<'a> {
+    lands: Vec<&'a Landing>,
+    bodies: Vec<&'a Body<'a>>,
+}
+
+impl OnSurface<'_> {
+    /// 面の上の点 p（大域）を通る光のうち、壁の中（穴の外）と、部品が保持する素子の外を除いた割合
+    pub(super) fn open(&self, p: V3, pix: f64) -> f64 {
+        if self.lands.iter().any(|l| l.misses(p)) {
             return 0.0;
         }
         let mut f = 1.0;

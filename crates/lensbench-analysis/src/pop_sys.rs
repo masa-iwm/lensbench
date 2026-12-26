@@ -927,6 +927,10 @@ fn transfer(
     let Some((xa, ya, _)) = land(&ax) else {
         invalid!("the beam axis does not reach the plane after surface {j}");
     };
+    let parts = parts.map(|p| {
+        let arrived = outs[..np].iter().filter(|r| r.status.is_ok());
+        p.on_surface(j, arrived.map(|r| r.p))
+    });
     let mut lx = vec![f64::NAN; np];
     let mut ly = vec![f64::NAN; np];
     let mut sm = vec![f64::NAN; np];
@@ -947,7 +951,7 @@ fn transfer(
                 }
                 None => 1.0,
             };
-            let cov = cov * parts.map_or(1.0, |p| p.open_at(j, outs[q].p, pix));
+            let cov = cov * parts.as_ref().map_or(1.0, |p| p.open(outs[q].p, pix));
             if let (None, Some(r)) = (ap, rim) {
                 let i = b.u[q].norm_sqr() * cov * cov;
                 inc += i;

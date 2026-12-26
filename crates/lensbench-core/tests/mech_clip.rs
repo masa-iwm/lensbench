@@ -3,8 +3,8 @@
 //! 細い穴・太い穴を混ぜて、1 本ずつの追跡とまとめ追跡の両方で比べる。
 
 use lensbench_core::math::*;
-use lensbench_core::mech::{Bore, MechPart};
-use lensbench_core::system::FieldSel;
+use lensbench_core::mech::{Bore, MechPart, Rims};
+use lensbench_core::system::{FieldSel, RecSel};
 use lensbench_core::System;
 use lensbench_formats::zmx::{self, LoadOptions};
 use std::path::PathBuf;
@@ -280,4 +280,50 @@ fn expected_optical(s: &System, fi: usize, px: &[f64], py: &[f64]) -> Vec<usize>
         .iter()
         .map(|r| r.vig)
         .collect()
+}
+
+/// けられたかを見ない追跡では部品の判定を省いても、位置・方向・光路長が同じビット。部品の縁までの余裕も、区間の両端だけを
+/// 記録して最後の区間で止めた追跡から、全面を記録した追跡と同じビットで求まる
+#[test]
+fn skipping_the_part_check_keeps_the_rays_and_margins() {
+    let s = with_parts(60, 7);
+    let free = s.without_mech_clip().unwrap();
+    assert!(!free.mech_clip);
+    let (px, py): (Vec<f64>, Vec<f64>) = (0..400)
+        .map(|i| {
+            let (r, a) = ((i as f64 / 399.0).sqrt(), 2.4 * i as f64);
+            (r * a.cos(), r * a.sin())
+        })
+        .unzip();
+    let bits = |v: &[f64]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
+    let mut n = 0;
+    for fi in 0..s.fields.len() {
+        let trace = |s: &System, last: Option<usize>, rec: RecSel| {
+            s.try_trace(FieldSel::Index(fi), &px, &py, None, last, rec)
+                .unwrap()
+        };
+        let clip = trace(&s, None, RecSel::All);
+        let all = trace(&free, None, RecSel::All);
+        for (a, b) in clip.rays.iter().zip(&all.rays) {
+            assert_eq!(a.status.surf(), b.status.surf());
+            assert_eq!(bits(&a.xyz), bits(&b.xyz));
+            assert_eq!(bits(&a.lmn), bits(&b.lmn));
+            assert_eq!(a.opl.to_bits(), b.opl.to_bits());
+        }
+        let rims = Rims::new(&s).unwrap();
+        let vig: Vec<usize> = clip.rays.iter().map(|r| r.vig).collect();
+        let to = vig.iter().copied().filter(|&v| v > 0);
+        let rec = Rims::record(&s, to);
+        let short = trace(&free, rec.last().copied(), RecSel::Surfs(&rec));
+        let cut = rims.cutting(&vig, &clip);
+        assert_eq!(cut, rims.cutting(&vig, &short));
+        for rim in &cut {
+            assert_eq!(
+                bits(&rims.margins(&clip, rim)),
+                bits(&rims.margins(&short, rim))
+            );
+            n += 1;
+        }
+    }
+    assert!(n > 3, "{n}");
 }

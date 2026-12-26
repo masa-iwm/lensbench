@@ -13,6 +13,7 @@
 use crate::error::{Error, Result};
 use crate::math::{add, col, dot, mm, mtv, mv, norm, rot, sub, M3, V3};
 use crate::system::{FieldSel, System};
+use std::borrow::Cow;
 
 mod apertures;
 mod landing;
@@ -925,6 +926,22 @@ pub const STATE_PASSED: i32 = 0;
 pub const STATE_OPTICAL: i32 = -1;
 /// [`MechVig::state`]: 追跡が止まった（全反射・当たらない）
 pub const STATE_FAILED: i32 = -2;
+
+impl System {
+    /// 機構部品で光線をけらない系（ほかは同じ。けらない系ならそのまま）。けられた光線も最後まで追うので、位置・方向・光路長は
+    /// 変わらず、けられた面の番号だけが変わる。けられたかを見ない追跡で、部品の判定の時間を省くため
+    pub fn without_mech_clip(&self) -> Result<Cow<'_, System>> {
+        if !self.mech_clip || self.mechanics.is_empty() {
+            return Ok(Cow::Borrowed(self));
+        }
+        let mut s = self.clone();
+        s.edit_raw(|p| {
+            p.mech_clip = false;
+            Ok(())
+        })?;
+        Ok(Cow::Owned(s))
+    }
+}
 
 /// 部品 `parts` のケラレを、視野 `fields`・波長 `waves` の瞳の点 (px, py) の光線で数える
 pub fn vignetting(
