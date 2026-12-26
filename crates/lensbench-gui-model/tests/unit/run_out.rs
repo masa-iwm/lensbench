@@ -248,7 +248,7 @@ fn swap_rows_that_failed_cannot_be_used() {
     assert!(g.rows.iter().all(|r| r[1] == Cell::Use(false)));
 }
 
-/// 差し替えの表の値の単位: µm か波。波面の項に焦点距離の目標（mm）を足した評価関数だけは単位なし（像の列は付く）
+/// 差し替えの表の値の単位: µm か波。波面の項に焦点距離の目標（mm）を足した評価関数だけは単位なし（像の列はいつも付く）
 #[test]
 fn swap_values_carry_their_units() {
     let part = json!({"block": "L1", "vendor": "A", "part": "L1", "reversed": false, "efl": 100.0, "diameter": 25.0});
@@ -267,8 +267,11 @@ fn swap_values_carry_their_units() {
     let (merit, image) = (tr("Merit function"), tr("Image merit"));
     let track = format!("{} [mm]", tr("Total track"));
     let (h, x) = show(0.0125, json!({}));
-    assert_eq!(h, [format!("{merit} [µm]"), "EFL [mm]".into(), track]);
-    assert_eq!(x[0], Cell::Num("12.5".into()));
+    // 像の項だけの値は、目標を足していなくても出す
+    let images = format!("{image} [µm]");
+    let want = [format!("{merit} [µm]"), images, "EFL [mm]".into(), track];
+    assert_eq!(h, want);
+    assert_eq!(x[..2], [Cell::Num("12.5".into()), Cell::Num("12.5".into())]);
     let (h, _) = show(0.0125, json!({"merit": "wavefront"}));
     assert_eq!(h[0], format!("{merit} [{}]", tr("waves")));
     // 焦点距離の目標との差は mm なので、スポットの項とは同じ単位

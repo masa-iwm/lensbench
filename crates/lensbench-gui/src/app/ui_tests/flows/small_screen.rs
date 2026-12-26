@@ -728,3 +728,38 @@ fn flow_wavelength_rows_have_a_delete_button_in_view() {
     d.settle();
     assert_eq!(n(&d), was - 1);
 }
+
+/// ノート: 部品のパネルの一覧は、横に送らなくても型番と焦点距離の列が全部見える
+#[test]
+fn flow_notebook_parts_show_the_focal_length() {
+    let mut d = Drive::sized("notebook parts", open("tests/refs/A0/system.zmx"), NOTE);
+    d.go_to(Area::Structure);
+    let mut seen = Vec::new();
+    for c in &d.h.output().shapes {
+        each_text(&c.shape, &mut |t| {
+            let at = t.galley.rect.translate(t.pos.to_vec2());
+            seen.push((t.galley.text().to_string(), c.clip_rect.contains_rect(at)));
+        });
+    }
+    for want in ["Part", "Focal length"] {
+        let mut on = seen.iter().filter(|x| x.0.starts_with(want));
+        assert!(on.any(|x| x.1), "{want}: {seen:?}");
+    }
+}
+
+/// 物体を「有限」に替えても、下の欄の位置が変わらない（続けて押すと別の欄に当たっていた）
+#[test]
+fn flow_finite_object_keeps_the_fields_below_in_place() {
+    let mut d = Drive::sized(
+        "finite object",
+        open("examples/projects/P18_swap_two.json"),
+        NOTE,
+    );
+    d.menu(&["System", "Fields"]);
+    let below = |d: &mut Drive| d.find("Field type", None).top();
+    d.press("Infinity");
+    let was = below(&mut d);
+    d.press("Finite");
+    assert!(d.app().c.d.doc.truth_ref().object_distance.is_some());
+    assert_eq!(below(&mut d), was);
+}

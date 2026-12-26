@@ -186,6 +186,33 @@ pub fn trim(runs: &mut Runs) {
     }
 }
 
+/// 結果が出ていて、まだ文書に入れていないか（入れるボタンがカードに 1 つの種類だけ。差し替え探索の組は表の行で入れる）
+pub fn unapplied(r: &Run) -> bool {
+    let whole = matches!(r.kind, RunKind::Optimize | RunKind::Zoom);
+    // 前のシステムの結果は入れられないので、その断りだけを出す
+    let now = r.outdated.is_none() && r.applied.is_none();
+    whole && now && !r.running() && !r.check && r.result.result.is_some()
+}
+
+/// 終わったときに自動で文書に入れてよいか: 途中で止めていない最適化
+pub fn applies_itself(r: &Run) -> bool {
+    let done = r.state == lensbench_docedit::runs::RunState::Done;
+    r.kind == RunKind::Optimize && done && unapplied(r)
+}
+
+/// [`unapplied`] の実行の結果の一番上に出す文
+pub fn unapplied_text() -> &'static str {
+    tr("Not applied yet: the system still has the values from before this run")
+}
+
+/// 「終わったら自動で適用」の設定の (名前, 説明)
+pub fn auto_apply_label() -> (&'static str, &'static str) {
+    (
+        tr("Apply when finished"),
+        tr("Puts the optimized values into the system as soon as an optimization finishes (Undo apply takes them back). A run stopped before the end is not applied"),
+    )
+}
+
 /// 結果の無い終わった実行の理由（誤りのほか）
 pub fn no_result(r: &Run) -> Option<&'static str> {
     use lensbench_docedit::runs::RunState;

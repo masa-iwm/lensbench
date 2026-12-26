@@ -45,18 +45,14 @@ pub fn parts(r: &SwapReply, params: &Value, used: Option<usize>, changed: bool) 
             },
         ],
     );
-    // 焦点距離の目標があれば、評価関数と像だけの値が違う
-    let with_efl = (rows.iter().filter_map(|x| x.fit.as_ref()))
-        .any(|f| f.image_merit.is_some() && f.image_merit != f.merit);
     let vars = rows.iter().find_map(|x| x.fit.as_ref().map(|f| &f.vars));
     let nvars = vars.map_or(0, Vec::len);
     let mut hs = vec![tr("Rank").to_string(), String::new()];
     hs.push(tr("Lens").into());
     let ((merit_k, merit_u), (image_k, image_u)) = (swap_unit(params), image_unit_of(params));
     hs.push(with_unit(tr("Merit function"), merit_u));
-    if with_efl {
-        hs.push(with_unit(tr("Image merit"), image_u));
-    }
+    // 足した項・目標・条件の分を含まない値（最適化の結果や、設定の違う探索と比べられる）
+    hs.push(with_unit(tr("Image merit"), image_u));
     hs.push(with_unit("EFL", "mm"));
     hs.push(with_unit(tr("Total track"), "mm"));
     hs.extend(vars.into_iter().flatten().map(|x| x.name.clone()));
@@ -89,9 +85,7 @@ pub fn parts(r: &SwapReply, params: &Value, used: Option<usize>, changed: bool) 
             })
         };
         out.push(merit(fit.merit, (merit_k, merit_u)));
-        if with_efl {
-            out.push(merit(fit.image_merit, (image_k, image_u)));
-        }
+        out.push(merit(fit.image_merit, (image_k, image_u)));
         out.push(short(fit.efl));
         out.push(short(fit.total_track));
         out.extend((0..nvars).map(|k| short(fit.vars.get(k).and_then(|v| v.x))));

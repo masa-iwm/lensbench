@@ -3,7 +3,10 @@
 
 use super::*;
 use crate::{optim_panel as op, swap_panel as sp, thermal_panel as hp, tol_panel as tp};
-use crate::{run_data::RunResult, zoom_panel as zp};
+use crate::{
+    run_data::{auto_apply_label, RunResult},
+    zoom_panel as zp,
+};
 use lensbench_docedit::runs::RunTable;
 use lensbench_gui_kit::widgets::menu;
 use lensbench_gui_model::run_out::{opt::term_vals, plan_line};
@@ -89,7 +92,11 @@ impl Core {
         }
         ui.separator();
         ui.add_enabled_ui(!running, |ui| match k {
-            RunKind::Optimize => op::settings(ui, &mut self.d.p.opt),
+            RunKind::Optimize => {
+                op::settings(ui, &mut self.d.p.opt);
+                let (name, tip) = auto_apply_label();
+                ui.checkbox(&mut self.s.auto_apply, name).on_hover_text(tip);
+            }
             RunKind::Swap => sp::settings(ui, &mut self.d.p.swap),
             RunKind::Zoom => zp::settings(ui, &mut self.d.p.zoom),
             RunKind::Tolerance => tp::settings(ui, &mut self.d.p.tol),

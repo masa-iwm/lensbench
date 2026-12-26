@@ -213,7 +213,10 @@ impl<'a> SysOps<'a> {
                     if self.rows[*j].stop {
                         kept = Some(tr("The stop surface cannot be deleted (move the stop to another surface first)").into());
                     } else if self.view.locked(k) {
-                        kept = Some(trf("{} is locked", &[&self.view.label(k)]));
+                        kept = Some(trf(
+                            "The contents of {} are locked (surfaces and glass)",
+                            &[&self.view.label(k)],
+                        ));
                     } else {
                         steps.push(Some(i));
                     }

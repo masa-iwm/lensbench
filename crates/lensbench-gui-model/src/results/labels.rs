@@ -70,6 +70,7 @@ const LABELS: &[(&str, &str, &str, Q)] = &[
     ("", "wfno", n_("Working F/#"), Q::Plain),
     ("", "fno", n_("F/#"), Q::Plain),
     ("", "total_track", n_("Total track"), Q::Length),
+    ("", "object_to_image", n_("Object to image"), Q::Length),
     ("", "epd", n_("Entrance pupil diameter"), Q::Length),
     ("", "enpp", n_("Entrance pupil position"), Q::Length),
     ("", "expd", n_("Exit pupil diameter"), Q::Length),

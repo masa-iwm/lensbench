@@ -61,6 +61,13 @@ Tracing rays…	光線を追跡しています…
 Entrance pupil diameter [mm]	入射瞳径 [mm]
 All fields	全視野
 Total track	全長
+Object to image	物体〜像
+Not applied yet: the system still has the values from before this run	まだ適用していません。システムは実行前の値のままです
+Apply this result	この結果を適用
+Variable {} moves the same value ({}). Remove one of the two	変数 {} が同じ値を動かします（{}）。どちらかを消してください
+Apply when finished	終わったら自動で適用
+Puts the optimized values into the system as soon as an optimization finishes (Undo apply takes them back). A run stopped before the end is not applied	最適化が終わったら、求めた値をすぐシステムに入れます（「適用を取り消す」で戻せます）。途中で止めた実行は適用しません
+Computing: {}	計算中: {}
 Move to separate window (another monitor)	別のウィンドウに出す（別モニターへ）
 Thickness	厚み
 Reverse	反転
@@ -276,6 +283,10 @@ Double-click for full view	ダブルクリックで全体表示
 Set the BS in the element properties	BS は要素のプロパティで
 Saved to {}	保存しました: {}
 {} is locked	{} はロック中
+The contents of {} are locked (surfaces and glass)	{} は中身（面・ガラス）をロック中
+contents locked	中身をロック中
+Its position, direction and the gap after can still change	位置・向き・後ろの間隔は変えられます
+Its position and the gap after are locked too	位置と後ろの間隔もロック中
 {} is not a number	{} は数ではありません
 {} is not a whole number	{} は整数ではありません
 {} is out of range	{} は範囲の外です
@@ -670,7 +681,7 @@ after {}	{} の後
 Put this set into the system	この組をシステムに入れる
 , stopped	・止めた
 Candidates are catalog lenses filtered by focal length, diameter and vendor (empty fields do not filter; focal length may be negative).	候補はカタログのレンズを焦点距離・径・メーカーで絞ったものです（空の欄は絞らない、焦点距離は負も可）。
-Image merit	像の評価
+Image merit	像の評価値
 Use	入れる
 Try both orientations (doubles the number of sets)	向きを両方試す（組の数が 2 倍）
 Variable {} cannot be put into the system (only gaps between top-level elements)	変数 {} はシステムに入れられません（いちばん外の並びの要素の間隔だけ）
@@ -1656,7 +1667,7 @@ Remove pickup	ピックアップをやめる
 aperture max radius	開口の最大半径
 Enter a value for {}	{} の値を入れてください
 Rename {}	{} の名前を変える
-The element is locked	要素はロックされています
+The contents of the element are locked	要素の中身はロックされています
 {} is not one of {}	{} は {} のどれでもありません
 Largest − smallest value of term (a term with a single value, e.g. {"type": "thickness", "surf": 1, "to": 5}) over all the states − target (with max like ZTHI)	term（1 つの値の項。例 {"type": "thickness", "surf": 1, "to": 5}）のすべての状態での値の最大 − 最小 − 目標（max で ZTHI 相当）
 Click a cell and type, or press Enter/F2 or double-click to edit; arrows and Tab move. Dragging, Shift+click or Shift+arrows select a range; the row numbers, column headings and # select whole rows, columns and the table. Alt+drag, the grip at the right of a number, Alt+↑↓ or PageUp/PageDown changes a number. Insert adds a row, Ctrl+D duplicates; Delete deletes the selected whole rows, or empties the selected cells; Ctrl+C/V copy and paste.	セルをクリックして打つか、Enter・F2・ダブルクリックで書き換え。矢印・Tab で移動。ドラッグ・Shift+クリック・Shift+矢印で範囲を選び、行の番号・列の見出し・# で行全体・列全体・表全体を選ぶ。数は Alt+ドラッグ、右端のつまみのドラッグ、Alt+↑↓・PageUp/PageDown で増減。Insert で行を挿入、Ctrl+D で複製、Delete は行の全体を選んでいれば行を削除、でなければ選んだセルを空に、Ctrl+C・V でコピー・貼り付け。

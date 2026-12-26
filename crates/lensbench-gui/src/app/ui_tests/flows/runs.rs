@@ -142,6 +142,34 @@ fn flow_run_apply_and_revert() {
     assert!(r.applied.is_none() && r.note.is_some());
 }
 
+/// 結果の一番上の「まだ適用していません」の「適用」で入り、入れると行が消える。「終わったら自動で適用」を付ければ押さずに入り、
+/// 取り消せる。計算中はタブに印が付く
+#[test]
+fn flow_run_unapplied_result_and_auto_apply() {
+    let mut d = Drive::new("run auto apply", open(P6));
+    d.optimize_panel();
+    let k = RunKind::Optimize;
+    let truth = |d: &Drive| d.app().c.d.doc.truth_ref().clone();
+    let t0 = truth(&d);
+    let said = lensbench_gui_model::run_result::unapplied_text();
+    d.press_run();
+    assert!(truth(&d) == t0 && d.says(said), "no line");
+    d.press("Apply this result");
+    let t1 = truth(&d);
+    assert!(t1 != t0 && d.run(k).applied.is_some() && !d.says(said));
+    d.press("Undo apply");
+    assert!(truth(&d) == t0 && d.says(said));
+
+    d.press("Apply when finished");
+    assert!(d.app().c.s.auto_apply);
+    d.press_run();
+    assert!(truth(&d) == t1 && d.run(k).applied.is_some());
+    d.wait(1.0);
+    d.press("Undo apply");
+    assert!(truth(&d) == t0, "applied again");
+    d.press("Apply when finished");
+}
+
 /// 物体距離（`0.t`）を変数にした最適化: 「適用」で文書の物体距離がカードの「後」の値になり、取り消すと戻る。像面の曲率も同じ
 /// （物体面・像面は要素の面でないので、直す前は「変えられません」と断っていた）
 #[test]

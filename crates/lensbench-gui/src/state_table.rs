@@ -96,7 +96,7 @@ fn add_row_menu(ui: &mut Ui, src: &Source, view: &mut View) {
             menu_button(ui, name, |ui| {
                 pick(ui, rows);
                 if c.locked(&id) {
-                    ui.weak(tr("The element is locked"));
+                    ui.weak(tr("The contents of the element are locked"));
                     return;
                 }
                 // 面の値を書けない要素（BS・プリズムなど）には、面の欄を出さない

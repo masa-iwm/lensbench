@@ -147,7 +147,7 @@ pub fn elems(dv: &DocView, spans: &[Option<[usize; 2]>], xz: bool, s: f64) -> Ve
             // 名前は図に出る要素だけ組む
             let label = match span {
                 None => String::new(),
-                Some(_) if dv.locked(k) => format!("{} [{}]", dv.label(k), tr("Lock")),
+                Some(_) if dv.locked(k) => format!("{} [{}]", dv.label(k), tr("contents locked")),
                 Some(_) => dv.label(k),
             };
             let aperture = kind == Kind::Aperture;

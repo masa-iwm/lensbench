@@ -40,6 +40,16 @@ pub fn tab_text(name: &str, dirty: bool) -> String {
     }
 }
 
+/// 文書のタブの字: [`tab_text`] に、実行（最適化など）の計算中なら印を付ける
+pub fn tab_label(name: &str, dirty: bool, running: bool) -> String {
+    let t = tab_text(name, dirty);
+    if running {
+        format!("▶ {t}")
+    } else {
+        t
+    }
+}
+
 /// 縮めたタブの名前の長さ（半角の字の数。全角の字は 2）と、そのうち頭に残す分
 const SHORT: usize = 30;
 const SHORT_HEAD: usize = 10;

@@ -182,6 +182,8 @@ pub(crate) struct Settings {
     pub max_memory: String,
     /// 計測を表示する（下の行に 1 フレームの時間、解析のパネルに計算と変更から結果までの時間）
     pub show_timing: bool,
+    /// 最適化が終わったら、結果を自動で文書に入れる
+    pub auto_apply: bool,
     pub scripts: crate::scripts::ScriptSet,
     /// 系のまとめの既定の並び（並びの JSON の字、空は同梱の並び。並びの無い文書が使う、[`report_ui`]）
     pub report_order: String,
@@ -243,6 +245,7 @@ impl Default for Settings {
             board_sets: Vec::new(),
             max_memory: String::new(),
             show_timing: false,
+            auto_apply: false,
             scripts: Default::default(),
             report_order: String::new(),
         }

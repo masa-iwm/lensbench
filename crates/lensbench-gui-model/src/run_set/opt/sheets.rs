@@ -45,6 +45,29 @@ pub struct VarSheet<'a> {
     pub multi: bool,
 }
 
+/// 変数 row と同じ値を同じ状態で動かすほかの変数の行（`2.r` と `L1:0.r` のように、名前が違うことがある。回すと断られる）
+fn same_as(sys: &crate::run_set::names::Sys, vars: &[VarRow], row: usize) -> Option<usize> {
+    let of = |v: &VarRow| {
+        let n = v.name.trim();
+        let n = crate::run_set::var_names::to_system(sys, n).unwrap_or_else(|| n.to_string());
+        // 半径と曲率は同じ値の書き方の違い
+        match n.strip_suffix(".r") {
+            Some(j) => format!("{j}.c"),
+            None => n,
+        }
+    };
+    let states = |v: &VarRow| int_list(&v.configs).unwrap_or_default();
+    let (me, mine) = (of(&vars[row]), states(&vars[row]));
+    if me.is_empty() {
+        return None;
+    }
+    vars.iter().enumerate().position(|(k, v)| {
+        let s = states(v);
+        let meet = s.is_empty() || mine.is_empty() || s.iter().any(|x| mine.contains(x));
+        k != row && meet && of(v) == me
+    })
+}
+
 impl VarSheet<'_> {
     /// 変数 name の今の値。要素の物（ブロックの住所の名前）は、範囲と同じ、光の進む向きで書いたその物だけの値
     fn now(&self, name: &str) -> Option<f64> {
@@ -104,7 +127,14 @@ impl Sheet for VarSheet<'_> {
                 let c = Cell::list(v.name.clone(), self.names.clone(), true)
                     .hint("7.t")
                     .tip(pp::param_desc(&v.name));
-                pp::flagged(c, self.sys, At::Param, &v.name)
+                let c = pp::flagged(c, self.sys, At::Param, &v.name);
+                match same_as(self.sys, self.vars, row) {
+                    Some(k) => c.warn(trf(
+                        "Variable {} moves the same value ({}). Remove one of the two",
+                        &[&(k + 1), &self.vars[k].name.trim()],
+                    )),
+                    None => c,
+                }
             }
             1 => {
                 let now = self.now(&v.name);

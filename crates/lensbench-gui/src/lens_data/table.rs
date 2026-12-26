@@ -150,7 +150,8 @@ impl View {
 
     /// 面 j の行の右クリックの欄（面の番号・ブロックの列・セル・キーボードの 4 か所で同じ）
     fn row_menu(&self, ui: &mut Ui, menu: &mut CellMenu, c: &Ctx, j: usize) -> RowMenu {
-        let row_ro = locked_at(c.blocks, c.locked, j).map(|n| trf("{} is locked", &[&n]));
+        let row_ro = locked_at(c.blocks, c.locked, j)
+            .map(|n| trf("The contents of {} are locked (surfaces and glass)", &[&n]));
         row_menu(
             ui,
             menu,
@@ -590,7 +591,7 @@ pub(crate) fn surface_settings(
         acts.push(Act::NeedData(j));
     }
     let ro = locked_at(c.blocks, c.locked, j)
-        .map(|n| trf("{} is locked", &[&n]))
+        .map(|n| trf("The contents of {} are locked (surfaces and glass)", &[&n]))
         .or_else(|| (c.read_only)(j, Col::R));
     // 表と同じ選び（表を閉じている間に行が変わっても、今の行の並びから作る）
     let keys: Vec<usize> = row_lines(st, pf.show == Show::Blocks, c)

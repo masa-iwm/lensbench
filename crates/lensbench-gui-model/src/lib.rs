@@ -13,6 +13,7 @@
 //! - 構造の木の物への操作（[`node`]）
 //! - 注意の一覧（[`notices`]）
 //! - 光束の組（[`beams`]）、光源（[`lights`]）、表面の仕上げ（[`finish`]）、コーティングなどの定義（[`definitions`]）
+//! - 下の行のシステムの数値（[`sys_numbers`]）
 //! - レンズデータの表（[`lens_data`]）
 //! - 状態の表（[`state_table`]）
 //! - 右の設定の要素と群（[`elem_fields`]。欄の並びの型は [`fields`]）・システム（[`sys_fields`]）・面の詳細（[`surf_fields`]）・機構部品（[`mech`]、寸法の断面図は [`mech_section`]）
@@ -65,4 +66,5 @@ pub mod show2;
 pub mod state_table;
 pub mod surf_fields;
 pub mod sys_fields;
+pub mod sys_numbers;
 pub mod undo;

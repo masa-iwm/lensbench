@@ -69,7 +69,10 @@ impl TableRows<'_> {
             _ => locked_at(self.blocks, self.locked, first),
         };
         if let Some(n) = lock {
-            return RowEdited::refused(trf("{} is locked", &[&n]));
+            return RowEdited::refused(trf(
+                "The contents of {} are locked (surfaces and glass)",
+                &[&n],
+            ));
         }
         match e {
             RowEdit::InsertBefore => self.insert(first.max(1), false),

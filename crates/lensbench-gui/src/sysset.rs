@@ -367,19 +367,24 @@ impl form::Extra for ComboExtra<'_> {
                 (false, Some(_)) => c.sys_mut().object_distance = None,
                 _ => {}
             }
-            if let Some(mut d) = c.sys().object_distance {
-                ui.add(
-                    lensbench_gui_kit::widgets::Num::new(&mut d)
-                        .range(0.0..=1e9)
-                        .max_decimals(4)
-                        .suffix(" mm"),
-                )
-                .on_hover_text(tr(
-                    "From the object surface to the first element (or the leading stop)",
-                ));
-                if c.sys().object_distance != Some(d) {
-                    c.sys_mut().object_distance = Some(d);
-                }
+        });
+        // 無限遠でも行は残す（有限に替えたときに下の欄がずれて、続けて押すと別の欄に当たらないように）
+        fields::row(ui, tr("Object distance"), |ui, _| {
+            let Some(mut d) = c.sys().object_distance else {
+                ui.weak("∞");
+                return;
+            };
+            ui.add(
+                lensbench_gui_kit::widgets::Num::new(&mut d)
+                    .range(0.0..=1e9)
+                    .max_decimals(4)
+                    .suffix(" mm"),
+            )
+            .on_hover_text(tr(
+                "From the object surface to the first element (or the leading stop)",
+            ));
+            if c.sys().object_distance != Some(d) {
+                c.sys_mut().object_distance = Some(d);
             }
         });
         crate::combo_tree::lead_air_row(ui, c);

@@ -153,9 +153,11 @@ impl Host for App {
     fn open_docs(&self) -> Vec<OpenDoc> {
         let one = |&id: &u64| {
             let (name, dirty) = self.c.doc_label(id)?;
+            let runs = self.c.doc_by_id(id).map(|d| &d.p.runs);
+            let running = runs.is_some_and(|r| r.list().iter().any(|r| r.running()));
             Some(OpenDoc {
                 id,
-                text: docs::tab_text(&name, dirty),
+                text: docs::tab_label(&name, dirty, running),
                 now: id == self.c.d.id,
             })
         };

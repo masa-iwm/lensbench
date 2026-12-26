@@ -229,6 +229,22 @@ pub fn name(n: &Node) -> String {
     }
 }
 
+/// ロックした要素のホバーの説明: 何を変えられないかと、位置もロックしていなければ、まだ変えられるもの
+pub fn lock_tip(n: &Node) -> Vec<String> {
+    if !n.locked {
+        return Vec::new();
+    }
+    let what = trf(
+        "The contents of {} are locked (surfaces and glass)",
+        &[&n.name],
+    );
+    let also = match n.placed {
+        true => tr("Its position and the gap after are locked too"),
+        false => tr("Its position, direction and the gap after can still change"),
+    };
+    vec![what, also.into()]
+}
+
 /// 今の経路 v に無い要素・検出器の行 n を選ぼうとしたときの知らせ（選べない理由と、見える光束・状態）。ほかの行は None
 pub fn off_path(p: &Project, v: &GuiView, n: &Node) -> Option<String> {
     let (What::Element(id) | What::Detector(id, false)) = &n.what else {

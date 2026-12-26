@@ -1,7 +1,7 @@
 //! 開いている文書の並び（タブ）の決まり
 
 use lensbench_docedit::docs::{
-    self, ask_close, beside, place, remember, tab_text, window_title, Losing,
+    self, ask_close, beside, place, remember, tab_label, tab_text, window_title, Losing,
 };
 
 #[test]
@@ -38,6 +38,8 @@ fn recent_files_are_unique_and_limited() {
 #[test]
 fn titles_and_marks() {
     assert_eq!(tab_text("a.json", true), "● a.json");
+    assert_eq!(tab_label("a.json", true, true), "▶ ● a.json");
+    assert_eq!(tab_label("a.json", false, false), "a.json");
     assert_eq!(window_title(Some("a.json"), false), "lensbench — a.json");
     assert_eq!(window_title(Some("a.json"), true), "lensbench — ● a.json");
     assert_eq!(window_title(None, true), "lensbench — ● (unsaved)");

@@ -1,5 +1,6 @@
 //! 最適化の表（変数・評価関数の項）と変数の今の値
 
+use lensbench_gui_base::sheet::Sheet;
 use lensbench_gui_model::run_set::names::Sys;
 use lensbench_gui_model::run_set::opt::sheets::{
     par_cols, summary, var_value, TermSheet, VarSheet,
@@ -229,4 +230,46 @@ fn zernike_term_shows_its_kind() {
     let t = TermRow::new("zernike");
     assert_eq!(t.get("kind"), "fringe");
     assert!(summary(&t).contains("fringe"), "{}", summary(&t));
+}
+
+/// 名前が違っても同じ値を動かす 2 つの変数は、回す前に両方の行に注意が出る。別の状態だけに効く変数・別の値には出ない
+#[test]
+fn two_names_of_one_value_are_marked() {
+    let row = |name: &str, configs: &str| VarRow {
+        name: name.into(),
+        configs: configs.into(),
+        ..Default::default()
+    };
+    let sys = Sys {
+        faces: vec![
+            None,
+            None,
+            Some(("L1".into(), 0)),
+            Some(("L1".into(), 1)),
+            None,
+        ],
+        ..Default::default()
+    };
+    let marked = |vars: Vec<VarRow>| -> Vec<bool> {
+        let mut vars = vars;
+        let sh = VarSheet {
+            vars: &mut vars,
+            rows: &[],
+            sys: &sys,
+            names: Vec::new(),
+            multi: true,
+        };
+        (0..sh.rows()).map(|k| sh.cell(k, 0).warn).collect()
+    };
+    let two = vec![row("2.r", ""), row("L1:1.r", ""), row("L1:0.radius", "")];
+    assert_eq!(marked(two), [true, false, true]);
+    assert_eq!(
+        marked(vec![row("2.c", "1"), row("2.r", "1, 2")]),
+        [true, true]
+    );
+    assert_eq!(
+        marked(vec![row("2.r", "1"), row("2.r", "2")]),
+        [false, false]
+    );
+    assert_eq!(marked(vec![row("", ""), row("", "")]), [false, false]);
 }

@@ -923,6 +923,14 @@ impl<R> Runs<R> {
         self.list.iter().find(|r| r.kind == kind && r.running())
     }
 
+    /// 計算中の実行の種類の名前（文書のタブの説明。無ければ None）
+    pub fn running_text(&self) -> Option<String> {
+        let names: Vec<&str> = (self.list.iter().filter(|r| r.running()))
+            .map(|r| tr(r.kind.label()))
+            .collect();
+        (!names.is_empty()).then(|| trf("Computing: {}", &[&names.join(tr(", "))]))
+    }
+
     /// 終わった: 回っている kind の実行に、状態・時間・要点・結果を入れる。回っていなければ None
     pub fn finish(
         &mut self,

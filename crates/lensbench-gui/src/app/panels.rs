@@ -70,6 +70,8 @@ pub(super) struct DocPanels {
     pub(super) run_size: HashMap<RunKind, lensbench_docedit::board::CardSize>,
     /// 実行（最適化・差し替え探索・ズーム軌跡・公差）の状態と履歴
     pub(super) runs: crate::run_data::Runs,
+    /// 終わったので自動で文書に入れる実行（計算の側が空いてから入れる）
+    pub(super) apply_next: Option<u64>,
     /// 反映の印を文書に合わせたときの文書の版
     pub(super) runs_rev: u64,
     /// 結果に「前のシステムの結果」の印を付け直したときの、系の世代と履歴の番号
@@ -121,6 +123,7 @@ impl Default for DocPanels {
             run_kind: RunKind::Optimize,
             run_size: Default::default(),
             runs: Default::default(),
+            apply_next: None,
             runs_rev: 0,
             runs_marked: (0, 0),
             def_sel: Default::default(),

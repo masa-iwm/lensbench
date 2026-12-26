@@ -7,10 +7,10 @@ use lensbench_docedit::doc_open::open;
 use lensbench_docedit::doc_view::DocView;
 use lensbench_docedit::gui_view::GuiView;
 use lensbench_docedit::selection::{Pick, Selection};
-use lensbench_docedit::tree::Tree;
+use lensbench_docedit::tree::{Tree, What};
 use lensbench_gui_base::colors::Mode;
 use lensbench_gui_base::frame::Frame;
-use lensbench_gui_base::i18n::Lang;
+use lensbench_gui_base::i18n::{tr, Lang};
 use lensbench_gui_model::menu::palette::{items, Found};
 use lensbench_gui_model::menu::{
     card_groups, doc_rows, prune, recent_label, rows, Cmd, Host, Menu, OpenDoc, Own, Row,
@@ -322,4 +322,23 @@ fn the_palette_finds_parts_by_number() {
     assert_eq!(find("ab100"), ["AB100-A", "X-AB100"]);
     assert_eq!(find("acme x-"), ["X-AB100"]);
     assert!(find("ab").is_empty());
+}
+
+/// ロックした要素の説明は、中身だけのロックなら変えられるものを、位置もロックしたなら後ろの間隔も変えられないことを書く
+#[test]
+fn a_locked_element_says_what_can_still_change() {
+    let h = fake();
+    let tip = |locked: bool, place: bool| {
+        let mut v = GuiView::default();
+        v.set_lock("L1", locked, place);
+        let tree = Tree::build(&h.p, &v, &DocView::build(&h.p, None, &v));
+        let n = (tree.nodes.iter()).find(|n| n.what == What::Element("L1".into()));
+        node::lock_tip(n.unwrap())
+    };
+    assert!(tip(false, false).is_empty());
+    let (only, both) = (tip(true, false), tip(true, true));
+    assert!(only[0].contains("L1") && only[0] == both[0]);
+    let can = "Its position, direction and the gap after can still change";
+    assert_eq!(only[1], tr(can));
+    assert_eq!(both[1], tr("Its position and the gap after are locked too"));
 }

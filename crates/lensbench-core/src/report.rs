@@ -41,6 +41,8 @@ pub struct SystemData {
     pub pimh: f64,
     pub pmag: f64,
     pub totr: f64,
+    /// 物体面から像面までの長さ（軸に沿った面の頂点の間。物体が無限遠なら None）
+    pub object_to_image: Option<f64>,
     pub obsn: f64,
     /// 像空間の NA: n′·sin θ′（θ′ は近軸マージナル光線の像空間での実際の角度、tan θ′ = u′、主波長、定めた共役で）。
     /// OpticStudio のヘルプの定義どおり。OpticStudio 2026 R1.01 の表示は sin(atan(n′u′)) で、像空間が空気でないと
@@ -77,6 +79,8 @@ pub fn system_data(s: &System) -> SystemData {
     }
     let totr =
         z.iter().cloned().fold(f64::MIN, f64::max) - z.iter().cloned().fold(f64::MAX, f64::min);
+    let object_to_image =
+        (!s.infinite()).then(|| s.surfaces[0].t + z.last().expect("starts with one entry"));
     let n0 = s.n(0)[s.primary];
     let obsn = if s.infinite() {
         n0 * p.epd / 2.0 / ENPP_MAX
@@ -105,6 +109,7 @@ pub fn system_data(s: &System) -> SystemData {
         pimh,
         pmag: p.pmag,
         totr,
+        object_to_image,
         obsn,
         isna,
     }

@@ -206,7 +206,7 @@ pub fn cell_ro(
         }
     }
     locked_cell(blocks, locked, j, col)
-        .map(|n| trf("{} is locked", &[&n]))
+        .map(|n| trf("The contents of {} are locked (surfaces and glass)", &[&n]))
         .or_else(|| other(j, col))
 }
 

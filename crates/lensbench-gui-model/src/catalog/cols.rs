@@ -7,13 +7,13 @@ use lensbench_gui_base::parts::LensSort;
 use super::rows::{LensRow, RowKind};
 use super::{category_label, incomplete_text};
 
-/// カタログレンズの一覧の列
+/// カタログレンズの一覧の列。狭いパネルでは左の列しか見えないので、品を選ぶ値（型番・焦点距離・外径）を先に置く
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LensCol {
-    Vendor,
     Part,
     Efl,
     Diameter,
+    Vendor,
     Thickness,
     Glass,
     Spec,
@@ -21,10 +21,10 @@ pub enum LensCol {
 
 impl LensCol {
     pub const ALL: [LensCol; 7] = [
-        LensCol::Vendor,
         LensCol::Part,
         LensCol::Efl,
         LensCol::Diameter,
+        LensCol::Vendor,
         LensCol::Thickness,
         LensCol::Glass,
         LensCol::Spec,
@@ -71,7 +71,7 @@ impl LensCol {
     /// 列の幅の初め
     pub fn width(self) -> f32 {
         match self {
-            LensCol::Vendor => 110.0,
+            LensCol::Vendor => 90.0,
             LensCol::Part => 120.0,
             LensCol::Efl => 70.0,
             LensCol::Diameter | LensCol::Thickness => 60.0,

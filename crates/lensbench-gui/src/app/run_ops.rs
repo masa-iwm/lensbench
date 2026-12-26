@@ -2,7 +2,7 @@
 //! 履歴。状態と履歴の持ち方は画面に依らない [`lensbench_docedit::runs`]、描くのは [`super::run_ui`]
 
 use super::*;
-use crate::run_data::{finished, trim, RunAct, RunResult};
+use crate::run_data::{applies_itself, finished, trim, RunAct, RunResult};
 use lensbench_docedit::runs::{Base, Progress, RunKind};
 use lensbench_docedit::selection::Pick;
 use lensbench_gui_model::run_apply::opt::{all_values, problem_states, result_glass_configs};
@@ -348,8 +348,23 @@ impl Core {
             let run = self.d.p.runs.running(k).ok_or_else(String::new)?;
             Ok(finished(run, r))
         });
+        let id = self.d.p.runs.running(k).map(|r| r.id);
         self.d.p.runs.finish(k, secs, r);
+        let done = id.and_then(|id| self.d.p.runs.get(id));
+        if self.s.auto_apply && done.is_some_and(applies_itself) {
+            self.d.p.apply_next = id;
+        }
         trim(&mut self.d.p.runs);
+    }
+
+    /// 終わった最適化を、頼んであれば文書に入れる（ほかの操作の計算が済んでから。後ろの文書は、前に出したとき）
+    pub(super) fn auto_apply(&mut self) {
+        if self.d.p.apply_next.is_none() || self.busy_core() || self.setting() {
+            return;
+        }
+        if let Some(id) = self.d.p.apply_next.take() {
+            self.apply_run(id, None);
+        }
     }
 
     /// 種類 k の実行を途中でやめて、結果が無い（[`RunKind::keeps_partial`] でない種類）

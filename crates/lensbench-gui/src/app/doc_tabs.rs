@@ -198,6 +198,10 @@ impl App {
             Some(p) => r.on_hover_text(p.display().to_string()),
             None => r,
         };
+        let r = match doc.and_then(|d| d.p.runs.running_text()) {
+            Some(t) => r.on_hover_text(t),
+            None => r,
+        };
         if r.clicked() && !d.now {
             *act = Some(DocAct::Switch(d.id));
         }

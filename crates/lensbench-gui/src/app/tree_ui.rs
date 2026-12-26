@@ -293,8 +293,8 @@ impl Core {
         }
         resp.on_hover_ui(|ui| {
             ui.label(&name);
-            if n.locked {
-                ui.weak(trf("{} is locked", &[&n.name]));
+            for t in node::lock_tip(n) {
+                ui.weak(t);
             }
             if let Some(h) = node::hint(n) {
                 ui.weak(h);

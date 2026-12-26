@@ -131,27 +131,9 @@ impl App {
         // 系の数値と面・視野・波長の数。左の状態の文に [`TEXT_W`] を残し、入らない分は大事でない方から出さない
         // （系のパネルと同じ名前にして長くなったので、狭い窓で重ならないように）
         let mut parts: Vec<(String, String)> = Vec::new();
-        if self.c.d.sys.info.is_some() {
-            let n = |k: &str, d: f64| {
-                self.c
-                    .info_num(k)
-                    .map(|x| fmt_num((x * d).round() / d))
-                    .unwrap_or("—".into())
-            };
-            // 大事な順
-            for (k, v, u) in [
-                (tr("Focal length"), n("effl", 1e3), " mm"),
-                (tr("Working F/#"), n("wfno", 1e2), ""),
-                (tr("Image space NA"), n("image_na", 1e4), ""),
-                (tr("Total track"), n("total_track", 1e2), " mm"),
-                (
-                    tr("Paraxial image height"),
-                    n("paraxial_image_height", 1e3),
-                    " mm",
-                ),
-            ] {
-                parts.push((k.to_string(), format!("{v}{u}")));
-            }
+        if let Some(info) = &self.c.d.sys.info {
+            let all = lensbench_gui_model::sys_numbers::numbers(info);
+            parts.extend(all.into_iter().map(|(k, v)| (k.to_string(), v)));
         }
         if let Some(s) = &self.c.d.sys.summary {
             parts.push((

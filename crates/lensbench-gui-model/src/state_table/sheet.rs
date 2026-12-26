@@ -574,7 +574,7 @@ impl Sheet for McSheet<'_> {
         }
         let locked = it
             .locked(self.r())
-            .then(|| tr("The element is locked").to_string());
+            .then(|| tr("The contents of the element are locked").to_string());
         let cell = match &v {
             Val::Bool(b) => Cell::boolean(*b),
             Val::Num(x) => Cell::value(*x),

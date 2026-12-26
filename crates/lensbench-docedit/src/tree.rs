@@ -82,6 +82,8 @@ pub struct Node {
     pub on_path: bool,
     /// 中身をロックした要素
     pub locked: bool,
+    /// 位置と後ろの間隔もロックした
+    pub placed: bool,
 }
 
 impl Node {
@@ -96,6 +98,7 @@ impl Node {
             on: true,
             on_path: true,
             locked: false,
+            placed: false,
         }
     }
 
@@ -241,6 +244,7 @@ impl Walk<'_> {
                     n.on = on;
                     n.on_path = self.path.contains(id.as_str());
                     n.locked = self.view.is_locked(&id);
+                    n.placed = n.locked && self.view.place_locked(&id);
                     let k = self.push(n, Some(parent));
                     if let Block::Splitter { spec, .. } = b {
                         self.ports(&id, &spec.ports, k);
