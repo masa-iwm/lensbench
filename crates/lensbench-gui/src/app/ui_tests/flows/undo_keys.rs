@@ -5,6 +5,7 @@ use crate::combo::FigAct;
 use lensbench_docedit::fig_edit::FigEdit;
 
 const P5: &str = "examples/projects/P5_triplet_blocks.json";
+const P6: &str = "examples/projects/P6_states_focus_group.json";
 const A0: &str = "tests/refs/A0/system.zmx";
 
 /// 前に閉じたときに残した設定と作業
@@ -1053,13 +1054,14 @@ fn flow_pasted_cells_all_show_before_the_rebuild() {
 /// ファイルを開いた直後は、元に戻す・やり直す段が無い（.zmx も .json も。起動で開いても、画面から開いても）
 #[test]
 fn flow_opening_a_file_leaves_nothing_to_undo() {
-    for file in [A0, P5] {
+    // 同じ .json をまた開くとそのタブへ移るだけなので、画面からは別のを開く
+    for (file, next) in [(A0, A0), (P5, P6)] {
         let mut d = Drive::quiet("undo after open", open(file));
         d.expect_no_steps(file);
-        d.h.state_mut().c.open_doc(&root().join(file));
+        d.h.state_mut().c.open_doc(&root().join(next));
         d.settle();
         assert_eq!(d.app().c.doc_count(), 2);
-        d.expect_no_steps(file);
+        d.expect_no_steps(next);
     }
 }
 

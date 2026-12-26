@@ -259,13 +259,19 @@ fn edit_rows(h: &dyn Host) -> Vec<Row> {
             )
             .tip(tr("Records the operations that change the document, to replay them later in the same order"))
             .into(),
-            item(
-                tr("Replay recorded operations…"),
-                "replay operations macro",
-                Cmd::Replay,
-            )
-            .into(),
         ]);
+    if h.recording() {
+        let words = "record operations macro cancel";
+        v.push(item(tr("Discard the recording"), words, Cmd::DropRecord).into());
+    }
+    v.push(
+        item(
+            tr("Replay recorded operations…"),
+            "replay operations macro",
+            Cmd::Replay,
+        )
+        .into(),
+    );
     v
 }
 

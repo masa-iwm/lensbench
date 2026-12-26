@@ -6,6 +6,13 @@ use super::*;
 /// 選んだパスで呼ぶ仕事
 pub(super) type SaveThen = Box<dyn FnOnce(&mut Core, PathBuf)>;
 
+/// 待たせた保存（[`Core::save_to`]）
+pub(super) struct SaveTo {
+    path: PathBuf,
+    /// 書き換わったファイルでも聞かずに書く（窓で選んだ保存先か、上書きしてよいと答えた）
+    over: bool,
+}
+
 /// 選んでいる途中の保存（窓の id、頼んだ文書の番号と、選んだ後の仕事。仕事は頼んだ文書を今の文書にして呼ぶ）
 #[derive(Default)]
 pub(super) struct Saves {
@@ -86,16 +93,20 @@ impl Core {
     }
 
     /// 組合せをプロジェクトの .json として path に書く（[`Core::save`] が書き先を決めてから）。見るパラメータの値が
-    /// まだ文書に入っていなければ、入ってから書く（[`Core::save_held`]）。待たせた操作があれば、それを終えてから
-    pub(super) fn save_to(&mut self, path: PathBuf) {
+    /// まだ文書に入っていなければ、入ってから書く（[`Core::save_held`]）。待たせた操作があれば、それを終えてから。`over` は [`SaveTo`]
+    pub(super) fn save_to(&mut self, path: PathBuf, over: bool) {
+        self.save_when_ready(SaveTo { path, over });
+    }
+
+    pub(super) fn save_when_ready(&mut self, to: SaveTo) {
         if self.d.put_off.is_empty() {
-            self.d.save_later = Some(path);
+            self.d.save_later = Some(to);
             self.flush_set();
             self.save_held();
         } else {
-            self.d.queue(super::params::PutOff::Save(path));
+            self.d.queue(super::params::PutOff::Save(to));
         }
-        if self.d.save_waits() {
+        if self.d.save_waits() && !self.asks_to_save() {
             self.info(tr("The project will be saved when the system is rebuilt"));
         }
     }
@@ -106,9 +117,12 @@ impl Core {
         if held || !self.d.pending_set.is_empty() || self.d.sys.asked_back.is_some() {
             return;
         }
-        let Some(path) = self.d.save_later.take() else {
+        let Some(SaveTo { path, over }) = self.d.save_later.take() else {
             return;
         };
+        if !over && doc_save::changed_on_disk(&path, self.d.loc.doc_mark.as_deref()) {
+            return self.ask_changed(path);
+        }
         {
             let (doc, panels) = (self.d.doc.mark(), self.panels_value());
             let (board, errs) = self.board_file();
@@ -117,13 +131,11 @@ impl Core {
             for e in errs {
                 self.fail(trf("The settings of the analysis {} can't be read, so it is saved with the default settings", &[&e]));
             }
-            let r = lensbench_core::vfs::write(
-                &path,
-                lensbench_project::schema::pretty_with_schema(&v, "project"),
-            );
-            match r {
+            let text = lensbench_project::schema::pretty_with_schema(&v, "project");
+            match lensbench_core::vfs::write(&path, &text) {
                 Ok(()) => {
                     self.d.loc.doc_path = Some(path.clone());
+                    self.d.loc.doc_mark = Some(doc_save::file_mark(text.as_ref()));
                     self.d.loc.saved_combo = Snap::of(&self.d.doc);
                     self.d.p.keeps_unsaved = false;
                     self.push_recent(&path.display().to_string());
@@ -131,6 +143,19 @@ impl Core {
                 }
                 Err(e) => self.fail(format!("{}: {e}", path.display())),
             }
+        }
+    }
+
+    /// 開いた後に書き換わったファイル `path` に書く前に、別の名前にするか、上書きするかを聞く（閉じれば保存しない）
+    fn ask_changed(&mut self, path: PathBuf) {
+        let (title, text) = docs::ask_changed(&waiting::file_name(&path));
+        self.ask_with(title, &text, docs::changed_choices(), move |c, a| match a {
+            Some(true) => c.save(true),
+            Some(false) => c.save_to(path, true),
+            None => c.info(tr("Not saved")),
+        });
+        if let Some(a) = &mut self.d.ask {
+            a.saves = true;
         }
     }
 

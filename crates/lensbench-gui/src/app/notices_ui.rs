@@ -9,7 +9,7 @@
 use super::*;
 use lensbench_docedit::selection::Pick;
 use lensbench_gui_model::notices::{
-    clipping, copy_text, counts_text, head_text, At, Clip, Found, Row, NO_ITEM,
+    clipping, copy_text, counts_text, head_text, new_macro_errors, At, Clip, Found, Row, NO_ITEM,
 };
 use lensbench_project::notices::{Notice, NoticesView, Target};
 
@@ -30,13 +30,15 @@ impl Notices {
         self.waiting = false;
     }
 
-    /// 返事（誤りなら None。前の系の注意を残さない）
-    pub(super) fn took(&mut self, v: Option<&Value>) {
+    /// 返事（誤りなら None。前の系の注意を残さない）。下の行にも出す新しい誤りを返す（[`new_macro_errors`]）
+    pub(super) fn took(&mut self, v: Option<&Value>) -> Option<String> {
         self.waiting = false;
-        self.list = v
+        let now = v
             .and_then(|v| NoticesView::deserialize(v).ok())
             .map(|v| v.notices)
             .unwrap_or_default();
+        let before = std::mem::replace(&mut self.list, now);
+        new_macro_errors(&before, &self.list)
     }
 }
 

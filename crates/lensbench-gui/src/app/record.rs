@@ -119,6 +119,7 @@ pub(super) fn from_msg(m: &Msg) -> Option<Rec> {
         | Msg::SetCompare(_)
         | Msg::Board(_)
         | Msg::Record
+        | Msg::DropRecord
         | Msg::Replay => return None,
         #[cfg(not(target_arch = "wasm32"))]
         Msg::Quit | Msg::OsTitlebar(_) => return None,
@@ -145,30 +146,44 @@ fn truth(doc: &mut crate::combo_doc::ComboDoc) -> Option<Project> {
 }
 
 impl Core {
-    /// 記録を始める（記録中なら、やめて保存先を選ぶ）
+    /// 記録を始める。記録中なら保存先を選び、書けたらやめる（選ぶのをやめたとき・書けなかったときは記録を続ける。
+    /// 窓を出している間の操作も覚え、続けるときに抜けないようにする。書くのは選んだ時まで）
     pub(super) fn toggle_record(&mut self) {
-        match self.rec.take() {
+        let doc = truth(&mut self.d.doc);
+        match self.rec.as_mut() {
             None => {
-                self.rec = Some(Recording::new(truth(&mut self.d.doc)));
+                self.rec = Some(Recording::new(doc));
                 self.info(tr(
                     "Recording operations (run the command again to stop and save)",
                 ));
             }
-            Some(mut r) => {
-                r.note(truth(&mut self.d.doc));
+            Some(r) => {
+                r.note(doc);
                 let n = r.file.ops.len();
                 let text = r.file.text();
                 let d = crate::files::FileDialog::new()
                     .add_filter(tr("Recorded operations"), &["json"])
                     .set_file_name("operations.json");
                 self.save_as(d, move |c, p| match lensbench_core::vfs::write(&p, text) {
-                    Ok(()) => c.info(trf(
-                        "Saved {} recorded operations to {}",
-                        &[&n.to_string(), &p.display().to_string()],
-                    )),
+                    Ok(()) => {
+                        c.rec = None;
+                        c.info(trf(
+                            "Saved {} recorded operations to {}",
+                            &[&n.to_string(), &p.display().to_string()],
+                        ));
+                    }
                     Err(e) => c.fail(format!("{}: {e}", p.display())),
                 });
             }
+        }
+    }
+
+    /// 記録を保存せずにやめる（保存先を選んでいる間は断る）
+    pub(super) fn drop_record(&mut self) {
+        if self.save_dialog_open() {
+            self.d.status = super::save_as::busy_status();
+        } else if self.rec.take().is_some() {
+            self.info(tr("Discarded the recording"));
         }
     }
 

@@ -117,7 +117,9 @@ impl Core {
             Tag::SourceAperture => self.d.p.sys_tables.waves.ap.done(Err(e.to_string())),
             Tag::FitCamera => self.d.p.sys_tables.waves.cam.done(Err(e.to_string())),
             Tag::FitCheck => self.d.p.sys_tables.waves.checked(None),
-            Tag::Notices => self.d.sys.notices.took(None),
+            Tag::Notices => {
+                self.d.sys.notices.took(None);
+            }
             Tag::GlassNear | Tag::GlassSwaps => self.took_near(&d.tag, Err(&e.to_string())),
             Tag::MechCheck => self
                 .d
@@ -277,7 +279,12 @@ impl Core {
                 return None;
             }
             Tag::Notices => {
-                self.d.sys.notices.took(Some(&v));
+                if let Some(e) = self.d.sys.notices.took(Some(&v)) {
+                    // もう出ている誤りは上書きしない（一覧には出る）
+                    if !self.d.status.error {
+                        self.fail(e);
+                    }
+                }
                 return None;
             }
             // 開口・アポダイゼーション（状態が開口を持てばその状態）、カバーガラス・フランジバックの操作を文書に当てる

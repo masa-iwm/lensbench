@@ -337,6 +337,7 @@ impl Core {
                 .doc_path
                 .as_ref()
                 .map(|p| p.display().to_string()),
+            doc_mark: self.d.loc.doc_mark.clone(),
             doc_from: self
                 .d
                 .loc

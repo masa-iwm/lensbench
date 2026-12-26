@@ -1561,6 +1561,8 @@ Real-ray F-number 1/(n′(sin θ₊ + sin θ₋)) from the chief ray and the two
 Seidel aberration coefficient [waves] of surface surf (0 = sum) − target: spha W040, coma W131, asti W222, fcur W220, dist W311 (like SPHA, COMA, ASTI, FCUR and DIST)	面 surf（0 は和）のザイデル収差係数 [波] − 目標: spha W040・coma W131・asti W222・fcur W220・dist W311（SPHA・COMA・ASTI・FCUR・DIST 相当）
 Real-ray distortion of the chief ray − target: percent of the predicted image height, or real − predicted with absolute. The prediction is linear from the reference field (the axis by default, like DIST of surface 0 and DISG); peak is the largest absolute value from the axis to the field (DIMX), ftheta the calibrated f-theta distortion (DISC)	主光線の実光線の歪曲 − 目標: 予測の像高に対する %、absolute なら実像高 − 予測の像高。予測は基準の視野（デフォルトは軸上。面 0 の DIST・DISG 相当）から線形。peak は軸上から視野までの絶対値の最大（DIMX）、ftheta は校正した f-θ 歪曲（DISC）
 Record operations	操作を記録
+Discard the recording	記録を捨てる
+Discarded the recording	記録を捨てました
 Stop recording and save…	記録をやめて保存…
 Replay recorded operations…	記録した操作を流し直す…
 Records the operations that change the document, to replay them later in the same order	文書を変える操作を記録し、後で同じ順に流し直せるようにします
@@ -2360,6 +2362,12 @@ Reading the system	システムを読んでいます
 The system has no table coatings	システムに表のコーティングはありません
 Copied	写し済み
 {} ({} rows)	{}（{} 行）
+Save As…	名前を付けて保存…
+Not saved	保存しませんでした
+The file has changed	ファイルが書き換わっています
+{} is already open, so its tab is shown	{} はもう開いているので、そのタブを出しました
+{} is already open, so its tab is shown. The file has changed since it was opened; File > Reload reads it again	{} はもう開いているので、そのタブを出しました。開いた後にファイルが書き換わっています。「ファイル > 再読み込み」で読み直せます
+{} was changed by another tab or application after it was opened here. Overwriting it discards those changes	{} は、ここで開いた後に、ほかのタブかほかのアプリが書き換えました。上書きすると、その変更は消えます
 Overwrite	上書き
 Memory the analyses may use: a size such as 8G or 512M, or a percentage of the physical memory such as 50%. Empty uses the default (half of the physical memory; 1 GB in the web version). An analysis that would need more stops with an error, and sweeps run fewer points at a time	解析が使ってよいメモリ: 8G・512M のような大きさ、または実メモリの割合（50% など）。空ならデフォルト（実メモリの半分、Web 版は 1 GB）。これより多く要る解析はエラーで止まり、掃引は同時に回す点を減らす
 Untitled	無題

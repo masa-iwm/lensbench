@@ -77,6 +77,25 @@ fn with_named_airs(d: &Doc, design: &Value) -> Option<Doc> {
     out
 }
 
+/// ファイルの中身の印（FNV-1a）。開いた・保存したときの物を文書が持ち、上書きする前に [`changed_on_disk`] で比べる。
+/// 前回の作業にも書くので、版や OS で変わらない形にする
+pub fn file_mark(bytes: &[u8]) -> String {
+    let step = |h: u64, b: &u8| (h ^ u64::from(*b)).wrapping_mul(0x0100_0000_01b3);
+    let h = bytes.iter().fold(0xcbf2_9ce4_8422_2325, step);
+    format!("{:x}-{h:016x}", bytes.len())
+}
+
+/// ファイル `p` の今の中身の印（読めなければ None）
+pub fn mark_of(p: &Path) -> Option<String> {
+    lensbench_core::vfs::read(p).ok().map(|b| file_mark(&b))
+}
+
+/// 開いた・保存した後（印 `mark`）に、ほかのタブかほかのアプリが `p` を書き換えた。このまま書くとその変更が消える。印が
+/// 分からないときと、ファイルが無くなったとき（書いても失う物が無い）は false
+pub fn changed_on_disk(p: &Path, mark: Option<&str>) -> bool {
+    mark.is_some_and(|m| mark_of(p).is_some_and(|now| now != m))
+}
+
 /// 保存していない変更がある（タブの印。閉じる前に聞く）。`keeps` は控えを変えてから保存していないか、`saved` は
 /// 最後に保存した・開いた文書と同じか（保存先の無い文書は None で、要素があれば変更あり）
 pub fn dirty(keeps: bool, saved: Option<bool>, empty: impl FnOnce() -> bool) -> bool {

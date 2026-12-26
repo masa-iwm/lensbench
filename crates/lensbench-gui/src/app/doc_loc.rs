@@ -12,6 +12,8 @@ pub(super) struct DocLoc {
     pub(super) file: Option<PathBuf>,
     /// 今の系（組合せ）を保存するファイル（開いた・保存したプロジェクトの .json。Ctrl+S の書き先）
     pub(super) doc_path: Option<PathBuf>,
+    /// [`Self::doc_path`] を開いた・保存したときの中身の印（[`lensbench_docedit::doc_save::file_mark`]）
+    pub(super) doc_mark: Option<String>,
     /// 保存先の無い組合せを作った元のファイル（.zmx から作った組合せ）。題名・保存の既定の名前に使う
     pub(super) doc_from: Option<PathBuf>,
     /// 組合せの系のファイル（開いている系が組合せか）

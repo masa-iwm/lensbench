@@ -60,7 +60,7 @@ pub(super) struct Doc {
     /// 見るパラメータの値を serve の write_back に頼んでいる
     pub(super) param_back: bool,
     /// 書き終えていない値を待っている保存の書き先（[`Core::save_to`]）
-    pub(super) save_later: Option<PathBuf>,
+    pub(super) save_later: Option<super::save_as::SaveTo>,
     /// 書き終えていない値を待っている操作（頼んだ順。[`Core::put_off`]）
     pub(super) put_off: Vec<super::params::PutOff>,
     /// 開いている解析を計算し直す
@@ -146,6 +146,7 @@ impl Doc {
         // 戻した文書の保存先・元のファイルと保存した形（タブの名前と変更の印）
         let doc_path = ses.doc_path.take().map(PathBuf::from);
         let doc_from = ses.doc_from.take().map(PathBuf::from);
+        let doc_mark = ses.doc_mark.take();
         let saved = ses.saved.take();
         Doc {
             id,
@@ -177,6 +178,7 @@ impl Doc {
             loc: DocLoc {
                 built_combo,
                 doc_path,
+                doc_mark,
                 doc_from,
                 saved_combo: saved.map_or_else(Snap::default, Snap::of_mark),
                 ..Default::default()

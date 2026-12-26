@@ -31,6 +31,7 @@ pub(super) fn doc_peek(p: &Value) -> Result<Value, String> {
     let mut out = serde_json::json!({
         "gui": v.get("gui").cloned().unwrap_or(Value::Null),
         "blocks": v.get("blocks").is_some(),
+        "mark": lensbench_docedit::doc_save::file_mark(&b),
     });
     if let Some(d) = v.get("design") {
         out["design"] = d.clone();

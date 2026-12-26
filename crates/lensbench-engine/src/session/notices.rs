@@ -57,7 +57,7 @@ fn headed(head: &str, msg: &str) -> String {
 }
 
 /// `notices` {}: 読み込んだ文書の注意の一覧（[`NoticesView`]）。並びは 合わせた値 → 光源 → 検出器 → 機構部品 →
-/// 代わりのモデルガラス → データの無い膜 → 厚みが負のガラス → 光束が玉より太い → 読んだとき。同じ文は 1 つにまとめる。システムは変えない
+/// 代わりのモデルガラス → データの無い膜 → 厚みが負のガラス → 光束が玉より太い → マクロのソルブ → 読んだとき。同じ文は 1 つにまとめる。システムは変えない
 pub(super) fn notices(sess: &Session, p: &Value) -> Result<Value, RpcErr> {
     known_keys(p, &[])?;
     let mut out = Vec::new();
@@ -151,8 +151,15 @@ pub(super) fn notices(sess: &Session, p: &Value) -> Result<Value, RpcErr> {
         let at = placed(&t, &blocks).map(|id| Target::Block(id.into()));
         out.push(notice("overfill", false, t, at));
     }
+    // 止まる・外したマクロのソルブ（値が書いた式のものでない）。読んだときでなく、今の系で見る
+    let macros = sys.macro_warnings();
+    for t in &macros {
+        let at = placed(t, &blocks).map(|id| Target::Block(id.into()));
+        out.push(notice("macro", true, t.clone(), at));
+    }
     // 読んだときの注意
-    out.extend(load.into_iter().map(|t| {
+    let load = load.into_iter().filter(|t| !macros.contains(t));
+    out.extend(load.map(|t| {
         let at = placed(&t, &blocks).map(|id| Target::Block(id.into()));
         notice("load", false, t, at)
     }));

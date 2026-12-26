@@ -1291,6 +1291,7 @@ impl<'a, 'b> Ctx<'a, 'b> {
                     obj_comment: s.surfaces[0].comment.clone(),
                     obj_mat: s.surfaces[0].mat.clone(),
                     macro_notes: s.macro_notes.clone(),
+                    macro_stops: s.macro_stops(),
                     macros: s.macros.clone(),
                     macro_parms: s.macro_parms.clone(),
                     faces: Vec::new(),

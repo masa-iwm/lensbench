@@ -63,8 +63,10 @@ fn flow_choose_where_a_missing_file_is() {
         "{text}"
     );
     assert!(c.d.sys.summary.is_some() && c.d.dirty());
-    // 無いまま開くと、要素はあって計算はできない
-    d.h.state_mut().c.msgs.push(Msg::OpenFile(f.clone()));
+    // 無いまま開くと、要素はあって計算はできない（同じファイルはもう開いているので、写しを）
+    let g = dir.join("uses-too.json");
+    std::fs::copy(&f, &g).unwrap();
+    d.h.state_mut().c.msgs.push(Msg::OpenFile(g));
     d.opened();
     d.press("Open as is");
     d.settle();

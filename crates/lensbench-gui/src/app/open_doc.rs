@@ -8,7 +8,7 @@ use lensbench_gui_model::missing_files::MissingFiles;
 impl Core {
     /// 利用者が選んだ系のファイルを開く（最近のファイルに足す）。今の文書が空でなければ新しいタブに開く。組合せを同梱したプロジェクト（`gui.combo`）は
     /// 組合せに戻して系を作る。同梱していないブロックのプロジェクトも、組合せで書ければ組合せにする
-    /// 開く前の文書は元に戻す段に積む（確かめずに替え、元に戻せる）
+    /// 開く前の文書は元に戻す段に積む（確かめずに替え、元に戻せる）。もう開いているファイルなら、そのタブへ移る
     pub(super) fn open_doc(&mut self, p: &Path) {
         self.open_with(p, &[]);
     }
@@ -17,8 +17,12 @@ impl Core {
     fn open_with(&mut self, p: &Path, also: &[PathBuf]) {
         // 今の文書が空でなければ（先に開いたファイルを読んでいる間も）新しいタブに開く。「今のタブに開く」を選んだときは
         // 置き換える
+        let here = std::mem::take(&mut self.open_here);
+        if let Some(id) = self.tab_of_file(p, here).filter(|_| also.is_empty()) {
+            return self.show_open_file(id, p);
+        }
         let free = self.doc_empty() && self.d.reading.is_none();
-        if !std::mem::take(&mut self.open_here) && !free {
+        if !here && !free {
             self.add_doc(Session::default());
         }
         for f in also.iter().rev() {
@@ -26,6 +30,31 @@ impl Core {
         }
         self.push_recent(&p.display().to_string());
         self.read_files(p, also);
+    }
+
+    /// ファイル `p` に上書き保存する文書か、`p` を読んでいる文書のタブ。2 つのタブで開くと、後の保存が先の保存を消す。
+    /// `here` なら、読み直しになる今のタブは除く。上書きしないファイル（.zmx）はいくつ開いてもよい
+    fn tab_of_file(&self, p: &Path, here: bool) -> Option<u64> {
+        if !lensbench_project::open::is_json(p) {
+            return None;
+        }
+        let holds = |d: &&super::doc::Doc| {
+            let path = d.loc.doc_path.as_ref();
+            let path = path.filter(|p| crate::files::writes_back(p));
+            let mut at = d.reading.iter().chain(path);
+            !(here && d.id == self.d.id) && at.any(|x| docs::same_file(x, p))
+        };
+        let mut all = std::iter::once(&self.d).chain(&self.others);
+        all.find(holds).map(|d| d.id)
+    }
+
+    /// もう開いているファイル `p` のタブ `id` を出す
+    fn show_open_file(&mut self, id: u64, p: &Path) {
+        self.push_recent(&p.display().to_string());
+        self.d.docs.at_start = false;
+        self.switch_doc(id);
+        let changed = doc_save::changed_on_disk(p, self.d.loc.doc_mark.as_deref());
+        self.info(docs::already_open(&waiting::file_name(p), changed));
     }
 
     /// [`Self::open_doc`] で、最近のファイルに足さない（モデルガラスにした写しなど一時のファイル）
@@ -117,6 +146,7 @@ impl Core {
             // .zmx・系ファイルから作った組合せは元のファイルに上書きしない（保存でプロジェクトの書き先を選ばせる）
             let from_zmx = v.is_some_and(|v| v["zmx"] == json!(true));
             self.d.loc.doc_path = (!from_zmx && merged.is_none()).then(|| p.to_path_buf());
+            self.d.loc.doc_mark = v.and_then(|v| v["mark"].as_str()).map(str::to_owned);
             self.d.loc.doc_from = from_zmx.then(|| p.to_path_buf());
             {
                 let p = self.d.doc.project();
@@ -155,6 +185,7 @@ impl Core {
             return;
         }
         self.d.loc.doc_path = None;
+        self.d.loc.doc_mark = None;
         self.d.loc.doc_from = None;
         self.open(p);
     }
@@ -295,6 +326,7 @@ impl Core {
         self.d.p.combo_view = combo::View::default();
         self.d.p.sel = Default::default();
         self.d.loc.doc_path = Some(p.to_path_buf());
+        self.d.loc.doc_mark = Some(doc_save::file_mark(&b));
         self.d.loc.doc_from = None;
         {
             let p = self.d.doc.project();

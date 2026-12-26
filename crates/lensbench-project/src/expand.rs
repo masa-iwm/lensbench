@@ -1387,6 +1387,7 @@ pub(crate) fn keep_pickups(
                     "import {}: the solve of surface {} ({:?}) involves surfaces outside the range or far away (fixed to the value)",
                     z.label, q.surf, q.kind
                 ));
+                warn.extend(z.stopped_solve(q));
             }
         }
     }

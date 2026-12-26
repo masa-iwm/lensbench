@@ -359,3 +359,66 @@ fn flow_card_notices() {
     d.press_notice(row);
     assert_eq!(d.app().c.d.p.sel.card(), Some(d.card_id("mtf")));
 }
+
+/// ZPL マクロのソルブが途中で止まると、打ち換えたときも、保存して開き直したときも、状態の行と注意の一覧に、どのソルブが
+/// なぜ止まったかが出る（直す前は値が 0 になるだけだった）。直せば消える
+#[test]
+fn flow_a_macro_solve_that_stops_is_told() {
+    let dir = std::env::temp_dir().join(format!("lb_notices_macro_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let macros = |source: &str| json!([{"name": "BAD", "source": source}]);
+    let v = json!({
+        "wavelengths": [{"um": 0.6328}], "glass_catalogs": ["SCHOTT"],
+        "aperture": {"type": "epd", "value": 5},
+        "fields": {"type": "angle", "points": [[0, 0]]},
+        "macros": macros("SOLVERETURN 0.001\n"),
+        "blocks": [
+            {"type": "lens", "id": "L1", "stop": 0, "source": {"surfaces": [
+                {"radius": 50, "t": 3, "medium": "N-BK7", "semi": 5}, {"radius": -40, "semi": 5}]},
+             "surface_ops": [{"op": "add_solve", "surface": 1, "kind": "macro_curv", "param": 0}]},
+            {"type": "air", "t": 40}]
+    });
+    let f = dir.join("macro.json");
+    std::fs::write(&f, v.to_string()).unwrap();
+    let mut d = Drive::new("macro stops", open(&f.display().to_string()));
+    let row = "Error: ZPL macros: ";
+    let told = |d: &mut Drive| {
+        let one = |t: &str| t.contains("BAD of surface") && t.contains("stopped with an error");
+        let rows: Vec<_> = (d.rows().into_iter())
+            .filter(|r| r.starts_with(row))
+            .collect();
+        let st = &d.app().c.d.status;
+        assert_eq!(rows.len(), usize::from(st.error), "{rows:?} {}", st.text);
+        rows.len() == 1 && one(&rows[0]) && one(&st.text)
+    };
+    let set = |d: &mut Drive, source: &str| {
+        let t0 = d.app().c.d.doc.truth_ref().clone();
+        let mut t1 = t0.clone();
+        t1.macros = serde_json::from_value(macros(source)).unwrap();
+        let ops = lensbench_project::doc_ops::diff(&t0, &t1).unwrap();
+        d.h.state_mut().c.apply_doc_ops(&ops).unwrap();
+        d.settle_rest();
+    };
+    d.settle_rest();
+    assert!(!told(&mut d));
+    set(&mut d, "x = nosuchvar\nSOLVERETURN 1\n");
+    d.press(MARK);
+    d.settle_rest();
+    assert!(told(&mut d), "typed: {:?}", d.rows());
+    // 状態の行に出した分は、最後の操作の誤りとしては並ばない
+    let errors = d.rows().iter().filter(|r| r.starts_with("Error: ")).count();
+    assert_eq!(errors, 1, "{:?}", d.rows());
+    d.press_notice(row);
+    assert!(d.app().c.d.p.sel.elem().is_some());
+    d.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::S);
+    d.settle_rest();
+    set(&mut d, "SOLVERETURN 0.001\n");
+    assert!(!d.rows().iter().any(|r| r.starts_with(row)));
+    drop(d);
+    let mut d = Drive::new("macro stops, reopened", open(&f.display().to_string()));
+    d.settle_rest();
+    d.press(MARK);
+    assert!(told(&mut d), "opened: {:?}", d.rows());
+    drop(d);
+    std::fs::remove_dir_all(&dir).ok();
+}

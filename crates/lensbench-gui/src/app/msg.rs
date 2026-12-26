@@ -148,6 +148,8 @@ pub(super) enum Msg {
     DocOps(Vec<lensbench_project::doc_ops::DocOp>),
     /// 操作の記録を始める・やめて保存する（[`super::record`]）
     Record,
+    /// 操作の記録を保存せずにやめる
+    DropRecord,
     /// 記録した操作のファイルを選んで流し直す
     Replay,
     /// 流し直す操作（1 始まりの番号、操作）。当たらなかったら残りは当てない（[`super::record`]）
@@ -686,6 +688,7 @@ impl App {
                 }
             }
             Msg::Record => self.c.toggle_record(),
+            Msg::DropRecord => self.c.drop_record(),
             Msg::Replay => self.c.pick_replay(),
             Msg::Replayed(i, m) => {
                 if !self.c.replay_ok(i, &m) {

@@ -133,6 +133,8 @@ pub enum Cmd {
     Picked(NodeAct),
     /// 操作の記録を始める・やめて保存する
     Record,
+    /// 操作の記録を保存せずにやめる
+    DropRecord,
     /// 記録した操作のファイルを選んで流し直す
     Replay,
     /// 物を並びに足す

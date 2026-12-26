@@ -92,3 +92,26 @@ fn long_tab_names_keep_their_ends() {
     );
     assert!(wide.chars().count() < 20);
 }
+
+/// 開いた後に書き換わったファイルを見分ける。印の無い文書・無くなったファイル・同じ中身は、上書きしてよい
+#[test]
+fn a_file_changed_after_it_was_opened_is_noticed() {
+    use lensbench_docedit::doc_save::{changed_on_disk, file_mark, mark_of};
+    let dir = std::env::temp_dir().join(format!("lb-file-mark-{}", std::process::id()));
+    std::fs::create_dir_all(dir.join("sub")).unwrap();
+    let p = dir.join("a.json");
+    std::fs::write(&p, "one").unwrap();
+    let m = mark_of(&p);
+    assert_eq!(m, Some(file_mark(b"one")));
+    assert!(!changed_on_disk(&p, m.as_deref()));
+    std::fs::write(&p, "two").unwrap();
+    assert!(changed_on_disk(&p, m.as_deref()) && !changed_on_disk(&p, None));
+    std::fs::write(&p, "one").unwrap();
+    assert!(!changed_on_disk(&p, m.as_deref()));
+    // 書き方の違うパスも同じファイル
+    assert!(docs::same_file(&p, &dir.join("sub/../a.json")));
+    assert!(!docs::same_file(&p, &dir.join("b.json")));
+    std::fs::remove_file(&p).unwrap();
+    assert!(!changed_on_disk(&p, m.as_deref()));
+    std::fs::remove_dir_all(&dir).unwrap();
+}

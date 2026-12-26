@@ -33,6 +33,9 @@ pub(crate) struct Session {
     /// 文書の保存先（Ctrl+S の書き先。タブの名前）
     #[serde(skip_serializing_if = "Option::is_none")]
     pub doc_path: Option<String>,
+    /// `doc_path` を開いた・保存したときの中身の印（戻した文書で上書きする前に、書き換わっていないかを見る）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub doc_mark: Option<String>,
     /// 保存先の無い組合せを作った元のファイル（.zmx。タブの名前）
     #[serde(skip_serializing_if = "Option::is_none")]
     pub doc_from: Option<String>,
@@ -59,6 +62,7 @@ impl Default for Session {
             others: Vec::new(),
             at: 0,
             doc_path: None,
+            doc_mark: None,
             doc_from: None,
             saved: None,
         }

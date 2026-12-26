@@ -1,6 +1,8 @@
 //! 開いている文書の並び（タブ）の決まり: 足す所、次・前、閉じた後に見せる文書、最近のファイル、タブと窓の題、
 //! 閉じる前に聞く文。番号 `id` は画面が文書ごとに付ける
 
+use std::path::Path;
+
 use crate::i18n::{tr, trf};
 
 /// 最近のファイルに残す数
@@ -124,6 +126,40 @@ pub fn ask_merge(n: usize) -> (String, String) {
 /// [`ask_merge`] の答えのボタン: 1 つの文書の状態に、それぞれのタブに
 pub fn merge_choices() -> [&'static str; 2] {
     [tr("One document with states"), tr("Separate tabs")]
+}
+
+/// 同じファイルか（書き方の違うパス・リンクも）
+pub fn same_file(a: &Path, b: &Path) -> bool {
+    let full = |p: &Path| {
+        let own = || std::path::absolute(p).unwrap_or_else(|_| p.to_owned());
+        lensbench_core::vfs::canonicalize(p).unwrap_or_else(|_| own())
+    };
+    a == b || full(a) == full(b)
+}
+
+/// 開こうとしたファイル `name` がもう開いているので、そのタブを出したときの知らせ。`changed` は、開いた後にファイルが
+/// 書き換わっている
+pub fn already_open(name: &str, changed: bool) -> String {
+    match changed {
+        false => trf("{} is already open, so its tab is shown", &[&name]),
+        true => trf(
+            "{} is already open, so its tab is shown. The file has changed since it was opened; File > Reload reads it again",
+            &[&name],
+        ),
+    }
+}
+
+/// 開いた後に書き換わったファイル `name` に保存するときに聞く文: 題と本文
+pub fn ask_changed(name: &str) -> (&'static str, String) {
+    (
+        tr("The file has changed"),
+        trf("{} was changed by another tab or application after it was opened here. Overwriting it discards those changes", &[&name]),
+    )
+}
+
+/// [`ask_changed`] の答えのボタン: 別の名前で保存する（失う物が無いので先）、上書きする。閉じれば保存しない
+pub fn changed_choices() -> [&'static str; 2] {
+    [tr("Save As…"), tr("Overwrite")]
 }
 
 /// 文書 `docs` を閉じる・アプリを終える前に聞く。`one` は 1 枚を閉じるとき（まとめて閉じる・終えるなら名前を並べる）

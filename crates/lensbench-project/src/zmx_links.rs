@@ -29,11 +29,28 @@ pub(crate) struct ZmxLinks {
     pub(crate) obj_mat: Material,
     /// 取り込んだ .zmx のマクロのソルブの注意（展開した系の注意にする）
     pub(crate) macro_notes: Vec<String>,
+    /// 取り込んだ .zmx の、途中で止まるマクロのソルブ（ソルブを持ち越せずに値で固定するときに言う）
+    pub(crate) macro_stops: Vec<lensbench_core::zpl_solve::MacroStop>,
     /// 取り込んだ .zmx の ZPL マクロと、パラメータ・円錐係数・半直径のマクロのソルブ（ソルブの番号は macros の番号）
     pub(crate) macros: Vec<lensbench_core::zpl_solve::Macro>,
     pub(crate) macro_parms: Vec<lensbench_core::zpl_solve::MacroParm>,
     /// ブロックの面（座標ブレークを除いて 0 から）ごとの、取り込んだ .zmx の面番号（ブロックの `stop: i` を引く）
     pub(crate) faces: Vec<usize>,
+}
+
+impl ZmxLinks {
+    /// 値で固定するソルブ（取り込んだ .zmx の面 surf の量 what）が止まるマクロなら、その注意
+    pub(crate) fn stopped(&self, surf: usize, what: Kind) -> Option<String> {
+        let mut l = self.macro_stops.iter();
+        let q = l.find(|q| q.surf == surf && q.what == what)?;
+        Some(placed_note(&self.label, &q.text))
+    }
+
+    /// [`Self::stopped`] の、曲率・厚みのソルブ `q`
+    pub(crate) fn stopped_solve(&self, q: &lensbench_core::solves::Solve) -> Option<String> {
+        let curv = q.kind.is_curv();
+        self.stopped(q.surf, if curv { Kind::Curv } else { Kind::Thick })
+    }
 }
 
 /// ZPL マクロを取り込みごとに系のマクロの後ろに足し、パラメータ・円錐係数・半直径のマクロのソルブを、取り込んだ面に
@@ -65,6 +82,7 @@ pub(crate) fn carry_macros(
                     "import {}: the macro solve of surface {} {:?} is after a mirror, where the sign of the value is reversed (fixed to the value)",
                     z.label, q.surf, q.what
                 ));
+                warn.extend(z.stopped(q.surf, q.what));
                 continue;
             }
             let q = lensbench_core::zpl_solve::MacroParm {

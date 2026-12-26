@@ -1577,6 +1577,43 @@ fn a_gap_can_be_filled_with_a_medium() {
     assert!(e.to_string().contains("is not air"), "{e}");
 }
 
+/// プロジェクトの面の操作で付けたマクロのソルブが途中で止まると、.zmx の読込と同じように、どの面のどのソルブがなぜ
+/// 止まったかを言う（値は OpticStudio と同じ 0）。直せば消える
+#[test]
+fn a_macro_solve_of_the_project_that_stops_is_told() {
+    let txt = |source: &str| {
+        format!(
+            r#"{{ {HEAD} "macros": [{{"name": "BAD", "source": "{source}"}}],
+        "blocks": [{{"type": "stop", "semi": 4}}, {{"type": "air", "t": 10}},
+        {{"type": "lens", "id": "L", "source": {{"surfaces": [{{ "radius": 50, "t": 3, "medium": "N-BK7", "semi": 5 }}, {{"radius": -40, "semi": 5}}]}},
+          "surface_ops": [{{"op": "add_solve", "surface": 1, "kind": "macro_curv", "param": 0}},
+            {{"op": "add_macro_solve", "surface": 0, "macro": 0, "what": "k"}}]}},
+        {{"type": "air", "t": 20}}] }}"#
+        )
+    };
+    let load = |source: &str| {
+        let p = Project::from_json(&txt(source)).unwrap();
+        expand(&p, &env(), &ExpandOpts::default()).unwrap().system
+    };
+    let s = load(r"x = nosuchvar\nSOLVERETURN 1\n");
+    let j = s.image() - 1;
+    assert_eq!(s.surfaces[j].c, 0.0);
+    let w = s.macro_warnings();
+    let told = |k: usize, what: &str| {
+        let head = format!("the {what} macro solve BAD of surface {k} stopped with an error");
+        w.iter().filter(|t| t.starts_with(&head)).count()
+    };
+    assert_eq!((w.len(), told(j, "curvature")), (2, 1), "{w:?}");
+    assert!(w.iter().all(|t| t.contains(&format!("of surface {j} "))
+        || t.contains(&format!("of surface {} ", j - 1))));
+    assert!(
+        w.iter().all(|t| t.to_lowercase().contains("nosuchvar")),
+        "{w:?}"
+    );
+    let good = load(r"SOLVERETURN 0.001\n").macro_warnings();
+    assert!(good.is_empty(), "{good:?}");
+}
+
 /// プロジェクトのマクロ（名前と文）を、ブロックの surface_ops の macro_curv のソルブが番号で指して解く。
 /// マクロのファイルは読まない
 #[test]

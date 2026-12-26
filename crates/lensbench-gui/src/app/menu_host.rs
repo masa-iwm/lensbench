@@ -196,6 +196,7 @@ impl Core {
             Cmd::History => Msg::ToggleHistory,
             Cmd::Picked(a) => Msg::Picked(a),
             Cmd::Record => Msg::Record,
+            Cmd::DropRecord => Msg::DropRecord,
             Cmd::Replay => Msg::Replay,
             Cmd::Add(a) => Msg::AddThing(a),
             Cmd::Section(s) => Msg::SystemSec(s),

@@ -176,7 +176,7 @@ fn a_save_that_waits_for_a_refused_value_is_dropped() {
     type_cell(&mut h, j, Col::R, 60.0);
     let out = temp("out");
     let _ = std::fs::remove_file(&out);
-    h.state_mut().c.save_to(out.clone());
+    h.state_mut().c.save_to(out.clone(), true);
     settle(&mut h);
     refused(&h, "removed or renumbered");
     assert!(!out.exists() && h.state().c.d.save_later.is_none());
@@ -203,7 +203,7 @@ fn a_state_edit_that_waits_for_a_failed_build_is_dropped() {
     assert_eq!(h.state().c.d.p.states.pending.len(), 1);
     let out = temp("mc_out");
     let _ = std::fs::remove_file(&out);
-    h.state_mut().c.save_to(out.clone());
+    h.state_mut().c.save_to(out.clone(), true);
     settle(&mut h);
     refused(&h, "NO-SUCH-GLASS");
     assert!(h.state().c.d.p.states.pending.is_empty());

@@ -539,10 +539,67 @@ impl System {
     }
 }
 
+/// 今の系で、途中でエラーになって止まるマクロのソルブ
+#[derive(Debug, Clone, PartialEq)]
+pub struct MacroStop {
+    /// ソルブの面の番号
+    pub surf: usize,
+    /// ソルブの量
+    pub what: Kind,
+    /// 止まったことと、OpticStudio と同じく使った値・理由
+    pub text: String,
+}
+
 impl System {
-    /// マクロのソルブを外して保存された値で固定したもの（面・マクロの名前・理由）。空なら全部のマクロを解いている
+    /// マクロのソルブの注意: 外して保存された値で固定したもの（面・マクロの名前・理由）と、途中で止まるもの
+    /// （[`Self::macro_stops`]）。空なら全部のマクロを終わりまで解いている
     pub fn macro_warnings(&self) -> Vec<String> {
-        self.macro_notes.clone()
+        let stops = self.macro_stops().into_iter().map(|q| q.text);
+        self.macro_notes.iter().cloned().chain(stops).collect()
+    }
+
+    /// 途中で止まるマクロのソルブ。値は OpticStudio と同じ（それまでの値か 0、または変えない）だが、黙らない。ソルブを
+    /// どこで付けたか（.zmx の読込・プロジェクトの面の操作・後からの編集）に依らないよう、今の系で走らせて見る
+    pub fn macro_stops(&self) -> Vec<MacroStop> {
+        use crate::solves::SolveKind;
+        let solves = self.solves.iter().filter_map(|q| match q.kind {
+            SolveKind::MacroCurv { index } => {
+                Some((q.surf, index, Kind::Curv, "curvature".to_string()))
+            }
+            SolveKind::MacroThick { index } => {
+                Some((q.surf, index, Kind::Thick, "thickness".to_string()))
+            }
+            _ => None,
+        });
+        let parms = (self.macro_parms.iter()).map(|q| (q.surf, q.id, q.what, q.label()));
+        let mut out = Vec::new();
+        for (k, id, kind, what) in solves.chain(parms) {
+            let Some(m) = self.macros.get(id as usize) else {
+                continue;
+            };
+            if self.surfaces[k].ignore {
+                continue;
+            }
+            let Ok(o) = self.run_macro_outcome(m, k) else {
+                continue;
+            };
+            let Some(e) = o.error else { continue };
+            let name = &m.name;
+            let text = match o.value {
+                Some(v) => format!(
+                    "the {what} macro solve {name} of surface {k} stopped with an error and used {v} as OpticStudio does: {e}"
+                ),
+                None => format!(
+                    "the {what} macro solve {name} of surface {k} stopped with an error and left the value as OpticStudio does: {e}"
+                ),
+            };
+            out.push(MacroStop {
+                surf: k,
+                what: kind,
+                text,
+            });
+        }
+        out
     }
 }
 

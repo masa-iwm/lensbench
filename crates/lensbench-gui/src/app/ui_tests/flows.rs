@@ -25,6 +25,7 @@ mod doc_tabs;
 mod figure_bar;
 mod file_menu;
 mod glass_catalogs;
+mod lost_work;
 mod menu_bar;
 mod missing_files;
 mod new_fields;

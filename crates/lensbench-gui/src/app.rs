@@ -837,11 +837,11 @@ impl Core {
                 let d = crate::files::FileDialog::new()
                     .add_filter(tr("Project"), &["json"])
                     .set_file_name(format!("{name}.json"));
-                self.save_as(d, move |c, p| c.save_to(p));
+                self.save_as(d, move |c, p| c.save_to(p, true));
                 return;
             }
         };
-        self.save_to(path);
+        self.save_to(path, false);
     }
 
     fn info_num(&self, k: &str) -> Option<f64> {

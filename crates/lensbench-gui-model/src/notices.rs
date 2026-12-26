@@ -36,6 +36,7 @@ fn kind_label(kind: &str) -> &'static str {
         "glass_thickness" => n_("Thickness"),
         "overlap" => n_("Gap"),
         "overfill" => n_("Vignetting"),
+        "macro" => n_("ZPL macros"),
         "load" => n_("Reading the file"),
         _ => n_("Notices"),
     }
@@ -94,6 +95,16 @@ pub fn result_notes<'a>(v: &'a Value, doc: &[Notice]) -> Vec<&'a str> {
     out
 }
 
+/// 止まった・外したマクロのソルブのうち、前の注意 `before` に無かったもの（訳した文）。値が黙って 0 などになるので、
+/// 一覧のほかに下の行にも出す
+pub fn new_macro_errors(before: &[Notice], now: &[Notice]) -> Option<String> {
+    let new = now
+        .iter()
+        .filter(|n| n.kind == "macro" && !before.contains(n));
+    let l: Vec<_> = new.map(|n| lensbench_core::i18n::tr(&n.text)).collect();
+    (!l.is_empty()).then(|| l.join("\n"))
+}
+
 /// 一覧に並べる物（画面が、毎フレーム借りて作る）
 #[derive(Default)]
 pub struct Found<'a> {
@@ -124,10 +135,18 @@ fn card_row(id: u64, card: &str, text: &str) -> Row {
 }
 
 impl Found<'_> {
+    /// 最後の操作の誤り。文書の誤りを下の行にも出したもの（[`new_macro_errors`]）は、文書の行だけにする
+    fn last(&self) -> Option<&str> {
+        let t = self.last_error?;
+        let mut bad = self.doc.iter().filter(|n| n.error);
+        let own = bad.any(|n| t.contains(&*lensbench_core::i18n::tr(&n.text)));
+        (!own).then_some(t)
+    }
+
     /// 一覧の行（誤りが先）。`card` は解析の名前（サブコマンド → 画面の名前）
     pub fn rows(&self, card: &dyn Fn(&str) -> String) -> Vec<Row> {
         let mut out = Vec::new();
-        if let Some(t) = self.last_error {
+        if let Some(t) = self.last() {
             out.push(Row {
                 error: true,
                 kind: n_("Last operation"),
@@ -185,7 +204,7 @@ impl Found<'_> {
     /// 誤りの数と、注意の数（毎フレーム呼ぶので文を作らない）
     pub fn counts(&self) -> (usize, usize) {
         let bad = self.doc.iter().filter(|n| n.error).count();
-        let errors = bad + self.cards.len() + usize::from(self.last_error.is_some());
+        let errors = bad + self.cards.len() + usize::from(self.last().is_some());
         let notes =
             self.doc.len() - bad + self.clipping.len() + usize::from(!self.builtin.is_empty());
         (errors, notes)

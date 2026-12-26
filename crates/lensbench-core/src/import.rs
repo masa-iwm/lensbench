@@ -81,22 +81,12 @@ fn attach_macro(s: &mut System, q: MacroRequest) {
                 crate::notimpl!("surface type {:?} {what}", s.surfaces[k].typ());
             }
         }
-        let o = s.run_macro_outcome(&m, k)?;
-        Ok((m, o))
+        s.run_macro_outcome(&m, k)?;
+        Ok(m)
     });
     match got {
-        Ok((m, o)) => {
-            // 途中で止まったマクロ: 値は OpticStudio と同じ（それまでの値か 0、または変えない）だが黙らない
-            if let Some(e) = &o.error {
-                s.rx_mut().macro_notes.push(match o.value {
-                    Some(v) => format!(
-                        "the {what} macro solve {name} of surface {k} stopped with an error and used {v} as OpticStudio does: {e}"
-                    ),
-                    None => format!(
-                        "the {what} macro solve {name} of surface {k} stopped with an error and left the value as OpticStudio does: {e}"
-                    ),
-                });
-            }
+        Ok(m) => {
+            // 途中で止まるマクロも付ける（値は OpticStudio と同じ。止まったことは [`System::macro_stops`] が言う）
             let id = match s
                 .macros
                 .iter()

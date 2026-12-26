@@ -16,6 +16,8 @@ pub(super) struct Ask {
     then: Then,
     /// 作ったフレームか（そのフレームの Enter は答えに取らない）
     fresh: bool,
+    /// 保存の途中の確かめか（保存してから閉じるのは、答えを待つ）
+    pub(super) saves: bool,
     /// Web 版: 確かめを出した別の窓のパネル（その窓に出す）
     #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
     from: Option<u64>,
@@ -57,6 +59,7 @@ impl Core {
             labels: labels.map(str::to_string),
             then: Box::new(then),
             fresh: true,
+            saves: false,
             from: self.drawing_in,
         });
         // メニューの名前・項目に打つつもりの Enter を、答えに取らない
@@ -67,6 +70,11 @@ impl Core {
             self.doc_req = Some(super::doc::DocAct::Switch(self.d.id));
             self.fx.push(msg::Effect::Front);
         }
+    }
+
+    /// 今の文書の保存の途中で聞いているか
+    pub(super) fn asks_to_save(&self) -> bool {
+        self.d.ask.as_ref().is_some_and(|a| a.saves)
     }
 
     /// 答えを待っている確かめを出した別の窓のパネル

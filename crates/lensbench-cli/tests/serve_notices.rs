@@ -581,6 +581,36 @@ fn coatings_without_data_are_listed() {
     }
 }
 
+/// 途中で止まる ZPL マクロのソルブは誤りの行で、要素を指す。マクロを直すと消える。面の操作で付けたソルブでも（直す前は
+/// .zmx を読んだときだけ、読んだときの注意として出た）
+#[test]
+fn a_macro_solve_that_stops_is_an_error_of_its_element() {
+    let sv = Session::default();
+    let doc = |source: &str| {
+        let mut p = project(
+            json!({"pixels": [100, 100], "pixel_um": 5, "qe": [[0.4, 0.5], [0.8, 0.5]]}),
+            json!({"id": "src", "power_w": 0.001, "spectrum": {"gaussian": {"center_um": 0.6328, "fwhm_um": 0.001}}}),
+        );
+        p["macros"] = json!([{"name": "BAD", "source": source}]);
+        p["blocks"][2] = json!({"type": "lens", "id": "L", "source": {"surfaces": [
+            {"radius": 50, "t": 3, "medium": "N-BK7", "semi": 5}, {"radius": -40, "semi": 5}]},
+            "surface_ops": [{"op": "add_solve", "surface": 1, "kind": "macro_curv", "param": 0}]});
+        p
+    };
+    open(&sv, doc("x = nosuchvar\nSOLVERETURN 1\n"));
+    let n = notices(&sv);
+    let m: Vec<_> = (n.iter())
+        .filter(|x| x.text.contains("stopped with an error"))
+        .collect();
+    assert_eq!(m.len(), 1, "{n:?}");
+    assert_eq!((m[0].kind.as_str(), m[0].error), ("macro", true));
+    assert_eq!(m[0].target, Some(Target::Block("L".into())));
+    assert!(m[0].text.contains("BAD of surface"), "{}", m[0].text);
+    open(&sv, doc("SOLVERETURN 0.01\n"));
+    let n = notices(&sv);
+    assert!(!n.iter().any(|x| x.kind == "macro"), "{n:?}");
+}
+
 /// 置き場から取れない膜は、同じ理由なら 1 行にまとめ、理由が違えば分ける
 #[test]
 fn coatings_lost_for_one_reason_share_a_line() {

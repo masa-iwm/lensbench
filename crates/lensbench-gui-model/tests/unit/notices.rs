@@ -1,7 +1,7 @@
 //! 注意の一覧の行
 
 use lensbench_gui_model::notices::{
-    clipping, copy_text, head_text, result_notes, At, Clip, Found, Row,
+    clipping, copy_text, head_text, new_macro_errors, result_notes, At, Clip, Found, Row,
 };
 use lensbench_project::notices::{Notice, Target};
 use serde_json::json;
@@ -88,4 +88,32 @@ fn result_notes_leave_out_the_ones_of_the_document() {
     assert_eq!(result_notes(&v, &doc), ["capped", "n"]);
     assert_eq!(result_notes(&v, &[]), ["fitted", "capped", "n"]);
     assert!(result_notes(&json!({"error": "x"}), &[]).is_empty());
+}
+
+/// 新しく止まったマクロのソルブだけを下の行に出す。出した誤りは、文書の誤りと別には数えも並べもしない
+#[test]
+fn a_new_macro_error_is_told_once() {
+    let notice = |kind: &str, text: &str| Notice {
+        kind: kind.into(),
+        error: true,
+        text: text.into(),
+        target: None,
+    };
+    let (a, b) = (notice("macro", "A stopped"), notice("macro", "B stopped"));
+    let old = [a.clone(), notice("mech", "hits")];
+    let now = [a, b, notice("mech", "hits more")];
+    let said = new_macro_errors(&old, &now);
+    assert_eq!(said.as_deref(), Some("B stopped"));
+    assert_eq!(new_macro_errors(&now, &now), None);
+    assert_eq!(new_macro_errors(&now, &[]), None);
+    let both = new_macro_errors(&[], &now);
+    assert_eq!(both.as_deref(), Some("A stopped\nB stopped"));
+    let mut f = Found {
+        last_error: both.as_deref(),
+        doc: &now,
+        ..Found::default()
+    };
+    assert_eq!((f.counts().0, f.rows(&|c| c.into()).len()), (3, 3));
+    f.last_error = Some("another");
+    assert_eq!((f.counts().0, f.rows(&|c| c.into()).len()), (4, 4));
 }

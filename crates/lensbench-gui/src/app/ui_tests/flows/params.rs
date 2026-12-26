@@ -72,7 +72,7 @@ fn flow_params_are_saved() {
         assert!(close(value(&d, n), x), "{n}: {}", value(&d, n));
     }
     let file = std::env::temp_dir().join(format!("lb-gui-params-{}.json", std::process::id()));
-    d.h.state_mut().c.save_to(file.clone());
+    d.h.state_mut().c.save_to(file.clone(), true);
     d.settle();
     let names: Vec<&str> = want.iter().map(|x| x.0).collect();
     let d = reopen(d, &file, &names);
@@ -268,7 +268,7 @@ fn flow_params_saved_while_rebuilding() {
         drag(&mut d, n);
         let name = format!("lb-gui-params-soon-{}-{i}.json", std::process::id());
         let file = std::env::temp_dir().join(name);
-        d.h.state_mut().c.save_to(file.clone());
+        d.h.state_mut().c.save_to(file.clone(), true);
         // まだ書いていない値があるうちは、保存した・変更は無い、と言わない
         let c = &d.app().c;
         assert_eq!(c.saving(), !file.exists(), "{n}");
@@ -302,7 +302,7 @@ fn flow_params_refused_while_saving() {
     d.h.step();
     d.h.state_mut()
         .update(Msg::SetParam("M1_air.t".into(), was + 1.0));
-    d.h.state_mut().c.save_to(file.clone());
+    d.h.state_mut().c.save_to(file.clone(), true);
     assert!(d.app().c.saving() && !file.exists());
     d.settle_rest();
     let c = &d.app().c;
@@ -313,7 +313,7 @@ fn flow_params_refused_while_saving() {
         c.d.status.text
     );
     assert!(!c.saving() && !file.exists());
-    d.h.state_mut().c.save_to(file.clone());
+    d.h.state_mut().c.save_to(file.clone(), true);
     assert!(file.exists());
     let _ = std::fs::remove_file(&file);
 }
@@ -340,7 +340,7 @@ fn flow_params_leave_the_document() {
             let read = json!({ "doc": d.h.state_mut().c.d.doc.mark().file(), "gui": {} });
             set_while_busy(&mut d, n, 2.2);
             let c = &mut d.h.state_mut().c;
-            c.save_to(file.clone());
+            c.save_to(file.clone(), true);
             assert!(c.saving(), "{n}");
             if new {
                 c.new_system();
@@ -423,7 +423,7 @@ fn flow_params_saved_after_the_undo() {
                 c.new_system();
             }
             c.set_param(n.to_string(), 3.3);
-            c.save_to(file.clone());
+            c.save_to(file.clone(), true);
             assert!(c.saving() && c.d.dirty() && !file.exists(), "{n} {order}");
             if order == 1 {
                 c.new_system();

@@ -28,6 +28,7 @@ pub(super) struct NewSnap {
     built_combo: crate::combo_doc::Snap,
     combo_path: Option<PathBuf>,
     doc_path: Option<PathBuf>,
+    doc_mark: Option<String>,
     doc_from: Option<PathBuf>,
     saved_combo: crate::combo_doc::Snap,
     /// 実行の履歴（回っている実行は今の画面に残す）
@@ -48,7 +49,7 @@ pub(super) struct DocHist {
     /// 開くの前に段を積み、まだ読めていない（読めなければ前の文書に戻す）
     pub(super) opening: bool,
     /// 次に開くのは起動で渡されたファイル（[`Core::open_at_start`]）
-    at_start: bool,
+    pub(super) at_start: bool,
     /// 読めたら、開くの前に積んだ段を消す（前の文書に失うものが無い。[`Core::push_opening`]）
     forget: bool,
 }
@@ -116,6 +117,7 @@ impl Core {
             built_combo: std::mem::take(&mut self.d.loc.built_combo),
             combo_path: self.d.loc.combo_path.take(),
             doc_path: self.d.loc.doc_path.take(),
+            doc_mark: self.d.loc.doc_mark.take(),
             doc_from: self.d.loc.doc_from.take(),
             saved_combo: std::mem::take(&mut self.d.loc.saved_combo),
             runs: self.d.p.runs.leave(),
@@ -256,6 +258,7 @@ impl Core {
         self.d.loc.built_combo = n.built_combo;
         self.d.loc.combo_path = n.combo_path;
         self.d.loc.doc_path = n.doc_path;
+        self.d.loc.doc_mark = n.doc_mark;
         self.d.loc.doc_from = n.doc_from;
         self.d.loc.saved_combo = n.saved_combo;
         self.d.p.runs.rejoin(n.runs);
