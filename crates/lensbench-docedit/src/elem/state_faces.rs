@@ -59,6 +59,31 @@ pub(crate) fn owns_face(
     }
 }
 
+/// 状態 n が要素 id の面 surface の形・厚みの値 kind（変数の名前の種類: `c`・`r`・`k`・`t`・非球面などの係数）を、基本と違う値に
+/// しているか。状態が要素の中身を丸ごと替えていれば、どの値も
+pub fn state_changes_shape(
+    p: &lensbench_project::Project,
+    n: &str,
+    id: &str,
+    surface: usize,
+    kind: &str,
+) -> bool {
+    let set = (p.states.iter().find(|s| s.name == n)).and_then(|s| s.set.get(id));
+    if set.is_some_and(|m| m.keys().any(|k| INSIDE.contains(&k.as_str()))) {
+        return true;
+    }
+    let owns = |f: &str| owns_face(p, n, id, surface, f);
+    match kind {
+        "c" | "r" | "radius" => owns("r"),
+        "k" | "conic" => owns("k") || owns("conic") || owns("shape"),
+        "t" => owns("t"),
+        _ => ["asph", "shape", "toroid"].into_iter().any(owns),
+    }
+}
+
+/// 要素の中身（面の並び・型番）の項目
+const INSIDE: [&str; 5] = ["source", "surface", "surfaces", "vendor", "part"];
+
 /// 文書 p の状態 n の、要素 id の面 surface の値 field を value にする操作（None は基本の値に戻す）。状態の並びが
 /// 無ければ基本の並びから始め、基本と同じ並びになれば状態の並びをやめる。面を持たない要素・文書に無い要素は None
 pub fn state_face_ops(

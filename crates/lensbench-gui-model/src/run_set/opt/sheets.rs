@@ -159,7 +159,7 @@ impl Sheet for VarSheet<'_> {
             }
             _ => Cell::text(v.configs.clone())
                 .hint(tr("All"))
-                .tip(tr("States it applies to (comma separated, empty = all)")),
+                .tip(tr("States it applies to (comma separated, empty = all). A value that differs between the states becomes a variable of its own in each of them")),
         }
     }
     fn set(&mut self, row: usize, col: usize, text: &str) -> Result<(), String> {

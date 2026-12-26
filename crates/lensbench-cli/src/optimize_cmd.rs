@@ -113,7 +113,6 @@ pub(crate) fn optimize(a: OptimizeArgs) -> Result<(bool, Value), AppError> {
         ));
     }
     let (mut systems, mut spans, states) = config_sel::optimize_systems(&c, &sel)?;
-    // 範囲を書いていない変数は、プロジェクトの ranges の範囲（構成ごとの状態を当てた値から）
     let src = lensbench_project::open::Source::read(&c.file).ok();
     let p = src
         .as_ref()
@@ -122,9 +121,6 @@ pub(crate) fn optimize(a: OptimizeArgs) -> Result<(bool, Value), AppError> {
             p.with_stage_ranges(|| lensbench_project::Registered::load(&c.spec().lens_catalog))
         })
         .transpose()?;
-    for w in lensbench_design::dls_spec::fill_ranges(&mut vars, p.as_deref(), &states) {
-        eprintln!("{}", lensbench_core::i18n::warning(&w));
-    }
     let s = systems[0].clone();
     let mut specs: Vec<Value> = Vec::new();
     let mut zmx_rows = Vec::new();
@@ -136,6 +132,11 @@ pub(crate) fn optimize(a: OptimizeArgs) -> Result<(bool, Value), AppError> {
         }
         zmx_rows = z.rows;
         merit = Merit::None;
+    }
+    lensbench_design::var_states::split_by_value(&mut vars, &systems, &spans);
+    // 範囲を書いていない変数は、プロジェクトの ranges の範囲（構成ごとの状態を当てた値から）
+    for w in lensbench_design::dls_spec::fill_ranges(&mut vars, p.as_deref(), &states) {
+        eprintln!("{}", lensbench_core::i18n::warning(&w));
     }
     let n_zmx = specs.len();
     specs.extend(base.terms.iter().map(|t| t.to_value()));
@@ -183,7 +184,10 @@ pub(crate) fn optimize(a: OptimizeArgs) -> Result<(bool, Value), AppError> {
     let stop = r.stop.as_str();
     let names = op.var_names(&p);
     let vs = search_cmd::vars_json(&names, &p, &run);
-    let notes = run.notes(&p, &names);
+    let mut notes = run.notes(&p, &names);
+    notes.extend(lensbench_design::var_states::merged_notes(
+        &names, &r.x0, &run.x,
+    ));
     for n in &notes {
         eprintln!("{}", lensbench_core::i18n::warning(n));
     }

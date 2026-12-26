@@ -81,7 +81,7 @@ pub(super) fn ui(
         .color(weak),
     );
     ui.separator();
-    if c.states.is_empty() {
+    if p.state_cands(c).is_empty() {
         ui.label(
             RichText::new(tr(
                 "In a project with states, several states can be evaluated together.",
@@ -93,10 +93,10 @@ pub(super) fn ui(
     }
     ui.horizontal_wrapped(|ui| {
         ui.label(tr("States evaluated together"));
-        for s in &c.states {
-            let mut on = p.states.contains(s);
-            if ui.checkbox(&mut on, s).changed() {
-                p.set_state(c, s, on);
+        for s in p.state_cands(c) {
+            let mut on = p.states.contains(&s);
+            if ui.checkbox(&mut on, &s).changed() {
+                p.set_state(c, &s, on);
             }
         }
     });

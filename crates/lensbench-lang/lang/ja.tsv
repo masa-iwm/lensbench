@@ -4490,3 +4490,5 @@ the system is afocal, so the targets were left empty	システムがアフォー
 the system has no states	システムに状態がありません
 gradient index profile file	屈折率分布のファイル
 the automatic semi-diameter of the stop was written as a fixed value (it sets the aperture of a state)	絞りの自動のクリア半径を固定の値にして書きました（状態の開口を決めるため）
+{}: the states started from different values and all ended at the same value, because nothing in the merit function keeps them apart (add a term per state, such as a focal length target, or solve the zoom curves)	{}: 状態ごとに違う値から始めて、どの状態も同じ値に着きました。メリットファンクションに状態を分ける項がないためです（焦点距離の目標など、状態ごとの項を足すか、ズームカーブで解いてください）
+a radius variable is flat in one configuration and curved in another (vary the curvature, c)	半径の変数の面が、平面の状態と曲面の状態の両方にあります（曲率 c を変数にしてください）

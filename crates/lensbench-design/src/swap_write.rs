@@ -48,6 +48,11 @@ impl Written {
     }
 }
 
+/// 状態・光束 name の系が行 at の値を基本から読むか（状態が変えても写してもいない）
+pub fn follows_base(p: &Project, name: &str, at: &ValueAt) -> bool {
+    !p.state_of(name).is_some_and(|s| changes(s, at))
+}
+
 /// 状態 s が行 at をほかの行から写しているか
 fn picks(s: &State, at: &ValueAt) -> bool {
     s.picks.iter().any(|k| k.to == *at)

@@ -4,6 +4,9 @@ use lensbench_design::views::{GlassChangeView, GlassView, OptimizeView};
 use lensbench_gui_model::run_apply::opt::{
     plan_glass, result_glass_configs, result_resets, GlassApply,
 };
+use lensbench_gui_model::run_apply::opt_states::{refusal, state_values};
+use lensbench_project::Project;
+use serde_json::{json, Value};
 
 /// 結果の置き換えたガラス: 面ごとに最後の材料、元に戻すときは最初の材料
 #[test]
@@ -147,4 +150,118 @@ fn plan_glass_writes_base_and_states() {
     assert_eq!(p.base, None);
     assert!(!p.base_kept);
     assert_eq!(p.writes, vec![(s("B"), s("V"))]);
+}
+
+/// 玉 L1・群 G・玉 L2 と間隔 d1・d2。状態 a は基本のまま、b は G と d2 を、c は G を変えている
+fn zoomed() -> Project {
+    let lens = |id: &str| {
+        json!({"type": "lens", "id": id, "source": {"surfaces": [
+            {"radius": 50.0, "t": 3.0, "medium": "N-BK7"}, {"radius": -50.0}]}})
+    };
+    let set = json!({"G": {"shift": 2.0}, "d2": {"t": 7.0},
+        "L2": {"surface_edits": [{"surface": 0, "set": {"radius": 40}}]}});
+    let p = json!({
+        "format": "lensbench-project", "format_version": 2,
+        "wavelengths": [{"um": 0.55}], "aperture": {"type": "epd", "value": 4},
+        "fields": {"type": "angle", "points": [[0, 0]]},
+        "blocks": [lens("L1"), {"type": "air", "id": "d1", "t": 5.0},
+            {"type": "group", "id": "G", "blocks": [lens("L3")]},
+            {"type": "air", "id": "d2", "t": 6.0}, lens("L2"), {"type": "air", "id": "back", "t": 40.0}],
+        "states": [{"name": "a"}, {"name": "b", "set": set}, {"name": "c", "set": {"G": {"shift": 5.0}}}],
+    });
+    Project::from_json(&p.to_string()).unwrap()
+}
+
+/// 変数 (名前, 値, 効く状態の番号) の結果。開いている系に効くのは、状態 1 に効く物
+fn result(vars: &[(&str, f64, Option<&[usize]>)]) -> OptimizeView {
+    OptimizeView {
+        names: vars.iter().map(|v| v.0.into()).collect(),
+        own: vars.iter().map(|v| v.1).collect(),
+        configs: vars.iter().map(|v| v.2.map(<[usize]>::to_vec)).collect(),
+        applicable: vars
+            .iter()
+            .map(|v| v.2.is_none_or(|c| c.contains(&1)))
+            .collect(),
+        ..Default::default()
+    }
+}
+
+/// 状態を並べた結果は、開いている状態によらず、効いたどの状態でもその値になるように書く
+#[test]
+fn results_over_states_go_to_the_states_they_were_solved_for() {
+    let t = zoomed();
+    let all = ["a", "b", "c"].map(String::from);
+    let at = |p: &Project, n: &str| {
+        let q = p.with_state(n).unwrap();
+        let v = serde_json::to_value(&q.blocks).unwrap();
+        [&v[1]["t"], &v[2]["shift"], &v[3]["t"]].map(|x| x.as_f64().unwrap_or(0.0))
+    };
+    let put = |r: &OptimizeView, states: &[String], shown: Option<&str>| {
+        let v = state_values(&t, r, states, shown)?;
+        let p = lensbench_project::doc_ops::apply(&t, &v.ops)?;
+        Ok::<_, String>((p, v.rest))
+    };
+    let r = result(&[
+        ("d1.t", 8.0, None),
+        ("G.shift", 0.5, Some(&[1])),
+        ("G.shift", 2.5, Some(&[2])),
+        ("G.shift", 5.5, Some(&[3])),
+        ("d2.t", 6.5, Some(&[1, 3])),
+        ("d2.t", 7.5, Some(&[2])),
+        ("L1:0.c", 0.01, None),
+    ]);
+    for shown in [None, Some("a"), Some("b")] {
+        let (p, rest) = put(&r, &all, shown).unwrap();
+        assert_eq!(at(&p, "a"), [8.0, 0.5, 6.5]);
+        assert_eq!(at(&p, "b"), [8.0, 2.5, 7.5]);
+        assert_eq!(at(&p, "c"), [8.0, 5.5, 6.5]);
+        // 共通の値は基本に書き、状態の値を増やさない
+        assert!(p.states.iter().all(|s| !s.set.contains_key("d1")));
+        assert_eq!(rest, [("L1:0.c".to_string(), 0.01)]);
+    }
+    // 並べたほかの状態も基本に従うなら、基本は変えずに、効いた状態の値にする
+    let (p, _) = put(&result(&[("d1.t", 9.0, Some(&[2]))]), &all, None).unwrap();
+    assert_eq!(["a", "b", "c"].map(|n| at(&p, n)[0]), [5.0, 9.0, 5.0]);
+    // 開いている状態だけを回したときも、その状態の群の移動に入る（間隔は面の表と同じ所へ）
+    let one = result(&[("G.shift", 3.0, None), ("d2.t", 6.0, None)]);
+    let (p, rest) = put(&one, &[], Some("b")).unwrap();
+    assert_eq!(["a", "b", "c"].map(|n| at(&p, n)[1]), [0.0, 3.0, 5.0]);
+    assert_eq!(rest, [("d2.t".to_string(), 6.0)]);
+    assert!(put(&result(&[("d1.t", -1.0, None)]), &all, None).is_err());
+}
+
+/// 結果を入れられない変数は、回す前に理由を出す。群の移動・間隔は断らない
+#[test]
+fn variables_that_cannot_be_applied_are_refused_before_the_run() {
+    let mut t = zoomed();
+    t.states[2].set.insert(
+        "L1".into(),
+        serde_json::from_value(json!({"decenter": [1, 0]})).unwrap(),
+    );
+    let why = |v: Value, states: Value| refusal(&t, &json!({"vars": [v], "configs": states}));
+    let all = json!(["a", "b", "c"]);
+    for v in [
+        json!("G.shift"),
+        json!("d2.t=0:9"),
+        json!({"name": "d1.t", "configs": [2]}),
+        json!("L1:0.c"),
+        json!("L2:1.c"),
+        json!("7.t"),
+    ] {
+        assert_eq!(why(v.clone(), all.clone()), None, "{v}");
+    }
+    for (v, says) in [
+        (json!("L2:0.c"), "the states change this value"),
+        (
+            json!({"name": "L1:0.c", "configs": [1]}),
+            "in some of the states",
+        ),
+        (json!("L1.decenter/0"), "states change its decenter or tilt"),
+    ] {
+        let e = why(v.clone(), all.clone()).unwrap_or_default();
+        assert!(e.contains(says), "{v}: {e}");
+    }
+    // 1 つの状態なら、面の表と同じ所に入る。.zmx のコンフィグの番号は文書の状態でない
+    assert_eq!(why(json!("L2:0.c"), json!(["b"])), None);
+    assert_eq!(why(json!("L2:0.c"), json!([1, 2])), None);
 }

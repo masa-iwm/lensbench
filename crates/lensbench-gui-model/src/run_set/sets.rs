@@ -189,11 +189,12 @@ impl SetsRef<'_> {
     }
 }
 
-/// 種類 kinds の設定の名前 lost が、今の文書に無い物を指すことの知らせ
+/// 種類 kinds の設定の名前 lost が、今の文書に無い物を指すことの知らせと直し方
 pub fn gone_note(kinds: &[RunKind], lost: &[String]) -> String {
-    gone_in(
-        &kinds.iter().map(|k| tr(k.label())).collect::<Vec<_>>(),
-        lost,
+    let of: Vec<&str> = kinds.iter().map(|k| tr(k.label())).collect();
+    trf(
+        "{} (change or remove the settings marked with ?)",
+        &[&gone_in(&of, lost)],
     )
 }
 

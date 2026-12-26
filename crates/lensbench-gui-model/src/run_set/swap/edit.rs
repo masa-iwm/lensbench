@@ -2,6 +2,7 @@
 
 use lensbench_gui_base::i18n::trf;
 
+use super::super::follow::GONE;
 use super::doc::Cands;
 use super::sheets::columns;
 use super::{SlotRow, Start, SwapSet, VarRow};
@@ -81,13 +82,20 @@ impl SwapSet {
         self.starts.push(row);
     }
 
+    /// 選べる状態: 系の状態と、選んだ後に無くなった状態（印 [`GONE`] の付いた名前。外せるように並べる）
+    pub fn state_cands(&self, c: &Cands) -> Vec<String> {
+        let gone = self.states.iter().filter(|s| s.contains(GONE));
+        let gone = gone.filter(|s| !c.states.contains(s));
+        c.states.iter().chain(gone).cloned().collect()
+    }
+
     /// 状態 `name` を一緒に評価するか。並びは系の状態の順
     pub fn set_state(&mut self, c: &Cands, name: &str, on: bool) {
         self.states.retain(|x| x != name);
         if on {
             self.states.push(name.into());
             self.states
-                .sort_by_key(|x| c.states.iter().position(|y| y == x));
+                .sort_by_key(|x| c.states.iter().position(|y| y == x).unwrap_or(usize::MAX));
         }
     }
 

@@ -51,21 +51,21 @@ examples/projects/P16_twyman_green.json valued Some("test arm") moves: 9d567d9b1
 examples/projects/P16_twyman_green.json valued Some("reference arm") airs: 606360d6b3fc4e91
 examples/projects/P16_twyman_green.json valued Some("reference arm") moves: 9d567d9b1b810262
 examples/projects/P17_zoom_three_groups.json plain None airs: 3ce3e9c16b6d946e
-examples/projects/P17_zoom_three_groups.json plain None moves: abe60710572d79ae
+examples/projects/P17_zoom_three_groups.json plain None moves: 017f413d5e35560e
 examples/projects/P17_zoom_three_groups.json plain Some("wide") airs: 3ce3e9c16b6d946e
-examples/projects/P17_zoom_three_groups.json plain Some("wide") moves: abe60710572d79ae
+examples/projects/P17_zoom_three_groups.json plain Some("wide") moves: 017f413d5e35560e
 examples/projects/P17_zoom_three_groups.json plain Some("mid") airs: 3ce3e9c16b6d946e
-examples/projects/P17_zoom_three_groups.json plain Some("mid") moves: abe60710572d79ae
+examples/projects/P17_zoom_three_groups.json plain Some("mid") moves: 017f413d5e35560e
 examples/projects/P17_zoom_three_groups.json plain Some("tele") airs: 3ce3e9c16b6d946e
-examples/projects/P17_zoom_three_groups.json plain Some("tele") moves: abe60710572d79ae
+examples/projects/P17_zoom_three_groups.json plain Some("tele") moves: 017f413d5e35560e
 examples/projects/P17_zoom_three_groups.json valued None airs: 3ce3e9c16b6d946e
-examples/projects/P17_zoom_three_groups.json valued None moves: 720552830f013559
+examples/projects/P17_zoom_three_groups.json valued None moves: 9d917115b9aead4d
 examples/projects/P17_zoom_three_groups.json valued Some("wide") airs: 3ce3e9c16b6d946e
-examples/projects/P17_zoom_three_groups.json valued Some("wide") moves: 720552830f013559
+examples/projects/P17_zoom_three_groups.json valued Some("wide") moves: 9d917115b9aead4d
 examples/projects/P17_zoom_three_groups.json valued Some("mid") airs: 3ce3e9c16b6d946e
-examples/projects/P17_zoom_three_groups.json valued Some("mid") moves: 720552830f013559
+examples/projects/P17_zoom_three_groups.json valued Some("mid") moves: 9d917115b9aead4d
 examples/projects/P17_zoom_three_groups.json valued Some("tele") airs: 3ce3e9c16b6d946e
-examples/projects/P17_zoom_three_groups.json valued Some("tele") moves: 720552830f013559
+examples/projects/P17_zoom_three_groups.json valued Some("tele") moves: 9d917115b9aead4d
 examples/projects/P18_swap_two.json plain None airs: f05310fb8e696897
 examples/projects/P18_swap_two.json plain None moves: 68a4232b1792932c
 examples/projects/P18_swap_two.json valued None airs: f05310fb8e696897
@@ -203,21 +203,21 @@ examples/projects/P5_triplet_blocks.json valued Some("Config 1") moves: fccce755
 examples/projects/P5_triplet_blocks.json valued Some("Config 2") airs: bc295bc785593539
 examples/projects/P5_triplet_blocks.json valued Some("Config 2") moves: fccce755c11742d8
 examples/projects/P6_states_focus_group.json plain None airs: 18f583fad9662489
-examples/projects/P6_states_focus_group.json plain None moves: 809f51c82cce2633
+examples/projects/P6_states_focus_group.json plain None moves: ef0d20674309f2da
 examples/projects/P6_states_focus_group.json plain Some("far") airs: 18f583fad9662489
-examples/projects/P6_states_focus_group.json plain Some("far") moves: 809f51c82cce2633
+examples/projects/P6_states_focus_group.json plain Some("far") moves: ef0d20674309f2da
 examples/projects/P6_states_focus_group.json plain Some("near") airs: 18f583fad9662489
-examples/projects/P6_states_focus_group.json plain Some("near") moves: 809f51c82cce2633
+examples/projects/P6_states_focus_group.json plain Some("near") moves: ef0d20674309f2da
 examples/projects/P6_states_focus_group.json plain Some("no L3") airs: 18f583fad9662489
-examples/projects/P6_states_focus_group.json plain Some("no L3") moves: 809f51c82cce2633
+examples/projects/P6_states_focus_group.json plain Some("no L3") moves: ef0d20674309f2da
 examples/projects/P6_states_focus_group.json valued None airs: 18f583fad9662489
-examples/projects/P6_states_focus_group.json valued None moves: b59f176daa864920
+examples/projects/P6_states_focus_group.json valued None moves: 138b4632f90413f3
 examples/projects/P6_states_focus_group.json valued Some("far") airs: 18f583fad9662489
-examples/projects/P6_states_focus_group.json valued Some("far") moves: b59f176daa864920
+examples/projects/P6_states_focus_group.json valued Some("far") moves: 138b4632f90413f3
 examples/projects/P6_states_focus_group.json valued Some("near") airs: 18f583fad9662489
-examples/projects/P6_states_focus_group.json valued Some("near") moves: b59f176daa864920
+examples/projects/P6_states_focus_group.json valued Some("near") moves: 138b4632f90413f3
 examples/projects/P6_states_focus_group.json valued Some("no L3") airs: 18f583fad9662489
-examples/projects/P6_states_focus_group.json valued Some("no L3") moves: b59f176daa864920
+examples/projects/P6_states_focus_group.json valued Some("no L3") moves: 138b4632f90413f3
 examples/projects/P7_zmx_groups.json plain None airs: 598786cce74cacc0
 examples/projects/P7_zmx_groups.json plain None moves: 536210bb95eb834e
 examples/projects/P7_zmx_groups.json plain Some("g2 forward") airs: 598786cce74cacc0
@@ -247,30 +247,30 @@ examples/projects/P9_catalog_three.json valued Some("Config 1") moves: e0c01ec78
 examples/projects/P9_catalog_three.json valued Some("Config 2") airs: 6827e6c9188a205c
 examples/projects/P9_catalog_three.json valued Some("Config 2") moves: e0c01ec7866f5a93
 crates/lensbench-docedit/tests/data/doc_edit/syn1.json plain None airs: 471ce905a73d4bcd
-crates/lensbench-docedit/tests/data/doc_edit/syn1.json plain None moves: 009f655f65999e03
+crates/lensbench-docedit/tests/data/doc_edit/syn1.json plain None moves: 41c52bb686e25cda
 crates/lensbench-docedit/tests/data/doc_edit/syn1.json plain Some("far") airs: 471ce905a73d4bcd
-crates/lensbench-docedit/tests/data/doc_edit/syn1.json plain Some("far") moves: 009f655f65999e03
+crates/lensbench-docedit/tests/data/doc_edit/syn1.json plain Some("far") moves: 41c52bb686e25cda
 crates/lensbench-docedit/tests/data/doc_edit/syn1.json plain Some("near") airs: 471ce905a73d4bcd
-crates/lensbench-docedit/tests/data/doc_edit/syn1.json plain Some("near") moves: 009f655f65999e03
+crates/lensbench-docedit/tests/data/doc_edit/syn1.json plain Some("near") moves: 41c52bb686e25cda
 crates/lensbench-docedit/tests/data/doc_edit/syn1.json valued None airs: 471ce905a73d4bcd
-crates/lensbench-docedit/tests/data/doc_edit/syn1.json valued None moves: f748bdd6efdcc89d
+crates/lensbench-docedit/tests/data/doc_edit/syn1.json valued None moves: d4bc1fd0832d2e44
 crates/lensbench-docedit/tests/data/doc_edit/syn1.json valued Some("far") airs: 471ce905a73d4bcd
-crates/lensbench-docedit/tests/data/doc_edit/syn1.json valued Some("far") moves: f748bdd6efdcc89d
+crates/lensbench-docedit/tests/data/doc_edit/syn1.json valued Some("far") moves: d4bc1fd0832d2e44
 crates/lensbench-docedit/tests/data/doc_edit/syn1.json valued Some("near") airs: 471ce905a73d4bcd
-crates/lensbench-docedit/tests/data/doc_edit/syn1.json valued Some("near") moves: f748bdd6efdcc89d
+crates/lensbench-docedit/tests/data/doc_edit/syn1.json valued Some("near") moves: d4bc1fd0832d2e44
 crates/lensbench-docedit/tests/data/doc_edit/syn2.json plain None airs: e7370b8c642fc3bc
 crates/lensbench-docedit/tests/data/doc_edit/syn2.json plain None moves: 838d672ac7cf3370
 crates/lensbench-docedit/tests/data/doc_edit/syn2.json plain Some("far") airs: e7370b8c642fc3bc
 crates/lensbench-docedit/tests/data/doc_edit/syn2.json plain Some("far") moves: 838d672ac7cf3370
 crates/lensbench-docedit/tests/data/doc_edit/syn2.json valued None airs: e7370b8c642fc3bc
-crates/lensbench-docedit/tests/data/doc_edit/syn2.json valued None moves: 789025b8066621cc
+crates/lensbench-docedit/tests/data/doc_edit/syn2.json valued None moves: d821aa897429f137
 crates/lensbench-docedit/tests/data/doc_edit/syn2.json valued Some("far") airs: e7370b8c642fc3bc
-crates/lensbench-docedit/tests/data/doc_edit/syn2.json valued Some("far") moves: 789025b8066621cc
+crates/lensbench-docedit/tests/data/doc_edit/syn2.json valued Some("far") moves: d821aa897429f137
 crates/lensbench-docedit/tests/data/doc_edit/syn3.json plain None airs: 9b142161b335ab2d
 crates/lensbench-docedit/tests/data/doc_edit/syn3.json plain None moves: 01e03f7dd33e1dc7
 crates/lensbench-docedit/tests/data/doc_edit/syn3.json plain Some("x") airs: 9b142161b335ab2d
 crates/lensbench-docedit/tests/data/doc_edit/syn3.json plain Some("x") moves: 01e03f7dd33e1dc7
 crates/lensbench-docedit/tests/data/doc_edit/syn3.json valued None airs: 9b142161b335ab2d
-crates/lensbench-docedit/tests/data/doc_edit/syn3.json valued None moves: 4e888021fd4ff600
+crates/lensbench-docedit/tests/data/doc_edit/syn3.json valued None moves: fa76a6f55aa72ad3
 crates/lensbench-docedit/tests/data/doc_edit/syn3.json valued Some("x") airs: 9b142161b335ab2d
-crates/lensbench-docedit/tests/data/doc_edit/syn3.json valued Some("x") moves: 4e888021fd4ff600
+crates/lensbench-docedit/tests/data/doc_edit/syn3.json valued Some("x") moves: fa76a6f55aa72ad3

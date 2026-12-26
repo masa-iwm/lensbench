@@ -7,6 +7,7 @@ use lensbench_gui_base::i18n::{tr, trf};
 use serde_json::Value;
 
 use super::{texts, Cell, Grid, Line, Look, Part, Plot};
+use crate::run_apply::opt::problem_states;
 use crate::run_set::opt::sheets::fmt_g;
 use crate::run_set::opt::{term_json, OptSet};
 
@@ -29,6 +30,24 @@ pub fn term_vals(p: &OptSet, run: Option<(&OptimizeView, &Value)>) -> Vec<Option
             (term_json(t).ok().as_ref() == params["terms"].get(i))
                 .then(|| extra.get(k - 1).map(|v| (v.value, v.contrib)))
                 .flatten()
+        })
+        .collect()
+}
+
+/// 結果 r の変数の、画面に出す名前。一部の状態だけに効く変数には、回した設定 params の状態の名前を付ける（`G2.shift (mid)`）
+pub fn var_labels(r: &OptimizeView, params: &Value) -> Vec<String> {
+    let states = problem_states(params);
+    let state = |k: &usize| match k.checked_sub(1).and_then(|i| states.get(i)) {
+        Some(n) if n.parse::<usize>().is_err() => n.clone(),
+        n => trf("State {}", &[n.unwrap_or(&k.to_string())]),
+    };
+    (r.names.iter().enumerate())
+        .map(|(i, n)| match r.configs.get(i) {
+            Some(Some(c)) => {
+                let list: Vec<String> = c.iter().map(state).collect();
+                format!("{n} ({})", list.join(", "))
+            }
+            _ => n.clone(),
         })
         .collect()
 }
@@ -104,6 +123,13 @@ pub fn parts(r: &OptimizeView, params: &Value, (scale, unit): (f64, &str)) -> Ve
         out.push(history(&h));
     }
     let at = |v: &[f64], i: usize| Cell::Num(fmt_num(v.get(i).copied().unwrap_or(f64::NAN)));
+    // 並べた状態の群の移動・間隔は、開いている状態によらずそれぞれの状態に入る
+    let listed = (problem_states(params).iter()).any(|n| n.parse::<usize>().is_err());
+    let per_state = |n: &str| {
+        let gap = n.ends_with(".t") && !n.contains(':') && !by_number(n);
+        listed && (gap || n.ends_with(".shift"))
+    };
+    let labels = var_labels(r, params);
     let var = |(i, n): (usize, &String)| {
         // 要素の物は、範囲・要素の欄と同じ、光の進む向きで書いた値（面の番号の物は面の表の値）
         let (x0, x) = if by_number(n) {
@@ -111,8 +137,8 @@ pub fn parts(r: &OptimizeView, params: &Value, (scale, unit): (f64, &str)) -> Ve
         } else {
             (&r.own0, &r.own)
         };
-        let mut row = vec![Cell::Text(n.clone()), at(x0, i), at(x, i)];
-        if r.applicable.get(i) == Some(&false) {
+        let mut row = vec![Cell::Text(labels[i].clone()), at(x0, i), at(x, i)];
+        if r.applicable.get(i) == Some(&false) && !per_state(n) {
             let t = tr("Does not apply to the open system's state");
             row.push(Cell::Look(t.into(), Look::Note));
         }

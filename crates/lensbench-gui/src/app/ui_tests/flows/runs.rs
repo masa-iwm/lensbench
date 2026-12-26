@@ -964,6 +964,93 @@ fn flow_run_zoom_is_filled_in_from_the_states() {
     assert!(d.run(k).applied.is_some(), "{:?}", d.run(k).note);
 }
 
+/// 状態で違う群の移動を、状態ごとの焦点距離の目標と一緒に最適化すると、状態ごとの変数で解かれ、
+/// 「適用」でそれぞれの状態に入る。共通に解いた間隔はどの状態にも入る。
+/// 状態を消した後も、ズームカーブは残りの状態で回せる。回せない設定で実行を押すと、理由と直し方が出る
+#[test]
+fn flow_run_optimize_over_states_is_applied_to_each_state() {
+    use lensbench_gui_model::run_set::opt::VarRow;
+    let mut d = Drive::quiet(
+        "run states",
+        open("examples/projects/P17_zoom_three_groups.json"),
+    );
+    d.optimize_panel();
+    let p = &mut d.h.state_mut().c.d.p;
+    p.opt.vars = ["G3.shift", "d1.t"]
+        .map(|n| VarRow {
+            name: n.into(),
+            ..Default::default()
+        })
+        .to_vec();
+    p.opt.set.insert("configs".into(), "wide, mid, tele".into());
+    let term = |k: usize, target: f64| json!({"type": "paraxial", "q": "efl", "target": target, "weight": 10, "config": k});
+    let terms = json!([term(1, 140.0), term(2, 160.0), term(3, 175.0)]);
+    p.opt.terms = lensbench_gui_model::run_set::opt::term_rows(&terms).unwrap();
+    d.settle();
+    let t0 = d.app().c.d.doc.truth_ref().clone();
+    d.press_run();
+    let k = RunKind::Optimize;
+    assert_eq!(d.run(k).error(), None);
+    let Some(RunResult::Optimize(r)) = d.run(k).result.result.clone() else {
+        panic!("no result")
+    };
+    let of = |i: usize| r.configs[i].clone();
+    assert_eq!(r.names.len(), 4, "{:?}", r.names);
+    assert_eq!([of(0), of(1), of(3)], [Some(vec![1]), Some(vec![2]), None]);
+    let named: Vec<String> = d
+        .run(k)
+        .summary
+        .values
+        .iter()
+        .map(|v| v.0.clone())
+        .collect();
+    assert_eq!(named[1], "G3.shift (mid)");
+    d.press("Apply");
+    assert!(d.run(k).applied.is_some(), "{:?}", d.run(k).note);
+    let t = d.app().c.d.doc.truth_ref().clone();
+    for (i, n) in ["wide", "mid", "tele"].iter().enumerate() {
+        let q = t.with_state(n).unwrap();
+        let v = serde_json::to_value(&q).unwrap();
+        let block = |id: &str, k: &str| {
+            let b = v["blocks"].as_array().unwrap().iter();
+            b.clone().find(|b| b["id"] == id).unwrap()[k]
+                .as_f64()
+                .unwrap_or(0.0)
+        };
+        assert_eq!(block("G3", "shift"), r.own[i], "{n}");
+        assert_eq!(block("d1", "t"), r.own[3], "{n}");
+    }
+    d.press("Undo apply");
+    assert!(*d.app().c.d.doc.truth_ref() == t0, "not reverted");
+    // ズームカーブに状態を入れてから 1 つ消す
+    d.in_drawer("Zoom curves");
+    d.h.state_mut().c.msgs.push(Msg::FocusKind(Kind::RunTable(
+        lensbench_docedit::runs::RunTable::Variables,
+    )));
+    d.settle();
+    d.press("Fill in from the states");
+    d.settle();
+    let op = lensbench_project::doc_ops::DocOp::RemoveState {
+        state: "mid".into(),
+    };
+    d.h.state_mut().c.apply_doc_ops(&[op]).unwrap();
+    d.settle();
+    d.press_run();
+    let run = d.run(RunKind::Zoom);
+    assert_eq!(run.error(), None);
+    assert_eq!(run.params["configs"], json!(["wide", "tele"]));
+    // 最適化は「状態」の欄に消した状態が残るので断る
+    d.optimize_panel();
+    let n = d.app().c.d.p.runs.list().len();
+    d.press_run();
+    assert_eq!(d.app().c.d.p.runs.list().len(), n);
+    let said = d.app().c.d.status.text.clone();
+    assert!(
+        said.contains("mid?") && said.contains("marked with ?"),
+        "{said}"
+    );
+}
+
 /// 答えを待つ間に系が変わったら、前の系の値を入れずに知らせる
 #[test]
 fn flow_run_zoom_fill_is_refused_when_the_system_changed() {

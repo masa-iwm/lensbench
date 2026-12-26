@@ -212,8 +212,7 @@ pub fn optimize(
         log,
         ..
     } = sess.current_full()?;
-    // 範囲を書いていない変数は、プロジェクトの ranges の範囲
-    // （構成ごとの状態を当てた値から。configs を省けば読み込んだ状態）
+    // 構成ごとの状態（configs を省けば読み込んだ状態）
     let states: Vec<Option<String>> = if op.configs.is_empty() {
         vec![spec.state.clone()]
     } else {
@@ -222,8 +221,7 @@ pub fn optimize(
             .map(|b| b.as_str().map(str::to_string))
             .collect()
     };
-    let p = stage_ranges(src.project(), &spec)?;
-    let mut notes = lensbench_design::dls_spec::fill_ranges(&mut op.vars, p.as_deref(), &states);
+    let mut notes = Vec::new();
     let (systems, cur_idx) = if op.configs.is_empty() {
         (vec![(*cur).clone()], Some(0))
     } else {
@@ -255,6 +253,14 @@ pub fn optimize(
         sess.files.check_term_paths(t)?;
     }
     let spans = face_spans(&op, &systems, &spec, &src)?;
+    lensbench_design::var_states::split_by_value(&mut op.vars, &systems, &spans);
+    // 範囲を書いていない変数は、プロジェクトの ranges の範囲（構成ごとの状態を当てた値から）
+    let p = stage_ranges(src.project(), &spec)?;
+    notes.extend(lensbench_design::dls_spec::fill_ranges(
+        &mut op.vars,
+        p.as_deref(),
+        &states,
+    ));
     let (prob, n_default) = op
         .problem_with(systems, &spans)
         .map_err(|e| RpcErr::params(e.to_string()))?;
@@ -268,6 +274,9 @@ pub fn optimize(
     let r = &run.result;
     let names = op.var_names(&prob);
     notes.extend(run.notes(&prob, &names));
+    notes.extend(lensbench_design::var_states::merged_notes(
+        &names, &r.x0, &run.x,
+    ));
     // 前は元の問題、後は最後の問題（ガラスの置き換えで材料が変わり、dn・disp の変数が外れることがある）
     let (tv0, pc0) = prob.term_values_contrib(&r.x0)?;
     let (tv, pc) = run.problem.term_values_contrib(&r.x)?;
@@ -449,6 +458,7 @@ pub fn optimize(
         own0: op.own_values(&prob, &r.x0),
         own: op.own_values(&prob, &run.x),
         x: run.x.clone(),
+        configs: lensbench_design::var_states::var_configs(&prob),
         applicable,
         applied,
         merit0: r.merit0,

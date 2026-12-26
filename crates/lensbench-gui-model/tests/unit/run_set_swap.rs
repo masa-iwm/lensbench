@@ -314,3 +314,20 @@ fn a_row_searched_in_states_gives_the_searched_systems() {
         }
     }
 }
+
+/// 消した状態（`mid?`）は「状態」の候補に残り、外すと無くなる
+#[test]
+fn a_removed_state_can_be_taken_out() {
+    let c = lensbench_gui_model::run_set::swap::doc::Cands {
+        states: vec!["wide".into(), "tele".into()],
+        ..Default::default()
+    };
+    let mut p = SwapSet {
+        states: ["wide", "mid?", "tele"].map(String::from).to_vec(),
+        ..Default::default()
+    };
+    assert_eq!(p.state_cands(&c), ["wide", "tele", "mid?"]);
+    p.set_state(&c, "mid?", false);
+    assert_eq!(p.states, ["wide", "tele"]);
+    assert_eq!(p.state_cands(&c), ["wide", "tele"]);
+}

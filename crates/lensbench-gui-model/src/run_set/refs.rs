@@ -8,7 +8,7 @@ use super::flip::Flip;
 use super::follow::GONE;
 use super::names::Sys;
 use super::opt::{keys, KeyKind, OptSet, TermRow};
-use super::rows::{self, RowVisit};
+use super::rows::{self, RowAt, RowVisit};
 use super::sets::{SetMuts, KINDS};
 use super::var_names::{point, to_block};
 
@@ -280,7 +280,7 @@ impl SetMuts<'_> {
         });
         self.row_refs(k, &[], &mut |at, s| {
             let l = rows::label(at, s);
-            if s.contains(GONE) && !out.contains(&l) {
+            if at != RowAt::StateRow && s.contains(GONE) && !out.contains(&l) {
                 out.push(l);
             }
             None

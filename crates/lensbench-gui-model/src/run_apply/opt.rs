@@ -9,16 +9,6 @@ use serde_json::{json, Value};
 
 use crate::state_table::{McDoc, McRead};
 
-/// 結果の (名前, 要素の値（[`OptimizeView::own`]）) のうち開いている系に当てられるもの
-pub fn result_values(r: &OptimizeView) -> Vec<(String, f64)> {
-    r.names
-        .iter()
-        .enumerate()
-        .filter(|(i, _)| r.applicable.get(*i) != Some(&false))
-        .filter_map(|(i, n)| Some((n.clone(), *r.own.get(i).filter(|v| v.is_finite())?)))
-        .collect()
-}
-
 /// ガラスの置き換えで変わった 1 つの面の、問題の構成ごとの材料
 #[derive(Debug, Clone, PartialEq)]
 pub struct GlassApply {
@@ -74,13 +64,6 @@ pub fn problem_states(params: &Value) -> Vec<String> {
     (params["configs"].as_array().into_iter().flatten())
         .map(|x| x.as_str().map_or_else(|| x.to_string(), str::to_string))
         .collect()
-}
-
-/// 当てる値の全部: 変数の値と、置き換えた面の固定の dn・disp を 0 にする分（serve の apply と同じ）
-pub fn all_values(r: &OptimizeView) -> Vec<(String, f64)> {
-    let mut v = result_values(r);
-    v.extend(result_resets(r));
-    v
 }
 
 /// .zmx の玉のブロックの構成の番号（1 始まり。ほかのブロックは 1）

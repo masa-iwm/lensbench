@@ -77,6 +77,28 @@ impl Place {
         }
     }
 
+    /// 名前の指す物だけの今の値（光の進む向きで書き、合わさったほかの間隔を除く）
+    pub(crate) fn own(&self, configs: &[System]) -> Result<f64> {
+        Ok(self.sign * self.raw(configs)? - self.rest.unwrap_or(0.0))
+    }
+
+    /// 名前の指す物だけの今の値が o と同じか。許すのは丸めの分だけで、小さい値（高次の非球面係数など）の違いも見分ける。
+    /// 合わさった間隔は引き算で求めるので、引く前の大きさに対する丸めまで
+    pub(crate) fn same_own(&self, o: &Place, configs: &[System]) -> Result<bool> {
+        let (a, b) = (self.own(configs)?, o.own(configs)?);
+        let mut size = a.abs().max(b.abs());
+        for p in [self, o] {
+            if let Some(r) = p.rest {
+                size = size.max(r.abs()).max(p.raw(configs)?.abs());
+            }
+        }
+        Ok((a - b).abs() <= 1e-12 * size)
+    }
+
+    fn raw(&self, configs: &[System]) -> Result<f64> {
+        configs[self.config].get_param(self.param)
+    }
+
     /// 名前の指す物だけの値（光の進む向き）で書いた範囲を、パラメータの値の範囲に
     pub(crate) fn range(&self, lo: f64, hi: f64) -> (f64, f64) {
         raw_range((self.sign, self.rest.unwrap_or(0.0)), lo, hi)
@@ -115,42 +137,40 @@ pub(crate) fn numbered(name: &str) -> bool {
 }
 
 /// 所 at をまとめて動かす変数。値は、ほかの間隔と分け合っていない最初の構成のパラメータの値（どの構成でも分け合って
-/// いれば、ほかの空気と合わさっていない最初の構成の値）で、ほかの構成には光の向きの符号と、分け合っている間隔の分を合わせて当てる。効く構成は書く
+/// いれば、ほかの空気と合わさっていない最初の構成の値）で、ほかの構成には光の向きの符号と、分け合っている間隔の分を合わせて当てる。
+/// 効く構成は書く
 ///
-/// 構成の系 configs は、分け合っている間隔の中のこの変数の分が基準の構成と違えば（状態が空気の厚さを変えている）、
-/// 基準の値にそろえる（分け合っていない構成に同じ値を当てるのと同じ）
-pub(crate) fn var_at(configs: &mut [System], at: &[Place]) -> Result<Var> {
+/// 構成で今の値が違う所（状態が間隔・群の移動を変えている）は、値をそろえずに同じだけ動かす（公差の補償子。最適化の変数は、
+/// 先に値の違う構成ごとに分けてある）
+pub(crate) fn var_at(configs: &[System], at: &[Place]) -> Result<Var> {
     // ほかの空気と合わさった間隔の厚さは、ほかの変数でも動くので、なるべく基準にしない
     let (first, &base) = (at.iter().enumerate())
         .min_by_key(|(_, p)| (p.mixed, p.rest.is_some()))
         .ok_or_else(|| Error::Invalid("no configurations".into()))?;
-    let own = |p: &Place, configs: &[System]| -> Result<f64> {
-        Ok(p.sign * configs[p.config].get_param(p.param)? - p.rest.unwrap_or(0.0))
-    };
-    let own0 = own(&base, configs)?;
     let mut plain = vec![base.config];
     let mut links = Vec::new();
     for (k, p) in at.iter().enumerate() {
         if k == first {
             continue;
         }
-        if p.same(&base) && !plain.contains(&p.config) {
+        let level = p.same_own(&base, configs)?;
+        // 平面の半径は 0 と書くので、同じだけ動かすと意味の違う値になる
+        let flat =
+            |q: &Place| Ok::<_, Error>(q.param.kind == Kind::Radius && q.raw(configs)? == 0.0);
+        if !level && (flat(&base)? || flat(p)?) {
+            return Err(Error::Invalid(
+                "a radius variable is flat in one configuration and curved in another (vary the curvature, c)".into(),
+            ));
+        }
+        if level && p.same(&base) && !plain.contains(&p.config) {
             plain.push(p.config);
             continue;
-        }
-        let part = p.rest.is_some() && !p.same_rest(&base);
-        if part {
-            let d = own0 - own(p, configs)?;
-            if d.abs() > 1e-12 * (1.0 + own0.abs()) {
-                let v = configs[p.config].get_param(p.param)? + p.sign * d;
-                configs[p.config] = configs[p.config].with_params(&[(p.param, v)])?;
-            }
         }
         links.push(Link {
             config: p.config,
             param: p.param,
             scale: p.sign * base.sign,
-            part,
+            part: !level || p.rest.is_some() && !p.same_rest(&base),
         });
     }
     plain.sort_unstable();

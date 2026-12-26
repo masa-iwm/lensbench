@@ -18,7 +18,7 @@
 //! | `lenses` | 玉ごとの上書き {"名前": {玉の公差} か 組の名前 か null（公差なし）}。名前はブロックの id か lens1 …。"*" は全部の玉（組への上書き。カタログの玉の曲率半径・焦点距離・中心厚・くさびはカタログの玉の公差のまま。[`LensDefaults`]） |
 //! | `groups` | 群・ブロックの公差 {"名前": {"decenter", "tilt", "shift"}}。玉 1 つのブロックでは玉の公差（`lenses`）と別に足す（組立の公差。名前は「G1 group decenter x」など） |
 //! | `tols` | 個別の公差の並び（下） |
-//! | `compensators` | 補償子（"9.t"・"G1.shift=-1:1"、または {"param", "lo", "hi", "configs"}。configs は効く構成の番号（1 から）の並びで、省くと全構成で同じ値。構成ごとに別の値にするときは構成ごとに 1 つずつ書く） |
+//! | `compensators` | 補償子（"9.t"・"G1.shift=-1:1"、または {"param", "lo", "hi", "configs"}。configs は効く構成の番号（1 から）の並びで、省くと全構成で同じ値（今の値が構成で違えば、同じだけ動かす）。構成ごとに別の値にするときは構成ごとに 1 つずつ書く） |
 //! | `comp_iters` | 補償子の DLS の反復の上限（10） |
 //! | `merit` | 評価関数: "wavefront"（既定）・"spot"・"none"（terms だけ） |
 //! | `rings`・`reference` | 既定の評価関数の瞳のリング数（3）・基準（"centroid"・"chief"） |
@@ -295,7 +295,7 @@ pub fn reversed_lenses(p: &Project) -> HashSet<String> {
 
 /// "9.t"・"G1.shift=-1:1"・{"param", "lo", "hi", "configs"}
 /// 補償子の変数。構成で光の向き・合わさった間隔の中身が違えば、その分を合わせてつなぐ（[`var_at`]）
-fn var_from(v: &VarSpec, all: &mut [System]) -> lensbench_core::Result<Var> {
+fn var_from(v: &VarSpec, all: &[System]) -> lensbench_core::Result<Var> {
     let (spec, lo, hi, configs) = match v {
         VarSpec::Text(t) => match t.split_once('=') {
             Some((a, r)) => {
@@ -613,7 +613,7 @@ pub fn spec_from_read(
     // 補償子は DLS で合わせるときだけ（ほかの補償のしかたでは使わない。OpticStudio も同じ）
     if comp_mode == CompMode::Optimize {
         for x in m.compensators.iter().flat_map(|c| c.list()) {
-            let v = var_from(x, &mut p.configs)?;
+            let v = var_from(x, &p.configs)?;
             p.vars.push(v);
         }
     }

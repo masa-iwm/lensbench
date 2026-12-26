@@ -407,10 +407,11 @@ pub(crate) fn vars_json(
 ) -> Vec<serde_json::Value> {
     let r = &run.result;
     let last = |q: usize| run.problem.vars.iter().position(|u| *u == p.vars[q]);
+    let configs = lensbench_design::var_states::var_configs(p);
     (0..p.vars.len())
         .map(|q| {
             serde_json::json!({
-                "name": names[q], "x0": r.x0[q], "x": run.x[q],
+                "name": names[q], "configs": configs[q], "x0": r.x0[q], "x": run.x[q],
                 "inactive": last(q).is_some_and(|i| r.inactive.contains(&i)),
             })
         })

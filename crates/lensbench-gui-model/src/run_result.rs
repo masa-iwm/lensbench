@@ -150,7 +150,11 @@ impl RunData {
 pub fn finished(run: &Run, r: RunResult) -> (RunData, Summary, bool) {
     let mut d = run.result.clone();
     let stopped = r.stopped();
-    let json = r.json();
+    let mut json = r.json();
+    // 状態ごとの変数は同じ名前で並ぶので、状態の名前を付けて分ける
+    if let RunResult::Optimize(o) = &r {
+        json["names"] = crate::run_out::opt::var_labels(o, &run.params).into();
+    }
     d.put(run.kind, &run.params, r);
     let s = Summary::of(run.kind, &json, d.unit);
     (d, s, stopped)

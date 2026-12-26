@@ -160,8 +160,8 @@ pub fn air_names(t: &Project, rows: &[lensbench_project::rows::Row]) -> Vec<Opti
         .collect()
 }
 
-/// 最適化で動かせる要素と群（units の名前のもの）: (名前, 置き方を動かせる, 群の移動を動かせる)。構成で値が
-/// 変わる動きは候補に出さない（当てるときに断る値）。要素は名前の順、群は木の順（groups）
+/// 最適化で動かせる要素と群（units の名前のもの）: (名前, 置き方を動かせる, 群の移動を動かせる)。状態が
+/// 変えている偏心・傾きは候補に出さない（当てるときに断る値。群の移動は状態ごとの値に入れられる）。要素は名前の順、群は木の順（groups）
 pub fn doc_moves(
     t: &Project,
     groups: &[lensbench_docedit::doc_view::DocGroup],
@@ -207,16 +207,10 @@ pub fn doc_moves(
         .map(|b| (b.id().to_string(), true, false))
         .collect();
     moves.sort();
-    moves.extend(
-        groups
-            .iter()
-            .filter(|g| units.contains(&g.id))
-            .map(|g| {
-                let place = count(&g.id, "decenter") + count(&g.id, "tilt") == 0;
-                (g.id.clone(), place, count(&g.id, "shift") == 0)
-            })
-            .filter(|(_, place, shift)| *place || *shift),
-    );
+    moves.extend(groups.iter().filter(|g| units.contains(&g.id)).map(|g| {
+        let place = count(&g.id, "decenter") + count(&g.id, "tilt") == 0;
+        (g.id.clone(), place, true)
+    }));
     moves
 }
 

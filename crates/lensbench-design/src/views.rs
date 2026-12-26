@@ -65,6 +65,9 @@ pub struct OptimizeView {
     /// その項目に書ける値で、x と違い、どの状態の値かによらない）
     #[serde(deserialize_with = "nan_for_null")]
     pub own: Vec<f64>,
+    /// 変数の効く構成の番号（渡した構成の順で 1 から。すべての構成なら null）。構成で初めの値が違う変数は、値の同じ構成ごとに
+    /// 分かれて、同じ名前で並ぶ
+    pub configs: Vec<Option<Vec<usize>>>,
     /// 読み込んだ系の構成に効く変数か（外して空気で残した玉の厚さは、玉が無いので false）
     pub applicable: Vec<bool>,
     /// 読み込んだ系に当てたか

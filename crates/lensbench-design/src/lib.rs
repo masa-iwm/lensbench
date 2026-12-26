@@ -27,4 +27,5 @@ pub mod tol_spec;
 pub mod tol_zmx;
 pub mod tolerance;
 mod var_link;
+pub mod var_states;
 pub mod views;

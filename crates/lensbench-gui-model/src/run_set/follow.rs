@@ -245,7 +245,9 @@ fn all_names(sets: &mut dyn Refs) -> Vec<String> {
         None
     });
     sets.rows(&[], &mut |at, s| {
-        out.push(rows::label(at, s));
+        if at != rows::RowAt::StateRow {
+            out.push(rows::label(at, s));
+        }
         None
     });
     out

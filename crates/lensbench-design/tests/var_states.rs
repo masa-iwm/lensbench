@@ -3,6 +3,7 @@
 
 use lensbench_core::System;
 use lensbench_design::dls_spec::OptimizeParams;
+use lensbench_design::var_states::{split_by_value, var_configs};
 use lensbench_optim::Problem;
 use lensbench_project::{block_spans, expand, BlockSpans, Env, ExpandOpts, Project};
 use serde_json::{json, Value};
@@ -373,16 +374,142 @@ fn airs_beside_a_group_keep_the_move_of_each_state() {
     }
 }
 
-/// 状態が空気の厚さを変えていれば、合わさった間隔でもその空気の分を最初の状態の値にそろえる（合わさっていない空気と同じ）
+/// 状態が値を変えている変数（空気の厚さ・群の移動・曲率）は、値の違う状態ごとの変数に分かれ、どの状態も自分の値から始まる。値の
+/// 同じ状態は 1 つの変数のまま。範囲はどれにも残る
 #[test]
-fn a_state_value_of_a_merged_air_is_made_common() {
+fn values_that_differ_between_the_states_become_variables_of_their_own() {
     let v = merged(json!([{"name": "full"},
-        {"name": "short", "set": {"B": {"on": false, "off": "air"}, "G1": {"t": 9}}}]));
-    let p = problem(&v, &["full", "short"], &["G1.t"]);
-    let j = systems(&v, &["short"]).0[0].param("G1.t").unwrap();
-    for (x, want) in [(5.0, 16.0), (6.0, 17.0)] {
-        let t = p.systems(&[x]).unwrap()[1].get_param(j).unwrap();
-        assert!((t - want).abs() < 1e-12, "{x}: {t}");
+        {"name": "short", "set": {"B": {"on": false, "off": "air"}, "G1": {"t": 9}}},
+        {"name": "same"},
+        {"name": "bent", "set": {"C": {"surface_edits": [{"surface": 0, "set": {"radius": 50}}]}}}]));
+    let names = ["full", "short", "same", "bent"];
+    let (s, spans) = systems(&v, &names);
+    let mut p = params(&["G1.t=1:20", "C:0.c", "G3.t"]);
+    split_by_value(&mut p.vars, &s, &spans);
+    let q = p.problem_with(s.clone(), &spans).unwrap().0;
+    let listed: Vec<_> = (p.var_names(&q).into_iter()).zip(var_configs(&q)).collect();
+    let want = [
+        ("G1.t", Some(vec![1, 3, 4])),
+        ("G1.t", Some(vec![2])),
+        ("C:0.c", Some(vec![1, 2, 3])),
+        ("C:0.c", Some(vec![4])),
+        ("G3.t", None),
+    ];
+    assert_eq!(listed, want.map(|(n, c)| (n.to_string(), c)));
+    let x0 = q.x0().unwrap();
+    let own = p.own_values(&q, &x0);
+    for (a, b) in own.iter().zip([5.0, 9.0, 1.0 / 60.0, 1.0 / 50.0, 30.0]) {
+        assert!((a - b).abs() < 1e-12, "{own:?}");
+    }
+    for (a, b) in q.systems(&x0).unwrap().iter().zip(&s) {
+        assert_same(a, b, "at the start");
+    }
+    // 1 つの状態の値だけを動かせる
+    let mut x = x0.clone();
+    x[1] += 1.0;
+    let mut doc = v.clone();
+    doc["states"][1]["set"]["G1"]["t"] = json!(10);
+    for (a, b) in (q.systems(&x).unwrap().iter()).zip(systems(&doc, &names).0) {
+        assert_same(a, &b, "short moved");
+    }
+    let r = |i: usize| p.vars[i].resolve(4).unwrap();
+    assert_eq!([(r(0).lo, r(0).hi), (r(1).lo, r(1).hi)], [(1.0, 20.0); 2]);
+}
+
+/// 高次の非球面係数のような小さい値の違いも、平面と曲面の違いも見分ける（最初の状態の値にそろえない）
+#[test]
+fn small_values_and_flat_faces_are_told_apart() {
+    let state = |set: Value| json!({"C": {"surface_edits": [{"surface": 0, "set": set}]}});
+    let asph = |a: f64| json!({"asph": [0, 0, 0, 0, 0, 0, 0, a]});
+    let names = ["a", "s"];
+    for (name, one, other) in [
+        ("C:0.a16", asph(1e-13), asph(8e-13)),
+        ("C:0.a16", asph(0.0), asph(8e-13)),
+        ("C:0.c", json!({"radius": 50}), json!({"radius": null})),
+        ("C:0.r", json!({"radius": 50}), json!({"radius": null})),
+    ] {
+        let v =
+            merged(json!([{"name": "a", "set": state(one)}, {"name": "s", "set": state(other)}]));
+        let (s, spans) = systems(&v, &names);
+        let mut p = params(&[name]);
+        split_by_value(&mut p.vars, &s, &spans);
+        let q = p.problem_with(s.clone(), &spans).unwrap().0;
+        assert_eq!(var_configs(&q), [Some(vec![1]), Some(vec![2])], "{name}");
+        let x0 = q.x0().unwrap();
+        for (a, b) in q.systems(&x0).unwrap().iter().zip(&s) {
+            let get = |s: &System| s.get_param(s.param("7.c").unwrap()).unwrap();
+            assert_eq!(get(a), get(b), "{name}");
+        }
+        // 評価関数は 1 状態ずつの二乗平均
+        if name == "C:0.a16" {
+            let m = q.merit(&x0).unwrap();
+            let one = names.map(|n| {
+                let p = problem(&v, &[n], &[name]);
+                p.merit(&p.x0().unwrap()).unwrap()
+            });
+            let rms = ((one[0].powi(2) + one[1].powi(2)) / 2.0).sqrt();
+            assert!((m - rms).abs() < 1e-12, "{m} {one:?}");
+            assert!((one[0] - one[1]).abs() > 1e-9, "{one:?}");
+        }
+        // 補償子は差を保つ。半径は平面から動かせないので断る
+        let spec = lensbench_design::tolerance::spec_from_json(
+            &json!({"merit": "spot", "preset": "none", "compensators": [name],
+                "tols": [{"param": "3.c", "pm": 0.0001}]}),
+            s.clone(),
+            &Default::default(),
+        );
+        if name == "C:0.r" {
+            let Err(e) = spec else { panic!("not refused") };
+            let e = e.to_string();
+            assert!(e.contains("vary the curvature"), "{e}");
+            continue;
+        }
+        let spec = spec.unwrap();
+        let t = &spec.problem;
+        let j = t.vars[0].param;
+        let now = t.systems(&t.x0().unwrap()).unwrap();
+        for (a, b) in now.iter().zip(&s) {
+            assert_eq!(a.get_param(j).unwrap(), b.get_param(j).unwrap(), "{name}");
+        }
+    }
+}
+
+/// 状態が違う値にしている群の移動・間隔を補償子にしても、公称の系は変わらず、どの状態でも同じだけ動く
+#[test]
+fn a_compensator_keeps_the_values_of_the_states() {
+    let mut v = folded();
+    v["states"] =
+        json!([{"name": "a"}, {"name": "b", "set": {"Z": {"shift": 4}, "G3": {"t": 33}}}]);
+    let names = ["a", "b"];
+    let (s, _) = systems(&v, &names);
+    for (comp, at, to) in [
+        (
+            "Z.shift",
+            ["/blocks/6/shift", "/states/1/set/Z/shift"],
+            [1.5, 4.5],
+        ),
+        ("G3.t", ["/blocks/7/t", "/states/1/set/G3/t"], [30.5, 33.5]),
+    ] {
+        let spec = lensbench_design::tolerance::spec_from_json(
+            &json!({"merit": "spot", "preset": "none", "compensators": [comp],
+                "tols": [{"param": "3.c", "pm": 0.0001}]}),
+            s.clone(),
+            &Default::default(),
+        )
+        .unwrap();
+        let p = &spec.problem;
+        let x0 = p.x0().unwrap();
+        for (a, b) in p.systems(&x0).unwrap().iter().zip(&s) {
+            assert_same(a, b, &format!("{comp} at the start"));
+        }
+        let mut doc = v.clone();
+        for (at, to) in at.iter().zip(to) {
+            *doc.pointer_mut(at).unwrap() = json!(to);
+        }
+        let x = x0[0] + 0.5 * p.vars[0].own.0;
+        for (a, b) in (p.systems(&[x]).unwrap().iter()).zip(systems(&doc, &names).0) {
+            assert_same(a, &b, &format!("{comp} moved"));
+        }
     }
 }
 

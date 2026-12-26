@@ -429,9 +429,9 @@ fn flow_optimize_block_vars() {
         "[optimize vars] the air id was not fixed"
     );
     // 住所の名前の値を当てる: 面の半径・空気の厚さ・要素の偏心
-    // 構成で移動が変わる群（P6 の front）の移動は候補に出ない
+    // 状態で移動が変わる群（P6 の front）の移動も、状態ごとの変数になるので候補に出る
     assert!(
-        !sys.moves.iter().any(|(m, _, shift)| m == "front" && *shift),
+        sys.moves.iter().any(|(m, _, shift)| m == "front" && *shift),
         "[optimize vars] {:?}",
         sys.moves
     );

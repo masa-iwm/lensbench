@@ -4,11 +4,12 @@
 //! ここから取り（Python は試験で突き合わせる）、serve は JSON をこの型に読む。
 
 use crate::var_link::{floor_gap, numbered, own_bounds, var_at, Place};
+use crate::var_states::{face_places, named_variable};
 use lensbench_analysis::sweep::RmsRef;
 use lensbench_core::param::{Kind, Param};
 use lensbench_core::{Error, Result, SurfList, SurfSel, System};
 use lensbench_optim::zoom::{TargetMethod, ZoomSpec};
-use lensbench_optim::{DefaultMerit, DlsOpts, JacMode, ParaxQ, Problem, Quad, TermKind, Var};
+use lensbench_optim::{DefaultMerit, DlsOpts, JacMode, ParaxQ, Problem, Quad, TermKind};
 use schemars::JsonSchema;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
@@ -1062,7 +1063,8 @@ impl OptimizeParams {
 
     /// [`Self::problem`] で、構成ごとのプロジェクトのブロックの面の範囲（[`lensbench_project::block_spans`]、構成の順。
     /// プロジェクトでない構成は空）を渡したもの。変数の名前 `ブロック:面.種類`（例 `L:0.c`）は、構成ごとにそのブロックの
-    /// 面が通るすべての面（光束ごとに番号が違う面・往復の 2 面）に同じ値を当てる
+    /// 面が通るすべての面（光束ごとに番号が違う面・往復の 2 面）に同じ値を当てる。構成で今の値が違う変数は、先に
+    /// [`crate::var_states::split_by_value`] で分けておく
     pub fn problem_with(
         &self,
         systems: Vec<System>,
@@ -1071,12 +1073,13 @@ impl OptimizeParams {
         let mut p = Problem::new(systems);
         for v in &self.vars {
             let d = v.resolve(p.configs.len())?;
-            if let Some(face) = lensbench_project::face_var(&d.name) {
-                let v = face_variable(&mut p.configs, spans, &d, face)?;
-                p.vars.push(floor_gap(&p.configs, v, &d.name)?);
-                continue;
-            }
-            let v = named_variable(&mut p.configs, &d)?;
+            let v = match lensbench_project::face_var(&d.name) {
+                Some(face) => {
+                    let at = face_places(&p.configs, spans, &d, face)?;
+                    own_bounds(var_at(&p.configs, &at)?, d.lo, d.hi)
+                }
+                None => named_variable(&p.configs, &d)?,
+            };
             p.vars.push(floor_gap(&p.configs, v, &d.name)?);
         }
         if let Some(k) = self.merit.default_merit() {
@@ -1131,136 +1134,6 @@ fn same_surfaces(v: &SurfList, configs: &[System]) -> Result<Vec<usize>> {
             Ok(j)
         })
         .collect()
-}
-
-/// 名前 d の変数。名前（空気の id・玉・復路の面など）が指す番号・光の向き・間隔の中身が構成で違えば、構成ごとの所を
-/// その分を合わせてつなぐ（[`var_at`]）。効く構成を書いていなければ、その名前の無い構成（要素を外した状態など）には効かない
-fn named_variable(configs: &mut [System], d: &VarDef) -> Result<Var> {
-    let used = (d.configs.clone()).unwrap_or_else(|| (0..configs.len()).collect());
-    let mut at = Vec::new();
-    // 要素を外して空気で残した構成では、その空気の長さ
-    let mut off = Vec::new();
-    let mut missing = None;
-    for c in used {
-        match Place::named(c, &configs[c], &d.name) {
-            Ok(q) => at.push(q),
-            Err(_) if Place::kept(c, &configs[c], &d.name).is_some() => {
-                off.extend(Place::kept(c, &configs[c], &d.name));
-            }
-            Err(e) if d.configs.is_none() && !numbered(&d.name) => missing = Some(e),
-            Err(e) => return Err(e),
-        }
-    }
-    if at.is_empty() {
-        return Err(missing.unwrap_or_else(|| Error::Invalid("no configurations".into())));
-    }
-    at.append(&mut off);
-    let mut var = own_bounds(var_at(configs, &at)?, d.lo, d.hi);
-    // 全部の構成に効く変数は、効く構成を書かない
-    if d.configs.is_none() && var.configs.as_ref().map(Vec::len) == Some(configs.len()) {
-        var.configs = None;
-    }
-    Ok(var)
-}
-
-/// ブロックの面の変数 `ブロック:面.種類`（[`OptimizeParams::problem_with`]）: 効く構成のうち、そのブロックの面が通る
-/// すべての面に、光の向きの符号を合わせて同じ値を当てる。種類は面の形（c・r・k・非球面・Zernike の係数）と、ブロックの中の厚さ t（最後の面の後の
-/// 厚さは後の空気のブロックの `id.t`）
-fn face_variable(
-    configs: &mut [System],
-    spans: &[Vec<lensbench_project::BlockSpans>],
-    d: &VarDef,
-    face: lensbench_project::value_at::FaceAt,
-) -> Result<Var> {
-    let name = &d.name;
-    // 状態のピックアップの面の欄の名前（radius・conic）も読む
-    let kind = match face.field.as_str() {
-        "radius" => "r",
-        "conic" => "k",
-        f => f,
-    };
-    let (block, k) = (face.block.as_str(), face.surface);
-    let cs: Vec<usize> = d
-        .configs
-        .clone()
-        .unwrap_or_else(|| (0..configs.len()).collect());
-    let mut at: Vec<Place> = Vec::new();
-    let mut off: Vec<Place> = Vec::new();
-    // BS を空気に替えた構成があるか（その空気は BS の中の厚さとつながっていない）
-    let mut bs_air = false;
-    for c in cs {
-        let s = &configs[c];
-        let sp = spans.get(c).map(Vec::as_slice).unwrap_or(&[]);
-        let js = lensbench_project::face_surfaces(s, sp, block, k)
-            .map_err(|e| Error::Invalid(format!("variable {name}: {e}")))?;
-        // 外して空気で残した構成では、その空気の長さ
-        if js.is_empty() {
-            off.extend(Place::kept(c, s, name));
-            bs_air |= matches!(Kind::parse(kind), Ok(Kind::Thick))
-                && s.air_splitters.iter().any(|b| b == block);
-        }
-        // ブロックの最後の面の後の厚さは後のブロック（空気）のもの
-        let last = !js.is_empty() && lensbench_project::face_surfaces(s, sp, block, k + 1).is_err();
-        for j in js {
-            // 往復の 2 回目からの面は最初の面のピックアップ（展開がつなぐ）なので、最初の面に当てれば従う
-            let q = s.param(&format!("{j}.{kind}"))?;
-            let pk = if q.kind == Kind::Radius {
-                Kind::Curv
-            } else {
-                q.kind
-            };
-            if s.pickups.iter().any(|x| x.dst == j && x.what == pk) {
-                continue;
-            }
-            if q.kind == Kind::Thick && last {
-                return Err(Error::Invalid(format!(
-                    "variable {name}: the thickness after the last surface of block {block} belongs to the next block (vary the air block, id.t)"
-                )));
-            }
-            if !matches!(
-                q.kind,
-                Kind::Curv
-                    | Kind::Radius
-                    | Kind::Conic
-                    | Kind::Asph(_)
-                    | Kind::Zern(_)
-                    | Kind::Thick
-            ) {
-                return Err(Error::Invalid(format!(
-                    "variable {name}: a block face variable takes a surface shape (c, r, k, aspheric or Zernike terms) or the thickness inside the block (t)"
-                )));
-            }
-            let to = Place::of(c, s, q);
-            // 裏から通る面の形は、表から通るときと符号が逆（厚さは往路の 1 回だけなので、ここには来ない）
-            let back = (sp.iter().filter(|b| b.id == block))
-                .any(|b| b.back.iter().any(|r| r[0] <= j && j <= r[1]));
-            let shape = !matches!(q.kind, Kind::Conic | Kind::Thick);
-            at.push(if back && shape { to.flipped() } else { to });
-        }
-        // 厚さは面の形と違い、復路では別の間隔になる。往路の 1 回だけ通るブロックに限る
-        if at
-            .iter()
-            .filter(|x| x.config == c && x.param.kind == Kind::Thick)
-            .count()
-            > 1
-        {
-            return Err(Error::Invalid(format!(
-                "variable {name}: block {block} is passed more than once, so its thickness can't be a variable"
-            )));
-        }
-    }
-    if at.is_empty() {
-        return Err(Error::Invalid(format!(
-            "variable {name}: block {block} is in none of the configurations"
-        )));
-    }
-    if bs_air {
-        return Err(Error::Invalid(format!(
-            "variable {name}: the thickness inside BS {block} can't be varied together with a state that replaces the BS with air (that air keeps its length)"
-        )));
-    }
-    at.append(&mut off);
-    Ok(own_bounds(var_at(configs, &at)?, d.lo, d.hi))
 }
 
 /// 状態ごとの近軸量の目標: 数の並び（null は目標なし）、または CLI の書き方 "50,-,80"

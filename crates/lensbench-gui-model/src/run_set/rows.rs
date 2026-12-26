@@ -22,6 +22,8 @@ pub enum RowAt<'a> {
     Config,
     /// 状態の名前
     State,
+    /// 状態ごとに持つ設定の行の、状態の名前（ズームの目標）。その状態が無くなれば使わないだけで、回せない理由にしない
+    StateRow,
 }
 
 /// 指す所の字を見て、替えるなら新しい字を返す
@@ -32,7 +34,7 @@ pub fn label(at: RowAt<'_>, s: &str) -> String {
     let what = match at {
         RowAt::Row(RowList::Fields, _) => tr("Field"),
         RowAt::Row(RowList::Wavelengths, _) => tr("Wavelength"),
-        RowAt::Config | RowAt::State => tr("State"),
+        RowAt::Config | RowAt::State | RowAt::StateRow => tr("State"),
     };
     format!("{what} {s}")
 }
@@ -186,7 +188,7 @@ pub(super) fn swap(s: &mut SwapSet, states: &[String], f: &mut RowVisit<'_>) {
 pub(super) fn zoom(z: &mut ZoomSaved, f: &mut RowVisit<'_>) {
     z.states = std::mem::take(&mut z.states)
         .into_iter()
-        .map(|(n, r)| (f(RowAt::State, &n).unwrap_or(n), r))
+        .map(|(n, r)| (f(RowAt::StateRow, &n).unwrap_or(n), r))
         .collect();
 }
 
@@ -358,7 +360,7 @@ impl RowEvent {
                     after,
                     renamed,
                 },
-                RowAt::State,
+                RowAt::State | RowAt::StateRow,
             ) => {
                 let (t, k) = marks(s);
                 if let Some((a, b)) = renamed {

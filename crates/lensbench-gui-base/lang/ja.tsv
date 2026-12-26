@@ -637,7 +637,7 @@ Rings	リング数
 Chief ray	主光線
 Adds the polychromatic RMS of every field (field weights) as terms.	全視野（視野のウェイト）・多色の RMS を項にします。
 Before	前
-States it applies to (comma separated, empty = all)	効く状態の番号（カンマ区切り、空はすべて）
+States it applies to (comma separated, empty = all). A value that differs between the states becomes a variable of its own in each of them	効く状態の番号（カンマ区切り、空はすべて）。状態で値の違うパラメータは、その状態ごとの変数になります
 Iteration	反復
 Iteration {}: merit {}	反復 {}: メリットファンクション {}
 Max iterations	反復の上限
@@ -3542,6 +3542,9 @@ Select every state, set each target to the present value of the state, and list 
 No group shift or gap differs between the states, so the parameters were left as they were	状態で違う群の移動・間隔が無いので、解くパラメータはそのままにしました
 Filled in {} states and {} parameters	状態 {} 個と解くパラメータ {} 個を入れました
 Solved from: {}	解き始めの値: {}
+{}: the states change this value, so the result can't be put into them together (only group shifts and gaps can have a value per state; optimize one state at a time)	{}: 状態がこの値を変えているので、結果をまとめて入れられません（状態ごとの値にできるのは群の移動と間隔だけです。状態を 1 つずつ最適化してください）
+{}: only group shifts and gaps can be varied in some of the states (leave its State cell empty)	{}: 一部の状態だけで変えられるのは群の移動と間隔だけです（「状態」の列を空にしてください）
+{} (change or remove the settings marked with ?)	{}（? の付いた設定を直すか、外してください）
 Catalog glass	カタログのガラス
 Model (nd, νd)	モデル（nd・νd）
 Index only	屈折率だけ

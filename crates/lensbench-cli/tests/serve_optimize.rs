@@ -436,3 +436,38 @@ fn optimize_glass_config_material_row() {
         .collect();
     assert_eq!(names, [to1, to2, "F2".to_string()], "{row}");
 }
+
+/// 並べた状態で今の値が違う群の移動は、値の違う状態ごとの変数になり、それぞれの値から解く（最初の状態の値にそろえない）。
+/// 効く状態は結果の configs。値の同じ間隔は 1 つの変数のまま
+#[test]
+fn values_that_differ_between_states_are_varied_per_state() {
+    let sv = Session::new();
+    load(&sv, "examples/projects/P17_zoom_three_groups.json", None);
+    let term = |k: usize, target: f64| json!({"type": "paraxial", "q": "efl", "target": target, "weight": 10, "config": k});
+    let states = ["wide", "mid", "tele"];
+    let p = json!({"vars": ["G2.shift", "bfl.t"], "configs": states, "iters": 4,
+        "terms": [term(1, 140.0), term(2, 160.0), term(3, 175.0)]});
+    let r = call(&sv, "optimize", p);
+    assert_eq!(
+        r["names"],
+        json!(["G2.shift", "G2.shift", "G2.shift", "bfl.t"])
+    );
+    assert_eq!(r["configs"], json!([[1], [2], [3], null]));
+    assert_eq!(r["own0"], json!([0.0, 2.0, 5.0, 27.0]));
+    // 「前」は、その状態だけの系の値
+    let efl = |r: &Value| -> Vec<f64> {
+        let t = r["terms"].as_array().unwrap().iter();
+        let t = t.filter(|t| t["value_kind"] == "quantity");
+        t.map(|t| t["value0"].as_f64().unwrap()).collect()
+    };
+    let was = efl(&r);
+    assert_eq!(was.len(), 3, "{r}");
+    for (n, was) in states.iter().zip(was) {
+        let p = json!({"vars": ["bfl.t"], "configs": [n], "iters": 1, "terms": [term(1, 140.0)]});
+        let alone = efl(&call(&sv, "optimize", p))[0];
+        assert!(
+            (was - alone).abs() < 1e-9 * alone.abs(),
+            "{n}: {was} {alone}"
+        );
+    }
+}

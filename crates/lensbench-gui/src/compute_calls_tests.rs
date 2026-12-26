@@ -152,6 +152,7 @@ const USES: &[(&str, &str)] = &[
     // 間隔・物体距離を基本と状態のどこに書くか（swap --write と同じ。文書だけを読む）
     ("lensbench_design::swap_write::Written", "決まり"),
     ("lensbench_design::swap_write::holds", "決まり"),
+    ("lensbench_design::swap_write::follows_base", "決まり"),
     ("lensbench_design::swap_write::object_length", "決まり"),
     ("lensbench_design::swap_write::object_writes", "決まり"),
     // lensbench_core

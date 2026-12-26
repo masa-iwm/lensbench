@@ -5,7 +5,8 @@ use super::*;
 use crate::run_data::{applies_itself, finished, trim, RunAct, RunResult};
 use lensbench_docedit::runs::{Base, Progress, RunKind};
 use lensbench_docedit::selection::Pick;
-use lensbench_gui_model::run_apply::opt::{all_values, problem_states, result_glass_configs};
+use lensbench_gui_model::run_apply::opt::{problem_states, result_glass_configs};
+use lensbench_gui_model::run_apply::opt_states::{self, state_values, StateValues};
 use lensbench_gui_model::run_set::sets::settings_label;
 
 /// 設定のファイルを選ぶ窓の名前
@@ -47,12 +48,11 @@ impl App {
             }
             RunAct::Toggle => {
                 let k = self.c.d.p.run_kind;
-                // 回せない設定なら、設定を出して理由を見せる
+                // 回せない設定なら、設定を出して理由を見せる（設定が出ていても押したことが分かるよう、下の行にも出す）
                 if !self.c.run_busy(k) && self.c.run_ready(k).is_err() {
                     self.open_run(k);
-                } else {
-                    self.c.toggle_run(k);
                 }
+                self.c.toggle_run(k);
             }
             RunAct::Show(id) => {
                 self.c.on_run(RunAct::Show(id));
@@ -160,7 +160,11 @@ impl Core {
         if k == RunKind::Script {
             self.script_python()?;
         }
-        self.run_settings(k)
+        let p = self.run_settings(k)?;
+        let why = (k == RunKind::Optimize)
+            .then(|| opt_states::refusal(self.d.doc.truth_ref(), &p))
+            .flatten();
+        why.map_or(Ok(p), Err)
     }
 
     /// 実行の操作
@@ -405,10 +409,17 @@ impl Core {
                 }
                 // 構成の並び（問題の構成 i の状態。置き換えた材料を状態に当てる）
                 let cfgs = problem_states(&params);
-                if all_values(&r).is_empty() && result_glass_configs(&r, cfgs.len()).is_empty() {
+                let shown = self.d.doc.gui_view().state.clone();
+                let truth = self.d.doc.truth_ref();
+                let vals = match state_values(truth, &r, &cfgs, shown.as_deref()) {
+                    Ok(v) => v,
+                    // 入れられない理由は実行に出す（文書は変えていない）
+                    Err(e) => return self.refuse_run(id, &e),
+                };
+                if vals.is_empty() && result_glass_configs(&r, cfgs.len()).is_empty() {
                     return self.refuse_run(id, tr("Does not apply to the open system's state"));
                 }
-                self.apply_optimized(&r, &cfgs)
+                self.apply_optimized(&r, &cfgs, &vals)
             }
             RunResult::Swap(r) => {
                 let row = row.and_then(|i| r.results.as_ref()?.get(i));
@@ -505,11 +516,12 @@ impl Core {
         }
     }
 
-    /// 最適化の結果 r を当てる。cfgs は構成の並び（状態の名前）
+    /// 最適化の結果 r を当てる。cfgs は構成の並び（状態の名前）、vals は変数の値を書く所
     fn apply_optimized(
         &mut self,
         r: &lensbench_design::views::OptimizeView,
         cfgs: &[String],
+        vals: &StateValues,
     ) -> Put {
         // 置き換えたガラスを先に（値の変更が面の並びを作り直す前に）
         let glasses = result_glass_configs(r, cfgs.len());
@@ -521,11 +533,15 @@ impl Core {
         {
             return Put::Failed;
         }
-        let vals = all_values(r);
-        if vals.is_empty() && !glasses.is_empty() {
+        if let Err(e) = self.apply_doc_ops(&vals.ops) {
+            self.fail(e);
+            return Put::Failed;
+        }
+        if vals.rest.is_empty() {
+            self.rebuild_if_manual();
             return Put::Done;
         }
-        self.apply_values(&vals)
+        self.apply_values(&vals.rest)
     }
 
     /// 実行 id の反映を戻す（反映の後に変えた所は残す）
