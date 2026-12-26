@@ -19,6 +19,13 @@ pub fn block_turned(v: &Value) -> Vec<(String, Vec<[usize; 2]>)> {
     out
 }
 
+/// serve の `blocks` の、インポートの中にある最後の面の後ろの長さ [mm]（文書のブロックからは分からない。0 なら入れない）
+pub fn block_tails(v: &Value) -> Vec<(String, f64)> {
+    (v["blocks"].as_array().into_iter().flatten())
+        .filter_map(|b| Some((b["id"].as_str()?.to_string(), b["tail"].as_f64()?)))
+        .collect()
+}
+
 fn runs_of(v: &Value, key: &str) -> Vec<(String, Vec<[usize; 2]>)> {
     let us = |x: &Value| x.as_u64().unwrap_or(0) as usize;
     v["blocks"]

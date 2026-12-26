@@ -84,7 +84,7 @@ fn sys_doc_gives_the_expected_documents() {
                 edit("lead", &|e| {
                     let (r, t) = (e.stop_semi(), e.stop_gap());
                     e.set_stop_semi(r + 1.0);
-                    e.set_stop_gap(t + 2.0);
+                    e.set_stop_gap(t + 2.0).unwrap();
                 });
                 edit("stop element", &|e| {
                     e.make_stop_element();
@@ -271,4 +271,59 @@ fn each_beam_has_the_detector_of_its_port() {
     let mut d = at(&q, "dark R");
     d.set_detector(Some(camera()));
     assert_eq!(both(&d.doc()), ["cam1", "cam1", "cam2", "cam2"]);
+}
+
+/// 前の絞りの後の間隔は、名前つきの空気でもその空気に書く（短くできず、伸ばすと空気がもう 1 つ入っていた）。読むのも
+/// 今の状態の値で、状態が自分の値を持てば、その状態の値を変える。系の窓とレンズデータの表で同じ
+#[test]
+fn the_gap_after_the_stop_writes_a_named_air() {
+    use lensbench_docedit::face_edit::FaceWrite;
+    let v = serde_json::json!({
+        "wavelengths": [{"um": 0.5875618}], "aperture": {"type": "epd", "value": 4.0},
+        "fields": {"type": "angle", "points": [[0.0, 0.0]]},
+        "blocks": [{"type": "stop", "semi": 2.0}, {"type": "air", "id": "A1", "t": 50.0},
+            {"type": "surfaces", "id": "S", "surfaces": [{}]}, {"type": "air", "t": 9.0}],
+        "states": [{"name": "home"}, {"name": "far", "set": {"A1": {"t": 55.0}}}],
+    });
+    // 名前のある空気が頭の絞りの後にある文書（開くと絞りは要素になるが、開いた後に空気へ名前が付くとこの形になる）
+    let p = lensbench_project::Project::from_json(&v.to_string()).unwrap();
+    let gaps = |q: &lensbench_project::Project| {
+        assert_eq!(q.blocks.len(), p.blocks.len());
+        [None, Some("home"), Some("far")]
+            .map(|st| SysDoc::new(q, st, &Default::default()).stop_gap())
+    };
+    assert_eq!(gaps(&p), [50.0, 50.0, 55.0]);
+    for (st, t, want) in [
+        (None, 45.0, [45.0, 45.0, 55.0]),
+        (None, 52.0, [52.0, 52.0, 55.0]),
+        (Some("home"), 45.0, [45.0, 45.0, 55.0]),
+        (Some("far"), 58.0, [50.0, 50.0, 58.0]),
+    ] {
+        let mut d = SysDoc::new(&p, st, &Default::default());
+        d.set_stop_gap(t).unwrap();
+        assert_eq!(gaps(&d.doc()), want, "{st:?} {t}");
+        let w = [FaceWrite::StopGap(t)];
+        let ops = lensbench_docedit::doc_edit::face_ops(&p, &[], st, &w);
+        let q = lensbench_project::doc_ops::apply(&p, &ops.unwrap().unwrap()).unwrap();
+        assert_eq!(gaps(&q), want, "table {st:?} {t}");
+    }
+}
+
+/// 前の絞りの後の間隔は、群の移動も入れた面の間の長さ。空気でない分より短くはできず、断っても文書は変わらない
+#[test]
+fn the_gap_after_the_stop_keeps_the_group_shift() {
+    let v = serde_json::json!({
+        "wavelengths": [{"um": 0.5875618}], "aperture": {"type": "epd", "value": 4.0},
+        "fields": {"type": "angle", "points": [[0.0, 0.0]]},
+        "blocks": [{"type": "stop", "semi": 2.0}, {"type": "group", "id": "G", "shift": 2.0, "blocks": [
+            {"type": "surfaces", "id": "S", "surfaces": [{}]}]}, {"type": "air", "t": 9.0}],
+    });
+    let p = lensbench_docedit::doc_open::open(&v, "/".as_ref()).unwrap();
+    let mut d = SysDoc::new(&p, None, &Default::default());
+    assert_eq!((d.stop_gap(), d.stop_gap_min()), (2.0, 2.0));
+    d.set_stop_gap(5.0).unwrap();
+    assert_eq!((d.stop_gap(), d.stop_gap_min()), (5.0, 2.0));
+    let before = d.clone();
+    assert!(d.set_stop_gap(1.0).is_err());
+    assert_eq!(d, before);
 }

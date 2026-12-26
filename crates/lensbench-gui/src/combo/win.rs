@@ -26,6 +26,22 @@ impl TestWin {
         TestWin { p, v, rows }
     }
 
+    /// 編集の後の文書（インポートの中の長さは持ち越す）
+    fn next(
+        &self,
+        p: lensbench_project::Project,
+        v: lensbench_docedit::gui_view::GuiView,
+    ) -> TestWin {
+        let mut n = TestWin::with_view(p, v);
+        n.set_tails(self.rows.tails());
+        n
+    }
+
+    /// インポートの中にある後ろの長さを置く（窓は組んだ系の答えから置く）
+    pub(crate) fn set_tails(&mut self, tails: &[(String, f64)]) {
+        self.rows = DocView::build(&self.p, self.v.shown(), &self.v).with_tails(tails);
+    }
+
     pub(crate) fn win(&self) -> Win<'_> {
         Win {
             p: &self.p,
@@ -37,7 +53,7 @@ impl TestWin {
     /// 文書の操作 ops を当てる
     pub(crate) fn put(&mut self, ops: &[lensbench_project::doc_ops::DocOp]) -> Result<(), String> {
         let (p, v) = self.v.apply_with(self.p.clone(), ops, true)?;
-        *self = TestWin::with_view(p, v);
+        *self = self.next(p, v);
         Ok(())
     }
 
@@ -50,7 +66,7 @@ impl TestWin {
                 let mut v = self.v.clone();
                 let (l, p) = (v.is_locked(&id), v.place_locked(&id));
                 v.set_lock(&id, !l, p);
-                *self = TestWin::with_view(self.p.clone(), v);
+                *self = self.next(self.p.clone(), v);
                 Ok(())
             }
             FigAct::Doc(r) => self.put(&r?),
@@ -62,13 +78,13 @@ impl TestWin {
             FigAct::State(st) => {
                 let mut v = self.v.clone();
                 v.set_state(st);
-                *self = TestWin::with_view(self.p.clone(), v);
+                *self = self.next(self.p.clone(), v);
                 Ok(())
             }
             FigAct::Beam(n) => {
                 let mut v = self.v.clone();
                 v.set_beam(&self.p, &n);
-                *self = TestWin::with_view(self.p.clone(), v);
+                *self = self.next(self.p.clone(), v);
                 Ok(())
             }
             FigAct::Bar(e) => {

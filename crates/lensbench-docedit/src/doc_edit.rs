@@ -370,14 +370,9 @@ pub fn face_ops(
                 }
                 ends = Some(q);
             }
-            FaceWrite::StopGap(x)
-                if lensbench_project::rows::lead_stop(p)
-                    && matches!(p.blocks.get(1), Some(Block::Air { .. })) =>
-            {
-                airs.push(DocOp::SetAir {
-                    after: None,
-                    fields: one("t", *x),
-                });
+            // 図の寸法と同じ空気に書く
+            FaceWrite::StopGap(x) => {
+                airs.push(crate::fig_edit::front_gap(p, state)?.set_air(p, state, *x));
             }
             _ => return None,
         }
@@ -418,7 +413,6 @@ pub fn face_doc(
     writes: &[FaceWrite],
 ) -> Option<Result<crate::sys_doc::SysDoc, String>> {
     use crate::sys_doc::SysDoc;
-    use crate::sys_parts::SysHead;
     let mut sd = SysDoc::new(p, state, sys_own);
     let r = match writes {
         [FaceWrite::End {
@@ -428,10 +422,6 @@ pub fn face_doc(
             fields,
         }] if fields.contains_key("t") => {
             crate::elem::end_face::end_fields(&mut sd, *image, *j, *row_t, fields.clone())
-        }
-        [FaceWrite::StopGap(x)] => {
-            sd.set_stop_gap(*x);
-            Ok(())
         }
         [FaceWrite::Reshape { k, rel, glass }] => {
             let id = ids.get(*k).filter(|x| !x.is_empty())?;
@@ -573,11 +563,7 @@ pub(crate) fn air_now(
             }
         }
         FaceWrite::BackGap { k, .. } => head(ids.get(*k)?, true),
-        FaceWrite::StopGap(_) => match p.blocks.get(1) {
-            _ if !lensbench_project::rows::lead_stop(p) => None,
-            Some(Block::Air { t, .. }) => Some(*t),
-            _ => Some(0.0),
-        },
+        FaceWrite::StopGap(_) => crate::fig_edit::front_gap(p, state).map(|g| g.air),
         _ => None,
     }
 }
@@ -1290,10 +1276,11 @@ pub fn swap_ops(p: &Project, id: &str, dir: i32) -> Option<Vec<DocOp>> {
     }])
 }
 
-/// 要素 id を裏返す・戻す操作（変わらなければ空）。操作にできなければ None
-pub fn reverse_ops(p: &Project, id: &str, on: bool) -> Option<Vec<DocOp>> {
+/// 要素 id の基本の向きを反対にする操作。操作にできなければ None
+pub(crate) fn turn_ops(p: &Project, id: &str) -> Option<Vec<DocOp>> {
     let mut ed = Edited::new();
-    ed.pick(p, id)?.set_reversed(on);
+    let b = ed.pick(p, id)?;
+    b.set_reversed(!b.reversed());
     ed.ops()
 }
 

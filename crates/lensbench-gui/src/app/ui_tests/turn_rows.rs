@@ -661,3 +661,50 @@ fn a_lens_reversed_by_the_state_takes_values_in_the_shown_rows() {
         "{v:?}"
     );
 }
+
+/// インポートの中にある最後の面の後ろの長さは、系を読むと図の寸法と表の後ろの厚みでそろう。文書ではないので、
+/// 「変更あり」にも元に戻す段にもならない。寸法を変えると空気だけが変わる
+#[test]
+fn the_gap_after_an_import_counts_the_length_inside_it() {
+    let _g = serial();
+    let tmp = |n: &str| std::env::temp_dir().join(format!("lb_{n}_{}.json", std::process::id()));
+    let (f, items) = (tmp("import_tail"), tmp("import_tail_items"));
+    let item = json!({"glass_catalogs": ["SCHOTT"], "blocks": [
+        {"type": "lens", "source": {"surfaces": [
+            {"radius": 50, "t": 3, "medium": "N-BK7", "semi": 10}, {"radius": 80, "semi": 10}]}},
+        {"type": "surfaces", "id": "S", "surfaces": [{"t": 7.0}]}]});
+    std::fs::write(&items, json!({"items": {"M": item}}).to_string()).unwrap();
+    let p = json!({
+        "format": "lensbench-project", "format_version": 2, "glass_catalogs": ["SCHOTT"],
+        "wavelengths": [{"um": 0.5876}], "aperture": {"type": "epd", "value": 5.0},
+        "fields": {"type": "angle", "points": [[0.0, 0.0]]},
+        "blocks": [{"type": "stop", "semi": 2.5}, {"type": "air", "t": 5.0},
+            {"type": "import", "id": "M", "source": {"user": {"path": items.to_string_lossy(), "item": "M"}}},
+            {"type": "air", "t": 20.0}],
+    });
+    std::fs::write(&f, p.to_string()).unwrap();
+    let mut h = harness_quiet(Args {
+        open: Some(f),
+        glass_dirs: vec![root().join("tests/glass").to_string_lossy().into_owned()],
+        ..Args::default()
+    });
+    settle(&mut h);
+    let look = |h: &Harness<'static, App>| {
+        let c = &h.state().c;
+        let v = c.d.doc.view();
+        let rows = &c.d.sys.ld_rows;
+        (v.gap(0), v.gap_after(0), rows[rows.len() - 2].t)
+    };
+    assert_eq!(look(&h), (Some(27.0), Some(20.0), 27.0));
+    assert!(!h.state().c.d.dirty());
+    let c = &mut h.state_mut().c;
+    let v = c.d.doc.view();
+    let e = lensbench_docedit::fig_edit::FigEdit::gap(c.d.doc.gui_view(), &v, 0, 30.0);
+    c.apply_fig(combo::FigAct::Edit(e));
+    settle(&mut h);
+    assert_eq!(look(&h), (Some(30.0), Some(23.0), 30.0));
+    h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+    settle(&mut h);
+    assert_eq!(look(&h), (Some(27.0), Some(20.0), 27.0));
+    assert!(!h.state().c.d.dirty());
+}

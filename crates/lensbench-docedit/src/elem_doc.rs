@@ -16,6 +16,8 @@ use crate::elem::{ElemKind, StatePlace};
 pub struct ElemState {
     /// 今の状態の ON/OFF
     pub on: bool,
+    /// 今の状態の向き（反転しているか）
+    pub reversed: bool,
     /// 今の状態の偏心・傾き
     pub place: StatePlace,
     /// 今の状態の .zmx の取り込みの構成の番号
@@ -76,6 +78,7 @@ impl ElemDoc {
             .and_then(|m| m.get("on"))
             .and_then(Value::as_bool)
             .unwrap_or_else(|| pick.on());
+        let reversed = own_reversed(p, state, id).unwrap_or_else(|| pick.reversed());
         let place = m
             .filter(|_| pick.has_state_place())
             .and_then(|m| read_place(&pick, m))
@@ -117,6 +120,7 @@ impl ElemDoc {
             raw,
             es: ElemState {
                 on,
+                reversed,
                 place,
                 config,
                 own,
@@ -175,6 +179,14 @@ impl ElemDoc {
                     st.insert("on".into(), Value::from(es.on));
                 }
                 None => pk.set_on(es.on),
+            }
+        }
+        if es.reversed != es0.reversed {
+            match state.filter(|_| own_reversed(p, state, id).is_some()) {
+                Some(_) => {
+                    st.insert("reversed".into(), state_reversed(&pk, es.reversed));
+                }
+                None => pk.set_reversed(es.reversed),
             }
         }
         if es.place != es0.place {
@@ -248,6 +260,38 @@ impl ElemDoc {
         }
         Ok(ops)
     }
+}
+
+/// 状態 state が書いている、要素 id の向き（`reversed`。書いていなければ None）
+fn own_reversed(p: &Project, state: Option<&str>, id: &str) -> Option<bool> {
+    let st = p.states.iter().find(|s| Some(s.name.as_str()) == state)?;
+    st.set.get(id)?.get("reversed")?.as_bool()
+}
+
+/// 要素 b を on の向きにする状態の値（基本と同じなら、状態の値をやめる null）
+fn state_reversed(b: &Block, on: bool) -> Value {
+    match on == b.reversed() {
+        true => Value::Null,
+        false => Value::from(on),
+    }
+}
+
+/// 状態 state で見ている要素 id を反対に向ける操作。状態が向きを書いていればその状態の値を、いなければ基本の値を変える
+/// （状態の値が基本を隠すので、基本を変えても見ている向きは変わらない）。操作にできなければ None
+pub fn reverse_ops(p: &Project, state: Option<&str>, id: &str) -> Option<Vec<DocOp>> {
+    let (Some(on), Some(n)) = (own_reversed(p, state, id), state) else {
+        return crate::doc_edit::turn_ops(p, id);
+    };
+    let fields = Map::from_iter([(
+        "reversed".to_string(),
+        state_reversed(find_block(&p.blocks, id)?, !on),
+    )]);
+    Some(vec![DocOp::SetState {
+        state: n.to_string(),
+        block: Some(id.to_string()),
+        fields,
+        rows: None,
+    }])
 }
 
 /// 取り込みの群を before から after に変えたときの、文書の群の番号の付け替え（前の番号 → 後の番号、None は消した群）。

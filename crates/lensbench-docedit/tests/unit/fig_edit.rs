@@ -207,6 +207,7 @@ fn duplicates_do_not_add_settings_problems() {
 /// 無ければ基本へ。無限遠の物体では何もしない
 #[test]
 fn the_object_dimension_writes_the_object_distance() {
+    use lensbench_docedit::doc_view::DocView;
     use lensbench_docedit::gui_view::GuiView;
     use lensbench_docedit::selection::{FRONT_GAP, OBJECT_GAP};
     let v = serde_json::json!({
@@ -225,7 +226,11 @@ fn the_object_dimension_writes_the_object_distance() {
         if own {
             view.sys_own.extend(state.map(str::to_string));
         }
-        let ops = fig_ops(&p, state, &FigEdit::gap(&view, OBJECT_GAP, t));
+        let ops = fig_ops(
+            &p,
+            state,
+            &FigEdit::gap(&view, &DocView::build(&p, state, &view), OBJECT_GAP, t),
+        );
         let q = apply(&p, &ops.unwrap().unwrap()).unwrap();
         assert_eq!(q.blocks.len(), p.blocks.len());
         let of = |n: &str| q.with_state(n).unwrap().object_distance.unwrap();
@@ -240,11 +245,16 @@ fn the_object_dimension_writes_the_object_distance() {
 
     let mut far = p.clone();
     far.object_distance = None;
-    let e = FigEdit::gap(&GuiView::default(), OBJECT_GAP, 45.0);
+    let rows = DocView::build(&far, None, &GuiView::default());
+    let e = FigEdit::gap(&GuiView::default(), &rows, OBJECT_GAP, 45.0);
     assert!(fig_ops(&far, None, &e).is_none());
     assert_eq!(
-        FigEdit::gap(&GuiView::default(), FRONT_GAP, 1.0),
-        FigEdit::Span { k: None, t: 1.0 }
+        FigEdit::gap(&GuiView::default(), &rows, FRONT_GAP, 1.0),
+        FigEdit::Span {
+            k: None,
+            t: 1.0,
+            tail: 0.0
+        }
     );
 }
 
@@ -280,7 +290,12 @@ fn a_dimension_next_to_a_shifted_group_moves_the_air() {
         [FRONT_GAP, 0, 1].map(|g| dv.gap(g).unwrap())
     };
     let set = |p: &Project, st: Option<&str>, g: usize, t: f64| {
-        let ops = fig_ops(p, st, &FigEdit::gap(&view(st), g, t)).unwrap()?;
+        let ops = fig_ops(
+            p,
+            st,
+            &FigEdit::gap(&view(st), &DocView::build(p, st, &view(st)), g, t),
+        )
+        .unwrap()?;
         apply(p, &ops)
     };
     let p = open(vec![air(6.0)], vec![lens("L1")]);

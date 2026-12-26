@@ -240,7 +240,7 @@ impl View {
                 }
             }
         }
-        let rows = DocView::build(&q, w.v.shown(), w.v);
+        let rows = DocView::build(&q, w.v.shown(), w.v).with_tails(w.rows.tails());
         Win {
             p: &q,
             rows: &rows,
@@ -258,7 +258,7 @@ impl View {
             return;
         }
         if self.gap_now(w, g).is_some_and(|v| v != t) {
-            self.push(FigEdit::gap(w.v, g, t));
+            self.push(FigEdit::gap(w.v, w.rows, g, t));
         }
     }
 

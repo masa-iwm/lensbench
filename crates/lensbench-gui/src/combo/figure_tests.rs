@@ -53,11 +53,14 @@ impl Fig {
             &opts,
         );
         lensbench_core::vfs::remove_file(&f).ok();
+        let v = v.map_err(|e| e.message)?;
+        let mut w = TestWin::new(p);
+        w.set_tails(&lensbench_draw::blocks::block_tails(&v));
         let mut f = Fig {
             ctx: egui::Context::default(),
-            w: TestWin::new(p),
+            w,
             view: View::default(),
-            d: LayoutData::parse(&v.map_err(|e| e.message)?),
+            d: LayoutData::parse(&v),
             t: 0.0,
             size: egui::vec2(900.0, 500.0),
             fit: None,
@@ -1037,6 +1040,134 @@ fn dimensions_say_the_length_of_their_lines() {
         }
     }
     assert!(bad.is_empty() && n > 100, "{n} {bad:#?}");
+}
+
+/// 最後の面の後ろに 7 mm ある .zmx（玉 1 枚）
+const TAIL_ZMX: &str = "MODE SEQ
+UNIT MM X W X CM MR CPMM
+ENPD 4
+FTYP 0 0 1 1 0 0 0
+WAVM 1 0.5876 1
+PWAV 1
+XFLN 0
+YFLN 0
+SURF 0
+  TYPE STANDARD
+  CURV 0
+  DISZ INFINITY
+SURF 1
+  STOP
+  TYPE STANDARD
+  CURV 0.02
+  DISZ 4
+  GLAS N-BK7 0 0 1.5168 64.17
+  DIAM 5 1
+SURF 2
+  TYPE STANDARD
+  CURV -0.02
+  DISZ 7
+  DIAM 5 1
+SURF 3
+  TYPE STANDARD
+  CURV 0
+  DISZ 0
+";
+
+/// インポートの中の最後の面に厚みがあると、後ろの寸法の数はその分も入れた線の長さ（空気だけの値だった）。数を変えると
+/// 厚みは残して空気が変わり、厚みより短くはできない。傾けた・鏡の後・群の中・カタログの品・プロジェクトの取り込みでも
+#[test]
+fn a_dimension_after_an_import_counts_the_length_inside_it() {
+    let dir = std::env::temp_dir().join(format!("lensbench-figtail-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let put = |name: &str, s: &str| {
+        let f = dir.join(name);
+        std::fs::write(&f, s).unwrap();
+        f.display().to_string()
+    };
+    let with = |mut b: serde_json::Value, k: &str, v: serde_json::Value| {
+        b[k] = v;
+        b
+    };
+    let zmx = put("tail.zmx", TAIL_ZMX);
+    let face = json!({"type": "surfaces", "id": "S", "surfaces": [{"t": 7.0}]});
+    let item =
+        json!({"items": {"L": {"glass_catalogs": ["SCHOTT"], "blocks": [test_lens("N"), face]}}});
+    let cat = put("cat.json", &item.to_string());
+    let inner = json!({
+        "format": "lensbench-project", "format_version": 2, "glass_catalogs": ["SCHOTT"],
+        "wavelengths": [{"um": 0.5876}], "aperture": {"type": "epd", "value": 4.0},
+        "fields": {"type": "angle", "points": [[0.0, 0.0]]},
+        "blocks": [with(test_lens("N"), "stop", json!(0)), {"type": "air", "t": 7.0}],
+    });
+    let project = put("inner.json", &inner.to_string());
+    let import = |source: serde_json::Value| json!({"type": "import", "id": "I", "source": source});
+    let file = || import(json!({"file": {"path": zmx}}));
+    let air = |t: f64| json!({"type": "air", "t": t});
+    let fold = with(
+        Block::new(ElemKind::Mirror).block("M1"),
+        "fold",
+        json!([45.0, 0.0]),
+    );
+    let group =
+        |b: serde_json::Value| json!({"type": "group", "id": "G", "shift": 1.5, "blocks": [b]});
+    // (並びの頭, インポートの行の番号, 線の長さのうち空気でない分)
+    let cases = vec![
+        ("plain", vec![file()], 0, 7.0),
+        (
+            "item",
+            vec![import(json!({"user": {"path": cat, "item": "L"}}))],
+            0,
+            7.0,
+        ),
+        (
+            "project",
+            vec![import(json!({"file": {"path": project}}))],
+            0,
+            7.0,
+        ),
+        (
+            "decentered",
+            vec![with(file(), "decenter", json!([0.0, 1.0]))],
+            0,
+            7.0,
+        ),
+        (
+            "tilted",
+            vec![with(file(), "tilt", json!([5.0, 0.0, 0.0]))],
+            0,
+            7.0,
+        ),
+        ("mirror", vec![fold, air(30.0), file()], 1, 7.0),
+        ("group", vec![group(file())], 0, 5.5),
+    ];
+    for (name, head, k, rest) in cases {
+        let mut blocks = vec![json!({"type": "stop", "semi": 2.0}), air(3.0)];
+        blocks.extend(head);
+        blocks.extend([air(20.0), test_lens("L9"), air(40.0)]);
+        let mut f = Fig::of(test_doc(json!({"type": "epd", "value": 4.0}), blocks));
+        let sh = f.frame(Vec::new());
+        let s = f.fit.unwrap().0;
+        for d in sh.sc.dims.iter().filter(|d| d.cut.is_none()) {
+            let len = f64::from((d.seg[1] - d.seg[0]).length()) / s;
+            let num: f64 = d.num.parse().unwrap();
+            // 傾けた要素の最後の頂点は、光軸の上の戻りの点から少しずれる
+            let tol = if name == "tilted" { 0.05 } else { 0.01 };
+            assert!((len - num).abs() < tol, "{name} {}: {num} {len}", d.g);
+        }
+        let gap = f.w.gap(k).unwrap();
+        assert!((gap - 20.0 - rest).abs() < 1e-9, "{name} {gap}");
+        // 数を変えると空気が変わる
+        let mut v = View::default();
+        v.gap_to(f.w.win(), k, 30.0);
+        f.w.take(&mut v);
+        let (gap, air) = (f.w.gap(k).unwrap(), f.w.win().rows.gap_after(k).unwrap());
+        assert!((gap - 30.0).abs() < 1e-9, "{name} {gap}");
+        assert!((air - (30.0 - rest)).abs() < 1e-9, "{name} {air}");
+        // 厚みより短くはできない
+        let lo = gap_bounds(f.w.win().rows, k, gap)[0];
+        assert!((lo - rest).abs() < 1e-9, "{name} {lo}");
+    }
+    std::fs::remove_dir_all(&dir).ok();
 }
 
 /// 要素の多い系: 出す名前と寸法の数字はどれも重ならない。拡大すると出てくる。出していない物も、選べば出る（重なる隣が隠れる）

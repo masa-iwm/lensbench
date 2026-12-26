@@ -895,6 +895,9 @@ impl Core {
         self.d.sys.elem_blocks = lensbench_draw::blocks::block_spans(&v);
         self.d.sys.elem_back = lensbench_draw::blocks::block_back_spans(&v);
         self.d.sys.elem_turned = lensbench_draw::blocks::block_turned(&v);
+        self.d
+            .doc
+            .set_tails(lensbench_draw::blocks::block_tails(&v));
         self.d.sys.summary = Some(v);
         self.d.sys.emptied = false;
         self.d.sys.info = None;

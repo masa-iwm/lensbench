@@ -95,6 +95,19 @@ impl Ctx<'_, '_> {
         out
     }
 
+    /// インポート id が sf の start から足した最後の面の後ろの長さを、後ろの空気を足す前に覚える（[`SurfOrigin::tail`]）
+    pub(crate) fn note_tail(&mut self, id: &str, start: usize) {
+        if id.is_empty() || self.sf.len() <= start {
+            return;
+        }
+        let (Some(s), Some(o)) = (self.sf.last(), self.map.last_mut()) else {
+            return;
+        };
+        // 置き方の戻りの座標ブレークの厚さのうち、光軸の上の戻りの点までの分は長さに入れない
+        let back = (o.ret.as_ref().filter(|r| r.tail.is_some())).map_or(0.0, |r| r.t2);
+        o.tail = Some((id.to_string(), (s.t - back) * self.parity));
+    }
+
     /// 並びの idx のブロック b をたどり終えた: 自分の面（[`Self::own_ranges`]）に id を付け、外へ出た範囲の記録を捨てる
     pub(crate) fn note_own(&mut self, b: &Block, idx: usize, start: usize, end: usize) {
         for [s, e] in self.own_ranges(idx, start, end) {
@@ -290,4 +303,10 @@ impl Ctx<'_, '_> {
             }
         }
     }
+}
+
+/// 展開した系の面 map の、インポート id の中にある最後の面の後ろの長さ（無ければ 0。[`Ctx::note_tail`]）
+pub(crate) fn tail_of(map: &[crate::SurfOrigin], id: &str) -> f64 {
+    let tail = |o: &crate::SurfOrigin| o.tail.as_ref().filter(|x| x.0 == id).map(|x| x.1);
+    map.iter().find_map(tail).unwrap_or(0.0)
 }

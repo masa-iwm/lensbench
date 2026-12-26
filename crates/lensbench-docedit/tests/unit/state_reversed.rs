@@ -334,3 +334,37 @@ fn a_lens_reversed_by_a_state_is_not_split() {
     let p = doc(false, json!({}));
     assert!(reshape_doc(&p, "K", 0, "", false).unwrap().is_err());
 }
+
+/// 状態が向きを書いているレンズを、その状態で見て反転すると、見ている向きが変わり、基本とほかの状態は変わらない（基本だけが
+/// 変わり、見ている図はそのままだった）。基本と同じ向きになれば状態の値をやめる。図のキーと欄の「反転」で同じ
+#[test]
+fn reversing_turns_the_shown_orientation() {
+    use lensbench_docedit::elem_doc::ElemDoc;
+    use lensbench_docedit::fig_edit::{fig_ops, FigEdit};
+    for reversed in [false, true] {
+        let p = doc(reversed, json!({}));
+        let shown = |q: &Project| {
+            [None, Some("fwd"), Some("back")]
+                .map(|st| ElemDoc::read(q, st, "K").unwrap().es.reversed)
+        };
+        assert_eq!(shown(&p), [reversed, reversed, !reversed]);
+        let turn = |q: &Project, st: Option<&str>| {
+            let ops = fig_ops(q, st, &FigEdit::Reverse(0)).unwrap().unwrap();
+            // 欄の「反転」も同じ操作
+            let d = ElemDoc::read(q, st, "K").unwrap();
+            let mut x = d.clone();
+            x.es.reversed = !d.es.reversed;
+            assert_eq!(x.ops(&d, q, st).unwrap(), ops, "{st:?}");
+            doc_ops::apply(q, &ops).unwrap()
+        };
+        let q = turn(&p, Some("back"));
+        assert_eq!(shown(&q), [reversed; 3]);
+        assert_eq!(look(&faces(&q, None)), look(&faces(&p, None)));
+        assert_eq!(look(&faces(&q, Some("back"))), look(&faces(&p, None)));
+        assert!(q.states[1].set.get("K").is_none_or(|m| m.is_empty()));
+        // 向きを書いていない状態と基本では、基本の向きが変わる（向きを書いた状態はそのまま）
+        for st in [None, Some("fwd")] {
+            assert_eq!(shown(&turn(&p, st)), [!reversed; 3], "{st:?}");
+        }
+    }
+}

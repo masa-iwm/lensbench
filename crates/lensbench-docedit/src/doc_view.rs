@@ -21,6 +21,8 @@ pub struct DocView {
     pub lead_stop: bool,
     /// 有限の物体面から最初の面まで（[`DocView::gap`]）
     object: Option<f64>,
+    /// インポート（id）の中にある最後の面の後ろの長さ [mm]（[`DocView::with_tails`]）
+    tails: Vec<(String, f64)>,
     /// 行ごとの基本（状態を当てる前）のブロックの面の上書き（レンズデータの表の印。状態の上書きはマルチコンフィグの表）
     base_edits: Vec<Vec<crate::elem::SurfEdit>>,
     /// 行ごとの BS の口の先の場所（「BS1:C › BS2:B」。最上位は空）
@@ -191,6 +193,7 @@ impl DocView {
             rows,
             lead_stop: rows::lead_stop(p),
             object: object_t(q.as_ref().unwrap_or(p)),
+            tails: Vec::new(),
             base_edits,
         }
     }
@@ -375,6 +378,34 @@ impl DocView {
             k => self.gap_after(k),
         };
         clean(self.gap(g).unwrap_or(0.0) - air.unwrap_or(0.0))
+    }
+
+    /// インポートの中にある最後の面の後ろの長さ tails（id ごと）を、行の間の長さに足す。文書には無い長さで、系を
+    /// 組んだ答えから入れる（`lensbench_draw::blocks::block_tails`）。OFF のインポートには足さない
+    pub fn with_tails(mut self, tails: &[(String, f64)]) -> DocView {
+        self.tails = tails.to_vec();
+        for k in 0..self.rows.len() {
+            let t = self.tail(k);
+            self.rows[k].after += t;
+            if let Some(n) = self.rows.get_mut(k + 1) {
+                n.before += t;
+            }
+        }
+        self
+    }
+
+    /// 入れた [`DocView::with_tails`]（同じ系の別の写しへ渡す）
+    pub fn tails(&self) -> &[(String, f64)] {
+        &self.tails
+    }
+
+    /// 行 k の後の長さのうち、インポートの中にある分 [mm]
+    pub fn tail(&self, k: usize) -> f64 {
+        let of = |r: &lensbench_project::rows::Row| {
+            let import = matches!(r.block, lensbench_project::Block::Import { .. }) && r.on();
+            (self.tails.iter()).find(|(id, _)| import && *id == r.id)
+        };
+        self.rows.get(k).and_then(of).map_or(0.0, |x| x.1)
     }
 
     /// 行 k の BS の口の先の場所（「BS1:C › BS2:B」。最上位は空）

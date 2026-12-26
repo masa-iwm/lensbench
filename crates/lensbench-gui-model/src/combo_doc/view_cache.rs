@@ -22,18 +22,24 @@ pub(super) struct ViewCache {
 }
 
 impl ViewCache {
-    /// 文書の正 p と見え方 v の行。版の行（[`ViewCache::put`]）があればそれを使い、無ければ作る
+    /// 行を捨てる（次に読むとき、文書のほかの材料から作り直す）
+    pub(super) fn forget_rows(&self) {
+        self.view.borrow_mut().take();
+    }
+
+    /// 文書の正 p と見え方 v の行（tails は [`DocView::with_tails`]）。版の行（[`ViewCache::put`]）があればそれを使い、無ければ作る
     pub(super) fn get(
         &self,
         p: &lensbench_project::Project,
         v: &lensbench_docedit::gui_view::GuiView,
+        tails: &[(String, f64)],
     ) -> std::rc::Rc<DocView> {
         let mut x = self.view.borrow_mut();
         let rev = self.rev.get();
         match &*x {
             Some((r, d)) if *r == rev => d.clone(),
             _ => {
-                let d = std::rc::Rc::new(DocView::build(p, v.shown(), v));
+                let d = std::rc::Rc::new(DocView::build(p, v.shown(), v).with_tails(tails));
                 *x = Some((rev, d.clone()));
                 d
             }
@@ -68,8 +74,9 @@ impl ViewCache {
         &self,
         p: &lensbench_project::Project,
         v: &lensbench_docedit::gui_view::GuiView,
+        tails: &[(String, f64)],
     ) -> std::rc::Rc<lensbench_docedit::tree::Tree> {
-        let rows = self.get(p, v);
+        let rows = self.get(p, v, tails);
         let ja = lensbench_gui_base::i18n::is_ja();
         let mut t = self.tree.borrow_mut();
         match &*t {

@@ -4,6 +4,7 @@
 
 use crate::elem::prelude::*;
 use crate::elem::{Block, DetectorBlock, ElemKind, STOP_SEMI};
+use crate::fig_edit::{fig_ops, front_gap, FigEdit};
 use crate::sys_parts::{RowFrom, SysHead, SysParts};
 use crate::sysset::{ApertureKind, FieldSolve, SolveCond, StopAt};
 use lensbench_project::doc_ops::DocOp;
@@ -430,26 +431,30 @@ impl SysHead for SysDoc {
     }
 
     fn stop_gap(&self) -> f64 {
-        match (self.lead_stop(), self.p.blocks.get(1)) {
-            (true, Some(Block::Air { id, t, .. })) if id.is_empty() => *t,
-            _ => 0.0,
-        }
+        front_gap(&self.p, self.active_state()).map_or(0.0, |g| crate::doc_view::clean(g.t))
     }
 
-    fn set_stop_gap(&mut self, t: f64) {
-        if !self.lead_stop() {
-            return;
-        }
-        match self.p_mut().blocks.get_mut(1) {
-            Some(Block::Air { id, t: at, .. }) if id.is_empty() => *at = t,
-            _ => self.p_mut().blocks.insert(1, air(t)),
-        }
+    fn stop_gap_min(&self) -> f64 {
+        front_gap(&self.p, self.active_state()).map_or(0.0, |g| {
+            crate::doc_view::clean(g.t - g.air).max(0.0).min(g.t)
+        })
     }
 
-    fn stop_gap_rest(&self) -> f64 {
-        let rows = lensbench_project::rows::rows(&self.shown());
-        let all = rows.first().map_or(0.0, |r| r.before);
-        crate::doc_view::clean(all - self.stop_gap())
+    fn set_stop_gap(&mut self, t: f64) -> Result<(), String> {
+        let e = FigEdit::Span {
+            k: None,
+            t,
+            tail: 0.0,
+        };
+        let p = self.doc();
+        let Some(ops) = fig_ops(&p, self.active_state(), &e) else {
+            return Ok(());
+        };
+        let q = lensbench_project::doc_ops::apply(&p, &ops?)?;
+        // 視野の条件などは窓の下書きが持つので、空気のある所だけ移す
+        let to = self.p_mut();
+        (to.blocks, to.states) = (q.blocks, q.states);
+        Ok(())
     }
 
     fn front_air(&self) -> Option<f64> {

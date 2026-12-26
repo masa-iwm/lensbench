@@ -83,8 +83,8 @@ pub fn place_rows(e: &ElemDoc) -> Vec<Row<ElemDoc>> {
     if e.kind() != ElemKind::Raw && e.pick.can_reverse() {
         v.push(Row::check(
             tr("Reverse"),
-            |e: &ElemDoc, _| e.pick.reversed(),
-            |e, _, on| e.pick.set_reversed(on),
+            |e: &ElemDoc, _| e.es.reversed,
+            |e, _, on| e.es.reversed = on,
         ));
     } else if let Some(why) = e.pick.reverse_refusal() {
         v.push(Row::note(why));

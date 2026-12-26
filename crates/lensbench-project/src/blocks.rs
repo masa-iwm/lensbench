@@ -1013,6 +1013,9 @@ impl<'a, 'b> Ctx<'a, 'b> {
     ) -> lensbench_core::Result<()> {
         let start = self.sf.len();
         self.in_node(b, |c| c.block_inner(b, siblings, idx))?;
+        if matches!(b, Block::Import { .. }) && !self.turn.pending {
+            self.note_tail(block_id(b), start);
+        }
         // 鏡は鏡の面だけ（往路を戻る面は除く）。中で覚える
         if !matches!(b, Block::Mirror { .. } | Block::Splitter { .. }) {
             let end = self.turn.left.take().unwrap_or(self.sf.len());

@@ -310,19 +310,19 @@ impl form::Extra for ComboExtra<'_> {
                 Some(sv) => crate::combo::solved_gap::show(&sv, ui, tr("Gap")),
                 None => {
                     // 図の寸法と同じ、面の間の長さ
-                    let rest = c.stop_gap_rest();
-                    let t0 = c.stop_gap() + rest;
+                    let t0 = c.stop_gap();
                     let mut t = t0;
                     fields::row(ui, tr("Gap"), |ui, lbl| {
                         ui.add(
                             lensbench_gui_kit::widgets::Num::new(&mut t)
-                                .range(rest.max(0.0).min(t0)..=1e5)
+                                .range(c.stop_gap_min()..=1e5)
                                 .suffix(" mm"),
                         )
                         .labelled_by(lbl);
                     });
                     if t != t0 {
-                        c.set_stop_gap(t - rest);
+                        // 断るのは下限より短い値だけで、欄の範囲が止めている
+                        c.set_stop_gap(t).ok();
                     }
                 }
             }
