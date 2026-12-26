@@ -141,7 +141,8 @@ impl Sheet for WaveSheet<'_> {
         true
     }
     fn width(&self, col: usize) -> f32 {
-        [90.0, 56.0, 56.0][col]
+        // 広いと、右端の行を消すボタンが初めの幅の区画の外に出る。狭いと、6 桁の波長が折れる
+        [74.0, 42.0, 42.0][col]
     }
     fn cell(&self, row: usize, col: usize) -> Cell {
         let w = &self.f.waves[row];

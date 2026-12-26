@@ -120,7 +120,7 @@ fn vars_ui(ui: &mut Ui, p: &mut SwapSet, st: &mut SheetState, c: &Cands, weak: e
     });
     ui.label(
         RichText::new(tr(
-            "System gaps are d0 (after the stop), d1 (after the first element), ... Only gaps can be put back into the system.",
+            "System gaps are d0 (after the stop), d1 (after the first element), ... 0.t is the distance from a finite object to the first surface. Only gaps can be put back into the system.",
         ))
         .small()
         .color(weak),

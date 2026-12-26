@@ -554,7 +554,8 @@ fn errors() {
     }
     let mut sp = spec(vec![slot("A"), slot("B")]);
     sp.max_count = 10;
-    assert!(SwapSearch::new(&p, &e, &c, sp).is_err());
+    let e2 = SwapSearch::new(&p, &e, &c, sp).err().expect("too many");
+    assert!(e2.to_string().contains("raise Max sets"), "{e2}");
     assert!(SwapSpec::from_json(r#"{"slots": [], "unknown": 1}"#).is_err());
     // 変数の誤りは組の結果の error に
     let mut sp = spec(vec![slot("A")]);
@@ -1211,4 +1212,24 @@ fn a_state_that_changes_the_lens_itself_is_refused() {
         }
     }
     new(&["base", "moved"], None).unwrap();
+}
+
+/// 物体面から最初の面までの長さ（`0.t`）を変数にした結果は、書き出すプロジェクトの物体距離に入り、回したときの系になる
+#[test]
+fn the_object_gap_is_written_to_the_object_distance() {
+    let (mut p, dir) = project();
+    p.object_distance = Some(300.0);
+    let front = lensbench_project::rows::front(&p).unwrap();
+    let c = cat();
+    let e = env(dir);
+    let mut sp = spec(vec![slot("A")]);
+    sp.vars = vec!["0.t=100:500".into(), "gap.t=0.5:20".into()];
+    let s = SwapSearch::new(&p, &e, &c, sp).unwrap();
+    let r = s.eval(0).unwrap();
+    let vars = &r.fit.as_ref().unwrap().vars;
+    let x = vars[0].x.unwrap();
+    assert!((x - 300.0 - front).abs() > 1e-6, "the gap did not move");
+    let (q, notes) = s.fitted_project(&r).unwrap();
+    assert!(notes.is_empty(), "{notes:?}");
+    assert!((q.object_distance.unwrap() + front - x).abs() < 1e-9);
 }

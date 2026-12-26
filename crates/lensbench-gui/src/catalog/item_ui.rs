@@ -528,7 +528,7 @@ pub(super) fn spec_table(ui: &mut Ui, r: &LensRow, wrap: f32) {
         .max_col_width(wrap)
         .show(ui, |ui| {
             for (k, v) in r.specs() {
-                ui.label(k);
+                ui.label(spec_name(k)).on_hover_text(k);
                 ui.label(spec_text(k, v));
                 ui.end_row();
             }

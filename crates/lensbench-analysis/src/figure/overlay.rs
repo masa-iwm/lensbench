@@ -5,10 +5,13 @@
 
 use super::{Arg, Axis, Figure, Image, Key, Layer, Panel, Row, Series, Stroke, Text, View};
 
+/// 値を変える前の結果の、凡例での名前
+const BEFORE: &str = "Before the change";
+
 /// 何を重ねるか
 #[derive(Debug, Clone, PartialEq)]
 pub enum Overlay {
-    /// 値を変える前の結果（全部の線を点線で。描く側が薄くする）
+    /// 値を変える前の結果（全部の線を点線で。描く側が薄くする）。凡例には線ごとの名前でなく「変更前」と 1 つ出す
     Prev,
     /// 比べる相手（名前は凡例に出す文書の名前）。合う線（同じ名前・色・線の種類）だけ重ね、合わない線は注意に出す
     Other(Text),
@@ -318,8 +321,9 @@ impl Figure {
                         .series
                         .iter()
                         .map(|s| Series {
+                            name: Text::new(BEFORE),
                             stroke: Stroke::Dotted,
-                            legend: false,
+                            legend: !keyed,
                             layer: Layer::Prev,
                             ..s.clone()
                         })
@@ -357,8 +361,9 @@ impl Figure {
                 any |= !add.is_empty();
                 p.series.extend(add);
             }
-            if let (Some(name), true, true) = (name, keyed, any) {
-                v.key.push(Key::stroke(Stroke::Dotted, name.clone()));
+            if keyed && any {
+                let name = name.cloned().unwrap_or_else(|| Text::new(BEFORE));
+                v.key.push(Key::stroke(Stroke::Dotted, name));
             }
             if let Some(name) = name {
                 if v.panels.iter().any(|p| p.image.is_some()) {

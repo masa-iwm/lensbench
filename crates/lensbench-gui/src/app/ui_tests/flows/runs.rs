@@ -312,6 +312,63 @@ fn flow_run_button_stops_and_card_returns() {
     d.expect("Non-sequential trace #1", "the card didn't come back");
 }
 
+/// 計算を 2 つ回している間、下の行の進み・止めるボタン・右の数値は重ならない（狭い窓では、入らない数値を出さない）
+#[test]
+fn flow_run_progress_leaves_the_status_line_readable() {
+    const KINDS: [(RunKind, &str); 2] = [
+        (RunKind::Nsc, "Non-sequential trace"),
+        (RunKind::Pst, "Stray light PST"),
+    ];
+    for w in [1100.0, 1280.0, 1600.0] {
+        let mut d = Drive::quiet("run status line", open(P6));
+        for (k, name) in KINDS {
+            d.menu(&["Run", name]);
+            let cfg = d.h.state_mut().c.d.p.ana.cfg_mut(k).unwrap();
+            cfg.args.insert("grid".into(), "1001".into());
+        }
+        let size = egui::vec2(w, 820.0);
+        d.h.set_size(size);
+        d.settle();
+        for (k, _) in KINDS {
+            d.h.state_mut().c.msgs.push(Msg::Run(RunAct::Start(k)));
+        }
+        d.h.run_steps(4);
+        let runs = &d.app().c.d.p.runs;
+        assert!(KINDS.iter().all(|(k, _)| runs.running(*k).is_some()));
+        // 下の行に描いた字（見えている分）
+        let mut v: Vec<(egui::Rect, String)> = Vec::new();
+        for c in &d.h.output().shapes {
+            each_text(&c.shape, &mut |t| {
+                let r = t
+                    .galley
+                    .rect
+                    .translate(t.pos.to_vec2())
+                    .intersect(c.clip_rect);
+                if r.is_positive()
+                    && c.clip_rect.bottom() > size.y - 12.0
+                    && r.top() > size.y - 26.0
+                {
+                    v.push((r, t.galley.text().into()));
+                }
+            });
+        }
+        assert_eq!(v.iter().filter(|x| x.1 == "Stop").count(), 2, "{w}: {v:?}");
+        for (i, (a, t)) in v.iter().enumerate() {
+            assert!(a.right() <= w + 0.5, "{w}: {t} is cut");
+            for (b, u) in &v[..i] {
+                assert!(
+                    !a.shrink(1.0).intersects(b.shrink(1.0)),
+                    "{w}: {t} / {u}: {v:?}"
+                );
+            }
+        }
+        for (k, _) in KINDS {
+            d.h.state_mut().c.msgs.push(Msg::Run(RunAct::Stop(k)));
+        }
+        d.settle();
+    }
+}
+
 /// 別のファイルを開くと履歴はそのファイルのものになり、「元に戻す」で前のファイルに戻ると前の履歴も戻る
 #[test]
 fn flow_run_history_follows_the_document() {
@@ -387,6 +444,46 @@ fn flow_run_swap_refuses_a_changed_system() {
     put(&mut d, RunAct::Apply(id, Some(0)));
     let r = d.run(RunKind::Swap);
     assert!(truth(&d) == t2 && r.applied.is_none() && r.note.is_some());
+}
+
+/// 差し替え探索の後に系を変えると、「組合せに入れる」は押せず理由が出る。元に戻すとまた押せる
+#[test]
+fn flow_run_swap_buttons_follow_the_system() {
+    let mut d = Drive::quiet("run swap buttons", p22());
+    d.menu(&["Run", "Lens swap"]);
+    let id = swap_then(&mut d, Vec::new());
+    let usable = |d: &Drive| {
+        let use_it = tr("Use");
+        let v: Vec<bool> =
+            (d.h.query_all(by().predicate(move |n| n.label().as_deref() == Some(use_it))))
+                .map(|n| !n.accesskit_node().is_disabled())
+                .collect();
+        assert!(!v.is_empty(), "no button");
+        v[0]
+    };
+    const WHY: &str = "The system changed after this search started, so its sets cannot be put in. Undo the changes to put one in, or search again";
+    let says = |d: &Drive| {
+        let mut v =
+            d.h.query_all(by().predicate(|n| n.value().as_deref() == Some(WHY)));
+        v.next().is_some()
+    };
+    assert!(usable(&d) && !says(&d));
+    let mut t2 = d.app().c.d.doc.truth_ref().clone();
+    t2.aperture.value *= 0.5;
+    let ops = lensbench_project::doc_ops::diff(d.app().c.d.doc.truth_ref(), &t2).unwrap();
+    d.h.state_mut().c.apply_doc_ops(&ops).unwrap();
+    d.settle();
+    assert!(!usable(&d) && says(&d));
+    d.h.state_mut().c.msgs.push(Msg::Undo(true, 1));
+    d.settle();
+    assert!(usable(&d) && !says(&d));
+    // 組を入れた後も、別の組に替えられる
+    d.h.state_mut()
+        .c
+        .msgs
+        .push(Msg::Run(RunAct::Apply(id, Some(0))));
+    d.settle();
+    assert!(usable(&d) && !says(&d));
 }
 
 /// 差し替え探索を回している間に別の文書を開いた: 終わった実行の組は、同じ id のブロックがあっても入らない

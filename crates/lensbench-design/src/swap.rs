@@ -738,7 +738,7 @@ impl<'a> SwapSearch<'a> {
         match n {
             Some(n) if n <= s.spec.max_count => Ok(s),
             _ => Err(format!(
-                "too many combinations ({}, limit {}; raise it with max_count)",
+                "too many combinations ({}, limit {}; raise Max sets, max_count)",
                 n.map_or("overflow".to_string(), |n| n.to_string()),
                 s.spec.max_count
             )

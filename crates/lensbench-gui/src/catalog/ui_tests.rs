@@ -916,14 +916,14 @@ fn row_tooltip_shows_the_hidden_columns() {
     for x in [10.0, 80.0, 150.0] {
         h.hover_at(egui::pos2(100.0, 5.0));
         h.run_steps(5);
-        assert!(h.query_by_label("coating").is_none());
+        assert!(h.query_by_label("Coating").is_none());
         h.hover_at(egui::pos2(x, row.center().y));
         // 動きが止まってから出る
         for _ in 0..60 {
             h.step();
         }
         // ツールチップの仕様の表の見出し（値は、見えていない列のマスにもある）
-        h.get_by_label("coating");
+        h.get_by_label("Coating");
         // 長い値は折り返す
         let mut note = h.query_all_by_label_contains("word word").map(|n| n.rect());
         assert!(note.any(|r| r.width() < 240.0 && r.height() > 40.0));

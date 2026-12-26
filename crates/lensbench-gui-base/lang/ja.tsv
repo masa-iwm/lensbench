@@ -688,7 +688,7 @@ Iterations per set	組ごとの反復
 Max sets	組の上限
 Count sets	組の数を数える
 {} is not in the system (run again after changing the system)	システムに {} がありません（システムを変えた後は再実行して）
-System gaps are d0 (after the stop), d1 (after the first element), ... Only gaps can be put back into the system.	システムの間隔は d0（絞りの後）・d1（1 つ目の要素の後）… です。システムに入れられるのは間隔だけです。
+System gaps are d0 (after the stop), d1 (after the first element), ... 0.t is the distance from a finite object to the first surface. Only gaps can be put back into the system.	システムの間隔は d0（絞りの後）・d1（1 つ目の要素の後）… です。0.t は有限の物体から最初の面までの距離です。システムに入れられるのは間隔だけです。
 Table rows	表の行
 Flip too	反転も
 Add from gaps	間隔から追加
@@ -1442,7 +1442,7 @@ Vignette at mechanical parts	機構部品でケラレる
 Rays leaving the bores of the mechanical parts (tubes, cage plates, mounts) are vignetted in all analyses and stop at the part in the layout. Uncheck to see the vignetting only in the mechanical vignetting analysis; the layout then draws the rays faint after the part	機構部品（チューブ・ケージプレート・マウント）の穴の外に出た光線を、すべての解析でケラレとし、レイアウト図でも部品で止めます。外すと、ケラレは機構のケラレの解析だけで見ます。レイアウト図では部品より後ろの光線を薄く描きます
 Floating apertures (FLAP in .zmx etc.). Uncheck to ignore semi-diameters (to compare with models that do not clip at semi-diameters)	浮動開口（.zmx の FLAP など）。オフにするとクリア半径でケラレない（クリア半径でケラレない従来のモデルと比べるとき）
 The system changed after the optimization started, so the result was not applied (optimize again)	最適化を始めた後にシステムが変わったので当てません（もう一度最適化してください）
-The system changed after the lens swap started, so the set was not put in (search again)	レンズの差し替えを始めた後にシステムが変わったので入れません（もう一度探索してください）
+The system changed after the lens swap started, so the set was not put in (undo the changes, or search again)	レンズの差し替えを始めた後にシステムが変わったので入れません（変更を元に戻すか、もう一度探索してください）
 Add analysis	解析を追加
 Workspace	ワークスペース
 Cannot write the samples: {}	サンプルを書き込めません: {}
@@ -3364,6 +3364,106 @@ Sections through	断面の位置
 Catalog lenses and cameras: set the path to this port, then add them from Parts	カタログのレンズ・カメラは、経路をこのポートへ替えてから、部品のパネルで追加します
 The system could not be updated, so the values were not set	システムを更新できなかったので、値を入れませんでした
 State {} reverses this lens, so its stop, overrides or solves would move to another surface there. Remove them or the reversal in the state first	状態 {} がこのレンズを反転しているので、レンズの絞り・面の上書き・ソルブがその状態では別の面に移ってしまいます。先にそれらか、状態の反転を外してください
+The system changed after this search started, so its sets cannot be put in. Undo the changes to put one in, or search again	探索を始めた後にシステムが変わったので、この結果の組は入れられません。変更を元に戻すと入れられます。もう一度探索することもできます
+Variable {} cannot be put into the system (the length before the first surface is not known)	変数 {} はシステムに入れられません（最初の面の前の長さが決まりません）
+Object → first surface	物体 → 最初の面
+Against	横軸
+Airy radius	エアリー半径
+Axes	軸
+Axial color	軸上色収差
+Beam on the surface	面の上のビーム
+Beam size (M²)	ビームの大きさ（M²）
+By surface	面ごと
+By wavelength	波長ごと
+Chief ray, at the surface	主光線（その面だけ）
+Chief ray, up to the surface	主光線（その面まで）
+Clipped fraction	この面でケラレた割合
+Curves	曲線
+Cutoff frequency	カットオフ周波数
+Diffraction depth of focus	回折の焦点深度
+Distortion type	歪曲の種類
+Divergence	広がり角
+Divergence (M²)	広がり角（M²）
+Effective F/#	実効 F 値
+Energy in the grid	グリッドに入ったエネルギー
+Field of the maximum	最大になる視野
+Field value	視野の値
+Filled fraction	クリア半径に対する割合
+Grid points	グリッドの点の数
+Ideal	理想
+Lagrange invariant	ラグランジュ不変量
+Maximum distortion	歪曲の最大
+Missed a surface	面に当たらない
+Normalized field	正規化した視野
+OPD	OPD
+PSF	PSF
+Passed fraction	像面まで通った割合
+Peak	ピーク
+Petzval radius	ペッツバール半径
+Plane	面
+Pupil height	瞳の高さ
+Pupil sampling	瞳のサンプリング
+RMS radius	RMS 半径
+RMS x	RMS x
+RMS y	RMS y
+Range of the shift	シフトの幅
+Ray aberration	光線収差
+Ray aiming failed	光線を狙えない
+Rayleigh range	レイリー長
+Sampling	サンプリング
+Shape	形
+Spherical aberration	球面収差
+Total internal reflection	全反射
+Transverse aberration	横収差
+Unvignetted fraction	ケラレない割合
+Waist size	ウエストの大きさ
+Waist size (M²)	ウエストの大きさ（M²）
+Warnings	注意
+Wavefront RMS	波面の RMS
+Wavefront coefficients [waves]	波面収差の係数 [波]
+Surface quality	表面の質（スクラッチ・ディグ）
+Diameter tolerance	外径の公差
+Thickness tolerance	厚みの公差
+Clear aperture	有効径
+Flatness	平面度
+Angle of incidence	入射角
+Damage threshold	損傷しきい値
+Optical density	光学濃度
+Mounted diameter	マウント込みの外径
+Mounted thickness	マウント込みの厚み
+Edge wavelength	エッジの波長
+Cut-on wavelength	カットオン波長
+Center wavelength	中心波長
+Transmission band	透過帯域
+Blocking band	阻止帯域
+Reflection band	反射帯域
+AR coating band	反射防止コーティングの帯域
+Sensor model	センサの型番
+Sensor format	センサのフォーマット
+Frame rate	フレームレート
+ADC bits	ADC のビット数
+Interface	インターフェース
+Lens mount	レンズマウント
+Peak quantum efficiency	量子効率の最大
+Retardance tolerance	リタデーションの公差
+Extinction ratio	消光比
+Substrate	基板
+Surface roughness	表面粗さ
+Angle tolerance	角度の公差
+Off-axis angle	軸外し角
+Off-axis distance	軸外しの距離
+Stock	在庫
+Status	状態
+Fiber	ファイバ
+Points of the field grid	視野のグリッドの点
+Deviation angle	偏角
+Astigmatism	非点収差
+Coefficients	係数
+Coma	コマ収差
+FWHM	半値全幅
+Field curvature	像面湾曲
+MTF	MTF
+Sum	和
 Fill in from the states	状態から入れる
 Select every state, set each target to the present value of the state, and list the group shifts (or the gaps) that differ between the states. Each state is always solved from its own present values	全部の状態を選び、目標にそれぞれの状態の今の値を、解くパラメータに状態で違う群の移動（無ければ間隔）を入れます。どの状態も、いつもその状態の今の値から解き始めます
 No group shift or gap differs between the states, so the parameters were left as they were	状態で違う群の移動・間隔が無いので、解くパラメータはそのままにしました

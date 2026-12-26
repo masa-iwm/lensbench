@@ -13,7 +13,7 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 use crate::results::leaves;
-use crate::run_set::opt::{merit_unit, OptSet};
+use crate::run_set::opt::{image_unit_of, merit_unit, swap_unit, OptSet};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::script::{lock, Live};
 
@@ -98,7 +98,7 @@ pub struct RunData {
     pub gen: u64,
     /// 解析の結果の JSON の葉の数・スクリプトの出した値の数（ほかの種類は 0）
     pub leaves: usize,
-    /// 評価関数の値の倍率と単位（最適化。ほかは単位なし）
+    /// 評価関数の値の倍率と単位（最適化・差し替え探索・ズーム。ほかは単位なし）
     pub unit: (f64, &'static str),
     /// 始めたときのパネルの設定（「この設定を使う」で戻す）
     pub settings: Value,
@@ -124,6 +124,8 @@ fn unit_of(kind: RunKind, params: &Value) -> (f64, &'static str) {
     let mut p = OptSet::new();
     match kind {
         RunKind::Optimize if p.set_params(params).is_ok() => merit_unit(&p),
+        RunKind::Swap => swap_unit(params),
+        RunKind::Zoom => image_unit_of(params),
         _ => (1.0, ""),
     }
 }

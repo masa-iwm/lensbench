@@ -505,3 +505,32 @@ fn a_wide_graph_leaves_no_gap_on_paper() {
     assert!(r.width() > 590.0, "{r:?}");
     assert!(h - r.bottom() < 60.0, "{h} {r:?}");
 }
+
+/// 重ねた前の結果は、凡例に 1 つだけ出る（今の線の名前が 1 つの図でも）。隠しても項目は残り、線は消える
+#[test]
+fn the_result_before_the_change_is_in_the_legend_once() {
+    let hide = Look {
+        hidden: ["Before".to_string()].into_iter().collect(),
+        ..Look::default()
+    };
+    let count = |f: &Figure, look: &Look| {
+        let t = texts(&drawn(f, look, &Zoom::new()).prims);
+        t.iter().filter(|t| *t == "Before").count()
+    };
+    for now in [1, 2] {
+        let mut f = curve();
+        let all = &mut f.views[0].panels[0].series;
+        all.truncate(now);
+        let mut before = all.clone();
+        assert_eq!(count(&f, &Look::default()), 0);
+        for s in &mut before {
+            s.layer = Layer::Prev;
+            s.name = T::raw("Before");
+        }
+        f.views[0].panels[0].series.extend(before);
+        assert_eq!(count(&f, &Look::default()), 1, "{now}");
+        assert_eq!(count(&f, &hide), 1, "{now}");
+        let prims = |look: &Look| drawn(&f, look, &Zoom::new()).prims.len();
+        assert!(prims(&hide) < prims(&Look::default()));
+    }
+}

@@ -2,6 +2,7 @@
 
 use super::OptSet;
 use lensbench_gui_base::i18n::tr;
+use serde_json::Value;
 
 /// 種類の説明（ツールチップ）
 pub fn type_hint(ty: &str) -> &'static str {
@@ -87,6 +88,11 @@ pub fn merit_unit(p: &OptSet) -> (f64, &'static str) {
     if merit != "none" {
         kinds.push(merit.as_str());
     }
+    unit_of_kinds(&kinds)
+}
+
+/// 項の種類 kinds だけの評価関数の値の倍率と単位
+fn unit_of_kinds(kinds: &[&str]) -> (f64, &'static str) {
     let all = |set: &[&str]| !kinds.is_empty() && kinds.iter().all(|k| set.contains(k));
     if all(&["spot", "centroid"]) {
         (1000.0, "µm")
@@ -95,4 +101,28 @@ pub fn merit_unit(p: &OptSet) -> (f64, &'static str) {
     } else {
         (1.0, "")
     }
+}
+
+/// 像の項（スポットか波面の RMS）merit だけの評価関数の値の倍率と単位
+pub fn image_unit(merit: &str) -> (f64, &'static str) {
+    unit_of_kinds(&[merit])
+}
+
+/// 差し替え探索・ズームの設定 p（計算に渡す JSON）の像の項の倍率と単位（既定はスポット）
+pub fn image_unit_of(p: &Value) -> (f64, &'static str) {
+    image_unit(p["merit"].as_str().unwrap_or("spot"))
+}
+
+/// 差し替え探索の設定 p の評価関数の倍率と単位。焦点距離の目標との差と有効径の条件の罰金はレンズ単位（mm）で、分母には入らない。
+/// スポットの項とは同じ単位。波面の項とは違うので、差が残るのがふつうの焦点距離の目標があれば単位なし（有効径の条件は、
+/// 満たした組では 0 なので単位を付ける）
+pub fn swap_unit(p: &Value) -> (f64, &'static str) {
+    let merit = p["merit"].as_str().unwrap_or("spot");
+    if merit != "spot" && !p["efl"].is_null() {
+        return (1.0, "");
+    }
+    let mut kinds = vec![merit];
+    let terms = p["terms"].as_array();
+    kinds.extend((terms.into_iter().flatten()).map(|t| t["type"].as_str().unwrap_or_default()));
+    unit_of_kinds(&kinds)
 }

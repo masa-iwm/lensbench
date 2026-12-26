@@ -25,6 +25,7 @@ pub mod links;
 pub mod num;
 pub mod palette;
 pub mod parts;
+pub mod save_name;
 pub mod sheet;
 pub mod table_io;
 pub mod text;

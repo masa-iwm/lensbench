@@ -12,7 +12,7 @@ pub mod sheets;
 pub use fields::{DESC, FIELDS, SECTIONS};
 pub use keys::{keys, TERM_TYPES};
 use kinds::defaults;
-pub use kinds::{merit_unit, type_hint};
+pub use kinds::{image_unit, image_unit_of, merit_unit, swap_unit, type_hint};
 
 /// 項のキーの値の書き方
 #[derive(Clone, Copy, PartialEq)]

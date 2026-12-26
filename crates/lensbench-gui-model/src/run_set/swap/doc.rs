@@ -5,12 +5,14 @@ use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_project::air_name;
 use serde_json::Value;
 
+use super::insert::OBJECT_GAP;
+
 /// 候補（差し替えられる玉・間隔）
 #[derive(Default)]
 pub struct Cands {
     /// 玉のブロック (id, 説明)
     pub blocks: Vec<(String, String)>,
-    /// id のある空気 (id, 説明)
+    /// id のある空気 (id, 説明)。有限の物体なら、先頭に物体面の厚さ (`0`, 説明)
     pub gaps: Vec<(String, String)>,
     /// プロジェクトの状態の名前（複数の状態で同時に評価するときに選ぶ）
     pub states: Vec<String>,
@@ -78,6 +80,15 @@ pub fn doc_project(t: &lensbench_project::Project) -> (Value, Cands) {
         states: t.states.iter().map(|s| s.name.clone()).collect(),
         ..Default::default()
     };
+    // 有限の物体なら、物体面から最初の面までも間隔（面の番号 0 の厚さ `0.t`）
+    let front = lensbench_project::rows::front(t);
+    if let (Some(d), Some(front)) = (t.object_distance, front) {
+        cands.base.push((OBJECT_GAP.into(), d + front));
+        let id = OBJECT_GAP.trim_end_matches(".t");
+        cands
+            .gaps
+            .push((id.into(), tr("Object → first surface").into()));
+    }
     let n = rows.len();
     for (k, id) in gaps {
         if k > n {

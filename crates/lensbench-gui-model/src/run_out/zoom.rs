@@ -5,7 +5,8 @@ use lensbench_design::views::{ZoomPoint, ZoomView};
 use lensbench_gui_base::i18n::tr;
 use serde_json::Value;
 
-use super::{Cell, Grid, Line, Part, Plot};
+use super::{with_unit, Cell, Grid, Line, Part, Plot};
+use crate::run_set::opt::image_unit;
 
 /// 結果 r の中身
 pub fn parts(r: &ZoomView) -> Vec<Part> {
@@ -28,7 +29,8 @@ pub fn parts(r: &ZoomView) -> Vec<Part> {
     .map(str::to_string)
     .to_vec();
     head.extend(r.vars.iter().cloned());
-    head.push(tr("Image merit").into());
+    let (scale, unit) = image_unit(&r.merit_kind);
+    head.push(with_unit(tr("Image merit"), unit));
     let row = |pt: &ZoomPoint| {
         let mut v = vec![
             f(Some(pt.pos)),
@@ -37,7 +39,7 @@ pub fn parts(r: &ZoomView) -> Vec<Part> {
             f(key(pt, q)),
         ];
         v.extend(r.vars.iter().map(|n| f(key(pt, n))));
-        v.push(f(Some(pt.merit)));
+        v.push(f(Some(pt.merit * scale)));
         v
     };
     let line = |v: &String| Line {

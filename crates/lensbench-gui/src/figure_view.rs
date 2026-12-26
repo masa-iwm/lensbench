@@ -177,7 +177,7 @@ pub(crate) fn show(
             (Some((o, c)), _) => {
                 (now.overlay(o, &Overlay::Other(Text::raw(c.name)))).localized(&word)
             }
-            (None, Some(b)) => now.overlay(b, &Overlay::Prev),
+            (None, Some(b)) => now.overlay(b, &Overlay::Prev).localized(&word),
             _ => (*now).clone(),
         };
         // 解析の注意は結果から出すので、重ねて増えた分だけ残す

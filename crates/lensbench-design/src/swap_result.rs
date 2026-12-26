@@ -183,7 +183,7 @@ impl Pick {
 
 impl SwapSearch<'_> {
     /// 結果 r の組で差し替え、最適化した変数の値を入れたプロジェクトと、入れられなかった変数の説明。入れるのは id のある
-    /// 空気の厚さ（`id.t`）と群の移動（`id.shift`）で、展開した系の値の変わった分を足す。状態ごとの変数と面のパラメータは入れない。
+    /// 空気の厚さ（`id.t`）・物体面から最初の面まで（`0.t`）・群の移動（`id.shift`）で、展開した系の値の変わった分を足す。状態ごとの変数と面のパラメータは入れない。
     /// 理想レンズと 2 枚組の所は玉（と空気）のブロックに置き換わる（[`Slot::block`]・[`Slot::pair`]）
     pub fn fitted_project(&self, r: &SwapResult) -> lensbench_core::Result<(Project, Vec<String>)> {
         let mut p = self.project(r.i)?;
@@ -206,6 +206,7 @@ impl SwapSearch<'_> {
                 ..Default::default()
             },
         )?;
+        let mut object = None;
         for v in &fit.vars {
             let (Some(val), None) = (v.x, &v.state) else {
                 notes.push(format!(
@@ -214,6 +215,11 @@ impl SwapSearch<'_> {
                 ));
                 continue;
             };
+            // 物体面の厚さは、前の空気が決まった後で
+            if v.name == "0.t" && p.object_distance.is_some() {
+                object = Some(val);
+                continue;
+            }
             // 展開した系の値 b がブロックの値と同じなら最適化した値をそのまま入れ、違えば（群の移動の入った間隔など）変わった分を足す
             let set = |old: &mut f64, b: f64| *old = if *old == b { val } else { *old + (val - b) };
             let base = var_param(&x.system, &x.gaps, &v.name).and_then(|q| x.system.get_param(q));
@@ -231,9 +237,18 @@ impl SwapSearch<'_> {
             };
             if !ok {
                 notes.push(format!(
-                    "variable {} is not written (only air thickness id.t and group shift id.shift)",
+                    "variable {} is not written (only air thickness id.t, the object distance 0.t and group shift id.shift)",
                     v.name
                 ));
+            }
+        }
+        if let Some(val) = object {
+            match lensbench_project::rows::front(&p) {
+                Some(front) => p.object_distance = Some(val - front),
+                None => notes.push(
+                    "variable 0.t is not written (the length before the first surface is not known)"
+                        .into(),
+                ),
             }
         }
         Ok((p, notes))

@@ -178,7 +178,7 @@ fn swap_rows_that_failed_cannot_be_used() {
         {"i": 1, "lenses": [part], "error": "no ray"},
     ]});
     let r = serde_json::from_value(r).unwrap();
-    let p = swap::parts(&r, &Value::Null, Some(0));
+    let p = swap::parts(&r, &Value::Null, Some(0), false);
     let g = grid(&p, "swap_res");
     assert_eq!(g.head.len(), g.rows[0].len());
     assert_eq!(
@@ -191,6 +191,53 @@ fn swap_rows_that_failed_cannot_be_used() {
     );
     assert_eq!(g.rows[1][1], Cell::Use(false));
     assert_eq!(g.rows[1][3], Cell::Look("no ray".into(), Look::Note));
+    // 始めてから系が変わった: 理由の行が付き、どの組も使えない
+    let p = swap::parts(&r, &Value::Null, None, true);
+    assert!(matches!(
+        &p[1],
+        Part::Line {
+            look: Look::SmallWarn,
+            ..
+        }
+    ));
+    let g = grid(&p, "swap_res");
+    assert!(g.rows.iter().all(|r| r[1] == Cell::Use(false)));
+}
+
+/// 差し替えの表の値の単位: µm か波。波面の項に焦点距離の目標（mm）を足した評価関数だけは単位なし（像の列は付く）
+#[test]
+fn swap_values_carry_their_units() {
+    let part = json!({"block": "L1", "vendor": "A", "part": "L1", "reversed": false, "efl": 100.0, "diameter": 25.0});
+    let r = |merit: f64| {
+        let r = json!({"count": 1, "done": 1, "failed": 0, "seconds": 1.0, "slots": [], "results": [
+            {"i": 0, "lenses": [part], "merit0": 1.0, "merit": merit, "image_merit": 0.0125,
+                "start": null, "stop": "converged", "iterations": 3, "efl": 100.0,
+                "total_track": 120.0, "vars": []}]});
+        serde_json::from_value(r).unwrap()
+    };
+    let show = |merit: f64, params: Value| {
+        let p = swap::parts(&r(merit), &params, None, false);
+        let g = grid(&p, "swap_res");
+        (g.head[3..].to_vec(), g.rows[0][3..].to_vec())
+    };
+    let (merit, image) = (tr("Merit function"), tr("Image merit"));
+    let track = format!("{} [mm]", tr("Total track"));
+    let (h, x) = show(0.0125, json!({}));
+    assert_eq!(h, [format!("{merit} [µm]"), "EFL [mm]".into(), track]);
+    assert_eq!(x[0], Cell::Num("12.5".into()));
+    let (h, _) = show(0.0125, json!({"merit": "wavefront"}));
+    assert_eq!(h[0], format!("{merit} [{}]", tr("waves")));
+    // 焦点距離の目標との差は mm なので、スポットの項とは同じ単位
+    let (h, x) = show(0.5, json!({"efl": {"target": 90.0}}));
+    assert_eq!(h[..2], [format!("{merit} [µm]"), format!("{image} [µm]")]);
+    assert_eq!(x[..2], [Cell::Num("500".into()), Cell::Num("12.5".into())]);
+    let (h, x) = show(0.5, json!({"merit": "wavefront", "efl": {"target": 90.0}}));
+    let waves = format!("{image} [{}]", tr("waves"));
+    assert_eq!(h[..2], [merit.to_string(), waves]);
+    assert_eq!(x[0], Cell::Num("5.0000e-1".into()));
+    // 有効径の条件は、満たした組では 0
+    let (h, _) = show(0.0125, json!({"clear_aperture": true}));
+    assert_eq!(h[0], format!("{merit} [µm]"));
 }
 
 /// 解けなかった値は表で「—」、図では飛ばす

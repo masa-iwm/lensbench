@@ -3,7 +3,7 @@
 use lensbench_design::swap::SwapResult;
 use lensbench_docedit::gui_view::GuiView;
 use lensbench_docedit::runs::{Base, RunKind, Runs};
-use lensbench_gui_model::run_apply::swap::apply_ops;
+use lensbench_gui_model::run_apply::swap::{apply_ops, changed};
 use lensbench_gui_model::run_set::swap::{doc::doc_project, edit::unknown_note, SwapSet, VarRow};
 use lensbench_project::{doc_ops, Project};
 use serde_json::{json, Value};
@@ -62,6 +62,47 @@ fn another_set_goes_into_the_system_before_the_first_one() {
     p.blocks = serde_json::from_value(edited).unwrap();
     let e = apply_ops(&runs, id, &other, &p).unwrap_err();
     assert!(e.contains("The system changed"), "{e}");
+    // 画面のボタンも同じ決まりで無効になる。元に戻せばまた使える
+    assert!(changed(&runs, id, &p));
+    assert!(!changed(&runs, id, &first) && !changed(&runs, id, &start));
+}
+
+/// 物体面から最初の面までの長さ（`0.t`）は、最初の面の前の空気を引いて物体距離に入る。無限遠の物体では候補に出ない
+#[test]
+fn the_object_gap_goes_into_the_object_distance() {
+    let (_, far) = doc_project(&doc());
+    assert!(far.base.iter().all(|b| b.0 != "0.t"));
+    // 先頭の空気 lead の系に vars の組を入れた文書
+    let put = |lead: f64, vars: Value| {
+        let mut v = serde_json::to_value(doc()).unwrap();
+        v["object_distance"] = json!(100.0);
+        if lead > 0.0 {
+            let blocks = v["blocks"].as_array_mut().unwrap();
+            blocks.insert(0, json!({"type": "air", "t": lead}));
+        }
+        let start = Project::from_json(&v.to_string()).unwrap();
+        let (_, c) = doc_project(&start);
+        assert_eq!(c.base[0], ("0.t".to_string(), 100.0 + lead));
+        assert_eq!(c.gaps[0].0, "0");
+        let mut runs: Runs<()> = Runs::default();
+        let base = Base::of(&start, &GuiView::default());
+        let id = runs.begin(RunKind::Swap, json!({}), false, Some(base));
+        let mut row = set("A1", 11.0);
+        row.fit.as_mut().unwrap().vars = serde_json::from_value(vars).unwrap();
+        let ops = apply_ops(&runs, id, &row, &start).unwrap();
+        doc_ops::apply(&start, &ops).unwrap()
+    };
+    let gap = |n: &str, x: f64| json!({"name": n, "param": n, "x": x});
+    let p = put(0.0, json!([gap("0.t", 80.0), gap("L1_air.t", 11.0)]));
+    assert_eq!(
+        (p.object_distance, &blocks(&p)[1]["t"]),
+        (Some(80.0), &json!(11.0))
+    );
+    let p = put(3.0, json!([gap("0.t", 80.0)]));
+    assert_eq!(
+        (p.object_distance, &blocks(&p)[0]["t"]),
+        (Some(77.0), &json!(3.0))
+    );
 }
 
 /// 前の型番から付けた名前の玉は、入れた品の型番の名前になり、状態・最適化の変数の参照も付いていく。続けて別の組を

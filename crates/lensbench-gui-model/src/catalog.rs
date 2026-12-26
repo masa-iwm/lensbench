@@ -17,6 +17,7 @@ mod preview;
 mod refs;
 mod rows;
 pub mod save;
+mod spec_names;
 
 pub use cols::{list_num, show_col, shown_cols, LensCell, LensCol, Tone};
 pub use detail::{incomplete_text, notes, row_detail};
@@ -35,6 +36,7 @@ pub use refs::{
     channel_name, not_listed_text, sensor_ref_text, sensor_text, unknown_text, CHANNELS,
 };
 pub use rows::{parse_glasses, parse_lenses, spec_text, GlassRow, LensRow, Rest, RowKind};
+pub use spec_names::spec_name;
 
 /// 品の種類の選択肢（serve の `category`、表示名）
 pub const CATEGORIES: &[(&str, &str)] = &[

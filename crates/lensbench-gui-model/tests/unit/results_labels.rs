@@ -19,6 +19,13 @@ fn spot_columns_in_um() {
     );
     assert_eq!(u.column("centroid[2]"), ("Centroid y [µm]".into(), 1e3));
     assert_eq!(u.column("field").1, 1.0);
+    // 光線の数の内訳
+    assert_eq!(u.column("rays.vignetted").0, "Rays · Vignetted");
+    assert_eq!(u.column("rays.aim_failed").0, "Rays · Ray aiming failed");
+    assert_eq!(
+        units("info", "mm", None).column("paraxial_mag").0,
+        "Paraxial magnification"
+    );
     assert_eq!(u.column("what_ever"), ("what ever".into(), 1.0));
     assert_eq!(units("wavefront", "waves", None).column("rms").1, 1.0);
     // 比べる相手の値と差の列

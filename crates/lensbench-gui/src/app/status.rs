@@ -5,6 +5,8 @@ use lensbench_docedit::sys_parts::SysParts;
 
 /// 「自動で更新」を字で出す行の幅
 const NAMED_TOGGLE: f32 = 1100.0;
+/// 右の数値を選ぶとき、状態の文に残す幅
+const TEXT_W: f32 = 160.0;
 
 impl App {
     /// 下の状態の行: 状態、面・視野・波長の数、焦点距離・F 値・NA・全長・像高、版
@@ -12,7 +14,7 @@ impl App {
         let weak = theme::weak_text(ui.visuals());
         ui.horizontal(|ui| {
             // 行の全体の幅（右の数値の置き方を前のフレームの左の幅に頼らずに決める）
-            let row_w = ui.available_width();
+            let (row_w, x0) = (ui.available_width(), ui.cursor().left());
             let pending = self.c.pending_results();
             let opening = self.c.d.reading.is_some() || self.c.opening().is_some();
             let busy = pending > 0 || opening;
@@ -34,6 +36,8 @@ impl App {
             }
             self.c.run_status(ui);
             self.c.notices_mark(ui);
+            // 回っている実行の文と「止める」が長いと、左が広くなる（右の数値はその分だけ減らす）
+            let left_w = ui.cursor().left() - x0;
             let text = if self.c.d.status.text.is_empty() {
                 tr("Ready").to_string()
             } else {
@@ -53,7 +57,7 @@ impl App {
                 .data(|d| d.get_temp(egui::Id::unique("status-right-w")))
                 .unwrap_or(320.0);
             // 右の数値との間は 16 px 空ける（前は 180 px 引いていて、右に空きがあっても短く切れた）
-            let room = (ui.available_width() - right_w - 16.0).max(80.0);
+            let room = (ui.available_width() - right_w - 16.0).max(TEXT_W / 2.0);
             // 何行もの文は 1 行につなぐ（1 行目で切ると、貼れない値の理由が見えない）
             let line = text.replace('\n', " ");
             let rich = if self.c.d.status.error {
@@ -88,7 +92,7 @@ impl App {
                 self.c.status_log_open = !self.c.status_log_open;
             }
             let right = ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                self.status_numbers(ui, row_w, weak)
+                self.status_numbers(ui, row_w - left_w, weak)
             });
             let w = right.inner;
             ui.data_mut(|d| d.insert_temp(egui::Id::unique("status-right-w"), w));
@@ -98,7 +102,7 @@ impl App {
         }
     }
 
-    /// 右の数値（系の数値と面・視野・波長の数、版）。置いた幅を返す（次のフレームの左の文の幅に使う）
+    /// 右の数値（系の数値と面・視野・波長の数、版）。row_w は行の幅から左の印と実行の進みを除いた幅。置いた幅を返す（次のフレームの左の文の幅に使う）
     fn status_numbers(&self, ui: &mut Ui, row_w: f32, weak: Color32) -> f32 {
         if ui
             .add(
@@ -124,7 +128,7 @@ impl App {
                     .color(weak),
             );
         }
-        // 系の数値と面・視野・波長の数。左の状態の文に 260 px を残し、入らない分は大事でない方から出さない
+        // 系の数値と面・視野・波長の数。左の状態の文に [`TEXT_W`] を残し、入らない分は大事でない方から出さない
         // （系のパネルと同じ名前にして長くなったので、狭い窓で重ならないように）
         let mut parts: Vec<(String, String)> = Vec::new();
         if self.c.d.sys.info.is_some() {
@@ -167,7 +171,7 @@ impl App {
             ui.fonts_mut(|f| f.layout_no_wrap(t.to_string(), font, weak).size().x)
         };
         // 行の幅から、右に置いた版の欄（min_rect）と左の状態の文に残す分を引く
-        let mut budget = row_w - ui.min_rect().width() - 300.0;
+        let mut budget = row_w - ui.min_rect().width() - TEXT_W;
         let mut shown = 0;
         for (k, v) in &parts {
             budget -=

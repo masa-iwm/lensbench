@@ -183,7 +183,7 @@ mod trace;
 mod wfe;
 use launch::Dp;
 use trace::{launch_of, trace_ok, trace_pupil_cols, trace_pupil_rec};
-use wfe::{ray_d, to_ref_d, wfe_term};
+use wfe::{flat_image, ray_d, to_ref_d, wfe_term};
 
 /// 種類ごとの変数の目安の大きさ（大域の探索の振り幅・同じ解の判定）
 pub(crate) fn typical_of(k: Kind) -> f64 {
@@ -370,7 +370,9 @@ impl Problem {
                     .map_err(|e| e.at(format!("configuration {}", c + 1)))?;
             }
         }
-        for (q, v) in self.vars.iter().enumerate() {
+        // 文に出す変数・項の番号は 1 から（画面の表の行の番号と同じ）
+        for (at, v) in self.vars.iter().enumerate() {
+            let (q, before) = (at + 1, &self.vars[..at]);
             if v.param.kind.is_object() {
                 invalid!("variable {q}: moving the object point is not system data");
             }
@@ -399,7 +401,7 @@ impl Problem {
             // どちらも今の値に動いた分を足すだけなら、同じ所を分けて動かせる
             let twice = (0..self.configs.len()).any(|c| {
                 let own = v.params_in(c);
-                (self.vars[..q].iter().flat_map(|u| u.params_in(c)))
+                (before.iter().flat_map(|u| u.params_in(c)))
                     .any(|(p, part)| own.iter().any(|x| x.0 == p && !(x.1 && part)))
             });
             if twice {
@@ -408,7 +410,7 @@ impl Problem {
             // 群の移動は前後の間隔の厚さを今の値から動かすので、その厚さも変数だと片方の値が消える
             for (c, s) in self.configs.iter().enumerate() {
                 for (a, _) in v.params_in(c) {
-                    for (b, _) in self.vars[..q].iter().flat_map(|u| u.params_in(c)) {
+                    for (b, _) in before.iter().flat_map(|u| u.params_in(c)) {
                         let (Some(u), Some(j)) = (shifted(a).or(shifted(b)), gap(a).or(gap(b)))
                         else {
                             continue;
@@ -424,9 +426,13 @@ impl Problem {
                 }
             }
         }
-        for (i, t) in self.terms.iter().enumerate() {
+        for (i, t) in (1..).zip(&self.terms) {
             let Some(s) = self.configs.get(t.config) else {
-                invalid!("term {i}: config {} (of {})", t.config, self.configs.len());
+                invalid!(
+                    "term {i}: config {} (of {})",
+                    t.config + 1,
+                    self.configs.len()
+                );
             };
             if !(t.weight >= 0.0) {
                 invalid!("term {i}: weight {}", t.weight);
@@ -1038,15 +1044,7 @@ fn waves(s: &System, w: Option<usize>) -> Vec<usize> {
     }
 }
 
-/// 像面が平面（波面の解析的な微分の前提）
-fn flat_image(s: &System) -> bool {
-    let d = &s.surfaces[s.image()];
-    matches!(d.typ(), SurfType::Standard | SurfType::EvenAsph)
-        && d.c == 0.0
-        && d.asph().iter().all(|&a| a == 0.0)
-}
-
-/// 項の種類ごとの確かめ（i は項の番号、計算の項の引数は同じ番号で）
+/// 項の種類ごとの確かめ（i は 1 からの項の番号、計算の項の引数は同じ番号で）
 fn check_kind(i: usize, k: &TermKind, side: Side, s: &System) -> Result<()> {
     let (field, wave) = match k {
         TermKind::Spot {

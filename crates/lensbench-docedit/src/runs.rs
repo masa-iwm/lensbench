@@ -380,7 +380,7 @@ impl Summary {
                     .iter()
                     .filter_map(|p| p["merit"].as_f64())
                     .fold(None, |a: Option<f64>, x| Some(a.map_or(x, |a| a.max(x))));
-                s.put("Worst image merit", worst, "");
+                s.put("Worst image merit", worst.map(|x| x * unit.0), unit.1);
                 s.put("Points", Some(path.len() as f64), "");
                 let bad = path.iter().filter(|p| p["error"].is_string()).count();
                 s.put("Failed", Some(bad as f64), "");

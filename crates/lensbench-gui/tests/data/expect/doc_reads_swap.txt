@@ -2,28 +2,28 @@ examples/projects/P10_catalog_four.json plain None: 8145dc46babc5378
 examples/projects/P10_catalog_four.json valued None: 0a7a726dc5fe0434
 examples/projects/P10_catalog_four.json valued Some("Config 1"): 0a7a726dc5fe0434
 examples/projects/P10_catalog_four.json valued Some("Config 2"): 0a7a726dc5fe0434
-examples/projects/P11_flat_double_pass.json plain None: 614a6b0f48047b42
-examples/projects/P11_flat_double_pass.json valued None: bd09d9261204f754
-examples/projects/P11_flat_double_pass.json valued Some("Config 1"): bd09d9261204f754
-examples/projects/P11_flat_double_pass.json valued Some("Config 2"): bd09d9261204f754
-examples/projects/P12_tilted_flat_double_pass.json plain None: aee0f03955e675a2
-examples/projects/P12_tilted_flat_double_pass.json valued None: 03b6c64c485aeb74
-examples/projects/P12_tilted_flat_double_pass.json valued Some("Config 1"): 03b6c64c485aeb74
-examples/projects/P12_tilted_flat_double_pass.json valued Some("Config 2"): 03b6c64c485aeb74
+examples/projects/P11_flat_double_pass.json plain None: ca8d3b74af4a608e
+examples/projects/P11_flat_double_pass.json valued None: 7d13fbd8080946e8
+examples/projects/P11_flat_double_pass.json valued Some("Config 1"): 7d13fbd8080946e8
+examples/projects/P11_flat_double_pass.json valued Some("Config 2"): 7d13fbd8080946e8
+examples/projects/P12_tilted_flat_double_pass.json plain None: 6a2701247fbe38ae
+examples/projects/P12_tilted_flat_double_pass.json valued None: f6cc758122452a48
+examples/projects/P12_tilted_flat_double_pass.json valued Some("Config 1"): f6cc758122452a48
+examples/projects/P12_tilted_flat_double_pass.json valued Some("Config 2"): f6cc758122452a48
 examples/projects/P13_spherical_fold.json plain None: 19c286b2a17f7838
 examples/projects/P13_spherical_fold.json valued None: 9d72c6692e76a845
 examples/projects/P13_spherical_fold.json valued Some("Config 1"): 9d72c6692e76a845
 examples/projects/P13_spherical_fold.json valued Some("Config 2"): 9d72c6692e76a845
-examples/projects/P14_tilted_spherical_double_pass.json plain None: f52d56ed1968b102
-examples/projects/P14_tilted_spherical_double_pass.json valued None: 57b6a298e2f1e757
-examples/projects/P14_tilted_spherical_double_pass.json valued Some("Config 1"): 57b6a298e2f1e757
-examples/projects/P14_tilted_spherical_double_pass.json valued Some("Config 2"): 57b6a298e2f1e757
-examples/projects/P16_twyman_green.json plain None: 1d04b2d48af05a1e
-examples/projects/P16_twyman_green.json plain Some("test arm"): 1d04b2d48af05a1e
-examples/projects/P16_twyman_green.json plain Some("reference arm"): 1d04b2d48af05a1e
-examples/projects/P16_twyman_green.json valued None: 3923b2dda264830b
-examples/projects/P16_twyman_green.json valued Some("test arm"): 3923b2dda264830b
-examples/projects/P16_twyman_green.json valued Some("reference arm"): 3923b2dda264830b
+examples/projects/P14_tilted_spherical_double_pass.json plain None: 7d9f1e986c9b2fa0
+examples/projects/P14_tilted_spherical_double_pass.json valued None: ced4bf27d8e0e081
+examples/projects/P14_tilted_spherical_double_pass.json valued Some("Config 1"): ced4bf27d8e0e081
+examples/projects/P14_tilted_spherical_double_pass.json valued Some("Config 2"): ced4bf27d8e0e081
+examples/projects/P16_twyman_green.json plain None: 22a5fd16b6c3de71
+examples/projects/P16_twyman_green.json plain Some("test arm"): 22a5fd16b6c3de71
+examples/projects/P16_twyman_green.json plain Some("reference arm"): 22a5fd16b6c3de71
+examples/projects/P16_twyman_green.json valued None: 7adeeca93216575e
+examples/projects/P16_twyman_green.json valued Some("test arm"): 7adeeca93216575e
+examples/projects/P16_twyman_green.json valued Some("reference arm"): 7adeeca93216575e
 examples/projects/P17_zoom_three_groups.json plain None: 69bab27a59c5faf5
 examples/projects/P17_zoom_three_groups.json plain Some("wide"): 69bab27a59c5faf5
 examples/projects/P17_zoom_three_groups.json plain Some("mid"): 69bab27a59c5faf5
@@ -74,16 +74,16 @@ examples/projects/P25_delay_line.json plain Some("far"): 815a0ec72b3dd4df
 examples/projects/P25_delay_line.json valued None: c387c9b61d48f1e8
 examples/projects/P25_delay_line.json valued Some("home"): c387c9b61d48f1e8
 examples/projects/P25_delay_line.json valued Some("far"): c387c9b61d48f1e8
-examples/projects/P26_arm_stops.json plain None: 2d45c777f4974456
-examples/projects/P26_arm_stops.json plain Some("test arm"): 2d45c777f4974456
-examples/projects/P26_arm_stops.json plain Some("reference arm"): 2d45c777f4974456
-examples/projects/P26_arm_stops.json valued None: 03b5158e9ec25d3a
-examples/projects/P26_arm_stops.json valued Some("test arm"): 03b5158e9ec25d3a
-examples/projects/P26_arm_stops.json valued Some("reference arm"): 03b5158e9ec25d3a
-examples/projects/P27_power_budget.json plain None: b3d3559b7d5cbb1a
-examples/projects/P27_power_budget.json valued None: 5872db759b73ffd4
-examples/projects/P27_power_budget.json valued Some("Config 1"): 5872db759b73ffd4
-examples/projects/P27_power_budget.json valued Some("Config 2"): 5872db759b73ffd4
+examples/projects/P26_arm_stops.json plain None: 8cbc3ac828b0e037
+examples/projects/P26_arm_stops.json plain Some("test arm"): 8cbc3ac828b0e037
+examples/projects/P26_arm_stops.json plain Some("reference arm"): 8cbc3ac828b0e037
+examples/projects/P26_arm_stops.json valued None: 8579ae18516a9a13
+examples/projects/P26_arm_stops.json valued Some("test arm"): 8579ae18516a9a13
+examples/projects/P26_arm_stops.json valued Some("reference arm"): 8579ae18516a9a13
+examples/projects/P27_power_budget.json plain None: 2a3fde2606a3936e
+examples/projects/P27_power_budget.json valued None: bd288a3a7e105984
+examples/projects/P27_power_budget.json valued Some("Config 1"): bd288a3a7e105984
+examples/projects/P27_power_budget.json valued Some("Config 2"): bd288a3a7e105984
 examples/projects/P2_off_air.json plain None: 757a63dcab66e3e3
 examples/projects/P2_off_air.json valued None: edf401ad02f06f43
 examples/projects/P2_off_air.json valued Some("Config 1"): edf401ad02f06f43
@@ -92,22 +92,22 @@ examples/projects/P3_fold.json plain None: e41d7844b6651d01
 examples/projects/P3_fold.json valued None: 58e9219ac9145253
 examples/projects/P3_fold.json valued Some("Config 1"): 58e9219ac9145253
 examples/projects/P3_fold.json valued Some("Config 2"): 58e9219ac9145253
-examples/projects/P4_double_pass.json plain None: 26a907362dc9b43f
-examples/projects/P4_double_pass.json valued None: 9523852efac1b191
-examples/projects/P4_double_pass.json valued Some("Config 1"): 9523852efac1b191
-examples/projects/P4_double_pass.json valued Some("Config 2"): 9523852efac1b191
+examples/projects/P4_double_pass.json plain None: 2b10d3dce542c586
+examples/projects/P4_double_pass.json valued None: 2463bc2d594571ea
+examples/projects/P4_double_pass.json valued Some("Config 1"): 2463bc2d594571ea
+examples/projects/P4_double_pass.json valued Some("Config 2"): 2463bc2d594571ea
 examples/projects/P5_triplet_blocks.json plain None: 0d97b7600c9ad4d0
 examples/projects/P5_triplet_blocks.json valued None: a031771bbc183cc4
 examples/projects/P5_triplet_blocks.json valued Some("Config 1"): a031771bbc183cc4
 examples/projects/P5_triplet_blocks.json valued Some("Config 2"): a031771bbc183cc4
-examples/projects/P6_states_focus_group.json plain None: ee228dec1379cf3c
-examples/projects/P6_states_focus_group.json plain Some("far"): ee228dec1379cf3c
-examples/projects/P6_states_focus_group.json plain Some("near"): ee228dec1379cf3c
-examples/projects/P6_states_focus_group.json plain Some("no L3"): ee228dec1379cf3c
-examples/projects/P6_states_focus_group.json valued None: 0da3ec2501e32259
-examples/projects/P6_states_focus_group.json valued Some("far"): 0da3ec2501e32259
-examples/projects/P6_states_focus_group.json valued Some("near"): 0da3ec2501e32259
-examples/projects/P6_states_focus_group.json valued Some("no L3"): 0da3ec2501e32259
+examples/projects/P6_states_focus_group.json plain None: 1c8760e0b91ea395
+examples/projects/P6_states_focus_group.json plain Some("far"): 1c8760e0b91ea395
+examples/projects/P6_states_focus_group.json plain Some("near"): 1c8760e0b91ea395
+examples/projects/P6_states_focus_group.json plain Some("no L3"): 1c8760e0b91ea395
+examples/projects/P6_states_focus_group.json valued None: cc543a35dbd075e0
+examples/projects/P6_states_focus_group.json valued Some("far"): cc543a35dbd075e0
+examples/projects/P6_states_focus_group.json valued Some("near"): cc543a35dbd075e0
+examples/projects/P6_states_focus_group.json valued Some("no L3"): cc543a35dbd075e0
 examples/projects/P7_zmx_groups.json plain None: 8ce5afa91cd15284
 examples/projects/P7_zmx_groups.json plain Some("g2 forward"): 8ce5afa91cd15284
 examples/projects/P7_zmx_groups.json plain Some("g2 tilted"): 8ce5afa91cd15284
@@ -118,20 +118,20 @@ examples/projects/P8_catalog_two.json plain None: 95fee9dd8a70b951
 examples/projects/P8_catalog_two.json valued None: e0ea1a615e59550e
 examples/projects/P8_catalog_two.json valued Some("Config 1"): e0ea1a615e59550e
 examples/projects/P8_catalog_two.json valued Some("Config 2"): e0ea1a615e59550e
-examples/projects/P9_catalog_three.json plain None: 75241c4756d06703
-examples/projects/P9_catalog_three.json valued None: cb0ead4696e66004
-examples/projects/P9_catalog_three.json valued Some("Config 1"): cb0ead4696e66004
-examples/projects/P9_catalog_three.json valued Some("Config 2"): cb0ead4696e66004
-crates/lensbench-docedit/tests/data/doc_edit/syn1.json plain None: cbcd5b1e3a4a0c34
-crates/lensbench-docedit/tests/data/doc_edit/syn1.json plain Some("far"): cbcd5b1e3a4a0c34
-crates/lensbench-docedit/tests/data/doc_edit/syn1.json plain Some("near"): cbcd5b1e3a4a0c34
-crates/lensbench-docedit/tests/data/doc_edit/syn1.json valued None: 82ff1792ecfdc78f
-crates/lensbench-docedit/tests/data/doc_edit/syn1.json valued Some("far"): 82ff1792ecfdc78f
-crates/lensbench-docedit/tests/data/doc_edit/syn1.json valued Some("near"): 82ff1792ecfdc78f
-crates/lensbench-docedit/tests/data/doc_edit/syn2.json plain None: e234c06967aa272e
-crates/lensbench-docedit/tests/data/doc_edit/syn2.json plain Some("far"): e234c06967aa272e
-crates/lensbench-docedit/tests/data/doc_edit/syn2.json valued None: 68d9aa8070eab9b7
-crates/lensbench-docedit/tests/data/doc_edit/syn2.json valued Some("far"): 68d9aa8070eab9b7
+examples/projects/P9_catalog_three.json plain None: b2b18f3f9eff6fd6
+examples/projects/P9_catalog_three.json valued None: fcb1d08d0f1d0781
+examples/projects/P9_catalog_three.json valued Some("Config 1"): fcb1d08d0f1d0781
+examples/projects/P9_catalog_three.json valued Some("Config 2"): fcb1d08d0f1d0781
+crates/lensbench-docedit/tests/data/doc_edit/syn1.json plain None: 67d343acb20a8573
+crates/lensbench-docedit/tests/data/doc_edit/syn1.json plain Some("far"): 67d343acb20a8573
+crates/lensbench-docedit/tests/data/doc_edit/syn1.json plain Some("near"): 67d343acb20a8573
+crates/lensbench-docedit/tests/data/doc_edit/syn1.json valued None: a08ee340360879d4
+crates/lensbench-docedit/tests/data/doc_edit/syn1.json valued Some("far"): a08ee340360879d4
+crates/lensbench-docedit/tests/data/doc_edit/syn1.json valued Some("near"): a08ee340360879d4
+crates/lensbench-docedit/tests/data/doc_edit/syn2.json plain None: 5cec59962ce2f1e5
+crates/lensbench-docedit/tests/data/doc_edit/syn2.json plain Some("far"): 5cec59962ce2f1e5
+crates/lensbench-docedit/tests/data/doc_edit/syn2.json valued None: 7f21f5033aa604c0
+crates/lensbench-docedit/tests/data/doc_edit/syn2.json valued Some("far"): 7f21f5033aa604c0
 crates/lensbench-docedit/tests/data/doc_edit/syn3.json plain None: a854c064fb9f7f6c
 crates/lensbench-docedit/tests/data/doc_edit/syn3.json plain Some("x"): a854c064fb9f7f6c
 crates/lensbench-docedit/tests/data/doc_edit/syn3.json valued None: 5e311d6c971b956a

@@ -874,3 +874,18 @@ fn spot_error_is_deterministic_across_threads() {
         assert_eq!(par, seq);
     }
 }
+
+/// 断りの文の変数・項の番号は 1 から（画面の表の行の番号と同じ）
+#[test]
+fn refusals_count_variables_and_terms_from_one() {
+    let mut p = Problem::single(load("A0"));
+    p.add_default(DefaultMerit::Spot, 3, RmsRef::Centroid);
+    p.add_var("2.c").unwrap();
+    p.add_var("2.c").unwrap();
+    let e = p.check().unwrap_err().to_string();
+    assert!(e.contains("variable 2"), "{e}");
+    p.vars.clear();
+    p.terms[0].weight = -1.0;
+    let e = p.check().unwrap_err().to_string();
+    assert!(e.contains("term 1: weight"), "{e}");
+}

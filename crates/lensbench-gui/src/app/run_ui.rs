@@ -96,6 +96,7 @@ impl Core {
     /// 見ている実行の進み・誤り・結果と、比べる表
     fn run_result(&mut self, ui: &mut Ui, id: u64, k: RunKind, acts: &mut Vec<RunAct>) {
         let progress = self.run_progress(k);
+        let changed = k == RunKind::Swap && self.swap_changed(ui);
         let p = &mut self.d.p;
         let Some(r) = p.runs.shown(k) else {
             // 別の窓に出したまま履歴を消した
@@ -165,7 +166,8 @@ impl Core {
             }
             Some(RunResult::Swap(x)) => {
                 let used = r.applied.as_ref().and_then(|a| a.row);
-                if let Some(i) = run_out_ui::show(ui, &run_out::swap::parts(x, &r.params, used)) {
+                let parts = run_out::swap::parts(x, &r.params, used, changed);
+                if let Some(i) = run_out_ui::show(ui, &parts) {
                     acts.push(RunAct::Apply(r.id, Some(i)));
                 }
             }
@@ -179,6 +181,21 @@ impl Core {
             #[cfg(not(target_arch = "wasm32"))]
             Some(RunResult::Script(_)) => {}
         }
+    }
+
+    /// 見ている差し替え探索を始めてから系が変わっていて、組を入れられないか（文書か履歴が変わったときだけ比べ直す）
+    fn swap_changed(&self, ui: &Ui) -> bool {
+        use std::hash::{Hash, Hasher};
+        let (runs, doc) = (&self.d.p.runs, &self.d.doc);
+        let Some(id) = runs.shown(RunKind::Swap).map(|r| r.id) else {
+            return false;
+        };
+        let now = doc.truth_ref();
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        (id, std::ptr::from_ref(now), doc.rev, runs.rev()).hash(&mut h);
+        *crate::figures::memo(ui, "swap_changed", h.finish(), || {
+            lensbench_gui_model::run_apply::swap::changed(runs, id, now)
+        })
     }
 
     /// 実行のカードの題（見ている実行の番号つき）

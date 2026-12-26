@@ -541,11 +541,27 @@ impl Plot<'_> {
             }
         }
         // 名前 1 つだけの凡例は、軸の名前と同じことを言うだけ（紙では、どの視野の図かなどが分かるように出す）
-        if out.len() == 1 && !self.look.full_legend {
-            Vec::new()
-        } else {
-            out
+        let prev = self.legend_prev(v);
+        if out.len() == 1 && prev.is_none() && !self.look.full_legend {
+            return Vec::new();
         }
+        out.extend(prev);
+        out
+    }
+
+    /// 重ねた前の結果の凡例（線の色は今の線と同じなので、線の種類だけで見せる）
+    fn legend_prev(&self, v: &View) -> Option<Entry> {
+        let mut all = v.panels.iter().flat_map(|p| &p.series);
+        let s = all.find(|s| s.layer == Layer::Prev && s.legend && !s.points.is_empty())?;
+        let label = s.name.english();
+        let off = self.look.hidden.contains(&label);
+        Some(Entry {
+            color: self.style.weak.fade(if off { 0.35 } else { 1.0 }),
+            stroke: (!s.dots).then_some(s.stroke),
+            label,
+            series: true,
+            off,
+        })
     }
 
     /// 凡例を下から置く（高さの 1/4 まで。低くても 3 行）。使った高さ

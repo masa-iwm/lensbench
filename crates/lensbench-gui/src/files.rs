@@ -70,6 +70,25 @@ impl FileDialog {
         d
     }
 
+    /// 保存先を選ばせる（ask が窓を 1 回出す）。名前に拡張子が無ければ補い、補った名前のファイルがもうあれば、上書きを
+    /// 確かめられるようにその名前で出し直す
+    #[cfg(not(target_arch = "wasm32"))]
+    fn save_with(&self, ask: impl Fn(&FileDialog) -> Option<PathBuf>) -> Option<PathBuf> {
+        let exts: Vec<String> = self.filters.iter().flat_map(|f| f.1.clone()).collect();
+        let mut d = self.clone();
+        loop {
+            let p = ask(&d)?;
+            let Some(full) = lensbench_gui_base::save_name::completed(&p, &exts) else {
+                return Some(p);
+            };
+            if !full.exists() {
+                return Some(full);
+            }
+            d.file_name = full.file_name().map(|n| n.to_string_lossy().into_owned());
+            d.directory = full.parent().map(PathBuf::from);
+        }
+    }
+
     /// 開くファイルを選ぶ（1 つか、いくつでも）
     #[cfg(not(target_arch = "wasm32"))]
     fn pick(&self) -> Vec<PathBuf> {
@@ -176,7 +195,9 @@ pub(crate) fn save(id: &str, start: bool, dialog: impl FnOnce() -> FileDialog) -
     #[cfg(not(target_arch = "wasm32"))]
     {
         if start {
-            native::spawn(id, dialog(), |d| d.rfd().save_file().into_iter().collect());
+            native::spawn(id, dialog(), |d| {
+                d.save_with(|d| d.rfd().save_file()).into_iter().collect()
+            });
         }
         native::take(id)?.pop()
     }
@@ -212,7 +233,9 @@ pub(crate) fn start(id: &str, kind: DialogKind, d: FileDialog) {
 /// 保存先を選び始める（答えは [`finished`] で受ける。毎フレーム同じ所で呼べない所から使う）
 pub(crate) fn start_save(id: &str, d: FileDialog) {
     #[cfg(not(target_arch = "wasm32"))]
-    native::spawn(id, d, |d| d.rfd().save_file().into_iter().collect());
+    native::spawn(id, d, |d| {
+        d.save_with(|d| d.rfd().save_file()).into_iter().collect()
+    });
     #[cfg(target_arch = "wasm32")]
     SAVED.with(|m| m.borrow_mut().insert(id.to_string(), d.save_file()));
 }
@@ -696,5 +719,35 @@ mod web {
             Some(())
         };
         let _ = run();
+    }
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests {
+    use super::*;
+    use std::cell::RefCell;
+
+    /// 拡張子の無い名前は補う。補った名前のファイルがもうあれば、その名前で窓を出し直し、断れば保存しない
+    #[test]
+    fn saving_without_an_extension_adds_it() {
+        let dir = std::env::temp_dir().join(format!("lb-save-name-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let d = FileDialog::new().add_filter("Project", &["json"]);
+        let new = d.save_with(|_| Some(dir.join("new")));
+        assert_eq!(new, Some(dir.join("new.json")));
+        std::fs::write(dir.join("old.json"), "{}").unwrap();
+        for ok in [true, false] {
+            let asked = RefCell::new(Vec::new());
+            let got = d.save_with(|d| {
+                asked.borrow_mut().push(d.file_name.clone());
+                match &d.file_name {
+                    None => Some(dir.join("old")),
+                    Some(n) => ok.then(|| d.directory.clone().unwrap().join(n)),
+                }
+            });
+            assert_eq!(got, ok.then(|| dir.join("old.json")));
+            assert_eq!(asked.into_inner(), [None, Some("old.json".to_string())]);
+        }
+        std::fs::remove_dir_all(&dir).ok();
     }
 }

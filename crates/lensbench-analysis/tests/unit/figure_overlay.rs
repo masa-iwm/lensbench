@@ -4,7 +4,7 @@ use lensbench_analysis::figure::overlay::Overlay;
 use lensbench_analysis::figure::{Figure, Image, Layer, Row, Series, Stroke, Text};
 
 use lensbench_analysis::figure::overlay::*;
-use lensbench_analysis::figure::{Axis, Colormap, FigureCx, Panel, Tone, View};
+use lensbench_analysis::figure::{Axis, Colormap, FigureCx, Key, Panel, Tone, View};
 
 fn fig(curves: &[(&str, Stroke)]) -> Figure {
     let mut p = Panel::new(Axis::new(Text::raw("x")), Axis::new(Text::raw("y")));
@@ -38,7 +38,18 @@ fn other_overlays_matching_curves_only() {
     assert_eq!(s.len(), 5);
     assert!(s[2..]
         .iter()
-        .all(|x| x.layer == Layer::Prev && x.stroke == Stroke::Dotted && !x.legend));
+        .all(|x| x.layer == Layer::Prev && x.stroke == Stroke::Dotted));
+    // 凡例には 1 つの名前で出す。見方が凡例を持つなら、そこに足す
+    assert!(s[2..]
+        .iter()
+        .all(|x| x.legend && x.name.english() == "Before the change"));
+    let mut keyed = a.clone();
+    keyed.views[0].key = vec![Key::stroke(Stroke::Solid, Text::raw("T"))];
+    let p = keyed.overlay(&b, &Overlay::Prev);
+    let v = &p.views[0];
+    assert!(!v.panels[0].series[2].legend);
+    assert_eq!(v.key[1].label.english(), "Before the change");
+    assert_eq!(v.key[1].stroke, Some(Stroke::Dotted));
     // 見方の数が違えば重ねない
     let mut c = b.clone();
     c.views.push(View::default());

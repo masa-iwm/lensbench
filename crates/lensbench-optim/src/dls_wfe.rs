@@ -2,6 +2,14 @@
 
 use super::*;
 
+/// 像面が平面（波面の解析的な微分の前提）
+pub(super) fn flat_image(s: &System) -> bool {
+    let d = &s.surfaces[s.image()];
+    matches!(d.typ(), SurfType::Standard | SurfType::EvenAsph)
+        && d.c == 0.0
+        && d.asph().iter().all(|&a| a == 0.0)
+}
+
 /// to_ref（[`lensbench_analysis::analysis`]）の値の微分。ni は像空間の屈折率（波長 w の [`System::image_index`]）、d は (dpc, dkc, dq, dk, dopl, dni, dexpp)
 #[allow(clippy::too_many_arguments)]
 pub(super) fn to_ref_d(

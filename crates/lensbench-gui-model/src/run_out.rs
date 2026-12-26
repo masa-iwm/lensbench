@@ -34,6 +34,15 @@ pub enum Look {
     SmallWarn,
 }
 
+/// 列の見出し `name` に単位を添える（単位が無ければそのまま）
+fn with_unit(name: &str, unit: &str) -> String {
+    if unit.is_empty() {
+        name.into()
+    } else {
+        format!("{name} [{unit}]")
+    }
+}
+
 /// 上から並べる物
 #[derive(Debug, Clone, PartialEq)]
 pub enum Part {

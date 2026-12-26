@@ -702,3 +702,29 @@ fn flow_measure_list_removes_in_small_windows() {
         assert_eq!(count(&d), (1, 0), "[{name}] the menu of the properties");
     }
 }
+
+/// 初めの幅の区画で、波長の行を消すボタンが切れずに押せる
+#[test]
+fn flow_wavelength_rows_have_a_delete_button_in_view() {
+    let mut d = Drive::sized(
+        "delete a wavelength",
+        open("examples/projects/P6_states_focus_group.json"),
+        egui::vec2(1280.0, 820.0),
+    );
+    let n = |d: &Drive| d.app().c.d.doc.truth_ref().wavelengths.len();
+    d.press("Go to Wavelengths");
+    if n(&d) < 2 {
+        d.press_near("+", "Wavelengths");
+    }
+    let was = n(&d);
+    assert!(was > 1, "one wavelength");
+    let cell = d.find("Row 1 Wavelengths [µm]", None);
+    let marks = d.rects(&named("✖", None));
+    let on_row =
+        |r: &&egui::Rect| (r.center().y - cell.center().y).abs() < 8.0 && r.left() > cell.right();
+    let b = *marks.iter().find(on_row).expect("no delete button");
+    // 送らずに、今見えている所を押す
+    d.click_at(b.center());
+    d.settle();
+    assert_eq!(n(&d), was - 1);
+}
