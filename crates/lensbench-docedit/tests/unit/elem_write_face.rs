@@ -210,7 +210,7 @@ fn bake_old_edits() {
     let mut p = lens();
     p.set_edit(0, "r", json!(60.0));
     p.set_edit(0, "coating", json!("AR"));
-    p.bake_edits();
+    p.bake_edits(&|_| false);
     assert_eq!(p.lens_rows()[0].radius, 60.0);
     assert_eq!(p.lens_rows()[0].more["coating"], "AR");
     assert!(p.edits().is_empty());
@@ -340,7 +340,7 @@ fn faces_shift_with_insert_and_delete() {
     };
     let q = at(
         &pr,
-        lensbench_docedit::doc_edit::face_count_ops(&pr, "L1", 1, false).unwrap(),
+        lensbench_docedit::doc_edit::face_count_ops(&pr, None, "L1", 1, false).unwrap(),
     );
     let e = super::doc_look::picks(&q);
     assert_eq!(e[0].edits()[0].surface, 3);
@@ -353,7 +353,7 @@ fn faces_shift_with_insert_and_delete() {
     // 消した面の分は外れる
     let q = at(
         &q,
-        lensbench_docedit::doc_edit::face_count_ops(&q, "L1", 3, true).unwrap(),
+        lensbench_docedit::doc_edit::face_count_ops(&q, None, "L1", 3, true).unwrap(),
     );
     let e = super::doc_look::picks(&q);
     assert!(e[0].edits().is_empty() && e[0].stop().is_none());
@@ -380,7 +380,7 @@ fn face_copies_go_right_behind() {
         p.set_edit(pos, "coating", json!("AR"));
         p.set_stop(Some(pos));
         let pr = super::doc_look::doc_of(&[("L1", &p, "", 5.0)], json!([]));
-        let ops = lensbench_docedit::doc_edit::face_copy_ops(&pr, "L1", pos).unwrap();
+        let ops = lensbench_docedit::doc_edit::face_copy_ops(&pr, None, "L1", pos).unwrap();
         let q = lensbench_project::doc_ops::apply(&pr, &ops).unwrap();
         let b = super::doc_look::picks(&q).remove(0);
         (rows, b)

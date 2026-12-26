@@ -213,7 +213,7 @@ fn removing_an_edited_face_drops_the_state_list() {
             "states": [{ "name": "A", "set": { "S1": { "surface_edits": s } } }]
         });
         let p = open(&v);
-        let ops = lensbench_docedit::doc_edit::face_count_ops(&p, "S1", 1, true).unwrap();
+        let ops = lensbench_docedit::doc_edit::face_count_ops(&p, None, "S1", 1, true).unwrap();
         let q = lensbench_project::doc_ops::apply(&p, &ops).unwrap();
         let out = serde_json::to_value(&q).unwrap();
         let es = &out["states"][0]["set"]["S1"]["surface_edits"];

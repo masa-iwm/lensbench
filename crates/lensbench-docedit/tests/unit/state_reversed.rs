@@ -1,0 +1,336 @@
+//! 状態の `set` で向きを変えたレンズを、その状態で見て書き換える試験: 見ている面の値だけが変わり、面を足す・消す・写すと
+//! 見ている所の面が動く。基本の系では同じ面（反対の端から数えた面）が同じに変わる
+
+use super::doc_look::{glass, root, system};
+use lensbench_core::surface::Surface;
+use lensbench_docedit::doc_edit::{face_copy_ops, face_count_ops, face_ops, write_back_ops};
+use lensbench_docedit::face_edit::FaceWrite;
+use lensbench_docedit::reshape::reshape_doc;
+use lensbench_project::{doc_ops, Project};
+use serde_json::{json, Value};
+
+const N: usize = 3;
+
+/// 3 面のレンズ K（extra はブロックに足す項目）を、状態 back が反対向きにする文書
+fn doc(reversed: bool, extra: Value) -> Project {
+    let mut k = json!({ "type": "lens", "id": "K", "reversed": reversed, "source": { "surfaces": [
+        { "radius": 50, "conic": -0.1, "t": 3, "medium": "N-BK7", "semi": 9 },
+        { "radius": 80, "conic": -0.2, "t": 2, "medium": "F2", "semi": 8 },
+        { "radius": 70, "conic": -0.3, "semi": 7 }] } });
+    for (key, v) in extra.as_object().unwrap() {
+        k[key] = v.clone();
+    }
+    let v = json!({
+        "glass_catalogs": ["SCHOTT"], "wavelengths": [{"um": 0.5875618}],
+        "aperture": {"type": "epd", "value": 4},
+        "blocks": [{ "type": "stop", "semi": 2 }, { "type": "air", "t": 10 }, k, { "type": "air", "t": 50 }],
+        "states": [{ "name": "fwd" }, { "name": "back", "set": { "K": { "reversed": !reversed } } }]
+    });
+    Project::from_json(&v.to_string()).unwrap()
+}
+
+/// 状態 state（None は基本）で組んだ系の、レンズの面
+fn faces(p: &Project, state: Option<&str>) -> Vec<Surface> {
+    let q = state.map_or_else(|| p.clone(), |n| p.with_state(n).unwrap());
+    let s = system(&q, &root(), &glass()).surfaces.clone();
+    s[2..s.len() - 1].to_vec()
+}
+
+/// 面の (曲率, コーニック, 半径, 次の面までの厚さ, 後の媒質)。最後の面の後は見ない
+fn look(v: &[Surface]) -> Vec<String> {
+    (v.iter().enumerate())
+        .map(|(i, s)| {
+            let gap = (i + 1 < v.len()).then(|| format!("{:.9} {:?}", s.t, s.mat));
+            format!("{:.9} {:.9} {:.9} {gap:?}", s.c, s.k, s.semi)
+        })
+        .collect()
+}
+
+fn write(p: &Project, state: Option<&str>, rel: usize, key: &str, value: Value) -> Project {
+    let w = FaceWrite::Face {
+        k: 0,
+        rel,
+        key: key.into(),
+        value,
+    };
+    let ops = face_ops(p, &["K".to_string()], state, &[w])
+        .unwrap()
+        .unwrap();
+    doc_ops::apply(p, &ops).unwrap()
+}
+
+/// どの面のどの値も、見ている面に入り、ほかの面は変わらない。基本の系では同じ面が変わる
+#[test]
+fn values_go_to_the_shown_face() {
+    for reversed in [false, true] {
+        let p = doc(reversed, json!({}));
+        for (key, v) in [
+            ("r", json!(-33.0)),
+            ("k", json!(-2.0)),
+            ("semi", json!(4.0)),
+            ("t", json!(6.5)),
+            ("material", json!("N-LAK9")),
+        ] {
+            let gap = matches!(key, "t" | "material");
+            for rel in 0..N - usize::from(gap) {
+                let at = format!("base reversed {reversed}, face {rel} {key}");
+                let q = write(&p, Some("back"), rel, key, v.clone());
+                let (a, b) = (faces(&p, Some("back")), faces(&q, Some("back")));
+                let f = &b[rel];
+                match key {
+                    "r" => assert!((f.c + 1.0 / 33.0).abs() < 1e-12, "{at}: {}", f.c),
+                    "k" => assert_eq!(f.k, -2.0, "{at}"),
+                    "semi" => assert_eq!(f.semi, 4.0, "{at}"),
+                    "t" => assert_eq!(f.t, 6.5, "{at}"),
+                    _ => assert!(format!("{:?}", f.mat).contains("N-LAK9"), "{at}"),
+                }
+                let changed = |a: &[Surface], b: &[Surface]| -> Vec<usize> {
+                    let (a, b) = (look(a), look(b));
+                    (0..N).filter(|&i| a[i] != b[i]).collect()
+                };
+                assert_eq!(changed(&a, &b), [rel], "{at}");
+                let same = N - 1 - rel - usize::from(gap);
+                assert_eq!(
+                    changed(&faces(&p, None), &faces(&q, None)),
+                    [same],
+                    "{at}, base"
+                );
+            }
+        }
+    }
+}
+
+/// 面の上書きのある値は、どの状態で見て書いても上書きのまま替える（中身に書いて外すと、向きの違う系で同じ番号の別の面が
+/// 中身の値に戻る）
+#[test]
+fn overridden_values_stay_overrides() {
+    let edits = json!({ "surface_edits": [{ "surface": 0, "set": { "radius": 40.0 } }] });
+    let p = doc(false, edits);
+    for st in [None, Some("fwd"), Some("back")] {
+        let q = write(&p, st, 0, "r", json!(45.0));
+        let c = |st| faces(&q, st).iter().map(|s| s.c).collect::<Vec<_>>();
+        let turned = [1.0 / 45.0, -1.0 / 80.0, -1.0 / 50.0];
+        assert_eq!(c(Some("back")), turned, "{st:?}");
+        assert_eq!(c(None), [1.0 / 45.0, 1.0 / 80.0, 1.0 / 70.0], "{st:?}");
+    }
+}
+
+/// 状態が自分の値を持つ欄は、その状態で見て打つと状態の値が変わり、基本とほかの状態は変わらない（基本の中身だけが注意なしで
+/// 変わり、表の値は状態の値のままだった）。同じ面でも、状態が値を持たない欄は基本へ
+#[test]
+fn values_a_state_owns_are_written_to_the_state() {
+    let own = json!([
+        { "surface": 0, "set": { "radius": 66, "conic": -0.5, "t": 4, "medium": "F2", "semi": 6 } },
+        { "surface": 2, "set": { "radius": -90 } }
+    ]);
+    for back in [false, true] {
+        let mut v = serde_json::to_value(doc(false, json!({}))).unwrap();
+        v["states"][1]["set"]["K"] = json!({ "reversed": back, "surface_edits": own });
+        let p = Project::from_json(&v.to_string()).unwrap();
+        for (key, x) in [
+            ("r", json!(45.0)),
+            ("r", json!({"$f": "inf"})),
+            ("c", json!(1.0 / 45.0)),
+            ("k", json!(-2.0)),
+            ("semi", json!(4.0)),
+            ("t", json!(6.5)),
+            ("material", json!("N-LAK9")),
+        ] {
+            let q = write(&p, Some("back"), 0, key, x.clone());
+            let at = format!("{key} {x} {back}");
+            for st in [None, Some("fwd")] {
+                assert_eq!(look(&faces(&q, st)), look(&faces(&p, st)), "{at} {st:?}");
+            }
+            // 見ている面の、打った値だけが変わる
+            let (a, b) = (faces(&p, Some("back")), faces(&q, Some("back")));
+            assert_eq!(look(&a)[1..], look(&b)[1..], "{at}");
+            let mut want = a[0].clone();
+            match key {
+                "r" => want.c = x.as_f64().map_or(0.0, |r| 1.0 / r),
+                "c" => want.c = x.as_f64().unwrap(),
+                "k" => want.k = -2.0,
+                "semi" => want.semi = 4.0,
+                "t" => want.t = 6.5,
+                _ => want.mat = b[0].mat.clone(),
+            }
+            assert_eq!(look(&[want, a[1].clone()]), look(&b[..2]), "{at}");
+            assert_ne!(look(&a), look(&b), "{at}");
+        }
+        // 状態の値の無い面・ほかの状態で見て打った値は基本へ
+        let q = write(&p, Some("back"), 1, "k", json!(-3.0));
+        assert_eq!(faces(&q, None)[1].k, -3.0);
+        let q = write(&p, Some("fwd"), 0, "r", json!(45.0));
+        assert_eq!(faces(&q, None)[0].c, 1.0 / 45.0);
+        assert_eq!(faces(&q, Some("back"))[0].c, 1.0 / 66.0);
+    }
+}
+
+/// 続けて打つ値（貼り付け）は、状態の値と基本の値が混ざっても、どれも打った値になる
+#[test]
+fn pasted_values_go_to_the_state_and_the_base() {
+    let base = json!({ "surface_edits": [{ "surface": 2, "set": { "radius": 90 } }] });
+    let mut v = serde_json::to_value(doc(false, base)).unwrap();
+    v["states"][1]["set"]["K"] = json!({ "surface_edits": [
+        { "surface": 0, "set": { "radius": 66, "conic": -0.5 } }, { "surface": 2, "set": { "radius": 90 } }] });
+    let p = Project::from_json(&v.to_string()).unwrap();
+    let cell = |rel: usize, key: &str, x: f64| FaceWrite::Face {
+        k: 0,
+        rel,
+        key: key.into(),
+        value: json!(x),
+    };
+    let w = [
+        cell(0, "r", 45.0),
+        cell(0, "k", -1.0),
+        cell(1, "r", 85.0),
+        cell(2, "r", 95.0),
+    ];
+    let ops = face_ops(&p, &["K".to_string()], Some("back"), &w);
+    let q = doc_ops::apply(&p, &ops.unwrap().unwrap()).unwrap();
+    let c = |st| faces(&q, st).iter().map(|s| 1.0 / s.c).collect::<Vec<_>>();
+    let near = |a: Vec<f64>, b: [f64; 3]| {
+        let same = a.iter().zip(b).all(|(x, y)| (x - y).abs() < 1e-9);
+        assert!(same, "{a:?} {b:?}");
+    };
+    near(c(Some("back")), [45.0, 85.0, 95.0]);
+    near(c(None), [50.0, 85.0, 95.0]);
+    assert_eq!(faces(&q, Some("back"))[0].k, -1.0);
+    assert_eq!(faces(&q, None)[0].k, -0.1);
+}
+
+/// 状態がレンズの中身（`source`）を丸ごと替えているときも、打った値はその状態の中身に入る
+#[test]
+fn values_of_a_lens_the_state_swaps_are_written_to_the_state() {
+    let mut v = serde_json::to_value(doc(false, json!({}))).unwrap();
+    v["states"][1]["set"]["K"] = json!({ "source": { "surfaces": [
+        { "radius": 30, "t": 5, "medium": "F2", "semi": 6 }, { "radius": -30, "semi": 6 }] } });
+    let p = Project::from_json(&v.to_string()).unwrap();
+    for reversed in [false, true] {
+        let mut v = serde_json::to_value(&p).unwrap();
+        v["states"][1]["set"]["K"]["reversed"] = json!(reversed);
+        let p = Project::from_json(&v.to_string()).unwrap();
+        for (key, x) in [("r", json!(45.0)), ("t", json!(6.5)), ("k", json!(-2.0))] {
+            let q = write(&p, Some("back"), 0, key, x.clone());
+            assert_eq!(look(&faces(&q, None)), look(&faces(&p, None)), "{key}");
+            let f = &faces(&q, Some("back"))[0];
+            let got = match key {
+                "r" => 1.0 / f.c,
+                "t" => f.t,
+                _ => f.k,
+            };
+            assert!((got - x.as_f64().unwrap()).abs() < 1e-9, "{key} {got}");
+        }
+    }
+}
+
+/// 面を足す・消す・写すと、見ている所の面が動き、ほかの面はどちらの向きでも変わらない
+#[test]
+fn faces_are_counted_in_the_shown_order() {
+    let curve = |v: &[Surface]| {
+        v.iter()
+            .map(|s| format!("{:.9}", s.c + 0.0))
+            .collect::<Vec<_>>()
+    };
+    for reversed in [false, true] {
+        let p = doc(reversed, json!({}));
+        let shown = curve(&faces(&p, Some("back")));
+        let check = |ops: Vec<doc_ops::DocOp>, want: &[String], at: &str| {
+            let q = doc_ops::apply(&p, &ops).unwrap();
+            assert_eq!(curve(&faces(&q, Some("back"))), want, "{at}");
+            // 基本の系は同じ面を反対から見たもの
+            let mut base: Vec<f64> = faces(&q, None).iter().map(|s| -s.c + 0.0).collect();
+            base.reverse();
+            let base: Vec<String> = base.iter().map(|c| format!("{c:.9}")).collect();
+            assert_eq!(base, want, "{at}, base");
+        };
+        for pos in 0..=N {
+            let mut want = shown.clone();
+            // 端に足す面は端の面と同じ形、中は平面
+            let new = match pos {
+                0 => shown[0].clone(),
+                N => shown[N - 1].clone(),
+                _ => format!("{:.9}", 0.0),
+            };
+            want.insert(pos, new);
+            let ops = face_count_ops(&p, Some("back"), "K", pos, false).unwrap();
+            check(
+                ops,
+                &want,
+                &format!("insert {pos}, base reversed {reversed}"),
+            );
+        }
+        for pos in 0..N {
+            let mut want = shown.clone();
+            want.remove(pos);
+            let ops = face_count_ops(&p, Some("back"), "K", pos, true).unwrap();
+            check(
+                ops,
+                &want,
+                &format!("delete {pos}, base reversed {reversed}"),
+            );
+            let mut want = shown.clone();
+            want.insert(pos, shown[pos].clone());
+            let ops = face_copy_ops(&p, Some("back"), "K", pos).unwrap();
+            check(ops, &want, &format!("copy {pos}, base reversed {reversed}"));
+        }
+    }
+}
+
+/// 向きを変える状態の中の面の番号（面の上書き・ピックアップ）は、基本で面を消しても・足しても同じ面を指す
+#[test]
+fn numbers_in_the_state_follow_the_same_face() {
+    let mut p = doc(false, json!({}));
+    // 状態 back の面 0 は中身の最後の面
+    let edits = json!([{ "surface": 0, "set": { "conic": -9.0 } }]);
+    let set = p.states[1].set.get_mut("K").unwrap();
+    set.insert("surface_edits".into(), edits.clone());
+    let edits_of = |ops: &[doc_ops::DocOp]| {
+        let q = doc_ops::apply(&p, ops).unwrap();
+        q.states[1].set["K"].get("surface_edits").cloned()
+    };
+    let count = |pos, remove| face_count_ops(&p, None, "K", pos, remove).unwrap();
+    // 前の面・中の面を消しても、最後の面の番号は状態では 0 のまま
+    assert_eq!(edits_of(&count(0, true)), Some(edits.clone()));
+    assert_eq!(edits_of(&count(1, false)), Some(edits));
+    // 最後の面を消すと外れ、後ろに足すと 1 つずれる
+    assert_eq!(edits_of(&count(2, true)), None);
+    let moved = edits_of(&count(3, false)).unwrap();
+    assert_eq!(moved[0]["surface"], 1);
+}
+
+/// 基本の絞り・上書きの番号が、向きの違う状態で別の面へ移る足し方・消し方は断る。移らないものは通す
+#[test]
+fn counts_that_would_move_the_stop_in_a_state_are_refused() {
+    let p = doc(false, json!({ "stop": 0 }));
+    for state in [None, Some("back")] {
+        let e = face_count_ops(&p, state, "K", 0, false).unwrap_err();
+        assert!(e.contains("back"), "{e}");
+    }
+    // 中に足しても、どちらの向きでも前の面が絞り
+    let ops = face_count_ops(&p, Some("back"), "K", 1, false).unwrap();
+    let q = doc_ops::apply(&p, &ops).unwrap();
+    assert_eq!(serde_json::to_value(&q).unwrap()["blocks"][2]["stop"], 0);
+}
+
+/// serve が返した面の値も見ている面の中身に入る。頼んでいない前からの上書きは上書きのまま
+#[test]
+fn written_back_values_go_to_the_shown_face() {
+    let old = json!({ "surface": 1, "set": { "conic": -5.0 } });
+    let p = doc(false, json!({ "surface_edits": [old] }));
+    let v = json!({ "blocks": [{ "id": "K", "faces": { "surface_edits": [
+        old, { "surface": 0, "set": { "radius": -60.0 } }] } }] });
+    let (ops, _) = write_back_ops(&p, Some("back"), &v).unwrap();
+    let q = doc_ops::apply(&p, &ops).unwrap();
+    let b = &serde_json::to_value(&q).unwrap()["blocks"][2];
+    assert_eq!(b["source"]["surfaces"][2]["radius"], 60.0, "{b}");
+    assert_eq!(b["source"]["surfaces"][0]["radius"], 50.0, "{b}");
+    assert_eq!(b["surface_edits"].as_array().unwrap().len(), 1, "{b}");
+    assert_eq!(b["surface_edits"][0]["surface"], 1);
+}
+
+/// 状態が向きを変えるレンズは、中のガラスを空気にして分けない（分けた片方だけが反対を向く）
+#[test]
+fn a_lens_reversed_by_a_state_is_not_split() {
+    let p = doc(false, json!({}));
+    assert!(reshape_doc(&p, "K", 0, "", false).unwrap().is_err());
+}

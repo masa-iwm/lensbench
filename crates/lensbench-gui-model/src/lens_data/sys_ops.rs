@@ -273,7 +273,7 @@ impl<'a> SysOps<'a> {
         if self.gui.is_locked(id) {
             return Err(locked());
         }
-        de::face_count_ops(self.doc, id, pos, remove)
+        de::face_count_ops(self.doc, self.gui.state.as_deref(), id, pos, remove)
     }
 
     /// 面 j の写しをすぐ後ろに足す（自作のレンズ・面の並びの中だけ）
@@ -283,6 +283,6 @@ impl<'a> SysOps<'a> {
         if self.gui.is_locked(id) {
             return Err(locked());
         }
-        de::face_copy_ops(self.doc, id, i)
+        de::face_copy_ops(self.doc, self.gui.state.as_deref(), id, i)
     }
 }

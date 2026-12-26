@@ -39,6 +39,26 @@ fn same_items(a: &[SurfEdit], b: &[SurfEdit]) -> bool {
             .all(|e| same(find(b, e.surface, &e.field), Some(&e.value)))
 }
 
+/// 状態 n が要素 id の面 surface の値 field に、基本の上書きと違う自分の値を持つか（状態の並びは基本の並びから始めるので、
+/// 基本と同じ値は受け継いだもので、状態の値でない）
+pub(crate) fn owns_face(
+    p: &lensbench_project::Project,
+    n: &str,
+    id: &str,
+    surface: usize,
+    field: &str,
+) -> bool {
+    let own = (p.states.iter().find(|s| s.name == n))
+        .and_then(|s| s.set.get(id)?.get("surface_edits"))
+        .map(items_of);
+    let own = own.as_ref().and_then(|v| find(v, surface, field));
+    own.is_some() && {
+        let b = lensbench_project::doc_ops::find_block(&p.blocks, id);
+        let base = b.map(|b| b.edits()).unwrap_or_default();
+        !same(own, find(&base, surface, field))
+    }
+}
+
 /// 文書 p の状態 n の、要素 id の面 surface の値 field を value にする操作（None は基本の値に戻す）。状態の並びが
 /// 無ければ基本の並びから始め、基本と同じ並びになれば状態の並びをやめる。面を持たない要素・文書に無い要素は None
 pub fn state_face_ops(

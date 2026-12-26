@@ -63,7 +63,8 @@ fn face_count_ops_give_the_expected_documents() {
             let n = e.lens_rows().len().max(e.surf_rows().len());
             for remove in [false, true] {
                 for pos in 0..n + usize::from(!remove) {
-                    let r = face_count_ops(&p, &id, pos, remove).and_then(|ops| apply(&p, &ops));
+                    let r =
+                        face_count_ops(&p, None, &id, pos, remove).and_then(|ops| apply(&p, &ops));
                     ex.line(format!("{f} {id} remove={remove} {pos}"), outcome(&r));
                 }
             }

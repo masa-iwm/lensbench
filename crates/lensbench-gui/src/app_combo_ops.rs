@@ -183,7 +183,11 @@ impl Core {
         if (self.d.sys.asked_back.take()).is_some_and(|r| r != self.d.doc.rev) {
             return Err(tr("The system changed before the edit was finished, so the edit was not applied. Try again").into());
         }
-        let (ops, locked) = lensbench_docedit::doc_edit::write_back_ops(&t, v)?;
+        let (ops, locked) = lensbench_docedit::doc_edit::write_back_ops(
+            &t,
+            self.d.doc.gui_view().state.as_deref(),
+            v,
+        )?;
         let changed = !ops.is_empty();
         if changed {
             self.apply_doc_ops(&ops)?;

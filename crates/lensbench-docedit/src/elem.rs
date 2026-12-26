@@ -54,6 +54,7 @@ pub mod raw;
 #[doc(hidden)]
 pub mod state_elem;
 mod state_faces;
+pub(crate) use state_faces::owns_face;
 pub use state_faces::state_face_ops;
 pub mod state_set;
 pub mod state_sys;

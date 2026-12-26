@@ -594,3 +594,70 @@ fn a_gap_typed_after_a_change_that_moves_a_solve_in_a_tilted_range_waits() {
     let got = h.state().c.d.sys.ld_rows[10].t;
     assert!((got - 9.75).abs() < 1e-9, "{got}");
 }
+
+/// 状態が反転したレンズを、その状態を選んで表で直すと、打った行だけが変わる（自作のレンズも、カタログの品の取り込みも）。
+/// 面を足す・消すのも見ている所で
+#[test]
+fn a_lens_reversed_by_the_state_takes_values_in_the_shown_rows() {
+    use lens_data::Col;
+    let _g = serial();
+    let tmp = |n: &str| std::env::temp_dir().join(format!("lb_{n}_{}.json", std::process::id()));
+    let (f, items) = (tmp("state_reversed"), tmp("state_reversed_items"));
+    let source = json!({"surfaces": [
+        {"radius": 50, "t": 3, "medium": "N-BK7", "semi": 10}, {"radius": 80, "semi": 10}]});
+    let item =
+        json!({"glass_catalogs": ["SCHOTT"], "blocks": [{"type": "lens", "source": source}]});
+    std::fs::write(&items, json!({"items": {"M": item}}).to_string()).unwrap();
+    let import = json!({"user": {"path": items.to_string_lossy(), "item": "M"}});
+    let turn = json!({"reversed": true});
+    let p = json!({
+        "format": "lensbench-project", "format_version": 2, "glass_catalogs": ["SCHOTT"],
+        "wavelengths": [{"um": 0.5876}], "aperture": {"type": "epd", "value": 5.0},
+        "fields": {"type": "angle", "points": [[0.0, 0.0]]},
+        "blocks": [{"type": "stop", "semi": 5.0}, {"type": "air", "t": 5.0},
+            {"type": "lens", "id": "K", "source": source}, {"type": "air", "t": 5.0},
+            {"type": "import", "id": "M", "source": import}, {"type": "air", "t": 50.0}],
+        "states": [{"name": "back", "set": {"K": turn, "M": turn}}],
+    });
+    std::fs::write(&f, p.to_string()).unwrap();
+    let mut h = harness_quiet(Args {
+        open: Some(f),
+        glass_dirs: vec![root().join("tests/glass").to_string_lossy().into_owned()],
+        ..Args::default()
+    });
+    settle(&mut h);
+    let to = lensbench_gui_model::state_table::McEdit::Current(Some("back".into()));
+    h.state_mut().c.d.p.states.pending.push(to);
+    h.state_mut().c.apply_mc_edits();
+    settle(&mut h);
+    let r = |h: &Harness<'static, App>| -> Vec<f64> {
+        let rows = &h.state().c.d.sys.ld_rows;
+        rows[2..rows.len() - 1].iter().map(|x| x.r).collect()
+    };
+    let near = |a: Vec<f64>, b: &[f64]| {
+        let same = a.len() == b.len() && a.iter().zip(b).all(|(a, b)| (a - b).abs() < 1e-9);
+        assert!(same, "{a:?} {b:?}");
+    };
+    near(r(&h), &[-80.0, -50.0, -80.0, -50.0]);
+    assert!(type_cell(&mut h, 2, Col::R, -60.0));
+    settle(&mut h);
+    near(r(&h), &[-60.0, -50.0, -80.0, -50.0]);
+    assert!(type_cell(&mut h, 5, Col::R, -70.0));
+    settle(&mut h);
+    near(r(&h), &[-60.0, -50.0, -80.0, -70.0]);
+    // K の後ろの面の前に平面を足し、その前の面を消すと、平面が先頭に残る
+    let act = |h: &mut Harness<'static, App>, op: Value| {
+        h.state_mut().c.on_ld(lens_data::Act::Ops(vec![op]));
+        settle(h);
+    };
+    act(&mut h, json!({"op": "insert_surface", "at": 3}));
+    assert_eq!(h.state().c.d.sys.ld_rows.len(), 8);
+    let c = 1.0 / h.state().c.d.sys.ld_rows[3].r;
+    assert!(c.abs() < 1e-9, "{c}");
+    act(&mut h, json!({"op": "delete_surfaces", "surfaces": [2]}));
+    let v = r(&h);
+    assert!(
+        (1.0 / v[0]).abs() < 1e-9 && (v[1] + 50.0).abs() < 1e-9,
+        "{v:?}"
+    );
+}

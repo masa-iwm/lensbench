@@ -131,7 +131,8 @@ pub enum DocOp {
     /// ブロック `block` の面 `at`（座標ブレークを除く番号）の前に面を 1 つ足した（`remove` なら面 `at` を消した）
     /// ように、その面を指す所（ほかのブロックの面の参照・状態の上書き・ピックアップなど）の番号を付け替える。消した面を
     /// 指すものは外す。`coordbrk` なら座標ブレーク（座標ブレークだけを数えた番号）を指す所を付け替える。ブロックの
-    /// 中身は変えない（面の行と自分の上書き・操作は `set_block` で書く）
+    /// 中身は変えない（面の行と自分の上書き・操作は `set_block` で書く。この操作を先に当てる）。レンズの向きを基本と
+    /// 変える状態の中の番号は、同じ面を指すように反対の端から数える
     RenumberSurfaces {
         /// 面を足す・消すブロックの id
         block: String,
@@ -790,7 +791,7 @@ fn one(v: &mut Value, op: &DocOp) -> Result<(), String> {
             if find(blocks, block).is_none() {
                 return Err(format!("no block {block}"));
             }
-            crate::refs::renumber_faces(v, block, *coordbrk, &surface_map(*at, *remove))?;
+            crate::refs::count_faces(v, block, *coordbrk, *at, *remove)?;
         }
         DocOp::RenumberGroups { block, map } => {
             if find(blocks, block).is_none() {

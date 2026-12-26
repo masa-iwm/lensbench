@@ -531,6 +531,66 @@ pub fn renumber_faces(
     cb: bool,
     map: &dyn Fn(usize) -> Option<usize>,
 ) -> Result<(), String> {
+    renumber_with(v, id, cb, map, &|_| false, map)
+}
+
+/// 自作のレンズの中の面（座標ブレークを除く）の数と、基本で反転しているか。面を直接持たないブロックは None
+fn lens_faces(v: &Value, id: &str) -> Option<(usize, bool)> {
+    fn find<'v>(bs: &'v Value, id: &str) -> Option<&'v Value> {
+        bs.as_array()?.iter().find_map(|b| {
+            if b["id"] == id {
+                return Some(b);
+            }
+            (crate::BLOCK_LISTS.iter()).find_map(|k| find(b.pointer(k)?, id))
+        })
+    }
+    let b = find(&v["blocks"], id)?;
+    let rows = b.pointer("/source/surfaces")?.as_array()?;
+    let n = (rows.iter())
+        .filter(|r| r.get("coordinate_break").is_none_or(Value::is_null))
+        .count();
+    Some((n, b["reversed"] == true))
+}
+
+/// ブロック `id` の面 at の前に面を足した（remove なら面 at を消した）ように、面を指す所の番号を付け替える
+/// （[`renumber_faces`]）。面の番号は光が当たる順なので、レンズの向きを基本と変える状態（`set` の `reversed`）の中の
+/// 番号は、同じ面を指すように反対の端から数える。面を足す・消す前の文書に当てる
+pub(crate) fn count_faces(
+    v: &mut Value,
+    id: &str,
+    cb: bool,
+    at: usize,
+    remove: bool,
+) -> Result<(), String> {
+    let map = crate::doc_ops::surface_map(at, remove);
+    let Some((n, rev)) = lens_faces(v, id).filter(|_| !cb) else {
+        return renumber_faces(v, id, cb, &map);
+    };
+    let turned: std::collections::HashSet<String> = arr_mut(v, "states")
+        .filter(|s| (s["set"][id]["reversed"].as_bool()).is_some_and(|r| r != rev))
+        .filter_map(|s| s["name"].as_str().map(str::to_string))
+        .collect();
+    let new = if remove { n.saturating_sub(1) } else { n + 1 };
+    let other = |i: usize| match (n.checked_sub(i + 1)).map(&map) {
+        Some(j) => j.map(|j| new.saturating_sub(j + 1)),
+        None => map(i),
+    };
+    renumber_with(v, id, cb, &map, &|s| turned.contains(s), &other)
+}
+
+/// [`renumber_faces`] の中身。turned の状態（とその状態で計算する光束）の中の番号は other で付け替える
+fn renumber_with(
+    v: &mut Value,
+    id: &str,
+    cb: bool,
+    map: &dyn Fn(usize) -> Option<usize>,
+    turned: &dyn Fn(&str) -> bool,
+    other: &dyn Fn(usize) -> Option<usize>,
+) -> Result<(), String> {
+    let of = |state: &Value| match state.as_str() {
+        Some(s) if turned(s) => other,
+        _ => map,
+    };
     /// x の中の面の参照を付け替える。無くなった面を指すものがあれば true
     fn renum(x: &mut Value, id: &str, cb: bool, map: &dyn Fn(usize) -> Option<usize>) -> bool {
         let mut dead = false;
@@ -608,6 +668,7 @@ pub fn renumber_faces(
         }
     }
     for b in arr_mut(v, "beams") {
+        let map = of(&b["state"]);
         if let Some(t) = b.get_mut("turn") {
             list(t, id, cb, map);
         }
@@ -623,6 +684,7 @@ pub fn renumber_faces(
         }
     }
     for st in arr_mut(v, "states") {
+        let map = of(&st["name"]);
         if let Some(p) = st.get_mut("picks") {
             list(p, id, cb, map);
         }

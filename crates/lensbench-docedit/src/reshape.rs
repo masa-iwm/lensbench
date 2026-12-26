@@ -362,7 +362,7 @@ pub fn reshape_doc(
         Ok(x) => x,
         Err(e) => return Some(Err(e)),
     };
-    // 状態の値（入り切り・置き方・面の上書き・絞り、後の空気の厚さ）
+    // 状態の値（入り切り・向き・置き方・面の上書き・絞り、後の空気の厚さ）
     let in_state = |key: &str, k: &str| {
         !key.is_empty()
             && p.states
@@ -372,7 +372,7 @@ pub fn reshape_doc(
     let place = crate::elem::state_elem::place_keys(&pk);
     let moved = pk.decenter() != [0.0; 2]
         || pk.tilt() != [0.0; 3]
-        || ["on", "surface_edits", "stop"]
+        || ["on", "reversed", "surface_edits", "stop"]
             .iter()
             .chain(place)
             .any(|k| in_state(id, k))

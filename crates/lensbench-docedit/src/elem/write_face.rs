@@ -140,8 +140,17 @@ pub trait WriteFace {
     /// 要素の面 rel（座標ブレークを除いた番号、系の並びの向き）の値 key を変える。中身に書けなければ面の上書き。
     /// 上書きでも書けない値（カタログの玉・取り込みの面を、上書きで書けない種類にするなど）は誤りで、何も変えない
     fn write_face(&mut self, rel: usize, key: &str, value: Value) -> Result<(), String>;
-    /// 前に保存した面の上書きのうち、中身に書けるものを中身に移す（開いたとき。前は自作の玉の値も上書きだった）
-    fn bake_edits(&mut self);
+    /// 面の上書きのうち、keep でなくて中身に書けるものを中身に移す
+    fn bake_edits(&mut self, keep: &dyn Fn(&SurfEdit) -> bool);
+    /// 向きを変える状態で見ている要素に f を当てる: turned なら反対向きにして f を当て、向きを戻す。面の上書き・絞り・
+    /// 操作の番号（光が当たる順）は変えないので、f の中の番号は見ている並びのもの
+    fn seen<T>(&mut self, turned: bool, f: impl FnOnce(&mut Self) -> T) -> T
+    where
+        Self: Sized;
+    /// [`WriteFace::seen`] と同じで、面の上書き・絞り・操作の番号も同じ面を指すように付け替える（面を足す・消すとき）
+    fn seen_faces<T>(&mut self, turned: bool, f: impl FnOnce(&mut Self) -> T) -> T
+    where
+        Self: Sized;
     /// 中身（種類ごとの欄）に書く。書けたか
     fn write_source(&mut self, rel: usize, key: &str, v: &Value) -> bool;
     /// 自作の玉の面に書く。反転した玉は、系の面 rel が面の表の後ろから rel 番目（半径の符号も逆）
@@ -225,14 +234,39 @@ impl WriteFace for Block {
         Ok(())
     }
 
-    fn bake_edits(&mut self) {
+    fn seen<T>(&mut self, turned: bool, f: impl FnOnce(&mut Self) -> T) -> T {
+        if !turned {
+            return f(self);
+        }
+        let own = self.reversed();
+        self.set_reversed(!own);
+        let r = f(self);
+        self.set_reversed(own);
+        r
+    }
+
+    fn seen_faces<T>(&mut self, turned: bool, f: impl FnOnce(&mut Self) -> T) -> T {
+        if !turned {
+            return f(self);
+        }
+        let mirror = |b: &mut Block| {
+            let n = b.lens_rows().len();
+            b.shift_faces(&|i| Some(n.checked_sub(i + 1).unwrap_or(i)));
+        };
+        mirror(self);
+        let r = self.seen(true, f);
+        mirror(self);
+        r
+    }
+
+    fn bake_edits(&mut self, keep_edit: &dyn Fn(&SurfEdit) -> bool) {
         if !self.has_edits() {
             return;
         }
         let edits = self.edits();
         let mut keep = Vec::new();
         for e in edits {
-            if !self.write_source(e.surface, &e.field, &e.value) {
+            if keep_edit(&e) || !self.write_source(e.surface, &e.field, &e.value) {
                 keep.push(e);
             }
         }
