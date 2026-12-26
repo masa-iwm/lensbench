@@ -134,3 +134,35 @@ fn closing_a_document_removes_its_work_files() {
         1
     );
 }
+
+/// `doc_set` の `state`: 名前ならその状態、省けば前と同じ状態、null なら基本のシステム
+#[test]
+fn doc_set_opens_the_base_system_when_the_state_is_null() {
+    let d = Docs::new(Arc::new(Session::new()));
+    let project = json!({
+        "name": "doc",
+        "wavelengths": [{ "um": 0.5875618 }],
+        "aperture": { "type": "epd", "value": 8 },
+        "fields": { "type": "angle", "points": [[0, 0]] },
+        "blocks": [{ "type": "stop", "semi": 4 }, { "type": "air", "id": "gap", "t": 20 }],
+        "states": [{ "name": "far", "set": { "gap": { "t": 50 } } }]
+    });
+    let p = |more: Value| {
+        let mut p = json!({ "project": project });
+        let more = more.as_object().unwrap().clone();
+        p.as_object_mut().unwrap().extend(more);
+        p
+    };
+    let gap = || get(&d, None, "1.t");
+    call(&d, "doc_set", p(json!({ "state": "far" })));
+    assert_eq!(gap(), 50.0);
+    call(&d, "doc_set", p(json!({})));
+    assert_eq!(gap(), 50.0);
+    call(&d, "doc_set", p(json!({ "state": null })));
+    assert_eq!(gap(), 20.0);
+    let e = d
+        .handle("doc_set", &p(json!({ "state": 1 })), Vec::new(), None)
+        .unwrap_err();
+    assert_eq!(e.code, -32602, "{}", e.message);
+    assert_eq!(gap(), 20.0);
+}

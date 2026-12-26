@@ -3,6 +3,7 @@
 
 use super::*;
 use lensbench_engine::serve::docs::{table, DEFAULT_DOC};
+use lensbench_gui_model::panel::GuiOpen;
 use std::sync::Mutex;
 
 /// `gui_open` で頼まれた文書（None は今のタブ）とパネル（None は窓だけ）と、解析の設定を与えたか。serve のスレッドが積み、
@@ -27,51 +28,18 @@ pub(super) struct Served {
     shown: Vec<String>,
 }
 
-/// `gui_open` の params の `doc`（省略・null は今のタブ。"default" は既定の文書。無い文書は serve の文書の表が誤りにする）
-fn doc_of(p: &Value) -> Result<Option<String>, lensbench_engine::GuiErr> {
-    match p.get("doc") {
-        None | Some(Value::Null) => Ok(None),
-        Some(Value::String(d)) => Ok(Some(d.clone())),
-        Some(_) => Err(lensbench_engine::GuiErr::Params(
-            "doc must be a string (the id from doc_open)".into(),
-        )),
-    }
-}
-
 /// 場の版を見る間隔（serve の外からの変更を窓に出すまでの遅れ）
 const REV_POLL_MS: u64 = 50;
 
-/// `gui_open` の params の `panel` と `params`（解析のパネルの設定。true は設定を与えた）を読む（panel の省略・null は窓だけ）
-pub(super) fn ask_of(p: &Value) -> Result<(Option<Kind>, bool), lensbench_engine::GuiErr> {
-    use lensbench_engine::GuiErr;
-    let mut k = panel_of(p)?;
-    match (p.get("params"), &mut k) {
-        (None | Some(Value::Null), _) => Ok((k, false)),
-        (Some(Value::Object(m)), Some(Kind::Analysis(cfg))) => {
-            crate::layout::set_params(cfg, m);
-            Ok((k, true))
-        }
-        (Some(Value::Object(_)), _) => Err(GuiErr::Params(
-            "params needs panel to be an analysis (the settings of its panel)".into(),
-        )),
-        (Some(_), _) => Err(GuiErr::Params("params must be an object".into())),
+/// `gui_open` の params を読む（中の値は [`ASKS`] の形）
+#[allow(clippy::type_complexity)]
+fn ask_of(p: &Value) -> Result<(Option<String>, Option<Kind>, bool), lensbench_engine::GuiErr> {
+    let ask = GuiOpen::read(p).map_err(lensbench_engine::GuiErr::Params)?;
+    let mut k = ask.panel.map(crate::layout::kind_of);
+    if let (Some(Kind::Analysis(cfg)), Some(m)) = (&mut k, &ask.params) {
+        crate::layout::set_params(cfg, m);
     }
-}
-
-/// `gui_open` の params の `panel` を読む（省略・null は窓だけ）
-fn panel_of(p: &Value) -> Result<Option<Kind>, lensbench_engine::GuiErr> {
-    use lensbench_engine::GuiErr;
-    match p.get("panel") {
-        None | Some(Value::Null) => Ok(None),
-        Some(Value::String(n)) => crate::layout::panel_kind(n).map(Some).ok_or_else(|| {
-            let names: Vec<&str> = crate::layout::TOOLS.iter().map(|t| t.name).collect();
-            GuiErr::Params(format!(
-                "no panel {n:?} (one of {}, or the name of an analysis such as spot)",
-                names.join(", ")
-            ))
-        }),
-        Some(_) => Err(GuiErr::Params("panel must be a string".into())),
-    }
+    Ok((ask.doc, k, ask.params.is_some()))
 }
 
 impl App {
@@ -79,8 +47,7 @@ impl App {
     pub(super) fn accept_gui_open(ctx: &egui::Context, engine: &crate::worker::Engine) {
         let c = ctx.clone();
         engine.set_gui(Some(Box::new(move |p: &Value| {
-            let (k, set) = ask_of(p)?;
-            let ask = (doc_of(p)?, k, set);
+            let ask = ask_of(p)?;
             ASKS.lock().unwrap_or_else(|e| e.into_inner()).push(ask);
             c.request_repaint();
             Ok(json!(true))

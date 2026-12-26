@@ -173,9 +173,14 @@ fn doc_spec(
         glass_dir,
         lens_catalog,
         cfg: 1,
-        // 状態: p の state、無ければ前の状態（文書にその状態があれば）
-        state: match p.get("state").and_then(Value::as_str) {
-            Some(s) => Some(s.to_string()),
+        // 状態: p の state（null は基本のシステム）、無ければ前の状態（文書にその状態があれば）
+        state: match p.get("state") {
+            Some(Value::Null) => None,
+            Some(s) => Some(
+                s.as_str()
+                    .ok_or_else(|| RpcErr::params("state must be a string or null"))?
+                    .to_string(),
+            ),
             None => prev
                 .and_then(|s| s.state.clone())
                 .filter(|s| proj.states.iter().any(|x| &x.name == s)),

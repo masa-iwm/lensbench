@@ -13,21 +13,25 @@ use serde::{Deserialize, Serialize};
 
 use lensbench_docedit::runs::{RunKind, RunTable};
 use lensbench_gui_base::i18n::{tr, trf};
-pub(crate) use lensbench_gui_model::panel::{Panel, Tool, TOOLS};
+pub(crate) use lensbench_gui_model::panel::{Asked, Panel, Tool, TOOLS};
 
 pub(crate) use lensbench_docedit::conditions::Conds;
-pub(crate) use lensbench_gui_model::ext::{
-    analysis_label, analysis_names, find_analysis, takes_sel,
-};
+pub(crate) use lensbench_gui_model::ext::{analysis_label, analysis_names, takes_sel};
 
 /// 名前のパネルの種類（解析でないパネルの英語の名前 [`Tool::name`]（大文字小文字を問わない）か、解析のサブコマンドの名前。
 /// 拡張の解析も）。serve の `gui_open` の `panel`
 #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 pub(crate) fn panel_kind(name: &str) -> Option<Kind> {
-    if let Some(t) = TOOLS.iter().find(|t| t.name.eq_ignore_ascii_case(name)) {
-        return Some(t.panel.into());
+    Asked::of(name).map(kind_of)
+}
+
+/// 頼まれたパネル（設定は既定）
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+pub(crate) fn kind_of(a: Asked) -> Kind {
+    match a {
+        Asked::Tool(p) => p.into(),
+        Asked::Analysis(name) => Kind::Analysis(AnaCfg::new(&name)),
     }
-    find_analysis(name).map(|_| Kind::Analysis(AnaCfg::new(name)))
 }
 
 /// 解析の結果の見せ方

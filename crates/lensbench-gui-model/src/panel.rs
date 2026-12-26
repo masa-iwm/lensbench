@@ -3,6 +3,7 @@
 use lensbench_docedit::runs::{RunKind, RunTable};
 use lensbench_gui_base::frame::Area;
 use lensbench_gui_base::i18n::n_;
+use serde_json::{Map, Value};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Panel {
@@ -200,3 +201,97 @@ pub const TOOLS: &[Tool] = &[
         name: "script",
     },
 ];
+
+/// 外（serve の `gui_open`）から頼まれたパネル
+#[derive(Debug, Clone, PartialEq)]
+pub enum Asked {
+    Tool(Panel),
+    /// 解析のパネル（解析の名前）
+    Analysis(String),
+}
+
+impl Asked {
+    /// 名前 `name` のパネル（[`Tool::name`] は大文字・小文字を問わない。ほかは解析の名前、拡張の解析も）
+    pub fn of(name: &str) -> Option<Asked> {
+        if let Some(t) = TOOLS.iter().find(|t| t.name.eq_ignore_ascii_case(name)) {
+            return Some(Asked::Tool(t.panel));
+        }
+        crate::ext::find_analysis(name).map(|_| Asked::Analysis(name.into()))
+    }
+}
+
+/// serve の `gui_open` で頼まれたこと
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct GuiOpen {
+    /// serve の文書（None は今のタブ）
+    pub doc: Option<String>,
+    /// 出すパネル（None は窓だけ）
+    pub panel: Option<Asked>,
+    /// 解析のパネルの設定（serve の `analyze` と同じ引数）
+    pub params: Option<Map<String, Value>>,
+}
+
+impl GuiOpen {
+    /// `gui_open` の params を読む。読めなければ理由
+    pub fn read(p: &Value) -> Result<GuiOpen, String> {
+        let doc = match p.get("doc") {
+            None | Some(Value::Null) => None,
+            Some(Value::String(d)) => Some(d.clone()),
+            Some(_) => return Err("doc must be a string (the id from doc_open)".into()),
+        };
+        let panel = match p.get("panel") {
+            None | Some(Value::Null) => None,
+            Some(Value::String(n)) => Some(Asked::of(n).ok_or_else(|| {
+                let names: Vec<&str> = TOOLS.iter().map(|t| t.name).collect();
+                format!(
+                    "no panel {n:?} (one of {}, or the name of an analysis such as spot)",
+                    names.join(", ")
+                )
+            })?),
+            Some(_) => return Err("panel must be a string".into()),
+        };
+        let params = match (p.get("params"), &panel) {
+            (None | Some(Value::Null), _) => None,
+            (Some(Value::Object(m)), Some(Asked::Analysis(_))) => Some(m.clone()),
+            (Some(Value::Object(_)), _) => {
+                return Err(
+                    "params needs panel to be an analysis (the settings of its panel)".into(),
+                )
+            }
+            (Some(_), _) => return Err("params must be an object".into()),
+        };
+        Ok(GuiOpen { doc, panel, params })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn gui_open_is_read_with_the_reason_when_it_cannot_be() {
+        let all = json!({"doc": "d1", "panel": "spot", "params": {"field": 1}});
+        let got = GuiOpen::read(&all).unwrap();
+        assert_eq!(got.doc.as_deref(), Some("d1"));
+        assert_eq!(got.panel, Some(Asked::Analysis("spot".into())));
+        assert_eq!(got.params.unwrap()["field"], 1);
+        let tool = GuiOpen::read(&json!({"panel": "Lens Data", "doc": null})).unwrap();
+        assert_eq!(tool.panel, Some(Asked::Tool(Panel::LensData)));
+        assert_eq!(GuiOpen::read(&json!({})), Ok(GuiOpen::default()));
+        for (p, why) in [
+            (json!({"doc": 1}), "doc must be"),
+            (json!({"panel": 1}), "panel must be"),
+            (json!({"panel": "nothing"}), "no panel \"nothing\""),
+            (json!({"params": {}}), "params needs panel"),
+            (
+                json!({"panel": "layout", "params": {}}),
+                "params needs panel",
+            ),
+            (json!({"panel": "spot", "params": 1}), "params must be"),
+        ] {
+            let e = GuiOpen::read(&p).unwrap_err();
+            assert!(e.contains(why), "{p}: {e}");
+        }
+    }
+}
