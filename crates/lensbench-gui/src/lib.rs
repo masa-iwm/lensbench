@@ -10,6 +10,7 @@ mod argform;
 #[cfg(not(target_arch = "wasm32"))]
 mod builtin_glass;
 mod cad_fetch;
+#[cfg(not(target_arch = "wasm32"))]
 mod cad_store;
 mod catalog;
 mod catsave;
@@ -86,8 +87,6 @@ mod web_bg;
 mod web_cloud;
 #[cfg(target_arch = "wasm32")]
 mod web_tabs;
-#[cfg(all(windows, feature = "webview"))]
-mod webview;
 mod zoom_panel;
 
 pub use lensbench_gui_kit::fonts::WEB_FONT;
@@ -124,12 +123,8 @@ fn serve_exit_cleanup() {
 pub fn main() -> std::process::ExitCode {
     let _ = tour::STARTED.set(web_time::Instant::now());
     // 品ページを開くアプリ内のブラウザ（未完のカタログ品を補う窓が、この exe を --webview で起こす）
-    #[cfg(all(windows, feature = "webview"))]
-    {
-        let a: Vec<String> = std::env::args().collect();
-        if a.get(1).map(String::as_str) == Some("--webview") {
-            return webview::run(&a);
-        }
+    if let Some(end) = lensbench_browser::child_main() {
+        return end;
     }
     // 既定のスレッド数（LENSBENCH_THREADS）など、環境変数から決める既定
     lensbench_core::init_from_env();

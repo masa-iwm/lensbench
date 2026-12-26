@@ -206,6 +206,9 @@ let p = psf::psf(&sys, FieldSel::Index(0), Waves::All, PsfOpts::default())?;
 別のスレッドで回す。結果が出たら渡された関数を呼ぶので、画面はそこで描き直して `poll` する。値を動かしている間にどの解析を
 すぐ回すか・粗いグリッドで回すかは `pace`。Web 版では同じ `Worker` が計算の Web Worker に要求を渡し、中の入口は `worker::entry`。
 
+カタログの品のページを読むアプリ内のブラウザは lensbench-browser（Windows の WebView2。同じ exe をもう 1 つ起こし、字と落としたファイルを標準出力で受け取る）。
+届いた物の扱いと、選んだ行を裏で読む順は lensbench-gui-model の `catalog::auto_fill`。
+
 操作で書けない形は、lensbench-docedit が理由のエラーを返す（黙って文書を書き換えない）。外のプログラムから編集するときは、画面の層を
 通さずに `doc_ops` の操作を作って serve の `doc_edit` か `doc_ops::apply` に渡す。
 

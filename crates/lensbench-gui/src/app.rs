@@ -174,7 +174,7 @@ pub(crate) struct Settings {
     /// アプリ版で OS のタイトルバーを使う（false は上の帯をタイトルバーにする）
     pub os_titlebar: bool,
     /// 品の STEP の共有の置き場（アプリ版。空なら環境変数 LENSBENCH_CAD_STORE、なければ配布元だけ）
-    pub cad_store: crate::cad_store::CadStore,
+    pub cad_store: lensbench_gui_model::catalog::cad::CadStore,
     /// 名前を付けて保存したカードの組（読めない組は落とす）
     #[serde(deserialize_with = "board_sets::read")]
     pub board_sets: Vec<lensbench_docedit::board::BoardSet>,
@@ -392,7 +392,7 @@ struct Core {
     /// 「保存しないで閉じる」で窓を閉じる文書。作業の保存には、変更を入れずに最後に保存した形で残す
     discarded: Vec<u64>,
     /// 未完のカタログ品を、行を選んだら裏で補う
-    auto_fill: crate::fill::AutoFill,
+    auto_fill: crate::fill::AutoRead,
     saves: save_as::Saves,
     /// 今の文書（開いている系とその結果・組合せ・元に戻す段・パネルの状態）。パネルはこれを描く
     d: Doc,
@@ -1254,7 +1254,7 @@ impl Core {
     /// 未完のカタログ品を補う窓（品を足そうとしたら開く）。保存は下書きの worker
     fn fill_window(&mut self, ctx: &egui::Context) {
         if let Some(r) = self.browser.fill_req.take() {
-            self.auto_fill.forget(&r.part);
+            self.auto_fill.forget(&r);
             self.p.fill.start(r);
         }
         if let Some(e) = self.auto_fill.take_timing_error() {
@@ -1270,14 +1270,10 @@ impl Core {
                 .and_then(|i| self.browser.list.lenses.get(i))
                 .cloned();
             match self.auto_fill.tick(ctx, sel.as_ref()) {
-                Some(crate::fill::AutoOut::Save(p)) => {
+                Some(crate::fill::FillOut::Save(p)) => {
                     self.draft_call(Tag::CatalogFill, Call::CatalogFill(p));
                 }
-                #[cfg(all(windows, feature = "webview"))]
-                Some(crate::fill::AutoOut::Show(b)) => {
-                    let (r, child, text) = *b;
-                    self.p.fill.adopt(r, child, text);
-                }
+                Some(crate::fill::FillOut::Show(h)) => self.p.fill.adopt(*h),
                 None => {}
             }
         }
@@ -1435,7 +1431,8 @@ impl App {
         widgets::a11y::install(&cc.egui_ctx);
         widgets::outside::install(&cc.egui_ctx);
         click_away::install(&cc.egui_ctx);
-        s.cad_store.apply();
+        #[cfg(not(target_arch = "wasm32"))]
+        crate::cad_store::apply(&s.cad_store);
         // 計算の場は入口で決める（1 つ目の文書は serve --gui と同じプロセスで共通の場）
         let c = Core::new(
             &args,

@@ -32,6 +32,7 @@ const LAYERS: &[&str] = &[
     "gui_run",
     "gui_kit",
     "gui",
+    "browser",
 ];
 
 /// 計算のクレートと口のクレートから使う物（道の頭。[`under`]）と分け

@@ -12,7 +12,10 @@ use lensbench_core::LockExt;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 
-use lensbench_gui_base::i18n::{tr, trf};
+use lensbench_gui_base::i18n::tr;
+#[cfg(target_arch = "wasm32")]
+use lensbench_gui_base::i18n::trf;
+use lensbench_gui_model::catalog::cad;
 use lensbench_gui_model::catalog::LensRow;
 
 /// キャッシュのフォルダを設定のフォルダの `cad` に決める（起動時に 1 回。無ければ CLI と同じ既定の場所）。
@@ -132,19 +135,6 @@ pub(crate) struct CadFetcher {
 #[cfg(target_arch = "wasm32")]
 type Fetched = std::sync::Arc<std::sync::Mutex<Vec<((String, String), Result<bool, String>)>>>;
 
-/// 行の品のカタログのファイルと名前（lensbench 形式のカタログの品だけ）
-fn key_of(r: &LensRow) -> Option<(String, String)> {
-    Some((
-        r.rest["source"]["catalog"].as_str()?.to_string(),
-        r.rest["source"]["item"].as_str()?.to_string(),
-    ))
-}
-
-/// 品の `cad_step` の params
-fn call_of((catalog, item): &(String, String)) -> Value {
-    serde_json::json!({ "catalog": catalog, "item": item })
-}
-
 impl CadFetcher {
     /// 下書きの Worker に頼む `cad_step` の params。毎フレーム呼ぶ（Web 版は置き場から取り終えた品の分も）
     pub(crate) fn take_calls(&mut self) -> Vec<Value> {
@@ -155,7 +145,7 @@ impl CadFetcher {
                     if stored {
                         self.from_store.insert(key.clone());
                     }
-                    self.calls.push(call_of(&key));
+                    self.calls.push(cad::call_of(&key));
                 }
                 Err(e) => {
                     self.state.insert(key, CadState::Failed(e));
@@ -167,10 +157,9 @@ impl CadFetcher {
 
     /// `cad_step` の結果（下書きの Worker）を受け取る
     pub(crate) fn answered(&mut self, params: &Value, r: Result<&Value, &str>) {
-        let (Some(c), Some(n)) = (params["catalog"].as_str(), params["item"].as_str()) else {
+        let Some(key) = cad::key_in(params) else {
             return;
         };
-        let key = (c.to_string(), n.to_string());
         let s = match r {
             Ok(v) => {
                 let mut v = v.clone();
@@ -193,7 +182,7 @@ impl CadFetcher {
         }
         self.state.insert(key.clone(), CadState::Pending);
         #[cfg(not(target_arch = "wasm32"))]
-        self.calls.push(call_of(&key));
+        self.calls.push(cad::call_of(&key));
         #[cfg(target_arch = "wasm32")]
         {
             let Some(store) = web_store() else {
@@ -212,33 +201,40 @@ impl CadFetcher {
 
     /// 品の CAD の欄: STEP を取るボタン・結果と、図面（PDF）のリンク。CAD の URL の無い品は何も出さない
     pub(crate) fn ui(&mut self, ui: &mut Ui, r: &LensRow) {
-        let step = r.rest["cad"]["step"].as_str().unwrap_or("").to_string();
-        let pdf = r.rest["cad"]["pdf"].as_str().unwrap_or("").to_string();
-        // STEP の URL の無い機構部品も、共有の置き場があれば置き場から取れる
         #[cfg(not(target_arch = "wasm32"))]
-        let from_store =
-            step.is_empty() && r.raw.get("mech").is_some() && lensbench_cad::store().is_some();
+        let store = lensbench_cad::store().is_some();
         #[cfg(target_arch = "wasm32")]
-        let from_store = web_store().is_some() && r.raw.get("mech").is_some();
-        if step.is_empty() && pdf.is_empty() && !from_store {
+        let store = web_store().is_some();
+        let Some(cad::Links {
+            step,
+            pdf,
+            from_store,
+        }) = cad::links(r, store)
+        else {
             return;
-        }
+        };
         // 折り返さない（カタログの詳細の横スクロールの行の中で、折り返すと見えない所に縦に積まれて行が高くなる）
         ui.horizontal(|ui| {
             if !pdf.is_empty() {
-                ui.add(egui::Hyperlink::from_label_and_url(tr("📄 Drawing (PDF)"), pdf.as_str()).open_in_new_tab(true));
+                ui.add(
+                    egui::Hyperlink::from_label_and_url(tr("📄 Drawing (PDF)"), pdf.as_str())
+                        .open_in_new_tab(true),
+                );
             }
             if step.is_empty() && !from_store {
                 return;
             }
             #[cfg(target_arch = "wasm32")]
             if !step.is_empty() {
-                ui.add(egui::Hyperlink::from_label_and_url(tr("STEP (official)"), step.as_str()).open_in_new_tab(true));
+                ui.add(
+                    egui::Hyperlink::from_label_and_url(tr("STEP (official)"), step.as_str())
+                        .open_in_new_tab(true),
+                );
             }
             if !from_store && cfg!(target_arch = "wasm32") {
                 return;
             }
-            if let Some(key) = key_of(r) {
+            if let Some(key) = cad::key_of(r) {
                 let st = self.state.get(&key).cloned();
                 match st {
                     Some(CadState::Pending) => {
@@ -248,10 +244,7 @@ impl CadFetcher {
                     _ => {
                         if ui
                             .button(tr("📥 Fetch detailed shape (STEP)"))
-                            .on_hover_text(format!(
-                                "{}\n{step}",
-                                tr("Fetch only this item's STEP and cache it in the settings folder (the cache is used from the second time). If a shared store is set, it is checked first, and a STEP fetched from the vendor is also uploaded to it")
-                            ))
+                            .on_hover_text(cad::fetch_hint(&step))
                             .clicked()
                         {
                             self.start(ui.ctx(), key.clone(), step.clone());
@@ -260,24 +253,13 @@ impl CadFetcher {
                 }
             }
         });
-        if let Some(st) = key_of(r).and_then(|k| self.state.get(&k)) {
+        if let Some(st) = cad::key_of(r).and_then(|k| self.state.get(&k)) {
             match st {
                 CadState::Pending => {}
                 CadState::Done(v) => {
                     let path = v["path"].as_str().unwrap_or("");
                     let l = ui
-                        .label(trf(
-                            "STEP: {}{}",
-                            &[
-                                &path,
-                                &match v["source"].as_str() {
-                                    Some("cache") => tr(" (cached)"),
-                                    Some("store") => tr(" (from the store)"),
-                                    Some("vendor_uploaded") => tr(" (also uploaded to the store)"),
-                                    _ => "",
-                                },
-                            ],
-                        ))
+                        .label(cad::path_line(v))
                         .on_hover_text(tr("Right-click to copy the path"));
                     lensbench_gui_kit::widgets::menu::context_menu(&l, |ui| {
                         if ui.button(tr("Copy path")).clicked() {
@@ -285,42 +267,15 @@ impl CadFetcher {
                             ui.close();
                         }
                     });
-                    for n in v["store_notes"].as_array().into_iter().flatten() {
-                        ui.label(
-                            RichText::new(trf(
-                                "Store: {}",
-                                &[&lensbench_core::i18n::tr(n.as_str().unwrap_or_default())],
-                            ))
-                            .color(ui.visuals().warn_fg_color),
-                        );
-                    }
-                    let notes: Vec<&str> = v["notes"]
-                        .as_array()
-                        .map(|a| a.iter().filter_map(Value::as_str).collect())
-                        .unwrap_or_default();
-                    if notes.is_empty() {
-                        ui.label(tr(
-                            "Matches the simple outline (length, outer size and shape)",
-                        ));
-                    }
-                    for n in notes {
-                        ui.label(
-                            RichText::new(trf(
-                                "Differs from the simple outline: {}",
-                                &[&lensbench_core::i18n::tr(n)],
-                            ))
-                            .color(ui.visuals().warn_fg_color),
-                        );
+                    for l in cad::lines(v) {
+                        ui.label(match l.warn {
+                            true => RichText::new(l.text).color(ui.visuals().warn_fg_color),
+                            false => RichText::new(l.text),
+                        });
                     }
                 }
                 CadState::Failed(e) => {
-                    ui.label(
-                        RichText::new(trf(
-                            "Could not fetch the STEP (drawing the simple outline): {}",
-                            &[e],
-                        ))
-                        .color(ui.visuals().warn_fg_color),
-                    );
+                    ui.label(RichText::new(cad::failed_text(e)).color(ui.visuals().warn_fg_color));
                     if !r.url().is_empty() {
                         ui.add(
                             egui::Hyperlink::from_label_and_url(

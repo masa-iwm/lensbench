@@ -1,0 +1,26 @@
+[package]
+name = "lensbench-browser"
+description = "The in-app browser of lensbench's desktop GUI (WebView2 on Windows, run as a separate process) used to read a part's product page; independent of the GUI toolkit"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[lib]
+doctest = false
+
+[lints]
+workspace = true
+
+[features]
+# Windows の窓（wry・tao）。切ると品ページは既定のブラウザで開く
+webview = ["dep:wry", "dep:tao"]
+
+[dependencies]
+lensbench-gui-model = { path = "../lensbench-gui-model" }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+
+[target.'cfg(windows)'.dependencies]
+wry = { version = "0.58", default-features = false, optional = true }
+tao = { version = "0.38", default-features = false, features = ["rwh_06"], optional = true }

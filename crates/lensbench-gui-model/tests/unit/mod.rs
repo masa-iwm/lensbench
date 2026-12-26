@@ -1,4 +1,6 @@
+mod auto_fill;
 mod beams;
+mod cad;
 mod catalog;
 mod catalog_fill;
 mod catalog_refs;

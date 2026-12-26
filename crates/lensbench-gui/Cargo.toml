@@ -17,10 +17,10 @@ autotests = false
 workspace = true
 
 [features]
-# Windows のアプリ内のブラウザ（wry・tao。webview.rs）。切ると品ページは既定のブラウザで開く。
+# Windows のアプリ内のブラウザ（lensbench-browser の wry・tao）。切ると品ページは既定のブラウザで開く。
 # CI の Windows のテストは --no-default-features で切る（windows クレート一式をテストのビルドに乗せない）
 default = ["webview", "gpu"]
-webview = ["dep:wry", "dep:tao"]
+webview = ["lensbench-browser/webview"]
 # Huygens の和を GPU で（wgpu。GPU が無ければ CPU）
 gpu = ["lensbench-analysis/gpu"]
 
@@ -79,6 +79,8 @@ ron = "0.12"
 
 # ネイティブだけ（wasm の Web 版では使えない）
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# 未完のカタログ品の品ページを開くアプリ内のブラウザ（別のプロセス）
+lensbench-browser = { path = "../lensbench-browser" }
 # 配る exe で読み上げ（Windows の UI Automation・Linux の AT-SPI）に画面の木を渡す（eframe の accesskit 機能）。
 # Web 版は eframe 0.38 でも使わないので入れない
 eframe = { version = "0.38", default-features = false, features = ["accesskit"] }
@@ -121,12 +123,9 @@ web-sys = { version = "0.3", features = [
 [target.'cfg(not(target_os = "linux"))'.dependencies]
 rfd = "0.18"
 
-# 未完のカタログ品の品ページを開くアプリ内のブラウザ（WebView2。別のプロセスで動かす、webview.rs）。feature webview
 [target.'cfg(windows)'.dependencies]
 # ファイルの窓の持ち主（本体の HWND を rfd に渡す、files.rs）
 raw-window-handle = "0.6"
-wry = { version = "0.58", default-features = false, optional = true }
-tao = { version = "0.38", default-features = false, features = ["rwh_06"], optional = true }
 
 # exe のアイコン（Windows のリソース）
 [target.'cfg(windows)'.build-dependencies]

@@ -1,9 +1,4 @@
-//! 品ページを開くアプリ内のブラウザ（Windows の WebView2）。GUI とは別のプロセス
-//! （この exe を `--webview` で起こしたもの）で動かし、ページの文字・落としたファイルを 1 行 1 つの JSON で
-//! 標準出力に書く（GUI の [`Child`] が読む）。
-//!
-//! 開くのはユーザーが選んだ品の 1 ページだけ。ページの文字はページの中で読むだけで、裏でほかのページを
-//! 取りに行かない。ボットの判定・captcha はそのままユーザーに見せる（回避しない）。
+//! 子のプロセスの側: WebView2 の窓を 1 つ出し、ページの文字と落としたファイルを標準出力に書く
 
 use std::path::PathBuf;
 
@@ -25,7 +20,7 @@ const SCRIPT: &str = r#"(function () {
 
 /// 子のプロセスの入口: `--webview URL --download-dir DIR [--title T] [--hidden]`。
 /// `--hidden` は窓を見せずに開き、標準入力に `show` が来たら見せる（行を選んだときの裏の読み取り）
-pub(crate) fn run(args: &[String]) -> std::process::ExitCode {
+pub fn run(args: &[String]) -> std::process::ExitCode {
     use std::io::Write;
     use tao::event::{Event, WindowEvent};
     use tao::event_loop::{ControlFlow, EventLoopBuilder};
@@ -126,96 +121,4 @@ pub(crate) fn run(args: &[String]) -> std::process::ExitCode {
             *flow = ControlFlow::Exit;
         }
     })
-}
-
-/// 子のプロセスから届いたもの
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) enum Msg {
-    /// ページの文字（読み込み・変化のたび）
-    Page { url: String, text: String },
-    /// 落としたファイル
-    Download { path: Option<PathBuf>, ok: bool },
-    /// 窓が閉じた（プロセスが終わった）
-    Closed,
-}
-
-/// 開いている品ページの窓（子のプロセス）。落とすと窓も閉じる
-pub(crate) struct Child {
-    proc: std::process::Child,
-    rx: std::sync::mpsc::Receiver<Msg>,
-}
-
-impl Child {
-    /// この exe を `--webview` で起こす
-    pub(crate) fn spawn(
-        url: &str,
-        title: &str,
-        download_dir: &std::path::Path,
-        hidden: bool,
-    ) -> Result<Child, String> {
-        use std::io::BufRead;
-        use std::process::{Command, Stdio};
-        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-        let mut proc = Command::new(exe)
-            .arg("--webview")
-            .arg(url)
-            .arg("--download-dir")
-            .arg(download_dir)
-            .arg("--title")
-            .arg(title)
-            .args(hidden.then_some("--hidden"))
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()
-            .map_err(|e| e.to_string())?;
-        let out = proc.stdout.take().ok_or("no standard output")?;
-        let (tx, rx) = std::sync::mpsc::channel();
-        std::thread::spawn(move || {
-            for line in std::io::BufReader::new(out).lines() {
-                let Ok(line) = line else { break };
-                let Ok(v) = serde_json::from_str::<serde_json::Value>(&line) else {
-                    continue;
-                };
-                let s = |k: &str| v[k].as_str().unwrap_or_default().to_string();
-                let m = match v["type"].as_str() {
-                    Some("page") => Msg::Page {
-                        url: s("url"),
-                        text: s("text"),
-                    },
-                    Some("download") => Msg::Download {
-                        path: v["path"].as_str().map(PathBuf::from),
-                        ok: v["ok"] == true,
-                    },
-                    _ => continue,
-                };
-                if tx.send(m).is_err() {
-                    return;
-                }
-            }
-            let _ = tx.send(Msg::Closed);
-        });
-        Ok(Child { proc, rx })
-    }
-
-    /// 見せずに開いた窓を見せる
-    pub(crate) fn show(&mut self) {
-        use std::io::Write;
-        if let Some(i) = self.proc.stdin.as_mut() {
-            let _ = writeln!(i, "show");
-            let _ = i.flush();
-        }
-    }
-
-    /// 届いたものを全部
-    pub(crate) fn poll(&mut self) -> Vec<Msg> {
-        self.rx.try_iter().collect()
-    }
-}
-
-impl Drop for Child {
-    fn drop(&mut self) {
-        let _ = self.proc.kill();
-        let _ = self.proc.wait();
-    }
 }

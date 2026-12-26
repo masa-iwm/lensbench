@@ -67,6 +67,19 @@ impl Default for Timing {
     }
 }
 
+/// 1 つの待ちの上限 [s]（1 日）。待つ側が時刻に直せない大きな値も書けるため
+const LONGEST: f64 = 86400.0;
+
+impl Timing {
+    fn capped(self) -> Timing {
+        Timing {
+            dwell_s: self.dwell_s.min(LONGEST),
+            gap_s: self.gap_s.min(LONGEST),
+            wait_s: self.wait_s.min(LONGEST),
+        }
+    }
+}
+
 /// サイトごとのタイミングの上書き（書いた項目だけ）
 #[derive(Debug, Clone, Copy, Default, PartialEq, serde::Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -134,7 +147,7 @@ impl Timings {
         Ok(t)
     }
 
-    /// サイト（品ページの URL のホスト）の名前と、そのタイミング。設定に無いサイトはホスト名で default
+    /// サイト（品ページの URL のホスト）の名前と、そのタイミング（どれも 1 日まで）。設定に無いサイトはホスト名で default
     pub fn for_url(&self, url: &str) -> (String, Timing) {
         let host = url_host(url);
         let hit = self
@@ -153,9 +166,10 @@ impl Timings {
                     dwell_s: p.dwell_s.unwrap_or(d.dwell_s),
                     gap_s: p.gap_s.unwrap_or(d.gap_s),
                     wait_s: p.wait_s.unwrap_or(d.wait_s),
-                },
+                }
+                .capped(),
             ),
-            None => (host, d),
+            None => (host, d.capped()),
         }
     }
 }

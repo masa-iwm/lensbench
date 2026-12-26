@@ -3,6 +3,8 @@
 
 use lensbench_gui_base::i18n::{n_, tr};
 
+pub mod auto_fill;
+pub mod cad;
 mod cols;
 mod detail;
 mod devices;

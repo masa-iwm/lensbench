@@ -1,6 +1,6 @@
 //! 未完のカタログ品（厚さ・径の足りない品）を補う窓。
 //!
-//! 未完の品を足そうとすると開き、品ページを 1 件だけ開く（Windows はアプリ内のブラウザ [`crate::webview`]、
+//! 未完の品を足そうとすると開き、品ページを 1 件だけ開く（Windows はアプリ内のブラウザ `lensbench-browser`、
 //! ほかは既定のブラウザ）。アプリ内のブラウザはページの文字を送ってくるので、仕様表（`Thickness (mm):` など）を
 //! 読んで欄に入れる。CAD 欄から STEP を落とせば測って入れる。既定のブラウザのときは、ページの文字を写して
 //! 貼り付けるか、落とした STEP を選ぶ。ユーザーが値を確かめて確定すると、serve の `catalog_fill` で
@@ -15,6 +15,7 @@ use serde_json::Value;
 use std::path::PathBuf;
 
 use lensbench_gui_base::i18n::{tr, trf};
+use lensbench_gui_model::catalog::auto_fill::{self, AutoOut, Handover, Page, PageMsg};
 use lensbench_gui_model::catalog::fill::{supplement_name, value_text, Draft, Timings, Values};
 use lensbench_gui_model::catalog::LensRow;
 
@@ -48,23 +49,21 @@ pub(crate) fn fill_file(vendor: &str) -> Option<PathBuf> {
     fill_dir().map(|d| d.join(format!("{safe}.json")))
 }
 
-/// 品ページのアプリ内のブラウザを起こす（hidden は見せずに）
-#[cfg(all(windows, feature = "webview"))]
-fn spawn(r: &LensRow, hidden: bool) -> Result<crate::webview::Child, String> {
-    let dl = std::env::temp_dir()
-        .join("lensbench-gui")
-        .join("downloads")
-        .join(
-            r.part
-                .replace(|c: char| !c.is_alphanumeric() && c != '-', "_"),
-        );
-    let title = format!("{} {} — lensbench", r.vendor, r.part);
-    crate::webview::Child::spawn(r.url(), &title, &dl, hidden)
-}
+/// アプリ内のブラウザがあるか（Windows のアプリ版だけ）
+#[cfg(not(target_arch = "wasm32"))]
+const IN_APP: bool = lensbench_browser::AVAILABLE;
+#[cfg(target_arch = "wasm32")]
+const IN_APP: bool = false;
 
-#[cfg_attr(not(all(windows, feature = "webview")), allow(dead_code))]
-fn secs(x: f64) -> std::time::Duration {
-    std::time::Duration::from_secs_f64(x.clamp(0.0, 86400.0))
+/// 品ページをアプリ内のブラウザで開く（hidden は見せずに）
+fn open_in_app(r: &LensRow, hidden: bool) -> Result<Box<dyn Page>, String> {
+    #[cfg(not(target_arch = "wasm32"))]
+    return lensbench_browser::open_part(r, hidden);
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = (r, hidden);
+        Err("no in-app browser on the web".into())
+    }
 }
 
 /// 設定のフォルダのタイミングの設定（起動時に読む。無ければ組込みの値、読めなければ組込みの値と誤り）
@@ -101,104 +100,41 @@ fn fill_params(r: &LensRow, v: Values) -> Option<FillReq> {
     serde_json::from_value(v).ok()
 }
 
-/// 補う窓へ引き継ぐもの: 品・見せていないブラウザ・最後に届いたページ（URL と文字）
-#[cfg(all(windows, feature = "webview"))]
-pub(crate) type Handover = (LensRow, crate::webview::Child, Option<(String, String)>);
-
-/// 裏の読み取りの結果
-#[cfg_attr(not(all(windows, feature = "webview")), allow(dead_code))]
-pub(crate) enum AutoOut {
-    /// 値が決まったので保存する（catalog_fill の要求）
+/// 裏の読み取りの結果（保存は catalog_fill の要求に）
+pub(crate) enum FillOut {
     Save(Box<FillReq>),
-    /// 決まらないので補う窓に出す
-    #[cfg(all(windows, feature = "webview"))]
     Show(Box<Handover>),
 }
 
-/// 行を選んだら、その品のページだけを見えない窓で開いて仕様表を読み、値が一通りに決まればそのまま保存する
-/// （Windows）。矢印キーで流したときに続けて開かないよう、行に dwell 止まってから開き、同じサイトでは
-/// 次を開くまで gap 空ける（サイトごとの [`Timings`]）。1 度に 1 件、同じ品はこの起動の間は 1 度だけ。決まらない
-/// （欄が無い・食い違う・ボットの判定や captcha）ときは wait の後に窓を見せて補う窓へ
+/// 裏の読み取り（決まりは [`auto_fill::AutoFill`]）を、画面の時計で動かす
 #[derive(Default)]
-#[cfg_attr(not(all(windows, feature = "webview")), allow(dead_code))]
-pub(crate) struct AutoFill {
-    /// 選んでいる未完の品（メーカー・型番）と選んだ時刻
-    sel: Option<(String, web_time::Instant)>,
-    /// 開いた品
-    tried: std::collections::HashSet<String>,
-    /// サイトごとの最後に開いた時刻
-    last_open: std::collections::HashMap<String, web_time::Instant>,
-    /// タイミングの設定（初めの tick で読む）
-    timings: Option<Timings>,
+pub(crate) struct AutoRead {
+    read: auto_fill::AutoFill,
+    /// タイミングの設定を読んだ
+    set: bool,
     /// タイミングの設定の誤りを知らせた
     warned: bool,
-    #[cfg(all(windows, feature = "webview"))]
-    job: Option<AutoJob>,
 }
 
-#[cfg(all(windows, feature = "webview"))]
-struct AutoJob {
-    row: LensRow,
-    child: crate::webview::Child,
-    started: web_time::Instant,
-    wait: std::time::Duration,
-    /// 最後に届いたページの文字
-    text: Option<(String, String)>,
-}
-
-impl AutoFill {
+impl AutoRead {
     /// 毎フレーム: 選んでいる行（未完の品なら）を見て、開く・読む・保存する
-    pub(crate) fn tick(&mut self, ctx: &egui::Context, sel: Option<&LensRow>) -> Option<AutoOut> {
-        let now = web_time::Instant::now();
-        let row = sel.filter(|r| r.is_incomplete() && !r.url().is_empty() && r.source.is_some());
-        let key = row.map(|r| format!("{}\t{}", r.vendor, r.part));
-        if key.as_deref() != self.sel.as_ref().map(|(k, _)| k.as_str()) {
-            self.sel = key.map(|k| (k, now));
+    pub(crate) fn tick(&mut self, ctx: &egui::Context, sel: Option<&LensRow>) -> Option<FillOut> {
+        if !IN_APP {
+            return None;
         }
-        #[cfg(all(windows, feature = "webview"))]
-        {
-            if let Some(out) = self.poll(now) {
-                return Some(out);
-            }
-            if self.job.is_some() {
-                ctx.request_repaint_after(std::time::Duration::from_millis(300));
-                return None;
-            }
-            let (Some(r), Some((k, t0))) = (row, self.sel.clone()) else {
-                return None;
-            };
-            if self.tried.contains(&k) || fill_file(&r.vendor).is_none() {
-                return None;
-            }
-            let (site, tm) = self
-                .timings
-                .get_or_insert_with(|| timings().0)
-                .for_url(r.url());
-            let ready = (t0 + secs(tm.dwell_s)).max(
-                self.last_open
-                    .get(&site)
-                    .map_or(now, |t| *t + secs(tm.gap_s)),
-            );
-            if now < ready {
-                ctx.request_repaint_after(ready - now);
-                return None;
-            }
-            self.tried.insert(k);
-            self.last_open.insert(site, now);
-            if let Ok(child) = spawn(r, true) {
-                self.job = Some(AutoJob {
-                    row: r.clone(),
-                    child,
-                    started: now,
-                    wait: secs(tm.wait_s),
-                    text: None,
-                });
-                ctx.request_repaint_after(std::time::Duration::from_millis(300));
-            }
+        if !std::mem::replace(&mut self.set, true) {
+            self.read.timings = timings().0;
         }
-        #[cfg(not(all(windows, feature = "webview")))]
-        let _ = (ctx, row);
-        None
+        let sel = sel.filter(|r| fill_file(&r.vendor).is_some());
+        let now = ctx.input(|i| i.time);
+        let (out, next) = (self.read).tick(now, sel, |r| open_in_app(r, true).ok());
+        if let Some(t) = next {
+            ctx.request_repaint_after(std::time::Duration::from_secs_f64((t - now).max(0.0)));
+        }
+        match out? {
+            AutoOut::Save(x) => fill_params(&x.0, x.1).map(|p| FillOut::Save(Box::new(p))),
+            AutoOut::Show(h) => Some(FillOut::Show(h)),
+        }
     }
 
     /// タイミングの設定が読めなかったときの誤り（1 度だけ）
@@ -211,42 +147,8 @@ impl AutoFill {
     }
 
     /// 補う窓を開いた品は裏で読まない（読んでいれば止める）
-    pub(crate) fn forget(&mut self, part: &str) {
-        #[cfg(all(windows, feature = "webview"))]
-        if self.job.as_ref().is_some_and(|j| j.row.part == part) {
-            self.job = None;
-        }
-        #[cfg(not(all(windows, feature = "webview")))]
-        let _ = part;
-    }
-
-    #[cfg(all(windows, feature = "webview"))]
-    fn poll(&mut self, now: web_time::Instant) -> Option<AutoOut> {
-        let job = self.job.as_mut()?;
-        let mut closed = false;
-        for m in job.child.poll() {
-            match m {
-                crate::webview::Msg::Page { url, text } => {
-                    if let Some(v) = Values::of_page(&job.row.missing(), &text) {
-                        let p = fill_params(&job.row, v);
-                        self.job = None;
-                        return p.map(|r| AutoOut::Save(Box::new(r)));
-                    }
-                    job.text = Some((url, text));
-                }
-                crate::webview::Msg::Closed => closed = true,
-                crate::webview::Msg::Download { .. } => {}
-            }
-        }
-        if closed {
-            self.job = None;
-            return None;
-        }
-        if now.duration_since(job.started) >= job.wait {
-            let j = self.job.take()?;
-            return Some(AutoOut::Show(Box::new((j.row, j.child, j.text))));
-        }
-        None
+    pub(crate) fn forget(&mut self, r: &LensRow) {
+        self.read.forget(r);
     }
 }
 
@@ -335,8 +237,7 @@ pub(crate) struct FillWin {
     /// 品ページを開いたか（開くのは 1 回だけ）
     opened: bool,
     /// アプリ内のブラウザ
-    #[cfg(all(windows, feature = "webview"))]
-    child: Option<crate::webview::Child>,
+    child: Option<Box<dyn Page>>,
 }
 
 impl FillWin {
@@ -349,19 +250,14 @@ impl FillWin {
         };
     }
 
-    /// 裏の読み取り（[`AutoFill`]）で値が決まらなかった品を、開いているページのまま引き継ぐ
-    #[cfg(all(windows, feature = "webview"))]
-    pub(crate) fn adopt(
-        &mut self,
-        r: LensRow,
-        mut child: crate::webview::Child,
-        text: Option<(String, String)>,
-    ) {
-        self.start(r);
+    /// 裏の読み取り（[`AutoRead`]）で値が決まらなかった品を、開いているページのまま引き継ぐ
+    pub(crate) fn adopt(&mut self, h: Handover) {
+        self.start(h.row);
         self.opened = true;
+        let mut child = h.page;
         child.show();
         self.child = Some(child);
-        if let (Some(d), Some((url, t))) = (&mut self.draft, text) {
+        if let (Some(d), Some((url, t))) = (&mut self.draft, h.text) {
             d.take_page(url, &t);
         }
         self.note = Some((
@@ -385,10 +281,7 @@ impl FillWin {
         ));
         self.draft = None;
         self.open = false;
-        #[cfg(all(windows, feature = "webview"))]
-        {
-            self.child = None;
-        }
+        self.child = None;
     }
 
     pub(crate) fn failed(&mut self, e: &str) {
@@ -417,9 +310,8 @@ impl FillWin {
             return;
         }
         self.opened = true;
-        #[cfg(all(windows, feature = "webview"))]
-        {
-            match spawn(r, false) {
+        if IN_APP {
+            match open_in_app(r, false) {
                 Ok(c) => {
                     self.child = Some(c);
                     return;
@@ -444,26 +336,22 @@ impl FillWin {
         if !self.opened {
             self.open_page(ctx);
         }
-        #[cfg(all(windows, feature = "webview"))]
         if let Some(c) = &mut self.child {
             let mut closed = false;
             for m in c.poll() {
                 match m {
-                    crate::webview::Msg::Page { url, text } => {
+                    PageMsg::Text { url, text } => {
                         if let Some(d) = &mut self.draft {
                             d.take_page(url, &text);
                         }
                     }
-                    crate::webview::Msg::Download {
-                        path: Some(p),
-                        ok: true,
-                    } => {
+                    PageMsg::Download(Some(p)) => {
                         if let Some(d) = &mut self.draft {
                             d.take_step(p.display().to_string());
                         }
                     }
-                    crate::webview::Msg::Download { .. } => {}
-                    crate::webview::Msg::Closed => closed = true,
+                    PageMsg::Download(None) => {}
+                    PageMsg::Closed => closed = true,
                 }
             }
             if closed {
@@ -483,10 +371,7 @@ impl FillWin {
         if !open {
             self.open = false;
             self.draft = None;
-            #[cfg(all(windows, feature = "webview"))]
-            {
-                self.child = None;
-            }
+            self.child = None;
         }
         req
     }
@@ -511,10 +396,7 @@ impl FillWin {
         ui.horizontal_wrapped(|ui| {
             if !r.url().is_empty() {
                 if ui.button(tr("🌐 Reopen the product page")).clicked() {
-                    #[cfg(all(windows, feature = "webview"))]
-                    {
-                        self.child = None;
-                    }
+                    self.child = None;
                     self.open_page(ui.ctx());
                 }
                 ui.add(
@@ -523,14 +405,7 @@ impl FillWin {
                 );
             }
         });
-        #[cfg(all(windows, feature = "webview"))]
-        ui.weak(if self.child.is_some() {
-            tr("Reading the spec table of the product page. Download a STEP file from the CAD section to measure it. If a bot check or captcha appears, follow the page.")
-        } else {
-            tr("The in-app browser is closed. Copy the page text and paste it below, or choose a STEP file.")
-        });
-        #[cfg(not(all(windows, feature = "webview")))]
-        ui.weak(tr("Opened the product page in the default browser. Select and copy all the page text and paste it below, or choose the STEP file downloaded from the CAD section."));
+        ui.weak(auto_fill::page_hint(IN_APP, self.child.is_some()));
         let draft = self.draft.as_mut()?;
         ui.separator();
         ui.collapsing(tr("Paste the page text"), |ui| {
@@ -681,17 +556,6 @@ mod tests {
             "url": "", "specs": { "diameter": 25 }, "source": { "catalog": "/x/V.json", "item": "F-1" },
         });
         crate::catalog::parse_full(&json!({ "lenses": [raw] })).remove(0)
-    }
-
-    #[test]
-    fn auto_fill_waits_on_the_row() {
-        // 選んだばかりの行は開かない（Windows 以外は開かない）
-        let ctx = egui::Context::default();
-        let mut a = AutoFill::default();
-        let mut r = row(&["thickness"]);
-        r.rest = json!({ "url": "https://example.com/p/1" }).into();
-        assert!(a.tick(&ctx, Some(&r)).is_none());
-        assert!(a.tried.is_empty());
     }
 
     /// 頼みの JSON は serve の型でそのまま読める

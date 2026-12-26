@@ -139,6 +139,12 @@ fn timings_per_site() {
         t.for_url("https://notedmundoptics.com/").0,
         "notedmundoptics.com"
     );
+    // 大きすぎる値は 1 日まで
+    let t = r#"{"default": {"dwell_s": 1e20}, "sites": {"a.com": {"gap_s": 1e300}}}"#;
+    let t = Timings::parse(t).unwrap();
+    let (a, b) = (t.for_url("https://a.com/").1, t.for_url("https://b.com/").1);
+    assert_eq!((a.dwell_s, a.gap_s, a.wait_s), (86400.0, 86400.0, 20.0));
+    assert_eq!((b.dwell_s, b.gap_s), (86400.0, 5.0));
     // 誤り: 負の値・知らない項目
     assert!(Timings::parse(r#"{"sites": {"a.com": {"gap_s": -1}}}"#).is_err());
     assert!(Timings::parse(r#"{"default": {"gap": 1}}"#).is_err());
