@@ -2787,6 +2787,7 @@ Chooses the beam in the conditions bar: the layout and the analyses use the path
 System tree	ツリー
 Show the surfaces in the lens data	レンズデータで面を見る
 No beam or state passes {}: change the BS path to select it	{} を通る光束・状態がありません。BS の経路を変えると選べます
+{} is not on the current path. Double-click it to switch to: {}	{} は今の経路にありません。ダブルクリックで切り替えます: {}
 Not on the current path. Double-click to choose a beam or state that passes it	今の経路に無い要素です。ダブルクリックで、通る光束・状態に切り替えます
 Double-click to show its surfaces in the lens data	ダブルクリックでレンズデータの面を表示
 Click to compute this state	クリックでこの状態を計算
@@ -3166,6 +3167,7 @@ Export the layout	レイアウトをエクスポート
 Export the layout…	レイアウトをエクスポート…
 How to use the layout	レイアウトの操作
 More for the layout	レイアウトのその他の操作
+Drop the path of the beam {}	光束 {} だけの経路を破棄
 Path of the beam {}	光束 {} の経路
 Path: {}	経路: {}
 Surface finishes	表面の仕上げ

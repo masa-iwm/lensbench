@@ -5,8 +5,9 @@ use lensbench_docedit::beam_doc::move_light_ops;
 use lensbench_docedit::doc_view::DocView;
 use lensbench_docedit::elem_doc::{can_reverse, group_refusal, reverse_refusal};
 use lensbench_docedit::fig_edit::duplicate_edits;
+use lensbench_docedit::gui_view::GuiView;
 use lensbench_docedit::selection::Selection;
-use lensbench_docedit::tree::{Node, Tree, What};
+use lensbench_docedit::tree::{reach, Node, Tree, What};
 use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_project::Project;
 use std::borrow::Cow;
@@ -216,6 +217,35 @@ pub fn name(n: &Node) -> String {
         What::Finish(at) => trf("Surface finish on {}", &[&at.label()]),
         _ => n.name.clone(),
     }
+}
+
+/// 今の経路 v に無い要素・検出器の行 n を選ぼうとしたときの知らせ（選べない理由と、見える光束・状態）。ほかの行は None
+pub fn off_path(p: &Project, v: &GuiView, n: &Node) -> Option<String> {
+    let (What::Element(id) | What::Detector(id, false)) = &n.what else {
+        return None;
+    };
+    if n.on_path {
+        return None;
+    }
+    let Some(to) = reach(p, v, id) else {
+        return Some(no_reach(id));
+    };
+    let at = match (&to.beam, &to.state) {
+        (Some(b), _) => trf("Beam {}", &[b]),
+        (None, s) => trf("State {}", &[&s.as_deref().unwrap_or(tr("Base"))]),
+    };
+    Some(trf(
+        "{} is not on the current path. Double-click it to switch to: {}",
+        &[id, &at],
+    ))
+}
+
+/// 要素 id を通る光束・状態が無いときの知らせ
+pub fn no_reach(id: &str) -> String {
+    trf(
+        "No beam or state passes {}: change the BS path to select it",
+        &[&id],
+    )
 }
 
 /// ホバーの案内

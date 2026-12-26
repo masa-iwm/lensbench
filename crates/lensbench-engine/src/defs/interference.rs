@@ -234,7 +234,7 @@ impl Analysis for Interference {
         }
         let src = cx.source()?;
         let mut notes = Vec::new();
-        // 膜の注意（polarized のときの系の膜の注意、Coatings::notes）
+        // 注意: 2 本が同じ系、膜の注意（polarized のときの系の膜の注意、Coatings::notes）
         let mut warnings: Vec<String> = Vec::new();
         let s1 = src.variant(&a.beam1, &mut notes)?;
         let s2 = if reference_sphere(&a.beam2) {
@@ -242,6 +242,14 @@ impl Analysis for Interference {
         } else {
             Some(src.variant(&a.beam2, &mut notes)?)
         };
+        if let Some(s2) = &s2 {
+            if src.system_hash(&s1)? == src.system_hash(s2)? {
+                warnings.push(format!(
+                    "beam 1 ({}) and beam 2 ({}) are the same light (same BS path and values), so the fringes can't show a difference between them",
+                    a.beam1, a.beam2
+                ));
+            }
+        }
         if a.field == 0 || a.field > s1.fields.len() {
             return Err(Error::Invalid(format!(
                 "no field {} (1 to {})",

@@ -2,8 +2,17 @@
 
 use super::*;
 
+/// 自分の経路を捨てて基本に従うボタン。押したら一覧を閉じて true
+fn base_button(ui: &mut Ui, hint: String) -> bool {
+    let b = ui.small_button(tr("Use the base path")).on_hover_text(hint);
+    if b.clicked() {
+        ui.close();
+    }
+    b.clicked()
+}
+
 /// BS の経路（T・R の並び）を選ぶ欄（BS が無ければ出さない）。変えたら編集（文書の操作にする）
-/// 経路を持つ光束を選んでいれば、その光束の経路を変える
+/// 光束を選んでいれば、その光束だけの経路を変える
 pub(crate) fn path_select(ui: &mut Ui, w: Win, paths: &[String]) -> Option<FigAct> {
     if !w.rows.has_bs() {
         return None;
@@ -16,20 +25,11 @@ pub(crate) fn path_select(ui: &mut Ui, w: Win, paths: &[String]) -> Option<FigAc
         let x = s.system.get("path")?;
         Some(x.as_str().unwrap_or_default().to_string())
     };
-    // 選んでいる光束（経路を持つものだけ。持たなければ状態か基本の経路のまま）
-    let beam = (w.v.beam.as_deref()).and_then(|n| {
-        w.p.beams
-            .iter()
-            .position(|b| b.name == n && b.path.is_some())
-    });
-    let mut path = match &st {
-        _ if beam.is_some() => {
-            let b = beam.and_then(|i| w.p.beams[i].path.clone());
-            b.unwrap_or_default()
-        }
-        Some(n) => state_path(n).unwrap_or(base.clone()),
-        None => base.clone(),
-    };
+    let beam = (w.v.beam.as_deref()).and_then(|n| w.p.beam(n));
+    // 経路を持たない光束は、状態か基本の経路に沿う
+    let mut path = (beam.and_then(|b| b.path.clone()))
+        .or_else(|| state_path(st.as_deref()?))
+        .unwrap_or(base);
     let was = path.clone();
     let shown = if path.is_empty() {
         tr("Default").to_string()
@@ -60,18 +60,15 @@ pub(crate) fn path_select(ui: &mut Ui, w: Win, paths: &[String]) -> Option<FigAc
                 .labelled_by(lbl.id);
             });
             // どこの経路を変えるか
-            if let Some(i) = beam {
-                let t = trf("Path of the beam {}", &[&w.p.beams[i].name]);
+            if let Some(b) = beam {
+                let t = trf("Path of the beam {}", &[&b.name]);
                 ui.label(RichText::new(t).small().color(weak));
+                if b.path.is_some() {
+                    own = base_button(ui, trf("Drop the path of the beam {}", &[&b.name]));
+                }
             } else if let Some(n) = &st {
                 if state_path(n).is_some() {
-                    own = ui
-                        .small_button(tr("Use the base path"))
-                        .on_hover_text(trf("Drop the path changed in state {}", &[n]))
-                        .clicked();
-                    if own {
-                        ui.close();
-                    }
+                    own = base_button(ui, trf("Drop the path changed in state {}", &[n]));
                 } else {
                     let t = trf("Changing it makes a path for state {} only", &[n]);
                     ui.label(RichText::new(t).small().color(weak));
@@ -86,11 +83,12 @@ pub(crate) fn path_select(ui: &mut Ui, w: Win, paths: &[String]) -> Option<FigAc
         .map(|c| c.to_ascii_uppercase())
         .filter(|c| matches!(c, 'T' | 'R'))
         .collect();
-    if let Some(i) = beam {
-        return (path != was).then(|| {
-            let mut v = w.p.beams.clone();
-            v[i].path = (!path.is_empty()).then_some(path);
-            FigAct::Doc(lensbench_docedit::beam_doc::beam_ops(w.p, &v))
+    if let Some(b) = beam {
+        return (own || path != was).then(|| {
+            FigAct::Bar(BarEdit::BeamPath {
+                beam: b.name.clone(),
+                path: (!own).then_some(path),
+            })
         });
     }
     if own {

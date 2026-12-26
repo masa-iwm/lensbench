@@ -931,3 +931,35 @@ fn flow_repeated_duplicates_are_separate_steps() {
         }
     }
 }
+
+/// P16 の基本の経路を帯・状態の表で変えても、2 本の腕の経路は変わらない（両方が同じ経路になると、縞が一様になる）。
+/// 経路の外の要素を 1 回押すと、選べない理由と見える状態が下の行に出る
+#[test]
+fn flow_base_path_keeps_the_arms() {
+    use lensbench_gui_model::state_table::{Item, McEdit, Val};
+    let mut d = Drive::new("base path", open(P16));
+    let arms = |d: &Drive| {
+        let p = d.app().c.d.doc.truth_ref();
+        ["test arm", "reference arm"].map(|n| p.with_state(n).unwrap().path)
+    };
+    let was = arms(&d);
+    assert_eq!(was, [Some("TR".into()), Some("RT".into())]);
+    d.press_row("M_REF");
+    assert_eq!(d.elem(), None);
+    let said = d.app().c.d.status.text.clone();
+    assert!(
+        said.contains("M_REF") && said.contains("reference arm"),
+        "{said}"
+    );
+    d.choose("Path", 0, "RT");
+    assert_eq!(d.app().c.d.doc.truth_ref().path.as_deref(), Some("RT"));
+    assert_eq!(arms(&d), was);
+    d.press_row("M_REF");
+    assert_eq!(d.elem(), Some("M_REF"));
+    // 状態の表の基本の欄から
+    let e = McEdit::Set(Item::Path, None, Val::Text("TR".into()));
+    d.h.state_mut().c.d.p.states.pending.push(e);
+    d.h.state_mut().c.apply_mc_edits();
+    d.settle();
+    assert_eq!(arms(&d), was);
+}

@@ -572,7 +572,13 @@ impl Core {
             Some(Act::State(s)) if !n.current(self.d.doc.gui_view()) => {
                 self.apply_fig(FigAct::State(s));
             }
-            _ => {}
+            Some(_) => {}
+            None => {
+                let d = &self.d.doc;
+                if let Some(t) = node::off_path(d.truth_ref(), d.gui_view(), n) {
+                    self.info(t);
+                }
+            }
         }
     }
 
@@ -599,10 +605,7 @@ impl Core {
                 Ok(()) => self.choose(Pick::Element(id.to_string())),
                 Err(e) => self.fail(e),
             },
-            None => self.info(trf(
-                "No beam or state passes {}: change the BS path to select it",
-                &[&id],
-            )),
+            None => self.info(node::no_reach(id)),
         }
     }
 }

@@ -4,6 +4,7 @@
 //! 当てるときに当てるので、ピックアップの先へ値を書かない
 
 use super::{face_json, Face, FaceNow, Item, McDoc, McEdit, McRead, SysQ, SysVal, Val, View};
+use lensbench_docedit::bar_edit::{bar_ops, BarEdit};
 use lensbench_docedit::elem::prelude::*;
 use lensbench_docedit::elem::state_sys::SNAP_KEYS;
 use lensbench_docedit::elem_doc::{ElemDoc, ElemItem};
@@ -308,7 +309,14 @@ fn path_ops(
             .collect()
     };
     match (st, v) {
-        (None, Some(Val::Text(p))) => sd.set_path(&norm(p)),
+        (None, Some(Val::Text(p))) => {
+            // 状態・光束の実際の経路を保つ決まりは、条件の帯の経路と同じ
+            let e = BarEdit::Path {
+                state: None,
+                path: Some(norm(p)),
+            };
+            return Ok((bar_ops(t, &e), None));
+        }
         (Some(n), Some(Val::Text(p))) => {
             let p = norm(p);
             let base = norm(sd.path());

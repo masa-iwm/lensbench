@@ -725,7 +725,7 @@ P16_twyman_green Clear(Sys(ObjDist), "reference arm"): 4e5ce2a2f4fdc539
 P16_twyman_green Set(Sys(Telecentric), None, Bool(true)): 04475ca68e7dc52d
 P16_twyman_green Set(Sys(Telecentric), Some("test arm"), Bool(true)): dc541bca55951d12
 P16_twyman_green Clear(Sys(Telecentric), "reference arm"): 4e5ce2a2f4fdc539
-P16_twyman_green Set(Path, None, Text("RT")): 012a3472e371c3bd
+P16_twyman_green Set(Path, None, Text("RT")): d8745a6715fce115
 P16_twyman_green Set(Path, Some("test arm"), Text("RT")): eb57a667ec559dd9
 P16_twyman_green Clear(Path, "reference arm"): 733a5ddda57c31b5
 P16_twyman_green Set(Stop, None, Stop(Some(("TEST", 0)))): 3a225b6b795a12de
@@ -2019,7 +2019,7 @@ P26_arm_stops Clear(Sys(Telecentric), "reference arm"): 46390d5cb121d31f
 P26_arm_stops Set(Stop, None, Stop(None)): 46390d5cb121d31f
 P26_arm_stops Set(Stop, Some("test arm"), Stop(None)): 46390d5cb121d31f
 P26_arm_stops Clear(Stop, "reference arm"): 46390d5cb121d31f
-P26_arm_stops Set(Path, None, Text("RT")): 2707eb4e5b4506c3
+P26_arm_stops Set(Path, None, Text("RT")): 01844667c8f3a85b
 P26_arm_stops Set(Path, Some("test arm"), Text("RT")): c451f1c8209c0f4b
 P26_arm_stops Clear(Path, "reference arm"): fd6081de1048e21f
 P26_arm_stops Set(Stop, None, Stop(Some(("STOP_TEST", 0)))): 1f3d3cd3ef0941fb

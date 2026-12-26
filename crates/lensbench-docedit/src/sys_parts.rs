@@ -138,10 +138,6 @@ pub trait SysParts {
         self.sys().path.as_deref().unwrap_or_default()
     }
 
-    fn set_path(&mut self, p: &str) {
-        self.sys_mut().path = (!p.is_empty()).then(|| p.to_string());
-    }
-
     /// アフォーカルの単位（アフォーカルでなければ None）
     fn afocal(&self) -> Option<AfocalUnit> {
         self.sys().afocal.then_some(self.sys().afocal_unit)

@@ -1042,6 +1042,7 @@ POWR takes two arguments	POWR の引数は 2 つ
 # core (interference)
 scale, xtilt and ytilt must be finite numbers	scale・xtilt・ytilt は有限の数
 grid side {} must be an even number 4 or more	グリッドサイズ {} は 4 以上の偶数
+beam 1 ({}) and beam 2 ({}) are the same light (same BS path and values), so the fringes can't show a difference between them	光束 1（{}）と光束 2（{}）は同じ光です（BS の経路も値も同じ）。縞に 2 本の違いは出ません
 no point where the two beams overlap	2 つの光束が重なる点がありません
 the number of pixels must be 1 or more	画素の数は 1 以上
 intensity weights must be 0 or more and delay finite	強度のウェイトは 0 以上、delay は有限の数
