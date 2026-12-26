@@ -275,9 +275,9 @@ P16_twyman_green Some("test arm") 35: 0184ea92791ba369
 P16_twyman_green Some("test arm") 36: 0779d110259dea42
 P16_twyman_green Some("test arm") 37: a726aab40bada554
 P16_twyman_green Some("test arm") 38: 4e6801cbcf131408
-P16_twyman_green Some("test arm") 39: 7407d632a11a7ff4
+P16_twyman_green Some("test arm") 39: 9e63503f2ed4fd2f
 P16_twyman_green Some("test arm") 40: 6805598f476df720
-P16_twyman_green Some("test arm") 41: 7407d632a11a7ff4
+P16_twyman_green Some("test arm") 41: 9e63503f2ed4fd2f
 P16_twyman_green Some("test arm") 42: 6805598f476df720
 P16_twyman_green Some("test arm") 43: 390b8b82b8d90f07
 P16_twyman_green Some("reference arm") 0: 4e178861be715f39
@@ -319,9 +319,9 @@ P16_twyman_green Some("reference arm") 35: 0184ea92791ba369
 P16_twyman_green Some("reference arm") 36: 0779d110259dea42
 P16_twyman_green Some("reference arm") 37: a726aab40bada554
 P16_twyman_green Some("reference arm") 38: 4e6801cbcf131408
-P16_twyman_green Some("reference arm") 39: d8154060b0d3fece
+P16_twyman_green Some("reference arm") 39: 9e63503f2ed4fd2f
 P16_twyman_green Some("reference arm") 40: 6805598f476df720
-P16_twyman_green Some("reference arm") 41: d8154060b0d3fece
+P16_twyman_green Some("reference arm") 41: 9e63503f2ed4fd2f
 P16_twyman_green Some("reference arm") 42: 6805598f476df720
 P16_twyman_green Some("reference arm") 43: 390b8b82b8d90f07
 P17_zoom_three_groups None 0: 93f86031af672f64
@@ -433,11 +433,11 @@ P17_zoom_three_groups Some("wide") 46: c2d3b6f6f8cf137a
 P17_zoom_three_groups Some("wide") 47: 1d28b6cb149b9248
 P17_zoom_three_groups Some("wide") 48: 1c621b7a698f645c
 P17_zoom_three_groups Some("wide") 49: da5f4dbd36d63c0f
-P17_zoom_three_groups Some("wide") 50: 4e80af2fe62fade3
+P17_zoom_three_groups Some("wide") 50: 9467bfafab6b0807
 P17_zoom_three_groups Some("wide") 51: 532533326b071c7d
-P17_zoom_three_groups Some("wide") 52: 70e4238b63404ce1
+P17_zoom_three_groups Some("wide") 52: 10290d39529c46f4
 P17_zoom_three_groups Some("wide") 53: 548b63603f42940d
-P17_zoom_three_groups Some("wide") 54: 5d71f4015c2a2b3e
+P17_zoom_three_groups Some("wide") 54: 51299f0379c51a4a
 P17_zoom_three_groups Some("wide") 55: fe70f59162b78ef1
 P17_zoom_three_groups Some("wide") 56: f310e0e16566199a
 P17_zoom_three_groups Some("wide") 57: 79d813603f92969d
@@ -492,11 +492,11 @@ P17_zoom_three_groups Some("mid") 46: 17bd396bac1a4256
 P17_zoom_three_groups Some("mid") 47: 1d28b6cb149b9248
 P17_zoom_three_groups Some("mid") 48: 1c621b7a698f645c
 P17_zoom_three_groups Some("mid") 49: da5f4dbd36d63c0f
-P17_zoom_three_groups Some("mid") 50: a201b87c652af4e9
+P17_zoom_three_groups Some("mid") 50: 9467bfafab6b0807
 P17_zoom_three_groups Some("mid") 51: 532533326b071c7d
-P17_zoom_three_groups Some("mid") 52: 4a84c811b4399dc3
+P17_zoom_three_groups Some("mid") 52: 10290d39529c46f4
 P17_zoom_three_groups Some("mid") 53: 548b63603f42940d
-P17_zoom_three_groups Some("mid") 54: 7eb39dfc16bc3ce8
+P17_zoom_three_groups Some("mid") 54: 51299f0379c51a4a
 P17_zoom_three_groups Some("mid") 55: fe70f59162b78ef1
 P17_zoom_three_groups Some("mid") 56: f310e0e16566199a
 P17_zoom_three_groups Some("mid") 57: 79d813603f92969d
@@ -551,11 +551,11 @@ P17_zoom_three_groups Some("tele") 46: 44040bd147319f12
 P17_zoom_three_groups Some("tele") 47: 1d28b6cb149b9248
 P17_zoom_three_groups Some("tele") 48: 1c621b7a698f645c
 P17_zoom_three_groups Some("tele") 49: da5f4dbd36d63c0f
-P17_zoom_three_groups Some("tele") 50: a95082684d03a50b
+P17_zoom_three_groups Some("tele") 50: 9467bfafab6b0807
 P17_zoom_three_groups Some("tele") 51: 532533326b071c7d
-P17_zoom_three_groups Some("tele") 52: e818519ca01ec201
+P17_zoom_three_groups Some("tele") 52: 10290d39529c46f4
 P17_zoom_three_groups Some("tele") 53: 548b63603f42940d
-P17_zoom_three_groups Some("tele") 54: a57ee750696f390e
+P17_zoom_three_groups Some("tele") 54: 51299f0379c51a4a
 P17_zoom_three_groups Some("tele") 55: fe70f59162b78ef1
 P17_zoom_three_groups Some("tele") 56: f310e0e16566199a
 P17_zoom_three_groups Some("tele") 57: 79d813603f92969d
@@ -819,7 +819,7 @@ P23_stage_ranges Some("home") 22: 855b1880d6535c1f
 P23_stage_ranges Some("home") 23: 17831157e6efd086
 P23_stage_ranges Some("home") 24: 03ee8935b97b1f87
 P23_stage_ranges Some("home") 25: c716b9b06befb96b
-P23_stage_ranges Some("home") 26: 160370f25ba8e71e
+P23_stage_ranges Some("home") 26: 3d07ea8c5a287b53
 P23_stage_ranges Some("home") 27: 689c9b103942a683
 P23_stage_ranges Some("home") 28: 06884839675e68d7
 P23_stage_ranges Some("home") 29: 3ee412abd93d07d7
@@ -850,7 +850,7 @@ P23_stage_ranges Some("far") 22: 720b494835fb1a61
 P23_stage_ranges Some("far") 23: 17831157e6efd086
 P23_stage_ranges Some("far") 24: 03ee8935b97b1f87
 P23_stage_ranges Some("far") 25: c716b9b06befb96b
-P23_stage_ranges Some("far") 26: b916af21634d5a6a
+P23_stage_ranges Some("far") 26: 3d07ea8c5a287b53
 P23_stage_ranges Some("far") 27: 689c9b103942a683
 P23_stage_ranges Some("far") 28: 06884839675e68d7
 P23_stage_ranges Some("far") 29: 3ee412abd93d07d7
@@ -881,7 +881,7 @@ P23_stage_ranges Some("pushed") 22: 800f201a2d1a710a
 P23_stage_ranges Some("pushed") 23: 17831157e6efd086
 P23_stage_ranges Some("pushed") 24: 03ee8935b97b1f87
 P23_stage_ranges Some("pushed") 25: c716b9b06befb96b
-P23_stage_ranges Some("pushed") 26: 62008f9fffe51012
+P23_stage_ranges Some("pushed") 26: 3d07ea8c5a287b53
 P23_stage_ranges Some("pushed") 27: 689c9b103942a683
 P23_stage_ranges Some("pushed") 28: 06884839675e68d7
 P23_stage_ranges Some("pushed") 29: 3ee412abd93d07d7
@@ -965,9 +965,9 @@ P25_delay_line None 43: 3275ff51ff7de518
 P25_delay_line None 44: 3275ff51ff7de518
 P25_delay_line None 45: 3e6684f688f6afa6
 P25_delay_line None 46: e559ec1325ca8d45
-P25_delay_line None 47: 7b6bc0414442d343
+P25_delay_line None 47: 3af6a4b74dcf3656
 P25_delay_line None 48: ac70d8451039d5c1
-P25_delay_line None 49: 9010447ed076a746
+P25_delay_line None 49: cee28a1b7a0cd90c
 P25_delay_line None 50: 49952aa7645dd425
 P25_delay_line None 51: 3228839dee865a19
 P25_delay_line None 52: 395633323e93fb67
@@ -1021,11 +1021,11 @@ P25_delay_line Some("home") 43: 3275ff51ff7de518
 P25_delay_line Some("home") 44: 3275ff51ff7de518
 P25_delay_line Some("home") 45: 3e6684f688f6afa6
 P25_delay_line Some("home") 46: e559ec1325ca8d45
-P25_delay_line Some("home") 47: 43cc7b66e30fae22
+P25_delay_line Some("home") 47: 3af6a4b74dcf3656
 P25_delay_line Some("home") 48: ac70d8451039d5c1
-P25_delay_line Some("home") 49: a8c856eb10636201
+P25_delay_line Some("home") 49: cee28a1b7a0cd90c
 P25_delay_line Some("home") 50: 49952aa7645dd425
-P25_delay_line Some("home") 51: 3090739a5108bbcd
+P25_delay_line Some("home") 51: 3228839dee865a19
 P25_delay_line Some("home") 52: 395633323e93fb67
 P25_delay_line Some("home") 53: 98c7235097fc4b58
 P25_delay_line Some("home") 54: 05128e5c115cc033
@@ -1077,11 +1077,11 @@ P25_delay_line Some("far") 43: 3275ff51ff7de518
 P25_delay_line Some("far") 44: 3275ff51ff7de518
 P25_delay_line Some("far") 45: 3e6684f688f6afa6
 P25_delay_line Some("far") 46: e559ec1325ca8d45
-P25_delay_line Some("far") 47: 900028bda8eaef70
+P25_delay_line Some("far") 47: 3af6a4b74dcf3656
 P25_delay_line Some("far") 48: ac70d8451039d5c1
-P25_delay_line Some("far") 49: b9de5831e13ca4d1
+P25_delay_line Some("far") 49: cee28a1b7a0cd90c
 P25_delay_line Some("far") 50: 49952aa7645dd425
-P25_delay_line Some("far") 51: 4927c99302a44a81
+P25_delay_line Some("far") 51: 3228839dee865a19
 P25_delay_line Some("far") 52: 395633323e93fb67
 P25_delay_line Some("far") 53: 98c7235097fc4b58
 P25_delay_line Some("far") 54: 05128e5c115cc033
@@ -1193,11 +1193,11 @@ P26_arm_stops Some("test arm") 46: 6b8d54de863a45d9
 P26_arm_stops Some("test arm") 47: 52a669f36d98965c
 P26_arm_stops Some("test arm") 48: 475ffc4575d35b0c
 P26_arm_stops Some("test arm") 49: c923aa578690e50a
-P26_arm_stops Some("test arm") 50: a688828272bc9da8
+P26_arm_stops Some("test arm") 50: 78d5e5bc39c0890f
 P26_arm_stops Some("test arm") 51: 49ae22119155d442
-P26_arm_stops Some("test arm") 52: 0fcf7ff87665cfc2
+P26_arm_stops Some("test arm") 52: 238f80cfce764d71
 P26_arm_stops Some("test arm") 53: 390503e7d00633de
-P26_arm_stops Some("test arm") 54: 0fcf7ff87665cfc2
+P26_arm_stops Some("test arm") 54: 238f80cfce764d71
 P26_arm_stops Some("test arm") 55: 390503e7d00633de
 P26_arm_stops Some("test arm") 56: 46390d5cb121d31f
 P26_arm_stops Some("reference arm") 0: 46390d5cb121d31f
@@ -1250,11 +1250,11 @@ P26_arm_stops Some("reference arm") 46: 6b8d54de863a45d9
 P26_arm_stops Some("reference arm") 47: 52a669f36d98965c
 P26_arm_stops Some("reference arm") 48: 475ffc4575d35b0c
 P26_arm_stops Some("reference arm") 49: c923aa578690e50a
-P26_arm_stops Some("reference arm") 50: 8948881a1d89e966
+P26_arm_stops Some("reference arm") 50: 78d5e5bc39c0890f
 P26_arm_stops Some("reference arm") 51: 49ae22119155d442
-P26_arm_stops Some("reference arm") 52: 0c9fdc2196c83fdc
+P26_arm_stops Some("reference arm") 52: 238f80cfce764d71
 P26_arm_stops Some("reference arm") 53: 390503e7d00633de
-P26_arm_stops Some("reference arm") 54: 0c9fdc2196c83fdc
+P26_arm_stops Some("reference arm") 54: 238f80cfce764d71
 P26_arm_stops Some("reference arm") 55: 390503e7d00633de
 P26_arm_stops Some("reference arm") 56: 46390d5cb121d31f
 P27_power_budget None 0: 2ff1d717c0877895
@@ -1562,11 +1562,11 @@ P6_states_focus_group Some("far") 46: d52f5a944ff54292
 P6_states_focus_group Some("far") 47: c8c5d849c1ba50d5
 P6_states_focus_group Some("far") 48: 21df8e0eb5c899fe
 P6_states_focus_group Some("far") 49: 2b2a83981225e50c
-P6_states_focus_group Some("far") 50: c36d90d8d3907ecd
+P6_states_focus_group Some("far") 50: 1488e8e8a178d317
 P6_states_focus_group Some("far") 51: d0c48860cc4bdfce
-P6_states_focus_group Some("far") 52: 2c7fd0f4db24b2cc
+P6_states_focus_group Some("far") 52: d1c1aef8e409f695
 P6_states_focus_group Some("far") 53: ee1f98ea0dd2e26c
-P6_states_focus_group Some("far") 54: 2be6fbcff20c0b01
+P6_states_focus_group Some("far") 54: d94b3dbf167b755b
 P6_states_focus_group Some("far") 55: 9a67ae6874819396
 P6_states_focus_group Some("far") 56: d5063411c8907a1c
 P6_states_focus_group Some("far") 57: 41b900ada7322272
@@ -1621,11 +1621,11 @@ P6_states_focus_group Some("near") 46: a6695ce7b5ffc9d6
 P6_states_focus_group Some("near") 47: c8c5d849c1ba50d5
 P6_states_focus_group Some("near") 48: 21df8e0eb5c899fe
 P6_states_focus_group Some("near") 49: 2b2a83981225e50c
-P6_states_focus_group Some("near") 50: 67659f98b725aba9
+P6_states_focus_group Some("near") 50: 1488e8e8a178d317
 P6_states_focus_group Some("near") 51: d0c48860cc4bdfce
-P6_states_focus_group Some("near") 52: 5de837ea139143ec
+P6_states_focus_group Some("near") 52: d1c1aef8e409f695
 P6_states_focus_group Some("near") 53: ee1f98ea0dd2e26c
-P6_states_focus_group Some("near") 54: e8cc162113a65a31
+P6_states_focus_group Some("near") 54: d94b3dbf167b755b
 P6_states_focus_group Some("near") 55: 9a67ae6874819396
 P6_states_focus_group Some("near") 56: d5063411c8907a1c
 P6_states_focus_group Some("near") 57: 41b900ada7322272
@@ -1680,11 +1680,11 @@ P6_states_focus_group Some("no L3") 46: 7cac0978059eabaf
 P6_states_focus_group Some("no L3") 47: c8c5d849c1ba50d5
 P6_states_focus_group Some("no L3") 48: 21df8e0eb5c899fe
 P6_states_focus_group Some("no L3") 49: 2b2a83981225e50c
-P6_states_focus_group Some("no L3") 50: 97bb903b646542d3
+P6_states_focus_group Some("no L3") 50: 1488e8e8a178d317
 P6_states_focus_group Some("no L3") 51: d0c48860cc4bdfce
-P6_states_focus_group Some("no L3") 52: f6ea8c9536ae04b4
+P6_states_focus_group Some("no L3") 52: d1c1aef8e409f695
 P6_states_focus_group Some("no L3") 53: ee1f98ea0dd2e26c
-P6_states_focus_group Some("no L3") 54: 0b7eb2af1dad2daf
+P6_states_focus_group Some("no L3") 54: d94b3dbf167b755b
 P6_states_focus_group Some("no L3") 55: 9a67ae6874819396
 P6_states_focus_group Some("no L3") 56: d5063411c8907a1c
 P6_states_focus_group Some("no L3") 57: 41b900ada7322272

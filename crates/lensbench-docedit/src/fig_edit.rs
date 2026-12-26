@@ -388,6 +388,11 @@ fn insert_ops(
     let id = new_id(p, pick);
     let mut ops = Vec::new();
     let mut new_air = air;
+    let whole = |ops: Vec<DocOp>, parted: bool| match parted && !p.states.is_empty() {
+        true => crate::gap_keep::halve(p, ops, &id),
+        false => Ok(ops),
+    };
+    let mut parted = false;
     // 前の空気を分ける（前の絞りの後の空気は分けない）。最後の行の後は、分岐した BS の出る口の先の頭の空気
     let before = if at < n {
         (at > 0).then(|| before_of(p, rs, at)).flatten()
@@ -402,6 +407,8 @@ fn insert_ops(
         if let Some(Some(b)) = &before {
             let half = gap_val(p, rs, state, b)? / 2.0;
             match gap(p, rs, state, b, half)? {
+                // 状態のある文書は、差し込んだ後に全部の状態の間隔を分ける（見ている状態の値だけを書かない）
+                Ok(_) if !p.states.is_empty() => {}
                 Ok(o) => {
                     q = match apply(p, &o) {
                         Ok(q) => q,
@@ -412,6 +419,7 @@ fn insert_ops(
                 Err(e) => return Some(Err(e)),
             }
             new_air = half;
+            parted = true;
         }
     }
     let block = Box::new(pick.out_block(&id));
@@ -454,9 +462,9 @@ fn insert_ops(
                         air: new_air,
                     },
                 )?
-                .map(|o| {
+                .and_then(|o| {
                     ops.extend(o);
-                    ops
+                    whole(ops, parted)
                 }),
             );
         }
@@ -481,10 +489,10 @@ fn insert_ops(
     let mut f = Map::new();
     f.insert("t".into(), new_air.into());
     ops.push(DocOp::SetAir {
-        after: Some(id),
+        after: Some(id.clone()),
         fields: f,
     });
-    Some(Ok(ops))
+    Some(whole(ops, parted))
 }
 
 /// 前の絞りを、後の空気ごと先頭の要素にする操作（[`FigEdit::MakeStop`]）。前の絞りが無ければ None

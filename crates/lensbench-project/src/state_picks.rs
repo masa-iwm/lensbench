@@ -439,7 +439,7 @@ fn owner_value<'r>(
 }
 
 /// プロジェクト p の住所 r の値（省いた既定の値も読む。面の欄は読めない）。無ければ None
-pub(crate) fn value_of(p: &Project, r: &ValueAt) -> lensbench_core::Result<Option<Value>> {
+pub fn value_of(p: &Project, r: &ValueAt) -> lensbench_core::Result<Option<Value>> {
     let (v, path) = owner_value(p, r, "")?;
     Ok(v.pointer(&format!("/{path}")).cloned())
 }

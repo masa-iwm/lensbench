@@ -5,7 +5,8 @@
 //!   前へ動かすと元の値に戻る。続いて並んでいた要素（群の中も）は中の間隔のまま 1 つとして扱い、離れた所から集めた要素は
 //!   等しく分ける
 //!
-//! 状態ごとの値も、状態ごとに同じ決まりで決める。要素の後ろの空気のブロックは id ごと要素に付いて動き、変わるのは値だけ。
+//! 状態ごとの値も、状態ごとに同じ決まりで決める。状態のピックアップで決まる間隔は、ピックアップを残してオフセットで合わせる
+//! （[`Held`]）。要素の後ろの空気のブロックは id ごと要素に付いて動き、変わるのは値だけ。
 //! 並びの先頭の前が、無限遠の物体（間隔が無い）・有限の物体・前の絞りのすぐ後（間隔 0）なら、並びの中で先頭を出入りする
 //! 要素は、前の間隔だけを持って動く（先頭から後へ動かすと、元の後ろの間隔が前に来て、入った所の間隔が後ろに残る。先頭へ
 //! 動かすのはその逆）。隣と入れ替えるなら、間隔はどれも元の所に残る。物体距離は桁が違うことが多く、割合で分けると要素が隣に
@@ -14,6 +15,8 @@
 //! 並びの頭の間隔は、前の絞りの後・BS の口の先の頭の空気か、有限の物体までの距離
 
 use lensbench_project::doc_ops::{self, DocOp};
+use lensbench_project::state_picks::value_of;
+use lensbench_project::value_at::{ItemAt, SystemAt, ValueAt};
 use lensbench_project::{Block, Project, State};
 use serde_json::Value;
 use std::collections::BTreeSet;
@@ -41,8 +44,9 @@ pub(crate) fn settle(p: &Project, q: &Project, ids: &[String]) -> Result<Project
     for id in ids {
         moved.extend(group_ids(p, id));
     }
+    let mut held = Held::read(p);
     let was: Vec<Line> = (keys(p).into_iter())
-        .filter_map(|k| Line::read(p, k, &moved))
+        .filter_map(|k| Line::read(p, k, &moved, &held))
         .collect();
     let mut r = q.clone();
     for key in keys(q) {
@@ -57,9 +61,133 @@ pub(crate) fn settle(p: &Project, q: &Project, ids: &[String]) -> Result<Project
         if !old.items.iter().any(|x| x.moved) && !rows.items.iter().any(here) {
             continue;
         }
-        r = place(&r, old, rows, &was, &moved)?;
+        r = place(&r, old, rows, &was, &moved, &mut held)?;
     }
+    held.write(&mut r)?;
     Ok(r)
+}
+
+/// 要素 id を間に差し込む操作 ops に、前の間隔を基本と全部の状態で半分ずつに分ける操作を続ける
+pub(crate) fn halve(p: &Project, ops: Vec<DocOp>, id: &str) -> Result<Vec<DocOp>, String> {
+    let q = doc_ops::apply(p, &ops)?;
+    let mut held = Held::read(p);
+    let at = |r: &Rows| r.items.iter().position(|it| it.block.id() == id);
+    let found = (keys(&q).into_iter()).find_map(|k| {
+        let rows = rows_at(&q, &k)?;
+        let i = at(&rows)?;
+        Some((k, rows, i))
+    });
+    let lost = || tr("The spacings around the element cannot be kept").to_string();
+    let (key, rows, i) = found.ok_or_else(lost)?;
+    // 分ける前の間隔: 前の要素の後ろか、口の先の頭
+    let old = Line::read(p, key.clone(), &BTreeSet::new(), &held);
+    let gap = match i.checked_sub(1) {
+        Some(j) => {
+            let prev = rows.items[j].block.id();
+            old.and_then(|l| l.items.into_iter().find(|x| x.id == prev)?.gap)
+        }
+        None => old.and_then(|l| l.front),
+    };
+    let half: Vals = gap.ok_or_else(lost)?.iter().map(|x| x / 2.0).collect();
+    let mut w = Writer::new(&q, &key, rows, &mut held);
+    w.set(i.checked_sub(1), &half)?;
+    w.set(Some(i), &half)?;
+    let mut r = w.done(&key)?;
+    held.write(&mut r)?;
+    let mut ops = ops;
+    ops.extend(doc_ops::diff(&q, &r)?);
+    Ok(ops)
+}
+
+/// 状態のピックアップで決まる値（文書の状態の順に、行と今の値）。間隔を決め直すときは、文書の代わりにここを読み書きし、
+/// 終わりに [`Held::write`] で文書のピックアップを合わせる
+struct Held(Vec<Vec<(ValueAt, Option<f64>)>>);
+
+/// 空気 id の厚さの行
+fn air_at(id: &str) -> ValueAt {
+    ValueAt::Item(ItemAt {
+        block: id.into(),
+        item: "t".into(),
+    })
+}
+
+/// 物体距離の行
+fn object_at() -> ValueAt {
+    ValueAt::System(SystemAt {
+        system: "object_distance".into(),
+    })
+}
+
+impl Held {
+    fn read(p: &Project) -> Held {
+        let one = |s: &State| {
+            // 組めない状態は値が無い
+            let q = (!s.picks.is_empty()).then(|| p.with_state(&s.name).ok());
+            let Some(q) = q.flatten() else {
+                return Vec::new();
+            };
+            let read = |to: &ValueAt| Some((to.clone(), value_of(&q, to).ok()??.as_f64()));
+            s.picks.iter().filter_map(|k| read(&k.to)).collect()
+        };
+        Held(p.states.iter().map(one).collect())
+    }
+
+    /// 状態 s の行 to の値（ピックアップで決まらなければ None、無限遠の物体距離は Some(None)）
+    fn get(&self, s: usize, to: &ValueAt) -> Option<Option<f64>> {
+        Some(self.0[s].iter().find(|x| x.0 == *to)?.1)
+    }
+
+    /// 状態 s の行 to を x にする。ピックアップで決まらなければ何もせず false
+    fn set(&mut self, s: usize, to: &ValueAt, x: f64) -> bool {
+        let mut any = false;
+        for v in self.0[s].iter_mut().filter(|v| v.0 == *to) {
+            v.1 = Some(x);
+            any = true;
+        }
+        any
+    }
+
+    /// 文書 r のピックアップの値が、持っている値になるようにする: ずれた分をオフセットに足す（元の行と倍率は残る）。
+    /// 元の行と一緒に外れたピックアップは、状態の値にする。間隔でない行も、元の間隔が変わった分を戻す
+    fn write(&self, r: &mut Project) -> Result<(), String> {
+        let all: usize = self.0.iter().map(Vec::len).sum();
+        // ピックアップがピックアップを読んでいれば、元のほうから順に合う
+        for _ in 0..=all {
+            let mut same = true;
+            for (s, rows) in self.0.iter().enumerate().filter(|x| !x.1.is_empty()) {
+                let name = r.states[s].name.clone();
+                let shown = r.with_state(&name).map_err(|e| e.to_string())?;
+                for (to, want) in rows {
+                    // 要素と一緒に外れた行は無い
+                    let now = value_of(&shown, to).ok().flatten();
+                    let Some((now, want)) = now.and_then(|v| v.as_f64()).zip(*want) else {
+                        continue;
+                    };
+                    if (now - want).abs() <= 1e-9 * want.abs().max(1.0) {
+                        continue;
+                    }
+                    same = false;
+                    let st = &mut r.states[s];
+                    match (st.picks.iter_mut().rfind(|k| k.to == *to), to) {
+                        (Some(k), _) => k.offset = clean(k.offset + want - now),
+                        (None, ValueAt::Item(i)) if !i.item.contains('/') => {
+                            let m = st.set.entry(i.block.clone()).or_default();
+                            m.insert(i.item.clone(), want.into());
+                        }
+                        (None, ValueAt::System(x)) if !x.system.contains('/') => {
+                            st.system.insert(x.system.clone(), want.into());
+                        }
+                        // 並びの中の値は、外れたピックアップの代わりを書けない
+                        _ => return Err(tr("This value cannot be changed here").into()),
+                    }
+                }
+            }
+            if same {
+                return Ok(());
+            }
+        }
+        Err(tr("The spacings around the element cannot be kept").into())
+    }
 }
 
 /// 組合せの並びの鍵（[`crate::row_list::home`]）の全部。最上位から、BS の口の先へ
@@ -116,11 +244,11 @@ enum Front {
     None,
 }
 
-fn front(p: &Project, key: &str) -> Front {
+fn front(p: &Project, key: &str, held: &Held) -> Front {
     if !key.is_empty() || lensbench_project::rows::lead_stop(p) {
         return Front::Air;
     }
-    match objects(p).iter().any(Option::is_some) {
+    match objects(p, held).iter().any(Option::is_some) {
         true => Front::Object,
         false => Front::None,
     }
@@ -139,27 +267,32 @@ fn own_t(s: &State, id: &str) -> Option<f64> {
 }
 
 /// 空気の並び airs の厚さの和
-fn sum(p: &Project, airs: &[Block]) -> Vals {
-    let one = |s: Option<&State>| {
+fn sum(p: &Project, airs: &[Block], held: &Held) -> Vals {
+    let one = |s: Option<(usize, &State)>| {
+        let own = |id: &str| {
+            let (i, s) = s?;
+            held.get(i, &air_at(id)).flatten().or_else(|| own_t(s, id))
+        };
         let t = |b: &Block| match b {
-            Block::Air { id, t, .. } => s.and_then(|s| own_t(s, id)).unwrap_or(*t),
+            Block::Air { id, t, .. } => own(id).unwrap_or(*t),
             _ => 0.0,
         };
         airs.iter().map(t).sum::<f64>()
     };
     (std::iter::once(one(None)))
-        .chain(p.states.iter().map(|s| one(Some(s))))
+        .chain(p.states.iter().enumerate().map(|s| one(Some(s))))
         .collect()
 }
 
 /// 物体距離（無限遠は None）: 基本と、状態ごと
-fn objects(p: &Project) -> Vec<Option<f64>> {
-    let of = |s: &State| match s.system.get("object_distance") {
+fn objects(p: &Project, held: &Held) -> Vec<Option<f64>> {
+    let of = |(i, s): (usize, &State)| match s.system.get("object_distance") {
+        _ if held.get(i, &object_at()).is_some() => held.get(i, &object_at()).flatten(),
         Some(v) => v.as_f64(),
         None => p.object_distance,
     };
     (std::iter::once(p.object_distance))
-        .chain(p.states.iter().map(of))
+        .chain(p.states.iter().enumerate().map(of))
         .collect()
 }
 
@@ -187,12 +320,12 @@ fn tail(b: &Block) -> f64 {
 }
 
 impl Line {
-    fn read(p: &Project, key: String, moved: &BTreeSet<String>) -> Option<Line> {
+    fn read(p: &Project, key: String, moved: &BTreeSet<String>, held: &Held) -> Option<Line> {
         let rows = rows_at(p, &key)?;
-        let front = match front(p, &key) {
-            Front::Air => Some(sum(p, lead_airs(&rows))),
+        let front = match front(p, &key, held) {
+            Front::Air => Some(sum(p, lead_airs(&rows), held)),
             Front::Object => {
-                let d = objects(p);
+                let d = objects(p, held);
                 Some(d.into_iter().map(|x| x.unwrap_or(0.0)).collect())
             }
             Front::None => None,
@@ -201,7 +334,7 @@ impl Line {
             .map(|it| Was {
                 id: it.block.id().to_string(),
                 moved: moved.contains(it.block.id()),
-                gap: has_gap(&it.block).then(|| sum(p, &it.airs)),
+                gap: has_gap(&it.block).then(|| sum(p, &it.airs, held)),
                 tail: tail(&it.block),
             })
             .collect();
@@ -306,20 +439,42 @@ fn blocked(b: &Block) -> String {
 }
 
 /// 書いている並び
-struct Writer {
+struct Writer<'a> {
     q: Project,
     rows: Rows,
     front: Front,
     /// 並びの頭の空気に付ける名前の元（最上位は前の絞り、口の先は BS と口）
     head: String,
+    held: &'a mut Held,
 }
 
-impl Writer {
+impl<'a> Writer<'a> {
+    /// 文書 q の並び key（その行 rows）を書く
+    fn new(q: &Project, key: &str, rows: Rows, held: &'a mut Held) -> Self {
+        Writer {
+            q: q.clone(),
+            rows,
+            front: front(q, key, held),
+            // 前の絞りは id が無いので `stop_air`
+            head: match key.is_empty() {
+                true => "stop".into(),
+                false => key.replace('/', "_"),
+            },
+            held,
+        }
+    }
+
+    /// 書いた並び key を入れた文書
+    fn done(&self, key: &str) -> Result<Project, String> {
+        with_rows(&self.q, key, &self.rows)
+            .ok_or_else(|| tr("This value cannot be changed here").to_string())
+    }
+
     /// 行 at の後ろ（None は並びの頭）の間隔を v にする。今と同じなら何もしない
     fn set(&mut self, at: Option<usize>, v: &Vals) -> Result<(), String> {
         let v: Vals = v.iter().map(|x| clean(*x)).collect();
         if at.is_none() && self.front != Front::Air {
-            let now = objects(&self.q);
+            let now = objects(&self.q, self.held);
             if now
                 .iter()
                 .zip(&v)
@@ -330,8 +485,8 @@ impl Writer {
             return Ok(());
         }
         let now = match at {
-            Some(i) => sum(&self.q, &self.rows.items[i].airs),
-            None => sum(&self.q, lead_airs(&self.rows)),
+            Some(i) => sum(&self.q, &self.rows.items[i].airs, self.held),
+            None => sum(&self.q, lead_airs(&self.rows), self.held),
         };
         if now.iter().zip(&v).all(|(a, b)| clean(*a) == *b) {
             return Ok(());
@@ -350,7 +505,7 @@ impl Writer {
             airs.push(crate::elem::Air::new(0.0).block());
         }
         // 空気が 2 つ以上続くなら、最初の空気で合わせる
-        let rest = sum(&self.q, &airs[first + 1..]);
+        let rest = sum(&self.q, &airs[first + 1..], self.held);
         let v: Vals = v.iter().zip(&rest).map(|(a, b)| clean(a - b)).collect();
         let Block::Air { id, t, .. } = &mut airs[first] else {
             return Err(tr("This value cannot be changed here").into());
@@ -365,7 +520,10 @@ impl Writer {
             let j = serde_json::to_value(&self.q).map_err(|e| e.to_string())?;
             *id = lensbench_project::air_name(&lensbench_project::refs::ids(&j), &owner);
         }
-        for (s, x) in self.q.states.iter_mut().zip(&v[1..]) {
+        for (n, (s, x)) in self.q.states.iter_mut().zip(&v[1..]).enumerate() {
+            if self.held.set(n, &air_at(id), *x) {
+                continue;
+            }
             // 数でない値は、その状態で決めたとおりに残す
             let own = s.set.get(id.as_str()).and_then(|m| m.get("t"));
             if own.map_or(*x != v[0], Value::is_number) {
@@ -382,7 +540,16 @@ impl Writer {
             *d = v[0];
         }
         let base = self.q.object_distance;
-        for (s, x) in self.q.states.iter_mut().zip(&v[1..]) {
+        for (n, (s, x)) in self.q.states.iter_mut().zip(&v[1..]).enumerate() {
+            // 無限遠の状態はそのまま
+            match self.held.get(n, &object_at()) {
+                Some(None) => continue,
+                Some(_) => {
+                    self.held.set(n, &object_at(), *x);
+                    continue;
+                }
+                None => {}
+            }
             let own = s.system.get("object_distance");
             let write = match own {
                 Some(o) => o.is_number(),
@@ -402,6 +569,7 @@ fn place(
     rows: Rows,
     was: &[Line],
     moved: &BTreeSet<String>,
+    held: &mut Held,
 ) -> Result<Project, String> {
     // 外した所: 前の間隔に後ろの間隔を足す。gaps[0] は並びの頭、gaps[k + 1] は残った k 番目の行の後ろ
     let mut gaps = vec![old.front.clone()];
@@ -411,7 +579,7 @@ fn place(
     let heads: Vec<&str> = (rows.items.iter().map(|it| it.block.id()))
         .take_while(|id| moved.contains(*id))
         .collect();
-    let whole = match front(q, &old.key) {
+    let whole = match front(q, &old.key, held) {
         Front::Air => (old.front.as_ref()).is_some_and(|v| v.iter().all(|x| *x == 0.0)),
         // 物体距離はそのまま。ほかの並びから先頭へ入れるときは、その分を物体の側から引く
         Front::Object => (heads.iter()).all(|id| old.items.iter().any(|x| x.id == *id)),
@@ -421,7 +589,7 @@ fn place(
     if stay {
         gaps[0] = None;
     }
-    let open = stay || old.front.is_none() && front(q, &old.key) == Front::None;
+    let open = stay || old.front.is_none() && front(q, &old.key, held) == Front::None;
     let mut to_head: Vec<(String, Vals)> = Vec::new();
     let mut from_head: Option<(String, Vals)> = None;
     for (i, it) in old.items.iter().enumerate() {
@@ -454,16 +622,7 @@ fn place(
     if here.iter().filter(|m| !**m).count() + 1 != gaps.len() {
         return Err(tr("The spacings around the element cannot be kept").into());
     }
-    let mut w = Writer {
-        q: q.clone(),
-        rows,
-        front: front(q, &old.key),
-        // 前の絞りは id が無いので `stop_air`
-        head: match old.key.is_empty() {
-            true => "stop".into(),
-            false => old.key.replace('/', "_"),
-        },
-    };
+    let mut w = Writer::new(q, &old.key, rows, held);
     // 要素が 1 つも残らない並びの頭は、元の間隔のまま（最初の要素を置く所が遠くならない）
     if here.is_empty() {
         gaps[0].clone_from(&old.front);
@@ -510,7 +669,7 @@ fn place(
             }
             false if k == 0 && w.front == Front::Object => {
                 // 外した分を足した後の距離を分ける
-                let far = objects(q).into_iter().zip(g);
+                let far = objects(q, w.held).into_iter().zip(g);
                 split_object(&far.map(|(d, x)| d.map(|_| *x)).collect::<Vec<_>>(), &us)
             }
             false => split(g, &us),
@@ -520,6 +679,5 @@ fn place(
             w.set(Some(u.end), v)?;
         }
     }
-    with_rows(&w.q, &old.key, &w.rows)
-        .ok_or_else(|| tr("This value cannot be changed here").to_string())
+    w.done(&old.key)
 }

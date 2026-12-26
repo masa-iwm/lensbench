@@ -264,6 +264,75 @@ fn the_head_of_a_port_takes_gaps_of_states() {
     assert_eq!(head(Some("T")), ("BS_b_air".to_string(), 30.0));
 }
 
+/// 状態のピックアップで決まる間隔も、合計を保つ。ピックアップは残り、要る分だけオフセットが変わる
+#[test]
+fn gaps_of_state_pickups_keep_the_total() {
+    let named = |id: &str, t: f64| json!({ "type": "air", "id": id, "t": t });
+    let to = |id: &str| json!({ "block": id, "item": "t" });
+    let p = doc(
+        json!([
+            stop(),
+            air(5.0),
+            plate("E0"),
+            named("A0", 10.0),
+            plate("E1"),
+            named("A1", 20.0),
+            plate("E2"),
+            named("A2", 30.0)
+        ]),
+        json!({ "object_distance": 100.0, "states": [
+            { "name": "twice", "picks": [{ "to": to("A0"), "scale": 2.0 }] },
+            { "name": "same", "picks": [{ "to": to("A0") }, { "to": to("A1") }] },
+            // A2 は A1 と逆に動き、元の行ごと外れることもある
+            { "name": "chain", "picks": [
+                { "to": to("A1"), "from": "twice", "src": to("A0") },
+                { "to": to("A2"), "from": "chain", "src": to("A1"), "scale": -1.0, "offset": 60.0 }] },
+            { "name": "own", "set": { "A0": { "t": 14.0 } } },
+            { "name": "far", "picks": [{ "to": { "system": "object_distance" }, "scale": 3.0 }] }] }),
+    );
+    let states: Vec<Option<&str>> = std::iter::once(None)
+        .chain(p.states.iter().map(|s| Some(s.name.as_str())))
+        .collect();
+    let same = |q: &Project, what: &str| {
+        for s in &states {
+            let (a, b) = (total(&p, *s), total(q, *s));
+            assert!((a - b).abs() < 1e-9, "{what} {s:?}: {a} -> {b}");
+        }
+    };
+    let go = |id: &str, to: Spot| {
+        let ops = move_ops(&p, &GuiView::default(), &[id.to_string()], &to).unwrap();
+        apply(&p, &ops).unwrap()
+    };
+    for id in ["E0", "E1", "E2"] {
+        for to in [Spot::Front, Spot::End, Spot::After("E1".into())] {
+            same(&go(id, to.clone()), &format!("{id} {to:?}"));
+        }
+        same(&remove(&p, id), &format!("remove {id}"));
+    }
+    let q = go("E1", Spot::End);
+    let pick = &q.states[0].picks[0];
+    assert_eq!((pick.scale, pick.offset), (2.0, -20.0));
+    // 基本と同じ間隔の状態は、ピックアップもそのまま
+    assert_eq!(q.states[1].picks, p.states[1].picks);
+    assert_eq!(q.states[4].picks, p.states[4].picks);
+    // 間に足すと、どの状態でも半分ずつ
+    let edit = FigEdit::Insert {
+        at: 1,
+        pick: Box::new(serde_json::from_value(plate("N")).unwrap()),
+        air: 5.0,
+        split: true,
+        lock: false,
+    };
+    for s in &states {
+        let q = apply(&p, &fig_ops(&p, *s, &edit).unwrap().unwrap()).unwrap();
+        same(&q, &format!("insert {s:?}"));
+        // 見ている状態によらず同じ文書になる
+        assert_eq!(list(&q, None)[2..6], ["E0", "5", "S1", "5"]);
+        assert_eq!(list(&q, Some("own"))[2..6], ["E0", "7", "S1", "7"]);
+        assert_eq!(q.states[4].set.len(), 0);
+    }
+}
+
 /// 状態ごとの間隔も、状態ごとに合計を保つ。名前の無い空気には画面と同じ名前が付く
 #[test]
 fn gaps_of_states_are_kept_state_by_state() {
