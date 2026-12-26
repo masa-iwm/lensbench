@@ -11,6 +11,7 @@
 //! - [`prim`]: 2D の図の塗る形と字（レイアウトの 2D と点と線の図で共通）
 //! - [`poly`]: 2D の図の多角形の分け方・折れ線の間引き
 //! - [`layout`]: serve の `layout` の返事を図の形に読んだもの
+//! - [`axis_points`][]: 光軸の上の点（焦点・主点・節点・瞳・近軸像・絞り）の印
 //! - [`blocks`]: serve の返事の `blocks`（要素ごとの面の範囲）
 //! - [`rays`]: serve の `layout` の光線の色の番号
 //! - [`legend`][]: 重ねた図の名前と色の一覧
@@ -25,6 +26,7 @@
 //! - [`mech_pupil`]: 機構のケラレの瞳の図（点ごとの結果の升、0 は通る）
 //! - [`gpu3`]: 3D 表示を GPU で描くための頂点の束・塗る順・写す値（GPU の口に依らない）
 
+pub mod axis_points;
 pub mod blocks;
 pub mod color;
 pub mod geom;

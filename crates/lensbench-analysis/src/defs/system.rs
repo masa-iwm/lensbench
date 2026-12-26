@@ -125,7 +125,7 @@ pub(super) fn cardinal_out(
         cardinal_span(s, first, last, w)
     };
     let pair = |object: f64, image: f64| CardinalPair { object, image };
-    let paraxial_image = image_of_object(s, w, last);
+    let paraxial_image = lensbench_core::report::image_of_object(s, w, last);
     Ok(CardinalOut {
         unit: "mm".into(),
         wave: w + 1,
@@ -144,27 +144,4 @@ pub(super) fn cardinal_out(
         bfl: c.bfl,
         paraxial_image,
     })
-}
-
-/// 軸上の物点の近軸像の位置（波長 w、面 last の頂点から局所 z で測る。last が像面なら像面の頂点から）。面 last の後の光が
-/// 軸に平行なら無限大
-fn image_of_object(s: &lensbench_core::System, w: usize, last: usize) -> f64 {
-    let (img, t0) = (s.image(), s.surfaces[0].t);
-    // 光を最後に曲げる面と、そこから測る頂点まで
-    let (at, back) = if last == img {
-        let lp = (1..img).rev().find(|&j| !s.surfaces[j].ignore).unwrap_or(1);
-        (lp, s.surfaces[lp].t)
-    } else {
-        (last, 0.0)
-    };
-    let (y1, u0) = if s.infinite() { (1.0, 0.0) } else { (t0, 1.0) };
-    let (y, u) = s.ptrace(y1, u0, w, Some(at));
-    // 丸めで 0 にならない分も平行とみなす（途中の傾きに比べて見る。物点が前側焦点なら、差し引きの残りが 1e-16 ほど）
-    let size = u[..=at].iter().fold(0.0f64, |m, x| m.max(x.abs()));
-    if u[at].abs() <= 16.0 * f64::EPSILON * at as f64 * size {
-        return f64::INFINITY;
-    }
-    let mirrors = (s.surfaces[1..=at].iter()).filter(|d| !d.ignore && d.is_mirror());
-    let sgn = if mirrors.count() % 2 == 1 { -1.0 } else { 1.0 };
-    -sgn * y[at] / u[at] - back
 }

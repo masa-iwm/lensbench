@@ -1260,6 +1260,75 @@ fn layout_without_the_stopped_rays() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// 断面図の `points`: 物体空間の点は面 1 の頂点から、像空間の点は像面の頂点から、軸の向きへ `value` だけ進んだ所。折り返しの系の
+/// 展開した図でも同じ。基点の波長は描く波長、瞳は主波長
+#[test]
+fn layout_points_on_the_axis() {
+    let at = |v: &Value| {
+        let f = |i: usize| v[i].as_f64().unwrap();
+        [f(0), f(1)]
+    };
+    for (file, planes) in [
+        (
+            "P3_fold.json",
+            vec![("yz", false), ("xz", false), ("yz", true)],
+        ),
+        ("P5_triplet_blocks.json", vec![("yz", false)]),
+    ] {
+        let load = json!({
+            "file": Path::new(ROOT).join("examples/projects").join(file).display().to_string(),
+            "glass_dirs": [Path::new(ROOT).join("tests/glass").display().to_string()],
+        });
+        let call = |o: Value| lensbench_engine::Session::new().preview_layout(&load, &o);
+        for (plane, unfold) in planes {
+            let v = call(json!({ "plane": plane, "unfold": unfold })).unwrap();
+            let sf = v["surfaces"].as_array().unwrap();
+            let points = v["points"].as_array().unwrap();
+            assert_eq!(points.len(), 10, "{file}");
+            for p in points {
+                let base = if p["image_side"] == true {
+                    sf.len() - 1
+                } else {
+                    1
+                };
+                let base = if p["kind"] == "stop" {
+                    p["surface"].as_u64().unwrap() as usize
+                } else {
+                    base
+                };
+                assert_eq!(p["surface"], json!(base), "{p}");
+                let Some(z) = p["value"].as_f64() else {
+                    assert!(p["at"].is_null(), "{p}");
+                    continue;
+                };
+                let (o, u, q) = (at(&sf[base]["vertex"]), at(&p["axis"]), at(&p["at"]));
+                for i in 0..2 {
+                    let want = o[i] + z * u[i];
+                    assert!(
+                        (q[i] - want).abs() < 1e-9 * (1.0 + z.abs()),
+                        "{file} {plane} {unfold}: {p}"
+                    );
+                }
+            }
+        }
+        assert!(call(json!({ "plane": "3d" }))
+            .unwrap()
+            .get("points")
+            .is_none());
+        let v = call(json!({ "waves": [1] })).unwrap();
+        let primary = v["points"].as_array().unwrap().iter();
+        let wave = |k: &str| primary.clone().find(|p| p["kind"] == k).unwrap()["wave"].clone();
+        assert_eq!(wave("focal"), json!(1));
+        let all = call(json!({ "waves": "all" })).unwrap();
+        let focal = all["points"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["kind"] == "focal");
+        assert_eq!(focal.unwrap()["wave"], wave("pupil"));
+    }
+}
+
 /// layout の展開: 折り曲げの系で、展開した図では光線が光軸の向きへだけ進み（z が減らない）、
 /// 立体・面の数は同じ。3D（plane "3d"）は立体と面の網（面の番号つき）と 3 次元の光線
 #[test]

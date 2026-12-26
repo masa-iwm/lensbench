@@ -469,7 +469,46 @@ fn view_json(s: &System, sc: &lensbench_export::scene::Scene, r: &LayoutReq) -> 
         }
         v["unfold"] = json!(true);
     }
+    v["points"] = json!(points_json(s, r));
     v
+}
+
+/// 光軸の上の点（[`lensbench_core::axis_points`]）。基点の波長は描く波長のうち主波長（無ければ先頭）。`at`・`value` は
+/// 無限遠なら null
+fn points_json(s: &System, r: &LayoutReq) -> Vec<Value> {
+    let w = match &r.waves {
+        Some(Pick::List(v) | Pick::Present(v)) if !v.contains(&(s.primary + 1)) => v
+            .iter()
+            .find(|&&k| (1..=s.wavelengths.len()).contains(&k))
+            .map_or(s.primary, |k| k - 1),
+        _ => s.primary,
+    };
+    let maps = if r.unfold {
+        lensbench_export::scene::unfold_maps(s)
+    } else {
+        Vec::new()
+    };
+    let xz = r.plane.plane() == Plane::XZ;
+    // 図の面の 2 つの成分と、図の面に垂直な成分
+    let pr = |q: [f64; 3]| {
+        if xz {
+            [q[2], q[0], q[1]]
+        } else {
+            [q[2], q[1], q[0]]
+        }
+    };
+    lensbench_core::axis_points::axis_points(s, w)
+        .into_iter()
+        .map(|p| {
+            let map = maps.get(p.leg.0).map(|m| if p.leg.1 { m.1 } else { m.0 });
+            let at = p.at.map(|q| map.map_or(q, |m| m.point(q)));
+            let axis = map.map_or(p.axis, |m| lensbench_core::math::mv(&m.a, p.axis));
+            json!({
+                "kind": p.kind.name(), "image_side": p.image_side, "wave": p.wave + 1, "surface": p.from,
+                "value": p.value, "semi": p.semi, "at": at.map(pr), "axis": pr(axis),
+            })
+        })
+        .collect()
 }
 
 /// 図の答えの `units`: レンズ・群の名前と面の範囲、動き、名前が自動か（断面図と 3D で同じ）

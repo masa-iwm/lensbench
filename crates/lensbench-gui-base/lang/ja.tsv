@@ -3188,6 +3188,22 @@ Element names	要素の名前
 Show in 2D	2D に出すもの
 Cursor coordinates and crosshair	カーソルの座標とクロスライン
 Only rays that reach the image	像面まで届く光線だけ
+Points on the axis	光軸の上の点
+Focal points F, F′	焦点 F・F′
+Principal points H, H′	主点 H・H′
+Nodal points N, N′	節点 N・N′
+Entrance and exit pupils	入射瞳・射出瞳
+Paraxial image	近軸像
+Entrance pupil	入射瞳
+Exit pupil	射出瞳
+Outside the figure: {}	図の外: {}
+At infinity: {}	無限遠: {}
+{} (surface {})	{}（面 {}）
+{} {} mm from the image surface	{} 像面から {} mm
+{} {} mm from surface {}	{0} 面 {2} から {1} mm
+{}, diameter {} mm	{}、直径 {} mm
+{}, wavelength {}	{}、波長 {}
+Marks the paraxial points of the whole system on the optical axis (2D). Object-space points lie on the axis entering surface 1 and image-space points on the axis leaving the last surface, so in a folded system they are on the extension of that axis. Point at a mark to see its position; points outside the figure or at infinity are listed at the top	システム全体の近軸の点の印を光軸の上に出します（2D）。物体空間の点は面 1 に入る軸、像空間の点は最後の面を出た軸の上に置くので、折り返しのあるシステムではその軸の延長の上に来ます。印を指すと位置が出て、図の外と無限遠の点は図の上に並びます
 Leaves out the rays stopped on the way by an aperture, a mechanical part or a ray error (2D, 3D and exports). The figure says how many are left out	途中の開口・機構部品やエラーで止まる光線を始めから描きません（2D・3D・エクスポート）。描いていない本数は図に出します
 Rays stopped on the way, not drawn: {}	途中で止まる光線 {} 本を隠しています
 Export the layout	レイアウトをエクスポート

@@ -26,8 +26,8 @@ pub struct Legend {
     items: Vec<(V2, usize, String)>,
     /// 「ほか N」の左上と字
     more: Option<(V2, String)>,
-    /// 一覧の下の 1 行（[`Legend::with_note`]）の左上と字
-    note: Option<(V2, String)>,
+    /// 一覧の下の行（[`Legend::with_note`]）の左上と字
+    notes: Vec<(V2, String)>,
     /// 全部を広げているときの下地
     back: Option<Rect2>,
     /// 図の上に空ける高さ [px]（重ねていなければ 0）。広げても変わらない
@@ -62,11 +62,11 @@ impl Legend {
         out
     }
 
-    /// 一覧の下（一覧が無ければ図の上の端）に、断りの 1 行 text を足す（帯もその分だけ高くする）。rect は [`Legend::new`] と同じ
+    /// 一覧の下（一覧が無ければ図の上の端）に、断りの 1 行 text を足す（帯もその分だけ高くする。重ねて足せる）。rect は [`Legend::new`] と同じ
     pub fn with_note(mut self, text: &str, rect: Rect2, measure: &mut Measure) -> Legend {
         let top = self.height.max(EDGE);
         let text = elide(text, rect.width() - 2.0 * EDGE, measure);
-        self.note = Some((rect.min + v2(EDGE, top), text));
+        self.notes.push((rect.min + v2(EDGE, top), text));
         self.height = top + LINE;
         self
     }
@@ -89,8 +89,8 @@ impl Legend {
                 color: ink,
             })
         };
-        let note = self.note.iter().map(|(p, t)| text(*p, t));
-        let mut out: Vec<Prim> = note.collect();
+        let notes = self.notes.iter().map(|(p, t)| text(*p, t));
+        let mut out: Vec<Prim> = notes.collect();
         out.extend(self.back.map(|r| Prim::Fill(r, back)));
         for (p, k, name) in &self.items {
             let q = *p + v2(-MARK, 6.0);
@@ -238,13 +238,16 @@ mod tests {
             let low = l.items.iter().map(|i| i.0.y + LINE).fold(50.0, f32::max);
             let old = l.height;
             let l = l.with_note(&"x".repeat(200), r, &mut measure);
-            let (p, t) = l.note.clone().unwrap();
+            let (p, t) = l.notes[0].clone();
             assert!(p.y >= low && p.y + LINE <= 50.0 + l.height, "{n}");
             assert!(l.height > old && p.x + measure(&t, FONT).x <= 390.0, "{n}");
             let c = Rgba::hex(0);
             let drawn = l.prims(&|_| c, c, c);
             let has = |x: &Prim| matches!(x, Prim::Text(x) if x.text == t);
             assert!(drawn.iter().any(has), "{n}");
+            // もう 1 行は、その下に
+            let two = l.clone().with_note("y", r, &mut measure);
+            assert!(two.notes[1].0.y >= p.y + LINE && two.height > l.height);
         }
     }
 

@@ -246,3 +246,167 @@ SURF 2\n  TYPE STANDARD\n  CURV {}\n  DISZ 50\nSURF 3\n  TYPE STANDARD\n  CURV 0
     );
     close(d.pimh, n0 * p.efl.abs() * t, "n·efl");
 }
+
+/// 像面を出る光線（大域座標の点と向き）。軸上か、小さい視野・瞳の座標で
+fn last_ray(s: &System, hy: f64, py: f64) -> ([f64; 3], [f64; 3]) {
+    use lensbench_core::math::*;
+    let f = s.frames().surf[s.image()].unwrap();
+    let field = lensbench_core::FieldSel::Norm(0.0, hy);
+    let t = s
+        .try_trace(field, &[0.0], &[py], None, None, false)
+        .unwrap();
+    let r = &t.rays[0];
+    (add(f.o, mv(&f.r, r.xyz)), mv(&f.r, r.lmn))
+}
+
+/// 2 本の光線がいちばん近づく、1 本目の上の点
+fn crossing((a, u): ([f64; 3], [f64; 3]), (b, v): ([f64; 3], [f64; 3])) -> [f64; 3] {
+    use lensbench_core::math::*;
+    let k = cross(u, v);
+    add(a, scale(u, dot(cross(sub(b, a), v), k) / dot(k, k)))
+}
+
+/// 像面だけを座標ブレークで傾けた・ずらした系（素通しの面が間にあっても）、最後のレンズを傾けて戻した系、折り返しの後の
+/// 検出器を傾けた系でも、像空間の点は光の通る軸の上（光は座標ブレークでは曲がらない）
+#[test]
+fn a_tilted_detector_does_not_turn_the_axis() {
+    use lensbench_core::axis_points::{axis_points, PointKind};
+    use lensbench_core::math::*;
+    const LENS: &str = "SURF 1\n  TYPE STANDARD\n  CURV 0.02\n  DISZ 4\n  GLAS ___BLANK 1 0 1.6 0 0 0 0 0 0\n\
+SURF 2\n  TYPE STANDARD\n  CURV -0.01\n  DISZ 10\nSURF 3\n  STOP\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 30\n";
+    let cb = |j: usize, k: usize, v: f64, t: f64| {
+        format!("SURF {j}\n  TYPE COORDBRK\n  PARM {k} {v}\n  DISZ {t}\n")
+    };
+    let flat = |j: usize, t: f64| format!("SURF {j}\n  TYPE STANDARD\n  CURV 0.0\n  DISZ {t}\n");
+    let mirror =
+        "SURF 5\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n  GLAS MIRROR 0 0 1.5 40 0 0 0 0 0 0\n";
+    let tilted_lens = format!(
+        "SURF 1\n  STOP\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 5\n{}\
+SURF 3\n  TYPE STANDARD\n  CURV 0.02\n  DISZ 0.001\n  GLAS ___BLANK 1 0 1.6 0 0 0 0 0 0\n\
+SURF 4\n  TYPE STANDARD\n  CURV -0.01\n  DISZ 0\n{}{}",
+        cb(2, 3, 2.0, 0.0),
+        cb(5, 3, -2.0, 45.0),
+        flat(6, 0.0)
+    );
+    for (name, body, tol) in [
+        (
+            "tilt",
+            format!("{LENS}{}{}", cb(4, 3, 15.0, 0.0), flat(5, 0.0)),
+            1e-3,
+        ),
+        (
+            "decenter",
+            format!("{LENS}{}{}", cb(4, 2, 3.0, 0.0), flat(5, 0.0)),
+            1e-3,
+        ),
+        (
+            "a window plane after the tilt",
+            format!(
+                "{LENS}{}{}{}",
+                cb(4, 3, 15.0, 0.0),
+                flat(5, 0.0),
+                flat(6, 0.0)
+            ),
+            1e-3,
+        ),
+        (
+            "a fold, then a tilt",
+            format!(
+                "{LENS}{}{mirror}{}{}{}",
+                cb(4, 3, 40.0, 0.0),
+                cb(6, 3, 40.0, -15.0),
+                cb(7, 3, 10.0, 0.0),
+                flat(8, 0.0)
+            ),
+            1e-3,
+        ),
+        // 傾けた薄いレンズは、軸の光線をほとんど曲げない
+        ("a tilted lens", tilted_lens, 0.1),
+    ] {
+        let mut s = sys(&body);
+        s.edit_raw(|p| {
+            p.fields[0].y = 0.01;
+            Ok(())
+        })
+        .unwrap();
+        let axis = last_ray(&s, 0.0, 0.0);
+        let pupil = crossing(axis, last_ray(&s, 1.0, 0.0));
+        let focus = crossing(axis, last_ray(&s, 0.0, 1e-3));
+        for (kind, want) in [(PointKind::Focal, focus), (PointKind::Pupil, pupil)] {
+            let all = axis_points(&s, 0);
+            let p = all.iter().find(|p| p.kind == kind && p.image_side).unwrap();
+            let Some(at) = p.at else {
+                panic!("{name}: {kind:?} at infinity")
+            };
+            assert!(
+                norm(sub(at, want)) < tol,
+                "{name} {kind:?}: {at:?} != {want:?}"
+            );
+            assert!(
+                norm(cross(p.axis, axis.1)) < tol,
+                "{name} {kind:?}: {:?}",
+                p.axis
+            );
+        }
+    }
+}
+
+/// 光軸の上の点（`axis_points`）: 折り返しと傾いた基準の面のある系でも、焦点は軸に近い平行光が実際に交わる所、
+/// 射出瞳は小さい視野の主光線が軸の光線と交わる所にある。入射瞳は面 1 に入る軸の上
+#[test]
+fn axis_points_lie_where_the_rays_cross() {
+    use lensbench_core::axis_points::{axis_points, PointKind};
+    use lensbench_core::math::*;
+    let mut s = sys(
+        "SURF 1\n  TYPE STANDARD\n  CURV 0.02\n  DISZ 4\n  GLAS ___BLANK 1 0 1.6 0 0 0 0 0 0\n\
+SURF 2\n  TYPE STANDARD\n  CURV -0.01\n  DISZ 10\n\
+SURF 3\n  STOP\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 12\n\
+SURF 4\n  TYPE COORDBRK\n  PARM 3 40\n  DISZ 0\n\
+SURF 5\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n  GLAS MIRROR 0 0 1.5 40 0 0 0 0 0 0\n\
+SURF 6\n  TYPE COORDBRK\n  PARM 3 40\n  DISZ -15\n\
+SURF 7\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n",
+    );
+    s.edit_raw(|p| {
+        p.fields[0].y = 0.01;
+        p.glrs = 5;
+        Ok(())
+    })
+    .unwrap();
+    let p = axis_points(&s, 0);
+    let at = |k: PointKind, side: bool| {
+        let q = p.iter().find(|q| q.kind == k && q.image_side == side);
+        q.unwrap().at.unwrap()
+    };
+    let near = |a: V3, b: V3, what: &str| {
+        assert!(norm(sub(a, b)) < 1e-3, "{what}: {a:?} != {b:?}");
+    };
+    let axis = last_ray(&s, 0.0, 0.0);
+    let focus = crossing(axis, last_ray(&s, 0.0, 1e-3));
+    near(at(PointKind::Focal, true), focus, "F′");
+    near(at(PointKind::ParaxialImage, true), focus, "近軸像");
+    near(
+        at(PointKind::Pupil, true),
+        crossing(axis, last_ray(&s, 1.0, 0.0)),
+        "射出瞳",
+    );
+    near(
+        at(PointKind::Stop, false),
+        s.frames().surf[3].unwrap().o,
+        "絞り",
+    );
+    // 物体空間: 面 1 の頂点から、入る軸に沿って入射瞳の位置
+    let one = s.frames().surf[1].unwrap();
+    let z = scale(col(&one.r, 2), s.paraxial().enpp);
+    near(at(PointKind::Pupil, false), add(one.o, z), "入射瞳");
+    // 主点・節点の間隔は焦点距離（空気中）
+    let gap = norm(sub(
+        at(PointKind::Focal, true),
+        at(PointKind::Principal, true),
+    ));
+    close(gap, s.paraxial().efl.abs(), "H′F′");
+    // 無焦点の系は無限遠（位置なし）
+    let flat = sys("SURF 1\n  STOP\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 5\nSURF 2\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n");
+    let far = axis_points(&flat, 0);
+    let f = far.iter().find(|q| q.kind == PointKind::Focal).unwrap();
+    assert!(f.value.is_infinite() && f.at.is_none());
+}

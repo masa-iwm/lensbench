@@ -2,6 +2,7 @@
 
 use serde_json::Value;
 
+use crate::axis_points::{self, AxisPoint};
 use crate::blocks::{block_spans, pts, spans_in};
 use crate::rays::{self, RayTag};
 use crate::view2d::{Gap, Solid};
@@ -25,6 +26,8 @@ pub struct LayoutData {
     pub configs: Vec<String>,
     /// 途中で止まるので描いていない光線の数（serve の `hidden_rays`）
     pub hidden_rays: usize,
+    /// 光軸の上の点（焦点・瞳など。2D だけ。serve の `points`）
+    pub points: Vec<AxisPoint>,
     /// 面の頂点 [z, y]
     pub vertices: Vec<Option<[f64; 2]>>,
     /// 面の頂点の、図の面に垂直な座標 [mm]（yz 面なら x）
@@ -169,6 +172,7 @@ impl LayoutData {
                 .collect(),
             configs,
             hidden_rays: us(&v["hidden_rays"]),
+            points: axis_points::parse(&v["points"]),
             vertices: arr("surfaces").iter().map(|s| pt2(&s["vertex"])).collect(),
             depths: arr("surfaces")
                 .iter()

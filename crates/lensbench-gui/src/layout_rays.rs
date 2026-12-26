@@ -127,6 +127,12 @@ impl RaySet {
                 ui.checkbox(at(&mut self.show2), tr(name));
             }
         });
+        field_row(ui, tr("Points on the axis"), |ui, _| {
+            for (name, at) in show2::POINTS {
+                ui.checkbox(at(&mut self.show2), tr(name))
+                    .on_hover_text(tr(show2::POINTS_WHY));
+            }
+        });
         #[cfg(not(target_arch = "wasm32"))]
         field_row(ui, tr("Mechanical parts"), |ui, _| {
             ui.checkbox(&mut self.mech_detail, tr("Detailed mech shapes"))

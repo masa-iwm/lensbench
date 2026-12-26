@@ -448,6 +448,13 @@ pub struct Scene {
 }
 
 impl Scene {
+    /// 描く字（要素の名前と寸法の数字）の範囲
+    pub fn texts(&self) -> Vec<Rect2> {
+        let names = self.marks.iter().filter(|m| !m.tight).map(|m| m.label);
+        let nums = self.dims.iter().filter(|d| !d.tight).map(|d| d.text);
+        names.chain(nums).filter(Rect2::is_positive).collect()
+    }
+
     /// カタログの行を落とす所を決める物（[`Spots`]）
     pub fn spots(&self) -> Spots<'_> {
         Spots {

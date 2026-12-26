@@ -12,9 +12,12 @@ use super::*;
 use egui::{Align2, FontId, Galley, Painter};
 use lensbench_docedit::doc_view::DocView;
 use lensbench_docedit::figure as df;
+use lensbench_draw::axis_points;
+use lensbench_draw::geom::Rect2;
 use lensbench_draw::view2d as d2;
 pub(super) use lensbench_draw::view2d::{Dim, Xform, LOW_FIGURE};
 use lensbench_gui_base::colors;
+use lensbench_gui_model::show2;
 use std::sync::Arc;
 
 /// 3D の図で押した物を選ぶ。2D と同じく、要素・何も無い所を押したら機構部品の選びは外し、選んでいる部品をもう一度押すと外す。
@@ -122,7 +125,13 @@ pub(super) fn figure(
     let weak = theme::weak_text(&vis);
     let painter = ui.painter_at(rect);
     painter.rect_filled(rect, 8.0, vis.extreme_bg_color);
-    let legend = crate::view3d::legend(&painter, resp, rect, &d.configs, d.hidden_rays, weak);
+    let mut legend = crate::view3d::legend(&painter, resp, rect, &d.configs, d.hidden_rays, weak);
+    // 図の外・無限遠の点の断り（拡大・移動で変わらないよう、全体表示の写し方で見る）
+    if let Some(f) = d2::fit(&layout2(d), de::rect2(rect), dv.is_empty(), legend.height) {
+        let whole = f.xform(lensbench_draw::geom::V2::ZERO, 0.0);
+        let notes = view.show2.outside(&d.points, whole, de::rect2(rect));
+        legend = crate::view3d::add_notes(&painter, rect, legend, &notes, weak);
+    }
     let Some((xf, inner)) = xform(ui, rect, resp, dv.is_empty(), d, view, legend.height) else {
         return;
     };
@@ -170,6 +179,11 @@ pub(super) fn figure(
         ms,
     );
     de::paint2(&painter, prims);
+    let points = point_marks(&painter, de::rect2(names), xf, d, &sc, view, &vis);
+    de::paint2(
+        &painter,
+        axis_points::prims(&points, de::rect2(rect), look(&vis)),
+    );
     crate::view3d::paint_legend(&painter, &legend, &vis);
     // 非順次の枝（解析の結果から。展開した図は位置が合わないので描かない）
     if let Some(st) = crate::nsc_view::stray(ui.ctx()).filter(|_| !d.unfold) {
@@ -190,8 +204,11 @@ pub(super) fn figure(
         );
     }
     if view.nav {
-        if view.show2.cursor {
-            cursor(ui, &painter, rect, resp, d, xf);
+        if let Some(p) = pointed(ui, resp) {
+            if view.show2.cursor {
+                cursor(ui, &painter, rect, p, d, xf);
+            }
+            point_tip(&painter, rect, &points, d, p, &vis);
         }
         lensbench_gui_kit::widgets::paint_zoom_tools(ui, resp);
     }
@@ -206,35 +223,67 @@ pub(super) fn figure(
     }
 }
 
-/// 指した点の座標とクロスライン（[`d2::cursor`]）。写し方を戻すだけで、光線の計算はしない。
-/// ドラッグの間（動かす物に重なる）と、画像に写す間は出さない
-fn cursor(
-    ui: &Ui,
-    painter: &Painter,
-    rect: Rect,
-    resp: &egui::Response,
-    d: &LayoutData,
-    xf: Xform,
-) {
+/// 指している点。ドラッグの間（動かす物に重なる）と、画像に写す間は無し
+fn pointed(ui: &Ui, resp: &egui::Response) -> Option<egui::Pos2> {
     let shot = lensbench_gui_kit::widgets::fig_nav::pending_shot(ui.ctx());
-    let Some(p) = resp
-        .hover_pos()
+    resp.hover_pos()
         .filter(|_| !resp.dragged() && shot.is_none_or(|s| s.fig != resp.id))
-    else {
-        return;
-    };
-    let vis = ui.visuals();
-    let look = d2::CursorLook {
+}
+
+fn look(vis: &egui::Visuals) -> d2::CursorLook {
+    d2::CursorLook {
         ink: de::rgba(vis.text_color()),
         weak: de::rgba(theme::weak_text(vis)),
         back: de::rgba(vis.extreme_bg_color),
-    };
+    }
+}
+
+/// 指した点 p の座標とクロスライン（[`d2::cursor`]）。写し方を戻すだけで、光線の計算はしない
+fn cursor(ui: &Ui, painter: &Painter, rect: Rect, p: egui::Pos2, d: &LayoutData, xf: Xform) {
+    let vis = ui.visuals();
     let text = lensbench_gui_base::text::figure_point(xf.from(de::v(p)), xf.s, d.xz, d.unfold);
-    let mut measure = |t: &str, f: lensbench_draw::prim::Font| {
-        let g = painter.layout_no_wrap(t.to_owned(), de::font(f), vis.text_color());
-        de::v(g.size().to_pos2())
+    let mut measure = crate::view3d::measure(painter, vis.text_color());
+    let prims = d2::cursor(xf, de::rect2(rect), de::v(p), text, look(vis), &mut measure);
+    de::paint2(painter, prims);
+}
+
+/// 光軸の上の点の印（名前は、要素の名前と寸法の数字を避けて置く）
+fn point_marks(
+    painter: &Painter,
+    area: Rect2,
+    xf: Xform,
+    d: &LayoutData,
+    sc: &d2::Scene,
+    view: &View,
+    vis: &egui::Visuals,
+) -> Vec<axis_points::Mark> {
+    axis_points::marks(
+        &d.points,
+        &|p| view.show2.point(p),
+        &show2::point_name,
+        xf,
+        area,
+        &sc.texts(),
+        &mut crate::view3d::measure(painter, vis.text_color()),
+    )
+}
+
+/// 指した光軸の上の点の説明
+fn point_tip(
+    painter: &Painter,
+    rect: Rect,
+    marks: &[axis_points::Mark],
+    d: &LayoutData,
+    p: egui::Pos2,
+    vis: &egui::Visuals,
+) {
+    let q = de::v(p);
+    let Some(m) = axis_points::hit(marks, q) else {
+        return;
     };
-    let prims = d2::cursor(xf, de::rect2(rect), de::v(p), text, look, &mut measure);
+    let lines = m.of.iter().map(|&i| show2::point_tip(&d.points[i]));
+    let mut measure = crate::view3d::measure(painter, vis.text_color());
+    let prims = axis_points::tip(lines.collect(), q, de::rect2(rect), look(vis), &mut measure);
     de::paint2(painter, prims);
 }
 

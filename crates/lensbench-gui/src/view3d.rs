@@ -32,6 +32,14 @@ pub(crate) enum Click3 {
 /// 図の上の点（図の左上を原点とする画素）を指したときの持ち主
 type Hit = Box<dyn Fn([f32; 2]) -> Owner3>;
 
+/// 字の大きさを測る（塗るときと同じ色で組めば、組んだ字の覚えを塗るときにも使う）
+pub(crate) fn measure(
+    painter: &egui::Painter,
+    color: Color32,
+) -> impl FnMut(&str, lensbench_draw::prim::Font) -> lensbench_draw::geom::V2 + '_ {
+    move |t, f| de::vv((painter.layout_no_wrap(t.to_string(), de::font(f), color)).size())
+}
+
 /// 重ねた図の名前と色の一覧（2D・3D。帯を指すと全部の名前）
 pub(crate) fn legend(
     painter: &egui::Painter,
@@ -41,13 +49,7 @@ pub(crate) fn legend(
     hidden_rays: usize,
     weak: Color32,
 ) -> Legend {
-    let mut measure = |t: &str, f: lensbench_draw::prim::Font| {
-        de::vv(
-            painter
-                .layout_no_wrap(t.to_string(), de::font(f), weak)
-                .size(),
-        )
-    };
+    let mut measure = measure(painter, weak);
     let at = resp.hover_pos().filter(|_| !resp.dragged()).map(de::v);
     let l = Legend::new(configs, de::rect2(rect), at, &mut measure, &|n| {
         trf("+{} more", &[&n])
@@ -56,6 +58,18 @@ pub(crate) fn legend(
         Some(t) => l.with_note(&t, de::rect2(rect), &mut measure),
         None => l,
     }
+}
+
+/// 一覧の下に断りの行を足す
+pub(crate) fn add_notes(
+    painter: &egui::Painter,
+    rect: egui::Rect,
+    l: Legend,
+    notes: &[String],
+    weak: Color32,
+) -> Legend {
+    let mut measure = measure(painter, weak);
+    (notes.iter()).fold(l, |l, t| l.with_note(t, de::rect2(rect), &mut measure))
 }
 
 pub(crate) fn paint_legend(painter: &egui::Painter, l: &Legend, vis: &egui::Visuals) {

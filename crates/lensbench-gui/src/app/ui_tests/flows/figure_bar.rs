@@ -151,6 +151,74 @@ fn flow_only_rays_that_reach_the_image() {
     }
 }
 
+/// 表示の設定の「光軸の上の点」（初めは切）: 入れると焦点・主点・節点・瞳などの名前か、図の外の断りが出て、図は頼み直さない。印を
+/// 指すと位置が出る。切ると消える
+#[test]
+fn flow_points_on_the_axis() {
+    let mut d = Drive::new("axis points", open(P5));
+    let texts = |d: &Drive| -> Vec<(egui::Pos2, String)> {
+        let out = d.h.output().shapes.iter();
+        out.filter_map(|s| match &s.shape {
+            egui::Shape::Text(t) => Some((t.pos, t.galley.text().to_string())),
+            _ => None,
+        })
+        .collect()
+    };
+    let toggle = |d: &mut Drive| {
+        d.press("Display settings");
+        for (name, _) in lensbench_gui_model::show2::POINTS {
+            d.press(name);
+        }
+        d.h.key_press(egui::Key::Escape);
+        d.settle();
+    };
+    let plain = texts(&d);
+    let names = [
+        "F",
+        "F′",
+        "H",
+        "H′",
+        "N",
+        "N′",
+        "Entrance pupil",
+        "Exit pupil",
+    ];
+    let has = |t: &str, name: &str| {
+        let rest = t.split_once(": ").map_or(t, |x| x.1);
+        (rest.split(", ")).any(|w| w == name || w.starts_with(&format!("{name} ")))
+    };
+    let fig = |d: &Drive| (d.app().c.d.layout_data.as_ref()).map(|l| l.data.points.as_ptr());
+    let was = fig(&d);
+    toggle(&mut d);
+    assert_eq!(fig(&d), was, "[axis points] the figure was asked again");
+    let on = texts(&d);
+    for name in names {
+        let shown = on.iter().filter(|t| !plain.contains(t));
+        assert!(
+            shown.into_iter().any(|t| has(&t.1, name)),
+            "[axis points] {name}: {on:?}"
+        );
+    }
+    // 名前を指すと、位置の説明
+    let (at, _) =
+        (on.iter().find(|t| t.1.split(", ").any(|w| w == "F′"))).expect("F′ in the figure");
+    d.h.hover_at(*at + egui::vec2(2.0, 4.0));
+    d.h.run_steps(2);
+    let tip = |d: &Drive| {
+        texts(d)
+            .iter()
+            .any(|t| t.1.starts_with("F′ ") && t.1.contains("mm from the image surface"))
+    };
+    assert!(tip(&d), "[axis points] {:?}", texts(&d));
+    toggle(&mut d);
+    let off = texts(&d);
+    assert!(
+        !off.iter()
+            .any(|t| has(&t.1, "F′") || has(&t.1, "Exit pupil")),
+        "[axis points] {off:?}"
+    );
+}
+
 /// 書き出しの窓: 「…」→ 窓 → 形式を選ぶ → 保存先 → ファイルができ、窓は閉じる
 #[test]
 fn flow_export_layout() {
