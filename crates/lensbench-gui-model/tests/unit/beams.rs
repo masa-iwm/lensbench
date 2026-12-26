@@ -3,6 +3,7 @@
 use lensbench_gui_model::beams::{add_stray, added, path_of, problems, renamed, TurnPlaces};
 use lensbench_project::doc_ops::apply;
 use lensbench_project::{Beam, BeamRole, Project, TurnFace};
+use serde_json::{json, Value};
 
 fn sample(name: &str) -> Project {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/projects");
@@ -140,4 +141,41 @@ fn paths_and_names_are_checked() {
     }
     let q = apply(&p, &renamed(&p, 0, "probe").unwrap()).unwrap();
     assert_eq!(q.beams[0].name, "probe");
+}
+
+/// 干渉縞の 2 つの光束の欄は、文書の状態と光束から選ぶ（参照の側は参照球も）。選ぶ物の無い文書・ほかの解析では変えない
+#[test]
+fn arms_are_picked_from_the_states_and_beams() {
+    use lensbench_gui_base::argform::ArgSpec;
+    let spec = |name: &str| ArgSpec {
+        name: name.into(),
+        ty: "str".into(),
+        ..Default::default()
+    };
+    let specs = ["beam1", "mode", "beam2"].map(spec);
+    let of = |cmd: &str, states: Value| {
+        let mut v = json!({
+            "format": "lensbench-project", "format_version": 2, "name": "t",
+            "wavelengths": [{"um": 0.55}], "blocks": [],
+            "aperture": {"type": "epd", "value": 1.0}, "fields": {"type": "angle", "points": []},
+        });
+        v["states"] = states;
+        v["beams"] = json!([{"name": "b", "path": "T"}]);
+        if v["states"].as_array().unwrap().is_empty() {
+            v["beams"] = json!([]);
+        }
+        let p: Project = serde_json::from_value(v).unwrap();
+        lensbench_gui_model::beams::arm_specs(cmd, &specs, &p)
+    };
+    let two = of("interference", json!([{"name": "s"}]));
+    let got: Vec<_> = two
+        .iter()
+        .map(|s| (&*s.name, &*s.ty, s.choices.join(" ")))
+        .collect();
+    let want = [("beam1", "choice", "s b"), ("beam2", "choice", "ref s b")];
+    assert_eq!(got, want.map(|(a, b, c)| (a, b, c.to_string())));
+    assert_ne!(two[1].choice_text("ref"), "ref");
+    assert_eq!(two[1].choice_text("s"), "s");
+    assert!(of("interference", json!([])).is_empty());
+    assert!(of("spot", json!([{"name": "s"}])).is_empty());
 }

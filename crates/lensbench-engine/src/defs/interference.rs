@@ -104,11 +104,11 @@ impl Quantity {
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub(super) struct InterferenceParams {
-    /// Beam 1 (sample): a configuration number (from 1) for .zmx, a state or beam name for a project file
-    pub beam1: String,
-    /// Beam 2 (reference): the same; 0 or ref for the reference sphere (mode pupil only)
-    pub beam2: String,
-    /// On the pupil or on the image surface
+    /// Beam 1 (sample): a configuration number (from 1) for .zmx, a state or beam name for a project file. If omitted, 1 for .zmx; for a project file, the beam with the role sample, or the first of its two beams or two states
+    pub beam1: Option<String>,
+    /// Beam 2 (reference): the same; 0 or ref for the reference sphere (mode pupil only). If omitted, 2 for .zmx; for a project file, the beam with the role reference, or the second of its two beams or two states
+    pub beam2: Option<String>,
+    /// On the pupil (each beam relative to its own chief ray, so a tilt or path difference between the beams gives no fringes) or on the image surface
     pub mode: InterferenceMode,
     /// Field number (from 1)
     #[schemars(extend("x-min" = 1))]
@@ -143,7 +143,7 @@ pub(super) struct InterferenceParams {
     /// Image: optical path added to the reference path
     #[schemars(extend("x-unit" = "mm"))]
     pub delay: f64,
-    /// Image: overlay the fields of a polarization trace (input polarizations sample_input and reference_input; coatings from the system's coating files)
+    /// Image: without it, the intensity leaves out coatings, Fresnel losses and the splitting ratio. With it, overlay the fields of a polarization trace (input polarizations sample_input and reference_input; coatings from the system's coating files)
     pub polarized: bool,
     /// Image: input polarization of the sample (x, y, 45, rcp, lcp, etc.)
     pub sample_input: String,
@@ -165,8 +165,8 @@ pub(super) struct InterferenceParams {
 impl Default for InterferenceParams {
     fn default() -> Self {
         InterferenceParams {
-            beam1: "1".into(),
-            beam2: "2".into(),
+            beam1: None,
+            beam2: None,
             mode: InterferenceMode::Pupil,
             field: 1,
             wave: None,
@@ -198,6 +198,70 @@ fn reference_sphere(b: &str) -> bool {
         b.trim().to_ascii_lowercase().as_str(),
         "0" | "ref" | "reference"
     )
+}
+
+/// 瞳の上の縞に出ない傾きの差を注意にする下限 [°]（光束の幅 10 mm・波長 0.5 µm で縞 0.03 本）
+const TILT: f64 = 1e-4;
+
+/// 重ねる 2 つの光束の名前。省いた側は、.zmx なら 1・2、プロジェクトなら役割（試料光・参照光）の光束、2 本だけの光束、
+/// 2 つだけの状態の順に選ぶ（迷光の光束は数えない）。決まらなければ、選べる名前を挙げた誤り
+fn arms(src: &dyn lensbench_analysis::Source, a: &InterferenceParams) -> Result<(String, String)> {
+    let given = |b: &Option<String>| b.clone().filter(|b| !b.trim().is_empty());
+    let (one, two) = (given(&a.beam1), given(&a.beam2));
+    if let (Some(one), Some(two)) = (&one, &two) {
+        return Ok((one.clone(), two.clone()));
+    }
+    let auto = match src.project_text()? {
+        None => Some(["1".to_string(), "2".to_string()]),
+        Some(text) => project_arms(&lensbench_project::Project::from_json(&text)?),
+    };
+    match (one, two, auto) {
+        (one, two, Some([x, y])) => {
+            // 1 つだけ選んだ光束が、もう一方の自動の光束と同じなら、残りの光束と重ねる
+            let (dx, dy) = match (&one, &two) {
+                (Some(n), None) if *n == y => (y, x),
+                (None, Some(n)) if *n == x => (y, x),
+                _ => (x, y),
+            };
+            Ok((one.unwrap_or(dx), two.unwrap_or(dy)))
+        }
+        _ => {
+            let names = [src.states()?, src.beams()?].concat();
+            if names.len() < 2 {
+                return Err(Error::Invalid(
+                    "interference overlaps two beams or states, but the project doesn't have two"
+                        .into(),
+                ));
+            }
+            Err(Error::Invalid(format!(
+                "choose the two beams to overlay, beam1 and beam2 (from {})",
+                names.join(", ")
+            )))
+        }
+    }
+}
+
+/// プロジェクトの試料光と参照光（[`arms`] の決まり）
+fn project_arms(p: &lensbench_project::Project) -> Option<[String; 2]> {
+    use lensbench_project::BeamRole;
+    let beams: Vec<_> = (p.beams.iter())
+        .filter(|b| b.role != Some(BeamRole::Stray))
+        .collect();
+    let role = |r| beams.iter().find(|b| b.role == Some(r));
+    let pair = match (role(BeamRole::Sample), role(BeamRole::Reference)) {
+        (Some(s), Some(r)) => Some([&s.name, &r.name]),
+        // 参照光だけ決まっている 2 本なら、残りが試料光
+        (None, Some(r)) if beams.len() == 2 => {
+            let s = beams.iter().find(|b| b.name != r.name)?;
+            Some([&s.name, &r.name])
+        }
+        _ => match (beams.as_slice(), p.states.as_slice()) {
+            ([x, y], _) => Some([&x.name, &y.name]),
+            ([], [x, y]) => Some([&x.name, &y.name]),
+            _ => None,
+        },
+    };
+    pair.map(|v| v.map(Clone::clone))
 }
 
 pub(super) struct Interference;
@@ -233,20 +297,21 @@ impl Analysis for Interference {
             return run_beams(cx, a, b);
         }
         let src = cx.source()?;
+        let (beam1, beam2) = arms(src, a)?;
         let mut notes = Vec::new();
         // 注意: 2 本が同じ系、膜の注意（polarized のときの系の膜の注意、Coatings::notes）
         let mut warnings: Vec<String> = Vec::new();
-        let s1 = src.variant(&a.beam1, &mut notes)?;
-        let s2 = if reference_sphere(&a.beam2) {
+        let s1 = src.variant(&beam1, &mut notes)?;
+        let s2 = if reference_sphere(&beam2) {
             None
         } else {
-            Some(src.variant(&a.beam2, &mut notes)?)
+            Some(src.variant(&beam2, &mut notes)?)
         };
         if let Some(s2) = &s2 {
             if src.system_hash(&s1)? == src.system_hash(s2)? {
                 warnings.push(format!(
                     "beam 1 ({}) and beam 2 ({}) are the same light (same BS path and values), so the fringes can't show a difference between them",
-                    a.beam1, a.beam2
+                    beam1, beam2
                 ));
             }
         }
@@ -260,6 +325,16 @@ impl Analysis for Interference {
         let field = FieldSel::Index(a.field - 1);
         let w = wave(&s1, a.wave)?;
         let q = a.quantity.name();
+        let gap = match &s2 {
+            Some(s2) => interference::chief_gap(&s1, s2, field, w)?,
+            None => None,
+        };
+        if let Some(g) = gap.filter(|g| a.mode == InterferenceMode::Pupil && g.tilt_size() > TILT) {
+            warnings.push(format!(
+                "the beams meet at an angle of {} deg, but fringes on the pupil don't show it (each beam is measured from its own chief ray): overlap them on the image surface to see the tilt fringes",
+                lensbench_analysis::figure::sig(g.tilt_size(), 3)
+            ));
+        }
         let (grid, n, mut summary) = match a.mode {
             InterferenceMode::Pupil => {
                 let o = PupilOpts {
@@ -283,7 +358,7 @@ impl Analysis for Interference {
                 let summary = json!({
                     "mode": "pupil", "quantity": q, "nx": n, "ny": n,
                     "pupil_min": p[0], "pupil_step": p[1] - p[0],
-                    "beam1": a.beam1, "beam2": s2.as_ref().map(|_| a.beam2.clone()),
+                    "beam1": beam1, "beam2": s2.as_ref().map(|_| beam2.clone()),
                     "scale": a.scale, "xtilt": a.xtilt, "ytilt": a.ytilt,
                     "pv_waves": r.pv, "rms_waves": r.rms,
                 });
@@ -344,7 +419,7 @@ impl Analysis for Interference {
                     "mode": "detector", "quantity": q, "nx": n, "ny": n,
                     "pixel_mm": r.dx, "first_pixel_center_mm": [xs[0], ys[0]],
                     "top_left_pixel_center_mm": [xs[0], ys[n - 1]],
-                    "wavelength_um": r.wavelength, "beam1": a.beam1, "beam2": a.beam2,
+                    "wavelength_um": r.wavelength, "beam1": beam1, "beam2": beam2,
                     "overlap_pixels": both,
                     "visibility_mean": if vis.is_empty() { f64::NAN } else { vis.iter().sum::<f64>() / vis.len() as f64 },
                     "fold_sample": r.fold.0, "fold_reference": r.fold.1,
@@ -353,6 +428,8 @@ impl Analysis for Interference {
                 (grid, n, summary)
             }
         };
+        summary["path_difference_mm"] = json!(gap.map(|g| g.path));
+        summary["tilt_difference_deg"] = json!(gap.map(|g| g.tilt));
         if let Some(p) = &a.out {
             write_grid(p, a.float, &grid, n, n, &summary)?;
         }

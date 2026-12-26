@@ -499,6 +499,7 @@ Grid plane	グリッドの面
 Apply diffraction limit	回折限界をかける
 Beam 1 (sample)	光束 1（試料）
 Beam 2 (reference)	光束 2（参照）
+Reference sphere (on the pupil)	参照球（瞳上）
 Where to overlap	重ねる所
 OPD difference scale	OPD の差の倍率
 x tilt fringes	x のチルトの縞

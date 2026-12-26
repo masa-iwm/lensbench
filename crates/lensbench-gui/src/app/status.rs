@@ -273,13 +273,14 @@ pub(super) fn plain_error(e: &str) -> String {
             t = rest.to_string();
         }
     }
+    // 前置きを先に外す（一時ファイルの場所の前に付く）
+    t = t.replace("不正: ", "").replace("invalid: ", "");
     // 組合せを組むときに書く一時ファイルの場所（利用者のファイルではない）
     if t.starts_with(&*super::doc_loc::work_dir().to_string_lossy()) {
         if let Some((_, rest)) = t.split_once(".json: ") {
             t = rest.to_string();
         }
     }
-    t = t.replace("不正: ", "").replace("invalid: ", "");
     let add = tr("(add glass catalogs in File > Catalog folders…)");
     t.replace("（カタログを追加: add_glasses・add_glass_catalogs）", add)
         .replace(
@@ -418,6 +419,11 @@ mod tests {
         assert_eq!(
             plain_error(&e),
             "surface 2: glass abc is not in the catalogs (add glass catalogs in File > Catalog folders…)"
+        );
+        // 誤りの種類の前置きが付いていても同じ
+        assert_eq!(
+            plain_error(&format!("invalid: {}: no state 1 (a, b)", f.display())),
+            "no state 1 (a, b)"
         );
         // 利用者のファイルの場所は残す
         assert_eq!(

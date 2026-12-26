@@ -2,7 +2,9 @@
 //! `beams` にプロジェクトの形のまま持つ
 
 use lensbench_docedit::beam_doc::{beam_ops, bs_faces, lens_ids, rename_beam_ops};
-use lensbench_gui_base::i18n::{tr, trf};
+use lensbench_docedit::board::{ARMS, INTERFERENCE};
+use lensbench_gui_base::argform::ArgSpec;
+use lensbench_gui_base::i18n::{n_, tr, trf};
 use lensbench_project::doc_ops::DocOp;
 use lensbench_project::{Beam, BeamRole, BsFace, Project, TurnFace};
 
@@ -83,6 +85,30 @@ fn plain(name: String) -> Beam {
         turn: Vec::new(),
         analyze: true,
     }
+}
+
+/// 干渉縞の 2 つの光束の引数を、文書 p の状態・光束から選ぶ欄にしたもの（ほかの解析・選ぶ物の無い文書では空）
+pub fn arm_specs(cmd: &str, specs: &[ArgSpec], p: &Project) -> Vec<ArgSpec> {
+    let names = (p.states.iter().map(|s| &s.name)).chain(p.beams.iter().map(|b| &b.name));
+    let names: Vec<String> = names.cloned().collect();
+    if cmd != INTERFERENCE || names.is_empty() {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    for (k, arm) in ARMS.into_iter().enumerate() {
+        let Some(mut s) = specs.iter().find(|s| s.name == arm).cloned() else {
+            continue;
+        };
+        s.ty = "choice".into();
+        s.choices.clone_from(&names);
+        // 参照の側は参照球も（瞳の上だけ）。訳す名前の選択肢を先頭に置く
+        if k == 1 {
+            s.choices.insert(0, "ref".into());
+            s.choice_labels = vec![n_("Reference sphere (on the pupil)")];
+        }
+        out.push(s);
+    }
+    out
 }
 
 /// `head` に番号を付けた、光束・状態と重ならない名前（`beam1`・`beam2`…）

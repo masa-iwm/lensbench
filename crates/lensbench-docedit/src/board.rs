@@ -111,7 +111,7 @@ impl Space {
         match self {
             Space::Build | Space::Evaluate => is_builtin(cards),
             Space::Measure => {
-                let names = [INTERFERENCE, POWER].map(Card::new);
+                let names = [INTERFERENCE, POWER].map(first_card);
                 cards.len() <= names.len()
                     && cards.windows(2).all(|w| w[0] != w[1])
                     && cards.iter().all(|c| names.contains(&plain(c)))
@@ -322,8 +322,18 @@ fn builtin(k: usize) -> BoardSet {
     let (name, cards) = BUILTIN[k];
     BoardSet {
         name: name.to_string(),
-        cards: cards.iter().map(|c| Card::new(*c)).collect(),
+        cards: cards.iter().map(|c| first_card(c)).collect(),
     }
+}
+
+/// 組・場の最初に出す解析 name のカード。干渉縞は検出面の上で重ねる（解析の既定の瞳の上は、光束ごとの主光線を基準に
+/// するので、腕の傾きと光路長の差が縞に出ない）
+fn first_card(name: &str) -> Card {
+    let mut c = Card::new(name);
+    if name == INTERFERENCE {
+        c.analysis.params.insert("mode".into(), "detector".into());
+    }
+    c
 }
 
 /// 文書 p の系の種類に合う最初の組: 参照光の光束があれば干渉計（干渉のカードには試料と参照の光束の名前を入れる）、

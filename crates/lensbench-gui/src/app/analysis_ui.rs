@@ -3,6 +3,7 @@
 use super::*;
 use lensbench_gui_base::argform::{flatten, nest, to_map};
 use lensbench_gui_kit::widgets::fields;
+use lensbench_gui_model::beams;
 use lensbench_gui_model::ext::{self, ObjectArg};
 
 impl Core {
@@ -147,9 +148,10 @@ impl Core {
         let keep = ana_params::shown_args(&cfg.cmd, &all, sel, fig, |n| {
             object.is_some_and(|o| o.covers(n))
         });
-        // GUI が既定で足す周波数は欄の薄い字に
-        let freqs = ana_params::freqs_spec(&cfg.cmd, &all, self.cutoff());
-        ShownSpecs { all, keep, freqs }
+        // 干渉縞の光束は文書の状態・光束から選ぶ欄に、GUI が既定で足す周波数は欄の薄い字に
+        let mut own = beams::arm_specs(&cfg.cmd, &all, self.d.doc.truth_ref());
+        own.extend(ana_params::freqs_spec(&cfg.cmd, &all, self.cutoff()));
+        ShownSpecs { all, keep, own }
     }
 
     /// 既定から変えた設定の数
@@ -436,21 +438,18 @@ impl Core {
     }
 }
 
-/// [`Core::shown_specs`] の答え: 解析の引数の一覧（共有）と、並べる項目の番号。周波数は既定を GUI のものに変えた写し
+/// [`Core::shown_specs`] の答え: 解析の引数の一覧（共有）と、並べる項目の番号と、文書や系に合わせて変えた項目の写し
 pub(super) struct ShownSpecs {
     all: std::sync::Arc<[ArgSpec]>,
     keep: Vec<usize>,
-    freqs: Option<ArgSpec>,
+    own: Vec<ArgSpec>,
 }
 
 impl ShownSpecs {
     pub(super) fn iter(&self) -> impl Iterator<Item = &ArgSpec> {
         self.keep.iter().map(|&i| {
             let s = &self.all[i];
-            match &self.freqs {
-                Some(f) if s.name == "freqs" => f,
-                _ => s,
-            }
+            self.own.iter().find(|o| o.name == s.name).unwrap_or(s)
         })
     }
 }

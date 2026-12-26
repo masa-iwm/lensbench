@@ -301,6 +301,43 @@ fn raster(
     rg::rasterize_with(&a, Some(&z), npx, x0, y0, dx, f64::INFINITY)
 }
 
+/// 2 本の光束の主光線の、像面での差（光束 1 − 光束 2）
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ChiefGap {
+    /// 光路長の差 [mm]（物体から像面まで。理想レンズの位相を含まない）
+    pub path: f64,
+    /// 進む向きの差 [°]（像面の局所座標の x・y）
+    pub tilt: [f64; 2],
+}
+
+impl ChiefGap {
+    /// 傾きの差の大きさ [°]
+    pub fn tilt_size(&self) -> f64 {
+        self.tilt[0].hypot(self.tilt[1])
+    }
+}
+
+/// 2 本の光束の主光線の差（[`ChiefGap`]）。どちらかの主光線が像面に届かなければ None
+pub fn chief_gap(
+    beam1: &System,
+    beam2: &System,
+    field: FieldSel,
+    w: Option<usize>,
+) -> Result<Option<ChiefGap>> {
+    let chief = |s: &System| -> Result<Option<(f64, [f64; 2])>> {
+        let t = s.try_trace(field, &[0.0], &[0.0], w, None, false)?;
+        let k = t.rays[0].lmn;
+        let tilt = [k[0], k[1]].map(|c| c.atan2(k[2].abs()).to_degrees());
+        Ok(t.traced(0).then_some((t.opl_os[0], tilt)))
+    };
+    Ok(chief(beam1)?
+        .zip(chief(beam2)?)
+        .map(|((p1, a), (p2, b))| ChiefGap {
+            path: p1 - p2,
+            tilt: [a[0] - b[0], a[1] - b[1]],
+        }))
+}
+
 /// 試料（系 `sample`）と参照（`reference`）の 2 本の経路の像面上の干渉縞。視野 `field` と波長 `w`（None なら主波長）
 /// はどちらも同じ番号で、波長は同じでなければならない。`pol` を指定すると偏光追跡の場で重ねる
 pub fn detector(

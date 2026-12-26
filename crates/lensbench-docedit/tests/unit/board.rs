@@ -293,6 +293,8 @@ fn the_set_fits_the_kind_of_system() {
     assert_eq!(arms.name, "Interferometer");
     assert_eq!(arms.cards[0].analysis.params["beam1"], "S");
     assert_eq!(arms.cards[0].analysis.params["beam2"], "R");
+    // 腕の傾きが縞に出る、検出面の上で重ねる
+    assert_eq!(arms.cards[0].analysis.params["mode"], "detector");
     assert!(is_builtin(&plain.cards) && is_builtin(&arms.cards));
     let mut mine = plain.cards.clone();
     mine[0].size = CardSize::Large;
@@ -351,7 +353,12 @@ fn each_space_has_its_cards() {
         // 光源の無い系の測定の場に、計算できないカードを出さない
         if s == Space::Measure {
             assert!(s.first_cards(&p).is_empty());
-            assert!(s.is_first(&[Card::new("interference"), Card::new("power-budget")]));
+            let mut fringes = Card::new("interference");
+            fringes
+                .analysis
+                .params
+                .insert("mode".into(), "detector".into());
+            assert!(s.is_first(&[fringes, Card::new("power-budget")]));
         }
         assert_eq!(serde_json::to_value(s).unwrap(), s.key());
     }

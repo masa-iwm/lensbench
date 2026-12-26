@@ -109,15 +109,40 @@ pub fn interference(v: &Value, fx: &FigureCx) -> Option<Figure> {
             ),
         )
     };
-    Some(
-        Figure::new(
-            Text::new("Interferogram"),
-            fx,
-            vec![image_view(Axis::new(xl), Axis::new(yl), im)],
-        )
-        .note(note)
-        .warnings(&warnings(v)),
+    let mut f = Figure::new(
+        Text::new("Interferogram"),
+        fx,
+        vec![image_view(Axis::new(xl), Axis::new(yl), im)],
     )
+    .note(note);
+    if let Some(t) = arms_note(v) {
+        f = f.note(t);
+    }
+    // 偏光の追跡でない 2 本の強さは、どちらも透過率 1 とした値（光束の並びを重ねる縞は、光束ごとの透過率が入る）
+    if !pupil && v["polarized"] == false && v["beams"].is_null() {
+        f = f.note(Text::new(
+            "Coatings, Fresnel losses and the splitting ratio are not in the intensity (turn on Polarized overlap to include them)",
+        ));
+    }
+    Some(f.warnings(&warnings(v)))
+}
+
+/// 重ねた 2 本の光束の名前と、主光線の光路長・傾きの差（参照球との縞・主光線の届かない光束では None）
+fn arms_note(v: &Value) -> Option<Text> {
+    let path = v["path_difference_mm"].as_f64()?;
+    let tilt = f64s(&v["tilt_difference_deg"]);
+    let size = tilt.first()?.hypot(*tilt.get(1)?);
+    // 追跡の丸めを 0 と見せる
+    let zero = |x: f64, min: f64| if x.abs() < min { 0.0 } else { x };
+    Some(Text::with(
+        "{} − {}: path difference {} mm · tilt difference {}°",
+        &[
+            &v["beam1"].as_str()?,
+            &v["beam2"].as_str()?,
+            &sig(zero(path, 1e-9), 6),
+            &sig(zero(size, 1e-9), 3),
+        ],
+    ))
 }
 
 /// 簡易 POP・系をまたぐ POP: 出力の照度の色の図と、中心を通る x・y の断面。位相の格子（grid_phase）があれば

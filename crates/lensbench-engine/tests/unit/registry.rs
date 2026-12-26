@@ -9,8 +9,6 @@ fn same(p: &Value, j: &Json) -> bool {
         (Value::Num(x), Json::Number(n)) => n.as_f64() == Some(*x),
         (Value::Bool(x), Json::Bool(y)) => x == y,
         (Value::Str(x), Json::String(y)) => x == y,
-        // 番号を文字でも受ける項目（interference の beam1 = "1" など）
-        (Value::Num(x), Json::String(y)) => y.parse::<f64>().ok() == Some(*x),
         (Value::Nums(x), Json::Array(y)) => {
             x.len() == y.len() && x.iter().zip(y).all(|(a, b)| b.as_f64() == Some(*a))
         }
@@ -43,6 +41,11 @@ fn plugin_defaults_match_registry() {
             let (Some(d), Some(j)) = (&s.default, defs.get(&s.name)) else {
                 continue;
             };
+            // 省いた光束は、.zmx（プラグインが扱う物）では 1・2 で、プロジェクトでは役割から選ぶ
+            if name == "interference" && matches!(&*s.name, "beam1" | "beam2") {
+                assert!(j.is_null(), "{}: {j}", s.name);
+                continue;
+            }
             assert!(
                 same(d, j),
                 "{}.{}: plugin {d:?} / registry {j}",

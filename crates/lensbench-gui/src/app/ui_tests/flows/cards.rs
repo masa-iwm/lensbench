@@ -978,3 +978,29 @@ fn flow_spot_radius_says_what_it_is() {
         .iter()
         .any(|t| t.contains("a radius, not a diameter")));
 }
+
+/// 状態で 2 本の腕を書いた干渉計（P16）で「干渉計」のセットを選ぶと、2 つの状態を検出面の上で重ねた縞がすぐ出る。
+/// 光束は一覧から選べる
+#[test]
+fn flow_interferometer_set_takes_the_two_states() {
+    let mut d = Drive::new(
+        "interferometer set",
+        open("examples/projects/P16_twyman_green.json"),
+    );
+    d.press("Card sets");
+    d.press("Interferometer");
+    d.settle_rest();
+    let v = d.expect_result("interference");
+    assert_eq!(v["mode"], "detector", "{}", v["mode"]);
+    let (_, r, _) = d.result("interference").expect("the fringes");
+    let r = r.expect("a value").clone();
+    assert_eq!(r["beam1"], "test arm");
+    assert_eq!(r["beam2"], "reference arm");
+    assert!(r["path_difference_mm"].as_f64().unwrap() > 1.0);
+    d.press("Two-beam fringes");
+    d.choose("Beam 1 (sample)", 0, "reference arm");
+    d.settle_rest();
+    let (_, r, _) = d.result("interference").expect("the fringes");
+    let r = r.expect("a value");
+    assert_eq!([&r["beam1"], &r["beam2"]], ["reference arm", "test arm"]);
+}

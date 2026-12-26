@@ -864,15 +864,15 @@ class System:
         The medium after the inserted surface is its material (air if omitted)
         """
 
-    def interference(self, beam1: str = "1", beam2: str = "2", mode: Literal["pupil", "detector"] = "pupil", field: int = 1, wave: int | None = None, n: int = 64, scale: float = 1.0, xtilt: float = 0.0, ytilt: float = 0.0, pupil: int = 65, npx: int = 256, center: Sequence[float] | None = None, width: float | None = None, sample_power: float = 1.0, reference_power: float = 1.0, delay: float = 0.0, polarized: bool = False, sample_input: str = "x", reference_input: str = "x", quantity: Literal["intensity", "delta", "opd", "visibility", "sample", "reference"] = "intensity", out: str | PathLike[str] | None = None, float: bool = False, grid: bool = False, beams: str | None = None, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+    def interference(self, beam1: str | None = None, beam2: str | None = None, mode: Literal["pupil", "detector"] = "pupil", field: int = 1, wave: int | None = None, n: int = 64, scale: float = 1.0, xtilt: float = 0.0, ytilt: float = 0.0, pupil: int = 65, npx: int = 256, center: Sequence[float] | None = None, width: float | None = None, sample_power: float = 1.0, reference_power: float = 1.0, delay: float = 0.0, polarized: bool = False, sample_input: str = "x", reference_input: str = "x", quantity: Literal["intensity", "delta", "opd", "visibility", "sample", "reference"] = "intensity", out: str | PathLike[str] | None = None, float: bool = False, grid: bool = False, beams: str | None = None, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
         """Monochromatic interferogram: overlay the light of two configurations or states
 
         Monochromatic interferogram: overlay the light of two configurations (.zmx) or states (project file). mode pupil is on the pupil (like OpticStudio's Interferogram: Δ = scale·(W1 − W2) + (xtilt·px + ytilt·py)/2, I = (1 + cos 2πΔ)/2), detector is on the image surface (rays interpolated to pixels and fields summed). The out extension gives csv (grid, row = +y), json (summary and grid), tif (16 bit; 32-bit float with float) or png (16 bit)
 
         Settings (only the ones given are passed; the others take the defaults of the definition):
-            beam1: Beam 1 (sample): a configuration number (from 1) for .zmx, a state or beam name for a project file
-            beam2: Beam 2 (reference): the same; 0 or ref for the reference sphere (mode pupil only)
-            mode: On the pupil or on the image surface
+            beam1: Beam 1 (sample): a configuration number (from 1) for .zmx, a state or beam name for a project file. If omitted, 1 for .zmx; for a project file, the beam with the role sample, or the first of its two beams or two states
+            beam2: Beam 2 (reference): the same; 0 or ref for the reference sphere (mode pupil only). If omitted, 2 for .zmx; for a project file, the beam with the role reference, or the second of its two beams or two states
+            mode: On the pupil (each beam relative to its own chief ray, so a tilt or path difference between the beams gives no fringes) or on the image surface
             field: Field number (from 1)
             wave: Wavelength number (from 1; the primary wavelength if omitted)
             n: Pupil: grid side (an even number 4 or more)
@@ -886,7 +886,7 @@ class System:
             sample_power: Image: factor on the sample intensity
             reference_power: Image: factor on the reference intensity
             delay [mm]: Image: optical path added to the reference path
-            polarized: Image: overlay the fields of a polarization trace (input polarizations sample_input and reference_input; coatings from the system's coating files)
+            polarized: Image: without it, the intensity leaves out coatings, Fresnel losses and the splitting ratio. With it, overlay the fields of a polarization trace (input polarizations sample_input and reference_input; coatings from the system's coating files)
             sample_input: Image: input polarization of the sample (x, y, 45, rcp, lcp, etc.)
             reference_input: Image: input polarization of the reference
             quantity: Quantity to write: intensity or delta on the pupil; intensity, opd, visibility, sample or reference on the image

@@ -280,7 +280,7 @@ lensbench serve --pipe lb1 system.zmx                                  # TCP の
 {"method": "analyze", "params": {"cmd": "interference", "beam1": "1", "beam2": "2", "mode": "detector"}}
 ```
 
-- 2 つの光束は `load` の `cfg`・`state` によらず、`beam1`・`beam2`（状態の番号か、状態・光束の名前）で選ぶ。`beams`（光束の名前をカンマで区切るか `all`、`mode` は `detector`）なら 3 本以上の光束を重ねる（偏光なしでは光束ごとの瞳の平均の透過率を強さにかける。`beam_weight`）。
+- 2 つの光束は `load` の `cfg`・`state` によらず、`beam1`・`beam2`（.zmx は状態の番号、プロジェクトは状態・光束の名前）で選ぶ。省いたときの決まりは [CLI](cli.md) と同じ。`beams`（光束の名前をカンマで区切るか `all`、`mode` は `detector`）なら 3 本以上の光束を重ねる（偏光なしでは光束ごとの瞳の平均の透過率を強さにかける。`beam_weight`）。
   光束ごとにシステムのファイルをその状態で読み、読み込んだ後の変更（`set`・`edit`）を順に当てる
 - `set` のパラメータで、その光束のファイルの値が読み込んだシステムの変える前の値と違うもの（状態の表で状態ごとに値が違うもの）は当てず、
   結果の `notes` に書く。例: 状態 1 を読み込み、試料の腕だけの厚みを `set` すると、参照（状態 2）の厚みは変えない
