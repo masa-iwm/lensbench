@@ -106,6 +106,9 @@ pub fn interferogram(
     if v.is_empty() {
         invalid!("no point where the two beams overlap");
     }
+    if v.len() < crate::analysis::MIN_POINTS {
+        invalid!(code = lensbench_core::error::code::ALL_VIGNETTED; "no valid rays (all vignetted)");
+    }
     let pv =
         v.iter().cloned().fold(f64::MIN, f64::max) - v.iter().cloned().fold(f64::MAX, f64::min);
     let rms = crate::analysis::wave_rms::variance(&v, &amp).sqrt();

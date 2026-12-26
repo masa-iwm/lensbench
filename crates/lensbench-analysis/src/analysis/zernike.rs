@@ -611,10 +611,10 @@ pub fn zernike_with(
     } else {
         ZernBasis::new(kind, &nm)
     };
-    if v.is_empty() {
+    if v.len() < super::MIN_POINTS {
         invalid!(code = lensbench_core::error::code::ALL_VIGNETTED; "no valid rays (all vignetted)");
     }
-    if v.len() < nm.len().max(3) {
+    if v.len() < nm.len() {
         invalid!("{} valid rays are fewer than {} terms", v.len(), nm.len());
     }
     // 正規方程式 (AᵀA) c = Aᵀv を点の塊ごとに足し（塊の分け方と足す順は固定なので、値はスレッド数によらない）、

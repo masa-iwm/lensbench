@@ -515,6 +515,56 @@ SURF 4\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n"
     assert_eq!(vig(&s), 0);
 }
 
+/// カタログの玉として読む .zmx の、径の書いていない面（DIAM の行が無い）: 半直径は機械半径（MEMA）の値、同じガラスの反対側の面の方が
+/// 大きければその値になる。半径の空の浮動開口（FLAP 0 0 0）もその半径になり、光を止めない
+#[test]
+fn catalog_surface_without_a_diameter_takes_the_mechanical_one() {
+    use lensbench_core::surface::Aperture;
+    let load = |unit: &str, front: &str, back: &str| {
+        let txt = format!(
+            "{HEAD}SURF 1\n  STOP\n  TYPE STANDARD\n  CURV 0.02\n  DISZ 4\n  GLAS ___BLANK 1 0 1.5168 0 0 0 0 0 0\n{front}\
+SURF 2\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 40\n{back}\
+SURF 3\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n"
+        )
+        .replace("UNIT MM", &format!("UNIT {unit}"));
+        let opt = zmx::LoadOptions {
+            cfg: 1,
+            fixed_semi: true,
+            ..Default::default()
+        };
+        zmx::build(&zmx::parse_text(&txt).unwrap(), &opt, &[], None).unwrap()
+    };
+    let d6 = "  DIAM 6 1 0 0 1 \"\"\n  MEMA 6 0 0 0 1 \"\"\n";
+    let mema = |v: f64| format!("  MEMA {v} 0 0 0 1 \"\"\n");
+    let flap = format!("{}  FLAP 0 0 0\n", mema(6.0));
+    let s = load("MM", d6, &flap);
+    assert_eq!(s.surfaces[2].semi, 6.0);
+    assert_eq!(s.surfaces[2].ap, Aperture::Floating { semi: 6.0 });
+    let t = s
+        .try_trace(
+            lensbench_core::FieldSel::Index(0),
+            &[0.0, 0.5],
+            &[0.5, 0.0],
+            None,
+            None,
+            false,
+        )
+        .unwrap();
+    assert!(t.rays.iter().all(|r| r.vig == 0));
+    // 両面とも書いていない・機械半径が玉より小さい・大きい（固定の径はファイルのまま）・機械半径も無い
+    let semis = |front: &str, back: &str| {
+        let s = load("MM", front, back);
+        assert!(s.surfaces.iter().all(|d| !d.semi_auto));
+        [s.surfaces[1].semi, s.surfaces[2].semi]
+    };
+    assert_eq!(semis(&mema(2.5), &mema(2.5)), [2.5, 2.5]);
+    assert_eq!(semis(d6, &mema(4.0)), [6.0, 6.0]);
+    assert_eq!(semis(d6, &mema(7.0)), [6.0, 7.0]);
+    assert_eq!(semis(d6, ""), [6.0, 6.0]);
+    // レンズ単位は mm に直す
+    assert_eq!(load("CM", d6, &flap).surfaces[2].semi, 60.0);
+}
+
 /// 機械半径のピックアップ（OpticStudio 2026 R1.01 の実測: MEMA 値 2 元の面 0 倍率、値は元の面の機械半径の表示の値 × 倍率）。
 /// 読み書きで保たれ、元の面の機械半径に追従する。自動の機械半径は今の値で書く。機械半径の自動・固定・ピックアップ以外のソルブは自動にして注意を出す
 #[test]

@@ -383,7 +383,7 @@ pub fn parse_text(txt: &str) -> Result<Raw> {
             // DIAM と同じ形 MEMA 値 2 元の面 列 倍率 "マクロ"（列は 0 だけ、オフセットなし。OpticStudio 2026 R1.01 で実測）
             // 機械半径は追跡に効かない（縁の厚み・体積・図だけ）ので、知らないソルブ・0 でない列は止めずに自動にして注意を出す
             "MEMA" => match t.get(2).copied().unwrap_or("0") {
-                "0" => {}
+                "0" => s.mema_auto = t.get(1).and_then(|v| fv(v).ok()).unwrap_or(0.0),
                 "1" => s.mema = Some(num(1)?),
                 "3" => {
                     s.mema = Some(num(1)?);

@@ -61,6 +61,8 @@ pub struct RawSurf {
     pub diam_fixed: bool,
     /// 固定した機械半径（MEMA の 2 番目が 1 の値。自動は None）
     pub mema: Option<f64>,
+    /// 自動の機械半径としてファイルに書いてある値（なければ 0）。カタログの玉の、径の書いていない面の半直径に使う
+    pub mema_auto: f64,
     /// チップゾーン（OEMA）
     pub oema: f64,
     pub comment: String,

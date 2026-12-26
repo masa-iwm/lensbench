@@ -78,6 +78,28 @@ fn analyses_skip_a_fully_vignetted_field() {
     }
 }
 
+/// 主光線だけが届く系（半径 0 で固定した面）: 波面・Zernike は P-V 0 と出さず、全部けられた視野と同じ誤りにする
+#[test]
+fn a_lone_chief_ray_is_not_a_perfect_wavefront() {
+    let f = std::env::temp_dir().join(format!("lb_lone_chief_{}.json", std::process::id()));
+    std::fs::write(
+        &f,
+        r#"{"wavelengths": [{"um": 0.5876}], "aperture": {"type": "epd", "value": 1},
+        "fields": {"type": "angle", "points": [[0, 0]]},
+        "blocks": [{"type": "stop", "semi": 0.5}, {"type": "air", "t": 1},
+            {"type": "lens", "source": {"surfaces": [
+                {"radius": 50, "t": 3, "medium": 1.5, "semi": 5},
+                {"semi": 5, "aperture": {"type": "circular", "max": 1e-9}}]}},
+            {"type": "air", "t": 90}]}"#,
+    )
+    .unwrap();
+    for cmd in ["wavefront", "zernike"] {
+        let (ok, out, err) = run(&[cmd, f.to_str().unwrap(), "--json"]);
+        assert!(!ok && err.contains("all vignetted"), "{cmd}: {out} {err}");
+    }
+    std::fs::remove_file(&f).ok();
+}
+
 /// 日本語の表示でも結果の warnings は英語の文だけ（けられた視野の注意と格子の注意が日英で混ざらない）。
 /// 標準エラーの注意は訳す
 #[test]

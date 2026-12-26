@@ -45,6 +45,10 @@ pub struct Wavefront {
     pub rms: f64,
 }
 
+/// 波面の P-V・RMS を出すのに要る、像面に届いた点の数。1〜2 点（半径 0 で固定した面を通る主光線だけなど）では、
+/// 収差が無いのと区別の付かない 0 になるので、全部けられたのと同じ扱いにする
+pub(crate) const MIN_POINTS: usize = 3;
+
 pub fn wavefront(
     s: &System,
     field: FieldSel,
@@ -59,7 +63,7 @@ pub fn wavefront(
     let (v, a): (Vec<f64>, Vec<f64>) = (0..r.len())
         .filter_map(|q| r.get(q).map(|d| (d, r.amp[q])))
         .unzip();
-    if v.is_empty() {
+    if v.len() < MIN_POINTS {
         invalid!(code = lensbench_core::error::code::ALL_VIGNETTED; "no valid rays (all vignetted)");
     }
     let rms = wave_rms::variance(&v, &a).sqrt();

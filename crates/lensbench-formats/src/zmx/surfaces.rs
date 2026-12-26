@@ -44,7 +44,47 @@ impl Ctx<'_> {
             after.push(a);
             sf.push(d);
         }
+        if self.opt.fixed_semi {
+            self.fill_semi(&mut sf);
+        }
         Ok((sf, after))
+    }
+
+    /// カタログの玉の、自動で径が書いていない面（DIAM の行が無い。値は 0）の半直径を、ファイルの機械半径（MEMA。自動でも
+    /// 値は書いてある）で埋める。0 のまま固定すると浮動開口が光を全部止め、玉の径も 0 になる。同じガラスの両側の面は
+    /// 1 つの玉なので、大きい方の値にする（円柱レンズの後ろの面などは、自動の機械半径が光線の高さのままで玉より小さい）
+    fn fill_semi(&self, sf: &mut [Surface]) {
+        let raws = &self.raw.surfs;
+        let listed = |k: usize, sf: &[Surface]| {
+            let mech = raws[k].mema.unwrap_or(raws[k].mema_auto);
+            sf[k].semi.max(mech)
+        };
+        let glass = |k: usize, sf: &[Surface]| {
+            !sf[k].is_coord_break() && !sf[k].is_mirror() && !matches!(sf[k].mat, M::Air)
+        };
+        let found: Vec<(usize, f64)> = (1..sf.len().saturating_sub(1))
+            .filter(|&k| {
+                sf[k].semi == 0.0
+                    && raws[k].diam_mode.unwrap_or(0) == 0
+                    && !self.ops.contains_key(&("SDIA".to_string(), k as i64))
+            })
+            .map(|k| {
+                let mut r = listed(k, sf);
+                if glass(k, sf) {
+                    r = r.max(listed(k + 1, sf));
+                }
+                if k > 1 && glass(k - 1, sf) {
+                    r = r.max(listed(k - 1, sf));
+                }
+                (k, r)
+            })
+            .collect();
+        for (k, r) in found {
+            sf[k].semi = r;
+            if let Aperture::Floating { semi } = &mut sf[k].ap {
+                *semi = r;
+            }
+        }
     }
 
     /// 面 k。面の後の傾き偏心のピックアップと、面の後の媒質の屈折率（波長ごと、nprev は前の媒質）も返す

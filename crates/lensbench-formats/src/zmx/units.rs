@@ -40,6 +40,7 @@ pub(super) fn to_mm(raw: &Raw, unit: &str) -> Result<Raw> {
         if let Some(d) = sf.mema.as_mut() {
             len(d);
         }
+        len(&mut sf.mema_auto);
         len(&mut sf.oema);
         // PARM: 面タイプごとの単位
         let mut parm = BTreeMap::new();
