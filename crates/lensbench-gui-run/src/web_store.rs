@@ -5,6 +5,7 @@
 //! 設定（フォルダ・最近のファイル・並び）は eframe がブラウザの localStorage に残す。
 
 use lensbench_core::vfs::sync;
+use lensbench_gui_base::browser_files::Places;
 use std::cell::Cell;
 use wasm_bindgen::prelude::*;
 
@@ -154,14 +155,49 @@ pub fn flush() {
     }
 }
 
+/// ダウンロードの置き場（[`Places::downloads`]）に書かれたファイルを、ブラウザのダウンロードにして置き場から消す（毎フレーム呼ぶ）
+pub fn downloads() {
+    let Ok(files) = lensbench_core::vfs::read_dir(Places::default().downloads()) else {
+        return;
+    };
+    for p in files {
+        // 書きかけ（別の名前に書いてから置き換える）は待つ
+        if p.extension().is_some_and(|e| e == "tmp") || !lensbench_core::vfs::is_file(&p) {
+            continue;
+        }
+        let Ok(b) = lensbench_core::vfs::read(&p) else {
+            continue;
+        };
+        let name = p
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "lensbench".into());
+        download(&name, &b);
+        let _ = lensbench_core::vfs::remove_file(&p);
+    }
+}
+
+/// バイト列をブラウザのダウンロードにする（Blob の URL を a 要素で開く）
+fn download(name: &str, b: &[u8]) {
+    let run = || -> Option<()> {
+        let arr = js_sys::Uint8Array::from(b);
+        let parts = js_sys::Array::of1(&arr);
+        let blob = web_sys::Blob::new_with_u8_array_sequence(&parts).ok()?;
+        let url = web_sys::Url::create_object_url_with_blob(&blob).ok()?;
+        let doc = web_sys::window()?.document()?;
+        let a: web_sys::HtmlAnchorElement = doc.create_element("a").ok()?.dyn_into().ok()?;
+        a.set_href(&url);
+        a.set_download(name);
+        a.click();
+        // URL はすぐ消すとダウンロードが始まらないブラウザがあるので残す（ページを閉じれば消える）
+        Some(())
+    };
+    let _ = run();
+}
+
 /// ブラウザに残したファイルを全部消す（置き場からも）
 pub fn clear() {
-    for (p, _) in lensbench_core::vfs::files() {
-        let s = p.to_string_lossy();
-        if kept(&s) {
-            let _ = lensbench_core::vfs::remove_file(&p);
-        }
-    }
+    Places::default().clear();
     SEQ.with(|s| s.set(Some(sync::seq())));
     wasm_bindgen_futures::spawn_local(async {
         if let Err(e) = store_clear().await {
@@ -171,14 +207,6 @@ pub fn clear() {
             );
         }
     });
-}
-
-/// ブラウザに残しているファイルの数と大きさの合計 [バイト]
-pub fn usage() -> (usize, u64) {
-    lensbench_core::vfs::files()
-        .into_iter()
-        .filter(|(p, _)| kept(&p.to_string_lossy()))
-        .fold((0, 0), |(n, s), (_, b)| (n + 1, s + b))
 }
 
 /// ガラス・レンズのフォルダのうち、[`KEEP`] の下で置き場に無いものを外す

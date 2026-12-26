@@ -308,7 +308,7 @@ impl App {
     /// ブラウザに残したファイルとユーザーカタログを消す
     #[cfg(target_arch = "wasm32")]
     fn kept_files_ui(&mut self, ui: &mut Ui) {
-        let (n, b) = crate::web_store::usage();
+        let (n, b) = lensbench_gui_base::browser_files::Places::default().usage();
         if ui
             .add_enabled(
                 n > 0,

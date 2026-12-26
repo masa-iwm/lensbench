@@ -157,10 +157,9 @@ impl CatSave {
                             if let (Ok(b), Some(n)) =
                                 (lensbench_core::vfs::read(&cat), cat.file_name())
                             {
-                                let _ = lensbench_core::vfs::write(
-                                    std::path::Path::new(crate::files::DOWNLOADS).join(n),
-                                    b,
-                                );
+                                let to = lensbench_gui_base::browser_files::Places::default()
+                                    .download(&n.to_string_lossy());
+                                let _ = lensbench_core::vfs::write(to, b);
                             }
                         }
                     }

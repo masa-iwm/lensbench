@@ -12,6 +12,8 @@
 //!   [`flush_downloads`]（毎フレーム）がブラウザのダウンロードにして置き場から消す
 //! - 窓に落としたファイル（[`dropped`]）も `/uploads/` に入れる
 
+#[cfg(target_arch = "wasm32")]
+use lensbench_gui_base::browser_files::{name_only, wanted, Places};
 use std::path::PathBuf;
 
 /// ファイルを選ぶ窓の設定（ネイティブは rfd の FileDialog に渡す）
@@ -116,25 +118,12 @@ impl FileDialog {
             format!("lensbench.{ext}")
         });
         // メニューの「… に保存」の後なら、その置き場の新しいファイル（web_cloud.rs）
-        if let Some(p) = crate::web_cloud::take_save_path(&file_name_only(&name)) {
+        if let Some(p) = crate::web_cloud::take_save_path(&name_only(&name)) {
             return p;
         }
-        Some(PathBuf::from(DOWNLOADS).join(file_name_only(&name)))
+        Some(Places::default().download(&name))
     }
 }
-
-/// 名前のファイル名の部分（パスの区切りを取る）
-#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
-fn file_name_only(n: &str) -> String {
-    n.rsplit(['/', '\\']).next().unwrap_or(n).to_string()
-}
-
-/// wasm: ダウンロードにするファイルを書く場所
-#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
-pub(crate) const DOWNLOADS: &str = "/downloads";
-/// wasm: 読み込んだファイルを置く場所
-#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
-pub(crate) const UPLOADS: &str = "/uploads";
 
 /// ファイルを開く。`start` のフレームで選び始め、選んだファイルを返す（ネイティブはその場で返す。
 /// wasm は選び終わった後のフレームで、同じ `id` の呼び出しが返す）
@@ -449,7 +438,7 @@ pub(crate) fn writes_back(p: &std::path::Path) -> bool {
 /// wasm: `/downloads/` に書かれたファイルをブラウザのダウンロードにする（毎フレーム呼ぶ）。ネイティブは何もしない
 pub(crate) fn flush_downloads() {
     #[cfg(target_arch = "wasm32")]
-    web::flush_downloads();
+    crate::web_store::downloads();
 }
 
 /// 結果が出たときに画面を描き直させる（選び終わったときに使う）
@@ -577,7 +566,6 @@ mod web {
     use super::*;
     use std::cell::RefCell;
     use std::collections::HashMap;
-    use wasm_bindgen::JsCast;
 
     thread_local! {
         /// 選び終わったファイル（id → パス）
@@ -607,19 +595,6 @@ mod web {
         });
     }
 
-    /// 読み込むたびに別のフォルダにする（同じ名前のファイルを読み直しても前のものと混ざらない。
-    /// ブラウザに残した前のフォルダとも重ねない）
-    fn next_dir() -> PathBuf {
-        use std::sync::atomic::{AtomicU64, Ordering};
-        static N: AtomicU64 = AtomicU64::new(1);
-        loop {
-            let d = PathBuf::from(UPLOADS).join(N.fetch_add(1, Ordering::Relaxed).to_string());
-            if !lensbench_core::vfs::exists(&d) {
-                return d;
-            }
-        }
-    }
-
     pub(super) fn pick(id: &str, d: FileDialog, folder: bool) {
         let id = id.to_string();
         let mut a = rfd::AsyncFileDialog::new();
@@ -634,28 +609,18 @@ mod web {
             let Some(files) = a.pick_files().await else {
                 return;
             };
-            let dir = next_dir();
-            // 形式の並びの番号（どれでもなければ最後）とパス
-            let mut got: Vec<(usize, PathBuf)> = Vec::new();
+            let dir = Places::default().fresh();
+            let mut got = Vec::new();
             for f in files {
-                let name = file_name_only(&f.file_name());
-                let p = dir.join(&name);
-                if lensbench_core::vfs::write(&p, f.read().await).is_err() {
-                    continue;
+                let p = dir.join(name_only(&f.file_name()));
+                if lensbench_core::vfs::write(&p, f.read().await).is_ok() {
+                    got.push(p);
                 }
-                let low = name.to_ascii_lowercase();
-                let of = |e: &String| low.ends_with(&format!(".{}", e.to_ascii_lowercase()));
-                got.push((exts.iter().position(of).unwrap_or(exts.len()), p));
             }
-            let known = |g: &(usize, PathBuf)| g.0 < exts.len();
             let out = if folder {
                 vec![dir]
-            } else if d.several && got.iter().any(known) {
-                got.into_iter().filter(known).map(|g| g.1).collect()
             } else {
-                // 1 つだけ開くなら、形式の並びで先に来る拡張子のファイル（無ければ最初のファイル）
-                let first = got.into_iter().min_by_key(|g| g.0);
-                first.map(|g| g.1).into_iter().collect()
+                wanted(got, &exts, d.several)
             };
             done(&id, out);
         });
@@ -667,58 +632,19 @@ mod web {
     /// 一緒に落としたファイルは同じフォルダに置く（系のファイルが隣のファイルを読める）
     pub(super) fn read_dropped(files: Vec<egui::DroppedFileHandle>) {
         wasm_bindgen_futures::spawn_local(async move {
-            let dir = next_dir();
+            let dir = Places::default().fresh();
             let mut out = Vec::new();
             for f in files {
                 let Ok(bytes) = f.bytes_async().await else {
                     continue;
                 };
-                let p = dir.join(file_name_only(&f.path().to_string_lossy()));
+                let p = dir.join(name_only(&f.path().to_string_lossy()));
                 if lensbench_core::vfs::write(&p, bytes).is_ok() {
                     out.push(p);
                 }
             }
             done(DROPPED, out);
         });
-    }
-
-    pub(super) fn flush_downloads() {
-        let Ok(files) = lensbench_core::vfs::read_dir(DOWNLOADS) else {
-            return;
-        };
-        for p in files {
-            // 書きかけ（別の名前に書いてから置き換える）は待つ
-            if p.extension().is_some_and(|e| e == "tmp") || !lensbench_core::vfs::is_file(&p) {
-                continue;
-            }
-            let Ok(b) = lensbench_core::vfs::read(&p) else {
-                continue;
-            };
-            let name = p
-                .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_else(|| "lensbench".into());
-            download(&name, &b);
-            let _ = lensbench_core::vfs::remove_file(&p);
-        }
-    }
-
-    /// バイト列をブラウザのダウンロードにする（Blob の URL を a 要素で開く）
-    fn download(name: &str, b: &[u8]) {
-        let run = || -> Option<()> {
-            let arr = js_sys::Uint8Array::from(b);
-            let parts = js_sys::Array::of1(&arr);
-            let blob = web_sys::Blob::new_with_u8_array_sequence(&parts).ok()?;
-            let url = web_sys::Url::create_object_url_with_blob(&blob).ok()?;
-            let doc = web_sys::window()?.document()?;
-            let a: web_sys::HtmlAnchorElement = doc.create_element("a").ok()?.dyn_into().ok()?;
-            a.set_href(&url);
-            a.set_download(name);
-            a.click();
-            // URL はすぐ消すとダウンロードが始まらないブラウザがあるので残す（ページを閉じれば消える）
-            Some(())
-        };
-        let _ = run();
     }
 }
 

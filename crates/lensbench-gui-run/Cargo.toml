@@ -45,6 +45,13 @@ web-sys = { version = "0.3", features = [
     "ErrorEvent",
     "Event",
     "console",
+    "Document",
+    "Element",
+    "HtmlElement",
+    "HtmlAnchorElement",
+    "Node",
+    "Blob",
+    "Url",
 ] }
 
 [dev-dependencies]

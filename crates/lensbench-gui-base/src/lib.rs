@@ -7,6 +7,7 @@
 //! - 訳を引く口（[`i18n`]）
 //! - カタログの部品の区画の絞り込みと高さの分け方（[`parts`]）
 //! - 区画の枠の大きさとたたみ（[`frame`]）
+//! - ブラウザでのファイルの置き場（[`browser_files`]）
 //! - コマンドパレットの絞り込みと並び（[`palette`]）
 //! - 書き換える表のセルの型・表の口・行の操作・貼り付けの段取り（[`sheet`]）
 //! - 表と表計算の行き来（[`table_io`]）
@@ -17,6 +18,7 @@
 pub mod ana_params;
 pub mod analyses;
 pub mod argform;
+pub mod browser_files;
 pub mod choices;
 pub mod colors;
 pub mod frame;
