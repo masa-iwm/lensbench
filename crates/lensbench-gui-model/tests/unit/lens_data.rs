@@ -574,3 +574,41 @@ fn a_number_changes_only_that_number_in_the_selected_rows() {
     assert_eq!(of("N-BK7", None, &all), same("N-BK7", &[0, 1, 2]));
     assert_eq!(of("1.5,60", Some(0), &[0]), []);
 }
+
+/// 群の解除で消えるものに、置き方の全部と、状態の `set`・ピックアップで決めたものが出る
+#[test]
+fn ungrouping_lists_every_setting_of_the_group() {
+    let lost = |group: Value, states: Value| {
+        let mut g = json!({"type": "group", "id": "G", "blocks": [{"type": "lens", "id": "L1",
+            "source": {"surfaces": [{"radius": 40, "medium": 1.5, "t": 4}, {"radius": 0}]}}]});
+        for (k, x) in group.as_object().unwrap() {
+            g[k] = x.clone();
+        }
+        let p: lensbench_project::Project = serde_json::from_value(json!({
+            "wavelengths": [{"um": 0.55}], "aperture": {"type": "epd", "value": 8},
+            "blocks": [{"type": "stop", "semi": 4}, g], "states": states
+        }))
+        .unwrap();
+        let view = lensbench_docedit::doc_view::DocView::build(&p, None, &Default::default());
+        let mut list = groups(&view, &p.states);
+        assert_eq!(list.len(), 1);
+        list.remove(0).1
+    };
+    let to = |item: &str| json!({"to": {"block": "G", "item": item}, "offset": 1});
+    assert_eq!(lost(json!({}), json!([{"name": "a"}])), None);
+    let own = json!({"role": "zoom", "shift": 1.5, "decenter": [0.5, 0], "tilt": [2, 0, -1], "on": false});
+    assert_eq!(
+        lost(own, json!([])).unwrap(),
+        "role zoom, shift 1.5 mm, decenter 0.5, 0 mm, tilt 2, 0, -1°, OFF"
+    );
+    // 状態は 1 つにつき 1 回数え、ほかのブロックを指すピックアップは数えない
+    let states = json!([
+        {"name": "a", "set": {"G": {"shift": 1, "decenter": [1, 0]}}, "picks": [to("shift"), to("tilt/0"), to("tilt/2")]},
+        {"name": "b", "picks": [to("shift"), {"to": {"block": "L1", "item": "decenter/0"}}]},
+        {"name": "c", "set": {"G": {"on": false}, "L1": {"tilt": [1, 0, 0]}}}
+    ]);
+    assert_eq!(
+        lost(json!({}), states).unwrap(),
+        "shift in 2 states, decenter in 1 states, tilt in 1 states, ON/OFF in 1 states"
+    );
+}

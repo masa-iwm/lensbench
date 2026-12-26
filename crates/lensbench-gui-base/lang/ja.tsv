@@ -1824,6 +1824,11 @@ The range covers only part of a group (select the whole group, or only inside it
 role {}	役割 {}
 shift {} mm	移動 {} mm
 shift in {} states	{} 個の状態の移動
+decenter {}, {} mm	偏心 {}, {} mm
+decenter in {} states	{} 個の状態の偏心
+tilt {}, {}, {}°	チルト {}, {}, {}°
+tilt in {} states	{} 個の状態のチルト
+ON/OFF in {} states	{} 個の状態の ON/OFF
 Group the element of surface {}	面 {} の要素を群にする
 Group the elements of surfaces {}–{}	面 {}–{} の要素を群にする
 Group name	群の名前

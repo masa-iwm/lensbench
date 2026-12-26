@@ -48,6 +48,8 @@ pub struct DocGroup {
     pub shift: f64,
     /// 今の状態の移動（状態が書いていなければ None）
     pub state_shift: Option<f64>,
+    /// 基本の置き方（ON/OFF・偏心・チルト）
+    pub place: lensbench_project::Place,
 }
 
 /// 木を見て、群（並びごとに、並びの群を前から入れ子ごと、その後に並びの BS の口の先）・BS の有無・面の並びの
@@ -74,6 +76,7 @@ impl TreeScan<'_> {
                 role,
                 shift,
                 blocks,
+                place,
                 ..
             } = b
             {
@@ -91,6 +94,7 @@ impl TreeScan<'_> {
                     role,
                     shift: *shift,
                     state_shift,
+                    place: place.clone(),
                 });
                 self.groups_in(blocks);
             }
