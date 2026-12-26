@@ -535,6 +535,58 @@ fn surrogate_falls_back_to_full() {
     assert_eq!(a.sensitivity, b.sensitivity);
 }
 
+/// 試行を at 回終えた知らせで止める
+fn stopped_at(spec: &McSpec, at: usize) -> tolerance::McResult {
+    use lensbench_core::par::{self, CancelToken, Event};
+    let token = CancelToken::new();
+    let stop = token.clone();
+    let hear = std::sync::Arc::new(move |e: &Event| {
+        if matches!(e, Event::Count(c) if c.done >= at) {
+            stop.cancel();
+        }
+    });
+    par::with_cancel(Some(&token), || {
+        par::with_progress(Some(hear), || tolerance::run(spec))
+    })
+    .unwrap()
+}
+
+/// 代理モデルの計算を途中で止めても、終わった試行と感度が残る
+#[test]
+fn surrogate_stopped_keeps_finished_trials() {
+    let mut spec = a0_spec(4000);
+    // 知らせの数には、感度の評価（公差 1 つに 2 回）も入る
+    let sens = 2 * spec.tols.len();
+    let r = stopped_at(&spec, 200 + sens);
+    assert!(r.cancelled);
+    let n = r.trials.len();
+    assert!((200..4000).contains(&n), "{n}");
+    assert!(r.trials.iter().all(|t| t.eval.is_some()));
+    // 公差は先に評価するので、感度は全部残る
+    assert_eq!(r.sensitivity.len(), spec.tols.len());
+    // 等間隔の抜き取りは済んでいて、残った試行は確かめてある
+    let info = r.surrogate.as_ref().unwrap();
+    assert!(!info.fell_back && !info.checks.is_empty(), "{info:?}");
+    // 抜き取りの試行まで進まないうちに止めても、残す値は確かめてある
+    let r = stopped_at(&spec, 1);
+    assert!(!r.surrogate.as_ref().unwrap().checks.is_empty());
+    // 感度だけのときも
+    spec.trials = 0;
+    let r = stopped_at(&spec, 1);
+    assert!(r.cancelled && !r.sensitivity.is_empty());
+    assert!(!r.surrogate.as_ref().unwrap().checks.is_empty());
+    spec.trials = 4000;
+    // 差が許容を超えたら、代理の値は残さず、全追跡で確かめた試行だけ
+    spec.surrogate_tol = 1e-12;
+    let r = stopped_at(&spec, 200);
+    assert!(r.cancelled && r.surrogate.as_ref().unwrap().fell_back);
+    assert_eq!(r.trials.len(), 50);
+    spec.method = McMethod::Full;
+    spec.trials = 1;
+    let full = tolerance::run(&spec).unwrap();
+    assert_eq!(r.trials[0], full.trials[0]);
+}
+
 /// 2 構成の A0（2 つ目は中ほどの間隔を 0.05 mm 広げた系）の、感度だけの設定。公差は params の 1 つずつ
 fn a0_two_configs(var: Var, params: &[Param]) -> McSpec {
     let s = load("A0");

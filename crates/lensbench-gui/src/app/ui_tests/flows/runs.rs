@@ -228,6 +228,35 @@ fn flow_run_history_and_comparison() {
     d.expect(&run_name(k), "the button is gone");
 }
 
+/// 公差を回し、合格の線を入れると合格率が出る。系を変えるとカードと履歴に「前のシステムの結果」と出て、戻すと消える
+#[test]
+fn flow_run_tolerance_pass_rate_and_previous_system() {
+    let mut d = Drive::new("run pass", open(P6));
+    let k = RunKind::Tolerance;
+    d.menu(&["Run", "Tolerance"]);
+    d.type_into("Trials", 0, "20");
+    d.press_run();
+    assert_eq!(d.run(k).error(), None);
+    d.press("Pass limit");
+    assert!(
+        d.texts().iter().any(|t| t.starts_with("Pass rate: 90.0 %")),
+        "[run pass] {:?}",
+        d.texts()
+    );
+    let old = "Results of the previous system: it changed after this run started (run again)";
+    assert!(!d.says(old));
+    let t0 = d.app().c.d.doc.truth_ref().clone();
+    let mut t1 = t0.clone();
+    t1.aperture.value *= 0.9;
+    let ops = lensbench_project::doc_ops::diff(&t0, &t1).unwrap();
+    d.h.state_mut().c.apply_doc_ops(&ops).unwrap();
+    d.settle();
+    assert!(d.says(old), "[run pass] no mark on the old result");
+    d.h.state_mut().c.msgs.push(Msg::Undo(true, 1));
+    d.settle();
+    assert!(!d.says(old), "[run pass] the mark stays");
+}
+
 /// 右の設定と表のタブ: 変数が無い間は回さずに理由を見せる → 変数のタブで足すと回せる → 表の頭で種類を替える → 公差の
 /// 表・補償子 → 欄の誤りで回せない → 「…」から設定を保存 → 引き出しで種類を替えると表と設定も替わる
 #[test]
@@ -628,9 +657,7 @@ fn flow_run_nsc_and_branches() {
     d.h.state_mut().c.apply_doc_ops(&ops).unwrap();
     d.settle();
     assert_eq!(d.branches(), 0, "[run nsc] old branches on the new system");
-    assert!(d.says(
-        "The system changed after this run, so its branches are not drawn on the layout (run again)"
-    ));
+    assert!(d.says("Its branches are not drawn on the layout"));
     d.h.state_mut().c.msgs.push(Msg::Undo(true, 1));
     d.settle();
     assert_eq!(d.branches(), n, "[run nsc] the branches don't come back");

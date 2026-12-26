@@ -139,6 +139,7 @@ impl App {
         self.c.show_emptied();
         self.c.auto_build();
         self.c.notices_tick();
+        self.c.mark_outdated_runs();
         self.sync_stray(ctx);
         self.nsc_request(ctx);
         self.bs_at_request(ctx);

@@ -134,6 +134,9 @@ impl Core {
         if let Some(n) = &r.note {
             ui.colored_label(theme::warn(ui.visuals()), n);
         }
+        if let Some(o) = r.outdated.filter(|_| r.result.result.is_some()) {
+            ui.colored_label(theme::warn(ui.visuals()), o.text());
+        }
         // 比べる表は結果の表の上に（表は長く、低いパネルでは下が隠れる）
         if let Some(b) = p.runs.versus(k) {
             egui::CollapsingHeader::new(RichText::new(tr("Comparison")).strong())
@@ -142,7 +145,7 @@ impl Core {
                 .show(ui, |ui| {
                     egui::ScrollArea::horizontal()
                         .id_salt("run_versus_h")
-                        .show(ui, |ui| run_out_ui::show(ui, &[versus(r, b)]));
+                        .show(ui, |ui| run_out_ui::show(ui, &versus(r, b)));
                 });
         }
         if let Some(t) = no_result(r) {

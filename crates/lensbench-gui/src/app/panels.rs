@@ -70,6 +70,8 @@ pub(super) struct DocPanels {
     pub(super) runs: crate::run_data::Runs,
     /// 反映の印を文書に合わせたときの文書の版
     pub(super) runs_rev: u64,
+    /// 結果に「前のシステムの結果」の印を付け直したときの、系の世代と履歴の番号
+    pub(super) runs_marked: (u64, u64),
     /// タブ「定義」の一覧で選んだ物
     pub(super) def_sel: lensbench_gui_model::definitions::DefSel,
     /// タブ「定義」の「システムの表から写す」の一覧
@@ -117,6 +119,7 @@ impl Default for DocPanels {
             run_size: Default::default(),
             runs: Default::default(),
             runs_rev: 0,
+            runs_marked: (0, 0),
             def_sel: Default::default(),
             sys_tables: Default::default(),
             sys_doc: None,

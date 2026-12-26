@@ -326,7 +326,11 @@ mod tests {
         win.set_tool_sets(&v["set"]);
         recv.set = Some(win.tool_sets());
         // 公差の結果の図の見方も両向きに写る
-        win.tol_view = lensbench_gui_model::run_out::tol::TolView { sel: 2, cdf: true };
+        win.tol_view = lensbench_gui_model::run_out::tol::TolView {
+            sel: 2,
+            cdf: true,
+            pass: Some(0.1),
+        };
         let f = recv.changed(win.tool_sets()).unwrap();
         let super::super::copy_panel::Fwd::Tool { set } = f else {
             panic!("{f:?}")
@@ -340,7 +344,11 @@ mod tests {
         win.set_tool_sets(&v["set"]);
         assert_eq!(
             win.tol_view,
-            lensbench_gui_model::run_out::tol::TolView { sel: 1, cdf: true }
+            lensbench_gui_model::run_out::tol::TolView {
+                sel: 1,
+                cdf: true,
+                pass: Some(0.1)
+            }
         );
     }
 

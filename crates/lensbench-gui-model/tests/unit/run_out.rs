@@ -82,9 +82,17 @@ fn comp_dists_and_histogram() {
     assert_eq!(d[0].values, vec![0.1, -0.2]);
     assert_eq!(d[1].name, "M.tilt [′]");
     // 前の結果で選んだ番号が無ければ最後の物。累積分布は小さい順
-    let v = TolView { sel: 5, cdf: true };
+    let v = TolView {
+        sel: 5,
+        cdf: true,
+        ..Default::default()
+    };
     assert_eq!(c.picked(&v), 1);
-    let v = TolView { sel: 0, cdf: true };
+    let v = TolView {
+        sel: 0,
+        cdf: true,
+        ..Default::default()
+    };
     let Some(Part::Plot(p)) = c.plot(&v) else {
         panic!("no plot")
     };
@@ -103,6 +111,42 @@ fn comp_dists_and_histogram() {
     let c = Comps::of(&none);
     assert!(c.table().is_empty() && !c.has_plot() && c.plot(&TolView::default()).is_none());
     assert!(tol::tail(&none).is_empty());
+}
+
+/// 合格の線を引くと合格率が出る。追跡できなかった試行は不合格。図のポインタの所の割合も同じ数え方
+#[test]
+fn tolerance_pass_rate_counts_failed_trials() {
+    let r = ToleranceReport {
+        trials: 5,
+        failed: 1,
+        cdf: vec![0.1, 0.2, 0.3, 0.4],
+        ..Default::default()
+    };
+    assert_eq!(tol::pass_rate(&r, 0.3), (60.0, 3));
+    assert_eq!(tol::pass_rate(&r, 0.05), (0.0, 0));
+    assert_eq!(tol::first_pass(&r), Some(0.4));
+    let plain = tol::merit(&r, &TolView::default());
+    let [Part::Plot(p)] = &plain[..] else {
+        panic!("{plain:?}")
+    };
+    assert!(p.at.is_empty());
+    let said = |x: f64| p.read(x).unwrap();
+    assert!(said(0.25).contains("40.0 %"), "{}", said(0.25));
+    assert!(said(0.05).contains(" 0.0 %"), "{}", said(0.05));
+    assert!(said(9.0).contains("80.0 %"), "{}", said(9.0));
+    let v = TolView {
+        pass: Some(0.3),
+        ..Default::default()
+    };
+    let with = tol::merit(&r, &v);
+    let [Part::Line { text, .. }, Part::Plot(p)] = &with[..] else {
+        panic!("{with:?}")
+    };
+    assert!(text.contains("60.0 %"), "{text}");
+    assert_eq!(p.at.len(), 1);
+    assert_eq!(p.at[0].1, 0.3);
+    let none = ToleranceReport::default();
+    assert!(tol::merit(&none, &v).is_empty() && tol::first_pass(&none).is_none());
 }
 
 /// 単位の無い評価関数には理由の説明が付き、開いている系に効かない変数はその行に書く

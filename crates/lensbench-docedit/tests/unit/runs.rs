@@ -2,7 +2,7 @@
 
 use lensbench_docedit::gui_view::GuiView;
 use lensbench_docedit::runs::{
-    compare, plan_text, Base, Progress, RunKind, RunState, Runs, Summary, KEEP,
+    compare, plan_text, Base, Outdated, Progress, RunKind, RunState, Runs, Summary, KEEP,
 };
 use lensbench_project::{doc_ops, Project};
 use serde_json::{json, Value};
@@ -185,6 +185,67 @@ fn the_base_is_the_document_and_the_open_state() {
     let b = Base::of(&unnamed(2.0), &v);
     assert!(b.is(&doc(1.0, 2.0), &v));
     assert!(!b.is(&doc(1.0, 2.5), &v));
+}
+
+/// 系を変えると前の結果に印が付き、戻すと消える。反映したままの結果と、状態によらないズーム軌跡の見え方の違いには付けない。
+/// 違う系から始めた実行を比べると、そのことが分かる
+#[test]
+fn results_of_an_earlier_system_are_marked() {
+    let (v, mut tele) = (GuiView::default(), GuiView::default());
+    tele.state = Some("tele".into());
+    let mut r = R::default();
+    let start = |r: &mut R, k: RunKind, t: f64| {
+        let id = r.begin(k, json!({}), false, Some(Base::of(&doc(1.0, t), &v)));
+        r.finish(k, 1.0, Ok((Some(1), Summary::default(), false)));
+        id
+    };
+    let a = start(&mut r, RunKind::Tolerance, 2.0);
+    let z = start(&mut r, RunKind::Zoom, 2.0);
+    let marks = |r: &mut R, p: &Project, v: &GuiView| {
+        r.mark_outdated(p, v);
+        [a, z].map(|i| r.get(i).unwrap().outdated)
+    };
+    assert_eq!(marks(&mut r, &doc(1.0, 2.0), &v), [None, None]);
+    let rev = r.rev();
+    r.mark_outdated(&doc(1.0, 2.0), &v);
+    assert_eq!(r.rev(), rev, "nothing changed");
+    let old = Some(Outdated::System);
+    assert_eq!(marks(&mut r, &doc(1.0, 2.5), &v), [old, old]);
+    assert!(r.rev() > rev);
+    // 計算に使わない所だけの違いには付けない
+    let edited = |k: &str, v: Value| {
+        let mut p = serde_json::to_value(doc(1.0, 2.0)).unwrap();
+        p[k] = v;
+        Project::from_json(&p.to_string()).unwrap()
+    };
+    let mut noted = serde_json::to_value(&doc(1.0, 2.0).blocks).unwrap();
+    noted[1]["surfaces"][0]["comment"] = json!("front");
+    for (k, x) in [
+        ("name", json!("renamed")),
+        (
+            "parts",
+            json!([{"part": "X1", "price": 10.0, "note": "ordered"}]),
+        ),
+        ("blocks", noted),
+    ] {
+        let p = edited(k, x);
+        assert_ne!(p, doc(1.0, 2.0), "{k}");
+        assert_eq!(marks(&mut r, &p, &v), [None, None], "{k}");
+    }
+    let p = edited("wavelengths", json!([{"um": 0.6}]));
+    assert_eq!(marks(&mut r, &p, &v), [old, old]);
+    let view = Some(Outdated::View);
+    assert_eq!(marks(&mut r, &doc(1.0, 2.0), &tele), [view, None]);
+    // 反映したままの文書では、反映した結果だけが今のもの
+    r.applied(z, doc(1.0, 2.0), None);
+    r.settle(&doc(1.0, 3.0));
+    assert_eq!(marks(&mut r, &doc(1.0, 3.0), &v), [old, None]);
+    assert_eq!(marks(&mut r, &doc(1.0, 3.5), &v), [old, old]);
+    // 比べる
+    let b = start(&mut r, RunKind::Tolerance, 2.0);
+    let c = start(&mut r, RunKind::Tolerance, 3.5);
+    let differ = |x, y| compare(r.get(x).unwrap(), r.get(y).unwrap()).systems;
+    assert!(!differ(a, b) && differ(a, c));
 }
 
 #[test]

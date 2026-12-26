@@ -2400,6 +2400,7 @@ The surrogate model evaluates the trials and sensitivities from first-order sens
 Allowed difference	許す差
 Largest difference between the surrogate model and full traces, relative to the increase of the merit function (surrogate_tol)	代理モデルと全追跡の差の最大（メリットファンクションの増え方に対する比、surrogate_tol）
 Surrogate model: largest difference {} in {} full-trace checks	代理モデル: 差の最大 {}（全追跡での確かめ {} 回）
+The surrogate model differed by more than the allowed value, so only the trials traced fully are shown	代理モデルの差が許す値を超えたので、全追跡した試行だけを出しています
 The surrogate model differed by more than the allowed value, so every trial was traced fully	代理モデルの差が許す値を超えたので、全部の試行を全追跡した
 
 # applying zoom curves
@@ -3133,7 +3134,16 @@ PST at {}°	{}° の PST
 {}: stopped	{}: 停止しました
 Add to the board	ボードに足す
 Adds a card of this analysis with the settings of this run. The card follows the current system	この実行の設定で、この解析のカードを足す。カードは今のシステムに合わせて計算し直す
-The system changed after this run, so its branches are not drawn on the layout (run again)	実行の後にシステムが変わったので、レイアウト図に枝を重ねていません（もう一度実行してください）
+Its branches are not drawn on the layout	レイアウト図に枝を重ねていません
+Results of the previous system: it changed after this run started (run again)	前のシステムの結果です。実行を始めた後にシステムが変わりました（もう一度実行してください）
+Results of another state or beam than the one shown	表示中とは別の状態か光束の結果です
+Previous system	前のシステム
+Another state or beam	別の状態か光束
+These runs started from different systems (or from another state or beam)	システムが違う実行どうしの比較です（状態か光束だけが違う場合も含みます）
+{} or less: {} %	{} 以下: {} %
+Pass limit	合格の線
+Pass rate: {} % ({} of {} trials)	合格率: {} %（{} / {} 試行）
+Trials whose merit function is at or below this value pass. Trials that failed to trace count as not passing	メリットファンクションがこの値以下の試行を合格とします。追跡できなかった試行は不合格に数えます
 Stopped before the end, so there is no result	途中で停止したので、結果はありません
 This result was dropped to save memory (run again with its settings)	メモリを節約するため、この結果は破棄しました（この設定でもう一度実行してください）
 Add a state copied from {}	{} を写した状態を足す

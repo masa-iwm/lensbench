@@ -554,6 +554,24 @@ impl Core {
         }
     }
 
+    /// 今の系で回したものでない結果に印を付ける。比べるのは面の多い系で重いので、系が組み直されたか履歴が変わったときだけ。
+    /// 組み直しを待つ間は前のまま（ほかのカードの結果も前の系）
+    pub(super) fn mark_outdated_runs(&mut self) {
+        let (runs, copy) = (&self.d.p.runs, self.d.popup_doc.copies.follower);
+        let key = (self.d.sys_gen, runs.rev());
+        if runs.is_empty() || copy || self.d.p.runs_marked == key || self.busy_core() {
+            return;
+        }
+        match self.d.loc.built_combo.get() {
+            Some(m) => self.d.p.runs.mark_outdated(&m.project, &m.view),
+            None => {
+                let (doc, view) = (self.d.doc.truth_ref(), self.d.doc.gui_view());
+                self.d.p.runs.mark_outdated(doc, view);
+            }
+        }
+        self.d.p.runs_marked = (key.0, self.d.p.runs.rev());
+    }
+
     /// 種類 k の今の設定をファイルに保存する
     fn save_run_settings(&mut self, k: RunKind) {
         use lensbench_project::schema::pretty_with_schema;

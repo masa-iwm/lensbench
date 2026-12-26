@@ -15,6 +15,7 @@ use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_gui_base::sheet::Sheet;
 use lensbench_gui_kit::theme;
 use lensbench_gui_kit::widgets::sheet::{self, SheetState};
+use lensbench_gui_kit::widgets::Num;
 use lensbench_gui_model::run_out::tol::{self as out, Comps, TolView};
 use lensbench_gui_model::run_set::names::{names, Set};
 use lensbench_gui_model::run_set::opt::sheets::Cands;
@@ -53,6 +54,20 @@ pub(crate) fn settings(ui: &mut Ui, p: &mut TolSet) {
 /// 結果を描く。v は補償子の分布の図の見方
 pub(crate) fn result(ui: &mut Ui, v: &mut TolView, r: &ToleranceReport) {
     run_out_ui::show(ui, &out::head(r));
+    if let Some(first) = out::first_pass(r) {
+        ui.horizontal(|ui| {
+            let mut on = v.pass.is_some();
+            let tip = tr("Trials whose merit function is at or below this value pass. Trials that failed to trace count as not passing");
+            let hit = ui.checkbox(&mut on, tr("Pass limit")).on_hover_text(tip);
+            if hit.changed() {
+                v.pass = on.then_some(first);
+            }
+            if let Some(x) = &mut v.pass {
+                ui.add(Num::new(x)).accessible_name(tr("Pass limit"));
+            }
+        });
+        run_out_ui::show(ui, &out::merit(r, v));
+    }
     let comps = Comps::of(r);
     run_out_ui::show(ui, &comps.table());
     if comps.has_plot() {

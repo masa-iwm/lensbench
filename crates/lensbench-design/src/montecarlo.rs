@@ -932,6 +932,41 @@ pub fn run_to(spec: &McSpec, o: &runs::RunOpts) -> Result<McResult> {
     run_full(spec, o)
 }
 
+/// 終わった評価 1 つ: ずれと、評価か追跡できなかった理由
+type Done = (Vec<f64>, Outcome);
+
+/// 評価の並び out（初めの ns 個は公差 sens_tols の lo・hi、ほかは試行。止めて評価しなかったものは None）から、試行と感度
+fn gather(mut out: Vec<Option<Done>>, sens_tols: &[usize], ns: usize) -> (Vec<Trial>, Vec<Sens>) {
+    let trials_out = out.split_off(ns);
+    // 止めて lo・hi のどちらかを評価しなかった公差は感度に出さない
+    let sensitivity: Vec<Sens> = (0..ns / 2)
+        .filter_map(|i| match (&out[2 * i], &out[2 * i + 1]) {
+            (Some(lo), Some(hi)) => Some(Sens {
+                tol: sens_tols[i],
+                lo: lo.1.as_ref().ok().cloned(),
+                hi: hi.1.as_ref().ok().cloned(),
+            }),
+            _ => None,
+        })
+        .collect();
+    let trials = trials_out
+        .into_iter()
+        .flatten()
+        .map(|(deltas, r)| {
+            let (eval, error) = match r {
+                Ok(e) => (Some(e), None),
+                Err(e) => (None, Some(e)),
+            };
+            Trial {
+                deltas,
+                eval,
+                error,
+            }
+        })
+        .collect();
+    (trials, sensitivity)
+}
+
 /// すべて全追跡で回す（[`McMethod::Full`]）
 fn run_full(spec: &McSpec, o: &runs::RunOpts) -> Result<McResult> {
     let draws = spec.draws()?;
@@ -994,7 +1029,7 @@ fn run_full(spec: &McSpec, o: &runs::RunOpts) -> Result<McResult> {
         *out[k].lock_ok() = Some((deltas, r));
         Ok(line)
     })?;
-    let mut out: Vec<Option<(Vec<f64>, Outcome)>> = out
+    let mut out: Vec<Option<Done>> = out
         .into_iter()
         .map(|m| m.into_inner().unwrap_or_else(|e| e.into_inner()))
         .collect();
@@ -1013,33 +1048,7 @@ fn run_full(spec: &McSpec, o: &runs::RunOpts) -> Result<McResult> {
             }
         }
     }
-    let trials_out = out.split_off(ns);
-    // 止めて lo・hi のどちらかを評価しなかった公差は感度に出さない
-    let sensitivity: Vec<Sens> = (0..ns / 2)
-        .filter_map(|i| match (&out[2 * i], &out[2 * i + 1]) {
-            (Some(lo), Some(hi)) => Some(Sens {
-                tol: sens_tols[i],
-                lo: lo.1.as_ref().ok().cloned(),
-                hi: hi.1.as_ref().ok().cloned(),
-            }),
-            _ => None,
-        })
-        .collect();
-    let trials = trials_out
-        .into_iter()
-        .flatten()
-        .map(|(deltas, r)| {
-            let (eval, error) = match r {
-                Ok(e) => (Some(e), None),
-                Err(e) => (None, Some(e)),
-            };
-            Trial {
-                deltas,
-                eval,
-                error,
-            }
-        })
-        .collect();
+    let (trials, sensitivity) = gather(out, &sens_tols, ns);
     Ok(McResult {
         nominal,
         trials,

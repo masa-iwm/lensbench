@@ -1,4 +1,4 @@
-//! 公差の結果: 統計・逆感度・累積分布（[`head`]）、補償子の分布（[`Comps`]。選んだ 1 つの図）、感度と相関（[`tail`]）
+//! 公差の結果: 統計・逆感度（[`head`]）、評価関数の累積分布と合格率（[`merit`]）、補償子の分布（[`Comps`]。選んだ 1 つの図）、感度と相関（[`tail`]）
 
 use lensbench_core::text::fmt_num;
 use lensbench_design::tol_report::{InverseInfo, StatsInfo};
@@ -8,12 +8,16 @@ use serde::{Deserialize, Serialize};
 
 use super::{num, texts, Bars, Cell, Grid, Line, Look, Part, Plot};
 
-/// 結果の補償子の分布の図: 選んだ補償子（補償子、続いて傾きの大きさ）と、累積分布で出すか（false はヒストグラム）
+/// 結果の図の見方
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct TolView {
+    /// 選んだ補償子（補償子、続いて傾きの大きさ）
     pub sel: usize,
+    /// 補償子を累積分布で出すか（false はヒストグラム）
     pub cdf: bool,
+    /// 評価関数の合格の線（この値以下が合格。None は引かない）
+    pub pass: Option<f64>,
 }
 
 fn cell(v: Option<f64>) -> Cell {
@@ -25,22 +29,67 @@ fn percent_heads(s: &StatsInfo) -> impl Iterator<Item = String> + '_ {
     s.percentiles.iter().map(|x| format!("{}%", fmt_num(x.0)))
 }
 
-/// 小さい順に並んだ値 v の累積分布（値, [%]）
-fn cumulative(v: &[f64]) -> Vec<Line> {
-    let n = v.len() as f64;
+/// 小さい順に並んだ値 v の、n 個のうちの累積分布（値, [%]）
+fn cumulative(v: &[f64], n: usize) -> Vec<Line> {
+    let n = n as f64;
     let at = |(i, &x): (usize, &f64)| [x, 100.0 * (i + 1) as f64 / n];
     vec![Line {
         name: tr("Cumulative distribution").into(),
         points: v.iter().enumerate().map(at).collect(),
         dots: false,
+        cumulative: true,
     }]
+}
+
+/// 合格の線を引き始める値（10 回のうち 9 回が合格する値）
+pub fn first_pass(r: &ToleranceReport) -> Option<f64> {
+    let i = (r.cdf.len() * 9).div_ceil(10).checked_sub(1)?;
+    r.cdf.get(i).copied()
+}
+
+/// 評価関数が limit 以下の試行の割合 [%] と数。追跡できなかった試行も分母に入れる（不合格）
+pub fn pass_rate(r: &ToleranceReport, limit: f64) -> (f64, usize) {
+    let n = r.cdf.partition_point(|x| *x <= limit);
+    (100.0 * n as f64 / r.trials.max(1) as f64, n)
+}
+
+/// 評価関数の累積分布。合格の線を引いていれば合格率も
+pub fn merit(r: &ToleranceReport, v: &TolView) -> Vec<Part> {
+    if r.cdf.is_empty() {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    let mut at: Vec<_> = nominal_line(nominal_merit(r)).into_iter().collect();
+    if let Some(limit) = v.pass {
+        let (rate, n) = pass_rate(r, limit);
+        let t = trf(
+            "Pass rate: {} % ({} of {} trials)",
+            &[&format!("{rate:.1}"), &n, &r.trials],
+        );
+        out.push(Part::line(t, Look::Strong));
+        at.push((tr("Pass limit").into(), limit));
+    }
+    out.push(Part::Plot(Plot {
+        id: "tol_cdf",
+        height: 180.0,
+        x: tr("Merit function").into(),
+        y: Some(tr("Cumulative [%]").into()),
+        lines: cumulative(&r.cdf, r.trials),
+        at,
+        ..Plot::default()
+    }));
+    out
+}
+
+fn nominal_merit(r: &ToleranceReport) -> Option<f64> {
+    (r.nominal.as_ref().map(|e| e.merit)).filter(|x| x.is_finite())
 }
 
 fn nominal_line(x: Option<f64>) -> Option<(String, f64)> {
     x.map(|x| (tr("Nominal").into(), x))
 }
 
-/// 補償子の分布より上: 試行の数、誤り、統計の表、代理モデル・逆感度、評価関数の累積分布
+/// 補償子の分布より上: 試行の数、誤り、統計の表、代理モデル・逆感度
 pub fn head(r: &ToleranceReport) -> Vec<Part> {
     let mut out = vec![Part::line(
         trf(
@@ -53,8 +102,7 @@ pub fn head(r: &ToleranceReport) -> Vec<Part> {
         out.push(Part::line(tr("Stopped (finished trials only)"), Look::Weak));
     }
     out.extend(r.errors.iter().map(|e| Part::line(e, Look::Warn)));
-    let nom_merit = (r.nominal.as_ref().map(|e| e.merit)).filter(|x| x.is_finite());
-    out.push(stats(r, nom_merit));
+    out.push(stats(r, nominal_merit(r)));
     if let Some(e) = r.rss_estimate {
         let t = trf(
             "Estimate from sensitivities (nominal + √Σ change²): {}",
@@ -77,23 +125,15 @@ pub fn head(r: &ToleranceReport) -> Vec<Part> {
         );
         out.push(Part::line(t, Look::Note));
         if s.fell_back {
-            let t = tr("The surrogate model differed by more than the allowed value, so every trial was traced fully");
+            let t = match r.cancelled {
+                true => tr("The surrogate model differed by more than the allowed value, so only the trials traced fully are shown"),
+                false => tr("The surrogate model differed by more than the allowed value, so every trial was traced fully"),
+            };
             out.push(Part::line(t, Look::Warn));
         }
     }
     if let Some(inv) = &r.inverse {
         inverse(&mut out, inv);
-    }
-    if !r.cdf.is_empty() {
-        out.push(Part::Plot(Plot {
-            id: "tol_cdf",
-            height: 180.0,
-            x: tr("Merit function").into(),
-            y: Some(tr("Cumulative [%]").into()),
-            lines: cumulative(&r.cdf),
-            at: nominal_line(nom_merit),
-            ..Plot::default()
-        }));
     }
     out
 }
@@ -276,14 +316,14 @@ impl<'a> Comps<'a> {
             id: "tol_comp_plot",
             height: 180.0,
             x: d.name.clone(),
-            at: nominal_line(d.nominal),
+            at: nominal_line(d.nominal).into_iter().collect(),
             ..Plot::default()
         };
         if v.cdf {
             let mut x = d.values.clone();
             x.sort_by(f64::total_cmp);
             p.y = Some(tr("Cumulative [%]").into());
-            p.lines = cumulative(&x);
+            p.lines = cumulative(&x, x.len());
         } else {
             p.y = Some(tr("Trials").into());
             p.bars = Some(Bars {

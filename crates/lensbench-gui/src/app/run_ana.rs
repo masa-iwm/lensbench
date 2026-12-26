@@ -10,8 +10,6 @@ pub(super) struct RunAna {
     nsc: AnaCfg,
     pst: AnaCfg,
     ghost: AnaCfg,
-    /// 見ている非順次の実行が今の系のものか: 実行の番号、確かめたときの系の世代、答え
-    fresh: Option<(u64, u64, bool)>,
 }
 
 impl Default for RunAna {
@@ -20,7 +18,6 @@ impl Default for RunAna {
             nsc: AnaCfg::new("nsc"),
             pst: AnaCfg::new("pst"),
             ghost: AnaCfg::new("ghost"),
-            fresh: None,
         }
     }
 }
@@ -134,12 +131,9 @@ impl Core {
         let bare = (k == RunKind::Nsc && !asked)
             .then(|| figures::memo(ui, ("run-bare", k), gen, || without_rays(&v)));
         let shown: &Value = bare.as_deref().unwrap_or(&v);
-        let stale = k == RunKind::Nsc
-            && here
-            && cfg.fig.nsc.layout
-            && !self.d.p.ana.fresh.is_some_and(|f| f.0 == run && f.2);
+        let stale = k == RunKind::Nsc && here && cfg.fig.nsc.layout && r.outdated.is_some();
         if stale {
-            let t = tr("The system changed after this run, so its branches are not drawn on the layout (run again)");
+            let t = tr("Its branches are not drawn on the layout");
             let c = theme::warn(ui.visuals());
             ui.label(RichText::new(t).small().color(c));
         }
@@ -181,25 +175,13 @@ impl Core {
 
     /// レイアウト図に枝を重ねる非順次の実行（「レイアウト図に重ねる」を入れていて、今の系の結果のとき）: 結果の世代
     /// と見せ方・見ている経路
-    pub(super) fn stray_run(&mut self) -> Option<(u64, crate::nsc_view::NscFig, usize)> {
+    pub(super) fn stray_run(&self) -> Option<(u64, crate::nsc_view::NscFig, usize)> {
         if !self.d.p.ana.nsc.fig.nsc.layout {
             return None;
         }
         let r = self.d.p.runs.shown(RunKind::Nsc)?;
         r.result.result.as_ref()?;
-        let (id, gen, sys) = (r.id, r.result.gen, self.d.sys_gen);
-        // 文書の比べは面の多い系で重いので、系が組み直されたときだけ。組み直しを待つ間は前の答えのまま
-        // （レイアウト図も前の系）
-        let known = self.d.p.ana.fresh.filter(|f| f.0 == id);
-        let fresh = match known {
-            Some((_, s, ok)) if s == sys || self.busy_core() => ok,
-            _ => {
-                let now = self.serve_base();
-                let ok = (r.base.as_ref()).is_some_and(|b| now.is_of(b));
-                self.d.p.ana.fresh = Some((id, sys, ok));
-                ok
-            }
-        };
+        let (gen, fresh) = (r.result.gen, r.base.is_some() && r.outdated.is_none());
         let fig = &self.d.p.ana.nsc.fig;
         fresh.then(|| (gen, fig.nsc.clone(), fig.view))
     }

@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use lensbench_project::doc_ops::{self, DocOp};
-use lensbench_project::Project;
+use lensbench_project::{Block, Project};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -531,38 +531,94 @@ impl Base {
         old.is_same(&self.truth, &self.state, &self.beam)
     }
 
-    /// 今の文書が、始めたときと同じ系か（見ている状態・光束によらない結果に）
+    /// 今の文書が、始めたときと同じ系か（見ている状態・光束によらない結果に）。計算に使わない所（[`UNUSED`]・コメント）と、
+    /// 空気に id を付けたことだけの違いは見ない（変数に選んだ空気には、回し始めた後のフレームで名前が付くことがある）
     pub fn same_system(&self, truth: &Project) -> bool {
-        self.truth == *truth || self.only_named(truth)
+        if self.truth == *truth {
+            return true;
+        }
+        // 1 か所を変えただけの大きい系で、全体を書き出さずに済ませる
+        let (a, b) = (&self.truth.blocks, &truth.blocks);
+        let near = |(a, b): (&Block, &Block)| {
+            a == b
+                || match (serde_json::to_value(a), serde_json::to_value(b)) {
+                    (Ok(a), Ok(b)) => same_calc(&a, &b),
+                    _ => false,
+                }
+        };
+        if a.len() != b.len() || !a.iter().zip(b).all(near) {
+            return false;
+        }
+        let used = |p: &Project| match serde_json::to_value(p) {
+            Ok(Value::Object(mut m)) => {
+                m.retain(|k, _| !UNUSED.contains(&k.as_str()));
+                Some(Value::Object(m))
+            }
+            _ => None,
+        };
+        match (used(&self.truth), used(truth)) {
+            (Some(a), Some(b)) => same_calc(&a, &b),
+            _ => false,
+        }
+    }
+}
+
+/// プロジェクトの項目のうち、実行の計算に使わない物（実行の設定は、始めたときの params にある）
+const UNUSED: [&str; 6] = [
+    "name",
+    "parts",
+    "fitted",
+    "glass_stand_ins",
+    "design",
+    "gui",
+];
+
+/// 書き出した a と b が、計算に効く所で同じか。a の空気の id が空の所と、コメントは違ってよい
+fn same_calc(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::Object(x), Value::Object(y)) => {
+            let air = x.get("type").is_some_and(|t| t == "air");
+            let text = |v: Option<&Value>| v.is_none_or(Value::is_string);
+            let free = |k: &str| match k {
+                "id" => air && x.get(k).and_then(Value::as_str).is_none_or(str::is_empty),
+                "comment" => text(x.get(k)) && text(y.get(k)),
+                _ => false,
+            };
+            x.keys().all(|k| free(k) || y.contains_key(k))
+                && (y.iter()).all(|(k, v)| free(k) || x.get(k).is_some_and(|w| same_calc(w, v)))
+        }
+        (Value::Array(x), Value::Array(y)) => {
+            x.len() == y.len() && x.iter().zip(y).all(|(a, b)| same_calc(a, b))
+        }
+        _ => a == b,
+    }
+}
+
+/// 実行の結果が、今の文書で回したときのものと違う理由
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Outdated {
+    /// 回し始めた後に系が変わった
+    System,
+    /// 系は同じで、見ている状態か光束が違う
+    View,
+}
+
+impl Outdated {
+    /// カードに出す文
+    pub fn text(self) -> &'static str {
+        match self {
+            Outdated::System => {
+                tr("Results of the previous system: it changed after this run started (run again)")
+            }
+            Outdated::View => tr("Results of another state or beam than the one shown"),
+        }
     }
 
-    /// 違いが空気に id を付けたことだけか（変数に選んだ空気には、回し始めた後のフレームで名前が付くことがある。
-    /// 系は変わらない）
-    fn only_named(&self, truth: &Project) -> bool {
-        /// a の空気の id が空の所だけ b と違ってよい
-        fn same(a: &Value, b: &Value) -> bool {
-            match (a, b) {
-                (Value::Object(x), Value::Object(y)) => {
-                    let air = x.get("type").is_some_and(|t| t == "air");
-                    let free = |k: &str| {
-                        let id = x.get("id").and_then(Value::as_str);
-                        air && k == "id" && id.is_none_or(str::is_empty)
-                    };
-                    x.keys().all(|k| free(k) || y.contains_key(k))
-                        && (y.iter()).all(|(k, v)| free(k) || x.get(k).is_some_and(|w| same(w, v)))
-                }
-                (Value::Array(x), Value::Array(y)) => {
-                    x.len() == y.len() && x.iter().zip(y).all(|(a, b)| same(a, b))
-                }
-                _ => a == b,
-            }
-        }
-        match (
-            serde_json::to_value(&self.truth),
-            serde_json::to_value(truth),
-        ) {
-            (Ok(a), Ok(b)) => same(&a, &b),
-            _ => false,
+    /// 履歴の行の短い印
+    pub fn mark(self) -> &'static str {
+        match self {
+            Outdated::System => tr("Previous system"),
+            Outdated::View => tr("Another state or beam"),
         }
     }
 }
@@ -599,6 +655,12 @@ pub struct Run<R> {
     pub applied: Option<Applied>,
     /// 反映・戻すを断った理由（次にできたら消す）
     pub note: Option<String>,
+    /// 今の文書のものでない結果（[`Runs::mark_outdated`]）
+    #[serde(default)]
+    pub outdated: Option<Outdated>,
+    /// 始めた系の番号（同じ系・状態・光束から始めた実行は同じ。分からなければ 0）
+    #[serde(default)]
+    design: u64,
     #[serde(skip)]
     pub base: Option<Arc<Base>>,
     #[serde(skip)]
@@ -645,6 +707,8 @@ pub struct Comparison {
     pub values: Vec<Pair>,
     /// 違う設定だけ（params の中の道と値）
     pub settings: Vec<Pair>,
+    /// 始めた系（か、見ていた状態・光束）が違う
+    pub systems: bool,
 }
 
 /// a の並びに b にだけある名前を続けた、名前ごとの組
@@ -716,6 +780,7 @@ pub fn compare<R>(a: &Run<R>, b: &Run<R>) -> Comparison {
         metrics: pairs(metrics(a), metrics(b)),
         values: pairs(a.summary.values.clone(), b.summary.values.clone()),
         settings: Vec::new(),
+        systems: a.design != b.design && a.design * b.design != 0,
     };
     // 種類が違えば設定の項目も違うので並べない
     if a.kind == b.kind {
@@ -778,15 +843,18 @@ impl<R: Default> Runs<R> {
         self.rev += 1;
         self.list
             .retain(|r| r.kind != kind || !r.check || r.running());
-        // 同じ文書から続けて回した実行は文書を 1 つで持つ
+        self.last += 1;
+        // 同じ系から回した実行は文書を 1 つで持つ
+        let mut design = 0;
         let base = base.map(|b| {
-            let same = self.list.iter().rev().find_map(|r| r.base.as_ref());
+            let with = |r: &Run<R>| Some((r.design, r.base.clone()?));
+            let same = (self.list.iter().rev().filter_map(with)).find(|(_, s)| b.is_of(s));
+            design = same.as_ref().map_or(self.last, |s| s.0);
             match same {
-                Some(s) if **s == b => s.clone(),
+                Some((_, s)) if *s == b => s,
                 _ => Arc::new(b),
             }
         });
-        self.last += 1;
         self.list.push(Run {
             id: self.last,
             kind,
@@ -797,6 +865,8 @@ impl<R: Default> Runs<R> {
             summary: Summary::default(),
             applied: None,
             note: None,
+            outdated: None,
+            design,
             base,
             result: R::default(),
         });
@@ -1063,6 +1133,36 @@ impl<R> Runs<R> {
     /// 反映したままの実行があるか
     pub fn any_applied(&self) -> bool {
         self.list.iter().any(|r| r.applied.is_some())
+    }
+
+    /// 今の文書 truth と見え方 view で回したときと違う結果に印を付ける（反映したままの結果は、その文書のもの）
+    pub fn mark_outdated(&mut self, truth: &Project, view: &GuiView) {
+        // 続けて回した実行は文書を 1 つで持つので、比べるのは 1 度だけ
+        let mut last: Option<(Arc<Base>, bool)> = None;
+        let settling = self.settling;
+        for r in &mut self.list {
+            let Some(b) = r.base.clone() else {
+                continue;
+            };
+            let same = match &last {
+                Some((x, same)) if Arc::ptr_eq(x, &b) => *same,
+                _ => b.same_system(truth),
+            };
+            last = Some((b.clone(), same));
+            let applied = (r.applied.as_ref())
+                .is_some_and(|a| settling == Some(r.id) || a.after.as_deref() == Some(truth));
+            let seen = matches!(r.kind, RunKind::Zoom | RunKind::Thermal)
+                || (b.state == view.state && b.beam == view.beam);
+            let now = match (same || applied, seen) {
+                (false, _) => Some(Outdated::System),
+                (true, false) => Some(Outdated::View),
+                (true, true) => None,
+            };
+            if r.outdated != now {
+                r.outdated = now;
+                self.rev += 1;
+            }
+        }
     }
 
     /// 反映の印を文書に合わせる物があるか（無ければ [`Self::follow`] は何もしない）

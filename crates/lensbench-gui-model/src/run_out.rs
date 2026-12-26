@@ -119,8 +119,21 @@ pub struct Plot {
     pub legend: bool,
     pub lines: Vec<Line>,
     pub bars: Option<Bars>,
-    /// 縦の線（名前・横の値）
-    pub at: Option<(String, f64)>,
+    /// 縦の線（名前・横の値）。1 本目は破線、2 本目は点線
+    pub at: Vec<(String, f64)>,
+}
+
+impl Plot {
+    /// ポインタの所（横の値 x）に出す文。累積分布は、その値以下の割合。ほかの図は None
+    pub fn read(&self, x: f64) -> Option<String> {
+        let l = self.lines.iter().find(|l| l.cumulative)?;
+        let n = l.points.partition_point(|p| p[0] <= x);
+        let y = n.checked_sub(1).map_or(0.0, |i| l.points[i][1]);
+        Some(trf(
+            "{} or less: {} %",
+            &[&fmt_sig(x, 4), &format!("{y:.1}")],
+        ))
+    }
 }
 
 /// 折れ線
@@ -130,6 +143,8 @@ pub struct Line {
     pub points: Vec<[f64; 2]>,
     /// 点も描き、色を並びの順の色に
     pub dots: bool,
+    /// 累積分布（小さい順の値と、その値以下の割合 [%]）
+    pub cumulative: bool,
 }
 
 /// 棒
@@ -193,6 +208,9 @@ pub fn mark_text<T>(r: &Run<T>) -> String {
     if let Some(s) = r.secs {
         t.push(secs_text(s));
     }
+    if let Some(o) = r.outdated {
+        t.push(o.mark().into());
+    }
     t.join(" · ")
 }
 
@@ -207,8 +225,12 @@ fn value_text(v: &Option<Value>) -> String {
 }
 
 /// 2 つの実行を比べる表: 要の数・求めた値・違う設定。幅は使う側で横に送る
-pub fn versus<T>(a: &Run<T>, b: &Run<T>) -> Part {
+pub fn versus<T>(a: &Run<T>, b: &Run<T>) -> Vec<Part> {
     let c = compare(a, b);
+    let other = c.systems.then(|| {
+        let t = tr("These runs started from different systems (or from another state or beam)");
+        Part::line(t, Look::Warn)
+    });
     let parts: [(&str, &[Pair]); 3] = [
         (tr("Result"), &c.metrics),
         (tr("Solved values"), &c.values),
@@ -231,10 +253,11 @@ pub fn versus<T>(a: &Run<T>, b: &Run<T>) -> Part {
             ]);
         }
     }
-    Part::Grid(Grid {
+    let table = Part::Grid(Grid {
         id: "run_versus",
         head: vec![String::new(), a.title(), b.title(), tr("Difference").into()],
         rows,
         ..Grid::default()
-    })
+    });
+    other.into_iter().chain([table]).collect()
 }

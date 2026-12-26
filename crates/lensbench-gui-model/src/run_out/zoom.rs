@@ -48,6 +48,7 @@ pub fn parts(r: &ZoomView) -> Vec<Part> {
             .filter_map(|pt| Some([pt.pos, key(pt, v)?]))
             .collect(),
         dots: true,
+        cumulative: false,
     };
     let mut out = vec![
         Part::Grid(Grid {
