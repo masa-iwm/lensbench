@@ -18,7 +18,7 @@ impl App {
             let pending = self.c.pending_results();
             let opening = self.c.d.reading.is_some() || self.c.opening().is_some();
             let busy = pending > 0 || opening;
-            self.c.auto_build_toggle(ui);
+            self.c.auto_update_toggle(ui);
             let (dot, col) = if busy {
                 ("●", theme::warn(ui.visuals()))
             } else if self.c.d.status.error {
@@ -300,12 +300,20 @@ impl Core {
 }
 
 impl Core {
-    /// 変えたらすぐ作り直すかの切り替えと、切のとき（か、まだ系が無いとき）の「更新」
-    fn auto_build_toggle(&mut self, ui: &mut Ui) {
+    /// 「自動で更新」を on にする。入れたら、古い結果も計算し直す
+    pub(super) fn set_auto_update(&mut self, on: bool) {
+        if on && !self.s.auto_update {
+            self.d.rerun = self.d.rerun.max(Some(super::timing::Rerun::Update));
+        }
+        self.s.auto_update = on;
+    }
+
+    /// 結果のカードを変えたらすぐ計算し直すかの切り替えと、切のときの「更新」
+    fn auto_update_toggle(&mut self, ui: &mut Ui) {
         if self.d.doc.view().is_empty() {
             return;
         }
-        let auto = self.s.auto_build;
+        let auto = self.s.auto_update;
         // 字の無い印だけでは切り替えと分からない（狭い画面では印だけ）
         let face = if ui.available_width() > NAMED_TOGGLE {
             format!("⟳ {}", tr("Auto update"))
@@ -315,20 +323,26 @@ impl Core {
         if ui
             .selectable_label(auto, face)
             .accessible_name(tr("Auto update"))
-            .on_hover_text(tr("Auto update: rebuild the system on every change"))
+            .on_hover_text(tr(
+                "Auto update: recompute the result cards on every change",
+            ))
             .clicked()
         {
-            self.s.auto_build = !auto;
+            self.set_auto_update(!auto);
         }
-        if !auto || (self.d.layout_data.is_none() && !self.busy_short()) {
-            // 反映していない変更があれば、色を変えて知らせる
-            let waiting = !auto && !self.d.loc.built_combo.same(&self.d.doc);
+        if !auto {
+            // 「更新」で計算し直す古い結果があれば、色を変えて知らせる
+            let old = |p: &Pane| match &p.kind {
+                Kind::Analysis(a) => a.live && self.outdated(p.id, a),
+                _ => false,
+            };
+            let waiting = (self.d.lay.areas.tabs().chain(self.d.lay.away())).any(old);
             let r = if waiting {
                 let text = RichText::new(format!("● {}", tr("Update")));
                 ui.button(text.color(theme::warn(ui.visuals())))
                     .accessible_name(tr("Update"))
                     .on_hover_text(tr(
-                        "There are changes that the system, the table and the results do not show yet",
+                        "Some result cards still show the system before the last change",
                     ))
             } else {
                 ui.button(tr("Update"))

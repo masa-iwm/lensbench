@@ -870,7 +870,7 @@ fn flow_undo_add_with_refocus_in_one_step() {
     assert!(d.app().c.undo_list(true).is_empty());
 }
 
-/// 「自動で更新」を切って要素を足した後に「像面まで」を決めたら、更新しても決めた値のまま（近軸の焦点へ動かさない）。
+/// 要素を足して組み直しを待つ間に「像面まで」を決めたら、組み直しても決めた値のまま（近軸の焦点へ動かさない）。
 /// 決めなければ、更新で焦点へ動く
 #[test]
 fn flow_a_typed_image_gap_is_kept_by_the_update() {
@@ -878,7 +878,7 @@ fn flow_a_typed_image_gap_is_kept_by_the_update() {
     let gap = |d: &Drive| d.app().c.d.doc.view().rows.last().unwrap().after;
     for way in ["none", "settings", "table"] {
         let mut d = Drive::quiet("image gap", open(P5));
-        d.h.state_mut().c.s.auto_build = false;
+        d.h.state_mut().c.d.hold_build = true;
         let last = d.ids().last().unwrap().clone();
         d.press_row(&last);
         d.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::D);
@@ -894,7 +894,7 @@ fn flow_a_typed_image_gap_is_kept_by_the_update() {
             }
             _ => {}
         }
-        d.h.state_mut().c.build_doc();
+        d.h.state_mut().c.d.hold_build = false;
         d.settle_rest();
         let t = gap(&d);
         assert!(d.app().c.d.doc.refocus.is_none(), "{way}");
@@ -907,7 +907,6 @@ fn flow_a_typed_image_gap_is_kept_by_the_update() {
             }
             _ => assert_eq!(t, 12.0, "{way}"),
         }
-        d.h.state_mut().c.s.auto_build = true;
     }
 }
 

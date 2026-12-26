@@ -254,7 +254,6 @@ impl Core {
             .and_then(|l| self.apply_doc_ops(&l))
         {
             Ok(()) => {
-                self.rebuild_if_manual();
                 self.info(trf("Added the states {}", &[&state_list(&v["states"])]));
             }
             Err(e) => self.fail(e),

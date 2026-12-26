@@ -534,3 +534,39 @@ fn the_result_before_the_change_is_in_the_legend_once() {
         assert!(prims(&hide) < prims(&Look::default()));
     }
 }
+
+/// 値が大きく下がっても、今の曲線が枠いっぱいに見える（前の結果は枠で切れる）。少しの違いなら前の結果も全部入る
+#[test]
+fn the_previous_curve_does_not_flatten_the_present_one() {
+    let top = |now: f64| {
+        let mut f = curve();
+        let mut old = line("old", &[[0.0, 1.0], [100.0, 0.0]]);
+        old.layer = Layer::Prev;
+        f.views[0].panels[0].series = vec![line("T", &[[0.0, now], [100.0, 0.0]]), old];
+        drawn(&f, &Look::default(), &Zoom::new()).graphs[0].y[1]
+    };
+    assert!(top(0.01) < 0.02, "{}", top(0.01));
+    assert!(top(0.5) >= 1.0, "{}", top(0.5));
+}
+
+/// グラフと表を持つ見方では、表はグラフの下の行に出る
+#[test]
+fn a_table_goes_below_the_graphs() {
+    let mut f = curve();
+    let g = f.views[0].panels[0].clone();
+    let t = Panel {
+        table: vec![Row::new(T::raw("RMS"), T::raw("1 µm"))],
+        ..Panel::default()
+    };
+    f.views[0].panels = vec![g.clone(), g, t];
+    f.views[0].columns = 3;
+    let look = Look::default();
+    let d = drawn(&f, &look, &Zoom::new());
+    let bottom = d.graphs.iter().map(|g| g.rect.bottom()).fold(0.0, f32::max);
+    let y = d.prims.iter().find_map(|p| match p {
+        Prim::Text(t) if t.text == "1 µm" => Some(t.pos.y),
+        _ => None,
+    });
+    assert_eq!(d.graphs.len(), 2);
+    assert!(y.is_some_and(|y| y > bottom), "{y:?} {bottom}");
+}

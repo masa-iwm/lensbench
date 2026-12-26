@@ -3440,8 +3440,8 @@ no field point could be fitted ({why})	フィッティングできた視野の�
 no point inside the grid	グリッドの中に点がありません
 the spot diagram is drawn with {} rings (the most it draws); the values use {} rings	スポットダイアグラムは上限の {} リングで描いています（値は {} リングで求めています）
 the automatic pupil sampling is large (up to {n} at field {f1}, chosen from the wavefront slope) and takes long; setting a smaller {param} is faster but undersamples the wavefront phase	自動で選んだ瞳の標本が多く（最大 {n}、視野 {f1}。波面の勾配から選んだ値）、計算に時間がかかります。{param} を小さく指定すると速くなりますが、波面の位相の標本が足りなくなります
-the MTF is close to the fully sampled one (it changes by at most {dd} from half the pupil sampling): the automatic sampling was capped at n_max {cap}, and the wavefront slope asks for {want} at field {field}; omit n_max or give n to sample it fully	MTF は十分に標本を取った値に近いです（瞳の標本数を半分にしたときとの差は {dd} 以下）。自動の標本数を n_max {cap} で止めました（波面の勾配からは視野 {field} で {want}）。n_max を省くか n を指定すると十分に標本を取ります
-the MTF may be wrong (it changes by up to {dd} from half the pupil sampling): the automatic sampling was capped at n_max {cap}, and the wavefront slope asks for {want} at field {field}, so the wavefront phase is undersampled; omit n_max or give n to sample it fully	MTF が誤っているかもしれません（瞳の標本数を半分にしたときとの差は最大 {dd}）。自動の標本数を n_max {cap} で止めたため、波面の位相の標本が足りません（波面の勾配からは視野 {field} で {want}）。n_max を省くか n を指定すると十分に標本を取ります
+the MTF is close to the fully sampled one (it changes by at most {dd} from half the pupil sampling): the wavefront at field {field} is steep (often because the image is out of focus) and asks for {want} points, but the automatic number stops at {cap} (n_max, Max automatic points); set n (Quadrature points) or raise n_max to sample it fully	MTF は十分に標本を取った値に近いです（瞳の標本数を半分にしたときとの差は {dd} 以下）。視野 {field} の波面の勾配が大きく（ピントのずれが原因のことが多い）、{want} 点が要りますが、自動の点数を {cap} で止めました（n_max、自動の求積点の数の上限）。n（求積点の数）を指定するか、n_max を上げると十分に標本を取ります
+the MTF may be wrong (it changes by up to {dd} from half the pupil sampling): the wavefront at field {field} is too steep for the pupil points, often because the image is out of focus (then refocus it first). It asks for {want} points, but the automatic number stops at {cap} (n_max, Max automatic points); set n (Quadrature points) or raise n_max to sample it fully	MTF が誤っているかもしれません（瞳の標本数を半分にしたときとの差は最大 {dd}）。視野 {field} の波面の勾配が、瞳の標本数に対して大きすぎます。ピントのずれが原因のことが多いので、そのときはまずピントを合わせてください。{want} 点が要りますが、自動の点数を {cap} で止めました（n_max、自動の求積点の数の上限）。n（求積点の数）を指定するか、n_max を上げると十分に標本を取ります
 the shared session was already created	共通の場はもう作られています
 gui_open needs a GUI in the same process (start with lensbench serve --gui)	gui_open には同じプロセスの GUI が要ります（lensbench serve --gui で起動）
 the air block is not in the project	空気のブロックがプロジェクトにありません
@@ -4491,6 +4491,10 @@ the system is afocal, so the targets were left empty	システムがアフォー
 the system has no states	システムに状態がありません
 gradient index profile file	屈折率分布のファイル
 the automatic semi-diameter of the stop was written as a fixed value (it sets the aperture of a state)	絞りの自動のクリア半径を固定の値にして書きました（状態の開口を決めるため）
+{} · RMS radius	{} · RMS 半径
+Full well	飽和電子数
+⚠ Saturated: the brightest pixel would collect {} e⁻, {} % of its full well, in {} s (red in the electron map: pixels over the full well)	⚠ 飽和: 最も明るい画素の電子数は {} e⁻（飽和電子数の {} %、露光時間 {} s）。電子数の図の赤は、飽和電子数を超えた画素です
+Brightest pixel: {} e⁻, {} % of its full well, in {} s	最も明るい画素: {} e⁻（飽和電子数の {} %、露光時間 {} s）
 no standard output	標準出力がありません
 {}: the states started from different values and all ended at the same value, because nothing in the merit function keeps them apart (add a term per state, such as a focal length target, or solve the zoom curves)	{}: 状態ごとに違う値から始めて、どの状態も同じ値に着きました。メリットファンクションに状態を分ける項がないためです（焦点距離の目標など、状態ごとの項を足すか、ズームカーブで解いてください）
 a radius variable is flat in one configuration and curved in another (vary the curvature, c)	半径の変数の面が、平面の状態と曲面の状態の両方にあります（曲率 c を変数にしてください）

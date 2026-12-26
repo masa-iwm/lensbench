@@ -177,13 +177,13 @@ impl App {
             }
         }
         self.sync_compares(ctx);
-        // 系が変わって捨てた解析: 自動のパネルは系の変更のあとにまとめて回し直すので、自動でないパネル
+        // 系が変わって捨てた解析: 系の変更のあとにまとめて回し直す物のほかに、回し直さないパネル
         // （頼まれて回していたもの）だけ新しい系で頼み直す
         if !redo.is_empty() {
             redo.sort_unstable();
             redo.dedup();
             for (id, cfg) in self.analyses() {
-                if !cfg.live && redo.contains(&id) {
+                if redo.contains(&id) && !(cfg.live && self.c.s.auto_update) {
                     self.c.run(id, &cfg);
                 }
             }
@@ -261,13 +261,13 @@ impl App {
         let moving = self.c.d.loc.file.is_some()
             && self.c.d.combo_edit.is_some_and(|t| t.elapsed() < settle);
         match self.c.d.rerun {
-            Some(live) if moving => {
-                self.run_light(live);
+            Some(how) if moving => {
+                self.run_light(how);
                 ctx.request_repaint_after(settle);
             }
-            Some(live) => {
+            Some(how) => {
                 self.c.d.rerun = None;
-                self.run_rest(live);
+                self.run_rest(how);
             }
             None => {}
         }
@@ -276,6 +276,7 @@ impl App {
         self.c.flush_set();
         self.c.save_held();
         self.c.run_put_off();
+        self.run_waiting();
     }
 
     /// BS・玉・鏡の欄で「大域の座標に置く」を入れた: 文書を展開して今の置き方を求め、`at` に書く（文書の操作で、

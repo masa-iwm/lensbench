@@ -140,7 +140,7 @@ impl ViewCopy {
                 .cloned()
                 .unwrap_or_default(),
             cur: c.d.p.ld.cur,
-            auto: c.s.auto_build,
+            auto: c.s.auto_update,
             glass_to: c.d.p.glass_to.clone(),
             report: c.d.p.report.clone(),
             report_order: c.s.report_order.clone(),
@@ -163,7 +163,7 @@ impl ViewCopy {
         }
         c.d.p.sel.set_face_row(self.cur.map(|x| x.0), &ids, &spans);
         c.d.p.ld.cur = self.cur;
-        c.s.auto_build = self.auto;
+        c.set_auto_update(self.auto);
         c.d.p.glass_to.clone_from(&self.glass_to);
         c.d.p.report.clone_from(&self.report);
         c.s.report_order.clone_from(&self.report_order);

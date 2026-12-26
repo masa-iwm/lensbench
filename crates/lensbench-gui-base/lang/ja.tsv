@@ -2388,6 +2388,9 @@ Before the change	変更前
 The result before the last change of the system	システムを最後に変える前の結果です
 Previous result (this run failed)	前の結果（今回の計算はエラー）
 Result before the last change (the system can't be built now)	最後の変更の前の結果（今はシステムを組めません）
+Result before the last change (press Compute to compute it again)	最後の変更より前の結果です（「計算」で計算し直します）
+out of date (F5 computes it)	古い値（F5 で計算）
+Result before the last change (press Compute or Update to compute it again)	最後の変更より前の結果です（「計算」か「更新」で計算し直します）
 Show timings	計測を表示
 Show the time to build one frame in the status bar, and on each analysis the computation time and the time from the last change to its result	下の行に 1 フレームを組む時間を、解析のパネルに計算の時間と、最後の変更から結果までの時間を出します
 Computed in {} ms, {} ms after the change	計算 {} ms、変更から {} ms
@@ -3170,18 +3173,18 @@ Each column is a state: a set of values that differ from the base. Each row is a
 The easiest way to add a row is the mark next to a value in the properties. "+ Row" adds one from a list.	行を足すには、プロパティの値の横の印を押すのが早道です。「+ 行」では一覧から選んで足します。
 Double-click a column header to make it the current state; right-click it to copy, insert, move, rename or delete. Right-click a cell to use the base value or to pick up another state or row. Empty a cell (Delete) to use the base value. To delete rows, select them with the row numbers and press Delete.	列の見出しをダブルクリックすると今の状態になり、右クリックで写す・足す・動かす・名前を変える・消すができます。セルの右クリックで、基本の値に戻すか、ほかの状態や行をピックアップします。セルを空にする（Delete）と基本の値に戻ります。行を消すには、行の番号で行を選んで Delete を押します。
 Auto update	自動で更新
-There are changes that the system, the table and the results do not show yet	システム・表・結果にまだ反映していない変更があります
+Some result cards still show the system before the last change	最後の変更より前のシステムの結果のままのカードがあります
 The state was switched before the update, so the typed value was not entered. Type it again in the updated table	更新の前に状態を替えたので、値は入れていません。更新した後の表でもう一度打ってください
 The surface was removed or renumbered by the update, so the typed value was not entered. Type it again in the updated table	更新で打った面が無くなったか番号が変わったので、値は入れていません。更新した後の表でもう一度打ってください
 Add elements from the tree (＋) or the Parts panel to see the layout here (light travels left to right).	ツリーの「＋」か「部品」パネルから要素を追加すると、ここにレイアウトが出ます（光は左から右へ）。
-Press "Update" in the status bar to see the layout	下の状態の行の「更新」でレイアウトが出ます
+The layout appears once the system can be built (the status bar shows what is missing)	システムを組めるようになるとレイアウトが出ます（足りないものは下の状態の行に出ます）
 Place a "Stop" from the tree (＋) anywhere in the sequence to set the stop there. Without one, a stop is placed automatically before the first element.	絞りはツリーの「＋」の「絞り」を並びの好きな所に置くとそこになります。置かなければ最初の要素の前に自動で置きます。
-Update the system before saving (Auto update or the Update button in the status bar)	システムを更新してから保存できます（「自動で更新」か、下の状態の行の「更新」）
+You can save once the system has been updated to the last change	最後の変更までシステムを更新し終えると保存できます
 Transmit T / reflect R at each BS in the order passed (missing letters use each BS's default port). The figure and analyses use this path; other paths can be drawn over it from the display settings of the figure	BS を通る順の透過 T・反射 R（足りない文字は各 BS のデフォルトのポート）。図・解析はこの経路。ほかの経路は図の「表示の設定」で重ねられます
 Positive along the light. Added to the gap before and subtracted from the gap after. With the group selected in the tree, dragging any of its elements in the figure moves it too	光の進む向きが正。前の間隔に足し、後ろの間隔から引きます。ツリーで群を選んでいれば、図でその要素をドラッグしても動きます
 Notes	注記
 Consecutive elements with the same name form one group (role and shift below, or with the group selected in the tree). Nested groups go from outer to inner separated by / (G1/G2). In Lens Data, select surfaces with Shift and right-click to make a group	続く要素に同じ名前を付けると 1 つの群になる（役割・移動はこの下か、ツリーで群を選んだときのプロパティで）。入れ子の群は外から内へ / で区切る（G1/G2）。レンズデータの表で Shift で面を選び、右クリックでも群にできる
-Auto update: rebuild the system on every change	自動で更新: 変えるたびにシステムを更新する
+Auto update: recompute the result cards on every change	自動で更新: 変えるたびに結果のカードを計算し直す
 Update	更新
 Add to the system	システムに追加
 Display settings	表示の設定
@@ -3542,6 +3545,7 @@ Select every state, set each target to the present value of the state, and list 
 No group shift or gap differs between the states, so the parameters were left as they were	状態で違う群の移動・間隔が無いので、解くパラメータはそのままにしました
 Filled in {} states and {} parameters	状態 {} 個と解くパラメータ {} 個を入れました
 Solved from: {}	解き始めの値: {}
+Small colored numbers: difference from before the change	色つきの小さい数: 変更前との差
 {}: the states change this value, so the result can't be put into them together (only group shifts and gaps can have a value per state; optimize one state at a time)	{}: 状態がこの値を変えているので、結果をまとめて入れられません（状態ごとの値にできるのは群の移動と間隔だけです。状態を 1 つずつ最適化してください）
 {}: only group shifts and gaps can be varied in some of the states (leave its State cell empty)	{}: 一部の状態だけで変えられるのは群の移動と間隔だけです（「状態」の列を空にしてください）
 {} (change or remove the settings marked with ?)	{}（? の付いた設定を直すか、外してください）

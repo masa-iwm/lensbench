@@ -392,7 +392,7 @@ fn a_gap_typed_after_another_change_is_right() {
             if state.is_some() {
                 pick_state(&mut h, state);
             }
-            h.state_mut().c.s.auto_build = auto;
+            h.state_mut().c.d.hold_build = !auto;
             let t0 = h.state().c.d.sys.ld_rows[j].t;
             for i in 0..12 {
                 let other = 0.5 + 0.25 * i as f64;
@@ -402,7 +402,9 @@ fn a_gap_typed_after_another_change_is_right() {
                 }
                 let x = t0 + 2.0 + i as f64;
                 assert!(type_cell(&mut h, j, lens_data::Col::T, x), "{f} {i}");
+                h.state_mut().c.d.hold_build = false;
                 settle(&mut h);
+                h.state_mut().c.d.hold_build = !auto;
                 let got = h.state().c.d.sys.ld_rows[j].t;
                 assert!((got - x).abs() < 1e-9, "{f} {auto} {i}: {x} became {got}");
             }

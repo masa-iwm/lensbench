@@ -61,8 +61,15 @@ pub(super) struct Doc {
     pub(super) save_later: Option<PathBuf>,
     /// 書き終えていない値を待っている操作（頼んだ順。[`Core::put_off`]）
     pub(super) put_off: Vec<super::params::PutOff>,
-    /// 開いている解析をすべて計算し直す（true は live の解析だけ）
-    pub(super) rerun: Option<bool>,
+    /// 開いている解析を計算し直す
+    pub(super) rerun: Option<super::timing::Rerun>,
+    /// 「更新」を押した: 次に読んだ系で [`super::timing::Rerun::Update`] にする
+    pub(super) renew: bool,
+    /// 変えた値を組み終える前に計算を頼んだ解析のパネル（[`Core::run_asked`]）
+    pub(super) run_after: std::collections::BTreeSet<u64>,
+    /// 試験だけ: 組み直しを始めない（組み直しを待つ間の操作を試す）
+    #[cfg(test)]
+    pub(super) hold_build: bool,
     /// 組合せ（GUI が持つ文書）と、カタログから足す位置
     pub(super) doc: crate::combo_doc::ComboDoc,
     /// 組合せのレイアウト図（serve の layout）
@@ -180,6 +187,10 @@ impl Doc {
             save_later: None,
             put_off: Vec::new(),
             rerun: None,
+            renew: false,
+            run_after: Default::default(),
+            #[cfg(test)]
+            hold_build: false,
             doc,
             layout_data: None,
             layout_old: false,
@@ -379,7 +390,7 @@ impl Core {
         self.set_panels(&panels);
         let board = std::mem::take(&mut self.d.ses.board);
         self.restore_board(&board);
-        self.d.rerun = Some(false);
+        self.d.rerun = Some(super::timing::Rerun::All);
         id
     }
 

@@ -502,6 +502,11 @@ fn flow_board_keep_and_compare() {
         }
         assert!(t0.elapsed() < Duration::from_secs(30), "no new result");
     }
+    // スポットのカードに、控えの値と差が並ぶ
+    d.settle();
+    for t in ["This document", "Difference", "Field 1 (0, 0) · RMS radius"] {
+        assert!(d.texts().iter().any(|x| x == t), "{t}: {:?}", d.texts());
+    }
     // 控えと比べている文書を裏に回しても、戻っても、そのまま比べる。作業の保存にも残る
     d.menu(&["File", "New tab (Ctrl+T)"]);
     d.settle();
@@ -524,7 +529,7 @@ fn flow_board_keep_and_compare() {
     assert!(!kept, "the kept system still runs");
 }
 
-/// 「変えたらすぐ作り直す」を切って状態を替えても、控えは今の結果を作った状態のまま（同じ系なので差が出ない）。
+/// 「自動で更新」を切って状態を替えても、カードと比べる控えの結果は替える前の状態のまま（同じ系なので差が出ない）。
 /// 控えに無い状態で比べるときは、カードに断りを出す
 #[test]
 fn flow_board_keep_follows_the_built_state() {
@@ -542,13 +547,10 @@ fn flow_board_keep_follows_the_built_state() {
     };
     state(&mut d, "tele");
     let tele = d.compared_same("spot");
-    d.h.state_mut().c.s.auto_build = false;
+    d.h.state_mut().c.s.auto_update = false;
     state(&mut d, "wide");
     assert_eq!(d.compared_same("spot"), tele, "[keep state] auto off");
-    let id = d.app().c.compare_doc().unwrap();
-    let kept = d.app().c.doc_by_id(id).unwrap().doc.gui_view().clone();
-    assert_eq!(kept.state.as_deref(), Some("tele"));
-    d.h.state_mut().c.s.auto_build = true;
+    d.h.state_mut().c.s.auto_update = true;
     state(&mut d, "mid");
     assert_ne!(d.compared_same("spot"), tele, "[keep state] auto on");
     assert_eq!(d.app().c.kept_note(), None);
@@ -897,7 +899,7 @@ fn flow_go_back_to_a_kept_system() {
     }
 }
 
-/// 組んでいない変更が残っていても（「自動で更新」を切っている）、系が組めなくなっていても、控えに戻る。書き終えていない値と
+/// 組んでいない変更が残っていても（組み直しを待っている）、系が組めなくなっていても、控えに戻る。書き終えていない値と
 /// 続きの像面合わせは、戻した後の文書に入らない
 #[test]
 fn flow_go_back_from_an_unbuilt_system() {
@@ -913,7 +915,7 @@ fn flow_go_back_from_an_unbuilt_system() {
         let doc = |d: &Drive| d.app().c.d.doc.truth_ref().clone();
         let start = doc(&d);
         let c = &mut d.h.state_mut().c;
-        c.s.auto_build = auto;
+        c.d.hold_build = !auto;
         let ops: Vec<lensbench_project::doc_ops::DocOp> =
             serde_json::from_value(op.clone()).unwrap();
         c.apply_doc_ops(&ops).unwrap();
@@ -951,11 +953,15 @@ fn flow_go_back_from_an_unbuilt_system() {
             "{at}: {}",
             c.d.status.text
         );
+        // 待つのは控えに戻すところまで。元に戻した後は組み、組めなければ次の段へ
+        c.d.hold_build = false;
         d.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
         d.settle();
         d.settle_rest();
-        // 組めない段は、元に戻すで飛ばす（壊す前に着く）
-        let want = if op == &air { &changed } else { &start };
+        // 組めないと分かっている段は、元に戻すで飛ばす（壊す前に着く）。まだ組んでいない段では止まり、理由を出す
+        let known = op == &glass && auto;
+        let want = if known { &start } else { &changed };
+        assert_eq!(d.app().c.d.status.error, op == &glass && !auto, "{at}");
         assert!(doc(&d) == *want, "{at}: undo {}", d.app().c.d.status.text);
     }
 }
@@ -1003,4 +1009,22 @@ fn flow_interferometer_set_takes_the_two_states() {
     let (_, r, _) = d.result("interference").expect("the fringes");
     let r = r.expect("a value");
     assert_eq!([&r["beam1"], &r["beam2"]], ["reference arm", "test arm"]);
+}
+
+/// 計算できなかったカードを閉じると、下の行の誤りも消える（ほかの誤りは残る）
+#[test]
+fn flow_closing_a_card_clears_its_error() {
+    let mut d = Drive::new("close a failed card", open(A0));
+    d.settle();
+    let id = d.card_id("spot");
+    for (line, left) in [("Spot: no rays", false), ("something else", true)] {
+        let c = &mut d.h.state_mut().c;
+        c.d.results.entry(id).or_default().error = Some("no rays".into());
+        c.d.status = Status {
+            text: line.into(),
+            error: true,
+        };
+        c.forget_card(id);
+        assert_eq!(c.d.status.error, left, "{line}");
+    }
 }

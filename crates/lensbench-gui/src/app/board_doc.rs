@@ -349,7 +349,10 @@ impl Core {
             self.d.lay.areas.cards = first.iter().map(|c| self.new_card(c)).collect();
         }
         self.pull_run_cards(|k| Space::of_run(k) == to);
-        let fresh = self.d.p.parked_at.remove(&to) == Some(now);
+        let seen = self.d.p.parked_at.remove(&to);
+        let fresh = seen == Some(now);
+        // 系が変わっていて「自動で更新」が切なら、「更新」まで古い印を付けておく
+        let follow = self.s.auto_update || seen.is_some_and(|x| x.0 == now.0);
         self.d.p.board_ui.big = None;
         self.d.p.board_ui.goto = None;
         self.d.p.sel.put_aside();
@@ -380,7 +383,7 @@ impl Core {
             .collect();
         for (id, cfg) in cards {
             let none = !self.d.results.contains_key(&id);
-            if none || (cfg.live && !fresh) {
+            if none || (cfg.live && !fresh && follow) {
                 self.run(id, &cfg);
             }
         }
@@ -404,7 +407,7 @@ impl Core {
             let id = self.push_pane(Kind::Analysis(cfg_of(c)));
             self.d.p.board_ui.show(id);
         }
-        self.d.rerun = Some(false);
+        self.d.rerun = Some(super::timing::Rerun::All);
     }
 
     /// 解析のパネルを cfgs に置き換える: ボードのカード、別の窓の解析の順に当て、余った窓は閉じ、足りない分はカードを足す
@@ -457,7 +460,7 @@ impl Core {
         cards.extend(runs);
         self.d.lay.areas.cards = cards;
         self.d.lay.wins = wins;
-        self.d.rerun = Some(false);
+        self.d.rerun = Some(super::timing::Rerun::All);
     }
 
     /// パネルを種類の区画のいちばん広い葉にタブで足す（フォーカスのある小さな所に入って図が潰れない）

@@ -34,12 +34,6 @@ impl Core {
             }
         };
         if vals.is_empty() {
-            if !self.s.auto_build {
-                {
-                    let p = self.d.doc.project();
-                    self.build_combo(p);
-                }
-            }
             return Put::Done;
         }
         // 厚さ・半径・コーニックは要素の欄に。ほかの値（非球面係数・偏心など）があれば、serve の write_back で
@@ -69,12 +63,6 @@ impl Core {
             }
             return Put::Asked;
         }
-        if !self.s.auto_build {
-            {
-                let p = self.d.doc.project();
-                self.build_combo(p);
-            }
-        }
         Put::Done
     }
 
@@ -89,12 +77,6 @@ impl Core {
         for (j, m) in mats {
             if !self.combo_surface_edit(&spans, *j, "material", json!(m)) {
                 return false;
-            }
-        }
-        if !self.s.auto_build {
-            {
-                let p = self.d.doc.project();
-                self.build_combo(p);
             }
         }
         true
@@ -143,19 +125,8 @@ impl Core {
             self.note_history(vec![msg.clone()]);
             self.info(msg);
         }
-        let (base, wrote) = (w.base, !w.ops.is_empty());
         // 面の材料は状態の上書きの後に（材料で要素を分け直すことがある）
-        if !base.is_empty() {
-            if !self.apply_materials(&base) {
-                return None;
-            }
-        } else if wrote && !self.s.auto_build {
-            {
-                let p = self.d.doc.project();
-                self.build_combo(p);
-            }
-        }
-        Some(())
+        (w.base.is_empty() || self.apply_materials(&w.base)).then_some(())
     }
 
     /// 組合せの系の設定

@@ -106,14 +106,6 @@ impl Core {
         ))
     }
 
-    /// 今の文書が控えの裏の文書なら、変わった分（足したとき・状態を替えたとき）を組む。「変えたらすぐ作り直す」を
-    /// 切っていても組む。計算の要求は今の文書の順番待ちに入るので、裏の文書を回すとき（[`App::background_docs`]）に呼ぶ
-    pub(super) fn build_kept(&mut self) {
-        if self.d.kept.is_some() && !self.d.loc.built_combo.same(&self.d.doc) {
-            self.build_doc();
-        }
-    }
-
     /// 今の文書を控え name のシステムに戻す（元に戻す 1 段。控えと比べる相手はそのまま）
     pub(super) fn restore_keep(&mut self, name: &str) -> Result<(), String> {
         let keep = (self.d.p.board.keep_of(name)).ok_or_else(|| "no such keep".to_string())?;
@@ -135,7 +127,6 @@ impl Core {
         self.adopt_mark(m);
         self.d.combo_hist.commit(&mut self.d.doc);
         self.info(trf("Went back to the kept system {}", &[&name]));
-        self.rebuild_if_manual();
         Ok(())
     }
 

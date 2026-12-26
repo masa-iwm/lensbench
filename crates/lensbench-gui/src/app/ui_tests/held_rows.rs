@@ -5,7 +5,14 @@ use super::*;
 use lens_data::Col;
 use lensbench_gui_model::state_table::{Face, Item, McEdit};
 
-/// 絞り・玉 K（r 50/80）・玉 L の系を開き、「自動で更新」を切る
+/// 待たせた組み直しを進めて片付くまで待ち、次の変更の組み直しはまた待たせる
+fn settle(h: &mut Harness<'static, App>) {
+    h.state_mut().c.d.hold_build = false;
+    super::settle(h);
+    h.state_mut().c.d.hold_build = true;
+}
+
+/// 絞り・玉 K（r 50/80）・玉 L の系を開き、組み直しを待たせる（[`settle`] まで組まない）
 fn open_with(name: &str, extra: &[Value], states: Value) -> Harness<'static, App> {
     let lens = |id: &str| {
         json!({"type": "lens", "id": id, "source": {"surfaces": [
@@ -37,7 +44,6 @@ fn open_with(name: &str, extra: &[Value], states: Value) -> Harness<'static, App
     });
     settle(&mut h);
     assert!(!h.state().c.d.status.error, "{}", h.state().c.d.status.text);
-    h.state_mut().c.s.auto_build = false;
     h
 }
 
@@ -108,7 +114,6 @@ fn a_value_typed_on_an_item_that_is_turned_or_replaced_is_refused() {
             refused(&h, "removed or renumbered");
             assert!(!radii(&h).contains(&60.0), "{what}: {:?}", radii(&h));
         }
-        h.state_mut().c.s.auto_build = true;
     }
 }
 
@@ -132,7 +137,6 @@ fn a_value_typed_before_the_state_is_switched_is_refused() {
         "{:?}",
         radii(&h)
     );
-    h.state_mut().c.s.auto_build = true;
 }
 
 /// 今の状態の値を変えて玉が裏返っても断る
@@ -155,7 +159,6 @@ fn a_value_typed_before_the_state_turns_the_lens_is_refused() {
         "{:?}",
         radii(&h)
     );
-    h.state_mut().c.s.auto_build = true;
 }
 
 /// 待たせた値を断ったら、それを待っていた保存もしない（「保存しました」で断りが隠れる）
@@ -177,7 +180,6 @@ fn a_save_that_waits_for_a_refused_value_is_dropped() {
     settle(&mut h);
     refused(&h, "removed or renumbered");
     assert!(!out.exists() && h.state().c.d.save_later.is_none());
-    h.state_mut().c.s.auto_build = true;
 }
 
 /// 組めない系で待たせた状態の表の編集は、理由を出してやめる（直した後に突然当たらない）。それを待つ保存もしない
@@ -212,7 +214,6 @@ fn a_state_edit_that_waits_for_a_failed_build_is_dropped() {
     h.state_mut().c.build_doc();
     settle(&mut h);
     assert_eq!(states(&h), was);
-    h.state_mut().c.s.auto_build = true;
 }
 
 /// 名前を変えた直後・待つ間に変えたときも、打った値は打った面に入る。前の名前をほかの玉が継いでいても取り違えない
@@ -265,7 +266,6 @@ fn a_value_typed_around_a_rename_goes_to_the_same_lens() {
             other,
             "{what}"
         );
-        h.state_mut().c.s.auto_build = true;
     }
 }
 
@@ -296,5 +296,4 @@ fn a_waiting_state_edit_follows_a_rename() {
         states.contains("\"X\"") && !states.contains("\"K\""),
         "{states}"
     );
-    h.state_mut().c.s.auto_build = true;
 }

@@ -431,16 +431,11 @@ impl Core {
     /// 木の操作を文書に当てる（できなければ理由を出して false）
     fn put_ops(&mut self, ops: Result<Vec<lensbench_project::doc_ops::DocOp>, String>) -> bool {
         let done = ops.and_then(|ops| match ops.is_empty() {
-            true => Ok(false),
-            false => self.apply_doc_ops(&ops).map(|()| true),
+            true => Ok(()),
+            false => self.apply_doc_ops(&ops),
         });
-        match done {
-            Err(e) => self.fail(e),
-            Ok(true) if !self.s.auto_build => {
-                let p = self.d.doc.project();
-                self.build_combo(p);
-            }
-            Ok(_) => {}
+        if let Err(e) = done {
+            self.fail(e);
         }
         !self.d.status.error
     }
@@ -727,13 +722,8 @@ impl Core {
                 lensbench_project::reverse_group_op(p, env, id).map_err(|e| e.to_string())
             })
             .and_then(|op| self.apply_doc_ops(&[op]));
-        match r {
-            Err(e) => self.fail(e),
-            Ok(()) if !self.s.auto_build => {
-                let p = self.d.doc.project();
-                self.build_combo(p);
-            }
-            Ok(()) => {}
+        if let Err(e) = r {
+            self.fail(e);
         }
     }
 

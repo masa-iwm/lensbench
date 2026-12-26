@@ -366,22 +366,85 @@ fn flow_image_at_smallest_spot() {
     assert!((gap(&d) - best).abs() < 1e-4, "{} {best}", gap(&d));
 }
 
-/// 自動で更新: 切ると値を変えても系を作り直さず、「更新」で作り直す。入れると「更新」は消える
+/// 自動で更新: 切っても系は作り直し、結果のカードは「更新」か「計算」まで前の結果のまま古い印を付ける。入れると古い結果を
+/// 計算し直し、「更新」は消える。カードの「自動」を切ったカードは、「更新」でも計算し直さない
 #[test]
 fn flow_auto_update() {
     let mut d = Drive::new("auto update", open(P5));
-    assert!(!d.shown("Update"));
+    d.add_analysis("Spot");
+    d.add_analysis("RMS");
+    // RMS のカードの「自動」は切っておく
+    let mut ids = [0; 2];
+    for p in d.h.state_mut().c.d.lay.areas.tabs_mut() {
+        if let Kind::Analysis(a) = &mut p.kind {
+            match a.cmd.as_str() {
+                "spot" => ids[0] = p.id,
+                "rms" => (ids[1], a.live) = (p.id, false),
+                _ => {}
+            }
+        }
+    }
+    d.settle_rest();
+    let old = "Result before the last change (press Compute or Update to compute it again)";
+    // 「自動」を切ったカードは「更新」では計算し直さないので、「計算」だけを案内する
+    let only = "Result before the last change (press Compute to compute it again)";
+    let told = |d: &Drive| d.texts().iter().any(|t| t == old || t == only);
+    let gens = |d: &Drive| ids.map(|id| d.app().c.d.results[&id].sys_gen);
+    let now = |d: &Drive| d.app().c.d.sys_gen;
+    assert!(!d.shown("Update") && !told(&d));
     d.press("Auto update");
-    assert!(!d.app().c.s.auto_build);
-    let gen = d.app().c.d.sys_gen;
+    assert!(!d.app().c.s.auto_update && !told(&d));
     let id = d.view_ids()[0].clone();
     d.select_element(&id);
+    let was = now(&d);
     d.type_into("Gap after", 0, "7");
-    assert_eq!(d.app().c.d.sys_gen, gen, "[auto update] rebuilt while off");
+    d.settle_rest();
+    assert!(now(&d) > was, "[auto update] the system was not rebuilt");
+    assert!(gens(&d).iter().all(|g| *g <= was), "[auto update] computed");
+    assert!(told(&d), "[auto update] no mark");
     d.press("Update");
-    assert!(d.app().c.d.sys_gen > gen, "[auto update] not rebuilt");
+    d.settle_rest();
+    let g = gens(&d);
+    assert!(g[0] == now(&d) && g[1] <= was, "[update] {g:?}");
+    let rms = |d: &Drive| d.app().c.d.results[&ids[1]].sys_gen;
+    // 「計算（F5）」は変えた後の値で計算する（前は変える前の系のまま計算し、断りも出なかった）
+    d.type_into("Gap after", 0, "9");
+    d.settle_rest();
+    assert!(gens(&d)[0] < now(&d) && told(&d));
+    d.key(egui::Key::F5);
+    d.settle_rest();
+    assert_eq!(gens(&d)[0], now(&d), "[compute] an old system");
+    assert!(!told(&d));
+    // 組み直しを待つ間に頼んだ計算（カードの「計算」と F5）は、組んだ後の系の結果になる
+    for (card, t) in [(true, "10"), (false, "11")] {
+        d.h.state_mut().c.d.hold_build = true;
+        let was = now(&d);
+        d.type_into("Gap after", 0, t);
+        if card {
+            d.h.state_mut().c.msgs.push(Msg::Analyze(ids[0]));
+            d.settle();
+        } else {
+            d.key(egui::Key::F5);
+        }
+        assert!(now(&d) == was && d.app().c.d.run_after.contains(&ids[0]));
+        d.h.state_mut().c.d.hold_build = false;
+        d.settle_rest();
+        assert!(now(&d) > was);
+        assert_eq!(gens(&d)[0], now(&d), "[compute] card {card}");
+        // カードの「計算」では、ほかのカードは古いまま
+        assert!(d.app().c.d.run_after.is_empty() && told(&d) == card);
+    }
+    let was = rms(&d);
+    d.type_into("Gap after", 0, "8");
+    d.settle_rest();
+    assert!(gens(&d)[0] < now(&d));
     d.press("Auto update");
-    assert!(d.app().c.s.auto_build && !d.shown("Update"));
+    d.settle_rest();
+    let g = gens(&d);
+    assert!(g[0] == now(&d) && g[1] <= was, "[auto update] {g:?}");
+    let t = d.texts();
+    assert!(t.iter().any(|t| t == only) && !t.iter().any(|t| t == old));
+    assert!(d.app().c.s.auto_update && !d.shown("Update"));
 }
 
 /// 視野の数の違う状態・重ねる状態・視野を減らす編集でも、図は今の系を描く（帯の視野がその系に無ければ全視野。前は要求が

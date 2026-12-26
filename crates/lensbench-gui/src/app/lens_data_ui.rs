@@ -276,10 +276,6 @@ impl Core {
         }
         self.d.p.states.show = Some(it);
         self.msgs.push(Msg::FocusKind(Kind::MultiConfig));
-        if !self.s.auto_build {
-            let p = self.d.doc.project();
-            self.build_combo(p);
-        }
     }
 
     /// 状態の表の編集を文書の操作と見え方にして当てる（表の読み口 [`lensbench_gui_model::state_table::McDoc`] で行を引く）。
@@ -430,9 +426,6 @@ impl Core {
         }
         for n in out.notes {
             self.info(n);
-        }
-        if !self.s.auto_build {
-            self.build_doc();
         }
     }
 

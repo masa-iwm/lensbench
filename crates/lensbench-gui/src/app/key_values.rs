@@ -1,20 +1,24 @@
 //! レイアウトの上に並べる見張る数: 結果の区画が見えていない間（1 区画ずつの画面・図だけの見せ方・F11）も、値を変えた
 //! 結果がその場で分かるように、焦点距離・F 数と、最初のスポットのカードの視野ごとの RMS を出す。RMS には変更前との差を
-//! 添える（比較の基準が「変更前」のとき。カードと同じ）
+//! 添える（比較の基準が「変更前」のとき。カードと同じ）。計算し直すまで古い結果のカードの RMS は、今の焦点距離と並べて読み違えるので値を出さない
 
 use super::*;
 use lensbench_core::text::fmt_sig;
 use lensbench_docedit::board::Compare;
+use lensbench_gui_base::i18n::n_;
 use lensbench_gui_kit::widgets::fields;
 
 /// 出す視野の数の上限（低い画面で図を狭くしない）
 const MAX_FIELDS: usize = 6;
 
+/// 古い結果の RMS の代わりに出す文
+const OLD: &str = n_("out of date (F5 computes it)");
+
 /// 1 行（名前・値・変更前との差）
 type Line = (String, String, Option<(String, Color32)>);
 
 impl Core {
-    fn key_lines(&self, vis: &egui::Visuals, card: Option<u64>) -> Vec<Line> {
+    fn key_lines(&self, vis: &egui::Visuals, card: Option<(u64, bool)>) -> Vec<Line> {
         let mut out = Vec::new();
         for (k, name, dec, unit) in [
             ("effl", tr("Focal length"), 1e3, " mm"),
@@ -25,7 +29,12 @@ impl Core {
                 out.push((name.to_string(), v, None));
             }
         }
-        let Some(r) = card.and_then(|id| self.d.results.get(&id)) else {
+        let Some((id, old)) = card else { return out };
+        if old {
+            out.push((tr("RMS").into(), tr(OLD).into(), None));
+            return out;
+        }
+        let Some(r) = self.d.results.get(&id) else {
             return out;
         };
         // 誤りの間に残っているのは前の結果

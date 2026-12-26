@@ -44,6 +44,15 @@ fn field_axes(unit: &str) -> (Text, Text) {
     )
 }
 
+/// 波面の図の色の範囲の最小の幅（波の図だけ）
+fn least(unit: &str) -> f64 {
+    if unit == "waves" {
+        1e-6
+    } else {
+        0.0
+    }
+}
+
 // ------------------------------------------------------------------------------------- 波面・PSF
 
 /// 波面図: 視野ごとの見方。値は波（描く側は干渉縞でも見せられる）
@@ -55,7 +64,8 @@ pub fn wavefront(o: &WavefrontOut, fx: &FigureCx) -> Option<Figure> {
         .filter_map(|r| {
             let p = r.p.as_deref()?;
             let im = Image::from_rows(p, p, r.map.as_deref()?)?;
-            let mut im = im.auto(
+            // 1e-6 波より細かい違いは光路長の丸めの誤差（平らな波面を縞のように塗らない）
+            let mut im = im.least(least(&o.unit)).auto(
                 Colormap::CoolWarm,
                 with_unit(Text::new("Wavefront"), &o.unit),
             );
@@ -455,11 +465,11 @@ pub(super) fn full_field(o: &FullFieldOut, fx: &FigureCx) -> Option<Figure> {
         ),
     };
     let mut views = Vec::new();
-    let im = Image::from_rows(&o.x, &o.y, &o.value)?;
+    let im = Image::from_rows(&o.x, &o.y, &o.value)?.least(least(&o.unit));
     let value = with_unit(name.clone(), &o.unit);
     let im = if vector {
         let im = im.auto(Colormap::Viridis, value);
-        let hi = im.range[1].max(1e-12);
+        let hi = im.range[1].max(im.least).max(1e-12);
         im.range(0.0, hi)
     } else {
         im.auto(Colormap::CoolWarm, value)

@@ -499,12 +499,6 @@ impl Core {
             self.info(trf("Can't undo or redo this step: {}", &[&e]));
         }
         if moved > 0 {
-            if !self.s.auto_build {
-                {
-                    let p = self.d.doc.project();
-                    self.build_combo(p);
-                }
-            }
             self.info(tr(if back { "Undone" } else { "Redone" }));
         }
         moved
@@ -547,9 +541,6 @@ impl Core {
                 };
             if !edits.is_empty() {
                 self.replay_later(edits);
-                if !self.s.auto_build {
-                    self.build_doc();
-                }
             }
             // 続けて押した分が層を越えるなら、残りも（動かせなければやめる）。組む前に続ける: 組むと、当て直した編集が
             // serve の段になり、残りがそれを戻す
@@ -593,9 +584,7 @@ impl Core {
         if self.d.pending_undo.is_some() && !build_first {
             // 続けて押した残りを先に（組むと、当て直した編集が serve の段になり、残りがそれを戻す）
             self.send_undo();
-            if self.s.auto_build || self.d.pending_undo.is_some() {
-                return;
-            }
+            return;
         }
         let p = self.d.doc.project();
         self.build_combo(p);

@@ -29,6 +29,9 @@ pub(super) struct PopupDoc {
     /// 別の窓: 系を変える要求が通らなかった（写しを読めなかったと元のタブへ知らせる）
     #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
     failed: bool,
+    /// 今の系は「更新」で読んだ（別の窓でも古い結果を計算し直す）
+    #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+    pub(super) renew: bool,
     /// 文書のパネルの別の窓に写す組合せ・見え方（[`super::copy_panel`]）
     pub(super) copies: super::copy_panel::Copies,
 }
@@ -190,7 +193,7 @@ impl Core {
             let Some(b) = pd.base.as_ref() else {
                 continue;
             };
-            t.send_doc(id, &json!({ "load": b.load }), &b.bytes);
+            t.send_doc(id, &json!({ "load": b.load, "renew": pd.renew }), &b.bytes);
             pd.sent.insert(id, gen);
         }
         if flat.is_empty() {
@@ -208,7 +211,7 @@ impl Core {
         let load = serde_json::to_value(Call::Load(Box::new(self.load_req(&flat_path()))))
             .map(|v| v["params"].clone())
             .unwrap_or_default();
-        let how = json!({ "load": load, "flat": true });
+        let how = json!({ "load": load, "flat": true, "renew": self.d.popup_doc.renew });
         for id in flat {
             t.send_doc(id, &how, &bytes);
             self.d.popup_doc.sent.insert(id, gen);
@@ -267,7 +270,7 @@ impl App {
         if let Some((_, Some(cmd))) = crate::web_tabs::embed_of_location() {
             let kind = Kind::Analysis(crate::layout::AnaCfg::new(&cmd));
             self.c.d.lay.areas = crate::layout::Areas::one(Pane { id, kind });
-            self.c.d.rerun = Some(false);
+            self.c.d.rerun = Some(super::timing::Rerun::All);
         }
         self.c.d.lay.wins.clear();
         self.apply_dock_translations();
@@ -289,11 +292,13 @@ impl App {
                     if let Ok(p) = serde_json::from_value::<Pane>(v) {
                         self.c.d.lay.areas = crate::layout::Areas::one(p);
                         self.apply_dock_translations();
-                        self.c.d.rerun = Some(false);
+                        self.c.d.rerun = Some(super::timing::Rerun::All);
                     }
                 }
                 CalcEv::Doc(how, b) => {
                     flat = Some(how["flat"].as_bool() == Some(true));
+                    // 元のタブの「更新」で読み直した系
+                    self.c.d.renew |= how["renew"].as_bool() == Some(true);
                     self.c.open_popup_doc(&how, b);
                 }
                 CalcEv::Copy(v) => {

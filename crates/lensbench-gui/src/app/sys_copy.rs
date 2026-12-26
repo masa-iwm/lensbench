@@ -223,15 +223,11 @@ impl Core {
         self.d.sys.build_failed.is_some() && !self.rows_current()
     }
 
-    /// 行の番号・値をもとに文書を書く前に呼ぶ: [`Core::rows_current`] でなければ断る（自動で組み直さない設定なら
-    /// ここで組み直す）
+    /// 行の番号・値をもとに文書を書く前に呼ぶ: [`Core::rows_current`] でなければ断る
     pub(super) fn rows_ready(&mut self) -> Result<(), String> {
         self.d.doc.sync();
         if self.rows_current() {
             return Ok(());
-        }
-        if !self.s.auto_build && !self.d.loc.built_combo.same(&self.d.doc) {
-            self.build_doc();
         }
         let waiting = self.rebuilding();
         match &self.d.sys.build_failed {

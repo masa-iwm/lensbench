@@ -144,14 +144,7 @@ fn flow_lens_data_delete_the_only_lens() {
     empty(&d);
     key(&mut d, egui::Key::Z);
     assert!(d.app().c.d.doc.is_at(&c0), "{}", d.app().test_state());
-    // 自動で組み直さない設定でも同じ
-    d.h.state_mut().c.s.auto_build = false;
-    delete_all_faces(&mut d, "Surface 3 Thickness");
-    empty(&d);
-    key(&mut d, egui::Key::Z);
-    assert_eq!(d.app().c.d.sys.ld_rows.len(), n);
     // 空にした後の「新規」を戻しても、消す前まで戻れる
-    d.h.state_mut().c.s.auto_build = true;
     delete_all_faces(&mut d, "Surface 3 Thickness");
     d.h.state_mut().c.new_system();
     d.settle();
@@ -162,70 +155,67 @@ fn flow_lens_data_delete_the_only_lens() {
     assert_eq!(d.app().c.d.sys.ld_rows.len(), n);
 }
 
-/// 要素を全部消した後に面を足す → Ctrl+Z 2 回で消す前の文書、やり直す 2 回で足した面。続けて押しても、待つ間に変えても、
-/// 自動で組み直さない設定でも同じ
+/// 要素を全部消した後に面を足す → Ctrl+Z 2 回で消す前の文書、やり直す 2 回で足した面。続けて押しても、待つ間に変えても
+/// 同じ
 #[test]
 fn flow_undo_past_the_emptied_system() {
     use egui::Key::{Y, Z};
-    for auto in [true, false] {
-        let mut d = Drive::quiet("undo past empty", open("examples/projects/P1_tilted.json"));
-        d.h.state_mut().c.s.auto_build = auto;
-        let c0 = d.app().c.d.doc.mark_ref();
-        let n = d.app().c.d.sys.ld_rows.len();
-        let depth0 = d.app().c.undo_list(true).len();
-        let steps = |d: &mut Drive, k, times: usize| {
-            for _ in 0..times {
-                d.h.key_press_modifiers(egui::Modifiers::COMMAND, k);
-            }
-            d.settle();
-        };
-        let at = |d: &Drive, m: &_, what: &str| {
-            let s = d.app().test_state();
-            assert!(d.app().c.d.doc.is_at(m), "auto {auto}, {what}: {s}");
-            assert_eq!(d.app().c.d.pending_undo, None, "auto {auto}, {what}");
-            assert_eq!(s["status_error"], false, "auto {auto}, {what}: {s}");
-        };
-        delete_all_faces(&mut d, "Surface 3 Thickness");
-        let none = d.app().c.d.doc.mark_ref();
-        d.press("+ Add a surface");
+    let mut d = Drive::quiet("undo past empty", open("examples/projects/P1_tilted.json"));
+    let c0 = d.app().c.d.doc.mark_ref();
+    let n = d.app().c.d.sys.ld_rows.len();
+    let depth0 = d.app().c.undo_list(true).len();
+    let steps = |d: &mut Drive, k, times: usize| {
+        for _ in 0..times {
+            d.h.key_press_modifiers(egui::Modifiers::COMMAND, k);
+        }
         d.settle();
-        d.h.state_mut().c.build_doc();
-        d.settle();
-        let added = d.app().c.d.doc.mark_ref();
-        assert_eq!(d.app().c.undo_list(true).len(), depth0 + 2);
-        // 1 回ずつ
-        steps(&mut d, Z, 1);
-        at(&d, &none, "undo 1");
-        assert!(d.app().c.d.sys.ld_rows.is_empty());
-        steps(&mut d, Z, 1);
-        at(&d, &c0, "undo 2");
-        assert_eq!(d.app().c.d.sys.ld_rows.len(), n);
-        assert_eq!(d.app().c.undo_list(true).len(), depth0);
-        steps(&mut d, Y, 1);
-        at(&d, &none, "redo 1");
-        assert!(d.app().c.d.sys.ld_rows.is_empty());
-        steps(&mut d, Y, 1);
-        at(&d, &added, "redo 2");
-        assert!(!d.app().c.d.sys.ld_rows.is_empty());
-        // 続けて押す
-        steps(&mut d, Z, 2);
-        at(&d, &c0, "undo twice");
-        assert_eq!(d.app().c.d.sys.ld_rows.len(), n);
-        steps(&mut d, Y, 2);
-        at(&d, &added, "redo twice");
-        // 待つ間に名前を変えて、もう 1 回戻す: 変えた名前の段から戻る
-        let c = &mut d.h.state_mut().c;
-        c.undo(true, 1);
-        c.d.doc.edit_truth(|p| p.name = "later".into());
-        d.settle();
-        assert_eq!(d.app().c.d.doc.name(), "later", "auto {auto}");
-        assert!(d.app().c.d.doc.view().is_empty(), "auto {auto}");
-        steps(&mut d, Z, 1);
-        at(&d, &none, "undo the later edit");
-        steps(&mut d, Z, 1);
-        at(&d, &c0, "undo after the later edit");
-        assert_eq!(d.app().c.d.sys.ld_rows.len(), n);
-    }
+    };
+    let at = |d: &Drive, m: &_, what: &str| {
+        let s = d.app().test_state();
+        assert!(d.app().c.d.doc.is_at(m), "{what}: {s}");
+        assert_eq!(d.app().c.d.pending_undo, None, "{what}");
+        assert_eq!(s["status_error"], false, "{what}: {s}");
+    };
+    delete_all_faces(&mut d, "Surface 3 Thickness");
+    let none = d.app().c.d.doc.mark_ref();
+    d.press("+ Add a surface");
+    d.settle();
+    d.h.state_mut().c.build_doc();
+    d.settle();
+    let added = d.app().c.d.doc.mark_ref();
+    assert_eq!(d.app().c.undo_list(true).len(), depth0 + 2);
+    // 1 回ずつ
+    steps(&mut d, Z, 1);
+    at(&d, &none, "undo 1");
+    assert!(d.app().c.d.sys.ld_rows.is_empty());
+    steps(&mut d, Z, 1);
+    at(&d, &c0, "undo 2");
+    assert_eq!(d.app().c.d.sys.ld_rows.len(), n);
+    assert_eq!(d.app().c.undo_list(true).len(), depth0);
+    steps(&mut d, Y, 1);
+    at(&d, &none, "redo 1");
+    assert!(d.app().c.d.sys.ld_rows.is_empty());
+    steps(&mut d, Y, 1);
+    at(&d, &added, "redo 2");
+    assert!(!d.app().c.d.sys.ld_rows.is_empty());
+    // 続けて押す
+    steps(&mut d, Z, 2);
+    at(&d, &c0, "undo twice");
+    assert_eq!(d.app().c.d.sys.ld_rows.len(), n);
+    steps(&mut d, Y, 2);
+    at(&d, &added, "redo twice");
+    // 待つ間に名前を変えて、もう 1 回戻す: 変えた名前の段から戻る
+    let c = &mut d.h.state_mut().c;
+    c.undo(true, 1);
+    c.d.doc.edit_truth(|p| p.name = "later".into());
+    d.settle();
+    assert_eq!(d.app().c.d.doc.name(), "later");
+    assert!(d.app().c.d.doc.view().is_empty());
+    steps(&mut d, Z, 1);
+    at(&d, &none, "undo the later edit");
+    steps(&mut d, Z, 1);
+    at(&d, &c0, "undo after the later edit");
+    assert_eq!(d.app().c.d.sys.ld_rows.len(), n);
 }
 
 /// BS の枝の中に BS がある系: 全部の面を選んで Delete → 枝の中身ごと消える。Ctrl+Z 1 回で戻る

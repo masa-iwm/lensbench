@@ -122,9 +122,6 @@ impl Core {
         self.d.combo_hist.from_serve = false;
         self.d.combo_hist.serve_step = None;
         self.info(tr("The system was changed through serve"));
-        if !self.s.auto_build {
-            self.build_doc();
-        }
     }
 
     /// 文書の操作を正に当てる（見え方は今の見え方を操作に合わせる）

@@ -8,7 +8,64 @@ pub(super) use lensbench_gui_run::pace::{
     coarse_args, has_coarse, request_args, Coarse, DocTiming, Grid, SETTLE,
 };
 
+/// 系を読んだ後に、どの解析を計算し直すか（結果の無い解析はいつも計算する）
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum Rerun {
+    /// 系が変わった: 「自動で更新」が入なら、カードの「自動」が入の解析
+    System,
+    /// 「更新」を押した: カードの「自動」が入の解析のうち、結果が前の系の物
+    Update,
+    /// 開いている解析をすべて（カードを並べ直した後など）
+    All,
+}
+
 impl Core {
+    /// how のとき、解析のパネル id を計算し直すか
+    pub(super) fn reruns(&self, how: Rerun, id: u64, cfg: &AnaCfg) -> bool {
+        let r = self.d.results.get(&id);
+        r.is_none_or(|r| r.cmd != cfg.cmd || r.value.is_none())
+            || match how {
+                Rerun::System => cfg.live && self.s.auto_update,
+                // 粗い格子の下書きのままなら、本来の格子でも回す
+                Rerun::Update => {
+                    let old = |r: &AnaRes| {
+                        r.sys_gen != self.d.sys_gen || r.coarse.shown.is_some() || r.inflight > 0
+                    };
+                    cfg.live && r.is_some_and(old)
+                }
+                Rerun::All => true,
+            }
+    }
+
+    /// 結果が今の系の物でなく、「更新」か「計算」まで計算し直さない（カードに古い印を付ける）
+    pub(super) fn outdated(&self, id: u64, cfg: &AnaCfg) -> bool {
+        let r = self.d.results.get(&id);
+        r.is_some_and(|r| r.value.is_some() && r.inflight == 0 && r.sys_gen != self.d.sys_gen)
+            && !self.reruns(Rerun::System, id, cfg)
+            && !self.d.rerun.is_some_and(|how| self.reruns(how, id, cfg))
+            && !self.d.run_after.contains(&id)
+    }
+
+    /// 頼まれた計算（「計算（F5）」・カードの「計算」）。変えた値をまだ組み終えていなければ、組んだ後にも計算する
+    pub(super) fn run_asked(&mut self, id: u64, cfg: &AnaCfg) {
+        if self.setting() || self.rebuilding() {
+            self.d.run_after.insert(id);
+        }
+        self.run(id, cfg);
+    }
+
+    /// 系を組み終えた: カードを計算し直す。「更新」の後の変更も読み終えるまでは、押したことを残す
+    pub(super) fn rerun_built(&mut self) {
+        let renew = self.d.renew;
+        self.d.renew &= self.d.load_stale;
+        let how = match renew {
+            true => Rerun::Update,
+            false => Rerun::System,
+        };
+        self.d.popup_doc.renew = renew;
+        self.d.rerun = self.d.rerun.max(Some(how));
+    }
+
     /// 前回の本来の格子の結果（下書きを出している間は、その前の本来の結果）
     pub(super) fn full_result(&self, id: u64) -> Option<&Value> {
         let r = self.d.results.get(&id)?;
@@ -43,12 +100,32 @@ impl Core {
 }
 
 impl App {
-    /// 組合せを動かしている間: 開いている解析（live なら自動の解析だけ）のうち軽いものを、系の世代ごとに 1 回回す。
-    /// 重い FFT 系の解析は粗い格子で回す（[`coarse_args`]）
-    pub(super) fn run_light(&mut self, live_only: bool) {
+    /// 組み終えるのを待っていた頼まれた計算（[`Core::run_asked`]）を、結果が前の系の物なら回す
+    pub(super) fn run_waiting(&mut self) {
+        let d = &self.c.d;
+        if d.run_after.is_empty() || d.rerun.is_some() || self.c.setting() || self.c.rebuilding() {
+            return;
+        }
+        let asked = std::mem::take(&mut self.c.d.run_after);
+        // 組めなかった: カードは「今は組めない」と断る
+        if self.c.behind() {
+            return;
+        }
         let gen = self.c.d.sys_gen;
         for (id, cfg) in self.analyses() {
-            if live_only && !cfg.live {
+            let new = |r: &AnaRes| r.sys_gen == gen || r.inflight > 0;
+            if asked.contains(&id) && !self.c.d.results.get(&id).is_some_and(new) {
+                self.c.run(id, &cfg);
+            }
+        }
+    }
+
+    /// 組合せを動かしている間: 開いている解析（how の物だけ）のうち軽いものを、系の世代ごとに 1 回回す。
+    /// 重い FFT 系の解析は粗い格子で回す（[`coarse_args`]）
+    pub(super) fn run_light(&mut self, how: Rerun) {
+        let gen = self.c.d.sys_gen;
+        for (id, cfg) in self.analyses() {
+            if !self.c.reruns(how, id, &cfg) {
                 continue;
             }
             let busy = self.c.d.results.get(&id).is_some_and(|r| r.inflight > 0);
@@ -66,10 +143,10 @@ impl App {
     }
 
     /// 止まってから: 開いている解析のうち、この系でまだ回していないものを回す
-    pub(super) fn run_rest(&mut self, live_only: bool) {
+    pub(super) fn run_rest(&mut self, how: Rerun) {
         let gen = self.c.d.sys_gen;
         for (id, cfg) in self.analyses() {
-            if (!live_only || cfg.live) && !self.c.d.tm.ran(gen, id) {
+            if self.c.reruns(how, id, &cfg) && !self.c.d.tm.ran(gen, id) {
                 self.c.run(id, &cfg);
             }
         }

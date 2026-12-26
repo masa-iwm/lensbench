@@ -161,8 +161,8 @@ pub(crate) struct Settings {
     pub frame: lensbench_gui_base::frame::Frame,
     /// 今のワークスペース（どの文書でも同じ場。カードは文書ごと）
     pub space: Space,
-    /// 組合せを変えたらすぐ系を作り直す
-    pub auto_build: bool,
+    /// 系を変えたら結果のカードをすぐ計算し直す（切なら「更新」まで古い印を付けておく。系・表・図はいつも作り直す）
+    pub auto_update: bool,
     /// レイアウト図の「表示の設定」
     pub rays: crate::layout_rays::RaySet,
     /// レイアウト図の書き出しの細かさ
@@ -235,7 +235,7 @@ impl Default for Settings {
             lang: Lang::Auto,
             frame: Default::default(),
             space: Space::default(),
-            auto_build: true,
+            auto_update: true,
             rays: Default::default(),
             export: Default::default(),
             parts: Default::default(),
@@ -381,9 +381,10 @@ struct Core {
     fig_rects: HashMap<u64, egui::Rect>,
     /// 解析の実行の結果を見せたパネルの、見せた実行の番号
     fig_runs: HashMap<u64, u64>,
-    /// レイアウトの隅に見張る数を重ねるか（結果の区画が見えていないとき）と、RMS を読むスポットのカード。枠が図を描く
+    /// レイアウトの隅に見張る数を重ねるか（結果の区画が見えていないとき）と、RMS を読むスポットのカード・その結果が
+    /// 計算し直すまで古いか（[`Core::outdated`]）。枠が図を描く
     /// 間だけ入れる
-    key_values: Option<Option<u64>>,
+    key_values: Option<Option<(u64, bool)>>,
     /// 状態の行の履歴（文、誤りか、誤りの案内）と、その窓を開いているか
     status_log: Vec<(String, bool, Option<String>)>,
     status_log_open: bool,
@@ -914,7 +915,7 @@ impl Core {
             self.call(Tag::Layout, Call::Layout(Box::new(self.layout_params())));
         }
         self.call(Tag::Configs, Call::Configs);
-        self.d.rerun = Some(false);
+        self.rerun_built();
     }
 
     /// 組合せのレイアウト図（id はパネル。図を画像でコピーするときの切り出しに使う）
@@ -959,19 +960,26 @@ impl Core {
         if self.d.load_stale && !self.busy_core() {
             self.d.load_stale = false;
             // 組んだ後に前へ戻ったなら、そのファイルは読まずに今の文書を組む（下）
-            let read = !self.s.auto_build || self.d.combo_hist.can_read_built();
-            if let Some(p) = self.d.loc.combo_path.clone().filter(|_| read) {
+            if let Some(p) =
+                (self.d.loc.combo_path.clone()).filter(|_| self.d.combo_hist.can_read_built())
+            {
                 self.drop_queued();
                 self.open(&p);
             }
         }
-        if !self.s.auto_build || self.preview_busy() || self.d.doc.view().is_empty() {
+        #[cfg(test)]
+        if self.d.hold_build {
+            return;
+        }
+        if self.preview_busy() || self.d.doc.view().is_empty() {
             return;
         }
         if self.d.load_stale && self.d.combo_hist.holds_draft(&self.d.doc) {
             return;
         }
-        if self.build_blocked() {
+        // 控えの裏の文書は、設定の問題があっても組んで、組めない理由をカードに出す（[`Self::kept_error`]）
+        let kept = self.d.kept.is_some() && !self.d.loc.built_combo.same(&self.d.doc);
+        if !kept && self.build_blocked() {
             if let Some(why) = self.settings_problem() {
                 self.rows_blocked(&why);
             }
@@ -1015,11 +1023,8 @@ impl Core {
     }
 
     /// 足した・複製した変更に続いて、像面を近軸の焦点へ動かす途中。元に戻す段はここで区切らず、像面の移動まで
-    /// 1 段にする（系を組めない・自動で組まないときは待たない）
+    /// 1 段にする（系を組めないときは待たない）
     fn refocusing(&mut self) -> bool {
-        if !self.s.auto_build {
-            return false;
-        }
         let busy = self.busy_core() || self.busy_short();
         if self.d.doc.focusing.is_some() {
             return busy;
@@ -1047,9 +1052,6 @@ impl Core {
                     Refocus::Spot => trf("Image at smallest spot (last air {} mm)", &[&mm]),
                     _ => trf("Image at paraxial focus (last air {} mm)", &[&mm]),
                 });
-                if !self.s.auto_build {
-                    self.build_doc();
-                }
             }
             None if how.asked() => self.fail(how.none()),
             _ => self.info(tr(
@@ -1570,11 +1572,9 @@ impl App {
             .collect()
     }
 
-    fn run_all(&mut self, live_only: bool) {
+    fn run_all(&mut self) {
         for (id, cfg) in self.analyses() {
-            if !live_only || cfg.live {
-                self.c.run(id, &cfg);
-            }
+            self.c.run_asked(id, &cfg);
         }
     }
 

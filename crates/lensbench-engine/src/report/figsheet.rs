@@ -425,24 +425,7 @@ fn picture(im: &Image, equal: bool, row: usize, dx: u32, caption: String) -> Opt
         return None;
     }
     let [lo, hi] = im.range;
-    let span = if hi > lo { hi - lo } else { 1.0 };
-    let px: Vec<[u8; 4]> = (0..w * h)
-        .map(|k| match im.rgb.get(k) {
-            Some(c) => {
-                let b = |x: f64| (x.clamp(0.0, 1.0) * 255.0).round() as u8;
-                [b(c[0]), b(c[1]), b(c[2]), 255]
-            }
-            None => {
-                let v = im.values.get(k).copied().unwrap_or(f64::NAN);
-                if v.is_finite() {
-                    let [r, g, b] = im.colors.rgb((v - lo) / span);
-                    [r, g, b, 255]
-                } else {
-                    [0, 0, 0, 0]
-                }
-            }
-        })
-        .collect();
+    let px = im.pixels(lo, hi);
     let png = lensbench_export::image::png_rgba(w, h, &px).ok()?;
     let [x0, x1, y0, y1] = im.extent;
     let aspect = if equal && (x1 - x0).abs() > 0.0 {

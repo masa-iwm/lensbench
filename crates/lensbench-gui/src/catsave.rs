@@ -232,7 +232,7 @@ impl CatSave {
         if !ready {
             ui.colored_label(
                 ui.visuals().warn_fg_color,
-                tr("Update the system before saving (Auto update or the Update button in the status bar)"),
+                tr("You can save once the system has been updated to the last change"),
             );
         }
         let edits = d.baked(&view);

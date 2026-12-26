@@ -157,3 +157,24 @@ fn other_adds_table_columns() {
     assert_eq!(text_diff("1.5e-3", "1.0e-3").as_deref(), Some("+5.0e-4"));
     assert_eq!(text_diff("1 mm", "2 µm"), None);
 }
+
+/// 見出しに書いた値は、比べる相手の値と差を並べた表になる（スポットの半径）
+#[test]
+fn readings_become_a_table_with_the_difference() {
+    let one = |v: &str| {
+        let mut f = fig(&[("F1", Stroke::Solid)]);
+        f.views[0].panels[0].readings = vec![Row::new(Text::raw("RMS"), Text::raw(v))];
+        f
+    };
+    let o = one("2.31 µm").overlay(&one("5.68 µm"), &Overlay::Other(Text::raw("B")));
+    let t = o.views[0].panels.last().unwrap();
+    let cells: Vec<String> = [&t.table[0].value]
+        .into_iter()
+        .chain(&t.table[0].more)
+        .map(Text::english)
+        .collect();
+    assert_eq!(cells, ["2.31 µm", "5.68 µm", "-3.37 µm"]);
+    assert_eq!(t.head[2].english(), "B");
+    // 比べていなければ表は出ない
+    assert_eq!(one("1 µm").views[0].panels.len(), 1);
+}

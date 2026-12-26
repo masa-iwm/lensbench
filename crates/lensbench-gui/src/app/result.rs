@@ -71,6 +71,18 @@ impl Core {
         r.inflight += 1;
     }
 
+    /// 閉じたカード id の結果を忘れる。下の行がその解析の誤りなら、それも消す
+    pub(super) fn forget_card(&mut self, id: u64) {
+        let Some(e) = self.d.results.remove(&id).and_then(|r| r.error) else {
+            return;
+        };
+        let other = (self.d.results.values()).any(|r| r.error.as_ref() == Some(&e));
+        let st = &self.d.status;
+        if st.error && !other && st.text.ends_with(&super::status::plain_error(&e)) {
+            self.d.status = Status::default();
+        }
+    }
+
     /// 解析の返事が来た（捨てられた分も）
     pub(super) fn ana_back(&mut self, id: u64) {
         if let Some(r) = self.d.results.get_mut(&id) {
@@ -182,6 +194,17 @@ impl Core {
                 .small()
                 .color(ui.visuals().warn_fg_color),
             );
+            ui.set_opacity(0.45);
+        }
+        if r.error.is_none() && !self.behind() && self.outdated(id, cfg) {
+            // 「更新」は、カードの「自動」が入の解析だけを計算し直す
+            let t = match cfg.live {
+                true => tr(
+                    "Result before the last change (press Compute or Update to compute it again)",
+                ),
+                false => tr("Result before the last change (press Compute to compute it again)"),
+            };
+            ui.label(RichText::new(t).small().color(ui.visuals().warn_fg_color));
             ui.set_opacity(0.45);
         }
         // 別の解析に切り替えた直後は、前の解析の結果を出さずに計算中だけ（種類の違う表・図は紛れる）

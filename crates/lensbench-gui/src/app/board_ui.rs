@@ -260,7 +260,7 @@ pub(super) fn board_ui(ui: &mut Ui, areas: &mut Areas, viewer: &mut Viewer<'_>) 
     match act {
         Some(CardAct::Close(id)) => {
             areas.cards.retain(|p| p.id != id);
-            viewer.c.d.results.remove(&id);
+            viewer.c.forget_card(id);
         }
         Some(CardAct::Window(id, w)) => viewer.to_window.push((id, w)),
         Some(CardAct::Big(id)) => {

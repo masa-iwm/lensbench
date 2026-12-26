@@ -368,8 +368,7 @@ impl Drive {
             return Err("the written document reads back different".into());
         }
         let c = &self.app().c;
-        let ok = c.s.auto_build
-            && !c.d.status.error
+        let ok = !c.d.status.error
             && c.d.sys.build_failed.is_none()
             && c.d.sys.summary.is_some()
             && !doc.blocks.is_empty();

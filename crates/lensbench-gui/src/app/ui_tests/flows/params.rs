@@ -139,9 +139,9 @@ fn flow_params_say_why_a_value_is_refused() {
 
 /// 「自動で更新」を切っていても、値は文書に入り、系を作り直す
 #[test]
-fn flow_params_without_auto_build() {
+fn flow_params_without_auto_update() {
     let mut d = Drive::quiet("params manual", open(P6));
-    d.h.state_mut().c.s.auto_build = false;
+    d.h.state_mut().c.s.auto_update = false;
     for (n, x) in [("L1.tx", 0.3), ("d.t", 1.4), ("L3:0.dx", 0.02)] {
         add(&mut d, n);
         set(&mut d, n, x);
@@ -149,7 +149,7 @@ fn flow_params_without_auto_build() {
     }
     let c = &mut d.h.state_mut().c;
     assert!(c.rows_current() && c.d.pending_set.is_empty());
-    c.s.auto_build = true;
+    c.s.auto_update = true;
 }
 
 /// 空気の厚みは、その空気だけの値（折り返した後も正、間の要素を外していてもその分は入らない）で読み書きし、キューブ BS の
@@ -444,13 +444,12 @@ fn flow_params_saved_after_the_undo() {
     }
 }
 
-/// 「自動で更新」を切って右の設定で値を変え、「更新」を押さずに面の表へ値を打っても、その値は消えずに両方が入る。
-/// 待っている変更は「更新」のボタンで分かる
+/// 右の設定で値を変え、組み直しを待つ間に面の表へ値を打っても、その値は消えずに両方が入る。
 #[test]
 fn flow_typing_in_the_table_with_changes_not_updated() {
     use lensbench_gui_model::lens_data::{Act, Col};
     let mut d = Drive::quiet("typed manual", open(P6));
-    d.h.state_mut().c.s.auto_build = false;
+    d.h.state_mut().c.d.hold_build = true;
     let air = |d: &Drive, k: usize| d.app().c.d.doc.view().air(k).unwrap();
     // 要素の後の間隔を、面の表を通さずに変える（右の設定と同じ道）
     let gap = |d: &mut Drive, k: usize, t: f64| {
@@ -477,12 +476,18 @@ fn flow_typing_in_the_table_with_changes_not_updated() {
     let first = air(&d, a);
     let waiting = |d: &Drive| !d.app().c.d.loc.built_combo.same(&d.app().c.d.doc);
     assert!(waiting(&d));
+    // 組み直しを始め、終わったらまた止める
+    let build = |d: &mut Drive| {
+        d.h.state_mut().c.d.hold_build = false;
+        d.settle();
+        d.h.state_mut().c.d.hold_build = true;
+    };
     // 続けて 2 つ打つ（2 つ目は同じ面の別の欄）
     for (col, value) in [(Col::T, json!(was + 1.0)), (Col::Comment, json!("typed"))] {
         let e = Act::Edit { j: row, col, value };
         d.h.state_mut().c.msgs.push(Msg::LensData(e));
     }
-    d.settle();
+    build(&mut d);
     assert!(!waiting(&d) && d.app().c.d.sys.held_rows.is_empty());
     assert_eq!(air(&d, a), first);
     assert!(close(air(&d, b), was + 1.0), "{}", air(&d, b));
@@ -501,7 +506,7 @@ fn flow_typing_in_the_table_with_changes_not_updated() {
         value: json!(was + 3.0),
     };
     d.h.state_mut().c.msgs.push(Msg::LensData(e));
-    d.settle();
+    build(&mut d);
     let k = d
         .app()
         .c
@@ -534,7 +539,7 @@ fn flow_typing_in_the_table_with_changes_not_updated() {
         value: json!(1.25),
     };
     d.h.state_mut().c.msgs.push(Msg::LensData(e));
-    d.settle();
+    build(&mut d);
     assert_eq!(left(&d), before);
     let st = &d.app().c.d.status;
     assert!(
@@ -542,5 +547,5 @@ fn flow_typing_in_the_table_with_changes_not_updated() {
         "{}",
         st.text
     );
-    d.h.state_mut().c.s.auto_build = true;
+    d.h.state_mut().c.d.hold_build = false;
 }

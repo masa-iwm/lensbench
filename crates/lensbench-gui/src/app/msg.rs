@@ -502,7 +502,7 @@ impl App {
                 #[cfg(target_arch = "wasm32")]
                 crate::web_cloud::forget_known();
             }
-            Msg::RunAll => self.run_all(false),
+            Msg::RunAll => self.run_all(),
             Msg::WriteZmx(one) => self.c.write_zmx(one),
             Msg::Report => self.c.write_report(false),
             Msg::ReportExcel => self.c.write_report(true),
@@ -648,7 +648,7 @@ impl App {
             Msg::LensData(a) => self.c.on_ld(a),
             Msg::Analyze(id) => {
                 if let Some((_, cfg)) = self.analyses().into_iter().find(|x| x.0 == id) {
-                    self.c.run(id, &cfg);
+                    self.c.run_asked(id, &cfg);
                 }
             }
             Msg::SetCompare(o) => self.set_compare(o),

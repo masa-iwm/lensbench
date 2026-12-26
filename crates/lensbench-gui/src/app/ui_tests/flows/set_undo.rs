@@ -605,7 +605,7 @@ fn flow_numbered_variables_follow_the_lens_with_the_table_closed() {
                 }
                 d.settle_rest();
             };
-            d.h.state_mut().c.s.auto_build = from != "file, manual";
+            d.h.state_mut().c.d.hold_build = from == "file, manual";
             match from {
                 // 組み直しを待つ間に読む
                 "file" | "file, manual" => {

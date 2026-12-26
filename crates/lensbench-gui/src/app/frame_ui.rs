@@ -400,8 +400,11 @@ fn frame_ui(
         after = Some(std::mem::replace(&mut st.drawer, d));
     }
     if !placed.in_main(Area::Results) && !frame.is_away(Area::Results) {
-        let spot = |k: &Kind| matches!(k, Kind::Analysis(a) if a.cmd == "spot");
-        let card = areas.cards.iter().find(|p| spot(&p.kind)).map(|p| p.id);
+        let spot = |p: &Pane| match &p.kind {
+            Kind::Analysis(a) if a.cmd == "spot" => Some((p.id, viewer.c.outdated(p.id, a))),
+            _ => None,
+        };
+        let card = areas.cards.iter().find_map(spot);
         viewer.c.key_values = Some(card);
     }
     let panel_frame = egui::Frame::central_panel(&ui.ctx().global_style())

@@ -188,6 +188,21 @@ pub(crate) fn spot(
                     .color(theme::weak_text(&vis)),
             );
         }
+        // RMS の横の小さい数が何との差か
+        let differ = |&f: &usize| {
+            let old = prev.and_then(|p| spot_rms(p, f));
+            let now = result.and_then(|r| spot_rms(r, f));
+            now.is_some_and(|x| delta_text(&vis, x, old).is_some())
+        };
+        if fields.iter().any(differ) {
+            ui.label(
+                RichText::new(tr(
+                    "Small colored numbers: difference from before the change",
+                ))
+                .small()
+                .color(theme::weak_text(&vis)),
+            );
+        }
         // 波長の凡例
         let mut waves: Vec<usize> = rays.iter().map(|r| r.wave).collect();
         waves.sort();

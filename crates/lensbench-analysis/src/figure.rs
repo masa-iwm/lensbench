@@ -465,9 +465,28 @@ pub struct Image {
     /// 色そのもの（w × h の [r, g, b]、0〜1。像の模擬の RGB）。あれば values・色の表の代わりに塗る（色の帯なし）
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub rgb: Vec<[f64; 3]>,
+    /// 色の範囲の最小の幅（値の違いがこれより細かければ丸めの誤差なので、色の差にしない。0 なら決めない）
+    #[serde(skip_serializing_if = "is_zero")]
+    pub least: f64,
+    /// 上限（画素のあふれる電子数など）。これ以上の値は、色の表でなく [`Image::OVER`] で塗る
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub limit: Option<f64>,
+}
+
+fn is_zero(x: &f64) -> bool {
+    *x == 0.0
 }
 
 impl Image {
+    /// 上限 [`Image::limit`] 以上の値の色（どの色の表にも無い赤）
+    pub const OVER: [u8; 3] = [235, 30, 60];
+
+    /// 色の範囲の最小の幅 [`Image::least`] を決める（[`Image::auto`] の前に）
+    pub fn least(mut self, width: f64) -> Image {
+        self.least = width;
+        self
+    }
+
     /// 地図の行（rows[iy][ix]、iy は y の並びの順）から。x・y は画素の中心の座標（等間隔、減る向きも可）。
     /// 足りない値は NaN。形が合わなければ None
     pub fn from_rows(x: &[f64], y: &[f64], rows: &[Vec<f64>]) -> Option<Image> {
@@ -510,6 +529,11 @@ impl Image {
             _ if hi > lo => [lo, hi],
             _ => [lo - 0.5, hi + 0.5],
         };
+        let [lo, hi] = self.range;
+        if hi - lo < self.least {
+            let (mid, half) = (0.5 * (lo + hi), 0.5 * self.least);
+            self.range = [mid - half, mid + half];
+        }
         self
     }
 
@@ -555,7 +579,10 @@ impl Image {
             .iter()
             .map(|&x| {
                 if x.is_finite() {
-                    let [r, g, b] = self.colors.rgb((x - lo) / span);
+                    let [r, g, b] = match self.limit {
+                        Some(l) if x >= l => Self::OVER,
+                        _ => self.colors.rgb((x - lo) / span),
+                    };
                     [r, g, b, 255]
                 } else {
                     [0, 0, 0, 0]
@@ -584,6 +611,7 @@ impl Image {
             range: [hi - 6.0, hi],
             value: Text::of("log10 {}", vec![self.value.clone().into()]),
             log: false,
+            limit: self.limit.map(f64::log10),
             ..self.clone()
         }
     }
@@ -680,6 +708,9 @@ pub struct Panel {
     /// 表の列の見出し（名前・値・[`Row::more`] の列。空なら見出しの行なし）
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub head: Vec<Text>,
+    /// 見出しに書いた値（名前と値の行）。描かないが、比べる相手を重ねると相手の値・差と並べた表になる
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub readings: Vec<Row>,
 }
 
 /// 表の 1 行: 名前と値（数は [`Text::raw`]）
@@ -862,6 +893,11 @@ impl Figure {
                 .collect(),
             ..a.clone()
         };
+        let row = |r: &Row| Row {
+            label: t(&r.label),
+            value: t(&r.value),
+            more: r.more.iter().map(t).collect(),
+        };
         Figure {
             title: t(&self.title),
             notes: self.notes.iter().map(t).collect(),
@@ -888,15 +924,8 @@ impl Figure {
                                     ..s.clone()
                                 })
                                 .collect(),
-                            table: p
-                                .table
-                                .iter()
-                                .map(|r| Row {
-                                    label: t(&r.label),
-                                    value: t(&r.value),
-                                    more: r.more.iter().map(t).collect(),
-                                })
-                                .collect(),
+                            table: p.table.iter().map(row).collect(),
+                            readings: p.readings.iter().map(row).collect(),
                             head: p.head.iter().map(t).collect(),
                             image: p.image.as_ref().map(|im| Image {
                                 value: t(&im.value),

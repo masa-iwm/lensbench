@@ -307,15 +307,19 @@ fn is_hidden(s: &Series, hidden: &BTreeSet<String>) -> bool {
     s.legend && !hidden.is_empty() && hidden.contains(&s.name.english())
 }
 
+/// 前の結果に合わせて値の軸を広げるのは、今の結果だけの範囲のこの倍まで
+const PREV_WIDER: f64 = 3.0;
+
 /// 拡大していないときの範囲 [x0, x1, y0, y1]（隠した系列は数えない）
 fn home(p: &Panel, hidden: &BTreeSet<String>) -> [f64; 4] {
     if let Some(i) = p.image.as_ref().filter(|i| i.has_values()) {
         return i.extent;
     }
-    // 前の結果は横軸の範囲を広げない（今の結果の範囲で切る）
-    let pts = |k: usize| {
+    // 前の結果は横軸の範囲を広げない（今の結果の範囲で切る）。値の軸は、prev のときだけ数える
+    let pts = |k: usize, prev: bool| {
         let on = move |s: &&Series| {
-            (s.layer != Layer::Prev || (k == 0) != (p.cursor == Cursor::X)) && !is_hidden(s, hidden)
+            (s.layer != Layer::Prev || prev && (k == 0) != (p.cursor == Cursor::X))
+                && !is_hidden(s, hidden)
         };
         p.series
             .iter()
@@ -345,12 +349,18 @@ fn home(p: &Panel, hidden: &BTreeSet<String>) -> [f64; 4] {
         if let Some([lo, hi]) = a.range.filter(|r| r[1] > r[0]) {
             return [lo, hi];
         }
-        let r = span(
-            pts(k)
-                .chain(bars(k))
-                .chain(rules(k == 0))
-                .chain(a.include.iter().copied()),
-        );
+        let of = |prev: bool| {
+            let v = pts(k, prev).chain(bars(k)).chain(rules(k == 0));
+            span(v.chain(a.include.iter().copied()))
+        };
+        // 前の結果に合わせると今の曲線がつぶれるときは、今の結果の範囲にする（前の結果は枠で切れる）
+        let (own, all) = (of(false), of(true));
+        let drawn = || pts(k, false).filter(|x| *x != 0.0).any(f64::is_finite);
+        let r = if all[1] - all[0] > PREV_WIDER * (own[1] - own[0]) && drawn() {
+            own
+        } else {
+            all
+        };
         let st = step(r, 5.0);
         // 区切りちょうどの値で一区切り広げない
         [
@@ -364,15 +374,32 @@ fn home(p: &Panel, hidden: &BTreeSet<String>) -> [f64; 4] {
 
 /// 列の数（狭ければ減らす。縦横の縮尺をそろえた図だけなら、いちばん大きく見える数）
 fn columns(v: &View, w: f32, h: f32) -> usize {
-    let n = v.panels.len().max(1);
+    let graphs = || v.panels.iter().filter(|p| p.table.is_empty());
+    let n = match graphs().count() {
+        0 => v.panels.len().max(1),
+        n => n,
+    };
     let fit = ((w + GAP) / (MIN.x + GAP)).floor().max(1.0) as usize;
-    if n > 1 && v.panels.iter().all(|p| p.equal && p.table.is_empty()) {
+    if n > 1 && graphs().count() > 0 && graphs().all(|p| p.equal) {
         let side = |c: usize| (w / c as f32).min(h / n.div_ceil(c) as f32 - LINE);
         return (1..=fit.min(n))
             .max_by(|a, b| side(*a).total_cmp(&side(*b)).then(b.cmp(a)))
             .unwrap_or(1);
     }
     v.columns.max(1).min(n).min(fit)
+}
+
+/// 図の並べ方: 行ごとのグラフ・表の番号の範囲（1 行に cols 枚まで。グラフと表は同じ行に並べない）
+fn rows_of(v: &View, cols: usize) -> Vec<std::ops::Range<usize>> {
+    let mut out: Vec<std::ops::Range<usize>> = Vec::new();
+    let table = |k: usize| !v.panels[k].table.is_empty();
+    for k in 0..v.panels.len() {
+        match out.last_mut() {
+            Some(r) if r.len() < cols && table(r.start) == table(k) => r.end = k + 1,
+            _ => out.push(k..k + 1),
+        }
+    }
+    out
 }
 
 fn table_height(p: &Panel) -> f32 {
@@ -406,10 +433,10 @@ impl<'a> Plot<'a> {
     pub fn needed(&self, w: f32, h: f32, m: Measure) -> f32 {
         let Some(v) = self.view() else { return h };
         let cols = columns(v, w, h);
-        let rows = v
-            .panels
-            .chunks(cols)
-            .map(|r| r.iter().map(min_height).fold(0.0, f32::max) + GAP);
+        let rows = rows_of(v, cols).into_iter().map(|r| {
+            let r = v.panels[r].iter();
+            r.map(min_height).fold(0.0, f32::max) + GAP
+        });
         let [top, rest] = self.notes(v, w, m).map(|l| l.len() as f32 * LINE);
         let legend = if self.legend(v).is_empty() { 0.0 } else { LINE };
         h.max(rows.sum::<f32>() + top + legend) + rest
@@ -442,7 +469,9 @@ impl<'a> Plot<'a> {
                 true => graph,
                 false => table_height(p),
             };
-            let r = v.panels.chunks(cols).map(|r| r.iter().map(row));
+            let r = rows_of(v, cols)
+                .into_iter()
+                .map(|r| v.panels[r].iter().map(row));
             r.map(|r| r.fold(0.0, f32::max) + GAP).sum::<f32>()
         };
         // 縦横の縮尺をそろえた図は、描くときに大きく見える列の数に並べ直す
@@ -647,9 +676,10 @@ impl Plot<'_> {
         let cw = (room.x - GAP * (cols - 1) as f32) / cols as f32;
         // 表の行は中身の高さ、残りをグラフの行が分ける
         let fixed = |r: &[Panel]| r.iter().all(|p| !p.table.is_empty());
-        let hs: Vec<Option<f32>> = v
-            .panels
-            .chunks(cols)
+        let rows = rows_of(v, cols);
+        let hs: Vec<Option<f32>> = rows
+            .iter()
+            .map(|r| &v.panels[r.clone()])
             .map(|r| fixed(r).then(|| r.iter().map(table_height).fold(0.0, f32::max)))
             .collect();
         let used: f32 = hs.iter().flatten().sum::<f32>() + GAP * hs.len().saturating_sub(1) as f32;
@@ -666,7 +696,8 @@ impl Plot<'_> {
         let share = (room.y - used - tail).max(0.0)
             / hs.iter().filter(|h| h.is_none()).count().max(1) as f32;
         let mut y = top;
-        for (r, row) in v.panels.chunks(cols).enumerate() {
+        for (r, at) in rows.iter().enumerate() {
+            let row = &v.panels[at.clone()];
             let h = hs[r].unwrap_or(share) + if r + 1 == hs.len() { tail } else { 0.0 };
             // 同じ行の題の行数をそろえる
             let titles: Vec<Vec<String>> = row.iter().map(|p| title(p, cw, m)).collect();
@@ -685,12 +716,12 @@ impl Plot<'_> {
                 let body = Rect2::from_min_max(cell.min + v2(0.0, lines * LINE), cell.max);
                 if p.table.is_empty() {
                     // 下のグラフと同じ横軸の名前は、下にだけ出す
-                    let below = v
-                        .panels
-                        .get((r + 1) * cols + k)
+                    let below = (rows.get(r + 1))
+                        .filter(|b| k < b.len())
+                        .map(|b| &v.panels[b.start + k])
                         .filter(|q| q.table.is_empty());
                     let named = below.is_none_or(|q| q.x.label != p.x.label);
-                    self.graph(&mut d, p, (r * cols + k, body), (zoom, named), m);
+                    self.graph(&mut d, p, (at.start + k, body), (zoom, named), m);
                 } else {
                     self.table(&mut d.prims, p, body, m);
                 }

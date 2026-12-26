@@ -82,7 +82,7 @@ impl Core {
         self.d.combo_hist.commit(&mut self.d.doc);
         self.commit_sets();
         // 回すなら、名前を付けた文書を先に組む
-        if run || !self.s.auto_build {
+        if run {
             {
                 let p = self.d.doc.project();
                 self.build_combo(p);

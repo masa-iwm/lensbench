@@ -8,8 +8,8 @@ use super::{
     PhaseUnit, RelIllumOut, RmsOut, RmsVs, ShiftOut, SpotOut, VignettingOut, ZernikeFieldOut,
 };
 use crate::figure::{
-    distinct, sig, Axis, Cursor, Figure, FigureCx, Key, Panel, Rule, Series, Stroke, Text, Tone,
-    View,
+    distinct, sig, Axis, Cursor, Figure, FigureCx, Key, Panel, Row, Rule, Series, Stroke, Text,
+    Tone, View,
 };
 
 /// 長さの単位 mm（とレンズ単位）は µm で見せる（像の点の大きさ・RMS スポット）
@@ -516,6 +516,16 @@ pub(super) fn spot(v: &SpotOut, fx: &FigureCx) -> Option<Figure> {
                 },
             ],
         ));
+        let rms = if r.rms_centroid.is_finite() {
+            format!("{} {unit}", sig(r.rms_centroid * k, 4))
+        } else {
+            "—".into()
+        };
+        let field = fx.field_name(r.field).into();
+        p.readings = vec![Row::new(
+            Text::of("{} · RMS radius", vec![field]),
+            Text::raw(rms),
+        )];
         for w in &r.points {
             if !waves.contains(&w.wave) {
                 waves.push(w.wave);

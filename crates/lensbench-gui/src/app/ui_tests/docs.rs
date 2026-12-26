@@ -741,7 +741,7 @@ fn light_analyses_run_while_moving() {
     let mtf = app.analyses().into_iter().find(|(_, c)| c.cmd == "mtf");
     assert!(mtf.is_some_and(|(id, c)| id == ids[0] || !app.c.heavy_fft(id, &c)));
     app.c.d.sys_gen += 1;
-    app.run_light(false);
+    app.run_light(timing::Rerun::All);
     let mut want = vec![ids[0]];
     want.extend(&fft);
     let mut got = sent(&app.c.fx.take());
@@ -752,10 +752,10 @@ fn light_analyses_run_while_moving() {
     for id in &want {
         app.c.d.results.get_mut(id).unwrap().inflight = 0;
     }
-    app.run_light(false);
+    app.run_light(timing::Rerun::All);
     assert!(sent(&app.c.fx.take()).is_empty());
     // 止まったら残り（重いもの）だけ
-    app.run_rest(false);
+    app.run_rest(timing::Rerun::All);
     let rest = sent(&app.c.fx.take());
     assert!(
         !rest.contains(&ids[0]) && rest.contains(&ids[1]),
@@ -831,7 +831,7 @@ fn heavy_fft_analyses_show_a_coarse_grid_first() {
     let full_params = app.c.d.results[&mtf].params.clone();
     // 組合せを動かしている間（系の世代が進んだ）
     app.c.d.sys_gen += 1;
-    app.run_light(false);
+    app.run_light(timing::Rerun::All);
     assert_eq!(asked_points(app, mtf), Some(serde_json::json!(64)));
     settle(&mut h);
     let r = &h.state().c.d.results[&mtf];
@@ -847,7 +847,7 @@ fn heavy_fft_analyses_show_a_coarse_grid_first() {
     assert!(super::super::timing::result_line(r).contains("Coarse"));
     // 止まったら本来の格子で回し直し、下書きの印は消える
     let app = h.state_mut();
-    app.run_rest(false);
+    app.run_rest(timing::Rerun::All);
     assert_eq!(asked_points(app, mtf), Some(serde_json::json!(128)));
     settle(&mut h);
     let r = &h.state().c.d.results[&mtf];

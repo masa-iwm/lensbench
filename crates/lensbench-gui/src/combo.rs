@@ -503,7 +503,7 @@ pub(crate) fn ui(
         ui.painter().text(
             rect.center(),
             egui::Align2::CENTER_CENTER,
-            tr("Press \"Update\" in the status bar to see the layout"),
+            tr("The layout appears once the system can be built (the status bar shows what is missing)"),
             egui::FontId::proportional(14.0),
             weak,
         );

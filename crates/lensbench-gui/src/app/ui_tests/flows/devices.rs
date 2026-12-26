@@ -238,7 +238,7 @@ fn flow_aperture_from_a_source_not_built_yet() {
     set(&mut d, &json!([]));
     d.settle();
     d.settle_rest();
-    d.h.state_mut().c.s.auto_build = false;
+    d.h.state_mut().c.d.hold_build = true;
     set(&mut d, &json!(was));
     d.settle();
     d.press("Aperture from the light source");

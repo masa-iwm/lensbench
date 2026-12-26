@@ -4,7 +4,7 @@
 use lensbench_analysis::figure::{
     sig, Axis, Colormap, Figure, FigureCx, Image, Key, Panel, Row, Series, Stroke, Text, Tone, View,
 };
-use serde_json::Value;
+use serde_json::{json, Value};
 
 /// 数の並び（数でない要素は NaN）
 fn f64s(v: &Value) -> Vec<f64> {
@@ -202,7 +202,9 @@ pub fn pop(v: &Value, fx: &FigureCx) -> Option<Figure> {
             panels.push(Panel::image(
                 ax,
                 ay,
-                im.auto(Colormap::CoolWarm, Text::new("Phase [waves]")),
+                // 平らな位相の丸めの誤差を縞のように塗らない
+                im.least(1e-6)
+                    .auto(Colormap::CoolWarm, Text::new("Phase [waves]")),
             ));
         }
         let px: Vec<f64> = rows[ny / 2].clone();
@@ -341,8 +343,17 @@ pub fn irradiance(v: &Value, fx: &FigureCx) -> Option<Figure> {
     let (nx, ny) = (xs.len(), ys.len());
     let [hx, hy] = [0, 1].map(|q| 0.5 * v["size_mm"][q].as_f64().unwrap_or(0.0));
     let [cx, cy] = [0, 1].map(|q| v["center_mm"][q].as_f64().unwrap_or(0.0));
-    // 名前・地図・断面から 1 つの見方
-    let view = |label: Text, value: Text, grid: &str, sx: &str, sy: &str| -> Option<View> {
+    let d = &v["detector"];
+    let num = |k: &str| d[k].as_f64();
+    // 画素のあふれる電子数（飽和までの時間と、露光時間・その間の電子数から）
+    let full = (|| Some(num("peak_pixel_e")? * num("saturation_s")? / num("exposure_s")?))();
+    // 名前・地図・断面と、値の上限から 1 つの見方
+    let view = |label: Text,
+                value: Text,
+                grid: &str,
+                [sx, sy]: [&str; 2],
+                limit: Option<f64>|
+     -> Option<View> {
         let g = f64s(&v[grid]);
         let (ix, iy) = (f64s(&v[sx]), f64s(&v[sy]));
         if nx == 0 || ny == 0 || g.len() != nx * ny || ix.len() != nx || iy.len() != ny {
@@ -356,6 +367,7 @@ pub fn irradiance(v: &Value, fx: &FigureCx) -> Option<Figure> {
         im.colors = Colormap::Viridis;
         im.range = [0.0, if top > 0.0 { top } else { 1.0 }];
         im.value = value.clone();
+        im.limit = limit;
         let mut cut = Panel::new(
             Axis::new(Text::new("Position [mm]")).unit("mm"),
             Axis::new(value).include(&[0.0]),
@@ -364,6 +376,12 @@ pub fn irradiance(v: &Value, fx: &FigureCx) -> Option<Figure> {
             Series::xy(Text::new("x section"), Tone::Index(0), &xs, &ix),
             Series::xy(Text::new("y section"), Tone::Index(1), &ys, &iy).stroke(Stroke::Dashed),
         ];
+        // 上限に近いときだけ線を引く（遠いと曲線がつぶれる）
+        if let Some(at) = limit.filter(|l| top > 0.5 * l) {
+            let ends = [(cx - hx).min(cy - hy), (cx + hx).max(cy + hy)];
+            let s = Series::xy(Text::new("Full well"), Tone::Ref, &ends, &[at, at]);
+            cut.series.push(s.stroke(Stroke::Dotted));
+        }
         let (ax, ay) = (
             Axis::new(Text::raw("x [mm]")).unit("mm"),
             Axis::new(Text::raw("y [mm]")).unit("mm"),
@@ -379,8 +397,8 @@ pub fn irradiance(v: &Value, fx: &FigureCx) -> Option<Figure> {
         Text::new("Irradiance"),
         Text::new("Irradiance [W/mm²]"),
         "grid_irradiance",
-        "irradiance_x",
-        "irradiance_y",
+        ["irradiance_x", "irradiance_y"],
+        None,
     )?];
     let per_s = v["electrons_unit"] == "e⁻/s";
     views.extend(view(
@@ -391,8 +409,8 @@ pub fn irradiance(v: &Value, fx: &FigureCx) -> Option<Figure> {
             Text::new("Electrons per pixel [e⁻]")
         },
         "grid_electrons",
-        "electrons_x",
-        "electrons_y",
+        ["electrons_x", "electrons_y"],
+        full.filter(|_| !per_s),
     ));
     let mut f = Figure::new(Text::new("Irradiance distribution"), fx, views).note(Text::with(
         "Power {} W on the image surface · {} W in the map · peak {} W/mm² · sections through {}, {} mm",
@@ -407,8 +425,19 @@ pub fn irradiance(v: &Value, fx: &FigureCx) -> Option<Figure> {
     if v["method"] == "diffraction" {
         f = f.note(Text::new("Computed with diffraction"));
     }
-    let d = &v["detector"];
     if d.is_object() {
+        if let (Some(e), Some(t), Some(full)) = (num("peak_pixel_e"), num("exposure_s"), full) {
+            let part = n(&json!(100.0 * e / full), 3);
+            let a: [&dyn std::fmt::Display; 3] = [&n(&json!(e), 4), &part, &n(&json!(t), 4)];
+            if d["saturated"] == true {
+                // 図の上に必ず出るように、いちばん前へ
+                let t = Text::with("⚠ Saturated: the brightest pixel would collect {} e⁻, {} % of its full well, in {} s (red in the electron map: pixels over the full well)", &a);
+                f.notes.insert(0, t);
+            } else {
+                let t = "Brightest pixel: {} e⁻, {} % of its full well, in {} s";
+                f = f.note(Text::with(t, &a));
+            }
+        }
         f = f.note(Text::with(
             "Sensor {} × {} mm · {} W on the sensor · mean {} W/mm²",
             &[

@@ -438,10 +438,7 @@ impl Core {
                     Err(e) => return self.refuse_run(id, &e),
                 };
                 match r {
-                    Ok(()) => {
-                        self.rebuild_if_manual();
-                        Put::Done
-                    }
+                    Ok(()) => Put::Done,
                     Err(e) => {
                         self.fail(e);
                         Put::Failed
@@ -465,10 +462,7 @@ impl Core {
                 )
                 .and_then(|ops| self.apply_doc_ops(&ops));
                 match put {
-                    Ok(()) => {
-                        self.rebuild_if_manual();
-                        Put::Done
-                    }
+                    Ok(()) => Put::Done,
                     // 書けない理由は実行に出す（文書は変えていない）
                     Err(e) => return self.refuse_run(id, &e),
                 }
@@ -511,7 +505,7 @@ impl Core {
             return;
         }
         match self.apply_doc_ops(&ops) {
-            Ok(()) => self.rebuild_if_manual(),
+            Ok(()) => {}
             Err(e) => self.fail(e),
         }
     }
@@ -538,7 +532,6 @@ impl Core {
             return Put::Failed;
         }
         if vals.rest.is_empty() {
-            self.rebuild_if_manual();
             return Put::Done;
         }
         self.apply_values(&vals.rest)
@@ -556,20 +549,12 @@ impl Core {
         match r {
             Ok(()) => {
                 self.d.p.runs.reverted(id, &was, self.d.doc.truth_ref());
-                self.rebuild_if_manual();
             }
             Err(e) => {
                 if let Some(r) = self.d.p.runs.get_mut(id) {
                     r.note = Some(e);
                 }
             }
-        }
-    }
-
-    /// 自動で組み直さない設定なら、今の文書の系を組む
-    pub(super) fn rebuild_if_manual(&mut self) {
-        if !self.s.auto_build {
-            self.build_doc();
         }
     }
 

@@ -446,7 +446,7 @@ fn mtf_n_max_caps_only_the_automatic_points() {
     assert_eq!(w.len(), 1, "{w:?}");
     let w = w[0].as_str().unwrap();
     assert!(
-        w.contains("capped at n_max 16")
+        w.contains("stops at 16 (n_max")
             && w.contains(&format!("asks for {top}"))
             && w.contains("may be wrong"),
         "{w}"
@@ -476,7 +476,7 @@ fn mtf_n_max_close_to_full_does_not_say_wrong() {
     let w: Vec<&str> = w.iter().filter_map(Value::as_str).collect();
     let capped: Vec<&&str> = w
         .iter()
-        .filter(|x| x.contains("capped at n_max 512"))
+        .filter(|x| x.contains("stops at 512 (n_max"))
         .collect();
     assert_eq!(capped.len(), 1, "{w:?}");
     assert!(

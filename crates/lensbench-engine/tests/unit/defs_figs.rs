@@ -1,6 +1,6 @@
 //! `lensbench_engine::defs::figs` の試験（元はソースの中の単体試験。ライブラリを試験用に二重にビルドしないよう結合試験へ移した）
 
-use lensbench_analysis::figure::{Colormap, FigureCx};
+use lensbench_analysis::figure::{Colormap, FigureCx, Image};
 
 use lensbench_engine::defs::figs::*;
 use serde_json::json;
@@ -58,6 +58,40 @@ fn image_sim_rgb() {
     let im = f.views[0].panels[0].image.as_ref().unwrap();
     assert_eq!(im.pixels(0.0, 1.0), vec![[255, 128, 0, 255]]);
     assert!(f.has_content());
+}
+
+/// 飽和した検出器は、図の上の注意（電子数と飽和電子数との比）、電子数の図の上限、断面の線で分かる
+#[test]
+fn irradiance_says_that_the_detector_saturates() {
+    let v = |t: f64| {
+        json!({ "x": [-1.0, 0.0, 1.0], "y": [0.0], "size_mm": [3.0, 1.0], "center_mm": [0.0, 0.0],
+            "grid_irradiance": [1.0, 2.0, 1.0], "irradiance_x": [1.0, 2.0, 1.0],
+            "irradiance_y": [2.0], "electrons_unit": "e⁻", "grid_electrons": [50.0 * t, 200.0 * t, 50.0 * t],
+            "electrons_x": [50.0 * t, 200.0 * t, 50.0 * t], "electrons_y": [200.0 * t],
+            "detector": { "peak_pixel_e": 200.0 * t, "exposure_s": t, "saturation_s": 0.5,
+                "saturated": t >= 0.5 } })
+    };
+    let f = irradiance(&v(1.0), &FigureCx::default()).unwrap();
+    let first = f.notes[0].english();
+    assert!(
+        first.contains("Saturated") && first.contains("200 %"),
+        "{first}"
+    );
+    assert_eq!(f.views[0].panels[0].image.as_ref().unwrap().limit, None);
+    let p = &f.views[1].panels;
+    let im = p[0].image.as_ref().unwrap();
+    assert_eq!(im.limit, Some(100.0));
+    let px = im.pixels(im.range[0], im.range[1]);
+    let over: Vec<bool> = px.iter().map(|c| c[..3] == Image::OVER).collect();
+    assert_eq!(over, [false, true, false]);
+    assert_eq!(p[1].series.last().unwrap().name.english(), "Full well");
+    // 飽和しなければ値だけ。上限から遠ければ断面に線を引かない
+    let f = irradiance(&v(0.05), &FigureCx::default()).unwrap();
+    assert!(f
+        .notes
+        .iter()
+        .any(|t| t.english().contains("10 % of its full well")));
+    assert_eq!(f.views[1].panels[1].series.len(), 2);
 }
 
 /// 機構のケラレの図: 視野・波長の行の表と、視野・波長ごとの瞳の図（点の色は最初に切った物）。収まりは注意に

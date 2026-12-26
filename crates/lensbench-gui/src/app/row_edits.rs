@@ -85,9 +85,6 @@ impl Core {
             self.fail(e);
             return false;
         }
-        if !self.s.auto_build {
-            self.build_doc();
-        }
         let text = if e.many {
             trf(
                 "The changes in the table since the last update were taken back: {}",

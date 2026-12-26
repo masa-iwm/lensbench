@@ -49,7 +49,7 @@ impl App {
     pub(super) fn tour_act(&mut self, ctx: &egui::Context, step: Step, dir: &Path) {
         match step {
             Step::Open | Step::Done => {}
-            Step::Analysis => self.run_all(false),
+            Step::Analysis => self.run_all(),
             Step::MtfMap => {
                 // MTF マップのパネルを足して計算する（開いた例の系、周波数は遮断の 1/10・1/4・1/2）
                 let cfg = AnaCfg::new("mtf-map");
@@ -363,10 +363,6 @@ impl App {
         );
         if let Some(Some([a, _])) = spans.first().copied() {
             self.c.combo_surface_edit(&spans, a, "semi", json!(6.0));
-            if !self.c.s.auto_build {
-                let p = self.c.d.doc.project();
-                self.c.build_combo(p);
-            }
         }
         // 「面」の見せ方で 1 枚目の玉（ブロック）を選び、右の設定に要素の欄を出す
         self.c.s.lens_table.show = lens_data::Show::Surfaces;
@@ -528,8 +524,7 @@ impl App {
         }
         let fails = self.c.fails;
         self.c.on_run(RunAct::Apply(id, Some(0)));
-        // 自動で組み直さない設定では on_run が組み直している
-        if self.c.fails == fails && self.c.s.auto_build {
+        if self.c.fails == fails {
             let p = self.c.d.doc.project();
             self.c.build_combo(p);
         }

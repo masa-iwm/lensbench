@@ -148,6 +148,24 @@ fn table_columns(p: &mut Panel, op: &Panel, name: &Text) {
     p.head.push(Text::new("Difference"));
 }
 
+/// 見出しに値のあるグラフ（[`Panel::readings`]）の、今・相手・差の表。値が無ければ None
+fn readings_table(now: &[Panel], theirs: &[Panel], name: &Text) -> Option<Panel> {
+    let rows = |v: &[Panel]| -> Vec<Row> { v.iter().flat_map(|p| p.readings.clone()).collect() };
+    let mut t = Panel {
+        table: rows(now),
+        ..Default::default()
+    };
+    if t.table.is_empty() {
+        return None;
+    }
+    let other = Panel {
+        table: rows(theirs),
+        ..Default::default()
+    };
+    table_columns(&mut t, &other, name);
+    Some(t)
+}
+
 /// 同じ格子か（大きさと座標の範囲）
 fn same_grid(a: &Image, b: &Image) -> bool {
     let span = (a.extent[1] - a.extent[0])
@@ -183,6 +201,7 @@ fn diff_image(a: &Image, b: &Image) -> Result<Image, Text> {
         values,
         log: false,
         fringes: false,
+        limit: None,
         ..a.clone()
     }
     .auto(
@@ -366,6 +385,9 @@ impl Figure {
                 v.key.push(Key::stroke(Stroke::Dotted, name));
             }
             if let Some(name) = name {
+                if let Some(t) = readings_table(&v.panels, &ov.panels, name) {
+                    v.panels.push(t);
+                }
                 if v.panels.iter().any(|p| p.image.is_some()) {
                     added.push((i, image_views(v, ov, name)));
                 }

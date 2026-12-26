@@ -94,3 +94,19 @@ fn surface_labels_translate_the_direction() {
     });
     assert_eq!(ja, "曲率（サジタル） [1/mm]");
 }
+
+/// 丸めの誤差（1e-11 波）だけの波面は、色の差にしない（縞と読み違えない）
+#[test]
+fn a_flat_wavefront_has_one_color() {
+    let map = |a: f64| {
+        let v = json!({ "unit": "waves", "wavefront": [{ "field": 1, "wave": 1, "pv": 2.0 * a,
+            "rms": a, "strehl": 1.0, "p": [-1.0, 1.0], "map": [[-a, a], [a, -a]] }] });
+        let o: WavefrontOut = serde_json::from_value(v).unwrap();
+        let f = wavefront(&o, &FigureCx::default()).unwrap();
+        let im = f.views[0].panels[0].image.clone().unwrap();
+        im.pixels(im.range[0], im.range[1])
+    };
+    let differ = |p: &[[u8; 4]]| p.iter().any(|c| c != &p[0]);
+    assert!(!differ(&map(1e-11)));
+    assert!(differ(&map(1e-3)));
+}

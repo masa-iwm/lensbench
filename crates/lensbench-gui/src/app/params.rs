@@ -178,9 +178,6 @@ impl Core {
         let built = self.d.loc.built_combo.same(&self.d.doc);
         let wait = self.d.sys.asked_back.is_some() || self.d.load_stale || self.busy_core();
         if wait || !built || (self.rows_current() && !self.names_ready()) {
-            if !built && !wait {
-                self.rebuild_if_manual();
-            }
             return self.d.pending_set.extend(rest);
         }
         // 組んだのに面の表が無い（作れない系）
@@ -296,7 +293,6 @@ impl Core {
         doc.free(&ops)?;
         self.name_step();
         self.apply_doc_ops(&ops)?;
-        self.rebuild_if_manual();
         Ok(())
     }
 

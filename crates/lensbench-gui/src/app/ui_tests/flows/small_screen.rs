@@ -465,6 +465,45 @@ fn flow_key_values_above_the_layout() {
     assert!(has(&d));
 }
 
+/// 「自動で更新」が切で系を変えると、図の上の焦点距離は今の値になる。古いままのスポットの RMS を並べず、古いと書く
+/// （前は変える前の RMS が印なしで残った）。F5 で今の値になる
+#[test]
+fn flow_an_old_rms_is_not_shown_over_the_layout() {
+    let mut d = Drive::new("old rms", open("tests/refs/A0/system.zmx"));
+    d.h.set_size(NOTE);
+    d.settle();
+    d.h.state_mut().update(Msg::View(View::Figure));
+    d.settle_rest();
+    d.h.state_mut().c.s.auto_update = false;
+    const OLD: &str = "out of date (F5 computes it)";
+    // 名前の隣の値（同じ名前はほかの所にも出る）
+    let after = |d: &Drive, k: &str| {
+        let t = d.texts();
+        let value = |v: &str| v == OLD || v.starts_with(|c: char| c.is_ascii_digit());
+        let mut two = t.windows(2);
+        two.find(|w| w[0] == k && value(&w[1]))
+            .map(|w| w[1].clone())
+    };
+    let was = (after(&d, "Focal length"), after(&d, "RMS, field 2"));
+    assert!(
+        was.0.is_some() && was.1.is_some(),
+        "{was:?} {:?}",
+        d.texts()
+    );
+    assert_eq!(after(&d, "RMS"), None);
+    d.press("Surface 2 Thickness");
+    d.type_cell("6.5");
+    d.settle_rest();
+    assert_ne!(after(&d, "Focal length"), was.0);
+    assert_eq!(after(&d, "RMS, field 2"), None);
+    assert_eq!(after(&d, "RMS").as_deref(), Some(OLD));
+    d.key(egui::Key::F5);
+    d.settle_rest();
+    let now = after(&d, "RMS, field 2");
+    assert!(now.is_some() && now != was.1, "{now:?}");
+    assert_eq!(after(&d, "RMS"), None);
+}
+
 /// Alt+Enter: 選んだ物のプロパティへ。半分の窓では区画が替わり、もう一度で戻る。広い窓ではたたんでいても開く
 #[test]
 fn flow_properties_by_key() {

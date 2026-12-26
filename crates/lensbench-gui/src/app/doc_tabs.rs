@@ -94,7 +94,6 @@ impl App {
             };
             self.c.swap_doc(i);
             self.take_replies(ctx);
-            self.c.build_kept();
             self.c.send_undo();
             self.c.follow_serve();
             self.c.auto_build();

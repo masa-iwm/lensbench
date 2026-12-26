@@ -397,12 +397,7 @@ impl Core {
                     self.read_params();
                 }
                 match done {
-                    Ok(changed) => {
-                        if changed && !self.s.auto_build {
-                            self.build_doc();
-                        }
-                        self.settle_run();
-                    }
+                    Ok(_) => self.settle_run(),
                     Err(e) => {
                         self.drop_waiting();
                         // 誤りの色のまま残す（下の注意の文で上書きしない）

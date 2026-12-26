@@ -457,11 +457,11 @@ impl Analysis for Mtf {
             let dd = format!("{d:.3}");
             warnings.push(if d < CAPPED_MTF_OK {
                 format!(
-                    "the MTF is close to the fully sampled one (it changes by at most {dd} from half the pupil sampling): the automatic sampling was capped at n_max {cap}, and the wavefront slope asks for {want} at field {field}; omit n_max or give n to sample it fully"
+                    "the MTF is close to the fully sampled one (it changes by at most {dd} from half the pupil sampling): the wavefront at field {field} is steep (often because the image is out of focus) and asks for {want} points, but the automatic number stops at {cap} (n_max, Max automatic points); set n (Quadrature points) or raise n_max to sample it fully"
                 )
             } else {
                 format!(
-                    "the MTF may be wrong (it changes by up to {dd} from half the pupil sampling): the automatic sampling was capped at n_max {cap}, and the wavefront slope asks for {want} at field {field}, so the wavefront phase is undersampled; omit n_max or give n to sample it fully"
+                    "the MTF may be wrong (it changes by up to {dd} from half the pupil sampling): the wavefront at field {field} is too steep for the pupil points, often because the image is out of focus (then refocus it first). It asks for {want} points, but the automatic number stops at {cap} (n_max, Max automatic points); set n (Quadrature points) or raise n_max to sample it fully"
                 )
             });
         }

@@ -309,7 +309,11 @@ impl App {
             return;
         };
         let mut later: Option<std::time::Duration> = None;
+        // 「自動で更新」が切の間に系を変えた: カードは前の系の結果のままなので、比べる相手の結果も前のままにする
+        // （相手は今の系の状態にそろう。計算し直したときに合わせる）
+        let changing = !self.c.s.auto_update && self.c.busy_core();
         for (id, cfg) in self.analyses() {
+            let old = changing || self.c.outdated(id, &cfg);
             let Some(r) = self.c.d.results.get_mut(&id) else {
                 continue;
             };
@@ -324,7 +328,7 @@ impl App {
                     ..Default::default()
                 };
             }
-            if c.inflight {
+            if c.inflight || old {
                 continue;
             }
             let want = match c.key {

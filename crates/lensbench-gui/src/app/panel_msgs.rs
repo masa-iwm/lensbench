@@ -7,6 +7,7 @@ impl Core {
     pub(super) fn on_combo(&mut self, act: combo::Act) {
         match act {
             combo::Act::Build => {
+                self.d.renew = true;
                 let p = self.d.doc.project();
                 self.build_combo(p)
             }
@@ -202,10 +203,8 @@ impl Core {
             }
             Act::Batch(acts) => {
                 // 1 つでも当てられなければ全部やめる（組合せを前に戻し、最初の理由を出す）
-                // 自動で組み直さない設定でも、組み直すのは全部を当てた後の 1 回だけ
                 let before = self.d.doc.mark();
                 let fails = self.fails;
-                let auto = std::mem::replace(&mut self.s.auto_build, true);
                 self.typed_batch(true);
                 for a in acts {
                     self.do_ld(a);
@@ -218,11 +217,6 @@ impl Core {
                     }
                 }
                 self.typed_batch(false);
-                self.s.auto_build = auto;
-                if !auto && self.fails == fails {
-                    let p = self.d.doc.project();
-                    self.build_combo(p);
-                }
             }
             Act::Edit { j, col, value } => {
                 let mut fields = Map::new();
@@ -236,12 +230,6 @@ impl Core {
                 Ok(true) => self.d.p.ld.rows_taken(),
                 Ok(false) => {
                     self.d.p.ld.rows_taken();
-                    if !self.s.auto_build {
-                        {
-                            let p = self.d.doc.project();
-                            self.build_combo(p);
-                        }
-                    }
                 }
                 Err(e) => {
                     self.d.p.ld.rows_refused();
@@ -281,13 +269,6 @@ impl Core {
                     }
                     if let Err(e) = self.apply_doc_ops(&ops) {
                         self.fail(e);
-                        return;
-                    }
-                    if !self.s.auto_build {
-                        {
-                            let p = self.d.doc.project();
-                            self.build_combo(p);
-                        }
                     }
                 }
             }
@@ -324,13 +305,8 @@ impl Core {
                         &name,
                     )
                 };
-                match r.and_then(|ops| self.apply_doc_ops(&ops)) {
-                    Err(e) => self.fail(e),
-                    Ok(()) if !self.s.auto_build => {
-                        let p = self.d.doc.project();
-                        self.build_combo(p);
-                    }
-                    Ok(()) => {}
+                if let Err(e) = r.and_then(|ops| self.apply_doc_ops(&ops)) {
+                    self.fail(e);
                 }
             }
             Act::Ungroup(name) => {
@@ -341,11 +317,6 @@ impl Core {
                 };
                 if let Err(e) = r {
                     self.fail(e);
-                } else if !self.s.auto_build {
-                    {
-                        let p = self.d.doc.project();
-                        self.build_combo(p);
-                    }
                 }
             }
             Act::DropPick {

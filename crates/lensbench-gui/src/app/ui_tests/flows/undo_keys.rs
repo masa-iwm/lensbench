@@ -607,9 +607,9 @@ fn flow_steps_newer_than_the_build_stay() {
     }
     // 1 つ目の返事が来て、2 つ目のファイルを読み終えるまで、今の文書は組まない（自動で更新を切る）
     assert!(d.app().c.d.load_stale);
-    d.h.state_mut().c.s.auto_build = false;
+    d.h.state_mut().c.d.hold_build = true;
     d.settle();
-    d.h.state_mut().c.s.auto_build = true;
+    d.h.state_mut().c.d.hold_build = false;
     d.settle();
     for _ in 0..2 {
         assert!(d.doc() == docs[3]);
