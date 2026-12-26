@@ -25,6 +25,9 @@ pub fn word(
         .map_or_else(|| s.clone(), |d| d.text);
     let mut r = ui.add(build(TextEdit::singleline(&mut text).id(id)));
     r.flags.remove(egui::response::Flags::CHANGED);
+    if r.gained_focus() {
+        super::cell::undo_to(ui.ctx(), id, Some(s));
+    }
     if r.has_focus() {
         let of = s.clone();
         ui.data_mut(|d| d.insert_temp(draft_id, Draft { text, of }));
@@ -72,6 +75,34 @@ mod tests {
                 _ => ("abcd", 1),
             };
             assert_eq!((h.state().0.as_str(), h.state().1), want, "{key:?}");
+        }
+    }
+
+    #[test]
+    fn undo_while_typing_goes_back_to_the_value() {
+        let mut h = Harness::new_ui_state(
+            |ui, s: &mut String| {
+                word(ui, s, |t| t.desired_width(80.0)).accessible_name("name");
+                let _ = ui.button("other");
+            },
+            "ab".to_string(),
+        );
+        h.run_steps(2);
+        for (typed, undo, want) in [("cd", false, "abcd"), ("ef", true, "abcd")] {
+            h.get_by_role(Role::TextInput).click();
+            h.run_steps(2);
+            h.key_press(Key::End);
+            for c in typed.chars() {
+                h.event(egui::Event::Text(c.into()));
+                h.run_steps(90);
+            }
+            if undo {
+                h.key_press_modifiers(egui::Modifiers::COMMAND, Key::Z);
+                h.run_steps(2);
+            }
+            h.get_by_label("other").click();
+            h.run_steps(3);
+            assert_eq!(h.state(), want, "{typed}");
         }
     }
 }

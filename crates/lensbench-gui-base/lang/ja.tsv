@@ -270,10 +270,12 @@ Saved to {}	保存しました: {}
 {} is out of range ({} to {})	{} は範囲の外です（{}〜{}）
 {} is out of range ({} or more)	{} は範囲の外です（{} 以上）
 {} is out of range ({} or less)	{} は範囲の外です（{} 以下）
+{} is not a parameter of this system (choose one from the list, such as 2.t for the thickness of surface 2)	{} は、このシステムのパラメータではありません（一覧から選んでください。面 2 の厚みなら 2.t）
+Open or build a system first, then add the parameter	先にシステムを開くか組んでから、パラメータを足してください
 Enter a number	数を入れてください
 Enter a glass name, or a model glass as nd,νd like 1.5,60	ガラスの名前か、1.5,60 のようなモデルガラス（nd,νd）を入れてください
 {} is not a glass name (write a model glass as nd,νd like 1.5,60)	{} はガラスの名前ではありません（モデルガラスは 1.5,60 のように nd,νd で書きます）
-{} is not a refractive index (write 1 or more, a glass name, or a model glass as nd,νd like 1.5,60)	{} は屈折率ではありません（1 以上の数、ガラスの名前、1.5,60 のようなモデルガラス nd,νd のどれかを書きます）
+{} is not a refractive index (write 1 to 10, a glass name, or a model glass as nd,νd like 1.5,60)	{} は屈折率ではありません（1〜10 の数、ガラスの名前、1.5,60 のようなモデルガラス nd,νd のどれかを書きます）
 This value cannot be changed here	この値は変えられません
 The change could not be applied	変更を適用できませんでした
 Comment	コメント

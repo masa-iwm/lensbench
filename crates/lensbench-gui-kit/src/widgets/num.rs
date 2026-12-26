@@ -247,8 +247,12 @@ impl Widget for Num<'_> {
             None
         });
         let mut r = dv.ui(ui);
+        if r.gained_focus() {
+            super::cell::undo_to(ui.ctx(), id, None);
+        }
         if let Some(t) = changed.take() {
-            draft.text = Some(t);
+            // Ctrl+Z で戻るのは、欄に入ったときの字だけ（[`super::cell::undo_to`]）。見せている丸めた字なので、値は書かない
+            draft.text = (!super::cell::undone(ui)).then_some(t);
             draft.error = None;
         }
         let esc = ui.input(|i| i.key_pressed(Key::Escape));
@@ -475,5 +479,36 @@ mod tests {
         }
         assert_eq!(shown(&field(-6.2e-18, None)), "-6.20000e-18 mm");
         assert!(shown(&field(0.0, Some(3))).starts_with('0'));
+    }
+
+    /// 打ちかけの Ctrl+Z は、打つ速さによらず元の値の字に戻り、離れても何も書かない（見せている丸めた字も書かない）。
+    /// 前に同じ欄で打った字には戻らない
+    #[test]
+    fn undo_while_typing_goes_back_to_the_value() {
+        for frames in [1, 90] {
+            let mut h = field(1.0 / 3.0, Some(3));
+            for (typed, x) in [("8", 8.0), ("27.5", 27.5)] {
+                open(&mut h);
+                let was = *h.state();
+                for c in typed.chars() {
+                    h.event(egui::Event::Text(c.into()));
+                    h.run_steps(frames);
+                }
+                h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+                h.run_steps(2);
+                h.get_by_label("other").click();
+                h.run_steps(3);
+                assert_eq!(*h.state(), was, "{typed} {frames}");
+                // 戻した後も、打ち直せば書く
+                open(&mut h);
+                for c in typed.chars() {
+                    h.event(egui::Event::Text(c.into()));
+                    h.run_steps(frames);
+                }
+                h.key_press(Key::Enter);
+                h.run_steps(3);
+                assert_eq!(*h.state(), x, "{typed} {frames}");
+            }
+        }
     }
 }

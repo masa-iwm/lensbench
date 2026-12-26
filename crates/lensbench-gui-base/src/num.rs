@@ -80,6 +80,20 @@ pub fn num_in(t: &str, what: &str, def: f64, lo: f64, hi: f64) -> Result<f64, St
     Ok(x)
 }
 
+/// 長さの欄に書ける大きさの上限 [mm]（OpticStudio が無限遠に使う 1e10 まで）
+pub const MAX_LEN: f64 = 1e10;
+/// 角度の欄に書ける大きさの上限 [°]
+pub const MAX_ANGLE: f64 = 360.0;
+
+/// 単位 unit の欄に書ける大きさの上限（長さと角度だけ。ほかは無し）
+pub fn max_of(unit: &str) -> f64 {
+    match unit.trim() {
+        "mm" => MAX_LEN,
+        "°" => MAX_ANGLE,
+        _ => f64::INFINITY,
+    }
+}
+
 /// 数の欄に打った字 text が読めた値 x（読めなければ None）を、そのまま入れてよいか。数でない・有限でない・範囲 lo〜hi の外・
 /// （int なら）整数でない字は、別の数に直さずに断る。返すのは断る理由
 pub fn accept(text: &str, x: Option<f64>, int: bool, lo: f64, hi: f64) -> Result<f64, String> {

@@ -32,6 +32,7 @@ fn kind_label(kind: &str) -> &'static str {
         "no_qe" => n_("Detector"),
         "mech" => n_("Mechanics"),
         "model_glass" => n_("Glass"),
+        "coating" => n_("Coating"),
         "load" => n_("Reading the file"),
         _ => n_("Notices"),
     }

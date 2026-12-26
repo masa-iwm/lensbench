@@ -1158,3 +1158,68 @@ fn flow_open_here_after_a_missing_glass_keeps_the_step() {
     assert_eq!(d.ids(), made, "the document before is gone");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// 後の空気を持たない要素だけの系（取り込んだ .zmx）の後ろに足した面も、やり直した文書が足したときと同じ
+#[test]
+fn flow_redone_surface_leaves_the_same_document() {
+    let mut d = Drive::new("redo add", open("examples/projects/P7_zmx_groups.json"));
+    let doc = |d: &Drive| d.app().c.d.doc.project_now();
+    let first = doc(&d);
+    d.press("+ Surface");
+    let added = doc(&d);
+    assert_ne!(added["blocks"], first["blocks"], "nothing was added");
+    d.command(egui::Key::Z);
+    assert_eq!(doc(&d)["blocks"], first["blocks"], "Ctrl+Z");
+    d.command(egui::Key::Y);
+    assert_eq!(doc(&d)["blocks"], added["blocks"], "Ctrl+Y");
+}
+
+/// 表の升に打ちかけて Ctrl+Z を押し、ほかの升を押す: 元の値のまま（直す前は欄が空に戻り、平面・空気が入った。打つ速さに
+/// よっては途中の字が入った）。Ctrl+Y なら打った字に進む
+#[test]
+fn flow_undo_in_a_cell_goes_back_to_its_value() {
+    let mut d = Drive::quiet("undo in a cell", open(A0));
+    let doc = |d: &Drive| d.app().c.d.doc.project_now();
+    let was = doc(&d);
+    let cells = [
+        ("Radius", "27"),
+        ("Thickness", "27"),
+        ("Material", "N-BK7"),
+        ("Semi-diameter", "27"),
+        ("Comment", "xy"),
+    ];
+    for (col, typed) in cells {
+        for (frames, f2) in [(1, false), (90, false), (1, true)] {
+            let start = |d: &mut Drive| {
+                d.press(&format!("Surface 1 {col}"));
+                if f2 {
+                    d.h.key_press(egui::Key::F2);
+                    d.h.run_steps(3);
+                }
+                for c in typed.chars() {
+                    d.h.event(egui::Event::Text(c.into()));
+                    d.h.run_steps(frames);
+                }
+                d.h.run_steps(2);
+                assert!(d.h.ctx.text_edit_focused(), "{col}");
+                d.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
+                d.h.run_steps(2);
+            };
+            start(&mut d);
+            d.press("Surface 3 Comment");
+            d.settle();
+            assert_eq!(doc(&d), was, "{col} {frames} {f2}");
+            assert!(!d.app().c.can_undo(true), "{col} {frames} {f2}");
+        }
+    }
+    d.press("Surface 1 Radius");
+    d.h.event(egui::Event::Text("27".into()));
+    d.h.run_steps(3);
+    d.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
+    d.h.run_steps(2);
+    d.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Y);
+    d.h.run_steps(2);
+    d.press("Surface 3 Comment");
+    d.settle();
+    assert_eq!(d.app().c.d.sys.ld_rows[1].r, 27.0);
+}

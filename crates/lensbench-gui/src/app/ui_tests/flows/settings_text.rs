@@ -140,3 +140,61 @@ fn flow_unknown_glass_in_the_settings_is_refused() {
     assert!(d.doc_text().contains("1.33"));
     assert!(!d.last_status().1, "{:?}", d.last_status());
 }
+
+/// たたんだブロックの行の変えられない升に打つと、開けば変えられることを下の行に出す
+#[test]
+fn flow_typing_in_a_folded_row_tells_to_open_the_block() {
+    let mut d = Drive::quiet("folded", open(P5));
+    let last = d.app().c.d.sys.ld_blocks[0].surfs.clone();
+    let last = last[last.len() - 1];
+    d.press_role("Blocks", Role::Button);
+    let was = d.doc_text();
+    // たたんだ行で変えられるのは後の間隔だけ。左の曲率半径の升へ
+    d.press(&format!("Surface {last} Thickness"));
+    d.h.key_press(Key::ArrowLeft);
+    d.settle();
+    assert!(d.app().c.d.p.ld.cur_folded);
+    d.type_cell("5");
+    assert_eq!(
+        d.last_status(),
+        ("Open the block to change its surfaces".to_string(), true)
+    );
+    assert_eq!(d.doc_text(), was);
+}
+
+/// 無いガラス・ありえない値・無いパラメータの断りは画面の言葉で、内部の言葉や一時ファイルの場所を出さない
+#[test]
+fn flow_refusals_are_in_the_words_of_the_screen() {
+    let mut d = start(true);
+    for (name, text) in [
+        ("Decenter x", "1e30"),
+        ("Tilt x", "400"),
+        ("Tilt x", "nan"),
+        ("Gap after", "1e999"),
+    ] {
+        let was = d.doc_text();
+        d.retype(Role::SpinButton, name, text);
+        d.press_row("System");
+        let (why, error) = d.last_status();
+        assert!(error && why.contains(text), "{name} {text}: {why}");
+        assert_eq!(d.doc_text(), was, "{name} {text}");
+        let ids = d.view_ids();
+        d.select_element(&ids[0]);
+    }
+    for text in ["abc", "5"] {
+        d.h.state_mut().c.add_param(text.into());
+        d.settle();
+        let (why, error) = d.last_status();
+        let want = format!("{text} is not a parameter of this system");
+        assert!(error && why.starts_with(&want), "{why}");
+    }
+    // 画面は 1 つずつ（錠を持つ）
+    drop(d);
+    let mut d = Drive::quiet("no system", Args::default());
+    d.h.state_mut().c.add_param("abc".into());
+    d.settle();
+    assert_eq!(
+        d.last_status().0,
+        "Open or build a system first, then add the parameter"
+    );
+}

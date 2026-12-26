@@ -430,8 +430,13 @@ impl View {
             self.edit = None;
             return;
         }
-        self.edit = Some((g, fmt_num((v * 1e4).round() / 1e4), false));
+        self.edit = Some((g, dim_text(v), false));
     }
+}
+
+/// 寸法の数字の欄に見せる字（1e-4 mm まで）
+fn dim_text(v: f64) -> String {
+    fmt_num((v * 1e4).round() / 1e4)
 }
 
 /// 画面から GUI に頼むこと
@@ -922,10 +927,11 @@ fn state_fields(ui: &mut Ui, d: &mut ElemDoc, st: Option<&str>, cx: &RowCx) {
 
 /// 名前 lbl の数の値の欄
 fn value_num(ui: &mut Ui, lbl: egui::Id, v: &mut f64, unit: &str, min: f64) {
+    let max = lensbench_gui_base::num::max_of(unit);
     ui.add(
         lensbench_gui_kit::widgets::Num::new(v)
             .max_decimals(4)
-            .range(min..=f64::INFINITY)
+            .range(min.max(-max)..=max)
             .suffix(unit),
     )
     .labelled_by(lbl);

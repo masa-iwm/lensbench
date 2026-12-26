@@ -58,6 +58,9 @@ impl Core {
     /// 見るパラメータを足す（読めない名前は断る）
     pub(super) fn add_param(&mut self, name: String) {
         match placed::get(&self.d.doc.mark_ref(), &name) {
+            None if self.d.sys.summary.is_none() => {
+                self.fail(tr("Open or build a system first, then add the parameter"));
+            }
             None => self.call(Tag::Get, Call::Get(GetReq::One(name))),
             Some(Err(e)) => self.fail(format!("{name}: {e}")),
             Some(Ok(_)) => {

@@ -431,6 +431,16 @@ fn insert_ops(
                 }),
             );
         }
+        // 最後の要素に後の空気が無ければ空気 0 を置く（要素の間には必ず空気を置く。開くときと同じ形）
+        let end = p.blocks.iter().rfind(|b| !matches!(b, Block::Detector(_)));
+        if let Some(b) = end.filter(|b| !matches!(b, Block::Air { .. })) {
+            let mut f = Map::new();
+            f.insert("t".into(), 0.0.into());
+            ops.push(DocOp::SetAir {
+                after: Some(b.id().to_string()),
+                fields: f,
+            });
+        }
         before_detector(p)?
     };
     ops.push(DocOp::InsertBlock {

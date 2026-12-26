@@ -157,6 +157,7 @@ const USES: &[(&str, &str)] = &[
     ("lensbench_core::history::History", "型"),
     ("lensbench_core::thermal::ThermalSpec", "型"),
     ("lensbench_core::error::code", "型"),
+    ("lensbench_core::glass::DIRS_HINT", "決まり"),
     ("lensbench_core::Error", "型"),
     ("lensbench_core::Result", "型"),
     ("lensbench_core::edit::surf_type_parse", "決まり"),

@@ -129,7 +129,7 @@ pub(super) fn edit_ui(ui: &mut Ui, st: &mut SheetState, name: &str, cell: &Cell,
     let first = !e.started;
     let (resp, keys) = crate::widgets::cell::input(
         ui,
-        name,
+        (name, &cell.text),
         &mut e.text,
         &mut e.started,
         e.select_all,
@@ -160,6 +160,12 @@ pub(super) fn edit_ui(ui: &mut Ui, st: &mut SheetState, name: &str, cell: &Cell,
         e.moved = false;
         e.pick = 0;
         e.query = None;
+    }
+    // Ctrl+Z で書き換える前の字に戻った: 打つ前と同じ（候補を当てない）
+    let back = resp.changed() && e.text == cell.text;
+    if back {
+        e.filtered = false;
+        e.prev_n = usize::MAX;
     }
     // 打った文字が増えたら（打ち始めも）続く候補で補う
     let n_chars = e.text.chars().count();

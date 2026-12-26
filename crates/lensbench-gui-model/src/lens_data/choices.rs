@@ -185,8 +185,11 @@ pub fn list_choices(
     }
 }
 
+/// 書ける屈折率の上限（赤外の材料でも 4 ほど）
+const MAX_INDEX: f64 = 10.0;
+
 /// 要素のガラスの欄の字を受けるか、受けない理由。受けるのはカタログのガラスとモデルガラス nd,νd。媒質の欄（medium）は空
-/// （空気）と屈折率（1 以上の数）も。カタログをまだ読んでいなければ、名前は受ける
+/// （空気）と屈折率（1〜10 の数）も。カタログをまだ読んでいなければ、名前は受ける
 pub fn glass_check(t: &str, glasses: &[GlassChoice], medium: bool) -> Result<(), String> {
     let t = t.trim();
     if t.is_empty() && !medium {
@@ -194,9 +197,9 @@ pub fn glass_check(t: &str, glasses: &[GlassChoice], medium: bool) -> Result<(),
     }
     if let Ok(n) = t.parse::<f64>() {
         return match medium {
-            true if n.is_finite() && n >= 1.0 => Ok(()),
+            true if (1.0..=MAX_INDEX).contains(&n) => Ok(()),
             true => Err(trf(
-                "{} is not a refractive index (write 1 or more, a glass name, or a model glass as nd,νd like 1.5,60)",
+                "{} is not a refractive index (write 1 to 10, a glass name, or a model glass as nd,νd like 1.5,60)",
                 &[&t],
             )),
             false => Err(trf(
@@ -240,7 +243,11 @@ pub fn glass_name(text: &str, glasses: &[GlassChoice], rows: &[Row]) -> Result<S
         .split(',')
         .filter_map(|x| x.trim().parse::<f64>().ok())
         .collect();
-    if (2..=3).contains(&v.len()) && m.split(',').count() == v.len() && v[0] > 1.0 {
+    if (2..=3).contains(&v.len())
+        && m.split(',').count() == v.len()
+        && v[0] > 1.0
+        && v[0] <= MAX_INDEX
+    {
         return as_is;
     }
     Err(trf(

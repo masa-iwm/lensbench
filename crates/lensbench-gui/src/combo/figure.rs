@@ -501,6 +501,7 @@ fn dim_edit(ui: &mut Ui, resp: &egui::Response, combo: Win, view: &mut View, dim
     let mut done = None;
     if let Some((g, text, focused)) = view.edit.as_mut() {
         let lo = df::gap_range(*g)[0];
+        let was = super::dim_text(combo.gap(*g).unwrap_or(0.0));
         if let Some(r) = dims
             .iter()
             .find(|dm| dm.g == *g)
@@ -522,7 +523,9 @@ fn dim_edit(ui: &mut Ui, resp: &egui::Response, combo: Win, view: &mut View, dim
             // 字を変えたか（変えずに決めたら、見せている丸めた数を書かない）
             let changed_id = te_id.with("changed");
             if te.changed() {
-                ui.data_mut(|d| d.insert_temp(changed_id, true));
+                // Ctrl+Z で元の字に戻したら、変えていないのと同じ
+                let typed = !lensbench_gui_kit::widgets::cell::undone(ui);
+                ui.data_mut(|d| d.insert_temp(changed_id, typed));
             }
             if !*focused || te.gained_focus() {
                 // 全選択（打てば今の数字が置き換わる。表のセルと同じ）。打ち込みで始めたら後ろにカーソル
@@ -530,7 +533,7 @@ fn dim_edit(ui: &mut Ui, resp: &egui::Response, combo: Win, view: &mut View, dim
                 if !*focused {
                     ui.data_mut(|d| d.insert_temp(changed_id, typed == Some(true)));
                 }
-                lensbench_gui_kit::widgets::cell::start(ui, &te, text, typed != Some(true));
+                lensbench_gui_kit::widgets::cell::start(ui, &te, text, &was, typed != Some(true));
                 *focused = true;
             } else if te.lost_focus() {
                 let (esc, enter) =

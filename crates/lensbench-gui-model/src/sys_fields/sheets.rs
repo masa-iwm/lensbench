@@ -5,7 +5,7 @@ use std::ops::RangeInclusive;
 
 use lensbench_docedit::sysset::{FieldPt, Wave};
 use lensbench_gui_base::i18n::{tr, trf};
-use lensbench_gui_base::num::num_in;
+use lensbench_gui_base::num::{max_of, num_in, MAX_ANGLE, MAX_LEN};
 use lensbench_gui_base::sheet::{keep_range, Cell, Sheet};
 
 use super::SysForm;
@@ -77,12 +77,19 @@ impl Sheet for FieldSheet<'_> {
     }
     fn set(&mut self, row: usize, col: usize, text: &str) -> Result<(), String> {
         let what = self.name(col);
+        // 視野角は ±180° まで、物高・像高は長さの範囲
+        let most = max_of(self.unit).min(if self.unit.trim() == "°" {
+            180.0
+        } else {
+            MAX_LEN
+        });
         let p = &mut self.fields[row];
         match col {
-            0 => p.x = num_in(text, &what, 0.0, f64::MIN, f64::MAX)?,
-            1 => p.y = num_in(text, &what, 0.0, f64::MIN, f64::MAX)?,
+            0 => p.x = num_in(text, &what, 0.0, -most, most)?,
+            1 => p.y = num_in(text, &what, 0.0, -most, most)?,
             2 => p.w = num_in(text, &what, 1.0, 0.0, 1e6)?,
-            c => p.vig[(c - 3).min(4)] = num_in(text, &what, 0.0, f64::MIN, f64::MAX)?,
+            // 瞳の中の割合と角度。瞳を裏返すより大きい割合は無いので、角度の範囲で足りる
+            c => p.vig[(c - 3).min(4)] = num_in(text, &what, 0.0, -MAX_ANGLE, MAX_ANGLE)?,
         }
         Ok(())
     }

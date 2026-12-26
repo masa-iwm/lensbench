@@ -29,7 +29,7 @@ fn headed(head: &str, msg: &str) -> String {
 }
 
 /// `notices` {}: 読み込んだ文書の注意の一覧（[`NoticesView`]）。並びは 合わせた値 → 光源 → 検出器 → 機構部品 →
-/// 代わりのモデルガラス → 読んだとき。同じ文は 1 つにまとめる。システムは変えない
+/// 代わりのモデルガラス → データの無い膜 → 読んだとき。同じ文は 1 つにまとめる。システムは変えない
 pub(super) fn notices(sess: &Session, p: &Value) -> Result<Value, RpcErr> {
     known_keys(p, &[])?;
     let mut out = Vec::new();
@@ -103,6 +103,7 @@ pub(super) fn notices(sess: &Session, p: &Value) -> Result<Value, RpcErr> {
     }
     if let Some((p, doc, _)) = &proj {
         stand_in_notices(p, doc, &sys, &mut out);
+        coating_notices(doc, &sys, &mut out);
     }
     // 読んだときの注意
     let (load, blocks) = sess
@@ -154,6 +155,58 @@ fn stand_in_notices(p: &Project, doc: &Value, sys: &System, out: &mut Vec<Notice
         );
         let target = holder.flatten().map(|id| Target::Block(id.into()));
         out.push(notice("model_glass", false, t, target));
+    }
+}
+
+/// ブロックに名前を書いた膜のうち、データがどこにも無いもの。その名前を書いた最初の要素を指す（取り込んだファイルの中の膜は、
+/// 読んだときの注意が言う）
+fn coating_notices(doc: &Value, sys: &System, out: &mut Vec<Notice>) {
+    let mut named = Vec::new();
+    coat_names(&doc["blocks"], None, &mut named);
+    if named.is_empty() {
+        return;
+    }
+    // 膜ファイルが読めないときは、読んだときの注意と計算の誤りが言う
+    let Ok(c) = crate::load::coat_interfaces(sys, &[]) else {
+        return;
+    };
+    let gone: Vec<&str> = (c.needs.iter())
+        .map(|k| k.split('|').next().unwrap_or_default())
+        .collect();
+    for (name, id) in named {
+        if !gone.iter().any(|g| g.eq_ignore_ascii_case(name)) {
+            continue;
+        }
+        let t = format!(
+            "coating {name} has no data, so transmittance and polarization can't be calculated (choose a coating from the list, define it in the system's coatings, or set a coating file that has it)"
+        );
+        out.push(notice(
+            "coating",
+            false,
+            t,
+            id.map(|id| Target::Block(id.into())),
+        ));
+    }
+}
+
+/// ブロックの木 v に書いてある膜の名前と、書いた要素の id（同じ名前は最初の 1 つ）
+fn coat_names<'a>(v: &'a Value, id: Option<&'a str>, out: &mut Vec<(&'a str, Option<&'a str>)>) {
+    match v {
+        Value::Object(o) => {
+            let id = o.get("id").and_then(Value::as_str).or(id);
+            for (k, x) in o {
+                match x.as_str() {
+                    Some(n) if matches!(k.as_str(), "coat" | "coating" | "coating_back") => {
+                        if !n.is_empty() && !out.iter().any(|x| x.0.eq_ignore_ascii_case(n)) {
+                            out.push((n, id));
+                        }
+                    }
+                    _ => coat_names(x, id, out),
+                }
+            }
+        }
+        Value::Array(a) => a.iter().for_each(|x| coat_names(x, id, out)),
+        _ => {}
     }
 }
 

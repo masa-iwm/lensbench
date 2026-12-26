@@ -5,7 +5,9 @@
 
 use std::borrow::Cow;
 
-/// 下限の無い数
+use lensbench_gui_base::num::max_of;
+
+/// 下限の無い数（長さと角度は、上限と同じ大きさまで）
 pub const ANY: f64 = f64::NEG_INFINITY;
 /// 0 にできない長さ（半径など）の下限 [mm]
 pub const SOME: f64 = 0.001;
@@ -117,7 +119,7 @@ impl<T> Row<T> {
         Row::new(text, Kind::Note)
     }
 
-    /// 数の欄。`min` より小さい数は書けない
+    /// 数の欄。`min` より小さい数と、ありえない大きさの長さ・角度（[`max_of`]）は書けない
     pub fn num(
         (name, unit, min): (&'static str, &'static str, f64),
         get: fn(&T, usize) -> f64,
@@ -127,8 +129,8 @@ impl<T> Row<T> {
             name,
             Kind::Num(Num {
                 unit,
-                min,
-                max: f64::INFINITY,
+                min: min.max(-max_of(unit)),
+                max: max_of(unit),
                 int: false,
                 decimals: Some(4),
                 get,

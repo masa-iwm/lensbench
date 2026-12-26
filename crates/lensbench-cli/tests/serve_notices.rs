@@ -415,3 +415,33 @@ fn notes_of_an_imported_range_point_at_the_import() {
     }
     std::fs::remove_dir_all(&dir).ok();
 }
+
+/// 要素に書いた膜の名前がどこにも無ければ、その要素を指して出る（黙って膜なしになるのでも、計算するまで分からないのでもない）
+#[test]
+fn coatings_without_data_are_listed() {
+    let mut p = project(
+        json!({"pixel_um": 5, "pixels": [100, 100], "qe": 0.5}),
+        cat_source("SLD-840"),
+    );
+    let surfaces =
+        json!([{"radius": 50, "t": 3, "medium": "N-BK7", "coating": "abc"}, {"radius": -50}]);
+    p["blocks"][2] = json!({"type": "lens", "id": "L", "source": {"surfaces": surfaces}});
+    let sv = Session::new();
+    open(&sv, p.clone());
+    let n = notices(&sv);
+    assert_eq!(
+        kinds(&n),
+        [("coating", Some(&Target::Block("L".into())))],
+        "{n:?}"
+    );
+    assert!(
+        n[0].text.starts_with("coating abc has no data"),
+        "{}",
+        n[0].text
+    );
+    for c in ["-", "I.95", ""] {
+        p["blocks"][2]["source"]["surfaces"][0]["coating"] = json!(c);
+        open(&sv, p.clone());
+        assert_eq!(notices(&sv), Vec::new(), "{c}");
+    }
+}

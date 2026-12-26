@@ -265,10 +265,11 @@ fn fold_cell(
 fn edit_cell(ui: &mut Ui, e: &mut Editing, c: &Ctx, v: &View, out: &mut Out, j: usize, col: Col) {
     out.edit_drawn = true;
     let r = &c.rows[j];
+    let was = col.edit_text(r);
     // Tab で欄の外へフォーカスを移さない（Tab・↑↓ は決めて隣のセルへ。種類・ガラスの ↑↓ は候補を選ぶ）
     let (resp, keys) = lensbench_gui_kit::widgets::cell::input(
         ui,
-        &col.header(None),
+        (&col.header(None), &was),
         &mut e.text,
         &mut e.focused,
         e.select_all,
@@ -287,7 +288,8 @@ fn edit_cell(ui: &mut Ui, e: &mut Editing, c: &Ctx, v: &View, out: &mut Out, j: 
         // 種類・ガラス・膜: 入力できるドロップダウン。開いたときは全部の候補から今の値を選び、
         // 打ち始めたら絞る（↑↓ で選び Enter、クリックでも）
         if resp.changed() {
-            e.filtered = true;
+            // Ctrl+Z で書き換える前の字に戻ったら、打つ前と同じ（候補を当てない）
+            e.filtered = e.text != was;
             e.moved = false;
             e.pick = 0;
             e.scroll = true;

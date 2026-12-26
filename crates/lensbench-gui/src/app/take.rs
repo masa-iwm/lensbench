@@ -104,11 +104,18 @@ impl Core {
         let Some((method, e)) = d.error() else {
             return;
         };
-        let text = format!(
-            "{}: {}",
-            method_label(method),
-            super::status::plain_error(e)
-        );
+        let asked = (d.tag == Tag::Get).then(|| get_param(&d.replies[0].call));
+        let text = match asked.flatten() {
+            Some(p) => trf(
+                "{} is not a parameter of this system (choose one from the list, such as 2.t for the thickness of surface 2)",
+                &[&p],
+            ),
+            None => format!(
+                "{}: {}",
+                method_label(method),
+                super::status::plain_error(e)
+            ),
+        };
         if let Some(k) = d.tag.run_kind() {
             // そこまでの結果を返さない種類は、止めると「中断」の誤りで返る
             if !k.keeps_partial() && e.is("cancelled") {

@@ -56,8 +56,10 @@ pub fn name_edit<T: Named>(
     if resp.gained_focus() {
         st.typed = false;
         st.moved = false;
+        crate::widgets::cell::undo_to(ui.ctx(), id, Some(s));
     }
-    st.typed |= typed;
+    // Ctrl+Z で元の名前に戻ったら、打つ前と同じ
+    st.typed = (st.typed || typed) && !(typed && text == *s);
     if typed {
         st.error = None;
     }

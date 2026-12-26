@@ -270,12 +270,27 @@ pub(super) fn plain_error(e: &str) -> String {
             t = rest.to_string();
         }
     }
+    // 組合せを組むときに書く一時ファイルの場所（利用者のファイルではない）
+    if t.starts_with(&*super::doc_loc::work_dir().to_string_lossy()) {
+        if let Some((_, rest)) = t.split_once(".json: ") {
+            t = rest.to_string();
+        }
+    }
     t = t.replace("不正: ", "").replace("invalid: ", "");
     let add = tr("(add glass catalogs in File > Catalog folders…)");
     t.replace("（カタログを追加: add_glasses・add_glass_catalogs）", add)
         .replace(
             " (add catalogs: add_glasses, add_glass_catalogs)",
             &format!(" {add}"),
+        )
+        // CLI・serve・Python のガラスのフォルダの渡し方（画面で足す所に替える）
+        .replace(
+            lensbench_core::glass::DIRS_HINT,
+            &format!(" {}", "(add glass catalogs in File > Catalog folders…)"),
+        )
+        .replace(
+            &*lensbench_core::i18n::tr(lensbench_core::glass::DIRS_HINT),
+            add,
         )
 }
 
@@ -386,5 +401,25 @@ mod tests {
             "Rays in the pupil don't reach the image: check the aperture, fields and surface semi-diameters"
         )));
         assert_ne!(Some(h), error_hint(&CallErr::coded("x", "not_implemented")));
+    }
+
+    /// ガラスが無い誤りは、組むときの一時ファイルの場所と CLI・Python 向けの案内を出さず、画面でカタログを足す所を言う
+    #[test]
+    fn missing_glass_is_told_in_the_words_of_the_screen() {
+        let f = super::super::doc_loc::work_dir().join("combo-1.json");
+        let hint = lensbench_core::glass::DIRS_HINT;
+        let e = format!(
+            "{}: surface 2: glass abc is not in the catalogs{hint}",
+            f.display()
+        );
+        assert_eq!(
+            plain_error(&e),
+            "surface 2: glass abc is not in the catalogs (add glass catalogs in File > Catalog folders…)"
+        );
+        // 利用者のファイルの場所は残す
+        assert_eq!(
+            plain_error("/data/a.json: surface 2"),
+            "/data/a.json: surface 2"
+        );
     }
 }

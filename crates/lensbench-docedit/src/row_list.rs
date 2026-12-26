@@ -128,6 +128,10 @@ impl Rows {
         let mut tail: Vec<Block> = Vec::new();
         let mut i = lo;
         while i < hi {
+            // 並びの最後だった行は後の空気を持たないことがある。後に行が続くなら空気 0 を置く（開くときと同じ形）
+            if i > lo && tail.is_empty() {
+                tail.push(crate::elem::Air::new(0.0).block());
+            }
             out.append(&mut tail);
             let span = self
                 .spans

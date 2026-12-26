@@ -46,8 +46,35 @@ impl CellKeys {
     }
 }
 
-/// 入力欄を開いた最初のフレーム: フォーカスを取り、select_all なら全部を選ぶ（でなければ後ろにカーソル）
-pub fn start(ui: &Ui, resp: &Response, text: &str, select_all: bool) {
+/// 欄 id の Ctrl+Z の戻り先を、書き換えを始める前の字 was の 1 つだけにする（Ctrl+Y で打った字に進む）。egui の既定は、
+/// 打つ速さで決まる途中の字と、前に同じ欄で打った字にも戻る。打った字から始めた欄では空に戻り、離れると平面・空気になった。
+/// was が None なら、次に欄が描かれるときの字
+pub fn undo_to(ctx: &egui::Context, id: egui::Id, was: Option<&str>) {
+    let mut s = egui::TextEdit::load_state(ctx, id).unwrap_or_default();
+    let mut u = egui::util::undoer::Undoer::with_settings(egui::util::undoer::Settings {
+        stable_time: f32::INFINITY,
+        auto_save_interval: f32::INFINITY,
+        ..Default::default()
+    });
+    if let Some(t) = was {
+        let all = egui::text::CCursorRange::two(
+            egui::text::CCursor::new(0),
+            egui::text::CCursor::new(t.chars().count()),
+        );
+        u.add_undo(&(all, t.to_string()));
+    }
+    s.set_undoer(u);
+    s.store(ctx, id);
+}
+
+/// このフレームに Ctrl+Z を押した（[`undo_to`] の欄の字が変わっていれば、書き換える前の字に戻った）
+pub fn undone(ui: &Ui) -> bool {
+    ui.input(|i| i.key_pressed(Key::Z) && i.modifiers.command && !i.modifiers.shift)
+}
+
+/// 入力欄を開いた最初のフレーム: フォーカスを取り、select_all なら全部を選ぶ（でなければ後ろにカーソル）。Ctrl+Z は
+/// 書き換える前の字 was に戻す
+pub fn start(ui: &Ui, resp: &Response, text: &str, was: &str, select_all: bool) {
     resp.request_focus();
     if let Some(mut s) = egui::TextEdit::load_state(ui.ctx(), resp.id) {
         let n = text.chars().count();
@@ -58,6 +85,7 @@ pub fn start(ui: &Ui, resp: &Response, text: &str, select_all: bool) {
         )));
         s.store(ui.ctx(), resp.id);
     }
+    undo_to(ui.ctx(), resp.id, Some(was));
 }
 
 /// 決められなかった理由を、欄の赤枠と下の吹き出しで出す（Esc でやめる）
@@ -116,10 +144,10 @@ impl Leave {
 }
 
 /// 表のセルの入力欄（セルの幅いっぱい、right なら右寄せ）。started は開いた後の最初のフレームを済ませたか、
-/// error は前に決められなかった理由。name は読み上げの名前（列の見出し）。キーは欄を描く前に読む
+/// error は前に決められなかった理由。name は読み上げの名前（列の見出し）、was は書き換える前の字（Ctrl+Z で戻る）。キーは欄を描く前に読む
 pub fn input(
     ui: &mut Ui,
-    name: &str,
+    (name, was): (&str, &str),
     text: &mut String,
     started: &mut bool,
     select_all: bool,
@@ -163,7 +191,7 @@ pub fn input(
         show_error(ui, &resp, why);
     }
     if !*started {
-        start(ui, &resp, text, select_all);
+        start(ui, &resp, text, was, select_all);
         super::cell_ime::opened(ui, resp.rect);
         *started = true;
     } else if resp.lost_focus() && (keys.enter || keys.tab) {
@@ -204,7 +232,8 @@ mod tests {
             for _ in 0..2 {
                 let _ = ctx.run_ui(Default::default(), |root| {
                     egui::CentralPanel::default().show(root, |ui| {
-                        let (r, _) = input(ui, "cell", &mut text, &mut started, all, true, None);
+                        let (r, _) =
+                            input(ui, ("cell", ""), &mut text, &mut started, all, true, None);
                         id = Some(r.id);
                     });
                 });

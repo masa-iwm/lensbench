@@ -4301,6 +4301,7 @@ qe_from is only with qe	qe_from は qe があるときだけ書けます
 a nominal spectrum goes with spectrum_from nominal	公称の波長だけのスペクトル（nominal）と spectrum_from の nominal は組で書いてください
 detector {id}	検出器 {id}
 import {label}	インポート {label}
+coating {name} has no data, so transmittance and polarization can't be calculated (choose a coating from the list, define it in the system's coatings, or set a coating file that has it)	コーティング {name} のデータが無いので、透過率と偏光を計算できません（一覧からコーティングを選ぶか、システムのコーティングに定義するか、それの入ったコーティングファイルを指定してください）
 a model glass ({}) stands in for glass {}, which was not in the catalogs	モデルガラス（{}）を、カタログに無いガラス {} の代わりに使っています
 the source has only the nominal wavelength {center_um} µm: computed with an assumed laser FWHM of {nm} nm (the coherence differs from the real source)	光源は公称の波長 {center_um} µm だけです。レーザーの仮の半値全幅 {nm} nm で計算しました（可干渉性は実際の光源と違います）
 the source has only the nominal wavelength {center_um} µm: computed with an assumed broadband FWHM of {nm} nm (the coherence differs from the real source)	光源は公称の波長 {center_um} µm だけです。広帯域の光源の仮の半値全幅 {nm} nm で計算しました（可干渉性は実際の光源と違います）

@@ -2,6 +2,7 @@
 
 use lensbench_core::text::fmt_num;
 use lensbench_gui_base::i18n::{tr, trf};
+use lensbench_gui_base::num::{accept, MAX_LEN};
 use lensbench_gui_base::text::edit_num;
 use serde_json::{json, Value};
 
@@ -237,12 +238,16 @@ impl Col {
             {
                 Ok(json!(0.0))
             }
-            _ => s
-                .parse::<f64>()
-                .ok()
-                .filter(|x| x.is_finite())
-                .map(|x| json!(x))
-                .ok_or_else(|| trf("{} is not a number", &[&s])),
+            _ => {
+                let x = s.parse::<f64>().ok().filter(|x| x.is_finite());
+                let x = x.ok_or_else(|| trf("{} is not a number", &[&s]))?;
+                // 光軸からの大きさは 0 以上
+                let (lo, hi) = match self {
+                    Col::Semi | Col::Chip | Col::Mech => (0.0, MAX_LEN),
+                    _ => (f64::MIN, f64::MAX),
+                };
+                accept(s, Some(x), false, lo, hi).map(|x| json!(x))
+            }
         }
     }
 
