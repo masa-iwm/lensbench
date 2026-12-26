@@ -92,8 +92,12 @@ pub(super) fn wavelengths(raw: &Raw, ops: &Ops, opt: &LoadOptions) -> Result<Wav
         wl = w.clone();
         wwt = vec![1.0; wl.len()];
     }
+    let given = opt.wavelengths.as_ref().and(opt.primary);
     let primary = count_in(
-        fop(ops, "PRWV", 0, sys_f(raw, "PWAV", 0, 1.0)?),
+        match given {
+            Some(p) => p as f64,
+            None => fop(ops, "PRWV", 0, sys_f(raw, "PWAV", 0, 1.0)?),
+        },
         "zmx primary wavelength PWAV",
         1,
         MAX_WAVES,

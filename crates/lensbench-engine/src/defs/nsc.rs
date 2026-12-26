@@ -6,10 +6,11 @@ use std::path::PathBuf;
 use lensbench_core::coating::{Coatings, C64};
 use lensbench_core::math::{add, mv, V3};
 use lensbench_core::system::Frame;
-use lensbench_core::{Error, Result, System};
+use lensbench_core::{Error, FieldSel, Result, System};
 use lensbench_nsc::{
     spread, system_source, DetectorSpec, NscOpts, PathFilter, Split, StartRay, Tracer,
 };
+use lensbench_project::light::Emission;
 use lensbench_project::scene::{common_global, Scene};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -17,6 +18,8 @@ use serde_json::{json, Value};
 
 use lensbench_analysis::defs::{fields, wave};
 use lensbench_analysis::{Analysis, Cx, Meta, Variant};
+
+use super::power::PupilWeight;
 
 /// 光源の偏光
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
@@ -78,7 +81,7 @@ pub(super) struct NscParams {
     /// Side of the pupil ray grid of the source for each field
     #[schemars(extend("x-min" = 1))]
     pub grid: usize,
-    /// Total source power [W] (shared equally by the source rays; if omitted, the part of the project's light source (sources) at this wavelength that enters the aperture, else 1 W)
+    /// Total source power [W] (shared by the source rays in proportion to the emission of the light source, or to the pupil apodization of the system without an emission or with power given; if omitted, the part of the project's light source (sources) at this wavelength that enters the aperture, else 1 W)
     pub power: Option<f64>,
     /// Source polarization
     pub polarization: Polarization,
@@ -311,7 +314,7 @@ impl Analysis for Nsc {
         Meta {
             name: "nsc",
             about: "Non-sequential trace: detector irradiance and power by ray path (reflections, ghosts)",
-            help: "Non-sequential ray trace in the scene of the objects of the system (lenses closed by their edges, mirrors, stops, mechanical parts and the image surface as a detector; for a project, the objects of all beams or beam splitter paths): the next surface is the nearest one, and the rays split into reflected and transmitted rays at each boundary (Fresnel with coatings, polarization, glass absorption). Surfaces, lens edges and mechanical parts can scatter (Lambert, Gauss, ABg) and opaque ones can reflect, by the finishes of the project or of the finishes file. The source is the pupil ray grid of each field with the total power shared equally. Returns the detector irradiance [W/mm²], the table of ray paths (events in order) by detected power with the irradiance of each path, the energy budget and the detected branches of some source rays to draw on the layout",
+            help: "Non-sequential ray trace in the scene of the objects of the system (lenses closed by their edges, mirrors, stops, mechanical parts and the image surface as a detector; for a project, the objects of all beams or beam splitter paths): the next surface is the nearest one, and the rays split into reflected and transmitted rays at each boundary (Fresnel with coatings, polarization, glass absorption). Surfaces, lens edges and mechanical parts can scatter (Lambert, Gauss, ABg) and opaque ones can reflect, by the finishes of the project or of the finishes file. The source is the pupil ray grid of each field, with the power of the rays from the emission of the project's light source (for example the Gaussian of a fiber), or from the pupil apodization of the system when there is no emission. Returns the detector irradiance [W/mm²], the table of ray paths (events in order) by detected power with the irradiance of each path, the energy budget and the detected branches of some source rays to draw on the layout",
         }
     }
     fn run(&self, cx: &Cx<'_>, a: &NscParams) -> Result<Value> {
@@ -378,11 +381,20 @@ impl Analysis for Nsc {
             Polarization::X => Some([C64::new(1.0, 0.0), C64::new(0.0, 0.0)]),
             Polarization::Y => Some([C64::new(0.0, 0.0), C64::new(1.0, 0.0)]),
         };
-        let (power, light) = match a.power {
-            Some(p) => (p, Value::Null),
+        let (power, light, emission) = match a.power {
+            Some(p) => (p, Value::Null, None),
             None => source_power(cx, s0, &fs, w)?,
         };
-        let src: Vec<StartRay> = system_source(&base, &fs, a.grid, w, power, pol)?;
+        let pupil = (0..s0.fields.len())
+            .map(|f| {
+                (fs.contains(&f))
+                    .then(|| PupilWeight::new(s0, FieldSel::Index(f), emission.as_ref()))
+                    .transpose()
+            })
+            .collect::<Result<Vec<_>>>()?;
+        let l = s0.wavelengths[w];
+        let weight = |f: usize, x: f64, y: f64| pupil[f].as_ref().map_or(0.0, |p| p.at(x, y, l));
+        let src: Vec<StartRay> = system_source(&base, &fs, a.grid, w, power, pol, &weight)?;
         let mut tr = Tracer::new(&sc, &refs, &co, &opts)?;
         if a.split == NscSplit::Auto {
             // 決まった分岐の枝は、反射の多い経路が残るほど面数の何乗にも増える（膜の無い面の 4 % の反射が 4 回で
@@ -559,8 +571,13 @@ impl Analysis for Nsc {
 
 /// 光源のパワーを省いたとき: プロジェクトの光源（`sources`。光束を選ばない系の光源 [`Project::beam_source`]）の、
 /// 波長 w のスペクトルの重みの分のうち開口に入るパワー（出方と最初の視野の物体側の開口から、`power-budget` と同じ）。
-/// 光源の無いプロジェクト・.zmx は 1 W。光源から決めたら、その内訳（結果の `light_source`）も返す
-fn source_power(cx: &Cx<'_>, s: &System, fields: &[usize], w: usize) -> Result<(f64, Value)> {
+/// 光源の無いプロジェクト・.zmx は 1 W。光源から決めたら、その内訳（結果の `light_source`）と出方も返す
+fn source_power(
+    cx: &Cx<'_>,
+    s: &System,
+    fields: &[usize],
+    w: usize,
+) -> Result<(f64, Value, Option<Emission>)> {
     let mut notes = Vec::new();
     let Some(text) = cx
         .source
@@ -568,13 +585,13 @@ fn source_power(cx: &Cx<'_>, s: &System, fields: &[usize], w: usize) -> Result<(
         .transpose()?
         .flatten()
     else {
-        return Ok((1.0, Value::Null));
+        return Ok((1.0, Value::Null, None));
     };
     let p = lensbench_project::Project::from_json(&text)?;
     if p.sources.is_empty() {
-        return Ok((1.0, Value::Null));
+        return Ok((1.0, Value::Null, None));
     }
-    let field = lensbench_core::FieldSel::Index(fields.first().copied().unwrap_or(0));
+    let field = FieldSel::Index(fields.first().copied().unwrap_or(0));
     let (src, link) = match cx.source {
         Some(file) => super::power_link::resolve(file, &p, p.beam_source(None)?, &mut notes)?,
         None => (p.beam_source(None)?.clone(), Value::Null),
@@ -594,5 +611,5 @@ fn source_power(cx: &Cx<'_>, s: &System, fields: &[usize], w: usize) -> Result<(
     if let Some(n) = src.spectrum.as_ref().and_then(|x| x.note()) {
         info["notes"] = json!([n]);
     }
-    Ok((pw, info))
+    Ok((pw, info, src.emission))
 }

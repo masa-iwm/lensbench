@@ -13,7 +13,7 @@ use serde_json::Value;
 use std::f64::consts::PI;
 
 use super::irradiance::{blur, extent, light_at, Light, Map};
-use super::power::{aperture_size, pupil_launch};
+use super::power::{pupil_launch, PupilWeight};
 use super::sensor::{sensor_stats, Hit, Window, P2};
 
 /// 長さの単位は λ d / 場の幅（一様な円のエアリーディスクの半径は 1.22）。計算する範囲の半幅の下限、光の幾何的な範囲の外に
@@ -103,16 +103,9 @@ impl Waves {
             .try_trace(f, &[0.0], &[0.0], Some(s.primary), None, false)?
             .hx_hy;
         let spec = s.object_spec(hxy.0, hxy.1)?;
-        let ap = match &src.emission {
-            Some(_) => Some(aperture_size(s, f)?),
-            None => None,
-        };
-        let apod = lensbench_core::pupil::ApodMap::new(s, f)?;
+        let pupil = PupilWeight::new(s, f, src.emission.as_ref())?;
         // 瞳の面積あたりのパワー（光量の通し計算と同じ重み）
-        let weight = |x: f64, y: f64, w: usize| match (&src.emission, ap) {
-            (Some(e), Some(ap)) => e.weight(ap, x.hypot(y), s.wavelengths[w]),
-            _ => apod.amp(x, y).powi(2),
-        };
+        let weight = |x: f64, y: f64, w: usize| pupil.at(x, y, s.wavelengths[w]);
         // 瞳の光線が面 last までに運ぶパワー（相対値）
         let (gx, gy) = lensbench_core::opd::pupil_grid(grid);
         let power_to = |w: usize, last: Option<usize>| -> Result<f64> {

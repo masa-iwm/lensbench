@@ -42,6 +42,7 @@ fn assert_matches_block_map(spec: &SysSpec, v: &Variant) {
         if v.beam.is_none() && v.path.is_none() && v.wavelengths.is_none() {
             let replay = |s: lensbench_core::System,
                           _: &[Option<lensbench_project::FaceId>],
+                          _: bool,
                           _: &str,
                           _: &mut Vec<String>| Ok(s);
             let loaded_src = FileSource::loaded(spec, Arc::new(rf.src), &rf.sys, &replay)

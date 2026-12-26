@@ -1363,8 +1363,12 @@ pub(crate) fn with_file_source<R>(
         log,
         ..
     } = sess.current_full()?;
-    let r = |s: System, to: &[Option<FaceId>], l: &str, n: &mut Vec<String>| {
-        replay(s, &log, (&faces, to), l, n)
+    let r = |s: System, to: &[Option<FaceId>], own_waves: bool, l: &str, n: &mut Vec<String>| {
+        if own_waves {
+            replay(s, &log, (&faces, to), l, n)
+        } else {
+            replay(s, &replay::without_waves(&log), (&faces, to), l, n)
+        }
     };
     let fs = crate::source::FileSource::loaded(&spec, src, &sys, &r).with_detector(detector);
     // 起動の引数で与えた系は、別の状態・経路のファイルも確かめずに読む（要求が与えたパスは前に確かめてある）

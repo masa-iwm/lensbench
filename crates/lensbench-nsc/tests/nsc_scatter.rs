@@ -97,7 +97,7 @@ fn compare_with_bsdf(label: &str, scatter: &Scatter, split: Split) {
         .ok()
         .and_then(|v| v.parse().ok())
         .unwrap_or(241);
-    let src = system_source(s, &[0], g, s.primary, 1.0, None).unwrap();
+    let src = system_source(s, &[0], g, s.primary, 1.0, None, &|_, _, _| 1.0).unwrap();
     let r = tr.run(&src).unwrap();
     check_budget(
         label,
@@ -220,7 +220,7 @@ fn scatter_on_lens_surfaces() {
         },
         ..Default::default()
     };
-    let src = system_source(&s, &[0], 15, s.primary, 1.0, None).unwrap();
+    let src = system_source(&s, &[0], 15, s.primary, 1.0, None, &|_, _, _| 1.0).unwrap();
     let run = |s2: &System, o: &NscOpts| {
         let mut sc = Scene::new();
         sc.add_system("system", s2, None).unwrap();
@@ -298,7 +298,7 @@ fn opaque_surfaces_reflect_their_reflectance() {
         let coat = Coatings::for_system(systems[0]).unwrap();
         let tr = Tracer::new(&sc, &systems, &coat, &NscOpts::default()).unwrap();
         let s = systems[0];
-        let src = system_source(s, &[0, 1, 2], 21, s.primary, 1.0, None).unwrap();
+        let src = system_source(s, &[0, 1, 2], 21, s.primary, 1.0, None, &|_, _, _| 1.0).unwrap();
         tr.run(&src).unwrap()
     };
     let black = run(&base);
@@ -366,7 +366,7 @@ fn a_stop_with_a_finish_passed_twice_traces() {
     );
     let coat = Coatings::for_system(s).unwrap();
     let tr = Tracer::new(&sc, &systems, &coat, &NscOpts::default()).unwrap();
-    let src = system_source(s, &[0], 11, s.primary, 1.0, None).unwrap();
+    let src = system_source(s, &[0], 11, s.primary, 1.0, None, &|_, _, _| 1.0).unwrap();
     check_budget("stop passed twice", &tr.run(&src).unwrap().budget, 1e-12);
 }
 
@@ -390,7 +390,7 @@ fn branches_scatter_independently() {
     sc.add_system("system", &rough, None).unwrap();
     sc.finish().unwrap();
     let tr = Tracer::new(&sc, &[&rough], &coat, &NscOpts::default()).unwrap();
-    let src = system_source(&s, &[0], 1, s.primary, 1.0, None).unwrap();
+    let src = system_source(&s, &[0], 1, s.primary, 1.0, None, &|_, _, _| 1.0).unwrap();
     let mut out = Vec::new();
     tr.trace(&src[0], 0, true, &mut out);
     // 最後の出来事が散乱だった枝の向き（z は表と裏で符号が違うので大きさ）

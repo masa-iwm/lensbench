@@ -55,8 +55,10 @@ pub struct OpenSpec<'a> {
     pub state: Option<&'a str>,
     /// プロジェクトファイルのビームスプリッターの経路
     pub split_path: Option<&'a str>,
-    /// .zmx の波長を置き換える [µm]
+    /// システムの波長を置き換える [µm]
     pub wavelengths: Option<Vec<f64>>,
+    /// 波長を置き換えたときの主波長の番号（1 始まり。None は元の番号のまま）
+    pub primary: Option<usize>,
     /// 誤りの文に書く引数の名前
     pub names: ArgNames,
     /// プロジェクトの機構部品の詳しい形の STEP を引く口（[`crate::Env::step_files`]。None は簡易外形）
@@ -79,6 +81,7 @@ impl std::fmt::Debug for OpenSpec<'_> {
             .field("state", &self.state)
             .field("split_path", &self.split_path)
             .field("wavelengths", &self.wavelengths)
+            .field("primary", &self.primary)
             .field("names", &self.names)
             .field("step_files", &self.step_files.is_some())
             .finish()
@@ -411,8 +414,9 @@ impl Source {
                         .map_err(at)?,
                     None => (**project).clone(),
                 };
-                // 追跡する波長を置き換える（重みは 1、主波長の番号はそのまま。.zmx と同じ）
+                // 追跡する波長を置き換える（重みは 1。.zmx と同じ）
                 if let Some(w) = &o.wavelengths {
+                    p.primary = o.primary.unwrap_or(p.primary);
                     if p.primary == 0 || p.primary > w.len() {
                         let (pw, nw) = (p.primary, w.len());
                         return Err(at(Error::Invalid(format!(
@@ -469,6 +473,7 @@ impl Source {
                     cfg: o.cfg,
                     catalog_dirs: o.glass_dirs.to_vec(),
                     wavelengths: o.wavelengths.clone(),
+                    primary: o.primary,
                     ..Default::default()
                 };
                 Ok(Opened {

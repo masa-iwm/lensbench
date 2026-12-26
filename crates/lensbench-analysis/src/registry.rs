@@ -57,7 +57,7 @@ impl<'a> Cx<'a> {
 pub struct Variant {
     /// 光束: .zmx は構成の番号（1 始まり）、プロジェクトは状態の名前。None で読み込んだ系と同じ構成・状態
     pub beam: Option<String>,
-    /// 追跡する波長 [µm] に置き換えて読む（主波長は先頭。.zmx だけ）
+    /// 追跡する波長 [µm] に置き換えて読む（主波長は先頭。.zmx とプロジェクト）
     pub wavelengths: Option<Vec<f64>>,
     /// ビームスプリッターの経路（プロジェクトだけ。None で読み込んだ系と同じ経路、光束が自分の経路を持てばそれ）
     pub path: Option<String>,

@@ -214,10 +214,10 @@ Cooke トリプレットの 7° の視野で、係数 1.5・3 のガウスの RM
   0.3〜1 % 違う（[OpticStudio との違い](os-diff.md#3-opticstudio-の出力がマニュアルや自分の別の解析と食い違う所合わせていない)）
 - 瞳の上の干渉縞（`interference`）の `rms_waves` のウェイトは、2 つの光束の振幅の積 A₁A₂（干渉の項の大きさ）。参照球との干渉では
   `wavefront` の RMS と同じ A になる。OpticStudio の Interferogram は RMS を出さない
-- スポット・重心・幾何の MTF と包囲エネルギー、相対照度と実効 F 値は、光線のウェイトが強度 A²（光の量）
+- スポット・重心・幾何の MTF と包囲エネルギー、相対照度と実効 F 値、`nsc` の光源（プロジェクトの光源の出方が無いとき）は、光線のウェイトが強度 A²（光の量）
 - 光線から作る場（`pop`、`pop-beam` の開始ビーム `rays`）の照度は A² に比例する。パワーは瞳の中で 1 のまま
 - 入らない値: Zernike の係数、フィッティングの残りの `rms_fit`、P-V、干渉縞の強度（`interference`）、瞳の光線を等しく数える
-  `transmission`・`vignetting`・`footprint`・`nsc`・`pst`、自分のモードを持つ `fiber-coupling`・`gaussian-beam`
+  `transmission`・`vignetting`・`footprint`、平行光の円板を光源にする `pst`、自分のモードを持つ `fiber-coupling`・`gaussian-beam`
 - アポダイゼーションの無いシステムでは、どのウェイトも 1
 
 ## Zernike 係数と視野・円環の Zernike・カーディナルポイント

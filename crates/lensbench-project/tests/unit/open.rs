@@ -89,6 +89,46 @@ fn project_with_replaced_wavelengths() {
     assert!(e.to_string().contains("primary wavelength 1"), "{e}");
 }
 
+/// 波長を置き換えるときに主波長の番号も決められる（元の番号が新しい並びを越えていても読める）。.zmx も同じ
+#[test]
+fn replaced_wavelengths_with_their_primary() {
+    let dir = std::env::temp_dir().join(format!("lb_open_primary_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let z = dir.join("s.zmx");
+    std::fs::write(
+        &z,
+        "VERS 260327 42\nMODE SEQ\nUNIT MM X W X CM MR CPMM\nENPD 5\nFTYP 0 0 1 3 0 0 0\nXFLN 0\nYFLN 0\nFWGN 1\n\
+WAVM 1 0.48 1\nWAVM 2 0.55 1\nWAVM 3 0.65 1\nPWAV 2\n\
+SURF 0\n  TYPE STANDARD\n  CURV 0.0\n  DISZ INFINITY\n\
+SURF 1\n  STOP\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 10\n\
+SURF 2\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n",
+    )
+    .unwrap();
+    let p = dir.join("p.json");
+    std::fs::write(
+        &p,
+        r#"{"wavelengths": [{"um": 0.48}, {"um": 0.55}, {"um": 0.65}], "primary": 2,
+            "aperture": {"type": "epd", "value": 5}, "fields": {"type": "angle", "points": [[0, 0]]},
+            "blocks": [{"type": "stop", "semi": 5}, {"type": "air", "t": 10}]}"#,
+    )
+    .unwrap();
+    for f in [&z, &p] {
+        let src = Source::read(f).unwrap();
+        let o = OpenSpec {
+            cfg: 1,
+            wavelengths: Some(vec![0.84]),
+            primary: Some(1),
+            ..Default::default()
+        };
+        let s = src.open(&o).unwrap().system;
+        assert_eq!((s.wavelengths.clone(), s.primary), (vec![0.84], 0));
+        // 番号を与えなければ元の番号のまま
+        let e = src.open(&OpenSpec { primary: None, ..o }).unwrap_err();
+        assert!(e.to_string().contains("primary wavelength 2"), "{e}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// プロジェクトは 1 回読んで、状態・経路・状態ごとの系をそこから引く（ファイルから直に読んだものと同じ）
 #[test]
 fn source_reads_the_project_once() {

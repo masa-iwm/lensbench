@@ -249,6 +249,8 @@ pub struct LoadOptions {
     pub catalog_dirs: Vec<PathBuf>,
     /// 波長を置き換える [µm]
     pub wavelengths: Option<Vec<f64>>,
+    /// 波長を置き換えたときの主波長の番号（1 始まり。None は元の番号のまま）
+    pub primary: Option<usize>,
     /// ファイルの GCAT の代わりに使うガラス
     pub glasses: Option<HashMap<String, Glass>>,
     /// ZPL Macro Solve のマクロ（.ZPL）を探すフォルダ（.zmx のフォルダ・その隣の Macros・環境変数

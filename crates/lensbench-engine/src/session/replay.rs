@@ -1,6 +1,53 @@
 //! 読み込んだ後の変更を別に読んだ系へ当て直す
 
 use super::*;
+use lensbench_core::param::Kind;
+use lensbench_project::edit_ops::EditOp;
+
+/// システムの波長・波長の重み・主波長のパラメータの名前か
+fn is_wave_param(name: &str) -> bool {
+    let kind = name.rsplit_once('.').map_or(name, |x| x.1);
+    matches!(
+        Kind::parse(kind),
+        Ok(Kind::Wave(_) | Kind::WaveW(_) | Kind::Primary)
+    )
+}
+
+/// 変更から、システムの波長・波長の重み・主波長を変える分を除いたもの（追跡する波長に置き換えて読んだ系に当てる。
+/// 番号も数も置き換えた波長と合わない）
+pub(super) fn without_waves(log: &[Change]) -> Vec<Change> {
+    let op = |o: &EditOp| -> Option<EditOp> {
+        let mut o = o.clone();
+        match &mut o {
+            EditOp::SetSystemData { data } => {
+                data.retain(|k, _| !matches!(k.as_str(), "wavelengths" | "weights" | "primary"));
+                if data.is_empty() {
+                    return None;
+                }
+            }
+            EditOp::SetParam { param, .. }
+            | EditOp::SetConfigRow { param, .. }
+            | EditOp::AddConfigRow { param }
+            | EditOp::RemoveConfigRow { param }
+            | EditOp::SetConfigPickup { param, .. }
+            | EditOp::RemoveConfigPickup { param, .. }
+                if is_wave_param(param) =>
+            {
+                return None;
+            }
+            _ => {}
+        }
+        Some(o)
+    };
+    log.iter()
+        .map(|c| match c {
+            Change::Set(v) => {
+                Change::Set((v.iter().filter(|x| !is_wave_param(&x.0)).cloned()).collect())
+            }
+            Change::Edit(ops) => Change::Edit(ops.iter().filter_map(op).collect()),
+        })
+        .collect()
+}
 
 /// 別に読んだ光束の系に、読み込んだ後の変更（set・edit）を順に当てる。set のパラメータの値が、読み込んだ系で
 /// 変える前の値と違うもの（構成・状態で値が違うもの）は当てずに notes に書く。

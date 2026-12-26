@@ -452,6 +452,7 @@ impl PySystem {
                     state: state.as_deref(),
                     split_path: beam_path.as_deref(),
                     wavelengths,
+                    primary: None,
                     names: lensbench_project::open::ArgNames::PYTHON,
                     step_files: None,
                 },

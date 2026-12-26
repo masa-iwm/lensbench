@@ -511,7 +511,16 @@ fn the_energy_budget_closes() {
         let coat = Coatings::for_system(&s).unwrap();
         let sc = scene_of(&s);
         let tr = Tracer::new(&sc, &[&s], &coat, &NscOpts::default()).unwrap();
-        let src = system_source(&s, &[0, s.fields.len() - 1], 9, s.primary, 1.0, None).unwrap();
+        let src = system_source(
+            &s,
+            &[0, s.fields.len() - 1],
+            9,
+            s.primary,
+            1.0,
+            None,
+            &|_, _, _| 1.0,
+        )
+        .unwrap();
         let r = tr.run(&src).unwrap();
         check_budget(name, &r.budget, 1e-12);
         assert!((r.budget.source - 1.0).abs() < 1e-12);
@@ -553,7 +562,7 @@ fn monte_carlo_agrees_with_the_deterministic_split() {
         split: Split::MonteCarlo { seed: 11 },
         ..det.clone()
     };
-    let src = system_source(&s, &[0], 41, s.primary, 1.0, None).unwrap();
+    let src = system_source(&s, &[0], 41, s.primary, 1.0, None, &|_, _, _| 1.0).unwrap();
     let a = Tracer::new(&sc, &[&s], &coat, &det)
         .unwrap()
         .run(&src)
@@ -650,7 +659,16 @@ fn path_pixels_and_polylines_agree_with_the_table() {
     let coat = Coatings::for_system(&s).unwrap();
     let sc = scene_of(&s);
     let tr = Tracer::new(&sc, &[&s], &coat, &NscOpts::default()).unwrap();
-    let src = system_source(&s, &[0, s.fields.len() - 1], 9, s.primary, 1.0, None).unwrap();
+    let src = system_source(
+        &s,
+        &[0, s.fields.len() - 1],
+        9,
+        s.primary,
+        1.0,
+        None,
+        &|_, _, _| 1.0,
+    )
+    .unwrap();
     let r = tr.run(&src).unwrap();
     let d = &r.detectors[0];
     let mut sum = vec![0.0; d.power.len()];
@@ -703,7 +721,7 @@ fn rays_at_the_edge_of_a_face_are_not_trapped() {
         let coat = Coatings::for_system(&s).unwrap();
         let sc = scene_of(&s);
         let last = s.fields.len() - 1;
-        let src = system_source(&s, &[last], 5, s.primary, 1.0, None).unwrap();
+        let src = system_source(&s, &[last], 5, s.primary, 1.0, None, &|_, _, _| 1.0).unwrap();
         let t0 = std::time::Instant::now();
         let r = Tracer::new(&sc, &[&s], &coat, &NscOpts::default())
             .unwrap()
@@ -1183,7 +1201,7 @@ fn mounts_absorb_the_same_light_as_the_sequential_trace() {
         let s = expand(&p, &env, &ExpandOpts::default()).unwrap().system;
         let sc = scene_of(&s);
         let coat = Coatings::for_system(&s).unwrap();
-        let src = system_source(&s, &[0], 41, s.primary, 1.0, None).unwrap();
+        let src = system_source(&s, &[0], 41, s.primary, 1.0, None, &|_, _, _| 1.0).unwrap();
         let r = Tracer::new(&sc, &[&s], &coat, &wide())
             .unwrap()
             .run(&src)
@@ -1256,7 +1274,7 @@ fn square_parts_absorb_to_their_corners() {
         let s = expand(&p, &env, &ExpandOpts::default()).unwrap().system;
         let sc = scene_of(&s);
         let coat = Coatings::for_system(&s).unwrap();
-        let src = system_source(&s, &[0], 41, s.primary, 1.0, None).unwrap();
+        let src = system_source(&s, &[0], 41, s.primary, 1.0, None, &|_, _, _| 1.0).unwrap();
         let r = Tracer::new(&sc, &[&s], &coat, &wide())
             .unwrap()
             .run(&src)

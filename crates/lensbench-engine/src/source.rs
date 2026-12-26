@@ -7,10 +7,12 @@ use lensbench_project::open::Source;
 use std::sync::Arc;
 
 /// 読み込んだ後の変更（serve の set・edit）を別に読んだ系に当てる口（系, 系の面の名前（プロジェクトでなければ空）,
+/// 系の波長のままか（追跡する波長に置き換えて読んだ系は false で、波長・重み・主波長の変更は当てない）,
 /// 説明に付ける名前, 当てなかった変更）
 pub(crate) type Replay<'a> = &'a dyn Fn(
     System,
     &[Option<lensbench_project::FaceId>],
+    bool,
     &str,
     &mut Vec<String>,
 ) -> lensbench_core::Result<System>;
@@ -189,6 +191,7 @@ impl lensbench_analysis::Source for FileSource<'_> {
                 // 読んだときの中身から（ファイルは読み直さない）。プロジェクトは光束（状態）と経路のまま
                 let mut o = c.open_spec();
                 o.wavelengths = Some(wl.clone());
+                o.primary = Some(1);
                 let op = self.src()?.open(&o)?;
                 faces = op.faces;
                 let s = op.system;
@@ -207,7 +210,7 @@ impl lensbench_analysis::Source for FileSource<'_> {
                     None if project => format!("state {}", c.state.as_deref().unwrap_or("default")),
                     None => format!("configuration {cfg}"),
                 };
-                r(s, &faces, &label, notes)
+                r(s, &faces, v.wavelengths.is_none(), &label, notes)
             }
         }
     }
@@ -357,7 +360,7 @@ impl lensbench_analysis::Source for FileSource<'_> {
         let keys = turn_keys(&o.turns);
         let s = match self.replay {
             None => s,
-            Some(r) => r(s, &faces, &format!("beam {name}"), notes)?,
+            Some(r) => r(s, &faces, true, &format!("beam {name}"), notes)?,
         };
         Ok(Some((s, keys)))
     }

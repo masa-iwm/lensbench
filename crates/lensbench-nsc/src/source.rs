@@ -19,7 +19,8 @@ pub fn back_off(s: &System, spec: ObjSpec, p: V3, k: V3) -> V3 {
     [p[0] - k[0] * l, p[1] - k[1] * l, p[2] - k[2] * l]
 }
 
-/// 系 s の視野ごとに、瞳の格子（一辺 grid 本、円の中）の光線を光源にする。全パワー power [W] を光線に等しく分け、
+/// 系 s の視野ごとに、瞳の格子（一辺 grid 本、円の中）の光線を光源にする。全パワー power [W] を、視野には光線の数に
+/// 比例して、視野の中では瞳の重み weight（視野の番号, 正規化瞳の x・y。相対値）に比例して分ける。重み 0 の光線は除く。
 /// polarization が None なら偏光なし（1 本を直交する 2 本に）、あれば物体の座標系の (Ex, Ey)。エイミングで解けない
 /// 光線は除く
 pub fn system_source(
@@ -29,6 +30,7 @@ pub fn system_source(
     w: usize,
     power: f64,
     polarization: Option<[C64; 2]>,
+    weight: &dyn Fn(usize, f64, f64) -> f64,
 ) -> Result<Vec<StartRay>> {
     if !(power.is_finite() && power > 0.0) {
         invalid!("nsc: source power {power} W (must be positive)");
@@ -41,18 +43,32 @@ pub fn system_source(
     } else {
         lensbench_core::opd::pupil_grid(grid)
     };
-    let mut rays: Vec<(V3, V3)> = Vec::new();
+    // 始点・方向・パワーの重み（視野ごとに平均 1）
+    let mut rays: Vec<(V3, V3, f64)> = Vec::new();
     for &f in fields {
         if f >= s.fields.len() {
             invalid!("no field {} (1 to {})", f + 1, s.fields.len());
         }
         let (hx, hy) = s.field_sel_norm(FieldSel::Index(f), w)?;
         let spec: ObjSpec = s.object_spec(hx, hy)?;
+        let first = rays.len();
         for (x, y) in px.iter().zip(&py) {
             if let Some(v) = s.aim_pupil(spec, [*x, *y], w) {
                 let (p, k) = s.pupil_ray(spec, v);
-                rays.push((back_off(s, spec, p, k), k));
+                rays.push((back_off(s, spec, p, k), k, weight(f, *x, *y)));
             }
+        }
+        let of_field = &mut rays[first..];
+        if of_field.is_empty() {
+            continue;
+        }
+        let sum: f64 = of_field.iter().map(|r| r.2).sum();
+        if !(sum > 0.0 && sum.is_finite()) {
+            invalid!("the source puts no power on the pupil rays");
+        }
+        let mean = of_field.len() as f64 / sum;
+        for r in of_field {
+            r.2 *= mean;
         }
     }
     if rays.is_empty() {
@@ -62,9 +78,10 @@ pub fn system_source(
     let each = power / rays.len() as f64;
     Ok(rays
         .into_iter()
-        .flat_map(|(p, k)| match polarization {
-            Some(j) => vec![StartRay::polarized(p, k, j, &r, each)],
-            None => StartRay::unpolarized(p, k, &r, each).to_vec(),
+        .filter(|r| r.2 > 0.0)
+        .flat_map(|(p, k, w)| match polarization {
+            Some(j) => vec![StartRay::polarized(p, k, j, &r, each * w)],
+            None => StartRay::unpolarized(p, k, &r, each * w).to_vec(),
         })
         .collect())
 }

@@ -152,6 +152,50 @@ fn a_fiber_gives_a_gaussian() {
     }
 }
 
+/// 非順次の光源も、光線の方法と同じ瞳の重みを使う（光源の出方、無ければアポダイゼーションの A²）
+#[test]
+fn nsc_shares_the_power_like_the_irradiance_map() {
+    let nsc = |name: &str, v: &Value, extra: &[&str]| -> (Vec<(f64, f64, f64)>, f64) {
+        // 画素に光線がちょうど 17 × 17 本（光線の間隔 0.02503 mm）入る大きさ。端が光線の間に来る
+        let mut a = vec!["--half", "3.1915", "--pixels", "15", "--grid", "401"];
+        a.extend(extra);
+        let (ok, r, err) = run("nsc", name, v, &a);
+        assert!(ok, "{err}");
+        let d = &r["detectors"][0];
+        let (x, y, g) = (f64s(&d["x"]), f64s(&d["y"]), f64s(&d["irradiance"]));
+        let c = (g.iter().enumerate())
+            .map(|(k, &e)| (x[k % x.len()], y[k / x.len()], e))
+            .collect();
+        (c, d["peak_w_mm2"].as_f64().unwrap())
+    };
+    // ファイバー: sin θ のガウス（a_fiber_gives_a_gaussian と同じ式）
+    let w = 3.0;
+    let peak = 2.0 / (PI * w * w);
+    let fiber = cone([1000, 1000], Some(0.03));
+    let (c, top) = nsc("nsc-fiber", &fiber, &[]);
+    for (x, y, p) in &c {
+        let want = peak * (-2.0 * (x * x + y * y) / (w * w)).exp();
+        assert!((p - want).abs() < 0.01 * peak, "{x} {y} {p} {want}");
+    }
+    let r = map("nsc-fiber-map", &fiber, &[]);
+    let of_map = r["peak_w_mm2"].as_f64().unwrap();
+    assert!((top / of_map - 1.0).abs() < 0.01, "{top} {of_map}");
+    // パワーを与えれば出方の無い光源: 一様な円
+    let flat = 1.0 / (PI * edge() * edge());
+    let (c, _) = nsc("nsc-power", &fiber, &["--power", "1"]);
+    assert!(c.iter().all(|x| (x.2 / flat - 1.0).abs() < 0.01), "{c:?}");
+    // 出方が無ければアポダイゼーション: 強度 exp(−2 G ρ²)、G = (0.05/0.03)² で同じガウス。パワーは全部が開口に入る
+    let g = (0.05f64 / 0.03).powi(2);
+    let mut v = cone([1000, 1000], None);
+    v["apodization"] = json!({ "gaussian": g });
+    let peak = peak / (1.0 - (-2.0 * g).exp());
+    let (c, _) = nsc("nsc-apod", &v, &[]);
+    for (x, y, p) in &c {
+        let want = peak * (-2.0 * (x * x + y * y) / (w * w)).exp();
+        assert!((p - want).abs() < 0.01 * peak, "{x} {y} {p} {want}");
+    }
+}
+
 /// 光の当たる所と向き・範囲の選び方。升は画素より小さくしない
 #[test]
 fn the_map_can_follow_the_light_or_zoom_in() {

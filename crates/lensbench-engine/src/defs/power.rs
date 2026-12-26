@@ -12,7 +12,7 @@ use lensbench_analysis::{Analysis, BlockMap, Cx, Meta, Variant};
 
 use super::power_link;
 use super::sensor::{sensor_stats, Hit, PupilMesh};
-use lensbench_project::light::{ApertureSize, Camera, DetectorLight, Exposure};
+use lensbench_project::light::{ApertureSize, Camera, DetectorLight, Emission, Exposure};
 use lensbench_project::{LightSource, Project};
 
 /// 光量の通し計算の設定
@@ -122,6 +122,42 @@ pub(super) fn aperture_size(s: &System, f: FieldSel) -> Result<ApertureSize> {
     Ok(ApertureSize::Cone { sin })
 }
 
+/// 瞳の光線が運ぶパワーの重み（相対値）: 光源の出方があればその分布、無ければ系のアポダイゼーションの強度 A²。
+/// 光量の計算（光量の通し計算・照度の図・非順次の光源）はみなこれを使う
+pub(super) struct PupilWeight {
+    emission: Option<(Emission, ApertureSize)>,
+    apod: lensbench_core::pupil::ApodMap,
+}
+
+impl PupilWeight {
+    /// 系 s の視野 f に光源の出方 emission を置いたとき
+    pub(super) fn new(s: &System, f: FieldSel, emission: Option<&Emission>) -> Result<PupilWeight> {
+        Ok(PupilWeight {
+            emission: match emission {
+                Some(e) => Some((e.clone(), aperture_size(s, f)?)),
+                None => None,
+            },
+            apod: lensbench_core::pupil::ApodMap::new(s, f)?,
+        })
+    }
+
+    /// 光源のパワーのうち開口に入る割合（波長 l [µm]。出方が無ければ全部）
+    pub(super) fn fraction(&self, l: f64) -> Result<f64> {
+        match &self.emission {
+            Some((e, ap)) => e.fraction(*ap, l),
+            None => Ok(1.0),
+        }
+    }
+
+    /// 正規化瞳 (x, y) の重み（波長 l [µm]）
+    pub(super) fn at(&self, x: f64, y: f64, l: f64) -> f64 {
+        match &self.emission {
+            Some((e, ap)) => e.weight(*ap, x.hypot(y), l),
+            None => self.apod.amp(x, y).powi(2),
+        }
+    }
+}
+
 /// 光束 1 本の計算に要るもの
 pub(super) struct BeamIn<'a> {
     pub name: Option<&'a str>,
@@ -185,16 +221,12 @@ pub(super) fn run_beam(
     let src_w = src.power()?;
     s.field_sel_norm(f, s.primary)?;
     let spec = src.spectral_weights(&s.wavelengths, &s.weights)?;
-    let ap = match &src.emission {
-        Some(_) => Some(aperture_size(s, f)?),
-        None => None,
-    };
+    let pupil = PupilWeight::new(s, f, src.emission.as_ref())?;
     let c = s.try_trace(f, &[0.0], &[0.0], Some(s.primary), None, false)?;
     let (hx, hy) = c.hx_hy;
     let (px, py) = lensbench_core::opd::pupil_grid(a.grid);
     let spec_obj = s.object_spec(hx, hy)?;
     let launch = pupil_launch(spec_obj, (hx, hy), &px, &py);
-    let apod = lensbench_core::pupil::ApodMap::new(s, f)?;
     let bounds = boundaries(s, b.map.as_ref());
     let n = px.len();
     // 行ごとの [パワー, x, y]、けられた分
@@ -217,17 +249,10 @@ pub(super) fn run_beam(
         if sw == 0.0 {
             continue;
         }
-        let frac = match (&src.emission, ap) {
-            (Some(e), Some(ap)) => e.fraction(ap, l)?,
-            _ => 1.0,
-        };
-        let p_in = src_w * sw * frac;
+        let p_in = src_w * sw * pupil.fraction(l)?;
         coupled += p_in;
         // 瞳の光線の重み（和を p_in に）
-        let weight = |x: f64, y: f64| match (&src.emission, ap) {
-            (Some(e), Some(ap)) => e.weight(ap, x.hypot(y), l),
-            _ => apod.amp(x, y).powi(2),
-        };
+        let weight = |x: f64, y: f64| pupil.at(x, y, l);
         let mut wt: Vec<f64> = (0..n).map(|k| weight(px[k], py[k])).collect();
         let sum: f64 = wt.iter().sum();
         if !(sum > 0.0 && sum.is_finite()) {

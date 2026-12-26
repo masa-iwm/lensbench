@@ -41,6 +41,7 @@ impl SysSpec {
             state: self.state.as_deref(),
             split_path: self.path.as_deref(),
             wavelengths: None,
+            primary: None,
             names: self.names,
             // 機構部品の詳しい形の STEP は取った STEP のキャッシュから
             step_files: Some(&lensbench_cad::cached_step),
