@@ -12,7 +12,8 @@
 //!   [`SwapSearch::run_to`] は一括実行（[`lensbench_runs`]）で組ごとに JSONL へ書き出し、途中から再開できる。
 //!
 //! 評価関数は既定の像の項（全視野・多色の RMS スポットか RMS 波面）。[`SwapSpec::efl`] で系の焦点距離の目標も足せる
-//! （そのときの `merit` は目標の項を含む。像だけの値は `image_merit`）。
+//! （そのときの `merit` は目標との差の罰金を含む。像だけの値は `image_merit`）。値は像の項と足した項の重みの和で割り、
+//! 焦点距離の目標と有効径の条件の重みは分母に入れない（満たしていれば像の性能の値になり、組どうしで比べられる）。
 //!
 //! 候補の焦点距離はカタログの値（無ければ玉の .zmx の主波長の近軸の値）、径は面の半径の最大の 2 倍。
 
@@ -904,8 +905,11 @@ impl<'a> SwapSearch<'a> {
         }
         pr.add_default(self.spec.merit.core(), rings, self.spec.reference.core());
         let n_image = pr.terms.len();
+        // 値は、像の項と利用者の項の重みで割る。焦点距離の目標と有効径の条件は罰金で、分母に入れると、条件を満たしていても
+        // 面の多い玉ほど値が小さくなって順位が変わる
+        let mut counted: f64 = pr.terms.iter().map(|t| t.weight).sum();
         if let Some(t) = self.spec.efl {
-            let w: f64 = pr.terms.iter().map(|t| t.weight).sum();
+            let w = counted;
             for c in 0..pr.configs.len() {
                 pr.terms.push(Term {
                     side: Default::default(),
@@ -921,8 +925,10 @@ impl<'a> SwapSearch<'a> {
         }
         if !self.spec.terms.is_empty() {
             let ts = crate::merit::terms_of(&self.spec.terms, &pr.configs)?;
+            counted += ts.iter().map(|t| t.weight).sum::<f64>();
             pr.terms.extend(ts);
         }
+        pr.norm = Some(counted);
         if self.spec.clear_aperture {
             let w: f64 = pr.terms[..n_image].iter().map(|t| t.weight).sum::<f64>() * 1e6;
             let mut add = Vec::new();
@@ -1257,6 +1263,7 @@ impl<'a> SwapSearch<'a> {
     ) -> lensbench_core::Result<SwapFit> {
         let mut img = pr.clone();
         img.terms.truncate(n_image);
+        img.norm = None;
         let image_merit = img.merit(&r.x)?;
         let vars = pr
             .vars

@@ -441,3 +441,33 @@ fn state_picks_stay_in_the_document() {
     want.sort();
     assert_eq!(got, want, "{t}");
 }
+
+/// 待っている像面合わせは、像面までの間隔を決めたときだけやめる（ほかの値・要素の追加では残る）
+#[test]
+fn a_decided_image_gap_stops_the_waiting_refocus() {
+    use lensbench_gui_model::refocus::Refocus;
+    let air = |t: f64| json!({"type": "air", "t": t});
+    let doc = |a: f64, last: f64, more: bool| {
+        let mut b = vec![test_lens("L1"), air(a), test_lens("L2"), air(last)];
+        if more {
+            b.extend([test_lens("L3"), air(7.0)]);
+        }
+        test_doc(json!({"type": "epd", "value": 5.0}), b)
+    };
+    for asked in [false, true] {
+        for (to, stays) in [
+            (doc(5.0, 12.0, false), false),
+            (doc(6.0, 50.0, false), true),
+            (doc(5.0, 50.0, true), true),
+        ] {
+            let mut d = doc_of(doc(5.0, 50.0, false));
+            match asked {
+                true => d.focusing = Some(Refocus::Added),
+                false => d.refocus = Some(Refocus::Added),
+            }
+            d.put_doc(to, &Default::default()).unwrap();
+            let left = d.refocus.is_some() || d.focusing.is_some();
+            assert_eq!(left, stays, "{:?}", d.view().ids());
+        }
+    }
+}

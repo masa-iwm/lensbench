@@ -18,7 +18,27 @@ pub fn word(
     build: impl for<'t> FnOnce(TextEdit<'t>) -> TextEdit<'t>,
 ) -> Response {
     let id = ui.next_auto_id();
-    let draft_id = egui::Id::unique(("word-draft", id));
+    word_at(ui, id, s, build)
+}
+
+fn draft_of(id: egui::Id) -> egui::Id {
+    egui::Id::unique(("word-draft", id))
+}
+
+/// 欄 id に打っている途中の字（値と同じか、書き換え中でなければ None）
+pub fn typed(ui: &Ui, id: egui::Id, s: &str) -> Option<String> {
+    let d = ui.data(|d| d.get_temp::<Draft>(draft_of(id)))?;
+    (d.of == s && d.text != s).then_some(d.text)
+}
+
+/// [`word`] の、欄の id を自分で決めるもの（書いた後に上の行が増減しても、次の欄のフォーカスが外れない）
+pub fn word_at(
+    ui: &mut Ui,
+    id: egui::Id,
+    s: &mut String,
+    build: impl for<'t> FnOnce(TextEdit<'t>) -> TextEdit<'t>,
+) -> Response {
+    let draft_id = draft_of(id);
     let draft = ui.data_mut(|d| d.remove_temp::<Draft>(draft_id));
     let mut text = draft
         .filter(|d| d.of == *s)

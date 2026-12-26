@@ -43,7 +43,9 @@ pub(crate) fn settings(ui: &mut Ui, p: &mut TolSet) {
         preset_ui(ui, p, weak)
     });
     section(ui, "tol_merit_sec", tr("Merit function"), |ui| {
-        op::merit_fields(ui, &mut p.opt)
+        let names = p.merit_fields();
+        DESC.ui(ui, "merit", &mut p.set, &names);
+        op::merit_note(ui, p.has_merit());
     });
     section(ui, "tol_run_sec", tr("Settings"), |ui| run_ui(ui, p));
 }

@@ -198,3 +198,67 @@ fn flow_refusals_are_in_the_words_of_the_screen() {
         "Open or build a system first, then add the parameter"
     );
 }
+
+impl Drive {
+    /// 欄を押して、text を 1 字ずつ打つ（決めずに止める）
+    fn type_slowly(&mut self, name: &str, text: &str) {
+        let r = self.find(name, Some(Role::TextInput));
+        self.click_at(r.center());
+        for c in text.chars() {
+            self.h.event(Event::Text(c.into()));
+            self.settle();
+            assert!(self.h.ctx.text_edit_focused(), "{name}: {text}: {c}");
+        }
+    }
+}
+
+/// 空の欄に 1 字ずつ打っても、決めた字がそのまま値になる（途中の「0」は断られる値、「1」は上に行が増える値）
+#[test]
+fn flow_an_empty_field_takes_the_whole_text() {
+    // 検出器の露光時間
+    for (text, want) in [("0.001", 0.001), ("1000", 1000.0)] {
+        let mut d = Drive::new("exposure", open(P5));
+        d.menu(&["System", "Aperture and stop"]);
+        d.press("Detector");
+        d.press("Camera");
+        d.press("Exposure");
+        let was = d.doc_text();
+        d.type_slowly("exposure_s", text);
+        assert_eq!(d.doc_text(), was, "written while typing {text}");
+        d.h.key_press(Key::Escape);
+        d.settle();
+        assert_eq!(d.doc_text(), was, "{text}");
+        d.type_slowly("exposure_s", text);
+        d.h.key_press(Key::Enter);
+        d.settle();
+        let v: Value = serde_json::from_str(&d.doc_text()).unwrap();
+        let cam = v["blocks"].as_array().unwrap().last().unwrap();
+        assert_eq!(cam["exposure_s"], json!(want), "{cam}");
+    }
+    // 実行の設定。決めた後も次の欄のフォーカスは残り、打ちかけのまま回しても打った値で回る
+    let trials = |d: &Drive| d.app().c.d.p.tol.set.get("trials").cloned();
+    for way in ["Tab", "F9", "button"] {
+        let mut d = Drive::new("trials", open(P5));
+        d.menu(&["Run", "Tolerance"]);
+        d.type_slowly("Trials", "12");
+        assert_eq!(trials(&d), None, "{way}");
+        match way {
+            "Tab" => {
+                d.h.key_press(Key::Tab);
+                d.settle();
+                assert!(d.h.ctx.text_edit_focused(), "{way}");
+            }
+            "F9" => {
+                d.h.key_press(Key::F9);
+                d.settle();
+            }
+            _ => d.press("▶ Tolerance (F9)"),
+        }
+        assert_eq!(trials(&d).as_deref(), Some("12"), "{way}");
+        if way != "Tab" {
+            let runs = &d.app().c.d.p.runs;
+            let run = runs.shown(crate::app::RunKind::Tolerance).expect("no run");
+            assert_eq!(run.params["trials"], json!(12), "{way}");
+        }
+    }
+}

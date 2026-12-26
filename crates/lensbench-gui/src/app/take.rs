@@ -130,7 +130,7 @@ impl Core {
                     self.d.sys.param_vals.remove(p);
                 }
             }
-            Tag::Focus => self.d.combo_hist.focusing = None,
+            Tag::Focus => self.d.doc.focusing = None,
             Tag::WriteBack => {
                 self.d.sys.asked_back = None;
                 self.d.sys.paste = None;

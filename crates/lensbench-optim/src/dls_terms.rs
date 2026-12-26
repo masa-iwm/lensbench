@@ -1191,6 +1191,22 @@ pub struct RayCounts {
 }
 
 impl Problem {
+    /// 残差から評価関数の値
+    pub fn merit_of(&self, r: &[f64]) -> f64 {
+        let ws = self.weight_sum();
+        let ss: f64 = r.iter().map(|v| v * v).sum();
+        if ws > 0.0 {
+            (ss / ws).sqrt()
+        } else {
+            ss.sqrt()
+        }
+    }
+
+    fn weight_sum(&self) -> f64 {
+        self.norm
+            .unwrap_or_else(|| self.terms.iter().map(|t| t.weight).sum())
+    }
+
     /// 瞳の光線を並べる項（スポット・波面・重心）の光線の数（けられた・止まった光線。ほかの項は None）。
     /// 評価関数は光線がけられる・戻るたびに跳ぶので、開口の縁で最適化が振れるときの目安に
     pub fn ray_counts(&self, x: &[f64]) -> Result<Vec<Option<RayCounts>>> {

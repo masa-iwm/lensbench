@@ -128,8 +128,7 @@ impl Core {
         self.drop_waiting();
         self.drop_paste();
         // 戻す変更に続く像面合わせもやめる
-        self.d.doc.refocus = None;
-        self.d.combo_hist.focusing = None;
+        self.d.doc.stop_refocus();
         // 控えに戻す前の、まだ積んでいない変更を先に積む
         self.d.combo_hist.commit(&mut self.d.doc);
         self.d.combo_hist.kind = Some(tr("Go back to a kept system"));

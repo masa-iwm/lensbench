@@ -80,7 +80,8 @@ pub struct TolSet {
     pub lenses: Vec<LensRow>,
     pub groups: Vec<GroupRow>,
     pub tols: Vec<TolRow>,
-    /// 補償子（vars）・評価関数（merit・terms）・構成（configs）
+    /// 補償子（vars）・評価関数の項（terms）・構成（configs）。ほかの欄は使わない（既定の評価関数は最適化と既定が違うので、
+    /// 公差の欄 `set` で持つ）
     pub opt: OptSet,
     /// 設定の JSON にあってパネルに欄のない項目（読んだまま保存・実行に使う）
     pub extra: Map<String, Value>,
@@ -88,15 +89,13 @@ pub struct TolSet {
 
 impl Default for TolSet {
     fn default() -> TolSet {
-        let mut opt = OptSet::new();
-        opt.set.insert("merit".into(), "wavefront".into());
         TolSet {
             set: Default::default(),
             catalog_tols: Vec::new(),
             lenses: Vec::new(),
             groups: Vec::new(),
             tols: Vec::new(),
-            opt,
+            opt: OptSet::new(),
             extra: Map::new(),
         }
     }
@@ -187,13 +186,10 @@ impl TolSet {
         if !comps.is_empty() {
             m.insert("compensators".into(), json!(comps));
         }
-        for k in ["merit", "rings", "terms", "configs"] {
+        for k in ["terms", "configs"] {
             if let Some(v) = op.get(k).filter(|v| !v.is_null()) {
                 m.insert(k.into(), v.clone());
             }
-        }
-        if let Some(r) = op.get("reference") {
-            m.insert("reference".into(), r.clone());
         }
         Ok(Value::Object(m))
     }
@@ -205,7 +201,7 @@ impl TolSet {
             set: DESC.vals_of(v),
             ..Default::default()
         };
-        // 最適化のパネルの欄（vars・merit・terms・configs）
+        // 最適化のパネルの欄（vars・terms・configs）
         let mut op = json!({});
         let vars: Vec<Value> = match m.get("compensators") {
             None | Some(Value::Null) => Vec::new(),
@@ -240,16 +236,10 @@ impl TolSet {
         })
         .collect();
         op["vars"] = json!(vars);
-        for k in ["merit", "rings", "terms", "configs"] {
+        for k in ["terms", "configs"] {
             if let Some(x) = m.get(k) {
                 op[k] = x.clone();
             }
-        }
-        if m.get("merit").is_none() {
-            op["merit"] = json!("wavefront");
-        }
-        if let Some(x) = m.get("reference") {
-            op["reference"] = x.clone();
         }
         n.opt.set_params(&op)?;
         for (k, x) in m {
@@ -316,8 +306,7 @@ impl TolSet {
                     }
                 }
                 // $schema はエディタの検査用（保存するときに付け直す）
-                "compensators" | "merit" | "rings" | "terms" | "configs" | "reference"
-                | "$schema" => {}
+                "compensators" | "terms" | "configs" | "$schema" => {}
                 // 設定の欄（上の vals_of で読んだ）
                 k if DESC
                     .specs()

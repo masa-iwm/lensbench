@@ -116,10 +116,13 @@ impl Core {
 
     /// 計算の量の見込みと、前に回したときの時間
     fn plan_line(&self, ui: &mut Ui, k: RunKind, params: &Value) {
+        // 出す物が無くても 1 行を取る（欄を決めた値で行が増えると、押したボタンが動いて外れる）
         let t = plan_line(&self.d.p.runs, k, params);
-        if !t.is_empty() {
-            ui.label(RichText::new(t).small().weak());
-        }
+        ui.label(
+            RichText::new(if t.is_empty() { " " } else { &t })
+                .small()
+                .weak(),
+        );
     }
 
     /// 表の区画の、実行の設定の表 t

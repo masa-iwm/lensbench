@@ -36,8 +36,6 @@ pub struct ComboHist {
     pub kind: Option<&'static str>,
     /// 今の系での面の値の符号（段の説明の面の値を、面の表の符号で言う。面の表の行が届くたびに替える）
     pub signs: crate::state_table::FaceSigns,
-    /// 像面を近軸の焦点へ動かす計算を頼んだ（足した・複製した変更に続く）
-    pub focusing: Option<crate::refocus::Refocus>,
     /// 前の画面で、像面合わせを待って段を区切らなかった
     pub waited: bool,
     /// 最後に段に積んだ（落ち着いた）文書と見え方

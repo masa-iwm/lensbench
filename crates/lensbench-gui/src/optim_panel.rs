@@ -119,11 +119,16 @@ pub(crate) fn vars_ui(
     }
 }
 
-/// 既定の評価関数の欄（最適化・公差）
-pub(crate) fn merit_fields(ui: &mut Ui, p: &mut OptSet) {
+/// 既定の評価関数の欄
+fn merit_fields(ui: &mut Ui, p: &mut OptSet) {
     let names = p.merit_fields();
     fields_ui(ui, p, "merit", &names);
-    if p.merit() != "none" {
+    merit_note(ui, p.has_merit());
+}
+
+/// 既定の評価関数を足すとき（on）の説明（最適化・公差）
+pub(crate) fn merit_note(ui: &mut Ui, on: bool) {
+    if on {
         lensbench_gui_kit::widgets::fields::note(
             ui,
             tr("Adds the polychromatic RMS of every field (field weights) as terms."),

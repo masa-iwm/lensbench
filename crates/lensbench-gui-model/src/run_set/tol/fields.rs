@@ -1,5 +1,5 @@
 //! 公差のパネルの設定の欄: 型・既定・範囲は設定の型 [`TolSpec`] のスキーマから取り、ここには欄の名前・説明・
-//! 並びだけを置く（[`crate::run_set::desc`]）。玉・群・個別の公差の表、補償子・評価関数・構成は欄でなく
+//! 並びだけを置く（[`crate::run_set::desc`]）。玉・群・個別の公差の表、補償子・評価関数の項・構成は欄でなく
 //! 表と最適化のパネルの欄で持つ。
 
 use lensbench_design::tol_spec::TolSpec;
@@ -51,6 +51,9 @@ pub const FIELDS: &[Field] = &[
         .example("lens1 dx, 3.t"),
     Field::new("inverse.rtol", "Solve tolerance").tip("Stop tightening when the criterion is within this fraction of the limit"),
     Field::new("percentiles", "Percentiles"),
+    Field::new("merit", "Default").labels(&["RMS wavefront", "RMS spot", "Off"]),
+    Field::new("rings", "Rings"),
+    Field::new("reference", "Reference").labels(&["Centroid", "Chief ray"]),
     Field::new("threads", "Threads").hint("Auto"),
     Field::new("samples", "Samples").tip("Include each trial's deltas and evaluation in the result (samples)"),
 ];
@@ -71,6 +74,19 @@ impl super::TolSet {
         }
         v.push("wedge_face");
         v
+    }
+
+    /// 既定の評価関数を足すか（足さなければ項だけ）
+    pub fn has_merit(&self) -> bool {
+        DESC.val(&self.set, "merit") != "none"
+    }
+
+    /// 既定の評価関数の欄
+    pub fn merit_fields(&self) -> Vec<&'static str> {
+        match self.has_merit() {
+            true => vec!["merit", "rings", "reference"],
+            false => vec!["merit"],
+        }
     }
 
     /// 試行の欄

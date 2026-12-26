@@ -258,6 +258,9 @@ pub struct Problem {
     /// 瞳の光線を並べる項（スポット・波面・重心）で、追跡が止まった光線（全反射・面に届かない）を、けられた光線と
     /// 同じく除く（既定 false: 項が評価できない誤り）。除いた数は [`Problem::ray_counts`]
     pub stopped_as_vignetted: bool,
+    /// 評価関数 √(Σ重み × 残差² / Σ重み) の分母にする重みの和（None なら全部の項の和）。項の数が系によって違う罰金の項を足して、
+    /// 系どうしの値を比べるときに、罰金の項を除いた和を入れる（満たした条件の項の数で値が変わらない）。最適化の道筋には効かない
+    pub norm: Option<f64>,
 }
 
 /// Zernike の項を当てはめる項の数の下限（[`TermKind::Zernike`]）
@@ -282,6 +285,7 @@ impl Problem {
             fd_rel_noisy: 1e-3,
             analytic_min: 2,
             stopped_as_vignetted: false,
+            norm: None,
         }
     }
 
@@ -296,6 +300,7 @@ impl Problem {
             fd_rel_noisy: self.fd_rel_noisy,
             analytic_min: self.analytic_min,
             stopped_as_vignetted: self.stopped_as_vignetted,
+            norm: self.norm,
         }
     }
 
@@ -513,10 +518,6 @@ impl Problem {
         self.term_rows().iter().sum()
     }
 
-    fn weight_sum(&self) -> f64 {
-        self.terms.iter().map(|t| t.weight).sum()
-    }
-
     /// 項 t の残差（重みを掛ける前）。構成をまたぐ項（[`TermKind::Spread`]）はすべての構成の系 sys で
     fn eval_plain(&self, sys: &[System], t: &Term) -> Result<Vec<f64>> {
         if let Some(r) = cross::value(sys, &t.kind, self.stopped_as_vignetted) {
@@ -575,17 +576,6 @@ impl Problem {
     pub fn merit(&self, x: &[f64]) -> Result<f64> {
         let r = self.residuals(x)?;
         Ok(self.merit_of(&r))
-    }
-
-    /// 残差から評価関数の値
-    pub fn merit_of(&self, r: &[f64]) -> f64 {
-        let ws = self.weight_sum();
-        let ss: f64 = r.iter().map(|v| v * v).sum();
-        if ws > 0.0 {
-            (ss / ws).sqrt()
-        } else {
-            ss.sqrt()
-        }
     }
 
     /// 項ごとの値: 目標のある項は量そのもの（[`TermValue::Quantity`]）、ない項は残差の √Σr²（[`TermValue::Rms`]。

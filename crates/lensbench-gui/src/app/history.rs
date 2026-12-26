@@ -394,8 +394,7 @@ impl Core {
     /// もう一度選ぶ）。まだ積んでいない段と serve より前の段はその場で戻し、serve の段は serve の undo・redo を送る
     pub(super) fn undo_doc(&mut self, back: bool, n: usize) {
         // 戻す変更に続く像面合わせはやめる
-        self.d.doc.refocus = None;
-        self.d.combo_hist.focusing = None;
+        self.d.doc.stop_refocus();
         self.drop_paste();
         let n = n.max(1);
         if let Some((b, m)) = self.d.pending_undo {

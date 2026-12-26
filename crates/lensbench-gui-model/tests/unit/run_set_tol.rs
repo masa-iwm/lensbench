@@ -49,10 +49,35 @@ fn fields_take_defaults_from_the_type() {
     assert_eq!(d.val(&BTreeMap::new(), "percentiles"), json!(t.percentiles));
     assert!(d.on(&BTreeMap::new(), "catalog") && !d.on(&BTreeMap::new(), "radial"));
     // 既定のパネルは設定に何も書かない（読む側の既定と同じ）
-    assert_eq!(
-        TolSet::default().spec().unwrap(),
-        json!({"merit": "wavefront", "terms": []})
-    );
+    assert_eq!(TolSet::default().spec().unwrap(), json!({"terms": []}));
+}
+
+/// 評価関数の欄の既定は公差の型の既定で、選んだものは書かれて読み戻しても残る（最適化の既定と違う）
+#[test]
+fn the_chosen_merit_is_written_and_read_back() {
+    let read = |v: &Value| {
+        let p = lensbench_design::tolerance::read_spec(v).unwrap();
+        (json!(p.merit), p.rings, json!(p.reference))
+    };
+    let d = read(&TolSet::default().spec().unwrap());
+    assert_eq!(d, (json!("wavefront"), 3, json!("centroid")));
+    for (merit, rings, reference) in [
+        ("spot", "3", "centroid"),
+        ("spot", "5", "chief"),
+        ("wavefront", "4", "chief"),
+        ("none", "3", "centroid"),
+    ] {
+        let p = with(&[("merit", merit), ("rings", rings), ("reference", reference)]);
+        let v = p.spec().unwrap();
+        let want = (json!(merit), rings.parse().unwrap(), json!(reference));
+        assert_eq!(read(&v), want);
+        let mut q = TolSet::default();
+        q.set_spec(&v).unwrap();
+        assert_eq!(read(&q.spec().unwrap()), want);
+        assert_eq!(q.has_merit(), merit != "none");
+        assert_eq!(DESC.val(&q.set, "merit"), json!(merit));
+        assert!(q.extra.is_empty(), "{:?}", q.extra);
+    }
 }
 
 #[test]
@@ -155,7 +180,6 @@ fn spec_round_trip() {
         json!([{"param": "3.t", "pm": 0.02, "dist": "end"}])
     );
     assert_eq!(v["compensators"], json!([{"param": "9.t", "lo": -1.0}]));
-    assert_eq!(v["merit"], json!("wavefront"));
     assert_eq!(v["radial"], json!({}));
     // 計算の側が読める
     lensbench_design::tolerance::read_spec(&v).unwrap();

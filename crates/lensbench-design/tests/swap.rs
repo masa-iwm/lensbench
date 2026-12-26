@@ -748,6 +748,44 @@ fn clear_aperture_terms_keep_rays_inside() {
     }
 }
 
+/// 有効径の条件と焦点距離の目標は罰金で、値を薄めない: 有効径の条件を満たす組の値と順位は、条件のあるなしで変わらない
+#[test]
+fn satisfied_conditions_do_not_change_the_merit() {
+    let (p, dir) = project();
+    let c = cat();
+    let run = |clear: bool, efl: Option<f64>| {
+        let mut sp = spec(vec![slot("A")]);
+        sp.clear_aperture = clear;
+        sp.efl = efl;
+        let s = SwapSearch::new(&p, &env(dir.clone()), &c, sp).unwrap();
+        let n = |i| {
+            let (sys, _) = s.problem(i).unwrap();
+            let u = sys.units.iter().find(|u| u.name == "A").unwrap();
+            u.spans[0][1] - u.spans[0][0] + 1
+        };
+        let all = (0..s.count()).map(|i| (n(i), s.eval(i).unwrap().fit.unwrap()));
+        all.collect::<Vec<_>>()
+    };
+    let (off, on) = (run(false, None), run(true, None));
+    let mut faces = Vec::new();
+    for ((n, a), (_, b)) in off.iter().zip(&on) {
+        // 条件を破っていれば、値は像だけの値より大きくなる（小さくはならない）
+        assert!(b.merit >= b.image_merit, "{b:?}");
+        if b.merit == b.image_merit {
+            let (a, b) = (a.merit.unwrap(), b.merit.unwrap());
+            assert!((a - b).abs() <= 1e-9 * a, "{n}: {a} {b}");
+            faces.push(*n);
+        }
+    }
+    faces.sort_unstable();
+    faces.dedup();
+    assert!(faces.len() > 1, "面の数の違う玉がない: {faces:?}");
+    // 焦点距離の目標も分母に入らない
+    for (_, f) in run(true, Some(off[0].1.efl.unwrap())) {
+        assert!(f.merit >= f.image_merit, "{f:?}");
+    }
+}
+
 /// 有効径の条件は、半直径を固定したカタログの玉（浮動開口でける）でも評価できる（けられた光線も面までの位置は出る）
 #[test]
 fn clear_aperture_with_fixed_semi_diameters() {

@@ -11,6 +11,7 @@ use serde_json::json;
 use lensbench_gui_base::argform::{exclusive_groups, split, step_text, ArgSpec};
 use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_gui_kit::widgets::fields::{self, combo_width, room, text_width, Widths};
+use lensbench_gui_kit::widgets::word;
 use lensbench_gui_model::ext::ObjectArg;
 use lensbench_gui_model::run_set::desc::Desc;
 
@@ -333,23 +334,12 @@ fn value_ui(
         }
         _ => {
             let hint = s.hint_text();
-            let was = t.clone();
             let w = (room - path_button(&s.ty)).min(text_field_width(&s.ty));
-            let r = ui.add(
-                egui::TextEdit::singleline(t)
-                    .hint_text(hint)
-                    .desired_width(w),
-            );
-            // Esc でやめたら、欄に入ったときの字に戻す
-            let was_id = r.id.with("arg-was");
-            if r.gained_focus() {
-                ui.data_mut(|d| d.insert_temp(was_id, was));
-            } else if r.lost_focus() {
-                let was = ui.data_mut(|d| d.remove_temp::<String>(was_id));
-                if let Some(was) = was.filter(|_| ui.input(|i| i.key_pressed(egui::Key::Escape))) {
-                    *t = was;
-                }
-            }
+            // 書くのは決めたとき（[`word::word`]）。打っている途中の字を書くと、「0.001」の「0」が断られて残りの字だけが
+            // 値になり、書いた値で上に行が増えると欄が動く
+            let id = egui::Id::unique(("argtext", salt, &s.name)).with(ui.ctx().viewport_id());
+            let r = word::word_at(ui, id, t, |e| e.hint_text(hint).desired_width(w));
+            let typed = word::typed(ui, id, t);
             let num = matches!(s.ty.as_str(), "num" | "count" | "int" | "surface");
             if num && r.has_focus() {
                 // ほかの数の欄と同じ刻み（素の ↑↓・Alt+↑↓ は 0.1、Shift で 1、Ctrl で 0.01、整数は 1・Shift 10。
@@ -375,8 +365,8 @@ fn value_ui(
                 }
                 if let Some((n, m)) = key {
                     let d = lensbench_gui_kit::widgets::num::key_step(m, int) * n;
-                    if let Some(n) =
-                        step_text(t, &s.default, &s.ty, d).filter(|n| s.value(n).is_ok())
+                    if let Some(n) = step_text(typed.as_deref().unwrap_or(t), &s.default, &s.ty, d)
+                        .filter(|n| s.value(n).is_ok())
                     {
                         *t = n;
                         changed = true;
@@ -392,12 +382,12 @@ fn value_ui(
                             }
                             // 読み上げ・操作の通し確認で欄を名前で探せるように（見出しは左の列の別の部品）
                             .accessible_name(s.title());
-            let bad = s.value(t).is_err();
-            if bad {
+            let seen = typed.as_deref().unwrap_or(t);
+            if let Err(e) = s.value(seen) {
                 ui.colored_label(ui.visuals().error_fg_color, "⚠")
-                    .on_hover_text(s.value(t).err().unwrap_or_default());
+                    .on_hover_text(e);
             }
-            if r.lost_focus() && !bad {
+            if r.lost_focus() && s.value(t).is_ok() {
                 changed = true;
             }
             if s.ty == "path" {

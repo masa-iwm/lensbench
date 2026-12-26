@@ -1002,7 +1002,7 @@ impl Core {
             return;
         }
         let (cmd, args) = how.analysis(img - 1);
-        self.d.combo_hist.focusing = Some(how);
+        self.d.doc.focusing = Some(how);
         self.call(
             Tag::Focus,
             Call::Analyze(Box::new(lensbench_engine::AnalyzeReq::new(cmd, args))),
@@ -1016,7 +1016,7 @@ impl Core {
             return false;
         }
         let busy = self.busy_core() || self.busy_short();
-        if self.d.combo_hist.focusing.is_some() {
+        if self.d.doc.focusing.is_some() {
             return busy;
         }
         self.d.doc.refocus.is_some()
@@ -1026,7 +1026,7 @@ impl Core {
     /// 像面の前の面から動かす先までを、最後の空気にする（[`Refocus::analysis`] の結果 v）
     fn focus_from(&mut self, v: &Value) {
         // 頼んだ後に元に戻した
-        let Some(how) = self.d.combo_hist.focusing.take() else {
+        let Some(how) = self.d.doc.focusing.take() else {
             return;
         };
         match FocusPoint::of(how, v) {

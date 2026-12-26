@@ -17,6 +17,8 @@ pub struct ComboDoc {
     pub picked: Option<usize>,
     /// 系ができたら像面を近軸の焦点へ動かす（最後に玉を足した・メニューで選んだ）
     pub refocus: Option<crate::refocus::Refocus>,
+    /// 像面を動かす先の計算を頼んだ（返事を待っている）
+    pub focusing: Option<crate::refocus::Refocus>,
     /// 文書の版。文書を置くたび（[`ComboDoc::set_doc`]）に 1 つ進める（写しと同じかは版で見て、毎フレーム文書を
     /// 丸ごと比べない）
     pub rev: u64,
@@ -106,6 +108,7 @@ impl ComboDoc {
             place: Place::End,
             picked: None,
             refocus: None,
+            focusing: None,
             rev: 0,
             views: ViewCache::default(),
             doc: Doc::default(),
@@ -298,10 +301,27 @@ impl ComboDoc {
         }
     }
 
+    /// 待っている像面合わせをやめる
+    pub fn stop_refocus(&mut self) {
+        (self.refocus, self.focusing) = (None, None);
+    }
+
     /// 今の文書を d にする。版を進め、画面の行も作る
     fn set_doc(&mut self, d: Doc) {
-        self.rev += 1;
         let x = DocView::build(&d.project, d.view.shown(), &d.view).with_inside(&self.inside);
+        if self.refocus.is_some() || self.focusing.is_some() {
+            // 待っている間に像面までの間隔を決めたら、像面合わせはやめる（決めた値を後から上書きしない）。要素の並びや
+            // 状態を替えて変わった間隔は、決めた値ではない
+            let old = self.view();
+            let last = |v: &DocView| v.rows.last().map(|r| r.after);
+            if self.doc.view.shown() == d.view.shown()
+                && old.ids() == x.ids()
+                && last(&old) != last(&x)
+            {
+                self.stop_refocus();
+            }
+        }
+        self.rev += 1;
         self.doc = d;
         self.views.put(self.rev, x);
         self.views.set_rev(self.rev);

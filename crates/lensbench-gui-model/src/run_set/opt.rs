@@ -198,6 +198,11 @@ impl OptSet {
         self.val("merit").as_str().unwrap_or("spot").to_string()
     }
 
+    /// 既定の評価関数を足すか（足さなければ項だけ）
+    pub fn has_merit(&self) -> bool {
+        self.merit() != "none"
+    }
+
     /// 大域の探索の始点の数
     pub fn starts(&self) -> u64 {
         self.val("starts").as_u64().unwrap_or(0)

@@ -870,6 +870,47 @@ fn flow_undo_add_with_refocus_in_one_step() {
     assert!(d.app().c.undo_list(true).is_empty());
 }
 
+/// 「自動で更新」を切って要素を足した後に「像面まで」を決めたら、更新しても決めた値のまま（近軸の焦点へ動かさない）。
+/// 決めなければ、更新で焦点へ動く
+#[test]
+fn flow_a_typed_image_gap_is_kept_by_the_update() {
+    use lens_data::Col;
+    let gap = |d: &Drive| d.app().c.d.doc.view().rows.last().unwrap().after;
+    for way in ["none", "settings", "table"] {
+        let mut d = Drive::quiet("image gap", open(P5));
+        d.h.state_mut().c.s.auto_build = false;
+        let last = d.ids().last().unwrap().clone();
+        d.press_row(&last);
+        d.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::D);
+        d.settle();
+        assert!(d.app().c.d.doc.refocus.is_some(), "{way}");
+        let was = gap(&d);
+        match way {
+            "settings" => d.type_into("To image", 0, "12"),
+            "table" => {
+                let j = d.app().c.d.sys.ld_rows.len() - 2;
+                super::super::turn_rows::type_cell(&mut d.h, j, Col::T, 12.0);
+                d.settle();
+            }
+            _ => {}
+        }
+        d.h.state_mut().c.build_doc();
+        d.settle_rest();
+        let t = gap(&d);
+        assert!(d.app().c.d.doc.refocus.is_none(), "{way}");
+        match way {
+            "none" => assert!(t != was && t != 12.0, "{was} {t}"),
+            // 更新する前の表の最後の行は、足す前の最後の要素の後ろの間隔（今は 2 つの要素の間）。打った値はそこに入る
+            "table" => {
+                let v = d.app().c.d.doc.view();
+                assert_eq!(v.rows[v.rows.len() - 2].after, 12.0);
+            }
+            _ => assert_eq!(t, 12.0, "{way}"),
+        }
+        d.h.state_mut().c.s.auto_build = true;
+    }
+}
+
 /// ツリーの行を選んだまま Ctrl+D を続けても、複製は 1 つずつの段（Ctrl+Z 1 回で 1 つ戻る）
 #[test]
 fn flow_repeated_duplicates_are_separate_steps() {
