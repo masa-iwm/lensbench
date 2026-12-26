@@ -957,3 +957,87 @@ fn unnamed_mechanics_keep_their_places() {
     let (_, gone, _) = cut(base(json!([item]), json!([])));
     assert_eq!(gone, ["TUBE"]);
 }
+
+/// 群を解くと、群の面を番号で指す所は、中の入れ子の群・鏡・面の並びの後ろの面でも、展開した系の同じ面を指す。文書から面の数の
+/// 分からない品の後ろの面を指す所は消える
+#[test]
+fn faces_of_a_dissolved_group_stay_the_same() {
+    let lens = |id: &str, r: f64| {
+        json!({"type": "lens", "id": id, "source": {"surfaces": [
+        {"radius": r, "t": 3, "medium": "N-BK7", "semi": 5}, {"radius": -r, "semi": 5}]}})
+    };
+    let air = |t: f64| json!({"type": "air", "t": t});
+    let inner = json!([
+        {"type": "group", "id": "H", "blocks": [
+            lens("L1", 201.0), air(4.0),
+            {"type": "mirror", "id": "M1", "fold": [45, 0], "surface": {"radius": 202, "semi": 9}}
+        ]},
+        air(30.0),
+        {"type": "mirror", "id": "M2", "off_axis": [0, 20], "surface": {"radius": -203, "conic": -1, "semi": 5}},
+        air(30.0),
+        {"type": "surfaces", "id": "S", "surfaces": [
+            {"radius": 204, "semi": 9, "t": 1}, {"coordinate_break": {"tilt": [0, 0, 1]}}, {"radius": 205, "semi": 9}]},
+        air(5.0),
+        lens("L3", 206.0),
+        air(5.0),
+        {"type": "mirror", "id": "M3", "surface": {"radius": 207, "semi": 20}}
+    ]);
+    // 往路を戻る鏡で終わる群
+    let back = json!([
+        {"type": "group", "id": "H", "blocks": [lens("L1", 201.0)]}, air(4.0), lens("L3", 206.0), air(5.0),
+        {"type": "mirror", "id": "M3", "back": true, "surface": {"radius": 207, "semi": 20}}
+    ]);
+    let doc = |inner: &Value, n: usize| {
+        let name = |k: usize| json!({"name": format!("G:{k}.c")});
+        let on = |k: usize| json!({"name": format!("m{k}"), "source": {"user": {"path": "x.json", "item": "T"}}, "on": {"block": "G", "surface": k}});
+        let v = json!({
+            "wavelengths": [{"um": 0.55}], "glass_catalogs": ["SCHOTT"],
+            "aperture": {"type": "epd", "value": 2}, "fields": {"points": [[0, 0]]},
+            "blocks": [{"type": "stop", "semi": 2}, air(5.0), {"type": "group", "id": "G", "blocks": inner}],
+            "mechanics": (0..n).map(on).collect::<Vec<_>>(),
+            "design": {"optimize": {"vars": (0..n).map(name).collect::<Vec<_>>()}}
+        });
+        Project::from_json(&v.to_string()).unwrap()
+    };
+    let un = ops(json!([{"op": "ungroup", "group": "G"}]));
+    // 名前 id の k 番目の面の曲率（往路の、座標ブレークでない面）
+    let faces = |p: &Project| {
+        let mut p = p.clone();
+        p.mechanics.clear();
+        let glass = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/glass");
+        let env = lensbench_project::Env::in_dir("/".as_ref(), &[glass], None);
+        let e = lensbench_project::expand(&p, &env, &Default::default()).unwrap();
+        move |name: &str| {
+            let (id, k) = name.split_once(':').unwrap();
+            let k: usize = k.trim_end_matches(".c").parse().unwrap();
+            let mine = e.map.iter().enumerate().filter(|(_, m)| {
+                m.blocks.iter().any(|b| b == id)
+                    && (m.face.as_ref()).is_some_and(|f| !f.cb && !f.back && f.pass == 0)
+            });
+            let j = mine.map(|(j, _)| j).nth(k).unwrap();
+            (j, e.system.surfaces[j].c)
+        }
+    };
+    for (inner, n) in [(&inner, 9), (&back, 5)] {
+        let p = doc(inner, n);
+        let q = apply(&p, &un).unwrap();
+        let (was, now) = (faces(&p), faces(&q));
+        let v = serde_json::to_value(&q).unwrap();
+        let vars = v["design"]["optimize"]["vars"].as_array().unwrap();
+        assert_eq!((vars.len(), q.mechanics.len()), (n, n), "{v}");
+        for k in 0..n {
+            let want = was(&format!("G:{k}.c"));
+            let name = vars[k]["name"].as_str().unwrap();
+            assert_eq!(now(name), want, "G:{k} -> {name}");
+            let on = &v["mechanics"][k]["on"];
+            let at = on["surface"].as_u64().unwrap_or(0);
+            let name = format!("{}:{at}", on["block"].as_str().unwrap());
+            assert_eq!(now(&name), want, "G:{k} -> {name}");
+        }
+    }
+    // 外してある要素の後ろの面は、状態で戻すと番号がずれるので決められない
+    let mut off = inner;
+    off[0]["blocks"][0]["on"] = json!(false);
+    let v = serde_json::to_value(apply(&doc(&off, 3), &un).unwrap()).unwrap();
+    assert_eq!(v["design"]["optimize"]["vars"], json!([]), "{v}");
+}

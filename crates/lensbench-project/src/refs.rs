@@ -476,19 +476,12 @@ pub(crate) fn unwrap_mechs(v: &mut Value, id: &str, inner: &[Value]) {
 /// 文書に書いていなければ None
 pub(crate) fn inner_face(bs: &[Value], mut k: usize) -> Option<(String, usize)> {
     for b in bs {
-        // 面の数。中身がカタログ・ファイルにあれば None（1 つ以上ある）
-        let n = match b["type"].as_str()? {
-            "air" => continue,
-            // 外してある要素は、状態で戻すと面が増える
-            _ if b["on"] == false => return None,
-            "stop" => Some(1),
-            "lens" => b["source"]["surfaces"].as_array().map(|a| {
-                let cb = |s: &&Value| !s["coordinate_break"].is_null();
-                a.len() - a.iter().filter(cb).count()
-            }),
-            "mirror" | "surfaces" | "import" | "group" | "splitter" | "prism" => None,
-            _ => return None,
-        };
+        // 外してある要素は、状態で戻すと面が増える
+        if b["type"] != "air" && b["on"] == false {
+            return None;
+        }
+        // 中身がカタログ・ファイルにあれば、数は分からないが 1 つ以上ある
+        let n = face_count(b);
         if k < n.unwrap_or(1) {
             let id = b["id"].as_str().filter(|s| !s.is_empty())?;
             return Some((id.to_string(), k));
@@ -496,6 +489,24 @@ pub(crate) fn inner_face(bs: &[Value], mut k: usize) -> Option<(String, usize)> 
         k -= n?;
     }
     None
+}
+
+/// ブロック b の面の数（座標ブレークを除く）。文書に書いていなければ None（カタログの品・取り込み・BS・プリズム、外してある要素）
+fn face_count(b: &Value) -> Option<usize> {
+    let count = |list: &Value| {
+        let faces = list.as_array()?.iter();
+        Some(faces.filter(|s| s["coordinate_break"].is_null()).count())
+    };
+    match b["type"].as_str()? {
+        "air" => Some(0),
+        _ if b["on"] == false => None,
+        "stop" => Some(1),
+        "lens" => count(&b["source"]["surfaces"]),
+        "surfaces" => count(&b["surfaces"]),
+        "mirror" if b["source"].is_null() => Some(1),
+        "group" => b["blocks"].as_array()?.iter().map(face_count).sum(),
+        _ => None,
+    }
 }
 
 /// x の中の面の参照の id
