@@ -59,6 +59,14 @@ impl Landing {
         )
     }
 
+    /// 大域座標の交点 `p` から素子の範囲の縁までの余裕 [mm]（中が正）
+    pub(super) fn margin(&self, p: V3) -> f64 {
+        self.body.margin(
+            dot(self.u[0], p) - self.at[0],
+            dot(self.u[1], p) - self.at[1],
+        )
+    }
+
     /// [`Landing::misses`] を複数の光線でまとめて（同じ式）
     #[cfg_attr(not(debug_assertions), inline(always))]
     pub(crate) fn misses_l<V: Lanes>(&self, p: &[V; 3]) -> V::B {

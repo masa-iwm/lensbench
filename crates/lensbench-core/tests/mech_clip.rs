@@ -181,9 +181,13 @@ fn expected(s: &System, fi: usize, px: &[f64], py: &[f64]) -> Vec<(usize, Option
                 return (0, Some(j));
             }
             let last = if r.vig != 0 { r.vig } else { img };
-            let pts: Vec<(usize, V3)> = (1..=last)
+            let mut pts: Vec<(usize, V3)> = (1..=last)
                 .filter_map(|j| t.rec_at(j).map(|q| (j, q.entry(i).p)))
                 .collect();
+            // 物体から最初の面まで（無限遠の物体は、来る向きの直線の遠くから）
+            let (b, k) = (pts[0].1, t.k0[i]);
+            let far = [0, 1, 2].map(|c| b[c] - 1e4 * k[c]);
+            pts.insert(0, (0, if off.infinite() { far } else { t.p0[i] }));
             for seg in pts.windows(2) {
                 let hit = off.mechanics.iter().zip(&frames).any(|(p, (o, m))| {
                     let (u, w) = (mtv(m, sub(seg[0].1, *o)), mtv(m, sub(seg[1].1, *o)));

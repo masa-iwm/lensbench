@@ -63,12 +63,7 @@ fn cut(s: &System) -> Vec<usize> {
     let lands = clip_landings(s, &s.mechanics, &fr);
     (0..px.len())
         .map(|i| {
-            let pts: Vec<_> = off
-                .rec
-                .iter()
-                .filter(|q| q.surf >= 1)
-                .map(|q| (q.surf, q.entry(i).p))
-                .collect();
+            let pts = points(s, &off, i);
             let c = clip_point(&pts, &s.mechanics, &fr, &lands).map_or(0, |c| c.surface);
             assert_eq!(on[i], c, "光線 {i}");
             assert_eq!(c == 0, v[0].state[i] == 0, "光線 {i}");
@@ -240,4 +235,81 @@ fn a_closed_wall_in_front_of_the_mirror_is_written() {
         notes.iter().any(|n| n.starts_with("the closed section")),
         "{notes:?}"
     );
+}
+
+/// 追跡 `t` の光線 i の、光の通る順の点。先頭は物体からの区間の始まり（面 0）
+fn points(s: &System, t: &lensbench_core::system::Trace, i: usize) -> Vec<(usize, [f64; 3])> {
+    let fr = lensbench_core::mech::frames(s, &s.mechanics).unwrap();
+    let lead = lensbench_core::mech::Lead::new(s, s.mechanics.iter().zip(&fr));
+    let mut q: Vec<(usize, [f64; 3])> = (t.rec.iter())
+        .filter(|q| q.surf >= 1)
+        .map(|q| (q.surf, q.entry(i).p))
+        .collect();
+    q.insert(0, (0, lead.start(t.p0[i], t.k0[i], q[0].1)));
+    q
+}
+
+/// 物体と先頭の面の間の穴（レンズを入れた筒の前の縁）でも切れる。無限遠・有限の物体、薄い穴・筒・閉じた壁。.zmx に書く開口の
+/// 面でも同じ光線が切れる
+#[test]
+fn a_bore_in_front_of_the_first_surface_clips_light() {
+    for object in ["", r#""object_distance": 100,"#] {
+        let run = |mech: &str, z: f64| {
+            let s = lens_first(
+                object,
+                &format!(
+                    r#"{{"name": "F", "mech": {{{mech}}}, "on": {{"block": "L"}}, "offset": [0, 0, {z}]}}"#
+                ),
+            );
+            let v = cut(&s);
+            let (out, notes) = as_apertures(&s).unwrap();
+            assert!(notes.is_empty(), "{object} {mech}: {notes:?}");
+            let w = traced(&out);
+            assert_eq!(v.len(), w.len());
+            for (a, b) in v.iter().zip(&w) {
+                assert_eq!(*a == 0, *b == 0, "{object} {mech}");
+            }
+            v
+        };
+        let open = |v: &[usize]| v.iter().filter(|&&j| j == 0).count() as f64 / v.len() as f64;
+        let bore = |d: f64, l: f64| {
+            format!(
+                r#""bores": [{{"z0": 0, "z1": {l}, "diameter": {d}}}], "length": {l}, "outer_diameter": 30"#
+            )
+        };
+        assert!(none(&run(&bore(20.0, 2.0), -10.0)), "{object}");
+        for l in [1.0, 6.0] {
+            let v = run(&bore(4.0, l), -10.0);
+            // 面 1 で切れた光線として数える
+            assert!(v.iter().all(|&j| j <= 1), "{object}");
+            let f = open(&v);
+            // 径 10 の光束に径 4 の穴（有限の物体は手前ほど細いので、少し多く通る）
+            assert!((0.1..0.25).contains(&f), "{object}: {f}");
+        }
+        assert!(all(&run(
+            r#""bores": [], "length": 4, "outer_diameter": 30"#,
+            -10.0
+        )));
+    }
+}
+
+/// 先頭がレンズの系（絞りは後ろ）
+fn lens_first(object: &str, mechanics: &str) -> System {
+    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let env = Env {
+        step_files: None,
+        base: root.join("examples/lenses/LBP"),
+        glass_dirs: vec![root.join("tests/glass")],
+        catalog: None,
+    };
+    let p = Project::from_json(&format!(
+        r#"{{"wavelengths": [{{"um": 0.5876}}], "aperture": {{"type": "epd", "value": 10}}, {object}
+        "fields": {{"points": [[0, 0]]}},
+        "blocks": [{{"type": "lens", "id": "L", "source": {{"surfaces": [
+            {{"radius": 60, "t": 4, "medium": "N-BK7", "semi": 12.7}}, {{"radius": -60, "semi": 12.7}}]}}}},
+          {{"type": "air", "t": 5}}, {{"type": "stop", "id": "stop"}}, {{"type": "air", "t": 60}}],
+        "mechanics": [{mechanics}]}}"#
+    ))
+    .unwrap_or_else(|e| panic!("{mechanics}: {e}"));
+    expand(&p, &env, &ExpandOpts::default()).unwrap().system
 }

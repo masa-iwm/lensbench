@@ -2484,6 +2484,8 @@ the chief ray does not reach surface {j}	主光線が面 {j} に届きません
 waist {} {}	ウエスト {} {}
 top hat half width {} {}	top hat の半幅 {} {}
 the beam is lost at surface {j}	ビームが面 {j} で失われました
+the beam is blocked by the mechanical part {} before surface {j}	ビームが面 {j} の手前の機構部品 {} で遮られました
+surface {j}: {:.1} % of the power lands outside its fixed semi-diameter, which does not clip this beam; give the surface a circular aperture to clip it	面 {j}: パワーの {:.1} % が、数で決めた半径の外に届いています。この計算では半径で切りません。切るには面に円の開口を指定してください
 the beam is blocked at surface {j}	ビームが面 {j} で遮られました
 before surface {j}	面 {j} の前
 after surface {j}	面 {j} の後

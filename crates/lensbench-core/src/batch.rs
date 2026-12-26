@@ -180,6 +180,8 @@ pub struct Plan<'a> {
     opl: bool,
     /// 光線をける機構部品。空なら見ない（[`Plan::with_mech`]）
     pub(crate) mech: MechSet,
+    /// 光線が物体から始まる（false は途中の面から。[`Plan::new_range`]）
+    from_object: bool,
 }
 
 /// 光線をける機構部品（大域座標の部品の原点・列が軸の回転、穴）を、軸の向きごとに軸上の範囲の順に並べたもの。
@@ -195,6 +197,8 @@ pub(crate) struct MechSet {
     pub(crate) groups: Vec<MechGroup>,
     /// 部品が保持する素子の範囲（面の順）
     pub(crate) lands: Vec<crate::mech::Landing>,
+    /// 物体から最初の面までの区間（途中の面から始める追跡では見ない）
+    pub(crate) lead: Option<crate::mech::Lead>,
 }
 
 /// 光線をける機構部品 1 つ
@@ -270,6 +274,7 @@ impl MechSet {
             plain,
             groups,
             lands,
+            lead: None,
         }
     }
 
@@ -372,6 +377,7 @@ impl<'a> Plan<'a> {
             fres_ref: Vec::new(),
             opl: true,
             mech: MechSet::default(),
+            from_object: true,
         }
     }
 
@@ -402,11 +408,12 @@ impl<'a> Plan<'a> {
         }
         p.steps = steps.into();
         p.n_first = sys.index_before(from, w);
+        p.from_object = from == 1;
         Ok(p)
     }
 
     /// 系の機構部品の壁に当たった光線をける（面と面の間の線分を [`crate::mech::segment_clipped`] で見る。
-    /// 物体面から最初の面までの区間は見ない）。座標の決まらない部品は飛ばす
+    /// 物体から始まる追跡では、最初の面までの区間も。[`crate::mech::Lead`]）。座標の決まらない部品は飛ばす
     pub(crate) fn with_mech(mut self, fr: &Frames) -> Self {
         let parts = &self.sys.mechanics;
         let at: Vec<_> = parts.iter().map(|p| p.frame_in(fr).ok()).collect();
@@ -428,6 +435,13 @@ impl<'a> Plan<'a> {
                 .collect(),
             lands,
         );
+        let placed = parts.iter().zip(&at);
+        self.mech.lead = self.from_object.then(|| {
+            crate::mech::Lead::new(
+                self.sys,
+                placed.filter_map(|(p, f)| f.as_ref().map(|f| (p, f))),
+            )
+        });
         self
     }
 

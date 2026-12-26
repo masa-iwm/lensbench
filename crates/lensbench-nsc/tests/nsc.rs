@@ -1305,3 +1305,46 @@ fn square_parts_absorb_to_their_corners() {
     assert!(ring > 0.8 && ring < 1.0, "{ring}");
     part(bore, 25.0, [14.13, 14.07, 10.0], [8.0, -12.0, 0.0]);
 }
+
+/// 物体と先頭の面の間の穴（レンズを入れた筒の前の縁）は、順次の追跡と同じ光線を切る（無限遠・有限の物体）
+#[test]
+fn a_bore_in_front_of_the_first_surface_absorbs_the_same_light() {
+    let run = |object: &str, field: f64, d: f64| {
+        let p = Project::from_json(&format!(
+            r#"{{"wavelengths": [{{"um": 0.5876}}], "aperture": {{"type": "epd", "value": 10}}, {object}
+            "fields": {{"points": [[0, {field}]]}},
+            "blocks": [{{"type": "lens", "id": "L", "source": {{"surfaces": [
+                {{"radius": 60, "t": 4, "medium": "N-BK7", "semi": 12.7}}, {{"radius": -60, "semi": 12.7}}]}}}},
+              {{"type": "air", "t": 5}}, {{"type": "stop", "id": "stop", "semi": 13}}, {{"type": "air", "t": 60}}],
+            "mechanics": [{{"name": "F", "mech": {{"bores": [{{"z0": 0, "z1": 3, "diameter": {d}}}], "length": 3,
+              "outer_diameter": 40}}, "on": {{"block": "L"}}, "offset": [0, 0, -40]}}]}}"#
+        ))
+        .unwrap();
+        let s = expand(&p, &env(), &ExpandOpts::default()).unwrap().system;
+        let coat = Coatings::for_system(&s).unwrap();
+        let src = system_source(&s, &[0], 41, s.primary, 1.0, None, &|_, _, _| 1.0).unwrap();
+        let r = Tracer::new(&scene_of(&s), &[&s], &coat, &wide())
+            .unwrap()
+            .run(&src)
+            .unwrap();
+        let (px, py) = lensbench_core::opd::pupil_grid(41);
+        let t = s
+            .try_trace(FieldSel::Index(0), &px, &py, None, None, false)
+            .unwrap();
+        let pass = t.rays.iter().filter(|r| r.vig == 0).count() as f64 / px.len() as f64;
+        (pass, r.detectors[0].power.iter().sum::<f64>())
+    };
+    for (object, field) in [("", 0.0), ("", 3.0), (r#""object_distance": 100,"#, 0.0)] {
+        let (all, full) = run(object, field, 36.0);
+        assert_eq!(all, 1.0);
+        for d in [2.5, 5.0] {
+            let (pass, power) = run(object, field, d);
+            assert!(pass > 0.02 && pass < 0.95, "{object} {d}: {pass}");
+            // レンズの透過率は瞳でほとんど変わらない
+            assert!(
+                (power / full - pass).abs() < 0.01,
+                "{object} {d}: {pass} {power} {full}"
+            );
+        }
+    }
+}

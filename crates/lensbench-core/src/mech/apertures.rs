@@ -2,8 +2,50 @@
 
 use super::*;
 
-/// 前の面と次の面が共軸につながる隙間: (前の面, 原点, 局所の x・y・z 軸, 厚さ, 次の面)
-type Gap = (usize, V3, [V3; 3], f64, usize);
+/// 前の面と次の面が共軸につながる隙間。軸に沿った距離は `o` から測る
+struct Gap {
+    /// 前の面
+    from: usize,
+    /// 前の面の頂点（無限遠の物体では、最初の面の頂点）
+    o: V3,
+    /// 局所の x・y・z 軸
+    ax: [V3; 3],
+    /// 隙間の距離の範囲 [小さい方, 大きい方]
+    range: [f64; 2],
+    /// 次の面までの距離
+    end: f64,
+    /// 光の進む向き（+1 か −1、厚さ 0 は 0）
+    dir: f64,
+    /// 次の面
+    next: usize,
+}
+
+impl Gap {
+    fn new(from: usize, o: V3, ax: [V3; 3], t: f64, next: usize) -> Gap {
+        Gap {
+            from,
+            o,
+            ax,
+            range: [t.min(0.0), t.max(0.0)],
+            end: t,
+            dir: if t == 0.0 { 0.0 } else { t.signum() },
+            next,
+        }
+    }
+
+    /// 手前に限りの無い、物体から面 `next` までの隙間（無限遠の物体、面 `next` の先の点へ集まる光）
+    fn lead(o: V3, ax: [V3; 3], end: f64, next: usize) -> Gap {
+        Gap {
+            from: 0,
+            o,
+            ax,
+            range: [f64::NEG_INFINITY, end],
+            end,
+            dir: 1.0,
+            next,
+        }
+    }
+}
 
 /// 穴の端の面を置く所（[`as_apertures`]）
 struct EndPlane {
@@ -26,13 +68,13 @@ struct EndPlane {
 /// 始まりの一方を返す（平らな面は後ろの隙間の始まり）。縁の矢高の向きがそろわない面と鏡は決めない（None）
 fn on_vertex(s: &System, gaps: &[Gap], a: EndPlane, b: EndPlane) -> Option<EndPlane> {
     let d = &s.surfaces[b.gap];
-    let ga = gaps.iter().find(|g| g.0 == a.gap)?;
-    let axk = gaps.iter().find(|g| g.0 == b.gap)?.2[2];
-    if d.is_mirror() || ga.3 == 0.0 {
+    let ga = gaps.iter().find(|g| g.from == a.gap)?;
+    let axk = gaps.iter().find(|g| g.from == b.gap)?.ax[2];
+    if d.is_mirror() || ga.dir == 0.0 {
         return None;
     }
     // 面の局所の z を光の進む向き（前の隙間の軸 × 厚さの符号）に直す
-    let k = dot(axk, ga.2[2]) * ga.3.signum();
+    let k = dot(axk, ga.ax[2]) * ga.dir;
     let tol = 1e-12 * (1.0 + b.radius);
     let h: Vec<f64> = (0..16)
         .map(|i| {
@@ -56,12 +98,12 @@ fn on_vertex(s: &System, gaps: &[Gap], a: EndPlane, b: EndPlane) -> Option<EndPl
 /// ほかの面の頂点の上か。同じ隙間の並びを 2 回以上通る系（往復）では、どの回にも置く。続いた隙間の境の頂点の上なら、
 /// どちらか 1 つに置く（[`on_vertex`]）
 fn places(s: &System, gaps: &[Gap], hits: Vec<EndPlane>) -> (Vec<EndPlane>, [bool; 2]) {
-    let gap = |e: &EndPlane| gaps.iter().find(|g| g.0 == e.gap).expect("gap of a hit");
+    let gap = |e: &EndPlane| gaps.iter().find(|g| g.from == e.gap).expect("gap of a hit");
     let mut runs: Vec<Vec<EndPlane>> = Vec::new();
     for e in hits {
         let joined = runs.last().and_then(|r| r.last()).is_some_and(|p| {
             let g = gap(p);
-            g.4 == e.gap && (p.d - g.3).abs() <= 1e-9 && e.d.abs() <= 1e-9
+            g.next == e.gap && (p.d - g.end).abs() <= 1e-9 && e.d.abs() <= 1e-9
         });
         match runs.last_mut() {
             Some(r) if joined => r.push(e),
@@ -85,9 +127,9 @@ fn places(s: &System, gaps: &[Gap], hits: Vec<EndPlane>) -> (Vec<EndPlane>, [boo
     (out, undecided)
 }
 
-/// 面 j の後ろの隙間の媒質を持つ面（鏡・座標ブレークは前の媒質のまま）
+/// 面 j（物体面 0 も）の後ろの隙間の媒質を持つ面（鏡・座標ブレークは前の媒質のまま）
 fn medium(s: &System, j: usize) -> Option<&crate::surface::Surface> {
-    (1..=j)
+    (0..=j)
         .rev()
         .map(|k| &s.surfaces[k])
         .find(|d| !d.is_mirror() && !d.is_coord_break())
@@ -141,7 +183,6 @@ pub fn as_apertures(s: &System) -> Result<(System, Vec<String>)> {
         ));
     } else {
         let fr = s.frames();
-        // 物体面の後ろの隙間は見ない
         let mut gaps: Vec<Gap> = Vec::new();
         let idx: Vec<usize> = (1..=s.image())
             .filter(|&j| !s.surfaces[j].ignore && fr.surf[j].is_some())
@@ -153,7 +194,30 @@ pub fn as_apertures(s: &System) -> Result<(System, Vec<String>)> {
             let t = s.surfaces[j].t;
             let end = add(fj.o, crate::math::scale(ax[2], t));
             if t.is_finite() && norm(sub(end, fk.o)) < 1e-9 * (1.0 + t.abs()) {
-                gaps.push((j, fj.o, ax, t, k));
+                gaps.push(Gap::new(j, fj.o, ax, t, k));
+            }
+        }
+        // 物体から最初の面まで。隙間の並びは光の通る順なので先頭に入れる
+        if let Some(&k) = idx.first() {
+            let axes = |f: &crate::system::Frame| [0, 1, 2].map(|i| col(&f.r, i));
+            let t = s.surfaces[0].t;
+            let gap = match (&fr.surf[0], &fr.surf[k]) {
+                _ if s.infinite() => Some(Gap::lead(fr.obj.o, axes(&fr.obj), 0.0, k)),
+                (Some(f0), Some(fk)) => {
+                    let ax = axes(f0);
+                    let end = add(f0.o, crate::math::scale(ax[2], t));
+                    (norm(sub(end, fk.o)) < 1e-9 * (1.0 + t.abs())).then(|| {
+                        if t < 0.0 {
+                            Gap::lead(f0.o, ax, t, k)
+                        } else {
+                            Gap::new(0, f0.o, ax, t, k)
+                        }
+                    })
+                }
+                _ => None,
+            };
+            if let Some(g) = gap {
+                gaps.insert(0, g);
             }
         }
         // 屈折率分布は面が持つので、媒質の途中に面を足せない
@@ -172,23 +236,20 @@ pub fn as_apertures(s: &System) -> Result<(System, Vec<String>)> {
                     // 部品の軸と平行で、平面が隙間の中にある隙間
                     let hits: Vec<EndPlane> = gaps
                         .iter()
-                        .filter(|g| dot(n, g.2[2]).abs() > 1.0 - 1e-9)
-                        .filter_map(|&(j, a, ax, t, _)| {
-                            let v = sub(q, a);
+                        .filter(|g| along(&g.ax))
+                        .filter_map(|g| {
+                            let ax = &g.ax;
+                            let v = sub(q, g.o);
                             let d = dot(v, ax[2]);
                             // 隙間の軸が部品の外形の外を通る（折った光路のほかの腕）
                             let c = sub(crate::math::scale(ax[2], d), v);
                             if !outline.contains(dot(c, col(&m, 0)), dot(c, col(&m, 1))) {
                                 return None;
                             }
-                            let inside = if t >= 0.0 {
-                                (-1e-9..=t + 1e-9).contains(&d)
-                            } else {
-                                (t - 1e-9..=1e-9).contains(&d)
-                            };
-                            inside.then(|| EndPlane {
-                                gap: j,
-                                d: d.clamp(t.min(0.0), t.max(0.0)),
+                            let [lo, hi] = g.range;
+                            (lo - 1e-9..=hi + 1e-9).contains(&d).then(|| EndPlane {
+                                gap: g.from,
+                                d: d.clamp(lo, hi),
                                 radius: b.radius,
                                 dx: dot(v, ax[0]),
                                 dy: dot(v, ax[1]),
@@ -228,16 +289,17 @@ pub fn as_apertures(s: &System) -> Result<(System, Vec<String>)> {
             // 閉じた壁: 隙間と重なる範囲の真ん中の平面に、外形の大きさの円板の遮蔽を置く（往復で壁の中を 2 回以上横切る系は、
             // どの回にも）。部品の軸と平行な隙間が無ければ書けない
             for [z0, z1] in p.closed() {
-                let tilted = !gaps.iter().any(|g| along(&g.2));
+                let tilted = !gaps.iter().any(|g| along(&g.ax));
                 let mut dark = false;
-                for &(j, a, ax, t, _) in &gaps {
-                    let v = sub(o, a);
-                    if !along(&ax) {
+                for g in &gaps {
+                    let (j, ax, [g0, g1]) = (g.from, &g.ax, g.range);
+                    let v = sub(o, g.o);
+                    if !along(ax) {
                         continue;
                     }
                     let at = |z: f64| dot(add(v, crate::math::scale(n, z)), ax[2]);
-                    let lo = at(z0).min(at(z1)).max(t.min(0.0));
-                    let hi = at(z0).max(at(z1)).min(t.max(0.0));
+                    let lo = at(z0).min(at(z1)).max(g0);
+                    let hi = at(z0).max(at(z1)).min(g1);
                     if hi - lo > 2.0 * CLOSED_TOL && graded(j) {
                         dark = true;
                     } else if hi - lo > 2.0 * CLOSED_TOL {
@@ -299,16 +361,20 @@ pub fn as_apertures(s: &System) -> Result<(System, Vec<String>)> {
             ));
         }
         // 後ろの隙間から入れる（前の面の番号が変わらない）。隙間の中は前の面から近い順
-        planes.sort_by(|a, b| b.gap.cmp(&a.gap).then(a.d.abs().total_cmp(&b.d.abs())));
+        let dir = |j: usize| gaps.iter().find(|g| g.from == j).map_or(1.0, |g| g.dir);
+        planes.sort_by(|a, b| {
+            let along = |e: &EndPlane| e.d * dir(e.gap);
+            b.gap.cmp(&a.gap).then(along(a).total_cmp(&along(b)))
+        });
         let mut i = 0;
         while i < planes.len() {
             let j = planes[i].gap;
             let group: Vec<&EndPlane> = planes[i..].iter().take_while(|e| e.gap == j).collect();
             i += group.len();
-            let t = s.surfaces[j].t;
+            let end = gaps.iter().find(|g| g.from == j).map_or(0.0, |g| g.end);
             let mat = medium(s, j).map_or(crate::surface::Material::Air, |d| d.mat.clone());
             for (k, e) in group.iter().enumerate() {
-                let next = group.get(k + 1).map_or(t, |x| x.d);
+                let next = group.get(k + 1).map_or(end, |x| x.d);
                 let d = crate::surface::Surface {
                     t: next - e.d,
                     comment: e.label.clone(),
@@ -336,10 +402,13 @@ pub fn as_apertures(s: &System) -> Result<(System, Vec<String>)> {
                 out.insert_surface(j + 1 + k, d)?;
             }
             let first = group[0].d;
-            out.edit(|r| {
-                r.surfaces[j].t = first;
-                Ok(())
-            })?;
+            // 無限遠の物体は無限遠のまま
+            if s.surfaces[j].t.is_finite() {
+                out.edit(|r| {
+                    r.surfaces[j].t = first;
+                    Ok(())
+                })?;
+            }
         }
     }
     out.edit(|r| {

@@ -106,7 +106,8 @@ fn ghost_system_keeps_the_mechanical_parts_in_place() {
                 .map(|&j| -> MechPart {
                     serde_json::from_value(serde_json::json!({
                         "name": format!("P{j}"), "surface": j, "offset": [0.3, 0, 0.2],
-                        "bores": [{"z0": 0, "z1": 0.05, "radius": 2.5}], "holds": [j]
+                        "bores": [{"z0": 0, "z1": 0.05, "radius": 2.5}], "outer_radius": 6.0,
+                        "holds": [j]
                     }))
                     .unwrap()
                 })
@@ -154,12 +155,7 @@ fn ghost_system_keeps_the_mechanical_parts_in_place() {
                 if u.rays[i].status.code() != 0 || u.rays[i].vig != 0 {
                     continue;
                 }
-                let pts: Vec<(usize, [f64; 3])> = u
-                    .rec
-                    .iter()
-                    .filter(|q| q.surf >= 1)
-                    .map(|q| (q.surf, q.entry(i).p))
-                    .collect();
+                let pts = points(&g.sys, &u, i);
                 let c = clip_point(&pts, &g.sys.mechanics, &f0, &lands);
                 assert_eq!(t.rays[i].vig == 0, c.is_none(), "{name} {a}-{b} 光線 {i}");
                 cut += usize::from(c.is_some());
@@ -885,4 +881,16 @@ fn round_trip_ghost_matches_the_path_written_out() {
         0.8,
     );
     assert!((r.path_difference.unwrap() - (w.phase_path - nom.phase_path)).abs() < 1e-9);
+}
+
+/// 追跡 `t` の光線 i の、光の通る順の点。先頭は物体からの区間の始まり（面 0）
+fn points(s: &System, t: &lensbench_core::system::Trace, i: usize) -> Vec<(usize, [f64; 3])> {
+    let fr = lensbench_core::mech::frames(s, &s.mechanics).unwrap();
+    let lead = lensbench_core::mech::Lead::new(s, s.mechanics.iter().zip(&fr));
+    let mut q: Vec<(usize, [f64; 3])> = (t.rec.iter())
+        .filter(|q| q.surf >= 1)
+        .map(|q| (q.surf, q.entry(i).p))
+        .collect();
+    q.insert(0, (0, lead.start(t.p0[i], t.k0[i], q[0].1)));
+    q
 }

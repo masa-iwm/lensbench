@@ -829,6 +829,174 @@ fn too_fast_a_beam_is_refused_instead_of_gaining_power() {
     }
 }
 
+/// 機構部品（基準の面 `surface` の座標で、`offset`・`tilt`・穴・長さ・外形の半径）を付けた系
+fn with_part(s: &System, surface: usize, part: &str) -> System {
+    let mut v: serde_json::Value = serde_json::from_str(part).unwrap();
+    v["name"] = "P".into();
+    v["surface"] = surface.into();
+    let mut s = s.clone();
+    s.edit(|p| {
+        p.mechanics = vec![serde_json::from_value(v).unwrap()];
+        Ok(())
+    })
+    .unwrap();
+    s
+}
+
+/// 平らな面だけの系: 面 1 → 40 mm → 面 2 → 60 mm → 像面
+fn flats(ap: &str) -> System {
+    sys(&format!(
+        "{HEAD}SURF 1\n  STOP\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 40\n\
+         SURF 2\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 60\n{ap}\
+         SURF 3\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n"
+    ))
+}
+
+/// 数で決めた半径の外に光が届く面には注意を出す（掛けはしない）。自動の半径・光より大きい半径・同じ面に円の開口があるときは出さない
+#[test]
+fn power_outside_a_fixed_semi_diameter_is_noted() {
+    let notes = |semi: f64, auto: bool, ap: &str| {
+        let mut s = flats(ap);
+        s.edit(|p| {
+            p.surfaces[2].semi = semi;
+            p.surfaces[2].semi_auto = auto;
+            if ap.is_empty() {
+                p.surfaces[2].ap = lensbench_core::surface::Aperture::Floating { semi };
+            }
+            Ok(())
+        })
+        .unwrap();
+        let r = run(&s, 1.0, 256);
+        let hits = r.warnings.iter().filter(|w| w.contains("semi-diameter"));
+        (hits.count(), r.beam.power())
+    };
+    let (n, power) = notes(0.8, false, "");
+    assert_eq!(n, 1);
+    assert!((power - 1.0).abs() < 1e-3, "{power}");
+    assert_eq!(notes(0.8, true, "").0, 0);
+    assert_eq!(notes(4.0, false, "").0, 0);
+    assert_eq!(notes(0.8, false, "  CLAP 0 0.8 0\n").0, 0);
+}
+
+/// 部品の薄い穴は、同じ所の面に書いた円の開口と同じに切る。大きい穴・切らない設定では何も変わらない（途中の平面へ
+/// 伝え直さない）
+#[test]
+fn a_thin_bore_clips_like_a_circular_aperture() {
+    let hole = |r: f64| {
+        format!(
+            r#"{{"offset": [0, 0, 40], "bores": [{{"z0": 0, "z1": 0, "radius": {r}}}], "outer_radius": 15}}"#
+        )
+    };
+    let free = run(&flats(""), 1.0, 256);
+    let want = run(&flats("  CLAP 0 0.8 0\n"), 1.0, 256);
+    let got = run(&with_part(&flats(""), 1, &hole(0.8)), 1.0, 256);
+    // ガウスの半径 1 の光が半径 0.8 の穴を通る割合
+    let pass = 1.0 - (-2.0 * 0.8f64.powi(2)).exp();
+    assert!((want.beam.power() - pass).abs() < 0.01);
+    assert!((got.beam.power() / want.beam.power() - 1.0).abs() < 1e-3);
+    assert!((got.beam.peak() / want.beam.peak() - 1.0).abs() < 0.01);
+    // 面の間（面 1 から 25 mm）の穴は、そこに開口の面を置いた系と同じ
+    let mid = r#"{"offset": [0, 0, 25], "bores": [{"z0": 0, "z1": 0, "radius": 0.8}], "outer_radius": 15}"#;
+    let got = run(&with_part(&flats(""), 1, mid), 1.0, 256);
+    let want = run(
+        &sys(&format!(
+            "{HEAD}SURF 1\n  STOP\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 25\n\
+             SURF 2\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 15\n  CLAP 0 0.8 0\n\
+             SURF 3\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 60\n\
+             SURF 4\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n"
+        )),
+        1.0,
+        256,
+    );
+    assert!((got.beam.power() / want.beam.power() - 1.0).abs() < 1e-3);
+    assert!((got.beam.peak() / want.beam.peak() - 1.0).abs() < 0.01);
+    let lost: f64 = got.steps.iter().map(|s| 1.0 - s.lost).product();
+    assert!((lost - pass).abs() < 0.01, "{lost} {pass}");
+    let wide = run(&with_part(&flats(""), 1, &hole(8.0)), 1.0, 256);
+    assert_eq!(wide.beam.u, free.beam.u);
+    let mut off = with_part(&flats(""), 1, mid);
+    off.edit(|p| {
+        p.mech_clip = false;
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(run(&off, 1.0, 256).beam.u, free.beam.u);
+}
+
+/// 長い筒・ずらした筒・傾けた筒・閉じた壁・光を横切る棒。広い平行光なので、通る割合は光線の追跡に近い
+#[test]
+fn parts_clip_the_beam_like_the_rays() {
+    let tube = r#""bores": [{"z0": 0, "z1": 20, "radius": 1.2}], "length": 20, "outer_radius": 15"#;
+    for (part, cut) in [
+        (format!(r#"{{"offset": [0, 0, 5], {tube}}}"#), true),
+        (format!(r#"{{"offset": [0.5, 0, 5], {tube}}}"#), true),
+        // 面 2 をまたぐ筒
+        (format!(r#"{{"offset": [0.5, 0.3, 30], {tube}}}"#), true),
+        (format!(r#"{{"offset": [0, 0, 5], "tilt": [3, 0, 0], {tube}}}"#), true),
+        // 軸を光に直角にした棒
+        (
+            r#"{"offset": [-20, 0, 50], "tilt": [0, 90, 0], "bores": [], "length": 40, "outer_radius": 0.5}"#.into(),
+            true,
+        ),
+        // 光の外にある部品
+        (
+            r#"{"offset": [20, 0, 50], "bores": [], "length": 10, "outer_radius": 5}"#.into(),
+            false,
+        ),
+    ] {
+        let s = with_part(&flats(""), 1, &part);
+        // 半径 1.5 の一様な光
+        let o = PopSysOpts {
+            start: 1,
+            end: 3,
+            n: 512,
+            ..Default::default()
+        };
+        let beam = StartBeam::TopHat {
+            half: (1.5, 1.5),
+            decenter: (0.0, 0.0),
+        };
+        let got = pop_system(&s, &beam, &o).unwrap().beam.power();
+        let (px, py) = lensbench_core::mech::pupil_grid(201);
+        let (px, py): (Vec<f64>, Vec<f64>) =
+            px.iter().zip(&py).map(|(x, y)| (0.75 * x, 0.75 * y)).unzip();
+        let t = s
+            .try_trace(
+                lensbench_core::system::FieldSel::Index(0),
+                &px,
+                &py,
+                None,
+                None,
+                false,
+            )
+            .unwrap();
+        let want = t.rays.iter().filter(|r| r.vig == 0).count() as f64 / px.len() as f64;
+        assert_eq!(want < 0.99, cut, "{part}");
+        assert!((got - want).abs() < 0.02, "{part}: {got} {want}");
+    }
+    // 光を全部止める板
+    let s = with_part(
+        &flats(""),
+        1,
+        r#"{"offset": [0, 0, 50], "bores": [], "length": 4, "outer_radius": 15}"#,
+    );
+    let e = pop_system(
+        &s,
+        &StartBeam::Gauss {
+            waist: (1.0, 1.0),
+            waist_z: (0.0, 0.0),
+            decenter: (0.0, 0.0),
+        },
+        &PopSysOpts {
+            end: 3,
+            ..Default::default()
+        },
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(e.contains("mechanical part P before surface 3"), "{e}");
+}
+
 /// 位相の標本が少し足りないだけの光束は、警告を付けて値を出す。像面のパワーとピークは標本を増やした値と合う
 #[test]
 fn a_slightly_undersampled_beam_gives_a_result_with_a_warning() {

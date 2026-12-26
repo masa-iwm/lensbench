@@ -331,7 +331,11 @@ pub(super) fn run<V: ColdLanes, const N: usize, const AVX2: bool>(
                 &mut mprev,
                 &mut mhints,
                 live,
-                ri > 0,
+                match &plan.mech.lead {
+                    _ if ri > 0 => cold::MechFrom::Prev,
+                    Some(l) => cold::MechFrom::Object(l, p0, k0),
+                    None => cold::MechFrom::Skip,
+                },
             );
             vig = mark(vig, out, jf);
         }

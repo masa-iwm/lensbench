@@ -11,12 +11,17 @@
 //!    着地点の格子の伸び縮みを振幅に入れ（パワーを保つ）、出射側の平面の等間隔の格子に補間する。
 //!    面の開口（明示の開口。浮動の開口は見ない）は面の上の交点で掛ける。
 //!
+//! 機構部品の壁（系の `mech_clip` が入のとき）は、間の平面（穴の両端）と面の上で掛ける（[`parts`]）。初期ビームを置く面より前の部品は見ない。
+//!
 //! 面の作用は「面の接平面の前後で光線を追う薄い板」と同じ近似で、面の中の回折（面の矢高の分の伝搬で場が
 //! 横にずれる分）は光線の曲がりとして入る。終わりの面では、出射側の平面の代わりに面の接平面（局所座標の z = 0）に
 //! 着地させ、結果を面の局所座標の x・y で返す。
 //!
 //! 位相の約束・パイロットの持ち方は [`pop`] と同じ（全体の場は u·exp(−i k (パイロットの光路長))）。
 
+mod parts;
+
+use self::parts::{Parts, NEGLIGIBLE};
 use crate::pop::{self, Beam, OutGrid, Pilot, PopMethod, RayBeamOpts};
 use lensbench_core::coating::C64;
 use lensbench_core::error::Result;
@@ -149,7 +154,7 @@ pub struct SurfStep {
     pub fresnel_error: f64,
     /// 面の後のパワー [W]
     pub power: f64,
-    /// 面で失ったパワーの割合（開口・追跡の止まった光線）
+    /// 面と、その前の機構部品で失ったパワーの割合（開口・部品の壁・追跡の止まった光線）
     pub lost: f64,
     /// 面の後の場の幅（[`Beam::rms_width`]）・照度の最大
     pub rms_width: f64,
@@ -181,6 +186,8 @@ const MAX_FREE_GAIN: f64 = 0.01;
 const MAX_FREE_LOSS: f64 = 0.5;
 /// 自由空間の伝搬で格子の外に出たパワーを注意に書く割合（縁の鋭い光束を焦点へ伝えると、縞の裾が 1〜2% 出る）
 const WARN_FREE_LOSS: f64 = 0.03;
+/// 固定の半径の外に届いたパワーを注意に書く割合
+const WARN_OUTSIDE: f64 = 0.01;
 /// 位相の標本が足りない所（[`Beam::undersampled`]）にあってよいパワーの割合。基準の系（`tests/refs`）では、パワーの保たれる
 /// 伝搬で 0.25〜0.40 なら像面のパワー・ピークが 1024 標本と 3% 以内（幅は裾の分だけ違う）、0.69 からは数割〜何倍も違うことがある
 const MAX_UNDERSAMPLED: f64 = 0.5;
@@ -222,6 +229,7 @@ pub fn pop_system(s: &System, sb: &StartBeam, o: &PopSysOpts) -> Result<PopSys> 
     );
     let mut steps = Vec::new();
     let mut warnings = Vec::new();
+    let parts = Parts::new(s);
     let w = o.wave;
     let real: Vec<usize> = (o.start + after as usize..=o.end)
         .filter(|&j| !s.surfaces[j].ignore && !s.surfaces[j].is_coord_break())
@@ -264,48 +272,45 @@ pub fn pop_system(s: &System, sb: &StartBeam, o: &PopSysOpts) -> Result<PopSys> 
                 100.0 * rough
             ));
         }
-        if d.abs() > 1e-9 {
-            let r = free_space(&b, d, o.method, o.n)?;
-            st.distance = d;
-            st.method = Some(r.method);
-            st.kernel_step = r.kernel_step;
-            st.fresnel_error = r.fresnel_error;
-            if r.kernel_step > PI / 2.0 {
-                warnings.push(format!(
-                    "before surface {j}: the kernel phase changes by {:.2} rad between samples (more than π/2); increase n",
-                    r.kernel_step
-                ));
+        // 機構部品の壁は、間の平面まで伝えて掛ける
+        let mut passed = 1.0;
+        let mut left = d;
+        let cuts = (parts.as_ref()).map_or(Vec::new(), |p| {
+            p.cuts(
+                &pl,
+                pa,
+                ka,
+                d,
+                steps.is_empty() || steps.len() == 1 && !after,
+            )
+        });
+        for c in cuts {
+            lensbench_core::par::check_cancel()?;
+            let part = parts.as_ref().expect("cuts of the parts");
+            let step = c.t - (d - left);
+            if !part.may_cut(&c, step, &b, &pl) {
+                continue;
             }
-            if r.method == PopMethod::Fresnel && r.fresnel_error > 0.01 {
-                warnings.push(format!(
-                    "before surface {j}: the Fresnel approximation drops {:.2} rad of phase",
-                    r.fresnel_error
-                ));
-            }
-            // 吸収の無い自由空間でパワーは変わらない。増えたら積分の折り返し、減ったら出力の格子の外に出た光
-            let kept = r.beam.power() / b.power();
-            if !(kept <= 1.0 + MAX_FREE_GAIN) {
+            let mut to = (b.clone(), pl, st.clone(), Vec::new());
+            travel(&mut to.0, &mut to.1, step, o, &mut to.2, &mut to.3)?;
+            let before = to.0.power();
+            part.apply(&c, &mut to.0, &to.1, ka);
+            let open = to.0.power() / before;
+            if !(open > NEGLIGIBLE) {
                 invalid!(
-                    "the beam cannot be followed to surface {j}: propagating {d:.4} mm to it turned its power into {:.3} times, where it should not change; the samples are too few for this beam; use a slower or narrower beam, or a much larger n (after a strong surface, twice n may still not be enough)",
-                    kept
+                    "the beam is blocked by the mechanical part {} before surface {j}",
+                    part.name(&c)
                 );
             }
-            let out = 100.0 * (1.0 - kept);
-            if 1.0 - kept > MAX_FREE_LOSS {
-                invalid!(
-                    "the beam cannot be followed to surface {j}: propagating {d:.4} mm to it sent {:.1} % of its power outside the grid; the beam converges too fast or has too much aberration",
-                    out
-                );
+            if 1.0 - open <= NEGLIGIBLE {
+                continue;
             }
-            if 1.0 - kept > WARN_FREE_LOSS {
-                warnings.push(format!(
-                    "before surface {j}: {:.1} % of the power went outside the grid and is missing from the result",
-                    out
-                ));
-            }
-            b = r.beam;
-            pl.o = add(pl.o, scale(pl.ez, d));
+            passed *= open;
+            left -= step;
+            (b, pl, st) = (to.0, to.1, to.2);
+            warnings.extend(to.3);
         }
+        travel(&mut b, &mut pl, left, o, &mut st, &mut warnings)?;
         lensbench_core::par::check_cancel()?;
         let p_in = b.power();
         let target = if Some(j) == last_real && o.end_plane == EndPlane::Tangent {
@@ -313,13 +318,30 @@ pub fn pop_system(s: &System, sb: &StartBeam, o: &PopSysOpts) -> Result<PopSys> 
         } else {
             EndPlane::Normal
         };
-        let (nb, npl, nc) = transfer(s, j, w, &b, &pl, chief, target, o.stop_clip, o.thin)?;
+        let (nb, npl, nc, outside) = transfer(
+            s,
+            j,
+            w,
+            &b,
+            &pl,
+            chief,
+            target,
+            o.stop_clip,
+            o.thin,
+            parts.as_ref(),
+        )?;
+        if outside > WARN_OUTSIDE {
+            warnings.push(format!(
+                "surface {j}: {:.1} % of the power lands outside its fixed semi-diameter, which does not clip this beam; give the surface a circular aperture to clip it",
+                100.0 * outside
+            ));
+        }
         chief = nc;
         b = nb;
         pl = npl;
         st.power = b.power();
         st.lost = if p_in > 0.0 {
-            (1.0 - st.power / p_in).max(0.0)
+            (1.0 - st.power / p_in * passed).max(0.0)
         } else {
             0.0
         };
@@ -343,6 +365,61 @@ pub fn pop_system(s: &System, sb: &StartBeam, o: &PopSysOpts) -> Result<PopSys> 
         steps,
         warnings,
     })
+}
+
+/// 場 b と平面 pl を、面 st.surface へ向けて自由空間の距離 d だけ進め、伝搬の記録と注意を足す
+fn travel(
+    b: &mut Beam,
+    pl: &mut Plane,
+    d: f64,
+    o: &PopSysOpts,
+    st: &mut SurfStep,
+    warnings: &mut Vec<String>,
+) -> Result<()> {
+    let j = st.surface;
+    if d.abs() > 1e-9 {
+        let r = free_space(b, d, o.method, o.n)?;
+        st.distance += d;
+        st.method = Some(r.method);
+        st.kernel_step = st.kernel_step.max(r.kernel_step);
+        st.fresnel_error = st.fresnel_error.max(r.fresnel_error);
+        if r.kernel_step > PI / 2.0 {
+            warnings.push(format!(
+                "before surface {j}: the kernel phase changes by {:.2} rad between samples (more than π/2); increase n",
+                r.kernel_step
+            ));
+        }
+        if r.method == PopMethod::Fresnel && r.fresnel_error > 0.01 {
+            warnings.push(format!(
+                "before surface {j}: the Fresnel approximation drops {:.2} rad of phase",
+                r.fresnel_error
+            ));
+        }
+        // 吸収の無い自由空間でパワーは変わらない。増えたら積分の折り返し、減ったら出力の格子の外に出た光
+        let kept = r.beam.power() / b.power();
+        if !(kept <= 1.0 + MAX_FREE_GAIN) {
+            invalid!(
+                "the beam cannot be followed to surface {j}: propagating {d:.4} mm to it turned its power into {:.3} times, where it should not change; the samples are too few for this beam; use a slower or narrower beam, or a much larger n (after a strong surface, twice n may still not be enough)",
+                kept
+            );
+        }
+        let out = 100.0 * (1.0 - kept);
+        if 1.0 - kept > MAX_FREE_LOSS {
+            invalid!(
+                "the beam cannot be followed to surface {j}: propagating {d:.4} mm to it sent {:.1} % of its power outside the grid; the beam converges too fast or has too much aberration",
+                out
+            );
+        }
+        if 1.0 - kept > WARN_FREE_LOSS {
+            warnings.push(format!(
+                "before surface {j}: {:.1} % of the power went outside the grid and is missing from the result",
+                out
+            ));
+        }
+        *b = r.beam;
+        pl.o = add(pl.o, scale(pl.ez, d));
+    }
+    Ok(())
 }
 
 /// 単位ベクトル a を b に移す最小の回転を v に掛ける（a = −b なら v のまま）
@@ -699,7 +776,8 @@ fn clip_aperture(s: &System, j: usize, stop_clip: bool) -> Option<Aperture> {
     }
 }
 
-/// 面 j を通す（場は面 j の頂点付近の平面 pl の上、面の前の媒質の中）
+/// 面 j を通す（場は面 j の頂点付近の平面 pl の上、面の前の媒質の中）。最後の値は、開口として掛けない固定の半径の外に届いた
+/// パワーの割合
 #[allow(clippy::too_many_arguments)]
 fn transfer(
     s: &System,
@@ -711,7 +789,8 @@ fn transfer(
     target: EndPlane,
     stop_clip: bool,
     thin: bool,
-) -> Result<(Beam, Plane, (V3, V3))> {
+    parts: Option<&Parts>,
+) -> Result<(Beam, Plane, (V3, V3), f64)> {
     let (nx, ny) = (b.nx, b.ny);
     let np = nx * ny;
     let k0 = 2.0 * PI / b.wl;
@@ -826,6 +905,11 @@ fn transfer(
     };
     let ap = clip_aperture(s, j, stop_clip);
     let pix = (b.dx * b.dy).sqrt();
+    // 数で決めた半径（光線は切るが、場には掛けない）
+    let d = &s.surfaces[j];
+    let rim = (matches!(d.ap, Aperture::Floating { .. }) && !d.semi_auto && s.floating_clip)
+        .then_some(d.semi);
+    let (mut inc, mut outside) = (0.0, 0.0);
     // 着地点・光路長（パイロットの光路長込み）・開口の割合
     let land = |r: &lensbench_core::trace::RayOut| -> Option<(f64, f64, f64)> {
         if !r.status.is_ok() {
@@ -863,6 +947,14 @@ fn transfer(
                 }
                 None => 1.0,
             };
+            let cov = cov * parts.map_or(1.0, |p| p.open_at(j, outs[q].p, pix));
+            if let (None, Some(r)) = (ap, rim) {
+                let i = b.u[q].norm_sqr() * cov * cov;
+                inc += i;
+                if outs[q].xyz[0].hypot(outs[q].xyz[1]) > r {
+                    outside += i;
+                }
+            }
             lx[q] = x2;
             ly[q] = y2;
             let mut l = l;
@@ -1017,7 +1109,8 @@ fn transfer(
         }
     })?;
     o.w = o.rms_width();
-    Ok((o, npl, (ch.p, ch.k)))
+    let outside = if inc > 0.0 { outside / inc } else { 0.0 };
+    Ok((o, npl, (ch.p, ch.k), outside))
 }
 
 /// 中心のまわりの写像の傾き [∂x/∂i, ∂x/∂j, ∂y/∂i, ∂y/∂j]（中心に近い通った点の差分）

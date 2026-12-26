@@ -5,7 +5,7 @@
 //! 半径 `radius` の外の壁に当たった光線を切る。壁は部品の外形（[`Outline`]）までで、外形の外を通る光線は切らない
 //! （光軸を折る系では、ほかの腕の光路が部品の z の範囲を横切る）。外形の寸法が無い部品は、穴の外をすべて壁とする。
 //! 部品の長さのうち穴の無い z の範囲は閉じた壁で、外形の内側へ来た光線をすべて切る（[`MechPart::closed`]）。
-//! 光線は面 1 から（物体面から面 1 までの区間は見ない）。部品が保持する素子の外（保持径の外）で素子の面を通った光線も
+//! 光線は物体から見る（[`Lead`]。無限遠の物体は、来る向きの直線の上のどの部品も）。部品が保持する素子の外（保持径の外）で素子の面を通った光線も
 //! 切る（[`Landing`]）。
 //!
 //! 光線の面と面の間は直線なので、穴の座標で z の範囲と外形の内側に切り取った区間の端で半径を見ればよい
@@ -16,11 +16,15 @@ use crate::system::{FieldSel, System};
 
 mod apertures;
 mod landing;
+mod lead;
+mod rims;
 mod walls;
 pub use apertures::{as_apertures, cut_differences};
 pub(crate) use landing::landings_at;
 #[doc(hidden)]
 pub use landing::{landings, Landing};
+pub use lead::Lead;
+pub use rims::{Rim, Rims};
 
 /// 部品の穴（円柱）。z は部品の座標 [mm]
 #[derive(
@@ -940,6 +944,7 @@ pub fn vignetting(
     let img = s.image();
     let frames: Vec<(V3, M3)> = parts.iter().map(|p| p.frame(s)).collect::<Result<_>>()?;
     let lands = clip_landings(s, parts, &frames);
+    let lead = Lead::new(s, parts.iter().zip(&frames));
     // 部品ごとの、保持する素子の範囲（光線ごとに面から引くと、部品の多い系で遅い）
     let held: Vec<Vec<&Landing>> = (0..parts.len())
         .map(|k| lands.iter().filter(|l| l.part == k).collect())
@@ -969,9 +974,13 @@ pub fn vignetting(
                 }
                 let last = if r.vig != 0 { r.vig } else { img };
                 // 光の通る順の大域座標の点（無視する面は記録がない）
-                let pts: Vec<(usize, V3)> = (1..=last)
+                let mut pts: Vec<(usize, V3)> = (1..=last)
                     .filter_map(|j| t.rec_at(j).map(|q| (j, q.entry(i).p)))
                     .collect();
+                // 物体から最初の面まで
+                if let Some(&(_, b)) = pts.first() {
+                    pts.insert(0, (0, lead.start(t.p0[i], t.k0[i], b)));
+                }
                 // 部品ごとの、最初に切れた区間（終わりの面の番号）
                 let mut hit: Vec<Option<usize>> = vec![None; parts.len()];
                 for (k, (_, (o, m))) in parts.iter().zip(&frames).enumerate() {
@@ -1068,7 +1077,8 @@ fn exit_param(a: V3, b: V3, bore: &Bore, outline: &Outline) -> Option<f64> {
     Some(t1)
 }
 
-/// 光の通る順の点の並び `pts`（面の番号, 大域座標）で、光線が最初に部品の壁に当たる所。
+/// 光の通る順の点の並び `pts`（面の番号, 大域座標。物体から最初の面までも見るなら、先頭に [`Lead::start`] の点を面 0 として
+/// 入れる）で、光線が最初に部品の壁に当たる所。
 /// 同じ区間で複数の部品が切るなら、区間の中で先に当たる部品。`lands` は部品が保持する素子の範囲（[`clip_landings`]）
 pub fn clip_point(
     pts: &[(usize, V3)],

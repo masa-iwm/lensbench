@@ -654,12 +654,7 @@ fn trace_clips_like_mech_check() {
             let cut = t.rays.iter().filter(|r| r.vig != 0).count();
             assert_eq!(cut, px.len() - v[0].passed, "視野 {f}");
             for (i, r) in u.rays.iter().enumerate() {
-                let pts: Vec<(usize, [f64; 3])> = u
-                    .rec
-                    .iter()
-                    .filter(|q| q.surf >= 1)
-                    .map(|q| (q.surf, q.entry(i).p))
-                    .collect();
+                let pts = points(&s, &u, i);
                 let c = lensbench_core::mech::clip_point(&pts, &s.mechanics, &frames, &lands);
                 assert!(r.status.is_ok());
                 assert_eq!(t.rays[i].vig, c.map_or(0, |c| c.surface), "光線 {i}");
@@ -1223,12 +1218,7 @@ fn light_missing_a_held_mirror_is_clipped() {
             passed += usize::from(ok);
             inside += usize::from(r < 12.75);
             assert_eq!(ok, v[0].state[i] == 0, "{mirror}: 光線 {i}");
-            let pts: Vec<(usize, [f64; 3])> = u
-                .rec
-                .iter()
-                .filter(|q| q.surf >= 1)
-                .map(|q| (q.surf, q.entry(i).p))
-                .collect();
+            let pts = points(&s, &u, i);
             let c = lensbench_core::mech::clip_point(&pts, &s.mechanics, &frames, &lands);
             assert_eq!(
                 t.rays[i].vig,
@@ -1353,12 +1343,7 @@ fn light_missing_a_held_mirror_on_the_return_is_clipped() {
         );
         let (mut inside, mut outside, mut wide) = (0, 0, 0.0f64);
         for i in 0..px.len() {
-            let pts: Vec<(usize, [f64; 3])> = u
-                .rec
-                .iter()
-                .filter(|q| q.surf >= 1)
-                .map(|q| (q.surf, q.entry(i).p))
-                .collect();
+            let pts = points(&s, &u, i);
             // 2 回目にミラーに当たる点の、ミラーの中心からの距離
             let g = pts.iter().find(|q| q.0 == m2).unwrap().1;
             let d = lensbench_core::math::sub(g, f.o);
@@ -1959,4 +1944,20 @@ fn state_pickups_move_the_parts_with_the_lens() {
     };
     assert_eq!(parts(Some("pk")), parts(Some("set")));
     assert_ne!(parts(Some("pk")), parts(None));
+}
+
+/// 追跡 `t` の光線 i の、光の通る順の点。先頭は物体からの区間の始まり（面 0）
+fn points(
+    s: &lensbench_core::System,
+    t: &lensbench_core::system::Trace,
+    i: usize,
+) -> Vec<(usize, [f64; 3])> {
+    let fr = lensbench_core::mech::frames(s, &s.mechanics).unwrap();
+    let lead = lensbench_core::mech::Lead::new(s, s.mechanics.iter().zip(&fr));
+    let mut q: Vec<(usize, [f64; 3])> = (t.rec.iter())
+        .filter(|q| q.surf >= 1)
+        .map(|q| (q.surf, q.entry(i).p))
+        .collect();
+    q.insert(0, (0, lead.start(t.p0[i], t.k0[i], q[0].1)));
+    q
 }

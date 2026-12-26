@@ -3,7 +3,8 @@
 use super::*;
 
 /// 無限遠物体の光線の始点（面 1 の頂点を通る、方向に垂直な面の上）を、面 1 より前へ下げる（面 1 の形が始点より
-/// 前に出ていても当たるように）。有限物体の始点（物点）はそのまま
+/// 前に出ていても当たるように）。面 1 までの間に機構部品の壁に当たる光線は、その壁の手前まで下げる（それより手前の物は、
+/// 順次の追跡と同じく通らない）。有限物体の始点（物点）はそのまま
 pub fn back_off(s: &System, spec: ObjSpec, p: V3, k: V3) -> V3 {
     if !matches!(spec, ObjSpec::Dir(_)) {
         return p;
@@ -16,8 +17,23 @@ pub fn back_off(s: &System, spec: ObjSpec, p: V3, k: V3) -> V3 {
     let ax = lensbench_core::math::col(&s.object_frame().r, 2);
     let c = dot(k, ax).abs().max(0.1);
     let l = 2.0 * (semi + 1.0) / c;
+    let l = l.max(wall_ahead(s, p, k).unwrap_or(0.0));
     [p[0] - k[0] * l, p[1] - k[1] * l, p[2] - k[2] * l]
 }
+
+/// 点 p を通る向き k の平行光が、無限遠から来て最初に機構部品の壁に当たる所の手前（p から光の来る向きへの距離）
+fn wall_ahead(s: &System, p: V3, k: V3) -> Option<f64> {
+    use lensbench_core::math::sub;
+    let parts = &s.mechanics;
+    let frames = lensbench_core::mech::frames(s, parts).ok()?;
+    let lead = lensbench_core::mech::Lead::new(s, parts.iter().zip(&frames));
+    let a = lead.start(p, k, p);
+    let c = lensbench_core::mech::clip_point(&[(0, a), (1, p)], parts, &frames, &[])?;
+    Some(dot(sub(p, c.point), k) + WALL_GAP)
+}
+
+/// 光源の始点と壁の間に空ける長さ [mm]
+const WALL_GAP: f64 = 1e-3;
 
 /// 系 s の視野ごとに、瞳の格子（一辺 grid 本、円の中）の光線を光源にする。全パワー power [W] を、視野には光線の数に
 /// 比例して、視野の中では瞳の重み weight（視野の番号, 正規化瞳の x・y。相対値）に比例して分ける。重み 0 の光線は除く。

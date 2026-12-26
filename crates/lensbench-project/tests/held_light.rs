@@ -92,12 +92,7 @@ fn trace(what: &str, s: &System) -> (Vec<usize>, Vec<usize>, Vec<Option<Vec<(usi
             pts.push(None);
             continue;
         }
-        let q: Vec<(usize, [f64; 3])> = free
-            .rec
-            .iter()
-            .filter(|q| q.surf >= 1)
-            .map(|q| (q.surf, q.entry(i).p))
-            .collect();
+        let q = points(s, &free, i);
         if free.rays[i].vig == 0 {
             let c = clip_point(&q, &s.mechanics, &fr, &lands).map_or(0, |c| c.surface);
             assert_eq!(t.rays[i].vig, c, "{what}: 光線 {i}");
@@ -477,4 +472,16 @@ fn light_outside_a_held_prism_on_its_second_pass_is_clipped() {
     }
     // 部品の壁だけでは切れない光線がある
     assert!(inside > 0 && leaked > 0, "{inside} {outside} {leaked}");
+}
+
+/// 追跡 `t` の光線 i の、光の通る順の点。先頭は物体からの区間の始まり（面 0）
+fn points(s: &System, t: &lensbench_core::system::Trace, i: usize) -> Vec<(usize, [f64; 3])> {
+    let fr = lensbench_core::mech::frames(s, &s.mechanics).unwrap();
+    let lead = lensbench_core::mech::Lead::new(s, s.mechanics.iter().zip(&fr));
+    let mut q: Vec<(usize, [f64; 3])> = (t.rec.iter())
+        .filter(|q| q.surf >= 1)
+        .map(|q| (q.surf, q.entry(i).p))
+        .collect();
+    q.insert(0, (0, lead.start(t.p0[i], t.k0[i], q[0].1)));
+    q
 }

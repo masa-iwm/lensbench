@@ -20,9 +20,11 @@ pub use unfold::{unfold_maps, Unfold};
 
 mod face;
 mod free_order;
+mod section;
 pub use face::Face;
 #[doc(hidden)]
 pub use free_order::free_points;
+pub use section::{face_section, face_section_xz, solid_section, solid_section_xz, solid_sections};
 
 /// 光線を並べる瞳の上の形
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -646,6 +648,16 @@ fn track(s: &System) -> f64 {
         .max(1.0)
 }
 
+/// 光線 i が最初の面の点 `hit` へ入って来る向きに、長さ `l` だけ手前の点。物点が手前にあるときは、物点より先へは延ばさない
+/// （虚物体は面の向こう）
+fn before(t: &lensbench_core::system::Trace, i: usize, hit: V3, l: f64) -> Option<V3> {
+    let k = t.k0[i];
+    let from = dot(sub(hit, t.p0[i]), k);
+    let l = if from > 0.0 { l.min(from) } else { l };
+    let a = sub(hit, scale(k, l / norm(k)));
+    a.iter().all(|v| v.is_finite()).then_some(a)
+}
+
 /// 描き始める面の既定: 有限の物体が近ければ（物体までが面 1〜像面の長さの 10 倍以内）物体面 0、ほかは面 1。
 /// 虚物体（面 1 の先の点へ集まる光）は近くても面 1（物体面から描くと、光線が物点から面 1 へ戻る線になる）
 pub fn auto_first(s: &System) -> usize {
@@ -709,11 +721,13 @@ pub fn build(s: &System, opt: &Options) -> Result<Scene> {
     let lands = mframes.as_ref().map_or(Vec::new(), |f| {
         lensbench_core::mech::clip_landings(s, &s.mechanics, f)
     });
+    let lead_in =
+        (mframes.as_ref()).map(|f| lensbench_core::mech::Lead::new(s, s.mechanics.iter().zip(f)));
     let mut trace_into = |fi: usize, w: usize, px: &[f64], py: &[f64], keep: bool| -> Result<()> {
         let t = s.try_trace(FieldSel::Index(fi), px, py, Some(w), Some(last), true)?;
         for i in 0..px.len() {
             let r = &t.rays[i];
-            // 機構部品に最初に切られる所（面 1 からの点で求める。mech-check と同じ）
+            // 機構部品に最初に切られる所（mech-check と同じ）
             let cut = match &mframes {
                 Some(mf) if keep && !mf.is_empty() && r.status.surf().is_none() => {
                     let raw: Vec<(usize, V3)> = t
@@ -723,6 +737,12 @@ pub fn build(s: &System, opt: &Options) -> Result<Scene> {
                         .map(|rs| (rs.surf, rs.entry(i).p))
                         .take_while(|q| q.1.iter().all(|v| v.is_finite()))
                         .collect();
+                    // 物体から最初の面までの区間も
+                    let start = raw
+                        .first()
+                        .zip(lead_in.as_ref())
+                        .map(|(&(_, b), l)| (0, l.start(t.p0[i], t.k0[i], b)));
+                    let raw: Vec<_> = start.into_iter().chain(raw).collect();
                     lensbench_core::mech::clip_point(&raw, &s.mechanics, mf, &lands)
                 }
                 _ => None,
@@ -754,7 +774,16 @@ pub fn build(s: &System, opt: &Options) -> Result<Scene> {
                 }
                 // 部品に切られる点（この面で終わる区間の途中）。部品で切る設定なら光線はそこで終わる
                 if let Some(c) = cut.filter(|c| c.surface == *j) {
-                    if *j > first.max(1) {
+                    if let (true, true, Some(l)) = (pts.is_empty(), c.index == 1, lead) {
+                        // 遠い物体から面 1 までの間で切られる: 手前に描く長さの中なら、切られる点まで描く
+                        if let Some(a) = before(&t, i, e.p, l) {
+                            if dot(sub(c.point, a), t.k0[i]) > 0.0 {
+                                pts.push(maps[*j].0.point(a));
+                                cbs.push(false);
+                            }
+                        }
+                    }
+                    if *j > first.max(1) || !pts.is_empty() {
                         pts.push(maps[*j].0.point(c.point));
                         cbs.push(false);
                         faint = Some(pts.len() - 1);
@@ -787,12 +816,7 @@ pub fn build(s: &System, opt: &Options) -> Result<Scene> {
                         }
                     }
                     if let (true, Some(l)) = (pts.is_empty() && straight, lead) {
-                        // 入って来る向きに手前へ。物点が手前にあるときは、物点より先へは延ばさない（虚物体は面の向こう）
-                        let k = t.k0[i];
-                        let from = dot(sub(hit, t.p0[i]), k);
-                        let l = if from > 0.0 { l.min(from) } else { l };
-                        let a = sub(hit, scale(k, l / norm(k)));
-                        if a.iter().all(|v| v.is_finite()) {
+                        if let Some(a) = before(&t, i, hit, l) {
                             pts.push(maps[*j].0.point(a));
                             cbs.push(false);
                         }
@@ -1357,106 +1381,6 @@ fn obj_semi(s: &System) -> f64 {
         }
     }
     m
-}
-
-/// 2D の断面: 立体の外形（局所の yz 面で切った閉じた折れ線）を大域座標で返す。
-/// 凸多面体の立体（[`Solid::poly`]）は大域の yz 面へ投影した外形
-pub fn solid_section(sd: &Solid, n: usize) -> Vec<V3> {
-    if let Some(p) = &sd.poly {
-        return p.outline(2, 1);
-    }
-    let mut pts = Vec::with_capacity(2 * n + 4);
-    let r = sd.rim;
-    let f = &sd.front;
-    let ys = |n: usize| -> Vec<f64> {
-        (0..=n)
-            .map(|i| -r + 2.0 * r * i as f64 / n as f64)
-            .collect()
-    };
-    for y in ys(n) {
-        pts.push(f.point(0.0, y));
-    }
-    for y in ys(n).into_iter().rev() {
-        pts.push(sd.back_point(0.0, y));
-    }
-    pts
-}
-
-/// 2D の断面（局所の yz 面、xz なら xz 面）を、穴で切れる所で分けた多角形の並び（穴が断面を横切らなければ
-/// [`solid_section`]・[`solid_section_xz`] の 1 つ）
-pub fn solid_sections(sd: &Solid, n: usize, xz: bool) -> Vec<Vec<V3>> {
-    let whole = || {
-        if xz {
-            solid_section_xz(sd, n)
-        } else {
-            solid_section(sd, n)
-        }
-    };
-    let Some((c, rh)) = sd.hole.filter(|_| sd.poly.is_none()) else {
-        return vec![whole()];
-    };
-    // 断面の線（xz なら y = 0、ほかは x = 0）の上の穴の区間
-    let (across, along) = if xz { (c[1], c[0]) } else { (c[0], c[1]) };
-    if across.abs() >= rh {
-        return vec![whole()];
-    }
-    let w = (rh * rh - across * across).sqrt();
-    let r = sd.rim;
-    let (a, b) = (along - w, along + w);
-    let at = |u: f64| if xz { (u, 0.0) } else { (0.0, u) };
-    let mut out = Vec::new();
-    for (lo, hi) in [(-r, a.min(r)), (b.max(-r), r)] {
-        if hi <= lo {
-            continue;
-        }
-        let m = ((n as f64 * (hi - lo) / (2.0 * r)).ceil() as usize).max(1);
-        let us: Vec<f64> = (0..=m)
-            .map(|i| lo + (hi - lo) * i as f64 / m as f64)
-            .collect();
-        let mut pts: Vec<V3> = us
-            .iter()
-            .map(|&u| {
-                let (x, y) = at(u);
-                sd.front.point(x, y)
-            })
-            .collect();
-        pts.extend(us.iter().rev().map(|&u| {
-            let (x, y) = at(u);
-            sd.back_point(x, y)
-        }));
-        out.push(pts);
-    }
-    out
-}
-
-/// 2D の断面: 面の線（局所の yz 面）
-pub fn face_section(f: &Face, n: usize) -> Vec<V3> {
-    let r = f.semi;
-    (0..=n)
-        .map(|i| f.point(0.0, -r + 2.0 * r * i as f64 / n as f64))
-        .collect()
-}
-
-/// [`solid_section`] の局所の xz 面の版（多面体は大域の z・x へ投影した外形）
-pub fn solid_section_xz(sd: &Solid, n: usize) -> Vec<V3> {
-    if let Some(p) = &sd.poly {
-        return p.outline(2, 0);
-    }
-    let r = sd.rim;
-    let xs: Vec<f64> = (0..=n)
-        .map(|i| -r + 2.0 * r * i as f64 / n as f64)
-        .collect();
-    let mut pts: Vec<V3> = xs.iter().map(|&x| sd.front.point(x, 0.0)).collect();
-    pts.extend(xs.iter().rev().map(|&x| sd.back_point(x, 0.0)));
-    pts
-}
-
-/// [`face_section`] の局所の xz 面の版
-pub fn face_section_xz(f: &Face, n: usize) -> Vec<V3> {
-    let r = f.semi;
-    (0..=n)
-        .map(|i| f.point(-r + 2.0 * r * i as f64 / n as f64, 0.0))
-        .collect()
 }
 
 /// 光線の線から、座標ブレークの点のうち、前後の点を結ぶ直線の上で前の点より後ろに戻る点（光線の延長の上の交点）を除く。

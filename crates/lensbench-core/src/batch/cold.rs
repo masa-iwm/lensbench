@@ -34,7 +34,7 @@ pub(super) trait ColdLanes: Lanes {
         mprev: &mut VL<Self>,
         hints: &mut MechHints,
         live: Self::B,
-        check: bool,
+        from: MechFrom,
     ) -> Self::B;
     unsafe fn isect_newton_avx2(
         st: &Step,
@@ -147,7 +147,7 @@ impl ColdLanes for One {
         _: &mut VL<Self>,
         _: &mut MechHints,
         _: Self::B,
-        _: bool,
+        _: MechFrom,
     ) -> Self::B {
         unreachable!("AVX2 dispatch is only for Wide")
     }
@@ -276,10 +276,10 @@ impl ColdLanes for Wide {
         mprev: &mut VL<Self>,
         hints: &mut MechHints,
         live: Self::B,
-        check: bool,
+        from: MechFrom,
     ) -> Self::B {
         // 安全: AVX2・FMA があることを呼び出し元で保証する
-        unsafe { mech_step_avx2(ms, at, pl, mprev, hints, live, check) }
+        unsafe { mech_step_avx2(ms, at, pl, mprev, hints, live, from) }
     }
     #[inline(always)]
     unsafe fn isect_newton_avx2(
@@ -599,8 +599,19 @@ pub(super) fn grin_eval_step<V: Lanes, const N: usize>(
     }
 }
 
+/// 機構部品の段で見る線分の始まり
+#[derive(Clone, Copy)]
+pub(super) enum MechFrom<'a> {
+    /// 前の面の交点
+    Prev,
+    /// 物体（光線の始点と向き、大域座標）
+    Object(&'a crate::mech::Lead, &'a [V3], &'a [V3]),
+    /// 見ない（途中の面から始めた追跡の最初の面）
+    Skip,
+}
+
 /// 機構部品の段: この面の交点（局所座標 pl）を大域座標にして、前の面の交点からの線分で穴の外に出る光線を返す
-/// （check でなければ見ない）。`at` は面の番号と座標系。交点は mprev に残す
+/// （線分の始まりは `from`）。`at` は面の番号と座標系。交点は mprev に残す
 #[inline(always)]
 pub(super) fn mech_step<V: ColdLanes, const N: usize, const AVX2: bool>(
     ms: &MechSet,
@@ -609,14 +620,14 @@ pub(super) fn mech_step<V: ColdLanes, const N: usize, const AVX2: bool>(
     mprev: &mut VL<V>,
     hints: &mut MechHints,
     live: V::B,
-    check: bool,
+    from: MechFrom,
 ) -> V::B {
     #[cfg(target_arch = "x86_64")]
     if AVX2 {
         // 安全: AVX2・FMA のある実行経路（run_avx2）からだけ呼ぶ
-        return unsafe { V::mech_step_avx2(ms, at, pl, mprev, hints, live, check) };
+        return unsafe { V::mech_step_avx2(ms, at, pl, mprev, hints, live, from) };
     }
-    mech_step_base::<V, N>(ms, at, pl, mprev, hints, live, check)
+    mech_step_base::<V, N>(ms, at, pl, mprev, hints, live, from)
 }
 
 #[inline(never)]
@@ -627,9 +638,9 @@ fn mech_step_base<V: Lanes, const N: usize>(
     mprev: &mut VL<V>,
     hints: &mut MechHints,
     live: V::B,
-    check: bool,
+    from: MechFrom,
 ) -> V::B {
-    mech_step_impl::<V, N>(ms, at, pl, mprev, hints, live, check)
+    mech_step_impl::<V, N>(ms, at, pl, mprev, hints, live, from)
 }
 
 #[cfg(target_arch = "x86_64")]
@@ -642,9 +653,9 @@ unsafe fn mech_step_avx2(
     mprev: &mut VL<Wide>,
     hints: &mut MechHints,
     live: <Wide as Lanes>::B,
-    check: bool,
+    from: MechFrom,
 ) -> <Wide as Lanes>::B {
-    mech_step_impl::<Wide, { super::L }>(ms, at, pl, mprev, hints, live, check)
+    mech_step_impl::<Wide, { super::L }>(ms, at, pl, mprev, hints, live, from)
 }
 
 #[cfg_attr(not(debug_assertions), inline(always))]
@@ -655,12 +666,17 @@ fn mech_step_impl<V: Lanes, const N: usize>(
     mprev: &mut VL<V>,
     hints: &mut MechHints,
     live: V::B,
-    check: bool,
+    from: MechFrom,
 ) -> V::B {
     let (j, f) = at;
     let q = mv_l(&f.r, pl);
     let b: VL<V> = [q[0] + f.o[0], q[1] + f.o[1], q[2] + f.o[2]];
-    let out = if check && live.any() {
+    if let MechFrom::Object(lead, p, k) = from {
+        for i in (0..N).filter(|&i| live.at(i)) {
+            put(mprev, i, lead.start(p[i], k[i], get(&b, i)));
+        }
+    }
+    let out = if !matches!(from, MechFrom::Skip) && live.any() {
         let mut out = mech_out::<V, N>(ms, mprev, &b, live, hints);
         // 部品が保持する素子の外を通った光線
         for l in crate::mech::landings_at(&ms.lands, j) {

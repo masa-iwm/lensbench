@@ -11,7 +11,9 @@
 
 use lensbench_core::coating::{Coatings, C64};
 use lensbench_core::math::V3;
+use lensbench_core::mech::{Rim, Rims};
 use lensbench_core::par::scoped;
+use lensbench_core::surface::{Aperture, Surface};
 use lensbench_core::system::{FieldSel, Launch, PolIn, RecSel, System};
 use lensbench_core::{invalid, Result};
 use rayon::prelude::*;
@@ -435,6 +437,17 @@ pub fn trace_path(
     Ok(r)
 }
 
+/// 光線ごとの、光が通る範囲の縁を決めたもの（[`JonesGrid::edge_of`]）
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum EdgeOf {
+    /// 瞳の単位円
+    Pupil,
+    /// 面の開口（数で決めた半径の浮動開口を含む）
+    Surface(usize),
+    /// 機構部品の壁か、部品が保持する素子の範囲
+    Part(Rim),
+}
+
 /// [`trace_jones`] の結果: 光線の格子（場 `ex`・`ey` は 0 のまま）、光線ごとの Jones 行列（行 = 検出面の局所 x・y、
 /// 列 = ファイバ端の入射 x・y、中心波長、exp(−i k L) の約束）と、面 `surf` を指定したときのその面の局所座標の交点
 #[derive(Debug, Clone)]
@@ -452,10 +465,11 @@ pub struct JonesGrid {
     /// ほかは空）。縁は瞳の単位円と、光線をける開口。値（位置・光路長・方向・Jones）のある光線（けられた光線と単位円の
     /// すぐ外の光線を含む）は有限、ほかは NaN。`rays.ok` は値があって距離が 0 以上の光線
     pub edge: Vec<f64>,
-    /// [`JonesGrid::edge`] を決めた開口の面（0 は単位円）と、距離のその面の交点 (x, y) についての勾配（瞳の単位 / mm）。
+    /// [`JonesGrid::edge`] を決めた縁と、開口の面なら距離のその面の交点 (x, y) についての勾配（瞳の単位 / mm）。
     /// 縁までの距離のパラメータ微分は、勾配 · 交点の動きに、瞳から開口の面への倍率の変化の分を足したもの
     /// （[`edge_distance_tangent`]）。[`trace_jones_edge`] だけ、ほかは空
-    pub edge_surf: Vec<usize>,
+    /// （開口の面でなければ勾配は 0）
+    pub edge_of: Vec<EdgeOf>,
     pub edge_dm: Vec<[f64; 2]>,
 }
 
@@ -472,11 +486,11 @@ pub fn trace_jones(
 }
 
 /// [`trace_jones`] に、光が通る範囲の縁までの距離（[`JonesGrid::edge`]）を足したもの。単位円のすぐ外の光線
-/// （[`PupilGrid::rim`]）も追い、けられた光線もそのまま追った値を残す（補間の支え）。縁までの距離は、光線をける開口
-/// ごとの縁までの距離 [mm]（けられた面の交点）を、瞳の格子の差分で求めた勾配で瞳の単位に直したものと、単位円までの
-/// 距離 1 − r の最小。値のある範囲を瞳の格子の区間でなく、この距離の補間で点ごとに決めるため。開口は中心波長で
-/// 光線をけた面だけを見る。浮動開口（自動の半径）ではけない（半径は光束から決めたもので、ほかの波長の縁の光線を
-/// わずかにけるのは半径の決め方による）
+/// （[`PupilGrid::rim`]）も追い、けられた光線もそのまま追った値を残す（補間の支え）。縁までの距離は、光線をける開口・
+/// 機構部品の壁（[`Rims`]）ごとの縁までの距離 [mm]（けられた所の交点）を、瞳の格子の差分で求めた勾配で瞳の単位に直したものと、
+/// 単位円までの距離 1 − r の最小。値のある範囲を瞳の格子の区間でなく、この距離の補間で点ごとに決めるため。縁は中心波長で
+/// 光線をけたものだけを見る。自動の半径の浮動開口ではけない（半径は光束から決めたもので、ほかの波長の縁の光線を
+/// わずかにけるのは半径の決め方による）。数で決めた半径の縁ではける
 pub fn trace_jones_edge(
     sys: &System,
     field: FieldSel,
@@ -484,12 +498,15 @@ pub fn trace_jones_edge(
     coat: &Coatings,
     surf: Option<usize>,
 ) -> Result<JonesGrid> {
-    if !sys.floating_clip {
+    let auto = |d: &Surface| d.semi_auto && matches!(d.ap, Aperture::Floating { .. });
+    if !sys.floating_clip || !sys.surfaces.iter().any(auto) {
         return trace_jones_in(sys, field, g, coat, surf, true);
     }
     let mut s = sys.clone();
     s.edit(|p| {
-        p.floating_clip = false;
+        for d in p.surfaces.iter_mut().filter(|d| auto(d)) {
+            d.ap = Aperture::None;
+        }
         Ok(())
     })?;
     trace_jones_in(&s, field, g, coat, surf, true)
@@ -771,13 +788,13 @@ fn trace_jones_in(
             }
         }
     }
-    let (mut edge_surf, mut edge_dm) = (Vec::new(), Vec::new());
+    let (mut edge_of, mut edge_dm) = (Vec::new(), Vec::new());
     let edge = if with_edge {
         // 中心波長で光線をけた面（けられた最初の面）の開口ごとの縁までの距離
         let mut vs: Vec<usize> = t0.rays.iter().map(|r| r.vig).filter(|&v| v > 0).collect();
         vs.sort_unstable();
         vs.dedup();
-        edge_surf = vec![0usize; g * g];
+        edge_of = vec![EdgeOf::Pupil; g * g];
         edge_dm = vec![[0.0; 2]; g * g];
         let mut edge: Vec<f64> = (0..g * g)
             .map(|q| {
@@ -811,7 +828,7 @@ fn trace_jones_in(
                     let d = if d.is_nan() { f64::NEG_INFINITY } else { d };
                     if d < edge[q] {
                         edge[q] = d;
-                        edge_surf[q] = k;
+                        edge_of[q] = EdgeOf::Surface(k);
                         // 距離の、開口の面の交点での勾配（中心差分）/ 瞳での勾配の大きさ
                         let [x, y] = at[q];
                         let dl = 1e-6 * x.abs().max(y.abs()).max(1.0);
@@ -824,6 +841,26 @@ fn trace_jones_in(
                         } else {
                             [0.0; 2]
                         };
+                    }
+                }
+            }
+        }
+        // 機構部品の壁（光線を最初にけったものごと）
+        if let Some(rims) = Rims::new(sys).filter(|_| t0.rays.iter().any(|r| r.vig > 0)) {
+            let ta = sys.try_trace(field, &pxs, &pys, Some(0), None, true)?;
+            for rim in rims.cutting(&ta) {
+                let mut m = vec![f64::NAN; g * g];
+                for (&q, v) in idx.iter().zip(rims.margins(&ta, &rim)) {
+                    if good[q] {
+                        m[q] = v;
+                    }
+                }
+                for (q, (d, _)) in distance_by_gradient(g, &m).into_iter().enumerate() {
+                    // 壁の所を通らない光線（NaN）は、この壁では限らない
+                    if edge[q].is_finite() && d < edge[q] {
+                        edge[q] = d;
+                        edge_of[q] = EdgeOf::Part(rim);
+                        edge_dm[q] = [0.0; 2];
                     }
                 }
             }
@@ -844,7 +881,7 @@ fn trace_jones_in(
         yf,
         landing,
         edge,
-        edge_surf,
+        edge_of,
         edge_dm,
     })
 }
