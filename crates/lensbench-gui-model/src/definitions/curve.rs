@@ -7,7 +7,7 @@ use lensbench_gui_base::num::num_in;
 use lensbench_gui_base::sheet::{Cell, Sheet};
 
 /// 曲線の表（r が空なら反射の列を出さない）
-pub(super) struct CurveSheet<'a> {
+pub struct CurveSheet<'a> {
     pub l: &'a mut Vec<f64>,
     pub t: &'a mut Vec<f64>,
     pub r: &'a mut Vec<f64>,
@@ -90,46 +90,5 @@ impl Sheet for CurveSheet<'_> {
     }
     fn new_row(&self, _full: bool) -> Option<Cell> {
         Some(Cell::num(""))
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// 範囲・前の行から足す・2 行は残す・反射も一緒に動く
-    #[test]
-    fn curve_sheet() {
-        let (mut l, mut t, mut r) = (vec![400.0, 500.0], vec![0.9, 0.8], vec![0.1, 0.2]);
-        let mut sh = CurveSheet {
-            l: &mut l,
-            t: &mut t,
-            r: &mut r,
-        };
-        assert_eq!(sh.cols(), 3);
-        assert!(sh.set(0, 1, "1.5").is_err());
-        assert!(sh.set(0, 0, "0").is_err());
-        sh.add_row("650").unwrap();
-        assert_eq!((sh.l[2], sh.t[2], sh.r[2]), (650.0, 0.8, 0.2));
-        sh.swap(0);
-        assert_eq!((sh.l[0], sh.r[0]), (500.0, 0.2));
-        sh.remove(0..=2).unwrap();
-        assert_eq!(sh.rows(), 2);
-        assert!(sh.remove(0..=0).is_err());
-        assert_eq!(sh.rows(), 2);
-        assert_eq!(r.len(), 2);
-    }
-
-    #[test]
-    fn curve_sheet_round_trip() {
-        let (mut l, mut t, mut r) = (vec![400.0, 512.5], vec![0.9, 1.0 / 3.0], vec![0.1, 0.2]);
-        let sh = CurveSheet {
-            l: &mut l,
-            t: &mut t,
-            r: &mut r,
-        };
-        let text = lensbench_gui_base::sheet::copy_all(&sh);
-        assert!(text.contains(&format!("\t{}\t", 1.0 / 3.0)), "全桁: {text}");
-        lensbench_gui_base::sheet::round_trip_check(&sh).unwrap();
     }
 }

@@ -50,7 +50,7 @@ pub(crate) fn draft_of(
         k,
         last,
         st: v.state.clone(),
-        coats: crate::coat_defs::candidates(t.coatings.keys()),
+        coats: lensbench_gui_model::definitions::candidates(t.coatings.keys()),
         groups: lensbench_docedit::elem_doc::group_choices(t, id),
         splitters: ef::splitters(t),
     };

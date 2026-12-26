@@ -1,13 +1,16 @@
+mod beams;
 mod catalog;
 mod catalog_fill;
 mod catalog_refs;
 mod catalog_save;
 mod combo_doc;
 mod combo_doc_rows;
+mod definitions;
 mod elem_fields;
 /// 期待値（GUI の試験と同じ決まり。値はこのクレートの `tests/data/expect`）
 #[path = "../../../lensbench-gui/src/expect.rs"]
 mod expect;
+mod finish;
 mod global_ref;
 mod lens_data;
 mod lens_data_edit;

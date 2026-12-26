@@ -3,7 +3,7 @@
 
 use egui::{RichText, Ui};
 use lensbench_core::system::GlassTemplate;
-use lensbench_design::glass_sub::RESIST_NAMES;
+use lensbench_gui_model::definitions::{limit_names, status_names};
 
 use lensbench_gui_base::i18n::tr;
 
@@ -18,9 +18,7 @@ pub(crate) fn ui(ui: &mut Ui, t: &mut GlassTemplate) {
         egui::Grid::new(ui.scope_id().with("glass_tpl_max"))
             .num_columns(2)
             .show(ui, |ui| {
-                let names = std::iter::once(tr("Relative cost").to_string())
-                    .chain(RESIST_NAMES.iter().map(|k| k.to_ascii_uppercase()));
-                for ((name, on), max) in names.zip(t.check.iter_mut()).zip(t.max.iter_mut()) {
+                for ((name, on), max) in limit_names().into_iter().zip(t.check.iter_mut()).zip(t.max.iter_mut()) {
                     ui.checkbox(on, name);
                     let lbl = ui.label(tr("Max"));
                     ui.add_enabled(
@@ -37,8 +35,7 @@ pub(crate) fn ui(ui: &mut Ui, t: &mut GlassTemplate) {
             ));
         ui.horizontal_wrapped(|ui| {
             ui.label(tr("Catalog status"));
-            let labels = [tr("Standard"), tr("Preferred"), tr("Obsolete"), tr("Special")];
-            for (on, l) in t.status.iter_mut().zip(labels) {
+            for (on, l) in t.status.iter_mut().zip(status_names()) {
                 ui.checkbox(on, l);
             }
         });

@@ -7,11 +7,13 @@ use super::*;
 use crate::combo::beams;
 use crate::combo::FigAct;
 use lensbench_docedit::beam_doc::{
-    beam_ops, copy_light_ops, move_light_ops, remove_beam_ops, remove_source_ops, rename_beam_ops,
+    beam_ops, copy_light_ops, move_light_ops, remove_beam_ops, remove_source_ops,
 };
 use lensbench_docedit::selection::Pick;
 use lensbench_docedit::tree::What;
 use lensbench_gui_kit::widgets::fields;
+use lensbench_gui_model::add::BEAM_HINT;
+use lensbench_gui_model::beams::{added, problems, renamed};
 use lensbench_gui_model::lights::Lights;
 use lensbench_gui_model::node;
 use lensbench_project::doc_ops::DocOp;
@@ -28,7 +30,7 @@ impl Core {
         let (mut add_beam, mut add_source) = (false, false);
         ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new(tr("Beams")).small().color(weak))
-                .on_hover_text(tr(beams::BEAM_HINT));
+                .on_hover_text(tr(BEAM_HINT));
             for b in &p.beams {
                 let x = Pick::Beam(b.name.clone());
                 if ui.selectable_label(*sel == x, b.name.as_str()).clicked() {
@@ -92,7 +94,7 @@ impl Core {
     /// 光束を 1 つ足して選ぶ
     pub(super) fn add_beam(&mut self) {
         let p = self.d.doc.truth_ref();
-        let (name, v) = beams::added(p);
+        let (name, v) = added(p);
         let ops = beam_ops(p, &v);
         self.light_edit(Some(ops), Some(Pick::Beam(name)));
     }
@@ -156,7 +158,6 @@ impl Core {
         let Some(i) = p.beams.iter().position(|b| b.name == *name) else {
             return;
         };
-        let has_state = |n: &str| p.states.iter().any(|s| s.name == n);
         let mut act = None;
         let mut on = self.d.doc.gui_view().beam.as_ref() == Some(name);
         if ui
@@ -189,7 +190,7 @@ impl Core {
                 });
             }
         });
-        for e in beams::problems(has_state, &p.beams) {
+        for e in problems(p, &p.beams) {
             ui.colored_label(theme::error(ui.visuals()), e);
         }
         if ops.is_none() && v != p.beams {
@@ -227,20 +228,5 @@ impl Core {
             Some(Err(e)) => self.fail(e),
             None => {}
         }
-    }
-}
-
-/// 光束 i の名前を to に変える操作。使えない名前（空・重なり・状態と同じ・参照球の名前）は理由の誤り
-fn renamed(p: &lensbench_project::Project, i: usize, to: &str) -> Result<Vec<DocOp>, String> {
-    let has_state = |n: &str| p.states.iter().any(|s| s.name == n);
-    let mut v = p.beams.clone();
-    let old = beams::problems(has_state, &v);
-    v[i].name = to.to_string();
-    match beams::problems(has_state, &v)
-        .into_iter()
-        .find(|e| !old.contains(e))
-    {
-        Some(e) => Err(e),
-        None => rename_beam_ops(p, i, to),
     }
 }

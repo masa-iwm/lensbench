@@ -12,6 +12,7 @@
 //! - 図に重ねる状態（[`overlay`]）、2D の図に出すもの（[`show2`]）
 //! - 構造の木の物への操作（[`node`]）
 //! - 注意の一覧（[`notices`]）
+//! - 光束の組（[`beams`]）、光源（[`lights`]）、表面の仕上げ（[`finish`]）、コーティングなどの定義（[`definitions`]）
 //! - レンズデータの表（[`lens_data`]）
 //! - 状態の表（[`state_table`]）
 //! - 右の設定の要素と群（[`elem_fields`]。欄の並びの型は [`fields`]）・システム（[`sys_fields`]）・面の詳細（[`surf_fields`]）・機構部品（[`mech`]、寸法の断面図は [`mech_section`]）
@@ -22,11 +23,14 @@
 //! - カタログの品（[`catalog`]）、カタログに無いガラスで開けなかった系（[`missing_glass`]）
 
 pub mod add;
+pub mod beams;
 pub mod catalog;
 pub mod combo_doc;
+pub mod definitions;
 pub mod elem_fields;
 pub mod ext;
 pub mod fields;
+pub mod finish;
 pub mod global_ref;
 pub mod keys;
 pub mod lens_data;

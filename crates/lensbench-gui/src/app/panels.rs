@@ -71,7 +71,7 @@ pub(super) struct DocPanels {
     /// 反映の印を文書に合わせたときの文書の版
     pub(super) runs_rev: u64,
     /// タブ「定義」の一覧で選んだ物
-    pub(super) def_sel: super::definitions_ui::DefSel,
+    pub(super) def_sel: lensbench_gui_model::definitions::DefSel,
     /// タブ「定義」の「システムの表から写す」の一覧
     pub(super) sys_tables: crate::coat_defs::SysTables,
     /// 系の設定の窓が描く文書の写しと、作ったときの文書の版（版が進めば正から作り直す）

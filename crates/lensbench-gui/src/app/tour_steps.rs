@@ -120,8 +120,8 @@ impl App {
                     self.c.fail("迷光の PST の結果がない");
                 }
                 // 光束（試験・参照の腕）と仕上げ（縁・面）の行を入れ、光束を選んで右の設定に出す
-                self.tour_ops(combo::beams::tour_sample);
-                self.tour_ops(finish_ui::tour_sample);
+                self.tour_ops(lensbench_gui_model::beams::tour_sample);
+                self.tour_ops(lensbench_gui_model::finish::tour_sample);
                 self.c.d.overlay.items.clear();
                 self.dispatch(ctx, Msg::FocusKind(Kind::Layout));
                 let beam = lensbench_docedit::selection::Pick::Beam("test_arm".into());

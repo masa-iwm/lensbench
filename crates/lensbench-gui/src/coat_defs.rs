@@ -1,134 +1,18 @@
-//! 膜（フィルタ）の定義: プロジェクトの `coatings`（名前 → フィルタの透過特性、[`CoatSpec`]）を欄で書き、
-//! 透過の曲線（0°・45°）を図で見せる（表のエリアのタブ「定義」の中身、`app/definitions_ui.rs`）。面・鏡・BS の膜の欄にその名前を書いて使う。
+//! 膜（フィルタ）の定義の描き: 欄と透過の曲線（0°・45°）の図（表のエリアのタブ「定義」の中身、`app/definitions_ui.rs`）。
+//! 種類・数・曲線・表の読み書きの決まりは [`lensbench_gui_model::definitions`]
 
 use std::collections::BTreeMap;
 
 use egui::{RichText, Ui};
 use egui_plot::{Legend, Line, LineStyle, Plot};
-use lensbench_project::filter::{CoatSpec, Ideal};
+use lensbench_project::filter::CoatSpec;
 
-use lensbench_gui_base::i18n::{n_, tr, trf};
+use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_gui_kit::theme;
 use lensbench_gui_kit::widgets::fields;
-
-#[path = "coat_curve.rs"]
-mod curve;
-
-/// 種類の名前（serde の type）と表示名
-const KINDS: &[(&str, &str)] = &[
-    ("longpass", n_("Longpass")),
-    ("shortpass", n_("Shortpass")),
-    ("bandpass", n_("Bandpass")),
-    ("notch", n_("Notch")),
-    ("nd", "ND"),
-    ("curve", n_("Transmission per wavelength")),
-    ("table", n_("Table (per angle and wavelength)")),
-];
-
-/// 表示名の表（翻訳の検査用）
-#[cfg(test)]
-pub(crate) const LABELS: [&str; 7] = [
-    n_("Longpass"),
-    n_("Shortpass"),
-    n_("Bandpass"),
-    n_("Notch"),
-    "ND",
-    n_("Transmission per wavelength"),
-    n_("Table (per angle and wavelength)"),
-];
-
-fn ideal() -> Ideal {
-    Ideal {
-        t: 0.95,
-        od: 4.0,
-        width_nm: None,
-        neff: 2.0,
-        absorptive: false,
-    }
-}
-
-/// 種類の表示名
-pub(crate) fn kind_label(s: &CoatSpec) -> &'static str {
-    let k = kind_of(s);
-    tr(KINDS.iter().find(|x| x.0 == k).map_or(k, |x| x.1))
-}
-
-fn kind_of(s: &CoatSpec) -> &'static str {
-    match s {
-        CoatSpec::Longpass { .. } => "longpass",
-        CoatSpec::Shortpass { .. } => "shortpass",
-        CoatSpec::Bandpass { .. } => "bandpass",
-        CoatSpec::Notch { .. } => "notch",
-        CoatSpec::Nd { .. } => "nd",
-        CoatSpec::Curve { .. } => "curve",
-        CoatSpec::Table { .. } => "table",
-    }
-}
-
-/// 種類を変えた膜（近い値を引き継ぐ）
-fn with_kind(s: &CoatSpec, k: &str) -> CoatSpec {
-    let (edge, center, fwhm, id) = match s {
-        CoatSpec::Longpass { edge_nm, ideal } | CoatSpec::Shortpass { edge_nm, ideal } => {
-            (*edge_nm, *edge_nm, 0.1 * edge_nm, ideal.clone())
-        }
-        CoatSpec::Bandpass {
-            center_nm,
-            fwhm_nm,
-            ideal,
-        }
-        | CoatSpec::Notch {
-            center_nm,
-            fwhm_nm,
-            ideal,
-        } => (*center_nm, *center_nm, *fwhm_nm, ideal.clone()),
-        _ => (550.0, 550.0, 40.0, ideal()),
-    };
-    match k {
-        "longpass" => CoatSpec::Longpass {
-            edge_nm: edge,
-            ideal: id,
-        },
-        "shortpass" => CoatSpec::Shortpass {
-            edge_nm: edge,
-            ideal: id,
-        },
-        "bandpass" => CoatSpec::Bandpass {
-            center_nm: center,
-            fwhm_nm: fwhm,
-            ideal: id,
-        },
-        "notch" => CoatSpec::Notch {
-            center_nm: center,
-            fwhm_nm: fwhm,
-            ideal: id,
-        },
-        "nd" => CoatSpec::Nd {
-            od: 1.0,
-            absorptive: true,
-        },
-        "curve" => CoatSpec::Curve {
-            wavelengths_nm: vec![400.0, 700.0],
-            t: vec![0.9, 0.9],
-            r: Vec::new(),
-        },
-        _ => CoatSpec::Table {
-            rows: vec![[0.0, 0.55, 0.05, 0.05, 0.95, 0.95]],
-            phase: Vec::new(),
-        },
-    }
-}
-
-/// 系で使える表の膜の 1 つ（serve の coatings の `tables`）
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) struct SysTable {
-    pub(crate) coat: String,
-    /// 由来（`system` は系に書いた表、ほかは膜ファイルの名前）
-    pub(crate) origin: String,
-    /// 行 [入射角 deg, 波長 µm, Rs, Rp, Ts, Tp]
-    pub(crate) rows: Vec<[f64; 6]>,
-    /// 行ごとの位相 [rs, rp, ts, tp]（deg。位相の無い表は空）
-    pub(crate) phase: Vec<[f64; 4]>,
-}
+use lensbench_gui_model::definitions::{
+    self, kind_label, kind_of, name_error, with_kind, CurveSheet, SysTable, KINDS,
+};
 
 /// 「システムの表から写す」の一覧。開くたびに系から読み直す
 #[derive(Debug, Default)]
@@ -147,20 +31,7 @@ pub(crate) struct SysTables {
 impl SysTables {
     /// serve の coatings の `tables` を受け取る
     pub(crate) fn took(&mut self, v: &serde_json::Value) {
-        let list = v
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|t| {
-                Some(SysTable {
-                    coat: t["coat"].as_str()?.to_string(),
-                    origin: t["origin"].as_str().unwrap_or_default().to_string(),
-                    rows: serde_json::from_value(t["rows"].clone()).ok()?,
-                    phase: serde_json::from_value(t["phase"].clone()).unwrap_or_default(),
-                })
-            })
-            .collect();
-        self.list = Some(Ok(list));
+        self.list = Some(Ok(SysTable::read(v)));
     }
 
     /// 読めなかった（開いて待っているときだけ）
@@ -197,47 +68,15 @@ impl SysTables {
         }
         for t in l {
             ui.horizontal_wrapped(|ui| {
-                // 位相も写す（表の欄で行の数を変えると位相は外れる）
-                let same = coatings.get(&t.coat).is_some_and(
-                    |c| matches!(c, CoatSpec::Table { rows, phase } if *rows == t.rows && *phase == t.phase),
-                );
-                let label = if same {
-                    tr("Copied")
-                } else if coatings.contains_key(&t.coat) {
-                    tr("Overwrite")
-                } else {
-                    tr("Copy")
-                };
-                let b = egui::Button::new(label).small();
-                if ui.add_enabled(!same, b).clicked() {
-                    let (rows, phase) = (t.rows.clone(), t.phase.clone());
-                    *out = Some((t.coat.clone(), CoatSpec::Table { rows, phase }));
+                let b = egui::Button::new(t.copy_label(coatings)).small();
+                if ui.add_enabled(!t.copied(coatings), b).clicked() {
+                    *out = Some((t.coat.clone(), t.spec()));
                 }
-                let origin = match t.origin.as_str() {
-                    "system" => tr("system settings"),
-                    o => o,
-                };
                 ui.label(&t.coat);
-                let n = trf("{} ({} rows)", &[&origin, &t.rows.len()]);
-                ui.label(RichText::new(n).small().color(weak));
+                ui.label(RichText::new(t.about()).small().color(weak));
             });
         }
     }
-}
-
-/// 新しいコーティング（ロングパス）を空いた名前で足し、名前を返す
-pub(crate) fn add(coatings: &mut BTreeMap<String, CoatSpec>) -> String {
-    let mut k = 1;
-    while coatings.contains_key(&format!("FILTER{k}")) {
-        k += 1;
-    }
-    let name = format!("FILTER{k}");
-    let spec = CoatSpec::Longpass {
-        edge_nm: 550.0,
-        ideal: ideal(),
-    };
-    coatings.insert(name.clone(), spec);
-    name
 }
 
 /// 1 つの定義への操作（値のほか）
@@ -319,12 +158,9 @@ fn name_row(
         (!r.has_focus(), b.clicked())
     });
     let to = n.trim().to_string();
-    let taken = to != name && all.contains_key(&to);
-    if taken {
-        ui.colored_label(
-            theme::error(ui.visuals()),
-            trf("Two or more coatings are named {}", &[&to]),
-        );
+    let taken = name_error(all, name, &to);
+    if let Some(e) = &taken {
+        ui.colored_label(theme::error(ui.visuals()), e);
     }
     if done {
         ui.data_mut(|d| d.remove::<String>(id));
@@ -335,7 +171,7 @@ fn name_row(
         return Some(Act::Remove);
     }
     let esc = ui.input(|i| i.key_pressed(egui::Key::Escape));
-    (done && !esc && !taken && !to.is_empty() && to != name).then_some(Act::Rename(to))
+    (done && !esc && taken.is_none() && !to.is_empty() && to != name).then_some(Act::Rename(to))
 }
 
 /// 実測表・モデルのファイル（プロジェクトの `coating_tables`、後のものが勝つ）: 足す・外す
@@ -377,93 +213,58 @@ pub(crate) fn table_files(ui: &mut Ui, s: &mut Vec<String>) {
     }
 }
 
-fn num(ui: &mut Ui, label: &str, v: &mut f64, range: std::ops::RangeInclusive<f64>) {
-    fields::row(ui, label, |ui, lbl| {
-        let n = lensbench_gui_kit::widgets::Num::new(v);
-        ui.add(n.range(range).max_decimals(6)).labelled_by(lbl)
-    });
-}
-
-fn ideal_fields(ui: &mut Ui, i: &mut Ideal) {
-    num(ui, tr("In-band transmission"), &mut i.t, 0.0..=1.0);
-    num(ui, tr("Out-of-band OD"), &mut i.od, 0.0..=12.0);
-    let mut auto = i.width_nm.is_none();
-    if fields::check(ui, &mut auto, tr("Automatic edge width"))
-        .on_hover_text(tr(
-            "Width from 10 % to 90 % transmission. Automatic is 1 % of the edge wavelength, or 10 % of the FWHM for band filters",
-        ))
-        .changed()
-    {
-        i.width_nm = if auto { None } else { Some(5.0) };
-    }
-    if let Some(w) = &mut i.width_nm {
-        num(ui, tr("Edge width [nm]"), w, 0.01..=1000.0);
-    }
-    num(ui, tr("Effective index"), &mut i.neff, 1.0..=5.0);
-    fields::check(ui, &mut i.absorptive, tr("Absorptive (no reflection)"));
-}
-
 fn spec_fields(ui: &mut Ui, id: egui::Id, spec: &mut CoatSpec) {
+    let auto_at = definitions::auto_at(spec);
+    let mut auto = definitions::auto_width(spec);
+    for (i, n) in definitions::nums(spec).into_iter().enumerate() {
+        if let Some(auto) = auto.as_mut().filter(|_| auto_at == Some(i)) {
+            fields::check(ui, auto, tr("Automatic edge width")).on_hover_text(tr(
+                "Width from 10 % to 90 % transmission. Automatic is 1 % of the edge wavelength, or 10 % of the FWHM for band filters",
+            ));
+        }
+        if let Some(v) = (n.value)(spec) {
+            fields::row(ui, n.name, |ui, lbl| {
+                let v = lensbench_gui_kit::widgets::Num::new(v);
+                ui.add(v.range(n.range.0..=n.range.1).max_decimals(6))
+                    .labelled_by(lbl)
+            });
+        }
+    }
+    if let Some(auto) = auto {
+        definitions::set_auto_width(spec, auto);
+    }
+    if let Some(on) = definitions::absorptive(spec) {
+        fields::check(ui, on, tr("Absorptive (no reflection)"));
+    }
     match spec {
-        CoatSpec::Longpass { edge_nm, ideal } | CoatSpec::Shortpass { edge_nm, ideal } => {
-            num(ui, tr("Edge [nm]"), edge_nm, 1.0..=5000.0);
-            ideal_fields(ui, ideal);
-        }
-        CoatSpec::Bandpass {
-            center_nm,
-            fwhm_nm,
-            ideal,
-        }
-        | CoatSpec::Notch {
-            center_nm,
-            fwhm_nm,
-            ideal,
-        } => {
-            num(ui, tr("Center [nm]"), center_nm, 1.0..=5000.0);
-            num(ui, tr("FWHM [nm]"), fwhm_nm, 0.01..=5000.0);
-            ideal_fields(ui, ideal);
-        }
-        CoatSpec::Nd { od, absorptive } => {
-            num(ui, "OD", od, 0.0..=12.0);
-            fields::check(ui, absorptive, tr("Absorptive (no reflection)"));
-        }
         CoatSpec::Curve {
             wavelengths_nm,
             t,
             r,
         } => {
             // 行: 波長 [nm]・透過・反射（反射を使わなければ空）
-            let use_r = !r.is_empty();
-            let mut sh = curve::CurveSheet {
-                l: &mut *wavelengths_nm,
-                t: &mut *t,
-                r: &mut *r,
+            let mut on = !r.is_empty();
+            let mut sh = CurveSheet {
+                l: wavelengths_nm,
+                t,
+                r,
             };
             lensbench_gui_kit::widgets::sheet::show_temp(ui, id.with("curve"), &mut sh);
-            ui.horizontal(|ui| {
-                let mut ur = use_r;
-                if ui
-                    .checkbox(&mut ur, tr("Also give reflection"))
-                    .on_hover_text(tr("Without it, reflection is 0 (absorptive)"))
-                    .changed()
-                {
-                    *r = if ur {
-                        t.iter().map(|x| (1.0 - x).max(0.0)).collect()
-                    } else {
-                        Vec::new()
-                    };
-                }
-            });
+            if ui
+                .checkbox(&mut on, tr("Also give reflection"))
+                .on_hover_text(tr("Without it, reflection is 0 (absorptive)"))
+                .changed()
+            {
+                definitions::set_reflection(spec, on);
+            }
         }
-        CoatSpec::Table { rows, phase } => {
+        CoatSpec::Table { rows, .. } => {
             // 表は JSON の行で（[入射角 deg, 波長 µm, Rs, Rp, Ts, Tp]）
             let key = id.with("table_text");
-            let mut txt: String = ui.ctx().data(|d| d.get_temp(key)).unwrap_or_else(|| {
-                rows.iter()
-                    .map(|r| serde_json::to_string(r).unwrap_or_default())
-                    .collect::<Vec<_>>()
-                    .join("\n")
-            });
+            let mut txt: String = ui
+                .ctx()
+                .data(|d| d.get_temp(key))
+                .unwrap_or_else(|| definitions::rows_text(rows));
             let lbl = ui.label(
                 RichText::new(tr(
                     "One row per line: [incidence angle deg, wavelength µm, Rs, Rp, Ts, Tp] (e.g. a vendor table)",
@@ -478,22 +279,10 @@ fn spec_fields(ui: &mut Ui, id: egui::Id, spec: &mut CoatSpec) {
                         .desired_width(f32::INFINITY),
                 )
                 .labelled_by(lbl.id);
-            let parsed: Result<Vec<[f64; 6]>, String> = txt
-                .lines()
-                .filter(|l| !l.trim().is_empty())
-                .map(|l| {
-                    serde_json::from_str::<[f64; 6]>(l.trim().trim_end_matches(','))
-                        .map_err(|e| format!("{l}: {e}"))
-                })
-                .collect();
-            match parsed {
+            match definitions::read_rows(&txt) {
                 Ok(v) if !v.is_empty() => {
                     if r.changed() {
-                        // 行の数が変われば位相（行ごと）は合わないので外す
-                        if phase.len() != v.len() {
-                            phase.clear();
-                        }
-                        *rows = v;
+                        definitions::set_rows(spec, v);
                     }
                 }
                 Ok(_) => {
@@ -509,92 +298,19 @@ fn spec_fields(ui: &mut Ui, id: egui::Id, spec: &mut CoatSpec) {
                 ui.ctx().data_mut(|d| d.remove::<String>(key));
             }
         }
+        _ => {}
     }
-}
-
-/// 透過の曲線を描く範囲 [nm]。理想フィルタは 45° でエッジが短波長側へずれた所も入れる
-fn view_range(spec: &CoatSpec) -> (f64, f64) {
-    // 45° のエッジの位置の比 √(1 − (sin45° / neff)²)
-    let shift = |i: &Ideal| (1.0 - 0.5 / (i.neff * i.neff)).max(0.0).sqrt();
-    match spec {
-        CoatSpec::Longpass { edge_nm, ideal } | CoatSpec::Shortpass { edge_nm, ideal } => {
-            (edge_nm * 0.9 * shift(ideal), edge_nm * 1.1)
-        }
-        CoatSpec::Bandpass {
-            center_nm,
-            fwhm_nm,
-            ideal,
-        }
-        | CoatSpec::Notch {
-            center_nm,
-            fwhm_nm,
-            ideal,
-        } => (
-            (center_nm - 3.0 * fwhm_nm) * shift(ideal),
-            center_nm + 3.0 * fwhm_nm,
-        ),
-        CoatSpec::Nd { .. } => (400.0, 700.0),
-        CoatSpec::Curve { wavelengths_nm, .. } => (
-            wavelengths_nm.first().copied().unwrap_or(400.0),
-            wavelengths_nm.last().copied().unwrap_or(700.0),
-        ),
-        CoatSpec::Table { rows, .. } => {
-            let (lo, hi) = rows.iter().fold((f64::MAX, f64::MIN), |(a, b), r| {
-                (a.min(r[1] * 1e3), b.max(r[1] * 1e3))
-            });
-            if lo < hi {
-                (lo, hi)
-            } else {
-                (lo - 50.0, lo + 50.0)
-            }
-        }
-    }
-}
-
-/// 入射角 a に近い角の行の、波長 [nm] と透過（Ts・Tp の平均）
-fn curve_at(spec: &CoatSpec, a: f64) -> Result<Vec<[f64; 2]>, String> {
-    let t = spec.table()?;
-    let Some((_, rows)) = t
-        .iter()
-        .min_by(|x, y| (x.0 - a).abs().total_cmp(&(y.0 - a).abs()))
-    else {
-        return Ok(Vec::new());
-    };
-    Ok(rows
-        .iter()
-        .map(|r| [r[0] * 1e3, 0.5 * (r[3] + r[4])])
-        .collect())
 }
 
 fn curve_plot(ui: &mut Ui, id: egui::Id, spec: &CoatSpec, height: f32) {
-    let p0 = match curve_at(spec, 0.0) {
-        Ok(p) => p,
+    let c = match definitions::curves(spec) {
+        Ok(c) => c,
         Err(e) => {
             ui.colored_label(ui.visuals().error_fg_color, lensbench_core::i18n::tr(&e));
             return;
         }
     };
-    // 角度で変わる膜（理想フィルタ・表）だけ 45° も
-    let tilted = matches!(
-        spec,
-        CoatSpec::Longpass { .. }
-            | CoatSpec::Shortpass { .. }
-            | CoatSpec::Bandpass { .. }
-            | CoatSpec::Notch { .. }
-            | CoatSpec::Table { .. }
-    );
-    let p45 = if tilted {
-        curve_at(spec, 45.0).unwrap_or_default()
-    } else {
-        Vec::new()
-    };
-    let (lo, hi) = view_range(spec);
-    let clip = |p: Vec<[f64; 2]>| -> Vec<[f64; 2]> {
-        let m = (hi - lo) * 0.05;
-        p.into_iter()
-            .filter(|q| q[0] >= lo - m && q[0] <= hi + m)
-            .collect()
-    };
+    let ((lo, hi), [p0, p45]) = (c.range, c.lines);
     let plot = Plot::new(id)
         .height(height)
         .legend(Legend::default())
@@ -605,10 +321,10 @@ fn curve_plot(ui: &mut Ui, id: egui::Id, spec: &CoatSpec, height: f32) {
         .x_axis_label(tr("Wavelength [nm]"))
         .y_axis_label(tr("Transmission"));
     lensbench_gui_kit::plot_tools::nav(ui, plot, true, |pl| {
-        pl.line(Line::new(trf("{}°", &[&0]), clip(p0)).color(theme::series(0)));
+        pl.line(Line::new(trf("{}°", &[&0]), p0).color(theme::series(0)));
         if !p45.is_empty() {
             pl.line(
-                Line::new(trf("{}°", &[&45]), clip(p45))
+                Line::new(trf("{}°", &[&45]), p45)
                     .color(theme::series(1))
                     .style(LineStyle::Dashed { length: 6.0 }),
             );
@@ -616,96 +332,18 @@ fn curve_plot(ui: &mut Ui, id: egui::Id, spec: &CoatSpec, height: f32) {
     });
 }
 
-/// 膜の欄の補完の候補: 「定義」のタブで定義した膜（defined）の後に、拡張が登録した膜の一覧の膜（同じ名前は 1 つ）
-pub(crate) fn candidates<'a>(defined: impl Iterator<Item = &'a String>) -> Vec<String> {
-    let mut v: Vec<String> = defined.cloned().collect();
-    for n in lensbench_core::ext::current().coating_names() {
-        if !v.iter().any(|d| d.eq_ignore_ascii_case(&n)) {
-            v.push(n);
-        }
-    }
-    v
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    /// 読めなかったのは、開いて待っているときだけ出す
     #[test]
-    fn candidates_add_registered_coatings() {
-        use lensbench_core::usercoating::CoatingSet;
-        let mut e = lensbench_core::ext::Ext::default();
-        e.add_coating_catalog(
-            "T",
-            CoatingSet::parse_dat("COAT REG_AR\nM 0.25\nCOAT bp\nM 0.1\n").unwrap(),
-        );
-        let defined = ["BP".to_string()];
-        let v = lensbench_core::ext::with(std::sync::Arc::new(e), || candidates(defined.iter()));
-        // 定義した膜が先、同じ名前（大文字小文字は問わない）は 1 つ
-        assert_eq!(v, ["BP", "REG_AR"]);
-    }
-
-    /// serve の coatings の tables を一覧に。読めなかったのは開いて待っているときだけ出す
-    #[test]
-    fn system_tables_from_serve() {
+    fn a_failure_is_shown_only_while_waiting() {
         let mut t = SysTables::default();
         t.failed("x");
         assert!(t.list.is_none());
-        t.took(&serde_json::json!([
-            { "coat": "A", "origin": "system", "rows": [[0, 0.55, 0.1, 0.1, 0.9, 0.9]], "phase": [[0, 180, 0, 0]] },
-            { "coat": "B", "rows": "bad" },
-        ]));
-        let l = t.list.clone().unwrap().unwrap();
-        assert_eq!(l.len(), 1);
-        assert_eq!(l[0].phase, [[0.0, 180.0, 0.0, 0.0]]);
-        assert_eq!(l[0].rows, [[0.0, 0.55, 0.1, 0.1, 0.9, 0.9]]);
-        (t.open, t.list) = (true, None);
+        t.open = true;
         t.failed("no system");
         assert_eq!(t.list, Some(Err("no system".to_string())));
-    }
-
-    #[test]
-    fn kinds_round_trip_and_curves() {
-        let s = CoatSpec::Bandpass {
-            center_nm: 550.0,
-            fwhm_nm: 20.0,
-            ideal: ideal(),
-        };
-        for (k, _) in KINDS {
-            let t = with_kind(&s, k);
-            assert_eq!(kind_of(&t), *k);
-            assert!(t.table().is_ok(), "{k}");
-        }
-        // 帯域の中心で透過が高く、外で低い。45° では短波長側へずれる
-        let c0 = curve_at(&s, 0.0).unwrap();
-        let at = |c: &[[f64; 2]], l: f64| {
-            c.iter()
-                .min_by(|a, b| (a[0] - l).abs().total_cmp(&(b[0] - l).abs()))
-                .unwrap()[1]
-        };
-        assert!(at(&c0, 550.0) > 0.9);
-        assert!(at(&c0, 600.0) < 1e-3);
-        let c45 = curve_at(&s, 45.0).unwrap();
-        assert!(at(&c45, 550.0) < at(&c0, 550.0));
-        let (lo, hi) = view_range(&s);
-        assert!(
-            (lo - 490.0 * (0.875f64).sqrt()).abs() < 1e-9 && hi == 610.0,
-            "{lo} {hi}"
-        );
-    }
-
-    #[test]
-    fn project_coatings_json() {
-        let mut m = BTreeMap::new();
-        m.insert(
-            "LP".to_string(),
-            CoatSpec::Longpass {
-                edge_nm: 600.0,
-                ideal: ideal(),
-            },
-        );
-        let v = serde_json::to_value(&m).unwrap();
-        assert_eq!(v["LP"]["type"], "longpass");
-        assert_eq!(v["LP"]["edge_nm"], 600.0);
     }
 }

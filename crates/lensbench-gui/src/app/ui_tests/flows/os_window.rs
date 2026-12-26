@@ -360,7 +360,7 @@ fn flow_os_window_asks_in_front() {
         let mut d = Drive::quiet("os window ask", open(P5));
         let mut p = d.app().c.d.doc.truth_ref().clone();
         p.sources = vec![lensbench_docedit::beam_doc::new_source(&[])];
-        p.beams = crate::combo::beams::added(&p).1;
+        p.beams = lensbench_gui_model::beams::added(&p).1;
         p.beams[0].source = Some(p.sources[0].id.clone());
         let ops = lensbench_project::doc_ops::diff(d.app().c.d.doc.truth_ref(), &p);
         d.h.state_mut().c.apply_fig(FigAct::Doc(ops));

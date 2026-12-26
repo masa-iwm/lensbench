@@ -312,15 +312,14 @@ impl App {
     fn nsc_request(&mut self, ctx: &egui::Context) {
         match crate::nsc_view::take_request(ctx) {
             Some(crate::nsc_view::NscAct::AddBeam { path, turn }) => {
-                let r = combo::beams::add_stray(self.c.d.doc.truth_ref(), path, turn).and_then(
-                    |(name, ops)| {
+                let r = lensbench_gui_model::beams::add_stray(self.c.d.doc.truth_ref(), path, turn)
+                    .and_then(|(name, ops)| {
                         let added = !ops.is_empty();
                         if added {
                             self.c.apply_doc_ops(&ops)?;
                         }
                         Ok((name, added))
-                    },
-                );
+                    });
                 match r {
                     Ok((name, true)) => self.c.info(trf("Added the beam {}", &[&name])),
                     Ok((name, false)) => self

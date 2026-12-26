@@ -4,34 +4,12 @@
 
 use super::*;
 use crate::coat_defs;
+use lensbench_gui_model::definitions::{add, kind_label, set, shown, DefSel};
 use lensbench_project::doc_ops::DocOp;
 use lensbench_project::Project;
 
-/// 一覧で選んだ物
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub(crate) enum DefSel {
-    /// 最初のコーティング（無ければ案内）
-    #[default]
-    First,
-    /// コーティング（名前）
-    Coat(String),
-    /// システムの表のコーティングを写す一覧
-    System,
-    /// 実測表のファイル
-    Tables,
-    /// ガラス置換のテンプレート
-    Template,
-}
-
 /// 一覧の列の幅
 const LIST: f32 = 200.0;
-
-/// プロジェクトの最上位の項目 key を v にする操作
-fn set(key: &str, v: impl serde::Serialize) -> Option<DocOp> {
-    let v = serde_json::to_value(v).ok()?;
-    let fields = serde_json::Map::from_iter([(key.to_string(), v)]);
-    Some(DocOp::SetProject { fields, rows: None })
-}
 
 /// 一覧の 1 行（名前と、弱い字の説明）
 fn item(ui: &mut Ui, on: bool, name: &str, note: &str) -> bool {
@@ -117,30 +95,19 @@ impl Core {
     }
 }
 
-/// 選び sel で出す物: 文書 p に無いコーティングなら最初の物
-fn shown(sel: &DefSel, p: &Project) -> DefSel {
-    match sel {
-        DefSel::Coat(n) if p.coatings.contains_key(n) => sel.clone(),
-        DefSel::First | DefSel::Coat(_) => {
-            (p.coatings.keys().next()).map_or(DefSel::First, |n| DefSel::Coat(n.clone()))
-        }
-        _ => sel.clone(),
-    }
-}
-
 /// 左の一覧: 選ぶか、コーティングを足す
 fn list(ui: &mut Ui, p: &Project, sel: &mut DefSel) -> Option<DocOp> {
     let mut op = None;
     head(ui, tr("Coatings"));
     for (n, spec) in &p.coatings {
         let on = matches!(sel, DefSel::Coat(x) if x == n);
-        if item(ui, on, n, coat_defs::kind_label(spec)) {
+        if item(ui, on, n, kind_label(spec)) {
             *sel = DefSel::Coat(n.clone());
         }
     }
     if ui.button(tr("＋ Add coating")).clicked() {
         let mut v = p.coatings.clone();
-        let n = coat_defs::add(&mut v);
+        let n = add(&mut v);
         op = set("coatings", v);
         *sel = DefSel::Coat(n);
     }
@@ -231,28 +198,5 @@ fn detail(
             crate::sysset::glass_tpl::ui(ui, &mut g);
             (g != p.glass_template).then(|| set("glass_template", g))?
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// 文書に無いコーティングの選びは最初の物を出し、選びそのものは変えない（文書が届けばその物に）
-    #[test]
-    fn missing_coating_shows_first() {
-        let mut p = Project::from_json(
-            r#"{"name": "t", "wavelengths": [{"um": 0.55}], "blocks": [],
-                "aperture": {"type": "epd", "value": 1.0}}"#,
-        )
-        .unwrap();
-        let sel = DefSel::Coat("B".into());
-        assert!(shown(&sel, &p) == DefSel::First);
-        let add = |p: &mut Project| coat_defs::add(&mut p.coatings);
-        let a = add(&mut p);
-        assert!(shown(&sel, &p) == DefSel::Coat(a.clone()));
-        let b = add(&mut p);
-        assert!(shown(&DefSel::Coat(b.clone()), &p) == DefSel::Coat(b));
-        assert!(shown(&DefSel::Tables, &p) == DefSel::Tables);
     }
 }
