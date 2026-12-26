@@ -1276,6 +1276,9 @@ impl<'a> SwapSearch<'a> {
                 param: s.param_name(v.param),
                 x0: fin(r.x0[q]),
                 x: fin(r.x[q]),
+                own: (pr.configs[k.unwrap_or(0)].param_rest(name))
+                    .filter(|rest| *rest != 0.0)
+                    .and_then(|rest| fin(r.x[q] - rest)),
                 state: k.map(|k| self.spec.states[k].clone()),
             })
             .collect();

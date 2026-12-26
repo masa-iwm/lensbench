@@ -30,6 +30,8 @@ pub fn apply_ops<R>(
     }
     let on = first.as_deref().unwrap_or(now);
     // 置く先の空気が前のブロックで指せない形は断る
-    let ops = insert_row_ops(on, row).ok_or_else(|| tr("This value cannot be changed here"))??;
+    let state = base.and_then(|b| b.state());
+    let ops =
+        insert_row_ops(on, row, state).ok_or_else(|| tr("This value cannot be changed here"))??;
     doc_ops::diff(now, &doc_ops::apply(on, &ops)?)
 }

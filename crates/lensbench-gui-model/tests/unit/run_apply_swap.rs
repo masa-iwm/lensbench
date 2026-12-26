@@ -105,6 +105,65 @@ fn the_object_gap_goes_into_the_object_distance() {
     );
 }
 
+/// 状態ごとの変数の値は、その状態の値になる（基本の間隔とほかの状態は変えない）。ほかの状態から写して
+/// いる値には入れず、理由を出す。共通の変数は、値を変えている状態にも入る
+#[test]
+fn per_state_gaps_go_into_the_states() {
+    let gap =
+        |s: &str, x: f64| json!({"name": "L1_air.t", "param": "L1_air.t", "state": s, "x": x});
+    let put = |start: &Project, vars: Value| {
+        let mut runs: Runs<()> = Runs::default();
+        let base = Base::of(start, &GuiView::default());
+        let id = runs.begin(RunKind::Swap, json!({}), false, Some(base));
+        let mut row = set("A1", 0.0);
+        row.fit.as_mut().unwrap().vars = serde_json::from_value(vars).unwrap();
+        let ops = apply_ops(&runs, id, &row, start)?;
+        doc_ops::apply(start, &ops)
+    };
+    let mut v = serde_json::to_value(doc()).unwrap();
+    let states = v["states"].as_array_mut().unwrap();
+    states.push(json!({"name": "c"}));
+    let start = Project::from_json(&v.to_string()).unwrap();
+    let vars = json!([gap("a", 11.0), gap("b", 22.0)]);
+    let p = put(&start, vars.clone()).unwrap();
+    assert_eq!(blocks(&p)[0]["source"]["catalog"]["part"], "A1");
+    let air = &blocks(&p)[1];
+    assert_eq!((&air["id"], &air["t"]), (&json!("L1_air"), &json!(5.0)));
+    let t = |k: usize| serde_json::to_value(&p.states[k].set).unwrap()["L1_air"]["t"].clone();
+    assert_eq!([t(0), t(1), t(2)], [json!(11.0), json!(22.0), Value::Null]);
+
+    v["blocks"][1]["id"] = json!("L1_air");
+    let picks = json!([{"to": {"block": "L1_air", "item": "t"}, "from": "a"}]);
+    v["states"][1]["picks"] = picks;
+    let picked = Project::from_json(&v.to_string()).unwrap();
+    let e = put(&picked, vars).unwrap_err();
+    assert!(e.contains("picks this value up"), "{e}");
+    // a を写している b に、a と同じ値なら入る
+    let same = json!([gap("a", 11.0), gap("b", 11.0)]);
+    let p = put(&picked, same).unwrap();
+    assert_eq!(blocks(&p.with_state("b").unwrap())[1]["t"], 11.0);
+
+    // 共通の変数: 見ていた状態 a が値を変えていれば a だけ、変えていなければ基本
+    v["states"] = json!([{"name": "a", "set": {"L1_air": {"t": 7.0}}}, {"name": "b"}]);
+    let over = Project::from_json(&v.to_string()).unwrap();
+    for (state, want) in [("a", [5.0, 11.0]), ("b", [11.0, 7.0])] {
+        let view = GuiView {
+            state: Some(state.into()),
+            ..Default::default()
+        };
+        let mut runs: Runs<()> = Runs::default();
+        let base = Base::of(&over, &view);
+        let id = runs.begin(RunKind::Swap, json!({}), false, Some(base));
+        let ops = apply_ops(&runs, id, &set("A1", 11.0), &over).unwrap();
+        let p = doc_ops::apply(&over, &ops).unwrap();
+        let of_a = &p.states[0].set["L1_air"]["t"];
+        assert_eq!(
+            [&blocks(&p)[1]["t"], of_a],
+            [&json!(want[0]), &json!(want[1])]
+        );
+    }
+}
+
 /// 前の型番から付けた名前の玉は、入れた品の型番の名前になり、状態・最適化の変数の参照も付いていく。続けて別の組を
 /// 入れても同じ。人が付けた名前（L2）は変えない
 #[test]

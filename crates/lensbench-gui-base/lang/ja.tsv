@@ -3417,6 +3417,7 @@ With a block selected: rename the element or group	ブロックを選んでい�
 Rename the element or group	要素・群の名前を変える
 The system changed after this search started, so its sets cannot be put in. Undo the changes to put one in, or search again	探索を始めた後にシステムが変わったので、この結果の組は入れられません。変更を元に戻すと入れられます。もう一度探索することもできます
 Variable {} cannot be put into the system (the length before the first surface is not known)	変数 {} はシステムに入れられません（最初の面の前の長さが決まりません）
+Variable {} cannot be put into the system (a state picks this value up from another state)	変数 {} はシステムに入れられません（この値をほかの状態から写している状態があります）
 Object → first surface	物体 → 最初の面
 Against	横軸
 Airy radius	エアリー半径

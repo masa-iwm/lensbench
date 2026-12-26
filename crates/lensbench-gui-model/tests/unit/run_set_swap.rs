@@ -206,7 +206,7 @@ fn ideal_and_pair_rows_go_in_like_swap_write() {
         for r in rows.iter().take(3) {
             let (want, notes) = s.fitted_project(r).unwrap();
             assert!(notes.is_empty(), "{notes:?}");
-            let ops = insert_row_ops(&p, r)
+            let ops = insert_row_ops(&p, r, None)
                 .expect("the document is in the combination's shape")
                 .unwrap();
             let got = lensbench_project::doc_ops::apply(&p, &ops).unwrap();
@@ -247,9 +247,70 @@ fn a_row_on_an_edited_lens_goes_in_like_swap_write() {
     .unwrap();
     let r = &s.run(Some(1))[0];
     let (want, _) = s.fitted_project(r).unwrap();
-    let ops = insert_row_ops(&p, r).unwrap().unwrap();
+    let ops = insert_row_ops(&p, r, None).unwrap().unwrap();
     let got = lensbench_project::doc_ops::apply(&p, &ops).unwrap();
     let blocks = |p: &Project| serde_json::to_value(&p.blocks).unwrap();
     assert_eq!(blocks(&got), blocks(&want));
     assert!(blocks(&got)[k].get("surface_edits").is_none());
+}
+
+/// 値を変えている状態で回した共通の変数・状態ごとの変数・群の移動の隣の間隔・物体距離を入れた文書は、どの状態でも回したときの
+/// 系になる（同じ組を同じ設定で評価し直すと、始めの評価関数が結果の評価関数と同じ）。回さない状態は変えない。`swap --write` も同じ
+#[test]
+fn a_row_searched_in_states_gives_the_searched_systems() {
+    let cat = LensCatalog::load(&[root().join("examples/lenses/LB")], &[&ZmxFileSource]).unwrap();
+    let env = Env {
+        step_files: None,
+        base: root().join("examples/projects"),
+        glass_dirs: vec![root().join("tests/glass")],
+        catalog: None,
+    };
+    let text = std::fs::read_to_string(root().join("examples/projects/P18_swap_two.json")).unwrap();
+    let mut v: serde_json::Value = serde_json::from_str(&text).unwrap();
+    let bs = v["blocks"].as_array_mut().unwrap();
+    let k = bs.iter().position(|b| b["id"] == "B").unwrap();
+    bs[k] = json!({"type": "group", "id": "G", "shift": 0.4, "blocks": [bs[k].clone()]});
+    v["object_distance"] = json!(300.0);
+    v["states"] = json!([
+        {"name": "near", "set": {"gap": {"t": 9.0}}, "system": {"object_distance": 250.0}},
+        {"name": "far"},
+        {"name": "other", "set": {"gap": {"t": 1.0}}},
+    ]);
+    let p = Project::from_json(&v.to_string()).unwrap();
+    let both = json!({"slots": [{"block": "A"}], "vars": ["gap.t=0.5:20", "0.t=100:500"],
+        "states": ["near", "far"], "state_vars": ["bfl.t=1:200"], "iters": 5});
+    let one = json!({"slots": [{"block": "A"}], "vars": ["gap.t=0.5:20", "bfl.t=1:200", "0.t=100:500"],
+        "state": "near", "iters": 5});
+    for sp in [both, one] {
+        let search = |p: &Project, sp: &serde_json::Value| {
+            let spec = SwapSpec::from_json(&sp.to_string()).unwrap();
+            let s = SwapSearch::new(p, &env, &cat, spec).unwrap();
+            let r = s.run(Some(1)).remove(0);
+            let (q, notes) = s.fitted_project(&r).unwrap();
+            assert!(notes.is_empty(), "{notes:?}");
+            (r, q)
+        };
+        let (r, written) = search(&p, &sp);
+        let fit = r.fit.as_ref().unwrap();
+        // 群の移動の分は、空気の値に入れない
+        let gap = &fit.vars[0];
+        assert!((gap.x.unwrap() - gap.own().unwrap() - 0.4).abs() < 1e-12);
+        let ops = insert_row_ops(&p, &r, sp["state"].as_str()).unwrap();
+        let put = lensbench_project::doc_ops::apply(&p, &ops.unwrap()).unwrap();
+        for q in [&written, &put] {
+            assert_eq!(q.states[2], p.states[2]);
+            let mut again = sp.clone();
+            let l = &r.lenses[0];
+            again["slots"][0]["parts"] = json!([{"vendor": l.vendor, "part": l.part}]);
+            let (x, _) = search(q, &again);
+            let (a, b) = (x.fit.unwrap().merit0.unwrap(), fit.merit.unwrap());
+            assert!((a - b).abs() < 1e-9 * b, "{a} {b}");
+        }
+        // 1 つの状態で回して書き出したプロジェクトは、状態を当てなくてもその状態の系
+        if sp["state"].is_string() {
+            let air = |q: &Project| serde_json::to_value(&q.blocks).unwrap()[k - 1].clone();
+            assert_eq!(air(&written)["t"], json!(gap.own().unwrap()));
+            assert_eq!(air(&put)["t"], air(&p)["t"]);
+        }
+    }
 }

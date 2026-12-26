@@ -1,6 +1,9 @@
 //! 差し替え探索の結果の型（[`super`]、JSON の形）
 
 use super::*;
+use crate::swap_write::{holds, object_length, object_writes, Written};
+use lensbench_project::doc_ops::find_block;
+use lensbench_project::value_at::{ItemAt, ValueAt};
 
 /// 評価関数の小さい順（評価できなかった組は後ろ）、同じなら番号の順
 pub fn sort_results(v: &mut [SwapResult]) {
@@ -128,6 +131,16 @@ pub struct SwapFit {
     pub states: Option<Vec<SwapState>>,
 }
 
+impl SwapFit {
+    /// 回した状態の名前。複数の状態で回していなければ、その回の状態 state（無ければ基本だけで空）
+    pub fn states_run(&self, state: Option<&str>) -> Vec<String> {
+        match &self.states {
+            Some(v) => v.iter().map(|s| s.state.clone()).collect(),
+            None => state.map(str::to_string).into_iter().collect(),
+        }
+    }
+}
+
 /// 最適化した変数
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct SwapVar {
@@ -135,9 +148,20 @@ pub struct SwapVar {
     pub param: String,
     pub x0: Option<f64>,
     pub x: Option<f64>,
+    /// 名前の空気だけの値（`x` から、群の移動と、合わさったほかの間隔の分を除いたもの。プロジェクトの空気に書ける）。
+    /// `x` と同じなら無し
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub own: Option<f64>,
     /// 状態ごとの変数の状態の名前
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub state: Option<String>,
+}
+
+impl SwapVar {
+    /// 名前のブロックの項目に書く値
+    pub fn own(&self) -> Option<f64> {
+        self.own.or(self.x).filter(|x| x.is_finite())
+    }
 }
 
 /// 状態ごとの像の評価関数と焦点距離
@@ -183,7 +207,8 @@ impl Pick {
 
 impl SwapSearch<'_> {
     /// 結果 r の組で差し替え、最適化した変数の値を入れたプロジェクトと、入れられなかった変数の説明。入れるのは id のある
-    /// 空気の厚さ（`id.t`）・物体面から最初の面まで（`0.t`）・群の移動（`id.shift`）で、展開した系の値の変わった分を足す。状態ごとの変数と面のパラメータは入れない。
+    /// 空気の厚さ（`id.t`）・物体面から最初の面まで（`0.t`）・群の移動（`id.shift`）。状態ごとの変数はその状態の値に、
+    /// 共通の変数は基本の値と、その値を変えている状態（回した状態だけ）の値に入れる。面のパラメータは入れない。
     /// 理想レンズと 2 枚組の所は玉（と空気）のブロックに置き換わる（[`Slot::block`]・[`Slot::pair`]）
     pub fn fitted_project(&self, r: &SwapResult) -> lensbench_core::Result<(Project, Vec<String>)> {
         let mut p = self.project(r.i)?;
@@ -191,66 +216,89 @@ impl SwapSearch<'_> {
         let Some(fit) = &r.fit else {
             return Ok((p, notes));
         };
-        let look = |v: &str, q: &str| self.cat.zmx(v, q);
-        let env = Env {
-            step_files: None,
-            base: self.dir.clone(),
-            glass_dirs: self.glass_dirs.clone(),
-            catalog: Some(&look),
+        // 1 つの状態で回したときの p は、その状態を当てたもの: 基本（当てた値）と、状態の一覧に残るその状態の両方に書く
+        let runs = match &self.spec.state {
+            Some(n) => vec![Vec::new(), vec![n.clone()]],
+            None => vec![self.spec.states.clone()],
         };
-        let x = expand(
-            &p,
-            &env,
-            &ExpandOpts {
-                cache: Some(&self.lenses),
-                ..Default::default()
-            },
-        )?;
-        let mut object = None;
-        for v in &fit.vars {
-            let (Some(val), None) = (v.x, &v.state) else {
-                notes.push(format!(
-                    "variable {} is not written (per-state value)",
-                    v.name
-                ));
-                continue;
-            };
-            // 物体面の厚さは、前の空気が決まった後で
-            if v.name == "0.t" && p.object_distance.is_some() {
-                object = Some(val);
-                continue;
-            }
-            // 展開した系の値 b がブロックの値と同じなら最適化した値をそのまま入れ、違えば（群の移動の入った間隔など）変わった分を足す
-            let set = |old: &mut f64, b: f64| *old = if *old == b { val } else { *old + (val - b) };
-            let base = var_param(&x.system, &x.gaps, &v.name).and_then(|q| x.system.get_param(q));
-            let (id, k) = v.name.rsplit_once('.').unwrap_or((&v.name, ""));
-            let ok = match (find_block_mut(&mut p.blocks, id.trim()), k.trim(), base) {
-                (Some(Block::Air { t, .. }), "t", Ok(b)) => {
-                    set(t, b);
-                    true
+        for used in &runs {
+            for n in write_vars(&mut p, fit, used) {
+                if !notes.contains(&n) {
+                    notes.push(n);
                 }
-                (Some(Block::Group { shift, .. }), "shift", Ok(b)) => {
-                    set(shift, b);
-                    true
-                }
-                _ => false,
-            };
-            if !ok {
-                notes.push(format!(
-                    "variable {} is not written (only air thickness id.t, the object distance 0.t and group shift id.shift)",
-                    v.name
-                ));
-            }
-        }
-        if let Some(val) = object {
-            match lensbench_project::rows::front(&p) {
-                Some(front) => p.object_distance = Some(val - front),
-                None => notes.push(
-                    "variable 0.t is not written (the length before the first surface is not known)"
-                        .into(),
-                ),
             }
         }
         Ok((p, notes))
     }
+}
+
+/// 最適化した変数の値を、状態 used で回したものとしてプロジェクト p に書く。書けなかった変数の説明を返す
+fn write_vars(p: &mut Project, fit: &SwapFit, used: &[String]) -> Vec<String> {
+    let mut notes = Vec::new();
+    // 物体面の厚さは、前の空気が決まった後で
+    let (object, blocks): (Vec<&SwapVar>, Vec<&SwapVar>) =
+        (fit.vars.iter()).partition(|v| v.name == "0.t" && p.object_distance.is_some());
+    for v in blocks {
+        let (id, k) = v.name.rsplit_once('.').unwrap_or((&v.name, ""));
+        let (id, k) = (id.trim(), k.trim());
+        let known = matches!(
+            (find_block_mut(&mut p.blocks, id), k),
+            (Some(Block::Air { .. }), "t") | (Some(Block::Group { .. }), "shift")
+        );
+        let Some(x) = v.own().filter(|_| known) else {
+            notes.push(format!(
+                "variable {} is not written (only air thickness id.t, the object distance 0.t and group shift id.shift)",
+                v.name
+            ));
+            continue;
+        };
+        let at = ValueAt::Item(ItemAt {
+            block: id.into(),
+            item: k.into(),
+        });
+        let to = Written::of(p, used, v.state.as_deref(), &at);
+        if to.base {
+            match find_block_mut(&mut p.blocks, id) {
+                Some(Block::Air { t, .. }) => *t = x,
+                Some(Block::Group { shift, .. }) => *shift = x,
+                _ => {}
+            }
+        }
+        for st in p.states.iter_mut().filter(|s| to.states.contains(&s.name)) {
+            let set = st.set.entry(id.to_string()).or_default();
+            set.insert(k.to_string(), json!(x));
+        }
+        if !holds(p, used, v, |q| match find_block(&q.blocks, id) {
+            Some(Block::Air { t, .. }) => Some(*t),
+            Some(Block::Group { shift, .. }) => Some(*shift),
+            _ => None,
+        }) {
+            notes.push(picked_note(&v.name));
+        }
+    }
+    for v in object {
+        let put =
+            v.x.and_then(|x| object_writes(p, used, v.state.as_deref(), x));
+        let Some((base, states)) = put else {
+            notes.push(
+                "variable 0.t is not written (the length before the first surface is not known)"
+                    .into(),
+            );
+            continue;
+        };
+        p.object_distance = base.or(p.object_distance);
+        for (n, d) in states {
+            for st in p.states.iter_mut().filter(|s| s.name == n) {
+                st.system.insert("object_distance".into(), json!(d));
+            }
+        }
+        if !holds(p, used, v, object_length) {
+            notes.push(picked_note(&v.name));
+        }
+    }
+    notes
+}
+
+fn picked_note(name: &str) -> String {
+    format!("variable {name} does not reach every state (a state picks the value up from another state)")
 }

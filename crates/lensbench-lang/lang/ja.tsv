@@ -1675,7 +1675,7 @@ slot {}: no pairs whose focal length is in the range	所 {}: 焦点距離が範�
 pair of {block}: gap_range must be finite with min ≤ gap ≤ max	{block} の 2 枚組: gap_range は有限で、下限 ≤ gap ≤ 上限にしてください
 pair of {block}: too many pairs to try ({trials}, limit {MAX_PAIR_TRIALS}; narrow the filter or use same)	{block} の 2 枚組: 試す組が多すぎます（{trials}、上限 {MAX_PAIR_TRIALS}。filter で絞るか same にしてください）
 swap --write: no combination was evaluated	swap --write: 評価できた組がありません
-variable {} is not written (per-state value)	変数 {} は書き込みません（状態ごとの値）
+variable {name} does not reach every state (a state picks the value up from another state)	変数 {name} が届かない状態があります（値をほかの状態から写している状態）
 variable {} is not written (only air thickness id.t, the object distance 0.t and group shift id.shift)	変数 {} は書き込みません（書き込むのは空気の厚み id.t・物体距離 0.t・群の移動 id.shift だけ）
 variable 0.t is not written (the length before the first surface is not known)	変数 0.t は書き込みません（最初の面の前の長さが決まりません）
 no {} {} in the lens catalogs	レンズカタログに {} {} がありません

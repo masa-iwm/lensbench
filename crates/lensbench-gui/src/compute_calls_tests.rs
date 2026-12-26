@@ -147,6 +147,11 @@ const USES: &[(&str, &str)] = &[
     ("lensbench_design::swap::is_ideal_lens", "決まり"),
     ("lensbench_design::swap::pair_gap_var", "決まり"),
     ("lensbench_design::swap::placed_blocks", "決まり"),
+    // 間隔・物体距離を基本と状態のどこに書くか（swap --write と同じ。文書だけを読む）
+    ("lensbench_design::swap_write::Written", "決まり"),
+    ("lensbench_design::swap_write::holds", "決まり"),
+    ("lensbench_design::swap_write::object_length", "決まり"),
+    ("lensbench_design::swap_write::object_writes", "決まり"),
     // lensbench_core
     ("lensbench_core::pupil::Apodization", "型"),
     ("lensbench_core::system::", "型"),

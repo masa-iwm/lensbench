@@ -20,6 +20,7 @@ pub mod plugin_term;
 pub mod plugins;
 pub mod schema;
 pub mod swap;
+pub mod swap_write;
 pub mod term_spec;
 pub mod tol_report;
 pub mod tol_spec;

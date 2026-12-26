@@ -103,7 +103,7 @@ fn put_row(
     t: &lensbench_project::Project,
     row: &SwapResult,
 ) -> Result<lensbench_project::Project, String> {
-    insert_row_ops(t, row)
+    insert_row_ops(t, row, None)
         .expect("the document has ids to point at")
         .and_then(|ops| lensbench_project::doc_ops::apply(t, &ops))
 }

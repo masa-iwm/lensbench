@@ -517,6 +517,11 @@ impl Base {
         }
     }
 
+    /// 始めたときに見ていた状態（光束を見ていれば、光束の状態）
+    pub fn state(&self) -> Option<&str> {
+        self.state.as_deref()
+    }
+
     /// 今の文書と見え方が、始めたときと同じ系か
     pub fn is(&self, truth: &Project, view: &GuiView) -> bool {
         self.is_same(truth, &view.state, &view.beam)

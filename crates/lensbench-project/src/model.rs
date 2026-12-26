@@ -1212,6 +1212,17 @@ impl Project {
         self.state_only(name)
     }
 
+    /// 名前 name（状態・光束・`状態+光束`）の系に当たる状態（[`Project::with_state`] と同じ引き方）。状態の無い光束なら None
+    pub fn state_of(&self, name: &str) -> Option<&State> {
+        let find = |n: &str| self.states.iter().find(|s| s.name == n);
+        match (self.beam(name), find(name), name.split_once('+')) {
+            (Some(b), _, _) => find(b.state.as_deref()?),
+            (None, Some(s), _) => Some(s),
+            (None, None, Some((st, _))) => find(st.trim()),
+            (None, None, None) => None,
+        }
+    }
+
     /// 状態 name（光束は引かない）の変更を当てたプロジェクト（[`Project::with_state`]）
     pub(crate) fn state_only(&self, name: &str) -> lensbench_core::Result<Project> {
         let st: Vec<&State> = self.states.iter().filter(|s| s.name == name).collect();
