@@ -26,6 +26,8 @@ pub(crate) struct SysTables {
     pub(crate) show: bool,
     /// 系の設定の「光源から」（波長と重み）
     pub(crate) waves: crate::sysset::SourceWaves,
+    /// 視野の種類を変えたときの値の換算（系の設定）
+    pub(crate) field_kind: crate::sysset::FieldKindChange,
 }
 
 impl SysTables {

@@ -398,3 +398,59 @@ fn a_shorter_table_is_not_pasted() {
     let p = paste_plan(&sh, &text, (0, 0), None);
     assert_eq!(p.writes, vec![(1, 1, "2".to_string())], "{p:?}");
 }
+
+/// 視野の種類を変えたら、点の値を同じ近軸主光線の値に換算する。換算できないときは数を残し、そう書く
+#[test]
+fn field_values_follow_the_field_type() {
+    // 物体まで 100 mm、入射瞳は面 1 から 20 mm、近軸の倍率 −0.5
+    let finite = json!({"heights_per_slope": {"object": -120.0, "image": 60.0}});
+    let by = ChiefHeights::of(&finite);
+    let form = |k: FieldKind, l: &[[f64; 2]]| {
+        let mut f = blank();
+        f.field_kind = k;
+        f.fields = l.iter().map(|p| FieldPt::xyw(p[0], p[1], 2.0)).collect();
+        f
+    };
+    let turn = |f: &mut SysForm, k: FieldKind, by: ChiefHeights| {
+        let was = std::mem::replace(&mut f.field_kind, k);
+        change_field_kind(f, was, by)
+    };
+    let xy = |f: &SysForm| f.fields.iter().map(|p| [p.x, p.y]).collect::<Vec<_>>();
+    use FieldKind::*;
+    let first = [[0.0, 0.0], [0.0, 0.5], [-3.0, 0.0]];
+    let mut f = form(ObjectHeight, &first);
+    let note = turn(&mut f, Angle, by).unwrap();
+    // −atan(0.5/120) と atan(3/120)
+    assert_eq!(xy(&f), [[0.0, 0.0], [0.0, -0.238731], [1.4321, 0.0]]);
+    assert!(f.fields.iter().all(|p| p.w == 2.0));
+    assert!(
+        note.shown(&f).unwrap().contains("-3 mm → 1.43°"),
+        "{note:?}"
+    );
+    assert!(turn(&mut f, ObjectHeight, by).is_some());
+    assert_eq!(xy(&f), first);
+    // 文は、点か種類をさらに変えたら出さない
+    assert!(note.shown(&f).is_none());
+    turn(&mut f, ParaxialImageHeight, by).unwrap();
+    assert_eq!(xy(&f), [[0.0, 0.0], [0.0, -0.25], [1.5, 0.0]]);
+    // 近軸と実光線の像高は同じ数のまま
+    assert!(turn(&mut f, RealImageHeight, by).is_none());
+    assert_eq!(xy(&f)[2], [1.5, 0.0]);
+
+    // 換算できない: 条件で定める視野、無限遠の系の物体高、組んだ系が無い、90° 以上
+    let far = ChiefHeights::of(&json!({"heights_per_slope": {"object": null, "image": 50.0}}));
+    for (from, to, by, y) in [
+        (Angle, Solve, by, 5.0),
+        (Angle, ObjectHeight, far, 5.0),
+        (ObjectHeight, Angle, ChiefHeights::default(), 5.0),
+        (Angle, ParaxialImageHeight, far, 95.0),
+    ] {
+        let mut f = form(from, &[[0.0, y]]);
+        let note = turn(&mut f, to, by).unwrap();
+        assert_eq!(xy(&f), [[0.0, y]]);
+        assert!(note.shown(&f).unwrap().contains("not converted"));
+    }
+    // 軸上だけなら何も言わない
+    let mut f = form(ObjectHeight, &[[0.0, 0.0]]);
+    assert!(turn(&mut f, Angle, ChiefHeights::default()).is_none());
+}

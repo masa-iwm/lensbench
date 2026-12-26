@@ -7,6 +7,7 @@
 //! 絞りの位置・物体距離・最初の空気・光源やカメラに合わせる計算は、系の答えや serve が要るので GUI の側で描く
 
 mod detector;
+mod field_kind;
 mod sheets;
 
 use lensbench_core::pupil::Apodization;
@@ -24,6 +25,7 @@ pub use detector::{
     camera_specs, fit_params, fit_problems, keep_sensor, mount_ids, notes_of, sensor_is_ref,
     FIT_COUNT, FIT_SCALE,
 };
+pub use field_kind::{change_field_kind, ChiefHeights, FieldNote};
 pub use sheets::{FieldSheet, WaveSheet, VIG};
 
 /// 系の設定の共通の値
@@ -265,7 +267,7 @@ pub fn clips() -> Vec<Row<SysForm>> {
 
 // ---- 視野・波長 ----
 
-/// 視野の種類
+/// 視野の種類（選んだら、点の値は [`change_field_kind`] で換算する）
 pub fn field_kind() -> Row<SysForm> {
     Row::pick(
         tr("Field type"),

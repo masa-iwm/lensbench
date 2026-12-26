@@ -30,6 +30,17 @@ fn defocus(s: &lensbench_core::system::System) -> Option<f64> {
     z.is_finite().then_some(z * s.light_dir(s.image()))
 }
 
+/// 物体空間の傾き（tan）1 の近軸主光線の、物体の高さと近軸の像高 [mm]。視野の種類を変えるときの値の換算に使う。
+/// 無限遠の物体の高さと、有限にならない値は None
+fn heights_per_slope(s: &lensbench_core::system::System) -> Value {
+    let slope = s.angle_chief_scale(45.0);
+    let of = |x: f64| x.is_finite().then_some(x);
+    json!({
+        "object": of(slope).filter(|_| !s.infinite()),
+        "image": of(slope * s.paraxial().chief_parimage_per_unit),
+    })
+}
+
 impl Analysis for Info {
     type Params = InfoParams;
     type Output = Value;
@@ -45,7 +56,7 @@ impl Analysis for Info {
         let d = report::system_data(s);
         let src = cx.source;
         Ok(json!({
-            "paraxial_defocus": defocus(s),
+            "paraxial_defocus": defocus(s), "heights_per_slope": heights_per_slope(s),
             "name": s.name, "wavelengths_um": s.wavelengths, "primary": s.primary + 1,
             "fields": s.fields.iter().map(|f| [f.x, f.y]).collect::<Vec<_>>(),
             "effl": d.effl, "epd": d.epdi, "enpp": d.enpp, "exp_diameter": d.expd,

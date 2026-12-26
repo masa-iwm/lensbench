@@ -268,7 +268,7 @@ fn base_body(ui: &mut Ui, c: &mut SysWin, cats: &[String], faces: Faces, tables:
 }
 
 /// 組合せだけの項目（絞りの径と位置・物体・最初の空気）を共通の欄に差し込む
-struct ComboExtra<'a>(&'a mut SysWin, &'a mut SourceWaves);
+struct ComboExtra<'a>(&'a mut SysWin, &'a mut SourceWaves, &'a mut FieldKindChange);
 
 impl form::Extra for ComboExtra<'_> {
     fn lead_stop(&self) -> bool {
@@ -389,6 +389,16 @@ impl form::Extra for ComboExtra<'_> {
         crate::combo_tree::lead_air_row(ui, c);
     }
 
+    fn after_field_kind(&mut self, ui: &mut Ui, f: &mut SysForm, was: FieldKind) {
+        if f.field_kind != was {
+            self.2.note = sf::change_field_kind(f, was, self.2.by);
+        }
+        if let Some(t) = self.2.note.as_ref().and_then(|n| n.shown(f)) {
+            let weak = theme::weak_text(ui.visuals());
+            ui.label(RichText::new(format!("ℹ {t}")).small().color(weak));
+        }
+    }
+
     fn after_waves(&mut self, ui: &mut Ui, f: &mut SysForm) {
         // 波長を変えると焦点が動く: 像面が離れたままなことと、合わせるボタンをその場に出す
         if let Some(t) = &self.1.defocus {
@@ -404,6 +414,15 @@ impl form::Extra for ComboExtra<'_> {
     fn telecentric(&self) -> bool {
         self.0.sys().object_distance.is_some()
     }
+}
+
+/// 視野の種類を変えたときの値の換算（[`sf::change_field_kind`]）
+#[derive(Debug, Default)]
+pub(crate) struct FieldKindChange {
+    /// 組んである系の値（App が描く前に入れる）
+    pub(crate) by: sf::ChiefHeights,
+    /// 最後に変えたときの文
+    note: Option<sf::FieldNote>,
 }
 
 /// 系の設定の「光源から」: 光束の光源のスペクトル × 検出器の QE から波長と重みを作る（serve の `waves_from_source`）。
@@ -671,7 +690,8 @@ fn body(ui: &mut Ui, c: &mut SysWin, cats: &[String], faces: Faces, tables: &mut
     let id = ui.scope_id().with("sysset");
     let shown = SysForm::of_combo(c);
     let mut f = shown.clone();
-    form::ui(ui, &mut f, &mut ComboExtra(c, &mut tables.waves));
+    let mut extra = ComboExtra(c, &mut tables.waves, &mut tables.field_kind);
+    form::ui(ui, &mut f, &mut extra);
     // 書き戻しは径と開口の値をそろえるので、欄を変えていないのに当てると、描いただけで文書が変わる
     if f != shown {
         f.apply_to(c);

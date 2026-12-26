@@ -10,7 +10,7 @@ use egui::{RichText, Ui};
 use super::{section, Sec};
 use crate::rows_ui;
 use crate::state_table::mark;
-use lensbench_core::system::{AfocalUnit, ApertureKind};
+use lensbench_core::system::{AfocalUnit, ApertureKind, FieldKind};
 use lensbench_docedit::sysset::{field_unit, ApertureField};
 use lensbench_gui_base::i18n::tr;
 use lensbench_gui_kit::theme;
@@ -32,6 +32,8 @@ pub(crate) trait Extra {
     fn after_aperture(&mut self, _ui: &mut Ui, _f: &SysForm) {}
     /// 視野の節の初めの行（物体）
     fn option_rows(&mut self, _ui: &mut Ui) {}
+    /// 視野の種類の欄の後（`was` は描く前の種類）
+    fn after_field_kind(&mut self, _ui: &mut Ui, _f: &mut SysForm, _was: FieldKind) {}
     /// 波長の表の後
     fn after_waves(&mut self, _ui: &mut Ui, _f: &mut SysForm) {}
     /// テレセントリックの欄を出すか
@@ -183,7 +185,7 @@ pub(crate) fn ui(ui: &mut Ui, f: &mut SysForm, ex: &mut dyn Extra) -> bool {
     });
     section(ui, Sec::Fields, |ui| {
         ex.option_rows(ui);
-        fields_ui(ui, f, id, &mut busy);
+        fields_ui(ui, f, ex, id, &mut busy);
     });
     section(ui, Sec::Waves, |ui| {
         waves_ui(ui, f, id, &mut busy);
@@ -202,7 +204,8 @@ pub(crate) fn ui(ui: &mut Ui, f: &mut SysForm, ex: &mut dyn Extra) -> bool {
 }
 
 /// 視野の種類・正規化・点の表
-fn fields_ui(ui: &mut Ui, f: &mut SysForm, id: egui::Id, busy: &mut bool) {
+fn fields_ui(ui: &mut Ui, f: &mut SysForm, ex: &mut dyn Extra, id: egui::Id, busy: &mut bool) {
+    let was = f.field_kind;
     let weak = theme::weak_text(ui.visuals());
     pick(
         ui,
@@ -211,6 +214,7 @@ fn fields_ui(ui: &mut Ui, f: &mut SysForm, id: egui::Id, busy: &mut bool) {
         id.with("fk"),
         Some(SysQ::FieldType),
     );
+    ex.after_field_kind(ui, f, was);
     pick(ui, f, &sf::field_norm(), id.with("fnorm"), None);
     let solve = sf::solve_rows(f);
     if !solve.is_empty() {

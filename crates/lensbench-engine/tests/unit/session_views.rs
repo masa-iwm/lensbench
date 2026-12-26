@@ -246,3 +246,39 @@ fn thermal_lists_the_configurations_and_keeps_the_system() {
     assert!(sess.call("thermal", &json!({ "temps": [] }), None).is_err());
     assert!(sess.call("thermal", &json!({ "temp": [1] }), None).is_err());
 }
+
+/// `info` の、物体空間の傾き 1 の主光線の物体の高さ・像高は、物体距離・入射瞳の位置・近軸の像高と合う
+#[test]
+fn info_tells_the_heights_of_the_chief_ray() {
+    use lensbench_engine::session::Session;
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    for (f, obj) in [("P5_triplet_blocks", None), ("P4_double_pass", Some(100.0))] {
+        let file = root.join(format!("examples/projects/{f}.json"));
+        let sess = Session::new();
+        let glass = [root.join("tests/glass")];
+        let load = json!({ "file": file, "glass_dirs": glass });
+        sess.call("load", &load, None).unwrap();
+        let v = sess
+            .call("analyze", &json!({ "cmd": "info" }), None)
+            .unwrap();
+        let of = |k: &str| v["heights_per_slope"][k].as_f64();
+        let (x, y) = (v["fields"].as_array().unwrap().iter())
+            .map(|p| (p[0].as_f64().unwrap(), p[1].as_f64().unwrap()))
+            .max_by(|a, b| a.0.hypot(a.1).total_cmp(&b.0.hypot(b.1)))
+            .unwrap();
+        let size = x.hypot(y);
+        let slope = match obj {
+            None => size.to_radians().tan(),
+            Some(d) => {
+                let h = of("object").unwrap();
+                let enpp = v["enpp"].as_f64().unwrap();
+                assert!((h + d + enpp).abs() < 1e-9, "{f}: {h} {enpp}");
+                size / h
+            }
+        };
+        assert_eq!(of("object").is_some(), obj.is_some(), "{f}");
+        let want = v["paraxial_image_height"].as_f64().unwrap();
+        let got = (of("image").unwrap() * slope).abs();
+        assert!((got - want).abs() < 1e-9, "{f}: {got} {want}");
+    }
+}

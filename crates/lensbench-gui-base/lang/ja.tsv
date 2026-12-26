@@ -191,6 +191,8 @@ Open as is	このまま開く
 Opens the project without these files. It can't be computed until they are replaced or removed.	これらのファイルが無いまま開きます。差し替えるか消すまで、計算はできません。
 Choose the location of {}…	{} の場所を選ぶ…
 Choose where the file is now. Files that moved together are found in the same folder. The project itself changes only when you save it.	ファイルの今の場所を選んでください。一緒に移したファイルは、同じフォルダから探します。プロジェクトのファイルは、保存するまで変わりません。
+The field values were converted so that the paraxial chief rays stay the same ({} → {})	視野の値を、近軸の主光線が変わらないように換算しました（{} → {}）
+The field values were not converted: the numbers are the same as before, but they now mean the new field type	視野の値は換算していません。数は前のままで、新しい種類の値として扱います
 The paraxial focus is {} mm behind the image plane	近軸の焦点は像面の {} mm 後ろです
 The paraxial focus is {} mm in front of the image plane	近軸の焦点は像面の {} mm 手前です
 focusing	ピント合わせ

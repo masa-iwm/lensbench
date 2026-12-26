@@ -387,6 +387,37 @@ fn flow_the_wavelengths_move_the_focus() {
     assert!(!said(&d), "{:?}", d.texts());
 }
 
+/// 物体を無限遠に変えて視野の種類を角度にすると、0.5 mm の物体高は 0.5° にならず、同じ主光線の角度になって、そう書く
+#[test]
+fn flow_the_field_type_converts_the_values() {
+    let mut d = Drive::new(
+        "field type",
+        open("examples/projects/P16_twyman_green.json"),
+    );
+    let said =
+        |d: &Drive| (d.texts().iter()).any(|t| t.contains("The field values were converted"));
+    let y = |d: &Drive| d.app().c.d.doc.truth_ref().fields.points[1][1];
+    d.settle_rest();
+    let h = &d.app().c.d.sys.info.as_ref().unwrap()["heights_per_slope"];
+    let want = (0.5 / h["object"].as_f64().unwrap()).atan().to_degrees();
+    d.h.state_mut().update(Msg::SystemSettings);
+    d.settle();
+    d.press("Go to Fields");
+    d.press("Infinity");
+    d.settle_rest();
+    assert!(!said(&d));
+    assert_eq!(y(&d), 0.5);
+    d.choose("Field type", 0, "Angle");
+    d.settle_rest();
+    assert!((y(&d) - want).abs() < 1e-5 * want.abs(), "{} {want}", y(&d));
+    assert!(said(&d), "{:?}", d.texts());
+    // 1 段で元に戻り、文も消える
+    d.h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+    d.settle_rest();
+    assert_eq!(y(&d), 0.5);
+    assert!(!said(&d));
+}
+
 /// 最後の要素の後ろに足すと像面が近軸の焦点へ動き、足す前の間隔と一緒に下の行で知らせる
 #[test]
 fn flow_adding_at_the_end_tells_the_moved_image() {
