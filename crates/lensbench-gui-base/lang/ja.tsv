@@ -2339,6 +2339,16 @@ New document tab (Ctrl+T)	新しい文書のタブ（Ctrl+T）
 {} has unsaved changes. Save before closing it?	{} に保存していない変更があります。閉じる前に保存しますか？
 Open in this tab…	このタブに開く…
 Replace the document of this tab (Open uses a new tab unless this one is empty)	このタブの文書を置き換えます（「開く」は、このタブが空でなければ新しいタブに開きます）
+Add files as states	ファイルを状態として足す
+Add files as states…	ファイルを状態として足す…
+For the same lens saved as one file per position (zoom, focus). The document gets one state per file with only the values that differ	ズームやフォーカスの位置ごとに分かれた同じレンズのファイル用です。ファイルごとの状態を足し、違う値だけを状態に書きます
+Open {} files	{} 個のファイルを開く
+Are these files the same lens at different positions (zoom, focus)? They can go into one document, with one state per file	位置（ズーム・フォーカス）の違う同じレンズのファイルなら、ファイルごとの状態を持つ 1 つの文書にまとめられます
+One document with states	1 つの文書の状態にまとめる
+Separate tabs	別々のタブで開く
+Merged the files into the states {}	ファイルを状態にまとめました: {}
+Added the states {}	状態を足しました: {}
+The document changed while the files were read. Add the files again	ファイルを読んでいる間に文書が変わりました。もう一度足してください
 New tab (Ctrl+T)	新しいタブ（Ctrl+T）
 Close tab (Ctrl+W)	タブを閉じる（Ctrl+W）
 Close all (Ctrl+Shift+W)	すべて閉じる（Ctrl+Shift+W）

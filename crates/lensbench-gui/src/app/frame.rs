@@ -239,9 +239,8 @@ impl App {
 /// 窓に落としたファイルとキーの操作（パネルを描く前）
 pub(super) fn input_msgs(ctx: &egui::Context) -> Vec<Msg> {
     let mut out = Vec::new();
-    // 窓に落としたファイルは、それぞれのタブに
     let files = crate::files::dropped(ctx.input(|i| i.raw.dropped_files.clone()));
-    out.extend(files.into_iter().map(Msg::OpenFile));
+    out.extend(super::open_doc::open_msg(files));
     out.extend(key_msgs(ctx));
     out
 }

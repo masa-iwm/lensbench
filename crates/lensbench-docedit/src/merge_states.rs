@@ -10,6 +10,8 @@ use lensbench_project::open::{OpenSpec, Source};
 use lensbench_project::{Block, Project, State, BLOCK_LISTS};
 use serde_json::{json, Map, Value};
 
+use crate::doc::Doc;
+
 type R<T> = Result<T, String>;
 
 /// 状態にする文書 1 つ（ファイルを開いたもの。[`crate::doc::Doc::open_file`]）
@@ -73,6 +75,70 @@ const KEPT: [&str; 11] = [
     "states",
     "glass_catalogs",
 ];
+
+/// ファイルを開く。パスは絶対に
+fn read(files: &[PathBuf], dirs: Dirs) -> R<Vec<(PathBuf, Doc, Value)>> {
+    let one = |f: &PathBuf| {
+        let f = crate::doc_from::absolute(f);
+        let (d, design) = Doc::open_file(&f, dirs.glass, dirs.lenses)?;
+        Ok((f, d, design))
+    };
+    files.iter().map(one).collect()
+}
+
+fn parts(read: &[(PathBuf, Doc, Value)]) -> Vec<Part<'_>> {
+    read.iter()
+        .map(|(file, d, _)| Part {
+            file,
+            project: &d.project,
+        })
+        .collect()
+}
+
+/// ファイル `files` を読んで、1 つ目を基本に 1 つの文書にまとめる。文書（パスは絶対）、1 つ目の設計の設定（`design`）、
+/// 状態の名前を返す
+pub fn merge_files(files: &[PathBuf], dirs: Dirs) -> R<(Doc, Value, Vec<String>)> {
+    let mut read = read(files, dirs)?;
+    let m = match parts(&read).as_slice() {
+        [base, rest @ ..] => merge(base, rest, dirs)?,
+        [] => return Err("no files".into()),
+    };
+    let (_, mut d, design) = read.swap_remove(0);
+    d.project = std::sync::Arc::new(m.project);
+    Ok((d, design, m.states))
+}
+
+/// 名前の違う所が全部、数で始まる（`6.81mm`・`13.6mm`）ファイルを、数の順に並べる。選ぶ窓と落としたファイルは文字の順で
+/// 来る（13.6 が 6.81 の前）。数で始まらない名前があれば変えない
+pub fn sort_by_number(files: &mut Vec<PathBuf>) {
+    let number = |s: &String| -> Option<f64> {
+        let end = s.find(|c: char| !c.is_ascii_digit() && c != '.');
+        s[..end.unwrap_or(s.len())].parse().ok()
+    };
+    let paths: Vec<&Path> = files.iter().map(PathBuf::as_path).collect();
+    let numbers: Option<Vec<f64>> = state_names(&paths).iter().map(number).collect();
+    let Some(numbers) = numbers else { return };
+    let mut l: Vec<(f64, PathBuf)> = numbers.into_iter().zip(std::mem::take(files)).collect();
+    l.sort_by(|a, b| a.0.total_cmp(&b.0));
+    files.extend(l.into_iter().map(|x| x.1));
+}
+
+/// 開いている文書 `d`（ファイル `at`。まだファイルに無ければ、状態の名前に使う名前）に、ファイル `files` を状態として
+/// 足す操作と、足した状態の名前
+pub fn add_files(
+    d: &Doc,
+    at: &Path,
+    files: &[PathBuf],
+    dirs: Dirs,
+) -> R<(Vec<DocOp>, Vec<String>)> {
+    let read = read(files, dirs)?;
+    let base = Part {
+        file: at,
+        project: &d.project,
+    };
+    let m = merge(&base, &parts(&read), dirs)?;
+    Ok((doc_ops::diff(&d.project, &m.project)?, m.states))
+}
 
 /// 基本の文書 `base` に、`parts` を状態として足す。`base` に状態が無ければ、`base` 自身の状態（値は変えない）も先頭に
 /// 足す。`parts` が状態を持てば、その状態ごとに 1 つ

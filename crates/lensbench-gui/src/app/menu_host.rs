@@ -170,6 +170,7 @@ impl Core {
             Cmd::New => Msg::New,
             Cmd::Open => Msg::Open,
             Cmd::OpenHere => Msg::Doc(DocAct::OpenHere),
+            Cmd::AddStates => Msg::Doc(DocAct::AddStates),
             Cmd::OpenFile(p) => Msg::OpenFile(p),
             Cmd::NewTab => Msg::Doc(DocAct::New),
             Cmd::CloseTab => Msg::Doc(DocAct::Close(self.d.id)),

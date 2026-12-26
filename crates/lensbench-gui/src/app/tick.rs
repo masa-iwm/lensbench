@@ -17,6 +17,7 @@ impl App {
         self.c.mech_check_tick(ctx);
         // Web 版: 選び終わったファイルを開く・書かれたファイルをダウンロードにする
         self.c.poll_open();
+        self.c.poll_states();
         self.c.poll_replay();
         self.c.poll_saves();
         self.c.poll_adds();
@@ -233,6 +234,7 @@ impl App {
                         self.c.open_doc_peeked(&f, r.ok());
                     }
                 }
+                (Tag::AddStates, r) => self.c.take_states(params, r.map_err(|e| &**e)),
                 // カタログの玉の断面（読めなければ空の図）
                 // 頼んだ行の結果だけ受け取る（カタログを読み直す前に頼んだ分は捨てる）
                 (Tag::LensPreview(i), r) if self.c.preview_req == Some(*i) => {

@@ -93,6 +93,8 @@ fn flow_every_dropped_file_opens() {
     let files = Files::new("drop", 3);
     let mut d = Drive::quiet("drop files", Args::default());
     d.drop_files(&files.1);
+    d.press("Separate tabs");
+    d.settle();
     assert_eq!(d.tab_names(), [0, 1, 2].map(|i| files.name(i)));
     assert_eq!(d.now(), files.name(2));
     let c = &d.app().c;
@@ -107,6 +109,8 @@ fn flow_several_files_from_the_dialog() {
     let mut d = Drive::quiet("pick files", open("tests/refs/A0/system.zmx"));
     crate::files::answer_several(files.1[..2].to_vec());
     d.menu(&["File", "Open… (Ctrl+O)"]);
+    d.settle();
+    d.press("Separate tabs");
     d.settle();
     assert_eq!(d.app().c.doc_count(), 3);
     crate::files::answer_next(None);
@@ -136,6 +140,8 @@ fn flow_tabs_that_do_not_fit() {
     let files = Files::new("many", 9);
     let mut d = Drive::quiet("many tabs", Args::default());
     d.drop_files(&files.1);
+    d.press("Separate tabs");
+    d.settle();
     let [first, last] = [files.name(0), files.name(8)];
     let at = |d: &Drive| (d.tab(&first), d.tab(&last), d.plus());
     assert!(d.sees(&last) && !d.sees(&first), "{:?}", at(&d));
@@ -171,6 +177,8 @@ fn flow_ctrl_tab_goes_through_the_documents() {
     let files = Files::new("cycle", 3);
     let mut d = Drive::quiet("ctrl tab", open("tests/refs/A0/system.zmx"));
     d.drop_files(&files.1);
+    d.press("Separate tabs");
+    d.settle();
     let ids = d.app().c.order.clone();
     let shift = CTRL | egui::Modifiers::SHIFT;
     // 今は右端。次は左端
@@ -194,4 +202,94 @@ fn flow_ctrl_tab_goes_through_the_documents() {
     assert_eq!(d.app().c.d.id, ids[1]);
     assert!(d.text_of(ids[0]).contains("6.25"));
     assert!(!d.text_of(ids[1]).contains("6.25"));
+}
+
+/// 間隔だけ違う 3 つの位置のファイル（`lens near.zmx`・`lens mid.zmx`・`lens far.zmx`）
+fn positions(name: &str) -> Files {
+    let mut f = Files::new(name, 0);
+    let b = std::fs::read(root().join("tests/refs/A0/system.zmx")).unwrap();
+    let u: Vec<u16> = b[2..]
+        .chunks(2)
+        .map(|c| u16::from_le_bytes([c[0], c[1]]))
+        .collect();
+    let t = String::from_utf16(&u).unwrap();
+    for (n, z) in [("near", "1.2"), ("mid", "1.5"), ("far", "1.9")] {
+        let p = f.0.join(format!("lens {n}.zmx"));
+        let to = t.replace("DISZ 1.2\r\n", &format!("DISZ {z}\r\n"));
+        std::fs::write(&p, to).unwrap();
+        f.1.push(p);
+    }
+    f
+}
+
+fn states(d: &Drive) -> Vec<String> {
+    let p = d.app().c.d.doc.truth_ref();
+    p.states.iter().map(|s| s.name.clone()).collect()
+}
+
+/// 位置ごとのファイルを一緒に落として「1 つの文書の状態にまとめる」: 無題の 1 つの文書になり、違う間隔だけが状態に入る。
+/// まとめられないファイルは理由を出し、前の文書のまま
+#[test]
+fn flow_dropped_positions_become_states() {
+    let files = positions("merge");
+    let mut d = Drive::quiet("merge files", Args::default());
+    // 閉じれば何も開かない
+    d.drop_files(&files.1);
+    d.h.key_press(egui::Key::Escape);
+    d.settle();
+    assert!(!d.shown("One document with states") && d.app().c.d.loc.doc_from.is_none());
+    d.drop_files(&files.1);
+    d.press("One document with states");
+    d.settle();
+    assert_eq!(
+        states(&d),
+        ["near", "mid", "far"],
+        "{}",
+        d.app().c.d.status.text
+    );
+    assert_eq!(d.tab_names(), ["Untitled"]);
+    let c = &d.app().c;
+    assert!(c.d.loc.doc_path.is_none() && c.d.sys.summary.is_some());
+    let set = &c.d.doc.truth_ref().states[2].set;
+    assert_eq!(set["L2"]["surface_edits"][0]["set"]["t"], 1.9, "{set:?}");
+    // 要素の数が違うファイルとは、まとめられない
+    let before = c.d.doc.truth_ref().clone();
+    let other = root().join("tests/refs/C0/system.zmx");
+    d.drop_files(&[files.1[0].clone(), other]);
+    d.press("One document with states");
+    d.settle();
+    let s = &d.app().c.d.status;
+    assert!(
+        s.error && s.text.contains("elements instead of"),
+        "{}",
+        s.text
+    );
+    let c = &d.app().c;
+    let kept = c.doc_by_id(c.order[0]).unwrap();
+    assert_eq!(*kept.doc.truth_ref(), before);
+}
+
+/// メニューの「ファイルを状態として足す…」: 今の文書が基本になり、足した状態を選べる。元に戻すは 1 段
+#[test]
+fn flow_files_are_added_as_states() {
+    let files = positions("add");
+    let args = Args {
+        open: Some(files.1[0].clone()),
+        ..Args::default()
+    };
+    let mut d = Drive::quiet("add files as states", args);
+    let before = d.app().c.d.doc.truth_ref().clone();
+    crate::files::answer_several(files.1[1..].to_vec());
+    d.menu(&["File", "Add files as states…"]);
+    d.settle();
+    assert_eq!(
+        states(&d),
+        ["near", "mid", "far"],
+        "{}",
+        d.app().c.d.status.text
+    );
+    assert_eq!(d.app().c.doc_count(), 1);
+    d.h.state_mut().c.msgs.push(Msg::Undo(true, 1));
+    d.settle();
+    assert_eq!(*d.app().c.d.doc.truth_ref(), before);
 }

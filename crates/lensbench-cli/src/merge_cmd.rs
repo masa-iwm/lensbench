@@ -3,8 +3,7 @@
 
 use super::*;
 use lensbench_docedit::board::Board;
-use lensbench_docedit::doc::Doc;
-use lensbench_docedit::merge_states::{merge, Dirs, Part};
+use lensbench_docedit::merge_states::{merge_files, Dirs};
 
 /// Merge files that hold one system each into the states of one project
 ///
@@ -30,35 +29,14 @@ pub(crate) struct MergeStatesArgs {
 
 /// ファイルを読んでまとめ、--out に書く
 pub(crate) fn merge_states(a: &MergeStatesArgs) -> Result<Value, AppError> {
-    // まとめた文書は絶対パスで持つ
-    let files: Vec<PathBuf> = a
-        .files
-        .iter()
-        .map(|f| lensbench_docedit::doc_from::absolute(f))
-        .collect();
-    let docs = files
-        .iter()
-        .map(|f| Doc::open_file(f, &a.glass_dir, &a.lens_catalog))
-        .collect::<Result<Vec<_>, _>>()?;
-    let parts: Vec<Part> = files
-        .iter()
-        .zip(&docs)
-        .map(|(file, (d, _))| Part {
-            file,
-            project: &d.project,
-        })
-        .collect();
     let dirs = Dirs {
         glass: &a.glass_dir,
         lenses: &a.lens_catalog,
     };
-    let m = merge(&parts[0], &parts[1..], dirs)?;
-    let (first, design) = &docs[0];
-    let mut d = first.clone();
-    d.project = std::sync::Arc::new(m.project);
+    let (d, design, states) = merge_files(&a.files, dirs)?;
     let out = lensbench_docedit::doc_from::absolute(&a.out);
-    let v = lensbench_docedit::doc_save::content(&d, design, Board::default(), out.parent());
+    let v = lensbench_docedit::doc_save::content(&d, &design, Board::default(), out.parent());
     let txt = lensbench_project::schema::pretty_with_schema(&v, "project");
     std::fs::write(&a.out, txt).map_err(AppError::io_at(&a.out))?;
-    Ok(json!({ "written": a.out.display().to_string(), "states": m.states }))
+    Ok(json!({ "written": a.out.display().to_string(), "states": states }))
 }

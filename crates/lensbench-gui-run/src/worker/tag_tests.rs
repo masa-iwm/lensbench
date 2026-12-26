@@ -16,6 +16,7 @@ fn every_tag_method_is_answered() {
         "catalog_step",
         "folders",
         "doc_peek",
+        "add_states",
     ];
     let tags = [
         Tag::Load,
@@ -53,6 +54,7 @@ fn every_tag_method_is_answered() {
         Tag::CadStep,
         Tag::CatalogStep,
         Tag::OpenDoc,
+        Tag::AddStates,
         Tag::PopupDoc,
         Tag::Coatings,
         Tag::MechCheck,

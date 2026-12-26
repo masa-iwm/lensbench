@@ -78,6 +78,16 @@ fn file_rows(h: &dyn Host) -> Vec<Row> {
         ))
         .into(),
         item(
+            tr("Add files as states…"),
+            "add files as states merge zoom positions configurations",
+            Cmd::AddStates,
+        )
+        .on(!h.is_empty())
+        .tip(tr(
+            "For the same lens saved as one file per position (zoom, focus). The document gets one state per file with only the values that differ",
+        ))
+        .into(),
+        item(
             tr("New tab (Ctrl+T)"),
             "new tab document ctrl+t",
             Cmd::NewTab,

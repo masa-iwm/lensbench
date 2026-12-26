@@ -1,6 +1,7 @@
 //! 利用者が選んだ系のファイルを開く。プロジェクトの .json は、組合せを同梱しているか（`gui.combo`）を下書きの
 //! Worker に見てもらってから開く（画面のスレッドでファイルを丸ごと読まない）
 
+use super::doc::DocAct;
 use super::*;
 
 impl Core {
@@ -8,27 +9,42 @@ impl Core {
     /// 組合せに戻して系を作る。同梱していないブロックのプロジェクトも、組合せで書ければ組合せにする
     /// 開く前の文書は元に戻す段に積む（確かめずに替え、元に戻せる）
     pub(super) fn open_doc(&mut self, p: &Path) {
+        self.open_with(p, &[]);
+    }
+
+    /// [`Self::open_doc`] で、`also` があれば p を基本に、`also` を状態にまとめた 1 つの文書を開く
+    fn open_with(&mut self, p: &Path, also: &[PathBuf]) {
         // 今の文書が空でなければ（先に開いたファイルを読んでいる間も）新しいタブに開く。「今のタブに開く」を選んだときは
         // 置き換える
         let free = self.doc_empty() && self.d.reading.is_none();
         if !std::mem::take(&mut self.open_here) && !free {
             self.add_doc(Session::default());
         }
+        for f in also.iter().rev() {
+            self.push_recent(&f.display().to_string());
+        }
         self.push_recent(&p.display().to_string());
-        self.open_doc_unlisted(p);
+        self.read_files(p, also);
     }
 
     /// [`Self::open_doc`] で、最近のファイルに足さない（モデルガラスにした写しなど一時のファイル）
     pub(super) fn open_doc_unlisted(&mut self, p: &Path) {
+        self.read_files(p, &[]);
+    }
+
+    fn read_files(&mut self, p: &Path, also: &[PathBuf]) {
         self.d.combo_census = None;
         self.d.reading = Some(p.to_path_buf());
         self.info(trf("Reading {}…", &[&waiting::file_name(p)]));
         // 続きは答え（{gui, blocks}。.zmx・系ファイルは組合せにできたら combo）を受けて [`Self::open_doc_peeked`]
-        let q = json!({
+        let mut q = json!({
             "file": p.display().to_string(),
             "glass_dirs": dirs(&self.s.glass_dirs),
             "lens_catalogs": dirs(&self.s.lens_catalogs()),
         });
+        if !also.is_empty() {
+            q["also"] = json!(also);
+        }
         self.draft(Tag::OpenDoc, q);
     }
 
@@ -46,6 +62,13 @@ impl Core {
         if !std::mem::take(&mut self.d.reopen_same) || !self.d.docs.opening {
             self.push_opening(trf("Open {}", &[&name]));
         }
+        // 複数のファイルをまとめられなければ、理由を出す
+        if let Some(why) = v.and_then(|v| v["refused"].as_str()) {
+            self.revert_open();
+            return self.fail(why);
+        }
+        // 複数のファイルをまとめた文書か（まだどのファイルでもない）
+        let merged = v.and_then(|v| v.get("states")).map(state_list);
         if let Some(mut m) = v.and_then(made) {
             // モデルガラスにした写し: 元のガラスの名前を文書に残す（保存して開き直しても注意の一覧に出る）
             let sub = self.d.missing_glass.as_ref();
@@ -75,11 +98,15 @@ impl Core {
             self.d.p.sel = Default::default();
             // .zmx・系ファイルから作った組合せは元のファイルに上書きしない（保存でプロジェクトの書き先を選ばせる）
             let from_zmx = v.is_some_and(|v| v["zmx"] == json!(true));
-            self.d.loc.doc_path = (!from_zmx).then(|| p.to_path_buf());
+            self.d.loc.doc_path = (!from_zmx && merged.is_none()).then(|| p.to_path_buf());
             self.d.loc.doc_from = from_zmx.then(|| p.to_path_buf());
             {
                 let p = self.d.doc.project();
                 self.build_combo(p);
+            }
+            if let Some(l) = merged {
+                self.info(trf("Merged the files into the states {}", &[&l]));
+                return;
             }
             // 要素に分けられなかった .zmx は、.zmx を読む要素 1 つで開く。保存したプロジェクトはその .zmx を使う
             let rows = self.d.doc.view();
@@ -123,7 +150,10 @@ impl Core {
         };
         // 選ぶのをやめたら、「今のタブに開く」も終わり（次に落としたファイルなどで今の文書を置き換えない）
         self.open_here &= !files.is_empty();
-        self.msgs.extend(files.into_iter().map(Msg::OpenFile));
+        if files.is_empty() {
+            return;
+        }
+        self.msgs.extend(open_msg(files));
     }
 
     /// 開くファイルを選ぶ窓を出す
@@ -135,6 +165,100 @@ impl Core {
                 // 今のタブに開くのは 1 つだけ
                 .several(!self.open_here),
         );
+    }
+}
+
+/// 選んだ・落としたファイルを開く操作（2 つ以上なら、開き方を聞く）
+pub(super) fn open_msg(mut files: Vec<PathBuf>) -> Option<Msg> {
+    match files.len() {
+        0 => None,
+        1 => files.pop().map(Msg::OpenFile),
+        _ => Some(Msg::Doc(DocAct::OpenAll(files))),
+    }
+}
+
+/// 状態の名前の並び（答えの `states`）を、文に入れる形に
+fn state_list(v: &Value) -> String {
+    let l = v.as_array().into_iter().flatten();
+    l.filter_map(Value::as_str).collect::<Vec<_>>().join(", ")
+}
+
+impl Core {
+    /// 複数のファイルを開く前に、それぞれのタブに開くか、1 つの文書の状態にまとめるかを聞く
+    pub(super) fn ask_open_all(&mut self, files: Vec<PathBuf>) {
+        let (title, text) = lensbench_docedit::docs::ask_merge(files.len());
+        self.ask_with(
+            &title,
+            &text,
+            lensbench_docedit::docs::merge_choices(),
+            // 閉じれば何も開かない
+            move |c, one| match (one, files.split_first()) {
+                (Some(true), Some((p, also))) => c.open_with(p, also),
+                (Some(false), _) => c.msgs.extend(files.into_iter().map(Msg::OpenFile)),
+                _ => {}
+            },
+        );
+    }
+
+    /// 今の文書に状態として足すファイルを選ぶ窓を出す
+    pub(super) fn pick_states(&mut self) {
+        self.dialog(
+            "add-states",
+            crate::files::FileDialog::new()
+                .add_filter(tr("Systems (.zmx, project .json)"), &["zmx", "json"])
+                .several(true),
+        );
+    }
+
+    /// 状態として足すファイルを選び終わっていれば、読んで足す操作を作る（毎フレーム）
+    pub(super) fn poll_states(&mut self) {
+        let Some(files) = crate::files::picked("add-states").filter(|l| !l.is_empty()) else {
+            return;
+        };
+        let at = self
+            .d
+            .loc
+            .doc_path
+            .as_ref()
+            .or(self.d.loc.doc_from.as_ref());
+        let at = at.map_or_else(|| tr("Untitled").into(), |p| p.display().to_string());
+        let doc = self.d.doc.mark_ref().file();
+        self.info(trf("Reading {}…", &[&waiting::file_name(&files[0])]));
+        let q = json!({
+            "doc": doc,
+            "at": at,
+            "files": files,
+            "tab": self.d.id,
+            "rev": self.d.doc.rev,
+            "glass_dirs": dirs(&self.s.glass_dirs),
+            "lens_catalogs": dirs(&self.s.lens_catalogs()),
+        });
+        self.draft(Tag::AddStates, q);
+    }
+
+    /// [`Self::poll_states`] の答え（足す操作と、足した状態の名前）
+    pub(super) fn take_states(&mut self, q: &Value, r: Result<&Value, &str>) {
+        let v = match r {
+            Ok(v) => v,
+            Err(e) => return self.fail(e),
+        };
+        if q["tab"] != json!(self.d.id) || q["rev"] != json!(self.d.doc.rev) {
+            return self.fail(tr(
+                "The document changed while the files were read. Add the files again",
+            ));
+        }
+        let ops =
+            serde_json::from_value::<Vec<lensbench_project::doc_ops::DocOp>>(v["ops"].clone());
+        match ops
+            .map_err(|e| e.to_string())
+            .and_then(|l| self.apply_doc_ops(&l))
+        {
+            Ok(()) => {
+                self.rebuild_if_manual();
+                self.info(trf("Added the states {}", &[&state_list(&v["states"])]));
+            }
+            Err(e) => self.fail(e),
+        }
     }
 }
 

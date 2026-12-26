@@ -439,7 +439,8 @@ impl Core {
             | Tag::Folders
             | Tag::CadStep
             | Tag::CatalogStep
-            | Tag::OpenDoc => return None,
+            | Tag::OpenDoc
+            | Tag::AddStates => return None,
             // 先頭で受け取る（ここには来ない）
             Tag::PopupDoc => return None,
             Tag::Focus => {

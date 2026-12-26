@@ -20,9 +20,11 @@ use serde_json::{Map, Value};
 
 pub use lensbench_engine::{AnalyzeReq, Answer, Arrays, GetReq, LayoutReq, Request as Call};
 
+mod add_states;
 mod doc_peek;
 #[cfg(test)]
 mod tag_tests;
+use add_states::{add_states, open_merged};
 use doc_peek::doc_peek;
 
 /// 要求の目的（結果をどこに入れるか）。u64 はパネルの番号
@@ -91,6 +93,8 @@ pub enum Tag {
     CatalogStep,
     /// 開くプロジェクトの .json の gui・blocks を見る（下書きの doc_peek）
     OpenDoc,
+    /// 今の文書にほかのファイルを状態として足す操作を作る（下書きの add_states）
+    AddStates,
     /// Web 版: 解析のパネルを出した別の窓に写す系を書き出す（serve の save。別の窓はそれを読んで自分で計算する）
     PopupDoc,
     /// レンズデータの膜の列の候補（serve の analyze の coatings の available）
@@ -185,6 +189,7 @@ impl Tag {
             Tag::CadStep => "cad_step",
             Tag::CatalogStep => "catalog_step",
             Tag::OpenDoc => "doc_peek",
+            Tag::AddStates => "add_states",
             Tag::PopupDoc => "save",
             Tag::Follow => "doc_get",
             Tag::Undo => "undo",
@@ -638,6 +643,8 @@ fn preview_json(m: &str, p: &Value, _: Option<usize>) -> Result<(Value, Arrays),
         // カタログのフォルダの様子（Web 版の画面はメーカーのデータを持たないので、こちらで調べる）
         "folders" => Ok((folders(p), Vec::new())),
         // 開くファイルが組合せを同梱しているか（画面のスレッドで丸ごと読まない）
+        "doc_peek" if p["also"].is_array() => Ok((open_merged(p), Vec::new())),
+        "add_states" => add_states(p).map(|v| (v, Vec::new())).map_err(Into::into),
         "doc_peek" => doc_peek(p).map(|v| (v, Vec::new())).map_err(Into::into),
         _ => Err(format!("{m} is not available for drafts").into()),
     }
@@ -855,7 +862,7 @@ impl Worker {
         &self.engine
     }
 
-    /// レイアウト図の下書きとカタログの一覧用（`preview`・`glasses`・`lenses`・`catalog_items`・`catalog_edit`・`folders`・`cad_step`・`catalog_step`・`doc_peek` だけを受ける。serve の系・順番待ちとは
+    /// レイアウト図の下書きとカタログの一覧用（`preview`・`glasses`・`lenses`・`catalog_items`・`catalog_edit`・`folders`・`cad_step`・`catalog_step`・`doc_peek`・`add_states` だけを受ける。serve の系・順番待ちとは
     /// 別に回すので、解析を回している間も図とカタログが出る）
     pub fn preview(engine: (Engine, u64), repaint: impl Fn() + Send + Sync + 'static) -> Worker {
         Self::with_call(engine, None, repaint, false, Kind::Preview)

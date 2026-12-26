@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use lensbench_docedit::doc::Doc;
-use lensbench_docedit::merge_states::{merge, state_names, Dirs, Merged, Part};
+use lensbench_docedit::merge_states::{merge, sort_by_number, state_names, Dirs, Merged, Part};
 use lensbench_project::Project;
 use serde_json::{json, Value};
 
@@ -266,6 +266,26 @@ fn state_names_drop_the_common_words() {
     assert_eq!(names(&["a b.zmx", "a c d.zmx"]), ["b", "c d"]);
     assert_eq!(names(&["p-.zmx", "p-1.zmx"]), ["p-", "p-1"]);
     assert_eq!(names(&["same.zmx", "x/same.zmx"]), ["same", "same"]);
+}
+
+/// 数で始まる名前は数の順。そうでない名前があれば、渡した順のまま
+#[test]
+fn numbered_files_are_sorted_by_number() {
+    let sorted = |v: &[&str]| {
+        let mut l: Vec<PathBuf> = v.iter().map(PathBuf::from).collect();
+        sort_by_number(&mut l);
+        l.iter()
+            .map(|p| p.display().to_string())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        sorted(&["z-13.6mm.zmx", "z-6.81mm.zmx", "z-9.58mm.zmx"]),
+        ["z-6.81mm.zmx", "z-9.58mm.zmx", "z-13.6mm.zmx"]
+    );
+    assert_eq!(
+        sorted(&["z-wide.zmx", "z-50.zmx"]),
+        ["z-wide.zmx", "z-50.zmx"]
+    );
 }
 
 /// 2 つ目のファイルのレンズだけが反対向きでも、値の違いごとまとまる。2 つ目だけにある代わりのガラスの印も残る

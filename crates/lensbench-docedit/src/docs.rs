@@ -92,6 +92,19 @@ pub struct CloseAsk {
     pub save: &'static str,
 }
 
+/// 複数のファイル（`n` 個）を一度に開くときに聞く文: 題と本文
+pub fn ask_merge(n: usize) -> (String, String) {
+    (
+        trf("Open {} files", &[&n]),
+        tr("Are these files the same lens at different positions (zoom, focus)? They can go into one document, with one state per file").into(),
+    )
+}
+
+/// [`ask_merge`] の答えのボタン: 1 つの文書の状態に、それぞれのタブに
+pub fn merge_choices() -> [&'static str; 2] {
+    [tr("One document with states"), tr("Separate tabs")]
+}
+
 /// 文書 `name` の 1 枚を閉じる
 pub fn ask_one(name: &str) -> CloseAsk {
     CloseAsk {

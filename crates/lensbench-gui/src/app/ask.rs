@@ -3,13 +3,15 @@
 
 use super::*;
 
-/// 答え（true が「はい」）を受けて続ける処理
-type Then = Box<dyn FnOnce(&mut Core, bool)>;
+/// 答え（true が 1 つ目のボタン。外のクリック・Esc で閉じたら None）を受けて続ける処理
+type Then = Box<dyn FnOnce(&mut Core, Option<bool>)>;
 
 /// 答えを待っている確かめ
 pub(super) struct Ask {
     title: String,
     text: String,
+    /// 「はい」「いいえ」のボタンの字
+    labels: [String; 2],
     /// 答え（true が「はい」）を受けて続ける
     then: Then,
     /// 作ったフレームか（そのフレームの Enter は答えに取らない）
@@ -20,23 +22,39 @@ pub(super) struct Ask {
 }
 
 impl Core {
-    /// 確かめる（使っている光源・Web 版のブラウザに残したファイルを消すとき）。答えは後で `then` に渡す（待たない運転では今すぐ「いいえ」）。前の確かめが残っていれば「いいえ」で閉じる
+    /// 確かめる（使っている光源・Web 版のブラウザに残したファイルを消すとき）。ボタンは「はい」「いいえ」で、閉じても「いいえ」
     pub(super) fn ask(
         &mut self,
         title: &str,
         text: &str,
         then: impl FnOnce(&mut Core, bool) + 'static,
     ) {
+        let yes = |a: Option<bool>| a == Some(true);
+        self.ask_with(title, text, [tr("yes"), tr("no")], move |c, a| {
+            then(c, yes(a))
+        });
+    }
+
+    /// ボタンの字 labels の 2 つから選ばせる。答えは後で `then` に渡す（待たない運転では今すぐ 2 つ目）。前の確かめが
+    /// 残っていれば、選ばずに閉じる
+    pub(super) fn ask_with(
+        &mut self,
+        title: &str,
+        text: &str,
+        labels: [&str; 2],
+        then: impl FnOnce(&mut Core, Option<bool>) + 'static,
+    ) {
         if let Some(a) = self.d.ask.take() {
-            (a.then)(self, false);
+            (a.then)(self, None);
         }
         if crate::files::unattended() {
-            then(self, false);
+            then(self, Some(false));
             return;
         }
         self.d.ask = Some(Ask {
             title: title.to_string(),
             text: text.to_string(),
+            labels: labels.map(str::to_string),
             then: Box::new(then),
             fresh: true,
             from: self.drawing_in,
@@ -71,25 +89,24 @@ impl Core {
             ui.label(&a.text);
             ui.add_space(8.0);
             ui.horizontal(|ui| {
-                let yes = ui.button(tr("yes"));
+                let yes = ui.button(&a.labels[0]);
                 if yes.clicked() || (!fresh && ui.input(|i| i.key_pressed(egui::Key::Enter))) {
-                    answer = Some(true);
+                    answer = Some(Some(true));
                 }
-                if ui.button(tr("no")).clicked() {
-                    answer = Some(false);
+                if ui.button(&a.labels[1]).clicked() {
+                    answer = Some(Some(false));
                 }
             });
         });
-        // 外のクリック・Esc は「いいえ」
         if answer.is_none() && r.should_close() {
-            answer = Some(false);
+            answer = Some(None);
         }
         if let Some(a) = &mut self.d.ask {
             a.fresh = false;
         }
-        if let Some(yes) = answer {
+        if let Some(got) = answer {
             if let Some(a) = self.d.ask.take() {
-                (a.then)(self, yes);
+                (a.then)(self, got);
             }
         }
     }

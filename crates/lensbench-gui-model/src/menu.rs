@@ -100,6 +100,8 @@ pub enum Cmd {
     Open,
     /// ファイルを選んで今のタブに開く
     OpenHere,
+    /// ほかのファイルを、今の文書の状態として足す（ファイルを選ぶ）
+    AddStates,
     /// ファイルを開く（最近のファイル・見本）
     OpenFile(PathBuf),
     NewTab,

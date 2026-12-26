@@ -481,6 +481,8 @@ impl App {
                 self.c.open_here = true;
                 self.c.pick_and_open();
             }
+            Msg::Doc(DocAct::OpenAll(l)) => self.c.ask_open_all(l),
+            Msg::Doc(DocAct::AddStates) => self.c.pick_states(),
             Msg::Doc(a) => self.c.doc_req = Some(a),
             Msg::Undo(back, n) => self.c.undo(back, n),
             Msg::Open => {
