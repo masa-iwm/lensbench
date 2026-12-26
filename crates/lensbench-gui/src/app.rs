@@ -1410,7 +1410,12 @@ impl App {
         #[cfg(not(target_arch = "wasm32"))]
         crate::files::set_owner(cc);
         let (s, ses) = load_settings(cc, &args);
-        i18n::set(s.lang);
+        // 試験は OS の言語によらず英語で始める（最初のフレームの知らせ・既定の名前にも効く）
+        i18n::set(if cfg!(test) && s.lang == i18n::Lang::Auto {
+            i18n::Lang::En
+        } else {
+            s.lang
+        });
         fonts::follow_lang(&cc.egui_ctx);
         theme::apply(&cc.egui_ctx, &s.look);
         widgets::a11y::install(&cc.egui_ctx);
