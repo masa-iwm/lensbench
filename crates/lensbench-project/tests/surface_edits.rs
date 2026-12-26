@@ -52,6 +52,27 @@ fn edits_count_surfaces_without_coordinate_breaks() {
     assert!(a.surfaces.iter().any(|d| d.mat == "N-BK7"));
 }
 
+/// 上書きの媒質にも、文書のガラスカタログに無いガラスを `名前@カタログ` で書ける（面の並びの媒質と同じ）。引けない名前は誤り
+#[test]
+fn medium_edits_take_a_glass_with_its_catalog() {
+    let s = project("", r#"[{"surface": 0, "set": {"medium": "S-FSL5@OHARA"}}]"#).unwrap();
+    let j = (s.surfaces.iter())
+        .position(|d| d.mat == "S-FSL5@OHARA")
+        .unwrap();
+    let n = s.surface_medium_index_at(j, &[0.5875618]).unwrap().unwrap()[0];
+    assert!((n - 1.48749).abs() < 1e-4, "{n}");
+    // 文書のカタログのガラスにカタログを付けても同じガラス
+    let index = |m: &str| {
+        let e = format!(r#"[{{"surface": 0, "set": {{"medium": "{m}"}}}}]"#);
+        let s = project("", &e).unwrap();
+        let j = s.surfaces.iter().position(|d| d.mat == m).unwrap();
+        s.surface_medium_index_at(j, &[0.5]).unwrap().unwrap()[0]
+    };
+    assert_eq!(index("F2@SCHOTT"), index("F2"));
+    let e = project("", r#"[{"surface": 0, "set": {"medium": "F2@OHARA"}}]"#).unwrap_err();
+    assert!(e.to_string().contains("no glass F2@OHARA"), "{e}");
+}
+
 #[test]
 fn bad_edits_are_errors() {
     let e = project("", r#"[{"surface": 2, "set": {"radius": 1}}]"#).unwrap_err();

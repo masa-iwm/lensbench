@@ -279,7 +279,19 @@ impl Core {
     /// 操作にできない編集は断る。どれも当たったか（当たらなければ理由を出してある）
     pub(super) fn apply_mc_edits(&mut self) -> bool {
         let mut ok = true;
-        for e in std::mem::take(&mut self.d.p.states.pending) {
+        for mut e in std::mem::take(&mut self.d.p.states.pending) {
+            // 材料は文書に入れる名前に（レンズデータの表と同じ）
+            let glasses = self.doc_glasses();
+            match e.name_glass(&glasses, &self.d.sys.ld_rows) {
+                // 候補をまだ読んでいない（欄を開かずに打った・貼り付けた）: 次に書くときのために読む
+                Ok(true) if glasses.is_empty() && !self.browser.loaded => self.refresh_catalog(),
+                Ok(_) => {}
+                Err(x) => {
+                    ok = false;
+                    self.fail(x);
+                    continue;
+                }
+            }
             // 編集ごとに読み直す（前の編集で版が進む）
             let mc = self.d.doc.mc_doc();
             if let Some((ops, v)) = e.view_edit(self.d.doc.gui_view(), &*mc) {

@@ -2,6 +2,40 @@
 
 use super::*;
 
+/// 文書 v を、同梱のカタログのほかに AAA・ZZZ のカタログ（同じ名前のガラスがある）を足して開く
+fn open_with_glasses(name: &'static str, v: &Value) -> Drive {
+    let dir = std::env::temp_dir().join(format!(
+        "lb-flow-glass-{}-{}",
+        std::process::id(),
+        name.replace(' ', "-")
+    ));
+    lensbench_core::vfs::create_dir_all(&dir).unwrap();
+    let f = dir.join("plate.json");
+    lensbench_core::vfs::write(&f, v.to_string()).unwrap();
+    // 分散式 1（Schott）の定数だけのガラス: nd² = a0
+    let agf = |c: &str, glasses: &[(&str, f64)]| {
+        let mut t = format!("CC {c}\n");
+        for (n, nd) in glasses {
+            let a0 = nd * nd;
+            t += &format!("NM {n} 1 0 {nd} 60 0 1\nCD {a0:.9E} 0 0 0 0 0\nLD 0.3 2.5\n");
+        }
+        lensbench_core::vfs::write(dir.join(format!("{c}.AGF")), t).unwrap();
+    };
+    // SCHOTT より名前の順が先のカタログに、文書で使っている N-BK7 と同じ名前のガラス
+    agf("AAA", &[("DUP", 1.6), ("N-BK7", 1.9)]);
+    agf("ZZZ", &[("DUP", 1.7)]);
+    let mut a = open("examples/projects/P6_states_focus_group.json");
+    a.open = Some(f);
+    a.glass_dirs.push(dir.to_string_lossy().into_owned());
+    let mut d = Drive::new(name, a);
+    d.settle_rest();
+    if !d.app().c.browser.loaded {
+        d.h.state_mut().c.refresh_catalog();
+    }
+    d.settle_rest();
+    d
+}
+
 /// 文書のガラスカタログ（SCHOTT）に無いガラスを平板に入れる: 手入力・候補・貼り付け・右の設定の欄のどれでも
 /// `名前@カタログ` で入って組める。同じ名前が複数のカタログにあれば候補で選んだ方。文書のガラスカタログと、ほかの面の
 /// ガラスは変わらない
@@ -22,31 +56,7 @@ fn flow_glass_outside_the_catalogs_of_the_document() {
             {"type": "air", "t": 80}
         ]
     });
-    let dir = std::env::temp_dir().join(format!("lb-flow-glass-{}", std::process::id()));
-    lensbench_core::vfs::create_dir_all(&dir).unwrap();
-    let f = dir.join("plate.json");
-    lensbench_core::vfs::write(&f, v.to_string()).unwrap();
-    // 分散式 1（Schott）の定数だけのガラス: nd² = a0
-    let agf = |c: &str, glasses: &[(&str, f64)]| {
-        let mut t = format!("CC {c}\n");
-        for (n, nd) in glasses {
-            let a0 = nd * nd;
-            t += &format!("NM {n} 1 0 {nd} 60 0 1\nCD {a0:.9E} 0 0 0 0 0\nLD 0.3 2.5\n");
-        }
-        lensbench_core::vfs::write(dir.join(format!("{c}.AGF")), t).unwrap();
-    };
-    // SCHOTT より名前の順が先のカタログに、文書で使っている N-BK7 と同じ名前のガラス
-    agf("AAA", &[("DUP", 1.6), ("N-BK7", 1.9)]);
-    agf("ZZZ", &[("DUP", 1.7)]);
-    let mut a = open("examples/projects/P6_states_focus_group.json");
-    a.open = Some(f);
-    a.glass_dirs.push(dir.to_string_lossy().into_owned());
-    let mut d = Drive::new("glass outside the catalogs", a);
-    d.settle_rest();
-    if !d.app().c.browser.loaded {
-        d.h.state_mut().c.refresh_catalog();
-    }
-    d.settle_rest();
+    let mut d = open_with_glasses("glass outside the catalogs", &v);
     let j = (d.app().c.d.sys.ld_rows.iter())
         .position(|r| r.material == "N-LAK9")
         .unwrap();
@@ -137,4 +147,76 @@ fn flow_glass_outside_the_catalogs_of_the_document() {
     let now = d.block_of("P1")["source"]["surfaces"][0]["medium"].clone();
     assert_eq!(now, "DUP@ZZZ", "{}", d.app().c.d.status.text);
     assert!(!d.app().c.d.status.error, "{}", d.app().c.d.status.text);
+}
+
+/// 状態の表の「ガラス」の行にも、文書のガラスカタログに無いガラスが名前だけで `名前@カタログ` で入り、その状態で組める。
+/// どのカタログにも無い名前は断って、文書を変えない
+#[test]
+fn flow_glass_of_a_state_outside_the_catalogs_of_the_document() {
+    let v = json!({
+        "format": "lensbench-project", "format_version": 2, "name": "plate",
+        "glass_catalogs": ["SCHOTT"],
+        "wavelengths": [{"um": 0.5875618}], "aperture": {"type": "epd", "value": 4},
+        "fields": {"type": "angle", "points": [[0, 0]]},
+        "blocks": [
+            {"type": "lens", "id": "P1", "source": {"surfaces": [
+                {"radius": 100, "semi": 12.7, "t": 3, "medium": "N-LAK9"}, {"semi": 12.7}]}},
+            {"type": "air", "t": 80}
+        ],
+        "states": [{"name": "A"}, {"name": "B"}]
+    });
+    let mut d = open_with_glasses("glass of a state", &v);
+    let j = (d.app().c.d.sys.ld_rows.iter())
+        .position(|r| r.material == "N-LAK9")
+        .unwrap();
+    d.right_click(&format!("Surface {j} Material"));
+    d.press("Change per state");
+    let states = |d: &Drive| serde_json::to_value(&d.app().c.d.doc.truth_ref().states).unwrap();
+    let block = d.block_of("P1");
+    let cell = |d: &mut Drive| d.press_where("row 1 of B", |l| l == "Row 1 B" || l == "Row 1 ▶ B");
+    for (typed, want) in [
+        ("S-FSL5", "S-FSL5@OHARA"),
+        ("DUP@ZZZ", "DUP@ZZZ"),
+        ("n-bk7", "N-BK7"),
+    ] {
+        cell(&mut d);
+        d.type_cell(typed);
+        let now = states(&d);
+        assert!(
+            now[1].to_string().contains(&format!("\"{want}\"")),
+            "{typed}: {now} {}",
+            d.app().c.d.status.text
+        );
+        assert!(!now[0].to_string().contains(want), "{typed}: {now}");
+        assert_eq!(d.block_of("P1"), block, "{typed}");
+    }
+    let was = states(&d);
+    cell(&mut d);
+    d.type_cell("NOSUCH");
+    let c = &d.app().c;
+    assert!(
+        c.d.status.error
+            && c.d
+                .status
+                .text
+                .contains("Glass NOSUCH is not in the catalogs"),
+        "{}",
+        c.d.status.text
+    );
+    assert_eq!(states(&d), was);
+    // その状態に切り替えて、カタログを付けたガラスで組める
+    cell(&mut d);
+    d.type_cell("S-FSL5");
+    let now = states(&d);
+    assert!(now[1].to_string().contains("S-FSL5@OHARA"), "{now}");
+    let to = lensbench_gui_model::state_table::McEdit::Current(Some("B".into()));
+    let c = &mut d.h.state_mut().c;
+    c.d.p.states.pending.push(to);
+    assert!(c.apply_mc_edits());
+    d.settle();
+    d.settle_rest();
+    let c = &d.app().c;
+    let got = &c.d.sys.ld_rows[j].material;
+    assert_eq!(got, "S-FSL5@OHARA", "{}", d.app().test_state());
+    assert!(!c.d.status.error, "{}", c.d.status.text);
 }

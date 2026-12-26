@@ -501,12 +501,14 @@ pub(crate) fn apply_surface_edits(
     sites: &[Site],
     map: &[SurfOrigin],
     blocks: &[Block],
+    dirs: &[PathBuf],
 ) -> lensbench_core::Result<()> {
     for (site, (label, f, kind)) in sites.iter().enumerate() {
         if f.surface_edits.is_empty() {
             continue;
         }
         let here = |o: &SurfOrigin| o.mods.contains(&site);
+        add_named_glasses(s, &f.surface_edits, dirs);
         apply_block_edits(s, map, blocks, label, *kind, here, &f.surface_edits)?;
     }
     Ok(())
@@ -544,15 +546,36 @@ fn inside_file(blocks: &[Block], id: &str) -> bool {
     )
 }
 
+/// 面の上書きの媒質に書いた `名前@カタログ` のガラスを、そのカタログから引いて系に足す（ブロックの面の媒質と同じ）。
+/// 引けない名前は足さない（当てるときに誤りになる）
+fn add_named_glasses(s: &mut System, edits: &[SurfaceEdit], dirs: &[PathBuf]) {
+    let named: Vec<&str> = (edits.iter())
+        .filter_map(|e| e.set.get("medium")?.as_str())
+        .filter(|m| m.contains('@') && !s.glasses.contains_key(*m))
+        .collect();
+    if named.is_empty() {
+        return;
+    }
+    // 名前だけで引ける同じカタログのガラスはそれを使う
+    let mut t: HashMap<String, Glass> = (named.iter())
+        .filter_map(|n| s.glasses.get_key_value(glass::base_name(n)))
+        .map(|(k, g)| (k.clone(), g.clone()))
+        .collect();
+    glass::resolve_qualified(&mut t, named, dirs);
+    t.retain(|k, _| k.contains('@'));
+    s.add_glasses(t);
+}
+
 /// 状態のピックアップで求めた面の値を、同じ値を書いた面の上書きと同じ決まりで当てる（書いた順に）
 pub(crate) fn apply_picked_faces(
     s: &mut System,
     picked: &[crate::state_picks::PickedFace],
     map: &[SurfOrigin],
     blocks: &[Block],
+    dirs: &[PathBuf],
 ) -> lensbench_core::Result<()> {
     for p in picked {
-        apply_picked_face(s, p, map, blocks)
+        apply_picked_face(s, p, map, blocks, dirs)
             .map_err(|e| e.map_message(|e| format!("state {}: pickup: {e}", p.state)))?;
     }
     Ok(())
@@ -564,6 +587,7 @@ fn apply_picked_face(
     p: &crate::state_picks::PickedFace,
     map: &[SurfOrigin],
     blocks: &[Block],
+    dirs: &[PathBuf],
 ) -> lensbench_core::Result<()> {
     let id = p.to.block.as_str();
     let here = |o: &SurfOrigin| o.is_in(id);
@@ -592,6 +616,7 @@ fn apply_picked_face(
     }
     let j = block_face_passes(s, id, p.to.surface, map).first().copied();
     let e = p.edit(s, j)?;
+    add_named_glasses(s, std::slice::from_ref(&e), dirs);
     let kind = block.map_or(SiteKind::Other, SiteKind::of);
     apply_block_edits(s, map, blocks, id, kind, here, &[e])
 }

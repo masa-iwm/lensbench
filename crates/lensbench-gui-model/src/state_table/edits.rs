@@ -1,6 +1,7 @@
 //! マルチコンフィグの表の編集（[`McEdit`]）: 文書の操作にして当てる（操作にできない形は断る）
 
 use super::{picks, FaceNow, Item, McRead, Val, View};
+use crate::lens_data::{glass_name, GlassChoice, Row as LdRow};
 use lensbench_docedit::gui_view::GuiView;
 
 /// 編集の文書の操作と、変わった見え方
@@ -43,6 +44,18 @@ pub enum McEdit {
 }
 
 impl McEdit {
+    /// 面の材料を書く編集なら、値を文書に入れる名前（[`glass_name`]。文書のガラスカタログに無いガラスは
+    /// `名前@カタログ`）にする。カタログに無いガラスは断る理由。材料を書く編集なら true
+    pub fn name_glass(&mut self, glasses: &[GlassChoice], rows: &[LdRow]) -> Result<bool, String> {
+        match self {
+            McEdit::Set(Item::Face(f), _, Val::Text(t)) if f.field == "material" => {
+                *t = glass_name(t, glasses, rows)?;
+                Ok(true)
+            }
+            _ => Ok(false),
+        }
+    }
+
     /// 状態の列を足す・消す・名前を変える編集の後の見え方（足した状態を今の状態にし、写した状態のコメントと「状態だけの値を使う」の印を写す）。見え方が変わら
     /// ない編集は None
     pub fn view_after(&self, v: &GuiView, c: &dyn McRead) -> Option<GuiView> {
