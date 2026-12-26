@@ -1,5 +1,5 @@
-//! ガラスの名前の欄: 名前の欄の補完（[`lensbench_gui_kit::widgets::name_edit`]）に、ガラスカタログの候補と、カタログに無い
-//! 名前の ⚠ を足したもの。
+//! 材料の欄（[`material`]）: 種類の選びと、名前の欄か直接指定の数の欄（nd・νd・ΔPgF）。名前の欄（[`glass_edit`]）は、欄の補完
+//! （[`lensbench_gui_kit::widgets::name_edit`]）に、ガラスカタログの候補と、カタログに無い名前の ⚠ を足したもの。
 //!
 //! 右の設定の欄には「カタログで探す…」が付き、ガラスの一覧（下の表の区画の「ガラス」）で選んだ名前が戻る（[`fields_of`]）。
 //!
@@ -13,7 +13,10 @@ use egui::{Id, Response, Ui};
 use lensbench_docedit::selection::Pick;
 use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_gui_kit::widgets::name_edit::name_edit;
-use lensbench_gui_model::lens_data::{glass_check, glass_name, GlassChoice};
+use lensbench_gui_kit::widgets::{fields, Num};
+use lensbench_gui_model::lens_data::{
+    glass_check, glass_name, mat_nums, to_mat_kind, with_mat_num, GlassChoice, MatKind, MatPlace,
+};
 
 fn glass_id() -> Id {
     Id::unique("lensbench-glass-names")
@@ -39,6 +42,9 @@ pub(crate) fn take_glass_request(ctx: &egui::Context) -> bool {
 pub(crate) struct Field {
     /// 欄のある物
     pub owner: Pick,
+    /// 面の詳細の欄なら、その面
+    #[serde(default)]
+    pub face: Option<usize>,
     /// その物のガラスの欄の何番目か
     k: usize,
     /// 間隔の媒質の欄
@@ -51,6 +57,7 @@ pub(crate) struct Field {
 #[derive(Debug, Clone, Default)]
 struct Desk {
     owner: Pick,
+    face: Option<usize>,
     /// 描いた欄
     fields: Vec<Field>,
     /// 「カタログで探す…」を押した欄
@@ -93,7 +100,8 @@ impl Field {
 
     /// 字のほかが同じ（同じ欄）
     fn same(&self, o: &Field) -> bool {
-        (&self.owner, self.k, self.medium) == (&o.owner, o.k, o.medium)
+        let of = |f: &Field| (f.face, f.k, f.medium);
+        self.owner == o.owner && of(self) == of(o)
     }
 }
 
@@ -101,15 +109,16 @@ fn desk_id() -> Id {
     Id::unique("lensbench-glass-desk")
 }
 
-/// 物 owner の設定を body で描き、その中のガラスの欄に「カタログで探す…」を付ける。put は欄に入れる名前
+/// 物 owner（面の詳細ならその面 face）の設定を body で描き、その中のガラスの欄に「カタログで探す…」を付ける。put は欄に入れる名前
 pub(crate) fn fields_of(
     ui: &mut Ui,
-    owner: Pick,
+    (owner, face): (Pick, Option<usize>),
     put: Option<(Field, String)>,
     body: impl FnOnce(&mut Ui),
 ) -> Drawn {
     let desk = Desk {
         owner,
+        face,
         put,
         ..Default::default()
     };
@@ -133,6 +142,7 @@ fn desk_ui(ui: &mut Ui, s: &mut String, medium: bool) -> bool {
     }
     let at = Field {
         owner: desk.owner.clone(),
+        face: desk.face,
         k: desk.fields.len(),
         medium,
         text: s.clone(),
@@ -154,16 +164,22 @@ fn desk_ui(ui: &mut Ui, s: &mut String, medium: bool) -> bool {
     true
 }
 
+/// 今の画面のガラスの候補
+fn glasses(ui: &Ui) -> Arc<Vec<GlassChoice>> {
+    ui.data(|d| d.get_temp(glass_id())).unwrap_or_default()
+}
+
+/// 候補が無ければ頼む
+fn want(ui: &Ui, glasses: &[GlassChoice]) {
+    if glasses.is_empty() {
+        ui.data_mut(|d| d.insert_temp(want_id(), true));
+    }
+}
+
 /// ガラスの名前の欄。候補はガラスカタログ。モデルガラス nd,νd も受け、medium なら屈折率の数も受ける
 /// （間隔の媒質）。カタログに無い名前は入らず、理由が出る（[`glass_check`]）
-pub(crate) fn glass_edit(
-    ui: &mut Ui,
-    s: &mut String,
-    width: f32,
-    hint: &str,
-    medium: bool,
-) -> Response {
-    let glasses: Arc<Vec<GlassChoice>> = ui.data(|d| d.get_temp(glass_id())).unwrap_or_default();
+fn glass_edit(ui: &mut Ui, s: &mut String, width: f32, hint: &str, medium: bool) -> Response {
+    let glasses = glasses(ui);
     let mut t = s.clone();
     let mut r = name_edit(ui, &mut t, width, hint, &glasses, |t| {
         glass_check(t, &glasses, medium)
@@ -176,10 +192,102 @@ pub(crate) fn glass_edit(
         r.mark_changed();
     }
     // 候補が無ければ、欄に入ったときに頼む（欄を出しただけではカタログを読まない。表のガラスの欄と同じ）
-    if r.has_focus() && glasses.is_empty() {
-        ui.data_mut(|d| d.insert_temp(want_id(), true));
+    if r.has_focus() {
+        want(ui, &glasses);
     }
     r
+}
+
+/// 材料の欄の決まり
+pub(crate) struct Look<'a> {
+    pub place: MatPlace,
+    /// 名前の欄の名前
+    pub name: &'a str,
+    /// 種類の欄の名前
+    pub kind: &'a str,
+    /// 説明（空なら無し）
+    pub hint: &'a str,
+    /// 名前が空のときに見せる字
+    pub empty: &'a str,
+}
+
+/// 材料 s の欄: 種類の選びの行（mark は名前の後ろの印）と、名前の行か、直接指定の数の行（nd・νd・ΔPgF か屈折率）。
+/// 数の欄で変えたら、その数の番号を返す
+pub(crate) fn material(
+    ui: &mut Ui,
+    s: &mut String,
+    look: &Look,
+    mark: impl FnOnce(&mut Ui),
+) -> Option<usize> {
+    let was = MatKind::of(s);
+    fields::row_marked(ui, look.kind, look.hint, mark, |ui, _| {
+        let mut to = was;
+        // 要素のガラスが空の形（中空のコーナーキューブ）は空気でない
+        let shown = match look.place {
+            MatPlace::Glass if was == MatKind::Air => look.empty,
+            _ => was.label(),
+        };
+        let r = egui::ComboBox::from_id_salt(("mat-kind", look.name))
+            .selected_text(shown)
+            .show_ui(ui, |ui| {
+                for &k in look.place.kinds() {
+                    ui.selectable_value(&mut to, k, k.label());
+                }
+            });
+        r.response.accessible_name(look.kind);
+        let glasses = glasses(ui);
+        // 開いたときに候補を頼む（種類を替えるときに、今のガラスの値と近いガラスが要る）
+        if r.inner.is_some() {
+            want(ui, &glasses);
+        }
+        if to != was {
+            match to_mat_kind(s, to, &glasses) {
+                Ok(t) => *s = t,
+                Err(e) => lensbench_gui_kit::widgets::refuse(ui.ctx(), e),
+            }
+        }
+        if !was.named() {
+            desk_ui(ui, s, look.place == MatPlace::Medium);
+        }
+    });
+    // 種類を替えたフレームは前の種類の行のまま（ガラスの欄の番号がずれない）
+    if was.named() {
+        fields::row(ui, look.name, |ui, lbl| {
+            let wide = crate::rows_ui::hint_width(ui, look.empty, 80.0);
+            let medium = look.place == MatPlace::Medium;
+            let r = glass_edit(ui, s, wide, look.empty, medium);
+            let r = if look.empty.is_empty() {
+                r.labelled_by(lbl)
+            } else {
+                r
+            };
+            if !look.hint.is_empty() {
+                r.on_hover_text(look.hint);
+            }
+        });
+        return None;
+    }
+    let mut hit = None;
+    for n in was.nums() {
+        let Some(v) = mat_nums(s) else { break };
+        let mut x = v[n.i];
+        fields::row_marked(
+            ui,
+            n.name(),
+            n.hint(),
+            |_| (),
+            |ui, _| {
+                let num = Num::new(&mut x).range(n.min..=n.max);
+                let name = format!("{} {}", look.name, n.name());
+                ui.add(num.max_decimals(n.decimals)).accessible_name(name);
+            },
+        );
+        if x != v[n.i] {
+            *s = with_mat_num(s, n.i, x);
+            hit = Some(n.i);
+        }
+    }
+    hit
 }
 
 #[cfg(test)]

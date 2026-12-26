@@ -6,7 +6,7 @@ use lensbench_gui_base::num::{accept, MAX_LEN};
 use lensbench_gui_base::text::edit_num;
 use serde_json::{json, Value};
 
-use super::{par_label, par_value, type_matches, Row};
+use super::{mat_short, par_label, par_value, type_matches, Row};
 
 /// 表の列（変えられる値）。Par は面タイプのパラメータ（OpticStudio の Par 1〜8 と同じ番号）
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -154,6 +154,7 @@ impl Col {
             .map(|(_, t)| ('P', trf("Pickup: {}", &[t])))
     }
 
+    /// セルに見せる字（数と、直接指定した材料は短い桁に）
     pub fn text(self, r: &Row) -> String {
         let n = |x: f64| {
             if x.is_infinite() {
@@ -174,7 +175,7 @@ impl Col {
             Col::Comment => r.comment.clone(),
             Col::R => n(r.r),
             Col::T => n(r.t),
-            Col::Material => r.material.clone(),
+            Col::Material => mat_short(&r.material),
             Col::Coating => r.coating.clone(),
             // 自動は値の後ろに印（入力欄に auto と書くと自動、数を書くと固定）
             Col::Semi if r.semi_auto => format!("{} ({})", n(r.semi), tr("Auto")),
@@ -199,6 +200,7 @@ impl Col {
             Col::Mech if r.mech_auto => "auto".into(),
             Col::Mech => edit_num(r.mech),
             Col::Conic => edit_num(r.k),
+            Col::Material => r.material.clone(),
             Col::Par(i) => match par_value(r, i) {
                 Some(x) if x.is_infinite() => String::new(),
                 Some(x) => edit_num(x),

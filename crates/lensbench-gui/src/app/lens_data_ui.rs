@@ -140,7 +140,13 @@ impl Core {
 
     /// 右の設定の、選んだ面の詳細（開口・傾き偏心・形のデータ・全項目）。表を閉じていても描ける
     pub(super) fn surface_settings_ui(&mut self, ui: &mut Ui) {
-        let acts = self.with_ld_ctx(|ld, pf, ctx| lens_data::surface_settings(ui, ld, pf, ctx));
+        let at = (self.d.p.sel.pick().clone(), self.d.p.ld.cur.map(|c| c.0));
+        let put = self.d.p.glass_put.take();
+        let mut acts = Vec::new();
+        let drawn = crate::glass_edit::fields_of(ui, at, put, |ui| {
+            acts = self.with_ld_ctx(|ld, pf, ctx| lens_data::surface_settings(ui, ld, pf, ctx));
+        });
+        self.glass_drawn(drawn);
         for a in acts {
             self.msgs.push(Msg::LensData(a));
         }

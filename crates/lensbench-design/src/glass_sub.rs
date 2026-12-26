@@ -198,7 +198,8 @@ impl Closeness {
         Ok(())
     }
 
-    fn distance2(&self, a: Nv, b: Nv) -> f64 {
+    /// nd・vd・ΔPgF の a と b の離れ（小さいほど近い）
+    pub fn distance2(&self, a: Nv, b: Nv) -> f64 {
         let mut d = ((a.0 - b.0) / self.nd_step).powi(2) + ((a.1 - b.1) / self.vd_step).powi(2);
         if let Some(s) = self.dpgf_step {
             d += ((a.2 - b.2) / s).powi(2);
@@ -208,7 +209,7 @@ impl Closeness {
 }
 
 /// nd・vd・ΔPgF
-type Nv = (f64, f64, f64);
+pub type Nv = (f64, f64, f64);
 
 /// 1 つの面の置き換え
 #[derive(Debug, Clone, PartialEq)]

@@ -18,6 +18,7 @@ mod col;
 mod faces;
 mod lines;
 mod links;
+mod material;
 mod paste;
 mod prefs;
 mod range_pick;
@@ -28,14 +29,16 @@ mod typed;
 mod types;
 mod values;
 
-pub use act::{batch, commit_act, fan_out, name_glasses, typed_act, typed_text, write_act, Act};
+pub use act::{
+    batch, commit_act, fan_out, material_acts, name_glasses, typed_act, typed_text, write_act, Act,
+};
 pub use blocks::{
     block_locked, elem_spans, insert_after_face, insert_line, locked_at, locked_cell, path_to,
     tree, Block,
 };
 pub use choices::{
-    doc_glasses, full_name, glass_check, glass_name, list_choices, settle, takes_choice,
-    used_names, GlassChoice,
+    doc_glasses, full_name, glass_check, glass_footer, glass_name, list_choices, settle,
+    takes_choice, used_names, GlassChoice,
 };
 pub use col::{config_param, mc_field, Col, MAX_PAR};
 pub(crate) use faces::gap_fixed;
@@ -47,6 +50,9 @@ pub use lines::{in_block, lines_of, run_end, selection, visible_key, Line};
 pub use links::{
     drop_pickup_ops, is_macro_kind, macro_solve_op, picks_name, pickup_ops, solve_kinds, solve_op,
     PickText, SolveText,
+};
+pub use material::{
+    mat_full, mat_nums, mat_short, to_mat_kind, with_mat_num, MatKind, MatNum, MatPlace,
 };
 pub use paste::{copy_text, csv_text, link_name, Paste};
 pub use prefs::{LensTable, Show};

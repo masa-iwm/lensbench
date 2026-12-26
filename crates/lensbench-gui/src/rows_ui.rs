@@ -3,9 +3,10 @@
 use lensbench_gui_kit::widgets::name_edit::name_edit;
 use lensbench_gui_kit::widgets::{word as word_edit, Num};
 use lensbench_gui_model::fields::{self as mf, Kind, List, Many, Row};
+use lensbench_gui_model::lens_data::MatPlace;
 
 use egui::{RichText, Ui};
-use lensbench_gui_base::i18n::tr;
+use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_gui_kit::theme;
 use lensbench_gui_kit::widgets::fields;
 
@@ -84,6 +85,26 @@ pub(crate) fn draw<T>(
             if let Some(j) = now.filter(|_| now != was) {
                 set(v, r.i, j);
                 return true;
+            }
+        }
+        Kind::Word {
+            list: List::Glass,
+            empty,
+            get,
+            set,
+        } => {
+            let was = get(v, r.i);
+            let mut t = was.clone();
+            let look = crate::glass_edit::Look {
+                place: MatPlace::Glass,
+                name: &r.name,
+                kind: &trf("{} type", &[&r.name]),
+                hint: &r.hint,
+                empty,
+            };
+            crate::glass_edit::material(ui, &mut t, &look, mark);
+            if t != was {
+                set(v, r.i, t);
             }
         }
         Kind::Word { .. } => {
@@ -175,13 +196,12 @@ fn word<T>(ui: &mut Ui, v: &mut T, r: &Row<T>, cx: &RowCx, lbl: egui::Id) {
     let least = if *list == List::Free { 60.0 } else { 80.0 };
     let wide = hint_width(ui, empty, least);
     let out = match list {
-        List::Glass => crate::glass_edit::glass_edit(ui, &mut t, wide, empty, false),
         List::Coat => name_edit(ui, &mut t, wide, empty, cx.coats, |_| Ok(())),
-        List::Free => {
+        List::Free | List::Glass => {
             word_edit(ui, &mut t, |e| e.desired_width(wide).hint_text(*empty)).labelled_by(lbl)
         }
     };
-    // 空のときの字が無い欄（ガラスなど）は、行の名前が欄の名前
+    // 空のときの字が無い欄は、行の名前が欄の名前
     let out = if empty.is_empty() && *list != List::Free {
         out.labelled_by(lbl)
     } else {

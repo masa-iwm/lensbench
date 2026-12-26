@@ -220,3 +220,94 @@ fn flow_glass_of_a_state_outside_the_catalogs_of_the_document() {
     assert_eq!(got, "S-FSL5@OHARA", "{}", d.app().test_state());
     assert!(!c.d.status.error, "{}", c.d.status.text);
 }
+
+/// 直接指定した材料を、要素の欄と面の詳細で 1 つの数ずつ直す: ほかの数は .zmx から来た全部の桁のまま、1 回の Ctrl+Z で戻る。
+/// 種類を替えると、モデルにはそのガラスの値、カタログのガラスには一番近いガラスが入る。表は短い桁で見せる
+#[test]
+fn flow_model_glass_is_edited_one_number_at_a_time() {
+    let model = json!({"n": 1.8515, "v": 40.78228997348117, "dpgf": -0.005647402485059572});
+    let v = json!({
+        "format": "lensbench-project", "format_version": 2, "name": "model glass",
+        "glass_catalogs": ["SCHOTT"],
+        "wavelengths": [{"um": 0.5875618}], "aperture": {"type": "epd", "value": 4},
+        "fields": {"type": "angle", "points": [[0, 0]]},
+        "blocks": [
+            {"type": "lens", "id": "L1", "source": {"surfaces": [
+                {"radius": 100, "semi": 12.7, "t": 4, "medium": model},
+                {"radius": -100, "semi": 12.7}]}},
+            {"type": "air", "t": 80}
+        ]
+    });
+    let mut d = open_with_glasses("model glass fields", &v);
+    let medium = |d: &Drive| d.block_of("L1")["source"]["surfaces"][0]["medium"].clone();
+    let j = (d.app().c.d.sys.ld_rows.iter())
+        .position(|r| r.material.starts_with("1.8515"))
+        .unwrap();
+    let cell = format!("Surface {j} Material");
+    let settle = |d: &mut Drive| {
+        d.settle();
+        d.settle_rest();
+        let c = &d.app().c;
+        assert!(c.rows_current() && !c.d.status.error, "{}", c.d.status.text);
+    };
+    let undo = |d: &mut Drive| {
+        d.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
+        settle(d);
+        assert_eq!(medium(d), model, "undo");
+    };
+    let with = |k: &str, x: f64| {
+        let mut m = model.clone();
+        m[k] = json!(x);
+        m
+    };
+    assert_eq!(d.app().c.d.sys.ld_rows[j].material.len(), 46);
+    assert_eq!(
+        lens_data::Col::Material.text(&d.app().c.d.sys.ld_rows[j]),
+        "1.8515, 40.78"
+    );
+
+    for face in [false, true] {
+        if face {
+            let c = cell.clone();
+            d.press_where("the material cell", move |l| l == c);
+        } else {
+            d.select_element("L1");
+        }
+        settle(&mut d);
+        let kind = if face { "Material type" } else { "Glass type" };
+        for (name, key, x) in [
+            ("Glass nd", "n", 1.86),
+            ("Glass νd", "v", 41.5),
+            ("Glass ΔPgF", "dpgf", 0.01),
+        ] {
+            d.type_into(name, 0, &x.to_string());
+            settle(&mut d);
+            assert_eq!(medium(&d), with(key, x), "{name}, face {face}");
+            undo(&mut d);
+        }
+        d.choose(kind, 0, "Catalog glass");
+        settle(&mut d);
+        // 試験のカタログの SCHOTT（4 種）で一番近いガラス
+        assert_eq!(medium(&d), "N-LAK9");
+        d.choose(kind, 0, "Model (nd, νd)");
+        settle(&mut d);
+        let m = medium(&d);
+        assert_eq!(m, json!({"n": 1.691002, "v": 54.7084, "dpgf": -0.0071}));
+        d.choose(kind, 0, "Index only");
+        settle(&mut d);
+        assert_eq!(medium(&d), m["n"]);
+        for _ in 0..2 {
+            d.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
+            settle(&mut d);
+        }
+        undo(&mut d);
+    }
+    // 面の詳細の「🔍」からも、選んだガラスがその面に入る
+    d.press("Search the glass catalog…");
+    settle(&mut d);
+    let to = format!("Use for Surface {j}");
+    d.press_where("a glass in the list", |l| l == "SCHOTT F2");
+    d.press(&to);
+    settle(&mut d);
+    assert_eq!(medium(&d), "F2");
+}

@@ -33,6 +33,7 @@ fn glass(c: &str, n: &str) -> GlassRow {
         catalog: c.into(),
         nd: 1.5,
         vd: 60.0,
+        dpgf: 0.0,
         range: None,
     }
 }

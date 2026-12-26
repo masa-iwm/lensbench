@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 
 use lensbench_core::glass::qualified;
+use lensbench_design::glass_sub::Closeness;
 use lensbench_gui_base::choices::{by_name, Named};
 use lensbench_gui_base::i18n::{tr, trf};
 
@@ -16,6 +17,8 @@ pub struct GlassChoice {
     pub desc: String,
     /// ガラスのカタログの名前（膜などガラスでない候補は空）
     pub catalog: String,
+    /// nd・νd・ΔPgF（分からない数は NaN、ガラスでない候補は 0）
+    pub nums: [f64; 3],
 }
 
 impl GlassChoice {
@@ -185,8 +188,34 @@ pub fn list_choices(
     }
 }
 
+/// nd・νd・ΔPgF が nums に一番近い候補（νd が 0 なら nd だけで。近さはガラスの置き換えと同じ [`Closeness`]）。文書の
+/// ガラスカタログにあるガラス（名前だけで引けるもの）を先に見る
+pub(super) fn nearest_choice(nums: [f64; 3], glasses: &[GlassChoice]) -> Option<&GlassChoice> {
+    let near = Closeness::default();
+    let far = |g: &GlassChoice| {
+        let [nd, vd, dpgf] = g.nums;
+        let vd = if nums[1] == 0.0 { 0.0 } else { vd };
+        near.distance2((nd, vd, dpgf), nums.into())
+    };
+    let best = |plain: bool| {
+        let all = glasses.iter().filter(|g| !g.name.contains('@') == plain);
+        let all = all.filter(|g| !g.catalog.is_empty() && far(g).is_finite());
+        all.min_by(|a, b| far(a).total_cmp(&far(b)))
+    };
+    best(true).or_else(|| best(false))
+}
+
+/// 材料の候補 n 個の一覧の下に出す字: 絞り方と、直接指定の書き方
+pub fn glass_footer(n: usize) -> String {
+    format!(
+        "{}\n{}",
+        trf("{} items. Type to filter (name, catalog, nd)", &[&n]),
+        tr("To enter the index directly, type nd,νd such as 1.5,60")
+    )
+}
+
 /// 書ける屈折率の上限（赤外の材料でも 4 ほど）
-const MAX_INDEX: f64 = 10.0;
+pub(super) const MAX_INDEX: f64 = 10.0;
 
 /// 要素のガラスの欄の字を受けるか、受けない理由。受けるのはカタログのガラスとモデルガラス nd,νd。媒質の欄（medium）は空
 /// （空気）と屈折率（1〜10 の数）も。カタログをまだ読んでいなければ、名前は受ける

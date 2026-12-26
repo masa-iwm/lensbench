@@ -1112,9 +1112,20 @@ impl Core {
         }
         let now = self.d.p.sel.pick();
         // 面の詳細などに替えた後も、設定の区画を描くまでは前の欄が残っている（1 区画ずつの画面・たたんだとき）
-        let to = (self.d.p.glass_to.clone())
-            .filter(|f| f.owner == *now && self.settings_shown() == settings_ui::Shown::Element);
+        let shown = self.settings_shown();
+        let to = (self.d.p.glass_to.clone()).filter(|f| {
+            f.owner == *now
+                && match shown {
+                    settings_ui::Shown::Element => f.face.is_none(),
+                    settings_ui::Shown::Surface(j) => f.face == Some(j),
+                    _ => false,
+                }
+        });
         let name = match now {
+            _ if to.as_ref().is_some_and(|f| f.face.is_some()) => {
+                let j = to.as_ref().and_then(|f| f.face).unwrap_or_default();
+                trf("Surface {}", &[&j])
+            }
             lensbench_docedit::selection::Pick::Element(id) => id.clone(),
             _ => self.picked_name(),
         };

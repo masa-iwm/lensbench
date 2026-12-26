@@ -14,7 +14,7 @@ use super::prefs::columns_menu;
 use super::*;
 use cells::{block_cell, cell, num_cell, row_end};
 use input::{apply, csv, kbd_menu, key_input, keys_before_press, surfaces};
-use lensbench_gui_kit::widgets::cell_ime;
+use lensbench_gui_kit::widgets::{cell_ime, fields};
 
 /// このフレームの表（行・列・選択など、描く前に一度だけ求めるもの）
 struct View {
@@ -440,6 +440,8 @@ fn table(
                         Col::Par(_) => par_w,
                         // 平らな面の「Infinity」が切れない幅
                         c if c.numeric() => 92.0,
+                        // 直接指定の「1.85150, 40.78」と一覧の「▾」が並んで切れない幅
+                        Col::Material => 130.0,
                         _ => 90.0,
                     };
                     Column::initial(pf.width(&col.key(), usual)).at_least(40.0)
@@ -574,6 +576,41 @@ fn row_lines(st: &LensData, fold: bool, c: &Ctx) -> Vec<Line> {
     lines_of(c.blocks, None, &surfs, &is_open, 0)
 }
 
+/// 右の設定の面 j の材料の節。選んだ行 sel の、変えられる行に効く
+fn material_settings(ui: &mut Ui, c: &Ctx, j: usize, sel: &[usize]) -> Vec<Act> {
+    let r = &c.rows[j];
+    let fixed = |k: usize| {
+        let picked = Col::Material.solved(&c.rows[k]).map(|s| s.1);
+        picked.or_else(|| c.cell_ro(k, Col::Material))
+    };
+    let mut t = r.material.clone();
+    let mut num = None;
+    fields::section(ui, "surf-material", tr("Material"), true, |ui| {
+        let why = fixed(j);
+        if let Some(why) = &why {
+            fields::note(ui, why);
+        }
+        ui.add_enabled_ui(why.is_none(), |ui| {
+            let look = crate::glass_edit::Look {
+                place: MatPlace::Face,
+                name: tr("Glass"),
+                kind: tr("Material type"),
+                hint: "",
+                empty: tr("Air"),
+            };
+            let mark = |ui: &mut Ui| crate::state_table::mark::face(ui, "material");
+            num = crate::glass_edit::material(ui, &mut t, &look, mark);
+        });
+    });
+    if t == r.material {
+        return Vec::new();
+    }
+    let sel: Vec<usize> = (sel.iter().copied())
+        .filter(|&k| k == j || !c.rows[k].is_cb() && fixed(k).is_none())
+        .collect();
+    material_acts(c.rows, j, &t, num, &sel)
+}
+
 /// 右の設定の、選んだ面の詳細（開口・傾き偏心・形のデータ・全項目）。表で何行か選んでいれば、変えた値は選んだ行
 /// 全部に（変えられない行は飛ばす）
 pub(crate) fn surface_settings(
@@ -612,8 +649,11 @@ pub(crate) fn surface_settings(
             .color(ui.visuals().warn_fg_color),
         );
     }
-    let a = crate::surf_edit::ui(ui, &mut st.insp, j, ro);
     let cell_ro = |k: usize, col: Col| c.cell_ro(k, col);
+    if !c.rows[j].is_cb() {
+        acts.extend(batch(material_settings(ui, c, j, &sel)));
+    }
+    let a = crate::surf_edit::ui(ui, &mut st.insp, j, ro);
     acts.extend(fan_out(a, j, &sel, &cell_ro));
     acts
 }

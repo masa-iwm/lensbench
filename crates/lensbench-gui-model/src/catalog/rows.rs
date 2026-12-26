@@ -17,6 +17,8 @@ pub struct GlassRow {
     pub catalog: String,
     pub nd: f64,
     pub vd: f64,
+    /// ΔPgF（カタログに値が無ければ 0）
+    pub dpgf: f64,
     pub range: Option<[f64; 2]>,
 }
 
@@ -306,6 +308,7 @@ impl GlassRow {
                 num_or_dash(self.vd, |x| format!("{x:.2}")),
             ),
             catalog: self.catalog.clone(),
+            nums: [self.nd, self.vd, self.dpgf],
         }
     }
 }
@@ -330,6 +333,7 @@ pub fn parse_glasses(v: &Value) -> Vec<GlassRow> {
                     catalog: s(&g["catalog"]),
                     nd: f(&g["nd"]),
                     vd: f(&g["vd"]),
+                    dpgf: g["dpgf"].as_f64().unwrap_or(0.0),
                     range: g["range_um"]
                         .as_array()
                         .filter(|r| r.len() == 2)

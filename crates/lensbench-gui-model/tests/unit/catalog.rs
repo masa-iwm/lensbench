@@ -253,6 +253,7 @@ fn glass_filter() {
         catalog: "SCHOTT".into(),
         nd,
         vd,
+        dpgf: 0.0,
         range: None,
     };
     let rows = vec![

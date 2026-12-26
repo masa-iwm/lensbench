@@ -139,6 +139,8 @@ const USES: &[(&str, &str)] = &[
     ("lensbench_design::swap::SwapResult", "型"),
     ("lensbench_design::swap::SwapCand", "型"),
     ("lensbench_design::swap::SwapPart", "型"),
+    // ガラスの近さの式（ガラスの置き換えと同じ。候補の nd・νd だけで決まり、系は読まない）
+    ("lensbench_design::glass_sub::Closeness", "決まり"),
     ("lensbench_design::glass_sub::RESIST_NAMES", "決まり"),
     ("lensbench_design::glass_sub::STATUS_NAMES", "決まり"),
     // 補正の CSV（CLI の tolerance --comp-csv と同じ書き出し）
@@ -173,6 +175,8 @@ const USES: &[(&str, &str)] = &[
     ("lensbench_core::glass::decode_text", "決まり"),
     // 同梱のガラスの名前（同梱のカタログから取ったガラスを知らせる）
     ("lensbench_core::glass::builtin::FILES", "決まり"),
+    // 材料の字の読み書き（種類と直接指定の数）
+    ("lensbench_core::material::Material", "型"),
     // 文書のガラスカタログに無いガラスの名前（名前@カタログ）
     ("lensbench_core::glass::qualified", "決まり"),
     ("lensbench_core::vfs", "枠"),

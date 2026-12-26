@@ -125,7 +125,7 @@ lensbench serve --pipe lb1 system.zmx                                  # TCP の
 | `swap` | （下の節） | （下の節） |
 | `configs` | | 重ねて描ける状態: `cfgs`（.zmx のコンフィグの数）、`states`（プロジェクトの状態の名前）、`beams`（光束の名前。`states` と同じく選べる）、`paths`（今の状態で BS のとれる経路） |
 | `echo` | 任意の bin | 同じ bin を返す（通信の時間を測る） |
-| `glasses` | `glass_dirs`（並び、省略可。LENSBENCH_GLASSCAT も使う） | `catalogs`（名前・パス・数）、`glasses`（`name`・`catalog`・`nd`・`vd`・`formula`・`range_um`）。nd・vd はカタログ温度の分散式から |
+| `glasses` | `glass_dirs`（並び、省略可。LENSBENCH_GLASSCAT も使う） | `catalogs`（名前・パス・数）、`glasses`（`name`・`catalog`・`nd`・`vd`・`dpgf`・`formula`・`range_um`）。`dpgf` は AGF の ΔPgF（無ければ null）、nd・vd はカタログ温度の分散式から |
 | `lenses` | （下の節） | （下の節） |
 | `catalog_search` | `lenses` と同じに加えて `kinds`（品の種類の並び）・`vendor`・`text`・`specs`（`名前>=値` などの並び、CLI `catalog-search --spec` と同じ書き方）・`fits`（径 [mm]。その光学素子が入る機構部品だけ、CLI `--fits`） | `lenses` と同じ形で、条件に合う品だけ |
 | `shutdown` | | サーバーを止める |

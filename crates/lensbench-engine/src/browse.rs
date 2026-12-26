@@ -80,6 +80,7 @@ pub fn glasses(dirs: &[PathBuf]) -> Value {
                 "catalog": g.catalog,
                 "nd": num(nd),
                 "vd": num(vd),
+                "dpgf": g.props.map(|p| p.dpgf),
                 "formula": g.formula,
                 "range_um": g.ld.map(|x| vec![x[0], x[1]]),
             }));

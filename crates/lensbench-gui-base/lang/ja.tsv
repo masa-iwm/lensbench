@@ -3542,3 +3542,16 @@ Select every state, set each target to the present value of the state, and list 
 No group shift or gap differs between the states, so the parameters were left as they were	状態で違う群の移動・間隔が無いので、解くパラメータはそのままにしました
 Filled in {} states and {} parameters	状態 {} 個と解くパラメータ {} 個を入れました
 Solved from: {}	解き始めの値: {}
+Catalog glass	カタログのガラス
+Model (nd, νd)	モデル（nd・νd）
+Index only	屈折率だけ
+Refractive index	屈折率
+Refractive index at the d line (587.56 nm)	d 線（587.56 nm）の屈折率
+Abbe number at the d line; 0 means no dispersion (index only)	d 線のアッベ数。0 は分散なし（屈折率だけ）
+Deviation of the partial dispersion PgF from the normal line	部分分散比 PgF の標準線からのずれ
+Same index at every wavelength	どの波長でも同じ屈折率
+The nd and νd of this glass cannot be computed	このガラスの nd・νd は計算できません
+The glass catalogs are not loaded yet. Try again in a moment	ガラスカタログをまだ読み込んでいません。少し待ってからもう一度選んでください
+To enter the index directly, type nd,νd such as 1.5,60	屈折率を直接指定するには、1.5,60 のように nd,νd を打ちます
+{} type	{}の種類
+Material type	材料の種類

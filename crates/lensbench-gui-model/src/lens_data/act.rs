@@ -2,7 +2,9 @@
 
 use serde_json::{json, Map, Value};
 
-use super::{glass_name, par_fields, par_value, Col, GlassChoice, Row};
+use super::{
+    glass_name, mat_nums, par_fields, par_value, with_mat_num, Col, GlassChoice, MatKind, Row,
+};
 
 /// 表から GUI に頼むこと（文書を変える操作は記録のファイルにこの形で残る）
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -128,7 +130,7 @@ pub fn write_act(r: &Row, j: usize, col: Col, text: &str, force: bool) -> Option
         Col::T => v.as_f64() == Some(r.t),
         Col::Conic => same_num(r.k),
         Col::Par(i) => par_value(r, i).is_none_or(same_num),
-        _ => text.trim() == col.text(r),
+        _ => text.trim() == col.edit_text(r),
     };
     if same && !force {
         return None;
@@ -218,6 +220,34 @@ pub fn batch(acts: Vec<Act>) -> Vec<Act> {
     };
     out.extend(rest);
     out
+}
+
+/// 右の設定で、面 j の材料を字 text に変える操作。num は数の欄で変えたなら、その数の番号（[`super::MatNum::i`]）で、選んだ行 sel
+/// のうち面 j と同じ種類で直接指定した材料のその数だけを変える（ほかの数はそれぞれの行のまま）。種類・名前を変えたなら None で、
+/// 選んだ行の全部を同じ材料にする
+pub fn material_acts(
+    rows: &[Row],
+    j: usize,
+    text: &str,
+    num: Option<usize>,
+    sel: &[usize],
+) -> Vec<Act> {
+    let Some(r) = rows.get(j) else {
+        return Vec::new();
+    };
+    // νd を 0 にすると種類が変わるので、変える前の種類で比べる
+    let kind = MatKind::of(&r.material);
+    let one = num.and_then(|i| Some((i, mat_nums(text)?[i])));
+    let to = |k: usize| -> Option<Act> {
+        let r = rows.get(k)?;
+        let t = match one {
+            Some(_) if MatKind::of(&r.material) != kind => return None,
+            Some((i, x)) => with_mat_num(&r.material, i, x),
+            None => text.to_string(),
+        };
+        commit_act(r, k, Col::Material, &t)
+    };
+    sel.iter().filter_map(|&k| to(k)).collect()
 }
 
 /// 今の行 j の面の値の変更を、選んだ行 sel（j を含む 2 行以上のとき）の全部に広げて 1 つの操作に。変えられない

@@ -62,8 +62,8 @@ impl Core {
 
     pub(super) fn settings_ui(&mut self, ui: &mut Ui) {
         let shown = self.settings_shown();
-        if shown != Shown::Element {
-            // ガラスの欄が出ていない（面の詳細など）: 行き先は無く、残った名前を後で遅れて入れない
+        if !matches!(shown, Shown::Element | Shown::Surface(_)) {
+            // ガラスの欄が出ていない（光束など）: 行き先は無く、残った名前を後で遅れて入れない
             self.d.p.glass_to = None;
             if self.d.p.glass_put.take().is_some() {
                 self.fail(tr("The glass field to fill is no longer in the settings"));
@@ -208,7 +208,7 @@ impl Core {
         let (mut elem, mut act) = (None, None);
         let owner = self.d.p.sel.pick().clone();
         let put = self.d.p.glass_put.take();
-        let drawn = crate::glass_edit::fields_of(ui, owner.clone(), put, |ui| {
+        let drawn = crate::glass_edit::fields_of(ui, (owner, None), put, |ui| {
             let view = &mut self.d.p.combo_view;
             act = crate::combo::settings(ui, self.d.doc.win(&rows), view, &mut elem);
         });
@@ -219,6 +219,12 @@ impl Core {
         if let Some(m) = self.d.p.combo_view.mech.take() {
             self.choose_mech(&m);
         }
+        self.glass_drawn(drawn);
+        lensbench_gui_kit::widgets::scroll_gap(ui);
+    }
+
+    /// 描いた設定のガラスの欄の、頼みと行き先
+    pub(super) fn glass_drawn(&mut self, drawn: crate::glass_edit::Drawn) {
         if drawn.lost {
             self.fail(tr("The glass field to fill is no longer in the settings"));
         }
@@ -232,7 +238,6 @@ impl Core {
             // 同じ物の欄を選んで開いていれば、その欄のまま（字は今のものに）
             *to = drawn.keep(to.take());
         }
-        lensbench_gui_kit::widgets::scroll_gap(ui);
     }
 
     /// 選んだ機構部品の欄（置く所・保持・寸法・差し替え）

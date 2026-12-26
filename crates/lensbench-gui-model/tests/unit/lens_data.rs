@@ -351,6 +351,7 @@ fn glasses_outside_the_catalogs_of_the_document() {
         name: n.into(),
         desc: format!("{c}  nd"),
         catalog: c.into(),
+        ..Default::default()
     };
     let all = [
         of("F2", "AAA"),
@@ -437,4 +438,119 @@ fn a_group_of_one_element_is_outside_it() {
     let l = lines_of(&t, None, &[0, 1, 2, 3, 4], &|_| true, 0);
     let names = |heads: &[usize]| heads.iter().map(|&i| t[i].name.clone()).collect::<Vec<_>>();
     assert_eq!(names(&l[2].heads), ["G3", "G2", "L1"]);
+}
+
+/// nd・νd・ΔPgF の分かる候補
+fn known(n: &str, nums: [f64; 3]) -> GlassChoice {
+    GlassChoice {
+        catalog: n.rsplit_once('@').map_or("SCHOTT", |x| x.1).into(),
+        nums,
+        ..glass(n)
+    }
+}
+
+/// 直接指定の材料の 1 つの数だけを変えると、ほかの数は .zmx から来た全部の桁のまま。νd を 0 にすると屈折率だけになる
+#[test]
+fn one_number_of_a_model_glass_keeps_the_others() {
+    let m = "1.8515,40.78228997348117,-0.005647402485059572";
+    assert_eq!(MatKind::of(m), MatKind::Model);
+    let nums = mat_nums(m).unwrap();
+    assert_eq!(nums, [1.8515, 40.78228997348117, -0.005647402485059572]);
+    let nd = with_mat_num(m, 0, 1.86);
+    assert_eq!(nd, "1.86,40.78228997348117,-0.005647402485059572");
+    let vd = with_mat_num(m, 1, 41.0);
+    assert_eq!(vd, "1.8515,41,-0.005647402485059572");
+    assert_eq!(with_mat_num(m, 1, 0.0), "1.8515,0");
+    assert_eq!(MatKind::of("1.8515,0"), MatKind::Index);
+    // 間隔の媒質の屈折率だけの字も
+    assert_eq!(MatKind::of("1.33"), MatKind::Index);
+    assert_eq!(with_mat_num("N-BK7", 0, 1.6), "N-BK7");
+}
+
+/// 表のセルは短い桁、書き換えの字は全部の桁。打ち直さずに決めても変わらない
+#[test]
+fn model_glass_cells_are_short_and_edited_in_full() {
+    let full = "1.8339999999999999,37.20687841855877,-0.00042418110138653375";
+    let r = Row {
+        material: full.into(),
+        ..Default::default()
+    };
+    assert_eq!(Col::Material.text(&r), "1.834, 37.21");
+    assert_eq!(Col::Material.edit_text(&r), full);
+    assert_eq!(commit_act(&r, 3, Col::Material, full), None);
+    assert!(mat_full(full).unwrap().contains("37.20687841855877"));
+    assert_eq!(
+        (mat_short("N-BK7"), mat_full("N-BK7")),
+        ("N-BK7".into(), None)
+    );
+}
+
+/// 種類を替えたときの初めの値: モデルは今のガラスの値、カタログのガラスは一番近いガラス（文書のカタログのガラスを先に）
+#[test]
+fn changing_the_kind_of_a_material_keeps_its_values() {
+    let g = [
+        known("X@OHARA", [1.6, 40.0, 0.0]),
+        known("N-BK7", [1.5168000345, 64.16733, -0.0009]),
+        known("F2", [1.62004, 36.37, 0.0002]),
+        known("BAD", [f64::NAN, f64::NAN, 0.0]),
+    ];
+    let to = |t: &str, k| to_mat_kind(t, k, &g);
+    let same = |t: &str, k, want: &str| assert_eq!(to(t, k).as_deref(), Ok(want), "{t}");
+    same("N-BK7", MatKind::Model, "1.5168,64.1673,-0.0009");
+    same("n-bk7", MatKind::Index, "1.5168,0");
+    same("1.6,40", MatKind::Catalog, "F2");
+    same("1.52,0", MatKind::Catalog, "N-BK7");
+    same("1.7,0", MatKind::Model, "1.7,64.17");
+    same("", MatKind::Model, "1.5168,64.17");
+    same("", MatKind::Catalog, "N-BK7");
+    same("F2", MatKind::Air, "");
+    same("F2", MatKind::Mirror, "MIRROR");
+    same("1.6,40,0.01", MatKind::Model, "1.6,40,0.01");
+    for t in ["N-XX", "BAD"] {
+        assert!(to(t, MatKind::Model).is_err(), "{t}");
+    }
+    // 文書のカタログのガラスが無ければ、ほかのカタログから
+    assert_eq!(
+        to_mat_kind("1.5,60", MatKind::Catalog, &g[..1]).as_deref(),
+        Ok("X@OHARA")
+    );
+    // 候補を読む前は、値の分からない物だけ断る
+    assert!(to_mat_kind("F2", MatKind::Model, &[]).is_err());
+    assert!(to_mat_kind("1.6,40", MatKind::Catalog, &[]).is_err());
+    assert_eq!(
+        to_mat_kind("", MatKind::Index, &[]).as_deref(),
+        Ok("1.5168,0")
+    );
+}
+
+/// 何行か選んで 1 つの数を変えると、直接指定の行のその数だけが変わる。種類・名前を変えると全部の行が同じ材料になる
+#[test]
+fn a_number_changes_only_that_number_in_the_selected_rows() {
+    let row = |m: &str| Row {
+        material: m.into(),
+        ..Default::default()
+    };
+    let rows = [row("1.5,60"), row(""), row("1.6,40,0.01"), row("N-BK7")];
+    let of = |t: &str, num: Option<usize>, sel: &[usize]| -> Vec<(usize, String)> {
+        let acts = material_acts(&rows, 0, t, num, sel).into_iter();
+        acts.map(|a| match a {
+            Act::Edit { j, value, .. } => (j, value.as_str().unwrap().to_string()),
+            a => panic!("{a:?}"),
+        })
+        .collect()
+    };
+    let all = [0, 1, 2, 3];
+    assert_eq!(
+        of("1.55,60", Some(0), &all),
+        [(0, "1.55,60".into()), (2, "1.55,40,0.01".into())]
+    );
+    // νd を 0 にすると種類は「屈折率だけ」に変わるが、空気・ガラスの行と、ほかの行の nd はそのまま
+    assert_eq!(
+        of("1.5,0", Some(1), &all),
+        [(0, "1.5,0".into()), (2, "1.6,0".into())]
+    );
+    let same = |t: &str, js: &[usize]| -> Vec<_> { js.iter().map(|&j| (j, t.into())).collect() };
+    assert_eq!(of("1.5,0", None, &all), same("1.5,0", &all));
+    assert_eq!(of("N-BK7", None, &all), same("N-BK7", &[0, 1, 2]));
+    assert_eq!(of("1.5,60", Some(0), &[0]), []);
 }

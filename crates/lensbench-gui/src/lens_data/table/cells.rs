@@ -331,7 +331,7 @@ fn edit_cell(ui: &mut Ui, e: &mut Editing, c: &Ctx, v: &View, out: &mut Out, j: 
         }
         let m = e.choices.as_ref().map(|x| x.4.clone()).unwrap_or_default();
         if !e.filtered && !e.moved && e.scroll {
-            let now = col.text(r);
+            let now = col.edit_text(r);
             e.pick = m
                 .iter()
                 .position(|x| x.0.eq_ignore_ascii_case(&now))
@@ -364,9 +364,7 @@ fn edit_cell(ui: &mut Ui, e: &mut Editing, c: &Ctx, v: &View, out: &mut Out, j: 
             scroll_to,
             min_width: if col == Col::Type { 220.0 } else { 300.0 },
             empty: Some(empty),
-            footer: match (col == Col::Material)
-                .then(|| trf("{} items. Type to filter (name, catalog, nd)", &[&m.len()]))
-            {
+            footer: match (col == Col::Material).then(|| glass_footer(m.len())) {
                 Some(t) if v.in_range(j) => Some(format!("{t}\n{}", tr(RANGE))),
                 None if v.in_range(j) => Some(tr(RANGE).into()),
                 t => t,
@@ -592,6 +590,11 @@ fn value_cell(
         (None, Some((_, why))) => resp.on_hover_text(why),
         (None, None) if over => resp.on_hover_text(over_why()),
         _ => resp,
+    };
+    // 直接指定の材料は短い桁で見せるので、全部の桁はここに
+    let resp = match mat_full(&r.material).filter(|_| col == Col::Material) {
+        Some(all) => resp.on_hover_text(all),
+        None => resp,
     };
     if resp.clicked() || resp.double_clicked() || resp.secondary_clicked() {
         out.clicked_any = true;

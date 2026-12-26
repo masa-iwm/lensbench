@@ -6,6 +6,7 @@ use egui::{RichText, Ui};
 use lensbench_gui_kit::widgets::fields;
 use lensbench_gui_model::elem_fields::Part;
 use lensbench_gui_model::fields::Row;
+use lensbench_gui_model::lens_data::MatPlace;
 
 use super::*;
 
@@ -190,17 +191,14 @@ fn placement(ui: &mut Ui, d: &mut ElemDoc, cx: &ElemCx) {
             }
         }
         if let Some(r) = ef::medium_row(d) {
-            let hint = r.hint.as_ref();
-            fields::row_marked(
-                ui,
-                &r.name,
-                hint,
-                |_| (),
-                |ui, _| {
-                    crate::glass_edit::glass_edit(ui, &mut d.medium, 60.0, tr("Air"), true)
-                        .on_hover_text(hint);
-                },
-            );
+            let look = crate::glass_edit::Look {
+                place: MatPlace::Medium,
+                name: &r.name,
+                kind: &trf("{} type", &[&r.name]),
+                hint: &r.hint,
+                empty: tr("Air"),
+            };
+            crate::glass_edit::material(ui, &mut d.medium, &look, |_| ());
         }
     });
 }
