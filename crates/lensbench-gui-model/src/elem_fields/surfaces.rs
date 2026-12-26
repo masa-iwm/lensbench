@@ -15,15 +15,10 @@ pub const SURF_KINDS: [SurfKind; 5] = [
     SurfKind::Coordbrk,
 ];
 
-/// i 番目の行の後に面を足す（径は i 番目の行から）。足した番号
+/// i 番目の行の後に面を足す（クリア半径は自動）。足した番号
 pub fn insert_row(rows: &mut Vec<SurfRow>, i: usize) -> usize {
-    let semi = rows.get(i).map_or(12.7, |r| r.semi);
     let at = (i + 1).min(rows.len());
-    let new = SurfRow {
-        semi,
-        ..Default::default()
-    };
-    rows.insert(at, new);
+    rows.insert(at, SurfRow::added());
     at
 }
 

@@ -1,5 +1,6 @@
 //! 要素で組んだ系の面の表の試験: 変えられない理由・面の上書きの印・文書の操作・組み直しを待つ間の値
 
+use lensbench_core::system::ApertureKind;
 use lensbench_docedit::doc_view::DocView;
 use lensbench_docedit::elem::SurfEdit;
 use lensbench_docedit::gui_view::GuiView;
@@ -185,6 +186,31 @@ fn surface_operations_become_document_operations() {
     s.lock("L2");
     assert!(s.sys(|o| o.duplicate(3)).is_err());
     assert!(s.sys(|o| o.insert(4, false)).is_err());
+}
+
+/// 開口を絞りの大きさで決める系だけ、クリア半径が自動の面を絞りにすると見えている半径を固定の値で書く
+#[test]
+fn an_automatic_surface_becomes_a_stop_with_its_size() {
+    let mut s = Two::new();
+    for f in s.rows.iter_mut() {
+        f.semi_auto = true;
+    }
+    s.rows[1].semi = 4.5;
+    let ops = s.sys(|o| o.set_stop(1)).unwrap();
+    assert_eq!(
+        s.after(&ops)["blocks"][0]["source"]["surfaces"][0]["semi"],
+        5.0
+    );
+    s.doc.aperture.kind = ApertureKind::Float;
+    let v = s.after(&s.sys(|o| o.set_stop(1)).unwrap());
+    let b = &v["blocks"][0];
+    assert_eq!(b["stop"], 0, "{b}");
+    assert_eq!(b["source"]["surfaces"][0]["semi"], 4.5, "{b}");
+    assert_eq!(b["source"]["surfaces"][1]["semi"], 5.0, "{b}");
+    // 固定の面はそのまま
+    s.rows[1].semi_auto = false;
+    let v = s.after(&s.sys(|o| o.set_stop(1)).unwrap());
+    assert_eq!(v["blocks"][0]["source"]["surfaces"][0]["semi"], 5.0);
 }
 
 /// 要素の面を全部選んで消すと、木で外すのと同じく要素ごと外れる。一部だけなら面を消し、2 面を切るなら全部やめる。

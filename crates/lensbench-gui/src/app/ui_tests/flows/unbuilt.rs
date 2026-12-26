@@ -60,6 +60,65 @@ fn flow_lens_data_mirror_on_the_last_surface() {
     assert_eq!(d.ids(), ids, "{}", d.status());
 }
 
+/// 半径 30 mm の光に面を足してガラスにしても、光を切らない（直す前は半径 12.7 mm の浮動開口が付いて黙ってけられた）。
+/// 「追加」メニューの単レンズは 12.7 mm のまま
+#[test]
+fn flow_lens_data_an_added_surface_does_not_clip() {
+    let doc = json!({"format": "lensbench-project", "format_version": 2,
+        "wavelengths": [{"um": 0.5876}], "aperture": {"type": "epd", "value": 60.0},
+        "fields": {"type": "angle", "points": [[0.0, 0.0]]},
+        "blocks": [{"type": "stop", "id": "STO", "semi": 30.0}, {"type": "air", "t": 100.0}]});
+    let f = std::env::temp_dir().join(format!("lb-flow-added-{}.json", std::process::id()));
+    lensbench_core::vfs::write(&f, doc.to_string()).unwrap();
+    let mut args = open(P5);
+    args.open = Some(f);
+    let mut d = Drive::quiet("added surface", args);
+    let j = d.last() + 1;
+    d.act(Act::Ops(vec![
+        json!({"op": "insert_surface", "at": j, "after": true}),
+    ]));
+    d.material(j, "N-BK7");
+    for k in [j, j + 1] {
+        let r = &d.app().c.d.sys.ld_rows[k];
+        assert!(r.semi_auto && (r.semi - 30.0).abs() < 1e-6, "{k}: {r:?}");
+        assert!(r.aperture.is_null(), "{k}: {r:?}");
+    }
+    assert_eq!(d.app().c.d.sys.ld_rows[j].material, "N-BK7");
+    // 足した面を絞りにしても、径は光から決まる
+    d.act(Act::Ops(vec![json!({"op": "set_stop", "surface": j})]));
+    let r = &d.app().c.d.sys.ld_rows[j];
+    assert!(r.stop && (r.semi - 30.0).abs() < 1e-6, "{r:?}");
+}
+
+/// 開口を絞りの大きさで決める系で、足した面（クリア半径は自動）を絞りにすると、見えている半径が固定の値で入り、
+/// 開口が 0 にならない（直す前は自動のままで、絞りの半径と系の開口が 0 になった）。Ctrl+Z 1 回で戻る
+#[test]
+fn flow_lens_data_an_added_surface_as_the_stop_keeps_the_aperture() {
+    let doc = json!({"format": "lensbench-project", "format_version": 2,
+        "wavelengths": [{"um": 0.5876}], "aperture": {"type": "float"},
+        "fields": {"type": "angle", "points": [[0.0, 0.0]]},
+        "blocks": [{"type": "stop", "id": "STO", "semi": 30.0}, {"type": "air", "t": 100.0}]});
+    let f = std::env::temp_dir().join(format!("lb-flow-float-{}.json", std::process::id()));
+    lensbench_core::vfs::write(&f, doc.to_string()).unwrap();
+    let mut args = open(P5);
+    args.open = Some(f);
+    let mut d = Drive::quiet("added surface as the stop", args);
+    let j = d.last() + 1;
+    d.act(Act::Ops(vec![
+        json!({"op": "insert_surface", "at": j, "after": true}),
+    ]));
+    let r = d.app().c.d.sys.ld_rows[j].clone();
+    assert!(r.semi_auto && (r.semi - 30.0).abs() < 1e-6, "{r:?}");
+    let was = d.app().c.d.doc.mark_ref();
+    d.act(Act::Ops(vec![json!({"op": "set_stop", "surface": j})]));
+    let r = d.app().c.d.sys.ld_rows[j].clone();
+    assert!(r.stop && !r.semi_auto, "{r:?} {}", d.status());
+    assert!((r.semi - 30.0).abs() < 1e-6, "{r:?}");
+    d.h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+    d.settle();
+    assert!(d.app().c.d.doc.is_at(&was));
+}
+
 /// 組めない材料（読めても引けないガラス）を打つと、打つ前へ戻って理由が出る。続けて表を変えられる
 #[test]
 fn flow_lens_data_unbuildable_value_is_taken_back() {

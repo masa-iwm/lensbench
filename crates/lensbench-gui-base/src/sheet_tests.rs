@@ -118,7 +118,7 @@ fn a_waiting_paste_follows_the_table() {
     let text = "Name\tValue\na\tbad\nb\t5";
     let ask = |t: &Tab| match paste(t, text.into(), (0, 0), None) {
         Pasted::Ask(p) => p,
-        Pasted::Write(w) => panic!("{w:?}"),
+        got => panic!("{got:?}"),
     };
     let p = ask(&t);
     assert_eq!(p.plan.problems.len(), 1);

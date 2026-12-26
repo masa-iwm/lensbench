@@ -203,6 +203,16 @@ impl Default for SurfRow {
 }
 
 impl SurfRow {
+    /// 足した面（平面）。大きさはまだ決めていないので、クリア半径は光線から求める（固定の径にすると、ガラスにしたときに
+    /// 浮動開口が付いて光を切る）
+    pub fn added() -> SurfRow {
+        SurfRow {
+            semi: 0.0,
+            semi_auto: true,
+            ..Default::default()
+        }
+    }
+
     /// 表の欄では値を変えられない面（Zernike・Grid Sag などの形、反射・理想レンズなどの働き、式の媒質）。値は
     /// レンズデータの表で変え、面の上書きになる
     pub fn special(&self) -> bool {
@@ -431,7 +441,7 @@ impl ElemEdit for Block {
                 );
             }
             ElemKind::Surfaces => {
-                p.set_surf_rows(&[SurfRow::default()]);
+                p.set_surf_rows(&[SurfRow::added()]);
             }
             ElemKind::ZmxRange => {
                 p.set_block(

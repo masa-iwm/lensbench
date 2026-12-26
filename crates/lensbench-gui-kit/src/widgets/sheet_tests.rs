@@ -992,6 +992,19 @@ fn paste_lists_problems_first() {
     assert_eq!(rows.0[0][1], "0.5");
 }
 
+/// 行の名前の列が無い見出しつきの字で行の数が違えば、何も書かずに理由を表の下に出す
+#[test]
+fn a_shorter_table_tells_why() {
+    let mut b = Bench::new(3);
+    b.click(b.cell_pos(1, "Value"));
+    b.frame(vec![Event::Paste("Value\r\n8\r\n9\r\n".into())]);
+    b.changed = false;
+    b.frame(vec![]);
+    assert!(!b.changed && b.st.pending().is_none());
+    let note = b.st.note.as_deref().unwrap_or_default();
+    assert!(note.contains("nothing was pasted"), "{note}");
+}
+
 /// 開いた CSV を表に渡すと、見出しつきの貼り付けと同じに名前の行へ書く
 #[test]
 fn delivered_csv_pastes_by_name() {

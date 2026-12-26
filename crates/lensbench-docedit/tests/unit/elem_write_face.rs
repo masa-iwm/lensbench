@@ -309,6 +309,9 @@ fn insert_and_delete_faces() {
     p.insert_face(1).unwrap();
     assert_eq!(p.surf_count(), 3);
     assert_eq!(p.surf_rows()[1].radius, 9.0);
+    // 足した面のクリア半径は自動、元の面はそのまま
+    let auto: Vec<bool> = p.surf_rows().iter().map(|r| r.semi_auto).collect();
+    assert_eq!(auto, [false, false, true]);
     p.delete_face(0).unwrap();
     assert_eq!(p.surf_rows()[1].radius, 0.0);
 }

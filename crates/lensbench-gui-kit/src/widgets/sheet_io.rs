@@ -20,6 +20,7 @@ fn take(st: &mut SheetState, out: &mut Out, p: Pasted) {
     match p {
         Pasted::Write(w) => out.set.extend(w),
         Pasted::Ask(p) => st.pending = Some(p),
+        Pasted::Refused(why) => st.note = Some(why),
     }
 }
 

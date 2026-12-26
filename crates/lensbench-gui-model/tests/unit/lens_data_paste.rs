@@ -416,12 +416,21 @@ fn one_column_with_its_name_comes_back() {
         }
     }
     let name = tr("Comment");
-    let acts = paste_all(&rows, &[3], 1, &format!("{name}\n\n\nfront\n\n"), None);
+    let acts = paste_all(&rows, &[3], 1, &format!("{name}\n\n\nfront\n\n\n"), None);
     let fields = Map::from_iter([("comment".to_string(), json!("front"))]);
     assert_eq!(acts, [Act::Fields { j: 2, fields }]);
     let acts = paste_all(&rows, &[3], 1, &format!("{name}\r\n"), None);
     let fields = Map::from_iter([("comment".to_string(), json!(name))]);
     assert_eq!(acts, [Act::Fields { j: 3, fields }]);
     let acts = paste_all(&rows, &[3], 1, &format!("{name}\na\nb"), None);
+    assert!(matches!(acts[..], [Act::Refused(_)]), "{acts:?}");
+    // 表計算で最後の行を消した字（終わりの改行は行の終わり）: 像面を空と見ない
+    let acts = paste_all(
+        &rows,
+        &[3],
+        1,
+        &format!("{name}\r\na\r\nb\r\nc\r\nd\r\n"),
+        None,
+    );
     assert!(matches!(acts[..], [Act::Refused(_)]), "{acts:?}");
 }

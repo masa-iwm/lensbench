@@ -1,8 +1,10 @@
 //! 面の表の操作（絞り・面の挿入と削除と写し）を、要素で組んだ系の文書の操作にする
 
+use lensbench_core::system::ApertureKind;
 use lensbench_docedit::doc_edit as de;
 use lensbench_docedit::doc_view::DocView;
 use lensbench_docedit::elem::ElemKind;
+use lensbench_docedit::face_edit::FaceWrite;
 use lensbench_docedit::gui_view::GuiView;
 use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_project::doc_ops::DocOp;
@@ -82,7 +84,9 @@ impl<'a> SysOps<'a> {
             Some((k, _)) if self.view.kind(k) == ElemKind::Stop => self.unset_stop(),
             Some((k, i)) => {
                 let id = self.id(k).ok_or_else(outside)?;
-                de::stop_ops(self.doc, Some((id, i))).ok_or_else(outside)
+                let mut ops = de::stop_ops(self.doc, Some((id, i))).ok_or_else(outside)?;
+                ops.extend(self.stop_size(j, k, i)?);
+                Ok(ops)
             }
             // 前の絞り（要素の外）に戻す
             None if !has_stop(&self.doc.blocks)
@@ -92,6 +96,26 @@ impl<'a> SysOps<'a> {
             }
             None => Err(outside()),
         }
+    }
+
+    /// 開口を絞りの大きさで決める系で、クリア半径が自動の面 j（要素 k の面 i）を絞りにするとき、今見えている半径を
+    /// 固定の値として書く操作。絞りの半径は開口そのもので光線からは求まらず、自動のままだと開口が 0 になる
+    fn stop_size(&self, j: usize, k: usize, i: usize) -> Result<Vec<DocOp>, String> {
+        let float = self.doc.aperture.kind == ApertureKind::Float;
+        let Some(r) = self.rows.get(j) else {
+            return Ok(Vec::new());
+        };
+        if !float || !r.semi_auto || r.semi <= 0.0 {
+            return Ok(Vec::new());
+        }
+        let w = FaceWrite::Face {
+            k,
+            rel: i,
+            key: "semi".into(),
+            value: r.semi.into(),
+        };
+        let doc = self.gui.on_path(self.doc);
+        de::face_ops(&doc, self.ids, self.gui.state.as_deref(), &[w]).ok_or_else(outside)?
     }
 
     /// 自作のレンズか面の並びの面 j（要素の番号と、要素の面の番号）

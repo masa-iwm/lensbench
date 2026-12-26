@@ -305,3 +305,31 @@ fn copy_paste_back_keeps_values() {
     let p = paste_plan(&sh, &up, (0, 0), None);
     assert_eq!(p.writes, vec![(0, 2, "true".to_string())], "{p:?}");
 }
+
+/// 表計算で行を消した見出しつきの視野・波長の表は貼らない（直す前は次の行の値が上の行に入った）。行を足した表は足す
+#[test]
+fn a_shorter_table_is_not_pasted() {
+    let mut v = [0.0, 7.0, 10.0].map(FieldPt::y).to_vec();
+    let sh = FieldSheet {
+        fields: &mut v,
+        vig: false,
+        unit: "°",
+    };
+    let t = copy_all(&sh);
+    let cut: Vec<&str> = t
+        .lines()
+        .enumerate()
+        .filter(|l| l.0 != 2)
+        .map(|l| l.1)
+        .collect();
+    let p = paste_plan(&sh, &cut.join("\r\n"), (0, 0), None);
+    assert!(p.writes.is_empty() && p.refused.is_some(), "{p:?}");
+    let p = paste_plan(&sh, &format!("{t}\n0\t14\t1"), (0, 0), None);
+    assert_eq!((p.refused, p.writes.len()), (None, 3));
+    let mut f = SysForm::of_combo(&SysDoc::blank());
+    f.waves = [0.4861327, 0.5875618, 0.6562725].map(Wave::um).to_vec();
+    let sh = WaveSheet { f: &mut f };
+    let text = format!("{}\r\n1\r\n2\r\n1\r\n", sh.col_name(1));
+    let p = paste_plan(&sh, &text, (0, 0), None);
+    assert_eq!(p.writes, vec![(1, 1, "2".to_string())], "{p:?}");
+}

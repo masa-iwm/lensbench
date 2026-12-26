@@ -1,7 +1,7 @@
 use super::*;
 
-/// 名前・数・変えられない列の表（.1 なら行を足せる）
-struct T(Vec<[String; 3]>, bool);
+/// 名前・数・変えられない列の表（.1 なら行を足せる、.2 が名前の列）
+struct T(Vec<[String; 3]>, bool, Option<usize>);
 
 impl T {
     fn new(rows: &[(&str, &str)]) -> T {
@@ -10,6 +10,7 @@ impl T {
                 .map(|(a, b)| [a.to_string(), b.to_string(), format!("ro-{a}")])
                 .collect(),
             false,
+            Some(0),
         )
     }
 }
@@ -35,7 +36,7 @@ impl Grid for T {
         }
     }
     fn key_col(&self) -> Option<usize> {
-        Some(0)
+        self.2
     }
     fn can_add(&self) -> bool {
         self.1
@@ -191,4 +192,87 @@ fn csv_in_shift_jis() {
     let names = ["Name".to_string(), "Comment (µm)".to_string()];
     let first = ["Name".to_string(), "Comment (\u{3bc}m)".to_string()];
     assert_eq!(header_columns(&names, &first), Some(vec![Some(0), Some(1)]));
+}
+
+/// 名前の列の無い表に、表計算で行を消した見出しつきの字を貼る: どの行の値か決められないので何も書かない（直す前は上に詰めて
+/// 別の行に入った）。足せる表は多い行を足す
+#[test]
+fn rows_cut_in_a_spreadsheet_are_refused() {
+    let mut t = T::new(&[("a", "1"), ("b", "2"), ("c", "3")]);
+    t.2 = None;
+    let run = |t: &T, text: &str| {
+        let p = plan(t, text, (1, 1), None);
+        assert_eq!(p.problems, vec![], "{text:?}");
+        assert!(
+            p.refused.is_none() || p.writes.is_empty(),
+            "{text:?}: {p:?}"
+        );
+        (p.refused.is_some(), p.writes)
+    };
+    let five = |r: usize| (r, 1, "5".to_string());
+    for add in [false, true] {
+        t.1 = add;
+        // 真ん中の行を消した
+        assert_eq!(run(&t, "Name\tValue\r\na\t1\r\nc\t3\r\n"), (true, vec![]));
+        // 行の数が合えば上から。中身だけ消した行は飛ばし、下の空の行は数えない
+        let text = "Name\tValue\r\n\t\r\nb\t5\r\nc\t3\r\n\t\r\n";
+        assert_eq!(run(&t, text), (false, vec![five(1)]));
+    }
+    let more = "Name\tValue\na\t1\nb\t2\nc\t3\n\t\nd\t5\n";
+    let new = vec![(3, 0, "d".to_string()), five(3)];
+    assert_eq!(run(&t, more), (false, new));
+    t.1 = false;
+    assert_eq!(run(&t, more), (true, vec![]));
+    // 名前の列のある表でも、その列を写していなければ同じ
+    t.2 = Some(0);
+    assert_eq!(run(&t, "Value\tNote\n1\tro-a\n3\tro-c\n"), (true, vec![]));
+    assert_eq!(run(&t, "Name\tValue\nc\t5\n"), (false, vec![five(2)]));
+}
+
+/// 1 列だけの見出しつきの字: 見出しを値にしない（直す前は見出しが値の行になり、残りが 1 行ずれた）
+#[test]
+fn one_column_with_its_heading() {
+    let mut t = T::new(&[("a", "1"), ("b", "2"), ("c", "3")]);
+    for key in [None, Some(0)] {
+        t.2 = key;
+        let run = |text: &str, sel| plan(&t, text, (1, 0), sel);
+        let p = run("Value\r\n1\r\n5\r\n3\r\n", None);
+        assert_eq!(p.writes, vec![(1, 1, "5".to_string())]);
+        assert!(p.problems.is_empty() && p.refused.is_none(), "{p:?}");
+        // 行を消した字。終わりの改行は行の終わりで、空の行ではない
+        for text in ["Value\r\n1\r\n3\r\n", "Value\n1\n3\n", "Value\n1\n3"] {
+            let p = run(text, None);
+            assert!(p.writes.is_empty() && p.refused.is_some(), "{text:?} {p:?}");
+        }
+        // 空にした値は、終わりの行でも空を書く
+        let p = run("Value\r\n1\r\n2\r\n\r\n", None);
+        assert_eq!((p.refused, p.writes.len()), (None, 0));
+        assert_eq!(p.problems.len(), 1, "the empty value is checked");
+        // 1 行だけの字は値
+        let p = run("Value\r\n", Some((0..=1, 0..=0)));
+        let name = |r| (r, 0, "Value".to_string());
+        assert_eq!(p.writes, vec![name(0), name(1)]);
+    }
+    // 名前の列だけなら、行を名前で合わせる
+    let p = plan(&t, "Name\nc\n", (0, 0), None);
+    assert!(p.writes.is_empty() && p.refused.is_none(), "{p:?}");
+}
+
+/// 1 列の字は、終わりの空の行も写しと CSV の行き来で残る
+#[test]
+fn trailing_empty_rows_of_one_column() {
+    let col = |v: &[&str]| v.iter().map(|s| vec![s.to_string()]).collect::<Vec<_>>();
+    let names = ["H".to_string(), "K".to_string()];
+    for rows in [col(&["H", "1", ""]), col(&["H", "", ""]), col(&["H", "1"])] {
+        let csv = write(&rows, Sep::Comma) + "\n";
+        for text in [write(&rows, Sep::Tab), csv_to_tsv(&csv)] {
+            let mut lines = read(&text, Sep::Tab);
+            assert_eq!(
+                one_column(&names, &text, &mut lines, rows.len() - 1),
+                Some(vec![Some(0)]),
+                "{text:?}"
+            );
+            assert_eq!(lines, rows, "{text:?}");
+        }
+    }
 }

@@ -405,7 +405,7 @@ impl WriteFace for Block {
                     .filter(|&i| rows[i].kind != SurfKind::Coordbrk)
                     .nth(pos)
                     .unwrap_or(rows.len());
-                rows.insert(at, SurfRow::default());
+                rows.insert(at, SurfRow::added());
                 self.set_surf_rows(&rows);
                 Ok(())
             }

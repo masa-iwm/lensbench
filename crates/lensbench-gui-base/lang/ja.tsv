@@ -2667,6 +2667,7 @@ The row has no name	行の名前がありません
 No row of this name	この名前の行はありません
 Two or more rows have this name	この名前の行が 2 つ以上あります
 Rows cannot be added to this table	この表には行を足せません
+The pasted table has {} rows but this table has {}, so nothing was pasted. To paste from the selected cell down, leave out the headings	貼り付ける表は {} 行、この表は {} 行で数が合わないため、貼り付けていません。選んだセルから下へ貼るには、見出しを除いてコピーします
 This cell cannot be changed	このセルは変えられません
 Not one of the choices	候補のどれでもありません
 {} values cannot be pasted:	{} 個の値は貼り付けられません:

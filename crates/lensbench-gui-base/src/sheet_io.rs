@@ -115,6 +115,8 @@ pub enum Pasted {
     Write(Vec<(usize, usize, String)>),
     /// 書けない値がある: 一覧を見せて、残りを書くかを聞く
     Ask(Pending),
+    /// どの行の値か決められないので、何も書かない（理由）
+    Refused(String),
 }
 
 /// 確かめを待っている貼り付け
@@ -128,7 +130,10 @@ pub struct Pending {
 
 /// 貼り付け: 段取りを作り、書けない値が無ければそのまま書く
 pub fn paste(sh: &dyn Sheet, text: String, at: (usize, usize), sel: Option<Range>) -> Pasted {
-    let plan = paste_plan(sh, &text, at, sel.clone());
+    let mut plan = paste_plan(sh, &text, at, sel.clone());
+    if let Some(why) = plan.refused.take() {
+        return Pasted::Refused(why);
+    }
     if plan.problems.is_empty() {
         return Pasted::Write(plan.writes);
     }
@@ -153,7 +158,10 @@ impl Pending {
     /// 残りを書くと決めた: 今の表で段取りを作り直す（待つ間に元に戻す・ほかの編集で行が変わっても、違う行に
     /// 書かない）。書けない値が変わったら、もう一度聞く
     pub fn accept(mut self, sh: &dyn Sheet) -> Pasted {
-        let plan = paste_plan(sh, &self.text, self.at, self.sel.clone());
+        let mut plan = paste_plan(sh, &self.text, self.at, self.sel.clone());
+        if let Some(why) = plan.refused.take() {
+            return Pasted::Refused(why);
+        }
         if plan.problems == self.plan.problems {
             return Pasted::Write(plan.writes);
         }
@@ -170,7 +178,7 @@ pub fn round_trip_check(sh: &dyn Sheet) -> Result<(), String> {
     if !p.by_name {
         return Err(format!("headings not recognised:\n{t}"));
     }
-    if !p.writes.is_empty() || !p.problems.is_empty() {
+    if !p.writes.is_empty() || !p.problems.is_empty() || p.refused.is_some() {
         return Err(format!("{t}\n{p:?}"));
     }
     for r in 0..sh.rows() {

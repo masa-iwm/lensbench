@@ -115,26 +115,6 @@ pub struct Paste<'a> {
     pub bare: &'a dyn Fn(usize) -> bool,
 }
 
-/// 1 列だけの見出しつきの字（1 行目が列の名前 names の 1 つ）なら、その列。1 列の字は終わりの空の行を読むときに落とすので、
-/// 終わりの改行の数だけ、`n` 面の分まで lines に戻す。1 行だけの字は、`n` 行の空が続くときのほかは値と見る
-fn one_column(
-    names: &[String],
-    text: &str,
-    lines: &mut Vec<Vec<String>>,
-    n: usize,
-) -> Option<Vec<Option<usize>>> {
-    let tail = &text[text.trim_end_matches(['\n', '\r']).len()..];
-    let ends = tail.replace("\r\n", "\n").len();
-    if lines.iter().any(|l| l.len() != 1) || lines.len() == 1 && ends < n {
-        return None;
-    }
-    let is = |name: &String| table_io::header_columns(std::slice::from_ref(name), &lines[0]);
-    let c = names.iter().position(|name| is(name).is_some())?;
-    let full = (n + 1).min(lines.len() + ends).max(lines.len());
-    lines.resize(full, vec![String::new()]);
-    Some(vec![Some(c)])
-}
-
 /// 貼り付けの段取り
 #[derive(Default)]
 struct Plan {
@@ -178,7 +158,7 @@ impl Paste<'_> {
         let mut p = Plan::default();
         let n = self.rows.len();
         let head = table_io::header_columns(&names, &lines[0]);
-        if let Some(m) = head.or_else(|| one_column(&names, text, &mut lines, n)) {
+        if let Some(m) = head.or_else(|| table_io::one_column(&names, text, &mut lines, n)) {
             lines.remove(0);
             while lines.len() > n && lines[lines.len() - 1].iter().all(|t| t.trim().is_empty()) {
                 lines.pop();

@@ -291,14 +291,14 @@ fn state_rows_show_the_values_of_the_state() {
     assert!(get(&e, 0) && b.len() + 1 == a.len());
 }
 
-/// 面の並びに足した面は前の面の径を継ぐ。座標ブレークに変えると、面の番号の付け替えを下書きに残す
+/// 面の並びに足した面のクリア半径は自動。座標ブレークに変えると、面の番号の付け替えを下書きに残す
 #[test]
 fn surface_rows_are_inserted_and_renumbered() {
     let mut e = new(ElemKind::Surfaces);
     let mut rows = e.pick.surf_rows();
-    rows[0].semi = 3.5;
+    (rows[0].semi, rows[0].semi_auto) = (3.5, false);
     let at = insert_row(&mut rows, 0);
-    assert_eq!((at, rows[1].semi), (1, 3.5));
+    assert!(at == 1 && rows[1].semi_auto && !rows[0].semi_auto);
     write_rows(&mut e, &rows, Some(at), None);
     assert_eq!(e.pick.surf_rows(), rows);
     // 後ろに足しただけでは番号は動かない
