@@ -161,9 +161,6 @@ fn remove_plane_ops_give_the_expected_documents() {
         assert!(e.contains(want), "{e}");
     };
     let mut w = q.clone();
-    w["gui"] = serde_json::json!({"view": {"locked": [s.clone()]}});
-    refuse(w, "locked");
-    let mut w = q.clone();
     w["states"] = serde_json::json!([{"name": "a", "set": {s.clone(): {"on": false}}}]);
     refuse(w, "turned off");
     let mut w = q.clone();

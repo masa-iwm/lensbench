@@ -319,13 +319,41 @@ fn written_back_values_go_to_the_shown_face() {
     let p = doc(false, json!({ "surface_edits": [old] }));
     let v = json!({ "blocks": [{ "id": "K", "faces": { "surface_edits": [
         old, { "surface": 0, "set": { "radius": -60.0 } }] } }] });
-    let (ops, _) = write_back_ops(&p, Some("back"), &v).unwrap();
+    let mut view = lensbench_docedit::gui_view::GuiView {
+        state: Some("back".into()),
+        ..Default::default()
+    };
+    let ops = write_back_ops(&p, &view, &v).unwrap();
     let q = doc_ops::apply(&p, &ops).unwrap();
     let b = &serde_json::to_value(&q).unwrap()["blocks"][2];
     assert_eq!(b["source"]["surfaces"][2]["radius"], 60.0, "{b}");
     assert_eq!(b["source"]["surfaces"][0]["radius"], 50.0, "{b}");
     assert_eq!(b["surface_edits"].as_array().unwrap().len(), 1, "{b}");
     assert_eq!(b["surface_edits"][0]["surface"], 1);
+    // ロックした要素なら断る
+    view.locked = vec!["K".into()];
+    let e = write_back_ops(&p, &view, &v).unwrap_err();
+    assert!(e.contains("locked"), "{e}");
+    // 後ろの間隔（最後の面の厚さ）のソルブだけなら入る。ほかの面の厚さ・曲率は断る
+    let solve = |surface: usize, kind: &str| {
+        json!({ "blocks": [{ "id": "K", "last_surface": 2, "faces": { "surface_edits": [old],
+            "surface_ops": [{ "op": "add_solve", "surface": surface, "kind": kind }] } }] })
+    };
+    let ops = write_back_ops(&p, &view, &solve(2, "marginal_height")).unwrap();
+    let q = doc_ops::apply(&p, &ops).unwrap();
+    let (was, b) = (
+        serde_json::to_value(&p).unwrap()["blocks"][2].clone(),
+        &serde_json::to_value(&q).unwrap()["blocks"][2],
+    );
+    assert_eq!(b["surface_ops"].as_array().unwrap().len(), 1, "{b}");
+    assert_eq!(b["source"], was["source"]);
+    assert_eq!(b["surface_edits"], was["surface_edits"]);
+    for (i, kind) in [(1, "marginal_height"), (2, "marginal_angle")] {
+        assert!(
+            write_back_ops(&p, &view, &solve(i, kind)).is_err(),
+            "{i} {kind}"
+        );
+    }
 }
 
 /// 状態が向きを変えるレンズは、中のガラスを空気にして分けない（分けた片方だけが反対を向く）

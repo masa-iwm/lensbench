@@ -193,7 +193,7 @@ lensbench serve --pipe lb1 system.zmx                                  # TCP の
 #### `write_back`
 
 - params: `ops`: 操作の並び（`edit` と同じ形）
-- result: 読み込んだプロジェクトに ops を `save_project` と同じく書き戻し、面の上書き・操作が変わったブロックを返す。保存も、読み込んだシステムの変更もしない（GUI のシステムの面の表が要素に当てて組み直す）。ソルブ・ピックアップは同じ面・量のものを 1 つにまとめ、ブロックの元（.zmx など）にあるものを置き換える・外すときは外す操作も置く。`blocks`（`id`・`faces`（`surface_edits`・`surface_ops`）、id のあるブロックだけ）・`notes`
+- result: 読み込んだプロジェクトに ops を `save_project` と同じく書き戻し、面の上書き・操作が変わったブロックを返す。保存も、読み込んだシステムの変更もしない（GUI のシステムの面の表が要素に当てて組み直す）。ソルブ・ピックアップは同じ面・量のものを 1 つにまとめ、ブロックの元（.zmx など）にあるものを置き換える・外すときは外す操作も置く。`blocks`（`id`・`faces`（`surface_edits`・`surface_ops`）・`last_surface`（ブロックの最後の面の番号。この面の厚みはブロックの後ろの間隔。今の状態・経路の光路に無いブロックは null）、id のあるブロックだけ）・`notes`
 
 #### `system_data`
 

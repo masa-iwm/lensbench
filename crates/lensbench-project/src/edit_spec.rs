@@ -742,6 +742,18 @@ impl SurfaceOp {
         }
     }
 
+    /// 面 i の厚さのソルブ・ピックアップを置く・外す操作か（復路の面は含めない）
+    pub fn is_thickness_of(&self, i: usize) -> bool {
+        let (at, t) = match self {
+            SurfaceOp::AddSolve(x) => (&x.surface, !x.is_curv()),
+            SurfaceOp::AddPickup(x) => (&x.dst, x.what == "t"),
+            SurfaceOp::RemoveSolve { surface, what } => (surface, *what == SolveWhat::T),
+            SurfaceOp::RemovePickup { dst, what } => (dst, what == "t"),
+            SurfaceOp::AddMacroSolve(_) | SurfaceOp::RemoveMacroSolve { .. } => return false,
+        };
+        t && *at == BlockRef::Sys(Ref::Index(i))
+    }
+
     /// 操作の名前（`op`）
     pub fn name(&self) -> &'static str {
         match self {

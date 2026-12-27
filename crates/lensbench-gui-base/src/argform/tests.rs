@@ -159,6 +159,18 @@ fn map_skips_unknown_and_false() {
     assert_eq!(Value::Object(m), json!({ "n": 4 }));
 }
 
+/// 値のある名前と、その下の名前が両方あっても落ちない（細かい方を使う。並びによらない）
+#[test]
+fn nest_takes_the_finer_of_a_value_and_a_group() {
+    for keys in [["mla", "mla.pitch"], ["mla.pitch", "mla"]] {
+        let m: Map<String, Value> = keys
+            .map(|k| (k.to_string(), json!(k)))
+            .into_iter()
+            .collect();
+        assert_eq!(nest(&m), json!({ "mla": { "pitch": "mla.pitch" } }));
+    }
+}
+
 #[test]
 fn nest_and_flatten_round_trip() {
     let mut m = Map::new();

@@ -146,13 +146,14 @@ pub(super) fn save_project(sess: &Session, path: &Path) -> Result<Value, RpcErr>
 pub(super) fn write_back(sess: &Session, ops: Vec<EditOp>) -> Result<Value, RpcErr> {
     let (before, after, notes, _) = written(sess, Some(ops))?;
     let old = lensbench_project::writeback::face_mods(&before);
+    let last = lensbench_project::writeback::last_faces(&before, &sess.current_full()?.faces);
     let blocks: Vec<Value> = lensbench_project::writeback::face_mods(&after)
         .into_iter()
         .filter(|(id, f)| {
             let was = old.iter().find(|(i, _)| i == id).map(|(_, g)| json!(g));
             was != Some(json!(f))
         })
-        .map(|(id, f)| json!({ "id": id, "faces": f }))
+        .map(|(id, f)| json!({ "id": id, "faces": f, "last_surface": last.get(id) }))
         .collect();
     Ok(json!({ "blocks": blocks, "notes": notes }))
 }

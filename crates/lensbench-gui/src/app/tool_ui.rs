@@ -184,18 +184,64 @@ impl Core {
                 "The system could not be updated, so the values were not set",
             ));
         }
+        let rev = self.d.doc.rev;
         let w = &mut self.d.p.sys_tables.waves;
         w.rebuilt = false;
         let asks = [
-            (Tag::SourceWaves, w.want.take()),
-            (Tag::SourceAperture, w.ap.want.take()),
-            (Tag::FitCamera, w.cam.want.take()),
+            (Tag::SourceWaves, w.waves.send(rev)),
+            (Tag::SourceAperture, w.ap.send(rev)),
+            (Tag::FitCamera, w.cam.send(rev)),
         ];
         for (tag, p) in asks {
             if let Some(p) = p {
                 self.calc(tag, p);
             }
         }
+    }
+
+    /// 「光源から」「開口を光源から」「カメラに合わせる」の返事 v を文書に当てる。待つ間に文書が変わっていれば、前の
+    /// 文書の値なので当てない（後の編集を消さない）
+    pub(super) fn take_fit(&mut self, tag: &Tag, v: &serde_json::Value) {
+        let rev = self.d.doc.rev;
+        let r = if self.d.p.sys_tables.waves.of(tag).is_for(rev) {
+            self.apply_fit(tag, v)
+        } else {
+            Err(tr("The document has changed; try again").to_string())
+        };
+        let notes = r.map(|()| lensbench_gui_model::sys_fields::notes_of(v));
+        self.d.p.sys_tables.waves.of(tag).done(notes);
+    }
+
+    fn apply_fit(&mut self, tag: &Tag, v: &serde_json::Value) -> Result<(), String> {
+        use lensbench_gui_model::sys_fields::{use_waves, SysForm};
+        use lensbench_project::doc_ops::DocOp;
+        let bad = |e: serde_json::Error| e.to_string();
+        let mut ops: Vec<DocOp> = serde_json::from_value(v["ops"].clone()).map_err(bad)?;
+        if *tag != Tag::SourceWaves {
+            return self.apply_doc_ops(&ops);
+        }
+        // 波長は欄に打ったのと同じ所（基本か、自分の値を使う状態）に書く。返事の操作からは合わせた印だけを使う
+        ops.retain(
+            |o| matches!(o, DocOp::SetProject { fields, .. } if fields.contains_key("fitted")),
+        );
+        let waves = serde_json::from_value(v["wavelengths"].clone()).map_err(bad)?;
+        let primary = serde_json::from_value(v["primary"].clone()).map_err(bad)?;
+        let mut sd = self.new_sys_doc();
+        let mut f = SysForm::of_combo(&sd);
+        use_waves(&mut f, waves, primary);
+        f.apply_to(&mut sd);
+        self.apply_sys_doc(&sd, ops)
+    }
+
+    /// 今の文書の、系の設定の窓の写し
+    fn new_sys_doc(&self) -> lensbench_docedit::sys_doc::SysDoc {
+        let v = self.d.doc.gui_view();
+        lensbench_docedit::sys_doc::SysDoc::new(
+            self.d.doc.truth_ref(),
+            v.state.as_deref(),
+            &v.sys_own,
+        )
+        .on_beam(v.beam.as_deref())
     }
 
     /// 文書の名前（プロジェクトの `name`。システムを作るファイル・レポートの名前になる）
@@ -221,15 +267,11 @@ impl Core {
     ///
     /// [`SysDoc`]: lensbench_docedit::sys_doc::SysDoc
     fn sysset_doc_ui(&mut self, ui: &mut Ui) {
-        use lensbench_docedit::sys_doc::SysDoc;
         let rev = self.d.doc.rev;
-        let t = self.d.doc.truth_ref();
-        let v = self.d.doc.gui_view();
         let mut sd = match self.d.p.sys_doc.take() {
             Some((r, sd)) if r == rev => sd,
             old => {
-                let mut sd =
-                    SysDoc::new(t, v.state.as_deref(), &v.sys_own).on_beam(v.beam.as_deref());
+                let mut sd = self.new_sys_doc();
                 // 打ちかけ（読めない）の視野の条件は作り直しても残す
                 if let Some((_, o)) = old.filter(|(_, o)| o.field_solve.spec().is_err()) {
                     sd.field_solve = o.field_solve;
@@ -258,7 +300,7 @@ impl Core {
             self.d.p.sys_doc = Some((rev, sd));
             return;
         }
-        let r = self.apply_sys_doc(&sd);
+        let r = self.apply_sys_doc(&sd, Vec::new());
         match r {
             // 当てたら版が進むので、次の画面で正から作り直す（下書きは残る）
             Ok(()) => {
@@ -270,15 +312,17 @@ impl Core {
     }
 
     /// 系の設定の窓の下書き sd を当てる: 系の値と状態の系の値は正との差の文書の操作で、この状態だけの値を使う
-    /// 状態は見え方で
+    /// 状態は見え方で。more は一緒に当てる操作
     pub(super) fn apply_sys_doc(
         &mut self,
         sd: &lensbench_docedit::sys_doc::SysDoc,
+        more: Vec<lensbench_project::doc_ops::DocOp>,
     ) -> Result<(), String> {
         let t = self.d.doc.truth_ref();
         let mut v = self.d.doc.gui_view().clone();
         let own = |n: &&str| v.sys_own.contains(*n) || sd.state_has_sys(n);
-        let ops = sd.change(t, sd.state.as_deref().filter(own))?;
+        let mut ops = sd.change(t, sd.state.as_deref().filter(own))?;
+        ops.extend(more);
         v.sys_own.clone_from(&sd.sys_own);
         self.apply_doc_view(&ops, v)
     }

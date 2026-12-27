@@ -38,7 +38,8 @@ export async function cloud_helper(p, op, cfg) {
   const have = tokens[p];
   const reuse = op === "pick" && live(have) && (p !== "onedrive" || live(have.picker)) ? "1" : "";
   const left = (t) => Math.floor((t.until - Date.now()) / 1000) + 120;
-  const until = (sec) => Date.now() + Math.max(60, (sec || 3600) - 120) * 1000;
+  // left の逆。下限を付けると、窓を開くたびに期限が延びて、切れたトークンを使い続ける
+  const until = (sec) => Date.now() + ((sec || 3600) - 120) * 1000;
   const keep = (m) => {
     tokens[p] = { token: m.token, until: until(m.expires) };
     if (m.picker && m.picker.token) tokens[p].picker = { base: m.picker.base, token: m.picker.token, until: until(m.picker.expires) };

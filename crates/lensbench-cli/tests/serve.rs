@@ -2038,6 +2038,7 @@ fn write_back_returns_changed_blocks() {
     assert_eq!(ops(0)[0]["value"], json!(2.0), "{r}");
     assert_eq!(ops(1).len(), 1, "{r}");
     assert_eq!(ops(1)[0]["op"], "remove_solve", "{r}");
+    assert_eq!(blocks[0]["last_surface"], 1, "{r}");
     // 読み込んだ系は変わらない
     let d = sv.call("surface_data", json!({ "surface": 2 }));
     assert_eq!(d["solves"], json!([]), "{d}");

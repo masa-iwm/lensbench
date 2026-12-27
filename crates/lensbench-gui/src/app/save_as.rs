@@ -144,7 +144,9 @@ impl Core {
                     self.info(trf("Saved to {}", &[&path.display()]));
                     for k in RunKind::ALL {
                         if let Some(why) = self.d.p.unusable(k) {
-                            self.fail(lensbench_gui_model::run_set::unread::not_saved(k, &why));
+                            self.fail(lensbench_gui_model::run_set::unread::not_saved(
+                                k, &why, &panels,
+                            ));
                         }
                     }
                 }

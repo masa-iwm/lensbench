@@ -2,7 +2,7 @@
 
 use lensbench_docedit::runs::RunKind;
 use lensbench_gui_model::run_set::sets::{Sets, KINDS};
-use lensbench_gui_model::run_set::unread::Unread;
+use lensbench_gui_model::run_set::unread::{not_saved, Unread};
 use serde_json::{json, Value};
 
 #[test]
@@ -242,4 +242,20 @@ fn a_kept_mistake_does_not_hide_a_lost_one() {
     let u = Unread::of(&d);
     assert!(u.texts().len() == 1 && u.texts()[0].contains("design.tolerance"));
     assert_eq!(save(&u, &Sets::of_design(&d)), d);
+}
+
+/// 保存できない設定の知らせは、書いたファイルに前の設定が残っているかで分ける
+#[test]
+fn a_setting_that_is_not_saved_says_what_the_file_has() {
+    let old = json!({ "zoom": {}, "analyses": { "nsc": {} } });
+    let nsc = RunKind::ALL
+        .into_iter()
+        .find(|k| k.name() == "nsc")
+        .unwrap();
+    for k in [RunKind::Zoom, nsc] {
+        assert!(not_saved(k, "x", &old).contains("keeps the settings it had"));
+        for new in [Value::Null, json!({ "swap": {}, "analyses": {} })] {
+            assert!(not_saved(k, "x", &new).contains("has no settings for it"));
+        }
+    }
 }

@@ -3737,6 +3737,7 @@ Corrects the points between the states so that the focus and the focal length ar
 Make a zoom motion	ズームの動きを作る
 Makes a zoom motion of the document from the states this run solved. Apply the result first	この実行で解いた状態から、文書のズームの動きを作ります。先に結果を適用してください
 States the motion passes	動きに使う状態
+{}: not saved because a value can't be used ({}). The file has no settings for it	{}: 使えない値があるので保存していません（{}）。ファイルにこの設定はありません
 Lens table	レンズの表
 Made a system of {} surfaces from the table	表から {} 面のシステムを作りました
 Made a system of {} surfaces from the table, with the states {}	表から {} 面のシステムを作りました（状態: {}）

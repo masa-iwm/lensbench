@@ -68,7 +68,6 @@ impl Core {
         let changed = match self.take_write_back(v) {
             Ok(x) => x,
             Err(e) => {
-                // ロックした要素のほかは当たっていることがある
                 if !moved {
                     self.back_to_doc(rest.before)?;
                 }

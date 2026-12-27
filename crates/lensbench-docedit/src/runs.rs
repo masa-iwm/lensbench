@@ -1177,17 +1177,26 @@ impl<R> Runs<R> {
     }
 
     /// 残りの値を文書に入れられなかった（理由 why）: 印を外して理由を出し、入っていた一部を今の文書 now から戻す操作を
-    /// 返す（待っていなければ・戻せなければ空）
+    /// 返す（待っていなければ空）。待つ間に同じ所を変えていて戻せなければ、反映の印を残して、戻せないことも理由に書く
     pub fn give_up(&mut self, now: &Project, why: &str) -> Vec<DocOp> {
         let Some(id) = self.settling.take() else {
             return Vec::new();
         };
-        let ops = self.revert_ops(id, now).unwrap_or_default();
-        if let Some(r) = self.get_mut(id) {
-            r.applied = None;
-            r.note = Some(why.to_string());
+        let back = self.revert_ops(id, now);
+        let Some(r) = self.get_mut(id) else {
+            return Vec::new();
+        };
+        match back {
+            Err(e) if r.applied.as_ref().is_some_and(|a| a.after.is_some()) => {
+                r.note = Some(format!("{why}\n{e}"));
+                Vec::new()
+            }
+            back => {
+                r.applied = None;
+                r.note = Some(why.to_string());
+                back.unwrap_or_default()
+            }
         }
-        ops
     }
 
     /// 反映した値が文書 now に入り終わった（待っていなければ何もしない）

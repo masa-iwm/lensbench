@@ -550,6 +550,27 @@ fn a_half_applied_result_is_taken_back() {
     assert!(r.give_up(&doc(1.0, 2.0), "refused").is_empty());
 }
 
+/// 待つ間に反映した所そのものを変えていて、入った一部を戻せない: 印と理由を残す（黙って適用していないことにしない）
+#[test]
+fn a_half_applied_result_that_cannot_be_taken_back_stays_marked() {
+    let mut r = R::default();
+    let a = done(&mut r, RunKind::Optimize, 1);
+    r.applied(a, doc(1.0, 2.0), None);
+    r.half_applied(&doc(1.5, 2.0));
+    assert!(r.give_up(&doc(1.7, 2.0), "refused").is_empty());
+    let x = r.get(a).unwrap();
+    let note = x.note.as_deref().unwrap_or_default();
+    assert!(x.applied.is_some());
+    assert!(
+        note.starts_with("refused\n") && note.contains("use Undo"),
+        "{note}"
+    );
+    // 後の変更を戻せば、入った一部も戻せる
+    let half = doc(1.5, 2.0);
+    let ops = r.revert_ops(a, &half).unwrap();
+    assert!(doc_ops::apply(&half, &ops).unwrap() == doc(1.0, 2.0));
+}
+
 /// 状態 states を持つ文書
 fn with_states(t1: f64, states: Value) -> Project {
     let mut v = serde_json::to_value(doc(t1, 2.0)).unwrap();

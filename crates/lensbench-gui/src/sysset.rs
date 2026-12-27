@@ -404,7 +404,7 @@ impl form::Extra for ComboExtra<'_> {
         }
     }
 
-    fn after_waves(&mut self, ui: &mut Ui, f: &mut SysForm) {
+    fn after_waves(&mut self, ui: &mut Ui) {
         // 波長を変えると焦点が動く: 像面が離れたままなことと、合わせるボタンをその場に出す
         if let Some(t) = &self.1.defocus {
             let how = lensbench_gui_model::refocus::Refocus::Asked;
@@ -412,7 +412,7 @@ impl form::Extra for ComboExtra<'_> {
             self.1.focus |= ui.button(how.label()).on_hover_text(how.tip()).clicked();
         }
         if !self.0.sys().sources.is_empty() {
-            self.1.ui(ui, f);
+            self.1.ui(ui);
         }
     }
 
@@ -431,21 +431,15 @@ pub(crate) struct FieldKindChange {
 }
 
 /// 系の設定の「光源から」: 光束の光源のスペクトル × 検出器の QE から波長と重みを作る（serve の `waves_from_source`）。
-/// 返事の波長は次の画面で欄に入れ、ほかの欄と同じく文書に当てる（状態だけの値を使う状態ではその状態に）
+/// 返事の波長は届いたときに、合わせた印と一緒に文書に当てる（状態だけの値を使う状態ではその状態に）
 #[derive(Debug, Default)]
 pub(crate) struct SourceWaves {
     /// 像面が近軸の焦点から離れているときの文（[`lensbench_gui_model::key_numbers::defocus`]）
     pub(crate) defocus: Option<String>,
     /// 「像面を近軸の焦点へ」を押した
     pub(crate) focus: bool,
-    /// 頼む params（App が serve へ）
-    pub(crate) want: Option<serde_json::Value>,
-    /// 頼んで返事を待っている
-    pub(crate) busy: bool,
-    /// 届いた波長と主波長（次の画面で欄に入れる）
-    pub(crate) got: Option<(Vec<Wave>, usize)>,
-    /// 最後の返事の注意か誤り
-    pub(crate) notes: Option<Result<Vec<String>, String>>,
+    /// 「光源から」（serve の waves_from_source）
+    pub(crate) waves: OpsReq,
     /// 打ち直した波長の数（None は印の値か 5）
     count: Option<usize>,
     /// 「開口を光源から」（serve の aperture_from_source）
@@ -475,6 +469,8 @@ pub(crate) struct OpsReq {
     pub(crate) want: Option<serde_json::Value>,
     /// 返事を待っている
     pub(crate) busy: bool,
+    /// 頼んだときの文書の版（待つ間に変わっていたら、返事は当てない）
+    asked: Option<u64>,
     /// 最後の返事の注意か誤り
     pub(crate) notes: Option<Result<Vec<String>, String>>,
 }
@@ -485,6 +481,18 @@ impl OpsReq {
         self.want = Some(p);
         self.busy = true;
         self.notes = None;
+    }
+
+    /// 頼む物があれば取り出す。rev は頼む文書の版
+    pub(crate) fn send(&mut self, rev: u64) -> Option<serde_json::Value> {
+        let p = self.want.take()?;
+        self.asked = Some(rev);
+        Some(p)
+    }
+
+    /// 頼んだ文書の版が、今の版 rev と同じか
+    pub(crate) fn is_for(&self, rev: u64) -> bool {
+        self.asked == Some(rev)
     }
 
     /// 返事（当てた結果）を受け取る
@@ -512,19 +520,6 @@ fn notes_ui(ui: &mut Ui, notes: &Option<Result<Vec<String>, String>>) {
 }
 
 impl SourceWaves {
-    /// serve の返事を受け取る
-    pub(crate) fn took(&mut self, v: &serde_json::Value) {
-        self.busy = false;
-        let waves: Option<Vec<Wave>> = serde_json::from_value(v["wavelengths"].clone()).ok();
-        match (waves, v["primary"].as_u64()) {
-            (Some(w), Some(p)) if !w.is_empty() => {
-                self.got = Some((w, p as usize));
-                self.notes = Some(Ok(sf::notes_of(v)));
-            }
-            _ => self.notes = Some(Err(v.to_string())),
-        }
-    }
-
     /// fit_check の返事（誤りなら None）
     pub(crate) fn checked(&mut self, v: Option<&serde_json::Value>) {
         self.check = v.and_then(|v| v["checks"].as_array().cloned());
@@ -539,17 +534,23 @@ impl SourceWaves {
         }
     }
 
+    /// 要求 tag（`SourceWaves`・`SourceAperture`・`FitCamera`）の頼みと返事
+    pub(crate) fn of(&mut self, tag: &crate::worker::Tag) -> &mut OpsReq {
+        match tag {
+            crate::worker::Tag::SourceWaves => &mut self.waves,
+            crate::worker::Tag::SourceAperture => &mut self.ap,
+            _ => &mut self.cam,
+        }
+    }
+
     /// 頼む物があるか
     pub(crate) fn wants(&self) -> bool {
-        self.want.is_some() || self.ap.want.is_some() || self.cam.want.is_some()
+        self.waves.want.is_some() || self.ap.want.is_some() || self.cam.want.is_some()
     }
 
     /// 頼もうとした物を、理由 e でやめる
     pub(crate) fn give_up(&mut self, e: &str) {
-        if self.want.take().is_some() {
-            self.failed(e);
-        }
-        for r in [&mut self.ap, &mut self.cam] {
+        for r in [&mut self.waves, &mut self.ap, &mut self.cam] {
             if r.want.take().is_some() {
                 r.done(Err(e.to_string()));
             }
@@ -564,16 +565,7 @@ impl SourceWaves {
         }
     }
 
-    /// 頼んだが誤りだった
-    pub(crate) fn failed(&mut self, e: &str) {
-        self.busy = false;
-        self.notes = Some(Err(e.to_string()));
-    }
-
-    fn ui(&mut self, ui: &mut Ui, f: &mut SysForm) {
-        if let Some((w, p)) = self.got.take() {
-            sf::use_waves(f, w, p);
-        }
+    fn ui(&mut self, ui: &mut Ui) {
         let weak = theme::weak_text(ui.visuals());
         fields::flow(ui, |ui| {
             let (first, min, max) = sf::FIT_COUNT;
@@ -590,18 +582,16 @@ impl SourceWaves {
                 self.count = Some(n);
             }
             let b = ui
-                .add_enabled(!self.busy, egui::Button::new(tr("From the light source")).small())
+                .add_enabled(!self.waves.busy, egui::Button::new(tr("From the light source")).small())
                 .on_hover_text(tr(
                     "Set the wavelengths and weights from the spectrum of the beam's light source times the quantum efficiency of the detector at the end of its path (weights in proportion to the electrons; without a detector, to the source power). The result is plain wavelengths and weights: make them again after changing the source or the sensor",
                 ));
             if b.clicked() {
-                self.want = Some(serde_json::json!({ "count": n }));
-                self.busy = true;
-                self.notes = None;
+                self.waves.ask(serde_json::json!({ "count": n }));
             }
             self.check_ui(ui, "waves");
         });
-        notes_ui(ui, &self.notes);
+        notes_ui(ui, &self.waves.notes);
     }
 
     /// 「開口を光源から」: 物体側の NA とガウスのアポダイゼーションをファイバーの光源の遠視野に合わせる。返事の

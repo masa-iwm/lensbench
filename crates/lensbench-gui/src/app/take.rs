@@ -116,9 +116,9 @@ impl Core {
                 self.d.p.ld.coats = Default::default();
                 self.d.p.sys_tables.failed(e);
             }
-            Tag::SourceWaves => self.d.p.sys_tables.waves.failed(&e.to_string()),
-            Tag::SourceAperture => self.d.p.sys_tables.waves.ap.done(Err(e.to_string())),
-            Tag::FitCamera => self.d.p.sys_tables.waves.cam.done(Err(e.to_string())),
+            Tag::SourceWaves | Tag::SourceAperture | Tag::FitCamera => {
+                (self.d.p.sys_tables.waves.of(&d.tag)).done(Err(e.to_string()));
+            }
             Tag::FitCheck => self.d.p.sys_tables.waves.checked(None),
             Tag::Notices => {
                 self.d.sys.notices.took(None);
@@ -268,23 +268,6 @@ impl Core {
                 self.d.sys.took_mech_check(v);
                 return None;
             }
-            Tag::SourceWaves => {
-                self.d.p.sys_tables.waves.took(&v);
-                // 合わせた印（`fitted`）は文書の操作で当てる（波長は次の画面で欄から）
-                let marks: Vec<lensbench_project::doc_ops::DocOp> = v["ops"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .filter(|o| o["fields"].get("fitted").is_some())
-                    .filter_map(|o| serde_json::from_value(o.clone()).ok())
-                    .collect();
-                if !marks.is_empty() {
-                    if let Err(e) = self.apply_doc_ops(&marks) {
-                        self.d.p.sys_tables.waves.failed(&e);
-                    }
-                }
-                return None;
-            }
             Tag::FitCheck => {
                 self.d.p.sys_tables.waves.checked(Some(&v));
                 return None;
@@ -306,20 +289,8 @@ impl Core {
                 }
                 return None;
             }
-            // 開口・アポダイゼーション（状態が開口を持てばその状態）、カバーガラス・フランジバックの操作を文書に当てる
-            Tag::SourceAperture | Tag::FitCamera => {
-                let ops: Result<Vec<lensbench_project::doc_ops::DocOp>, _> =
-                    serde_json::from_value(v["ops"].clone());
-                let r = ops
-                    .map_err(|e| e.to_string())
-                    .and_then(|ops| self.apply_doc_ops(&ops));
-                let w = &mut self.d.p.sys_tables.waves;
-                let q = if d.tag == Tag::FitCamera {
-                    &mut w.cam
-                } else {
-                    &mut w.ap
-                };
-                q.done(r.map(|()| lensbench_gui_model::sys_fields::notes_of(&v)));
+            Tag::SourceWaves | Tag::SourceAperture | Tag::FitCamera => {
+                self.take_fit(&d.tag, &v);
                 return None;
             }
             Tag::Analyze(id) => {

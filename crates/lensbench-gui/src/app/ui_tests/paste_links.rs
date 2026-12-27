@@ -335,3 +335,63 @@ fn an_edit_during_a_paste_stops_it_and_says_why() {
     assert!((rows[1].k + 0.5).abs() < 1e-12);
     assert!(!rows[7].links.is_empty(), "{s}");
 }
+
+/// ソルブの書き戻しがロックした要素にも及ぶなら、断って何も変えない（ロックしていない要素だけを変えることもしない）
+#[test]
+fn a_write_back_that_reaches_a_locked_element_changes_nothing() {
+    let _g = serial();
+    let mut h = open("examples/projects/P6_states_focus_group.json");
+    let faces = json!({ "surface_edits": [{ "surface": 0, "set": { "semi": 3.0 } }] });
+    let back =
+        json!({ "blocks": [{ "id": "L1", "faces": faces }, { "id": "L3", "faces": faces }] });
+    let c = &mut h.state_mut().c;
+    let was = c.d.doc.truth_ref().clone();
+    let mut v = c.d.doc.gui_view().clone();
+    v.locked = vec!["L3".into()];
+    c.apply_doc_view(&[], v).unwrap();
+    let locked = c.d.doc.truth_ref().clone();
+    assert!(c.take_write_back(&back).is_err());
+    assert!(*c.d.doc.truth_ref() == locked);
+    // ロックを外せば両方変わる
+    let mut v = c.d.doc.gui_view().clone();
+    v.locked.clear();
+    c.apply_doc_view(&[], v).unwrap();
+    assert!(c.take_write_back(&back).unwrap());
+    assert!(*c.d.doc.truth_ref() != was);
+}
+
+/// 中身をロックしたレンズの後ろの間隔には、ソルブを付けられ、外せる。中身の曲率のピックアップは断る
+#[test]
+fn the_gap_behind_a_locked_lens_takes_a_solve() {
+    let _g = serial();
+    for (file, id) in [
+        ("examples/projects/P6_states_focus_group.json", "L3"),
+        ("examples/projects/P8_catalog_two.json", "ACH-45"),
+    ] {
+        let mut h = open(file);
+        let c = &mut h.state_mut().c;
+        let mut v = c.d.doc.gui_view().clone();
+        v.locked = vec![id.into()];
+        c.apply_doc_view(&[], v).unwrap();
+        settle(&mut h);
+        let j = h.state().c.d.sys.ld_rows.len() - 2;
+        let start = h.state().c.d.doc.truth_ref().clone();
+        let mut run = |op: Value| {
+            let c = &mut h.state_mut().c;
+            c.row_edit(|c| c.do_ld(Act::Ops(vec![op])));
+            settle(&mut h);
+            let s = h.state().test_state();
+            let links = !h.state().c.d.sys.ld_rows[j].links.is_empty();
+            (s, links, h.state().c.d.doc.truth_ref().clone())
+        };
+        let (s, links, _) =
+            run(json!({"op": "add_solve", "surface": j, "kind": "marginal_height"}));
+        assert!(s["status_error"] != true && links, "{file}: {s}");
+        let (s, links, off) = run(json!({"op": "remove_solve", "surface": j, "what": "t"}));
+        assert!(s["status_error"] != true && !links, "{file}: {s}");
+        assert!(off == start, "{file}");
+        let (s, _, doc) = run(json!({"op": "add_pickup", "dst": j, "src": j - 1, "what": "c"}));
+        assert_eq!(s["status_error"], true, "{file}: {s}");
+        assert!(doc == start, "{file}");
+    }
+}

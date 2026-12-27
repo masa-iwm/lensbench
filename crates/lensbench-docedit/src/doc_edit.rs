@@ -890,13 +890,6 @@ pub fn remove_plane_ops(p: &Project, id: &str) -> Option<Result<Vec<DocOp>, Stri
     else {
         return None;
     };
-    let locked = v
-        .pointer("/gui/view/locked")
-        .and_then(Value::as_array)
-        .is_some_and(|l| l.iter().any(|x| x.as_str() == Some(id)));
-    if locked {
-        return Some(Err(tr("A locked element cannot be changed").into()));
-    }
     // ほかの要素の面の操作・大域座標の基準が指している、自分に面の操作がある
     let names = |o: &Value| {
         let mut hit = false;
@@ -1115,33 +1108,21 @@ pub fn stop_ops(p: &Project, at: Option<(&str, usize)>) -> Option<Vec<DocOp>> {
 }
 
 /// serve の write_back の返事（`blocks` の各ブロックの `faces` の `surface_edits`・`surface_ops`）を、同じ id の
-/// 要素の面の上書き・操作にする操作（中身に書ける値は、状態 state で見ている面の中身へ）。固定した要素は変えず、返す
-/// 真偽値を true に
+/// 要素の面の上書き・操作にする操作（中身に書ける値は、見え方 view の状態で見ている面の中身へ）。ロックは中身だけで
+/// 後ろの間隔は変えられるので、ロックした要素は最後の面（`last_surface`）の厚さのソルブ・ピックアップだけを変える。
+/// ロックした要素の中身に 1 つでも及べば、一部だけにせず断る
 pub fn write_back_ops(
     p: &Project,
-    state: Option<&str>,
+    view: &crate::gui_view::GuiView,
     v: &Value,
-) -> Result<(Vec<DocOp>, bool), String> {
-    let locked: Vec<&str> = p
-        .gui
-        .as_ref()
-        .and_then(|g| g.pointer("/view/locked"))
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(Value::as_str)
-        .collect();
+) -> Result<Vec<DocOp>, String> {
+    let state = view.state.as_deref();
     let mut ed = Edited::new();
-    let mut hit_locked = false;
     for b in v["blocks"].as_array().into_iter().flatten() {
         let Some(id) = b["id"].as_str().filter(|id| !id.is_empty()) else {
             continue;
         };
         let Some(pk) = ed.pick(p, id) else { continue };
-        if locked.contains(&id) {
-            hit_locked = true;
-            continue;
-        }
         let f = &b["faces"];
         let ops: Vec<lensbench_project::SurfaceOp> = match f.get("surface_ops") {
             Some(x) => serde_json::from_value(x.clone()).map_err(|e| e.to_string())?,
@@ -1164,6 +1145,17 @@ pub fn write_back_ops(
         a.sort();
         bb.sort();
         let mut moved = false;
+        let locked = view.is_locked(id);
+        if locked {
+            let last = b["last_surface"].as_u64().map(|i| i as usize);
+            let gap = |o: &lensbench_project::SurfaceOp| last.is_some_and(|i| o.is_thickness_of(i));
+            let had = pk.ops_mut().map(|o| o.clone()).unwrap_or_default();
+            let new = ops.iter().filter(|o| !had.contains(o));
+            let mut changed = had.iter().filter(|o| !ops.contains(o)).chain(new);
+            if a != bb || !changed.all(gap) {
+                return Err(crate::i18n::tr("A locked element cannot be changed").into());
+            }
+        }
         // 前からの上書きは光が当たる順の番号でどの向きでも効くので、向きを変える状態があるレンズでは中身に移さない
         let old = match turns(p, id) {
             true => pk.edits(),
@@ -1177,17 +1169,16 @@ pub fn write_back_ops(
             *o = ops;
             moved = true;
         }
-        if moved {
+        // ロックした要素の中身は書き換えない
+        if moved && !locked {
             let keep = |e: &crate::elem::SurfEdit| {
                 (old.iter()).any(|o| o.surface == e.surface && o.field == e.field)
             };
             pk.seen(turned_in(p, state, id), |b| b.bake_edits(&keep));
         }
     }
-    let ops = ed
-        .ops()
-        .ok_or_else(|| crate::i18n::tr("The element can't be written back").to_string())?;
-    Ok((ops, hit_locked))
+    ed.ops()
+        .ok_or_else(|| crate::i18n::tr("The element can't be written back").to_string())
 }
 
 /// 要素 id を外す操作（分岐した BS は分岐ごと）。後ろの間隔は前の間隔に足す（[`crate::gap_keep`]）。id が無いときは None。

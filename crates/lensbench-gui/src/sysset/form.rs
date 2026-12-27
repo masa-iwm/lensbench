@@ -35,7 +35,7 @@ pub(crate) trait Extra {
     /// 視野の種類の欄の後（`was` は描く前の種類）
     fn after_field_kind(&mut self, _ui: &mut Ui, _f: &mut SysForm, _was: FieldKind) {}
     /// 波長の表の後
-    fn after_waves(&mut self, _ui: &mut Ui, _f: &mut SysForm) {}
+    fn after_waves(&mut self, _ui: &mut Ui) {}
     /// テレセントリックの欄を出すか
     fn telecentric(&self) -> bool {
         true
@@ -189,7 +189,7 @@ pub(crate) fn ui(ui: &mut Ui, f: &mut SysForm, ex: &mut dyn Extra) -> bool {
     });
     section(ui, Sec::Waves, |ui| {
         waves_ui(ui, f, id, &mut busy);
-        ex.after_waves(ui, f);
+        ex.after_waves(ui);
     });
     section(ui, Sec::Env, |ui| {
         for r in sf::env_rows() {

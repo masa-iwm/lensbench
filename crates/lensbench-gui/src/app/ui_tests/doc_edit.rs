@@ -746,7 +746,7 @@ fn system_settings_go_through_document_ops() {
         let v = d.gui_view().clone();
         let mut sd = SysDoc::new(&d.truth(), v.state.as_deref(), &v.sys_own);
         e(&mut sd);
-        h.state_mut().c.apply_sys_doc(&sd).unwrap();
+        h.state_mut().c.apply_sys_doc(&sd, Vec::new()).unwrap();
         settle(&mut h);
         assert_eq!(h.state().test_state()["status_error"], false, "{k}");
         let changed =

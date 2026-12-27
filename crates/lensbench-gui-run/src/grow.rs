@@ -22,6 +22,8 @@ static BUSY: AtomicBool = AtomicBool::new(false);
 const PAGE: usize = 65536;
 const MIN: usize = 16 << 20;
 const MAX: usize = 256 << 20;
+/// 上限の近くで、これより小さい塊は先に取らない
+const LEAST: usize = 1 << 20;
 
 fn pages() -> usize {
     core::arch::wasm32::memory_size::<0>()
@@ -32,15 +34,22 @@ unsafe fn grown<T>(f: impl FnOnce() -> T) -> T {
     let before = pages();
     let r = f();
     let now = pages();
-    let size = (now * PAGE / 2).clamp(MIN, MAX);
+    // 先に割る: 4 GiB まで広がっていると、掛けた値が usize に収まらない
+    let size = (now / 2 * PAGE).clamp(MIN, MAX);
     // 1 回の大きな割り当て（配列など）で、足す分以上に広がったときは、続けて足さない
     let grew = (now - before.min(now)) * PAGE;
     if grew > 0 && grew < size && !BUSY.swap(true, Ordering::Acquire) {
-        if let Ok(l) = Layout::from_size_align(size, 16) {
+        // 上限（4 GiB）の近くで取れなければ、取れる大きさまで半分にする
+        let sizes = std::iter::successors(Some(size), |s| Some(s / 2));
+        for size in sizes.take_while(|s| *s >= LEAST) {
+            let Ok(l) = Layout::from_size_align(size, 16) else {
+                break;
+            };
             // SAFETY: 割り当てた塊をそのまま返すだけ（中身に触れない）
             let p = unsafe { System.alloc(l) };
             if !p.is_null() {
                 unsafe { System.dealloc(p, l) };
+                break;
             }
         }
         BUSY.store(false, Ordering::Release);

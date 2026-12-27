@@ -1,6 +1,8 @@
 //! 子のプロセスの側: WebView2 の窓を 1 つ出し、ページの文字と落としたファイルを標準出力に書く
 
+use std::cell::Cell;
 use std::path::PathBuf;
+use std::rc::Rc;
 
 /// ページの文字を GUI へ送るスクリプト（読み込み時と、表が後から描かれるページのため 2 秒ごと。変わったときだけ）
 const SCRIPT: &str = r#"(function () {
@@ -18,8 +20,26 @@ const SCRIPT: &str = r#"(function () {
   setInterval(send, 2000);
 })();"#;
 
+/// 標準入力から窓へ
+enum Order {
+    /// 窓を見せる（`show`）
+    Show,
+    /// 終わる（標準入力が閉じた: 親が終わった・落ちた）
+    Quit,
+}
+
+/// WebView2 がデータ（クッキー・キャッシュ）を置くフォルダ。決めないと exe の隣になり、書けない所（Program Files など）に
+/// 置いた exe では窓を作れない
+fn data_dir() -> PathBuf {
+    std::env::var_os("LOCALAPPDATA")
+        .map_or_else(std::env::temp_dir, PathBuf::from)
+        .join("lensbench")
+        .join("webview")
+}
+
 /// 子のプロセスの入口: `--webview URL --download-dir DIR [--title T] [--hidden]`。
-/// `--hidden` は窓を見せずに開き、標準入力に `show` が来たら見せる（行を選んだときの裏の読み取り）
+/// `--hidden` は窓を見せずに開き、標準入力に `show` が来たら見せる（行を選んだときの裏の読み取り）。
+/// 見せるまでは、ページが始めたダウンロードを断る
 pub(crate) fn run(args: &[String]) -> std::process::ExitCode {
     use std::io::Write;
     use tao::event::{Event, WindowEvent};
@@ -48,17 +68,18 @@ pub(crate) fn run(args: &[String]) -> std::process::ExitCode {
         let _ = o.flush();
     };
     let hidden = args.iter().any(|a| a == "--hidden");
-    let event_loop = EventLoopBuilder::<()>::with_user_event().build();
+    let event_loop = EventLoopBuilder::<Order>::with_user_event().build();
     // 標準入力の `show` で窓を見せる（親が閉じたら終わる）
     let proxy = event_loop.create_proxy();
     std::thread::spawn(move || {
         use std::io::BufRead;
         for line in std::io::stdin().lock().lines() {
             let Ok(line) = line else { break };
-            if line.trim() == "show" && proxy.send_event(()).is_err() {
-                break;
+            if line.trim() == "show" && proxy.send_event(Order::Show).is_err() {
+                return;
             }
         }
+        let _ = proxy.send_event(Order::Quit);
     });
     let window = match WindowBuilder::new()
         .with_title(title)
@@ -73,7 +94,10 @@ pub(crate) fn run(args: &[String]) -> std::process::ExitCode {
         }
     };
     let dl2 = dl.clone();
-    let webview = WebViewBuilder::new()
+    let shown = Rc::new(Cell::new(!hidden));
+    let seen = shown.clone();
+    let mut context = wry::WebContext::new(Some(data_dir()));
+    let webview = WebViewBuilder::new_with_web_context(&mut context)
         .with_url(&url)
         .with_initialization_script(SCRIPT)
         .with_ipc_handler(move |req: wry::http::Request<String>| {
@@ -82,6 +106,9 @@ pub(crate) fn run(args: &[String]) -> std::process::ExitCode {
             }
         })
         .with_download_started_handler(move |_url: String, path: &mut PathBuf| {
+            if !seen.get() {
+                return false;
+            }
             // 落とすファイルは決めたフォルダへ（名前はブラウザの決めたもの）
             let name = path
                 .file_name()
@@ -108,17 +135,18 @@ pub(crate) fn run(args: &[String]) -> std::process::ExitCode {
     event_loop.run(move |event, _, flow| {
         let _ = &webview;
         *flow = ControlFlow::Wait;
-        if let Event::UserEvent(()) = event {
-            window.set_visible(true);
-            window.set_focus();
-            return;
-        }
-        if let Event::WindowEvent {
-            event: WindowEvent::CloseRequested,
-            ..
-        } = event
-        {
-            *flow = ControlFlow::Exit;
+        match event {
+            Event::UserEvent(Order::Show) => {
+                shown.set(true);
+                window.set_visible(true);
+                window.set_focus();
+            }
+            Event::UserEvent(Order::Quit)
+            | Event::WindowEvent {
+                event: WindowEvent::CloseRequested,
+                ..
+            } => *flow = ControlFlow::Exit,
+            _ => {}
         }
     })
 }

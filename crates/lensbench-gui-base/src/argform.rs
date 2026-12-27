@@ -444,20 +444,24 @@ pub fn to_map(
     Ok(m)
 }
 
-/// 「.」でつないだ名前を入れ子のオブジェクトに（`mla.pitch` → {"mla": {"pitch": …}}）
+/// 「.」でつないだ名前を入れ子のオブジェクトに（`mla.pitch` → {"mla": {"pitch": …}}）。`mla` と `mla.pitch` の両方に
+/// 値があれば、細かい方（`mla.pitch`）を使う
 pub fn nest(m: &Map<String, Value>) -> Value {
     let mut root = Map::new();
     for (k, v) in m {
         let parts: Vec<&str> = k.split('.').collect();
         let mut cur = &mut root;
         for p in &parts[..parts.len() - 1] {
-            cur = cur
-                .entry(p.to_string())
-                .or_insert_with(|| json!({}))
-                .as_object_mut()
-                .expect("入れ子はオブジェクト");
+            let slot = cur.entry(p.to_string()).or_insert(Value::Null);
+            if !slot.is_object() {
+                *slot = json!({});
+            }
+            cur = slot.as_object_mut().expect("直前にオブジェクトにした");
         }
-        cur.insert(parts[parts.len() - 1].to_string(), v.clone());
+        let last = parts[parts.len() - 1];
+        if !cur.get(last).is_some_and(Value::is_object) {
+            cur.insert(last.to_string(), v.clone());
+        }
     }
     Value::Object(root)
 }

@@ -145,12 +145,24 @@ impl Unread {
     }
 }
 
-/// 欄に使えない値があって種類 `k` の設定を保存に書けないことの知らせ
-pub fn not_saved(k: RunKind, why: &str) -> String {
-    trf(
-        "{}: not saved because a value can't be used ({}). The file keeps the settings it had",
-        &[&super::sets::settings_label(k), &why],
-    )
+/// 欄に使えない値があって種類 `k` の設定を保存に書けないことの知らせ。`design` は書いた `design`（前の設定が残っていれば
+/// 入っている。[`Unread::fill`]）
+pub fn not_saved(k: RunKind, why: &str, design: &Value) -> String {
+    let kept = match k.is_analysis() {
+        true => design["analyses"].get(k.name()),
+        false => design.get(k.name()),
+    };
+    let what: [&dyn std::fmt::Display; 2] = [&super::sets::settings_label(k), &why];
+    match kept {
+        Some(_) => trf(
+            "{}: not saved because a value can't be used ({}). The file keeps the settings it had",
+            &what,
+        ),
+        None => trf(
+            "{}: not saved because a value can't be used ({}). The file has no settings for it",
+            &what,
+        ),
+    }
 }
 
 /// 設定 `raw` を欄に読んだときに、黙って落とした物が無いか。`raw` は設定の型 `T` で読めないのに、欄から作り直した `now` が

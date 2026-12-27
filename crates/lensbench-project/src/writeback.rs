@@ -5,6 +5,7 @@ use crate::edit_spec::{BlockFace, BlockRef, EditOp, Ref};
 use crate::{Block, FaceId, FaceMods, NodePath, NodeStep, Project, SurfaceEdit, SurfaceOp};
 use lensbench_core::System;
 use serde_json::{Map, Value};
+use std::collections::HashMap;
 
 /// 編集した系とその面の名前（[`crate::SurfOrigin::face`]、系の面と同じ並び）
 #[derive(Clone, Copy)]
@@ -521,6 +522,20 @@ pub fn face_mods(p: &Project) -> Vec<(&str, &FaceMods)> {
     }
     let mut out = Vec::new();
     walk(&p.blocks, &mut out);
+    out
+}
+
+/// 展開した系の面 faces の中で、プロジェクト p の id のあるブロックごとの最後の面の番号（往路の、座標ブレークを除いた
+/// 番号。この面の厚さはブロックの後ろの間隔）
+pub fn last_faces<'p>(p: &'p Project, faces: &[Option<FaceId>]) -> HashMap<&'p str, usize> {
+    let mut out = HashMap::new();
+    for f in faces.iter().flatten().filter(|f| !f.cb && !f.back) {
+        let id = node(&p.blocks, &f.node).map(crate::block_id).unwrap_or("");
+        if !id.is_empty() {
+            let last = out.entry(id).or_insert(f.index);
+            *last = f.index.max(*last);
+        }
+    }
     out
 }
 

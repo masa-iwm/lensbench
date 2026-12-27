@@ -1,6 +1,7 @@
 //! カタログのカメラ・光源を置く筋書き
 
 use super::*;
+use lensbench_docedit::selection::Pick;
 
 /// カタログの一覧の行を押す（列が広く横にはみ出すので、行の左の端）
 fn pick_row(d: &mut Drive, name: &str) {
@@ -218,6 +219,85 @@ fn flow_aperture_from_the_light_source() {
     d.settle_rest();
     let a = d.app().c.d.doc.truth_ref().aperture.value;
     assert!((a - 0.16).abs() < 1e-12, "[the factor of the mark] {a}");
+}
+
+/// 「光源から」「開口を光源から」の答えを待つ間に系を変えると、答えを入れずに知らせる（後の編集を消さない）。もう一度
+/// 押すと、設定の窓を閉じていても、波長と合わせた印が一度に入る（1 回の「元に戻す」で両方戻る）
+#[test]
+fn flow_late_fit_is_refused_when_the_system_changed() {
+    let mut d = Drive::quiet("late fit", open("examples/projects/P27_power_budget.json"));
+    let truth = |d: &Drive| d.app().c.d.doc.truth_ref().clone();
+    // 見本の光源はスペクトルを持たない
+    let mut p = serde_json::to_value(truth(&d)).unwrap();
+    p["sources"][0]["spectrum"] = json!({"gaussian": {"center_um": 0.84, "fwhm_um": 0.05}});
+    let op = json!({"op": "set_project", "fields": {"sources": p["sources"]}});
+    let c = &mut d.h.state_mut().c;
+    c.apply_doc_ops(&[serde_json::from_value(op).unwrap()])
+        .unwrap();
+    d.settle();
+    let _r = super::opening::Release;
+    for button in ["From the light source", "Aperture from the light source"] {
+        d.menu(&["System", "Aperture and stop"]);
+        d.settle();
+        // 答えが届く前に開口を変える
+        let was = truth(&d);
+        press_and_hold(&mut d, button);
+        d.h.state_mut()
+            .c
+            .d
+            .doc
+            .edit_truth(|p| p.aperture.value *= 0.9);
+        let edited = truth(&d);
+        assert!(edited != was);
+        super::opening::hold(crate::worker::Hold::Nothing);
+        d.settle();
+        assert!(truth(&d) == edited, "[{button}] the late answer went in");
+        d.menu(&["System", "Aperture and stop"]);
+        let said = |d: &Drive| {
+            let told = by().predicate(|n| {
+                n.value()
+                    .is_some_and(|v| v == "⚠ The document has changed; try again")
+            });
+            d.h.query_all(told).next().is_some()
+        };
+        d.look_for(said);
+        assert!(said(&d), "[{button}] {:?}", d.app().c.d.p.sys_tables.waves);
+    }
+    // 待つ間に設定の窓を閉じる
+    let was = truth(&d);
+    press_and_hold(&mut d, "From the light source");
+    d.h.state_mut()
+        .c
+        .msgs
+        .push(Msg::Pick(Pick::Source("fiber".into())));
+    d.h.run_steps(2);
+    assert!(!d.shown("From the light source"));
+    super::opening::hold(crate::worker::Hold::Nothing);
+    d.settle();
+    let now = truth(&d);
+    assert!(now.wavelengths != was.wavelengths && now.fitted.len() == 1);
+    d.h.state_mut().c.msgs.push(Msg::Undo(true, 1));
+    d.settle();
+    assert!(truth(&d) == was);
+}
+
+/// ボタン name を押して頼み、答えを止めておく
+fn press_and_hold(d: &mut Drive, name: &str) {
+    let at = d.find(name, None).center();
+    super::opening::hold(crate::worker::Hold::All);
+    for pressed in [true, false] {
+        d.h.event(egui::Event::PointerMoved(at));
+        d.h.event(egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        });
+        d.h.run_steps(1);
+    }
+    d.h.run_steps(2);
+    let w = &d.app().c.d.p.sys_tables.waves;
+    assert!(w.waves.busy || w.ap.busy, "[{name}] not asked");
 }
 
 /// 自動で組み直さない設定で、足したばかりの光源から開口を合わせる: 先に組んでから答える（光源が無いと断らない）

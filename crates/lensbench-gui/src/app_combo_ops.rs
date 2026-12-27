@@ -176,27 +176,19 @@ impl Core {
         Ok(true)
     }
 
-    /// serve の write_back の返事: 面の操作が変わったブロックを、同じ id の要素の edits・ops にする。固定した要素は
-    /// 変えない
+    /// serve の write_back の返事: 面の操作が変わったブロックを、同じ id の要素の edits・ops にする。固定した要素が
+    /// 1 つでも変わるなら、何も当てずに断る
     pub(super) fn take_write_back(&mut self, v: &Value) -> Result<bool, String> {
         let t = self.d.doc.truth();
         // 返事は面の上書き・操作の全部なので、頼んだ後に変えた文書に当てると、その変更を消す
         if (self.d.sys.asked_back.take()).is_some_and(|r| r != self.d.doc.rev) {
             return Err(tr("The system changed before the edit was finished, so the edit was not applied. Try again").into());
         }
-        let (ops, locked) = lensbench_docedit::doc_edit::write_back_ops(
-            &t,
-            self.d.doc.gui_view().state.as_deref(),
-            v,
-        )?;
-        let changed = !ops.is_empty();
-        if changed {
+        let ops = lensbench_docedit::doc_edit::write_back_ops(&t, self.d.doc.gui_view(), v)?;
+        if !ops.is_empty() {
             self.apply_doc_ops(&ops)?;
         }
-        if locked {
-            return Err(tr("A locked element cannot be changed").into());
-        }
-        Ok(changed)
+        Ok(!ops.is_empty())
     }
 }
 

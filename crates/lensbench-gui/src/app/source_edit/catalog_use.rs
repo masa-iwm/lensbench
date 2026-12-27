@@ -39,7 +39,7 @@ impl Core {
         // カラーのセンサは色を選ばずに全部の色の画素（系の設定で 1 色を選べる）
         let det = d.detector(sd.detector(), lensbench_gui_model::ext::takes_sensor);
         sd.set_detector(Some(det));
-        self.apply_sys_doc(&sd)?;
+        self.apply_sys_doc(&sd, Vec::new())?;
         self.msgs.push(Msg::SystemSettings);
         Ok(trf(
             "The detector's sensor refers to {} (mode and color in the system properties)",
