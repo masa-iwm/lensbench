@@ -237,3 +237,48 @@ fn axial_path_ends_without_a_length_limit() {
     assert!(run(f64::INFINITY).is_none());
     assert!(run(1e30).is_none());
 }
+
+/// Gradient 5 の近軸の受け渡し: 軸方向だけの分布は閉じた形と、半径方向も持つ分布は軸のすぐ近くの実光線と合う。
+/// けた違いに長い・無限の厚みでも終わる
+#[test]
+fn gradient5_paraxial_transfer_converges_and_ends() {
+    let d = GrinData {
+        profiles: HashMap::new(),
+        sgrin: parse_sgrin(SGRIN).unwrap(),
+        grad9: HashMap::new(),
+    };
+    let coef = |r2: f64| Grad5Coef {
+        n0: 1.7,
+        r: [r2, 0.0],
+        z: [0.02, 0.0, 0.0, 0.0],
+    };
+    let g = d.grad5("LBTGSF", coef(0.0), 0.1).unwrap();
+    for t in [0.3f64, 5.0, 40.0, -5.0] {
+        // n u は一定、y = y0 + n0 u0 ∫ dz / (n0 + b z)
+        let (yo, uo, ne) = g.paraxial(0.55, 1.0, 0.1, 0.0, t, 1.0).unwrap();
+        let end = 1.7 + 0.02 * t;
+        assert!((ne - end).abs() < 1e-14);
+        assert!((uo - 0.17 / end).abs() < 1e-13, "{t} {uo}");
+        let want = 1.0 + 0.17 * (end / 1.7).ln() / 0.02;
+        assert!((yo - want).abs() < 1e-12 * want.abs(), "{t} {yo} {want}");
+    }
+    let g = d.grad5("LBTGSF", coef(-0.002), 0.1).unwrap();
+    let (yo, uo, _) = g.paraxial(0.55, 1.0, 0.0, 0.0, 40.0, 1.0).unwrap();
+    let h = 1e-4;
+    let e = propagate(
+        &g,
+        0.55,
+        [0.0, h, 0.0],
+        [0.0, 0.0, 1.0],
+        |p| p[2] - 40.0,
+        100.0,
+    )
+    .unwrap();
+    assert!((e.p[1] / h - yo).abs() < 1e-6, "{} {yo}", e.p[1] / h);
+    assert!((e.k[1] / e.k[2] / h - uo).abs() < 1e-6);
+    let t0 = std::time::Instant::now();
+    for t in [1e9, f64::INFINITY, f64::NAN] {
+        assert_eq!(g.paraxial(0.55, 1.0, 0.1, 0.0, t, 1.0), None, "{t}");
+    }
+    assert!(t0.elapsed().as_secs() < 20);
+}

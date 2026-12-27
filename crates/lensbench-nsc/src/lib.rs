@@ -438,41 +438,6 @@ pub fn face_labels(sc: &Scene) -> Vec<String> {
         .collect()
 }
 
-/// 系の媒質の名前ごとの屈折率（波長 w）
-fn indices(systems: &[&System], w: usize, into: &mut HashMap<String, f64>) {
-    for s in systems {
-        into.entry("AIR".into()).or_insert(1.0);
-        let n0 = s.n(0)[w];
-        into.entry(s.surfaces[0].mat.label()).or_insert(n0);
-        for (j, d) in s.surfaces.iter().enumerate().skip(1) {
-            if d.ignore || d.is_coord_break() {
-                continue;
-            }
-            if let Some(r) = &d.reflect {
-                if let Some(&n) = r.n.get(w) {
-                    let lab = if r.mat.is_empty() {
-                        "AIR".to_string()
-                    } else {
-                        lensbench_core::material::Material::parse(&r.mat).label()
-                    };
-                    into.entry(lab).or_insert(n);
-                }
-            }
-            if !d.is_mirror() && d.mat.is_medium() {
-                // 像面の後ろは系の追跡では前の媒質のまま（材料の屈折率ではない）
-                let n = if j == s.image() {
-                    s.material_index(&d.mat).ok().map(|v| v[w])
-                } else {
-                    Some(s.n(j)[w])
-                };
-                if let Some(n) = n {
-                    into.entry(d.mat.label()).or_insert(n);
-                }
-            }
-        }
-    }
-}
-
 impl<'a> Tracer<'a> {
     /// 場面 sc を、場面を作った系（[`Scene::systems`] の順）と膜で用意する
     pub fn new(
@@ -489,11 +454,16 @@ impl<'a> Tracer<'a> {
             );
         }
         let s0 = systems[0];
+        // 屈折率は場面の波長の番号で引く（系ごとの番号ではない。波長は系によって違ってよい）
         let w = opts.wave.unwrap_or(s0.primary);
-        if w >= s0.wavelengths.len() {
-            let (n, nw) = (w + 1, s0.wavelengths.len());
+        let waves = match &sc.wavelengths[..] {
+            [] => &s0.wavelengths[..],
+            v => v,
+        };
+        let Some(&wl) = waves.get(w) else {
+            let (n, nw) = (w + 1, waves.len());
             invalid!("no wavelength {n} (1 to {nw})");
-        }
+        };
         if !(opts.threshold >= 0.0 && opts.threshold < 1.0) {
             invalid!("nsc: threshold {} (0 to below 1)", opts.threshold);
         }
@@ -504,9 +474,6 @@ impl<'a> Tracer<'a> {
         if px == 0 || py == 0 || px * py > 16_000_000 {
             invalid!("nsc: detector pixels {px} × {py}");
         }
-        let wl = s0.wavelengths[w];
-        let mut nmap = HashMap::new();
-        indices(systems, w, &mut nmap);
         let labels = face_labels(sc);
         let finishes = face_finishes(sc, systems)?;
         let mut faces = Vec::with_capacity(sc.faces.len());
@@ -533,14 +500,13 @@ impl<'a> Tracer<'a> {
             }
             let mirror = surf.is_some_and(|d| d.is_mirror() && d.reflect.is_none());
             let mlab = [f.minus.label(), f.plus.label()];
-            let n_of = |m: &str| -> Result<f64> {
-                nmap.get(m).copied().ok_or_else(|| {
-                    lensbench_core::Error::Invalid(format!(
-                        "nsc: no index of {m} at {wl} µm ({lab})"
-                    ))
-                })
-            };
-            let n = [n_of(&mlab[0])?, n_of(&mlab[1])?];
+            let mut n = [0.0; 2];
+            for (i, m) in mlab.iter().enumerate() {
+                n[i] = match f.n[i].get(w) {
+                    Some(&x) if x.is_finite() => x,
+                    _ => invalid!("nsc: no index of {m} at {wl} µm ({lab})"),
+                };
+            }
             let la = [0, 1].map(|s| {
                 systems
                     .iter()
@@ -618,7 +584,7 @@ impl<'a> Tracer<'a> {
                     (Role::Wall, Bound::Extent)
                 }
                 _ if mirror => (Role::Mirror, Bound::Extent),
-                _ if mlab[0] == mlab[1] && f.coat.is_empty() => (Role::Pass, Bound::Extent),
+                _ if f.same_media() && f.coat.is_empty() => (Role::Pass, Bound::Extent),
                 _ => (Role::Boundary, Bound::Extent),
             };
             // 膜の係数を用意する系（来た系、縁は最初の系）
@@ -819,7 +785,9 @@ impl<'a> Tracer<'a> {
             // モンテカルロのルーレット
             if let Some(r) = &rng {
                 if pw < keep && pw > 0.0 {
-                    let u = r.uniform(id, s.hits.len() as u32, 1);
+                    // 番号は通った面の数で数える（素通りは hits に入らないので、hits だけだと次の面でも同じ数を引き、
+                    // 残った光線が続けて 2 倍になる）
+                    let u = r.uniform(id, (s.hits.len() + s.passes) as u32, 1);
                     if u < 0.5 {
                         finish(s, End::Discarded, pw, sink, bud);
                         continue;

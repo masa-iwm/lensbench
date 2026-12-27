@@ -61,10 +61,7 @@ fn expected(
                 return None;
             }
             let kind = sc.objects[face.object].kind;
-            if kind == ObjectKind::Lens
-                && face.minus.label() == face.plus.label()
-                && face.coat.is_empty()
-            {
+            if kind == ObjectKind::Lens && face.same_media() && face.coat.is_empty() {
                 return None;
             }
             Some((f, e.kind))
@@ -1361,6 +1358,166 @@ fn a_bore_in_front_of_the_first_surface_absorbs_the_same_light() {
                 "{object} {d}: {pass} {power} {full}"
             );
         }
+    }
+}
+
+/// 素通りの面が続いても、モンテカルロのルーレットが光線のパワーの期待値を保つ（面ごとに新しい数を引く）
+#[test]
+fn roulette_keeps_the_mean_power_through_passed_faces() {
+    // 透過 0.01 の濃度の開口の後ろに、膜の無い開口を 8 枚
+    let mut blocks = vec![
+        r#"{"type": "stop", "semi": 6}, {"type": "air", "t": 2}, {"type": "surfaces", "surfaces":
+          [{"semi": 6, "aperture": {"type": "circular", "max": 6}, "density": [[0, 2], [6, 2]], "t": 2}]}"#
+            .to_string(),
+    ];
+    for _ in 0..8 {
+        blocks.push(
+            r#"{"type": "surfaces", "surfaces": [{"semi": 6, "aperture": {"type": "circular", "max": 6}, "t": 2}]}"#
+                .to_string(),
+        );
+    }
+    let txt = format!(
+        r#"{{"wavelengths": [{{"um": 0.55}}], "aperture": {{"type": "epd", "value": 8}},
+          "fields": {{"points": [[0, 0]]}}, "blocks": [{}, {{"type": "air", "t": 5}}]}}"#,
+        blocks.join(", ")
+    );
+    let p = Project::from_json(&txt).unwrap();
+    let env = env();
+    let xs = expansions(&p, &env).unwrap();
+    let s = &xs[0].1.system;
+    let coat = Coatings::for_system(s).unwrap();
+    let sc = Scene::from_project(&p, &env).unwrap();
+    let stops = sc.objects.iter().filter(|o| o.kind == ObjectKind::Stop);
+    assert_eq!(stops.count(), 10);
+    let opts = NscOpts {
+        split: Split::MonteCarlo { seed: 5 },
+        threshold: 0.9,
+        ..wide()
+    };
+    let tr = Tracer::new(&sc, &[s], &coat, &opts).unwrap();
+    let st = StartRay::polarized(
+        [0.5, 0.3, -5.0],
+        [0.0, 0.0, 1.0],
+        [C64::new(1.0, 0.0), C64::new(0.0, 0.0)],
+        &s.frames().obj.r,
+        1.0,
+    );
+    let n = 100_000;
+    let mut sum = 0.0;
+    let mut sq = 0.0;
+    let mut out = Vec::new();
+    for id in 0..n {
+        out.clear();
+        tr.trace(&st, id, false, &mut out);
+        let q: f64 = out.iter().map(|b| b.power).sum();
+        sum += q;
+        sq += q * q;
+    }
+    let mean = sum / n as f64;
+    let sigma = (sq / n as f64 - mean * mean).max(0.0).sqrt() / (n as f64).sqrt();
+    assert!(
+        (mean - 0.01).abs() < 4.0 * sigma && sigma < 1e-3,
+        "mean {mean} ± {sigma} (0.01 expected)"
+    );
+}
+
+/// 同じ名前のガラスの面ごとの屈折率のずれ、名前の丸めで同じになる屈折率の媒質、無視した面のガラス: 非順次の光線が
+/// 順次の追跡と同じ所・向き・パワーで届く
+#[test]
+fn faces_use_their_own_refractive_index() {
+    use lensbench_core::material::Material;
+    let base = load("A0");
+    // A0 の 1 つ目と最後の玉は同じガラス
+    let glass: Vec<usize> = (1..base.image())
+        .filter(|&j| matches!(&base.surfaces[j].mat, Material::Glass(g) if g == &base.surfaces[1].mat.name()))
+        .collect();
+    assert!(glass.len() > 1, "{glass:?}");
+    let last = *glass.last().unwrap();
+    let dn = base
+        .with_params(&[(base.param(&format!("{last}.dn")).unwrap(), 5e-3)])
+        .unwrap();
+    let mut index = base.clone();
+    index
+        .edit(|rx| {
+            rx.surfaces[1].mat = Material::Index(1.621);
+            rx.surfaces[last].mat = Material::Index(1.624);
+            Ok(())
+        })
+        .unwrap();
+    assert_eq!(
+        index.surfaces[1].mat.label(),
+        index.surfaces[last].mat.label()
+    );
+    let mut ignored = base.clone();
+    ignored
+        .edit(|rx| {
+            // 1 つ目の玉の後ろの空気に、無視したガラスの面
+            let mut d = rx.surfaces[2].clone();
+            d.mat = rx.surfaces[1].mat.clone();
+            d.ignore = true;
+            d.t = 0.0;
+            rx.solves.clear();
+            rx.pickups.clear();
+            rx.units.clear();
+            rx.surfaces.insert(3, d);
+            Ok(())
+        })
+        .unwrap();
+    for (name, s) in [("index", index), ("dn", dn), ("ignored", ignored)] {
+        let coat = Coatings::for_system(&s).unwrap();
+        let sc = scene_of(&s);
+        assert!(sc.notes.is_empty(), "{name}: {:?}", sc.notes);
+        let tr = Tracer::new(&sc, &[&s], &coat, &wide()).unwrap();
+        let path = RayPath::sequential(&s, None).unwrap();
+        let want = expected(&sc, &path, |j| sc.face_of(0, j));
+        let n = compare(name, &tr, &s, &coat, &want, &rays_of(&s), 1e-9, 1e-9);
+        assert!(n > 10, "{name}: {n}");
+    }
+}
+
+/// 波長の並びが違う系の物も、場面の波長の屈折率で追う（系の波長の番号ではない）
+#[test]
+fn a_system_with_other_wavelengths_uses_the_index_at_the_wavelength_of_the_scene() {
+    let blue = load("A0");
+    let mut red = blue.clone();
+    red.edit(|rx| {
+        // 形は同じまま（間隔のソルブは主波長で変わる）
+        rx.solves.clear();
+        rx.pickups.clear();
+        rx.wavelengths = vec![0.9, 0.6328];
+        rx.weights = vec![1.0, 1.0];
+        rx.primary = 0;
+        Ok(())
+    })
+    .unwrap();
+    let coat = Coatings::for_system(&blue).unwrap();
+    // 赤い系だけの場面と、同じ玉の 2 つの系の場面（玉はまとまる）
+    for systems in [vec![&red], vec![&red, &blue]] {
+        let mut sc = Scene::at_wavelengths(&blue.wavelengths);
+        for (i, s) in systems.iter().enumerate() {
+            sc.add_system(&format!("system {i}"), s, None).unwrap();
+        }
+        sc.finish().unwrap();
+        assert!(sc.notes.is_empty(), "{:?}", sc.notes);
+        let opts = NscOpts {
+            wave: Some(blue.primary),
+            ..wide()
+        };
+        let tr = Tracer::new(&sc, &systems, &coat, &opts).unwrap();
+        assert_eq!(tr.wavelength(), blue.wavelengths[blue.primary]);
+        let path = RayPath::sequential(&blue, None).unwrap();
+        let want = expected(&sc, &path, |j| sc.face_of(0, j));
+        let n = compare(
+            "waves",
+            &tr,
+            &blue,
+            &coat,
+            &want,
+            &rays_of(&blue),
+            1e-9,
+            1e-9,
+        );
+        assert!(n > 10, "{n}");
     }
 }
 

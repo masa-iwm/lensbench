@@ -375,6 +375,17 @@ pub(crate) fn space_signs(sys: &System) -> Vec<f64> {
     out
 }
 
+/// 点 a から原点までと点 r までの道のりの差 |a| − |a − r|。a が遠いと 2 つの長さの引き算は桁落ちする（|a| = 1e11 mm で
+/// 約 1e-5 mm）ので、引かない形で求める
+#[inline(always)]
+pub(crate) fn path_diff(a: V3, r: V3) -> f64 {
+    let s = norm(a) + norm(sub(a, r));
+    if s == 0.0 {
+        return 0.0;
+    }
+    (2.0 * dot(a, r) - dot(r, r)) / s
+}
+
 /// 理想レンズ（焦点距離 f の薄肉、z = 0 面）: 新しい方向と OPD 用の位相
 #[doc(hidden)]
 #[inline(always)]
@@ -390,21 +401,17 @@ pub fn paraxial(f: f64, pl: V3, kl: V3, z_obj: f64) -> (V3, f64) {
         let ff = [f * t[0], f * t[1], f];
         // 入ってくる平行光の面内の位相は実際の方向の k·r（光が −z へ進むときも x・y の成分はそのまま）
         let kin = [kl[0], kl[1], kl[2].abs()];
-        return (
-            k2,
-            f.signum() * (norm(ff) - norm(sub(ff, rr)) - dot(kin, rr)),
-        );
+        // 像点 ff までの道のりの符号だけが f の符号で変わる（凹では ff から出る）。入ってくる側の位相は変わらない
+        return (k2, f.signum() * path_diff(ff, rr) - dot(kin, rr));
     }
     let p = [r[0] + t[0] * z_obj, r[1] + t[1] * z_obj, z_obj];
     let zi = 1.0 / (1.0 / f + 1.0 / z_obj);
-    let s_in = (-z_obj).signum() * norm(sub(rr, p));
-    let s_in0 = (-z_obj).signum() * norm(p);
+    // 物点側の道のりの、原点を通る光線との差
+    let d_in = (-z_obj).signum() * path_diff(p, rr);
     if crate::tol::infinite_dist(zi) {
         // 物体が前側焦点にある（出ていく光は平行光）: 平行光の波面までの道のり C − k2·r を一定にする
-        return (k2, (s_in0 - s_in) + dot(k2, rr));
+        return (k2, d_in + dot(k2, rr));
     }
     let pi = [p[0] * (zi / z_obj), p[1] * (zi / z_obj), zi];
-    let s_out = zi.signum() * norm(sub(pi, rr));
-    let s_out0 = zi.signum() * norm(pi);
-    (k2, (s_in0 + s_out0) - (s_in + s_out))
+    (k2, d_in + zi.signum() * path_diff(pi, rr))
 }

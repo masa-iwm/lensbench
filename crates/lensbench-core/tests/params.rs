@@ -217,6 +217,8 @@ fn index_offsets() {
         .unwrap();
     assert_eq!(c.n(8), c.n(7));
     assert_eq!(c.n(8)[wp], base.n(8)[wp] + 2e-4);
+    // ずれをかける前の値は、鏡の後でもずれを含まない
+    assert_eq!(c.base_index(8, wp), base.n(8)[wp]);
     // .zmx には書けない
     assert!(zmx_write::write(&c).is_err());
 }

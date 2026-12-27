@@ -166,6 +166,7 @@ impl System {
     /// 1 本の光線（正規化視野 (hx, hy)・正規化瞳 (px, py)・波長 w）の区間（無限遠の物体は面 1 の z = 0 の面から、
     /// 有限の物体は物点から、像面まで）。光線が届かなければ誤り
     pub fn ray_segments(&self, w: usize, hxy: (f64, f64), pxy: (f64, f64)) -> Result<Vec<Segment>> {
+        self.check_traceable()?;
         let lam = self.wavelengths[w];
         let RayPath { lens, surfs, .. } = self.ray_lengths(w, hxy, pxy)?;
         let owner = self.medium_owner();

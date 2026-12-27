@@ -907,6 +907,7 @@ ghost path: surfaces a = {a}, b = {b} (need 1 ≤ b < a ≤ {img})	ゴースト�
 ghost path: surface {k} is ignored or a coordinate break	ゴーストの経路: 面 {k} は無視する面か座標ブレークです
 scene: a system can't be added after the scene is finished	場面: 作り終えた場面にシステムは足せません
 scene: {label} surface {j} has the media {a} | {b} but the same face has {c} | {e}	場面: {label} の面 {j} の媒質は {a} | {b} ですが、同じ面は {c} | {e} です
+scene: {label} surface {j} has other refractive indices than the same face passed before, which are used	場面: {label} の面 {j} の屈折率が、先に通った同じ面の値と違います。先の値を使います
 scene: the edge of {name} between faces {a} and {b} isn't made (not coaxial or not a round aperture)	場面: {name} の面 {a} と {b} の間の縁は作りません（軸がそろわないか、円の開口でない）
 scene: the edge of a lens between faces {a} and {b} isn't made (not coaxial or not a round aperture)	場面: レンズの面 {a} と {b} の間の縁は作りません（軸がそろわないか、円の開口でない）
 scatter: {} scattered rays found no direction inside the unit circle after the redraw limit and went on in the specular direction	散乱: {} 本の散乱した光線は、引き直しの上限まで引いても単位円の中の方向が決まらず、正反射の方向へ進めました

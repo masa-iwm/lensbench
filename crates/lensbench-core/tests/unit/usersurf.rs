@@ -152,6 +152,33 @@ fn rays_of_one_direction_meet_at_h_theta_with_equal_path() {
     }
 }
 
+/// 位相の、レンズの面の上の傾きは、出る向きと入る向きの面内の成分の差（光路が停留する条件）。焦点距離の正負・写像によらない
+#[test]
+fn the_phase_slope_is_the_change_of_direction() {
+    for f in [50.0, -50.0] {
+        for m in ["tan", "theta", "sin", "equisolid", "stereographic"] {
+            let c = cfg(&[("f", Value::Num(f)), ("mapping", Value::Str(m.into()))]);
+            let u = UserSurf::new("ideal_mapping", c).unwrap();
+            for k in [[0.0, 0.3, 1.0], [-0.2, 0.1, 1.0], [0.1, 0.2, -1.0]] {
+                let k = lensbench_core::math::normalize(k);
+                let at = |x: f64, y: f64| {
+                    let p = [x, y, 0.0];
+                    u.instance().deflect(p, k, 1.0, 1.0, 0.5).unwrap()
+                };
+                let h = 1e-3;
+                for (x, y) in [(0.0, 0.0), (3.0, -2.0), (-1.0, 4.0)] {
+                    let k2 = at(x, y).0;
+                    let sx = (at(x + h, y).1 - at(x - h, y).1) / (2.0 * h);
+                    let sy = (at(x, y + h).1 - at(x, y - h).1) / (2.0 * h);
+                    for (s, d) in [(sx, k2[0] - k[0]), (sy, k2[1] - k[1])] {
+                        assert!((s - d).abs() < 1e-9, "f {f} {m} {k:?}: {s} {d}");
+                    }
+                }
+            }
+        }
+    }
+}
+
 #[test]
 fn poly_table_and_errors() {
     let poly = UserSurf::new(

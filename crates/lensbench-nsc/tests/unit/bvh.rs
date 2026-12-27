@@ -3,6 +3,8 @@
 //! 2. 同じ物と別の物の面が 3 つ以上 `SELF_EPS` の中に重なるとき、訪問順の全順列で同じ面を選ぶ
 
 use lensbench_core::coating::{Coatings, C64};
+use lensbench_core::form::Form;
+use lensbench_core::freeform::{GridCells, GridSag};
 use lensbench_core::material::Material;
 use lensbench_core::math::{normalize, V3};
 use lensbench_core::rng::CounterRng;
@@ -266,6 +268,7 @@ fn empty_face(object: usize, shape: Shape, z: f64) -> Face {
         shape,
         minus: Material::Air,
         plus: Material::Air,
+        n: [vec![1.0; 8], vec![1.0; 8]],
         coat: String::new(),
         stack: None,
         refs: Vec::new(),
@@ -823,6 +826,7 @@ fn tracer_nearest_matches_bruteforce_on_seams_and_reference_systems() {
                 shape: sh,
                 minus: Material::Air,
                 plus: Material::Air,
+                n: [vec![1.0; 8], vec![1.0; 8]],
                 coat: coat_s.into(),
                 stack: None,
                 refs: Vec::new(),
@@ -1031,6 +1035,7 @@ fn normal_incidence_along_x_has_a_finite_field() {
         let mut f = empty_face(0, plane_shape(5.0), 0.0);
         f.frame.r = r;
         f.plus = Material::Glass("N-SK16".into());
+        f.n[1] = vec![1.62; 8];
         sc.faces.push(f);
         let tr = Tracer::new(&sc, &[&s], &coat, &opts).unwrap();
         let start = StartRay {
@@ -1057,5 +1062,78 @@ fn normal_incidence_along_x_has_a_finite_field() {
     assert_eq!(x.len(), 2);
     for (a, b) in x.iter().zip(&z) {
         assert!((a - b).abs() < 1e-15, "{x:?} {z:?}");
+    }
+}
+
+/// 格子の矢高の面: 平面の上の、箱を求める標本の間に収まる細い山も、木で探して外さない（斜めの光線）
+#[test]
+fn a_narrow_bump_of_a_grid_surface_is_not_missed_by_the_tree() {
+    let s = load_sys("A0");
+    let coat = Coatings::for_system(&s).unwrap();
+    // 半幅 15 mm・間隔 0.1 mm の格子。山は面の縁の近くの (11.9, 0.5) のまわり 0.4 mm
+    let n = 301;
+    let mut g = GridSag {
+        nx: n,
+        ny: n,
+        dx: 0.1,
+        dy: 0.1,
+        xdec: 0.0,
+        ydec: 0.0,
+        z: vec![[0.0; 4]; n * n],
+        nodata: vec![false; n * n],
+        linear: false,
+        cells: GridCells::default(),
+    };
+    let hill = |d: f64| {
+        (0.5 * std::f64::consts::PI * (d / 0.4).clamp(-1.0, 1.0))
+            .cos()
+            .powi(2)
+    };
+    for j in 0..n {
+        for i in 0..n {
+            let (x, y) = (0.1 * i as f64 - 15.0, 0.1 * j as f64 - 15.0);
+            g.z[j * n + i][0] = 0.1 * hill(x - 11.9) * hill(y - 0.5);
+        }
+    }
+    g.fill_derivs();
+    for linear in [false, true] {
+        g.linear = linear;
+        g.cells = GridCells::default();
+        let r = g.range(12.0, 12.0);
+        assert!(r[0] <= 0.0 && (0.099..0.12).contains(&r[1]), "{r:?}");
+        let mut sc = Scene::new();
+        sc.systems.push("system".into());
+        sc.objects = vec![Object {
+            name: "P".into(),
+            kind: ObjectKind::Mirror,
+            faces: vec![0],
+            closed: true,
+        }];
+        let surface = Surface {
+            mat: Material::Mirror,
+            semi: 12.0,
+            form: Form::GridSag {
+                grid: Some(std::sync::Arc::new(g.clone())),
+                asph: Default::default(),
+                zern: None,
+                grid_file: String::new(),
+            },
+            ..Default::default()
+        };
+        let shape = Shape::Optical {
+            surface: Box::new(surface),
+            extent: 12.0,
+        };
+        sc.faces.push(empty_face(0, shape, 0.0));
+        let tr = Tracer::new(&sc, &[&s], &coat, &NscOpts::default()).unwrap();
+        // 山に当たり、頂点の平面とは面の半径の外で交わる斜めの光線
+        let mut hit = 0;
+        for z in [0.32, 0.34, 0.36] {
+            let (p, k) = ([11.7 - 5.0, 0.5, z + 5.0], normalize([1.0, 0.0, -1.0]));
+            let brute = tr.nearest_brute(p, k, &[]);
+            assert_eq!(tr.nearest_bvh(p, k, &[]), brute, "linear {linear} z {z}");
+            hit += usize::from(brute.is_some());
+        }
+        assert_eq!(hit, 3, "linear {linear}: rays that hit the bump");
     }
 }

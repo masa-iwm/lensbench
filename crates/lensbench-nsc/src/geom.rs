@@ -253,9 +253,22 @@ pub(super) fn bbox(f: &Face, bound: Bound) -> Option<[V3; 2]> {
                 Bound::Disc { r } => (r, r, Some(r)),
                 Bound::Extent => (*extent, *extent, Some(*extent)),
             };
-            let sh = surface.shape();
+            // 格子の矢高は標本の間に細かい山があっても外さないように、升目ごとの範囲を別に足す
+            use lensbench_core::shape::Shape as S;
+            let (sh, grid) = match surface.shape() {
+                S::GridSag { base, terms, grid } => {
+                    let r = grid.map_or([0.0; 2], |g| g.range(hx, hy));
+                    let grid = None;
+                    (S::GridSag { base, terms, grid }, r)
+                }
+                sh => (sh, [0.0; 2]),
+            };
             let (mut z0, mut z1) = (0.0f64, 0.0f64);
-            let n = 24;
+            // 高い次数の項を持てる形は細かく
+            let n = match sh {
+                S::GridSag { .. } | S::Zernike { .. } | S::User { .. } => 96,
+                _ => 24,
+            };
             let mut take = |x: f64, y: f64| {
                 let z = sh.sag(x, y).0;
                 if z.is_finite() {
@@ -279,7 +292,9 @@ pub(super) fn bbox(f: &Face, bound: Bound) -> Option<[V3; 2]> {
                     take(r * c, r * s);
                 }
             }
-            // 格子の間の膨らみと丸めの分を広げる
+            z0 += grid[0];
+            z1 += grid[1];
+            // 標本の間の膨らみと丸めの分を広げる
             let pad = 0.05 * (z1 - z0) + 1e-6 * (1.0 + hx.max(hy));
             [
                 [-hx - pad, -hy - pad, z0 - pad],

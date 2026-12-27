@@ -18,8 +18,7 @@ fn silent(sc: &Scene, f: usize) -> bool {
     let face = &sc.faces[f];
     let kind = sc.objects[face.object].kind;
     face.coat.is_empty()
-        && (kind == ObjectKind::Stop
-            || (kind == ObjectKind::Lens && face.minus.label() == face.plus.label()))
+        && (kind == ObjectKind::Stop || (kind == ObjectKind::Lens && face.same_media()))
 }
 
 /// 順次の経路 path を、面の対応 to_face（系の面 → 場面の面）で場面の面の出来事の列に（非順次で出来事にならない面と

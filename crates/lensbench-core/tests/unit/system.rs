@@ -61,7 +61,13 @@ fn a_paraxial_lens_in_glass_is_refused_when_tracing() {
             .map(|_| ())
     };
     trace(&load(&text(""))).unwrap();
+    load(&text(""))
+        .ray_segments(0, (0.0, 0.0), (0.0, 0.0))
+        .unwrap();
     let s = load(&text("  GLAS ___BLANK 1 0 1.5 60 0 0 0 0 0 0\n"));
     let e = trace(&s).unwrap_err().to_string();
     assert!(e.contains("paraxial lens in a medium"), "{e}");
+    // 分散（光線の区間の光路長）の入口も同じ
+    let e = s.ray_segments(0, (0.0, 0.0), (0.0, 0.0)).unwrap_err();
+    assert!(e.to_string().contains("paraxial lens in a medium"), "{e}");
 }

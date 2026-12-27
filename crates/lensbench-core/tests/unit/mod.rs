@@ -17,6 +17,7 @@ mod grid;
 mod grin;
 mod history;
 mod i18n;
+mod ideal_lens;
 mod interp;
 mod landing;
 mod linalg;

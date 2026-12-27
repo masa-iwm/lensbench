@@ -402,25 +402,43 @@ impl Grin {
                     };
                     return Some((yo, uo, nv));
                 }
-                // 古典的な 4 次の Runge–Kutta（刻みは 1 µm 以下、少なくとも 256 歩）
-                let steps = ((t.abs() / 1e-3).ceil() as usize).max(256);
-                let h = t / steps as f64;
+                let (ne, _) = nq(z0 + t)?;
+                // 古典的な 4 次の Runge–Kutta。歩の数を倍にしても出口の高さ・傾きが変わらなくなるまで細かくする。
+                // 上限まで細かくしても決まらない（厚みがけた違いに大きい・無限）なら、実光線の追跡と同じく答えなし
                 let f = |z: f64, y: f64, p: f64| -> Option<(f64, f64)> {
                     let (n, q) = nq(z)?;
                     Some((sgn * p / n, sgn * 2.0 * q * y))
                 };
-                let (mut yy, mut pp) = (y, nv * u);
-                for i in 0..steps {
-                    let z = z0 + h * i as f64;
-                    let (a1, b1) = f(z, yy, pp)?;
-                    let (a2, b2) = f(z + 0.5 * h, yy + 0.5 * h * a1, pp + 0.5 * h * b1)?;
-                    let (a3, b3) = f(z + 0.5 * h, yy + 0.5 * h * a2, pp + 0.5 * h * b2)?;
-                    let (a4, b4) = f(z + h, yy + h * a3, pp + h * b3)?;
-                    yy += h / 6.0 * (a1 + 2.0 * a2 + 2.0 * a3 + a4);
-                    pp += h / 6.0 * (b1 + 2.0 * b2 + 2.0 * b3 + b4);
+                let run = |steps: u32| -> Option<(f64, f64)> {
+                    let h = t / f64::from(steps);
+                    let (mut yy, mut pp) = (y, nv * u);
+                    for i in 0..steps {
+                        if i % 4096 == 4095 && crate::par::cancelled() {
+                            return None;
+                        }
+                        let z = z0 + h * f64::from(i);
+                        let (a1, b1) = f(z, yy, pp)?;
+                        let (a2, b2) = f(z + 0.5 * h, yy + 0.5 * h * a1, pp + 0.5 * h * b1)?;
+                        let (a3, b3) = f(z + 0.5 * h, yy + 0.5 * h * a2, pp + 0.5 * h * b2)?;
+                        let (a4, b4) = f(z + h, yy + h * a3, pp + h * b3)?;
+                        yy += h / 6.0 * (a1 + 2.0 * a2 + 2.0 * a3 + a4);
+                        pp += h / 6.0 * (b1 + 2.0 * b2 + 2.0 * b3 + b4);
+                    }
+                    Some((yy, pp / ne))
+                };
+                let mut steps = 128;
+                let mut last = run(steps)?;
+                while steps < PARAXIAL_STEPS {
+                    steps *= 2;
+                    let (yo, uo) = run(steps)?;
+                    let d = (yo - last.0).abs() + (t * (uo - last.1)).abs();
+                    let size = y.abs() + yo.abs() + (t * u).abs() + (t * uo).abs();
+                    if d <= PARAXIAL_TOL * size {
+                        return Some((yo, uo, ne));
+                    }
+                    last = (yo, uo);
                 }
-                let (ne, _) = nq(z0 + t)?;
-                Some((yy, pp / ne, ne))
+                None
             }
         }
     }
@@ -819,6 +837,10 @@ fn axial(
     Some(None)
 }
 
+/// Gradient 5 の近軸の受け渡し（[`Grin::paraxial`]）の歩の数の上限と、決まったとみなす変化の割合（細かい方の誤差は
+/// この約 1/15）
+const PARAXIAL_STEPS: u32 = 1 << 17;
+const PARAXIAL_TOL: f64 = 1e-12;
 /// 1 つの媒質の中を進む歩（速い経路では区間）の数の上限
 const MAX_STEPS: u32 = 1_000_000;
 /// 軸方向の分布の速い経路の z の区間

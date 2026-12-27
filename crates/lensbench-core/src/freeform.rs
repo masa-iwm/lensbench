@@ -849,6 +849,58 @@ impl GridSag {
         Some((z, zt / self.dx, zs / self.dy))
     }
 
+    /// |x| ≤ hx・|y| ≤ hy に掛かる升目の補間の値の範囲 [最小, 最大]（0 を含む: 格子の外は 0）。双三次は升目ごとの多項式の
+    /// Bernstein 係数の範囲で、補間の値は必ずこの中に入る（格子点の間の膨らみも含む）
+    pub fn range(&self, hx: f64, hy: f64) -> [f64; 2] {
+        let mut out = [0.0f64; 2];
+        let (nx, ny) = (self.nx, self.ny);
+        if nx < 2 || ny < 2 {
+            return out;
+        }
+        let mut take = |z: f64| {
+            if z.is_finite() {
+                out = [out[0].min(z), out[1].max(z)];
+            }
+        };
+        let near = |i: usize, n: usize, d: f64, dec: f64, h: f64| {
+            let at = |i: usize| dec + (i as f64 - (n - 1) as f64 / 2.0) * d;
+            let (a, b) = (at(i), at(i + 1));
+            a.min(b) <= h && a.max(b) >= -h
+        };
+        let cells: &[[f64; 16]] = if self.linear { &[] } else { self.cells() };
+        // 冪の係数 → Bernstein 係数（1 次元）
+        let bern = |a: [f64; 4]| {
+            [
+                a[0],
+                a[0] + a[1] / 3.0,
+                a[0] + (2.0 * a[1] + a[2]) / 3.0,
+                a[0] + a[1] + a[2] + a[3],
+            ]
+        };
+        for iy in (0..ny - 1).filter(|&i| near(i, ny, self.dy, self.ydec, hy)) {
+            for ix in (0..nx - 1).filter(|&i| near(i, nx, self.dx, self.xdec, hx)) {
+                if let Some(a) = cells.get(iy * (nx - 1) + ix) {
+                    // 行（t の冪）ごとに s の向きを直してから、列ごとに t の向きを直す
+                    let r = [0, 1, 2, 3]
+                        .map(|i| bern([a[4 * i], a[4 * i + 1], a[4 * i + 2], a[4 * i + 3]]));
+                    for j in 0..4 {
+                        bern([r[0][j], r[1][j], r[2][j], r[3][j]])
+                            .into_iter()
+                            .for_each(&mut take);
+                    }
+                } else {
+                    for k in [0, 1, nx, nx + 1] {
+                        let k = iy * nx + ix + k;
+                        if !self.nodata[k] {
+                            take(self.z[k][0]);
+                        }
+                    }
+                }
+            }
+        }
+        out
+    }
+
     /// OpticStudio の .DAT（1 行目 `nx ny delx dely unitflag xdec ydec`、続いて点ごとに
     /// `z dz/dx dz/dy d2z/dxdy nodata`。上の行（+y）から、行の中は −x から）を読む。
     /// 単位（0 mm・1 cm・2 inch・3 m）は mm に直す

@@ -21,7 +21,7 @@
 use crate::pchip::Pchip;
 use std::sync::Arc;
 
-use crate::math::{dot, norm, sub, V3};
+use crate::math::{dot, V3};
 use crate::plugin::{Config, ConfigReader, ParamSpec, ParamType, Value};
 use crate::{invalid, Result};
 
@@ -505,7 +505,11 @@ impl SurfaceInstance for IdealMappingInst {
         let k2 = [d[0] / nn, d[1] / nn, sz / nn];
         // 入ってくる平行光の面内の位相は実際の方向の k·r（光が −z へ進むときも x・y の成分はそのまま）
         let kin = [kl[0], kl[1], kl[2].abs()];
-        Some((k2, f.signum() * (norm(ff) - norm(sub(ff, r)) - dot(kin, r))))
+        // 像点までの道のりの符号だけが f の符号で変わる（[`crate::trace::paraxial`] と同じ）
+        Some((
+            k2,
+            f.signum() * crate::trace::path_diff(ff, r) - dot(kin, r),
+        ))
     }
 
     fn paraxial_power(&self) -> f64 {

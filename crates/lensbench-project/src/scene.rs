@@ -108,6 +108,9 @@ pub struct Face {
     /// 局所の −z 側・+z 側の媒質
     pub minus: Material,
     pub plus: Material,
+    /// 局所の −z 側・+z 側の媒質の、来た系の波長ごとの屈折率（面ごとのずれ dn・disp・nd・vd 込み。同じ名前の材料でも
+    /// 面によって違うことがある）
+    pub n: [Vec<f64>; 2],
     /// 膜の名前（無ければ空）
     pub coat: String,
     /// ほかの面と同じ所に重なった面（間隔 0 で続く ND・開口・接したレンズの面など）なら、その組の中での順
@@ -137,6 +140,10 @@ impl Face {
             .as_ref()
             .is_none_or(|o| o.keeps(self.to_global(p)))
     }
+    /// 両側の媒質が同じか（材料の名前と屈折率）
+    pub fn same_media(&self) -> bool {
+        self.minus.label() == self.plus.label() && same_index(&self.n[0], &self.n[1])
+    }
     /// 面の名前（来た面の名前のうち最初のもの）
     pub fn name(&self) -> Option<&FaceId> {
         self.refs.iter().find_map(|r| r.face.as_ref())
@@ -161,6 +168,8 @@ pub struct Region {
     pub a: usize,
     pub b: usize,
     pub material: Material,
+    /// 媒質の屈折率（波長ごと、ずれ込み）
+    pub n: Vec<f64>,
 }
 
 /// 物の場面
@@ -171,6 +180,8 @@ pub struct Scene {
     pub regions: Vec<Region>,
     /// 足した順次の系の名前（[`SurfRef::system`] の番号の順）
     pub systems: Vec<String>,
+    /// 面・区間の屈折率（[`Face::n`]・[`Region::n`]）を持つ波長 [µm]。空なら、最初に足した系の波長
+    pub wavelengths: Vec<f64>,
     /// 縁を作れなかった区間などの注意
     pub notes: Vec<String>,
     /// 面ごとの玉の縁の値（光学面だけ）: (クリア半径＋チップゾーン, 玉の半径)
@@ -191,10 +202,85 @@ fn media(s: &System) -> Vec<(Material, Material)> {
                 m => m.clone(),
             };
             let r = (before.clone(), after.clone());
-            before = after;
+            // 無視した面の後ろの媒質は、次の面の前の媒質にならない（[`System::index_before`] と同じ）
+            if !d.ignore {
+                before = after;
+            }
             r
         })
         .collect()
+}
+
+/// 場面の波長での系の屈折率。系の波長が場面と違えば（光束・状態ごとに波長の違うプロジェクト）、場面の波長を足した系で求める
+struct Indices<'a> {
+    /// 屈折率を引く系。場面の波長で決まらない材料があれば None（屈折率は NaN になり、使う側で誤りにする）
+    s: Option<std::borrow::Cow<'a, System>>,
+    /// s の波長のうち、場面の波長の始まりの番号
+    from: usize,
+    /// 場面の波長の数
+    nw: usize,
+}
+
+impl<'a> Indices<'a> {
+    fn new(s: &'a System, waves: &[f64]) -> Indices<'a> {
+        use std::borrow::Cow;
+        let nw = waves.len();
+        if s.wavelengths == waves {
+            let s = Some(Cow::Borrowed(s));
+            return Indices { s, from: 0, nw };
+        }
+        let more = waves.iter().try_fold(Cow::Borrowed(s), |t, &lam| {
+            t.with_wavelength(lam).ok().map(|x| Cow::Owned(x.0))
+        });
+        Indices {
+            s: more,
+            from: s.wavelengths.len(),
+            nw,
+        }
+    }
+
+    fn get(&self, f: impl Fn(&System) -> Option<Vec<f64>>) -> Vec<f64> {
+        (self.s.as_deref().and_then(f))
+            .map_or_else(|| vec![f64::NAN; self.nw], |n| n[self.from..].to_vec())
+    }
+
+    /// 面 j の後ろの媒質
+    fn after(&self, j: usize) -> Vec<f64> {
+        self.get(|s| Some(s.n(j).to_vec()))
+    }
+
+    fn material(&self, m: &Material) -> Vec<f64> {
+        self.get(|s| s.material_index(m).ok())
+    }
+
+    /// 面 j の前後の媒質（材料は [`sides`] と同じ）
+    fn sides(&self, j: usize) -> (Vec<f64>, Vec<f64>) {
+        (
+            self.get(|s| Some(side_indices(s, j).0)),
+            self.get(|s| Some(side_indices(s, j).1)),
+        )
+    }
+}
+
+/// 面 j の前後の媒質の屈折率（系の波長ごと、材料は [`sides`] と同じ）。決まらなければ NaN（使う側で誤りにする）
+fn side_indices(s: &System, j: usize) -> (Vec<f64>, Vec<f64>) {
+    let d = &s.surfaces[j];
+    let nw = s.wavelengths.len();
+    let before: Vec<f64> = (0..nw).map(|w| s.index_before(j, w)).collect();
+    let of = |m: &Material| s.material_index(m).unwrap_or_else(|_| vec![f64::NAN; nw]);
+    let after = match &d.reflect {
+        Some(r) if d.is_mirror() && r.n.len() == nw => r.n.clone(),
+        Some(r) if d.is_mirror() => of(&behind(&r.mat)),
+        // 像面の後ろは、系の追跡では前の媒質のまま。場面では像面に書いた材料
+        _ if j == s.image() && !d.is_mirror() && d.mat.is_medium() => of(&d.mat),
+        _ => s.n(j).to_vec(),
+    };
+    (before, after)
+}
+
+/// 屈折率が全部の波長で同じか（丸めの差は見ない）
+fn same_index(a: &[f64], b: &[f64]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).all(|(x, y)| (x - y).abs() <= 1e-12)
 }
 
 fn same_mat(a: &Material, b: &Material) -> bool {
@@ -247,6 +333,8 @@ struct Pass {
     /// 局所の −z 側・+z 側の媒質（部分反射の面は、入った側と向こうの媒質）
     minus: Material,
     plus: Material,
+    /// 局所の −z 側・+z 側の媒質の屈折率（[`Face::n`]）
+    n: [Vec<f64>; 2],
     /// 軸の光線の大域の向き（面に入る前）
     dir: V3,
 }
@@ -288,7 +376,7 @@ impl Walk {
 /// （頂点の法線＝面の局所の z）で折り返す。面の局所の +z へ進むかはこの向きと面の z の内積で決める。鏡の回数の偶奇では
 /// 決めない: BS を大域の座標に置く（`at`）・合流で入る BS は、座標ブレークで局所の z を光の進む向きにそろえるので、
 /// 偶奇と合わない
-fn passes(s: &System, md: &[(Material, Material)]) -> Vec<Pass> {
+fn passes(s: &System, md: &[(Material, Material)], ix: &Indices) -> Vec<Pass> {
     let fr = s.frames();
     let mut dir = col(&fr.obj.r, 2);
     let mut out = Vec::new();
@@ -306,10 +394,11 @@ fn passes(s: &System, md: &[(Material, Material)]) -> Vec<Pass> {
         let Some(kind) = kind_of(s, j, &before, &after) else {
             continue;
         };
-        let (minus, plus) = if along >= 0.0 {
-            (before, after)
+        let (n_before, n_after) = ix.sides(j);
+        let (minus, plus, n) = if along >= 0.0 {
+            (before, after, [n_before, n_after])
         } else {
-            (after, before)
+            (after, before, [n_after, n_before])
         };
         out.push(Pass {
             surf: j,
@@ -322,6 +411,7 @@ fn passes(s: &System, md: &[(Material, Material)]) -> Vec<Pass> {
             },
             minus,
             plus,
+            n,
             dir: dir_in,
         });
     }
@@ -333,13 +423,18 @@ fn passes(s: &System, md: &[(Material, Material)]) -> Vec<Pass> {
 fn sides(d: &Surface, md: &(Material, Material)) -> (Material, Material) {
     let (before, mut after) = md.clone();
     if let Some(rf) = d.reflect.as_ref().filter(|_| d.is_mirror()) {
-        after = if rf.mat.eq_ignore_ascii_case("AIR") || rf.mat.is_empty() {
-            Material::Air
-        } else {
-            Material::Glass(rf.mat.clone())
-        };
+        after = behind(&rf.mat);
     }
     (before, after)
+}
+
+/// 部分反射の面の向こうの媒質（反射の欄の名前 mat）
+fn behind(mat: &str) -> Material {
+    if mat.is_empty() {
+        Material::Air
+    } else {
+        Material::parse(mat)
+    }
 }
 
 /// 系 s の面 j（両側の媒質は [`sides`]）が場面で作る物の種類。空気中の膜の無いダミー面は物ではない（None）。空気中の
@@ -469,6 +564,14 @@ impl Scene {
         Scene::default()
     }
 
+    /// 屈折率を waves [µm] で持つ場面（[`Scene::wavelengths`]）
+    pub fn at_wavelengths(waves: &[f64]) -> Scene {
+        Scene {
+            wavelengths: waves.to_vec(),
+            ..Scene::default()
+        }
+    }
+
     /// プロジェクトの場面: [`expansions`] の展開を全部足したもの
     pub fn from_project(p: &Project, env: &Env) -> Result<Scene> {
         let mut sc = Scene::new();
@@ -502,6 +605,10 @@ impl Scene {
         }
         let sys = self.systems.len();
         self.systems.push(label.to_string());
+        if self.wavelengths.is_empty() {
+            self.wavelengths = s.wavelengths.clone();
+        }
+        let ix = Indices::new(s, &self.wavelengths);
         let fr = s.frames();
         let md = media(s);
         let img = s.image();
@@ -510,7 +617,7 @@ impl Scene {
         let mut prev: Option<usize> = None;
         // 系の面 j → 場面の面
         let mut at: Vec<Option<usize>> = vec![None; s.surfaces.len()];
-        for pass in passes(s, &md) {
+        for pass in passes(s, &md, &ix) {
             let j = pass.surf;
             let d = &s.surfaces[j];
             let extent = pass.extent;
@@ -528,6 +635,12 @@ impl Scene {
                         let (c, e) = (g.minus.name(), g.plus.name());
                         self.notes.push(format!(
                             "scene: {label} surface {j} has the media {a} | {b} but the same face has {c} | {e}"
+                        ));
+                    } else if !same_index(&g.n[0], &pass.n[usize::from(flipped)])
+                        || !same_index(&g.n[1], &pass.n[usize::from(!flipped)])
+                    {
+                        self.notes.push(format!(
+                            "scene: {label} surface {j} has other refractive indices than the same face passed before, which are used"
                         ));
                     }
                     self.faces[k].refs.push(SurfRef {
@@ -561,6 +674,7 @@ impl Scene {
                         },
                         minus: pass.minus,
                         plus: pass.plus,
+                        n: pass.n,
                         coat: d.coat.clone(),
                         stack,
                         refs: vec![SurfRef {
@@ -600,7 +714,12 @@ impl Scene {
             // 立体の本当の形を持つ面（プリズム）の間は縁を作らない（閉じる面は下で足す）
             let solid = self.faces[a].outline.is_some() && self.faces[b].outline.is_some();
             if !dup && !solid {
-                self.regions.push(Region { a, b, material: m });
+                self.regions.push(Region {
+                    a,
+                    b,
+                    material: m,
+                    n: ix.after(ja),
+                });
             }
             // 検出器（像面）はガラスに接していても玉にまとめない（種類が消えないように）
             let (oa, ob) = (self.faces[a].object, self.faces[b].object);
@@ -615,14 +734,24 @@ impl Scene {
             let (Some(k), Some(o)) = (at[j], map.and_then(|m| m[j].outline.clone())) else {
                 continue;
             };
-            self.add_sides(self.faces[k].object, &o);
+            let glass = Material::Glass(o.glass.clone());
+            let f = &self.faces[k];
+            let n = if same_mat(&f.minus, &glass) {
+                f.n[0].clone()
+            } else if same_mat(&f.plus, &glass) {
+                f.n[1].clone()
+            } else {
+                ix.material(&glass)
+            };
+            self.add_sides(f.object, &o, n);
         }
         // 機構部品
         for part in &s.mechanics {
             let (o, r) = part.frame_in(fr)?;
             // 描く断面（`profile`）と違い、保持径までは広げない（光を切る穴は書いてある径）
             let rings = part.opaque();
-            self.add_mech(&part.name, Frame { o, r }, &rings, part.square);
+            let nw = self.wavelengths.len();
+            self.add_mech(&part.name, Frame { o, r }, &rings, part.square, nw);
         }
         Ok(())
     }
@@ -671,7 +800,7 @@ impl Scene {
     pub fn locate_system(&self, s: &System) -> Vec<Option<usize>> {
         let mut at = vec![None; s.surfaces.len()];
         let mut walk = Walk::default();
-        for pass in passes(s, &media(s)) {
+        for pass in passes(s, &media(s), &Indices::new(s, &s.wavelengths)) {
             let d = &s.surfaces[pass.surf];
             let k = self.find_same(&pass, d, &walk).map(|x| x.0);
             match k {
@@ -816,14 +945,15 @@ impl Scene {
         // a の座標での b の縁の z、b の座標での a の縁の z
         let zb = fa.to_local(pb)[2];
         let za_in_b = fb.to_local(pa)[2];
-        let outside = |f: &Face, inside: &Material| -> Material {
-            if same_mat(&f.minus, inside) {
-                f.plus.clone()
+        // 面 f の、区間の向こうの側の媒質と屈折率
+        let outside = |f: &Face| -> (Material, Vec<f64>) {
+            if same_mat(&f.minus, &r.material) && same_index(&f.n[0], &r.n) {
+                (f.plus.clone(), f.n[1].clone())
             } else {
-                f.minus.clone()
+                (f.minus.clone(), f.n[0].clone())
             }
         };
-        let (out_a, out_b) = (outside(fa, &r.material), outside(fb, &r.material));
+        let (out_a, out_b) = (outside(fa), outside(fb));
         let (frame_a, frame_b) = (fa.frame, fb.frame);
         let mut new = Vec::new();
         // 端の輪（ガラスは区間の内側、向こうは面の向こうの媒質）。toward: 局所の +z 側に区間がある
@@ -832,17 +962,15 @@ impl Scene {
             (frame_b, eb, zb_own, za_in_b > zb_own, out_b),
         ] {
             if e < rim {
-                let (minus, plus) = if toward {
-                    (out, r.material.clone())
-                } else {
-                    (r.material.clone(), out)
-                };
+                let inside = (r.material.clone(), r.n.clone());
+                let ((minus, n0), (plus, n1)) = if toward { (out, inside) } else { (inside, out) };
                 new.push(Face {
                     object: o,
                     frame,
                     shape: Shape::Annulus { r0: e, r1: rim, z },
                     minus,
                     plus,
+                    n: [n0, n1],
                     coat: String::new(),
                     stack: None,
                     refs: Vec::new(),
@@ -861,7 +989,8 @@ impl Scene {
                     z1: za.max(zb),
                 },
                 minus: r.material.clone(),
-                plus: out_a,
+                plus: out_a.0,
+                n: [r.n.clone(), out_a.1],
                 coat: String::new(),
                 stack: None,
                 refs: Vec::new(),
@@ -877,7 +1006,8 @@ impl Scene {
     }
 
     /// 立体（プリズム）を閉じる、順次の系に無い面（同じ形は 1 度だけ）
-    fn add_sides(&mut self, object: usize, o: &std::sync::Arc<crate::solid::Outline>) {
+    /// n は立体のガラスの屈折率（波長ごと）
+    fn add_sides(&mut self, object: usize, o: &std::sync::Arc<crate::solid::Outline>, n: Vec<f64>) {
         use crate::solid::SideShape;
         if o.sides.is_empty() || o.glass.is_empty() {
             return;
@@ -910,6 +1040,7 @@ impl Scene {
                 // 平面の +z・円柱の外向きが立体の外
                 minus: glass.clone(),
                 plus: Material::Air,
+                n: [n.clone(), vec![1.0; n.len()]],
                 coat: String::new(),
                 stack: None,
                 refs: Vec::new(),
@@ -921,8 +1052,8 @@ impl Scene {
         }
     }
 
-    /// 機構部品の壁（同じ所・同じ形の部品は 1 つ）
-    fn add_mech(&mut self, name: &str, frame: Frame, rings: &[[f64; 4]], square: bool) {
+    /// 機構部品の壁（同じ所・同じ形の部品は 1 つ）。nw は波長の数
+    fn add_mech(&mut self, name: &str, frame: Frame, rings: &[[f64; 4]], square: bool, nw: usize) {
         let q = |v: f64| (v * 1e6).round() as i64;
         let mut key: Vec<i64> = frame.o.iter().map(|&v| q(v)).collect();
         // 軸まわりの回転も見る（角の部品）
@@ -947,6 +1078,7 @@ impl Scene {
                 shape,
                 minus: Material::Air,
                 plus: Material::Air,
+                n: [vec![1.0; nw], vec![1.0; nw]],
                 coat: String::new(),
                 stack: None,
                 refs: Vec::new(),

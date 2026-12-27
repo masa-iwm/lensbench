@@ -81,7 +81,7 @@ pub(crate) fn resolve(p: &Prescription) -> Result<Media> {
         let d = &p.surfaces[j];
         let (n, base) = match medium_index_at(p, j, &p.wavelengths)? {
             // 鏡・座標ブレーク: 前の媒質（ずれをかける前の値も前の媒質の値）
-            None => (prev.clone(), prev.clone()),
+            None => (prev.clone(), prev_base.clone()),
             Some(b) => {
                 let n = if (d.dn != 0.0 || d.disp != 0.0) && wp < b.len() {
                     let bp = b[wp];

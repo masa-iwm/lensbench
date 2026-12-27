@@ -247,7 +247,8 @@ pub(super) fn prepare(
             Ok(())
         })?;
     }
-    let mut sc = Scene::new();
+    // 光源を置く系の波長で追う（光束・状態で波長が違っても、どの系の面の屈折率もこの波長の値）
+    let mut sc = Scene::at_wavelengths(&base.wavelengths);
     for (label, s, _) in &systems {
         sc.add_system(label, s, None)?;
     }
