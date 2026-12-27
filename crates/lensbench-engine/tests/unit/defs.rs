@@ -270,3 +270,59 @@ fn image_simulation_says_when_the_fields_hide_the_distortion() {
         assert_eq!(w.contains("does not show the distortion"), says, "{w}");
     }
 }
+
+/// A0 で `image-sim` を回す
+fn image_sim(p: Value) -> Value {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut a = lensbench_analysis::Analyses::default();
+    lensbench_engine::defs::register(&mut a);
+    let opt = lensbench_formats::zmx::LoadOptions {
+        cfg: 1,
+        catalog_dirs: vec![root.join("tests/glass")],
+        ..Default::default()
+    };
+    let s =
+        lensbench_formats::zmx::load_with(&root.join("tests/refs/A0/system.zmx"), &opt).unwrap();
+    let cx = lensbench_analysis::Cx::new(&s);
+    a.get("image-sim").unwrap().run_json(&cx, &p).unwrap()
+}
+
+/// 白にする値とガンマは見せ方だけで、像の値は変わらない
+#[test]
+fn image_simulation_display_leaves_the_values() {
+    let base = json!({ "chart": "points", "chart_height": 64, "psf_x": 1, "psf_y": 1, "map_grid": 3,
+        "grid": true });
+    let mut shown = base.clone();
+    shown["white"] = json!("max");
+    shown["gamma"] = json!(2.2);
+    let (a, b) = (image_sim(base), image_sim(shown));
+    assert_eq!((&a["image"], &a["max"]), (&b["image"], &b["max"]));
+    assert_eq!(a["display"], json!({ "white": 1.0, "gamma": 1.0 }));
+    assert_eq!(b["display"], json!({ "white": b["max"], "gamma": 2.2 }));
+}
+
+/// 図の細かさを像面の 1 mm あたりの線の組の数で出す: 1 画素の線は 1 / (2 × 像での画素)、図を大きく描いても
+/// 同じ LW/PH の線は同じ値
+#[test]
+fn image_simulation_reports_the_fineness_in_the_image() {
+    let at = |n: usize| {
+        let v = image_sim(
+            json!({ "chart": "usaf-1951", "chart_height": n, "psf_x": 1, "psf_y": 1,
+            "map_grid": 3, "aberrations": "none" }),
+        );
+        let s = v["source"].clone();
+        [
+            "pixel",
+            "limit_lp_mm",
+            "lp_mm_at_100_lw_ph",
+            "finest_lp_mm",
+            "finest_lw_ph",
+        ]
+        .map(|k| s[k].as_f64().unwrap())
+    };
+    let (a, b) = (at(64), at(128));
+    assert!((a[1] * 2.0 * a[0] - 1.0).abs() < 1e-12);
+    assert!((a[2] - 100.0 / (2.0 * 64.0 * a[0])).abs() < 1e-9 * a[2]);
+    assert!((a[3] - a[2] * a[4] / 100.0).abs() < 1e-9 * a[3]);
+    assert!((a[3] / b[3] - 1.0).abs() < 1e-6, "{a:?} {b:?}");
+}

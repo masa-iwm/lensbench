@@ -996,7 +996,9 @@ impl Plot<'_> {
             if bar {
                 let (map, [lo, hi], name) = self.image_scale(i);
                 let b = Rect2::from_min_size(v2(r.right() + 8.0, r.top()), v2(10.0, r.height()));
-                out.extend(colorbar(b, |t| map.rgb(t)));
+                // 対数・縞に見せ替えたときは、その色の表のまま
+                let own = map == i.colors && [lo, hi] == i.range;
+                out.extend(colorbar(b, |t| if own { i.shade(t) } else { map.rgb(t) }));
                 for (v, y, al) in [(hi, b.top(), Align::Min), (lo, b.bottom(), Align::Max)] {
                     put(
                         out,

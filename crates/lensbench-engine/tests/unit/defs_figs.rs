@@ -51,6 +51,7 @@ fn image_sim_rgb() {
         1.0,
         [0.0, 0.0],
         &[vec![1.0], vec![0.5], vec![0.0]],
+        (json!(null), json!(null)),
         &[],
         &FigureCx::default(),
     )
@@ -58,6 +59,36 @@ fn image_sim_rgb() {
     let im = f.views[0].panels[0].image.as_ref().unwrap();
     assert_eq!(im.pixels(0.0, 1.0), vec![[255, 128, 0, 255]]);
     assert!(f.has_content());
+}
+
+/// 白にする値とガンマは色だけを変え、カーソルの値と色の帯の上下は元の値のまま
+#[test]
+fn image_sim_display_changes_only_the_colors() {
+    let show = json!({ "white": 0.04, "gamma": 2.0 });
+    let one = |ch: &[Vec<f64>]| {
+        let fx = FigureCx::default();
+        let f = image_sim(
+            (2, 1),
+            1.0,
+            [0.0; 2],
+            ch,
+            (show.clone(), json!({})),
+            &[],
+            &fx,
+        )
+        .unwrap();
+        f.views[0].panels[0].image.clone().unwrap()
+    };
+    let gray = one(&[vec![0.01, 0.04]]);
+    assert_eq!(
+        (gray.values.clone(), gray.range),
+        (vec![0.01, 0.04], [0.0, 0.04])
+    );
+    assert_eq!(gray.at(-0.5, 0.0), Some(0.01));
+    let want = vec![[128, 128, 128, 255], [255; 4]];
+    assert_eq!(gray.pixels(0.0, 0.04), want);
+    let rgb = one(&[vec![0.01, 0.04], vec![0.0, 0.04], vec![0.09, 0.04]]);
+    assert_eq!(rgb.pixels(0.0, 1.0), vec![[128, 0, 255, 255], [255; 4]]);
 }
 
 /// 飽和した検出器は、図の上の注意（電子数と飽和電子数との比）、電子数の図の上限、断面の線で分かる

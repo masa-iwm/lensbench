@@ -1075,3 +1075,25 @@ fn flow_closing_a_card_clears_its_error() {
         assert_eq!(c.d.status.error, left, "{line}");
     }
 }
+
+/// イメージシミュレーションの元画像を組み込みの点の並びに替え、いちばん明るい所を白にして見る。値は変わらない
+#[test]
+fn flow_image_simulation_of_the_points_chart() {
+    let mut d = Drive::new("image simulation chart", open(A0));
+    d.add_analysis("Image simulation");
+    d.expect_result("image-sim");
+    d.press("Image simulation");
+    d.choose("Built-in chart", 0, "points");
+    d.settle_rest();
+    let id = d.card_id("image-sim");
+    let value = |d: &Drive| d.app().c.d.results[&id].value.clone().unwrap();
+    let one = value(&d);
+    assert_eq!(one["source"]["chart"], "points");
+    assert_eq!(one["channels"], 3);
+    d.choose("White level", 0, "max");
+    d.settle_rest();
+    let max = value(&d);
+    assert_eq!(max["max"], one["max"]);
+    assert_eq!(max["display"]["white"], max["max"]);
+    assert!(d.labels().iter().any(|t| t.contains("Shown with ")));
+}

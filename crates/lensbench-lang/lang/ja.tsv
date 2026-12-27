@@ -3346,8 +3346,28 @@ image simulation: detector size {w1} × {h1}	イメージシミュレーショ�
 rgb_waves {v:?}: give 3 wavelength numbers from 1	rgb_waves {v:?}: 波長の番号（1 から）を 3 つ指定してください
 {}: the extension must be png or json	{}: 拡張子は png・json のどれか
 Image simulation: a source image through the system's diffraction PSF, distortion and relative illumination	イメージシミュレーション: 元の画像にシステムの回折 PSF・歪曲・相対照度をかける
-Places the source image (PNG; gray uses all weighted wavelengths, RGB one wavelength per channel) in the object field and images it onto a detector, as OpticStudio's Image Simulation: chief ray image positions (distortion and lateral color), relative illumination, and the FFT PSF on a grid of fields (interpolated between the grid points; FFT convolution). Brightness 1 is the on-axis value of an unaberrated uniform source of 1. --save writes the detector image as PNG (16 bit) or JSON	元の画像（PNG。グレーはウェイトのある全波長、RGB はチャンネルごとに 1 波長）を物体の視野に置き、検出器に写します（OpticStudio の Image Simulation 相当）: 主光線の像点（歪曲・倍率色収差）、相対照度、視野のグリッドの FFT PSF（グリッドの点の間は補間、FFT で畳み込み）。明るさ 1 は、収差のない一様な元の画像（値 1）の軸上の値。--save で検出器の像を PNG（16 bit）か JSON に書きます
-Source image (PNG, gray or RGB; a built-in 512 × 512 grid chart if omitted)	元の画像（PNG、グレーか RGB。省略で組み込みの 512 × 512 のグリッドの図）
+Places the source image (PNG; gray uses all weighted wavelengths, RGB one wavelength per channel) in the object field and images it onto a detector, as OpticStudio's Image Simulation: chief ray image positions (distortion and lateral color), relative illumination, and the FFT PSF on a grid of fields (interpolated between the grid points; FFT convolution). Brightness 1 is the on-axis value of an unaberrated uniform source of 1; --white max and --gamma change only how the figure and the PNG show it. --save writes the detector image as PNG (16 bit) or JSON	元の画像（PNG。グレーはウェイトのある全波長、RGB はチャンネルごとに 1 波長）を物体の視野に置き、検出器に写します（OpticStudio の Image Simulation 相当）: 主光線の像点（歪曲・倍率色収差）、相対照度、視野のグリッドの FFT PSF（グリッドの点の間は補間、FFT で畳み込み）。明るさ 1 は、収差のない一様な元の画像（値 1）の軸上の値で、--white max と --gamma は図と PNG の見せ方だけを変えます。--save で検出器の像を PNG（16 bit）か JSON に書きます
+Source image (PNG, gray or RGB; the built-in chart if omitted)	元の画像（PNG、グレーか RGB。省略で組み込みの図）
+Built-in chart used as the source image when no file is given	ファイルを指定しないときに元の画像にする組み込みの図
+Height of the built-in chart [pixels] (if omitted, enough for its finest lines: 1280 for usaf-1951, 512 for the others)	組み込みの図の高さ [画素]（省略でいちばん細かい線が描ける大きさ: usaf-1951 は 1280、ほかは 512）
+White grid lines and dots on black	黒地に白のグリッドと点
+The grid in RGB: white lines, and dots in red, green, blue and white (lateral color)	RGB のグリッド: 線は白、点は赤・緑・青・白（倍率色収差を見る）
+White points on black in RGB (the shape and color of the point image)	黒地に白い点の並び、RGB（点像の形と色を見る）
+Checkerboard	市松模様
+Three-bar targets with the spacing of the USAF 1951 target	USAF 1951 と同じ刻みの 3 本線
+Steps of brightness from 0 to 1	明るさ 0〜1 の階段
+Brightness shown as white in the figure and the PNG (the values of the result do not change): one or max	図と PNG で白にする明るさ（結果の値は変わらない）: one・max
+Brightness 1 (the on-axis value of an unaberrated uniform source of 1)	明るさ 1（収差のない一様な元の画像（値 1）の軸上の値）
+The largest value of the image	像の最大の値
+Gamma of the figure and the PNG: the shown brightness is the value to the power 1/gamma (above 1 brightens the dark parts; the values of the result do not change)	図と PNG のガンマ: 値の 1/gamma 乗の明るさで見せる（1 より大きいと暗い所が明るくなる。結果の値は変わらない）
+Finest lines of the chart: {} LW/PH ({} lp/mm in the image)	図のいちばん細かい線: {} LW/PH（像で {} lp/mm）
+Source image: {} × {} pixels of {} µm in the image (lines up to {} lp/mm)	元の画像: {} × {} 画素、1 画素は像で {} µm（表せる線は {} lp/mm まで）
+Shown with {} as white	明るさ {} を白にして表示
+chart height {height}: give 16 pixels or more	組み込みの図の高さ {height}: 16 画素以上にしてください
+gamma {gamma}: must be positive	gamma {gamma}: 正にしてください
+chart image	組み込みの図
+image simulation: {n} of {total} PSFs (grid points × wavelengths) do not fit in the PSF grid; the worst holds {held:.1} % of the light in {size} points on a side (increase the PSF grid size, --psf-points)	イメージシミュレーション: PSF {total} 個（グリッドの点 × 波長）のうち {n} 個が PSF のグリッドに収まりません。いちばん悪い所で、一辺 {size} 点のグリッドに入った光は {held:.1} %（PSF のグリッドの一辺 --psf-points を増やしてください）
+image simulation: {n} of {total} PSFs (grid points × wavelengths) are undersampled in the pupil; the phase changes by up to {step:.2} rad between neighboring samples (pupil grid {pupil}; above π/2 the value depends on the grid; increase the pupil grid, --pupil)	イメージシミュレーション: PSF {total} 個（グリッドの点 × 波長）のうち {n} 個で瞳の標本が足りません。隣り合う標本の位相差は最大 {step:.2} rad（瞳のグリッド {pupil}。π/2 を超えると値がグリッドで変わります。瞳のグリッド --pupil を増やしてください）
 Full height of the source image in field units (√2 × the largest field if omitted, so that the corners reach the largest field, as in OpticStudio). The image is centered on the axis (or on the field given by field); row 0 (top) is +y	元の画像の高さ（全体）[視野の単位]（省略で最大の視野の √2 倍。角が最大の視野に届く。OpticStudio と同じ）。画像の中心は光軸（field を与えるとその視野）、行 0（上）が +y
 Field number (from 1) at the center of the source image; the detector is centered on its chief ray image (the axis if omitted)	元の画像の中心に置く視野の番号（1 から）。検出器の中心はその主光線の像点（省略で光軸）
 Flip the source image: none, top-bottom, left-right or both (before the rotation)	元の画像の反転: none・top-bottom（上下）・left-right（左右）・both（両方）（回転の前）
@@ -3358,7 +3378,7 @@ PSF grid points across the image in y	画像の y 方向の PSF のグリッド�
 Distortion and relative illumination grid points on a side	歪曲・相対照度のグリッドの一辺の点の数
 Aberrations: diffraction (FFT PSF at each PSF grid point), geometric (ray density of a pupil grid at each PSF grid point), huygens (Huygens PSF on the image surface at each PSF grid point; on the GPU if there is one) or none (distortion and relative illumination only)	収差: diffraction（PSF のグリッド点ごとの FFT PSF）、geometric（PSF のグリッド点ごとの瞳のグリッドの光線の密度）、huygens（PSF のグリッド点ごとの像面の上の Huygens PSF。GPU があれば GPU で）か none（歪曲と相対照度だけ）
 Pupil grid side of the PSF (automatic if omitted; 64 for the geometric PSF)	PSF の瞳のグリッドの一辺（省略で自動。幾何 PSF は 64）
-Image grid side of the PSF before it is binned to detector pixels	検出器の画素にまとめる前の PSF の像のグリッドの一辺
+Image grid side of the PSF before it is binned to detector pixels (if omitted, 64 to 512 from the spread of the PSF at each PSF grid point; 64 for the Huygens PSF)	検出器の画素にまとめる前の PSF の像のグリッドの一辺（省略で PSF のグリッドの点ごとに PSF の広がりから 64〜512。Huygens PSF は 64）
 Detector pixel size [lens units] (if omitted, the pixel of the sensor of the project's detector at the image surface, else the on-axis image of one source pixel)	検出器の画素の大きさ [レンズ単位]（省略で、プロジェクトの像面の検出器のセンサの画素、無ければ元の 1 画素の軸上の像の大きさ）
 Detector width [pixels] (if both width and height are omitted, the pixel count of the project's detector sensor, else the same as the source)	検出器の幅 [画素]（width と height の両方を省略すると、プロジェクトの検出器のセンサの画素の数、無ければ元の画像と同じ）
 Detector height [pixels] (as width)	検出器の高さ [画素]（width と同じ）

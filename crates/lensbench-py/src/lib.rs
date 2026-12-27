@@ -1788,13 +1788,12 @@ impl PySystem {
 
     /// Image simulation (as OpticStudio's Image Simulation): places image ((height, width) gray or (height, width, 3) RGB, row 0 at the top = field +y)
     /// in the object field, field_height (full height in field units; √2 × the largest field if omitted) high and centered on the axis (or on field, a field number from 1;
-    /// the detector is then centered on its chief ray image), and images it onto
-    /// a detector with the chief ray positions (distortion, lateral color), relative illumination and, with aberrations="diffraction" the FFT PSF (or "geometric", the ray density of a pupil grid, or "huygens", the Huygens PSF) on a
+    /// the detector is then centered on its chief ray image), and images it onto a detector with the chief ray positions (distortion, lateral color), relative illumination and, with aberrations="diffraction" the FFT PSF (or "geometric", the ray density of a pupil grid, or "huygens", the Huygens PSF) on a
     /// psf_grid of fields (interpolated between them). Gray uses all weighted wavelengths (or wave, from 1), RGB one wavelength per channel (rgb_waves, from 1; the
     /// wavelengths 1 to 3, shortest as B, if omitted). pixel is the detector pixel [lens units] (the on-axis image of one source pixel if omitted), size
     /// (width, height) the detector pixels. flip_source ("none", "top-bottom", "left-right" or "both") and rotate (counterclockwise, 0, 90, 180 or 270 degrees,
-    /// after the flip) turn the source, flip_image the detector image. Returns image (same layout; 1 is the on-axis value of an unaberrated uniform source of 1), pixel, center, field_height and warnings
-    #[pyo3(signature = (image, *, field_height=None, psf_grid=(5, 5), aberrations="diffraction", pixel=None, size=None, relative_illumination=true, rgb_waves=None, wave=None, pupil=None, psf_points=64, map_grid=17, field=None, flip_source="none", rotate=0, flip_image="none", threads=None))]
+    /// after the flip) turn the source, flip_image the detector image. psf_points is the image grid side of each PSF (from the spread of the PSF if omitted). chart_image makes a built-in chart. Returns image (same layout; 1 is the on-axis value of an unaberrated uniform source of 1), pixel, source_pixel (the on-axis image of one source pixel), center, field_height and warnings
+    #[pyo3(signature = (image, *, field_height=None, psf_grid=(5, 5), aberrations="diffraction", pixel=None, size=None, relative_illumination=true, rgb_waves=None, wave=None, pupil=None, psf_points=None, map_grid=17, field=None, flip_source="none", rotate=0, flip_image="none", threads=None))]
     #[allow(clippy::too_many_arguments)]
     fn image_sim<'py>(
         &self,
@@ -1809,7 +1808,7 @@ impl PySystem {
         rgb_waves: Option<[usize; 3]>,
         wave: Option<usize>,
         pupil: Option<usize>,
-        psf_points: usize,
+        psf_points: Option<usize>,
         map_grid: usize,
         field: Option<usize>,
         flip_source: &str,
@@ -1860,7 +1859,7 @@ impl PySystem {
 
 /// Python API version (major, minor). major goes up with changes that break compatibility, minor with additions
 /// ("Versions and compatibility" in docs/python.md). Write changes in the change history of docs/python.md
-pub const API_VERSION: (u32, u32) = (6, 0);
+pub const API_VERSION: (u32, u32) = (6, 1);
 
 // 大きな配列を追跡ごとに確保し直しても OS からページを取り直さないように。別の拡張モジュールに
 // 組み込むとき（default-features = false）は、その側で global_allocator を決める
@@ -1887,6 +1886,7 @@ pub fn init_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(pickle::_system_from_state, m)?)?;
     runenv::register(m)?;
     interference::register(m)?;
+    imagesim::register(m)?;
     plugin::register(m)?;
     coatings::register(m)?;
     runs::register(m)?;

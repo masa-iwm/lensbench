@@ -25,6 +25,9 @@
 
 ### 変更履歴
 
+- **6.1**: 足したもの: `lensbench.chart_image(name, height=None)`（イメージシミュレーションの元画像の組み込みの図を配列に）、
+  `System.image_sim` の返り値の `source_pixel`（元の 1 画素の軸上の像の大きさ）。変えたもの: `System.image_sim` の `psf_points` の
+  デフォルトを `64` から `None`（PSF の広がりから 64〜512 を選ぶ）に
 - **6.0**: 非推奨だった `System.analyze`・`System.analyze_file` を消した（`System.run`・`System.run_file` を使う。前と同じリストで
   受けるなら `raw=True`）。`read_batch`・`run_batch` の再開は、JSON でない `NaN`・`Infinity` を含む古い版の行を読まない
   （[壊れる変更](changes.md)）。型スタブの `System.optimize` の `inactive` を `list[int]` に直した（返る値は前から番号）

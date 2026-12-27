@@ -6,6 +6,7 @@ mod analysis;
 mod analysis_mtf;
 mod analysis_mtf_frame;
 mod analysis_zernike;
+mod charts;
 mod compare;
 mod defs;
 mod defs_energy;

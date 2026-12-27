@@ -485,3 +485,43 @@ fn far_out_of_focus_uses_the_geometric_psf() {
         sum(&none)
     );
 }
+
+/// PSF のグリッドを省くと、焦点の外れた系でも PSF が入る大きさになって注意が出ない。小さく与えると、グリッドの点ごとに
+/// 数の違う注意を並べず、いちばん悪い所の値で 1 行にする
+#[test]
+fn psf_grid_follows_the_spread_and_warns_once() {
+    let mut s = load("A0");
+    let last = s.image() - 1;
+    s.edit(|p| {
+        p.surfaces[last].t += 0.3;
+        Ok(())
+    })
+    .unwrap();
+    let src = gray(32, 32, |i, j| if i == 16 && j == 16 { 1.0 } else { 0.0 });
+    let run = |points: Option<usize>| {
+        let o = ImageSimOpts {
+            field_height: 10.0,
+            psf_grid: (3, 3),
+            map_grid: 3,
+            psf_points: points,
+            ..Default::default()
+        };
+        image_sim(&s, &src, &o).unwrap()
+    };
+    let auto = run(None);
+    assert!(auto.warnings.is_empty(), "{:?}", auto.warnings);
+    let small = run(Some(64));
+    let w = &small.warnings;
+    assert_eq!(w.len(), 1, "{w:?}");
+    assert!(w[0].contains("do not fit in the PSF grid"), "{w:?}");
+    // 自動の大きさは、与えた大きいグリッドと同じ像になる
+    let big = run(Some(512));
+    let d = |a: &SimImage, b: &SimImage| {
+        (a.channels[0].iter().zip(&b.channels[0]))
+            .map(|(x, y)| (x - y).abs())
+            .fold(0.0, f64::max)
+    };
+    let peak = big.image.channels[0].iter().copied().fold(0.0, f64::max);
+    let (near, far) = (d(&auto.image, &big.image), d(&small.image, &big.image));
+    assert!(near < 0.01 * peak && near < far, "{near} {far} {peak}");
+}

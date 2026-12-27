@@ -10,6 +10,7 @@
 //! - [`defs`] は 同梱の解析の定義
 //! - [`huygens`] は Huygens PSF・Huygens MTF の計算（core から外した解析の計算）
 //! - [`ghost`]・[`interference`]・[`polgrid`] は ゴーストの経路・単色の干渉縞・偏光の格子（core から外した解析）
+//! - [`imagesim`]・[`charts`] は イメージシミュレーションと、その元画像のサンプル
 //! - [`plugins`] は 解析のプラグイン（`lensbench_core::plugin`、評価関数の項・照合が使う名前つき配列の形）
 
 // `!(x >= 0.0)` は NaN も弾くための意図的な書き方（core と同じ）
@@ -17,6 +18,7 @@
 
 pub mod aber;
 pub mod analysis;
+pub mod charts;
 pub mod compare;
 pub mod defs;
 pub mod detector;

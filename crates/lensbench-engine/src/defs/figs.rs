@@ -324,12 +324,14 @@ pub fn pop(v: &Value, fx: &FigureCx) -> Option<Figure> {
     Some(f.warnings(&warnings(v)))
 }
 
-/// イメージシミュレーション: 検出器の像（グレーは白黒の色の図、RGB はそのままの色）。channels はチャンネルごとの行優先（行 0 が上）
+/// イメージシミュレーション: 検出器の像（グレーは白黒の色の図、RGB はそのままの色）。display は白にする値とガンマ、source は
+/// 元の画像の細かさ（結果の JSON の同じ名前の欄）。channels はチャンネルごとの行優先（行 0 が上）
 pub fn image_sim(
     (w, h): (usize, usize),
     pixel: f64,
     center: [f64; 2],
     channels: &[Vec<f64>],
+    (display, source): (Value, Value),
     warn: &[String],
     fx: &FigureCx,
 ) -> Option<Figure> {
@@ -337,6 +339,7 @@ pub fn image_sim(
         return None;
     }
     let (hw, hh) = (w as f64 * pixel / 2.0, h as f64 * pixel / 2.0);
+    let show = super::imagesim::Display::of(&display);
     let mut im = Image {
         w,
         h,
@@ -347,18 +350,46 @@ pub fn image_sim(
             center[1] + hh,
         ],
         colors: Colormap::Gray,
-        range: [0.0, 1.0],
+        range: [0.0, show.white],
+        gamma: (show.gamma != 1.0).then_some(show.gamma),
         value: Text::new("Brightness"),
         ..Default::default()
     };
     if channels.len() >= 3 {
         im.rgb = (0..w * h)
-            .map(|k| [channels[0][k], channels[1][k], channels[2][k]])
+            .map(|k| [0, 1, 2].map(|c| show.show(channels[c][k])))
             .collect();
     } else {
         im.values = channels[0].clone();
     }
-    Some(
+    let mut notes = Vec::new();
+    if let (Some(f), Some(l)) = (
+        source["finest_lw_ph"].as_f64(),
+        source["finest_lp_mm"].as_f64(),
+    ) {
+        notes.push(Text::of(
+            "Finest lines of the chart: {} LW/PH ({} lp/mm in the image)",
+            vec![sig(f, 4).into(), sig(l, 4).into()],
+        ));
+    }
+    if let (Some(p), Some(l)) = (source["pixel"].as_f64(), source["limit_lp_mm"].as_f64()) {
+        notes.push(Text::of(
+            "Source image: {} × {} pixels of {} µm in the image (lines up to {} lp/mm)",
+            vec![
+                source["width"].to_string().into(),
+                source["height"].to_string().into(),
+                sig(p * 1e3, 4).into(),
+                sig(l, 4).into(),
+            ],
+        ));
+    }
+    if show.white != 1.0 {
+        notes.push(Text::of(
+            "Shown with {} as white",
+            vec![sig(show.white, 4).into()],
+        ));
+    }
+    let fig = notes.into_iter().fold(
         Figure::new(
             Text::new("Image simulation"),
             fx,
@@ -369,7 +400,9 @@ pub fn image_sim(
             )],
         )
         .warnings(warn),
-    )
+        Figure::note,
+    );
+    Some(fig)
 }
 
 /// 照度分布: 照度の地図と断面、センサがあれば画素の電子数の地図と断面
@@ -515,6 +548,7 @@ pub fn image_sim_json(v: &Value, fx: &FigureCx) -> Option<Figure> {
             c.get(1).copied().unwrap_or(0.0),
         ],
         &ch,
+        (v["display"].clone(), v["source"].clone()),
         &warnings(v),
         fx,
     )

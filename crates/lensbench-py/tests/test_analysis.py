@@ -134,3 +134,15 @@ def test_image_sim(b0):
         b0.image_sim(np.ones((4, 4, 2)))
     with pytest.raises(ValueError):
         b0.image_sim(np.ones((4, 4)), aberrations="x")
+
+
+def test_chart_image(b0):
+    # 組み込みの図は配列で取り出せて、そのまま image_sim に渡せる
+    g = lb.chart_image("grid")
+    assert g.shape == (512, 512) and g.min() == 0 and g.max() == 1
+    p = lb.chart_image("points", height=64)
+    assert p.shape == (64, 64, 3)
+    r = b0.image_sim(p, psf_grid=(1, 1), map_grid=3)
+    assert r["image"].shape == (64, 64, 3) and r["source_pixel"] == r["pixel"]
+    with pytest.raises(ValueError):
+        lb.chart_image("x")

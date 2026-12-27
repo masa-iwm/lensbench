@@ -479,6 +479,9 @@ pub struct Image {
     /// 上限（画素のあふれる電子数など）。これ以上の値は、色の表でなく [`Image::OVER`] で塗る
     #[serde(skip_serializing_if = "Option::is_none")]
     pub limit: Option<f64>,
+    /// 色を選ぶときのガンマ（範囲の中の位置 t を t^(1/gamma) にしてから色にする。値と色の帯の上下の値はそのまま。省くと 1）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gamma: Option<f64>,
 }
 
 fn is_zero(x: &f64) -> bool {
@@ -488,6 +491,14 @@ fn is_zero(x: &f64) -> bool {
 impl Image {
     /// 上限 [`Image::limit`] 以上の値の色（どの色の表にも無い赤）
     pub const OVER: [u8; 3] = [235, 30, 60];
+
+    /// 色の範囲の中の位置 t（0〜1）の色（[`Image::gamma`] を入れる）
+    pub fn shade(&self, t: f64) -> [u8; 3] {
+        match self.gamma {
+            Some(g) => self.colors.rgb(t.clamp(0.0, 1.0).powf(1.0 / g)),
+            None => self.colors.rgb(t),
+        }
+    }
 
     /// 色の範囲の最小の幅 [`Image::least`] を決める（[`Image::auto`] の前に）
     pub fn least(mut self, width: f64) -> Image {
@@ -589,7 +600,7 @@ impl Image {
                 if x.is_finite() {
                     let [r, g, b] = match self.limit {
                         Some(l) if x >= l => Self::OVER,
-                        _ => self.colors.rgb((x - lo) / span),
+                        _ => self.shade((x - lo) / span),
                     };
                     [r, g, b, 255]
                 } else {

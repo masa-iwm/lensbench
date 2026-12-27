@@ -1973,6 +1973,10 @@ Mixed-mode beam radius	混合モードのビーム半径
 Image simulation	イメージシミュレーション
 Image simulation: a source image through the diffraction PSF, distortion and relative illumination	イメージシミュレーション: 元の画像に回折 PSF・歪曲・相対照度をかけた像
 Source image	元の画像
+Built-in chart	組み込みの図
+Chart height	図の高さ
+White level	白にする明るさ
+Display gamma	表示のガンマ
 Field height	視野の高さ
 PSF grid x	PSF のグリッド x
 PSF grid y	PSF のグリッド y

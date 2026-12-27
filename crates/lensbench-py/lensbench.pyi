@@ -849,15 +849,14 @@ class System:
     def image(self) -> int:
         """Surface number of the image surface"""
 
-    def image_sim(self, image: Any, *, field_height: float | None = None, psf_grid: tuple[int, int] = ..., aberrations: str = "diffraction", pixel: float | None = None, size: tuple[int, int] | None = None, relative_illumination: bool = True, rgb_waves: tuple[int, int, int] | None = None, wave: int | None = None, pupil: int | None = None, psf_points: int = 64, map_grid: int = 17, field: int | None = None, flip_source: str = "none", rotate: int = 0, flip_image: str = "none", threads: int | None = None) -> dict[str, Any]:
+    def image_sim(self, image: Any, *, field_height: float | None = None, psf_grid: tuple[int, int] = ..., aberrations: str = "diffraction", pixel: float | None = None, size: tuple[int, int] | None = None, relative_illumination: bool = True, rgb_waves: tuple[int, int, int] | None = None, wave: int | None = None, pupil: int | None = None, psf_points: int | None = None, map_grid: int = 17, field: int | None = None, flip_source: str = "none", rotate: int = 0, flip_image: str = "none", threads: int | None = None) -> dict[str, Any]:
         """Image simulation (as OpticStudio's Image Simulation): places image ((height, width) gray or (height, width, 3) RGB, row 0 at the top = field +y)
         in the object field, field_height (full height in field units; √2 × the largest field if omitted) high and centered on the axis (or on field, a field number from 1;
-        the detector is then centered on its chief ray image), and images it onto
-        a detector with the chief ray positions (distortion, lateral color), relative illumination and, with aberrations="diffraction" the FFT PSF (or "geometric", the ray density of a pupil grid, or "huygens", the Huygens PSF) on a
+        the detector is then centered on its chief ray image), and images it onto a detector with the chief ray positions (distortion, lateral color), relative illumination and, with aberrations="diffraction" the FFT PSF (or "geometric", the ray density of a pupil grid, or "huygens", the Huygens PSF) on a
         psf_grid of fields (interpolated between them). Gray uses all weighted wavelengths (or wave, from 1), RGB one wavelength per channel (rgb_waves, from 1; the
         wavelengths 1 to 3, shortest as B, if omitted). pixel is the detector pixel [lens units] (the on-axis image of one source pixel if omitted), size
         (width, height) the detector pixels. flip_source ("none", "top-bottom", "left-right" or "both") and rotate (counterclockwise, 0, 90, 180 or 270 degrees,
-        after the flip) turn the source, flip_image the detector image. Returns image (same layout; 1 is the on-axis value of an unaberrated uniform source of 1), pixel, center, field_height and warnings
+        after the flip) turn the source, flip_image the detector image. psf_points is the image grid side of each PSF (from the spread of the PSF if omitted). chart_image makes a built-in chart. Returns image (same layout; 1 is the on-axis value of an unaberrated uniform source of 1), pixel, source_pixel (the on-axis image of one source pixel), center, field_height and warnings
         """
 
     @property
@@ -2064,6 +2063,13 @@ def catalog_search(lens_catalogs: Sequence[_StrPath], kinds: Sequence[str] | Non
     text are words that must all be in the part number, description, tags or specs, and specs are spec conditions such as
     "wavelength_nm=633" or, for cameras, "qe@633>0.5". glass_dirs are where to find the glasses (for lens focal lengths).
     Returns the list of item dicts (vendor, part, category, specs, url, and for cameras camera, sensor and qe, for light sources light)
+    """
+
+
+def chart_image(name: str, height: int | None = None) -> NDArray[np.float64]:
+    """Built-in chart of the image simulation as an array: name is "grid" ((height, width), white lines on black), "color-grid" (RGB), "points" (RGB, white points on black),
+    "checker", "usaf-1951" (three-bar targets with the spacing of the USAF 1951 target) or "gray-steps". height is the number of rows (if omitted, enough for the
+    finest lines of the chart). Values are 0 to 1, row 0 at the top; pass the array to System.image_sim
     """
 
 

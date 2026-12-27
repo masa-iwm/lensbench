@@ -2,6 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
+use lensbench_analysis::charts::Chart;
 use lensbench_analysis::imagesim::{image_sim, Aberrations, Flip, ImageSimOpts, Rotate, SimImage};
 use lensbench_analysis::{Analysis, Cx, Meta, Saved};
 use lensbench_core::{Error, Result};
@@ -50,13 +51,62 @@ impl From<FlipP> for Flip {
     }
 }
 
+/// 元画像のサンプル（[`Chart`]）
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub(super) enum ChartP {
+    /// White grid lines and dots on black
+    #[default]
+    Grid,
+    /// The grid in RGB: white lines, and dots in red, green, blue and white (lateral color)
+    ColorGrid,
+    /// White points on black in RGB (the shape and color of the point image)
+    Points,
+    /// Checkerboard
+    Checker,
+    /// Three-bar targets with the spacing of the USAF 1951 target
+    #[serde(rename = "usaf-1951")]
+    Usaf1951,
+    /// Steps of brightness from 0 to 1
+    GraySteps,
+}
+
+impl From<ChartP> for Chart {
+    fn from(c: ChartP) -> Chart {
+        match c {
+            ChartP::Grid => Chart::Grid,
+            ChartP::ColorGrid => Chart::ColorGrid,
+            ChartP::Points => Chart::Points,
+            ChartP::Checker => Chart::Checker,
+            ChartP::Usaf1951 => Chart::Usaf1951,
+            ChartP::GraySteps => Chart::GraySteps,
+        }
+    }
+}
+
+/// 図と PNG で白にする明るさ
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub(super) enum White {
+    /// Brightness 1 (the on-axis value of an unaberrated uniform source of 1)
+    #[default]
+    One,
+    /// The largest value of the image
+    Max,
+}
+
 /// イメージシミュレーションの設定
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub(super) struct ImageSimParams {
-    /// Source image (PNG, gray or RGB; a built-in 512 × 512 grid chart if omitted)
+    /// Source image (PNG, gray or RGB; the built-in chart if omitted)
     #[schemars(extend("x-kind" = "path"))]
     pub input: Option<PathBuf>,
+    /// Built-in chart used as the source image when no file is given
+    pub chart: ChartP,
+    /// Height of the built-in chart [pixels] (if omitted, enough for its finest lines: 1280 for usaf-1951, 512 for the others)
+    #[schemars(extend("x-min" = 16))]
+    pub chart_height: Option<usize>,
     /// Full height of the source image in field units (√2 × the largest field if omitted, so that the corners reach the largest field, as in OpticStudio). The image is centered on the axis (or on the field given by field); row 0 (top) is +y
     pub field_height: Option<f64>,
     /// PSF grid points across the image in x (the PSF is interpolated between them)
@@ -72,9 +122,9 @@ pub(super) struct ImageSimParams {
     pub aberrations: Aber,
     /// Pupil grid side of the PSF (automatic if omitted; 64 for the geometric PSF)
     pub pupil: Option<usize>,
-    /// Image grid side of the PSF before it is binned to detector pixels
+    /// Image grid side of the PSF before it is binned to detector pixels (if omitted, 64 to 512 from the spread of the PSF at each PSF grid point; 64 for the Huygens PSF)
     #[schemars(extend("x-min" = 8))]
-    pub psf_points: usize,
+    pub psf_points: Option<usize>,
     /// Detector pixel size [lens units] (if omitted, the pixel of the sensor of the project's detector at the image surface, else the on-axis image of one source pixel)
     pub pixel: Option<f64>,
     /// Detector width [pixels] (if both width and height are omitted, the pixel count of the project's detector sensor, else the same as the source)
@@ -95,6 +145,10 @@ pub(super) struct ImageSimParams {
     pub rotate: u32,
     /// Flip the detector image: none, top-bottom, left-right or both
     pub flip_image: FlipP,
+    /// Brightness shown as white in the figure and the PNG (the values of the result do not change): one or max
+    pub white: White,
+    /// Gamma of the figure and the PNG: the shown brightness is the value to the power 1/gamma (above 1 brightens the dark parts; the values of the result do not change)
+    pub gamma: f64,
     /// Include the detector image in the result (always in .json output)
     pub grid: bool,
 }
@@ -103,13 +157,15 @@ impl Default for ImageSimParams {
     fn default() -> Self {
         ImageSimParams {
             input: None,
+            chart: ChartP::Grid,
+            chart_height: None,
             field_height: None,
             psf_x: 5,
             psf_y: 5,
             map_grid: 17,
             aberrations: Aber::Diffraction,
             pupil: None,
-            psf_points: 64,
+            psf_points: None,
             pixel: None,
             width: None,
             height: None,
@@ -120,8 +176,62 @@ impl Default for ImageSimParams {
             flip_source: FlipP::None,
             rotate: 0,
             flip_image: FlipP::None,
+            white: White::One,
+            gamma: 1.0,
             grid: false,
         }
+    }
+}
+
+/// 元の画像と、その細かさの像面での値
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub(super) struct SourceImage {
+    /// 組み込みの図の名前（ファイルの画像なら省く）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub chart: Option<String>,
+    pub width: usize,
+    pub height: usize,
+    /// 1 画素の軸上の像の大きさ [レンズ単位]
+    pub pixel: f64,
+    /// 元の画像で 100 LW/PH（画像の高さに白と黒の線が合わせて 100 本）の線が、軸上の像で何本/mm の組か（歪曲は入れない。
+    /// アフォーカル像空間では省く）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lp_mm_at_100_lw_ph: Option<f64>,
+    /// 元の画像の画素で表せる限り（1 画素の幅の線）の細かさ [本/mm]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub limit_lp_mm: Option<f64>,
+    /// 組み込みの図のいちばん細かい線 [LW/PH]（線の無い図・ファイルの画像では省く）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub finest_lw_ph: Option<f64>,
+    /// 同じ線の軸上の像での細かさ [本/mm]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub finest_lp_mm: Option<f64>,
+}
+
+/// 値から見せる明るさ（0〜1）への変え方（図と PNG だけ）
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema)]
+pub(super) struct Display {
+    /// 白にする値
+    pub white: f64,
+    pub gamma: f64,
+}
+
+impl Display {
+    /// 結果の JSON の `display` から（無ければそのまま見せる）
+    pub(super) fn of(v: &Value) -> Display {
+        let get = |k: &str| v[k].as_f64().filter(|x| *x > 0.0).unwrap_or(1.0);
+        Display {
+            white: get("white"),
+            gamma: get("gamma"),
+        }
+    }
+
+    fn plain(self) -> bool {
+        self.white == 1.0 && self.gamma == 1.0
+    }
+
+    pub(super) fn show(self, v: f64) -> f64 {
+        (v / self.white).clamp(0.0, 1.0).powf(1.0 / self.gamma)
     }
 }
 
@@ -141,8 +251,11 @@ pub(super) struct ImageSimResult {
     pub detector: Option<String>,
     /// 元の画像の高さ（全体）[視野の単位]
     pub field_height: f64,
-    /// 像の最大値（1 = 収差なしで一様な元の画像の軸上の明るさ。PNG は 1 で白、それより上は切る）
+    pub source: SourceImage,
+    /// 像の最大値（1 = 収差なしで一様な元の画像の軸上の明るさ）
     pub max: f64,
+    /// 図と PNG の見せ方（`max`・`image` の値には掛けていない）
+    pub display: Display,
     /// 検出器の像（チャンネルごとに行優先、行 0 が上 = 像面の +y。grid または .json のときだけ）
     #[serde(skip_serializing_if = "Option::is_none")]
     pub image: Option<Vec<Vec<f64>>>,
@@ -152,25 +265,6 @@ pub(super) struct ImageSimResult {
     #[serde(skip)]
     #[schemars(skip)]
     full: Vec<Vec<f64>>,
-}
-
-/// 組み込みの試験の図（512 × 512 のグレー: 黒地に 64 画素ごとの白い線と、升目の中心の点）
-fn chart() -> SimImage {
-    let n = 512;
-    let px = |i: usize, j: usize| -> f64 {
-        let line = |k: usize| k % 64 < 2 || k == n - 1;
-        let dot = |k: usize| (k % 64).abs_diff(32) <= 1;
-        if line(i) || line(j) || (dot(i) && dot(j)) {
-            1.0
-        } else {
-            0.0
-        }
-    };
-    SimImage {
-        width: n,
-        height: n,
-        channels: vec![(0..n * n).map(|k| px(k % n, k / n)).collect()],
-    }
 }
 
 pub(super) struct ImageSim;
@@ -188,6 +282,7 @@ impl Analysis for ImageSim {
             o.pixel,
             o.center,
             &o.full,
+            (json!(o.display), json!(o.source)),
             &o.warnings,
             fx,
         )
@@ -209,7 +304,7 @@ impl Analysis for ImageSim {
         Meta {
             name: "image-sim",
             about: "Image simulation: a source image through the system's diffraction PSF, distortion and relative illumination",
-            help: "Places the source image (PNG; gray uses all weighted wavelengths, RGB one wavelength per channel) in the object field and images it onto a detector, as OpticStudio's Image Simulation: chief ray image positions (distortion and lateral color), relative illumination, and the FFT PSF on a grid of fields (interpolated between the grid points; FFT convolution). Brightness 1 is the on-axis value of an unaberrated uniform source of 1. --save writes the detector image as PNG (16 bit) or JSON",
+            help: "Places the source image (PNG; gray uses all weighted wavelengths, RGB one wavelength per channel) in the object field and images it onto a detector, as OpticStudio's Image Simulation: chief ray image positions (distortion and lateral color), relative illumination, and the FFT PSF on a grid of fields (interpolated between the grid points; FFT convolution). Brightness 1 is the on-axis value of an unaberrated uniform source of 1; --white max and --gamma change only how the figure and the PNG show it. --save writes the detector image as PNG (16 bit) or JSON",
         }
     }
     fn run(&self, cx: &Cx<'_>, p: &ImageSimParams) -> Result<ImageSimResult> {
@@ -224,8 +319,15 @@ impl Analysis for ImageSim {
                     channels: ch,
                 }
             }
-            None => chart(),
+            None => {
+                let c = Chart::from(p.chart);
+                c.draw(p.chart_height.unwrap_or(c.default_height()))?
+            }
         };
+        if !(p.gamma > 0.0 && p.gamma.is_finite()) {
+            let gamma = p.gamma;
+            return Err(Error::Invalid(format!("gamma {gamma}: must be positive")));
+        }
         let fh = p
             .field_height
             .unwrap_or_else(|| lensbench_analysis::imagesim::default_field_height(s));
@@ -331,6 +433,28 @@ impl Analysis for ImageSim {
         warnings.append(&mut r.warnings);
         let im = r.image;
         let max = im.channels.iter().flatten().copied().fold(0.0, f64::max);
+        // LW/PH の画像の高さは、回す前の元の画像の高さ。1 mm の線の組の数は afocal では決まらない
+        let lp_mm =
+            |lw_ph: f64| (!s.afocal).then(|| lw_ph / (2.0 * src.height as f64 * r.source_pixel));
+        let chart = p.input.is_none().then(|| Chart::from(p.chart));
+        let finest = chart.and_then(Chart::finest);
+        let source = SourceImage {
+            chart: chart.map(|c| c.name().to_string()),
+            width: src.width,
+            height: src.height,
+            pixel: r.source_pixel,
+            lp_mm_at_100_lw_ph: lp_mm(100.0),
+            limit_lp_mm: lp_mm(src.height as f64),
+            finest_lw_ph: finest,
+            finest_lp_mm: finest.and_then(lp_mm),
+        };
+        let display = Display {
+            white: match p.white {
+                White::Max if max > 0.0 => max,
+                _ => 1.0,
+            },
+            gamma: p.gamma,
+        };
         Ok(ImageSimResult {
             width: im.width,
             height: im.height,
@@ -339,7 +463,9 @@ impl Analysis for ImageSim {
             center: [r.center.0, r.center.1],
             detector: det.filter(|_| from_detector).map(|d| d.id),
             field_height: fh,
+            source,
             max,
+            display,
             image: p.grid.then(|| im.channels.clone()),
             warnings,
             written: None,
@@ -357,17 +483,28 @@ impl Analysis for ImageSim {
                 v["image"] = json!(out.full);
                 Some(Ok(Saved::Json(v)))
             }
-            Some("png") => Some(
-                lensbench_export::image::write_png16_channels(
-                    path, out.width, out.height, &out.full,
+            Some("png") => {
+                let shown: Vec<Vec<f64>>;
+                let full = if out.display.plain() {
+                    &out.full
+                } else {
+                    shown = (out.full.iter())
+                        .map(|c| c.iter().map(|&v| out.display.show(v)).collect())
+                        .collect();
+                    &shown
+                };
+                Some(
+                    lensbench_export::image::write_png16_channels(
+                        path, out.width, out.height, full,
+                    )
+                    .map_err(|e| Error::Io(format!("{}: {e}", path.display())))
+                    .map(|_| {
+                        let mut v = json!(out);
+                        v["written"] = json!(path.display().to_string());
+                        Saved::Written(v)
+                    }),
                 )
-                .map_err(|e| Error::Io(format!("{}: {e}", path.display())))
-                .map(|_| {
-                    let mut v = json!(out);
-                    v["written"] = json!(path.display().to_string());
-                    Saved::Written(v)
-                }),
-            ),
+            }
             _ => Some(Err(Error::Invalid(format!(
                 "{}: the extension must be png or json",
                 path.display()

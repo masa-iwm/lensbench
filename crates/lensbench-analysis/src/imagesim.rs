@@ -15,7 +15,7 @@
 //! グレーの画像は重みのある全波長（波長の重みで足す）か 1 波長、RGB はチャンネルごとに 1 波長。
 
 use crate::illum::exit_cone;
-use crate::psf::{psf_unless_undersampled, PsfOpts, PsfPlane};
+use crate::psf::{psf_for_image, ENCLOSED_WARN, PHASE_STEP_WARN};
 use lensbench_core::error::Result;
 use lensbench_core::invalid;
 use lensbench_core::system::{FieldSel, System};
@@ -138,8 +138,9 @@ pub struct ImageSimOpts {
     pub map_grid: usize,
     /// PSF の瞳の格子（None で自動。幾何 PSF は [`GEO_PUPIL`]）
     pub pupil: Option<usize>,
-    /// PSF の格子の一辺（FFT PSF の像の格子。検出器の画素に積分する前）
-    pub psf_points: usize,
+    /// PSF の格子の一辺（像の格子。検出器の画素に積分する前）。None なら FFT PSF は PSF の広がりから 64〜512、
+    /// Huygens PSF は [`HUYGENS_POINTS`]
+    pub psf_points: Option<usize>,
     /// 検出器の画素の大きさ [レンズ単位]（None で元の 1 画素の軸上の像の大きさ）
     pub pixel: Option<f64>,
     /// 検出器の画素の数 (x, y)（None で元の画像と同じ）
@@ -168,7 +169,7 @@ impl Default for ImageSimOpts {
             psf_grid: (5, 5),
             map_grid: 17,
             pupil: None,
-            psf_points: 64,
+            psf_points: None,
             pixel: None,
             size: None,
             aberrations: Aberrations::Diffraction,
@@ -200,6 +201,8 @@ pub struct ImageSimOut {
     pub pixel: f64,
     /// 検出器の中心（像面の局所座標。中心の視野の主波長の主光線の像点）
     pub center: (f64, f64),
+    /// 元の画像の 1 画素の、軸上の像の大きさ [レンズ単位]
+    pub source_pixel: f64,
     pub warnings: Vec<String>,
 }
 
@@ -392,10 +395,11 @@ fn sim(s: &System, src: &SimImage, o: &ImageSimOpts) -> Result<ImageSimOut> {
         let (_, y1) = chief((0.0, d * fpx / ny))?;
         ((x1 - c0.0).abs() / d, (y1 - c0.1).abs() / d)
     };
+    let source_pixel = pixel_img.0.max(pixel_img.1);
     let pixel = match o.pixel {
         Some(p) if p > 0.0 => p,
         Some(p) => invalid!("image simulation: detector pixel {p}"),
-        None => pixel_img.0.max(pixel_img.1),
+        None => source_pixel,
     };
     // 視野を動かしても像が動かない系（像空間が平行光など）では、画素の大きさが決まらない
     if !(pixel > 0.0 && pixel.is_finite()) {
@@ -449,18 +453,18 @@ fn sim(s: &System, src: &SimImage, o: &ImageSimOpts) -> Result<ImageSimOut> {
     // 格子点ごとの PSF（検出器の画素に積分した核、奇数の一辺、中心が主波長の主光線の像点）。
     // 全部けられる格子点の核は 0（光が来ない）
     // 波長・格子点ごとに独立なので、全部の組をメモリの予算に収まる数ずつ並べて求める（注意の文は格子点の順に足す）
-    // 核（一辺と値）と注意の文
-    type Kernel = (Option<(usize, Vec<f64>)>, Vec<String>);
     let kernel = |w: usize, k: usize| -> Result<Kernel> {
         if o.aberrations == Aberrations::None {
-            return Ok((None, Vec::new()));
+            return Ok(Kernel::default());
         }
         let h = grid_field(k % gx, k / gx, gx, gy);
         let reach = w1.max(h1);
+        let geo = |n: usize| geo_kernel(s, FieldSel::Norm(h.0, h.1), w, n, pixel, reach);
         if o.aberrations == Aberrations::Geometric {
-            let n = o.pupil.unwrap_or(GEO_PUPIL);
-            return geo_kernel(s, FieldSel::Norm(h.0, h.1), w, n, pixel, reach)
-                .map(|k| (Some(k), Vec::new()));
+            return Ok(Kernel {
+                values: Some(geo(o.pupil.unwrap_or(GEO_PUPIL))?),
+                ..Default::default()
+            });
         }
         let p = if o.aberrations == Aberrations::Huygens {
             crate::huygens::huygens_psf(
@@ -469,28 +473,34 @@ fn sim(s: &System, src: &SimImage, o: &ImageSimOpts) -> Result<ImageSimOut> {
                 Waves::One(w),
                 crate::huygens::HuygensOpts {
                     pupil: o.pupil,
-                    image: o.psf_points,
+                    image: o.psf_points.unwrap_or(HUYGENS_POINTS),
                     ..Default::default()
                 },
             )?
         } else {
-            let po = PsfOpts {
-                pupil: o.pupil,
-                image: o.psf_points,
-                pixel: None,
-                plane: PsfPlane::Image,
-            };
             // 自動の瞳の格子が上限でも位相の標本が足りない点は幾何 PSF にする: 回折の PSF はその格子で値が決まらず、
             // 像の格子にも光がほとんど入らない（像面が焦点から大きく外れた系）
-            match psf_unless_undersampled(s, FieldSel::Norm(h.0, h.1), w, po)? {
+            match psf_for_image(s, FieldSel::Norm(h.0, h.1), w, o.pupil, o.psf_points)? {
                 Some(p) => p,
                 None => {
-                    return geo_kernel(s, FieldSel::Norm(h.0, h.1), w, GEO_PUPIL, pixel, reach)
-                        .map(|k| (Some(k), vec![GEO_FALLBACK.to_string()]))
+                    return Ok(Kernel {
+                        values: Some(geo(GEO_PUPIL)?),
+                        notes: vec![GEO_FALLBACK.to_string()],
+                        ..Default::default()
+                    })
                 }
             }
         };
-        Ok((Some(bin_kernel(&p, pixel, reach)), p.warnings.clone()))
+        // 格子点ごとに数の違う同じ注意は並べず、全部の核を見てから 1 行にする（[`grid_notes`]）
+        let same = crate::psf::sampling_notes(&p);
+        Ok(Kernel {
+            values: Some(bin_kernel(&p, pixel, reach)),
+            notes: (p.warnings.iter())
+                .filter(|w| !same.contains(w))
+                .cloned()
+                .collect(),
+            grid: Some((p.enclosed, p.i.x().len(), p.phase_step, p.pupil)),
+        })
     };
     let mut wl: Vec<usize> = Vec::new();
     for ws in &chans {
@@ -510,58 +520,32 @@ fn sim(s: &System, src: &SimImage, o: &ImageSimOpts) -> Result<ImageSimOut> {
         kernel(w, k)
     });
     lensbench_core::par::check_cancel()?;
+    warnings.extend(grid_notes(all.iter().flatten().filter_map(|k| k.grid)));
     let mut out = vec![vec![0.0; w1 * h1]; src.channels.len()];
+    lensbench_core::mem::need(
+        (lensbench_core::mem::size::F64 * lensbench_core::mem::area(gx, gy))
+            .saturating_mul(lensbench_core::mem::area(w1, h1)),
+        "image simulation: images per PSF grid point",
+    )?;
     for (c, ws) in chans.iter().enumerate() {
-        for &(w, kw) in ws {
-            let at = wl.iter().position(|&x| x == w).unwrap_or(0) * gx * gy;
-            let got = all[at..at + gx * gy].to_vec();
-            let (mut kernels, mut cut, mut cut_err) = (Vec::with_capacity(gx * gy), 0, None);
-            for r in got {
-                kernels.push(match r {
-                    Ok((x, wns)) => {
-                        for wn in wns {
-                            if !warnings.contains(&wn) {
-                                warnings.push(wn);
-                            }
-                        }
-                        x
-                    }
-                    Err(e) if crate::defs::field_vignetted(&e) => {
-                        cut += 1;
-                        cut_err.get_or_insert(e);
-                        Some((1, vec![0.0]))
-                    }
-                    Err(e) => return Err(e),
-                });
-            }
-            if let Some(e) = cut_err {
-                if cut == gx * gy {
-                    return Err(e);
-                }
-                let wn = format!(
-                    "image simulation: {cut} of {} PSF grid points are fully vignetted; no light is taken from them",
-                    gx * gy
-                );
-                if !warnings.contains(&wn) {
-                    warnings.push(wn);
-                }
-            }
-            // 格子点ごとの重みつきの理想の像
-            lensbench_core::mem::need(
-                (lensbench_core::mem::size::F64 * lensbench_core::mem::area(gx, gy))
-                    .saturating_mul(lensbench_core::mem::area(w1, h1)),
-                "image simulation: images per PSF grid point",
-            )?;
-            let mut ideal = vec![vec![0.0; w1 * h1]; gx * gy];
-            let ch = &src.channels[c];
+        // 格子点ごとの重みつきの理想の像。位置と明るさは主波長で決まるので波長によらない。PSF の格子の行ごとに並列
+        // （元の画素は、挟む 2 行の両方で計算する）
+        let ch = &src.channels[c];
+        let row = |kj: usize| -> Result<Vec<Vec<f64>>> {
+            let mut ideal = vec![vec![0.0; w1 * h1]; gx];
+            let (mut px, mut py) = (Vec::new(), Vec::new());
             for j in 0..h0 {
+                let wy = hat(gty(j), kj, gy);
+                if wy == 0.0 {
+                    continue;
+                }
                 lensbench_core::par::check_cancel()?;
                 for i in 0..w0 {
                     let v = ch[j * w0 + i];
                     if v == 0.0 {
                         continue;
                     }
-                    let (tx, ty) = (gtx(i), gty(j));
+                    let tx = gtx(i);
                     for sj in 0..q {
                         for si in 0..q {
                             let fi = i as f64 + (si as f64 + 0.5) / q as f64 - 0.5;
@@ -586,29 +570,69 @@ fn sim(s: &System, src: &SimImage, o: &ImageSimOpts) -> Result<ImageSimOut> {
                             let e = v * r * area / (pixel * pixel) / (q * q) as f64;
                             // 分けた 1 片の像の一辺（検出器の画素の単位）。点でなく正方形として重なりで配る（端の画素も欠けない）
                             let side = area.sqrt() / pixel / q as f64;
-                            for kj in 0..gy {
-                                let wy = hat(ty, kj, gy);
-                                if wy == 0.0 {
+                            overlaps(&mut px, cx, side, w1);
+                            overlaps(&mut py, cy, side, h1);
+                            for (ki, img) in ideal.iter_mut().enumerate() {
+                                let wx = hat(tx, ki, gx);
+                                if wx == 0.0 {
                                     continue;
                                 }
-                                for ki in 0..gx {
-                                    let wx = hat(tx, ki, gx);
-                                    if wx == 0.0 {
-                                        continue;
+                                let e = e * wx * wy;
+                                if side > 1e-9 {
+                                    for &(y, oy) in &py {
+                                        for &(x, ox) in &px {
+                                            img[y * w1 + x] += e * ox * oy;
+                                        }
                                     }
-                                    splat_box(
-                                        &mut ideal[kj * gx + ki],
-                                        w1,
-                                        h1,
-                                        cx,
-                                        cy,
-                                        side,
-                                        e * wx * wy,
-                                    );
+                                } else {
+                                    splat(img, w1, h1, cx, cy, e);
                                 }
                             }
                         }
                     }
+                }
+            }
+            Ok(ideal)
+        };
+        let rows: Vec<usize> = (0..gy).collect();
+        let ideal: Vec<Vec<f64>> = lensbench_core::par::map(&rows, |&kj| row(kj))
+            .into_iter()
+            .collect::<Result<Vec<_>>>()?
+            .into_iter()
+            .flatten()
+            .collect();
+        for &(w, kw) in ws {
+            let at = wl.iter().position(|&x| x == w).unwrap_or(0) * gx * gy;
+            let got = all[at..at + gx * gy].to_vec();
+            let (mut kernels, mut cut, mut cut_err) = (Vec::with_capacity(gx * gy), 0, None);
+            for r in got {
+                kernels.push(match r {
+                    Ok(k) => {
+                        for wn in k.notes {
+                            if !warnings.contains(&wn) {
+                                warnings.push(wn);
+                            }
+                        }
+                        k.values
+                    }
+                    Err(e) if crate::defs::field_vignetted(&e) => {
+                        cut += 1;
+                        cut_err.get_or_insert(e);
+                        Some((1, vec![0.0]))
+                    }
+                    Err(e) => return Err(e),
+                });
+            }
+            if let Some(e) = cut_err {
+                if cut == gx * gy {
+                    return Err(e);
+                }
+                let wn = format!(
+                    "image simulation: {cut} of {} PSF grid points are fully vignetted; no light is taken from them",
+                    gx * gy
+                );
+                if !warnings.contains(&wn) {
+                    warnings.push(wn);
                 }
             }
             // 格子点ごとの像と核の畳み込みの和（周波数の上で足して、逆変換は 1 回）
@@ -657,8 +681,42 @@ fn sim(s: &System, src: &SimImage, o: &ImageSimOpts) -> Result<ImageSimOut> {
         },
         pixel,
         center,
+        source_pixel,
         warnings,
     })
+}
+
+/// PSF の格子点 1 つの核
+#[derive(Debug, Clone, Default)]
+struct Kernel {
+    /// 一辺と値（PSF をかけないなら None）
+    values: Option<(usize, Vec<f64>)>,
+    notes: Vec<String>,
+    /// 像の格子に入った光の割合と格子の一辺、瞳の隣り合う標本の位相差と瞳の格子（回折の PSF だけ）
+    grid: Option<(f64, usize, f64, usize)>,
+}
+
+/// PSF の格子の不足の注意を、格子点と波長をまとめて種類ごとに 1 行に（いちばん悪い所の値で）
+fn grid_notes(all: impl Iterator<Item = (f64, usize, f64, usize)>) -> Vec<String> {
+    let all: Vec<_> = all.collect();
+    let total = all.len();
+    let mut out = Vec::new();
+    let small = all.iter().filter(|g| g.0 < ENCLOSED_WARN);
+    let n = small.clone().count();
+    if let Some((held, size, ..)) = small.min_by(|a, b| a.0.total_cmp(&b.0)) {
+        let held = 100.0 * held;
+        out.push(format!(
+            "image simulation: {n} of {total} PSFs (grid points × wavelengths) do not fit in the PSF grid; the worst holds {held:.1} % of the light in {size} points on a side (increase the PSF grid size, --psf-points)"
+        ));
+    }
+    let coarse = all.iter().filter(|g| g.2 > PHASE_STEP_WARN);
+    let n = coarse.clone().count();
+    if let Some((_, _, step, pupil)) = coarse.max_by(|a, b| a.2.total_cmp(&b.2)) {
+        out.push(format!(
+            "image simulation: {n} of {total} PSFs (grid points × wavelengths) are undersampled in the pupil; the phase changes by up to {step:.2} rad between neighboring samples (pupil grid {pupil}; above π/2 the value depends on the grid; increase the pupil grid, --pupil)"
+        ));
+    }
+    out
 }
 
 /// 値 e を検出器の格子の座標 (cx, cy)（列、行）に双線形に置く
@@ -676,32 +734,23 @@ pub fn splat(img: &mut [f64], w: usize, h: usize, cx: f64, cy: f64, e: f64) {
     }
 }
 
-/// 値 e を、中心 (cx, cy)・一辺 side（検出器の画素の単位）の正方形として、画素との重なりの割合で配る
-fn splat_box(img: &mut [f64], w: usize, h: usize, cx: f64, cy: f64, side: f64, e: f64) {
-    if !(side > 1e-9) {
-        return splat(img, w, h, cx, cy, e);
-    }
-    // 1 次元の重なり: 画素 k は [k − 0.5, k + 0.5]
-    let parts = |c: f64, n: usize| -> Vec<(usize, f64)> {
-        let (a, b) = (c - side / 2.0, c + side / 2.0);
-        let (k0, k1) = (
-            (a + 0.5).floor().max(0.0) as i64,
-            (b + 0.5).floor().min(n as f64 - 1.0) as i64,
-        );
-        (k0..=k1)
-            .filter_map(|k| {
-                let o = (b.min(k as f64 + 0.5) - a.max(k as f64 - 0.5)) / side;
-                (o > 0.0).then_some((k as usize, o))
-            })
-            .collect()
-    };
-    let (px, py) = (parts(cx, w), parts(cy, h));
-    for &(y, wy) in &py {
-        for &(x, wx) in &px {
-            img[y * w + x] += e * wx * wy;
-        }
-    }
+/// 中心 c・一辺 side（検出器の画素の単位）の区間が重なる画素（0〜n−1）と、重なりの割合を out に。画素 k は
+/// [k − 0.5, k + 0.5]
+fn overlaps(out: &mut Vec<(usize, f64)>, c: f64, side: f64, n: usize) {
+    let (a, b) = (c - side / 2.0, c + side / 2.0);
+    let (k0, k1) = (
+        (a + 0.5).floor().max(0.0) as i64,
+        (b + 0.5).floor().min(n as f64 - 1.0) as i64,
+    );
+    out.clear();
+    out.extend((k0..=k1).filter_map(|k| {
+        let o = (b.min(k as f64 + 0.5) - a.max(k as f64 - 0.5)) / side;
+        (o > 0.0).then_some((k as usize, o))
+    }));
 }
+
+/// Huygens PSF の像の格子の一辺の既定（格子点の数だけ瞳の和を取るので、広がりに合わせて増やさない）
+pub const HUYGENS_POINTS: usize = 64;
 
 /// 幾何 PSF の瞳の格子の一辺の既定
 pub const GEO_PUPIL: usize = 64;

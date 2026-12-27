@@ -1,5 +1,6 @@
 //! イメージシミュレーション（NumPy の配列を受けて返す）
 
+use lensbench_analysis::charts::Chart;
 use lensbench_analysis::imagesim::{
     self as core, Aberrations, Flip, ImageSimOpts, Rotate, SimImage,
 };
@@ -23,7 +24,7 @@ pub(crate) struct Args {
     pub rgb_waves: Option<[usize; 3]>,
     pub wave: Option<usize>,
     pub pupil: Option<usize>,
-    pub psf_points: usize,
+    pub psf_points: Option<usize>,
     pub map_grid: usize,
     pub field: Option<usize>,
     pub flip_source: String,
@@ -44,6 +45,41 @@ fn flip_of(name: &str, x: &str) -> PyResult<Flip> {
             )))
         }
     })
+}
+
+/// Built-in chart of the image simulation as an array: name is "grid" ((height, width), white lines on black), "color-grid" (RGB), "points" (RGB, white points on black),
+/// "checker", "usaf-1951" (three-bar targets with the spacing of the USAF 1951 target) or "gray-steps". height is the number of rows (if omitted, enough for the
+/// finest lines of the chart). Values are 0 to 1, row 0 at the top; pass the array to System.image_sim
+#[pyfunction]
+#[pyo3(signature = (name, height=None))]
+fn chart_image<'py>(
+    py: Python<'py>,
+    name: &str,
+    height: Option<usize>,
+) -> PyResult<Bound<'py, PyAny>> {
+    let c = Chart::from_name(name).ok_or_else(|| {
+        let all = Chart::ALL.map(Chart::name).join(", ");
+        value_err(format!("chart {name:?}: one of {all}"))
+    })?;
+    let im = c.draw(height.unwrap_or(c.default_height())).map_err(err)?;
+    to_array(py, im)
+}
+
+pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_function(wrap_pyfunction!(chart_image, m)?)
+}
+
+/// 画像を NumPy の配列に（グレーは (高さ, 幅)、RGB は (高さ, 幅, 3)）
+fn to_array(py: Python<'_>, im: SimImage) -> PyResult<Bound<'_, PyAny>> {
+    let (w, h) = (im.width, im.height);
+    if im.channels.len() == 1 {
+        let one = im.channels.into_iter().next().unwrap_or_default();
+        let a = Array2::from_shape_vec((h, w), one).map_err(|e| value_err(e.to_string()))?;
+        Ok(a.into_pyarray(py).into_any())
+    } else {
+        let a = Array3::from_shape_fn((h, w, 3), |(y, x, c)| im.channels[c][y * w + x]);
+        Ok(a.into_pyarray(py).into_any())
+    }
 }
 
 pub(crate) fn run<'py>(
@@ -145,18 +181,10 @@ pub(crate) fn run<'py>(
         with_threads(a.threads, || core::image_sim(s, &src, &o))
     })?
     .map_err(err)?;
-    let im = r.image;
     let d = PyDict::new(py);
-    let (w1, h1) = (im.width, im.height);
-    if im.channels.len() == 1 {
-        let a = Array2::from_shape_vec((h1, w1), im.channels[0].clone())
-            .map_err(|e| value_err(e.to_string()))?;
-        d.set_item("image", a.into_pyarray(py))?;
-    } else {
-        let a = Array3::from_shape_fn((h1, w1, 3), |(y, x, c)| im.channels[c][y * w1 + x]);
-        d.set_item("image", a.into_pyarray(py))?;
-    }
+    d.set_item("image", to_array(py, r.image)?)?;
     d.set_item("pixel", r.pixel)?;
+    d.set_item("source_pixel", r.source_pixel)?;
     d.set_item("center", r.center)?;
     d.set_item("field_height", fh)?;
     d.set_item("warnings", r.warnings)?;

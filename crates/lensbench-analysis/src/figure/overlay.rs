@@ -202,6 +202,7 @@ fn diff_image(a: &Image, b: &Image) -> Result<Image, Text> {
         log: false,
         fringes: false,
         limit: None,
+        gamma: None,
         ..a.clone()
     }
     .auto(

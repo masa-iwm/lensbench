@@ -28,6 +28,7 @@ OUT = HERE / "lensbench.pyi"
 # Rust の型が Any になるもの・意味の決まっているものの上書き。キーは "関数" か "クラス.メソッド"、
 # 値は {"引数名": "型", "return": "型"}
 OVERRIDES: dict[str, dict[str, str]] = {
+    "chart_image": {"return": "NDArray[np.float64]"},
     "catalog_search": {"return": "list[dict[str, Any]]"},
     "motion_from_states": {"return": "dict[str, Any]"},
     "focus_curve": {"return": "dict[str, Any]"},

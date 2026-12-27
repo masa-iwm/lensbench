@@ -189,6 +189,15 @@ pub fn sampling_warnings(what: &str, np: usize, step: f64, enclosed: f64) -> Vec
     w
 }
 
+/// PSF p の warnings のうち、標本不足・格子の外の光量の注意（[`sampling_warnings`]）
+pub(crate) fn sampling_notes(p: &Psf) -> Vec<String> {
+    let what = match p.device {
+        Some(_) => "Huygens PSF",
+        None => "PSF",
+    };
+    sampling_warnings(what, p.pupil, p.phase_step, p.enclosed)
+}
+
 /// PSF を求める面
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum PsfPlane {
@@ -325,22 +334,46 @@ pub fn psf_with(
     psf_slope(s, field, w, o, extra, None)
 }
 
-/// 1 波長 w の [`psf`]。瞳の格子が自動で、上限 [`PSF_PUPIL_CAP`] でも隣り合う標本の位相差が π/2 を超える（自動の格子が
-/// 上限を超える）なら、PSF を求めずに None（イメージシミュレーションはそこを幾何 PSF にする）
-pub(crate) fn psf_unless_undersampled(
+/// イメージシミュレーションの 1 波長 w の PSF（像面の上）。image が None なら像の格子を PSF の広がりから決める
+/// （[`image_for_slope`]）。瞳の格子が自動で、上限 [`PSF_PUPIL_CAP`] でも隣り合う標本の位相差が π/2 を超える（自動の格子が
+/// 上限を超える）なら、PSF を求めずに None（そこは幾何 PSF にする）
+pub(crate) fn psf_for_image(
     s: &System,
     field: FieldSel,
     w: usize,
-    o: PsfOpts,
+    pupil: Option<usize>,
+    image: Option<usize>,
 ) -> Result<Option<Psf>> {
-    if o.pupil.is_some() {
-        return psf(s, field, Waves::One(w), o).map(Some);
-    }
-    let g = crate::analysis::opd_slope_max(s, field, w)?;
-    if g.is_finite() && 8.0 * g > PSF_PUPIL_CAP as f64 {
+    let g = match (pupil, image) {
+        (Some(_), Some(_)) => None,
+        _ => Some(crate::analysis::opd_slope_max(s, field, w)?),
+    };
+    if pupil.is_none() && g.is_some_and(|g| g.is_finite() && 8.0 * g > PSF_PUPIL_CAP as f64) {
         return Ok(None);
     }
-    psf_slope(s, field, Waves::One(w), o, None, Some(g)).map(Some)
+    let o = PsfOpts {
+        pupil,
+        image: image.unwrap_or_else(|| image_for_slope(g.unwrap_or(0.0), pupil)),
+        pixel: None,
+        plane: PsfPlane::Image,
+    };
+    let slope = g.filter(|_| pupil.is_none());
+    psf_slope(s, field, Waves::One(w), o, None, slope).map(Some)
+}
+
+/// 像の格子の一辺の自動の値の上限（格子の和の時間と、画素へ配る時間の兼ね合い）
+const PSF_IMAGE_CAP: usize = 512;
+
+/// 像の格子の一辺の自動の値。OPD の傾きが g [波 / 半径] の光線は像面で g λ/NA だけ離れた点に届き、既定の間隔 λ/(4 NA) で
+/// 4g 点なので、中心から両側に 4g 点で光線が全部入る（n = 8g。64〜[`PSF_IMAGE_CAP`]、瞳の格子を与えたらその 2 倍まで）
+#[doc(hidden)]
+pub fn image_for_slope(g: f64, pupil: Option<usize>) -> usize {
+    let n = match g.is_finite() {
+        true => (8.0 * g).ceil() as usize,
+        false => 0,
+    };
+    let n = n.next_multiple_of(16).clamp(64, PSF_IMAGE_CAP);
+    pupil.map_or(n, |p| n.min(2 * p).max(2))
 }
 
 /// [`psf_with`] で、自動の瞳の格子の OPD の傾き（[`auto_pupil_slope`]）を求めてあれば slope に
