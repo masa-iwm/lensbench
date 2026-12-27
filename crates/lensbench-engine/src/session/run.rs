@@ -25,6 +25,7 @@ pub(super) fn run(
             "fit_check" => from_source::fit_check(sess, &params)?,
             "notices" => notices::notices(sess, &params)?,
             "zoom_from_states" => zoom_start::zoom_from_states(sess, &params)?,
+            "motion_from_states" => zoom_start::motion_from_states(sess, &params)?,
             _ => return answer(&method, &params, bins),
         },
         // 減衰最小二乗の最適化（GUI の最適化パネル）

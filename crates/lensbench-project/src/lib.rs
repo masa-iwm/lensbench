@@ -77,6 +77,7 @@ pub mod source_waves;
 mod spacer;
 #[doc(hidden)]
 pub mod splitter;
+pub mod state_diff;
 pub mod state_picks;
 mod surf_aperture;
 pub mod surface;

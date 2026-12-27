@@ -8,6 +8,7 @@ pub mod defs;
 pub mod ext;
 pub mod layout;
 pub mod load;
+pub mod motion;
 pub mod params;
 pub mod provenance;
 pub mod registry;

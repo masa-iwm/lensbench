@@ -29,6 +29,7 @@ OUT = HERE / "lensbench.pyi"
 # 値は {"引数名": "型", "return": "型"}
 OVERRIDES: dict[str, dict[str, str]] = {
     "catalog_search": {"return": "list[dict[str, Any]]"},
+    "motion_from_states": {"return": "dict[str, Any]"},
     "camera_sensor": {"return": "dict[str, Any]"},
     "System.trace": {"record": "bool | Sequence[int | str]", "pol": "bool | int | None"},
     "System.trace_rays": {"record": "bool | Sequence[int | str]", "pol": "bool | int | None"},

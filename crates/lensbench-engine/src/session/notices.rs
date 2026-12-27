@@ -56,7 +56,7 @@ fn headed(head: &str, msg: &str) -> String {
     }
 }
 
-/// `notices` {}: 読み込んだ文書の注意の一覧（[`NoticesView`]）。並びは 合わせた値 → 光源 → 検出器 → 機構部品 →
+/// `notices` {}: 読み込んだ文書の注意の一覧（[`NoticesView`]）。並びは 合わせた値 → 動き → 光源 → 検出器 → 機構部品 →
 /// 代わりのモデルガラス → データの無い膜 → 厚みが負のガラス → 光束が玉より太い → マクロのソルブ → 読んだとき。同じ文は 1 つにまとめる。システムは変えない
 pub(super) fn notices(sess: &Session, p: &Value) -> Result<Value, RpcErr> {
     known_keys(p, &[])?;
@@ -80,6 +80,19 @@ pub(super) fn notices(sess: &Session, p: &Value) -> Result<Value, RpcErr> {
                 .iter()
                 .map(|t| notice("fit", false, t.clone(), None)),
         );
+    }
+    // 動きの表と、印の状態のずれ
+    let drift = with_file_source(sess, |fs| -> Result<_, RpcErr> {
+        Ok(crate::motion::motion_drift(&*fs.file()?, fs.c)?)
+    })?;
+    match drift {
+        Ok(v) => out.extend(v.into_iter().map(|t| notice("motion", false, t, None))),
+        Err(e) => out.push(notice(
+            "motion",
+            true,
+            format!("can't check the motions: {}", e.msg),
+            None,
+        )),
     }
     // 光源と検出器（プロジェクトだけ。今の状態を当てた値で: 状態がセンサを替えていれば、替えたセンサの注意）
     let proj = with_file_source(sess, |fs| -> Result<_, RpcErr> {

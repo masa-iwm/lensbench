@@ -334,6 +334,26 @@ impl Source {
         }
     }
 
+    /// 状態を当てた後のプロジェクト p を、このファイルの場で展開する（経路は o.split_path）
+    pub(crate) fn expand_doc(
+        &self,
+        o: &OpenSpec,
+        p: &crate::Project,
+    ) -> Result<crate::Expansion, Error> {
+        let look = crate::Registered::load(o.lens_catalogs)?;
+        let cache = match self {
+            Source::Project { cache, .. } => cache.clone(),
+            _ => Default::default(),
+        };
+        cache.scope(&o.cache_scope());
+        let opts = crate::ExpandOpts {
+            path: o.split_path,
+            cache: Some(&cache),
+            ..Default::default()
+        };
+        crate::expand(p, &self.env(o, Some(&look)), &opts).map_err(Into::into)
+    }
+
     /// 状態 o.state のビームスプリッターの経路の一覧（.zmx・系ファイル・BS なしなら空）
     pub fn paths(&self, o: &OpenSpec) -> Result<Vec<String>, Error> {
         let Some(p) = self.project_in(o.state)? else {

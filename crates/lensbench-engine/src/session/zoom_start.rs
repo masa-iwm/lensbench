@@ -1,8 +1,9 @@
 //! `zoom_from_states`: ズーム軌跡の設定の初めの値を、状態の今の値から作る（GUI の「状態から入れる」）。解く状態は全部、
-//! 目標は今の近軸量、解くパラメータは状態で値が違う群の移動か間隔
+//! 目標は今の近軸量、解くパラメータは状態で値が違う群の移動か間隔。`motion_from_states`（動きの表を作る）もここ
 
 use super::optim::config_system;
 use super::*;
+use crate::motion::movable;
 use crate::zoom::num;
 use lensbench_optim::ParaxQ;
 use lensbench_project::{Block, Project};
@@ -93,14 +94,6 @@ fn thicknesses(systems: &[System]) -> Vec<Var> {
         .collect()
 }
 
-/// どの状態でも、軌跡の計算が動かせるパラメータか（ソルブ・ピックアップで決まる間隔は、計算が断る）
-fn movable(systems: &[System], name: &str) -> bool {
-    systems.iter().all(|s| {
-        let kept = |p| s.with_params(&[(p, s.get_param(p)?)]);
-        s.param(name).and_then(kept).is_ok()
-    })
-}
-
 /// `zoom_from_states`（params なし）。結果:
 /// - quantity: 目標の量（"efl"。全部の状態で物体が有限なら "pmag"）
 /// - states: 状態ごとの {name（.zmx は構成の番号）, value（今の近軸量。決まらなければ null）}
@@ -187,4 +180,23 @@ pub(super) fn zoom_from_states(sess: &Session, p: &Value) -> Result<Value, RpcEr
         .map(|v| json!({ "name": v.name, "values": v.values }))
         .collect();
     Ok(json!({ "quantity": q.name(), "states": states, "vars": vars, "notes": notes }))
+}
+
+/// `motion_from_states`（params は [`crate::motion::MotionParams`]）: 読み込んだ文書の状態から動きの表を作る。結果は
+/// [`crate::motion::MotionView`]。文書は変えない（入れるのは呼ぶ側）
+pub(super) fn motion_from_states(sess: &Session, p: &Value) -> Result<Value, RpcErr> {
+    let a: crate::motion::MotionParams = match p.is_null() {
+        true => Default::default(),
+        false => serde_json::from_value(p.clone())
+            .map_err(|e| RpcErr::params(format!("motion_from_states: {e}")))?,
+    };
+    let Current { spec, src, log, .. } = sess.current_full()?;
+    let mut v = crate::motion::motion_from_states(&src, &spec, &a)?;
+    if !log.is_empty() {
+        v.notes.push(
+            "changes made after loading (set, edit) are not in the document, so they were not used"
+                .into(),
+        );
+    }
+    serde_json::to_value(v).map_err(|e| RpcErr::app(e.to_string()))
 }

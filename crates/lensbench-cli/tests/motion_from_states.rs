@@ -1,0 +1,318 @@
+//! 状態から動きの表を作る（serve の `motion_from_states`、CLI の `motion`）と、状態とずれたときの注意
+
+use lensbench_engine::Session;
+use serde_json::{json, Value};
+use std::path::Path;
+
+const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+
+/// P17 の状態を、群の移動 shifts（G2・G3）と物体距離のものに替えたもの
+fn p17(states: &[(&str, f64, f64, Option<f64>)]) -> Value {
+    let f = Path::new(ROOT).join("examples/projects/P17_zoom_three_groups.json");
+    let mut p: Value = serde_json::from_str(&std::fs::read_to_string(f).unwrap()).unwrap();
+    p["states"] = (states.iter())
+        .map(|(n, a, b, d)| {
+            let mut s = json!({"name": n, "set": {"G2": {"shift": a}, "G3": {"shift": b}}});
+            if let Some(d) = d {
+                s["system"] = json!({"object_distance": d});
+            }
+            s
+        })
+        .collect();
+    p
+}
+
+/// 焦点距離 105・130・175 mm でピントを合わせた状態
+const SHARP: [(&str, f64, f64, Option<f64>); 3] = [
+    ("tele", 4.771929485724702, 24.575749478329808, None),
+    ("wide", 1.6029193189514606, 5.38753444227165, None),
+    ("mid", 3.8496572532450473, 14.595823247331557, None),
+];
+
+fn open(p: &Value) -> Session {
+    let sv = Session::default();
+    sv.call("doc_set", &json!({"project": p, "state": null}), None)
+        .unwrap_or_else(|e| panic!("{}", e.message));
+    sv
+}
+
+fn make(p: &Value, a: Value) -> Value {
+    open(p)
+        .call("motion_from_states", &a, None)
+        .unwrap_or_else(|e| panic!("{}", e.message))
+}
+
+fn fails(p: &Value, a: Value) -> String {
+    open(p)
+        .call("motion_from_states", &a, None)
+        .unwrap_err()
+        .message
+        .clone()
+}
+
+/// 動きの注意の文
+fn drift(p: &Value) -> Vec<String> {
+    let v = open(p).call("notices", &json!({}), None).unwrap();
+    let all = v["notices"].as_array().unwrap();
+    (all.iter().filter(|n| n["kind"] == "motion"))
+        .map(|n| n["text"].as_str().unwrap().to_string())
+        .collect()
+}
+
+fn num(v: &Value) -> f64 {
+    v.as_f64().unwrap_or(f64::NAN)
+}
+
+/// 状態は焦点距離の順に並び、点は状態の値そのまま。間は焦点距離もピントも途切れない
+#[test]
+fn a_zoom_stays_sharp_between_the_states() {
+    let v = make(&p17(&SHARP), json!({}));
+    let m = &v["motion"];
+    assert_eq!(
+        (&m["name"], &m["role"], &m["axis"]),
+        (&json!("zoom"), &json!("zoom"), &json!("efl"))
+    );
+    assert_eq!(v["solved"], json!(["G2.shift", "G3.shift"]));
+    assert_eq!(v["notes"], json!([]));
+    let at = m["at"].as_array().unwrap();
+    assert_eq!(at.len(), 23);
+    for (i, (name, g2, g3, _)) in [(0, SHARP[1]), (11, SHARP[2]), (22, SHARP[0])] {
+        assert_eq!(m["marks"][i / 11], json!({"at": at[i], "state": name}));
+        assert_eq!(m["values"]["G2.shift"][i], json!(g2));
+        assert_eq!(m["values"]["G3.shift"][i], json!(g3));
+    }
+    // 表の点と、点の真ん中（補間）で
+    let points = v["points"].as_array().unwrap();
+    assert_eq!(points.len(), 45);
+    for w in points.windows(3).filter(|w| w[1]["in_table"] == false) {
+        let p = &w[1];
+        assert!((num(&p["efl"]) / num(&p["at"]) - 1.0).abs() < 2e-5, "{p}");
+        // 像の RMS は両隣から 0.05 µm も悪くならない
+        let side = num(&w[0]["merit"]).max(num(&w[2]["merit"]));
+        assert!(num(&p["merit"]) < side + 5e-5, "{p} {side}");
+    }
+    for p in points.iter().filter(|p| p["in_table"] == true) {
+        assert!((num(&p["efl"]) / num(&p["at"]) - 1.0).abs() < 1e-6, "{p}");
+        assert!(num(&p["defocus"]).abs() < 0.06, "{p}");
+    }
+    // 状態の値の補間だけでは、間で焦点距離が位置とずれる
+    let v = make(&p17(&SHARP), json!({"solve": false}));
+    assert_eq!(v["motion"]["at"].as_array().unwrap().len(), 3);
+    let off = (v["points"].as_array().unwrap().iter())
+        .map(|p| (num(&p["efl"]) / num(&p["at"]) - 1.0).abs())
+        .fold(0.0, f64::max);
+    assert!(off > 3e-3, "{off}");
+}
+
+/// 動かす量が条件より多くても、状態の値から離れず、滑らかに動く。範囲を書いた量はその中に留まる
+#[test]
+fn more_groups_than_conditions() {
+    let v = make(
+        &p17(&SHARP),
+        json!({"vars": ["G2.shift", "G3.shift=:24.6", "bfl.t"], "steps": 6}),
+    );
+    let m = &v["motion"]["values"];
+    let row = |k: &str| -> Vec<f64> { m[k].as_array().unwrap().iter().map(num).collect() };
+    let bfl = row("bfl.t");
+    // 状態で同じ間隔は、状態の点では同じまま
+    assert!(bfl[0] == bfl[7] && bfl[0] == bfl[14], "{bfl:?}");
+    assert!(bfl.iter().all(|x| (x - bfl[0]).abs() < 0.2), "{bfl:?}");
+    for k in ["G2.shift", "G3.shift"] {
+        let r = row(k);
+        assert!(r.windows(2).all(|w| w[1] > w[0]), "{k} {r:?}");
+        assert!(k == "G2.shift" || r.iter().all(|x| *x <= 24.6), "{r:?}");
+    }
+    assert_eq!(v["notes"], json!([]));
+}
+
+/// 物体距離だけ違う状態はフォーカスになる。点は逆数で等間隔、1 つの量でピントを保つ
+#[test]
+fn states_at_several_distances_make_a_focus_motion() {
+    let p = p17(&[
+        ("near", 4.7719, 2.98733, Some(1000.0)),
+        ("far", 4.7719, 24.44962, None),
+        ("mid", 4.7719, 9.52412, Some(2000.0)),
+    ]);
+    let v = make(&p, json!({"steps": 5}));
+    let m = &v["motion"];
+    assert_eq!(
+        (&m["name"], &m["axis"]),
+        (&json!("focus"), &json!("object_distance"))
+    );
+    assert_eq!(v["solved"], json!(["G3.shift"]));
+    let at = m["at"].as_array().unwrap();
+    assert!(
+        at[0].is_null() && num(&at[6]) == 2000.0 && num(&at[12]) == 1000.0,
+        "{at:?}"
+    );
+    assert!((num(&at[3]) - 4000.0).abs() < 1e-5, "{}", at[3]);
+    assert!(m["values"].get("object_distance").is_none());
+    // どの状態でも同じで基本とだけ違う量も、表に入る
+    assert_eq!(m["values"]["G2.shift"][4], json!(4.7719));
+    for p in v["points"].as_array().unwrap() {
+        assert!(num(&p["merit"]) < 0.0085, "{p}");
+    }
+}
+
+/// 光線が通らない視野があれば、通る視野だけでピントを保ち、注意に書く
+#[test]
+fn fields_that_cant_be_traced_are_left_out() {
+    let mut p = p17(&SHARP);
+    p["fields"]["points"] = json!([[0, 0], [0, 85]]);
+    let v = make(&p, json!({"steps": 2}));
+    let n = v["notes"][0].as_str().unwrap();
+    assert!(n.starts_with("only the fields 1 are used"), "{n}");
+    assert_eq!(v["motion"]["at"].as_array().unwrap().len(), 7);
+}
+
+#[test]
+fn what_is_refused() {
+    let p = p17(&SHARP);
+    let e = fails(&p, json!({"states": ["wide"]}));
+    assert!(e.contains("2 or more states"), "{e}");
+    let e = fails(&p, json!({"states": ["wide", "wide"]}));
+    assert!(e.contains("written twice"), "{e}");
+    let e = fails(&p, json!({"role": "focus"}));
+    assert!(e.contains("at the same position"), "{e}");
+    let e = fails(&p, json!({"vars": ["9.t"]}));
+    assert!(e.contains('9'), "{e}");
+    let e = fails(&p, json!({"vars": ["G9.shift"]}));
+    assert!(e.contains("G9.shift is not a value"), "{e}");
+    let e = fails(&p, json!({"rings": 0}));
+    assert!(e.contains("rings"), "{e}");
+    let e = fails(&p, json!({"step": 3}));
+    assert!(e.contains("step"), "{e}");
+    let mut q = p.clone();
+    q["states"][0]["set"]["G2"]["on"] = json!(false);
+    let e = fails(&q, json!({}));
+    assert!(e.contains("G2.on"), "{e}");
+}
+
+/// CLI は表を文書に入れて書く。その後で状態やレンズを変えると、注意の一覧に出る
+#[test]
+fn a_written_motion_warns_when_the_states_change() {
+    let dir = std::env::temp_dir().join(format!("lb-motion-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let f = dir.join("z.json");
+    std::fs::write(&f, p17(&SHARP).to_string()).unwrap();
+    let run = |a: &[&str]| {
+        let o = std::process::Command::new(env!("CARGO_BIN_EXE_lensbench"))
+            .args(["motion", f.to_str().unwrap(), "--json"])
+            .args(a)
+            .output()
+            .unwrap();
+        assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+        serde_json::from_slice::<Value>(&o.stdout).unwrap()
+    };
+    let v = run(&["--steps", "3", "--write", f.to_str().unwrap()]);
+    assert_eq!(
+        v["motion"],
+        make(&p17(&SHARP), json!({"steps": 3}))["motion"]
+    );
+    // もう一度作れば置き換わる
+    run(&["--steps", "2", "--write", f.to_str().unwrap()]);
+    let p: Value = serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
+    assert_eq!(p["motions"].as_array().unwrap().len(), 1);
+    assert_eq!(p["motions"][0]["at"].as_array().unwrap().len(), 7);
+
+    assert_eq!(drift(&p), Vec::<String>::new());
+    let mut q = p.clone();
+    q["states"][0]["set"]["G3"]["shift"] = json!(24.0);
+    let n = drift(&q);
+    assert!(
+        n.len() == 1
+            && n[0].contains("state tele")
+            && n[0].contains("G3.shift 24.575749 / 24.000000"),
+        "{n:?}"
+    );
+    // レンズの形を変えると、表の値は同じでも焦点距離が違う
+    let mut q = p.clone();
+    q["blocks"][2]["source"]["surfaces"][0]["radius"] = json!(60.0);
+    let n = drift(&q);
+    assert!(n.len() == 3 && n[0].contains("efl 1"), "{n:?}");
+}
+
+/// 動き v を入れた文書
+fn with_motion(p: &Value, a: Value) -> Value {
+    let mut q = p.clone();
+    q["motions"] = json!([make(p, a)["motion"]]);
+    assert_eq!(drift(&q), Vec::<String>::new());
+    q
+}
+
+/// 表に無い量を後から状態で変えると、位置を選んだ系は状態と違うので注意に出る
+#[test]
+fn values_the_table_lacks_are_reported() {
+    let p = with_motion(&p17(&SHARP), json!({"steps": 2}));
+    let mut q = p.clone();
+    q["states"][0]["set"]["bfl"] = json!({"t": 25.0});
+    let n = drift(&q);
+    assert!(
+        n.iter()
+            .any(|n| n.contains("motion zoom doesn't have bfl.t,")),
+        "{n:?}"
+    );
+    let mut q = p.clone();
+    q["states"][0]["system"] = json!({"aperture": {"type": "epd", "value": 3.0}});
+    let n = drift(&q);
+    assert!(
+        n.len() == 1 && n[0].contains("doesn't have aperture/value,"),
+        "{n:?}"
+    );
+    // 連続に変えられない違いも
+    let mut q = p;
+    q["states"][0]["set"]["G2"]["on"] = json!(false);
+    let n = drift(&q);
+    assert!(n.iter().any(|n| n.contains("doesn't have G2.on,")), "{n:?}");
+
+    let p = with_motion(
+        &p17(&[
+            ("near", 4.7719, 2.98733, Some(1000.0)),
+            ("far", 4.7719, 24.44962, None),
+        ]),
+        json!({"steps": 2}),
+    );
+    let mut q = p;
+    q["states"][0]["set"]["d1"] = json!({"t": 45.0});
+    let n = drift(&q);
+    assert!(
+        n.len() == 1 && n[0].contains("motion focus doesn't have d1.t,"),
+        "{n:?}"
+    );
+}
+
+/// 小さい値の量は、その量の大きさで比べる
+#[test]
+fn small_values_are_compared_in_their_own_scale() {
+    let mut p = p17(&SHARP);
+    for (i, v) in [1e-8, 2e-8, 3e-8].into_iter().enumerate() {
+        p["states"][i]["set"]["G1"] =
+            json!({"surface_edits": [{"surface": 0, "set": {"asph": [0.0, v]}}]});
+    }
+    let mut q = with_motion(&p, json!({"steps": 2}));
+    q["states"][2]["set"]["G1"]["surface_edits"][0]["set"]["asph"][1] = json!(9e-8);
+    let n = drift(&q);
+    assert!(
+        n.len() == 1 && n[0].contains("G1:0.asph/1 3.000000e-8 / 9.000000e-8"),
+        "{n:?}"
+    );
+}
+
+/// どの状態でも正の間隔が間で負になれば、注意に書く
+#[test]
+fn elements_that_overlap_between_the_states_are_reported() {
+    let p = p17(&[
+        ("a", 0.0, -19.9, None),
+        ("b", 18.0, -1.5, None),
+        ("c", 25.0, 5.1, None),
+    ]);
+    let v = make(&p, json!({}));
+    let m = &v["motion"]["values"];
+    let row = |k: &str| -> Vec<f64> { m[k].as_array().unwrap().iter().map(num).collect() };
+    let least = (row("G2.shift").iter().zip(row("G3.shift")))
+        .map(|(a, b)| 20.0 - a + b)
+        .fold(f64::MAX, f64::min);
+    assert!(least < -0.1, "{least}");
+    let n = v["notes"].to_string();
+    assert!(n.contains("is negative (-") && n.contains("overlap"), "{n}");
+}

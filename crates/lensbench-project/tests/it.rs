@@ -45,6 +45,7 @@ mod solve;
 mod spacer;
 mod splitter;
 mod splitter_hex;
+mod state_diff;
 mod states;
 mod surface_edits;
 mod surface_ops;

@@ -8,6 +8,7 @@ use std::path::PathBuf;
 use lensbench_core::with_threads;
 use lensbench_design::dls_spec::{Targets, ZoomParams};
 use lensbench_design::swap::{SwapSearch, SwapSpec};
+use lensbench_engine::motion::{motion_from_states as motion_from_states_core, MotionParams};
 use lensbench_optim::zoom as zoom_core;
 use lensbench_project::{Env, Project};
 use pyo3::prelude::*;
@@ -118,6 +119,64 @@ fn json_text(v: &Bound<'_, PyAny>, what: &str) -> PyResult<String> {
     }
 }
 
+/// Makes a motion table (zoom or focus) from the states of project (path of a project file), the same as the CLI's motion. The states (states; all if None) are
+/// the positions, and steps points are added between neighboring states. There vars ("G2.shift" or ("G2.shift", lower, upper); if None, the group shifts that differ
+/// between the states, or the gaps) are changed as little as possible from the interpolated values so that the focal length (or magnification) and the focus
+/// follow the states. With solve=False the values of the states are only interpolated. role is "zoom" or "focus", and axis is "efl", "pmag", "object_distance" or "free"
+/// (chosen from the states if None). Returned dict: motion (the entry for motions of the project; the file is not changed), solved (names of the changed values),
+/// points (at, state, in_table, efl, merit, defocus at the points of the table and halfway between them), notes
+#[pyfunction]
+#[pyo3(signature = (project, *, states=None, vars=None, name=None, role=None, axis=None, steps=10, solve=true, merit="spot", reference="centroid", rings=3, stopped_as_vignetted=false, glass_dirs=None, lens_catalogs=None, threads=None))]
+#[allow(clippy::too_many_arguments)]
+fn motion_from_states<'py>(
+    py: Python<'py>,
+    project: PathBuf,
+    states: Option<Vec<String>>,
+    vars: Option<Vec<VarArg>>,
+    name: Option<String>,
+    role: Option<&str>,
+    axis: Option<&str>,
+    steps: usize,
+    solve: bool,
+    merit: &str,
+    reference: &str,
+    rings: usize,
+    stopped_as_vignetted: bool,
+    glass_dirs: Option<Vec<PathBuf>>,
+    lens_catalogs: Option<Vec<PathBuf>>,
+    threads: Option<usize>,
+) -> PyResult<Bound<'py, PyAny>> {
+    let a = MotionParams {
+        name,
+        role: serde_json::from_value(role.into()).map_err(|e| value_err(format!("role: {e}")))?,
+        axis: serde_json::from_value(axis.into()).map_err(|e| value_err(format!("axis: {e}")))?,
+        states: states.unwrap_or_default(),
+        vars: vars.iter().flatten().map(VarArg::spec).collect(),
+        steps,
+        solve,
+        merit: pick("merit", merit)?,
+        reference: pick("reference", reference)?,
+        rings,
+        stopped_as_vignetted,
+    };
+    let spec = lensbench_engine::load::SysSpec {
+        file: project,
+        glass_dir: glass_dirs.unwrap_or_default(),
+        lens_catalog: lens_catalogs.unwrap_or_default(),
+        cfg: 1,
+        ..Default::default()
+    };
+    let r = interruptible(py, || {
+        with_threads(threads, || {
+            let src = lensbench_project::open::Source::read(&spec.file)?;
+            motion_from_states_core(&src, &spec, &a)
+        })
+    })?
+    .map_err(err)?;
+    let v = serde_json::to_value(r).map_err(|e| value_err(e.to_string()))?;
+    crate::pyjson::to_py(py, &v)
+}
+
 /// Catalog lens swap search: runs in parallel the sets with the lens blocks of project (path of a project file) swapped for the candidates of spec (a dict or JSON
 /// string; the same as the CLI's swap --spec: slots, vars, merit, iters, efl, state and so on) and
 /// optimizes the variables of each set. Returns a list of result dicts per set (smallest merit first; the first top if top > 0).
@@ -187,6 +246,7 @@ fn swap_search<'py>(
 
 pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(zoom, m)?)?;
+    m.add_function(wrap_pyfunction!(motion_from_states, m)?)?;
     m.add_function(wrap_pyfunction!(swap_search, m)?)?;
     catalog::register(m)
 }

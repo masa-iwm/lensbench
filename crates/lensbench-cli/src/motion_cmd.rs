@@ -1,0 +1,111 @@
+//! 状態から動き（プロジェクトの `motions`）の表を作るコマンド（motion、[`lensbench_engine::motion`]）
+
+use super::*;
+use lensbench_design::dls_spec::{ImageMerit, Reference, VarSpec};
+use lensbench_engine::motion::{motion_from_states, MotionParams};
+use lensbench_project::open::Source;
+
+/// 既定の値（[`MotionParams`] から）
+static MOTION: std::sync::LazyLock<MotionParams> = std::sync::LazyLock::new(MotionParams::default);
+
+/// Make a motion table (zoom or focus) from the states of a project
+///
+/// The states are the positions. Points are added between them (--steps), the moved groups (or gaps) are solved there so that the image stays sharp, and the other values that differ are interpolated. The values of the states are kept as they are. --write puts the table into motions of the project
+#[derive(clap::Args)]
+pub(crate) struct MotionArgs {
+    /// Project file (.json) with 2 or more states
+    pub file: PathBuf,
+    /// Folders to search for glass catalogs (more than one allowed; LENSBENCH_GLASSCAT is also used)
+    #[arg(long = "glass-dir")]
+    pub glass_dir: Vec<PathBuf>,
+    /// Lens catalogs for the catalog lenses ("vendor", "part") of a project file (.zmx files, or folders of .zmx; the folder name is the maker and the file name is the part number; more than one allowed)
+    #[arg(long = "lens-catalog")]
+    pub lens_catalog: Vec<PathBuf>,
+    /// States to use, comma-separated. All if omitted
+    #[arg(long, value_delimiter = ',')]
+    pub states: Vec<String>,
+    /// Name of the motion (the role if omitted). A motion of the same name is replaced
+    #[arg(long)]
+    pub name: Option<String>,
+    /// Role: zoom or focus. If omitted, focus when every state has its own object distance, otherwise zoom
+    #[arg(long, value_parser = ["zoom", "focus"])]
+    pub role: Option<String>,
+    /// What the position is: efl, pmag, object_distance or free. If omitted, object_distance for focus, and pmag (finite object) or efl for zoom
+    #[arg(long, value_parser = ["efl", "pmag", "object_distance", "free"])]
+    pub axis: Option<String>,
+    /// Values to solve between the states ("G2.shift", "A3.t"; a range is "G2.shift=-5:20"). More than one allowed. If omitted, the group shifts that differ between the states, or the gaps if no shift differs
+    #[arg(long = "var")]
+    pub vars: Vec<String>,
+    /// Number of points between neighboring states
+    #[arg(long, default_value_t = MOTION.steps)]
+    pub steps: usize,
+    /// Only interpolate the values of the states, without solving between them
+    #[arg(long)]
+    pub no_solve: bool,
+    /// Image merit: spot or wavefront
+    #[arg(long, default_value_t = MOTION.merit)]
+    pub merit: ImageMerit,
+    /// Reference: centroid or chief
+    #[arg(long, default_value_t = MOTION.reference)]
+    pub reference: Reference,
+    /// Number of rings of the Gaussian pupil quadrature
+    #[arg(long, default_value_t = MOTION.rings)]
+    pub rings: usize,
+    /// Leave out stopped rays (total reflection, missed surface) as if vignetted
+    #[arg(long)]
+    pub stopped_as_vignetted: bool,
+    /// Project file to write with the motion added (may be the input file)
+    #[arg(long)]
+    pub write: Option<PathBuf>,
+    /// Output JSON
+    #[arg(long)]
+    pub json: bool,
+}
+
+/// 選びの名前（引数の値の一覧で確かめてある）を型に
+fn chosen<T: serde::de::DeserializeOwned>(v: &Option<String>) -> Result<Option<T>, AppError> {
+    v.as_ref()
+        .map(|x| serde_json::from_value(json!(x)).map_err(|e| AppError::usage(e.to_string())))
+        .transpose()
+}
+
+pub(crate) fn motion(a: &MotionArgs) -> Result<Value, AppError> {
+    let src = Source::read(&a.file)?;
+    let spec = lensbench_engine::load::SysSpec {
+        file: a.file.clone(),
+        glass_dir: a.glass_dir.clone(),
+        lens_catalog: a.lens_catalog.clone(),
+        cfg: 1,
+        ..Default::default()
+    };
+    let p = MotionParams {
+        name: a.name.clone(),
+        role: chosen(&a.role)?,
+        axis: chosen(&a.axis)?,
+        states: a.states.iter().map(|s| s.trim().to_string()).collect(),
+        vars: VarSpec::parse_all(&a.vars)?,
+        steps: a.steps,
+        solve: !a.no_solve,
+        merit: a.merit,
+        reference: a.reference,
+        rings: a.rings,
+        stopped_as_vignetted: a.stopped_as_vignetted,
+    };
+    let made = crate::progress::with(a.json, || motion_from_states(&src, &spec, &p))?;
+    let mut out = serde_json::to_value(&made).map_err(|e| e.to_string())?;
+    if let Some(path) = &a.write {
+        let txt = src.project_text().unwrap_or_default();
+        let mut v: Value = serde_json::from_str(txt).map_err(|e| e.to_string())?;
+        let list = v["motions"].take();
+        let mut list = list.as_array().cloned().unwrap_or_default();
+        match list.iter_mut().find(|m| m["name"] == made.motion.name) {
+            Some(m) => *m = out["motion"].clone(),
+            None => list.push(out["motion"].clone()),
+        }
+        v["motions"] = Value::Array(list);
+        let txt = lensbench_project::schema::pretty_with_schema(&v, "project");
+        lensbench_core::vfs::write(path, txt.as_bytes()).map_err(AppError::io_at(path))?;
+        out["written"] = json!(path.display().to_string());
+    }
+    Ok(out)
+}

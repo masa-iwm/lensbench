@@ -31,6 +31,7 @@ fn kind_label(kind: &str) -> &'static str {
         "nominal_spectrum" => n_("Light source"),
         "no_qe" => n_("Detector"),
         "mech" => n_("Mechanics"),
+        "motion" => n_("Motions"),
         "model_glass" => n_("Glass"),
         "coating" => n_("Coating"),
         "glass_thickness" => n_("Thickness"),

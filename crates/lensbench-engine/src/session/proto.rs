@@ -56,6 +56,7 @@ pub const METHODS: &[&str] = &[
     "tolerance",
     "zoom",
     "zoom_from_states",
+    "motion_from_states",
     "thermal",
     "doc_get",
     "doc_set",
@@ -90,7 +91,7 @@ impl Access {
             | "plugin" | "plugins" | "analysis_args" | "layout" | "glasses" | "lenses"
             | "catalog_search" | "preview" | "doc_get" | "doc_list" | "waves_from_source"
             | "fit_check" | "notices" | "thermal" | "zoom_from_states" => Access::Read,
-            "optimize" | "tolerance" | "swap" | "zoom" => Access::Long,
+            "optimize" | "tolerance" | "swap" | "zoom" | "motion_from_states" => Access::Long,
             _ => Access::Write,
         }
     }

@@ -17,6 +17,7 @@ pub const RESERVED: &[&str] = &[
     "zmx-beams",
     "optimize",
     "tolerance",
+    "motion",
     "zoom",
     "swap",
     "catalog-add",

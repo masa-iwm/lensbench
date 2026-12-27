@@ -2101,6 +2101,16 @@ def interferogram(beam1: System, beam2: System | None = None, field: _Field = ..
     """
 
 
+def motion_from_states(project: _StrPath, *, states: Sequence[str] | None = None, vars: Sequence[str | tuple[str, float | None, float | None]] | None = None, name: str | None = None, role: str | None = None, axis: str | None = None, steps: int = 10, solve: bool = True, merit: str = "spot", reference: str = "centroid", rings: int = 3, stopped_as_vignetted: bool = False, glass_dirs: Sequence[_StrPath] | None = None, lens_catalogs: Sequence[_StrPath] | None = None, threads: int | None = None) -> dict[str, Any]:
+    """Makes a motion table (zoom or focus) from the states of project (path of a project file), the same as the CLI's motion. The states (states; all if None) are
+    the positions, and steps points are added between neighboring states. There vars ("G2.shift" or ("G2.shift", lower, upper); if None, the group shifts that differ
+    between the states, or the gaps) are changed as little as possible from the interpolated values so that the focal length (or magnification) and the focus
+    follow the states. With solve=False the values of the states are only interpolated. role is "zoom" or "focus", and axis is "efl", "pmag", "object_distance" or "free"
+    (chosen from the states if None). Returned dict: motion (the entry for motions of the project; the file is not changed), solved (names of the changed values),
+    points (at, state, in_table, efl, merit, defocus at the points of the table and halfway between them), notes
+    """
+
+
 def plot_figure(figure: Mapping[str, Any], view: int | None = None, log: bool = False, tr: Callable[[str], str] | None = None) -> Any:
     """Draw a figure description with matplotlib. ``figure`` is the ``figure`` of ``System.run(name, figure=True)``
     (or the result itself). Each view (the tabs of the GUI) is drawn on its own matplotlib figure: returns the list of

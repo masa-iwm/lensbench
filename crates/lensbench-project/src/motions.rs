@@ -19,8 +19,21 @@ use crate::{Block, Project};
 /// 動きの名前に使えない名前（絞りの位置の名前）
 pub const IRIS: &str = "iris";
 
-/// 動かせる面の欄（`surface_edits` の項目のうち、連続に変えられる数。平面をまたいで補間できない `radius` は `c` で書く）
-const FACE_FIELDS: [&str; 7] = ["c", "conic", "asph", "t", "semi", "mech", "chip"];
+/// 動かせる面の欄（`surface_edits` の項目のうち、連続に変えられる数。平面をまたいで補間できない `radius` は `c` で書く。
+/// 円の開口の外の半径は [`APERTURE_MAX`]）
+pub(crate) const FACE_FIELDS: [&str; 8] = [
+    "c",
+    "conic",
+    "asph",
+    "t",
+    "semi",
+    "mech",
+    "chip",
+    APERTURE_MAX,
+];
+
+/// 円の開口（面の欄 `aperture` の `circular`）の外の半径 `max` を指す、動きの面の欄の名前
+pub(crate) const APERTURE_MAX: &str = "aperture_max";
 
 /// 動きの役。同じ役の動きは 1 つだけ
 #[derive(
@@ -331,6 +344,19 @@ impl Motion {
         Ok(())
     }
 
+    /// 位置 at での `values` の値（表の補間）
+    pub fn values_at(&self, at: Option<f64>) -> Result<BTreeMap<String, Option<f64>>, String> {
+        let x = nodes(self.axis, &self.at, "at")?;
+        let t = self.locate(&x, at)?;
+        (self.values.iter())
+            .map(|(k, v)| {
+                let v = value_between(&k.parse()?, &x, v, t)
+                    .ok_or_else(|| format!("{k} can't be interpolated"))?;
+                Ok((k.clone(), v))
+            })
+            .collect()
+    }
+
     /// 位置 at で当てる値。over は `over` の動きの横軸の種類と位置
     fn at_position(
         &self,
@@ -344,10 +370,8 @@ impl Motion {
         if self.axis == MotionAxis::ObjectDistance {
             out.push(("object_distance".parse()?, Set::To(at)));
         }
-        for (k, v) in &self.values {
-            let to: ValueAt = k.parse()?;
-            let v = value_between(&to, &x, v, t).ok_or_else(|| gap(k))?;
-            out.push((to, Set::To(v)));
+        for (k, v) in self.values_at(at)? {
+            out.push((k.parse()?, Set::To(v)));
         }
         for (k, v) in &self.add {
             let v = match (v, &self.over, over) {

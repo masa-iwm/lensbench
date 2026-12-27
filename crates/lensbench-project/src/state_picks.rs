@@ -163,6 +163,24 @@ fn read_face(s: &System, j: usize, r: &FaceAt) -> lensbench_core::Result<Value> 
     })
 }
 
+/// 展開した系 x の面 j の欄 r の値を、面の上書きで書く値にしたもの（厚さは、傾けた置き方の戻りの後へ回した分、取り込みの外で
+/// 足した空気の分を直す）
+fn written_face(x: &Expansion, j: usize, r: &FaceAt) -> lensbench_core::Result<Value> {
+    let v = read_face(&x.system, j, r)?;
+    Ok(match (v.as_f64(), r.field.as_str(), x.map.get(j)) {
+        (Some(t), "t", Some(o)) => Value::from(o.edit.t(&r.block, t)),
+        _ => v,
+    })
+}
+
+/// 展開した系 x の、ブロックの面の欄 r の値（面の上書きに書く値）。ブロックの面が系に無ければ None
+pub(crate) fn face_value(x: &Expansion, r: &FaceAt) -> lensbench_core::Result<Option<Value>> {
+    match face_surfaces(x, &r.block, r.surface)?.first() {
+        Some(&j) => written_face(x, j, r).map(Some),
+        None => Ok(None),
+    }
+}
+
 /// 面の欄のピックアップ・動き（[`crate::motions`]）で求めた値（状態を当てたプロジェクトが持ち、展開が面の上書きの後に当てる、
 /// [`crate::faces::apply_picked_faces`]）
 #[derive(Debug, Clone, PartialEq)]
@@ -182,6 +200,9 @@ impl PickedFace {
         j: Option<usize>,
     ) -> lensbench_core::Result<crate::SurfaceEdit> {
         let r = &self.to;
+        if r.field == crate::motions::APERTURE_MAX {
+            return self.edit_aperture(s, j);
+        }
         face_key(r)?;
         let v = match (r.index, j) {
             (Some(i), Some(j)) => {
@@ -206,6 +227,37 @@ impl PickedFace {
             coordbrk: false,
             set: Map::from_iter([(r.field.clone(), v)]),
         })
+    }
+}
+
+impl PickedFace {
+    /// 円の開口の外の半径だけを変える面の上書き
+    fn edit_aperture(
+        &self,
+        s: &System,
+        j: Option<usize>,
+    ) -> lensbench_core::Result<crate::SurfaceEdit> {
+        let whole = FaceAt {
+            field: "aperture".into(),
+            ..self.to.clone()
+        };
+        let mut v = match j {
+            Some(j) => read_face(s, j, &whole)?,
+            None => Value::Null,
+        };
+        if v["type"] != "circular" {
+            return Err(format!("{}: the surface has no circular aperture", self.to_text()).into());
+        }
+        v["max"] = self.value.clone();
+        Ok(crate::SurfaceEdit {
+            surface: self.to.surface,
+            coordbrk: false,
+            set: Map::from_iter([("aperture".to_string(), v)]),
+        })
+    }
+
+    fn to_text(&self) -> String {
+        ValueAt::Face(self.to.clone()).to_string()
     }
 }
 
@@ -289,11 +341,7 @@ pub(crate) fn resolve_face_picks<'p>(
                     format!("no block {} in state {}", src.block, pk.from)
                 })
             })?;
-        let mut v = read_face(&x.system, j, src)?;
-        // 面の上書きで書く厚さに直す（傾けた置き方の戻りの後へ回した分、取り込みの外で足した空気の分）
-        if let (Some(t), "t", Some(o)) = (v.as_f64(), src.field.as_str(), x.map.get(j)) {
-            v = Value::from(o.edit.t(&src.block, t));
-        }
+        let v = written_face(x, j, src)?;
         let value = pk.value(&v);
         p.picked.push(PickedFace {
             by: format!("state {}: pickup", pending.state),

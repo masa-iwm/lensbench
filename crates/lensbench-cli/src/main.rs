@@ -20,6 +20,7 @@ mod analysis_cmd;
 mod error;
 mod help_json;
 mod merge_cmd;
+mod motion_cmd;
 mod progress;
 mod report_cmd;
 mod text_out;
@@ -205,6 +206,7 @@ enum Cmd {
     ///
     /// Solve the group positions (--var) for each state (the project's states or the .zmx configurations). The merit is the image RMS (all fields, all wavelengths) and the --efl and --pmag targets. --steps follows the path between states by continuation
     Zoom(Box<search_cmd::ZoomArgs>),
+    Motion(Box<motion_cmd::MotionArgs>),
     /// Catalog lens swap
     ///
     /// Run the combinations that replace the --spec slots (lens blocks) with candidates in parallel, optimize the variables (spacings, etc.) for each, and sort them by merit
@@ -738,6 +740,7 @@ fn execute(cmd: Cmd) -> Result<(bool, Value), AppError> {
             (a.c.json, out)
         }
         Cmd::Zoom(a) => (a.json, search_cmd::zoom(&a)?),
+        Cmd::Motion(a) => (a.json, motion_cmd::motion(&a)?),
         Cmd::Swap(a) => (a.json, search_cmd::swap(&a)?),
         Cmd::Convert { c, out } => {
             let zmx = out
