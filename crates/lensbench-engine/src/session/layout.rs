@@ -35,6 +35,9 @@ pub struct LayoutReq {
     pub beams: Option<String>,
     /// 構成 k をずらす量 [dx, dy, dz]（空ならずらさない）
     pub offset: Vec<f64>,
+    /// 今の位置の代わりに当てる動きと絞りの位置（この図だけ。`motion_at` の `at` と同じ）
+    #[serde(default)]
+    pub at: Option<Vec<lensbench_project::motions::MotionPos>>,
 }
 
 /// `layout_export` の params: 書き出すファイル（形式は拡張子）と、`layout` と同じ欄と書き出しの細かさ
@@ -151,7 +154,20 @@ impl LayoutReq {
             beam_paths: one("beam_paths")?,
             beams: one("beams")?,
             offset,
+            at: match &p["at"] {
+                Value::Null => None,
+                _ => Some(request::positions(p)?),
+            },
         })
+    }
+
+    /// 描く系（`at` があれば、今の位置の代わりにそれを当てた系）
+    fn system(&self, sess: &Session) -> Result<Current, RpcErr> {
+        let Some(at) = &self.at else {
+            return sess.shown_full();
+        };
+        let c = sess.current_full()?;
+        Ok(position::place(c.clone(), at)?.map_or(c, |s| s.current()))
     }
 
     /// 光線の色分け
@@ -240,7 +256,7 @@ impl LayoutExportReq {
 /// （構成で値の違うパラメータの set は当てずに `notes` に書く）。`surfaces`・`units` は読み込んだ系のもの
 #[doc(hidden)]
 pub fn layout(sess: &Session, r: &LayoutReq) -> Result<Answer, RpcErr> {
-    let c = sess.shown_full()?;
+    let c = r.system(sess)?;
     let mut a = layout_with(&c.sys, &c.spec, r, Some(&c), c.detector.as_ref().as_ref())?;
     // ブロックごとの面の範囲（読んだときのもの。面を足す・消す edit の後は空。GUI の組合せの図）
     if let Some(b) = sess.served().as_ref().map(|x| x.blocks.clone()) {
@@ -307,7 +323,7 @@ pub fn layout_export(sess: &Session, r: &LayoutExportReq) -> Result<Value, RpcEr
         q.plane = View::D3;
         q.unfold = false;
     }
-    let c = sess.shown_full()?;
+    let c = r.layout.system(sess)?;
     let (s, spec) = (&c.sys, &c.spec);
     let (sc, mut notes) = layout_scene(s, spec, &q, Some(&c), c.detector.as_ref().as_ref(), None)?;
     // 色分けの既定は CLI の layout と同じ（重ね描きなら構成ごと、ほかは視野ごと）

@@ -40,6 +40,8 @@ pub struct Layout2<'a> {
     /// 絞りの面と、その半径 [mm]
     pub stop: Option<usize>,
     pub stop_semi: Option<f64>,
+    /// 薄く重ねる外形（[`crate::layout::LayoutData::ends`]）
+    pub ends: &'a [Vec<[f64; 2]>],
 }
 
 /// 要素の種類のうち、図の描き方が違うもの
@@ -321,6 +323,7 @@ pub fn fit(l: &Layout2, rect: Rect2, empty: bool, top: f32) -> Option<Fit> {
         .flat_map(|m| m.1.iter().flatten())
         .for_each(&mut grow);
     l.rays.iter().flat_map(|r| r.1.iter()).for_each(&mut grow);
+    l.ends.iter().flatten().for_each(&mut grow);
     if !lo[0].is_finite() {
         return None;
     }
@@ -1238,6 +1241,11 @@ pub fn paint<'a>(
             6.0,
             4.0,
         ));
+    }
+    // 動きの両端の位置の外形。今の位置の物と光線の下に、薄い線だけで
+    for p in l.ends {
+        let line = p.iter().chain(p.first()).map(|&q| xf.to(q)).collect();
+        out.push(Prim::Line(thin(line, 0.2), st.accent.fade(0.3), 1.0));
     }
     // 光線（視野・重ねた物ごとの色と線の種類）
     for (f, p) in l.rays {

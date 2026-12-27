@@ -440,3 +440,33 @@ fn overlaid_states_take_the_motion_position_of_their_own_mark() {
     assert!(!ok && e.contains("no motion zom (zoom, focus)"), "{e}");
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+/// 図の `at`: 当てている位置を変えずに、その位置の図を返す（GUI の、両端の位置の外形）
+#[test]
+fn a_layout_takes_its_own_position() {
+    let sv = doc(&moving(), Some("wide"));
+    let draw = |at: Value| call(&sv, "layout", json!({ "at": at }))["solids"].clone();
+    let own = draw(json!({ "zoom": 20.0 }));
+    assert_ne!(own, call(&sv, "layout", json!({}))["solids"]);
+    let at = json!({ "at": { "zoom": 20.0 } });
+    assert_eq!(call(&sv, "system", json!({}))["at"], json!({}));
+    call(&sv, "motion_at", at.clone());
+    assert_eq!(call(&sv, "layout", json!({}))["solids"], own);
+    assert_ne!(draw(json!({})), own);
+    assert_eq!(call(&sv, "system", json!({}))["at"], at["at"]);
+}
+
+/// 隣り合う群の移動がどちらも 0 の位置（表の始め）でも、間の間隔は動きが決めている
+#[test]
+fn the_space_between_two_groups_is_moved_at_the_start_too() {
+    let sv = doc(&moving(), Some("wide"));
+    for zoom in [10.0, 25.0] {
+        call(&sv, "motion_at", json!({ "at": { "zoom": zoom } }));
+        let s = call(&sv, "surface", json!({}));
+        let moved: Vec<usize> = (s["surfaces"].as_array().unwrap().iter().enumerate())
+            .filter(|(_, s)| s["moved"].get("t").is_some())
+            .map(|(j, _)| j)
+            .collect();
+        assert_eq!(moved, [3, 5, 7], "{zoom}");
+    }
+}

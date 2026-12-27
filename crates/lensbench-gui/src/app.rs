@@ -45,6 +45,7 @@ mod palette_items;
 mod panels;
 mod params;
 mod pos_bar;
+mod pos_ends;
 mod print_shot;
 use print_shot::PrintShot;
 mod record;

@@ -332,6 +332,7 @@ fn layout2(d: &LayoutData) -> d2::Layout2<'_> {
         axes: &d.axes,
         stop: d.stop,
         stop_semi: d.stop_semi,
+        ends: &d.ends,
     }
 }
 

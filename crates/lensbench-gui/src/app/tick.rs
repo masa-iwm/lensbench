@@ -250,8 +250,7 @@ impl App {
                 if d.error().is_none() && !d.skipped && !d.replies.is_empty() {
                     let typed = d.take_typed();
                     let (_, v) = d.take_first();
-                    self.c.d.layout_data = Some(combo::LayoutAnswer::new(v, typed));
-                    self.c.d.layout_old = false;
+                    self.c.put_layout(combo::LayoutAnswer::new(v, typed));
                 }
                 continue;
             }
@@ -288,6 +287,7 @@ impl App {
         self.c.held_rows_tick();
         self.c.states_tick();
         self.c.pos_tick();
+        self.c.ends_tick();
         self.c.flush_set();
         self.c.save_held();
         self.c.run_put_off();

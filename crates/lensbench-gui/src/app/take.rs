@@ -50,6 +50,9 @@ impl Core {
             }
             return;
         }
+        if let Tag::LayoutEnd(n, i) = d.tag {
+            return self.end_drawn(n, i, d);
+        }
         self.d.rev += 1;
         let changes = matches!(d.tag, Tag::Load | Tag::MotionAt);
         if changes {
@@ -454,8 +457,7 @@ impl Core {
                 );
             }
             Tag::Layout => {
-                self.d.layout_data = Some(combo::LayoutAnswer::new(v, typed));
-                self.d.layout_old = false;
+                self.put_layout(combo::LayoutAnswer::new(v, typed));
                 // 前の図の誤り（別の系で残った重ねる経路など）は、図が描けたら消す
                 self.set_done_status(&d.tag, String::new());
                 return None;
@@ -463,6 +465,7 @@ impl Core {
             // 下書きの Worker の分（tick で受け取る）
             Tag::Preview
             | Tag::LensPreview(_)
+            | Tag::LayoutEnd(..)
             | Tag::Folders
             | Tag::CadStep
             | Tag::CatalogStep

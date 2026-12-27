@@ -166,6 +166,8 @@ pub struct Positions {
     motions: BTreeMap<String, At>,
     /// 最後に見せた動きの位置（外した後のつまみの置き場）
     last: BTreeMap<String, At>,
+    /// 最後に動かした動き
+    moved_last: Option<String>,
     /// 計算の側に当てている位置（最後の返事の `at`）
     held: Value,
     /// 計算の側に頼んだ位置
@@ -253,6 +255,26 @@ impl Positions {
         }
         self.motions.insert(name.into(), at);
         self.last.insert(name.into(), at);
+        self.moved_last = Some(name.into());
+    }
+
+    /// 図に薄く重ねる位置: 最後に動かした動きを両端に置き、ほかの動きは今の位置のまま（絞りは外形を変えないので入れない）。
+    /// 動きを選んでいなければ空
+    pub fn ends(&self, p: &Project) -> Vec<Vec<MotionPos>> {
+        let name = (self.moved_last.as_ref()).filter(|n| self.motions.contains_key(*n));
+        let m = name
+            .or(self.motions.keys().next())
+            .and_then(|n| p.motion(n));
+        let Some(m) = m else {
+            return Vec::new();
+        };
+        (m.ends().into_iter())
+            .map(|at| {
+                let mut all = self.motions.clone();
+                all.insert(m.name.clone(), at);
+                lensbench_project::motions::from_json(&json!(all)).unwrap_or_default()
+            })
+            .collect()
     }
 
     /// 動きの位置を全部外す（状態の値に戻す）

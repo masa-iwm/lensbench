@@ -45,6 +45,8 @@ pub struct LayoutData {
     pub xz: bool,
     /// 光路に沿って展開した図。光軸に沿う操作だけ（偏心・傾きは向きが裏返る区間があるので止める）
     pub unfold: bool,
+    /// 薄く重ねる玉・ミラーの外形（動きの両端の位置）。返事には無く、画面が足す。全体表示の範囲にも入れる
+    pub ends: std::sync::Arc<Vec<Vec<[f64; 2]>>>,
     /// 3D 表示の場面（`plane: "3d"`）。このときの solids・rays は空
     pub d3: Option<std::sync::Arc<Scene3>>,
 }
@@ -201,6 +203,7 @@ impl LayoutData {
             blocks: block_spans(v),
             xz: v["plane"] == "xz",
             unfold: v["unfold"] == true,
+            ends: Default::default(),
             // 型の 3D の答え（[`LayoutData::of_3d`]）は網が無く、場面を後で入れる
             d3: (v["plane"] == "3d" && v.get("meshes").is_some())
                 .then(|| std::sync::Arc::new(Scene3::parse(v, by_cfg))),

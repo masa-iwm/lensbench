@@ -208,6 +208,7 @@ fn rays_past_the_colors_are_dashed_inside_the_figure() {
         axes: &[],
         stop: None,
         stop_semi: None,
+        ends: &[],
     };
     let xf = Xform {
         center: FIG.center(),
@@ -334,6 +335,7 @@ fn two_lenses_without_a_toolkit() {
         axes: &AXES,
         stop: None,
         stop_semi: None,
+        ends: &[],
     };
     let elem = |label: &str, span| Elem {
         kind: Kind::Other,
@@ -513,6 +515,7 @@ fn hex_bs_halves_are_drawn_but_not_plate_bs() {
         axes: &AXES,
         stop: None,
         stop_semi: None,
+        ends: &[],
     };
     let elem = |label: &str, span| Elem {
         kind: Kind::Splitter,
@@ -571,6 +574,7 @@ fn a_cube_seen_through_its_split_face_is_one_square() {
         axes: &AXES,
         stop: None,
         stop_semi: None,
+        ends: &[],
     };
     let r = rect(0.0, 0.0, 400.0, 300.0);
     let f = fit(&l, r, false, 0.0).unwrap();
@@ -685,6 +689,7 @@ fn the_figure_goes_under_the_legend() {
         axes: &AXES,
         stop: None,
         stop_semi: None,
+        ends: &[],
     };
     for (w, h) in [(640.0, 560.0), (400.0, 200.0), (300.0, 100.0)] {
         let r = rect(10.0, 20.0, w, h);
@@ -723,6 +728,7 @@ fn the_insert_mark_stays_on_a_folded_path() {
         axes: &axes,
         stop: None,
         stop_semi: None,
+        ends: &[],
     };
     let elem = |kind, span| Elem {
         kind,

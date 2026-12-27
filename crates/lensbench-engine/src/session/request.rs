@@ -550,7 +550,7 @@ impl LoadReq {
 }
 
 /// 位置の並び（`at`）
-fn positions(p: &Value) -> Result<Vec<MotionPos>, RpcErr> {
+pub(super) fn positions(p: &Value) -> Result<Vec<MotionPos>, RpcErr> {
     lensbench_project::motions::from_json(&p["at"]).map_err(RpcErr::params)
 }
 

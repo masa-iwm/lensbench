@@ -628,16 +628,26 @@ impl Project {
         Ok(out)
     }
 
-    /// 動きの表の値を全部ごくわずかにずらしたプロジェクト。もとと展開して比べると、動きが決める面の値が分かる
+    /// 動きの表の値を全部ごくわずかにずらしたプロジェクト。もとと展開して比べると、動きが決める面の値が分かる。
+    /// ずらす幅は量ごとに変える（隣り合う群が同じだけ動くと、間の間隔の変化が打ち消し合う）
     pub fn with_nudged_motions(&self) -> Project {
-        let nudge = |v: &mut f64| *v += if *v == 0.0 { 1e-9 } else { *v * 1e-6 };
+        let nudge = |v: &mut f64, by: f64| *v += by * if *v == 0.0 { 1e-9 } else { *v * 1e-6 };
         let mut p = self.clone();
+        let mut by = 1.0;
+        let mut next = || {
+            by += 0.37;
+            by
+        };
         for m in &mut p.motions {
-            m.values.values_mut().flatten().flatten().for_each(nudge);
+            for v in m.values.values_mut() {
+                let by = next();
+                v.iter_mut().flatten().for_each(|v| nudge(v, by));
+            }
             for v in m.add.values_mut() {
+                let by = next();
                 match v {
-                    MotionAdd::Line(v) => v.iter_mut().for_each(nudge),
-                    MotionAdd::Table(t) => t.iter_mut().flatten().for_each(nudge),
+                    MotionAdd::Line(v) => v.iter_mut().for_each(|v| nudge(v, by)),
+                    MotionAdd::Table(t) => t.iter_mut().flatten().for_each(|v| nudge(v, by)),
                 }
             }
         }

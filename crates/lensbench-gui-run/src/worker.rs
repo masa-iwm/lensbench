@@ -33,6 +33,8 @@ pub enum Tag {
     Load,
     /// 絞りの位置を当てる（serve の motion_at。文書は変えない）
     MotionAt,
+    /// 動きの両端の位置の図（頼んだ番号、どちらの端か）
+    LayoutEnd(u64, usize),
     Info,
     Analyze(u64),
     /// 比べる相手の文書で回す、ほかの文書のパネルの解析（パネルの番号と、パネルを持つ文書の番号）
@@ -214,6 +216,7 @@ impl Tag {
             Tag::FitCheck => "fit_check",
             Tag::Notices => "notices",
             Tag::MotionAt => "motion_at",
+            Tag::LayoutEnd(..) => "layout",
             Tag::Refresh => return None,
         })
     }
@@ -233,6 +236,7 @@ impl Tag {
             self,
             Tag::Info
                 | Tag::MotionAt
+                | Tag::LayoutEnd(..)
                 | Tag::FitCheck
                 | Tag::Notices
                 | Tag::Follow

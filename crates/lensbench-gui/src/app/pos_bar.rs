@@ -14,6 +14,8 @@ pub(super) struct PosBar {
     motions_hidden: bool,
     /// 再生している動き
     pub(super) play: Option<Play>,
+    /// 図に薄く重ねる、動きの両端の位置
+    pub(super) ends: super::pos_ends::Ends,
 }
 
 /// 動きの再生（端から端まで行って戻る）
@@ -123,6 +125,7 @@ impl Core {
         let follower = self.d.popup_doc.copies.follower;
         let d = &mut self.d;
         let why = d.pos.at.loaded(v, d.doc.truth_ref(), same, follower);
+        d.pos.ends.stale();
         if !same {
             d.pos.play = None;
         }

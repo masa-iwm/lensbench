@@ -28,6 +28,7 @@ fn every_tag_method_is_answered() {
         Tag::Gets,
         Tag::Write,
         Tag::Layout,
+        Tag::LayoutEnd(0, 0),
         Tag::Preview,
         Tag::LayoutExport,
         Tag::Report,

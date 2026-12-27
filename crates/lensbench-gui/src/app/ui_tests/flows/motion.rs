@@ -54,6 +54,9 @@ fn flow_motion_slider() {
         "{:?}",
         print.lines
     );
+    // 両端の位置の外形が、図に薄く重なる
+    let ends = |d: &Drive| d.app().c.d.layout_data.as_ref().unwrap().data.ends.len();
+    assert_eq!(ends(&d), 6);
     // 動きが決めている量は、見る値が位置の値で、直せない
     assert!(d
         .app()
@@ -77,6 +80,7 @@ fn flow_motion_slider() {
     d.settle_rest();
     assert_eq!((d.chosen_at(), engine_at()), (json!({}), json!({})));
     near(&d.value_of("spot"), &slid, "tele");
+    assert_eq!(ends(&d), 0);
     // つまみは選んだ状態の印にある。← で 1 % 戻る
     let p = d.on_rail("Zoom slider", 1.0);
     d.click_at(p);
@@ -128,6 +132,9 @@ fn playing_moves_the_position_until_it_is_stopped() {
     }
     assert!(seen.len() > 3, "{seen:?}");
     assert!(d.app().c.d.pos.play.is_some());
+    // 両端の外形は、止まるのを待たずに出る
+    let ends = d.app().c.d.layout_data.as_ref().unwrap().data.ends.len();
+    assert_eq!(ends, 6);
     d.press_play("Zoom: Stop");
     assert!(d.app().c.d.pos.play.is_none());
     d.settle_rest();

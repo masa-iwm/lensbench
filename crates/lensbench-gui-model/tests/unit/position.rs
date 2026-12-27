@@ -109,8 +109,25 @@ fn positions_follow_the_state_and_bring_the_zoom_a_focus_needs() {
         (at.thumb(&z, None), at.thumb(&f, None)),
         (Some(15.0), Some(800.0))
     );
+    assert!(at.ends(&p).is_empty());
     at.put(&p, None, "near", None);
     assert_eq!(at.at(), json!({ "near": null, "zoom": 15.0 }));
+    // 図に重ねる両端は、最後に動かした動きのもの。ほかの動きは今の位置のまま
+    let ends = |at: &Positions| at.ends(&p).iter().map(|e| to_json(e)).collect::<Vec<_>>();
+    assert_eq!(
+        ends(&at),
+        [
+            json!({ "near": null, "zoom": 15.0 }),
+            json!({ "near": 500.0, "zoom": 15.0 })
+        ]
+    );
+    at.put(&p, None, "zoom", Some(20.0));
+    assert_eq!(ends(&at)[1], json!({ "near": null, "zoom": 40.0 }));
+}
+
+fn to_json(at: &[lensbench_project::motions::MotionPos]) -> Value {
+    let all = at.iter().map(|x| (x.name.clone(), json!(x.at)));
+    Value::Object(all.collect())
 }
 
 /// 文書を組み直した返事: もう使えない位置だけを外して理由を出し、残りは当て直す
