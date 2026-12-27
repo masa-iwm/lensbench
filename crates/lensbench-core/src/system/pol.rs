@@ -6,7 +6,7 @@ use crate::action::Action;
 impl System {
     /// 偏光追跡での面ごとの処理を波長 w について用意する（境界の係数、Jones 行列、媒質の吸収）
     pub fn pol_surfaces(&self, w: usize, coat: &Coatings) -> Result<Vec<PolSurf>> {
-        self.check_crystals()?;
+        self.check_traceable()?;
         let (keys, before) = coating::media_keys(self);
         let wl = self.wavelengths[w];
         let mut out = Vec::with_capacity(self.surfaces.len());

@@ -366,7 +366,7 @@ impl Problem {
         // 項が使う構成が追跡できるか（複屈折材の板の Mode 1・3）。どの構成かを文に入れる
         for (c, s) in self.configs.iter().enumerate() {
             if self.terms.iter().any(|t| t.config == c) {
-                s.check_crystals()
+                s.check_traceable()
                     .map_err(|e| e.at(format!("configuration {}", c + 1)))?;
             }
         }

@@ -217,16 +217,12 @@ pub fn pop_system(s: &System, sb: &StartBeam, o: &PopSysOpts) -> Result<PopSys> 
     if !(o.power > 0.0 && o.power.is_finite()) {
         invalid!("power {}", o.power);
     }
-    let (mut b, mut pl) = start_beam(s, sb, o)?;
+    let (mut b, mut pl, tilt) = start_beam(s, sb, o)?;
     lensbench_core::par::check_cancel()?;
     let start_beam = b.clone();
-    // 結果の座標の軸にする光線（視野の主光線。始めの平面の座標の 0 からパイロットの向き）。面ごとの出射側の平面は
-    // この光線に垂直で交点を通る（ビームの格子の中心は伝搬で傾きの向きに動くので別に持つ）
-    let p0 = b.pilot;
-    let mut chief = (
-        pl.point(0.0, 0.0),
-        pl.dir(p0.ax - p0.curv * b.x0, p0.ay - p0.curv * b.y0),
-    );
+    // 結果の座標の軸にする光線（視野の主光線。始めの平面の座標の 0 から）。面ごとの出射側の平面はこの光線に垂直で
+    // 交点を通る（ビームの格子の中心は伝搬で傾きの向きに動くので別に持つ）
+    let mut chief = (pl.point(0.0, 0.0), pl.dir(tilt.0, tilt.1));
     let mut steps = Vec::new();
     let mut warnings = Vec::new();
     let parts = Parts::new(s);
@@ -450,8 +446,14 @@ fn start_dir(s: &System, j: usize) -> f64 {
     }
 }
 
-/// 初期ビームとその平面
-fn start_beam(s: &System, sb: &StartBeam, o: &PopSysOpts) -> Result<(Beam, Plane)> {
+/// 光線・場から作ったビームの軸の光線の傾き: 平面の座標の 0 での波面の傾き
+fn tilt_at_origin(b: &Beam) -> (f64, f64) {
+    let p = b.pilot;
+    (p.ax - p.curv * b.x0, p.ay - p.curv * b.y0)
+}
+
+/// 初期ビームとその平面、平面の座標の 0 を通る軸の光線の傾き（方向余弦の面内の成分）
+fn start_beam(s: &System, sb: &StartBeam, o: &PopSysOpts) -> Result<(Beam, Plane, (f64, f64))> {
     let j = o.start;
     let w = o.wave;
     let Some(f) = s.frames().surf[j] else {
@@ -534,7 +536,12 @@ fn start_beam(s: &System, sb: &StartBeam, o: &PopSysOpts) -> Result<(Beam, Plane
                 c,
                 wl,
                 n,
-                Pilot { curv, ..pilot },
+                // 波面の中心はビームの中心 c + decenter: κ (x − x0)²/2 は格子の中心から見て傾き −κ·decenter を持つ
+                Pilot {
+                    ax: pilot.ax - curv * decenter.0,
+                    ay: pilot.ay - curv * decenter.1,
+                    curv,
+                },
                 |x, y| {
                     let (xx, yy) = (x - x0, y - y0);
                     // 全体 exp(−i k (x²/(2 q_x) + y²/(2 q_y)))、パイロットの曲率の分を戻す
@@ -598,7 +605,8 @@ fn start_beam(s: &System, sb: &StartBeam, o: &PopSysOpts) -> Result<(Beam, Plane
             };
             b.dir = 1.0;
             b.normalize(o.power);
-            return Ok((b, pl));
+            let tilt = tilt_at_origin(&b);
+            return Ok((b, pl, tilt));
         }
         StartBeam::Beam(ref bb) => {
             let mut b = bb.clone();
@@ -610,11 +618,13 @@ fn start_beam(s: &System, sb: &StartBeam, o: &PopSysOpts) -> Result<(Beam, Plane
             b.wl = wl;
             b.index = n;
             b.normalize(o.power);
-            return Ok((b, pl));
+            let tilt = tilt_at_origin(&b);
+            return Ok((b, pl, tilt));
         }
     };
     b.normalize(o.power);
-    Ok((b, pl))
+    // 偏心したビームでも、軸は視野の主光線
+    Ok((b, pl, a))
 }
 
 /// 自由空間の伝搬。角スペクトルは補間せず自然な格子（入力の |1 + κd| 倍の間隔、0 で広げた分を含む）の中央の

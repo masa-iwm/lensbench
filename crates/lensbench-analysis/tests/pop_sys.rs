@@ -72,6 +72,45 @@ fn paraxial_lens_matches_the_q_law() {
     }
 }
 
+/// 偏心したガウスビームは、ウエストの位置によらず軸に平行に進む（波面の中心もビームと一緒にずれる）
+#[test]
+fn decentered_beam_goes_straight_wherever_the_waist_is() {
+    let s = sys(&format!(
+        "{HEAD}SURF 1\n  STOP\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 100\n\
+         SURF 2\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 100\n\
+         SURF 3\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n"
+    ));
+    let at = |waist_z: (f64, f64), decenter: (f64, f64)| {
+        let sb = StartBeam::Gauss {
+            waist: (0.1, 0.12),
+            waist_z,
+            decenter,
+        };
+        let o = PopSysOpts {
+            start: 1,
+            end: s.image(),
+            n: 512,
+            // 広がった先の裾まで入る窓
+            half: Some((4.0, 4.0)),
+            ..Default::default()
+        };
+        pop_system(&s, &sb, &o).unwrap().beam
+    };
+    let d = (1.0, -0.4);
+    // 集光・発散・x と y で違うウエスト（非点収差）
+    for wz in [(0.0, 0.0), (100.0, 100.0), (-100.0, -100.0), (150.0, 40.0)] {
+        let (b, b0) = (at(wz, d), at(wz, (0.0, 0.0)));
+        let c = b.centroid();
+        assert!(
+            (c.0 - d.0).abs() < 1e-3 && (c.1 - d.1).abs() < 1e-3,
+            "{wz:?} {c:?} power {}",
+            b.power()
+        );
+        let (w, w0) = (b.rms_width(), b0.rms_width());
+        assert!((w / w0 - 1.0).abs() < 5e-3, "{wz:?} {w} {w0}");
+    }
+}
+
 #[test]
 fn slow_singlet_matches_the_paraxial_beam() {
     for d in [60.0, 96.0, 140.0] {

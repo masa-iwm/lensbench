@@ -25,7 +25,7 @@ fn trace(
     if vig {
         return s.try_trace(field, px, py, Some(w), None, rec);
     }
-    s.check_crystals()?;
+    s.check_traceable()?;
     let (hx, hy) = s.field_sel_norm(field, w)?;
     let l = Launch::Pupil {
         spec: s.object_spec(hx, hy)?,

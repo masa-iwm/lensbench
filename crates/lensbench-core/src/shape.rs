@@ -223,9 +223,15 @@ impl Surface {
     }
 }
 
-/// 偶数次非球面のサグと d サグ / d(r^2)
+/// 面の縁とみなす 1 − (1 + k) c² r² の負の側の幅（縁ちょうどの半径でも丸めで少し負になる）
+const RIM: f64 = 1e-14;
+
+/// 偶数次非球面のサグと d サグ / d(r^2)。二次曲面の外（半球の半径の外など、面の無い所）は NaN、縁の上は傾きだけ NaN
 pub fn sag(c: f64, k: f64, asph: &[f64], r2: f64) -> (f64, f64) {
     let arg = 1.0 - (1.0 + k) * c * c * r2;
+    if c != 0.0 && arg < -RIM {
+        return (f64::NAN, f64::NAN);
+    }
     let root = if c != 0.0 { arg.max(0.0).sqrt() } else { 1.0 };
     let mut z = c * r2 / (1.0 + root);
     let mut dz = if c != 0.0 {

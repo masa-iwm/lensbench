@@ -581,6 +581,9 @@ impl System {
                 };
                 let z1 = sag_r(d);
                 let z2 = sag_r(n);
+                if !(z1.is_finite() && z2.is_finite()) {
+                    invalid!("surface {k}: the edge thickness solve height {r} mm is outside the surface shape");
+                }
                 Some(h + z1 - z2)
             }
             SolveKind::Position { other: f, .. } => {

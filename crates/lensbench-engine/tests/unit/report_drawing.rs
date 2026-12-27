@@ -89,3 +89,20 @@ fn one_sheet_per_element_with_tolerances() {
     let h = drawings_html("t", &v);
     assert_eq!(h.matches("<section").count(), 2);
 }
+
+/// 半直径が半球を超える面（形が途中で終わる）でも、図の座標は数になる
+#[test]
+fn an_outline_beyond_the_hemisphere_has_numbers() {
+    let mut s = a0();
+    let j = (1..s.image())
+        .find(|&j| s.surfaces[j].mat.is_medium() && !s.surfaces[j].mat.is_air())
+        .unwrap();
+    s.edit(|p| {
+        p.surfaces[j].semi_auto = false;
+        p.surfaces[j].semi = 1.5 / p.surfaces[j].c.abs();
+        Ok(())
+    })
+    .unwrap();
+    let (v, _) = drawings(&s, &[], &DrawingOptions::default()).unwrap();
+    assert!(!v.is_empty() && v.iter().all(|d| !d.svg.contains("NaN")));
+}

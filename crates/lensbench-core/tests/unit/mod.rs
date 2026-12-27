@@ -32,6 +32,7 @@ mod pupil;
 mod quantity;
 mod rng;
 mod scatter;
+mod shape;
 mod solve;
 mod system;
 mod system_near;

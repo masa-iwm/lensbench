@@ -859,9 +859,15 @@ impl System {
         })
     }
 
+    /// 光線を追跡できる系か（[`System::validate`] と [`System::check_crystals`]）。光線の追跡の入口
+    /// （[`System::try_trace`]・[`System::try_trace_into`]・偏光など）がこれで断る
+    pub fn check_traceable(&self) -> Result<()> {
+        self.validate()?;
+        self.check_crystals()
+    }
+
     /// 追跡できるか: 複屈折材の板の Mode 1・3（異常光の道）の中に、鏡・GRIN の媒質・屈折する面があると追跡しない
-    /// （板の中は光線ごとの異常光の状態で進め、面での屈折・反射は入口と出口だけ扱う）。光線の追跡の入口
-    /// （[`System::try_trace`]・[`System::try_trace_into`]・偏光）がこれで断る
+    /// （板の中は光線ごとの異常光の状態で進め、面での屈折・反射は入口と出口だけ扱う）
     pub fn check_crystals(&self) -> Result<()> {
         for (j, d) in self.surfaces.iter().enumerate() {
             let Some(crate::surface::Bire::In {
@@ -906,7 +912,7 @@ impl System {
         Ok(())
     }
 
-    /// 追跡の前に、未対応の項目がないかを確かめる（理想レンズの媒質など）
+    /// 未対応の項目がないかを確かめる（理想レンズの媒質など。プロジェクトは読むときに、ほかは追跡の入口で）
     pub fn validate(&self) -> Result<()> {
         for (j, d) in self.surfaces.iter().enumerate() {
             let action = d.action();

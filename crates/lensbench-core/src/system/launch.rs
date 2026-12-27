@@ -412,7 +412,7 @@ impl System {
         k: &[V3],
         w: usize,
     ) -> Result<Vec<RayOut>> {
-        self.check_crystals()?;
+        self.check_traceable()?;
         if from == 0 || from > last || last > self.image() {
             invalid!("surfaces {from} to {last} (1 to the image)");
         }
@@ -581,7 +581,7 @@ impl System {
         last: Option<usize>,
         buf: &mut RayBuf,
     ) -> Result<()> {
-        self.check_crystals()?;
+        self.check_traceable()?;
         let w = w.unwrap_or(self.primary);
         let (hx, hy) = self.field_sel_norm(field, w)?;
         if let (Some(_), None) = (&self.cache.focus, last) {
@@ -927,7 +927,7 @@ impl System {
         last: Option<usize>,
         rec: impl Into<RecSel<'r>>,
     ) -> Result<Trace> {
-        self.check_crystals()?;
+        self.check_traceable()?;
         let w = w.unwrap_or(self.primary);
         let (hx, hy) = self.field_sel_norm(field, w)?;
         let rec = rec.into();

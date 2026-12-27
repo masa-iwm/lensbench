@@ -1363,3 +1363,52 @@ fn a_bore_in_front_of_the_first_surface_absorbs_the_same_light() {
         }
     }
 }
+
+/// 半球の縁すれすれに入る光線も、解析の交点・スネルの法則どおりに屈折する（縁の外は矢高が無く、縁で傾きは無限大になる）
+#[test]
+fn rays_at_the_rim_of_a_hemisphere_refract() {
+    let txt = r#"{"wavelengths": [{"um": 0.5875618}], "glass_catalogs": ["SCHOTT"],
+          "aperture": {"type": "epd", "value": 4},
+          "fields": {"type": "angle", "points": [[0, 0]]},
+          "blocks": [{"type": "stop", "semi": 20}, {"type": "air", "t": 10},
+          {"type": "lens", "id": "L", "source": {"surfaces": [
+             {"radius": 10, "t": 12, "medium": "N-BK7", "semi": 10}, {"semi": 10}]}},
+          {"type": "air", "t": 5}]}"#;
+    let p = Project::from_json(txt).unwrap();
+    let env = env();
+    let xs = expansions(&p, &env).unwrap();
+    let sc = Scene::from_project(&p, &env).unwrap();
+    let s = &xs[0].1.system;
+    let coat = Coatings::for_system(s).unwrap();
+    let tr = Tracer::new(&sc, &[s], &coat, &wide()).unwrap();
+    let n = s.index_before(3, 0);
+    for d in [1e-2, 1e-6, 1e-10, 1e-13] {
+        let y = 10.0 * (1.0 - d);
+        // 面 L の頂点は z = 10。面の点は頂点から 10 − √(100 − y²)
+        let st = StartRay::polarized(
+            [0.0, y, 0.0],
+            [0.0, 0.0, 1.0],
+            [C64::new(1.0, 0.0), C64::new(0.0, 0.0)],
+            &[[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+            1.0,
+        );
+        let mut out = Vec::new();
+        tr.trace(&st, 0, true, &mut out);
+        // 1 面目で屈折して 2 面目に当たる枝
+        let h = &out
+            .iter()
+            .find(|b| b.hits.len() >= 2 && b.hits[0].kind == EventKind::Transmit);
+        let h = &h.unwrap_or_else(|| panic!("{d}: no refracted ray")).hits;
+        let q = h[0].p;
+        let z = 20.0 - (100.0 - y * y).sqrt();
+        // 縁の近くは y の丸めが 1/√(2d) 倍になって z に出る
+        assert!(
+            (q[2] - z).abs() < 1e-14 / d.sqrt() + 1e-9,
+            "{d}: {} {z}",
+            q[2]
+        );
+        let k = [h[1].p[1] - q[1], h[1].p[2] - q[2]];
+        let dev = (y / 10.0).asin() - (y / 10.0 / n).asin();
+        assert!(((-k[0]).atan2(k[1]) - dev).abs() < 1e-6, "{d}: {k:?} {dev}");
+    }
+}

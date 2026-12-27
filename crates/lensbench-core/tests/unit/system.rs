@@ -36,3 +36,32 @@ fn paraxial_image_height_is_taken_at_the_paraxial_image_plane() {
         }
     }
 }
+
+/// 空気でない媒質の中の理想レンズは、.zmx から直に読んだ系でも追跡の入口で断る（近軸の式が空気の中のものなので、黙って
+/// 違う光線を返さない）
+#[test]
+fn a_paraxial_lens_in_glass_is_refused_when_tracing() {
+    let text = |glass: &str| {
+        format!(
+            "VERS 260327 42\nMODE SEQ\nUNIT MM X W X CM MR CPMM\nENPD 10\nFTYP 0 0 1 1 0 0 0\n\
+             XFLN 0\nYFLN 0\nFWGN 1\nWAVM 1 0.55 1\nPWAV 1\n\
+             SURF 0\n  TYPE STANDARD\n  CURV 0.0\n  DISZ INFINITY\n\
+             SURF 1\n  STOP\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 5\n{glass}\
+             SURF 2\n  TYPE PARAXIAL\n  PARM 1 50\n  DISZ 5\n{glass}\
+             SURF 3\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 45\n\
+             SURF 4\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n"
+        )
+    };
+    let load = |t: &str| {
+        let raw = lensbench_formats::zmx::parse_text(t).unwrap();
+        lensbench_formats::zmx::build(&raw, &Default::default(), &[], None).unwrap()
+    };
+    let trace = |s: &System| {
+        s.try_trace(FieldSel::Index(0), &[0.0], &[1.0], None, None, false)
+            .map(|_| ())
+    };
+    trace(&load(&text(""))).unwrap();
+    let s = load(&text("  GLAS ___BLANK 1 0 1.5 60 0 0 0 0 0 0\n"));
+    let e = trace(&s).unwrap_err().to_string();
+    assert!(e.contains("paraxial lens in a medium"), "{e}");
+}

@@ -123,6 +123,23 @@ fn sag(s: &System, j: usize, y: f64) -> f64 {
     lensbench_core::freeform::sag_xy(d, 0.0, y).0
 }
 
+/// 面 j の形がある半径（r まで。半球を超える半径なら形の縁まで）。その外の外形は縁の高さの平らな面として描く
+fn shape_radius(s: &System, j: usize, r: f64) -> f64 {
+    if sag(s, j, r).is_finite() {
+        return r;
+    }
+    let (mut lo, mut hi) = (0.0, r);
+    for _ in 0..60 {
+        let m = 0.5 * (lo + hi);
+        if sag(s, j, m).is_finite() {
+            lo = m;
+        } else {
+            hi = m;
+        }
+    }
+    lo
+}
+
 /// 非球面か（二次曲面でない面）
 fn is_asphere(s: &System, j: usize) -> bool {
     use lensbench_core::shape::Shape;
@@ -296,8 +313,9 @@ fn sheet(
     let (bx, by, bw, bh) = (18.0, 16.0, 150.0, 100.0);
     // 外形の点（面は機械半径まで。クリア半径の外も面の式のまま）
     let n = 60;
-    let za = |y: f64| sag(s, a, y.clamp(-ra, ra));
-    let zb = |y: f64| t + sag(s, b, y.clamp(-rb, rb));
+    let (za_r, zb_r) = (shape_radius(s, a, ra), shape_radius(s, b, rb));
+    let za = |y: f64| sag(s, a, y.clamp(-za_r, za_r));
+    let zb = |y: f64| t + sag(s, b, y.clamp(-zb_r, zb_r));
     let mut zmin = f64::INFINITY;
     let mut zmax = f64::NEG_INFINITY;
     for i in 0..=n {

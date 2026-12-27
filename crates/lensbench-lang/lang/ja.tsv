@@ -468,6 +468,7 @@ the solve target doesn't change with the solved value (no derivative)	ソルブ�
 chief ray solve with field type {t:?}	視野の種類 {t:?} での主光線のソルブ
 solve distance across a mirror or a tilt or decenter (surface {j})	ミラー・チルト・偏心（面 {j}）をまたぐソルブの距離
 edge thickness solve on surface {j} ({:?})	面 {j}（{:?}）のコバ厚のソルブ
+surface {k}: the edge thickness solve height {r} mm is outside the surface shape	面 {k}: コバ厚ソルブの高さ {r} mm が面の形の外です
 surface {k}: the position solve thickness is not finite (sum from surface {f})	面 {k}: 位置ソルブの厚みが有限ではありません（面 {f} からの和）
 surface {k}: compensator solve referring to itself	面 {k}: 自分を基準にした補償のソルブ
 surface {k}: center of curvature solve on the later surface {s0}	面 {k}: 後ろの面 {s0} の曲率中心のソルブ
