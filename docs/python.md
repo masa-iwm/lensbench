@@ -20,14 +20,17 @@
 - **major** は互換を壊す変更で上がります（名前・引数の意味・返り値の形を変える、消す）。
 - 互換を壊す前に、まず古い使い方を**非推奨**にします。非推奨の間は古い使い方も動き、呼ぶと `DeprecationWarning` で
   新しい使い方を知らせます。非推奨の期間は、少なくとも 1 つの minor 版、かつ 30 日です。その後の major 版で消します。
-- 変更はこの文書の「変更履歴」に書きます。スクリプトの頭で `assert lb.API_VERSION[0] == 1` のように確かめられます。
+- 変更はこの文書の「変更履歴」に書きます。スクリプトの頭で `assert lb.API_VERSION[0] == 5` のように確かめられます。
 - 返り値の dict に**キーが増える**のは互換の範囲です（dict を丸ごと比べるテストは、使うキーだけ比べてください）。
 
 ### 変更履歴
 
-- **4.5**: 足したもの: 解析のメソッド `System.irradiance`（像面・センサの照度分布。プロジェクトの光源を使うときは
+- **5.0**: 互換を壊す変更（非推奨の期間を置かずに変えた）。`System.mech_check`・`System.range_check` の引数 `grid` を消して `rays`
+  （瞳の光線の数）にした。`System.zernike`・`System.zernike_field` の `kind` のデフォルトを `standard` から `fringe` にした
+  （[壊れる変更](changes.md)）。足したもの: 解析のメソッド `System.irradiance`（像面・センサの照度分布。プロジェクトの光源を使うときは
   `System.run_file(path, "irradiance")`。CLI の `irradiance` と同じ値）・`System.glass_near`
-  （モデルガラスの面に近い実在のガラスと、替えただけのときのメリットファンクション。CLI の `glass-near` と同じ）
+  （モデルガラスの面に近い実在のガラスと、替えただけのときのメリットファンクション。CLI の `glass-near` と同じ）、`System.spot` の引数 `best_focus`、`System.optimize` の返り値の `notes`。`System.interference` の
+  `beam1`・`beam2` は省けるようになった（デフォルトは `"1"`・`"2"` から `None`）
 - **4.4**: 足したもの: 解析 `source-waves`（プロジェクトの光束の光源のスペクトル × 検出器の QE から波長とウェイト。GUI のシステムのプロパティの
   「光源から」・CLI の `source-waves` と同じ値。プロジェクトのファイルからは `System.run_file(path, "source-waves", count=5)`）。
   `pixel_mtf` 引数（画素の MTF。`geo_mtf`・`huygens_mtf`・`mtf_focus`・`mtf_field`・`mtf_map` など）も、この版から 4.4 に数える（0.25.0 の配布物は同じ引数を持つが 4.3 のまま）。
