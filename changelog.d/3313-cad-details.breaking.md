@@ -1,1 +1,0 @@
-- Rust の `lensbench_cad::detail::details()` は `Option` でなく `Details` を返す（詳しい形を読めないビルドでは、どの部品も簡易外形になる）
