@@ -220,7 +220,7 @@ impl Core {
             | Tag::Thermal
             | Tag::RunAnalysis(_) => {
                 let k = d.tag.run_kind()?;
-                return Some(self.job_done(k, (v, typed), ms, text));
+                return Some(self.job_done(k, (v, typed), ms));
             }
             Tag::Glasses | Tag::Lenses | Tag::UserCatalog(_) | Tag::CatalogFill => {
                 return Some(self.catalog_done(d, v, ms, text));
@@ -678,14 +678,9 @@ impl Core {
     }
 
     /// 長い計算が終わった: 結果を実行の履歴に入れる。下の行に出す文を返す
-    fn job_done(
-        &mut self,
-        k: RunKind,
-        (v, typed): (Value, Option<Answer>),
-        ms: f64,
-        text: String,
-    ) -> String {
+    fn job_done(&mut self, k: RunKind, (v, typed): (Value, Option<Answer>), ms: f64) -> String {
         use crate::run_data::RunResult;
+        use lensbench_gui_model::run_result::done_text;
         use std::sync::Arc;
         let r = match (k, typed) {
             (RunKind::Optimize, Some(Answer::Optimize(r))) => Ok(RunResult::Optimize(Arc::new(*r))),
@@ -697,21 +692,9 @@ impl Core {
             (RunKind::Thermal, Some(Answer::Thermal(r))) => Ok(RunResult::Thermal(Arc::new(*r))),
             (k, _) => RunResult::read(k, &v),
         };
-        let counted = matches!(&r, Ok(RunResult::Swap(r)) if r.results.is_none());
+        let counted = r.as_ref().is_ok_and(RunResult::counted);
         self.run_done(k, ms / 1000.0, r);
-        let t = fmt_num((ms * 10.0).round() / 10.0);
-        match k {
-            // 数えただけ
-            RunKind::Swap if counted => text,
-            RunKind::Swap => trf("Lens swap done ({} ms)", &[&t]),
-            RunKind::Optimize => trf("Optimization done ({} ms)", &[&t]),
-            RunKind::Tolerance => trf("Tolerance done ({} ms)", &[&t]),
-            RunKind::Zoom => trf("Zoom curves done ({} ms)", &[&t]),
-            RunKind::Thermal => trf("Thermal states made ({} ms)", &[&t]),
-            RunKind::Nsc | RunKind::Pst | RunKind::Ghost | RunKind::Script => {
-                trf("{} done ({} ms)", &[&tr(k.label()), &t])
-            }
-        }
+        done_text(k, ms, counted)
     }
 
     /// 要求がうまくいったときの下の行。画面が自分で頼んだ要求（[`Tag::quiet`]）は、同じ要求が出した誤りを

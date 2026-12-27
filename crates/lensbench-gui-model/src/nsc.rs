@@ -233,7 +233,7 @@ pub fn figure(v: &Value) -> Option<Figure> {
             log: true,
             ..Default::default()
         }
-        .auto(Colormap::Viridis, Text::new("Irradiance [W/mm²]"));
+        .auto(Colormap::Viridis, Text::raw(tr("Irradiance [W/mm²]")));
         let hi = im.range[1].max(1e-300);
         let [x, y] = ["x [mm]", "y [mm]"].map(|t| Axis::new(Text::raw(t)));
         Panel {
@@ -247,7 +247,7 @@ pub fn figure(v: &Value) -> Option<Figure> {
     let none = Vec::new();
     let rows = v["paths"].as_array().unwrap_or(&none);
     let mut all = View {
-        label: Text::new("All paths"),
+        label: Text::raw(tr("All paths")),
         columns: 1,
         panels: all.collect(),
         ..Default::default()
@@ -333,7 +333,7 @@ pub(crate) fn path_panel(rows: &[Value], on: bool) -> Panel {
         }
     };
     Panel {
-        head: head.into_iter().map(Text::new).collect(),
+        head: head.into_iter().map(|t| Text::raw(tr(t))).collect(),
         ..Panel::rows(rows.into_iter().map(line).collect())
     }
 }

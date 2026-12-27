@@ -8,7 +8,7 @@ use lensbench_design::swap::SwapReply;
 use lensbench_design::tolerance::ToleranceReport;
 use lensbench_design::views::{OptimizeView, ThermalView, ZoomView};
 use lensbench_docedit::runs::{RunKind, Summary};
-use lensbench_gui_base::i18n::tr;
+use lensbench_gui_base::i18n::{tr, trf};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
@@ -38,6 +38,11 @@ pub enum RunResult {
 }
 
 impl RunResult {
+    /// 差し替え探索で、組を数えただけの答え
+    pub fn counted(&self) -> bool {
+        matches!(self, RunResult::Swap(r) if r.results.is_none())
+    }
+
     /// 種類 kind の結果の JSON を読む
     pub fn read(kind: RunKind, v: &Value) -> Result<RunResult, String> {
         Ok(match kind {
@@ -158,6 +163,22 @@ pub fn finished(run: &Run, r: RunResult) -> (RunData, Summary, bool) {
     d.put(run.kind, &run.params, r);
     let s = Summary::of(run.kind, &json, d.unit);
     (d, s, stopped)
+}
+
+/// 実行 `k` が終わったときの下の行の文（`ms` はかかった時間、`counted` は差し替え探索で組を数えただけ）
+pub fn done_text(k: RunKind, ms: f64, counted: bool) -> String {
+    let t = lensbench_core::text::fmt_num((ms * 10.0).round() / 10.0);
+    match k {
+        RunKind::Swap if counted => trf("{} done ({} ms)", &[&tr("Swap"), &t]),
+        RunKind::Swap => trf("Lens swap done ({} ms)", &[&t]),
+        RunKind::Optimize => trf("Optimization done ({} ms)", &[&t]),
+        RunKind::Tolerance => trf("Tolerance done ({} ms)", &[&t]),
+        RunKind::Zoom => trf("Zoom curves done ({} ms)", &[&t]),
+        RunKind::Thermal => trf("Thermal states made ({} ms)", &[&t]),
+        RunKind::Nsc | RunKind::Pst | RunKind::Ghost | RunKind::Script => {
+            trf("{} done ({} ms)", &[&tr(k.label()), &t])
+        }
+    }
 }
 
 /// 履歴に残す解析の結果の、JSON の葉の数の合計（見ている実行のほかは、超えた分の古い結果から捨てる。面の多い系の

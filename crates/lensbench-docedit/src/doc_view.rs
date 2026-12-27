@@ -21,6 +21,8 @@ pub struct DocView {
     lock_place: Vec<bool>,
     /// 最上位の頭に系の入射の絞りがある（その後の空気は最初の行の前の空気）
     pub lead_stop: bool,
+    /// 前の絞りの後の空気（要素が 1 つも無い文書の [`FRONT_GAP`]）
+    lead_air: f64,
     /// 有限の物体面から最初の面まで（[`DocView::gap`]）
     object: Option<f64>,
     /// インポートの中にある前後の長さ（[`DocView::with_inside`]）
@@ -197,6 +199,10 @@ impl DocView {
             lock_place: rows.iter().map(|r| view.place_locked(&r.id)).collect(),
             rows,
             lead_stop: rows::lead_stop(p),
+            lead_air: match q.as_ref().unwrap_or(p).blocks.get(1) {
+                Some(lensbench_project::Block::Air { t, .. }) => *t,
+                _ => 0.0,
+            },
             object: object_t(q.as_ref().unwrap_or(p)),
             inside: Vec::new(),
             base_edits,
@@ -368,7 +374,7 @@ impl DocView {
             OBJECT_GAP => self.object,
             FRONT_GAP => self
                 .stop_gap()
-                .map(|_| self.rows.first().map_or(0.0, |r| clean(r.before))),
+                .map(|_| (self.rows.first()).map_or(self.lead_air, |r| clean(r.before))),
             k => self.gap_after(k).map(|_| clean(self.rows[k].after)),
         }
     }

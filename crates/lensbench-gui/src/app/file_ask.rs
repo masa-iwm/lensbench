@@ -65,10 +65,8 @@ impl Core {
                     }
                 }
                 ui.add_space(6.0);
-                let b = ui.button(tr("Open as is"));
-                as_is = b
-                    .on_hover_text(tr("Opens the project without these files. It can't be computed until they are replaced or removed."))
-                    .clicked();
+                let [name, hint] = MissingFiles::as_is();
+                as_is = ui.button(name).on_hover_text(hint).clicked();
             });
         if as_is {
             a.answer[AS_IS] = json!(true);

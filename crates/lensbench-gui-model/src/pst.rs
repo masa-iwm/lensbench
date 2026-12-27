@@ -69,8 +69,8 @@ pub fn figure(v: &Value) -> Option<Figure> {
     let angles = v["angles"].as_array().filter(|a| !a.is_empty())?;
     let pts = points(v);
     let one = |a: &Value| {
-        let x = Axis::new(Text::new("Source angle [deg]"));
-        let y = Axis::new(Text::new("PST (log10)"));
+        let x = Axis::new(Text::raw(tr("Source angle [deg]")));
+        let y = Axis::new(Text::raw(tr("PST (log10)")));
         let line = Series::new(Text::raw("PST"), Tone::Index(0), pts.clone());
         let dots = line.clone().dots().hidden();
         let hit = a["angle_deg"].as_f64();

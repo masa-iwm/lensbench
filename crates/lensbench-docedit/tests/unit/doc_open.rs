@@ -133,3 +133,12 @@ fn norm(v: Value) -> Value {
     let bs: Vec<lensbench_project::Block> = serde_json::from_value(v).unwrap();
     serde_json::to_value(bs).unwrap()
 }
+
+/// 要素の無い新しい文書の、前の絞りからの間隔は、絞りの後の空気の厚み（面の表の STO の厚みと同じ）
+#[test]
+fn the_front_gap_of_an_empty_document_is_its_air() {
+    use lensbench_docedit::doc_view::DocView;
+    use lensbench_docedit::selection::FRONT_GAP;
+    let v = DocView::build(&empty(), None, &Default::default());
+    assert_eq!(v.gap(FRONT_GAP), Some(2.0));
+}

@@ -97,6 +97,14 @@ impl MissingFiles {
         trf("Choose the location of {}…", &[&name.to_string_lossy()])
     }
 
+    /// 場所を選ばずに開くボタンの名前と説明
+    pub fn as_is() -> [&'static str; 2] {
+        [
+            tr("Open as is"),
+            tr("Opens the project without these files. It can't be computed until they are replaced or removed."),
+        ]
+    }
+
     /// p の場所を選ぶ窓に出すファイルの拡張子
     pub fn ext(p: &str) -> String {
         let e = Path::new(p).extension().unwrap_or_default();
