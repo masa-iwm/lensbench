@@ -274,7 +274,8 @@ pub(crate) fn lens_area(gl: &LensGl) -> f64 {
 
 /// 周波数 1 cycle/mm あたりの瞳でのずれ (δu, δv)（組の座標）。周波数は像面の上で測る: J は像面の局所座標の
 /// 光学的な方向余弦 n′·(L, M) の瞳での変化（λ は真空の波長）なので、像面が傾いていればその傾きも入る。球欠（dir 0）は u の向きに
-/// λ / (∂L'/∂u)、子午（dir 1）は v の向きに λ / (∂M'/∂v) ずらし、J の非対角（斜めの視野での瞳の歪み）は使わない
+/// λ / (∂L'/∂u)、子午（dir 1）は v の向きに λ / (∂M'/∂v) ずらす。J は組の向きでほぼ対角（像面の回転は像面の向き σ・τ で、
+/// 歪みは球欠・子午を別の組にして除く。[`MtfFrame`]）なので、非対角は使わない
 pub(crate) fn pupil_shift(j: &[[f64; 2]; 2], lam: f64, dir: usize) -> (f64, f64) {
     if dir == 0 {
         (lam / j[0][0], 0.0)
@@ -423,6 +424,31 @@ fn wave_otf(
     fr: &MtfFrame,
     auto_n: Option<usize>,
 ) -> Result<(WaveOtf, usize)> {
+    // 球欠と子午に当たる瞳の向きが直交しない（J が歪んでいる）なら、向きごとの組で求めて合わせる
+    if let Some(frs) = fr.split() {
+        let one = |d: usize| {
+            wave_otf(
+                s,
+                field,
+                wi,
+                n,
+                freqs,
+                method,
+                Some(d),
+                extra,
+                &frs[d],
+                auto_n,
+            )
+        };
+        return match only {
+            Some(d) => one(d),
+            None => {
+                let ((sag, _, es), n0) = one(0)?;
+                let ((_, tan, et), n1) = one(1)?;
+                Ok(((sag, tan, (es.0, et.1)), n0.max(n1)))
+            }
+        };
+    }
     // 瞳の振幅（アポダイゼーション・膜・偏光）。どこでも 1 なら None（前と同じ計算）
     let wa = FrameAmp {
         a: WaveAmp::new(s, field, wi, extra)?,
@@ -660,21 +686,25 @@ pub fn mtf_cutoff_axes(
     mtf_cutoff_in(s, field, wave, &fr)
 }
 
-/// 視野 field の MTF の子午の向き（像面の上の単位ベクトル (x, y)。球欠はそれを −90° 回した (y, −x)）。
-/// y の向き（[`MtfAxes::Pupil`]・軸上・x = 0 の視野）なら None
+/// 視野 field の MTF の子午の向き（像面の局所の単位ベクトル (x, y)。球欠はそれを −90° 回した (y, −x)）。既定では視野の
+/// 向きを像面に写した向きなので、像面が z まわりに回っていれば一緒に回る。y の向き（[`MtfAxes::Pupil`] はいつも）なら None
 pub fn mtf_tangential(s: &System, field: FieldSel, axes: MtfAxes) -> Result<Option<[f64; 2]>> {
     Ok(MtfFrame::new(s, field, s.primary, axes)?.tangential())
 }
 
 /// [`mtf_cutoff`] で、子午・球欠の向きを fr で
 fn mtf_cutoff_in(s: &System, field: FieldSel, wave: usize, fr: &MtfFrame) -> Result<TanSag<f64>> {
-    let jm = fr.jacobian(s, field, wave)?;
     let lam = s.wave(wave).mm();
-    let cut = |dir: usize| {
-        let (sx, sy) = pupil_shift(&jm, lam, dir);
+    let cut = |jm: &[[f64; 2]; 2], dir: usize| {
+        let (sx, sy) = pupil_shift(jm, lam, dir);
         2.0 / sx.hypot(sy)
     };
-    Ok(TanSag::new(cut(1), cut(0)))
+    if let Some([fs, ft]) = fr.split() {
+        let (js, jt) = (fs.jacobian(s, field, wave)?, ft.jacobian(s, field, wave)?);
+        return Ok(TanSag::new(cut(&jt, 1), cut(&js, 0)));
+    }
+    let jm = fr.jacobian(s, field, wave)?;
+    Ok(TanSag::new(cut(&jm, 1), cut(&jm, 0)))
 }
 
 /// 波長ごとの複素 OTF（[`wave_otf`] の結果）を重みで足して MTF にする

@@ -84,7 +84,21 @@ pub fn wavefront(
 /// 差で、それも届かないなら主光線との片側の差で見積もる
 #[doc(hidden)]
 pub fn pupil_jacobian(s: &System, field: FieldSel, w: usize) -> Result<[[f64; 2]; 2]> {
-    Ok(optical(s, w, dir_jacobian(s, field, w)?))
+    pupil_jacobian_along(s, field, w, PUPIL_XY)
+}
+
+/// 正規化瞳の px・py の向き
+const PUPIL_XY: [[f64; 2]; 2] = [[1.0, 0.0], [0.0, 1.0]];
+
+/// [`pupil_jacobian`] で、瞳の px・py の代わりに瞳の単位ベクトル e[0]・e[1] の向きに微分したもの（列が e[0]・e[1]、
+/// 行は像面の局所の L・M のまま）
+pub(crate) fn pupil_jacobian_along(
+    s: &System,
+    field: FieldSel,
+    w: usize,
+    e: [[f64; 2]; 2],
+) -> Result<[[f64; 2]; 2]> {
+    Ok(optical(s, w, dir_jacobian(s, field, w, e)?))
 }
 
 /// 媒質の中の向きの傾き ∂(L, M)/∂p を光学的な方向余弦の傾き n′·∂(L, M)/∂p に
@@ -93,15 +107,15 @@ pub(crate) fn optical(s: &System, w: usize, j: [[f64; 2]; 2]) -> [[f64; 2]; 2] {
     j.map(|r| r.map(|v| v * n))
 }
 
-/// [`pupil_jacobian`] の屈折率を掛ける前（媒質の中の向きの傾き ∂(L, M)/∂(px, py)）
-fn dir_jacobian(s: &System, field: FieldSel, w: usize) -> Result<[[f64; 2]; 2]> {
+/// [`pupil_jacobian_along`] の屈折率を掛ける前（媒質の中の向きの傾き）
+fn dir_jacobian(s: &System, field: FieldSel, w: usize, e: [[f64; 2]; 2]) -> Result<[[f64; 2]; 2]> {
     if s.afocal {
-        return afocal_jacobian(s, field, w);
+        return afocal_jacobian(s, field, w, e);
     }
     let r = s.try_trace(
         field,
-        &[1.0, -1.0, 0.0, 0.0],
-        &[0.0, 0.0, 1.0, -1.0],
+        &[e[0][0], -e[0][0], e[1][0], -e[1][0]],
+        &[e[0][1], -e[0][1], e[1][1], -e[1][1]],
         Some(w),
         None,
         false,
@@ -117,7 +131,7 @@ fn dir_jacobian(s: &System, field: FieldSel, w: usize) -> Result<[[f64; 2]; 2]> 
         let lmn: Vec<V3> = r.rays.iter().map(|x| x.lmn).collect();
         rim_j(&lmn)
     } else {
-        dir_jacobian_inner(s, field, w)?
+        dir_jacobian_inner(s, field, w, e)?
     };
     check_aperture(&jr)?;
     if !rim {
@@ -126,12 +140,16 @@ fn dir_jacobian(s: &System, field: FieldSel, w: usize) -> Result<[[f64; 2]; 2]> 
     Ok(rim_j(&ref_dirs(s, field, &r)?))
 }
 
-/// 光線の向きの差で求めた傾き J の対角が 0（像空間が平行光）か、行が平行（斜めに回った円柱の線の焦点。1 つの向きには
+/// 傾き J のどちらの列（瞳の 1 つの向きに動いたときの像側の向きの変化）も 0 でないか。対角で見ると、像面の軸が瞳の軸に
+/// 対して 90° 回った系を開口 0 とみなす
+fn opens(jm: &[[f64; 2]; 2]) -> bool {
+    (0..2).all(|c| jm[0][c].hypot(jm[1][c]) > lensbench_core::tol::JACOBIAN_MIN)
+}
+
+/// 光線の向きの差で求めた傾き J の列が 0（像空間が平行光）か、行が平行（斜めに回った円柱の線の焦点。1 つの向きには
 /// 平行光）なら、MTF・PSF は求めない
 pub(crate) fn check_aperture(jm: &[[f64; 2]; 2]) -> Result<()> {
-    if !(jm[0][0].abs() > lensbench_core::tol::JACOBIAN_MIN
-        && jm[1][1].abs() > lensbench_core::tol::JACOBIAN_MIN)
-    {
+    if !opens(jm) {
         notimpl!("MTF: the image space aperture is 0 (afocal?)");
     }
     let [[a, b], [c, d]] = *jm;
@@ -194,13 +212,18 @@ pub(crate) fn ref_dirs(
 /// 位相は 2π X θ u / λ（u = 1 単位のラジアン、λ は媒質の中の波長）なので、−∂X/∂p · u を ∂L/∂p の代わりにする。X は OPD の基準と同じ
 /// 射出瞳の位置の主光線に垂直な平面での位置。符号は像面の前に焦点距離 F の理想レンズを置いた
 /// 系（L′ = L − X/F、x = F θ）と同じ向き。けられて縁の光線が通らないときは内側の点で差をとる
-fn afocal_jacobian(s: &System, field: FieldSel, w: usize) -> Result<[[f64; 2]; 2]> {
+fn afocal_jacobian(
+    s: &System,
+    field: FieldSel,
+    w: usize,
+    e: [[f64; 2]; 2],
+) -> Result<[[f64; 2]; 2]> {
     const A: [f64; 4] = [1.0, 0.75, 0.5, 0.25];
     let (mut px, mut py) = (vec![0.0], vec![0.0]);
     for axis in 0..2 {
         for a in A {
             for v in [a, -a] {
-                let (x, y) = if axis == 0 { (v, 0.0) } else { (0.0, v) };
+                let (x, y) = (v * e[axis][0], v * e[axis][1]);
                 px.push(x);
                 py.push(y);
             }
@@ -253,9 +276,7 @@ fn afocal_jacobian(s: &System, field: FieldSel, w: usize) -> Result<[[f64; 2]; 2
         *c = [-(p[0] - m[0]) / h * u, -(p[1] - m[1]) / h * u];
     }
     let jm = [[col[0][0], col[1][0]], [col[0][1], col[1][1]]];
-    if !(jm[0][0].abs() > lensbench_core::tol::JACOBIAN_MIN
-        && jm[1][1].abs() > lensbench_core::tol::JACOBIAN_MIN)
-    {
+    if !opens(&jm) {
         notimpl!("MTF: the beam width of the afocal image space is 0");
     }
     Ok(jm)
@@ -264,17 +285,22 @@ fn afocal_jacobian(s: &System, field: FieldSel, w: usize) -> Result<[[f64; 2]; 2
 /// [`pupil_jacobian`] のフォールバック: 瞳の縁が届かないとき、軸ごとに届く内側の点で差をとる
 #[doc(hidden)]
 pub fn pupil_jacobian_inner(s: &System, field: FieldSel, w: usize) -> Result<[[f64; 2]; 2]> {
-    Ok(optical(s, w, dir_jacobian_inner(s, field, w)?))
+    Ok(optical(s, w, dir_jacobian_inner(s, field, w, PUPIL_XY)?))
 }
 
-fn dir_jacobian_inner(s: &System, field: FieldSel, w: usize) -> Result<[[f64; 2]; 2]> {
+fn dir_jacobian_inner(
+    s: &System,
+    field: FieldSel,
+    w: usize,
+    e: [[f64; 2]; 2],
+) -> Result<[[f64; 2]; 2]> {
     const A: [f64; 3] = [0.75, 0.5, 0.25];
     // 主光線、x の軸の ±a、y の軸の ±a の順
     let (mut px, mut py) = (vec![0.0], vec![0.0]);
     for axis in 0..2 {
         for a in A {
             for v in [a, -a] {
-                let (x, y) = if axis == 0 { (v, 0.0) } else { (0.0, v) };
+                let (x, y) = (v * e[axis][0], v * e[axis][1]);
                 px.push(x);
                 py.push(y);
             }

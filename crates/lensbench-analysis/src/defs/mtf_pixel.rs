@@ -45,32 +45,41 @@ fn factors(
     f: FieldSel,
     w: Option<usize>,
     axes: MtfDirs,
+    fft: bool,
     um: [f64; 2],
     freqs: &[f64],
 ) -> Result<(Vec<f64>, Vec<f64>)> {
-    let fr = analysis::mtf_frame::MtfFrame::new(s, f, w.unwrap_or(s.primary), axes.core())?;
+    let w = w.unwrap_or(s.primary);
+    let fr = analysis::mtf_frame::MtfFrame::new(s, f, w, axes.core())?;
+    let [sg, ta] = if fft {
+        fr.diffraction_dirs(s, f, w)?
+    } else {
+        fr.image()
+    };
     Ok((
-        freqs.iter().map(|&q| pixel_otf(um, fr.t, q)).collect(),
-        freqs.iter().map(|&q| pixel_otf(um, fr.s, q)).collect(),
+        freqs.iter().map(|&q| pixel_otf(um, ta, q)).collect(),
+        freqs.iter().map(|&q| pixel_otf(um, sg, q)).collect(),
     ))
 }
 
-/// 視野 f の MTF に画素の OTF を掛ける（um が None ならそのまま）。子午・球欠の向きは MTF の向きの組
-/// （[`analysis::MtfAxes`]）の t・s を像面の局所の x・y の向きとして当てる: 3 つの MTF とも周波数は像面の局所の
-/// 座標の t・s の向きで測る（幾何・Huygens は像面の点を t に投げ、回折 MTF は方向余弦の成分 (L, M)·t。
-/// [`analysis::pupil_jacobian`] で瞳から写した向き J·t ではない）。絶対値は |P|、複素 OTF は P
+/// 視野 f の MTF に画素の OTF を掛ける（um が None ならそのまま）。向きは、その MTF の周波数を測った像面の局所の向き:
+/// 既定（[`analysis::MtfAxes::Field`]）では 3 つの MTF とも視野の向きを像面に写した向き。瞳の向き
+/// （[`analysis::MtfAxes::Pupil`]）では、幾何・Huygens は像面の局所の x・y、回折 MTF（fft）は瞳の px・py が像面に写る向き。
+/// 絶対値は |P|、複素 OTF は P
+#[allow(clippy::too_many_arguments)]
 pub(super) fn with_pixel(
     s: &lensbench_core::System,
     f: FieldSel,
     w: Option<usize>,
     axes: MtfDirs,
+    fft: bool,
     um: Option<[f64; 2]>,
     mut m: analysis::Mtf,
 ) -> Result<analysis::Mtf> {
     let Some(um) = um else {
         return Ok(m);
     };
-    let (pt, ps) = factors(s, f, w, axes, um, &m.freqs)?;
+    let (pt, ps) = factors(s, f, w, axes, fft, um, &m.freqs)?;
     m.tan.iter_mut().zip(&pt).for_each(|(v, p)| *v *= p.abs());
     m.sag.iter_mut().zip(&ps).for_each(|(v, p)| *v *= p.abs());
     if let Some(o) = &mut m.otf {
@@ -83,10 +92,12 @@ pub(super) fn with_pixel(
 /// 掃引（mtf-field・mtf-map）の絶対値の格子に画素の OTF の大きさを掛ける（um が None ならそのまま）。
 /// at は横軸の点の視野。複素 OTF の値
 /// （part real・imaginary・phase）は格子でなく 1 点ごとに [`with_pixel`] で（符号と位相を part の前に）
+#[allow(clippy::too_many_arguments)]
 pub(super) fn with_pixel_sweep(
     s: &lensbench_core::System,
     w: Option<usize>,
     axes: MtfDirs,
+    fft: bool,
     um: Option<[f64; 2]>,
     at: impl Fn(f64) -> FieldSel,
     m: &mut crate::sweep::MtfSweep,
@@ -97,7 +108,7 @@ pub(super) fn with_pixel_sweep(
     let freqs = m.freqs().to_vec();
     let xs = m.x().to_vec();
     for (j, &x) in xs.iter().enumerate() {
-        let (pt, ps) = factors(s, at(x), w, axes, um, &freqs)?;
+        let (pt, ps) = factors(s, at(x), w, axes, fft, um, &freqs)?;
         for k in 0..freqs.len() {
             m.tan[k][j] *= pt[k].abs();
             m.sag[k][j] *= ps[k].abs();
@@ -113,13 +124,14 @@ pub(super) fn with_pixel_focus(
     f: FieldSel,
     w: Option<usize>,
     axes: MtfDirs,
+    fft: bool,
     um: Option<[f64; 2]>,
     m: &mut crate::sweep::MtfSweep,
 ) -> Result<()> {
     let Some(um) = um else {
         return Ok(());
     };
-    let (pt, ps) = factors(s, f, w, axes, um, m.freqs())?;
+    let (pt, ps) = factors(s, f, w, axes, fft, um, m.freqs())?;
     for k in 0..pt.len() {
         m.tan[k].iter_mut().for_each(|v| *v *= pt[k].abs());
         m.sag[k].iter_mut().for_each(|v| *v *= ps[k].abs());

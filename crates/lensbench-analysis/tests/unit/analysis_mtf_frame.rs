@@ -10,6 +10,7 @@ fn identity_and_rotated_pupil_points() {
         s: [t[1], -t[0]],
         t,
         id: false,
+        ..MtfFrame::IDENTITY
     };
     // 子午の 1 は t、球欠の 1 は s
     assert_eq!(f.pupil_xy(0.0, 1.0), (0.6, 0.8));

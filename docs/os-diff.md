@@ -10,7 +10,7 @@ lensbench は OpticStudio（主に 2026 R1.01、26.1）の出力と照合して�
 
 | 解析 | OpticStudio | lensbench | 合わせ方 |
 |---|---|---|---|
-| MTF・幾何 MTF・Huygens MTF のタンジェンシャル・サジタル | 瞳の y・x の向き | 視野の向き（物理のタンジェンシャル面）。違うのは x の成分のある視野だけ | `--axes pupil`（[回折 MTF](analysis.md#回折-mtf)） |
+| MTF・幾何 MTF・Huygens MTF のタンジェンシャル・サジタル | 瞳の y・x の向き | 視野の向き（物理のタンジェンシャル面）。像面を回しても向きは像と一緒に回る。違うのは x の成分のある視野と、像面を z まわりに回したシステムだけ | `--axes pupil`（[回折 MTF](analysis.md#回折-mtf)） |
 | FFT PSF・線像・包囲エネルギー・Surface MTF の面 | 主光線に垂直な面 | 像面の上（傾いた視野で目盛りが cos θ′ 分違う） | `psf`・`surface-mtf` は `--plane chief`（[解析](analysis.md#mtf-のまわりの解析)） |
 | 線像の「X」 | X に平行な線（y の向きの分布） | `lsf_y`・`esf_y` がそれに当たる | 名前を読み替える（[包囲エネルギー](analysis.md#包囲エネルギー線像と縁像)） |
 | Geometric MTF Map | 回折限界を常にかける（設定に無い） | デフォルトではかけない | `--method geometric --diff-limit` |

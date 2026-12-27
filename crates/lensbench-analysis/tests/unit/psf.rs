@@ -71,14 +71,14 @@ mod perp_tests {
     use lensbench_analysis::psf::*;
 
     #[test]
-    fn perp_slopes_divide_by_cos_for_a_tilted_chief_ray() {
+    fn perp_jacobian_divides_by_cos_for_a_tilted_chief_ray() {
         // 軸上（k = ẑ）は J の対角のまま
         let jm = [[0.1, 0.0], [0.0, 0.2]];
-        let (a, b) = perp_slopes(jm, [0.0, 0.0, 1.0]);
+        let [[a, _], [_, b]] = perp_jacobian(jm, [0.0, 0.0, 1.0]);
         assert!((a - 0.1).abs() < 1e-15 && (b - 0.2).abs() < 1e-15);
         // y-z 面で傾いた主光線: y は 1/cos、x はそのまま
         let t: f64 = 0.35;
-        let (a, b) = perp_slopes(jm, [0.0, t.sin(), t.cos()]);
+        let [[a, _], [_, b]] = perp_jacobian(jm, [0.0, t.sin(), t.cos()]);
         assert!((a - 0.1).abs() < 1e-15);
         assert!((b - 0.2 / t.cos()).abs() < 1e-14);
         // 基底は直交で k に垂直

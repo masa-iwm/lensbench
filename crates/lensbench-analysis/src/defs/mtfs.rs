@@ -369,7 +369,7 @@ impl Analysis for Mtf {
                 fs0.clone()
             };
             let fin = |m: analysis::Mtf| -> Result<analysis::Mtf> {
-                let m = with_pixel(s, FieldSel::Index(i), w, p.axes, pixel, m)?;
+                let m = with_pixel(s, FieldSel::Index(i), w, p.axes, true, pixel, m)?;
                 if square {
                     Ok(square_mtf(m, &fs0, top))
                 } else {
@@ -602,7 +602,7 @@ impl Analysis for GeoMtf {
                     pa.as_ref().map(|a| a as &dyn PupilAmp),
                 )
             });
-            let r = r.and_then(|m| with_pixel(s, FieldSel::Index(i), w, p.axes, pixel, m));
+            let r = r.and_then(|m| with_pixel(s, FieldSel::Index(i), w, p.axes, false, pixel, m));
             rows.push(keep_vignetted(i, r.map(|m| MtfRow::of(i, m)))?);
         }
         let mut warnings = coat_notes(s, p.polarization)?;
@@ -741,7 +741,7 @@ impl Analysis for HuygensMtf {
                         p.axes.core(),
                     )?;
                     huygens::push_device(&mut dev, Some(&d));
-                    let m = with_pixel(s, FieldSel::Index(i), w, p.axes, pixel, m)?;
+                    let m = with_pixel(s, FieldSel::Index(i), w, p.axes, false, pixel, m)?;
                     Ok(MtfRow::of(i, m.part(p.part.core(p.phase_unit))?))
                 })();
                 rows.push(keep_vignetted(i, r)?);

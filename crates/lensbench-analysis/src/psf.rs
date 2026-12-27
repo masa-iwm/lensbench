@@ -245,34 +245,41 @@ pub fn perp_basis(k: [f64; 3]) -> ([f64; 3], [f64; 3]) {
     (e1, e2)
 }
 
-/// 瞳の px・py の向きの、主光線に垂直な面での光線の向きの傾き (∂d/∂px·e1, ∂d/∂py·e2)。
-/// J = ∂(L, M)/∂(px, py) から ∂N = −(L ∂L + M ∂M)/N（主光線で）。アフォーカル像空間では J がすでに
-/// 角度の座標（atan(l/n)・atan(m/n)）の値なので、対角をそのまま使う
+/// 面 plane の上の、瞳の座標から位相の傾きへの行列 ∂(x の傾き, y の傾き)/∂(px, py)。[`PsfPlane::Image`] は像面の
+/// 局所座標の方向余弦の傾き J = n′·∂(L, M)/∂(px, py) そのもの（回折 MTF と同じ）、[`PsfPlane::ChiefPerp`] は
+/// [`perp_jacobian`]。アフォーカル像空間では J がすでに角度の座標（atan(l/n)・atan(m/n)）の値なので、どちらも J
 #[doc(hidden)]
-pub fn perp_slopes_of(s: &System, jm: [[f64; 2]; 2], k: [f64; 3]) -> (f64, f64) {
-    if s.afocal {
-        (jm[0][0], jm[1][1])
-    } else {
-        perp_slopes(jm, k)
-    }
-}
-
-/// 瞳の px・py の向きの、面 plane の上の位相の傾き。[`PsfPlane::Image`] は像面の局所座標の方向余弦の傾き
-/// J = n′·∂(L, M)/∂(px, py) の各行の長さに対角の符号をつけた値（J が対角なら対角 ∂L/∂px・∂M/∂py そのもので、回折 MTF と
-/// 同じ。非対角の項があるときは [`image_shear`] の写した瞳の格子での傾き）。[`PsfPlane::ChiefPerp`] は [`perp_slopes_of`]
-#[doc(hidden)]
-pub fn plane_slopes(s: &System, jm: [[f64; 2]; 2], k: [f64; 3], plane: PsfPlane) -> (f64, f64) {
+pub fn plane_jacobian(
+    s: &System,
+    jm: [[f64; 2]; 2],
+    k: [f64; 3],
+    plane: PsfPlane,
+) -> [[f64; 2]; 2] {
     match plane {
-        PsfPlane::Image => (
-            jm[0][0].signum() * jm[0][0].hypot(jm[0][1]),
-            jm[1][1].signum() * jm[1][0].hypot(jm[1][1]),
-        ),
-        PsfPlane::ChiefPerp => perp_slopes_of(s, jm, k),
+        PsfPlane::ChiefPerp if !s.afocal => perp_jacobian(jm, k),
+        _ => jm,
     }
 }
 
-/// 像面の上の FFT PSF の瞳の写像。像面の点 (x, y) の位相は x ΔL + y ΔM = (x, y)·J p で、J に非対角の項
-/// （x・y の両方に角度のある視野で出る）があると x と y の変換に分かれない。瞳の格子の点 c（区間の中心、[−1, 1]²）を
+/// 主光線に垂直な面での [`plane_jacobian`] の行列式の大きさ（瞳の座標の面積あたりの、光線の向きの広がり）
+#[doc(hidden)]
+pub fn perp_area(s: &System, jm: [[f64; 2]; 2], k: [f64; 3]) -> f64 {
+    let [[a, b], [c, d]] = plane_jacobian(s, jm, k, PsfPlane::ChiefPerp);
+    (a * d - b * c).abs()
+}
+
+/// [`plane_jacobian`] の行列の x・y の傾き: 各行の長さに対角の符号をつけた値（行列が対角なら対角そのもの。非対角の
+/// 項があるときは [`image_shear`] の写した瞳の格子での傾き）
+#[doc(hidden)]
+pub fn plane_slopes(j: [[f64; 2]; 2]) -> (f64, f64) {
+    (
+        j[0][0].signum() * j[0][0].hypot(j[0][1]),
+        j[1][1].signum() * j[1][0].hypot(j[1][1]),
+    )
+}
+
+/// FFT PSF の瞳の写像。像の点 (x, y) の位相は x ΔL + y ΔM = (x, y)·J p で（J は [`plane_jacobian`]）、J に非対角の項
+/// （x・y の両方に角度のある視野や、像面を軸のまわりに回した系で出る）があると x と y の変換に分かれない。瞳の格子の点 c（区間の中心、[−1, 1]²）を
 /// p = Q c、Q = J⁻¹ diag(ga, gb)（ga・gb は [`plane_slopes`] の値）で追うと J Q = diag(ga, gb) なので位相は
 /// x ga c_x + y gb c_y に分かれ、行列の DFT がそのまま使える。単位円は c の上で [−1, 1]² に内接する楕円になる。
 /// J が対角（非対角が対角の [`lensbench_core::tol::JACOBIAN_REL`] 以下）なら None（写さない）
@@ -288,18 +295,16 @@ pub fn image_shear(jm: [[f64; 2]; 2]) -> Option<[[f64; 2]; 2]> {
     Some([[d * ga / det, -b * gb / det], [-c * ga / det, a * gb / det]])
 }
 
+/// 主光線（向き k）に垂直な面の [`perp_basis`] の e1・e2 での、光線の向きの傾き ∂(d·e1, d·e2)/∂(px, py)。
+/// J = ∂(L, M)/∂(px, py) から ∂N = −(L ∂L + M ∂M)/N（主光線で）
 #[doc(hidden)]
-pub fn perp_slopes(jm: [[f64; 2]; 2], k: [f64; 3]) -> (f64, f64) {
+pub fn perp_jacobian(jm: [[f64; 2]; 2], k: [f64; 3]) -> [[f64; 2]; 2] {
     let (e1, e2) = perp_basis(k);
-    let v = |c: usize| {
+    let at = |e: [f64; 3], c: usize| {
         let (dl, dm) = (jm[0][c], jm[1][c]);
-        [dl, dm, -(k[0] * dl + k[1] * dm) / k[2]]
+        dl * e[0] + dm * e[1] - (k[0] * dl + k[1] * dm) / k[2] * e[2]
     };
-    let (vx, vy) = (v(0), v(1));
-    (
-        vx[0] * e1[0] + vx[1] * e1[1] + vx[2] * e1[2],
-        vy[0] * e2[0] + vy[1] * e2[1] + vy[2] * e2[2],
-    )
+    [[at(e1, 0), at(e1, 1)], [at(e2, 0), at(e2, 1)]]
 }
 
 /// 回折 PSF。w None なら全波長を重みで足した多色（各波長の全強度を重みに比例させる）。瞳の振幅は系の
@@ -464,7 +469,12 @@ fn psf_once(
         if ws.len() > 1 && !(s.weights[wi] > 0.0) {
             continue;
         }
-        let (ga, gb) = plane_slopes(s, pupil_jacobian(s, field, wi)?, kc, o.plane);
+        let (ga, gb) = plane_slopes(plane_jacobian(
+            s,
+            pupil_jacobian(s, field, wi)?,
+            kc,
+            o.plane,
+        ));
         let lam = s.wave(wi).mm();
         cut.0 = cut.0.max(2.0 * (ga / lam).abs());
         cut.1 = cut.1.max(2.0 * (gb / lam).abs());
@@ -501,7 +511,7 @@ fn psf_once(
     // 与えた瞳の格子も配列を取る前に予算と比べる
     lensbench_core::mem::need(psf_bytes(np, ni), &format!("PSF pupil grid {np}"))?;
 
-    // 瞳の格子（区間の中心、重みは円内の面積の割合）。像面の上で J に非対角の項があれば波長ごとに写す
+    // 瞳の格子（区間の中心、重みは円内の面積の割合）。J に非対角の項があれば波長ごとに写す
     let h = 2.0 / np as f64;
 
     let mut tot = vec![vec![0.0; ni]; ni];
@@ -514,11 +524,11 @@ fn psf_once(
             lensbench_core::par::step();
             continue;
         }
-        let jm = pupil_jacobian(s, field, wi)?;
-        let (ga, gb) = plane_slopes(s, jm, kc, o.plane);
-        let grid = match (o.plane, image_shear(jm)) {
-            (PsfPlane::Image, Some(q)) => PupilGrid::Sheared { n: np, q },
-            _ => PupilGrid::Cells(np),
+        let jm = plane_jacobian(s, pupil_jacobian(s, field, wi)?, kc, o.plane);
+        let (ga, gb) = plane_slopes(jm);
+        let grid = match image_shear(jm) {
+            Some(q) => PupilGrid::Sheared { n: np, q },
+            None => PupilGrid::Cells(np),
         };
         let lam = s.wave(wi).mm();
         // 位相の係数: exp(−2πi (a px x + b py y))、a = (∂L/∂px) / λ（垂直な面なら (∂d/∂px·e1) / λ）

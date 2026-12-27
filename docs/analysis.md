@@ -7,10 +7,10 @@ CLI の MTF・PSF・RMS のまわりの解析と収差図（GUI の解析のパ�
 
 `mtf` は回折 MTF（変調度、タンジェンシャル・サジタル）。`--wave` を省くと多色（波長のウェイトで平均）、`--freqs` を省くと 0 から遮断周波数の
 0.95 倍までの 21 点（遮断周波数は計算した波長の値、多色は主波長。結果の `cutoff` は `tangential`・`sagittal`）。瞳関数の自己相関を、ずらした 2 つの瞳の重なりで直接求積する（OPD は瞳のグリッドを 1 度追跡して補間）。求積の点の数は
-OPD の勾配から自動で決める（`--n` で指定も可）。OpticStudio の FFT MTF と同じく瞳の座標（主光線に垂直な面）で計算するので、
-像面のチルト・回転は考えない。タンジェンシャル・サジタルの向きは `--axes`: `field`（デフォルト）はタンジェンシャルが視野の向き（物理のタンジェンシャル面）、`pupil` はタンジェンシャルが瞳の y・サジタルが x
-（OpticStudio の FFT MTF と同じ）。違うのは x の成分のある視野だけで、そのような視野で OpticStudio と比べるときは `--axes pupil`
-（`mtf-focus`・`mtf-field`・`geo-mtf`・`huygens-mtf` も同じ）。
+OPD の勾配から自動で決める（`--n` で指定も可）。タンジェンシャル・サジタルの向きは `--axes`: `field`（デフォルト）はタンジェンシャルが視野の向き（物理のタンジェンシャル面）、`pupil` はタンジェンシャルが瞳の y・サジタルが x
+（OpticStudio の FFT MTF と同じ）。違うのは x の成分のある視野と、像面を z まわりに回したシステムだけで、OpticStudio と比べるときは `--axes pupil`
+（`mtf-focus`・`mtf-field`・`geo-mtf`・`huygens-mtf` も同じ）。`field` の向きは像と一緒に回るので、像面を z まわりに回しても値は変わらない。
+`pupil` は、回折 MTF では瞳の y・x のまま（回しても変わらない）、`geo-mtf`・`huygens-mtf` では像面の局所の y・x になる（どれも OpticStudio と同じ）。
 `--polarization` でコーティングの透過とフレネル損失を瞳の振幅に入れる（システムの入射偏光 `input_pol`（デフォルトは偏光なし、.zmx の POLS）とシステムのコーティングを使う。OpticStudio の Use Polarization に当たる。
 `psf`・`huygens-mtf` も）。システムのコーティングの注意（登録したコーティングの一覧のコーティングがコーティングファイルの同じ名前のコーティングより先に使われた、など）は結果の `warnings` に入る
 （`relative-illumination` の `--polarization`・`ghost`・`interference` の `--polarized`・serve の `plugin` も同じ。GUI は結果の上に出す）。瞳のアポダイゼーションは常に入る

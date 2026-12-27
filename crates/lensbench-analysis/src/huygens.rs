@@ -21,7 +21,7 @@
 #![allow(clippy::neg_cmp_op_on_partial_ord)]
 
 use crate::analysis::{mtf_cutoff_axes, mtf_tangential, pupil_jacobian, Mtf, MtfAxes};
-use crate::psf::{perp_slopes_of, plane_slopes, Psf, PsfPlane};
+use crate::psf::{perp_area, plane_slopes, Psf, PsfPlane};
 use lensbench_core::coating::C64;
 use lensbench_core::error::Result;
 use lensbench_core::math::*;
@@ -567,15 +567,15 @@ fn huygens_once(
     let far = matches!(RefSurface::of(s, pc, kc), RefSurface::Far { .. });
 
     // 既定の間隔と、像の格子が瞳の標本の周期を超えないかの確かめには像面の上の傾き（FFT PSF の既定の面、回折 MTF と
-    // 同じ）を、全光量の重み（FFT PSF と同じ Parseval の全強度）には主光線に垂直な面の傾きを使う
+    // 同じ）を、全光量の重み（FFT PSF と同じ Parseval の全強度）には主光線に垂直な面の傾きの行列式を使う
     let mut slopes = Vec::new();
     let mut cut: (f64, f64) = (0.0, 0.0);
     for &wi in &ws {
         let jm = pupil_jacobian(s, field, wi)?;
-        let (ga, gb) = plane_slopes(s, jm, kc, PsfPlane::Image);
-        let (pa, pb) = perp_slopes_of(s, jm, kc);
+        let (ga, gb) = plane_slopes(jm);
+        let area = perp_area(s, jm, kc);
         let lam = s.wave(wi).mm();
-        slopes.push(((ga / lam, gb / lam), (pa / lam, pb / lam)));
+        slopes.push(((ga / lam, gb / lam), area / (lam * lam)));
         if ws.len() > 1 && !(s.weights[wi] > 0.0) {
             continue;
         }
@@ -639,7 +639,7 @@ fn huygens_once(
     let mut used: Vec<Option<String>> = Vec::new();
     let (mut nrm, mut wsum) = (0.0, 0.0);
     let (mut step, mut encl): (f64, f64) = (0.0, 0.0);
-    for (wn, (&wi, &((ia, ib), (a, b)))) in ws.iter().zip(&slopes).enumerate() {
+    for (wn, (&wi, &((ia, ib), area))) in ws.iter().zip(&slopes).enumerate() {
         let kw = lensbench_core::pupil::wave_weight(s, field, wi, ws.len() > 1, extra)?;
         if !(kw > 0.0) {
             lensbench_core::par::step();
@@ -948,16 +948,16 @@ fn huygens_once(
             pts.iter().map(|p| one(p, &mut b)).collect()
         };
         lensbench_core::par::check_cancel()?;
-        // 各波長で収差なしの中心が 1（|Σ f A|²）、全強度の重み G = (Σ f A)² / Σ f A² · |a b| h²（FFT PSF と同じ。
-        // 振幅が一様なら Σ f |a b| h²）
-        let g = s1 * (a * b * h * h).abs() * (s1 / s2);
+        // 各波長で収差なしの中心が 1（|Σ f A|²）、全強度の重み G = (Σ f A)² / Σ f A² · area h²（FFT PSF と同じ。
+        // 振幅が一様なら Σ f · area h²）
+        let g = s1 * (area * h * h) * (s1 / s2);
         for (t, v) in tot.iter_mut().zip(&iw) {
             *t += kw * g * v / (s1 * s1);
         }
-        // 格子に入った光量の割合: 全光量は FFT PSF と同じく Σf / |a b h²|（主光線に垂直な面で）。像面の上の
+        // 格子に入った光量の割合: 全光量は FFT PSF と同じく Σf / (area h²)（主光線に垂直な面で）。像面の上の
         // 1 点の面積は垂直な面では |k_z| 倍
         let isum: f64 = iw.iter().filter(|v| v.is_finite()).sum();
-        encl += kw * isum * pixel.0 * pixel.1 * kc[2].abs() * (a * b * h * h).abs() / s2;
+        encl += kw * isum * pixel.0 * pixel.1 * kc[2].abs() * (area * h * h) / s2;
         nrm += kw * g;
         wsum += kw;
         lensbench_core::par::step();

@@ -121,7 +121,7 @@ impl<'a> One<'a> {
                 pa,
             ),
         }?;
-        with_pixel(s, f, self.w, self.axes, self.pixel, m)
+        with_pixel(s, f, self.w, self.axes, false, self.pixel, m)
     }
 }
 
@@ -151,7 +151,7 @@ fn fft_mtf_part(
         pa.as_ref().map(|a| a as &dyn PupilAmp),
         axes.core(),
     )?;
-    with_pixel(d, f, w, axes, pixel, m)?.part(part)
+    with_pixel(d, f, w, axes, true, pixel, m)?.part(part)
 }
 
 /// 実部・虚部・位相は method fft だけ
@@ -326,7 +326,7 @@ impl Analysis for MtfFocus {
                         &dz,
                         p.axes.core(),
                     );
-                    with_pixel_focus(s, f, w, p.axes, pixel, &mut m)?;
+                    with_pixel_focus(s, f, w, p.axes, true, pixel, &mut m)?;
                     m
                 }
                 _ => {
@@ -345,7 +345,7 @@ impl Analysis for MtfFocus {
                         sweep::through_focus_with(s, f, &p.freqs, &dz, one.bytes(), |d, f| {
                             one.mtf(d, f)
                         });
-                    with_pixel_focus(s, f, w, p.axes, pixel, &mut m)?;
+                    with_pixel_focus(s, f, w, p.axes, false, pixel, &mut m)?;
                     m
                 }
             };
@@ -522,7 +522,7 @@ impl Analysis for MtfField {
             ),
             MtfSource::Fft => {
                 let mut m = sweep::field_mtf(s, ax, &h, ws, p.n, &p.freqs, p.axes.core());
-                with_pixel_sweep(s, w, p.axes, pixel, |h| ax.sel(h), &mut m)?;
+                with_pixel_sweep(s, w, p.axes, true, pixel, |h| ax.sel(h), &mut m)?;
                 m
             }
             _ => {
@@ -719,7 +719,7 @@ impl Analysis for MtfMap {
                     let (x, y) = pts[k as usize];
                     FieldSel::Norm(x, y)
                 };
-                with_pixel_sweep(s, w, p.axes, pixel, at, &mut m)?;
+                with_pixel_sweep(s, w, p.axes, true, pixel, at, &mut m)?;
                 m
             }
             _ => {
