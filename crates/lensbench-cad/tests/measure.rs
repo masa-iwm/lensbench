@@ -26,3 +26,21 @@ fn exposed_mount_is_compared_with_its_own_reading() {
     let (_, notes) = lensbench_cad::detail::measure(&item(30.0), EXPOSED.as_bytes());
     assert_eq!(notes.len(), 1, "{notes:?}");
 }
+
+/// 上のフォルダを指すリンクがあっても、フォルダの中の STEP を 1 度だけ並べる
+#[cfg(unix)]
+#[test]
+fn a_folder_with_a_link_to_its_parent_is_listed_once() {
+    let d = std::env::temp_dir().join(format!("lb_cad_loop_{}", std::process::id()));
+    std::fs::create_dir_all(d.join("a/b")).unwrap();
+    std::fs::write(d.join("a/x.STEP"), "").unwrap();
+    std::fs::write(d.join("a/b/y.step.gz"), "").unwrap();
+    std::fs::write(d.join("a/b/z.txt"), "").unwrap();
+    std::os::unix::fs::symlink(&d, d.join("a/b/up")).unwrap();
+    std::os::unix::fs::symlink(d.join("a"), d.join("a/again")).unwrap();
+    let files = lensbench_cad::step_files(&d).unwrap();
+    std::fs::remove_dir_all(&d).ok();
+    let names: Vec<_> = files.iter().map(|f| f.file_name().unwrap()).collect();
+    assert_eq!(names.len(), 2, "{files:?}");
+    assert!(names.contains(&"x.STEP".as_ref()) && names.contains(&"y.step.gz".as_ref()));
+}

@@ -73,6 +73,7 @@ pub use reversed::{
 pub mod retarget;
 pub mod rows;
 pub mod scene;
+mod scene_aperture;
 pub mod schema;
 pub mod solid;
 pub mod source_waves;

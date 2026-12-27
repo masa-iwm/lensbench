@@ -543,7 +543,7 @@ fn solid(e: &mut Ents, sd: &Solid, o: &OptionsStep) -> usize {
     let ba = Axes {
         o: sd.back.frame.o,
         a: ab,
-        x: normalize(sub(fa.x, scale(ab, dot(ab, fa.x)))),
+        x: sd.back_basis().0,
     };
     let coax = sd.coaxial();
     let mut faces = Vec::new();
@@ -985,7 +985,7 @@ fn solid_spline(e: &mut Ents, sd: &Solid, o: &OptionsStep) -> usize {
     let ba = Axes {
         o: sd.back.frame.o,
         a: ab,
-        x: normalize(sub(fa.x, scale(ab, dot(ab, fa.x)))),
+        x: sd.back_basis().0,
     };
     let mut faces = Vec::new();
     let mut rims: Vec<(Circle, Ring, f64)> = Vec::new();
@@ -1086,11 +1086,14 @@ pub fn write_step<W: Write>(w: &mut W, sc: &Scene, o: &OptionsStep) -> std::io::
             continue;
         }
         if let Some(src) = &o.mech_detail {
+            let before = e.lines.len();
             if let Some(v) = embed_mech(&mut e, m, src, &mut rep.notes) {
                 rep.mechs += v.len();
                 items.extend(v);
                 continue;
             }
+            // 途中まで写した実体を残さない
+            e.lines.truncate(before);
             simple.push(m);
         }
         for (k, q) in m.rings.iter().enumerate() {

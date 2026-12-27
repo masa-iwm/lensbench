@@ -99,11 +99,6 @@ impl Place {
         configs[self.config].get_param(self.param)
     }
 
-    /// 名前の指す物だけの値（光の進む向き）で書いた範囲を、パラメータの値の範囲に
-    pub(crate) fn range(&self, lo: f64, hi: f64) -> (f64, f64) {
-        raw_range((self.sign, self.rest.unwrap_or(0.0)), lo, hi)
-    }
-
     /// この所だけを動かす、範囲（名前の指す物だけの値）つきの変数。構成は 1 つだけの問題に使う
     pub(crate) fn alone(&self, lo: f64, hi: f64) -> Var {
         own_bounds(

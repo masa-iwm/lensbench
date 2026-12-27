@@ -153,10 +153,12 @@ distribution {self:?}	分布 {self:?}
 disc pair ({x}, {y}) of {n} variables	円の中の分布の組 ({x}, {y})（変数は {n} 個）
 disc pair ({x}, {y}): both must be disc distributions of the same kind	円の中の分布の組 ({x}, {y}): 両方とも同じ種類の円の中の分布にしてください
 variable {k}: a disc distribution needs its x/y partner	変数 {k}: 円の中の分布には x・y の相手が要ります
+variable {k}: a disc distribution can't have a correlation	変数 {k}: 円の中の分布に相関は付けられません
 size of the correlation matrix ({n} × {n})	相関行列の大きさ（{n} × {n}）
 diagonal {i} of the correlation matrix is not 1 ({})	相関行列の対角 {i} が 1 ではありません（{}）
 correlation matrix ({i}, {j}) is not symmetric or |ρ| > 1	相関行列 ({i}, {j}) が対称でないか |ρ| > 1
 the correlation matrix is not positive definite	相関行列が正定値ではありません
+the sweep has too many sets ({} axes)	掃引の組の数が多すぎます（軸 {} 個）
 a sweep axis has no values or a non-finite value	掃引の軸に値がないか、有限でない値
 set {i} ({n} sets)	組 {i}（{n} 組）
 {}: empty file	{}: 空のファイル
@@ -1779,7 +1781,6 @@ surfaces of lens {} not found (clear aperture condition)	レンズ {} の面が�
 start variable {name} is not in vars or state_vars	出発点の変数 {name} が vars・state_vars にありません
 no start point	出発点がありません
 air {id} is passed twice (move the round-trip gap with the group shift)	空気 {id} は 2 回通ります（往復の間隔は群の shift で動かしてください）
-air {id} is after a mirror (move it with the group shift)	空気 {id} はミラーの後（群の shift で動かしてください）
 air {id} is the object distance (infinity)	空気 {id} は物体からの距離（無限遠）
 radial.dist must be uniform, normal or normal:σ ({d})	radial.dist は uniform・normal・normal:σの数にしてください（{d}）
 an object, a set name or null ({x})	オブジェクト・組の名前・null のどれかにしてください（{x}）
@@ -3402,6 +3403,7 @@ inverse increment {x} must be positive	逆感度の増分 {x} は正の数
 inverse rtol {} must be positive	逆感度の rtol {} は正の数
 inverse skip: no tolerance {k}	逆感度の skip: 公差 {k} がありません
 inverse sensitivity does not write a batch run file (results)	逆感度は一括実行のファイル（results）を書きません
+tolerance {} ({}): the range [{}, {}] leaves out 0, and its end nearest to 0 already exceeds the inverse limit {limit} (skip this tolerance)	公差 {}（{}）: 範囲 [{}, {}] は 0 を含まず、0 に近い端がもう逆感度の上限 {limit} を超えています（この公差は締めない公差にしてください）
 inverse limit {limit} must be larger than the nominal merit {}	逆感度の上限 {limit} は公称のメリットファンクション {} より大きくしてください
 inverse: give either limit or increment	inverse: limit か increment の一方を指定してください
 inverse.skip: no tolerance named {name}	inverse.skip: 名前が {name} の公差がありません

@@ -2052,3 +2052,79 @@ fn a_leading_coordinate_break_does_not_stretch_the_drawing() {
     let r = c.rays.iter().find(|r| r.points.len() > 2).unwrap();
     assert!(r.points.len() > base.rays[0].points.len(), "{:?}", r.points);
 }
+
+/// 後ろの面が y のまわりに 90° 傾いた立体（前の面の x と後ろの面の軸が平行）も、長さ 0 の向きを書かない
+#[test]
+fn a_face_turned_by_90_degrees_has_a_direction() {
+    for turn in ["[0, 90, 0]", "[0, -90, 0]", "[90, 0, 0]"] {
+        let p = lensbench_project::Project::from_json(&format!(
+            r#"{{"wavelengths": [{{"um": 0.5875618}}], "glass_catalogs": ["SCHOTT"],
+              "aperture": {{"type": "epd", "value": 1}}, "blocks": [
+              {{"type": "stop", "semi": 2}}, {{"type": "air", "t": 10}},
+              {{"type": "lens", "source": {{"surfaces": [{{"medium": "N-BK7", "t": 5, "semi": 3}},
+                {{"coordinate_break": {{"tilt": {turn}}}}}, {{"semi": 3}}]}}}},
+              {{"type": "air", "t": 10}}]}}"#
+        ))
+        .unwrap();
+        let env = lensbench_project::Env {
+            step_files: None,
+            base: ROOT.into(),
+            glass_dirs: vec![format!("{ROOT}/tests/glass").into()],
+            catalog: None,
+        };
+        let s = lensbench_project::expand(&p, &env, &Default::default())
+            .unwrap()
+            .system;
+        let sc = scene::build(&s, &Options::default()).unwrap();
+        let sd = &sc.solids[0];
+        let (bx, by) = sd.back_basis();
+        let one = |v: V3| (dot(v, v) - 1.0).abs() < 1e-12;
+        assert!(one(bx) && one(by) && dot(bx, by).abs() < 1e-12, "{turn}");
+        let mut b = Vec::new();
+        step::write_step(&mut b, &sc, &Default::default()).unwrap();
+        let t = String::from_utf8(b).unwrap();
+        check_step(&t);
+        assert!(!t.contains("DIRECTION('',(0.,0.,0.))"), "{turn}");
+    }
+}
+
+/// 品の STEP の立体を途中まで写して失敗したら、写しかけの実体を残さずに簡易外形で書く
+#[test]
+fn a_part_that_can_not_be_copied_leaves_nothing_behind() {
+    use lensbench_export::detail::{Detail, Details, Fold};
+    use std::sync::Arc;
+    let mut sc = scene::build(&project("P19_tube_cage"), &Options::default()).unwrap();
+    let write = |sc: &scene::Scene, o: &step::OptionsStep| {
+        let mut b = Vec::new();
+        step::write_step(&mut b, sc, o).unwrap();
+        String::from_utf8(b).unwrap()
+    };
+    let simple = write(&sc, &Default::default());
+    sc.mechs[0].step = Some(("part.step".into(), false));
+    let file = lensbench_step::StepFile::parse(
+        "DATA;\n#1=CARTESIAN_POINT('left over',(1.,2.,3.));\n#2=CLOSED_SHELL('',(#1));\nENDSEC;",
+    )
+    .unwrap();
+    let id = [
+        [1.0, 0.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0, 0.0],
+        [0.0, 0.0, 1.0, 0.0],
+    ];
+    // 2 つ目の殻は無い
+    let part = Arc::new(Detail {
+        tris: Vec::new(),
+        step: Some(lensbench_export::step_embed::StepSource {
+            file: Arc::new(file),
+            unit_mm: 1.0,
+            shells: vec![(2, id), (9, id)],
+        }),
+    });
+    let load = move |_: &str, _: Option<f64>, _: Option<Fold>| Some(part.clone());
+    let o = step::OptionsStep {
+        mech_detail: Some(Details::new(load)),
+        ..Default::default()
+    };
+    let t = write(&sc, &o);
+    assert!(!t.contains("left over"));
+    assert_eq!(check_step(&t), check_step(&simple));
+}

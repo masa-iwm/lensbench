@@ -337,3 +337,40 @@ fn draws_end_and_disc() {
         vec![Joint::Disc { x: 0, y: 1 }]
     ));
 }
+
+/// 円の中の分布は半径と方位で引くので、相関を付けられない（前は方位が偏った）。組の数があふれる掃引は断る
+#[test]
+fn a_disc_has_no_correlation_and_huge_sweeps_are_refused() {
+    use lensbench_runs::{Draws, Joint};
+    let disc = || Dist::Disc {
+        center: 0.0,
+        radius: 1.0,
+        normal: None,
+    };
+    let make = |a: f64, b: f64| {
+        let c = vec![vec![1.0, a, b], vec![a, 1.0, 0.0], vec![b, 0.0, 1.0]];
+        let n = Dist::Normal {
+            mean: 0.0,
+            sigma: 1.0,
+        };
+        Draws::new(
+            vec![disc(), disc(), n],
+            Some(c),
+            vec![Joint::Disc { x: 0, y: 1 }],
+            1,
+        )
+    };
+    assert!(make(0.0, 0.0).is_ok());
+    for (a, b) in [(0.5, 0.0), (0.0, 0.5)] {
+        assert!(make(a, b)
+            .unwrap_err()
+            .to_string()
+            .contains("disc distribution can't"));
+    }
+    let axis = |k: usize| (Param::new(k, Kind::Thick), vec![0.0; 1 << 16]);
+    assert_eq!(
+        Grid::new((0..2).map(axis).collect()).unwrap().count(),
+        Some(1 << 32)
+    );
+    assert!(Grid::new((0..4).map(axis).collect()).is_err());
+}

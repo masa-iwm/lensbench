@@ -513,35 +513,40 @@ pub fn match_files<'a>(
     (got.into_iter().map(|(n, (_, f))| (n, f)).collect(), miss)
 }
 
-/// フォルダの中の STEP（.step・.stp・.zip、下のフォルダも）
-pub fn step_files(dir: &Path) -> lensbench_core::Result<Vec<PathBuf>> {
+/// フォルダの中のファイル（下のフォルダも。名前の順）。リンクで同じフォルダが何度も出てきても 1 度だけ見る
+/// （上のフォルダを指すリンクがあっても終わる）
+fn files_under(dir: &Path) -> lensbench_core::Result<Vec<PathBuf>> {
     let mut out = Vec::new();
+    let mut seen = std::collections::HashSet::new();
     let mut stack = vec![dir.to_path_buf()];
     while let Some(d) = stack.pop() {
-        for e in std::fs::read_dir(&d).map_err(lensbench_core::Error::io_at(d.display()))? {
+        let at = || lensbench_core::Error::io_at(d.display());
+        if !seen.insert(std::fs::canonicalize(&d).map_err(at())?) {
+            continue;
+        }
+        for e in std::fs::read_dir(&d).map_err(at())? {
             let p = e?.path();
             if p.is_dir() {
                 stack.push(p);
-            } else if p
-                .extension()
-                .map(|x| {
-                    let x = x.to_string_lossy().to_ascii_lowercase();
-                    x == "step"
-                        || x == "stp"
-                        || x == "zip"
-                        || (x == "gz"
-                            && p.to_string_lossy()
-                                .to_ascii_lowercase()
-                                .ends_with(".step.gz"))
-                })
-                .unwrap_or(false)
-            {
+            } else {
                 out.push(p);
             }
         }
     }
     out.sort();
     Ok(out)
+}
+
+/// フォルダの中の STEP（.step・.stp・.zip、下のフォルダも）
+pub fn step_files(dir: &Path) -> lensbench_core::Result<Vec<PathBuf>> {
+    let mut files = files_under(dir)?;
+    files.retain(|p| {
+        let n = p.to_string_lossy().to_ascii_lowercase();
+        [".step", ".stp", ".zip", ".step.gz"]
+            .iter()
+            .any(|x| n.ends_with(x))
+    });
+    Ok(files)
 }
 
 /// [`step_files`] と同じだが、STEP を 2 つ以上入れた zip は中の STEP を 1 つずつ `<zip>/<中の道>` の形で返す
@@ -625,20 +630,11 @@ pub fn load_catalogs(path: &Path) -> lensbench_core::Result<lensbench_project::U
     if !path.is_dir() {
         return lensbench_project::UserCatalog::load(path);
     }
-    let mut files = Vec::new();
-    let mut stack = vec![path.to_path_buf()];
-    while let Some(d) = stack.pop() {
-        for e in std::fs::read_dir(&d).map_err(lensbench_core::Error::io_at(d.display()))? {
-            let p = e?.path();
-            let n = p.to_string_lossy().to_ascii_lowercase();
-            if p.is_dir() {
-                stack.push(p);
-            } else if n.ends_with(".json") || n.ends_with(".json.gz") {
-                files.push(p);
-            }
-        }
-    }
-    files.sort();
+    let mut files = files_under(path)?;
+    files.retain(|p| {
+        let n = p.to_string_lossy().to_ascii_lowercase();
+        n.ends_with(".json") || n.ends_with(".json.gz")
+    });
     let mut all = lensbench_project::UserCatalog::default();
     for f in &files {
         // 品の無い JSON（目録など）は読めなくても飛ばす

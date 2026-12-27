@@ -28,6 +28,8 @@ serde_json = { version = "1", features = ["preserve_order"] }
 lensbench-step = { path = "../lensbench-step" }
 
 [dev-dependencies]
+# 絵文字のフォントを使う試験を、このクレートだけでも組めるように
+epaint_default_fonts = { version = "0.38", features = ["monochrome_emoji_fonts"] }
 lensbench-formats = { path = "../lensbench-formats" }
 ndarray = "0.17"
 ndarray-npy = "0.11"

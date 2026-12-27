@@ -509,7 +509,7 @@ pub struct Draws {
 }
 
 impl Draws {
-    /// corr は相関行列（dists と同じ順、対称・対角 1・正定値）。[`Dist::Disc`] の変数はちょうど 1 つの
+    /// corr は相関行列（dists と同じ順、対称・対角 1・正定値。円の中の分布の変数には相関を付けられない）。[`Dist::Disc`] の変数はちょうど 1 つの
     /// [`Joint::Disc`] に入れる
     pub fn new(
         dists: Vec<Dist>,
@@ -541,7 +541,16 @@ impl Draws {
         }
         let chol = match corr {
             None => None,
-            Some(c) => Some(cholesky(&c, n)?),
+            Some(c) => {
+                let l = cholesky(&c, n)?;
+                // 円の中の点は半径と方位で引くので、x・y の相関を表せない
+                if let Some(k) =
+                    (0..n).find(|&k| used[k] && (0..n).any(|j| j != k && c[k][j] != 0.0))
+                {
+                    invalid!("variable {k}: a disc distribution can't have a correlation");
+                }
+                Some(l)
+            }
         };
         Ok(Draws {
             dists,
@@ -696,6 +705,12 @@ impl Grid {
         {
             invalid!("a sweep axis has no values or a non-finite value");
         }
+        if (axes.iter())
+            .try_fold(1usize, |n, (_, v)| n.checked_mul(v.len()))
+            .is_none()
+        {
+            invalid!("the sweep has too many sets ({} axes)", axes.len());
+        }
         Ok(Grid { axes })
     }
     /// i 番目の組の値（axes の順）
@@ -712,7 +727,7 @@ impl Grid {
 
 impl Plan for Grid {
     fn count(&self) -> Option<usize> {
-        Some(self.axes.iter().map(|(_, v)| v.len()).product())
+        Some((self.axes.iter()).fold(1, |n, (_, v)| n.saturating_mul(v.len())))
     }
     fn changes(&self, i: usize, _base: &System) -> Result<Vec<(Param, f64)>> {
         if let Some(n) = self.count() {

@@ -104,9 +104,17 @@ pub(super) fn run_inverse(spec: &McSpec, o: &runs::RunOpts) -> Result<McResult> 
             continue;
         }
         let t = &spec.tols[x.tol];
+        // 公称（0）を含まない範囲は、公称から遠い端だけを、近い端までの間で締める。近い端がもう上限を超えていれば締めようがない
+        let near = near_end(t);
+        if near != 0.0 && merit_at(spec, x.tol, near).0 > limit {
+            invalid!(
+                "tolerance {} ({}): the range [{}, {}] leaves out 0, and its end nearest to 0 already exceeds the inverse limit {limit} (skip this tolerance)",
+                x.tol, t.label, t.lo, t.hi
+            );
+        }
         for (hi, e, v) in [(false, &x.lo, t.lo), (true, &x.hi, t.hi)] {
             let over = e.as_ref().is_none_or(|e| !(e.merit <= limit));
-            if v != 0.0 && over {
+            if v != near && over {
                 jobs.push((x.tol, hi));
             }
         }
@@ -114,7 +122,13 @@ pub(super) fn run_inverse(spec: &McSpec, o: &runs::RunOpts) -> Result<McResult> 
     let solved: Vec<Result<(f64, Eval, usize)>> = par::map(&jobs, |&(i, hi)| {
         let t = &spec.tols[i];
         let v0 = if hi { t.hi } else { t.lo };
-        solve_side(spec, i, v0, nominal.merit, limit, inv.rtol)
+        let near = near_end(t);
+        let start = if near == 0.0 {
+            nominal.merit
+        } else {
+            merit_at(spec, i, near).0
+        };
+        solve_side(spec, i, (near, start), v0, limit, inv.rtol)
     });
     let mut tols = spec.tols.clone();
     let mut out: Vec<InverseTol> = spec
@@ -187,18 +201,23 @@ fn merit_at(spec: &McSpec, i: usize, v: f64) -> (f64, Option<Eval>) {
     }
 }
 
-/// 公差 i の端 v0（評価関数が上限を超える）と 0（公称、上限より下）の間で、評価関数が上限 limit になる値を、挟み込みを
+/// 公差 t の範囲の中で公称（0）に最も近い値
+fn near_end(t: &Tol) -> f64 {
+    0f64.clamp(t.lo, t.hi)
+}
+
+/// 公差 i の端 v0（評価関数が上限を超える）と、公称の側の端 near（値と評価関数。上限以下）の間で、評価関数が上限 limit になる値を、挟み込みを
 /// 保つ割線法（Illinois 法、割線が使えなければ二分）で求める。（値, その評価, 評価の数）
 fn solve_side(
     spec: &McSpec,
     i: usize,
+    (near, start): (f64, f64),
     v0: f64,
-    nominal: f64,
     limit: f64,
     rtol: f64,
 ) -> Result<(f64, Eval, usize)> {
     let tol = rtol * limit.abs().max(f64::MIN_POSITIVE);
-    let (mut a, mut fa) = (0.0, nominal - limit);
+    let (mut a, mut fa) = (near, start - limit);
     let (mut b, mut fb) = (v0, merit_at(spec, i, v0).0 - limit);
     let mut n = 1;
     let mut side = 0i8;
@@ -246,13 +265,13 @@ fn solve_side(
             break;
         }
     }
-    // 収まらなければ上限を超えない側の最後の値（公称まで締める）
+    // 収まらなければ上限を超えない側の最後の値（公称の側の端まで締める）
     match best {
         Some((c, e)) => Ok((c, e, n)),
         None => {
-            let (_, e) = merit_at(spec, i, 0.0);
+            let (_, e) = merit_at(spec, i, near);
             let e = e.ok_or("inverse sensitivity: the nominal system cannot be evaluated")?;
-            Ok((0.0, e, n + 1))
+            Ok((near, e, n + 1))
         }
     }
 }

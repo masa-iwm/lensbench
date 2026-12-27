@@ -3,6 +3,7 @@
 //!
 //! - 順次の系の面は、大域の座標で同じ所・同じ形の面（往復で 2 回通る面、BS の別の経路の同じ面）を 1 つの面にまとめる。
 //!   同じかどうかは、頂点・軸（向きは逆でもよい）と、面の上の点が相手の面の上に乗ることで見る（[`SAME_TOL`]）。
+//!   働きの違う面（理想レンズとダミー面など）と、向きの違う開口は、同じ所にあっても別の面。
 //!   同じ系の中で反射を挟まずに続く面（間隔 0 で重ねた ND・開口、接したレンズ）は、同じ所にあっても別の面のまま
 //! - 玉は、ガラスを挟む 2 面ごとの区間（[`Region`]）でつながった面の集まり。区間の縁は OpticStudio の玉の形と同じ:
 //!   面の形はクリア半径＋チップゾーン（[`System::flat_from`]）まで、その外は玉の半径（[`System::lens_radius`]）まで
@@ -15,7 +16,8 @@
 //! 面の名前は、展開の面の出どころ（[`SurfOrigin::face`]）の [`FaceId`]。まとめた面はどの名前・どの系の面から来たかを
 //! 全部持つ（[`Face::refs`]）。面の両側の媒質は、面の局所座標の −z 側（[`Face::minus`]）と +z 側（[`Face::plus`]）。
 
-use crate::{expand, Env, ExpandOpts, Expansion, FaceId, Project, SurfOrigin};
+use crate::{expand, scene_aperture, Env, ExpandOpts, Expansion, FaceId, Project, SurfOrigin};
+use lensbench_core::action::Action;
 use lensbench_core::material::Material;
 use lensbench_core::math::{add, col, dot, mtv, mv, norm, sub, V3};
 use lensbench_core::surface::{Aperture, Surface};
@@ -307,8 +309,12 @@ fn same_place<'a>(g: &'a Face, f: &Frame, d: &Surface, extent: f64) -> Option<(&
     if 1.0 - c.abs() > SAME_TOL {
         return None;
     }
-    // 面の上の点が相手の面に乗る（小さい方の半径の中の点）
-    let r = extent.min(*e2);
+    // 面の上の点が相手の面に乗る（小さい方の半径の中の点。半径の決まっていない面は、もう片方の半径で比べる）
+    let r = match (extent > 0.0, *e2 > 0.0) {
+        (true, true) => extent.min(*e2),
+        (false, false) => 1.0,
+        _ => extent.max(*e2),
+    };
     let (sh, sh2) = (d.shape(), surface.shape());
     let pts = [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (-0.7, 0.7), (0.5, -0.5)];
     let ok = pts.iter().all(|&(u, v)| {
@@ -320,6 +326,18 @@ fn same_place<'a>(g: &'a Face, f: &Frame, d: &Surface, extent: f64) -> Option<(&
         (z.is_nan() && z2.is_nan()) || (q[2] - z2).abs() <= SAME_TOL * scale
     });
     ok.then_some((surface, c < 0.0))
+}
+
+/// 面の働きの種類。境界の屈折・反射と複屈折材の境界は同じ種類（1 つの面を、経路によって通ったり反射したりする）
+fn works(d: &Surface) -> u8 {
+    match d.action() {
+        Action::Refract | Action::Reflect { .. } | Action::Birefringent(_) => 0,
+        Action::Paraxial { .. } => 1,
+        Action::Jones(_) => 2,
+        Action::Binary2(_) => 3,
+        Action::Fresnel(_) => 4,
+        Action::User(_) => 5,
+    }
 }
 
 /// 順次の系の面 1 つを光が通るところ（場面の面にするか、場面の面と比べるもの）
@@ -450,7 +468,7 @@ fn kind_of(s: &System, j: usize, before: &Material, after: &Material) -> Option<
         ObjectKind::Mirror
     } else if j == s.stop() || !matches!(d.ap, Aperture::None | Aperture::Floating { .. }) {
         ObjectKind::Stop
-    } else if !matches!(d.action(), lensbench_core::action::Action::Refract) && !partial {
+    } else if !matches!(d.action(), Action::Refract) && !partial {
         ObjectKind::Plane
     } else if partial || !d.coat.is_empty() {
         // 空気中の膜の面: 膜の R・T で反射・透過・吸収する厚さ 0 の板。理想の BS の分ける面は、通る経路では膜の
@@ -813,7 +831,7 @@ impl Scene {
     }
 
     /// 系の面 d の通り p と同じ所・同じ形の光学面: (場面の面, 局所の z が逆向きか)。同じ系で通ったばかりで、その後に
-    /// 反射していない面（[`Walk`]）は別の面。同じ所に重なった面がいくつもあれば、両側の媒質・膜・開口の合う数が
+    /// 反射していない面（[`Walk`]）は別の面。同じ所に重なった面がいくつもあれば、両側の媒質・膜・開口・働きの合う数が
     /// 最も多い面で、同じ数なら光が先に当たる面（同じ膜の板を重ねて往復すると、戻りは逆の順に通る）
     fn find_same(&self, p: &Pass, d: &Surface, walk: &Walk) -> Option<(usize, bool)> {
         let hits = self.faces.iter().enumerate().filter_map(|(k, g)| {
@@ -821,10 +839,17 @@ impl Scene {
                 return None;
             }
             let (surface, flipped) = same_place(g, &p.frame, d, p.extent)?;
+            let same_ap = scene_aperture::same(g, surface.ap, &p.frame, d.ap);
+            // 理想レンズ・偏光の面・回折の面などと、ただの面は別の物。同じ値の開口でも向きが違えば別の開口
+            let turned = p.kind == ObjectKind::Stop && surface.ap == d.ap && !same_ap;
+            if works(d) != works(surface) || turned {
+                return None;
+            }
             let (a, b) = p.media(flipped);
             let score = usize::from(same_mat(&g.minus, a) && same_mat(&g.plus, b))
                 + usize::from(g.coat == d.coat)
-                + usize::from(surface.ap == d.ap);
+                + usize::from(same_ap)
+                + usize::from(works(d) != 0 && d.action() == surface.action());
             let rank = g.stack.map_or(0.0, |s| stack_rank(&self.faces, s, p.dir));
             Some((score, rank, k, flipped))
         });

@@ -420,3 +420,58 @@ fn a_coated_plane_is_named_after_its_block() {
         .collect();
     assert!(names.contains(&(ObjectKind::Plane, "ND")), "{names:?}");
 }
+
+/// 別々の光束の系を 1 つずつ足した場面の、面の数（検出器を除く）
+fn faces_of(systems: &[&str]) -> usize {
+    let mut sc = Scene::default();
+    for (i, b) in systems.iter().enumerate() {
+        let blocks = format!(r#"[{b}, {{"type": "air", "t": 20}}]"#);
+        let x = expansions(&project(&blocks, ""), &env()).unwrap();
+        sc.add_system(&i.to_string(), &x[0].1.system, None).unwrap();
+    }
+    sc.finish().unwrap();
+    (sc.faces.iter())
+        .filter(|f| sc.objects[f.object].kind != ObjectKind::Detector)
+        .count()
+}
+
+/// 同じ頂点でも、働きの違う面・向きの違う開口・形の違う面は 1 枚にまとめない。同じ物はまとめる
+#[test]
+fn different_things_at_one_place_stay_apart() {
+    let behind = |s: &str| {
+        format!(
+            r#"{{"type": "stop", "semi": 2}}, {{"type": "air", "t": 10}}, {{"type": "surfaces", "surfaces": [{s}]}}"#
+        )
+    };
+    let count = |a: &str, b: &str| faces_of(&[&behind(a), &behind(b)]) - 1;
+    // 働き: 開口の面と、同じ開口の理想レンズ・偏光の面
+    let hole = r#"{"aperture": {"type": "circular", "max": 3}}"#;
+    let ideal =
+        r#"{"aperture": {"type": "circular", "max": 3}, "action": {"paraxial": {"f": 50}}}"#;
+    let jones = r#"{"aperture": {"type": "circular", "max": 3},
+        "action": {"jones": {"matrix": [1, 0, 0, 0, 0, 0, 0, 0]}}}"#;
+    for (i, a) in [hole, ideal, jones].iter().enumerate() {
+        for (k, b) in [hole, ideal, jones].iter().enumerate() {
+            assert_eq!(count(a, b), if i == k { 1 } else { 2 }, "{a} {b}");
+        }
+    }
+    // 開口: 軸のまわりに回した矩形は、90° なら別の開口、中心の対称な 180° なら同じ開口
+    let slit = |deg: f64, dx: f64| {
+        format!(
+            r#"{{"coordinate_break": {{"tilt": [0, 0, {deg}]}}}},
+               {{"aperture": {{"type": "rect", "hx": 1, "hy": 3, "dx": {dx}}}}}"#
+        )
+    };
+    assert_eq!(count(&slit(0.0, 0.0), &slit(0.0, 0.0)), 1);
+    assert_eq!(count(&slit(0.0, 0.0), &slit(180.0, 0.0)), 1);
+    assert_eq!(count(&slit(0.0, 0.0), &slit(90.0, 0.0)), 2);
+    assert_eq!(count(&slit(0.0, 0.5), &slit(180.0, 0.5)), 2);
+    assert_eq!(count(&slit(0.0, 0.5), &slit(180.0, -0.5)), 1);
+    // 形: 半径の決まっていない（0 の）面でも、曲率を比べる
+    let film =
+        |r: f64, semi: f64| format!(r#"{{"coating": "I.5", "radius": {r}, "semi": {semi}}}"#);
+    for (a, b) in [(0.0, 0.0), (0.0, 4.0), (4.0, 0.0)] {
+        assert_eq!(count(&film(50.0, a), &film(50.0, b)), 1);
+        assert_eq!(count(&film(50.0, a), &film(-30.0, b)), 2, "{a} {b}");
+    }
+}

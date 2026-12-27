@@ -579,7 +579,11 @@ impl McResult {
         tols.iter()
             .enumerate()
             .map(|(i, t)| {
-                let c = 0.5 * (t.lo + t.hi);
+                // 逆公差で締めたなら、試行はその範囲で引いてある
+                let (lo, hi) = (self.inverse.as_ref())
+                    .and_then(|v| v.iter().find(|x| x.tol == i))
+                    .map_or((t.lo, t.hi), |x| (x.lo, x.hi));
+                let c = 0.5 * (lo + hi);
                 let d: Vec<f64> = ok.iter().map(|x| x.deltas[i]).collect();
                 let a: Vec<f64> = d.iter().map(|x| (x - c).abs()).collect();
                 (pearson(&d, &m), pearson(&a, &m))

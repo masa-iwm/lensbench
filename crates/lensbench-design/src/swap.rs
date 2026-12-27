@@ -17,7 +17,7 @@
 //!
 //! 候補の焦点距離はカタログの値（無ければ玉の .zmx の主波長の近軸の値）、径は面の半径の最大の 2 倍。
 
-use crate::var_link::Place;
+use crate::var_link::{floor_gap, Place};
 use lensbench_analysis::sweep::RmsRef;
 use lensbench_core::catalog::{LensCatalog, VendorKey};
 use lensbench_core::elements::{self, Kind as EKind};
@@ -882,7 +882,6 @@ impl<'a> SwapSearch<'a> {
                 Ok(Place::read(k, &systems[k], spec, q))
             };
             let at = place(c)?;
-            let param = at.param;
             if cfg.is_none() {
                 // 共通の変数は全状態で同じ面のパラメータ（合わさった間隔なら、ほかの分も同じ）でなければならない
                 for k in 1..systems.len() {
@@ -894,15 +893,12 @@ impl<'a> SwapSearch<'a> {
                     }
                 }
             }
-            let mut var = Var::new(param);
+            let (lo, hi) = range.unwrap_or((f64::NEG_INFINITY, f64::INFINITY));
+            let mut var = at.alone(lo, hi);
             if let Some(k) = cfg {
                 var.configs = Some(vec![k]);
             }
-            if let Some((lo, hi)) = range {
-                let (lo, hi) = at.range(lo, hi);
-                var = var.bounds(lo, hi);
-            }
-            pr.vars.push(var);
+            pr.vars.push(floor_gap(&pr.configs, var, spec)?);
         }
         pr.add_default(self.spec.merit.core(), rings, self.spec.reference.core());
         let n_image = pr.terms.len();
@@ -1213,6 +1209,7 @@ impl<'a> SwapSearch<'a> {
             let mut pr = pr0.clone();
             // 共通の変数は全状態に、状態ごとの変数はその状態に入れる
             let mut set: Vec<Vec<(Param, f64)>> = vec![Vec::new(); pr.configs.len()];
+            // 書いた値は名前の指す物だけの値（光の進む向き。範囲と同じ）
             for (name, &v) in st.iter() {
                 let qs: Vec<usize> = (0..names.len()).filter(|&q| &names[q].0 == name).collect();
                 if qs.is_empty() {
@@ -1221,9 +1218,11 @@ impl<'a> SwapSearch<'a> {
                     ));
                 }
                 for q in qs {
+                    let (sign, rest) = pr.vars[q].own;
+                    let to = (pr.vars[q].param, sign * (v + rest));
                     match names[q].1 {
-                        None => set.iter_mut().for_each(|x| x.push((pr.vars[q].param, v))),
-                        Some(k) => set[k].push((pr.vars[q].param, v)),
+                        None => set.iter_mut().for_each(|x| x.push(to)),
+                        Some(k) => set[k].push(to),
                     }
                 }
             }
@@ -1276,9 +1275,7 @@ impl<'a> SwapSearch<'a> {
                 param: s.param_name(v.param),
                 x0: fin(r.x0[q]),
                 x: fin(r.x[q]),
-                own: (pr.configs[k.unwrap_or(0)].param_rest(name))
-                    .filter(|rest| *rest != 0.0)
-                    .and_then(|rest| fin(r.x[q] - rest)),
+                own: fin(v.own_value(r.x[q])).filter(|_| v.own != (1.0, 0.0)),
                 state: k.map(|k| self.spec.states[k].clone()),
             })
             .collect();
@@ -1467,20 +1464,13 @@ fn var_param(s: &System, gaps: &[Gap], spec: &str) -> lensbench_core::Result<Par
     if let Some((id, k)) = spec.rsplit_once('.') {
         let hits: Vec<&Gap> = gaps.iter().filter(|g| g.0 == id.trim()).collect();
         if !hits.is_empty() && k.trim().eq_ignore_ascii_case("t") {
-            let (surf, sign) = match hits.as_slice() {
-                [h] => (h.1, h.2),
-                _ => {
-                    return Err(format!(
-                        "air {id} is passed twice (move the round-trip gap with the group shift)"
-                    )
-                    .into())
-                }
+            let [hit] = hits.as_slice() else {
+                return Err(format!(
+                    "air {id} is passed twice (move the round-trip gap with the group shift)"
+                )
+                .into());
             };
-            if sign < 0.0 {
-                return Err(
-                    format!("air {id} is after a mirror (move it with the group shift)").into(),
-                );
-            }
+            let surf = hit.1;
             if !s.surfaces[surf].t.is_finite() {
                 return Err(format!("air {id} is the object distance (infinity)").into());
             }

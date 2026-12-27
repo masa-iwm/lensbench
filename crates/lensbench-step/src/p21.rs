@@ -76,7 +76,6 @@ impl StepFile {
         let Some(data) = text[from..].find("DATA;").map(|k| k + from) else {
             return Err("no DATA section in the STEP".into());
         };
-        let unit_mm = unit_mm(&text);
         let body = &text[data + 5..];
         let b = body.as_bytes();
         let mut ents = HashMap::new();
@@ -110,6 +109,7 @@ impl StepFile {
             }
             i = end + 1;
         }
+        let unit_mm = unit_mm(&ents);
         let rad = unit_rad(&ents);
         if rad != 1.0 {
             for e in ents.values_mut() {
@@ -296,44 +296,93 @@ pub fn split(body: &str) -> Option<(&str, Vec<&str>)> {
     Some((ty, args))
 }
 
-/// 長さの単位（mm へ）。`'INCH'`・SI の mm・cm・m（無ければ mm）
-fn unit_mm(text: &str) -> f64 {
-    let upper: String = text
-        .chars()
-        .filter(|c| !c.is_whitespace())
-        .map(|c| c.to_ascii_uppercase())
-        .collect();
-    if upper.contains("'INCH'") {
-        25.4
-    } else if upper.contains("SI_UNIT(.MILLI.,.METRE.)") {
-        1.0
-    } else if upper.contains("SI_UNIT(.CENTI.,.METRE.)") {
-        10.0
-    } else if upper.contains("SI_UNIT($,.METRE.)") {
-        1000.0
-    } else {
-        1.0
-    }
+/// 実体 id の部分 name の値
+fn part_of<'a>(ents: &'a HashMap<u64, Entity>, id: u64, name: &str) -> Option<&'a [Arg]> {
+    let (_, a) = ents.get(&id)?.parts.iter().find(|(n, _)| n == name)?;
+    Some(a)
 }
 
-/// 角度の単位（rad へ）。形の文脈（`GLOBAL_UNIT_ASSIGNED_CONTEXT`）が使う `PLANE_ANGLE_UNIT` が変換の単位（度など）なら
-/// その倍率、SI か書いて無ければ 1（ファイルに定義だけがあって使っていない度は見ない）
-fn unit_rad(ents: &HashMap<u64, Entity>) -> f64 {
-    let part = |id: u64, name: &str| -> Option<&[Arg]> {
-        let (_, a) = ents.get(&id)?.parts.iter().find(|(n, _)| n == name)?;
-        Some(a)
-    };
-    let mut ctx: Vec<u64> = (ents.iter())
-        .filter(|(_, e)| (e.parts.iter()).any(|(n, _)| n == "GLOBAL_UNIT_ASSIGNED_CONTEXT"))
-        .map(|(id, _)| *id)
+/// 形の文脈（`GLOBAL_UNIT_ASSIGNED_CONTEXT`）が使う、部分 kind を持つ単位。ファイルに定義だけがあって使っていない単位は見ない
+fn used_unit(ents: &HashMap<u64, Entity>, kind: &str) -> Option<u64> {
+    const CTX: &str = "GLOBAL_UNIT_ASSIGNED_CONTEXT";
+    let mut ctx: Vec<u64> = (ents.keys().copied())
+        .filter(|c| part_of(ents, *c, CTX).is_some())
         .collect();
     ctx.sort_unstable();
-    let unit = ctx.into_iter().find_map(|c| {
-        let units = part(c, "GLOBAL_UNIT_ASSIGNED_CONTEXT")?.first()?.list()?;
-        (units.iter().filter_map(Arg::r)).find(|u| part(*u, "PLANE_ANGLE_UNIT").is_some())
-    });
+    ctx.into_iter().find_map(|c| {
+        let units = part_of(ents, c, CTX)?.first()?.list()?;
+        (units.iter().filter_map(Arg::r)).find(|u| part_of(ents, *u, kind).is_some())
+    })
+}
+
+/// 実体の文 body の中の、型つきの値・部分 `name(…)` の括弧の中（中に括弧の無いもの。`name` で始まる長い名前は飛ばす）
+fn typed<'a>(body: &'a str, name: &str) -> Option<&'a str> {
+    (body.match_indices(name)).find_map(|(i, _)| {
+        let v = body[i + name.len()..].trim_start().strip_prefix('(')?;
+        Some(v.split_once(')')?.0.trim())
+    })
+}
+
+/// 長さの単位（mm へ）。形の文脈が使う `LENGTH_UNIT` の倍率。文脈に長さの単位が無いファイルは、書いてあるインチ・SI の
+/// 単位から（どれも無ければ mm）
+fn unit_mm(ents: &HashMap<u64, Entity>) -> f64 {
+    if let Some(k) = used_unit(ents, "LENGTH_UNIT").and_then(|u| length_mm(ents, u, 0)) {
+        return k;
+    }
+    let mut ids: Vec<u64> = ents.keys().copied().collect();
+    ids.sort_unstable();
+    let known = |name: &str| {
+        (ids.iter())
+            .filter(|id| part_of(ents, **id, name).is_some())
+            .find_map(|id| length_mm(ents, *id, 0))
+    };
+    known("CONVERSION_BASED_UNIT")
+        .or_else(|| known("SI_UNIT"))
+        .unwrap_or(1.0)
+}
+
+/// 長さの単位の実体 id の倍率（mm へ）。長さの単位でなければ None
+fn length_mm(ents: &HashMap<u64, Entity>, id: u64, depth: usize) -> Option<f64> {
+    let e = ents.get(&id)?;
+    if let Some(a) = part_of(ents, id, "CONVERSION_BASED_UNIT") {
+        // CONVERSION_BASED_UNIT('INCH',#n)、#n=LENGTH_MEASURE_WITH_UNIT(LENGTH_MEASURE(25.4),#mm)
+        let by_measure = || {
+            let m = ents.get(&a.get(1)?.r()?)?;
+            let k: f64 = typed(&m.body, "LENGTH_MEASURE")?.parse().ok()?;
+            let base = (m.parts.iter().flat_map(|(_, a)| a)).find_map(Arg::r)?;
+            // 単位が自分を元にする壊れたファイルで止まる
+            let base = (depth < 4).then(|| length_mm(ents, base, depth + 1))??;
+            Some(k * base).filter(|k| k.is_finite() && *k > 0.0)
+        };
+        let name = typed(&e.body, "CONVERSION_BASED_UNIT")?;
+        let inch = || {
+            let n = name.split('\'').nth(1)?.trim();
+            n.eq_ignore_ascii_case("INCH").then_some(25.4)
+        };
+        return by_measure().or_else(inch);
+    }
+    part_of(ents, id, "SI_UNIT")?;
+    let (prefix, unit) = typed(&e.body, "SI_UNIT")?.split_once(',')?;
+    if unit.trim() != ".METRE." {
+        return None;
+    }
+    Some(match prefix.trim() {
+        "$" => 1e3,
+        ".KILO." => 1e6,
+        ".DECI." => 1e2,
+        ".CENTI." => 10.0,
+        ".MILLI." => 1.0,
+        ".MICRO." => 1e-3,
+        ".NANO." => 1e-6,
+        _ => return None,
+    })
+}
+
+/// 角度の単位（rad へ）。形の文脈が使う `PLANE_ANGLE_UNIT` が変換の単位（度など）ならその倍率、SI か書いて無ければ 1
+fn unit_rad(ents: &HashMap<u64, Entity>) -> f64 {
     // CONVERSION_BASED_UNIT('DEGREE',#n)、#n=PLANE_ANGLE_MEASURE_WITH_UNIT(PLANE_ANGLE_MEASURE(0.01745…),#rad)
-    unit.and_then(|u| part(u, "CONVERSION_BASED_UNIT")?.get(1)?.r())
+    used_unit(ents, "PLANE_ANGLE_UNIT")
+        .and_then(|u| part_of(ents, u, "CONVERSION_BASED_UNIT")?.get(1)?.r())
         .and_then(|m| {
             let (_, v) = (ents.get(&m)?.body).split_once("PLANE_ANGLE_MEASURE(")?;
             v.split_once(')')?.0.trim().parse::<f64>().ok()
@@ -758,5 +807,35 @@ mod tests {
         }
         let inch = "DATA;\n#1=CONVERSION_BASED_UNIT( 'INCH' ,#2);\nENDSEC;";
         assert_eq!(StepFile::parse(inch).unwrap().unit_mm(), 25.4);
+    }
+
+    /// 長さの単位は形の文脈が使うものだけを見る（インチの定義や文字があるだけの mm のファイルを拡大しない）
+    #[test]
+    fn the_length_unit_is_the_one_the_shapes_use() {
+        let mm = |used: &str| {
+            let t = format!(
+                "HEADER;\nFILE_NAME('INCH');\nENDSEC;\nDATA;\n\
+#1=(LENGTH_UNIT()NAMED_UNIT(*)SI_UNIT(.MILLI.,.METRE.));\n\
+#2=LENGTH_MEASURE_WITH_UNIT(LENGTH_MEASURE(25.4),#1);\n\
+#3=(CONVERSION_BASED_UNIT('INCH',#2)LENGTH_UNIT()NAMED_UNIT(#9));\n\
+#4=(LENGTH_UNIT()NAMED_UNIT(*)SI_UNIT( $ , .METRE. ));\n\
+#5=(CONVERSION_BASED_UNIT('FOOT',#6)LENGTH_UNIT()NAMED_UNIT(#9));\n\
+#6=(LENGTH_MEASURE_WITH_UNIT()MEASURE_WITH_UNIT(LENGTH_MEASURE(0.3048),#4));\n\
+#7=(LENGTH_UNIT()NAMED_UNIT(*)SI_UNIT(.CENTI.,.METRE.));\n\
+#8=(CONVERSION_BASED_UNIT('LOOP',#10)LENGTH_UNIT()NAMED_UNIT(#9));\n\
+#10=LENGTH_MEASURE_WITH_UNIT(LENGTH_MEASURE(2.),#8);\n\
+#11=(NAMED_UNIT(*)PLANE_ANGLE_UNIT()SI_UNIT($,.RADIAN.));\n\
+#12=(GEOMETRIC_REPRESENTATION_CONTEXT(3)GLOBAL_UNIT_ASSIGNED_CONTEXT((#11,{used}))REPRESENTATION_CONTEXT('INCH',''));\n\
+#13=PRODUCT('INCH','','',());\nENDSEC;"
+            );
+            StepFile::parse(&t).unwrap().unit_mm()
+        };
+        assert_eq!(mm("#1"), 1.0);
+        assert_eq!(mm("#3"), 25.4);
+        assert_eq!(mm("#4"), 1000.0);
+        assert!((mm("#5") - 304.8).abs() < 1e-9);
+        assert_eq!(mm("#7"), 10.0);
+        // 自分を元にする壊れた単位でも止まる
+        assert!(mm("#8") > 0.0);
     }
 }

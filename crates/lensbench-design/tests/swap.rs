@@ -1233,3 +1233,70 @@ fn the_object_gap_is_written_to_the_object_distance() {
     assert!(notes.is_empty(), "{notes:?}");
     assert!((q.object_distance.unwrap() + front - x).abs() < 1e-9);
 }
+
+/// 奇数枚のミラーの後ろの空気も、範囲・出発点・結果を光の進む向きの長さで書く
+#[test]
+fn gaps_after_a_mirror_are_in_the_direction_of_light() {
+    let (p, dir) = project();
+    let c = cat();
+    let with = |at: serde_json::Value| {
+        let mut v = serde_json::to_value(&p).unwrap();
+        let b = v["blocks"].as_array_mut().unwrap();
+        let k = b.iter().position(|b| b["id"] == "A").unwrap();
+        for (i, x) in at.as_array().unwrap().iter().enumerate() {
+            b.insert(k + i, x.clone());
+        }
+        Project::from_json(&v.to_string()).unwrap()
+    };
+    let air = json!({"type": "air", "id": "front", "t": 40});
+    let straight = with(json!([air]));
+    let mirrored = with(json!([{"type": "mirror", "surface": {"semi": 30}, "fold": [45, 0]}, air]));
+    let run = |p: &Project, vars: &[&str], starts: &[f64]| {
+        let mut sp = spec(vec![slot("A")]);
+        sp.vars = vars.iter().map(|v| (*v).into()).collect();
+        sp.starts = (starts.iter())
+            .map(|x| [("bfl.t".to_string(), *x)].into_iter().collect())
+            .collect();
+        let s = SwapSearch::new(p, &env(dir.clone()), &c, sp).unwrap();
+        let r = s.eval(0).unwrap();
+        let (q, notes) = s.fitted_project(&r).unwrap();
+        assert!(notes.is_empty(), "{notes:?}");
+        let v = &r
+            .fit
+            .as_ref()
+            .unwrap_or_else(|| panic!("{:?}", r.error))
+            .vars[0];
+        let q = serde_json::to_value(&q).unwrap();
+        let written = (q["blocks"].as_array().unwrap().iter())
+            .find(|b| b["id"] == "bfl")
+            .map(|b| b["t"].as_f64().unwrap());
+        assert_eq!(written, v.own());
+        v.own().unwrap()
+    };
+    // 折り曲げただけなので、最良の後ろの間隔は同じ
+    let want = run(&straight, &["bfl.t=1:200"], &[]);
+    assert!(want > 1.0 && want < 200.0, "{want}");
+    for starts in [&[][..], &[20.0], &[60.0, 5.0]] {
+        let x = run(&mirrored, &["bfl.t=1:200"], starts);
+        assert!((x - want).abs() < 1e-3 * want, "{starts:?}: {x} {want}");
+    }
+    let hi = want / 2.0;
+    let x = run(&mirrored, &[&format!("bfl.t=1:{hi}")], &[2.0]);
+    assert!((x - hi).abs() < 1e-9, "{x} {hi}");
+    // 発散する系では、下限を書かない間隔は 0 で止まる
+    for p in [&straight, &mirrored] {
+        let mut stopped = 0;
+        let mut sp = spec(vec![slot("A"), slot("B")]);
+        sp.vars = vec!["bfl.t".into()];
+        let s = SwapSearch::new(p, &env(dir.clone()), &c, sp).unwrap();
+        for i in 0..s.count() {
+            let r = s.eval(i).unwrap();
+            if let Some(f) = &r.fit {
+                let x = f.vars[0].own().unwrap();
+                assert!(x >= 0.0, "{r:?}");
+                stopped += usize::from(x == 0.0);
+            }
+        }
+        assert!(stopped > 0);
+    }
+}

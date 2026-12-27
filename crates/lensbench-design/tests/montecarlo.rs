@@ -687,3 +687,68 @@ fn surrogate_linked_compensator() {
         &[last, Param::new(2, Kind::Thick), Param::new(1, Kind::Thick)],
     ));
 }
+
+/// 逆感度で、公称（0）を含まない範囲は遠い端だけを、範囲の中で締める（前は近い端を 0 と間で解いて範囲を広げ、
+/// 遠い端が近い端を越えると止まった）。相関係数の中心も締めた範囲のもの
+#[test]
+fn inverse_tightens_a_range_without_zero_inside_it() {
+    use lensbench_design::montecarlo::{Inverse, InverseTarget};
+    let s = load("A0");
+    let q = Param::new(s.image() - 1, Kind::Thick);
+    let run = |lo: f64, hi: f64, limit: f64| {
+        let mut t = Tol::pm("defocus", q, 0.0);
+        (t.lo, t.hi) = (lo, hi);
+        let mut spec = McSpec::new(problem(&s), vec![t]);
+        spec.trials = 12;
+        spec.seed = 3;
+        spec.inverse = Some(Inverse::new(InverseTarget::Limit(limit)));
+        tolerance::run(&spec).map(|r| (r, spec.tols.clone()))
+    };
+    // 焦点のずれだけの評価関数（端ほど大きい向き）を、1 つの範囲の両端から
+    let at = |v: f64| {
+        problem(
+            &s.with_params_fast(&[(q, s.get_param(q).unwrap() + v)])
+                .unwrap(),
+        )
+        .merit(&[])
+        .unwrap()
+    };
+    let sign = if at(1.0) > at(-1.0) { 1.0 } else { -1.0 };
+    let (near, far) = (sign * 0.5, sign * 1.0);
+    let limit = 0.5 * (at(near) + at(far));
+    assert!(at(near) < limit && limit < at(far));
+    let (r, tols) = run(near.min(far), near.max(far), limit).unwrap();
+    let x = &r.inverse.as_ref().unwrap()[0];
+    let (kept, moved) = if sign > 0.0 {
+        (x.lo, x.hi)
+    } else {
+        (x.hi, x.lo)
+    };
+    assert_eq!(kept, near);
+    assert!(
+        (moved - near) * sign > 0.0 && (far - moved) * sign > 0.0,
+        "{x:?}"
+    );
+    assert!((at(moved) - limit).abs() < 1e-6 * limit);
+    assert_eq!(x.tightened, [sign < 0.0, sign > 0.0]);
+    // 相関の中心は締めた範囲
+    let mid = 0.5 * (x.lo + x.hi);
+    let dist: Vec<f64> = r.trials.iter().map(|t| (t.deltas[0] - mid).abs()).collect();
+    let m: Vec<f64> = r
+        .trials
+        .iter()
+        .map(|t| t.eval.as_ref().unwrap().merit)
+        .collect();
+    let mean = |v: &[f64]| v.iter().sum::<f64>() / v.len() as f64;
+    let (a, b) = (mean(&dist), mean(&m));
+    let cov = |u: &[f64], p: f64, v: &[f64], q: f64| {
+        u.iter().zip(v).map(|(x, y)| (x - p) * (y - q)).sum::<f64>()
+    };
+    let want = cov(&dist, a, &m, b) / (cov(&dist, a, &dist, a) * cov(&m, b, &m, b)).sqrt();
+    assert!((r.correlation(&tols)[0].1 - want).abs() < 1e-12);
+    // 近い端がもう上限を超えていれば、締めようがないと言う
+    let e = run(near.min(far), near.max(far), 0.5 * (at(0.0) + at(near)))
+        .unwrap_err()
+        .to_string();
+    assert!(e.contains("leaves out 0"), "{e}");
+}
