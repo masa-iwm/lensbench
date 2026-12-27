@@ -20,11 +20,14 @@
 - **major** は互換を壊す変更で上がります（名前・引数の意味・返り値の形を変える、消す）。
 - 互換を壊す前に、まず古い使い方を**非推奨**にします。非推奨の間は古い使い方も動き、呼ぶと `DeprecationWarning` で
   新しい使い方を知らせます。非推奨の期間は、少なくとも 1 つの minor 版、かつ 30 日です。その後の major 版で消します。
-- 変更はこの文書の「変更履歴」に書きます。スクリプトの頭で `assert lb.API_VERSION[0] == 5` のように確かめられます。
+- 変更はこの文書の「変更履歴」に書きます。スクリプトの頭で `assert lb.API_VERSION[0] == 6` のように確かめられます。
 - 返り値の dict に**キーが増える**のは互換の範囲です（dict を丸ごと比べるテストは、使うキーだけ比べてください）。
 
 ### 変更履歴
 
+- **6.0**: 非推奨だった `System.analyze`・`System.analyze_file` を消した（`System.run`・`System.run_file` を使う。前と同じリストで
+  受けるなら `raw=True`）。`read_batch`・`run_batch` の再開は、JSON でない `NaN`・`Infinity` を含む古い版の行を読まない
+  （[壊れる変更](changes.md)）。型スタブの `System.optimize` の `inactive` を `list[int]` に直した（返る値は前から番号）
 - **5.0**: 互換を壊す変更（非推奨の期間を置かずに変えた）。`System.mech_check`・`System.range_check` の引数 `grid` を消して `rays`
   （瞳の光線の数）にした。`System.zernike`・`System.zernike_field` の `kind` のデフォルトを `standard` から `fringe` にした
   （[壊れる変更](changes.md)）。足したもの: 解析のメソッド `System.irradiance`（像面・センサの照度分布。プロジェクトの光源を使うときは

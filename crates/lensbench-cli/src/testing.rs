@@ -1,7 +1,7 @@
 //! 試験用の口: 結合試験（tests/api.rs）から中の関数を呼ぶ。利用者向けの API ではない
 
 pub use crate::clap_ja::message as clap_message;
-pub use crate::error::{AppError, EXIT_CODES};
+pub use crate::error::{is_closed_output, AppError, EXIT_CODES};
 pub use crate::help_json::{help_json, wants as wants_help_json};
 pub use crate::run::split_command;
 pub use crate::text_out::fmt_f64;

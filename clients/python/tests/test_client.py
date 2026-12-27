@@ -438,3 +438,41 @@ def test_jobs_unwritable_log_fails_the_job_and_runs_the_rest(tmp_path, monkeypat
     bad = {"cmd": [sys.executable, "-c", "pass"], "name": "bad", "log": str(tmp_path / "no" / "such" / "x.log")}
     codes = lc.jobs([bad, [sys.executable, "-c", "pass"]], names=[None, "ok"], parallel=1)
     assert codes == {"bad": -1, "ok": 0}
+
+
+def test_jobs_log_keeps_whole_lines_of_both_streams(tmp_path, monkeypatch):
+    """標準出力と標準エラーを同時にたくさん書く子でも、log に全部の行が欠けずに入る"""
+    import lensbench_client as lc
+
+    monkeypatch.delenv("LENSBENCH_GUI", raising=False)
+    log = tmp_path / "x.log"
+    code = (
+        "import sys, threading\n"
+        "def w(f, c):\n"
+        "    for i in range(3000): f.write(c * 40 + str(i) + '\\n')\n"
+        "ts = [threading.Thread(target=w, args=a) for a in ((sys.stdout, 'o'), (sys.stderr, 'e'))]\n"
+        "[t.start() for t in ts]; [t.join() for t in ts]\n"
+    )
+    assert lc.jobs([{"cmd": [sys.executable, "-c", code], "name": "x", "log": str(log)}]) == {"x": 0}
+    got = log.read_text(encoding="utf-8").splitlines()
+    assert sorted(got) == sorted(c * 40 + str(i) for c in "oe" for i in range(3000))
+
+
+def test_spawn_does_not_leave_a_server_it_can_not_talk_to(tmp_path, monkeypatch):
+    """起動の知らせが読めないとき、起こしたプロセスを残さない"""
+    if os.name == "nt":
+        pytest.skip("sh のスクリプトを exe の代わりにする")
+    exe = tmp_path / "fake"
+    exe.write_text("#!/bin/sh\necho not-json\nexec sleep 60\n")
+    exe.chmod(0o755)
+    made = []
+    popen = subprocess.Popen
+
+    def keep(*a, **kw):
+        made.append(popen(*a, **kw))
+        return made[-1]
+
+    monkeypatch.setattr(subprocess, "Popen", keep)
+    with pytest.raises(ValueError):
+        Client.spawn(ZMX, exe=str(exe))
+    assert made[0].poll() is not None

@@ -166,6 +166,45 @@ pub(crate) fn pipe_path(name: &str) -> String {
     }
 }
 
+/// 本人だけがつなげるソケットを path に作る。前に止まったサーバーの残りのソケットなら置き換える（動いているサーバーや、
+/// ソケットでないファイルがあれば断る）。作ってから権限を絞ると、その間にほかの利用者がつなげるので、本人だけのフォルダの
+/// 中で作って絞ってから、path の名前を付ける
+#[cfg(unix)]
+fn private_socket(path: &str) -> lensbench_core::Result<std::os::unix::net::UnixListener> {
+    use std::os::unix::fs::{DirBuilderExt, FileTypeExt, PermissionsExt};
+    use std::os::unix::net::{UnixListener, UnixStream};
+    use std::sync::atomic::{AtomicU32, Ordering};
+    let at = || lensbench_core::Error::io_at(format!("--pipe {path}"));
+    if let Ok(m) = std::fs::symlink_metadata(path) {
+        if !m.file_type().is_socket() {
+            return Err(format!("--pipe {path} has a file that is not a socket").into());
+        }
+        if UnixStream::connect(path).is_ok() {
+            return Err(format!("--pipe {path} is used by another server").into());
+        }
+        std::fs::remove_file(path).map_err(at())?;
+    }
+    static SEQ: AtomicU32 = AtomicU32::new(0);
+    // ソケットのパスには長さの上限があるので短い名前で
+    let n = SEQ.fetch_add(1, Ordering::Relaxed);
+    let dir = std::path::Path::new(path).with_file_name(format!(".lb{}-{n}", std::process::id()));
+    std::fs::DirBuilder::new()
+        .mode(0o700)
+        .create(&dir)
+        .map_err(at())?;
+    let made = (|| {
+        let tmp = dir.join("s");
+        let l = UnixListener::bind(&tmp)?;
+        std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600))?;
+        // 名前の変更と違い、確かめた後にほかのサーバーが作っていれば断る
+        std::fs::hard_link(&tmp, path)?;
+        Ok(l)
+    })();
+    let _ = std::fs::remove_file(dir.join("s"));
+    let _ = std::fs::remove_dir(&dir);
+    made.map_err(at())
+}
+
 /// パイプで待ち受ける。待ち受けを始めたら ready を呼び、接続ごとにスレッドで conn を呼ぶ
 #[cfg(unix)]
 pub(crate) fn listen_pipe(
@@ -176,30 +215,7 @@ pub(crate) fn listen_pipe(
         + Sync
         + 'static,
 ) -> lensbench_core::Result<()> {
-    use std::os::unix::fs::PermissionsExt;
-    use std::os::unix::net::{UnixListener, UnixStream};
-    let bind = || UnixListener::bind(path);
-    let l = match bind() {
-        Ok(l) => l,
-        Err(e) if e.kind() == std::io::ErrorKind::AddrInUse => {
-            // 前に止まったサーバーの残りのソケットなら消して作り直す（動いているサーバーや、ソケットでない
-            // ファイルがあれば断る）
-            use std::os::unix::fs::FileTypeExt;
-            let sock = std::fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_socket());
-            if !sock {
-                return Err(format!("--pipe {path} has a file that is not a socket").into());
-            }
-            if UnixStream::connect(path).is_ok() {
-                return Err(format!("--pipe {path} is used by another server").into());
-            }
-            lensbench_core::vfs::remove_file(path)
-                .map_err(lensbench_core::Error::io_at(format!("--pipe {path}")))?;
-            bind().map_err(lensbench_core::Error::io_at(format!("--pipe {path}")))?
-        }
-        Err(e) => return Err(lensbench_core::Error::io_at(format!("--pipe {path}"))(e)),
-    };
-    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))
-        .map_err(lensbench_core::Error::io_at(format!("--pipe {path}")))?;
+    let l = private_socket(path)?;
     ready()?;
     let conn = std::sync::Arc::new(conn);
     for c in l.incoming() {

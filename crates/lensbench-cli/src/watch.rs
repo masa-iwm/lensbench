@@ -102,8 +102,12 @@ fn run_once(
             }
             None => None,
         };
-        let (json_out, out) = execute(cli.cmd)?;
+        let (json_out, mut out) = execute(cli.cmd)?;
         if let Some(p) = &save {
+            // 書いた先は一時ファイルでなく --save の名前で知らせる
+            if out["written"] == tmp_path(p).display().to_string() {
+                out["written"] = json!(p.display().to_string());
+            }
             std::fs::rename(tmp_path(p), p).map_err(lensbench_core::Error::io_at(p.display()))?;
         }
         Ok((json_out, out, save))

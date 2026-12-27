@@ -340,3 +340,18 @@ fn gui_is_only_for_local_unrestricted_serve() {
     assert!(testing::parse(&["serve", "--gui", "--allow-remote"]).is_err());
     assert!(testing::parse(&["serve", "--gui", "--root", "."]).is_err());
 }
+
+#[test]
+fn only_a_closed_output_ends_quietly() {
+    use testing::is_closed_output;
+    let unix = "failed printing to stdout: Broken pipe (os error 32)";
+    let win = "failed printing to stdout: The pipe is being closed. (os error 232)";
+    assert!(is_closed_output(unix, false) && is_closed_output(win, true));
+    // 使用中のファイルの誤り（Windows の 32）を含む panic は、成功として終えない
+    let busy = "called `Result::unwrap()` on an `Err` value: The process cannot access the file (os error 32)";
+    assert!(!is_closed_output(busy, true) && !is_closed_output(busy, false));
+    assert!(!is_closed_output(
+        "failed printing to stdout: x (os error 32)",
+        true
+    ));
+}

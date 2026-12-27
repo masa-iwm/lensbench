@@ -112,7 +112,7 @@ impl PySystem {
         n: usize,
         o: &TraceOpts,
     ) -> PyResult<Bound<'py, PyDict>> {
-        let coat = o.pw.map(|_| self.coatings(s)).transpose()?;
+        let coat = o.pw.map(|_| self.coatings(gil, s)).transpose()?;
         let out = gil
             .detach(|| with_threads(o.threads, || compute(s, coat.as_deref(), launch, n, o)))
             .map_err(err)?;

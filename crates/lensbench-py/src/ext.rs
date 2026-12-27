@@ -15,6 +15,7 @@ use std::sync::Arc;
 use lensbench_core::System;
 use pyo3::prelude::*;
 
+pub use crate::interruptible;
 pub use crate::plugin::{arrays_to_py, PyPlugin};
 pub use crate::{
     err, field_sel, obj_out, obj_spec, parse_changes, residual_of, surf_of, wave_index, FieldArg,

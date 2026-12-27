@@ -105,13 +105,10 @@ fn key(k: &Bound<'_, PyAny>) -> PyResult<String> {
     )))
 }
 
-/// A JSON string (written to a file) → Python value. To also read the NaN and Infinity (not JSON) written by older versions,
-/// read with json.loads when serde can't
+/// A JSON string (written to a file) → Python value
 pub(crate) fn loads<'py>(py: Python<'py>, t: &str) -> PyResult<Bound<'py, PyAny>> {
-    match serde_json::from_str::<Value>(t) {
-        Ok(v) => to_py(py, &v),
-        Err(_) => py.import("json")?.call_method1("loads", (t,)),
-    }
+    let v: Value = serde_json::from_str(t).map_err(|e| crate::value_err(format!("JSON: {e}")))?;
+    to_py(py, &v)
 }
 
 /// JSON value → Python value (numbers int or float, objects dict)

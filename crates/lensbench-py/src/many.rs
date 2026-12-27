@@ -52,7 +52,7 @@ pub(crate) fn trace_many<'py>(
             land,
         )?;
         let coat = match o.pw {
-            Some(_) => Some(me.coatings(&s)?),
+            Some(_) => Some(me.coatings(gil, &s)?),
             None => None,
         };
         jobs.push((s, pre, o, coat));

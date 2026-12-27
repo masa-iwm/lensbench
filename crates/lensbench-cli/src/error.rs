@@ -158,6 +158,17 @@ pub(crate) fn exit_code_help() -> String {
     s
 }
 
+/// panic の文 msg が、標準出力・標準エラーの読み手が先に閉じたときの println!・eprintln! のものか。閉じたパイプの番号は
+/// Unix が 32（EPIPE）、Windows が 109（ERROR_BROKEN_PIPE）と 232（ERROR_NO_DATA）。Windows の 32 は別のプロセスが
+/// ファイルを使用中という誤りなので、ほかの所の panic と番号だけでは見分けない
+pub fn is_closed_output(msg: &str, windows: bool) -> bool {
+    let codes: &[u32] = if windows { &[109, 232] } else { &[32] };
+    msg.starts_with("failed printing to std")
+        && codes
+            .iter()
+            .any(|c| msg.contains(&format!("(os error {c})")))
+}
+
 /// 標準出力の読み手が先に閉じた（`lensbench … | head`）ときの println! の panic は、backtrace を出さず黙って終える（終了コード 0。ほかの panic はいつもどおり）
 pub(crate) fn quiet_broken_pipe() {
     let prev = std::panic::take_hook();
@@ -168,9 +179,7 @@ pub(crate) fn quiet_broken_pipe() {
             .map(String::as_str)
             .or_else(|| info.payload().downcast_ref::<&str>().copied())
             .unwrap_or("");
-        if msg.contains("failed printing to stdout") && msg.contains("Broken pipe")
-            || msg.contains("os error 32")
-        {
+        if is_closed_output(msg, cfg!(windows)) {
             std::process::exit(0);
         }
         prev(info);

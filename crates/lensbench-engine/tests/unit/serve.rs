@@ -80,7 +80,7 @@ fn a_stalled_request_is_cut_but_an_idle_connection_is_not() {
     let mut c = std::net::TcpStream::connect(l.local_addr().unwrap()).unwrap();
     let s = l.accept().unwrap().0;
     let limit = Duration::from_millis(100);
-    let mut r = BufReader::new(s.try_clone().unwrap());
+    let mut r = BufReader::new(&s);
     let mut next = || {
         next_msg(&mut r, 1 << 20, |on| {
             s.set_read_timeout(on.then_some(limit))

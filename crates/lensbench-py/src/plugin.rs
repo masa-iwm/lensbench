@@ -460,7 +460,7 @@ impl PyPlugin {
         let sys = ps.sys();
         // 膜は系を追跡するプラグインにだけ読む（膜ファイルの誤りはここで出す）
         let coatings = if self.needs_system {
-            Some(ps.coatings(&sys)?)
+            Some(ps.coatings(py, &sys)?)
         } else {
             None
         };

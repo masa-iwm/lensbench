@@ -1224,7 +1224,11 @@ fn execute(cmd: Cmd) -> Result<(bool, Value), AppError> {
                 let r = match cad::fetch_item(&dir, &item, it) {
                     Ok(r) => r,
                     Err(e) if it.url.is_empty() => return Err(e.into()),
-                    Err(e) => return Err(format!("{e} (product page: {})", it.url).into()),
+                    Err(e) => {
+                        return Err(e
+                            .map_message(|e| format!("{e} (product page: {})", it.url))
+                            .into())
+                    }
                 };
                 if !json {
                     let p = r.path.display();

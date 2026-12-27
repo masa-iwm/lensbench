@@ -1233,7 +1233,8 @@ fn files_of_positions_merge_into_states() {
 fn a_lens_table_becomes_a_project() {
     let dir = std::env::temp_dir().join(format!("lensbench-table-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    let page = include_str!("../../../docs/lens-table.md");
+    // Windows では改行を CRLF にして取り出していることがある
+    let page = include_str!("../../../docs/lens-table.md").replace("\r\n", "\n");
     let table = page.split("```text\n").nth(1).unwrap();
     let table = table.split("```").next().unwrap();
     let file = |name: &str| dir.join(name).to_str().unwrap().to_string();

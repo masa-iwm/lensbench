@@ -134,13 +134,3 @@ def test_image_sim(b0):
         b0.image_sim(np.ones((4, 4, 2)))
     with pytest.raises(ValueError):
         b0.image_sim(np.ones((4, 4)), aberrations="x")
-
-
-def test_analyze_is_deprecated(b0):
-    # 3.0 の前の名前は run・run_file の別名（前と同じリスト）として残し、DeprecationWarning を出す
-    with pytest.warns(DeprecationWarning):
-        a = b0.analyze("cardinal")
-    assert a == b0.cardinal(raw=True)
-    with pytest.warns(DeprecationWarning):
-        f = lb.System.analyze_file(zmx("B0"), "cardinal", glass_dirs=GLASS)
-    assert f == lb.System.run_file(zmx("B0"), "cardinal", glass_dirs=GLASS, raw=True)

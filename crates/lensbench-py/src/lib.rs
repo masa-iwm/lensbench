@@ -28,6 +28,7 @@ mod optargs;
 mod pickle;
 use optargs::{opt_problem, VarArg};
 use pickle::Reduced;
+mod coat_cell;
 mod coatings;
 mod plugin;
 mod pyjson;
@@ -46,7 +47,7 @@ mod userterm;
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, OnceLock, RwLock};
+use std::sync::{Arc, RwLock};
 
 use lensbench_analysis::polgrid::{self, PolGrid};
 use lensbench_core::coating::{Coatings, C64};
@@ -95,6 +96,8 @@ pub(crate) fn set_coatings(
     .map_err(err)
 }
 
+use coat_cell::coat_changed;
+pub use coat_cell::{CoatCell, CoatRef};
 pub use errors::{err, ErrSrc};
 pub use interrupt::{cancel_token, interruptible, interruptible_with};
 
@@ -110,31 +113,6 @@ pub struct PySystem {
     /// [`PySystem::sys`]・[`PySystem::write`] が求め直す。最後の系で光線が届く面は毎回求め直したときと同じ。届かない面は
     /// 求め直しが値を変えないので、途中の系の値ではなく後回しにする前の値が残る
     semi_stale: AtomicBool,
-}
-
-/// The coatings read for a system (shared by cloned and derived systems)
-pub type CoatCell = Arc<OnceLock<Result<Coatings, String>>>;
-
-/// A reference to the coatings read ([`PySystem::coatings`])
-pub struct CoatRef(CoatCell);
-
-impl std::ops::Deref for CoatRef {
-    type Target = Coatings;
-    fn deref(&self) -> &Coatings {
-        // coatings() が Ok を確かめてから作る
-        self.0
-            .get()
-            .and_then(|r| r.as_ref().ok())
-            .expect("膜を読んだ後")
-    }
-}
-
-/// Whether the parts of the system that coating loading depends on changed (coatings, media boundaries, coating file, the system's coating table)
-fn coat_changed(a: &System, b: &System) -> bool {
-    a.coating_file != b.coating_file
-        || a.coating_tables != b.coating_tables
-        || a.coat_tables != b.coat_tables
-        || lensbench_core::coating::media_keys(a).0 != lensbench_core::coating::media_keys(b).0
 }
 
 /// A field: a number (from 1) or a normalized field (hx, hy). bool is rejected
@@ -380,11 +358,6 @@ impl PySystem {
         }
     }
 
-    /// The coatings read (carried over to derived systems)
-    pub fn coat_cell(&self) -> CoatCell {
-        self.coat.read_ok().clone()
-    }
-
     /// Clone the system, change it with f and replace it only on success (a running trace keeps the previous system).
     /// If something that coating loading depends on changes, drop the coatings read and read them again when next needed
     fn mutate<R>(&self, f: impl FnOnce(&mut System) -> lensbench_core::Result<R>) -> PyResult<R> {
@@ -396,15 +369,6 @@ impl PySystem {
         }
         *g = Arc::new(n);
         Ok(r)
-    }
-
-    /// The coatings of the system (read on the first call)
-    pub fn coatings(&self, s: &System) -> PyResult<CoatRef> {
-        let cell = self.coat_cell();
-        cell.get_or_init(|| Ok(Coatings::for_system(s)?))
-            .as_ref()
-            .map_err(err)?;
-        Ok(CoatRef(cell))
     }
 }
 
@@ -845,7 +809,11 @@ impl PySystem {
             na_max,
             clip_stop,
         };
-        let coat = if pol { Some(self.coatings(&s)?) } else { None };
+        let coat = if pol {
+            Some(self.coatings(py, &s)?)
+        } else {
+            None
+        };
         let c = py
             .detach(|| lensbench_analysis::fiber::fiber_coupling(&s, w, &o, coat.as_deref()))
             .map_err(err)?;
@@ -954,7 +922,7 @@ impl PySystem {
 
     /// Change the center of rotation of a lens or group
     fn set_unit_pivot(&self, name: &str, pivot: (f64, f64, f64)) -> PyResult<()> {
-        let mut g = self.sys.write_ok();
+        let mut g = self.write();
         let Some(u) = g.find_unit(name) else {
             return Err(value_err(format!("no lens or group {name}")));
         };
@@ -989,10 +957,10 @@ impl PySystem {
 
     /// Return a new changed system (the original system is not changed; a light copy)
     fn with_params(&self, changes: &Bound<'_, PyAny>) -> PyResult<PySystem> {
-        let s = self.sys();
+        let (s, coat) = self.sys_and_coat();
         let c = parse_changes(&s, changes)?;
         let n = s.with_params(&c).map_err(err)?;
-        Ok(PySystem::new(n, self.coat_cell()))
+        Ok(PySystem::derived(n, &s, coat))
     }
 
     // ---------------------------------------------------------------------- 系の編集
@@ -1262,8 +1230,9 @@ impl PySystem {
 
     /// A new system with the values of configuration k (from 1) (the original system is not changed)
     fn config(&self, k: usize) -> PyResult<PySystem> {
-        let n = self.sys().config(k).map_err(err)?;
-        Ok(PySystem::new(n, self.coat_cell()))
+        let (s, coat) = self.sys_and_coat();
+        let n = s.config(k).map_err(err)?;
+        Ok(PySystem::derived(n, &s, coat))
     }
 
     /// Thermal configurations (OpticStudio's Make Thermal): a new system whose configuration 1 is this system (its current
@@ -1276,14 +1245,14 @@ impl PySystem {
         temps: Vec<f64>,
         pressures: Option<Vec<f64>>,
     ) -> PyResult<(PySystem, Vec<String>)> {
-        let s = self.sys();
+        let (s, coat) = self.sys_and_coat();
         let base = s.configs().map_or(1, |c| c.active);
         let spec = lensbench_core::thermal::ThermalSpec {
             temps,
             pressures: pressures.unwrap_or_default(),
         };
         let t = lensbench_core::thermal::make_thermal(&s, base, &spec).map_err(err)?;
-        Ok((PySystem::new(t.system, self.coat_cell()), t.warnings))
+        Ok((PySystem::derived(t.system, &s, coat), t.warnings))
     }
 
     /// Switch the current system to configuration k
@@ -1297,10 +1266,10 @@ impl PySystem {
     /// Ghost: the system with the path reflected at surface a and then at surface b (b < a) unfolded into sequential surfaces (coating coefficients and polarization traces work as they are).
     /// Surfaces by number or comment. The original surface of each surface of the unfolded system is in ghost_origin
     fn ghost(&self, a: SurfArg, b: SurfArg) -> PyResult<PySystem> {
-        let s = self.sys();
+        let (s, coat) = self.sys_and_coat();
         let (a, b) = (surf_of(&s, a)?, surf_of(&s, b)?);
         let g = lensbench_analysis::ghost::ghost_system(&s, a, b).map_err(err)?;
-        Ok(PySystem::new(g.sys, self.coat_cell()))
+        Ok(PySystem::derived(g.sys, &s, coat))
     }
 
     /// For each surface of a ghost system (ghost(a, b)) the original surface number (None for coordinate breaks put in between), and the reflecting surfaces (a, b)
@@ -1679,7 +1648,7 @@ impl PySystem {
         glass: Option<Bound<'py, PyAny>>,
         best_asphere: Option<Bound<'py, PyAny>>,
     ) -> PyResult<Bound<'py, PyDict>> {
-        let s = self.sys();
+        let (s, coat) = self.sys_and_coat();
         let glass = optargs::glass_arg(glass.as_ref())?;
         let hammer = optargs::hammer_arg(hammer.as_ref())?;
         let best_asphere = optargs::asphere_arg(best_asphere.as_ref())?;
@@ -1705,7 +1674,7 @@ impl PySystem {
         let run = run.map_err(err)?;
         let d = optargs::result_dict(py, &s, &p, &run, n_default, &users, threads)?;
         let sys = run.result.systems[0].clone();
-        d.set_item("system", PySystem::new(sys, self.coat_cell()))?;
+        d.set_item("system", PySystem::derived(sys, &s, coat))?;
         Ok(d)
     }
 
@@ -1891,7 +1860,7 @@ impl PySystem {
 
 /// Python API version (major, minor). major goes up with changes that break compatibility, minor with additions
 /// ("Versions and compatibility" in docs/python.md). Write changes in the change history of docs/python.md
-pub const API_VERSION: (u32, u32) = (5, 0);
+pub const API_VERSION: (u32, u32) = (6, 0);
 
 // 大きな配列を追跡ごとに確保し直しても OS からページを取り直さないように。別の拡張モジュールに
 // 組み込むとき（default-features = false）は、その側で global_allocator を決める

@@ -47,8 +47,6 @@ OVERRIDES: dict[str, dict[str, str]] = {
     "plot_figure": {"figure": "Mapping[str, Any]", "view": "int | None", "log": "bool", "tr": "Callable[[str], str] | None"},
     "run_batch": {"func": "Callable[..., Any]", "progress": "bool | Callable[[dict[str, Any]], Any] | None"},
     "System.run": {"return": "dict[str, Any]"},
-    "System.analyze": {"name": "str", "kw": "Any", "return": "dict[str, Any]"},
-    "System.analyze_file": {"path": "StrPath", "name": "str", "kw": "Any", "return": "dict[str, Any]"},
     "System.run_file": {"return": "dict[str, Any]"},
 }
 
@@ -72,7 +70,7 @@ RESULTS: dict[str, tuple[str, dict[str, str], dict[str, str]]] = {
         "Result of System.optimize",
         {"system": "System", "names": "list[str]", "x0": "list[float]", "x": "list[float]", "merit0": "float",
          "merit": "float", "history": "list[float]", "iterations": "int", "evals": "int", "stop": "str",
-         "note": "str | None", "notes": "list[str]", "inactive": "list[str]", "term_values0": "list[float]", "term_values": "list[float]",
+         "note": "str | None", "notes": "list[str]", "inactive": "list[int]", "term_values0": "list[float]", "term_values": "list[float]",
          "term_value_kinds": "list[str]"},
         {"global_search": "dict[str, Any]", "hammer": "dict[str, Any]", "glass": "dict[str, Any]", "best_asphere": "dict[str, Any]"},
     ),
@@ -502,7 +500,7 @@ def render(lb, srcs: list[Path]) -> str:
                 elif hasattr(raw, "__lensbench_analysis__"):
                     out += [""] + render_analysis(m, raw, "    ")
                 elif inspect.isfunction(raw) or inspect.isfunction(getattr(raw, "__func__", None)):
-                    # lensbench_methods.py の Python の関数（非推奨の analyze・analyze_file）
+                    # lensbench_methods.py の Python の関数
                     out += [""] + render_pyfn(m, getattr(o, m), f"{n}.{m}", "    ", isinstance(raw, staticmethod))
                 elif isinstance(raw, staticmethod) or type(raw).__name__ == "staticmethod":
                     out += [""] + render_fn(m, getattr(o, m), key, fns, classes, "    ", "static")

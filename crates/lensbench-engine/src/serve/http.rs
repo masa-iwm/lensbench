@@ -216,9 +216,10 @@ const WAIT: Duration = Duration::from_secs(30);
 
 fn connection(sess: &Session, c: TcpStream, dir: &Path, allow_remote: bool) -> std::io::Result<()> {
     c.set_nodelay(true).ok();
-    c.set_read_timeout(Some(WAIT))?;
     c.set_write_timeout(Some(WAIT))?;
     let mut r = BufReader::new(c.try_clone()?);
+    // 読む時間の上限は、読む側の写しに付ける（Windows では写しの間で共有されない）
+    r.get_ref().set_read_timeout(Some(WAIT))?;
     let mut w = c;
     while let Some(h) = read_head(&mut r)? {
         let host = h.get("host").unwrap_or("");
@@ -230,13 +231,13 @@ fn connection(sess: &Session, c: TcpStream, dir: &Path, allow_remote: bool) -> s
             .is_some_and(|u| u.eq_ignore_ascii_case("websocket"));
         if h.path == "/ws" && ws {
             // 窓は開いている間ずっとつなぐ（何も送らない時間に上限は無い）
-            w.set_read_timeout(None)?;
+            r.get_ref().set_read_timeout(None)?;
             w.set_write_timeout(None)?;
             return websocket(sess, &h, r, w);
         }
         if h.method != "GET" && h.method != "HEAD" {
-            respond(&mut w, 405, "text/plain", b"method not allowed")?;
-            continue;
+            // 本体（POST など）は読まないので、続けると次の要求の頭に見える。閉じる
+            return respond(&mut w, 405, "text/plain", b"method not allowed");
         }
         match static_file(dir, &h.path) {
             // HEAD は本体を送らず、Content-Length は GET と同じ長さ（HTTP の決まり）

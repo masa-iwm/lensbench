@@ -94,28 +94,23 @@ def test_numpy_values_and_nan_in_results(tmp_path):
     assert rows[2]["result"]["i"] == 2
 
 
-def test_old_nan_lines_and_non_string_keys(tmp_path):
-    # 旧版が書いた NaN・Infinity（JSON でない）の行も read_batch・再開で読める。dict のキーは json.dumps と同じく
-    # 文字列にする（int・float・bool・None）
+def test_non_string_keys_and_crlf_lines(tmp_path):
+    # dict のキーは json.dumps と同じく文字列にする（int・float・bool・None）
     s = a0()
     p = lb.Sampler(s, {"3.t": 0.01}, seed=2)
-    out = tmp_path / "old.jsonl"
+    out = tmp_path / "runs.jsonl"
 
     def f(i, s, seed):
         return {"v": i, 3: "a", 1.5: "b", True: "c", None: "d"}
 
     r = lb.run_batch(f, p, n=2, out=str(out), threads=1, progress=False)
     assert r[0] == {"v": 0, "3": "a", "1.5": "b", "true": "c", "null": "d"}
-    lines = out.read_text(encoding="utf-8").splitlines()
-    lines[1] = lines[1].replace('"v":0', '"v":NaN').replace('"v": 0', '"v": NaN')
-    assert "NaN" in lines[1]
     # Windows のエディタで保存し直したような CRLF で書く（どの OS でも同じ試験になるよう改行を指定）
-    out.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\r\n")
+    out.write_text(out.read_text(encoding="utf-8"), encoding="utf-8", newline="\r\n")
     h, rows = lb.read_batch(str(out))
-    v = {x["i"]: x["result"]["v"] for x in rows}
-    assert v[0] != v[0] and v[1] == 1
+    assert {x["i"]: x["result"]["v"] for x in rows} == {0: 0, 1: 1}
     r = lb.run_batch(f, p, n=3, out=str(out), threads=1, progress=False)
-    assert len(r) == 3 and r[2]["v"] == 2 and r[0]["v"] != r[0]["v"]
+    assert [x["v"] for x in r] == [0, 1, 2]
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="SIGINT を子に送るのは POSIX で")

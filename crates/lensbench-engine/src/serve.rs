@@ -482,7 +482,7 @@ pub fn serve(
     Ok(())
 }
 
-/// 同時の接続の数の上限（TCP と --http のそれぞれ。接続ごとにスレッドを 1 つ使う）
+/// 同時の接続の数の上限（TCP・パイプ・--http のそれぞれ。接続ごとにスレッドを 1 つ使う）
 #[doc(hidden)]
 pub const MAX_CONNECTIONS: usize = 256;
 
@@ -526,7 +526,19 @@ fn pipe_loop(
     scripts: bool,
     ready: impl FnOnce() -> lensbench_core::Result<()>,
 ) -> lensbench_core::Result<()> {
-    ipc::listen_pipe(path, ready, move |r, w, f| {
+    static SLOTS: Slots = Slots::new();
+    ipc::listen_pipe(path, ready, move |r, mut w, f| {
+        let Some(_slot) = SLOTS.take() else {
+            let e = json!({ "code": -32000, "message": "too many connections" });
+            write_msg(
+                &mut w,
+                json!({ "jsonrpc": "2.0", "id": null, "error": e }),
+                &[],
+            )
+            .ok();
+            f.hard_flush();
+            return;
+        };
         let r = BufReader::with_capacity(1 << 16, r);
         let w = BufWriter::with_capacity(1 << 16, w);
         if let Err(e) = connection(docs, r, w, &*f, threads, limit, scripts) {
@@ -546,8 +558,9 @@ fn tcp_connection(
 ) -> std::io::Result<()> {
     c.set_nodelay(true).ok();
     c.set_write_timeout(Some(STALL_WRITE))?;
-    let r = BufReader::with_capacity(1 << 16, c.try_clone()?);
-    let w = BufWriter::with_capacity(1 << 16, c.try_clone()?);
+    // 写し（try_clone）で読むと、Windows では c に付けた読む時間の上限が効かない
+    let r = BufReader::with_capacity(1 << 16, &c);
+    let w = BufWriter::with_capacity(1 << 16, &c);
     connection(docs, r, w, &c, threads, limit, false)
 }
 

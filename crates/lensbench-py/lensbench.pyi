@@ -92,7 +92,7 @@ class _OptimizeResultBase(TypedDict):
     stop: str
     note: str | None
     notes: list[str]
-    inactive: list[str]
+    inactive: list[int]
     term_values0: list[float]
     term_values: list[float]
     term_value_kinds: list[str]
@@ -446,13 +446,6 @@ class System:
     @property
     def aiming(self) -> str:
         """Ray aiming ("off", "paraxial", "real")"""
-
-    def analyze(self, name: str, **kw: Any) -> dict[str, Any]:
-        """Deprecated (API 3.0): System.run(name, raw=True, ...), the same lists as before."""
-
-    @staticmethod
-    def analyze_file(path: _StrPath, name: str, **kw: Any) -> dict[str, Any]:
-        """Deprecated (API 3.0): System.run_file(path, name, raw=True, ...), the same lists as before."""
 
     @staticmethod
     def beam_paths(path: _StrPath, glass_dirs: Sequence[_StrPath] | None = None, state: str | None = None, lens_catalogs: Sequence[_StrPath] | None = None) -> list[str]:

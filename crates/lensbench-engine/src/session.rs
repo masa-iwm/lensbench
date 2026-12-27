@@ -760,7 +760,9 @@ fn step_history(sess: &Session, back: bool, n: usize) -> Result<Value, RpcErr> {
         // 頼まれた段まで来たか、段が尽きたら読む（尽きる前に読めなかった段は読み直さない）
         let mut stop = end;
         if moved > 0 && (moved >= n || end) && !(end && unread.is_some()) {
-            match at.clone().read(sess) {
+            // 読む途中の panic も誤りにして、下で段を元に戻す（段だけ進んで系が前のまま、にしない）
+            let read = catch_panic(|| Ok(at.clone().read(sess)));
+            match read.unwrap_or_else(|e| Err(NotRead::Stop(e))) {
                 Ok(s) => break s,
                 Err(NotRead::Bad(e)) => unread = Some(e),
                 Err(NotRead::Stop(e)) => (unread, stop) = (Some(e), true),
@@ -1215,10 +1217,7 @@ impl Session {
 
     /// [`Session::preview_layout`] の型の口（3D の図は [`Answer::Layout3d`]、断面図は JSON）
     pub fn preview(&self, load: &LoadReq, opts: &LayoutReq) -> Result<Answer, CallError> {
-        let f = || self.enter(|| preview_of(self, load, opts));
-        std::panic::catch_unwind(std::panic::AssertUnwindSafe(f))
-            .unwrap_or_else(|_| Err(RpcErr::app("internal error (panic)")))
-            .map_err(CallError::from)
+        catch_panic(|| self.enter(|| preview_of(self, load, opts))).map_err(CallError::from)
     }
 
     /// カタログの要求（`glasses`・`lenses`・`catalog_search`・`catalog_items`・`catalog_edit`・`catalog_fill`）を、
@@ -1242,9 +1241,7 @@ impl Session {
                 )))
             }
         };
-        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.enter(f)))
-            .unwrap_or_else(|_| Err(RpcErr::app("internal error (panic)")))
-            .map_err(CallError::from)
+        catch_panic(|| self.enter(f)).map_err(CallError::from)
     }
 
     /// [`Session::catalog`] の答えを、別の wasm・プロセスへ JSON の文で渡すとき用の形で。前もって作った一覧が

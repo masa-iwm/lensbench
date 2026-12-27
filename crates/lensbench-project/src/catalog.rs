@@ -1092,11 +1092,15 @@ impl UserCatalog {
         }
     }
     /// ファイルの今の中身を読み直して f で変え、すぐ書き戻す（読んでから時間のかかる処理の後に足すときに使う。
-    /// 前に読んだ写しを書き戻すと、その間にほかの所（GUI・CLI）が足した品を消してしまう）。変えた後のカタログを返す
+    /// 前に読んだ写しを書き戻すと、その間にほかの所（GUI・CLI）が足した品を消してしまう）。同じプロセスの中では
+    /// 1 つずつ行う。変えた後のカタログを返す
     pub fn update(
         path: &Path,
         f: impl FnOnce(&mut UserCatalog) -> lensbench_core::Result<()>,
     ) -> lensbench_core::Result<UserCatalog> {
+        use lensbench_core::LockExt;
+        static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _one = ONE.lock_ok();
         let mut c = UserCatalog::load_or_new(path)?;
         f(&mut c)?;
         c.save(path)?;

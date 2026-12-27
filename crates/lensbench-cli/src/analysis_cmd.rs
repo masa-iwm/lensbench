@@ -23,8 +23,18 @@ pub(crate) struct AnalysisCmd {
     pub compare: Option<PathBuf>,
 }
 
+/// clap に渡す 'static の文。同じ文は 1 度だけ残す（watch は回すたびに引数を読み直す）
 fn leak(s: String) -> &'static str {
-    Box::leak(s.into_boxed_str())
+    use lensbench_core::LockExt;
+    static KEPT: std::sync::Mutex<std::collections::BTreeSet<&'static str>> =
+        std::sync::Mutex::new(std::collections::BTreeSet::new());
+    let mut kept = KEPT.lock_ok();
+    if let Some(t) = kept.get(s.as_str()) {
+        return t;
+    }
+    let t: &'static str = Box::leak(s.into_boxed_str());
+    kept.insert(t);
+    t
 }
 
 fn flag_of(name: &str) -> String {
@@ -364,8 +374,9 @@ pub(crate) fn run_other(
         system: &s,
         source: Some(&src),
     };
-    let err =
-        |x: lensbench_core::Error| crate::AppError::from(format!("--compare {}: {x}", f.display()));
+    let err = |x: lensbench_core::Error| {
+        crate::AppError::from(x.map_message(|x| format!("--compare {}: {x}", f.display())))
+    };
     let run = |p: &Value| {
         crate::progress::with_analysis(a.c.json, || def.run_save(&cx, p, None))
             .map(|r| r.0)

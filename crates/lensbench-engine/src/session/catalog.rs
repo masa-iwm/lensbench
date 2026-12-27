@@ -357,37 +357,29 @@ pub(super) fn catalog_add(sess: &Session, r: &CatalogAddReq) -> Result<Value, Rp
 pub(super) fn catalog_edit(sess: &Session, r: &CatalogEditReq) -> Result<Value, RpcErr> {
     let (path, name) = (r.catalog.as_str(), r.name.as_str());
     let file = sess.files.check_path(Path::new(path), true)?;
-    let mut cat = lensbench_project::UserCatalog::load(&file)?;
-    if !cat.items.contains_key(name) {
-        return Err(RpcErr::app(format!("no item {name}")));
+    let rename = r.rename.as_deref().map(str::trim).filter(|_| !r.delete);
+    if rename.is_some_and(str::is_empty) {
+        return Err(RpcErr::params("empty rename name"));
     }
-    if r.delete {
-        cat.items.remove(name);
-    } else {
-        if let Some(d) = &r.description {
-            cat.items
-                .get_mut(name)
-                .expect("the item exists (looked up above)")
-                .description = d.clone();
-        }
-        if let Some(to) = r.rename.as_deref().map(str::trim) {
-            if to.is_empty() {
-                return Err(RpcErr::params("empty rename name"));
+    // 無いファイル・読めないファイルの誤りを先に（update は無ければ新しく作る）
+    lensbench_project::UserCatalog::load(&file)?;
+    let cat = lensbench_project::UserCatalog::update(&file, |cat| {
+        let Some(mut it) = cat.items.remove(name) else {
+            return Err(format!("no item {name}").into());
+        };
+        if !r.delete {
+            if let Some(d) = &r.description {
+                it.description = d.clone();
             }
-            if to != name {
-                if cat.items.contains_key(to) {
-                    return Err(RpcErr::app(format!("item {to} already exists")));
-                }
-                let it = cat
-                    .items
-                    .remove(name)
-                    .expect("the item exists (looked up above)");
-                cat.items.insert(to.to_string(), it);
+            let to = rename.unwrap_or(name);
+            if cat.items.contains_key(to) {
+                return Err(format!("item {to} already exists").into());
             }
+            cat.items.insert(to.to_string(), it);
         }
-    }
-    set_vendor(&mut cat, &r.vendor);
-    cat.save(&file)?;
+        set_vendor(cat, &r.vendor);
+        Ok(())
+    })?;
     Ok(catalog_listing(path, &cat))
 }
 
@@ -617,25 +609,27 @@ pub(super) fn catalog_fill(sess: &Session, r: &CatalogFillReq) -> Result<Value, 
                 .insert("clear_aperture".into(), serde_json::json!(ca));
         }
     }
-    let mut fc = UserCatalog::load_or_new(&out)?;
-    if !fc.vendor.is_empty() && fc.vendor != vendor {
-        return Err(RpcErr::app(format!(
-            "{} is a supplementary catalog of maker {} (put {vendor} items in another file)",
-            out.display(),
-            fc.vendor
-        )));
-    }
-    fc.vendor = vendor.clone();
-    // 膜の名前などを引けるよう、元のカタログの膜も写す
-    for (k, v) in &cat.coatings {
-        fc.coatings.entry(k.clone()).or_insert_with(|| v.clone());
-    }
-    fc.items.insert(name.to_string(), filled.clone());
     if let Some(d) = out.parent().filter(|d| !d.as_os_str().is_empty()) {
         lensbench_core::vfs::create_dir_all(d)
             .map_err(|e| RpcErr::app(format!("{}: {e}", d.display())))?;
     }
-    fc.save(&out)?;
+    UserCatalog::update(&out, |fc| {
+        if !fc.vendor.is_empty() && fc.vendor != vendor {
+            return Err(format!(
+                "{} is a supplementary catalog of maker {} (put {vendor} items in another file)",
+                out.display(),
+                fc.vendor
+            )
+            .into());
+        }
+        fc.vendor = vendor.clone();
+        // 膜の名前などを引けるよう、元のカタログの膜も写す
+        for (k, v) in &cat.coatings {
+            fc.coatings.entry(k.clone()).or_insert_with(|| v.clone());
+        }
+        fc.items.insert(name.to_string(), filled.clone());
+        Ok(())
+    })?;
     Ok(json!({
         "catalog": out.display().to_string(),
         "item": name,

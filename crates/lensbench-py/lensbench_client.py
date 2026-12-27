@@ -178,12 +178,19 @@ class Client:
             cmd += ["--beam-path", beam_path]
         cmd += list(args)
         p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=None)
-        line = _readline_timeout(p, startup_timeout)
-        if not line:
-            p.wait(timeout=5)
-            raise RuntimeError(f"lensbench serve が起動しない（終了コード {p.returncode}）: {' '.join(cmd)}")
-        head = json.loads(line)
-        c = cls(pipe=head["pipe"]) if pipe_name else cls("127.0.0.1", head["port"])
+        try:
+            line = _readline_timeout(p, startup_timeout)
+            if not line:
+                p.wait(timeout=5)
+                raise RuntimeError(f"lensbench serve が起動しない（終了コード {p.returncode}）: {' '.join(cmd)}")
+            head = json.loads(line)
+            c = cls(pipe=head["pipe"]) if pipe_name else cls("127.0.0.1", head["port"])
+        except BaseException:
+            # つなげなかった serve を残さない
+            p.kill()
+            p.wait()
+            p.stdout.close()
+            raise
         c._proc = p
         if pipe_name and not _WIN:
             c._pipe_path = head["pipe"]
@@ -215,9 +222,10 @@ class Client:
         if file is None:
             return c
         keys = ("glass_dirs", "lens_catalogs", "cfg", "state", "beam_path")
-        d = c.open_doc(file, **_gui_folders({k: kw[k] for k in keys if k in kw}))
-        c.close()
-        return d
+        try:
+            return c.open_doc(file, **_gui_folders({k: kw[k] for k in keys if k in kw}))
+        finally:
+            c.close()
 
     # ---- 共有メモリ ----
 
@@ -936,11 +944,11 @@ def jobs(commands, *, parallel: int | None = None, names=None, env: dict | None 
     def pump(name, stream, out, log):
         for raw in iter(stream.readline, b""):
             line = raw.decode("utf-8", "replace").rstrip("\r\n")
-            if log is not None:
-                if not line.startswith(marks):
+            with lock:
+                # 標準出力と標準エラーの 2 本のスレッドが同じ log に書くので、鍵の中で
+                if log is not None and not line.startswith(marks):
                     log.write(line + "\n")
                     log.flush()
-            with lock:
                 if out is sys.stdout and line.startswith(marks):
                     out.write(line + "\n")  # 子の結果・ジョブの行はそのまま窓へ
                 else:
@@ -1058,7 +1066,6 @@ def _readline_timeout(p: subprocess.Popen, timeout: float) -> bytes:
     t.start()
     t.join(timeout)
     if not box:
-        p.kill()
         raise RuntimeError(f"lensbench serve が {timeout} 秒で起動しない")
     return box[0]
 

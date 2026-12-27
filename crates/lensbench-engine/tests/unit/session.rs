@@ -207,3 +207,90 @@ fn zoom_results_are_also_in_element_terms() {
         assert!((30.0 - 1e-9..=39.0 + 1e-9).contains(&own), "{p}");
     }
 }
+
+/// 段の文書を読む途中で panic しても、段も系も元のまま（前は段だけが進み、次の undo が別の段を当てた）
+#[test]
+fn a_panic_while_reading_an_undo_step_leaves_the_history() {
+    use lensbench_core::vfs::{self, Fs, MemFs, Stamp};
+    use std::io::Result as Io;
+    use std::path::{Path, PathBuf};
+    use std::sync::atomic::{AtomicBool, Ordering};
+    /// step.json を書くところで panic する口（broken の間だけ）
+    struct Bad(MemFs, AtomicBool);
+    impl Fs for Bad {
+        fn read(&self, p: &Path) -> Io<Vec<u8>> {
+            self.0.read(p)
+        }
+        fn write(&self, p: &Path, b: &[u8]) -> Io<()> {
+            assert!(!(self.1.load(Ordering::SeqCst) && p.ends_with("step.json")));
+            self.0.write(p, b)
+        }
+        fn append(&self, p: &Path, b: &[u8]) -> Io<()> {
+            self.0.append(p, b)
+        }
+        fn is_file(&self, p: &Path) -> bool {
+            self.0.is_file(p)
+        }
+        fn is_dir(&self, p: &Path) -> bool {
+            self.0.is_dir(p)
+        }
+        fn read_dir(&self, p: &Path) -> Io<Vec<PathBuf>> {
+            self.0.read_dir(p)
+        }
+        fn create_dir_all(&self, p: &Path) -> Io<()> {
+            self.0.create_dir_all(p)
+        }
+        fn remove_file(&self, p: &Path) -> Io<()> {
+            self.0.remove_file(p)
+        }
+        fn rename(&self, a: &Path, b: &Path) -> Io<()> {
+            self.0.rename(a, b)
+        }
+        fn stamp(&self, p: &Path) -> Io<Stamp> {
+            self.0.stamp(p)
+        }
+        fn canonicalize(&self, p: &Path) -> Io<PathBuf> {
+            self.0.canonicalize(p)
+        }
+    }
+    let fs = std::sync::Arc::new(Bad(MemFs::new(), AtomicBool::new(false)));
+    let doc = |t: f64| {
+        json!({ "wavelengths": [{ "um": 0.5 }], "aperture": { "type": "epd", "value": 4 },
+            "blocks": [{ "type": "stop", "semi": 2 }, { "type": "air", "t": t }] })
+        .to_string()
+    };
+    let sess = Session::new();
+    vfs::with(fs.clone(), || {
+        let load = |file: &str, t: f64, history, steps| {
+            vfs::write(file, doc(t)).unwrap();
+            let r = LoadReq {
+                file: file.into(),
+                history,
+                steps,
+                ..Default::default()
+            };
+            sess.request(Request::Load(Box::new(r)), None).unwrap();
+        };
+        load("/a.json", 1.0, LoadHistory::Clear, vec![]);
+        let step = LoadStep {
+            name: "two".into(),
+            project: doc(2.0),
+            file: "/step.json".into(),
+            state: None,
+        };
+        load("/b.json", 3.0, LoadHistory::Push, vec![step]);
+        let air = |v: &serde_json::Value| v["project"]["blocks"][1]["t"].as_f64().unwrap();
+        let before = sess.call("history", &json!({}), None).unwrap();
+        fs.1.store(true, Ordering::SeqCst);
+        let e = sess.call("undo", &json!({}), None).unwrap_err();
+        assert!(e.message.contains("panic"), "{}", e.message);
+        assert_eq!(sess.call("history", &json!({}), None).unwrap(), before);
+        fs.1.store(false, Ordering::SeqCst);
+        assert_eq!(air(&sess.call("undo", &json!({}), None).unwrap()), 2.0);
+        assert_eq!(air(&sess.call("undo", &json!({}), None).unwrap()), 1.0);
+        assert_eq!(
+            air(&sess.call("redo", &json!({ "steps": 2 }), None).unwrap()),
+            3.0
+        );
+    });
+}

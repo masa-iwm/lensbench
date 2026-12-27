@@ -4,6 +4,11 @@
 [CHANGELOG](https://github.com/masa-iwm/lensbench/blob/main/CHANGELOG.md)、版の付け方は [版の付け方](versioning.md)。
 
 ## 次の版（v0.29.0 の後）
+- **Python API 6.0**: 非推奨だった `System.analyze(name, …)`・`System.analyze_file(path, name, …)` を消した。`System.run(name, raw=True, …)`・
+  `System.run_file(path, name, raw=True, …)` に書き換える（`raw=True` を省くと数の並びは NumPy の配列）。`API_VERSION[0] == 5` を
+  確かめているスクリプトは 6 に直す
+- **バッチの結果のファイル**: `read_batch` と `run_batch` の再開は、JSON でない `NaN`・`Infinity` を含む行（古い版が書いたもの）を読まない。
+  今の版は `null` で書く。古いファイルを使うときは、`NaN`・`Infinity` を `null` に置き換える
 
 ## v0.28.0 の後・v0.29.0 まで
 

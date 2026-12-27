@@ -99,7 +99,7 @@ fn interference_detector<'py>(
         delay,
     };
     let coat = if polarized {
-        Some(sample.coatings(&ss)?)
+        Some(sample.coatings(py, &ss)?)
     } else {
         None
     };

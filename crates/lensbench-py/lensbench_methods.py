@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import inspect
 import keyword
-import warnings
 
 # 設定の型 → 型スタブ・signature の注釈（tools/gen_stubs.py も使う）
 ANNOTATIONS = {
@@ -100,27 +99,8 @@ def method(a: dict):
     return run
 
 
-def _analyze(self, name: str, **kw):
-    """Deprecated (API 3.0): System.run(name, raw=True, ...), the same lists as before."""
-    warnings.warn("System.analyze is deprecated: use System.run (raw=True for lists)", DeprecationWarning, stacklevel=2)
-    return self.run(name, raw=True, **kw)
-
-
-def _analyze_file(path, name: str, **kw):
-    """Deprecated (API 3.0): System.run_file(path, name, raw=True, ...), the same lists as before."""
-    warnings.warn("System.analyze_file is deprecated: use System.run_file (raw=True for lists)", DeprecationWarning,
-                  stacklevel=2)
-    from lensbench import System
-
-    return System.run_file(path, name, raw=True, **kw)
-
-
 def attach(system, analyses) -> list[str]:
-    """Add the method of each analysis that system does not have yet, and the deprecated analyze and analyze_file;
-    returns the names of the analysis methods added."""
-    if not hasattr(system, "analyze"):
-        system.analyze = _analyze
-        system.analyze_file = staticmethod(_analyze_file)
+    """Add the method of each analysis that system does not have yet; returns the names of the methods added."""
     added = []
     for a in analyses:
         n = py_name(a["name"])

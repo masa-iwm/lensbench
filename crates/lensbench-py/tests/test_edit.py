@@ -218,3 +218,16 @@ def test_curvature_solve():
     assert s.solves() == []
     with pytest.raises(ValueError):
         s.add_solve(st + 2, kind="nope")
+
+
+def test_a_system_of_another_configuration_reads_its_own_coatings(tmp_path):
+    """膜を読んだ後に別の構成の系を作ると、その構成の膜を読む（前は元の系の膜をそのまま使い、膜が無いと言った）"""
+    f = tmp_path / "COATING.DAT"
+    f.write_text("MATE M1\n0.4 1.38 0\n0.7 1.38 0\nCOAT AR1\nM1 0.25 0\nCOAT AR2\nM1 0.5 0\n")
+    s = lb.System.load(str(REFS / "A0" / "system.zmx"), glass_dirs=GLASS, coating_file=str(f))
+    s.set_surface(1, coating="AR1")
+    s.set_config_count(2)
+    s.set_config_names("1.coating", ["AR1", "AR2"])
+    first = s.transmission()["fields"][0]["total"]
+    second = s.config(2).transmission()["fields"][0]["total"]
+    assert first != second
