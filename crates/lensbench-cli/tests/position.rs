@@ -158,6 +158,7 @@ fn load_takes_a_position_and_without_one_clears_it() {
     let sv = Session::default();
     let r = call(&sv, "load", json!({ "file": f, "at": { "iris": 60.0 } }));
     assert_eq!(r["iris"]["f_number"], 60.0);
+    assert_eq!(r["iris"]["aperture"]["type"], "epd");
     let r = call(&sv, "reload", json!({}));
     assert_eq!(r["at"], json!({ "iris": 60.0 }));
     // 当てられない位置では読み込まない
@@ -170,6 +171,16 @@ fn load_takes_a_position_and_without_one_clears_it() {
         )
         .is_err());
     assert_eq!(rev, call(&sv, "system", json!({})));
+    // 段を残す読み方は同じ文書の続きなので、省けば今の位置を当て直す
+    let r = call(&sv, "load", json!({ "file": f, "history": "push" }));
+    assert_eq!(r["at"], json!({ "iris": 60.0 }));
+    let r = call(
+        &sv,
+        "load",
+        json!({ "file": f, "history": "push", "at": {} }),
+    );
+    assert_eq!(r["at"], json!({}));
+    call(&sv, "motion_at", json!({ "at": { "iris": 60.0 } }));
     let r = call(&sv, "load", json!({ "file": f }));
     assert_eq!(r["at"], json!({}));
 }

@@ -22,6 +22,7 @@ mod held_output;
 mod held_rows;
 mod help;
 mod history;
+mod iris_bar;
 mod kept;
 mod key_values;
 mod ld_combo;
@@ -799,7 +800,7 @@ impl Core {
                 self.draft_call(
                     Tag::Preview,
                     Call::Preview {
-                        load: Box::new(self.load_req(&path)),
+                        load: Box::new(self.figure_req(&path)),
                         layout: Box::new(self.layout_params()),
                     },
                 );
@@ -876,7 +877,7 @@ impl Core {
     fn request_layout(&mut self) {
         match &self.d.loc.combo_path {
             Some(path) => {
-                let load = Box::new(self.load_req(path));
+                let load = Box::new(self.figure_req(path));
                 let layout = Box::new(self.layout_params());
                 self.draft_call(Tag::Preview, Call::Preview { load, layout });
             }
@@ -906,6 +907,7 @@ impl Core {
         if new_file != self.d.loc.file && !self.d.popup_doc.copies.follower {
             self.reset_selection();
         }
+        let same = new_file == self.d.loc.file;
         self.d.loc.file = new_file;
         self.d.sys.elem_blocks = lensbench_draw::blocks::block_spans(&v);
         self.d.sys.elem_back = lensbench_draw::blocks::block_back_spans(&v);
@@ -914,6 +916,7 @@ impl Core {
         self.d
             .doc
             .set_inside(lensbench_draw::blocks::block_inside(&v));
+        self.iris_loaded(&v, same);
         self.d.sys.summary = Some(v);
         self.d.sys.emptied = false;
         self.d.sys.info = None;

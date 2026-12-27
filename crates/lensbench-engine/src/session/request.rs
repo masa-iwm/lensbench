@@ -47,9 +47,9 @@ pub struct LoadReq {
     pub state: Option<String>,
     /// BS の経路（"TR" など）
     pub beam_path: Option<String>,
-    /// 動きと絞りの位置
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub at: Vec<MotionPos>,
+    /// 動きと絞りの位置。None は、段を残す読み方（`history` が clear 以外）なら今の位置を当て直し、clear なら位置なし
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<Vec<MotionPos>>,
     pub history: LoadHistory,
     pub strict_macros: bool,
     /// `history` が push のときの段の名前（`{"gui": 名前}` で積む。GUI の変更の段）
@@ -507,7 +507,10 @@ impl LoadReq {
             cfg: opt_usize(p, "cfg")?,
             state: p["state"].as_str().map(str::to_string),
             beam_path,
-            at: positions(p)?,
+            at: match &p["at"] {
+                Value::Null => None,
+                _ => Some(positions(p)?),
+            },
             history,
             strict_macros: match &p["strict_macros"] {
                 Value::Null => false,
@@ -539,7 +542,7 @@ impl LoadReq {
             cfg: self.cfg.unwrap_or(1),
             state: self.state.clone(),
             path: self.beam_path.clone(),
-            at: self.at.clone(),
+            at: self.at.clone().unwrap_or_default(),
             names: lensbench_project::open::ArgNames::SERVE,
             strict_macros: self.strict_macros,
         })

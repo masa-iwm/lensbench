@@ -54,6 +54,18 @@ impl App {
                 Msg::ToWindow(p.id, None),
             );
         }
+        if self.c.d.sys.summary.is_some() {
+            let on = self.c.iris_shown();
+            let label = match on {
+                true => tr("Hide the iris slider (fully open)"),
+                false => tr("Show the iris slider"),
+            };
+            push(
+                label.into(),
+                "iris stop down f-number aperture conditions".into(),
+                Msg::Iris(!on),
+            );
+        }
         for (k, t) in self.window_list() {
             push(
                 trf("Go to window: {}", &[&t]),

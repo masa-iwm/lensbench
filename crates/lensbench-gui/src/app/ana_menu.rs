@@ -265,6 +265,7 @@ impl Core {
             name: name.and_then(|s| s["name"].as_str()).unwrap_or(""),
             file: file.map(|f| f.to_string_lossy().into_owned()),
             conds: self.ana_conds(cfg),
+            iris: self.d.iris.stopped(),
         };
         PrintDoc::new(&cfg.cmd, of, &set)
     }

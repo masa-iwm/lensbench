@@ -51,14 +51,14 @@ impl Core {
             return;
         }
         self.d.rev += 1;
-        let changes = d.tag == Tag::Load;
+        let changes = matches!(d.tag, Tag::Load | Tag::MotionAt);
         if changes {
             self.d.sys_gen += 1;
         }
         let ms = d.ms;
         // 解析のパネルの別の窓に写すため、読んだ文書を覚える。系を変えたかは最初の呼び出しで
         // 決める（後ろに付けた読み直しの誤りでは、系は変わっている）
-        if changes {
+        if d.tag == Tag::Load {
             if d.replies.first().is_some_and(|r| r.result.is_ok()) {
                 self.d.popup_doc.track(&d);
             } else {
@@ -181,6 +181,7 @@ impl Core {
                 }
             }
             Tag::Follow => self.d.following = false,
+            Tag::MotionAt => self.d.iris.refused(),
             Tag::UserCatalog(_) => self.p.cat_save.note = Some((e.to_string(), true)),
             Tag::CatalogFill => self.p.fill.failed(e),
             _ => {}
@@ -229,6 +230,10 @@ impl Core {
                 return self.system_done(d, (v, typed), text);
             }
             Tag::Info => self.d.sys.info = Some(v),
+            Tag::MotionAt => {
+                self.iris_moved(&v);
+                return None;
+            }
             Tag::Follow => {
                 self.followed(&v);
                 return None;

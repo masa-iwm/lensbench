@@ -31,6 +31,8 @@ use doc_peek::doc_peek;
 #[derive(Debug, Clone, PartialEq)]
 pub enum Tag {
     Load,
+    /// 絞りの位置を当てる（serve の motion_at。文書は変えない）
+    MotionAt,
     Info,
     Analyze(u64),
     /// 比べる相手の文書で回す、ほかの文書のパネルの解析（パネルの番号と、パネルを持つ文書の番号）
@@ -204,6 +206,7 @@ impl Tag {
             Tag::FitCamera => "fit_camera",
             Tag::FitCheck => "fit_check",
             Tag::Notices => "notices",
+            Tag::MotionAt => "motion_at",
             Tag::Refresh => return None,
         })
     }
@@ -222,6 +225,7 @@ impl Tag {
         matches!(
             self,
             Tag::Info
+                | Tag::MotionAt
                 | Tag::FitCheck
                 | Tag::Notices
                 | Tag::Follow
@@ -304,7 +308,7 @@ impl Tag {
 
     /// serve の系を変える要求（出す前に、待っている・回っている解析をやめる）
     pub fn changes_system(&self) -> bool {
-        matches!(self, Tag::Load | Tag::Undo)
+        matches!(self, Tag::Load | Tag::Undo | Tag::MotionAt)
     }
 }
 

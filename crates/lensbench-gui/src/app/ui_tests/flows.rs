@@ -26,6 +26,7 @@ mod dragging;
 mod figure_bar;
 mod file_menu;
 mod glass_catalogs;
+mod iris;
 mod lost_work;
 mod menu_bar;
 mod missing_files;

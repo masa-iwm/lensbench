@@ -92,6 +92,8 @@ pub(super) enum Msg {
     TabBack(u64),
     /// 条件の帯の視野・波長を変える（別の窓の札から）
     Conds(Conds),
+    /// 絞りのスライダーを出す・しまう（しまうと開放に戻す）
+    Iris(bool),
     /// ワークスペースを替える
     Space(Space),
     /// 次（true は前）の区画へキーのフォーカスを移す
@@ -605,6 +607,7 @@ impl App {
                 self.c.d.lay.bring_back(id);
             }
             Msg::Conds(c) => self.set_conds(c),
+            Msg::Iris(on) => self.c.show_iris(on),
             Msg::Space(s) => self.c.set_space(s),
             Msg::NextArea(back) => self.next_area(back),
             Msg::FoldArea(a, on) => self.fold_area(a, on),

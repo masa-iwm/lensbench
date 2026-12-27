@@ -9,6 +9,7 @@
 //! - メニューから開く物の一覧: 並びに足す物（[`add`]）・パネル（[`panel`]）・システムの設定の節（[`sections`]）・
 //!   図の表示面（[`plane`]）
 //! - グローバル座標の基準の選び（[`global_ref`]）
+//! - 絞りのスライダーの目盛り（[`iris`]）
 //! - 図に重ねる状態（[`overlay`]）、2D の図に出すもの（[`show2`]）
 //! - 構造の木の物への操作（[`node`]）
 //! - 注意の一覧（[`notices`]）
@@ -34,6 +35,7 @@ pub mod ext;
 pub mod fields;
 pub mod finish;
 pub mod global_ref;
+pub mod iris;
 pub mod key_numbers;
 pub mod keys;
 pub mod lens_data;

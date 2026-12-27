@@ -131,6 +131,14 @@ impl App {
                     });
                 });
             });
+        if self.c.iris_shown() {
+            egui::Panel::top("iris")
+                .frame(
+                    egui::Frame::side_top_panel(&ctx.global_style())
+                        .inner_margin(egui::Margin::symmetric(10, 2)),
+                )
+                .show(ui, |ui| self.iris_bar(ui));
+        }
         egui::Panel::bottom("status").show(ui, |ui| self.status_bar(ui));
         lensbench_gui_kit::theme::follow_touch(ctx, &self.c.s.look);
         // パネルは今の文書が持つ。描く間だけ取り出す（パネルは同じ文書の欄を Viewer から借りる）

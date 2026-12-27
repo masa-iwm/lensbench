@@ -4,6 +4,7 @@
 
 use super::*;
 use lensbench_core::iris::Stopped;
+use lensbench_core::system::ApertureKind;
 use lensbench_project::motions::{self, MotionPos};
 
 /// 位置を当てた系
@@ -235,8 +236,9 @@ pub(super) fn motion_at(sess: &Session, at: Vec<MotionPos>) -> Result<Value, Rpc
     Ok(v)
 }
 
-/// 返事に、当てている位置 `at`・絞り `iris`（当てた F 値 `f_number`、開放の F 値 `open`、開放で止めたか `clamped`。F 値の
-/// 決まらない系は null）・注意 `at_notes` を足す
+/// 返事に、当てている位置 `at`・絞り `iris`（当てた F 値 `f_number`、開放の F 値 `open`、開放で止めたか `clamped`、絞った
+/// 開口 `aperture` と、絞って変わったケラレ係数 `vignetting`・アポダイゼーション `apodization`。F 値の決まらない系は null）・
+/// 注意 `at_notes` を足す
 pub(super) fn add_at(sess: &Session, v: &mut Value) {
     let g = sess.served();
     let Some(x) = g.as_ref() else { return };
@@ -252,7 +254,26 @@ pub(super) fn add_at(sess: &Session, v: &mut Value) {
             let r = Stopped::of(open, want.unwrap_or(open));
             debug_assert!(lensbench_core::iris::f_number(sys)
                 .is_some_and(|f| (f / r.f_number - 1.0).abs() < 1e-6));
-            json!({ "f_number": r.f_number, "open": r.open, "clamped": r.clamped })
+            // 絞り径で書いた系は、状態に写せるように入射瞳径で
+            let (kind, value) = match sys.aperture {
+                (ApertureKind::Float, _) => (ApertureKind::Epd, sys.paraxial().epd),
+                a => a,
+            };
+            let mut o = json!({
+                "f_number": r.f_number, "open": r.open, "clamped": r.clamped,
+                "aperture": { "type": kind, "value": value },
+            });
+            let vig = |s: &System| -> Vec<[f64; 5]> {
+                let row = |f: &lensbench_core::system::Field| [f.vdx, f.vdy, f.vcx, f.vcy, f.van];
+                s.fields.iter().map(row).collect()
+            };
+            if vig(sys) != vig(moved) {
+                o["vignetting"] = json!(vig(sys));
+            }
+            if sys.apodization != moved.apodization {
+                o["apodization"] = json!(sys.apodization);
+            }
+            o
         }
     };
     let mut notes = x.lost.clone();

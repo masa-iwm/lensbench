@@ -284,6 +284,7 @@ impl App {
         }
         self.c.held_rows_tick();
         self.c.states_tick();
+        self.c.iris_tick();
         self.c.flush_set();
         self.c.save_held();
         self.c.run_put_off();

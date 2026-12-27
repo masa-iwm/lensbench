@@ -159,13 +159,15 @@ lensbench serve --pipe lb1 system.zmx                                  # TCP の
 
 #### `load`
 
-- params: `file`、`cfg`・`state`・`beam_path`・`glass_dirs`・`lens_catalogs`・`history`・`step`（省略可。`history: "push"` の段の名前。`{"gui": 名前}` で積む。GUI がシステムを変えて組み直すとき）・`strict_macros`（省略可。true で .zmx のマクロのソルブを解けなければエラー、CLI の `--strict-macros`）・`at`（省略可。`motion_at` と同じ。省くと位置なし）
+- params: `file`、`cfg`・`state`・`beam_path`・`glass_dirs`・`lens_catalogs`・`history`・`step`（省略可。`history: "push"` の段の名前。`{"gui": 名前}` で積む。GUI がシステムを変えて組み直すとき）・`strict_macros`（省略可。true で .zmx のマクロのソルブを解けなければエラー、CLI の `--strict-macros`）・`at`（省略可。`motion_at` と同じ。省くと、`history` が `clear` なら位置なし、`push`・`keep` なら今の位置を当て直す）
 - result: システムの概要（面の数・視野・波長など）と `notes`（読んだときの注意: プロジェクトの展開・分散式・マクロ・.zmx の読めなかった行など。CLI では標準エラーに出るもの）、`blocks`（プロジェクトの id のあるブロック・群ごとのシステムの面の範囲 `{id, forward: [[最初, 最後], …], back, turned}`。群が中のブロックより先、`back` はミラーの復路の範囲、`turned` は光束の `turn` で折り返したレンズの `[システムの面, レンズの面の番号]`（折り返しが無ければ出ない）。BS はミラーで戻って BS を通る面も BS の範囲（口の先の面は入らない）。面を足す・消す `edit` の後は空。`system` の結果にも）。`history` は元に戻す段の扱い: `clear`（デフォルト、段を空に）・`push`（前のシステムを 1 段積み、開くを `undo` で戻せる）・`keep`（段はそのまま）。`push`・`keep` は結果に `undo`・`redo`・`undo_list`・`redo_list`
 
 #### 動きと絞りの位置（`motion_at`）
 
 - params: `at`（動きの名前と位置のオブジェクト。`iris` は F 値で、意味と絞り方は[使い方](cli.md)の「絞りの位置」。ほかの名前はプロジェクトの[動き](project-file.md#動き)で、`null` は無限遠。与えたものだけが当たり、`{}` で全部外れる）
-- result: `rev`・`at`（当てている位置）・`iris`（`f_number`: 当てた F 値、`open`: 開放の F 値、`clamped`: 開放より明るい値を頼まれて開放で止めたか。
+- result: `rev`・`at`（当てている位置）・`iris`（`f_number`: 当てた F 値、`open`: 開放の F 値、`clamped`: 開放より明るい値を頼まれて開放で止めたか、
+  `aperture`: 絞った開口（`type`・`value`。プロジェクトの `aperture` の形で、絞り径で書いたシステムは入射瞳径に直す）、
+  `vignetting`・`apodization`: 絞って求め直したケラレ係数（プロジェクトの `fields` の `vignetting` の形）とガウスのアポダイゼーション（変わったときだけ）。
   アフォーカルなど F 値の無いシステムは null）・`at_notes`（注意）。同じ 3 つは `load`・`system`・`set`・`edit`・`undo`・`doc_set`・`doc_edit` などの返事のシステムの概要にも入る
 - 当てられない位置（知らない動き、0 以下の F 値など）はエラーで、前の位置のまま
 - 位置を当てたシステムで計算するのは `analyze`・`layout`・`layout_export`・`trace`・`plugin`・`report`・`write`。`get`・`set`・`edit`・`surface`・`system_data`・`save`・`save_project`・

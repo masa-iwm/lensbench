@@ -2782,6 +2782,16 @@ Rows and columns are matched by name, as when pasting with headings	見出しつ
 the CSV is neither UTF-8 nor Shift_JIS	CSV が UTF-8 でも Shift_JIS でもありません
 Conditions	条件
 Pin: keep this analysis's own field and wavelength instead of following the conditions bar	留める: 条件の帯に従わず、この解析だけの視野と波長を持つ
+Iris	絞り
+Iris slider	絞りのつまみ
+Fully open	開放
+Add as a state	状態に足す
+Stop the system down with a slider, without changing the document	文書を変えずに、スライダーで絞る
+Fully open at {}: this system does not reach {}	{} で開放です（{} にはなりません）
+This system has no F-number (afocal)	このシステムには F 値がありません（アフォーカル）
+Add a state with this aperture (and the vignetting factors and Gaussian apodization that go with it). Automatic clear semi-diameters and solves that depend on the aperture follow the stopped-down rays there	この開口（と、それに合わせたケラレ係数・ガウスのアポダイゼーション）の状態を足す。足した状態の自動のクリア半径と、開口で変わるソルブは、絞った光線に合わせて決まる
+Show the iris slider	絞りのスライダーを出す
+Hide the iris slider (fully open)	絞りのスライダーをしまう（開放に戻す）
 Pin the field and wavelength	視野と波長を留める
 Report order…	レポートの並び…
 Report order	レポートの並び

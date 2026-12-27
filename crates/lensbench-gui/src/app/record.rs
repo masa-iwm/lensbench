@@ -97,6 +97,7 @@ pub(super) fn from_msg(m: &Msg) -> Option<Rec> {
         | Msg::CloseWindow(_)
         | Msg::TabBack(_)
         | Msg::Conds(_)
+        | Msg::Iris(_)
         | Msg::Space(_)
         | Msg::NextArea(_)
         | Msg::FoldArea(..)

@@ -29,7 +29,16 @@ fn the_head_names_the_system_and_the_settings() {
     let head = |cmd: &str, name: &str, file: Option<&str>, set: &[String]| {
         let conds = Conds { field: 2, wave: 0 };
         let file = file.map(str::to_owned);
-        let d = PrintDoc::new(cmd, Of { name, file, conds }, set);
+        let d = PrintDoc::new(
+            cmd,
+            Of {
+                name,
+                file,
+                conds,
+                iris: None,
+            },
+            set,
+        );
         let mut l = d.lines;
         assert_eq!(l.pop().unwrap().0, "lensbench");
         l.into_iter()

@@ -61,21 +61,17 @@ pub(super) fn run(
             let mut spec = r.spec(sess)?;
             let at = std::mem::take(&mut spec.at);
             let l = sess.read_cached(&spec, false)?;
-            // 位置を当てられなければ、読み込まずに誤り
-            let shown = position::place(position::of_read(&l, &spec), &at)?;
+            let at = if r.at.is_some() || r.history == LoadHistory::Clear {
+                // 位置を当てられなければ、読み込まずに誤り
+                let shown = position::place(position::of_read(&l, &spec), &at)?;
+                Some((at, shown))
+            } else {
+                None
+            };
             let mut v = summary(&l.sys, &spec, &l.notes, &l.blocks);
             // GUI の変更の段は GUI が付けた名前で
             let label = r.step.map(|s| json!({ "gui": s }));
-            store_loaded(
-                sess,
-                l,
-                spec,
-                r.history,
-                false,
-                label,
-                r.steps,
-                Some((at, shown)),
-            );
+            store_loaded(sess, l, spec, r.history, false, label, r.steps, at);
             add_history(sess, &mut v);
             v
         }

@@ -14,6 +14,7 @@ mod elem_fields;
 mod expect;
 mod finish;
 mod global_ref;
+mod iris;
 mod key_numbers;
 mod lens_data;
 mod lens_data_edit;
