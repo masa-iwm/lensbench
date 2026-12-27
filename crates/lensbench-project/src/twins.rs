@@ -193,7 +193,7 @@ pub(crate) fn name_blocks(
         };
         let unnamed = auto.contains(id);
         let moved = dst_of(&s.pickups, j0, Kind::Thick) || s.solves.iter().any(|x| x.surf == j0);
-        if moved && !unnamed {
+        if moved && off {
             continue;
         }
         // 同じ面の厚さに入っている、この空気以外の分
@@ -207,10 +207,10 @@ pub(crate) fn name_blocks(
                 param: Param::new(j0, Kind::Thick),
                 rest: (shared && rest.is_finite()).then_some(rest),
                 kept: off,
-                auto: unnamed,
+                auto: unnamed || moved,
             });
         }
-        // 別のピックアップ・ソルブで決まる空気は、id の無い名前で値を読めるだけ
+        // 別のピックアップ・ソルブで決まる空気は、値を読めるだけ
         if moved {
             continue;
         }

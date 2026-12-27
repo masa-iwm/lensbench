@@ -81,9 +81,10 @@ pub(super) fn notices(sess: &Session, p: &Value) -> Result<Value, RpcErr> {
                 .map(|t| notice("fit", false, t.clone(), None)),
         );
     }
-    // 動きの表と、印の状態のずれ
+    // 動きの値が効かない量と、動きの表と印の状態のずれ
+    let now = sess.current_system()?;
     let drift = with_file_source(sess, |fs| -> Result<_, RpcErr> {
-        Ok(crate::motion::motion_drift(&*fs.file()?, fs.c)?)
+        Ok(crate::motion::motion_notes(&*fs.file()?, fs.c, &now)?)
     })?;
     match drift {
         Ok(v) => out.extend(v.into_iter().map(|t| notice("motion", false, t, None))),

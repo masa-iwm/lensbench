@@ -102,6 +102,8 @@ pub enum Cmd {
     OpenHere,
     /// ほかのファイルを、今の文書の状態として足す（ファイルを選ぶ）
     AddStates,
+    /// 処方の表の文字から新しい文書を作る窓
+    FromTable,
     /// ファイルを開く（最近のファイル・見本）
     OpenFile(PathBuf),
     NewTab,

@@ -10,6 +10,10 @@ lensbench from-table patent.txt --out lens.json --no-apertures      # 有効径�
 lensbench from-table patent.txt --out lens.json --conic one-plus-k  # コーニックの列が 1 + K（球面が 1）の特許
 ```
 
+GUI では「ファイル」の「処方の表から新規作成…」に表を続けて貼るか、テキストファイル（.txt）を開く。読めた面の数・状態・注意・読めなかった行と、
+作ったシステムの値を表の値と並べた表が、貼った文字を直すたびに出る。「新しい文書として開く」で、まだ保存していない文書になる。開いた後は、
+[状態から動きを作る](zoom.md#状態から動きを作る)と、ズーム・フォーカスの位置の間も続けて動かせる。
+
 ## 表の書き方
 
 ```text

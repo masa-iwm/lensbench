@@ -55,7 +55,7 @@ impl App {
             DocAct::CloseAll => self.ask_close_docs(ctx, None),
             DocAct::CloseOthers(id) => self.ask_close_docs(ctx, Some(id)),
             // 窓を出す・聞くだけの操作は（Msg の処理で済む）
-            DocAct::OpenHere | DocAct::OpenAll(_) | DocAct::AddStates => {}
+            DocAct::OpenHere | DocAct::OpenAll(_) | DocAct::AddStates | DocAct::FromTable => {}
         }
         ctx.request_repaint();
     }

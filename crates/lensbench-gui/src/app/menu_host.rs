@@ -176,6 +176,7 @@ impl Core {
             Cmd::New => Msg::New,
             Cmd::Open => Msg::Open,
             Cmd::OpenHere => Msg::Doc(DocAct::OpenHere),
+            Cmd::FromTable => Msg::Doc(DocAct::FromTable),
             Cmd::AddStates => Msg::Doc(DocAct::AddStates),
             Cmd::OpenFile(p) => Msg::OpenFile(p),
             Cmd::NewTab => Msg::Doc(DocAct::New),

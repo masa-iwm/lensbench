@@ -10,6 +10,16 @@ impl Core {
     /// 組合せに戻して系を作る。同梱していないブロックのプロジェクトも、組合せで書ければ組合せにする
     /// 開く前の文書は元に戻す段に積む（確かめずに替え、元に戻せる）。もう開いているファイルなら、そのタブへ移る
     pub(super) fn open_doc(&mut self, p: &Path) {
+        // 処方の表の文字は、読めた値を見比べてから開く
+        if lensbench_gui_model::table_ask::is_table(p) {
+            self.open_here = false;
+            // 窓は 1 つなので、見比べている表を黙って替えない
+            if let Some(a) = self.table.as_mut().filter(|a| !a.is_blank()) {
+                a.skipped.push(waiting::file_name(p));
+                return;
+            }
+            return self.ask_table(Some(p));
+        }
         self.open_with(p, &[]);
     }
 
@@ -99,6 +109,8 @@ impl Core {
         }
         // 複数のファイルをまとめた文書か（まだどのファイルでもない）
         let merged = v.and_then(|v| v.get("states")).map(state_list);
+        // 処方の表から作った文書の知らせ
+        let said = v.and_then(|v| v["said"].as_str());
         // 参照しているファイルが無い: 組めないので、開く前に今の場所を聞く（「このまま開く」なら聞かない）
         let gone = |v: &Value| MissingFiles::of(p, v.get("doc")?.clone());
         if let Some((m, v)) = v
@@ -135,6 +147,8 @@ impl Core {
             let was = was.and_then(|w| lensbench_docedit::doc::Doc::of_file(w).ok());
             self.d.loc.saved_combo = match was {
                 Some(was) => crate::combo_doc::Snap::of_mark(was),
+                // 処方の表から作った文書は、まだどこにも保存していない（閉じる前に確かめる）
+                None if said.is_some() => Default::default(),
                 None => crate::combo_doc::Snap::of(&self.d.doc),
             };
             // 別の組合せ: 元に戻す段は空から
@@ -151,6 +165,11 @@ impl Core {
             {
                 let p = self.d.doc.project();
                 self.build_combo(p);
+            }
+            // 処方の表から作った文書
+            if let Some(said) = said {
+                self.info(said);
+                return;
             }
             if let Some(l) = merged {
                 self.info(trf("Merged the files into the states {}", &[&l]));
@@ -211,6 +230,7 @@ impl Core {
             "open-system",
             crate::files::FileDialog::new()
                 .add_filter(tr("Systems (.zmx, project .json)"), &["zmx", "json"])
+                .add_filter(tr("Prescription tables (.txt)"), &["txt"])
                 // 今のタブに開くのは 1 つだけ
                 .several(!self.open_here),
         );

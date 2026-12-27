@@ -526,7 +526,8 @@ pub struct ParamName {
     /// としては引けない。要素のある構成と一緒に動かすときに使う）
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub kept: bool,
-    /// 文書に id の無い空気の名前（`要素の id_air`）か。引けるが、パラメータの名前としては出さない（面の番号で書く）。
+    /// 文書に id の無い空気の名前（`要素の id_air`）か、ソルブ・ピックアップで決まる空気の名前か。引けるが、パラメータの
+    /// 名前としては出さない（面の番号で書く）。
     /// 文書から組むたびに付けるので、ファイルには書かない
     #[serde(skip)]
     pub auto: bool,

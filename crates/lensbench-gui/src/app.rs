@@ -107,6 +107,7 @@ mod scripts_ui;
 mod serve_gui;
 mod slide;
 mod source_edit;
+mod table_ask;
 mod take;
 #[cfg(any(target_arch = "wasm32", test))]
 mod test_state;
@@ -357,6 +358,8 @@ struct Core {
     /// カタログと品の要求の順番待ち（一覧はアプリに 1 つなので、文書の順番待ちには入れない）
     catalog: Worker,
     folders_open: bool,
+    /// 処方の表から始める窓（出していなければ None）
+    table: Option<lensbench_gui_model::table_ask::TableAsk>,
     help_open: bool,
     /// Web 版: 今描いている別の窓のパネル（確かめをその窓に出す）
     drawing_in: Option<u64>,
@@ -1843,6 +1846,7 @@ impl Core {
             browser: Browser::default(),
             catalog,
             folders_open: false,
+            table: None,
             help_open: false,
             drawing_in: None,
             show_display: None,

@@ -78,6 +78,15 @@ fn file_rows(h: &dyn Host) -> Vec<Row> {
         ))
         .into(),
         item(
+            tr("New from a prescription table…"),
+            "new from prescription table patent paste optical bench txt",
+            Cmd::FromTable,
+        )
+        .tip(tr(
+            "Paste the tables of a patent, or open an Optical Bench text file: each zoom or focus position becomes a state",
+        ))
+        .into(),
+        item(
             tr("Add files as states…"),
             "add files as states merge zoom positions configurations",
             Cmd::AddStates,

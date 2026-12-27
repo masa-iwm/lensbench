@@ -6,6 +6,7 @@ use crate::form::{asph_parm_base, asph_parm_last};
 use crate::param::{Kind, Param};
 use crate::surface::{After, SurfType, Surface, Tilt};
 use crate::system::System;
+use crate::units::UnitKind;
 use crate::{invalid, notimpl};
 
 impl Kind {
@@ -328,6 +329,35 @@ impl System {
             .iter()
             .find(|q| q.dst == j && q.what == what)
             .copied()
+    }
+
+    /// パラメータ p の値が、ソルブかピックアップで決まるか（値を書いても効かない）。群の移動は、前の間隔が決まっていれば
+    /// 前の要素から離れない（その間隔の元が同じ移動で動くなら追従する。元も決まっていれば動かない）。後の間隔のソルブは、像面を合わせるふつうの使い方
+    pub fn is_held(&self, p: Param) -> bool {
+        let solved = |j: usize, k: Kind| {
+            (self.solves.iter()).any(|q| q.surf == j && q.kind.param_kind() == k)
+        };
+        if let (Some(u), Kind::Unit(UnitKind::Shift)) = (p.unit_index(), p.kind) {
+            let spans = &self.units[u].spans;
+            let own = |j: usize| spans.iter().any(|s| s[0] == j + 1 || s[1] == j);
+            return spans.iter().any(|s| {
+                let j = s[0] - 1;
+                let gap = self.pickup_of(Param::new(j, Kind::Thick));
+                let still = |g: Pickup| {
+                    let src = self.pickup_of(Param::new(g.src, Kind::Thick));
+                    !own(g.src) || solved(g.src, Kind::Thick) || src.is_some()
+                };
+                solved(j, Kind::Thick) || gap.is_some_and(still)
+            });
+        }
+        let Some(j) = p.surface() else {
+            return false;
+        };
+        let k = match p.kind {
+            Kind::Radius => Kind::Curv,
+            k => k,
+        };
+        solved(j, k) || self.pickup_of(p).is_some()
     }
 
     /// 名前のピックアップを写す: 材料（[`Kind::Dn`] のピックアップは元の面の材料・鏡も一緒に追従する。

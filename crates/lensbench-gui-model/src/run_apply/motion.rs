@@ -8,9 +8,6 @@ use serde_json::{json, Map, Value};
 
 use crate::state_table::View;
 
-/// 状態の間に足す点の数（ズームカーブを間の点なしで回した結果から作るとき。計算の側の既定と同じ）
-const STEPS: u64 = 10;
-
 /// 動き m を文書 t に入れる操作（同じ役の動きは 1 つだけなので、あれば置き換える）
 pub fn put(t: &Project, m: &Motion) -> Vec<DocOp> {
     let mut all = t.motions.clone();
@@ -38,12 +35,14 @@ pub fn enough(states: &[String], v: &View) -> bool {
 }
 
 /// ズームカーブの実行（設定 p）が解いた状態から、ズームの動きを作る頼み。解くパラメータと像の測り方は実行と同じ
+/// 間の点なしで回した結果なら、点の数は計算の側の既定
 pub fn from_zoom(t: &Project, p: &Value) -> Value {
     let role = MotionRole::Zoom;
     let mut out = json!({"role": role, "name": name(t, role)});
     out["states"] = p["configs"].clone();
-    let steps = p["steps"].as_u64().filter(|n| *n > 0);
-    out["steps"] = json!(steps.unwrap_or(STEPS));
+    if p["steps"].as_u64().is_some_and(|n| n > 0) {
+        out["steps"] = p["steps"].clone();
+    }
     for k in [
         "vars",
         "merit",

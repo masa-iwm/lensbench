@@ -4889,6 +4889,7 @@ not solved in {ITERS} steps	{ITERS} 回の反復で解けませんでした
 {}: the surface has no circular aperture	{}: 面に円の開口がありません
 changes made after loading (set, edit) are not in the document, so they were not used	読み込んだ後の変更（set・edit）は文書に無いので、使いませんでした
 motion {} no longer matches state {} (table / state: {}). Make the motion again from the states to update it	動き {} が状態 {} と合わなくなりました（表 / 状態: {}）。状態から動きを作り直すと直ります
+motion {} can't move {} (set by a solve or a pickup). Remove the solve or the pickup, or take the value out of the motion	動き {} は {} を動かせません（ソルブかピックアップで決まるため）。ソルブ・ピックアップを外すか、動きからその値を外してください
 motion {} doesn't have {}, which the states set to other values. Make the motion again from the states to add them	動き {} の表に無い {} が、状態では別の値です。状態から動きを作り直すと入ります
 at {}, the thickness after surface {k} is negative ({t:.4} mm), so the elements overlap between the states (solve other values, limit them, or add a state there)	{} で面 {k} の後ろの厚みが負です（{t:.4} mm）。状態の間で要素が重なります（解く量を替えるか、範囲を付けるか、そこに状態を足してください）
 rings must be 1 or more	rings は 1 以上にしてください

@@ -247,3 +247,79 @@ fn flow_focus_from_the_menu_does_not_use_the_old_figure() {
         }
     }
 }
+
+/// 処方の表（作り物のレンズ）。焦点距離は写し間違いのつもりで違えてある
+const TABLE: &str = "
+[Lens data]
+No r d nd vd dia
+1 24.5 3.2 1.72916 54.6 18
+2 120.5 4.1 - - 17
+3 -30.25 1.2 1.64769 33.7 11
+4 24 1.5 - - 10.5
+5(stop) 0 (d5) - - 8.4
+6 90.5 2.75 1.72916 54.6 12
+7 -21.75 (d7) - - 12
+[Various data]
+Focal length 90 90
+F-number 4 4
+[Variable distances]
+  far near
+d0 inf 520.5
+d5 3.5 1.25
+d7 42.377 48.643
+an odd line = 1 2 3
+";
+
+/// 処方の表から始める: メニュー → 貼る → 読めた値と、ずれ・読めない行が出る → 開くと、状態つきの保存していない文書が新しい
+/// タブにできる。.txt を開いても同じ窓に入る
+#[test]
+fn flow_new_from_a_prescription_table() {
+    let mut d = Drive::new("prescription table", open(P5));
+    d.menu(&["File", "New from a prescription table…"]);
+    d.expect("Open as a new document", "no window");
+    d.h.state_mut().c.table.as_mut().unwrap().text = "1 24.5 x".into();
+    d.settle();
+    d.press("Open as a new document");
+    assert!(d.app().c.table.is_some(), "opened an unreadable table");
+    d.h.state_mut().c.table.as_mut().unwrap().text = TABLE.into();
+    d.settle();
+    for t in [
+        "7 surfaces, states: far, near",
+        "⚠ 45.0395",
+        "Line 19 was not read: an odd line = 1 2 3",
+    ] {
+        assert!(d.says(t), "[prescription table] {t:?} is not shown");
+    }
+    // 読めない行が多くても、ボタンは小さい画面（高さ 768）の中
+    let junk: String = (0..80).map(|n| format!("some text {n} = x\n")).collect();
+    d.h.state_mut().c.table.as_mut().unwrap().text = format!("{TABLE}{junk}");
+    d.settle();
+    let bottom = d.nth_rect("Open as a new document", 0).bottom();
+    assert!(bottom < 768.0, "the button is at {bottom}");
+    let was = d.app().c.d.id;
+    d.press("Open as a new document");
+    let c = &d.app().c;
+    assert!(c.table.is_none() && c.d.id != was);
+    let t = c.d.doc.truth_ref();
+    let names: Vec<_> = t.states.iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(names, ["far", "near"]);
+    assert!(c.d.loc.doc_path.is_none() && c.d.dirty());
+    assert_eq!(d.app().test_state()["status_error"], false);
+    let f = d.app().c.info_num("effl").unwrap();
+    assert!(f.is_finite() && f > 0.0, "{f}");
+
+    let dir = std::env::temp_dir().join(format!("lb_table_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    // 2 つ以上なら最初の 1 つを窓に入れ、開かなかった物を窓で言う
+    for n in ["patent.txt", "two.txt", "three.txt"] {
+        let p = dir.join(n);
+        std::fs::write(&p, TABLE).unwrap();
+        d.h.state_mut().c.msgs.push(Msg::OpenFile(p));
+    }
+    d.settle();
+    let a = d.app().c.table.as_ref().unwrap();
+    assert_eq!((a.name.as_str(), a.text.as_str()), ("patent", TABLE));
+    let note = "Not opened (one table at a time): two.txt, three.txt";
+    assert!(d.says(note), "[prescription table] {note:?} is not shown");
+    std::fs::remove_dir_all(&dir).unwrap();
+}

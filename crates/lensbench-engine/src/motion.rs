@@ -344,6 +344,8 @@ pub fn motion_from_states(
     let image = made.image(a, &names, &systems)?;
     let solved = made.solve(a.steps, &vars, &systems, &image)?;
     let points = made.points(&image, &systems)?;
+    let held = systems.first().and_then(|s| held_note(s, &made.motion));
+    made.notes.extend(held);
     Ok(MotionView {
         motion: made.motion,
         solved,
@@ -868,10 +870,37 @@ pub(crate) fn crossed(s: &System, states: &[System]) -> Option<(usize, f64)> {
         .min_by(|a, b| a.1.total_cmp(&b.1))
 }
 
+/// 系 s では動きの値が効かない量の文: ソルブ・ピックアップは動きの値の後に当たるので、その量は動かない
+fn held_note(s: &System, m: &Motion) -> Option<String> {
+    let held: Vec<&str> = (m.values.keys().chain(m.add.keys()))
+        .filter(|n| s.param(n).is_ok_and(|p| s.is_held(p)))
+        .map(String::as_str)
+        .collect();
+    (!held.is_empty()).then(|| {
+        format!(
+            "motion {} can't move {} (set by a solve or a pickup). Remove the solve or the pickup, or take the value out of the motion",
+            m.name,
+            held.join(", ")
+        )
+    })
+}
+
+/// 動きの注意の文: 系 now で効かない量（[`held_note`]）と、印の状態が表とずれている所（[`motion_drift`]）
+pub fn motion_notes(
+    src: &Source,
+    c: &SysSpec,
+    now: &System,
+) -> lensbench_core::Result<Vec<String>> {
+    let all = src.project().map_or(&[][..], |p| &p.motions);
+    let mut out: Vec<String> = all.iter().filter_map(|m| held_note(now, m)).collect();
+    out.extend(motion_drift(src, c)?);
+    Ok(out)
+}
+
 /// 動きの印の状態が、表とずれている所の文。表は状態と別に持つので、後で状態やレンズを変えてもひとりでには変わらない。
 /// 比べるのは、表の量・位置の値（焦点距離か倍率、物体距離）・表に無いのに印の状態で違う量。印の状態の値が合ったままで、
 /// 間の点のピントだけが古くなる変更は見ない
-pub fn motion_drift(src: &Source, c: &SysSpec) -> lensbench_core::Result<Vec<String>> {
+fn motion_drift(src: &Source, c: &SysSpec) -> lensbench_core::Result<Vec<String>> {
     let Some(p) = src.project() else {
         return Ok(Vec::new());
     };

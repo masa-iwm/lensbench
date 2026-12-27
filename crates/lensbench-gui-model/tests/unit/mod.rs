@@ -62,6 +62,7 @@ mod state_table_ops;
 mod state_table_read;
 mod surf_fields;
 mod sys_fields;
+mod table_ask;
 mod undo;
 mod undo_document;
 mod undo_sets;

@@ -316,3 +316,70 @@ fn elements_that_overlap_between_the_states_are_reported() {
     let n = v["notes"].to_string();
     assert!(n.contains("is negative (-") && n.contains("overlap"), "{n}");
 }
+
+/// ソルブ・ピックアップで決まる値は、動きが書いても動かない。注意を出す（像面の前のソルブと、群の移動は動く）
+#[test]
+fn a_value_set_by_a_solve_or_a_pickup_is_noted() {
+    let solve = json!([{"op": "add_solve", "surface": 1, "kind": "marginal_height"}]);
+    let pick = |dst: u32, what: &str| json!([{"op": "add_pickup", "dst": dst, "src": {"block": "L2", "surface": 0}, "what": what}]);
+    let after = json!([{"op": "add_pickup", "dst": 1, "src": {"block": "L3", "surface": 1}, "what": "t", "scale": 0.5}]);
+    // (L1 の操作, L3 の操作, 動かす量, 両端の値, 効かないか)
+    let cases = [
+        (json!([]), json!([]), "A2.t", [10.0, 30.0], false),
+        (json!([]), solve.clone(), "A2.t", [10.0, 30.0], true),
+        (json!([]), solve.clone(), "Z.shift", [0.0, 5.0], false),
+        (pick(1, "t"), json!([]), "A1.t", [10.0, 30.0], true),
+        (pick(1, "t"), json!([]), "Z.shift", [0.0, 5.0], true),
+        // 群の前の間隔の元が、群の後ろの間隔（ソルブなし・あり）
+        (after.clone(), json!([]), "Z.shift", [0.0, 5.0], false),
+        (after, solve, "Z.shift", [0.0, 5.0], true),
+        (pick(0, "c"), json!([]), "L1:0.c", [0.01, 0.03], true),
+        (pick(0, "c"), json!([]), "L2:0.c", [0.01, 0.03], false),
+    ];
+    for (one, three, name, v, held) in cases {
+        let lens = |id: &str, ops: &Value| {
+            json!({"type": "lens", "id": id, "surface_ops": ops, "source": {"surfaces": [
+                {"radius": 50.0, "t": 4.0, "medium": 1.5, "semi": 6.0}, {"radius": -80.0, "semi": 6.0}]}})
+        };
+        let p = json!({
+            "format": "lensbench-project", "format_version": 2,
+            "wavelengths": [{"um": 0.55}], "aperture": {"type": "epd", "value": 4.0},
+            "blocks": [{"type": "stop", "id": "S", "semi": 2.0}, {"type": "air", "id": "A0", "t": 1.0},
+                lens("L1", &one), {"type": "air", "id": "A1", "t": 20.0},
+                {"type": "group", "id": "Z", "blocks": [lens("L2", &json!([])), {"type": "air", "id": "A9", "t": 3.0}, lens("L3", &three)]},
+                {"type": "air", "id": "A2", "t": 40.0}],
+            "motions": [{"name": "zoom", "role": "zoom", "axis": "free", "at": [0.0, 1.0], "values": {name: v}}],
+        });
+        let n = drift(&p);
+        assert_eq!(n.len(), usize::from(held), "{one} {three} {name}: {n:?}");
+        assert!(
+            n.iter()
+                .all(|t| t.contains(&format!("motion zoom can't move {name} "))),
+            "{n:?}"
+        );
+        // 注意のとおり、両端で値が同じか（群は前の間隔）
+        let ends = [0.0, 1.0].map(|at| {
+            let at = lensbench_project::motions::MotionPos {
+                name: "zoom".into(),
+                at: Some(at),
+            };
+            let q = lensbench_project::Project::from_json(&p.to_string()).unwrap();
+            let q = q.with_motions(&[at], None).unwrap();
+            let x = lensbench_project::expand(&q, &Default::default(), &Default::default());
+            let s = x.unwrap().system;
+            // 決まる値を変数にすると、名前が無いのではなく、決まっていると断る。名前の一覧には出ない
+            if held && name != "Z.shift" {
+                let p = s.param(name).unwrap();
+                let e = s.with_params(&[(p, 1.0)]).unwrap_err().to_string();
+                assert!(
+                    e.contains("is set by a solve") || e.contains("is a pickup"),
+                    "{e}"
+                );
+                assert_ne!(s.param_name(p), name);
+            }
+            let read = if name == "Z.shift" { "3.t" } else { name };
+            s.get_param(s.param(read).unwrap()).unwrap()
+        });
+        assert_eq!(ends[0] == ends[1], held, "{name}: {ends:?}");
+    }
+}

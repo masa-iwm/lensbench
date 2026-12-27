@@ -3732,3 +3732,35 @@ Corrects the points between the states so that the focus and the focal length ar
 Make a zoom motion	ズームの動きを作る
 Makes a zoom motion of the document from the states this run solved. Apply the result first	この実行で解いた状態から、文書のズームの動きを作ります。先に結果を適用してください
 States the motion passes	動きに使う状態
+Lens table	レンズの表
+Made a system of {} surfaces from the table	表から {} 面のシステムを作りました
+Made a system of {} surfaces from the table, with the states {}	表から {} 面のシステムを作りました（状態: {}）
+{} surfaces, states: {}	{} 面、状態: {}
+Not opened (one table at a time): {}	開きませんでした（表は 1 つずつ）: {}
+Line {} was not read: {}	{} 行目は読めませんでした: {}
+Image plane to paraxial image [mm]	像面から近軸像まで [mm]
+Half field angle [deg]	半画角 [°]
+Image height [mm]	像高 [mm]
+Total length [mm]	全長 [mm]
+Back focus [mm]	バックフォーカス [mm]
+Magnification	倍率
+Object distance [mm]	物体距離 [mm]
+Object to image [mm]	物体から像面まで [mm]
+Automatic	自動
+K (0 is a sphere)	K（0 が球面）
+1 + K (1 is a sphere)	1 + K（1 が球面）
+New from a prescription table	処方の表から新規作成
+New from a prescription table…	処方の表から新規作成…
+Paste the tables of a patent, or open an Optical Bench text file: each zoom or focus position becomes a state	特許の表を貼るか、Optical Bench のテキストファイルを開きます。ズームやフォーカスの位置ごとに状態になります
+Paste the tables of a patent (surfaces, aspheric coefficients, variable spaces) one after another, or open an Optical Bench text file. Each zoom or focus position becomes a state, and the glasses become model glasses	特許の表（面・非球面係数・可変間隔）を続けて貼るか、Optical Bench のテキストファイルを開きます。ズームやフォーカスの位置ごとに状態になり、ガラスはモデルガラスになります
+After opening: make a zoom or focus motion from the … menu of the States table, and look for real glasses from the material boxes	開いた後は、状態の表の「…」からズームやフォーカスの動きを作れます。実在のガラスは材料の欄から探せます
+Open as a new document	新しい文書として開く
+Text (.txt)	テキスト (.txt)
+Prescription tables (.txt)	処方の表 (.txt)
+Read a text file…	テキストファイルを読む…
+Text of the tables	表の文字
+Name of the new document	新しい文書の名前
+Use the diameters as apertures	有効径を開口にする
+Conic column	コーニックの列
+This system	このシステム
+Differs from the table: check the numbers	表の値と違います。数字を確かめてください

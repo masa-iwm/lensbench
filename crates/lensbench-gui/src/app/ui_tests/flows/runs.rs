@@ -51,7 +51,7 @@ impl Drive {
     }
 
     /// 文字だけの部品に text が出ているか（ラベルの字は要素の木の値に入る）
-    fn says(&self, text: &str) -> bool {
+    pub(super) fn says(&self, text: &str) -> bool {
         self.said(text) > 0
     }
 

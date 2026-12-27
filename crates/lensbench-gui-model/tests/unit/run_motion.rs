@@ -56,8 +56,7 @@ fn asks_from_a_zoom_run() {
     let p = from_zoom(&t, &run);
     assert_eq!(
         p,
-        json!({"role": "zoom", "name": null, "states": ["a", "b"], "steps": 10,
-            "vars": [{"name": "d1.t"}], "merit": "spot"})
+        json!({"role": "zoom", "name": null, "states": ["a", "b"], "vars": [{"name": "d1.t"}], "merit": "spot"})
     );
     assert_eq!(from_zoom(&t, &json!({"steps": 4}))["steps"], 4);
 }
