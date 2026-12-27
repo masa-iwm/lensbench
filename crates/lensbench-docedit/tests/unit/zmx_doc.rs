@@ -116,6 +116,30 @@ fn zmx_files_open_as_the_expected_documents() {
     }
 }
 
+/// 拡張の非球面（XASPHERE・XOSPHERE）の .zmx を要素に分けて開いた文書も、展開すると元の系と同じで、係数は全部の項が同じビット
+#[test]
+fn extended_asphere_zmx_keeps_every_term_in_the_document() {
+    let root = root();
+    let gd = vec![root.join("tests/glass")];
+    let lo = lensbench_formats::zmx::LoadOptions {
+        catalog_dirs: gd.clone(),
+        ..Default::default()
+    };
+    for (name, terms) in [("xa", 10), ("xa_flat", 3), ("xo", 12), ("xo_no_cone", 5)] {
+        let f = root.join(format!("tests/extended_asphere_os/{name}.zmx"));
+        let s = lensbench_formats::zmx::load_with(&f, &lo).unwrap();
+        let (p, _) = zmx_doc(&f, &gd, &[]).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let env = lensbench_project::Env::in_dir(f.parent().unwrap(), &gd, None);
+        let t = lensbench_project::expand(&p, &env, &Default::default())
+            .unwrap()
+            .system;
+        lensbench_project::same_system(&s, &t).unwrap_or_else(|e| panic!("{name}: {e}"));
+        assert_eq!(s.surfaces[2].asph().len(), terms, "{name}");
+        assert_eq!(s.surfaces[2].asph(), t.surfaces[2].asph(), "{name}");
+        assert_eq!(s.surfaces[2].typ(), t.surfaces[2].typ(), "{name}");
+    }
+}
+
 /// マルチコンフィグの .zmx（`tests/bs_configs`）は構成ごとの状態（名前は「Config k」か構成の題名）を持つ文書になる。どれも構成 1 で要素に分け、
 /// 構成の違い（面・座標ブレークの無視や値・鏡の無視）は状態の値に。文書の形は期待値と同じで、状態 k を展開した系は
 /// 構成 k の系と同じ
