@@ -3646,3 +3646,9 @@ Merit function: {} now, {} after	メリットファンクション: 今 {}、置
 Status: {}	状態: {}
 Now	今
 Replace	置き換える
+Not a JSON object	JSON オブジェクトではありません
+{} can't be read ({}). The defaults are shown, and the file keeps its own values until you change these settings	{} を読めません（{}）。画面にはデフォルトの値を出しています。この設定を変えるまで、ファイルには元の値を残します
+Unknown key in a variable: {}	変数の知らない鍵: {}
+{} has a value that can't be used ({}). The file keeps its own values until you correct it in the settings	{} に使えない値があります（{}）。設定の欄で直すまで、ファイルには元の値が残ります
+{} is not an analysis known here. The file keeps it as it is	{} は、ここでは知らない解析です。ファイルにはそのまま残ります
+{}: not saved because a value can't be used ({}). The file keeps the settings it had	{}: 使えない値があるので保存していません（{}）。ファイルには前の設定が残ります

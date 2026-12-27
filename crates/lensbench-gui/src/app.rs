@@ -538,6 +538,8 @@ impl Core {
         if let Some(l) = &self.d.p.report {
             v.insert("report".into(), l.to_value());
         }
+        let stuck = |k| self.d.p.unusable(k).is_some();
+        self.d.p.unread.fill(&mut v, stuck);
         if v.is_empty() {
             Value::Null
         } else {
@@ -545,7 +547,7 @@ impl Core {
         }
     }
 
-    /// [`Core::panels_value`] をパネルに戻す（読めない項目は飛ばす）
+    /// [`Core::panels_value`] をパネルに戻す。読めない項目は既定のままにして知らせ、元の値を残す
     fn set_panels(&mut self, v: &Value) {
         for k in lensbench_gui_model::run_set::sets::KINDS {
             if let Some(p) = v.get(k.name()) {
@@ -555,11 +557,12 @@ impl Core {
         if let Some(p) = v.get("analyses") {
             self.d.p.ana.restore(p);
         }
-        if let Some(p) = v.get("report") {
-            match report_ui::parse(p) {
-                Ok(l) => self.d.p.report = Some(l),
-                Err(e) => self.fail(format!("design.report: {e}")),
-            }
+        if let Some(l) = v.get("report").and_then(|p| report_ui::parse(p).ok()) {
+            self.d.p.report = Some(l);
+        }
+        self.d.p.set_unread(v);
+        if !self.d.p.unread.is_empty() {
+            self.fail(self.d.p.unread_texts.join("\n"));
         }
         self.d.set_hist.settle(self.d.p.sets());
     }

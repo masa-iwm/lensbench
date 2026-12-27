@@ -112,34 +112,26 @@ impl SetsRef<'_> {
         }
     }
 
-    /// プロジェクトの `design` に残す分（種類の名前 → 設定）。既定のままの種類と、読めない字のある種類は入れない
-    pub fn design(&self) -> Map<String, Value> {
-        let opt = (self.opt.has_vars() || !self.opt.terms.is_empty())
-            .then(|| self.opt.params().ok())
-            .flatten();
-        let changed = |now: Result<Value, String>, first: Result<Value, String>| {
-            now.ok().filter(|p| first.as_ref() != Ok(p))
+    /// 種類 k の、プロジェクトの `design` に残す設定。既定のままなら None。欄に使えない字があれば誤り
+    pub fn saved(&self, k: RunKind) -> Result<Option<Value>, String> {
+        let changed = |now: Value, first: Result<Value, String>| {
+            Some(now).filter(|p| first.as_ref() != Ok(p))
         };
-        let all = [
-            (RunKind::Optimize, opt),
-            (
-                RunKind::Tolerance,
-                changed(self.tol.spec(), TolSet::default().spec()),
-            ),
-            (
-                RunKind::Swap,
-                changed(self.swap.spec(), SwapSet::default().spec()),
-            ),
-            (RunKind::Zoom, zoom::saved(self.zoom)),
-            (
-                RunKind::Thermal,
-                (!self.thermal.is_empty())
-                    .then(|| self.thermal.params().ok())
-                    .flatten(),
-            ),
-        ];
-        (all.into_iter())
-            .filter_map(|(k, v)| Some((k.name().to_owned(), v?)))
+        Ok(match k {
+            RunKind::Optimize => changed(self.opt.params()?, OptSet::new().params()),
+            RunKind::Tolerance => changed(self.tol.spec()?, TolSet::default().spec()),
+            RunKind::Swap => changed(self.swap.spec()?, SwapSet::default().spec()),
+            RunKind::Zoom => zoom::saved(self.zoom),
+            RunKind::Thermal if self.thermal.is_empty() => None,
+            RunKind::Thermal => Some(self.thermal.params()?),
+            RunKind::Nsc | RunKind::Pst | RunKind::Ghost | RunKind::Script => None,
+        })
+    }
+
+    /// プロジェクトの `design` に残す分（種類の名前 → 設定）。既定のままの種類と、使えない字のある種類は入れない
+    pub fn design(&self) -> Map<String, Value> {
+        (KINDS.into_iter())
+            .filter_map(|k| Some((k.name().to_owned(), self.saved(k).ok()??)))
             .collect()
     }
 

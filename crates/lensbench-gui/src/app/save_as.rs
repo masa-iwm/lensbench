@@ -138,8 +138,15 @@ impl Core {
                     self.d.loc.doc_mark = Some(doc_save::file_mark(text.as_ref()));
                     self.d.loc.saved_combo = Snap::of(&self.d.doc);
                     self.d.p.keeps_unsaved = false;
+                    // 設定し直した項目は、もう残す物が無い
+                    self.d.p.set_unread(&panels);
                     self.push_recent(&path.display().to_string());
                     self.info(trf("Saved to {}", &[&path.display()]));
+                    for k in RunKind::ALL {
+                        if let Some(why) = self.d.p.unusable(k) {
+                            self.fail(lensbench_gui_model::run_set::unread::not_saved(k, &why));
+                        }
+                    }
                 }
                 Err(e) => self.fail(format!("{}: {e}", path.display())),
             }

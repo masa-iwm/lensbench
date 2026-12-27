@@ -56,7 +56,7 @@ pub fn zmx_notes(optimize: bool, tolerance: bool) -> Vec<&'static str> {
 
 /// ズームの軌跡の設定の状態の行（`design.zoom.states` の値。名前で覚える）
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct ZoomStateRow {
     /// 解く状態に入れる
     pub on: bool,
@@ -75,7 +75,7 @@ impl Default for ZoomStateRow {
 
 /// ズームの軌跡の設定の解くパラメータの行（範囲は空なら無し）
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct ZoomVarRow {
     pub name: String,
     pub lo: String,
@@ -86,7 +86,7 @@ pub struct ZoomVarRow {
 /// 目標・範囲は書いたままの文字で持つ。CLI・serve の設定（`ZoomParams`）にするのは [`ZoomSaved::params`]。
 /// 省いた欄は既定（[`ZoomSaved::default`]。`ZoomParams` の既定と同じ値）
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct ZoomSaved {
     pub states: BTreeMap<String, ZoomStateRow>,
     pub vars: Vec<ZoomVarRow>,

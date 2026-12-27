@@ -239,3 +239,91 @@ fn flow_settings_of_a_document_without_parts_are_not_lost() {
         assert_eq!(file()["aperture"]["value"], v);
     }
 }
+
+/// 欄に使えない値の入る設定・知らない解析の名前・読めない公差は、開いて保存するだけでは消えない。欄を直すと画面の値になる
+#[test]
+fn flow_settings_with_unusable_values_are_kept_by_saving() {
+    let dir = Dir::new("unusable");
+    let f = dir.0.join("p.json");
+    let file: Value = serde_json::from_slice(&std::fs::read(root().join(P11)).unwrap()).unwrap();
+    let design = || -> Value {
+        let b = std::fs::read(&f).unwrap();
+        serde_json::from_slice::<Value>(&b).unwrap()["design"].take()
+    };
+    let nsc = json!({"rays": "x", "zz": [1], "field": "a"});
+    let was = json!({
+        "optimize": {"vars": [{"name": "1.t", "lo": "x"}], "iters": 7},
+        "tolerance": {"trials": 30, "groups": {"G": {"decenter": 0.1, "zz": 5}}},
+        "analyses": {"foo": {"a": 1}, "nsc": nsc},
+    });
+    let mut v = file.clone();
+    v["design"] = was.clone();
+    std::fs::write(&f, v.to_string()).unwrap();
+    let mut d = Drive::quiet("unusable settings", Args::default());
+    d.h.state_mut().c.open_here = true;
+    d.h.state_mut().c.open_doc(&f);
+    d.settle_rest();
+    assert_eq!(d.app().c.d.p.unread_texts.len(), 4);
+    assert!(!d.app().c.dirty(), "opening is not a change");
+    d.add_state();
+    d.save_key();
+    assert_eq!(design(), was);
+    assert_eq!(d.app().c.d.p.unread_texts.len(), 4);
+    // 欄を直した種類だけ画面の値になる
+    d.h.state_mut().c.d.p.opt.vars[0].lo = "0.5".into();
+    d.save_key();
+    let now = design();
+    assert_eq!(now["optimize"]["vars"][0]["lo"], 0.5);
+    assert_eq!(now["analyses"], was["analyses"]);
+    // 後から欄に使えない字を書いて保存しても、ファイルの設定は消えない
+    d.h.state_mut().c.d.p.opt.vars[0].lo = "y".into();
+    d.save_key();
+    assert_eq!(design()["optimize"], now["optimize"]);
+}
+
+/// 読めない設計の設定は、開いたときに下の行と注意の一覧で知らせ、保存しても元の値のまま残る。設定し直すと画面の値になり、
+/// 保存すると知らせも消える。前の文書の設定は、開いたファイルに持ち込まない
+#[test]
+fn flow_unread_settings_are_kept_by_saving() {
+    let dir = Dir::new("unread");
+    let f = dir.0.join("unread.json");
+    let mut v: Value = serde_json::from_slice(&std::fs::read(root().join(P11)).unwrap()).unwrap();
+    v["design"] = json!({
+        "optimize": {"variables": ["1.t"]},
+        "thermal": {"temps": "x"},
+        "analyses": {"pst": 3},
+        "report": {"items": 5},
+    });
+    let was = v["design"].clone();
+    std::fs::write(&f, v.to_string()).unwrap();
+    let design = || -> Value {
+        let b = std::fs::read(&f).unwrap();
+        serde_json::from_slice::<Value>(&b).unwrap()["design"].take()
+    };
+    let mut d = Drive::quiet("unread settings", Args::default());
+    d.h.state_mut()
+        .c
+        .d
+        .p
+        .tol
+        .set
+        .insert("trials".into(), "7".into());
+    d.h.state_mut().c.open_here = true;
+    d.h.state_mut().c.open_doc(&f);
+    d.settle_rest();
+    assert_eq!(d.app().c.d.p.unread_texts.len(), 4);
+    assert!(!d.app().c.dirty(), "opening is not a change");
+    d.add_state();
+    d.save_key();
+    assert_eq!(design(), was);
+    d.press("Show the notices");
+    let told = |t: String| t.contains("design.thermal can't be read");
+    let row = by().predicate(move |n| n.value().is_some_and(told));
+    assert!(d.h.query_all(row).next().is_some(), "not in the list");
+    d.h.state_mut().c.d.p.thermal.temps = "60".into();
+    d.save_key();
+    let now = design();
+    assert_eq!(now["thermal"]["temps"], json!([60.0]));
+    assert_eq!(now["optimize"], was["optimize"]);
+    assert_eq!(d.app().c.d.p.unread_texts.len(), 3);
+}

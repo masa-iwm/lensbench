@@ -10,6 +10,7 @@ pub mod surfaces;
 use serde_json::{json, Map, Value};
 
 use super::opt::{text_of, OptSet};
+use lensbench_design::tol_spec::TolSpec;
 use lensbench_gui_base::i18n::{n_, tr};
 
 pub use fields::{DESC, FIELDS};
@@ -317,6 +318,7 @@ impl TolSet {
                 }
             }
         }
+        super::unread::nothing_dropped::<TolSpec>(v, n.spec())?;
         // 欄に出ていない lenses・tols の項目は extra に残し、spec で欄の分と合わせて送る
         *self = n;
         Ok(())

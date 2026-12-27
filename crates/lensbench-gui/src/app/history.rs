@@ -8,6 +8,7 @@ use super::*;
 use lensbench_core::history::History;
 use lensbench_gui_model::overlay::Overlay;
 use lensbench_gui_model::run_set::sets::Sets;
+use lensbench_gui_model::run_set::unread::Unread;
 use lensbench_gui_model::undo::sets::SetHist;
 use lensbench_gui_model::undo::{ComboHist, Later};
 
@@ -38,6 +39,8 @@ pub(super) struct NewSnap {
     board: (lensbench_docedit::board::Board, bool),
     /// 実行の設定と、その段
     sets: (Sets, SetHist),
+    /// ファイルの読めなかった設定と、その知らせ
+    unread: (Unread, Vec<String>),
 }
 
 /// 文書を替えた段の履歴
@@ -136,6 +139,10 @@ impl Core {
             sets: (
                 self.d.p.sets().to_sets(),
                 std::mem::take(&mut self.d.set_hist),
+            ),
+            unread: (
+                std::mem::take(&mut self.d.p.unread),
+                std::mem::take(&mut self.d.p.unread_texts),
             ),
         }
     }
@@ -275,6 +282,7 @@ impl Core {
         if self.d.overlay.filed() != self.d.p.board.overlay {
             self.d.overlay = Overlay::of_file(&self.d.p.board.overlay);
         }
+        (self.d.p.unread, self.d.p.unread_texts) = n.unread;
         let (sets, hist) = n.sets;
         self.d.p.sets_mut().put(sets);
         self.d.set_hist = hist;

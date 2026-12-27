@@ -2,6 +2,7 @@
 //! （そのままファイルに保存・読込できる）。項の種類とキーは `lensbench_design::merit`（CLI の `--term`）と同じ。
 //! 公差の補償子と評価関数も同じ型で持つ
 
+use lensbench_design::dls_spec::OptimizeParams;
 use lensbench_gui_base::i18n::{tr, trf};
 use serde_json::{json, Map, Value};
 
@@ -299,7 +300,16 @@ impl OptSet {
         if p.get("merit").is_some_and(Value::is_null) {
             n.set.insert("merit".into(), "none".into());
         }
-        for v in p["vars"].as_array().into_iter().flatten() {
+        let vars = match &p["vars"] {
+            Value::Null => &[],
+            Value::Array(a) => a.as_slice(),
+            one => std::slice::from_ref(one),
+        };
+        for v in vars {
+            let known = |k: &str| ["name", "lo", "hi", "configs"].contains(&k);
+            if let Some(k) = (v.as_object()).and_then(|o| o.keys().find(|k| !known(k))) {
+                return Err(trf("Unknown key in a variable: {}", &[&k]));
+            }
             n.vars.push(match v {
                 Value::String(s) => VarRow {
                     name: s.clone(),
@@ -317,6 +327,7 @@ impl OptSet {
             });
         }
         n.terms = term_rows(&p["terms"])?;
+        super::unread::nothing_dropped::<OptimizeParams>(p, n.params())?;
         n.new_var = std::mem::take(&mut self.new_var);
         *self = n;
         Ok(())

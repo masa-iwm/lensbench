@@ -1,6 +1,7 @@
 //! 差し替え探索の設定: 差し替える所・組ごとに最適化する間隔・出発点・設定の欄を書いたままの字で持ち、
 //! `lensbench swap --spec` と同じ JSON（[`SwapSet::spec`]）と行き来する。結果の行を文書に入れる操作（[`insert_row_ops`]）も
 
+use lensbench_design::swap::SwapSpec;
 use lensbench_gui_base::i18n::{tr, trf};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -154,6 +155,12 @@ impl SwapSet {
                 k => return Err(trf("Unknown key in lens swap settings: {}", &[&k])),
             }
         }
+        // 差し替える所がまだ無い設定も読む
+        let mut whole = p.clone();
+        if whole.get("slots").is_none() {
+            whole["slots"] = json!([]);
+        }
+        super::unread::nothing_dropped::<SwapSpec>(&whole, n.spec())?;
         *self = n;
         Ok(())
     }

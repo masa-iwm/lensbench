@@ -123,6 +123,7 @@ const USES: &[(&str, &str)] = &[
     ("lensbench_catalog::fill::spec_glass_diameter", "決まり"),
     // lensbench_design
     ("lensbench_design::dls_spec::OptimizeParams", "型"),
+    ("lensbench_design::dls_spec::read", "決まり"),
     ("lensbench_design::montecarlo::Dist", "型"),
     ("lensbench_design::tol_spec::TolSpec", "型"),
     ("lensbench_design::tol_report::", "型"),

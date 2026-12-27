@@ -51,12 +51,29 @@ impl RunAna {
         }
     }
 
+    /// 種類 k の設定（引数の JSON）。欄に使えない字があれば誤り
+    pub(super) fn json(&self, k: RunKind) -> Result<Value, String> {
+        let Some(c) = self.cfg(k) else {
+            return Ok(Value::Null);
+        };
+        let t = ana_menu::settings_json(c, None)?;
+        serde_json::from_str(&t).map_err(|e| e.to_string())
+    }
+
+    /// 種類 k の保存した設定 v を欄に読むと、使えない値があるか
+    pub(super) fn check(k: RunKind, v: &Value) -> Result<(), String> {
+        let mut a = RunAna::default();
+        if let Some(c) = a.cfg_mut(k) {
+            ana_menu::load_settings_json(c, &v.to_string())?;
+        }
+        a.json(k).map(drop)
+    }
+
     /// プロジェクトに残す設定（`design.analyses`。既定のままの解析は入れない）
     pub(super) fn saved(&self) -> Option<Value> {
         let m: Map<String, Value> = (RunKind::ALL.into_iter())
             .filter_map(|k| {
-                let t = ana_menu::settings_json(self.cfg(k)?, None).ok()?;
-                let v: Value = serde_json::from_str(&t).ok()?;
+                let v = self.json(k).ok()?;
                 (!v.as_object()?.is_empty()).then(|| (k.name().to_string(), v))
             })
             .collect();

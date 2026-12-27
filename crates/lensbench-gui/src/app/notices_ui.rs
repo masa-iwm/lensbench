@@ -117,6 +117,7 @@ impl Core {
             figure_notes: Vec::new(),
             doc: &self.d.sys.notices.list,
             clipping: self.known_clipping().unwrap_or_default(),
+            unread: &self.d.p.unread_texts,
             builtin: &self.d.sys.builtin_glass,
         }
     }

@@ -2,6 +2,7 @@
 //! 文書に付く物（[`DocPanels`]、文書ごとに 1 つ）とアプリに付く物（[`Panels`]）に分ける
 
 use super::*;
+use lensbench_gui_model::run_set::unread::Unread;
 
 /// パネルの状態のうちアプリに付く物（カタログの品を扱う窓。開いている文書によらない）
 #[derive(Default)]
@@ -87,6 +88,9 @@ pub(super) struct DocPanels {
     pub(super) sys_doc: Option<(u64, lensbench_docedit::sys_doc::SysDoc)>,
     /// 系のまとめの並び（プロジェクトの `design.report`。None はアプリの既定、[`super::report_ui`]）
     pub(super) report: Option<lensbench_project::report_layout::ReportLayout>,
+    /// ファイルの `design` の読めなかった設定（保存で元の値を残す）と、その知らせ
+    pub(super) unread: Unread,
+    pub(super) unread_texts: Vec<String>,
     /// 並びのタブ（[`super::report_ui`]）の欄
     pub(super) report_ed: super::report_ui::ReportEd,
     /// 結果のボードの比べる相手と控え（カードは並びの解析のパネルが持つ。保存の `gui.board`、[`super::board_doc`]）
@@ -133,6 +137,8 @@ impl Default for DocPanels {
             sys_tables: Default::default(),
             sys_doc: None,
             report: None,
+            unread: Default::default(),
+            unread_texts: Vec::new(),
             report_ed: Default::default(),
             board: Default::default(),
             cards_seen: None,
@@ -144,6 +150,29 @@ impl Default for DocPanels {
 }
 
 impl DocPanels {
+    /// 文書の設計の設定（`design`）を既定に戻す（別の文書を開く前に）
+    pub(super) fn clear_design(&mut self) {
+        self.sets_mut().put(Default::default());
+        self.run_sheets = Default::default();
+        self.ana = Default::default();
+        self.report = None;
+        self.set_unread(&Value::Null);
+    }
+
+    /// ファイルの設定 `design` の、読めない項目を覚える
+    pub(super) fn set_unread(&mut self, design: &Value) {
+        self.unread = Unread::of_with(design, super::run_ana::RunAna::check);
+        self.unread_texts = self.unread.texts();
+    }
+
+    /// 種類 k の設定の欄に、保存に書けない値があれば、その理由
+    pub(super) fn unusable(&self, k: RunKind) -> Option<String> {
+        match k.is_analysis() {
+            true => self.ana.json(k).err(),
+            false => self.sets().saved(k).err(),
+        }
+    }
+
     /// 種類ごとの実行の設定（保存する形・計算に渡す形にする）
     pub(super) fn sets(&self) -> lensbench_gui_model::run_set::sets::SetsRef<'_> {
         lensbench_gui_model::run_set::sets::SetsRef {

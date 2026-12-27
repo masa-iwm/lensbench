@@ -54,6 +54,7 @@ fn errors_come_first_and_the_counts_match() {
             part: "ring",
             pct: 5.0,
         }],
+        unread: &[],
         builtin: &glass,
     };
     let rows = f.rows(&|cmd| cmd.to_uppercase());
@@ -116,4 +117,17 @@ fn a_new_macro_error_is_told_once() {
     assert_eq!((f.counts().0, f.rows(&|c| c.into()).len()), (3, 3));
     f.last_error = Some("another");
     assert_eq!((f.counts().0, f.rows(&|c| c.into()).len()), (4, 4));
+}
+
+/// 読めなかった設定は誤りの行に出し、同じ文を下の行に出したものは重ねない
+#[test]
+fn unread_settings_are_errors() {
+    let unread = ["design.zoom can't be read".to_string()];
+    let mut f = Found {
+        unread: &unread,
+        ..Found::default()
+    };
+    assert_eq!((f.counts(), f.rows(&|c| c.into()).len()), ((1, 0), 1));
+    f.last_error = Some(&unread[0]);
+    assert_eq!((f.counts(), f.rows(&|c| c.into()).len()), ((1, 0), 1));
 }
