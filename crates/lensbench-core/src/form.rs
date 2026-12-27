@@ -590,13 +590,11 @@ impl Surface {
     pub fn parm(&self, i: u8) -> Option<f64> {
         let d = self;
         let i = i as usize;
-        let at = |v: &[f64], j: usize| -> Option<f64> {
-            (j < 8).then(|| v.get(j).copied().unwrap_or(0.0))
-        };
         match d.typ() {
             SurfType::Toroidal if i == 1 => Some(if d.cx() == 0.0 { 0.0 } else { 1.0 / d.cx() }),
-            t if asph_parm_base(t).is_some_and(|b| (b..=8).contains(&i)) => {
-                at(d.asph(), i - asph_parm_base(t).unwrap_or(1))
+            t if asph_parm_base(t).is_some_and(|b| (b..=asph_parm_last(t)).contains(&i)) => {
+                let k = i - asph_parm_base(t).unwrap_or(1);
+                Some(d.asph().get(k).copied().unwrap_or(0.0))
             }
             SurfType::CoordBrk if (1..=5).contains(&i) => Some(d.cb()[i - 1]),
             SurfType::CoordBrk if i == 6 => Some(d.cb_order() as f64),
@@ -630,7 +628,11 @@ impl Surface {
         let d = self;
         let i = i as usize;
         let t = d.typ();
-        if let Some(b) = asph_parm_base(t).filter(|b| (*b..=8).contains(&i)) {
+        if let Some(b) = asph_parm_base(t).filter(|b| (*b..=asph_parm_last(t)).contains(&i)) {
+            // 8 番目より後の項は、値を入れるときだけ増やす（項の数で .zmx の面タイプが変わる）
+            if i > 8 && v == 0.0 && d.asph().len() <= i - b {
+                return true;
+            }
             if let Some(a) = d.asph_mut().filter(|a| a.len() < 9 - b) {
                 a.resize(9 - b, 0.0);
             }
@@ -851,5 +853,14 @@ pub fn asph_parm_base(t: SurfType) -> Option<usize> {
         SurfType::Toroidal => Some(2),
         t if crate::freeform::is_freeform(t) => Some(1),
         _ => None,
+    }
+}
+
+/// 係数の並び `Surface::asph` の最後の項に当たる番号。偶数次・奇数次非球面は 240（9 番目からは OpticStudio の拡張の
+/// 非球面の項。PARM には無いので .zmx には拡張データで書く）、ほかは PARM の数の 8
+pub fn asph_parm_last(t: SurfType) -> usize {
+    match t {
+        SurfType::EvenAsph | SurfType::OddAsph => 240,
+        _ => 8,
     }
 }

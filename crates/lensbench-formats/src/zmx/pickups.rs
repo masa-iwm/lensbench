@@ -56,6 +56,16 @@ pub(super) fn thicknesses(raw: &Raw, ops: &Ops) -> Result<Vec<f64>> {
 pub(super) fn parms(raw: &Raw, cfg: i64) -> Result<Vec<BTreeMap<i64, f64>>> {
     let ns = raw.surfs.len();
     let mut parm: Vec<BTreeMap<i64, f64>> = raw.surfs.iter().map(|s| s.parm.clone()).collect();
+    // 拡張の非球面は PARM を使わない（番号を係数に当てない）
+    let extended = |k: usize| {
+        let t = raw.surfs[k].typ.as_deref().unwrap_or_default();
+        super::surfaces::is_extended(t)
+    };
+    for (k, r) in raw.surfs.iter().enumerate() {
+        if r.ppar.values().any(|p| extended(k) || extended(p.0)) {
+            notimpl!("surface {k}: parameter pickup on an extended asphere");
+        }
+    }
     // マルチコンフィグの PRAM（面の PARM の値）: `PRAM 面 構成 値 0 PARM の番号 …`
     for (op, p1, c, v, rest) in &raw.mce {
         if op == "PRAM" && *c == cfg {
@@ -65,6 +75,9 @@ pub(super) fn parms(raw: &Raw, cfg: i64) -> Result<Vec<BTreeMap<i64, f64>>> {
             ) else {
                 invalid!("multi-configuration PRAM {p1}: bad surface or PARM number");
             };
+            if extended(k) {
+                notimpl!("surface {k}: multi-configuration PRAM on an extended asphere");
+            }
             parm[k].insert(p, fv(v)?);
         }
     }

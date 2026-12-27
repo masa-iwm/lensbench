@@ -324,12 +324,12 @@ impl Kind {
                         return Ok(Kind::Zern(n));
                     }
                 }
-                if let Some(n) = l.strip_prefix('a').and_then(|v| v.parse::<u8>().ok()) {
-                    if (2..=16).contains(&n) && n % 2 == 0 {
-                        return Ok(Kind::Asph(n / 2 - 1));
+                if let Some(n) = l.strip_prefix('a').and_then(|v| v.parse::<u16>().ok()) {
+                    if (2..=480).contains(&n) && n % 2 == 0 {
+                        return Ok(Kind::Asph((n / 2 - 1) as u8));
                     }
                 }
-                invalid!("parameter type {s} (c r k a2..a16 z1..z231 t dx dy tx ty tz dn disp objx objy wave1.. wwt1.. primary aper fx1.. fy1.. fwt1.. u_<setting>, for pickups also semi p1.. before0..4 after0..4 coating)")
+                invalid!("parameter type {s} (c r k a2..a480 z1..z231 t dx dy tx ty tz dn disp objx objy wave1.. wwt1.. primary aper fx1.. fy1.. fwt1.. u_<setting>, for pickups also semi p1.. before0..4 after0..4 coating)")
             }
         })
     }
@@ -704,7 +704,9 @@ impl System {
             Kind::Asph(_) if !crate::pickup::takes_asph(d) => {
                 invalid!("surface {j} is not an even asphere ({})", p.kind.name());
             }
-            Kind::Asph(i) if i >= 8 => invalid!("asphere coefficient {}", p.kind.name()),
+            Kind::Asph(i) if i as usize >= crate::form::asph_parm_last(d.typ()) => {
+                invalid!("asphere coefficient {}", p.kind.name())
+            }
             Kind::Zern(n) => match &d.zern() {
                 Some(z) if (n as usize) <= crate::freeform::ZernSag::max_terms(z.fringe) => {}
                 Some(_) => invalid!("surface {j} Zernike term {n} is over the limit"),
@@ -1362,8 +1364,12 @@ impl System {
                 Kind::Conic => d.k = v,
                 Kind::Asph(i) => {
                     let i = i as usize;
+                    // 8 番目より後の項は、値を入れるときだけ増やす（項の数で .zmx の面タイプが変わる）
+                    if i >= 8 && v == 0.0 && d.asph().len() <= i {
+                        continue;
+                    }
                     if let Some(a) = d.asph_mut().filter(|a| a.len() <= i) {
-                        a.resize(8, 0.0);
+                        a.resize(8.max(i + 1), 0.0);
                     }
                     d.set_asph_at(i, v);
                 }

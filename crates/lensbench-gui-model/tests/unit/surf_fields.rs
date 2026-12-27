@@ -57,6 +57,19 @@ fn text_fields_follow_the_surface_type() {
         keys(&json!({"typ": "EvenAsph", "asph": [1e-6]})),
         ["density"]
     );
+    // 表の列（8 個）より項が多ければ、全部の項をここにも出す
+    for (typ, name) in [
+        ("EvenAsph", "Asphere r², r⁴, …"),
+        ("OddAsph", "Asphere r, r², …"),
+    ] {
+        let d = json!({"typ": typ, "asph": [1e-6, 0, 0, 0, 0, 0, 0, 0, 2.5e-23]});
+        assert_eq!(keys(&d), ["asph", "density"]);
+        let f = field(&d, "asph");
+        assert_eq!(f.name, name);
+        // 小さい係数も字にして戻すと同じ値
+        let v = json!([1e-6, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 2.5e-23]);
+        assert_eq!(f.read(&f.text(&v)).unwrap(), v);
+    }
     assert_eq!(
         keys(&json!({"typ": "ZernikeStd"})),
         ["asph", "density", "zern"]

@@ -2,7 +2,7 @@
 
 use crate::error::Result;
 // ピックアップする量はパラメータと同じ量の型（ピックアップに使えるのは Kind::is_pick）
-use crate::form::asph_parm_base;
+use crate::form::{asph_parm_base, asph_parm_last};
 use crate::param::{Kind, Param};
 use crate::surface::{After, SurfType, Surface, Tilt};
 use crate::system::System;
@@ -295,7 +295,8 @@ pub fn kind_of_pick(d: &Surface, what: Kind) -> Option<Kind> {
             .copied(),
         Kind::Parm(i) => match d.typ() {
             t if takes_asph(d)
-                && asph_parm_base(t).is_some_and(|b| (b..=8).contains(&(i as usize))) =>
+                && asph_parm_base(t)
+                    .is_some_and(|b| (b..=asph_parm_last(t)).contains(&(i as usize))) =>
             {
                 Some(Kind::Asph(i - asph_parm_base(t).unwrap_or(1) as u8))
             }

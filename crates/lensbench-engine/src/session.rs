@@ -1396,7 +1396,11 @@ fn config_diff(spec: &LoadSpec, src: &Source) -> Result<Value, RpcErr> {
         ));
     }
     let mut kinds = vec![Kind::Curv, Kind::Conic, Kind::Thick];
-    kinds.extend((0..8).map(Kind::Asph));
+    // 非球面の項は 8 個（PARM の数）より多いことがある
+    let terms = (systems.iter().flat_map(|s| s.surfaces.iter()))
+        .map(|d| d.asph().len())
+        .fold(8, usize::max);
+    kinds.extend((0..terms.min(240) as u8).map(Kind::Asph));
     kinds.extend([
         Kind::Dx,
         Kind::Dy,

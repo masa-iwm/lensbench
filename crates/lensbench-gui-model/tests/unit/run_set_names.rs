@@ -64,6 +64,18 @@ fn names_follow_check_param() {
     assert!(any.contains(&"3.t".to_string()) && any.contains(&"3.dn".to_string()));
     assert!(any.contains(&"5.r".to_string()) && any.contains(&"4.r".to_string()));
     assert!(!any.contains(&"3.a4".to_string()) && any.contains(&"1.a16".to_string()));
+    // 項が 8 個より多い非球面は、ある項まで出す
+    assert!(!any.contains(&"1.a18".to_string()));
+    let more = Sys {
+        terms: vec![0, 130],
+        ..s
+    };
+    let any: Vec<_> = names(&more, Set::Any);
+    let last = any
+        .iter()
+        .rfind(|x| x.0.starts_with("1.a") && x.0[3..].parse::<u16>().is_ok());
+    assert_eq!(last.unwrap().0, "1.a260");
+    assert!(param_desc("1.a260").contains("260"));
 }
 
 #[test]

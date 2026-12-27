@@ -33,6 +33,11 @@ fn col(q: &lensbench_core::pickup::Pickup) -> i64 {
     q.from.and_then(|k| k.column()).unwrap_or(0)
 }
 
+/// 項が 8 個（PARM の数）より多い偶数次・奇数次非球面か。.zmx には拡張の非球面として書く
+fn extended(d: &lensbench_core::surface::Surface) -> bool {
+    matches!(d.typ(), SurfType::EvenAsph | SurfType::OddAsph) && d.asph().len() > 8
+}
+
 fn tilt_line(out: &mut String, which: u8, mode: usize, t: &Tilt) {
     let _ = writeln!(
         out,
@@ -300,6 +305,8 @@ pub(crate) fn write_as(s: &System, coat_file: &str) -> Result<String> {
         }
         w(&mut o, format!("SURF {k}"));
         let typ = match d.typ() {
+            SurfType::EvenAsph if extended(d) => "XASPHERE",
+            SurfType::OddAsph if extended(d) => "XOSPHERE",
             SurfType::Standard => "STANDARD",
             SurfType::EvenAsph => "EVENASPH",
             SurfType::CoordBrk => "COORDBRK",
@@ -415,6 +422,17 @@ pub(crate) fn write_as(s: &System, coat_file: &str) -> Result<String> {
             None => {}
         }
         match d.typ() {
+            _ if extended(d) => {
+                // XDAT 1 は項の数、2 は正規化半径（1 で書くと係数がそのまま r のべきの係数）、i+2 は項 i
+                w(
+                    &mut o,
+                    format!("  XDAT 1 {} 0 0 1 0 0 \"\"", d.asph().len()),
+                );
+                w(&mut o, "  XDAT 2 1 0 0 1 0 0 \"\"".into());
+                for (i, a) in d.asph().iter().enumerate() {
+                    w(&mut o, format!("  XDAT {} {} 0 0 1 0 0 \"\"", i + 3, f(*a)));
+                }
+            }
             SurfType::EvenAsph
             | SurfType::Fresnel
             | SurfType::OddAsph
@@ -617,6 +635,9 @@ pub(crate) fn write_as(s: &System, coat_file: &str) -> Result<String> {
             SurfType::Standard => {}
         }
         for q in s.pickups.iter().filter(|q| q.dst == k) {
+            if matches!(q.what, Kind::Parm(_)) && (extended(d) || extended(&s.surfaces[q.src])) {
+                notimpl!("surface {k}: the parameter pickup from surface {} can't be written to .zmx (an asphere with more than 8 terms)", q.src);
+            }
             match q.what {
                 Kind::Thick => w(
                     &mut o,
@@ -654,6 +675,9 @@ pub(crate) fn write_as(s: &System, coat_file: &str) -> Result<String> {
         // 半直径は DIAM の行に書く
         for q in s.macro_parms.iter().filter(|q| q.surf == k) {
             let name = macro_name(s, q.id);
+            if matches!(q.what, Kind::Parm(_)) && extended(d) {
+                notimpl!("surface {k}: the parameter macro solve can't be written to .zmx (an asphere with more than 8 terms)");
+            }
             match q.what {
                 Kind::Parm(i) => w(&mut o, format!("  PZPL {i} \"{name}\"")),
                 Kind::Conic => w(&mut o, format!("  KZPL \"{name}\"")),

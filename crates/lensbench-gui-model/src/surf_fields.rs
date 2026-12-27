@@ -107,17 +107,22 @@ const ASPH_TYPES: [&str; 7] = [
     "TiltSurf",
 ];
 
-/// 面のデータ d で出す字の欄: 非球面の係数（表のパラメータの列に出ない面タイプだけ）、光学濃度、形のデータ（値のある物と、
+/// 面のデータ d で出す字の欄: 非球面の係数（表のパラメータの列に出ない面タイプと、列より項の多い非球面）、光学濃度、形のデータ（値のある物と、
 /// その面タイプで使う物）
 pub fn text_fields(d: &Value) -> Vec<TextField> {
     let typ = typ_of(d);
     let in_table = par_count(type_name(d)) > 0;
-    let has_asph = d["asph"].as_array().is_some_and(|a| !a.is_empty());
+    let terms = d["asph"].as_array().map_or(0, |a| a.len());
     let mut out = Vec::new();
-    if !in_table && (ASPH_TYPES.contains(&typ) || has_asph) {
+    // 表の列は 8 個までなので、項がそれより多い非球面はここにも全部を出す
+    if terms > 8 || (!in_table && (ASPH_TYPES.contains(&typ) || terms > 0)) {
         out.push(TextField {
             key: "asph",
-            name: n_("Asphere r², r⁴, …"),
+            name: if typ == "OddAsph" {
+                n_("Asphere r, r², …")
+            } else {
+                n_("Asphere r², r⁴, …")
+            },
             kind: TextKind::Asph,
         });
     }

@@ -16,6 +16,7 @@ mod dispersion_range;
 mod double_pass_os;
 mod edit;
 mod elements_refs;
+mod extended_asphere;
 mod fermat;
 mod fiber;
 mod freeform;

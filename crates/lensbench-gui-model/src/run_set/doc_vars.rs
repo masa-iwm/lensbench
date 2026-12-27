@@ -53,6 +53,7 @@ pub fn doc_sys(
     };
     Sys {
         surfs: rows.iter().map(surf).collect(),
+        terms: rows.iter().map(|r| r.asph.len()).collect(),
         moves: doc_moves(t, view.groups(), &units),
         units,
         waves,

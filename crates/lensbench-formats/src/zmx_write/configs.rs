@@ -98,6 +98,8 @@ pub(super) fn config_op(s: &System, p: lensbench_core::param::Param) -> Option<C
         Kind::Conic => ("CONN", p.index(), None, id),
         // 面タイプのパラメータの番号（非球面の係数・座標ブレークの値）は読込と同じくピックアップの表で
         k => match lensbench_core::pickup::pick_kind(d, k)? {
+            // 項が 8 個より多い非球面は拡張データで書くので、PARM の行にはできない
+            Kind::Parm(_) if super::extended(d) => return None,
             Kind::Parm(i) => ("PRAM", p.index(), Some(i), id),
             _ => return None,
         },

@@ -683,6 +683,22 @@ fn close(a: f64, b: f64) -> bool {
     a == b || (a - b).abs() <= 1e-10 * (1.0 + a.abs().min(b.abs()))
 }
 
+/// 非球面の係数が、値に対する丸めの違いを除いて同じか。r のべきに掛ける値は、高次ほど小さくても効くので、[`close`] の
+/// 絶対値の許しは使えない
+fn same_coefs(a: &Surface, b: &Surface) -> bool {
+    use lensbench_core::surface::SurfType;
+    // 傾きと寸法は [`close`] で足りる
+    if matches!(a.typ(), SurfType::TiltSurf | SurfType::Irregular) {
+        return true;
+    }
+    let (a, b) = (a.asph(), b.asph());
+    let at = |v: &[f64], i: usize| v.get(i).copied().unwrap_or(0.0);
+    (0..a.len().max(b.len())).all(|i| {
+        let (x, y) = (at(a, i), at(b, i));
+        (x - y).abs() <= 1e-10 * x.abs().max(y.abs())
+    })
+}
+
 /// 2 つの面の最初の違う項目の名前。自動の半直径（光線から求め直す）とコメントは見ない
 fn surface_difference(a: &Surface, b: &Surface) -> Option<&'static str> {
     let key = |d: &Surface| {
@@ -709,7 +725,10 @@ fn surface_difference(a: &Surface, b: &Surface) -> Option<&'static str> {
         ("thickness", same(&a.t, &b.t)),
         ("radius of curvature", same(&a.c, &b.c)),
         ("conic constant", same(&a.k, &b.k)),
-        ("surface type or its parameters", same(&a.form, &b.form)),
+        (
+            "surface type or its parameters",
+            same(&a.form, &b.form) && same_coefs(&a, &b),
+        ),
         (
             "material",
             same(

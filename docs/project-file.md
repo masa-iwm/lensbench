@@ -81,7 +81,7 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
 自作のレンズ（`source.surfaces`）・面の並び（`surfaces`）・ミラーの `surface` の面は、システムファイル（版 3）の面と同じ書き方。デフォルトの値の鍵は書かない。
 
 - 形: `radius`（曲率半径 [mm]、0 か省略は平面）か `c`（曲率 [1/mm]）のどちらか一方。手で書くファイルと GUI は `radius`、システムファイルと
-  システムからの書き戻しは `c`（値を桁まで保つ）。`conic`、偶数次の係数 `asph`（r⁴ から）。標準でない形は `"shape"` に種類の名前
+  システムからの書き戻しは `c`（値を桁まで保つ）。`conic`、偶数次の係数 `asph`（r² から）。標準でない形は `"shape"` に種類の名前
   （`odd_asphere`・`toroid`・`zernike_standard`・`zernike_fringe`・`grid_sag`・`tilted`・`irregular`・`cylinder`・`user`）を書き、種類の値は
   同じ名前の項目に書く（`"toroid": {"radius_x": 80}`、`"zernike": {…}`、`"grid": {…}`、`"tilted": {"tan": [a, b]}`、`"irregular": {…}`、
   `"user": {"model": …}`。Grid Sag の項は `zernike` ではなく `grid`）

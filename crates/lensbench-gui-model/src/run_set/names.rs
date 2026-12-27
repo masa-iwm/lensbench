@@ -14,6 +14,8 @@ use lensbench_gui_base::sheet::Cell;
 pub struct Sys {
     /// 面ごとの (面タイプ, コメント, 鏡か)
     pub surfs: Vec<(String, String, bool)>,
+    /// 面ごとの非球面の係数の数（候補は、名前で書ける 8 個と、それより多い分）。短ければ無いとみる
+    pub terms: Vec<usize>,
     /// 玉・群の名前
     pub units: Vec<String>,
     /// 波長の数（wave1〜）
@@ -228,7 +230,7 @@ pub fn param_desc(name: &str) -> String {
         }
         "material" => tr("Material").into(),
         "shift" => tr("Shift").into(),
-        a if a.starts_with('a') && a[1..].parse::<u8>().is_ok() => {
+        a if a.starts_with('a') && a[1..].parse::<u16>().is_ok() => {
             trf("r^{} coefficient", &[&&a[1..]])
         }
         z if z.starts_with('z') && z[1..].parse::<u16>().is_ok() => trf("Zernike {}", &[&&z[1..]]),
@@ -241,12 +243,12 @@ pub fn param_desc(name: &str) -> String {
     }
 }
 
-/// 面タイプの係数（偶数次非球面・自由曲面 a2〜a16、Zernike z1〜z37）
-fn coef_kinds(typ: &str) -> Vec<String> {
+/// 面タイプの係数（偶数次非球面・自由曲面 a2〜a16 と、terms 個までの続き、Zernike z1〜z37）
+fn coef_kinds(typ: &str, terms: usize) -> Vec<String> {
     let t = lensbench_core::edit::surf_type_parse(typ).ok();
     let mut v = Vec::new();
     if t.is_some_and(|t| t == SurfType::EvenAsph || lensbench_core::freeform::is_freeform(t)) {
-        v.extend((1..=8).map(|i| format!("a{}", 2 * i)));
+        v.extend((1..=terms.max(8)).map(|i| format!("a{}", 2 * i)));
     }
     if matches!(t, Some(SurfType::ZernikeStd | SurfType::ZernikeFringe)) {
         v.extend((1..=37).map(|i| format!("z{i}")));
@@ -291,7 +293,7 @@ pub fn surf_kinds(sys: &Sys, j: usize, set: Set) -> Vec<String> {
         Set::Swap { .. } => return Vec::new(),
     };
     if !cb {
-        v.extend(coef_kinds(typ));
+        v.extend(coef_kinds(typ, sys.terms.get(j).copied().unwrap_or(0)));
     }
     v.retain(|k| surf_ok(sys, j, k));
     v

@@ -439,7 +439,7 @@ solve {n} needs another surface (other)	ソルブ {n} には別の面（other）
 macro number {param}	マクロの番号 {param}
 solve type {name} ({})	ソルブの種類 {name}（{}）
 pickup quantity {s} (c r t k p1.. dn disp semi mech coating before0..4 after0..4)	ピックアップの量 {s}（c r t k p1〜 dn disp semi mech coating before0〜4 after0〜4）
-parameter type {s} (c r k a2..a16 z1..z231 t dx dy tx ty tz dn disp objx objy wave1.. wwt1.. primary aper fx1.. fy1.. fwt1.. u_<setting>, for pickups also semi p1.. before0..4 after0..4 coating)	パラメータの種類 {s}（c r k a2〜a16 z1〜z231 t dx dy tx ty tz dn disp objx objy wave1〜 wwt1〜 primary aper fx1〜 fy1〜 fwt1〜 u_<設定>、ピックアップでは semi p1〜 before0〜4 after0〜4 coating も）
+parameter type {s} (c r k a2..a480 z1..z231 t dx dy tx ty tz dn disp objx objy wave1.. wwt1.. primary aper fx1.. fy1.. fwt1.. u_<setting>, for pickups also semi p1.. before0..4 after0..4 coating)	パラメータの種類 {s}（c r k a2〜a480 z1〜z231 t dx dy tx ty tz dn disp objx objy wave1〜 wwt1〜 primary aper fx1〜 fy1〜 fwt1〜 u_<設定>、ピックアップでは semi p1〜 before0〜4 after0〜4 coating も）
 no surface named {t}	名前 {t} の面がありません
 several surfaces are named {t} ({hits:?}); use the number	名前 {t} の面が複数あります（{hits:?}）。番号で指定してください
 parameter {s} (write surface.type, e.g. 3.t)	パラメータ {s}（面.種類 の形で、例 3.t）
@@ -603,6 +603,13 @@ lens unit {u} (mm, cm, in, m)	レンズ単位 {u}（mm・cm・in・m）
 surface {k}: extra data in lens unit {unit}	面 {k}: レンズ単位 {unit} の拡張データ
 surface {k}: parameter pickup offset in lens unit {unit}	面 {k}: レンズ単位 {unit} のパラメータのピックアップのオフセット
 multi-configuration PRAM {p1}: bad surface or PARM number	コンフィグの PRAM {p1}: 面か PARM の番号が不正
+surface {k}: parameter pickup on an extended asphere	面 {k}: 拡張の非球面のパラメータのピックアップ
+surface {k}: multi-configuration PRAM on an extended asphere	面 {k}: 拡張の非球面のコンフィグの PRAM
+surface {k}: the number of extended asphere terms is {nt} (0 to {max})	面 {k}: 拡張の非球面の項の数が {nt} です（0〜{max}）
+surface {k}: the normalization radius of the extended asphere is {norm}	面 {k}: 拡張の非球面の正規化半径が {norm} です
+surface {k}: extended asphere term {i} is out of range with the normalization radius {norm}	面 {k}: 拡張の非球面の項 {i} は、正規化半径 {norm} では値の範囲を超えます
+surface {k}: the parameter pickup from surface {} can't be written to .zmx (an asphere with more than 8 terms)	面 {k}: 面 {} からのパラメータのピックアップは .zmx に書けません（項が 8 個より多い非球面）
+surface {k}: the parameter macro solve can't be written to .zmx (an asphere with more than 8 terms)	面 {k}: パラメータのマクロのソルブは .zmx に書けません（項が 8 個より多い非球面）
 unit conversion of the parameters of surface type {t}	面タイプ {t} のパラメータの単位の換算
 zmx surface {n}: no macro solve name	zmx の面 {n}: マクロのソルブの名前がありません
 surface number {v}	面の番号 {v}

@@ -47,6 +47,11 @@
   Odd Asphere の r の項（β_1、円錐の頂点）があるシステム（無限遠物体・角度の視野）は、OpticStudio と同じく瞳を微小な実光線 1 本ずつで
   求める: 射出瞳の位置は視野 0.01° の主光線（その光線が絞りの後の面で近軸の主光線と逆の側を通れば 0.0001°）、径は軸上の視野の
   +y 側の瞳座標 1e-3 の光線。尖りの勾配が効くので、h → 0 の極限の値とは違う。EXPP・EXPD・OPD が OpticStudio と一致する
+- 拡張の非球面（`XASPHERE`、z = 円錐面 + Σ α_i ρ^{2i}、`XOSPHERE`、z = 円錐面 + Σ β_i ρ^i、ρ = r / 正規化半径）は、係数を r^{2i}・r^i の
+  係数（α_i / R^{2i}・β_i / R^i）に直して、偶数次非球面・Odd Asphere として読む。正規化半径は残らない。エクスポートは、項が 8 個までなら
+  `EVENASPH`・`ODDASPHE`、それより多ければ `XASPHERE`・`XOSPHERE`（正規化半径 1）で書く。項が 8 個より多い非球面の
+  係数は、ピックアップもコンフィグの行も .zmx には書けない（理由か注意を出す）。係数（拡張データ）のピックアップは値で読む。矢高・実光線・焦点距離・
+  ザイデル係数・OPD は OpticStudio 26.1.1 と一致（`tests/extended_asphere_os`）
 - スパイダー開口（`SPID 幅 本数 元の面`）は、開口の中心（`OBDC` の偏心）から外へ無限に伸びる全幅「幅」の腕「本数」本の上を遮る
   （境界を含む）。腕は 360° を等分し、最初の腕は +x。外周の円はなく、クリア半径を固定にしても腕に当たらない光線は切らない。
   OpticStudio 2026 R1.01 の合成系 8 ケース（`tests/spider.rs`）と在庫カタログの反射対物の光線の遮りが全光線で一致
@@ -73,6 +78,7 @@
 | `STANDARD` | 標準面 |
 | `EVENASPH` | 偶数次非球面 |
 | `ODDASPHE` | Odd Asphere |
+| `XASPHERE`・`XOSPHERE` | 拡張の非球面（Extended Asphere・Extended Odd Asphere、240 項まで）。項の多い偶数次非球面・Odd Asphere として読む |
 | `TOROIDAL` | トロイダル |
 | `PARAXIAL` | 理想レンズ |
 | `COORDBRK` | 座標ブレーク |

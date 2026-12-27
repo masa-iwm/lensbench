@@ -219,7 +219,7 @@ pub fn make_thermal(s: &System, base: usize, spec: &ThermalSpec) -> Result<Therm
             continue;
         }
         // 面タイプのパラメータ（asph の i 番目）: 形の長さが全部 (1 + α ΔT) 倍になる z_T(h) = g z(h / g) の倍率
-        let n_asph = d.asph().len().min(8);
+        let n_asph = d.asph().len().min(crate::form::asph_parm_last(d.typ()));
         let mut lost = false;
         for i in 0..n_asph as u8 {
             let Some(e) = asph_exponent(d.typ(), i as usize) else {

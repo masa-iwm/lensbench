@@ -150,7 +150,9 @@ impl Ctx<'_> {
         }
         self.shape(typ, s, &mut d, &mat, &p, k)?;
         // 係数の並び（Tilted・Irregular は決まった数だけ）とトロイダルの回転半径（0 は無限 = 円柱面）
-        if lensbench_core::form::asph_parm_base(typ).is_some() {
+        if is_extended(&name) {
+            *d.asph_mut().expect("asphere terms") = extended_terms(s, typ, k)?;
+        } else if lensbench_core::form::asph_parm_base(typ).is_some() {
             set_parms(&mut d);
         }
         self.profile(typ, s, &mut d, k)?;
@@ -362,11 +364,47 @@ impl Ctx<'_> {
     }
 }
 
+/// 拡張の非球面（Extended Asphere・Extended Odd Asphere）の面タイプの名前か。PARM は使わない
+pub(super) fn is_extended(typ: &str) -> bool {
+    matches!(typ, "XASPHERE" | "XOSPHERE")
+}
+
+/// 拡張の非球面の係数を r^{2i}（偶数次）・r^i（奇数次）の係数に直す。XDAT 1 は項の数、2 は正規化半径 R、
+/// i+2 は ρ^{2i}・ρ^i（ρ = r / R）の係数 [長さ]
+fn extended_terms(s: &RawSurf, typ: SurfType, k: usize) -> Result<Vec<f64>> {
+    let x = |i: i64, default: f64| s.xdat.get(&i).copied().unwrap_or(default);
+    let nt = x(1, 0.0);
+    let max = lensbench_core::form::asph_parm_last(typ);
+    if !(0.0..=max as f64).contains(&nt) || nt.fract() != 0.0 {
+        invalid!("surface {k}: the number of extended asphere terms is {nt} (0 to {max})");
+    }
+    let norm = x(2, 1.0);
+    if nt > 0.0 && !(norm > 0.0 && norm.is_finite()) {
+        invalid!("surface {k}: the normalization radius of the extended asphere is {norm}");
+    }
+    let step = if typ == SurfType::EvenAsph { 2 } else { 1 };
+    (1..=nt as i32)
+        .map(|i| {
+            let v = x(i as i64 + 2, 0.0);
+            let a = if v == 0.0 {
+                0.0
+            } else {
+                v / lensbench_core::jet::powi(norm, step * i)
+            };
+            if !a.is_finite() || (a == 0.0 && v != 0.0) {
+                invalid!("surface {k}: extended asphere term {i} is out of range with the normalization radius {norm}");
+            }
+            Ok(a)
+        })
+        .collect()
+}
+
 /// .zmx の面タイプの名前から面タイプ
 fn surf_type(name: &str, k: usize) -> Result<SurfType> {
     Ok(match name {
         "STANDARD" => SurfType::Standard,
-        "EVENASPH" => SurfType::EvenAsph,
+        // 拡張の非球面は項の多い偶数次・奇数次非球面（係数は拡張データ）
+        "EVENASPH" | "XASPHERE" => SurfType::EvenAsph,
         "COORDBRK" => SurfType::CoordBrk,
         "JONESMAT" => SurfType::Jones,
         "PARAXIAL" => SurfType::Paraxial,
@@ -380,7 +418,7 @@ fn surf_type(name: &str, k: usize) -> Result<SurfType> {
         "GRINSUR8" => SurfType::Gradium,
         "GRINSUR9" => SurfType::Gradient9,
         "GRINSUR5" => SurfType::Gradient5,
-        "ODDASPHE" => SurfType::OddAsph,
+        "ODDASPHE" | "XOSPHERE" => SurfType::OddAsph,
         "TILTSURF" => SurfType::TiltSurf,
         "IRREGULA" => SurfType::Irregular,
         // 複屈折材の板の入口・出口は形は標準面（偏光の位相は Surface::bire）
