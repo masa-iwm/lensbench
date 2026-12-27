@@ -109,6 +109,7 @@ impl App {
                 self.c.run(id, &cfg);
             }
             Step::Pst => {
+                self.dispatch(ctx, Msg::ZoomArea(crate::layout::Area::Figure));
                 // 迷光の PST を実行のパネルで回す（干渉計の系、光源の角度は既定）
                 self.dispatch(ctx, Msg::Run(RunAct::Open(RunKind::Pst)));
                 // 図と経路の表が見えるように、カードをボードいっぱいに
@@ -141,15 +142,28 @@ impl App {
                 let id = self.add_pane(Kind::Analysis(cfg.clone()));
                 self.focus(id);
                 self.c.run(id, &cfg);
+                // 図が切れないように、カードをボードいっぱいに
+                self.c.d.p.board_ui.big = Some(id);
             }
             Step::Catalog => {
-                // 撮り終えた重い解析のパネル（包囲エネルギー・線像・MTF マップ）は閉じる。開いたままだと後の段で系を
-                // 変えるたびに計算し直し、収差の大きい系（FreeEdit の単レンズ）では MTF マップだけで 1 分近くかかる
-                self.tour_close_analyses(&["encircled", "line-spread", "mtf-map"]);
+                // 撮り終えた解析のパネルは閉じる（後の図の結果の列を、開いた時のカードだけにする）。重い解析
+                // （包囲エネルギー・線像・MTF マップ）は開いたままだと後の段で系を変えるたびに計算し直し、収差の大きい系
+                // （FreeEdit の単レンズ）では MTF マップだけで 1 分近くかかる
+                self.tour_close_analyses(&[
+                    "zernike-field",
+                    "cardinal",
+                    "prescription",
+                    "universal-plot",
+                    "encircled",
+                    "line-spread",
+                    "mtf-map",
+                ]);
                 if let Some(id) = self.pane_of(|k| matches!(k, Kind::Catalog)) {
                     self.focus(id);
                 }
                 self.c.refresh_catalog();
+                // 1 件目を選んで、下に断面を出す
+                self.c.browser.list.parts.sel = Some(0);
             }
             Step::Combo => self.tour_combo(),
             Step::Build => {
@@ -179,6 +193,14 @@ impl App {
             Step::Tolerance => self.tour_tolerance(ctx),
             Step::Param => {
                 self.c.d.p.board_ui.big = None;
+                // 「組む」に戻り、右はシステムのプロパティのパラメータの節、結果の列はスポット図
+                self.dispatch(ctx, Msg::Space(Space::Build));
+                self.dispatch(ctx, Msg::SystemSec(crate::sysset::Sec::Params));
+                if let Some(id) =
+                    self.pane_of(|k| matches!(k, Kind::Analysis(a) if a.cmd == "spot"))
+                {
+                    self.c.d.p.board_ui.show(id);
+                }
                 // 1 枚目の後の空気を少し動かす（解析は自動で計算し直し、前との差が出る）
                 self.c.d.ses.params = vec!["1.t".into()];
                 self.c.read_params();
@@ -211,11 +233,12 @@ impl App {
                 if self.tour_result(RunKind::Nsc).is_none() {
                     self.c.fail("非順次の追跡の結果がない");
                 }
-                // 重ねた構成と光線の設定の欄を閉じ、非順次の枝だけを重ねて見せる
+                // 重ねた構成を消し、非順次の枝だけを重ねて見せる
                 self.c.d.overlay.items.clear();
-                self.c.show_display = Some(false);
                 self.c.request_layout();
                 self.dispatch(ctx, Msg::FocusKind(Kind::Layout));
+                // レイアウト図を広げる（次の段で戻す）
+                self.dispatch(ctx, Msg::ZoomArea(crate::layout::Area::Figure));
             }
             Step::FreeEdit => self.tour_free_edit(ctx),
         }
@@ -223,6 +246,7 @@ impl App {
 
     /// 通し確認の段 States
     fn tour_states(&mut self, ctx: &egui::Context) {
+        self.c.d.p.board_ui.big = None;
         // 干渉計の組合せに状態を足し、状態だけの系の値（物体距離）と経路（参照の腕）にする
         self.tour_doc(|q| {
             q.states = vec![lensbench_project::State {
@@ -352,6 +376,9 @@ impl App {
 
     /// 通し確認の段 LensData
     fn tour_lens_data(&mut self, ctx: &egui::Context) {
+        // レイアウト図の見る面は 2D に戻す（前の段は 3D）
+        self.c.d.ses.view_plane = ViewPlane::Yz;
+        self.c.request_layout();
         // 面の表: 1 枚目の玉の前の面の半径を表から変え（組合せの面の上書きで作り直す）、その玉に入る
         self.c.select_elem(0);
         let ids = self.c.d.doc.view().span_ids();
@@ -410,13 +437,12 @@ impl App {
     /// 通し確認の段 ComboSpot
     fn tour_combo_spot(&mut self) {
         let spot = |k: &Kind| matches!(k, Kind::Analysis(a) if a.cmd == "spot");
-        // 面の表の表示・見る面を戻す
+        // 面の表の表示を戻し、結果の列はスポット図のカードまで送る
         self.c.s.lens_table.show = lens_data::Show::Surfaces;
         self.c.d.p.ld.open.clear();
-        self.c.d.ses.view_plane = ViewPlane::Yz;
-        self.c.request_layout();
         if let Some(id) = self.pane_of(spot) {
             self.focus(id);
+            self.c.d.p.board_ui.show(id);
         }
     }
 
@@ -589,7 +615,8 @@ impl App {
         // 系の設定のパネル: 視野に重み、波長を 1 つ足し、エイミングを実光線に（系は自動で作り直す）
         self.dispatch(ctx, Msg::Lang(Lang::Ja));
         self.dispatch(ctx, Msg::Theme(Mode::Dark));
-        self.dispatch(ctx, Msg::SystemSettings);
+        // 前の段はパラメータの節まで送っているので、頭の節へ戻す
+        self.dispatch(ctx, Msg::SystemSec(crate::sysset::Sec::ALL[0]));
         self.tour_doc(|q| {
             let f = &mut q.fields;
             if !f.points.is_empty() {
@@ -609,7 +636,7 @@ impl App {
         // BS の分岐で組んだ Twyman-Green。経路 TR（試験の腕を往復して口 D へ）で、BS を選ぶ。物体高 0・0.5 mm、
         // NA 0.02、波長 0.6328 µm
         self.tour_sample(include_str!("tour_docs/twyman_green.json"), None);
-        // 参照の腕（RR）も重ねて描く。光線は視野 1 の十字で、「表示の設定」も開いて見せる
+        // 参照の腕（RR）も重ねて描く。光線は視野 1 の十字
         let paths = json!({ "paths": ["TR", "RR"] });
         self.c.d.overlay.update(&paths);
         for path in ["TR", "RR"] {
@@ -617,7 +644,6 @@ impl App {
         }
         self.c.s.rays.own_fields = Some(vec![1]);
         self.c.s.rays.fan = "cross".into();
-        self.c.show_display = Some(true);
         let p = self.c.d.doc.project();
         self.c.build_combo(p);
         self.c.select_elem(1);

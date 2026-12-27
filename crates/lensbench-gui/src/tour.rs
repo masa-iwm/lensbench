@@ -356,6 +356,8 @@ impl Tour {
         // 開いたばかりのウィンドウは半透明から出るので、出きるまで待つ
         let settle = match self.step {
             Step::ComboFinishes => 5 * SETTLE,
+            // 右の欄を節の頭へ送る動きが終わるまで
+            Step::Settings => 5 * SETTLE,
             _ => SETTLE,
         };
         self.idle >= settle

@@ -1701,6 +1701,16 @@ impl eframe::App for App {
     }
 
     fn raw_input_hook(&mut self, _ctx: &egui::Context, raw: &mut egui::RawInput) {
+        // 通し確認の図にツールチップやホバーの色が写らないように、ポインタは無いことにする
+        if self.tour.is_some() {
+            raw.events.retain(|e| {
+                !matches!(
+                    e,
+                    egui::Event::PointerMoved(_) | egui::Event::PointerButton { .. }
+                )
+            });
+            raw.events.push(egui::Event::PointerGone);
+        }
         if let Some(p) = &mut self.perf {
             p.input(raw);
         }
