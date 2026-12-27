@@ -173,6 +173,107 @@ fn a_reversed_group_is_the_group_turned_around() {
     }
 }
 
+/// 群 g の面の位置（群の後ろの最後の面から見た）と向き
+fn places(e: &Expansion, g: &str) -> Vec<([f64; 3], [[f64; 3]; 3])> {
+    let f = &e.system.frames().surf;
+    let end = f.last().unwrap().unwrap().o;
+    (faces(e, g).into_iter())
+        .map(|j| {
+            let x = f[j].unwrap();
+            ([x.o[0] - end[0], x.o[1] - end[1], x.o[2] - end[2]], x.r)
+        })
+        .collect()
+}
+
+/// 端の要素が傾いた群: 1 回の反転で、最初と最後の面の頂点の z は変わらない（その間で鏡像になる）。2 回で、どの面も元の
+/// 位置と向きに戻り、ブロックも増えない。傾いた要素の回す中心が移る分の間隔は、群の後ろの端にだけ出る
+#[test]
+fn a_group_with_tilted_ends_comes_back_in_place() {
+    let plate = json!({"type": "lens", "id": "PL", "tilt": [45, 0, 0], "source": {"surfaces": [
+        {"t": 5, "medium": "N-BK7", "semi": 12}, {"semi": 12}]}});
+    let tilted = json!({"tilt": [5, 3, 0], "decenter": [0.1, 0.2]});
+    let groups = [
+        json!([l1(), air(8.0), plate]),
+        json!([plate, air(8.0), l1()]),
+        json!([
+            air(2.0),
+            with(l1(), tilted.clone()),
+            air(5.0),
+            l2(),
+            air(3.0)
+        ]),
+        json!([air(2.0), l1(), air(5.0), with(l2(), tilted.clone())]),
+        json!([with(l1(), tilted), air(5.0), l2(), air(4.0), plate, {"type": "air", "id": "B", "t": 3.0}]),
+    ];
+    for g in groups {
+        // 群を動かす状態と、後ろの端の空気を変える状態でも同じ
+        let mut states = json!([{"name": "far", "set": {"G": {"shift": 0.5}}}]);
+        if g.to_string().contains("\"B\"") {
+            states = json!([{"name": "far", "set": {"G": {"shift": 0.5}, "B": {"t": 4.5}}}]);
+        }
+        let p = project(system(g.clone()), json!({"states": states}));
+        let once = reversed(&p, "G").unwrap();
+        let twice = reversed(&once, "G").unwrap();
+        for state in [None, Some("far")] {
+            let (a, b, c) = (build(&p, state), build(&once, state), build(&twice, state));
+            check(&a, &b, "G");
+            let (pa, pb, pc) = (places(&a, "G"), places(&b, "G"), places(&c, "G"));
+            let n = pa.len();
+            for k in [0, n - 1] {
+                let (x, y) = (pa[k].0[2], pb[k].0[2]);
+                assert!(
+                    (x - y).abs() < 1e-9,
+                    "{g}: end vertex {k} moved from {x} to {y}"
+                );
+            }
+            for (k, (x, y)) in pa.iter().zip(&pc).enumerate() {
+                for q in 0..3 {
+                    let d = (x.0[q] - y.0[q]).abs();
+                    assert!(d < 1e-9, "{g}: surface {k} is off by {d} after two turns");
+                    (0..3).for_each(|w| assert!((x.1[q][w] - y.1[q][w]).abs() < 1e-12));
+                }
+            }
+        }
+        let count = |p: &Project| {
+            serde_json::to_value(p).unwrap()["blocks"][2]["blocks"]
+                .as_array()
+                .map_or(0, Vec::len)
+        };
+        assert_eq!(count(&p), count(&twice), "{g}");
+        // 群の前の端には何も足さない
+        let lead = |p: &Project| serde_json::to_value(p).unwrap()["blocks"][2]["blocks"][0].clone();
+        assert_eq!(
+            lead(&p)["type"] == "air",
+            lead(&once)["type"] == "air",
+            "{g}"
+        );
+        if lead(&p)["type"] == "air" {
+            assert_eq!(lead(&p)["t"], lead(&once)["t"], "{g}");
+        }
+    }
+}
+
+/// 後ろの端に出た空気を状態が変えていれば、もう 1 回の反転で厚み 0 になっても残す（状態の値が消えない）
+#[test]
+fn an_end_air_that_a_state_changes_stays() {
+    let plate = json!({"type": "lens", "id": "PL", "tilt": [45, 0, 0], "source": {"surfaces": [
+        {"t": 5, "medium": "N-BK7", "semi": 12}, {"semi": 12}]}});
+    let p = project(system(json!([l1(), air(8.0), plate])), json!({}));
+    let mut once = serde_json::to_value(reversed(&p, "G").unwrap()).unwrap();
+    let d = 5.0 * (1.0 - 45f64.to_radians().cos());
+    let end = &mut once["blocks"][2]["blocks"][3];
+    assert!((end["t"].as_f64().unwrap() - d).abs() < 1e-12, "{end}");
+    end["id"] = json!("Z");
+    once["states"] = json!([{"name": "s", "set": {"Z": {"t": 2.0}}}]);
+    let once: Project = serde_json::from_value(once).unwrap();
+    let twice = serde_json::to_value(reversed(&once, "G").unwrap()).unwrap();
+    let end = &twice["blocks"][2]["blocks"][3];
+    assert_eq!(end["id"], "Z");
+    assert!(end["t"].as_f64().unwrap().abs() < 1e-12, "{end}");
+    let t = twice["states"][0]["set"]["Z"]["t"].as_f64().unwrap();
+    assert!((t - (2.0 - d)).abs() < 1e-12, "{t}");
+}
+
 /// 傾きの無い群は、2 回で同じ文書に戻る（id の無かった空気に名前が付くだけ）
 #[test]
 fn twice_gives_the_same_document() {

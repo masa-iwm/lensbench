@@ -1,6 +1,7 @@
 //! 文書の群を、同じ場所で前後に裏返す（[`crate::doc_ops::DocOp::ReverseGroup`]）。群に印は付けず、中のブロックの順と値を
 //! 書き直す: 玉・品の `reversed`、偏心・傾き、面の上書き・ソルブ・絞りの面、それらを指す所（状態・ピックアップ・範囲・
-//! 設計の変数・光束の `turn`）。群の前後の端の空気と、群そのものの置き方・移動は変えない
+//! 設計の変数・光束の `turn`）。群の前後の端の空気と、群そのものの置き方・移動は変えない。中身は、最初の面の頂点と
+//! 最後の面の頂点の間で鏡像にする（端の要素が傾いていれば、回す中心が移る分だけ後ろの端の空気が変わる）
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -638,20 +639,35 @@ pub(crate) fn reverse_group(v: &mut Value, group: &str, sizes: &Sizes) -> Res<Re
     let mut out = blocks[..a].to_vec();
     let mut mid = turn_list(&blocks[a..=z], &mut t)?;
     let mut tail = blocks[z + 1..].to_vec();
-    // 端の要素の傾きの分の間隔は、群の端の空気に足す
-    if let (Some(Block::Air { t: d, .. }), Some(Block::Air { t: x, id, .. })) =
-        (mid.first().cloned(), out.last_mut())
-    {
-        *x += d;
-        *t.airs.entry(id.clone()).or_default() += d;
+    // 中身は、最初の面の頂点と最後の面の頂点の間で鏡像にする（どちらの頂点も動かない）。端の要素の傾きの分の間隔は、
+    // 前の端には置かず、後ろの端にまとめる。前にも置くと、次の反転でそれが端の空気として残り、鏡像の面がずれて
+    // 2 回で元に戻らない
+    let mut rest = 0.0;
+    if let Some(Block::Air { t: d, .. }) = mid.first() {
+        rest += *d;
         mid.remove(0);
     }
-    if let (Some(Block::Air { t: d, .. }), Some(Block::Air { t: x, id, .. })) =
-        (mid.last().cloned(), tail.first_mut())
-    {
-        *x += d;
-        *t.airs.entry(id.clone()).or_default() += d;
+    if let Some(Block::Air { t: d, .. }) = mid.last() {
+        rest += *d;
         mid.pop();
+    }
+    let mut cleared = None;
+    if rest != 0.0 {
+        if let Some(Block::Air { t: x, id, .. }) = tail.first_mut() {
+            *x += rest;
+            *t.airs.entry(id.clone()).or_default() += rest;
+            // 前の反転で出た間隔が、戻して無くなった
+            if x.abs() < 1e-12 {
+                cleared = Some((out.len() + mid.len(), id.clone()));
+            }
+        } else {
+            let air = Block::Air {
+                id: String::new(),
+                t: rest,
+                medium: None,
+            };
+            tail.insert(0, air);
+        }
     }
     out.append(&mut mid);
     out.append(&mut tail);
@@ -674,6 +690,19 @@ pub(crate) fn reverse_group(v: &mut Value, group: &str, sizes: &Sizes) -> Res<Re
     turn_mods(&mut v["blocks"], &t)?;
     let names = names(group, &blocks[a..=z], &t);
     turn_refs(v, group, &t, &names)?;
+    // 厚み 0 になった後ろの端の空気は、どこからも指されていなければ外す（指す所は [`crate::refs::forget`] が消す所）
+    if let Some((k, id)) = cleared {
+        let mut w = v.clone();
+        let list = w.pointer_mut(&format!("{ptr}/blocks"));
+        if let Some(list) = list.and_then(Value::as_array_mut) {
+            list.remove(k);
+        }
+        let mut bare = w.clone();
+        let kept = crate::refs::forget(&mut bare, &BTreeSet::from([id]));
+        if kept.is_empty() && bare == w && crate::refs::dangling(&w) == crate::refs::dangling(v) {
+            *v = w;
+        }
+    }
     Ok(names)
 }
 
