@@ -971,7 +971,7 @@ pub fn geometric_mtf_amp(
         None => (0..s.wavelengths.len()).collect(),
         Some(w) => vec![w],
     };
-    let gl = LensGl::new(n);
+    let gl = LensGl::new(n)?;
     let (t, u, wq) = lens_quad(0.0, &gl);
     // 求積の重みにアポダイゼーションの強度 A² を掛ける（OpticStudio の GMTT と同じ）。瞳の点は (x, y) = (u, t)
     let wa = crate::analysis::apodized(s, field, &u, &t, &wq)?;

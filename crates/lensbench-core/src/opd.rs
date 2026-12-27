@@ -20,49 +20,68 @@ pub fn pupil_grid(n: usize) -> (Vec<f64>, Vec<f64>) {
     (s.px, s.py)
 }
 
-/// Gauss-Legendre の節点と重み（[-1, 1]）。Legendre 多項式の漸化式を節点ごとに n 回まわす（全部で n² 回ほど）。漸化式は
-/// 前の値を待つ計算なので、[`GL_LANES`] 個の節点を並べて進める（節点ごとの演算の順は 1 個ずつ求めるのと同じで、値も同じ）
+/// Gauss-Legendre の節点と重み（[-1, 1]）。Legendre 多項式の漸化式を節点ごとに n 回まわす（全部で n² 回ほど。点の多いときは
+/// [`gauss_legendre_or_cancel`]）
 pub fn gauss_legendre(n: usize) -> (Vec<f64>, Vec<f64>) {
-    let mut x = vec![0.0; n];
-    let mut w = vec![0.0; n];
-    for i0 in (0..n).step_by(GL_LANES) {
-        // 端数の組は最後の節点を重ねて埋める
-        let ix: [usize; GL_LANES] = std::array::from_fn(|j| (i0 + j).min(n - 1));
-        let mut z = ix.map(|i| (std::f64::consts::PI * (i as f64 + 0.75) / (n as f64 + 0.5)).cos());
-        let mut dp = [0.0; GL_LANES];
-        let mut done = [false; GL_LANES];
-        for _ in 0..100 {
-            let (mut p0, mut p1) = ([1.0; GL_LANES], z);
-            for k in 2..=n {
-                let (a, b, c) = ((2 * k - 1) as f64, (k - 1) as f64, k as f64);
-                for j in 0..GL_LANES {
-                    let p2 = (a * z[j] * p1[j] - b * p0[j]) / c;
-                    p0[j] = p1[j];
-                    p1[j] = p2;
-                }
-            }
+    let groups = (0..n).step_by(GL_LANES).map(|i0| gl_group(n, i0));
+    gl_gather(n, groups)
+}
+
+/// [`gauss_legendre`] を並列に求め、中断を頼まれたら残りを始めずに誤りにする（n = 3072 で 1 スレッドだと十数 ms かかる）。
+/// 値は [`gauss_legendre`] と同じ
+pub fn gauss_legendre_or_cancel(n: usize) -> crate::Result<(Vec<f64>, Vec<f64>)> {
+    let starts: Vec<usize> = (0..n).step_by(GL_LANES).collect();
+    let groups = crate::par::map_or_cancel(&starts, |&i0| gl_group(n, i0))?;
+    Ok(gl_gather(n, groups.into_iter()))
+}
+
+/// 節点 i0 から [`GL_LANES`] 個の（節点, 重み）。漸化式は前の値を待つ計算なので、節点を並べて進める（節点ごとの演算の順は
+/// 1 個ずつ求めるのと同じで、値も同じ）。n を超える分は最後の節点を重ねて埋める
+fn gl_group(n: usize, i0: usize) -> [(f64, f64); GL_LANES] {
+    let ix: [usize; GL_LANES] = std::array::from_fn(|j| (i0 + j).min(n - 1));
+    let mut z = ix.map(|i| (std::f64::consts::PI * (i as f64 + 0.75) / (n as f64 + 0.5)).cos());
+    let mut dp = [0.0; GL_LANES];
+    let mut done = [false; GL_LANES];
+    for _ in 0..100 {
+        let (mut p0, mut p1) = ([1.0; GL_LANES], z);
+        for k in 2..=n {
+            let (a, b, c) = ((2 * k - 1) as f64, (k - 1) as f64, k as f64);
             for j in 0..GL_LANES {
-                if done[j] {
-                    continue;
-                }
-                dp[j] = n as f64 * (z[j] * p1[j] - p0[j]) / (z[j] * z[j] - 1.0);
-                let dz = p1[j] / dp[j];
-                z[j] -= dz;
-                done[j] = dz.abs() < 1e-16;
-            }
-            if done.iter().all(|&d| d) {
-                break;
+                let p2 = (a * z[j] * p1[j] - b * p0[j]) / c;
+                p0[j] = p1[j];
+                p1[j] = p2;
             }
         }
-        for (j, &i) in ix.iter().enumerate() {
-            x[n - 1 - i] = z[j];
-            w[n - 1 - i] = 2.0 / ((1.0 - z[j] * z[j]) * dp[j] * dp[j]);
+        for j in 0..GL_LANES {
+            if done[j] {
+                continue;
+            }
+            dp[j] = n as f64 * (z[j] * p1[j] - p0[j]) / (z[j] * z[j] - 1.0);
+            let dz = p1[j] / dp[j];
+            z[j] -= dz;
+            done[j] = dz.abs() < 1e-16;
         }
+        if done.iter().all(|&d| d) {
+            break;
+        }
+    }
+    std::array::from_fn(|j| (z[j], 2.0 / ((1.0 - z[j] * z[j]) * dp[j] * dp[j])))
+}
+
+/// [`gl_group`] の並びを、小さい節点からの並びに直す
+fn gl_gather(
+    n: usize,
+    groups: impl Iterator<Item = [(f64, f64); GL_LANES]>,
+) -> (Vec<f64>, Vec<f64>) {
+    let (mut x, mut w) = (vec![0.0; n], vec![0.0; n]);
+    for (i, (z, wz)) in groups.flatten().take(n).enumerate() {
+        x[n - 1 - i] = z;
+        w[n - 1 - i] = wz;
     }
     (x, w)
 }
 
-/// [`gauss_legendre`] が並べて進める節点の数
+/// [`gl_group`] が並べて進める節点の数
 const GL_LANES: usize = 8;
 
 /// 瞳のガウス求積（[`PupilGrid::Gauss`]）→ px, py, 重み（和 1）

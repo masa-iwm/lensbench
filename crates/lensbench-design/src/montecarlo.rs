@@ -45,6 +45,7 @@ use lensbench_core::units::UnitKind;
 use lensbench_core::LockExt;
 use lensbench_optim::{DlsOpts, Problem};
 use lensbench_runs::{self as runs, Draws, Joint};
+use std::collections::BTreeMap;
 use std::sync::Mutex;
 
 mod inverse;
@@ -857,9 +858,6 @@ fn eval_problem(p: &Problem, o: &DlsOpts, compensate: bool) -> Result<Eval> {
 /// 評価の結果（追跡できなければ理由）
 type Outcome = std::result::Result<Eval, String>;
 
-/// 評価 1 つの結果の置き場（評価しなかったものは None）
-type Slot = Mutex<Option<(Vec<f64>, Outcome)>>;
-
 /// 試行 i のずれ（[`McSpec::draws`] の i 番目。種と i だけで決まる）
 pub fn draw_trial(spec: &McSpec, i: usize) -> Result<Vec<f64>> {
     Ok(spec.draws()?.draw(i))
@@ -935,12 +933,16 @@ pub fn run_to(spec: &McSpec, o: &runs::RunOpts) -> Result<McResult> {
 /// 終わった評価 1 つ: ずれと、評価か追跡できなかった理由
 type Done = (Vec<f64>, Outcome);
 
-/// 評価の並び out（初めの ns 個は公差 sens_tols の lo・hi、ほかは試行。止めて評価しなかったものは None）から、試行と感度
-fn gather(mut out: Vec<Option<Done>>, sens_tols: &[usize], ns: usize) -> (Vec<Trial>, Vec<Sens>) {
-    let trials_out = out.split_off(ns);
+/// 終わった評価（番号 → 評価）。頼まれた試行の数だけ先に場所を取らない（大きい数を入れてすぐ止めたとき、
+/// 終わった分のメモリしか使わない）
+type Evals = BTreeMap<usize, Done>;
+
+/// 終わった評価 out（ns より小さい番号は公差 sens_tols の lo・hi、ほかは試行）から、試行と感度
+fn gather(mut out: Evals, sens_tols: &[usize], ns: usize) -> (Vec<Trial>, Vec<Sens>) {
+    let trials_out = out.split_off(&ns);
     // 止めて lo・hi のどちらかを評価しなかった公差は感度に出さない
     let sensitivity: Vec<Sens> = (0..ns / 2)
-        .filter_map(|i| match (&out[2 * i], &out[2 * i + 1]) {
+        .filter_map(|i| match (out.get(&(2 * i)), out.get(&(2 * i + 1))) {
             (Some(lo), Some(hi)) => Some(Sens {
                 tol: sens_tols[i],
                 lo: lo.1.as_ref().ok().cloned(),
@@ -950,8 +952,7 @@ fn gather(mut out: Vec<Option<Done>>, sens_tols: &[usize], ns: usize) -> (Vec<Tr
         })
         .collect();
     let trials = trials_out
-        .into_iter()
-        .flatten()
+        .into_values()
         .map(|(deltas, r)| {
             let (eval, error) = match r {
                 Ok(e) => (Some(e), None),
@@ -994,9 +995,9 @@ fn run_full(spec: &McSpec, o: &runs::RunOpts) -> Result<McResult> {
             draws.draw(k - ns)
         }
     };
-    // 止めた後の評価は None のまま（結果に出さない。追跡できなかった評価とは別）。評価の途中で止めたもの
+    // 止めた後の評価は入れない（結果に出さない。追跡できなかった評価とは別）。評価の途中で止めたもの
     // （補償が途中）も出さない
-    let out: Vec<Slot> = (0..total).map(|_| Mutex::new(None)).collect();
+    let out = Mutex::new(Evals::new());
     let ro = runs::RunOpts {
         threads: o.threads,
         out: o.out,
@@ -1026,25 +1027,22 @@ fn run_full(spec: &McSpec, o: &runs::RunOpts) -> Result<McResult> {
             })
             .map_err(|e| lensbench_core::Error::Invalid(e.to_string()))?,
         };
-        *out[k].lock_ok() = Some((deltas, r));
+        out.lock_ok().insert(k, (deltas, r));
         Ok(line)
     })?;
-    let mut out: Vec<Option<Done>> = out
-        .into_iter()
-        .map(|m| m.into_inner().unwrap_or_else(|e| e.into_inner()))
-        .collect();
+    let mut out = out.into_inner().unwrap_or_else(|e| e.into_inner());
     if let Some(path) = o.out {
         // 続きから回して飛ばした評価はファイルから
         let (_, rows) = runs::read_results(path)?;
         for (k, _, txt) in rows {
-            if k < total && out[k].is_none() {
+            if k < total && !out.contains_key(&k) {
                 let r: Row = serde_json::from_str(&txt)
                     .map_err(|e| format!("{}: evaluation {k}: {e}", path.display()))?;
                 let res = match (r.eval, r.error) {
                     (Some(e), _) => Ok(e),
                     (None, e) => Err(e.unwrap_or_default()),
                 };
-                out[k] = Some((r.deltas, res));
+                out.insert(k, (r.deltas, res));
             }
         }
     }

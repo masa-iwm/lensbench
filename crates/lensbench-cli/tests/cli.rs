@@ -2179,11 +2179,14 @@ fn flags_on_by_default_help_is_translated() {
 fn glass_catalogs_next_to_the_exe_are_used() {
     let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
     let exe = std::path::Path::new(env!("CARGO_BIN_EXE_lensbench"));
-    let dir = std::env::temp_dir().join(format!("lb_exe_glass_{}", std::process::id()));
+    // 写さずにハードリンクにする（同じファイルシステムの target の中に置く）。写すと、書き込みの間に並行の試験が起こした
+    // 子プロセスに書き込み用の口が残り、その間の起動が「Text file busy」で断られることがある
+    let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("lb_exe_glass_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let copy = dir.join(exe.file_name().unwrap());
-    std::fs::copy(exe, &copy).unwrap();
+    std::fs::hard_link(exe, &copy).unwrap();
     let info = || {
         let o = Command::new(&copy)
             .current_dir(root)

@@ -82,6 +82,44 @@ mod tests {
         assert_eq!(lensbench_core::i18n::translate("cancelled"), "中断しました");
     }
 
+    /// A JSON example in a message (`{"block": id}`) is literal text, not a slot, so the whole message is translated
+    #[test]
+    fn messages_with_a_json_example_are_translated() {
+        register();
+        let tr = lensbench_core::i18n::translate;
+        assert_eq!(
+            tr(
+                r#"medium "1.5": write a number (index) or {"n": …, "v": …} (a model glass), not a string"#
+            ),
+            r#"媒質 "1.5": 文字列ではなく、数（屈折率）か {"n": …, "v": …}（モデルガラス）で書いてください"#
+        );
+        assert_eq!(
+            tr(r#"a number or {"$f": "inf"} is needed"#),
+            r#"数か {"$f": "inf"} が必要です"#
+        );
+        assert_eq!(
+            tr(r#"{"$f": "x"} (inf, -inf, nan)"#),
+            r#"{"$f": "x"}（inf・-inf・nan）"#
+        );
+    }
+
+    /// A long message is not taken by a line with little literal text (which left it in English)
+    #[test]
+    fn long_messages_have_their_own_lines() {
+        register();
+        for m in [
+            "the power budget is only for project files (.json)",
+            "variable L1.1.t: block L1 is passed more than once, so its thickness can't be a variable",
+            "OpticStudio needs a field number for the reference",
+            "term 2: the Airy factor goes only with the circle",
+            "source S1: the system wavelength weights are all zero",
+        ] {
+            let ja = lensbench_core::i18n::translate(m);
+            let left = ["the ", "is ", "needs", "only", "are "];
+            assert!(!left.iter().any(|w| ja.contains(w)), "{ja}");
+        }
+    }
+
     /// A lens without a name gets its own line, so no English is left in the Japanese one
     #[test]
     fn unnamed_lens_edge_note_is_all_japanese() {

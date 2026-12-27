@@ -493,18 +493,20 @@ pub(super) fn run_surrogate(spec: &McSpec, o: &runs::RunOpts) -> Result<McResult
         picks.extend([0, ns / 2]);
     }
     let mut full = check(&picks);
-    let idx: Vec<usize> = (0..ns + spec.trials).collect();
-    let chunks: Vec<&[usize]> = idx.chunks(BLOCK).collect();
+    let total = ns + spec.trials;
+    let chunks: Vec<std::ops::Range<usize>> = (0..total.div_ceil(BLOCK))
+        .map(|b| b * BLOCK..((b + 1) * BLOCK).min(total))
+        .collect();
     let (t0, ran) = (
         web_time::Instant::now(),
         std::sync::atomic::AtomicUsize::new(0),
     );
-    let total = idx.len();
-    let block = |ks: &&[usize]| -> Vec<Option<Done>> {
+    // 止めた後の塊は空
+    let block = |ks: &std::ops::Range<usize>| -> Vec<(usize, Done)> {
         if par::cancelled() {
-            return ks.iter().map(|_| None).collect();
+            return Vec::new();
         }
-        let ds: Vec<Vec<f64>> = ks.iter().map(|&k| deltas_of(k)).collect();
+        let ds: Vec<Vec<f64>> = ks.clone().map(deltas_of).collect();
         let refs: Vec<&[f64]> = ds.iter().map(Vec::as_slice).collect();
         let rs = model.eval_many(spec, &refs);
         let k = ran.fetch_add(ks.len(), std::sync::atomic::Ordering::Relaxed) + ks.len();
@@ -519,14 +521,13 @@ pub(super) fn run_surrogate(spec: &McSpec, o: &runs::RunOpts) -> Result<McResult
                 eta: Some(el / k as f64 * (total - k.min(total)) as f64),
             }));
         }
-        ds.into_iter()
-            .zip(rs.into_iter().map(wrap))
-            .map(Some)
+        ks.clone()
+            .zip(ds.into_iter().zip(rs.into_iter().map(wrap)))
             .collect()
     };
     // 感度を終えてから試行を始める（途中で止めても、試行があれば感度はそろっている）
     let (sens, rest) = chunks.split_at(ns.div_ceil(BLOCK));
-    let mut evals: Vec<Option<Done>> = Vec::with_capacity(total);
+    let mut evals = Evals::new();
     for part in [sens, rest] {
         evals.extend(par::map(part, block).into_iter().flatten());
     }
@@ -535,19 +536,17 @@ pub(super) fn run_surrogate(spec: &McSpec, o: &runs::RunOpts) -> Result<McResult
     if stopped {
         // 代理の評価が抜き取りの試行まで進んでいなくても、残す値を確かめられるように、その分だけ評価する
         for (&k, f) in picks.iter().zip(&full) {
-            if f.is_some() && evals[k].is_none() {
+            if f.is_some() && !evals.contains_key(&k) {
                 let d = deltas_of(k);
                 let r = model.eval_many(spec, &[&d]).pop();
-                evals[k] = r
-                    .filter(|r| !matches!(r, Err(lensbench_core::Error::Cancelled)))
-                    .map(|r| (d, wrap(r)));
+                if let Some(r) = r.filter(|r| !matches!(r, Err(lensbench_core::Error::Cancelled))) {
+                    evals.insert(k, (d, wrap(r)));
+                }
             }
         }
     }
-    let merit_of = |k: usize| {
-        let e = evals[k].as_ref().and_then(|e| e.1.as_ref().ok());
-        e.map_or(f64::INFINITY, |e| e.merit)
-    };
+    let merit = |e: &Done| e.1.as_ref().map_or(f64::INFINITY, |e| e.merit);
+    let merit_of = |k: usize| evals.get(&k).map_or(f64::INFINITY, merit);
     if !stopped {
         // 代理で最も悪い試行・感度も 2 つずつ
         let mut worst: Vec<usize> = Vec::new();
@@ -569,8 +568,9 @@ pub(super) fn run_surrogate(spec: &McSpec, o: &runs::RunOpts) -> Result<McResult
     // 差を比べる尺度の下限: 代理の試行の評価関数の標準偏差の半分（公称の近くの試行の小さな差で戻さない。分布の
     // 百分位がずれるのは標準偏差の 1 割まで）。公称の大きさは使わない（公称が大きくばらつきが小さい系で誤りを隠す）。
     // 試行が 2 つ未満（感度だけ）なら、感度の公称からの変化の二乗平均の平方根
-    let tm: Vec<f64> = (ns..ns + nt_)
-        .map(merit_of)
+    let tm: Vec<f64> = evals
+        .range(ns..)
+        .map(|(_, e)| merit(e))
         .filter(|m| m.is_finite())
         .collect();
     let spread = if tm.len() >= 2 {
@@ -595,7 +595,7 @@ pub(super) fn run_surrogate(spec: &McSpec, o: &runs::RunOpts) -> Result<McResult
         } else {
             ("sens_lo", sens_tols[k / 2])
         };
-        let Some((_, e)) = &evals[k] else {
+        let Some((_, e)) = evals.get(&k) else {
             continue;
         };
         match (e, f) {
@@ -625,11 +625,11 @@ pub(super) fn run_surrogate(spec: &McSpec, o: &runs::RunOpts) -> Result<McResult
     }
     if off || checks.is_empty() && stopped {
         // 止めたので回し直さない。代理の値は使えない（か確かめていない）ので、全追跡で確かめた分だけを残す
-        evals.fill_with(|| None);
+        evals.clear();
     }
     // 確かめた評価は全追跡の値に
     for (k, f) in full {
-        evals[k] = Some((deltas_of(k), f));
+        evals.insert(k, (deltas_of(k), f));
     }
     let (trials, sensitivity) = gather(evals, &sens_tols, ns);
     Ok(McResult {

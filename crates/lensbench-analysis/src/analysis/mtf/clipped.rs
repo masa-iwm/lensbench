@@ -247,7 +247,7 @@ pub(super) fn line_nodes(
             continue;
         }
         let m = ((n as f64 * (b - a) / PI).ceil() as usize).max(4);
-        let (gz, gw) = gauss_legendre(m);
+        let (gz, gw) = gauss_legendre_or_cancel(m)?;
         let (c, r) = (0.5 * (a + b), 0.5 * (b - a));
         for (&z, &w) in gz.iter().zip(&gw) {
             let t = c + r * z;
@@ -489,7 +489,7 @@ pub(super) fn clipped_otf(
     fr: &MtfFrame,
     shift_n: bool,
 ) -> Result<WaveOtf> {
-    let (gz, gw) = gauss_legendre(n.max(8));
+    let (gz, gw) = gauss_legendre_or_cancel(n.max(8))?;
     let dirs: &[usize] = if sym { &[0] } else { &[0, 1] };
     let mut segs = [Vec::new(), Vec::new()];
     let mut lines = [(Vec::new(), Vec::new()), (Vec::new(), Vec::new())];
@@ -521,7 +521,7 @@ pub(super) fn clipped_otf(
         let (gz, gw) = if nk == n {
             (&gz, &gw)
         } else {
-            own = gauss_legendre(nk.max(8));
+            own = gauss_legendre_or_cancel(nk.max(8))?;
             (&own.0, &own.1)
         };
         let xy = |a: f64, v: f64| line_xy(dir, a, v);

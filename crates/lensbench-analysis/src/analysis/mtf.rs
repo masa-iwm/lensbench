@@ -159,10 +159,11 @@ pub(crate) struct LensGl {
 }
 
 impl LensGl {
-    pub(crate) fn new(n: usize) -> Self {
-        let (gt, wt) = gauss_legendre(n.div_ceil(2).max(2));
-        let (gu, wu) = gauss_legendre(n.max(2));
-        LensGl { gt, wt, gu, wu }
+    /// 点の多い節点は時間がかかるので、中断を頼まれたら途中で誤りにする
+    pub(crate) fn new(n: usize) -> Result<Self> {
+        let (gt, wt) = gauss_legendre_or_cancel(n.div_ceil(2).max(2))?;
+        let (gu, wu) = gauss_legendre_or_cancel(n.max(2))?;
+        Ok(LensGl { gt, wt, gu, wu })
     }
 }
 
@@ -520,18 +521,18 @@ fn wave_otf(
         let mut uniq = nks.clone();
         uniq.sort_unstable();
         uniq.dedup();
-        // 点の多い節点は 1 組でも時間がかかるので、組ごとに中断を確かめる
-        let gls = lensbench_core::par::try_map(&uniq, |&m| -> Result<_> {
-            lensbench_core::par::check_cancel()?;
-            Ok((m, LensGl::new(m)))
-        })?;
+        let gls =
+            lensbench_core::par::try_map(&uniq, |&m| -> Result<_> { Ok((m, LensGl::new(m)?)) })?;
         // 振幅つきなら光量は振幅の 2 乗の求積（点数 n で）
-        let e0 = amp.map_or(std::f64::consts::PI, |a| amp_area(&LensGl::new(n), a));
+        let e0 = match amp {
+            Some(a) => amp_area(&LensGl::new(n)?, a),
+            None => std::f64::consts::PI,
+        };
         (gls, nks, e0)
     } else {
         // ずらさない瞳の光量（けられを含む）。点は n² 個（n = 4096 で約 1700 万）あるので、座標・重み・OPD を全部
         // 並べずに行の塊ごとに求め、点が通るか（OPD が有限か）だけを残す（和の順は全部並べたときと同じ）
-        let gl = LensGl::new(n);
+        let gl = LensGl::new(n)?;
         let nu = gl.gu.len();
         let nr = gl.gt.len() * 2;
         let rows_per = (QUAD_CHUNK / nu).max(1);

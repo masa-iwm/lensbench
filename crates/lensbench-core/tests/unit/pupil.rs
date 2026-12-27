@@ -131,6 +131,23 @@ fn grid_sizes_are_checked() {
     .is_err());
 }
 
+/// 並列に求める Gauss-Legendre は 1 スレッドで求めるのと同じビットで、中断を頼まれていれば節点を求めずに誤りにする
+/// （点の多い MTF では、節点を求め終わるまで中断を頼んでも戻らなかった）
+#[test]
+fn gauss_legendre_in_parallel_is_the_same_and_stops() {
+    use lensbench_core::opd::{gauss_legendre, gauss_legendre_or_cancel};
+    use lensbench_core::par::{with_cancel, CancelToken};
+    for n in [1, 7, 8, 9, 100, 515] {
+        assert_eq!(gauss_legendre_or_cancel(n).unwrap(), gauss_legendre(n));
+    }
+    let token = CancelToken::new();
+    token.cancel();
+    assert!(matches!(
+        with_cancel(Some(&token), || gauss_legendre_or_cancel(3072)),
+        Err(lensbench_core::Error::Cancelled)
+    ));
+}
+
 /// Gauss-Legendre の n 点の求積は 2n − 1 次までの多項式に厳密（節点は 8 個ずつ並べて求めるので、端数の出る n も見る）
 #[test]
 fn gauss_legendre_is_exact_for_polynomials() {

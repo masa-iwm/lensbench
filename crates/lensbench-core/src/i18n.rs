@@ -6,7 +6,7 @@
 //! - Translation: a table (the computing crates' one is `lang/ja.tsv` of the `lensbench-lang` crate, which the entry
 //!   points add with [`add_table`] at start-up; it is kept out of this crate so that adding a line does not rebuild
 //!   every crate that depends on the core) holds `English template<TAB>Japanese template`. A `{...}` in the English
-//!   template matches any text, and the same `{...}` in the Japanese template is replaced by that text
+//!   template (except a JSON example `{"...}`, which is literal text) matches any text, and the same `{...}` in the Japanese template is replaced by that text
 //!   (identical tokens such as `{}` are taken in order). Only the text slots `{e}` (a nested message),
 //!   `{why}`・`{hint}` (an added note) and `{what}` (a label) are translated again; other slot values (names,
 //!   numbers, file names) are kept as they are. Only `{e}` and `{why}` may hold `": "`. When several lines match, the one with the most
@@ -89,12 +89,15 @@ pub enum Piece<'a> {
     Slot(&'a str),
 }
 
-/// The pieces of a template (slices of the template: the tables are read at each start, so no copies)
+/// The pieces of a template (slices of the template: the tables are read at each start, so no copies). `{"` begins a
+/// JSON example written in the message (`{"block": id}`), which is literal text and not a slot
 #[doc(hidden)]
 pub fn pieces(t: &str) -> Vec<Piece<'_>> {
     let mut out = Vec::new();
     let mut rest = t;
-    while let Some(a) = rest.find('{') {
+    let slot =
+        |s: &str| (s.match_indices('{').map(|(a, _)| a)).find(|a| !s[a + 1..].starts_with('"'));
+    while let Some(a) = slot(rest) {
         let Some(b) = rest[a..].find('}').map(|b| a + b) else {
             break;
         };

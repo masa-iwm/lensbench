@@ -34,7 +34,6 @@ wavelength	波長
 field	視野
 configuration	状態
 only standard, even asphere, Odd Asphere, toroidal and Fresnel surfaces can be saved	標準面・偶数次非球面・Odd Asphere・トロイダル・Fresnel だけ保存できます
-surface values must be an object (name: value)	面の値は「名前: 値」のオブジェクトで指定してください
 {what} {v} (0 to 1)	{what} {v}（0〜1）
 filter transmittance	フィルタの透過率
 curve r	curve の r
@@ -250,6 +249,15 @@ ZPLM macro {}: value {v} of OPTRETURN {}	ZPLM のマクロ {}: OPTRETURN {} の�
 {name} takes no arguments	{name} は引数なし
 OPTRETURN number {n} (0 to {OPTRETURN_MAX})	OPTRETURN の番号 {n}（0〜{OPTRETURN_MAX}）
 OPTRETURN takes (number, value)	OPTRETURN の引数は (番号, 値)
+term {i}: energy fraction {f} (between 0 and 1)	項 {i}: エネルギーの割合 {f}（0 と 1 の間）
+term {i}: the Airy factor goes only with the circle	項 {i}: エアリーの係数は円（circle）のときだけ使えます
+term {i}: the illumination of an afocal image space is not supported	項 {i}: アフォーカルの像空間の照度には対応していません
+term {i}: best-fit sphere from radius {rmin} to {rmax}	項 {i}: 半径 {rmin} から {rmax} の最適球
+the shape value of surface {surf} is not finite	面 {surf} の形の値が有限ではありません
+term {i}: parameter {} is not finite	項 {i}: パラメータ {} が有限ではありません
+term {i}: the term of a spread term must have a single value	項 {i}: spread の項の中の項は 1 つの値の項にしてください
+term {i}: mass and cylinder of a volume term can't go together	項 {i}: volume の項の mass と cylinder は一緒に使えません
+launch derivatives: {} rays for {} pupil points	光線の始め方の微分: 光線 {} 本に瞳の点 {} 個
 
 # analysis
 Fringe has at most 37 terms; use kind standard for more	Fringe は 37 項までです。それより多い項は kind を standard にしてください
@@ -290,6 +298,10 @@ not a ghost	ghost ではありません
 this analysis needs the system file (how to read it)	この解析はシステムのファイル（読み方）が必要です
 settings of {}: {e}	{} の設定: {e}
 results of {}: {e}	{} の結果: {e}
+internal: plugin setting {k} has no default	内部エラー: プラグインの設定 {k} にデフォルトがありません
+internal: default of plugin setting {k} is {v:?}	内部エラー: プラグインの設定 {k} のデフォルトが {v:?} です
+image simulation: geometric PSF pupil grid {n}	像の模擬: 幾何の PSF の瞳のグリッド {n}
+the number of rim points must be even and 8 or more ({n})	縁の点の数は 8 以上の偶数にしてください（{n}）
 
 # engine
 no {what} {i} (1 to {n})	{what} {i} はありません（1〜{n}）
@@ -493,6 +505,12 @@ surface {k}: another solve doesn't converge inside the OPD thickness solve	面 {
 surface {k}: the real ray (pupil zone {zone}) doesn't pass, so the OPD thickness solve can't be solved	面 {k}: 実光線（瞳の帯 {zone}）が通らず OPD の厚みのソルブが解けません
 surface {k}: the OPD doesn't change with thickness, so the OPD thickness solve can't be solved	面 {k}: OPD が厚みで変わらず OPD の厚みのソルブが解けません
 surface {k}: the thickness solve doesn't converge	面 {k}: 厚みのソルブが収束しません
+no wavelength {} (the system has {})	波長 {} はありません（システムの波長は {} 個）
+surface {j}: mechanical semi-diameter {:?}, chip zone {}	面 {j}: 機械半径 {:?}、チップゾーン {}
+configuration pickup from row {} to row {} (only from a row of the same kind of value, not a name)	行 {} から行 {} への状態のピックアップ（元にできるのは同じ種類の値の行だけで、名前の行は使えません）
+{}: surface has no solve or pickup for this value	{}: 面のこの値にはソルブもピックアップもありません
+{}: the solve or pickup has no value {}	{}: ソルブ・ピックアップに値 {} はありません
+{}: surface {v} (another surface, 0 to {})	{}: 面 {v}（0〜{} の別の面）
 
 # core (coating, zmx)
 coating file: {name} number {s}	コーティングファイル: {name} の数値 {s}
@@ -672,6 +690,11 @@ a field set by a condition can't be written to .zmx	条件で定める視野は 
 the object surface differs between configurations	物体面が状態で違います
 the image surface (other than its radius) differs between configurations	像面（クリア半径のほか）が状態で違います
 coating table {k} differs between configurations	コーティングの表 {k} が状態で違います
+coating model from layers: the wavelength range {w0} to {w1} µm is not valid	層からのコーティングのモデル: 波長の範囲 {w0}〜{w1} µm が正しくありません
+coating model from layers: the interpolation order {p} is not 4 to 12	層からのコーティングのモデル: 補間の次数 {p} が 4〜12 ではありません
+coating model {name}: the interpolation order {p} is not 0 or 4 to 12	コーティングのモデル {name}: 補間の次数 {p} が 0 か 4〜12 ではありません
+coating model line {}: ORDER {p} is not 4 to 12	コーティングのモデルの {} 行目: ORDER {p} が 4〜12 ではありません
+multi-configuration {op} {p1}: bad surface or PARM number	コンフィグの {op} {p1}: 面か PARM の番号が不正
 
 # core (analyses, units, plugins)
 the exit pupil can't be found (the pupil helper rays can't be solved); no OPD reference	射出瞳が求められません（瞳の算出の補助の光線が解けません）。OPD の基準が決められません
@@ -1517,6 +1540,55 @@ stopped or vignetted in one only	片方だけで止まるかケラレる
 optical path {dl:.3e} mm apart	光路長が {dl:.3e} mm 違う
 no BS face after the splitting face	分ける面の後ろに BS の面がありません
 no mirror in the arm	腕にミラーがありません
+{}: not a lens catalog (no items or overlay)	{}: レンズカタログではありません（items も overlay もありません）
+surface values must be an object (name: value)	面の値は「名前: 値」のオブジェクトで指定してください
+ray aiming pupil shift and compress must be numbers	光線エイミングの瞳のシフトと圧縮は数にしてください
+join to {id}: more than {RING_TRIPS} trips around the ring	{id} への合流: リングを回る回数が {RING_TRIPS} 回を超えます
+turn: a lens with a decenter or tilt is turned in only once, on the way out	turn: 偏心・チルトのあるレンズで折り返せるのは、往路での 1 回だけです
+finishes: block {id} is not a lens (an edge finish goes on a lens block)	finishes: ブロック {id} はレンズではありません（縁の仕上げはレンズのブロックに付けます）
+finishes: give one of face, edge and mech	finishes: face・edge・mech のどれか 1 つを書いてください
+finishes: face without block	finishes: face に block がありません
+finishes: block {id} is a coordinate break	finishes: ブロック {id} は座標ブレークです
+finishes: a surface is not an object	finishes: 面がオブジェクトではありません
+medium {n:?}: write a number (index) or {"n": …, "v": …} (a model glass), not a string	媒質 {n:?}: 文字列ではなく、数（屈折率）か {"n": …, "v": …}（モデルガラス）で書いてください
+a gradient index medium only goes on a surface	屈折率分布の媒質は面にだけ書けます
+action: only the focal length of paraxial or the matrix of jones can be set	action: 変えられるのは paraxial の焦点距離と jones の行列だけです
+{}: item {item} is not a mirror	{}: 品 {item} はミラーではありません
+{}: item {name} is not a single block	{}: 品 {name} は 1 つのブロックではありません
+{}: item {item} is not a BS	{}: 品 {item} は BS ではありません
+{}: item {item} is not a prism	{}: 品 {item} はプリズムではありません
+mirror {vendor} {part}: the catalog can't be read	ミラー {vendor} {part}: カタログを読めません
+BS {id}: a BS with source takes its form, size, glass, coatings and ratio from the catalog (write only angle, arm, ports and at)	BS {id}: source のある BS の形・大きさ・ガラス・コーティング・分岐の比はカタログから引きます（書けるのは angle・arm・ports・at だけ）
+prism {name}: a prism with source takes its kind, size, glass and coatings from the catalog (write only mode, roll, rotate, offset, order and clip)	プリズム {name}: source のあるプリズムの種類・大きさ・ガラス・コーティングはカタログから引きます（書けるのは mode・roll・rotate・offset・order・clip だけ）
+mechanism holds: max_diameter {} is smaller than diameter {}	機構部品の holds: max_diameter {} が diameter {} より小さいです
+{label}: groups are only for an imported .zmx	{label}: groups はインポートした .zmx にだけ書けます
+rows: the map {:?} doesn't fit a list of {x} rows that becomes {y} rows	rows: 対応の表 {:?} が、{x} 行から {y} 行になる並びと合いません
+lens surface {}: only standard, even asphere, Odd Asphere, toroidal and Fresnel surfaces can be saved	レンズの面 {}: 保存できるのは標準面・偶数次非球面・奇数次非球面・トロイダル面・フレネル面だけです
+surface value {}[{}] (block {} surface {})	面の値 {}[{}]（ブロック {} の面 {}）
+state pickups make a loop: {}	状態のピックアップが循環します: {}
+state {name}: pickup: a block or system value can't pick up a surface value	状態 {name}: ピックアップ: ブロック・システムの値に面の値はピックアップできません
+state {name}: pickup: {path} takes an integer, but the picked value is not one	状態 {name}: ピックアップ: {path} は整数ですが、元の値が整数ではありません
+state {name} is not an object	状態 {name} がオブジェクトではありません
+surface {v}: write a block surface {"block": id, "surface": i}, "object" or "image"	面 {v}: ブロックの面 {"block": id, "surface": i} か "object"・"image" で書いてください
+{at} surface_ops {}: {} names surface {r} of the expanded system; write a block surface {"block": id, "surface": i}	{at} の surface_ops {}: {} が展開したシステムの面 {r} を指しています。ブロックの面 {"block": id, "surface": i} で書いてください
+fields: {} vignetting rows for {} fields	fields: ケラレ係数が {} 行（視野は {} 個）
+rows: the operation doesn't change the fields or the wavelengths	rows: この操作は視野も波長も変えません
+no block {id} in the system	システムにブロック {id} がありません
+surface_edits: block {label} surface {}: the thickness after the last surface of a lens isn't used (change the air block after it)	surface_edits: ブロック {label} の面 {}: レンズの最後の面の後の厚みは使いません（後ろの空気のブロックを変えてください）
+surface_edits: block {} coordinate break {} ({n} coordinate breaks)	surface_edits: ブロック {} の座標ブレーク {}（座標ブレークは {n} 個）
+{what} row {}: [{}, {}] (a wavelength more than 0 and a value of 0 or more)	{what} の {} 行目: [{}, {}]（波長は 0 より大きく、値は 0 以上）
+{what}: the wavelengths must increase (row {})	{what}: 波長は小さい順に書いてください（{} 行目）
+source: the id is empty	source: id が空です
+source {id}: from_beam field 0 (from 1)	光源 {id}: from_beam の視野 0（1 から）
+source {id}: a source with from_beam takes its spectrum from the beam (leave out spectrum)	光源 {id}: from_beam のある光源のスペクトルは光束から決まります（spectrum は書きません）
+source {id}: a source with from_beam is the end of a fiber (emission fiber)	光源 {id}: from_beam のある光源はファイバーの端です（emission は fiber）
+source {}: the power from the beam isn't resolved (from_beam)	光源 {}: 光束からのパワーが決まっていません（from_beam）
+source {}: the system wavelength weights are all zero	光源 {}: システムの波長のウェイトがすべて 0 です
+source {who}: from_beam: the source of beam {} ({}) must be the end of a fiber (emission fiber)	光源 {who}: from_beam: 光束 {} の光源（{}）はファイバーの端（emission が fiber）にしてください
+sensor qe: wavelength {l} µm is outside the table	センサの qe: 波長 {l} µm が表の範囲の外です
+the project has no sources (sources: [{"id": …, "power_w": …}])	プロジェクトに光源がありません（sources: [{"id": …, "power_w": …}]）
+source {}: from_beam field {} (beam {} has {} fields)	光源 {}: from_beam の視野 {}（光束 {} の視野は {} 個）
+source {}: beam {} puts no power into its fiber (from_beam)	光源 {}: 光束 {} の光がファイバーに入りません（from_beam）
 
 # engine, design (Err(String))
 {k} can't be changed in analyze (choose it in load)	{k} は analyze では変えられません（load で選択）
@@ -1718,6 +1790,26 @@ the result has no per-trial values (merit_values)	結果に試行ごとの値（
 no per-trial values of compensator {h}	コンペンセータ {h} の試行ごとの値がありません
 args must be an object of name: value ({v})	args は「名前: 値」のオブジェクトにしてください（{v}）
 inputs must be an object of name: value ({v})	inputs は「名前: 値」のオブジェクトにしてください（{v}）
+the power budget is only for project files (.json)	光量の見積りはプロジェクトファイル（.json）だけで使えます
+doc_edit ops: {e}	doc_edit の ops: {e}
+state must be a string or null	state は文字列か null にしてください
+{} JSON can't be read: {e}	{} の JSON が読めません: {e}
+surface {j} to find glasses for (1 to {})	ガラスを探す面 {j}（1〜{}）
+variable {name}: the thickness after the last surface of block {block} belongs to the next block (vary the air block, id.t)	変数 {name}: ブロック {block} の最後の面の後の厚みは次のブロックの値です（空気のブロックの id.t を変数にしてください）
+variable {name}: a block face variable takes a surface shape (c, r, k, aspheric or Zernike terms) or the thickness inside the block (t)	変数 {name}: ブロックの面の変数にできるのは、面の形（c・r・k・非球面と Zernike の項）とブロックの中の厚み（t）だけです
+variable {name}: block {block} is passed more than once, so its thickness can't be a variable	変数 {name}: ブロック {block} は光が 2 回以上通るので、厚みを変数にできません
+distribution {t} (2 parabolic and 3 user defined are not supported; 0 normal and 1 uniform)	分布 {t}（2 の放物線と 3 のユーザー定義には対応していません。0 が正規、1 が一様）
+parameter {n} of a {t:?} surface (only even asphere PARM 1 to 8 are supported)	{n} 番のパラメータ（{t:?} の面。対応しているのは偶数次非球面の PARM 1〜8 だけ）
+field 0 (the diffraction limit) is not supported	視野 0（回折限界）には対応していません
+paraxial focus compensation needs a thickness before the image surface	近軸フォーカスの補償には像面の前の厚みが要ります
+tolerance {i}: {n} takes no scale	公差 {i}: {n} に scale は書けません
+surface {j} does not exist	面 {j} はありません
+OpticStudio needs a field number for the reference	OpticStudio では基準を視野の番号で指定する必要があります
+only the max of the spread of a thickness term can be written (ZTHI)	厚みの spread の項で書けるのは max だけです（ZTHI）
+surfaces {s1} to {s2} (the volume of one surface is 0)	面 {s1}〜{s2}（1 面だけの体積は 0 です）
+surrogate: a relative tolerance of a parameter that differs between configurations	代理モデル: 状態で値の違うパラメータの比の公差
+surrogate: derivatives are not finite	代理モデル: 微分が有限ではありません
+inverse sensitivity: the nominal system cannot be evaluated	逆感度: 公称のシステムを評価できません
 
 # py, cli, cad, verify (Err(String))
 aperture type {t} (none circular obsc rect ellipse spider floating)	開口の type {t}（none circular obsc rect ellipse spider floating）
@@ -1908,6 +2000,15 @@ can't {what} the store ({st}; check the Access service token): {}	保管場所�
 can't {what} the store ({st}): {}	保管場所に{what}ない（{st}）: {}
 can't upload to the store (over {mb} MB even gzipped): {u}	保管場所に上げられません（{mb} MB 超、gzip にしても）: {u}
 can't upload to the store (over {mb} MB): {u}	保管場所に上げられません（{mb} MB 超）: {u}
+{what}: thread {} needs major_mm and pitch_mm over 0 and holds_mm of 0 or more	{what}: ねじ {} の major_mm と pitch_mm は 0 より大きく、holds_mm は 0 以上にしてください
+{what}: rod_spacings_mm must be over 0	{what}: rod_spacings_mm は 0 より大きくしてください
+the built-in STEP standards: {e}	組み込みの STEP の規格の表: {e}
+LENSBENCH_STEP_STANDARDS {}: {e}	LENSBENCH_STEP_STANDARDS {}: {e}
+swap: give --spec, or save design.swap in the project	swap: --spec で渡すか、プロジェクトに design.swap を保存してください
+--plot {}: write a .svg file	--plot {}: .svg のファイル名にしてください
+swap_search write: no set was evaluated	swap_search の write: 評価した組がありません
+{what} needs radius > 0 and grid a whole number from 5 to 2049 (radius {r}, grid {n})	{what} の radius は 0 より大きく、grid は 5〜2049 の整数にしてください（radius {r}、grid {n}）
+{what}: mirror_x must be 0 or 1 ({mx})	{what}: mirror_x は 0 か 1 にしてください（{mx}）
 
 # warnings and notes
 the sensor of the detector is not used: {e}	検出器のセンサは使いません: {e}
