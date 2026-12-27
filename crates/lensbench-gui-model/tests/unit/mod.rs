@@ -41,6 +41,8 @@ mod results_tables;
 mod run_apply_opt;
 mod run_apply_swap;
 mod run_apply_zoom;
+mod run_focus;
+mod run_motion;
 mod run_out;
 mod run_set_follow;
 mod run_set_names;

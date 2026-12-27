@@ -1,12 +1,13 @@
-//! 文書 1 つの、実行（最適化・差し替え探索・ズーム軌跡・公差・熱の構成）の設定の組: 保存する形（プロジェクトの `design`）と、
+//! 文書 1 つの、実行（最適化・差し替え探索・ズーム軌跡・フォーカスカーブ・公差・熱の構成）の設定の組: 保存する形（プロジェクトの `design`）と、
 //! 種類ごとの計算に渡す JSON・回せない理由。設定を別々に持つ画面は借りて（[`SetsRef`]）、まとめて持つ画面は [`Sets`] で使う
 
 use lensbench_docedit::runs::RunKind;
 use lensbench_gui_base::i18n::{tr, trf};
-use lensbench_project::ZoomSaved;
+use lensbench_project::{FocusSaved, ZoomSaved};
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
 
+use super::focus;
 use super::names::Sys;
 use super::opt::OptSet;
 use super::swap::SwapSet;
@@ -15,11 +16,12 @@ use super::tol::TolSet;
 use super::zoom::{self, Cand};
 
 /// この組に設定のある種類（解析の種類とスクリプトは入らない）
-pub const KINDS: [RunKind; 5] = [
+pub const KINDS: [RunKind; 6] = [
     RunKind::Optimize,
     RunKind::Tolerance,
     RunKind::Swap,
     RunKind::Zoom,
+    RunKind::FocusCurve,
     RunKind::Thermal,
 ];
 
@@ -29,6 +31,7 @@ pub fn settings_label(k: RunKind) -> &'static str {
         RunKind::Optimize => tr("Optimization settings"),
         RunKind::Swap => tr("Lens swap settings"),
         RunKind::Zoom => tr("Zoom curves settings"),
+        RunKind::FocusCurve => tr("Focus curve settings"),
         RunKind::Tolerance => tr("Tolerance settings"),
         RunKind::Thermal => tr("Thermal states settings"),
         RunKind::Nsc => tr("Non-sequential trace settings"),
@@ -44,6 +47,7 @@ pub struct Sets {
     pub opt: OptSet,
     pub swap: SwapSet,
     pub zoom: ZoomSaved,
+    pub focus: FocusSaved,
     pub tol: TolSet,
     pub thermal: ThermalSet,
 }
@@ -54,6 +58,7 @@ impl Default for Sets {
             opt: OptSet::new(),
             swap: SwapSet::default(),
             zoom: ZoomSaved::default(),
+            focus: FocusSaved::default(),
             tol: TolSet::default(),
             thermal: ThermalSet::default(),
         }
@@ -66,6 +71,7 @@ pub struct SetsRef<'a> {
     pub opt: &'a OptSet,
     pub swap: &'a SwapSet,
     pub zoom: &'a ZoomSaved,
+    pub focus: &'a FocusSaved,
     pub tol: &'a TolSet,
     pub thermal: &'a ThermalSet,
 }
@@ -75,6 +81,7 @@ pub struct SetMuts<'a> {
     pub opt: &'a mut OptSet,
     pub swap: &'a mut SwapSet,
     pub zoom: &'a mut ZoomSaved,
+    pub focus: &'a mut FocusSaved,
     pub tol: &'a mut TolSet,
     pub thermal: &'a mut ThermalSet,
 }
@@ -85,6 +92,7 @@ impl SetMuts<'_> {
             opt: self.opt,
             swap: self.swap,
             zoom: self.zoom,
+            focus: self.focus,
             tol: self.tol,
             thermal: self.thermal,
         }
@@ -95,6 +103,7 @@ impl SetMuts<'_> {
         *self.opt = s.opt;
         *self.swap = s.swap;
         *self.zoom = s.zoom;
+        *self.focus = s.focus;
         *self.tol = s.tol;
         *self.thermal = s.thermal;
     }
@@ -107,6 +116,7 @@ impl SetsRef<'_> {
             opt: self.opt.clone(),
             swap: self.swap.clone(),
             zoom: self.zoom.clone(),
+            focus: self.focus.clone(),
             tol: self.tol.clone(),
             thermal: self.thermal.clone(),
         }
@@ -122,6 +132,7 @@ impl SetsRef<'_> {
             RunKind::Tolerance => changed(self.tol.spec()?, TolSet::default().spec()),
             RunKind::Swap => changed(self.swap.spec()?, SwapSet::default().spec()),
             RunKind::Zoom => zoom::saved(self.zoom),
+            RunKind::FocusCurve => focus::saved(self.focus),
             RunKind::Thermal if self.thermal.is_empty() => None,
             RunKind::Thermal => Some(self.thermal.params()?),
             RunKind::Nsc | RunKind::Pst | RunKind::Ghost | RunKind::Script => None,
@@ -156,6 +167,7 @@ impl SetsRef<'_> {
             RunKind::Swap => self.swap.spec(),
             RunKind::Tolerance => self.tol.spec(),
             RunKind::Zoom => zoom::params(self.zoom, cands),
+            RunKind::FocusCurve => focus::params(self.focus),
             RunKind::Thermal => self.thermal.params(),
             RunKind::Nsc | RunKind::Pst | RunKind::Ghost | RunKind::Script => {
                 Err(format!("{}: no settings here", k.name()))
@@ -231,6 +243,7 @@ impl Sets {
             opt: &mut self.opt,
             swap: &mut self.swap,
             zoom: &mut self.zoom,
+            focus: &mut self.focus,
             tol: &mut self.tol,
             thermal: &mut self.thermal,
         }
@@ -241,6 +254,7 @@ impl Sets {
             opt: &self.opt,
             swap: &self.swap,
             zoom: &self.zoom,
+            focus: &self.focus,
             tol: &self.tol,
             thermal: &self.thermal,
         }
@@ -264,6 +278,7 @@ impl Sets {
             RunKind::Swap => self.swap.set_spec(v),
             RunKind::Tolerance => self.tol.set_spec(v),
             RunKind::Zoom => read(v).map(|z| self.zoom = z),
+            RunKind::FocusCurve => read(v).map(|x| self.focus = x),
             RunKind::Thermal => self.thermal.set_params(v),
             RunKind::Nsc | RunKind::Pst | RunKind::Ghost | RunKind::Script => Ok(()),
         }
@@ -276,6 +291,7 @@ impl Sets {
             RunKind::Swap => serde_json::to_value(&self.swap),
             RunKind::Tolerance => serde_json::to_value(&self.tol),
             RunKind::Zoom => serde_json::to_value(&self.zoom),
+            RunKind::FocusCurve => serde_json::to_value(&self.focus),
             RunKind::Thermal => serde_json::to_value(&self.thermal),
             RunKind::Nsc | RunKind::Pst | RunKind::Ghost | RunKind::Script => return Value::Null,
         }
@@ -289,6 +305,7 @@ impl Sets {
             RunKind::Swap => read(v).map(|x| self.swap = x),
             RunKind::Tolerance => read(v).map(|x| self.tol = x),
             RunKind::Zoom => read(v).map(|x| self.zoom = x),
+            RunKind::FocusCurve => read(v).map(|x| self.focus = x),
             RunKind::Thermal => read(v).map(|x| self.thermal = x),
             RunKind::Nsc | RunKind::Pst | RunKind::Ghost | RunKind::Script => Ok(()),
         }

@@ -174,7 +174,8 @@ pub use blocks::*;
 pub use catalog::*;
 pub use defaults::value_with_defaults;
 pub use design::{
-    swap_gaps, zmx_notes, Design, ZoomNotNumber, ZoomSaved, ZoomStateRow, ZoomVarRow,
+    swap_gaps, zmx_notes, Design, FocusSaved, FocusVarRow, NotNumber, ZoomSaved, ZoomStateRow,
+    ZoomVarRow,
 };
 pub use expand::*;
 pub use expand_error::{BlockAt, ExpandError, Note, NoteKind};

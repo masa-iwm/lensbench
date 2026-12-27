@@ -81,6 +81,10 @@ pub enum Tag {
     Zoom,
     /// ズーム軌跡の「状態から入れる」（serve の zoom_from_states）
     ZoomFromStates,
+    /// 状態から動きを作る（serve の motion_from_states）
+    MotionFromStates,
+    /// フォーカスカーブ（serve の focus_curve）
+    FocusCurve,
     /// 熱の構成（serve の thermal）
     Thermal,
     /// 実行のパネルで回す解析（serve の analyze。[`RunKind::is_analysis`] の種類）
@@ -142,6 +146,7 @@ impl Tag {
             RunKind::Optimize => Tag::Optimize,
             RunKind::Swap => Tag::Swap,
             RunKind::Zoom => Tag::Zoom,
+            RunKind::FocusCurve => Tag::FocusCurve,
             RunKind::Tolerance => Tag::Tolerance,
             RunKind::Thermal => Tag::Thermal,
             RunKind::Nsc | RunKind::Pst | RunKind::Ghost => Tag::RunAnalysis(k),
@@ -192,6 +197,8 @@ impl Tag {
             Tag::Tolerance => "tolerance",
             Tag::Zoom => "zoom",
             Tag::ZoomFromStates => "zoom_from_states",
+            Tag::MotionFromStates => "motion_from_states",
+            Tag::FocusCurve => "focus_curve",
             Tag::Thermal => "thermal",
             Tag::Folders => "folders",
             Tag::CadStep => "cad_step",
@@ -284,6 +291,7 @@ impl Tag {
                 | Tag::Swap
                 | Tag::Tolerance
                 | Tag::Zoom
+                | Tag::FocusCurve
                 | Tag::Thermal
                 | Tag::RunAnalysis(_)
                 | Tag::CadStep

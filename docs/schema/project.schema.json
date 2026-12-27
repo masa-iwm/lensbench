@@ -2026,6 +2026,9 @@
         "analyses": {
           "description": "実行のパネルで回す解析の設定（解析の名前 `nsc`・`pst`・`ghost` → `--params-file` と同じ形の引数）"
         },
+        "focus_curve": {
+          "description": "フォーカスカーブの設定"
+        },
         "optimize": {
           "description": "最適化の変数と評価関数（[最適化](optimize.md) の設定）"
         },

@@ -59,6 +59,8 @@ lensbench motion zoom.json --states wide,mid,tele --steps 20 --var G2.shift --va
   - 出るのは、表の値か位置の値（焦点距離・倍率・物体距離）が状態と違うときと、表に無い量を状態で変えたとき
   - 状態の値と合ったままの変更は出ない。フォーカスの動きでレンズの形を変えたときや、ズームで基本の最後の間隔を変えたときは、間の点の
     ピントだけが古くなるので、作り直す
+- GUI は状態の表の「…」の「状態からズームの動きを作る」「状態からフォーカスの動きを作る」（使う状態を選べる。「状態の間でもピントを保つ」を外すと
+  補間だけ）。ズームカーブを解いた後は、結果を適用してから、カードの「…」の「ズームの動きを作る」で、解いた状態・パラメータのまま作れる
 - serve は `motion_from_states`、Python は `lensbench.motion_from_states(path, …)`、Rust は `lensbench_engine::motion`
 
 ## フォーカスカーブ
@@ -104,6 +106,9 @@ lensbench focus-curve zoom.json --var G3.shift --near 1000 --points 15          
 - どれかのズームの位置で解けない物体距離（範囲の端に届く、光線が通らないなど）は表に入れず、`notes` に出す。間隔が負になって要素が重なる所も
   `notes` に出る
 - 最後の間隔をソルブで決めていると像面がピントに付いて動くので、値に直してから解く
+- プロジェクトに `design.focus_curve`（GUI のフォーカスカーブのパネルが保存する設定）があれば、それを土台にし、コマンド行で与えた引数だけを
+  置き換える（`--var`・`--linked` は、どちらかを書けば動かす量の全部を置き換える）
+- GUI は[実行](gui.md#フォーカスカーブ)の「フォーカスカーブ」で、結果をそのまま文書の動きにできる
 - serve は `focus_curve`、Python は `lensbench.focus_curve(path, ["G2.shift"], near=300)`、Rust は `lensbench_engine::focus_curve`
 
 ## 例

@@ -2,6 +2,7 @@
 //! フォーカスカーブを解くコマンド（focus-curve、[`lensbench_engine::focus_curve`]）
 
 use super::*;
+use crate::search_cmd::Given;
 use lensbench_design::dls_spec::{ImageMerit, Reference, VarSpec};
 use lensbench_engine::focus_curve::{focus_curve as focus_curve_core, FocusParams, Linked};
 use lensbench_engine::motion::{motion_from_states, MotionParams};
@@ -12,7 +13,7 @@ static MOTION: std::sync::LazyLock<MotionParams> = std::sync::LazyLock::new(Moti
 
 /// Make a motion table (zoom or focus) from the states of a project
 ///
-/// The states are the positions. Points are added between them (--steps), the moved groups (or gaps) are solved there so that the image stays sharp, and the other values that differ are interpolated. The values of the states are kept as they are. --write puts the table into motions of the project
+/// The states are the positions. Points are added between them (--steps), the moved groups (or gaps) are solved there so that the image stays sharp, and the other values that differ are interpolated. The values of the states are kept as they are. --write puts the table into motions of the project.
 #[derive(clap::Args)]
 pub(crate) struct MotionArgs {
     /// Project file (.json) with 2 or more states
@@ -122,7 +123,7 @@ static FOCUS: std::sync::LazyLock<FocusParams> = std::sync::LazyLock::new(FocusP
 
 /// Solve a focus curve: how the focusing groups move with the object distance
 ///
-/// The moved values (--var) are solved at each object distance so that the image is sharpest, from far to near at equal steps of the reciprocal of the distance. The result is a motion table (motions of the project) and a table of the magnification, breathing, total track, effective F-number and corner illumination at each point. If the project has a zoom motion, it is solved at each zoom position. --write puts the table into motions of the project
+/// The moved values (--var) are solved at each object distance so that the image is sharpest, from far to near at equal steps of the reciprocal of the distance. The result is a motion table (motions of the project) and a table of the magnification, breathing, total track, effective F-number and corner illumination at each point. If the project has a zoom motion, it is solved at each zoom position. --write puts the table into motions of the project. The settings start from design.focus_curve of the project (what the GUI saves); the options given override them (--var and --linked replace the moving values)
 #[derive(clap::Args)]
 pub(crate) struct FocusCurveArgs {
     /// Project file (.json)
@@ -181,6 +182,23 @@ pub(crate) struct FocusCurveArgs {
     /// Output JSON
     #[arg(long)]
     pub json: bool,
+    #[arg(skip)]
+    pub given: Given,
+}
+
+/// プロジェクトの `design.focus_curve`（GUI のフォーカスカーブのパネルの保存の形）を設定にする（無ければ既定）
+fn focus_base(file: &std::path::Path) -> Result<FocusParams, AppError> {
+    let Some(v) = crate::zmx_merit::design_of(file, "focus_curve")? else {
+        return Ok(FocusParams::default());
+    };
+    let at = format!("{}: design.focus_curve", file.display());
+    let bad = |e: String| AppError::usage(format!("{at}: {e}"));
+    let s: lensbench_project::FocusSaved =
+        serde_json::from_value(v).map_err(|e| bad(e.to_string()))?;
+    let p = s
+        .params()
+        .map_err(|e| bad(format!("value of {} is not a number: {}", e.what, e.text)))?;
+    serde_json::from_value(p).map_err(|e| bad(e.to_string()))
 }
 
 /// "G3.shift=0.5" を読む
@@ -203,26 +221,50 @@ pub(crate) fn focus_curve(a: &FocusCurveArgs) -> Result<Value, AppError> {
         ..Default::default()
     };
     let far = |x: f64| (x != f64::INFINITY).then_some(x);
-    let p = FocusParams {
-        name: a.name.clone(),
-        state: a.state.clone(),
-        vars: VarSpec::parse_all(&a.vars)?,
-        linked: a
-            .linked
-            .iter()
-            .map(|t| linked(t))
-            .collect::<Result<_, _>>()?,
-        near: a.near,
-        far: a.far.and_then(far),
-        points: a.points,
-        distances: a.distances.iter().map(|x| far(*x)).collect(),
-        zoom: a.zoom.clone(),
-        focus: chosen(&Some(a.focus.clone()))?.unwrap_or_default(),
-        merit: a.merit,
-        reference: a.reference,
-        rings: a.rings,
-        stopped_as_vignetted: a.stopped_as_vignetted,
-    };
+    // 土台の設定に、明示した引数を上書きする
+    let mut p = focus_base(&a.file)?;
+    let g = &a.given;
+    if g.has("name") {
+        p.name = a.name.clone();
+    }
+    if g.has("state") {
+        p.state = a.state.clone();
+    }
+    // 動かす量は組で決まるので、どちらかを書けば両方を替える
+    if g.has("vars") || g.has("linked") {
+        p.vars = VarSpec::parse_all(&a.vars)?;
+        p.linked = (a.linked.iter().map(|t| linked(t))).collect::<Result<_, _>>()?;
+    }
+    if g.has("distances") {
+        p.distances = a.distances.iter().map(|x| far(*x)).collect();
+    } else if g.has("near") || g.has("far") || g.has("points") {
+        p.distances.clear();
+    }
+    if g.has("near") {
+        p.near = a.near;
+    }
+    if g.has("far") {
+        p.far = a.far.and_then(far);
+    }
+    if g.has("points") {
+        p.points = a.points;
+    }
+    if g.has("zoom") {
+        p.zoom = a.zoom.clone();
+    }
+    if g.has("focus") {
+        p.focus = chosen(&Some(a.focus.clone()))?.unwrap_or_default();
+    }
+    if g.has("merit") {
+        p.merit = a.merit;
+    }
+    if g.has("reference") {
+        p.reference = a.reference;
+    }
+    if g.has("rings") {
+        p.rings = a.rings;
+    }
+    p.stopped_as_vignetted |= a.stopped_as_vignetted;
     let made = crate::progress::with(a.json, || focus_curve_core(&src, &spec, &p))?;
     let mut out = serde_json::to_value(&made).map_err(|e| e.to_string())?;
     if let Some(path) = &a.write {

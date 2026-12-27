@@ -1,9 +1,10 @@
 //! 実行の結果のカードの中身: 上から並べる字・表・図・畳める節（[`Part`]）を、結果の型から作る。どう描くか（色・字の大きさ・
 //! 部品）は使う側が [`Look`]・[`Cell`] から決める
 //!
-//! - 最適化（[`opt`]）・差し替え探索（[`swap`]）・ズーム軌跡（[`zoom`]）・公差（[`tol`]）・熱の構成（[`thermal`]）
+//! - 最適化（[`opt`]）・差し替え探索（[`swap`]）・ズーム軌跡（[`zoom`]）・フォーカスカーブ（[`focus`]）・公差（[`tol`]）・熱の構成（[`thermal`]）
 //! - どの種類にも共通の、進みの字（[`progress_text`]）・履歴の行（[`mark_text`]）・2 つの実行の比べ（[`versus`]）
 
+pub mod focus;
 pub mod opt;
 pub mod swap;
 pub mod thermal;

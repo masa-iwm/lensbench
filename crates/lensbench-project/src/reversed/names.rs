@@ -6,6 +6,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{json, Map, Value};
 
+use crate::design::FocusVarRow;
+
 use super::group::{face_to, field_turn, odd_item, Res, Turn};
 
 /// 値の変わり方: 符号を変えて（neg）、add を足す
@@ -482,10 +484,52 @@ impl ReversedNames {
         for (k, v) in o.iter_mut() {
             match k.as_str() {
                 "analyses" | "report" => self.plain(v)?,
+                "focus_curve" => {
+                    if let Some(rows) = v.get_mut("vars") {
+                        self.saved_ratios(rows);
+                    }
+                    self.settings(v, "")?;
+                }
                 _ => self.settings(v, "")?,
             }
         }
         Ok(())
+    }
+
+    /// 文書のフォーカスカーブの設定の、動かす量の並び v の比を直す（[`Self::ratios`]）
+    fn saved_ratios(&self, v: &mut Value) {
+        let Ok(mut rows) = serde_json::from_value::<Vec<FocusVarRow>>(v.clone()) else {
+            return;
+        };
+        if self.ratios(&mut rows) {
+            for (x, r) in v.as_array_mut().into_iter().flatten().zip(rows) {
+                if !r.ratio.is_empty() {
+                    x["ratio"] = r.ratio.into();
+                }
+            }
+        }
+    }
+
+    /// フォーカスカーブの動かす量 rows の比: 比は最初の量の動きに対するものなので、その量と最初の量の片方だけ符号が変われば
+    /// 比の符号を変える。変わったか。名前を直す前の並びに使う
+    pub fn ratios(&self, rows: &mut [FocusVarRow]) -> bool {
+        let odd = |r: &FocusVarRow| matches!(self.param(&r.name), Some(Ok((_, c))) if c.neg);
+        let Some(lead) = rows.iter().find(|r| r.is_solved()).map(odd) else {
+            return false;
+        };
+        let neg = Change {
+            neg: true,
+            add: 0.0,
+        };
+        let mut done = false;
+        for r in rows.iter_mut().filter(|r| !r.is_solved()) {
+            if odd(r) != lead {
+                let new = neg.text(&r.ratio);
+                done |= new != r.ratio;
+                r.ratio = new;
+            }
+        }
+        done
     }
 
     /// 解析の引数など、名前だけを持つ設定（グラフの軸の項は [`Self::term`]）

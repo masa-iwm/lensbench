@@ -258,6 +258,11 @@ impl Core {
             self.d.p.sel.choose(p);
         }
         let _ = self.apply_mc_edits();
+        if let Some(role) = self.d.p.states.make.take() {
+            let (t, v) = (self.d.doc.truth_ref(), &self.d.p.states);
+            let ask = lensbench_gui_model::run_apply::motion::from_states(t, role, v);
+            self.ask_motion(ask);
+        }
     }
 
     /// 値 it を状態ごとに変えられるようにする: 状態の表の「+ 行」と同じ編集を当て、表でその行を見せる

@@ -323,6 +323,93 @@ fn thermal_summary_takes_the_largest_focus_shift() {
     assert_eq!(s.metrics.len(), 1);
 }
 
+/// フォーカスカーブの要点は像の評価の最大・ブリージングの最大・表の点の数と、一番近い物体距離での位置
+#[test]
+fn focus_curve_summary_tells_the_nearest_position() {
+    let p = |at: Value, x: f64, merit: f64, b: f64, table: bool| json!({"at": at, "in_table": table, "values": [x], "merit": merit, "breathing": b});
+    let curve = |z: Value, k: f64| {
+        json!({"zoom": z, "points": [p(Value::Null, 0.0, 0.001, 0.0, true),
+            p(json!(600.0), k, 0.004, -0.01, false), p(json!(300.0), 2.0 * k, 0.002, -0.03, true)]})
+    };
+    let of = |c: Value| {
+        let r = json!({"moved": ["G2.shift"], "curves": c});
+        Summary::of(RunKind::FocusCurve, &r, (1000.0, "µm"))
+    };
+    let s = of(json!([curve(Value::Null, 1.0)]));
+    let m: Vec<_> = (s.metrics.iter()).map(|m| (m.0.as_str(), m.1)).collect();
+    assert_eq!(
+        m,
+        [
+            ("Worst image merit", 4.0),
+            ("Largest breathing", 3.0),
+            ("Points", 2.0)
+        ]
+    );
+    assert_eq!(
+        s.values,
+        [("G2.shift (object at 300 mm)".to_string(), json!(2.0))]
+    );
+    let s = of(json!([curve(json!(50.0), 1.0), curve(json!(100.0), 2.0)]));
+    assert_eq!(
+        s.values[1],
+        (
+            "G2.shift (zoom 100, object at 300 mm)".to_string(),
+            json!(4.0)
+        )
+    );
+}
+
+/// フォーカスカーブは、ズームの動きが変わったら前のシステムの結果。フォーカスの動きを入れただけなら違わない
+#[test]
+fn a_focus_curve_is_outdated_by_the_zoom_motion() {
+    let with = |m: Value| {
+        let mut p = serde_json::to_value(doc(1.0, 2.0)).unwrap();
+        p["motions"] = m;
+        Project::from_json(&p.to_string()).unwrap()
+    };
+    let motion = |role: &str, x: f64| {
+        json!({"name": role, "role": role, "axis": "free", "at": [0.0, 1.0],
+            "values": {if role == "zoom" { "b.t" } else { "a.t" }: [1.0, x]}})
+    };
+    let v = GuiView::default();
+    let mut r = R::default();
+    let start = |r: &mut R, k: RunKind| {
+        let base = Base::of(&with(json!([motion("zoom", 500.0)])), &v);
+        let id = r.begin(k, json!({}), false, Some(base));
+        r.finish(k, 1.0, Ok((Some(1), Summary::default(), false)));
+        id
+    };
+    let ids = [RunKind::FocusCurve, RunKind::Zoom].map(|k| start(&mut r, k));
+    let mut marks = |m: Value| {
+        r.mark_outdated(&with(m), &v);
+        ids.map(|i| r.get(i).unwrap().outdated)
+    };
+    let old = Some(Outdated::System);
+    let zoom = motion("zoom", 500.0);
+    assert_eq!(marks(json!([zoom, motion("focus", 300.0)])), [None, None]);
+    assert_eq!(marks(json!([motion("zoom", 400.0)])), [old, None]);
+    assert_eq!(marks(json!([])), [old, None]);
+}
+
+/// 当てた後に動きを足しただけなら、当てた結果は前のシステムの結果にならない。値を変えれば前の結果
+#[test]
+fn a_motion_added_after_applying_keeps_the_result() {
+    let v = GuiView::default();
+    let mut r = R::default();
+    let (was, mut now) = (doc(1.0, 2.0), doc(1.0, 3.0));
+    let id = r.begin(RunKind::Zoom, json!({}), false, Some(Base::of(&was, &v)));
+    r.finish(RunKind::Zoom, 1.0, Ok((Some(1), Summary::default(), false)));
+    r.applied(id, was, None);
+    r.settle(&now);
+    let m = json!([{"name": "zoom", "role": "zoom", "axis": "free", "at": [0.0, 1.0], "values": {"b.t": [1.0, 2.0]}}]);
+    now.motions = serde_json::from_value(m).unwrap();
+    r.mark_outdated(&now, &v);
+    assert_eq!(r.get(id).unwrap().outdated, None);
+    now.aperture.value *= 0.5;
+    r.mark_outdated(&now, &v);
+    assert_eq!(r.get(id).unwrap().outdated, Some(Outdated::System));
+}
+
 /// 解析の種類: 名前から引け、要点は検出したパワー・PST の最大・一番強いゴースト（計算できない値は飛ばす）
 #[test]
 fn analysis_kinds_and_their_summaries() {

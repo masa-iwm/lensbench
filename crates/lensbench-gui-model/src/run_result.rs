@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use lensbench_design::swap::SwapReply;
 use lensbench_design::tolerance::ToleranceReport;
-use lensbench_design::views::{OptimizeView, ThermalView, ZoomView};
+use lensbench_design::views::{FocusView, OptimizeView, ThermalView, ZoomView};
 use lensbench_docedit::runs::{RunKind, Summary};
 use lensbench_gui_base::i18n::{tr, trf};
 use serde::de::DeserializeOwned;
@@ -28,6 +28,7 @@ pub enum RunResult {
     Optimize(Arc<OptimizeView>),
     Swap(Arc<SwapReply>),
     Zoom(Arc<ZoomView>),
+    FocusCurve(Arc<FocusView>),
     Tolerance(Arc<ToleranceReport>),
     Thermal(Arc<ThermalView>),
     /// 解析の登録簿の解析（結果の JSON のまま）
@@ -49,6 +50,7 @@ impl RunResult {
             RunKind::Optimize => RunResult::Optimize(Arc::new(read(v)?)),
             RunKind::Swap => RunResult::Swap(Arc::new(read(v)?)),
             RunKind::Zoom => RunResult::Zoom(Arc::new(read(v)?)),
+            RunKind::FocusCurve => RunResult::FocusCurve(Arc::new(read(v)?)),
             RunKind::Tolerance => RunResult::Tolerance(Arc::new(read(v)?)),
             RunKind::Thermal => RunResult::Thermal(Arc::new(read(v)?)),
             RunKind::Nsc | RunKind::Pst | RunKind::Ghost => {
@@ -63,6 +65,7 @@ impl RunResult {
             RunResult::Optimize(r) => serde_json::to_value(&**r),
             RunResult::Swap(r) => serde_json::to_value(&**r),
             RunResult::Zoom(r) => serde_json::to_value(&**r),
+            RunResult::FocusCurve(r) => serde_json::to_value(&**r),
             RunResult::Tolerance(r) => serde_json::to_value(&**r),
             RunResult::Thermal(r) => serde_json::to_value(&**r),
             RunResult::Analysis(r) => return (**r).clone(),
@@ -87,7 +90,10 @@ impl RunResult {
             RunResult::Optimize(r) => r.stop == "cancelled",
             RunResult::Swap(r) => r.cancelled == Some(true),
             RunResult::Tolerance(r) => r.cancelled,
-            RunResult::Zoom(_) | RunResult::Thermal(_) | RunResult::Analysis(_) => false,
+            RunResult::Zoom(_)
+            | RunResult::FocusCurve(_)
+            | RunResult::Thermal(_)
+            | RunResult::Analysis(_) => false,
             // 止めたかは、使う側がプロセスの終わり方で知る
             #[cfg(not(target_arch = "wasm32"))]
             RunResult::Script(_) => false,
@@ -103,7 +109,7 @@ pub struct RunData {
     pub gen: u64,
     /// 解析の結果の JSON の葉の数・スクリプトの出した値の数（ほかの種類は 0）
     pub leaves: usize,
-    /// 評価関数の値の倍率と単位（最適化・差し替え探索・ズーム。ほかは単位なし）
+    /// 評価関数の値の倍率と単位（最適化・差し替え探索・ズーム・フォーカスカーブ。ほかは単位なし）
     pub unit: (f64, &'static str),
     /// 始めたときのパネルの設定（「この設定を使う」で戻す）
     pub settings: Value,
@@ -130,7 +136,7 @@ fn unit_of(kind: RunKind, params: &Value) -> (f64, &'static str) {
     match kind {
         RunKind::Optimize if p.set_params(params).is_ok() => merit_unit(&p),
         RunKind::Swap => swap_unit(params),
-        RunKind::Zoom => image_unit_of(params),
+        RunKind::Zoom | RunKind::FocusCurve => image_unit_of(params),
         _ => (1.0, ""),
     }
 }
@@ -174,6 +180,7 @@ pub fn done_text(k: RunKind, ms: f64, counted: bool) -> String {
         RunKind::Optimize => trf("Optimization done ({} ms)", &[&t]),
         RunKind::Tolerance => trf("Tolerance done ({} ms)", &[&t]),
         RunKind::Zoom => trf("Zoom curves done ({} ms)", &[&t]),
+        RunKind::FocusCurve => trf("Focus curve done ({} ms)", &[&t]),
         RunKind::Thermal => trf("Thermal states made ({} ms)", &[&t]),
         RunKind::Nsc | RunKind::Pst | RunKind::Ghost | RunKind::Script => {
             trf("{} done ({} ms)", &[&tr(k.label()), &t])
@@ -213,7 +220,10 @@ pub fn trim(runs: &mut Runs) {
 
 /// 結果が出ていて、まだ文書に入れていないか（入れるボタンがカードに 1 つの種類だけ。差し替え探索の組は表の行で入れる）
 pub fn unapplied(r: &Run) -> bool {
-    let whole = matches!(r.kind, RunKind::Optimize | RunKind::Zoom);
+    let whole = matches!(
+        r.kind,
+        RunKind::Optimize | RunKind::Zoom | RunKind::FocusCurve
+    );
     // 前のシステムの結果は入れられないので、その断りだけを出す
     let now = r.outdated.is_none() && r.applied.is_none();
     whole && now && !r.running() && !r.check && r.result.result.is_some()

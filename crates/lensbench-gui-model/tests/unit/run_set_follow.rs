@@ -434,6 +434,55 @@ fn run_settings_follow_a_reversed_group() {
     assert_eq!(sets.swap.starts, old.swap.starts);
 }
 
+/// 群を反転しても、フォーカスカーブの比で動く量は最初の量と同じ向きの関係で動く（片方だけが群の中なら、比の符号が変わる）。
+/// 戻すと元の比
+#[test]
+fn focus_ratios_follow_a_reversed_group() {
+    let p = doc(&[("A", 3), ("B", 2), ("C", 2)]);
+    let group = DocOp::Group {
+        first: "A".into(),
+        last: "B".into(),
+        group: "G".into(),
+    };
+    let p = Arc::new(apply(&p, &[group]).unwrap());
+    let size = |faces| lensbench_project::BlockSize { faces, length: 1.0 };
+    let turn = DocOp::ReverseGroup {
+        group: "G".into(),
+        sizes: [("A".to_string(), size(3)), ("B".to_string(), size(2))].into(),
+    };
+    // (最初の量, 比で動く量, 反転の後の比)
+    for (one, two, want) in [
+        ("A.shift", "C.shift", "-0.5"),
+        ("C.shift", "A.shift", "-0.5"),
+        ("A.shift", "B.shift", "0.5"),
+        ("C.shift", "G.shift", "0.5"),
+    ] {
+        let vars = json!([{"name": one, "lo": "-1", "hi": "3"}, {"name": two, "ratio": "0.5"}]);
+        let mut sets = Sets::of_design(&json!({"focus_curve": {"vars": vars}}));
+        let old = sets.focus.clone();
+        let mut track = NameTrack::default();
+        track.follow(&[], false, &p, &mut sets.muts());
+        let new = Arc::new(apply(&p, std::slice::from_ref(&turn)).unwrap());
+        track.follow(std::slice::from_ref(&turn), false, &new, &mut sets.muts());
+        assert_eq!(sets.focus.vars[1].ratio, want, "{one} {two}");
+        // 文書に保存した設定も同じ
+        let mut q = (*p).clone();
+        q.design = serde_json::from_value(json!({"focus_curve": {"vars": vars}})).unwrap();
+        let q = apply(&q, std::slice::from_ref(&turn)).unwrap();
+        let q = serde_json::to_value(&q).unwrap();
+        let saved = &q["design"]["focus_curve"]["vars"];
+        assert_eq!(saved[1]["ratio"], want, "{one} {two}");
+        assert_eq!(saved[0]["lo"], *sets.focus.vars[0].lo);
+        track.follow(&[], true, &p, &mut sets.muts());
+        assert_eq!(sets.focus, old, "{one} {two}");
+    }
+    // 動かす量をまだ書いていない設定には、何も足さない
+    let mut q = (*p).clone();
+    q.design = serde_json::from_value(json!({"focus_curve": {"near": "500"}})).unwrap();
+    let q = serde_json::to_value(apply(&q, &[turn]).unwrap()).unwrap();
+    assert_eq!(q["design"]["focus_curve"], json!({"near": "500"}));
+}
+
 /// 無い物を指す名前は回せない理由になる。文書にある物（ほかの状態だけにある要素も）は、今の系に無くても言わない
 #[test]
 fn names_of_missing_elements_refuse_the_run() {

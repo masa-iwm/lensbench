@@ -214,6 +214,11 @@ impl SetMuts<'_> {
                     one(At::Param, &mut v.name, f);
                 }
             }
+            RunKind::FocusCurve => {
+                for v in &mut self.focus.vars {
+                    one(At::Param, &mut v.name, f);
+                }
+            }
             RunKind::Tolerance => {
                 let t = &mut *self.tol;
                 for r in &mut t.tols {
@@ -263,6 +268,7 @@ impl SetMuts<'_> {
         match k {
             RunKind::Optimize => rows::opt(self.opt, states, f),
             RunKind::Zoom => rows::zoom(self.zoom, f),
+            RunKind::FocusCurve => rows::focus(self.focus, f),
             RunKind::Tolerance => rows::opt(&mut self.tol.opt, states, f),
             RunKind::Swap => rows::swap(self.swap, states, f),
             RunKind::Thermal | RunKind::Nsc | RunKind::Pst | RunKind::Ghost | RunKind::Script => {}

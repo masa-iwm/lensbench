@@ -46,11 +46,11 @@ fn strings<'a>(x: &'a Value, out: &mut Vec<&'a str>) {
     }
 }
 
-/// `design` の実行の設定（最適化・ズーム・公差・差し替え）の名前が、文書に無い「要素の id_air」を指していれば、その空気に名前を付けた文書（画面は回すまで
+/// `design` の実行の設定（最適化・ズーム・フォーカスカーブ・公差・差し替え）の名前が、文書に無い「要素の id_air」を指していれば、その空気に名前を付けた文書（画面は回すまで
 /// 文書に名前を付けない。付けずに書くと、ほかの道具が変数を読めない）
 fn with_named_airs(d: &Doc, design: &Value) -> Option<Doc> {
     let mut texts = Vec::new();
-    for k in ["optimize", "zoom", "tolerance", "swap"] {
+    for k in ["optimize", "zoom", "focus_curve", "tolerance", "swap"] {
         strings(&design[k], &mut texts);
     }
     // 範囲つきの変数（`L1_air.t=0:10`）と、カンマ区切りの並びも

@@ -44,6 +44,8 @@ pub(super) struct SysCopy {
     pub(super) asked_back: Option<u64>,
     /// ズームカーブの設定の初めの値を頼んだときの文書の版
     pub(super) asked_zoom: Option<u64>,
+    /// 状態から作る動きを頼んだときの文書の版
+    pub(super) asked_motion: Option<u64>,
     /// 組み直しが終わるまで待たせている、面の表で打った値（[`super::held_rows`]）
     pub(super) held_rows: Vec<super::held_rows::Held>,
     /// 途中の、ソルブ・ピックアップつきの貼り付け（[`paste_links`]）
@@ -277,6 +279,31 @@ impl Core {
             self.build_doc();
         }
         Ok(())
+    }
+
+    /// 今の文書の状態から動きを作るよう頼む（ask は [`lensbench_gui_model::run_apply::motion`] の頼み。返事は
+    /// [`Core::take_motion`]）
+    pub(super) fn ask_motion(&mut self, ask: serde_json::Value) {
+        self.d.doc.sync();
+        if let Err(e) = self.build_waiting() {
+            return self.fail(e);
+        }
+        self.d.sys.asked_motion = Some(self.d.doc.rev);
+        self.calc(Tag::MotionFromStates, ask);
+    }
+
+    /// できた動きを文書に入れる。待つ間に文書が変わっていれば、前の文書の状態から作った物なので入れない
+    pub(super) fn take_motion(&mut self, v: &serde_json::Value) {
+        self.d.doc.sync();
+        if self.d.sys.asked_motion != Some(self.d.doc.rev) {
+            return self.fail(tr("The document has changed; try again"));
+        }
+        let put = lensbench_gui_model::run_apply::motion::take(self.d.doc.truth_ref(), v)
+            .and_then(|(ops, said)| self.apply_doc_ops(&ops).map(|()| said));
+        match put {
+            Ok(said) => self.info(said),
+            Err(e) => self.fail(e),
+        }
     }
 
     /// ズームカーブの設定の初めの値を、今の文書の状態から頼む（返事は [`Core::take_zoom_fill`]）

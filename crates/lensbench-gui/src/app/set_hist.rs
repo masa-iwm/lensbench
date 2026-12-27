@@ -13,6 +13,7 @@ impl DocPanels {
             opt: &mut self.opt,
             swap: &mut self.swap,
             zoom: &mut self.zoom,
+            focus: &mut self.focus,
             tol: &mut self.tol,
             thermal: &mut self.thermal,
         }

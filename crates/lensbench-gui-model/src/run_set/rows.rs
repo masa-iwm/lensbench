@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 use lensbench_gui_base::argform::ArgSpec;
 use lensbench_gui_base::i18n::tr;
 use lensbench_project::row_refs::{state_map, Configs, Moved, RowList, RowMove, STATE_ARGS};
-use lensbench_project::ZoomSaved;
+use lensbench_project::{FocusSaved, ZoomSaved};
 use serde_json::{Map, Value};
 
 use super::follow::GONE;
@@ -190,6 +190,10 @@ pub(super) fn zoom(z: &mut ZoomSaved, f: &mut RowVisit<'_>) {
         .into_iter()
         .map(|(n, r)| (f(RowAt::StateRow, &n).unwrap_or(n), r))
         .collect();
+}
+
+pub(super) fn focus(s: &mut FocusSaved, f: &mut RowVisit<'_>) {
+    text(RowAt::State, &mut s.state, f);
 }
 
 /// 解析の引数の、行の指し方

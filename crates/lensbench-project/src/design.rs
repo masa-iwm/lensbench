@@ -23,6 +23,9 @@ pub struct Design {
     /// ズームの軌跡の設定
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub zoom: Option<Value>,
+    /// フォーカスカーブの設定
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub focus_curve: Option<Value>,
     /// 熱の構成の設定（`temps`: 足す構成の温度 [°C]、`pressures`: 足す構成の気圧 [atm]、省くと今の気圧）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub thermal: Option<Value>,
@@ -118,16 +121,16 @@ impl Default for ZoomSaved {
     }
 }
 
-/// [`ZoomSaved::params`] の誤り: 目標か範囲の文字が数でない
+/// [`ZoomSaved::params`]・[`FocusSaved::params`] の誤り: 欄の文字が数でない
 #[derive(Clone, Debug, PartialEq)]
-pub struct ZoomNotNumber {
-    /// 状態の名前か変数の名前
+pub struct NotNumber {
+    /// 状態か変数の名前。フォーカスカーブの設定の欄は、その鍵（`near` など）
     pub what: String,
     pub text: String,
 }
 
 /// 空なら None、有限の数でなければ誤り
-fn num(s: &str, what: &str) -> Result<Option<f64>, ZoomNotNumber> {
+fn num(s: &str, what: &str) -> Result<Option<f64>, NotNumber> {
     let t = s.trim();
     if t.is_empty() {
         return Ok(None);
@@ -136,7 +139,7 @@ fn num(s: &str, what: &str) -> Result<Option<f64>, ZoomNotNumber> {
         .ok()
         .filter(|x| x.is_finite())
         .map(Some)
-        .ok_or_else(|| ZoomNotNumber {
+        .ok_or_else(|| NotNumber {
             what: what.to_string(),
             text: t.to_string(),
         })
@@ -146,7 +149,7 @@ impl ZoomSaved {
     /// CLI・serve のズームの設定（`ZoomParams` の JSON）にする。cands は選べる状態 (.zmx の構成の番号か, 名前) で、
     /// この並びの順に、行が on の状態を解く（行の無い状態は on）。名前の空な変数の行は飛ばす。選んだ状態・変数が
     /// 無くても誤りにしない（呼ぶ側が確かめる）
-    pub fn params(&self, cands: &[(bool, String)]) -> Result<Value, ZoomNotNumber> {
+    pub fn params(&self, cands: &[(bool, String)]) -> Result<Value, NotNumber> {
         let mut configs = Vec::new();
         let mut targets = Vec::new();
         for (is_cfg, name) in cands {
@@ -188,6 +191,135 @@ impl ZoomSaved {
         });
         if targets.iter().any(Option::is_some) {
             p[if self.pmag { "pmag" } else { "efl" }] = json!(targets);
+        }
+        Ok(p)
+    }
+}
+
+/// フォーカスカーブの設定の動かす量の行（範囲は空なら無し）
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct FocusVarRow {
+    pub name: String,
+    pub lo: String,
+    pub hi: String,
+    /// 比で一緒に動かす量の、比を書かない最初の行の動きに対する比（空なら別に解く）
+    pub ratio: String,
+}
+
+impl FocusVarRow {
+    /// 別に解く量か（名前があり、比を書かない行。最初のものが比のもと）
+    pub fn is_solved(&self) -> bool {
+        !self.name.trim().is_empty() && self.ratio.trim().is_empty()
+    }
+}
+
+/// プロジェクトの `design.focus_curve` の形（GUI のフォーカスカーブのパネルが保存する）。数は書いたままの文字で持つ。
+/// CLI・serve の設定（`FocusParams`）にするのは [`FocusSaved::params`]。省いた欄は既定（`FocusParams` の既定と同じ値）
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct FocusSaved {
+    pub vars: Vec<FocusVarRow>,
+    /// 一番近い物体距離 [mm]
+    pub near: String,
+    /// 一番遠い物体距離 [mm]（空か `inf` は無限遠）
+    pub far: String,
+    /// 物体距離の数
+    pub points: usize,
+    /// 物体距離 [mm] のカンマ区切りの並び（`inf` は無限遠）。書けば `near`・`far`・`points` は使わない
+    pub distances: String,
+    /// 解くズームの位置のカンマ区切りの並び（空はズームの表の点の全部）
+    pub zoom: String,
+    /// もとにする状態（空は基本）
+    pub state: String,
+    /// 動きの名前（空は、文書にあるフォーカスの動きの名前か `focus`）
+    pub name: String,
+    pub focus: String,
+    pub merit: String,
+    pub reference: String,
+    pub rings: usize,
+}
+
+impl Default for FocusSaved {
+    /// 数の欄は CLI・serve の `FocusParams` の既定と同じ（lensbench-engine の試験で確かめる）
+    fn default() -> Self {
+        FocusSaved {
+            vars: Vec::new(),
+            near: String::new(),
+            far: String::new(),
+            points: 11,
+            distances: String::new(),
+            zoom: String::new(),
+            state: String::new(),
+            name: String::new(),
+            focus: "image".into(),
+            merit: "spot".into(),
+            reference: "centroid".into(),
+            rings: 3,
+        }
+    }
+}
+
+/// カンマ区切りの数の並び
+fn nums(s: &str, what: &str) -> Result<Vec<f64>, NotNumber> {
+    let some = s.split(',').filter(|x| !x.trim().is_empty());
+    some.filter_map(|x| num(x, what).transpose()).collect()
+}
+
+/// 物体距離（空と `inf` は無限遠の None）
+fn distance(s: &str, what: &str) -> Result<Option<f64>, NotNumber> {
+    match s.trim().to_ascii_lowercase().as_str() {
+        "inf" | "infinity" => Ok(None),
+        t => num(t, what),
+    }
+}
+
+impl FocusSaved {
+    /// CLI・serve のフォーカスカーブの設定（`FocusParams` の JSON）にする。名前の空な行は飛ばす。動かす量・近い方の距離が
+    /// 無くても誤りにしない（呼ぶ側が確かめる）
+    pub fn params(&self) -> Result<Value, NotNumber> {
+        let (mut vars, mut linked) = (Vec::new(), Vec::new());
+        for v in &self.vars {
+            let n = v.name.trim();
+            if n.is_empty() {
+                continue;
+            }
+            if let Some(r) = num(&v.ratio, n)? {
+                linked.push(json!({ "name": n, "ratio": r }));
+                continue;
+            }
+            let mut o = json!({ "name": n });
+            for (k, x) in [("lo", &v.lo), ("hi", &v.hi)] {
+                if let Some(x) = num(x, n)? {
+                    o[k] = json!(x);
+                }
+            }
+            vars.push(o);
+        }
+        let mut p = json!({
+            "vars": vars,
+            "linked": linked,
+            "points": self.points,
+            "zoom": nums(&self.zoom, "zoom")?,
+            "focus": self.focus,
+            "merit": self.merit,
+            "reference": self.reference,
+            "rings": self.rings,
+        });
+        let own = (self.distances.split(',')).filter(|x| !x.trim().is_empty());
+        let own = own
+            .map(|x| distance(x, "distances"))
+            .collect::<Result<Vec<_>, _>>()?;
+        if own.is_empty() {
+            p["near"] = json!(num(&self.near, "near")?);
+            p["far"] = json!(distance(&self.far, "far")?);
+        } else {
+            p["distances"] = json!(own);
+        }
+        for (k, s) in [("state", &self.state), ("name", &self.name)] {
+            if !s.trim().is_empty() {
+                p[k] = json!(s.trim());
+            }
         }
         Ok(p)
     }

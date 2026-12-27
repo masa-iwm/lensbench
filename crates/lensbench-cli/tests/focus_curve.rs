@@ -365,3 +365,47 @@ fn the_command_writes_the_motion() {
     assert_eq!((m.len(), &m[0]["name"]), (1, &json!("F")));
     assert_eq!(m[0]["at"].as_array().unwrap().len(), 4);
 }
+
+/// CLI は、プロジェクトの `design.focus_curve`（GUI の設定）を土台にし、書いた引数だけを替える
+#[test]
+fn the_command_starts_from_the_saved_settings() {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("focus_curve_design");
+    std::fs::create_dir_all(&dir).unwrap();
+    let f = dir.join("z.json");
+    let mut p = p17(WIDE);
+    p["design"] = json!({"focus_curve": {"points": 3, "near": "2000", "vars": [
+        {"name": "G3.shift", "hi": "30"}, {"name": "G2.shift", "ratio": "0.1"}]}});
+    std::fs::write(&f, p.to_string()).unwrap();
+    let run = |a: &[&str]| {
+        let o = std::process::Command::new(env!("CARGO_BIN_EXE_lensbench"))
+            .args(["focus-curve", f.to_str().unwrap(), "--json"])
+            .args(a)
+            .output()
+            .unwrap();
+        (o.status.success())
+            .then(|| serde_json::from_slice::<Value>(&o.stdout).unwrap()["motion"].take())
+            .ok_or(String::from_utf8_lossy(&o.stderr).into_owned())
+    };
+    let vars = json!([{"name": "G3.shift", "hi": 30.0}]);
+    let mut want = json!({"vars": vars, "linked": [{"name": "G2.shift", "ratio": 0.1}],
+        "near": 2000, "points": 3});
+    assert_eq!(run(&[]).unwrap(), solve(&p, want.clone())["motion"]);
+    want["near"] = json!(1000);
+    assert_eq!(run(&["--near", "1000"]).unwrap(), solve(&p, want)["motion"]);
+    // 動かす量は、書いた分で全部を替える
+    let want = json!({"vars": ["G3.shift"], "near": 2000, "points": 3});
+    let got = run(&["--var", "G3.shift"]).unwrap();
+    assert_eq!(got, solve(&p, want)["motion"]);
+    p["design"]["focus_curve"]["near"] = json!("2 m");
+    std::fs::write(&f, p.to_string()).unwrap();
+    assert!(run(&[]).unwrap_err().contains("near"));
+}
+
+/// `design.focus_curve` の既定は計算の設定の既定と同じ
+#[test]
+fn saved_defaults_match_the_settings() {
+    use lensbench_engine::focus_curve::FocusParams;
+    let s = lensbench_project::FocusSaved::default();
+    let p: FocusParams = serde_json::from_value(s.params().unwrap()).unwrap();
+    assert_eq!(p, FocusParams::default());
+}

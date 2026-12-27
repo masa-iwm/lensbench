@@ -141,6 +141,13 @@ fn x_marks(g: GridInput) -> Vec<GridMark> {
         .collect()
 }
 
+/// 横軸の数の字。間隔の桁まで書く（egui_plot の既定は桁を四捨五入するので、間隔 0.5 の 0.5 が 0 になる）
+fn x_text(m: GridMark) -> String {
+    let d = (-(m.step_size.log10() + 1e-9).floor()).max(0.0) as usize;
+    // -0.0 を 0 に
+    format!("{:.d$}", m.value + 0.0)
+}
+
 fn plot(ui: &mut Ui, p: &Plot) {
     use egui_plot::{Bar, BarChart, HoverPosition, Legend, Line, LineStyle, Points, VLine};
     if let Some(t) = &p.title {
@@ -149,7 +156,8 @@ fn plot(ui: &mut Ui, p: &Plot) {
     let mut e = egui_plot::Plot::new(p.id)
         .height(p.height)
         .x_axis_label(p.x.clone())
-        .x_grid_spacer(x_marks);
+        .x_grid_spacer(x_marks)
+        .x_axis_formatter(|m, _| x_text(m));
     if p.lines.iter().any(|l| l.cumulative) {
         e = e.label_formatter(|h| {
             let (HoverPosition::NearDataPoint { position, .. }
@@ -194,6 +202,20 @@ fn plot(ui: &mut Ui, p: &Plot) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 横軸の数は、間隔が 5 × 10^-n でも隣と同じ字にならない
+    #[test]
+    fn numbers_on_the_horizontal_axis_keep_their_digits() {
+        for (value, step_size, want) in [
+            (0.5, 0.5, "0.5"),
+            (0.15, 0.05, "0.15"),
+            (0.4, 0.2, "0.4"),
+            (3.0, 1.0, "3"),
+            (150.0, 50.0, "150"),
+        ] {
+            assert_eq!(x_text(GridMark { value, step_size }), want);
+        }
+    }
 
     /// 幅が狭くても、横軸の数を書ける間隔（60 点から）の目盛りが図の中にある
     #[test]

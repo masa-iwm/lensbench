@@ -1,4 +1,4 @@
-//! 実行の設定（最適化・差し替え・ズーム・公差・熱の構成の表と欄）の元に戻す・やり直す。設定は文書（系）に入らず、変えても
+//! 実行の設定（最適化・差し替え・ズーム・フォーカスカーブ・公差・熱の構成の表と欄）の元に戻す・やり直す。設定は文書（系）に入らず、変えても
 //! 系を組み直さないので、文書の段（[`super::ComboHist`]・serve の段）とは別に持つ。元に戻すと履歴の一覧では、文書の段と
 //! 積んだ時刻の順に合わせて 1 本に見せる（[`SetHist::merged`]）
 
@@ -8,7 +8,7 @@ use lensbench_docedit::runs::RunKind;
 use lensbench_docedit::steps::Step;
 use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_project::doc_ops::DocOp;
-use lensbench_project::{Project, ZoomSaved};
+use lensbench_project::{FocusSaved, Project, ZoomSaved};
 use web_time::{Duration, Instant};
 
 use super::{set_lines, Field};
@@ -25,6 +25,7 @@ enum One {
     Opt(OptSet),
     Swap(SwapSet),
     Zoom(ZoomSaved),
+    Focus(FocusSaved),
     Tol(TolSet),
     Thermal(ThermalSet),
 }
@@ -52,12 +53,14 @@ impl Sets {
         let opt = (RunKind::Optimize, &self.opt, p.opt);
         let swap = (RunKind::Swap, &self.swap, p.swap);
         let zoom = (RunKind::Zoom, &self.zoom, p.zoom);
+        let focus = (RunKind::FocusCurve, &self.focus, p.focus);
         let tol = (RunKind::Tolerance, &self.tol, p.tol);
         let thermal = (RunKind::Thermal, &self.thermal, p.thermal);
         [
             differ(opt, OptSet::keep_drafts, One::Opt),
             differ(swap, SwapSet::keep_drafts, One::Swap),
             differ(zoom, |_, _| {}, One::Zoom),
+            differ(focus, |_, _| {}, One::Focus),
             differ(tol, |a, b| a.opt.keep_drafts(&b.opt), One::Tol),
             differ(thermal, |_, _| {}, One::Thermal),
         ]
@@ -88,6 +91,7 @@ impl One {
             One::Opt(x) => serde_json::to_value(x),
             One::Swap(x) => serde_json::to_value(x),
             One::Zoom(x) => serde_json::to_value(x),
+            One::Focus(x) => serde_json::to_value(x),
             One::Tol(x) => serde_json::to_value(x),
             One::Thermal(x) => serde_json::to_value(x),
         }
@@ -106,6 +110,7 @@ impl One {
                 *p.swap = x;
             }
             One::Zoom(x) => *p.zoom = x,
+            One::Focus(x) => *p.focus = x,
             One::Tol(mut x) => {
                 x.opt.keep_drafts(&p.tol.opt);
                 *p.tol = x;

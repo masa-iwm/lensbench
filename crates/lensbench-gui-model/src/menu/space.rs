@@ -17,7 +17,7 @@ pub fn space_tip(s: Space) -> &'static str {
         Space::Build => tr("Build the system: the tree and the parts of the catalog"),
         Space::Evaluate => tr("Evaluate the system: the list of analyses and the card sets"),
         Space::Design => {
-            tr("Change the design: optimization, lens swap, zoom curves and thermal states")
+            tr("Change the design: optimization, lens swap, zoom curves, focus curves and thermal states")
         }
         Space::Tolerance => tr("Tolerance the system: the tolerances and the Monte Carlo runs"),
         Space::Measure => {

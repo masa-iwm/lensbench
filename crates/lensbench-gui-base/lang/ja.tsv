@@ -1040,6 +1040,41 @@ By item	項目で書く
 ＋ Condition	＋ 条件
 Zoom curves	ズームカーブ
 Zoom curves done ({} ms)	ズームカーブ 完了（{} ms）
+Focus curve	フォーカスカーブ
+Focus curve done ({} ms)	フォーカスカーブ 完了（{} ms）
+Focus curve settings	フォーカスカーブの設定
+Add a value that moves for focusing (G2.shift, A3.t, etc.)	フォーカスで動かす量を足してください（G2.shift、A3.t など）
+Write the nearest object distance	一番近い物体距離を書いてください
+Nearest object distance [mm]	一番近い物体距離 [mm]
+Farthest object distance [mm]	一番遠い物体距離 [mm]
+Object distances [mm]	物体距離の並び [mm]
+Object distances	物体距離
+Number of distances	物体距離の数
+Zoom positions	ズームの位置
+Comma-separated distances to solve (inf, 2000, 500). The nearest and farthest distances and the number of distances are not used then	解く物体距離をコンマ区切りで（inf, 2000, 500）。書くと、一番近い・遠い距離と数は使いません
+Group shifts (G2.shift) or gaps (A3.t). Each value without a ratio is solved separately; one with a ratio moves with the first value	群の移動（G2.shift）か間隔（A3.t）。比の無い量は別々に解き、比のある量は 1 つ目の量と一緒に動きます
+Solved at each position of the zoom motion {} ({} to {})	ズームの動き {}（{} 〜 {}）の位置ごとに解きます
+Moves by this multiple of the movement of the first value. Empty: solved separately	1 つ目の量の動きの何倍で動くか。空なら別に解きます
+Moves with the first value	1 つ目の量と一緒に動きます
+Solved	解く
+Moving values	動かす量
+Focus by	ピントの合わせ方
+Sharpest image	一番よい像
+{} object distances, {} moving values	物体距離 {} 点、動かす量 {} つ
+Largest breathing	ブリージングの最大
+object at {} mm	物体距離 {} mm
+zoom {}	ズーム {}
+Zoom position {}	ズームの位置 {}
+{} of {} zoom positions	ズームの位置 {} / {}
+1 / object distance [1/m]	物体距離の逆数 [1/m]
+Movement	移動
+Breathing	ブリージング
+Corner illumination	周辺光量
+Defocus	デフォーカス
+Largest change of the focusing movement with zoom: {}	フォーカスの移動の、ズームによる違いの最大: {}
+Check between the points of the table	表の点の間の確かめ
+Put the curve into the document as its focus motion (replaces the one it has)	カーブをフォーカスの動きとして文書に入れます（あれば置き換えます）
+The system changed after the focus curve was solved, so it was not applied (solve again)	フォーカスカーブを解いた後にシステムが変わったので、適用しませんでした（もう一度解いてください）
 Add parameter	パラメータを追加
 Position	位置
 Position (state index, from 0)	位置（状態の番号、0 始まり）
@@ -3363,7 +3398,7 @@ Measure	測定
 Output	出力
 Build the system: the tree and the parts of the catalog	システムを組む（ツリーとカタログの部品）
 Evaluate the system: the list of analyses and the card sets	システムを評価する（解析の一覧とカードのセット）
-Change the design: optimization, lens swap, zoom curves and thermal states	設計を変える（最適化・レンズの差し替え・ズームカーブ・温度の状態）
+Change the design: optimization, lens swap, zoom curves, focus curves and thermal states	設計を変える（最適化・レンズの差し替え・ズームカーブ・フォーカスカーブ・温度の状態）
 Tolerance the system: the tolerances and the Monte Carlo runs	公差を見る（公差の表とモンテカルロ）
 Beams, sources and detectors, non-sequential tracing and stray light	光束・光源・検出器と、ノンシーケンシャル・迷光の計算
 Reports, parts list, drawings, exports and scripts	レポート・部品表・図面・エクスポート・スクリプト
@@ -3663,3 +3698,14 @@ Unknown key in a variable: {}	変数の知らない鍵: {}
 {} has a value that can't be used ({}). The file keeps its own values until you correct it in the settings	{} に使えない値があります（{}）。設定の欄で直すまで、ファイルには元の値が残ります
 {} is not an analysis known here. The file keeps it as it is	{} は、ここでは知らない解析です。ファイルにはそのまま残ります
 {}: not saved because a value can't be used ({}). The file keeps the settings it had	{}: 使えない値があるので保存していません（{}）。ファイルには前の設定が残ります
+Make a motion	動きを作る
+Made the motion {} from {} states ({} points)	動き {} を {} 個の状態から作りました（{} 点）
+Make a zoom motion from the states	状態からズームの動きを作る
+Make a focus motion from the states	状態からフォーカスの動きを作る
+Puts a table of the values between the states into the document, by focal length (or magnification). It replaces the zoom motion the document has	状態の間の値の表を、焦点距離（か倍率）を横軸にして文書に入れます。文書にズームの動きがあれば置き換えます
+Puts a table of the values between the states into the document, by object distance. It replaces the focus motion the document has	状態の間の値の表を、物体距離を横軸にして文書に入れます。文書にフォーカスの動きがあれば置き換えます
+Keep the focus between the states	状態の間でもピントを保つ
+Corrects the points between the states so that the focus and the focal length are held. Off: only interpolates the values of the states	状態の間の点を、ピントと焦点距離が保たれるように直します。オフなら状態の値を補間するだけです
+Make a zoom motion	ズームの動きを作る
+Makes a zoom motion of the document from the states this run solved. Apply the result first	この実行で解いた状態から、文書のズームの動きを作ります。先に結果を適用してください
+States the motion passes	動きに使う状態

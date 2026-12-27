@@ -59,6 +59,7 @@ impl DocPanels {
             RunKind::Tolerance => serde_json::to_value(&self.tol).ok(),
             RunKind::Swap => serde_json::to_value(&self.swap).ok(),
             RunKind::Zoom => serde_json::to_value(&self.zoom).ok(),
+            RunKind::FocusCurve => serde_json::to_value(&self.focus).ok(),
             RunKind::Thermal => serde_json::to_value(&self.thermal).ok(),
             RunKind::Nsc | RunKind::Pst | RunKind::Ghost => {
                 serde_json::to_value(self.ana.cfg(kind)?).ok()
@@ -75,6 +76,7 @@ impl DocPanels {
             RunKind::Tolerance => set_copy(&mut self.tol, v),
             RunKind::Swap => set_copy(&mut self.swap, v),
             RunKind::Zoom => set_copy(&mut self.zoom, v),
+            RunKind::FocusCurve => set_copy(&mut self.focus, v),
             RunKind::Thermal => set_copy(&mut self.thermal, v),
             RunKind::Nsc | RunKind::Pst | RunKind::Ghost => self.ana.set_copy(kind, v),
             RunKind::Script => {}

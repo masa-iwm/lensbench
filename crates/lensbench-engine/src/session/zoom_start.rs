@@ -211,7 +211,7 @@ pub(super) fn motion_from_states(sess: &Session, p: &Value) -> Result<Value, Rpc
 }
 
 /// `focus_curve`（params は [`crate::focus_curve::FocusParams`]）: 読み込んだ文書のフォーカスカーブを解く。結果は
-/// [`crate::focus_curve::FocusView`]。文書は変えない（入れるのは呼ぶ側）
+/// [`lensbench_design::views::FocusView`]。文書は変えない（入れるのは呼ぶ側）
 pub(super) fn focus_curve(sess: &Session, p: &Value) -> Result<Value, RpcErr> {
     let a: crate::focus_curve::FocusParams = settings("focus_curve", p)?;
     let Current { spec, src, log, .. } = sess.current_full()?;

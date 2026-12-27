@@ -79,6 +79,7 @@ impl App {
                 self.dispatch(ctx, Msg::FocusKind(Kind::Layout));
             }
             Step::Zoom => self.tour_zoom(ctx, dir),
+            Step::FocusCurve => self.tour_focus_curve(ctx),
             // ズームの例の状態（wide・mid・tele）をマルチコンフィグの表で見せる
             Step::MultiConfig => self.dispatch(ctx, Msg::FocusKind(Kind::MultiConfig)),
             Step::Encircled | Step::LineSpread => {
@@ -327,6 +328,22 @@ impl App {
         self.c.start_run(RunKind::Zoom, p, false);
         self.dispatch(ctx, Msg::FocusKind(Kind::Run(RunKind::Zoom)));
         self.tour_big(RunKind::Zoom);
+    }
+
+    /// 通し確認の段 FocusCurve
+    fn tour_focus_curve(&mut self, ctx: &egui::Context) {
+        // 前の段の P17 で、群 3 を動かして無限遠から 1 m まで
+        let f = &mut self.c.d.p.focus;
+        f.vars = vec![lensbench_project::FocusVarRow {
+            name: "G3.shift".into(),
+            ..Default::default()
+        }];
+        f.near = "1000".into();
+        f.points = 6;
+        let p = lensbench_gui_model::run_set::focus::params(f);
+        self.c.start_run(RunKind::FocusCurve, p, false);
+        self.dispatch(ctx, Msg::FocusKind(Kind::Run(RunKind::FocusCurve)));
+        self.tour_big(RunKind::FocusCurve);
     }
 
     /// 通し確認の段 Combo

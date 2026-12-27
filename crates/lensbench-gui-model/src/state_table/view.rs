@@ -2,6 +2,7 @@
 
 use super::sheet::{Act, Row};
 use super::*;
+use lensbench_project::motions::MotionRole;
 
 /// 表の表示の設定
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -24,9 +25,23 @@ pub struct View {
     pub pending: Vec<McEdit>,
     /// 次に描くとき今のセルにして見せる行（プロパティの印・面の表から足した行）
     pub show: Option<Item>,
+    /// 状態から作る動きの間の点を解かず、補間だけにする
+    pub interpolate: bool,
+    /// 動きに使わない状態
+    pub unused: Vec<String>,
+    /// 状態から作るよう頼まれた動きの役（頼む側が取り出す）
+    pub make: Option<MotionRole>,
 }
 
 impl View {
+    /// 状態 name を動きに使うかを替える
+    pub fn toggle_used(&mut self, name: &str) {
+        match self.unused.iter().position(|n| n == name) {
+            Some(i) => drop(self.unused.remove(i)),
+            None => self.unused.push(name.to_string()),
+        }
+    }
+
     /// 状態を足す: 今の状態を写してその右に（今の状態が無ければ基本の値で最後に）
     pub fn add_state(&mut self, c: &dyn McRead) {
         let from = current(c);

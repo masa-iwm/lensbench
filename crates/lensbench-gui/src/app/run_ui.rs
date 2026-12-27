@@ -186,6 +186,9 @@ impl Core {
             Some(RunResult::Zoom(x)) => {
                 run_out_ui::show(ui, &run_out::zoom::parts(x));
             }
+            Some(RunResult::FocusCurve(x)) => {
+                run_out_ui::show(ui, &run_out::focus::parts(x, r.result.unit));
+            }
             Some(RunResult::Thermal(x)) => hp::result_ui(ui, &mut p.run_sheets.thermal, x),
             Some(RunResult::Tolerance(x)) => tp::result(ui, &mut p.tol_view, x),
             // 解析とスクリプトは上で描いた

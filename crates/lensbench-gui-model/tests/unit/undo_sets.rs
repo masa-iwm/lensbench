@@ -5,7 +5,7 @@ use lensbench_gui_model::run_set::refs::Refs;
 use lensbench_gui_model::run_set::sets::{SetMuts, SetsRef};
 use lensbench_gui_model::run_set::{opt::OptSet, swap::SwapSet, thermal::ThermalSet, tol::TolSet};
 use lensbench_gui_model::undo::sets::SetHist;
-use lensbench_project::{ZoomSaved, ZoomVarRow};
+use lensbench_project::{FocusSaved, ZoomSaved, ZoomVarRow};
 use serde_json::json;
 
 /// 画面の設定の代わり
@@ -14,6 +14,7 @@ struct Panels {
     opt: OptSet,
     swap: SwapSet,
     zoom: ZoomSaved,
+    focus: FocusSaved,
     tol: TolSet,
     thermal: ThermalSet,
 }
@@ -24,6 +25,7 @@ impl Panels {
             opt: &self.opt,
             swap: &self.swap,
             zoom: &self.zoom,
+            focus: &self.focus,
             tol: &self.tol,
             thermal: &self.thermal,
         }
@@ -34,6 +36,7 @@ impl Panels {
             opt: &mut self.opt,
             swap: &mut self.swap,
             zoom: &mut self.zoom,
+            focus: &mut self.focus,
             tol: &mut self.tol,
             thermal: &mut self.thermal,
         }

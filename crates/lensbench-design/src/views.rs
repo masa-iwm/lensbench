@@ -1,6 +1,9 @@
-//! 実行（最適化・ズーム軌跡・熱の構成）の結果の型。serve はこの型を JSON にし、GUI・CLI・Python は同じ型で読む
+//! 実行（最適化・ズーム軌跡・フォーカスカーブ・熱の構成）の結果の型。serve はこの型を JSON にし、GUI・CLI・Python は同じ型で読む
 //! （鍵の綴りをコンパイラが見る。JSON の鍵の並びはフィールドの並び）。差し替え探索の結果は [`crate::swap`] の
 //! [`SwapReply`](crate::swap::SwapReply)、公差は [`crate::tolerance::ToleranceReport`]
+use std::collections::BTreeMap;
+
+use lensbench_project::motions::Motion;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
@@ -383,6 +386,61 @@ pub struct ZoomPoint {
     /// 近軸量（`quantity` の名前の鍵）と変数の値（変数の名前の鍵。面の表の値）
     #[serde(flatten)]
     pub extra: serde_json::Map<String, Value>,
+}
+
+/// フォーカスカーブ（focus_curve）の結果
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FocusView {
+    /// 作った動き（`motions` に入れる形）
+    pub motion: Motion,
+    /// 動かす量（`vars` と `linked` の順）
+    pub moved: Vec<String>,
+    /// ズームの動きの名前（無ければ null）
+    pub zoom: Option<String>,
+    /// ズームの位置ごとのカーブ（ズームの動きが無ければ 1 つ）
+    pub curves: Vec<FocusCurve>,
+    /// 同じ物体距離での、群の移動のズームによる違いの最大 [mm]（量ごと。ズームの動きがあるときだけ）
+    pub zoom_spread: BTreeMap<String, f64>,
+    /// 注意
+    pub notes: Vec<String>,
+}
+
+/// 1 つのズームの位置のカーブ
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FocusCurve {
+    /// ズームの位置（ズームの動きが無ければ null）
+    pub zoom: Option<f64>,
+    /// 遠い方からの点
+    pub points: Vec<FocusPoint>,
+}
+
+/// 表の点か、点の真ん中
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FocusPoint {
+    /// 物体距離 [mm]（null は無限遠）
+    pub at: Option<f64>,
+    /// 表の点（false は点の真ん中の、補間の確かめ）
+    pub in_table: bool,
+    /// 動かす量の値（`moved` の順）
+    pub values: Vec<f64>,
+    /// 近軸倍率（物体が無限遠なら null）
+    pub pmag: Option<f64>,
+    /// 焦点距離 [mm]（決まらなければ null）
+    pub efl: Option<f64>,
+    /// カーブの初めの点の最大の視野と同じ近軸像高を見る、物体側の半画角 [deg]
+    pub half_angle: Option<f64>,
+    /// ブリージング: 同じ画角の物の像の大きさ（近軸）の、カーブの初めの点との比 − 1
+    pub breathing: Option<f64>,
+    /// 全長（面 1 から像面）[mm]
+    pub total_track: Option<f64>,
+    /// 軸上の実効 F 値（実光線）
+    pub wfno: Option<f64>,
+    /// 最大の視野の周辺光量の、軸上に対する比（表の点だけ。軸外の視野が無ければ null）
+    pub illumination: Option<f64>,
+    /// 像の評価関数の値（評価できなければ null）
+    pub merit: Option<f64>,
+    /// 像が一番よくなる像面までのずれ [mm]（正は後ろ。測れなければ null）
+    pub defocus: Option<f64>,
 }
 
 /// 熱の構成（thermal）の結果。構成 1 が今の系で、2 から与えた温度の順

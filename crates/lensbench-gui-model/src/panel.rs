@@ -146,6 +146,12 @@ pub const TOOLS: &[Tool] = &[
         name: "zoom",
     },
     Tool {
+        panel: Panel::Run(RunKind::FocusCurve),
+        title: n_("Focus curve"),
+        keywords: "focus curve cam floating group object distance breathing motion",
+        name: "focus curve",
+    },
+    Tool {
         panel: Panel::Run(RunKind::Thermal),
         title: n_("Thermal states"),
         keywords: "thermal temperature pressure make configurations zmx",

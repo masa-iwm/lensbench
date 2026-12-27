@@ -73,7 +73,11 @@ impl Space {
     /// 種類 k の実行をする場
     pub fn of_run(k: RunKind) -> Space {
         match k {
-            RunKind::Optimize | RunKind::Swap | RunKind::Zoom | RunKind::Thermal => Space::Design,
+            RunKind::Optimize
+            | RunKind::Swap
+            | RunKind::Zoom
+            | RunKind::FocusCurve
+            | RunKind::Thermal => Space::Design,
             RunKind::Tolerance => Space::Tolerance,
             RunKind::Nsc | RunKind::Pst | RunKind::Ghost => Space::Measure,
             RunKind::Script => Space::Output,

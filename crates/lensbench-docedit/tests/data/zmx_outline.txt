@@ -31,6 +31,10 @@ tests/double_pass/os_dp_singlet.zmx: lens:L1 air mirror:M1 air surfaces:S3 air
 tests/double_pass/pickups.zmx: lens:L1 air mirror:M1 air
 tests/double_pass/return_differs.zmx: lens:L1 air mirror:M1 air lens:L2 air
 tests/double_pass/return_solve.zmx: lens:L1 air mirror:M1 air
+tests/extended_asphere_os/xa.zmx: surfaces:S1 air lens:L1 air
+tests/extended_asphere_os/xa_flat.zmx: surfaces:S1 air lens:L1 air
+tests/extended_asphere_os/xo.zmx: surfaces:S1 air lens:L1 air
+tests/extended_asphere_os/xo_no_cone.zmx: surfaces:S1 air lens:L1 air
 tests/filter_os/bp_nd.zmx: surfaces:S1 air lens:L1 air lens:L2 air
 tests/filter_os/curve_table.zmx: surfaces:S1 air lens:L1 air lens:L2 air
 tests/filter_os/lp45_T.zmx: surfaces:S1 air surfaces:S2 air lens:L1 air surfaces:S3 air lens:L2 air

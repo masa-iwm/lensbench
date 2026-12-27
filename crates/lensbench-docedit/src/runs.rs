@@ -1,4 +1,4 @@
-//! 長い計算の「実行」（最適化・差し替え探索・ズーム軌跡・公差・熱の構成・非順次の追跡・迷光の PST・ゴースト・スクリプト）: どれも同じ 5 段（設定・実行・進み・結果・
+//! 長い計算の「実行」（最適化・差し替え探索・ズーム軌跡・フォーカスカーブ・公差・熱の構成・非順次の追跡・迷光の PST・ゴースト・スクリプト）: どれも同じ 5 段（設定・実行・進み・結果・
 //! 文書に反映か戻す。熱の構成は反映せず .zmx に書き出し、非順次・迷光・ゴーストは同じ設定のカードをボードに足す）で、文書ごとに履歴（[`Runs`]）を持つ。画面に依らない。
 //!
 //! - 1 回の実行（[`Run`]）は、回したときの設定（serve の params）、始めたときの文書（[`Base`]）、進みの状態、結果の要点
@@ -11,6 +11,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use lensbench_project::doc_ops::{self, DocOp};
+use lensbench_project::motions::{Motion, MotionRole};
 use lensbench_project::{Block, Project};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -29,6 +30,8 @@ pub enum RunKind {
     Optimize,
     Swap,
     Zoom,
+    /// フォーカスカーブ: 物体距離ごとのフォーカス群の位置（文書に入れると `motions` の動きになる）
+    FocusCurve,
     Tolerance,
     /// 熱の構成を作る（OpticStudio の Make Thermal）
     Thermal,
@@ -44,10 +47,11 @@ pub enum RunKind {
 
 impl RunKind {
     /// 画面に並べる順
-    pub const ALL: [RunKind; 9] = [
+    pub const ALL: [RunKind; 10] = [
         RunKind::Optimize,
         RunKind::Swap,
         RunKind::Zoom,
+        RunKind::FocusCurve,
         RunKind::Tolerance,
         RunKind::Thermal,
         RunKind::Nsc,
@@ -68,12 +72,13 @@ impl RunKind {
         matches!(self, RunKind::Nsc | RunKind::Pst | RunKind::Ghost)
     }
 
-    /// CLI のサブコマンドの名前（解析でない種類は serve の要求の名前も同じ）
+    /// serve の要求の名前（解析は解析の名前）。プロジェクトの `design`・設定のファイルの名前も同じ
     pub fn name(self) -> &'static str {
         match self {
             RunKind::Optimize => "optimize",
             RunKind::Swap => "swap",
             RunKind::Zoom => "zoom",
+            RunKind::FocusCurve => "focus_curve",
             RunKind::Tolerance => "tolerance",
             RunKind::Thermal => "thermal",
             RunKind::Nsc => "nsc",
@@ -89,6 +94,7 @@ impl RunKind {
             RunKind::Optimize => n_("Optimize"),
             RunKind::Swap => n_("Lens swap"),
             RunKind::Zoom => n_("Zoom curves"),
+            RunKind::FocusCurve => n_("Focus curve"),
             RunKind::Tolerance => n_("Tolerance"),
             RunKind::Thermal => n_("Thermal states"),
             RunKind::Nsc => n_("Non-sequential trace"),
@@ -111,7 +117,7 @@ impl RunKind {
         use RunTable::{Merit, Tolerances, Variables};
         match self {
             RunKind::Optimize | RunKind::Swap => &[Variables, Merit],
-            RunKind::Zoom => &[Variables],
+            RunKind::Zoom | RunKind::FocusCurve => &[Variables],
             RunKind::Tolerance => &[Tolerances, Variables, Merit],
             RunKind::Thermal | RunKind::Nsc | RunKind::Pst | RunKind::Ghost | RunKind::Script => {
                 &[]
@@ -121,7 +127,10 @@ impl RunKind {
 
     /// 結果を文書に反映できるか
     pub fn applicable(self) -> bool {
-        matches!(self, RunKind::Optimize | RunKind::Swap | RunKind::Zoom)
+        matches!(
+            self,
+            RunKind::Optimize | RunKind::Swap | RunKind::Zoom | RunKind::FocusCurve
+        )
     }
 }
 
@@ -129,7 +138,7 @@ impl RunKind {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RunTable {
-    /// 動かす値: 最適化の変数、差し替えるレンズと間隔、ズームの状態と解くパラメータ、公差の補償子
+    /// 動かす値: 最適化の変数、差し替えるレンズと間隔、ズームの状態と解くパラメータ、フォーカスで動かす量、公差の補償子
     Variables,
     /// 評価関数の項
     Merit,
@@ -264,6 +273,14 @@ pub fn plan_text(kind: RunKind, params: &Value) -> String {
             "{} states, {} parameters to solve",
             &[&len("configs"), &len("vars")],
         ),
+        RunKind::FocusCurve => {
+            let at = match len("distances") {
+                0 => n("points").unwrap_or_default(),
+                k => k as u64,
+            };
+            let moved = len("vars") + len("linked");
+            trf("{} object distances, {} moving values", &[&at, &moved])
+        }
         RunKind::Tolerance => match n("trials") {
             Some(k) => trf("{} trials", &[&k]),
             None => String::new(),
@@ -299,6 +316,7 @@ const METRICS: &[&str] = &[
     n_("Failed"),
     n_("Worst image merit"),
     n_("Points"),
+    n_("Largest breathing"),
     n_("Largest focus shift"),
     n_("Number of states"),
     n_("Detected power"),
@@ -390,6 +408,36 @@ impl Summary {
                         let x = if by_number(&v) { &p[&v] } else { &p["own"][i] };
                         s.values
                             .push((format!("{v} ({})", text(&p["state"])), x.clone()));
+                    }
+                }
+            }
+            RunKind::FocusCurve => {
+                let curves = list(&r["curves"]);
+                let points: Vec<&Value> =
+                    (curves.iter()).flat_map(|c| list(&c["points"])).collect();
+                let most = |k: &str| {
+                    let all = points.iter().filter_map(|p| p[k].as_f64());
+                    all.map(f64::abs).reduce(f64::max)
+                };
+                let worst = most("merit");
+                s.put("Worst image merit", worst.map(|x| x * unit.0), unit.1);
+                let breathing = most("breathing");
+                s.put("Largest breathing", breathing.map(|x| x * 100.0), "%");
+                let table = points.iter().filter(|p| p["in_table"] == true).count();
+                s.put("Points", Some(table as f64), "");
+                // 一番近い物体距離での位置
+                for c in curves {
+                    let Some(p) = list(&c["points"]).last() else {
+                        continue;
+                    };
+                    // 300.0 は 300 と書く（無限遠は null）
+                    let short = |v: &Value| v.as_f64().map_or("∞".into(), |x| x.to_string());
+                    let mut at = trf("object at {} mm", &[&short(&p["at"])]);
+                    if c["zoom"].is_number() {
+                        at = format!("{}, {at}", trf("zoom {}", &[&short(&c["zoom"])]));
+                    }
+                    for (v, x) in list(&r["moved"]).iter().zip(list(&p["values"])) {
+                        s.values.push((format!("{} ({at})", text(v)), x.clone()));
                     }
                 }
             }
@@ -535,6 +583,21 @@ impl Base {
     /// 始めたとき（old）と同じ系か
     pub fn is_of(&self, old: &Base) -> bool {
         old.is_same(&self.truth, &self.state, &self.beam)
+    }
+
+    /// 今の文書が、種類 kind の計算で、始めたときと同じ系か。フォーカスカーブはズームの動きの位置ごとに解くので、
+    /// その動きも比べる
+    pub fn same_for(&self, kind: RunKind, truth: &Project) -> bool {
+        (kind != RunKind::FocusCurve || self.same_zoom(truth)) && self.same_system(truth)
+    }
+
+    /// ズームの動きが、始めたときと同じか
+    fn same_zoom(&self, truth: &Project) -> bool {
+        let zoom = |p: &'_ Project| {
+            let is = |m: &&Motion| m.role == MotionRole::Zoom;
+            p.motions.iter().find(is).cloned()
+        };
+        zoom(&self.truth) == zoom(truth)
     }
 
     /// 今の文書が、始めたときと同じ系か（見ている状態・光束によらない結果に）。計算に使わない所（[`UNUSED`]・コメント）と、
@@ -1164,10 +1227,23 @@ impl<R> Runs<R> {
                 _ => b.same_system(truth),
             };
             last = Some((b.clone(), same));
+            let same = same && (r.kind != RunKind::FocusCurve || b.same_zoom(truth));
+            // 当てた後の文書のままか。後から足した動きは、計算に使わないので見ない
+            let kept = |a: &Project| {
+                let only_motions = || {
+                    let mut a = a.clone();
+                    a.motions.clone_from(&truth.motions);
+                    a == *truth
+                };
+                a == truth
+                    || r.kind != RunKind::FocusCurve && a.motions != truth.motions && only_motions()
+            };
             let applied = (r.applied.as_ref())
-                .is_some_and(|a| settling == Some(r.id) || a.after.as_deref() == Some(truth));
-            let seen = matches!(r.kind, RunKind::Zoom | RunKind::Thermal)
-                || (b.state == view.state && b.beam == view.beam);
+                .is_some_and(|a| settling == Some(r.id) || a.after.as_deref().is_some_and(kept));
+            let seen = matches!(
+                r.kind,
+                RunKind::Zoom | RunKind::FocusCurve | RunKind::Thermal
+            ) || (b.state == view.state && b.beam == view.beam);
             let now = match (same || applied, seen) {
                 (false, _) => Some(Outdated::System),
                 (true, false) => Some(Outdated::View),

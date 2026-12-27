@@ -6,9 +6,11 @@ use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_gui_base::sheet::Sheet;
 use lensbench_gui_kit::widgets::menu::{context_menu, menu_button};
 use lensbench_gui_kit::widgets::sheet::{SheetState, SheetUi};
+use lensbench_gui_model::run_apply::motion;
 use lensbench_gui_model::state_table::{
     about, add, CellMenu, HeadAct, Item, McRead, McSheet, PartChoice, Source, View,
 };
+use lensbench_project::motions::MotionRole;
 
 pub(crate) mod mark;
 
@@ -27,6 +29,8 @@ pub(crate) fn ui(ui: &mut Ui, view: &mut View, sheet: &mut SheetState, src: Sour
         add_row_menu(ui, &src, view);
         menu_button(ui, "…", |ui| {
             ui.checkbox(&mut view.all, tr("Show values not changed in any state"));
+            ui.separator();
+            motion_items(ui, &c.states(), view);
         })
         .response
         .on_hover_text(tr("More state table actions"))
@@ -58,6 +62,32 @@ pub(crate) fn ui(ui: &mut Ui, view: &mut View, sheet: &mut SheetState, src: Sour
     }
     view.apply(c, done);
     changed
+}
+
+/// 状態 states から動きを作る項目
+fn motion_items(ui: &mut Ui, states: &[String], view: &mut View) {
+    let on = motion::enough(states, view);
+    for role in [MotionRole::Zoom, MotionRole::Focus] {
+        let b = ui.add_enabled(on, egui::Button::new(motion::label(role)));
+        if b.on_hover_text(motion::tip(role)).clicked() {
+            view.make = Some(role);
+            ui.close();
+        }
+    }
+    if !states.is_empty() {
+        menu_button(ui, motion::used_label(), |ui| {
+            for n in states {
+                let mut used = !view.unused.contains(n);
+                if ui.checkbox(&mut used, n).changed() {
+                    view.toggle_used(n);
+                }
+            }
+        });
+    }
+    let (name, tip) = motion::solve_label();
+    let mut solve = !view.interpolate;
+    ui.checkbox(&mut solve, name).on_hover_text(tip);
+    view.interpolate = !solve;
 }
 
 /// 「+ 行」のメニュー: 系の値（波長・開口・視野・その他）、絞りの面、要素ごと（ON/OFF・後の空気・偏心と傾き・

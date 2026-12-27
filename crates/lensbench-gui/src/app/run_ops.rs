@@ -246,6 +246,13 @@ impl Core {
                 }
             }
             RunAct::Export(id) => self.export_run(id),
+            RunAct::Motion(id) => {
+                if let Some(r) = self.d.p.runs.get(id) {
+                    let t = self.d.doc.truth_ref();
+                    let ask = lensbench_gui_model::run_apply::motion::from_zoom(t, &r.params);
+                    self.ask_motion(ask);
+                }
+            }
             RunAct::Board(id) => self.run_to_board(id),
             #[cfg(not(target_arch = "wasm32"))]
             RunAct::OpenBundle(dir) => self.open_script_run(&dir),
@@ -467,6 +474,18 @@ impl Core {
                     Err(e) => return self.refuse_run(id, &e),
                 }
             }
+            RunResult::FocusCurve(r) => {
+                let now = self.d.doc.truth_ref();
+                let same = (base.as_ref()).is_some_and(|b| b.same_for(RunKind::FocusCurve, now));
+                if !same || self.busy_core() {
+                    return self.refuse_run(id, tr("The system changed after the focus curve was solved, so it was not applied (solve again)"));
+                }
+                let ops = lensbench_gui_model::run_apply::focus::apply_ops(now, &r);
+                match self.apply_doc_ops(&ops) {
+                    Ok(()) => Put::Done,
+                    Err(e) => return self.refuse_run(id, &e),
+                }
+            }
             RunResult::Tolerance(_) | RunResult::Thermal(_) | RunResult::Analysis(_) => return,
             #[cfg(not(target_arch = "wasm32"))]
             RunResult::Script(_) => return,
@@ -593,6 +612,7 @@ impl Core {
         use lensbench_project::schema::pretty_with_schema;
         let v = match k {
             RunKind::Zoom => serde_json::to_value(&self.d.p.zoom).map_err(|e| e.to_string()),
+            RunKind::FocusCurve => serde_json::to_value(&self.d.p.focus).map_err(|e| e.to_string()),
             // 解析のパネルの設定のファイル（CLI の --params-file）と同じ形
             RunKind::Nsc | RunKind::Pst | RunKind::Ghost => {
                 let cfg = self.d.p.ana.cfg(k).cloned().unwrap_or_default();

@@ -258,7 +258,12 @@ fn a_prepared_lens_list_reaches_the_app_as_json() {
 /// そこまでの結果を返さない実行（ズームカーブ・熱の構成・解析）は、止めると中断の印が立つ
 #[test]
 fn runs_without_a_partial_result_get_the_token() {
-    for tag in [Tag::Zoom, Tag::Thermal, Tag::RunAnalysis(RunKind::Ghost)] {
+    for tag in [
+        Tag::Zoom,
+        Tag::FocusCurve,
+        Tag::Thermal,
+        Tag::RunAnalysis(RunKind::Ghost),
+    ] {
         let mut w = Worker::with_call(
             (Default::default(), 0),
             Some(1),

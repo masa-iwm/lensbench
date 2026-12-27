@@ -235,6 +235,10 @@ pub(super) fn sets(s: &mut SetMuts<'_>, t: &Flip<'_>) -> bool {
     for v in &mut s.zoom.vars {
         done |= t.var(&mut v.name, &mut v.lo, &mut v.hi);
     }
+    done |= t.names.ratios(&mut s.focus.vars);
+    for v in &mut s.focus.vars {
+        done |= t.var(&mut v.name, &mut v.lo, &mut v.hi);
+    }
     for r in &mut s.tol.tols {
         done |= t.tol(r);
     }

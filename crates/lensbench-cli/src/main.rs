@@ -1403,11 +1403,12 @@ where
         }
     }
     let mut cli = Cli::from_arg_matches(&m)?;
-    // optimize・zoom は明示した引数だけで設計の設定を上書きする（既定値のままの引数を区別する）
+    // optimize・zoom・focus-curve は明示した引数だけで設計の設定を上書きする（既定値のままの引数を区別する）
     if let Some((_, sub)) = m.subcommand() {
         match &mut cli.cmd {
             Cmd::Optimize(a) => a.given = search_cmd::Given::of(sub),
             Cmd::Zoom(a) => a.given = search_cmd::Given::of(sub),
+            Cmd::FocusCurve(a) => a.given = search_cmd::Given::of(sub),
             _ => {}
         }
     }

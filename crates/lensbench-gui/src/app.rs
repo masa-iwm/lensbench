@@ -313,6 +313,8 @@ fn method_label(m: &str) -> Option<&'static str> {
         "tolerance" => "Tolerance",
         "swap" => "Swap",
         "zoom" => "Zoom",
+        "focus_curve" => "Focus curve",
+        "motion_from_states" => "Make a motion",
         "thermal" => "Thermal states",
         "surface" => "Lens Data",
         "history" => "Revert",

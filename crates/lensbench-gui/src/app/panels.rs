@@ -26,6 +26,7 @@ pub(super) struct RunSheets {
     pub(super) tol: crate::tol_panel::TolSheets,
     pub(super) swap: crate::swap_panel::SwapSheets,
     pub(super) zoom: crate::zoom_panel::ZoomSheets,
+    pub(super) focus: lensbench_gui_kit::widgets::sheet::SheetState,
     pub(super) thermal: crate::thermal_panel::ThermalSheets,
 }
 
@@ -60,6 +61,8 @@ pub(super) struct DocPanels {
     pub(super) tol: lensbench_gui_model::run_set::tol::TolSet,
     /// ズームの設定
     pub(super) zoom: lensbench_project::ZoomSaved,
+    /// フォーカスカーブの設定
+    pub(super) focus: lensbench_project::FocusSaved,
     /// 公差の結果の図の見方
     pub(super) tol_view: lensbench_gui_model::run_out::tol::TolView,
     /// 熱の構成の設定
@@ -123,6 +126,7 @@ impl Default for DocPanels {
             swap: Default::default(),
             tol: Default::default(),
             zoom: Default::default(),
+            focus: Default::default(),
             thermal: Default::default(),
             run_sheets: Default::default(),
             tol_view: Default::default(),
@@ -179,6 +183,7 @@ impl DocPanels {
             opt: &self.opt,
             swap: &self.swap,
             zoom: &self.zoom,
+            focus: &self.focus,
             tol: &self.tol,
             thermal: &self.thermal,
         }
@@ -204,6 +209,10 @@ impl DocPanels {
             RunKind::Zoom => {
                 self.zoom = serde_json::from_value(v.clone()).map_err(|e| e.to_string())?;
                 st.zoom = Default::default();
+            }
+            RunKind::FocusCurve => {
+                self.focus = serde_json::from_value(v.clone()).map_err(|e| e.to_string())?;
+                st.focus = Default::default();
             }
             RunKind::Thermal => self.thermal.set_params(v)?,
             RunKind::Nsc | RunKind::Pst | RunKind::Ghost => {

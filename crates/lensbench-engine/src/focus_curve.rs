@@ -13,6 +13,7 @@ use lensbench_core::param::{Kind, Param};
 use lensbench_core::system::{ApertureKind, FieldSel};
 use lensbench_core::System;
 use lensbench_design::dls_spec::{ImageMerit, Reference, VarDef, VarSpec};
+use lensbench_design::views::{FocusCurve, FocusPoint, FocusView};
 use lensbench_optim::{DlsOpts, Link, ParaxQ, Problem, Var};
 use lensbench_project::motions::{
     Motion, MotionAdd, MotionAxis, MotionOver, MotionPos, MotionRole,
@@ -115,61 +116,6 @@ impl Default for FocusParams {
             stopped_as_vignetted: m.stopped_as_vignetted,
         }
     }
-}
-
-/// 解いたフォーカスカーブ
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct FocusView {
-    /// 作った動き（`motions` に入れる形）
-    pub motion: Motion,
-    /// 動かす量（`vars` と `linked` の順）
-    pub moved: Vec<String>,
-    /// ズームの動きの名前（無ければ null）
-    pub zoom: Option<String>,
-    /// ズームの位置ごとのカーブ（ズームの動きが無ければ 1 つ）
-    pub curves: Vec<FocusCurve>,
-    /// 同じ物体距離での、群の移動のズームによる違いの最大 [mm]（量ごと。ズームの動きがあるときだけ）
-    pub zoom_spread: BTreeMap<String, f64>,
-    /// 注意
-    pub notes: Vec<String>,
-}
-
-/// 1 つのズームの位置のカーブ
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct FocusCurve {
-    /// ズームの位置（ズームの動きが無ければ null）
-    pub zoom: Option<f64>,
-    /// 遠い方からの点
-    pub points: Vec<FocusPoint>,
-}
-
-/// 表の点か、点の真ん中
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct FocusPoint {
-    /// 物体距離 [mm]（null は無限遠）
-    pub at: Option<f64>,
-    /// 表の点（false は点の真ん中の、補間の確かめ）
-    pub in_table: bool,
-    /// 動かす量の値（`moved` の順）
-    pub values: Vec<f64>,
-    /// 近軸倍率（物体が無限遠なら null）
-    pub pmag: Option<f64>,
-    /// 焦点距離 [mm]（決まらなければ null）
-    pub efl: Option<f64>,
-    /// カーブの初めの点の最大の視野と同じ近軸像高を見る、物体側の半画角 [deg]
-    pub half_angle: Option<f64>,
-    /// ブリージング: 同じ画角の物の像の大きさ（近軸）の、カーブの初めの点との比 − 1
-    pub breathing: Option<f64>,
-    /// 全長（面 1 から像面）[mm]
-    pub total_track: Option<f64>,
-    /// 軸上の実効 F 値（実光線）
-    pub wfno: Option<f64>,
-    /// 最大の視野の周辺光量の、軸上に対する比（表の点だけ。軸外の視野が無ければ null）
-    pub illumination: Option<f64>,
-    /// 像の評価関数の値（評価できなければ null）
-    pub merit: Option<f64>,
-    /// 像が一番よくなる像面までのずれ [mm]（正は後ろ。測れなければ null）
-    pub defocus: Option<f64>,
 }
 
 /// 遠い方からの物体距離

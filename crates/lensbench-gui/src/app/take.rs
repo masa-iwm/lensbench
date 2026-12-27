@@ -218,6 +218,7 @@ impl Core {
             | Tag::Swap
             | Tag::Tolerance
             | Tag::Zoom
+            | Tag::FocusCurve
             | Tag::Thermal
             | Tag::RunAnalysis(_) => {
                 let k = d.tag.run_kind()?;
@@ -281,6 +282,10 @@ impl Core {
             }
             Tag::ZoomFromStates => {
                 self.take_zoom_fill(&v);
+                return None;
+            }
+            Tag::MotionFromStates => {
+                self.take_motion(&v);
                 return None;
             }
             Tag::Notices => {

@@ -805,7 +805,7 @@ fn flow_run_nsc_stops() {
     d.run_json(k);
 }
 
-/// ズームカーブと熱の構成も途中で止められる: 結果なしの「停止」で履歴に残り、文書は変わらない。止めた後もまた回せる
+/// ズームカーブ・フォーカスカーブと熱の構成も途中で止められる: 結果なしの「停止」で履歴に残り、文書は変わらない。止めた後もまた回せる
 #[test]
 fn flow_run_zoom_and_thermal_stop() {
     use lensbench_docedit::runs::RunState;
@@ -820,6 +820,11 @@ fn flow_run_zoom_and_thermal_stop() {
             ..Default::default()
         })
         .to_vec();
+    p.focus.vars = vec![lensbench_project::FocusVarRow {
+        name: "G3.shift".into(),
+        ..Default::default()
+    }];
+    p.focus.near = "1000".into();
     let many = |n: usize| -> String {
         let t: Vec<_> = (0..n)
             .map(|k| format!("{}", 20.0 + 0.01 * k as f64))
@@ -829,12 +834,15 @@ fn flow_run_zoom_and_thermal_stop() {
     let before = d.app().c.d.doc.truth_ref().clone();
     for (k, long) in [
         (RunKind::Zoom, true),
+        (RunKind::FocusCurve, true),
         (RunKind::Thermal, true),
         (RunKind::Zoom, false),
+        (RunKind::FocusCurve, false),
         (RunKind::Thermal, false),
     ] {
         let p = &mut d.h.state_mut().c.d.p;
         p.zoom.steps = if long { 5000 } else { 1 };
+        p.focus.points = if long { 5000 } else { 3 };
         p.thermal.temps = many(if long { 2000 } else { 2 });
         d.h.state_mut().c.msgs.push(Msg::Run(RunAct::Start(k)));
         if long {
@@ -940,6 +948,19 @@ fn flow_run_zoom_applies_to_the_states() {
         assert!((f - t).abs() < 1e-4, "[run zoom] {n}: {f}");
     }
     assert_eq!(seen.len(), 3);
+    // 適用した値から、ズームの動きを作れる
+    let applied = d.app().c.d.doc.truth_ref().clone();
+    d.press_near("More actions", "Zoom curves #1");
+    d.press("Make a zoom motion");
+    let m = d.app().c.d.doc.truth_ref().motions.clone();
+    assert_eq!((m.len(), m[0].marks.len(), m[0].at.len()), (1, 3, 23));
+    assert_eq!(d.run(k).outdated, None);
+    for (at, (_, t)) in m[0].marks.iter().zip(targets) {
+        assert!((at.at.unwrap() - t).abs() < 1e-4, "{:?}", m[0].marks);
+    }
+    d.h.state_mut().c.msgs.push(Msg::Undo(true, 1));
+    d.settle();
+    assert!(*d.app().c.d.doc.truth_ref() == applied);
     d.press("Undo apply");
     assert!(
         *d.app().c.d.doc.truth_ref() == t0,
@@ -952,6 +973,60 @@ fn flow_run_zoom_applies_to_the_states() {
     d.settle();
     d.press("Apply");
     assert!(*d.app().c.d.doc.truth_ref() == t1);
+    assert!(d.run(k).applied.is_none() && d.run(k).note.is_some());
+}
+
+/// フォーカスカーブ: 一覧から選ぶ → 動かす群と近い方の物体距離が無いと回せない → 回す → 表と図 → 「適用」でフォーカスの動きが
+/// 文書に入る → 取り消す・もう一度適用 → システムを変えた後は入れずに理由を出す
+#[test]
+fn flow_run_focus_curve_becomes_a_motion() {
+    let mut d = Drive::new("run focus curve", open(P6));
+    let k = RunKind::FocusCurve;
+    d.menu(&["Run", "Focus curve"]);
+    assert_eq!(d.app().c.d.p.run_kind, k);
+    assert!(d.app().c.run_ready(k).is_err());
+    d.press("Add group shift");
+    d.press("front.shift");
+    assert!(d.app().c.run_ready(k).unwrap_err().contains("nearest"));
+    d.type_into("Nearest object distance [mm]", 0, "500");
+    d.h.state_mut().c.d.p.focus.points = 4;
+    d.settle();
+    d.press_run();
+    assert_eq!(d.run(k).error(), None);
+    let Some(RunResult::FocusCurve(r)) = d.run(k).result.result.clone() else {
+        panic!("[run focus curve] no result");
+    };
+    assert_eq!(
+        (r.moved.as_slice(), r.curves.len()),
+        (&["front.shift".to_string()][..], 1)
+    );
+    d.expect("Focus curve #1", "no result");
+    assert!(d.says("∞"), "[run focus curve] no table");
+    d.one_line("Focus curve #1", &["More actions", "Apply"]);
+    let t0 = d.app().c.d.doc.truth_ref().clone();
+    d.press("Apply");
+    assert_eq!(
+        d.app().c.d.doc.truth_ref().motions,
+        std::slice::from_ref(&r.motion)
+    );
+    assert!(d.run(k).applied.is_some() && d.run(k).outdated.is_none());
+    d.press("Undo apply");
+    assert!(
+        *d.app().c.d.doc.truth_ref() == t0,
+        "[run focus curve] not reverted"
+    );
+    d.press("Apply");
+    // 設定は文書と一緒に保存される
+    let kept = d.app().c.d.p.sets().design();
+    assert_eq!(kept["focus_curve"]["near"], "500");
+    d.press("Undo apply");
+    let mut t1 = t0.clone();
+    t1.aperture.value *= 0.9;
+    let ops = lensbench_project::doc_ops::diff(&t0, &t1).unwrap();
+    d.h.state_mut().c.apply_doc_ops(&ops).unwrap();
+    d.settle();
+    d.press("Apply");
+    assert!(d.app().c.d.doc.truth_ref().motions.is_empty());
     assert!(d.run(k).applied.is_none() && d.run(k).note.is_some());
 }
 

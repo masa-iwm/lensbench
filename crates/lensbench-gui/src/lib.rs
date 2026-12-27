@@ -36,6 +36,7 @@ mod figure_view;
 mod figures;
 mod files;
 mod fill;
+mod focus_panel;
 mod glass_edit;
 mod i18n;
 mod json_view;

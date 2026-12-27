@@ -2,11 +2,12 @@
 //! 履歴の引き出し。種類は文書に 1 つ（[`DocPanels::run_kind`]）で、どこで替えても同じ種類になる
 
 use super::*;
-use crate::{optim_panel as op, swap_panel as sp, thermal_panel as hp, tol_panel as tp};
 use crate::{
+    focus_panel as fp,
     run_data::{auto_apply_label, RunResult},
     zoom_panel as zp,
 };
+use crate::{optim_panel as op, swap_panel as sp, thermal_panel as hp, tol_panel as tp};
 use lensbench_docedit::runs::RunTable;
 use lensbench_gui_kit::widgets::menu;
 use lensbench_gui_model::run_out::{opt::term_vals, plan_line};
@@ -99,6 +100,10 @@ impl Core {
             }
             RunKind::Swap => sp::settings(ui, &mut self.d.p.swap),
             RunKind::Zoom => zp::settings(ui, &mut self.d.p.zoom),
+            RunKind::FocusCurve => {
+                let truth = self.d.doc.truth_ref();
+                fp::settings(ui, &mut self.d.p.focus, truth);
+            }
             RunKind::Tolerance => tp::settings(ui, &mut self.d.p.tol),
             RunKind::Thermal => hp::settings(ui, &mut self.d.p.thermal),
             RunKind::Nsc | RunKind::Pst | RunKind::Ghost => self.run_ana_settings(ui, k),
@@ -180,6 +185,10 @@ impl Core {
                     (RunTable::Variables, RunKind::Zoom) => {
                         ui.horizontal(&mut head);
                         fill = zp::tables(ui, &mut p.zoom, &mut p.run_sheets.zoom, &zoom_cands, &sys, truth);
+                    }
+                    (RunTable::Variables, RunKind::FocusCurve) => {
+                        ui.horizontal(&mut head);
+                        fp::table(ui, &mut p.focus, &mut p.run_sheets.focus, &sys, truth);
                     }
                     (RunTable::Variables, RunKind::Tolerance) => {
                         let note = tr("For each trial, compensators are re-fitted on the merit function (focus gap, group shift, etc.).");

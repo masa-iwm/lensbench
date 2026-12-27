@@ -27,6 +27,9 @@ fn apply_tip(k: RunKind) -> Option<&'static str> {
     match k {
         RunKind::Optimize => Some(tr("Put the optimized values into the system")),
         RunKind::Zoom => Some(tr("Put the solved values into the states of the system")),
+        RunKind::FocusCurve => Some(tr(
+            "Put the curve into the document as its focus motion (replaces the one it has)",
+        )),
         _ => None,
     }
 }
@@ -175,7 +178,7 @@ impl Core {
         let mut acts = Vec::new();
         let mut item = |ui: &mut Ui, on: bool, name: &str, tip: &str, act: RunAct| {
             let b = ui.add_enabled(on, egui::Button::new(name));
-            if b.on_hover_text(tip).clicked() {
+            if b.on_hover_text(tip).on_disabled_hover_text(tip).clicked() {
                 acts.push(act);
                 ui.close();
             }
@@ -202,6 +205,12 @@ impl Core {
                 tr("Adds a card of this analysis with the settings of this run. The card follows the current system"),
                 RunAct::Board(no),
             );
+        }
+        if k == RunKind::Zoom {
+            // 状態に入れた値から作る
+            let on = r.applied.is_some() && runs.last_applied(no);
+            let (name, tip) = lensbench_gui_model::run_apply::motion::zoom_label();
+            item(ui, on, name, tip, RunAct::Motion(no));
         }
         if k == RunKind::Thermal {
             item(
