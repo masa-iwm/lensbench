@@ -193,32 +193,10 @@ impl Core {
 
     /// 見るパラメータ name を動きの位置が決めていれば、位置での値
     pub(super) fn moved_param(&self, name: &str) -> Option<f64> {
-        let name = name.trim();
-        if let Some(m) = self.d.pos.at.moved(name) {
-            return m.value;
-        }
-        if !self.d.pos.at.moving() {
+        let d = &self.d;
+        if !d.pos.at.moving() {
             return None;
         }
-        // 文書に値のある名前は、住所がそのまま名前（上）。ほかは面の表の値
-        if let Some((id, i)) = lensbench_gui_model::run_set::var_names::motion(name) {
-            let k = match i {
-                0 | 1 => format!("{id}.decenter/{i}"),
-                2..=4 => format!("{id}.tilt/{}", i - 2),
-                _ => return None,
-            };
-            return self.d.pos.at.moved(&k)?.value;
-        }
-        if lensbench_gui_model::run_set::placed::get(&self.d.doc.mark_ref(), name).is_some() {
-            return None;
-        }
-        let n = lensbench_gui_model::run_set::var_names::to_system(&self.param_sys(), name);
-        let n = n.unwrap_or_else(|| name.to_string());
-        let (j, k) = n.split_once('.')?;
-        let r = self.d.sys.ld_rows.get(j.parse::<usize>().ok()?)?;
-        if k == "t" && r.moved.contains_key("t") {
-            return Some(r.shown().gap());
-        }
-        r.moved.get(k)?.as_f64()
+        (d.pos.at).param(name, &d.doc.mark_ref(), &self.param_sys(), &d.sys.ld_rows)
     }
 }

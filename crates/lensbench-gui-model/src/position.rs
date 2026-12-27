@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 
 use lensbench_core::text::fmt_sig;
+use lensbench_docedit::doc::Doc;
 use lensbench_docedit::doc_edit::find_block;
 use lensbench_gui_base::i18n::tr;
 use lensbench_project::doc_ops::DocOp;
@@ -13,6 +14,9 @@ use lensbench_project::Project;
 use serde_json::{json, Map, Value};
 
 use crate::iris::{self, Iris};
+use crate::lens_data::Row;
+use crate::run_set::names::Sys;
+use crate::run_set::{placed, var_names};
 
 /// 動きの位置（None は無限遠）
 pub type At = Option<f64>;
@@ -158,7 +162,7 @@ pub fn moved_reason() -> String {
 }
 
 /// 文書ごとの、動きと絞りの位置
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Positions {
     /// 選んだ F 値（None は開放）
     pub iris: Option<f64>,
@@ -369,6 +373,36 @@ impl Positions {
     /// 量 name（`G2.shift`・`d12.t`・`object_distance`）を動きの位置が決めていれば、その様子
     pub fn moved(&self, name: &str) -> Option<&Moved> {
         self.moved.get(name)
+    }
+
+    /// 見るパラメータ name（文書 d・名前を引く系 sys・面の表の行 rows）を動きの位置が決めていれば、位置での値
+    pub fn param(&self, name: &str, d: &Doc, sys: &Sys, rows: &[Row]) -> Option<f64> {
+        let name = name.trim();
+        if let Some(m) = self.moved(name) {
+            return m.value;
+        }
+        if !self.moving() {
+            return None;
+        }
+        // 文書に値のある名前は、住所がそのまま名前（上）。ほかは面の表の値
+        if let Some((id, i)) = var_names::motion(name) {
+            let k = match i {
+                0 | 1 => format!("{id}.decenter/{i}"),
+                2..=4 => format!("{id}.tilt/{}", i - 2),
+                _ => return None,
+            };
+            return self.moved(&k)?.value;
+        }
+        if placed::get(d, name).is_some() {
+            return None;
+        }
+        let n = var_names::to_system(sys, name).unwrap_or_else(|| name.to_string());
+        let (j, k) = n.split_once('.')?;
+        let r = rows.get(j.parse::<usize>().ok()?)?;
+        if k == "t" && r.moved.contains_key("t") {
+            return Some(r.shown().gap());
+        }
+        r.moved.get(k)?.as_f64()
     }
 
     /// 動きの位置が決めている量の全部
