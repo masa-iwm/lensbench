@@ -120,7 +120,7 @@ fn apply_ops(cur: &Project, spec: &LoadSpec, ops: Vec<DocOp>) -> Result<Project,
 fn build(sess: &Session, proj: &Project, p: &Value, what: Value) -> Result<Value, RpcErr> {
     let prev = sess.current().ok().map(|(_, s)| s);
     let spec = doc_spec(sess, proj, prev.as_ref(), p)?;
-    let l = read_doc(sess, &spec)?;
+    let l = sess.read_cached(&spec, false)?;
     let mut v = summary(&l.sys, &spec, &l.notes, &l.blocks);
     let h = if prev.is_some() {
         LoadHistory::Push
@@ -191,15 +191,38 @@ fn doc_spec(
     })
 }
 
-/// 文書の作業のファイルを読む。誤りの文の作業のファイルのパスは伏せる
-fn read_doc(sess: &Session, spec: &LoadSpec) -> Result<crate::load::ReadFile, RpcErr> {
-    sess.read_cached(spec, false).map_err(|e| {
-        let mut e = RpcErr::from(e);
-        e.msg = e
-            .msg
-            .replace(&spec.file.display().to_string(), "(document)");
-        e
-    })
+/// 誤りの文から、文書の作業のファイル（一時フォルダの `doc-<番号>.json`）の場所を外す。画面で開いた文書の誤りに、利用者の
+/// 知らないファイルを出さないため。文書の隣として探したファイルは名前だけにする
+pub(super) fn hide_work_file(sess: &Session, mut e: RpcErr) -> RpcErr {
+    e.msg = without_work_dir(e.msg, &work_dir(sess).display().to_string());
+    e
+}
+
+/// [`hide_work_file`] の文の側（`dir` は作業のフォルダ）
+#[doc(hidden)]
+pub fn without_work_dir(mut msg: String, dir: &str) -> String {
+    let mut from = 0;
+    while let Some(i) = msg[from..].find(dir).map(|i| i + from) {
+        let rest = &msg[i + dir.len()..];
+        let Some(name) = rest.strip_prefix(['/', '\\']) else {
+            from = i + dir.len();
+            continue;
+        };
+        let own = name.strip_prefix("doc-").and_then(|n| {
+            let n = n.trim_start_matches(|c: char| c.is_ascii_digit());
+            n.strip_prefix(".json")
+        });
+        let (left, put) = match own {
+            Some(t) => match t.strip_prefix(": ") {
+                Some(t) => (t.len(), ""),
+                None => (t.len(), "(document)"),
+            },
+            None => (name.len(), ""),
+        };
+        msg.replace_range(i..msg.len() - left, put);
+        from = i + put.len();
+    }
+    msg
 }
 
 /// 文書の作業のフォルダを消す（場を捨てるとき・プロセスを終えるとき。無ければ何もしない）

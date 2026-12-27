@@ -42,6 +42,8 @@ mod open_doc;
 mod palette_items;
 mod panels;
 mod params;
+mod print_shot;
+use print_shot::PrintShot;
 mod record;
 mod report_ui;
 mod result;
@@ -378,8 +380,8 @@ struct Core {
     glass_swaps: Option<glasses_ui::SwapWin>,
     /// 図を画像にする（パネル、写すか、解析の名前）。画面の写しが届いたら切り出す
     shot: Option<(u64, bool, String)>,
-    /// 印刷する図（パネル、解析の名前、見出し）。画面の写しが届いたら切り出して印刷のページを開く
-    print_shot: Option<(u64, String, lensbench_gui_model::print::PrintDoc)>,
+    /// 印刷する図。次に描くときに紙の図にして印刷のページを開く
+    print_shot: Option<PrintShot>,
     /// 名前を付けて残す物（カードの組・控え）と、打っている名前の窓
     name_dlg: Option<board_sets::NameDlg>,
     /// 別の窓の中を描いている（条件の札と計算の印を出す）
@@ -441,8 +443,6 @@ pub(crate) struct App {
     /// 窓を閉じるのを止めたところ（[`App::hold_close`]。次に画面を描くときに、値を決めるか保存を聞く）
     close_held: bool,
     held: held_output::HeldOutput,
-    /// 引きずっているタブと、最後のポインターの位置（本体の窓の座標）
-    dragging_tab: Option<(u64, egui::Pos2)>,
     /// 履歴の引き出しを開いているか、開くボタンの所（このフレームで出していなければ None）
     history_open: bool,
     history_at: Option<egui::Rect>,
@@ -1417,7 +1417,6 @@ impl App {
             found: Default::default(),
             wins: Default::default(),
             held: Default::default(),
-            dragging_tab: None,
             history_open: false,
             history_at: None,
             areas_ui: Default::default(),
@@ -1591,8 +1590,7 @@ impl App {
             panel
         };
         widgets::fig_nav::clear_shot(ctx, fig);
-        let ppp = ctx.pixels_per_point();
-        let Some(part) = r.and_then(|r| image_util::crop_image(&img, r, ppp)) else {
+        let Some(part) = r.and_then(|r| img.crop(r)) else {
             return;
         };
         // 注意は図に描かないので、図だけで人に渡るときは下に書き足す
@@ -1618,40 +1616,6 @@ impl App {
                 Err(e) => c.fail(format!("{}: {e}", p.display())),
             }
         });
-    }
-
-    /// 印刷の図の写しが届いたら切り出して印刷のページを開く。写しを使ったら true
-    fn take_print_shot(&mut self, ctx: &egui::Context) -> bool {
-        if self.c.print_shot.is_none() {
-            return false;
-        }
-        let Some(img) = image_util::take_screenshot(ctx) else {
-            return true;
-        };
-        let Some((id, cmd, mut doc)) = self.c.print_shot.take() else {
-            return true;
-        };
-        let ppp = ctx.pixels_per_point();
-        match self
-            .c
-            .fig_rects
-            .get(&id)
-            .and_then(|r| image_util::crop_image(&img, *r, ppp))
-            .ok_or_else(|| tr("The figure is not on the screen").to_string())
-            .and_then(|part| image_util::png_bytes(&part))
-        {
-            Ok(b) => {
-                doc.png = Some(b);
-                doc.notes = self.c.figure_notes(ctx, id);
-                self.c.finish_print(ctx, &cmd, doc);
-            }
-            Err(e) => self.c.fail(e),
-        }
-        // 同じ写しを待っていたほかの頼み（図の画像のコピーなど）は写しを頼み直す
-        if self.c.shot.is_some() || widgets::fig_nav::pending_shot(ctx).is_some() {
-            image_util::request_screenshot(ctx);
-        }
-        true
     }
 }
 
@@ -1695,6 +1659,7 @@ impl eframe::App for App {
         self.tour_frame(ctx);
         self.flush_fx(ctx);
         widgets::soft_kbd::end_frame(ctx);
+        image_util::shoot_window(ctx);
         self.held.keep(ctx);
         timing::frame_done(ctx, t0);
         self.perf_frame(ctx, t0);

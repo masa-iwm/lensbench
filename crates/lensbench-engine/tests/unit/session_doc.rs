@@ -25,3 +25,33 @@ fn sweep_removes_work_dirs_of_gone_processes() {
     assert!(own.exists() && alive.exists() && other.exists() && old_alive.exists());
     let _ = std::fs::remove_dir_all(&root);
 }
+
+/// 誤りの文から作業のファイルの場所だけが消え、理由と、ほかのファイルの名前は残る（Windows の区切りでも）
+#[test]
+fn messages_leave_out_the_work_file() {
+    for (dir, sep) in [
+        ("/tmp/lensbench-serve-7-1", '/'),
+        (r"C:\T\lensbench-serve-7-1", '\\'),
+    ] {
+        for (from, to) in [
+            (format!("{dir}{sep}doc-12.json: no state 1"), "no state 1"),
+            (
+                format!("path A: {dir}{sep}doc-0.json: x: {dir}{sep}doc-0.json: y"),
+                "path A: x: y",
+            ),
+            (
+                format!("cannot read {dir}{sep}doc-3.json"),
+                "cannot read (document)",
+            ),
+            (
+                format!("{dir}{sep}lens.zmx: no such file"),
+                "lens.zmx: no such file",
+            ),
+        ] {
+            assert_eq!(without_work_dir(from, dir), to);
+        }
+        // 番号の違う場のフォルダは、そのまま
+        let other = format!("{dir}2{sep}doc-1.json: x");
+        assert_eq!(without_work_dir(other.clone(), dir), other);
+    }
+}

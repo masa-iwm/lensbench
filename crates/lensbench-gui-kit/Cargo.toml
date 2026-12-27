@@ -21,6 +21,8 @@ serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 egui = { version = "0.38", default-features = false }
 egui_extras = { version = "0.38", default-features = false }
 egui_plot = "0.39"
+# 別の窓の写し（eframe の glow が窓の写しの頼みを処理するのは本体の窓だけ）
+egui_glow = { version = "0.38", default-features = false }
 ab_glyph = "0.2"
 png = "0.18"
 

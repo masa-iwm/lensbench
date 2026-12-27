@@ -324,6 +324,7 @@ impl App {
         }
         st.sel_rev = rev;
         st.esc_busy = self.palette.open
+            || self.wins.dragging()
             || self.c.help_open
             || ctx.text_edit_focused()
             || egui::Popup::is_any_open(ctx)

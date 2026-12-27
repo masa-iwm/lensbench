@@ -551,3 +551,18 @@ fn write_says_which_settings_stay_out_of_the_zmx() {
     assert_eq!(said(json!({})), "[]");
     std::fs::remove_dir_all(&dir).ok();
 }
+
+/// 文書の解析の誤りの文に、中で書いた作業のファイルの場所が出ない（状態の無い文書で状態 1 と 2 の干渉縞）
+#[test]
+fn analysis_errors_leave_out_the_work_file() {
+    let sv = Session::new();
+    let dirs = [path("tests/glass")];
+    call(
+        &sv,
+        "doc_set",
+        json!({ "project": sample(), "glass_dirs": dirs }),
+    );
+    let ask = json!({ "cmd": "interference", "beam1": "1", "beam2": "2" });
+    let e = sv.call("analyze", &ask, None).unwrap_err().message;
+    assert!(e.contains('1') && !e.contains("lensbench-serve"), "{e}");
+}

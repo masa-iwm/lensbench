@@ -1027,6 +1027,7 @@ fn dispatch_req(
             catch_panic(|| {
                 lensbench_core::par::with_cancel(Some(&tok), || run::run(sess, req, bins))
             })
+            .map_err(|e| doc::hide_work_file(sess, e))
         })
     };
     if access != Access::Long {

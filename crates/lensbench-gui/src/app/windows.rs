@@ -33,6 +33,8 @@ pub(super) struct Wins {
     raise: Option<WinKey>,
     /// パレットを中に出している窓（None は本体）
     pub(super) palette: Option<WinKey>,
+    /// 引きずっているタブ
+    drag: Option<TabDrag>,
     /// 引きずっているタブを今離すと足される窓
     drop: Option<u64>,
     /// 窓の欄に書いている途中に届いた操作
@@ -50,6 +52,52 @@ pub(super) struct Wins {
     /// 起動のときに開き直した窓と、描いた回数。本体の窓は後から出て重なるので、出た後に前に出す
     reopened: std::collections::HashMap<WinKey, u8>,
 }
+
+/// 引きずっているタブ（カードなら題）
+struct TabDrag {
+    /// パネル
+    id: u64,
+    /// 押した窓（None は本体）
+    from: Option<u64>,
+    /// 最後のポインターの位置（画面の座標）
+    at: egui::Pos2,
+    /// 押した窓の外まで来ている
+    outside: bool,
+    /// Esc でやめた（ボタンを離すまで、押したままの所から始め直さない）
+    stopped: bool,
+}
+
+/// 窓 1 つの、このフレームのポインターとキー
+struct Seen {
+    pos: Option<egui::Pos2>,
+    /// 窓の中身の範囲（窓の座標）と、その左上の画面の座標
+    rect: egui::Rect,
+    base: egui::Vec2,
+    down: bool,
+    esc: bool,
+}
+
+impl Seen {
+    fn of(ctx: &egui::Context) -> Seen {
+        // カードを引きずっている間の Esc は egui が先に取るので、届いた出来事を見る
+        let esc = |e: &egui::Event| {
+            let egui::Event::Key { key, pressed, .. } = e else {
+                return false;
+            };
+            *key == Key::Escape && *pressed
+        };
+        ctx.input(|i| Seen {
+            pos: i.pointer.latest_pos(),
+            rect: i.content_rect(),
+            base: (i.viewport().inner_rect).map_or(egui::Vec2::ZERO, |o| o.min.to_vec2()),
+            down: i.pointer.any_down(),
+            esc: i.raw.events.iter().any(esc),
+        })
+    }
+}
+
+/// タブを足せる窓の番号・位置・大きさ（後に出した方が後ろ）
+type Places = Vec<(u64, WinPlace)>;
 
 /// 起動のときに開き直した窓を前に出すまでに描くフレーム数
 const REOPEN_RAISE_AFTER: u8 = 3;
@@ -84,6 +132,46 @@ impl Wins {
         }
         #[cfg(target_arch = "wasm32")]
         let _ = frame;
+    }
+
+    /// タブを引きずっている（Esc は引きずるのをやめるのに使う）
+    pub(super) fn dragging(&self) -> bool {
+        self.drag.as_ref().is_some_and(|d| !d.stopped)
+    }
+
+    /// 窓 from（None は本体）の中で押しているタブ started を追う。押した窓の外で離したら、そのタブと画面の位置
+    fn pull(
+        &mut self,
+        ctx: &egui::Context,
+        (from, s): (Option<u64>, &Seen),
+        started: Option<u64>,
+        wins: &Places,
+    ) -> Option<(u64, egui::Pos2)> {
+        let new = started.filter(|id| self.drag.as_ref().is_none_or(|d| d.id != *id));
+        if let Some((id, p)) = new.zip(s.pos) {
+            self.drag = Some(TabDrag {
+                id,
+                from,
+                at: p + s.base,
+                outside: false,
+                stopped: false,
+            });
+        }
+        let d = self.drag.as_mut().filter(|d| d.from == from)?;
+        d.stopped |= s.esc;
+        if let Some(p) = s.pos.filter(|_| s.down) {
+            // 外へ出たときの位置が届かない環境もあるので、縁まで来ていれば外とみなす
+            (d.at, d.outside) = (p + s.base, !s.rect.shrink(4.0).contains(p));
+        }
+        let out = d.outside && !d.stopped;
+        self.drop = (out.then(|| drop_target(wins, from, d.at))).flatten();
+        if s.down {
+            if out {
+                ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
+            }
+            return None;
+        }
+        self.drag.take().filter(|_| out).map(|d| (d.id, d.at))
     }
 
     /// 次に描くとき前に出す
@@ -189,6 +277,7 @@ impl Wins {
                 msgs.extend(pick.map(|m| from_window(key, m)));
             }
             msgs.extend(super::frame::late_input_msg(ctx));
+            lensbench_gui_kit::image_util::shoot_window(ctx);
             let (outer, inner) = ctx.input(|i| {
                 let v = i.viewport();
                 (v.outer_rect, v.inner_rect)
@@ -303,14 +392,15 @@ pub(super) fn area_windows(
     }
 }
 
-/// パネルの窓の中身: 2 枚以上ならタブの行、その下に表のパネル
-fn panes_body(c: &mut Core, w: &mut OsWin, ui: &mut Ui, msgs: &mut Vec<Msg>) {
+/// パネルの窓の中身: 2 枚以上ならタブの行、その下に表のパネル。押しているタブを返す
+fn panes_body(c: &mut Core, w: &mut OsWin, ui: &mut Ui, msgs: &mut Vec<Msg>) -> Option<u64> {
+    let mut held = None;
     if w.tabs.len() > 1 {
-        tab_row(w, ui, msgs);
+        held = tab_row(w, ui, msgs);
     }
     w.shown = w.shown.min(w.tabs.len().saturating_sub(1));
     let Some(t) = w.tabs.get_mut(w.shown) else {
-        return;
+        return held;
     };
     let pane = &mut t.pane;
     c.in_window = true;
@@ -331,10 +421,12 @@ fn panes_body(c: &mut Core, w: &mut OsWin, ui: &mut Ui, msgs: &mut Vec<Msg>) {
             });
     });
     c.in_window = false;
+    held
 }
 
-/// 窓のタブの行。押すと表に、× で 1 枚だけ本体に戻す
-fn tab_row(w: &mut OsWin, ui: &mut Ui, msgs: &mut Vec<Msg>) {
+/// 窓のタブの行。押すと表に、× で 1 枚だけ本体に戻す。窓の外へ引きずれるように、押しているタブを返す
+fn tab_row(w: &mut OsWin, ui: &mut Ui, msgs: &mut Vec<Msg>) -> Option<u64> {
+    let mut held = None;
     let size = egui::vec2(ui.available_width(), HEAD);
     let (row, _) = ui.allocate_exact_size(size, egui::Sense::hover());
     head_fill(ui, row);
@@ -348,8 +440,12 @@ fn tab_row(w: &mut OsWin, ui: &mut Ui, msgs: &mut Vec<Msg>) {
         ui.horizontal_centered(|ui| {
             for (k, t) in w.tabs.iter().enumerate() {
                 let name = t.pane.title();
-                if ui.selectable_label(k == w.shown, &name).clicked() {
+                let tab = ui.selectable_label(k == w.shown, &name);
+                if tab.clicked() {
                     w.shown = k;
+                }
+                if tab.is_pointer_button_down_on() {
+                    held = Some(t.pane.id);
                 }
                 let tip = trf("Move {} back to the main window", &[&name]);
                 let x = ui.add(egui::Button::new("✖").small().frame(false));
@@ -360,6 +456,7 @@ fn tab_row(w: &mut OsWin, ui: &mut Ui, msgs: &mut Vec<Msg>) {
             }
         });
     });
+    held
 }
 
 /// 開いている窓 `wins` にタブとして足す項目（無ければ何も出さない）。選んだ窓の番号を返す
@@ -374,15 +471,15 @@ pub(super) fn join_menu(ui: &mut Ui, wins: &[(u64, String)]) -> Option<u64> {
     to
 }
 
-/// 画面の点 p で引きずったタブを離すと足される窓（題の帯かタブの行の上。重なっていれば後に出した方）
-fn drop_target(wins: &[OsWin], p: egui::Pos2) -> Option<u64> {
-    let hit = |w: &&OsWin| {
-        w.place.pos.is_some_and(|[x, y]| {
-            let size = egui::vec2(w.place.size[0], DROP_H);
-            egui::Rect::from_min_size(egui::pos2(x, y), size).contains(p)
+/// 画面の点 p で、窓 from のタブを離すと足される窓（題の帯かタブの行の上。重なっていれば後に出した方）
+fn drop_target(wins: &Places, from: Option<u64>, p: egui::Pos2) -> Option<u64> {
+    let hit = |(id, w): &&(u64, WinPlace)| {
+        w.pos.is_some_and(|[x, y]| {
+            let size = egui::vec2(w.size[0], DROP_H);
+            Some(*id) != from && egui::Rect::from_min_size(egui::pos2(x, y), size).contains(p)
         })
     };
-    wins.iter().rev().find(hit).map(|w| w.id)
+    wins.iter().rev().find(hit).map(|w| w.0)
 }
 
 impl Core {
@@ -498,65 +595,73 @@ impl App {
         }
     }
 
-    /// タブを本体の窓の外まで引きずって離したら、別の窓に出す（離した所に。別の窓のタブの行の上ならその窓に足す）
+    /// 今の文書のパネルの窓の場所
+    fn places(&self) -> Places {
+        let wins = self.c.d.lay.wins.iter();
+        wins.map(|w| (w.id, w.place)).collect()
+    }
+
+    /// タブを本体の窓の外まで引きずって離したら、別の窓に出す。Esc でやめる
     pub(super) fn drag_out(&mut self, ctx: &egui::Context, started: Option<u64>) {
-        let (pos, screen, inner, down) = ctx.input(|i| {
-            (
-                i.pointer.latest_pos(),
-                i.content_rect(),
-                i.viewport().inner_rect,
-                i.pointer.any_down(),
-            )
-        });
-        if let Some(id) = started {
-            if self.dragging_tab.map(|t| t.0) != Some(id) {
-                self.dragging_tab = pos.map(|p| (id, p));
-            }
+        let (s, places) = (Seen::of(ctx), self.places());
+        // 引いている間に、押した窓が閉じたか、文書が替わって隠れた
+        let gone = |d: &mut TabDrag| d.from.is_some_and(|w| places.iter().all(|p| p.0 != w));
+        if self.wins.drag.take_if(gone).is_some() {
+            self.wins.drop = None;
         }
-        // 外へ出たときの位置が届かない環境もあるので、縁まで来ていれば外とみなす
-        let outside = |p: egui::Pos2| !screen.shrink(4.0).contains(p);
-        let base = inner.map_or(egui::Vec2::ZERO, |o| o.min.to_vec2());
-        self.wins.drop = (self.dragging_tab.map(|t| t.1))
-            .filter(|p| outside(*p))
-            .and_then(|p| drop_target(&self.c.d.lay.wins, p + base));
-        if down {
-            if let (Some(t), Some(p)) = (self.dragging_tab.as_mut(), pos) {
-                t.1 = p;
-                if outside(p) {
-                    ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
-                }
-            }
-            return;
+        if let Some((id, p)) = self.wins.pull(ctx, (None, &s), started, &places) {
+            self.drop_tab(id, p);
         }
-        // 引きずり終えた: 最後の位置が本体の外なら
-        let Some((id, p)) = self.dragging_tab.take().filter(|t| outside(t.1)) else {
-            return;
-        };
+    }
+
+    /// 引きずったタブを画面の点 p で離した: 別の窓のタブの行の上ならその窓に足し、ほかは離した所の新しい窓に
+    fn drop_tab(&mut self, id: u64, p: egui::Pos2) {
         match self.wins.drop.take() {
             Some(w) => self.detach(id, Some(w)),
-            None => self.detach_at(id, Some((p + base - egui::vec2(40.0, 12.0)).into())),
+            None => self.detach_at(id, Some((p - egui::vec2(40.0, 12.0)).into())),
         }
     }
 
     /// パネルを別の窓に出す（win の窓のタブに足す。None は新しい窓）
     pub(super) fn detach(&mut self, id: u64, win: Option<u64>) {
-        let lay = &mut self.c.d.lay;
-        let Some(k) = win.and_then(|w| lay.wins.iter().position(|x| x.id == w)) else {
+        let lay = &self.c.d.lay;
+        let Some(to) = win.filter(|w| lay.wins.iter().any(|x| x.id == *w)) else {
             return self.detach_at(id, None);
         };
-        // 本体のパネルだけを取り出すので、窓の番号は変わらない
-        if let Some((pane, home)) = lay.take(id) {
-            lay.wins[k].push(WinTab { pane, home });
-            self.wins.raise(WinKey::Panes(lay.wins[k].id));
+        if lay.wins.iter().any(|w| w.id == to && w.has(id)) {
+            return;
         }
+        let Some(t) = self.take_out(id) else {
+            return;
+        };
+        if let Some(w) = self.c.d.lay.wins.iter_mut().find(|w| w.id == to) {
+            w.push(t);
+            self.wins.raise(WinKey::Panes(to));
+        }
+    }
+
+    /// パネルを、本体か別の窓から取り出す（空いた窓は閉じる）
+    fn take_out(&mut self, id: u64) -> Option<WinTab> {
+        let lay = &mut self.c.d.lay;
+        let from = lay.wins.iter().find(|w| w.has(id)).map(|w| w.id);
+        let (pane, home) = lay.take(id)?;
+        if let Some(w) = from.filter(|w| lay.wins.iter().all(|x| x.id != *w)) {
+            self.wins.forget(WinKey::Panes(w));
+        }
+        Some(WinTab { pane, home })
     }
 
     /// パネルを新しい窓に出す。大きさは同じ種類の窓で最後に使ったもの、pos が無ければ位置も（もう窓があればずらす）
     fn detach_at(&mut self, id: u64, pos: Option<[f32; 2]>) {
-        let Some((pane, home)) = self.c.d.lay.take(id) else {
+        // 1 枚だけの窓のパネルは、もうその窓に出ている
+        let alone = |w: &OsWin| w.has(id) && w.tabs.len() == 1;
+        if self.c.d.lay.wins.iter().any(alone) {
+            return;
+        }
+        let Some(tab) = self.take_out(id) else {
             return;
         };
-        let (k, placed) = (&pane.kind, pos.is_some());
+        let k = &tab.pane.kind;
         let mut place = (self.c.s.frame).pane_window(k.window_key(), k.window_size());
         place.pos = pos.or(place.pos);
         while let Some(p) = place.pos.as_mut().filter(|p| {
@@ -566,16 +671,12 @@ impl App {
         }) {
             *p = [p[0] + 28.0, p[1] + 28.0];
         }
-        self.add_window(vec![WinTab { pane, home }], place, placed);
+        self.add_window(vec![tab], place);
     }
 
-    /// placed は、利用者が離した所に出すか（画面の端にかかっても動かさない）
-    fn add_window(&mut self, tabs: Vec<WinTab>, place: WinPlace, placed: bool) {
+    /// 新しい窓。画面の端で離して窓が画面からはみ出すときは、出した後に中へ収める（[`on_screen::keep`]）
+    fn add_window(&mut self, tabs: Vec<WinTab>, place: WinPlace) {
         let id = self.c.new_id();
-        if placed {
-            let key = Some(WinKey::Panes(id));
-            self.wins.keepers.entry(key).or_default().by_hand(true, 0.0);
-        }
         self.c.d.lay.wins.push(OsWin {
             id,
             tabs,
@@ -623,7 +724,7 @@ impl App {
                 pos: Some((r.min + base).into()),
                 size: [r.width().max(WINDOW_MIN[0]), r.height().max(280.0)],
             };
-            self.add_window(tabs, place, true);
+            self.add_window(tabs, place);
         }
     }
 
@@ -635,9 +736,10 @@ impl App {
         let ids: Vec<u64> = self.c.d.lay.wins.iter().map(|w| w.id).collect();
         let items = self.window_palette(|k| ids.iter().any(|&id| k == WinKey::Panes(id)));
         let doc = self.window_doc();
+        let places = self.places();
         let mut pal = (&mut self.palette, &items[..]);
         let mut wins = std::mem::take(&mut self.c.d.lay.wins);
-        let mut back = Vec::new();
+        let (mut back, mut dropped) = (Vec::new(), None);
         for w in &mut wins {
             // Web 版: 別のタブに出したパネルは描かない
             #[cfg(target_arch = "wasm32")]
@@ -649,8 +751,10 @@ impl App {
             let over = self.wins.drop == Some(w.id);
             let c = &mut self.c;
             let mut msgs = Vec::new();
+            let mut held = None;
             let out = (self.wins).show(ctx, key, spec, &mut pal, &mut msgs, |ui, msgs| {
-                panes_body(c, w, ui, msgs);
+                let tab = panes_body(c, w, ui, msgs);
+                held = Some((Seen::of(ui.ctx()), tab));
                 if over {
                     // 今離すとこの窓のタブになる
                     let r = ui.ctx().content_rect();
@@ -659,6 +763,10 @@ impl App {
                 }
             });
             self.c.msgs.extend(msgs);
+            if let Some((s, tab)) = held {
+                let end = self.wins.pull(ctx, (Some(w.id), &s), tab, &places);
+                dropped = dropped.or(end);
+            }
             if let Some(p) = out.place.filter(|p| *p != w.place) {
                 w.place = p;
                 if let Some(k) = w.tabs.first().map(|t| t.pane.kind.window_key()) {
@@ -676,6 +784,9 @@ impl App {
         for id in back {
             self.c.d.lay.close_window(id);
             self.wins.forget(WinKey::Panes(id));
+        }
+        if let Some((id, p)) = dropped {
+            self.drop_tab(id, p);
         }
         board_ui::card_edit_out(&mut self.c.d.p.board_ui, &mut self.c.d.lay.areas);
     }
@@ -713,20 +824,20 @@ mod tests {
     /// 引きずったタブは、窓の題とタブの行の上で離したときだけその窓に足す（中身の上や外なら新しい窓）
     #[test]
     fn a_tab_joins_the_window_under_its_heading() {
-        let win = |id: u64, x: f32| OsWin {
-            id,
-            tabs: Vec::new(),
-            shown: 0,
-            place: WinPlace {
+        let win = |id: u64, x: f32| {
+            let place = WinPlace {
                 pos: Some([x, 100.0]),
                 size: [400.0, 300.0],
-            },
+            };
+            (id, place)
         };
-        let wins = [win(1, 0.0), win(2, 300.0)];
-        let at = |x: f32, y: f32| drop_target(&wins, egui::pos2(x, y));
+        let wins = vec![win(1, 0.0), win(2, 300.0)];
+        let at = |x: f32, y: f32| drop_target(&wins, None, egui::pos2(x, y));
         assert_eq!(at(50.0, 120.0), Some(1));
         assert_eq!(at(350.0, 120.0), Some(2), "the later window is on top");
         assert_eq!(at(50.0, 300.0), None, "over the contents");
         assert_eq!(at(50.0, 90.0), None);
+        let own = drop_target(&wins, Some(2), egui::pos2(350.0, 120.0));
+        assert_eq!(own, Some(1), "the window the tab comes from");
     }
 }

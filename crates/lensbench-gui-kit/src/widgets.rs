@@ -302,8 +302,9 @@ fn tool_tip(t: Tool) -> &'static str {
 
 /// [`pan_zoom`] の右下の道具と、囲んでいる枠を描く（図を描いた後に呼ぶ）
 pub fn paint_zoom_tools(ui: &Ui, resp: &Response) {
-    // 図の画像を写す間は道具・案内を描かない
-    if fig_nav::pending_shot(ui.ctx()).is_some_and(|s| s.fig == resp.id) {
+    // 図の画像を写す間（印刷の間は操作を止めてある）は道具・案内を描かない
+    let shot = fig_nav::pending_shot(ui.ctx()).is_some_and(|s| s.fig == resp.id);
+    if shot || !ui.is_enabled() {
         return;
     }
     fig_nav::paint_hint(ui, resp);

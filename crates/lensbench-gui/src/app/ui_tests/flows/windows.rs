@@ -111,6 +111,149 @@ fn flow_window_of_cards_holds_tabs() {
     assert_eq!(order(&d), first);
 }
 
+/// カードの題と表のタブを窓の外まで引いて離すと別の窓に出る。途中の Esc でやめ、押したまま動かし続けても出ない。
+/// 別の窓の中のタブも同じ
+#[test]
+fn flow_a_tab_is_pulled_out_and_stopped_with_esc() {
+    let mut d = Drive::new("window drag", open(A0));
+    let (spot, mtf) = (d.card_id("spot"), d.card_id("mtf"));
+    // 前に出した窓の頭に重ならない所で離す
+    let out = |y: f32| egui::pos2(-60.0, y);
+    let card = crate::layout::analysis_label("spot");
+    let tab = Some(egui::accesskit::Role::Tab);
+    for (n, (label, role)) in [(&*card, None), ("States", tab)].into_iter().enumerate() {
+        let out = out(200.0 + 200.0 * n as f32);
+        let from = d.find(label, role).center();
+        d.drag_and_hold(from, out);
+        d.h.key_press(egui::Key::Escape);
+        d.h.run_steps(2);
+        d.h.hover_at(out - egui::vec2(20.0, 0.0));
+        d.h.run_steps(2);
+        d.release(out);
+        assert_eq!(wins(&d), n, "{label}: Esc stops it");
+        let from = d.find(label, role).center();
+        d.drag(from, out);
+        assert_eq!(wins(&d), n + 1, "{label}: pulled out");
+    }
+    let win = d.app().c.d.lay.wins[0].id;
+    d.h.state_mut().c.msgs.push(Msg::ToWindow(mtf, Some(win)));
+    d.settle();
+    assert_eq!(d.app().c.d.lay.wins[0].tabs.len(), 2);
+    // 窓を作れない環境の窓は本体の中なので、本体の外まで
+    let from = d.find_last(&card).center();
+    d.drag(from, out(600.0));
+    let l = &d.app().c.d.lay.wins;
+    assert_eq!(l.len(), 3);
+    assert!(l.iter().any(|w| w.tabs.len() == 1 && w.has(spot)));
+    assert!(l.iter().any(|w| w.id == win && !w.has(spot) && w.has(mtf)));
+    // 別の窓から別の窓へ。空いた窓は閉じる
+    d.h.state_mut().c.msgs.push(Msg::ToWindow(spot, Some(win)));
+    d.settle();
+    assert_eq!(wins(&d), 2);
+    assert_eq!(d.app().c.d.lay.wins[0].front().map(|p| p.id), Some(spot));
+}
+
+/// 開いた印刷のページの中身（まだなら None）
+fn printed(d: &Drive) -> Option<String> {
+    let out = d.h.output();
+    out.platform_output.commands.iter().find_map(|c| match c {
+        egui::OutputCommand::OpenUrl(_) => {
+            let t = &d.app().c.d.status.text;
+            let path = t.strip_prefix("Opened the print page ")?;
+            std::fs::read_to_string(path).ok()
+        }
+        _ => None,
+    })
+}
+
+fn ask_print(d: &mut Drive, id: u64, cmd: &str) {
+    d.h.state_mut().c.print_shot = Some(PrintShot {
+        id,
+        cmd: cmd.into(),
+        doc: Default::default(),
+        asked: false,
+        passes: 0,
+    });
+}
+
+/// 暗いテーマでも、図は明るいテーマの色の SVG で刷る。画面の写しを待たないので、別の窓のカードでも同じページになる
+#[test]
+fn flow_a_figure_is_printed_in_light_colors() {
+    let mut d = Drive::new("print", open(A0));
+    let id = d.card_id("mtf");
+    assert!(d.h.ctx.global_style().visuals.dark_mode);
+    let page = |d: &mut Drive| {
+        ask_print(d, id, "mtf");
+        d.h.run_steps(1);
+        assert!(d.app().c.print_shot.is_none(), "[print] still waiting");
+        printed(d).expect("[print] a page")
+    };
+    let main = page(&mut d);
+    let style = |dark| lensbench_gui_base::colors::style_plot(dark).ink;
+    let hex = |c: lensbench_draw::color::Rgba| {
+        lensbench_draw::svg::write(&[lensbench_draw::plot::stroke(
+            vec![Default::default(); 2],
+            lensbench_analysis::figure::Stroke::Solid,
+            c,
+            1.0,
+        )])
+        .split('#')
+        .nth(1)
+        .map(|t| format!("#{}", &t[..6]))
+        .expect("a color")
+    };
+    assert!(main.contains("<svg") && !main.contains("<img"));
+    assert!(main.contains(&hex(style(false))) && !main.contains(&hex(style(true))));
+    d.h.state_mut().c.msgs.push(Msg::ToWindow(id, None));
+    d.settle();
+    assert_eq!(wins(&d), 1);
+    let svg = |t: &str| t.split("<svg").nth(1).map(str::to_owned);
+    assert_eq!(svg(&page(&mut d)), svg(&main));
+    // 画面に無い図は断る
+    ask_print(&mut d, u64::MAX, "mtf");
+    d.settle();
+    assert!(d.app().c.print_shot.is_none());
+    let s = &d.app().c.d.status;
+    assert_eq!(s.text, "The figure is not on the screen");
+}
+
+/// 図の記述の無い図（スポット）は、写しが届くまで明るいテーマで描き、届いたら画像で刷って元のテーマに戻る。
+/// 写しが届かなければやめて戻る
+#[test]
+fn flow_a_spot_diagram_is_printed_from_the_screen() {
+    let mut d = Drive::new("print spot", open(A0));
+    let id = d.card_id("spot");
+    let paper = d.h.ctx.style_of(egui::Theme::Light).visuals.window_fill();
+    let light = |d: &Drive| {
+        let r = d.app().c.fig_rects[&id];
+        let on = |s: &egui::epaint::ClippedShape| match &s.shape {
+            egui::Shape::Rect(x) => x.fill == paper && x.rect.contains(r.center()),
+            _ => false,
+        };
+        d.h.output().shapes.iter().any(on)
+    };
+    assert!(!light(&d));
+    ask_print(&mut d, id, "spot");
+    d.h.run_steps(3);
+    assert!(light(&d) && d.app().c.print_shot.is_some());
+    let size = d.h.ctx.content_rect().size() * d.h.ctx.pixels_per_point();
+    let size = [size.x.round() as usize, size.y.round() as usize];
+    let img = egui::ColorImage::filled(size, egui::Color32::RED);
+    lensbench_gui_kit::image_util::put_screenshot(&d.h.ctx, img.into());
+    let page = (0..3).find_map(|_| {
+        d.h.step();
+        printed(&d)
+    });
+    assert!(page.is_some_and(|p| p.contains("<img") && !p.contains("<svg")));
+    d.h.step();
+    assert!(!light(&d) && d.app().c.print_shot.is_none());
+    ask_print(&mut d, id, "spot");
+    d.h.run_steps(usize::from(PrintShot::LATE) + 5);
+    assert!(!light(&d) && d.app().c.print_shot.is_none());
+    let s = &d.app().c.d.status;
+    assert_eq!(s.text, "The figure is not on the screen");
+}
+
 /// カード 3 枚をどの順に出し、どの順に戻しても、元の並びになる（1 枚ずつの窓・1 つの窓のタブ・全部戻す）
 #[test]
 fn flow_window_cards_come_back_in_order() {

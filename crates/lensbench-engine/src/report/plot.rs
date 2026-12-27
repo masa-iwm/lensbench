@@ -8,7 +8,7 @@ use std::fmt::Write as _;
 use lensbench_analysis::figure::{Figure, Tone, View};
 use lensbench_draw::color::Rgba;
 use lensbench_draw::geom::{v2, Align};
-use lensbench_draw::plot::{wrap, Img, Look, Plot, Style};
+use lensbench_draw::plot::{wrap, Img, Look, Plot, Style, Zoom};
 use lensbench_draw::prim::{Font, Prim, Text};
 use lensbench_draw::svg;
 pub(crate) use lensbench_draw::svg::esc;
@@ -85,6 +85,40 @@ pub fn base64(b: &[u8]) -> String {
     o
 }
 
+/// 図 1 つ（選んだ見方・拡大・隠した系列のまま）だけの SVG。画面の図を紙に刷るのに使う。白い紙に、凡例と表は全部
+pub fn plot_svg(plot: &Plot, zoom: &Zoom) -> String {
+    let Some(v) = plot.view() else {
+        return String::new();
+    };
+    let (w, graph) = page_size(v);
+    let (o, h) = drawn(plot, zoom, w, graph);
+    let (page, h) = (w + 2.0 * PAD, h + 2.0 * PAD);
+    sheet(
+        page,
+        h,
+        &format!(r#"<g transform="translate({PAD} {PAD})">{o}</g>"#),
+    )
+}
+
+/// 幅 w の図の中身と高さ（グラフ 1 枚の高さは graph まで）
+fn drawn(plot: &Plot, zoom: &Zoom, w: f32, graph: f32) -> (String, f32) {
+    let h = plot.page_height(w, graph, &mut svg::measure);
+    let d = plot.draw(zoom, v2(w, h), &mut svg::measure);
+    let mut o = String::new();
+    for i in &d.images {
+        image(&mut o, plot, i);
+    }
+    o.push_str(&svg::write(&d.prims));
+    (o, h)
+}
+
+/// 白い紙 1 枚の SVG
+fn sheet(page: f32, h: f32, o: &str) -> String {
+    format!(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="{page}" height="{h:.0}" viewBox="0 0 {page} {h:.1}" class="chart" font-family="sans-serif"><rect width="{page}" height="{h:.1}" fill="white"/>{o}</svg>"#
+    )
+}
+
 /// 図の記述（[`Figure`]）の SVG。見方は全部を縦に並べ、それぞれを画面と同じ描き手（[`Plot`]）で描く。文字は tr で訳す
 pub fn figure_svg(f: &Figure, tr: &dyn Fn(&str) -> String) -> String {
     let mut f = f.localized(tr);
@@ -141,20 +175,11 @@ pub fn figure_svg(f: &Figure, tr: &dyn Fn(&str) -> String) -> String {
                 intensity: "",
             },
         };
-        let h = plot.page_height(w, page_size(v).1, &mut svg::measure);
-        let d = plot.draw(&Default::default(), v2(w, h), &mut svg::measure);
-        let _ = write!(o, r#"<g transform="translate({PAD} {y:.1})">"#);
-        for i in &d.images {
-            image(&mut o, &plot, i);
-        }
-        o.push_str(&svg::write(&d.prims));
-        o.push_str("</g>");
+        let (g, h) = drawn(&plot, &Zoom::default(), w, page_size(v).1);
+        let _ = write!(o, r#"<g transform="translate({PAD} {y:.1})">{g}</g>"#);
         y += h;
     }
-    let h = y + PAD;
-    format!(
-        r#"<svg xmlns="http://www.w3.org/2000/svg" width="{page}" height="{h:.0}" viewBox="0 0 {page} {h:.1}" class="chart" font-family="sans-serif"><rect width="{page}" height="{h:.1}" fill="white"/>{o}</svg>"#
-    )
+    sheet(page, y + PAD, &o)
 }
 
 /// 色の図の画素を PNG にして置く

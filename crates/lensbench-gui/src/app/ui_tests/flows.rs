@@ -469,6 +469,23 @@ impl Drive {
 
     /// from から to へポインタで引きずる（窓の題の帯を持って動かすなど）
     fn drag(&mut self, from: egui::Pos2, to: egui::Pos2) {
+        self.drag_and_hold(from, to);
+        self.release(to);
+    }
+
+    /// p でボタンを離す
+    fn release(&mut self, p: egui::Pos2) {
+        self.h.event(egui::Event::PointerButton {
+            pos: p,
+            button: egui::PointerButton::Primary,
+            pressed: false,
+            modifiers: egui::Modifiers::default(),
+        });
+        self.settle();
+    }
+
+    /// from から to へ引きずって、ボタンは離さない
+    fn drag_and_hold(&mut self, from: egui::Pos2, to: egui::Pos2) {
         self.h.hover_at(from);
         self.h.run_steps(1);
         self.h.event(egui::Event::PointerButton {
@@ -482,13 +499,6 @@ impl Drive {
             self.h.hover_at(from + (to - from) * (k as f32 / 8.0));
             self.h.run_steps(1);
         }
-        self.h.event(egui::Event::PointerButton {
-            pos: to,
-            button: egui::PointerButton::Primary,
-            pressed: false,
-            modifiers: egui::Modifiers::default(),
-        });
-        self.settle();
     }
 
     /// 文言の部品を押す

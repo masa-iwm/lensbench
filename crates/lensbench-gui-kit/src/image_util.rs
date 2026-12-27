@@ -1,7 +1,7 @@
 //! 画面の写しの切り出しと PNG
 
 /// 画面の写し（ColorImage）の矩形 r（画面の点）を切り出す
-pub fn crop_image(img: &egui::ColorImage, r: egui::Rect, ppp: f32) -> Option<egui::ColorImage> {
+fn crop_image(img: &egui::ColorImage, r: egui::Rect, ppp: f32) -> Option<egui::ColorImage> {
     let [w, h] = img.resolution();
     let x0 = ((r.left() * ppp).round().max(0.0) as usize).min(w);
     let y0 = ((r.top() * ppp).round().max(0.0) as usize).min(h);
@@ -97,25 +97,97 @@ pub fn png_bytes(img: &egui::ColorImage) -> Result<Vec<u8>, String> {
     Ok(buf)
 }
 
-/// 画面の写しを頼む。届いた画像は [`take_screenshot`] で受け取る（egui 0.37 から写しは呼び返しで届く）
-pub fn request_screenshot(ctx: &egui::Context) {
-    let c = ctx.clone();
-    ctx.request_screenshot(move |img| put_screenshot(&c, img));
+/// 届いた画面の写し
+#[derive(Clone, Default)]
+pub struct Shot {
+    img: std::sync::Arc<egui::ColorImage>,
+    /// 写した窓の、画面の点 1 つの画素数（窓のある画面ごとに違う）
+    ppp: f32,
 }
 
-/// 画面の写しを置く（[`take_screenshot`] で受け取る）
-pub fn put_screenshot(ctx: &egui::Context, img: std::sync::Arc<egui::ColorImage>) {
-    ctx.data_mut(|d| d.insert_temp(shot_id(), img));
+impl Shot {
+    pub fn image(&self) -> &egui::ColorImage {
+        &self.img
+    }
+
+    /// 写した窓の矩形 r（画面の点）を切り出す
+    pub fn crop(&self, r: egui::Rect) -> Option<egui::ColorImage> {
+        crop_image(&self.img, r, self.ppp)
+    }
+}
+
+/// 頼んだメニューが消えるのを待つフレームの数
+const MENU: u8 = 2;
+
+/// ctx の今の窓の写しを頼む。頼んだメニューが消えてから [`shoot_window`] が写し、[`take_screenshot`] で受け取る
+pub fn request_screenshot(ctx: &egui::Context) {
+    let id = wanted_id(ctx.viewport_id());
+    ctx.data_mut(|d| {
+        // 待つのをやめた前の頼みの写しが遅れて届いていれば捨てる
+        d.remove::<Shot>(shot_id());
+        d.insert_temp(id, MENU);
+    });
     ctx.request_repaint();
 }
 
+/// 今の窓の写しの頼みがあれば写す。どの窓でも、中身を全部描いた後に毎フレーム呼ぶ
+pub fn shoot_window(ctx: &egui::Context) {
+    let window = ctx.viewport_id();
+    let id = wanted_id(window);
+    let Some(wait) = ctx.data(|d| d.get_temp::<u8>(id)) else {
+        return;
+    };
+    ctx.request_repaint();
+    if wait > 0 {
+        ctx.data_mut(|d| d.insert_temp(id, wait - 1));
+        return;
+    }
+    let c = ctx.clone();
+    if window == egui::ViewportId::ROOT {
+        ctx.data_mut(|d| d.remove::<u8>(id));
+        ctx.request_screenshot(move |img| put_screenshot(&c, img));
+        return;
+    }
+    // eframe の glow は、本体でない窓への写しの頼み（`ViewportCommand::Screenshot`）を読み捨てるので、塗るときに撮る
+    let shoot = move |info: egui::PaintCallbackInfo, p: &egui_glow::Painter| {
+        // 頼みは写したときに消す（描き直しで捨てられたフレームの分は、次のフレームで写す）
+        if c.data_mut(|d| d.remove_temp::<u8>(id)).is_none() {
+            return;
+        }
+        let img = std::sync::Arc::new(p.read_screen_rgba(info.screen_size_px));
+        let ppp = info.pixels_per_point;
+        put(&c, Shot { img, ppp });
+    };
+    // ほかのどの層よりも後に塗る
+    ctx.debug_painter().add(egui::PaintCallback {
+        rect: ctx.viewport_rect(),
+        callback: std::sync::Arc::new(egui_glow::CallbackFn::new(shoot)),
+    });
+}
+
+/// 本体の窓の写しを置く（[`take_screenshot`] で受け取る）
+pub fn put_screenshot(ctx: &egui::Context, img: std::sync::Arc<egui::ColorImage>) {
+    let ppp = ctx.pixels_per_point();
+    put(ctx, Shot { img, ppp });
+}
+
+fn put(ctx: &egui::Context, s: Shot) {
+    ctx.data_mut(|d| d.insert_temp(shot_id(), s));
+    ctx.request_repaint_of(egui::ViewportId::ROOT);
+}
+
 /// 届いた画面の写し（まだなら None。一度受け取ると消える）
-pub fn take_screenshot(ctx: &egui::Context) -> Option<std::sync::Arc<egui::ColorImage>> {
-    ctx.data_mut(|d| d.remove_temp::<std::sync::Arc<egui::ColorImage>>(shot_id()))
+pub fn take_screenshot(ctx: &egui::Context) -> Option<Shot> {
+    ctx.data_mut(|d| d.remove_temp::<Shot>(shot_id()))
 }
 
 fn shot_id() -> egui::Id {
     egui::Id::unique("lensbench-screenshot")
+}
+
+/// 窓の写しの頼み（値は待つフレームの数）
+fn wanted_id(window: egui::ViewportId) -> egui::Id {
+    egui::Id::unique(("lensbench-screenshot-wanted", window))
 }
 
 #[cfg(test)]
@@ -149,5 +221,56 @@ mod tests {
         let ink = |i: &ColorImage, y: usize| i.pixels()[y * 200..][..200].iter().any(|p| *p != bg);
         assert!((50..h[1]).any(|y| ink(&out[1], y)));
         assert!((h[2] - 30..h[2]).any(|y| ink(&out[2], y)));
+    }
+
+    /// 別の窓の写しは、その窓の最後の層で塗るときに撮る（本体の窓への頼みの道は、別の窓では届かない）
+    #[test]
+    fn a_window_is_shot_while_it_is_painted() {
+        let ctx = egui::Context::default();
+        ctx.set_embed_viewports(false);
+        let id = egui::ViewportId::from_hash_of("card");
+        let shots = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let seen = shots.clone();
+        egui::Context::set_immediate_viewport_renderer(move |ctx, v| {
+            let mut raw = egui::RawInput {
+                viewport_id: v.ids.this,
+                ..Default::default()
+            };
+            raw.viewports.insert(v.ids.this, Default::default());
+            let mut body = v.viewport_ui_cb;
+            let out = ctx.run_ui(raw, |ui| body(ui));
+            let last = out.shapes.last().map(|s| &s.shape);
+            let shot = matches!(last, Some(egui::Shape::Callback(_)));
+            seen.lock().unwrap().push(shot);
+        });
+        let pass = |ask: bool| {
+            let _ = ctx.run_ui(egui::RawInput::default(), |ui| {
+                let b = egui::ViewportBuilder::default();
+                ui.ctx().show_viewport_immediate(id, b, |ui, _| {
+                    if ask {
+                        request_screenshot(ui.ctx());
+                    }
+                    ui.label("card");
+                    shoot_window(ui.ctx());
+                });
+            });
+        };
+        pass(false);
+        pass(true);
+        // 頼んだメニューが消えてから撮り、撮れるまでは頼みが残る
+        (0..3).for_each(|_| pass(false));
+        assert_eq!(*shots.lock().unwrap(), [false, false, false, true, true]);
+    }
+
+    /// 誰も受け取らなかった前の写しは、次の頼みの写しにならない
+    #[test]
+    fn a_late_shot_is_not_taken_for_the_next_request() {
+        let ctx = egui::Context::default();
+        let img = || std::sync::Arc::new(ColorImage::filled([2, 2], Color32::RED));
+        put_screenshot(&ctx, img());
+        request_screenshot(&ctx);
+        assert!(take_screenshot(&ctx).is_none());
+        put_screenshot(&ctx, img());
+        assert!(take_screenshot(&ctx).is_some());
     }
 }

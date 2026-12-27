@@ -75,7 +75,7 @@ pub fn order((a, ka): (&Cell, f64), (b, kb): (&Cell, f64)) -> std::cmp::Ordering
 
 impl Sheet {
     /// 表 t を、名前と単位 u で
-    fn new(t: Table, u: &Units) -> Sheet {
+    fn new(t: Table, u: &Units, max_cols: usize) -> Sheet {
         let title = u.title(&t.name);
         match t.kind {
             Kind::Pairs | Kind::One => {
@@ -137,7 +137,7 @@ impl Sheet {
                 let used: Vec<usize> = (0..t.cols.len())
                     .filter(|&c| t.cols[c] != "unit" && t.rows.iter().any(|r| !r[c].is_empty()))
                     .collect();
-                let keep = &used[..used.len().min(MAX_COLS)];
+                let keep = &used[..used.len().min(max_cols)];
                 Sheet {
                     title,
                     cols: (keep.iter())
@@ -225,6 +225,15 @@ pub struct Sheets {
 impl Sheets {
     /// 解析 cmd の結果 v を見せる表に
     pub fn new(cmd: &str, v: &Value) -> Sheets {
+        Sheets::up_to(cmd, v, (MAX_TABLES, MAX_COLS))
+    }
+
+    /// 上限で切らずに全部を（印刷）
+    pub fn all(cmd: &str, v: &Value) -> Sheets {
+        Sheets::up_to(cmd, v, (usize::MAX, usize::MAX))
+    }
+
+    fn up_to(cmd: &str, v: &Value, (tables_max, cols_max): (usize, usize)) -> Sheets {
         let u = Units {
             cmd,
             unit: v["unit"].as_str(),
@@ -234,8 +243,8 @@ impl Sheets {
         // 注意の文は表に出さない（使う側が印や注意の行で見せる）
         t.retain(|t| t.name != "compare" && !RESULT_NOTES.contains(&t.name.as_str()));
         let total = t.len();
-        t.truncate(MAX_TABLES);
-        let s = t.into_iter().map(|t| Sheet::new(t, &u));
+        t.truncate(tables_max);
+        let s = t.into_iter().map(|t| Sheet::new(t, &u, cols_max));
         Sheets {
             sheets: s.filter(|s| !s.rows.is_empty()).collect(),
             total,

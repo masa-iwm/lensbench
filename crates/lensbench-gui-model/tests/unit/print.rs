@@ -2,7 +2,7 @@
 
 use lensbench_docedit::conditions::Conds;
 use lensbench_gui_model::print::*;
-use lensbench_gui_model::results::tables::{Cell, Kind, Table};
+use serde_json::json;
 
 /// 画像は Base64 で埋める
 #[test]
@@ -52,25 +52,58 @@ fn the_head_names_the_system_and_the_settings() {
 /// 見出し・画像・表が入り、文字は書き換える。開くと印刷の窓を出す
 #[test]
 fn html_has_the_parts() {
-    let d = PrintDoc {
+    let mut d = PrintDoc {
         title: "Spot <1>".into(),
         lines: vec![("System".into(), "a&b".into())],
         png: Some(vec![1, 2, 3]),
-        notes: vec!["capped at n<max".into()],
-        tables: vec![Table {
-            name: "rows".into(),
-            cols: vec!["x".into()],
-            rows: vec![vec![Cell::Num("1".into())]],
-            kind: Kind::Rows,
-        }],
+        ..PrintDoc::default()
     };
+    d.set_tables(
+        "spot",
+        &json!({"warnings": ["capped at n<max"], "fields": [{"x": 1.0}, {"x": 2.0}]}),
+    );
     let h = d.html();
     assert!(h.contains("<title>Spot &lt;1&gt;</title>"));
     assert!(h.contains("<td>a&amp;b</td>"));
     assert!(h.contains("data:image/png;base64,AQID"));
     assert!(h.contains("<p>⚠ capped at n&lt;max</p>"));
-    assert!(h.contains("<th>x</th>") && h.contains("<td>1</td>"));
+    assert!(h.contains("<td>1</td>"));
     assert!(h.contains("window.print()"));
+}
+
+/// 表は画面の表と同じ名前・単位・丸めで、画面では省く 41 個目からの表も入る。元の鍵と注意の文は表に出さない
+#[test]
+fn tables_are_the_ones_on_the_screen() {
+    let v = json!({
+        "unit": "mm",
+        "warnings": ["a warning"],
+        "rms_x": 0.0012345678901,
+        "fields": [{"rms_x": 0.0012345678901, "rays": 12}, {"rms_x": 0.002, "rays": 13}],
+    });
+    let mut d = PrintDoc::default();
+    d.set_tables("spot", &v);
+    let h = d.html();
+    let shown = lensbench_gui_model::results::sheet::Sheets::new("spot", &v);
+    let mut n = 0;
+    for s in &shown.sheets {
+        for c in &s.cols {
+            assert!(h.contains(&format!("<th>{}</th>", c.name)), "{}", c.name);
+            assert_ne!(c.name, "rms_x");
+        }
+        for r in 0..s.rows.len() {
+            assert!(h.contains(&format!("<td>{}</td>", s.text(r, 1))));
+            n += 1;
+        }
+    }
+    assert_eq!(n, 3);
+    assert!(!h.contains("0.0012345678901") && !h.contains("<td>rms_x</td>"));
+    assert_eq!(h.matches("a warning").count(), 1);
+
+    let many: serde_json::Map<_, _> = (0..45)
+        .map(|k| (format!("t{k}"), json!([{"a": k, "b": 1}, {"a": k, "b": 2}])))
+        .collect();
+    d.set_tables("spot", &many.into());
+    assert_eq!(d.html().matches("<h2>").count(), 45);
 }
 
 /// 1 日より前に書いた印刷の HTML だけを消す

@@ -313,6 +313,13 @@ fn draw(ui: &mut Ui, (id, cmd, stamp): (u64, &str, u64), p: &Parts, st: &mut Fig
         },
     );
     let tables = &p.tables[view];
+    let ask = page_id(id, "ask");
+    if ui.data_mut(|d| d.remove_temp::<bool>(ask)).is_some() {
+        let salt = graphs_id(ui, (id, cmd, view));
+        let shown = ui.data(|d| d.get_temp(salt)).unwrap_or_default();
+        let svg = page(p, st, &shown);
+        ui.data_mut(|d| d.insert_temp(page_id(id, "svg"), svg));
+    }
     let room = ui.available_height();
     let room = if room.is_finite() { room } else { 300.0 };
     let parts = tables.len() + usize::from(!v.panels.is_empty());
@@ -328,9 +335,53 @@ fn draw(ui: &mut Ui, (id, cmd, stamp): (u64, &str, u64), p: &Parts, st: &mut Fig
     true
 }
 
+fn page_id(id: u64, what: &str) -> egui::Id {
+    egui::Id::unique(("figure-page", what, id))
+}
+
+/// 図 id を次に描くとき、紙に刷る SVG も作る（[`take_page`] で受け取る）
+pub(crate) fn ask_page(ctx: &egui::Context, id: u64) {
+    ctx.data_mut(|d| d.insert_temp(page_id(id, "ask"), true));
+}
+
+/// できた紙の図（一度受け取ると消える）
+pub(crate) fn take_page(ctx: &egui::Context, id: u64) -> Option<String> {
+    ctx.data_mut(|d| {
+        d.remove_temp::<bool>(page_id(id, "ask"));
+        d.remove_temp(page_id(id, "svg"))
+    })
+}
+
+/// 今の見方を紙に刷る SVG: 画面の拡大・隠した系列のまま、明るいテーマの色で、値の表も入れる
+fn page(p: &Parts, st: &FigState, shown: &Shown) -> String {
+    let mut f = p.fig.clone();
+    if let (Some(v), Some(t)) = (f.views.get_mut(st.view), p.tables.get(st.view)) {
+        // 拡大はグラフの番号で覚えているので、表は後ろに
+        v.panels.extend(t.iter().cloned());
+    }
+    let look = Look {
+        view: st.view,
+        log: st.psf_log,
+        fringes: st.fringe.look(),
+        hidden: shown.hidden.clone(),
+        full_legend: true,
+    };
+    let plot = Plot {
+        fig: &f,
+        look: &look,
+        style: lensbench_gui_base::colors::style_plot(false),
+    };
+    lensbench_engine::report::plot::plot_svg(&plot, &shown.zoom)
+}
+
+/// 見方のグラフの見え方（[`Shown`]）を覚える鍵
+fn graphs_id(ui: &Ui, salt: (u64, &str, usize)) -> egui::Id {
+    ui.make_persistent_id(("graphs", salt))
+}
+
 /// 見方のグラフ全部（注意の文・題・凡例も）を、少なくとも高さ h の所に描く
 fn graphs(ui: &mut Ui, salt: (u64, &str, usize), stamp: u64, f: &Figure, h: f32, st: &FigState) {
-    let id = ui.make_persistent_id(("graphs", salt));
+    let id = graphs_id(ui, salt);
     let mut shown: Shown = ui.data(|d| d.get_temp(id)).unwrap_or_default();
     let look = |s: &Shown| Look {
         view: salt.2,

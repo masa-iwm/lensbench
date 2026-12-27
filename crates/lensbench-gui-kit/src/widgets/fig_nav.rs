@@ -151,8 +151,6 @@ pub struct FigShot {
     pub rect: egui::Rect,
     /// true なら写す、false なら PNG で保存する
     pub copy: bool,
-    /// 写しを頼むまで待つフレーム（メニューが消えてから写す）
-    wait: u8,
     /// 写しを頼んだ
     pub requested: bool,
 }
@@ -167,27 +165,21 @@ fn request_shot(ctx: &egui::Context, resp: &Response, copy: bool) {
         owner: ctx.data(|d| d.get_temp(owner_id())).flatten(),
         rect: resp.rect,
         copy,
-        wait: 2,
         requested: false,
     };
     ctx.data_mut(|d| d.insert_temp(shot_id(), s));
     ctx.request_repaint();
 }
 
-/// この図の写しの頼みがあれば、待ちを減らし、待ち終わったら画面の写しを頼む。写す間は道具・案内を描かないので true
+/// この図の写しの頼みがあれば、画面の写しを頼む。写す間は道具・案内を描かないので true
 pub(super) fn tick_shot(ui: &Ui, resp: &Response) -> bool {
     let Some(mut s) = pending_shot(ui.ctx()).filter(|s| s.fig == resp.id) else {
         return false;
     };
     s.rect = resp.rect;
     if !s.requested {
-        if s.wait > 0 {
-            s.wait -= 1;
-            ui.ctx().request_repaint();
-        } else {
-            s.requested = true;
-            crate::image_util::request_screenshot(ui.ctx());
-        }
+        s.requested = true;
+        crate::image_util::request_screenshot(ui.ctx());
     }
     ui.ctx().data_mut(|d| d.insert_temp(shot_id(), s));
     true
@@ -219,7 +211,6 @@ pub fn clear_shot(ctx: &egui::Context, used_fig: bool) {
         ctx.data_mut(|d| d.remove::<FigShot>(shot_id()));
     } else if let Some(mut s) = pending_shot(ctx).filter(|s| s.requested) {
         s.requested = false;
-        s.wait = 0;
         ctx.data_mut(|d| d.insert_temp(shot_id(), s));
         ctx.request_repaint();
     }
@@ -246,7 +237,6 @@ mod tests {
             owner: None,
             rect: egui::Rect::from_min_size(egui::pos2(10.0, 20.0), egui::vec2(100.0, 50.0)),
             copy: true,
-            wait: 0,
             requested: true,
         };
         ctx.data_mut(|d| d.insert_temp(shot_id(), s));

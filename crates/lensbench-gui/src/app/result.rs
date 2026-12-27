@@ -243,7 +243,8 @@ impl Core {
         });
         let shown: &Value = merged.as_deref().unwrap_or(mine);
         // 図の矩形（画像にするときに切り出す）
-        self.fig_rects.insert(id, ui.available_rect_before_wrap());
+        let seen = ui.available_rect_before_wrap().intersect(ui.clip_rect());
+        self.fig_rects.insert(id, seen);
         let fig = cfg.view == View::Figure && figures::has_figure(&r.cmd);
         // MTF の凡例に出す視野の座標
         let coords: Vec<String> = self
@@ -293,7 +294,15 @@ impl Core {
             })
         });
         // スポット以外の図（描けない結果なら表）。スポットも比べる相手があれば図の記述で重ねる
-        if fig && (r.cmd != "spot" || cmp.is_some()) {
+        let plot = fig && (r.cmd != "spot" || cmp.is_some());
+        if plot && crate::figure_view::has_figure(&r.cmd) {
+            if self.print_shot.as_ref().is_some_and(|s| s.id == id) {
+                crate::figure_view::ask_page(ui.ctx(), id);
+            }
+        } else {
+            ana_menu::print_look(&mut self.print_shot, ui, id);
+        }
+        if plot {
             // 粗い格子の下書きの間は図の右クリックの画像・データの写しも止める
             lensbench_gui_kit::widgets::fig_nav::set_exports(ui.ctx(), r.coarse.shown.is_none());
             let drawn = egui::ScrollArea::vertical()
@@ -306,8 +315,11 @@ impl Core {
                 .inner;
             lensbench_gui_kit::widgets::fig_nav::set_exports(ui.ctx(), true);
             if drawn {
+                self.print_page(ui.ctx(), id);
                 return;
             }
+            // 描けない結果は、下の表を写す
+            ana_menu::print_look(&mut self.print_shot, ui, id);
         }
         egui::ScrollArea::both()
             .id_salt(("res", id))

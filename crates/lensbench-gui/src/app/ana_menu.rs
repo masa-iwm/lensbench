@@ -221,7 +221,7 @@ impl Core {
         ui.weak(t);
     }
 
-    /// 印刷: 図なら図の所の画面の写しを待って画像にし、表・JSON の見せ方なら結果の表で、ブラウザの印刷の窓を出す
+    /// 印刷: 図なら次に描くときに紙の図にし、表・JSON の見せ方なら結果の表で、ブラウザの印刷の窓を出す
     fn print(&mut self, ctx: &egui::Context, id: u64, cfg: &AnaCfg) {
         let Some(r) = self.d.results.get(&id) else {
             return self.fail(tr("Nothing to print yet (compute the analysis first)"));
@@ -236,11 +236,18 @@ impl Core {
         }
         let doc = self.print_doc(cfg);
         if cfg.view == View::Figure && figures::has_figure(&r.cmd) {
-            self.print_shot = Some((id, cfg.cmd.clone(), doc));
-            lensbench_gui_kit::image_util::request_screenshot(ctx);
+            // 次に図を描くとき、SVG にする（[`Core::print_page`]）か、明るいテーマで描いて写す（[`print_look`]）
+            self.print_shot = Some(PrintShot {
+                id,
+                cmd: cfg.cmd.clone(),
+                doc,
+                asked: false,
+                passes: 0,
+            });
+            ctx.request_repaint();
         } else {
             let mut doc = doc;
-            doc.tables = lensbench_gui_model::results::tables::tables(&v);
+            doc.set_tables(&cfg.cmd, &v);
             self.finish_print(ctx, &cfg.cmd, doc);
         }
     }
@@ -262,6 +269,19 @@ impl Core {
         PrintDoc::new(&cfg.cmd, of, &set)
     }
 
+    /// 印刷を頼んだ図を [`crate::figure_view`] が紙の図（SVG）にしていれば、ページを開く
+    pub(super) fn print_page(&mut self, ctx: &egui::Context, id: u64) {
+        let Some(svg) = crate::figure_view::take_page(ctx, id) else {
+            return;
+        };
+        if let Some(s) = self.print_shot.take_if(|s| s.id == id) {
+            let mut doc = s.doc;
+            doc.svg = Some(svg);
+            doc.notes = self.figure_notes(ctx, id);
+            self.finish_print(ctx, &s.cmd, doc);
+        }
+    }
+
     /// 印刷の HTML を開く
     pub(super) fn finish_print(&mut self, ctx: &egui::Context, cmd: &str, doc: PrintDoc) {
         let html = doc.html();
@@ -271,6 +291,23 @@ impl Core {
             Err(e) => self.fail(e),
         }
     }
+}
+
+/// 印刷を頼んだ図（パネル id）なら、写しが届くまで明るいテーマで描く（紙に刷るので）。写しは図を描く窓に頼む
+pub(super) fn print_look(shot: &mut Option<PrintShot>, ui: &mut Ui, id: u64) {
+    let Some(s) = shot.as_mut().filter(|s| s.id == id) else {
+        return;
+    };
+    if !std::mem::replace(&mut s.asked, true) {
+        s.passes = 0;
+        lensbench_gui_kit::image_util::request_screenshot(ui.ctx());
+    }
+    *ui.visuals_mut() = ui.ctx().style_of(egui::Theme::Light).visuals.clone();
+    // 指している所の値や道具を写し込まない（色は薄めない）
+    ui.visuals_mut().disabled_alpha = 1.0;
+    ui.disable();
+    let r = ui.available_rect_before_wrap();
+    ui.painter().rect_filled(r, 0.0, ui.visuals().window_fill());
 }
 
 /// 設定のファイルの中身（解析に渡す設定の JSON。図のために足す引数は入れない）。視野・波長は留めたときだけ書く

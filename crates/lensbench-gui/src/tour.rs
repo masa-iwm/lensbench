@@ -382,7 +382,7 @@ impl Tour {
             return false;
         };
         let name = format!("{}.png", self.step.name());
-        if let Err(e) = save_png(&self.dir.join(&name), &img) {
+        if let Err(e) = save_png(&self.dir.join(&name), img.image()) {
             self.errors.push(format!("{name}: {e}"));
         } else {
             self.shots.push(name);

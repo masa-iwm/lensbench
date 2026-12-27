@@ -76,6 +76,7 @@ const USES: &[(&str, &str)] = &[
     ("lensbench_engine::session::views", "決まり"),
     ("lensbench_engine::layout::default_note_digits", "決まり"),
     ("lensbench_engine::report::check_analysis", "決まり"),
+    ("lensbench_engine::report::plot::plot_svg", "決まり"),
     ("lensbench_engine::Extensions", "枠"),
     ("lensbench_engine::note_panic", "枠"),
     ("lensbench_engine::set_lens_list_cache_dir", "場の設定"),

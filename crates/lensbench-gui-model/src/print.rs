@@ -1,11 +1,13 @@
-//! カードの印刷の中身: 図の画像（か結果の表）と設定の見出しの HTML。画面がブラウザで開くと、印刷の窓が出る（プリンタを
+//! カードの印刷の中身: 図（SVG か画像。無ければ結果の表）と設定の見出しの HTML。画面がブラウザで開くと、印刷の窓が出る（プリンタを
 //! 選べ、PDF にも保存できる）。アプリ版は一時フォルダに書いて（[`write`]）既定のブラウザで開く
 
 use lensbench_docedit::conditions::Conds;
 use lensbench_gui_base::i18n::tr;
+use serde_json::Value;
 
 use crate::ext::{analysis_label, cond_text, takes_sel};
-use crate::results::tables::Table;
+use crate::notices::result_notes;
+use crate::results::sheet::Sheets;
 
 /// 印刷する中身
 #[derive(Default)]
@@ -14,12 +16,14 @@ pub struct PrintDoc {
     pub title: String,
     /// 見出しの行（名前, 値）: 系・視野・波長・設定など
     pub lines: Vec<(String, String)>,
-    /// 図の画像（PNG）
+    /// 図（SVG。明るいテーマの色で描いたもの）
+    pub svg: Option<String>,
+    /// 画面の写しで刷る図の画像（PNG）
     pub png: Option<Vec<u8>>,
-    /// 図に付く注意（図の下に並べる。表で刷るときは表に入っている）
+    /// 図か表に付く注意（図の下、表の上に並べる）
     pub notes: Vec<String>,
-    /// 図が無いときの結果の表
-    pub tables: Vec<Table>,
+    /// 図が無いときの結果の表（[`PrintDoc::set_tables`]）
+    pub tables: Option<Sheets>,
 }
 
 /// HTML の文字の書き換え
@@ -92,6 +96,13 @@ impl PrintDoc {
         }
     }
 
+    /// 解析 `cmd` の結果 `v` を、画面と同じ表（名前・単位・丸め）で刷る。画面と違い、表も列も全部を入れる
+    pub fn set_tables(&mut self, cmd: &str, v: &Value) {
+        let notes = result_notes(v, &[]).into_iter();
+        self.notes = notes.map(lensbench_core::i18n::tr).collect();
+        self.tables = Some(Sheets::all(cmd, v));
+    }
+
     /// 印刷の HTML（開くと印刷の窓を出す。日時は開いたときのもの）
     pub fn html(&self) -> String {
         let mut h = String::new();
@@ -104,7 +115,7 @@ impl PrintDoc {
              table{border-collapse:collapse;font-size:9pt;margin:6px 0}\
              td,th{border:1px solid #999;padding:1px 6px;text-align:left}\
              table.head td{border:none;padding:0 12px 0 0}\
-             img{max-width:100%;height:auto;margin-top:8px}\
+             img,svg{max-width:100%;height:auto;margin-top:8px}\
              h2{font-size:11pt;margin:10px 0 2px}\
              @page{margin:12mm}\
              </style>\n",
@@ -125,6 +136,10 @@ impl PrintDoc {
             "<tr><td>{}</td><td id=\"printed\"></td></tr>\n</table>\n",
             esc(tr("Printed"))
         ));
+        if let Some(s) = &self.svg {
+            h.push_str(s);
+            h.push('\n');
+        }
         if let Some(p) = &self.png {
             h.push_str(&format!(
                 "<img alt=\"{}\" src=\"data:image/png;base64,{}\">\n",
@@ -135,19 +150,25 @@ impl PrintDoc {
         for n in &self.notes {
             h.push_str(&format!("<p>⚠ {}</p>\n", esc(n)));
         }
-        for t in &self.tables {
-            if !t.name.is_empty() {
-                h.push_str(&format!("<h2>{}</h2>\n", esc(&t.name)));
+        let sheets = self.tables.iter().flat_map(|t| &t.sheets);
+        for t in sheets {
+            if !t.title.is_empty() {
+                h.push_str(&format!("<h2>{}</h2>\n", esc(&t.title)));
             }
-            h.push_str("<table><tr>");
-            for c in &t.cols {
-                h.push_str(&format!("<th>{}</th>", esc(c)));
-            }
-            h.push_str("</tr>\n");
-            for r in &t.rows {
+            h.push_str("<table>");
+            if !t.pairs {
                 h.push_str("<tr>");
-                for c in r {
-                    h.push_str(&format!("<td>{}</td>", esc(c.as_str())));
+                for c in &t.cols {
+                    h.push_str(&format!("<th>{}</th>", esc(&c.name)));
+                }
+                h.push_str("</tr>\n");
+            }
+            for (r, row) in t.rows.iter().enumerate() {
+                h.push_str("<tr>");
+                // 項目と値の表の 3 列目は元の鍵なので刷らない
+                let cols = if t.pairs { 2 } else { row.len() };
+                for c in 0..cols {
+                    h.push_str(&format!("<td>{}</td>", esc(&t.text(r, c))));
                 }
                 h.push_str("</tr>\n");
             }

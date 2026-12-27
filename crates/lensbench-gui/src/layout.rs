@@ -550,8 +550,8 @@ impl Layout {
         self.areas.tabs_mut().chain(away.map(|t| &mut t.pane))
     }
 
-    /// 別の窓のパネルを本体の元の所に戻す（空いた窓は閉じる）。戻したパネルを返す
-    pub(crate) fn bring_back(&mut self, pane: u64) -> Option<&Pane> {
+    /// 別の窓のタブを取り出す（空いた窓は閉じる）
+    fn pull(&mut self, pane: u64) -> Option<WinTab> {
         let k = self.wins.iter().position(|w| w.has(pane))?;
         let w = &mut self.wins[k];
         let i = w.tabs.iter().position(|t| t.pane.id == pane)?;
@@ -562,12 +562,21 @@ impl Layout {
         if w.tabs.is_empty() {
             self.wins.remove(k);
         }
+        Some(t)
+    }
+
+    /// 別の窓のパネルを本体の元の所に戻す（空いた窓は閉じる）。戻したパネルを返す
+    pub(crate) fn bring_back(&mut self, pane: u64) -> Option<&Pane> {
+        let t = self.pull(pane)?;
         self.areas.put_back(t.pane, t.home.as_ref());
         self.areas.tabs().find(|p| p.id == pane)
     }
 
-    /// 別の窓に出すパネルを取り出す。戻す先（[`Areas::put_back`]）も返す
+    /// 別の窓に出すパネルを、区画か、今出している別の窓から取り出す。戻す先（[`Areas::put_back`]）も返す
     pub(crate) fn take(&mut self, id: u64) -> Option<(Pane, Option<Home>)> {
+        if let Some(t) = self.pull(id) {
+            return Some((t.pane, t.home));
+        }
         let (pane, mut home) = self.areas.take(id)?;
         if let Some(Home::Card { after }) = home.as_mut() {
             // もう出してあるカードのうち、このカードを「前」に数えていないものは、このカードより前にあった

@@ -257,15 +257,16 @@ mod tests {
         }
     }
 
-    /// 利用者が離した所に出した窓は、初めから画面の端にかかっていても動かさない
+    /// 画面の端で離したタブの窓（大半が画面の外）は、大きさを保ったまま中へ動かす。その後に利用者が外へ動かしたらそのまま
     #[test]
-    fn a_window_placed_by_hand_starts_where_it_was_released() {
+    fn a_window_released_at_the_edge_moves_inside() {
         let mut k = Keeper::default();
-        k.by_hand(true, 0.0);
-        let r = [1500.0, 700.0, 2300.0, 1300.0];
-        for t in [3.0, 3.5, 9.0] {
-            assert_eq!(k.look(at(r, 1.0), t, false), None);
-        }
+        let r = [1880.0, 990.0, 2616.0, 1590.0];
+        let to = k.look(at(r, 1.0), 3.0, false).unwrap();
+        assert!(inside(to, work(1.0)), "{to:?}");
+        assert_eq!(size(to), size(r));
+        assert_eq!(k.look(at(to, 1.0), 9.0, false), None);
+        assert_eq!(k.look(at(r, 1.0), 12.0, false), None);
     }
 
     /// 何も変わらなければ、画面の外へ引きずった窓はそのまま。引きずって別のモニターへ移したときは、離してから大きさだけ収める

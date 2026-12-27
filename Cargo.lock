@@ -3208,6 +3208,7 @@ dependencies = [
  "ab_glyph",
  "egui",
  "egui_extras",
+ "egui_glow",
  "egui_kittest",
  "egui_plot",
  "lensbench-core",
