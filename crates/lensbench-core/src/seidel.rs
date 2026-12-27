@@ -44,18 +44,15 @@ impl Seidel {
     }
 }
 
-/// 近軸主光線（物体空間の傾き 1 か物体の高さ 1）を最大の視野に合わせる倍率
+/// 近軸主光線（物体空間の傾き 1 か物体の高さ 1）を最大の視野（視野の値が正の向き）に合わせる倍率。像高の視野で像が倒立する系では
+/// 負（物点は像と反対側）で、[`System::object_spec`] の物点・向きと同じ符号になる
 pub fn chief_scale(s: &System) -> f64 {
     let hmax = s.fields.iter().map(|f| f.x.hypot(f.y)).fold(0.0, f64::max);
     match s.field_type {
         FieldType::Angle => s.angle_chief_scale(hmax),
         FieldType::ObjH => hmax,
         // 像高の視野は近軸像高から
-        _ => {
-            let p = s.paraxial();
-            let pimh = crate::report::system_data(s).pimh;
-            (pimh / p.chief_parimage_per_unit).abs()
-        }
+        _ => crate::report::system_data(s).pimh / s.paraxial().chief_parimage_per_unit,
     }
 }
 
