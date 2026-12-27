@@ -1029,6 +1029,10 @@ SUB inside IF or FOR	IF・FOR の中の SUB
 SUB {name} appears twice	SUB {name} が 2 つあります
 no label {name}	札 {name} がありません
 no SUB {n}	SUB {n} がありません
+a string longer than {MAX_STR} bytes	文字列が {MAX_STR} バイトを超えました
+bad PARM number {i}	PARM の番号 {i} が正しくありません
+macro solves in lens unit {unit}	レンズ単位 {unit} のマクロのソルブ
+surface {to}: pickup in lens unit {unit}	面 {to}: レンズ単位 {unit} のピックアップ
 over {MAX_STEPS} statements (an endless loop?)	命令の数が {MAX_STEPS} を超えました（終わらない繰り返し？）
 over {MAX_SECS} seconds (an endless loop?)	{MAX_SECS} 秒を超えました（終わらない繰り返し？）
 wrong kind of value for {name}	{name} に入れる値の種類が違います

@@ -316,6 +316,17 @@ pub(super) fn path_term(s: &System, k: &TermKind) -> Result<TermOut> {
     Ok((vec![v - target], None))
 }
 
+/// 近軸光線の項を求められる視野か（[`parax_term`]）
+pub(super) fn check_parax(s: &System) -> Result<()> {
+    match s.field_type {
+        FieldType::Angle if s.infinite() => Ok(()),
+        FieldType::ObjH if !s.infinite() => Ok(()),
+        _ => invalid!(
+            "a paraxial ray needs an angle field (object at infinity) or an object height field"
+        ),
+    }
+}
+
 /// [`TermKind::ParaxRay`] の値: 近軸光線（x・y を別々に近軸で追う）の面 surf での量。位置は頂点面、方向は傾き
 /// (u_x, u_y, 1) を規格化したもの、法線は頂点面の位置での面の法線（OpticStudio の PARX〜PATY）
 pub(super) fn parax_term(s: &System, k: &TermKind) -> Result<TermOut> {
@@ -331,6 +342,7 @@ pub(super) fn parax_term(s: &System, k: &TermKind) -> Result<TermOut> {
     else {
         unreachable!("not a paraxial ray term");
     };
+    check_parax(s)?;
     let w = wave.unwrap_or(s.primary);
     let (hx, hy) = match field {
         FieldSel::Index(i) if i < s.fields.len() => s.hxhy(i),
@@ -341,24 +353,18 @@ pub(super) fn parax_term(s: &System, k: &TermKind) -> Result<TermOut> {
     let p = s.paraxial();
     let t0 = s.surfaces[0].t;
     // 物体空間の傾きと面 1 の頂点面での高さ（入射瞳の点 (px, py) · EPD/2 を通る）
-    let launch = |h: f64, pp: f64| -> Result<(f64, f64)> {
+    let launch = |h: f64, pp: f64| -> (f64, f64) {
         let e = pp * p.epd / 2.0;
-        Ok(match s.field_type {
-            FieldType::Angle if s.infinite() => {
-                let u = h.to_radians().tan();
-                (e - u * p.enpp, u)
-            }
-            FieldType::ObjH if !s.infinite() => {
-                let u = (e - h) / (p.enpp + t0);
-                (h + u * t0, u)
-            }
-            _ => invalid!(
-                "a paraxial ray needs an angle field (object at infinity) or an object height field"
-            ),
-        })
+        if s.infinite() {
+            let u = h.to_radians().tan();
+            (e - u * p.enpp, u)
+        } else {
+            let u = (e - h) / (p.enpp + t0);
+            (h + u * t0, u)
+        }
     };
-    let (x1, ux0) = launch(hx * nx, px)?;
-    let (y1, uy0) = launch(hy * ny, py)?;
+    let (x1, ux0) = launch(hx * nx, px);
+    let (y1, uy0) = launch(hy * ny, py);
     let (xs, uxs) = s.ptrace(x1, ux0, w, Some(surf));
     let (ys, uys) = s.ptrace(y1, uy0, w, Some(surf));
     let (x, y, ux, uy) = (xs[surf], ys[surf], uxs[surf], uys[surf]);

@@ -25,6 +25,8 @@ pub(super) struct Rows<'a> {
     pub(super) primary: usize,
     pub(super) image: usize,
     pub(super) sys: &'a super::ZmxSys,
+    /// マルチコンフィグの表の行（MCOV などの Op# の順）
+    pub(super) mce: &'a [(String, i64, i64)],
     /// 今の行に入れ子にした行の数
     pub(super) nodes: std::cell::Cell<usize>,
 }
@@ -39,7 +41,14 @@ impl Rows<'_> {
     fn kind_at(&self, k: usize, depth: usize) -> Result<Map<String, Value>, String> {
         let r = &self.rows[k];
         if !OPS.contains(&r.op.as_str()) {
-            let mut m = kind_of(r, self.unit, self.primary, self.image, self.sys)?;
+            let mut m = kind_of(
+                r,
+                self.unit,
+                self.primary,
+                self.image,
+                self.sys.at(self.row_config[k]),
+                self.mce,
+            )?;
             if r.op == "ZERN" && m.get("kind").and_then(Value::as_str) == Some("standard") {
                 m.insert("fit".into(), json!(zern_standard_fit(self.rows, k)));
             }

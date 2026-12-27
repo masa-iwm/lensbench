@@ -3385,6 +3385,66 @@ fn zmx_and_convert_write_every_state() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
+/// OPD の基準が扱えない .zmx（ROPD 0）では、OPD の要る行（OPD・Zernike・ストレール比・回折の MTF と包囲エネルギー）だけを
+/// 飛ばし、幾何の MTF・包囲エネルギーを含む残りの行で最適化が通る
+#[test]
+fn zmx_merit_skips_the_rows_that_need_an_opd_reference() {
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+    let a0 = std::path::PathBuf::from(format!("{root}/tests/refs/A0/system.zmx"));
+    let text = lensbench_core::glass::read_text(&a0).unwrap();
+    let skipped = [
+        "OPDC 0 2 0 0 0 1 0 1 0 0",
+        "ZERN 4 2 1 1 0 0 0 1 0 0",
+        "STRH 1 2 1 0 0 0 1 1 0 0",
+        "MTFA 1 0 1 20 0 0 1 1 0 0",
+        "MSWA 1 0 1 20 0 0 1 1 0 0",
+        "MTHA 1 0 1 20 0 0 1 1 0 0",
+        "DENC 1 0 1 0.8 1 0 0 1 0 0",
+        "DENF 1 0 1 10 1 0 1 1 0 0",
+    ];
+    let used = [
+        "EFFL 0 2 0 0 0 0 50 1 0 0",
+        "GMTA 1 0 1 20 0 0 1 1 0 0",
+        "GENC 1 0 1 0.8 1 0 0 1 0 0",
+    ];
+    let rows = [&used[..], &skipped[..]].concat().join("\n");
+    let mut out = String::new();
+    for l in text.lines() {
+        out += match l {
+            l if l.starts_with("ROPD") => "ROPD 0",
+            l if l.starts_with("BLNK") => &rows,
+            l => l,
+        };
+        out += "\n";
+    }
+    let dir = std::env::temp_dir().join(format!("lensbench-ropd-merit-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let f = dir.join("a.zmx");
+    std::fs::write(&f, out).unwrap();
+    let (ok, out, err) = run(&[
+        "optimize",
+        f.to_str().unwrap(),
+        "--zmx-merit",
+        "--var",
+        "1.c",
+        "--iters",
+        "1",
+        "--glass-dir",
+        "tests/glass",
+        "--json",
+    ]);
+    assert!(ok, "{err}");
+    for r in skipped {
+        let op = &r[..4];
+        let told = |l: &str| l.contains(&format!("({op})")) && l.contains("OPD reference 0");
+        assert!(err.lines().any(told), "{op}: {err}");
+    }
+    assert_eq!(err.matches("; skipped").count(), skipped.len(), "{err}");
+    let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(v["terms"].as_array().unwrap().len(), used.len(), "{v}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// 視野が角度でない .zmx のメリットファンクションに f-θ 歪曲の行があっても、その行だけを行の番号つきの警告で飛ばし、最適化と公差は
 /// 残りの行で通る（前は全部止まった）。自分で足した項は、何番目の項かを書いた誤り
 #[test]
@@ -3399,7 +3459,7 @@ fn zmx_merit_skips_the_rows_the_field_type_can_not_compute() {
     for l in String::from_utf16_lossy(&u).lines() {
         if l.starts_with("BLNK") {
             text +=
-                "EFFL 0 2 0 0 0 0 50 1 0 0\nDISC 0 2 0 0 0 0 0 1 0 0\nRSCE 3 2 0 0 0 0 0 1 0 0\n";
+                "EFFL 0 2 0 0 0 0 50 1 0 0\nDISC 0 2 0 0 0 0 0 1 0 0\nRSCE 3 2 0 0 0 0 0 1 0 0\nPARY 3 2 0 1 0 0 0 1 0 0\n";
         } else {
             text += l;
             text += "\n";
@@ -3429,7 +3489,9 @@ fn zmx_merit_skips_the_rows_the_field_type_can_not_compute() {
             err.contains("row 2 (DISC") && err.contains("needs angle fields"),
             "{err}"
         );
-        assert_eq!(err.matches("; skipped").count(), 1, "{err}");
+        // 近軸光線の行も、この種類の視野では計算できない
+        assert!(err.contains("row 4 (PARY"), "{err}");
+        assert_eq!(err.matches("; skipped").count(), 2, "{err}");
         let v: serde_json::Value = serde_json::from_str(&out).unwrap();
         let terms = v["terms"].as_array().or(v["nominal"]["terms"].as_array());
         assert_eq!(terms.unwrap().len(), 2, "{v}");
@@ -3490,7 +3552,7 @@ fn zmx_merit_rows_are_checked_in_their_own_configuration() {
         z += &format!("SURF {}\n{last}\n", n + 1);
         for c in 1..=2 {
             z += &format!("CONF {c} 0 0 0 0 0 0 0 0 0\nEFFL 0 2 0 0 0 0 50 1 0 0\n");
-            z += "DIMX 0 2 0 0 0 0 0 1 0 0\nSPHA 0 2 0 0 0 0 0 1 0 0\n";
+            z += "DIMX 0 2 0 0 0 0 0 1 0 0\nSPHA 0 2 0 0 0 0 0 1 0 0\nEFLX 1 2 0 0 0 0 50 1 0 0\n";
         }
         z += &format!("{}\nMNUM 2 1\n", rest.join("\n"));
         for (c, t) in (1..).zip(tilt) {
@@ -3512,18 +3574,15 @@ fn zmx_merit_rows_are_checked_in_their_own_configuration() {
             "--json",
         ]);
         assert!(ok, "{tilt:?}: {err}");
-        // 傾いた構成の DIMX・SPHA の行だけ
-        let bad = 4 * (2 - whole);
-        for (row, op) in [(bad + 3, "DIMX"), (bad + 4, "SPHA")] {
-            assert!(
-                err.contains(&format!("row {row} ({op})")),
-                "{tilt:?}: {err}"
-            );
+        // 傾いた構成の DIMX・SPHA・EFLX の行だけ
+        let bad = 5 * (2 - whole);
+        for (row, op) in [(bad + 3, "DIMX"), (bad + 4, "SPHA"), (bad + 5, "EFLX")] {
+            assert!(err.contains(&format!("row {row} ({op}")), "{tilt:?}: {err}");
         }
-        assert_eq!(err.matches("; skipped").count(), 2, "{tilt:?}: {err}");
+        assert_eq!(err.matches("; skipped").count(), 3, "{tilt:?}: {err}");
         let v: serde_json::Value = serde_json::from_str(&out).unwrap();
         let used = v["terms"].as_array().unwrap();
-        assert_eq!(used.len(), 4, "{tilt:?}: {v}");
+        assert_eq!(used.len(), 5, "{tilt:?}: {v}");
     }
     let _ = std::fs::remove_dir_all(&dir);
 }

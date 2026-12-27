@@ -161,8 +161,13 @@ fn matches(
 }
 
 /// rows の Wizard の光線の行をまとめる。row_config は行ごとの構成、unit はレンズ単位 [mm]
-/// symmetric は系が回転対称か（でなければ、回転対称を使った Wizard の行に注意を出す）
-pub(super) fn group(rows: &[MeritRow], row_config: &[i64], unit: f64, symmetric: bool) -> Wizard {
+/// symmetric は構成（1 始まり）の系が回転対称か（でなければ、回転対称を使った Wizard の行に注意を出す）
+pub(super) fn group(
+    rows: &[MeritRow],
+    row_config: &[i64],
+    unit: f64,
+    symmetric: impl Fn(i64) -> bool,
+) -> Wizard {
     let mut out = Wizard {
         used: vec![false; rows.len()],
         terms: BTreeMap::new(),
@@ -179,7 +184,7 @@ pub(super) fn group(rows: &[MeritRow], row_config: &[i64], unit: f64, symmetric:
             .unwrap_or(rows.len());
         let settings = rows.get(d + 1).filter(|r| r.op == "BLNK");
         match settings.map(|r| quadrature(&r.comment)) {
-            Some(Ok(q)) => block(rows, row_config, unit, d + 2..end, &q, symmetric, &mut out),
+            Some(Ok(q)) => block(rows, row_config, unit, d + 2..end, &q, &symmetric, &mut out),
             Some(Err(e)) if settings.is_some_and(|r| r.comment.starts_with("Sequential")) => {
                 out.notes.push(format!(
                     ".zmx merit function row {}: {e}; its rows are read one by one",
@@ -200,7 +205,7 @@ fn block(
     unit: f64,
     range: std::ops::Range<usize>,
     q: &Map<String, Value>,
-    symmetric: bool,
+    symmetric: &dyn Fn(i64) -> bool,
     out: &mut Wizard,
 ) {
     // 視野の節の中の行（BLNK「Operands for field」から、光線・PRIM・CONF・BLNK でない行まで）
@@ -312,7 +317,7 @@ fn block(
         }
         // 注意は 1 回だけ（Wizard の行のまとまりは視野・波長ごとに多い）
         if reduced
-            && !symmetric
+            && !symmetric(row_config[g.first])
             && !out
                 .notes
                 .iter()

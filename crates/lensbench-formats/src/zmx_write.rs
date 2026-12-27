@@ -52,6 +52,11 @@ pub fn write(s: &System) -> Result<String> {
     write_as(s, DEFAULT_COAT_FILE)
 }
 
+/// 1 行に書く文字列（改行などの制御文字は空白にする。次の行が別の行の指定として読まれないように）
+fn one_line(s: &str) -> String {
+    s.replace(char::is_control, " ")
+}
+
 /// 系に書いた膜の表（[`System::coat_tables`](lensbench_core::system::Prescription::coat_tables)）を書き出すときの膜ファイルの名前（[`write`] の既定。[`save`] は
 /// `.zmx` の名前から決める）
 pub(crate) const DEFAULT_COAT_FILE: &str = "lensbench_coat.dat";
@@ -67,7 +72,7 @@ fn write_header(s: &System, coat_file: &str) -> Result<String> {
     };
     w(&mut o, "VERS 260327 42 20120530 20120530".into());
     w(&mut o, "MODE SEQ".into());
-    w(&mut o, format!("NAME {}", s.name));
+    w(&mut o, format!("NAME {}", one_line(&s.name)));
     w(
         &mut o,
         format!("UNIT MM X W X CM {} CPMM LU", s.afocal_unit.code()),
@@ -330,7 +335,7 @@ pub(crate) fn write_as(s: &System, coat_file: &str) -> Result<String> {
             None => w(&mut o, format!("  TYPE {typ}")),
         }
         if !d.comment.is_empty() {
-            w(&mut o, format!("  COMM {}", d.comment));
+            w(&mut o, format!("  COMM {}", one_line(&d.comment)));
         }
         if d.stop {
             w(&mut o, "  STOP".into());
@@ -727,7 +732,7 @@ pub(crate) fn write_as(s: &System, coat_file: &str) -> Result<String> {
             }
         }
         if !d.coat.is_empty() {
-            w(&mut o, format!("  COAT {}", d.coat));
+            w(&mut o, format!("  COAT {}", one_line(&d.coat)));
         }
         match s
             .pickups

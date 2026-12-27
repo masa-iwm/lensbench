@@ -49,6 +49,21 @@ FOR i, 1, 3, 1\n  k = k + 1\nNEXT\n\
 s = SOSO(0)\n\
 IF (k == 3)\n  SOLVERETURN -CURV(s - 1) * k / 3\nELSE\n  SOLVERETURN 0\nENDIF\n";
 
+/// マクロはレンズ単位の数を読み書きするので、mm 以外の .zmx では走らせずに保存された値で固定し、理由を残す
+#[test]
+fn macros_do_not_run_in_other_lens_units() {
+    let d = macro_dir("inch", &[("lbInch", "SOLVERETURN THIC(1) / 100\n")]);
+    let t = singlet("LBINCH", -0.0123);
+    assert_eq!(load(&t, &d).surfaces[2].c, 0.05);
+    let s = load(&t.replacen("UNIT MM", "UNIT IN", 1), &d);
+    assert_eq!(s.surfaces[2].c, -0.0123 / 25.4);
+    let w = s.macro_warnings();
+    assert!(
+        w.len() == 1 && w[0].contains("macro solves in lens unit IN"),
+        "{w:?}"
+    );
+}
+
 #[test]
 fn macro_curvature_solve_recomputes() {
     let d = macro_dir("mirror", &[("lbMirror", MIRROR)]);

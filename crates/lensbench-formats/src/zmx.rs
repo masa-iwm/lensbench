@@ -363,23 +363,23 @@ pub fn document(
     if mode != "SEQ" {
         notimpl!("mode {mode} (sequential only)");
     }
-    let unit = sys_str(raw, "UNIT", 0).unwrap_or("MM");
-    let scaled;
-    let raw = if unit.eq_ignore_ascii_case("MM") {
-        raw
-    } else {
-        scaled = to_mm(raw, unit)?;
-        &scaled
-    };
-    if raw.sysl.contains_key("AFOC") && sys_f(raw, "AFOC", 0, 0.0)? != 0.0 {
-        notimpl!("afocal image space");
-    }
     let ncfg = count_in(
         sys_f(raw, "MNUM", 0, 1.0)?,
         "number of zmx configurations MNUM",
         1,
         MAX_CONFIGS,
     )? as i64;
+    let unit = sys_str(raw, "UNIT", 0).unwrap_or("MM");
+    let scaled;
+    let raw = if unit.eq_ignore_ascii_case("MM") {
+        raw
+    } else {
+        scaled = to_mm(raw, unit, ncfg)?;
+        &scaled
+    };
+    if raw.sysl.contains_key("AFOC") && sys_f(raw, "AFOC", 0, 0.0)? != 0.0 {
+        notimpl!("afocal image space");
+    }
     if !(1..=ncfg).contains(&cfg) {
         invalid!("configuration {cfg} ({ncfg} in all)");
     }
@@ -519,5 +519,5 @@ pub fn document(
     rx.pickups = pickups;
     rx.solves = solves;
     configs::apply_solve_values(&ops, &mut rx);
-    Ok((rx, macros::requests(raw, opt, base)))
+    Ok((rx, macros::requests(raw, unit, opt, base)))
 }

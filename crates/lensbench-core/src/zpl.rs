@@ -888,17 +888,20 @@ impl Program {
     }
 }
 
+/// 文字列の長さの上限 [バイト]（`A$ = A$ + A$` を回すマクロがメモリを使い切らないように）
+const MAX_STR: usize = 1 << 20;
+
 /// 1 行の IF の THEN の後の文の始め（文字列の外の最初の THEN）
 fn then_offset(s: &str) -> Option<usize> {
-    let up = s.to_uppercase();
-    let b = up.as_bytes();
+    let b = s.as_bytes();
     let mut in_str = false;
     for i in 0..b.len() {
         if b[i] == b'"' {
             in_str = !in_str;
         }
         if !in_str
-            && up[i..].starts_with("THEN")
+            && b.get(i..i + 4)
+                .is_some_and(|w| w.eq_ignore_ascii_case(b"THEN"))
             && (i == 0 || !(b[i - 1] as char).is_alphanumeric() && b[i - 1] != b'_')
             && b.get(i + 4)
                 .is_none_or(|c| !(*c as char).is_alphanumeric() && *c != b'_')
@@ -959,7 +962,11 @@ impl Eval<'_> {
                 let x = self.expr(a)?;
                 let y = self.expr(c)?;
                 if let (Value::Str(s), "+") = (&x, *op) {
-                    return Ok(Value::Str(format!("{s}{}", y.str(line)?)));
+                    let y = y.str(line)?;
+                    if s.len() + y.len() > MAX_STR {
+                        return Err(err(line, format!("a string longer than {MAX_STR} bytes")));
+                    }
+                    return Ok(Value::Str(format!("{s}{y}")));
                 }
                 let (x, y) = (x.num(line)?, y.num(line)?);
                 Value::Num(match *op {

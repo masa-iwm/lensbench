@@ -96,6 +96,17 @@ fn rows_after_the_surfaces() {
     assert_eq!((r.row, r.op.as_str(), r.readable()), (5, "conf", false));
 }
 
+/// 行の頭と末尾の空白は、行の読みを変えない（以前は頭に空白があると、次の数の列が 1 つずつずれた）
+#[test]
+fn leading_spaces_do_not_shift_the_columns() {
+    let row = "EFFL 0 1 0 0 0 0 100 1 0 0";
+    let want = parse_text(&zmx()).unwrap().merit;
+    for space in [" ", "\t"] {
+        let t = zmx().replace(row, &format!("{space}{row}  "));
+        assert_eq!(parse_text(&t).unwrap().merit, want, "{space:?}");
+    }
+}
+
 /// 面の範囲の無視（IGNM）は、終わりの番号がどれだけ大きくても、面の数までの行にしかならない
 #[test]
 fn ignore_range_stops_at_the_last_surface() {

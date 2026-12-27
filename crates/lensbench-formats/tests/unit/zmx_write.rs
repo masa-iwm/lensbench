@@ -56,3 +56,24 @@ fn merit_without_mce_drops_later_configs() {
     assert_eq!(ops, ["EFFL"]);
     std::fs::remove_dir_all(&dir).ok();
 }
+
+/// 名前・コメントの改行は空白にする（次の行が別の行の指定として読まれない）
+#[test]
+fn line_breaks_in_names_stay_on_their_line() {
+    use lensbench_formats::zmx;
+    let t = "MODE SEQ\nUNIT MM\nENPD 1\nFTYP 0 0 1 1 0 0 0\nXFLN 0\nYFLN 0\nFWGN 1\nWAVM 1 0.55 1\nPWAV 1\n\
+SURF 0\n  TYPE STANDARD\n  DISZ 100\nSURF 1\n  TYPE STANDARD\n  STOP\n  DISZ 50\nSURF 2\n  TYPE STANDARD\n  DISZ 0\n";
+    let opt = zmx::LoadOptions::default();
+    let read = |t: &str| zmx::build(&zmx::parse_text(t).unwrap(), &opt, &[], None).unwrap();
+    let mut s = read(t);
+    s.edit_raw(|p| {
+        p.name = "a\nENPD 7".into();
+        p.surfaces[1].comment = "b\r\n  DISZ 9".into();
+        Ok(())
+    })
+    .unwrap();
+    let back = read(&lensbench_formats::zmx_write::write(&s).unwrap());
+    assert_eq!(back.name, "a ENPD 7");
+    assert_eq!(back.surfaces[1].comment, "b    DISZ 9");
+    assert_eq!((back.aperture.1, back.surfaces[1].t), (1.0, 50.0));
+}

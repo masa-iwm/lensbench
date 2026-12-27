@@ -6,8 +6,8 @@ use super::*;
 /// mm 以外のレンズ単位（UNIT の CM・IN・METER）の .zmx を mm に直す。長さの値（曲率・厚さ・半直径・開口・偏心・
 /// 偶数次非球面の係数・厚さのソルブの値・入射瞳径・高さの視野・マルチコンフィグの THIC・SDIA・CRVT など）を換算する。
 /// 換算の決まっていない面タイプ・データ（標準・偶数次非球面・座標ブレーク・傾いた面・奇数次非球面以外、拡張データ、
-/// パラメータのピックアップのオフセットなど）は未対応で止める
-pub(super) fn to_mm(raw: &Raw, unit: &str) -> Result<Raw> {
+/// パラメータのピックアップのオフセットなど）は未対応で止める。`ncfg` は構成の数
+pub(super) fn to_mm(raw: &Raw, unit: &str, ncfg: i64) -> Result<Raw> {
     let f = match unit.to_ascii_uppercase().as_str() {
         "CM" => 10.0,
         "IN" => 25.4,
@@ -24,6 +24,23 @@ pub(super) fn to_mm(raw: &Raw, unit: &str) -> Result<Raw> {
         }
     }
     let len = |v: &mut f64| *v *= f;
+    let typs: Vec<String> = raw
+        .surfs
+        .iter()
+        .map(|s| s.typ.clone().unwrap_or_else(|| "STANDARD".into()))
+        .collect();
+    // 面 to の列 what が面 src の列 from を拾うピックアップの倍率の換算
+    let pick = |to: usize, what: Kind, src: usize, from: Option<Kind>| -> Result<f64> {
+        let of = |k: usize, c: Kind| col_scale(typs.get(k).map_or("STANDARD", |t| t), c, f);
+        let err = |e: Error| e.at(format!("surface {to}: pickup in lens unit {unit}"));
+        let (a, b) = (of(to, what), of(src, from.unwrap_or(what)));
+        let (a, b) = (a.map_err(err)?, b.map_err(err)?);
+        // 曲率がほかの列を拾うときだけ、曲率 = 倍率 ÷ 元の値（[`Pickup`]）
+        Ok(match (what, from) {
+            (Kind::Curv, Some(_)) => a * b,
+            _ => a / b,
+        })
+    };
     for (k, sf) in r.surfs.iter_mut().enumerate() {
         let typ = sf.typ.clone().unwrap_or_else(|| "STANDARD".into());
         if let Some(c) = sf.curv.as_mut() {
@@ -59,7 +76,20 @@ pub(super) fn to_mm(raw: &Raw, unit: &str) -> Result<Raw> {
             notimpl!("surface {k}: parameter pickup offset in lens unit {unit}");
         }
         if let Some(p) = sf.pzup.as_mut() {
+            p.1 *= pick(k, Kind::Thick, p.0, p.3)?;
             p.2 *= f;
+        }
+        if let Some(p) = sf.pkup.as_mut() {
+            p.1 *= pick(k, Kind::Conic, p.0, p.3)?;
+        }
+        if let Some(p) = sf.curv_pickup.as_mut() {
+            p.1 *= pick(k, Kind::Curv, p.0, p.2)?;
+        }
+        if let Some(p) = sf.diam_pickup.as_mut() {
+            p.1 *= pick(k, Kind::Semi, p.0, p.2)?;
+        }
+        for (&i, p) in sf.ppar.iter_mut() {
+            p.1 *= pick(k, Kind::Parm(i.clamp(0, 255) as u8), p.0, p.3)?;
         }
         if let Some((kind, v)) = sf.tsolve.as_mut() {
             match kind {
@@ -137,7 +167,7 @@ pub(super) fn to_mm(raw: &Raw, unit: &str) -> Result<Raw> {
     let satp_of = |c: i64| -> i64 {
         raw.mce
             .iter()
-            .find(|m| m.0 == "SATP" && m.2 == c)
+            .rfind(|m| m.0 == "SATP" && m.2 == c)
             .and_then(|m| fv(&m.3).ok())
             .map(|v| v as i64)
             .unwrap_or(satp0)
@@ -146,13 +176,12 @@ pub(super) fn to_mm(raw: &Raw, unit: &str) -> Result<Raw> {
     let fltp_of = |c: i64| -> i64 {
         raw.mce
             .iter()
-            .find(|m| m.0 == "FLTP" && m.2 == c)
+            .rfind(|m| m.0 == "FLTP" && m.2 == c)
             .and_then(|m| fv(&m.3).ok())
             .map(|v| v as i64)
             .unwrap_or(ftyp0)
     };
     // 行の無い視野の値は XFLN・YFLN（元の種類で換算した）を使うので、角度と高さが入れ替わる構成で行の無い視野があれば断る
-    let ncfg = raw.mce.iter().map(|m| m.2).max().unwrap_or(0);
     for c in 1..=ncfg {
         if matches!(fltp_of(c), 1..=3) == height_fields {
             continue;
@@ -175,11 +204,6 @@ pub(super) fn to_mm(raw: &Raw, unit: &str) -> Result<Raw> {
             }
         }
     }
-    let typs: Vec<String> = raw
-        .surfs
-        .iter()
-        .map(|s| s.typ.clone().unwrap_or_else(|| "STANDARD".into()))
-        .collect();
     for (op, p1, c, v, rest) in r.mce.iter_mut() {
         let k = match op.as_str() {
             "THIC" | "SDIA" | "APMX" | "APMN" | "APDX" | "APDY" | "CBDX" | "CBDY" | "CADX"
@@ -206,11 +230,25 @@ pub(super) fn to_mm(raw: &Raw, unit: &str) -> Result<Raw> {
                 let i = op[3..].parse::<usize>().unwrap_or(1) - 1;
                 let sf = usize::try_from(*p1).ok().and_then(|k| raw.surfs.get(k));
                 match (sf, &op[..3]) {
-                    (Some(sf), "TSP") => thick_solve_scale(sf, i, f),
-                    (Some(sf), "CSP") if sf.curv_pickup.is_none() => match sf.csolve {
-                        Some((SolveKind::ElementPower { .. }, _)) => 1.0 / f,
+                    (Some(sf), "TSP") => match sf.pzup {
+                        Some(p) if i == 1 => pick(*p1 as usize, Kind::Thick, p.0, p.3)?,
+                        _ => thick_solve_scale(sf, i, f),
+                    },
+                    (Some(sf), "CSP") => match (sf.curv_pickup, sf.csolve) {
+                        (Some(p), _) if i == 1 => pick(*p1 as usize, Kind::Curv, p.0, p.2)?,
+                        (None, Some((SolveKind::ElementPower { .. }, _))) => 1.0 / f,
                         _ => 1.0,
                     },
+                    (Some(sf), "PSP") if i == 1 => {
+                        let n = rest.get(1).and_then(|x| x.parse::<i64>().ok());
+                        match n.and_then(|n| Some((n, sf.ppar.get(&n)?))) {
+                            Some((n, p)) => {
+                                let what = Kind::Parm(n.clamp(0, 255) as u8);
+                                pick(*p1 as usize, what, p.0, p.3)?
+                            }
+                            None => 1.0,
+                        }
+                    }
                     (Some(_), "PSP") if i == 2 => {
                         let (Some(typ), Some(n)) = (
                             usize::try_from(*p1).ok().and_then(|k| typs.get(k)),
@@ -256,14 +294,27 @@ fn thick_solve_scale(sf: &RawSurf, i: usize, f: f64) -> f64 {
     }
 }
 
+/// 面タイプ typ の面の列 c の、レンズ単位の長さ f [mm] 倍への換算の倍率
+fn col_scale(typ: &str, c: Kind, f: f64) -> Result<f64> {
+    Ok(match c {
+        Kind::Curv => 1.0 / f,
+        Kind::Radius | Kind::Thick | Kind::Semi | Kind::MechSemi => f,
+        Kind::Parm(i) => parm_scale(typ, i.into(), f)?,
+        _ => 1.0,
+    })
+}
+
 /// 面タイプ typ の PARM i の、レンズ単位の長さ f [mm] 倍への換算の倍率
 fn parm_scale(typ: &str, i: i64, f: f64) -> Result<f64> {
+    let Some(n) = u8::try_from(i).ok().map(i32::from) else {
+        invalid!("bad PARM number {i}");
+    };
     Ok(match typ {
         "STANDARD" | "TILTSURF" => 1.0,
         // r^{2i} の係数: [長さ]^{1−2i}
-        "EVENASPH" => lensbench_core::jet::powi(f, 1 - 2 * i as i32),
+        "EVENASPH" => lensbench_core::jet::powi(f, 1 - 2 * n),
         // r^i の係数: [長さ]^{1−i}
-        "ODDASPHE" => lensbench_core::jet::powi(f, 1 - i as i32),
+        "ODDASPHE" => lensbench_core::jet::powi(f, 1 - n),
         // 偏心 x・y（1・2）と Zs・Za・Zc（5〜7）は長さ、傾き（3・4）・角度（8）はそのまま
         "IRREGULA" => {
             if matches!(i, 1 | 2 | 5 | 6 | 7) {

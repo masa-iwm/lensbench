@@ -1028,6 +1028,11 @@ fn waves(s: &System, w: Option<usize>) -> Vec<usize> {
     }
 }
 
+/// 項 i の OPD の基準（参照球）がこの系で決まるか
+fn check_opd(i: usize, s: &System) -> Result<()> {
+    lensbench_core::pupil::check_opd_reference(s).map_err(|e| e.at(format!("term {i}")))
+}
+
 /// 項の種類ごとの確かめ（i は 1 からの項の番号、計算の項の引数は同じ番号で）
 fn check_kind(i: usize, k: &TermKind, side: Side, s: &System) -> Result<()> {
     let (field, wave) = match k {
@@ -1046,10 +1051,17 @@ fn check_kind(i: usize, k: &TermKind, side: Side, s: &System) -> Result<()> {
             (*field, *wave)
         }
         TermKind::Mtf {
-            field, wave, freq, ..
+            field,
+            wave,
+            freq,
+            kind,
+            ..
         } => {
             if !(*freq >= 0.0) {
                 invalid!("term {i}: frequency {freq}");
+            }
+            if !matches!(kind, MtfKind::Geometric { .. }) {
+                check_opd(i, s)?;
             }
             (*field, *wave)
         }
@@ -1100,6 +1112,7 @@ fn check_kind(i: usize, k: &TermKind, side: Side, s: &System) -> Result<()> {
             if *surf == 0 || *surf > s.image() {
                 invalid!("term {i}: surface {surf} (1 to {})", s.image());
             }
+            ray::check_parax(s).map_err(|e| e.at(format!("term {i}")))?;
             (*field, Some(wave.unwrap_or(s.primary)))
         }
         TermKind::RayPath {
@@ -1115,6 +1128,9 @@ fn check_kind(i: usize, k: &TermKind, side: Side, s: &System) -> Result<()> {
             (*field, Some(wave.unwrap_or(s.primary)))
         }
         TermKind::Opd { field, wave, .. } | TermKind::FNum { field, wave, .. } => {
+            if matches!(k, TermKind::Opd { .. }) {
+                lensbench_core::pupil::check_ropd(s).map_err(|e| e.at(format!("term {i}")))?;
+            }
             (*field, Some(wave.unwrap_or(s.primary)))
         }
         TermKind::Zernike {
@@ -1136,6 +1152,7 @@ fn check_kind(i: usize, k: &TermKind, side: Side, s: &System) -> Result<()> {
             if *n < 8 {
                 invalid!("term {i}: Zernike grid {n}");
             }
+            check_opd(i, s)?;
             (*field, Some(wave.unwrap_or(s.primary)))
         }
         TermKind::Energy { .. } | TermKind::Strehl { .. } | TermKind::Illum { .. } => {

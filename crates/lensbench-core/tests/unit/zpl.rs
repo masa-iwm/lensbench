@@ -231,3 +231,19 @@ fn solve_outcome_like_opticstudio() {
 fn infinite_loop_stops() {
     assert!(run("LABEL 1\nGOTO 1").is_err());
 }
+
+/// 大文字にすると長さの変わる字（ŉ → ʼN など）の名前が THEN の前にあっても、文の始めがずれない
+#[test]
+fn then_after_letters_that_grow_in_upper_case() {
+    for w in ["ß", "ŉŉŉ", "ﬃﬃ", "ı"] {
+        let src = format!("{w} = 1\nIF {w} == 1 THEN SOLVERETURN 5");
+        assert_eq!(val(&src), 5.0, "{w}");
+    }
+}
+
+/// 倍々に伸びる文字列はメモリを使い切る前に止まる
+#[test]
+fn doubling_strings_stop() {
+    let e = run("a$ = \"xxxxxxxx\"\nLABEL 1\na$ = a$ + a$\nGOTO 1").unwrap_err();
+    assert!(e.to_string().contains("a string longer than"), "{e}");
+}

@@ -48,14 +48,14 @@ pub struct ZmxSys {
     pub primary_varies: bool,
     /// 視野が角度か（グリッド歪曲の係数 ABCD・DISA は角の tan での微分で長さ。高さの視野では長さの比で単位がない）
     pub angle_field: bool,
-    /// マルチコンフィグの表の行（MCOV などの Op# の順、[`MeritFunction::mce`]）。[`terms_from_zmx`] が評価関数から入れる
-    pub mce: Vec<(String, i64, i64)>,
     /// 構成の数（ZTHI は構成をまたぐ項で、すべての構成を使う）
     pub configs: usize,
     /// 視野ごとに軸外か（1 始まりの視野 i は `off_axis[i - 1]`。軸外の DENC・DENF に知らせを出す。空なら視野 1 だけ軸上とみなす）
     pub off_axis: Vec<bool>,
     /// 最短と最長の波長の番号（1 始まり。AXCL・LACL・SPCH の波長 0 はこの 2 つの差）。どの波長かが構成で変わるときと、分からないときは None
     pub wave_ends: Option<(usize, usize)>,
+    /// 構成ごとの様子（構成 1 から）。CONF の後の行はその構成の系で読む。空ならどの構成も上の値
+    pub each: Vec<ZmxSys>,
 }
 
 impl Default for ZmxSys {
@@ -65,16 +65,21 @@ impl Default for ZmxSys {
             symmetric: true,
             primary_varies: false,
             angle_field: true,
-            mce: Vec::new(),
             configs: 1,
             off_axis: Vec::new(),
             wave_ends: None,
+            each: Vec::new(),
         }
     }
 }
 
 impl ZmxSys {
     pub fn of(s: &lensbench_core::System) -> ZmxSys {
+        Self::one(s, waves::ends(s))
+    }
+
+    /// 今の構成の様子。`wave_ends` は全部の構成を見て決める値なので、構成ごとに求め直さずに渡す
+    fn one(s: &lensbench_core::System, wave_ends: Option<(usize, usize)>) -> ZmxSys {
         ZmxSys {
             glass: s
                 .surfaces
@@ -88,11 +93,32 @@ impl ZmxSys {
                     .any(|r| r.param.kind == lensbench_core::param::Kind::Primary)
             }),
             angle_field: lensbench_core::seidel::distortion_in_tan(s),
-            mce: Vec::new(),
             configs: s.configs().map_or(1, |c| c.n),
             off_axis: s.fields.iter().map(|f| f.x != 0.0 || f.y != 0.0).collect(),
-            wave_ends: waves::ends(s),
+            wave_ends,
+            each: Vec::new(),
         }
+    }
+
+    /// マルチコンフィグの系の様子。面の傾き・媒質・視野は構成で変わるので、構成ごとにも見る（組めない構成は今の構成の値）
+    pub fn with_configs(s: &lensbench_core::System) -> ZmxSys {
+        let mut sys = Self::of(s);
+        let n = s.configs().map_or(0, |c| c.n);
+        sys.each = (1..=n)
+            .map(|k| {
+                s.config(k)
+                    .map_or_else(|_| sys.clone(), |s| Self::one(&s, sys.wave_ends))
+            })
+            .collect();
+        sys
+    }
+
+    /// 構成 config（1 始まり）の様子
+    fn at(&self, config: i64) -> &ZmxSys {
+        usize::try_from(config)
+            .ok()
+            .and_then(|c| self.each.get(c.checked_sub(1)?))
+            .unwrap_or(self)
     }
 }
 
@@ -275,6 +301,7 @@ fn kind_of(
     primary: usize,
     image: usize,
     sys: &ZmxSys,
+    mce: &[(String, i64, i64)],
 ) -> Result<Map<String, Value>, String> {
     let num = |i: usize| r.num(i).map_err(|e| e.to_string());
     let int = |i: usize| r.int(i).map_err(|e| e.to_string());
@@ -805,8 +832,7 @@ fn kind_of(
         "MCOV" | "MCOG" | "MCOL" => {
             let k = int(INT1)?;
             let c = int(INT2)?;
-            let Some((mop, j, parm)) = (k >= 1).then(|| sys.mce.get(k as usize - 1)).flatten()
-            else {
+            let Some((mop, j, parm)) = (k >= 1).then(|| mce.get(k as usize - 1)).flatten() else {
                 return Err(format!("multi-configuration row {k}"));
             };
             if c < 1 {
@@ -1165,10 +1191,6 @@ fn kind_of(
 
 /// .zmx の評価関数を項の JSON に写す。primary は系の主波長の番号（1 始まり）、image は像面の番号、sys は系の様子
 pub fn terms_from_zmx(mf: &MeritFunction, primary: usize, image: usize, sys: &ZmxSys) -> ZmxMerit {
-    let sys = &ZmxSys {
-        mce: mf.mce.clone(),
-        ..sys.clone()
-    };
     let mut cx = Ctx {
         unit: mf.lens_unit_mm,
         primary,
@@ -1196,7 +1218,7 @@ pub fn terms_from_zmx(mf: &MeritFunction, primary: usize, image: usize, sys: &Zm
     }
     let flow = flow(&mf.rows, &mut cx);
     // Wizard の光線の行は視野ごとのスポット・波面の項にまとめる
-    let mut wiz = wizard::group(&mf.rows, &row_config, cx.unit, cx.sys.symmetric);
+    let mut wiz = wizard::group(&mf.rows, &row_config, cx.unit, |c| sys.at(c).symmetric);
     cx.notes.append(&mut wiz.notes);
     let mut terms = Vec::new();
     let mut sources = Vec::new();
@@ -1263,7 +1285,8 @@ pub fn terms_from_zmx(mf: &MeritFunction, primary: usize, image: usize, sys: &Zm
             unit: cx.unit,
             primary: cx.primary,
             image: cx.image,
-            sys: cx.sys,
+            sys,
+            mce: &mf.mce,
             nodes: Default::default(),
         };
         let (src_i, src) = (src, &cx.rows[src]);
@@ -1279,7 +1302,7 @@ pub fn terms_from_zmx(mf: &MeritFunction, primary: usize, image: usize, sys: &Zm
                 continue;
             }
         };
-        if let Some(why) = read_differs(src, cx.sys) {
+        if let Some(why) = read_differs(src, sys.at(config)) {
             cx.notes.push(format!(
                 ".zmx merit function row {} ({}, line {}): {why}",
                 src.row, src.op, src.line
@@ -1289,7 +1312,7 @@ pub fn terms_from_zmx(mf: &MeritFunction, primary: usize, image: usize, sys: &Zm
         // ABCD は角度の視野で長さ
         let len = is_length(&src.op)
             || m.get("absolute") == Some(&json!(true))
-            || (src.op == "ABCD" && cx.sys.angle_field);
+            || (src.op == "ABCD" && sys.at(config).angle_field);
         // 値が µm の行（lensbench の項は mm）
         let um = ["GENC", "DENC"].contains(&src.op.as_str());
         if let Some(side) = side {

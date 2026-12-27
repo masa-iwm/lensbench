@@ -154,6 +154,9 @@ pub(super) fn check(i: usize, k: &TermKind, s: &System) -> Result<()> {
             if !target.is_finite() {
                 invalid!("term {i}: target {target}");
             }
+            if !matches!(method, EnergyMethod::Geometric { .. }) {
+                super::check_opd(i, s)?;
+            }
             (*field, *wave, *n)
         }
         TermKind::Strehl {
@@ -165,6 +168,7 @@ pub(super) fn check(i: usize, k: &TermKind, s: &System) -> Result<()> {
             if !target.is_finite() {
                 invalid!("term {i}: target {target}");
             }
+            super::check_opd(i, s)?;
             (*field, *wave, *n)
         }
         TermKind::Illum {

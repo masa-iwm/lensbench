@@ -454,7 +454,7 @@ pub(crate) const POL_OPS: [&str; 5] = ["GPIU", "GPJX", "GPJY", "GPPX", "GPPY"];
 
 fn system_kind(op: &str, p1: i64) -> Option<lensbench_core::param::Kind> {
     use lensbench_core::param::Kind;
-    let i = u8::try_from(p1 - 1).ok();
+    let i = p1.checked_sub(1).and_then(|i| u8::try_from(i).ok());
     Some(match op {
         "WAVE" => Kind::Wave(i?),
         "WLWT" => Kind::WaveW(i?),

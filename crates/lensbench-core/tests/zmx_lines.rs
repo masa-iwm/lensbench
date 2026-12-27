@@ -1,5 +1,6 @@
 //! 在庫レンズカタログの .zmx に出てくる行・面タイプ: トロイダル面（XDAT）、楕円の開口（ELAP）、
 //! 円錐係数のピックアップ（PKUP）、読み飛ばす行（EDGE）。
+use lensbench_core::param::Kind;
 use lensbench_core::surface::{Aperture, SurfType};
 use lensbench_core::system::{FieldSel, System};
 use lensbench_core::trace::{sag, sag_toroidal};
@@ -749,6 +750,65 @@ fn real_zmx_in_cm() {
     let cm = load(&txt.replacen("UNIT MM", "UNIT CM", 1));
     let (a, b) = (mm.paraxial().efl, cm.paraxial().efl);
     assert!((b / a - 10.0).abs() < 1e-9, "{a} {b}");
+}
+
+/// ほかの列を拾うピックアップの倍率と構成ごとの倍率も換算する（同じ字の .zmx を mm と in で読むと、レンズ単位の数が同じになる）
+#[test]
+fn pickups_across_columns_keep_their_numbers_in_other_units() {
+    let t = format!(
+        "{HEAD}SURF 1\n  STOP\n  TYPE STANDARD\n  CURV 0.02\n  CONI 0.5\n  DISZ 4\n  DIAM 6 1 0 0 1 \"\"\n\
+SURF 2\n  TYPE STANDARD\n  CURV 0 4 1 0.01 2 \"\"\n  DISZ 0\n  PZUP 1 0.1 0.5 1\n  DIAM 6 1 0 0 1 \"\"\n\
+SURF 3\n  TYPE EVENASPH\n  CURV 0\n  CONI 0\n  PKUP 1 0.25 2\n  PPAR 2 1 1e-6 0 2\n  DISZ 0\n  PZUP 1 3 0 0\n  DIAM 6 1 0 0 1 \"\"\n\
+SURF 4\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n\
+MNUM 2 1\n\
+TSP2 2 1 0.1 0 0 0 1 1 1 0 0 \"\" 0\nTSP2 2 2 0.2 0 0 0 1 1 1 0 0 \"\" 0\n"
+    )
+    .replace("ENPD 10", "ENPD 2");
+    let load = |t: &str, cfg: usize| {
+        let opt = zmx::LoadOptions {
+            cfg: cfg as _,
+            ..Default::default()
+        };
+        zmx::build(&zmx::parse_text(t).unwrap(), &opt, &[], None).unwrap()
+    };
+    let near = |a: f64, b: f64| assert!((a - b).abs() <= 1e-12 * b.abs(), "{a} {b}");
+    for cfg in 1..=2 {
+        let mm = load(&t, cfg);
+        let inch = load(&t.replacen("UNIT MM", "UNIT IN", 1), cfg);
+        near(mm.surfaces[2].t, 0.1 * cfg as f64 * 50.0 + 0.5);
+        near(mm.surfaces[2].c, 0.01 / 4.0);
+        near(mm.surfaces[3].k, 1.0);
+        for j in 1..=3 {
+            let (a, b) = (&mm.surfaces[j], &inch.surfaces[j]);
+            near(b.t, a.t * 25.4);
+            near(b.c, a.c / 25.4);
+            near(b.k, a.k);
+        }
+        let parm = |s: &System| lensbench_core::pickup::pick_get(&s.surfaces[3], Kind::Parm(2));
+        near(parm(&mm).unwrap(), 4e-6);
+        near(parm(&inch).unwrap(), 4e-6 / 25.4f64.powi(3));
+    }
+}
+
+/// 同じ構成の SATP の行が 2 つあれば後の行が勝つ。開口の値の換算（長さか F 値か）も後の行で決める
+#[test]
+fn repeated_aperture_type_rows_use_the_last_one_in_other_units() {
+    let t = lens("  TYPE STANDARD\n  CURV 0.01\n").replacen("UNIT MM", "UNIT IN", 1)
+        + "MNUM 2 1\n\
+SATP 0 1 0 0 0 0 1 1 1 0 0 \"\" 0\nSATP 0 2 0 0 0 0 1 1 1 0 0 \"\" 0\n\
+SATP 0 2 1 0 0 0 1 1 1 0 0 \"\" 0\n\
+APER 0 1 1 0 0 0 1 1 1 0 0 \"\" 0\nAPER 0 2 4 0 0 0 1 1 1 0 0 \"\" 0\n";
+    let s = zmx::build(
+        &zmx::parse_text(&t).unwrap(),
+        &zmx::LoadOptions {
+            cfg: 2,
+            ..Default::default()
+        },
+        &[],
+        None,
+    )
+    .unwrap();
+    assert_eq!(s.aperture.1, 4.0, "{:?}", s.aperture);
 }
 
 fn a0_text() -> (String, zmx::LoadOptions) {

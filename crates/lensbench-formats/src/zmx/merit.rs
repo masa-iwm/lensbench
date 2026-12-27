@@ -27,7 +27,7 @@ impl MeritRow {
     /// 1 行を読む。読めない行（名前が 4 文字の大文字・数字でない）も op にその語を入れて残す（[`Self::readable`] が偽。
     /// 項に写すときに注意にする）
     pub(super) fn parse(row: usize, line: usize, text: &str) -> MeritRow {
-        let text = text.trim_end();
+        let text = text.trim();
         let op = text.split_whitespace().next().unwrap_or("").to_string();
         let rest = text[op.len()..].trim();
         if op == "BLNK" {

@@ -21,7 +21,14 @@ pub(super) fn solves(raw: &Raw) -> Vec<Solve> {
 
 /// 面の行の ZPL マクロのソルブを依頼の表にする（面の順、面の中は曲率・厚さ・円錐係数・半直径・機械半径・パラメータの順）。
 /// マクロはここで探して読み、今の系で試すのは [`System::from_import`]
-pub(super) fn requests(raw: &Raw, opt: &LoadOptions, base: Option<&Path>) -> Vec<MacroRequest> {
+/// マクロは系の値をレンズ単位の数で読み書きするので、mm に直した系では値が合わない。mm 以外の単位 `unit` では走らせず、
+/// ファイルに保存されている値で固定する（理由は読み込みの注意に出る）
+pub(super) fn requests(
+    raw: &Raw,
+    unit: &str,
+    opt: &LoadOptions,
+    base: Option<&Path>,
+) -> Vec<MacroRequest> {
     let dirs = lensbench_core::zpl_solve::macro_dirs(&opt.macro_dirs, base);
     let mut out = Vec::new();
     for (k, r) in raw.surfs.iter().enumerate() {
@@ -45,7 +52,13 @@ pub(super) fn requests(raw: &Raw, opt: &LoadOptions, base: Option<&Path>) -> Vec
                 surf: k,
                 target,
                 name: name.clone(),
-                found: lensbench_core::zpl_solve::find_macro(name, &dirs),
+                found: if unit.eq_ignore_ascii_case("MM") {
+                    lensbench_core::zpl_solve::find_macro(name, &dirs)
+                } else {
+                    Err(Error::NotImplemented(format!(
+                        "macro solves in lens unit {unit}"
+                    )))
+                },
             });
         }
     }

@@ -148,6 +148,7 @@ pub fn parse_text(txt: &str) -> Result<Raw> {
                         .unwrap_or(m.1)
                         // 面の数を超える番号で行を増やさない（始まりの番号がもう範囲の外なら、その 1 行だけ）
                         .min(surf_count.max(m.1));
+                let end = if m.1 < 0 { m.1 } else { end };
                 for k in m.1..=end {
                     raw.mce
                         .push(("IGNR".into(), k, m.2, m.3.clone(), m.4.clone()));

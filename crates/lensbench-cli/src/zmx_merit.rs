@@ -24,7 +24,7 @@ pub(crate) fn terms(c: &Common, s: &System, out: bool) -> Result<ZmxMerit, AppEr
         &mf,
         s.primary + 1,
         s.image(),
-        &lensbench_design::merit_zmx::ZmxSys::of(s),
+        &lensbench_design::merit_zmx::ZmxSys::with_configs(s),
     );
     warn_notes(z.notes);
     // 書き出す .zmx は mm なので、ほかの単位の行は長さの目標が合わない
