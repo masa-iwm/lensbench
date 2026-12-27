@@ -53,6 +53,7 @@ pub mod open;
 mod place_at;
 mod seats;
 pub use place_at::block_frames;
+pub mod motions;
 pub mod notices;
 mod place_motion;
 pub mod prism;

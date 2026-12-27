@@ -55,6 +55,7 @@ pub mod newton2;
 pub mod opd;
 pub mod par;
 pub mod param;
+pub mod pchip;
 pub mod phase;
 pub mod pickup;
 pub mod place_return;

@@ -3,7 +3,9 @@
 //! （カタログ・.zmx）の値が要るので [`crate::expand`] が当てる
 
 use crate::expand::{expand, ExpandOpts, Expansion};
-use crate::model::{count_id, find_node_mut, unknown_keys, NodeMut, State, STATE_FIXED};
+use crate::model::{
+    count_id, find_node_mut, unknown_keys, NodeMut, State, STATE_FIXED, STATE_FIXED_SYSTEM,
+};
 pub use crate::value_at::{FaceAt, ItemAt, SystemAt, ValueAt};
 use crate::{Env, Project};
 use lensbench_core::error::{code, Error};
@@ -161,12 +163,12 @@ fn read_face(s: &System, j: usize, r: &FaceAt) -> lensbench_core::Result<Value> 
     })
 }
 
-/// 面の欄のピックアップで求めた値（状態を当てたプロジェクトが持ち、展開が面の上書きの後に当てる、
+/// 面の欄のピックアップ・動き（[`crate::motions`]）で求めた値（状態を当てたプロジェクトが持ち、展開が面の上書きの後に当てる、
 /// [`crate::faces::apply_picked_faces`]）
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct PickedFace {
-    /// ピックアップを持つ状態の名前（誤りの文）
-    pub state: String,
+    /// 値を書いた所（誤りの文の頭。`state 名前: pickup`・`motion 名前`）
+    pub by: String,
     pub to: FaceAt,
     pub value: Value,
 }
@@ -294,7 +296,7 @@ pub(crate) fn resolve_face_picks<'p>(
         }
         let value = pk.value(&v);
         p.picked.push(PickedFace {
-            state: pending.state.clone(),
+            by: format!("state {}: pickup", pending.state),
             to: to.clone(),
             value,
         });
@@ -316,7 +318,7 @@ impl Project {
             let blocks = std::mem::take(&mut p.blocks);
             let states = std::mem::take(&mut p.states);
             let beams = std::mem::take(&mut p.beams);
-            patch(&mut p, &st.system, &["blocks", "states", "beams"], |k| {
+            patch(&mut p, &st.system, &STATE_FIXED_SYSTEM, |k| {
                 format!("system value {k} can't be changed")
             })
             .map_err(|e| in_state(e, name))?;
@@ -396,7 +398,7 @@ impl Project {
 }
 
 /// 行の持ち主（系の値はプロジェクト、ブロックの項目はブロック）の JSON（省いた既定の値も書く）と、持ち主の中の道
-fn owner_value<'r>(
+pub(crate) fn owner_value<'r>(
     p: &Project,
     r: &'r ValueAt,
     name: &str,
@@ -472,7 +474,7 @@ fn pick_write(p: &mut Project, r: &ValueAt, v: Value, name: &str) -> lensbench_c
             let blocks = std::mem::take(&mut p.blocks);
             let states = std::mem::take(&mut p.states);
             let beams = std::mem::take(&mut p.beams);
-            let r = patch(p, &m, &["blocks", "states", "beams"], |k| {
+            let r = patch(p, &m, &STATE_FIXED_SYSTEM, |k| {
                 format!("system value {k} can't be changed")
             });
             p.blocks = blocks;

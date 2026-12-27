@@ -13,6 +13,7 @@ use super::names::{Change, ReversedNames};
 use super::reversed_surfaces;
 use crate::model::block_id;
 use crate::turn::tilted_axis;
+use crate::value_at::ValueAt;
 use crate::{Block, FaceMods, ImportSource, LensSource, Place, Project, SurfAperture};
 
 /// 系を組んで分かる、ブロックの大きさ
@@ -894,6 +895,7 @@ fn turn_refs(v: &mut Value, group: &str, t: &Turner, names: &ReversedNames) -> R
         change.range(o, "min", "max");
         change.field(o, "center");
     }
+    reverse_motions(v, names, &t.inner)?;
     let sized = || (t.inner.keys()).filter_map(|id| Some((id, t.sizes.get(id)?.faces)));
     if let Some(d) = v.get_mut("design") {
         names.design(d)?;
@@ -942,6 +944,63 @@ fn turn_refs(v: &mut Value, group: &str, t: &Turner, names: &ReversedNames) -> R
     for (s, r) in crate::refs::arr_mut(v, "states").zip(crate::refs::arr_mut(&mut rest, "states")) {
         if let Some(slot) = s.get_mut("system") {
             *slot = r["system"].take();
+        }
+    }
+    Ok(())
+}
+
+/// 動き（`motions`）の量の住所と値を、反転の後の同じ物に直す。傾いた要素は、反転で傾きと長さに応じて偏心と前後の空気が変わる
+/// （[`moved_front`]）。表の点ごとに違う直しは書けないので、中の要素 inner の傾き・傾いた要素の長さを動かす動きは断る
+fn reverse_motions(
+    v: &mut Value,
+    names: &ReversedNames,
+    inner: &BTreeMap<String, Inner>,
+) -> Res<()> {
+    let varies = |name: &str| {
+        let (id, _) = names.inside(name)?;
+        let b = inner.get(id).filter(|_| id != names.group)?;
+        let what = match name.parse().ok()? {
+            ValueAt::Item(i) if matches!(i.item.as_str(), "tilt/0" | "tilt/1") => "tilts",
+            ValueAt::Item(i) if b.tilted && (i.item == "t" || i.item.starts_with("source")) => {
+                "changes the length of"
+            }
+            ValueAt::Face(f) if b.tilted && f.field == "t" => "changes the length of",
+            _ => return None,
+        };
+        Some((id.to_string(), what))
+    };
+    /// 数の並び（足す量の行の並びも）を直す
+    fn turn(x: &mut Value, change: Change) {
+        match x {
+            Value::Array(a) => a.iter_mut().for_each(|y| turn(y, change)),
+            x => *x = change.value(x),
+        }
+    }
+    for m in crate::refs::arr_mut(v, "motions") {
+        for k in ["values", "add"] {
+            let Some(Value::Object(o)) = m.get_mut(k) else {
+                continue;
+            };
+            for (name, mut x) in std::mem::take(o) {
+                if let Some((id, what)) = varies(&name) {
+                    let m = m["name"].as_str().unwrap_or_default();
+                    return Err(match what {
+                        "tilts" => format!("motion {m} tilts {id} in it"),
+                        _ => format!("motion {m} changes the length of the tilted block {id}"),
+                    });
+                }
+                let Some(r) = names.param(&name) else {
+                    o.insert(name, x);
+                    continue;
+                };
+                let (new, mut change) = r?;
+                // 足す量は、符号だけが変わる
+                if k == "add" {
+                    change.add = 0.0;
+                }
+                turn(&mut x, change);
+                o.insert(new, x);
+            }
         }
     }
     Ok(())

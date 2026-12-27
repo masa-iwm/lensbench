@@ -62,7 +62,7 @@ const SYSTEM: [&str; 22] = [
 ];
 
 /// 比べない項目: 系の値を変えない物（1 つ目のものを残す）と、別に扱う物
-const KEPT: [&str; 11] = [
+const KEPT: [&str; 12] = [
     "format",
     "format_version",
     "name",
@@ -72,6 +72,7 @@ const KEPT: [&str; 11] = [
     "fitted",
     "glass_stand_ins",
     "ranges",
+    "motions",
     "states",
     "glass_catalogs",
 ];

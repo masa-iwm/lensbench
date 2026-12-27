@@ -188,7 +188,7 @@ fn type_states(v: &mut Value) {
     let Some(Value::Object(top)) = v.get("properties") else {
         return;
     };
-    let system = partial(top, &["blocks", "states", "beams"]);
+    let system = partial(top, &crate::model::STATE_FIXED_SYSTEM);
     let mut kinds = Vec::new();
     if let Some(Value::Array(a)) = v.pointer("/$defs/Block/oneOf") {
         for b in a {

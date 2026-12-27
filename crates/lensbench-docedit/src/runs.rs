@@ -570,13 +570,14 @@ impl Base {
 }
 
 /// プロジェクトの項目のうち、実行の計算に使わない物（実行の設定は、始めたときの params にある）
-const UNUSED: [&str; 6] = [
+const UNUSED: [&str; 7] = [
     "name",
     "parts",
     "fitted",
     "glass_stand_ins",
     "design",
     "gui",
+    "motions",
 ];
 
 /// 書き出した a と b が、計算に効く所で同じか。a の空気の id が空の所と、コメントは違ってよい

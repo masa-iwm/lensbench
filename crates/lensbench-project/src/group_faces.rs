@@ -157,6 +157,8 @@ fn follow(v: &mut Value, g: &str, to: &dyn Fn(usize) -> Option<(String, usize)>)
             r["value"] = Value::from(t);
         }
     }
+    // 決められない量は `lost` が立つ。住所はそのままにして、群と一緒に外れる
+    crate::motions::map_moved(v, &|s| name(s).filter(Option::is_some));
     !lost.get()
 }
 

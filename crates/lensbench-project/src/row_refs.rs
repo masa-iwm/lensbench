@@ -684,6 +684,7 @@ pub(crate) fn follow_moves(v: &mut Value, moves: &[RowMove], after: &Value) -> R
                 None => true,
             });
         }
+        crate::motions::map_moved(v, &|s| Some(address(s, m)));
         let heads: &[&str] = match list {
             RowList::Fields => &["fx", "fy", "fwt"],
             RowList::Wavelengths => &["wave", "wwt"],
@@ -901,6 +902,10 @@ pub(crate) fn follow_states(
         Some((a, b)) if s == a => Some(b.to_string()),
         _ => gone(s).then(|| format!("{s}{GONE}")),
     };
+    crate::motions::map_marks(v, &|s| match renamed {
+        Some((a, b)) if s == a => Some(b.to_string()),
+        _ => (!gone(s)).then(|| s.to_string()),
+    });
     each_params(v, &mut |p| {
         for k in STATE_ARGS {
             let Some(Value::String(s)) = p.get_mut(k) else {

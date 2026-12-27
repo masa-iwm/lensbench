@@ -21,7 +21,7 @@ impl Change {
     }
 
     /// 数か、数の文字（空・数でない文字はそのまま）
-    fn value(self, v: &Value) -> Value {
+    pub(super) fn value(self, v: &Value) -> Value {
         if self == Change::default() {
             return v.clone();
         }

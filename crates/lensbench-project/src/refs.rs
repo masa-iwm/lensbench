@@ -7,6 +7,7 @@
 //!   `surface_ops`（状態の `system`・`set` の中も）
 //! - 機構部品の `on.block`・`holds`・`gap`（置く基準のブロックを消すと、その部品も消す。[`forget`]）
 //! - GUI の見え方（`gui.view` の `locked`・`lock_place`・`mc_order` の要素）
+//! - 動き（`motions`）の量の住所（ブロックを消すとその量を外し、動かす量の無くなった動きは外す）
 //! - ボタンで合わせた印（`fitted`）のカメラのマウント（ブロックを消すとその印は外す）
 //! - 設計の設定（`design`）の変数の名前と id（[`crate::var_refs`]。ブロックを消すとそのブロックを指す変数は外す）
 //! - 解析の引数（系のまとめ・実行のパネル・結果のカード）の面・要素の名前（無くなれば印 [`GONE`] を付ける）
@@ -182,6 +183,12 @@ fn range_of(s: &str) -> Option<(&str, &str)> {
     s.trim().rsplit_once('.')
 }
 
+/// 動きの量の住所 s のブロック（取り込みの中への道 `T/L2` も。システムの値は None）
+fn moved_block(s: &str) -> Option<String> {
+    let at: crate::value_at::ValueAt = s.parse().ok()?;
+    at.block().map(str::to_string)
+}
+
 /// 部品表の利用者の欄（`parts`）の `at` の、ブロックを指す頭の段（`外/中` の `外`）。機構部品の名前・id の無いブロックの位置
 /// （`#3` など、`#` の段を含むもの）・空は None
 fn part_at_head(at: &str) -> Option<&str> {
@@ -227,6 +234,10 @@ pub fn rename(v: &mut Value, from: &str, to: &str) {
             r["value"] = Value::from(new);
         }
     }
+    crate::motions::map_moved(v, &|s| {
+        let b = moved_block(s)?;
+        (path_head(&b) == from).then(|| Some(format!("{to}{}", &s.trim()[from.len()..])))
+    });
     // 状態の `set` の鍵: id と、取り込みの中への道 `from/L2` の頭
     keyed(v, &mut |m| {
         let keys: Vec<String> = m.keys().filter(|k| path_head(k) == from).cloned().collect();
@@ -285,7 +296,7 @@ pub fn rename_block(v: &mut Value, from: &str, to: &str) -> Result<(), String> {
 }
 
 /// 消えた id（gone）を指す参照を消す。消せない参照（視野の条件の面・合流の入る BS）が残れば、その所を返す。
-/// 状態のピックアップ・光束の折り返し・`surface_ops` の操作・機構部品の `holds`・動かす量の範囲（`ranges`）は、消えた id を指すものを並びから外し、
+/// 状態のピックアップ・光束の折り返し・`surface_ops` の操作・機構部品の `holds`・動かす量の範囲（`ranges`）・動きの量（`motions`）は、消えた id を指すものを並びから外し、
 /// `glrs` は項目を消す（既定に戻る）。消えた id に置いた機構部品は、置く所が無くなるので部品ごと消す（[`placed_on`]）
 pub fn forget(v: &mut Value, gone: &BTreeSet<String>) -> Vec<String> {
     let hits = |x: &Value| faces_in(x).iter().any(|b| gone.contains(b));
@@ -389,6 +400,10 @@ pub fn forget(v: &mut Value, gone: &BTreeSet<String>) -> Vec<String> {
             !b.is_some_and(|(b, _)| gone.contains(path_head(b)))
         });
     }
+    // 動きの表: 消えたブロックの量を外す
+    crate::motions::map_moved(v, &|s| {
+        gone.contains(path_head(&moved_block(s)?)).then_some(None)
+    });
     // 部品表の利用者の欄: 消えたブロックを置いた所で指す項目を外す
     let mechs = mech_names(v);
     if let Some(Value::Array(a)) = v.get_mut("parts") {
@@ -777,6 +792,7 @@ fn renumber_with(
         };
         let name = |s: &str| crate::var_refs::renumber_name(s, id, map);
         crate::row_refs::each_face_name(v, &name, &mark);
+        crate::motions::map_moved(v, &name);
     }
     if let Some(Value::Array(a)) = v.pointer_mut("/gui/view/mc_order") {
         a.retain_mut(|x| {

@@ -4172,6 +4172,46 @@ ranges: {v}: stage {part} is a linear stage, but a tilt needs a rotary stage	ran
 ranges: {v}: stage {part} is a rotary stage, but a length needs a linear stage	ranges: {v}: ステージ {part} は回転のステージですが、長さの量には直動のステージが必要です
 ranges: {v}: stage {part}: {e}	ranges: {v}: ステージ {part}: {e}
 ranges: {}: stage {part}: min {a} is larger than max {b}	ranges: {}: ステージ {part}: min {a} が max {b} より大きいです
+motions: {:?} can't be a name (no spaces at the ends, no = and no comma)	motions: {:?} は名前にできません（端の空白・=・カンマは使えません）
+motion {}: {e}	動き {}: {e}
+motion {}: {k}: {e}	動き {}: {k}: {e}
+the name is kept for the aperture stop	この名前は絞りの位置に使います
+the name is used twice	同じ名前が 2 つあります
+{} has the same role	{} と役が同じです
+{k} is also moved by {}	{k} は {} も動かします
+a mark has no state {}	印の状態 {} がありません
+{what} needs 2 or more positions	{what} には 2 つ以上の位置が必要です
+{what}: {} can't be a position here	{what}: {} は位置にできません
+{what}: the positions must have the same sign	{what}: 位置の符号をそろえてください
+{what} must be in order, without repeats	{what} は、重なりなしに増える順か減る順に並べてください
+{} is outside {} to {}	{} は {}〜{} の外です
+it moves nothing (write values or add)	動かす量がありません（values か add を書いてください）
+{k} has {} values for {n} positions	{k} の値は {} 個ですが、位置は {n} 個です
+{k} is in both values and add	{k} が values と add の両方にあります
+{k} is already the position	{k} は位置そのものなので、書けません
+{k}: every value must be a finite number	{k}: 値はどれも有限の数にしてください
+{k}: a surface field can't be in add (use values)	{k}: 面の欄は add に書けません（values に書いてください）
+{k} can't be in add (use values)	{k} は add に書けません（values に書いてください）
+{k} has {a} rows for {b} positions in over	{k} は {a} 行ですが、over の位置は {b} 個です
+{k}: with over, write one row per position of over	{k}: over があるときは、over の位置ごとに 1 行ずつ書いてください
+{k}: rows need over (the motion the rows follow)	{k}: 行の並びには over（行が沿う動き）が必要です
+over needs add	over には add が必要です
+the mark of {}: {e}	{} の印: {e}
+two marks for state {}	状態 {} の印が 2 つあります
+{k} can't be interpolated	{k} を補間できません
+no value {path}	値 {path} がありません
+{path} can't be changed	{path} は変えられません
+{path} is not a value that can change smoothly	{path} は連続に変えられる数ではありません
+block {head} isn't an import	ブロック {head} はインポートではありません
+inside an import only whole values can be set	インポートの中は、項目の値をまるごと書くことだけできます
+the surface field must be one of {names}	面の欄は {names} のどれかにしてください
+write the coefficient as asph/0, asph/1, ...	係数は asph/0、asph/1 のように書いてください
+over must name a zoom motion, in a focus motion	over は、フォーカスの動きに、ズームの動きの名前で書いてください
+over doesn't cover {} at {}	over が {} の {} を覆っていません
+no motion {} (the project has no motions)	動き {} はありません（プロジェクトに動きがありません）
+no motion {} ({})	動き {} はありません（{}）
+motion {}: two positions	動き {} の位置が 2 つあります
+motion {}: a position of {} is needed too	動き {}: {} の位置も選んでください
 the removed surface of {} is named by the field condition	消す {} の面を視野の条件が指しています
 the removed surface of {} is named by a mechanical part	消す {} の面を機構部品が指しています
 the removed surface of {} is named by a state	消す {} の面を状態が指しています
@@ -4399,6 +4439,9 @@ state {name} changes {k} of {id}	状態 {name} が {id} の {k} を変えてい�
 a pickup of {f} of {id} can't be reversed	{id} の {f} のピックアップは反転できません
 a {} block with surface edits has no id	面の上書きのある {} のブロックに id がありません
 the group {id} around it names surfaces by number	外側の群 {id} が面の番号で値を持っています
+motion {m} tilts {id} in it	動き {m} が、中の {id} のチルトを動かしています
+motion {m} changes the length of the tilted block {id}	動き {m} が、チルトしたブロック {id} の長さを動かしています
+the address {k:?} must be written as {one}	住所 {k:?} は {one} と書いてください
 state {name} changes the length of the tilted block {id}	状態 {name} が、チルトしたブロック {id} の長さを変えています
 the setting of {} can't be reversed	{} の設定は反転できません
 the {ty} term of {name} can't be reversed	{name} の項 {ty} は反転できません

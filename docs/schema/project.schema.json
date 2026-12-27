@@ -3761,6 +3761,193 @@
       ],
       "type": "object"
     },
+    "Motion": {
+      "additionalProperties": false,
+      "description": "動き（[`Project::motions`]）",
+      "properties": {
+        "add": {
+          "additionalProperties": {
+            "$ref": "#/$defs/MotionAdd"
+          },
+          "description": "今の値に足す量: 量の住所（ブロックの項目かシステムの値）→ `at` の点ごとの値。`over` があれば `over.at` ごとの行の並び",
+          "type": "object"
+        },
+        "at": {
+          "description": "表の点の位置（2 つ以上、増える順か減る順）",
+          "items": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "type": "array"
+        },
+        "axis": {
+          "$ref": "#/$defs/MotionAxis",
+          "description": "位置の数の意味"
+        },
+        "marks": {
+          "description": "状態に当たる位置",
+          "items": {
+            "$ref": "#/$defs/MotionMark"
+          },
+          "type": "array"
+        },
+        "name": {
+          "description": "名前（位置を選ぶときに書く。`iris` は絞りの位置の名前なので使えない）",
+          "type": "string"
+        },
+        "over": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MotionOver"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "足す量がズームの位置で変わるとき（フォーカスの動きだけ）"
+        },
+        "role": {
+          "$ref": "#/$defs/MotionRole",
+          "description": "役"
+        },
+        "values": {
+          "additionalProperties": {
+            "items": {
+              "format": "double",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "type": "array"
+          },
+          "description": "その値にする量: 量の住所 → `at` の点ごとの値。住所はブロックの項目（`G2.shift`・`A3.t`）、システムの値\n（`object_distance` など。無限遠は null）、ブロックの面の欄（`Z:3.t`）",
+          "type": "object"
+        }
+      },
+      "required": [
+        "name",
+        "role",
+        "axis",
+        "at"
+      ],
+      "type": "object"
+    },
+    "MotionAdd": {
+      "anyOf": [
+        {
+          "description": "`at` の点ごと",
+          "items": {
+            "format": "double",
+            "type": "number"
+          },
+          "type": "array"
+        },
+        {
+          "description": "もう 1 つの動きの位置（`over.at`）ごとの、`at` の点ごと",
+          "items": {
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "type": "array"
+        }
+      ],
+      "description": "足す量の表"
+    },
+    "MotionAxis": {
+      "description": "位置の数の意味",
+      "oneOf": [
+        {
+          "const": "efl",
+          "description": "焦点距離 [mm]（対数で補間）",
+          "type": "string"
+        },
+        {
+          "const": "pmag",
+          "description": "近軸倍率（対数で補間）",
+          "type": "string"
+        },
+        {
+          "const": "object_distance",
+          "description": "物体面から最初のブロックまで [mm]、null は無限遠（逆数で補間）。システムの `object_distance` も位置の値になる",
+          "type": "string"
+        },
+        {
+          "const": "free",
+          "description": "決まった意味の無い数（そのまま補間）",
+          "type": "string"
+        }
+      ]
+    },
+    "MotionMark": {
+      "additionalProperties": false,
+      "description": "動きの位置と状態の対応",
+      "properties": {
+        "at": {
+          "description": "位置",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "state": {
+          "description": "状態の名前",
+          "type": "string"
+        }
+      },
+      "required": [
+        "state"
+      ],
+      "type": "object"
+    },
+    "MotionOver": {
+      "additionalProperties": false,
+      "description": "足す量がもう 1 つの動きの位置で変わるときの、その動きと位置の並び",
+      "properties": {
+        "at": {
+          "description": "その動きの位置（増える順か減る順）。その動きの範囲を全部覆う",
+          "items": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "type": "array"
+        },
+        "motion": {
+          "description": "もう 1 つの動き（ズーム）の名前",
+          "type": "string"
+        }
+      },
+      "required": [
+        "motion",
+        "at"
+      ],
+      "type": "object"
+    },
+    "MotionRole": {
+      "description": "動きの役。同じ役の動きは 1 つだけ",
+      "oneOf": [
+        {
+          "const": "zoom",
+          "description": "ズーム（先に当てる）",
+          "type": "string"
+        },
+        {
+          "const": "focus",
+          "description": "フォーカス（ズームの後に当てる）",
+          "type": "string"
+        }
+      ]
+    },
     "NominalKind": {
       "description": "公称の波長だけのスペクトル（[`Spectrum::Nominal`]）の光の種類。幅が要る計算の仮の幅を決める（品のデータには幅を書かない）",
       "oneOf": [
@@ -8226,6 +8413,13 @@
       "description": "機構部品（チューブ・ケージ板・マウント）。光線の追跡は変えず、ケラレの確認（`mech-check`）と描画に使う",
       "items": {
         "$ref": "#/$defs/MechPlacement"
+      },
+      "type": "array"
+    },
+    "motions": {
+      "description": "動き（[`crate::motions::Motion`]）: ズーム・フォーカスの位置の表。位置を選んで読むと、状態を当てた後の値に当てる\n（[`Project::with_motions`]）。位置を選ばなければ使わない",
+      "items": {
+        "$ref": "#/$defs/Motion"
       },
       "type": "array"
     },

@@ -18,6 +18,7 @@
 //!
 //! 同梱のモデル `ideal_mapping`（[`IdealMapping`]）は、画角 θ → 像高 h の関係を与える理想レンズ。
 
+use crate::pchip::Pchip;
 use std::sync::Arc;
 
 use crate::math::{dot, norm, sub, V3};
@@ -307,75 +308,6 @@ enum Mapping {
     Table(Pchip),
 }
 
-/// 単調な区分 3 次エルミート（Fritsch–Carlson）
-#[derive(Debug, Clone)]
-struct Pchip {
-    x: Vec<f64>,
-    y: Vec<f64>,
-    d: Vec<f64>,
-}
-
-impl Pchip {
-    fn new(x: Vec<f64>, y: Vec<f64>) -> Result<Pchip> {
-        let n = x.len();
-        if n < 2 || y.len() != n {
-            invalid!("the table theta_deg and height need 2 or more points of the same length");
-        }
-        if x.windows(2).any(|w| !(w[1] > w[0])) || !x.iter().chain(&y).all(|v| v.is_finite()) {
-            invalid!("the table theta_deg must be ascending finite values");
-        }
-        let h: Vec<f64> = x.windows(2).map(|w| w[1] - w[0]).collect();
-        let s: Vec<f64> = (0..n - 1).map(|i| (y[i + 1] - y[i]) / h[i]).collect();
-        let mut d = vec![0.0; n];
-        if n == 2 {
-            d = vec![s[0]; 2];
-        } else {
-            for i in 1..n - 1 {
-                d[i] = if s[i - 1] * s[i] <= 0.0 {
-                    0.0
-                } else {
-                    let (w1, w2) = (2.0 * h[i] + h[i - 1], h[i] + 2.0 * h[i - 1]);
-                    (w1 + w2) / (w1 / s[i - 1] + w2 / s[i])
-                };
-            }
-            let end = |h0: f64, h1: f64, s0: f64, s1: f64| {
-                let e = ((2.0 * h0 + h1) * s0 - h0 * s1) / (h0 + h1);
-                if e * s0 <= 0.0 {
-                    0.0
-                } else if s0 * s1 <= 0.0 && e.abs() > 3.0 * s0.abs() {
-                    3.0 * s0
-                } else {
-                    e
-                }
-            };
-            d[0] = end(h[0], h[1], s[0], s[1]);
-            d[n - 1] = end(h[n - 2], h[n - 3], s[n - 2], s[n - 3]);
-        }
-        Ok(Pchip { x, y, d })
-    }
-
-    #[doc(hidden)]
-    pub(crate) fn eval(&self, t: f64) -> Option<f64> {
-        let n = self.x.len();
-        if !(t >= self.x[0] && t <= self.x[n - 1]) {
-            return None;
-        }
-        let i = match self.x.partition_point(|&v| v <= t) {
-            0 => 0,
-            k => (k - 1).min(n - 2),
-        };
-        let h = self.x[i + 1] - self.x[i];
-        let u = (t - self.x[i]) / h;
-        let (u2, u3) = (u * u, u * u * u);
-        Some(
-            (2.0 * u3 - 3.0 * u2 + 1.0) * self.y[i]
-                + (u3 - 2.0 * u2 + u) * h * self.d[i]
-                + (-2.0 * u3 + 3.0 * u2) * self.y[i + 1]
-                + (u3 - u2) * h * self.d[i + 1],
-        )
-    }
-}
-
 /// 設定の決まった [`IdealMapping`]
 #[derive(Debug, Clone)]
 pub(crate) struct IdealMappingInst {
@@ -409,7 +341,7 @@ impl IdealMappingInst {
     /// h′(0) [mm/rad]（近軸の焦点距離）
     fn slope0(&self) -> f64 {
         match &self.map {
-            Mapping::Table(t) => t.d[0].to_degrees(),
+            Mapping::Table(t) => t.start_slope().to_degrees(),
             _ => self.f,
         }
     }
@@ -523,11 +455,18 @@ impl SurfaceModel for IdealMapping {
                         h[0]
                     );
                 }
-                let p = Pchip::new(t, h)?;
-                if !(p.d[0] != 0.0) || p.d[0].signum() != f.signum() {
+                if t.len() < 2 || h.len() != t.len() {
+                    invalid!(
+                        "the table theta_deg and height need 2 or more points of the same length"
+                    );
+                }
+                let Some(p) = Pchip::new(t, h) else {
+                    invalid!("the table theta_deg must be ascending finite values");
+                };
+                if !(p.start_slope() != 0.0) || p.start_slope().signum() != f.signum() {
                     invalid!(
                         "the table slope at θ = 0 ({} mm/deg) must be non-zero with the same sign as f",
-                        p.d[0]
+                        p.start_slope()
                     );
                 }
                 Mapping::Table(p)

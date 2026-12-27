@@ -566,7 +566,7 @@ fn add_named_glasses(s: &mut System, edits: &[SurfaceEdit], dirs: &[PathBuf]) {
     s.add_glasses(t);
 }
 
-/// 状態のピックアップで求めた面の値を、同じ値を書いた面の上書きと同じ決まりで当てる（書いた順に）
+/// 状態のピックアップ・動きで求めた面の値を、同じ値を書いた面の上書きと同じ決まりで当てる（書いた順に）
 pub(crate) fn apply_picked_faces(
     s: &mut System,
     picked: &[crate::state_picks::PickedFace],
@@ -576,7 +576,7 @@ pub(crate) fn apply_picked_faces(
 ) -> lensbench_core::Result<()> {
     for p in picked {
         apply_picked_face(s, p, map, blocks, dirs)
-            .map_err(|e| e.map_message(|e| format!("state {}: pickup: {e}", p.state)))?;
+            .map_err(|e| e.map_message(|e| format!("{}: {e}", p.by)))?;
     }
     Ok(())
 }

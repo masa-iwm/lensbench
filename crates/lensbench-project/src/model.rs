@@ -927,6 +927,10 @@ pub struct Project {
     /// 最適化・ズームの変数の既定の範囲に使う
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ranges: Vec<crate::ranges::Range>,
+    /// 動き（[`crate::motions::Motion`]）: ズーム・フォーカスの位置の表。位置を選んで読むと、状態を当てた後の値に当てる
+    /// （[`Project::with_motions`]）。位置を選ばなければ使わない
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub motions: Vec<crate::motions::Motion>,
     /// 大域座標の基準の面（.zmx の GLRS。書き出し・3D の座標の原点）。ブロックの面 `{"block": id, "surface": i}`
     /// （座標ブレークは `"coordbrk": true`）か、物体面 `"object"`・像面 `"image"`。省略で面 1
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1263,6 +1267,9 @@ impl Project {
 
 /// 状態で変えられないブロックの項目
 pub(crate) const STATE_FIXED: [&str; 4] = ["type", "id", "blocks", "groups"];
+
+/// 状態で変えられないシステムの項目
+pub(crate) const STATE_FIXED_SYSTEM: [&str; 4] = ["blocks", "states", "beams", "motions"];
 
 /// id を持つブロック・群（.zmx の取り込みの群も）
 pub(crate) enum NodeMut<'x> {
