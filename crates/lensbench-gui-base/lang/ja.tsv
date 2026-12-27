@@ -1634,8 +1634,8 @@ Parameter	パラメータ
 No distribution {}	分布 {} はありません
 This state is not used	この状態は使いません
 Tables (optimization, tolerance, swap, zoom)	表（最適化・公差・レンズの差し替え・ズーム）
-Change a number (also the grip at the right of the cell). Alt+↑ ↓: 0.1, Shift 1, Ctrl 0.01; PageUp/PageDown ×10	数を増減（セルの右端のつまみでも）。Alt+↑ ↓ は 0.1、Shift で 1、Ctrl で 0.01、PageUp/PageDown はその 10 倍
-Change a number (Alt+↑ ↓: 0.1, Shift 1, Ctrl 0.01; PageUp/PageDown ×10)	数を増減（Alt+↑ ↓ は 0.1、Shift で 1、Ctrl で 0.01、PageUp/PageDown はその 10 倍）
+Change a number (also the grip at the right of the cell). Alt+↑ ↓: 0.1 (decenter and tilt 0.01), Shift ×10, Ctrl ÷10; PageUp/PageDown ×10	数を増減（セルの右端のつまみでも）。Alt+↑ ↓ は 0.1（偏心・チルトは 0.01）、Shift で 10 倍、Ctrl で 1/10、PageUp/PageDown は 10 倍
+Change a number (Alt+↑ ↓: 0.1 (decenter and tilt 0.01), Shift ×10, Ctrl ÷10; PageUp/PageDown ×10)	数を増減（Alt+↑ ↓ は 0.1（偏心・チルトは 0.01）、Shift で 10 倍、Ctrl で 1/10、PageUp/PageDown は 10 倍）
 Insert a row	行を挿入
 Delete the selected rows	選んだ行を削除
 Rows of this table cannot be deleted	この表の行は削除できません

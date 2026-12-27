@@ -9,6 +9,7 @@
 //!
 //! どの欄を出すかと値の読み書きは [`lensbench_gui_model::surf_fields`]、ここは描きだけ。
 
+use lensbench_gui_base::num::Step;
 use std::collections::HashMap;
 
 use egui::{RichText, Ui};
@@ -74,7 +75,7 @@ fn ap_ui(ui: &mut Ui, dj: usize, d: &Value) -> Option<Value> {
     let vals = sf::ap_parts(&cur).1;
     for key in sf::ap_keys(k) {
         let mut x = vals.get(*key).and_then(Value::as_f64).unwrap_or(0.0);
-        if num_row(ui, sf::ap_field_label(key), None, &mut x, "").changed() {
+        if num_row(ui, sf::ap_field_label(key), None, &mut x, "", Step::Digits).changed() {
             cur = sf::ap_with(&cur, key, x);
             changed = true;
         }
@@ -83,10 +84,18 @@ fn ap_ui(ui: &mut Ui, dj: usize, d: &Value) -> Option<Value> {
 }
 
 /// 数の欄 1 行（読み上げの名前 full は、無ければ欄の名前）
-fn num_row(ui: &mut Ui, name: &str, full: Option<&str>, x: &mut f64, unit: &str) -> egui::Response {
+fn num_row(
+    ui: &mut Ui,
+    name: &str,
+    full: Option<&str>,
+    x: &mut f64,
+    unit: &str,
+    step: Step,
+) -> egui::Response {
     row(ui, name, |ui, _| {
         ui.add(
             lensbench_gui_kit::widgets::Num::new(x)
+                .step(step)
                 .max_decimals(8)
                 .suffix(unit),
         )
@@ -101,7 +110,7 @@ fn tilt_fields(ui: &mut Ui, salt: (&'static str, usize), mut t: Tilt) -> Option<
     for (i, n) in sf::TILT_NAMES.iter().enumerate() {
         let full = format!("{} {n}", tr(salt.0));
         let unit = if i < 2 { " mm" } else { "°" };
-        changed |= num_row(ui, n, Some(&full), &mut t.d[i], unit).changed();
+        changed |= num_row(ui, n, Some(&full), &mut t.d[i], unit, Step::Offset).changed();
     }
     row(ui, tr("Tilt order"), |ui, _| {
         let labels = sf::tilt_orders();

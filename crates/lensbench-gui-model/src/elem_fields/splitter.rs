@@ -106,7 +106,7 @@ fn split(b: &Bs) -> Vec<Row<ElemDoc>> {
     )];
     match b.form {
         BsForm::Cube | BsForm::Hex => v.push(size(tr("Size"), SOME)),
-        BsForm::Plate => v.push(size(tr("Thickness"), 0.0)),
+        BsForm::Plate => v.push(size(tr("Thickness"), 0.0).step(Step::Gap)),
         BsForm::Ideal => {}
     }
     if b.form != BsForm::Ideal {
@@ -169,6 +169,7 @@ fn faces(b: &Bs) -> Vec<Row<ElemDoc>> {
             |e: &ElemDoc, i| e.pick.bs().bs_angle[i],
             |e, i, x| put(e, |b| b.bs_angle[i] = x),
         )
+        .step(Step::Offset)
         .at(i)
     };
     let solid = matches!(b.form, BsForm::Cube | BsForm::Hex);

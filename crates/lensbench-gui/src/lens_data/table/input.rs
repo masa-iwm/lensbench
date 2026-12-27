@@ -3,6 +3,14 @@
 use super::*;
 use lensbench_gui_kit::widgets::sheet;
 
+/// 出ている行・列の中で、セル (j, col) から Tab（d = 1）・Shift+Tab（-1）で移る先
+fn tab_to(v: &View, (j, col): (usize, Col), d: i32) -> (usize, Col) {
+    let r = v.keys.iter().position(|&x| x == j).unwrap_or(0);
+    let c = v.cols.iter().position(|&x| x == col).unwrap_or(0);
+    let (r, c) = sheet::step(r, c, d, v.keys.len(), v.cols.len());
+    (v.keys[r], v.cols[c])
+}
+
 /// キー（表をクリックした後。書き換え中は入力欄が使う）: 移動・範囲・書き換えの開始・コピー・貼り付け・挿入・削除
 pub(super) fn key_input(ui: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, out: &mut Out) {
     // 打った文字（Ctrl・Alt なし）。セルの書き換えをその文字から始める。選んでいる間は IME をつないでおく
@@ -54,7 +62,10 @@ pub(super) fn key_input(ui: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, out: 
             if let Ok(x) = col.edit_text(r).trim().parse::<f64>() {
                 let x = lensbench_gui_base::num::nudge(
                     x,
-                    lensbench_gui_kit::widgets::num::key_step(m, false) * n,
+                    lensbench_gui_kit::widgets::num::key_step(
+                        m,
+                        lensbench_gui_model::lens_data::step(j, &r.typ, col),
+                    ) * n,
                     false,
                 );
                 out.acts.extend(commit_act(
@@ -66,12 +77,14 @@ pub(super) fn key_input(ui: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, out: 
             }
         }
     }
-    let (up, down, left, right, enter_k, f2, esc, ctrl, lkey) = ui.input(|i| {
+    let (up, down, left, right, tab, enter_k, f2, esc, ctrl, lkey) = ui.input(|i| {
         (
             i.key_pressed(Key::ArrowUp),
             i.key_pressed(Key::ArrowDown),
-            i.key_pressed(Key::ArrowLeft) || (i.key_pressed(Key::Tab) && i.modifiers.shift),
-            i.key_pressed(Key::ArrowRight) || (i.key_pressed(Key::Tab) && !i.modifiers.shift),
+            i.key_pressed(Key::ArrowLeft),
+            i.key_pressed(Key::ArrowRight),
+            i.key_pressed(Key::Tab)
+                .then_some(if i.modifiers.shift { -1 } else { 1 }),
             i.key_pressed(Key::Enter),
             i.key_pressed(Key::F2),
             i.key_pressed(Key::Escape),
@@ -177,7 +190,9 @@ pub(super) fn key_input(ui: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, out: 
             moved = Some((j, v.cols[ci - 1]));
         } else if right && ci + 1 < v.cols.len() {
             moved = Some((j, v.cols[ci + 1]));
-        } else if (up || down || left || right) && st.cur.is_none() {
+        } else if let (Some(d), true) = (tab, st.cur.is_some()) {
+            moved = Some(tab_to(v, (j, col), d));
+        } else if (up || down || left || right || tab.is_some()) && st.cur.is_none() {
             moved = Some((j, col));
         }
         if let Some(m) = moved {
@@ -187,13 +202,13 @@ pub(super) fn key_input(ui: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, out: 
                 if st.anchor.is_none() {
                     st.anchor = Some(j);
                 }
-            } else if up || down {
+            } else if up || down || m.0 != j {
                 st.anchor = None;
             }
             st.whole = None;
             st.cur = Some(m);
             st.picked = true;
-            st.hscroll = left || right;
+            st.hscroll = left || right || tab.is_some();
             match v.child_of(m.0) {
                 Some(i) => out.select(st, c, i),
                 None => out.unselect(st),
@@ -231,7 +246,7 @@ pub(super) fn key_input(ui: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, out: 
 /// キー・字と、ほかの所を押した出来事が 1 フレームに重なったとき（描画が遅い）: 押すより前に届いた分を、今のセルに当てて
 /// から描く（打った字は今のセルに書く）
 pub(super) fn keys_before_press(ui: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, out: &mut Out) {
-    let free = ui.memory(|m| m.focused().is_none());
+    let free = lensbench_gui_kit::widgets::key_turn::free(ui);
     if !(free && st.active.held() && st.edit.is_none() && st.kbd_menu.is_none()) {
         return;
     }
@@ -439,11 +454,13 @@ pub(super) fn apply(ui: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, out: &mut
         }
         // Tab・↑↓ で決めたら隣のセルへ
         if let Some((dr, dc)) = out.after.filter(|_| st.edit.is_none()) {
-            let pos = v.keys.iter().position(|&x| x == j).unwrap_or(0) as i32;
-            let ci = v.cols.iter().position(|&x| x == col).unwrap_or(0) as i32;
-            let p = (pos + dr).clamp(0, v.keys.len() as i32 - 1) as usize;
-            let k = (ci + dc).clamp(0, v.cols.len() as i32 - 1) as usize;
-            st.cur = Some((v.keys[p], v.cols[k]));
+            st.cur = Some(if dr == 0 {
+                tab_to(v, (j, col), dc)
+            } else {
+                let pos = v.keys.iter().position(|&x| x == j).unwrap_or(0) as i32;
+                let p = (pos + dr).clamp(0, v.keys.len() as i32 - 1) as usize;
+                (v.keys[p], col)
+            });
             st.hscroll = dc != 0;
         }
     }

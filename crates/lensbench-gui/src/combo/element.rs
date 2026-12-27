@@ -266,6 +266,7 @@ pub(super) fn editor(ui: &mut Ui, w: Win, view: &mut View, changed: &mut Option<
         fields::row_marked(ui, tr("Gap"), "", mark, |ui, name| {
             ui.add(
                 lensbench_gui_kit::widgets::Num::new(v)
+                    .step(lensbench_gui_model::fields::gap_step(g))
                     .range(lo..=hi)
                     .suffix(" mm")
                     .max_decimals(4),

@@ -1,5 +1,6 @@
 //! 設定の欄の並び（[`lensbench_gui_model::fields::Row`]）の egui の描き
 
+use lensbench_gui_base::num::Step;
 use lensbench_gui_kit::widgets::name_edit::name_edit;
 use lensbench_gui_kit::widgets::{word as word_edit, Num};
 use lensbench_gui_model::fields::{self as mf, Kind, List, Many, Row};
@@ -53,7 +54,7 @@ pub(crate) fn draw<T>(
         }
         Kind::Num(n) => {
             // 整数の欄の説明は値の側に、ほかは名前の側に出す
-            let (name, value) = if n.int {
+            let (name, value) = if n.step == Step::Int {
                 ("", &*r.hint)
             } else {
                 (&*r.hint, "")
@@ -162,13 +163,16 @@ pub(crate) fn num_edit<T>(
 ) -> egui::Response {
     let was = (n.get)(v, r.i);
     let mut x = was;
-    let out = if n.int {
+    let out = if n.step == Step::Int {
         let mut k = was as i64;
         let out = ui.add(Num::new(&mut k).range(n.min as i64..=n.max as i64));
         x = k as f64;
         out
     } else {
-        let mut num = Num::new(&mut x).range(n.min..=n.max).suffix(suffix);
+        let mut num = Num::new(&mut x)
+            .range(n.min..=n.max)
+            .step(n.step)
+            .suffix(suffix);
         if let Some(d) = n.decimals {
             num = num.max_decimals(d);
         }

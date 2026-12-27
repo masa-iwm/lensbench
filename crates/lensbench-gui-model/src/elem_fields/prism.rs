@@ -211,6 +211,7 @@ fn turn() -> Vec<Row<ElemDoc>> {
             |e: &ElemDoc, i| of(e, |s| s.rotate[i]),
             |e, i, x| put(e, |s| s.rotate[i] = x),
         )
+        .step(Step::Offset)
         .at(i)
     };
     let offset = |i: usize, name| {
@@ -219,13 +220,15 @@ fn turn() -> Vec<Row<ElemDoc>> {
             |e: &ElemDoc, i| of(e, |s| s.offset[i]),
             |e, i, x| put(e, |s| s.offset[i] = x),
         )
+        .step(Step::Offset)
         .at(i)
     };
     let roll = Row::num(
         (tr("Roll"), "°", ANY),
         |e: &ElemDoc, _| of(e, |s| s.roll),
         |e, _, x| put(e, |s| s.roll = x),
-    );
+    )
+    .step(Step::Offset);
     let all = [
         roll,
         rotate(0, tr("Rotate x")),

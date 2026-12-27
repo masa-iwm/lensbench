@@ -2,6 +2,9 @@
 //! 元の表が同じキーを受けて別の値を書き換えないように）
 
 use std::cell::Cell;
+use std::collections::{HashMap, HashSet};
+
+use egui::{FocusDirection, LayerId, Order, Popup, Ui, ViewportId};
 
 thread_local! {
     /// 最後に渡した番号
@@ -50,6 +53,79 @@ impl KeyTurn {
     pub fn held(&self) -> bool {
         self.0 != 0 && self.0 == HOLDER.get()
     }
+}
+
+/// 表のキーと、ほかの部品のキーの仲立ち（窓ごと）
+///
+/// - 何にもフォーカスが無いときの Tab は、egui がフレームの初めに描く部品（上の帯のメニュー）へフォーカスを移すのに使い、
+///   後に描く表には届かない。番を持つ表がセルを選んでいれば、描く前に egui の移動をやめて表に残す
+/// - 確かめなどの窓（`egui::Window`）が表の上に出たら、表の番を預かる。窓が消えたら返す。窓を出したまま表を押せば、
+///   表がまた番を取る
+#[derive(Default)]
+struct TableKeys(HashMap<ViewportId, Keys>);
+
+#[derive(Default)]
+struct Keys {
+    /// 次のフレームの Tab を表で使う
+    tab: bool,
+    /// 前のフレームに出ていた窓（まだ見ていなければ None）
+    windows: Option<HashSet<LayerId>>,
+    /// 預かった番と、そのとき出た窓
+    lent: Option<(Held, HashSet<LayerId>)>,
+}
+
+impl egui::Plugin for TableKeys {
+    fn debug_name(&self) -> &'static str {
+        "lensbench table keys"
+    }
+
+    fn on_begin_pass(&mut self, ui: &mut Ui) {
+        let Some(k) = self.0.get_mut(&ui.ctx().viewport_id()) else {
+            return;
+        };
+        // 表を描かなくなったら続けない（次のフレームも要るなら、表が描いた後にまた頼む）
+        if std::mem::take(&mut k.tab) && HOLDER.get() != 0 && free(ui) {
+            ui.memory_mut(|m| m.move_focus(FocusDirection::None));
+        }
+    }
+
+    fn on_end_pass(&mut self, ui: &mut Ui) {
+        let Some(k) = self.0.get_mut(&ui.ctx().viewport_id()) else {
+            return;
+        };
+        let now: HashSet<LayerId> = ui.memory(|m| {
+            m.layer_ids()
+                .filter(|l| l.order == Order::Middle && m.areas().is_visible(l))
+                .collect()
+        });
+        if let Some(was) = k.windows.replace(now.clone()) {
+            let new: HashSet<LayerId> = now.difference(&was).copied().collect();
+            if !new.is_empty() && HOLDER.get() != 0 {
+                k.lent = Some((Held::now(), new));
+                HOLDER.set(0);
+            }
+        }
+        if let Some((held, _)) = k.lent.take_if(|(_, over)| over.is_disjoint(&now)) {
+            held.give_back();
+        }
+    }
+}
+
+/// 番を持つ表がキーを使えるか: どの部品にもフォーカスが無く、答えを待つ窓（モーダル）・メニュー・候補の一覧も出ていない
+pub fn free(ui: &Ui) -> bool {
+    ui.memory(|m| m.focused().is_none() && m.top_modal_layer().is_none())
+        && !Popup::is_any_open(ui.ctx())
+}
+
+/// 次のフレームの Tab・Shift+Tab を表で使う。番を持ち、セルを選んでいる表が、描くたびに呼ぶ
+pub fn keep_tab(ui: &Ui) {
+    let ctx = ui.ctx();
+    // 同じ型は二度目以降は足されない
+    if ctx.with_plugin(|_: &mut TableKeys| ()).is_none() {
+        ctx.add_plugin(TableKeys::default());
+    }
+    let win = ctx.viewport_id();
+    ctx.with_plugin(|p: &mut TableKeys| p.0.entry(win).or_default().tab = true);
 }
 
 /// 今の番の控え。表の上に浮かせた欄が開くときに取り、閉じるときに戻す

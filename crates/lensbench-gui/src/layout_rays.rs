@@ -5,6 +5,7 @@
 use egui::Ui;
 use lensbench_engine::layout::Pick;
 use lensbench_engine::{LayoutExportReq, LayoutReq};
+use lensbench_gui_base::num::Step;
 use serde::{Deserialize, Serialize};
 
 use lensbench_docedit::conditions::Conds;
@@ -195,8 +196,12 @@ pub(crate) fn overlay_ui(o: &mut Overlay, ui: &mut Ui, vert: &str) {
         field_row(ui, tr("Offset by"), |ui, _| {
             for (i, l) in ["z", vert].into_iter().enumerate() {
                 let lbl = ui.weak(l);
-                ui.add(lensbench_gui_kit::widgets::Num::new(&mut o.offset[i]).suffix(" mm"))
-                    .labelled_by(lbl.id);
+                ui.add(
+                    lensbench_gui_kit::widgets::Num::new(&mut o.offset[i])
+                        .step(Step::Gap)
+                        .suffix(" mm"),
+                )
+                .labelled_by(lbl.id);
             }
         });
     }

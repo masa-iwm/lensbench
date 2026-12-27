@@ -9,6 +9,7 @@
 use std::ops::RangeInclusive;
 
 use crate::i18n::{n_, tr, trf};
+use crate::num::Step;
 
 #[path = "sheet_io.rs"]
 mod io;
@@ -160,6 +161,10 @@ pub trait Sheet {
         70.0
     }
     fn cell(&self, row: usize, col: usize) -> Cell;
+    /// 数のセルの刻みの種類
+    fn step(&self, row: usize, col: usize) -> Step {
+        Step::of(self.cell(row, col).kind == Kind::Num { int: true })
+    }
     /// セルを書き換える（決められなければ理由）
     fn set(&mut self, row: usize, col: usize, text: &str) -> Result<(), String>;
     /// 貼る前の確かめ: text を書けるか（書く字か理由）。既定はセルの種類で見る（[`kind_check`]）。

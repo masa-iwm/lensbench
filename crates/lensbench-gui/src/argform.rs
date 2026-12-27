@@ -2,6 +2,7 @@
 //! 解析の引数の一覧は計算の登録簿から引く。
 
 use lensbench_core::LockExt;
+use lensbench_gui_base::num::Step;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Mutex, OnceLock};
 
@@ -364,7 +365,7 @@ fn value_ui(
                     });
                 }
                 if let Some((n, m)) = key {
-                    let d = lensbench_gui_kit::widgets::num::key_step(m, int) * n;
+                    let d = lensbench_gui_kit::widgets::num::key_step(m, Step::of(int)) * n;
                     if let Some(n) = step_text(typed.as_deref().unwrap_or(t), &s.default, &s.ty, d)
                         .filter(|n| s.value(n).is_ok())
                     {

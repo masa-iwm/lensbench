@@ -6,6 +6,7 @@
 use egui::{Color32, Key, Modifiers, Pos2, Rect, RichText, Sense, Stroke, Ui, Vec2};
 use lensbench_docedit::elem::prelude::*;
 use lensbench_draw::view2d::Spots;
+use lensbench_gui_base::num::Step;
 use lensbench_gui_model::catalog::{LensRow, RowKind};
 
 use crate::draw_egui as de;
@@ -81,6 +82,9 @@ pub(crate) struct View {
     pub dim: Option<usize>,
     /// ドラッグの始まり（ドラッグ中の動きを始まりからの差で決める）
     drag0: Option<Drag0>,
+    /// 最後に描いた図の収め方。物を引いている間はこれを使い続ける（動かした系の大きさで図を収め直すと、縮尺が変わって
+    /// つかんだ物がポインタから離れる）
+    fit: Option<lensbench_draw::view2d::Fit>,
     /// 寸法の数字をその場で書き換え中（寸法、文字、入力欄にフォーカスを渡したか）
     edit: Option<(usize, String, bool)>,
     /// 要素ごとの画面の上の光軸の向き（単位ベクトル、画面の座標）
@@ -145,18 +149,35 @@ pub(crate) enum FigAct {
 /// 図でつかんだ群
 struct GroupDrag {
     id: String,
-    /// 押した画面の点と、つかんだ要素（動きはこの要素の光軸に沿う量）
+    /// 押した画面の点と、そのときの図
     p: Pos2,
-    k: usize,
+    at: Scale,
     /// 始めの移動と、最後に積んだ移動 [mm]
     from: f64,
     last: f64,
 }
 
+/// 押したときの図の、つかんだ要素の光軸の向きと 1 mm の画面の長さ。引いている間は変えない（計算し直した図で測ると、
+/// 前の結果に引かれて量が行き来する）
+#[derive(Clone, Copy)]
+struct Scale {
+    u: Vec2,
+    s: f64,
+}
+
+impl Scale {
+    /// 画面の動き d の、光軸に沿う量と垂直な量 [mm]
+    fn mm(self, d: Vec2) -> (f64, f64) {
+        let (a, n) = lensbench_docedit::figure::along(de::vv(self.u), de::vv(d));
+        (drag_mm(a, self.s), drag_mm(n, self.s))
+    }
+}
+
 /// 図の要素のドラッグの始まり
 struct Drag0 {
-    /// 押した画面の点
+    /// 押した画面の点と、そのときの図
     p: Pos2,
+    at: Scale,
     /// 動かす要素と、その始めの前後の間隔と縦の偏心（[`lensbench_docedit::fig_edit::drag_from`]）
     from: Option<(usize, lensbench_docedit::fig_edit::Gaps, f64)>,
     /// 最後に積んだ（光軸に沿う量, 縦の偏心の量）
@@ -178,6 +199,12 @@ impl View {
     #[cfg(test)]
     pub(crate) fn mid(&self, k: usize) -> Option<Pos2> {
         self.mids.get(k).copied().flatten()
+    }
+
+    /// 図の全体を収める 1 mm の画面の長さ（試験の筋書きが見る）
+    #[cfg(test)]
+    pub(crate) fn scale(&self) -> f64 {
+        self.fit.expect("drawn").fit
     }
 
     /// 最後に描いた図が低い（操作の案内を替える）
@@ -275,20 +302,19 @@ impl View {
         });
     }
 
-    /// 図の要素のドラッグの 1 フレーム: 押した点から今の点 p（図の 1 mm が画面の s）までの動きを、光軸に沿う量
+    /// 図の要素のドラッグの 1 フレーム: 押した点から今の点 p までの動きを、光軸に沿う量
     /// （Shift なら縦の偏心）にして、前のフレームから変わった分だけ編集に積む。始めの値から置き直すので、Shift を
     /// 離せば偏心は戻る。fixed(k) は動かさない要素
-    fn drag_frame(&mut self, w: Win, p: Pos2, s: f64, shift: bool, fixed: impl Fn(usize) -> bool) {
-        let Some((p0, (k, gaps, dec), last)) = self
+    fn drag_frame(&mut self, w: Win, p: Pos2, shift: bool, fixed: impl Fn(usize) -> bool) {
+        let Some(((p0, at), (k, gaps, dec), last)) = self
             .drag0
             .as_ref()
-            .and_then(|d| Some((d.p, d.from?, d.last)))
+            .and_then(|d| Some(((d.p, d.at), d.from?, d.last)))
             .filter(|x| !fixed(x.1 .0))
         else {
             return;
         };
-        let (a, n) = self.along(k, p - p0);
-        let (dz, dy) = (drag_mm(a, s), drag_mm(n, s));
+        let (dz, dy) = at.mm(p - p0);
         let now = if shift {
             // 鏡・絞りは偏心で動かさない
             let ok = !self.fixed && k < w.len() && can_decenter(w.rows.kind(k));
@@ -320,7 +346,7 @@ impl View {
     }
 
     /// 選んだ群の要素 k をつかむ（群の移動を始める）。k が選んだ群の要素でなければ false
-    fn grab_group(&mut self, w: Win, k: usize, p: Pos2) -> bool {
+    fn grab_group(&mut self, w: Win, k: usize, p: Pos2, at: Scale) -> bool {
         let id = self.group_id.as_ref().filter(|_| self.group.contains(&k));
         let Some(g) = id.and_then(|id| w.rows.groups().iter().find(|g| g.id == *id)) else {
             return false;
@@ -329,22 +355,19 @@ impl View {
         self.group_drag = Some(GroupDrag {
             id: g.id.clone(),
             p,
-            k,
+            at,
             from,
             last: from,
         });
         true
     }
 
-    /// 群のドラッグの 1 フレーム: 押した点から今の点 p（図の 1 mm が画面の s）までの光軸に沿う動きを、始めの移動に足す
-    fn drag_group(&mut self, w: Win, p: Pos2, s: f64) {
-        let Some((k, p0)) = self.group_drag.as_ref().map(|g| (g.k, g.p)) else {
-            return;
-        };
-        let d = self.along(k, p - p0).0 as f64 / s;
+    /// 群のドラッグの 1 フレーム: 押した点から今の点 p までの光軸に沿う動きを、始めの移動に足す
+    fn drag_group(&mut self, w: Win, p: Pos2) {
         let Some(g) = self.group_drag.as_mut() else {
             return;
         };
+        let d = g.at.mm(p - g.p).0;
         let x = ((g.from + d) * 100.0).round() / 100.0;
         // 押しただけ（動いていない）なら、始めの値の端数を丸めない
         if d != 0.0 && x != g.last {
@@ -370,11 +393,6 @@ impl View {
     /// 要素 k の画面の上の光軸の向き
     fn axis(&self, k: usize) -> Vec2 {
         self.axes.get(k).copied().unwrap_or(Vec2::X)
-    }
-
-    /// 画面の動き d を、要素 k の光軸に沿う量と垂直な量に分ける（[`lensbench_docedit::figure::along`]）
-    fn along(&self, k: usize, d: Vec2) -> (f32, f32) {
-        lensbench_docedit::figure::along(de::vv(self.axis(k)), de::vv(d))
     }
 }
 
@@ -659,9 +677,11 @@ fn keys(ui: &mut Ui, w: Win, view: &mut View) {
     figure::type_to_edit(ui, w, view);
     for (key, m) in ev {
         // 刻みは表と同じ（widgets::num::key_step）。Shift は傾きに使う所では刻みに数えない
-        let step = lensbench_gui_kit::widgets::num::key_step(m, false);
-        let fine =
-            lensbench_gui_kit::widgets::num::key_step(Modifiers { shift: false, ..m }, false);
+        let step = lensbench_gui_kit::widgets::num::key_step(m, Step::Gap);
+        let fine = lensbench_gui_kit::widgets::num::key_step(
+            Modifiers { shift: false, ..m },
+            Step::Offset,
+        );
         match key {
             Key::OpenBracket if n > 0 => {
                 view.set_sel(Some(view.sel.map(|k| (k + n - 1) % n).unwrap_or(n - 1)));
@@ -929,11 +949,12 @@ fn state_fields(ui: &mut Ui, d: &mut ElemDoc, st: Option<&str>, cx: &RowCx) {
     }
 }
 
-/// 名前 lbl の数の値の欄
+/// 名前 lbl の間隔・移動の欄
 fn value_num(ui: &mut Ui, lbl: egui::Id, v: &mut f64, unit: &str, min: f64) {
     let max = lensbench_gui_base::num::max_of(unit);
     ui.add(
         lensbench_gui_kit::widgets::Num::new(v)
+            .step(Step::Gap)
             .max_decimals(4)
             .range(min.max(-max)..=max)
             .suffix(unit),

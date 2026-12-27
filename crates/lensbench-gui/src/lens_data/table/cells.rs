@@ -1,6 +1,7 @@
 //! 表のセル（面の番号・ブロック・値・書き換え中）と行の残り（table.rs から分けた）
 
 use super::*;
+use lensbench_gui_base::num::{Pull, Step};
 use lensbench_gui_base::sheet::RANGE;
 use lensbench_gui_kit::widgets::mark::{triangle, Dir};
 
@@ -428,13 +429,11 @@ fn value_cell(
     let blk = v.child_of(j);
     let is_cur = st.cur == Some((j, col));
     let ro = v.cell_ro(c, j, col);
-    // Alt+ドラッグで数を増減（共通の表と同じ量、lensbench_gui_base::num::drag_value）。離したときに 1 回で決める
+    // Alt+ドラッグで数を増減（共通の表と同じ量、[`Pull`]）。離したときに 1 回で決める
     let dd = egui::Id::unique(("ld_num_drag", j, format!("{col:?}")));
-    let drag = ui.data(|d| d.get_temp::<(f64, f32)>(dd));
+    let drag = ui.data(|d| d.get_temp::<Pull>(dd));
     let text = match drag {
-        Some((x0, dx)) => {
-            crate::json_view::fmt_num(lensbench_gui_base::num::drag_value(x0, dx, false))
-        }
+        Some(p) => crate::json_view::fmt_num(p.value()),
         None => col.text(r),
     };
     // ほとんどの面は標準の面なので、種類は標準でないときだけ見せる（読み上げ・書き換えの字はそのまま）
@@ -465,12 +464,19 @@ fn value_cell(
         Sense::click()
     };
     let resp = ui.interact(cell_rect, ui.scope_id().with("ld_cell"), sense);
-    num_drag(ui, &resp, dd, draggable, &text, drag);
-    if let (true, Some((x0, dx))) = (resp.drag_stopped(), drag) {
-        let x = lensbench_gui_base::num::drag_value(x0, dx, false);
+    num_drag(
+        ui,
+        &resp,
+        dd,
+        draggable.then(|| lensbench_gui_model::lens_data::step(j, &r.typ, col)),
+        &text,
+        drag,
+    );
+    if let (true, Some(p)) = (resp.drag_stopped(), drag) {
+        let x = p.value();
         out.acts
             .extend(commit_act(r, j, col, &crate::json_view::fmt_num(x)));
-        ui.data_mut(|d| d.remove::<(f64, f32)>(dd));
+        ui.data_mut(|d| d.remove::<Pull>(dd));
     }
     // AccessKit の木に名前（面の番号と列）と値を出す（読み上げ・画面の試験がセルを文言で探せる）
     resp.widget_info(|| {
@@ -685,31 +691,27 @@ pub(super) fn row_end(
     over
 }
 
-/// 数のセルの Alt+ドラッグ: 始めた値と動かした量（点、Shift で 1/10）を egui の一時の記憶に置く
+/// 数のセル（on は刻みの種類）の Alt+ドラッグ: 引いた量を egui の一時の記憶に置く
 fn num_drag(
     ui: &Ui,
     resp: &egui::Response,
     dd: egui::Id,
-    on: bool,
+    on: Option<Step>,
     text: &str,
-    drag: Option<(f64, f32)>,
+    drag: Option<Pull>,
 ) {
     let alt = ui.input(|i| i.modifiers.alt);
-    if on && (drag.is_some() || (alt && resp.hovered())) {
+    let Some(step) = on else { return };
+    if drag.is_some() || (alt && resp.hovered()) {
         ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
     }
-    if on && alt && resp.drag_started() {
+    if alt && resp.drag_started() {
         if let Ok(x) = text.trim().parse::<f64>() {
-            ui.data_mut(|d| d.insert_temp(dd, (x, 0.0_f32)));
+            ui.data_mut(|d| d.insert_temp(dd, Pull::new(x, step)));
         }
-    } else if let (Some((x0, dx)), true) = (drag, resp.dragged()) {
-        let k = if ui.input(|i| i.modifiers.shift) {
-            0.1
-        } else {
-            1.0
-        };
-        let dx = dx + resp.drag_delta().x * k;
-        ui.data_mut(|d| d.insert_temp(dd, (x0, dx)));
+    } else if let (Some(mut p), true) = (drag, resp.dragged()) {
+        lensbench_gui_kit::widgets::num::pull_by(ui, &mut p, resp.drag_delta().x);
+        ui.data_mut(|d| d.insert_temp(dd, p));
     }
 }
 

@@ -123,7 +123,8 @@ fn thick() -> Vec<Row<ElemDoc>> {
             (tr("Thickness"), "mm", 0.0),
             |e: &ElemDoc, _| e.pick.custom().t,
             |e, _, x| custom(e, |c| c.t = x),
-        ),
+        )
+        .step(Step::Gap),
         Row::word(
             (tr("Glass"), ""),
             List::Glass,
@@ -346,6 +347,7 @@ fn aperture(shape: ApShape) -> Vec<Row<ElemDoc>> {
             |e: &ElemDoc, i| e.pick.ap_dec()[i],
             |e, i, x| put(e, |_, _, dec| dec[i] = x),
         )
+        .step(Step::Offset)
         .at(i)
         .full(full)
     }));

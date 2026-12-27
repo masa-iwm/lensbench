@@ -299,7 +299,7 @@ fn drag_moves_along_axis() {
     assert!(f.view.drag0.is_none());
 }
 
-/// 寸法の数字のドラッグでその間隔だけ増減する（表のセルの Alt+ドラッグと同じ量）。要素は動かさない
+/// 寸法の数字のドラッグでその間隔だけ増減する（表のセルの Alt+ドラッグと同じ決まり）。要素は動かさない
 #[test]
 fn drag_dim_number_changes_gap() {
     let mut f = Fig::new();
@@ -312,7 +312,8 @@ fn drag_dim_number_changes_gap() {
         f.frame(vec![egui::Event::PointerMoved(p + egui::vec2(x, 0.0))]);
     }
     f.frame(button(p + egui::vec2(30.0, 0.0), false));
-    let want = lensbench_gui_base::num::drag_value(v, 30.0, false);
+    // 1 点で 0.01 mm
+    let want = ((v + 0.3) * 100.0).round() / 100.0;
     assert!(close(f.w.gap(0), want), "{v} → {:?} ({want})", f.w.gap(0));
     assert!(want > v);
     assert_eq!(
@@ -325,7 +326,7 @@ fn drag_dim_number_changes_gap() {
     );
 }
 
-/// 図のキー: [ ] で選ぶ、矢印で動かす（刻みは表と同じ: 0.1、Shift 1、Ctrl 0.01）、↑ で偏心・Shift+↑ で傾き、
+/// 図のキー: [ ] で選ぶ、矢印で動かす（刻みは表と同じ: 0.1、Shift 1、Ctrl 0.01）、↑ で偏心 0.01・Shift+↑ で傾き 0.1、
 /// 寸法は ← → で変える・Enter で書き換え、Ctrl+L・R・Delete
 #[test]
 fn figure_keys() {
@@ -351,9 +352,9 @@ fn figure_keys() {
     f.key(Key::ArrowRight, Modifiers::SHIFT);
     assert!(close(f.w.gap(0), g0 + 1.09));
     f.key(Key::ArrowUp, none);
-    assert!((f.w.item("L2", "decenter")[1].as_f64().unwrap() - 0.1).abs() < 1e-9);
+    assert!((f.w.item("L2", "decenter")[1].as_f64().unwrap() - 0.01).abs() < 1e-9);
     f.key(Key::ArrowUp, Modifiers::SHIFT);
-    assert!((f.w.item("L2", "tilt")[0].as_f64().unwrap() - 1.0).abs() < 1e-9);
+    assert!((f.w.item("L2", "tilt")[0].as_f64().unwrap() - 0.1).abs() < 1e-9);
     f.key(Key::R, none);
     assert!(f.w.item("L2", "reversed") == json!(true));
     // 中身だけのロックなら裏返せて、「位置も」ロックすると裏返さない

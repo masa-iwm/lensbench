@@ -17,7 +17,9 @@ use lensbench_draw::geom::Rect2;
 use lensbench_draw::view2d as d2;
 pub(super) use lensbench_draw::view2d::{Dim, Xform, LOW_FIGURE};
 use lensbench_gui_base::colors;
+use lensbench_gui_base::num::Pull;
 use lensbench_gui_kit::widgets::cell_ime;
+use lensbench_gui_model::fields::gap_step;
 use lensbench_gui_model::show2;
 use std::sync::Arc;
 
@@ -289,7 +291,7 @@ fn point_tip(
 }
 
 /// 図の範囲から画面への写し方と、図を収める範囲（[`d2::fit`]）。描くものが無ければ None。
-/// top は重ねた図の一覧の高さ。
+/// top は重ねた図の一覧の高さ。物を引いている間は、つかんだときの写し方のまま（離したら収め直す）。
 /// レイアウトのパネルの図では、ここで拡大縮小・移動の操作も受ける
 fn xform(
     ui: &mut Ui,
@@ -301,11 +303,22 @@ fn xform(
     top: f32,
 ) -> Option<(Xform, Rect)> {
     let f = d2::fit(&layout2(d), de::rect2(rect), empty, top)?;
+    let pulling = resp.dragged_by(egui::PointerButton::Primary)
+        && (view.drag0.is_some()
+            || view.group_drag.is_some()
+            || ui.data(|d| d.get_temp::<(usize, Pull)>(dim_drag_id()).is_some()));
+    let f = view.fit.filter(|_| pulling).unwrap_or(f);
+    view.fit = Some(f);
     let inner = de::rect(f.inner);
     if view.nav {
         navigate(ui, inner, resp, view);
     }
     Some((f.xform(view.zoom.pan, view.zoom.log), inner))
+}
+
+/// 寸法の数字を引いている間の覚えの id
+fn dim_drag_id() -> egui::Id {
+    egui::Id::unique("lensbench-dim-drag")
 }
 
 /// serve の `layout` の結果のうち 2D の図に要るもの
@@ -451,8 +464,8 @@ fn interact(
     // 移動・囲んで拡大のドラッグは要素を選ぶ・動かす役をしない
     let pan_drag = view.nav
         && (touch_pan || panning(ui, resp) || lensbench_gui_kit::widgets::box_zooming(ui, resp));
-    // 寸法の数字（Alt なら寸法線も）のドラッグはその間隔を増減する（表のセルの Alt+ドラッグと同じ量）
-    let dd = egui::Id::unique("lensbench-dim-drag");
+    // 寸法の数字（Alt なら寸法線も）のドラッグはその間隔を増減する（数の変え方は表のセルの Alt+ドラッグと同じ）
+    let dd = dim_drag_id();
     let dim_hit = h.num.or(h.dim.filter(|_| ui.input(|i| i.modifiers.alt)));
     if let (true, false, Some(g), Some(c)) = (
         resp.drag_started_by(egui::PointerButton::Primary),
@@ -465,41 +478,28 @@ fn interact(
             view.dim = Some(g);
             view.set_sel(None);
         } else if let Some(v) = c.gap(g) {
-            ui.data_mut(|d| d.insert_temp(dd, (g, v, 0.0_f32)));
+            ui.data_mut(|d| d.insert_temp(dd, (g, Pull::new(v, gap_step(g)))));
             view.dim = Some(g);
             view.set_sel(None);
         }
     }
-    if let (Some((g, v0, dx)), Some(c)) = (ui.data(|d| d.get_temp::<(usize, f64, f32)>(dd)), combo)
-    {
+    if let (Some((g, mut pull)), Some(c)) = (ui.data(|d| d.get_temp::<(usize, Pull)>(dd)), combo) {
         if resp.drag_stopped() || !resp.dragged() {
-            ui.data_mut(|d| d.remove::<(usize, f64, f32)>(dd));
+            ui.data_mut(|d| d.remove::<(usize, Pull)>(dd));
         } else {
             ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
             let m = resp.drag_delta();
-            let dx = dx
-                + (m.x - m.y)
-                    * if ui.input(|i| i.modifiers.shift) {
-                        0.1
-                    } else {
-                        1.0
-                    };
-            ui.data_mut(|d| d.insert_temp(dd, (g, v0, dx)));
-            view.gap_to(
-                c,
-                g,
-                df::within(
-                    df::gap_bounds(v0),
-                    lensbench_gui_base::num::drag_value(v0, dx, false),
-                ),
-            );
+            lensbench_gui_kit::widgets::num::pull_by(ui, &mut pull, m.x - m.y);
+            ui.data_mut(|d| d.insert_temp(dd, (g, pull)));
+            view.gap_to(c, g, df::within(df::gap_bounds(pull.start()), pull.value()));
         }
         return;
     }
     if resp.drag_started_by(egui::PointerButton::Primary) && !pan_drag {
-        let p = resp.interact_pointer_pos();
+        // 引いていると分かるまでに動いた分も数える
+        let p = ui.input(|i| i.pointer.press_origin());
         let group = match (h.el, p, combo) {
-            (Some(k), Some(p), Some(w)) => view.grab_group(w, k, p),
+            (Some(k), Some(p), Some(w)) => view.grab_group(w, k, p, Scale { u: view.axis(k), s }),
             _ => false,
         };
         if let Some(k) = h.el.filter(|_| !group) {
@@ -520,8 +520,10 @@ fn interact(
                     Some((k, from))
                 })
                 .map(|(k, (gaps, dec))| (k, gaps, dec));
+            let u = view.sel.map_or(Vec2::X, |k| view.axis(k));
             view.drag0 = Some(super::Drag0 {
                 p,
+                at: Scale { u, s },
                 from,
                 last: (0.0, 0.0),
             });
@@ -534,9 +536,9 @@ fn interact(
         let fixed = |k: usize| k >= dv.len() || dv.fixed(k);
         if let Some(p) = resp.interact_pointer_pos() {
             if view.group_drag.is_some() {
-                view.drag_group(combo, p, s);
+                view.drag_group(combo, p);
             } else {
-                view.drag_frame(combo, p, s, ui.input(|i| i.modifiers.shift), fixed);
+                view.drag_frame(combo, p, ui.input(|i| i.modifiers.shift), fixed);
             }
         }
     }

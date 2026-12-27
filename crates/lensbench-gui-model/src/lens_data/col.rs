@@ -2,7 +2,7 @@
 
 use lensbench_core::text::fmt_num;
 use lensbench_gui_base::i18n::{tr, trf};
-use lensbench_gui_base::num::{accept, MAX_LEN};
+use lensbench_gui_base::num::{accept, Step, MAX_LEN};
 use lensbench_gui_base::text::edit_num;
 use serde_json::{json, Value};
 
@@ -258,6 +258,15 @@ impl Col {
             self,
             Col::Type | Col::Comment | Col::Material | Col::Coating
         )
+    }
+}
+
+/// 面 j（種類 typ）の列 col の数の刻みの種類（物体面の厚さは物体距離なので、桁の幅が広い）
+pub fn step(j: usize, typ: &str, col: Col) -> Step {
+    match col {
+        Col::T if j != 0 => Step::Gap,
+        Col::Par(1..=5) if typ == "COORDBRK" => Step::Offset,
+        _ => Step::Digits,
     }
 }
 

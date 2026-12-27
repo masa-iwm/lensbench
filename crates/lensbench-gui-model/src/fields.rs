@@ -5,12 +5,21 @@
 
 use std::borrow::Cow;
 
-use lensbench_gui_base::num::max_of;
+use lensbench_gui_base::num::{max_of, Step};
 
 /// 下限の無い数（長さと角度は、上限と同じ大きさまで）
 pub const ANY: f64 = f64::NEG_INFINITY;
 /// 0 にできない長さ（半径など）の下限 [mm]
 pub const SOME: f64 = 0.001;
+
+/// 図の寸法 g（[`lensbench_docedit::selection::Gap::index`]）の刻みの種類。物体距離だけは桁の幅が広い
+pub fn gap_step(g: usize) -> Step {
+    if g == lensbench_docedit::selection::OBJECT_GAP {
+        Step::Digits
+    } else {
+        Step::Gap
+    }
+}
 
 /// 欄 1 つ
 #[derive(Debug, Clone)]
@@ -72,7 +81,7 @@ pub struct Num<T> {
     pub unit: &'static str,
     pub min: f64,
     pub max: f64,
-    pub int: bool,
+    pub step: Step,
     /// 見せる小数の桁の上限
     pub decimals: Option<usize>,
     pub get: fn(&T, usize) -> f64,
@@ -131,7 +140,7 @@ impl<T> Row<T> {
                 unit,
                 min: min.max(-max_of(unit)),
                 max: max_of(unit),
-                int: false,
+                step: Step::Digits,
                 decimals: Some(4),
                 get,
                 set,
@@ -147,7 +156,7 @@ impl<T> Row<T> {
     ) -> Row<T> {
         Row::num((name, "", min), get, set).with(|n| {
             n.max = max;
-            n.int = true;
+            n.step = Step::Int;
             n.decimals = None;
         })
     }
@@ -212,6 +221,11 @@ impl<T> Row<T> {
             f(n);
         }
         self
+    }
+
+    /// 刻みの種類を決めた数の欄
+    pub fn step(self, step: Step) -> Row<T> {
+        self.with(|n| n.step = step)
     }
 
     /// 上限のある数の欄

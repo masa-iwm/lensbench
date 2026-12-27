@@ -142,7 +142,7 @@ fn keys_inner(ui: &mut Ui, st: &mut SheetState, sh: &dyn Sheet, out: &mut Out) -
                     ctrl: ev.ctrl || ev.command,
                     ..Default::default()
                 },
-                *int,
+                sh.step(r, c),
             );
             let d = if ev.page {
                 d * lensbench_gui_base::num::PAGE

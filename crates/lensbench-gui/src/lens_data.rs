@@ -414,6 +414,12 @@ impl LensData {
     pub(crate) fn reset(&mut self) {
         *self = LensData::default();
     }
+
+    /// 今のセル（試験の筋書きが見る）
+    #[cfg(test)]
+    pub(crate) fn cur_cell(&self) -> Option<(usize, Col)> {
+        self.cur
+    }
 }
 
 #[cfg(test)]

@@ -22,6 +22,7 @@ use lensbench_docedit::elem::{place_fields, ElemKind, MechExt};
 use lensbench_docedit::elem_doc::ElemDoc;
 use lensbench_docedit::gui_view::GuiView;
 use lensbench_gui_base::i18n::{n_, tr, trf};
+use lensbench_gui_base::num::Step;
 use lensbench_project::{Block, Project};
 
 use crate::fields::{Kind, List, Row, ANY};
@@ -130,6 +131,7 @@ fn offset(i: usize) -> Row<ElemDoc> {
             }
         },
     )
+    .step(Step::Offset)
     .at(i)
 }
 
@@ -172,6 +174,7 @@ pub fn global_rows(p: &Block) -> Vec<Row<ElemDoc>> {
                 }
             },
         )
+        .step(if i < 3 { Step::Gap } else { Step::Offset })
         .at(i)
     };
     (0..6).map(one).collect()

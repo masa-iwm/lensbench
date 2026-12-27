@@ -2,6 +2,7 @@
 
 use super::*;
 use lensbench_docedit::port_edit::PortEdit;
+use lensbench_gui_base::num::Step;
 
 /// 分岐の欄と、口 B・C・D の先の並び（文書 t の BS id を描き、変えたら編集）
 pub(crate) fn bs_ports(ui: &mut Ui, t: &lensbench_project::Project, id: &str) -> Option<PortEdit> {
@@ -32,6 +33,7 @@ pub(crate) fn bs_ports(ui: &mut Ui, t: &lensbench_project::Project, id: &str) ->
             let mut air = p.air;
             ui.add(
                 lensbench_gui_kit::widgets::Num::new(&mut air)
+                    .step(Step::Gap)
                     .range(-1e5..=1e5)
                     .max_decimals(4)
                     .prefix(format!("{} ", tr("air")))

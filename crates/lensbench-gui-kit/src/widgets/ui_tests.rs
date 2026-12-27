@@ -644,8 +644,8 @@ fn zoom_tools_sit_bottom_right() {
 }
 
 /// パネルの数の欄（widgets::Num）: 書き換え中（フォーカスがある）だけ Alt+↑↓ で 0.1（Shift 1、Ctrl 0.01）、
-/// PageUp/PageDown は 10 倍。ポインタが上にあるだけでは取らない（キーの行き先は 1 つ）。ドラッグは今の値の桁の
-/// 1/100 ずつ（表のセルと同じ）
+/// PageUp/PageDown は 10 倍。ポインタが上にあるだけでは取らない（キーの行き先は 1 つ）。ドラッグは引き始めの値の桁の
+/// 1/100 ずつで、Shift で 10 倍・Ctrl で 1/10（表のセルと同じ）
 #[test]
 fn num_field_keys_and_drag() {
     let mut b = Bench::new();

@@ -1,6 +1,6 @@
 //! 数の変え方の egui の当て板。決まり（キーの刻み・ドラッグの量）は [`lensbench_gui_base::num`]
 //!
-//! - パネルの数の欄は [`Num`]（egui の DragValue を包む。ドラッグの速さを上と同じにし、書き換え中の Alt+↑↓・
+//! - パネルの数の欄は [`Num`]（egui の DragValue を包む。ドラッグは [`Pull`] で自分で数え、書き換え中の Alt+↑↓・
 //!   PageUp/PageDown を足す）。字を変えずに決めたら値は変えず、0 でない値を 0 と見せない
 //! - 打った字は、決めたとき（Enter・Tab・ほかを押す）に値へ書く。Esc でやめると何も書かない。数でない字・範囲の外は、
 //!   別の数に直さずに断る（Enter なら欄に残して理由を出し、欄を離れたら元の値に戻して [`super::refuse`] で知らせる）
@@ -9,11 +9,17 @@ use std::cell::{Cell, RefCell};
 use std::ops::RangeInclusive;
 
 use egui::{Key, Modifiers, Response, Ui, Widget};
-use lensbench_gui_base::num::{self, drag_speed, nudge, PAGE};
+use lensbench_gui_base::num::{self, hundredth, nudge, Pull, Step, PAGE};
 
 /// キーで数を増減する刻み（[`num::key_step`]。Ctrl は ⌘ でも）
-pub fn key_step(m: Modifiers, int: bool) -> f64 {
-    num::key_step(m.shift, m.ctrl || m.command, int)
+pub fn key_step(m: Modifiers, step: Step) -> f64 {
+    num::key_step(m.shift, m.ctrl || m.command, step)
+}
+
+/// 引いた量 dx [点] を、今の修飾キーで足す
+pub fn pull_by(ui: &Ui, pull: &mut Pull, dx: f32) {
+    let m = ui.input(|i| i.modifiers);
+    pull.by(dx, m.shift, m.ctrl || m.command);
 }
 
 /// 押された Alt+↑↓（1）・PageUp/PageDown（[`PAGE`]）を足した数（↑ が +）と、そのときの修飾キー。
@@ -58,7 +64,7 @@ type Parse<'a> = Box<dyn 'a + Fn(&str) -> Option<f64>>;
 /// 字は控えに取るだけにして（[`Draft`]）、打った字を決めたときに、読めた数だけを書く
 pub struct Num<'a> {
     get_set: Box<dyn 'a + FnMut(Option<f64>) -> f64>,
-    int: bool,
+    step: Step,
     range: RangeInclusive<f64>,
     prefix: String,
     suffix: String,
@@ -96,7 +102,7 @@ impl<'a> Num<'a> {
                 }
                 v.to_f64()
             }),
-            int: N::INTEGRAL,
+            step: Step::of(N::INTEGRAL),
             range: N::MIN.to_f64()..=N::MAX.to_f64(),
             prefix: String::new(),
             suffix: String::new(),
@@ -108,6 +114,12 @@ impl<'a> Num<'a> {
 
     pub fn range<N: egui::emath::Numeric>(mut self, r: RangeInclusive<N>) -> Self {
         self.range = r.start().to_f64()..=r.end().to_f64();
+        self
+    }
+
+    /// 刻みの種類（決めなければ、整数か桁の幅が広い数）
+    pub fn step(mut self, step: Step) -> Self {
+        self.step = step;
         self
     }
 
@@ -144,7 +156,7 @@ impl Widget for Num<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
         let Num {
             mut get_set,
-            int,
+            step,
             range,
             prefix,
             suffix,
@@ -152,6 +164,7 @@ impl Widget for Num<'_> {
             fmt,
             parse,
         } = self;
+        let int = step == Step::Int;
         // DragValue の id（次に置く部品の id）。キーは書き換え中（フォーカスがある）だけ取る。ポインタが上にあるだけで
         // 取ると、動いている表・図と両方に効くか、見ていない欄だけが変わる（キーの行き先は 1 つ）
         let id = ui.next_auto_id();
@@ -188,7 +201,7 @@ impl Widget for Num<'_> {
                     }
                     if let Some((n, m)) = keys {
                         let x = get_set(None);
-                        let d = key_step(m, int) * n;
+                        let d = key_step(m, step) * n;
                         let v = if int {
                             (x + d).round()
                         } else {
@@ -209,8 +222,34 @@ impl Widget for Num<'_> {
                 }
             }
         }
-        let x = get_set(None);
-        let speed = if int { 0.1 } else { drag_speed(x) };
+        // ドラッグ: 引き始めの値から数える（DragValue の数え方は、1 点の量が途中で変わり、修飾キーの向きも違う）
+        let pull_id = egui::Id::unique(("num-pull", id));
+        let drag = ui
+            .ctx()
+            .read_response(id)
+            .filter(|r| r.dragged() && ui.is_enabled() && !active)
+            .map(|r| r.drag_delta());
+        if let Some(d) = drag {
+            let mut pull = ui
+                .data(|x| x.get_temp::<Pull>(pull_id))
+                .unwrap_or_else(|| Pull::new(get_set(None), step));
+            let was = pull.value();
+            pull_by(ui, &mut pull, d.x - d.y);
+            let v = pull.value();
+            if v != was {
+                get_set(Some(v.clamp(*range.start(), *range.end())));
+                wrote = true;
+            }
+            ui.data_mut(|x| x.insert_temp(pull_id, pull));
+        } else {
+            ui.data_mut(|x| x.remove::<Pull>(pull_id));
+        }
+        // DragValue には、見せる桁を決めるのにだけ使わせる
+        let speed = match step {
+            Step::Int => 0.1,
+            Step::Gap | Step::Offset => 0.01,
+            Step::Digits => hundredth(get_set(None)),
+        };
         let plain = ui.style().number_formatter.clone();
         // このフレームで書き換え中か。Tab で離れるときは DragValue の中でフォーカスが外れるので、上の active では分からない
         // （字を作るのは、その後・字を読む前）
@@ -220,12 +259,14 @@ impl Widget for Num<'_> {
         let ctx = ui.ctx().clone();
         // 範囲は利用者が変えた値だけに効かせる。egui の既定は描くだけで今の値を範囲に丸めて書き戻し、欄を見せただけで文書が
         // 変わって元に戻すの段が積まれる（半直径 0 の要素の詳細で 0 → 0.001）
-        let mut dv = egui::DragValue::from_get_set(|v| get_set(v.filter(|x| x.is_finite())))
-            .speed(speed)
-            .range(range.clone())
-            .clamp_existing_to_range(false)
-            .prefix(prefix)
-            .suffix(suffix);
+        let mut dv = egui::DragValue::from_get_set(|v| {
+            get_set(v.filter(|x| x.is_finite() && drag.is_none()))
+        })
+        .speed(speed)
+        .range(range.clone())
+        .clamp_existing_to_range(false)
+        .prefix(prefix)
+        .suffix(suffix);
         if let Some(n) = max_decimals.or(int.then_some(0)) {
             dv = dv.max_decimals(n);
         }
@@ -663,6 +704,56 @@ mod tests {
             let k = key(k, Modifiers::NONE);
             after_events(0.5, &[vec![k.clone(), pre("２"), pre("")]]);
             after_events(0.5, &[vec![pre("２")], vec![k, pre("")]]);
+        }
+    }
+
+    /// 引く量は、引き始めの値で決まり、値が桁をまたいでも変わらない。間隔・偏心は値によらず 1 点で 0.01、Shift で 10 倍、
+    /// Ctrl で 1/10
+    #[test]
+    fn dragging_moves_by_a_steady_amount() {
+        // 引き始めの値・刻み・修飾キー・1 点の量
+        let cases = [
+            (16.25, Step::Gap, Modifiers::NONE, 0.01),
+            (4.7, Step::Gap, Modifiers::NONE, 0.01),
+            (0.0, Step::Offset, Modifiers::NONE, 0.01),
+            (0.0, Step::Offset, Modifiers::SHIFT, 0.1),
+            (0.0, Step::Offset, Modifiers::COMMAND, 0.001),
+            (9.0, Step::Digits, Modifiers::NONE, 0.01),
+            (95.0, Step::Digits, Modifiers::NONE, 0.1),
+        ];
+        for (x, step, m, unit) in cases {
+            let mut h = Harness::new_ui_state(
+                move |ui, x: &mut f64| {
+                    ui.add_space(300.0);
+                    let label = ui.label("x").id;
+                    ui.add(Num::new(x).range(-1e5..=1e5).step(step))
+                        .labelled_by(label);
+                },
+                x,
+            );
+            h.run_steps(3);
+            let at = h.get_by_role(Role::SpinButton).rect().center();
+            h.event(egui::Event::ModifiersChanged(m));
+            h.event(egui::Event::PointerMoved(at));
+            h.run_steps(1);
+            h.event(egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed: true,
+                modifiers: m,
+            });
+            h.run_steps(1);
+            for k in 1..=30 {
+                let dx = 10.0 * k as f32;
+                h.event(egui::Event::PointerMoved(at + egui::vec2(dx, 0.0)));
+                h.run_steps(1);
+                let want = x + unit * dx as f64;
+                let got = *h.state();
+                assert!(
+                    (got - want).abs() < 1e-9,
+                    "{x} {step:?} {m:?}: {got} {want}"
+                );
+            }
         }
     }
 }

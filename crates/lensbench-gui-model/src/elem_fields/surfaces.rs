@@ -103,14 +103,18 @@ pub fn surf_rows(r: &SurfRow) -> Vec<Row<SurfRow>> {
                     |r: &SurfRow, i| r.cb[i],
                     |r, i, x| r.cb[i] = x,
                 ))
+                .step(Step::Offset)
                 .at(i)
             };
             let mut v: Vec<_> = NAMES.into_iter().enumerate().map(one).collect();
-            v.push(six(Row::num(
-                (tr("Thickness"), "mm", ANY),
-                |r: &SurfRow, _| r.t,
-                |r, _, x| r.t = x,
-            )));
+            v.push(
+                six(Row::num(
+                    (tr("Thickness"), "mm", ANY),
+                    |r: &SurfRow, _| r.t,
+                    |r, _, x| r.t = x,
+                ))
+                .step(Step::Gap),
+            );
             v.push(Row::check(
                 tr("Tilt then decenter"),
                 |r: &SurfRow, _| r.order == 1,
@@ -135,6 +139,7 @@ fn waveplate(fast: Row<SurfRow>, raw: impl Fn(Row<SurfRow>) -> Row<SurfRow>) -> 
             |r: &SurfRow, i| [r.wp_thickness, r.wp_thickness2][i],
             |r, i, x| *[&mut r.wp_thickness, &mut r.wp_thickness2][i] = x,
         ))
+        .step(Step::Gap)
         .up_to(100.0)
         .hint(tr(
             "0 derives the thickness from the design retardance (single material)",

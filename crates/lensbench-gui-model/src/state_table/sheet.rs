@@ -6,7 +6,7 @@ use std::ops::RangeInclusive;
 
 use super::*;
 use lensbench_docedit::elem::McPick;
-use lensbench_gui_base::sheet::{Cell, Sheet};
+use lensbench_gui_base::sheet::{Cell, Kind, Sheet};
 
 /// 表の 1 行
 #[derive(Debug, Clone, PartialEq)]
@@ -512,6 +512,12 @@ impl Sheet for McSheet<'_> {
             170.0
         } else {
             90.0
+        }
+    }
+    fn step(&self, row: usize, col: usize) -> Step {
+        match (&self.rows[row], self.cell(row, col).kind) {
+            (Row::It(it), Kind::Num { int: false }) => it.step(),
+            (_, kind) => Step::of(matches!(kind, Kind::Num { int: true })),
         }
     }
     fn cell(&self, row: usize, col: usize) -> Cell {

@@ -15,6 +15,7 @@ use std::collections::HashMap;
 use lensbench_docedit::face_items::CB_FIELD;
 use lensbench_docedit::sysset::{ApertureField, ApertureKind, Choice, FieldKind, SysSnap};
 use lensbench_gui_base::i18n::{tr, trf};
+use lensbench_gui_base::num::Step;
 
 pub mod add;
 mod cells;
@@ -101,6 +102,17 @@ impl Item {
             | Item::ZShift(id, _)
             | Item::Sensor(id) => lensbench_docedit::trail::follow(steps, id),
             _ => {}
+        }
+    }
+
+    /// 数の刻みの種類（整数の値は別）
+    pub fn step(&self) -> Step {
+        match self {
+            Item::Air(_) | Item::Shift(_) | Item::ZShift(..) => Step::Gap,
+            Item::Place(..) => Step::Offset,
+            Item::Face(f) if f.field == "t" => Step::Gap,
+            Item::Face(f) if f.field.starts_with(CB_FIELD) => Step::Offset,
+            _ => Step::Digits,
         }
     }
 

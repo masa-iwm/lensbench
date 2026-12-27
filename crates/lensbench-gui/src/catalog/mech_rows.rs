@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::combo::{MechExt, MechPlacement};
+use lensbench_gui_base::num::Step;
 use lensbench_gui_kit::widgets::fields::{check, row, section};
 use lensbench_gui_model::mech::place::{self, Place, Places};
 
@@ -153,11 +154,15 @@ fn place_ui(
         m.set_on(&at, face);
     }
     row(ui, "z", |ui, lbl| {
-        ui.add(lensbench_gui_kit::widgets::Num::new(&mut m.offset[2]).suffix(" mm"))
-            .on_hover_text(tr(
-                "Offset from the placement surface along the light direction",
-            ))
-            .labelled_by(lbl);
+        ui.add(
+            lensbench_gui_kit::widgets::Num::new(&mut m.offset[2])
+                .step(Step::Gap)
+                .suffix(" mm"),
+        )
+        .on_hover_text(tr(
+            "Offset from the placement surface along the light direction",
+        ))
+        .labelled_by(lbl);
     });
     row(ui, tr("Holds"), |ui, lbl| holds_ui(ui, lbl, m, k, ids));
     let seat = place::takes_seat(m);

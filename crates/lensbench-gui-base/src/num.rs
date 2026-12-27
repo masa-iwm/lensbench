@@ -1,8 +1,8 @@
 //! 数の変え方と読み方の決まり（どこでも同じ）。表のセル・レンズデータの表・レイアウトの寸法・パネルの数の欄が使う
 //!
-//! - キー: Alt+↑↓ で [`key_step`] ずつ（素で 0.1、Shift で 1、Ctrl（⌘）で 0.01。整数は 1、Shift で 10）、
-//!   PageUp/PageDown はその 10 倍（[`PAGE`]）
-//! - ドラッグ: [`drag_value`]。1 点で今の値の桁の 1/100（0 は 0.01）、整数は 10 点で 1。Shift で 1/10
+//! - 刻みは欄の種類（[`Step`]）で決まる。修飾キーはキーでもドラッグでも同じ向きで、Shift で 10 倍、Ctrl（⌘）で 1/10
+//! - キー: Alt+↑↓ で [`key_step`] ずつ、PageUp/PageDown はその 10 倍（[`PAGE`]）
+//! - ドラッグ: [`Pull`]。1 点の量は引き始めに決めて、途中で変えない
 //! - 打った字: 全角は [`half_width`] で半角にし、[`parse_num`] で読む
 
 use crate::i18n::{tr, trf};
@@ -15,34 +15,116 @@ pub fn nudge(x: f64, d: f64, int: bool) -> f64 {
     ((x + d) * 1e9).round() / 1e9
 }
 
-/// キーで数を増減する刻み（素で 0.1、Shift で 1、Ctrl（⌘）で 0.01。整数は 1、Shift で 10）
-pub fn key_step(shift: bool, ctrl: bool, int: bool) -> f64 {
-    match (int, shift, ctrl) {
-        (true, true, _) => 10.0,
-        (true, false, _) => 1.0,
-        (false, true, _) => 1.0,
-        (false, false, true) => 0.01,
-        (false, false, false) => 0.1,
+/// 欄の数の刻みの種類
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Step {
+    /// 整数（キーは 1、ドラッグは 10 点で 1）
+    Int,
+    /// 間隔・移動 [mm]: 値によらずキーは 0.1、ドラッグは 1 点で 0.01（要素が違っても同じ量だけ動く）
+    Gap,
+    /// 偏心 [mm]・チルト [°]: 0 の近くで使うので、値によらずキーもドラッグも 0.01
+    Offset,
+    /// 桁の幅が広い数（曲率半径・係数・物体距離など）: キーは 0.1、ドラッグは 1 点で引き始めの値の桁の 1/100
+    #[default]
+    Digits,
+}
+
+impl Step {
+    /// 整数の欄か、桁の幅が広い数の欄
+    pub fn of(int: bool) -> Step {
+        if int {
+            Step::Int
+        } else {
+            Step::Digits
+        }
+    }
+
+    /// ドラッグの 1 点あたりの量（start は引き始めの値）
+    fn drag(self, start: f64) -> f64 {
+        match self {
+            Step::Int => 0.1,
+            Step::Gap | Step::Offset => 0.01,
+            Step::Digits => hundredth(start),
+        }
+    }
+}
+
+/// 修飾キーの倍率（Shift で 10 倍、Ctrl（⌘）で 1/10。両方なら Shift）
+fn scale(shift: bool, ctrl: bool) -> f64 {
+    match (shift, ctrl) {
+        (true, _) => 10.0,
+        (false, true) => 0.1,
+        (false, false) => 1.0,
+    }
+}
+
+/// キーで数を増減する刻み（整数に Ctrl は効かない）
+pub fn key_step(shift: bool, ctrl: bool, step: Step) -> f64 {
+    match (step, scale(shift, ctrl)) {
+        (Step::Int, k) => k.max(1.0),
+        // 0.1 × 0.1 などの端数を出さない
+        (Step::Offset, k) => (k * 10.0).round() / 1000.0,
+        (Step::Gap | Step::Digits, k) => (k * 10.0).round() / 100.0,
     }
 }
 
 /// PageUp/PageDown は矢印の何倍か
 pub const PAGE: f64 = 10.0;
 
-/// ドラッグした距離 dx [点] での値。1 点で今の値の桁の 1/100（0 は 0.01）、整数は 10 点で 1
-pub fn drag_value(start: f64, dx: f32, int: bool) -> f64 {
-    if int {
-        return (start + (dx as f64) * 0.1).round().max(0.0);
-    }
-    let step = drag_speed(start);
-    let v = start + dx as f64 * step;
-    // 刻みの桁で丸める（浮動小数の端数を残さない）
-    let d = (-step.log10().round()).max(0.0) as usize;
-    format!("{v:.d$}").parse().unwrap_or(v)
+/// 数を引いている間の覚え（引き始めの値と、そこからの量）
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Pull {
+    start: f64,
+    int: bool,
+    /// 1 点あたりの量
+    unit: f64,
+    /// 引いた量 [点]（修飾キーの倍率を掛けて足した）
+    moved: f64,
+    /// Ctrl で細かく引いた（値を 1 桁細かく丸める。離しても戻さない）
+    fine: bool,
 }
 
-/// ドラッグの 1 点あたりの量（今の値の桁の 1/100、0 は 0.01）
-pub fn drag_speed(x: f64) -> f64 {
+impl Pull {
+    pub fn new(start: f64, step: Step) -> Pull {
+        Pull {
+            start,
+            int: step == Step::Int,
+            unit: step.drag(start),
+            moved: 0.0,
+            fine: false,
+        }
+    }
+
+    /// 引き始めの値
+    pub fn start(&self) -> f64 {
+        self.start
+    }
+
+    /// 前から dx [点] 動いた（整数に Ctrl は効かない）
+    pub fn by(&mut self, dx: f32, shift: bool, ctrl: bool) {
+        let ctrl = ctrl && !self.int;
+        self.moved += f64::from(dx) * scale(shift, ctrl);
+        self.fine |= dx != 0.0 && ctrl && !shift;
+    }
+
+    /// 今の値。動いていなければ引き始めの値のまま、動いたら刻みの桁で丸める（整数の負は呼ぶ側が範囲で止める）
+    pub fn value(&self) -> f64 {
+        if self.moved == 0.0 {
+            return self.start;
+        }
+        let v = self.start + self.moved * self.unit;
+        if self.int {
+            return v.round();
+        }
+        let d = (-self.unit.log10().round()) as i32 + i32::from(self.fine);
+        let d = d.max(0) as usize;
+        // 負の 0 を残さない
+        format!("{v:.d$}").parse().unwrap_or(v) + 0.0
+    }
+}
+
+/// x の桁の 1/100（0 は 0.01）
+pub fn hundredth(x: f64) -> f64 {
     let a = x.abs();
     if a > 0.0 && a.is_finite() {
         10f64.powf(a.log10().floor() - 2.0)
@@ -138,21 +220,73 @@ mod tests {
 
     #[test]
     fn key_steps() {
-        assert_eq!(key_step(false, false, false), 0.1);
-        assert_eq!(key_step(true, false, false), 1.0);
-        assert_eq!(key_step(true, true, false), 1.0);
-        assert_eq!(key_step(false, true, false), 0.01);
-        assert_eq!(key_step(false, true, true), 1.0);
-        assert_eq!(key_step(true, false, true), 10.0);
+        let all = |s| {
+            [(false, false), (true, false), (false, true), (true, true)]
+                .map(|(shift, ctrl)| key_step(shift, ctrl, s))
+        };
+        assert_eq!(all(Step::Gap), [0.1, 1.0, 0.01, 1.0]);
+        assert_eq!(all(Step::Digits), [0.1, 1.0, 0.01, 1.0]);
+        assert_eq!(all(Step::Offset), [0.01, 0.1, 0.001, 0.1]);
+        assert_eq!(all(Step::Int), [1.0, 10.0, 1.0, 10.0]);
+        assert_eq!(nudge(0.1, 0.2, false), 0.3);
+    }
+
+    fn pulled(start: f64, step: Step, moves: &[(f32, bool, bool)]) -> f64 {
+        let mut p = Pull::new(start, step);
+        for &(dx, shift, ctrl) in moves {
+            p.by(dx, shift, ctrl);
+        }
+        p.value()
+    }
+
+    /// 整数に Ctrl は効かない（キーと同じ）
+    #[test]
+    fn ctrl_does_not_slow_an_integer() {
+        let by = |shift, ctrl| pulled(5.0, Step::Int, &[(20.0, shift, ctrl)]);
+        assert_eq!(by(false, false), 7.0);
+        assert_eq!(by(false, true), 7.0);
+        assert_eq!(by(true, false), 25.0);
+    }
+
+    /// 間隔・偏心は、値の桁によらず同じ量
+    #[test]
+    fn placing_moves_by_the_same_amount_from_any_value() {
+        for step in [Step::Gap, Step::Offset] {
+            for (x, want) in [(16.25, 16.55), (4.7, 5.0), (0.91, 1.21), (0.0, 0.3)] {
+                assert_eq!(pulled(x, step, &[(30.0, false, false)]), want);
+                assert_eq!(pulled(x, step, &[(3.0, true, false)]), want);
+                assert_eq!(pulled(x, step, &[(300.0, false, true)]), want);
+            }
+        }
+        // 0 から引いて桁が変わっても、1 点の量は変わらない
+        let mut p = Pull::new(0.0, Step::Offset);
+        for k in 1..=200 {
+            p.by(1.0, false, false);
+            assert!((p.value() - 0.01 * k as f64).abs() < 1e-9, "{k}");
+        }
+        assert_eq!(pulled(10.02, Step::Gap, &[(-5.0, false, false)]), 9.97);
     }
 
     #[test]
-    fn drag_steps() {
-        assert_eq!(drag_value(25.4, 10.0, false), 26.4);
-        assert_eq!(drag_value(0.0, 3.0, false), 0.03);
-        assert_eq!(drag_value(3.0, 25.0, true), 6.0);
-        assert_eq!(drag_value(1.0, -100.0, true), 0.0);
-        assert_eq!(nudge(0.1, 0.2, false), 0.3);
+    fn other_numbers_keep_the_step_of_the_first_value() {
+        assert_eq!(pulled(25.4, Step::Digits, &[(10.0, false, false)]), 26.4);
+        // 10 を切っても 1 点 0.1 のまま
+        assert_eq!(pulled(12.0, Step::Digits, &[(-50.0, false, false)]), 7.0);
+        assert_eq!(pulled(0.0, Step::Digits, &[(3.0, false, false)]), 0.03);
+        assert_eq!(pulled(3.0, Step::Int, &[(25.0, false, false)]), 6.0);
+        assert_eq!(pulled(3.0, Step::Int, &[(2.0, true, false)]), 5.0);
+    }
+
+    /// Ctrl で引いた細かい桁は、Ctrl を先に離しても残る。動かさなければ端数も残る
+    #[test]
+    fn fine_digits_stay() {
+        let moves = [(3.0, false, true), (0.0, false, false)];
+        assert_eq!(pulled(1.25, Step::Gap, &moves), 1.253);
+        assert_eq!(pulled(1.23456, Step::Gap, &[(0.0, false, false)]), 1.23456);
+        assert_eq!(
+            pulled(-0.01, Step::Offset, &[(1.0, false, false)]).to_bits(),
+            0
+        );
     }
 
     #[test]

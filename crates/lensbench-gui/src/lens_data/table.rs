@@ -14,6 +14,7 @@ use super::prefs::columns_menu;
 use super::*;
 use cells::{block_cell, cell, num_cell, row_end};
 use input::{apply, csv, kbd_menu, key_input, keys_before_press, surfaces};
+use lensbench_gui_kit::widgets::key_turn;
 use lensbench_gui_kit::widgets::{cell_ime, fields};
 
 /// このフレームの表（行・列・選択など、描く前に一度だけ求めるもの）
@@ -346,11 +347,7 @@ pub(crate) fn ui(ui: &mut Ui, st: &mut LensData, pf: &mut LensTable, c: &Ctx) ->
         st.active.release();
     }
     // キー（表をクリックした後。書き換え中は入力欄が使う）
-    if st.active.held()
-        && st.edit.is_none()
-        && st.kbd_menu.is_none()
-        && ui.memory(|m| m.focused().is_none())
-    {
+    if st.active.held() && st.edit.is_none() && st.kbd_menu.is_none() && key_turn::free(ui) {
         let was = st.cell_rect;
         cell_ime::after_press(ui, was, |ui| key_input(ui, st, c, &v, &mut out));
     }
@@ -367,6 +364,9 @@ pub(crate) fn ui(ui: &mut Ui, st: &mut LensData, pf: &mut LensTable, c: &Ctx) ->
     csv(st, c, &v, &mut out, bar.csv);
     apply(ui, st, c, &v, &mut out);
     st.cur_folded = st.cur.is_some_and(|(j, _)| v.folded(j).is_some());
+    if st.active.held() && st.cur.is_some() {
+        key_turn::keep_tab(ui);
+    }
     out.acts
 }
 

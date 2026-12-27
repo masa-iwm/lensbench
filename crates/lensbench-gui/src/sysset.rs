@@ -4,6 +4,7 @@
 
 use egui::{Color32, RichText, Ui};
 use lensbench_docedit::sys_parts::SysParts;
+use lensbench_gui_base::num::Step;
 use lensbench_project::FitMark;
 
 use crate::coat_defs::SysTables;
@@ -316,6 +317,7 @@ impl form::Extra for ComboExtra<'_> {
                     fields::row(ui, tr("Gap"), |ui, lbl| {
                         ui.add(
                             lensbench_gui_kit::widgets::Num::new(&mut t)
+                                .step(Step::Gap)
                                 .range(-1e5..=1e5)
                                 .suffix(" mm"),
                         )

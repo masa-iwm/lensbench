@@ -5,7 +5,7 @@
 //! Shift+クリック・Shift+矢印で四角の範囲を選び、行の番号で行全体、列の見出しで列全体、左上の # か Ctrl+A で表全体を選ぶ
 //! （コピー・貼り付け・Delete は範囲に効く。1 つの値を貼ると範囲を埋める）。候補のあるセルは打った文字に続く候補を補う
 //! （補った部分は選んだ状態で、続けて打てば置き換わり、Backspace で消せば打った文字のまま）。
-//! 数のセルは Alt+ドラッグか、セルの右端のつまみのドラッグで値を増減する（Shift で細かく）。Alt+↑↓ は 1 ずつ
+//! 数のセルは Alt+ドラッグか、セルの右端のつまみのドラッグで値を増減する（Shift で 10 倍、Ctrl で 1/10）。Alt+↑↓ でも
 //! （Shift で 10、Ctrl で 0.1）。書き換え中の ←→ は文字のカーソル、↑↓ は確定して上下のセルへ。
 //! 行の番号をドラッグして続く行を選び、選んだ行の番号・列の見出しをドラッグして行・列を動かす（動かせる表だけ）。最後の行の下の空の行の左端に値を書くか
 //! 候補から選ぶと、その行を足す（OpticStudio のエディタと同じ。足せる表だけ）。
@@ -22,7 +22,7 @@ use super::key_turn::KeyTurn;
 use super::mark;
 
 use lensbench_gui_base::i18n::{tr, trf};
-use lensbench_gui_base::num::drag_value;
+use lensbench_gui_base::num::Pull;
 use lensbench_gui_base::sheet::{
     self, duplicate, move_rows, write_cells, Cell, Kind, Pending, Sheet,
 };
@@ -79,8 +79,7 @@ struct Edit {
 struct Drag {
     row: usize,
     col: usize,
-    start: f64,
-    dx: f32,
+    pull: Pull,
 }
 
 /// 見出しのドラッグで動かしている行・列
@@ -356,7 +355,7 @@ pub fn show(
         ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
     }
     // フォーカスは描く前に見る（Tab を押すと egui が描いている間に表の中のボタンへフォーカスを移す）
-    let free = ui.memory(|mm| mm.focused().is_none());
+    let free = super::key_turn::free(ui);
     let inner = ui.scope(|ui| table(ui, id, st, su, ghost.as_ref(), &mut out));
     let sh = su.sheet_mut();
     // 書き換え中の行が見える所の外へ送られた: 行は描かれずフォーカスが消えるので、外を押したときと同じに決める
@@ -436,6 +435,9 @@ pub fn show(
     io::request(sh, &out);
     io::pending_ui(ui, st, sh, &mut out, answered);
     let changed = apply(ui, st, sh, out) | early.unwrap_or(false);
+    if st.active.held() && st.cur.is_some() {
+        super::key_turn::keep_tab(ui);
+    }
     // 行の全体の選びをやめた後に広げたセルの範囲を、行の選びと見ない
     st.whole = st.whole_rows(sh.cols());
     if let Some(t) = &st.note {
@@ -451,7 +453,7 @@ pub fn show(
 /// キー・字と、ほかの所を押した出来事が 1 フレームに重なったとき（描画が遅い）: 押すより前に届いた分を、今のセルに当てて
 /// から描く（打った字は今のセルに書く）。当てたら Some(書き換えたか)
 fn keys_before_press(ui: &mut Ui, st: &mut SheetState, sh: &mut dyn Sheet) -> Option<bool> {
-    let free = ui.memory(|mm| mm.focused().is_none());
+    let free = super::key_turn::free(ui);
     if !(free && st.active.held() && st.edit.is_none() && st.pending.is_none()) {
         return None;
     }
@@ -948,8 +950,7 @@ fn cell_ui(
             st.drag = Some(Drag {
                 row: r,
                 col: c,
-                start,
-                dx: 0.0,
+                pull: Pull::new(start, sh.step(r, c)),
             });
             out.clicked = true;
             click_to(st, r, c, false, false);
@@ -966,11 +967,12 @@ fn cell_ui(
     }
     if let Some(d) = st.drag.as_mut().filter(|d| d.row == r && d.col == c) {
         if resp.dragged() {
-            let dx = resp.drag_delta().x * if shift { 0.1 } else { 1.0 };
+            let dx = resp.drag_delta().x;
             if dx != 0.0 {
-                d.dx += dx;
+                super::num::pull_by(ui, &mut d.pull, dx);
+                let v = d.pull.value();
                 let int = matches!(cell.kind, Kind::Num { int: true });
-                let v = drag_value(d.start, d.dx, int);
+                let v = if int { v.max(0.0) } else { v };
                 out.set.push((r, c, lensbench_core::text::fmt_num(v)));
             }
         }
@@ -1107,8 +1109,8 @@ fn row_menu(ui: &mut Ui, st: &SheetState, sh: &dyn Sheet, out: &mut Out, r: usiz
     }
 }
 
-/// Tab の行き先（行の端で次の行・前の行へ）
-fn step(r: usize, c: usize, d: i32, n: usize, m: usize) -> (usize, usize) {
+/// Tab の行き先（行の端で次の行・前の行へ。表の最初・最後のセルでは止まる）
+pub fn step(r: usize, c: usize, d: i32, n: usize, m: usize) -> (usize, usize) {
     let k = (r * m + c) as i64 + d as i64;
     let k = k.clamp(0, (n * m - 1) as i64) as usize;
     (k / m, k % m)
