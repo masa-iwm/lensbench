@@ -1070,10 +1070,14 @@ pub fn write_notes(s: &System) -> Vec<String> {
             Kind::Radius => "radius of curvature",
             _ => continue,
         };
-        out.push(format!(
+        let note = format!(
             "the {what} pickup of surface {} (from surface {}) can't be written to .zmx, so only the value was written",
             q.dst, q.src
-        ));
+        );
+        // 偏心・傾きのピックアップは成分ごとにあるので、同じ面の文は 1 回だけ
+        if !out.contains(&note) {
+            out.push(note);
+        }
     }
     if !s.mechanics.is_empty() && s.mech_clip {
         out.push(

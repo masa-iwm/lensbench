@@ -483,13 +483,18 @@ impl Default for Surface {
 /// 座標ブレーク（媒質を持たない面）は false で、後ろの媒質は前のまま（OpticStudio 2026 R1.01 の読込の実測と同じ）。
 /// 鏡は前の媒質がガラスなら true（裏面鏡）
 pub fn medium_edges(surfaces: &[Surface]) -> Vec<bool> {
+    edges_of(surfaces.iter())
+}
+
+/// [`medium_edges`] を、一部の面だけの並びで（面を選んで渡す）
+pub(crate) fn edges_of<'a>(surfaces: impl Iterator<Item = &'a Surface>) -> Vec<bool> {
     let same = |a: &Material, b: &Material| match (a, b) {
         (Material::Glass(x), Material::Glass(y)) => x.eq_ignore_ascii_case(y),
         _ => a == b,
     };
     let mut before = Material::Air;
-    let mut out = Vec::with_capacity(surfaces.len());
-    for (k, d) in surfaces.iter().enumerate() {
+    let mut out = Vec::with_capacity(surfaces.size_hint().0);
+    for (k, d) in surfaces.enumerate() {
         let after = match &d.mat {
             Material::Mirror | Material::Inherit => before.clone(),
             m => m.clone(),

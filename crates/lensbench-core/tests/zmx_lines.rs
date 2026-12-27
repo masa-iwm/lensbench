@@ -966,6 +966,19 @@ fn write_notes_list_dropped_items() {
             .any(|n| n.contains("radius of curvature") && n.contains("surface 3")),
         "{notes:?}"
     );
+    // 偏心・傾きのピックアップは成分ごとに 5 つ。同じ面の文は 1 回
+    s.edit_raw(|p| {
+        for i in 0..5 {
+            p.pickups.push(Pickup::new(4, 1, Kind::Before(i), 1.0, 0.0));
+        }
+        Ok(())
+    })
+    .unwrap();
+    let notes = zmx_write::write_notes(&s);
+    let n = (notes.iter())
+        .filter(|n| n.contains("tilt and decenter") && n.contains("surface 4 "))
+        .count();
+    assert_eq!(n, 1, "{notes:?}");
     s.edit_raw(|p| {
         p.floating_clip = false;
         Ok(())

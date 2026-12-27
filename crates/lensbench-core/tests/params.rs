@@ -400,6 +400,59 @@ fn negative_glass_follows_the_light() {
     assert_eq!(inner(3.0, -8.0), [(1, -5.0)]);
 }
 
+/// 無視した面は光が通らないので、厚みも材料も数えない（構成ごとに光路を切り替える系の、使わない側の面）
+#[test]
+fn ignored_surfaces_are_not_glass_or_lenses() {
+    use lensbench_core::material::Material;
+    let (air, glass) = (|| Material::Air, || Material::Glass("N-BK7".into()));
+    // 玉（厚み 3）・空気 10 の後に、鏡で戻る側の面（鏡・負の厚みの玉）、その後ろに玉と像
+    let rows = [
+        (10.0, air()),
+        (3.0, glass()),
+        (10.0, air()),
+        (-20.0, Material::Mirror),
+        (-4.0, glass()),
+        (-5.0, air()),
+        (3.0, glass()),
+        (20.0, air()),
+        (0.0, air()),
+    ];
+    let of = |ignore: std::ops::Range<usize>| {
+        let s = simple(&rows, |v| {
+            v[ignore.clone()].iter_mut().for_each(|d| d.ignore = true)
+        });
+        (s.negative_glass(), s.overlaps())
+    };
+    assert_eq!(of(3..6), (vec![], vec![]));
+    // 無視した玉の材料は、後ろの面の媒質にもならない（面 5 を残しても、空気どうしの境）
+    assert_eq!(of(3..5), (vec![], vec![]));
+    // 鏡だけを無視すると、残った玉は裏返っている
+    assert_eq!(of(3..4).0, [(4, -4.0)]);
+    // 無視しなければ、鏡の後の玉は正しい向きで、使わない側の玉（面 6）だけが裏返る
+    assert_eq!(of(0..0).0, [(6, -3.0)]);
+}
+
+/// 構成ごとに光路を切り替えるビームスプリッターの系（使わない側の面を無視する .zmx）は、どの構成でも作れる系
+#[test]
+fn switched_beam_splitters_have_no_negative_glass() {
+    // tests/bs_configs の .zmx はガラスのカタログ LBSCH（試験の SCHOTT.AGF と同じもの）を使う
+    let lb = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("params_lbsch");
+    std::fs::create_dir_all(&lb).unwrap();
+    std::fs::copy(root().join("tests/glass/SCHOTT.AGF"), lb.join("LBSCH.AGF")).unwrap();
+    let opt = LoadOptions {
+        catalog_dirs: vec![root().join("tests/glass"), lb],
+        ..Default::default()
+    };
+    for name in ["cube", "plate_back", "p16"] {
+        let f = root().join(format!("tests/bs_configs/{name}.zmx"));
+        for (k, s) in zmx::load_configs(&f, &opt, &[]).unwrap().iter().enumerate() {
+            assert!(s.surfaces.iter().any(|d| d.ignore), "{name} {k}");
+            assert_eq!(s.negative_glass(), [], "{name} {k}");
+            assert_eq!(s.overlaps(), [], "{name} {k}");
+        }
+    }
+}
+
 /// 玉・鏡の間の空気は合計で見る: 間の仮の面・絞りの手前が負でも、次の玉が先にあれば挙げない。物体と像面までは見ない
 #[test]
 fn overlaps_look_at_the_whole_air_between_lenses() {
