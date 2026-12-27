@@ -463,6 +463,79 @@ fn the_startup_file_may_be_outside_root() {
     std::fs::remove_dir_all(dir).ok();
 }
 
+/// 要求のファイルを限る場（--root・--allow-remote だけ）で、起動の引数の系（root の外）の計算の間も、読むのは与えた系の
+/// 物だけ: 選んでいない状態の .zmx と膜ファイルは読め、edit で外のパス（膜ファイル・機構部品の STEP）は入れられない
+#[test]
+fn requests_can_not_reach_files_through_the_startup_file() {
+    use lensbench_engine::Files;
+    let (root, secret) = root_and_outside("given");
+    let dir = root.parent().unwrap();
+    std::fs::copy(&secret, dir.join("other.zmx")).unwrap();
+    std::fs::write(dir.join("own.dat"), "! own\n").unwrap();
+    std::fs::write(dir.join("hidden.dat"), "! hidden\n").unwrap();
+    std::fs::write(dir.join("hidden.step"), "ISO-10303-21;\n").unwrap();
+    let mut p = sample();
+    p["coating_file"] = json!("own.dat");
+    p["states"] = json!([{ "name": "S",
+        "set": { "L": { "source": { "file": { "path": "other.zmx" } } } } }]);
+    p["beams"] = json!([{ "name": "a" }, { "name": "b", "state": "S" }]);
+    p["blocks"][1]["id"] = json!("gap");
+    p["motions"] = json!([{ "name": "push", "role": "zoom", "axis": "efl", "at": [40.0, 50.0], "values": { "gap.t": [20.0, 25.0] } }]);
+    std::fs::write(dir.join("p.json"), p.to_string()).unwrap();
+    let limited = Files::Root {
+        dir: root.clone(),
+        remote: true,
+    };
+    for (files, why) in [(limited, "outside --root"), (Files::Deny, "--allow-remote")] {
+        let sv = Session::with_files(files);
+        let spec = lensbench_engine::load::SysSpec {
+            file: dir.join("p.json"),
+            glass_dir: vec![root.join("glass")],
+            cfg: 1,
+            ..Default::default()
+        };
+        sv.open(spec, None).unwrap();
+        let check = || {
+            call(&sv, "analyze", json!({ "cmd": "beams" }));
+            call(&sv, "analyze", json!({ "cmd": "coatings" }));
+            // 位置を当てた系は、与えたファイルを読み直して作る
+            call(&sv, "motion_at", json!({ "at": { "push": 45.0 } }));
+            call(&sv, "analyze", json!({ "cmd": "beams" }));
+            call(&sv, "motion_at", json!({ "at": {} }));
+        };
+        check();
+        let part = |step: &Path| {
+            json!({ "name": "M", "surface": 1, "step": step,
+                "bores": [{ "z0": 0.0, "z1": 5.0, "radius": 10.0 }] })
+        };
+        for op in [
+            json!({ "op": "set_system_data", "data": { "coating_file": dir.join("hidden.dat") } }),
+            json!({ "op": "add_mech", "part": part(&dir.join("hidden.step")) }),
+        ] {
+            let e = sv.call("edit", &json!({ "ops": [op] }), None).unwrap_err();
+            assert!(e.message.contains(why), "{}", e.message);
+        }
+        // 口そのものも外を読まない（edit を通らずに入ったパスでも）
+        sv.enter(|| {
+            use lensbench_core::vfs;
+            assert!(vfs::read(dir.join("own.dat")).is_ok());
+            assert!(vfs::read(dir.join("other.zmx")).is_ok());
+            let e = vfs::read(dir.join("hidden.dat")).unwrap_err().to_string();
+            assert!(e.contains(why), "{e}");
+            assert!(vfs::write(dir.join("own.dat"), "x").is_err());
+        });
+        // 系が持つ膜ファイルは、読んだままの形で書き戻せる
+        let own = call(&sv, "system_data", json!({}))["data"]["coating_file"].clone();
+        assert!(own.is_string(), "{own}");
+        let back = json!({ "op": "set_system_data", "data": { "coating_file": own } });
+        call(&sv, "edit", json!({ "ops": [back] }));
+        check();
+        call(&sv, "reload", json!({}));
+        check();
+    }
+    std::fs::remove_dir_all(dir).ok();
+}
+
 #[test]
 fn work_file_goes_with_the_session() {
     let sv = Session::new();

@@ -7,14 +7,14 @@
 //! 目録と置き場への上げは [`upload_dir`]、まとめて取ってフォルダに置くのは [`fetch_dir`]
 //! （Python など、置き場を見ない使い方のため）。どちらも CLI のサブコマンドは置き場を持つ配る版の exe が足す。
 use crate as cad;
+use lensbench_core::vfs;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
 use web_time::Instant;
 
-/// 目録のファイル名
-pub const INDEX: &str = "lbcb-remote.json";
+pub use crate::cache::{coat_cache_dir as cache_dir, COAT_INDEX as INDEX};
 
 /// 中身のハッシュ（FNV-1a 64 の 16 進）
 pub fn hash_hex(b: &[u8]) -> String {
@@ -38,11 +38,11 @@ pub fn read_index(dir: &Path) -> lensbench_core::Result<Vec<(String, String)>> {
 
 /// 目録のファイルを読む（膜の名前、ハッシュ）。無ければ空
 pub fn read_index_file(p: &Path) -> lensbench_core::Result<Vec<(String, String)>> {
-    if !p.is_file() {
+    if !vfs::is_file(p) {
         return Ok(Vec::new());
     }
     let v: serde_json::Value =
-        serde_json::from_slice(&std::fs::read(p).map_err(|e| format!("{}: {e}", p.display()))?)
+        serde_json::from_slice(&vfs::read(p).map_err(|e| format!("{}: {e}", p.display()))?)
             .map_err(|e| format!("{}: {e}", p.display()))?;
     let mut out = Vec::new();
     for (k, h) in v["files"].as_object().into_iter().flatten() {
@@ -57,11 +57,6 @@ pub fn read_index_file(p: &Path) -> lensbench_core::Result<Vec<(String, String)>
     Ok(out)
 }
 
-/// キャッシュのフォルダ
-pub fn cache_dir() -> PathBuf {
-    crate::cache::cad_cache_dir().join("coat")
-}
-
 /// 1 つ取る（キャッシュにあればそれ）。ハッシュが合わなければ誤り
 pub fn fetch(
     store: Option<&cad::Store>,
@@ -70,7 +65,7 @@ pub fn fetch(
 ) -> lensbench_core::Result<PathBuf> {
     let dir = cache_dir();
     let path = dir.join(format!("{name}-{hash}.lbcb"));
-    if path.is_file() {
+    if vfs::is_file(&path) {
         return Ok(path);
     }
     let s = store.ok_or("the store of coating models is not set up")?;

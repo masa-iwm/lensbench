@@ -77,9 +77,10 @@ impl Shm {
         }
     }
 
-    /// off からのバイト列を読む
-    pub(crate) fn read(&self, off: u64, buf: &mut [u8]) -> lensbench_core::Result<()> {
-        self.check(off, buf.len())?;
+    /// off からの n バイトを buf に読む（区画に収まることを確かめてから確保する）
+    pub(crate) fn read(&self, off: u64, n: usize, buf: &mut Vec<u8>) -> lensbench_core::Result<()> {
+        self.check(off, n)?;
+        buf.resize(n, 0);
         #[cfg(target_os = "linux")]
         {
             use std::os::unix::fs::FileExt;
@@ -122,18 +123,27 @@ impl Shm {
     }
 }
 
-/// 応答を書いた後、相手が読み終える前に閉じても失われないようにする（shutdown で止める前）
-pub(crate) trait HardFlush {
+/// 接続そのものへの操作（読み書きの口とは別に持つ）
+pub(crate) trait Link {
+    /// 応答を書いた後、相手が読み終える前に閉じても失われないようにする（shutdown で止める前）
     fn hard_flush(&self) {}
+    /// 読むのを待つ時間の上限（None は待ち続ける）。同じ PC だけのパイプには付けない
+    fn stall(&self, _: Option<std::time::Duration>) -> std::io::Result<()> {
+        Ok(())
+    }
 }
 
-impl HardFlush for std::net::TcpStream {}
+impl Link for std::net::TcpStream {
+    fn stall(&self, t: Option<std::time::Duration>) -> std::io::Result<()> {
+        self.set_read_timeout(t)
+    }
+}
 
 #[cfg(unix)]
-impl HardFlush for std::os::unix::net::UnixStream {}
+impl Link for std::os::unix::net::UnixStream {}
 
 #[cfg(windows)]
-impl HardFlush for std::fs::File {
+impl Link for std::fs::File {
     fn hard_flush(&self) {
         // 名前付きパイプでは FlushFileBuffers が、相手が読み終えるまで待つ
         let _ = self.sync_all();
@@ -161,7 +171,7 @@ pub(crate) fn pipe_path(name: &str) -> String {
 pub(crate) fn listen_pipe(
     path: &str,
     ready: impl FnOnce() -> lensbench_core::Result<()>,
-    conn: impl Fn(Box<dyn Read + Send>, Box<dyn Write + Send>, Box<dyn HardFlush + Send>)
+    conn: impl Fn(Box<dyn Read + Send>, Box<dyn Write + Send>, Box<dyn Link + Send>)
         + Send
         + Sync
         + 'static,
@@ -208,7 +218,7 @@ pub(crate) fn listen_pipe(
 pub(crate) fn listen_pipe(
     path: &str,
     ready: impl FnOnce() -> lensbench_core::Result<()>,
-    conn: impl Fn(Box<dyn Read + Send>, Box<dyn Write + Send>, Box<dyn HardFlush + Send>)
+    conn: impl Fn(Box<dyn Read + Send>, Box<dyn Write + Send>, Box<dyn Link + Send>)
         + Send
         + Sync
         + 'static,
@@ -241,7 +251,7 @@ pub(crate) fn listen_pipe(
 pub(crate) fn listen_pipe(
     path: &str,
     _ready: impl FnOnce() -> lensbench_core::Result<()>,
-    _conn: impl Fn(Box<dyn Read + Send>, Box<dyn Write + Send>, Box<dyn HardFlush + Send>)
+    _conn: impl Fn(Box<dyn Read + Send>, Box<dyn Write + Send>, Box<dyn Link + Send>)
         + Send
         + Sync
         + 'static,

@@ -62,7 +62,7 @@ pub(super) fn run(
             let at = std::mem::take(&mut spec.at);
             let l = sess.read_cached(&spec, false)?;
             // 位置を当てられなければ、読み込まずに誤り
-            let shown = position::place(sess, position::of_read(&l, &spec), &at)?;
+            let shown = position::place(position::of_read(&l, &spec), &at)?;
             let mut v = summary(&l.sys, &spec, &l.notes, &l.blocks);
             // GUI の変更の段は GUI が付けた名前で
             let label = r.step.map(|s| json!({ "gui": s }));
@@ -143,8 +143,9 @@ pub(super) fn run(
             current_state,
         } => write_zmx(sess, &path, thermal, current_state)?,
         // 系の編集: ops の操作の列を順に当てる（どれかが失敗すれば系は変えない）
-        Request::Edit { ops } => {
+        Request::Edit { mut ops } => {
             let (s, spec) = sess.current()?;
+            sess.files.check_op_paths(&mut ops, &s)?;
             let mut n = (*s).clone();
             let notes = lensbench_project::edit_ops::apply(&mut n, &ops).map_err(RpcErr::app)?;
             let hash = lensbench_project::sysfile::system_hash(&n).map_err(RpcErr::app)?;

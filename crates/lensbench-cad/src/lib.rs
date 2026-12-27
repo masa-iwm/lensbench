@@ -12,7 +12,10 @@
 pub mod cache;
 pub mod detail;
 mod found;
-pub use cache::{cached_step, cad_cache_dir, cad_cache_find, cad_cache_path, set_cad_cache_dir};
+pub use cache::{
+    cached_step, cad_cache_dir, cad_cache_find, cad_cache_path, coat_cache_dir, set_cad_cache_dir,
+    COAT_INDEX,
+};
 pub use found::{measure_cached, CadStep, Source};
 #[cfg(not(target_arch = "wasm32"))]
 mod fetch;

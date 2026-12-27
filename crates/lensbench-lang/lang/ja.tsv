@@ -2036,6 +2036,9 @@ slot {}: no candidates (0 of the {} catalog items match the conditions)	所 {}: 
 the STEP assembly places its solids more than {MAX_INSTANCES} times	STEP の組立が立体を置く数が {MAX_INSTANCES} を超えます
 state {}: {} does not reach the target ({} / target {t})	状態 {}: {} が目標に届きません（{} / 目標 {t}）
 states {} and {} differ in more than the moved parameters (points between them were found with the system of state {})	状態 {} と {} は動かすパラメータのほかにも違います（間の点は状態 {} のシステムで求めました）
+a request stopped partway	要求が途中で止まりました
+bin {name} ended after {n} of {nb} bytes	bin {name} が {nb} バイトのうち {n} バイトで終わりました
+{k} must be a string	{k} は文字列にしてください
 a header line is longer than {HEAD_MAX} bytes	ヘッダの行が {HEAD_MAX} バイトを超えました
 lensbench serve: connection: {e}	lensbench serve: 接続: {e}
 lensbench: output: {e}	lensbench: 出力: {e}

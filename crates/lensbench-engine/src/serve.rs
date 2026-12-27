@@ -16,7 +16,7 @@ pub mod gui;
 pub mod http;
 mod ipc;
 
-use std::io::{BufRead, BufReader, BufWriter, Write};
+use std::io::{BufRead, BufReader, BufWriter, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
 use web_time::Instant;
@@ -229,9 +229,16 @@ pub fn read_msg(
     let mut shm = None;
     let mut shm_err = None;
     for (name, dtype, shape, nb, off) in layout {
-        buf.resize(nb, 0);
+        buf.clear();
         match off {
-            None => r.read_exact(&mut buf)?,
+            // ヘッダの大きさは相手の言い値なので先に確保せず、届いた分だけ伸ばす
+            None => {
+                let n = std::io::Read::take(&mut *r, nb as u64).read_to_end(&mut buf)?;
+                if n < nb {
+                    let e = format!("bin {name} ended after {n} of {nb} bytes");
+                    return Err(std::io::Error::new(std::io::ErrorKind::UnexpectedEof, e));
+                }
+            }
             Some(_) if shm_err.is_some() => continue,
             Some(off) => {
                 if shm.is_none() {
@@ -244,7 +251,7 @@ pub fn read_msg(
                     }
                 }
                 let Some(m) = shm.as_ref() else { continue };
-                if let Err(e) = m.read(off, &mut buf) {
+                if let Err(e) = m.read(off, nb, &mut buf) {
                     shm_err = Some(e);
                     continue;
                 }
@@ -262,6 +269,49 @@ pub fn read_msg(
         shm_err,
     })))
 }
+
+/// 次のメッセージを読む（[`read_msg`]）。始まりの空白は飛ばして待ち、1 バイト目が届いてから読み終わるまでの間だけ
+/// `in_msg(true)` にする（要求の間が空くのは普通のことで、途中で黙るのは相手が止まっている）
+#[doc(hidden)]
+pub fn next_msg(
+    r: &mut impl BufRead,
+    limit: u64,
+    in_msg: impl Fn(bool) -> std::io::Result<()>,
+) -> std::io::Result<Option<lensbench_core::Result<Msg>>> {
+    loop {
+        let b = match r.fill_buf() {
+            Ok(b) => b,
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(e) => return Err(e),
+        };
+        if b.is_empty() {
+            return Ok(None);
+        }
+        let (n, len) = (
+            b.iter().take_while(|c| c.is_ascii_whitespace()).count(),
+            b.len(),
+        );
+        r.consume(n);
+        if n < len {
+            break;
+        }
+    }
+    in_msg(true)?;
+    let m = read_msg(r, limit).map_err(|e| match e.kind() {
+        std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut => {
+            std::io::Error::new(std::io::ErrorKind::TimedOut, "a request stopped partway")
+        }
+        _ => e,
+    })?;
+    in_msg(false)?;
+    Ok(m)
+}
+
+/// 要求を送りかけたまま黙った相手を切るまでの時間（TCP）
+const STALL_READ: std::time::Duration = std::time::Duration::from_secs(60);
+/// 応答を受け取らない相手を切るまでの時間（TCP。1 バイトも進まない間）。要求を先に送り、応答は後でまとめて読む
+/// クライアントがあるので長め
+const STALL_WRITE: std::time::Duration = std::time::Duration::from_secs(600);
 
 /// 応答の配列を共有メモリに書く（out から 64 バイトそろえで）。収まらなければ書かずに false
 fn write_shm(head: &mut Value, bins: &[Bin], shm: &ipc::Shm, out: u64) -> bool {
@@ -495,6 +545,7 @@ fn tcp_connection(
     limit: u64,
 ) -> std::io::Result<()> {
     c.set_nodelay(true).ok();
+    c.set_write_timeout(Some(STALL_WRITE))?;
     let r = BufReader::with_capacity(1 << 16, c.try_clone()?);
     let w = BufWriter::with_capacity(1 << 16, c.try_clone()?);
     connection(docs, r, w, &c, threads, limit, false)
@@ -505,12 +556,12 @@ fn connection(
     docs: &docs::Docs,
     mut r: impl BufRead,
     mut w: impl Write,
-    flush: &dyn ipc::HardFlush,
+    link: &dyn ipc::Link,
     threads: Option<usize>,
     limit: u64,
     scripts: bool,
 ) -> std::io::Result<()> {
-    while let Some(m) = read_msg(&mut r, limit)? {
+    while let Some(m) = next_msg(&mut r, limit, |on| link.stall(on.then_some(STALL_READ)))? {
         let m = match m {
             Ok(m) => m,
             Err(e) => {
@@ -581,7 +632,7 @@ fn connection(
         }
         if method == "shutdown" && !scripts {
             w.flush()?;
-            flush.hard_flush();
+            link.hard_flush();
             docs.remove_work_files();
             gui::exit(0);
         }

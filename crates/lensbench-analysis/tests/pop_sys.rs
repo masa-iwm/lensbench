@@ -780,8 +780,9 @@ fn zbf_matches_opticstudio_and_round_trips() {
 fn zbf_start_beam_matches_the_gauss_start() {
     use crate::common::root;
     use lensbench_analysis::pop::{Beam, Pilot};
-    use lensbench_analysis::zbf::{parse_zbf, zbf_bytes};
+    use lensbench_analysis::zbf::{read_zbf, write_zbf};
     use lensbench_core::coating::C64;
+    use lensbench_core::vfs;
     let opt = zmx::LoadOptions {
         catalog_dirs: vec![root().join("tests/glass")],
         ..Default::default()
@@ -806,7 +807,13 @@ fn zbf_start_beam_matches_the_gauss_start() {
         },
     );
     g.w = 0.5 * (wx + wy);
-    let fb = parse_zbf(&zbf_bytes(&g, 1.0, 0.0, 0.0), 1.0).unwrap().beam;
+    // 読み書きは計算のファイルの口を通る（メモリの上の置き場でも読み書きでき、ディスクには書かない）
+    let f = std::env::temp_dir().join(format!("lb-zbf-{}.zbf", std::process::id()));
+    let fb = vfs::with(std::sync::Arc::new(vfs::MemFs::new()), || {
+        write_zbf(&g, &f, 1.0, 0.0, 0.0).unwrap();
+        read_zbf(&f, 1.0).unwrap().beam
+    });
+    assert!(!f.exists());
     let o = PopSysOpts {
         start: 1,
         end: 6,

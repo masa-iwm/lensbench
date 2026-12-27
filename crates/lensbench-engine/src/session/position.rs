@@ -72,7 +72,7 @@ pub(super) fn of_read(l: &ReadFile, spec: &LoadSpec) -> Current {
 }
 
 /// 読み込んだ系 c に位置 at を当てる。at が空なら None
-pub(super) fn place(sess: &Session, c: Current, at: &[MotionPos]) -> Result<Option<Shown>, RpcErr> {
+pub(super) fn place(c: Current, at: &[MotionPos]) -> Result<Option<Shown>, RpcErr> {
     if at.is_empty() {
         return Ok(None);
     }
@@ -85,12 +85,7 @@ pub(super) fn place(sess: &Session, c: Current, at: &[MotionPos]) -> Result<Opti
             at: moves,
             ..c.spec.clone()
         };
-        let read = || crate::load::load_source_turns(&c.src, &spec);
-        let o = if sess.is_given(&c.spec) {
-            lensbench_core::vfs::with(lensbench_core::vfs::default_fs(), read)?
-        } else {
-            read()?
-        };
+        let o = crate::load::load_source_turns(&c.src, &spec)?;
         let s = replay(
             o.system,
             &c.log,
@@ -149,7 +144,7 @@ pub(crate) fn with_source<R>(
     sess: &Session,
     f: impl FnOnce(&dyn lensbench_analysis::Source) -> R,
 ) -> Result<R, RpcErr> {
-    source_of(sess, sess.shown_full()?, |fs| f(fs))
+    source_of(sess.shown_full()?, |fs| f(fs))
 }
 
 /// 位置を当てない系の読み方（読んだファイルとプロジェクトも引ける。文書の値を見る・作る要求）で f を呼ぶ
@@ -157,15 +152,11 @@ pub(crate) fn with_file_source<R>(
     sess: &Session,
     f: impl FnOnce(&crate::source::FileSource) -> R,
 ) -> Result<R, RpcErr> {
-    source_of(sess, sess.current_full()?, f)
+    source_of(sess.current_full()?, f)
 }
 
 /// 系 c とその読み方で f を呼ぶ
-fn source_of<R>(
-    sess: &Session,
-    c: Current,
-    f: impl FnOnce(&crate::source::FileSource) -> R,
-) -> Result<R, RpcErr> {
+fn source_of<R>(c: Current, f: impl FnOnce(&crate::source::FileSource) -> R) -> Result<R, RpcErr> {
     let Current {
         sys,
         moved,
@@ -188,12 +179,7 @@ fn source_of<R>(
     let fs = crate::source::FileSource::loaded(spec, src.clone(), sys, &r)
         .with_open(moved, &stop)
         .with_detector(detector.clone());
-    // 起動の引数で与えた系は、別の状態・経路のファイルも確かめずに読む（要求が与えたパスは前に確かめてある）
-    Ok(if sess.is_given(spec) {
-        lensbench_core::vfs::with(lensbench_core::vfs::default_fs(), || f(&fs))
-    } else {
-        f(&fs)
-    })
+    Ok(f(&fs))
 }
 
 impl Served {
@@ -212,13 +198,13 @@ impl Served {
     }
 
     /// 系が変わった後に、同じ位置を当て直す。当てられなくなった位置（動きが消えたなど）は外して注意を残す
-    pub(super) fn replace(&mut self, sess: &Session) {
+    pub(super) fn replace(&mut self) {
         self.lost.clear();
         if self.at.is_empty() {
             self.shown = None;
             return;
         }
-        match place(sess, self.base_now(), &self.at) {
+        match place(self.base_now(), &self.at) {
             Ok(s) => self.shown = s,
             Err(e) => {
                 let names: Vec<&str> = self.at.iter().map(|p| p.name.as_str()).collect();
@@ -237,7 +223,7 @@ impl Served {
 /// `motion_at` {at}: 位置を at だけにする（空なら全部外す）。当てられなければ誤りで、前の位置のまま
 pub(super) fn motion_at(sess: &Session, at: Vec<MotionPos>) -> Result<Value, RpcErr> {
     let c = sess.current_full()?;
-    let shown = place(sess, c, &at)?;
+    let shown = place(c, &at)?;
     if let Some(x) = sess.served().as_mut() {
         x.at = at;
         x.shown = shown;

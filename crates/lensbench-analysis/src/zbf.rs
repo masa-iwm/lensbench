@@ -53,7 +53,8 @@ fn ref_curv(z: f64, zr: f64) -> f64 {
 
 /// ZBF を読む。dir は保存した面での伝搬の向き（面の局所 z に対して +1、奇数回の反射の後は −1）。pilot の z の符号に効く
 pub fn read_zbf(path: &Path, dir: f64) -> Result<Zbf> {
-    let b = std::fs::read(path).map_err(|e| Error::Io(format!("{}: {e}", path.display())))?;
+    let b = lensbench_core::vfs::read(path)
+        .map_err(|e| Error::Io(format!("{}: {e}", path.display())))?;
     parse_zbf(&b, dir)
 }
 
@@ -171,7 +172,7 @@ pub fn parse_zbf(b: &[u8], dir: f64) -> Result<Zbf> {
 /// 場は OpticStudio の参照の面（[`ref_curv`]）を基準にし直す。
 /// receiver・system は書き込む効率（なければ 0）
 pub fn write_zbf(b: &Beam, path: &Path, dir: f64, receiver: f64, system: f64) -> Result<()> {
-    std::fs::write(path, zbf_bytes(b, dir, receiver, system))
+    lensbench_core::vfs::write(path, zbf_bytes(b, dir, receiver, system))
         .map_err(|e| Error::Io(format!("{}: {e}", path.display())))
 }
 

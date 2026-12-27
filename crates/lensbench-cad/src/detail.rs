@@ -167,7 +167,7 @@ fn sphere_radius(s: &truck_stepio::r#in::alias::Surface) -> Option<f64> {
 
 #[cfg(all(feature = "mesh", not(lensbench_no_mesh)))]
 /// 詳しい形の読み手（[`details`]）。ファイルごとに読んで覚える。
-/// 更新時刻が変われば読み直し、覚えるのは最近使った [`MEMO_MAX`] 個まで（STEP の全文を持つので増やし続けない）
+/// 更新の印（時刻と大きさ）が変われば読み直し、覚えるのは最近使った [`MEMO_MAX`] 個まで（STEP の全文を持つので増やし続けない）
 pub fn load_detail(
     path: &str,
     hold: Option<f64>,
@@ -178,17 +178,17 @@ pub fn load_detail(
     type Entry = (
         String,
         (Option<f64>, Option<lensbench_export::detail::Fold>),
-        Option<std::time::SystemTime>,
+        Option<lensbench_core::vfs::Stamp>,
         Option<Arc<lensbench_export::detail::Detail>>,
     );
     // 最近使った順（末尾が新しい）
     static MEMO: Mutex<Vec<Entry>> = Mutex::new(Vec::new());
-    let mtime = std::fs::metadata(path).and_then(|m| m.modified()).ok();
+    let stamp = lensbench_core::vfs::stamp(path).ok();
     {
         let mut m = MEMO.lock_ok();
         if let Some(i) = m.iter().position(|e| e.0 == path && e.1 == (hold, fold)) {
             let e = m.remove(i);
-            if e.2 == mtime {
+            if e.2 == stamp {
                 let d = e.3.clone();
                 m.push(e);
                 return d;
@@ -202,7 +202,7 @@ pub fn load_detail(
         .map(Arc::new);
     let mut m = MEMO.lock_ok();
     m.retain(|e| !(e.0 == path && e.1 == (hold, fold)));
-    m.push((path.to_string(), (hold, fold), mtime, d.clone()));
+    m.push((path.to_string(), (hold, fold), stamp, d.clone()));
     if m.len() > MEMO_MAX {
         let n = m.len() - MEMO_MAX;
         m.drain(..n);

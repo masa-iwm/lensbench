@@ -58,3 +58,48 @@ fn bin_size_is_limited() {
     );
     assert!(read_msg(&mut r, 1 << 20).unwrap().unwrap().is_err());
 }
+
+/// 配列の大きさは相手の言い値なので、届く前に確保しない（前は 16 TiB の確保でプロセスごと落ちた）
+#[test]
+fn declared_size_is_not_allocated_before_it_arrives() {
+    let h = json!({ "bin": [{ "name": "a", "dtype": "|u1", "shape": [1u64 << 44] }] });
+    let mut b = serde_json::to_vec(&h).unwrap();
+    b.extend(b"\n0123456789");
+    let e = read_msg(&mut std::io::Cursor::new(b), u64::MAX)
+        .err()
+        .unwrap();
+    assert_eq!(e.kind(), std::io::ErrorKind::UnexpectedEof);
+}
+
+/// 要求の途中で黙った相手は切り、要求の間が空くだけの相手は待つ
+#[test]
+fn a_stalled_request_is_cut_but_an_idle_connection_is_not() {
+    use std::io::{BufReader, Write};
+    use std::time::Duration;
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let mut c = std::net::TcpStream::connect(l.local_addr().unwrap()).unwrap();
+    let s = l.accept().unwrap().0;
+    let limit = Duration::from_millis(100);
+    let mut r = BufReader::new(s.try_clone().unwrap());
+    let mut next = || {
+        next_msg(&mut r, 1 << 20, |on| {
+            s.set_read_timeout(on.then_some(limit))
+        })
+    };
+    let t = std::thread::spawn(move || {
+        for _ in 0..2 {
+            // 間は上限より長く空ける（空白だけ先に届いても同じ）
+            c.write_all(b" ").unwrap();
+            std::thread::sleep(3 * limit);
+            c.write_all(b"{\"id\": 1}\n").unwrap();
+        }
+        c.write_all(b"{\"id\": ").unwrap();
+        c
+    });
+    for _ in 0..2 {
+        assert_eq!(next().unwrap().unwrap().unwrap().head["id"], 1);
+    }
+    let e = next().err().unwrap();
+    assert_eq!(e.kind(), std::io::ErrorKind::TimedOut, "{e}");
+    drop(t.join().unwrap());
+}

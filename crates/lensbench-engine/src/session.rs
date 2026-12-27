@@ -58,38 +58,35 @@ impl Files {
     /// 要求で与えたパスを確かめて、使うパスを返す（write は書き出し）
     pub(crate) fn check_path(&self, p: &Path, write: bool) -> Result<PathBuf, RpcErr> {
         match self {
-        Files::Any => Ok(p.to_path_buf()),
-        Files::Deny => Err(RpcErr::app(format!(
-            "{}: with --allow-remote, requests don't read or write files (limit the place with --root to allow it)",
-            p.display()
-        ))),
-        Files::Root { dir: root, .. } => {
-            let q = if p.is_absolute() {
-                p.to_path_buf()
-            } else {
-                root.join(p)
-            };
-            let bad = || RpcErr::app(format!("{} is outside --root", p.display()));
-            // 在るものは実体（シンボリックリンクの先）で、書き出す新しいファイルはフォルダの実体で確かめる
-            let real = match q.canonicalize() {
-                Ok(r) => r,
-                Err(_) if write => {
-                    let name = q.file_name().filter(|n| *n != "..").ok_or_else(bad)?;
-                    let dir = q.parent().ok_or_else(bad)?;
-                    let dir = dir.canonicalize().map_err(|e| {
-                        RpcErr::app(format!("{}: {e}", dir.display()))
-                    })?;
-                    dir.join(name)
+            Files::Any => Ok(p.to_path_buf()),
+            Files::Deny => Err(RpcErr::app(root_fs::outside(p, false))),
+            Files::Root { dir: root, .. } => {
+                let q = if p.is_absolute() {
+                    p.to_path_buf()
+                } else {
+                    root.join(p)
+                };
+                let bad = || RpcErr::app(root_fs::outside(p, true));
+                // 在るものは実体（シンボリックリンクの先）で、書き出す新しいファイルはフォルダの実体で確かめる
+                let real = match q.canonicalize() {
+                    Ok(r) => r,
+                    Err(_) if write => {
+                        let name = q.file_name().filter(|n| *n != "..").ok_or_else(bad)?;
+                        let dir = q.parent().ok_or_else(bad)?;
+                        let dir = dir
+                            .canonicalize()
+                            .map_err(|e| RpcErr::app(format!("{}: {e}", dir.display())))?;
+                        dir.join(name)
+                    }
+                    Err(e) => return Err(RpcErr::app(format!("{}: {e}", p.display()))),
+                };
+                if real.starts_with(root) {
+                    Ok(real)
+                } else {
+                    Err(bad())
                 }
-                Err(e) => return Err(RpcErr::app(format!("{}: {e}", p.display()))),
-            };
-            if real.starts_with(root) {
-                Ok(real)
-            } else {
-                Err(bad())
             }
         }
-    }
     }
 }
 
@@ -366,7 +363,7 @@ impl Session {
         &self.scope
     }
 
-    /// f を場の計算の既定（[`Scope`]）の下で、--root の場ならその下だけを読み書きするファイルの口で回す
+    /// f を場の計算の既定（[`Scope`]）の下で、要求のファイルを限る場なら許した場所だけを読み書きするファイルの口で回す
     /// （要求の処理はいつもこの中）
     pub fn enter<R>(&self, f: impl FnOnce() -> R) -> R {
         let sc = &self.scope;
@@ -555,7 +552,7 @@ fn store_loaded(
             (x.at, x.shown) = (at, shown);
             x.lost.clear();
         }
-        None => x.replace(sess),
+        None => x.replace(),
     };
     let Some(mut x) = g.take().filter(|_| h != LoadHistory::Clear) else {
         drop(g);
@@ -725,7 +722,7 @@ fn store_changed(sess: &Session, sys: System, spec: LoadSpec, c: Change) {
     x.log.push(c);
     x.sys = Arc::new(sys);
     x.spec = spec;
-    x.replace(sess);
+    x.replace();
     *g = Some(x);
     drop(g);
     sess.bump();
@@ -796,7 +793,7 @@ fn step_history(sess: &Session, back: bool, n: usize) -> Result<Value, RpcErr> {
     x.detector = snap.detector;
     x.log = snap.log;
     x.last_set = None;
-    x.replace(sess);
+    x.replace();
     sess.bump();
     let hash = lensbench_project::sysfile::system_hash(&x.sys).map_err(RpcErr::app)?;
     let mut v = history_json(x);

@@ -308,6 +308,19 @@ pub fn table_coats(sys: &System) -> Vec<TableCoat> {
     out
 }
 
+/// 系 sys の膜を引くときに読みうる物: 膜ファイルとそのフォルダ、フォルダの中の膜のファイル（系が今使わない膜の物も）、
+/// 実測表・モデル（`coating_tables`）。要求のファイルを限る場で、読んでよい物を決めるのに使う
+#[doc(hidden)]
+pub fn coating_places(sys: &System) -> Vec<PathBuf> {
+    let mut out = sys.coating_tables.clone();
+    if let Some(p) = &sys.coating_file {
+        let dir = coating_dir(p);
+        out.extend([p.clone(), dir.to_path_buf()]);
+        out.extend(dir_files(dir).into_iter().flatten().map(|(_, (_, f))| f));
+    }
+    out
+}
+
 impl Coatings {
     /// 系の膜: 膜ファイル（zmx の COFN）、系に書いた表、登録した膜の一覧、膜ファイルの隣の自動の表、
     /// 系の実測表・モデルのファイル（[`System::coating_tables`]）。どれもなければ空（膜なし・理想膜）

@@ -134,12 +134,11 @@ fn fetch_item_from(
     })
 }
 
-/// 途中で止まっても壊れたファイルを残さないよう、別名に書いてから置き換える
+/// キャッシュに書く（途中で止まっても壊れたファイルを残さない）
 pub(crate) fn write_cache(dir: &Path, path: &Path, b: &[u8]) -> lensbench_core::Result<()> {
-    std::fs::create_dir_all(dir).map_err(lensbench_core::Error::io_at(dir.display()))?;
-    let tmp = path.with_extension("part");
-    std::fs::write(&tmp, b).map_err(lensbench_core::Error::io_at(tmp.display()))?;
-    std::fs::rename(&tmp, path).map_err(lensbench_core::Error::io_at(path.display()))
+    use lensbench_core::vfs;
+    vfs::create_dir_all(dir).map_err(lensbench_core::Error::io_at(dir.display()))?;
+    vfs::write_atomic(path, b).map_err(lensbench_core::Error::io_at(path.display()))
 }
 
 /// 置き場の鍵（キャッシュのファイル名から `.gz` を除いたもの）

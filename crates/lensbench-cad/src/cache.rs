@@ -70,3 +70,11 @@ pub fn cad_cache_path(dir: &std::path::Path, item: &str, url: &str) -> std::path
 pub fn cached_step(item: &str, url: &str) -> Option<std::path::PathBuf> {
     cad_cache_find(&cad_cache_dir(), item, url)
 }
+
+/// 置き場から取る膜のモデルの目録のファイル名（膜ファイルのフォルダに置く。`coat_remote`）
+pub const COAT_INDEX: &str = "lbcb-remote.json";
+
+/// 置き場から取った膜のモデルのキャッシュのフォルダ（品の STEP のキャッシュの下の `coat`）
+pub fn coat_cache_dir() -> std::path::PathBuf {
+    cad_cache_dir().join("coat")
+}
