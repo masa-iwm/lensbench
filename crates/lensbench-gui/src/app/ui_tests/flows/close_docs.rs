@@ -178,7 +178,14 @@ fn flow_close_other_tabs() {
 #[test]
 fn flow_close_stops_the_running_calculation() {
     let file = std::env::temp_dir().join(format!("lb-close-run-{}.json", std::process::id()));
-    std::fs::copy(root().join(P5), &file).unwrap();
+    // 参照は元のフォルダからの相対なので、写した先から読めるように絶対パスにする
+    let text = std::fs::read_to_string(root().join(P5)).unwrap();
+    let refs = root()
+        .join("tests")
+        .display()
+        .to_string()
+        .replace('\\', "/");
+    std::fs::write(&file, text.replace("../../tests", &refs)).unwrap();
     close_running(P5, None);
     close_running(&file.display().to_string(), Some(&file));
     let _ = std::fs::remove_file(&file);
@@ -191,6 +198,12 @@ fn close_running(at: &str, saved: Option<&std::path::Path>) {
     if saved.is_some() {
         d.add_state();
     }
+    // 開けていないと、計算の場に残った前の試験の系で回る（場はプロセスで 1 つ）
+    assert!(
+        d.app().c.d.sys.summary.is_some(),
+        "{}",
+        d.app().test_state()
+    );
     let engine = d.app().c.d.worker.engine().clone();
     let c = &mut d.h.state_mut().c;
     let mut spec = c.run_settings(RunKind::Tolerance).unwrap();
