@@ -8,7 +8,8 @@
 
 use std::path::PathBuf;
 
-use lensbench_core::FieldSel;
+use lensbench_core::surface::{SurfType, Surface};
+use lensbench_core::{FieldSel, System};
 use lensbench_formats::zmx::{self, LoadOptions};
 use ndarray::{Array2, Array4};
 use ndarray_npy::NpzReader;
@@ -266,6 +267,136 @@ fn a_pupil_band_is_aimed_like_the_whole_pupil() {
         for j in 0..3 {
             let (a, b) = (band.rays[k].xyz[j], whole.rays[k].xyz[j]);
             assert!((a - b).abs() < 1e-7, "{} {}: {a} {b}", bx[k], by[k]);
+        }
+    }
+}
+
+fn w2() -> System {
+    zmx::load_with(
+        &dir().join("system.zmx"),
+        &LoadOptions {
+            cfg: 1,
+            ..Default::default()
+        },
+    )
+    .unwrap()
+}
+
+/// 瞳の 1 辺 9 点の格子（半径 0.9 まで）で、視野・波長ごとに通る光線の像面の交点（通らなければ None）
+fn landings(s: &System) -> Vec<Option<[f64; 3]>> {
+    let g = |i: usize| -0.9 + 0.225 * i as f64;
+    let (px, py): (Vec<f64>, Vec<f64>) = (0..81)
+        .map(|k| (g(k % 9), g(k / 9)))
+        .filter(|(x, y)| x.hypot(*y) <= 0.91)
+        .unzip();
+    let mut out = vec![];
+    for f in 0..s.fields.len() {
+        for w in 0..s.wavelengths.len() {
+            let t = s
+                .try_trace(FieldSel::Index(f), &px, &py, Some(w), None, false)
+                .unwrap();
+            out.extend(t.rays.iter().map(|r| r.status.is_ok().then_some(r.xyz)));
+        }
+    }
+    out
+}
+
+/// 厚さ 0 の座標ブレーク（要素の偏心・チルトの面）をどこに入れても、動かさなければ同じ光線が同じ所に届く。主光線を
+/// 継続法で解くときに、座標ブレークの平面へ行って戻る光線を「逆向きに進む別の解」と見て捨てていて、面のサグが深い所に
+/// 入れると視野 60° と 78° の光線が 1 本も解けなかった
+#[test]
+fn coordinate_breaks_do_not_stop_the_aiming() {
+    let base = landings(&w2());
+    assert!(base.iter().filter(|r| r.is_some()).count() * 10 > base.len() * 8);
+    for (dx, tol) in [(0.0, 1e-7), (1e-3, 0.1)] {
+        for j in 1..w2().image() {
+            let mut s = w2();
+            let mut cb = Surface::default();
+            cb.set_type(SurfType::CoordBrk);
+            s.insert_surface(j, cb).unwrap();
+            let p = s.param(&format!("{j}.dx")).unwrap();
+            s.set_param(p, dx).unwrap();
+            for (k, (a, b)) in base.iter().zip(landings(&s)).enumerate() {
+                // 動かしたときは、全反射の始まる縁の光線が入れ替わってよい
+                if dx == 0.0 {
+                    assert_eq!(a.is_some(), b.is_some(), "面 {j} の前、光線 {k}");
+                }
+                if let (Some(a), Some(b)) = (a, b) {
+                    let d = (0..3).map(|c| (a[c] - b[c]).abs()).fold(0.0, f64::max);
+                    assert!(d < tol, "面 {j} の前 {dx}、光線 {k}: {a:?} {b:?}");
+                }
+            }
+            let n = |v: &[Option<[f64; 3]>]| v.iter().flatten().count();
+            let (nb, na) = (n(&base), n(&landings(&s)));
+            assert!(nb.abs_diff(na) * 50 <= nb, "面 {j} の前 {dx}: {nb} {na}");
+        }
+    }
+}
+
+/// 値を少し変えただけの系で、ある視野・波長の光線だけが 1 本も解けないことがない（公差の試行がまれに落ちていた）
+#[test]
+fn slightly_changed_wide_systems_keep_their_rays() {
+    let cases: [(&str, usize, [f64; 10]); 3] = [
+        // 近軸の入射瞳の中心を狙った光線が、でたらめな道で絞りの面に届き、主光線を解き直さずにそこから始めていた
+        (
+            "でたらめな道",
+            2,
+            [
+                1.9433, 11.1552, 2.4209, 4.1962, 3.0, 4.0, 0.0677, 0.1274, 0.0438, -0.0221,
+            ],
+        ),
+        // 主光線が全反射の縁の近くを通り、座標の丸めで収束の許容差に届かず、継続法が諦めていた
+        (
+            "全反射の縁 1",
+            2,
+            [
+                2.9511, 13.3939, 2.0247, 5.6394, 3.0, 4.0, 0.0717, 0.2914, 0.0587, -0.0223,
+            ],
+        ),
+        (
+            "全反射の縁 2",
+            3,
+            [
+                2.611863572098228,
+                12.292796832494352,
+                3.1528546244814324,
+                4.790933122384144,
+                3.2271467441099233,
+                3.8231548131306403,
+                0.05,
+                0.2,
+                0.04,
+                -0.02,
+            ],
+        ),
+    ];
+    for (name, f, v) in cases {
+        let mut s = w2();
+        for (q, x) in [
+            "1.t", "2.t", "3.t", "4.t", "5.t", "6.t", "1.c", "2.c", "3.c", "4.c",
+        ]
+        .iter()
+        .zip(v)
+        {
+            let p = s.param(q).unwrap();
+            s.set_param(p, x).unwrap();
+        }
+        for w in 0..s.wavelengths.len() {
+            let t = s
+                .try_trace(
+                    FieldSel::Index(f),
+                    &[0.0, 0.0, 0.5, -0.5],
+                    &[0.0, 0.4, 0.0, 0.0],
+                    Some(w),
+                    None,
+                    false,
+                )
+                .unwrap();
+            assert!(
+                t.rays.iter().all(|r| r.status.is_ok()),
+                "{name}、波長 {w}: {:?}",
+                t.rays.iter().map(|r| r.status).collect::<Vec<_>>()
+            );
         }
     }
 }

@@ -2018,3 +2018,37 @@ fn png_notes_fall_back_to_the_given_font() {
     assert_eq!((with.w, with.h), (without.w, without.h));
     assert!(with.px != without.px);
 }
+
+/// 最初の要素を偏心させる厚さ 0 の座標ブレークを先頭に入れても、光線を描き始める点と図の範囲は変わらない。座標ブレークの
+/// 平面との交点から描いていて、視野 78° の光線が軸から離れた所から始まり、図の範囲が広がっていた
+#[test]
+fn a_leading_coordinate_break_does_not_stretch_the_drawing() {
+    use lensbench_core::surface::{SurfType, Surface};
+    let load =
+        || lensbench_formats::zmx::load(format!("{ROOT}/tests/aim_wide/W2/system.zmx").as_ref());
+    let base = scene::build(&load().unwrap(), &Options::default()).unwrap();
+    let with = |t: f64| {
+        let mut s = load().unwrap();
+        let mut cb = Surface {
+            t,
+            ..Default::default()
+        };
+        cb.set_type(SurfType::CoordBrk);
+        s.insert_surface(1, cb).unwrap();
+        scene::build(&s, &Options::default()).unwrap()
+    };
+    let b = with(0.0);
+    assert_eq!(base.rays.len(), b.rays.len());
+    for (p, q) in base.rays.iter().zip(&b.rays) {
+        assert_eq!(p.points.len(), q.points.len());
+        for (x, y) in p.points.iter().zip(&q.points) {
+            assert!(norm(sub(*x, *y)) < 1e-6, "{x:?} {y:?}");
+        }
+    }
+    let ((l0, h0), (l1, h1)) = (base.bounds(), b.bounds());
+    assert!(norm(sub(l0, l1)) < 1e-6 && norm(sub(h0, h1)) < 1e-6);
+    // 手前に離して置いた座標ブレークからは、そこから描く（光が入って来る区間を見せる）
+    let c = with(20.0);
+    let r = c.rays.iter().find(|r| r.points.len() > 2).unwrap();
+    assert!(r.points.len() > base.rays[0].points.len(), "{:?}", r.points);
+}

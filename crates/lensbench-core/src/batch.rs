@@ -582,6 +582,23 @@ impl<'a> Plan<'a> {
         steps
     }
 
+    /// 追う面ごと（面の順）に、光線の向きを変えない面か（座標ブレーク、前後の媒質が同じ面）
+    pub(crate) fn straight(&self) -> impl Iterator<Item = bool> + '_ {
+        self.steps.iter().map(|st| {
+            let d = &self.sys.surfaces[st.j];
+            match st.kind.act {
+                Act::CoordBrk => true,
+                Act::Bend | Act::Jones => {
+                    !d.is_mirror()
+                        && st.ext == ExtStep::None
+                        && (st.kind.act == Act::Jones || st.n_uniform.is_some_and(|(a, b)| a == b))
+                        && !d.user_shape().is_some_and(|u| u.has_phase())
+                }
+                Act::Paraxial | Act::User | Act::Binary2 => false,
+            }
+        })
+    }
+
     /// 追う面が 1 つもない
     pub fn is_empty(&self) -> bool {
         self.steps.is_empty()

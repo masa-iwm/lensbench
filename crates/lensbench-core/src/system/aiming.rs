@@ -64,6 +64,20 @@ fn aim_key(spec: ObjSpec) -> [u64; 3] {
     }
 }
 
+/// 光線の記録 rec（追う面ごと）で、光路長が面ごとに減らないか（光線の向きに進む）。光線の向きを変えない面 straight
+/// （座標ブレーク・ダミー面、[`batch::Plan::straight`]）は見ない: 平面なので、隣の面のサグの深い所では、正しい光線でも
+/// 行って戻る
+fn runs_forward(rec: &[trace::RecEntry], straight: impl Iterator<Item = bool>) -> bool {
+    let mut prev: f64 = 0.0;
+    for (e, _) in rec.iter().zip(straight).filter(|x| !x.1) {
+        if e.opl < prev - 1e-9 * prev.abs().max(1.0) {
+            return false;
+        }
+        prev = e.opl;
+    }
+    true
+}
+
 impl System {
     /// 光線の狙いで光線がたどる長さの目安 [mm]（[`crate::tol::aim_scale`] の丸めの下限）: 物体面（有限のとき）から
     /// 絞りまでの厚さの大きさの和と、その間の面の半径の最大
@@ -408,7 +422,25 @@ impl System {
         // 90° を超える視野（物体側の後ろから来る光）は、届いても光線を逆向きに進めた別の解のことがあるので必ず継続法で
         // （面に沿う光も同じ）
         let behind = matches!(spec, ObjSpec::Dir(d) if d[2] < 0.0) || super::launch::is_steep(spec);
-        let shift = if !behind && at_stop([0.0, 0.0]).iter().all(|v| v.is_finite()) {
+        // 絞りの円の外に届いたときと、途中で逆向きに進んで届いたときは、でたらめな道で届いただけのことがある（どの光線も
+        // そこから解けない）ので、主光線がそこから解けるかを確かめる
+        let from_paraxial = || {
+            let q = at_stop([0.0, 0.0]);
+            if !(q[0].is_finite() && q[1].is_finite()) {
+                return false;
+            }
+            if (q[0] / rx).hypot(q[1] / ry) <= 1.0 {
+                let (p, k) = geom.ray(0.0, 0.0);
+                let mut rec = vec![trace::RecEntry::NAN; plan.straight().count()];
+                batch::trace_one(&plan, p, k, Some(&mut rec));
+                if runs_forward(&rec, plan.straight()) {
+                    return true;
+                }
+            }
+            let c = one(AimStart::new([0.0; 2], [0.0; 2], None, [0.0; 2]));
+            !c.failed(fail_tol) && !c.missed()
+        };
+        let shift = if !behind && from_paraxial() {
             None
         } else {
             self.aim_chief_continuation(spec, w)
@@ -775,6 +807,7 @@ impl System {
                 .filter(|t| t.is_finite())
                 .sum::<f64>();
         let nrec = (1..=s).filter(|&j| !self.surfaces[j].ignore).count();
+        let straight: Vec<bool> = plan.straight().collect();
         let at = |sp: ObjSpec, v: [f64; 2]| -> [f64; 2] {
             let (p, k) = match sp {
                 ObjSpec::Dir(d) => {
@@ -789,19 +822,15 @@ impl System {
             if r.status.surf().is_some() {
                 return [f64::NAN; 2];
             }
-            // 光路長が面ごとに減らない（光線の向きに進む）
-            let mut prev: f64 = 0.0;
-            for e in &rec {
-                if e.opl < prev - 1e-9 * prev.abs().max(1.0) {
-                    return [f64::NAN; 2];
-                }
-                prev = e.opl;
+            if !runs_forward(&rec, straight.iter().copied()) {
+                return [f64::NAN; 2];
             }
             [r.xyz[0], r.xyz[1]]
         };
-        let (rx, ry) = self.stop_radius();
+        let scale_q = aim_scale([0.0; 2], self.stop_radius(), self.aim_len());
+        let fail = AIM_FAIL * scale_q;
         let nw = newton2::Newton2 {
-            tol: AIM_TOL * aim_scale([0.0; 2], (rx, ry), self.aim_len()),
+            tol: AIM_TOL * scale_q,
             max_it: 60,
             diff: newton2::Diff::fwd(AIM_STEP * (self.paraxial().epd / 2.0).max(1.0)),
             // 光線が面から外れたら刻みを半分に
@@ -809,7 +838,9 @@ impl System {
         };
         let newton = |sp: ObjSpec, v: [f64; 2]| -> Option<[f64; 2]> {
             let s = nw.solve(|v| at(sp, v), v, [0.0; 2]);
-            s.ok().then_some(s.v)
+            // 全反射の縁の近くでは絞りの点が入射瞳の座標に敏感で、座標の丸めだけで許容差を超えることがある。
+            // 反復が進まなくなっても、残差が解けたとみなす大きさなら採る（[`Self::aim_with`] と同じ線）
+            (s.ok() || s.err() <= fail).then_some(s.v)
         };
         // 軸上（主光線は入射瞳の中心）から物体を動かす
         let step = |t: f64| -> ObjSpec {

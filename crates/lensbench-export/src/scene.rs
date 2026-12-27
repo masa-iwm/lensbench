@@ -719,6 +719,18 @@ pub fn build(s: &System, opt: &Options) -> Result<Scene> {
         ));
     }
 
+    // 光線を描き始める面。面 1 から描くとき、先頭の厚さ 0 の座標ブレーク（最初の要素の偏心・チルト）の点は描かない:
+    // 頂点の平面との交点なので、広い視野では要素に当たる点から遠く離れ（89° なら 1 m 以上）、図が縮む
+    let begin = match opt.first {
+        None if first == 1 => (1..last)
+            .find(|&j| {
+                let d = &s.surfaces[j];
+                !d.ignore && !(d.is_coord_break() && d.t == 0.0)
+            })
+            .unwrap_or(first),
+        _ => first.max(1),
+    };
+
     // 光線（半径の決まっていない面の大きさにも使う）
     let (px, py) = pupil(opt.fan, opt.rays);
     let mut rays = Vec::new();
@@ -790,7 +802,7 @@ pub fn build(s: &System, opt: &Options) -> Result<Scene> {
                 }
                 // 部品に切られる点（この面で終わる区間の途中）。部品で切る設定なら光線はそこで終わる
                 if let Some(c) = cut.filter(|c| c.surface == *j) {
-                    if let (true, true, Some(l)) = (pts.is_empty(), c.index == 1, lead) {
+                    if let (true, true, Some(l)) = (pts.is_empty(), straight, lead) {
                         // 遠い物体から面 1 までの間で切られる: 手前に描く長さの中なら、切られる点まで描く
                         if let Some(a) = before(&t, i, e.p, l) {
                             if dot(sub(c.point, a), t.k0[i]) > 0.0 {
@@ -799,7 +811,7 @@ pub fn build(s: &System, opt: &Options) -> Result<Scene> {
                             }
                         }
                     }
-                    if *j > first.max(1) || !pts.is_empty() {
+                    if *j > begin || !pts.is_empty() {
                         pts.push(maps[*j].0.point(c.point));
                         cbs.push(false);
                         faint = Some(pts.len() - 1);
@@ -814,7 +826,7 @@ pub fn build(s: &System, opt: &Options) -> Result<Scene> {
                 // 展開した図では座標ブレークの点を飛ばす（光線の延長の上の点で、戻って見える）
                 let cb = s.surfaces[*j].is_coord_break();
                 let p = free.get(j).copied().unwrap_or(Some(e.p));
-                if let Some(hit) = p.filter(|_| *j >= first.max(1) && !(opt.unfold && cb)) {
+                if let Some(hit) = p.filter(|_| *j >= begin && !(opt.unfold && cb)) {
                     let p = maps[*j].0.point(hit);
                     // 鏡の手前の座標ブレークの点が、鏡に当たる点より先（光線の延長の上）なら除く（どの鏡でも。
                     // 鏡を突き抜けて戻る線は描かない）。軸外の鏡の切り出しの中心の座標ブレークは、切り出しの手前で
