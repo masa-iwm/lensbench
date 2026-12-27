@@ -3345,10 +3345,10 @@ fn zmx_and_convert_write_every_state() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
-/// 視野が実像高の .zmx のメリットファンクションに歪曲の行があっても、その行だけを行の番号つきの警告で飛ばし、最適化と公差は
+/// 視野が角度でない .zmx のメリットファンクションに f-θ 歪曲の行があっても、その行だけを行の番号つきの警告で飛ばし、最適化と公差は
 /// 残りの行で通る（前は全部止まった）。自分で足した項は、何番目の項かを書いた誤り
 #[test]
-fn zmx_merit_skips_the_distortion_of_real_image_height_fields() {
+fn zmx_merit_skips_the_rows_the_field_type_can_not_compute() {
     let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
     let b = std::fs::read(format!("{root}/tests/refs/A5/system.zmx")).unwrap();
     let u: Vec<u16> = b[2..]
@@ -3359,7 +3359,7 @@ fn zmx_merit_skips_the_distortion_of_real_image_height_fields() {
     for l in String::from_utf16_lossy(&u).lines() {
         if l.starts_with("BLNK") {
             text +=
-                "EFFL 0 2 0 0 0 0 50 1 0 0\nDIMX 0 2 0 0 0 0 0 1 0 0\nRSCE 3 2 0 0 0 0 0 1 0 0\n";
+                "EFFL 0 2 0 0 0 0 50 1 0 0\nDISC 0 2 0 0 0 0 0 1 0 0\nRSCE 3 2 0 0 0 0 0 1 0 0\n";
         } else {
             text += l;
             text += "\n";
@@ -3386,7 +3386,7 @@ fn zmx_merit_skips_the_distortion_of_real_image_height_fields() {
         let (ok, out, err) = run(&[args, &g[..]].concat());
         assert!(ok, "{args:?}: {err}");
         assert!(
-            err.contains("row 2 (DIMX") && err.contains("real image heights"),
+            err.contains("row 2 (DISC") && err.contains("needs angle fields"),
             "{err}"
         );
         assert_eq!(err.matches("; skipped").count(), 1, "{err}");
@@ -3394,7 +3394,7 @@ fn zmx_merit_skips_the_distortion_of_real_image_height_fields() {
         let terms = v["terms"].as_array().or(v["nominal"]["terms"].as_array());
         assert_eq!(terms.unwrap().len(), 2, "{v}");
     }
-    let term = r#"{"type":"distortion","target":0}"#;
+    let term = r#"{"type":"distortion","ftheta":true,"target":0}"#;
     let args = [
         "optimize",
         &f,
@@ -3405,7 +3405,10 @@ fn zmx_merit_skips_the_distortion_of_real_image_height_fields() {
         term,
     ];
     let (ok, _, err) = run(&[&args[..], &g[..]].concat());
-    assert!(!ok && err.contains("term 3: the distortion"), "{err}");
+    assert!(
+        !ok && err.contains("term 3: the f-theta distortion"),
+        "{err}"
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }
 

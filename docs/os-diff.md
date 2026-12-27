@@ -122,6 +122,11 @@ lensbench は OpticStudio（主に 2026 R1.01、26.1）の出力と照合して�
   （[コーティング](coatings.md)）。
 - メリットファンクションが計算できないとき: OpticStudio は全体を 9.0E+09 にする。lensbench は評価できない点として扱う
   （[自前の項](optimize.md#自前の項pythonzpl-マクロプラグイン)）。
+- 実像高の視野の歪曲: OpticStudio 2026 R1.01 は、実像高の視野を角度の視野に替えてから DISG・DIMX・DISA・ABCD・Grid Distortion・Field Curvature/Distortion を
+  計算する（表に「Field units have been changed from real image height to field angle」と出る）。最大の視野と、視野の番号で指した基準の値は lensbench と同じ（1e-6）。
+  途中の視野の正規化座標は、OpticStudio では角度の割合、lensbench では定義のとおり実像高の割合なので、同じ数でも指す主光線が違う（DISG の Hy 0.5 など）。
+  DIST の Surf 0・Absolute は、OpticStudio では実像高の値を近軸像高とみなした別の主光線の歪曲になる（歪曲 −4.28 % のシステムで −3.79 %）。lensbench は最大の視野の
+  主光線の歪曲。LACL は、OpticStudio では近軸主光線の像面での高さを実像高に合わせ、lensbench は LINV・ザイデル係数と同じく近軸像高を合わせる（同じシステムで 1.6 %）
 
 ## 5. 理由が分かっていない小さな差
 

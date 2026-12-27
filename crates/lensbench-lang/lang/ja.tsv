@@ -2964,7 +2964,6 @@ the vignetting plot needs a field off the axis (in the field direction)	ケラ�
 the grid distortion needs field angles below 90 degrees	グリッド歪曲には 90 度より小さい視野の角が要ります
 Seidel coefficients need field angles below 90 degrees	ザイデル係数には 90 度より小さい視野の角が要ります
 the chief ray of field ({}, {}) stopped (surface {j})	視野 ({}, {}) の主光線が止まりました（面 {j}）
-the distortion can't be found when the fields are real image heights or other conditions on the real chief ray (use angle, object height or paraxial image height fields)	視野が実像高などの実主光線の条件のときは、歪曲を求められません（視野を角度・物体の高さ・近軸像高で書いてください）
 the fields are real image heights or other conditions on the real chief ray, so the image does not show the distortion of the system (use angle, object height or paraxial image height fields)	視野が実像高などの実主光線の条件なので、像にシステムの歪曲が出ません（視野を角度・物体の高さ・近軸像高で書いてください）
 the distortion against the axis needs a rotationally symmetric system	軸上を基準にした歪曲には回転対称なシステムが要ります
 the distortion needs a field other than the axis	歪曲には軸上でない視野が要ります

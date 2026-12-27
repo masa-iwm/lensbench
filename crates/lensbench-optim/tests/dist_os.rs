@@ -4,7 +4,7 @@
 use crate::common::root;
 use lensbench_analysis::Analyses;
 use lensbench_core::seidel;
-use lensbench_core::system::FieldType;
+use lensbench_core::system::{FieldSel, FieldType};
 use lensbench_core::System;
 use lensbench_formats::zmx::{self, LoadOptions};
 use serde_json::{json, Value};
@@ -270,79 +270,140 @@ fn image_height_fields_agree_with_angle_fields() {
     }
 }
 
-/// 実像高の視野（A5）と、像面の位置で書いた視野の条件では、理想の像高が実際の像高そのものになり歪曲にならない。もっともらしい
-/// 値を出さず、どの口（図・グリッド歪曲・評価関数の項のどの書き方）も理由を出す。前は 0 % か、像面のずれが混ざった値だった
+/// 実像高の視野と、像面の位置で書いた視野の条件でも、歪曲は同じ主光線を角度の視野で書いた系と同じ（前は、理想の像高を視野の値から
+/// 作っていたので 0 % か像面のずれの混ざった値、その後は値なし）。有限の物体（B4）と無限遠の物体（A5・像を結び直す系）
 #[test]
-fn real_image_height_fields_have_no_distortion_value() {
-    use lensbench_core::seidel::DistComp;
-    use lensbench_core::system::{FieldCond, FieldSel};
-    use lensbench_optim::{DistMode, Problem, Term, TermKind};
-    let a5 = zmx::load_with(
-        &root().join("tests/refs/A5/system.zmx"),
-        &LoadOptions {
+fn real_image_height_fields_agree_with_angle_fields() {
+    use lensbench_core::system::FieldCond;
+    let load = |name: &str| {
+        let opt = LoadOptions {
             cfg: 1,
             catalog_dirs: vec![root().join("tests/glass")],
             ..Default::default()
-        },
-    )
+        };
+        zmx::load_with(&root().join(format!("tests/refs/{name}/system.zmx")), &opt).unwrap()
+    };
+    let opt = LoadOptions {
+        catalog_dirs: vec![root().join("tests/glass")],
+        ..Default::default()
+    };
+    let mut far = zmx::build(&zmx::parse_text(REIMAGED).unwrap(), &opt, &[], None).unwrap();
+    far.edit_raw(|rx| {
+        rx.fields.push(rx.fields[1]);
+        Ok(())
+    })
     .unwrap();
-    assert_eq!(a5.field_type, FieldType::RealH);
-    let ys: Vec<f64> = a5.fields.iter().map(|f| f.y).collect();
-    let cond = FieldType::Solve(FieldCond::Position { surf: a5.image() });
-    let solved = with_fields(&a5, cond, &ys);
-    const WHY: &str = "the distortion can't be found when the fields are real image heights";
-    for s in [&a5, &solved] {
-        let v = run(s, "field-curvature", json!({ "points": 3 }));
-        assert!(v["max_distortion"].is_null(), "{v}");
-        for w in v["waves"].as_array().unwrap() {
-            let d = w["distortion"].as_array().unwrap();
-            assert!(d.iter().all(Value::is_null), "{d:?}");
-            // 像面湾曲は出る
-            assert!(w["tangential"][2].is_number(), "{w}");
-        }
-        let warnings = v["warnings"].to_string();
-        assert!(warnings.contains(WHY), "{warnings}");
-
-        let cx = lensbench_analysis::Cx::new(s);
-        let e = Analyses::builtin()
-            .get("grid-distortion")
-            .unwrap()
-            .run_json(&cx, &json!({}))
-            .unwrap_err();
-        assert!(e.to_string().contains(WHY), "{e}");
-
-        let edge = Some(FieldSel::Norm(0.0, 1.0));
-        let half = Some(FieldSel::Norm(0.0, 0.5));
-        let abcd = Some([1.0, 0.0, 0.0, 1.0]);
-        for (mode, reference, abcd) in [
-            (DistMode::At, None, None),
-            (DistMode::At, half, None),
-            (DistMode::At, None, abcd),
-            (DistMode::At, half, abcd),
-            (DistMode::Max, None, None),
-            (DistMode::Coef(3), None, None),
-            (DistMode::Coef(3), half, None),
-        ] {
-            for absolute in [false, true] {
-                let mut p = Problem::single(s.clone());
-                p.terms.push(Term {
-                    side: Default::default(),
-                    config: 0,
-                    weight: 1.0,
-                    kind: TermKind::Distortion {
-                        wave: None,
-                        absolute,
-                        field: edge,
-                        reference,
-                        mode,
-                        abcd,
-                        component: DistComp::Radial,
-                        target: 0.0,
-                    },
-                });
-                let e = p.term_values(&[]).map(|_| ()).unwrap_err().to_string();
-                assert!(e.contains(WHY), "{mode:?} {reference:?}: {e}");
+    for (name, base, deg) in [
+        ("A5", load("A5"), [0.0, 7.0, 12.0]),
+        ("B4", load("B4"), [0.0, 1.0, 2.0]),
+        ("reimaged", far, [0.0, 1.0, 2.0]),
+    ] {
+        let a = with_fields(&base, FieldType::Angle, &deg);
+        let chief = |s: &System, h: f64| {
+            let t = s
+                .try_trace(FieldSel::Norm(0.0, h), &[0.0], &[0.0], None, None, false)
+                .unwrap();
+            t.rays[0].xyz[1]
+        };
+        let hs: Vec<f64> = deg.iter().map(|d| chief(&a, d / deg[2])).collect();
+        let img = FieldType::Solve(FieldCond::Position { surf: a.image() });
+        for t in [FieldType::RealH, img] {
+            let b = with_fields(&base, t, &hs);
+            // 像が倒立しても、正規化視野 +1 は最大の像高の側。角度の系では視野 3 の側
+            let sign = hs[2].signum();
+            for h in [0.4, 1.0] {
+                // 角度の視野 h と同じ像高の点
+                let hb = chief(&a, h) / hs[2].abs();
+                for (reference, rb) in [
+                    (None, None),
+                    (
+                        Some((0.0, deg[1] / deg[2])),
+                        Some((0.0, hs[1] / hs[2].abs())),
+                    ),
+                ] {
+                    let da = seidel::distortion_at(&a, 0, (0.0, h), reference).unwrap();
+                    let db = seidel::distortion_at(&b, 0, (0.0, hb), rb).unwrap();
+                    let what = format!("{name} {h} {reference:?}");
+                    near(db.0, da.0, 1e-8, &what);
+                    near(db.1, da.1, 1e-6, &what);
+                    let (ja, jb) = (
+                        seidel::distortion_ref(&a, 0, reference).unwrap().j,
+                        seidel::distortion_ref(&b, 0, rb).unwrap().j,
+                    );
+                    near(jb[1][1], ja[1][1], 1e-6 * ja[1][1].abs(), &what);
+                }
             }
+            near(
+                seidel::distortion_max(&b, 0, (0.0, sign), false).unwrap(),
+                seidel::distortion_max(&a, 0, (0.0, 1.0), false).unwrap(),
+                1e-6,
+                &format!("{name} DIMX"),
+            );
+            // グリッドは主光線の物体側の角の tan の等間隔なので、点も同じ
+            let g = |s: &System| run(s, "grid-distortion", json!({ "grid": 5 }));
+            let (ga, gb) = (g(&a), g(&b));
+            let (pa, pb) = (
+                ga["points"].as_array().unwrap(),
+                gb["points"].as_array().unwrap(),
+            );
+            assert_eq!(pa.len(), pb.len());
+            for (x, y) in pa.iter().zip(pb) {
+                near(f(&y["distortion"]), f(&x["distortion"]), 1e-6, name);
+            }
+            let fc = |s: &System| run(s, "field-curvature", json!({ "points": 3 }));
+            let (fa, fb) = (fc(&a), fc(&b));
+            assert!(
+                fb["warnings"].as_array().is_none_or(|w| w.is_empty()),
+                "{fb}"
+            );
+            let last = |v: &Value| {
+                f(v["waves"][0]["distortion"]
+                    .as_array()
+                    .unwrap()
+                    .last()
+                    .unwrap())
+            };
+            near(last(&fb), last(&fa), 1e-6, name);
+            assert!(last(&fa).abs() > 1e-4, "{name}: {fa}");
         }
+    }
+}
+
+/// 物体側テレセントリックな有限の物体では入射瞳の中心から見た角が無いので、理想の像高は物体の高さに比例する。
+/// 実像高の視野の歪曲は、同じ主光線を物体高で書いた系と同じ
+#[test]
+fn real_image_height_fields_agree_with_object_heights_when_telecentric() {
+    let opt = LoadOptions {
+        cfg: 1,
+        catalog_dirs: vec![root().join("tests/glass")],
+        ..Default::default()
+    };
+    let mut base = zmx::load_with(&root().join("tests/refs/B4/system.zmx"), &opt).unwrap();
+    base.edit_raw(|rx| {
+        rx.telecentric = true;
+        rx.aperture = (lensbench_core::system::ApertureKind::Na, 0.01);
+        rx.aiming = Default::default();
+        Ok(())
+    })
+    .unwrap();
+    let a = with_fields(&base, FieldType::ObjH, &[0.0, 0.5, 1.0]);
+    let chief = |h: f64| {
+        let t = a
+            .try_trace(FieldSel::Norm(0.0, h), &[0.0], &[0.0], None, None, false)
+            .unwrap();
+        t.rays[0].xyz[1]
+    };
+    let (half, full) = (chief(0.5), chief(1.0));
+    let b = with_fields(&base, FieldType::RealH, &[0.0, half, full]);
+    assert!(!seidel::distortion_in_tan(&b));
+    for (reference, rb) in [
+        (None, None),
+        (Some((0.0, 0.5)), Some((0.0, half / full.abs()))),
+    ] {
+        let da = seidel::distortion_at(&a, 0, (0.0, 1.0), reference).unwrap();
+        let db = seidel::distortion_at(&b, 0, (0.0, full.signum()), rb).unwrap();
+        near(db.0, da.0, 1e-8, &format!("{reference:?}"));
+        near(db.1, da.1, 1e-6, &format!("{reference:?}"));
+        assert!(da.1.abs() > 1e-4, "{da:?}");
     }
 }

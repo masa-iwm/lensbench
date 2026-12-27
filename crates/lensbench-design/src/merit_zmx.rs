@@ -87,7 +87,7 @@ impl ZmxSys {
                     .any(|r| r.param.kind == lensbench_core::param::Kind::Primary)
             }),
             waves: s.wavelengths.len(),
-            angle_field: matches!(s.field_type, lensbench_core::system::FieldType::Angle),
+            angle_field: lensbench_core::seidel::distortion_in_tan(s),
             mce: Vec::new(),
             configs: s.configs().map_or(1, |c| c.n),
             off_axis: s.fields.iter().map(|f| f.x != 0.0 || f.y != 0.0).collect(),
