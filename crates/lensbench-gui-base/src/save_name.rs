@@ -24,14 +24,23 @@ mod tests {
     fn a_missing_extension_is_added() {
         let of = |p: &str, e: &[&str]| {
             let e: Vec<String> = e.iter().map(|x| x.to_string()).collect();
-            completed(Path::new(p), &e).map(|p| p.display().to_string())
+            completed(Path::new(p), &e)
         };
-        assert_eq!(of("/a/lens", &["json"]).as_deref(), Some("/a/lens.json"));
+        assert_eq!(
+            of("/a/lens", &["json"]).as_deref(),
+            Some(Path::new("/a/lens.json"))
+        );
         // 点のある名前（型番・版）の後ろは拡張子でない
-        assert_eq!(of("/a/f50.8", &["json"]).as_deref(), Some("/a/f50.8.json"));
+        assert_eq!(
+            of("/a/f50.8", &["json"]).as_deref(),
+            Some(Path::new("/a/f50.8.json"))
+        );
         assert_eq!(of("/a/lens.JSON", &["json"]), None);
         assert_eq!(of("/a/lens.stp", &["step", "stp"]), None);
-        assert_eq!(of("/a/.json", &["json"]).as_deref(), Some("/a/.json.json"));
+        assert_eq!(
+            of("/a/.json", &["json"]).as_deref(),
+            Some(Path::new("/a/.json.json"))
+        );
         assert_eq!(of("/a/lens", &[]), None);
         assert_eq!(of("/a/lens", &["*"]), None);
     }

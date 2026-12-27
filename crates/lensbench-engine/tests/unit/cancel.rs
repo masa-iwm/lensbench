@@ -12,41 +12,61 @@ fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-/// 要求 m（解析は analyze）を回し、全部回す時間の 1 割で中断を頼む: (頼んでから戻るまで, 全部回す時間)
-fn wait_after_cancel(s: &Session, m: &str, q: &Value) -> (Duration, Duration) {
+/// 中断を頼んだ 1 回の時間
+#[derive(Debug)]
+struct Asked {
+    /// 頼まずに全部回す時間
+    full: Duration,
+    /// 回し始めてから頼むまで
+    asked: Duration,
+    /// 回し始めてから戻るまで
+    end: Duration,
+    /// 中断の誤りで戻った（false は終わりまで回った。`end` が `asked` より前なら、頼むのが間に合っていない）
+    stopped: bool,
+}
+
+/// 要求 m（解析は analyze）を回し、全部回す時間の 1 割で中断を頼む
+fn ask_to_stop(s: &Session, m: &str, q: &Value) -> Asked {
     let t0 = Instant::now();
     s.call(m, q, None).unwrap();
     let full = t0.elapsed();
     let token = CancelToken::new();
+    let t0 = Instant::now();
     std::thread::scope(|sc| {
         let h = sc.spawn(|| {
             std::thread::sleep(full / 10);
             token.cancel();
-            Instant::now()
+            t0.elapsed()
         });
         let r = with_cancel(Some(&token), || s.call(m, q, None));
-        let end = Instant::now();
-        let asked = h.join().unwrap();
-        match r {
-            Err(_) => (end.saturating_duration_since(asked), full),
-            // 終わりまで回った（中断を見ていない）
-            Ok(_) => (full, full),
+        let end = t0.elapsed();
+        Asked {
+            full,
+            asked: h.join().unwrap(),
+            end,
+            stopped: r.is_err(),
         }
     })
 }
 
-/// 戻るまでが全部回す時間の 4 割より短い（区切りの無い計算なら残りの 9 割を待つ。混んだ機械の揺れは 3 回の最小で除く）
+/// 戻るまでが全部回す時間の 4 割より短い（区切りの無い計算なら残りの 9 割を待つ。混んだ機械の揺れは 3 回までの
+/// やり直しで除く）。頼むスレッドが動き出すのも混んだ機械では遅れる（Windows では 0.1 秒を超える）ので、q は 0.3 秒より
+/// 長くかかる計算にする
 fn stops_soon(s: &Session, q: Value) {
     call_stops_soon(s, "analyze", q);
 }
 
 /// [`stops_soon`] の、解析でない要求 m
 fn call_stops_soon(s: &Session, m: &str, q: Value) {
-    let w: Vec<_> = (0..3).map(|_| wait_after_cancel(s, m, &q)).collect();
-    assert!(
-        w.iter().any(|(wait, full)| *wait < *full * 4 / 10),
-        "{m} {q}: {w:?}"
-    );
+    let mut tried = Vec::new();
+    for _ in 0..3 {
+        let a = ask_to_stop(s, m, &q);
+        if a.stopped && a.end.saturating_sub(a.asked) < a.full * 4 / 10 {
+            return;
+        }
+        tried.push(a);
+    }
+    panic!("{m} {q}: {tried:?}");
 }
 
 /// A0 を読んだ場
@@ -105,7 +125,7 @@ fn propagation_stops_soon() {
     let s = Session::new();
     let q = json!({ "file": f, "glass_dirs": [root().join("tests/glass")] });
     s.call("load", &q, None).unwrap();
-    stops_soon(&s, json!({ "cmd": "pop" }));
+    stops_soon(&s, json!({ "cmd": "pop", "n": 1024 }));
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -141,13 +161,13 @@ SURF 1\n  STOP\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 1\n",
 /// 面の多い系のゴースト（組の数は面の数の 2 乗）
 #[test]
 fn ghosts_of_many_surfaces_stop_soon() {
-    stops_soon(&plates(160), json!({ "cmd": "ghost" }));
+    stops_soon(&plates(260), json!({ "cmd": "ghost" }));
 }
 
 /// 熱の構成（面と温度の多い系。行は面の数の数倍、構成は温度の数）
 #[test]
 fn thermal_states_stop_soon() {
-    let temps: Vec<f64> = (0..200).map(|k| -40.0 + 0.5 * f64::from(k)).collect();
+    let temps: Vec<f64> = (0..800).map(|k| -40.0 + 0.125 * f64::from(k)).collect();
     call_stops_soon(&plates(100), "thermal", json!({ "temps": temps }));
 }
 

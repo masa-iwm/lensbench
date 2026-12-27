@@ -2,6 +2,7 @@
 
 use lensbench_gui_model::missing_files::MissingFiles;
 use serde_json::json;
+use std::path::Path;
 
 /// 見つからないファイルを名前で挙げ、1 つの場所を選ぶと、同じフォルダに移した物も決まる。あるファイルは変えない
 #[test]
@@ -31,9 +32,12 @@ fn files_that_moved_together_are_found_together() {
     m.relink(&names[0], &new.join("a.zmx"));
     assert_eq!(m.names(), Vec::<String>::new());
     let at = |k: usize| m.content["blocks"][k]["source"]["file"]["path"].clone();
-    let path = |f: &str| json!(dir.join(f).display().to_string());
-    assert_eq!([at(0), at(1)], [path("new/a.zmx"), path("here.zmx")]);
-    assert_eq!([at(2), at(3)], [path("new/b.zmx"), path("new/a.zmx")]);
+    let path = |d: &Path, f: &str| json!(d.join(f).display().to_string());
+    assert_eq!(
+        [at(0), at(1)],
+        [path(&new, "a.zmx"), path(&dir, "here.zmx")]
+    );
+    assert_eq!([at(2), at(3)], [path(&new, "b.zmx"), path(&new, "a.zmx")]);
     assert!(m.was != m.content);
     // 全部あるプロジェクト・プロジェクトでないファイルは聞かない
     std::fs::write(&file, json!({"blocks": [lens("here.zmx")]}).to_string()).unwrap();

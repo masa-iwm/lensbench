@@ -142,6 +142,7 @@ fn flow_global_reference_surface() {
 
     let item: &'static str = Box::leak(format!("{id} surface 1 (S").into_boxed_str());
     d.choose_reference(item);
+    d.settle_rest();
     let at = d.app().c.d.doc.truth_ref().glrs.clone().expect("glrs");
     assert_eq!(at.text(), format!("{id}:0"));
     let (now, after) = (d.global(), origins(&mut d, "after"));
