@@ -328,8 +328,8 @@ impl Analysis for FieldCurv {
                 tan.push(get(true));
                 sag.push(get(false));
                 let d = match &r {
-                    _ if hh == 0.0 => Ok(0.0),
                     None => Ok(f64::NAN),
+                    _ if hh == 0.0 => Ok(0.0),
                     Some(r) => distortion_pct(s, w, ax.sel(hh), r, k, p.distortion),
                 };
                 dist.push(d.unwrap_or_else(|e| {
@@ -346,7 +346,9 @@ impl Analysis for FieldCurv {
                 max_distortion = dist
                     .iter()
                     .filter(|d| d.is_finite())
-                    .fold(0.0_f64, |m, d| m.max(d.abs()));
+                    .map(|d| d.abs())
+                    .reduce(f64::max)
+                    .unwrap_or(f64::NAN);
             }
             out.push(CurvWave {
                 wave: w + 1,

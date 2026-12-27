@@ -269,6 +269,9 @@ impl Analysis for ImageSim {
         };
         // 省いた画素の大きさ・数は、像面の検出器のセンサから
         let mut warnings = Vec::new();
+        if lensbench_core::seidel::field_by_ray(s) {
+            warnings.push("the fields are real image heights or other conditions on the real chief ray, so the image does not show the distortion of the system (use angle, object height or paraxial image height fields)".into());
+        }
         let det = if s.afocal || (p.pixel.is_some() && (p.width.is_some() || p.height.is_some())) {
             None
         } else {

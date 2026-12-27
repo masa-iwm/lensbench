@@ -269,3 +269,80 @@ fn image_height_fields_agree_with_angle_fields() {
         assert!(y > 0.0, "{name}: {y}");
     }
 }
+
+/// 実像高の視野（A5）と、像面の位置で書いた視野の条件では、理想の像高が実際の像高そのものになり歪曲にならない。もっともらしい
+/// 値を出さず、どの口（図・グリッド歪曲・評価関数の項のどの書き方）も理由を出す。前は 0 % か、像面のずれが混ざった値だった
+#[test]
+fn real_image_height_fields_have_no_distortion_value() {
+    use lensbench_core::seidel::DistComp;
+    use lensbench_core::system::{FieldCond, FieldSel};
+    use lensbench_optim::{DistMode, Problem, Term, TermKind};
+    let a5 = zmx::load_with(
+        &root().join("tests/refs/A5/system.zmx"),
+        &LoadOptions {
+            cfg: 1,
+            catalog_dirs: vec![root().join("tests/glass")],
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(a5.field_type, FieldType::RealH);
+    let ys: Vec<f64> = a5.fields.iter().map(|f| f.y).collect();
+    let cond = FieldType::Solve(FieldCond::Position { surf: a5.image() });
+    let solved = with_fields(&a5, cond, &ys);
+    const WHY: &str = "the distortion can't be found when the fields are real image heights";
+    for s in [&a5, &solved] {
+        let v = run(s, "field-curvature", json!({ "points": 3 }));
+        assert!(v["max_distortion"].is_null(), "{v}");
+        for w in v["waves"].as_array().unwrap() {
+            let d = w["distortion"].as_array().unwrap();
+            assert!(d.iter().all(Value::is_null), "{d:?}");
+            // 像面湾曲は出る
+            assert!(w["tangential"][2].is_number(), "{w}");
+        }
+        let warnings = v["warnings"].to_string();
+        assert!(warnings.contains(WHY), "{warnings}");
+
+        let cx = lensbench_analysis::Cx::new(s);
+        let e = Analyses::builtin()
+            .get("grid-distortion")
+            .unwrap()
+            .run_json(&cx, &json!({}))
+            .unwrap_err();
+        assert!(e.to_string().contains(WHY), "{e}");
+
+        let edge = Some(FieldSel::Norm(0.0, 1.0));
+        let half = Some(FieldSel::Norm(0.0, 0.5));
+        let abcd = Some([1.0, 0.0, 0.0, 1.0]);
+        for (mode, reference, abcd) in [
+            (DistMode::At, None, None),
+            (DistMode::At, half, None),
+            (DistMode::At, None, abcd),
+            (DistMode::At, half, abcd),
+            (DistMode::Max, None, None),
+            (DistMode::Coef(3), None, None),
+            (DistMode::Coef(3), half, None),
+        ] {
+            for absolute in [false, true] {
+                let mut p = Problem::single(s.clone());
+                p.terms.push(Term {
+                    side: Default::default(),
+                    config: 0,
+                    weight: 1.0,
+                    kind: TermKind::Distortion {
+                        wave: None,
+                        absolute,
+                        field: edge,
+                        reference,
+                        mode,
+                        abcd,
+                        component: DistComp::Radial,
+                        target: 0.0,
+                    },
+                });
+                let e = p.term_values(&[]).map(|_| ()).unwrap_err().to_string();
+                assert!(e.contains(WHY), "{mode:?} {reference:?}: {e}");
+            }
+        }
+    }
+}

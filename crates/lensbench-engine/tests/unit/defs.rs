@@ -243,3 +243,30 @@ fn glass_near_finds_the_glass_a_model_came_from() {
     let e = run(&p, json!({"surfaces": [5]})).unwrap_err().to_string();
     assert!(e.contains("picked up from surface 1"), "{e}");
 }
+
+/// 実像高の視野では元の画像を像高の単位で置くので、像に歪曲が出ない。黙って出さず注意を添える（角度の視野では出さない）
+#[test]
+fn image_simulation_says_when_the_fields_hide_the_distortion() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut a = lensbench_analysis::Analyses::default();
+    lensbench_engine::defs::register(&mut a);
+    for (name, says) in [("A5", true), ("A0", false)] {
+        let opt = lensbench_formats::zmx::LoadOptions {
+            cfg: 1,
+            catalog_dirs: vec![root.join("tests/glass")],
+            ..Default::default()
+        };
+        let p = root.join("tests/refs").join(name).join("system.zmx");
+        let s = lensbench_formats::zmx::load_with(&p, &opt).unwrap();
+        let v = a
+            .get("image-sim")
+            .unwrap()
+            .run_json(
+                &lensbench_analysis::Cx::new(&s),
+                &json!({ "psf_x": 1, "psf_y": 1, "map_grid": 3, "aberrations": "none" }),
+            )
+            .unwrap();
+        let w = v["warnings"].to_string();
+        assert_eq!(w.contains("does not show the distortion"), says, "{w}");
+    }
+}

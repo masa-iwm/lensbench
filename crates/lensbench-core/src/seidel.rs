@@ -372,8 +372,20 @@ pub enum DistComp {
     Y,
 }
 
-/// 基準の視野（None は軸上）の主光線の点と t（J は単位行列）
+/// 視野の値が実主光線の条件（実像高、面の上の位置など）か。このとき視野の値に比例する点は理想の像高にならない（実像高なら
+/// 実際の点そのもの）
+pub fn field_by_ray(s: &System) -> bool {
+    matches!(s.field_type, FieldType::RealH | FieldType::Solve(_))
+}
+
+/// 基準の視野（None は軸上）の主光線の点と t（J は単位行列）。歪曲の計算はどれもここか [`distortion_ref`]（ここを通る）から
+/// 始まるので、理想の像高を作れない視野の種類はここで止める
 pub fn distortion_point(s: &System, w: usize, reference: Option<(f64, f64)>) -> Result<DistRef> {
+    if field_by_ray(s) {
+        invalid!(
+            "the distortion can't be found when the fields are real image heights or other conditions on the real chief ray (use angle, object height or paraxial image height fields)"
+        );
+    }
     let (p, t) = match reference {
         None => ([0.0, 0.0], [0.0, 0.0]),
         Some(r) => (chief_xy(s, r, w)?, field_t(s, r.0, r.1)?),
