@@ -12,7 +12,7 @@
 //! Grid Sag から種類を変えた面に残っていた格子は、種類ごとの値を [`crate::surface::Form`] に移して無くなった
 
 use crate::action::Action;
-use crate::freeform::{isect_with, GridSag, ZernSag};
+use crate::freeform::{isect_from, isect_with, GridSag, ZernSag};
 use crate::grin::GrinKind;
 use crate::math::*;
 use crate::surface::{SurfType, Surface};
@@ -304,6 +304,37 @@ pub(crate) fn conic_root(ff: f64, gg: f64, aa: f64, disc: f64, sig: f64) -> f64 
     }
 }
 
+/// 頂点面にほぼ沿う光線か（[`crate::tol::GRAZING_N`]）。追跡はこの光線の交点を、頂点面の上の点からでなく、頂点に最も近い
+/// 点から求める（[`grazing_start`]）
+#[inline(always)]
+pub(crate) fn is_grazing(kl: V3) -> bool {
+    kl[2].abs() < crate::tol::GRAZING_N
+}
+
+/// 点 q を通る方向 kq の光線の、交点を求め始める点までの距離: 頂点面との交点、ほぼ沿う光線では頂点に最も近い点
+#[inline(always)]
+pub(crate) fn grazing_start(q: V3, kq: V3) -> f64 {
+    if is_grazing(kq) {
+        -(q[0] * kq[0] + q[1] * kq[1] + q[2] * kq[2])
+    } else {
+        -q[2] / kq[2]
+    }
+}
+
+/// 頂点での x・y の曲率が cx・c の二次曲面（z² の項は y の断面の円錐定数 kc で、c が 0 なら x の円で）との交点。
+/// 交わらなければ None
+fn quadric_isect(c: f64, kc: f64, cx: f64, p: V3, k: V3, sig: f64) -> Option<f64> {
+    let kz = if c != 0.0 { (1.0 + kc) * c } else { cx };
+    let ff = p[0] * cx * p[0] + p[1] * c * p[1] + p[2] * kz * p[2] - p[2] * 2.0;
+    let gg = k[2] - p[0] * cx * k[0] - p[1] * c * k[1] - p[2] * kz * k[2];
+    let aa = k[0] * cx * k[0] + k[1] * c * k[1] + k[2] * kz * k[2];
+    let disc = gg * gg - aa * ff;
+    if !(disc >= 0.0) {
+        return None;
+    }
+    Some(conic_root(ff, gg, aa, disc, sig)).filter(|s| s.is_finite())
+}
+
 /// Zernike Sag の矢高と (∂z/∂x, ∂z/∂y): 偶数次非球面 + Zernike の項
 #[inline]
 fn zernike_sag(base: Base<'_>, terms: Option<&ZernSag>, x: f64, y: f64) -> (f64, f64, f64) {
@@ -454,8 +485,8 @@ impl Irregular {
         let d = [pl[0] - self.decenter[0], pl[1] - self.decenter[1], pl[2]];
         let q0 = mtv(&m, d);
         let kq = mtv(&m, kl);
-        // 形の座標の頂点面 Q_z = 0 へ
-        let s0 = -q0[2] / kq[2];
+        // 形の座標の頂点面 Q_z = 0 へ（ほぼ沿う光線は頂点に最も近い点へ）
+        let s0 = grazing_start(q0, kq);
         let q1 = add(q0, scale(kq, s0));
         let (s1, bad) = isect_with(self.c, self.k, q1, kq, sig, |x, y| self.local(x, y));
         (s0 + s1, bad || !s0.is_finite())
@@ -525,9 +556,10 @@ fn zern_grid_curv(base: Base, terms: Option<&ZernSag>, grid: Option<&GridSag>) -
 }
 
 /// トロイダル面との交点までの距離（頂点面上の pl から方向 kl に）。収束しなければ true も返す。
-/// 初期値は y だけの二次曲面（円柱面）との交点、その後ニュートン法
+/// 初期値は x・y の曲率の二次曲面との交点（x に曲がらない面と、それに当たらない光線は y だけの円柱面）、その後ニュートン法
 fn toroidal_isect(c: f64, kc: f64, a: &[f64], cx: f64, pl: V3, kl: V3, sig: f64) -> (f64, bool) {
     let mut s = 0.0;
+    let grazing = is_grazing(kl);
     if c != 0.0 {
         let ff = c * pl[1] * pl[1];
         let gg = kl[2] - c * pl[1] * kl[1];
@@ -540,8 +572,11 @@ fn toroidal_isect(c: f64, kc: f64, a: &[f64], cx: f64, pl: V3, kl: V3, sig: f64)
             }
         }
     }
+    if cx != 0.0 || grazing {
+        s = quadric_isect(c, kc, cx, pl, kl, sig).unwrap_or(s);
+    }
     let mut bad = false;
-    if cx != 0.0 || a.iter().any(|&v| v != 0.0) || s == 0.0 && c != 0.0 {
+    if cx != 0.0 || a.iter().any(|&v| v != 0.0) || (s == 0.0 || grazing) && c != 0.0 {
         for _ in 0..60 {
             let q = add(pl, scale(kl, s));
             let (z, zx, zy) = sag_toroidal(c, kc, a, cx, q[0], q[1]);
@@ -792,12 +827,16 @@ impl Shape<'_> {
         }
     }
 
-    /// 交点までの距離（頂点面上の pl から方向 kl に、σ はその空間の進む向き）。収束しなければ true も返す。
+    /// 交点までの距離（[`grazing_start`] の点 pl から方向 kl に、σ はその空間の進む向き）。収束しなければ true も返す。
     /// [`Isect::Newton`] の面のためのもの（回転対称の面は追跡の内側で光線の組のまま求める）。初期値は基準の
     /// 二次曲面との交点、その後ニュートン法
     pub(crate) fn isect(&self, pl: V3, kl: V3, sig: f64) -> (f64, bool) {
         match *self {
             Shape::Toroid { c, k, a, cx } => toroidal_isect(c, k, a, cx, pl, kl, sig),
+            Shape::Cylinder(b) if is_grazing(kl) => {
+                let s = quadric_isect(b.c, b.k, 0.0, pl, kl, sig).unwrap_or(0.0);
+                isect_from(s, pl, kl, |x, y| self.sag(x, y))
+            }
             // 基板は y だけの関数・傾いた平面なので、初期値は頂点の平面
             Shape::Cylinder(_) | Shape::Plane | Shape::Tilted { .. } => {
                 isect_with(0.0, 0.0, pl, kl, sig, |x, y| self.sag(x, y))

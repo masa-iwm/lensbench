@@ -974,14 +974,20 @@ pub fn sag_xy(d: &Surface, x: f64, y: f64) -> (f64, f64, f64) {
     d.shape().sag(x, y)
 }
 
-/// 基準の二次曲面（c・k）との交点までの距離（頂点面上の pl から方向 kl に）。交わらなければ 0
+/// 基準の二次曲面（c・k）との交点までの距離（頂点面上か、頂点面にほぼ沿う光線では頂点に最も近い点の pl から方向 kl に）。
+/// 交わらなければ 0
 fn conic_isect(c: f64, k: f64, pl: V3, kl: V3, sig: f64) -> f64 {
     if c == 0.0 {
         return 0.0;
     }
-    let ff = c * (pl[0] * pl[0] + pl[1] * pl[1]);
-    let gg = kl[2] - c * (pl[0] * kl[0] + pl[1] * kl[1]);
+    let mut ff = c * (pl[0] * pl[0] + pl[1] * pl[1]);
+    let mut gg = kl[2] - c * (pl[0] * kl[0] + pl[1] * kl[1]);
     let aa = c * (kl[0] * kl[0] + kl[1] * kl[1] + (1.0 + k) * kl[2] * kl[2]);
+    if crate::shape::is_grazing(kl) {
+        let kz = pl[2] * (1.0 + k) * c;
+        ff += kz * pl[2] - 2.0 * pl[2];
+        gg -= kz * kl[2];
+    }
     let disc = gg * gg - aa * ff;
     if disc >= 0.0 {
         let s = crate::shape::conic_root(ff, gg, aa, disc, sig);
@@ -992,8 +998,8 @@ fn conic_isect(c: f64, k: f64, pl: V3, kl: V3, sig: f64) -> f64 {
     0.0
 }
 
-/// 形 f(x, y) = (z, ∂z/∂x, ∂z/∂y) の面との交点までの距離（頂点面上の pl から方向 kl に）。
-/// 初期値は二次曲面（c・k）との交点、その後ニュートン法。収束しなければ true も返す
+/// 形 f(x, y) = (z, ∂z/∂x, ∂z/∂y) の面との交点までの距離（pl から方向 kl に）。
+/// 初期値は二次曲面（c・k）との交点（[`conic_isect`]）、その後ニュートン法。収束しなければ true も返す
 pub(crate) fn isect_with(
     c: f64,
     k: f64,
@@ -1002,7 +1008,16 @@ pub(crate) fn isect_with(
     sig: f64,
     f: impl Fn(f64, f64) -> (f64, f64, f64),
 ) -> (f64, bool) {
-    let mut s = conic_isect(c, k, pl, kl, sig);
+    isect_from(conic_isect(c, k, pl, kl, sig), pl, kl, f)
+}
+
+/// [`isect_with`] の、初期値 s から始める反復
+pub(crate) fn isect_from(
+    mut s: f64,
+    pl: V3,
+    kl: V3,
+    f: impl Fn(f64, f64) -> (f64, f64, f64),
+) -> (f64, bool) {
     let mut ok = false;
     for _ in 0..60 {
         let q = add(pl, scale(kl, s));

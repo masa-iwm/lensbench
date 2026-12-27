@@ -4,7 +4,7 @@ use super::cold::{self, ColdLanes, MechHints};
 use super::cold_freeform;
 use super::lanes::{sel, Lanes, Mask};
 use super::pol::{aperture_out_l, pol_surface_l, PolLanes, PolSoa};
-use super::{ExtStep, LaneSink, Move, Plan, Sag};
+use super::{ExtStep, LaneSink, Move, Plan, Sag, Search};
 use crate::action::Act;
 use crate::math::*;
 use crate::shape::{Isect, Norm};
@@ -254,13 +254,20 @@ pub(super) fn run<V: ColdLanes, const N: usize, const AVX2: bool>(
         let mut s = if on_surf { zero } else { -pl[2] / kl[2] };
         // 頂点面にほぼ沿う光線（90° 前後の視野の面 1 など）は頂点面との交点が遠くへ飛んで桁が落ちるので、曲面なら
         // 光線の上で頂点に最も近い点から測る（下の交点の式は z ≠ 0 の点からでも同じ根）
-        let along: V::B = kl[2].abs().lt(crate::tol::GRAZING_N);
-        let grazing =
-            !on_surf && d.c != 0.0 && matches!(st.kind.isect, Isect::Std { .. }) && along.any();
+        let along: V::B = cold_freeform::grazing_l(&kl);
+        let curved = match st.kind.isect {
+            Isect::Plane => false,
+            Isect::Std { .. } => d.c != 0.0,
+            // トロイダル面は c が 0 でも x の曲率がある
+            Isect::Newton => d.c != 0.0 || d.typ() == SurfType::Toroidal,
+        };
+        let grazing = !on_surf && curved && along.any();
         if grazing {
             let near = zero - (pl[0] * kl[0] + pl[1] * kl[1] + pl[2] * kl[2]);
             s = sel(along, near, s);
         }
+        // 面 1 の交点を探し直すときの、面へ進む前の値
+        let before = (st.search != Search::Never).then_some((pl, opl, err));
         err = mark(err, err.eq(0.0) & !s.is_finite(), jf);
         pl = axpy(pl, kl, s);
         opl += nprev * s;
@@ -327,6 +334,19 @@ pub(super) fn run<V: ColdLanes, const N: usize, const AVX2: bool>(
                     opl = sel(m, opl + nprev * s, opl);
                     s_tot = sel(m, s_tot + s, s_tot);
                 }
+            }
+        }
+        if let Some((pl0, opl0, err0)) = before {
+            let steep =
+                V::B::splat(st.search == Search::Steep) & (along | (kl[2] * st.sig).lt(0.0));
+            let need = err0.eq(0.0) & (steep | !err.eq(0.0));
+            if need.any() {
+                let s = cold_freeform::isect_search::<V, N>(st, d, &pl0, &kl, need);
+                let found = s.is_finite();
+                pl = sel3(found, axpy(pl0, kl, s), pl);
+                opl = sel(found, opl0 + nprev * s, opl);
+                s_tot = sel(found, s, s_tot);
+                err = sel(found, err0, err);
             }
         }
         // 通ってきた媒質の吸収（振幅は内部透過率の 1/2 乗）

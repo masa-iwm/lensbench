@@ -95,6 +95,16 @@ impl Sag {
     }
 }
 
+/// 光線が初めに当たる面の交点を、光線の上で面を挟む区間を探して求める光線（[`cold_freeform::isect_search`]）
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Search {
+    Never,
+    /// 係数の項で曲がる面: ニュートン法で求まらなかった光線
+    Missed,
+    /// 基準の曲率もほぼ 0 の面: 頂点面にほぼ沿う光線と 90° を超える視野の光線も（初めの点が交点から遠く、出ていく側の根に落ちる）
+    Steep,
+}
+
 /// GRIN の媒質の中を進む面（媒質の始まりの面 gj の局所座標で進め、この面との交点で止める）
 #[derive(Clone, Copy)]
 struct GrinIn {
@@ -124,6 +134,8 @@ struct Step {
     /// (1 + k)（交点の二次方程式）と c (1 + k)（法線）
     k1: f64,
     ck1: f64,
+    /// 交点を、光線の上で面を挟む区間から探す光線
+    search: Search,
     /// 理想レンズの物体側の共役距離
     conj: f64,
     /// この面に向かう空間の進む向き（[`trace::space_signs`]）
@@ -552,6 +564,18 @@ impl<'a> Plan<'a> {
                 k1: 1.0 + d.k,
                 ck1: d.c * (1.0 + d.k),
                 sig: sigs[j],
+                search: match (kinds[j].isect, d.shape()) {
+                    _ if !matches!(mv, Move::First) => Search::Never,
+                    // 二次曲面の式だけで求まる面（x の円だけのトロイダル面も）
+                    (crate::shape::Isect::Plane | crate::shape::Isect::Std { asph: false }, _) => {
+                        Search::Never
+                    }
+                    (_, crate::shape::Shape::Toroid { a, .. }) if a.iter().all(|&v| v == 0.0) => {
+                        Search::Never
+                    }
+                    _ if d.c.abs() < crate::tol::FLAT_BASE_C => Search::Steep,
+                    _ => Search::Missed,
+                },
                 conj: if kinds[j].act == Act::Paraxial {
                     sys.lens_conjugate(j)
                 } else {

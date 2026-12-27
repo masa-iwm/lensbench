@@ -161,6 +161,157 @@ fn zern_sag_l<V: Lanes, const NEED_Z: bool>(
     (z, zx, zy)
 }
 
+/// 頂点面にほぼ沿う光線（[`crate::shape::is_grazing`] の光線の組の版）
+#[cfg_attr(not(debug_assertions), inline(always))]
+pub(super) fn grazing_l<V: Lanes>(kl: &VL<V>) -> V::B {
+    kl[2].abs().lt(crate::tol::GRAZING_N)
+}
+
+/// 係数の項で曲がる面 1 との交点までの距離を、光線の上で面を挟む区間を探して求める（need の光線だけ。無ければ NaN。
+/// [`super::Search`]）。頂点に最も近い点から光線の上を倍々に離れて、光が面に入る交点を挟み、その区間の中で解く。
+/// 基準の曲率がほぼ 0 の面に急な角度で当たる光線は、入る交点が無ければ出ていく交点
+#[inline(never)]
+pub(super) fn isect_search<V: Lanes, const N: usize>(
+    st: &Step,
+    d: &Surface,
+    pl: &VL<V>,
+    kl: &VL<V>,
+    need: V::B,
+) -> V {
+    let sh = step_shape(st, d);
+    let need = sel(need, V::splat(1.0), V::splat(0.0));
+    V::from_fn(|i| {
+        if i >= N || need[i] == 0.0 {
+            return f64::NAN;
+        }
+        let k = get(kl, i);
+        let p = get(pl, i);
+        let close = -dot(p, k);
+        let p = add(p, scale(k, close));
+        // 面からの z の離れ（面の後ろ側、光の進む側なら正）と、距離での微分、矢高
+        let g = |t: f64| {
+            let q = add(p, scale(k, t));
+            let (z, zx, zy) = sh.sag(q[0], q[1]);
+            let slope = k[2] - zx * k[0] - zy * k[1];
+            (st.sig * (q[2] - z), st.sig * slope, z)
+        };
+        let steep = crate::shape::is_grazing(k) || k[2] * st.sig < 0.0;
+        match bracket(
+            |t| (g(t).0, g(t).1),
+            steep && st.search == super::Search::Steep,
+        ) {
+            Some((a, b)) => close + root_in(a, b, g),
+            None => f64::NAN,
+        }
+    })
+}
+
+/// g = (値, 微分) の符号が負から正に変わる（光が面に入る）区間を、0 の近くから探す（端は (0 に近い側, 遠い側)）。
+/// g は面の後ろ側で正。0 が後ろ側なら、入った所は手前にある。前側なら、g が増える向きに後ろ側の点を探し、
+/// そこから手前へ戻る（90° を超える光線では、後ろ側にいる短い区間が手前にあり、近い側の端は出ていく交点）。exit なら、
+/// 無いとき出ていく交点も探す
+fn bracket(g: impl Fn(f64) -> (f64, f64), exit: bool) -> Option<(f64, f64)> {
+    let (g0, dg0) = g(0.0);
+    let step = g0.abs().max(1e-6);
+    // 正（後ろ側）か。面の上なら、出ていく所は後ろ側と同じに扱う
+    let behind = |v: f64, dv: f64| v > 0.0 || (v == 0.0 && dv < 0.0);
+    let cross = |from: f64, dir: f64| {
+        let (v, dv) = g(from);
+        let side = behind(v, dv);
+        march(from, dir, step, |t| {
+            let (v, dv) = g(t);
+            if !v.is_finite() {
+                Look::Out
+            } else if behind(v, dv) != side {
+                Look::Hit
+            } else {
+                Look::On
+            }
+        })
+    };
+    if behind(g0, dg0) {
+        let enter = cross(0.0, -1.0);
+        return enter.or_else(|| exit.then(|| cross(0.0, 1.0)).flatten());
+    }
+    let up = if dg0 < 0.0 { -1.0 } else { 1.0 };
+    let peak = march(0.0, up, step, |t| {
+        let (v, dv) = g(t);
+        if behind(v, dv) {
+            Look::Hit
+        } else if v.is_finite() && dv * up > 0.0 {
+            Look::On
+        } else {
+            // 面の外か、g の最大を過ぎた
+            Look::Out
+        }
+    });
+    (peak.and_then(|(_, t)| cross(t, -1.0)))
+        .or_else(|| cross(0.0, 1.0))
+        .or_else(|| exit.then(|| cross(0.0, -1.0)).flatten())
+}
+
+/// [`march`] で見た点
+enum Look {
+    /// まだ先
+    On,
+    /// 探していた所
+    Hit,
+    /// 行き過ぎ（この点より手前だけを探す）
+    Out,
+}
+
+/// from から dir の向きへ倍々に離れて、Hit になる点と、その 1 つ前の点を返す。行き過ぎたら、その手前を二分で詰める
+fn march(from: f64, dir: f64, step: f64, look: impl Fn(f64) -> Look) -> Option<(f64, f64)> {
+    let (mut near, mut out) = (0.0, 1e9);
+    for _ in 0..120 {
+        let ahead = near + step.max(near);
+        let t = if ahead < out {
+            ahead
+        } else {
+            0.5 * (near + out)
+        };
+        match look(from + dir * t) {
+            Look::On => near = t,
+            Look::Hit => return Some((from + dir * near, from + dir * t)),
+            Look::Out => out = t,
+        }
+        if out - near <= 1e-12 * out {
+            break;
+        }
+    }
+    None
+}
+
+/// 区間 (a, b) の両端で符号の違う g = (値, 微分, 矢高) の根。区間から出る刻みは二分にするニュートン法
+fn root_in(a: f64, b: f64, g: impl Fn(f64) -> (f64, f64, f64)) -> f64 {
+    let sb = g(b).0;
+    let (mut a, mut b) = (a, b);
+    let mut t = 0.5 * (a + b);
+    for _ in 0..200 {
+        let (v, dv, z) = g(t);
+        if v == 0.0 {
+            break;
+        }
+        if v * sb > 0.0 {
+            b = t;
+        } else {
+            a = t;
+        }
+        let newton = t - v / dv;
+        let next = if newton >= a.min(b) && newton <= a.max(b) {
+            newton
+        } else {
+            0.5 * (a + b)
+        };
+        let ds = next - t;
+        t = next;
+        if !(ds.abs() > crate::trace::newton_tol(t, z)) {
+            break;
+        }
+    }
+    t
+}
+
 /// 二次曲面（c・k）との交点（交わらなければ 0。[`crate::freeform`] の conic_isect と同じ演算）
 #[cfg_attr(not(debug_assertions), inline(always))]
 fn conic_isect_l<V: Lanes>(c: f64, k: f64, pl: &VL<V>, kl: &VL<V>, sig: f64) -> V {
@@ -168,8 +319,14 @@ fn conic_isect_l<V: Lanes>(c: f64, k: f64, pl: &VL<V>, kl: &VL<V>, sig: f64) -> 
     if c == 0.0 {
         return zero;
     }
-    let ff = (pl[0] * pl[0] + pl[1] * pl[1]) * c;
-    let gg = kl[2] - (pl[0] * kl[0] + pl[1] * kl[1]) * c;
+    let mut ff = (pl[0] * pl[0] + pl[1] * pl[1]) * c;
+    let mut gg = kl[2] - (pl[0] * kl[0] + pl[1] * kl[1]) * c;
+    let along = grazing_l(kl);
+    if along.any() {
+        let kz = pl[2] * (1.0 + k) * c;
+        ff = sel(along, ff + (kz * pl[2] - pl[2] * 2.0), ff);
+        gg = sel(along, gg - kz * kl[2], gg);
+    }
     let aa = (kl[0] * kl[0] + kl[1] * kl[1] + kl[2] * (1.0 + k) * kl[2]) * c;
     let disc = gg * gg - aa * ff;
     let r = conic_root_l(ff, gg, aa, disc, sig);
@@ -309,6 +466,7 @@ fn isect_toroid_impl<V: Lanes>(
     m: V::B,
 ) -> (V, V::B) {
     let zero = V::splat(0.0);
+    let along = grazing_l(kl);
     // 初期値は y だけの二次曲面（円柱面）との交点
     let mut s0 = zero;
     if c != 0.0 {
@@ -321,10 +479,20 @@ fn isect_toroid_impl<V: Lanes>(
         s0 = sel(disc.ge(0.0) & r.is_finite(), r, zero);
     }
     let all = cx != 0.0 || a.iter().any(|&v| v != 0.0);
+    if cx != 0.0 || along.any() {
+        // x にも曲がる面と、頂点面にほぼ沿う光線は x・y の両方の曲率から（[`crate::shape`] の quadric_isect と同じ）
+        let kz = if c != 0.0 { (1.0 + k) * c } else { cx };
+        let ff = pl[0] * cx * pl[0] + pl[1] * c * pl[1] + pl[2] * kz * pl[2] - pl[2] * 2.0;
+        let gg = kl[2] - pl[0] * cx * kl[0] - pl[1] * c * kl[1] - pl[2] * kz * kl[2];
+        let aa = kl[0] * cx * kl[0] + kl[1] * c * kl[1] + kl[2] * kz * kl[2];
+        let disc = gg * gg - aa * ff;
+        let r = conic_root_l(ff, gg, aa, disc, st.sig);
+        s0 = sel(disc.ge(0.0) & r.is_finite(), r, s0);
+    }
     let go = if all {
         m
     } else {
-        m & s0.eq(0.0) & V::B::splat(c != 0.0)
+        m & (s0.eq(0.0) | along) & V::B::splat(c != 0.0)
     };
     let (s1, bad) = newton_l!(pl, kl, s0, go, |x, y| toroidal_sag_l(&st.sag, cx, x, y));
     (sel(go, s1, s0), bad)
@@ -427,7 +595,8 @@ fn isect_irregular_impl<V: Lanes>(
     let dd = [pl[0] - ir.decenter[0], pl[1] - ir.decenter[1], pl[2]];
     let q0 = mtv_l(mm, &dd);
     let kq = mtv_l(mm, kl);
-    let s0 = -q0[2] / kq[2];
+    let near = V::splat(0.0) - (q0[0] * kq[0] + q0[1] * kq[1] + q0[2] * kq[2]);
+    let s0 = sel(grazing_l(&kq), near, -q0[2] / kq[2]);
     let q1 = axpy(q0, kq, s0);
     let cone = Sag::cone(ir.c, ir.k);
     let s1 = conic_isect_l(ir.c, ir.k, &q1, &kq, st.sig);

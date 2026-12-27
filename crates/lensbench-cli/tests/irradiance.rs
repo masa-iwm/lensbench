@@ -379,3 +379,47 @@ fn aimed_rays_on_another_branch_do_not_take_the_power() {
         assert!(k > least && k < 1.01, "{h}: {real} {off}");
     }
 }
+
+/// ファイバーの NA が系の開口の NA よりずっと小さくても、既定の格子でピークと輪ごとの照度が解析値と合う（回帰。
+/// 直す前は開口 0.5・ファイバー 0.05 でピークが 5 %、0.9・0.1 で 16 % 低かった）
+#[test]
+fn a_fiber_much_slower_than_the_aperture_keeps_its_peak() {
+    let d = 70.0;
+    // 開口の 1/90 の光では、瞳の三角形が光の外側の輪で粗くなる（grid 256 なら 0.4 %）
+    for (na, fiber, tol) in [
+        (0.3, 0.1, 1e-2),
+        (0.5, 0.1, 1e-2),
+        (0.5, 0.05, 1e-2),
+        (0.9, 0.1, 1e-2),
+        (0.9, 0.01, 4e-2),
+    ] {
+        let v = json!({
+            "wavelengths": [{"um": 0.6328}],
+            "aperture": {"type": "na", "value": na},
+            "fields": {"type": "object_height", "points": [[0, 0]]},
+            "object_distance": 50,
+            "sources": [{"id": "s", "power_w": 1, "emission": {"fiber": {"na": fiber}}}],
+            "blocks": [{"type": "stop", "semi": 1000}, {"type": "air", "t": 20}]
+        });
+        let r = map("slow-fiber", &v, &["--cells", "257", "--area", "light"]);
+        let peak = 2.0 / (PI * fiber * fiber) / (d * d);
+        let p = r["peak_w_mm2"].as_f64().unwrap() / peak;
+        assert!((p - 1.0).abs() < 1e-2, "{na} {fiber}: {p}");
+        // 1/e² の半径までを 5 つの輪に分け、輪の平均も解析値（升ごとの値は瞳の三角形の大きさだけ段になる）
+        let w = d * fiber;
+        let mut rings = [[0.0; 2]; 5];
+        for (x, y, e) in cells(&r) {
+            let q = x.hypot(y) / d;
+            let Some(ring) = rings.get_mut((5.0 * q * d / w) as usize) else {
+                continue;
+            };
+            let (s2, c2) = (q * q / (1.0 + q * q), 1.0 / (1.0 + q * q));
+            // 立体角あたりの強度 ∝ exp(-2 sin²/NA²) cos、面に cos³/d²
+            ring[0] += e;
+            ring[1] += peak * (-2.0 * s2 / (fiber * fiber)).exp() * c2 * c2;
+        }
+        for (i, [e, a]) in rings.iter().enumerate() {
+            assert!((e / a - 1.0).abs() < tol, "{na} {fiber} 輪 {i}: {e} {a}");
+        }
+    }
+}

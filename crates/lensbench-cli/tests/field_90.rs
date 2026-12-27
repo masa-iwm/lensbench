@@ -66,7 +66,10 @@ fn dome(name: &str, x: &str, y: &str) -> String {
 
 fn dome_with(name: &str, x: &str, y: &str, surf1: &str) -> String {
     let curv = "  CURV 0.1 0 0 0 0 \"\"\n";
-    let text = DOME.replace(curv, &format!("{curv}{surf1}"));
+    let mut text = DOME.replace(curv, &format!("{curv}{surf1}"));
+    if surf1.contains("DIAM") {
+        text = text.replace("  DISZ 4\n  DIAM 0 0 0 0 1 \"\"\n", "  DISZ 4\n");
+    }
     let p = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("field90_{name}_{x}_{y}.zmx"));
     std::fs::write(&p, text.replace("@X@", x).replace("@Y@", y)).unwrap();
     p.to_string_lossy().into_owned()
@@ -118,9 +121,136 @@ fn conic_and_aspheric_first_surfaces_run_smoothly_too() {
     );
 }
 
+/// 面 1 がニュートン法で交点を求める面でも同じ（回帰。前は 90° ちょうどで光線が 1 本も届かず、Irregular では注意なしに
+/// 像高が 1.8 倍の値を出した）。トロイダル面は x の向きの視野でも（前は 89° でも届かなかった）
+#[test]
+fn first_surfaces_solved_by_iteration_run_smoothly_too() {
+    let near = ["89.5", "90.5"];
+    smooth(
+        "odd",
+        "  TYPE ODDASPHE\n  PARM 3 1e-4\n  PARM 4 1e-5\n",
+        near,
+    );
+    let zern = xdat(&[
+        11.0, 10.0, 0.0, 0.0, 0.0, 1e-3, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1e-3,
+    ]);
+    smooth(
+        "zern",
+        &format!("  TYPE SZERNSAG\n  PARM 0 1\n{zern}"),
+        near,
+    );
+    let tor = "  TYPE TOROIDAL\n  PARM 1 12\n  PARM 3 1e-5\n";
+    smooth("tor", tor, near);
+    smooth_along("x", "tor", tor, near);
+    let irr = "  TYPE IRREGULA\n  PARM 3 0.5\n  PARM 6 0.01\n  PARM 7 0.01\n  PARM 8 10\n";
+    smooth("irr", irr, near);
+    smooth_along("x", "irr", irr, near);
+}
+
+/// 基準の曲率が 0 で係数の項だけで曲がる面 1 も（回帰。前は 90° を超えると光が出ていく側の交点を採り、像高の符号が
+/// 注意なしに逆になった）
+#[test]
+fn flat_based_first_surfaces_run_smoothly_too() {
+    const FLAT: &str = "  CURV 0 0 0 0 0 \"\"\n";
+    let near = ["89.5", "90.5"];
+    for (name, rows, wide) in [
+        (
+            "odd_flat",
+            "  TYPE ODDASPHE\n  PARM 2 0.05\n".to_string(),
+            near,
+        ),
+        (
+            "even_flat",
+            "  TYPE EVENASPH\n  PARM 1 0.05\n".to_string(),
+            near,
+        ),
+        // 頂点の曲率も 0（r⁴ の項だけ）。相対照度が 1° で 3 割変わるので狭くとる
+        (
+            "r4_flat",
+            "  TYPE EVENASPH\n  PARM 2 0.001\n".to_string(),
+            ["89.8", "90.2"],
+        ),
+        (
+            "zern_flat",
+            format!(
+                "  TYPE SZERNSAG\n  PARM 0 1\n{}",
+                xdat(&[4.0, 10.0, 0.0, 0.0, 0.0, 1.0])
+            ),
+            near,
+        ),
+        // 球面収差の項だけ（r⁴ の項だけの面と同じ形）。項は半径で割った座標なので、半径を決めておく
+        (
+            "irr_flat",
+            "  TYPE IRREGULA\n  PARM 5 10\n  DIAM 10 1 0 0 1 \"\"\n".to_string(),
+            ["89.8", "90.2"],
+        ),
+        // y² の項だけの円柱と、それを x にも回した面
+        (
+            "cyl_flat",
+            "  TYPE TOROIDAL\n  PARM 1 0\n  PARM 2 0.05\n".to_string(),
+            near,
+        ),
+        (
+            "tor_flat",
+            "  TYPE TOROIDAL\n  PARM 1 12\n  PARM 2 0.05\n".to_string(),
+            near,
+        ),
+        // 基準の曲率が 0 でなくても、係数の項で強く曲がる面
+        (
+            "tor_weak",
+            "  CURV 1e-3 0 0 0 0 \"\"\n  TYPE TOROIDAL\n  PARM 1 12\n  PARM 2 0.05\n".to_string(),
+            near,
+        ),
+        // 基準の曲率が 0 でなくても、係数の項に比べてごく小さい面
+        (
+            "even_almost_flat",
+            "  CURV 1e-9 0 0 0 0 \"\"\n  TYPE EVENASPH\n  PARM 1 0.05\n".to_string(),
+            near,
+        ),
+    ] {
+        smooth(name, &format!("{FLAT}{rows}"), wide);
+    }
+}
+
+/// 90° を超えると、頂点に最も近い点で光線がまだ面の手前にあり、面の後ろ側にいる区間がその手前の短い所だけになる。そこの
+/// 入る交点を取りこぼさない（回帰。前は 91° で一部の光線が注意なしに抜けて RMS が 2 割小さく、91.5° から先は値なし）
+#[test]
+fn flat_based_first_surfaces_keep_every_ray_beyond_90_degrees() {
+    let even = "  TYPE EVENASPH\n  PARM 2 3e-4\n  DIAM 10 1 0 0 1 \"\"\n";
+    let irr = "  TYPE IRREGULA\n  PARM 5 3\n  DIAM 10 1 0 0 1 \"\"\n";
+    for a in ["90.8", "91", "92", "93"] {
+        // 比べるのは、基準の曲率がわずかにあってふつうの道で求まる面（抜ける光線なしは values_of が見る）
+        let of = |name: &str, c: &str, rows: &str| {
+            let rows = format!("  CURV {c} 0 0 0 0 \"\"\n{rows}");
+            values_of(&dome_with(name, "0", a, &rows))
+        };
+        let want = of("even_c", "1e-5", even);
+        for got in [of("even_beyond", "0", even), of("irr_beyond", "0", irr)] {
+            for (g, w) in got.iter().zip(want).take(3) {
+                assert!((g / w - 1.0).abs() < 1e-2, "{a}: {got:?} {want:?}");
+            }
+        }
+    }
+}
+
+/// XDAT の行（1 から）
+fn xdat(v: &[f64]) -> String {
+    (v.iter().enumerate())
+        .map(|(i, x)| format!("  XDAT {} {x:e} 0 0 1 0 0 \"\"\n", i + 1))
+        .collect()
+}
+
 /// `surf1` は面 1 に足す行、`wide` は少し離れた両側の角度（相対照度の 2 次の差が大きい面では狭くとる）
 fn smooth(name: &str, surf1: &str, wide: [&str; 2]) {
-    let at = |y: &str| values_of(&dome_with(name, "0", y, surf1));
+    smooth_along("y", name, surf1, wide);
+}
+
+/// `axis` は視野の向き（x か y）
+fn smooth_along(axis: &str, name: &str, surf1: &str, wide: [&str; 2]) {
+    let at = |a: &str| {
+        let (x, y) = if axis == "x" { (a, "0") } else { ("0", a) };
+        values_of(&dome_with(name, x, y, surf1))
+    };
     let mid = at("90");
     // すぐ隣はほとんど同じ、少し離れた両側の平均も 90° の値（2 次の差だけ）
     for (a, b, tol) in [

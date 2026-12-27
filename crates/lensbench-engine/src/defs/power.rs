@@ -11,7 +11,7 @@ use lensbench_analysis::defs::ray_transmissions;
 use lensbench_analysis::{Analysis, BlockMap, Cx, Meta, Variant};
 
 use super::power_link;
-use super::sensor::{sensor_stats, Hit, PupilMesh};
+use super::sensor::{sensor_stats, Gather, Hit, PupilMesh};
 use lensbench_project::light::{ApertureSize, Camera, DetectorLight, Emission, Exposure};
 use lensbench_project::{LightSource, Project};
 
@@ -171,6 +171,44 @@ impl<'a> PupilWeight<'a> {
             .map(|(&off, area)| e.intensity(off, l) * area)
             .collect()
     }
+
+    /// 光源の光が瞳の中心の近くにしか入らないときに、光線を光のある所へ集める写像。パワーの半分が入る瞳の半径
+    /// （波長の番号 waves のうち一番小さいもの）から決める。光源の出方の無い系は瞳の全体を使うのでそのまま
+    pub(super) fn gather(&self, waves: impl Iterator<Item = usize>) -> Gather {
+        if self.emission.is_none() {
+            return Gather::new(1.0);
+        }
+        // 半径は 1e-4 から 1 まで対数で等間隔、向きは 8 つ
+        const N: usize = 200;
+        const DIRS: usize = 8;
+        let radii: Vec<f64> = (0..=N)
+            .map(|i| 1e-4f64.powf(1.0 - i as f64 / N as f64))
+            .collect();
+        let (mut px, mut py) = (Vec::new(), Vec::new());
+        for r in &radii {
+            for q in 0..DIRS {
+                let t = std::f64::consts::TAU * q as f64 / DIRS as f64;
+                px.push(r * t.cos());
+                py.push(r * t.sin());
+            }
+        }
+        let half = |w: usize| -> f64 {
+            let wt = self.at(&px, &py, w);
+            let ring: Vec<f64> = (wt.chunks(DIRS).zip(&radii))
+                .map(|(c, r)| r * r * c.iter().filter(|x| x.is_finite()).sum::<f64>())
+                .collect();
+            let total: f64 = ring.iter().sum();
+            let mut sum = 0.0;
+            for (p, r) in ring.iter().zip(&radii) {
+                sum += p;
+                if sum >= 0.5 * total {
+                    return *r;
+                }
+            }
+            1.0
+        };
+        Gather::new(waves.map(half).fold(1.0, f64::min))
+    }
 }
 
 /// 光束 1 本の計算に要るもの
@@ -239,7 +277,16 @@ pub(super) fn run_beam(
     let pupil = PupilWeight::new(s, f, src.emission.as_ref())?;
     let c = s.try_trace(f, &[0.0], &[0.0], Some(s.primary), None, false)?;
     let (hx, hy) = c.hx_hy;
-    let (px, py) = lensbench_core::opd::pupil_grid(a.grid);
+    let gather = pupil.gather((0..spec.len()).filter(|&w| spec[w] != 0.0));
+    let (mut px, mut py) = lensbench_core::opd::pupil_grid(a.grid);
+    // 写した光線 1 本が受け持つ瞳の面積の比
+    let share: Vec<f64> = (px.iter_mut().zip(&mut py))
+        .map(|(x, y)| {
+            let (p, a) = gather.at(*x, *y);
+            [*x, *y] = p;
+            a
+        })
+        .collect();
     let spec_obj = s.object_spec(hx, hy)?;
     let launch = pupil_launch(spec_obj, (hx, hy), &px, &py);
     let bounds = boundaries(s, b.map.as_ref());
@@ -250,7 +297,7 @@ pub(super) fn run_beam(
     let mut coupled = 0.0;
     let mut waves = Vec::new();
     // センサの照度のための瞳の分割と、像面に落ちた三角形
-    let mesh = (camera.is_some() || want.hits).then(|| PupilMesh::new(a.grid));
+    let mesh = (camera.is_some() || want.hits).then(|| PupilMesh::new(a.grid, gather));
     let mut hits: Vec<Hit> = Vec::new();
     // 色と偏光子の格子のあるセンサの組（Sensor::cells）
     let cells = match camera {
@@ -268,6 +315,9 @@ pub(super) fn run_beam(
         coupled += p_in;
         // 瞳の光線の重み（和を p_in に）
         let mut wt = pupil.at(&px, &py, w);
+        for (x, a) in wt.iter_mut().zip(&share) {
+            *x *= a;
+        }
         let sum: f64 = wt.iter().sum();
         if !(sum > 0.0 && sum.is_finite()) {
             return Err(Error::Invalid(

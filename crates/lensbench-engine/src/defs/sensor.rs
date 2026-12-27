@@ -11,7 +11,43 @@ type Tri = [P2; 3];
 /// 三角形の点・線とみなす幅 [mm]（これより細いと、面積の割合が丸めで決まらない）
 const THIN_MM: f64 = 1e-9;
 
-/// 瞳の単位円の三角形の分割: 正方形の格子 n × n を面積の比を保って円に写し、升を 2 つに割る
+/// 瞳の単位円を中心へ寄せる写像 r → sinh(βr) / sinh(β)。光源の光が瞳の中心の近くにしか入らないとき、光線と三角形を光の
+/// ある所に集める（β = 0 はそのまま）。光源の出方は主光線（瞳の中心）からの離れで決まるので、寄せる先は中心でよい
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) struct Gather {
+    beta: f64,
+}
+
+impl Gather {
+    /// パワーの半分が入る瞳の半径 half を、格子の半径 0.5 に置く（half が 0.5 以上ならそのまま）
+    pub(super) fn new(half: f64) -> Self {
+        let beta = if half > 0.0 && half < 0.5 {
+            2.0 * (0.5 / half).acosh()
+        } else {
+            0.0
+        };
+        Gather { beta }
+    }
+
+    /// 写した点と、写像の面積の比
+    pub(super) fn at(&self, x: f64, y: f64) -> (P2, f64) {
+        let b = self.beta;
+        let r = x.hypot(y);
+        if b == 0.0 {
+            return ([x, y], 1.0);
+        }
+        // r → 0 の倍率は β / sinh(β)
+        let k = if r > 0.0 {
+            (b * r).sinh() / (r * b.sinh())
+        } else {
+            b / b.sinh()
+        };
+        ([k * x, k * y], k * b * (b * r).cosh() / b.sinh())
+    }
+}
+
+/// 瞳の単位円の三角形の分割: 正方形の格子 n × n を面積の比を保って円に写し、gather で中心へ寄せて、
+/// 升を 2 つに割る
 pub(super) struct PupilMesh {
     /// 節点の瞳座標
     pub nx: Vec<f64>,
@@ -25,13 +61,14 @@ pub(super) struct PupilMesh {
 }
 
 impl PupilMesh {
-    pub(super) fn new(n: usize) -> Self {
+    pub(super) fn new(n: usize, gather: Gather) -> Self {
         let n = n.max(2);
         let at = |i: usize| 2.0 * i as f64 / n as f64 - 1.0;
         let (mut nx, mut ny) = (Vec::new(), Vec::new());
         for j in 0..=n {
             for i in 0..=n {
                 let [x, y] = square_to_disc(at(i), at(j));
+                let ([x, y], _) = gather.at(x, y);
                 nx.push(x);
                 ny.push(y);
             }
