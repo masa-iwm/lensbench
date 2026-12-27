@@ -7,8 +7,9 @@
 //!    通る平面まで、一様な媒質の中を [`pop::propagate`]（Fresnel・角スペクトル・Rayleigh-Sommerfeld）で伝える。
 //! 2. 面: 格子の点ごとに、その点の波面の向き（パイロットの傾き・曲率と、残りの位相の傾き）の光線を実光線の追跡
 //!    （[`System::trace_from`]。非球面・自由曲面・鏡・座標ブレークを含めて系の追跡と同じ）で面に当てて屈折・反射させ、
-//!    出射側の平面（軸の光線の出射の向きに垂直で交点を通る平面）まで進める（面より手前なら負の距離）。光路長を位相に、
-//!    着地点の格子の伸び縮みを振幅に入れ（パワーを保つ）、出射側の平面の等間隔の格子に補間する。
+//!    出射側の平面（軸の光線の出射の向きに垂直で交点を通る平面）まで進める（面より手前なら負の距離）。場を写す先は、
+//!    光束全体の波面（傾きと曲率。[`mean_slope`]）の向きの光線の着地点。光路長（波面に沿って着地点から写す先へ戻す）を
+//!    位相に、写す先の格子の伸び縮みを振幅に入れ（パワーを保つ）、出射側の平面の等間隔の格子に補間する。
 //!    面の開口（明示の開口。浮動の開口は見ない）は面の上の交点で掛ける。
 //!
 //! 機構部品の壁（系の `mech_clip` が入のとき）は、間の平面（穴の両端）と面の上で掛ける（[`parts`]）。初期ビームを置く面より前の部品は見ない。
@@ -19,8 +20,10 @@
 //!
 //! 位相の約束・パイロットの持ち方は [`pop`] と同じ（全体の場は u·exp(−i k (パイロットの光路長))）。
 
+mod map;
 mod parts;
 
+use self::map::{bilinear_map, cell_area, local_jacobian, mean_slope};
 use self::parts::{Parts, NEGLIGIBLE};
 use crate::pop::{self, Beam, OutGrid, Pilot, PopMethod, RayBeamOpts};
 use lensbench_core::coating::C64;
@@ -117,7 +120,7 @@ pub struct PopSysOpts {
     pub stop_clip: bool,
     pub end_plane: EndPlane,
     /// 面を薄い位相板として扱う（場を入力の点のまま、位相だけ光線の光路長から。OpticStudio の POP に近い）。
-    /// false（デフォルト）は光線の着地点へ場を写す（面の矢高の分の光線の横のずれも入る）
+    /// false（デフォルト）は光束全体の波面の向きの光線の着地点へ場を写す（面の矢高の分の光線の横のずれも入る）
     pub thin: bool,
 }
 
@@ -180,8 +183,8 @@ pub struct PopSys {
     pub warnings: Vec<String>,
 }
 
-/// 自由空間の伝搬で増えてよいパワーの割合。標本が足りている伝搬では 1e-3 も増えず、足りないと何倍にもなる
-const MAX_FREE_GAIN: f64 = 0.01;
+/// 自由空間の伝搬と面で増えてよいパワーの割合。標本が足りている伝搬では 1e-3 も増えず、足りないと何倍にもなる
+const MAX_GAIN: f64 = 0.01;
 /// 自由空間の伝搬で格子の外に出てよいパワーの割合。半分を超えて失った場は、その先へ伝えても元の光束を表さない
 const MAX_FREE_LOSS: f64 = 0.5;
 /// 自由空間の伝搬で格子の外に出たパワーを注意に書く割合（縁の鋭い光束を焦点へ伝えると、縞の裾が 1〜2% 出る）
@@ -314,7 +317,13 @@ pub fn pop_system(s: &System, sb: &StartBeam, o: &PopSysOpts) -> Result<PopSys> 
         } else {
             EndPlane::Normal
         };
-        let (nb, npl, nc, outside) = transfer(
+        let Passed {
+            beam: nb,
+            plane: npl,
+            chief: nc,
+            outside,
+            kept,
+        } = transfer(
             s,
             j,
             w,
@@ -330,6 +339,26 @@ pub fn pop_system(s: &System, sb: &StartBeam, o: &PopSysOpts) -> Result<PopSys> 
             warnings.push(format!(
                 "surface {j}: {:.1} % of the power lands outside its fixed semi-diameter, which does not clip this beam; give the surface a circular aperture to clip it",
                 100.0 * outside
+            ));
+        }
+        // 面で写す前後でパワーは変わらない。変わったら、標本の間で波面が滑らかでないか、写像がビームの中で折れ重なっている
+        if !(kept <= 1.0 + MAX_GAIN) {
+            invalid!(
+                "the beam cannot be followed through surface {j}: its power turned into {:.3} times, where it should not change; the beam focuses too close to the surface, or the samples are too few",
+                kept
+            );
+        }
+        let gone = 100.0 * (1.0 - kept);
+        if 1.0 - kept > MAX_FREE_LOSS {
+            invalid!(
+                "the beam cannot be followed through surface {j}: {:.1} % of its power was lost between samples; the beam focuses too close to the surface, or the samples are too few",
+                gone
+            );
+        }
+        if 1.0 - kept > WARN_FREE_LOSS {
+            warnings.push(format!(
+                "surface {j}: {:.1} % of the power was lost between samples, where the wavefront is not smooth, and is missing from the result; increase n",
+                gone
             ));
         }
         chief = nc;
@@ -393,7 +422,7 @@ fn travel(
         }
         // 吸収の無い自由空間でパワーは変わらない。増えたら積分の折り返し、減ったら出力の格子の外に出た光
         let kept = r.beam.power() / b.power();
-        if !(kept <= 1.0 + MAX_FREE_GAIN) {
+        if !(kept <= 1.0 + MAX_GAIN) {
             invalid!(
                 "the beam cannot be followed to surface {j}: propagating {d:.4} mm to it turned its power into {:.3} times, where it should not change; the samples are too few for this beam; use a slower or narrower beam, or a much larger n (after a strong surface, twice n may still not be enough)",
                 kept
@@ -855,8 +884,19 @@ fn clip_aperture(s: &System, j: usize, stop_clip: bool) -> Option<Aperture> {
     }
 }
 
-/// 面 j を通す（場は面 j の頂点付近の平面 pl の上、面の前の媒質の中）。最後の値は、開口として掛けない固定の半径の外に届いた
-/// パワーの割合
+/// [`transfer`] の結果
+struct Passed {
+    beam: Beam,
+    plane: Plane,
+    /// 出射側の主光線（交点と向き）
+    chief: (V3, V3),
+    /// 開口として掛けない固定の半径の外に届いたパワーの割合
+    outside: f64,
+    /// 場を出射側の格子へ写した前後のパワーの比（標本が足りていれば 1。開口・部品で切った分は入らない）
+    kept: f64,
+}
+
+/// 面 j を通す（場は面 j の頂点付近の平面 pl の上、面の前の媒質の中）
 #[allow(clippy::too_many_arguments)]
 fn transfer(
     s: &System,
@@ -869,7 +909,7 @@ fn transfer(
     stop_clip: bool,
     thin: bool,
     parts: Option<&Parts>,
-) -> Result<(Beam, Plane, (V3, V3), f64)> {
+) -> Result<Passed> {
     let (nx, ny) = (b.nx, b.ny);
     let np = nx * ny;
     let k0 = 2.0 * PI / b.wl;
@@ -923,11 +963,30 @@ fn transfer(
             ks.push(pl.dir(ax, ay));
         }
     }
-    // 最後に格子の中心の光線（パイロットの向き）と主光線
+    // 格子の中心の光線（パイロットの向き）と主光線
     ps.push(pl.point(b.x0, b.y0));
     ks.push(pl.dir(p.ax, p.ay));
     ps.push(chief.0);
     ks.push(chief.1);
+    // 場を写す先を決める光線（光束全体の波面の向き。標本ごとの残りの位相の傾きは入れない）
+    if !thin {
+        let [tx, ty] = mean_slope(b);
+        for jj in 0..ny {
+            for i in 0..nx {
+                let (x, y) = (b.x(i) - b.x0, b.y(jj) - b.y0);
+                let mut ax = p.ax + p.curv * x + tx[0] + tx[1] * x + tx[2] * y;
+                let mut ay = p.ay + p.curv * y + ty[0] + ty[1] * x + ty[2] * y;
+                let r2 = ax * ax + ay * ay;
+                if r2 > 0.999 {
+                    let f = (0.999 / r2).sqrt();
+                    ax *= f;
+                    ay *= f;
+                }
+                ps.push(ps[jj * nx + i]);
+                ks.push(pl.dir(ax, ay));
+            }
+        }
+    }
     lensbench_core::par::check_cancel()?;
     let outs = s.trace_from(j, j, &ps, &ks, w)?;
     lensbench_core::par::check_cancel()?;
@@ -1016,6 +1075,23 @@ fn transfer(
     let mut amp = vec![0.0; np];
     let mut ph = vec![0.0; np];
     let mut good = vec![false; np];
+    // 場を写す先。薄い位相板では入力の点のまま（軸の着地点に合わせて平行に移す）、そうでなければ光束全体の波面の向きの
+    // 光線の着地点。標本ごとの傾きを入れた光線の着地点へは写さない: 焦点の近くや暗い縞では傾きが標本ごとにばらばらで、
+    // 着地点の格子が折れ重なり、振幅が発散する
+    let mut mapped = vec![false; np];
+    for jj in 0..ny {
+        for i in 0..nx {
+            let q = jj * nx + i;
+            let to = if thin {
+                Some((b.x(i) - b.x0 + xa, b.y(jj) - b.y0 + ya))
+            } else {
+                land(&outs[np + 2 + q]).map(|(x, y, _)| (x, y))
+            };
+            if let Some((x, y)) = to {
+                (lx[q], ly[q], mapped[q]) = (x, y, true);
+            }
+        }
+    }
     for jj in 0..ny {
         for i in 0..nx {
             let q = jj * nx + i;
@@ -1038,18 +1114,12 @@ fn transfer(
                     outside += i;
                 }
             }
-            lx[q] = x2;
-            ly[q] = y2;
-            let mut l = l;
-            if thin {
-                // 薄い位相板: 場は入力の点のまま（軸の着地点に合わせて平行に移す）、光路長は出射の波面に沿って
-                // 着地点から入力の点の位置へ戻す
-                let (tx, ty) = (x - b.x0 + xa, y - b.y0 + ya);
-                let kk = outs[q].k;
-                l -= n2 * (dot(kk, npl.ex) * (x2 - tx) + dot(kk, npl.ey) * (y2 - ty));
-                lx[q] = tx;
-                ly[q] = ty;
+            if !mapped[q] {
+                continue;
             }
+            // 光路長は、出射の波面に沿って光線の着地点から場を写す先へ戻す
+            let kk = outs[q].k;
+            let l = l - n2 * (dot(kk, npl.ex) * (x2 - lx[q]) + dot(kk, npl.ey) * (y2 - ly[q]));
             // 全体の光路長 = 入力のパイロットの光路長 + 光線の光路長
             sm[q] = b.pilot_phase(x, y) / k0 + l;
             amp[q] = b.u[q].norm() * cov;
@@ -1059,7 +1129,7 @@ fn transfer(
     }
     // 中心の着地点のまわりの写像の傾き（格子の番号あたり）: 失敗した点の写像の穴埋めと出力の格子の間隔に使う
     let (ic, jc) = ((nx - 1) as f64 / 2.0, (ny - 1) as f64 / 2.0);
-    let a = local_jacobian(&lx, &ly, &good, nx, ny);
+    let a = local_jacobian(&lx, &ly, &mapped, nx, ny);
     let det = a[0] * a[3] - a[1] * a[2];
     if !(det.abs() > 0.0 && det.is_finite()) {
         invalid!("the beam is lost at surface {j}");
@@ -1067,7 +1137,7 @@ fn transfer(
     for jj in 0..ny {
         for i in 0..nx {
             let q = jj * nx + i;
-            if !good[q] {
+            if !mapped[q] {
                 let (di, dj) = (i as f64 - ic, jj as f64 - jc);
                 lx[q] = xa + a[0] * di + a[1] * dj;
                 ly[q] = ya + a[2] * di + a[3] * dj;
@@ -1132,7 +1202,7 @@ fn transfer(
             if amp[q] == 0.0 {
                 continue;
             }
-            let jac = cell_area(&lx, &ly, &good, nx, ny, i, jj).unwrap_or(det.abs());
+            let jac = cell_area(&lx, &ly, &mapped, nx, ny, i, jj).unwrap_or(det.abs());
             let sj = (b.dx * b.dy / jac).sqrt();
             v[q] = C64::from_polar(amp[q] * sj, ph[q]);
         }
@@ -1157,6 +1227,7 @@ fn transfer(
         dir: 1.0,
         u: vec![C64::new(0.0, 0.0); np],
     };
+    let pix2 = dx2.min(dy2);
     let ainv = [a[3] / det, -a[1] / det, -a[2] / det, a[0] / det];
     let xs: Vec<f64> = (0..nx).map(|i| o.x(i)).collect();
     let ys: Vec<f64> = (0..ny).map(|jj| o.y(jj)).collect();
@@ -1167,8 +1238,10 @@ fn transfer(
             let (ddx, ddy) = (x - xa, y - ya);
             let mut fi = ic + ainv[0] * ddx + ainv[1] * ddy;
             let mut fj = jc + ainv[2] * ddx + ainv[3] * ddy;
-            // ニュートン法（双線形の写像）
-            for _ in 0..4 {
+            // ニュートン法（双線形の写像）。収束しない点と、写像が裏返った所（波面の集まる線の向こう）に落ちた点には
+            // 光を置かない（暗い裾の点が、明るい所の光を拾ってしまう）
+            let mut found = false;
+            for _ in 0..12 {
                 // 縁から丸めの分だけ外れた点は縁の点として続ける（pop::snap_index）
                 let (Some(si), Some(sj)) = (pop::snap_index(fi, nx), pop::snap_index(fj, ny))
                 else {
@@ -1181,107 +1254,35 @@ fn transfer(
                     break;
                 }
                 let (ex, ey) = (x - mx, y - my);
+                found = dt * det > 0.0 && ex.hypot(ey) < 1e-3 * pix2;
+                if ex.hypot(ey) < 1e-9 * pix2 {
+                    break;
+                }
                 fi += (jm[3] * ex - jm[1] * ey) / dt;
                 fj += (-jm[2] * ex + jm[0] * ey) / dt;
             }
             let (Some(fi), Some(fj)) = (pop::snap_index(fi, nx), pop::snap_index(fj, ny)) else {
                 continue;
             };
+            if !found {
+                continue;
+            }
             let t = bicubic_r(&tt, nx, ny, fi, fj);
             *cell = bicubic_c(&v, nx, ny, fi, fj) * C64::from_polar(1.0, -k0 * t);
         }
     })?;
     o.w = o.rms_width();
     let outside = if inc > 0.0 { outside / inc } else { 0.0 };
-    Ok((o, npl, (ch.p, ch.k), outside))
-}
-
-/// 中心のまわりの写像の傾き [∂x/∂i, ∂x/∂j, ∂y/∂i, ∂y/∂j]（中心に近い通った点の差分）
-fn local_jacobian(lx: &[f64], ly: &[f64], good: &[bool], nx: usize, ny: usize) -> [f64; 4] {
-    let (ic, jc) = (nx / 2, ny / 2);
-    for r in 1..nx.min(ny) / 2 {
-        let (i0, i1, j0, j1) = (ic - r, ic + r, jc - r, jc + r);
-        let id = |i: usize, j: usize| j * nx + i;
-        if [id(i0, jc), id(i1, jc), id(ic, j0), id(ic, j1)]
-            .iter()
-            .all(|&q| good[q])
-        {
-            let h = 2.0 * r as f64;
-            return [
-                (lx[id(i1, jc)] - lx[id(i0, jc)]) / h,
-                (lx[id(ic, j1)] - lx[id(ic, j0)]) / h,
-                (ly[id(i1, jc)] - ly[id(i0, jc)]) / h,
-                (ly[id(ic, j1)] - ly[id(ic, j0)]) / h,
-            ];
-        }
-    }
-    [f64::NAN; 4]
-}
-
-/// 点 (i, j) のまわりの着地の格子 1 区画の面積（通った隣の点の差分。足りなければ None）
-fn cell_area(
-    lx: &[f64],
-    ly: &[f64],
-    good: &[bool],
-    nx: usize,
-    ny: usize,
-    i: usize,
-    j: usize,
-) -> Option<f64> {
-    let id = |i: usize, j: usize| j * nx + i;
-    let pick = |c: usize, n: usize, f: &dyn Fn(usize) -> bool| -> Option<(usize, usize)> {
-        let lo = (c > 0 && f(c - 1)).then(|| c - 1);
-        let hi = (c + 1 < n && f(c + 1)).then_some(c + 1);
-        match (lo, hi) {
-            (Some(l), Some(h)) => Some((l, h)),
-            (None, Some(h)) => Some((c, h)),
-            (Some(l), None) => Some((l, c)),
-            _ => None,
-        }
-    };
-    let (i0, i1) = pick(i, nx, &|a| good[id(a, j)])?;
-    let (j0, j1) = pick(j, ny, &|c| good[id(i, c)])?;
-    let du = (
-        (lx[id(i1, j)] - lx[id(i0, j)]) / (i1 - i0) as f64,
-        (ly[id(i1, j)] - ly[id(i0, j)]) / (i1 - i0) as f64,
-    );
-    let dv = (
-        (lx[id(i, j1)] - lx[id(i, j0)]) / (j1 - j0) as f64,
-        (ly[id(i, j1)] - ly[id(i, j0)]) / (j1 - j0) as f64,
-    );
-    let a = (du.0 * dv.1 - du.1 * dv.0).abs();
-    (a > 0.0).then_some(a)
-}
-
-/// 着地の写像の双線形の値と傾き（格子の番号の小数 (fi, fj)）
-fn bilinear_map(
-    lx: &[f64],
-    ly: &[f64],
-    nx: usize,
-    ny: usize,
-    fi: f64,
-    fj: f64,
-) -> (f64, f64, [f64; 4]) {
-    let i0 = (fi.floor() as usize).min(nx - 2);
-    let j0 = (fj.floor() as usize).min(ny - 2);
-    let (tx, ty) = (fi - i0 as f64, fj - j0 as f64);
-    let at = |v: &[f64], a: usize, c: usize| v[c * nx + a];
-    let f = |v: &[f64]| {
-        let (a, b, c, d) = (
-            at(v, i0, j0),
-            at(v, i0 + 1, j0),
-            at(v, i0, j0 + 1),
-            at(v, i0 + 1, j0 + 1),
-        );
-        let val =
-            a * (1.0 - tx) * (1.0 - ty) + b * tx * (1.0 - ty) + c * (1.0 - tx) * ty + d * tx * ty;
-        let di = (b - a) * (1.0 - ty) + (d - c) * ty;
-        let dj = (c - a) * (1.0 - tx) + (d - b) * tx;
-        (val, di, dj)
-    };
-    let (x, xi, xj) = f(lx);
-    let (y, yi, yj) = f(ly);
-    (x, y, [xi, xj, yi, yj])
+    // 開口・部品を掛けた後のパワーは、写す前後で変わらない
+    let open = amp.iter().map(|a| a * a).sum::<f64>() * b.dx * b.dy;
+    let kept = o.power() / open;
+    Ok(Passed {
+        beam: o,
+        plane: npl,
+        chief: (ch.p, ch.k),
+        outside,
+        kept,
+    })
 }
 
 /// 複素数の格子の 3 次の補間（Keys、a = −1/2。端の 1 区画は双線形）

@@ -2636,6 +2636,8 @@ the beam axis does not reach the plane after surface {j}	ビームの軸が面 {
 the beam cannot be followed to surface {j}: over {:.0} % of its power the phase changes by more than π/2 between samples; use a slower or narrower beam, or a much larger n (after a strong surface, twice n may still not be enough)	面 {j} まで光束を追えません: パワーの {:.0} % の所で、標本の間の位相の差が π/2 を超えています。集光の遅い光束か細い光束にするか、n を何倍にも増やしてください（強い面の後では 2 倍でも足りないことがあります）
 the beam cannot be followed to surface {j}: propagating {d:.4} mm to it turned its power into {:.3} times, where it should not change; the samples are too few for this beam; use a slower or narrower beam, or a much larger n (after a strong surface, twice n may still not be enough)	面 {j} まで光束を追えません: 面までの {d:.4} mm の伝搬で、変わらないはずのパワーが {:.3} 倍になりました。この光束には標本が足りません。集光の遅い光束か細い光束にするか、n を何倍にも増やしてください（強い面の後では 2 倍でも足りないことがあります）
 the beam cannot be followed to surface {j}: propagating {d:.4} mm to it sent {:.1} % of its power outside the grid; the beam converges too fast or has too much aberration	面 {j} まで光束を追えません: 面までの {d:.4} mm の伝搬で、パワーの {:.1} % がグリッドの外に出ました。光束の集光が速すぎるか、収差が大きすぎます
+the beam cannot be followed through surface {j}: its power turned into {:.3} times, where it should not change; the beam focuses too close to the surface, or the samples are too few	面 {j} を通した光束を追えません: 変わらないはずのパワーが {:.3} 倍になりました。面のすぐ近くに集光しすぎているか、標本が足りません
+the beam cannot be followed through surface {j}: {:.1} % of its power was lost between samples; the beam focuses too close to the surface, or the samples are too few	面 {j} を通した光束を追えません: パワーの {:.1} % が標本の間で失われました。面のすぐ近くに集光しすぎているか、標本が足りません
 over {:.0} % of the power the phase changes by more than π/2 between samples; the width and the tails can be off; check with a larger n	パワーの {:.0} % の所で、標本の間の位相の差が π/2 を超えています。幅と裾の値がずれることがあります。n を増やして確かめてください
 {:.1} % of the power went outside the grid and is missing from the result	パワーの {:.1} % がグリッドの外に出て、結果に入っていません
 surface {j} has no position	面 {j} の位置が決まりません
@@ -2645,6 +2647,7 @@ top hat half width {} {}	top hat の半幅 {} {}
 the beam is lost at surface {j}	ビームが面 {j} で失われました
 the beam is blocked by the mechanical part {} before surface {j}	ビームが面 {j} の手前の機構部品 {} で遮られました
 surface {j}: {:.1} % of the power lands outside its fixed semi-diameter, which does not clip this beam; give the surface a circular aperture to clip it	面 {j}: パワーの {:.1} % が、数で決めた半径の外に届いています。この計算では半径で切りません。切るには面に円の開口を指定してください
+surface {j}: {:.1} % of the power was lost between samples, where the wavefront is not smooth, and is missing from the result; increase n	面 {j}: 波面が滑らかでない所で、パワーの {:.1} % が標本の間で失われ、結果に入っていません。n を増やしてください
 the beam is blocked at surface {j}	ビームが面 {j} で遮られました
 before surface {j}	面 {j} の前
 after surface {j}	面 {j} の後

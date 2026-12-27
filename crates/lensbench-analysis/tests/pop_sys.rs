@@ -1,7 +1,7 @@
 //! 系をまたぐ POP（pop_sys）: 近軸ガウスビーム（ABCD の q）との一致、パワーの保存、折り返し鏡
 
 use lensbench_analysis::gauss::{gauss, Beam as GBeam};
-use lensbench_analysis::pop_sys::{pop_system, PopSysOpts, StartBeam};
+use lensbench_analysis::pop_sys::{pop_system, EndPlane, PopSysOpts, StartBeam};
 use lensbench_core::System;
 use lensbench_formats::zmx;
 
@@ -1119,5 +1119,91 @@ fn the_grid_at_the_focus_holds_the_aberrated_tail() {
         let out = 1.0 - b.power / a.power;
         assert!(out < 0.03, "n {n}: {out}");
         assert!(!r.warnings.iter().any(|w| w.contains("outside the grid")));
+    }
+}
+
+/// 焦点の近くの面で、面ごとのパワーが増えず、照度が跳ねない（光線の向きが標本ごとにばらばらな暗い裾でも）。直す前は、
+/// A0 のガウスの最大が 3.8e4（2048 標本では 8.3e3）、Z2 の Top Hat が 3.6e5（視野なしでは 497）
+#[test]
+fn surfaces_near_the_focus_do_not_make_the_irradiance_jump() {
+    use crate::common::root;
+    let opts = zmx::LoadOptions {
+        catalog_dirs: vec![root().join("tests/glass")],
+        ..Default::default()
+    };
+    let gauss = StartBeam::Gauss {
+        waist: (2.5, 2.5),
+        waist_z: (0.0, 0.0),
+        decenter: (0.0, 0.0),
+    };
+    let top_hat = StartBeam::TopHat {
+        half: (9.0, 9.0),
+        decenter: (0.0, 0.0),
+    };
+    for (name, sb, n, want, tol) in [
+        ("A0", gauss, 512, 8.3e3, 0.12),
+        ("Z2", top_hat, 1024, 497.0, 0.03),
+    ] {
+        let path = root().join(format!("tests/refs/{name}/system.zmx"));
+        let s = zmx::load_with(&path, &opts).unwrap();
+        let o = PopSysOpts {
+            start: 1,
+            end: s.image(),
+            field: Some(lensbench_core::FieldSel::Index(1)),
+            wave: 1,
+            n,
+            ..Default::default()
+        };
+        let r = pop_system(&s, &sb, &o).unwrap();
+        for w in r.steps.windows(2) {
+            assert!(w[1].power < 1.005 * w[0].power, "{name}: {w:?}");
+        }
+        let got = r.beam.peak();
+        assert!((got / want - 1.0).abs() < tol, "{name}: {got} vs {want}");
+    }
+}
+
+/// 焦点の近くの傾いた平面の上の照度は、光に垂直な平面の cos 倍（焦点の上・0.1 mm・0.5 mm 手前。直す前は 0.5 mm 手前で
+/// パワーが 2.1 倍、最大の照度が 1000 倍を超えた）
+#[test]
+fn a_tilted_plane_near_the_focus_sees_the_cosine() {
+    for z in [50.0, 49.9, 49.5] {
+        let s = |tilt: f64| {
+            sys(&format!(
+                "{HEAD}SURF 1\n  STOP\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 10\n\
+                 SURF 2\n  TYPE PARAXIAL\n  PARM 1 50\n  PARM 2 0\n  DISZ {z}\n\
+                 SURF 3\n  TYPE COORDBRK\n  PARM 3 {tilt}\n  DISZ 0\n\
+                 SURF 4\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n"
+            ))
+        };
+        let go = |tilt: f64, top_hat: bool| {
+            let s = s(tilt);
+            let sb = if top_hat {
+                StartBeam::TopHat {
+                    half: (4.0, 4.0),
+                    decenter: (0.0, 0.0),
+                }
+            } else {
+                StartBeam::Gauss {
+                    waist: (4.0, 4.0),
+                    waist_z: (0.0, 0.0),
+                    decenter: (0.0, 0.0),
+                }
+            };
+            let o = PopSysOpts {
+                start: 1,
+                end: s.image(),
+                n: 512,
+                end_plane: EndPlane::Tangent,
+                ..Default::default()
+            };
+            pop_system(&s, &sb, &o).unwrap().beam
+        };
+        for top_hat in [true, false] {
+            let (a, b) = (go(0.0, top_hat), go(60.0, top_hat));
+            let (p, i) = (b.power() / a.power(), b.peak() / a.peak());
+            assert!((p - 1.0).abs() < 5e-3, "{z} {top_hat}: power {p}");
+            assert!((i / 0.5 - 1.0).abs() < 0.03, "{z} {top_hat}: peak {i}");
+        }
     }
 }
