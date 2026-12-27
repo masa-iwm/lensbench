@@ -1085,7 +1085,7 @@ grid side {} must be an even number 4 or more	グリッドサイズ {} は 4 以
 beam 1 ({}) and beam 2 ({}) are the same light (same BS path and values), so the fringes can't show a difference between them	光束 1（{}）と光束 2（{}）は同じ光です（BS の経路も値も同じ）。縞に 2 本の違いは出ません
 no point where the two beams overlap	2 つの光束が重なる点がありません
 choose the two beams to overlay, beam1 and beam2 (from {})	重ねる 2 つの光束を beam1・beam2 で選んでください（{} から）
-interference overlaps two beams or states, but the project doesn't have two	干渉縞は 2 つの光束か状態を重ねますが、プロジェクトに 2 つありません
+interference overlaps two beams or states, but the project doesn't have two (for the wavefront of one beam, choose the reference sphere: beam2 ref)	干渉縞は 2 つの光束か状態を重ねますが、プロジェクトに 2 つありません（1 本の光束の波面は、参照球を選ぶと縞になります: beam2 ref）
 the beams meet at an angle of {} deg, but fringes on the pupil don't show it (each beam is measured from its own chief ray): overlap them on the image surface to see the tilt fringes	2 本の光束は {}° チルトして重なりますが、瞳上の縞には出ません（光束ごとの主光線を基準にするため）。チルトの縞を見るには、像面上で重ねてください
 the number of pixels must be 1 or more	画素の数は 1 以上
 intensity weights must be 0 or more and delay finite	強度のウェイトは 0 以上、delay は有限の数
@@ -2689,7 +2689,7 @@ the parts list is only for project files (.json)	部品表はプロジェクト�
 parts list: {e}	部品表: {e}
 the total mass leaves out {} part(s) whose glass has no density in the glass catalogs ({})	質量の和には、ガラスのカタログに密度の無いガラスの品 {} 個を入れていません（{}）
 the total price leaves out {unpriced} part(s) without a price	価格の和には、価格の無い品 {unpriced} 個を入れていません
-Beam 1 (sample): a configuration number (from 1) for .zmx, a state or beam name for a project file. If omitted, 1 for .zmx; for a project file, the beam with the role sample, or the first of its two beams or two states	光束 1（試料）: .zmx はコンフィグの番号（1 始まり）、プロジェクトファイルは状態か光束の名前。省くと、.zmx は 1、プロジェクトファイルは役割が試料光の光束か、2 本だけの光束・2 つだけの状態の 1 つ目
+Beam 1 (sample): a configuration number (from 1) for .zmx, a state or beam name for a project file. If omitted, 1 for .zmx; for a project file, the beam with the role sample, or the first of its two beams or two states. With the reference sphere as beam 2, a project without beams uses the system as it is (with the state chosen for the analysis)	光束 1（試料）: .zmx はコンフィグの番号（1 始まり）、プロジェクトファイルは状態か光束の名前。省くと、.zmx は 1、プロジェクトファイルは役割が試料光の光束か、2 本だけの光束・2 つだけの状態の 1 つ目。光束 2 が参照球のとき、光束の無いプロジェクトは今のシステム（解析に選んだ状態）を使う
 Beam 2 (reference): the same; 0 or ref for the reference sphere (mode pupil only). If omitted, 2 for .zmx; for a project file, the beam with the role reference, or the second of its two beams or two states	光束 2（参照）: 同じ書き方。0・ref は参照球（mode pupil だけ）。省くと、.zmx は 2、プロジェクトファイルは役割が参照光の光束か、2 本だけの光束・2 つだけの状態の 2 つ目
 On the pupil (each beam relative to its own chief ray, so a tilt or path difference between the beams gives no fringes) or on the image surface	瞳上（光束ごとの主光線を基準にするので、2 本のチルトと光路長の差は縞に出ない）か像面上か
 Pupil: grid side (an even number 4 or more)	瞳上: グリッドサイズ（4 以上の偶数）
@@ -3350,18 +3350,20 @@ Image simulation: a source image through the system's diffraction PSF, distortio
 Places the source image (PNG; gray uses all weighted wavelengths, RGB one wavelength per channel) in the object field and images it onto a detector, as OpticStudio's Image Simulation: chief ray image positions (distortion and lateral color), relative illumination, and the FFT PSF on a grid of fields (interpolated between the grid points; FFT convolution). Brightness 1 is the on-axis value of an unaberrated uniform source of 1; --white max and --gamma change only how the figure and the PNG show it. --save writes the detector image as PNG (16 bit) or JSON	元の画像（PNG。グレーはウェイトのある全波長、RGB はチャンネルごとに 1 波長）を物体の視野に置き、検出器に写します（OpticStudio の Image Simulation 相当）: 主光線の像点（歪曲・倍率色収差）、相対照度、視野のグリッドの FFT PSF（グリッドの点の間は補間、FFT で畳み込み）。明るさ 1 は、収差のない一様な元の画像（値 1）の軸上の値で、--white max と --gamma は図と PNG の見せ方だけを変えます。--save で検出器の像を PNG（16 bit）か JSON に書きます
 Source image (PNG, gray or RGB; the built-in chart if omitted)	元の画像（PNG、グレーか RGB。省略で組み込みの図）
 Built-in chart used as the source image when no file is given	ファイルを指定しないときに元の画像にする組み込みの図
-Height of the built-in chart [pixels] (if omitted, enough for its finest lines: 1280 for usaf-1951, 512 for the others)	組み込みの図の高さ [画素]（省略でいちばん細かい線が描ける大きさ: usaf-1951 は 1280、ほかは 512）
+Height of the built-in chart [pixels] (if omitted, 1280 for usaf-1951, 1080 for iso-12233-style, 512 for the others). Lines finer than this many LW/PH turn gray (the finest of iso-12233-style need 2000)	組み込みの図の高さ [画素]（省略で usaf-1951 は 1280、iso-12233-style は 1080、ほかは 512）。この数の LW/PH より細かい線は灰色につぶれる（iso-12233-style のいちばん細かい線には 2000 が必要）
 White grid lines and dots on black	黒地に白のグリッドと点
 The grid in RGB: white lines, and dots in red, green, blue and white (lateral color)	RGB のグリッド: 線は白、点は赤・緑・青・白（倍率色収差を見る）
 White points on black in RGB (the shape and color of the point image)	黒地に白い点の並び、RGB（点像の形と色を見る）
 Checkerboard	市松模様
 Three-bar targets with the spacing of the USAF 1951 target	USAF 1951 と同じ刻みの 3 本線
 Steps of brightness from 0 to 1	明るさ 0〜1 の階段
+Resolution chart (16:9) modeled on the ISO 12233:2000 chart: wedges, slanted edges and bars of 100 to 2000 LW/PH (not a chart that conforms to the standard)	ISO 12233:2000 の形を参考にした解像度の図（16:9）: 100〜2000 LW/PH のウェッジ・斜めのエッジ・縞（規格に適合する図ではない）
 Brightness shown as white in the figure and the PNG (the values of the result do not change): one or max	図と PNG で白にする明るさ（結果の値は変わらない）: one・max
 Brightness 1 (the on-axis value of an unaberrated uniform source of 1)	明るさ 1（収差のない一様な元の画像（値 1）の軸上の値）
 The largest value of the image	像の最大の値
 Gamma of the figure and the PNG: the shown brightness is the value to the power 1/gamma (above 1 brightens the dark parts; the values of the result do not change)	図と PNG のガンマ: 値の 1/gamma 乗の明るさで見せる（1 より大きいと暗い所が明るくなる。結果の値は変わらない）
 Finest lines of the chart: {} LW/PH ({} lp/mm in the image)	図のいちばん細かい線: {} LW/PH（像で {} lp/mm）
+Finest lines of the chart: {} LW/PH ({} lp/mm in the image); they need a chart {} pixels high	図のいちばん細かい線: {} LW/PH（像で {} lp/mm）。描くには高さ {} 画素が必要です
 Source image: {} × {} pixels of {} µm in the image (lines up to {} lp/mm)	元の画像: {} × {} 画素、1 画素は像で {} µm（表せる線は {} lp/mm まで）
 Shown with {} as white	明るさ {} を白にして表示
 chart height {height}: give 16 pixels or more	組み込みの図の高さ {height}: 16 画素以上にしてください
@@ -3369,7 +3371,7 @@ gamma {gamma}: must be positive	gamma {gamma}: 正にしてください
 chart image	組み込みの図
 image simulation: {n} of {total} PSFs (grid points × wavelengths) do not fit in the PSF grid; the worst holds {held:.1} % of the light in {size} points on a side (increase the PSF grid size, --psf-points)	イメージシミュレーション: PSF {total} 個（グリッドの点 × 波長）のうち {n} 個が PSF のグリッドに収まりません。いちばん悪い所で、一辺 {size} 点のグリッドに入った光は {held:.1} %（PSF のグリッドの一辺 --psf-points を増やしてください）
 image simulation: {n} of {total} PSFs (grid points × wavelengths) are undersampled in the pupil; the phase changes by up to {step:.2} rad between neighboring samples (pupil grid {pupil}; above π/2 the value depends on the grid; increase the pupil grid, --pupil)	イメージシミュレーション: PSF {total} 個（グリッドの点 × 波長）のうち {n} 個で瞳の標本が足りません。隣り合う標本の位相差は最大 {step:.2} rad（瞳のグリッド {pupil}。π/2 を超えると値がグリッドで変わります。瞳のグリッド --pupil を増やしてください）
-Full height of the source image in field units (√2 × the largest field if omitted, so that the corners reach the largest field, as in OpticStudio). The image is centered on the axis (or on the field given by field); row 0 (top) is +y	元の画像の高さ（全体）[視野の単位]（省略で最大の視野の √2 倍。角が最大の視野に届く。OpticStudio と同じ）。画像の中心は光軸（field を与えるとその視野）、行 0（上）が +y
+Full height of the source image in field units (if omitted, the corners reach the largest field: √2 × the largest field for a square image, as in OpticStudio). The image is centered on the axis (or on the field given by field); row 0 (top) is +y	元の画像の高さ（全体）[視野の単位]（省略で画像の角が最大の視野に届く高さ。正方形の画像では最大の視野の √2 倍で、OpticStudio と同じ）。画像の中心は光軸（field を与えるとその視野）、行 0（上）が +y
 Field number (from 1) at the center of the source image; the detector is centered on its chief ray image (the axis if omitted)	元の画像の中心に置く視野の番号（1 から）。検出器の中心はその主光線の像点（省略で光軸）
 Flip the source image: none, top-bottom, left-right or both (before the rotation)	元の画像の反転: none・top-bottom（上下）・left-right（左右）・both（両方）（回転の前）
 Rotate the source image counterclockwise by 0, 90, 180 or 270 degrees (after the flip)	元の画像を反時計回りに 0・90・180・270 度回す（反転の後）

@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use lensbench_analysis::interference::{self, DetectorOpts, Polarized, PupilOpts};
 use lensbench_analysis::raygrid::InputPol;
 use lensbench_core::coating::Coatings;
-use lensbench_core::{report, Error, FieldSel, Result};
+use lensbench_core::{report, Error, FieldSel, Result, System};
 use lensbench_export::image::{self, ImageFormat};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -124,7 +124,7 @@ impl Quantity {
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub(super) struct InterferenceParams {
-    /// Beam 1 (sample): a configuration number (from 1) for .zmx, a state or beam name for a project file. If omitted, 1 for .zmx; for a project file, the beam with the role sample, or the first of its two beams or two states
+    /// Beam 1 (sample): a configuration number (from 1) for .zmx, a state or beam name for a project file. If omitted, 1 for .zmx; for a project file, the beam with the role sample, or the first of its two beams or two states. With the reference sphere as beam 2, a project without beams uses the system as it is (with the state chosen for the analysis)
     pub beam1: Option<String>,
     /// Beam 2 (reference): the same; 0 or ref for the reference sphere (mode pupil only). If omitted, 2 for .zmx; for a project file, the beam with the role reference, or the second of its two beams or two states
     pub beam2: Option<String>,
@@ -224,16 +224,33 @@ fn reference_sphere(b: &str) -> bool {
 const TILT: f64 = 1e-4;
 
 /// 重ねる 2 つの光束の名前。省いた側は、.zmx なら 1・2、プロジェクトなら役割（試料光・参照光）の光束、2 本だけの光束、
-/// 2 つだけの状態の順に選ぶ（迷光の光束は数えない）。決まらなければ、選べる名前を挙げた誤り
-fn arms(src: &dyn lensbench_analysis::Source, a: &InterferenceParams) -> Result<(String, String)> {
+/// 2 つだけの状態の順に選ぶ（迷光の光束は数えない）。決まらなければ、選べる名前を挙げた誤り。光束 2 が参照球なら
+/// 光束は 1 本で足りるので、光束の無いプロジェクトは解析のシステムそのもの（光束 1 が None）、1 本ならその光束
+fn arms(
+    src: &dyn lensbench_analysis::Source,
+    a: &InterferenceParams,
+) -> Result<(Option<String>, String)> {
     let given = |b: &Option<String>| b.clone().filter(|b| !b.trim().is_empty());
     let (one, two) = (given(&a.beam1), given(&a.beam2));
     if let (Some(one), Some(two)) = (&one, &two) {
-        return Ok((one.clone(), two.clone()));
+        return Ok((Some(one.clone()), two.clone()));
     }
-    let auto = match src.project_text()? {
+    let project = match src.project_text()? {
+        None => None,
+        Some(text) => Some(lensbench_project::Project::from_json(&text)?),
+    };
+    if let (None, Some(two), Some(p)) =
+        (&one, two.as_ref().filter(|b| reference_sphere(b)), &project)
+    {
+        match measured(p).as_slice() {
+            [] => return Ok((None, two.clone())),
+            [b] => return Ok((Some(b.name.clone()), two.clone())),
+            _ => {}
+        }
+    }
+    let auto = match &project {
         None => Some(["1".to_string(), "2".to_string()]),
-        Some(text) => project_arms(&lensbench_project::Project::from_json(&text)?),
+        Some(p) => project_arms(p),
     };
     match (one, two, auto) {
         (one, two, Some([x, y])) => {
@@ -243,13 +260,13 @@ fn arms(src: &dyn lensbench_analysis::Source, a: &InterferenceParams) -> Result<
                 (None, Some(n)) if *n == x => (y, x),
                 _ => (x, y),
             };
-            Ok((one.unwrap_or(dx), two.unwrap_or(dy)))
+            Ok((Some(one.unwrap_or(dx)), two.unwrap_or(dy)))
         }
         _ => {
             let names = [src.states()?, src.beams()?].concat();
             if names.len() < 2 {
                 return Err(Error::Invalid(
-                    "interference overlaps two beams or states, but the project doesn't have two"
+                    "interference overlaps two beams or states, but the project doesn't have two (for the wavefront of one beam, choose the reference sphere: beam2 ref)"
                         .into(),
                 ));
             }
@@ -261,12 +278,17 @@ fn arms(src: &dyn lensbench_analysis::Source, a: &InterferenceParams) -> Result<
     }
 }
 
+/// 迷光でない光束
+fn measured(p: &lensbench_project::Project) -> Vec<&lensbench_project::Beam> {
+    (p.beams.iter())
+        .filter(|b| b.role != Some(lensbench_project::BeamRole::Stray))
+        .collect()
+}
+
 /// プロジェクトの試料光と参照光（[`arms`] の決まり）
 fn project_arms(p: &lensbench_project::Project) -> Option<[String; 2]> {
     use lensbench_project::BeamRole;
-    let beams: Vec<_> = (p.beams.iter())
-        .filter(|b| b.role != Some(BeamRole::Stray))
-        .collect();
+    let beams = measured(p);
     let role = |r| beams.iter().find(|b| b.role == Some(r));
     let pair = match (role(BeamRole::Sample), role(BeamRole::Reference)) {
         (Some(s), Some(r)) => Some([&s.name, &r.name]),
@@ -321,14 +343,18 @@ impl Analysis for Interference {
         let mut notes = Vec::new();
         // 注意: 2 本が同じ系、膜の注意（polarized のときの系の膜の注意、Coatings::notes）
         let mut warnings: Vec<String> = Vec::new();
-        let s1 = src.variant(&beam1, &mut notes)?;
+        let s1 = match &beam1 {
+            Some(b) => std::borrow::Cow::Owned(src.variant(b, &mut notes)?),
+            None => std::borrow::Cow::Borrowed(cx.system),
+        };
+        let s1: &System = &s1;
         let s2 = if reference_sphere(&beam2) {
             None
         } else {
             Some(src.variant(&beam2, &mut notes)?)
         };
-        if let Some(s2) = &s2 {
-            if src.system_hash(&s1)? == src.system_hash(s2)? {
+        if let (Some(s2), Some(beam1)) = (&s2, &beam1) {
+            if src.system_hash(s1)? == src.system_hash(s2)? {
                 warnings.push(format!(
                     "beam 1 ({}) and beam 2 ({}) are the same light (same BS path and values), so the fringes can't show a difference between them",
                     beam1, beam2
@@ -343,10 +369,10 @@ impl Analysis for Interference {
             )));
         }
         let field = FieldSel::Index(a.field - 1);
-        let w = wave(&s1, a.wave)?;
+        let w = wave(s1, a.wave)?;
         let q = a.quantity.name();
         let gap = match &s2 {
-            Some(s2) => interference::chief_gap(&s1, s2, field, w)?,
+            Some(s2) => interference::chief_gap(s1, s2, field, w)?,
             None => None,
         };
         if let Some(g) = gap.filter(|g| a.mode == InterferenceMode::Pupil && g.tilt_size() > TILT) {
@@ -363,7 +389,7 @@ impl Analysis for Interference {
                     xtilt: a.xtilt,
                     ytilt: a.ytilt,
                 };
-                let r = interference::interferogram(&s1, s2.as_ref(), field, w, &o)?;
+                let r = interference::interferogram(s1, s2.as_ref(), field, w, &o)?;
                 let p = r.delta.x().to_vec();
                 let n = p.len();
                 let grid: Vec<f64> = match a.quantity {
@@ -401,7 +427,7 @@ impl Analysis for Interference {
                 };
                 let coat;
                 let pol = if a.polarized {
-                    coat = Coatings::for_system(&s1)?;
+                    coat = Coatings::for_system(s1)?;
                     warnings.extend(coat.notes.iter().cloned());
                     Some(Polarized {
                         sample: InputPol::parse(&a.sample_input)?,
@@ -411,7 +437,7 @@ impl Analysis for Interference {
                 } else {
                     None
                 };
-                let r = interference::detector(&s1, &s2, field, w, &o, pol)?;
+                let r = interference::detector(s1, &s2, field, w, &o, pol)?;
                 let grid: Vec<f64> = match a.quantity {
                     Quantity::Intensity => r.intensity.data().to_vec(),
                     Quantity::Opd => r.opd.data().to_vec(),

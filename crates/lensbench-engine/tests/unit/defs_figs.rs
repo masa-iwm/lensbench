@@ -61,6 +61,28 @@ fn image_sim_rgb() {
     assert!(f.has_content());
 }
 
+/// 図のいちばん細かい線が元の画像の画素より細かいとき、要る高さを図の上の文に出す
+#[test]
+fn image_sim_says_how_high_a_chart_the_finest_lines_need() {
+    let note = |height: usize| {
+        let source = json!({ "width": 2, "height": height, "pixel": 0.001, "limit_lp_mm": 500.0,
+            "finest_lw_ph": 2000.0, "finest_lp_mm": 100.0 });
+        let show = json!({ "white": 1.0, "gamma": 1.0 });
+        let f = image_sim(
+            (2, 1),
+            1.0,
+            [0.0; 2],
+            &[vec![0.0, 1.0]],
+            (show, source),
+            &[],
+            &FigureCx::default(),
+        );
+        format!("{:?}", f.unwrap())
+    };
+    let need = "they need a chart {} pixels high";
+    assert!(note(1080).contains(need) && !note(2000).contains(need));
+}
+
 /// 白にする値とガンマは色だけを変え、カーソルの値と色の帯の上下は元の値のまま
 #[test]
 fn image_sim_display_changes_only_the_colors() {

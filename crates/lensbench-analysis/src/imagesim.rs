@@ -206,9 +206,11 @@ pub struct ImageSimOut {
     pub warnings: Vec<String>,
 }
 
-/// 元の画像の高さ（全体）の既定: 最大の視野（半径）の √2 倍（正方形の画像の角が最大の視野に届く。OpticStudio と同じ）
-pub fn default_field_height(s: &System) -> f64 {
-    s.fields.iter().map(|f| f.x.hypot(f.y)).fold(0.0, f64::max) * std::f64::consts::SQRT_2
+/// 元の画像の高さ（全体）の既定: 画像の角が最大の視野（半径）に届く高さ。width・height は視野に置く画像（回した後）の画素の数。
+/// 正方形なら最大の視野の √2 倍（OpticStudio と同じ）
+pub fn default_field_height(s: &System, width: usize, height: usize) -> f64 {
+    let max = s.fields.iter().map(|f| f.x.hypot(f.y)).fold(0.0, f64::max);
+    2.0 * max / (width as f64 / height as f64).hypot(1.0)
 }
 
 /// 規則的な格子の上の双線形補間（値は格子点ごとの配列、u・v は 0〜n−1 の格子の座標）
@@ -819,9 +821,67 @@ fn geo_kernel(
     Ok((m, k))
 }
 
-/// FFT PSF の格子を検出器の画素（大きさ pixel）の核に積分する（各標本を双線形に置く。和を 1 に）。
-/// 返り値は (一辺 n（奇数）, 行優先の値。行 0 が +y)。核は [`geo_kernel`] と同じく検出器の端から端まで（reach 画素）で
-/// 切り、和は切る前の全部の光で割る（画素が PSF の格子よりずっと細かいとき、核がメモリを使い切らない）
+/// 帯域の限られた補間の窓の半幅 [標本]
+const LANCZOS: f64 = 8.0;
+
+/// ランチョスの補間の重み（標本からの距離 t [標本]。帯域がナイキストより少し下までなら、標本の間の値がほぼ厳密に戻る）
+fn lanczos(t: f64) -> f64 {
+    if t == 0.0 {
+        return 1.0;
+    }
+    if t.abs() >= LANCZOS {
+        return 0.0;
+    }
+    let a = std::f64::consts::PI * t;
+    a.sin() / a * (a / LANCZOS).sin() / (a / LANCZOS)
+}
+
+/// 1 方向の、PSF の標本（位置 xs、等間隔）から核の画素 0〜2 r への重み。標本の間を補間した曲線に、画素の幅の三角形
+/// （元の画素の幅と検出器の画素の幅の畳み込み）を掛けて積分する。返り値は画素ごとの (始めの標本, 重みの列)
+fn kernel_weights(xs: &[f64], pixel: f64, r: usize, sign: f64) -> Vec<(usize, Vec<f64>)> {
+    let step = if xs.len() > 1 { xs[1] - xs[0] } else { 0.0 };
+    // 1 つの標本の幅を q 個の点に分けて積分する（点の間隔を画素の半分以下に）
+    let q = ((2.0 * step.abs() / pixel).ceil() as usize).clamp(1, 4096);
+    let mut rows = vec![(usize::MAX, Vec::new()); 2 * r + 1];
+    for k in 0..xs.len() * q {
+        // 標本の番号で測った点の位置
+        let t = (k as f64 + 0.5) / q as f64 - 0.5;
+        let c = sign * (xs[0] + t * step) / pixel + r as f64;
+        let near = |a: f64| a.clamp(0.0, xs.len() as f64 - 1.0) as usize;
+        // 間隔が画素より細かければ補間は要らない
+        let (i0, h): (usize, Vec<f64>) = if q == 1 {
+            (k, vec![1.0])
+        } else {
+            let (a, b) = ((t - LANCZOS).ceil() as i64, (t + LANCZOS).floor() as i64);
+            let sum: f64 = (a..=b).map(|i| lanczos(t - i as f64)).sum();
+            let (i0, i1) = (near(a as f64), near(b as f64));
+            let h = (i0..=i1).map(|i| lanczos(t - i as f64) / sum).collect();
+            (i0, h)
+        };
+        for (n, w) in [
+            (c.floor(), 1.0 - (c - c.floor())),
+            (c.floor() + 1.0, c - c.floor()),
+        ] {
+            if n < 0.0 || n > (2 * r) as f64 || w == 0.0 {
+                continue;
+            }
+            // 点は標本の順に進むので、始めの標本の番号も順に増える
+            let (first, row) = &mut rows[n as usize];
+            *first = (*first).min(i0);
+            let at = i0 - *first;
+            row.resize(row.len().max(at + h.len()), 0.0);
+            for (v, x) in row[at..].iter_mut().zip(&h) {
+                *v += x * w / q as f64;
+            }
+        }
+    }
+    rows
+}
+
+/// PSF の格子を検出器の画素（大きさ pixel）の核に積分する（和を 1 に）。PSF は瞳の自己相関で帯域が限られ、格子の間隔は
+/// その限界なので、標本の間は帯域の限られた補間で埋める（標本を間隔の幅の四角や点とみなすと、その幅の分だけ余計にぼけるか、
+/// 櫛になる）。返り値は (一辺 n（奇数）, 行優先の値。行 0 が +y)。核は [`geo_kernel`] と同じく検出器の端から端まで
+/// （reach 画素）で切り、和は切る前の全部の光で割る（画素が PSF の格子よりずっと細かいとき、核がメモリを使い切らない）
 #[doc(hidden)]
 pub fn bin_kernel(p: &crate::psf::Psf, pixel: f64, reach: usize) -> (usize, Vec<f64>) {
     let (xs, ys) = (p.i.x(), p.i.y());
@@ -829,32 +889,34 @@ pub fn bin_kernel(p: &crate::psf::Psf, pixel: f64, reach: usize) -> (usize, Vec<
     let r = ((half_w / pixel).ceil() as usize).min(reach) + 1;
     let cut = half_w / pixel > reach as f64;
     let n = 2 * r + 1;
+    let (wx, wy) = (
+        kernel_weights(xs, pixel, r, 1.0),
+        kernel_weights(ys, pixel, r, -1.0),
+    );
+    let value = |v: f64| if v.is_finite() { v } else { 0.0 };
+    // 先に行ごとに x の向きへ、次に列ごとに y の向きへ
+    let across: Vec<Vec<f64>> = (p.i.rows())
+        .map(|row| {
+            (wx.iter())
+                .map(|(i0, w)| {
+                    let v = row.iter().skip(*i0).zip(w);
+                    v.map(|(v, w)| value(*v) * w).sum()
+                })
+                .collect()
+        })
+        .collect();
     let mut k = vec![0.0; n * n];
-    // PSF の標本の間隔が検出器の画素より大きいと点で置くと櫛になるので、標本を q × q に分けて置く
-    let step = if xs.len() > 1 {
-        (xs[1] - xs[0]).abs()
-    } else {
-        0.0
-    };
-    let q = ((2.0 * step / pixel).ceil() as usize).clamp(1, 32);
-    for (row, &y) in p.i.rows().zip(ys) {
-        for (v, &x) in row.iter().zip(xs) {
-            if !v.is_finite() || *v == 0.0 {
-                continue;
-            }
-            for sj in 0..q {
-                for si in 0..q {
-                    let ox = ((si as f64 + 0.5) / q as f64 - 0.5) * step;
-                    let oy = ((sj as f64 + 0.5) / q as f64 - 0.5) * step;
-                    let cx = (x + ox) / pixel + r as f64;
-                    let cy = r as f64 - (y + oy) / pixel;
-                    splat(&mut k, n, n, cx, cy, *v / (q * q) as f64);
-                }
+    for (out, (j0, w)) in k.chunks_exact_mut(n).zip(&wy) {
+        for (row, w) in across.iter().skip(*j0).zip(w) {
+            for (o, v) in out.iter_mut().zip(row) {
+                *o += v * w;
             }
         }
     }
+    // 強度は負にならない（補間の誤差の分を切る）
+    k.iter_mut().for_each(|v| *v = v.max(0.0));
     let tot: f64 = if cut {
-        p.i.rows().flatten().filter(|v| v.is_finite()).sum()
+        p.i.rows().flatten().map(|v| value(*v)).sum()
     } else {
         k.iter().sum()
     };

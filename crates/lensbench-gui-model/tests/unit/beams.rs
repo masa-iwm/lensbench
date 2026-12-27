@@ -176,6 +176,12 @@ fn arms_are_picked_from_the_states_and_beams() {
     assert_eq!(got, want.map(|(a, b, c)| (a, b, c.to_string())));
     assert_ne!(two[1].choice_text("ref"), "ref");
     assert_eq!(two[1].choice_text("s"), "s");
-    assert!(of("interference", json!([])).is_empty());
+    // 状態も光束も無い文書でも、参照球は選べる
+    let none = of("interference", json!([]));
+    assert_eq!(none.len(), 1);
+    assert_eq!(
+        (&*none[0].name, none[0].choices.join(" ")),
+        ("beam2", "ref".into())
+    );
     assert!(of("spot", json!([{"name": "s"}])).is_empty());
 }

@@ -232,7 +232,8 @@ RMS スポット半径・RMS 波面収差を視野・フォーカス・波長に
 デフォルトの瞳上の縞は、光束ごとの主光線と参照球を基準にするので、腕のチルトと光路長の差は縞に出ない（チルトがあれば注意が付く）。チルトの縞は `--mode detector` で見る。
 像面上の 2 本の強度は、偏光なしではどちらも透過率 1 とした値で、分岐比・コーティングは `--polarized` で入る。
 
-`interference --beam2 ref` で参照球との干渉縞（瞳の上、OpticStudio の Interferogram に当たる）。
+`interference --beam2 ref` で参照球との干渉縞（瞳の上、OpticStudio の Interferogram に当たる）。光束の無いプロジェクトで `--beam1` を省くと、
+今のシステム（`--state` を付ければその状態）の波面の縞になり、結果の `beam1` は null。光束が 1 本だけならその光束を使う。
 `interference --mode detector --beams all`（名前をカンマで区切っても）でプロジェクトの光束を 3 本以上でも像面で重ねる
 （多光束の干渉計・裏面反射の重なり。画素ごとに場を足す。偏光なしでは光束ごとの瞳の平均の透過率（コーティング・フレネル・分岐比、解析 `beams` と同じ）を強さにかけ（`beam_weight`）、`--polarized` では電場に入る。`--polarized` の 2 本なら `--beam1`・`--beam2` と同じ）。
 

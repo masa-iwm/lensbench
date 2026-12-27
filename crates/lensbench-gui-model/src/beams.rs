@@ -87,15 +87,19 @@ fn plain(name: String) -> Beam {
     }
 }
 
-/// 干渉縞の 2 つの光束の引数を、文書 p の状態・光束から選ぶ欄にしたもの（ほかの解析・選ぶ物の無い文書では空）
+/// 干渉縞の 2 つの光束の引数を、文書 p の状態・光束から選ぶ欄にしたもの（ほかの解析では空。
+/// 状態も光束も無い文書では、参照の側の参照球だけ）
 pub fn arm_specs(cmd: &str, specs: &[ArgSpec], p: &Project) -> Vec<ArgSpec> {
     let names = (p.states.iter().map(|s| &s.name)).chain(p.beams.iter().map(|b| &b.name));
     let names: Vec<String> = names.cloned().collect();
-    if cmd != INTERFERENCE || names.is_empty() {
+    if cmd != INTERFERENCE {
         return Vec::new();
     }
     let mut out = Vec::new();
     for (k, arm) in ARMS.into_iter().enumerate() {
+        if k == 0 && names.is_empty() {
+            continue;
+        }
         let Some(mut s) = specs.iter().find(|s| s.name == arm).cloned() else {
             continue;
         };

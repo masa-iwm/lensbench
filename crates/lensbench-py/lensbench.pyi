@@ -851,7 +851,7 @@ class System:
 
     def image_sim(self, image: Any, *, field_height: float | None = None, psf_grid: tuple[int, int] = ..., aberrations: str = "diffraction", pixel: float | None = None, size: tuple[int, int] | None = None, relative_illumination: bool = True, rgb_waves: tuple[int, int, int] | None = None, wave: int | None = None, pupil: int | None = None, psf_points: int | None = None, map_grid: int = 17, field: int | None = None, flip_source: str = "none", rotate: int = 0, flip_image: str = "none", threads: int | None = None) -> dict[str, Any]:
         """Image simulation (as OpticStudio's Image Simulation): places image ((height, width) gray or (height, width, 3) RGB, row 0 at the top = field +y)
-        in the object field, field_height (full height in field units; √2 × the largest field if omitted) high and centered on the axis (or on field, a field number from 1;
+        in the object field, field_height (full height in field units; the corners reach the largest field if omitted) high and centered on the axis (or on field, a field number from 1;
         the detector is then centered on its chief ray image), and images it onto a detector with the chief ray positions (distortion, lateral color), relative illumination and, with aberrations="diffraction" the FFT PSF (or "geometric", the ray density of a pupil grid, or "huygens", the Huygens PSF) on a
         psf_grid of fields (interpolated between them). Gray uses all weighted wavelengths (or wave, from 1), RGB one wavelength per channel (rgb_waves, from 1; the
         wavelengths 1 to 3, shortest as B, if omitted). pixel is the detector pixel [lens units] (the on-axis image of one source pixel if omitted), size
@@ -2068,8 +2068,9 @@ def catalog_search(lens_catalogs: Sequence[_StrPath], kinds: Sequence[str] | Non
 
 def chart_image(name: str, height: int | None = None) -> NDArray[np.float64]:
     """Built-in chart of the image simulation as an array: name is "grid" ((height, width), white lines on black), "color-grid" (RGB), "points" (RGB, white points on black),
-    "checker", "usaf-1951" (three-bar targets with the spacing of the USAF 1951 target) or "gray-steps". height is the number of rows (if omitted, enough for the
-    finest lines of the chart). Values are 0 to 1, row 0 at the top; pass the array to System.image_sim
+    "checker", "usaf-1951" (three-bar targets with the spacing of the USAF 1951 target), "gray-steps"
+    or "iso-12233-style" (resolution chart, 16:9, modeled on the ISO 12233:2000 chart; it does not conform to the standard). height is the number of rows (if omitted, 1280 for
+    usaf-1951, 1080 for iso-12233-style and 512 for the others; lines finer than this many LW/PH turn gray). Values are 0 to 1, row 0 at the top; pass the array to System.image_sim
     """
 
 

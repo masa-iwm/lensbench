@@ -48,8 +48,9 @@ fn flip_of(name: &str, x: &str) -> PyResult<Flip> {
 }
 
 /// Built-in chart of the image simulation as an array: name is "grid" ((height, width), white lines on black), "color-grid" (RGB), "points" (RGB, white points on black),
-/// "checker", "usaf-1951" (three-bar targets with the spacing of the USAF 1951 target) or "gray-steps". height is the number of rows (if omitted, enough for the
-/// finest lines of the chart). Values are 0 to 1, row 0 at the top; pass the array to System.image_sim
+/// "checker", "usaf-1951" (three-bar targets with the spacing of the USAF 1951 target), "gray-steps"
+/// or "iso-12233-style" (resolution chart, 16:9, modeled on the ISO 12233:2000 chart; it does not conform to the standard). height is the number of rows (if omitted, 1280 for
+/// usaf-1951, 1080 for iso-12233-style and 512 for the others; lines finer than this many LW/PH turn gray). Values are 0 to 1, row 0 at the top; pass the array to System.image_sim
 #[pyfunction]
 #[pyo3(signature = (name, height=None))]
 fn chart_image<'py>(
@@ -154,10 +155,11 @@ pub(crate) fn run<'py>(
             )));
         }
     };
+    let (sw, sh) = if a.rotate % 180 == 90 { (h, w) } else { (w, h) };
     let o = ImageSimOpts {
         field_height: a
             .field_height
-            .unwrap_or_else(|| core::default_field_height(s)),
+            .unwrap_or_else(|| core::default_field_height(s, sw, sh)),
         psf_grid: a.psf_grid,
         map_grid: a.map_grid,
         pupil: a.pupil,

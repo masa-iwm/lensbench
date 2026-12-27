@@ -3,6 +3,7 @@
 //! 線の細かさは、画像の高さに入る線の数 LW/PH（白と黒を別々に数える）で表す。像面での 1 mm あたりの線の組の数は、画像の高さの
 //! 像が H mm のとき LW/PH ÷ (2 H)。
 
+pub mod iso12233;
 pub mod raster;
 
 use crate::imagesim::SimImage;
@@ -26,6 +27,8 @@ pub enum Chart {
     Usaf1951,
     /// 明るさの階段
     GraySteps,
+    /// ISO 12233:2000 の図の形を参考にした図（16:9。[`iso12233`]）
+    Iso12233Style,
 }
 
 /// [`Chart::Grid`] の座標の一辺（1 単位が 512 画素で描いたときの 1 画素）
@@ -38,13 +41,14 @@ const USAF_GROUPS: usize = 5;
 const POINTS: usize = 9;
 
 impl Chart {
-    pub const ALL: [Chart; 6] = [
+    pub const ALL: [Chart; 7] = [
         Chart::Grid,
         Chart::ColorGrid,
         Chart::Points,
         Chart::Checker,
         Chart::Usaf1951,
         Chart::GraySteps,
+        Chart::Iso12233Style,
     ];
 
     /// 名前（CLI・serve・Python）
@@ -56,6 +60,7 @@ impl Chart {
             Chart::Checker => "checker",
             Chart::Usaf1951 => "usaf-1951",
             Chart::GraySteps => "gray-steps",
+            Chart::Iso12233Style => "iso-12233-style",
         }
     }
 
@@ -63,10 +68,12 @@ impl Chart {
         Chart::ALL.into_iter().find(|c| c.name() == name)
     }
 
-    /// 高さの画素の数の既定（いちばん細かい線が 1 画素より細くならない大きさ）
+    /// 高さの画素の数の既定（いちばん細かい線が 1 画素より細くならない大きさ。[`Chart::Iso12233Style`] は
+    /// [`iso12233::FINEST`] 画素だと計算が重いので、1920 × 1080 にして、それより細かい線は灰色につぶす）
     pub fn default_height(self) -> usize {
         match self {
             Chart::Usaf1951 => 1280,
+            Chart::Iso12233Style => 1080,
             _ => 512,
         }
     }
@@ -77,16 +84,26 @@ impl Chart {
             Chart::Grid | Chart::ColorGrid => Some(GRID / 2.0),
             Chart::Checker => Some(8.0),
             Chart::Usaf1951 => Some(usaf_lw_ph(USAF_GROUPS - 1, 6)),
+            Chart::Iso12233Style => Some(iso12233::FINEST),
             Chart::Points | Chart::GraySteps => None,
         }
     }
 
-    /// 高さ height 画素の画像に描く
+    /// 幅 ÷ 高さ
+    fn aspect(self) -> f64 {
+        match self {
+            Chart::Iso12233Style => iso12233::W / iso12233::H,
+            _ => 1.0,
+        }
+    }
+
+    /// 高さ height 画素の画像に描く（幅は図の縦横比から。1 画素に満たない端数は丸める）
     pub fn draw(self, height: usize) -> Result<SimImage> {
         if height < 16 {
             invalid!("chart height {height}: give 16 pixels or more");
         }
         let n = height;
+        let w = (n as f64 * self.aspect()).round() as usize;
         let (unit, base, layers, gray) = match self {
             Chart::Grid => (GRID, 0.0, grid(false), true),
             Chart::ColorGrid => (GRID, 0.0, grid(true), false),
@@ -94,19 +111,20 @@ impl Chart {
             Chart::Checker => (8.0, 0.0, checker(), true),
             Chart::Usaf1951 => (1.0, 1.0, usaf(), true),
             Chart::GraySteps => (1.0, 0.0, gray_steps(), true),
+            Chart::Iso12233Style => (iso12233::H, 1.0, iso12233::layers(), true),
         };
         // 塗る間の差分の配列と、チャンネルごとの値
         let nc = if gray { 1 } else { 3 };
         lensbench_core::mem::need(
             lensbench_core::mem::size::F64
                 .saturating_mul(nc + 1)
-                .saturating_mul(lensbench_core::mem::area(n + 2, n)),
+                .saturating_mul(lensbench_core::mem::area(w + 2, n)),
             "chart image",
         )?;
         Ok(SimImage {
-            width: n,
+            width: w,
             height: n,
-            channels: raster::paint((n, n), n as f64 / unit, [base; 3], &layers, gray),
+            channels: raster::paint((w, n), n as f64 / unit, [base; 3], &layers, gray),
         })
     }
 }

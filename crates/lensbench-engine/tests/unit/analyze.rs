@@ -104,6 +104,47 @@ fn fringes(f: &std::path::Path, more: serde_json::Value) -> Result<serde_json::V
     r
 }
 
+/// 参照球との縞は光束が 1 本で足りる: 光束の無いプロジェクトは今のシステム（選んだ状態）、1 本ならその光束。
+/// 波面の RMS は `wavefront` と同じ
+#[test]
+fn fringes_with_the_reference_sphere_need_one_beam() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let glass = root.join("tests/glass").display().to_string();
+    let run = |file: &str, state: Option<&str>| {
+        let s = Session::new();
+        let file = root.join("examples/projects").join(file);
+        let load =
+            json!({ "file": file.display().to_string(), "glass_dirs": [glass], "state": state });
+        s.call("load", &load, Some(1)).unwrap();
+        let ask = |q| s.call("analyze", &q, Some(1)).unwrap();
+        let f = ask(json!({ "cmd": "interference", "beam2": "ref" }));
+        let w = ask(json!({ "cmd": "wavefront", "field": 1 })).to_string();
+        let rms = f["rms_waves"].as_f64().unwrap();
+        assert!(
+            rms > 0.0 && w.contains(&format!("\"rms\":{rms}")),
+            "{rms}: {w}"
+        );
+        assert!(f["beam1"].is_null() && f["beam2"].is_null());
+        rms
+    };
+    run("P1_tilted.json", None);
+    let p: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(root.join("examples/projects/P6_states_focus_group.json"))
+            .unwrap(),
+    )
+    .unwrap();
+    let last = p["states"].as_array().unwrap().last().unwrap()["name"].clone();
+    let (base, state) = (
+        run("P6_states_focus_group.json", None),
+        run("P6_states_focus_group.json", last.as_str()),
+    );
+    assert_ne!(base, state);
+    // 光束が 1 本ならその光束
+    let one = json!({ "states": [], "beams": [{ "name": "a", "path": "RT" }] });
+    let v = fringes(&twyman(0.0, 0.0, one), json!({ "beam2": "ref" })).unwrap();
+    assert_eq!(v["beam1"], "a");
+}
+
 /// 光束を省くと、2 つの状態・役割のある光束・2 本の光束から選ぶ。決まらなければ選べる名前を言う
 #[test]
 fn fringes_choose_the_two_arms() {

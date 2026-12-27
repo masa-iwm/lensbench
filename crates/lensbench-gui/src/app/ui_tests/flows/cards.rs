@@ -1058,6 +1058,22 @@ fn flow_interferometer_set_takes_the_two_states() {
     assert_eq!([&r["beam1"], &r["beam2"]], ["reference arm", "test arm"]);
 }
 
+/// 状態も光束も無い文書でも、「2 光束の干渉縞」の光束 2 に参照球を選ぶと、波面の縞が出る
+#[test]
+fn flow_fringes_with_the_reference_sphere_without_beams() {
+    let mut d = Drive::new("reference sphere", open("examples/projects/P1_tilted.json"));
+    d.add_analysis("Two-beam fringes");
+    d.settle_rest();
+    d.press("Two-beam fringes");
+    d.choose("Beam 2 (reference)", 0, "Reference sphere (on the pupil)");
+    d.settle_rest();
+    d.expect_result("interference");
+    let (_, r, _) = d.result("interference").expect("the fringes");
+    let r = r.expect("a value");
+    assert_eq!(r["mode"], "pupil");
+    assert!(r["rms_waves"].as_f64().unwrap() > 0.0);
+}
+
 /// 計算できなかったカードを閉じると、下の行の誤りも消える（ほかの誤りは残る）
 #[test]
 fn flow_closing_a_card_clears_its_error() {

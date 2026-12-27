@@ -301,6 +301,23 @@ fn image_simulation_display_leaves_the_values() {
     assert_eq!(b["display"], json!({ "white": b["max"], "gamma": 2.2 }));
 }
 
+/// 視野の高さを省くと、縦横比によらず画像の角が最大の視野に届く（正方形は √2 倍、回すと縦横が入れ替わる）
+#[test]
+fn image_simulation_corners_reach_the_largest_field() {
+    let height = |chart: &str, rotate: u32| {
+        let v = image_sim(
+            json!({ "chart": chart, "chart_height": 90, "rotate": rotate, "psf_x": 1,
+            "psf_y": 1, "map_grid": 3, "aberrations": "none" }),
+        );
+        v["field_height"].as_f64().unwrap()
+    };
+    let max = height("grid", 0) / 2f64.sqrt();
+    for (rotate, w, h) in [(0, 16.0f64, 9.0f64), (90, 9.0, 16.0)] {
+        let fh = height("iso-12233-style", rotate);
+        assert!((fh / 2.0 * (w / h).hypot(1.0) - max).abs() < 1e-9 * max);
+    }
+}
+
 /// 図の細かさを像面の 1 mm あたりの線の組の数で出す: 1 画素の線は 1 / (2 × 像での画素)、図を大きく描いても
 /// 同じ LW/PH の線は同じ値
 #[test]

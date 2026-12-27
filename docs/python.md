@@ -25,6 +25,8 @@
 
 ### 変更履歴
 
+- **6.2**: 足したもの: `lensbench.chart_image` の図 `"iso-12233-style"`。変えたもの: `System.image_sim` で省いた `field_height` を、画像の角が最大の
+  視野に届く高さに（正方形の画像では同じ）
 - **6.1**: 足したもの: `lensbench.chart_image(name, height=None)`（イメージシミュレーションの元画像の組み込みの図を配列に）、
   `System.image_sim` の返り値の `source_pixel`（元の 1 画素の軸上の像の大きさ）。変えたもの: `System.image_sim` の `psf_points` の
   デフォルトを `64` から `None`（PSF の広がりから 64〜512 を選ぶ）に

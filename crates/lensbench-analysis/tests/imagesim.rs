@@ -442,7 +442,7 @@ fn far_out_of_focus_uses_the_geometric_psf() {
     let s = zmx::load_with(&root.join("tests/double_pass/P4_double_pass.zmx"), &opt).unwrap();
     let src = gray(32, 32, |_, _| 1.0);
     let base = ImageSimOpts {
-        field_height: lensbench_analysis::imagesim::default_field_height(&s),
+        field_height: lensbench_analysis::imagesim::default_field_height(&s, 32, 32),
         psf_grid: (2, 2),
         map_grid: 3,
         relative_illumination: false,
@@ -524,4 +524,79 @@ fn psf_grid_follows_the_spread_and_warns_once() {
     let peak = big.image.channels[0].iter().copied().fold(0.0, f64::max);
     let (near, far) = (d(&auto.image, &big.image), d(&small.image, &big.image));
     assert!(near < 0.01 * peak && near < far, "{near} {far} {peak}");
+}
+
+/// 斜めのエッジから求めた MTF（傾けた縁の像を縁に垂直な位置に並べ直し、微分してフーリエ変換）が、収差の無い F/5 の系の
+/// 回折 MTF になる。傾きは ISO 12233:2000 の形の図の棒と同じ 1 : 10
+#[test]
+fn slanted_edge_gives_the_diffraction_mtf() {
+    use lensbench_analysis::charts::raster::{paint, Layer};
+    let s = load("D0");
+    let n = 400;
+    let mut l = Layer::gray(1.0);
+    let c = n as f64 / 2.0;
+    l.polys.push(vec![
+        [c + c / 10.0, 0.0],
+        [n as f64, 0.0],
+        [n as f64, n as f64],
+        [c - c / 10.0, n as f64],
+    ]);
+    let src = SimImage {
+        width: n,
+        height: n,
+        channels: paint((n, n), 1.0, [0.0; 3], &[l], true),
+    };
+    let o = ImageSimOpts {
+        field_height: 0.2, // 元の 1 画素の像が 0.44 µm（回折の遮断の周期 2.9 µm より十分細かい）
+        psf_grid: (1, 1),
+        map_grid: 3,
+        relative_illumination: false,
+        wave: Some(s.primary),
+        psf_points: Some(512),
+        ..Default::default()
+    };
+    let r = image_sim(&s, &src, &o).unwrap();
+    let (im, p) = (&r.image.channels[0], r.pixel);
+    // 縁に垂直な距離 [画素] を 1/8 画素ずつに分けて平均する
+    let (over, reach) = (8.0, 100.0);
+    let cos = 1.0 / 1.01f64.sqrt();
+    let m = (2.0 * reach * over) as usize;
+    let mut edge = vec![(0.0, 0); m];
+    for j in 80..n - 80 {
+        for i in 80..n - 80 {
+            let d = ((i as f64 + 0.5 - c) + (j as f64 + 0.5 - c) / 10.0) * cos;
+            let k = ((d + reach) * over).floor();
+            if k >= 0.0 && k < m as f64 {
+                let e = &mut edge[k as usize];
+                *e = (e.0 + im[j * n + i], e.1 + 1);
+            }
+        }
+    }
+    let edge: Vec<f64> = edge.iter().map(|e| e.0 / e.1 as f64).collect();
+    let freqs: Vec<f64> = (1..=9).map(|k| 34.0 * k as f64).collect();
+    let want = lensbench_analysis::analysis::mtf(
+        &s,
+        lensbench_core::system::FieldSel::Index(0),
+        lensbench_core::Waves::One(s.primary),
+        None,
+        &freqs,
+    )
+    .unwrap();
+    for (f, want) in freqs.iter().zip(&want.tan) {
+        let (mut re, mut im) = (0.0, 0.0);
+        for (k, e) in edge.windows(2).enumerate() {
+            let a = std::f64::consts::TAU * f * p * k as f64 / over;
+            re += (e[1] - e[0]) * a.cos();
+            im += (e[1] - e[0]) * a.sin();
+        }
+        // 元の画素と検出器の画素（どちらも一辺 p の正方形）の分と、差分を取った間隔の分を割る。明るい側と暗い側の
+        // 差は 1（遠くへ広がった光の分も入れて）
+        let sinc = |x: f64| {
+            let x = std::f64::consts::PI * x;
+            x.sin() / x
+        };
+        let square = sinc(f * p * cos) * sinc(f * p * cos / 10.0);
+        let got = re.hypot(im) / (square * square * sinc(f * p / over));
+        assert!((got - want).abs() < 4e-3, "{f} lp/mm: {got} {want}");
+    }
 }

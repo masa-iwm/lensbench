@@ -104,6 +104,28 @@ pub fn digits_width(text: &str, h: f64) -> f64 {
     text.chars().map(|c| digit_step(c) * h).sum()
 }
 
+/// 凸の多角形を長方形 [x0, x1] × [y0, y1] で切る（重ならなければ空）
+pub fn clip(p: &[P], x0: f64, y0: f64, x1: f64, y1: f64) -> Vec<P> {
+    let mut p = p.to_vec();
+    // (座標の軸, 境目, 残す向き)
+    for (k, c, s) in [(0, x0, 1.0), (0, x1, -1.0), (1, y0, 1.0), (1, y1, -1.0)] {
+        let mut out = Vec::with_capacity(p.len() + 1);
+        for i in 0..p.len() {
+            let (a, b) = (p[i], p[(i + 1) % p.len()]);
+            let (da, db) = (s * (a[k] - c), s * (b[k] - c));
+            if da >= 0.0 {
+                out.push(a);
+            }
+            if (da > 0.0 && db < 0.0) || (da < 0.0 && db > 0.0) {
+                let t = da / (da - db);
+                out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+            }
+        }
+        p = out;
+    }
+    p
+}
+
 /// 数字の画（幅 1・高さ 1 の枠、y は下）
 fn strokes(c: char) -> Vec<Vec<P>> {
     let (l, r, t, m, b) = (0.0, 1.0, 0.0, 0.5, 1.0);
@@ -200,37 +222,50 @@ fn edge(acc: &mut [f64], (w, h): (usize, usize), a: P, b: P, sign: f64) {
     if y0 >= y1 {
         return;
     }
+    let x = |y: f64| a[0] + (y - a[1]) * slope;
+    // 画像の左右の端を横切る y（そこで分け、外の部分は端に沿う辺にする）
+    let side = [0.0, w as f64].map(|c| match slope {
+        0.0 => y0,
+        _ => a[1] + (c - a[0]) / slope,
+    });
     for j in y0 as usize..(y1.ceil() as usize).min(h) {
         let (t, u) = (y0.max(j as f64), y1.min(j as f64 + 1.0));
-        let x = |y: f64| (a[0] + (y - a[1]) * slope).clamp(0.0, w as f64);
-        let (xa, xb) = (x(t), x(u));
-        let (lo, hi) = (xa.min(xb), xa.max(xb));
-        let d = dir * (u - t);
+        let mut cuts = [t, side[0].clamp(t, u), side[1].clamp(t, u), u];
+        cuts.sort_by(f64::total_cmp);
         let line = &mut acc[j * (w + 2)..(j + 1) * (w + 2)];
-        // 画素 i までの右側の面積の累計の差を足す。累計は、辺が [lo, hi] に一様に広がるとしたときの
-        // ∫ (i + 1 − x) dx（画素の中では二次式）
-        let cum = |i: f64| -> f64 {
-            // x ≤ i の部分の、i までの長さの平均
-            if i <= lo {
-                0.0
-            } else if i >= hi {
-                i - 0.5 * (lo + hi)
-            } else {
-                (i - lo) * (i - lo) / (2.0 * (hi - lo))
-            }
-        };
-        let (i0, i1) = (
-            lo.floor() as usize,
-            hi.ceil().max(lo.floor() + 1.0) as usize,
-        );
-        let (mut before, mut last) = (0.0, 0.0);
-        for (i, v) in line.iter_mut().enumerate().take(i1 + 1).skip(i0) {
-            // 画素 i の覆う割合 = cum(i + 1) − cum(i)。差分にして足す
-            let c = cum(i as f64 + 1.0);
-            let cover = c - before;
-            *v += d * (cover - last);
-            before = c;
-            last = cover;
+        for q in cuts.windows(2).filter(|q| q[0] < q[1]) {
+            let at = |y: f64| x(y).clamp(0.0, w as f64);
+            piece(line, at(q[0]), at(q[1]), dir * (q[1] - q[0]));
         }
+    }
+}
+
+/// 1 行の中の辺の一部（x が xa〜xb に一様に広がる、高さと符号が d）の右側の面積を差分に足す
+fn piece(line: &mut [f64], xa: f64, xb: f64, d: f64) {
+    let (lo, hi) = (xa.min(xb), xa.max(xb));
+    // 画素 i までの右側の面積の累計の差を足す。累計は、辺が [lo, hi] に一様に広がるとしたときの
+    // ∫ (i + 1 − x) dx（画素の中では二次式）
+    let cum = |i: f64| -> f64 {
+        // x ≤ i の部分の、i までの長さの平均
+        if i <= lo {
+            0.0
+        } else if i >= hi {
+            i - 0.5 * (lo + hi)
+        } else {
+            (i - lo) * (i - lo) / (2.0 * (hi - lo))
+        }
+    };
+    let (i0, i1) = (
+        lo.floor() as usize,
+        hi.ceil().max(lo.floor() + 1.0) as usize,
+    );
+    let (mut before, mut last) = (0.0, 0.0);
+    for (i, v) in line.iter_mut().enumerate().take(i1 + 1).skip(i0) {
+        // 画素 i の覆う割合 = cum(i + 1) − cum(i)。差分にして足す
+        let c = cum(i as f64 + 1.0);
+        let cover = c - before;
+        *v += d * (cover - last);
+        before = c;
+        last = cover;
     }
 }

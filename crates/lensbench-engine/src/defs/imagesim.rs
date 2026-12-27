@@ -69,6 +69,9 @@ pub(super) enum ChartP {
     Usaf1951,
     /// Steps of brightness from 0 to 1
     GraySteps,
+    /// Resolution chart (16:9) modeled on the ISO 12233:2000 chart: wedges, slanted edges and bars of 100 to 2000 LW/PH (not a chart that conforms to the standard)
+    #[serde(rename = "iso-12233-style")]
+    Iso12233Style,
 }
 
 impl From<ChartP> for Chart {
@@ -80,6 +83,7 @@ impl From<ChartP> for Chart {
             ChartP::Checker => Chart::Checker,
             ChartP::Usaf1951 => Chart::Usaf1951,
             ChartP::GraySteps => Chart::GraySteps,
+            ChartP::Iso12233Style => Chart::Iso12233Style,
         }
     }
 }
@@ -104,10 +108,10 @@ pub(super) struct ImageSimParams {
     pub input: Option<PathBuf>,
     /// Built-in chart used as the source image when no file is given
     pub chart: ChartP,
-    /// Height of the built-in chart [pixels] (if omitted, enough for its finest lines: 1280 for usaf-1951, 512 for the others)
+    /// Height of the built-in chart [pixels] (if omitted, 1280 for usaf-1951, 1080 for iso-12233-style, 512 for the others). Lines finer than this many LW/PH turn gray (the finest of iso-12233-style need 2000)
     #[schemars(extend("x-min" = 16))]
     pub chart_height: Option<usize>,
-    /// Full height of the source image in field units (√2 × the largest field if omitted, so that the corners reach the largest field, as in OpticStudio). The image is centered on the axis (or on the field given by field); row 0 (top) is +y
+    /// Full height of the source image in field units (if omitted, the corners reach the largest field: √2 × the largest field for a square image, as in OpticStudio). The image is centered on the axis (or on the field given by field); row 0 (top) is +y
     pub field_height: Option<f64>,
     /// PSF grid points across the image in x (the PSF is interpolated between them)
     #[schemars(extend("x-min" = 1))]
@@ -328,9 +332,6 @@ impl Analysis for ImageSim {
             let gamma = p.gamma;
             return Err(Error::Invalid(format!("gamma {gamma}: must be positive")));
         }
-        let fh = p
-            .field_height
-            .unwrap_or_else(|| lensbench_analysis::imagesim::default_field_height(s));
         let channel_waves = match &p.rgb_waves {
             None => None,
             Some(v) if v.len() == 3 && v.iter().all(|&w| w >= 1) => {
@@ -363,12 +364,15 @@ impl Analysis for ImageSim {
                 )));
             }
         };
-        // 回した後の元の画像の大きさ（検出器の画素の数の既定）
+        // 回した後の元の画像の大きさ（視野での高さと検出器の画素の数の既定）
         let (sw, sh) = if matches!(rotate, Rotate::R90 | Rotate::R270) {
             (src.height, src.width)
         } else {
             (src.width, src.height)
         };
+        let fh = p
+            .field_height
+            .unwrap_or_else(|| lensbench_analysis::imagesim::default_field_height(s, sw, sh));
         // 省いた画素の大きさ・数は、像面の検出器のセンサから
         let mut warnings = Vec::new();
         if lensbench_core::seidel::field_by_ray(s) {

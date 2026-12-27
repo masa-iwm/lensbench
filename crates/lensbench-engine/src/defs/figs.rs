@@ -367,10 +367,19 @@ pub fn image_sim(
         source["finest_lw_ph"].as_f64(),
         source["finest_lp_mm"].as_f64(),
     ) {
-        notes.push(Text::of(
-            "Finest lines of the chart: {} LW/PH ({} lp/mm in the image)",
-            vec![sig(f, 4).into(), sig(l, 4).into()],
-        ));
+        let (lw, lp) = (sig(f, 4).into(), sig(l, 4).into());
+        // 元の画像の画素より細かい線は、画像の中で灰色につぶれている
+        notes.push(if source["height"].as_f64().is_some_and(|h| h < f.floor()) {
+            Text::of(
+                "Finest lines of the chart: {} LW/PH ({} lp/mm in the image); they need a chart {} pixels high",
+                vec![lw, lp, format!("{:.0}", f.ceil()).into()],
+            )
+        } else {
+            Text::of(
+                "Finest lines of the chart: {} LW/PH ({} lp/mm in the image)",
+                vec![lw, lp],
+            )
+        });
     }
     if let (Some(p), Some(l)) = (source["pixel"].as_f64(), source["limit_lp_mm"].as_f64()) {
         notes.push(Text::of(
