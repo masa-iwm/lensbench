@@ -607,6 +607,39 @@ fn only_an_exposed_male_thread_is_read() {
     near(&threads(&stepped).0, "C-Mount", true, 4.0);
 }
 
+/// 外径の差が 0.04 mm の SM1（26.289）と M26.25×0.75 は、近い方に読む。M26.25 のメスは外径の円柱だけで、
+/// 内径（25.55 など、1 インチの素子の素の穴と同じ）では読まない
+#[test]
+fn m26_25_is_not_sm1() {
+    for (d, want) in [(26.289, "SM1"), (26.25, "M26.25x0.75")] {
+        let tube = solid(&[
+            (0.0, 0.0, 0.0, 7.0, 15.0, false),
+            (0.0, 0.0, 7.0, 13.5, d / 2.0, false),
+            (0.0, 0.0, 0.0, 6.0, d / 2.0, true),
+            (0.0, 0.0, 6.0, 13.5, 11.0, true),
+        ]);
+        let f = lensbench_catalog::step::read_step(&tube, None)
+            .unwrap()
+            .frame
+            .unwrap();
+        let ends = [f.front_thread.clone(), f.back_thread.clone()].map(|t| {
+            let t = t.unwrap();
+            (t.thread, t.male)
+        });
+        assert_eq!(ends, [(want.into(), false), (want.into(), true)], "{f:?}");
+        assert_eq!((f.thread.as_str(), f.holds.unwrap().diameter), (want, 25.4));
+    }
+    let bore = [lensbench_project::BoreSpec {
+        z0: 0.0,
+        z1: 10.0,
+        diameter: 25.5,
+    }];
+    assert_eq!(
+        lensbench_catalog::step::geom::measure::pick_hold(&bore).0,
+        ""
+    );
+}
+
 /// メスのねじの長さは、同じ径の内壁が端から続くところまで（短い輪の内壁と本体の長い内壁が同じ径でも、面の並びに
 /// よらず本体の長さ）
 #[test]

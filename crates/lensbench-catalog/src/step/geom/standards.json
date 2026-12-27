@@ -5,6 +5,7 @@
     { "name": "SM1", "major_mm": 26.289, "pitch_mm": 0.635, "holds_mm": 25.4, "female_major": true },
     { "name": "SM2", "major_mm": 51.689, "pitch_mm": 0.635, "holds_mm": 50.8, "female_major": true },
     { "name": "SM3", "major_mm": 77.089, "pitch_mm": 0.635, "holds_mm": 76.2, "female_major": true },
+    { "name": "M26.25x0.75", "major_mm": 26.25, "pitch_mm": 0.75, "holds_mm": 25.4, "female_major": true, "female_minor": false },
     { "name": "C-Mount", "major_mm": 25.4, "pitch_mm": 0.79375, "holds_mm": 0.0, "female_major": false }
   ]
 }

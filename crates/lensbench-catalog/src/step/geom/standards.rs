@@ -7,7 +7,8 @@ use std::sync::OnceLock;
 
 /// 光学部品のねじ（名前、ねじの外径（メスの谷の径）[mm]、ピッチ [mm]、入る素子の径 [mm]（0 は素子を入れない
 /// ねじ）、メスを外径の円柱でも判定するか（C マウントの外径 25.4 mm は 1 インチの素子の穴と区別できないので、
-/// 端のねじで、奥にねじの逃げの溝（外径より太い短い穴）のあるときだけ））
+/// 端のねじで、奥にねじの逃げの溝（外径より太い短い穴）のあるときだけ））、メスを山の径（内径）の円柱でも判定するか
+/// （M26.25×0.75 の内径は、1 インチの素子の素の穴と区別できない）
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[doc(hidden)]
@@ -21,6 +22,8 @@ pub struct Thread {
     pub holds: f64,
     #[serde(default = "yes")]
     pub female_major: bool,
+    #[serde(default = "yes")]
+    pub female_minor: bool,
 }
 
 fn yes() -> bool {

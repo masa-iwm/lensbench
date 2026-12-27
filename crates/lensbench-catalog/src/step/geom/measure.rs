@@ -47,25 +47,29 @@ fn hold_fits(d: f64, hold: f64) -> bool {
 const ROD_HOLES: usize = 4;
 
 impl Thread {
-    /// 円柱の直径 `d` [mm] がこのねじか。STEP のねじは外径の円柱で描かれる（Thorlabs）か、メスは山の径（内径）の
-    /// 円柱で描かれる（Edmund。外径 − 0.96 ピッチほど）。メスの内径は基準の内径（外径 − 1.0825 ピッチ）から
-    /// 外径 − 0.9 ピッチまで
-    fn fits(&self, d: f64, female: bool, relief: bool) -> bool {
-        ((!female || self.female_major || relief) && (self.major - d).abs() <= 0.05)
-            || (female
-                && d >= self.major - 1.0825 * self.pitch - 0.05
-                && d <= self.major - 0.9 * self.pitch)
+    /// 円柱の直径 `d` [mm] がこのねじなら、描かれているはずの径との差 [mm]。STEP のねじは外径の円柱で描かれる（Thorlabs）か、
+    /// メスは山の径（内径）の円柱で描かれる（Edmund。外径 − 0.96 ピッチほど）。メスの内径は基準の内径（外径 − 1.0825 ピッチ）から
+    /// 外径 − 0.9 ピッチまで（幅の中は差 0）
+    fn misfit(&self, d: f64, female: bool, relief: bool) -> Option<f64> {
+        let off = (self.major - d).abs();
+        if (!female || self.female_major || relief) && off <= 0.05 {
+            return Some(off);
+        }
+        (female
+            && self.female_minor
+            && d >= self.major - 1.0825 * self.pitch - 0.05
+            && d <= self.major - 0.9 * self.pitch)
+            .then_some(0.0)
     }
 }
 
-/// 直径 `d` [mm] のねじ（規格の表 [`standards`] の順に最初に合うもの）。`relief` は穴の並びがねじの逃げの溝を
-/// 持つか（[`relief_next_to`]）。表は [`measure`] の始めに読めることを確かめる
+/// 直径 `d` [mm] のねじ（規格の表 [`standards`] のうち、径の最も近いもの。同じなら表の順。SM1 の外径 26.289 mm と M26.25 は
+/// 0.04 mm しか違わない）。`relief` は穴の並びがねじの逃げの溝を持つか（[`relief_next_to`]）。表は [`measure`] の始めに読めることを確かめる
 fn thread_fits(d: f64, female: bool, relief: &dyn Fn(f64) -> bool) -> Option<&'static Thread> {
-    standards()
-        .ok()?
-        .threads
-        .iter()
-        .find(|t| t.fits(d, female, relief(t.major)))
+    let fits = standards().ok()?.threads.iter();
+    fits.filter_map(|t| Some((t, t.misfit(d, female, relief(t.major))?)))
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .map(|x| x.0)
 }
 
 /// 穴の並び（mm）で、直径 `major` の穴のとなりに、それより太い（1.1 mm まで）短い（2 mm まで）穴があるか

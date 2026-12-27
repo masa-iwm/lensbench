@@ -18,7 +18,7 @@ fn built_in_table_and_extension() {
     )
     .unwrap();
     s.extend(add);
-    assert_eq!(s.threads.len(), 6);
+    assert_eq!(s.threads.len(), 7);
     assert_eq!(
         s.threads.iter().find(|t| t.name == "SM1").unwrap().major,
         26.3
