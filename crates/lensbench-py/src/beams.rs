@@ -109,6 +109,11 @@ pub(crate) fn beam_table(
     )
 }
 
+/// 解析の設定（キーワード引数）を JSON に
+pub(crate) fn settings(d: Option<&Bound<'_, pyo3::types::PyDict>>) -> PyResult<Value> {
+    d.map_or(Ok(Value::Null), |d| crate::pyjson::from_py(d.as_any()))
+}
+
 /// 登録簿の解析をファイルの系で走らせる（`System.beam_table`・`System.run_file`、CLI のサブコマンドと同じ）:
 /// プロジェクトはほかの光束・経路・構成も読める
 #[allow(clippy::too_many_arguments)]
@@ -190,6 +195,7 @@ pub(crate) fn load_beams(
             o.1.clone(),
             o.2.clone(),
             o.3.clone(),
+            None,
             None,
             None,
         )?;

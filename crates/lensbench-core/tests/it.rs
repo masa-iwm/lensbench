@@ -22,6 +22,7 @@ mod freeform;
 mod grin;
 mod import;
 mod invariants;
+mod iris;
 mod landing;
 mod launch;
 mod material_pickup;

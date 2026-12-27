@@ -114,7 +114,12 @@ impl ReportReq {
 #[doc(hidden)]
 pub fn report(sess: &Session, r: &ReportReq) -> Result<Value, RpcErr> {
     let path = sess.files.check_path(Path::new(&r.file), true)?;
-    let c = sess.current_full()?;
+    let c = sess.shown_full()?;
+    let at = sess
+        .served()
+        .as_ref()
+        .map(|x| x.at.clone())
+        .unwrap_or_default();
     let placed = crate::session::with_source(sess, crate::defs::bom::placements)??;
     let o = crate::report::Options {
         title: r.title.clone(),
@@ -130,7 +135,7 @@ pub fn report(sess: &Session, r: &ReportReq) -> Result<Value, RpcErr> {
             None => None,
         },
         layout_notes: r.layout_notes.parse().map_err(RpcErr::params)?,
-        state: crate::report::state_label(&c.sys, &c.spec),
+        state: crate::report::state_label(&c.sys, &c.spec, &at),
     };
     let (bytes, notes) = if crate::report::is_xlsx(&path) {
         // 状態ごとの系にも読み込んだ後の変更を当てる（当てられなければ注意、読めなければ状態のシートを省いて注意）

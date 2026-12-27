@@ -22,6 +22,7 @@ use lensbench_formats::zmx_write;
 use serde_json::{json, Map, Value};
 
 use crate::load::{Faces, ReadFile, SysSpec as LoadSpec};
+use lensbench_project::motions::MotionPos;
 use lensbench_project::open::Source;
 use lensbench_project::retarget::Retarget;
 use lensbench_project::{BlockSpans, FaceId};
@@ -121,12 +122,23 @@ struct Served {
     last_set: Option<(Vec<String>, Instant)>,
     /// 今の系が下書き（[`LoadHistory::Draft`]）なら、下書きの前の系
     base: Option<Past>,
+    /// 動きと絞りの位置（`sys` には当てない。`spec.at` はいつも空）
+    at: Vec<MotionPos>,
+    /// 位置を当てた系（位置が無ければ None）
+    shown: Option<position::Shown>,
+    /// 当てられなくなって外した位置の注意
+    lost: Vec<String>,
 }
 
-/// 読み込んだ系（[`Session::current_full`]）
+/// 読み込んだ系（[`Session::current_full`]・[`Session::shown_full`]）
+#[derive(Clone)]
 pub(crate) struct Current {
     /// 読み込んだ後の変更（set・edit）の入った系
     sys: Arc<System>,
+    /// sys の絞りを開放にした系（位置を当てていなければ sys と同じ）
+    moved: Arc<System>,
+    /// 別の状態・光束の系も絞る F 値（[`Current::stop`]）
+    iris: Option<f64>,
     spec: LoadSpec,
     /// 読んだときのファイル
     src: Arc<Source>,
@@ -479,7 +491,7 @@ impl Session {
         self.served.lock_ok()
     }
 
-    /// 読み込んだ系
+    /// 読み込んだ系（位置は当てない）
     pub(crate) fn current_system(&self) -> Result<Arc<System>, RpcErr> {
         Ok(self.current()?.0)
     }
@@ -488,14 +500,7 @@ impl Session {
     fn current_full(&self) -> Result<Current, RpcErr> {
         self.served()
             .as_ref()
-            .map(|x| Current {
-                sys: x.sys.clone(),
-                spec: x.spec.clone(),
-                src: x.src.clone(),
-                faces: x.faces.clone(),
-                detector: x.detector.clone(),
-                log: x.log.clone(),
-            })
+            .map(Served::base_now)
             .ok_or_else(|| RpcErr::app("no system (load first)"))
     }
 
@@ -521,13 +526,18 @@ fn store(sess: &Session, r: ReadFile, spec: LoadSpec) {
         hist: History::default(),
         last_set: None,
         base: None,
+        at: Vec::new(),
+        shown: None,
+        lost: Vec::new(),
     });
     sess.bump();
 }
 
 /// 読み込んだ系を置く。h が Push なら前の系を段に積み（段の名前は label、無ければ開く・読み直すとファイルの名前）、
 /// Keep なら段はそのまま。Draft なら段はそのままで、下書きの前の系を残す。steps は、前の系からこの系（Draft なら下書きの
-/// 前の系）までに終わった変更（古い順。Push・Draft の前に、1 つずつ段に積む）
+/// 前の系）までに終わった変更（古い順。Push・Draft の前に、1 つずつ段に積む）。at は当てる位置と当てた系（None は今の位置を
+/// 当て直す）
+#[allow(clippy::too_many_arguments)]
 fn store_loaded(
     sess: &Session,
     r: ReadFile,
@@ -536,11 +546,24 @@ fn store_loaded(
     reload: bool,
     label: Option<Value>,
     steps: Vec<LoadStep>,
+    at: Option<(Vec<MotionPos>, Option<position::Shown>)>,
 ) {
     let mut g = sess.served();
+    let old = g.as_ref().map(|x| x.at.clone()).unwrap_or_default();
+    let set_at = |x: &mut Served, at| match at {
+        Some((at, shown)) => {
+            (x.at, x.shown) = (at, shown);
+            x.lost.clear();
+        }
+        None => x.replace(sess),
+    };
     let Some(mut x) = g.take().filter(|_| h != LoadHistory::Clear) else {
         drop(g);
         store(sess, r, spec);
+        if let Some(x) = sess.served().as_mut() {
+            x.at = old;
+            set_at(x, at);
+        }
         return;
     };
     let mut prev = None;
@@ -589,6 +612,7 @@ fn store_loaded(
     x.detector = Arc::new(r.detector);
     x.log = Vec::new();
     x.last_set = None;
+    set_at(&mut x, at);
     *g = Some(x);
     drop(g);
     sess.bump();
@@ -623,6 +647,8 @@ pub use layout3d::{Layout3d, Mesh3d};
 mod notices;
 #[doc(hidden)]
 pub mod optim;
+mod position;
+pub(crate) use position::{with_file_source, with_source};
 #[doc(hidden)]
 pub mod proto;
 #[doc(hidden)]
@@ -699,6 +725,7 @@ fn store_changed(sess: &Session, sys: System, spec: LoadSpec, c: Change) {
     x.log.push(c);
     x.sys = Arc::new(sys);
     x.spec = spec;
+    x.replace(sess);
     *g = Some(x);
     drop(g);
     sess.bump();
@@ -769,6 +796,7 @@ fn step_history(sess: &Session, back: bool, n: usize) -> Result<Value, RpcErr> {
     x.detector = snap.detector;
     x.log = snap.log;
     x.last_set = None;
+    x.replace(sess);
     sess.bump();
     let hash = lensbench_project::sysfile::system_hash(&x.sys).map_err(RpcErr::app)?;
     let mut v = history_json(x);
@@ -1339,44 +1367,6 @@ fn analyze(sess: &Session, r: &AnalyzeReq) -> Result<Answer, RpcErr> {
             ),
         })),
     }
-}
-
-/// 登録簿の解析に渡す系の読み方（load で選んだもの。別に読んだ系にも読み込んだ後の変更を当てる）で f を呼ぶ
-pub(crate) fn with_source<R>(
-    sess: &Session,
-    f: impl FnOnce(&dyn lensbench_analysis::Source) -> R,
-) -> Result<R, RpcErr> {
-    with_file_source(sess, |fs| f(fs))
-}
-
-/// [`with_source`] の読み方そのもの（読んだファイルとプロジェクトも引ける）で f を呼ぶ
-pub(crate) fn with_file_source<R>(
-    sess: &Session,
-    f: impl FnOnce(&crate::source::FileSource) -> R,
-) -> Result<R, RpcErr> {
-    let Current {
-        sys,
-        spec,
-        src,
-        faces,
-        detector,
-        log,
-        ..
-    } = sess.current_full()?;
-    let r = |s: System, to: &[Option<FaceId>], own_waves: bool, l: &str, n: &mut Vec<String>| {
-        if own_waves {
-            replay(s, &log, (&faces, to), l, n)
-        } else {
-            replay(s, &replay::without_waves(&log), (&faces, to), l, n)
-        }
-    };
-    let fs = crate::source::FileSource::loaded(&spec, src, &sys, &r).with_detector(detector);
-    // 起動の引数で与えた系は、別の状態・経路のファイルも確かめずに読む（要求が与えたパスは前に確かめてある）
-    Ok(if sess.is_given(&spec) {
-        lensbench_core::vfs::with(lensbench_core::vfs::default_fs(), || f(&fs))
-    } else {
-        f(&fs)
-    })
 }
 
 fn is_zmx(f: &Path) -> bool {

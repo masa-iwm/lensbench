@@ -55,6 +55,8 @@ pub struct OpenSpec<'a> {
     pub state: Option<&'a str>,
     /// プロジェクトファイルのビームスプリッターの経路
     pub split_path: Option<&'a str>,
+    /// 動きと絞りの位置（[`crate::motions`]）
+    pub at: &'a [crate::motions::MotionPos],
     /// システムの波長を置き換える [µm]
     pub wavelengths: Option<Vec<f64>>,
     /// 波長を置き換えたときの主波長の番号（1 始まり。None は元の番号のまま）
@@ -80,6 +82,7 @@ impl std::fmt::Debug for OpenSpec<'_> {
             .field("cfg", &self.cfg)
             .field("state", &self.state)
             .field("split_path", &self.split_path)
+            .field("at", &self.at)
             .field("wavelengths", &self.wavelengths)
             .field("primary", &self.primary)
             .field("names", &self.names)
@@ -376,14 +379,30 @@ impl Source {
         let Some(p) = self.project_in(o.state)? else {
             return Ok(None);
         };
+        let p = p.with_positions(&crate::motions::split_iris(o.at)?.0, o.state)?;
         let opened = self.open(o)?;
         let look = crate::Registered::load(o.lens_catalogs)?;
         let items = crate::bom::items(&p, &self.env(o, Some(&look)), &opened.faces);
         Ok(Some((items, opened)))
     }
 
-    /// 系を読む（[`open`] と同じ誤り）
+    /// 系を読む（[`open`] と同じ誤り）。位置 `o.at` は、動きを状態の後のプロジェクトに、絞りを組んだ後の系に当てる
     pub fn open(&self, o: &OpenSpec) -> Result<Opened, Error> {
+        let (moves, iris) = crate::motions::split_iris(o.at)?;
+        let mut r = self.open_moved(o, &moves)?;
+        if let Some(f) = iris {
+            crate::motions::stop_iris(&mut r.system, f, &mut r.warnings)
+                .map_err(|e| e.at(self.path().display()))?;
+        }
+        Ok(r)
+    }
+
+    /// [`Source::open`] で、動きの位置だけを当てたもの（絞りは開放）
+    fn open_moved(
+        &self,
+        o: &OpenSpec,
+        moves: &[crate::motions::MotionPos],
+    ) -> Result<Opened, Error> {
         let ArgNames {
             cfg,
             state,
@@ -391,6 +410,9 @@ impl Source {
         } = o.names;
         if o.cfg == 0 {
             return Err(bad_arg(format!("{cfg} must be 1 or more")));
+        }
+        if self.project().is_none() {
+            crate::motions::only_iris(moves)?;
         }
         match self {
             Source::SystemFile { path, text } => {
@@ -433,7 +455,9 @@ impl Source {
                         .with_state_and_path(n, o.split_path.is_some())
                         .map_err(at)?,
                     None => (**project).clone(),
-                };
+                }
+                .with_positions(moves, o.state)
+                .map_err(at)?;
                 // 追跡する波長を置き換える（重みは 1。.zmx と同じ）
                 if let Some(w) = &o.wavelengths {
                     p.primary = o.primary.unwrap_or(p.primary);

@@ -64,7 +64,7 @@ pub(crate) fn report(a: ReportArgs) -> Result<Value, AppError> {
         analyses: a.analyses,
         layout,
         layout_notes: a.layout_notes.unwrap_or_default(),
-        state: lensbench_engine::report::state_label(&r.sys, &spec),
+        state: lensbench_engine::report::state_label(&r.sys, &spec, &spec.at),
     };
     let (bytes, notes) = if lensbench_engine::report::is_xlsx(&a.out) {
         let states = lensbench_engine::report::states_of(&spec);

@@ -17,6 +17,10 @@ pub(crate) type Replay<'a> = &'a dyn Fn(
     &mut Vec<String>,
 ) -> lensbench_core::Result<System>;
 
+/// 系を絞りの位置まで絞る口（系, 説明に付ける名前, 注意）
+pub(crate) type Stop<'a> =
+    &'a dyn Fn(System, &str, &mut Vec<String>) -> lensbench_core::Result<System>;
+
 /// 系のファイルの読み方。ファイルは初めに要るときに 1 回だけ読み（[`lensbench_project::open::Source`]）、状態・経路・
 /// プロジェクトの文字列・別の状態の系はそこから引く
 pub struct FileSource<'a> {
@@ -25,6 +29,8 @@ pub struct FileSource<'a> {
     pub replay: Option<Replay<'a>>,
     /// serve で読み込んだ系（読み込んだ後の変更の入った系。CLI は None）
     cur: Option<&'a System>,
+    /// serve で絞りの位置を当てているとき: 絞りが開放の cur（マルチコンフィグの表はここから引く）と、引いた系を絞る口
+    open: Option<(&'a System, Stop<'a>)>,
     /// serve で読んだときの検出器（標準の経路・状態のときのショートカット。CLI は None）
     detector: Option<Arc<Option<serde_json::Value>>>,
     src: std::sync::OnceLock<Result<Arc<Source>>>,
@@ -37,6 +43,7 @@ impl<'a> FileSource<'a> {
             c,
             replay,
             cur: None,
+            open: None,
             detector: None,
             src: Default::default(),
         }
@@ -49,9 +56,16 @@ impl<'a> FileSource<'a> {
             c,
             replay: Some(replay),
             cur: Some(cur),
+            open: None,
             detector: None,
             src: std::sync::OnceLock::from(Ok(src)),
         }
+    }
+
+    /// 絞りが開放の系 s と、そこから引いた系を絞る口 f を持たせる
+    pub(crate) fn with_open(mut self, s: &'a System, f: Stop<'a>) -> Self {
+        self.open = Some((s, f));
+        self
     }
 
     /// serve で読んだときの像面の検出器のブロックを持たせる（既定の状態・経路の解析で再展開を省く）
@@ -82,7 +96,12 @@ impl<'a> FileSource<'a> {
     }
 
     /// 読み込んだ系から引ける構成・状態の系（変更が入ったまま。引けなければ None）
-    fn loaded_variant(&self, cfg: usize, state: &Option<String>) -> Result<Option<System>> {
+    fn loaded_variant(
+        &self,
+        cfg: usize,
+        state: &Option<String>,
+        notes: &mut Vec<String>,
+    ) -> Result<Option<System>> {
         let Some(cur) = self.cur else {
             return Ok(None);
         };
@@ -94,7 +113,10 @@ impl<'a> FileSource<'a> {
             return Ok(Some(cur.clone()));
         }
         match &cur.configs {
-            Some(_) => Ok(Some(cur.config(cfg)?)),
+            Some(_) => Ok(Some(match self.open {
+                Some((s, f)) => f(s.config(cfg)?, &format!("configuration {cfg}"), notes)?,
+                None => cur.config(cfg)?,
+            })),
             None => Ok(None),
         }
     }
@@ -148,7 +170,7 @@ impl lensbench_analysis::Source for FileSource<'_> {
             if let (None, Some(cur)) = (&v.beam, self.cur) {
                 return Ok(cur.clone());
             }
-            if let Some(s) = self.loaded_variant(cfg, &state)? {
+            if let Some(s) = self.loaded_variant(cfg, &state, notes)? {
                 return Ok(s);
             }
         }
@@ -428,6 +450,10 @@ impl lensbench_analysis::Source for FileSource<'_> {
             notes,
         )?;
         Ok(Some((rows, s)))
+    }
+    fn motions(&self) -> Result<Vec<(String, Option<f64>)>> {
+        let (moves, _) = lensbench_project::motions::split_iris(&self.c.at)?;
+        Ok(moves.into_iter().map(|m| (m.name, m.at)).collect())
     }
     fn project_text(&self) -> Result<Option<String>> {
         if !self.is_project() {

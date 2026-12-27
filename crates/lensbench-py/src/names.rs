@@ -6,6 +6,16 @@ use pyo3::prelude::*;
 
 use crate::errors::err;
 
+/// `System.load` の at（名前と位置の dict。None は無限遠）を位置の並びに
+pub(crate) fn positions(
+    at: Option<std::collections::BTreeMap<String, Option<f64>>>,
+) -> Vec<lensbench_project::motions::MotionPos> {
+    at.unwrap_or_default()
+        .into_iter()
+        .map(|(name, at)| lensbench_project::motions::MotionPos { name, at })
+        .collect()
+}
+
 /// The beam splitter paths of a project file (`System.beam_paths`)
 pub(crate) fn beam_paths_of(
     py: Python<'_>,

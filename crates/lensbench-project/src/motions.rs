@@ -16,8 +16,9 @@ use crate::state_picks::{owner_value, patch, PickedFace};
 use crate::value_at::ValueAt;
 use crate::{Block, Project};
 
-/// 動きの名前に使えない名前（絞りの位置の名前）
-pub const IRIS: &str = "iris";
+pub use crate::motion_pos::{
+    from_json, only_iris, split_iris, stop_iris, to_json, MotionPos, IRIS,
+};
 
 /// 動かせる面の欄（`surface_edits` の項目のうち、連続に変えられる数。平面をまたいで補間できない `radius` は `c` で書く。
 /// 円の開口の外の半径は [`APERTURE_MAX`]）
@@ -116,15 +117,6 @@ pub struct Motion {
     /// 状態に当たる位置
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub marks: Vec<MotionMark>,
-}
-
-/// 選んだ動きの位置
-#[derive(Debug, Clone, PartialEq)]
-pub struct MotionPos {
-    /// 動きの名前
-    pub name: String,
-    /// 位置（None は無限遠）
-    pub at: Option<f64>,
 }
 
 /// 補間で横軸（と物体距離の値）にする数の取り方

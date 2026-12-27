@@ -22,6 +22,8 @@ pub struct SysSpec {
     pub cfg: usize,
     /// プロジェクトファイルの状態の名前
     pub state: Option<String>,
+    /// 動きと絞りの位置（[`lensbench_project::motions`]。CLI の `--at`、serve の `at`）
+    pub at: Vec<lensbench_project::motions::MotionPos>,
     /// プロジェクトファイルのビームスプリッターの経路
     pub path: Option<String>,
     /// 誤りの文に書く引数の名前（既定は CLI の旗。serve の load は [`lensbench_project::open::ArgNames::SERVE`]）
@@ -40,6 +42,7 @@ impl SysSpec {
             cfg: self.cfg,
             state: self.state.as_deref(),
             split_path: self.path.as_deref(),
+            at: &self.at,
             wavelengths: None,
             primary: None,
             names: self.names,
@@ -414,13 +417,38 @@ pub(crate) type Loaded<'a> = (&'a Source, &'a System);
 /// [`overlay_systems`] の重ね描きの系。loaded があればファイルを読み直さずに src から引き、.zmx のマルチコンフィグの表を
 /// 読めていれば cur の表から、今の状態・経路は cur そのものを使う。系ごとの bool はそうして読み込んだ後の
 /// 変更がもう入っているか（false なら呼ぶ側が当て直す）
+///
+/// 絞りの位置（`c.at`）は組んだ系の全部に当てる。serve の場は変更を当て直した後に絞るので、c に絞りを入れずに呼ぶ
 pub(crate) fn overlay_in(
     c: &SysSpec,
     l: &Overlay,
     loaded: Option<Loaded>,
 ) -> lensbench_core::Result<OverlaidIn> {
+    let (moves, iris) = lensbench_project::motions::split_iris(&c.at)?;
+    let (mut v, mut notes) = overlay_moved(c, l, loaded, &moves)?;
+    if let Some(f) = iris {
+        for o in &mut v {
+            let mut n = Vec::new();
+            lensbench_project::motions::stop_iris(&mut o.sys, f, &mut n)
+                .map_err(|e| e.at(&o.name))?;
+            notes.extend(n.into_iter().map(|t| format!("{}: {t}", o.name)));
+        }
+    }
+    Ok((v, notes))
+}
+
+/// [`overlay_in`] で、動きの位置 moves だけを当てたもの（絞りは開放）
+fn overlay_moved(
+    c: &SysSpec,
+    l: &Overlay,
+    loaded: Option<Loaded>,
+    moves: &[lensbench_project::motions::MotionPos],
+) -> lensbench_core::Result<OverlaidIn> {
     let kind = FileKind::of(&c.file);
     let is_json = kind != FileKind::Zmx;
+    if kind != FileKind::Project {
+        lensbench_project::motions::only_iris(moves)?;
+    }
     if kind == FileKind::SystemFile {
         return Err("a system file can't draw overlaid configurations (--cfgs, --states and --beam-paths are only for .zmx and projects)".into());
     }
@@ -546,7 +574,8 @@ pub(crate) fn overlay_in(
         let ps = match &st {
             Some(n) => p.with_state(n)?,
             None => p.clone(),
-        };
+        }
+        .with_positions(moves, st.as_deref())?;
         // 経路を持つ光束は自分の経路で展開する（読み込んだ系の経路は使わない。--beam-paths と一緒には誤り）
         let own = st
             .as_deref()

@@ -87,11 +87,15 @@ impl Analysis for RangeCheck {
         let (px, py) = lensbench_core::mech::pupil_points(a.rays);
         let mut rows = Vec::new();
         let mut all_ok = true;
+        let moves: Vec<lensbench_project::motions::MotionPos> = (src.motions()?.into_iter())
+            .map(|(name, at)| lensbench_project::motions::MotionPos { name, at })
+            .collect();
         for case in cases(&p) {
             let q = match &case {
                 Some(n) => p.with_state(n)?,
                 None => p.clone(),
-            };
+            }
+            .with_positions(&moves, case.as_deref())?;
             let what = case.clone().unwrap_or_default();
             let values: Vec<Value> = q
                 .range_values()

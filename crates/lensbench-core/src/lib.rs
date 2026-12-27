@@ -44,6 +44,7 @@ pub mod i18n;
 pub mod import;
 pub mod interp;
 mod interp2d;
+pub mod iris;
 pub mod jet;
 pub mod landing;
 pub mod linalg;

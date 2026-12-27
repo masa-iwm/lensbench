@@ -1,0 +1,371 @@
+//! 絞りの位置（CLI の `--at iris=…`、serve の `load` の `at`・`motion_at`）: 開口だけを書き換えた系と結果が一致し、
+//! 読み込んだ系・文書・元に戻す段は変わらない
+
+use lensbench_engine::Session;
+use serde_json::{json, Value};
+use std::path::Path;
+use std::process::Command;
+
+const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+
+fn call(sv: &Session, m: &str, p: Value) -> Value {
+    sv.call(m, &p, None)
+        .unwrap_or_else(|e| panic!("{m}: {}", e.message))
+}
+
+fn p17() -> Value {
+    let f = Path::new(ROOT).join("examples/projects/P17_zoom_three_groups.json");
+    serde_json::from_str(&std::fs::read_to_string(f).unwrap()).unwrap()
+}
+
+fn doc(p: &Value, state: Option<&str>) -> Session {
+    let sv = Session::default();
+    call(&sv, "doc_set", json!({ "project": p, "state": state }));
+    sv
+}
+
+fn analyze(sv: &Session, cmd: &str) -> Value {
+    call(sv, "analyze", json!({ "cmd": cmd }))
+}
+
+/// 数を全部比べる（相対 1e-9）
+fn near(a: &Value, b: &Value, at: &str) {
+    match (a, b) {
+        (Value::Number(x), Value::Number(y)) => {
+            let (x, y) = (x.as_f64().unwrap(), y.as_f64().unwrap());
+            assert!((x - y).abs() <= 1e-9 * (1.0 + y.abs()), "{at}: {x} と {y}");
+        }
+        (Value::Array(x), Value::Array(y)) => {
+            assert_eq!(x.len(), y.len(), "{at}");
+            for (i, (x, y)) in x.iter().zip(y).enumerate() {
+                near(x, y, &format!("{at}/{i}"));
+            }
+        }
+        (Value::Object(x), Value::Object(y)) => {
+            assert!(x.keys().eq(y.keys()), "{at}");
+            for (k, v) in x {
+                near(v, &y[k], &format!("{at}/{k}"));
+            }
+        }
+        _ => assert_eq!(a, b, "{at}"),
+    }
+}
+
+#[test]
+fn the_same_f_number_written_in_the_document_gives_the_same_results() {
+    let p = p17();
+    for state in ["wide", "tele"] {
+        let mut q = p.clone();
+        q["aperture"] = json!({ "type": "fnum", "value": 60.0 });
+        let want = doc(&q, Some(state));
+        let sv = doc(&p, Some(state));
+        let r = call(&sv, "motion_at", json!({ "at": { "iris": 60.0 } }));
+        assert_eq!(r["at"], json!({ "iris": 60.0 }));
+        assert_eq!(r["iris"]["clamped"], false);
+        for cmd in ["spot", "wavefront", "mtf"] {
+            near(&analyze(&sv, cmd), &analyze(&want, cmd), cmd);
+        }
+    }
+}
+
+#[test]
+fn the_loaded_system_and_its_history_do_not_change() {
+    let sv = doc(&p17(), Some("wide"));
+    let open = analyze(&sv, "spot");
+    let before = (
+        call(&sv, "doc_get", json!({})),
+        call(&sv, "system_data", json!({})),
+    );
+    let r = call(&sv, "motion_at", json!({ "at": { "iris": 80.0 } }));
+    let f0 = r["iris"]["open"].as_f64().unwrap();
+    assert!(f0 < 80.0 && r["iris"]["f_number"] == 80.0);
+    let after = call(&sv, "doc_get", json!({}));
+    for k in ["project", "undo", "undo_list", "notes"] {
+        assert_eq!(before.0[k], after[k], "{k}");
+    }
+    assert_eq!(before.1, call(&sv, "system_data", json!({})));
+    // 編集・元に戻すの後も同じ位置
+    let stopped = analyze(&sv, "spot");
+    assert_ne!(stopped, open);
+    let r = call(&sv, "set", json!({ "values": { "aper": 5.0 } }));
+    assert_eq!(r["at"], json!({ "iris": 80.0 }));
+    let info = analyze(&sv, "info");
+    near(&info["image_fno"], &json!(80.0), "image_fno");
+    let r = call(&sv, "undo", json!({}));
+    assert_eq!(r["at"], json!({ "iris": 80.0 }));
+    near(&analyze(&sv, "spot"), &stopped, "undo");
+    // 外せば元のまま
+    let r = call(&sv, "motion_at", json!({ "at": {} }));
+    assert_eq!((&r["at"], &r["iris"]["f_number"]), (&json!({}), &json!(f0)));
+    assert_eq!(analyze(&sv, "spot"), open);
+}
+
+#[test]
+fn the_f_number_is_kept_when_the_state_changes_and_stops_at_fully_open() {
+    // テレの開放（F/34.3）より明るく、ワイド（F/24.3）より暗い値
+    let p = p17();
+    let sv = doc(&p, Some("wide"));
+    let r = call(&sv, "motion_at", json!({ "at": { "iris": 30.0 } }));
+    assert_eq!(r["iris"]["clamped"], false);
+    let r = call(&sv, "doc_set", json!({ "project": p, "state": "tele" }));
+    assert_eq!(r["at"], json!({ "iris": 30.0 }));
+    assert_eq!(r["iris"]["clamped"], true);
+    assert_eq!(r["iris"]["f_number"], r["iris"]["open"]);
+    assert!(r["at_notes"][0].as_str().unwrap().contains("fully open"));
+    // 戻れば選んだ値に
+    let r = call(&sv, "doc_set", json!({ "project": p, "state": "wide" }));
+    assert_eq!(r["iris"]["f_number"], 30.0);
+}
+
+#[test]
+fn other_states_are_stopped_down_too() {
+    let p = p17();
+    let sv = doc(&p, Some("wide"));
+    call(&sv, "motion_at", json!({ "at": { "iris": 60.0 } }));
+    let mut q = p.clone();
+    q["aperture"] = json!({ "type": "fnum", "value": 60.0 });
+    let want = doc(&q, Some("wide"));
+    let o = json!({ "states": ["wide", "tele"], "rays": 3 });
+    let (a, b) = (call(&sv, "layout", o.clone()), call(&want, "layout", o));
+    near(&a["rays"], &b["rays"], "rays");
+}
+
+#[test]
+fn a_bad_position_is_refused_and_the_old_one_stays() {
+    let sv = doc(&p17(), None);
+    call(&sv, "motion_at", json!({ "at": { "iris": 60.0 } }));
+    for at in [
+        json!({ "iris": null }),
+        json!({ "iris": 0 }),
+        json!({ "iris": "8" }),
+        json!({ "zoom": 3.0 }),
+        json!([8]),
+    ] {
+        assert!(
+            sv.call("motion_at", &json!({ "at": at }), None).is_err(),
+            "{at}"
+        );
+    }
+    assert_eq!(
+        call(&sv, "system", json!({}))["at"],
+        json!({ "iris": 60.0 })
+    );
+}
+
+#[test]
+fn load_takes_a_position_and_without_one_clears_it() {
+    let f = Path::new(ROOT).join("examples/projects/P17_zoom_three_groups.json");
+    let sv = Session::default();
+    let r = call(&sv, "load", json!({ "file": f, "at": { "iris": 60.0 } }));
+    assert_eq!(r["iris"]["f_number"], 60.0);
+    let r = call(&sv, "reload", json!({}));
+    assert_eq!(r["at"], json!({ "iris": 60.0 }));
+    // 当てられない位置では読み込まない
+    let rev = call(&sv, "system", json!({}));
+    assert!(sv
+        .call(
+            "load",
+            &json!({ "file": f, "state": "tele", "at": { "x": 1.0 } }),
+            None
+        )
+        .is_err());
+    assert_eq!(rev, call(&sv, "system", json!({})));
+    let r = call(&sv, "load", json!({ "file": f }));
+    assert_eq!(r["at"], json!({}));
+}
+
+fn cli(args: &[&str]) -> (bool, Value, String) {
+    let o = Command::new(env!("CARGO_BIN_EXE_lensbench"))
+        .current_dir(ROOT)
+        .args(args)
+        .args(["--json", "--glass-dir", "tests/glass"])
+        .env_remove("LENSBENCH_GLASSCAT")
+        .output()
+        .unwrap();
+    (
+        o.status.success(),
+        serde_json::from_slice(&o.stdout).unwrap_or(Value::Null),
+        String::from_utf8_lossy(&o.stderr).into_owned(),
+    )
+}
+
+#[test]
+fn the_command_line_takes_the_iris_for_every_kind_of_file() {
+    // .zmx（像側 F 値 5）
+    let zmx = "tests/refs/A7/system.zmx";
+    let (ok, v, e) = cli(&["info", zmx, "--at", "iris=8"]);
+    assert!(ok, "{e}");
+    near(&v["image_fno"], &json!(8.0), "image_fno");
+    let (ok, _, e) = cli(&["cardinal", zmx, "--at", "iris=2"]);
+    assert!(ok && e.contains("fully open at F/5.0000"), "{e}");
+    for (bad, why) in [
+        ("zoom=2", "only project files have motions"),
+        ("iris", "NAME=VALUE"),
+        ("iris=inf", "must be an F-number"),
+    ] {
+        let (ok, _, e) = cli(&["cardinal", zmx, "--at", bad]);
+        assert!(!ok && e.contains(why), "{bad}: {e}");
+    }
+    // 文書の値で回すコマンドは、絞らない結果を黙って出さずに断る
+    for (cmd, rest) in [
+        ("optimize", &["--var", "2.t"][..]),
+        ("tolerance", &[]),
+        ("drawing", &["--out", "never.html"]),
+        ("make-thermal", &["--temps", "40", "--out", "never.json"]),
+        ("zmx-beams", &["--out", "never.json"]),
+    ] {
+        let (ok, _, e) = cli(&[&[cmd, zmx, "--at", "iris=8"], rest].concat());
+        let why = format!("can't be used with {cmd}:");
+        assert!(!ok && e.contains(&why), "{cmd}: {e}");
+    }
+}
+
+/// P17 に動きの表を足した文書: ズーム（焦点距離 10・20・40。G1 の 1 面の曲率も動く）と、ズームで量の変わるフォーカス。
+/// 状態 wide・tele はズームの両端
+fn moving() -> Value {
+    let mut p = p17();
+    p["motions"] = json!([
+        {"name": "zoom", "role": "zoom", "axis": "efl", "at": [10.0, 20.0, 40.0],
+         "values": {"G2.shift": [0.0, 2.0, 5.0], "G3.shift": [0.0, 6.0, 14.0], "G1:0.c": [0.0161, 0.0162, 0.0164]},
+         "marks": [{"at": 10.0, "state": "wide"}, {"at": 40.0, "state": "tele"}]},
+        {"name": "focus", "role": "focus", "axis": "object_distance", "at": [null, 2000.0],
+         "over": {"motion": "zoom", "at": [10.0, 40.0]},
+         "add": {"bfl.t": [[0.0, 0.5], [0.0, 1.5]]}}
+    ]);
+    p
+}
+
+/// [`moving`] の位置の値を文書に書いたもの（動き・状態なし）。c は G1 の 1 面の曲率（None なら元のまま）、object は物体距離
+fn still(g2: f64, g3: f64, c: Option<f64>, bfl: f64, object: Option<f64>) -> Value {
+    let mut p = p17();
+    p.as_object_mut().unwrap().remove("states");
+    if let Some(d) = object {
+        p["object_distance"] = json!(d);
+    }
+    for b in p["blocks"].as_array_mut().unwrap() {
+        match b["id"].as_str() {
+            Some("G1") => {
+                if let Some(c) = c {
+                    b["surface_edits"] = json!([{ "surface": 0, "set": { "c": c } }]);
+                }
+            }
+            Some("G2") => b["shift"] = json!(g2),
+            Some("G3") => b["shift"] = json!(g3),
+            Some("bfl") => b["t"] = json!(bfl),
+            _ => {}
+        }
+    }
+    p
+}
+
+/// 動きの位置を当てた系は、同じ値を文書に書いた系と同じ。フォーカスだけを当てたときのズームの位置は、状態の印から決まる
+#[test]
+fn a_motion_position_gives_the_same_results_as_the_values_written_in_the_document() {
+    let cases = [
+        (
+            None,
+            json!({ "zoom": 20.0 }),
+            still(2.0, 6.0, Some(0.0162), 27.0, None),
+        ),
+        (
+            Some("wide"),
+            json!({ "focus": 2000.0, "zoom": 40.0 }),
+            still(5.0, 14.0, Some(0.0164), 28.5, Some(2000.0)),
+        ),
+        (
+            Some("wide"),
+            json!({ "focus": 2000.0 }),
+            still(0.0, 0.0, None, 27.5, Some(2000.0)),
+        ),
+        (
+            Some("tele"),
+            json!({ "focus": 2000.0 }),
+            still(5.0, 14.0, None, 28.5, Some(2000.0)),
+        ),
+    ];
+    for (state, at, want) in cases {
+        for iris in [None, Some(60.0)] {
+            let (mut at, sv) = (at.clone(), doc(&moving(), state));
+            let mut want = want.clone();
+            if let Some(f) = iris {
+                at["iris"] = json!(f);
+                want["aperture"] = json!({ "type": "fnum", "value": f });
+            }
+            let want = doc(&want, None);
+            let r = call(&sv, "motion_at", json!({ "at": at }));
+            assert_eq!(r["at"], at);
+            for cmd in ["cardinal", "spot"] {
+                let what = format!("{state:?} {at} {cmd}");
+                near(&analyze(&sv, cmd), &analyze(&want, cmd), &what);
+            }
+        }
+    }
+    // 印の無い状態では、ズームの位置も要る
+    let sv = doc(&moving(), Some("mid"));
+    let e = sv
+        .call("motion_at", &json!({ "at": { "focus": 2000.0 } }), None)
+        .unwrap_err();
+    assert!(e.message.contains("a position of zoom is needed"), "{e:?}");
+}
+
+/// 読み込んだ後の変更は、位置を動かしても残る。位置は文書を変えず、状態を替えると印の位置で当て直す
+#[test]
+fn a_motion_position_keeps_the_edits_and_follows_the_state() {
+    let sv = doc(&moving(), Some("wide"));
+    let before = call(&sv, "doc_get", json!({}))["project"].clone();
+    call(&sv, "motion_at", json!({ "at": { "focus": 2000.0 } }));
+    assert_eq!(call(&sv, "doc_get", json!({}))["project"], before);
+    let at = |v: &Value| v["at"].clone();
+    let r = call(
+        &sv,
+        "doc_set",
+        json!({ "project": moving(), "state": "tele", "history": "keep" }),
+    );
+    assert_eq!(at(&r), json!({ "focus": 2000.0 }));
+    let want = doc(&still(5.0, 14.0, None, 28.5, Some(2000.0)), None);
+    near(&analyze(&sv, "spot"), &analyze(&want, "spot"), "tele");
+}
+
+/// 重ね描きの状態にも同じ位置を当て、フォーカスの量は状態ごとのズームの位置で決まる
+#[test]
+fn overlaid_states_take_the_motion_position_of_their_own_mark() {
+    let sv = doc(&moving(), Some("wide"));
+    call(&sv, "motion_at", json!({ "at": { "focus": 2000.0 } }));
+    let mut p = p17();
+    p["object_distance"] = json!(2000.0);
+    p["states"] = json!([
+        {"name": "wide", "set": {"G2": {"shift": 0}, "G3": {"shift": 0}, "bfl": {"t": 27.5}}},
+        {"name": "tele", "set": {"G2": {"shift": 5}, "G3": {"shift": 14}, "bfl": {"t": 28.5}}}
+    ]);
+    let want = doc(&p, Some("wide"));
+    let o = json!({ "states": ["wide", "tele"], "rays": 3 });
+    let (a, b) = (call(&sv, "layout", o.clone()), call(&want, "layout", o));
+    near(&a["rays"], &b["rays"], "rays");
+
+    // コマンドラインも同じ
+    let dir = std::env::temp_dir().join(format!("lb-motion-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = |name: &str, v: &Value| {
+        let f = dir.join(name);
+        std::fs::write(&f, v.to_string()).unwrap();
+        f.display().to_string()
+    };
+    let (m, w) = (file("m.json", &moving()), file("w.json", &p));
+    let run = |f: &str, more: &[&str]| {
+        let svg = dir.join("out.svg").display().to_string();
+        let given = ["layout", f, "--states", "wide,tele", "--out", &svg];
+        let (ok, _, e) = cli(&[&given, more].concat());
+        assert!(ok, "{e}");
+        std::fs::read_to_string(&svg).unwrap()
+    };
+    let moved = run(&m, &["--at", "focus=2000"]);
+    assert_eq!(moved, run(&w, &[]));
+    assert_ne!(moved, run(&m, &[]));
+    let s = file("s.json", &still(2.0, 6.0, Some(0.0162), 27.0, None));
+    let (ok, a, e) = cli(&["spot", &m, "--at", "zoom=20"]);
+    assert!(ok, "{e}");
+    near(&a, &cli(&["spot", &s]).1, "spot");
+    let (ok, _, e) = cli(&["spot", &m, "--at", "zom=20"]);
+    assert!(!ok && e.contains("no motion zom (zoom, focus)"), "{e}");
+    std::fs::remove_dir_all(&dir).unwrap();
+}

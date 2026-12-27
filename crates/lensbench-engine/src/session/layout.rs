@@ -240,7 +240,7 @@ impl LayoutExportReq {
 /// （構成で値の違うパラメータの set は当てずに `notes` に書く）。`surfaces`・`units` は読み込んだ系のもの
 #[doc(hidden)]
 pub fn layout(sess: &Session, r: &LayoutReq) -> Result<Answer, RpcErr> {
-    let c = sess.current_full()?;
+    let c = sess.shown_full()?;
     let mut a = layout_with(&c.sys, &c.spec, r, Some(&c), c.detector.as_ref().as_ref())?;
     // ブロックごとの面の範囲（読んだときのもの。面を足す・消す edit の後は空。GUI の組合せの図）
     if let Some(b) = sess.served().as_ref().map(|x| x.blocks.clone()) {
@@ -307,7 +307,7 @@ pub fn layout_export(sess: &Session, r: &LayoutExportReq) -> Result<Value, RpcEr
         q.plane = View::D3;
         q.unfold = false;
     }
-    let c = sess.current_full()?;
+    let c = sess.shown_full()?;
     let (s, spec) = (&c.sys, &c.spec);
     let (sc, mut notes) = layout_scene(s, spec, &q, Some(&c), c.detector.as_ref().as_ref(), None)?;
     // 色分けの既定は CLI の layout と同じ（重ね描きなら構成ごと、ほかは視野ごと）
@@ -371,21 +371,28 @@ fn overlaid_faces(
     loaded: Option<&Current>,
 ) -> Result<(Vec<NamedSystem>, Vec<String>), RpcErr> {
     let (systems, mut notes) =
-        crate::load::overlay_in(spec, sel, loaded.map(|c| (&*c.src, &*c.sys)))?;
+        crate::load::overlay_in(spec, sel, loaded.map(|c| (&*c.src, &*c.moved)))?;
     let log = loaded.map_or(&[][..], |c| &c.log[..]);
     let from = loaded.map_or(&[][..], |c| &c.faces[..]);
     let systems = systems
         .into_iter()
         .map(|o| {
-            if o.edited {
-                return Ok((o.name, o.sys, Vec::new()));
-            }
             let label = if o.name.is_empty() {
                 "configuration".to_string()
             } else {
                 o.name.clone()
             };
-            replay(o.sys, log, (from, &o.faces), &label, &mut notes).map(|sy| (o.name, sy, o.faces))
+            let (sy, faces) = if o.edited {
+                (o.sys, Vec::new())
+            } else {
+                let sy = replay(o.sys, log, (from, &o.faces), &label, &mut notes)?;
+                (sy, o.faces)
+            };
+            let sy = match loaded {
+                Some(c) => c.stop(sy, &label, &mut notes)?,
+                None => sy,
+            };
+            Ok((o.name, sy, faces))
         })
         .collect::<lensbench_core::Result<Vec<_>>>()
         .map_err(RpcErr::app)?;

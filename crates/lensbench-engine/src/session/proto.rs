@@ -16,6 +16,7 @@ pub const METHODS: &[&str] = &[
     "load",
     "reload",
     "system",
+    "motion_at",
     "undo",
     "redo",
     "history",

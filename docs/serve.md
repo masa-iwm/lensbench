@@ -83,6 +83,7 @@ lensbench serve --pipe lb1 system.zmx                                  # TCP の
 | `history` | （下の節） | （下の節） |
 | `get` | `param`（1 つ）か `params`（並び） | `value` か `values` |
 | `set` | `values`: `{"3.t": 10.5, "G1.shift": 0.2}` か `[["3.t", 10.5], ...]` | `changed`（まとめて変える） |
+| `motion_at` | `at`: `{"iris": 5.6}`（空の `{}` で外す） | 動き（ズーム・フォーカス）と絞りの位置を当てる。文書・読み込んだ値・元に戻す段は変えない。`rev`・`at`・`iris`・`at_notes`。下の「動きと絞りの位置（motion_at）」 |
 | `write` | `path`・`thermal`・`current_state` | 今のシステムを .zmx に書く（別アプリに渡す）。状態が 2 つ以上あれば全部の状態をコンフィグとして書き、`configs` に状態の名前を返す。`current_state` を `true` にすると今の状態だけ。`written`・`notes`（.zmx に書けず落とした・変えたものの注意）。`thermal` に `{"temps": [-20, 60], "pressures": [1, 1]}`（pressures は省略可）を与えると、温度の状態を作ったシステムを書く（読み込んだシステムは変えない、[エクスポート](export.md) の make-thermal） |
 | `save` | `path` | 今のシステム（`set`・`edit` の後）をシステムファイル（.json）に書く。`written`・`system_hash`・`notes`（値が同じカタログのファイルが見つからず hash を書けないカタログ） |
 | `save_project` | （下の節） | （下の節） |
@@ -156,8 +157,18 @@ lensbench serve --pipe lb1 system.zmx                                  # TCP の
 
 #### `load`
 
-- params: `file`、`cfg`・`state`・`beam_path`・`glass_dirs`・`lens_catalogs`・`history`・`step`（省略可。`history: "push"` の段の名前。`{"gui": 名前}` で積む。GUI がシステムを変えて組み直すとき）・`strict_macros`（省略可。true で .zmx のマクロのソルブを解けなければエラー、CLI の `--strict-macros`）
+- params: `file`、`cfg`・`state`・`beam_path`・`glass_dirs`・`lens_catalogs`・`history`・`step`（省略可。`history: "push"` の段の名前。`{"gui": 名前}` で積む。GUI がシステムを変えて組み直すとき）・`strict_macros`（省略可。true で .zmx のマクロのソルブを解けなければエラー、CLI の `--strict-macros`）・`at`（省略可。`motion_at` と同じ。省くと位置なし）
 - result: システムの概要（面の数・視野・波長など）と `notes`（読んだときの注意: プロジェクトの展開・分散式・マクロ・.zmx の読めなかった行など。CLI では標準エラーに出るもの）、`blocks`（プロジェクトの id のあるブロック・群ごとのシステムの面の範囲 `{id, forward: [[最初, 最後], …], back, turned}`。群が中のブロックより先、`back` はミラーの復路の範囲、`turned` は光束の `turn` で折り返したレンズの `[システムの面, レンズの面の番号]`（折り返しが無ければ出ない）。BS はミラーで戻って BS を通る面も BS の範囲（口の先の面は入らない）。面を足す・消す `edit` の後は空。`system` の結果にも）。`history` は元に戻す段の扱い: `clear`（デフォルト、段を空に）・`push`（前のシステムを 1 段積み、開くを `undo` で戻せる）・`keep`（段はそのまま）。`push`・`keep` は結果に `undo`・`redo`・`undo_list`・`redo_list`
+
+#### 動きと絞りの位置（`motion_at`）
+
+- params: `at`（動きの名前と位置のオブジェクト。`iris` は F 値で、意味と絞り方は[使い方](cli.md)の「絞りの位置」。ほかの名前はプロジェクトの[動き](project-file.md#動き)で、`null` は無限遠。与えたものだけが当たり、`{}` で全部外れる）
+- result: `rev`・`at`（当てている位置）・`iris`（`f_number`: 当てた F 値、`open`: 開放の F 値、`clamped`: 開放より明るい値を頼まれて開放で止めたか。
+  アフォーカルなど F 値の無いシステムは null）・`at_notes`（注意）。同じ 3 つは `load`・`system`・`set`・`edit`・`undo`・`doc_set`・`doc_edit` などの返事のシステムの概要にも入る
+- 当てられない位置（知らない動き、0 以下の F 値など）はエラーで、前の位置のまま
+- 位置を当てたシステムで計算するのは `analyze`・`layout`・`layout_export`・`trace`・`plugin`・`report`・`write`。`get`・`set`・`edit`・`surface`・`system_data`・`save`・`save_project`・
+  `optimize`・`tolerance`・`swap`・`zoom`・`thermal`・`drawing`・`doc_*` は、位置を当てない文書の値で動く
+- `set`・`edit`・`undo`・`reload`・`doc_set`・`doc_edit` の後も同じ位置を当て直す（状態を変えても選んだ F 値が残る）。当てられなくなった位置は外して、`at_notes` に理由を出す
 
 #### `undo`・`redo`
 

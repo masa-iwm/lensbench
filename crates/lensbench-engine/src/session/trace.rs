@@ -113,7 +113,7 @@ pub fn plugin(sess: &Session, r: &PluginReq, bins: Vec<Bin>) -> Result<Reply, Rp
     let reg = crate::load::builtin_plugins();
     let plug = reg.get(name)?;
     let inst = plug.prepare(&config)?;
-    let sys = sess.served().as_ref().map(|x| x.sys.clone());
+    let sys = sess.shown_system().ok();
     let coat = match &sys {
         Some(s) if plug.spec().needs_system => {
             Some(lensbench_core::coating::Coatings::for_system(s)?)
@@ -198,7 +198,7 @@ impl TraceReq {
 /// 正規化瞳座標 (px, py) の光線を追う。結果の配列は最後の面の局所座標（global なら大域）
 #[doc(hidden)]
 pub fn trace(sess: &Session, r: &TraceReq, bins: Vec<Bin>) -> Result<Reply, RpcErr> {
-    let (s, _) = sess.current()?;
+    let s = sess.shown_system()?;
     let mut bins: HashMap<String, Bin> = bins.into_iter().map(|b| (b.name.clone(), b)).collect();
     // bin で来た並びは params より先
     let mut floats = |k: &str, v: &Option<Vec<f64>>| -> Result<Option<Vec<f64>>, RpcErr> {

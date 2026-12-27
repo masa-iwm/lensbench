@@ -14,6 +14,7 @@ use super::{LoadSpec, RpcErr, Session};
 use lensbench_core::thermal::ThermalSpec;
 use lensbench_design::dls_spec::{OptimizeParams, ZoomParams};
 use lensbench_project::edit_spec::{EditOp, Ref};
+use lensbench_project::motions::MotionPos;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::path::{Path, PathBuf};
@@ -46,6 +47,9 @@ pub struct LoadReq {
     pub state: Option<String>,
     /// BS の経路（"TR" など）
     pub beam_path: Option<String>,
+    /// 動きと絞りの位置
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub at: Vec<MotionPos>,
     pub history: LoadHistory,
     pub strict_macros: bool,
     /// `history` が push のときの段の名前（`{"gui": 名前}` で積む。GUI の変更の段）
@@ -120,6 +124,10 @@ pub enum Request {
     },
     /// 読み込んだ系の概要
     System,
+    /// 動きと絞りの位置を at だけにする（空なら全部外す）
+    MotionAt {
+        at: Vec<MotionPos>,
+    },
     /// 元に戻す・やり直す（段の数、1 以上）
     Undo {
         steps: usize,
@@ -266,6 +274,7 @@ impl Request {
             Request::Load(_) => "load",
             Request::Reload { .. } => "reload",
             Request::System => "system",
+            Request::MotionAt { .. } => "motion_at",
             Request::Undo { .. } => "undo",
             Request::Redo { .. } => "redo",
             Request::History => "history",
@@ -330,6 +339,10 @@ impl Request {
                 history: load_history(p)?,
             },
             "system" => Request::System,
+            "motion_at" => {
+                known_keys(p, &["at"])?;
+                Request::MotionAt { at: positions(p)? }
+            }
             "undo" => Request::Undo { steps: steps(p)? },
             "redo" => Request::Redo { steps: steps(p)? },
             "history" => Request::History,
@@ -468,6 +481,7 @@ impl LoadReq {
             "file",
             "glass_dirs",
             "lens_catalogs",
+            "at",
             "cfg",
             "state",
             "beam_path",
@@ -493,6 +507,7 @@ impl LoadReq {
             cfg: opt_usize(p, "cfg")?,
             state: p["state"].as_str().map(str::to_string),
             beam_path,
+            at: positions(p)?,
             history,
             strict_macros: match &p["strict_macros"] {
                 Value::Null => false,
@@ -524,10 +539,16 @@ impl LoadReq {
             cfg: self.cfg.unwrap_or(1),
             state: self.state.clone(),
             path: self.beam_path.clone(),
+            at: self.at.clone(),
             names: lensbench_project::open::ArgNames::SERVE,
             strict_macros: self.strict_macros,
         })
     }
+}
+
+/// 位置の並び（`at`）
+fn positions(p: &Value) -> Result<Vec<MotionPos>, RpcErr> {
+    lensbench_project::motions::from_json(&p["at"]).map_err(RpcErr::params)
 }
 
 fn load_history(p: &Value) -> Result<LoadHistory, RpcErr> {

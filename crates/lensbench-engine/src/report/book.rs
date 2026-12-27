@@ -40,14 +40,21 @@ pub fn states_of(c: &crate::load::SysSpec) -> States {
 }
 
 /// 書き出す系がどの状態か（プロジェクトの選んだ状態、.zmx の今の構成 C1 …。どちらも無ければ空）
-pub fn state_label(s: &System, c: &crate::load::SysSpec) -> String {
-    if let Some(st) = &c.state {
-        return st.clone();
-    }
-    match &s.configs {
-        Some(t) if t.n > 1 => format!("C{}", t.active),
+pub fn state_label(
+    s: &System,
+    c: &crate::load::SysSpec,
+    at: &[lensbench_project::motions::MotionPos],
+) -> String {
+    let st = match (&c.state, &s.configs) {
+        (Some(st), _) => st.clone(),
+        (None, Some(t)) if t.n > 1 => format!("C{}", t.active),
         _ => String::new(),
-    }
+    };
+    std::iter::once(st)
+        .filter(|t| !t.is_empty())
+        .chain(at.iter().map(|p| p.to_string()))
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 /// できた Excel のブック

@@ -66,6 +66,7 @@ lensbench mech-check project.json --rays 4000                  # 機構部品（
 lensbench range-check project.json                            # 状態・光束ごとに、動かす量の範囲の外・機構の当たり・ケラレ
 lensbench glass-near system.zmx                                # モデルガラスの面ごとに、近い実在のガラスと、替えただけのときのメリットファンクション（最適化しない）
 lensbench glass-near system.zmx --surfaces 3 --catalogs SCHOTT,OHARA --count 5
+lensbench mtf      system.zmx --at iris=5.6                    # F/5.6 まで絞って解析する（ファイルは変えない）
 lensbench coat-kinks scan.ctab
 lensbench coat-model measured.ctab --out coat_models.lbcm --kinks 0.45,0.5
 lensbench layout   system.zmx --out layout.svg --out layout.png --out lens.glb --out lens.step
@@ -107,6 +108,20 @@ T・R、状態 `Config k`）。コンフィグごとの絞りは状態の `set` 
 あるファイルは、その 1 つごとに状態にする。まとめた後の状態ごとのシステムが元のファイルと同じことを確かめてから書く。要素の数・種類や
 面の数が違う、ソルブやピックアップ・インポートの中の群の数・コーティングのファイルが違うなど、状態で持てない違いがあるときは、どこが違うかを出してエラーにする。
 システムの結果を変えないもの（名前、最適化などの設計の設定、変数の範囲、部品表の欄、画面の設定）は 1 つ目のファイルのものだけを残す。
+
+**絞りの位置（`--at iris=5.6`）**: ファイルを変えずに、システムを F/5.6 まで絞って解析する。.zmx・システムファイル・プロジェクトのどれにも使える。
+
+- F 値の意味は開口の書き方で決まる。入射瞳径・像側 F 値・絞り径（Float by Stop Size）で書いたシステムは像側の F 値（焦点距離 / 入射瞳径）、
+  近軸作動 F 値・物体側の NA・コーン角で書いたシステムは近軸の作動 F 値。無限遠の物体ではどちらも同じ
+- 変えるのは開口だけで、レンズの径（自動のクリア半径も）は開放のときのまま。絞るほど周辺光量のケラレが減る様子がそのまま出る。
+  文書の開口を小さく書き換えたときは、自動のクリア半径が絞った光線に合わせて小さくなるので、縁のケラレの量が違う
+- 視野のケラレ係数は、絞った瞳で求め直す。開口で値の変わるソルブは開放で解いた値のまま、ガウスのアポダイゼーションは光の強さの分布が変わらないように係数を直す
+- 開放より明るい F 値は開放で止めて、注意を出す。アフォーカルのシステムは F 値が無いのでエラー
+- 重ねて描く状態・コンフィグや `--compare` の相手にも同じ F 値を当てる。ファイルの値で回す `optimize`・`tolerance`・`drawing`・`make-thermal`・`zmx-beams` では使えない（エラーになる）
+
+**動きの位置（`--at zoom=50 --at focus=800`）**: プロジェクトの[動き](project-file.md#動き)の表から、選んだ位置の値を当てて解析する。ファイルは変えない。
+位置の単位は動きの横軸（焦点距離・倍率・物体距離）で、無限遠は `focus=inf`。`iris` と一緒に使える（動きを当ててから絞る）。
+フォーカスの表がズームの位置で変わるとき、ズームの位置を省くと、`--state` の状態の印の位置を使う。重ねて描く状態では、状態ごとの印の位置になる。
 
 **デフォルトが真の旗**: デフォルトで入っている真偽の設定（`relative-illumination`・`vignetting` の `--remove-vignetting-factors`）は、
 `--remove-vignetting-factors=false` で切る（`=` で付ける。値なしと `=true` はデフォルトと同じ）。ほかの真偽の旗は値を取らず、付けると入る。

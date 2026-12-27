@@ -420,13 +420,15 @@ impl PySystem {
     /// - state: the name of a state or a beam of a project file (`System.beams(path)` lists the beams)
     /// - beam_path: the beam splitter path of a project file (T and R in the order the BSs are passed, e.g. "TR").
     ///   The possible paths are `System.beam_paths(path)`
+    /// - at: positions of the motions, such as {"iris": 5.6}. iris stops the system down to that F-number (every system; the
+    ///   lenses keep the size they have with the iris open)
     /// - lens_catalogs: lens catalogs (.zmx or folders) to search for the catalog lenses of a project file
     /// - coatings: files of coating tables (LBCT) and models (LBCM) used in polarization traces, added after the system's own
     ///   (coating_tables of a project or system file; the later ones win)
     /// - coating_file: replaces the system's coating file (COATING.DAT format)
     /// - wavelengths: replaces the wavelengths [µm] (.zmx only; InvalidError for a system file or project file. Weights are 1, the primary wavelength number is kept)
     #[staticmethod]
-    #[pyo3(signature = (path, glass_dirs=None, cfg=1, state=None, lens_catalogs=None, coatings=None, coating_file=None, wavelengths=None, beam_path=None))]
+    #[pyo3(signature = (path, glass_dirs=None, cfg=1, state=None, lens_catalogs=None, coatings=None, coating_file=None, wavelengths=None, beam_path=None, at=None))]
     #[allow(clippy::too_many_arguments)]
     fn load(
         py: Python<'_>,
@@ -439,6 +441,7 @@ impl PySystem {
         coating_file: Option<PathBuf>,
         wavelengths: Option<Vec<f64>>,
         beam_path: Option<String>,
+        at: Option<std::collections::BTreeMap<String, Option<f64>>>,
     ) -> PyResult<PySystem> {
         let glass_dirs = glass_dirs.unwrap_or_default();
         let lens_catalogs = lens_catalogs.unwrap_or_default();
@@ -454,6 +457,7 @@ impl PySystem {
                     wavelengths,
                     primary: None,
                     names: lensbench_project::open::ArgNames::PYTHON,
+                    at: &names::positions(at),
                     step_files: None,
                 },
             )
@@ -660,15 +664,11 @@ impl PySystem {
         raw: bool,
         settings: Option<&Bound<'py, PyDict>>,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let p = match settings {
-            Some(d) => pyjson::from_py(d.as_any())?,
-            None => serde_json::Value::Null,
-        };
         beams::run_file(
             py,
             name,
             path,
-            &p,
+            &beams::settings(settings)?,
             glass_dirs.unwrap_or_default(),
             lens_catalogs.unwrap_or_default(),
             threads,

@@ -2153,6 +2153,7 @@ Lens catalogs for the catalog lenses ("vendor", "part") of a project file (.zmx 
 Multi-configuration number (from 1)	コンフィグの番号（1 始まり）
 State name of a project file (.json) (like a multi-configuration)	プロジェクトファイル（.json）の状態の名前（コンフィグに当たる）
 Beam splitter path of a project file (T and R in the order the BSs are passed, e.g. TR; if omitted, the project's path and each BS's arm)	プロジェクトファイルのビームスプリッターの経路（BS を通る順の T・R、例 TR。省略でプロジェクトの path・各 BS の arm）
+Position of a motion, NAME=VALUE (more than one allowed). NAME is a motion of the project file (zoom=50, focus=inf), or iris. iris=5.6 stops the system down to F/5.6 and works with every system: the lenses keep the size they have with the iris open, and an F-number brighter than fully open stays open. The F-number is the image-space one (focal length / entrance pupil diameter), or the paraxial working one for a system whose aperture is a working F-number, an object-space NA or a cone angle. The file is not changed	動きの位置（名前=値、何回でも）。名前はプロジェクトファイルの動き（zoom=50、focus=inf）か iris。iris=5.6 は F/5.6 まで絞る。どのシステムにも使え、レンズの径は絞りを開けたときのまま、開放より明るい F 値は開放で止まる。F 値は像側の F 値（焦点距離 / 入射瞳径）。開口が作動 F 値・物体側の NA・コーン角のシステムでは近軸の作動 F 値。ファイルは変えない
 Output JSON	JSON で出力する
 Print JSON	JSON で出す
 File to write the result to (csv, json or npz by extension)	結果をエクスポートするファイル（拡張子で csv・json・npz）
@@ -4576,6 +4577,19 @@ no standard output	標準出力がありません
 a radius variable is flat in one configuration and curved in another (vary the curvature, c)	半径の変数の面が、平面の状態と曲面の状態の両方にあります（曲率 c を変数にしてください）
 surface {j}: the material is picked up from surface {k} (look for glasses for that surface)	面 {j}: 材料は面 {k} のピックアップです（近いガラスはその面で探してください）
 
+# 動きの位置（--at、serve の motion_at）と絞り
+{t}: a position is NAME=VALUE (such as iris=5.6)	{t}: 位置は 名前=値 で書いてください（例 iris=5.6）
+at must be an object of motion names and positions (a number, or null for infinity), such as {"iris": 5.6}	at は動きの名前と位置（数。無限遠は null）のオブジェクトで書いてください（例 {"iris": 5.6}）
+two positions are given for {}	{} の位置が 2 つあります
+the iris position must be an F-number	絞りの位置は F 値で書いてください
+the iris is fully open at F/{:.4}, so F/{f} is not reached	絞りは F/{:.4} で開放なので、F/{f} にはなりません
+motion {}: only project files have motions (the iris works with every system)	動き {}: 動きがあるのはプロジェクトファイルだけです（絞りはどのシステムにも使えます）
+the position of {} is no longer set: {}	{} の位置を外しました: {}
+iris position {f}: the F-number must be more than 0	絞りの位置 {f}: F 値は 0 より大きくしてください
+the iris can't be set: this system has no F-number (afocal)	絞りの位置を当てられません: このシステムには F 値がありません（アフォーカル）
+solves that depend on the aperture are held at the values solved with the iris open	開口で値の変わるソルブは、絞りを開けたときに解いた値のまま動かしません
+field {}: its vignetting factors could not be found again with the iris stopped down, so the ones for the open iris are used	視野 {}: 絞ったときのケラレ係数を求め直せないので、開放のときの値を使います
+--at {p} can't be used with {name}: it works on the values in the file and its states	--at {p} は {name} では使えません。このコマンドはファイルと状態の値で回します
 # making a motion table from the states (lensbench motion)
 Make a motion table (zoom or focus) from the states of a project	プロジェクトの状態から、ズーム・フォーカスの動きの表を作る
 The states are the positions. Points are added between them (--steps), the moved groups (or gaps) are solved there so that the image stays sharp, and the other values that differ are interpolated. The values of the states are kept as they are. --write puts the table into motions of the project	状態を位置とみる。状態の間に点を足し（--steps）、そこでは像がぼけないように群の移動（か間隔）を解き、ほかの違う値は補間する。状態の値はそのまま残す。--write で、表をプロジェクトの motions に入れる

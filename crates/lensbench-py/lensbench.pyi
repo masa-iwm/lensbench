@@ -974,7 +974,7 @@ class System:
         """
 
     @staticmethod
-    def load(path: _StrPath, glass_dirs: Sequence[_StrPath] | None = None, cfg: int = 1, state: str | None = None, lens_catalogs: Sequence[_StrPath] | None = None, coatings: Sequence[_StrPath] | None = None, coating_file: _StrPath | None = None, wavelengths: Sequence[float] | None = None, beam_path: str | None = None) -> System:
+    def load(path: _StrPath, glass_dirs: Sequence[_StrPath] | None = None, cfg: int = 1, state: str | None = None, lens_catalogs: Sequence[_StrPath] | None = None, coatings: Sequence[_StrPath] | None = None, coating_file: _StrPath | None = None, wavelengths: Sequence[float] | None = None, beam_path: str | None = None, at: Any = None) -> System:
         """Read a system. path is a .zmx or a project file (.json).
 
         - glass_dirs: folders to search for glass catalogs (AGF)
@@ -982,6 +982,8 @@ class System:
         - state: the name of a state or a beam of a project file (`System.beams(path)` lists the beams)
         - beam_path: the beam splitter path of a project file (T and R in the order the BSs are passed, e.g. "TR").
           The possible paths are `System.beam_paths(path)`
+        - at: positions of the motions, such as {"iris": 5.6}. iris stops the system down to that F-number (every system; the
+          lenses keep the size they have with the iris open)
         - lens_catalogs: lens catalogs (.zmx or folders) to search for the catalog lenses of a project file
         - coatings: files of coating tables (LBCT) and models (LBCM) used in polarization traces, added after the system's own
           (coating_tables of a project or system file; the later ones win)

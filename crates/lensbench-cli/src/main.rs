@@ -97,6 +97,9 @@ pub struct Common {
     /// Beam splitter path of a project file (T and R in the order the BSs are passed, e.g. TR; if omitted, the project's path and each BS's arm)
     #[arg(long = "beam-path")]
     pub path: Option<String>,
+    /// Position of a motion, NAME=VALUE (more than one allowed). NAME is a motion of the project file (zoom=50, focus=inf), or iris. iris=5.6 stops the system down to F/5.6 and works with every system: the lenses keep the size they have with the iris open, and an F-number brighter than fully open stays open. The F-number is the image-space one (focal length / entrance pupil diameter), or the paraxial working one for a system whose aperture is a working F-number, an object-space NA or a cone angle. The file is not changed
+    #[arg(long = "at", value_name = "NAME=VALUE")]
+    pub at: Vec<lensbench_project::motions::MotionPos>,
     /// Output JSON
     #[arg(long)]
     pub json: bool,
@@ -118,6 +121,7 @@ impl Common {
             cfg: self.cfg,
             state: self.state.clone(),
             path: self.path.clone(),
+            at: self.at.clone(),
             strict_macros: self.strict_macros,
             ..Default::default()
         }
@@ -601,6 +605,24 @@ impl Cmd {
         }
     }
 
+    /// 文書と状態の値で回すコマンド（位置を当てた系の開口は文書に無いので、`--at` を受けない）
+    fn refuse_position(&self) -> Result<(), AppError> {
+        let (name, c) = match self {
+            Cmd::Optimize(a) => ("optimize", &a.c),
+            Cmd::Tolerance { c, .. } => ("tolerance", c),
+            Cmd::Drawing(a) => ("drawing", &a.c),
+            Cmd::MakeThermal(a) => ("make-thermal", &a.c),
+            Cmd::ZmxBeams { c, .. } => ("zmx-beams", c),
+            _ => return Ok(()),
+        };
+        match c.at.first() {
+            Some(p) => Err(AppError::from(lensbench_core::Error::from(format!(
+                "--at {p} can't be used with {name}: it works on the values in the file and its states"
+            )))),
+            None => Ok(()),
+        }
+    }
+
     /// 結果を書き出すファイル（登録簿の解析は自分の形で書くので除く）
     fn save(&self) -> Option<PathBuf> {
         match self {
@@ -686,6 +708,7 @@ fn print_out(json_out: bool, out: &Value) {
 /// 解析のコマンドを 1 つ実行して結果を返す（--save があれば書き出す）。watch・ext::run_cli もこれを使う
 fn execute(cmd: Cmd) -> Result<(bool, Value), AppError> {
     let e = AppError::from;
+    cmd.refuse_position()?;
     let save = cmd.save();
     provenance::clear();
     PARTIAL_FAILURE.with(|x| *x.borrow_mut() = None);
@@ -1058,6 +1081,7 @@ fn execute(cmd: Cmd) -> Result<(bool, Value), AppError> {
                         cfg,
                         state: None,
                         path: None,
+                        at: Vec::new(),
                         json,
                         save: None,
                         strict_macros: false,

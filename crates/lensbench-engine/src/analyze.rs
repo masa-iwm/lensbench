@@ -13,7 +13,7 @@ pub(crate) fn run(
     def: &dyn lensbench_analysis::DynAnalysis,
     m: &Map<String, Value>,
 ) -> Result<Answer, RpcErr> {
-    let sys = sess.current_system()?;
+    let sys = sess.shown_system()?;
     let mut params = Map::new();
     let mut save = None;
     let mut figure = false;
@@ -128,7 +128,7 @@ fn analysis_err(e: lensbench_core::Error) -> RpcErr {
 /// analyze の coatings: 読み込んだ系（今の構成・状態）の膜の境界（CLI の coatings の 1 構成分。.zmx でなくてもよい）。
 /// `table` で実測表・モデル（LBCT・LBCM）を足せる。`table_rows` が true なら系で使える表の膜の行も返す（`tables`）
 pub(crate) fn coatings_loaded(sess: &Session, m: &Map<String, Value>) -> Result<Value, RpcErr> {
-    let s = sess.current_system()?;
+    let s = sess.shown_system()?;
     let mut tables = Vec::new();
     match m.get("table") {
         None | Some(Value::Null) => {}

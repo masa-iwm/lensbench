@@ -137,6 +137,7 @@ CLI では単数形の旗を繰り返します。
 | `wavelengths` | 波長の値 [µm] の並び（システムの波長を置き換える） | `load(wavelengths=)` | — | — |
 | `beam_path` | プロジェクトのビームスプリッターの経路（T・R） | `beam_path=` | `--beam-path` | `beam_path` |
 | `beam_paths` | 重ねる経路の並び（`all` で全部） | `System.beam_paths()` は一覧 | `--beam-paths` | `beam_paths`（layout） |
+| `at` | 動きの位置（`iris` は F 値） | `load(at={"iris": 5.6})` | `--at iris=5.6`（繰り返す） | `at`（load・motion_at） |
 | `glass_dirs` | ガラスカタログを探すフォルダ | `glass_dirs=` | `--glass-dir`（繰り返す） | `glass_dirs` |
 | `lens_catalogs` | レンズカタログ | `lens_catalogs=` | `--lens-catalog`（繰り返す） | `lens_catalogs` |
 | `reference` | RMS の基準（centroid・chief） | `reference=` | `--reference` | `reference` |

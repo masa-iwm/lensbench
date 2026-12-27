@@ -19,7 +19,7 @@ impl Session {
                 return n.clone();
             }
         }
-        let sys = self.current_system().ok()?;
+        let sys = self.shown_system().ok()?;
         let n = lensbench_analysis::footprint::overfill_note(&sys);
         *self.overfill.lock_ok() = Some((rev, n.clone()));
         n

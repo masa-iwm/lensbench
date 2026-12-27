@@ -151,6 +151,11 @@ pub trait Source {
     fn glass_dirs(&self) -> &[std::path::PathBuf] {
         &[]
     }
+    /// 読んだ系に当ててある動き（ズーム・フォーカス）の位置（名前と位置、None は無限遠。絞りは含まない）。プロジェクトの文書を
+    /// 直に読む解析が、系と同じ位置の値を見るのに使う
+    fn motions(&self) -> Result<Vec<(String, Option<f64>)>> {
+        Ok(Vec::new())
+    }
     /// 系の hash（系ファイルの形の。結果・書き出しの provenance に刻む）
     fn system_hash(&self, s: &System) -> Result<String>;
 }

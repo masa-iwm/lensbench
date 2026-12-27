@@ -99,6 +99,7 @@ struct ReadKey {
     cfg: usize,
     state: Option<String>,
     path: Option<String>,
+    at: Vec<lensbench_project::motions::MotionPos>,
     names: lensbench_project::open::ArgNames,
     strict_macros: bool,
     ctx_glass: Option<Arc<[PathBuf]>>,
@@ -122,6 +123,7 @@ impl PartialEq for ReadKey {
             && self.names == other.names
             && self.state == other.state
             && self.path == other.path
+            && self.at == other.at
             && self.glass_dir == other.glass_dir
             && self.lens_catalog == other.lens_catalog
             && self.ctx_glass == other.ctx_glass
@@ -163,6 +165,7 @@ fn build_key(spec: &LoadSpec, bytes: Vec<u8>) -> ReadKey {
         cfg: spec.cfg,
         state: spec.state.clone(),
         path: spec.path.clone(),
+        at: spec.at.clone(),
         names: spec.names,
         strict_macros: spec.strict_macros,
         ctx_glass: cur.glass_dirs,

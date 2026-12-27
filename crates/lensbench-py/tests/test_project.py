@@ -112,3 +112,33 @@ def test_bad_input():
         lb.System.from_project(3)
     with pytest.raises(ValueError):
         lb.System.from_project("{not json")
+
+
+def test_load_at_stops_the_system_down():
+    f = REFS / "A7" / "system.zmx"
+    s = lb.System.load(f, GLASS, at={"iris": 8.0})
+    assert abs(s.info()["image_fno"] - 8.0) < 1e-9
+    # 開放（F/5）より明るい値は開放のまま、注意を出す
+    with pytest.warns(UserWarning, match="fully open at F/5"):
+        s = lb.System.load(f, GLASS, at={"iris": 2.0})
+    assert s.to_json() == lb.System.load(f, GLASS).to_json()
+    with pytest.raises(lb.InvalidError, match="only project files have motions"):
+        lb.System.load(f, GLASS, at={"zoom": 1.0})
+
+
+def test_load_at_moves_the_groups(tmp_path):
+    p = json.loads((ROOT / "examples" / "projects" / "P17_zoom_three_groups.json").read_text(encoding="utf-8"))
+    p["motions"] = [
+        {"name": "zoom", "role": "zoom", "axis": "efl", "at": [10.0, 40.0], "values": {"G2.shift": [0.0, 5.0]}, "marks": [{"at": 40.0, "state": "tele"}]},
+        {"name": "focus", "role": "focus", "axis": "object_distance", "at": [None, 2000.0], "over": {"motion": "zoom", "at": [10.0, 40.0]}, "add": {"bfl.t": [[0.0, 0.5], [0.0, 1.5]]}},
+    ]
+    f = tmp_path / "m.json"
+    f.write_text(json.dumps(p), encoding="utf-8")
+
+    def thickness(**k):
+        return round(json.loads(lb.System.load(f, **k).to_json())["system"]["surfaces"][-2]["t"], 9)
+
+    # 無限遠は None。ズームの位置は状態の印から。tele は G3 が 14 mm 後ろへ動いている
+    assert thickness(state="tele", at={"focus": None}) == 13
+    assert thickness(state="tele", at={"focus": 2000.0}) == 14.5
+    assert thickness(at={"zoom": 10.0, "focus": 2000.0}) == 27.5

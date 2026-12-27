@@ -9,7 +9,12 @@ pub(super) fn run(
     req: Request,
     bins: Vec<Bin>,
 ) -> Result<(Answer, Vec<Bin>), RpcErr> {
-    let v = match req {
+    // 系を変える要求の返事には、変えた後に当てている位置も
+    let with_at = matches!(
+        req.method(),
+        "load" | "reload" | "system" | "undo" | "redo" | "set" | "edit" | "doc_set" | "doc_edit"
+    );
+    let mut v = match req {
         // 場の文書
         Request::Json { method, params } => match method.as_str() {
             "doc_get" => doc::doc_get(sess)?,
@@ -52,12 +57,24 @@ pub(super) fn run(
             ));
         }
         Request::Load(r) => {
-            let spec = r.spec(sess)?;
+            let mut spec = r.spec(sess)?;
+            let at = std::mem::take(&mut spec.at);
             let l = sess.read_cached(&spec, false)?;
+            // 位置を当てられなければ、読み込まずに誤り
+            let shown = position::place(sess, position::of_read(&l, &spec), &at)?;
             let mut v = summary(&l.sys, &spec, &l.notes, &l.blocks);
             // GUI の変更の段は GUI が付けた名前で
             let label = r.step.map(|s| json!({ "gui": s }));
-            store_loaded(sess, l, spec, r.history, false, label, r.steps);
+            store_loaded(
+                sess,
+                l,
+                spec,
+                r.history,
+                false,
+                label,
+                r.steps,
+                Some((at, shown)),
+            );
             add_history(sess, &mut v);
             v
         }
@@ -70,10 +87,12 @@ pub(super) fn run(
                 sess.read_cached(&spec, true)?
             };
             let mut v = summary(&l.sys, &spec, &l.notes, &l.blocks);
-            store_loaded(sess, l, spec, h, true, None, Vec::new());
+            store_loaded(sess, l, spec, h, true, None, Vec::new(), None);
             add_history(sess, &mut v);
             v
         }
+        // 動きと絞りの位置を当てる（文書・読み込んだ系は変えない）
+        Request::MotionAt { at } => position::motion_at(sess, at)?,
         Request::System => {
             let g = sess.served();
             let x = g
@@ -248,6 +267,9 @@ pub(super) fn run(
         // STEP のファイルを測る（CLI の catalog-step）
         Request::CatalogStep(r) => catalog::catalog_step(sess, &r)?,
     };
+    if with_at && v.is_object() {
+        position::add_at(sess, &mut v);
+    }
     Ok((Answer::Json(v), Vec::new()))
 }
 
@@ -277,7 +299,7 @@ fn write_zmx(
     thermal: Option<lensbench_core::thermal::ThermalSpec>,
     current_state: bool,
 ) -> Result<Value, RpcErr> {
-    let cur = sess.current_full()?;
+    let cur = sess.shown_full()?;
     let to = sess.files.check_path(path, true)?;
     let mut notes: Vec<String> = Vec::new();
     if let Some(p) = cur.src.project() {

@@ -127,7 +127,7 @@ fn build(sess: &Session, proj: &Project, p: &Value, what: Value) -> Result<Value
     } else {
         LoadHistory::Clear
     };
-    store_loaded(sess, l, spec, h, false, Some(what), Vec::new());
+    store_loaded(sess, l, spec, h, false, Some(what), Vec::new(), None);
     add_history(sess, &mut v);
     v["rev"] = json!(sess.rev());
     Ok(v)
@@ -186,6 +186,7 @@ fn doc_spec(
                 .filter(|s| proj.states.iter().any(|x| &x.name == s)),
         },
         path: None,
+        at: Vec::new(),
         names: lensbench_project::open::ArgNames::SERVE,
         strict_macros: false,
     })
