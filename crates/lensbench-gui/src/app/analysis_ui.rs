@@ -74,13 +74,25 @@ impl Core {
             .color(weak),
         );
         let mut remove = None;
+        let moved: Vec<Option<f64>> = (self.d.ses.params.iter())
+            .map(|p| self.moved_param(p))
+            .collect();
         for (i, p) in self.d.ses.params.iter().enumerate() {
             ui.horizontal(|ui| {
                 let lbl = ui.label(RichText::new(p).monospace());
-                match self.d.sys.param_vals.get(p).copied() {
+                match moved[i].or_else(|| self.d.sys.param_vals.get(p).copied()) {
                     Some(x) if !super::params::writable(p) => {
                         ui.label(x.to_string())
                             .on_hover_text(super::params::elsewhere(p));
+                    }
+                    // 動きの位置が決めている値は見せるだけ
+                    Some(x) if moved[i].is_some() => {
+                        ui.label(format!(
+                            "{} {}",
+                            crate::json_view::fmt_num(x),
+                            lensbench_docedit::figure::MOVED
+                        ))
+                        .on_hover_text(lensbench_gui_model::position::moved_reason());
                     }
                     Some(mut x) => {
                         let r = ui

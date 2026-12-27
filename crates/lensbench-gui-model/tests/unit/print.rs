@@ -35,7 +35,7 @@ fn the_head_names_the_system_and_the_settings() {
                 name,
                 file,
                 conds,
-                iris: None,
+                positions: Vec::new(),
             },
             set,
         );

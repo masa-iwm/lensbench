@@ -34,6 +34,7 @@ pub(crate) mod frame;
 mod frame_ui;
 mod menu_host;
 mod menus;
+mod motion_bar;
 mod msg;
 mod narrow;
 mod panel_msgs;
@@ -43,6 +44,7 @@ mod open_doc;
 mod palette_items;
 mod panels;
 mod params;
+mod pos_bar;
 mod print_shot;
 use print_shot::PrintShot;
 mod record;
@@ -102,6 +104,7 @@ mod script_results_ui;
 mod scripts_ui;
 #[cfg(not(target_arch = "wasm32"))]
 mod serve_gui;
+mod slide;
 mod source_edit;
 mod take;
 #[cfg(any(target_arch = "wasm32", test))]
@@ -918,7 +921,7 @@ impl Core {
         self.d
             .doc
             .set_inside(lensbench_draw::blocks::block_inside(&v));
-        self.iris_loaded(&v, same);
+        self.pos_loaded(&v, same);
         self.d.sys.summary = Some(v);
         self.d.sys.emptied = false;
         self.d.sys.info = None;

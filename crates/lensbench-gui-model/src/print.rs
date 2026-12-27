@@ -67,8 +67,8 @@ pub struct Of<'a> {
     pub file: Option<String>,
     /// 計算した視野・波長
     pub conds: Conds,
-    /// 絞りのスライダーで当てている F 値
-    pub iris: Option<f64>,
+    /// 動き・絞りのスライダーで当てている位置（名前と値。[`crate::position::Positions::lines`]）
+    pub positions: Vec<(String, String)>,
 }
 
 impl PrintDoc {
@@ -85,9 +85,7 @@ impl PrintDoc {
         if takes_sel(cmd) {
             lines.push((tr("Field / wavelength").to_owned(), cond_text(of.conds)));
         }
-        if let Some(f) = of.iris {
-            lines.push((tr("Iris").to_owned(), crate::iris::label(f)));
-        }
+        lines.extend(of.positions.iter().cloned());
         let set = match set.is_empty() {
             true => tr("(default)").to_owned(),
             false => set.join(", "),

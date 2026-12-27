@@ -2831,6 +2831,19 @@ This system has no F-number (afocal)	このシステムには F 値がありま�
 Add a state with this aperture (and the vignetting factors and Gaussian apodization that go with it). Automatic clear semi-diameters and solves that depend on the aperture follow the stopped-down rays there	この開口（と、それに合わせたケラレ係数・ガウスのアポダイゼーション）の状態を足す。足した状態の自動のクリア半径と、開口で変わるソルブは、絞った光線に合わせて決まる
 Show the iris slider	絞りのスライダーを出す
 Hide the iris slider (fully open)	絞りのスライダーをしまう（開放に戻す）
+Motion	動き
+Move the zoom and focus with sliders, without changing the document	文書を変えずに、スライダーでズーム・フォーカスを動かす
+Show the motion sliders	ズーム・フォーカスのスライダーを出す
+Hide the motion sliders (state values)	ズーム・フォーカスのスライダーをしまう（状態の値に戻す）
+{} slider	{}のつまみ
+Play back and forth	行って戻る再生
+State values	状態の値
+Go back to the values of the chosen state	選んでいる状態の値に戻す
+Add a state with the values at this position (and the iris, if it is stopped down)	この位置の値（絞っていれば、その開口も）を持つ状態を足す
+Moves the figures and the open analyses without changing the document. Click a mark for the position of that state. ← →: 1 % of the travel (Shift: 10 %, Ctrl: 0.1 %), PageUp/PageDown: next mark, Home/End: ends	文書を変えずに、図と開いている解析を動かします。印を押すとその状態の位置へ。← →: 移動量の 1 %（Shift で 10 %、Ctrl で 0.1 %）、PageUp・PageDown: 次の印、Home・End: 端
+The motion slider decides this value now. To change it, choose a state in the conditions bar or hide the motion sliders	この値は今、動きのスライダーが決めています。変えるときは、条件の帯で状態を選ぶか、動きのスライダーをしまってください
+Still computing this position. Try again when it is done	この位置をまだ計算しています。終わってからもう一度押してください
+A state can't put the object at infinity while the base has an object distance	基本に物体距離があるときは、状態の物体を無限遠にできません
 Pin the field and wavelength	視野と波長を留める
 Report order…	レポートの並び…
 Report order	レポートの並び

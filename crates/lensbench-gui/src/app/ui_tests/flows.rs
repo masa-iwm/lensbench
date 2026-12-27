@@ -30,6 +30,7 @@ mod iris;
 mod lost_work;
 mod menu_bar;
 mod missing_files;
+mod motion;
 mod motions;
 mod new_fields;
 mod notices;

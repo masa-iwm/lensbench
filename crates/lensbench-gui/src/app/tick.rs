@@ -14,6 +14,7 @@ impl App {
         let solved = self.c.solved_gaps();
         combo::solved_gap::store(ctx, solved.clone());
         self.c.d.p.combo_view.solved = solved;
+        combo::moved::store(ctx, &self.c.d.pos.at);
         self.c.mech_check_tick(ctx);
         // Web 版: 選び終わったファイルを開く・書かれたファイルをダウンロードにする
         self.c.poll_open();
@@ -139,6 +140,8 @@ impl App {
         self.c.send_undo();
         self.c.follow_serve();
         self.c.show_emptied();
+        self.c.pos_follow_state();
+        self.c.play_tick(ctx);
         self.c.auto_build();
         self.c.notices_tick();
         self.c.mark_outdated_runs();
@@ -284,7 +287,7 @@ impl App {
         }
         self.c.held_rows_tick();
         self.c.states_tick();
-        self.c.iris_tick();
+        self.c.pos_tick();
         self.c.flush_set();
         self.c.save_held();
         self.c.run_put_off();

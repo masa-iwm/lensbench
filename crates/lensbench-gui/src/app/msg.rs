@@ -94,6 +94,8 @@ pub(super) enum Msg {
     Conds(Conds),
     /// 絞りのスライダーを出す・しまう（しまうと開放に戻す）
     Iris(bool),
+    /// 動きのスライダーを出す・しまう（しまうと状態の値に戻す）
+    Motions(bool),
     /// ワークスペースを替える
     Space(Space),
     /// 次（true は前）の区画へキーのフォーカスを移す
@@ -608,6 +610,7 @@ impl App {
             }
             Msg::Conds(c) => self.set_conds(c),
             Msg::Iris(on) => self.c.show_iris(on),
+            Msg::Motions(on) => self.c.show_motions(on),
             Msg::Space(s) => self.c.set_space(s),
             Msg::NextArea(back) => self.next_area(back),
             Msg::FoldArea(a, on) => self.fold_area(a, on),

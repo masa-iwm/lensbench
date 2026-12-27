@@ -181,7 +181,10 @@ impl Core {
                 }
             }
             Tag::Follow => self.d.following = false,
-            Tag::MotionAt => self.d.iris.refused(),
+            Tag::MotionAt => {
+                self.d.pos.play = None;
+                self.d.pos.at.refused();
+            }
             Tag::UserCatalog(_) => self.p.cat_save.note = Some((e.to_string(), true)),
             Tag::CatalogFill => self.p.fill.failed(e),
             _ => {}
@@ -232,7 +235,7 @@ impl Core {
             }
             Tag::Info => self.d.sys.info = Some(v),
             Tag::MotionAt => {
-                self.iris_moved(&v);
+                self.pos_moved(&v);
                 return None;
             }
             Tag::Follow => {

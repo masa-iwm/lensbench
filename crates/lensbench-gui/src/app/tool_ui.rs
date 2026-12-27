@@ -302,6 +302,16 @@ impl Core {
         use lensbench_docedit::elem::Block;
         use lensbench_docedit::fig_edit::{fig_ops, new_id, FigEdit};
         let cant = || tr("This value cannot be changed here").to_string();
+        // 動きの位置が決めている群の移動は、文書を変えても効かない
+        if let crate::combo::FigAct::Bar(lensbench_docedit::bar_edit::BarEdit::GroupShift {
+            group,
+            ..
+        }) = &a
+        {
+            if self.d.pos.at.moved(&format!("{group}.shift")).is_some() {
+                return self.fail(lensbench_gui_model::position::moved_reason());
+            }
+        }
         let e = match a {
             crate::combo::FigAct::Lock(k) => {
                 let Some(id) = self.d.doc.view().ids().get(k).cloned() else {

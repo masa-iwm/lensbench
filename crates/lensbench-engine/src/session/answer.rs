@@ -102,9 +102,11 @@ fn lens_views(s: &System, src: &Source) -> HashMap<usize, LensView> {
         .collect()
 }
 
-/// 全部の面の値と、玉・群の面の範囲・機構部品（`surface` で面を指定しないとき）
+/// 全部の面の値と、玉・群の面の範囲・機構部品（`surface` で面を指定しないとき）。動きの位置を当てていても文書の値で、
+/// 位置が決める値は面ごとの `moved` に
 pub(super) fn surfaces_view(sess: &Session) -> Result<SurfacesView, RpcErr> {
     let c = sess.current_full()?;
+    let mut moved = sess.moved_faces();
     let s = &*c.sys;
     let one = |j: usize| lensbench_project::edit_ops::surf_fields_json(s, j).map_err(RpcErr::app);
     // 面ごとのソルブ・ピックアップも（GUI の面の表の印。形は surface_data と同じ）
@@ -119,6 +121,7 @@ pub(super) fn surfaces_view(sess: &Session) -> Result<SurfacesView, RpcErr> {
             v.name = s.surface_name(j).map(str::to_string);
             let (t, gap) = (s.surfaces[j].t, s.gap_thickness(j));
             v.t_return = if t == gap { 0.0 } else { t - gap };
+            v.moved = moved.get_mut(j).map(std::mem::take).unwrap_or_default();
             Ok::<_, RpcErr>(v)
         })
         .collect::<Result<Vec<_>, _>>()?;

@@ -140,6 +140,17 @@ impl Col {
         })
     }
 
+    /// 面 r のこの値を決めている物の印と説明: 動きの位置、無ければソルブ・ピックアップ
+    pub fn decided(self, r: &Row) -> Option<(char, String)> {
+        match r.is_moved(self) {
+            true => Some((
+                lensbench_docedit::figure::MOVED,
+                crate::position::moved_reason(),
+            )),
+            false => self.solved(r),
+        }
+    }
+
     /// 面 r のこの値のソルブ・ピックアップ（説明）
     pub fn solved(self, r: &Row) -> Option<(char, String)> {
         if let Some(w) = self.solve_what().map(str::to_string).or(self.macro_what()) {
@@ -156,6 +167,7 @@ impl Col {
 
     /// セルに見せる字（数と、直接指定した材料は短い桁に）
     pub fn text(self, r: &Row) -> String {
+        let r = &*r.shown();
         let n = |x: f64| {
             if x.is_infinite() {
                 if x > 0.0 { "Infinity" } else { "-Infinity" }.to_string()

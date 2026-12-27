@@ -98,6 +98,9 @@ impl Core {
         if !writable(&name) {
             return self.fail(elsewhere(&name));
         }
+        if self.moved_param(&name).is_some() {
+            return self.fail(lensbench_gui_model::position::moved_reason());
+        }
         self.d.sys.param_vals.insert(name.clone(), x);
         if !self.d.put_off.is_empty() {
             return self.d.queue(PutOff::Set(name, x));

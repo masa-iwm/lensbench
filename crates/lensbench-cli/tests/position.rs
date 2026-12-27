@@ -337,6 +337,66 @@ fn a_motion_position_keeps_the_edits_and_follows_the_state() {
     near(&analyze(&sv, "spot"), &analyze(&want, "spot"), "tele");
 }
 
+/// 返事の `moved` は動きが決める量、面の表の `moved` は動きが決める面の値。表の値と `get` は文書のまま
+#[test]
+fn the_values_a_motion_decides_are_told_apart_from_the_document() {
+    let sv = doc(&moving(), Some("wide"));
+    let before = call(&sv, "surface", json!({}));
+    assert!(before["surfaces"][1]["moved"].is_null());
+    for (at, z, bfl, g3) in [
+        (json!({ "zoom": 20.0 }), 20.0, None, 6.0),
+        (
+            json!({ "zoom": 40.0, "focus": 2000.0 }),
+            40.0,
+            Some(28.5),
+            14.0,
+        ),
+    ] {
+        let r = call(&sv, "motion_at", json!({ "at": at }));
+        let m = |k: &str| r["moved"][k].clone();
+        assert_eq!(m("G3.shift"), json!({ "motion": "zoom", "value": g3 }));
+        let want = bfl.map(|t| json!({ "motion": "focus", "value": t }));
+        assert_eq!(m("bfl.t"), want.clone().unwrap_or_default());
+        let d = want.map(|_| json!({ "motion": "focus", "value": 2000.0 }));
+        assert_eq!(m("object_distance"), d.unwrap_or_default());
+
+        let now = call(&sv, "surface", json!({}));
+        let placed = doc(
+            &still(
+                if z == 20.0 { 2.0 } else { 5.0 },
+                g3,
+                Some(if z == 20.0 { 0.0162 } else { 0.0164 }),
+                bfl.unwrap_or(27.0),
+                bfl.map(|_| 2000.0),
+            ),
+            None,
+        );
+        let placed = call(&placed, "surface", json!({}));
+        let rows = |v: &Value| v["surfaces"].as_array().unwrap().clone();
+        let mut keys = Vec::new();
+        for ((a, b), p) in rows(&now).iter().zip(rows(&before)).zip(rows(&placed)) {
+            let mut a = a.clone();
+            let moved = a.as_object_mut().unwrap().remove("moved");
+            assert_eq!(a, b);
+            for (k, v) in moved.iter().flat_map(|m| m.as_object().unwrap()) {
+                near(v, &p[k], k);
+                keys.push(k.clone());
+            }
+            // 印の無い間隔・曲率は、位置を当てても変わらない
+            for k in ["t", "c"] {
+                if moved.as_ref().is_none_or(|m| m.get(k).is_none()) {
+                    near(&a[k], &p[k], k);
+                }
+            }
+        }
+        assert!(keys.contains(&"c".into()) && keys.contains(&"t".into()));
+        let v = call(&sv, "get", json!({ "param": "G3.shift" }));
+        assert_eq!(v["value"], 0.0);
+    }
+    call(&sv, "motion_at", json!({ "at": {} }));
+    assert_eq!(call(&sv, "surface", json!({})), before);
+}
+
 /// 重ね描きの状態にも同じ位置を当て、フォーカスの量は状態ごとのズームの位置で決まる
 #[test]
 fn overlaid_states_take_the_motion_position_of_their_own_mark() {

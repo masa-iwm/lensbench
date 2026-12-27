@@ -174,8 +174,8 @@ impl Core {
     /// 元のタブ: 解析のパネルの別の窓 ids に今の系を送る（まだその世代を受けていない窓に）。文書が分からないか、
     /// 文書を読めなかった窓には、計算が空いてから書き出した平たい系ファイルを送る
     pub(super) fn send_popup_doc(&mut self, t: &mut crate::web_tabs::Tabs, ids: &[u64]) {
-        // 絞りのスライダーの位置（写しも同じ F 値で計算する）
-        let at = lensbench_gui_model::iris::at(self.d.iris.stopped());
+        // 動き・絞りのスライダーの位置（写しも同じ位置で計算する）
+        let at = self.d.pos.at.held();
         let pd = &mut self.d.popup_doc;
         pd.sent.retain(|id, _| ids.contains(id));
         pd.flat_only.retain(|id| ids.contains(id));

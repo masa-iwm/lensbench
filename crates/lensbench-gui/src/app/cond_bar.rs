@@ -211,8 +211,9 @@ impl App {
         if self.c.d.sys.summary.is_none() {
             return 0.0;
         }
+        let motion = if self.c.has_motions() { 60.0 } else { 0.0 };
         let n = 3 + usize::from(self.c.d.doc.view().has_bs());
-        lensbench_gui_kit::widgets::combos_width(ui, n, 90.0 + 50.0)
+        lensbench_gui_kit::widgets::combos_width(ui, n, 90.0 + 50.0 + motion)
     }
 
     /// 条件の帯（系を開いているときだけ）: 状態か光束・BS の経路・視野・波長。変えたら、帯に従う解析のパネルを計算し直す
@@ -227,6 +228,17 @@ impl App {
             let mut c = self.c.fit(self.c.d.ses.conds);
             if self.c.cond_combos(ui, ("cond_bar", 0), &mut c) {
                 self.set_conds(c);
+            }
+            if self.c.has_motions() {
+                let on = self.c.motions_shown();
+                let r = ui
+                    .add(egui::Button::new(tr("Motion")).selected(on))
+                    .on_hover_text(tr(
+                        "Move the zoom and focus with sliders, without changing the document",
+                    ));
+                if r.clicked() {
+                    self.c.show_motions(!on);
+                }
             }
             let on = self.c.iris_shown();
             let r = ui

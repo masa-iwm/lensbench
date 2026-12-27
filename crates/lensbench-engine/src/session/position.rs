@@ -17,9 +17,18 @@ pub(super) struct Shown {
     sys: Arc<System>,
     /// 当てたときの注意
     notes: Vec<String>,
+    /// 動きの位置が決める量（`moved`。量の住所 → 動きの名前と値）
+    values: Value,
+    /// 動きの位置が決める面の値の鍵（面ごと。初めて聞かれたときに求める）。位置の値によらないので、同じ動きの位置を変えても使う
+    faces: Arc<std::sync::OnceLock<Vec<Vec<String>>>>,
 }
 
 impl Shown {
+    /// 動きの名前（並びの順によらない）
+    fn motions(&self) -> std::collections::BTreeSet<&str> {
+        self.moved.spec.at.iter().map(|p| &*p.name).collect()
+    }
+
     /// 位置を当てた系を読む形に
     pub(super) fn current(&self) -> Current {
         Current {
@@ -72,6 +81,60 @@ pub(super) fn of_read(l: &ReadFile, spec: &LoadSpec) -> Current {
     }
 }
 
+/// 面の値のうち、動きが決めるかを見る鍵。自動で決まる値（`semi_auto`・`mech_auto`）は、光線に付いて変わるだけなので見ない
+const MOVED_KEYS: [&str; 15] = [
+    "t", "c", "r", "k", "asph", "cx", "semi", "mech", "chip", "aperture", "cb", "focal", "jones",
+    "dn", "disp",
+];
+
+/// 動きの位置を当てた系 c の、位置が決める面の値の鍵（面ごと）。動きの表をごくわずかにずらして組み直し、変わった値を見る。
+/// 群の移動が前後の間隔を変えるのも分かる
+fn moved_faces(c: &Current) -> Vec<Vec<String>> {
+    let nudged = || -> Option<System> {
+        let p = c.src.project()?.with_nudged_motions();
+        let src = c.src.with_project(p)?;
+        let o = crate::load::load_source_turns(&src, &c.spec).ok()?;
+        let faces = (c.faces.as_slice(), o.faces.as_slice());
+        replay(o.system, &c.log, faces, "position", &mut Vec::new()).ok()
+    };
+    let n = c.sys.surfaces.len();
+    let Some(s) = nudged().filter(|s| s.surfaces.len() == n) else {
+        return vec![Vec::new(); n];
+    };
+    let distance = (c.src.project().into_iter().flat_map(|p| &p.motions)).any(|m| {
+        c.spec.at.iter().any(|a| a.name == m.name) && m.moves().contains("object_distance")
+    });
+    let one = |s: &System, j| lensbench_project::edit_ops::surf_fields_json(s, j).ok();
+    (0..n)
+        .map(|j| {
+            let (Some(a), Some(b)) = (one(&c.sys, j), one(&s, j)) else {
+                return Vec::new();
+            };
+            let auto = |k: &str| a[format!("{k}_auto")] == true;
+            (MOVED_KEYS.into_iter())
+                .filter(|k| a[*k] != b[*k] && !auto(k) || distance && j == 0 && *k == "t")
+                .map(String::from)
+                .collect()
+        })
+        .collect()
+}
+
+/// 動きの位置 moves が決める量（`{"G2.shift": {"motion": "zoom", "value": 1.5}}`）
+fn moved_values(c: &Current, moves: &[MotionPos]) -> Result<Value, RpcErr> {
+    let Some(p) = c.src.project() else {
+        return Ok(json!({}));
+    };
+    let p = match c.spec.state.as_deref() {
+        Some(n) => p.with_state(n)?,
+        None => p.clone(),
+    };
+    let q = p.clone().with_positions(moves, c.spec.state.as_deref())?;
+    let m: serde_json::Map<String, Value> = (p.moved_at(moves, &q)?.into_iter())
+        .map(|(k, (m, v))| (k, json!({ "motion": m, "value": v })))
+        .collect();
+    Ok(Value::Object(m))
+}
+
 /// 読み込んだ系 c に位置 at を当てる。at が空なら None
 pub(super) fn place(c: Current, at: &[MotionPos]) -> Result<Option<Shown>, RpcErr> {
     if at.is_empty() {
@@ -79,6 +142,10 @@ pub(super) fn place(c: Current, at: &[MotionPos]) -> Result<Option<Shown>, RpcEr
     }
     let (moves, iris) = motions::split_iris(at)?;
     let mut notes = Vec::new();
+    let values = match moves.is_empty() {
+        true => json!({}),
+        false => moved_values(&c, &moves)?,
+    };
     let moved = if moves.is_empty() {
         c
     } else {
@@ -115,6 +182,8 @@ pub(super) fn place(c: Current, at: &[MotionPos]) -> Result<Option<Shown>, RpcEr
         iris,
         sys,
         notes,
+        values,
+        faces: Default::default(),
     }))
 }
 
@@ -137,6 +206,30 @@ impl Session {
                     .map_or_else(|| x.base_now(), |s| s.current())
             })
             .ok_or_else(|| RpcErr::app("no system (load first)"))
+    }
+}
+
+impl Session {
+    /// 動きの位置が決める面の値（面ごとの、鍵 → 位置での値）。動きの位置が無ければ空
+    pub(super) fn moved_faces(&self) -> Vec<serde_json::Map<String, Value>> {
+        let shown = (self.served().as_ref())
+            .and_then(|x| x.shown.as_ref().map(|s| (s.moved.clone(), s.faces.clone())))
+            .filter(|(c, _)| !c.spec.at.is_empty());
+        // 組み直す間は、場の鍵を持たない
+        let Some((c, f)) = shown else {
+            return Vec::new();
+        };
+        let faces = f.get_or_init(|| moved_faces(&c));
+        (faces.iter().enumerate())
+            .map(|(j, keys)| {
+                if keys.is_empty() {
+                    return Default::default();
+                }
+                let v = lensbench_project::edit_ops::surf_fields_json(&c.sys, j);
+                let v = v.unwrap_or_default();
+                keys.iter().map(|k| (k.clone(), v[k].clone())).collect()
+            })
+            .collect()
     }
 }
 
@@ -224,8 +317,13 @@ impl Served {
 /// `motion_at` {at}: 位置を at だけにする（空なら全部外す）。当てられなければ誤りで、前の位置のまま
 pub(super) fn motion_at(sess: &Session, at: Vec<MotionPos>) -> Result<Value, RpcErr> {
     let c = sess.current_full()?;
-    let shown = place(c, &at)?;
+    let mut shown = place(c, &at)?;
     if let Some(x) = sess.served().as_mut() {
+        if let (Some(new), Some(old)) = (&mut shown, &x.shown) {
+            if new.motions() == old.motions() {
+                new.faces = old.faces.clone();
+            }
+        }
         x.at = at;
         x.shown = shown;
         x.lost.clear();
@@ -238,7 +336,7 @@ pub(super) fn motion_at(sess: &Session, at: Vec<MotionPos>) -> Result<Value, Rpc
 
 /// 返事に、当てている位置 `at`・絞り `iris`（当てた F 値 `f_number`、開放の F 値 `open`、開放で止めたか `clamped`、絞った
 /// 開口 `aperture` と、絞って変わったケラレ係数 `vignetting`・アポダイゼーション `apodization`。F 値の決まらない系は null）・
-/// 注意 `at_notes` を足す
+/// 動きの位置が決める量 `moved`（量の住所 → 動きの名前 `motion` と値 `value`）・注意 `at_notes` を足す
 pub(super) fn add_at(sess: &Session, v: &mut Value) {
     let g = sess.served();
     let Some(x) = g.as_ref() else { return };
@@ -247,6 +345,7 @@ pub(super) fn add_at(sess: &Session, v: &mut Value) {
         None => (&x.sys, &x.sys),
     };
     v["at"] = motions::to_json(&x.at);
+    v["moved"] = (x.shown.as_ref()).map_or_else(|| json!({}), |s| s.values.clone());
     let want = x.shown.as_ref().and_then(|s| s.iris);
     v["iris"] = match lensbench_core::iris::f_number(moved) {
         None => Value::Null,

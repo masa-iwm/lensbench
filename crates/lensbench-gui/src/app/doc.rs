@@ -65,8 +65,8 @@ pub(super) struct Doc {
     pub(super) put_off: Vec<super::params::PutOff>,
     /// 開いている解析を計算し直す
     pub(super) rerun: Option<super::timing::Rerun>,
-    /// 絞りのスライダー（[`super::iris_bar`]）
-    pub(super) iris: super::iris_bar::IrisBar,
+    /// 動き・絞りのスライダー（[`super::pos_bar`]）
+    pub(super) pos: super::pos_bar::PosBar,
     /// 「更新」を押した: 次に読んだ系で [`super::timing::Rerun::Update`] にする
     pub(super) renew: bool,
     /// 変えた値を組み終える前に計算を頼んだ解析のパネル（[`Core::run_asked`]）
@@ -205,7 +205,7 @@ impl Doc {
             overlay: Default::default(),
             reopen_same: false,
             combo_edit: None,
-            iris: Default::default(),
+            pos: Default::default(),
             combo_hist: Default::default(),
             set_hist: Default::default(),
             numbered: None,

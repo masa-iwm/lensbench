@@ -2,7 +2,7 @@
 //! コンパイラが見る。JSON の鍵の並びはフィールドの並び
 
 use serde::{Deserialize, Deserializer, Serialize};
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 /// 玉・群（surface の結果の units の 1 つ）
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -119,6 +119,9 @@ pub struct SurfaceView {
     /// `7.t` の値は `t` からこれを引いた後ろの間隔
     #[serde(default, skip_serializing_if = "is_zero")]
     pub t_return: f64,
+    /// 選んだ動きの位置が決める値（鍵 `t`・`c` など → 位置での値。文書のこの値を変えても、位置を選んでいる間は効かない）
+    #[serde(default, skip_serializing_if = "Map::is_empty")]
+    pub moved: Map<String, Value>,
 }
 
 fn is_zero(x: &f64) -> bool {

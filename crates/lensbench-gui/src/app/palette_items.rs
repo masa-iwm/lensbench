@@ -66,6 +66,18 @@ impl App {
                 Msg::Iris(!on),
             );
         }
+        if self.c.has_motions() {
+            let on = self.c.motions_shown();
+            let label = match on {
+                true => tr("Hide the motion sliders (state values)"),
+                false => tr("Show the motion sliders"),
+            };
+            push(
+                label.into(),
+                "motion zoom focus slider position conditions".into(),
+                Msg::Motions(!on),
+            );
+        }
         for (k, t) in self.window_list() {
             push(
                 trf("Go to window: {}", &[&t]),

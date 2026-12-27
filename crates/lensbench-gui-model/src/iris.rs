@@ -5,7 +5,7 @@ use lensbench_gui_base::i18n::trf;
 use lensbench_project::doc_ops::DocOp;
 use lensbench_project::value_at::ValueAt;
 use lensbench_project::Project;
-use serde_json::{json, Value};
+use serde_json::Value;
 
 /// 絞りの様子（serve の `load`・`system`・`motion_at` の返事の `iris`）
 #[derive(Debug, Clone, PartialEq)]
@@ -49,28 +49,32 @@ impl Iris {
     }
 }
 
-/// 状態 from（None は基本）の後に、絞った値を持つ状態 name を足す操作。スライダーで絞った系と同じ計算になるように、開口のほか、
-/// 絞って変わったケラレ係数・アポダイゼーションも書く
-pub fn state_ops(
+/// 状態 from（None は基本）の後に、システムの値 fields と絞り i の値を持つ状態 name を足す操作。スライダーで絞った系と同じ計算に
+/// なるように、開口のほか、絞って変わったケラレ係数・アポダイゼーションも書く。moved は、動きの位置の値をこの後で書く量か
+pub(crate) fn state_ops(
     p: &Project,
-    from: Option<&str>,
-    name: &str,
-    i: &Iris,
+    (from, name): (Option<&str>, &str),
+    i: Option<&Iris>,
+    mut fields: serde_json::Map<String, Value>,
+    moved: impl Fn(&ValueAt) -> bool,
 ) -> Result<Vec<DocOp>, String> {
-    let mut fields = serde_json::Map::new();
-    fields.insert("aperture".into(), i.aperture.clone());
-    if !i.apodization.is_null() {
-        fields.insert("apodization".into(), i.apodization.clone());
-    }
-    if !i.vignetting.is_null() {
-        // 視野は丸ごと置き換わるので、from での視野に係数だけを入れる
-        let spec = match from {
-            Some(s) => p.with_state(s).map_err(|e| e.to_string())?.fields,
-            None => p.fields.clone(),
-        };
-        let mut v = serde_json::to_value(spec).map_err(|e| e.to_string())?;
-        v["vignetting"] = i.vignetting.clone();
-        fields.insert("fields".into(), v);
+    if let Some(i) = i {
+        fields.insert("aperture".into(), i.aperture.clone());
+        if !i.apodization.is_null() {
+            fields.insert("apodization".into(), i.apodization.clone());
+        }
+        if !i.vignetting.is_null() {
+            if !fields.contains_key("fields") {
+                // 視野は丸ごと置き換わるので、from での視野に係数だけを入れる
+                let spec = match from {
+                    Some(s) => p.with_state(s).map_err(|e| e.to_string())?.fields,
+                    None => p.fields.clone(),
+                };
+                let v = serde_json::to_value(spec).map_err(|e| e.to_string())?;
+                fields.insert("fields".into(), v);
+            }
+            fields["fields"]["vignetting"] = i.vignetting.clone();
+        }
     }
     let mut ops = vec![DocOp::AddState {
         state: name.into(),
@@ -81,6 +85,9 @@ pub fn state_ops(
     let old = p.states.iter().find(|s| Some(s.name.as_str()) == from);
     let old = old.map_or(&[][..], |s| &s.picks);
     let written = |at: &ValueAt| {
+        if moved(at) {
+            return true;
+        }
         let ValueAt::System(x) = at else { return false };
         let mut k = x.system.split('/');
         match k.next() {
@@ -97,21 +104,15 @@ pub fn state_ops(
             picks: old.iter().filter(|k| !written(&k.to)).cloned().collect(),
         });
     }
-    ops.push(DocOp::SetState {
-        state: name.into(),
-        block: None,
-        fields,
-        rows: None,
-    });
-    Ok(ops)
-}
-
-/// serve に渡す位置（`load`・`motion_at` の `at`）
-pub fn at(iris: Option<f64>) -> Value {
-    match iris {
-        Some(f) => json!({ "iris": f }),
-        None => json!({}),
+    if !fields.is_empty() {
+        ops.push(DocOp::SetState {
+            state: name.into(),
+            block: None,
+            fields,
+            rows: None,
+        });
     }
+    Ok(ops)
 }
 
 /// F 値の字（F/5.6）

@@ -1,7 +1,7 @@
 //! 動き（`motions`）: 位置を当てた値と補間、書き方の誤り、文書の操作に付いて行くこと
 
 use lensbench_project::doc_ops::{apply, DocOp};
-use lensbench_project::motions::{MotionAdd, MotionPos};
+use lensbench_project::motions::{Motion, MotionAdd, MotionPos};
 use lensbench_project::Project;
 use serde_json::{json, Value};
 
@@ -415,4 +415,33 @@ fn round_trip() {
     assert_eq!(p.motions, q.motions);
     let f = q.motion("focus").unwrap();
     assert!(matches!(f.add["F.shift"], MotionAdd::Table(_)));
+}
+
+/// 割合と位置は互いに戻る。横軸の取り方（対数・逆数）で等間隔
+#[test]
+fn fractions_follow_the_axis() {
+    let m = |axis: &str, at: serde_json::Value| -> Motion {
+        let n = at.as_array().unwrap().len();
+        serde_json::from_value(serde_json::json!({
+            "name": "m", "role": "zoom", "axis": axis, "at": at, "values": { "A.t": vec![1.0; n] }
+        }))
+        .unwrap()
+    };
+    let z = m("efl", serde_json::json!([10.0, 15.0, 40.0]));
+    assert!((z.at_fraction(0.5).unwrap() - 20.0).abs() < 1e-12);
+    let p = m("pmag", serde_json::json!([-0.5, -2.0]));
+    assert!((p.at_fraction(0.5).unwrap() + 1.0).abs() < 1e-12);
+    let f = m("object_distance", serde_json::json!([null, 500.0]));
+    assert_eq!(
+        (f.at_fraction(0.0), f.at_fraction(1.0)),
+        (None, Some(500.0))
+    );
+    assert!((f.at_fraction(0.25).unwrap() - 2000.0).abs() < 1e-9);
+    assert_eq!(f.fraction(None), Some(0.0));
+    for x in [&z, &p, &f] {
+        for t in [0.0, 0.2, 0.7, 1.0] {
+            assert!((x.fraction(x.at_fraction(t)).unwrap() - t).abs() < 1e-12);
+        }
+    }
+    assert_eq!(z.fraction(Some(41.0)), None);
 }

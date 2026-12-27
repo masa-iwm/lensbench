@@ -6,14 +6,14 @@ const A0: &str = "tests/refs/A0/system.zmx";
 
 impl Drive {
     /// 要約（info）の像側 F 値
-    fn image_fno(&mut self) -> f64 {
+    pub(super) fn image_fno(&mut self) -> f64 {
         self.settle_rest();
         let v = self.app().c.d.sys.info.as_ref().expect("info");
         v["image_fno"].as_f64().expect("image_fno")
     }
 
     /// 解析 cmd の結果の値
-    fn value_of(&self, cmd: &str) -> Value {
+    pub(super) fn value_of(&self, cmd: &str) -> Value {
         self.expect_result(cmd);
         let v = self.result(cmd).and_then(|r| r.1.cloned());
         v.expect("value")
@@ -32,11 +32,11 @@ fn flow_iris_slider() {
     assert!(!d.app().c.iris_shown());
     d.press("Iris");
     assert!(d.app().c.iris_shown());
-    assert_eq!(d.app().c.d.iris.stopped(), None);
+    assert_eq!(d.app().c.d.pos.at.stopped(), None);
     let f = (open_f * 4.0).round();
     d.type_into("F-number", 0, &f.to_string());
     assert!((d.image_fno() / f - 1.0).abs() < 1e-9);
-    assert_eq!(d.app().c.d.iris.stopped(), Some(f));
+    assert_eq!(d.app().c.d.pos.at.stopped(), Some(f));
     let small = d.value_of("spot");
     assert_ne!(small, before);
     assert!(*d.app().c.d.doc.truth_ref() == doc, "the document changed");
@@ -57,7 +57,7 @@ fn flow_iris_slider() {
     // 状態に足す
     d.press("Add as a state");
     assert!((d.image_fno() / b - 1.0).abs() < 1e-6);
-    assert_eq!(d.app().c.d.iris.stopped(), None);
+    assert_eq!(d.app().c.d.pos.at.stopped(), None);
     let p = d.app().c.d.doc.truth_ref();
     let s = p.states.last().expect("a state");
     assert!(s.system.contains_key("aperture"), "{s:?}");
@@ -70,7 +70,7 @@ fn flow_iris_slider() {
 }
 
 /// P17 を f で変えて開く
-fn p17(name: &'static str, f: impl FnOnce(&mut Value)) -> Drive {
+pub(super) fn p17(name: &'static str, f: impl FnOnce(&mut Value)) -> Drive {
     let path = root().join("examples/projects/P17_zoom_three_groups.json");
     let mut p: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
     f(&mut p);
@@ -85,13 +85,13 @@ fn p17(name: &'static str, f: impl FnOnce(&mut Value)) -> Drive {
 }
 
 /// 計算の側が当てている位置
-fn engine_at() -> Value {
+pub(super) fn engine_at() -> Value {
     let v = lensbench_engine::global().call("system", &json!({}), None);
     v.unwrap_or_else(|e| panic!("{}", e.message))["at"].clone()
 }
 
 /// 数を全部比べる
-fn near(a: &Value, b: &Value, at: &str) {
+pub(super) fn near(a: &Value, b: &Value, at: &str) {
     match (a, b) {
         (Value::Number(x), Value::Number(y)) => {
             let (x, y) = (x.as_f64().unwrap(), y.as_f64().unwrap());
@@ -128,7 +128,7 @@ fn an_added_state_gives_the_results_of_the_slider() {
         let slider = d.value_of("spot");
         d.press("Add as a state");
         d.settle_rest();
-        assert_eq!(d.app().c.d.iris.stopped(), None);
+        assert_eq!(d.app().c.d.pos.at.stopped(), None);
         assert_eq!(d.app().c.d.doc.gui_view().shown(), Some("F60"));
         near(&d.value_of("spot"), &slider, name);
         let s = d.app().c.d.doc.truth_ref().states.last().cloned().unwrap();
@@ -145,12 +145,12 @@ fn fully_open_works_while_the_iris_is_clamped() {
     d.press("Iris");
     d.type_into("F-number", 0, "8");
     d.settle_rest();
-    d.h.state_mut().c.d.iris.asked = Some(open_f / 2.0);
+    d.h.state_mut().c.d.pos.at.iris = Some(open_f / 2.0);
     d.settle_rest();
     assert_ne!(engine_at(), json!({}));
     d.press("Fully open");
     d.settle_rest();
-    assert_eq!(d.app().c.d.iris.asked, None);
+    assert_eq!(d.app().c.d.pos.at.iris, None);
     assert_eq!(engine_at(), json!({}));
 }
 
@@ -185,16 +185,16 @@ fn the_window_follows_the_position_the_engine_keeps() {
     d.type_into("F-number", 0, "8");
     d.settle_rest();
     let c = &mut d.h.state_mut().c;
-    c.d.iris.asked = Some(11.0);
-    c.d.iris.sent = json!({ "iris": 11.0 });
-    c.d.iris.refused();
-    assert_eq!(c.d.iris.stopped(), Some(8.0));
-    assert_eq!(c.d.iris.sent, engine_at());
+    c.d.pos.at.iris = Some(11.0);
+    c.d.pos.at.sent = json!({ "iris": 11.0 });
+    c.d.pos.at.refused();
+    assert_eq!(c.d.pos.at.stopped(), Some(8.0));
+    assert_eq!(c.d.pos.at.sent, engine_at());
     let v = lensbench_engine::global().call("system", &json!({}), None);
     let v = v.unwrap_or_else(|e| panic!("{}", e.message));
-    c.d.iris = Default::default();
+    c.d.pos = Default::default();
     c.d.popup_doc.copies.follower = true;
-    c.iris_loaded(&v, false);
+    c.pos_loaded(&v, false);
     let print = c.print_doc(&crate::layout::AnaCfg::new("spot"));
     assert!(print.lines.contains(&("Iris".into(), "F/8".into())));
 }

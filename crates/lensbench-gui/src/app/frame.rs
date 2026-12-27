@@ -131,6 +131,14 @@ impl App {
                     });
                 });
             });
+        if self.c.motions_shown() {
+            egui::Panel::top("motions")
+                .frame(
+                    egui::Frame::side_top_panel(&ctx.global_style())
+                        .inner_margin(egui::Margin::symmetric(10, 2)),
+                )
+                .show(ui, |ui| self.motion_bar(ui));
+        }
         if self.c.iris_shown() {
             egui::Panel::top("iris")
                 .frame(

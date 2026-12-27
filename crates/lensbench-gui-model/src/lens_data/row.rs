@@ -57,9 +57,29 @@ pub struct Row {
     pub pickups: Vec<(String, String)>,
     /// ソルブ・ピックアップの、表計算と行き来する字（量、字。[`lensbench_gui_base::links::read`]）
     pub links: Vec<(String, String)>,
+    /// 動きの位置が決めている値（値の名前 → 位置での値）。ほかの項目は文書の値のまま
+    pub moved: serde_json::Map<String, Value>,
 }
 
 impl Row {
+    /// 列 col の値を、動きの位置が決めているか
+    pub fn is_moved(&self, col: Col) -> bool {
+        !self.moved.is_empty()
+            && (super::override_fields(col).iter()).any(|k| self.moved.contains_key(*k))
+    }
+
+    /// 画面に出す行: 動きの位置が決めている値を、位置での値にしたもの
+    pub fn shown(&self) -> std::borrow::Cow<'_, Row> {
+        if self.moved.is_empty() {
+            return std::borrow::Cow::Borrowed(self);
+        }
+        let mut r = self.clone();
+        for (k, v) in &self.moved {
+            r.set(k, v);
+        }
+        std::borrow::Cow::Owned(r)
+    }
+
     /// 列 col の値を決めているソルブ・ピックアップの字（無ければ空）
     pub fn link(&self, col: Col) -> &str {
         let what = col.pick_what();
@@ -179,6 +199,7 @@ pub fn parse_view(r: SurfacesView) -> (Vec<Row>, Vec<Unit>) {
             jones: f.jones,
             dn: f.dn,
             disp: f.disp,
+            moved: f.moved,
         })
         .collect();
     (rows, r.units)

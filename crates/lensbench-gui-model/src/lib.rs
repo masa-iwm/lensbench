@@ -9,7 +9,7 @@
 //! - メニューから開く物の一覧: 並びに足す物（[`add`]）・パネル（[`panel`]）・システムの設定の節（[`sections`]）・
 //!   図の表示面（[`plane`]）
 //! - グローバル座標の基準の選び（[`global_ref`]）
-//! - 絞りのスライダーの目盛り（[`iris`]）
+//! - 絞りのスライダーの目盛り（[`iris`]）、動きのスライダーの目盛りと、文書ごとの動き・絞りの位置（[`position`]）
 //! - 図に重ねる状態（[`overlay`]）、2D の図に出すもの（[`show2`]）
 //! - 構造の木の物への操作（[`node`]）
 //! - 注意の一覧（[`notices`]）
@@ -52,6 +52,7 @@ pub mod nsc;
 pub mod overlay;
 pub mod panel;
 pub mod plane;
+pub mod position;
 pub mod print;
 pub mod pst;
 pub mod record;

@@ -453,7 +453,7 @@ fn value_cell(
     } else {
         egui::Layout::left_to_right(egui::Align::Center)
     };
-    let solved = col.solved(r);
+    let solved = col.decided(r);
     // セル全体でクリックを受ける（文字の外の空いたところでも、このセルを選ぶ）。文字のラベルは
     // クリックを取らない（取ると、文字の上と外で選ばれるセルが変わる）
     let cell_rect = ui.max_rect();

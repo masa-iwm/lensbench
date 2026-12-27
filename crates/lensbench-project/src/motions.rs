@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::model::{find_node_mut, NodeMut, STATE_FIXED, STATE_FIXED_SYSTEM};
-use crate::state_picks::{owner_value, patch, PickedFace};
+use crate::state_picks::{owner_value, patch, value_of, PickedFace};
 use crate::value_at::ValueAt;
 use crate::{Block, Project};
 
@@ -233,6 +233,32 @@ fn value_scale(at: &ValueAt) -> Scale {
 }
 
 impl Motion {
+    /// 位置 at の、表の始めを 0・終わりを 1 とした割合（補間の横軸で等間隔）。範囲の外なら None
+    pub fn fraction(&self, at: Option<f64>) -> Option<f64> {
+        let x = nodes(self.axis, &self.at, "at").ok()?;
+        let t = locate(self.axis, &x, self.ends(), at)?;
+        let (a, b) = (x[0], x[x.len() - 1]);
+        Some((t - a) / (b - a))
+    }
+
+    /// 割合 f（0〜1）の位置（[`Motion::fraction`] の逆）
+    pub fn at_fraction(&self, f: f64) -> Option<f64> {
+        let [a, b] = self.ends();
+        if f <= 0.0 {
+            return a;
+        }
+        if f >= 1.0 {
+            return b;
+        }
+        let s = self.axis.scale();
+        let (x, y) = (s.to(a)?, s.to(b)?);
+        let v = x + (y - x) * f;
+        match s {
+            Scale::Log => Some(v.exp().copysign(a?)),
+            s => s.back(v),
+        }
+    }
+
     /// 表の両端の位置（書いた順）
     pub fn ends(&self) -> [Option<f64>; 2] {
         [
@@ -573,6 +599,49 @@ impl Project {
             }
         }
         Ok(p)
+    }
+
+    /// 位置 at（[`Project::with_motions`] と同じ）で動きが決める量: 量の住所 → (動きの名前, 当てた値)。同じ量を 2 つの動きが
+    /// 動かせば、後に当てる動きの名前。placed は at を当てたプロジェクト（足す量は、足した後の値をここから読む）
+    pub fn moved_at(
+        &self,
+        at: &[MotionPos],
+        placed: &Project,
+    ) -> lensbench_core::Result<BTreeMap<String, (String, Option<f64>)>> {
+        let mut chosen: Vec<(&Motion, Option<f64>)> = (at.iter())
+            .filter_map(|p| Some((self.motion(&p.name)?, p.at)))
+            .collect();
+        chosen.sort_by_key(|(m, _)| m.role);
+        let mut out = BTreeMap::new();
+        for (m, at) in chosen {
+            let table = m.values_at(at).map_err(Error::Invalid)?;
+            for k in m.moves() {
+                let v = match table.get(k) {
+                    Some(v) => *v,
+                    None if k == "object_distance" => at,
+                    None => value_of(placed, &k.parse().map_err(Error::Invalid)?)?
+                        .and_then(|v| v.as_f64()),
+                };
+                out.insert(k.to_string(), (m.name.clone(), v));
+            }
+        }
+        Ok(out)
+    }
+
+    /// 動きの表の値を全部ごくわずかにずらしたプロジェクト。もとと展開して比べると、動きが決める面の値が分かる
+    pub fn with_nudged_motions(&self) -> Project {
+        let nudge = |v: &mut f64| *v += if *v == 0.0 { 1e-9 } else { *v * 1e-6 };
+        let mut p = self.clone();
+        for m in &mut p.motions {
+            m.values.values_mut().flatten().flatten().for_each(nudge);
+            for v in m.add.values_mut() {
+                match v {
+                    MotionAdd::Line(v) => v.iter_mut().for_each(nudge),
+                    MotionAdd::Table(t) => t.iter_mut().flatten().for_each(nudge),
+                }
+            }
+        }
+        p
     }
 
     /// 動き name の量 to を set の値にする（面の欄は展開が当てる）

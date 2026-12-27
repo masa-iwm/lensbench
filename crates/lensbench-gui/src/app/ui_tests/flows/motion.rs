@@ -1,0 +1,163 @@
+//! 動きのスライダー: 動かすと図・要約・開いている解析が位置の値になり、文書は変わらない。印・再生・状態に足す・しまう
+
+use super::iris::{engine_at, near, p17};
+use super::*;
+
+/// ズーム（10・20・40 mm）と、フォーカス（∞〜500 mm）のある P17
+fn zoom(name: &'static str) -> Drive {
+    p17(name, |p| {
+        p["motions"] = json!([
+            { "name": "zoom", "role": "zoom", "axis": "efl", "at": [10.0, 20.0, 40.0],
+              "values": { "G2.shift": [0.0, 2.0, 5.0], "G3.shift": [0.0, 6.0, 14.0] },
+              "marks": [{ "at": 10.0, "state": "wide" }, { "at": 20.0, "state": "mid" },
+                        { "at": 40.0, "state": "tele" }] },
+            { "name": "focus", "role": "focus", "axis": "object_distance", "at": [null, 500.0],
+              "values": { "bfl.t": [27.0, 28.0] } }
+        ]);
+    })
+}
+
+impl Drive {
+    /// つまみ name の、割合 t の所
+    fn on_rail(&mut self, name: &str, t: f32) -> egui::Pos2 {
+        let r = self.find(name, None);
+        egui::pos2(r.left() + 12.0 + (r.width() - 24.0) * t, r.top() + 8.0)
+    }
+
+    fn chosen_at(&self) -> Value {
+        self.app().c.d.pos.at.at()
+    }
+}
+
+/// 位置を打つ → 解析と要約がその位置の値、文書・元に戻すの段は変わらない → 組み直しても残る → 印に吸い付く → 位置の値は
+/// 欄で直せない → 状態を選ぶと外れる
+#[test]
+fn flow_motion_slider() {
+    let mut d = zoom("motion");
+    d.add_analysis("Spot");
+    let wide = d.image_fno();
+    let before = d.value_of("spot");
+    let doc = d.doc();
+    d.type_into("Zoom: Focal length", 0, "15");
+    let mid = d.image_fno();
+    assert_eq!(
+        (d.chosen_at(), engine_at()),
+        (json!({ "zoom": 15.0 }), json!({ "zoom": 15.0 }))
+    );
+    assert_ne!(d.value_of("spot"), before);
+    assert!((mid - wide).abs() > 1e-3);
+    assert!(d.doc() == doc, "the document changed");
+    assert!(!d.app().c.d.dirty());
+    let print = d.app().c.print_doc(&crate::layout::AnaCfg::new("spot"));
+    assert!(
+        print.lines.contains(&("Zoom".into(), "15 mm".into())),
+        "{:?}",
+        print.lines
+    );
+    // 動きが決めている量は、見る値が位置の値で、直せない
+    assert!(d
+        .app()
+        .c
+        .moved_param("G3.shift")
+        .is_some_and(|x| x > 0.0 && x < 6.0));
+    assert_eq!(d.app().c.moved_param("bfl.t"), None);
+    // ほかの値を直しても位置は残る
+    d.h.state_mut().c.set_param("d1.t".into(), 40.5);
+    d.settle_rest();
+    assert_eq!(engine_at(), json!({ "zoom": 15.0 }));
+    d.press("Undo");
+    d.settle_rest();
+    // 印の近くを押すと、その状態の位置に止まり、結果は状態の結果と同じ
+    let p = d.on_rail("Zoom slider", 1.0 - 0.005);
+    d.click_at(p);
+    let _ = d.image_fno();
+    assert_eq!(d.chosen_at(), json!({ "zoom": 40.0 }));
+    let slid = d.value_of("spot");
+    d.choose("State", 0, "tele");
+    d.settle_rest();
+    assert_eq!((d.chosen_at(), engine_at()), (json!({}), json!({})));
+    near(&d.value_of("spot"), &slid, "tele");
+    // つまみは選んだ状態の印にある。← で 1 % 戻る
+    let p = d.on_rail("Zoom slider", 1.0);
+    d.click_at(p);
+    d.key(egui::Key::ArrowLeft);
+    d.settle_rest();
+    let at = d.chosen_at()["zoom"].as_f64().unwrap();
+    assert!((38.0..40.0).contains(&at), "{at}");
+    // しまうと状態の値に戻る
+    d.press_role("Motion", egui::accesskit::Role::Button);
+    d.settle_rest();
+    assert_eq!(engine_at(), json!({}));
+    assert!(!d.app().c.motions_shown());
+}
+
+/// ズームとフォーカスを一緒に動かして足した状態は、スライダーの結果と同じ
+#[test]
+fn an_added_state_gives_the_results_of_the_motions() {
+    let mut d = zoom("motion_state");
+    d.add_analysis("Spot");
+    d.type_into("Zoom: Focal length", 0, "30");
+    d.type_into("Focus: Object distance", 0, "800");
+    d.settle_rest();
+    assert_eq!(engine_at(), json!({ "zoom": 30.0, "focus": 800.0 }));
+    let slid = d.value_of("spot");
+    d.press("Add as a state");
+    d.settle_rest();
+    assert_eq!((d.chosen_at(), engine_at()), (json!({}), json!({})));
+    let s = d.doc().states.last().cloned().unwrap();
+    assert_eq!(d.app().c.d.doc.gui_view().shown(), Some(s.name.as_str()));
+    assert_eq!(s.system["object_distance"], 800.0);
+    near(&d.value_of("spot"), &slid, "state");
+    // 無限遠は ∞ と打てる
+    d.type_into("Focus: Object distance", 0, "∞");
+    d.settle_rest();
+    assert_eq!(engine_at()["focus"], Value::Null);
+}
+
+/// 再生は位置を行って戻し、止めた所に残る。つまみを動かすと再生は止まる
+#[test]
+fn playing_moves_the_position_until_it_is_stopped() {
+    let mut d = zoom("motion_play");
+    let doc = d.doc();
+    d.press_play("Zoom: Play back and forth");
+    let mut seen = std::collections::BTreeSet::new();
+    for _ in 0..40 {
+        d.h.step();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        seen.insert(engine_at().to_string());
+    }
+    assert!(seen.len() > 3, "{seen:?}");
+    assert!(d.app().c.d.pos.play.is_some());
+    d.press_play("Zoom: Stop");
+    assert!(d.app().c.d.pos.play.is_none());
+    d.settle_rest();
+    assert_eq!(d.chosen_at(), engine_at());
+    assert!(d.doc() == doc && !d.app().c.d.dirty());
+}
+
+impl Drive {
+    /// 再生のボタンを押す。再生の間は画面が落ち着かないので、待たずに数コマだけ進める
+    fn press_play(&mut self, label: &str) {
+        let p = {
+            let r = self.h.get_by_label(label).rect();
+            r.center()
+        };
+        for e in [
+            egui::Event::PointerMoved(p),
+            press_event(p, true),
+            press_event(p, false),
+        ] {
+            self.h.event(e);
+            self.h.step();
+        }
+    }
+}
+
+fn press_event(pos: egui::Pos2, pressed: bool) -> egui::Event {
+    egui::Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: Default::default(),
+    }
+}

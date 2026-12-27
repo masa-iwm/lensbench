@@ -12,14 +12,17 @@ use lensbench_draw::layout::LayoutData;
 use lensbench_draw::view2d::{Elem, Gap, Kind};
 use lensbench_project::{Block, Project};
 
-/// ソルブで決まる寸法（図・欄・キーでは変えない）
+/// 動きの位置が決めている値の印（表のセルと寸法）
+pub const MOVED: char = 'M';
+
+/// ソルブか動きの位置で決まる寸法（図・欄・キーでは変えない）
 #[derive(Debug, Clone, PartialEq)]
 pub struct SolvedGap {
     /// 寸法の番号（[`crate::selection::Gap::index`]）
     pub gap: usize,
     /// 系の今の値（ソルブが決めた厚み）[mm]
     pub value: f64,
-    /// 表の印（ソルブ 'S'・ピックアップ 'P'）と説明（レンズデータの表と同じ）
+    /// 表の印（ソルブ 'S'・ピックアップ 'P'・動きの位置 [`MOVED`]）と説明（レンズデータの表と同じ）
     pub mark: char,
     pub what: String,
 }
@@ -32,6 +35,9 @@ impl SolvedGap {
 
     /// 変えられない理由
     pub fn reason(&self) -> String {
+        if self.mark == MOVED {
+            return self.what.clone();
+        }
         trf(
             "{} decides this gap. To change it, remove it in the Lens Data table (right-click the thickness cell)",
             &[&self.what],

@@ -359,6 +359,9 @@ impl form::Extra for ComboExtra<'_> {
         let mark = |ui: &mut Ui| {
             crate::state_table::mark::sys(ui, lensbench_gui_model::state_table::SysQ::ObjDist)
         };
+        if crate::combo::moved::row(ui, tr("Object distance"), "object_distance") {
+            return crate::combo_tree::lead_air_row(ui, c);
+        }
         fields::row_marked(ui, tr("Object"), "", mark, |ui, _| {
             let mut finite = c.sys().object_distance.is_some();
             ui.radio_value(&mut finite, false, tr("Infinity"));

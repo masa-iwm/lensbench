@@ -139,6 +139,9 @@ impl<'a> Faces<'a> {
 
     /// 面 j の列 col を表で変えられない理由（ロックと、その面タイプに無いパラメータは [`cell_ro`]）
     pub fn read_only(&self, j: usize, col: Col) -> Option<String> {
+        if self.rows.get(j).is_some_and(|r| r.is_moved(col)) {
+            return Some(crate::position::moved_reason());
+        }
         let (fm, rows) = (&self.map, self.rows);
         let pass = self.passes.get(&j);
         if col == Col::T {

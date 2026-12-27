@@ -30,6 +30,7 @@ mod missing_glass;
 mod notices;
 mod nsc;
 mod overlay;
+mod position;
 mod print;
 mod pst;
 mod record;

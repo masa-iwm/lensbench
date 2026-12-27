@@ -40,6 +40,7 @@ mod figure;
 pub(crate) mod join;
 mod layout_answer;
 pub(crate) mod mech;
+pub(crate) mod moved;
 pub(crate) mod paths;
 mod raw;
 pub(crate) mod solved_gap;
@@ -867,6 +868,9 @@ fn groups_ui(ui: &mut Ui, w: Win, only: &[String]) -> Option<BarEdit> {
                 group: n.clone(),
                 role,
             });
+        }
+        if moved::row(ui, &name(tr("Shift")), &format!("{n}.shift")) {
+            continue;
         }
         let cur = ef::group_shift(d, w.state());
         let mut x = cur;

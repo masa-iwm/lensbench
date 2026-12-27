@@ -1,6 +1,7 @@
 //! 絞りのスライダーの目盛り
 
 use lensbench_gui_model::iris::*;
+use lensbench_gui_model::position::Positions;
 use serde_json::json;
 
 #[test]
@@ -58,12 +59,13 @@ fn an_added_state_takes_the_values_of_the_iris() {
         ]
     }))
     .unwrap();
-    let i = Iris::read(&json!({ "iris": {
+    let mut at = Positions::default();
+    at.iris = Some(8.0);
+    at.read(&json!({ "at": { "iris": 8.0 }, "iris": {
         "f_number": 8.0, "open": 4.0, "clamped": false, "aperture": { "type": "epd", "value": 4.0 },
         "vignetting": [[0.0, 0.0, 0.1, 0.2, 0.0]]
-    } }))
-    .unwrap();
-    let ops = state_ops(&p, Some("b"), "F8", &i).unwrap();
+    } }));
+    let ops = at.state_ops(&p, Some("b"), "F8", &|_, _| None).unwrap();
     let ops = serde_json::to_value(ops).unwrap();
     assert_eq!(ops[1]["picks"].as_array().unwrap().len(), 1);
     assert_eq!(ops[1]["picks"][0]["to"]["system"], "fields/points/0/1");
@@ -87,8 +89,4 @@ fn reads_the_answer() {
         Some("Fully open at F/5: this system does not reach F/2")
     );
     assert_eq!(Iris::read(&json!({ "iris": null })), None);
-    assert_eq!(
-        (at(Some(8.0)), at(None)),
-        (json!({ "iris": 8.0 }), json!({}))
-    );
 }
