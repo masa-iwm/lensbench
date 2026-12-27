@@ -122,12 +122,13 @@ pub(crate) fn drot(ax: usize, a_deg: f64) -> M3 {
     m.map(|r| r.map(|v| v * k))
 }
 
-/// 直線 p0 + t·k0 の上で、直線 p1 + s·k1 に最も近い点（3 次元の最近点。平行なら NaN）
+/// 直線 p0 + t·k0 の上で、直線 p1 + s·k1 に最も近い点（3 次元の最近点。平行なら NaN）。共通の垂線の向き n = k0 × k1 で
+/// 解く。内積だけの式（分母 (k0·k0)(k1·k1) − (k0·k1)²）は 1 − cos²θ の引き算になり、2 本のなす角 θ が小さいと桁が落ちる
+/// （θ = 5e-7 rad で相対 1e-3）
 pub(crate) fn closest_on_line(p0: V3, k0: V3, p1: V3, k1: V3) -> V3 {
-    let w0 = sub(p0, p1);
-    let (a, b, c) = (dot(k0, k0), dot(k0, k1), dot(k1, k1));
-    let (d, f) = (dot(k0, w0), dot(k1, w0));
-    add(p0, scale(k0, (b * f - c * d) / (a * c - b * b)))
+    let n = cross(k0, k1);
+    let t = dot(cross(sub(p1, p0), k1), n) / dot(n, n);
+    add(p0, scale(k0, t))
 }
 
 /// 直線 p0 + t·k0 と p1 + s·k1 を y-z 面に写して交わる点の t（x は見ない。平行なら ±∞・NaN）

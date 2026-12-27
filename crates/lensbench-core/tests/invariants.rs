@@ -119,6 +119,35 @@ fn on_axis_only_field() {
     );
 }
 
+/// 回転対称でない系（C0）の射出瞳と軸上の視野の波面収差は、ほかの視野をどこに置いても同じ。射出瞳は最大視野の 1e-4 倍の
+/// 主光線から求めるので、最近点の式が桁落ちすると、最大視野が小さいほど軸上の値までずれる
+#[test]
+fn small_max_field_keeps_the_on_axis_wavefront() {
+    let s0 = load("C0");
+    assert!(!s0.symmetric());
+    let at = |a: f64| {
+        let mut s = s0.clone();
+        s.edit_raw(|p| {
+            let mut f = [p.fields[0]; 2];
+            (f[0].x, f[0].y) = (0.0, 0.0);
+            (f[1].x, f[1].y) = (0.0, a);
+            p.fields = f.to_vec();
+            Ok(())
+        })
+        .unwrap();
+        let w = analysis::wavefront(&s, FieldSel::Index(0), None, 32, false).unwrap();
+        (s.exit_pupil(), w.rms)
+    };
+    let (e0, w0) = at(5.0);
+    for a in [1.0, 0.3, 0.1, 0.03, 0.01, 0.003] {
+        let (e, w) = at(a);
+        let (de, dw) = ((e / e0 - 1.0).abs(), (w / w0 - 1.0).abs());
+        eprintln!("{a}: {e} ({de:.1e}) {w} ({dw:.1e})");
+        assert!(de < 1e-6, "max field {a}: exit pupil {e} vs {e0}");
+        assert!(dw < 1e-6, "max field {a}: rms {w} vs {w0}");
+    }
+}
+
 /// 非球面の項を使わない型（標準面）は係数を持てない
 #[test]
 fn standard_with_asph_is_error() {
