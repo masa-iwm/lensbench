@@ -131,6 +131,7 @@ pub struct MechPart {
     #[serde(default, skip_serializing_if = "SeatKind::is_fixed")]
     pub seat_kind: SeatKind,
     /// ねじでつないだ端の、外形より細い所（部品の z の範囲と半径）。オスのねじと、端より奥にあるねじの穴の前（半径 0 = 壁が無い）。
+    /// 長さの外へ続く穴（口から外へ出たセル。太さは書いていない）の所も半径 0 にする。
     /// [`fit_check`] の部品どうしの重なりだけが使う（描画・ケラレの外形は変えない）
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub necks: Vec<Bore>,
@@ -196,11 +197,8 @@ impl MechPart {
         Ok((o, r))
     }
 
-    /// 部品の z の範囲（外形の長さ、なければ穴の範囲）
+    /// 部品の z の範囲（外形の長さ、なければ穴の範囲。穴が外形の外へ続けば、穴の端まで）
     pub fn z_range(&self) -> [f64; 2] {
-        if self.length > 0.0 {
-            return [0.0, self.length];
-        }
         let lo = self
             .bores
             .iter()
@@ -211,10 +209,11 @@ impl MechPart {
             .iter()
             .map(|b| b.z0.max(b.z1))
             .fold(f64::NEG_INFINITY, f64::max);
-        if lo.is_finite() {
-            [lo, hi]
-        } else {
-            [0.0, 0.0]
+        match (self.length > 0.0, lo.is_finite()) {
+            (true, true) => [lo.min(0.0), hi.max(self.length)],
+            (true, false) => [0.0, self.length],
+            (false, true) => [lo, hi],
+            (false, false) => [0.0, 0.0],
         }
     }
 }

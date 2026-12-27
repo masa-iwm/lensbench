@@ -341,6 +341,7 @@ mod tests {
             inward: true,
             pts: vec![[x + r, y, z[0]], [x + r, y, z[1]]],
             whole: false,
+            turns: Vec::new(),
             spline: false,
         }
     }

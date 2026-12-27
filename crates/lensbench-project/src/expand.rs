@@ -1069,7 +1069,7 @@ pub(crate) fn place_mechanics(
             part0.step_flip = m.reversed;
             let [on_prev, on_part] = necks;
             out[before].necks.extend(on_prev);
-            part0.necks = on_part;
+            part0.necks.extend(on_part);
             fins.extend(crate::finish::mech(&part0.name, m));
             out.push(part0);
             specs.push(spec);

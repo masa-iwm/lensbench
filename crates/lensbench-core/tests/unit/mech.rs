@@ -176,3 +176,25 @@ fn closed_walls_and_touching_ends() {
     };
     assert!(fold.closed().is_empty() && unknown.closed().is_empty());
 }
+
+/// 長さの外へ続く穴（口から外へ出たセル）は、部品の z の範囲・非順次の壁に入る
+#[test]
+fn bores_beyond_the_length_extend_the_part() {
+    let part = |length: f64, bores: Vec<Bore>| MechPart {
+        length,
+        bores,
+        ..serde_json::from_str(r#"{"name": "T", "surface": 1, "bores": [], "outer_radius": 15}"#)
+            .unwrap()
+    };
+    let bore = |z0: f64, z1: f64| Bore {
+        z0,
+        z1,
+        radius: 5.0,
+    };
+    let p = part(10.0, vec![bore(-3.0, 4.0), bore(4.0, 12.0)]);
+    assert_eq!(p.z_range(), [-3.0, 12.0]);
+    let q = p.opaque();
+    assert!(q[0][0] < -2.9 && q[q.len() - 1][1] > 11.9, "{q:?}");
+    assert_eq!(part(10.0, vec![bore(2.0, 4.0)]).z_range(), [0.0, 10.0]);
+    assert_eq!(part(0.0, vec![bore(2.0, 4.0)]).z_range(), [2.0, 4.0]);
+}

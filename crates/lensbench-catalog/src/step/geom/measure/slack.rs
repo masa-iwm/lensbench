@@ -112,6 +112,7 @@ mod tests {
             inward: true,
             pts: vec![[x + r, 0.0, 0.0], [x + r, 0.0, 9.0]],
             whole: false,
+            turns: Vec::new(),
             spline: false,
         }
     }

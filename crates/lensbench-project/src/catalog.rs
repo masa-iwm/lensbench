@@ -431,7 +431,7 @@ pub struct MechSpec {
     /// 光の通る穴（チューブの内径、ケージ板・マウントのクリア開口）
     #[serde(default)]
     pub bores: Vec<BoreSpec>,
-    /// 長さ [mm]（外形の z の範囲 0〜length。0 なら穴の範囲）
+    /// 長さ [mm]（外形の z の範囲 0〜length。0 なら穴の範囲）。口の外へ出たセルの穴は、この範囲の外に書いてよい
     #[serde(default)]
     pub length: f64,
     /// 外径 [mm]（ケージ板は外形の一辺）
@@ -462,7 +462,8 @@ pub struct MechSpec {
     pub fold: Option<FoldSpec>,
     /// 素子の表が外に出て、本体が素子の裏にあるマウント（45° のミラーマウントなど）の、素子への入射角 [deg]。光は本体を
     /// 通らず素子の表で反射する。寸法の z は素子の法線に沿い、本体の表の面（素子の穴の口）が 0、奥が正。y は入射面の中で
-    /// 光の進む向き。`holds.seat_z` は素子の裏が当たる穴の底で、`seat_back` を真にする。`fold` とは一緒に書けない
+    /// 光の進む向き。`holds.seat_z` は素子の裏が当たる穴の底で、`seat_back` を真にする。素子の表を前の縁に裏から当てる部品は
+    /// `seat_back` を偽にして、`seat_z` を縁の裏の面にし、縁を座の前の穴に書く。`fold` とは一緒に書けない
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub incidence: Option<f64>,
     /// 素子の表が外に出たマウント（`incidence`）の、本体の裏の 2 本の脚の穴。光を分ける素子を保持して光が本体の側を通る
@@ -509,6 +510,10 @@ pub struct FoldSpec {
     /// 反射した向き。`reversed`（素通りの軸の向こうの口から入る）は素通りの光路だけで、横の口は反射の向きの反対の側
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub through: bool,
+    /// 素子の表を受ける、表の前の縁の穴（素子の保持径より細い）。z は素子の法線に沿い、縁に当たる素子の表が 0、光の来る側が
+    /// 負（z0・z1 とも 0 以下）。入る光と反射した光の両方を切る。光を分ける部品（`through`）には書けない
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lip: Vec<BoreSpec>,
 }
 
 /// 光軸を折る部品の出る側の筒（[`FoldSpec::exit`]）。外形の形は入る側と同じ
@@ -679,8 +684,15 @@ impl MechSpec {
             if self.fold.is_some() {
                 return Err("a mechanism can't have both fold and incidence".into());
             }
-            if !self.holds.is_some_and(|h| h.seat_back) {
-                return Err("mechanism incidence: needs holds with seat_back (the bottom of the element bore)".into());
+            // 座が表の側なら、座で終わる、素子より細い縁が要る
+            let lip = |h: &HoldSpec| {
+                let front = |b: &&BoreSpec| {
+                    b.z0 < h.seat_z && (b.z1 - h.seat_z).abs() < 1e-6 && b.diameter < h.diameter
+                };
+                self.bores.iter().any(|b| front(&b))
+            };
+            if !self.holds.is_some_and(|h| h.seat_back || lip(&h)) {
+                return Err("mechanism incidence: needs holds with seat_back (the bottom of the element bore), or a bore narrower than the element that ends at the seat".into());
             }
         }
         if let Some(r) = &self.rear {
@@ -712,6 +724,19 @@ impl MechSpec {
             }
             if f.exit.bores.is_empty() {
                 return Err("mechanism fold: the exit has no bores".into());
+            }
+            let ok = |b: &BoreSpec| {
+                b.diameter > 0.0
+                    && b.diameter.is_finite()
+                    && b.z0.is_finite()
+                    && b.z1 >= b.z0
+                    && b.z1 <= 0.0
+            };
+            if !f.lip.iter().all(ok) {
+                return Err("mechanism fold: each lip bore needs a positive diameter and z0 <= z1 <= 0 (in front of the element)".into());
+            }
+            if f.through && !f.lip.is_empty() {
+                return Err("mechanism fold: a part with through can't have a lip".into());
             }
             for (k, b) in f.exit.bores.iter().enumerate() {
                 if !(b.diameter > 0.0 && b.diameter.is_finite())
@@ -816,9 +841,27 @@ impl MechSpec {
                     outer_diameter: self.outer_diameter,
                 },
                 through: false,
+                // 縁は素子の法線のまわりなので、口を入れ替えても同じ
+                lip: f.lip.clone(),
             }),
             ..self.clone()
         }
+    }
+
+    /// 光軸を折る部品の、素子の表の前の縁（[`FoldSpec::lip`]）を同軸の部品の寸法にしたもの（z は素子の法線の奥の向き）。縁が
+    /// 書いていなければ None
+    pub fn fold_lip(&self) -> Option<MechSpec> {
+        let f = self.fold.as_ref().filter(|f| !f.lip.is_empty())?;
+        // 縁の輪の外径: 保持径に、斜めの光が縁の厚さを進む間の横のずれを足す（輪の外から素子の縁に入る光も切る）
+        let depth = f.lip.iter().map(|b| -b.z0).fold(0.0, f64::max);
+        let shift = depth * (90.0 - f.angle / 2.0).to_radians().tan();
+        let hole = f.lip.iter().map(|b| b.diameter).fold(0.0, f64::max);
+        let hold = self.holds.map_or(hole, |h| h.diameter.max(hole));
+        Some(MechSpec {
+            bores: f.lip.clone(),
+            outer_diameter: hold + 2.0 * shift,
+            ..MechSpec::default()
+        })
     }
 
     /// 光軸を折る部品の出る側の筒を、同軸の部品の寸法にしたもの（素子は持たない）。折らない部品は None
@@ -853,6 +896,22 @@ impl MechSpec {
                     ..MechSpec::default()
                 };
                 (name, side, leg.y, spec)
+            })
+            .collect()
+    }
+
+    /// 長さの外（z が負か `length` より奥）へ続く穴の所。口の外へ出たセルの太さは寸法に無いので、部品どうしの重なりに数えない
+    fn beyond(&self) -> Vec<lensbench_core::mech::Bore> {
+        let len = self.length;
+        self.bores
+            .iter()
+            .filter(|_| len > 0.0)
+            .flat_map(|b| [(b.z0, b.z1.min(0.0)), (b.z0.max(len), b.z1)])
+            .filter(|(z0, z1)| z1 > z0)
+            .map(|(z0, z1)| lensbench_core::mech::Bore {
+                z0,
+                z1,
+                radius: 0.0,
             })
             .collect()
     }
@@ -896,7 +955,7 @@ impl MechSpec {
             fold_with: String::new(),
             open_front: self.incidence.is_some(),
             seat_kind: SeatKind::Fixed,
-            necks: Vec::new(),
+            necks: self.beyond(),
         }
     }
 }

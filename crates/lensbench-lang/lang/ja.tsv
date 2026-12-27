@@ -1190,7 +1190,9 @@ mechanism incidence: angle {a} (between 0 and 90 deg)	機構の入射角: 角 {a
 mechanism rear: only for a mount with incidence	機構の裏の穴: incidence のあるマウントだけに書けます
 mechanism rear: each leg needs a finite y and bores with a positive diameter and z1 not smaller than z0	機構の裏の穴: 脚ごとに、有限の y と、径が正で z1 が z0 以上の穴が要ります
 a mechanism can't have both fold and incidence	機構部品に fold と incidence は一緒に書けません
-mechanism incidence: needs holds with seat_back (the bottom of the element bore)	機構の入射角: seat_back が真の holds（光学素子の穴の底）が要ります
+mechanism incidence: needs holds with seat_back (the bottom of the element bore), or a bore narrower than the element that ends at the seat	機構の入射角: seat_back が真の holds（光学素子の穴の底）か、座で終わる、光学素子より細い穴が要ります
+mechanism fold: each lip bore needs a positive diameter and z0 <= z1 <= 0 (in front of the element)	機構の折り返し: 前の縁の穴は、径が正で z0 <= z1 <= 0（光学素子の表より手前）にしてください
+mechanism fold: a part with through can't have a lip	機構の折り返し: through の部品に前の縁（lip）は書けません
 mechanism fold: z is not a number	機構の折り返し: z が数ではありません
 negative mechanism fold exit length or outer diameter	機構の折り返しの出る側の長さか外径が負です
 mechanism fold: the exit has no bores	機構の折り返し: 出る側に穴がありません

@@ -140,6 +140,36 @@ impl<'a> Step<'a> {
         st
     }
 
+    /// 実体の集まりの、円の弧の辺
+    fn turns(&self, set: &BTreeSet<u64>) -> Vec<Turn> {
+        set.iter()
+            .filter_map(|&j| self.turn(self.part(j, "EDGE_CURVE")?))
+            .collect()
+    }
+
+    /// 辺（EDGE_CURVE の値 `a`）が円（CIRCLE）の弧なら、その弧
+    fn turn(&self, a: &[Arg]) -> Option<Turn> {
+        let ca = self.part(a.get(3).and_then(Arg::r)?, "CIRCLE")?;
+        let (c, z, _) = ca.get(1).and_then(|x| self.placement(x))?;
+        let r = ca.get(2).and_then(Arg::num)?;
+        let vert = |i: usize| self.point(self.get(a.get(i)?, "VERTEX_POINT")?.get(1)?);
+        let (p1, p2) = (vert(1)?, vert(2)?);
+        // 軸の周りの正の向きにたどる始めと終わり
+        let same = !matches!(a.get(4), Some(Arg::Bool(false)));
+        let (from, to) = if same { (p1, p2) } else { (p2, p1) };
+        let mut t = Turn {
+            c,
+            axis: z,
+            r,
+            from: sub(from, c),
+            w: std::f64::consts::TAU,
+        };
+        if dot(sub(p1, p2), sub(p1, p2)).sqrt() > 1e-6 * r {
+            t.w = t.angle(sub(to, c));
+        }
+        Some(t)
+    }
+
     /// 辺（EDGE_CURVE）で半周以上を回る円（CIRCLE）の実体。同じ円（中心・軸・半径）を分けて描いた辺は回る角を
     /// 足す。光軸を決めるのに使う（ロッドの穴の周りの溝のような、半径の大きい短い弧を除く）
     fn big_arcs(&self) -> HashSet<u64> {
@@ -156,42 +186,12 @@ impl<'a> Step<'a> {
             else {
                 continue;
             };
-            let Some(cid) = a.get(3).and_then(Arg::r) else {
+            let (Some(cid), Some(t)) = (a.get(3).and_then(Arg::r), self.turn(a)) else {
                 continue;
             };
-            let Some(ca) = self.part(cid, "CIRCLE") else {
-                continue;
-            };
-            let Some((c, z, rx)) = ca.get(1).and_then(|x| self.placement(x)) else {
-                continue;
-            };
-            let Some(r) = ca.get(2).and_then(Arg::num) else {
-                continue;
-            };
-            let vert = |i: usize| {
-                let v = a.get(i)?;
-                self.point(self.get(v, "VERTEX_POINT")?.get(1)?)
-            };
-            let (Some(p1), Some(p2)) = (vert(1), vert(2)) else {
-                continue;
-            };
-            let x0 = rx.unwrap_or_else(|| perp(z));
-            let x = unit(sub(x0, scale(z, dot(x0, z)))).unwrap_or_else(|| perp(z));
-            let y = cross(z, x);
-            let ang = |p: V3| {
-                let d = sub(p, c);
-                dot(d, y).atan2(dot(d, x))
-            };
-            let tau = std::f64::consts::TAU;
-            let same = !matches!(a.get(4), Some(Arg::Bool(false)));
-            let d = dot(sub(p1, p2), sub(p1, p2)).sqrt();
-            let w = if d <= 1e-6 * r {
-                tau
-            } else if same {
-                (ang(p2) - ang(p1)).rem_euclid(tau)
-            } else {
-                (ang(p1) - ang(p2)).rem_euclid(tau)
-            };
+            let Turn {
+                c, axis: z, r, w, ..
+            } = t;
             let g = match groups.iter().position(|g| {
                 dot(g.1, z).abs() > 0.999
                     && (g.2 - r).abs() <= 1e-3 * r
@@ -298,6 +298,31 @@ fn push_refs(args: &[Arg], st: &mut Vec<u64>) {
     }
 }
 
+/// 円の弧（中心 `c`・軸・半径）: 中心から見た `from` の向きから、軸の周りの正の向きに `w` [rad] 回る
+#[derive(Debug, Clone)]
+struct Turn {
+    c: V3,
+    axis: V3,
+    r: f64,
+    from: V3,
+    w: f64,
+}
+
+impl Turn {
+    /// 弧の始めから見た向き `d` の角 [rad]（0〜2π）
+    fn angle(&self, d: V3) -> f64 {
+        let y = cross(self.axis, self.from);
+        dot(d, y)
+            .atan2(dot(d, self.from))
+            .rem_euclid(std::f64::consts::TAU)
+    }
+
+    /// 弧が、中心から見た向き `d` を通るか
+    fn covers(&self, d: V3) -> bool {
+        self.angle(d) <= self.w
+    }
+}
+
 /// 円柱の面
 #[derive(Debug, Clone)]
 struct CylFace {
@@ -310,6 +335,8 @@ struct CylFace {
     pts: Vec<V3>,
     /// 縁に半周以上の弧の円（[`Step::big_arcs`]）がある
     whole: bool,
+    /// 縁の円の弧
+    turns: Vec<Turn>,
     /// 円柱の面のある STEP で、B スプラインの面から読んだ（ケージのロッドの穴には読まない）
     spline: bool,
 }
@@ -352,6 +379,14 @@ impl Geo {
                     inward: f.inward,
                     pts: f.pts.iter().map(|p| m.apply(*p)).collect(),
                     whole: f.whole,
+                    turns: (f.turns.iter())
+                        .map(|t| Turn {
+                            c: m.apply(t.c),
+                            axis: m.rot(t.axis),
+                            from: m.rot(t.from),
+                            ..*t
+                        })
+                        .collect(),
                     spline: f.spline,
                 })
                 .collect(),
@@ -467,7 +502,8 @@ impl<'a> Step<'a> {
             if let Some(b) = a.get(1) {
                 push_refs(std::slice::from_ref(b), &mut st);
             }
-            let fg = self.geo_of(&self.reach(&st));
+            let set = self.reach(&st);
+            let fg = self.geo_of(&set);
             let pts = fg
                 .verts
                 .iter()
@@ -481,6 +517,7 @@ impl<'a> Step<'a> {
                 inward: !same,
                 pts,
                 whole: !fg.arcs.is_empty(),
+                turns: self.turns(&set),
                 spline: false,
             });
         }
@@ -552,7 +589,8 @@ impl<'a> Step<'a> {
         }
         let mut st = Vec::new();
         push_refs(std::slice::from_ref(face.get(1)?), &mut st);
-        let fg = self.geo_of(&self.reach(&st));
+        let set = self.reach(&st);
+        let fg = self.geo_of(&set);
         let on = fg.verts.iter().all(|v| {
             let z = dot(sub(*v, c0), a0);
             (rho(*v) - r0).abs() <= tol && z >= lo.0 - tol && z <= hi.0 + tol
@@ -572,6 +610,7 @@ impl<'a> Step<'a> {
                 .chain(circ.iter().map(|q| q.0))
                 .collect(),
             whole: !fg.arcs.is_empty(),
+            turns: self.turns(&set),
             spline: !self.spline_only,
         })
     }

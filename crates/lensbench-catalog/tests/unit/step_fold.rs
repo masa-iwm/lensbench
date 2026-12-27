@@ -12,6 +12,20 @@ pub(super) fn cyl(
     r: f64,
     inward: bool,
 ) -> String {
+    arc(d, id, (o, a), t, r, inward, (0.0, std::f64::consts::TAU))
+}
+
+/// [`cyl`] の、縁が弧の形（円柱の一部の面）。`span` は弧の始めの角と幅 [rad]。角は、軸 `a` と x 軸（`a` が x に近ければ y 軸）に
+/// 直交する向き `a` × x から、軸の周りの正の向き
+pub(super) fn arc(
+    d: &mut String,
+    id: &mut u32,
+    (o, a): ([f64; 3], [f64; 3]),
+    t: (f64, f64),
+    r: f64,
+    inward: bool,
+    span: (f64, f64),
+) -> String {
     let n = *id;
     // 軸に直交する参照の向き
     let x = if a[0].abs() < 0.9 {
@@ -21,7 +35,7 @@ pub(super) fn cyl(
     };
     let ax = |s: f64| [o[0] + a[0] * s, o[1] + a[1] * s, o[2] + a[2] * s];
     let (p0, p1) = (ax(t.0), ax(t.1));
-    // 縁の頂点: 中心から軸と参照の向きに直交する向きへ r
+    // 弧の角の始まり: 軸と参照の向きに直交する向き
     let c = [
         a[1] * x[2] - a[2] * x[1],
         a[2] * x[0] - a[0] * x[2],
@@ -29,8 +43,6 @@ pub(super) fn cyl(
     ];
     let cl = (c[0] * c[0] + c[1] * c[1] + c[2] * c[2]).sqrt();
     let c = [c[0] / cl, c[1] / cl, c[2] / cl];
-    let v = |p: [f64; 3]| [p[0] + r * c[0], p[1] + r * c[1], p[2] + r * c[2]];
-    let (v0, v1) = (v(p0), v(p1));
     let f = |p: [f64; 3]| format!("({},{},{})", p[0], p[1], p[2]);
     // 参照の向きは軸に直交させる（a × c）
     let rx = [
@@ -38,13 +50,23 @@ pub(super) fn cyl(
         a[2] * c[0] - a[0] * c[2],
         a[0] * c[1] - a[1] * c[0],
     ];
+    // 縁の頂点（全周なら始めと終わりが同じ頂点）
+    let v = |p: [f64; 3], w: f64| {
+        let (sin, cos) = w.sin_cos();
+        [0, 1, 2].map(|i| p[i] + r * (c[i] * cos + rx[i] * sin))
+    };
+    let whole = span.1 >= std::f64::consts::TAU;
+    let (s0, s1) = (span.0, span.0 + span.1);
+    let (v0, v1, v2, v3) = (v(p0, s0), v(p1, s0), v(p0, s1), v(p1, s1));
     *d += &format!(
         "#{da}=DIRECTION('',{fa});\n#{dx}=DIRECTION('',{fx});\n\
 #{q0}=CARTESIAN_POINT('',{fp0});\n#{b0}=AXIS2_PLACEMENT_3D('',#{q0},#{da},#{dx});\n\
 #{q1}=CARTESIAN_POINT('',{fp1});\n#{b1}=AXIS2_PLACEMENT_3D('',#{q1},#{da},#{dx});\n\
 #{c0}=CIRCLE('',#{b0},{r});\n#{c1}=CIRCLE('',#{b1},{r});\n#{s}=CYLINDRICAL_SURFACE('',#{b0},{r});\n\
-#{w0}=CARTESIAN_POINT('',{fv0});\n#{x0}=VERTEX_POINT('',#{w0});\n#{e0}=EDGE_CURVE('',#{x0},#{x0},#{c0},.T.);\n\
-#{w1}=CARTESIAN_POINT('',{fv1});\n#{x1}=VERTEX_POINT('',#{w1});\n#{e1}=EDGE_CURVE('',#{x1},#{x1},#{c1},.T.);\n\
+#{w0}=CARTESIAN_POINT('',{fv0});\n#{x0}=VERTEX_POINT('',#{w0});\n#{e0}=EDGE_CURVE('',#{x0},#{y0},#{c0},.T.);\n\
+#{w1}=CARTESIAN_POINT('',{fv1});\n#{x1}=VERTEX_POINT('',#{w1});\n#{e1}=EDGE_CURVE('',#{x1},#{y1},#{c1},.T.);\n\
+#{w2}=CARTESIAN_POINT('',{fv2});\n#{x2}=VERTEX_POINT('',#{w2});\n\
+#{w3}=CARTESIAN_POINT('',{fv3});\n#{x3}=VERTEX_POINT('',#{w3});\n\
 #{fc}=ADVANCED_FACE('',(#{e0},#{e1}),#{s},.{o}.);\n",
         fa = f(a),
         fx = f(rx),
@@ -52,6 +74,14 @@ pub(super) fn cyl(
         fp1 = f(p1),
         fv0 = f(v0),
         fv1 = f(v1),
+        fv2 = f(v2),
+        fv3 = f(v3),
+        w2 = n + 16,
+        x2 = n + 17,
+        w3 = n + 18,
+        x3 = n + 19,
+        y0 = if whole { n + 10 } else { n + 17 },
+        y1 = if whole { n + 13 } else { n + 19 },
         da = n,
         dx = n + 1,
         q0 = n + 2,

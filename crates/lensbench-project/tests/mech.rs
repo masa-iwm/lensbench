@@ -1521,6 +1521,116 @@ fn fit_of_a_lens_passed_twice_is_reported_once() {
     assert_eq!(once, twice);
 }
 
+/// 素子の表の前の縁（折る部品の `fold.lip`、表が外に出たマウントの座の前の穴）は、入る光と反射した光の両方を切る。45° のミラーの
+/// 面の中の座標 (x, v) に当たる光は、厚さ t の縁の表の面を v から t だけずれた所で通るので、通るのは x² + (|v| + t)² ≤ r² の光。
+/// 直す前は口の穴だけを見て全部通していた
+#[test]
+fn lip_in_front_of_a_folding_mirror_clips_both_ways() {
+    let fold = |lip: &str| {
+        format!(
+            r#""bores": [{{"z0": 0, "z1": 3, "diameter": 40}}], "length": 25, "outer_diameter": 50,
+            "holds": {{"diameter": 25.4}}, "fold": {{"z": 25, "angle": 90,
+              "exit": {{"bores": [{{"z0": 20, "z1": 25, "diameter": 40}}]}}{lip}}}"#
+        )
+    };
+    let thin = fold(r#", "lip": [{"z0": -1, "z1": 0, "diameter": 22}]"#);
+    let face = r#""bores": [{"z0": -1, "z1": -0.25, "diameter": 22}, {"z0": -0.25, "z1": 7, "diameter": 26}],
+        "length": 26, "outer_diameter": 40, "holds": {"diameter": 25.4, "seat_z": -0.25}, "incidence": 45"#;
+    let run = |mech: &str, surface: &str, reversed: bool| {
+        let p = Project::from_json(&format!(
+            r#"{{"wavelengths": [{{"um": 0.5876}}], "aperture": {{"type": "epd", "value": 17.9}},
+            "fields": {{"points": [[0, 0]]}},
+            "blocks": [{{"type": "stop", "id": "stop"}}, {{"type": "air", "t": 60}},
+              {{"type": "mirror", "id": "M1", "fold": [45, 0], "surface": {{{surface}"semi": 12.7}}}},
+              {{"type": "air", "t": 80}}],
+            "mechanics": [{{"name": "H", "mech": {{{mech}}}, "holds": ["M1"], "seat": true,
+              "reversed": {reversed}}}]}}"#
+        ))
+        .unwrap();
+        expand(&p, &env(), &ExpandOpts::default())
+    };
+    let (px, py) = pupil(41);
+    let passed = |x: &lensbench_project::Expansion| {
+        let s = &x.system;
+        vignetting(s, &s.mechanics, &[0], &[0], &px, &py).unwrap()[0].passed
+    };
+    let want = |t: f64| {
+        px.iter()
+            .zip(&py)
+            .filter(|(x, y)| {
+                let (x, v) = (8.95 * *x, 8.95 * std::f64::consts::SQRT_2 * y.abs());
+                x.hypot(v + t) <= 11.0
+            })
+            .count()
+    };
+    for reversed in [false, true] {
+        let x = run(&thin, "", reversed).unwrap();
+        assert!(x.notes.is_empty(), "{:?}", x.notes);
+        let names: Vec<_> = x.system.mechanics.iter().map(|m| m.name.as_str()).collect();
+        assert_eq!(names, ["H", "H exit", "H lip"]);
+        assert!(want(1.0) > 0 && want(1.0) < px.len());
+        assert_eq!(passed(&x), want(1.0), "reversed {reversed}");
+        let fit = lensbench_core::mech::fit_check(&x.system, &x.system.mechanics).unwrap();
+        assert!(fit.is_empty(), "{fit:?}");
+        let x = run(face, "", reversed).unwrap();
+        assert!(x.notes.is_empty(), "{:?}", x.notes);
+        assert_eq!(passed(&x), want(0.75), "reversed {reversed}");
+        let fit = lensbench_core::mech::fit_check(&x.system, &x.system.mechanics).unwrap();
+        assert!(fit.is_empty(), "{fit:?}");
+    }
+    // 縁が無ければ全部通る
+    assert_eq!(passed(&run(&fold(""), "", false).unwrap()), px.len());
+    // 凹面（縁が光の来る側へ出る）は、縁に当たる所の矢高だけ手前に置く
+    let sag = 100.0 - (100.0f64.powi(2) - 12.7f64.powi(2)).sqrt();
+    for (mech, k, at) in [(thin.as_str(), 2, 0.0), (face, 0, -0.25)] {
+        let x = run(mech, r#""radius": -100, "#, false).unwrap();
+        let s = &x.system;
+        let m = (1..s.image()).find(|&j| s.surfaces[j].is_mirror()).unwrap();
+        let f = s.mechanics[k].frame(s).unwrap();
+        let (o, z) = (
+            s.frames().surf[m].unwrap().o,
+            lensbench_core::mech::axis(&f),
+        );
+        let vertex: f64 = (0..3).map(|i| (o[i] - f.0[i]) * z[i]).sum();
+        assert!((vertex - (at + sag)).abs() < 1e-9, "{vertex}");
+    }
+    // 誤り: 縁が素子の表より奥、光を分ける部品の縁、表の側の座の前に縁が無い
+    for bad in [
+        fold(r#", "lip": [{"z0": -1, "z1": 1, "diameter": 22}]"#),
+        fold(r#", "through": true, "lip": [{"z0": -1, "z1": 0, "diameter": 22}]"#),
+        face.replace(r#""diameter": 22"#, r#""diameter": 26"#),
+        face.replace(r#""seat_z": -0.25"#, r#""seat_z": 0"#),
+    ] {
+        assert!(run(&bad, "", false).is_err(), "{bad}");
+    }
+    // 45° でない入射（30°、折れる角 120°）: 縁を通る所のずれは t·tan 30°、面の中の座標は v = y / cos 30°
+    let p = Project::from_json(
+        r#"{"wavelengths": [{"um": 0.5876}], "aperture": {"type": "epd", "value": 20.8},
+        "fields": {"points": [[0, 0]]},
+        "blocks": [{"type": "stop", "id": "stop"}, {"type": "air", "t": 60},
+          {"type": "mirror", "id": "M1", "fold": [30, 0], "surface": {"semi": 12.7}}, {"type": "air", "t": 80}],
+        "mechanics": [{"name": "H", "mech": {"bores": [{"z0": 0, "z1": 3, "diameter": 40}], "length": 25,
+          "outer_diameter": 50, "holds": {"diameter": 25.4}, "fold": {"z": 25, "angle": 120,
+          "exit": {"bores": [{"z0": 20, "z1": 25, "diameter": 40}]}, "lip": [{"z0": -1, "z1": 0, "diameter": 22}]}},
+          "holds": ["M1"], "seat": true}]}"#,
+    )
+    .unwrap();
+    let x = expand(&p, &env(), &ExpandOpts::default()).unwrap();
+    assert!(x.notes.is_empty(), "{:?}", x.notes);
+    let (sin, cos) = 30f64.to_radians().sin_cos();
+    let n = px
+        .iter()
+        .zip(&py)
+        .filter(|(x, y)| (10.4 * *x).hypot(10.4 * y.abs() / cos + sin / cos) <= 11.0)
+        .count();
+    assert!(n > 0 && n < px.len());
+    // 口の筒どうしが重なる角なので、縁の部品だけで見る
+    let lip = &x.system.mechanics[2..];
+    assert_eq!(lip[0].name, "H lip");
+    let got = vignetting(&x.system, lip, &[0], &[0], &px, &py).unwrap()[0].passed;
+    assert_eq!(got, n);
+}
+
 /// 素子の表が外に出たマウント（`incidence`）: 本体は素子の裏にあり、有効径の中の光は本体に触れず全部通る。2 枚目の
 /// ミラー（前の反射で座標の向きが変わる）でも、reversed でも同じ
 #[test]

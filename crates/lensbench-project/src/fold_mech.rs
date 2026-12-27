@@ -32,7 +32,8 @@ pub(crate) fn no_after(spec: &crate::MechSpec, tag: &str) -> lensbench_core::Res
     Ok(())
 }
 
-/// 光軸を折る部品 `spec`（[`crate::MechSpec::fold`]）を置いた、入る側と出る側の部品とその寸法。詳しい形の STEP `step` は
+/// 光軸を折る部品 `spec`（[`crate::MechSpec::fold`]）を置いた、入る側と出る側の部品とその寸法（素子の表の前の縁
+/// [`crate::FoldSpec::lip`] があれば、その部品も）。詳しい形の STEP `step` は
 /// 入る側の部品が持つ（`step_flip` は裏返しでなく、ほかの口から入る置き方。lensbench-export の `detail::Fold`）。素子の表が
 /// 外に出たマウント（[`crate::MechSpec::incidence`]）は本体の部品 1 つで、光が本体の側を通る光路では裏の脚の穴の部品が 2 つ付く。保持するブロックが系に無ければ注意を足して None
 #[allow(clippy::too_many_arguments)]
@@ -119,7 +120,7 @@ pub(crate) fn parts(
     let (Some(fold), Some(exit)) = (spec.fold.as_ref(), spec.fold_exit()) else {
         return Err(format!("{tag}: not a folding part").into());
     };
-    let [main, ex] = place(s, x, fold, split, m.reversed, m.offset, m.tilt)
+    let [main, ex, lip_at] = place(s, x, fold, split, m.reversed, m.offset, m.tilt)
         .map_err(|e| format!("{tag}: {e}"))?;
     if let Some(d) = main.3 {
         warn.push(format!(
@@ -136,7 +137,14 @@ pub(crate) fn parts(
     e.fold_with = name.to_string();
     a.step = step.to_string();
     a.step_flip = m.reversed;
-    Ok(Some(vec![(a, spec.clone()), (e, exit)]))
+    let mut out = vec![(a, spec.clone()), (e, exit)];
+    if let Some(lip) = spec.fold_lip() {
+        let mut p = lip.part(&format!("{name} lip"), lip_at.0, lip_at.1, lip_at.2);
+        p.holds = out[0].0.holds.clone();
+        p.fold_with = name.to_string();
+        out.push((p, lip));
+    }
+    Ok(Some(out))
 }
 
 /// id のブロックが BS なら、その形。群・BS の枝の中も探す
@@ -165,7 +173,7 @@ pub(crate) type Placed = (usize, [f64; 3], [f64; 3], Option<f64>);
 const ANGLE_TOL: f64 = 0.5;
 
 /// 面 `run`（保持するブロックの往路の面の範囲）に入る光軸と出る光軸から、入る側の部品（z = `fold.z` が折れる点）と
-/// 出る側の部品（z 0 が折れる点）の置き方。2 つの部品は保持するブロックの最初の面の局所座標に置く。`offset`・`tilt` は
+/// 出る側の部品（z 0 が折れる点）と、素子の表の前の縁（z 0 が素子の表の縁、z は素子の法線の奥の向き）の置き方。部品は保持するブロックの最初の面の局所座標に置く。`offset`・`tilt` は
 /// 入る側の部品の座標でのずれ・傾きで、出る側も同じだけ動かす。光を分ける部品（[`crate::FoldSpec::through`]）を
 /// 素通りの光路に置くとき、横の口の向きは保持する素子の斜めの面で決め、斜めの面が無ければ `split`（保持するブロックが
 /// BS のときの分ける面: 最初の面の局所座標の法線と、最初の面の頂点からの軸上の長さ）で決める
@@ -177,7 +185,7 @@ pub(crate) fn place(
     reversed: bool,
     offset: [f64; 3],
     tilt: [f64; 3],
-) -> lensbench_core::Result<[Placed; 2]> {
+) -> lensbench_core::Result<[Placed; 3]> {
     let fr = s.frames();
     let (real, d_in, d_out) = light_axes(s, run)?;
     let (first, last) = (real[0], real[real.len() - 1]);
@@ -260,6 +268,21 @@ pub(crate) fn place(
     // 出る側: 入る側の部品の座標での折れる点まわりに同じ傾きで回す
     let f_g = add(o_in, mv(&rin_g, [0.0, 0.0, fold.z]));
     let rout_g = mm(&rin_g, &mm(&transpose(&r_in), &r_out));
+    // 縁: 反射する光軸の角の二等分が素子の法線。凹面・凸面は、縁に当たる所の矢高だけずれる
+    let z_lip = {
+        let v = sub(d_in, d_out);
+        if norm(v) < 1e-9 {
+            d_in
+        } else {
+            unit(v)
+        }
+    };
+    let rlip_g = mm(
+        &rin_g,
+        &mm(&transpose(&r_in), &cols(x, cross(z_lip, x), z_lip)),
+    );
+    let sag = rim(s, first, z_lip);
+    let o_lip = add(f_g, mv(&rlip_g, [0.0, 0.0, sag]));
     let local = |og: V3, rg: M3| -> ([f64; 3], [f64; 3]) {
         let sf = fr.surf[first].expect("filtered");
         let ft = transpose(&sf.r);
@@ -270,7 +293,25 @@ pub(crate) fn place(
     let (off_in, t_in) = local(o_in, rin_g);
     let (off_out, t_out) = local(f_g, rout_g);
     let diff = ((angle - fold.angle).abs() > ANGLE_TOL).then_some(angle);
-    Ok([(first, off_in, t_in, diff), (first, off_out, t_out, None)])
+    let (off_lip, t_lip) = local(o_lip, rlip_g);
+    Ok([
+        (first, off_in, t_in, diff),
+        (first, off_out, t_out, None),
+        (first, off_lip, t_lip, None),
+    ])
+}
+
+/// 面 `j` の縁（機械半径）の、頂点から見た大域の向き `z` の高さ [mm]。縁の高さが無い面は 0
+fn rim(s: &System, j: usize, z: V3) -> f64 {
+    let d = &s.surfaces[j];
+    let edge = d.mech_semi.unwrap_or(d.semi);
+    let q = s.frames().surf[j].expect("filtered");
+    let h = crate::spacer::sag_at(d, edge) * dot([q.r[0][2], q.r[1][2], q.r[2][2]], z);
+    if h.is_finite() {
+        h
+    } else {
+        0.0
+    }
 }
 
 /// 光軸が保持する素子を素通りするか（入る光軸と出る光軸が同じ向き）
@@ -322,7 +363,7 @@ fn light_axes(s: &System, run: [usize; 2]) -> lensbench_core::Result<(Vec<usize>
 /// 素子の表が外に出たマウント（[`crate::MechSpec::incidence`]、入射角 `want`）の、光軸（[`light_axes`]）から決めた
 /// 部品の座標（大域座標の原点と、列が軸の回転行列）と、系の入射角が 0.5° より違えばその角 [deg]。部品の z は素子の法線の奥の向き、y は入射面の中で光の進む向き
 /// （`reversed` なら逆。本体の 2 つの脚が入れ替わる）。素子の裏の縁を座（`holds.seat_z`）に当て、厚さの無い素子（面 1 つの
-/// ミラー）は表の縁を本体の表の面（z 0）にそろえる。`offset`・`tilt` は部品の座標
+/// ミラー）は表の縁を本体の表の面（z 0）にそろえる。座が表の側（`holds.seat_back` でない）なら、素子の表の縁を座に当てる。`offset`・`tilt` は部品の座標
 #[allow(clippy::too_many_arguments)]
 fn place_behind(
     s: &System,
@@ -363,17 +404,7 @@ fn place_behind(
     let y = if reversed { scale(y, -1.0) } else { y };
     let r = cols(cross(y, z), y, z);
     // 面の縁の、頂点から見た部品の z
-    let rim = |j: usize| {
-        let d = &s.surfaces[j];
-        let edge = d.mech_semi.unwrap_or(d.semi);
-        let q = fr.surf[j].expect("filtered");
-        let h = crate::spacer::sag_at(d, edge) * dot([q.r[0][2], q.r[1][2], q.r[2][2]], z);
-        if h.is_finite() {
-            h
-        } else {
-            0.0
-        }
-    };
+    let rim = |j: usize| rim(s, j, z);
     // 素子の裏: 光路の面でいちばん奥の面。平板の BS は、表で反射して裏を通らない光路でも厚さが分かる
     let depth = |j: usize| dot(sub(fr.surf[j].expect("filtered").o, sf.o), z);
     let last = real
@@ -383,7 +414,10 @@ fn place_behind(
         .unwrap_or(first);
     let back = depth(last).max(bs.map_or(0.0, |q| q.thickness));
     // 素子の表の頂点の、部品での z
-    let vertex = if back.abs() < 1e-9 {
+    let vertex = if let Some(h) = spec.holds.filter(|h| !h.seat_back) {
+        // 表の縁を、前の縁の裏の面に当てる
+        h.seat_z - rim(first)
+    } else if back.abs() < 1e-9 {
         -rim(first)
     } else {
         spec.holds.map_or(0.0, |h| h.seat_z) - back - rim(last)

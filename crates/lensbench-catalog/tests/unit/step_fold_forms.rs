@@ -2,7 +2,7 @@
 //! （[`super::step_fold`]）と違う品: 調整ねじの穴がある直角のマウント、口が 2 つのプリズムの保持、素子の面の無いキューブ、
 //! 楕円の素子・丸棒を斜めに切ったマウント、素子のセルが別の立体のマウント
 
-use super::step_fold::{cyl, plane};
+use super::step_fold::{arc, cyl, plane};
 use lensbench_catalog::step::read_step_fold;
 use lensbench_project::MechSpec;
 
@@ -15,12 +15,14 @@ const Z: [f64; 3] = [0.0, 0.0, 1.0];
 enum Face {
     /// 円柱の内壁: 軸の上の点、軸、軸に沿う範囲、直径
     Bore([f64; 3], [f64; 3], (f64, f64), f64),
+    /// 円柱の内壁の一部: [`Bore`] と同じ値と、弧の始めの角・幅 [°]（角の始まりは [`arc`]）
+    Part([f64; 3], [f64; 3], (f64, f64), f64, (f64, f64)),
     /// 円柱の外形
     Rod([f64; 3], [f64; 3], (f64, f64), f64),
     /// 平面: 点と外向きの法線
     Flat([f64; 3], [f64; 3]),
 }
-use Face::{Bore, Flat, Rod};
+use Face::{Bore, Flat, Part, Rod};
 
 /// 立体（面の並び）の STEP
 fn step(solids: &[Vec<Face>]) -> String {
@@ -31,6 +33,15 @@ fn step(solids: &[Vec<Face>]) -> String {
             .iter()
             .map(|f| match *f {
                 Bore(o, a, t, dia) => cyl(&mut d, &mut id, o, a, t, dia / 2.0, true),
+                Part(o, a, t, dia, (from, w)) => arc(
+                    &mut d,
+                    &mut id,
+                    (o, a),
+                    t,
+                    dia / 2.0,
+                    true,
+                    (from.to_radians(), w.to_radians()),
+                ),
                 Rod(o, a, t, dia) => cyl(&mut d, &mut id, o, a, t, dia / 2.0, false),
                 Flat(o, n) => plane(&mut d, &mut id, o, n),
             })
@@ -74,6 +85,45 @@ fn light_ports_are_preferred_to_tool_holes() {
     assert_eq!(fold.z, 24.0, "{fold:?}");
     assert_eq!(bores(&f.bores), [(0.0, 13.0, 22.0)]);
     assert_eq!(bores(&fold.exit.bores), [(11.0, 24.0, 22.0)]);
+}
+
+/// 素子の表を受ける縁（素子の穴の口の側に続く、少し細い半周以上の内壁）を `fold.lip` に読む。縁の裏が z 0。離れた輪と、素子の穴より
+/// ずっと細い穴は縁にしない。切り欠きのある縁は、入射面の向きの両端に壁があるときだけ読む（光が当たるのはその両端だけで、そこが
+/// 切り欠きの縁を全周の穴に書くと切りすぎる）
+#[test]
+fn lip_in_front_of_the_element_is_measured() {
+    let n = [0.0, S, -S];
+    let ring = |lip: Vec<Face>| {
+        let mut cell = vec![Bore([0.0; 3], n, (-8.0, 0.3), 25.6)];
+        cell.extend(lip);
+        let f = frame(
+            &[
+                vec![
+                    Bore([0.0; 3], Z, (-24.0, -11.0), 22.0),
+                    Bore([0.0; 3], Y, (11.0, 24.0), 22.0),
+                    Rod([0.0; 3], Z, (-24.0, 24.0), 48.0),
+                ],
+                // 素子のセルは別の立体。調整機構の位置で、縁の裏は折れる点から 0.3 mm ずれている
+                cell,
+            ],
+            25.4,
+        );
+        bores(&f.fold.expect("fold").lip)
+    };
+    let lip = |t: (f64, f64), dia: f64| ring(vec![Bore([0.0; 3], n, t, dia)]);
+    assert_eq!(lip((0.3, 1.4), 24.1), [(-1.1, 0.0, 24.1)]);
+    assert_eq!(lip((2.0, 3.1), 24.1), []);
+    assert_eq!(lip((0.3, 1.4), 20.0), []);
+    // 132° の 2 つの張り出し。角 0°・180° が入射面の向きの両端
+    let two = |from: f64| {
+        ring(
+            [from, from + 180.0]
+                .map(|a| Part([0.0; 3], n, (0.3, 1.4), 24.1, (a, 132.0)))
+                .into(),
+        )
+    };
+    assert_eq!(two(24.0), []);
+    assert_eq!(two(114.0), [(-1.1, 0.0, 24.1)]);
 }
 
 /// 口が 2 つだけで素子の面が 45° の部品（直角プリズムの保持）は、素通りの無い折る部品

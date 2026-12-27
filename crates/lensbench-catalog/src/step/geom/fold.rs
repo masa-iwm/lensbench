@@ -23,6 +23,12 @@ const POCKET_REL: f64 = 0.1;
 /// 蛍光フィルタのキューブの蛍光側の口は 3° 傾いている
 const TILT_COS: f64 = 0.99;
 
+/// 縁の軸と素子の法線（折れる点を通る）のずれの上限（素子の穴の半径に対する比）
+const LIP_OFF_REL: f64 = 0.05;
+
+/// 縁の裏の面と素子の穴の口の間の上限（素子の穴の半径に対する比。面取りの分）
+const LIP_GAP_REL: f64 = 0.02;
+
 /// 素子の表が外に出たマウントの、素子の裏の脚の穴の径の上限（素子の穴の径に対する比）。脚の穴は素子を受ける縁の内側に
 /// あるので素子より細く（45° の投影で約 0.7）、反射した光を通す口は素子の径くらいある
 const PORT_REL: f64 = 0.85;
@@ -132,6 +138,7 @@ pub(crate) fn measure_fold(
             let t: f64 = pts.iter().map(|p| dot(sub(*p, fp), n)).sum::<f64>();
             let nf = if t > 0.0 { scale(n, -1.0) } else { n };
             // 入る光は d_in の向きに進んで折れる点に来る: 入る口は折れる点から −d_in の側で、素子の表の側
+            let lip = lip(&geos, k, round, (fp, scale(nf, -1.0), re), c1.1);
             let u1 = if dot(c1.1, nf) > 0.0 {
                 c1.1
             } else {
@@ -155,6 +162,9 @@ pub(crate) fn measure_fold(
             else {
                 continue;
             };
+            if let Some(f) = mi.frame.as_mut().and_then(|f| f.fold.as_mut()) {
+                f.lip = lip;
+            }
             mi.note = format!(
                 "measured as a part folding the optical axis by {} deg: the element bore {} mm is oblique, the entering and exiting axes meet on its axis at z {} mm",
                 super::super::fmt(fold_angle(&mi)),
@@ -558,6 +568,75 @@ fn meet(c1: V3, a1: V3, c2: V3, a2: V3) -> Option<V3> {
     Some(scale(super::super::add(p1, p2), 0.5))
 }
 
+/// 縁とみなす穴の径の下限（素子の穴の径に対する比）。これより細い同軸の穴は、素子の裏のねじの穴など
+const LIP_MIN_REL: f64 = 0.85;
+
+/// 素子の表を受ける縁（[`lensbench_project::FoldSpec::lip`]）: 素子の穴と同じ軸で、素子の穴の口の側の端に続く、半周以上の細い内壁。
+/// 縁の裏の面（素子の表が当たる）を z 0 にする（STEP の調整機構の位置で、折れる点と縁が少しずれる品がある）。`(fp, z, re)` は
+/// 折れる点・素子の法線の奥の向き・素子の穴の半径、`light` は光軸の向き。縁が無ければ空。
+///
+/// 斜めに当たる光は入射面の向きに伸びるので、縁が光を切るのは入射面の向きの両端だけ。そこが切り欠きの縁（残りが半周より広くても）は
+/// 全周の穴に書くと切りすぎるので、読まない
+fn lip(
+    geos: &[Geo],
+    k: f64,
+    round: fn(f64) -> f64,
+    (fp, z, re): (V3, V3, f64),
+    light: V3,
+) -> Vec<lensbench_project::BoreSpec> {
+    // 入射面の中の、素子の面に沿う向き
+    let v = sub(light, scale(z, dot(light, z)));
+    // 軸が素子の法線（折れる点を通る）にそろう内壁の、z の範囲
+    let on_axis = |c: &super::super::CylFace| -> Option<(f64, f64)> {
+        let a = unit(c.axis)?;
+        let w = sub(fp, c.c);
+        let off = sub(w, scale(a, dot(w, a)));
+        let same = c.inward && dot(a, z).abs() > PARALLEL_COS;
+        (same && dot(off, off).sqrt() < LIP_OFF_REL * re).then(|| {
+            c.pts
+                .iter()
+                .map(|p| dot(sub(*p, fp), z))
+                .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), t| {
+                    (lo.min(t), hi.max(t))
+                })
+        })
+    };
+    for g in geos {
+        // 素子の穴の口
+        let mouth = g
+            .cyls
+            .iter()
+            .filter(|c| (c.r - re).abs() < MEET_REL * re)
+            .filter_map(on_axis)
+            .map(|s| s.0)
+            .fold(f64::INFINITY, f64::min);
+        let ring = g.cyls.iter().find_map(|c| {
+            let (lo, hi) = on_axis(c)?;
+            let fits = c.whole && (LIP_MIN_REL * re..re * (1.0 - MEET_REL)).contains(&c.r);
+            let joined = (hi - mouth).abs() < LIP_GAP_REL * re && (hi - lo) * k > SHORT_MM;
+            // 同じ縁の面（分けて描いた面）の弧が、入射面の向きの両端を通るか
+            let ends = || {
+                let ring = g.cyls.iter().filter(|q| (q.r - c.r).abs() < 1e-3 * re);
+                let turns: Vec<_> = (ring.filter(|q| on_axis(q).is_some()))
+                    .flat_map(|q| &q.turns)
+                    .collect();
+                [1.0, -1.0]
+                    .iter()
+                    .all(|s| turns.iter().any(|t| t.covers(scale(v, *s))))
+            };
+            (fits && joined && ends()).then_some((c.r, hi - lo))
+        });
+        if let Some((r, t)) = ring {
+            return vec![lensbench_project::BoreSpec {
+                z0: round(-t * k),
+                z1: 0.0,
+                diameter: round(2.0 * r * k),
+            }];
+        }
+    }
+    Vec::new()
+}
+
 /// 測った部品の折る角 [deg]
 fn fold_angle(m: &Measure) -> f64 {
     m.frame
@@ -666,6 +745,7 @@ fn arms(
                 outer_diameter: fo.outer_diameter,
             },
             through,
+            lip: Vec::new(),
         }),
         front_thread: fi.front_thread.clone(),
         back_thread: if through {
