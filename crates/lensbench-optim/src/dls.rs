@@ -427,23 +427,7 @@ impl Problem {
             }
         }
         for (i, t) in (1..).zip(&self.terms) {
-            let Some(s) = self.configs.get(t.config) else {
-                invalid!(
-                    "term {i}: config {} (of {})",
-                    t.config + 1,
-                    self.configs.len()
-                );
-            };
-            if !(t.weight >= 0.0) {
-                invalid!("term {i}: weight {}", t.weight);
-            }
-            check_kind(i, &t.kind, t.side, s)?;
-            if let TermKind::Diff { a, b, .. } = &t.kind {
-                let n = self.configs.len();
-                if *a >= n || *b >= n {
-                    invalid!("term {i}: configurations {} and {} (of {n})", a + 1, b + 1);
-                }
-            }
+            cross::check(i, t, &self.configs)?;
         }
         Ok(())
     }

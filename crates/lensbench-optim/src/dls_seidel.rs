@@ -101,7 +101,9 @@ pub(super) fn check(i: usize, k: &TermKind, s: &System) -> Result<()> {
             invalid!("term {i}: wavelength {w} (of {})", s.wavelengths.len());
         }
     }
-    value(s, k).map(|_| ())
+    value(s, k)
+        .map(|_| ())
+        .map_err(|e| e.at(format!("term {i}")))
 }
 
 fn value(s: &System, k: &TermKind) -> Result<f64> {

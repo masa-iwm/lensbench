@@ -196,7 +196,7 @@ variable {q}: {} is not a variable	変数 {q}: {} は変数にできません
 variable {q}: range [{}, {}]	変数 {q}: 範囲 [{}, {}]
 variable {q}: no configuration it acts on	変数 {q}: 効く状態がありません
 variable {q}: the same parameter twice in overlapping configurations	変数 {q}: 同じパラメータが重なる状態で 2 回
-term {i}: config {} (of {})	項 {i}: 状態 {}（{} 個）
+term {i}: config {} (of {n})	項 {i}: 状態 {}（{n} 個）
 term {i}: weight {}	項 {i}: ウェイト {}
 term {i}: the number of rings must be 1 or more	項 {i}: リング数は 1 以上にしてください
 term {i}: frequency {freq}	項 {i}: 周波数 {freq}
@@ -1966,7 +1966,7 @@ the value of OpticStudio for a field with both Hx and Hy not 0 could not be repr
 Wave 0 is read as the primary wavelength (OpticStudio returns 0)	Wave 0 は主波長として読みます（OpticStudio は 0 を返します）
 lensbench uses a central difference; OpticStudio's one-sided difference differs by about 1e-4	lensbench は中心差分を使います。OpticStudio の片側の差分とは 1e-4 ほど違います
 OpticStudio measures the encircled energy of an off-axis field on the plane normal to the chief ray, lensbench on the image plane (about 1% apart in the check); the term may differ	OpticStudio は軸外の視野の包囲エネルギーを主光線に垂直な面で、lensbench は像面で測ります（確かめた例で 1% ほどの差）。項の値が違うことがあります
-.zmx merit function row {row}: {e}; skipped	.zmx のメリットファンクションの行 {row}: {e}。飛ばしました
+.zmx merit function row {row} ({op}): {e}; skipped	.zmx のメリットファンクションの行 {row}（{op}）: {e}。飛ばしました
 ".zmx merit function row {}: {e}; its rows are read one by one	.zmx のメリットファンクションの行 {}: {e}。その後の行は 1 行ずつ読みます
 the Wizard's "{what}" is not supported (only RMS)	Wizard の「{what}」には対応していません（RMS だけです）
 can't read the pupil sampling of the Wizard's "{what}"	Wizard の「{what}」の瞳のサンプリングを読めません

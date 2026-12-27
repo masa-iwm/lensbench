@@ -16,6 +16,43 @@ pub(super) fn value(sys: &[System], k: &TermKind, keep: bool) -> Option<Result<V
     }
 }
 
+/// i 番目（1 から）の項 t の確かめ。項が使う構成の系（またぐ項ならその全部）で計算できるか
+pub(super) fn check(i: usize, t: &Term, configs: &[System]) -> Result<()> {
+    let n = configs.len();
+    let Some(own) = configs.get(t.config) else {
+        invalid!("term {i}: config {} (of {n})", t.config + 1);
+    };
+    if !(t.weight >= 0.0) {
+        invalid!("term {i}: weight {}", t.weight);
+    }
+    let on = |s: &System| check_kind(i, &t.kind, t.side, s);
+    match &t.kind {
+        TermKind::Diff { a, b, .. } => {
+            let (Some(sa), Some(sb)) = (configs.get(*a), configs.get(*b)) else {
+                invalid!("term {i}: configurations {} and {} (of {n})", a + 1, b + 1);
+            };
+            on(sa)?;
+            on(sb)
+        }
+        TermKind::Spread { .. } => configs.iter().try_for_each(on),
+        _ => on(own),
+    }
+}
+
+impl Term {
+    /// この項を系 configs で計算できるか（できなければ理由。[`Problem::check`] が項ごとにする確かめと同じ）
+    pub fn check(&self, configs: &[System]) -> Result<()> {
+        check(1, self, configs).map_err(|e| {
+            // 項は 1 つだけなので、番号は書かない
+            let m = e.to_string();
+            match m.split_once("term 1: ") {
+                Some((_, m)) => Error::Invalid(m.into()),
+                None => e,
+            }
+        })
+    }
+}
+
 /// 項 term（1 つの値の項）の、構成ごとの値の最大 − 最小
 fn spread(sys: &[System], term: &TermKind, keep: bool) -> Result<f64> {
     let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);

@@ -3344,3 +3344,143 @@ fn zmx_and_convert_write_every_state() {
         .contains("MNUM"));
     std::fs::remove_dir_all(&dir).ok();
 }
+
+/// 視野が実像高の .zmx のメリットファンクションに歪曲の行があっても、その行だけを行の番号つきの警告で飛ばし、最適化と公差は
+/// 残りの行で通る（前は全部止まった）。自分で足した項は、何番目の項かを書いた誤り
+#[test]
+fn zmx_merit_skips_the_distortion_of_real_image_height_fields() {
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+    let b = std::fs::read(format!("{root}/tests/refs/A5/system.zmx")).unwrap();
+    let u: Vec<u16> = b[2..]
+        .chunks(2)
+        .map(|c| u16::from_le_bytes([c[0], c[1]]))
+        .collect();
+    let mut text = String::new();
+    for l in String::from_utf16_lossy(&u).lines() {
+        if l.starts_with("BLNK") {
+            text +=
+                "EFFL 0 2 0 0 0 0 50 1 0 0\nDIMX 0 2 0 0 0 0 0 1 0 0\nRSCE 3 2 0 0 0 0 0 1 0 0\n";
+        } else {
+            text += l;
+            text += "\n";
+        }
+    }
+    let dir = std::env::temp_dir().join(format!("lensbench-realh-merit-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let f = dir.join("a.zmx");
+    std::fs::write(&f, text).unwrap();
+    let f = f.display().to_string();
+    let g = ["--glass-dir", "tests/glass", "--json"];
+    for args in [
+        &[
+            "optimize",
+            &f,
+            "--zmx-merit",
+            "--var",
+            "1.c",
+            "--iters",
+            "2",
+        ][..],
+        &["tolerance", &f, "--zmx-merit", "--trials", "2"][..],
+    ] {
+        let (ok, out, err) = run(&[args, &g[..]].concat());
+        assert!(ok, "{args:?}: {err}");
+        assert!(
+            err.contains("row 2 (DIMX") && err.contains("real image heights"),
+            "{err}"
+        );
+        assert_eq!(err.matches("; skipped").count(), 1, "{err}");
+        let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+        let terms = v["terms"].as_array().or(v["nominal"]["terms"].as_array());
+        assert_eq!(terms.unwrap().len(), 2, "{v}");
+    }
+    let term = r#"{"type":"distortion","target":0}"#;
+    let args = [
+        "optimize",
+        &f,
+        "--zmx-merit",
+        "--var",
+        "1.c",
+        "--term",
+        term,
+    ];
+    let (ok, _, err) = run(&[&args[..], &g[..]].concat());
+    assert!(!ok && err.contains("term 3: the distortion"), "{err}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// 複数構成の .zmx の行は、その行の構成（CONF）の系で計算できるかを見る: 像面の前の傾きが 2 つの構成で 5°・0° のとき、0° の構成の
+/// 歪曲とザイデル係数の行は使い、5° の構成の行だけを飛ばす（前は開いた構成 1 だけを見て使える行を飛ばすか、全部止まった）
+#[test]
+fn zmx_merit_rows_are_checked_in_their_own_configuration() {
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+    let b = std::fs::read(format!("{root}/tests/refs/A0/system.zmx")).unwrap();
+    let u: Vec<u16> = b[2..]
+        .chunks(2)
+        .map(|c| u16::from_le_bytes([c[0], c[1]]))
+        .collect();
+    let text = String::from_utf16_lossy(&u);
+    let lines: Vec<&str> = text.lines().collect();
+    // 像面の前に座標ブレークを足し、面の後の行（評価関数・マルチコンフィグ）を書き直す
+    let image = lines.iter().rposition(|l| l.starts_with("SURF")).unwrap();
+    let n: usize = lines[image][5..].trim().parse().unwrap();
+    let end = image
+        + 1
+        + lines[image + 1..]
+            .iter()
+            .take_while(|l| l.starts_with(' '))
+            .count();
+    let head = lines[..image].join("\n");
+    let last = lines[image + 1..end].join("\n");
+    let rest: Vec<&str> = (lines[end..].iter().copied())
+        .filter(|l| !["BLNK", "MNUM"].iter().any(|k| l.starts_with(k)))
+        .collect();
+    let dir = std::env::temp_dir().join(format!("lensbench-mce-merit-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    for (tilt, whole) in [([5, 0], 2), ([0, 5], 1)] {
+        let mut z = format!(
+            "{head}\nSURF {n}\n  TYPE COORDBRK\n  CURV 0 0 0 0 0 \"\"\n  DISZ 0\n  DIAM 0 0 0 0 1 \"\"\n"
+        );
+        for k in 1..=6 {
+            z += &format!("  PARM {k} 0\n");
+        }
+        z += &format!("SURF {}\n{last}\n", n + 1);
+        for c in 1..=2 {
+            z += &format!("CONF {c} 0 0 0 0 0 0 0 0 0\nEFFL 0 2 0 0 0 0 50 1 0 0\n");
+            z += "DIMX 0 2 0 0 0 0 0 1 0 0\nSPHA 0 2 0 0 0 0 0 1 0 0\n";
+        }
+        z += &format!("{}\nMNUM 2 1\n", rest.join("\n"));
+        for (c, t) in (1..).zip(tilt) {
+            z += &format!("PRAM {n} {c} {t} 0 3 0 1 1 1 0 0 \"\" 0\n");
+        }
+        let f = dir.join(format!("m{whole}.zmx"));
+        std::fs::write(&f, z).unwrap();
+        let f = f.display().to_string();
+        let (ok, out, err) = run(&[
+            "optimize",
+            &f,
+            "--zmx-merit",
+            "--var",
+            "1.c",
+            "--iters",
+            "1",
+            "--glass-dir",
+            "tests/glass",
+            "--json",
+        ]);
+        assert!(ok, "{tilt:?}: {err}");
+        // 傾いた構成の DIMX・SPHA の行だけ
+        let bad = 4 * (2 - whole);
+        for (row, op) in [(bad + 3, "DIMX"), (bad + 4, "SPHA")] {
+            assert!(
+                err.contains(&format!("row {row} ({op})")),
+                "{tilt:?}: {err}"
+            );
+        }
+        assert_eq!(err.matches("; skipped").count(), 2, "{tilt:?}: {err}");
+        let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+        let used = v["terms"].as_array().unwrap();
+        assert_eq!(used.len(), 4, "{tilt:?}: {v}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

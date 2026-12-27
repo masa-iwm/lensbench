@@ -29,7 +29,7 @@ pub(crate) fn terms(c: &Common, s: &System, out: bool) -> Result<ZmxMerit, AppEr
     warn_notes(z.notes);
     // 書き出す .zmx は mm なので、ほかの単位の行は長さの目標が合わない
     let rows = if mf.lens_unit_mm == 1.0 {
-        mf.rows
+        mf.rows.clone()
     } else {
         if out {
             warn_notes(vec![
@@ -55,7 +55,8 @@ pub(crate) fn terms(c: &Common, s: &System, out: bool) -> Result<ZmxMerit, AppEr
             .map(|(_, s)| s)
             .collect()
     };
-    // 項にできないもの（構成・視野の番号が系に無いなど）は行の番号つきで飛ばす
+    // 項にできないもの（構成・視野の番号が系に無いなど）と、その行の構成の系で計算できないもの（実像高の視野の歪曲、
+    // 回転対称でない系のザイデル係数など）は、行の番号つきで飛ばす
     let check: &[System] = if systems.is_empty() {
         std::slice::from_ref(s)
     } else {
@@ -64,9 +65,15 @@ pub(crate) fn terms(c: &Common, s: &System, out: bool) -> Result<ZmxMerit, AppEr
     let mut terms = Vec::new();
     let mut notes = Vec::new();
     for (t, row) in z.terms.into_iter().zip(z.sources) {
-        match lensbench_design::merit::term_from_json(&t, check) {
-            Ok(_) => terms.push(t),
-            Err(e) => notes.push(format!(".zmx merit function row {row}: {e}; skipped")),
+        let read = lensbench_design::merit::term_from_json(&t, check);
+        match read.and_then(|t| t.check(check)) {
+            Ok(()) => terms.push(t),
+            Err(e) => {
+                let op = mf.rows.iter().find(|r| r.row == row).map_or("", |r| &r.op);
+                notes.push(format!(
+                    ".zmx merit function row {row} ({op}): {e}; skipped"
+                ));
+            }
         }
     }
     warn_notes(notes);
