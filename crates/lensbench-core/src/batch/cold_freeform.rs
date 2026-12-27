@@ -167,7 +167,7 @@ pub(super) fn grazing_l<V: Lanes>(kl: &VL<V>) -> V::B {
     kl[2].abs().lt(crate::tol::GRAZING_N)
 }
 
-/// 係数の項で曲がる面 1 との交点までの距離を、光線の上で面を挟む区間を探して求める（need の光線だけ。無ければ NaN。
+/// 係数の項で曲がる面との交点までの距離を、光線の上で面を挟む区間を探して求める（need の光線だけ。無ければ NaN。
 /// [`super::Search`]）。頂点に最も近い点から光線の上を倍々に離れて、光が面に入る交点を挟み、その区間の中で解く。
 /// 基準の曲率がほぼ 0 の面に急な角度で当たる光線は、入る交点が無ければ出ていく交点
 #[inline(never)]
@@ -200,7 +200,16 @@ pub(super) fn isect_search<V: Lanes, const N: usize>(
             |t| (g(t).0, g(t).1),
             steep && st.search == super::Search::Steep,
         ) {
-            Some((a, b)) => close + root_in(a, b, g),
+            // 矢高の段（項が切れる縁など）で符号が変わっただけの所は交点でない
+            Some((a, b)) => {
+                let t = root_in(a, b, g);
+                let (v, dv, z) = g(t);
+                if crate::trace::newton_done(v / dv, t, z) {
+                    close + t
+                } else {
+                    f64::NAN
+                }
+            }
             None => f64::NAN,
         }
     })
@@ -312,13 +321,9 @@ fn root_in(a: f64, b: f64, g: impl Fn(f64) -> (f64, f64, f64)) -> f64 {
     t
 }
 
-/// 二次曲面（c・k）との交点（交わらなければ 0。[`crate::freeform`] の conic_isect と同じ演算）
+/// 二次曲面（c・k）との交点の 2 次式の (ff, gg, aa, 判別式)（[`crate::freeform`] の conic_isect と同じ演算）
 #[cfg_attr(not(debug_assertions), inline(always))]
-fn conic_isect_l<V: Lanes>(c: f64, k: f64, pl: &VL<V>, kl: &VL<V>, sig: f64) -> V {
-    let zero = V::splat(0.0);
-    if c == 0.0 {
-        return zero;
-    }
+fn conic_terms<V: Lanes>(c: f64, k: f64, pl: &VL<V>, kl: &VL<V>) -> (V, V, V, V) {
     let mut ff = (pl[0] * pl[0] + pl[1] * pl[1]) * c;
     let mut gg = kl[2] - (pl[0] * kl[0] + pl[1] * kl[1]) * c;
     let along = grazing_l(kl);
@@ -328,7 +333,23 @@ fn conic_isect_l<V: Lanes>(c: f64, k: f64, pl: &VL<V>, kl: &VL<V>, sig: f64) -> 
         gg = sel(along, gg - kz * kl[2], gg);
     }
     let aa = (kl[0] * kl[0] + kl[1] * kl[1] + kl[2] * (1.0 + k) * kl[2]) * c;
-    let disc = gg * gg - aa * ff;
+    (ff, gg, aa, gg * gg - aa * ff)
+}
+
+/// 二次曲面（c・k）と交わらない光線
+#[cfg_attr(not(debug_assertions), inline(always))]
+pub(super) fn misses_conic<V: Lanes>(c: f64, k: f64, pl: &VL<V>, kl: &VL<V>) -> V::B {
+    conic_terms(c, k, pl, kl).3.lt(0.0)
+}
+
+/// 二次曲面（c・k）との交点（交わらなければ 0。[`crate::freeform`] の conic_isect と同じ演算）
+#[cfg_attr(not(debug_assertions), inline(always))]
+fn conic_isect_l<V: Lanes>(c: f64, k: f64, pl: &VL<V>, kl: &VL<V>, sig: f64) -> V {
+    let zero = V::splat(0.0);
+    if c == 0.0 {
+        return zero;
+    }
+    let (ff, gg, aa, disc) = conic_terms(c, k, pl, kl);
     let r = conic_root_l(ff, gg, aa, disc, sig);
     sel(disc.ge(0.0) & r.is_finite(), r, zero)
 }

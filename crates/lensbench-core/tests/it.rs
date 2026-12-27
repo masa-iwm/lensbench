@@ -7,6 +7,7 @@
 mod afocal;
 mod aim;
 mod aim_wide;
+mod asphere_missed_conic;
 mod birefringent_os;
 mod cardinal;
 mod common;

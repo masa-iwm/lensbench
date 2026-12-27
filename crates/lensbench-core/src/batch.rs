@@ -95,13 +95,13 @@ impl Sag {
     }
 }
 
-/// 光線が初めに当たる面の交点を、光線の上で面を挟む区間を探して求める光線（[`cold_freeform::isect_search`]）
+/// 面との交点を、光線の上で面を挟む区間を探して求め直す光線（[`cold_freeform::isect_search`]）
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Search {
     Never,
-    /// 係数の項で曲がる面: ニュートン法で求まらなかった光線
+    /// 係数の項で曲がる面: 基準の二次曲面に当たらない光線（面そのものには当たることがある）と、ニュートン法で求まらなかった光線
     Missed,
-    /// 基準の曲率もほぼ 0 の面: 頂点面にほぼ沿う光線と 90° を超える視野の光線も（初めの点が交点から遠く、出ていく側の根に落ちる）
+    /// 初めに当たる、基準の曲率もほぼ 0 の面: Missed の光線に加えて、頂点面にほぼ沿う光線と 90° を超える視野の光線も（初めの点が交点から遠く、出ていく側の根に落ちる）
     Steep,
 }
 
@@ -565,7 +565,8 @@ impl<'a> Plan<'a> {
                 ck1: d.c * (1.0 + d.k),
                 sig: sigs[j],
                 search: match (kinds[j].isect, d.shape()) {
-                    _ if !matches!(mv, Move::First) => Search::Never,
+                    // GRIN の媒質から来た光線はもう面の上
+                    _ if grin.is_some() => Search::Never,
                     // 二次曲面の式だけで求まる面（x の円だけのトロイダル面も）
                     (crate::shape::Isect::Plane | crate::shape::Isect::Std { asph: false }, _) => {
                         Search::Never
@@ -573,7 +574,9 @@ impl<'a> Plan<'a> {
                     (_, crate::shape::Shape::Toroid { a, .. }) if a.iter().all(|&v| v == 0.0) => {
                         Search::Never
                     }
-                    _ if d.c.abs() < crate::tol::FLAT_BASE_C => Search::Steep,
+                    _ if matches!(mv, Move::First) && d.c.abs() < crate::tol::FLAT_BASE_C => {
+                        Search::Steep
+                    }
                     _ => Search::Missed,
                 },
                 conj: if kinds[j].act == Act::Paraxial {

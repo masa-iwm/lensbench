@@ -266,8 +266,10 @@ pub(super) fn run<V: ColdLanes, const N: usize, const AVX2: bool>(
             let near = zero - (pl[0] * kl[0] + pl[1] * kl[1] + pl[2] * kl[2]);
             s = sel(along, near, s);
         }
-        // 面 1 の交点を探し直すときの、面へ進む前の値
+        // 交点を探し直すときの、面へ進む前の値
         let before = (st.search != Search::Never).then_some((pl, opl, err));
+        // 基準の二次曲面に当たらない光線（頂点面から始めるニュートン法は、遠い方の交点に落ちることがある）
+        let mut off_base = V::B::splat(false);
         err = mark(err, err.eq(0.0) & !s.is_finite(), jf);
         pl = axpy(pl, kl, s);
         opl += nprev * s;
@@ -277,6 +279,9 @@ pub(super) fn run<V: ColdLanes, const N: usize, const AVX2: bool>(
             match st.kind.isect {
                 Isect::Plane => {}
                 Isect::Newton => {
+                    if st.search != Search::Never && d.typ() != SurfType::Toroidal {
+                        off_base = cold_freeform::misses_conic(d.c, d.k, &pl, &kl);
+                    }
                     if matches!(d.typ(), SurfType::ZernikeStd | SurfType::ZernikeFringe) {
                         cold_freeform::isect_zernike_step::<V, N, AVX2>(
                             st, d, &mut pl, &kl, &nprev, &mut opl, &mut s_tot, &mut err,
@@ -339,7 +344,7 @@ pub(super) fn run<V: ColdLanes, const N: usize, const AVX2: bool>(
         if let Some((pl0, opl0, err0)) = before {
             let steep =
                 V::B::splat(st.search == Search::Steep) & (along | (kl[2] * st.sig).lt(0.0));
-            let need = err0.eq(0.0) & (steep | !err.eq(0.0));
+            let need = err0.eq(0.0) & (steep | off_base | !err.eq(0.0));
             if need.any() {
                 let s = cold_freeform::isect_search::<V, N>(st, d, &pl0, &kl, need);
                 let found = s.is_finite();
