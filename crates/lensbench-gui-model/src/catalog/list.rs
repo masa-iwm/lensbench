@@ -19,7 +19,7 @@ type ListKey = (u64, usize);
 type LensIdx = (ListKey, LensFilter, LensSort, bool, Arc<[usize]>);
 
 /// ガラスの条件・近い順にする的（[`Near::nums`]）と、その結果の行の番号
-type GlassIdx = (ListKey, GlassFilter, Option<[f64; 3]>, Arc<[usize]>);
+type GlassIdx = (ListKey, GlassFilter, Option<([f64; 3], u32)>, Arc<[usize]>);
 
 /// [`List`] の一覧から作るもの。`gen` は一覧を入れ替えた回数（[`List::set_lenses`]）。
 /// 毎フレーム渡すので中身は Arc（複製しない）
@@ -257,7 +257,7 @@ impl List {
     /// 絞り込んだガラスの行の番号（[`List::near`] があれば近い順の候補）
     pub fn glass_idx(&mut self) -> Arc<[usize]> {
         let key = self.glass_key();
-        let near = self.near.as_ref().map(Near::nums);
+        let near = self.near.as_ref().map(Near::order);
         if let Some(c) = (self.cache.glass_idx.as_ref())
             .filter(|c| c.0 == key && c.1 == self.glass_q && c.2 == near)
         {

@@ -406,12 +406,10 @@ fn table(
                 .size()
                 .x + 2.0 * ui.spacing().item_spacing.x
                     + 4.0;
-            // パラメータの列は、小さい係数の指数まで入る幅から
-            let par_w = lensbench_gui_kit::widgets::fields::text_width(
-                ui,
-                "-8.88888e-88",
-                egui::TextStyle::Body,
-            ) + 2.0 * ui.spacing().item_spacing.x;
+            // 小さい係数の指数と、自動の径の「(自動)」が切れない幅
+            let par_w = cells::width_of(ui, "-8.88888e-88", Col::Par(1));
+            let auto = format!("88.888888 ({})", tr("Auto"));
+            let auto_w = cells::width_of(ui, &auto, Col::Semi);
             // 列の並びが変わったら、覚えた幅から決め直す
             let look = (
                 npar,
@@ -443,12 +441,14 @@ fn table(
                     // 残りの幅が無くても、最後の係数の指数は切れない
                     Column::remainder().at_least(match col {
                         Col::Par(_) => par_w,
+                        Col::Semi | Col::Mech => auto_w,
                         _ => 50.0,
                     })
                 } else {
                     let usual = match col {
                         Col::Type => 70.0,
                         Col::Par(_) => par_w,
+                        Col::Semi | Col::Mech => auto_w,
                         // 平らな面の「Infinity」が切れない幅
                         c if c.numeric() => 92.0,
                         // 直接指定の「1.85150, 40.78」と一覧の「▾」が並んで切れない幅

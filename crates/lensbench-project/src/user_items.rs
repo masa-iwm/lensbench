@@ -40,8 +40,9 @@ impl<'a, 'b> Ctx<'a, 'b> {
         let (path, item, it) = crate::part_source::user_item(&self.base, self.env, &src)?
             .ok_or_else(|| {
                 let (v, p) = src.name();
+                let hint = lensbench_core::catalog::DIRS_HINT;
                 lensbench_core::Error::Invalid(format!(
-                    "import {v} {p}: no such item in the catalogs. Pass lens catalog folders with --lens-catalog (CLI) or lens_catalogs (serve, Python)"
+                    "import {v} {p}: no such item in the catalogs{hint}"
                 ))
                 .with_code(lensbench_core::error::code::LENS_NOT_FOUND)
             })?;

@@ -224,6 +224,7 @@ pub(super) fn error_hint(e: &crate::worker::CallErr) -> Option<String> {
         }
         // plain_error が文に足していれば出さない
         code::GLASS_NOT_FOUND => "(add glass catalogs in File > Catalog folders…)",
+        code::LENS_NOT_FOUND if e.contains(lensbench_core::catalog::DIRS_HINT) => return None,
         code::LENS_NOT_FOUND => {
             "Check the catalog and part number (add lens catalogs in File > Catalog folders…)"
         }
@@ -268,19 +269,11 @@ pub(super) fn plain_error(e: &str) -> String {
         }
     }
     let add = tr("(add glass catalogs in File > Catalog folders…)");
-    t.replace("（カタログを追加: add_glasses・add_glass_catalogs）", add)
+    lensbench_gui_model::missing_glass::screen_words(&t)
+        .replace("（カタログを追加: add_glasses・add_glass_catalogs）", add)
         .replace(
             " (add catalogs: add_glasses, add_glass_catalogs)",
             &format!(" {add}"),
-        )
-        // CLI・serve・Python のガラスのフォルダの渡し方（画面で足す所に替える）
-        .replace(
-            lensbench_core::glass::DIRS_HINT,
-            &format!(" {}", "(add glass catalogs in File > Catalog folders…)"),
-        )
-        .replace(
-            &*lensbench_core::i18n::tr(lensbench_core::glass::DIRS_HINT),
-            add,
         )
 }
 
@@ -419,6 +412,27 @@ mod tests {
         assert_eq!(
             plain_error(&e),
             "surface 2: glass abc is not in the catalogs (add glass catalogs in File > Catalog folders…)"
+        );
+        // カタログの品も同じ（訳しても）
+        let _g = crate::serve_lock();
+        i18n::set(i18n::Lang::En);
+        let e = plain_error(&format!(
+            "import LB X-1: no such item in the catalogs{}",
+            lensbench_core::catalog::DIRS_HINT
+        ));
+        assert_eq!(
+            e,
+            "import LB X-1: no such item in the catalogs (add lens catalogs in File > Catalog folders…)"
+        );
+        i18n::set(i18n::Lang::Ja);
+        let ja = plain_error(&format!(
+            "import LB X-1: no such item in the catalogs{}",
+            lensbench_core::catalog::DIRS_HINT
+        ));
+        i18n::set(i18n::Lang::En);
+        assert_eq!(
+            ja,
+            "インポート LB X-1: カタログにその品がありません（ファイル > カタログのフォルダ… でレンズカタログを追加）"
         );
         // 誤りの種類の前置きが付いていても同じ
         assert_eq!(

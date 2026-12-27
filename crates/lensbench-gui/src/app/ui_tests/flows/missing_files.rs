@@ -43,6 +43,14 @@ fn flow_choose_where_a_missing_file_is() {
     std::fs::write(&f, v.to_string()).unwrap();
     let mut d = Drive::quiet("missing file", open("examples/projects/P3_fold.json"));
     let was = d.ids();
+    // 場所を選ばずに閉じると、足したタブは残らず、理由は元のタブに出る
+    d.h.state_mut().c.msgs.push(Msg::OpenFile(f.clone()));
+    d.opened();
+    assert_eq!(d.app().c.doc_count(), 2);
+    d.press("Close window");
+    d.settle();
+    let c = &d.app().c;
+    assert!(c.doc_count() == 1 && c.d.status.text.contains("moved.zmx"));
     d.h.state_mut().c.msgs.push(Msg::OpenFile(f.clone()));
     d.opened();
     let said = "uses.json uses files that can't be found: moved.zmx";

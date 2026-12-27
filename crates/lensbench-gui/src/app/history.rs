@@ -213,6 +213,7 @@ impl Core {
 
     /// 開いたファイルが読めた
     pub(super) fn opened(&mut self) {
+        self.tab_opened(true);
         let forget = std::mem::take(&mut self.d.docs.forget);
         if std::mem::take(&mut self.d.docs.opening) && forget {
             self.d.docs.hist.pop(true);
@@ -223,7 +224,7 @@ impl Core {
     pub(super) fn revert_open(&mut self) {
         self.d.docs.forget = false;
         if !std::mem::take(&mut self.d.docs.opening) {
-            return;
+            return self.tab_opened(false);
         }
         // 画面の表・図・解析は開く前のまま（写しを取っただけ）なので、欄を戻すだけ（読み直さず、誤りの表示も残す）
         if let Some((snap, _)) = self.d.docs.hist.pop(true) {
@@ -233,6 +234,7 @@ impl Core {
             // 要素の数が変わっても消したのではない（「消した」の文で開けなかった理由を隠さない）
             self.d.combo_census = None;
         }
+        self.tab_opened(false);
     }
 
     /// 戻した組合せを組み直す（組合せの段は写しのまま）

@@ -245,7 +245,7 @@ pub trait SysParts {
                 out.push(tr("This aperture type needs a finite object").to_string());
             }
             if self.sys().fields.kind == FieldKind::ObjectHeight {
-                out.push(tr("Object-height fields need a finite object").to_string());
+                out.push(tr("Object-height fields need a finite object. Change the field type to angle or image height (the values are converted so that the chief rays stay the same)").to_string());
             }
         }
         if self.sys().telecentric && self.sys().object_distance.is_some() {

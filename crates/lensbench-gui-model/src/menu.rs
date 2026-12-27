@@ -24,7 +24,7 @@ mod rows;
 mod space;
 
 pub use host::{Host, OpenDoc};
-pub use rows::{can_save, card_groups, doc_rows, recent_label, rows, run_kinds};
+pub use rows::{can_save, card_groups, doc_rows, recent_label, record_started, rows, run_kinds};
 pub use space::{area_title, space_rows, space_tip, view_name};
 
 /// 上の帯のメニュー（並びの順）

@@ -5,6 +5,9 @@ use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_gui_model::catalog::{field_surface, merit_params, model_count, Swaps};
 use lensbench_gui_model::lens_data::{batch, commit_act, Col};
 
+/// まとめて替える窓の中身の幅
+const SWAPS_W: f32 = 420.0;
+
 /// モデルガラスをまとめて替える窓
 pub(super) struct SwapWin {
     /// 頼んだときの系の版
@@ -133,6 +136,8 @@ impl Core {
                     Some(Err(e)) => return drop(ui.colored_label(ui.visuals().error_fg_color, e)),
                     Some(Ok(s)) => s,
                 };
+                // 計算を待つ間の狭い窓のまま、表の右を切らない
+                ui.set_min_width(SWAPS_W);
                 ui.label(tr("Each model glass becomes the closest catalog glass. Nothing is optimized (to choose glasses while optimizing, use Glass substitution in the Optimize settings)"));
                 egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
                     egui::Grid::new("glass_swaps").striped(true).show(ui, |ui| {
@@ -173,7 +178,8 @@ impl Core {
             let acts = batch(acts.collect());
             self.msgs.extend(acts.into_iter().map(Msg::LensData));
         }
-        if go || close || !open {
+        let esc = ctx.input(|i| i.key_pressed(egui::Key::Escape));
+        if go || close || !open || esc {
             self.glass_swaps = None;
         }
     }

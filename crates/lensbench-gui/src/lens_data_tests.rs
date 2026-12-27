@@ -40,25 +40,9 @@ fn drive_table(
     frames: Vec<(Vec<egui::Event>, &[GlassChoice])>,
 ) -> Vec<Act> {
     let ctx = egui::Context::default();
-    let ro = |_: usize, _: Col| None;
     let mut acts = Vec::new();
     for (events, glasses) in frames {
-        let c = Ctx {
-            rows,
-            blocks,
-            spans: &[],
-            locked,
-            read_only: &ro,
-            derived: &|_, _, _| false,
-            bare: &|_| false,
-            overridden: &|_, _| false,
-            note: None,
-            glasses,
-            glasses_loaded: true,
-            coats: glasses,
-            groups: &[],
-            macros: &[],
-        };
+        let c = plain_ctx(rows, blocks, locked, glasses);
         // 修飾キーは押しているキーのもの（表は i.modifiers を見る）
         let modifiers = events
             .iter()
@@ -85,6 +69,31 @@ fn drive_table(
         });
     }
     acts
+}
+
+/// 組合せの印・上書き・群の無い表の材料
+fn plain_ctx<'a>(
+    rows: &'a [Row],
+    blocks: &'a [Block],
+    locked: &'a BTreeSet<String>,
+    glasses: &'a [GlassChoice],
+) -> Ctx<'a> {
+    Ctx {
+        rows,
+        blocks,
+        spans: &[],
+        locked,
+        read_only: &|_, _| None,
+        derived: &|_, _, _| false,
+        bare: &|_| false,
+        overridden: &|_, _| false,
+        note: None,
+        glasses,
+        glasses_loaded: true,
+        coats: glasses,
+        groups: &[],
+        macros: &[],
+    }
 }
 
 fn key(k: egui::Key) -> egui::Event {
@@ -570,6 +579,55 @@ fn ui_content_does_not_set_column_widths() {
     drive_table(&mut st, &mut pf, &rows, &[], &BTreeSet::new(), frames);
     assert_eq!(st.cur.map(|c| c.0), Some(2));
     assert!(pf.widths.is_empty(), "{:?}", pf.widths);
+}
+
+/// 既定の幅で、係数の指数と自動の径の「(Auto)」が切れない（描いた字で見る。直す前は「1.23457e…」。残りの幅になる最後の列も、
+/// 今のセルも）
+#[test]
+fn ui_coefficients_and_automatic_radii_are_not_cut() {
+    let mut rows = sample_rows();
+    rows[2].typ = "EVENASPH".into();
+    rows[2].asph = vec![-1.234567e-10; 8];
+    for r in &mut rows {
+        (r.semi, r.mech) = (10.512345, 12.712345);
+        (r.semi_auto, r.mech_auto) = (true, true);
+    }
+    let ctx = egui::Context::default();
+    let mut st = LensData {
+        cur: Some((2, Col::Par(1))),
+        ..Default::default()
+    };
+    let mut cells = Vec::new();
+    for _ in 0..4 {
+        let input = egui::RawInput {
+            // 全部の列が画面に入る幅
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(2600.0, 700.0),
+            )),
+            ..Default::default()
+        };
+        let out = ctx.run_ui(input, |root| {
+            egui::CentralPanel::default().show(root, |u| {
+                let locked = BTreeSet::new();
+                let c = plain_ctx(&rows, &[], &locked, &[]);
+                super::ui(u, &mut st, &mut LensTable::default(), &c);
+            });
+        });
+        let texts = out.shapes.iter().filter_map(|s| match &s.shape {
+            egui::Shape::Text(t) => Some((t.galley.text().to_string(), t.galley.elided)),
+            _ => None,
+        });
+        cells = texts.collect();
+    }
+    for (want, n) in [
+        ("-1.23457e-10", 8),
+        ("10.512345 (Auto)", rows.len()),
+        ("12.712345 (Auto)", rows.len()),
+    ] {
+        let l: Vec<_> = cells.iter().filter(|c| c.0 == want).collect();
+        assert!(l.len() == n && l.iter().all(|c| !c.1), "{want}: {l:?}");
+    }
 }
 
 fn glass(n: &str) -> GlassChoice {

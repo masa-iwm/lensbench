@@ -270,7 +270,7 @@ Ray aiming cannot be used with object-space telecentricity	物体側テレセン
 Object space NA	物体空間 NA
 From the object surface to the first element (or the leading stop)	物体面から最初の要素（前の絞り）まで
 Object height	物体高
-Object-height fields need a finite object	物体高の視野は物体が有限のときだけ
+Object-height fields need a finite object. Change the field type to angle or image height (the values are converted so that the chief rays stay the same)	物体高の視野は物体が有限のときだけ使えます。視野の種類を角度か像高に変えてください（値は主光線が変わらないように換算します）
 id:surface, object or image	id:面、object か image
 Stop diameter [mm]	絞りの径 [mm]
 Float by stop size	絞りの径で決まる
@@ -1504,6 +1504,7 @@ Reload (discard changed values)	再読み込み（変えた値を捨てる）
 Deselect	選択を解除
 {} surface overrides	面の上書き {} 件
 (add glass catalogs in File > Catalog folders…)	（ファイル > カタログのフォルダ… でガラスカタログを追加）
+(add lens catalogs in File > Catalog folders…)	（ファイル > カタログのフォルダ… でレンズカタログを追加）
 (unsaved)	（未保存）
 Insert	挿入
 Current	今の値
@@ -1608,7 +1609,7 @@ Recorded operations	記録した操作
 This is not a file of recorded operations	記録した操作のファイルではありません
 Recorded operations of version {} can't be read (this build reads up to version {})	版 {} の記録した操作は読めません（この版で読めるのは版 {} まで）
 Recorded operations of version {} can't be read (this build reads version {})	版 {} の記録した操作は読めません（この版で読めるのは版 {} だけ）
-Recording operations (run the command again to stop and save)	操作を記録しています（もう一度実行するとやめて保存します）
+Recording operations (choose "{}" to stop)	操作を記録しています（やめるときは「{}」）
 Saved {} recorded operations to {}	記録した操作 {} 件を {} に保存しました
 Replaying {} recorded operations	記録した操作 {} 件を流し直しています
 Distance from the image surface to where an axial ray crosses the axis − target (zone 0 = paraxial marginal ray; like LONA). With wave2: the distance at wave2 − at wave (axial color, AXCL)	軸上の光線が光軸を横切る点の像面からの距離 − 目標（zone 0 は近軸周辺光線。LONA 相当）。wave2 があれば wave2 の距離 − wave の距離（軸上色収差、AXCL）
@@ -2405,6 +2406,7 @@ The system has no table coatings	システムに表のコーティングはあ�
 Copied	写し済み
 {} ({} rows)	{}（{} 行）
 Save As…	名前を付けて保存…
+No files were opened	ファイルは開きませんでした
 Not saved	保存しませんでした
 The file has changed	ファイルが書き換わっています
 {} is already open, so its tab is shown	{} はもう開いているので、そのタブを出しました
@@ -3028,6 +3030,7 @@ The system changed after the states were made, so they were not exported (run ag
 {} temperatures	温度 {} 個
 Temperature [°C]	温度 [°C]
 Pressure [atm]	気圧 [atm]
+Paraxial focus from the image surface	像面から近軸の焦点まで
 Paraxial focus [mm]	近軸の焦点 [mm]
 Focus shift [mm]	焦点のずれ [mm]
 Paraxial image position from the image surface of that state	その状態の像面から近軸の像までの距離
@@ -3502,6 +3505,8 @@ Map area	図の範囲
 Map half width	図の半幅
 Map center	図の中心
 Map cells	図の升の数
+Taken from	取り出し元
+Irradiance	照度
 Power on the image surface	像面のパワー
 Power in the map	図の中のパワー
 Center of the light	光の重心

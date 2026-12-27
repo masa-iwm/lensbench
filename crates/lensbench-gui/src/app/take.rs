@@ -201,6 +201,9 @@ impl Core {
             let c = e.code.as_deref().unwrap_or_default();
             (shown.clone(), format!("{h}\n[{c}]"))
         });
+        if matches!(d.tag, Tag::Load) {
+            self.keep_why();
+        }
     }
 
     /// うまくいった返事を状態に入れる。下の行に出す文を返す（None は出さない。画面が自分で頼んだ途中の要求など）

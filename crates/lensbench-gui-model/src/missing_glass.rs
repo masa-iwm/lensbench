@@ -1,7 +1,22 @@
 //! カタログに無いガラスで開けなかった系を、モデルガラスで代用して開く
 
+use lensbench_core::catalog::DIRS_HINT as LENS_DIRS;
+use lensbench_core::glass::DIRS_HINT as GLASS_DIRS;
+use lensbench_gui_base::i18n::{is_ja, tr};
 use lensbench_project::notices::GlassStandIn;
 use lensbench_project::MediumSpec;
+
+/// 計算の側の誤りの文を今の言語にし、CLI・serve・Python のカタログのフォルダの渡し方を、画面で足す所に替える
+pub fn screen_words(e: &str) -> String {
+    let glasses = tr("(add glass catalogs in File > Catalog folders…)");
+    let lenses = tr("(add lens catalogs in File > Catalog folders…)");
+    let gap = if is_ja() { "" } else { " " };
+    [(GLASS_DIRS, glasses), (LENS_DIRS, lenses)]
+        .into_iter()
+        .fold(lensbench_core::i18n::tr(e), |t, (hint, here)| {
+            t.replace(&*lensbench_core::i18n::tr(hint), &format!("{gap}{here}"))
+        })
+}
 
 /// エラーの文から、カタログに無いガラスの名前（「ガラス N-SK16（面 1）がカタログにありません」、英語の表示では
 /// "glass N-SK16 (surface 1) is not in the catalogs"・"no glass XYZ9 (…)" など）

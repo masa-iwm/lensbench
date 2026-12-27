@@ -72,8 +72,9 @@ impl Core {
             a.answer[AS_IS] = json!(true);
             return self.open_doc_peeked(&a.files.file, Some(&a.answer));
         }
-        if open {
-            self.d.missing_files = Some(a);
+        match open {
+            true => self.d.missing_files = Some(a),
+            false => self.tab_opened(false),
         }
     }
 

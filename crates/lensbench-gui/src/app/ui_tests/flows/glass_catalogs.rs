@@ -319,8 +319,6 @@ fn flow_model_glass_is_edited_one_number_at_a_time() {
     };
     let g = first(&mut d);
     let [dnd, dvd, merit] = near(&d).cells(&g);
-    assert_eq!(dnd, format!("{:+.5}", g.nd - 1.8515));
-    assert_eq!(dvd, format!("{:+.2}", g.vd - 40.78228997348117));
     assert!(merit.parse::<f64>().unwrap() > 0.0, "{merit}");
     let to = format!("Use for Surface {j}");
     let row = format!("{} {}", g.catalog, g.name);
@@ -344,7 +342,12 @@ fn flow_model_glass_is_edited_one_number_at_a_time() {
     d.press("Show all the glasses");
     assert!(d.app().c.browser.list.near.is_none());
 
-    // モデルガラスをまとめて: 一覧を見てから替える（元に戻すは 1 回）
+    // モデルガラスをまとめて: 一覧を見てから替える（元に戻すは 1 回）。Esc は替えずに閉じる
+    d.press("Replace all model glasses…");
+    settle(&mut d);
+    d.h.key_press(egui::Key::Escape);
+    settle(&mut d);
+    assert!(d.app().c.glass_swaps.is_none());
     d.press("Replace all model glasses…");
     settle(&mut d);
     let rows = |d: &Drive| {
@@ -353,6 +356,8 @@ fn flow_model_glass_is_edited_one_number_at_a_time() {
     };
     let r = rows(&d);
     assert_eq!((r.len(), r[0].surface, &r[0].to), (1, j, &g.name));
+    // 候補の一覧と同じ差
+    assert_eq!(r[0].cells()[3..], [dnd, dvd]);
     d.press("Replace");
     settle(&mut d);
     assert_eq!(medium(&d), json!(g.name));

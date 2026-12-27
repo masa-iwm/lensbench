@@ -293,3 +293,120 @@ fn flow_files_are_added_as_states() {
     d.settle();
     assert_eq!(*d.app().c.d.doc.truth_ref(), before);
 }
+
+/// 読めないファイルのタブは残さず、理由を、残ったタブの下の行にファイルの名前と一緒にまとめて出す（直す前は「無題」の空の
+/// タブが残り、続けて開けたファイルがあると、理由は裏のタブにだけ出ていた）
+#[test]
+fn flow_unreadable_files_leave_no_empty_tab() {
+    let files = Files::new("unreadable", 3);
+    let bad = [
+        ("bad.json", "{"),
+        ("bad.zmx", "not a lens"),
+        ("bad.agf", "NM"),
+    ]
+    .map(|(n, t)| {
+        let p = files.0.join(n);
+        std::fs::write(&p, t).unwrap();
+        p
+    });
+    let said = |d: &Drive, names: &[&str]| {
+        let s = &d.app().c.d.status;
+        assert!(s.error, "{}", s.text);
+        for n in names {
+            assert!(s.text.contains(n), "{n}: {}", s.text);
+        }
+    };
+    // 1 つだけ: 開く前のタブに戻る
+    let mut d = Drive::quiet("unreadable", open(&files.1[0].display().to_string()));
+    for (p, name) in bad.iter().zip(["bad.json", "bad.zmx", "bad.agf"]) {
+        d.drop_files(std::slice::from_ref(p));
+        assert_eq!(d.tab_names(), [files.name(0)], "{name}");
+        said(&d, &[name]);
+    }
+    // 開けるファイルと一緒: 開けた物だけ残る
+    let [a, b, c] = bad.clone();
+    d.drop_files(&[a.clone(), files.1[1].clone(), b.clone(), c]);
+    d.press("Separate tabs");
+    d.settle();
+    assert_eq!(d.tab_names(), [files.name(0), files.name(1)]);
+    said(&d, &["bad.json", "bad.zmx", "bad.agf"]);
+    // 画面は 1 つずつしか作れない
+    drop(d);
+    // 空の文書から: 1 つも開けなければ空の文書のまま、開けた物があれば空の文書は残さない
+    let mut d = Drive::quiet("unreadable from new", Args::default());
+    let new = d.tab_names();
+    d.drop_files(&[a.clone(), b]);
+    d.press("Separate tabs");
+    d.settle();
+    assert_eq!(d.tab_names(), new);
+    said(&d, &["bad.json", "bad.zmx"]);
+    d.drop_files(&[a, files.1[2].clone()]);
+    d.press("Separate tabs");
+    d.settle();
+    assert_eq!(d.tab_names(), [files.name(2)]);
+    said(&d, &["bad.json"]);
+}
+
+/// 開き方を選ばずに閉じたら、何も開かなかったと知らせる
+#[test]
+fn flow_leaving_the_question_opens_nothing_and_says_so() {
+    let files = Files::new("leave", 2);
+    let mut d = Drive::quiet("leave the question", Args::default());
+    let new = d.tab_names();
+    for esc in [true, false] {
+        d.drop_files(&files.1);
+        d.h.state_mut().c.d.status = Default::default();
+        match esc {
+            true => d.h.key_press(egui::Key::Escape),
+            false => d.press("Cancel"),
+        }
+        d.settle();
+        assert_eq!(d.tab_names(), new);
+        assert_eq!(d.app().c.d.status.text, "No files were opened");
+    }
+}
+
+/// ガラスを聞いている間に、一緒に開いた別のファイルが読めなくても、閉じると出るのは自分の理由。モデルガラスで開けない
+/// とき・カタログのフォルダを足しに行くときも、空のタブを残さない
+#[test]
+fn flow_a_file_without_its_glass_says_its_own_reason() {
+    let files = Files::new("own-reason", 1);
+    let text = lensbench_core::glass::decode_text(&std::fs::read(&files.1[0]).unwrap());
+    let glass = text.lines().find_map(|l| l.trim().strip_prefix("GLAS "));
+    let glass = glass.unwrap().to_owned();
+    let put = |file: &str, numbers: &str| {
+        let p = files.0.join(file);
+        let lost = format!("GLAS NOSUCHGLASS {numbers}");
+        std::fs::write(&p, text.replace(&format!("GLAS {glass}"), &lost)).unwrap();
+        p
+    };
+    let gone = put("gone.zmx", glass.split_once(' ').unwrap().1);
+    let bare = put("bare.zmx", "0 0 0 0 0 0 0 0 0 0 0");
+    let bad = files.0.join("bad.json");
+    std::fs::write(&bad, "{").unwrap();
+    let mut d = Drive::quiet("own reason", open(&files.1[0].display().to_string()));
+    let alone = |d: &Drive| assert_eq!(d.tab_names(), [files.name(0)]);
+    // もう 1 つは壊れている
+    d.drop_files(&[bad, gone.clone()]);
+    d.press("Separate tabs");
+    d.settle();
+    d.press("Close window");
+    d.settle();
+    alone(&d);
+    let said = d.app().c.d.status.text.clone();
+    let line = said.lines().find(|l| l.contains("gone.zmx"));
+    assert!(line.is_some_and(|l| l.contains("NOSUCHGLASS")), "{said}");
+    assert!(!line.unwrap().contains("bad.json"), "{said}");
+    // nd・νd が無く、モデルガラスにできない
+    d.drop_files(&[bare]);
+    d.press("Open with model glasses (nd, νd)");
+    d.settle();
+    alone(&d);
+    let s = &d.app().c.d.status;
+    assert!(s.error && s.text.contains("has no nd/νd"), "{}", s.text);
+    // フォルダを足しに行く
+    d.drop_files(&[gone]);
+    d.press("Add catalog folders…");
+    d.settle();
+    alone(&d);
+}

@@ -14,6 +14,8 @@ pub(super) struct Ask {
     labels: [String; 2],
     /// 答え（true が「はい」）を受けて続ける
     then: Then,
+    /// 「キャンセル」のボタンも出す（どちらも選ばずに閉じるのと同じ）
+    cancel: bool,
     /// 作ったフレームか（そのフレームの Enter は答えに取らない）
     fresh: bool,
     /// 保存の途中の確かめか（保存してから閉じるのは、答えを待つ）
@@ -35,9 +37,12 @@ impl Core {
         self.ask_with(title, text, [tr("yes"), tr("no")], move |c, a| {
             then(c, yes(a))
         });
+        if let Some(a) = &mut self.d.ask {
+            a.cancel = false;
+        }
     }
 
-    /// ボタンの字 labels の 2 つから選ばせる。答えは後で `then` に渡す（待たない運転では今すぐ 2 つ目）。前の確かめが
+    /// ボタンの字 labels の 2 つから選ばせる（「キャンセル」で選ばずに閉じる）。答えは後で `then` に渡す（待たない運転では今すぐ 2 つ目）。前の確かめが
     /// 残っていれば、選ばずに閉じる
     pub(super) fn ask_with(
         &mut self,
@@ -58,6 +63,7 @@ impl Core {
             text: text.to_string(),
             labels: labels.map(str::to_string),
             then: Box::new(then),
+            cancel: true,
             fresh: true,
             saves: false,
             from: self.drawing_in,
@@ -103,6 +109,9 @@ impl Core {
                 }
                 if ui.button(&a.labels[1]).clicked() {
                     answer = Some(Some(false));
+                }
+                if a.cancel && ui.button(tr("Cancel")).clicked() {
+                    answer = Some(None);
                 }
             });
         });

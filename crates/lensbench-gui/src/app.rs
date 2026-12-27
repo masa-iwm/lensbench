@@ -1664,6 +1664,7 @@ impl eframe::App for App {
         self.sync_window_chrome(ctx);
         self.show_panels(ui);
         self.background_docs(ctx);
+        self.c.settle_opened();
         self.handle_held_input(held);
         // 欄を離れたときに断った字（値は元のまま）
         if let Some(why) = widgets::take_refused(ctx) {

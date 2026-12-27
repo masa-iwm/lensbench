@@ -184,6 +184,11 @@ pub fn merge_choices() -> [&'static str; 2] {
     [tr("One document with states"), tr("Separate tabs")]
 }
 
+/// [`ask_merge`] を選ばずに閉じたときの知らせ
+pub fn none_opened() -> &'static str {
+    tr("No files were opened")
+}
+
 /// 同じファイルか（書き方の違うパス・リンクも）
 pub fn same_file(a: &Path, b: &Path) -> bool {
     let full = |p: &Path| {

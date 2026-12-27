@@ -82,6 +82,8 @@ pub(super) struct Doc {
     pub(super) layout_old: bool,
     /// 中身を見ている開くファイル（返事が来たら [`Core::open_doc_peeked`]）
     pub(super) reading: Option<PathBuf>,
+    /// 利用者が選んだファイルを開いている・開いたタブ（[`Core::settle_opened`]）
+    pub(super) opened_tab: Option<super::open_doc::OpenedTab>,
     /// レイアウト図に重ねる構成
     pub(super) overlay: lensbench_gui_model::overlay::Overlay,
     /// 次の [`Core::open_doc_unlisted`] は、開いている段（元のファイルを開いたとき）を使う（モデルガラスの写し）
@@ -202,6 +204,7 @@ impl Doc {
             layout_data: None,
             layout_old: false,
             reading: None,
+            opened_tab: None,
             overlay: Default::default(),
             reopen_same: false,
             combo_edit: None,

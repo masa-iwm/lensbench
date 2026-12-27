@@ -155,9 +155,7 @@ impl Core {
         match self.rec.as_mut() {
             None => {
                 self.rec = Some(Recording::new(doc));
-                self.info(tr(
-                    "Recording operations (run the command again to stop and save)",
-                ));
+                self.info(lensbench_gui_model::menu::record_started());
             }
             Some(r) => {
                 r.note(doc);

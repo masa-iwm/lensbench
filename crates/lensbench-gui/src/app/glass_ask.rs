@@ -62,11 +62,16 @@ impl Core {
             });
         match act {
             Some(0) => {
+                // 足した後に開き直すのは利用者なので、空のタブは片付ける
                 self.folders_open = true;
                 self.d.missing_glass = None;
+                self.tab_opened(false);
             }
             Some(1) => self.open_model_glass(),
-            _ if !open => self.d.missing_glass = None,
+            _ if !open => {
+                self.d.missing_glass = None;
+                self.tab_opened(false);
+            }
             _ => {}
         }
     }
@@ -81,9 +86,7 @@ impl Core {
         let text = match lensbench_core::vfs::read(&src) {
             Ok(b) => lensbench_core::glass::decode_text(&b),
             Err(e) => {
-                self.fail(format!("{}: {e}", src.display()));
-                self.d.missing_glass = None;
-                return;
+                return self.no_model_glass(format!("{}: {e}", src.display()));
             }
         };
         let (out, done) = model_glass_zmx(&text, &m.names);
@@ -92,9 +95,7 @@ impl Core {
                 "Glass {} has no nd/νd in the file, so it cannot be substituted",
                 &[&m.names.join(lensbench_gui_base::i18n::tr(", "))],
             );
-            self.fail(text);
-            self.d.missing_glass = None;
-            return;
+            return self.no_model_glass(text);
         }
         let dir = if cfg!(target_arch = "wasm32") {
             PathBuf::from("/tmp/model-glass")
@@ -109,9 +110,7 @@ impl Core {
             .unwrap_or_else(|| "system.zmx".into());
         let dst = dir.join(name);
         if let Err(e) = lensbench_core::vfs::write(&dst, out.as_bytes()) {
-            self.fail(format!("{}: {e}", dst.display()));
-            self.d.missing_glass = None;
-            return;
+            return self.no_model_glass(format!("{}: {e}", dst.display()));
         }
         m.model = Some(dst.clone());
         m.stand_ins.extend(done);
@@ -119,5 +118,12 @@ impl Core {
         // 組合せとして開く（まだ無いガラスがあれば、系として読んだ誤りでもう一度ここへ来る）
         self.d.reopen_same = true;
         self.open_doc_unlisted(&dst);
+    }
+
+    /// モデルガラスでも開けない: 理由を出して聞くのをやめる
+    fn no_model_glass(&mut self, why: String) {
+        self.d.missing_glass = None;
+        self.open_failed(why);
+        self.tab_opened(false);
     }
 }

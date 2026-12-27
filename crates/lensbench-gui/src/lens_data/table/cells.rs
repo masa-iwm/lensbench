@@ -415,6 +415,25 @@ fn edit_cell(ui: &mut Ui, e: &mut Editing, c: &Ctx, v: &View, out: &mut Out, j: 
     }
 }
 
+/// 列 col のセルの右端の欄（S・P・…）の幅
+const EXTRA_W: f32 = 14.0;
+
+/// 列 col のセルに `text` を切らずに出す幅（字体と右端の欄は [`value_cell`] と同じ）
+pub(super) fn width_of(ui: &Ui, text: &str, col: Col) -> f32 {
+    let style = match col.numeric() {
+        true => egui::TextStyle::Monospace,
+        false => egui::TextStyle::Body,
+    };
+    let extra = match col.has_extra() {
+        true => EXTRA_W + ui.spacing().item_spacing.x,
+        false => 0.0,
+    };
+    // 幅の丸めで切れないように 1 点の余り
+    lensbench_gui_kit::widgets::fields::text_width(ui, RichText::new(text), style).ceil()
+        + extra
+        + 1.0
+}
+
 /// ふつうのセル（値・▾・[…]・今のセルの枠・右クリックの欄）
 fn value_cell(
     ui: &mut Ui,
@@ -512,7 +531,7 @@ fn value_cell(
             let show = solved.is_some() || is_cur || hover;
             let can = ro.is_none() && show;
             let (rect, b) = ui.allocate_exact_size(
-                egui::vec2(14.0, ROW_H - 4.0),
+                egui::vec2(EXTRA_W, ROW_H - 4.0),
                 if can { Sense::click() } else { Sense::hover() },
             );
             if show {

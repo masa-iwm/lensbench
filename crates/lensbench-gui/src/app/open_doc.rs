@@ -5,6 +5,24 @@ use super::doc::DocAct;
 use super::*;
 use lensbench_gui_model::missing_files::MissingFiles;
 
+/// ファイルを開くために使ったタブ
+pub(super) struct OpenedTab {
+    file: PathBuf,
+    /// 開くために足した（開く前から空だったタブではない）
+    added: bool,
+    stage: Stage,
+    /// 開けない理由と、その案内（開けなかったときに写す。片付けるまでに下の行はほかの知らせに替わる）
+    why: Option<(String, Option<(String, String)>)>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Stage {
+    /// 読んでいるか、ファイルの場所・ガラスを聞いている
+    Reading,
+    Opened,
+    Failed,
+}
+
 impl Core {
     /// 利用者が選んだ系のファイルを開く（最近のファイルに足す）。今の文書が空でなければ新しいタブに開く。組合せを同梱したプロジェクト（`gui.combo`）は
     /// 組合せに戻して系を作る。同梱していないブロックのプロジェクトも、組合せで書ければ組合せにする
@@ -35,6 +53,12 @@ impl Core {
         if !here && !free {
             self.add_doc(Session::default());
         }
+        self.d.opened_tab = (!here).then_some(OpenedTab {
+            file: p.to_path_buf(),
+            added: !free,
+            stage: Stage::Reading,
+            why: None,
+        });
         for f in also.iter().rev() {
             self.push_recent(&f.display().to_string());
         }
@@ -105,7 +129,7 @@ impl Core {
         // 複数のファイルをまとめられなければ、理由を出す
         if let Some(why) = v.and_then(|v| v["refused"].as_str()) {
             self.revert_open();
-            return self.fail(why);
+            return self.open_failed(why);
         }
         // 複数のファイルをまとめた文書か（まだどのファイルでもない）
         let merged = v.and_then(|v| v.get("states")).map(state_list);
@@ -118,7 +142,11 @@ impl Core {
             .and_then(|v| Some((gone(v)?, v)))
         {
             self.revert_open();
-            self.fail(m.text());
+            // 場所を聞いている間、タブは残す（選ばずに閉じたら片付ける）
+            if let Some(t) = &mut self.d.opened_tab {
+                t.stage = Stage::Reading;
+            }
+            self.open_failed(m.text());
             self.d.missing_files = Some(super::file_ask::Asking::new(m, v.clone()));
             return;
         }
@@ -131,11 +159,12 @@ impl Core {
             }
             if let Err(e) = m.and_then(|m| self.d.doc.open(m)) {
                 self.revert_open();
-                return self.fail(trf(
+                return self.open_failed(trf(
                     "{} can't be opened (it can't be written as elements: {})",
                     &[&name, &e],
                 ));
             }
+            self.tab_opened(true);
             // パネルの設定は開けてから（開けなければ前のファイルの設定のまま）。並びは文書の物なので前の文書から持ち越さない
             self.d.p.clear_design();
             if let Some(g) = v.and_then(|v| v.get("design")) {
@@ -200,7 +229,7 @@ impl Core {
             if self.d.serve_id.is_some() {
                 self.p.scripts.note_error(msg.clone());
             }
-            self.fail(msg);
+            self.open_failed(msg);
             return;
         }
         self.d.loc.doc_path = None;
@@ -211,6 +240,81 @@ impl Core {
 }
 
 impl Core {
+    /// 今のタブのファイルが開けた（`ok`）・開けなかった
+    pub(super) fn tab_opened(&mut self, ok: bool) {
+        let empty = self.doc_empty();
+        if let Some(t) = &mut self.d.opened_tab {
+            match (ok, empty) {
+                (true, _) => t.stage = Stage::Opened,
+                (false, true) => t.stage = Stage::Failed,
+                // 中身は開けたが組めない文書は、理由を出して残す
+                (false, false) => {}
+            }
+        }
+    }
+
+    /// 開けない理由を下の行に出し、片付けるときのために覚える
+    pub(super) fn open_failed(&mut self, text: impl Into<String>) {
+        self.fail(text);
+        self.keep_why();
+    }
+
+    /// 下の行に出している理由と案内を、開いているファイルの物として覚える
+    pub(super) fn keep_why(&mut self) {
+        let hint = self.d.status_hint.clone();
+        let hint = hint.filter(|h| h.0 == self.d.status.text);
+        if let Some(t) = &mut self.d.opened_tab {
+            t.why = Some((self.d.status.text.clone(), hint));
+        }
+    }
+
+    /// 開けなかったファイルのタブを片付ける（毎フレーム。一緒に開いたファイルを全部読み終えてから）。足したタブは閉じ、
+    /// 開く前から空だったタブは、一緒に開いたほかのファイルがあれば閉じる。理由は残ったタブの下の行にまとめて出す
+    /// （裏のタブの行だけに出すと気付かず、ほかのファイルの知らせにも隠れる）
+    pub(super) fn settle_opened(&mut self) {
+        let docs = || std::iter::once(&self.d).chain(&self.others);
+        let stage = |d: &super::doc::Doc| d.opened_tab.as_ref().map(|t| t.stage);
+        if docs().all(|d| stage(d).is_none_or(|s| s == Stage::Reading)) {
+            return;
+        }
+        let waits = |d: &super::doc::Doc| {
+            stage(d) == Some(Stage::Reading)
+                && (d.reading.is_some() || d.worker.busy_core() || !d.put_off.is_empty())
+        };
+        if self.busy_core() || docs().any(waits) {
+            return;
+        }
+        let others_open = docs().any(|d| stage(d) == Some(Stage::Opened));
+        let mut failed = Vec::new();
+        for id in self.order.clone() {
+            let gone = self.with_doc(id, |c| {
+                let t = c.d.opened_tab.take_if(|t| t.stage != Stage::Reading)?;
+                (t.stage == Stage::Failed && c.doc_empty()).then(|| {
+                    let name = waiting::file_name(&t.file);
+                    let (why, hint) = t.why.unwrap_or_default();
+                    let why = match why.contains(&name) {
+                        true => why,
+                        false => format!("{name}: {why}"),
+                    };
+                    (t.added || others_open, (why, hint))
+                })
+            });
+            if let Some((closes, why)) = gone.flatten() {
+                failed.push(why);
+                if closes {
+                    self.close_doc_now(id);
+                }
+            }
+        }
+        if failed.is_empty() {
+            return;
+        }
+        let (whys, hints): (Vec<_>, Vec<_>) = failed.into_iter().unzip();
+        self.fail(whys.join("\n"));
+        let shown = self.d.status.text.clone();
+        self.d.status_hint = hints.into_iter().flatten().next().map(|(_, h)| (shown, h));
+    }
+
     /// 開くファイルを選び終わっていれば開く（毎フレーム。Web 版は選び終わった後のフレームで返る）
     pub(super) fn poll_open(&mut self) {
         let Some(files) = crate::files::picked("open-system") else {
@@ -260,11 +364,11 @@ impl Core {
             &title,
             &text,
             lensbench_docedit::docs::merge_choices(),
-            // 閉じれば何も開かない
+            // 閉じれば何も開かず、そのことを知らせる
             move |c, one| match (one, files.split_first()) {
                 (Some(true), Some((p, also))) => c.open_with(p, also),
                 (Some(false), _) => c.msgs.extend(files.into_iter().map(Msg::OpenFile)),
-                _ => {}
+                _ => c.info(lensbench_docedit::docs::none_opened()),
             },
         );
     }
@@ -357,7 +461,6 @@ impl Core {
 
     /// 系のファイル（.zmx・プロジェクトの .json）を読む
     pub(super) fn open(&mut self, p: &Path) {
-        let file = p.display().to_string();
         // 別のファイルを開いたら、待たせていた組合せの読み直しはやめる（後から組合せで上書きしない）
         self.d.load_stale &= self.d.loc.combo_path.as_deref() == Some(p);
         // 組合せの段は serve の段: 組合せを変えて組み直すと serve の段に積む（load_req）。まだ積んでいない GUI の段は
@@ -387,7 +490,11 @@ impl Core {
                 sys_copy::Loading::Combo(Box::new(m), self.d.loc.built_combo.rev)
             });
         self.call(Tag::Load, Call::Load(Box::new(req)));
-        self.info(trf("Reading {}…", &[&file]));
+        // 組合せは一時ファイルから読む。その場所は利用者のファイルではないので出さない
+        match self.d.loc.combo_path.as_deref() == Some(p) {
+            true => self.info(tr("Building the system…")),
+            false => self.info(trf("Reading {}…", &[&waiting::file_name(p)])),
+        }
     }
 
     /// 前の読み込みを待つ間に続けた変更: serve に 1 つずつの段として積ませる（まとめて 1 段にすると、最後の変更を

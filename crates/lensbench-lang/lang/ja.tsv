@@ -16,6 +16,7 @@ MTF pupil sampling {n}	MTF の瞳の標本 {n}
 surface {}	面 {}
 a surface edit	面の上書き
 a coordinate break edit	座標ブレークの上書き
+. Pass lens catalog folders with --lens-catalog (CLI) or lens_catalogs (serve, Python)	。レンズカタログのフォルダは CLI の --lens-catalog、serve・Python の lens_catalogs で渡してください
 . Pass catalog folders with --glass-dir (CLI), glass_dirs (serve, Python) or LENSBENCH_GLASSCAT	。カタログのフォルダは CLI の --glass-dir、serve・Python の glass_dirs、環境変数 LENSBENCH_GLASSCAT で渡してください
  (catalogs not found or unreadable: {e}). Pass catalog folders with --glass-dir (CLI), glass_dirs (serve, Python) or LENSBENCH_GLASSCAT	（見つからない・読めなかったカタログ: {e}）。カタログのフォルダは CLI の --glass-dir、serve・Python の glass_dirs、環境変数 LENSBENCH_GLASSCAT で渡してください
 exit refraction angle	出る側の屈折角
@@ -1006,8 +1007,8 @@ a lens line doesn't have 3 fields (lens {})	レンズの行の欄が 3 つでは
 {part}: the .zmx is cut short	{part}: .zmx が途中で切れています
 {part}: the .zmx is not UTF-8	{part}: .zmx が UTF-8 ではありません
 {}: a lens catalog in a format that can't be read	{}: 読めない形式のレンズカタログ
-no {vendor} {part} in the lens catalogs. Pass lens catalog folders with --lens-catalog (CLI) or lens_catalogs (serve, Python)	レンズカタログに {vendor} {part} がありません。レンズカタログのフォルダは CLI の --lens-catalog、serve・Python の lens_catalogs で渡してください
-import {v} {p}: no such item in the catalogs. Pass lens catalog folders with --lens-catalog (CLI) or lens_catalogs (serve, Python)	インポート {v} {p}: カタログにその品がありません。レンズカタログのフォルダは CLI の --lens-catalog、serve・Python の lens_catalogs で渡してください
+no {vendor} {part} in the lens catalogs{hint}	レンズカタログに {vendor} {part} がありません{hint}
+import {v} {p}: no such item in the catalogs{hint}	インポート {v} {p}: カタログにその品がありません{hint}
 {} Zernike terms (at most {max})	Zernike の項が {} 個（上限 {max}）
 empty file	空のファイル
 line 1 must be nx ny delx dely unitflag xdec ydec	1 行目は nx ny delx dely unitflag xdec ydec

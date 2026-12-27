@@ -9,6 +9,10 @@
 use crate::error::{Error, Result};
 use std::path::Path;
 
+/// 品がカタログに無いときの文の後ろに足す案内
+pub const DIRS_HINT: &str =
+    ". Pass lens catalog folders with --lens-catalog (CLI) or lens_catalogs (serve, Python)";
+
 /// カタログ中の 1 レンズ（面データは .zmx 断片のまま持つ）。
 #[derive(Debug, Clone)]
 pub struct CatalogLens {
@@ -400,12 +404,11 @@ impl LensCatalog {
 
     /// (メーカー, 型番) → .zmx の本文（プロジェクトの展開に渡す形）
     pub fn zmx(&self, vendor: &str, part: &str) -> crate::Result<String> {
+        let hint = DIRS_HINT;
         Ok(self
             .get(vendor, part)
             .map(|l| l.zmx.clone())
-            .ok_or_else(|| format!(
-                "no {vendor} {part} in the lens catalogs. Pass lens catalog folders with --lens-catalog (CLI) or lens_catalogs (serve, Python)"
-            ))?)
+            .ok_or_else(|| format!("no {vendor} {part} in the lens catalogs{hint}"))?)
     }
 
     pub fn lenses(&self) -> &[CatalogLens] {

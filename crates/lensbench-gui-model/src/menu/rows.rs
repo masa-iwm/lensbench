@@ -774,6 +774,14 @@ pub fn recent_label(f: &str) -> String {
     format!("…{sep}{}{sep}{}", parts[n - 2], parts[n - 1])
 }
 
+/// 操作の記録を始めた知らせ。やめ方は、メニューとパレットに出ている項目の名前で言う
+pub fn record_started() -> String {
+    trf(
+        "Recording operations (choose \"{}\" to stop)",
+        &[&record_label(true)],
+    )
+}
+
 /// 操作の記録の項目の文言（記録中はやめて保存する）
 fn record_label(on: bool) -> &'static str {
     if on {

@@ -36,6 +36,8 @@ pub struct Near {
     waits: bool,
     /// 名前とカタログ（大文字）ごとの値
     vals: HashMap<(String, String), NearGlass>,
+    /// 答えを受け取った回数（並べ直す目安）
+    answers: u32,
     merit0: Option<f64>,
     notes: Vec<String>,
 }
@@ -52,6 +54,7 @@ impl Near {
             asked: None,
             waits: false,
             vals: HashMap::new(),
+            answers: 0,
             merit0: None,
             notes: Vec::new(),
         })
@@ -60,6 +63,16 @@ impl Near {
     /// 的の nd・νd・ΔPgF（屈折率だけなら νd は 0）
     pub fn nums(&self) -> [f64; 3] {
         self.nums
+    }
+
+    /// 並び（[`Self::sort`]）が変わる元: 的と、受け取った答え
+    pub(super) fn order(&self) -> ([f64; 3], u32) {
+        (self.nums, self.answers)
+    }
+
+    /// 解析の答えのうち、ガラス g の値
+    fn val(&self, g: &GlassRow) -> Option<&NearGlass> {
+        self.vals.get(&key(&g.name, &g.catalog))
     }
 
     /// ガラスマップの上の的の場所 (νd, nd)（屈折率だけなら無し）
@@ -74,8 +87,12 @@ impl Near {
         }
     }
 
-    /// ガラスの近さ（ガラスの置き換えと同じ。屈折率だけなら nd だけで比べる）
+    /// ガラスの近さ（ガラスの置き換えと同じ。屈折率だけなら nd だけで比べる）。解析の答えがあれば、まとめて替える一覧
+    /// （[`Swaps`]）と同じく、系の温度・気圧での値と、モデルガラスの式から求めた値の近さ
     fn far(&self, g: &GlassRow) -> f64 {
+        if let Some(x) = self.val(g) {
+            return x.distance * x.distance;
+        }
         let [nd, vd, dpgf] = self.nums;
         let vd = if vd == 0.0 { f64::INFINITY } else { vd };
         Closeness::default().distance2((g.nd, g.vd, g.dpgf), (nd, vd, dpgf))
@@ -139,6 +156,7 @@ impl Near {
             return;
         }
         self.waits = false;
+        self.answers += 1;
         self.vals.clear();
         self.merit0 = None;
         self.notes.clear();
@@ -169,23 +187,27 @@ impl Near {
     /// 候補の行の字: nd の差・νd の差・替えただけの評価関数の値（範囲の外なら ⚠）
     pub fn cells(&self, g: &GlassRow) -> [String; 3] {
         let [nd, vd, _] = self.nums;
-        let of = self.vals.get(&key(&g.name, &g.catalog));
+        let of = self.val(g);
         let merit = match of {
             Some(x) if !x.in_range => "⚠".to_string(),
             Some(x) => x.merit.map(merit_text).unwrap_or_else(|| "—".into()),
             None => String::new(),
         };
-        let dvd = match vd == 0.0 {
-            true => String::new(),
-            false => format!("{:+.2}", g.vd - vd),
+        // 答えが届くまでは、欄の数とカタログの値の差
+        let (dnd, dvd) = match of {
+            Some(x) => (x.dnd, x.dvd),
+            None => (g.nd - nd, (vd != 0.0).then_some(g.vd - vd)),
         };
-        [format!("{:+.5}", g.nd - nd), dvd, merit]
+        let [dnd, dvd] = diffs(dnd, dvd);
+        [dnd, dvd, merit]
     }
 
     /// 候補の行の説明: ΔPgF の差・相対価格・状態・範囲
     pub fn detail(&self, g: &GlassRow) -> String {
-        let mut v = vec![format!("ΔPgF {:+.4}", g.dpgf - self.nums[2])];
-        if let Some(x) = self.vals.get(&key(&g.name, &g.catalog)) {
+        let x = self.val(g);
+        let d = x.map_or(g.dpgf - self.nums[2], |x| x.ddpgf);
+        let mut v = vec![format!("ΔPgF {d:+.4}")];
+        if let Some(x) = x {
             v.extend(x.cost.map(|c| trf("Relative cost {}", &[&fmt_num(c)])));
             v.extend((x.status.as_deref()).map(|s| trf("Status: {}", &[&status_text(s)])));
             if !x.in_range {
@@ -194,6 +216,12 @@ impl Near {
         }
         v.join("\n")
     }
+}
+
+/// nd の差・νd の差の字（2 つの一覧で同じ形）
+fn diffs(dnd: f64, dvd: Option<f64>) -> [String; 2] {
+    let dvd = dvd.map(|x| format!("{x:+.2}")).unwrap_or_default();
+    [format!("{dnd:+.5}"), dvd]
 }
 
 const OUT_OF_RANGE: &str =
@@ -277,13 +305,9 @@ pub struct Swap {
 impl Swap {
     /// 一覧の行の字: 面・今の値・ガラス・nd の差・νd の差
     pub fn cells(&self) -> [String; 5] {
-        [
-            self.surface.to_string(),
-            self.from.clone(),
-            self.to.clone(),
-            format!("{:+.5}", self.dnd),
-            self.dvd.map(|x| format!("{x:+.2}")).unwrap_or_default(),
-        ]
+        let [dnd, dvd] = diffs(self.dnd, self.dvd);
+        let surface = self.surface.to_string();
+        [surface, self.from.clone(), self.to.clone(), dnd, dvd]
     }
 }
 

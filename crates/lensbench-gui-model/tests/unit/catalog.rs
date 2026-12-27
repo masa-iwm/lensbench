@@ -552,3 +552,32 @@ fn near_glasses_are_asked_again_when_the_merit_function_changes() {
     assert!(ask(3, ("OHARA", 2), &wave).is_some());
     assert_eq!(ask(3, ("OHARA", 2), &wave), None);
 }
+
+/// 候補の一覧の Δnd・Δνd と並びは、答えが届いたら解析 `glass-near` の値になる（まとめて替える一覧と同じ値。直す前は欄の数と
+/// カタログの値の差で、同じガラスの Δνd が 0.02〜0.03 違った）
+#[test]
+fn near_glasses_show_the_same_differences_as_the_replace_list() {
+    let rows = parse_glasses(&json!({ "glasses": [
+        {"name": "A", "catalog": "S", "nd": 1.6, "vd": 40.0, "range_um": null},
+        {"name": "B", "catalog": "S", "nd": 1.6, "vd": 40.01, "range_um": null},
+    ]}));
+    let mut l = List::default();
+    (l.glasses, l.near) = (rows, Near::of("1.6,40"));
+    let near = |l: &List, i: usize| l.near.as_ref().unwrap().cells(&l.glasses[i]);
+    assert_eq!(*l.glass_idx(), [0, 1]);
+    assert_eq!(near(&l, 0), ["+0.00000", "+0.00", ""]);
+    let glass = |name: &str, dvd: f64| {
+        json!({"glass": name, "catalog": "S", "nd": 1.6, "vd": 40.02 + dvd, "dpgf": 0.0, "dnd": 0.00001,
+            "dvd": dvd, "ddpgf": 0.0, "distance": dvd.abs(), "in_range": true, "range_um": null,
+            "cost": null, "status": null, "merit": null})
+    };
+    let answer = json!({ "merit0": null, "merit_all": null, "notes": [], "surfaces": [{
+        "surface": 1, "name": null, "also": [], "material": "1.6,40", "nd": 1.6, "vd": 40.02, "dpgf": 0.0,
+        "glasses": [glass("B", -0.01), glass("A", -0.02)],
+    }]});
+    l.near.as_mut().unwrap().took(Ok(&answer));
+    assert_eq!(*l.glass_idx(), [1, 0]);
+    let swaps = Swaps::of(&answer).unwrap();
+    assert_eq!(near(&l, 1)[..2], swaps.rows[0].cells()[3..]);
+    assert_eq!(near(&l, 0)[..2], ["+0.00001", "-0.02"]);
+}
