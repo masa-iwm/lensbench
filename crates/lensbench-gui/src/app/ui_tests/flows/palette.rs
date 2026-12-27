@@ -78,12 +78,22 @@ fn flow_palette_closes_by_pointer() {
 fn flow_closing_by_a_press_outside_changes_nothing() {
     let mut d = Drive::quiet("press outside", open(A0));
     d.press("Surface 2 Thickness");
-    let other = d.find("Surface 3 Thickness", None).center();
+    // 1 区画ずつの幅の窓では、探す欄が表の左のほうにかぶるので、右の端のセルを押す
+    let one = d.app().areas_ui.tier == lensbench_gui_base::frame::Tier::One;
+    let cells: Match = std::rc::Rc::new(move |l: &str, _| {
+        l == "Surface 3 Thickness" || one && l.starts_with("Surface 3 ")
+    });
+    let width = d.h.ctx.content_rect().width();
+    let other = d.target("a cell of surface 3", cells, |v| {
+        let shown = (0..v.len()).filter(|&i| v[i].right() < width);
+        shown.max_by(|&a, &b| v[a].right().total_cmp(&v[b].right()))
+    });
+    let other = other.center();
     let doc = d.doc_text();
     for by_menu in [false, true] {
         for drag in [false, true] {
             if by_menu {
-                d.press("Edit");
+                d.menu(&["Edit"]);
                 assert!(egui::Popup::is_any_open(&d.h.ctx));
             } else {
                 d.press_search();

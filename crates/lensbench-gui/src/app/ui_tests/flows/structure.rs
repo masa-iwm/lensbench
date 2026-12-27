@@ -184,22 +184,27 @@ fn flow_a_lens_on_the_way_back_stays_in_the_row() {
     std::fs::write(&file, doc.to_string()).unwrap();
     let mut d = Drive::quiet("way back", open(file.to_str().unwrap()));
     d.add_analysis("Spot");
-    let marked = |d: &Drive| {
+    let marked = |d: &mut Drive| {
+        d.go_to(crate::layout::Area::Results);
         let t = "Result before the last change (the system can't be built now)";
         d.texts().iter().any(|x| x == t)
     };
     assert!(!d.app().c.d.status.error, "{}", d.app().c.d.status.text);
-    assert!(!marked(&d));
+    assert!(!marked(&mut d));
     d.press_row("L1");
     d.press("Place in global coordinates");
     d.settle();
     let said = d.app().c.d.status.text.clone();
     assert!(said.contains("placed in global coordinates"), "{said}");
     assert!(!said.contains("configs"), "{said}");
-    assert!(marked(&d), "the old result is not marked: {:?}", d.texts());
+    assert!(
+        marked(&mut d),
+        "the old result is not marked: {:?}",
+        d.texts()
+    );
     d.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
     d.settle();
-    assert!(!marked(&d), "the mark stays");
+    assert!(!marked(&mut d), "the mark stays");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -370,12 +375,13 @@ fn flow_structure_reverses_a_catalog_item() {
     assert_eq!(faces(&d), plain);
     d.press_row("POLARIZER");
     let why = "This item can't be reversed: it has a surfaces block (only lenses, plates and air can be reversed)";
-    let note = egui_kittest::kittest::by().predicate(move |n| n.value().is_some_and(|v| v == why));
-    assert!(d.h.query(note).is_some());
     let was = d.block_of("POLARIZER");
     d.key(egui::Key::R);
     assert_eq!(d.block_of("POLARIZER"), was);
     assert!(d.app().c.d.status.error && d.app().c.d.status.text.ends_with(why));
+    d.go_to(crate::layout::Area::Settings);
+    let note = egui_kittest::kittest::by().predicate(move |n| n.value().is_some_and(|v| v == why));
+    assert!(d.h.query_all(note).next().is_some());
 }
 
 /// 群の反転: 見本 P6 の群の行を右クリックで反転すると、中の玉の順と向きが逆になり、R でもう一度反転すると元の並び。
@@ -1009,6 +1015,8 @@ impl Drive {
 #[test]
 fn flow_structure_block_column() {
     let mut d = Drive::quiet("block column", open(P17));
+    // 押す所を先に測るので、行を送らずに全部見える画面で
+    d.wide();
     d.press("Lens Data");
     let ld = &d.app().c.d.sys.ld_blocks;
     let path = lensbench_gui_model::lens_data::path_to(ld, "L1").unwrap();

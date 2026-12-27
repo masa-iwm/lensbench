@@ -521,12 +521,15 @@ fn flow_auto_update() {
     let old = "Result before the last change (press Compute or Update to compute it again)";
     // 「自動」を切ったカードは「更新」では計算し直さないので、「計算」だけを案内する
     let only = "Result before the last change (press Compute to compute it again)";
-    let told = |d: &Drive| d.texts().iter().any(|t| t == old || t == only);
+    let told = |d: &mut Drive| {
+        d.go_to(crate::layout::Area::Results);
+        d.texts().iter().any(|t| t == old || t == only)
+    };
     let gens = |d: &Drive| ids.map(|id| d.app().c.d.results[&id].sys_gen);
     let now = |d: &Drive| d.app().c.d.sys_gen;
-    assert!(!d.shown("Update") && !told(&d));
+    assert!(!d.shown("Update") && !told(&mut d));
     d.press("Auto update");
-    assert!(!d.app().c.s.auto_update && !told(&d));
+    assert!(!d.app().c.s.auto_update && !told(&mut d));
     let id = d.view_ids()[0].clone();
     d.select_element(&id);
     let was = now(&d);
@@ -534,7 +537,7 @@ fn flow_auto_update() {
     d.settle_rest();
     assert!(now(&d) > was, "[auto update] the system was not rebuilt");
     assert!(gens(&d).iter().all(|g| *g <= was), "[auto update] computed");
-    assert!(told(&d), "[auto update] no mark");
+    assert!(told(&mut d), "[auto update] no mark");
     d.press("Update");
     d.settle_rest();
     let g = gens(&d);
@@ -543,11 +546,11 @@ fn flow_auto_update() {
     // 「計算（F5）」は変えた後の値で計算する（前は変える前の系のまま計算し、断りも出なかった）
     d.type_into("Gap after", 0, "9");
     d.settle_rest();
-    assert!(gens(&d)[0] < now(&d) && told(&d));
+    assert!(gens(&d)[0] < now(&d) && told(&mut d));
     d.key(egui::Key::F5);
     d.settle_rest();
     assert_eq!(gens(&d)[0], now(&d), "[compute] an old system");
-    assert!(!told(&d));
+    assert!(!told(&mut d));
     // 組み直しを待つ間に頼んだ計算（カードの「計算」と F5）は、組んだ後の系の結果になる
     for (card, t) in [(true, "10"), (false, "11")] {
         d.h.state_mut().c.d.hold_build = true;
@@ -565,7 +568,7 @@ fn flow_auto_update() {
         assert!(now(&d) > was);
         assert_eq!(gens(&d)[0], now(&d), "[compute] card {card}");
         // カードの「計算」では、ほかのカードは古いまま
-        assert!(d.app().c.d.run_after.is_empty() && told(&d) == card);
+        assert!(d.app().c.d.run_after.is_empty() && told(&mut d) == card);
     }
     let was = rms(&d);
     d.type_into("Gap after", 0, "8");
@@ -575,6 +578,7 @@ fn flow_auto_update() {
     d.settle_rest();
     let g = gens(&d);
     assert!(g[0] == now(&d) && g[1] <= was, "[auto update] {g:?}");
+    d.go_to(crate::layout::Area::Results);
     let t = d.texts();
     assert!(t.iter().any(|t| t == only) && !t.iter().any(|t| t == old));
     assert!(d.app().c.s.auto_update && !d.shown("Update"));

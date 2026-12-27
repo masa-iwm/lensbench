@@ -156,6 +156,52 @@ fn flow_decenter_in_the_figure_follows_the_pointer() {
     assert!(d.app().c.d.p.combo_view.scale() < s);
 }
 
+/// 結果の区画が見えていない窓でも、引いている間・矢印キーで動かしている間に結果が届いて、図の上の RMS に変更前との差が
+/// 出ても、ドラッグとキーが切れない
+#[test]
+fn flow_results_do_not_end_a_drag_in_the_figure() {
+    let mut d = Drive::new("figure drag with key values", open(P5));
+    d.h.set_size(egui::vec2(1097.0, 1234.0));
+    d.settle_rest();
+    d.go_to(crate::layout::Area::Figure);
+    let has_change = |d: &Drive| {
+        let t = d.texts();
+        let at = t.iter().position(|t| t == "RMS, field 2");
+        t[at.expect("the RMS above the figure") + 2].starts_with(['+', '-'])
+    };
+    assert!(!has_change(&d));
+    let id = d.view_ids()[0].clone();
+    let from = d.app().c.d.p.combo_view.mid(0).expect("drawn") + egui::vec2(0.0, 6.0);
+    d.h.event(Event::ModifiersChanged(Modifiers::SHIFT));
+    d.hold_at(from);
+    let mut last = 0.0;
+    for k in 1..=3 {
+        d.h.hover_at(from - egui::vec2(0.0, 20.0 * k as f32));
+        d.settle_rest();
+        let y = d.decenter_y(&id);
+        assert!(y > last, "{k}: {last} → {y}");
+        last = y;
+    }
+    assert!(has_change(&d));
+    d.left_button(from - egui::vec2(0.0, 60.0), false);
+    d.h.event(Event::ModifiersChanged(Modifiers::NONE));
+    d.settle_rest();
+    d.h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+    d.settle_rest();
+    // キーも、差が出た後の 2 回目から効く
+    let p = d.app().c.d.p.combo_view.mid(0).expect("drawn");
+    d.click_at(p + egui::vec2(0.0, 6.0));
+    d.go_to(crate::layout::Area::Figure);
+    last = d.decenter_y(&id);
+    for k in 1..=3 {
+        d.h.key_press(Key::ArrowUp);
+        d.settle_rest();
+        let y = d.decenter_y(&id);
+        assert!(y > last, "key {k}: {last} → {y}");
+        last = y;
+    }
+}
+
 /// 選んだだけのセルの Tab・Shift+Tab は、表の外の部品へフォーカスを移さず、隣のセルへ移る。続けて押しても、書き換えを Tab で
 /// 決めた後でも同じ
 #[test]

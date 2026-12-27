@@ -335,6 +335,9 @@ fn flow_model_glass_is_edited_one_number_at_a_time() {
     // 的の数を変えると、候補も変わる
     d.type_into("Glass nd", 0, "1.6");
     settle(&mut d);
+    // 候補は、ガラスの一覧を出している間に新しくなる
+    d.go_to(crate::layout::Area::Table);
+    settle(&mut d);
     assert_eq!(near(&d).title(), "Closest to 1.6, 40.78");
     assert_ne!(first(&mut d), g);
     undo(&mut d);

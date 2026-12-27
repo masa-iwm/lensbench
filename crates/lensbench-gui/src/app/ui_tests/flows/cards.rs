@@ -230,18 +230,18 @@ fn flow_board_card_head() {
     d.settle();
     d.press("Cardinal points");
     d.go_to(crate::layout::Area::Results);
-    let at = d.find("Cardinal points", None).center() + egui::vec2(0.0, 100.0);
+    let at = d.find_last("Cardinal points").center() + egui::vec2(0.0, 40.0);
     for want in [
         "Effective focal length [mm]",
         "Object side",
         "Focal point [mm]",
     ] {
         // 低い画面では、ボードとカードの中の表を送る
-        for _ in 0..4 {
+        for _ in 0..16 {
             if d.texts().iter().any(|x| x == want) {
                 break;
             }
-            d.wheel(at, egui::vec2(0.0, -200.0));
+            d.wheel(at, egui::vec2(0.0, -50.0));
         }
         let t = d.texts();
         assert!(t.iter().any(|x| x == want), "no {want}: {t:?}");
@@ -311,10 +311,13 @@ fn flow_board_baseline_before() {
         std::thread::sleep(Duration::from_millis(20));
     }
     d.go_to(crate::layout::Area::Results);
-    // RMS の横の、変える前との差
-    let rms = |t: &String| t.starts_with("RMS ");
+    // RMS の横の、変える前との差（狭いカードでは「RMS」の字が付かない）
     let hint = |d: &Drive| {
         let t = d.texts();
+        let v =
+            d.app().c.d.results[&spot].value.as_ref().unwrap()["spot"][0]["rms_centroid"].clone();
+        let r = lensbench_core::text::fmt_sig(v.as_f64().unwrap() * 1e3, 3);
+        let rms = |t: &String| *t == format!("{r} µm") || t.ends_with(&format!(" {r} µm"));
         let at = t.iter().position(rms).expect("the RMS");
         t.get(at + 1).is_some_and(|x| x.starts_with('-'))
     };
@@ -991,11 +994,14 @@ fn flow_spot_radius_is_readable_in_every_box() {
     let mut d = Drive::new("spot radius width", open(A0));
     d.add_analysis("Spot");
     d.settle_rest();
+    let spot = d.card_id("spot");
     let mut bad = Vec::new();
     for lang in [i18n::Lang::En, i18n::Lang::Ja] {
         i18n::set(lang);
         for (w, h) in [(1600.0, 860.0), (1200.0, 860.0), (1024.0, 600.0)] {
             d.h.set_size(egui::vec2(w, h));
+            // 大きさを変えるとカードの並びが変わり、送った所が別のカードになる
+            d.h.state_mut().c.msgs.push(Msg::Focus(spot));
             d.settle_rest();
             let v = d.result("spot").and_then(|r| r.1).expect("the spot");
             // どの書き方でも最後は「数 単位」
@@ -1092,6 +1098,37 @@ fn flow_closing_a_card_clears_its_error() {
     }
 }
 
+/// 結果のカードの上でホイールを回すと、中に送る物が無ければ、回した分だけボードが動く。カードの高さに端数があると、
+/// 中の欄が画素に合わせた 1 画素未満のはみ出しを送って、回した分の大半を取っていた
+#[test]
+fn flow_the_wheel_over_a_card_moves_the_board() {
+    let mut d = Drive::new("wheel over a card", open(A0));
+    let mut cfg = AnaCfg::new("cardinal");
+    cfg.size = CardSize::Large;
+    d.h.state_mut().c.msgs.push(Msg::Add(Kind::Analysis(cfg)));
+    d.settle();
+    // カードの高さに端数の出る幅（1366 は高さ 2 段のカード、1380 は 1 段のカード）
+    for w in [1366.0, 1380.0] {
+        d.h.set_size(egui::vec2(w, 768.0));
+        d.settle();
+        d.go_to(crate::layout::Area::Results);
+        for card in ["Spot", "Cardinal points"] {
+            d.press(card);
+            // 同じ名前が設定にも出るので、カードの位置は閉じるボタンで見る
+            // （探す手順は見える所まで送るので、送った後は今の位置を読むだけにする）
+            let name = format!("Close {card}");
+            let close: Match = std::rc::Rc::new(move |l, _| l == name);
+            let from = d.rects(&close)[0].center();
+            // 高さ 768 のボードの中ほど。どちらのカードの題の下にも当たる
+            let at = egui::pos2(from.x - 60.0, 330.0);
+            assert!((from.y + 30.0..from.y + 270.0).contains(&at.y), "{from}");
+            d.wheel(at, egui::vec2(0.0, -60.0));
+            let moved = d.rects(&close)[0].center().y - from.y;
+            assert!((moved + 60.0).abs() < 1.5, "{w} {card}: moved {moved}");
+        }
+    }
+}
+
 /// イメージシミュレーションの元画像を組み込みの点の並びに替え、いちばん明るい所を白にして見る。値は変わらない
 #[test]
 fn flow_image_simulation_of_the_points_chart() {
@@ -1111,5 +1148,6 @@ fn flow_image_simulation_of_the_points_chart() {
     let max = value(&d);
     assert_eq!(max["max"], one["max"]);
     assert_eq!(max["display"]["white"], max["max"]);
+    d.go_to(crate::layout::Area::Results);
     assert!(d.labels().iter().any(|t| t.contains("Shown with ")));
 }

@@ -282,6 +282,8 @@ fn flow_fast_drag_on_the_numbers_keeps_both_ends() {
         "fast drag",
         open("examples/projects/P5_triplet_blocks.json"),
     );
+    // 押す所を先に測るので、行を送らずに全部見える画面で
+    d.wide();
     let button = |pos, pressed| egui::Event::PointerButton {
         pos,
         button: egui::PointerButton::Primary,

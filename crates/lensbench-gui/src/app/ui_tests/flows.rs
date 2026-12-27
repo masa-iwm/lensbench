@@ -303,14 +303,15 @@ impl Drive {
         self.h.run_steps(6);
     }
 
-    /// 今の画面に無い部品を、利用者と同じように探す: 1 区画ずつの画面では下のタブで区画を回り、低い表は行を送る（見える
-    /// 行だけを描くので、送るまで部品が無い）。見つかった所で止める。無ければ元の区画に戻す
+    /// 今の画面に無い部品を、利用者と同じように探す: 1 区画ずつの画面では下のタブで区画を回り、低い表とプロパティは送る
+    /// （見える行だけを描くので、送るまで部品が無い）。見つかった所で止める。無ければ元の区画に戻す
     fn look_for(&mut self, found: impl Fn(&Drive) -> bool) {
         use lensbench_gui_base::frame::{Area, Tier};
         if found(self) || self.scroll_table(&found) {
             return;
         }
         if self.app().areas_ui.tier != Tier::One {
+            self.scroll_settings(&found);
             return;
         }
         let was = self.app().areas_ui.placed.as_ref().and_then(|p| p.center);
@@ -390,6 +391,23 @@ impl Drive {
             }
         }
         false
+    }
+
+    /// 並べて出しているプロパティの区画を上から下へ送りながら探す
+    fn scroll_settings(&mut self, found: &impl Fn(&Drive) -> bool) {
+        use lensbench_gui_base::frame::Shown;
+        let placed = self.app().areas_ui.placed.as_ref();
+        let Some(Shown::Open(w)) = placed.map(|p| p.settings) else {
+            return;
+        };
+        let screen = self.h.ctx.content_rect();
+        let at = egui::pos2(screen.right() - w / 2.0, screen.center().y);
+        for dy in std::iter::once(1e5).chain(std::iter::repeat_n(-200.0, 20)) {
+            self.wheel(at, egui::vec2(0.0, dy));
+            if found(self) {
+                return;
+            }
+        }
     }
 
     /// 文言の部品の最後のもの（上の帯のメニューと同じ文言の、パネルのボタン）

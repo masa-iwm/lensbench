@@ -103,6 +103,7 @@ fn flow_group_shift_says_whose_state_it_is() {
     );
     // 基本を見ている間は出ない
     d.press_row("front");
+    d.go_to(crate::layout::Area::Settings);
     let note = "This is the shift in state";
     assert!(!d.texts().iter().any(|t| t.starts_with(note)));
     d.h.state_mut().c.msgs.push(Msg::CycleConfig(false));

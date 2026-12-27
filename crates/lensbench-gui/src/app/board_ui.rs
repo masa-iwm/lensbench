@@ -4,6 +4,7 @@
 
 use super::*;
 use crate::layout::Areas;
+use egui::emath::GuiRounding as _;
 use lensbench_docedit::board::{place, CardSize, Placed, CARD_GAP};
 use lensbench_docedit::selection::Pick;
 
@@ -379,6 +380,20 @@ fn card_title(
     t.clicked()
 }
 
+/// カードの題の下。幅の広い表（部品表など）は横に送る。残りの高さを使う図と表は、入る間は送りが出ない
+fn card_body(ui: &mut Ui, id: u64, add: impl FnOnce(&mut Ui)) {
+    // 中の送る欄は画素に合わせて置かれる。外に端数があると中が 1 画素に満たないだけ長くなり、その分を送るのに
+    // ホイールの 1 フレーム分を使ってしまって、ボードが少ししか動かない
+    let rect = ui
+        .available_rect_before_wrap()
+        .round_to_pixels(ui.pixels_per_point());
+    let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(rect));
+    egui::ScrollArea::both()
+        .id_salt(("card-body", id))
+        .auto_shrink([false, false])
+        .show(&mut ui, |ui| add(ui));
+}
+
 /// 実行のカード: 題の行（題・道具・「…」・閉じる）と、進み・結果
 fn run_card(
     ui: &mut Ui,
@@ -405,10 +420,7 @@ fn run_card(
             }
         });
     });
-    egui::ScrollArea::both()
-        .id_salt(("card-body", id))
-        .auto_shrink([false, false])
-        .show(ui, |ui| viewer.c.run_card_ui(ui, id, k));
+    card_body(ui, id, |ui| viewer.c.run_card_ui(ui, id, k));
 }
 
 /// 1 枚のカード: 題の行（題・留めた札・図の見方・図と表・コピー・「…」・閉じる）と結果
@@ -437,11 +449,7 @@ fn card_ui(
             });
         });
     });
-    // 幅の広い表（部品表など）は横に送る。残りの高さを使う図は入る間は送りが出ない
-    egui::ScrollArea::both()
-        .id_salt(("card-body", id))
-        .auto_shrink([false, false])
-        .show(ui, |ui| viewer.c.analysis_body(ui, id, cfg));
+    card_body(ui, id, |ui| viewer.c.analysis_body(ui, id, cfg));
     if rerun || needs_run(&before, cfg) {
         viewer.c.msgs.push(Msg::Analyze(id));
     }

@@ -116,6 +116,8 @@ fn flow_window_of_cards_holds_tabs() {
 #[test]
 fn flow_a_tab_is_pulled_out_and_stopped_with_esc() {
     let mut d = Drive::new("window drag", open(A0));
+    // 本体の中に描く窓が、次に引くタブに重ならない広さで
+    d.wide();
     let (spot, mtf) = (d.card_id("spot"), d.card_id("mtf"));
     // 前に出した窓の頭に重ならない所で離す
     let out = |y: f32| egui::pos2(-60.0, y);
@@ -180,6 +182,7 @@ fn ask_print(d: &mut Drive, id: u64, cmd: &str) {
 #[test]
 fn flow_a_figure_is_printed_in_light_colors() {
     let mut d = Drive::new("print", open(A0));
+    d.go_to(crate::layout::Area::Results);
     let id = d.card_id("mtf");
     assert!(d.h.ctx.global_style().visuals.dark_mode);
     let page = |d: &mut Drive| {
@@ -222,6 +225,7 @@ fn flow_a_figure_is_printed_in_light_colors() {
 #[test]
 fn flow_a_spot_diagram_is_printed_from_the_screen() {
     let mut d = Drive::new("print spot", open(A0));
+    d.go_to(crate::layout::Area::Results);
     let id = d.card_id("spot");
     let paper = d.h.ctx.style_of(egui::Theme::Light).visuals.window_fill();
     let light = |d: &Drive| {

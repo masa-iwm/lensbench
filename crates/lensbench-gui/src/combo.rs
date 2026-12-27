@@ -501,7 +501,14 @@ pub(crate) fn ui(
         }
         return;
     }
-    let (rect, resp) = ui.allocate_exact_size(ui.available_size(), Sense::click_and_drag());
+    // 番号は名前から決める。並びの順の番号だと、図の上の見張る数に変更前との差が出入りするたびに変わり、引いている間の
+    // ドラッグとキーのフォーカスが切れる
+    let (_, rect) = ui.allocate_space(ui.available_size());
+    let resp = ui.interact(
+        rect,
+        ui.scope_id().with("layout figure"),
+        Sense::click_and_drag(),
+    );
     view.fig_rect = Some(rect);
     lensbench_gui_kit::widgets::name_figure(&resp, || {
         fig_name(data.as_ref().is_some_and(|d| d.d3.is_some())).to_owned()
