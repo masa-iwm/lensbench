@@ -631,3 +631,63 @@ fn known_differences_are_noted() {
     assert!(z.notes[1].contains("primary wavelength"), "{:?}", z.notes);
     assert!(z.notes[2].contains("FCGT"), "{:?}", z.notes);
 }
+
+/// AXCL・LACL は、波長のどちらかが 0 なら最短 → 最長の波長の差（前は 0 を主波長と読み、LACL 0 0 がいつも 0 だった）
+#[test]
+fn color_rows_with_wavelength_0_span_all_wavelengths() {
+    let rows = [
+        "LACL 0 0 0 0 0 0 0 1 0 0",
+        "LACL 2 0 0 0 0 0 0 1 0 0",
+        "AXCL 0 1 0.7 0 0 0 0 1 0 0",
+        "AXCL 1 2 0.7 0 0 0 0 1 0 0",
+        "LONA 0 0 0.7 0 0 0 0 1 0 0",
+    ];
+    let mf = merit_function_text(&zmx("MM", &rows)).unwrap();
+    let waves = |wave_ends| {
+        let sys = ZmxSys {
+            wave_ends,
+            ..Default::default()
+        };
+        let z = terms_from_zmx(&mf, 1, 7, &sys);
+        let l: Vec<_> = z
+            .terms
+            .iter()
+            .map(|t| (t["wave"].as_i64(), t["wave2"].as_i64()))
+            .collect();
+        (l, z.notes)
+    };
+    let (l, notes) = waves(Some((2, 3)));
+    let all = (Some(2), Some(3));
+    assert_eq!(l, [all, all, all, (Some(1), Some(2)), (None, None)]);
+    assert!(notes.is_empty(), "{notes:?}");
+    // 最短・最長が構成で変わるときは読まずに、理由を出す
+    let (l, notes) = waves(None);
+    assert_eq!(l, [(Some(1), Some(2)), (None, None)]);
+    assert_eq!(notes.len(), 3, "{notes:?}");
+}
+
+/// 最短・最長の波長の番号: 並びによらず、マルチコンフィグの行が波長を変えても順が同じなら同じ番号、変われば無い
+#[test]
+fn shortest_and_longest_wavelengths_of_the_configurations() {
+    use lensbench_core::param::{Kind, Param};
+    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let opt = lensbench_formats::zmx::LoadOptions {
+        catalog_dirs: vec![root.join("tests/glass")],
+        ..Default::default()
+    };
+    let file = root.join("tests/refs/A5/system.zmx");
+    let mut s = lensbench_formats::zmx::load_with(&file, &opt).unwrap();
+    s.edit_raw(|r| {
+        r.wavelengths = vec![0.55, 0.65, 0.45];
+        r.weights = vec![1.0; 3];
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(ZmxSys::of(&s).wave_ends, Some((3, 2)));
+    s.set_config_count(2).unwrap();
+    let first = Param::system(Kind::Wave(0));
+    s.set_config_row(first, vec![0.55, 0.6]).unwrap();
+    assert_eq!(ZmxSys::of(&s).wave_ends, Some((3, 2)));
+    s.set_config_row(first, vec![0.55, 0.7]).unwrap();
+    assert_eq!(ZmxSys::of(&s).wave_ends, None);
+}

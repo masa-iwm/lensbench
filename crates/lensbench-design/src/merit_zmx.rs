@@ -16,6 +16,7 @@ use std::collections::BTreeMap;
 
 mod calc;
 mod shape;
+mod waves;
 mod wizard;
 #[doc(hidden)]
 pub mod write;
@@ -55,6 +56,8 @@ pub struct ZmxSys {
     pub configs: usize,
     /// 視野ごとに軸外か（1 始まりの視野 i は `off_axis[i - 1]`。軸外の DENC・DENF に知らせを出す。空なら視野 1 だけ軸上とみなす）
     pub off_axis: Vec<bool>,
+    /// 最短と最長の波長の番号（1 始まり。AXCL・LACL の波長 0 はこの 2 つの差）。どの波長かが構成で変わるときと、分からないときは None
+    pub wave_ends: Option<(usize, usize)>,
 }
 
 impl Default for ZmxSys {
@@ -68,6 +71,7 @@ impl Default for ZmxSys {
             mce: Vec::new(),
             configs: 1,
             off_axis: Vec::new(),
+            wave_ends: None,
         }
     }
 }
@@ -91,6 +95,7 @@ impl ZmxSys {
             mce: Vec::new(),
             configs: s.configs().map_or(1, |c| c.n),
             off_axis: s.fields.iter().map(|f| f.x != 0.0 || f.y != 0.0).collect(),
+            wave_ends: waves::ends(s),
         }
     }
 }
@@ -284,6 +289,17 @@ fn kind_of(
             0 => Ok(Value::Null),
             w if w > 0 => Ok(json!(w)),
             w => Err(format!("wavelength {w}")),
+        }
+    };
+    // AXCL・LACL の 2 つの波長
+    let color_waves = || -> Result<(Value, Value), String> {
+        let (w1, w2) = (int(INT1)?, int(INT2)?);
+        if w1 != 0 && w2 != 0 {
+            return Ok((wave(w1)?, wave(w2)?));
+        }
+        match sys.wave_ends {
+            Some((a, b)) => Ok((json!(a), json!(b))),
+            None => Err("wavelength 0 (the shortest to the longest) can't be read when the configurations change which wavelengths those are".into()),
         }
     };
     let norm_field = || -> Result<Value, String> { Ok(json!([num(data(1))?, num(data(2))?])) };
@@ -1066,33 +1082,29 @@ fn kind_of(
             m.insert("target".into(), json!(target));
         }
         // LONA: 波長 Int1・帯 Data1。AXCL: 波長 Int1・Int2・帯 Data1（Int2 の距離 − Int1 の距離）。LACL: 波長 Int1・Int2
-        // （Int2 の主光線の高さ − Int1）。OpticStudio 26.1 で実測
+        // （Int2 の主光線の高さ − Int1）。AXCL・LACL は Int1・Int2 のどちらかが 0 なら、もう片方によらず最短 → 最長の波長。
+        // OpticStudio 26.1 で実測
         "LONA" | "AXCL" => {
             let z = num(data(1))?;
             if !(0.0..=1.0).contains(&z) {
                 return Err(format!("zone {z} (0 to 1)"));
             }
             m.insert("type".into(), json!("longitudinal"));
-            m.insert("wave".into(), wave(int(INT1)?)?);
             if op == "AXCL" {
-                // Wave2 の 0 も主波長（差なので null にしない）
-                let w2 = match int(INT2)? {
-                    0 => primary as i64,
-                    w => w,
-                };
-                m.insert("wave2".into(), wave(w2)?);
+                let (w1, w2) = color_waves()?;
+                m.insert("wave".into(), w1);
+                m.insert("wave2".into(), w2);
+            } else {
+                m.insert("wave".into(), wave(int(INT1)?)?);
             }
             m.insert("zone".into(), json!(z));
             m.insert("target".into(), json!(target * unit));
         }
         "LACL" => {
-            let w2 = match int(INT2)? {
-                0 => primary as i64,
-                w => w,
-            };
+            let (w1, w2) = color_waves()?;
             m.insert("type".into(), json!("lateral_color"));
-            m.insert("wave".into(), wave(int(INT1)?)?);
-            m.insert("wave2".into(), json!(w2));
+            m.insert("wave".into(), w1);
+            m.insert("wave2".into(), w2);
             m.insert("target".into(), json!(target * unit));
         }
         // MNSD・MXSD: 面 Int1〜Int2 の半直径を目標と比べてはみ出しを足す（OpticStudio 26.1 で実測、値は目標 ± Σ はみ出し）。
