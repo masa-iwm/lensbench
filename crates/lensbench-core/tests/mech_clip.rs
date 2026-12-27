@@ -145,6 +145,7 @@ fn with_parts(n: usize, seed: u64) -> System {
             fold_with: String::new(),
             open_front: false,
             seat_kind: Default::default(),
+            necks: Vec::new(),
         });
     }
     s.edit(|p| {

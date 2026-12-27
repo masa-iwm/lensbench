@@ -130,6 +130,10 @@ pub struct MechPart {
     /// 座に合わせて置いた部品の、座の決まり方（決まった座でなければ [`fit_check`] が注意を出す）
     #[serde(default, skip_serializing_if = "SeatKind::is_fixed")]
     pub seat_kind: SeatKind,
+    /// ねじでつないだ端の、外形より細い所（部品の z の範囲と半径）。オスのねじと、端より奥にあるねじの穴の前（半径 0 = 壁が無い）。
+    /// [`fit_check`] の部品どうしの重なりだけが使う（描画・ケラレの外形は変えない）
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub necks: Vec<Bore>,
 }
 
 /// 素子を当てる座の決まり方
@@ -344,7 +348,28 @@ impl MechPart {
             .collect()
     }
 
-    /// 部品の座標の点が部品の壁（輪の内側の半径〜外側の半径）の中にあるか。`eps` だけ内側に縮めて見る
+    /// 部品どうしの重なりを見る断面の輪: [`MechPart::profile`] を、ねじでつないだ所（`necks`）でその半径まで細くしたもの
+    fn body(&self) -> Vec<[f64; 4]> {
+        let mut rings = self.profile();
+        for n in &self.necks {
+            rings = rings
+                .into_iter()
+                .flat_map(|q| {
+                    let (a, b) = (n.z0.clamp(q[0], q[1]), n.z1.clamp(q[0], q[1]));
+                    [
+                        [q[0], a, q[2], q[3]],
+                        [a, b, q[2], q[3].min(n.radius)],
+                        [b, q[1], q[2], q[3]],
+                    ]
+                })
+                .filter(|q| q[1] - q[0] > 1e-9 && q[3] > q[2])
+                .collect();
+        }
+        rings
+    }
+
+    /// 部品の座標の点が部品の壁（輪の内側の半径〜外側の半径。ねじでつないだ所は `necks` の半径まで）の中にあるか。
+    /// `eps` だけ内側に縮めて見る
     pub fn inside_wall(&self, p: V3, eps: f64) -> bool {
         let r = (p[0] * p[0] + p[1] * p[1]).sqrt();
         // 外側の境: 角なら正方形（|x|・|y| の大きい方）
@@ -358,9 +383,11 @@ impl MechPart {
         if p[2] <= lo || p[2] >= hi || ro >= self.outer() {
             return false;
         }
-        self.profile()
-            .iter()
-            .any(|q| p[2] > q[0] + eps && p[2] < q[1] - eps && r > q[2] + eps && ro < q[3] - eps)
+        // ねじの所は、角の部品でも丸
+        let out = |q: &[f64; 4]| if q[3] < self.outer() { r } else { ro };
+        self.body().iter().any(|q| {
+            p[2] > q[0] + eps && p[2] < q[1] - eps && r > q[2] + eps && out(q) < q[3] - eps
+        })
     }
 }
 
@@ -577,7 +604,7 @@ pub fn fit_check(s: &System, parts: &[MechPart]) -> Result<Vec<FitIssue>> {
         .iter()
         .enumerate()
         .map(|(k, p)| {
-            wall_points(p, 36)
+            wall_points(p, 36, &[])
                 .into_iter()
                 .map(|q| to_global(&frames[k], q))
                 .collect()
@@ -594,6 +621,21 @@ pub fn fit_check(s: &System, parts: &[MechPart]) -> Result<Vec<FitIssue>> {
             (to_global(f, [0.0, 0.0, lo + half]), r)
         })
         .collect();
+    // 向きのそろった組では、相手の輪の端でも切って見る（長い輪の両端と真ん中の点は、相手の薄い縁を通り越す）
+    let thin_hit = |a: usize, b: usize| {
+        if dot(col(&frames[a].1, 2), col(&frames[b].1, 2)).abs() < 1.0 - 1e-9 {
+            return false;
+        }
+        let cuts: Vec<f64> = parts[b]
+            .body()
+            .iter()
+            .flat_map(|q| [q[0], q[1]])
+            .map(|z| local(a, to_global(&frames[b], [0.0, 0.0, z]))[2])
+            .collect();
+        wall_points(&parts[a], 36, &cuts)
+            .into_iter()
+            .any(|q| parts[b].inside_wall(local(b, to_global(&frames[a], q)), TOL))
+    };
     for a in 0..parts.len() {
         for b in a + 1..parts.len() {
             if norm(sub(balls[a].0, balls[b].0)) > balls[a].1 + balls[b].1 {
@@ -612,7 +654,9 @@ pub fn fit_check(s: &System, parts: &[MechPart]) -> Result<Vec<FitIssue>> {
                 .any(|&g| parts[b].inside_wall(local(b, g), TOL))
                 || samples[b]
                     .iter()
-                    .any(|&g| parts[a].inside_wall(local(a, g), TOL));
+                    .any(|&g| parts[a].inside_wall(local(a, g), TOL))
+                || thin_hit(a, b)
+                || thin_hit(b, a);
             if hit {
                 out.push(FitIssue {
                     kind: "overlap",
@@ -855,11 +899,18 @@ fn nearest_stack(stock: &[SpacerStock], need: f64) -> Option<(Vec<String>, f64)>
     best.map(|(_, n, s)| (n, s))
 }
 
-/// 部品の壁の面の上の点（部品の座標）: 輪ごとに内外の円柱の面と両端の輪の面
-fn wall_points(p: &MechPart, n: usize) -> Vec<V3> {
+/// 部品の壁の面の上の点（部品の座標）: 輪ごとに内外の円柱の面と両端の輪の面。`cuts`（部品の座標の z）があれば、
+/// 代わりに、輪をそこで切った区間ごとの真ん中の断面
+fn wall_points(p: &MechPart, n: usize, cuts: &[f64]) -> Vec<V3> {
     let mut v = Vec::new();
-    for q in p.profile() {
-        let zs = [q[0], 0.5 * (q[0] + q[1]), q[1]];
+    for q in p.body() {
+        let mut zs = vec![q[0], 0.5 * (q[0] + q[1]), q[1]];
+        if !cuts.is_empty() {
+            zs = vec![q[0], q[1]];
+            zs.extend(cuts.iter().filter(|z| **z > q[0] && **z < q[1]));
+            zs.sort_by(f64::total_cmp);
+            zs = zs.windows(2).map(|w| 0.5 * (w[0] + w[1])).collect();
+        }
         let rs = [q[2], 0.5 * (q[2] + q[3]), q[3]];
         for k in 0..n {
             let a = 2.0 * std::f64::consts::PI * k as f64 / n as f64;

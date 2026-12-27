@@ -1007,6 +1007,13 @@
           "description": "部品の名前",
           "type": "string"
         },
+        "necks": {
+          "description": "ねじでつないだ端の、外形より細い所（部品の z の範囲と半径）。オスのねじと、端より奥にあるねじの穴の前（半径 0 = 壁が無い）。\n[`fit_check`] の部品どうしの重なりだけが使う（描画・ケラレの外形は変えない）",
+          "items": {
+            "$ref": "#/$defs/Bore"
+          },
+          "type": "array"
+        },
         "offset": {
           "default": [
             0.0,

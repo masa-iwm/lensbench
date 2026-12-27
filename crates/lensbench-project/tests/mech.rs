@@ -606,6 +606,53 @@ fn after_chains_parts_with_threads() {
     }
 }
 
+/// ねじでつないだ組の、かみ合うねじの所は重なり（`overlap`）にしない。外形は部品の一番太い径の円柱なので、オスのねじの所も
+/// 太く見えていた（直す前は下の 4 組とも `overlap` が出る）。ねじの外で壁が本当に当たる組は出す
+#[test]
+fn screwed_threads_are_not_an_overlap() {
+    let run = |a: &str, b: &str| {
+        let p = Project::from_json(&format!(
+            r#"{{"wavelengths": [{{"um": 0.5876}}], "aperture": {{"type": "epd", "value": 10}},
+            "blocks": [{{"type": "stop", "id": "stop"}}, {{"type": "air", "t": 50}}],
+            "mechanics": [{{"name": "a", "mech": {a}}}, {{"name": "b", "after": "a", "mech": {b}}}]}}"#
+        ))
+        .unwrap();
+        let s = expand(&p, &env(), &ExpandOpts::default()).unwrap().system;
+        kinds(&s).iter().filter(|k| k.0 == "overlap").count()
+    };
+    // 前の 3 mm がオス、後ろの 7 mm がメスの筒（奥に径 24 の縁）
+    let tube = |male: f64, extra: &str| {
+        format!(
+            r#"{{"length": 12, "outer_diameter": 30.5, "bores": [{{"z0": 0, "z1": 5, "diameter": 24}}, {{"z0": 5, "z1": 12, "diameter": 26.3}}],
+            "front_thread": {{"thread": "SM1", "male": true, "length": {male}}},
+            "back_thread": {{"thread": "SM1", "male": false, "length": 7}}{extra}}}"#
+        )
+    };
+    let plate = |recess: f64| {
+        format!(
+            r#"{{"length": 9, "outer_diameter": 40.6, "outline": "square", "bores": [{{"z0": 0, "z1": 9, "diameter": 26.3}}],
+            "front_thread": {{"thread": "SM1", "male": false, "length": 6, "recess": {recess}}},
+            "back_thread": {{"thread": "SM1", "male": false, "length": 6, "recess": {recess}}}}}"#
+        )
+    };
+    let back_male = r#"{"length": 12, "outer_diameter": 30.5, "bores": [{"z0": 0, "z1": 12, "diameter": 24}],
+        "back_thread": {"thread": "SM1", "male": true, "length": 3}}"#;
+    assert_eq!(run(&tube(3.0, ""), &tube(3.0, "")), 0, "筒と筒");
+    assert_eq!(run(&plate(0.0), &tube(3.0, "")), 0, "角の板の後ろに筒");
+    assert_eq!(run(back_male, &plate(0.0)), 0, "後ろがオスの筒に角の板");
+    // メスのねじが端より 1 mm 奥にあれば、その分だけ深く入る
+    assert_eq!(run(&plate(1.0), &tube(3.0, "")), 0, "奥のねじ");
+    // オスのねじ 9 mm は、7 mm の穴の奥の縁に当たる
+    assert_eq!(run(&tube(3.0, ""), &tube(9.0, "")), 1, "穴より長いねじ");
+    // オスのねじ 3.048 mm が、2.159 mm の穴の奥の薄い縁（厚さ 0.635 mm）を突き抜ける。縁の奥は広い
+    let long_male = r#"{"length": 12.7, "outer_diameter": 17.78, "bores": [{"z0": 0, "z1": 12.7, "diameter": 11.43}],
+        "back_thread": {"thread": "SM05", "male": true, "length": 3.048}}"#;
+    let lipped = r#"{"length": 7.62, "outer_diameter": 30.48, "bores": [{"z0": 0, "z1": 2.159, "diameter": 13.589},
+        {"z0": 2.159, "z1": 2.794, "diameter": 11.43}, {"z0": 2.794, "z1": 7.62, "diameter": 16}],
+        "front_thread": {"thread": "SM05", "male": false, "length": 2.159}}"#;
+    assert_eq!(run(long_male, lipped), 1, "薄い縁を突き抜けるねじ");
+}
+
 /// `reversed`: 裏返して置く（両端のねじも入れ替わる）。裏返したチューブの後ろのオスに、前がメスのケージ板をつなぐ
 #[test]
 fn reversed_tube_connects_to_cage_plate() {

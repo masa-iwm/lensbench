@@ -896,6 +896,7 @@ impl MechSpec {
             fold_with: String::new(),
             open_front: self.incidence.is_some(),
             seat_kind: SeatKind::Fixed,
+            necks: Vec::new(),
         }
     }
 }

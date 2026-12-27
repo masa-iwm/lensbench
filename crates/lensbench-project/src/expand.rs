@@ -1030,40 +1030,25 @@ pub(crate) fn place_mechanics(
                 )
                 .into());
             }
-            let Some((prev, prev_spec)) = out
+            let Some(before) = out
                 .iter()
-                .zip(&specs)
-                .rev()
-                .find(|(p, _): &(&lensbench_core::mech::MechPart, _)| &p.name == prev_name)
+                .rposition(|p: &lensbench_core::mech::MechPart| &p.name == prev_name)
             else {
                 return Err(format!("{tag}: the after part {prev_name} is not before it").into());
             };
-            let (prev, prev_spec): (&lensbench_core::mech::MechPart, &MechSpec) = (prev, prev_spec);
-            let overlap = match (&prev_spec.back_thread, &spec.front_thread) {
-                (Some(a), Some(b)) => {
-                    if a.thread != b.thread || a.male == b.male {
-                        let kind = |t: &ThreadEnd| {
-                            if t.male {
-                                format!("{} male", t.thread)
-                            } else {
-                                format!("{} female", t.thread)
-                            }
-                        };
-                        warn.push(format!(
-                            "{tag}: the threads of the back end of {prev_name} ({why}) and the front end of {name} ({hint}) don't match",
-                            why = kind(a),
-                            hint = kind(b)
-                        ));
-                        0.0
-                    } else if b.male {
-                        b.length + a.recess
-                    } else {
-                        a.length + b.recess
-                    }
-                }
-                _ => 0.0,
-            };
+            let (prev, prev_spec): (&lensbench_core::mech::MechPart, &MechSpec) =
+                (&out[before], &specs[before]);
             let mut part0 = spec.part(&name, prev.surface, [0.0; 3], prev.tilt);
+            let ends = (&prev_spec.back_thread, &spec.front_thread);
+            let (overlap, necks) = match crate::screwed::join((prev, ends.0), (&part0, ends.1)) {
+                Ok(j) => j,
+                Err([why, hint]) => {
+                    warn.push(format!(
+                        "{tag}: the threads of the back end of {prev_name} ({why}) and the front end of {name} ({hint}) don't match"
+                    ));
+                    Default::default()
+                }
+            };
             let z = prev.z_range()[1] - overlap - part0.z_range()[0];
             use lensbench_core::math::{mm, rot};
             let r = mm(
@@ -1082,6 +1067,9 @@ pub(crate) fn place_mechanics(
             part0.holds = crate::held::faces(s, map, &m.holds, &tag, warn);
             part0.step = step_file;
             part0.step_flip = m.reversed;
+            let [on_prev, on_part] = necks;
+            out[before].necks.extend(on_prev);
+            part0.necks = on_part;
             fins.extend(crate::finish::mech(&part0.name, m));
             out.push(part0);
             specs.push(spec);
