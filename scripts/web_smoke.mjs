@@ -128,7 +128,7 @@ await page.evaluate(() => {
   const f = t => { window.__gap = Math.max(window.__gap, t - last); last = t; requestAnimationFrame(f); };
   requestAnimationFrame(f);
 });
-// 画面の今の様子（wasm の試験用の口 test_state、GAR-25）。画面は canvas なので DOM からは見えない。
+// 画面の今の様子（wasm の試験用の口 test_state）。画面は canvas なので DOM からは見えない。
 // index.html が読んだのと同じモジュール（ES モジュールは 1 回だけ読まれる）
 const state = (p = page) => p.evaluate(async () => JSON.parse((await import("./lensbench_web.js")).test_state()));
 // 操作（画面の操作の JSON）を入れる。形が合わず読めなければ誤りに足す（黙って進むと、待ちの時間切れだけが出て元が分からない）

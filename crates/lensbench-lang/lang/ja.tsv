@@ -3848,7 +3848,7 @@ the system has no surface before the image	システムに像面の手前の面�
 the {n} range must be two different finite values ({a} to {b})	{n} の範囲は違う 2 つの有限の値にします（{a} から {b}）
 the value is not finite	値が有限ではありません
 {n} more points can't be evaluated	ほかに {n} 点が評価できません
-# system report (report, #939)
+# system report (report)
 System report	システムのレポート
 File	ファイル
 Date	日付
@@ -3987,7 +3987,7 @@ Notes	注意
 the prescription result has another type	prescription の結果の型が違います
 no analysis {name}	解析 {name} がありません
 
-# element drawings (drawing, #939)
+# element drawings (drawing)
 Left surface	左の面
 Right surface	右の面
 Material	材料

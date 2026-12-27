@@ -66,7 +66,7 @@
     結果の `TypedDict`（`_MtfResult`・`_PsfResult`・`_Cardinal`・`_Rms`・`_MechCheck` など）は消した（返り値の型は `dict[str, Any]`）
   - `System.analyze`・`analyze_file` は `run`・`run_file` の別名（`raw=True` の前と同じリスト）として残し、呼ぶと `DeprecationWarning`。
     次の major で消す
-  - 今までの非推奨の期間（1 つの minor 版・30 日）を置かずに置き換えた（Issue #1582 の決定。手書きと登録簿で 2 つの定義を持たない）
+  - 今までの非推奨の期間（1 つの minor 版・30 日）を置かずに置き換えた（手書きと登録簿で 2 つの定義を持たない）
 - **2.15**: `System.analyze`・`analyze_file` に `figure`（結果に図の記述を足す）、`lensbench.plot_figure`（図の記述を matplotlib で描く）を足した
 - **2.14**: `System.optimize` にどの面を非球面にするかの探索（`best_asphere`）の引数と返り値の `best_asphere` を足した
 - **2.13**: `System.optimize` に Hammer（`hammer`、良い解を大きく振っては詰めることを繰り返す大域の探索）の引数と返り値の `hammer` を足した

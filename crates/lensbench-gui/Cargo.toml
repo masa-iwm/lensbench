@@ -8,8 +8,8 @@ repository.workspace = true
 # eframe 0.37 が 1.95 を要る
 rust-version.workspace = true
 # 試験は lib の中だけ（結合試験の exe を作らない）。GUI は葉のクレートなので、結合試験を置くと試験のために lib を
-# 普通のビルドと試験のビルドの 2 回組むことになる（#1576）。tests/argform_titles.rs は lib の試験が #[path] で取り込み、
-# 非公開 CI は lensbench-pubtest-gui が同じファイルを結合試験として回す
+# 普通のビルドと試験のビルドの 2 回組むことになる。tests/argform_titles.rs は lib の試験が #[path] で取り込み、
+# 非公開側の CI は同じファイルを結合試験として回す
 autotests = false
 
 
