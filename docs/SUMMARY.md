@@ -19,6 +19,7 @@
   - [カタログレンズの差し替え](swap.md)
   - [照合試験（verify）](verify.md)
 - [プロジェクトファイル](project-file.md)
+  - [特許の処方から始める](lens-table.md)
 - [コーティングの実測表とモデル](coatings.md)
 - [別アプリとの解析ループ（serve・watch）](serve.md)
 - [Python から使う](python-guide.md)

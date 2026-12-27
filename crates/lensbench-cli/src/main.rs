@@ -23,6 +23,7 @@ mod merge_cmd;
 mod motion_cmd;
 mod progress;
 mod report_cmd;
+mod table_cmd;
 mod text_out;
 mod thermal_cmd;
 pub(crate) use error::AppError;
@@ -142,6 +143,7 @@ enum Cmd {
     },
     MakeThermal(thermal_cmd::MakeThermalArgs),
     MergeStates(merge_cmd::MergeStatesArgs),
+    FromTable(table_cmd::FromTableArgs),
     /// Write the system to .zmx (an expanded project, etc.)
     ///
     /// A project with two or more states is written with every state as a configuration (--state writes only that one). With --beam-paths, --states, --beams or --cfgs, put one configuration per item into a multi-configuration .zmx. Values that differ go into the multi-configuration table (THIC, CRVT, APER, YFIE, etc.); if the surfaces themselves differ (BS paths, etc.), each configuration ignores the surfaces of the others with IGNR
@@ -788,6 +790,7 @@ fn execute(cmd: Cmd) -> Result<(bool, Value), AppError> {
         }
         Cmd::MakeThermal(a) => (a.c.json, thermal_cmd::make_thermal(&a)?),
         Cmd::MergeStates(a) => (a.json, merge_cmd::merge_states(&a)?),
+        Cmd::FromTable(a) => (a.json, table_cmd::from_table(&a)?),
         Cmd::Zmx { c, sel, out } => {
             let (names, _) = config_sel::write_zmx(&c, &sel, &out)?;
             (

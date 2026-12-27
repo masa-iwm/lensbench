@@ -30,6 +30,7 @@ pub(crate) mod gap_keep;
 pub mod group_edit;
 pub mod gui_view;
 pub mod i18n;
+pub mod lens_table;
 pub mod merge_states;
 pub mod names;
 pub mod port_edit;

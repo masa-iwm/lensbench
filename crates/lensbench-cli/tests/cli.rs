@@ -1228,6 +1228,46 @@ fn files_of_positions_merge_into_states() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// マニュアルの「特許の処方から始める」の例の表が、そのまま読める。書いてある値と合い、読まなかった行は警告になる
+#[test]
+fn a_lens_table_becomes_a_project() {
+    let dir = std::env::temp_dir().join(format!("lensbench-table-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let page = include_str!("../../../docs/lens-table.md");
+    let table = page.split("```text\n").nth(1).unwrap();
+    let table = table.split("```").next().unwrap();
+    let file = |name: &str| dir.join(name).to_str().unwrap().to_string();
+    let (text, out) = (file("made up.txt"), file("lens.json"));
+    std::fs::write(
+        &text,
+        table.replace("[各種データ]", "[各種データ]\n単位 1 mm"),
+    )
+    .unwrap();
+    let (ok, o, err) = run(&["from-table", &text, "--out", &out, "--json"]);
+    assert!(ok, "{err}");
+    assert!(err.contains("was not read: 単位 1 mm"), "{err}");
+    let o: serde_json::Value = serde_json::from_str(&o).unwrap();
+    assert_eq!(o["states"], serde_json::json!(["無限遠", "近距離"]));
+    for c in o["checks"].as_array().unwrap() {
+        for x in c["items"].as_array().unwrap() {
+            assert_eq!(x["differs"], false, "{x}");
+        }
+        assert!(
+            c["paraxial_image_shift"].as_f64().unwrap().abs() < 0.02,
+            "{c}"
+        );
+    }
+    for state in ["無限遠", "近距離"] {
+        let (ok, _, err) = run(&["spot", &out, "--state", state]);
+        assert!(ok, "{err}");
+    }
+    // 絞りの印が無ければ、理由を出して断る
+    std::fs::write(&text, table.replace("(絞り)", "")).unwrap();
+    let (ok, _, err) = run(&["from-table", &text, "--out", &out]);
+    assert!(!ok && err.contains("no aperture stop found"), "{err}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn layout_and_rays_follow_the_state() {
     // 状態で群を動かすと、レイアウトの大きさと光線の交点が変わる

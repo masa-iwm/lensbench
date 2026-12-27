@@ -179,7 +179,7 @@ let p = psf::psf(&sys, FieldSel::Index(0), Waves::All, PsfOpts::default())?;
   計算の条件の帯（`conditions`）、結果のボードのカード・組・比較の基準・文書の控え（`board`。カードの解析はレポートの並びの `AnalysisItem` と同じ型）も
   ここに置き、画面は描く前に番号へ直して読むだけ。ファイル・.zmx を開いて編集する
   文書にする所（`doc_open`、前の絞り・要素の id・先頭の空気）もここ。位置ごとに分かれた複数のファイルを 1 つの文書の
-  状態にまとめる所は `merge_states`（CLI の `merge-states` も使う）。元に戻す段の名前（`steps`、変わった所と前後の値）と、
+  状態にまとめる所は `merge_states`（CLI の `merge-states` も使う）、特許などの処方の表の文字から文書を作る所は `lens_table`（CLI の `from-table`）。元に戻す段の名前（`steps`、変わった所と前後の値）と、
   文書の行をレイアウトの 2D の図（lensbench-draw の `view2d`）の要素・寸法線に読み、図の上の動きを文書の量に直す所（`figure`）も持つ。編集している文書 1 つは `doc::Doc`（正のプロジェクト
   と見え方。開く・保存の形・操作を当てた文書）、開いている文書の並び（タブの次・前、最近のファイル、題、閉じる前に聞く文）は `docs`、
   保存する JSON と変更の印は `doc_save`。今の文書を替えるのは操作を当てる側（GUI）だけ

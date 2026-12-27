@@ -23,6 +23,7 @@ mod gap_keep;
 mod group_edit;
 mod gui_view;
 mod item_refusal;
+mod lens_table;
 mod mech_detach;
 mod merge_states;
 mod opened_docs;

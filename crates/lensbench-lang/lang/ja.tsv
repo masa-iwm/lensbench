@@ -4577,6 +4577,46 @@ no standard output	標準出力がありません
 a radius variable is flat in one configuration and curved in another (vary the curvature, c)	半径の変数の面が、平面の状態と曲面の状態の両方にあります（曲率 c を変数にしてください）
 surface {j}: the material is picked up from surface {k} (look for glasses for that surface)	面 {j}: 材料は面 {k} のピックアップです（近いガラスはその面で探してください）
 
+# lens prescription tables (from-table)
+Make a project from the text of a lens prescription table (a patent, or an Optical Bench text file)	レンズの処方の表（特許や Optical Bench のテキストファイル）の文字からプロジェクトを作る
+The text holds the surfaces (number, radius, thickness, nd, vd, diameter), the aspheric coefficients, and the values of each position: variable spaces (d5, d12, …), object distance (d0), focal length, F-number, image height. Copy the tables from a PDF or a spreadsheet one after another. Each position becomes a state. The glasses are model glasses. The paraxial values of the new system are compared with the values written in the table	文字は、面の表（番号・曲率半径・間隔・nd・νd・有効径）、非球面係数、位置ごとの値（可変間隔 d5・d12 など、物体距離 d0、焦点距離、F 値、像高）。PDF や表計算の表を順にコピーして並べる。位置ごとに状態になる。ガラスはモデルガラス。できたシステムの近軸の値を、表に書いてある値と比べる
+Text file of the tables (- reads the standard input)	表のテキストファイル（- は標準入力）
+Leave out the diameters of the table (by default they are the apertures of the surfaces)	表の有効径を使わない（デフォルトは面の開口にする）
+Meaning of the conic column: k (0 is a sphere), one-plus-k (1 is a sphere), or auto (k, unless every value is 1)	コーニック係数の列の意味: k（0 が球面）、one-plus-k（1 が球面）、auto（k。ただし値が全部 1 なら one-plus-k）
+no surface rows found (a row is: surface number, radius, thickness, nd, vd)	面の行がありません（行は 面の番号・曲率半径・間隔・nd・νd の順です）
+line {at}: refractive indices at the e line (ne) can't be read, only at the d line (nd): {}	{at} 行目: e 線の屈折率（ne）は読めません。d 線の屈折率（nd）だけ読めます: {}
+line {at}: a surface row after the image surface (paste one lens at a time): {}	{at} 行目: 像面の後に面の行があります（レンズは 1 本ずつ貼ってください）: {}
+line {at}: the radius can't be read: {text}	{at} 行目: 曲率半径を読めません: {text}
+line {at}: the thickness can't be read: {text}	{at} 行目: 間隔を読めません: {text}
+line {at}: the columns after the thickness can't be told apart (add a header row such as: No r d nd vd diameter): {text}	{at} 行目: 間隔の後の列を区別できません（No r d nd vd diameter のような題の行を足してください）: {text}
+line {at}: a number can't be read: {text}	{at} 行目: 数を読めません: {text}
+line {at}: the refractive index is out of range (1 to 5): {text}	{at} 行目: 屈折率が範囲（1〜5）の外です: {text}
+line {at}: surface {n} comes after surface {last}: {text}	{at} 行目: 面 {last} の次が面 {n} です: {text}
+line {at}: the partial dispersion ratio θgF is out of range (0.4 to 0.8): {text}	{at} 行目: 部分分散比 θgF が範囲（0.4〜0.8）の外です: {text}
+line {at}: the thickness is infinite: {text}	{at} 行目: 間隔が無限大です: {text}
+there are aspheric coefficients for surface {f}, but the surface table has no surface {f}	面 {f} の非球面係数がありますが、面の表に面 {f} がありません
+surface {} is marked as aspheric, but has no aspheric coefficients	面 {} に非球面の印がありますが、非球面係数がありません
+the object distance can't be found from the object to image distance (add the back focus or the object distance)	撮影距離から物体距離を求められません（バックフォーカスか物体距離を足してください）
+line {at}: d{d} has {} values but the other spaces have {n}	{at} 行目: d{d} の値は {} 個ですが、ほかの間隔は {n} 個です
+Every conic value is 1, so they are read as 1 + K (spheres)	コーニック係数の値がすべて 1 なので、1 + K（球面）と読みました
+κ is read as the conic constant K (0 is a sphere). If the formula of the patent has 1 − κ(y/r)², choose 1 + K	κ はコーニック係数 K（0 が球面）と読みました。特許の式が 1 − κ(y/r)² なら、1 + K を選んでください
+{}: aspheric terms up to order {top} can't be used (up to {limit} here)	{}: {top} 次の非球面の項は使えません（ここで使えるのは {limit} 次までです）
+{}: the thickness of the glass is missing or variable	{}: ガラスの厚みが無いか、可変になっています
+{}: the thickness is missing	{}: 間隔がありません
+the stop row	絞りの行
+no aperture stop found (write AS or 絞り in its row)	絞りがありません（絞りの行に AS か 絞り と書いてください）
+{n} rows are marked as the aperture stop	絞りの印が {n} 行にあります
+the aperture stop in the air must be flat	空気中の絞りは平面でなければなりません
+the last surface has a glass after it (a row is missing?)	最後の面の後ろがガラスです（行が足りないかもしれません）
+the variable space d{d} has no value for position {}	可変間隔 d{d} の、{} 番目の位置の値がありません
+the variable space d{d} is infinite	可変間隔 d{d} が無限大です
+position {}: the object distance is {d}	{} 番目の位置: 物体距離が {d} です
+The object distance of a close position is computed from its magnification	近距離の物体距離は、倍率から計算しました
+the back focus can't be computed (the light after the last surface is parallel)	バックフォーカスを計算できません（最後の面の後の光が平行です）
+The image plane is at the paraxial image (the table has no back focus)	像面を近軸像の位置に置きました（表にバックフォーカスがありません）
+the F-number is missing (add a line such as: F-number 2.8)	F 値がありません（F-number 2.8 のような行を足してください）
+Only the axis is in the fields (the table has no image height)	視野は軸上だけです（表に像高がありません）
+line {line} was not read: {text}	{line} 行目は読みませんでした: {text}
 # 動きの位置（--at、serve の motion_at）と絞り
 {t}: a position is NAME=VALUE (such as iris=5.6)	{t}: 位置は 名前=値 で書いてください（例 iris=5.6）
 at must be an object of motion names and positions (a number, or null for infinity), such as {"iris": 5.6}	at は動きの名前と位置（数。無限遠は null）のオブジェクトで書いてください（例 {"iris": 5.6}）

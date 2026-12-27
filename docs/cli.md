@@ -79,6 +79,7 @@ lensbench zmx      project.json --beam-paths all --out paths.zmx     # 経路ご
 lensbench zmx-beams paths.zmx --out project.json                    # 腕ごとのコンフィグの .zmx を BS と往路を戻るミラーのプロジェクトに（コンフィグ k が光束 C<k>）
 lensbench motion zoom.json --write zoom.json   # 状態からズーム・フォーカスの動きの表を作る（zoom.md）
 lensbench merge-states wide.zmx mid.zmx tele.zmx --out zoom.json   # 位置ごとに分かれたファイルを 1 つのプロジェクトの状態にまとめる
+lensbench from-table patent.txt --out lens.json                    # 特許の処方の表（Optical Bench のテキストも）から状態つきのプロジェクトを作る
 lensbench layout   project.json --beams all --out beams.svg          # プロジェクトの光束（beams）を重ねて描く
 lensbench beams    project.json                                      # 光束の表（透過・けられ・主光線の光路長と参照との差）
 lensbench power-budget project.json                                  # 光量の通し計算（光源のパワーをブロックごと・センサの画素の電子数まで）
@@ -108,6 +109,9 @@ T・R、状態 `Config k`）。コンフィグごとの絞りは状態の `set` 
 あるファイルは、その 1 つごとに状態にする。まとめた後の状態ごとのシステムが元のファイルと同じことを確かめてから書く。要素の数・種類や
 面の数が違う、ソルブやピックアップ・インポートの中の群の数・コーティングのファイルが違うなど、状態で持てない違いがあるときは、どこが違うかを出してエラーにする。
 システムの結果を変えないもの（名前、最適化などの設計の設定、変数の範囲、部品表の欄、画面の設定）は 1 つ目のファイルのものだけを残す。
+
+**特許の処方の表から（from-table）**: 面の表・非球面係数・可変間隔の表の文字から、状態つきのプロジェクトを作る。書き方と、作ったシステムの
+確かめ方は[特許の処方から始める](lens-table.md)。
 
 **絞りの位置（`--at iris=5.6`）**: ファイルを変えずに、システムを F/5.6 まで絞って解析する。.zmx・システムファイル・プロジェクトのどれにも使える。
 

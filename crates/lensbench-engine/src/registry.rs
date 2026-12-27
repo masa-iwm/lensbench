@@ -13,6 +13,7 @@ pub const RESERVED: &[&str] = &[
     "convert",
     "make-thermal",
     "merge-states",
+    "from-table",
     "zmx",
     "zmx-beams",
     "optimize",
