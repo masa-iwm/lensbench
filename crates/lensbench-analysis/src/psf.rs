@@ -326,7 +326,7 @@ pub fn psf_with(
 }
 
 /// 1 波長 w の [`psf`]。瞳の格子が自動で、上限 [`PSF_PUPIL_CAP`] でも隣り合う標本の位相差が π/2 を超える（自動の格子が
-/// 上限を超える）なら、PSF を求めずに None（像の模擬はそこを幾何 PSF にする）
+/// 上限を超える）なら、PSF を求めずに None（イメージシミュレーションはそこを幾何 PSF にする）
 pub(crate) fn psf_unless_undersampled(
     s: &System,
     field: FieldSel,

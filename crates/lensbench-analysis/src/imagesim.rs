@@ -1,4 +1,4 @@
-//! 像の模擬（OpticStudio の Image Simulation 相当）: 物体の視野に置いた画像を、画角ごとの回折 PSF・歪曲・
+//! イメージシミュレーション（OpticStudio の Image Simulation 相当）: 物体の視野に置いた画像を、画角ごとの回折 PSF・歪曲・
 //! 相対照度（周辺光量）・波長ごとの位置（倍率色収差）をかけて像面の検出器の画素に写す。
 //!
 //! 1. 元の画像は中心の視野（[`ImageSimOpts::center_field`]、既定は軸上）に置き、画像の高さ（全体）が
@@ -127,7 +127,7 @@ pub fn rotate(im: &SimImage, r: Rotate) -> SimImage {
     }
 }
 
-/// 像の模擬の設定
+/// イメージシミュレーションの設定
 #[derive(Debug, Clone)]
 pub struct ImageSimOpts {
     /// 元の画像の高さ（全体）[視野の単位]
@@ -191,7 +191,7 @@ pub struct SimImage {
     pub channels: Vec<Vec<f64>>,
 }
 
-/// 像の模擬の結果
+/// イメージシミュレーションの結果
 #[derive(Debug, Clone)]
 pub struct ImageSimOut {
     /// 検出器の像（行 0 が像面の +y、列 0 が −x）
@@ -235,7 +235,7 @@ fn hat(t: f64, k: usize, n: usize) -> f64 {
     (1.0 - (t - k as f64).abs()).max(0.0)
 }
 
-/// 像の模擬
+/// イメージシミュレーション
 pub fn image_sim(s: &System, src: &SimImage, o: &ImageSimOpts) -> Result<ImageSimOut> {
     let mut r = sim(s, src, o)?;
     r.image = flip(&r.image, o.flip_image);

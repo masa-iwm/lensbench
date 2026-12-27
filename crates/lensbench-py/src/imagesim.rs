@@ -1,4 +1,4 @@
-//! 像の模擬（NumPy の配列を受けて返す）
+//! イメージシミュレーション（NumPy の配列を受けて返す）
 
 use lensbench_analysis::imagesim::{
     self as core, Aberrations, Flip, ImageSimOpts, Rotate, SimImage,

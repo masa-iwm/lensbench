@@ -470,7 +470,7 @@ pub struct Image {
     /// 値が波面 [waves] で、描く側が参照球との干渉縞でも見せてよい
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub fringes: bool,
-    /// 色そのもの（w × h の [r, g, b]、0〜1。像の模擬の RGB）。あれば values・色の表の代わりに塗る（色の帯なし）
+    /// 色そのもの（w × h の [r, g, b]、0〜1。イメージシミュレーションの RGB）。あれば values・色の表の代わりに塗る（色の帯なし）
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub rgb: Vec<[f64; 3]>,
     /// 色の範囲の最小の幅（値の違いがこれより細かければ丸めの誤差なので、色の差にしない。0 なら決めない）

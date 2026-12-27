@@ -6,9 +6,9 @@ cancelled	中断しました
 
 # words used inside other messages
 PSF result table of {rows_n} points	PSF の結果の表 {rows_n} 点
-image simulation	像の模擬
-image simulation: images per PSF grid point	像の模擬: PSF のグリッド点ごとの像
-image simulation: convolution grid	像の模擬: 畳み込みのグリッド
+image simulation	イメージシミュレーション
+image simulation: images per PSF grid point	イメージシミュレーション: PSF のグリッド点ごとの像
+image simulation: convolution grid	イメージシミュレーション: 畳み込みのグリッド
 PSF pupil grid {need}	PSF の瞳のグリッド {need}
 PSF pupil grid {np}	PSF の瞳のグリッド {np}
 Huygens PSF pupil grid {np}	Huygens PSF の瞳のグリッド {np}
@@ -300,7 +300,7 @@ settings of {}: {e}	{} の設定: {e}
 results of {}: {e}	{} の結果: {e}
 internal: plugin setting {k} has no default	内部エラー: プラグインの設定 {k} にデフォルトがありません
 internal: default of plugin setting {k} is {v:?}	内部エラー: プラグインの設定 {k} のデフォルトが {v:?} です
-image simulation: geometric PSF pupil grid {n}	像の模擬: 幾何の PSF の瞳のグリッド {n}
+image simulation: geometric PSF pupil grid {n}	イメージシミュレーション: 幾何の PSF の瞳のグリッド {n}
 the number of rim points must be even and 8 or more ({n})	縁の点の数は 8 以上の偶数にしてください（{n}）
 
 # engine
@@ -2020,7 +2020,7 @@ swap_search write: no set was evaluated	swap_search の write: 評価した組�
 
 # warnings and notes
 the sensor of the detector is not used: {e}	検出器のセンサは使いません: {e}
-detector {}: the pixels are {} × {} µm; the image simulation uses square pixels of {} µm	検出器 {}: 画素が {} × {} µm です。像の模擬は {} µm の正方形の画素で計算します
+detector {}: the pixels are {} × {} µm; the image simulation uses square pixels of {} µm	検出器 {}: 画素が {} × {} µm です。イメージシミュレーションは {} µm の正方形の画素で計算します
 sensor {}: the diagonal {} mm is larger than the image circle {} mm (twice the largest chief ray height on the image surface); the corners of the sensor get no image of the fields	センサ {}: 対角 {} mm がイメージサークル {} mm（像面の主光線の高さの最大の 2 倍）より大きいです。センサの隅には視野の像が来ません
 lensbench run: {cmd} (Python: {py})	lensbench run: {cmd}（Python: {py}）
 lensbench run: {cmd} (Python: {py}, threads {n})	lensbench run: {cmd}（Python: {py}、スレッド {n}）
@@ -2262,7 +2262,7 @@ fiber coupling: the phase changes by {:.2} rad between neighboring grid points (
 {e} [{unit}]	{e} [{unit}]
 Sequential ray tracing and analysis	順次光線追跡と解析
 Number of threads for tracing and analysis (1 runs serially; if omitted, LENSBENCH_THREADS, otherwise RAYON_NUM_THREADS on all cores). Results do not depend on the thread count	追跡・解析のスレッド数（1 で逐次。省くと LENSBENCH_THREADS、なければ全コアで RAYON_NUM_THREADS が効く）。結果はスレッド数によらず同じ
-Trace every pupil sample of the FFT PSF, encircled energy, line spread and image simulation instead of interpolating the OPD from a coarse grid (for verification; the interpolation differs by at most 1e-6 waves at the cell midpoints)	FFT の PSF・包囲エネルギー・線像・像の模擬で、瞳の OPD を粗いグリッドから補間せず標本を全部追う（照合用。補間との差は区間の中点で 1e-6 波以下）
+Trace every pupil sample of the FFT PSF, encircled energy, line spread and image simulation instead of interpolating the OPD from a coarse grid (for verification; the interpolation differs by at most 1e-6 waves at the cell midpoints)	FFT の PSF・包囲エネルギー・線像・イメージシミュレーションで、瞳の OPD を粗いグリッドから補間せず標本を全部追う（照合用。補間との差は区間の中点で 1e-6 波以下）
 Write the system	システムをエクスポート
 A .zmx file, or a project file (.json) built from blocks	.zmx ファイル、またはブロックで組んだプロジェクトファイル（.json）
 Folders to search for glass catalogs (more than one allowed; LENSBENCH_GLASSCAT is also used)	ガラスカタログを探すフォルダ（複数可。LENSBENCH_GLASSCAT も使う）
@@ -3332,17 +3332,17 @@ the waist radius must be positive ({})	ウエストの半径は正の値にし�
 M² must be 1 or more ({})	M² は 1 以上にしてください（{}）
 the distance to the waist must be finite	ウエストまでの距離は有限の値にしてください
 the paraxial trace fails at surface {j} (the beam can't be carried)	面 {j} で近軸の追跡が失敗しました（ビームを運べません）
-image simulation: the source image is empty or its channels have the wrong size	像の模擬: 元の画像が空か、チャンネルの大きさが違います
-image simulation: the source image must be gray (1 channel) or RGB (3 channels)	像の模擬: 元の画像はグレー（1 チャンネル）か RGB（3 チャンネル）にしてください
-image simulation: field height {} must be positive	像の模擬: 視野の高さ {} は正にしてください
-image simulation: PSF grid {:?} must be 1 or more and the map grid {} 2 or more	像の模擬: PSF のグリッド {:?} は 1 以上、歪曲のグリッド {} は 2 以上にしてください
-image simulation: an RGB image needs 3 wavelengths (or give the channel wavelengths)	像の模擬: RGB の画像には波長が 3 つ要ります（またはチャンネルの波長を指定してください）
-image simulation: can't trace the chief ray of field ({:.4}, {:.4}) (normalized); reduce the field height	像の模擬: 視野 ({:.4}, {:.4})（正規化）の主光線を追跡できません。視野の高さを小さくしてください
-image simulation: detector pixel {p}	像の模擬: 検出器の画素 {p}
-image simulation: detector size {w1} × {h1}	像の模擬: 検出器の大きさ {w1} × {h1}
+image simulation: the source image is empty or its channels have the wrong size	イメージシミュレーション: 元の画像が空か、チャンネルの大きさが違います
+image simulation: the source image must be gray (1 channel) or RGB (3 channels)	イメージシミュレーション: 元の画像はグレー（1 チャンネル）か RGB（3 チャンネル）にしてください
+image simulation: field height {} must be positive	イメージシミュレーション: 視野の高さ {} は正にしてください
+image simulation: PSF grid {:?} must be 1 or more and the map grid {} 2 or more	イメージシミュレーション: PSF のグリッド {:?} は 1 以上、歪曲のグリッド {} は 2 以上にしてください
+image simulation: an RGB image needs 3 wavelengths (or give the channel wavelengths)	イメージシミュレーション: RGB の画像には波長が 3 つ要ります（またはチャンネルの波長を指定してください）
+image simulation: can't trace the chief ray of field ({:.4}, {:.4}) (normalized); reduce the field height	イメージシミュレーション: 視野 ({:.4}, {:.4})（正規化）の主光線を追跡できません。視野の高さを小さくしてください
+image simulation: detector pixel {p}	イメージシミュレーション: 検出器の画素 {p}
+image simulation: detector size {w1} × {h1}	イメージシミュレーション: 検出器の大きさ {w1} × {h1}
 rgb_waves {v:?}: give 3 wavelength numbers from 1	rgb_waves {v:?}: 波長の番号（1 から）を 3 つ指定してください
 {}: the extension must be png or json	{}: 拡張子は png・json のどれか
-Image simulation: a source image through the system's diffraction PSF, distortion and relative illumination	像の模擬: 元の画像にシステムの回折 PSF・歪曲・相対照度をかける
+Image simulation: a source image through the system's diffraction PSF, distortion and relative illumination	イメージシミュレーション: 元の画像にシステムの回折 PSF・歪曲・相対照度をかける
 Places the source image (PNG; gray uses all weighted wavelengths, RGB one wavelength per channel) in the object field and images it onto a detector, as OpticStudio's Image Simulation: chief ray image positions (distortion and lateral color), relative illumination, and the FFT PSF on a grid of fields (interpolated between the grid points; FFT convolution). Brightness 1 is the on-axis value of an unaberrated uniform source of 1. --save writes the detector image as PNG (16 bit) or JSON	元の画像（PNG。グレーはウェイトのある全波長、RGB はチャンネルごとに 1 波長）を物体の視野に置き、検出器に写します（OpticStudio の Image Simulation 相当）: 主光線の像点（歪曲・倍率色収差）、相対照度、視野のグリッドの FFT PSF（グリッドの点の間は補間、FFT で畳み込み）。明るさ 1 は、収差のない一様な元の画像（値 1）の軸上の値。--save で検出器の像を PNG（16 bit）か JSON に書きます
 Source image (PNG, gray or RGB; a built-in 512 × 512 grid chart if omitted)	元の画像（PNG、グレーか RGB。省略で組み込みの 512 × 512 のグリッドの図）
 Full height of the source image in field units (√2 × the largest field if omitted, so that the corners reach the largest field, as in OpticStudio). The image is centered on the axis (or on the field given by field); row 0 (top) is +y	元の画像の高さ（全体）[視野の単位]（省略で最大の視野の √2 倍。角が最大の視野に届く。OpticStudio と同じ）。画像の中心は光軸（field を与えるとその視野）、行 0（上）が +y
@@ -3366,7 +3366,7 @@ Gray only: wavelength number (from 1; all weighted wavelengths if omitted)	グ�
 wave: wavelength numbers are from 1	wave: 波長の番号は 1 から
 rotate {r}: give 0, 90, 180 or 270 degrees	rotate {r}: 0・90・180・270 度のどれかを指定してください
 field {n}: field numbers are from 1 ({nf} in all)	field {n}: 視野の番号は 1 から（全部で {nf}）
-image simulation: center field ({fcx}, {fcy})	像の模擬: 中心の視野 ({fcx}, {fcy})
+image simulation: center field ({fcx}, {fcy})	イメージシミュレーション: 中心の視野 ({fcx}, {fcy})
 the paraxial stop radius is 0	近軸の絞りの半径が 0 です
 the chief ray (wavelength {}) stopped	主光線（波長 {}）が止まりました
 the paraxial focus is on the image surface (wavelength {})	近軸の焦点が像面の上にあります（波長 {}）
@@ -3416,9 +3416,9 @@ warning: {c}: the difference between the grid points is {worst:.1e}, above --tol
 Upper limit of the times the grid is made finer	グリッドを細かくし直す回数の上限
 Interpolation order of the model (0: the former, 4 neighboring wavelengths and a spline along β²; 4 to 12: polynomials through that many neighboring points along 1/λ and β², the ORDER line). 8 needs fewer points for the same accuracy	モデルの補間の点の数（0: 従来の、近い 4 波長と β² のスプライン。4〜12: 1/λ・β² とも近いその数の点の多項式で、ORDER 行）。8 なら同じ精度で点が少なくて済む
 coating fit: the interpolation order {} is not 0 or 4 to 12	コーティングのフィッティング: 補間の点の数 {} が 0 か 4〜12 ではありません
-image simulation: the chief ray doesn't reach the image at {dark} of {} points of the field map (vignetted); they are taken as dark	像の模擬: 写像のグリッドの {} 点のうち {dark} 点で主光線が像面に届きません（ケラレ）。その点は暗いものとします
-image simulation: {cut} of {} PSF grid points are fully vignetted; no light is taken from them	像の模擬: PSF のグリッドの {} 点のうち {cut} 点はすべてケラレます。その点からの光は取りません
-image simulation: the image of a source pixel has no size (afocal image space?); give the detector pixel	像の模擬: 元の画像の画素の像に大きさがありません（像空間がアフォーカル?）。検出器の画素の大きさを指定してください
+image simulation: the chief ray doesn't reach the image at {dark} of {} points of the field map (vignetted); they are taken as dark	イメージシミュレーション: 写像のグリッドの {} 点のうち {dark} 点で主光線が像面に届きません（ケラレ）。その点は暗いものとします
+image simulation: {cut} of {} PSF grid points are fully vignetted; no light is taken from them	イメージシミュレーション: PSF のグリッドの {} 点のうち {cut} 点はすべてケラレます。その点からの光は取りません
+image simulation: the image of a source pixel has no size (afocal image space?); give the detector pixel	イメージシミュレーション: 元の画像の画素の像に大きさがありません（像空間がアフォーカル?）。検出器の画素の大きさを指定してください
 Non-sequential trace: detector irradiance and power by ray path (reflections, ghosts)	非順次の追跡: 検出器の放射照度と光線の経路ごとのパワー（反射・ゴースト）
 Non-sequential ray trace in the scene of the objects of the system (lenses closed by their edges, mirrors, stops, mechanical parts and the image surface as a detector; for a project, the objects of all beams or beam splitter paths): the next surface is the nearest one, and the rays split into reflected and transmitted rays at each boundary (Fresnel with coatings, polarization, glass absorption). Surfaces, lens edges and mechanical parts can scatter (Lambert, Gauss, ABg) and opaque ones can reflect, by the finishes of the project or of the finishes file. The source is the pupil ray grid of each field, with the power of the rays from the emission of the project's light source (for example the Gaussian of a fiber), or from the pupil apodization of the system when there is no emission. Returns the detector irradiance [W/mm²], the table of ray paths (events in order) by detected power with the irradiance of each path, the energy budget and the detected branches of some source rays to draw on the layout	システムの物の場面（縁で閉じたレンズ・ミラー・絞り・機構部品と、検出器としての像面。プロジェクトはすべての光束か BS の経路の物）での非順次の光線追跡: 次の面は最も近い面で、光線は境界ごとに反射と透過に分かれる（コーティング込みの Fresnel、偏光、ガラスの吸収）。面・レンズの縁・機構部品は、プロジェクトか表面の仕上げのファイルの表面の仕上げで散乱（Lambert・Gauss・ABg）させ、光を通さない物は反射させられる。光源は視野ごとの瞳の光線のグリッドで、光線のパワーはプロジェクトの光源の出方（ファイバーのガウスなど）から、出方が無ければシステムの瞳のアポダイゼーションから決める。検出器の放射照度 [W/mm²]、検出したパワーの順の光線の経路（イベントの並び）の表と経路ごとの放射照度、エネルギーの収支、レイアウト図に描く一部の光源の光線の検出された枝を返す
 Field number of the source (from 1; all fields if omitted)	光源の視野の番号（1 始まり、省略で全視野）
@@ -4097,7 +4097,7 @@ Field number	視野の番号
 Footprint	フットプリント
 Grid distortion	グリッド歪曲
 Ideal (paraxial)	理想（近軸）
-Image simulation	像の模擬
+Image simulation	イメージシミュレーション
 Interferogram	干渉縞
 Irradiance	放射照度
 Irradiance [W/mm²]	放射照度 [W/mm²]

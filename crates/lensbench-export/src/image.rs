@@ -1,5 +1,5 @@
 //! 格子の画像（16 bit TIFF・32 bit float TIFF・16 bit PNG）。外部の画像ライブラリなしで、
-//! TIFF は非圧縮・ストリップ 1 本・リトルエンディアン、PNG は 16 bit グレー（像の模擬は 16 bit の RGB も、読むのは png の crate）。
+//! TIFF は非圧縮・ストリップ 1 本・リトルエンディアン、PNG は 16 bit グレー（イメージシミュレーションは 16 bit の RGB も、読むのは png の crate）。
 //! 画像の行 0 = 上 = y の最大（格子は行 0 = y の最小で渡す）。説明（JSON）は TIFF の ImageDescription にも入れる。
 
 use std::path::Path;

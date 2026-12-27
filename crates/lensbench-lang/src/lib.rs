@@ -158,7 +158,7 @@ mod tests {
             ),
             (
                 "image simulation: the chief ray doesn't reach the image (geometric PSF)",
-                "像の模擬: 主光線が像面に届きません（幾何 PSF）",
+                "イメージシミュレーション: 主光線が像面に届きません（幾何 PSF）",
             ),
             (
                 "the chief ray (wavelength 1) doesn't reach the image (surface 12, missed); no OPD reference",

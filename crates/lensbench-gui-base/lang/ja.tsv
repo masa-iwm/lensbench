@@ -1935,8 +1935,8 @@ Beam radius [{}]	ビーム半径 [{}]
 Beam radius	ビーム半径
 M²	M²
 Mixed-mode beam radius	混合モードのビーム半径
-Image simulation	像の模擬
-Image simulation: a source image through the diffraction PSF, distortion and relative illumination	像の模擬: 元の画像に回折 PSF・歪曲・相対照度をかけた像
+Image simulation	イメージシミュレーション
+Image simulation: a source image through the diffraction PSF, distortion and relative illumination	イメージシミュレーション: 元の画像に回折 PSF・歪曲・相対照度をかけた像
 Source image	元の画像
 Field height	視野の高さ
 PSF grid x	PSF のグリッド x

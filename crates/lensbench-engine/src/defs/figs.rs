@@ -1,4 +1,4 @@
-//! engine の解析の図の記述（[`lensbench_analysis::figure`]）: 干渉縞・簡易 POP と系をまたぐ POP・像の模擬。
+//! engine の解析の図の記述（[`lensbench_analysis::figure`]）: 干渉縞・簡易 POP と系をまたぐ POP・イメージシミュレーション。
 //! 結果は JSON の形（鍵の名前）で読む（GUI・serve・Python の結果と同じ）。
 
 use lensbench_analysis::figure::{
@@ -324,7 +324,7 @@ pub fn pop(v: &Value, fx: &FigureCx) -> Option<Figure> {
     Some(f.warnings(&warnings(v)))
 }
 
-/// 像の模擬: 検出器の像（グレーは白黒の色の図、RGB はそのままの色）。channels はチャンネルごとの行優先（行 0 が上）
+/// イメージシミュレーション: 検出器の像（グレーは白黒の色の図、RGB はそのままの色）。channels はチャンネルごとの行優先（行 0 が上）
 pub fn image_sim(
     (w, h): (usize, usize),
     pixel: f64,
@@ -497,7 +497,7 @@ pub fn irradiance(v: &Value, fx: &FigureCx) -> Option<Figure> {
     Some(f.warnings(&warnings(v)))
 }
 
-/// 像の模擬の JSON（width・height・pixel・center・image）から
+/// イメージシミュレーションの JSON（width・height・pixel・center・image）から
 pub fn image_sim_json(v: &Value, fx: &FigureCx) -> Option<Figure> {
     let ch: Vec<Vec<f64>> = v["image"]
         .as_array()

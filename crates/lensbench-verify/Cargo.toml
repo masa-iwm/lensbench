@@ -33,5 +33,5 @@ name = "it"
 path = "tests/it.rs"
 
 [dev-dependencies]
-# 像の模擬の基準（OpticStudio の PNG）を読む
+# イメージシミュレーションの基準（OpticStudio の PNG）を読む
 lensbench-export = { path = "../lensbench-export" }

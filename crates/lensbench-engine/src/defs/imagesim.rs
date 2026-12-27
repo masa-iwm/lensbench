@@ -1,4 +1,4 @@
-//! 像の模擬（OpticStudio の Image Simulation 相当）: PNG を読んで写し、PNG・JSON に書く
+//! イメージシミュレーション（OpticStudio の Image Simulation 相当）: PNG を読んで写し、PNG・JSON に書く
 
 use std::path::{Path, PathBuf};
 
@@ -50,7 +50,7 @@ impl From<FlipP> for Flip {
     }
 }
 
-/// 像の模擬の設定
+/// イメージシミュレーションの設定
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub(super) struct ImageSimParams {
@@ -125,7 +125,7 @@ impl Default for ImageSimParams {
     }
 }
 
-/// 像の模擬の結果
+/// イメージシミュレーションの結果
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub(super) struct ImageSimResult {
     pub width: usize,

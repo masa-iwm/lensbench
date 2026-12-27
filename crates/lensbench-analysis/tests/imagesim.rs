@@ -1,4 +1,4 @@
-//! 像の模擬（[`image_sim`]）: 明るさの単位・PSF の和・歪曲の向き・RGB のチャンネル
+//! イメージシミュレーション（[`image_sim`]）: 明るさの単位・PSF の和・歪曲の向き・RGB のチャンネル
 
 use lensbench_analysis::imagesim::{
     flip, image_sim, rotate, Aberrations, Flip, ImageSimOpts, Rotate, SimImage,
