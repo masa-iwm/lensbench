@@ -742,9 +742,9 @@ fn help_rows() -> Vec<Row> {
     v
 }
 
-/// 保存できるか（系のファイルを開いているか、要素があるか）
+/// 保存できるか（系のファイルを開いているか、要素か変えた設定があるか）
 pub fn can_save(h: &dyn Host) -> bool {
-    h.has_file() || !h.is_empty()
+    h.has_file() || !h.is_new()
 }
 
 /// この版で回せる実行の種類（並べる順。スクリプトはアプリ版だけ）

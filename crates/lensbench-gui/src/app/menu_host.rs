@@ -22,6 +22,10 @@ impl Host for App {
         self.c.d.doc.view().is_empty()
     }
 
+    fn is_new(&self) -> bool {
+        self.c.untouched()
+    }
+
     fn has_file(&self) -> bool {
         self.c.d.loc.file.is_some()
     }

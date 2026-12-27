@@ -458,3 +458,48 @@ fn marked_rows_act_together() {
     assert_eq!(gone(&["L1", "L3"]), " 5 G[L2] 13 L4 8");
     assert_eq!(gone(&["G", "L2"]), "L1 18 L4 8");
 }
+
+/// 群の最後の中身を外へ引く・消す・群を解くと、群が持っていた置き方と状態の値も消える。何が消えたかを文書が持ち、画面が
+/// 知らせる。群に何も無いとき・群が残るときは何も言わない
+#[test]
+fn settings_of_an_emptied_group_are_reported() {
+    use lensbench_docedit::doc::Doc;
+    use lensbench_docedit::doc_edit::remove_elem_ops;
+    use lensbench_project::doc_ops::DocOp;
+    let g = |id: &str, x: Vec<Value>| json!({"type": "group", "id": id, "blocks": x});
+    let blocks = json!([
+        lens("L1"),
+        air(5.0),
+        g("G", vec![lens("L2")]),
+        air(7.0),
+        g("H", vec![lens("L3")]),
+        air(8.0)
+    ]);
+    let st = json!({"states": [
+        {"name": "a", "set": {"G": {"shift": 1.0}}}, {"name": "b", "set": {"G": {"shift": 2.0}}}
+    ]});
+    let p = doc(blocks, st);
+    let d = Doc::new(p.clone(), &GuiView::default()).unwrap();
+    let mv = |ids: &[&str], to: Spot| {
+        let ids: Vec<String> = ids.iter().map(|s| s.to_string()).collect();
+        move_ops(&p, &GuiView::default(), &ids, &to).unwrap()
+    };
+    let want = [("G".to_string(), "shift in 2 states".to_string())];
+    let lost = |ops: &[DocOp]| d.apply(ops).unwrap().lost_groups;
+    assert_eq!(lost(&mv(&["L2"], after("L1"))), want);
+    assert_eq!(lost(&remove_elem_ops(&p, "L2").unwrap().unwrap()), want);
+    assert_eq!(lost(&[DocOp::Ungroup { group: "G".into() }]), want);
+    // 何も持たない群
+    assert!(lost(&mv(&["L3"], after("L1"))).is_empty());
+    // 群ごと動かす・名前を変えるのでは消えない
+    assert!(lost(&mv(&["G"], Spot::End)).is_empty());
+    let to = "K".to_string();
+    assert!(lost(&[DocOp::RenameBlock {
+        block: "G".into(),
+        to
+    }])
+    .is_empty());
+    // 続けて当てても残る（画面が読むまで）
+    let two = d.apply(&mv(&["L2"], after("L1"))).unwrap();
+    assert_eq!(two.apply(&[]).unwrap().lost_groups, want);
+}

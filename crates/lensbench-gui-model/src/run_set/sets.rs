@@ -214,6 +214,16 @@ pub fn dropped_mechs(names: &[String]) -> String {
     )
 }
 
+/// 無くなった群と、一緒に消えた置き方・状態の値 groups の知らせ
+pub fn lost_groups(groups: &[(String, String)]) -> String {
+    let of = |(g, what): &(String, String)| format!("{g} ({what})");
+    let l: Vec<String> = groups.iter().map(of).collect();
+    trf(
+        "Groups removed with their settings: {} (Ctrl+Z to undo)",
+        &[&l.join(", ")],
+    )
+}
+
 /// BS の分岐をやめたときに一緒に消えた、ほかの口の先の要素 ids の知らせ
 pub fn lost_elems(ids: &[String]) -> String {
     trf(

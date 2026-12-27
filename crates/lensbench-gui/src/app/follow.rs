@@ -10,6 +10,7 @@ impl Core {
         let ops = std::mem::take(&mut self.d.doc.renames);
         let dropped = std::mem::take(&mut self.d.doc.dropped);
         let gone = std::mem::take(&mut self.d.doc.lost);
+        let groups = std::mem::take(&mut self.d.doc.lost_groups);
         // Web 版の別の窓のパネルは元のタブの写し（元のタブが付け替えて送る）
         if self.d.popup_doc.copies.follower {
             return;
@@ -33,6 +34,9 @@ impl Core {
         }
         if !dropped.is_empty() {
             notes.push(lensbench_gui_model::run_set::sets::dropped_mechs(&dropped));
+        }
+        if !groups.is_empty() {
+            notes.push(lensbench_gui_model::run_set::sets::lost_groups(&groups));
         }
         if !lost.is_empty() {
             notes.push(self.lost_note(&lost));

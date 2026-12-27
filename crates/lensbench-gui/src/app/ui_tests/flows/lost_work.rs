@@ -166,3 +166,76 @@ fn flow_a_recording_outlives_a_cancelled_save() {
     d.menu(&["Edit", "Discard the recording"]);
     assert!(d.app().c.rec.is_none() && d.status_has("Discarded the recording"));
 }
+
+/// 部品の無い新しい文書でも、変えた設定は失われない: 瞳径を変えると印が付き、元に戻すと消え、閉じるときは聞き、保存して
+/// 開き直せる。新規・開くでも黙って捨てない（直す前は、要素が無ければ変更なしと見ていた）
+#[test]
+fn flow_settings_of_a_document_without_parts_are_not_lost() {
+    let dir = Dir::new("settings");
+    let to = dir.0.join("settings.json");
+    let mut d = Drive::quiet("settings only", Args::default());
+    let dia = |d: &Drive| d.app().c.d.doc.truth_ref().aperture.value;
+    let was = dia(&d);
+    assert!(!d.app().c.dirty() && d.app().c.d.doc.is_new());
+    // 言語を替える前に作った文書の名前は、変更に数えない
+    let named = |n: &str| {
+        let mut p = lensbench_docedit::doc_open::empty();
+        p.name = n.into();
+        lensbench_docedit::doc_open::is_new(&p)
+    };
+    assert!(named("Catalog lens system") && named("カタログレンズのシステム"));
+    assert!(!named("mine"));
+    d.press("Go to Aperture and stop");
+    d.type_into("Entrance pupil diameter [mm]", 0, "8");
+    d.settle_rest();
+    assert_eq!(dia(&d), 8.0);
+    assert!(d.app().c.dirty());
+    d.h.key_press_modifiers(CTRL, egui::Key::Z);
+    d.settle();
+    assert_eq!((dia(&d), d.app().c.dirty()), (was, false));
+    d.h.key_press_modifiers(CTRL, egui::Key::Y);
+    d.settle();
+    assert_eq!((dia(&d), d.app().c.dirty()), (8.0, true));
+    // 閉じるときに聞く
+    d.h.key_press_modifiers(CTRL, egui::Key::W);
+    d.settle();
+    assert!(d.asked());
+    d.h.key_press(egui::Key::Escape);
+    d.settle();
+    assert_eq!(dia(&d), 8.0);
+    // 別のファイルを開いても、このタブは残る
+    let id = d.app().c.d.id;
+    d.open_file(&root().join(P11));
+    assert_eq!(d.app().c.doc_count(), 2);
+    d.h.key_press_modifiers(CTRL, egui::Key::W);
+    d.settle();
+    assert_eq!((d.app().c.d.id, dia(&d)), (id, 8.0));
+    // 保存して開き直す
+    crate::files::answer_next(Some(to.clone()));
+    d.save_key();
+    assert!(to.is_file() && !d.app().c.dirty());
+    let v: Value = serde_json::from_slice(&std::fs::read(&to).unwrap()).unwrap();
+    assert_eq!(v["aperture"]["value"], 8.0);
+    d.h.key_press_modifiers(CTRL, egui::Key::W);
+    d.settle();
+    assert!(!d.asked() && d.app().c.d.doc.is_new());
+    d.open_file(&to);
+    assert_eq!((dia(&d), d.app().c.dirty()), (8.0, false));
+    // 開き直した後も書け、既定の値に戻しただけでも書ける。閉じるときの保存も
+    let file = || -> Value { serde_json::from_slice(&std::fs::read(&to).unwrap()).unwrap() };
+    for (v, close) in [(9.0, false), (5.0, false), (7.0, true)] {
+        d.press("Go to Aperture and stop");
+        d.type_into("Entrance pupil diameter [mm]", 0, &v.to_string());
+        assert!(d.app().c.dirty(), "{v}");
+        if close {
+            d.h.key_press_modifiers(CTRL, egui::Key::W);
+            d.settle();
+            d.press("Save and close");
+            assert!(d.app().c.d.loc.doc_path.is_none(), "still open");
+        } else {
+            d.save_key();
+            assert!(!d.app().c.dirty(), "{v}");
+        }
+        assert_eq!(file()["aperture"]["value"], v);
+    }
+}

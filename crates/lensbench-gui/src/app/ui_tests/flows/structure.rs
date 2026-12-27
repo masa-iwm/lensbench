@@ -1237,3 +1237,24 @@ fn flow_structure_several_rows() {
     d.undo();
     assert!(*d.app().c.d.doc.truth_ref() == start);
 }
+
+/// 群の最後の中身を外へ引くと、空になった群と一緒に、状態の表にあった群の移動も消える。何が消えたかを出し、Ctrl+Z で戻る
+#[test]
+fn flow_structure_an_emptied_group_says_what_went() {
+    const P17: &str = "examples/projects/P17_zoom_three_groups.json";
+    let mut d = Drive::quiet("emptied group", open(P17));
+    let start = d.app().c.d.doc.truth_ref().clone();
+    let first = d.ids()[0].clone();
+    let inner = d.ids().into_iter().find(|id| d.path_of(id) == ["G2"]);
+    d.drop_row(&inner.unwrap(), &first, 0.8);
+    assert!(!d.row_shown("G2"));
+    let states = &d.app().c.d.doc.truth_ref().states;
+    assert!(states.iter().all(|s| !s.set.contains_key("G2")));
+    let text = d.app().c.d.status.text.clone();
+    assert!(
+        text.contains("Groups removed with their settings: G2 (role zoom, shift in 3 states)"),
+        "{text}"
+    );
+    d.undo();
+    assert!(*d.app().c.d.doc.truth_ref() == start);
+}

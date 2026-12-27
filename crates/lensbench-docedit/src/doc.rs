@@ -42,6 +42,9 @@ pub struct Doc {
     pub renames: Vec<DocOp>,
     /// 要素を消した・群を解いた操作で、置く所が無くなって一緒に消えた機構部品の名前（[`dropped_mechs`]）。画面が知らせて空にする
     pub dropped: Vec<String>,
+    /// 要素を消した・動かした・群を解いた操作で無くなった群の名前と、一緒に消えた置き方・状態の値
+    /// （[`crate::group_edit::lost_groups`]）。画面が知らせて空にする
+    pub lost_groups: Vec<(String, String)>,
     /// 要素の編集で一緒に消えた要素の id（[`crate::port_edit::lost_elems`]）。画面が知らせて空にする
     pub lost: Vec<String>,
     /// 要素・群の名前の付け替えの跡。保存にも比べるのにも入らない
@@ -96,6 +99,7 @@ impl Doc {
             view,
             renames: Vec::new(),
             dropped: Vec::new(),
+            lost_groups: Vec::new(),
             lost: Vec::new(),
             trail: Trail::default(),
         }
@@ -104,6 +108,16 @@ impl Doc {
     /// 要素が 1 つも無い
     pub fn is_empty(&self) -> bool {
         self.base_rows().is_empty()
+    }
+
+    /// 新しい文書のまま（要素が無く、瞳径・波長・視野などの設定も変えていない）。閉じても失う物が無い
+    pub fn is_new(&self) -> bool {
+        let view = GuiView {
+            state: None,
+            beam: None,
+            ..self.view.clone()
+        };
+        view == GuiView::default() && doc_open::is_new(&self.project)
     }
 
     /// 基本の文書の行。段の名前はこの行から作る（今の状態を替えただけで要素の変更に見えない）
@@ -146,9 +160,11 @@ impl Doc {
         let rows = moved_rows(row_refs::moves_of(ops, &self.project, &p));
         let renames = ops.iter().filter(names).cloned().chain(rows);
         let dropped = dropped_mechs(ops, &self.project, &p);
+        let groups = crate::group_edit::lost_groups(ops, &self.project, &p);
         Ok(Doc {
             renames: self.renames.iter().cloned().chain(renames).collect(),
             dropped: self.dropped.iter().cloned().chain(dropped).collect(),
+            lost_groups: self.lost_groups.iter().cloned().chain(groups).collect(),
             lost: self.lost.clone(),
             trail: self.trail.with(ops),
             ..Doc::of(Arc::new(p), view)

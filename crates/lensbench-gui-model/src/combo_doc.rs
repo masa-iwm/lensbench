@@ -40,6 +40,8 @@ pub struct ComboDoc {
     pub renames: Vec<lensbench_project::doc_ops::DocOp>,
     /// 置いてあった要素と一緒に消えた機構部品の名前（[`Doc::dropped`]）。使う側が取り出して知らせる
     pub dropped: Vec<String>,
+    /// 無くなった群の名前と、一緒に消えた置き方・状態の値（[`Doc::lost_groups`]）。使う側が取り出して知らせる
+    pub lost_groups: Vec<(String, String)>,
     /// 要素の編集で一緒に消えた要素の id（[`Doc::lost`]）。使う側が取り出して知らせる
     pub lost: Vec<String>,
 }
@@ -135,6 +137,7 @@ impl ComboDoc {
             ranges_at: Default::default(),
             renames: Vec::new(),
             dropped: Vec::new(),
+            lost_groups: Vec::new(),
             lost: Vec::new(),
         }
     }
@@ -238,6 +241,11 @@ impl ComboDoc {
     pub fn mark(&mut self) -> Doc {
         self.sync();
         self.mark_ref()
+    }
+
+    /// 新しい文書のまま（[`Doc::is_new`]）
+    pub fn is_new(&self) -> bool {
+        self.doc.is_new()
     }
 
     /// [`ComboDoc::mark`]（前の [`ComboDoc::sync`] のまま）
@@ -377,6 +385,7 @@ impl ComboDoc {
         let mut d = self.doc.apply_with(ops, view)?;
         self.renames.append(&mut d.renames);
         self.dropped.append(&mut d.dropped);
+        self.lost_groups.append(&mut d.lost_groups);
         self.set_doc(d);
         Ok(())
     }

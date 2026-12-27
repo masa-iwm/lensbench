@@ -277,7 +277,7 @@ impl App {
     /// Google Drive・OneDrive で開く・新しいファイルに保存する（クライアント ID があるときだけ）
     #[cfg(target_arch = "wasm32")]
     fn cloud_ui(&mut self, ui: &mut Ui, cmd: &mut Option<Msg>) {
-        let can_save = self.c.d.loc.file.is_some() || !self.c.d.doc.view().is_empty();
+        let can_save = !self.c.untouched();
         for p in crate::web_cloud::providers() {
             let hint = tr(
                 "Signs in within this browser. The app reads and writes only the files you pick or save here",

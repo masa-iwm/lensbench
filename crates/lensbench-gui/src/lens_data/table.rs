@@ -440,7 +440,11 @@ fn table(
             }
             for (n, &col) in cols.iter().enumerate() {
                 table = table.column(if n + 1 == cols.len() {
-                    Column::remainder().at_least(50.0)
+                    // 残りの幅が無くても、最後の係数の指数は切れない
+                    Column::remainder().at_least(match col {
+                        Col::Par(_) => par_w,
+                        _ => 50.0,
+                    })
                 } else {
                     let usual = match col {
                         Col::Type => 70.0,

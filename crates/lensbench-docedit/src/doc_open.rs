@@ -11,6 +11,7 @@ use lensbench_project::{Block, Project};
 use serde_json::{json, Value};
 
 use crate::elem::ElemKind;
+use crate::i18n::{each, n_, tr};
 
 type R<T> = Result<T, String>;
 
@@ -38,12 +39,27 @@ pub fn open(v: &Value, base: &Path) -> R<Project> {
     Ok(p)
 }
 
+/// 空の文書の名前（保存する名前は、文書を作ったときの言語）
+const NEW_NAME: &str = n_("Catalog lens system");
+
+/// `p` が新しい文書（[`empty`]）のままか。名前は、作ったときの言語によらない
+pub fn is_new(p: &Project) -> bool {
+    let mut q = empty();
+    if p.blocks.len() != q.blocks.len() {
+        return false;
+    }
+    if each(NEW_NAME).contains(&p.name.as_str()) {
+        q.name.clone_from(&p.name);
+    }
+    q == *p
+}
+
 /// 空の文書（要素の無い文書。前の絞りと空気だけ、波長は F・d・C、視野は 0・1・2°）
 pub fn empty() -> Project {
     let v = json!({
         "format": lensbench_project::PROJECT_FORMAT,
         "format_version": lensbench_project::PROJECT_FORMAT_VERSION,
-        "name": crate::i18n::tr("Catalog lens system"),
+        "name": tr(NEW_NAME),
         "glass_catalogs": ["SCHOTT"],
         "wavelengths": [{ "um": 0.4861327 }, { "um": 0.5875618 }, { "um": 0.6562725 }],
         "primary": 2,

@@ -63,6 +63,9 @@ impl Host for Fake {
     fn is_empty(&self) -> bool {
         false
     }
+    fn is_new(&self) -> bool {
+        false
+    }
     fn has_file(&self) -> bool {
         false
     }

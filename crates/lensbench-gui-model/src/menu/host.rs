@@ -27,6 +27,8 @@ pub trait Host {
     fn has_system(&self) -> bool;
     /// 文書に要素が 1 つも無い
     fn is_empty(&self) -> bool;
+    /// 新しい文書のまま（要素も変えた設定も、保存したファイルも無い）
+    fn is_new(&self) -> bool;
     /// 文書の状態の数
     fn state_count(&self) -> usize {
         0

@@ -10,7 +10,7 @@ const JA: &str = include_str!("../../lensbench-gui-base/lang/ja.tsv");
 pub(crate) fn set(l: Lang) {
     kit::set_table(JA);
     kit::set(l);
-    lensbench_docedit::i18n::install(kit::tr);
+    lensbench_docedit::i18n::install(kit::tr, kit::each);
 }
 
 /// 訳の穴: `{}` の数と、`{N}` の番号の並び

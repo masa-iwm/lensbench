@@ -158,3 +158,35 @@ fn looking_at_another_state_is_not_an_unsaved_change() {
     };
     assert!(!named.same_content(&d));
 }
+
+/// 新しい文書のまま: 要素が無くても、瞳径・波長・視野・名前を変えたら違う。元の値に戻せばまた新しい文書のまま。見ている状態と、
+/// 付けたときの言語の名前は数えない
+#[test]
+fn a_document_with_changed_settings_is_not_new() {
+    let new = Doc::default();
+    assert!(new.is_new() && new.is_empty());
+    assert!(Doc::of_file(&new.file()).unwrap().is_new());
+    let set = |d: &Doc, v: Value| {
+        let fields = v.as_object().unwrap().clone();
+        d.apply(&[DocOp::SetProject { fields, rows: None }])
+            .unwrap()
+    };
+    for (k, v) in [
+        ("aperture", json!({"type": "epd", "value": 8.0})),
+        (
+            "wavelengths",
+            json!([{"um": 0.45}, {"um": 0.55}, {"um": 0.65}]),
+        ),
+        ("fields", json!({"type": "angle", "points": [[0, 5]]})),
+        ("object_distance", json!(100.0)),
+        ("name", json!("mine")),
+    ] {
+        let d = set(&new, json!({ k: v }));
+        assert!(d.is_empty() && !d.is_new(), "{k}");
+        assert!(!Doc::of_file(&d.file()).unwrap().is_new(), "{k}");
+        let was = serde_json::to_value(&*new.project).unwrap()[k].clone();
+        assert!(set(&d, json!({ k: was })).is_new(), "{k}");
+    }
+    let is = |saved, d: &Doc| doc_save::dirty(false, saved, || d.is_new());
+    assert!(!is(None, &new) && is(None, &set(&new, json!({"name": "mine"}))));
+}

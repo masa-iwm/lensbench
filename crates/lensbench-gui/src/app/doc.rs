@@ -236,7 +236,7 @@ impl Doc {
         self.p.runs.list().iter().any(|r| r.running())
     }
 
-    /// 保存していない変更（控えも）がある（タブの印。保存先の無い文書は組合せに要素があれば）
+    /// 保存していない変更（控えも）がある（タブの印。保存先の無い文書は、新しい文書のままでなければ）
     pub(super) fn dirty(&self) -> bool {
         // まだ文書に書いていない値も、閉じると失う
         let queued = |o: &super::params::PutOff| matches!(o, super::params::PutOff::Set(..));
@@ -247,7 +247,7 @@ impl Doc {
         doc_save::dirty(
             self.p.keeps_unsaved,
             (!saved.is_none()).then(|| saved.same_content(&self.doc)),
-            || self.doc.view().is_empty(),
+            || self.doc.is_new(),
         )
     }
 

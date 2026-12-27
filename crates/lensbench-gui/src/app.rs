@@ -815,7 +815,7 @@ impl Core {
     /// 保存（Ctrl+S）・名前を付けて保存（Ctrl+Shift+S）。組合せをプロジェクトの .json に書く。書き先は開いた・
     /// 前に保存した .json（.zmx から開いた組合せ・as_new は書き先を選ぶ。Web 版は Drive・OneDrive のファイルだけ書き戻す）
     fn save(&mut self, as_new: bool) {
-        if self.d.loc.file.is_none() && self.d.doc.view().is_empty() {
+        if self.untouched() {
             return;
         }
         let keep = (!as_new)

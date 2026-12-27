@@ -347,14 +347,17 @@ pub(crate) fn spot(
                             let um = rms * k;
                             let t = RichText::new(&rms_radius(um, unit)[form]).monospace();
                             // 2 行に分けるほど狭いときは小さい字にして折り返しを避ける
-                            ui.label(if two_lines { t.size(small) } else { t })
+                            // 字の途中で折ると、数と単位が別の行になり、下の行がカードの外へ出る
+                            let t = if two_lines { t.size(small) } else { t };
+                            ui.add(egui::Label::new(t).extend())
                                 .on_hover_text(tr(RMS_TIP));
                             if let Some((t, col)) = delta_text(
                                 &vis,
                                 um,
                                 prev.and_then(|p| spot_rms(p, f)).map(|x| x * k),
                             ) {
-                                ui.label(RichText::new(t).small().color(col))
+                                let t = RichText::new(t).small().color(col);
+                                ui.add(egui::Label::new(t).extend())
                                     .on_hover_text(tr("Difference from before the change"));
                             }
                         }
@@ -415,6 +418,72 @@ mod tests {
         assert_eq!((r[0].field, r[0].wave), (2, 3));
         assert_eq!((r[0].x[0], r[0].y[0]), (0.5, -0.25));
         assert_eq!(spot_rays(&rad)[0].x[0], 0.5e-3);
+    }
+
+    /// 狭いカードでも、枠の下の RMS の数と単位・前との差が折れず、カードの下へはみ出さない
+    #[test]
+    fn the_rms_below_a_box_is_not_folded() {
+        let out = |unit: &str, k: f64| -> SpotOut {
+            let one = |f: usize| {
+                serde_json::json!({
+                    "field": f, "rms_centroid": 0.0123 * k * f as f64, "rms_chief": 0.1, "geo": 0.1,
+                    "centroid": [0.0, 0.0], "chief": [0.0, 0.0],
+                    "rays": { "total": 2, "vignetted": 0, "missed": 0, "tir": 0, "aim_failed": 0 },
+                    "points": [{ "wave": 1, "points": [[0.01, 0.0], [-0.01, 0.0]] }],
+                })
+            };
+            let all: Vec<_> = (1..=4).map(one).collect();
+            serde_json::from_value(serde_json::json!({ "unit": unit, "spot": all })).unwrap()
+        };
+        fn texts(s: &egui::Shape, l: &mut Vec<(String, usize, egui::Rect)>) {
+            match s {
+                egui::Shape::Vec(v) => v.iter().for_each(|s| texts(s, l)),
+                egui::Shape::Text(t) => {
+                    let g = &t.galley;
+                    l.push((g.text().to_string(), g.rows.len(), t.visual_bounding_rect()));
+                }
+                _ => {}
+            }
+        }
+        let sys = SysInfo {
+            waves_um: &[0.55],
+            primary: 1,
+            wfno: None,
+        };
+        let ctx = egui::Context::default();
+        let mut bad = Vec::new();
+        for (unit, k) in [("mm", 1.0), ("mm", 0.0321), ("mrad", 1.0)] {
+            let (now, was) = (out(unit, k), out(unit, k * 1.137));
+            for w in (240..700).step_by(3) {
+                let size = egui::vec2(w as f32, 260.0);
+                let raw = egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+                    ..Default::default()
+                };
+                let mut st = crate::figures::FigState::default();
+                let got = ctx.run_ui(raw, |ui| {
+                    spot(ui, (1, 1), Some(&now), Some(&was), &sys, &mut st);
+                });
+                let mut l = Vec::new();
+                got.shapes.iter().for_each(|s| texts(&s.shape, &mut l));
+                let name = spot_unit(&now).1;
+                let rms = |t: &str| t.ends_with(name) && !t.starts_with(['●', 'H', 'D']);
+                let of = l.iter().filter(|x| rms(&x.0) || x.0.starts_with('-'));
+                let of: Vec<_> = of.collect();
+                assert!(of.len() >= 8, "{l:?}");
+                for (t, rows, r) in of {
+                    if *rows > 1 || r.max.y > size.y + 0.5 {
+                        bad.push(format!("{unit} {w}: {t:?} {rows} rows, to {}", r.max.y));
+                    }
+                }
+            }
+        }
+        assert!(
+            bad.is_empty(),
+            "{} {:#?}",
+            bad.len(),
+            &bad[..bad.len().min(12)]
+        );
     }
 
     #[test]

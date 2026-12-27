@@ -56,9 +56,15 @@ pub(super) struct DocHist {
 }
 
 impl Core {
-    /// 文書が空（組合せも開いた系も無い）
+    /// 開いた・保存したファイルが無く、新しい文書のまま（保存する物が無い）。ファイルのある文書は、既定の値に戻しただけでも保存できる
+    pub(super) fn untouched(&self) -> bool {
+        let l = &self.d.loc;
+        l.file.is_none() && l.doc_path.is_none() && self.d.doc.is_new()
+    }
+
+    /// 新しい文書のまま（組合せ・変えた設定・開いた系が無い）
     pub(super) fn doc_empty(&self) -> bool {
-        self.d.sys.summary.is_none() && !self.d.sys.emptied && self.d.doc.view().is_empty()
+        self.d.sys.summary.is_none() && !self.d.sys.emptied && self.untouched()
     }
 
     /// 組んだ文書から要素を全部消した（組合せでない系を開いているときの空の文書は違う）
