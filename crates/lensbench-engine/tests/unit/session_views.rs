@@ -280,6 +280,30 @@ fn info_tells_the_heights_of_the_chief_ray() {
         let want = v["paraxial_image_height"].as_f64().unwrap();
         let got = (of("image").unwrap() * slope).abs();
         assert!((got - want).abs() < 1e-9, "{f}: {got} {want}");
+        // 視野ごとの種類ごとの値も同じ換算（符号つき）
+        let rows = v["field_values"].as_array().unwrap();
+        for (p, r) in v["fields"].as_array().unwrap().iter().zip(rows) {
+            let own = if obj.is_some() {
+                "object_height"
+            } else {
+                "angle"
+            };
+            assert_eq!(&r[own], p, "{f}");
+            assert_eq!(r["object_height"].is_null(), obj.is_none(), "{f}");
+            let n = |k: &str| r[k][1].as_f64().unwrap();
+            let slope = n("angle").to_radians().tan();
+            let near = |a: f64, b: f64| assert!((a - b).abs() < 1e-9, "{f}: {a} {b}");
+            near(n("paraxial_image_height"), slope * of("image").unwrap());
+            if obj.is_some() {
+                near(n("object_height"), slope * of("object").unwrap());
+            }
+            if obj.is_some() {
+                continue;
+            }
+            // 歪みは小さい系（P5 は偏心があり、軸上の像も 0.01 mm ずれる）
+            let (a, b) = (n("real_image_height"), n("paraxial_image_height"));
+            assert!((a - b).abs() <= 0.02 * b.abs() + 0.011, "{f}: {a} {b}");
+        }
     }
 }
 

@@ -246,7 +246,7 @@ impl Core {
         let info = self.d.sys.info.as_ref();
         tables.waves.defocus = info.and_then(lensbench_gui_model::key_numbers::defocus);
         tables.field_kind.by = info
-            .map(lensbench_gui_model::sys_fields::ChiefHeights::of)
+            .map(lensbench_gui_model::sys_fields::KindValues::of)
             .unwrap_or_default();
         // 右の設定の中（設定の欄がまとめて送る）
         crate::sysset::ui(ui, &mut sd, cats, &faces, tables);

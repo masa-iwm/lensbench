@@ -839,6 +839,8 @@ user-defined shape (surface {j}) has no model (shape)	ユーザー定義の形�
 user-defined surface in a medium other than air or on a mirror (surface {j}: {nb} → {na})	空気以外の中・ミラーのユーザー定義の面（面 {j}: {nb} → {na}）
 paraxial lens in a medium other than air (surface {j}: {nb} → {na})	空気以外の中の理想レンズ（面 {j}: {nb} → {na}）
 field condition surface {j} (surfaces not ignored, 1 to {img_s})	視野の条件の面 {j}（無視しない面 1〜{img_s}）
+real image height field ({x}, {y}): no real chief ray reaches it	実像高の視野 ({x}, {y}): 届く実主光線がありません
+field ({x}, {y}) with condition {c:?}: can't be solved	条件 {c:?} の視野 ({x}, {y}): 解けません
 real image height field ({x}, {y}): no real chief ray reaches it (off by {e})	実像高の視野 ({x}, {y}): 届く実主光線がありません（{e} ずれます）
 field ({x}, {y}) with condition {c:?}: can't be solved (off by {e})	条件 {c:?} の視野 ({x}, {y}): 解けません（{e} ずれます）
 lens or group parameter type {s} (dx dy tx ty tz shift dn disp, or decenter/0 decenter/1 tilt/0 tilt/1 tilt/2)	レンズ・群のパラメータの種類 {s}（dx dy tx ty tz shift dn disp、または decenter/0 decenter/1 tilt/0 tilt/1 tilt/2）

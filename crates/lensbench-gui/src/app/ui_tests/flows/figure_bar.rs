@@ -418,6 +418,34 @@ fn flow_the_field_type_converts_the_values() {
     assert!(!said(&d));
 }
 
+/// 角度を実像高に変えると、組んである系の実光線の主光線の像高になり（近軸の倍率の値ではない）、角度に戻すと元の数に戻る
+#[test]
+fn flow_the_real_image_height_follows_the_real_chief_ray() {
+    let mut d = Drive::new("real image height", open(P5));
+    d.settle_rest();
+    let pts = |d: &Drive| d.app().c.d.doc.truth_ref().fields.points.clone();
+    let first = pts(&d);
+    let row = d.app().c.d.sys.info.as_ref().unwrap()["field_values"].clone();
+    d.h.state_mut().update(Msg::SystemSettings);
+    d.settle();
+    d.press("Go to Fields");
+    d.choose("Field type", 0, "Real image height");
+    d.settle_rest();
+    let now = pts(&d);
+    let mut apart = false;
+    for (i, p) in now.iter().enumerate() {
+        let of = |k: &str| row[i][k][1].as_f64().unwrap();
+        let (real, parax) = (of("real_image_height"), of("paraxial_image_height"));
+        assert!((p[1] - real).abs() <= 1e-5 * real.abs(), "{p:?} {real}");
+        apart |= (p[1] - parax).abs() > 1e-4 * parax.abs();
+    }
+    assert!(apart, "{now:?} {row}");
+    assert!(d.app().c.d.sys.info.is_some());
+    d.choose("Field type", 0, "Angle");
+    d.settle_rest();
+    assert_eq!(pts(&d), first);
+}
+
 /// 最後の要素の後ろに足すと像面が近軸の焦点へ動き、足す前の間隔と一緒に下の行で知らせる
 #[test]
 fn flow_adding_at_the_end_tells_the_moved_image() {

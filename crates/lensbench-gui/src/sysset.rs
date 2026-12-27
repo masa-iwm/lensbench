@@ -391,7 +391,7 @@ impl form::Extra for ComboExtra<'_> {
 
     fn after_field_kind(&mut self, ui: &mut Ui, f: &mut SysForm, was: FieldKind) {
         if f.field_kind != was {
-            self.2.note = sf::change_field_kind(f, was, self.2.by);
+            self.2.note = sf::change_field_kind(f, was, &self.2.by);
         }
         if let Some(t) = self.2.note.as_ref().and_then(|n| n.shown(f)) {
             let weak = theme::weak_text(ui.visuals());
@@ -420,7 +420,7 @@ impl form::Extra for ComboExtra<'_> {
 #[derive(Debug, Default)]
 pub(crate) struct FieldKindChange {
     /// 組んである系の値（App が描く前に入れる）
-    pub(crate) by: sf::ChiefHeights,
+    pub(crate) by: sf::KindValues,
     /// 最後に変えたときの文
     note: Option<sf::FieldNote>,
 }

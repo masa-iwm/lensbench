@@ -224,3 +224,156 @@ fn polarization_runs_smoothly_through_90_degrees() {
         }
     }
 }
+
+/// 同じ主光線の実像高で書いても、90° の前でも後でも同じ視野になる（直す前は、傾きで解いていたので 90° 以上は届かなかった）。
+/// `info` の `field_values` は、その実像高と、実像高で書いた系から戻した角度
+#[test]
+fn real_image_heights_reach_beyond_90_degrees() {
+    let near = |a: &serde_json::Value, b: f64, tol: f64| {
+        let a = a.as_f64().unwrap();
+        assert!((a - b).abs() < tol, "{a} {b}");
+    };
+    for (x, y) in [
+        ("0", "70"),
+        ("0", "89.9"),
+        ("0", "90"),
+        ("0", "90.5"),
+        ("0", "92"),
+        ("0", "95"),
+        ("0", "-95"),
+        ("95", "0"),
+        ("20", "95"),
+    ] {
+        let f = dome("real", x, y);
+        let of = |f: &str| json(&["info", f])["field_values"].clone();
+        let (a, b) = (of(&f), json(&["spot", &f, "--field", "3"]));
+        let (ax, ay): (f64, f64) = (x.parse().unwrap(), y.parse().unwrap());
+        assert_eq!(a[2]["angle"][1].as_f64(), Some(ay));
+        assert!(a[2]["object_height"].is_null());
+        assert_eq!(
+            a[2]["paraxial_image_height"].is_null(),
+            ax.max(ay.abs()) >= 90.0
+        );
+        let h = |i: usize, k: usize| a[i]["real_image_height"][k].as_f64().unwrap();
+        near(&b["spot"][0]["chief"][0], h(2, 0), 1e-12);
+        near(&b["spot"][0]["chief"][1], h(2, 1), 1e-12);
+        let text = std::fs::read_to_string(&f).unwrap();
+        let text = text
+            .replace("FTYP 0 0 3", "FTYP 3 0 3")
+            .replace(&format!("XFLN 0 0 {x}"), &format!("XFLN 0 0 {:e}", h(2, 0)))
+            .replace(
+                &format!("YFLN 0 50 {y}"),
+                &format!("YFLN 0 {:e} {:e}", h(1, 1), h(2, 1)),
+            );
+        let g = f.replace(".zmx", "_h.zmx");
+        std::fs::write(&g, text).unwrap();
+        let (c, d) = (of(&g), json(&["spot", &g, "--field", "3"]));
+        near(&c[1]["angle"][1], 50.0, 1e-6);
+        near(&c[2]["angle"][0], ax, 1e-6);
+        near(&c[2]["angle"][1], ay, 1e-6);
+        let rms = |v: &serde_json::Value| v["spot"][0]["rms_centroid"].as_f64().unwrap();
+        assert!((rms(&d) / rms(&b) - 1.0).abs() < 1e-6, "{b} {d}");
+    }
+}
+
+/// 有限の物体の系の .zmx。`aper` は開口の行、`ftyp` は FTYP の種類とテレセントリックの 2 つの数、`y` は 3 つの視野、
+/// `surfs` は面ごとの曲率・厚み・ガラス（最後が絞り）
+fn finite(
+    name: &str,
+    [aper, ftyp]: [&str; 2],
+    y: [f64; 3],
+    obj: f64,
+    surfs: &[(f64, f64, bool)],
+) -> String {
+    let mut t = format!(
+        "VERS 200000 0 0\nMODE SEQ\nUNIT MM X W X CM MR CPMM\n{aper}\nFTYP {ftyp} 3 1 0 0 0 1\nXFLN 0 0 0\nYFLN {:e} {:e} {:e}\n\
+         FWGN 1 1 1\nWAVM 1 0.5875618 1\nPWAV 1\nSURF 0\n  TYPE STANDARD\n  CURV 0\n  DISZ {obj}\n",
+        y[0], y[1], y[2]
+    );
+    for (i, (c, d, glass)) in surfs.iter().enumerate() {
+        let stop = if i + 1 == surfs.len() { "  STOP\n" } else { "" };
+        let glass = if *glass {
+            "  GLAS N-BK7 0 0 1.5 60\n"
+        } else {
+            ""
+        };
+        t += &format!(
+            "SURF {}\n{stop}  TYPE STANDARD\n  CURV {c}\n  DISZ {d}\n{glass}",
+            i + 1
+        );
+    }
+    t += &format!(
+        "SURF {}\n  TYPE STANDARD\n  CURV 0\n  DISZ 0\n",
+        surfs.len() + 1
+    );
+    let p = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("finite_{name}.zmx"));
+    std::fs::write(&p, t).unwrap();
+    p.to_string_lossy().into_owned()
+}
+
+/// 有限の物体でも、歪曲の大きい系の主光線の像高を実像高で書くと同じ視野になる（直す前は「届く実主光線がない」で止まった）。
+/// 物体側テレセントリックの系も
+#[test]
+fn real_image_heights_of_a_near_object_with_large_distortion() {
+    let two = [
+        (0.0261, 3.86, true),
+        (-0.0289, 21.05, false),
+        (0.0204, 4.42, true),
+        (-0.0075, 11.69, false),
+    ];
+    let one = [(0.0216, 5.3, true), (-0.0286, 48.5, false)];
+    let epd = "ENPD 2\nRAIM 0 0 1 1 0 0 0";
+    let na = "OBNA 0.005 0\nRAIM 0 0 1 1 0 0 0";
+    for (name, aper, kinds, key, y, obj, surfs) in [
+        (
+            "entrance",
+            epd,
+            ["0 0", "3 0"],
+            "angle",
+            8.23,
+            319.9,
+            &two[..],
+        ),
+        (
+            "telecentric",
+            na,
+            ["1 1", "3 1"],
+            "object_height",
+            13.2,
+            99.3,
+            &one,
+        ),
+    ] {
+        let y = [0.0, y / 2.0, y];
+        let a = finite(name, [aper, kinds[0]], y, obj, surfs);
+        let v = json(&["info", &a])["field_values"].clone();
+        let h = [0, 1, 2].map(|i| v[i]["real_image_height"][1].as_f64().unwrap());
+        let b = finite(&format!("{name}_h"), [aper, kinds[1]], h, obj, surfs);
+        let w = json(&["info", &b])["field_values"].clone();
+        let rms = |f: &str, i: usize| {
+            json(&["spot", f])["spot"][i]["rms_centroid"]
+                .as_f64()
+                .unwrap()
+        };
+        for i in 0..3 {
+            let back = w[i][key][1].as_f64().unwrap();
+            assert!((back - y[i]).abs() < 1e-6, "{name} {i}: {back} {}", y[i]);
+            let r = rms(&b, i) / rms(&a, i);
+            assert!((r - 1.0).abs() < 1e-6, "{name} {i}: {r}");
+        }
+    }
+}
+
+/// 物体高を増やすと像高が下がる視野（物体側テレセントリックの単レンズの端）の実像高は、手前の別の主光線を指すので、`field_values` に出さない
+#[test]
+fn field_values_leave_out_a_real_image_height_of_another_chief_ray() {
+    let surfs = [(0.0073, 3.5, true), (-0.0224, 17.8, false)];
+    let na = "OBNA 0.005 0\nRAIM 0 0 1 1 0 0 0";
+    let a = finite("folded", [na, "1 1"], [0.0, 12.0, 23.9], 275.8, &surfs);
+    let v = json(&["info", &a])["field_values"].clone();
+    assert!(v[1]["real_image_height"][1].is_number(), "{v}");
+    assert!(v[2]["real_image_height"].is_null(), "{v}");
+    // 主光線は像面に届いている
+    let s = json(&["spot", &a, "--field", "3"]);
+    assert!(s["spot"][0]["chief"][1].is_number(), "{s}");
+}

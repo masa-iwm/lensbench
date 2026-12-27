@@ -26,6 +26,9 @@ use std::sync::{Arc, Mutex, OnceLock};
 /// 入射瞳の位置の上限（これより遠ければ無限遠、物体側テレセントリック）
 pub const ENPP_MAX: f64 = 1e10;
 
+/// 視野の解の鍵: 条件・解く波長・目標値のビット
+type CondKey = (FieldCond, usize, u64, u64);
+
 /// 実光線エイミングのしまい場所の鍵（物体の向き・点のビットと波長）
 type AimKey = ([u64; 3], usize);
 
@@ -36,8 +39,8 @@ struct Cache {
     expp: OnceLock<f64>,
     expd: OnceLock<f64>,
     rs: OnceLock<(f64, f64)>,
-    /// 実像高・条件で定める視野の解（鍵は条件・解く波長・目標値。field_cond.rs）
-    realh: Mutex<HashMap<(FieldCond, usize, u64, u64), ObjSpec>>,
+    /// 実像高・条件で定める視野の解（field_cond.rs）。解けなかったことも覚える
+    realh: Mutex<HashMap<CondKey, Result<ObjSpec>>>,
     /// 実光線エイミングの初期値の当てはめ（鍵は物体と波長、aiming.rs。解けなければ None）
     aim_fits: Mutex<HashMap<AimKey, Arc<aiming::AimSeeds>>>,
     /// 実光線エイミングで、絞りの円の格子の解から継続法で解けなかった光線（鍵は物体・波長・正規化した絞りの座標のビット）
@@ -939,6 +942,7 @@ mod pupil_spread;
 pub use pupil_spread::PupilSpread;
 mod field;
 pub use field::angle_dir;
+pub use field_kinds::FieldValues;
 #[doc(hidden)]
 pub mod launch;
 #[doc(hidden)]
@@ -967,3 +971,4 @@ mod frame_calc;
 pub use frame_calc::{apply_cb, axes, frames, step_frame};
 
 mod field_cond;
+mod field_kinds;

@@ -59,6 +59,7 @@ impl Analysis for Info {
             "paraxial_defocus": defocus(s), "heights_per_slope": heights_per_slope(s),
             "name": s.name, "wavelengths_um": s.wavelengths, "primary": s.primary + 1,
             "fields": s.fields.iter().map(|f| [f.x, f.y]).collect::<Vec<_>>(),
+            "field_values": s.fields.iter().map(|f| s.field_in_kinds(f.x, f.y)).collect::<Vec<_>>(),
             "effl": d.effl, "epd": d.epdi, "enpp": d.enpp, "exp_diameter": d.expd,
             "expp": d.expp, "wfno": d.wfno, "paraxial_wfno": d.pwfn, "image_fno": d.isfn,
             "paraxial_image_height": d.pimh, "paraxial_mag": d.pmag,

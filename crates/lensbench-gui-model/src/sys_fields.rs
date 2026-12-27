@@ -25,7 +25,7 @@ pub use detector::{
     camera_specs, fit_params, fit_problems, keep_sensor, mount_ids, notes_of, sensor_is_ref,
     FIT_COUNT, FIT_SCALE,
 };
-pub use field_kind::{change_field_kind, ChiefHeights, FieldNote};
+pub use field_kind::{change_field_kind, FieldNote, KindValues};
 pub use sheets::{FieldSheet, WaveSheet, VIG};
 
 /// 系の設定の共通の値

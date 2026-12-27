@@ -404,14 +404,14 @@ fn a_shorter_table_is_not_pasted() {
 fn field_values_follow_the_field_type() {
     // 物体まで 100 mm、入射瞳は面 1 から 20 mm、近軸の倍率 −0.5
     let finite = json!({"heights_per_slope": {"object": -120.0, "image": 60.0}});
-    let by = ChiefHeights::of(&finite);
+    let by = &KindValues::of(&finite);
     let form = |k: FieldKind, l: &[[f64; 2]]| {
         let mut f = blank();
         f.field_kind = k;
         f.fields = l.iter().map(|p| FieldPt::xyw(p[0], p[1], 2.0)).collect();
         f
     };
-    let turn = |f: &mut SysForm, k: FieldKind, by: ChiefHeights| {
+    let turn = |f: &mut SysForm, k: FieldKind, by: &KindValues| {
         let was = std::mem::replace(&mut f.field_kind, k);
         change_field_kind(f, was, by)
     };
@@ -433,17 +433,16 @@ fn field_values_follow_the_field_type() {
     assert!(note.shown(&f).is_none());
     turn(&mut f, ParaxialImageHeight, by).unwrap();
     assert_eq!(xy(&f), [[0.0, 0.0], [0.0, -0.25], [1.5, 0.0]]);
-    // 近軸と実光線の像高は同じ数のまま
-    assert!(turn(&mut f, RealImageHeight, by).is_none());
-    assert_eq!(xy(&f)[2], [1.5, 0.0]);
 
-    // 換算できない: 条件で定める視野、無限遠の系の物体高、組んだ系が無い、90° 以上
-    let far = ChiefHeights::of(&json!({"heights_per_slope": {"object": null, "image": 50.0}}));
+    // 換算できない: 条件で定める視野、無限遠の系の物体高、組んだ系が無い、90° 以上、実光線の値が分からない実像高
+    let far = &KindValues::of(&json!({"heights_per_slope": {"object": null, "image": 50.0}}));
     for (from, to, by, y) in [
         (Angle, Solve, by, 5.0),
         (Angle, ObjectHeight, far, 5.0),
-        (ObjectHeight, Angle, ChiefHeights::default(), 5.0),
+        (ObjectHeight, Angle, &KindValues::default(), 5.0),
         (Angle, ParaxialImageHeight, far, 95.0),
+        (Angle, RealImageHeight, far, 5.0),
+        (ParaxialImageHeight, RealImageHeight, far, 5.0),
     ] {
         let mut f = form(from, &[[0.0, y]]);
         let note = turn(&mut f, to, by).unwrap();
@@ -462,5 +461,53 @@ fn field_values_follow_the_field_type() {
     assert_eq!(xy(&f), [[0.0, -0.5]]);
     // 軸上だけなら何も言わない
     let mut f = form(ObjectHeight, &[[0.0, 0.0]]);
-    assert!(turn(&mut f, Angle, ChiefHeights::default()).is_none());
+    assert!(turn(&mut f, Angle, &KindValues::default()).is_none());
+}
+
+/// 実像高は、組んである系の視野ごとの実光線の値で換算し、丸めた値からでも元の数に戻る（直す前は近軸の倍率で換算し、魚眼の
+/// 89° が届かない 390 mm になった）。実光線の主光線が無い視野があれば、数を残してその番号を書く
+#[test]
+fn real_image_heights_come_from_the_real_chief_rays() {
+    use FieldKind::*;
+    let row = |a: f64, p: Option<f64>, r: Option<f64>| {
+        json!({"angle": [0.0, a], "object_height": null, "paraxial_image_height": p.map(|p| [0.0, p]),
+            "real_image_height": r.map(|r| [2e-17, r]), "solve": null})
+    };
+    let info = |l: &[Value]| {
+        KindValues::of(
+            &json!({"heights_per_slope": {"object": null, "image": 6.816}, "field_values": l}),
+        )
+    };
+    let by = info(&[
+        row(0.0, Some(0.0), Some(0.0)),
+        row(62.3, Some(12.983_312), Some(7.412_628_335)),
+        row(95.0, None, Some(11.156_061_16)),
+    ]);
+    let mut f = blank();
+    f.fields = [0.0, 62.3, 95.0]
+        .map(|y| FieldPt::xyw(0.0, y, 1.0))
+        .to_vec();
+    let y = |f: &SysForm| f.fields.iter().map(|p| p.y).collect::<Vec<_>>();
+    f.field_kind = RealImageHeight;
+    let note = change_field_kind(&mut f, Angle, &by).unwrap();
+    assert_eq!(y(&f), [0.0, 7.41263, 11.1561]);
+    assert!(f.fields.iter().all(|p| p.x == 0.0));
+    assert!(
+        note.shown(&f).unwrap().contains("95° → 11.2 mm"),
+        "{note:?}"
+    );
+    f.field_kind = Angle;
+    change_field_kind(&mut f, RealImageHeight, &by).unwrap();
+    assert_eq!(y(&f), [0.0, 62.3, 95.0]);
+
+    let by = info(&[row(62.3, Some(12.983_312), None)]);
+    f.fields = vec![FieldPt::xyw(0.0, 62.3, 1.0)];
+    f.field_kind = RealImageHeight;
+    let note = change_field_kind(&mut f, Angle, &by).unwrap();
+    assert_eq!(y(&f), [62.3]);
+    let said = note.shown(&f).unwrap();
+    assert!(
+        said.contains("chief ray of field 1 doesn't reach"),
+        "{said}"
+    );
 }

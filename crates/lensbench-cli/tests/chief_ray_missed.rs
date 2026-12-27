@@ -166,6 +166,23 @@ fn ray_aiming_brings_every_field_to_the_image() {
     }
 }
 
+/// 実像高の視野へ実光線の主光線が届かないときも、エイミングなしなら同じ案内を付け、ずれを「NaN」と書かない
+#[test]
+fn a_real_image_height_out_of_reach_gives_the_advice() {
+    let real = |name: &str, aiming: bool| {
+        let p = wide(name, aiming);
+        let z = std::fs::read_to_string(&p).unwrap();
+        let z = z.replacen("FTYP 0", "FTYP 3", 1);
+        std::fs::write(&p, z.replacen("YFLN 0 40 75", "YFLN 0 1 500", 1)).unwrap();
+        let (ok, _, err) = run(&["spot", &p]);
+        assert!(!ok && err.contains("no real chief ray reaches it"), "{err}");
+        assert!(!err.contains("NaN"), "{err}");
+        err
+    };
+    assert!(real("real_off", false).contains(ADVICE));
+    assert!(!real("real_on", true).contains(ADVICE));
+}
+
 /// 主光線が開口でけられただけ（絞りの中央遮蔽）なら、エイミングを入れても変わらないので勧めない
 #[test]
 fn a_chief_ray_behind_a_central_obscuration_gets_no_advice() {
