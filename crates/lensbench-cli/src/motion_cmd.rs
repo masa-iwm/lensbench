@@ -1,7 +1,9 @@
-//! 状態から動き（プロジェクトの `motions`）の表を作るコマンド（motion、[`lensbench_engine::motion`]）
+//! 状態から動き（プロジェクトの `motions`）の表を作るコマンド（motion、[`lensbench_engine::motion`]）と、
+//! フォーカスカーブを解くコマンド（focus-curve、[`lensbench_engine::focus_curve`]）
 
 use super::*;
 use lensbench_design::dls_spec::{ImageMerit, Reference, VarSpec};
+use lensbench_engine::focus_curve::{focus_curve as focus_curve_core, FocusParams, Linked};
 use lensbench_engine::motion::{motion_from_states, MotionParams};
 use lensbench_project::open::Source;
 
@@ -94,17 +96,137 @@ pub(crate) fn motion(a: &MotionArgs) -> Result<Value, AppError> {
     let made = crate::progress::with(a.json, || motion_from_states(&src, &spec, &p))?;
     let mut out = serde_json::to_value(&made).map_err(|e| e.to_string())?;
     if let Some(path) = &a.write {
-        let txt = src.project_text().unwrap_or_default();
-        let mut v: Value = serde_json::from_str(txt).map_err(|e| e.to_string())?;
-        let list = v["motions"].take();
-        let mut list = list.as_array().cloned().unwrap_or_default();
-        match list.iter_mut().find(|m| m["name"] == made.motion.name) {
-            Some(m) => *m = out["motion"].clone(),
-            None => list.push(out["motion"].clone()),
-        }
-        v["motions"] = Value::Array(list);
-        let txt = lensbench_project::schema::pretty_with_schema(&v, "project");
-        lensbench_core::vfs::write(path, txt.as_bytes()).map_err(AppError::io_at(path))?;
+        put_motion(&src, &out["motion"], path)?;
+        out["written"] = json!(path.display().to_string());
+    }
+    Ok(out)
+}
+
+/// 動き motion を入れた（同じ名前は置き換えた）プロジェクトを path に書く
+fn put_motion(src: &Source, motion: &Value, path: &std::path::Path) -> Result<(), AppError> {
+    let txt = src.project_text().unwrap_or_default();
+    let mut v: Value = serde_json::from_str(txt).map_err(|e| e.to_string())?;
+    let list = v["motions"].take();
+    let mut list = list.as_array().cloned().unwrap_or_default();
+    match list.iter_mut().find(|m| m["name"] == motion["name"]) {
+        Some(m) => *m = motion.clone(),
+        None => list.push(motion.clone()),
+    }
+    v["motions"] = Value::Array(list);
+    let txt = lensbench_project::schema::pretty_with_schema(&v, "project");
+    lensbench_core::vfs::write(path, txt.as_bytes()).map_err(AppError::io_at(path))
+}
+
+/// 既定の値（[`FocusParams`] から）
+static FOCUS: std::sync::LazyLock<FocusParams> = std::sync::LazyLock::new(FocusParams::default);
+
+/// Solve a focus curve: how the focusing groups move with the object distance
+///
+/// The moved values (--var) are solved at each object distance so that the image is sharpest, from far to near at equal steps of the reciprocal of the distance. The result is a motion table (motions of the project) and a table of the magnification, breathing, total track, effective F-number and corner illumination at each point. If the project has a zoom motion, it is solved at each zoom position. --write puts the table into motions of the project
+#[derive(clap::Args)]
+pub(crate) struct FocusCurveArgs {
+    /// Project file (.json)
+    pub file: PathBuf,
+    /// Folders to search for glass catalogs (more than one allowed; LENSBENCH_GLASSCAT is also used)
+    #[arg(long = "glass-dir")]
+    pub glass_dir: Vec<PathBuf>,
+    /// Lens catalogs for the catalog lenses ("vendor", "part") of a project file (.zmx files, or folders of .zmx; the folder name is the maker and the file name is the part number; more than one allowed)
+    #[arg(long = "lens-catalog")]
+    pub lens_catalog: Vec<PathBuf>,
+    /// State to start from. The base if omitted
+    #[arg(long)]
+    pub state: Option<String>,
+    /// Name of the motion (if omitted, that of the focus motion in the project, or focus). A motion of the same name is replaced
+    #[arg(long)]
+    pub name: Option<String>,
+    /// Values that move for focusing ("G2.shift", "A3.t"; a range is "G2.shift=-5:20"). With more than one, each is solved separately (floating focus)
+    #[arg(long = "var")]
+    pub vars: Vec<String>,
+    /// Values that move with the first --var at a fixed ratio ("G3.shift=0.5"). More than one allowed
+    #[arg(long = "linked")]
+    pub linked: Vec<String>,
+    /// Nearest object distance [mm]
+    #[arg(long)]
+    pub near: Option<f64>,
+    /// Farthest object distance [mm]. Infinity if omitted
+    #[arg(long)]
+    pub far: Option<f64>,
+    /// Number of object distances, both ends included
+    #[arg(long, default_value_t = FOCUS.points)]
+    pub points: usize,
+    /// Object distances [mm] to solve, comma-separated ("inf,2000,500"). --near, --far and --points are not used then
+    #[arg(long, value_delimiter = ',', conflicts_with_all = ["near", "far"])]
+    pub distances: Vec<f64>,
+    /// Zoom positions to solve, comma-separated (both ends of the zoom motion are always solved). All the positions in its table if omitted
+    #[arg(long, value_delimiter = ',')]
+    pub zoom: Vec<f64>,
+    /// What to focus by: image (the image merit is smallest) or paraxial (the paraxial image is on the image plane)
+    #[arg(long, value_parser = ["image", "paraxial"], default_value = "image")]
+    pub focus: String,
+    /// Image merit: spot or wavefront
+    #[arg(long, default_value_t = FOCUS.merit)]
+    pub merit: ImageMerit,
+    /// Reference: centroid or chief
+    #[arg(long, default_value_t = FOCUS.reference)]
+    pub reference: Reference,
+    /// Number of rings of the Gaussian pupil quadrature
+    #[arg(long, default_value_t = FOCUS.rings)]
+    pub rings: usize,
+    /// Leave out stopped rays (total reflection, missed surface) as if vignetted
+    #[arg(long)]
+    pub stopped_as_vignetted: bool,
+    /// Project file to write with the motion added (may be the input file)
+    #[arg(long)]
+    pub write: Option<PathBuf>,
+    /// Output JSON
+    #[arg(long)]
+    pub json: bool,
+}
+
+/// "G3.shift=0.5" を読む
+fn linked(t: &str) -> Result<Linked, AppError> {
+    let (name, ratio) = t
+        .split_once('=')
+        .and_then(|(n, r)| Some((n.trim(), r.trim().parse().ok()?)))
+        .ok_or_else(|| AppError::usage(format!("--linked {t}: write NAME=RATIO")))?;
+    let name = name.to_string();
+    Ok(Linked { name, ratio })
+}
+
+pub(crate) fn focus_curve(a: &FocusCurveArgs) -> Result<Value, AppError> {
+    let src = Source::read(&a.file)?;
+    let spec = lensbench_engine::load::SysSpec {
+        file: a.file.clone(),
+        glass_dir: a.glass_dir.clone(),
+        lens_catalog: a.lens_catalog.clone(),
+        cfg: 1,
+        ..Default::default()
+    };
+    let far = |x: f64| (x != f64::INFINITY).then_some(x);
+    let p = FocusParams {
+        name: a.name.clone(),
+        state: a.state.clone(),
+        vars: VarSpec::parse_all(&a.vars)?,
+        linked: a
+            .linked
+            .iter()
+            .map(|t| linked(t))
+            .collect::<Result<_, _>>()?,
+        near: a.near,
+        far: a.far.and_then(far),
+        points: a.points,
+        distances: a.distances.iter().map(|x| far(*x)).collect(),
+        zoom: a.zoom.clone(),
+        focus: chosen(&Some(a.focus.clone()))?.unwrap_or_default(),
+        merit: a.merit,
+        reference: a.reference,
+        rings: a.rings,
+        stopped_as_vignetted: a.stopped_as_vignetted,
+    };
+    let made = crate::progress::with(a.json, || focus_curve_core(&src, &spec, &p))?;
+    let mut out = serde_json::to_value(&made).map_err(|e| e.to_string())?;
+    if let Some(path) = &a.write {
+        put_motion(&src, &out["motion"], path)?;
         out["written"] = json!(path.display().to_string());
     }
     Ok(out)

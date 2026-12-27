@@ -4736,6 +4736,46 @@ the iris can't be set: this system has no F-number (afocal)	絞りの位置を�
 solves that depend on the aperture are held at the values solved with the iris open	開口で値の変わるソルブは、絞りを開けたときに解いた値のまま動かしません
 field {}: its vignetting factors could not be found again with the iris stopped down, so the ones for the open iris are used	視野 {}: 絞ったときのケラレ係数を求め直せないので、開放のときの値を使います
 --at {p} can't be used with {name}: it works on the values in the file and its states	--at {p} は {name} では使えません。このコマンドはファイルと状態の値で回します
+# solving a focus curve (lensbench focus-curve)
+Solve a focus curve: how the focusing groups move with the object distance	フォーカスカーブを解く: 物体距離に対するフォーカス群の移動
+The moved values (--var) are solved at each object distance so that the image is sharpest, from far to near at equal steps of the reciprocal of the distance. The result is a motion table (motions of the project) and a table of the magnification, breathing, total track, effective F-number and corner illumination at each point. If the project has a zoom motion, it is solved at each zoom position. --write puts the table into motions of the project	遠い方から近い方へ、距離の逆数で等間隔の物体距離ごとに、ピントの合う --var の値を解く。結果は動きの表（プロジェクトの motions）と、点ごとの倍率・ブリージング・全長・実効 F 値・周辺光量の表。プロジェクトにズームの動きがあれば、その位置ごとに解く。--write で、表をプロジェクトの motions に入れる
+State to start from. The base if omitted	もとにする状態。省くと基本
+Name of the motion (if omitted, that of the focus motion in the project, or focus). A motion of the same name is replaced	動きの名前（省くと、プロジェクトにあるフォーカスの動きの名前か focus）。同じ名前の動きは置き換える
+Values that move for focusing ("G2.shift", "A3.t"; a range is "G2.shift=-5:20"). With more than one, each is solved separately (floating focus)	フォーカスで動かす量（"G2.shift"・"A3.t"、範囲は "G2.shift=-5:20"）。2 つ以上なら別々に解く（フローティング）
+Values that move with the first --var at a fixed ratio ("G3.shift=0.5"). More than one allowed	1 つ目の --var と決まった比で一緒に動かす量（"G3.shift=0.5"）。複数可
+Nearest object distance [mm]	一番近い物体距離 [mm]
+Farthest object distance [mm]. Infinity if omitted	一番遠い物体距離 [mm]。省くと無限遠
+Number of object distances, both ends included	物体距離の数（両端を含む）
+Object distances [mm] to solve, comma-separated ("inf,2000,500"). --near, --far and --points are not used then	解く物体距離 [mm]（コンマ区切り、"inf,2000,500"）。書けば --near・--far・--points は使わない
+Zoom positions to solve, comma-separated (both ends of the zoom motion are always solved). All the positions in its table if omitted	解くズームの位置（コンマ区切り。ズームの動きの両端はいつも解く）。省くと、その表の位置の全部
+What to focus by: image (the image merit is smallest) or paraxial (the paraxial image is on the image plane)	ピントの合わせ方: image（像のメリットファンクションが一番小さい所）か paraxial（近軸の像を像面に合わせる）
+--linked {t}: write NAME=RATIO	--linked {t}: 名前=比 と書いてください
+write the nearest object distance (near)	一番近い物体距離（near）を書いてください
+the object distances must be positive	物体距離は正の数にしてください
+write 2 or more object distances, without repeats	物体距離は、重なりなしで 2 つ以上書いてください
+write what moves for focusing (vars, such as A3.t)	フォーカスで動かす量を書いてください（vars、A3.t など）
+write what moves for focusing (vars): {}	フォーカスで動かす量（vars）を書いてください: {}
+the paraxial focus decides only one value; link the others to the first by a ratio, or focus by the image	近軸のピントで決まる量は 1 つだけです。ほかの量は 1 つ目と比で連動させるか、像のメリットファンクションでピントを合わせてください
+{} is written twice	{} が 2 回書いてあります
+the ratio must be a finite number	比は有限の数にしてください
+{n} is not a value of the project that can be solved	{n} は、プロジェクトの解ける量ではありません
+the project has no zoom motion	プロジェクトにズームの動きがありません
+the gap before the image plane is set by a solve or a pickup, so the image plane follows the focus; make it a fixed value	像面の前の間隔がソルブかピックアップで決まっているので、像面がピントに付いて動きます。固定の値にしてください
+motion {name} is a zoom motion; choose another name for the focus motion	動き {name} はズームの動きです。フォーカスの動きには別の名前を付けてください
+{} reaches the end of its range	{} が範囲の端に届きます
+the image can't be brought to the image plane	像を像面に合わせられません
+the farthest object distance	一番遠い物体距離
+the zoom position {z}	ズームの位置 {z}
+object distance {}	物体距離 {}
+{place}, zoom position {z}	{place}・ズームの位置 {z}
+{d}, zoom position {}	{d}・ズームの位置 {}
+not solved at {place}: {e}	{place} で解けません: {e}
+{} of {} object distances were not solved and were left out (the first at {place}: {e})	{} 個（全部で {} 個）の物体距離が解けないので外しました（最初は {place}: {e}）
+at {}, the thickness after surface {k} is negative ({t:.4} mm), so the elements overlap (limit the range of the values, or stop at a farther object)	{} で面 {k} の後ろの厚みが負です（{t:.4} mm）。要素が重なります（量に範囲を付けるか、もっと遠い物体距離で止めてください）
+at {}, between two points of the table: the {} is {m:.3e}, but {b:.3e} at the best focus ({more})	{}（表の点の間）で {} が {m:.3e} ですが、一番よいピントでは {b:.3e} です（{more}）
+add more zoom positions	ズームの位置を増やしてください
+add more object distances	物体距離を増やしてください
+the stop radius changes from {lo:.4} to {hi:.4} mm with the focus, because the aperture is not given by the stop size; choose the aperture type float to keep the stop as in a real lens	開口を絞りの大きさで決めていないので、フォーカスで絞りの半径が {lo:.4} から {hi:.4} mm まで変わります。実物のレンズのように絞りを保つには、開口の種類を float にしてください
 # making a motion table from the states (lensbench motion)
 Make a motion table (zoom or focus) from the states of a project	プロジェクトの状態から、ズーム・フォーカスの動きの表を作る
 The states are the positions. Points are added between them (--steps), the moved groups (or gaps) are solved there so that the image stays sharp, and the other values that differ are interpolated. The values of the states are kept as they are. --write puts the table into motions of the project	状態を位置とみる。状態の間に点を足し（--steps）、そこでは像がぼけないように群の移動（か間隔）を解き、ほかの違う値は補間する。状態の値はそのまま残す。--write で、表をプロジェクトの motions に入れる
@@ -4759,8 +4799,8 @@ states {} and {} are at the same position ({}); choose the states or another axi
 {} are the same in these states but not in the base: choose one of the states when using the motion	{} は、これらの状態では同じですが基本とは違います。動きを使うときは、どれかの状態を選んでください
 no moved group or gap differs between the states, so the points between them are only interpolated	状態で違う群の移動も間隔もないので、間の点は補間だけです
 {name} is not a value of the project that can be solved	{name} は、プロジェクトの解ける量ではありません
-state {name}: the image can't be evaluated, so the focus is not held: {e}	状態 {name}: 像を評価できないので、ピントは合わせません: {e}
-only the fields {} are used for the focus, since not every field can be traced in state {name} (try ray aiming): {e}	追跡できない視野があるので、ピントは視野 {} だけで合わせます（状態 {name}。光線エイミングを試してください）: {e}
+{name}: the image can't be evaluated, so the focus is not held: {e}	{name}: 像を評価できないので、ピントは合わせません: {e}
+only the fields {} are used for the focus, since not every field can be traced in {name} (try ray aiming): {e}	追跡できない視野があるので、ピントは視野 {} だけで合わせます（{name}。光線エイミングを試してください）: {e}
 state {} is out of focus: the {unit} is {:.3e}, but {:.3e} with the image plane moved by {:.4} mm (the motion keeps the values of the state)	状態 {} はピントが外れています: {unit} は {:.3e} ですが、{:.3e} まで小さくなる像面が {:.4} mm 離れた所にあります（動きは状態の値のままにします）
 only {} moves between the states, so the focus is held but not the {} (solve 2 or more values to hold both)	状態の間で動くのが {} だけなので、ピントは合わせますが {} は合わせません（両方を合わせるには、2 つ以上の量を解いてください）
 there is nothing to hold between the states, so the points are only interpolated	状態の間で合わせるものがないので、点は補間だけです
@@ -4780,4 +4820,3 @@ motion {} doesn't have {}, which the states set to other values. Make the motion
 at {}, the thickness after surface {k} is negative ({t:.4} mm), so the elements overlap between the states (solve other values, limit them, or add a state there)	{} で面 {k} の後ろの厚みが負です（{t:.4} mm）。状態の間で要素が重なります（解く量を替えるか、範囲を付けるか、そこに状態を足してください）
 rings must be 1 or more	rings は 1 以上にしてください
 can't check the motions: {}	動きを確かめられません: {}
-motion_from_states: {e}	motion_from_states: {e}

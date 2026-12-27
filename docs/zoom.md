@@ -61,6 +61,51 @@ lensbench motion zoom.json --states wide,mid,tele --steps 20 --var G2.shift --va
     ピントだけが古くなるので、作り直す
 - serve は `motion_from_states`、Python は `lensbench.motion_from_states(path, …)`、Rust は `lensbench_engine::motion`
 
+## フォーカスカーブ
+
+物体距離ごとに、ピントの合うフォーカス群の位置を解いて、フォーカスの動き（プロジェクトの [`motions`](project-file.md#動き)）の表にする。
+あわせて、倍率・ブリージング・全長・実効 F 値・周辺光量の変化を点ごとに出す。
+
+```
+lensbench focus-curve lens.json --var G2.shift --near 300 --write lens.json          # 無限遠から 300 mm まで
+lensbench focus-curve lens.json --var d12.t --linked d19.t=-1 --near 300 --json       # 前後の間隔で書いた群（和が一定）
+lensbench focus-curve lens.json --var G2.shift --var G4.shift=-2:8 --near 300         # 2 つの群を別々に動かす（フローティング）
+lensbench focus-curve zoom.json --var G3.shift --near 1000 --points 15                # ズームの動きがあれば、その位置ごとに
+```
+
+- 物体距離は `--far`（省くと無限遠）から `--near` までを、逆数で等間隔に `--points` 点（デフォルト 11）。`--distances inf,2000,500` とも書ける。
+  物体面から最初のブロックまでの距離で、像面からの撮影距離ではない
+- 動かす量 `--var` は群の移動（`G2.shift`）か間隔（`d12.t`）。範囲は `G2.shift=-5:20`。`--linked` は、1 つ目の `--var` の動きに対する比で
+  一緒に動かす量。どちらも、範囲を書かなければプロジェクトの `ranges` の範囲（ステージのストロークなど）で止まる
+- ピントは、全部の視野・波長の像の RMS（`--merit`・`--reference`）が像面の位置について一番小さくなるように合わせる。もとのシステムで少し外れて
+  いたピントも直る。`--focus paraxial` は近軸の像を像面に合わせる（特許の可変間隔の表と比べるとき）
+- `--var` が 2 つ以上なら、ピントを合わせたうえで像の RMS が小さくなる組み合わせを、前の物体距離の解の近くで探す（カーブが途中でとばない）。変倍の群を
+  入れると焦点距離ごと変わるので、範囲を付ける
+- 文書にズームの動きがあれば、その表の位置（`--zoom` で選べる。両端はいつも入る）ごとに解き、ズームの今の値に足す量の表（`over` と `add`）に
+  する。同じ物体距離での移動の、ズームによる違いの最大が `zoom_spread`（0 なら、ズームしてもフォーカス群の移動は同じ）。無ければ、`--state` の
+  状態（省くと基本）から解き、量の値の表（`values`）にする
+- 結果の `motion` が `motions` に入れる形、`curves` がズームの位置ごとの点。点の真ん中（`in_table` が false）は補間の確かめで、像の RMS が一番よい
+  像面での値から 1 µm を超えて悪ければ `notes` に出る。点を増やして解き直す
+
+| 点の値 | 意味 |
+| --- | --- |
+| `at` | 物体距離 [mm]（null は無限遠） |
+| `values` | 動かす量の値（`moved` の順） |
+| `pmag`・`efl` | 近軸倍率・焦点距離 [mm] |
+| `half_angle` | カーブの初めの点の最大の視野と同じ像高を見る、物体側の半画角 [°]（近軸） |
+| `breathing` | ブリージング。同じ画角の物の像の大きさが、カーブの初めの点の何倍か − 1（近軸。正なら、近づくほど画角が狭い） |
+| `total_track` | 全長 [mm]（面 1 から像面） |
+| `wfno` | 軸上の実効 F 値（実光線）。表の点だけ |
+| `illumination` | 最大の視野の周辺光量の、軸上に対する比。表の点だけ |
+| `merit`・`defocus` | 像の RMS と、一番よい像面までのずれ [mm] |
+
+- 実物のレンズではフォーカスしても絞りの径は変わらない。実効 F 値と周辺光量を実物どおりに見るには、開口を絞りの半径（`float`）で決める。
+  入射瞳径や F 値で決めたシステムでは、絞りの半径がどれだけ変わるかを `notes` に出す
+- どれかのズームの位置で解けない物体距離（範囲の端に届く、光線が通らないなど）は表に入れず、`notes` に出す。間隔が負になって要素が重なる所も
+  `notes` に出る
+- 最後の間隔をソルブで決めていると像面がピントに付いて動くので、値に直してから解く
+- serve は `focus_curve`、Python は `lensbench.focus_curve(path, ["G2.shift"], near=300)`、Rust は `lensbench_engine::focus_curve`
+
 ## 例
 
 3 群のズーム（P17）で、焦点距離 140・160・175 mm の 3 状態とその間を 4 点ずつたどる。

@@ -182,21 +182,40 @@ pub(super) fn zoom_from_states(sess: &Session, p: &Value) -> Result<Value, RpcEr
     Ok(json!({ "quantity": q.name(), "states": states, "vars": vars, "notes": notes }))
 }
 
+/// 要求 what の設定 p（省けば既定）
+fn settings<T: Default + serde::de::DeserializeOwned>(what: &str, p: &Value) -> Result<T, RpcErr> {
+    match p.is_null() {
+        true => Ok(T::default()),
+        false => {
+            serde_json::from_value(p.clone()).map_err(|e| RpcErr::params(format!("{what}: {e}")))
+        }
+    }
+}
+
+/// 読み込んだ後の変更（set・edit）は文書に無いので、文書から作る物には入らない、という注意
+fn unsaved(changed: bool) -> Option<String> {
+    changed.then(|| {
+        "changes made after loading (set, edit) are not in the document, so they were not used"
+            .into()
+    })
+}
+
 /// `motion_from_states`（params は [`crate::motion::MotionParams`]）: 読み込んだ文書の状態から動きの表を作る。結果は
 /// [`crate::motion::MotionView`]。文書は変えない（入れるのは呼ぶ側）
 pub(super) fn motion_from_states(sess: &Session, p: &Value) -> Result<Value, RpcErr> {
-    let a: crate::motion::MotionParams = match p.is_null() {
-        true => Default::default(),
-        false => serde_json::from_value(p.clone())
-            .map_err(|e| RpcErr::params(format!("motion_from_states: {e}")))?,
-    };
+    let a: crate::motion::MotionParams = settings("motion_from_states", p)?;
     let Current { spec, src, log, .. } = sess.current_full()?;
     let mut v = crate::motion::motion_from_states(&src, &spec, &a)?;
-    if !log.is_empty() {
-        v.notes.push(
-            "changes made after loading (set, edit) are not in the document, so they were not used"
-                .into(),
-        );
-    }
+    v.notes.extend(unsaved(!log.is_empty()));
+    serde_json::to_value(v).map_err(|e| RpcErr::app(e.to_string()))
+}
+
+/// `focus_curve`（params は [`crate::focus_curve::FocusParams`]）: 読み込んだ文書のフォーカスカーブを解く。結果は
+/// [`crate::focus_curve::FocusView`]。文書は変えない（入れるのは呼ぶ側）
+pub(super) fn focus_curve(sess: &Session, p: &Value) -> Result<Value, RpcErr> {
+    let a: crate::focus_curve::FocusParams = settings("focus_curve", p)?;
+    let Current { spec, src, log, .. } = sess.current_full()?;
+    let mut v = crate::focus_curve::focus_curve(&src, &spec, &a)?;
+    v.notes.extend(unsaved(!log.is_empty()));
     serde_json::to_value(v).map_err(|e| RpcErr::app(e.to_string()))
 }

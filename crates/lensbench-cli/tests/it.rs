@@ -14,6 +14,7 @@ mod config_table;
 mod detector_sensor;
 mod extend;
 mod field_90;
+mod focus_curve;
 mod irradiance;
 mod irradiance_wave;
 mod load_notes;

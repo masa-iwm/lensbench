@@ -30,6 +30,7 @@ OUT = HERE / "lensbench.pyi"
 OVERRIDES: dict[str, dict[str, str]] = {
     "catalog_search": {"return": "list[dict[str, Any]]"},
     "motion_from_states": {"return": "dict[str, Any]"},
+    "focus_curve": {"return": "dict[str, Any]"},
     "camera_sensor": {"return": "dict[str, Any]"},
     "System.trace": {"record": "bool | Sequence[int | str]", "pol": "bool | int | None"},
     "System.trace_rays": {"record": "bool | Sequence[int | str]", "pol": "bool | int | None"},

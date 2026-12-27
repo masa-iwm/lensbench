@@ -19,6 +19,7 @@ pub const RESERVED: &[&str] = &[
     "optimize",
     "tolerance",
     "motion",
+    "focus-curve",
     "zoom",
     "swap",
     "catalog-add",

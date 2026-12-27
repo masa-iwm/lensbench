@@ -31,6 +31,7 @@ pub(super) fn run(
             "notices" => notices::notices(sess, &params)?,
             "zoom_from_states" => zoom_start::zoom_from_states(sess, &params)?,
             "motion_from_states" => zoom_start::motion_from_states(sess, &params)?,
+            "focus_curve" => zoom_start::focus_curve(sess, &params)?,
             _ => return answer(&method, &params, bins),
         },
         // 減衰最小二乗の最適化（GUI の最適化パネル）

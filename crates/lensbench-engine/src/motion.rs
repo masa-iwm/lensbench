@@ -38,7 +38,7 @@ const WORSE: f64 = 1.2;
 const PROBE: f64 = 0.05;
 
 /// ピントの残りの許し [mm]
-const FOCUS_TOL: f64 = 1e-6;
+pub(crate) const FOCUS_TOL: f64 = 1e-6;
 
 /// 焦点距離・倍率の残りの許し（比）
 const SIZE_TOL: f64 = 1e-9;
@@ -125,7 +125,7 @@ pub struct MotionPoint {
     pub defocus: Option<f64>,
 }
 
-fn bad(m: String) -> Error {
+pub(crate) fn bad(m: String) -> Error {
     Error::Invalid(m).with_code(code::BAD_ARGUMENT)
 }
 
@@ -138,12 +138,12 @@ pub(crate) fn movable(systems: &[System], name: &str) -> bool {
 }
 
 /// 位置・値を、書いて読みやすい桁に（相対 1e-10）
-fn tidy(x: f64) -> f64 {
+pub(crate) fn tidy(x: f64) -> f64 {
     format!("{x:.10e}").parse().unwrap_or(x)
 }
 
 /// 状態の間の割合 f の位置（表の補間の横軸で等間隔）
-fn middle(axis: MotionAxis, a: Option<f64>, b: Option<f64>, f: f64) -> Option<f64> {
+pub(crate) fn middle(axis: MotionAxis, a: Option<f64>, b: Option<f64>, f: f64) -> Option<f64> {
     match axis {
         MotionAxis::ObjectDistance => {
             let inv = |v: Option<f64>| v.map_or(0.0, |x| 1.0 / x);
@@ -159,7 +159,7 @@ fn middle(axis: MotionAxis, a: Option<f64>, b: Option<f64>, f: f64) -> Option<f6
 }
 
 /// 並べ替えに使う、位置の横軸の数
-fn order(axis: MotionAxis, v: Option<f64>) -> f64 {
+pub(crate) fn order(axis: MotionAxis, v: Option<f64>) -> f64 {
     match (axis, v) {
         (MotionAxis::ObjectDistance, v) => v.map_or(0.0, |x| 1.0 / x),
         (_, v) => v.unwrap_or(f64::NAN),
@@ -226,7 +226,7 @@ pub fn motion_from_states(
 ) -> lensbench_core::Result<MotionView> {
     let p = (src.project()).ok_or_else(|| bad("motions are only for project files".into()))?;
     let mut spec = c.open_spec();
-    spec.state = None;
+    (spec.state, spec.at) = (None, &[]);
     let open = |d: &Project| -> lensbench_core::Result<System> {
         let s = (src.with_project(d.clone())).ok_or_else(|| bad("not a project file".into()))?;
         lensbench_core::par::check_cancel()?;
@@ -292,6 +292,16 @@ pub fn motion_from_states(
     if axis == MotionAxis::ObjectDistance {
         diff.values.remove("object_distance");
     }
+    // ほかの動きが持ち、使う状態の間で変わらない量は、その動きに任せる（基本とだけ違っても、この動きの量ではない）
+    let others: Vec<&str> = (p.motions.iter())
+        .filter(|m| m.name != plan.name && m.role != plan.role)
+        .flat_map(|m| m.moves())
+        .collect();
+    let (kept, left) = (std::mem::take(&mut diff.values).into_iter())
+        .partition(|(k, v)| !others.contains(&k.as_str()) || v.iter().any(|x| *x != v[0]));
+    diff.values = kept;
+    let left: BTreeMap<String, Vec<Option<f64>>> = left;
+    diff.base_only.extend(left.into_keys());
     if !diff.stuck.is_empty() {
         return Err(Error::Invalid(format!(
             "{} differ between the states but can't change smoothly",
@@ -343,29 +353,29 @@ pub fn motion_from_states(
 }
 
 /// 像の測り方
-struct Image {
-    merit: ImageMerit,
-    reference: Reference,
-    rings: usize,
-    stopped_as_vignetted: bool,
+pub(crate) struct Image {
+    pub merit: ImageMerit,
+    pub reference: Reference,
+    pub rings: usize,
+    pub stopped_as_vignetted: bool,
     /// 使う視野（0 始まり。None は全部）
-    fields: Option<Vec<usize>>,
+    pub fields: Option<Vec<usize>>,
 }
 
 /// ピント
 #[derive(Clone, Copy)]
-struct Focus {
+pub(crate) struct Focus {
     /// 像の評価関数の値
-    merit: f64,
+    pub merit: f64,
     /// 一番よくなる像面での値
-    best: f64,
+    pub best: f64,
     /// そこまでの像面のずれ [mm]
-    shift: f64,
+    pub shift: f64,
 }
 
 impl Image {
-    /// 系 s の像の評価関数の値
-    fn merit(&self, s: &System) -> lensbench_core::Result<f64> {
+    /// 系 s の像の項だけの問題（変数なし）
+    pub(crate) fn problem(&self, s: &System) -> Problem {
         let mut p = Problem::single(s.clone());
         p.stopped_as_vignetted = self.stopped_as_vignetted;
         p.add_default(self.merit.into(), self.rings, self.reference.into());
@@ -380,12 +390,51 @@ impl Image {
                 on.get(k - 1).is_some_and(|i| f.contains(i))
             });
         }
-        p.merit(&[])
+        p
+    }
+
+    /// 系 s の像の評価関数の値
+    pub(crate) fn merit(&self, s: &System) -> lensbench_core::Result<f64> {
+        self.problem(s).merit(&[])
+    }
+
+    /// 使う視野を、どの系でも評価できる物に絞る。絞ったときの理由（what は評価できない系の名前）を返す
+    pub(crate) fn keep_traced(
+        &mut self,
+        systems: &[System],
+        what: &dyn Fn(usize) -> String,
+    ) -> lensbench_core::Result<Option<String>> {
+        let first = |image: &Image| {
+            (systems.iter().enumerate()).find_map(|(k, s)| Some((k, image.merit(s).err()?)))
+        };
+        let Some((k, e)) = first(self) else {
+            return Ok(None);
+        };
+        lensbench_core::par::check_cancel()?;
+        let n = systems.iter().map(|s| s.fields.len()).min().unwrap_or(0);
+        let mut good = Vec::new();
+        for i in 0..n {
+            self.fields = Some(vec![i]);
+            if first(self).is_none() {
+                good.push(i);
+            }
+        }
+        let list: Vec<String> = good.iter().map(|i| (i + 1).to_string()).collect();
+        let name = what(k);
+        let note = match good.is_empty() {
+            true => format!("{name}: the image can't be evaluated, so the focus is not held: {e}"),
+            false => format!(
+                "only the fields {} are used for the focus, since not every field can be traced in {name} (try ray aiming): {e}",
+                list.join(", ")
+            ),
+        };
+        self.fields = Some(good);
+        Ok(Some(note))
     }
 
     /// 系 s のピント。評価関数の二乗は像面のずれの 2 次式（スポットは厳密に、波面はほぼ）なので、前後にずらした値から
     /// 決まる。像面の前の間隔をソルブが決めるなど、ずらせない系は None
-    fn focus(&self, s: &System) -> lensbench_core::Result<Option<Focus>> {
+    pub(crate) fn focus(&self, s: &System) -> lensbench_core::Result<Option<Focus>> {
         let merit = self.merit(s)?;
         let n = s.surfaces.len();
         let p = Param::new(n.saturating_sub(2), Kind::Thick);
@@ -416,6 +465,17 @@ impl Image {
             shift: shift * s.light_sign(p),
         }))
     }
+}
+
+/// 範囲を書いていない変数に、プロジェクト p の `ranges` の範囲を入れる。返すのは注意
+pub(crate) fn with_ranges(
+    p: &Project,
+    c: &SysSpec,
+    vars: &mut [VarSpec],
+    states: &[Option<String>],
+) -> lensbench_core::Result<Vec<String>> {
+    let ranged = p.with_stage_ranges(|| lensbench_project::Registered::load(&c.lens_catalog))?;
+    Ok(fill_ranges(vars, Some(&ranged), states))
 }
 
 /// 作っている途中の動き
@@ -457,7 +517,9 @@ impl Making<'_> {
     /// 位置 at の系
     fn system(&self, doc: &Project, at: Option<f64>) -> lensbench_core::Result<System> {
         let name = self.motion.name.clone();
-        (self.open)(&doc.with_motions(&[MotionPos { name, at }], None)?)
+        // 表に入れない量（状態の間で同じで、基本とは違う量）は、状態の値で
+        let first = &self.motion.marks[0].state;
+        (self.open)(&(doc.with_state(first)?).with_motions(&[MotionPos { name, at }], Some(first))?)
     }
 
     /// 間で解く量。指定が無ければ、状態で違う群の移動（無ければ間隔）
@@ -513,12 +575,8 @@ impl Making<'_> {
                 .collect::<lensbench_core::Result<Vec<_>>>()?;
             self.motion.values.insert(name, row);
         }
-        // 範囲を書いていない変数は、プロジェクトの ranges の範囲
-        let ranged =
-            (self.p).with_stage_ranges(|| lensbench_project::Registered::load(&c.lens_catalog))?;
         let states: Vec<Option<String>> = names.iter().cloned().map(Some).collect();
-        self.notes
-            .extend(fill_ranges(&mut vars, Some(&ranged), &states));
+        (self.notes).extend(with_ranges(self.p, c, &mut vars, &states)?);
         Ok(vars)
     }
 
@@ -536,30 +594,8 @@ impl Making<'_> {
             stopped_as_vignetted: a.stopped_as_vignetted,
             fields: None,
         };
-        let first = |image: &Image| {
-            (systems.iter().zip(names)).find_map(|(s, n)| Some((n, image.merit(s).err()?)))
-        };
-        let Some((name, e)) = first(&image) else {
-            return Ok(image);
-        };
-        lensbench_core::par::check_cancel()?;
-        let n = systems.iter().map(|s| s.fields.len()).min().unwrap_or(0);
-        let mut good = Vec::new();
-        for i in 0..n {
-            image.fields = Some(vec![i]);
-            if first(&image).is_none() {
-                good.push(i);
-            }
-        }
-        let list: Vec<String> = good.iter().map(|i| (i + 1).to_string()).collect();
-        self.notes.push(match good.is_empty() {
-            true => format!("state {name}: the image can't be evaluated, so the focus is not held: {e}"),
-            false => format!(
-                "only the fields {} are used for the focus, since not every field can be traced in state {name} (try ray aiming): {e}",
-                list.join(", ")
-            ),
-        });
-        image.fields = Some(good);
+        let what = |k: usize| format!("state {}", names[k]);
+        self.notes.extend(image.keep_traced(systems, &what)?);
         Ok(image)
     }
 
@@ -816,7 +852,7 @@ impl Making<'_> {
 }
 
 /// 系 s の、どの状態の系 states でも負でないのに負になった面の後ろの厚みのうち、一番深い所（面, mm）
-fn crossed(s: &System, states: &[System]) -> Option<(usize, f64)> {
+pub(crate) fn crossed(s: &System, states: &[System]) -> Option<(usize, f64)> {
     let thick = |s: &System, k: usize| -> Option<f64> {
         let p = Param::new(k, Kind::Thick);
         Some(s.get_param(p).ok()? * s.light_sign(p))
@@ -840,7 +876,7 @@ pub fn motion_drift(src: &Source, c: &SysSpec) -> lensbench_core::Result<Vec<Str
         return Ok(Vec::new());
     };
     let mut spec = c.open_spec();
-    spec.state = None;
+    (spec.state, spec.at) = (None, &[]);
     // 2 つの数が、大きさ scale と比べて同じか
     let same = |a: f64, b: f64, scale: f64| (a - b).abs() <= 1e-7 * scale;
     let held: Vec<&String> = (p.motions.iter())
@@ -938,7 +974,7 @@ pub fn motion_drift(src: &Source, c: &SysSpec) -> lensbench_core::Result<Vec<Str
 }
 
 /// 位置の表示
-fn text(at: Option<f64>) -> String {
+pub(crate) fn text(at: Option<f64>) -> String {
     at.map_or("infinity".into(), |x| match x != 0.0 && x.abs() < 1e-3 {
         true => format!("{x:.6e}"),
         false => format!("{x:.6}"),
@@ -954,6 +990,41 @@ fn scaled(axis: MotionAxis, at: Option<f64>) -> f64 {
     }
 }
 
+/// 名前で書いた量を、文書に書く値の向きで動かす口
+pub(crate) struct Movers<'a> {
+    s: &'a System,
+    /// 量のパラメータ
+    pub ps: Vec<Param>,
+    /// 今のパラメータの値
+    pub from: Vec<f64>,
+    /// 文書の値を 1 増やしたときのパラメータの動き（鏡の後は −1）
+    pub sign: Vec<f64>,
+}
+
+impl<'a> Movers<'a> {
+    pub(crate) fn new(s: &'a System, vars: &[String]) -> lensbench_core::Result<Self> {
+        let ps = (vars.iter().map(|n| s.param(n))).collect::<lensbench_core::Result<Vec<_>>>()?;
+        Ok(Movers {
+            from: (ps.iter().map(|&p| s.get_param(p))).collect::<lensbench_core::Result<_>>()?,
+            sign: ps.iter().map(|&p| s.light_sign(p)).collect(),
+            s,
+            ps,
+        })
+    }
+
+    /// 文書の値に add を足した系。群の移動は、間隔を直した後の間隔に足す（1 つの間隔を分け合っていても、文書に書いたとき
+    /// と同じになる）
+    pub(crate) fn moved(&self, add: &[f64]) -> lensbench_core::Result<System> {
+        let set = |unit: bool| -> Vec<(Param, f64)> {
+            (0..self.ps.len())
+                .filter(|&i| self.ps[i].kind.is_unit() == unit)
+                .map(|i| (self.ps[i], self.from[i] + self.sign[i] * add[i]))
+                .collect()
+        };
+        (self.s.with_params_fast(&set(false))?).with_params_fast(&set(true))
+    }
+}
+
 /// 系 s の量 vars を、条件 goal を満たす一番小さい直し（span を単位に）だけ動かす。lim は直しの範囲
 fn correct(
     s: &System,
@@ -963,21 +1034,8 @@ fn correct(
     goal: &Goal,
     image: &Image,
 ) -> lensbench_core::Result<Fixed> {
-    let ps = (vars.iter().map(|n| s.param(n))).collect::<lensbench_core::Result<Vec<_>>>()?;
-    // 群の移動は、間隔を直した後の間隔に足す（1 つの間隔を分け合っていても、文書に書いたときと同じになる）
-    let (units, plain): (Vec<usize>, Vec<usize>) =
-        (0..ps.len()).partition(|&i| ps[i].kind.is_unit());
-    let from = (ps.iter().map(|&p| s.get_param(p))).collect::<lensbench_core::Result<Vec<_>>>()?;
-    let sign: Vec<f64> = ps.iter().map(|&p| s.light_sign(p)).collect();
-    let moved = |add: &[f64]| -> lensbench_core::Result<System> {
-        let set = |on: &[usize]| -> Vec<(Param, f64)> {
-            on.iter()
-                .map(|&i| (ps[i], from[i] + sign[i] * add[i]))
-                .collect()
-        };
-        s.with_params_fast(&set(&plain))?
-            .with_params_fast(&set(&units))
-    };
+    let movers = Movers::new(s, vars)?;
+    let moved = |add: &[f64]| movers.moved(add);
     // 条件の残り: 焦点距離は比の対数、ピントは mm
     let rest = |add: &[f64]| -> lensbench_core::Result<Vec<f64>> {
         lensbench_core::par::check_cancel()?;
@@ -1012,7 +1070,7 @@ fn correct(
     for _ in 0..ITERS {
         if done(&r) {
             let s = moved(&add)?;
-            let x = ps.iter().map(|&p| s.get_param(p));
+            let x = movers.ps.iter().map(|&p| s.get_param(p));
             return Ok(Fixed {
                 x: x.collect::<lensbench_core::Result<_>>()?,
                 add,
@@ -1134,7 +1192,7 @@ fn smallest(
 }
 
 /// 注意しない小さな差（スポットは mm、波面は波）
-fn small(m: ImageMerit) -> f64 {
+pub(crate) fn small(m: ImageMerit) -> f64 {
     match m {
         ImageMerit::Spot => 1e-4,
         _ => 1e-3,

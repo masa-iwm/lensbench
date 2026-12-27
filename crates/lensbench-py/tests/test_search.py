@@ -141,3 +141,20 @@ def test_motion_from_states_matches_cli(tmp_path):
     for bad in ({"role": "iris"}, {"axis": "x"}, {"states": ["wide"]}):
         with pytest.raises(ValueError):
             lb.motion_from_states(ZOOM, glass_dirs=GLASS, **bad)
+
+
+def test_focus_curve_matches_cli(tmp_path):
+    a = dict(near=1000, points=3, state="wide", linked={"G2.shift": 0.1}, name="F")
+    r = lb.focus_curve(ZOOM, [("G3.shift", -40, 40)], glass_dirs=GLASS, **a)
+    m = r["motion"]
+    assert (m["name"], m["role"], m["axis"]) == ("F", "focus", "object_distance")
+    assert m["at"] == [None, 2000.0, 1000.0] and r["moved"] == ["G3.shift", "G2.shift"]
+    assert r == cli(
+        "focus-curve", ZOOM, "--var", "G3.shift=-40:40", "--linked", "G2.shift=0.1", "--near", "1000",
+        "--points", "3", "--state", "wide", "--name", "F",
+    )  # fmt: skip
+    far = lb.focus_curve(ZOOM, ["G3.shift"], distances=[float("inf"), 1000], focus="paraxial", glass_dirs=GLASS)
+    assert far["motion"]["at"] == [None, 1000.0]
+    for bad in ({"focus": "x"}, {"near": None}, {"near": -1}):
+        with pytest.raises(ValueError):
+            lb.focus_curve(ZOOM, ["G3.shift"], **{"near": 1000, "glass_dirs": GLASS, **bad})

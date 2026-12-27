@@ -78,6 +78,7 @@ lensbench layout   project.json --beam-paths all --out paths.svg     # BS の経
 lensbench zmx      project.json --beam-paths all --out paths.zmx     # 経路ごとに 1 コンフィグの .zmx
 lensbench zmx-beams paths.zmx --out project.json                    # 腕ごとのコンフィグの .zmx を BS と往路を戻るミラーのプロジェクトに（コンフィグ k が光束 C<k>）
 lensbench motion zoom.json --write zoom.json   # 状態からズーム・フォーカスの動きの表を作る（zoom.md）
+lensbench focus-curve lens.json --var G2.shift --near 300 --write lens.json   # 物体距離ごとのフォーカス群の位置を解いて、フォーカスの動きにする（zoom.md）
 lensbench merge-states wide.zmx mid.zmx tele.zmx --out zoom.json   # 位置ごとに分かれたファイルを 1 つのプロジェクトの状態にまとめる
 lensbench from-table patent.txt --out lens.json                    # 特許の処方の表（Optical Bench のテキストも）から状態つきのプロジェクトを作る
 lensbench layout   project.json --beams all --out beams.svg          # プロジェクトの光束（beams）を重ねて描く

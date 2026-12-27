@@ -2084,6 +2084,16 @@ def defaults(name: str) -> Any:
     """
 
 
+def focus_curve(project: _StrPath, vars: Sequence[str | tuple[str, float | None, float | None]], *, near: float | None = None, far: float | None = None, points: int = 11, distances: Sequence[float | None] | None = None, linked: Any = None, zoom: Sequence[float] | None = None, state: str | None = None, name: str | None = None, focus: str = "image", merit: str = "spot", reference: str = "centroid", rings: int = 3, stopped_as_vignetted: bool = False, glass_dirs: Sequence[_StrPath] | None = None, lens_catalogs: Sequence[_StrPath] | None = None, threads: int | None = None) -> dict[str, Any]:
+    """Solves a focus curve of project (path of a project file), the same as the CLI's focus-curve: how vars ("G2.shift" or ("G2.shift", lower, upper)) move with the object
+    distance so that the image is in focus. The object distances are points values from far (None is infinity) to near at equal steps of the reciprocal, or distances
+    (a list; None is infinity). With 2 or more vars each is solved separately so that the image is best (floating focus); linked (a dict of name to ratio) moves with the first var.
+    focus is "image" (the image plane with the smallest merit) or "paraxial". If the project has a zoom motion it is solved at each zoom position (zoom; all in its table if None).
+    Returned dict: motion (the entry for motions of the project; the file is not changed), moved (names), zoom (name of the zoom motion or None), curves (a dict per zoom position: zoom,
+    points (at, in_table, values, pmag, efl, half_angle, breathing, total_track, wfno, illumination, merit, defocus)), zoom_spread, notes
+    """
+
+
 def interference_detector(sample: System, reference: System, *, field: _Field = ..., wave: int | None = None, pupil: int = 65, npx: int = 256, center: tuple[float, float] | None = None, width: float | None = None, sample_power: float = 1.0, reference_power: float = 1.0, delay: float = 0.0, polarized: bool = False, sample_input: str = "x", reference_input: str = "x", threads: int | None = None) -> _InterferenceDetector:
     """Interferogram on the image surface: interpolates the ray grids (pupil², uniformly illuminated) of the two paths, sample and reference, onto the
     pixels of the image surface (npx², center center = (x, y), side width [mm]; the range both reach if omitted) and adds the fields.
