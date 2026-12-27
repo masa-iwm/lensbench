@@ -22,6 +22,7 @@ lensbench mtf-focus system.zmx --field 1 --freqs 50,100 --range 0.05 --points 11
 lensbench mtf-field system.zmx --freqs 30,60 --points 11
 lensbench mtf-map  system.zmx --freqs 50 --nx 11 --ny 11 --method geometric --diff-limit   # 視野の格子の MTF（MTF Map）
 lensbench rms-map  system.zmx --nx 11 --ny 11                    # 視野の格子の RMS（RMS Field Map）
+lensbench iris-table system.zmx --f-numbers 2,2.8,4,5.6 --freq 30 # 絞りごとの性能（F 値 × 像高の MTF、使える像高、焦点移動）
 lensbench full-field-aberration system.zmx --aberration coma     # 視野のグリッドの Zernike の収差（Full-Field Aberration）
 lensbench surface-mtf system.zmx --field 1 --pupil 64 --part modulus   # 2 次元の OTF（Surface MTF）
 lensbench rms      system.zmx --vs field --points 11 --reference centroid

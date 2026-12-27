@@ -89,6 +89,20 @@ FFT の `psf`・`encircled`・`line-spread`・`image-sim` は、瞳のグリッ�
 - `rms-map`（RMS Field Map 相当）: 同じ視野のグリッド（デフォルトの全幅は最大の視野の半径の √2 倍、視野の円に内接する正方形）の `rms` の値
   （`spot`・`wfe`・`strehl` の地図）。`--reference`・`--rings`・`--field-wave` は `rms` と同じ。照合は最大に対して 1e-3。
   GUI はどちらも色の図（MTF は 0〜1）。
+- `iris-table`（絞りごとの性能）: F 値 × 像高の値を 1 枚の表にする。各列は、その F 値まで絞ったシステム（[使い方](cli.md)の「絞りの位置」と同じで、
+  レンズの径は開放のまま）の `mtf-field`・`rms`・`relative-illumination` の値そのもの。
+  - `--f-numbers 1.4,2,2.8`（省くと開放と、その後の整数段 5 つ）、`--points`（像高の刻み）、`--axis`
+  - `--quantity mtf`（デフォルト。`values` はタンジェンシャルとサジタルの低い方で、両方の値も `tangential`・`sagittal` に出す）・`spot`（RMS スポット半径）・
+    `illumination`（相対照度）
+  - 周波数は `--freq` [cycles/mm]。像面にセンサつきの検出器があれば、省くとナイキスト周波数の半分（`--nyquist 0.25` のように比でも決められる）。
+    センサも無ければ、開放の回折の遮断周波数の 1/10
+  - 像面の位置 `--focus`: `image`（今の位置）・`open`（開放で中心がいちばん良くなる位置に固定。絞ってもピントを動かさない撮り方）・
+    `each`（F 値ごとに中心がいちばん良くなる位置）。球面収差のあるレンズは絞るとピントの位置が動くので、どれを選ぶかで値が大きく変わる。
+    いちばん良い位置は、`mtf` ではその周波数の中心の MTF が最大の所、ほかは中心の RMS スポットが最小の所
+  - 列ごとに、使った像面のずらし `shift`、その F 値でいちばん良い位置 `best_shift`、開放からの焦点移動 `focus_movement`（どれも光の進む向きに正）と、
+    使える像高 `usable_percent`（中心から、値がしきい値 `--threshold` を満たし続ける範囲。境目は隣の点と直線でつなぐ。`mtf` のデフォルトは 0.5）を出す
+  - 絞った列で周波数が遮断周波数に近いか超えていて、像面を動かしても MTF に山が無ければ、`best_shift`・`focus_movement` は出さず（null）、注意を出す。`--focus` でその位置に合わせる列は、像面を RMS スポットが最小の位置に置く
+  - `--at iris=4` と一緒に使うと、その F 値を開放とみなして始まる
 - `rms`（RMS vs Field・Focus・Wavelength 相当）: `--vs field|focus|wavelength`。量はスポット半径（`spot`・`spot_x`・`spot_y`）、
   波面収差 `wfe` [波]、ストレール比の近似 `strehl` = exp(−(2π wfe)²)。`--reference centroid`（スポットは重心、波面はピストンとチルトを除く）か
   `chief`（スポットは主光線、波面はピストンだけ除く）。瞳はガウス求積（`--rings`）。波面は各波長の主光線を基準にし、多色は

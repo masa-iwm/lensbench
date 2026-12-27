@@ -910,6 +910,29 @@ class System:
         description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
         """
 
+    def iris_table(self, f_numbers: Sequence[float] | None = None, quantity: Literal["mtf", "spot", "illumination"] = "mtf", freq: float | None = None, nyquist: float | None = None, focus: Literal["image", "open", "each"] = "image", threshold: float | None = None, points: int = 11, axis: Literal["y", "x", "-y", "-x"] = "y", wave: int | None = None, n: int | None = None, axes: Literal["field", "pupil"] = "field", pixel_mtf: bool = False, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+        """MTF, RMS spot or relative illumination for each F-number and field in one table, with the usable field and the focus movement
+
+        Performance for each F-number: the system is stopped down to each of f_numbers (as with --at iris=, the lenses keep the size they have fully open), and the value at points steps of the normalized field 0 to 1 is put in one table. The cells are the values of mtf-field, rms or relative-illumination for the system stopped down. Stopping down a lens with spherical aberration moves its best focus, so the values depend on where the image surface is: focus chooses it, and shift, best_shift and focus_movement of each column show the image shift used, the best position at the center for that F-number, and how far it moved from fully open. usable_percent is the field, from the center, where the value stays at threshold or better
+
+        Settings (only the ones given are passed; the others take the defaults of the definition):
+            f_numbers: F-numbers of the columns (fully open and the next five full stops if omitted). An F-number brighter than fully open becomes fully open
+            quantity: Value of the cells: mtf (default; the diffraction MTF of mtf-field, the lower of tangential and sagittal), spot (the RMS spot radius of rms) or illumination (the relative illumination of relative-illumination)
+            freq: Frequency of mtf [cycles/mm]. If omitted, nyquist times the Nyquist frequency of the detector sensor at the image, or without a sensor a tenth of the diffraction cutoff fully open (2 digits)
+            nyquist: Frequency of mtf as a fraction of the Nyquist frequency of the detector sensor at the image (instead of freq; 0.5 if omitted)
+            focus: Image surface: image (default; where it is), open (moved to the best position of the center with the iris fully open and kept there) or each (moved to the best position of the center for each F-number). The best position has the highest MTF (mean of tangential and sagittal) for mtf and the smallest RMS spot for spot and illumination
+            threshold: Limit of the usable field: the field from the center out to where the value stays at the limit or better (mtf and illumination: at least, spot: at most). mtf 0.5 if omitted; spot and illumination have no usable field if omitted
+            points: Number of field points (normalized field 0 to 1)
+            axis: Field direction (y, x, -y or -x)
+            wave: Wavelength number (from 1; polychromatic if omitted, and the primary wavelength for illumination)
+            n: Approximate number of quadrature points of mtf for the pupil overlap (as in mtf-field; automatic if omitted)
+            axes: Tangential and sagittal directions of mtf: field (default) or pupil, as in mtf-field
+            pixel_mtf: Multiply mtf by the pixel MTF of the detector sensor at the image, as in mtf-field (the best position is that of the lens alone)
+
+        The same as System.run("iris-table", ...): threads is the number of threads, figure=True adds the figure
+        description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
+        """
+
     def irradiance(self, field: int = 1, method: Literal["rays", "diffraction"] = "rays", power: float | None = None, area: Literal["auto", "sensor", "light"] = "auto", half: float | None = None, center: Sequence[float] | None = None, cells: int = 128, grid: int = 64, exposure: float | None = None, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
         """Irradiance on the image surface or the sensor: a map from the light source's power [W/mm²]
 

@@ -3,7 +3,15 @@
 /// 解析の引数の短い名前（日本語の鍵）。`cmd` ごとに違うものを先に
 pub(super) fn analysis_label(cmd: &str, name: &str) -> Option<&'static str> {
     Some(match (cmd, name) {
-        ("mtf" | "mtf-focus" | "mtf-field" | "mtf-map" | "geo-mtf", "n") => "Quadrature points",
+        ("mtf" | "mtf-focus" | "mtf-field" | "mtf-map" | "geo-mtf" | "iris-table", "n") => {
+            "Quadrature points"
+        }
+        ("iris-table", "f_numbers") => "F-numbers",
+        ("iris-table", "freq") => "Frequency",
+        ("iris-table", "nyquist") => "Frequency / Nyquist",
+        ("iris-table", "focus") => "Image position",
+        ("iris-table", "threshold") => "Usable limit",
+        ("iris-table", "points") => "Field points",
         ("mtf", "n_max") => "Max automatic points",
         ("wavefront" | "zernike" | "zernike-field" | "full-field-aberration", "n") => "Grid size",
         ("zernike" | "zernike-field" | "full-field-aberration", "vertex") => "Reference to vertex",

@@ -4814,6 +4814,41 @@ at {}, between two points of the table: the {} is {m:.3e}, but {b:.3e} at the be
 add more zoom positions	ズームの位置を増やしてください
 add more object distances	物体距離を増やしてください
 the stop radius changes from {lo:.4} to {hi:.4} mm with the focus, because the aperture is not given by the stop size; choose the aperture type float to keep the stop as in a real lens	開口を絞りの大きさで決めていないので、フォーカスで絞りの半径が {lo:.4} から {hi:.4} mm まで変わります。実物のレンズのように絞りを保つには、開口の種類を float にしてください
+# 絞りごとの性能の表（iris-table）
+F-numbers of the columns (fully open and the next five full stops if omitted). An F-number brighter than fully open becomes fully open	列の F 値（省くと開放と、その後の整数段 5 つ）。開放より明るい F 値は開放にする
+Value of the cells: mtf (default; the diffraction MTF of mtf-field, the lower of tangential and sagittal), spot (the RMS spot radius of rms) or illumination (the relative illumination of relative-illumination)	セルの値: mtf（デフォルト。mtf-field の回折 MTF の、タンジェンシャルとサジタルの低い方）、spot（rms の RMS スポット半径）、illumination（relative-illumination の相対照度）
+Frequency of mtf [cycles/mm]. If omitted, nyquist times the Nyquist frequency of the detector sensor at the image, or without a sensor a tenth of the diffraction cutoff fully open (2 digits)	mtf の周波数 [cycles/mm]。省くと、像面の検出器のセンサのナイキスト周波数の nyquist 倍。センサが無ければ、開放の回折の遮断周波数の 1/10（2 桁）
+Frequency of mtf as a fraction of the Nyquist frequency of the detector sensor at the image (instead of freq; 0.5 if omitted)	mtf の周波数を、像面の検出器のセンサのナイキスト周波数に対する比で（freq の代わりに。省くと 0.5）
+Image surface: image (default; where it is), open (moved to the best position of the center with the iris fully open and kept there) or each (moved to the best position of the center for each F-number). The best position has the highest MTF (mean of tangential and sagittal) for mtf and the smallest RMS spot for spot and illumination	像面の位置: image（デフォルト。今の位置）、open（開放で中心がいちばん良くなる位置に移し、絞っても動かさない）、each（F 値ごとに中心がいちばん良くなる位置に移す）。いちばん良い位置は、mtf では MTF（タンジェンシャルとサジタルの平均）が最大の所、spot と illumination では RMS スポットが最小の所
+Limit of the usable field: the field from the center out to where the value stays at the limit or better (mtf and illumination: at least, spot: at most). mtf 0.5 if omitted; spot and illumination have no usable field if omitted	使える像高のしきい値: 中心から、値がしきい値を満たし続ける所まで（mtf と illumination は以上、spot は以下）。省くと mtf は 0.5、spot と illumination は使える像高を出さない
+Wavelength number (from 1; polychromatic if omitted, and the primary wavelength for illumination)	波長の番号（1 始まり。省くと多色、illumination は主波長）
+Approximate number of quadrature points of mtf for the pupil overlap (as in mtf-field; automatic if omitted)	mtf の瞳の重なりの求積の点の数の目安（mtf-field と同じ。省くと自動）
+Tangential and sagittal directions of mtf: field (default) or pupil, as in mtf-field	mtf のタンジェンシャルとサジタルの向き: field（デフォルト）か pupil。mtf-field と同じ
+Multiply mtf by the pixel MTF of the detector sensor at the image, as in mtf-field (the best position is that of the lens alone)	mtf に、像面の検出器のセンサの画素の MTF を掛ける（mtf-field と同じ。いちばん良い位置はレンズだけの MTF で決める）
+MTF, RMS spot or relative illumination for each F-number and field in one table, with the usable field and the focus movement	F 値と視野ごとの MTF・RMS スポット・相対照度を 1 枚の表に。使える像高と焦点移動も出す
+Performance for each F-number: the system is stopped down to each of f_numbers (as with --at iris=, the lenses keep the size they have fully open), and the value at points steps of the normalized field 0 to 1 is put in one table. The cells are the values of mtf-field, rms or relative-illumination for the system stopped down. Stopping down a lens with spherical aberration moves its best focus, so the values depend on where the image surface is: focus chooses it, and shift, best_shift and focus_movement of each column show the image shift used, the best position at the center for that F-number, and how far it moved from fully open. usable_percent is the field, from the center, where the value stays at threshold or better	絞りごとの性能: f_numbers のそれぞれまで絞って（--at iris= と同じで、レンズの径は開放のときのまま）、正規化視野 0〜1 を points 点で刻んだ値を 1 枚の表に並べる。セルは、絞ったシステムの mtf-field・rms・relative-illumination の値。球面収差のあるレンズは絞るとピントの位置が動くので、値は像面をどこに置くかで変わる。focus で像面の位置を選び、各列の shift（使った像面のずらし）・best_shift（その F 値で中心がいちばん良くなる位置）・focus_movement（開放からの動き）に出す。usable_percent は、中心から、値がしきい値 threshold を満たし続ける像高
+the MTF at {q} {unit} has no peak through focus (the frequency is near or above the cutoff at this F-number), so the image surface is put at the smallest RMS spot	{q} {unit} の MTF は、像面を動かしても山がありません（この F 値では、周波数が遮断周波数に近いか超えています）。像面は RMS スポットが最小の位置に置きます
+the MTF at {q} {unit} has no peak through focus (the frequency is near or above the cutoff at this F-number), so there is no best position	{q} {unit} の MTF は、像面を動かしても山がありません（この F 値では、周波数が遮断周波数に近いか超えています）。いちばん良い位置は出しません
+brighter than fully open at F/{open:.4}	開放の F/{open:.4} より明るい値です
+freq, nyquist, n and pixel_mtf are for quantity mtf	freq・nyquist・n・pixel_mtf は quantity mtf のときだけ使えます
+freq and nyquist can't be used together	freq と nyquist は一緒に使えません
+nyquist needs a project with a detector with a sensor at the image	nyquist には、像面にセンサつきの検出器があるプロジェクトが要ります
+{name} must be more than 0 ({x})	{name} は 0 より大きくしてください（{x}）
+F-number {f} must be more than 0	F 値 {f} は 0 より大きくしてください
+threshold must be a number	threshold は数で書いてください
+best focus: {w}	ベストフォーカス: {w}
+F/{f:.2}: {n}	F/{f:.2}: {n}
+Performance for each F-number	絞りごとの性能
+MTF at {} {}	{} {} の MTF
+RMS spot radius	RMS スポット半径
+F-number	F 値
+Against field	視野に対して
+Focus movement	焦点移動
+Focus movement from fully open	開放からの焦点移動
+Best position at the center	中心がいちばん良くなる位置
+Image surface where it is	像面は今の位置
+Image surface fixed at the best position fully open ({} {})	像面は開放でいちばん良い位置に固定（{} {}）
+Image surface at the best position of each F-number	像面は F 値ごとにいちばん良い位置
 # making a motion table from the states (lensbench motion)
 Make a motion table (zoom or focus) from the states of a project	プロジェクトの状態から、ズーム・フォーカスの動きの表を作る
 The states are the positions. Points are added between them (--steps), the moved groups (or gaps) are solved there so that the image stays sharp, and the other values that differ are interpolated. The values of the states are kept as they are. --write puts the table into motions of the project	状態を位置とみる。状態の間に点を足し（--steps）、そこでは像がぼけないように群の移動（か間隔）を解き、ほかの違う値は補間する。状態の値はそのまま残す。--write で、表をプロジェクトの motions に入れる
@@ -4858,3 +4893,6 @@ motion {} doesn't have {}, which the states set to other values. Make the motion
 at {}, the thickness after surface {k} is negative ({t:.4} mm), so the elements overlap between the states (solve other values, limit them, or add a state there)	{} で面 {k} の後ろの厚みが負です（{t:.4} mm）。状態の間で要素が重なります（解く量を替えるか、範囲を付けるか、そこに状態を足してください）
 rings must be 1 or more	rings は 1 以上にしてください
 can't check the motions: {}	動きを確かめられません: {}
+Usable field [%]	使える像高 [%]
+Center	中心
+Numbers	数値

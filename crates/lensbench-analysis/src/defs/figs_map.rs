@@ -2,12 +2,13 @@
 //! 面の形の折れ線（断面・Sag Table）。折れ線の図は [`super::figs`]。
 
 use super::{
-    FfAberration, FullFieldOut, MtfMapOut, PsfOut, RmsMapOut, SagTableOut, SeidelOut, SeidelRow,
-    SurfDir, SurfQty, SurfaceMapOut, SurfaceMtfOut, SurfaceSectionOut, WavefrontOut, ZernikeOut,
+    FfAberration, FullFieldOut, IrisColumn, IrisFocus, IrisQty, IrisTableOut, MtfMapOut, PsfOut,
+    RmsMapOut, SagTableOut, SeidelOut, SeidelRow, SurfDir, SurfQty, SurfaceMapOut, SurfaceMtfOut,
+    SurfaceSectionOut, WavefrontOut, ZernikeOut,
 };
 use crate::figure::{
-    sig, Arg, Axis, Bars, Colormap, Figure, FigureCx, Image, Key, Panel, Series, Text, Tick, Tone,
-    View,
+    sig, Arg, Axis, Bars, Colormap, Figure, FigureCx, Image, Key, Panel, Row, Series, Text, Tick,
+    Tone, View,
 };
 
 /// 単位の穴の値（waves は訳す）
@@ -395,6 +396,123 @@ pub(super) fn mtf_map(o: &MtfMapOut, fx: &FigureCx) -> Option<Figure> {
         return None;
     }
     Some(Figure::new(Text::new("MTF map"), fx, views).warnings(&o.warnings))
+}
+
+/// 絞りごとの性能: F 値 × 像高の色の図、像高ごとの曲線、焦点移動
+pub(super) fn iris_table(o: &IrisTableOut, fx: &FigureCx) -> Option<Figure> {
+    if o.columns.is_empty() {
+        return None;
+    }
+    let value = match (o.quantity, o.freq) {
+        (IrisQty::Mtf, Some(f)) => Text::with("MTF at {} {}", &[&sig(f, 4), &o.freq_unit]),
+        (IrisQty::Mtf, None) => Text::raw("MTF"),
+        (IrisQty::Spot, _) => with_unit(Text::new("RMS spot radius"), &o.unit),
+        (IrisQty::Illumination, _) => Text::new("Relative illumination"),
+    };
+    let name = |c: &IrisColumn| Text::raw(format!("F/{}", sig(c.f_number, 3)));
+    // 列は等間隔に並べ、目盛りに F 値を書く（色の図は等間隔の升だけ）
+    let at: Vec<f64> = (0..o.columns.len()).map(|k| k as f64).collect();
+    let ticks: Vec<Tick> = (at.iter().zip(&o.columns))
+        .map(|(&at, c)| Tick { at, label: name(c) })
+        .collect();
+    let stops = || Axis::new(Text::new("F-number")).ticks(ticks.clone());
+    let field = with_unit(Text::new("Field"), &o.field_unit);
+    let mut views = Vec::new();
+    let rows: Vec<Vec<f64>> = (0..o.h.len())
+        .map(|j| o.columns.iter().map(|c| c.values[j]).collect())
+        .collect();
+    if let Some(im) = Image::from_rows(&at, &o.field_value, &rows) {
+        let im = im.auto(Colormap::Viridis, value.clone());
+        let hi = match o.quantity {
+            IrisQty::Spot => im.range[1].max(1e-300),
+            _ => im.range[1].max(1.0),
+        };
+        views.push(View {
+            label: Text::new("Table"),
+            ..View::single(Panel {
+                // 横は F 値の列なので、縦の像高と縮尺をそろえない
+                equal: false,
+                ..Panel::image(stops(), Axis::new(field.clone()), im.range(0.0, hi))
+            })
+        });
+    }
+    let mut p = Panel::new(
+        Axis::new(field),
+        Axis::new(value).include(if o.quantity == IrisQty::Spot {
+            &[0.0]
+        } else {
+            &[0.0, 1.0]
+        }),
+    );
+    for (i, c) in o.columns.iter().enumerate() {
+        p.series.push(Series::xy(
+            name(c),
+            Tone::Index(i),
+            &o.field_value,
+            &c.values,
+        ));
+    }
+    views.push(View {
+        label: Text::new("Against field"),
+        ..View::single(p)
+    });
+    let moved: Vec<f64> = o.columns.iter().map(|c| c.focus_movement).collect();
+    if moved.iter().any(|x| x.is_finite()) {
+        let mut p = Panel::new(
+            stops(),
+            Axis::new(with_unit(
+                Text::new("Focus movement from fully open"),
+                &o.shift_unit,
+            ))
+            .include(&[0.0]),
+        );
+        p.series.push(Series::xy(
+            Text::new("Best position at the center"),
+            Tone::Index(0),
+            &at,
+            &moved,
+        ));
+        views.push(View {
+            label: Text::new("Focus movement"),
+            ..View::single(p)
+        });
+    }
+    // F 値ごとの数: 中心の値・使える像高・焦点移動
+    let dash = |x: f64, t: String| Text::raw(if x.is_finite() { t } else { "–".into() });
+    let mut rows = vec![Row {
+        more: vec![
+            Text::new("Usable field [%]"),
+            with_unit(Text::new("Focus movement"), &o.shift_unit),
+        ],
+        ..Row::new(Text::new("F-number"), Text::new("Center"))
+    }];
+    rows.extend(o.columns.iter().map(|c| {
+        let used = c.usable_percent.unwrap_or(f64::NAN);
+        Row {
+            more: vec![
+                dash(used, format!("{used:.0}")),
+                dash(c.focus_movement, sig(c.focus_movement, 3)),
+            ],
+            ..Row::new(name(c), dash(c.values[0], sig(c.values[0], 3)))
+        }
+    }));
+    views.push(View {
+        label: Text::new("Numbers"),
+        ..View::single(Panel::rows(rows))
+    });
+    let focus = match o.focus {
+        IrisFocus::Image => Text::new("Image surface where it is"),
+        IrisFocus::Open => Text::with(
+            "Image surface fixed at the best position fully open ({} {})",
+            &[&sig(o.columns[0].shift, 3), &o.shift_unit],
+        ),
+        IrisFocus::Each => Text::new("Image surface at the best position of each F-number"),
+    };
+    Some(
+        Figure::new(Text::new("Performance for each F-number"), fx, views)
+            .note(focus)
+            .warnings(&o.warnings),
+    )
 }
 
 /// RMS Field Map: スポット半径・波面・ストレール比の見方

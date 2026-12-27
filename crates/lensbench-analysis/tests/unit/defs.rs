@@ -69,6 +69,7 @@ fn every_builtin_runs_with_defaults() {
             "mtf-field" => json!({ "freqs": [10.0, 20.0], "points": 3 }),
             "mtf-map" => json!({ "freqs": [10.0, 20.0], "nx": 3, "ny": 2 }),
             "rms-map" => json!({ "nx": 3, "ny": 2 }),
+            "iris-table" => json!({ "points": 3, "f_numbers": [4.0, 8.0] }),
             "surface-mtf" => json!({ "field": 1, "pupil": 16 }),
             "psf" => json!({ "field": 1, "image": 32 }),
             "huygens-mtf" => json!({ "field": 1, "image": 32, "freq_steps": 2 }),
@@ -113,6 +114,7 @@ fn every_builtin_runs_with_defaults() {
             "mtf-field" => back::<MtfFieldOut>(&t, &v),
             "mtf-map" => back::<MtfMapOut>(&t, &v),
             "rms-map" => back::<RmsMapOut>(&t, &v),
+            "iris-table" => back::<IrisTableOut>(&t, &v),
             "surface-mtf" => back::<SurfaceMtfOut>(&t, &v),
             "geo-mtf" => back::<GeoMtfOut>(&t, &v),
             "ray-fan" | "opd-fan" | "pupil-fan" => back::<FanOut>(&t, &v),
@@ -1604,4 +1606,135 @@ fn the_gaussian_beam_figure_tells_its_input() {
     let (v, f) = notes(json!({ "waist": 0.2 }));
     assert_eq!(v["input_waist"], json!(0.2));
     assert!(f.contains("Input beam") && !f.contains("(default)"), "{f}");
+}
+
+/// iris-table: 列の値は、同じ F 値を文書に書いた系（レンズの径は開放のまま）の mtf-field・rms・relative-illumination と同じ
+#[test]
+fn iris_table_cells_are_those_of_the_f_number_written_in_the_system() {
+    let s = a0();
+    let open = lensbench_core::iris::f_number(&s).unwrap();
+    let written = |f: f64| {
+        let mut d = s.clone();
+        d.edit_raw(|p| {
+            for x in &mut p.surfaces {
+                x.semi_auto = false;
+            }
+            p.aperture.1 *= open / f;
+            Ok(())
+        })
+        .unwrap();
+        d
+    };
+    let b = Analyses::builtin();
+    let run = |s: &lensbench_core::System, name: &str, p: serde_json::Value| {
+        b.get(name)
+            .unwrap()
+            .run_json(&lensbench_analysis::registry::Cx::new(s), &p)
+            .unwrap()
+    };
+    let fs = [open, open * 1.5, open * 3.0];
+    for (q, name, rows, key) in [
+        ("mtf", "mtf-field", "field_mtf", "tangential"),
+        ("spot", "rms", "rms", "spot"),
+        ("illumination", "relative-illumination", "relative", ""),
+    ] {
+        let mut p = json!({ "quantity": q, "f_numbers": fs, "points": 5 });
+        let mut other = json!({ "points": 5 });
+        if q == "mtf" {
+            p["freq"] = json!(30.0);
+            other["freqs"] = json!([30.0]);
+        }
+        let t = run(&s, "iris-table", p);
+        for (k, &f) in fs.iter().enumerate() {
+            let r = run(&written(f), name, other.clone());
+            let c = &t["columns"][k];
+            assert!((c["f_number"].as_f64().unwrap() - f).abs() < 1e-12);
+            for j in 0..5 {
+                let (a, b) = if key.is_empty() {
+                    (&c["values"][j], &r[rows][j])
+                } else if q == "mtf" {
+                    (&c[key][j], &r[rows][j][key])
+                } else {
+                    (&c["values"][j], &r[rows][j][key])
+                };
+                let (a, b) = (a.as_f64().unwrap(), b.as_f64().unwrap());
+                assert!((a - b).abs() < 1e-9 * (1.0 + b), "{q} F/{f} {j}: {a} {b}");
+            }
+        }
+    }
+}
+
+/// iris-table: 周波数が遮断周波数の近くか先で MTF に山の無い列は、いちばん良い位置と焦点移動を出さずに注意し、each では像面を
+/// RMS スポットが最小の位置に置く
+#[test]
+fn iris_table_gives_no_best_position_where_the_mtf_has_no_peak() {
+    let s = a0();
+    let b = Analyses::builtin();
+    let run = |p: serde_json::Value| {
+        b.get("iris-table")
+            .unwrap()
+            .run_json(&lensbench_analysis::registry::Cx::new(&s), &p)
+            .unwrap()
+    };
+    let fs = json!([5.3, 11.0, 22.0, 32.0]);
+    let spot = run(json!({ "quantity": "spot", "focus": "each", "f_numbers": fs, "points": 2 }));
+    for focus in ["image", "each"] {
+        let t = run(json!({ "freq": 100.0, "focus": focus, "f_numbers": fs, "points": 2 }));
+        for (k, peak) in [(0, true), (1, true), (2, false), (3, false)] {
+            let c = &t["columns"][k];
+            assert_eq!(c["best_shift"].is_number(), peak, "{focus} {k}: {c}");
+            assert_eq!(c["focus_movement"].is_number(), peak, "{focus} {k}: {c}");
+            let warned = |w: &serde_json::Value| {
+                let w = w.as_str().unwrap();
+                w.starts_with(&format!("F/{:.2}: ", fs[k].as_f64().unwrap()))
+                    && w.contains("no peak")
+            };
+            assert_eq!(t["warnings"].as_array().unwrap().iter().any(warned), !peak);
+            if focus == "each" && !peak {
+                let (a, b) = (c["shift"].as_f64(), spot["columns"][k]["shift"].as_f64());
+                assert!((a.unwrap() - b.unwrap()).abs() < 1e-12, "{a:?} {b:?}");
+            }
+        }
+    }
+}
+
+/// iris-table のピント: each はどの F 値でも中心の値が像面そのままより良く、open は開放だけ each と同じ。焦点移動は開放との差
+#[test]
+fn iris_table_focus_moves_the_image_to_the_best_position() {
+    let s = a0();
+    let b = Analyses::builtin();
+    let run = |q: &str, focus: &str| {
+        let mut p = json!({ "quantity": q, "focus": focus, "points": 2 });
+        if q == "mtf" {
+            p["freq"] = json!(30.0);
+        }
+        let v = b.get("iris-table").unwrap();
+        v.run_json(&lensbench_analysis::registry::Cx::new(&s), &p)
+            .unwrap()["columns"]
+            .clone()
+    };
+    let num = |v: &serde_json::Value| v.as_f64().unwrap();
+    for (q, sign) in [("mtf", 1.0), ("spot", -1.0)] {
+        let (image, open, each) = (run(q, "image"), run(q, "open"), run(q, "each"));
+        for k in 0..each.as_array().unwrap().len() {
+            let center = |v: &serde_json::Value| sign * num(&v[k]["values"][0]);
+            assert!(center(&each) >= center(&image) - 1e-6, "{q} {k}");
+            assert!(center(&each) >= center(&open) - 1e-6, "{q} {k}");
+            assert_eq!(num(&image[k]["shift"]), 0.0);
+            assert_eq!(open[k]["shift"], each[0]["shift"]);
+            assert_eq!(each[k]["shift"], each[k]["best_shift"]);
+            let moved = num(&each[k]["best_shift"]) - num(&each[0]["best_shift"]);
+            assert_eq!(num(&image[k]["focus_movement"]), moved);
+        }
+    }
+    let bad = |p: serde_json::Value| {
+        let v = b.get("iris-table").unwrap();
+        v.run_json(&lensbench_analysis::registry::Cx::new(&s), &p)
+            .unwrap_err()
+            .to_string()
+    };
+    assert!(bad(json!({ "nyquist": 0.5 })).contains("detector with a sensor"));
+    assert!(bad(json!({ "freq": 10, "nyquist": 0.5 })).contains("together"));
+    assert!(bad(json!({ "quantity": "spot", "freq": 10 })).contains("quantity mtf"));
+    assert!(bad(json!({ "freq": 10, "f_numbers": [0] })).contains("more than 0"));
 }

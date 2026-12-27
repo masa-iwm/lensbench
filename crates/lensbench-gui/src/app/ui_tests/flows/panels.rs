@@ -654,6 +654,22 @@ fn flow_rms_map() {
     d.expect("Field points y", "the settings closed after a change");
 }
 
+/// 絞りごとの性能: 足す → 計算される → 設定で F 値の並びと像面の位置を変える → 計算し直す
+#[test]
+fn flow_iris_table() {
+    let mut d = Drive::new("iris-table", open(P6));
+    d.add_analysis("Performance for each F-number");
+    let before = d.expect_result("iris-table");
+    d.press("Performance for each F-number");
+    d.type_into("F-numbers", 0, "8, 16");
+    d.expect_result("iris-table");
+    d.choose("Image position", 0, "each");
+    let after = d.expect_result("iris-table");
+    assert_ne!(before, after, "[iris-table] not recomputed");
+    assert!(after.to_string().contains("\"focus\":\"each\""), "{after}");
+    d.expect("Image position", "the settings closed after a change");
+}
+
 /// Surface MTF: 足す → 計算される → 設定で値を位相にする → 計算し直す
 #[test]
 fn flow_surface_mtf() {

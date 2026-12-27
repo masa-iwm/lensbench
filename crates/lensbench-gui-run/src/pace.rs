@@ -77,7 +77,7 @@ pub fn coarse_args(
     full: Option<&Value>,
 ) -> Option<Map<String, Value>> {
     let keys: &[&str] = match cmd {
-        "mtf" => &["n"],
+        "mtf" | "iris-table" => &["n"],
         "mtf-field" | "mtf-focus" | "mtf-map" => &["n", "pupil", "image"],
         "psf" => &["pupil"],
         "encircled" | "line-spread" => &["pupil", "image", "n"],

@@ -3715,6 +3715,12 @@ Unknown key in a variable: {}	変数の知らない鍵: {}
 {} has a value that can't be used ({}). The file keeps its own values until you correct it in the settings	{} に使えない値があります（{}）。設定の欄で直すまで、ファイルには元の値が残ります
 {} is not an analysis known here. The file keeps it as it is	{} は、ここでは知らない解析です。ファイルにはそのまま残ります
 {}: not saved because a value can't be used ({}). The file keeps the settings it had	{}: 使えない値があるので保存していません（{}）。ファイルには前の設定が残ります
+Performance for each F-number	絞りごとの性能
+Performance for each F-number: MTF, RMS spot or relative illumination against F-number and field, with the usable field and the focus movement	絞りごとの性能: F 値と視野に対する MTF・RMS スポット・相対照度。使える像高と焦点移動も出す
+F-numbers	F 値
+Frequency / Nyquist	周波数 / ナイキスト
+Image position	像面の位置
+Usable limit	使えるしきい値
 Make a motion	動きを作る
 Made the motion {} from {} states ({} points)	動き {} を {} 個の状態から作りました（{} 点）
 Make a zoom motion from the states	状態からズームの動きを作る

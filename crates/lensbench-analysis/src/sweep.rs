@@ -887,18 +887,44 @@ pub struct BestFocus {
 /// 二乗平均（視野のウェイトつき）を最小にする位置。平らな像面なら二乗平均はずらしの 2 次式なので 1 回で決まり、曲がった・
 /// 傾いた像面は 2 次式の当てはめを繰り返す。光線の届かない視野は除く
 pub fn best_spot_focus(s: &System, fields: &[usize], w: Waves, rings: usize) -> Result<BestFocus> {
+    // ウェイトが全部 0 なら同じ重み
+    let total: f64 = fields.iter().map(|&f| s.fields[f].w).sum();
+    let at: Vec<(f64, FieldSel)> = (fields.iter())
+        .map(|&f| {
+            let w = if total > 0.0 { s.fields[f].w } else { 1.0 };
+            (w, FieldSel::Index(f))
+        })
+        .collect();
+    best_spot_focus_at(s, &at, w, rings)
+}
+
+/// 光の進む向きに測ったずらしを、面の厚みのずらし（[`defocus`]）に直す符号（鏡が奇数枚なら −1）
+pub fn forward(s: &System) -> f64 {
+    let mirrors = (s.surfaces[1..s.image()].iter())
+        .filter(|d| !d.ignore && d.is_mirror())
+        .count();
+    if mirrors % 2 == 1 {
+        -1.0
+    } else {
+        1.0
+    }
+}
+
+/// [`best_spot_focus`] を、(ウェイト, 視野) の並びで
+pub fn best_spot_focus_at(
+    s: &System,
+    fields: &[(f64, FieldSel)],
+    w: Waves,
+    rings: usize,
+) -> Result<BestFocus> {
     if s.afocal {
         invalid!("best focus: the image space is afocal");
     }
     let w = w.one();
     let fb = FocusBase::new(s);
-    // 視野ごとの (ウェイト, 番号)。ウェイトが全部 0 なら同じ重み
-    let total: f64 = fields.iter().map(|&f| s.fields[f].w).sum();
-    let weight = |f: usize| if total > 0.0 { s.fields[f].w } else { 1.0 };
     let squares = |z: f64| -> Result<Vec<f64>> {
         let d = defocus_shared(s, z, fb.as_ref())?;
-        let one = |&f: &usize| match analysis::spot(&d, FieldSel::Index(f), Waves::all_or(w), rings)
-        {
+        let one = |&(_, f): &(f64, FieldSel)| match analysis::spot(&d, f, Waves::all_or(w), rings) {
             Ok(p) => Ok(p.rms_centroid * p.rms_centroid),
             Err(e) if crate::defs::field_vignetted(&e) => Ok(f64::NAN),
             Err(e) => Err(e),
@@ -907,11 +933,11 @@ pub fn best_spot_focus(s: &System, fields: &[usize], w: Waves, rings: usize) -> 
     };
     let start = squares(0.0)?;
     let used: Vec<bool> = (start.iter().zip(fields))
-        .map(|(v, &f)| v.is_finite() && weight(f) > 0.0)
+        .map(|(v, &(weight, _))| v.is_finite() && weight > 0.0)
         .collect();
     let sum: f64 = (used.iter().zip(fields))
         .filter(|(u, _)| **u)
-        .map(|(_, &f)| weight(f))
+        .map(|(_, &(weight, _))| weight)
         .sum();
     if !(sum > 0.0) {
         invalid!("best focus: no rays reach the image");
@@ -919,17 +945,13 @@ pub fn best_spot_focus(s: &System, fields: &[usize], w: Waves, rings: usize) -> 
     let mean = |v: &[f64]| -> f64 {
         (v.iter().zip(fields).zip(&used))
             .filter(|(_, u)| **u)
-            .map(|((v, &f), _)| v * weight(f))
+            .map(|((v, &(weight, _)), _)| v * weight)
             .sum::<f64>()
             / sum
     };
     let j = s.image() - 1;
     let t = s.surfaces[j].t;
-    let mirrors = (s.surfaces[1..=j].iter())
-        .filter(|d| !d.ignore && d.is_mirror())
-        .count();
-    let sign = if mirrors % 2 == 1 { -1.0 } else { 1.0 };
-
+    let sign = forward(s);
     let small = 1e-3 * t.abs().max(1.0);
     let (mut z, mut at) = (0.0, mean(&start));
     let mut settled = false;
