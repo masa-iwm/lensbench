@@ -628,11 +628,11 @@ fn start_beam(s: &System, sb: &StartBeam, o: &PopSysOpts) -> Result<(Beam, Plane
 }
 
 /// 自由空間の伝搬。角スペクトルは補間せず自然な格子（入力の |1 + κd| 倍の間隔、0 で広げた分を含む）の中央の
-/// n × n を切り出す（位相の速い場を補間すると振幅が欠ける）。積分は出力の格子を n × n・自動の幅で
+/// n × n を切り出す（位相の速い場を補間すると振幅が欠ける）。積分は出力の格子を [`auto_grid`] で
 fn free_space(b: &Beam, d: f64, method: PopMethod, n: usize) -> Result<pop::Prop> {
     // Auto の選びは場を計算せずに決める（重い角スペクトルや積分を、選ばないのに計算しない）
     let (method, fresnel) = if method == PopMethod::Auto {
-        let (m, p) = pop::auto_method(b, d, OutGrid::default())?;
+        let (m, p) = pop::auto_method(b, d, auto_grid(b, d, (b.nx, b.ny)))?;
         (m, Some(p))
     } else {
         (method, None)
@@ -650,9 +650,8 @@ fn free_space(b: &Beam, d: f64, method: PopMethod, n: usize) -> Result<pop::Prop
         Some(p) if method == PopMethod::Fresnel && p.fresnel_error > 0.01 && d > 0.0 => {
             corrected_fresnel(b, d, &p)
         }
-        // 格子を与えなければ、積分の出力は入力と同じ標本の数・自動の幅（auto_grid と同じ）
-        Some(_) => pop::propagate(b, d, method, OutGrid::default()),
-        None => pop::propagate(b, d, method, auto_grid(b, d, n)),
+        Some(_) => pop::propagate(b, d, method, auto_grid(b, d, (b.nx, b.ny))),
+        None => pop::propagate(b, d, method, auto_grid(b, d, (n, n))),
     }
 }
 
@@ -758,18 +757,88 @@ fn crop(mut r: pop::Prop, n: usize) -> pop::Prop {
     r
 }
 
-/// 自由空間の伝搬の出力の格子: n × n、場のある範囲を幾何的に広げた幅と回折の広がり
-fn auto_grid(b: &Beam, d: f64, n: usize) -> OutGrid {
+/// 積分の出力の格子の外に落ちてよいと見るパワーの割合（x・y それぞれ、[`auto_grid`]）
+const GRID_TAIL: f64 = 0.005;
+
+/// 自由空間の伝搬の出力の格子: 標本の数 n、場のある範囲を幾何的に広げた幅と回折の広がり。残りの位相（収差）の傾きで
+/// 光線がその外へ落ちるなら、落ちる光が [`GRID_TAIL`] に収まるまで広げる。ただし、積分の核の位相が入力の隣の標本との間で
+/// π/2 を超えて変わる（[`pop::Prop::kernel_step`] の注意が出る）幅までは広げない（その先は折り返しの光が入る）
+fn auto_grid(b: &Beam, d: f64, n: (usize, usize)) -> OutGrid {
     let lam = b.wl / b.index;
     let (ex, ey) = pop::extent(b);
     let f = (1.0 + b.pilot.curv * d).abs();
     let gx = ex * f + 8.0 * lam * d.abs() / ex.max(1e-12);
     let gy = ey * f + 8.0 * lam * d.abs() / ey.max(1e-12);
+    let half = (gx.max(4.0 * lam), gy.max(4.0 * lam));
+    let far = aberrated_half(b, d, half);
+    let cap = |h: f64, e: f64| lam * d.abs() / (4.0 * h) - e * f;
     OutGrid {
-        n: Some((n, n)),
-        half: Some((gx.max(4.0 * lam), gy.max(4.0 * lam))),
+        n: Some(n),
+        half: Some((
+            far.0.min(cap(b.dx, ex)).max(half.0),
+            far.1.min(cap(b.dy, ey)).max(half.1),
+        )),
         center: None,
     }
+}
+
+/// 標本ごとに、パイロットと残りの位相の傾き（隣の標本との位相の差）を合わせた向きの光線が距離 d で落ちる点を求め、[`GRID_TAIL`] を除く
+/// パワーが入る半幅（half より狭くはしない）
+fn aberrated_half(b: &Beam, d: f64, half: (f64, f64)) -> (f64, f64) {
+    let (nx, ny, k) = (b.nx, b.ny, b.k());
+    let p0 = b.pilot;
+    // 向きの余弦の面内の成分から、距離 d での横のずれ（近軸にしない。速い集光では球面収差と同じ形の差が出る）
+    let shift = |ax: f64, ay: f64| {
+        let cz = (1.0 - ax * ax - ay * ay).max(1e-12).sqrt();
+        (d * ax / cz, d * ay / cz)
+    };
+    let mid = shift(p0.ax, p0.ay);
+    let zero = C64::new(0.0, 0.0);
+    // 残りの場は e^{−ikW} なので、傾き W′ は隣との位相の差の −1/(kΔ) 倍（両隣の差を振幅の重みで平均する）
+    let slope = |lo: C64, c: C64, hi: C64, h: f64| -(hi * c.conj() + c * lo.conj()).arg() / (k * h);
+    let (mut out_x, mut out_y) = (Vec::new(), Vec::new());
+    let mut total = 0.0;
+    for j in 0..ny {
+        for i in 0..nx {
+            let q = j * nx + i;
+            let c = b.u[q];
+            let p = c.norm_sqr();
+            if p == 0.0 {
+                continue;
+            }
+            total += p;
+            let at = |ok: bool, q: usize| if ok { b.u[q] } else { zero };
+            let wx = slope(at(i > 0, q.wrapping_sub(1)), c, at(i + 1 < nx, q + 1), b.dx);
+            let wy = slope(
+                at(j > 0, q.wrapping_sub(nx)),
+                c,
+                at(j + 1 < ny, q + nx),
+                b.dy,
+            );
+            let (x1, y1) = (b.x(i) - b.x0, b.y(j) - b.y0);
+            let s = shift(p0.ax + p0.curv * x1 + wx, p0.ay + p0.curv * y1 + wy);
+            let (x, y) = ((x1 + s.0 - mid.0).abs(), (y1 + s.1 - mid.1).abs());
+            if x > half.0 {
+                out_x.push((x, p));
+            }
+            if y > half.1 {
+                out_y.push((y, p));
+            }
+        }
+    }
+    let reach = |mut v: Vec<(f64, f64)>, h: f64| {
+        // 遠い方から GRID_TAIL の分を除いた、残りの一番遠い点
+        v.sort_by(|a, b| b.0.total_cmp(&a.0));
+        let mut s = 0.0;
+        for (r, p) in v {
+            s += p;
+            if s > GRID_TAIL * total {
+                return r;
+            }
+        }
+        h
+    };
+    (reach(out_x, half.0), reach(out_y, half.1))
 }
 
 /// 面 j の開口（明示の開口。stop_clip なら開口の無い絞り面は絞り半径の円）
@@ -1266,42 +1335,50 @@ fn bicubic_r(v: &[f64], nx: usize, ny: usize, fi: f64, fj: f64) -> f64 {
     acc
 }
 
-/// NaN の点を隣の値の平均で埋める（埋まるまで広げる。全部 NaN なら 0）
+/// NaN の点を隣の値の平均で埋める（埋まるまで 1 周りずつ広げる。全部 NaN なら 0）
 fn fill_nan(v: &mut [f64], nx: usize, ny: usize) {
     if v.iter().all(|x| x.is_nan()) {
         v.iter_mut().for_each(|x| *x = 0.0);
         return;
     }
-    loop {
-        let src = v.to_vec();
-        let mut left = false;
-        for j in 0..ny {
-            for i in 0..nx {
-                let q = j * nx + i;
-                if !src[q].is_nan() {
-                    continue;
-                }
+    let sides = |q: usize| {
+        let (i, j) = (q % nx, q / nx);
+        [
+            (i > 0).then(|| q - 1),
+            (i + 1 < nx).then(|| q + 1),
+            (j > 0).then(|| q - nx),
+            (j + 1 < ny).then(|| q + nx),
+        ]
+        .into_iter()
+        .flatten()
+    };
+    // 次に埋める点（値のある点の隣の NaN）だけを持つ。1 周りの値は、その前の周りまでの値から決める
+    let mut edge: Vec<usize> = (0..v.len())
+        .filter(|&q| v[q].is_nan() && sides(q).any(|r| !v[r].is_nan()))
+        .collect();
+    while !edge.is_empty() {
+        let new: Vec<f64> = edge
+            .iter()
+            .map(|&q| {
                 let (mut s, mut c) = (0.0, 0);
-                for (di, dj) in [(-1i64, 0i64), (1, 0), (0, -1), (0, 1)] {
-                    let (a, b) = (i as i64 + di, j as i64 + dj);
-                    if a >= 0 && b >= 0 && (a as usize) < nx && (b as usize) < ny {
-                        let w = src[b as usize * nx + a as usize];
-                        if !w.is_nan() {
-                            s += w;
-                            c += 1;
-                        }
-                    }
+                for w in sides(q).map(|r| v[r]).filter(|w| !w.is_nan()) {
+                    s += w;
+                    c += 1;
                 }
-                if c > 0 {
-                    v[q] = s / c as f64;
-                } else {
-                    left = true;
-                }
-            }
+                s / c as f64
+            })
+            .collect();
+        for (&q, w) in edge.iter().zip(new) {
+            v[q] = w;
         }
-        if !left {
-            break;
-        }
+        let mut next: Vec<usize> = edge
+            .iter()
+            .flat_map(|&q| sides(q))
+            .filter(|&r| v[r].is_nan())
+            .collect();
+        next.sort_unstable();
+        next.dedup();
+        edge = next;
     }
 }
 

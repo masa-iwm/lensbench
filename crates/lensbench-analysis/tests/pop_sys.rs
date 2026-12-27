@@ -1043,7 +1043,8 @@ fn parts_clip_the_beam_like_the_rays() {
     assert!(e.contains("mechanical part P before surface 3"), "{e}");
 }
 
-/// 位相の標本が少し足りないだけの光束は、警告を付けて値を出す。像面のパワーとピークは標本を増やした値と合う
+/// 位相の標本が少し足りないだけの光束は、警告を付けて値を出す。像面のパワーとピークは標本を増やした値と合う。標本が
+/// 足りないと、像の手前の格子を収差の裾まで広げないので、パワーは少ない方の格子の範囲で比べる（外の分は注意に出る）
 #[test]
 fn a_slightly_undersampled_beam_gives_a_result_with_a_warning() {
     use crate::common::root;
@@ -1073,10 +1074,50 @@ fn a_slightly_undersampled_beam_gives_a_result_with_a_warning() {
             .any(|w| w.contains("check with a larger n"))
     };
     assert!(said(&few) && !said(&many), "{:?}", few.warnings);
+    assert!(few.warnings.iter().any(|w| w.contains("outside the grid")));
+    // 標本を増やした格子は、裾まで入る
+    assert!(many.beam.power() > 0.98, "{}", many.beam.power());
+    let (f, m) = (&few.beam, &many.beam);
+    let (hx, hy) = (0.5 * f.nx as f64 * f.dx, 0.5 * f.ny as f64 * f.dy);
+    let mut within = 0.0;
+    for j in (0..m.ny).filter(|&j| (m.y(j) - f.y0).abs() < hy) {
+        for i in (0..m.nx).filter(|&i| (m.x(i) - f.x0).abs() < hx) {
+            within += m.u[j * m.nx + i].norm_sqr() * m.dx * m.dy;
+        }
+    }
     for (a, b) in [
-        (few.beam.power(), many.beam.power()),
+        (few.beam.power(), within),
         (few.beam.peak(), many.beam.peak()),
     ] {
         assert!((a / b - 1.0).abs() < 0.02, "{a} vs {b}");
+    }
+}
+
+/// 収差のある光束を焦点へ伝えるとき、残りの位相の傾きで広がる裾も出力の格子に入る（標本を増やしても外へ出る光が増えない）
+#[test]
+fn the_grid_at_the_focus_holds_the_aberrated_tail() {
+    use crate::common::root;
+    let opts = zmx::LoadOptions {
+        catalog_dirs: vec![root().join("tests/glass")],
+        ..Default::default()
+    };
+    let s = zmx::load_with(&root().join("tests/refs/A0/system.zmx"), &opts).unwrap();
+    let sb = StartBeam::TopHat {
+        half: (5.5, 5.5),
+        decenter: (0.0, 0.0),
+    };
+    for n in [512, 1024] {
+        let o = PopSysOpts {
+            start: 1,
+            end: 8,
+            n,
+            ..Default::default()
+        };
+        let r = pop_system(&s, &sb, &o).unwrap();
+        let [.., a, b] = &r.steps[..] else { panic!() };
+        // 面 8 の前の伝搬で外へ出た割合（直す前は 512 で 5.3%、1024 で 16.8%）
+        let out = 1.0 - b.power / a.power;
+        assert!(out < 0.03, "n {n}: {out}");
+        assert!(!r.warnings.iter().any(|w| w.contains("outside the grid")));
     }
 }

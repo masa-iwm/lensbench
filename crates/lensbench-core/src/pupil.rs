@@ -346,7 +346,8 @@ impl RefSurface {
     }
 
     /// 像面の点 q・向き k・光路長 opl の光線を、像空間（屈折率 ni）で基準の面まで延ばした光路長。基準の球に
-    /// 届かない光線は NaN（接点に丸めない）
+    /// 届かない光線は NaN（接点に丸めない）。球では中心から球までの分（どの光線にも同じ ∓ni·半径）を除いて返す
+    /// （使うのは参照の主光線との差だけ。残すと、半径が大きいときに差の桁が落ちる）
     #[inline]
     pub fn opl(&self, ni: f64, q: V3, k: V3, opl: f64) -> f64 {
         use crate::math::{dot, sub};
@@ -363,10 +364,10 @@ impl RefSurface {
             } => {
                 let dd = sub(q, center);
                 let b = dot(dd, k);
-                let c = dot(dd, dd) - radius * radius;
-                let disc = (b * b - c).sqrt();
-                let t = if sign > 0.0 { -b - disc } else { -b + disc };
-                opl + ni * t
+                // 球までの距離 t = −b ∓ √(R² − h²)（h は中心から光線までの距離）に ±R を足したもの
+                let h2 = dot(dd, dd) - b * b;
+                let sag = h2 / (radius + (radius * radius - h2).sqrt());
+                opl + ni * (sign * sag - b)
             }
         }
     }

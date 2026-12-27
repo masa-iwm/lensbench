@@ -145,16 +145,15 @@ fn gpu_sum(
         let [ax, ay, az] = x.a;
         let (reference, dir, phase, origin) = match x.sphere {
             Some((c0, rr, sg)) => {
-                // 光源から中心への向き a = C − Q（|a| = R）、位相は定数 kσR を除いた 2πW
+                // 光源から中心への向き a = C − Q（|a| = R）、位相は 2πW
                 let dir: Vec<[f64; 3]> = (0..ns).map(|j| [ax[j], ay[j], az[j]]).collect();
-                let phase: Vec<f64> = x.ph0.iter().map(|p| p - x.kn * sg * rr).collect();
                 (
                     lensbench_gpu::Reference::Sphere {
                         radius: rr,
                         ksg: x.kn * sg,
                     },
                     dir,
-                    phase,
+                    x.ph0.to_vec(),
                     c0,
                 )
             }
@@ -415,8 +414,9 @@ const NODES: [(i64, i64); 7] = [(1, 1), (2, 1), (0, 1), (1, 2), (1, 0), (2, 2), 
 
 /// 参照球の 2 次波の振幅と位相（成分ごとの配列）
 struct SphereTerms<'a> {
-    q: [&'a [f64]; 3],
-    /// 光源から球の中心への向き
+    /// 球の中心
+    c0: V3,
+    /// 光源から球の中心への向き（長さは半径）
     a: [&'a [f64]; 3],
     f: &'a [f64],
     ph0: &'a [f64],
@@ -446,18 +446,20 @@ impl SphereTerms<'_> {
 
     #[inline(always)]
     fn eval_impl(&self, p: &V3, ph: &mut [f64], amp: &mut [f64]) {
-        let [qx, qy, qz] = self.q;
         let [ax, ay, az] = self.a;
-        let n = ph.len().min(amp.len()).min(qx.len());
-        let (qx, qy, qz) = (&qx[..n], &qy[..n], &qz[..n]);
+        let n = ph.len().min(amp.len()).min(ax.len());
+        let (d, rr) = (sub(*p, self.c0), self.rr);
+        let (dd, r2) = (dot(d, d), rr * rr);
         let (ax, ay, az) = (&ax[..n], &ay[..n], &az[..n]);
         let (f, ph0, ph, amp) = (&self.f[..n], &self.ph0[..n], &mut ph[..n], &mut amp[..n]);
         for j in 0..n {
-            let (dx, dy, dz) = (p[0] - qx[j], p[1] - qy[j], p[2] - qz[j]);
-            let rho = (dx * dx + dy * dy + dz * dz).sqrt();
-            let cosx = ((dx * ax[j] + dy * ay[j] + dz * az[j]) / (rho * self.rr)).abs();
-            amp[j] = f[j] * self.rr / rho * 0.5 * (1.0 + cosx);
-            ph[j] = ph0[j] - self.ksg * rho;
+            // 光源から p まで ρ = |a + d| と半径の差。半径が大きい（テレセントリックに近い）と ρ − R では桁が落ちる
+            let ad = ax[j] * d[0] + ay[j] * d[1] + az[j] * d[2];
+            let x = 2.0 * ad + dd;
+            let rho = (r2 + x).sqrt();
+            let cosx = ((r2 + ad) / (rho * rr)).abs();
+            amp[j] = f[j] * rr / rho * 0.5 * (1.0 + cosx);
+            ph[j] = ph0[j] - self.ksg * (x / (rho + rr));
         }
     }
 }
@@ -470,7 +472,7 @@ struct Src {
     k: V3,
     /// 振幅（面積の割合）
     f: f64,
-    /// 位相 [rad] の定数の部分
+    /// 位相 [rad] の定数の部分（球では、中心までの k·σ·半径 を除く。どの光源にも同じ値）
     ph0: f64,
 }
 
@@ -681,7 +683,7 @@ fn huygens_once(
                         q: add(q, scale(k, t)),
                         k,
                         f,
-                        ph0: ph + kn * sg * rr,
+                        ph0: ph,
                     }
                 }
                 None => {
@@ -735,9 +737,9 @@ fn huygens_once(
             ph.resize(ns, 0.0);
             amp.resize(ns, 0.0);
             match sphere {
-                Some((_, rr, sg)) => {
+                Some((c0, rr, sg)) => {
                     let t = SphereTerms {
-                        q: [&qx, &qy, &qz],
+                        c0,
                         a: [&ax, &ay, &az],
                         f: &qf,
                         ph0: &ph0,

@@ -458,6 +458,49 @@ fn expand_is_close_to_the_exact_sum() {
     }
 }
 
+/// 射出瞳がとても遠い系（テレセントリックに近い）: 参照球の半径の桁落ちが無く、区画の展開が使え、無限遠の基準の PSF と同じ
+#[test]
+fn a_nearly_telecentric_system_matches_the_reference_at_infinity() {
+    // 絞りを理想レンズ（f 100）の前側焦点から 20 nm ずらす: 射出瞳は約 5e8 mm 先
+    let t = "VERS 260327 42\nMODE SEQ\nUNIT MM X W X CM MR CPMM\nENPD 10\nFTYP 0 0 1 1 0 0 0\n\
+XFLN 0\nYFLN 3\nFWGN 1\nWAVM 1 0.55 1\nPWAV 1\nSURF 0\n  TYPE STANDARD\n  CURV 0.0\n  DISZ INFINITY\n\
+SURF 1\n  STOP\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 100.00002\n\
+SURF 2\n  TYPE PARAXIAL\n  PARM 1 100\n  DISZ 100\nSURF 3\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n";
+    let s = zmx::build(&zmx::parse_text(t).unwrap(), &Default::default(), &[], None).unwrap();
+    let r = s.exit_pupil().abs();
+    assert!(r > 1e8 && r < 1e9, "{r}");
+    let mut far = s.clone();
+    far.edit(|rx| {
+        rx.ropd = 1;
+        Ok(())
+    })
+    .unwrap();
+    let o = HuygensOpts {
+        pupil: Some(64),
+        image: 64,
+        pixel: None,
+        exact: true,
+        device: lensbench_analysis::huygens::HuygensDevice::Cpu,
+    };
+    let go = |s: &System, exact: bool| {
+        huygens_psf(
+            s,
+            FieldSel::Index(0),
+            Waves::One(0),
+            HuygensOpts { exact, ..o },
+        )
+        .unwrap()
+    };
+    let (exact, fast, inf) = (go(&s, true), go(&s, false), go(&far, true));
+    let d = max_abs_diff(&exact.i, &fast.i);
+    assert!(
+        d > 0.0 && d < 1e-6,
+        "the default took the exact path or is off: {d}"
+    );
+    let d = max_abs_diff(&exact.i, &inf.i);
+    assert!(d < 1e-8, "{d}");
+}
+
 /// 既定の計算でも、像面の形の外の点は NaN のまま、その区画のほかの点は厳密な値
 #[test]
 fn expand_keeps_nan_outside_the_image_surface() {

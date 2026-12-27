@@ -166,3 +166,34 @@ fn gauss_legendre_is_exact_for_polynomials() {
         }
     }
 }
+
+/// 参照球までの光路長の、主光線との差は、半径がとても大きくても（テレセントリックに近い系）桁が落ちない。無限遠の基準とつながる
+#[test]
+fn a_huge_reference_sphere_keeps_the_path_differences() {
+    use lensbench_core::math::{dot, normalize};
+    let (q, k) = ([0.013, -0.021, 0.0], normalize([0.08, 0.05, 1.0]));
+    let axis = [0.0, 0.0, 1.0];
+    let center = [0.0; 3];
+    let d = |r: RefSurface| r.opl(1.0, q, k, 0.0) - r.opl(1.0, center, axis, 0.0);
+    let far = d(RefSurface::Far { center });
+    let b = dot(q, k);
+    let h2 = dot(q, q) - b * b;
+    for sign in [1.0, -1.0] {
+        for radius in [50.0, 1e6, 1e9] {
+            // 球までの距離の展開（高さ h の矢高 h²/2R）
+            let want = -b + sign * h2 / (2.0 * radius);
+            let got = d(RefSurface::Sphere {
+                center,
+                radius,
+                sign,
+            });
+            assert!((got - want).abs() < 1e-12, "{radius}: {got} {want}");
+        }
+        let got = d(RefSurface::Sphere {
+            center,
+            radius: 1e9,
+            sign,
+        });
+        assert!((got - far).abs() < 1e-12, "{got} {far}");
+    }
+}
