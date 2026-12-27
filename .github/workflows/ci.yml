@@ -81,7 +81,8 @@ jobs:
       matrix:
         os: [ubuntu-24.04, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
+    # ふだんは 15〜35 分。版上げの直後は Cargo.toml が変わってキャッシュがほとんど使えず、40 分では足りなかった
+    timeout-minutes: 60
     env:
       # ワークスペース自身のクレートは rust-cache に乗らない（毎回作り直し）ので、sccache（GHA のキャッシュ）で拾う。
       # 当たるのは incremental なしの ci プロファイルのテストのビルド
