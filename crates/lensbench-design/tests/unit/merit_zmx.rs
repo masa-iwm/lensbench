@@ -632,7 +632,8 @@ fn known_differences_are_noted() {
     assert!(z.notes[2].contains("FCGT"), "{:?}", z.notes);
 }
 
-/// AXCL・LACL は、波長のどちらかが 0 なら最短 → 最長の波長の差（前は 0 を主波長と読み、LACL 0 0 がいつも 0 だった）
+/// AXCL・LACL・SPCH は、波長のどちらかが 0 なら最短 → 最長の波長の差（前は 0 を、AXCL・LACL は主波長と読んで LACL 0 0 が
+/// いつも 0 になり、SPCH は最初・最後の波長と読んでいた）
 #[test]
 fn color_rows_with_wavelength_0_span_all_wavelengths() {
     let rows = [
@@ -641,6 +642,7 @@ fn color_rows_with_wavelength_0_span_all_wavelengths() {
         "AXCL 0 1 0.7 0 0 0 0 1 0 0",
         "AXCL 1 2 0.7 0 0 0 0 1 0 0",
         "LONA 0 0 0.7 0 0 0 0 1 0 0",
+        "SPCH 1 0 0.7 0 0 0 0 1 0 0",
     ];
     let mf = merit_function_text(&zmx("MM", &rows)).unwrap();
     let waves = |wave_ends| {
@@ -652,18 +654,25 @@ fn color_rows_with_wavelength_0_span_all_wavelengths() {
         let l: Vec<_> = z
             .terms
             .iter()
+            .map(|t| {
+                if t["type"] == "calc" {
+                    &t["args"][0]
+                } else {
+                    t
+                }
+            })
             .map(|t| (t["wave"].as_i64(), t["wave2"].as_i64()))
             .collect();
         (l, z.notes)
     };
     let (l, notes) = waves(Some((2, 3)));
     let all = (Some(2), Some(3));
-    assert_eq!(l, [all, all, all, (Some(1), Some(2)), (None, None)]);
+    assert_eq!(l, [all, all, all, (Some(1), Some(2)), (None, None), all]);
     assert!(notes.is_empty(), "{notes:?}");
     // 最短・最長が構成で変わるときは読まずに、理由を出す
     let (l, notes) = waves(None);
     assert_eq!(l, [(Some(1), Some(2)), (None, None)]);
-    assert_eq!(notes.len(), 3, "{notes:?}");
+    assert_eq!(notes.len(), 4, "{notes:?}");
 }
 
 /// 最短・最長の波長の番号: 並びによらず、マルチコンフィグの行が波長を変えても順が同じなら同じ番号、変われば無い

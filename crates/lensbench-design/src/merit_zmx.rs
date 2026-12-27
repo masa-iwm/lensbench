@@ -46,8 +46,6 @@ pub struct ZmxSys {
     /// 主波長がマルチコンフィグで変わるか（変われば EFFL・PIMH などの波長は主波長と同じ番号でも番号のまま読む。
     /// OpticStudio は Wave 0 を置いたときの主波長の番号にして保存する）
     pub primary_varies: bool,
-    /// 波長の数（SPCH の Maxw 0 は最後の波長。0 なら分からない）
-    pub waves: usize,
     /// 視野が角度か（グリッド歪曲の係数 ABCD・DISA は角の tan での微分で長さ。高さの視野では長さの比で単位がない）
     pub angle_field: bool,
     /// マルチコンフィグの表の行（MCOV などの Op# の順、[`MeritFunction::mce`]）。[`terms_from_zmx`] が評価関数から入れる
@@ -56,7 +54,7 @@ pub struct ZmxSys {
     pub configs: usize,
     /// 視野ごとに軸外か（1 始まりの視野 i は `off_axis[i - 1]`。軸外の DENC・DENF に知らせを出す。空なら視野 1 だけ軸上とみなす）
     pub off_axis: Vec<bool>,
-    /// 最短と最長の波長の番号（1 始まり。AXCL・LACL の波長 0 はこの 2 つの差）。どの波長かが構成で変わるときと、分からないときは None
+    /// 最短と最長の波長の番号（1 始まり。AXCL・LACL・SPCH の波長 0 はこの 2 つの差）。どの波長かが構成で変わるときと、分からないときは None
     pub wave_ends: Option<(usize, usize)>,
 }
 
@@ -66,7 +64,6 @@ impl Default for ZmxSys {
             glass: Vec::new(),
             symmetric: true,
             primary_varies: false,
-            waves: 0,
             angle_field: true,
             mce: Vec::new(),
             configs: 1,
@@ -90,7 +87,6 @@ impl ZmxSys {
                     .iter()
                     .any(|r| r.param.kind == lensbench_core::param::Kind::Primary)
             }),
-            waves: s.wavelengths.len(),
             angle_field: lensbench_core::seidel::distortion_in_tan(s),
             mce: Vec::new(),
             configs: s.configs().map_or(1, |c| c.n),
@@ -291,7 +287,7 @@ fn kind_of(
             w => Err(format!("wavelength {w}")),
         }
     };
-    // AXCL・LACL の 2 つの波長
+    // AXCL・LACL・SPCH の 2 つの波長
     let color_waves = || -> Result<(Value, Value), String> {
         let (w1, w2) = (int(INT1)?, int(INT2)?);
         if w1 != 0 && w2 != 0 {
@@ -669,25 +665,17 @@ fn kind_of(
             m.insert("quadrature".into(), json!("grid"));
             m.insert("n".into(), json!(2 * n));
         }
-        // SPCH: 帯 Zone の実光線の軸上色収差 − 近軸の軸上色収差（Minw から Maxw、0 は最初・最後の波長）。2 つの
+        // SPCH: 帯 Zone の実光線の軸上色収差 − 近軸の軸上色収差（Minw から Maxw、0 は AXCL と同じ）。2 つの
         // longitudinal の項の差の calc にする（OpticStudio 26.1 で実測）
         "SPCH" => {
             let z = num(data(1))?;
             if !(0.0..=1.0).contains(&z) {
                 return Err(format!("zone {z} (0 to 1)"));
             }
-            let w1 = match int(INT1)? {
-                0 => 1,
-                w => w,
-            };
-            let w2 = match int(INT2)? {
-                0 if sys.waves == 0 => return Err("Maxw 0 needs the number of wavelengths".into()),
-                0 => sys.waves as i64,
-                w => w,
-            };
+            let (w1, w2) = color_waves()?;
             let lona = |zone: f64| -> Result<Value, String> {
                 Ok(
-                    json!({"type": "longitudinal", "wave": wave(w1)?, "wave2": wave(w2)?, "zone": zone, "target": 0.0}),
+                    json!({"type": "longitudinal", "wave": w1, "wave2": w2, "zone": zone, "target": 0.0}),
                 )
             };
             m.insert("type".into(), json!("calc"));
@@ -1082,7 +1070,7 @@ fn kind_of(
             m.insert("target".into(), json!(target));
         }
         // LONA: 波長 Int1・帯 Data1。AXCL: 波長 Int1・Int2・帯 Data1（Int2 の距離 − Int1 の距離）。LACL: 波長 Int1・Int2
-        // （Int2 の主光線の高さ − Int1）。AXCL・LACL は Int1・Int2 のどちらかが 0 なら、もう片方によらず最短 → 最長の波長。
+        // （Int2 の主光線の高さ − Int1）。AXCL・LACL・SPCH は Int1・Int2 のどちらかが 0 なら、もう片方によらず最短 → 最長の波長。
         // OpticStudio 26.1 で実測
         "LONA" | "AXCL" => {
             let z = num(data(1))?;
