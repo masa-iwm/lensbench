@@ -29,8 +29,67 @@ pub(super) enum Bound {
     Rect { hx: f64, hy: f64 },
 }
 
+/// 面の交点の求め方（面ごとに 1 回決める。[`reach`]）
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Reach {
+    pub bound: Bound,
+    /// 二次曲面だけでない面: 光線の上を手前から細かく見て交点を探すときの、局所の z の範囲
+    scan: Option<Scan>,
+}
+
+/// 光線の上を細かく見る探し方（[`first_crossing`]）を使う範囲と場面
+#[derive(Debug, Clone, Copy)]
+struct Scan {
+    z: [f64; 2],
+    /// 基準の二次曲面からの、傾きのずれ・矢高のずれ [mm] の上限（二次曲面の式の 2 次の項・判別式と比べる大きさに直した値）
+    slope: f64,
+    height: f64,
+}
+
+impl Scan {
+    /// 二次曲面との交点（2 次式の 2 次の係数 a、判別式 disc。根での式の傾きは √disc）が、ずれの分だけ動いても
+    /// 交点の数と順が変わらないと言えない光線か。ずれが h なら根は h/√disc ほど動き、その間に傾きは a·h/√disc
+    /// 変わるので、disc が a·h とずれの傾きの 2 乗より十分大きければ、ニュートン法は動いた先の交点に届く
+    fn doubts(&self, a: f64, disc: f64) -> bool {
+        // 判別式が NaN のときも
+        disc.is_nan() || disc <= 4.0 * a.abs() * self.height + 4.0 * self.slope * self.slope
+    }
+}
+
+/// 面の範囲の、軸からの最大の距離
+fn radius(extent: f64, bound: Bound) -> f64 {
+    match bound {
+        Bound::Extent => extent,
+        Bound::Disc { r } => r,
+        Bound::Rect { hx, hy } => hx.hypot(hy),
+    }
+}
+
+/// 面 f の交点の求め方を決める
+pub(super) fn reach(f: &Face, bound: Bound) -> Reach {
+    let scan = match &f.shape {
+        Shape::Optical { surface, extent } => {
+            let range = optical_range(surface, *extent, bound);
+            (range.off > 0.0).then(|| {
+                // 半径 r までの、二次曲面の式の z での微分の半分 √(1 − (1 + k) c² r²) の最大
+                let r = radius(*extent, bound);
+                let w = (1.0 - (1.0 + surface.k) * (surface.c * r).powi(2))
+                    .max(1.0)
+                    .sqrt();
+                Scan {
+                    z: range.z,
+                    slope: w * range.off,
+                    height: w * range.off * r,
+                }
+            })
+        }
+        _ => None,
+    };
+    Reach { bound, scan }
+}
+
 /// 大域の光線 (p, k) と面 f の最も近い交点（距離 > tmin）。立体の本当の形を持つ面（プリズム）は、その内側の交点だけ
-pub(super) fn intersect(f: &Face, bound: Bound, p: V3, k: V3, tmin: f64) -> Option<LocalHit> {
+pub(super) fn intersect(f: &Face, bound: Reach, p: V3, k: V3, tmin: f64) -> Option<LocalHit> {
     if f.outline.is_none() {
         return shape_hit(f, bound, p, k, tmin);
     }
@@ -47,7 +106,7 @@ pub(super) fn intersect(f: &Face, bound: Bound, p: V3, k: V3, tmin: f64) -> Opti
 }
 
 /// 面の形だけの交点（[`intersect`]）
-fn shape_hit(f: &Face, bound: Bound, p: V3, k: V3, tmin: f64) -> Option<LocalHit> {
+fn shape_hit(f: &Face, bound: Reach, p: V3, k: V3, tmin: f64) -> Option<LocalHit> {
     let pl = f.to_local(p);
     let kl = mtv(&f.frame.r, k);
     match &f.shape {
@@ -132,11 +191,11 @@ fn shape_hit(f: &Face, bound: Bound, p: V3, k: V3, tmin: f64) -> Option<LocalHit
 }
 
 /// 順次の系の面の形との交点: 基準の二次曲面の 2 つの根と頂点の平面を初期値にニュートン法で詰め、面の上で
-/// 範囲に入る最も近いもの
+/// 範囲に入る最も近いもの。二次曲面から離れた面や、面をかすめる光線は、それより手前に交点が無いかを光線の上で探す
 fn optical(
     d: &lensbench_core::surface::Surface,
     extent: f64,
-    bound: Bound,
+    Reach { bound, scan }: Reach,
     pl: V3,
     kl: V3,
     tmin: f64,
@@ -144,6 +203,8 @@ fn optical(
     let sh = d.shape();
     let (c, k) = (d.c, d.k);
     let mut cand: [f64; 3] = [f64::NAN; 3];
+    // 二次曲面の 2 次式の、2 次の係数と判別式（平面なら 0 と傾きの 2 乗）
+    let (mut a2, mut disc) = (0.0, kl[2] * kl[2]);
     // 二次曲面 c (x² + y² + (1 + k) z²) − 2 z = 0
     if c != 0.0 {
         let e = 1.0 + k;
@@ -151,8 +212,8 @@ fn optical(
         let b = c * (pl[0] * kl[0] + pl[1] * kl[1] + e * pl[2] * kl[2]) - kl[2];
         let cc = c * (pl[0] * pl[0] + pl[1] * pl[1] + e * pl[2] * pl[2]) - 2.0 * pl[2];
         // a t² + 2 b t + cc = 0
+        (a2, disc) = (a, b * b - a * cc);
         if a.abs() > 1e-300 {
-            let disc = b * b - a * cc;
             if disc >= 0.0 {
                 let sq = disc.sqrt();
                 let q = -(b + sq.copysign(b));
@@ -172,19 +233,13 @@ fn optical(
     if !exact && kl[2] != 0.0 {
         cand[2] = -pl[2] / kl[2];
     }
-    let mut best: Option<LocalHit> = None;
-    for &t0 in cand.iter().filter(|t| t.is_finite()) {
-        let Some(t) = refine(&sh, pl, kl, t0, exact) else {
-            continue;
-        };
-        if t.is_nan() || t <= tmin || best.is_some_and(|b| b.t <= t) {
-            continue;
-        }
+    // 面の上で、範囲に入る交点
+    let hit = |t: f64| {
         let q = add(pl, [kl[0] * t, kl[1] * t, kl[2] * t]);
         let (z, zx, zy) = sh.sag(q[0], q[1]);
         let tol = 1e-9 * (1.0 + q[2].abs() + t.abs());
         if !(z.is_finite() && (z - q[2]).abs() <= tol) {
-            continue;
+            return None;
         }
         let r = q[0].hypot(q[1]);
         let inside = match bound {
@@ -199,17 +254,179 @@ fn optical(
                 q[0].abs() <= hx * (1.0 + 1e-9) + 1e-12 && q[1].abs() <= hy * (1.0 + 1e-9) + 1e-12
             }
         };
-        if !inside {
-            continue;
-        }
         let nn = (zx * zx + zy * zy + 1.0).sqrt();
-        best = Some(LocalHit {
+        inside.then_some(LocalHit {
             t,
             p: [q[0], q[1], z],
             n: [-zx / nn, -zy / nn, 1.0 / nn],
-        });
+        })
+    };
+    let mut best: Option<LocalHit> = None;
+    // 範囲の外や tmin の手前でも、面との交点が求まったか
+    let mut solved = false;
+    for &t0 in cand.iter().filter(|t| t.is_finite()) {
+        let Some(t) = refine(&sh, pl, kl, t0, exact) else {
+            continue;
+        };
+        solved = true;
+        if t.is_nan() || t <= tmin || best.is_some_and(|b| b.t <= t) {
+            continue;
+        }
+        best = hit(t).or(best);
     }
-    best
+    let z = match scan {
+        Some(s) if !solved || s.doubts(a2, disc) => s.z,
+        _ => return best,
+    };
+    // 求まった交点のちょうど上では g の符号が丸めで決まるので、少し手前まで
+    let end = best.map_or(f64::INFINITY, |b| b.t - 1e-9 * (1.0 + b.t.abs()));
+    let g = |t: f64| {
+        let q = add(pl, [kl[0] * t, kl[1] * t, kl[2] * t]);
+        let (z, zx, zy) = sh.sag(q[0], q[1]);
+        (q[2] - z, kl[2] - zx * kl[0] - zy * kl[1])
+    };
+    span(pl, kl, radius(extent, bound), z, [tmin, end])
+        .and_then(|ab| first_crossing(g, ab, |t| hit(t).filter(|h| h.t > tmin)))
+        .or(best)
+}
+
+/// 光線が半径 r の円柱と局所の z の範囲の中にいる距離の区間（lim の中。無ければ None）
+fn span(pl: V3, kl: V3, r: f64, z: [f64; 2], lim: [f64; 2]) -> Option<[f64; 2]> {
+    let [mut a, mut b] = lim;
+    let r = r * (1.0 + 1e-9) + 1e-9;
+    let kk = kl[0] * kl[0] + kl[1] * kl[1];
+    let pk = pl[0] * kl[0] + pl[1] * kl[1];
+    let pp = pl[0] * pl[0] + pl[1] * pl[1] - r * r;
+    if kk > 0.0 {
+        let sq = (pk * pk - kk * pp).sqrt();
+        a = a.max((-pk - sq) / kk);
+        b = b.min((-pk + sq) / kk);
+        if sq.is_nan() {
+            return None;
+        }
+    } else if pp > 0.0 {
+        return None;
+    }
+    if kl[2] != 0.0 {
+        let (t0, t1) = ((z[0] - pl[2]) / kl[2], (z[1] - pl[2]) / kl[2]);
+        a = a.max(t0.min(t1));
+        b = b.min(t0.max(t1));
+    } else if !(z[0]..=z[1]).contains(&pl[2]) {
+        return None;
+    }
+    (a < b && a.is_finite() && b.is_finite()).then_some([a, b])
+}
+
+/// [`first_crossing`] で区間を分ける数
+const SCAN_STEPS: usize = 32;
+
+/// 区間 [a, b] を手前から見て、g = (値, 微分) の符号が変わる所のうち、take が受け取る最初のもの。値の無い所（面の定義域の
+/// 外）は飛ばし、刻みの間で 2 回交わる所は極値を見て分ける
+/// （1 つの刻みの中に極値が 2 つ以上あると、手前の交点を外すことがある）
+fn first_crossing<T>(
+    g: impl Fn(f64) -> (f64, f64),
+    [a, b]: [f64; 2],
+    take: impl Fn(f64) -> Option<T>,
+) -> Option<T> {
+    let at = |i: usize| {
+        let t = a + (b - a) * i as f64 / SCAN_STEPS as f64;
+        (t, g(t))
+    };
+    // 値のある側 x から無い側 y へ詰めた、値のある最後の点
+    let edge = |mut x: (f64, (f64, f64)), mut y: f64| {
+        for _ in 0..50 {
+            let t = 0.5 * (x.0 + y);
+            let v = g(t);
+            if v.0.is_finite() {
+                x = (t, v);
+            } else {
+                y = t;
+            }
+        }
+        x
+    };
+    let mut p = at(0);
+    for i in 1..=SCAN_STEPS {
+        let next = at(i);
+        let (x, y) = match (p.1 .0.is_finite(), next.1 .0.is_finite()) {
+            (true, true) => (p, next),
+            (true, false) => (p, edge(p, next.0)),
+            (false, true) => (edge(next, p.0), next),
+            (false, false) => {
+                p = next;
+                continue;
+            }
+        };
+        p = next;
+        let mid = dip(&g, x, y);
+        for (x, y) in [(Some(x), mid), (mid.or(Some(x)), Some(y))] {
+            let (Some(x), Some(y)) = (x, y) else {
+                continue;
+            };
+            if (x.1 .0 > 0.0) != (y.1 .0 > 0.0) {
+                if let Some(h) = take(root(&g, x, y.0)) {
+                    return Some(h);
+                }
+            }
+        }
+    }
+    None
+}
+
+/// 同じ符号の両端 x・y の間で g が 0 を越えて戻る所があれば、その越えた点（微分の符号の変わる所を二分で詰める）
+fn dip(
+    g: &impl Fn(f64) -> (f64, f64),
+    x: (f64, (f64, f64)),
+    y: (f64, (f64, f64)),
+) -> Option<(f64, (f64, f64))> {
+    let s = if x.1 .0 > 0.0 { 1.0 } else { -1.0 };
+    // 両端が 0 から離れていく向きなら、間に極値が無いとみなす
+    if s * y.1 .0 <= 0.0 || s * x.1 .1 >= 0.0 || s * y.1 .1 <= 0.0 {
+        return None;
+    }
+    let (mut a, mut b) = (x.0, y.0);
+    for _ in 0..40 {
+        let t = 0.5 * (a + b);
+        let v = g(t);
+        if s * v.0 < 0.0 {
+            return Some((t, v));
+        }
+        if s * v.1 < 0.0 {
+            a = t;
+        } else {
+            b = t;
+        }
+    }
+    None
+}
+
+/// 符号の違う両端 x・b の間の g の根（区間から出る刻みは二分にするニュートン法）
+fn root(g: &impl Fn(f64) -> (f64, f64), x: (f64, (f64, f64)), mut b: f64) -> f64 {
+    let (mut a, up) = (x.0, x.1 .0 > 0.0);
+    let mut t = 0.5 * (a + b);
+    for _ in 0..100 {
+        let (v, dv) = g(t);
+        if v == 0.0 {
+            break;
+        }
+        if (v > 0.0) == up {
+            a = t;
+        } else {
+            b = t;
+        }
+        let newton = t - v / dv;
+        let next = if newton >= a && newton <= b {
+            newton
+        } else {
+            0.5 * (a + b)
+        };
+        let step = (next - t).abs();
+        t = next;
+        if step <= 1e-13 * (1.0 + t.abs()) {
+            break;
+        }
+    }
+    t
 }
 
 /// 初期値 t0 から z(t) = sag(x(t), y(t)) をニュートン法で解く（二次曲面だけの面は根がそのまま交点）
@@ -244,62 +461,93 @@ fn refine(
     None
 }
 
+/// 順次の系の面の形の、範囲の中の広がり
+struct OpticalRange {
+    /// 半幅
+    x: f64,
+    y: f64,
+    /// 矢高の範囲
+    z: [f64; 2],
+    /// 基準の二次曲面からの傾きのずれの最大（二次曲面が無い所があれば無限大）
+    off: f64,
+}
+
+/// 面 surface の範囲 bound の中を標本で見た広がり（標本の間の分だけ広げてある）
+fn optical_range(
+    surface: &lensbench_core::surface::Surface,
+    extent: f64,
+    bound: Bound,
+) -> OpticalRange {
+    let (hx, hy, round) = match bound {
+        Bound::Rect { hx, hy } => (hx, hy, None),
+        Bound::Disc { r } => (r, r, Some(r)),
+        Bound::Extent => (extent, extent, Some(extent)),
+    };
+    // 格子の矢高は標本の間に細かい山があっても外さないように、升目ごとの範囲を別に足す
+    use lensbench_core::shape::Shape as S;
+    let (sh, grid) = match surface.shape() {
+        S::GridSag { base, terms, grid } => {
+            let r = grid.map_or([0.0; 2], |g| g.range(hx, hy));
+            let grid = None;
+            (S::GridSag { base, terms, grid }, r)
+        }
+        sh => (sh, [0.0; 2]),
+    };
+    let base = S::Conic {
+        c: surface.c,
+        k: surface.k,
+    };
+    let (mut z0, mut z1) = (0.0f64, 0.0f64);
+    let mut off = 0.0f64;
+    // 高い次数の項を持てる形は細かく
+    let n = match sh {
+        S::GridSag { .. } | S::Zernike { .. } | S::User { .. } => 96,
+        _ => 24,
+    };
+    let mut take = |x: f64, y: f64| {
+        let (z, zx, zy) = sh.sag(x, y);
+        if z.is_finite() {
+            z0 = z0.min(z);
+            z1 = z1.max(z);
+            let (_, bx, by) = base.sag(x, y);
+            let slope = (zx - bx).hypot(zy - by);
+            off = off.max(if slope.is_nan() { f64::INFINITY } else { slope });
+        }
+    };
+    for i in 0..=n {
+        for j in 0..=n {
+            let x = hx * (2.0 * i as f64 / n as f64 - 1.0);
+            let y = hy * (2.0 * j as f64 / n as f64 - 1.0);
+            if round.is_none_or(|r| x.hypot(y) <= r) {
+                take(x, y);
+            }
+        }
+    }
+    // 丸い縁の上（格子の点は縁に載らないので、45° の非点収差のような形は縁の山を外す）
+    if let Some(r) = round {
+        for i in 0..2 * n {
+            let (s, c) = (std::f64::consts::PI * i as f64 / n as f64).sin_cos();
+            take(r * c, r * s);
+        }
+    }
+    z0 += grid[0];
+    z1 += grid[1];
+    // 標本の間の膨らみと丸めの分を広げる
+    let pad = 0.05 * (z1 - z0) + 1e-6 * (1.0 + hx.max(hy));
+    OpticalRange {
+        x: hx + pad,
+        y: hy + pad,
+        z: [z0 - pad, z1 + pad],
+        off,
+    }
+}
+
 /// 面の境界の箱（大域、[min, max]）
 pub(super) fn bbox(f: &Face, bound: Bound) -> Option<[V3; 2]> {
     let local: [V3; 2] = match (&f.shape, bound) {
         (Shape::Optical { surface, extent }, b) => {
-            let (hx, hy, round) = match b {
-                Bound::Rect { hx, hy } => (hx, hy, None),
-                Bound::Disc { r } => (r, r, Some(r)),
-                Bound::Extent => (*extent, *extent, Some(*extent)),
-            };
-            // 格子の矢高は標本の間に細かい山があっても外さないように、升目ごとの範囲を別に足す
-            use lensbench_core::shape::Shape as S;
-            let (sh, grid) = match surface.shape() {
-                S::GridSag { base, terms, grid } => {
-                    let r = grid.map_or([0.0; 2], |g| g.range(hx, hy));
-                    let grid = None;
-                    (S::GridSag { base, terms, grid }, r)
-                }
-                sh => (sh, [0.0; 2]),
-            };
-            let (mut z0, mut z1) = (0.0f64, 0.0f64);
-            // 高い次数の項を持てる形は細かく
-            let n = match sh {
-                S::GridSag { .. } | S::Zernike { .. } | S::User { .. } => 96,
-                _ => 24,
-            };
-            let mut take = |x: f64, y: f64| {
-                let z = sh.sag(x, y).0;
-                if z.is_finite() {
-                    z0 = z0.min(z);
-                    z1 = z1.max(z);
-                }
-            };
-            for i in 0..=n {
-                for j in 0..=n {
-                    let x = hx * (2.0 * i as f64 / n as f64 - 1.0);
-                    let y = hy * (2.0 * j as f64 / n as f64 - 1.0);
-                    if round.is_none_or(|r| x.hypot(y) <= r) {
-                        take(x, y);
-                    }
-                }
-            }
-            // 丸い縁の上（格子の点は縁に載らないので、45° の非点収差のような形は縁の山を外す）
-            if let Some(r) = round {
-                for i in 0..2 * n {
-                    let (s, c) = (std::f64::consts::PI * i as f64 / n as f64).sin_cos();
-                    take(r * c, r * s);
-                }
-            }
-            z0 += grid[0];
-            z1 += grid[1];
-            // 標本の間の膨らみと丸めの分を広げる
-            let pad = 0.05 * (z1 - z0) + 1e-6 * (1.0 + hx.max(hy));
-            [
-                [-hx - pad, -hy - pad, z0 - pad],
-                [hx + pad, hy + pad, z1 + pad],
-            ]
+            let OpticalRange { x, y, z, .. } = optical_range(surface, *extent, b);
+            [[-x, -y, z[0]], [x, y, z[1]]]
         }
         (Shape::Annulus { r1, z, .. }, _) => {
             let pad = 1e-6 * (1.0 + r1);
@@ -505,7 +753,7 @@ fn pick_one(faces: &[Face], hits: &mut [(usize, LocalHit)]) -> Option<(usize, Lo
 
 /// 1 つの面と光線の交点距離を求める（単体試験用）
 pub fn face_hit_t(f: &Face, p: V3, k: V3) -> Option<f64> {
-    intersect(f, Bound::Extent, p, k, MIN_T).map(|h| h.t)
+    intersect(f, reach(f, Bound::Extent), p, k, MIN_T).map(|h| h.t)
 }
 
 /// 候補 `(面の番号, 交点距離)` の列から選択規則だけを検証する（光は +z へ。単体試験用）
@@ -581,7 +829,7 @@ impl<'a> SkipObjs<'a> {
 /// 最も近い交点（BVH 経由）
 pub(super) fn nearest_bvh(
     faces: &[Face],
-    bound: impl Fn(usize) -> Bound,
+    bound: impl Fn(usize) -> Reach,
     loose: &[usize],
     bvh: &crate::bvh::Bvh,
     p: V3,
@@ -609,7 +857,7 @@ pub(super) fn nearest_bvh(
 /// 最も近い交点（全面の線形走査、単体試験用）
 pub(super) fn nearest_brute(
     faces: &[Face],
-    bound: impl Fn(usize) -> Bound,
+    bound: impl Fn(usize) -> Reach,
     p: V3,
     k: V3,
     skip: &[usize],

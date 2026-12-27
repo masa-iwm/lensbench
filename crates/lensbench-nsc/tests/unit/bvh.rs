@@ -1016,6 +1016,88 @@ fn sphere_hits_near_the_vertex_are_on_the_sphere() {
     }
 }
 
+/// 係数の効きが強い非球面でも、手前の交点に当たる（回帰。前は基準の二次曲面の交点からの反復だけで探し、面を素通りするか、
+/// 奥の交点に当たった）。答えは、光線の上を細かく見て求める
+#[test]
+fn strong_aspheres_are_hit_at_the_first_crossing() {
+    // 曲率・円錐・r⁴〜r⁸・面の半径。weak からは二次曲面に近く、かすめる光線だけを細かく見る面
+    for (name, c, k, a, r1) in [
+        ("one", 0.43, 0.0, [-0.062, -0.001, -0.0012], 2.1),
+        ("two", 0.64, -1.0, [-0.145, -0.0036, 0.0021], 2.0),
+        ("three", 0.7, -1.0, [-0.105, -0.026, 0.002], 2.0),
+        ("rim", 0.3, 0.0, [-0.002, 0.0, 0.0], 3.0),
+        ("flat base", 0.0, 0.0, [0.03, -0.004, 0.0], 2.5),
+        ("weak", 0.1, -0.5, [2.4e-5, 0.0, 0.0], 10.0),
+        ("mild", 0.05, -0.5, [1e-5, 1e-7, 0.0], 10.0),
+        ("flatter rim", 0.4, -0.5, [-1e-3, 0.0, 0.0], 2.0),
+        ("nearly flat", 0.05, 0.0, [-2e-3, 6e-4, 0.0], 2.0),
+    ] {
+        let f = empty_face(
+            0,
+            Shape::Optical {
+                surface: Box::new(Surface {
+                    c,
+                    k,
+                    semi: r1,
+                    form: Form::EvenAsph {
+                        asph: [0.0, a[0], a[1], a[2], 0.0, 0.0, 0.0, 0.0].into(),
+                    },
+                    ..Default::default()
+                }),
+                extent: r1,
+            },
+            0.0,
+        );
+        let sag = |r2: f64| {
+            let base = c * r2 / (1.0 + (1.0 - (1.0 + k) * c * c * r2).sqrt());
+            base + r2 * r2 * (a[0] + r2 * (a[1] + r2 * a[2]))
+        };
+        let rng = CounterRng::new(3416);
+        let mut n = 0;
+        let mut u = || {
+            n += 1;
+            rng.uniform(n, 0, 0)
+        };
+        let (mut missed, mut beyond, mut wrong) = (0, 0, 0);
+        for _ in 0..20_000 {
+            // 面の上の点を両側から狙う。4 割は、面の縁を通ってからもう一度当たることの多い 60〜88° の斜めから
+            let (r, t) = (r1 * u().sqrt(), std::f64::consts::TAU * u());
+            let deg = if u() < 0.4 {
+                60.0 + 28.0 * u()
+            } else {
+                70.0 * u()
+            };
+            let (th, ph) = (deg.to_radians(), std::f64::consts::TAU * u());
+            let side = if u() < 0.5 { -1.0 } else { 1.0 };
+            let k = [th.sin() * ph.cos(), th.sin() * ph.sin(), side * th.cos()];
+            let q = [r * t.cos(), r * t.sin(), sag(r * r)];
+            let len = 5.0 * r1;
+            let p: V3 = std::array::from_fn(|i| q[i] - len * k[i]);
+            let g = |t: f64| {
+                let q: V3 = std::array::from_fn(|i| p[i] + t * k[i]);
+                let r2 = q[0] * q[0] + q[1] * q[1];
+                (r2 <= r1 * r1).then(|| q[2] - sag(r2))
+            };
+            let step = 3.0 * r1 / 4000.0;
+            let mut last: Option<f64> = None;
+            let first = (0..=4000).find_map(|i| {
+                let t = 2.0 * r1 + step * i as f64;
+                let v = g(t);
+                let crossed = matches!((last, v), (Some(a), Some(b)) if a * b <= 0.0);
+                last = v;
+                crossed.then_some(t)
+            });
+            match (face_hit_t(&f, p, k), first) {
+                (None, _) => missed += 1,
+                (Some(t), Some(first)) if t > first + 1e-9 => beyond += 1,
+                (Some(t), _) if g(t).is_some_and(|v| v.abs() > 1e-9) => wrong += 1,
+                _ => {}
+            }
+        }
+        assert_eq!((missed, beyond, wrong), (0, 0, 0), "{name}");
+    }
+}
+
 /// ちょうど x の向きの光線が面に垂直に当たっても、電場が定まる（s の向きを決められずに NaN にならない）
 #[test]
 fn normal_incidence_along_x_has_a_finite_field() {

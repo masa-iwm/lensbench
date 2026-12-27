@@ -45,7 +45,7 @@ pub mod seq;
 
 pub use lines::{spread, Polyline};
 
-use geom::{Bound, LocalHit};
+use geom::{Bound, LocalHit, Reach};
 use lensbench_core::coating::{Coatings, Iface, C64};
 use lensbench_core::math::{cross, dot, norm, normalize, perpendicular, scale, V3};
 use lensbench_core::rng::CounterRng;
@@ -367,7 +367,7 @@ enum Role {
 #[derive(Debug, Clone)]
 struct FaceData {
     role: Role,
-    bound: Bound,
+    reach: Reach,
     /// −z 側・+z 側の屈折率
     n: [f64; 2],
     /// −z 側・+z 側の媒質の振幅の吸収 0.5 ln(内部透過率) [1/mm]
@@ -635,7 +635,7 @@ impl<'a> Tracer<'a> {
             };
             faces.push(FaceData {
                 role,
-                bound,
+                reach: geom::reach(f, bound),
                 n,
                 la,
                 t_if,
@@ -647,7 +647,7 @@ impl<'a> Tracer<'a> {
         let mut boxes = Vec::new();
         let mut loose = Vec::new();
         for (i, f) in sc.faces.iter().enumerate() {
-            match geom::bbox(f, faces[i].bound) {
+            match geom::bbox(f, faces[i].reach.bound) {
                 Some(b) => boxes.push((i, b)),
                 None => loose.push(i),
             }
@@ -684,7 +684,7 @@ impl<'a> Tracer<'a> {
     fn nearest(&self, p: V3, k: V3, skip: &[usize]) -> Option<(usize, LocalHit)> {
         geom::nearest_bvh(
             &self.scene.faces,
-            |i| self.faces[i].bound,
+            |i| self.faces[i].reach,
             &self.loose,
             &self.bvh,
             p,
@@ -702,7 +702,7 @@ impl<'a> Tracer<'a> {
     /// 最も近い交点（全面の線形走査、単体試験用）
     #[doc(hidden)]
     pub fn nearest_brute(&self, p: V3, k: V3, skip: &[usize]) -> Option<(usize, f64)> {
-        geom::nearest_brute(&self.scene.faces, |i| self.faces[i].bound, p, k, skip)
+        geom::nearest_brute(&self.scene.faces, |i| self.faces[i].reach, p, k, skip)
             .map(|(i, h)| (i, h.t))
     }
 
@@ -1274,7 +1274,7 @@ impl Tracer<'_> {
 
     /// 検出器 di の局所座標 (x, y) の画素
     fn pixel(&self, di: usize, x: f64, y: f64) -> Option<usize> {
-        let Bound::Rect { hx, hy } = self.faces[self.detectors[di]].bound else {
+        let Bound::Rect { hx, hy } = self.faces[self.detectors[di]].reach.bound else {
             return None;
         };
         let [nx, ny] = self.opts.detector.pixels;
@@ -1417,7 +1417,7 @@ impl Tracer<'_> {
             .iter()
             .enumerate()
             .map(|(d, &fi)| {
-                let Bound::Rect { hx, hy } = self.faces[fi].bound else {
+                let Bound::Rect { hx, hy } = self.faces[fi].reach.bound else {
                     unreachable!("a detector has a rectangle")
                 };
                 DetectorImage {
