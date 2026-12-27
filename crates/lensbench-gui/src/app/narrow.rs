@@ -4,13 +4,10 @@
 use super::frame_ui::{AreasUi, TO_WINDOW};
 use super::*;
 use crate::layout::Area;
-use lensbench_gui_base::frame::{Frame, Tier, View};
+use lensbench_gui_base::frame::{Frame, Tier, View, PHONE_W};
 
-/// これより狭い（論理ピクセル）タッチの画面では、上の帯を横に送る 1 列にし、ワークスペースの列を出さない
-const PHONE_W: f32 = 720.0;
-
-/// 携帯の幅か。Web 版だけ（デスクトップの窓は 640 までで、題の帯の役も持つ上の帯が入る）。試験はネイティブで回すので
-/// 試験でも見る
+/// 携帯の幅か。上の帯を横に送る 1 列にし、ワークスペースの列を出さない。Web 版だけ（デスクトップの窓は 640 までで、
+/// 題の帯の役も持つ上の帯が入る）。試験はネイティブで回すので試験でも見る
 pub(super) fn phone(ctx: &egui::Context) -> bool {
     #[cfg(test)]
     if ctx.data(|d| d.get_temp(desktop_id())).unwrap_or(false) {
