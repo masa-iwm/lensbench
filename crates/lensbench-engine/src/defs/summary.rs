@@ -134,7 +134,7 @@ fn rows(pr: &PrescriptionOut) -> Vec<SummaryRow> {
     let field_type = match g.field_type.as_str() {
         "angle" => "Angle",
         "object_height" => "Object height",
-        "paraxial_image_height" => "Paraxial image height",
+        "paraxial_image_height" => g.projection.image_height_name(),
         "real_image_height" => "Real image height",
         other => other,
     };
@@ -156,7 +156,11 @@ fn rows(pr: &PrescriptionOut) -> Vec<SummaryRow> {
         row("Entrance pupil position", num(g.enpp), u),
         row("Exit pupil diameter", num(g.expd), u),
         row("Exit pupil position", num(g.expp), u),
-        row("Paraxial image height", num(g.paraxial_image_height), u),
+        row(
+            g.projection.image_height_name(),
+            num(g.paraxial_image_height),
+            u,
+        ),
         row("Paraxial magnification", num(g.paraxial_mag), ""),
         row("Field type", field_type.into(), ""),
         row("Maximum field", num(g.max_field), field_unit),

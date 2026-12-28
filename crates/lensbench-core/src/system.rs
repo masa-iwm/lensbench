@@ -962,7 +962,7 @@ mod pupil_spread;
 pub use pupil_spread::PupilSpread;
 mod field;
 pub use field::angle_dir;
-pub use field_kinds::FieldValues;
+pub use field_kinds::{dir_angles, FieldValues};
 #[doc(hidden)]
 pub mod launch;
 #[doc(hidden)]

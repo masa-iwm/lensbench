@@ -1,5 +1,6 @@
 //! 右の設定のシステムの欄（開口・視野・波長・環境・検出器）の試験
 
+use lensbench_core::projection::Projection;
 use lensbench_core::pupil::Apodization;
 use lensbench_core::system::ApertureKind;
 use lensbench_docedit::sys_doc::SysDoc;
@@ -32,7 +33,7 @@ fn pick(f: &mut SysForm, r: Row<SysForm>, k: usize) {
     let Kind::Pick { all, get, set } = r.kind else {
         panic!("{}", r.name)
     };
-    assert!(k < all().len());
+    assert!(k < all.len());
     set(f, r.i, k);
     assert_eq!(get(f, r.i), Some(k), "{}", r.name);
 }
@@ -120,13 +121,13 @@ fn every_field_reads_back_what_it_writes() {
         aiming(),
         apodization_kind(),
         afocal(),
-        field_kind(),
+        field_kind(&f),
         field_norm(),
     ] {
         let Kind::Pick { all, .. } = &r.kind else {
             panic!("{}", r.name)
         };
-        for k in 0..all().len() {
+        for k in 0..all.len() {
             pick(&mut f, r.clone(), k);
         }
     }
@@ -399,6 +400,13 @@ fn a_shorter_table_is_not_pasted() {
     assert_eq!(p.writes, vec![(1, 1, "2".to_string())], "{p:?}");
 }
 
+/// 種類を変えた後の換算
+fn change_field_kind(f: &mut SysForm, was: FieldKind, by: &KindValues) -> Option<FieldNote> {
+    let mut old = f.clone();
+    old.field_kind = was;
+    follow_fields(f, &old, by, &[])
+}
+
 /// 視野の種類を変えたら、点の値を同じ近軸主光線の値に換算する。換算できないときは数を残し、そう書く
 #[test]
 fn field_values_follow_the_field_type() {
@@ -510,4 +518,281 @@ fn real_image_heights_come_from_the_real_chief_rays() {
         said.contains("chief ray of field 1 doesn't reach"),
         "{said}"
     );
+}
+
+/// 番号 k の射影方式を選び、視野の値を換算する
+fn project(f: &mut SysForm, k: usize, by: &KindValues, others: &[String]) -> Option<FieldNote> {
+    let was = f.clone();
+    let row = projection_rows(f).remove(0);
+    pick(f, row, k);
+    follow_fields(f, &was, by, others)
+}
+
+fn heights(l: &[[f64; 2]]) -> SysForm {
+    let mut f = blank();
+    f.field_kind = FieldKind::ParaxialImageHeight;
+    f.fields = l.iter().map(|p| FieldPt::xyw(p[0], p[1], 1.0)).collect();
+    f
+}
+
+/// 射影方式を変えると、近軸像高の視野の値は同じ主光線（f tan θ の角度）の高さになり、戻すと元のきりのよい数に戻る。斜めの視野は半径で換算し、
+/// f が負でも同じ
+#[test]
+fn field_values_follow_the_projection() {
+    let xy = |f: &SysForm| f.fields.iter().map(|p| [p.x, p.y]).collect::<Vec<_>>();
+    // f 50 で約 30°・斜めの約 45°
+    let first = [[0.0, 0.0], [0.0, 28.9], [35.4, -35.4]];
+    let chief = [28.9f64, 35.4 * 2f64.sqrt()].map(|h| (h / 50.0).atan());
+    for f50 in [50.0, -50.0] {
+        let info =
+            json!({"heights_per_slope": {"object": null, "image": f50}, "projection": "tan"});
+        let by = KindValues::of(&info);
+        for (k, g) in [
+            (1, (|t| t) as fn(f64) -> f64),
+            (2, f64::sin),
+            (3, |t| 2.0 * (t / 2.0).sin()),
+            (4, |t| 2.0 * (t / 2.0).tan()),
+            (5, |t| t),
+        ] {
+            let mut f = heights(&first);
+            let note = project(&mut f, k, &by, &[]).unwrap();
+            let [a, b] = chief.map(|a| 50.0 * g(a));
+            let want = [[0.0, 0.0], [0.0, a], [b / 2f64.sqrt(), -b / 2f64.sqrt()]];
+            for (p, q) in xy(&f).iter().flatten().zip(want.iter().flatten()) {
+                assert!((p - q).abs() < 2e-5 * q.abs().max(1.0), "{k} {p} {q}");
+            }
+            assert!(note.shown(&f).unwrap().contains("were converted"));
+            // まだ組み直していない（by は f tan θ の系）ままで戻す
+            project(&mut f, 0, &by, &[]).unwrap();
+            assert_eq!(xy(&f), first, "{k}");
+            assert!(note.shown(&f).is_none());
+        }
+    }
+}
+
+/// 視野の種類の換算は射影方式の像高で（90° を超える視野も）。組んだ系と違う方式の値は、組んだ系の近軸像高でなく角度から
+#[test]
+fn field_types_convert_with_the_projection() {
+    let row = |a: f64, p: f64| json!({"angle": [0.0, a], "object_height": null, "paraxial_image_height": [0.0, p], "real_image_height": null, "solve": null});
+    let rad = |a: f64| 10.0 * a.to_radians();
+    let by = KindValues::of(
+        &json!({"heights_per_slope": {"object": null, "image": 10.0},
+        "projection": "theta", "field_values": [row(95.0, rad(95.0))]}),
+    );
+    let mut f = blank();
+    f.projection = Projection::Theta;
+    // 95° は組んだ系の視野、100° は組んだ後に足した視野
+    f.fields = [95.0, 100.0].map(|y| FieldPt::xyw(0.0, y, 1.0)).to_vec();
+    f.field_kind = FieldKind::ParaxialImageHeight;
+    change_field_kind(&mut f, FieldKind::Angle, &by).unwrap();
+    for (p, a) in f.fields.iter().zip([95.0, 100.0]) {
+        assert!((p.y - rad(a)).abs() < 1e-4, "{p:?}");
+    }
+    // 2f sin(θ/2) に変えても 90° を超えたまま
+    project(&mut f, 3, &by, &[]).unwrap();
+    let want = 20.0 * 47.5f64.to_radians().sin();
+    assert!((f.fields[0].y - want).abs() < 1e-4, "{:?}", f.fields);
+    // f tan θ では表せない: 数を残し、視野の番号を書く
+    let was = f.fields.clone();
+    let note = project(&mut f, 0, &by, &[]).unwrap();
+    assert_eq!(f.fields, was);
+    let said = note.shown(&f).unwrap();
+    assert!(
+        said.contains("f tan θ doesn't reach") && said.contains("field 1"),
+        "{said}"
+    );
+}
+
+/// 近軸像高でない視野は変えない。換算しない視野を別に持つ所は名前を書き、組んだ系が無い・テレセントリックなら換算しないと書く
+#[test]
+fn the_projection_tells_what_it_did_not_convert() {
+    let by = KindValues::of(&json!({"heights_per_slope": {"object": null, "image": 50.0}}));
+    let mut f = blank();
+    f.fields = vec![FieldPt::xyw(0.0, 20.0, 1.0)];
+    let was = f.fields.clone();
+    assert!(project(&mut f, 1, &by, &[]).is_none());
+    let note = project(&mut f, 2, &by, &["near".into()]).unwrap();
+    assert!(note.shown(&f).unwrap().contains("(near)"), "{note:?}");
+    assert_eq!(f.fields, was);
+    for (by, telecentric) in [(&KindValues::default(), false), (&by, true)] {
+        let mut f = heights(&[[0.0, 5.0]]);
+        f.telecentric = telecentric;
+        let note = project(&mut f, 1, by, &[]).unwrap();
+        assert_eq!(f.fields[0].y, 5.0);
+        assert!(note.shown(&f).unwrap().contains("not converted"));
+    }
+}
+
+/// 多項式の係数と表の点は字の欄。読めない字・使えない値は前のまま、理由を欄の下に出す。表は前の方式の値から始まる
+#[test]
+fn projection_coefficients_and_tables_are_typed() {
+    let by = &KindValues::of(&json!({"heights_per_slope": {"object": null, "image": 50.0}}));
+    let word = |f: &mut SysForm, t: &str| {
+        let was = f.clone();
+        let Kind::Word { set, .. } = projection_rows(f).remove(1).kind else {
+            panic!("not a word");
+        };
+        set(f, 0, t.into());
+        follow_fields(f, &was, by, &[])
+    };
+    let read = |f: &SysForm| match projection_rows(f).remove(1).kind {
+        Kind::Word { get, .. } => get(f, 0),
+        _ => panic!("not a word"),
+    };
+    let mut f = heights(&[[0.0, 20.0]]);
+    assert_eq!(projection_rows(&f).len(), 1);
+    project(&mut f, 5, by, &[]);
+    assert_eq!(f.projection, Projection::Poly(vec![]));
+    word(&mut f, "-0.05, 1e-3").unwrap();
+    assert_eq!(f.projection, Projection::Poly(vec![-0.05, 1e-3]));
+    assert_eq!(read(&f), "-0.05, 0.001");
+    let note = word(&mut f, "0.1, x").unwrap();
+    assert!(
+        note.shown(&f).unwrap().contains("x is not a number"),
+        "{note:?}"
+    );
+    assert!(f.refused.is_none());
+    assert_eq!(read(&f), "-0.05, 0.001");
+
+    project(&mut f, 4, by, &[]);
+    let y = f.fields[0].y;
+    project(&mut f, 6, by, &[]).unwrap();
+    // 点の間は補間なので、わずかに違う
+    assert!((f.fields[0].y - y).abs() < 1e-3 * y, "{y} {:?}", f.fields);
+    assert!(
+        read(&f).starts_with("0:0, 10:0.174977, 20:0.352654,"),
+        "{}",
+        read(&f)
+    );
+    let table = f.projection.clone();
+    for (t, why) in [
+        ("0:0, 30", "30 is not"),
+        ("0:0, 30:0.5, 60:0.4", "ascending"),
+        ("5:0, 30:0.5", "start at"),
+        ("0:0", "2 or more"),
+    ] {
+        let note = word(&mut f, t).unwrap();
+        assert!(note.shown(&f).unwrap().contains(why), "{note:?}");
+        assert_eq!(f.projection, table);
+    }
+    word(&mut f, "0:0 30:0.5 60:0.9").unwrap();
+    assert_eq!(read(&f), "0:0, 30:0.5, 60:0.9");
+    // 文書を通しても同じ
+    let mut d = sample("P1_tilted.json");
+    f.apply_to(&mut d);
+    assert_eq!(SysForm::of_combo(&d).projection, f.projection);
+}
+
+/// 視野の種類の近軸像高は、射影方式の付いた名前になる
+#[test]
+fn the_paraxial_image_height_is_named_by_the_projection() {
+    let k = FieldKind::ALL
+        .iter()
+        .position(|k| *k == FieldKind::ParaxialImageHeight)
+        .unwrap();
+    let name = |p: &Projection| kind_labels(p)[k];
+    assert_eq!(name(&Projection::Tan), "Paraxial image height");
+    assert_eq!(name(&Projection::Theta), "Ideal image height (f θ)");
+}
+
+/// 状態が自分の系の値を持つとき: 自分の視野が無ければ、換算した視野は基本に書く（状態には印を付けない）。あれば状態に書き、
+/// 基本とほかの状態の視野は換算していない所として名前を出す
+#[test]
+fn a_state_without_its_own_fields_converts_the_shared_ones() {
+    use lensbench_docedit::doc::Doc;
+    use lensbench_docedit::gui_view::GuiView;
+    let by = KindValues::of(&json!({"heights_per_slope": {"object": null, "image": 50.0}}));
+    let mut p = sample("P6_states_focus_group.json").doc();
+    p.fields.kind = FieldKind::ParaxialImageHeight;
+    p.fields.points = vec![[0.0, 0.0], [0.0, 20.0]];
+    let own = |p: &mut lensbench_project::Project, i: usize, k: &str, v: Value| {
+        p.states[i].system.insert(k.into(), v);
+    };
+    own(&mut p, 1, "aiming", json!("real"));
+    let near = p.states[1].name.clone();
+    let change = |p: &lensbench_project::Project| {
+        let view = GuiView {
+            state: Some(near.clone()),
+            ..Default::default()
+        };
+        let d = Doc::new(p.clone(), &view).unwrap();
+        let others = other_heights(&SysDoc::new(p, Some(&near), &Default::default()));
+        let edit = |d: &mut SysDoc| {
+            let mut f = SysForm::of_combo(d);
+            project(&mut f, 1, &by, &others);
+            f.apply_to(d);
+        };
+        let ops = d.sys_change(edit).unwrap();
+        (d.apply(&ops).unwrap().project, others)
+    };
+    let want = 50.0 * 0.4f64.atan();
+    let (q, others) = change(&p);
+    assert!(others.is_empty(), "{others:?}");
+    assert_eq!(q.projection, Projection::Theta);
+    assert!(
+        (q.fields.points[1][1] - want).abs() < 1e-4,
+        "{:?}",
+        q.fields
+    );
+    assert_eq!(q.states[1].system, p.states[1].system);
+
+    let mut fields = serde_json::to_value(&p.fields).unwrap();
+    fields["points"] = json!([[0.0, 0.0], [0.0, 10.0]]);
+    own(&mut p, 1, "fields", fields.clone());
+    own(&mut p, 0, "fields", fields);
+    let (q, others) = change(&p);
+    assert_eq!(others, ["Base", &p.states[0].name]);
+    assert_eq!(q.fields, p.fields);
+    assert_eq!(q.states[0].system, p.states[0].system);
+    let y = q.states[1].system["fields"]["points"][1][1]
+        .as_f64()
+        .unwrap();
+    assert!((y - 50.0 * 0.2f64.atan()).abs() < 1e-4, "{y}");
+}
+
+/// 射影方式を変えて基本の視野を換算しても、自分の視野を持つほかの状態の視野は、基本と同じ値の点も含めて書いてあるまま
+/// （一部の点だけ換算した値に付いていかない）。基本を見ているときも、自分の視野の無い状態を見ているときも同じ。
+/// 射影方式を変えない書き換えでは、今までどおり同じ値の点が付いていく
+#[test]
+fn the_projection_leaves_the_own_fields_of_other_states() {
+    use lensbench_docedit::doc::Doc;
+    use lensbench_docedit::gui_view::GuiView;
+    let by = KindValues::of(&json!({"heights_per_slope": {"object": null, "image": 50.0}}));
+    let mut p = sample("P6_states_focus_group.json").doc();
+    p.fields.kind = FieldKind::ParaxialImageHeight;
+    p.fields.points = vec![[0.0, 0.0], [0.0, 20.0], [0.0, 30.0]];
+    let mut fields = serde_json::to_value(&p.fields).unwrap();
+    fields["points"] = json!([[0.0, 0.0], [0.0, 20.0], [0.0, 40.0]]);
+    p.states[0].system.insert("fields".into(), fields);
+    let (far, near) = (p.states[0].name.clone(), p.states[1].name.clone());
+    for state in [None, Some(near)] {
+        let view = GuiView {
+            state: state.clone(),
+            ..Default::default()
+        };
+        let d = Doc::new(p.clone(), &view).unwrap();
+        let others = other_heights(&SysDoc::new(&p, state.as_deref(), &Default::default()));
+        assert_eq!(others, [far.as_str()]);
+        let ops = d.sys_change(|d| {
+            let mut f = SysForm::of_combo(d);
+            project(&mut f, 1, &by, &others);
+            f.apply_to(d);
+        });
+        let q = d.apply(&ops.unwrap()).unwrap().project;
+        for (a, h) in q.fields.points.iter().zip([0.0, 20.0, 30.0f64]) {
+            let want = 50.0 * (h / 50.0).atan();
+            assert!((a[1] - want).abs() < 1e-4, "{state:?} {a:?} {want}");
+        }
+        assert_eq!(q.states[0].system, p.states[0].system, "{state:?}");
+    }
+    let d = Doc::new(p.clone(), &GuiView::default()).unwrap();
+    let ops = d.sys_change(|d| {
+        let mut f = SysForm::of_combo(d);
+        f.fields[1].y = 21.0;
+        f.apply_to(d);
+    });
+    let q = d.apply(&ops.unwrap()).unwrap().project;
+    let points = &q.states[0].system["fields"]["points"];
+    let y = |i: usize| points[i][1].as_f64().unwrap();
+    assert_eq!([y(1), y(2)], [21.0, 40.0]);
 }

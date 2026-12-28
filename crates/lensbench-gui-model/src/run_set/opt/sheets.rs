@@ -4,6 +4,7 @@ use super::{int_list, keys, pair, type_hint, KeyKind, TermRow, VarRow, TERM_TYPE
 use crate::run_set::names as pp;
 use crate::run_set::refs::At;
 use crate::run_set::var_names::{face_no, light, point, rest, to_system};
+use lensbench_core::projection::Projection;
 use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_gui_base::sheet::{Cell, Sheet};
 
@@ -446,7 +447,12 @@ impl Sheet for TermSheet<'_> {
                     ),
                     KeyKind::ChoiceOrJson(o) => Cell::list(
                         v,
-                        o.iter().map(|x| (x.to_string(), String::new())).collect(),
+                        o.iter()
+                            .map(|x| {
+                                let what = Projection::formula_of(x).unwrap_or_default();
+                                (x.to_string(), what.to_string())
+                            })
+                            .collect(),
                         true,
                     ),
                     _ => Cell::text(v),

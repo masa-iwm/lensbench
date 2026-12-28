@@ -197,6 +197,13 @@ mod tests {
             .filter(|k| !t.contains_key(k.as_str()))
             .collect();
         assert!(missing.is_empty(), "lang/ja.tsv に無い: {missing:#?}");
+        // 計算の側が鍵を持つ名前
+        use lensbench_core::projection::{Projection, ProjectionTable};
+        let table = ProjectionTable::new(&[[0.0, 0.0], [90.0, 1.0]]).unwrap();
+        let more = [Projection::Poly(vec![]), Projection::Table(table)];
+        for p in Projection::NAMED.iter().chain(&more) {
+            assert!(t.contains_key(p.image_height_name()), "{p:?}");
+        }
         // 鍵の英語に日本語の文字が無い（訳し忘れの日本語を鍵にしない）
         for k in &keys {
             assert!(

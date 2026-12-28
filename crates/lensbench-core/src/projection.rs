@@ -79,6 +79,21 @@ impl ProjectionTable {
         ProjectionTable(t)
     }
 
+    /// 点の並び（画角 [deg], h/f）から
+    pub fn new(points: &[[f64; 2]]) -> Result<ProjectionTable> {
+        ProjectionTableSpec {
+            theta_deg: points.iter().map(|p| p[0]).collect(),
+            ratio: points.iter().map(|p| p[1]).collect(),
+        }
+        .try_into()
+    }
+
+    /// 点の並び（画角 [deg], h/f）
+    pub fn points(&self) -> Vec<[f64; 2]> {
+        let (x, y) = self.0.points();
+        x.iter().zip(y).map(|(&x, &y)| [x, y]).collect()
+    }
+
     /// 画角 0 での傾き [1/rad]
     pub(crate) fn slope0(&self) -> f64 {
         self.0.start_slope().to_degrees()
@@ -97,6 +112,34 @@ fn within(v: f64, max: f64) -> Option<f64> {
 const POLY_STEP: f64 = PI / 180.0;
 
 impl Projection {
+    /// 名前だけで書ける方式（JSON の名前は [`Projection::key`]）
+    pub const NAMED: [Projection; 5] = [
+        Projection::Tan,
+        Projection::Theta,
+        Projection::Sin,
+        Projection::Equisolid,
+        Projection::Stereographic,
+    ];
+
+    /// JSON の名前（多項式と表はオブジェクトの鍵）
+    pub fn key(&self) -> &'static str {
+        match self {
+            Projection::Tan => "tan",
+            Projection::Theta => "theta",
+            Projection::Sin => "sin",
+            Projection::Equisolid => "equisolid",
+            Projection::Stereographic => "stereographic",
+            Projection::Poly(_) => "poly",
+            Projection::Table(_) => "table",
+        }
+    }
+
+    /// 名前だけで書ける方式 `key` の式（ほかの名前は None）
+    pub fn formula_of(key: &str) -> Option<&'static str> {
+        let mut all = Self::NAMED.iter();
+        all.find(|p| p.key() == key).map(Projection::formula)
+    }
+
     /// 式の文字（文と図の見出し用）
     pub fn formula(&self) -> &'static str {
         match self {
@@ -107,6 +150,19 @@ impl Projection {
             Projection::Stereographic => "2f tan(θ/2)",
             Projection::Poly(_) => "f (θ + c₁θ³ + …)",
             Projection::Table(_) => "h/f table",
+        }
+    }
+
+    /// この方式の理想の像高（視野の種類・システムの数の「近軸像高」）の名前。英語の訳の鍵
+    pub fn image_height_name(&self) -> &'static str {
+        match self {
+            Projection::Tan => "Paraxial image height",
+            Projection::Theta => "Ideal image height (f θ)",
+            Projection::Sin => "Ideal image height (f sin θ)",
+            Projection::Equisolid => "Ideal image height (2f sin(θ/2))",
+            Projection::Stereographic => "Ideal image height (2f tan(θ/2))",
+            Projection::Poly(_) => "Ideal image height (polynomial)",
+            Projection::Table(_) => "Ideal image height (table)",
         }
     }
 

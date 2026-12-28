@@ -71,7 +71,7 @@ fn write_and_read<T: Clone>(v: &T, r: &Row<T>, what: &str) {
             assert_eq!(get(&v, r.i), !was, "{name}");
         }
         Kind::Pick { all, get, set } => {
-            for k in 0..all().len() {
+            for k in 0..all.len() {
                 set(&mut v, r.i, k);
                 assert_eq!(get(&v, r.i), Some(k), "{name}");
             }

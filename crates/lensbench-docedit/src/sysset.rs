@@ -3,6 +3,7 @@
 //! 値はプロジェクトファイル（lensbench-project）の項目で、名前（serde）はプロジェクトファイルと同じ。
 
 use crate::sys_parts::SysParts;
+use lensbench_core::projection::Projection;
 use lensbench_core::system::AfocalUnit;
 use serde::{Deserialize, Serialize};
 
@@ -116,6 +117,14 @@ impl Choice for FieldKind {
             FieldKind::RealImageHeight => "real_image_height",
             FieldKind::Solve => "solve",
         }
+    }
+}
+
+/// 視野の種類の名前。近軸像高には、f tan θ でない射影方式が付く
+pub fn field_kind_label(k: FieldKind, p: &Projection) -> &'static str {
+    match k {
+        FieldKind::ParaxialImageHeight => tr(p.image_height_name()),
+        k => k.label(),
     }
 }
 

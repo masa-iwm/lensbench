@@ -622,7 +622,7 @@ fn build(s: &System, placed: &[crate::defs::bom::BomRow], o: &Options) -> Result
             cn(g.expp, 6),
         ),
         (
-            format!("{} [{unit}]", tr("Paraxial image height")),
+            format!("{} [{unit}]", tr(g.projection.image_height_name())),
             cn(g.paraxial_image_height, 6),
         ),
         (tr("Paraxial magnification"), cn(g.paraxial_mag, 6)),
@@ -631,7 +631,10 @@ fn build(s: &System, placed: &[crate::defs::bom::BomRow], o: &Options) -> Result
             format!("{} [µm]", tr("Primary wavelength")),
             cn(g.primary_wavelength, 7),
         ),
-        (tr("Field type"), ct(field_type_text(&g.field_type))),
+        (
+            tr("Field type"),
+            ct(field_type_text(&g.field_type, &g.projection)),
+        ),
         (tr("Maximum field"), cn(g.max_field, 6)),
         (format!("{} [°C]", tr("Temperature")), cn(g.temperature, 4)),
         (format!("{} [atm]", tr("Pressure")), cn(g.pressure, 4)),
@@ -1008,11 +1011,11 @@ fn arrange(
 }
 
 /// 視野の種類の表の文字
-fn field_type_text(k: &str) -> String {
+fn field_type_text(k: &str, p: &lensbench_core::projection::Projection) -> String {
     match k {
         "angle" => tr("Angle"),
         "object_height" => tr("Object height"),
-        "paraxial_image_height" => tr("Paraxial image height"),
+        "paraxial_image_height" => tr(p.image_height_name()),
         "real_image_height" => tr("Real image height"),
         "solve" => tr("Solve"),
         x => x.to_string(),

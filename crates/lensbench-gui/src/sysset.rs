@@ -222,6 +222,7 @@ pub(crate) fn ui(
     faces: Faces,
     tables: &mut SysTables,
 ) {
+    tables.field_kind.others = sf::other_heights(c);
     let Some(n) = c.active_state().map(str::to_string) else {
         base_body(ui, c, cats, faces, tables);
         return;
@@ -248,10 +249,7 @@ pub(crate) fn ui(
     };
     // 状態の値を当てた写しで編集し、状態の値と、ほかの（共通の）項目の変更を戻す
     let mut t = c.clone();
-    let edited = t.with_snap(&snap, |t| body(ui, t, cats, faces, tables));
-    if edited != snap {
-        t.set_state_snap(&n, &edited);
-    }
+    t.edit_state(&n, &snap, |t| body(ui, t, cats, faces, tables));
     if t != *c {
         *c = t;
     }
@@ -259,10 +257,12 @@ pub(crate) fn ui(
 
 /// 基本の値の欄。状態の値のうち基本と同じものは付いていき、視野・波長を足す・消す・入れ替えたら状態で変えた点も同じ点に付いていく
 fn base_body(ui: &mut Ui, c: &mut SysWin, cats: &[String], faces: Faces, tables: &mut SysTables) {
-    let before = c.any_state_sys().then(|| c.snap());
+    let before = c
+        .any_state_sys()
+        .then(|| (c.snap(), c.sys().projection.clone()));
     body(ui, c, cats, faces, tables);
-    if let Some(b) = before {
-        c.base_sys_changed(&b);
+    if let Some((b, projection)) = before {
+        c.base_sys_changed(&b, &projection);
     }
 }
 
@@ -392,9 +392,9 @@ impl form::Extra for ComboExtra<'_> {
         crate::combo_tree::lead_air_row(ui, c);
     }
 
-    fn after_field_kind(&mut self, ui: &mut Ui, f: &mut SysForm, was: FieldKind) {
-        if f.field_kind != was {
-            self.2.note = sf::change_field_kind(f, was, &self.2.by);
+    fn after_field_kind(&mut self, ui: &mut Ui, f: &mut SysForm, was: &SysForm) {
+        if (f.field_kind, &f.projection, &f.refused) != (was.field_kind, &was.projection, &None) {
+            self.2.note = sf::follow_fields(f, was, &self.2.by, &self.2.others);
         }
         if let Some(t) = self.2.note.as_ref().and_then(|n| n.shown(f)) {
             let weak = theme::weak_text(ui.visuals());
@@ -419,11 +419,13 @@ impl form::Extra for ComboExtra<'_> {
     }
 }
 
-/// 視野の種類を変えたときの値の換算（[`sf::change_field_kind`]）
+/// 視野の種類・射影方式を変えたときの値の換算（[`sf::follow_fields`]）
 #[derive(Debug, Default)]
 pub(crate) struct FieldKindChange {
     /// 組んである系の値（App が描く前に入れる）
     pub(crate) by: sf::KindValues,
+    /// 換算しない視野を別に持つ所（描く前に入れる）
+    others: Vec<String>,
     /// 最後に変えたときの文
     note: Option<sf::FieldNote>,
 }

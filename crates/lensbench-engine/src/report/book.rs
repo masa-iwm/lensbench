@@ -356,6 +356,8 @@ fn states_sheet(states: &[(String, System)]) -> Result<lensbench_export::xlsx::S
             .collect(),
     );
     type Get = fn(&PrescriptionOut) -> f64;
+    // 射影方式はシステムに 1 つなので、どの状態でも同じ
+    let height = (prs.first()).map_or("", |p| p.general.projection.image_height_name());
     let main: [(String, Get); 10] = [
         (format!("{} [{unit}]", tr("Effective focal length")), |p| {
             p.general.effl
@@ -375,7 +377,7 @@ fn states_sheet(states: &[(String, System)]) -> Result<lensbench_export::xlsx::S
         (format!("{} [{unit}]", tr("Exit pupil position")), |p| {
             p.general.expp
         }),
-        (format!("{} [{unit}]", tr("Paraxial image height")), |p| {
+        (format!("{} [{unit}]", tr(height)), |p| {
             p.general.paraxial_image_height
         }),
         (tr("Paraxial magnification"), |p| p.general.paraxial_mag),

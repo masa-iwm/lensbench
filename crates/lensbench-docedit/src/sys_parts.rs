@@ -5,9 +5,10 @@ use crate::elem::state_sys::{snap_of, SNAP_KEYS};
 use crate::elem::DetectorBlock;
 use crate::i18n::{tr, trf};
 use crate::sysset::{
-    Aiming, ApertureField, ApertureKind, Choice, FieldKind, FieldPt, FieldSolve, SolveCond, StopAt,
-    SysDiff, SysSnap,
+    field_kind_label, Aiming, ApertureField, ApertureKind, Choice, FieldKind, FieldPt, FieldSolve,
+    SolveCond, StopAt, SysDiff, SysSnap,
 };
+use lensbench_core::projection::Projection;
 use lensbench_core::system::AfocalUnit;
 use lensbench_core::text::fmt_num;
 use lensbench_project::state_picks::StatePick;
@@ -237,7 +238,7 @@ pub trait SysParts {
             "{} · {} {} points · {} wavelengths · {}",
             &[
                 &ap,
-                &self.sys().fields.kind.label(),
+                &field_kind_label(self.sys().fields.kind, &self.sys().projection),
                 &self.fields().len(),
                 &self.sys().wavelengths.len(),
                 &obj,
@@ -266,6 +267,11 @@ pub trait SysParts {
             }
         }
         if self.sys().telecentric && self.sys().object_distance.is_some() {
+            if !self.sys().projection.is_tan() {
+                out.push(
+                    tr("Object-space telecentricity has no field angle: set the projection to f tan θ").to_string(),
+                );
+            }
             if self.sys().aiming != Aiming::Off {
                 out.push(
                     tr("Ray aiming cannot be used with object-space telecentricity").to_string(),
@@ -361,6 +367,12 @@ pub trait SysParts {
                 .is_some_and(|s| SNAP_KEYS.iter().any(|k| s.system.contains_key(*k)))
     }
 
+    /// 状態 n が自分の視野（種類・点）を持つか
+    fn state_has_fields(&self, n: &str) -> bool {
+        self.state_system(n)
+            .is_some_and(|s| s.contains_key("fields"))
+    }
+
     /// 状態 n が自分の系の値を使うか決める（やめると状態の系の値を消す）
     fn set_state_has_sys(&mut self, n: &str, on: bool) {
         if on {
@@ -408,13 +420,33 @@ pub trait SysParts {
         }
     }
 
-    /// 基本の系の値を変えた後（before は変える前の基本）: 状態が持つ値のうち前の基本と同じものは新しい基本に付いて
-    /// いかせ、視野・波長を足す・消す・入れ替えたら、状態で変えた点を同じ点に付いていかせる
-    fn base_sys_changed(&mut self, before: &SysSnap) {
+    /// 状態 n の系の値 was を当てて f を回し、状態ごとに変えられる値は状態 n に、ほかは共通の値に書く。射影方式
+    /// （システムに 1 つ）を変えて、状態 n が自分の視野を持たなければ、f が換算した視野は基本の視野なので、基本に書く
+    fn edit_state(&mut self, n: &str, was: &SysSnap, f: impl FnOnce(&mut Self)) {
+        let projection = self.sys().projection.clone();
+        let now = self.with_snap(was, f);
+        if self.sys().projection != projection && !self.state_has_fields(n) {
+            let before = self.snap();
+            let mut base = before.clone();
+            base.fields.clone_from(&now.fields);
+            self.apply_snap(&base);
+            self.base_sys_changed(&before, &projection);
+        }
+        if now != *was {
+            self.set_state_snap(n, &now);
+        }
+    }
+
+    /// 基本の系の値を変えた後（before・projection は変える前の基本と射影方式）: 状態が持つ値のうち前の基本と同じものは
+    /// 新しい基本に付いていかせ、視野・波長を足す・消す・入れ替えたら、状態で変えた点を同じ点に付いていかせる。
+    /// 射影方式を変えたときの基本の視野は換算した値なので、自分の視野を持つ状態の視野は書いてあるまま残す
+    /// （焦点距離が状態で違うことがあり、一部の点だけ付いていくと換算した点としていない点が混ざる）
+    fn base_sys_changed(&mut self, before: &SysSnap, projection: &Projection) {
         let now = self.snap();
         if now == *before {
             return;
         }
+        let projected = self.sys().projection != *projection;
         let fm = crate::sysset::diff::list_map(&before.fields, &now.fields);
         let wm = crate::sysset::diff::list_map(&before.waves, &now.waves);
         let names: Vec<String> = self
@@ -437,7 +469,12 @@ pub trait SysParts {
             if let Some(m) = &wm {
                 d.waves.remap(m, before.waves.len(), now.waves.len());
             }
-            let s = d.apply(&now);
+            let mut s = d.apply(&now);
+            if projected && self.state_has_fields(&n) {
+                s.field_kind = old.field_kind;
+                s.field_solve = old.field_solve;
+                s.fields = old.fields;
+            }
             self.set_state_snap(&n, &s);
         }
     }
@@ -445,8 +482,9 @@ pub trait SysParts {
     /// [`Self::apply_snap`] で基本の系の値を s にし、状態の値を付いていかせる（[`Self::base_sys_changed`]）
     fn set_base_snap(&mut self, s: &SysSnap) {
         let before = self.snap();
+        let projection = self.sys().projection.clone();
         self.apply_snap(s);
-        self.base_sys_changed(&before);
+        self.base_sys_changed(&before, &projection);
     }
 
     /// 状態 n の BS の経路（無ければ None で基本の経路）

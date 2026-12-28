@@ -100,7 +100,7 @@ fn split(b: &Bs) -> Vec<Row<ElemDoc>> {
     };
     let mut v = vec![Row::pick(
         tr("Beam splitter form"),
-        || FORMS.map(|f| f.label()).to_vec(),
+        FORMS.map(|f| f.label()).to_vec(),
         |e: &ElemDoc, _| FORMS.iter().position(|f| *f == e.pick.bs().form),
         |e, _, k| put(e, |b| reform(b, FORMS[k])),
     )];
@@ -126,7 +126,7 @@ fn split(b: &Bs) -> Vec<Row<ElemDoc>> {
     }
     v.push(Row::pick(
         tr("Split"),
-        || SPLITS.map(|m| m.label()).to_vec(),
+        SPLITS.map(|m| m.label()).to_vec(),
         |e: &ElemDoc, _| {
             let now = e.pick.bs().split_mode();
             SPLITS.iter().position(|m| *m == now)

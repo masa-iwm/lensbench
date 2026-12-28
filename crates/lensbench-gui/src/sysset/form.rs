@@ -10,7 +10,7 @@ use egui::{RichText, Ui};
 use super::{section, Sec};
 use crate::rows_ui;
 use crate::state_table::mark;
-use lensbench_core::system::{AfocalUnit, ApertureKind, FieldKind};
+use lensbench_core::system::{AfocalUnit, ApertureKind};
 use lensbench_docedit::sysset::{field_unit, ApertureField};
 use lensbench_gui_base::i18n::tr;
 use lensbench_gui_kit::theme;
@@ -32,8 +32,8 @@ pub(crate) trait Extra {
     fn after_aperture(&mut self, _ui: &mut Ui, _f: &SysForm) {}
     /// 視野の節の初めの行（物体）
     fn option_rows(&mut self, _ui: &mut Ui) {}
-    /// 視野の種類の欄の後（`was` は描く前の種類）
-    fn after_field_kind(&mut self, _ui: &mut Ui, _f: &mut SysForm, _was: FieldKind) {}
+    /// 視野の種類と射影方式の欄の後（`was` は描く前の値）
+    fn after_field_kind(&mut self, _ui: &mut Ui, _f: &mut SysForm, _was: &SysForm) {}
     /// 波長の表の後
     fn after_waves(&mut self, _ui: &mut Ui) {}
     /// テレセントリックの欄を出すか
@@ -76,7 +76,7 @@ fn choose(
     let Kind::Pick { all, get, set } = &r.kind else {
         return ui.label("");
     };
-    let (all, was) = (all(), get(f, r.i));
+    let was = get(f, r.i);
     let mut now = was;
     let text = was.and_then(|k| all.get(k).copied()).unwrap_or_default();
     let mut b = egui::ComboBox::from_id_salt(id).selected_text(text);
@@ -110,7 +110,7 @@ fn line<R>(
 /// 一覧から選ぶ欄の行
 fn pick(ui: &mut Ui, f: &mut SysForm, r: &Row<SysForm>, id: egui::Id, q: Option<SysQ>) {
     line(ui, &r.name, q, |ui, lbl| {
-        choose(ui, f, r, id, 0, None).labelled_by(lbl)
+        rows_ui::hover(choose(ui, f, r, id, 0, None).labelled_by(lbl), &r.hint)
     });
 }
 
@@ -205,16 +205,22 @@ pub(crate) fn ui(ui: &mut Ui, f: &mut SysForm, ex: &mut dyn Extra) -> bool {
 
 /// 視野の種類・正規化・点の表
 fn fields_ui(ui: &mut Ui, f: &mut SysForm, ex: &mut dyn Extra, id: egui::Id, busy: &mut bool) {
-    let was = f.field_kind;
+    let was = f.clone();
     let weak = theme::weak_text(ui.visuals());
     pick(
         ui,
         f,
-        &sf::field_kind(),
+        &sf::field_kind(f),
         id.with("fk"),
         Some(SysQ::FieldType),
     );
-    ex.after_field_kind(ui, f, was);
+    for r in sf::projection_rows(f) {
+        match &r.kind {
+            Kind::Pick { .. } => pick(ui, f, &r, id.with("proj"), None),
+            _ => surface(ui, f, &r),
+        }
+    }
+    ex.after_field_kind(ui, f, &was);
     pick(ui, f, &sf::field_norm(), id.with("fnorm"), None);
     let solve = sf::solve_rows(f);
     if !solve.is_empty() {
@@ -247,7 +253,7 @@ fn fields_ui(ui: &mut Ui, f: &mut SysForm, ex: &mut dyn Extra, id: egui::Id, bus
     *busy |= b;
 }
 
-/// 条件で定める視野の面の欄
+/// 字の欄（条件で定める視野の面、射影方式の係数・表）
 fn surface(ui: &mut Ui, f: &mut SysForm, r: &Row<SysForm>) {
     let Kind::Word {
         list: List::Free,
@@ -262,8 +268,10 @@ fn surface(ui: &mut Ui, f: &mut SysForm, r: &Row<SysForm>) {
     let mut t = was.clone();
     fields::row(ui, &r.name, |ui, lbl| {
         let wide = rows_ui::hint_width(ui, empty, 70.0);
-        lensbench_gui_kit::widgets::word(ui, &mut t, |e| e.hint_text(*empty).desired_width(wide))
-            .labelled_by(lbl);
+        let out = lensbench_gui_kit::widgets::word(ui, &mut t, |e| {
+            e.hint_text(*empty).desired_width(wide)
+        });
+        rows_ui::hover(out.labelled_by(lbl), &r.hint);
     });
     if t != was {
         set(f, r.i, t);

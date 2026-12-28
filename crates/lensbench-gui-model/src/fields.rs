@@ -51,7 +51,7 @@ pub enum Kind<T> {
     },
     /// 一覧から選ぶ（番号は `all` の順）
     Pick {
-        all: fn() -> Vec<&'static str>,
+        all: Vec<&'static str>,
         get: fn(&T, usize) -> Option<usize>,
         set: fn(&mut T, usize, usize),
     },
@@ -171,7 +171,7 @@ impl<T> Row<T> {
 
     pub fn pick(
         name: &'static str,
-        all: fn() -> Vec<&'static str>,
+        all: Vec<&'static str>,
         get: fn(&T, usize) -> Option<usize>,
         set: fn(&mut T, usize, usize),
     ) -> Row<T> {
@@ -264,6 +264,7 @@ impl<T> PartialEq for Row<T> {
             && match (&self.kind, &o.kind) {
                 (Kind::Many(m, a), Kind::Many(n, b)) => m == n && a == b,
                 (Kind::Num(a), Kind::Num(b)) => (a.min, a.max) == (b.min, b.max),
+                (Kind::Pick { all: a, .. }, Kind::Pick { all: b, .. }) => a == b,
                 _ => true,
             }
     }

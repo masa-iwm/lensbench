@@ -256,7 +256,7 @@ pub fn state_rows(e: &ElemDoc, state: Option<&str>) -> Vec<(Part, Per, Row<ElemD
         if kind.has_off_mode() {
             let off = Row::pick(
                 tr("When OFF"),
-                || vec![tr("OFF collapses"), tr("OFF leaves air")],
+                vec![tr("OFF collapses"), tr("OFF leaves air")],
                 |e: &ElemDoc, _| Some(e.pick.off_air().into()),
                 |e, _, k| e.pick.set_off_air(k == 1),
             );

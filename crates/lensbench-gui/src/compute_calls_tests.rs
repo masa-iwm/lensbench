@@ -169,6 +169,8 @@ const USES: &[(&str, &str)] = &[
     ("lensbench_design::swap_write::object_length", "決まり"),
     ("lensbench_design::swap_write::object_writes", "決まり"),
     // lensbench_core
+    ("lensbench_core::projection::Projection", "型"),
+    ("lensbench_core::projection::ProjectionTable", "型"),
     ("lensbench_core::pupil::Apodization", "型"),
     ("lensbench_core::system::AfocalUnit", "型"),
     ("lensbench_core::system::Aiming", "型"),
@@ -178,6 +180,9 @@ const USES: &[(&str, &str)] = &[
     ("lensbench_core::system::FieldValues", "型"),
     ("lensbench_core::system::GlassTemplate", "型"),
     ("lensbench_core::system::VigInterp", "型"),
+    // 視野の角度の値と光の向きの読み替え（系は読まない）
+    ("lensbench_core::system::angle_dir", "決まり"),
+    ("lensbench_core::system::dir_angles", "決まり"),
     ("lensbench_core::surface::SurfType", "型"),
     ("lensbench_core::scatter::Scatter", "型"),
     ("lensbench_core::scatter::ScatterModel", "型"),

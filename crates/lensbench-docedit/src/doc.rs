@@ -255,18 +255,15 @@ impl Doc {
     pub fn sys_change(&self, f: impl FnOnce(&mut SysDoc)) -> Result<Vec<DocOp>, String> {
         let mut d = SysDoc::new(&self.project, self.state(), &BTreeSet::new())
             .on_beam(self.view.beam.as_deref());
-        let base = d.snap();
         match self.sys_owner() {
             Some(n) => {
                 let was = snap(&d, Some(n));
-                let now = d.with_snap(&was, f);
-                if now != was {
-                    d.set_state_snap(n, &now);
-                }
+                d.edit_state(n, &was, f);
             }
             None => {
+                let (base, projection) = (d.snap(), d.sys().projection.clone());
                 f(&mut d);
-                d.base_sys_changed(&base);
+                d.base_sys_changed(&base, &projection);
             }
         }
         d.change(&self.project, self.sys_owner())

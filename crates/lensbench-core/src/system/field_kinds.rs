@@ -40,7 +40,7 @@ impl FieldValues {
 }
 
 /// 光の向きの角度 [°]（[`angle_dir`] の逆。n < 0 なら、大きいほうの成分が 90° を超える）
-fn angles([l, m, n]: V3) -> [f64; 2] {
+pub fn dir_angles([l, m, n]: V3) -> [f64; 2] {
     // 90° では小さいほうの角度は向きに効かないので、解いた値の桁落ちは 0 とみなす
     let small = |a: f64| {
         if a.abs() <= 1e-9 * l.abs().max(m.abs()) {
@@ -71,7 +71,7 @@ impl System {
     /// 物体の指定 spec の主光線の角度 [°]（有限の物体では入射瞳の中心から見た角）
     pub(crate) fn spec_angles(&self, spec: ObjSpec) -> [f64; 2] {
         match spec {
-            ObjSpec::Dir(d) => angles(d),
+            ObjSpec::Dir(d) => dir_angles(d),
             ObjSpec::Point(p) => {
                 let l = -(self.surfaces[0].t + self.paraxial().enpp);
                 p.map(|a| (a / l).atan().to_degrees())

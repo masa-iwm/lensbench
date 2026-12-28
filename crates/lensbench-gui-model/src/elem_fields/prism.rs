@@ -95,7 +95,7 @@ pub(super) fn rows(p: &Block) -> Vec<Row<ElemDoc>> {
     if s.kind == PrismKind::RightAngle {
         v.push(Row::pick(
             tr("Prism use"),
-            || USES.map(use_label).to_vec(),
+            USES.map(use_label).to_vec(),
             |e: &ElemDoc, _| {
                 let now = e.pick.prism()?.use_mode();
                 USES.iter().position(|m| *m == now)
@@ -140,7 +140,7 @@ fn shape(s: &PrismSpec) -> Vec<Row<ElemDoc>> {
     let mut v = vec![
         Row::pick(
             tr("Prism kind"),
-            || KINDS.map(kind_label).to_vec(),
+            KINDS.map(kind_label).to_vec(),
             |e: &ElemDoc, _| {
                 let now = e.pick.prism()?.kind;
                 KINDS.iter().position(|k| *k == now)

@@ -70,7 +70,7 @@ pub(crate) fn draw<T>(
             }
         }
         Kind::Pick { all, get, set } => {
-            let (all, was) = (all(), get(v, r.i));
+            let was = get(v, r.i);
             let mut now = was;
             fields::row(ui, &r.name, |ui, _| {
                 egui::ComboBox::from_id_salt((r.name.as_ref(), cx.k, r.i))
@@ -129,7 +129,7 @@ pub(crate) fn draw<T>(
     false
 }
 
-fn hover(r: egui::Response, hint: &str) -> egui::Response {
+pub(crate) fn hover(r: egui::Response, hint: &str) -> egui::Response {
     if hint.is_empty() {
         r
     } else {

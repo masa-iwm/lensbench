@@ -446,6 +446,96 @@ fn flow_the_real_image_height_follows_the_real_chief_ray() {
     assert_eq!(pts(&d), first);
 }
 
+/// 射影方式を変えると、近軸像高の視野は同じ主光線の像高に換算されてそう書き、歪曲の図は新しい方式の歪曲になる。元に戻す
+/// 1 段で方式も値も戻る
+#[test]
+fn flow_the_projection_converts_the_fields_and_the_distortion() {
+    use lensbench_core::projection::Projection;
+    let mut d = Drive::new("projection", open(P5));
+    d.settle_rest();
+    d.h.state_mut().update(Msg::SystemSettings);
+    d.settle();
+    d.press("Go to Fields");
+    d.choose("Field type", 0, "Paraxial image height");
+    d.settle_rest();
+    let y = |d: &Drive| {
+        let l = d.app().c.d.doc.truth_ref().fields.points.clone();
+        l.iter().map(|p| p[1]).fold(0.0, f64::max)
+    };
+    let info = |d: &Drive| d.app().c.d.sys.info.clone().unwrap();
+    let angles = |d: &Drive| -> Vec<f64> {
+        let v = info(d)["field_values"].as_array().unwrap().clone();
+        v.iter().map(|v| v["angle"][1].as_f64().unwrap()).collect()
+    };
+    let (h, chief) = (y(&d), angles(&d));
+    let f = info(&d)["heights_per_slope"]["image"].as_f64().unwrap();
+    d.choose("Projection", 0, "f θ (equidistant)");
+    d.settle_rest();
+    let said =
+        |d: &Drive| (d.texts().iter()).any(|t| t.contains("The field values were converted"));
+    assert!(said(&d), "{:?}", d.texts());
+    assert_eq!(d.app().c.d.doc.truth_ref().projection, Projection::Theta);
+    let want = f.abs() * (h / f.abs()).atan();
+    assert!((y(&d) - want).abs() < 1e-5 * want, "{} {want}", y(&d));
+    assert_eq!(info(&d)["projection"], "theta");
+    for (a, b) in angles(&d).iter().zip(&chief) {
+        assert!((a - b).abs() < 1e-4, "{a} {b}");
+    }
+    // 種類の名前にも方式が付く
+    let shown = |d: &Drive, t: &str| d.texts().iter().any(|x| x.contains(t));
+    assert!(shown(&d, "Ideal image height (f θ)"), "{:?}", d.texts());
+    d.add_analysis("Field curvature / distortion");
+    d.settle_rest();
+    let kind = |d: &Drive| d.result("field-curvature").unwrap().1.unwrap()["projection"].clone();
+    assert_eq!(kind(&d), "theta");
+    d.h.state_mut().update(Msg::SystemSettings);
+    d.settle();
+    d.press("Go to Fields");
+    d.choose("Projection", 0, "2f sin(θ/2) (equisolid angle)");
+    d.settle_rest();
+    assert_eq!(kind(&d), "equisolid");
+    d.h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+    d.settle_rest();
+    assert_eq!(kind(&d), "theta");
+    assert!((y(&d) - want).abs() < 1e-5 * want, "{} {want}", y(&d));
+}
+
+/// 自分の視野を持つ状態のある系で、基本を見て射影方式を変える: 基本の視野は換算し、状態の視野は基本と同じ値の点も
+/// 書いてあるまま残して、状態の名前を出す
+#[test]
+fn flow_the_projection_leaves_the_fields_of_a_state() {
+    let file = root().join("examples/projects/P6_states_focus_group.json");
+    let text = std::fs::read_to_string(file).unwrap();
+    // 部品のファイルは元のプロジェクトのフォルダから
+    let refs = root()
+        .join("tests/refs")
+        .to_string_lossy()
+        .replace('\\', "/");
+    let text = text.replace("../../tests/refs", &refs);
+    let mut p: Value = serde_json::from_str(&text).unwrap();
+    let fields =
+        |y: f64| json!({"type": "paraxial_image_height", "points": [[0, 0], [0, 20], [0, y]]});
+    p["fields"] = fields(30.0);
+    p["states"][0]["system"]["fields"] = fields(40.0);
+    let file =
+        std::env::temp_dir().join(format!("lb_projection_states_{}.json", std::process::id()));
+    std::fs::write(&file, p.to_string()).unwrap();
+    let mut d = Drive::new("projection and states", open(file.to_str().unwrap()));
+    d.settle_rest();
+    std::fs::remove_file(&file).unwrap();
+    d.h.state_mut().update(Msg::SystemSettings);
+    d.settle();
+    d.press("Go to Fields");
+    let before = d.app().c.d.doc.truth_ref().clone();
+    d.choose("Projection", 0, "f θ (equidistant)");
+    d.settle_rest();
+    let now = d.app().c.d.doc.truth_ref().clone();
+    assert!(now.fields.points[1][1] < 20.0, "{:?}", now.fields);
+    assert_eq!(now.states[0].system, before.states[0].system);
+    let said = |t: &String| t.contains("(far)");
+    assert!(d.texts().iter().any(said), "{:?}", d.texts());
+}
+
 /// 最後の要素の後ろに足すと像面が近軸の焦点へ動き、足す前の間隔と一緒に下の行で知らせる
 #[test]
 fn flow_adding_at_the_end_tells_the_moved_image() {

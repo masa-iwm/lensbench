@@ -8,13 +8,15 @@
 
 mod detector;
 mod field_kind;
+mod projection;
 mod sheets;
 
+use lensbench_core::projection::Projection;
 use lensbench_core::pupil::Apodization;
 use lensbench_core::system::{AfocalUnit, Aiming, ApertureKind, FieldKind, FieldNorm, VigInterp};
 use lensbench_docedit::sys_parts::{RowFrom, SysHead, SysParts};
 use lensbench_docedit::sysset::{
-    ApertureField, Choice, FieldPt, FieldSolve, SolveCond, Wave, AFOCAL_UNITS,
+    field_kind_label, ApertureField, Choice, FieldPt, FieldSolve, SolveCond, Wave, AFOCAL_UNITS,
 };
 use lensbench_gui_base::i18n::{n_, tr};
 use lensbench_project::Environment;
@@ -25,7 +27,8 @@ pub use detector::{
     camera_specs, fit_params, fit_problems, keep_sensor, mount_ids, notes_of, sensor_is_ref,
     FIT_COUNT, FIT_SCALE,
 };
-pub use field_kind::{change_field_kind, FieldNote, KindValues};
+pub use field_kind::{follow_fields, other_heights, FieldNote, KindValues};
+pub use projection::projection_rows;
 pub use sheets::{FieldSheet, WaveSheet, VIG};
 
 /// 系の設定の共通の値
@@ -42,6 +45,10 @@ pub struct SysForm {
     /// 条件で定める視野の条件
     pub field_solve: FieldSolve,
     pub field_rect: bool,
+    /// 射影方式（画角と理想の像高の関係。状態ごとには変えない）
+    pub projection: Projection,
+    /// 射影方式の欄に打った字を読めなかった理由（文書には書かない。[`follow_fields`] が欄の下の文にする）
+    pub refused: Option<String>,
     pub fields: Vec<FieldPt>,
     pub waves: Vec<Wave>,
     /// 主波長（1 から）
@@ -73,6 +80,8 @@ impl SysForm {
             field_kind: c.sys().fields.kind,
             field_solve: c.field_solve().clone(),
             field_rect: c.sys().fields.norm == FieldNorm::Rect,
+            projection: c.sys().projection.clone(),
+            refused: None,
             fields: c.fields().clone(),
             waves: c.sys().wavelengths.clone(),
             primary: c.sys().primary,
@@ -110,6 +119,7 @@ impl SysForm {
         } else {
             FieldNorm::Radial
         };
+        c.sys_mut().projection = self.projection.clone();
         c.set_fields(&self.fields.clone());
         c.sys_mut().wavelengths = self.waves.clone();
         c.sys_mut().primary = self.primary;
@@ -130,7 +140,7 @@ impl SysForm {
 pub fn aperture_kind() -> Row<SysForm> {
     Row::pick(
         tr("Aperture type"),
-        labels::<ApertureKind>,
+        labels::<ApertureKind>(),
         |f: &SysForm, _| index(f.aperture),
         |f, _, k| {
             let k = ApertureKind::ALL[k];
@@ -188,7 +198,7 @@ pub fn aperture_rows(f: &SysForm, lead: bool) -> Vec<Row<SysForm>> {
 pub fn apodization_kind() -> Row<SysForm> {
     Row::pick(
         tr("Apodization type"),
-        || vec![tr("Uniform"), tr("Gaussian"), tr("Cosine cubed")],
+        vec![tr("Uniform"), tr("Gaussian"), tr("Cosine cubed")],
         |f: &SysForm, _| usize::try_from(f.apodization.os_code()).ok(),
         |f, _, k| {
             if f.apodization.os_code() != k as i64 {
@@ -216,7 +226,7 @@ pub fn apodization_factor(f: &SysForm) -> Option<Row<SysForm>> {
 pub fn aiming() -> Row<SysForm> {
     Row::pick(
         tr("Ray aiming"),
-        labels::<Aiming>,
+        labels::<Aiming>(),
         |f: &SysForm, _| index(f.aiming),
         |f, _, k| f.aiming = Aiming::ALL[k],
     )
@@ -235,7 +245,7 @@ pub fn telecentric() -> Row<SysForm> {
 pub fn afocal() -> Row<SysForm> {
     Row::pick(
         tr("Afocal unit"),
-        || {
+        {
             let units = AFOCAL_UNITS.iter().map(|u| u.label());
             std::iter::once(tr("Off")).chain(units).collect()
         },
@@ -267,11 +277,17 @@ pub fn clips() -> Vec<Row<SysForm>> {
 
 // ---- 視野・波長 ----
 
-/// 視野の種類（選んだら、点の値は [`change_field_kind`] で換算する）
-pub fn field_kind() -> Row<SysForm> {
+/// 視野の種類の名前（[`FieldKind::ALL`] の順。近軸像高には射影方式が付く）
+pub fn kind_labels(p: &Projection) -> Vec<&'static str> {
+    let l = FieldKind::ALL.iter();
+    l.map(|k| field_kind_label(*k, p)).collect()
+}
+
+/// 視野の種類（選んだら、点の値は [`follow_fields`] で換算する）
+pub fn field_kind(f: &SysForm) -> Row<SysForm> {
     Row::pick(
         tr("Field type"),
-        labels::<FieldKind>,
+        kind_labels(&f.projection),
         |f: &SysForm, _| index(f.field_kind),
         |f, _, k| f.field_kind = FieldKind::ALL[k],
     )
@@ -281,7 +297,7 @@ pub fn field_kind() -> Row<SysForm> {
 pub fn field_norm() -> Row<SysForm> {
     Row::pick(
         tr("Normalization"),
-        || vec![tr("Radial"), tr("Rectangular")],
+        vec![tr("Radial"), tr("Rectangular")],
         |f: &SysForm, _| Some(f.field_rect.into()),
         |f, _, k| f.field_rect = k == 1,
     )
@@ -304,7 +320,7 @@ pub fn solve_rows(f: &SysForm) -> Vec<Row<SysForm>> {
     };
     let cond = Row::pick(
         tr("Condition"),
-        || SolveCond::ALL.map(SolveCond::label).to_vec(),
+        SolveCond::ALL.map(SolveCond::label).to_vec(),
         |f: &SysForm, _| SolveCond::ALL.iter().position(|c| *c == f.field_solve.cond),
         |f, _, k| f.field_solve.cond = SolveCond::ALL[k],
     );

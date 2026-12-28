@@ -285,7 +285,7 @@ fn aperture(shape: ApShape) -> Vec<Row<ElemDoc>> {
     };
     let mut v = vec![Row::pick(
         tr("Aperture shape"),
-        || SHAPES.map(|s| s.label()).to_vec(),
+        SHAPES.map(|s| s.label()).to_vec(),
         |e: &ElemDoc, _| SHAPES.iter().position(|s| *s == e.pick.ap().shape),
         |e, _, k| {
             // 円・遮蔽・スパイダーの径は前の外の縁から

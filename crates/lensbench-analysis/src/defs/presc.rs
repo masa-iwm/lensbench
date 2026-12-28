@@ -3,6 +3,7 @@
 use lensbench_core::freeform::sag_xy;
 use lensbench_core::material::Material;
 use lensbench_core::math::{cross, norm};
+use lensbench_core::projection::Projection;
 use lensbench_core::report::system_data;
 use lensbench_core::seidel::{seidel_info, signed_indices};
 use lensbench_core::system::FieldSel;
@@ -136,6 +137,8 @@ pub struct PrescGeneral {
     pub stop_radius: f64,
     #[serde(deserialize_with = "crate::nan::f")]
     pub paraxial_image_height: f64,
+    /// 近軸像高の射影方式（システムの設定）
+    pub projection: Projection,
     #[serde(deserialize_with = "crate::nan::f")]
     pub paraxial_mag: f64,
     pub epd: f64,
@@ -405,6 +408,7 @@ impl Analysis for Prescription {
             object_na: sd.obsn,
             stop_radius: p.stop_radius,
             paraxial_image_height: sd.pimh,
+            projection: s.projection.clone(),
             paraxial_mag: sd.pmag,
             epd: sd.epdi,
             enpp: sd.enpp,

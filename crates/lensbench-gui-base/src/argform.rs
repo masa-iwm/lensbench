@@ -6,6 +6,7 @@
 
 use std::collections::BTreeMap;
 
+use lensbench_core::projection::Projection;
 use serde_json::{json, Map, Value};
 
 use crate::i18n::{tr, trf};
@@ -359,6 +360,11 @@ pub fn analysis_specs(cmd: &str, args: Vec<Value>) -> Vec<ArgSpec> {
     for s in &mut v {
         s.label = labels::analysis_label(cmd, &s.name);
         s.choice_labels = labels::choice_labels(cmd, &s.name);
+        // 射影方式の選択肢は式で見せる
+        if matches!(&*s.name, "projection" | "correct_projection") {
+            let l = s.choices.iter().map(|c| Projection::formula_of(c));
+            s.choice_labels = l.collect::<Option<_>>().unwrap_or_default();
+        }
     }
     v
 }

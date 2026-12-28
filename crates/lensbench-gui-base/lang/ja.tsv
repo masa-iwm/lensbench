@@ -3828,3 +3828,24 @@ All mounts	すべてのマウント
 Mount {}	マウント {}
 Sensor diagonal [mm]	センサの対角 [mm]
 Sensor diagonal {}	センサの対角 {}
+Ideal image height (f θ)	理想像高（f θ）
+Ideal image height (f sin θ)	理想像高（f sin θ）
+Ideal image height (2f sin(θ/2))	理想像高（2f sin(θ/2)）
+Ideal image height (2f tan(θ/2))	理想像高（2f tan(θ/2)）
+Ideal image height (polynomial)	理想像高（多項式）
+Ideal image height (table)	理想像高（表）
+f θ (equidistant)	f θ（等距離射影）
+f sin θ (orthographic)	f sin θ（正射影）
+2f sin(θ/2) (equisolid angle)	2f sin(θ/2)（等立体角射影）
+2f tan(θ/2) (stereographic)	2f tan(θ/2)（立体射影）
+Polynomial	多項式
+Projection	射影方式
+Points (θ:h/f)	点（θ:h/f）
+h/f = θ + c1 θ³ + c2 θ⁵ + … (θ in radians)	h/f = θ + c1 θ³ + c2 θ⁵ + …（θ はラジアン）
+Field angle in degrees and h/f, starting from 0:0 and ascending	画角 [°] と h/f。0:0 から始めて、増える順に並べます
+Relation between the field angle θ and the ideal image height h. Fields given by ideal image height, distortion and distortion correction use it	画角 θ と理想像高 h の関係です。理想像高で指定した視野・歪曲・歪曲の補正が使います
+{} is not "field angle:h/f"	{} は「画角:h/f」の形ではありません
+Object-space telecentricity has no field angle: set the projection to f tan θ	物体側テレセントリックには画角がありません。射影方式を f tan θ にしてください
+The field values were not converted: the projection {} doesn't reach the field angle of field {}. The numbers are the same as before, but they now mean heights of the new projection	視野の値は換算していません。射影方式 {} では視野 {} の画角を表せません。数は前のままで、新しい射影方式の像高として扱います
+The field values were not converted: the numbers are the same as before, but they now mean heights of the new projection	視野の値は換算していません。数は前のままで、新しい射影方式の像高として扱います
+The ideal image heights of the fields kept separately were not converted ({}): check their values	別に持っている視野の理想像高は換算していません（{}）。値を確かめてください

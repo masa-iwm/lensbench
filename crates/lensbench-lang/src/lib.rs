@@ -83,6 +83,11 @@ mod tests {
         register();
         register();
         assert_eq!(lensbench_core::i18n::translate("cancelled"), "中断しました");
+        // 射影方式の付いた像高の名前（レポート）
+        for p in lensbench_core::projection::Projection::NAMED {
+            let en = p.image_height_name();
+            assert_ne!(lensbench_core::i18n::translate(en), en);
+        }
     }
 
     /// A JSON example in a message (`{"block": id}`) is literal text, not a slot, so the whole message is translated

@@ -1,7 +1,9 @@
 //! 画面にいつも出す系の数（下の状態の行と、図の上に並べる見張る数）。serve の `info` の答えから
 
+use lensbench_core::projection::Projection;
 use lensbench_core::text::{fmt_num, fmt_sig};
 use lensbench_gui_base::i18n::{n_, tr, trf};
+use serde::Deserialize;
 use serde_json::Value;
 
 /// これより暗い F 値は、光が平行とみなす（丸めと調整の残りで決まる大きな数になり、意味を持たない）
@@ -21,6 +23,11 @@ fn afocal(info: &Value) -> bool {
         (Some(f), Some(d)) if d > 0.0 => f.abs() >= COLLIMATED * d,
         _ => false,
     }
+}
+
+/// 組んである系の射影方式（`info` の `projection`。無ければ f tan θ）
+pub(crate) fn projection_of(info: &Value) -> Projection {
+    Projection::deserialize(&info["projection"]).unwrap_or_default()
 }
 
 /// 物体から像まで（物体が有限のときだけの値）
@@ -48,7 +55,7 @@ fn all(info: &Value) -> [(&'static str, Option<String>); 6] {
         (n_("Total track"), of("total_track", 1e2, " mm")),
         (OBJECT_TO_IMAGE, of("object_to_image", 1e2, " mm")),
         (
-            n_("Paraxial image height"),
+            projection_of(info).image_height_name(),
             image(of("paraxial_image_height", 1e3, " mm")),
         ),
     ]

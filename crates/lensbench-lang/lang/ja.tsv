@@ -5075,3 +5075,9 @@ System	システム
 State {}	状態 {}
 Field {}: {}	視野 {}: {}
 RMS spot, {}	RMS スポット、{}
+Ideal image height (f θ)	理想像高（f θ）
+Ideal image height (f sin θ)	理想像高（f sin θ）
+Ideal image height (2f sin(θ/2))	理想像高（2f sin(θ/2)）
+Ideal image height (2f tan(θ/2))	理想像高（2f tan(θ/2)）
+Ideal image height (polynomial)	理想像高（多項式）
+Ideal image height (table)	理想像高（表）
