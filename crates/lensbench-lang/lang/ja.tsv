@@ -2565,7 +2565,7 @@ Method: auto, interp, direct or fft	求め方: auto・interp・direct・fft
 Also output the MTF of each wavelength besides the polychromatic one ("waves"; faster than separate runs because the per-wavelength computation is reused). Can't be used with wave	多色に加えて波長ごとの MTF も出す（"waves"。波長ごとの計算を使い回すので別々に求めるより速い）。wave とは一緒に使えない
 Through-focus MTF (diffraction, Huygens or geometric MTF with the image shifted over ±range in points steps). Polychromatic if wave is omitted	スルーフォーカス MTF（像面を ±range で points 点ずらした回折・Huygens・幾何の MTF）。wave を省くと多色
 Frequency [cycles/mm; cycles per angle unit in afocal image space] (required)	周波数 [cycles/mm、アフォーカル像空間では cycles/角度の単位]（必須）
-Image shift range ±range [lens units]	像面のずらしの範囲 ±range [レンズ単位]
+Image shift range ±range [lens units] (+ along the light)	像面のずらしの範囲 ±range [レンズ単位]（+ は光の進む向き）
 Number of shift points (from −range to +range)	ずらしの点数（−range から +range まで）
 Field MTF (diffraction, Huygens or geometric MTF at points steps of the normalized field 0 to 1). Polychromatic if wave is omitted	フィールド MTF（正規化視野 0〜1 を points 点で刻んだ回折・Huygens・幾何の MTF）。wave を省くと多色
 Number of field points (normalized field 0 to 1)	視野の点数（正規化視野 0 から 1 まで）
@@ -2585,7 +2585,7 @@ Field number (from 1; all fields if omitted; not used with vs field)	視野の�
 Wavelength number (from 1; polychromatic if omitted; not used with vs wavelength)	波長の番号（1 始まり、省略で多色。vs wavelength では使わない）
 Horizontal axis: field (normalized field 0 to 1), focus (image shift ±range), wavelength (system wavelength minimum to maximum, monochromatic)	横軸: field（正規化視野 0〜1）、focus（像面のずらし ±range）、wavelength（システムの波長の最小〜最大、単色）
 Number of points on the horizontal axis	横軸の点数
-Shift range of focus ±range [lens units]	focus のずらしの範囲 ±range [レンズ単位]
+Shift range of focus ±range [lens units] (+ along the light)	focus のずらしの範囲 ±range [レンズ単位]（+ は光の進む向き）
 Field direction for field (y, x, -y or -x)	field の視野を振る向き（y・x・-y・-x）
 In monochromatic field and wavelength sweeps, solve fields given by real image height (and fields defined by conditions) with the chief ray of the analysis wavelength	単色の field・wavelength の掃引で、実像高（と条件で定める視野）の視野を解析の波長の主光線で解く
 (Same as OpticStudio's monochromatic RMS vs Field and vs Wavelength; solved at the primary wavelength if omitted)	（OpticStudio の単色の RMS vs Field・vs Wavelength と同じ。省くと主波長で解きます）
@@ -4947,7 +4947,7 @@ geometric: number of rays in the pupil per wavelength	geometric: 1 波長あた�
 Half width of the picture [lens units], the same for all fields (from the spread of the light if omitted)	図の半幅 [レンズ単位]。全視野で同じ（省くと光の広がりから）
 Pixels from the center to the edge of the picture (the picture has 2 × cells + 1 pixels on a side)	図の中心から端までの画素の数（図の一辺は 2 × cells + 1 画素）
 Gamma of the figure: the shown brightness is the value to the power 1/gamma (2.2 shows the amount of light as it is on a usual display; larger brightens the faint parts)	図のガンマ: 見せる明るさは値の 1/gamma 乗（2.2 でふつうの画面に光の量のとおりに見える。大きくすると暗い所が明るくなる）
-Image shift range ±range [lens units] (if omitted, from the depth of focus and the focus of each wavelength)	像面のずらしの範囲 ±range [レンズ単位]（省くと、焦点深度と波長ごとの焦点から）
+Image shift range ±range [lens units] (+ along the light; if omitted, from the depth of focus and the focus of each wavelength)	像面のずらしの範囲 ±range [レンズ単位]（+ は光の進む向き。省くと、焦点深度と波長ごとの焦点から）
 Direction across the light shown in the picture: y (default) or x. The light is summed along the other direction	図の縦に取る向き: y（デフォルト）か x。光はもう一方の向きに足し合わせる
 Half height of the picture [lens units] from the chief ray of the primary wavelength (from the spread of the light at the ends of the range if omitted)	主波長の主光線から測った図の半分の高さ [レンズ単位]（省くと、範囲の端での光の広がりから）
 Number of bands across the height	高さの向きの帯の数

@@ -5,6 +5,9 @@
 
 ## 次の版（v0.30.0 の後）
 
+- **像面のずらしの向き**: `mtf-focus`・`color-focus`・`rms --vs focus` のずらし（結果の `dz`・`shift`・`best_focus`）は、光の進む向きに正になった。
+  ミラーが奇数枚のシステムだけ符号が逆になる（前は像面の手前の面の厚みに足す量）。そのシステムで `dz` を面の厚みに足しているときは、引くように直す。
+  Python の `API_VERSION` は 7.0。`API_VERSION[0] == 6` を確かめているスクリプトは直す
 - カタログのカメラの品 `camera`:
   - `mount` の `F`・`EF`・`RF`・`E` は規格のフランジバックを引かなくなった。`Nikon F`・`Canon EF`・`Canon RF`・`Sony E` と書く
     （名前の一覧は [プロジェクトファイル](project-file.md)）

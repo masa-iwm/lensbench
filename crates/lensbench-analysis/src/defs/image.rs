@@ -58,7 +58,7 @@ pub(super) struct RmsParams {
     /// Number of points on the horizontal axis
     #[schemars(extend("x-min" = 1))]
     pub points: usize,
-    /// Shift range of focus ±range [lens units]
+    /// Shift range of focus ±range [lens units] (+ along the light)
     pub range: f64,
     /// Field direction for field (y, x, -y or -x)
     pub axis: Axis,
@@ -113,7 +113,7 @@ pub struct RmsRow {
     /// 視野の値（vs field）
     #[serde(skip_serializing_if = "Option::is_none")]
     pub field_value: Option<f64>,
-    /// 像面のずらし（vs focus）
+    /// 像面のずらし（vs focus。光の進む向きに正）
     #[serde(skip_serializing_if = "Option::is_none")]
     pub dz: Option<f64>,
     /// 波長 [µm]（vs wavelength）

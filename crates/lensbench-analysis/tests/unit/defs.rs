@@ -1410,7 +1410,7 @@ fn best_focus_is_the_smallest_weighted_spot() {
         let t = s.surfaces[s.image() - 1].t;
         assert!((b.thickness - (t + sign * b.shift)).abs() < 1e-12, "{name}");
         assert!((b.distance - sign * b.thickness).abs() < 1e-12, "{name}");
-        let dz = sign * b.shift;
+        let dz = b.shift;
         let least = rms(s, dz);
         assert!((least - b.rms).abs() < 1e-9, "{name}: {least} {}", b.rms);
         assert!(least <= rms(s, 0.0), "{name}");

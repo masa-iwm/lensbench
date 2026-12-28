@@ -45,8 +45,9 @@ FFT の `psf`・`encircled`・`line-spread`・`image-sim` は、瞳のグリッ�
 
 既存の MTF・スポット・波面との突き合わせは `tests/mtf_family.rs`、OpticStudio との照合は下の最後の項:
 
-- `mtf-focus`（Through Focus MTF 相当）: 像面を `--range` の ±範囲で `--points` 点ずらした回折 MTF。ずらしは像面の手前の面の厚みに
-  足す（厚みのソルブは解き直さない）。
+- `mtf-focus`（Through Focus MTF 相当）: 像面を `--range` の ±範囲で `--points` 点ずらした回折 MTF。ずらしは光の進む向きに
+  正で、像面の手前の面の厚みを変える（厚みのソルブは解き直さない）。`color-focus`・`rms --vs focus`・`bokeh --shift`・`iris-table` も同じ向き。
+  OpticStudio の Through Focus MTF・RMS vs Focus は座標の +z が正なので、ミラーが奇数枚のシステムでは符号が逆（[OpticStudio との違い](os-diff.md)）。
 - `mtf-field`（MTF vs Field 相当）: 正規化視野 0〜1 を `--points` 点（`--axis y`・`x`）。OpticStudio と同じくケラレ係数は使わない（`rms --vs field` も）。
 - `mtf-focus`・`mtf-field` の `--method`: `fft`（デフォルト、上の回折 MTF）・`huygens`（各点で `huygens-mtf` と同じ計算。`--pupil`・`--image`・`--pixel`。
   Huygens Through Focus MTF・Huygens MTF vs Field 相当）・`geometric`（各点で `geo-mtf` と同じ計算。`--n` は瞳の求積の点の数の目安でデフォルト 128、
@@ -201,8 +202,7 @@ FFT の `psf`・`encircled`・`line-spread`・`image-sim` は、瞳のグリッ�
 - 焦点の外し方は次のどちらか。どちらも、レンズと像面（ピント）は文書のまま動かさない。
   - `--distance 1000,10000`: 物体の距離（面 1 から、面 0 の厚みと同じ測り方）。`--infinity` で無限遠の点も足す。点は、視野の主波長の主光線の上に置く（だから像面の
     同じ所にボケが来る）。絞りの大きさとレンズのクリア半径は元のまま。ケラレ係数も元の視野の値のままなので、近い物体で口径食が変わる分まで見るには、レンズに開口を置く
-  - `--shift -0.5,0.5`: 像面のずらし（光の進む向きに正。+ は奥の点のボケに当たる）。
-    `mtf-focus`・`color-focus`・`rms --vs focus` のずらしは像面の手前の面の厚みに足す量なので、ミラーが奇数枚のシステムでは符号が逆になる
+  - `--shift -0.5,0.5`: 像面のずらし（光の進む向きに正。+ は奥の点のボケに当たる）
   - どれも省くと、ボケの直径が像高の 4 % とその半分になるずらしを、手前と奥で 2 つずつ選ぶ
 - 絞りは今の位置で計算する。`--at iris=4` で絞ったボケが見られる。
 - 数値（結果の `rows[].discs`）: `rms` は重心からの RMS 半径（全部の波長を合わせた光）、`edge` は縁の明るさ / 中心の明るさ（面積あたりの光。輪郭までの 80〜97 % と 40 % まで。

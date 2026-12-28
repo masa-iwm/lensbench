@@ -441,7 +441,7 @@ pub(super) struct ColorFocusParams {
     pub field: Option<usize>,
     /// Wavelength numbers (from 1; all weighted wavelengths if omitted)
     pub waves: Option<Vec<usize>>,
-    /// Image shift range ±range [lens units] (if omitted, from the depth of focus and the focus of each wavelength)
+    /// Image shift range ±range [lens units] (+ along the light; if omitted, from the depth of focus and the focus of each wavelength)
     pub range: Option<f64>,
     /// Number of shift points (from −range to +range)
     #[schemars(extend("x-min" = 2))]
@@ -510,7 +510,7 @@ pub struct ColorFocusOut {
     pub unit: String,
     pub method: LightMethod,
     pub across: Across,
-    /// 像面のずらし（mtf-focus と同じ向き）
+    /// 像面のずらし（光の進む向きに正）
     pub shift: Vec<f64>,
     /// 画像の高さの半分と、帯の数
     pub half: f64,
@@ -526,7 +526,6 @@ pub(super) struct ColorFocus;
 
 /// 視野 f の波長ごとの最良の像面
 fn best(s: &System, f: usize, colors: &[WaveColor]) -> Result<Vec<FocusWave>> {
-    let t = s.surfaces[s.image() - 1].t;
     (colors.iter())
         .map(|c| {
             // 光の来ない視野はここで分ける（下の最小の探しは理由を分けない）
@@ -538,7 +537,7 @@ fn best(s: &System, f: usize, colors: &[WaveColor]) -> Result<Vec<FocusWave>> {
             par::check_cancel()?;
             Ok(FocusWave {
                 wave: c.wave + 1,
-                best_focus: b.as_ref().map_or(f64::NAN, |b| b.thickness - t),
+                best_focus: b.as_ref().map_or(f64::NAN, |b| b.shift),
                 rms: b.as_ref().map_or(f64::NAN, |b| b.rms),
             })
         })

@@ -572,7 +572,7 @@ class System:
         Settings (only the ones given are passed; the others take the defaults of the definition):
             field: Field number (from 1; all fields if omitted)
             waves: Wavelength numbers (from 1; all weighted wavelengths if omitted)
-            range: Image shift range ±range [lens units] (if omitted, from the depth of focus and the focus of each wavelength)
+            range: Image shift range ±range [lens units] (+ along the light; if omitted, from the depth of focus and the focus of each wavelength)
             points: Number of shift points (from −range to +range)
             across: Direction across the light shown in the picture: y (default) or x. The light is summed along the other direction
             half: Half height of the picture [lens units] from the chief ray of the primary wavelength (from the spread of the light at the ends of the range if omitted)
@@ -1217,7 +1217,7 @@ class System:
             field: Field number (from 1; all fields if omitted)
             wave: Wavelength number (from 1; polychromatic if omitted)
             freqs: Frequency [cycles/mm; cycles per angle unit in afocal image space] (required)
-            range: Image shift range ±range [lens units]
+            range: Image shift range ±range [lens units] (+ along the light)
             points: Number of shift points (from −range to +range)
             method: How the MTF at each point is computed: fft (default; the diffraction MTF of mtf), huygens (the Huygens MTF of huygens-mtf) or geometric (the geometric MTF of geo-mtf)
             n: Approximate number of quadrature points: fft, for the pupil overlap (as in mtf; automatic if omitted); geometric, for the pupil (about n² points; 128 if omitted)
@@ -1656,7 +1656,7 @@ class System:
             wave: Wavelength number (from 1; polychromatic if omitted; not used with vs wavelength)
             vs: Horizontal axis: field (normalized field 0 to 1), focus (image shift ±range), wavelength (system wavelength minimum to maximum, monochromatic)
             points: Number of points on the horizontal axis
-            range: Shift range of focus ±range [lens units]
+            range: Shift range of focus ±range [lens units] (+ along the light)
             axis: Field direction for field (y, x, -y or -x)
             reference: Reference: centroid or chief (chief ray)
             rings: Number of rings of the Gaussian pupil quadrature

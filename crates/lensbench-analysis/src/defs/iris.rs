@@ -215,7 +215,6 @@ impl Focusing {
                 place: spot.shift,
             });
         };
-        let sign = sweep::forward(s);
         // MTF の山の幅はおよそ F 値 / 周波数、スポットの最小からの離れは収差の大きさまで
         let f = s.paraxial().wfno.abs();
         let range = 1.5 * f / freq + 6.0 * spot.rms * f;
@@ -225,7 +224,7 @@ impl Focusing {
             let step = 2.0 * half / (points - 1) as f64;
             let dz: Vec<f64> = sweep::steps_sym(half, points)
                 .iter()
-                .map(|z| sign * (at + z))
+                .map(|z| at + z)
                 .collect();
             let m = sweep::through_focus_mtf(s, center, ws, self.n, &[freq], &dz, axes.core());
             let v: Vec<f64> = (m.tan[0].iter().zip(&m.sag[0]))
@@ -247,7 +246,7 @@ impl Focusing {
                     place: spot.shift,
                 });
             }
-            at = sign * dz[k];
+            at = dz[k];
             // 山の頂は 3 点の放物線で
             if points == 11 && k > 0 && k + 1 < v.len() {
                 let (a, b, c) = (v[k - 1], v[k], v[k + 1]);
@@ -471,7 +470,6 @@ impl Analysis for IrisTable {
         }
         let ax = p.axis.core();
         let h = sweep::steps01(p.points.max(2));
-        let sign = sweep::forward(s);
         let mut pixel = None;
         let mut out = Vec::new();
         for f in list {
@@ -500,7 +498,7 @@ impl Analysis for IrisTable {
                 IrisFocus::Open => open_best.place,
                 IrisFocus::Each => best.place,
             };
-            let d = sweep::defocus(&d, sign * shift)?;
+            let d = sweep::defocus(&d, shift)?;
             let c = cells(
                 &Cx {
                     system: &d,

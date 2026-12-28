@@ -255,6 +255,7 @@ pub fn through_focus(refs: &Path, glass: &[PathBuf], only: Option<&str>) -> Vec<
             let k = it["freq"].as_u64().unwrap() as usize;
             let tol =
                 if k == 3 { 1.5e-2 } else { 5e-3 } * mtf_scale(&name) * ref_sphere_scale(&name);
+            // OpticStudio のずらしは座標の +z が正。照合する系に鏡は無いので、光の向きが正の lensbench と同じ
             let dz = nums(&it["dz"]);
             let m = sweep::through_focus_mtf(
                 &s,

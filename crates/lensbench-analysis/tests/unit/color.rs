@@ -231,3 +231,66 @@ fn settings_are_checked() {
         );
     }
 }
+
+/// 像面のずらしは光の進む向きに正: 最後の間に平面鏡を置いた系（間隔は負になる）でも、スルーフォーカスの曲線・断面・RMS は
+/// 鏡の無い系と同じ
+#[test]
+fn image_shifts_follow_the_light_after_a_mirror() {
+    let load = |tail: &str| {
+        let zmx = format!(
+            "MODE SEQ\nUNIT MM\nENPD 20\nFTYP 0 0 2 1 0 0 0\nXFLN 0 0\nYFLN 0 2\nWAVM 1 0.486 1\nWAVM 2 0.656 1\nPWAV 1\n\
+             SURF 0\n  TYPE STANDARD\n  CURV 0\n  DISZ INFINITY\n\
+             SURF 1\n  STOP\n  TYPE STANDARD\n  CURV 0.01\n  DISZ 4\n  GLAS ___BLANK 1 0 1.5168 64.17\n\
+             SURF 2\n  TYPE STANDARD\n  CURV -0.01\n{tail}"
+        );
+        let path = std::path::Path::new("t.zmx");
+        lensbench_formats::zmx::load_text_with(&zmx, path, &Default::default()).unwrap()
+    };
+    let flat = |j: usize, t: f64, glass: &str| {
+        format!("SURF {j}\n  TYPE STANDARD\n  CURV 0\n  DISZ {t}\n{glass}")
+    };
+    let plain = load(&format!("  DISZ 94\n{}", flat(3, 0.0, "")));
+    let mirror = "  GLAS MIRROR 0 0 1.5 40\n";
+    let folded = load(&format!(
+        "  DISZ 60\n{}{}",
+        flat(3, -34.0, mirror),
+        flat(4, 0.0, "")
+    ));
+    fn close(a: &Value, b: &Value, at: &str) {
+        match (a, b) {
+            (Value::Array(x), Value::Array(y)) => {
+                assert_eq!(x.len(), y.len(), "{at}");
+                for (i, (x, y)) in x.iter().zip(y).enumerate() {
+                    close(x, y, &format!("{at}[{i}]"));
+                }
+            }
+            (Value::Object(x), Value::Object(y)) => {
+                for (k, x) in x {
+                    close(x, &y[k], &format!("{at}.{k}"));
+                }
+            }
+            (Value::Number(x), Value::Number(y)) => {
+                let (x, y) = (x.as_f64().unwrap(), y.as_f64().unwrap());
+                assert!((x - y).abs() < 1e-6 * (1.0 + x.abs()), "{at}: {x} {y}");
+            }
+            _ => assert_eq!(a, b, "{at}"),
+        }
+    }
+    let both = |name: &str, p: Value, key: &str| {
+        let (a, b) = (run(&plain, name, p.clone()), run(&folded, name, p.clone()));
+        close(&a[key], &b[key], &format!("{name} {p} {key}"));
+        a[key].clone()
+    };
+    for method in ["fft", "huygens", "geometric"] {
+        let p = json!({ "freqs": [10.0], "range": 1.0, "points": 5, "method": method });
+        let v = both("mtf-focus", p, "through_focus");
+        // 両端で値が違う（向きを取り違えると落ちる）
+        let t = |i: usize| v[i]["tangential"].as_f64().unwrap();
+        assert!((t(0) - t(4)).abs() > 0.02, "{method}: {} {}", t(0), t(4));
+    }
+    let p = json!({ "vs": "focus", "range": 1.0, "points": 5 });
+    both("rms", p, "rms");
+    let p = json!({ "range": 2.0, "points": 5, "bands": 11, "rays": 500 });
+    both("color-focus", p, "rows");
+    both("bokeh", json!({ "shift": [-1.0, 1.0] }), "rows");
+}

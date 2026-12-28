@@ -213,10 +213,7 @@ fn places(s: &System, p: &BokehParams, list: &[usize]) -> Result<Vec<BokehPlace>
 fn put(s: &System, f: usize, place: &BokehPlace) -> Result<(System, FieldSel)> {
     match (place.distance, place.shift) {
         (Some(d), _) => Ok((s.with_object_at(f, d)?, FieldSel::Index(0))),
-        (_, Some(z)) => Ok((
-            sweep::defocus(s, sweep::forward(s) * z)?,
-            FieldSel::Index(f),
-        )),
+        (_, Some(z)) => Ok((sweep::defocus(s, z)?, FieldSel::Index(f))),
         _ => Ok((s.with_object_at(f, f64::INFINITY)?, FieldSel::Index(0))),
     }
 }

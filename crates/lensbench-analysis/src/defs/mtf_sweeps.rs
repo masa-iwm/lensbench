@@ -175,7 +175,7 @@ pub(super) struct MtfFocusParams {
     pub wave: Option<usize>,
     /// Frequency [cycles/mm; cycles per angle unit in afocal image space] (required)
     pub freqs: Vec<f64>,
-    /// Image shift range ±range [lens units]
+    /// Image shift range ±range [lens units] (+ along the light)
     pub range: f64,
     /// Number of shift points (from −range to +range)
     #[schemars(extend("x-min" = 1))]

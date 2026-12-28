@@ -1,7 +1,8 @@
 //! 横軸を振る解析: スルーフォーカス MTF、フィールド MTF、RMS の各種（視野・フォーカス・波長）。
 //!
-//! どれも [`crate::analysis`] の MTF・スポット・OPD を点ごとに呼ぶ。像面のずらしは像面の手前の面の厚さを
-//! 変える（OpticStudio の Through Focus・RMS vs Focus と同じ。厚さのソルブは解き直さない）。視野の刻みは正規化
+//! どれも [`crate::analysis`] の MTF・スポット・OPD を点ごとに呼ぶ。像面のずらしは光の進む向きに正で、像面の手前の
+//! 面の厚さを変える（厚さのソルブは解き直さない。OpticStudio の Through Focus・RMS vs Focus は厚さに足す向きが正で、
+//! ミラーが奇数枚の系では符号が逆）。視野の刻みは正規化
 //! 視野で 0 から 1 まで（ケラレ係数のない系か、定義済みの視野の点だけ）。波長を振るときは、その波長を系の波長の
 //! 末尾に重み 0 で足して単色で計算する（主波長・視野の定義は変えない）。
 //!
@@ -18,8 +19,8 @@ use lensbench_core::Waves;
 use std::sync::Arc;
 
 // ------------------------------------------------------------------------------------------ 系の変更
-/// 像面を dz [レンズ単位] ずらした系（像面の手前の面の厚さに dz を足す。+ は、ミラーが偶数枚なら光の進む向き、
-/// 奇数枚なら逆。光の進む向きで決めるずらしには `forward` を掛ける）
+/// 像面を dz [レンズ単位] ずらした系（+ は光の進む向き）。像面の手前の面の厚さを変えるので、ミラーが奇数枚なら
+/// 厚さから dz を引く
 pub fn defocus(s: &System, dz: f64) -> Result<System> {
     if !dz.is_finite() {
         invalid!("image surface shift {dz}");
@@ -27,8 +28,9 @@ pub fn defocus(s: &System, dz: f64) -> Result<System> {
     let mut d = s.clone();
     if dz != 0.0 {
         let j = d.image() - 1;
+        let sign = forward(s);
         d.edit_raw(|p| {
-            p.surfaces[j].t += dz;
+            p.surfaces[j].t += sign * dz;
             Ok(())
         })?;
     }
@@ -903,8 +905,8 @@ pub fn best_spot_focus(s: &System, fields: &[usize], w: Waves, rings: usize) -> 
     best_spot_focus_at(s, &at, w, rings)
 }
 
-/// 光の進む向きに測ったずらしを、面の厚みのずらし（[`defocus`]）に直す符号（鏡が奇数枚なら −1）
-pub fn forward(s: &System) -> f64 {
+/// 光の進む向きに測ったずらしを、像面の手前の面の厚みの変化に直す符号（鏡が奇数枚なら −1）
+fn forward(s: &System) -> f64 {
     let mirrors = (s.surfaces[1..s.image()].iter())
         .filter(|d| !d.ignore && d.is_mirror())
         .count();
@@ -957,6 +959,7 @@ pub fn best_spot_focus_at(
     let j = s.image() - 1;
     let t = s.surfaces[j].t;
     let sign = forward(s);
+    // z・step は光の進む向き
     let small = 1e-3 * t.abs().max(1.0);
     let (mut z, mut at) = (0.0, mean(&start));
     let mut settled = false;
@@ -995,9 +998,9 @@ pub fn best_spot_focus_at(
         invalid!("best focus: the position did not settle");
     }
     Ok(BestFocus {
-        shift: sign * z,
-        distance: sign * (t + z),
-        thickness: t + z,
+        shift: z,
+        distance: sign * t + z,
+        thickness: t + sign * z,
         rms: at.sqrt(),
     })
 }
