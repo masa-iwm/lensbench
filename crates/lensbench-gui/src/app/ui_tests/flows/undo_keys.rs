@@ -1214,6 +1214,8 @@ fn flow_redone_surface_leaves_the_same_document() {
 #[test]
 fn flow_undo_in_a_cell_goes_back_to_its_value() {
     let mut d = Drive::quiet("undo in a cell", open(A0));
+    // 狭い画面では、クリア半径の列の真ん中がプロパティの区画の下に入り、押しても升に届かない
+    d.wide();
     let doc = |d: &Drive| d.app().c.d.doc.project_now();
     let was = doc(&d);
     let cells = [

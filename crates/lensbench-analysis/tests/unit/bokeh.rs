@@ -4,8 +4,8 @@ use super::color::{nums, run, system};
 use lensbench_analysis::analysis;
 use lensbench_analysis::bokeh::{disc, rms_radius};
 use lensbench_analysis::color::sunflower;
-use lensbench_core::system::{Field, FieldType};
-use lensbench_core::{FieldSel, Waves};
+use lensbench_core::system::{ApertureKind, Field, FieldType};
+use lensbench_core::{FieldSel, System, Waves};
 use serde_json::json;
 
 fn points(n: usize, keep: impl Fn(f64, f64) -> bool, w: impl Fn(f64) -> f64) -> Vec<[f64; 3]> {
@@ -80,6 +80,43 @@ fn a_point_at_a_distance_matches_the_spot_of_that_distance() {
     let img = &v["rows"][1]["discs"][0]["image"];
     let top = (0..3).map(|c| nums(&img[c]).into_iter().fold(0.0, f64::max));
     assert!((top.fold(0.0, f64::max) - 1.0).abs() < 1e-12);
+}
+
+/// 像面のずらしは光の進む向きに正（+ が奥の点のボケ）。最後の間隔が負になる、鏡 1 枚の系でも同じ: 焦点の 1 mm 手前に
+/// 像面を置いた放物面鏡は、+1 mm でピントが合う
+#[test]
+fn a_shift_follows_the_light_after_a_mirror() {
+    let zmx = "MODE SEQ\nUNIT MM\nENPD 40\nFTYP 0 0 1 1 0 0 0\nXFLN 0\nYFLN 0\nWAVM 1 0.55 1\nPWAV 1\nSURF 0\n  \
+        TYPE STANDARD\n  CURV 0\n  DISZ INFINITY\nSURF 1\n  STOP\n  TYPE STANDARD\n  CURV -0.0025\n  CONI -1\n  \
+        DISZ -199\n  GLAS MIRROR 0 0 1.5 40\nSURF 2\n  TYPE STANDARD\n  CURV 0\n  DISZ 0\n";
+    let path = std::path::Path::new("mirror.zmx");
+    let s = lensbench_formats::zmx::load_text_with(zmx, path, &Default::default()).unwrap();
+    let v = run(&s, "bokeh", json!({ "shift": [-1.0, 1.0] }));
+    let rms = |i: usize| v["rows"][0]["discs"][i]["rms"].as_f64().unwrap();
+    // 2 mm 外れた所の円の RMS 半径は 2 / (2 F √2)、F = 5
+    assert!((rms(0) - 0.2 / 2f64.sqrt()).abs() < 2e-3, "{}", rms(0));
+    assert!(rms(1) < 1e-6, "{}", rms(1));
+}
+
+/// 自動のずらしは F 値に比例し、ボケの大きさは像の高さで決まる（絞ってもほぼ同じ。きりのよい数に上げる分だけ違う）
+#[test]
+fn the_chosen_shifts_follow_the_f_number() {
+    let s = system("A0");
+    let far = |s: &System| {
+        let v = run(s, "bokeh", json!({}));
+        v["places"][3]["shift"].as_f64().unwrap()
+    };
+    let sizes = [1.0, 2.0, 4.0].map(|k| {
+        let mut t = s.clone();
+        t.edit(|p| {
+            p.aperture = (ApertureKind::Epd, 10.0 / k);
+            Ok(())
+        })
+        .unwrap();
+        far(&t) / k
+    });
+    let (lo, hi) = (sizes.iter()).fold((f64::MAX, 0.0f64), |(a, b), x| (a.min(*x), b.max(*x)));
+    assert!(hi / lo < 2.51, "{sizes:?}");
 }
 
 /// 何も渡さなければ像面のずらしを自動で選び、手前から奥に並べる。距離とずらしの両方は受けない

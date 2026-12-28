@@ -132,8 +132,8 @@ pub(super) struct Bokeh;
 /// 自動のずらしの端での、ボケの円の直径の像の高さに対する割合
 const AUTO_SIZE: f64 = 0.04;
 
-/// 自動の像面のずらし: ボケの円の直径が像の高さの 4 % とその半分になる 4 つ。像の高さが無い（軸上だけの）系は、
-/// 直径がエアリーディスクの 100 倍と 50 倍
+/// 自動の像面のずらし: ボケの円の直径が像の高さの 4 % とその半分になる 4 つ（像がごく小さい系でも、エアリーディスクの
+/// 10 倍より小さくしない）。像の高さが無い（軸上だけの）系は、直径がエアリーディスクの 100 倍と 50 倍
 fn auto_shifts(s: &System, list: &[usize]) -> Result<Vec<f64>> {
     let mut found = None::<(f64, f64)>;
     for &f in list {
@@ -150,7 +150,11 @@ fn auto_shifts(s: &System, list: &[usize]) -> Result<Vec<f64>> {
         lensbench_core::invalid!(code = lensbench_core::error::code::ALL_VIGNETTED; "no ray of the field reaches the image");
     };
     let airy = 2.44 * s.wave(s.primary).mm() * n;
-    let z = ceil_125(n * (AUTO_SIZE * h).max(100.0 * airy));
+    let size = match h > 0.0 {
+        true => (AUTO_SIZE * h).max(10.0 * airy),
+        false => 100.0 * airy,
+    };
+    let z = ceil_125(n * size);
     Ok(vec![-z, -z / 2.0, z / 2.0, z])
 }
 
@@ -209,7 +213,10 @@ fn places(s: &System, p: &BokehParams, list: &[usize]) -> Result<Vec<BokehPlace>
 fn put(s: &System, f: usize, place: &BokehPlace) -> Result<(System, FieldSel)> {
     match (place.distance, place.shift) {
         (Some(d), _) => Ok((s.with_object_at(f, d)?, FieldSel::Index(0))),
-        (_, Some(z)) => Ok((sweep::defocus(s, z)?, FieldSel::Index(f))),
+        (_, Some(z)) => Ok((
+            sweep::defocus(s, sweep::forward(s) * z)?,
+            FieldSel::Index(f),
+        )),
         _ => Ok((s.with_object_at(f, f64::INFINITY)?, FieldSel::Index(0))),
     }
 }

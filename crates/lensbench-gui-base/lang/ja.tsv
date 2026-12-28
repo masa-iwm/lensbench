@@ -1982,6 +1982,7 @@ Built-in chart	組み込みの図
 Chart height	図の高さ
 White level	白にする明るさ
 Display gamma	表示のガンマ
+Picture	図
 Picture half width	図の半幅
 Pixels from the center	中心から端までの画素
 Picture half height	図の半分の高さ
@@ -3107,6 +3108,7 @@ Exit pupil diameter	射出瞳径
 Exit pupil position	射出瞳位置
 Clear diameter	クリア径
 Edge thickness	縁の厚み
+Edge / center	縁 / 中心
 Object side	物体側
 Image side	像側
 Detectors	検出器
