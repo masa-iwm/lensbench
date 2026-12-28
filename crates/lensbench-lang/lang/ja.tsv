@@ -368,6 +368,8 @@ surface {j} (surfaces are 0 to {})	面 {j}（面は 0〜{}）
 surface {j} (surfaces are 0 to {last})	面 {j}（面は 0〜{last}）
 surface value name {name} ({})	面の値の名前 {name}（{}）
 surface {j} {name} is a pickup from surface {}	面 {j} の {name} は面 {} からのピックアップ
+surface {j}: {name} needs a model glass (nd, vd), not {m:?}	面 {j} の {name} は、モデルガラス（nd, vd）の面だけの値です（今の材料は {m:?}）
+variable {q}: the material of surface {j} is a pickup (use the source surface)	変数 {q}: 面 {j} の材料はピックアップです（元の面の値を変数にしてください）
 surface {j} {name} is set by a solve	面 {j} の {name} はソルブで決まります
 surface {j} thickness {t}	面 {j} の厚み {t}
 the object and image surfaces can't be ignored	物体面・像面は無視できません
@@ -1808,7 +1810,7 @@ state must be a string or null	state は文字列か null にしてください
 {} JSON can't be read: {e}	{} の JSON が読めません: {e}
 surface {j} to find glasses for (1 to {})	ガラスを探す面 {j}（1〜{}）
 variable {name}: the thickness after the last surface of block {block} belongs to the next block (vary the air block, id.t)	変数 {name}: ブロック {block} の最後の面の後の厚みは次のブロックの値です（空気のブロックの id.t を変数にしてください）
-variable {name}: a block face variable takes a surface shape (c, r, k, aspheric or Zernike terms) or the thickness inside the block (t)	変数 {name}: ブロックの面の変数にできるのは、面の形（c・r・k・非球面と Zernike の項）とブロックの中の厚み（t）だけです
+variable {name}: a block face variable takes a surface shape (c, r, k, aspheric or Zernike terms), the thickness inside the block (t), or a number of a model glass (nd, vd, dpgf)	変数 {name}: ブロックの面の変数にできるのは、面の形（c・r・k・非球面と Zernike の項）、ブロックの中の厚み（t）、モデルガラスの数（nd・vd・dpgf）だけです
 variable {name}: block {block} is passed more than once, so its thickness can't be a variable	変数 {name}: ブロック {block} は光が 2 回以上通るので、厚みを変数にできません
 distribution {t} (2 parabolic and 3 user defined are not supported; 0 normal and 1 uniform)	分布 {t}（2 の放物線と 3 のユーザー定義には対応していません。0 が正規、1 が一様）
 parameter {n} of a {t:?} surface (only even asphere PARM 1 to 8 are supported)	{n} 番のパラメータ（{t:?} の面。対応しているのは偶数次非球面の PARM 1〜8 だけ）
@@ -3603,6 +3605,7 @@ gui_open needs a GUI in the same process (start with lensbench serve --gui)	gui_
 the air block is not in the project	空気のブロックがプロジェクトにありません
 the project has no blocks	プロジェクトにブロックがありません
 set_block can't change {k}	set_block では {k} を変えられません
+state {name} changes only a number of the model glass of surface {i} of block {id}, and the new material is not a model glass (write the material of that state first)	状態 {name} は、ブロック {id} の面 {i} のモデルガラスの数だけを変えています。新しい材料はモデルガラスでないので、当てられません（先にその状態の材料を書いてください）
 block {block} is not an object	ブロック {block} がオブジェクトではありません
 block {block}: {e}	ブロック {block}: {e}
 block id {id} is already used	ブロックの id {id} はもう使われています

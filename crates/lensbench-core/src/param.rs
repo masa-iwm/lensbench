@@ -1464,6 +1464,7 @@ impl System {
             }
         }
         if !self.pickups.is_empty() {
+            self.pick_model_glass(changes)?;
             self.resolve_pickups()?;
         }
         if index {

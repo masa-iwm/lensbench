@@ -288,3 +288,12 @@ fn jet_index_matches_f64_and_differences() {
         );
     }
 }
+
+/// νd = 0 のモデルガラスは分散なし: どの波長でも nd で、nd だけが効く
+#[test]
+fn a_model_glass_without_dispersion() {
+    for l in [0.4, 0.5876, 1.55] {
+        assert_eq!(model_index(1.7, 0.0, 0.01, l), 1.7);
+        assert_eq!(model_index_grad(1.7, 0.0, 0.01, l), [1.0, 0.0, 0.0]);
+    }
+}

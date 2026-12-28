@@ -184,10 +184,7 @@ pub(crate) fn optimize(a: OptimizeArgs) -> Result<(bool, Value), AppError> {
     let stop = r.stop.as_str();
     let names = op.var_names(&p);
     let vs = search_cmd::vars_json(&names, &p, &run);
-    let mut notes = run.notes(&p, &names);
-    notes.extend(lensbench_design::var_states::merged_notes(
-        &names, &r.x0, &run.x,
-    ));
+    let notes = run.notes(&p, &names);
     for n in &notes {
         eprintln!("{}", lensbench_core::i18n::warning(n));
     }

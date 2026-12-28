@@ -15,7 +15,8 @@ use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_gui_kit::widgets::name_edit::name_edit;
 use lensbench_gui_kit::widgets::{fields, Num};
 use lensbench_gui_model::lens_data::{
-    glass_check, glass_name, mat_nums, to_mat_kind, with_mat_num, GlassChoice, MatKind, MatPlace,
+    glass_check, glass_name, mat_nums, to_mat_kind, with_mat_num, GlassChoice, MatKind, MatNum,
+    MatPlace,
 };
 
 fn glass_id() -> Id {
@@ -230,12 +231,13 @@ pub(crate) struct Look<'a> {
 }
 
 /// 材料 s の欄: 種類の選びの行（mark は名前の後ろの印）と、名前の行か、直接指定の数の行（nd・νd・ΔPgF か屈折率）。
-/// 数の欄で変えたら、その数の番号を返す
+/// num_mark は数の名前の後ろの印。数の欄で変えたら、その数の番号を返す
 pub(crate) fn material(
     ui: &mut Ui,
     s: &mut String,
     look: &Look,
     mark: impl FnOnce(&mut Ui),
+    num_mark: &mut dyn FnMut(&mut Ui, &MatNum),
 ) -> Option<usize> {
     let was = MatKind::of(s);
     fields::row_marked(ui, look.kind, look.hint, mark, |ui, _| {
@@ -290,7 +292,7 @@ pub(crate) fn material(
             ui,
             n.name(),
             n.hint(),
-            |_| (),
+            |ui| num_mark(ui, n),
             |ui, _| {
                 let num = Num::new(&mut x).range(n.min..=n.max);
                 let name = format!("{} {}", look.name, n.name());

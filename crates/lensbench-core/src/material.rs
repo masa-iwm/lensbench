@@ -45,6 +45,20 @@ impl Material {
         Material::Glass(m.to_string())
     }
 
+    /// モデルガラスの数 name（`nd`・`vd`・`dpgf`）を x に。モデルガラスでないか、ほかの名前なら変えずに false
+    pub fn set_model(&mut self, name: &str, x: f64) -> bool {
+        let Material::Model { nd, vd, dpgf } = self else {
+            return false;
+        };
+        *match name {
+            "nd" => nd,
+            "vd" => vd,
+            "dpgf" => dpgf,
+            _ => return false,
+        } = x;
+        true
+    }
+
     /// 名前（[`Material::parse`] で同じ値に戻る。空気は空、屈折率だけの媒質は "nd,0"）
     pub fn name(&self) -> String {
         match self {

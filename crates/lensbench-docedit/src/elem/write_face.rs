@@ -3,6 +3,7 @@
 //! ブロック）と、欄で書けない値だけ面の上書き（`edits`）にする
 
 use super::*;
+use lensbench_core::material::Material;
 
 /// 面の曲率半径の値（数・null・{"$f": "inf"}）。平面は 0
 fn radius_of(v: &Value) -> Option<f64> {
@@ -109,6 +110,15 @@ fn set_more(row: &mut SurfRow, k: &str, v: Option<Value>) {
     }
 }
 
+/// モデルガラスの数の、面の値の名前（nd・νd・ΔPgF）
+pub const MODEL_NUMS: [&str; 3] = ["nd", "vd", "dpgf"];
+
+/// 材料の字 glass がモデルガラスなら、数 key（[`MODEL_NUMS`]）を v にした字
+pub(crate) fn glass_with(glass: &str, key: &str, v: &Value) -> Option<String> {
+    let mut m = Material::parse(glass);
+    m.set_model(key, v.as_f64()?).then(|| m.name())
+}
+
 /// 面の後の値（厚さ・ガラス）を行に書く。書けたか
 fn write_after(row: &mut SurfRow, key: &str, v: &Value) -> bool {
     if row.special() {
@@ -127,8 +137,20 @@ fn write_after(row: &mut SurfRow, key: &str, v: &Value) -> bool {
             }
             _ => false,
         },
+        "nd" | "vd" | "dpgf" => match glass_with(&row.glass, key, v) {
+            Some(g) => {
+                row.glass = g;
+                true
+            }
+            None => false,
+        },
         _ => false,
     }
+}
+
+/// 値 field を書くと、同じ面の前の上書き old が要らなくなるか（材料を替えると、前の材料の数だけの上書きも）
+pub(crate) fn replaced(field: &str, old: &str) -> bool {
+    old == field || (field == "material" && MODEL_NUMS.contains(&old))
 }
 
 /// 面の値を書く（レンズデータの表から）・面を足す・消す・番号の付け替え（要素のブロック [`lensbench_project::Block`] に）
@@ -187,7 +209,7 @@ pub trait WriteFace {
 impl WriteFace for Block {
     fn set_edit(&mut self, surface: usize, field: &str, value: Value) {
         self.with_edits(|v| {
-            v.retain(|e| !(e.surface == surface && e.field == field));
+            v.retain(|e| !(e.surface == surface && replaced(field, &e.field)));
             v.push(SurfEdit {
                 surface,
                 field: field.into(),
@@ -213,9 +235,17 @@ impl WriteFace for Block {
         } else {
             (key, value)
         };
+        // 材料を上書きしている面のモデルガラスの数は、その上書きの材料に
+        let over = self.base_edit(rel, "material");
+        if let Some(g) =
+            (over.as_ref().and_then(Value::as_str)).and_then(|g| glass_with(g, key, &value))
+        {
+            self.set_edit(rel, "material", Value::from(g));
+            return Ok(());
+        }
         if self.write_source(rel, key, &value) {
             // 中身に書いた値を、前の上書きが隠さないように（クリア半径は固定・自動の上書きも）
-            let same = |f: &str| f == key || (key == "semi" && f == "semi_auto");
+            let same = |f: &str| replaced(key, f) || (key == "semi" && f == "semi_auto");
             self.with_edits(|v| v.retain(|e| !(e.surface == rel && same(&e.field))));
         } else {
             let e = SurfEdit {
@@ -314,6 +344,12 @@ impl WriteFace for Block {
                         self.set_custom(&CustomLens { t, ..c })
                     })
                     .is_some(),
+                (0, "nd" | "vd" | "dpgf") => {
+                    let c = self.custom();
+                    glass_with(&c.glass, key, v)
+                        .map(|glass| self.set_custom(&CustomLens { glass, ..c }))
+                        .is_some()
+                }
                 (0, "material") => v
                     .as_str()
                     .map(|g| {
@@ -376,7 +412,7 @@ impl WriteFace for Block {
         };
         let ok = match key {
             // 面の後の値: 反転した玉では、系の面 rel の後は表の面 face の前（face−1 の後）
-            "t" | "material" => {
+            "t" | "material" | "nd" | "vd" | "dpgf" => {
                 let after = if self.reversed() {
                     face.checked_sub(1)
                 } else {

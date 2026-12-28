@@ -52,6 +52,29 @@ fn edits_count_surfaces_without_coordinate_breaks() {
     assert!(a.surfaces.iter().any(|d| d.mat == "N-BK7"));
 }
 
+/// モデルガラスの数だけの上書きは、ほかの数を面の媒質のままにする。同じ上書きで媒質も替えれば、替えた後の媒質の数。
+/// モデルガラスでない面では誤り
+#[test]
+fn model_glass_numbers_are_set_one_at_a_time() {
+    let mat = |edits: &str| {
+        let s = project("", edits).unwrap();
+        s.surfaces[2].mat.name()
+    };
+    let model = r#""medium": {"n": 1.6, "v": 40, "dpgf": 0.01}"#;
+    let one = |set: &str| format!(r#"[{{"surface": 0, "set": {{{set}}}}}]"#);
+    assert_eq!(mat(&one(model)), "1.6,40,0.01");
+    assert_eq!(mat(&one(&format!(r#""nd": 1.7, {model}"#))), "1.7,40,0.01");
+    let two = format!(
+        r#"[{{"surface": 0, "set": {{{model}}}}}, {{"surface": 0, "set": {{"vd": 50, "dpgf": 0}}}}]"#
+    );
+    assert_eq!(mat(&two), "1.6,50");
+    let e = project("", &one(r#""nd": 1.7"#)).unwrap_err().to_string();
+    assert!(
+        e.contains("needs a model glass") && e.contains("N-BK7"),
+        "{e}"
+    );
+}
+
 /// 上書きの媒質にも、文書のガラスカタログに無いガラスを `名前@カタログ` で書ける（面の並びの媒質と同じ）。引けない名前は誤り
 #[test]
 fn medium_edits_take_a_glass_with_its_catalog() {

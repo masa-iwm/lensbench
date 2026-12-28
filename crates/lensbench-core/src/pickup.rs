@@ -331,6 +331,22 @@ impl System {
             .copied()
     }
 
+    /// モデルガラスの値を変えた後、材料のピックアップの先へ写す。値を直接変えた面（表の行で先の面だけを変えるなど）はそのまま
+    pub(crate) fn pick_model_glass(&mut self, changes: &[(Param, f64)]) -> Result<()> {
+        let own: Vec<(usize, crate::material::Material)> = (changes.iter())
+            .filter(|(p, _)| p.kind.is_model_glass())
+            .map(|(p, _)| (p.index(), self.surfaces[p.index()].mat.clone()))
+            .collect();
+        if own.is_empty() || !self.pickups.iter().any(|q| q.what == Kind::Dn) {
+            return Ok(());
+        }
+        self.pick_names()?;
+        for (j, m) in own {
+            self.rx_mut().surfaces[j].mat = m;
+        }
+        Ok(())
+    }
+
     /// パラメータ p の値が、ソルブかピックアップで決まるか（値を書いても効かない）。群の移動は、前の間隔が決まっていれば
     /// 前の要素から離れない（その間隔の元が同じ移動で動くなら追従する。元も決まっていれば動かない）。後の間隔のソルブは、像面を合わせるふつうの使い方
     pub fn is_held(&self, p: Param) -> bool {
@@ -355,9 +371,11 @@ impl System {
         };
         let k = match p.kind {
             Kind::Radius => Kind::Curv,
+            // モデルガラスの数は、材料（dn）のピックアップで決まる
+            k if k.is_model_glass() => Kind::Dn,
             k => k,
         };
-        solved(j, k) || self.pickup_of(p).is_some()
+        solved(j, k) || self.pickup_of(Param::new(j, k)).is_some()
     }
 
     /// 名前のピックアップを写す: 材料（[`Kind::Dn`] のピックアップは元の面の材料・鏡も一緒に追従する。
@@ -496,6 +514,16 @@ impl System {
             if q.kind == Kind::Thick {
                 let ret = self.place_return_slopes(q.index());
                 out.extend(ret.into_iter().map(|(r, k)| (r, f * k)));
+            }
+            // モデルガラスの値は材料のピックアップの先でも同じ値（材料ごと写す）
+            if q.kind.is_model_glass() {
+                for pk in (self.pickups.iter()).filter(|k| k.src == q.index() && k.what == Kind::Dn)
+                {
+                    let r = (Param::new(pk.dst, q.kind), f);
+                    out.push(r);
+                    stack.push(r);
+                }
+                continue;
             }
             let Some(what) = pick_kind(&self.surfaces[q.index()], q.kind) else {
                 continue;

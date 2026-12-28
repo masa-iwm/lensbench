@@ -120,7 +120,7 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
   `{"block": id, "item": 名前}`（`set` と同じ名前）、システムの値 `{"system": 名前}`（状態の `system` と同じ名前）、ブロックの面の欄
   `{"block": id, "surface": i, "field": 名前}`（`surface_edits` と同じ番号。欄は `surface_edits` の `set` の鍵 `radius`・`c`・`conic`・`asph`・`t`・`medium`・`semi`・`mech`・
   `dn`・`disp`・`chip`・`coating`・`comment`・`ignore`・`aperture` で、値もブロックを光が進む向きの符号（平面の `radius` は null）。
-  並びの値は `"index"` で何番目か）。面の欄の `block` は、インポート（`import`）の中のブロックへの道 `T/L2`（入れ子は `T/U/L2`）でもよく、
+  モデルガラスの数の `nd`・`vd`・`dpgf` も。並びの値は `"index"` で何番目か）。面の欄の `block` は、インポート（`import`）の中のブロックへの道 `T/L2`（入れ子は `T/U/L2`）でもよく、
   インポートしたプロジェクト・カタログの品の中のレンズの値を状態で変えられる（ブロックの項目 `{"block": "T/L2", "item": …}` も同じ）。
   `set`・`system` の後に当て、面の欄は中身（カタログ・.zmx）の値から求めて、同じ値を `surface_edits` に書いたときと同じ決まりで当てる
   （往復の両方の面・偏心やチルトの戻り。レンズの最後の面の `t` などの、`surface_edits` で変えられない欄はエラー）。ビームスプリッターの面の欄は
@@ -144,6 +144,9 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
   面の値を展開の最後に変える。`surface` はそのブロックの面のうち座標ブレークを除いて数えた番号（0 始まり。偏心・チルトを付け外ししても
   変わらない）、`set` は面の書式（`surfaces` の項目）と同じキーで、書いたキーだけを変える: `radius`・`c`（どちらか一方）・`conic`・`asph`・
   `toroid`・`medium`・`coating`・`semi`（数か `"auto"`）・`mech`・`chip`・`ignore`・`comment`・`t`・`dn`・`disp`・`aperture`・`density`（`null` で外す）・`before`・`after`・`action`・`scatter`・`reflectance`（仕上げ、非順次の追跡だけ）。
+  モデルガラスの面は `nd`・`vd`・`dpgf` でその数だけを変えられる（`{"nd": 1.62}`。書かない数は面の媒質のまま。`medium` も書けば、その媒質の数を
+  変える）。ガラスの名前・屈折率だけの媒質・空気の面に書くとエラー（GUI で基本の材料を実在のガラスに替えると、数だけを変えていた
+  状態には、それまでの材料が `medium` として残る）。
   面の種類は `shape`（形の種類の名前）、偶数次非球面にするのは空の `asph`（`[]`。係数を消すのは `null`）、paraxial・jones にするのは値の無い `action`（`{"paraxial": {}}`）で変える。
   値はブロックの光の向きの符号（ブロックの中身の面と同じ）で書き、展開がミラーの後の面では符号を変えて当てる（ブロックをミラーの後に
   動かしても書き直さなくてよい）。`null` はデフォルトに戻す（`radius`・`c` は平面、`medium` は空気、`semi` は自動）。

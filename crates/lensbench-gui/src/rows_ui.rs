@@ -103,7 +103,7 @@ pub(crate) fn draw<T>(
                 hint: &r.hint,
                 empty,
             };
-            crate::glass_edit::material(ui, &mut t, &look, mark);
+            crate::glass_edit::material(ui, &mut t, &look, mark, &mut |_, _| ());
             if t != was {
                 set(v, r.i, t);
             }

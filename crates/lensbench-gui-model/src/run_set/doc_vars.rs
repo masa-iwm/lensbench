@@ -11,7 +11,7 @@ use super::names::{auto_lenses, Sys};
 use super::refs::{named, At};
 use super::sets::SetMuts;
 use super::var_names;
-use crate::lens_data::{elem_spans, Built, Row, Unit};
+use crate::lens_data::{elem_spans, Built, MatKind, Row, Unit};
 use crate::state_table::SysFaces;
 
 /// 名前の候補を作るための、今の系の面 rows・玉と群 units・波長の数 waves と、文書 t（見え方 view）の対応
@@ -54,6 +54,10 @@ pub fn doc_sys(
     Sys {
         surfs: rows.iter().map(surf).collect(),
         terms: rows.iter().map(|r| r.asph.len()).collect(),
+        models: (rows.iter().enumerate())
+            .filter(|(_, r)| MatKind::of(&r.material) == MatKind::Model)
+            .map(|(j, _)| j)
+            .collect(),
         moves: doc_moves(t, view.groups(), &units),
         units,
         waves,

@@ -3763,6 +3763,7 @@ Make a zoom motion	ズームの動きを作る
 Makes a zoom motion of the document from the states this run solved. Apply the result first	この実行で解いた状態から、文書のズームの動きを作ります。先に結果を適用してください
 States the motion passes	動きに使う状態
 State comparison	状態の比較
+Only a material written as nd and νd has this value	この値があるのは、nd・νd で書いた材料だけです
 State comparison: the focal length, F-number, total track and RMS spot of every state side by side	状態の比較: 全部の状態の焦点距離・F 値・全長・RMS スポットを 1 枚に並べる
 {}: not saved because a value can't be used ({}). The file has no settings for it	{}: 使えない値があるので保存していません（{}）。ファイルにこの設定はありません
 Lens table	レンズの表

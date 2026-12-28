@@ -17,6 +17,7 @@
 //! 対象のパラメータは [`crate::param`] と同じ（物点の移動 objx・objy は有限物体のみ）。理想レンズの面を通る追跡は未対応。
 
 use crate::error::Result;
+use crate::material::Material;
 use crate::math::*;
 use crate::param::{Kind, Param};
 use crate::solves::Solve;
@@ -320,6 +321,28 @@ impl System {
                         if a != [0.0; 3] || om != Z3 {
                             pp.glob[j] = Some((a, om));
                         }
+                    }
+                }
+            }
+            Kind::ModelNd | Kind::ModelVd | Kind::ModelDpgf => {
+                let m = p.index();
+                let d = &self.surfaces[m];
+                let Material::Model { nd, vd, dpgf } = d.mat else {
+                    invalid!("{}: surface material is not a model glass", p.name());
+                };
+                let at = |w: usize| {
+                    let l = self.wavelengths[w];
+                    let g = crate::glass::model_index_grad(nd + d.dnd, vd + d.dvd, dpgf, l);
+                    g[match p.kind {
+                        Kind::ModelNd => 0,
+                        Kind::ModelVd => 1,
+                        _ => 2,
+                    }]
+                };
+                let v = at(w) + d.disp * (at(w) - at(self.primary));
+                for j in 0..ns {
+                    if owner[j] == m {
+                        pp.dn[j] = v;
                     }
                 }
             }

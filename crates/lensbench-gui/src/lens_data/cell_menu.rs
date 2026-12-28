@@ -85,7 +85,7 @@ pub(super) fn cell_menu(
     col: Col,
     r: &Row,
     bire: Option<&Value>,
-    (macros, vars): (&[String], &[String]),
+    (macros, vars): (&[String], &[Vec<String>]),
 ) -> Vec<Act> {
     let mut ops: Vec<Value> = Vec::new();
     let mut acts = Vec::new();
@@ -307,7 +307,7 @@ pub(super) fn cell_menu(
         }
         ui.separator();
     }
-    if !vars.is_empty() {
+    for vars in vars {
         if ui
             .button(make_vars(vars))
             .on_hover_text(tr(
@@ -315,8 +315,10 @@ pub(super) fn cell_menu(
             ))
             .clicked()
         {
-            acts.push(Act::OptVar(vars.to_vec()));
+            acts.push(Act::OptVar(vars.clone()));
         }
+    }
+    if !vars.is_empty() {
         ui.separator();
     }
     if !r.is_cb() && mc_field(r, col).is_some() {

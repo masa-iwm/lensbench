@@ -56,6 +56,8 @@ pub fn field_label(field: &str, idx: Option<usize>) -> String {
         ("semi", _) => tr("semi-diameter").into(),
         ("ignore", _) => tr("ignore").into(),
         ("material", _) => tr("material").into(),
+        ("vd", _) => "νd".into(),
+        ("dpgf", _) => "ΔPgF".into(),
         ("coating", _) => tr("coating").into(),
         ("aperture", _) => tr("aperture max radius").into(),
         (f, _) => f.to_string(),

@@ -225,7 +225,12 @@ fn config_set(
         let x = lensbench_project::edit_ops::surf_fields_json(s0, j).ok()?;
         let y = lensbench_project::edit_ops::surf_fields_json(sk, j).ok()?;
         for (name, yv) in y.as_object()? {
+            // モデルガラスどうしの違いは数ごと（材料としては書かない）
+            let model = |v: &Value| v.get("nd").is_some();
+            let nums = model(&x) && model(&y);
             let skip = x.get(name) == Some(yv)
+                || (name == "material" && nums)
+                || (matches!(name.as_str(), "nd" | "vd" | "dpgf") && !nums)
                 || matches!(name.as_str(), "n" | "c" | "stop")
                 || (name == "t" && in_air.contains(&j))
                 || (name == "semi" && s0.surfaces[j].semi_auto && sk.surfaces[j].semi_auto)

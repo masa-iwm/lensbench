@@ -106,6 +106,29 @@ fn follows_index_change() {
         .contains("pickup"));
 }
 
+/// 元の面のモデルガラスの数にも追従し、光路長の微分も先の面の分を足す
+#[test]
+fn follows_model_glass_numbers() {
+    let s = build(&picked());
+    for (n, h) in [("1.nd", 1e-4), ("1.vd", 1e-2), ("1.dpgf", 1e-4)] {
+        let p = s.param(n).unwrap();
+        let x = s.get_param(p).unwrap();
+        let at = |d: f64| s.with_params(&[(p, x + d)]).unwrap();
+        let c = at(h);
+        assert_eq!(c.surfaces[5].mat, c.surfaces[1].mat, "{n}");
+        assert_eq!(c.n(5), c.n(1), "{n}");
+        // 軸上の主光線は、間隔 × 屈折率の和
+        let trace = |s: &System| {
+            let spec = s.object_spec(0.0, 0.0).unwrap();
+            let o = lensbench_core::TraceOpts::new().record();
+            s.trace_spec(spec, &[0.0], &[0.0], 1, o)
+        };
+        let g = s.opl_grad(&trace(&s), 1, &[p]).unwrap()[0];
+        let fd = (trace(&c).rays[0].opl - trace(&at(-h)).rays[0].opl) / (2.0 * h);
+        assert!((g - fd).abs() < 1e-7 * (1.0 + g.abs()), "{n}: {g} {fd}");
+    }
+}
+
 /// 書き出して読み戻してもつながりが残る
 #[test]
 fn round_trip_keeps_links() {

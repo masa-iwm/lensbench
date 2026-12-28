@@ -190,13 +190,35 @@ pub fn model_index(nd: f64, vd: f64, dpgf: f64, wl: f64) -> f64 {
 /// [`model_index`] を数の型 T で
 pub fn model_index_g<T: Re>(nd: f64, vd: f64, dpgf: f64, wl: T) -> T {
     let k = T::k;
-    let (a, b) = (k(1.0) / wl, wl.powf(-3.5));
+    // νd が 0 なら分散なし（材料の字 `nd,0` と同じ）
+    if vd == 0.0 {
+        return k(nd);
+    }
+    let [tg, td, tp] = model_terms(wl);
     let g = nd - 1.0;
     let d = g / vd;
-    k(1.0)
-        + k(g) * (k(0.985_115_460_58) + k(0.011_634_007_14) * a - k(7.643_260_3e-4) * b)
-        + k(d) * (k(-1.431_304_222) + k(0.499_823_474) * a + k(0.090_308_377) * b)
-        + k(dpgf * d) * (k(8.849_31) - k(6.916_77) * a + k(0.454_415) * b)
+    k(1.0) + k(g) * tg + k(d) * td + k(dpgf * d) * tp
+}
+
+/// [`model_index`] の nd・vd・dpgf での微分
+pub fn model_index_grad(nd: f64, vd: f64, dpgf: f64, wl: f64) -> [f64; 3] {
+    if vd == 0.0 {
+        return [1.0, 0.0, 0.0];
+    }
+    let [g, d, p] = model_terms(wl);
+    let q = (nd - 1.0) / vd;
+    [g + (d + dpgf * p) / vd, -q / vd * (d + dpgf * p), q * p]
+}
+
+/// モデルガラスの式の、nd − 1・(nd − 1)/vd・dpgf (nd − 1)/vd に掛ける値
+fn model_terms<T: Re>(wl: T) -> [T; 3] {
+    let k = T::k;
+    let (a, b) = (k(1.0) / wl, wl.powf(-3.5));
+    [
+        k(0.985_115_460_58) + k(0.011_634_007_14) * a - k(7.643_260_3e-4) * b,
+        k(-1.431_304_222) + k(0.499_823_474) * a + k(0.090_308_377) * b,
+        k(8.849_31) - k(6.916_77) * a + k(0.454_415) * b,
+    ]
 }
 
 /// 空気の屈折率（15℃基準、温度・気圧で換算）。

@@ -621,7 +621,7 @@ fn configs_model_glass_tce_and_coating() {
         Kind::Tce,
         Kind::Coating,
     ] {
-        assert!(k.is_table_only(), "{k:?}");
+        assert_eq!(k.is_table_only(), !k.is_model_glass(), "{k:?}");
         assert_eq!(Kind::parse(&k.name()).unwrap(), k);
     }
     // 膜は名前で（空は膜なし）。数の行にはできない

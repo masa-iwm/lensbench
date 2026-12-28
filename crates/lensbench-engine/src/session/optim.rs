@@ -274,23 +274,11 @@ pub fn optimize(
     let r = &run.result;
     let names = op.var_names(&prob);
     notes.extend(run.notes(&prob, &names));
-    notes.extend(lensbench_design::var_states::merged_notes(
-        &names, &r.x0, &run.x,
-    ));
     // 前は元の問題、後は最後の問題（ガラスの置き換えで材料が変わり、dn・disp の変数が外れることがある）
     let (tv0, pc0) = prob.term_values_contrib(&r.x0)?;
     let (tv, pc) = run.problem.term_values_contrib(&r.x)?;
     let rays = run.problem.ray_counts(&r.x)?;
     let stop = r.stop.as_str();
-    // 読み込んだ系に当てられる変数（読み込んだ系の構成に効き、名前の指す物がその系にあるもの。外して空気で残した玉の厚さは、
-    // 残した空気には効くが、玉が無いので書けない）
-    let applicable: Vec<bool> = (prob.vars.iter().zip(&names))
-        .map(|(v, n)| {
-            let gone =
-                |s: &lensbench_core::System| s.kept_param(n).is_some() && s.param(n).is_err();
-            cur_idx.is_some_and(|c| v.acts(c) && !gone(&prob.configs[c]))
-        })
-        .collect();
     // 置き換えた面の最後の材料（置き換えの記録のある面。同じガラスでも dn・disp を 0 にしたものを含む）。材料が構成で
     // 違う面は、読み込んだ系の構成（無ければ最初の構成）の材料
     let mat_idx = cur_idx.unwrap_or(0);
@@ -309,6 +297,19 @@ pub fn optimize(
                 .collect()
         })
         .unwrap_or_default();
+    // 実在のガラスに置き換えたモデルガラスの数は、材料と一緒に当たる
+    let by_glass = |p: lensbench_core::param::Param| {
+        p.kind.is_model_glass() && glass_changes.iter().any(|(j, _)| *j == p.index())
+    };
+    // 読み込んだ系に当てられる変数（読み込んだ系の構成に効き、名前の指す物がその系にあるもの。外して空気で残した玉の厚さは、
+    // 残した空気には効くが、玉が無いので書けない）
+    let applicable: Vec<bool> = (prob.vars.iter().zip(&names))
+        .map(|(v, n)| {
+            let gone =
+                |s: &lensbench_core::System| s.kept_param(n).is_some() && s.param(n).is_err();
+            cur_idx.is_some_and(|c| v.acts(c) && !gone(&prob.configs[c])) && !by_glass(v.param)
+        })
+        .collect();
     // 問題の構成 i の読み込んだ系の構成の番号（1 から。.zmx で構成の番号を並べたときと、構成を省いたとき）
     let cfg_number = |i: usize| -> Option<usize> {
         if op.configs.is_empty() {
@@ -325,7 +326,9 @@ pub fn optimize(
     let mut applied = false;
     if op.apply {
         let ch: Vec<(lensbench_core::param::Param, f64)> = match cur_idx {
-            Some(c) => prob.values_in(c, &run.x)?,
+            Some(c) => (prob.values_in(c, &run.x)?.into_iter())
+                .filter(|(p, _)| !by_glass(*p))
+                .collect(),
             None => Vec::new(),
         };
         // 置き換えたガラスは読み込んだ系のガラスの表に同じものがあるときだけ当てられる（別のカタログから選んだときは当てない）

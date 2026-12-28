@@ -1,12 +1,13 @@
 //! 表の列: 見出し・見せる字・書き換える字と、打った字から値への読み
 
 use lensbench_core::text::fmt_num;
+use lensbench_docedit::elem::MODEL_NUMS;
 use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_gui_base::num::{accept, Step, MAX_LEN};
 use lensbench_gui_base::text::edit_num;
 use serde_json::{json, Value};
 
-use super::{mat_short, par_label, par_value, type_matches, Row};
+use super::{mat_short, par_label, par_value, type_matches, MatKind, Row};
 
 /// 表の列（変えられる値）。Par は面タイプのパラメータ（OpticStudio の Par 1〜8 と同じ番号）
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -323,19 +324,38 @@ pub fn config_param(r: &Row, j: usize, col: Col) -> Option<String> {
 }
 
 /// 面 j の列 col の右クリックで最適化の変数にする値の名前。今の行が選んだ行 sel（2 行以上）に入っていれば選んだ行の
-/// 全部で、変えられない行・平面の曲率半径・無限遠の厚さは飛ばす。ガラスの dn は変数にしない
+/// 全部で、変えられない行・平面の曲率半径・無限遠の厚さは飛ばす。1 度に変数にする値ごとの並びで、モデルガラスの材料は
+/// nd・νd・ΔPgF の 3 つ（ほかの材料は無し）、ほかの列は 1 つ
 pub fn var_names(
     rows: &[Row],
     (j, col): (usize, Col),
     sel: &[usize],
     ro: &dyn Fn(usize, Col) -> Option<String>,
-) -> Vec<String> {
+) -> Vec<Vec<String>> {
+    let several = sel.len() >= 2 && sel.contains(&j);
+    if col == Col::Material {
+        let model = |k: &usize| {
+            let r = rows.get(*k);
+            r.is_some_and(|r| MatKind::of(&r.material) == MatKind::Model)
+        };
+        if !model(&j) {
+            return Vec::new();
+        }
+        let js: Vec<usize> = match several {
+            true => (sel.iter().copied())
+                .filter(|k| model(k) && (*k == j || ro(*k, col).is_none()))
+                .collect(),
+            false => vec![j],
+        };
+        let of = |f: &str| js.iter().map(|k| format!("{k}.{f}")).collect();
+        return MODEL_NUMS.into_iter().map(of).collect();
+    }
     let name = |k: usize| config_param(rows.get(k)?, k, col);
-    let Some(own) = name(j).filter(|_| col != Col::Material) else {
+    let Some(own) = name(j) else {
         return Vec::new();
     };
-    if sel.len() < 2 || !sel.contains(&j) {
-        return vec![own];
+    if !several {
+        return vec![vec![own]];
     }
     let flat = |r: &Row| match col {
         Col::R => !r.r.is_finite() || r.r == 0.0,
@@ -343,7 +363,6 @@ pub fn var_names(
         _ => false,
     };
     let fits = |k: &usize| *k == j || ro(*k, col).is_none() && !rows.get(*k).is_none_or(flat);
-    (sel.iter().filter(|k| fits(k)))
-        .filter_map(|k| name(*k))
-        .collect()
+    let names = (sel.iter().filter(|k| fits(k))).filter_map(|k| name(*k));
+    vec![names.collect()]
 }

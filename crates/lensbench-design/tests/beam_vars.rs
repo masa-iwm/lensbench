@@ -207,3 +207,127 @@ fn unit_and_surf_prefixes_are_system_parameters() {
     assert!(lensbench_project::face_var("surf:3.c").is_none());
     assert!(lensbench_project::face_var("L:0.c").is_some());
 }
+
+/// モデルガラスの数の変数 `L1:0.nd`: 玉の中の媒質（表から通る面の後、裏から戻る面の前）のどの通りにも同じ値が当たる。
+/// 反転した玉でも、番号は光の通る順。モデルガラスでない面では誤り
+#[test]
+fn block_face_model_glass_numbers() {
+    let model = json!({"n": 1.6, "v": 50});
+    for (reversed, back) in [(false, false), (true, false), (false, true), (true, true)] {
+        let mut v = json!({
+            "glass_catalogs": ["SCHOTT"], "wavelengths": [{"um": 0.55}],
+            "aperture": {"type": "epd", "value": 5},
+            "blocks": [{"type": "stop", "id": "ST", "semi": 2.5}, {"type": "air", "id": "A0", "t": 5},
+                {"type": "lens", "id": "L1", "reversed": reversed, "source": {"surfaces": [
+                    {"radius": 50, "medium": model, "t": 3}, {"radius": -40, "medium": model, "t": 2},
+                    {"radius": -90}]}},
+                {"type": "air", "id": "A1", "t": 50}]
+        });
+        if back {
+            let blocks = v["blocks"].as_array_mut().unwrap();
+            blocks
+                .push(json!({"type": "mirror", "id": "M", "back": true, "surface": {"semi": 20}}));
+            blocks.push(json!({"type": "air", "id": "A2", "t": 90}));
+        }
+        let p = Project::from_json(&v.to_string()).unwrap();
+        let x = expand(&p, &env(), &ExpandOpts::default()).unwrap();
+        let sp = vec![x.block_spans()];
+        let prob = |name: &str| {
+            OptimizeParams {
+                vars: vec![VarSpec::Name(name.into())],
+                terms: vec![mt(
+                    json!({"type": "paraxial", "q": "efl", "target": 0, "weight": 0}),
+                )],
+                merit: lensbench_design::dls_spec::Merit::None,
+                ..OptimizeParams::default()
+            }
+            .problem_with(vec![x.system.clone()], &sp)
+            .map(|(p, _)| p)
+        };
+        let q = prob("L1:1.nd").unwrap();
+        assert_eq!(q.x0().unwrap(), vec![1.6]);
+        let s = &q.systems(&[1.7]).unwrap()[0];
+        let mats: Vec<String> = (s.surfaces.iter())
+            .map(|d| d.mat.name())
+            .filter(|m| m.contains(','))
+            .collect();
+        let one = ["1.6,50", "1.7,50"].map(String::from).to_vec();
+        let mut both = one.clone();
+        if back {
+            both.extend(one.into_iter().rev());
+        }
+        assert_eq!(mats, both, "reversed {reversed}, back {back}");
+        assert!(prob("L1:2.nd").and_then(|p| p.x0()).is_err());
+    }
+}
+
+/// 状態ごとに別のガラスへ置き換わった面の、モデルガラスの数の変数の値は、その状態のガラスのもの。同じ名前の変数が同じ値に
+/// 着いても、評価関数が構成を分けていないという注意は出さない
+#[test]
+fn replaced_model_glasses_have_their_own_numbers() {
+    let doc = |other: serde_json::Value| {
+        let v = json!({
+            "glass_catalogs": ["SCHOTT"],
+            "wavelengths": [{"um": 0.4861}, {"um": 0.5876}, {"um": 0.6563}], "primary": 2,
+            "aperture": {"type": "epd", "value": 15},
+            "blocks": [{"type": "stop", "semi": 8}, {"type": "air", "t": 5},
+                {"type": "lens", "id": "L1", "source": {"surfaces": [
+                    {"radius": 60, "t": 6, "medium": {"n": 1.6, "v": 60}, "semi": 10},
+                    {"radius": -45, "semi": 10}]}},
+                {"type": "air", "id": "A", "t": 60}],
+            "states": [{"name": "a"}, {"name": "b", "set": {"L1": {"surface_edits": [
+                {"surface": 0, "set": other}]}}}]
+        });
+        Project::from_json(&v.to_string()).unwrap()
+    };
+    let run = |other: serde_json::Value, vars: serde_json::Value| {
+        let p = doc(other);
+        let (s, sp): (Vec<_>, Vec<_>) = ["a", "b"]
+            .iter()
+            .map(|n| {
+                let o = ExpandOpts {
+                    state: Some(n),
+                    ..Default::default()
+                };
+                let x = expand(&p, &env(), &o).unwrap();
+                let sp = x.block_spans();
+                (x.system, sp)
+            })
+            .unzip();
+        let mut op: OptimizeParams = serde_json::from_value(json!({
+            "vars": vars,
+            "glass": {"surfaces": ["L1:0"], "candidates": 1, "passes": 1}, "iters": 3
+        }))
+        .unwrap();
+        lensbench_design::var_states::split_by_value(&mut op.vars, &s, &sp);
+        let (prob, _) = op.problem_with(s, &sp).unwrap();
+        let r = op.run_in(&prob, &[root().join("tests/glass")]).unwrap();
+        let names = op.var_names(&prob);
+        let glass: Vec<(f64, f64)> = (r.problem.configs.iter())
+            .map(|s| s.glass_nd_vd(&s.surfaces[2].mat).unwrap())
+            .map(|g| (g.0, g.1))
+            .collect();
+        let x: Vec<(String, f64)> = names.iter().cloned().zip(r.x.iter().copied()).collect();
+        (glass, x, r.notes(&prob, &names))
+    };
+    let of = |x: &[(String, f64)], n: &str| -> Vec<f64> {
+        (x.iter().filter(|v| v.0 == n)).map(|v| v.1).collect()
+    };
+    let one = |name: &str, c: usize, lo: f64, hi: f64| json!({"name": name, "configs": [c], "lo": lo, "hi": hi});
+    let vars = json!([
+        one("L1:0.nd", 1, 1.5, 1.56),
+        one("L1:0.nd", 2, 1.72, 1.8),
+        one("L1:0.vd", 1, 55.0, 70.0),
+        one("L1:0.vd", 2, 25.0, 32.0),
+        "A.t"
+    ]);
+    let (glass, x, _) = run(json!({"nd": 1.75, "vd": 28}), vars);
+    assert!((glass[0].1 - glass[1].1).abs() > 10.0, "{glass:?}");
+    assert_eq!(of(&x, "L1:0.nd"), [glass[0].0, glass[1].0], "{x:?}");
+    assert_eq!(of(&x, "L1:0.vd"), [glass[0].1, glass[1].1], "{x:?}");
+    let (glass, x, notes) = run(json!({"nd": 1.601}), json!(["L1:0.nd", "L1:0.vd", "A.t"]));
+    assert_eq!(glass[0], glass[1]);
+    assert_eq!(of(&x, "L1:0.nd").len(), 2, "{x:?}");
+    let same = notes.iter().any(|n| n.contains("ended at the same value"));
+    assert!(!same, "{notes:?}");
+}

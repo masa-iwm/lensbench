@@ -21,7 +21,8 @@ pub fn edit_items(e: &Value) -> Result<Vec<(usize, String, Value)>, String> {
     set_items(i, cb, &set)
 }
 
-/// 面 i（cb なら座標ブレーク i）の上書きの `set` を (面, GUI の欄の名前, 値) に開く（[`edit_items`]）
+/// 面 i（cb なら座標ブレーク i）の上書きの `set` を (面, GUI の欄の名前, 値) に開く（[`edit_items`]）。1 つの `set` の中では、
+/// モデルガラスの数は媒質の後に当たるので、書いた順によらず後に並べる
 pub(crate) fn set_items(
     i: usize,
     cb: bool,
@@ -35,7 +36,9 @@ pub(crate) fn set_items(
         }
     };
     let mut out = Vec::new();
-    for (k, v) in set {
+    let late = |k: &str| crate::elem::MODEL_NUMS.contains(&k);
+    let (nums, rest): (Vec<_>, Vec<_>) = set.iter().partition(|(k, _)| late(k));
+    for (k, v) in rest.into_iter().chain(nums) {
         if matches!(k.as_str(), "semi" | "mech") {
             out.push((
                 i,

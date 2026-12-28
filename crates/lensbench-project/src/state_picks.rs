@@ -107,6 +107,9 @@ const FACE_KEYS: &[(&str, &[&str])] = &[
     ("mech", &["mech", "mech_auto"]),
     ("dn", &["dn"]),
     ("disp", &["disp"]),
+    ("nd", &["nd"]),
+    ("vd", &["vd"]),
+    ("dpgf", &["dpgf"]),
     ("chip", &["chip"]),
     ("coating", &["coating"]),
     ("comment", &["comment"]),
@@ -136,7 +139,12 @@ fn face_key(r: &FaceAt) -> lensbench_core::Result<&'static [&'static str]> {
 /// 系 s の面 j の欄 r.field の値（面の書式の鍵で、ブロックを光が進む向きの符号。`surface_edits` と同じ）
 fn read_face(s: &System, j: usize, r: &FaceAt) -> lensbench_core::Result<Value> {
     let names = face_key(r)?;
-    let all = crate::edit_ops::surf_fields_json(s, j)?;
+    let mut all = crate::edit_ops::surf_fields_json(s, j)?;
+    if let lensbench_core::material::Material::Model { nd, vd, dpgf } = s.surfaces[j].mat {
+        for (k, x) in [("nd", nd), ("vd", vd), ("dpgf", dpgf)] {
+            all[k] = Value::from(x);
+        }
+    }
     let sub: Map<String, Value> = names
         .iter()
         .filter_map(|k| all.get(*k).map(|v| (k.to_string(), v.clone())))

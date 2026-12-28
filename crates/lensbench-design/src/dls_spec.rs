@@ -9,7 +9,7 @@ use lensbench_analysis::sweep::RmsRef;
 use lensbench_core::param::{Kind, Param};
 use lensbench_core::{Error, Result, SurfList, SurfSel, System};
 use lensbench_optim::zoom::{TargetMethod, ZoomSpec};
-use lensbench_optim::{DefaultMerit, DlsOpts, JacMode, ParaxQ, Problem, Quad, TermKind};
+use lensbench_optim::{DefaultMerit, DlsOpts, JacMode, ParaxQ, Problem, Quad, TermKind, Var};
 use schemars::JsonSchema;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
@@ -704,7 +704,8 @@ const DENSE_MIN: usize = 12;
 const DENSE_TOL: f64 = 0.1;
 
 impl OptimizeRun {
-    /// 結果を読むときの注意: 範囲の外にあった今の値、今の系より悪い結果、けられの境を捉えられていない評価関数。
+    /// 結果を読むときの注意: 範囲の外にあった今の値、今の系より悪い結果、構成ごとの変数が同じ値に
+    /// 着いた結果、けられの境を捉えられていない評価関数。
     /// p は元の問題、names はその変数の名前（[`OptimizeParams::var_names`]）
     pub fn notes(&self, p: &Problem, names: &[String]) -> Vec<String> {
         let r = &self.result;
@@ -723,6 +724,18 @@ impl OptimizeRun {
         if r.merit > r.merit0 {
             out.push("the result is worse than the current system".into());
         }
+        // 置き換えたガラスで外れた変数の値は、評価関数で決まったものではない
+        let left = |(i, _): &(usize, &String)| self.problem.vars.contains(&p.vars[*i]);
+        let (at, names): (Vec<usize>, Vec<String>) = (names.iter().enumerate())
+            .filter(left)
+            .map(|(i, n)| (i, n.clone()))
+            .unzip();
+        let of = |x: &[f64]| at.iter().map(|&i| x[i]).collect::<Vec<_>>();
+        out.extend(crate::var_states::merged_notes(
+            &names,
+            &of(&r.x0),
+            &of(&self.x),
+        ));
         out.extend(self.coarse());
         out
     }
@@ -971,7 +984,7 @@ impl OptimizeParams {
                     .vars
                     .iter()
                     .position(|u| u == v)
-                    .map_or(0.0, |i| result.x[i])
+                    .map_or_else(|| replaced_value(&problem, v), |i| result.x[i])
             })
             .collect();
         // どの面を非球面にするか（止めたなら回さない。止めたらそこまでの結果を返す）
@@ -1111,6 +1124,25 @@ impl OptimizeParams {
             gtol: self.gtol,
             active_set: self.active_set,
         }
+    }
+}
+
+/// 置き換えたガラスで外れた変数の値: モデルガラスの数は置き換えたガラスの値、dn・disp は 0
+fn replaced_value(p: &Problem, v: &Var) -> f64 {
+    let q = v.param;
+    if !q.kind.is_model_glass() {
+        return 0.0;
+    }
+    // 変数の値を書いた構成（ほかの構成のガラスは違うことがある）
+    let c = v.configs.as_ref().and_then(|c| c.first().copied());
+    let s = &p.configs[c.unwrap_or(0)];
+    let Ok((nd, vd, dpgf)) = s.glass_nd_vd(&s.surfaces[q.index()].mat) else {
+        return 0.0;
+    };
+    match q.kind {
+        Kind::ModelNd => nd,
+        Kind::ModelVd => vd,
+        _ => dpgf,
     }
 }
 

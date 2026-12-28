@@ -617,7 +617,7 @@ fn table_face(b: &Block, i: usize, f: &str) -> Option<(usize, f64)> {
             reversed: true,
             ..
         } => {
-            let gap = matches!(f, "t" | "medium" | "dn" | "disp");
+            let gap = matches!(f, "t" | "medium" | "dn" | "disp" | "nd" | "vd" | "dpgf");
             let i = surfaces.len().checked_sub(1 + i + usize::from(gap))?;
             let turned = matches!(f, "radius" | "c" | "asph");
             Some((i, if turned { -1.0 } else { 1.0 }))

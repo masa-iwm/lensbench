@@ -244,6 +244,9 @@ const FACE_KEYS: &[(&str, &str)] = &[
     ("semi", "semi"),
     ("ignore", "ignore"),
     ("material", "medium"),
+    ("nd", "nd"),
+    ("vd", "vd"),
+    ("dpgf", "dpgf"),
     ("coating", "coating"),
     ("aperture", "aperture"),
 ];

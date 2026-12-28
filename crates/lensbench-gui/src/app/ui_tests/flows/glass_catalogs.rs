@@ -363,3 +363,85 @@ fn flow_model_glass_is_edited_one_number_at_a_time() {
     assert_eq!(medium(&d), json!(g.name));
     undo(&mut d);
 }
+
+/// モデルガラスの数ごとの「状態ごとに変える」と「V」: 状態の表で打った nd はその状態だけに入り（ほかの数は基本のまま）、
+/// 変数はその数だけが足される。材料のセルの右クリックには 3 つの数が出る
+#[test]
+fn flow_model_glass_numbers_vary_one_at_a_time() {
+    let model = json!({"n": 1.8515, "v": 40.78228997348117});
+    let v = json!({
+        "format": "lensbench-project", "format_version": 2, "name": "model glass",
+        "wavelengths": [{"um": 0.5875618}], "aperture": {"type": "epd", "value": 4},
+        "fields": {"type": "angle", "points": [[0, 0]]},
+        "blocks": [
+            {"type": "lens", "id": "L1", "source": {"surfaces": [
+                {"radius": 100, "semi": 12.7, "t": 4, "medium": model},
+                {"radius": -100, "semi": 12.7}]}},
+            {"type": "air", "t": 80}
+        ],
+        "states": [{"name": "A"}, {"name": "B"}]
+    });
+    let mut d = open_with_glasses("model glass per state", &v);
+    let j = (d.app().c.d.sys.ld_rows.iter())
+        .position(|r| r.material.starts_with("1.8515"))
+        .unwrap();
+    let cell = format!("Surface {j} Material");
+    let c = cell.clone();
+    d.press_where("the material cell", move |l| l == c);
+    d.settle();
+    d.press_where("the mark of nd", |l| {
+        l.starts_with("Change per state: ") && l.ends_with(" nd")
+    });
+    d.press_where("row 1 of B", |l| l == "Row 1 B" || l == "Row 1 ▶ B");
+    d.type_cell("1.7");
+    let set = |d: &Drive| {
+        let p = d.app().c.d.doc.truth_ref();
+        serde_json::to_value(&p.states[1].set["L1"]).unwrap()
+    };
+    assert_eq!(
+        set(&d)["surface_edits"],
+        json!([{"surface": 0, "set": {"nd": 1.7}}]),
+        "{}",
+        d.app().c.d.status.text
+    );
+    let block = d.block_of("L1")["source"]["surfaces"][0]["medium"].clone();
+    assert_eq!(block, model);
+
+    let vars = |d: &Drive| {
+        let v = &d.app().c.d.p.opt.vars;
+        v.iter().map(|v| v.name.clone()).collect::<Vec<_>>()
+    };
+    d.press("Lens Data");
+    let c = cell.clone();
+    d.press_where("the material cell", move |l| l == c);
+    d.settle();
+    let was = vars(&d).len();
+    d.press_where("the variable of nd", |l| {
+        l.starts_with("Make an optimization variable") && l.contains("nd")
+    });
+    d.settle();
+    let now = vars(&d);
+    assert_eq!(now.len(), was + 1, "{now:?}");
+    assert!(now[was].ends_with(".nd"), "{now:?}");
+    d.right_click(&cell);
+    for k in ["nd", "vd", "dpgf"] {
+        let item = format!("Make an optimization variable ({j}.{k})");
+        assert!(d.shown(&item), "{item}: {:?}", d.labels());
+    }
+    // 足した変数で回して、結果を入れる
+    d.h.key_press(egui::Key::Escape);
+    d.settle();
+    d.menu(&["Run", "Optimize"]);
+    d.press_run();
+    assert_eq!(d.run(RunKind::Optimize).error(), None);
+    d.press("Apply");
+    let medium = d.block_of("L1")["source"]["surfaces"][0]["medium"].clone();
+    assert!(
+        medium["n"] != model["n"] && medium["v"] == model["v"],
+        "{medium}"
+    );
+    assert_eq!(
+        set(&d)["surface_edits"],
+        json!([{"surface": 0, "set": {"nd": 1.7}}])
+    );
+}

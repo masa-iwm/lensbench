@@ -3,6 +3,7 @@
 use crate::dls_spec::{VarDef, VarSpec};
 use crate::var_link::{numbered, own_bounds, var_at, Place};
 use lensbench_core::param::Kind;
+use lensbench_core::pickup::Pickup;
 use lensbench_core::{Error, Result, System};
 use lensbench_optim::{Problem, Var};
 
@@ -42,8 +43,8 @@ fn named_places(configs: &[System], d: &VarDef) -> Result<Vec<Place>> {
 }
 
 /// ブロックの面の変数 `ブロック:面.種類`（[`crate::dls_spec::OptimizeParams::problem_with`]）: 効く構成のうち、そのブロックの面が通る
-/// すべての面に、光の向きの符号を合わせて同じ値を当てる。種類は面の形（c・r・k・非球面・Zernike の係数）と、ブロックの中の厚さ t（最後の面の後の
-/// 厚さは後の空気のブロックの `id.t`）
+/// すべての面に、光の向きの符号を合わせて同じ値を当てる。種類は面の形（c・r・k・非球面・Zernike の係数）、ブロックの中の厚さ t（最後の面の後の
+/// 厚さは後の空気のブロックの `id.t`）、面の後のモデルガラスの数（nd・vd・dpgf）
 pub(crate) fn face_places(
     configs: &[System],
     spans: &[Vec<lensbench_project::BlockSpans>],
@@ -82,6 +83,21 @@ pub(crate) fn face_places(
         for j in js {
             // 往復の 2 回目からの面は最初の面のピックアップ（展開がつなぐ）なので、最初の面に当てれば従う
             let q = s.param(&format!("{j}.{kind}"))?;
+            // モデルガラスの数は面の後の媒質のもの: 復路では 1 つ前に通る面にある。材料のピックアップの先は元の面に従う
+            if q.kind.is_model_glass() {
+                let g = match in_back(sp, block, j) {
+                    false => Some(j),
+                    true => (0..j).rev().find(|&g| !s.surfaces[g].is_coord_break()),
+                };
+                let own = |g: &usize| {
+                    let picked = |x: &Pickup| x.dst == *g && x.what == Kind::Dn;
+                    !s.surfaces[*g].is_mirror() && !s.pickups.iter().any(picked)
+                };
+                if let Some(g) = g.filter(own) {
+                    at.push(Place::of(c, s, s.param(&format!("{g}.{kind}"))?));
+                }
+                continue;
+            }
             let pk = if q.kind == Kind::Radius {
                 Kind::Curv
             } else {
@@ -105,13 +121,12 @@ pub(crate) fn face_places(
                     | Kind::Thick
             ) {
                 return Err(Error::Invalid(format!(
-                    "variable {name}: a block face variable takes a surface shape (c, r, k, aspheric or Zernike terms) or the thickness inside the block (t)"
+                    "variable {name}: a block face variable takes a surface shape (c, r, k, aspheric or Zernike terms), the thickness inside the block (t), or a number of a model glass (nd, vd, dpgf)"
                 )));
             }
             let to = Place::of(c, s, q);
             // 裏から通る面の形は、表から通るときと符号が逆（厚さは往路の 1 回だけなので、ここには来ない）
-            let back = (sp.iter().filter(|b| b.id == block))
-                .any(|b| b.back.iter().any(|r| r[0] <= j && j <= r[1]));
+            let back = in_back(sp, block, j);
             let shape = !matches!(q.kind, Kind::Conic | Kind::Thick);
             at.push(if back && shape { to.flipped() } else { to });
         }
@@ -139,6 +154,11 @@ pub(crate) fn face_places(
     }
     at.append(&mut off);
     Ok(at)
+}
+
+/// 面 j がブロック block の復路の面か
+fn in_back(sp: &[lensbench_project::BlockSpans], block: &str, j: usize) -> bool {
+    (sp.iter().filter(|b| b.id == block)).any(|b| b.back.iter().any(|r| r[0] <= j && j <= r[1]))
 }
 
 /// 変数 d が構成ごとに指す所
@@ -208,7 +228,7 @@ pub fn split_by_value(
 
 /// 構成ごとに分けた変数（[`split_by_value`]。同じ名前で並ぶ）が、違う値 x0 から同じ値 x に着いたときの注意: 評価関数に構成を
 /// 分ける物（構成ごとの焦点距離の目標など）が無く、ズームなら全部の状態が同じ位置になっている
-pub fn merged_notes(names: &[String], x0: &[f64], x: &[f64]) -> Vec<String> {
+pub(crate) fn merged_notes(names: &[String], x0: &[f64], x: &[f64]) -> Vec<String> {
     let spread = |name: &String, v: &[f64]| {
         let of = (names.iter().zip(v)).filter(|(n, _)| *n == name);
         let (lo, hi) = of.fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), (_, x)| {

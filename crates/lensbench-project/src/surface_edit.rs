@@ -42,6 +42,9 @@ pub const SET_KEYS: &[&str] = &[
     "t",
     "dn",
     "disp",
+    "nd",
+    "vd",
+    "dpgf",
     "aperture",
     "density",
     "before",
@@ -235,6 +238,10 @@ pub fn set_to_fields(
             ("ignore", Value::Null) => {
                 out.insert(k.clone(), json!(false));
             }
+            // モデルガラスの数だけを変える（ほかの数は、面の媒質のまま）
+            ("nd" | "vd" | "dpgf", _) => {
+                out.insert(k.clone(), json!(num(k, v)?));
+            }
             ("chip" | "dn" | "disp", Value::Null) => {
                 out.insert(k.clone(), json!(0.0));
             }
@@ -419,7 +426,8 @@ pub fn fields_to_set(
                 let o = v.as_u64().ok_or("cb_order: 0 or 1")?;
                 out.entry("coordinate_break").or_insert_with(|| json!({}))["order"] = json!(o);
             }
-            "coating" | "comment" | "ignore" | "chip" | "dn" | "disp" | "aperture" | "density" => {
+            "coating" | "comment" | "ignore" | "chip" | "dn" | "disp" | "nd" | "vd" | "dpgf"
+            | "aperture" | "density" => {
                 out.insert(k.clone(), v.clone());
             }
             // 面のデータの前後の傾き偏心（系の面の形）

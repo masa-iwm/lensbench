@@ -275,8 +275,13 @@ fn check_states(p: &Project) -> R<()> {
                     named.push((surface, field));
                 }
             }
-            let left =
-                (b.edits().into_iter()).find(|e| !named.contains(&(e.surface, e.field.clone())));
+            // 状態の媒質は、基本のモデルガラスの数の上書きも替える
+            let has = |e: &crate::elem::SurfEdit| {
+                named.contains(&(e.surface, e.field.clone()))
+                    || crate::elem::MODEL_NUMS.contains(&e.field.as_str())
+                        && named.contains(&(e.surface, "material".to_string()))
+            };
+            let left = b.edits().into_iter().find(|e| !has(e));
             if let Some(e) = left {
                 let (coordbrk, set) = crate::face_items::edit_set(&e)?;
                 let key = set.keys().next().map_or(e.field.as_str(), String::as_str);

@@ -39,6 +39,18 @@ fn same_items(a: &[SurfEdit], b: &[SurfEdit]) -> bool {
             .all(|e| same(find(b, e.surface, &e.field), Some(&e.value)))
 }
 
+/// 状態 n の上書きの並びにある、要素 id の面 surface の値 field（基本から受け継いだものも）
+pub(crate) fn state_face(
+    p: &lensbench_project::Project,
+    n: &str,
+    id: &str,
+    surface: usize,
+    field: &str,
+) -> Option<Value> {
+    let set = p.states.iter().find(|s| s.name == n)?.set.get(id)?;
+    find(&items_of(set.get("surface_edits")?), surface, field).cloned()
+}
+
 /// 状態 n が要素 id の面 surface の値 field に、基本の上書きと違う自分の値を持つか（状態の並びは基本の並びから始めるので、
 /// 基本と同じ値は受け継いだもので、状態の値でない）
 pub(crate) fn owns_face(
@@ -48,10 +60,8 @@ pub(crate) fn owns_face(
     surface: usize,
     field: &str,
 ) -> bool {
-    let own = (p.states.iter().find(|s| s.name == n))
-        .and_then(|s| s.set.get(id)?.get("surface_edits"))
-        .map(items_of);
-    let own = own.as_ref().and_then(|v| find(v, surface, field));
+    let own = state_face(p, n, id, surface, field);
+    let own = own.as_ref();
     own.is_some() && {
         let b = lensbench_project::doc_ops::find_block(&p.blocks, id);
         let base = b.map(|b| b.edits()).unwrap_or_default();
@@ -77,6 +87,7 @@ pub fn state_changes_shape(
         "c" | "r" | "radius" => owns("r"),
         "k" | "conic" => owns("k") || owns("conic") || owns("shape"),
         "t" => owns("t"),
+        "nd" | "vd" | "dpgf" => owns(kind) || owns("material"),
         _ => ["asph", "shape", "toroid"].into_iter().any(owns),
     }
 }
@@ -107,18 +118,31 @@ pub fn state_face_ops(
         // 状態の並びが無ければ基本の値のまま
         (None, None) => return Some(Vec::new()),
     };
-    list.retain(|e| !(e.surface == surface && e.field == field));
+    // 基本の値に戻すときは、その欄だけを戻す
+    let gone = |old: &str| match value.is_some() {
+        true => super::write_face::replaced(field, old),
+        false => old == field,
+    };
+    list.retain(|e| !(e.surface == surface && gone(&e.field)));
     match value {
         Some(value) => list.push(SurfEdit {
             surface,
             field: field.into(),
             value,
         }),
-        None => list.extend(
-            base.iter()
-                .find(|e| e.surface == surface && e.field == field)
-                .cloned(),
-        ),
+        // 材料を戻すときは、基本がモデルガラスの数だけを変えていればその数も
+        None => {
+            let back = |e: &&SurfEdit| {
+                e.surface == surface && super::write_face::replaced(field, &e.field)
+            };
+            for e in base.iter().filter(back) {
+                if find(&list, surface, &e.field).is_none() {
+                    // 媒質は、状態に残るモデルガラスの数より前に（後に書くと打ち消す）
+                    let at = if e.field == "material" { 0 } else { list.len() };
+                    list.insert(at, e.clone());
+                }
+            }
+        }
     }
     let v = if same_items(&list, &base) {
         Value::Null

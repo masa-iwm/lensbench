@@ -3,7 +3,7 @@
 use std::collections::{BTreeSet, HashMap};
 
 use lensbench_docedit::doc_view::DocView;
-use lensbench_docedit::elem::{place_fields, ElemKind};
+use lensbench_docedit::elem::{place_fields, ElemKind, MODEL_NUMS};
 use lensbench_docedit::face_edit::{block_sign, with_sign};
 use lensbench_docedit::face_items::CB_FIELD;
 use lensbench_gui_base::i18n::tr;
@@ -13,7 +13,7 @@ use serde_json::Value;
 use super::{face_val, row_addable, Face, Id, Item, McRead, RowNow, Solved, SurfNo, Val};
 use crate::lens_data::{
     elem_spans, face_value, glass_thickness, mc_field, solved_by, solved_reason, BlockSpans, Built,
-    Col, Row,
+    Col, MatKind, Row,
 };
 
 /// 要素の id・要素の中の番号 → 系の面
@@ -123,14 +123,18 @@ impl SysFaces {
     /// 要素の最後の面の後ろの媒質、光束が来た道を戻るミラーの後ろの媒質と厚み、光束が中で折り返す要素の媒質と厚み。今の系に無い面は分からないので None
     pub fn refused(&self, rows: &[Row], it: &Item) -> Option<String> {
         let (j, field) = self.place(it)?;
-        if let (Item::Face(f), "t" | "material") = (it, field) {
+        let model = MODEL_NUMS.contains(&field);
+        if model && MatKind::of(&rows.get(j)?.material) != MatKind::Model {
+            return Some(tr("Only a material written as nd and νd has this value").into());
+        }
+        if let (Item::Face(f), true) = (it, model || matches!(field, "t" | "material")) {
             if self.turned.contains(&f.id) {
                 return Some(tr("The thickness and material of this lens can't be changed while the beam turns back inside it (change the lens itself)").into());
             }
             if self.returns.contains(&j) {
                 return Some(tr("The beam goes back the way it came at this mirror, so the thickness and medium after it are those of the gap in front of it").into());
             }
-            if field == "material"
+            if field != "t"
                 && self.back.contains(&f.id)
                 && self.surf_no(&f.id, f.surf + 1, false).is_none()
             {

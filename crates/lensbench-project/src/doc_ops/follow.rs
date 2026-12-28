@@ -5,13 +5,21 @@ use crate::model::{block_id, Block};
 use serde_json::{json, Map, Value};
 
 /// 面の上書きの 1 項目の鍵（面か座標ブレークの番号と、面の鍵）
-type Key = (Option<u64>, Option<u64>, String);
+pub(super) type Key = (Option<u64>, Option<u64>, String);
 
-/// 面の上書きの並びを項目に開く（書いた順）
-fn items(list: &Value) -> Vec<(Key, Value)> {
+/// 面の媒質がモデルガラスのとき、その数だけを変える鍵
+pub(super) const MODEL_NUMS: [&str; 3] = ["nd", "vd", "dpgf"];
+
+/// 面の上書きの並びを項目に開く（書いた順。後の媒質の上書きが打ち消した、前のモデルガラスの数は除く）
+pub(super) fn items(list: &Value) -> Vec<(Key, Value)> {
     let mut out = Vec::new();
     for e in list.as_array().into_iter().flatten() {
         let at = (e["surface"].as_u64(), e["coordinate_break"].as_u64());
+        if e["set"].get("medium").is_some() {
+            out.retain(|((s, c, k), _): &(Key, Value)| {
+                !((*s, *c) == at && MODEL_NUMS.contains(&k.as_str()))
+            });
+        }
         for (k, x) in e["set"].as_object().into_iter().flatten() {
             out.push(((at.0, at.1, k.clone()), x.clone()));
         }
@@ -20,7 +28,7 @@ fn items(list: &Value) -> Vec<(Key, Value)> {
 }
 
 /// 項目を面の上書きの並びに戻す（同じ面の項目は最初に出た所にまとめる）
-fn build(items: &[(Key, Value)]) -> Value {
+pub(super) fn build(items: &[(Key, Value)]) -> Value {
     let mut out: Vec<Value> = Vec::new();
     let mut at: Vec<(Option<u64>, Option<u64>)> = Vec::new();
     for ((s, c, k), x) in items {
@@ -103,9 +111,18 @@ pub fn follow_base_edits(v: &mut Value, id: &str, old: &Value, new: &Value) {
             continue;
         };
         let mut s = items(list);
+        // 状態が自分の媒質を持つ面（項目を合わせる前の並びで見る）
+        let own: Vec<(Option<u64>, Option<u64>)> = (s.iter())
+            .filter(|(k, x)| k.2 == "medium" && !same(Some(x), find(&om, k)))
+            .map(|(k, _)| (k.0, k.1))
+            .collect();
         for k in &keys {
             let (ov, nv) = (find(&om, k), find(&nm, k));
             if same(ov, nv) {
+                continue;
+            }
+            // 状態が自分の媒質を持つ面に、基本のモデルガラスの数は当てない
+            if MODEL_NUMS.contains(&k.2.as_str()) && own.contains(&(k.0, k.1)) {
                 continue;
             }
             let pos = s.iter().position(|(x, _)| x == k);

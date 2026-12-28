@@ -4,6 +4,7 @@
 use super::doc_look::{glass, root, system};
 use lensbench_core::surface::Surface;
 use lensbench_docedit::doc_edit::{face_copy_ops, face_count_ops, face_ops, write_back_ops};
+use lensbench_docedit::elem::state_face_ops;
 use lensbench_docedit::face_edit::FaceWrite;
 use lensbench_docedit::reshape::reshape_doc;
 use lensbench_project::{doc_ops, Project};
@@ -163,6 +164,30 @@ fn values_a_state_owns_are_written_to_the_state() {
         assert_eq!(faces(&q, None)[0].c, 1.0 / 45.0);
         assert_eq!(faces(&q, Some("back"))[0].c, 1.0 / 66.0);
     }
+}
+
+/// モデルガラスの数: 状態が持つ数はその状態だけ、ほかの数は基本へ。状態が数だけを持つ面に材料を丸ごと打つと、状態の材料に
+/// なる。状態が材料を持つ面の数は、その材料の数
+#[test]
+fn model_glass_numbers_go_where_they_are_owned() {
+    let base = |own: Value| {
+        let mut v = serde_json::to_value(doc(false, json!({}))).unwrap();
+        v["blocks"][2]["source"]["surfaces"][0]["medium"] = json!({ "n": 1.6, "v": 40 });
+        v["states"][1]["set"]["K"] = json!({ "surface_edits": [{ "surface": 0, "set": own }] });
+        Project::from_json(&v.to_string()).unwrap()
+    };
+    let mats = |q: &Project| [None, Some("back")].map(|st| faces(q, st)[0].mat.name());
+    let nd = base(json!({ "nd": 1.7 }));
+    assert_eq!(mats(&nd), ["1.6,40", "1.7,40"]);
+    let q = |p: &Project, key: &str, v: Value| mats(&write(p, Some("back"), 0, key, v));
+    assert_eq!(q(&nd, "nd", json!(1.75)), ["1.6,40", "1.75,40"]);
+    assert_eq!(q(&nd, "vd", json!(50.0)), ["1.6,50", "1.7,50"]);
+    assert_eq!(q(&nd, "material", json!("1.8,30")), ["1.6,40", "1.8,30"]);
+    let own = base(json!({ "medium": { "n": 1.7, "v": 45 } }));
+    assert_eq!(q(&own, "vd", json!(50.0)), ["1.6,40", "1.7,50"]);
+    // 基本を見て打つ数は、状態が持たない数だけ状態にも効く
+    let p = write(&nd, None, 0, "nd", json!(1.65));
+    assert_eq!(mats(&p), ["1.65,40", "1.7,40"]);
 }
 
 /// 続けて打つ値（貼り付け）は、状態の値と基本の値が混ざっても、どれも打った値になる
@@ -395,4 +420,113 @@ fn reversing_turns_the_shown_orientation() {
             assert_eq!(shown(&turn(&p, st)), [!reversed; 3], "{st:?}");
         }
     }
+}
+
+/// 基本の材料をモデルガラスでなくすと、数だけを変えていた状態には、それまでの材料が状態の値として残る（基本を見て打っても、
+/// 基本が材料を上書きしていても、反転した玉でも）。基本をモデルガラスに替える間は、数だけの上書きのまま
+#[test]
+fn a_real_glass_in_the_base_keeps_the_model_glass_of_a_state() {
+    let mats = |q: &Project, j: usize| [None, Some("back")].map(|st| faces(q, st)[j].mat.name());
+    for reversed in [false, true] {
+        for over in [false, true] {
+            let mut v = serde_json::to_value(doc(reversed, json!({}))).unwrap();
+            // 光の通る順で面 1 の後の媒質
+            let k = usize::from(!reversed);
+            let model = json!({ "n": 1.6, "v": 40, "dpgf": 0.01 });
+            let mut own = vec![json!({ "surface": 1, "set": { "nd": 1.7 } })];
+            if over {
+                let e = json!({ "surface": 1, "set": { "medium": model } });
+                v["blocks"][2]["surface_edits"] = json!([e.clone()]);
+                own.insert(0, e);
+            } else {
+                v["blocks"][2]["source"]["surfaces"][k]["medium"] = model;
+            }
+            v["states"][1]["set"]["K"] = json!({ "surface_edits": own });
+            let p = Project::from_json(&v.to_string()).unwrap();
+            assert_eq!(
+                mats(&p, 1),
+                ["1.6,40,0.01", "1.7,40,0.01"],
+                "{reversed} {over}"
+            );
+            let q = write(&p, None, 1, "material", json!("N-LAK9"));
+            assert_eq!(mats(&q, 1), ["N-LAK9", "1.7,40,0.01"], "{reversed} {over}");
+            let q = write(&p, None, 1, "material", json!("1.62,50"));
+            assert_eq!(mats(&q, 1), ["1.62,50", "1.7,50"], "{reversed} {over}");
+        }
+    }
+}
+
+/// 状態の材料を基本に戻すと、基本がモデルガラスの数だけを変えている面でも、基本と同じ材料になる
+#[test]
+fn a_state_material_goes_back_to_the_changed_numbers_of_the_base() {
+    let edits = json!([{ "surface": 0, "set": { "nd": 1.65 } }]);
+    let mut v =
+        serde_json::to_value(doc(false, json!({ "surface_edits": edits.clone() }))).unwrap();
+    v["blocks"][2]["source"]["surfaces"][0]["medium"] = json!({ "n": 1.6, "v": 40 });
+    v["states"][1]["set"] = json!({});
+    let p = Project::from_json(&v.to_string()).unwrap();
+    let mats = |q: &Project| [None, Some("back")].map(|st| faces(q, st)[0].mat.name());
+    let set = |p: &Project, x: Option<Value>| {
+        let ops = state_face_ops(p, "back", "K", 0, "material", x).unwrap();
+        doc_ops::apply(p, &ops).unwrap()
+    };
+    let q = set(&p, Some(json!("1.8,30")));
+    assert_eq!(mats(&q), ["1.65,40", "1.8,30"]);
+    let q = set(&q, None);
+    assert_eq!(mats(&q), ["1.65,40", "1.65,40"]);
+    assert!(q.states[1].set.is_empty(), "{:?}", q.states[1].set);
+    // 状態の材料は、基本が数だけを変えても変わらない。その形の文書は開ける
+    let mut v = serde_json::to_value(&p).unwrap();
+    v["blocks"][2]
+        .as_object_mut()
+        .unwrap()
+        .remove("surface_edits");
+    v["states"][1]["set"] = json!({ "K": { "surface_edits": [
+        { "surface": 0, "set": { "medium": { "n": 1.8, "v": 30 } } }] } });
+    let bare = Project::from_json(&v.to_string()).unwrap();
+    let ops = [doc_ops::DocOp::SetBlock {
+        block: "K".into(),
+        fields: serde_json::Map::from_iter([("surface_edits".to_string(), edits)]),
+    }];
+    let q = doc_ops::apply(&bare, &ops).unwrap();
+    assert_eq!(mats(&q), ["1.65,40", "1.8,30"]);
+    let v = serde_json::to_value(&q).unwrap();
+    lensbench_docedit::doc_open::open(&v, &root()).unwrap();
+}
+
+/// 材料とモデルガラスの数を 1 つの上書きに両方書いた面: 状態が受け継いだ数は、基本の材料を替えると一緒に替わる。状態の数は、
+/// 書いた順によらず、ほかの値を書いても材料を基本に戻しても残る
+#[test]
+fn a_material_and_its_numbers_in_one_edit() {
+    let mats = |q: &Project| [None, Some("back")].map(|st| faces(q, st)[0].mat.name());
+    let glass = |n: f64, v: f64| json!({ "n": n, "v": v });
+    let make = |base: Value, own: Value| {
+        let mut v = serde_json::to_value(doc(false, json!({}))).unwrap();
+        v["blocks"][2]["surface_edits"] = json!([{ "surface": 0, "set": base }]);
+        v["states"][1]["set"] = json!({ "K": { "surface_edits": [{ "surface": 0, "set": own }] } });
+        Project::from_json(&v.to_string()).unwrap()
+    };
+    let both = json!({ "medium": glass(1.7, 30.0), "nd": 1.66 });
+    let mut own = both.clone();
+    own["radius"] = json!(33);
+    let p = make(both, own);
+    assert_eq!(mats(&p), ["1.66,30", "1.66,30"]);
+    for (m, name) in [(glass(1.62, 50.0), "1.62,50"), (json!("F2"), "F2")] {
+        let edits = json!([{ "surface": 0, "set": { "medium": m } }]);
+        let ops = [doc_ops::DocOp::SetBlock {
+            block: "K".into(),
+            fields: serde_json::Map::from_iter([("surface_edits".to_string(), edits)]),
+        }];
+        assert_eq!(mats(&doc_ops::apply(&p, &ops).unwrap()), [name, name]);
+    }
+    let set = |p: &Project, key: &str, x: Option<Value>| {
+        let ops = state_face_ops(p, "back", "K", 0, key, x).unwrap();
+        doc_ops::apply(p, &ops).unwrap()
+    };
+    let base = json!({ "medium": glass(1.6, 40.0) });
+    let p = make(base, json!({ "nd": 1.55, "medium": glass(1.7, 30.0) }));
+    assert_eq!(mats(&p), ["1.6,40", "1.55,30"]);
+    let q = set(&p, "r", Some(json!(33.0)));
+    assert_eq!(mats(&q), ["1.6,40", "1.55,30"]);
+    assert_eq!(mats(&set(&q, "material", None)), ["1.6,40", "1.55,40"]);
 }

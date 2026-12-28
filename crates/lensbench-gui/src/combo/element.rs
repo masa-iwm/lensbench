@@ -198,7 +198,7 @@ fn placement(ui: &mut Ui, d: &mut ElemDoc, cx: &ElemCx) {
                 hint: &r.hint,
                 empty: tr("Air"),
             };
-            crate::glass_edit::material(ui, &mut d.medium, &look, |_| ());
+            crate::glass_edit::material(ui, &mut d.medium, &look, |_| (), &mut |_, _| ());
         }
     });
 }

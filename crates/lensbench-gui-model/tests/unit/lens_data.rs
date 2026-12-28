@@ -178,10 +178,21 @@ fn variables_of_the_selected_rows() {
     let rows = [row(inf, inf), row(20.0, 3.0), row(inf, 5.0), row(-9.0, 1.0)];
     let ro = |k: usize, _: Col| (k == 3).then(|| "locked".to_string());
     let of = |j, col, sel: &[usize]| var_names(&rows, (j, col), sel, &ro);
-    assert_eq!(of(1, Col::T, &[0, 1, 2, 3]), ["1.t", "2.t"]);
-    assert_eq!(of(1, Col::R, &[0, 1, 2, 3]), ["1.r"]);
-    assert_eq!(of(2, Col::T, &[0, 1]), ["2.t"]);
+    assert_eq!(of(1, Col::T, &[0, 1, 2, 3]), [["1.t", "2.t"]]);
+    assert_eq!(of(1, Col::R, &[0, 1, 2, 3]), [["1.r"]]);
+    assert_eq!(of(2, Col::T, &[0, 1]), [["2.t"]]);
     assert!(of(1, Col::Material, &[1, 2]).is_empty());
+    // モデルガラスの材料は数ごと（選んだ行のうちモデルガラスだけ）
+    let mut glass = rows.clone();
+    for (k, m) in [(1, "1.6,40"), (2, "N-BK7"), (3, "1.7,30,0.01")] {
+        glass[k].material = m.into();
+    }
+    let nums = |sel: &[usize], ro: &dyn Fn(usize, Col) -> Option<String>| {
+        var_names(&glass, (1, Col::Material), sel, ro)
+    };
+    assert_eq!(nums(&[1, 2, 3], &ro), [["1.nd"], ["1.vd"], ["1.dpgf"]]);
+    let all = nums(&[1, 2, 3], &|_, _| None);
+    assert_eq!(all[0], ["1.nd", "3.nd"]);
     assert!(of(1, Col::Semi, &[1]).is_empty());
 }
 
@@ -547,7 +558,7 @@ fn changing_the_kind_of_a_material_keeps_its_values() {
     );
 }
 
-/// 何行か選んで 1 つの数を変えると、直接指定の行のその数だけが変わる。種類・名前を変えると全部の行が同じ材料になる
+/// 何行か選んで 1 つの数を変えると、直接指定の行のその数だけが変わる（中の面には、その数だけを書く）。種類・名前を変えると全部の行が同じ材料になる
 #[test]
 fn a_number_changes_only_that_number_in_the_selected_rows() {
     let row = |m: &str| Row {
@@ -559,6 +570,7 @@ fn a_number_changes_only_that_number_in_the_selected_rows() {
         let acts = material_acts(&rows, 0, t, num, sel).into_iter();
         acts.map(|a| match a {
             Act::Edit { j, value, .. } => (j, value.as_str().unwrap().to_string()),
+            Act::Fields { j, fields } => (j, serde_json::to_string(&fields).unwrap()),
             a => panic!("{a:?}"),
         })
         .collect()
@@ -566,7 +578,7 @@ fn a_number_changes_only_that_number_in_the_selected_rows() {
     let all = [0, 1, 2, 3];
     assert_eq!(
         of("1.55,60", Some(0), &all),
-        [(0, "1.55,60".into()), (2, "1.55,40,0.01".into())]
+        [(0, "1.55,60".into()), (2, r#"{"nd":1.55}"#.into())]
     );
     // νd を 0 にすると種類は「屈折率だけ」に変わるが、空気・ガラスの行と、ほかの行の nd はそのまま
     assert_eq!(

@@ -110,7 +110,7 @@ impl View {
     }
 
     /// 面 j の列 col の右クリックで最適化の変数にする値（選んだ行の全部）
-    fn var_names(&self, c: &Ctx, j: usize, col: Col) -> Vec<String> {
+    fn var_names(&self, c: &Ctx, j: usize, col: Col) -> Vec<Vec<String>> {
         var_names(c.rows, (j, col), &self.selected, &|k, col| {
             self.cell_ro(c, k, col)
         })
@@ -596,6 +596,7 @@ fn material_settings(ui: &mut Ui, c: &Ctx, j: usize, sel: &[usize]) -> Vec<Act> 
     };
     let mut t = r.material.clone();
     let mut num = None;
+    let mut acts = Vec::new();
     fields::section(ui, "surf-material", tr("Material"), true, |ui| {
         let why = fixed(j);
         if let Some(why) = &why {
@@ -610,16 +611,31 @@ fn material_settings(ui: &mut Ui, c: &Ctx, j: usize, sel: &[usize]) -> Vec<Act> 
                 empty: tr("Air"),
             };
             let mark = |ui: &mut Ui| crate::state_table::mark::face(ui, "material");
-            num = crate::glass_edit::material(ui, &mut t, &look, mark);
+            // モデルガラスの数ごとの印（状態ごとの値・最適化の変数）
+            let mut num_mark = |ui: &mut Ui, n: &MatNum| {
+                let Some(field) = n.field(&r.material) else {
+                    return;
+                };
+                crate::state_table::mark::face(ui, field);
+                let names = vec![format!("{j}.{field}")];
+                let tip = make_vars(&names);
+                let b = ui.small_button("V").on_hover_text(&tip);
+                let b = b.accessible_name(&tip);
+                if b.clicked() {
+                    acts.push(Act::OptVar(names));
+                }
+            };
+            num = crate::glass_edit::material(ui, &mut t, &look, mark, &mut num_mark);
         });
     });
     if t == r.material {
-        return Vec::new();
+        return acts;
     }
     let sel: Vec<usize> = (sel.iter().copied())
         .filter(|&k| k == j || !c.rows[k].is_cb() && fixed(k).is_none())
         .collect();
-    material_acts(c.rows, j, &t, num, &sel)
+    acts.extend(material_acts(c.rows, j, &t, num, &sel));
+    acts
 }
 
 /// 右の設定の、選んだ面の詳細（開口・傾き偏心・形のデータ・全項目）。表で何行か選んでいれば、変えた値は選んだ行

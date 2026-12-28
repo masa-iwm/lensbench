@@ -61,7 +61,8 @@ fn step(s: &System, p: Param) -> f64 {
         Kind::Curv => 2e-5,
         Kind::Conic => 2e-2,
         Kind::Asph(i) => 1e-4 / 10f64.powi(2 * i as i32 + 2),
-        Kind::Dn | Kind::Disp => 1e-4,
+        Kind::Dn | Kind::Disp | Kind::ModelNd => 1e-4,
+        Kind::ModelVd => 5e-2,
         Kind::Radius => 2e-2,
         Kind::Zern(_) => 1e-5,
         _ => 1e-3,
@@ -178,6 +179,26 @@ fn tilted_folded_infinite() {
         check(name, &s, 1, s.primary, s.image(), &p);
         check(&format!("{name} 波長 0"), &s, 2, 0, s.image(), &p);
     }
+}
+
+/// モデルガラスの nd・νd・ΔPgF（dn・disp・nd のずれがある面、鏡の前、材料のピックアップの元も）
+#[test]
+fn model_glass_numbers() {
+    let mut s = load("C1");
+    s.set_material(1, "1.62,36.4,0.01").unwrap();
+    s.set_material(3, "1.52,60").unwrap();
+    s.edit(|p| {
+        p.surfaces[1].disp = 0.05;
+        p.surfaces[3].dnd = 0.002;
+        Ok(())
+    })
+    .unwrap();
+    let p = ps(&s, &["1.nd", "1.vd", "1.dpgf", "3.nd", "3.vd", "3.dpgf"]);
+    for w in 0..s.wavelengths.len() {
+        check(&format!("model glass {w}"), &s, 1, w, s.image(), &p);
+    }
+    // カタログのガラスには無い
+    assert!(s.get_param(s.param("5.nd").unwrap()).is_err());
 }
 
 /// Zernike・Grid Sag の面: 形の係数・Zernike の項の係数・基準の面・間隔

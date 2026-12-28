@@ -284,7 +284,7 @@ pub fn override_fields(col: Col) -> &'static [&'static str] {
         Col::Comment => &["comment"],
         Col::R => &["r", "c"],
         Col::T => &["t"],
-        Col::Material => &["material"],
+        Col::Material => &["material", "nd", "vd", "dpgf"],
         Col::Coating => &["coating"],
         Col::Semi => &["semi", "semi_auto"],
         Col::Chip => &["chip"],
@@ -317,7 +317,7 @@ pub fn solved_by(row: &Row, key: &str) -> Option<(char, String)> {
         "r" | "c" => Col::R,
         "semi" => Col::Semi,
         "k" => Col::Conic,
-        "material" => Col::Material,
+        "material" | "nd" | "vd" | "dpgf" => Col::Material,
         "coating" => Col::Coating,
         _ => return None,
     };

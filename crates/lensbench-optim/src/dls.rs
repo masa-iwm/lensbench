@@ -389,6 +389,13 @@ impl Problem {
                         invalid!("variable {q}: {} is not a variable", p.name());
                     }
                     s.check_param(p)?;
+                    if p.kind.is_model_glass() {
+                        s.get_param(p)?;
+                        let j = p.index();
+                        if s.pickups.iter().any(|q| q.dst == j && q.what == Kind::Dn) {
+                            invalid!("variable {q}: the material of surface {j} is a pickup (use the source surface)");
+                        }
+                    }
                     any = true;
                 }
             }

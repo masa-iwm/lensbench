@@ -4,6 +4,7 @@
 
 mod diff;
 mod follow;
+mod model_nums;
 pub use follow::{find_block, follow_base_edits};
 mod states;
 
@@ -644,6 +645,13 @@ fn place(
 }
 
 fn one(v: &mut Value, op: &DocOp) -> Result<(), String> {
+    // モデルガラスの数だけを変えている状態があれば、変える前の状態の並び
+    let nums = match op {
+        DocOp::SetBlock { block, .. } if model_nums::any(&v["states"], block) => {
+            Some(v["states"].clone())
+        }
+        _ => None,
+    };
     let Value::Array(blocks) = &mut v["blocks"] else {
         return Err("the project has no blocks".into());
     };
@@ -653,6 +661,7 @@ fn one(v: &mut Value, op: &DocOp) -> Result<(), String> {
                 return Err(format!("set_block can't change {k}"));
             }
             let (list, i) = find(blocks, block).ok_or_else(|| format!("no block {block}"))?;
+            let was = nums.as_ref().map(|_| list[i].clone());
             let o = list[i]
                 .as_object_mut()
                 .ok_or_else(|| format!("block {block} is not an object"))?;
@@ -666,8 +675,12 @@ fn one(v: &mut Value, op: &DocOp) -> Result<(), String> {
             if !unknown.is_empty() {
                 return Err(format!("block {block}: unknown key {}", unknown.join(", ")));
             }
+            let now = nums.as_ref().map(|_| list[i].clone());
             if old != new {
                 follow::follow_base_edits(v, block, &old, &new);
+            }
+            if let (Some(nums), Some(was), Some(now)) = (nums, was, now) {
+                model_nums::keep(v, block, &nums, &was, &now)?;
             }
         }
         DocOp::InsertBlock {

@@ -383,7 +383,7 @@ pub struct PassRow {
 }
 
 /// 面の後ろの媒質・間隔の欄
-const BEHIND: [&str; 4] = ["t", "material", "dn", "disp"];
+const BEHIND: [&str; 7] = ["t", "material", "dn", "disp", "nd", "vd", "dpgf"];
 
 impl PassRow {
     /// 欄 field を書く往路の行（復路の行の媒質・間隔は 1 つ前の面）。書けなければ None

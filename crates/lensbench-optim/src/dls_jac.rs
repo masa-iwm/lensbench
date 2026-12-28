@@ -385,6 +385,9 @@ pub(super) fn typical(k: Kind) -> f64 {
         Kind::Zern(_) => 1e-3,
         Kind::Dn => 1e-3,
         Kind::Disp => 1e-2,
+        Kind::ModelNd => 1e-1,
+        Kind::ModelVd => 10.0,
+        Kind::ModelDpgf => 1e-2,
         _ => 1.0,
     }
 }

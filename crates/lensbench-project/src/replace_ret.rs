@@ -89,7 +89,9 @@ pub(crate) enum Inside {
 }
 
 /// [`Inside::Linked`] の面の値のうち、1 つを変えれば通るたびの面の全部に効くもの
-const LINKED: &[&str] = &["radius", "c", "conic", "t", "medium", "dn", "disp"];
+const LINKED: &[&str] = &[
+    "radius", "c", "conic", "t", "medium", "dn", "disp", "nd", "vd", "dpgf",
+];
 
 impl EditShift {
     /// ブロック block（`T/L2` は取り込みの中）の面の上書きに書く厚さ。t は展開した系の面の厚さ（光が進む向きの符号）

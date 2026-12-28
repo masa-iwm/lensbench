@@ -138,6 +138,9 @@ pub const SURF_FIELDS: &[&str] = &[
     "jones",
     "dn",
     "disp",
+    "nd",
+    "vd",
+    "dpgf",
 ];
 
 /// 面の値の名前が表す 1 つの量（c r t k dn disp semi coating）。"r" は曲率（ピックアップ・ソルブの先は曲率）
@@ -154,7 +157,7 @@ fn field_qty(name: &str) -> Option<Kind> {
 fn field_takes(name: &str, w: Kind) -> bool {
     match name {
         // 材料は媒質のずれのピックアップ（材料のピックアップ）と一緒に動く
-        "material" => w == Kind::Dn,
+        "material" | "nd" | "vd" | "dpgf" => w == Kind::Dn,
         // 面タイプのパラメータに入る値
         "asph" | "cb" | "cx" | "focal" | "jones" => matches!(w, Kind::Parm(_)),
         _ => field_qty(name) == Some(w),
@@ -399,7 +402,7 @@ impl System {
         })
     }
 
-    /// 面 j の値（名前は [`SURF_FIELDS`] と "mirror"・"stop"・"n"）
+    /// 面 j の値（名前は [`SURF_FIELDS`] と "mirror"・"stop"・"n"。モデルガラスの "nd"・"vd"・"dpgf" は "material" の字にある）
     pub fn surface_fields(&self, j: usize) -> Result<Vec<(&'static str, SurfValue)>> {
         let Some(d) = self.surfaces.get(j) else {
             invalid!("surface {j} (surfaces are 0 to {})", self.image());
@@ -1011,6 +1014,13 @@ fn apply_fields(
                     d.dn = x
                 } else {
                     d.disp = x
+                }
+            }
+            // モデルガラス（nd・vd・ΔPgF で書いた材料）の値。材料も一緒に変えるときは、変えた後の材料に
+            "nd" | "vd" | "dpgf" => {
+                if !d.mat.set_model(name, v.num(name)?) {
+                    let m = d.mat.name();
+                    invalid!("surface {j}: {name} needs a model glass (nd, vd), not {m:?}");
                 }
             }
             _ => unreachable!(),

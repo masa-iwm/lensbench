@@ -1,5 +1,6 @@
 //! 表から頼む操作（[`Act`]）と、打った字からの作り方・まとめ方
 
+use lensbench_docedit::elem::MODEL_NUMS;
 use serde_json::{json, Map, Value};
 
 use super::{
@@ -238,10 +239,18 @@ pub fn material_acts(
     // νd を 0 にすると種類が変わるので、変える前の種類で比べる
     let kind = MatKind::of(&r.material);
     let one = num.and_then(|i| Some((i, mat_nums(text)?[i])));
+    let inner = |k: usize| k > 0 && k + 1 < rows.len();
     let to = |k: usize| -> Option<Act> {
         let r = rows.get(k)?;
         let t = match one {
             Some(_) if MatKind::of(&r.material) != kind => return None,
+            // モデルガラスの数は、その数だけを書く（状態がほかの数を持っていても混ぜない）。物体面・像面と、νd を 0 にする
+            // （屈折率だけにする）変更は材料ごと
+            Some((i, x)) if kind == MatKind::Model && !(i == 1 && x == 0.0) && inner(k) => {
+                let same = mat_nums(&r.material).is_some_and(|v| v[i] == x);
+                let fields = Map::from_iter([(MODEL_NUMS[i].to_string(), json!(x))]);
+                return (!same).then_some(Act::Fields { j: k, fields });
+            }
             Some((i, x)) => with_mat_num(&r.material, i, x),
             None => text.to_string(),
         };

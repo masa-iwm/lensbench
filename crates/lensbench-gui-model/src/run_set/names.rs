@@ -17,6 +17,8 @@ pub struct Sys {
     pub surfs: Vec<(String, String, bool)>,
     /// 面ごとの非球面の係数の数（候補は、名前で書ける 8 個と、それより多い分）。短ければ無いとみる
     pub terms: Vec<usize>,
+    /// モデルガラス（nd・νd で書いた材料）の面
+    pub models: BTreeSet<usize>,
     /// 玉・群の名前
     pub units: Vec<String>,
     /// 波長の数（wave1〜）
@@ -286,6 +288,7 @@ fn surf_ok(sys: &Sys, j: usize, k: &str) -> bool {
         "dx" | "dy" | "tx" | "ty" | "tz" => j > 0,
         "t" => j + 1 < sys.surfs.len(),
         "dn" | "disp" => !mirror && !cb,
+        "nd" | "vd" | "dpgf" => sys.models.contains(&j),
         _ => true,
     }
 }
@@ -295,12 +298,14 @@ pub fn surf_kinds(sys: &Sys, j: usize, set: Set) -> Vec<String> {
     let typ = sys.surfs[j].0.as_str();
     let cb = typ == "COORDBRK";
     let mut v = match set {
-        Set::Var { combo: true } => strs(&["t", "r", "k"]),
+        Set::Var { combo: true } => strs(&["t", "r", "k", "nd", "vd", "dpgf"]),
         Set::Var { .. } if cb => strs(&["t", "dx", "dy", "tx", "ty", "tz"]),
-        Set::Var { .. } => strs(&["r", "c", "t", "k", "dx", "dy", "tx", "ty", "tz"]),
+        Set::Var { .. } => strs(&[
+            "r", "c", "t", "k", "dx", "dy", "tx", "ty", "tz", "nd", "vd", "dpgf",
+        ]),
         Set::Any if cb => strs(&["t", "dx", "dy", "tx", "ty", "tz"]),
         Set::Any => strs(&[
-            "r", "c", "t", "k", "dx", "dy", "tx", "ty", "tz", "dn", "disp",
+            "r", "c", "t", "k", "dx", "dy", "tx", "ty", "tz", "dn", "disp", "nd", "vd", "dpgf",
         ]),
         Set::Swap { .. } => return Vec::new(),
     };

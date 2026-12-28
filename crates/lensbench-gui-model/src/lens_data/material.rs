@@ -4,6 +4,7 @@
 //! 分けて見せる。1 つの数を変えても、ほかの数は全部の桁のまま
 
 use lensbench_core::material::Material;
+use lensbench_docedit::elem::MODEL_NUMS;
 use lensbench_gui_base::i18n::{n_, tr};
 
 use super::choices::{glass_name, nearest_choice, GlassChoice, MAX_INDEX};
@@ -98,6 +99,12 @@ pub struct MatNum {
 impl MatNum {
     pub fn name(&self) -> &'static str {
         tr(self.name)
+    }
+
+    /// 材料 text の、この数だけを指す面の値の名前（[`MODEL_NUMS`]。状態ごとの値と最適化の変数に使う）。モデルガラスでない
+    /// 材料は None
+    pub fn field(&self, text: &str) -> Option<&'static str> {
+        (MatKind::of(text) == MatKind::Model).then(|| MODEL_NUMS[self.i])
     }
 
     pub fn hint(&self) -> &'static str {

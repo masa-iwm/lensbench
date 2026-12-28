@@ -30,6 +30,11 @@ impl Kind {
         )
     }
 
+    /// モデルガラス（nd・vd・ΔPgF で書いた材料）の値
+    pub fn is_model_glass(&self) -> bool {
+        matches!(self, Kind::ModelNd | Kind::ModelVd | Kind::ModelDpgf)
+    }
+
     /// マルチコンフィグの表の行にだけ使う面の値（半直径・面の無視・開口・面の前後の傾き偏心の値と順序）。最適化の変数・微分には
     /// 使えない
     pub fn is_table_only(&self) -> bool {
@@ -46,9 +51,6 @@ impl Kind {
                 | Kind::After(_)
                 | Kind::BeforeOrder
                 | Kind::AfterOrder
-                | Kind::ModelNd
-                | Kind::ModelVd
-                | Kind::ModelDpgf
                 | Kind::Tce
                 | Kind::MechSemi
                 | Kind::ChipZone

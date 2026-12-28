@@ -15,7 +15,7 @@
 //!   屈折率だけの媒質・dn か disp が 0 でない面は、最初の周で必ず候補のどれかに置き換える（今の材料は候補に入れない）
 //! - 実在のガラスを候補と入れ替えて比べる: ガラスの面は今のガラスも候補に入れ、良くなるときだけ入れ替える
 //!
-//! 置き換えた面の dn・disp は 0 にし、その面の dn・disp の変数は以後の最適化から外す。面を順に 1 つずつ置き換え
+//! 置き換えた面の dn・disp は 0 にし、その面の dn・disp とモデルガラスの数（`nd`・`vd`・`dpgf`）の変数は以後の最適化から外す。面を順に 1 つずつ置き換え
 //! （前の面の置き換えの結果から次の面を始める）、どの面も変わらなくなるまで [`GlassSubOpts::passes`] 周まで繰り返す。
 //! 候補の評価は並列に回す。絞り込みに合わない今のガラスは、モデルガラスと同じく必ず置き換える。
 //!
@@ -414,13 +414,13 @@ fn config_groups(p: &Problem, j: usize) -> Vec<Vec<usize>> {
     out.into_iter().map(|(_, v)| v).collect()
 }
 
-/// 面 j の dn・disp の変数を外した問題
+/// 面 j の dn・disp とモデルガラスの数の変数を外した問題
 fn drop_index_vars(p: &mut Problem, j: usize) {
-    p.vars.retain(|v| {
-        !(matches!(v.param.kind, Kind::Dn | Kind::Disp)
-            && !v.param.kind.is_unit()
-            && v.param.index() == j)
-    });
+    let here = |q: Param| {
+        (matches!(q.kind, Kind::Dn | Kind::Disp) || q.kind.is_model_glass()) && q.index() == j
+    };
+    p.vars
+        .retain(|v| !(here(v.param) || v.links.iter().any(|l| here(l.param))));
 }
 
 /// 候補の表を作る: カタログの名前の並び（空なら系 s の読み込んだガラス）。カタログはフォルダ dirs、既定のフォルダ、

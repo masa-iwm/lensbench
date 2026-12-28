@@ -862,7 +862,7 @@ fn apply_surface_edit(
         }
         // 折り返した面の厚さ・媒質は往路の面とは別の面（鏡の後ろの厚さ・反射の向こう側の媒質）に入るので、
         // 光束の turn で折り返す玉の厚さ・材料は変えない（形・膜などは通った面に当てる）
-        let gap_keys = ["t", "medium", "dn", "disp"];
+        let gap_keys = ["t", "medium", "dn", "disp", "nd", "vd", "dpgf"];
         if turned && (e.set.keys().any(|k| gap_keys.contains(&k.as_str()))) {
             return Err(err(
                 "the thickness and material of a lens turned in by a beam turn can't be changed (change the lens itself)".into(),
@@ -963,9 +963,12 @@ fn apply_surface_edit(
         // 復路は逆の順にたどる: 面の値（曲率・コーニック・半径など）は同じ面に同じ値、面の後の媒質の値（材料）は 1 つ前に
         // 通る面に、厚さは同じ間隔の面に（符号が逆）。往路の最後の面の後はブロックの外（後の空気）なので、往復する
         // ブロックでは変えない
-        let (face, gap): (Vec<_>, Vec<_>) = f
-            .into_iter()
-            .partition(|(k, _)| !matches!(k.as_str(), "t" | "material" | "dn" | "disp"));
+        let (face, gap): (Vec<_>, Vec<_>) = f.into_iter().partition(|(k, _)| {
+            !matches!(
+                k.as_str(),
+                "t" | "material" | "dn" | "disp" | "nd" | "vd" | "dpgf"
+            )
+        });
         if !gap.is_empty() && !back.is_empty() && i + 1 == n {
             return Err(err(
                 "change the thickness and material of the last surface of a round-trip block in the air block after it"

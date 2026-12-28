@@ -368,6 +368,42 @@ fn optimize_global_and_glass_apply() {
     assert!(sv.call("optimize", &bad, None).is_err());
 }
 
+/// モデルガラスの nd・νd を変数にする: 評価関数が下がり、ほかの数はそのまま当たる。実在のガラスに置き換えると、材料が入って
+/// 数の変数は当てない（値は置き換えたガラスの nd・νd）
+#[test]
+fn model_glass_numbers_are_variables() {
+    let sv = Session::new();
+    load(&sv, "tests/refs/A0/system.zmx", None);
+    let mat = |m: &str| {
+        let op = json!({"op": "set_material", "surface": 3, "material": m});
+        call(&sv, "edit", json!({"ops": [op]}));
+    };
+    let now = || call(&sv, "surface_data", json!({"surface": 3}))["data"]["mat"].clone();
+    mat("1.65,40,0.002");
+    let p = json!({"vars": [{"name": "3.nd", "lo": 1.5, "hi": 1.9}, "3.vd", "6.c"], "apply": true});
+    let r = call(&sv, "optimize", p.clone());
+    assert!(
+        r["merit"].as_f64().unwrap() < 0.9 * r["merit0"].as_f64().unwrap(),
+        "{r}"
+    );
+    assert_eq!(r["applied"], json!(true), "{r}");
+    let (nd, vd) = (r["x"][0].as_f64().unwrap(), r["x"][1].as_f64().unwrap());
+    assert!(nd != 1.65 && vd != 40.0, "{nd} {vd}");
+    assert_eq!(now(), json!(format!("{nd},{vd},0.002")));
+
+    let mut g = p;
+    g["glass"] = json!({"surfaces": [3], "candidates": 3});
+    let r = call(&sv, "optimize", g);
+    assert_eq!(r["applied"], json!(true), "{r}");
+    let m = &r["glass"]["materials"][0][1];
+    assert_eq!(&now(), m);
+    assert_eq!(r["applicable"], json!([false, false, true]));
+    let v = call(&sv, "get", json!({"param": "3.dn"}))["value"].clone();
+    assert_eq!(v, json!(0.0));
+    let nd = r["x"][0].as_f64().unwrap();
+    assert!((1.4..2.0).contains(&nd), "{nd}");
+}
+
 /// マルチコンフィグの表に面の材料の行があるとき: 材料が構成で違えば組ごとに置き換え、apply は行の置き換えた構成の欄を書き換える
 #[test]
 fn optimize_glass_config_material_row() {

@@ -249,8 +249,22 @@ fn state_value_ops(
         }
         crate::elem::state_face_ops(p, n, id, rel, field, Some(over_value.clone())).map(Ok)
     };
-    if crate::elem::owns_face(p, n, id, rel, field) {
+    let owns = |f: &str| crate::elem::owns_face(p, n, id, rel, f);
+    if owns(field) {
         return write();
+    }
+    // モデルガラスの数だけを状態が持つ面の材料は、基本の材料に混ぜず、状態の材料にする
+    if field == "material" && crate::elem::MODEL_NUMS.iter().any(|f| owns(f)) {
+        return write();
+    }
+    // 材料を状態が持つ面のモデルガラスの数は、その材料の数
+    if crate::elem::MODEL_NUMS.contains(&field) && owns("material") {
+        let own = crate::elem::state_face(p, n, id, rel, "material");
+        if let Some(g) = (own.as_ref().and_then(Value::as_str))
+            .and_then(|g| crate::elem::glass_with(g, field, &over_value))
+        {
+            return crate::elem::state_face_ops(p, n, id, rel, "material", Some(g.into())).map(Ok);
+        }
     }
     // 状態が替える項目（置き方・向き・上書きは面の中身でない）
     const APART: [&str; 9] = [

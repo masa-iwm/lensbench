@@ -100,7 +100,7 @@ fn face_of(x: Edited, r: &Ref) -> Result<(FaceId, usize), String> {
 
 /// 面の値の欄のうち、面の後ろの媒質と間隔の欄（復路では 1 つ前の面のもの）
 fn gap_field(k: &str) -> bool {
-    matches!(k, "t" | "material" | "dn" | "disp")
+    matches!(k, "t" | "material" | "dn" | "disp" | "nd" | "vd" | "dpgf")
 }
 
 /// 面の id のあるブロックの id（無ければ誤り。復路の面・ほかの面を指すのに要る）
@@ -189,7 +189,11 @@ fn put_edit(edits: &mut Vec<SurfaceEdit>, e: SurfaceEdit) {
         .iter_mut()
         .filter(|q| q.surface == e.surface && q.coordbrk == e.coordbrk)
     {
-        q.set.retain(|k, _| !e.set.contains_key(k));
+        // 媒質を替えると、前の媒質の数だけの上書きも外れる
+        let medium = e.set.contains_key("medium");
+        (q.set).retain(|k, _| {
+            !(e.set.contains_key(k) || medium && matches!(k.as_str(), "nd" | "vd" | "dpgf"))
+        });
     }
     edits.retain(|q| !q.set.is_empty());
     edits.push(e);
@@ -565,6 +569,9 @@ fn param_op(run: &mut Option<System>, x: Edited, op: &EditOp) -> Result<Option<E
         Kind::Radius => Some("r"),
         Kind::Conic => Some("k"),
         Kind::Thick => Some("t"),
+        Kind::ModelNd => Some("nd"),
+        Kind::ModelVd => Some("vd"),
+        Kind::ModelDpgf => Some("dpgf"),
         _ => None,
     };
     // 今と同じ値なら書くものは無い（注意も出さない）

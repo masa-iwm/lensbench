@@ -1,11 +1,12 @@
 //! 表の 1 行（1 つの面の値）と、serve の `surface` の答えからの読み
 
 use lensbench_core::text::fmt_num;
+use lensbench_docedit::elem::MODEL_NUMS;
 use lensbench_gui_base::i18n::trf;
 use lensbench_project::surface_view::{PickupView, SolveView, SurfacesView};
 use serde_json::{json, Value};
 
-use super::{solve_name, Col};
+use super::{mat_nums, solve_name, with_mat_num, Col, MatKind};
 
 /// 玉・群（serve の surface の units）
 pub use lensbench_project::surface_view::UnitView as Unit;
@@ -110,6 +111,11 @@ impl Row {
             ("type", _, Some(s)) => self.typ = s.into(),
             ("comment", _, Some(s)) => self.comment = s.into(),
             ("material", _, Some(s)) => self.material = s.into(),
+            (f, Some(x), _) if MODEL_NUMS.contains(&f) => {
+                if let Some(i) = MODEL_NUMS.iter().position(|n| *n == f) {
+                    self.material = with_mat_num(&self.material, i, x);
+                }
+            }
             ("coating", _, Some(s)) => self.coating = s.into(),
             ("r", Some(x), _) => self.r = if x == 0.0 { f64::INFINITY } else { x },
             ("t", Some(x), _) => self.t = x,
@@ -216,6 +222,10 @@ pub fn face_value(r: &Row, field: &str) -> Option<Value> {
         "semi" => json!(r.semi),
         "ignore" => json!(r.ignore),
         "material" => json!(r.material),
+        f if MODEL_NUMS.contains(&f) && MatKind::of(&r.material) == MatKind::Model => {
+            let i = MODEL_NUMS.iter().position(|n| *n == f)?;
+            json!(mat_nums(&r.material)?[i])
+        }
         "coating" => json!(r.coating),
         "comment" => json!(r.comment),
         "asph" => json!(r.asph),
