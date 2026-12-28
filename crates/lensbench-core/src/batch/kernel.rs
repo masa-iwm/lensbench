@@ -268,8 +268,9 @@ pub(super) fn run<V: ColdLanes, const N: usize, const AVX2: bool>(
         }
         // 交点を探し直すときの、面へ進む前の値
         let before = (st.search != Search::Never).then_some((pl, opl, err));
-        // 基準の二次曲面に当たらない光線（頂点面から始めるニュートン法は、遠い方の交点に落ちることがある）
-        let mut off_base = V::B::splat(false);
+        // ニュートン法の答えを使わず、入る側の交点を探し直す光線: 基準の二次曲面に当たらない光線（頂点面から始めるので、
+        // 遠い方の交点に落ちることがある）と、光が面から出ていく側の交点に落ちた光線
+        let mut doubtful = V::B::splat(false);
         err = mark(err, err.eq(0.0) & !s.is_finite(), jf);
         pl = axpy(pl, kl, s);
         opl += nprev * s;
@@ -280,17 +281,19 @@ pub(super) fn run<V: ColdLanes, const N: usize, const AVX2: bool>(
                 Isect::Plane => {}
                 Isect::Newton => {
                     if st.search != Search::Never && d.typ() != SurfType::Toroidal {
-                        off_base = cold_freeform::misses_conic(d.c, d.k, &pl, &kl);
+                        doubtful = cold_freeform::misses_conic(d.c, d.k, &pl, &kl);
                     }
-                    if matches!(d.typ(), SurfType::ZernikeStd | SurfType::ZernikeFringe) {
+                    let exits = if matches!(d.typ(), SurfType::ZernikeStd | SurfType::ZernikeFringe)
+                    {
                         cold_freeform::isect_zernike_step::<V, N, AVX2>(
                             st, d, &mut pl, &kl, &nprev, &mut opl, &mut s_tot, &mut err,
-                        );
+                        )
                     } else {
                         cold_freeform::isect_newton::<V, N, AVX2>(
                             st, d, &mut pl, &kl, &nprev, &mut opl, &mut s_tot, &mut err,
-                        );
-                    }
+                        )
+                    };
+                    doubtful = doubtful | exits;
                 }
                 Isect::Std { asph } => {
                     let m: V::B = err.eq(0.0);
@@ -314,6 +317,7 @@ pub(super) fn run<V: ColdLanes, const N: usize, const AVX2: bool>(
                         let mut act: V::B = m & err.eq(0.0);
                         let newton = act;
                         let mut ds = zero;
+                        let mut slope = zero;
                         for _ in 0..60 {
                             if !act.any() {
                                 break;
@@ -321,9 +325,10 @@ pub(super) fn run<V: ColdLanes, const N: usize, const AVX2: bool>(
                             let q = axpy(pl, kl, s);
                             let r2 = q[0] * q[0] + q[1] * q[1];
                             let (z, dz) = st.sag.eval(r2);
-                            let dn =
-                                (q[2] - z) / (kl[2] - dz * 2.0 * (q[0] * kl[0] + q[1] * kl[1]));
+                            let dg = kl[2] - dz * 2.0 * (q[0] * kl[0] + q[1] * kl[1]);
+                            let dn = (q[2] - z) / dg;
                             ds = sel(act, dn, ds);
+                            slope = sel(act, dg, slope);
                             s = sel(act, s - dn, s);
                             // 止める刻みは trace::newton_tol と同じ（NEWTON_STEP_MIN か s・z の丸めの 8 ulp の大きい方）
                             let t = (s.abs() + z.abs()) * (8.0 * f64::EPSILON);
@@ -332,8 +337,10 @@ pub(super) fn run<V: ColdLanes, const N: usize, const AVX2: bool>(
                             act = act & dn.abs().gt(tol);
                         }
                         // trace::newton_done と同じ（act が落ちた光線は止める刻みに届いたか NaN）
-                        let ok = ds.abs().le(crate::tol::NEWTON_ACCEPT) | (!act & ds.is_finite());
+                        let ok = ds.abs().le(crate::tol::NEWTON_ACCEPT)
+                            | (!act & ds.abs().le((s.abs() + 1.0) * crate::tol::NEWTON_STEP_REL));
                         err = mark(err, newton & !ok, jf);
+                        doubtful = newton & (slope * cold_freeform::facing(st, &kl)).lt(0.0);
                     }
                     pl = sel3(m, axpy(pl, kl, s), pl);
                     opl = sel(m, opl + nprev * s, opl);
@@ -344,7 +351,7 @@ pub(super) fn run<V: ColdLanes, const N: usize, const AVX2: bool>(
         if let Some((pl0, opl0, err0)) = before {
             let steep =
                 V::B::splat(st.search == Search::Steep) & (along | (kl[2] * st.sig).lt(0.0));
-            let need = err0.eq(0.0) & (steep | off_base | !err.eq(0.0));
+            let need = err0.eq(0.0) & (steep | doubtful | !err.eq(0.0));
             if need.any() {
                 let s = cold_freeform::isect_search::<V, N>(st, d, &pl0, &kl, need);
                 let found = s.is_finite();

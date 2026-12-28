@@ -168,8 +168,8 @@ pub(super) fn grazing_l<V: Lanes>(kl: &VL<V>) -> V::B {
 }
 
 /// 係数の項で曲がる面との交点までの距離を、光線の上で面を挟む区間を探して求める（need の光線だけ。無ければ NaN。
-/// [`super::Search`]）。頂点に最も近い点から光線の上を倍々に離れて、光が面に入る交点を挟み、その区間の中で解く。
-/// 基準の曲率がほぼ 0 の面に急な角度で当たる光線は、入る交点が無ければ出ていく交点
+/// [`super::Search`]）。頂点に最も近い点（そこに面が無ければ、軸に最も近い点）から光線の上を離れていって、光が面に入る
+/// 交点を挟み、その区間の中で解く。基準の曲率がほぼ 0 の面に急な角度で当たる光線は、入る交点が無ければ出ていく交点
 #[inline(never)]
 pub(super) fn isect_search<V: Lanes, const N: usize>(
     st: &Step,
@@ -180,20 +180,27 @@ pub(super) fn isect_search<V: Lanes, const N: usize>(
 ) -> V {
     let sh = step_shape(st, d);
     let need = sel(need, V::splat(1.0), V::splat(0.0));
+    let sig = facing(st, kl);
     V::from_fn(|i| {
         if i >= N || need[i] == 0.0 {
             return f64::NAN;
         }
         let k = get(kl, i);
         let p = get(pl, i);
-        let close = -dot(p, k);
-        let p = add(p, scale(k, close));
+        let mut close = -dot(p, k);
+        let at = |t: f64| add(p, scale(k, t));
+        let q = at(close);
+        if !sh.sag(q[0], q[1]).0.is_finite() {
+            // 半球の縁の近くなど。面のある範囲は軸のまわりなので、軸に最も近い点から
+            close = -(p[0] * k[0] + p[1] * k[1]) / (k[0] * k[0] + k[1] * k[1]);
+        }
+        let p = at(close);
         // 面からの z の離れ（面の後ろ側、光の進む側なら正）と、距離での微分、矢高
         let g = |t: f64| {
             let q = add(p, scale(k, t));
             let (z, zx, zy) = sh.sag(q[0], q[1]);
             let slope = k[2] - zx * k[0] - zy * k[1];
-            (st.sig * (q[2] - z), st.sig * slope, z)
+            (sig[i] * (q[2] - z), sig[i] * slope, z)
         };
         let steep = crate::shape::is_grazing(k) || k[2] * st.sig < 0.0;
         match bracket(
@@ -216,73 +223,86 @@ pub(super) fn isect_search<V: Lanes, const N: usize>(
 }
 
 /// g = (値, 微分) の符号が負から正に変わる（光が面に入る）区間を、0 の近くから探す（端は (0 に近い側, 遠い側)）。
-/// g は面の後ろ側で正。0 が後ろ側なら、入った所は手前にある。前側なら、g が増える向きに後ろ側の点を探し、
-/// そこから手前へ戻る（90° を超える光線では、後ろ側にいる短い区間が手前にあり、近い側の端は出ていく交点）。exit なら、
-/// 無いとき出ていく交点も探す
+/// g は面の後ろ側で正。0 が後ろ側なら、入った所は手前にある。前側なら先にあるが、g が減っていく所なら、手前の最初の山が
+/// 後ろ側に届くかを先に見る（90° を超える光線では、後ろ側にいる短い区間が手前にあり、近い側の端は出ていく交点）。
+/// exit なら、無いとき出ていく交点も探す
 fn bracket(g: impl Fn(f64) -> (f64, f64), exit: bool) -> Option<(f64, f64)> {
     let (g0, dg0) = g(0.0);
-    let step = g0.abs().max(1e-6);
-    // 正（後ろ側）か。面の上なら、出ていく所は後ろ側と同じに扱う
-    let behind = |v: f64, dv: f64| v > 0.0 || (v == 0.0 && dv < 0.0);
-    let cross = |from: f64, dir: f64| {
-        let (v, dv) = g(from);
-        let side = behind(v, dv);
-        march(from, dir, step, |t| {
-            let (v, dv) = g(t);
-            if !v.is_finite() {
-                Look::Out
-            } else if behind(v, dv) != side {
-                Look::Hit
-            } else {
-                Look::On
-            }
-        })
-    };
-    if behind(g0, dg0) {
-        let enter = cross(0.0, -1.0);
-        return enter.or_else(|| exit.then(|| cross(0.0, 1.0)).flatten());
+    if !g0.is_finite() {
+        return None;
     }
-    let up = if dg0 < 0.0 { -1.0 } else { 1.0 };
-    let peak = march(0.0, up, step, |t| {
-        let (v, dv) = g(t);
-        if behind(v, dv) {
-            Look::Hit
-        } else if v.is_finite() && dv * up > 0.0 {
-            Look::On
-        } else {
-            // 面の外か、g の最大を過ぎた
-            Look::Out
-        }
-    });
-    (peak.and_then(|(_, t)| cross(t, -1.0)))
-        .or_else(|| cross(0.0, 1.0))
-        .or_else(|| exit.then(|| cross(0.0, -1.0)).flatten())
+    let step = g0.abs().max(1e-6);
+    if behind(g0, dg0) {
+        let enter = cross(&g, 0.0, -1.0, step, false);
+        return enter.or_else(|| exit.then(|| cross(&g, 0.0, 1.0, step, false)).flatten());
+    }
+    (dg0 < 0.0)
+        .then(|| cross(&g, 0.0, -1.0, step, true))
+        .flatten()
+        .and_then(|(_, t)| cross(&g, t, -1.0, step, false))
+        .or_else(|| cross(&g, 0.0, 1.0, step, false))
+        .or_else(|| exit.then(|| cross(&g, 0.0, -1.0, step, false)).flatten())
 }
 
-/// [`march`] で見た点
-enum Look {
-    /// まだ先
-    On,
-    /// 探していた所
-    Hit,
-    /// 行き過ぎ（この点より手前だけを探す）
-    Out,
+/// 面の後ろ側か。面の上なら、出ていく所は後ろ側と同じに扱う
+fn behind(v: f64, dv: f64) -> bool {
+    v > 0.0 || (v == 0.0 && dv < 0.0)
 }
 
-/// from から dir の向きへ倍々に離れて、Hit になる点と、その 1 つ前の点を返す。行き過ぎたら、その手前を二分で詰める
-fn march(from: f64, dir: f64, step: f64, look: impl Fn(f64) -> Look) -> Option<(f64, f64)> {
+/// from から dir の向きへ、離れた距離の 1/4 ずつ（初めは step の 1/4 ずつ）進んで、面の反対側に出る区間
+/// (手前の端, 反対側の端) を返す。続く 2 点の間に g の山（面に最も近づく所）があれば、その頂上が反対側に届いて
+/// いないかも見る（反対側にいる区間が刻みより短い光線）。面が無くなったら、その縁までを二分で詰める。
+/// first なら最初の山までで止める
+fn cross(
+    g: impl Fn(f64) -> (f64, f64),
+    from: f64,
+    dir: f64,
+    step: f64,
+    first: bool,
+) -> Option<(f64, f64)> {
+    let (v0, d0) = g(from);
+    let side = behind(v0, d0);
+    // 面に近づいているか
+    let nearing = |dv: f64| (dv * dir > 0.0) != side;
     let (mut near, mut out) = (0.0, 1e9);
-    for _ in 0..120 {
-        let ahead = near + step.max(near);
+    let mut was = nearing(d0);
+    for _ in 0..240 {
+        let ahead = near + 0.25 * step.max(near);
         let t = if ahead < out {
             ahead
         } else {
             0.5 * (near + out)
         };
-        match look(from + dir * t) {
-            Look::On => near = t,
-            Look::Hit => return Some((from + dir * near, from + dir * t)),
-            Look::Out => out = t,
+        let (v, dv) = g(from + dir * t);
+        if !v.is_finite() {
+            out = t;
+        } else if behind(v, dv) != side {
+            return Some((from + dir * near, from + dir * t));
+        } else {
+            let now = nearing(dv);
+            if was && !now {
+                // 山は near と t の間
+                let (mut a, mut b) = (near, t);
+                while b - a > 1e-12 * b {
+                    let m = 0.5 * (a + b);
+                    if m <= a || m >= b {
+                        break;
+                    }
+                    let (v, dv) = g(from + dir * m);
+                    if behind(v, dv) != side {
+                        return Some((from + dir * a, from + dir * m));
+                    }
+                    if nearing(dv) {
+                        a = m;
+                    } else {
+                        b = m;
+                    }
+                }
+                if first {
+                    return None;
+                }
+            }
+            (near, was) = (t, now);
         }
         if out - near <= 1e-12 * out {
             break;
@@ -354,15 +374,31 @@ fn conic_isect_l<V: Lanes>(c: f64, k: f64, pl: &VL<V>, kl: &VL<V>, sig: f64) -> 
     sel(disc.ge(0.0) & r.is_finite(), r, zero)
 }
 
+/// 光が面に入る向き（+1・−1。面の後ろ側の z の符号）。初めの面では面の後ろの空間の向き（90° を超える視野の光も面には表から
+/// 入る）、ほかの面では光線の進む向き（座標ブレークで裏返した後は、空間の向きと逆に進む）
+#[cfg_attr(not(debug_assertions), inline(always))]
+pub(super) fn facing<V: Lanes>(st: &Step, kl: &VL<V>) -> V {
+    if st.first {
+        V::splat(st.sig)
+    } else {
+        kl[2].signum()
+    }
+}
+
+/// ニュートン法の交点: (距離, 求まらない光線, 光が面から出ていく側の交点に落ちた光線)
+pub(super) type Root<V> = (V, <V as Lanes>::B, <V as Lanes>::B);
+
 /// 面 f(x, y) = (z, ∂z/∂x, ∂z/∂y) との交点までの距離のニュートン法の光線の組の版（[`crate::freeform::isect_with`]・
-/// トロイダル面の交点と同じ演算を同じ順に）。s は初期値、go は反復する光線。(s, 求まらない光線)
+/// トロイダル面の交点と同じ演算を同じ順に）。s は初期値、go は反復する光線、sig は光が面に
+/// 入る向き（[`facing`]）。[`Root`] を返す
 macro_rules! newton_l {
-    ($pl:expr, $kl:expr, $s:expr, $go:expr, |$x:ident, $y:ident| $f:expr) => {{
+    ($pl:expr, $kl:expr, $s:expr, $go:expr, $sig:expr, |$x:ident, $y:ident| $f:expr) => {{
         let (pl, kl): (&VL<V>, &VL<V>) = ($pl, $kl);
         let go: <V as Lanes>::B = $go;
         let mut s: V = $s;
         let mut act = go;
         let mut ds = V::splat(f64::NAN);
+        let mut slope = ds;
         for _ in 0..60 {
             if !act.any() {
                 break;
@@ -372,8 +408,10 @@ macro_rules! newton_l {
                 let ($x, $y) = (q[0], q[1]);
                 $f
             };
-            let dn = (q[2] - z) / (kl[2] - zx * kl[0] - zy * kl[1]);
+            let dg = kl[2] - zx * kl[0] - zy * kl[1];
+            let dn = (q[2] - z) / dg;
             ds = sel(act, dn, ds);
+            slope = sel(act, dg, slope);
             s = sel(act, s - dn, s);
             let t = (s.abs() + z.abs()) * (8.0 * f64::EPSILON);
             let tm = crate::tol::NEWTON_STEP_MIN;
@@ -381,8 +419,8 @@ macro_rules! newton_l {
             act = act & dn.abs().gt(tol);
         }
         // trace::newton_done と同じ（act が落ちた光線は止める刻みに届いたか NaN）
-        let ok = ds.abs().le(crate::tol::NEWTON_ACCEPT) | (!act & ds.is_finite());
-        (s, go & !ok)
+        let ok = ds.abs().le(crate::tol::NEWTON_ACCEPT) | (!act & ds.abs().le((s.abs() + 1.0) * crate::tol::NEWTON_STEP_REL));
+        (s, go & !ok, go & (slope * $sig).lt(0.0))
     }};
 }
 
@@ -395,9 +433,9 @@ fn isect_zernike_impl<V: Lanes>(
     pl: &VL<V>,
     kl: &VL<V>,
     m: V::B,
-) -> (V, V::B) {
+) -> Root<V> {
     let s = conic_isect_l(c, k, pl, kl, st.sig);
-    newton_l!(pl, kl, s, m, |x, y| zern_sag_l::<V, true>(
+    newton_l!(pl, kl, s, m, facing(st, kl), |x, y| zern_sag_l::<V, true>(
         &st.sag, terms, x, y
     ))
 }
@@ -412,7 +450,7 @@ fn isect_zernike_base<V: Lanes>(
     pl: &VL<V>,
     kl: &VL<V>,
     m: V::B,
-) -> (V, V::B) {
+) -> Root<V> {
     isect_zernike_impl(st, c, k, terms, pl, kl, m)
 }
 
@@ -427,7 +465,7 @@ pub(super) unsafe fn isect_zernike_avx2(
     pl: &VL<Wide>,
     kl: &VL<Wide>,
     m: <Wide as Lanes>::B,
-) -> (Wide, <Wide as Lanes>::B) {
+) -> Root<Wide> {
     isect_zernike_impl(st, c, k, terms, pl, kl, m)
 }
 
@@ -440,10 +478,12 @@ fn isect_odd_asph_impl<V: Lanes>(
     pl: &VL<V>,
     kl: &VL<V>,
     m: V::B,
-) -> (V, V::B) {
+) -> Root<V> {
     let cone = Sag::cone(c, k);
     let s0 = conic_isect_l(c, k, pl, kl, st.sig);
-    newton_l!(pl, kl, s0, m, |x, y| odd_sag_l(&cone, b, x, y))
+    newton_l!(pl, kl, s0, m, facing(st, kl), |x, y| odd_sag_l(
+        &cone, b, x, y
+    ))
 }
 
 #[inline(never)]
@@ -455,7 +495,7 @@ fn isect_odd_asph_base<V: Lanes>(
     pl: &VL<V>,
     kl: &VL<V>,
     m: V::B,
-) -> (V, V::B) {
+) -> Root<V> {
     isect_odd_asph_impl(st, c, k, b, pl, kl, m)
 }
 
@@ -470,7 +510,7 @@ pub(super) unsafe fn isect_odd_asph_avx2(
     pl: &VL<Wide>,
     kl: &VL<Wide>,
     m: <Wide as Lanes>::B,
-) -> (Wide, <Wide as Lanes>::B) {
+) -> Root<Wide> {
     isect_odd_asph_impl(st, c, k, b, pl, kl, m)
 }
 
@@ -485,7 +525,7 @@ fn isect_toroid_impl<V: Lanes>(
     pl: &VL<V>,
     kl: &VL<V>,
     m: V::B,
-) -> (V, V::B) {
+) -> Root<V> {
     let zero = V::splat(0.0);
     let along = grazing_l(kl);
     // 初期値は y だけの二次曲面（円柱面）との交点
@@ -515,8 +555,10 @@ fn isect_toroid_impl<V: Lanes>(
     } else {
         m & (s0.eq(0.0) | along) & V::B::splat(c != 0.0)
     };
-    let (s1, bad) = newton_l!(pl, kl, s0, go, |x, y| toroidal_sag_l(&st.sag, cx, x, y));
-    (sel(go, s1, s0), bad)
+    let (s1, bad, exits) = newton_l!(pl, kl, s0, go, facing(st, kl), |x, y| toroidal_sag_l(
+        &st.sag, cx, x, y
+    ));
+    (sel(go, s1, s0), bad, exits)
 }
 
 #[inline(never)]
@@ -530,7 +572,7 @@ fn isect_toroid_base<V: Lanes>(
     pl: &VL<V>,
     kl: &VL<V>,
     m: V::B,
-) -> (V, V::B) {
+) -> Root<V> {
     isect_toroid_impl(st, c, k, a, cx, pl, kl, m)
 }
 
@@ -547,7 +589,7 @@ pub(super) unsafe fn isect_toroid_avx2(
     pl: &VL<Wide>,
     kl: &VL<Wide>,
     m: <Wide as Lanes>::B,
-) -> (Wide, <Wide as Lanes>::B) {
+) -> Root<Wide> {
     isect_toroid_impl(st, c, k, a, cx, pl, kl, m)
 }
 
@@ -562,11 +604,11 @@ fn isect_grid_sag_impl<V: Lanes>(
     pl: &VL<V>,
     kl: &VL<V>,
     m: V::B,
-) -> (V, V::B) {
+) -> Root<V> {
     let s0 = conic_isect_l(c, k, pl, kl, st.sig);
     // 反復の間は光線ごとの升目の係数を控えて使い回す
     let mut gl = grid.map(GridLanes::new);
-    newton_l!(pl, kl, s0, m, |x, y| {
+    newton_l!(pl, kl, s0, m, facing(st, kl), |x, y| {
         grid_sag_l::<V, true>(&st.sag, terms, gl.as_mut(), x, y)
     })
 }
@@ -582,7 +624,7 @@ fn isect_grid_sag_base<V: Lanes>(
     pl: &VL<V>,
     kl: &VL<V>,
     m: V::B,
-) -> (V, V::B) {
+) -> Root<V> {
     isect_grid_sag_impl(st, c, k, terms, grid, pl, kl, m)
 }
 
@@ -599,7 +641,7 @@ pub(super) unsafe fn isect_grid_sag_avx2(
     pl: &VL<Wide>,
     kl: &VL<Wide>,
     m: <Wide as Lanes>::B,
-) -> (Wide, <Wide as Lanes>::B) {
+) -> Root<Wide> {
     isect_grid_sag_impl(st, c, k, terms, grid, pl, kl, m)
 }
 
@@ -610,7 +652,7 @@ fn isect_irregular_impl<V: Lanes>(
     pl: &VL<V>,
     kl: &VL<V>,
     m: V::B,
-) -> (V, V::B) {
+) -> Root<V> {
     // 光線を形の座標 Q = Mᵀ (P − d) に写し、その頂点面から（[`crate::shape::Irregular`] の isect と同じ）
     let (mm, _) = ir.pre();
     let dd = [pl[0] - ir.decenter[0], pl[1] - ir.decenter[1], pl[2]];
@@ -621,8 +663,10 @@ fn isect_irregular_impl<V: Lanes>(
     let q1 = axpy(q0, kq, s0);
     let cone = Sag::cone(ir.c, ir.k);
     let s1 = conic_isect_l(ir.c, ir.k, &q1, &kq, st.sig);
-    let (s1, bad) = newton_l!(&q1, &kq, s1, m, |x, y| irr_local_l(&cone, &ir, x, y));
-    (s0 + s1, bad | (m & !s0.is_finite()))
+    let (s1, bad, exits) = newton_l!(&q1, &kq, s1, m, facing(st, kl), |x, y| irr_local_l(
+        &cone, &ir, x, y
+    ));
+    (s0 + s1, bad | (m & !s0.is_finite()), exits)
 }
 
 #[inline(never)]
@@ -632,7 +676,7 @@ fn isect_irregular_base<V: Lanes>(
     pl: &VL<V>,
     kl: &VL<V>,
     m: V::B,
-) -> (V, V::B) {
+) -> Root<V> {
     isect_irregular_impl(st, ir, pl, kl, m)
 }
 
@@ -645,14 +689,14 @@ pub(super) unsafe fn isect_irregular_avx2(
     pl: &VL<Wide>,
     kl: &VL<Wide>,
     m: <Wide as Lanes>::B,
-) -> (Wide, <Wide as Lanes>::B) {
+) -> Root<Wide> {
     isect_irregular_impl(st, ir, pl, kl, m)
 }
 
 #[cfg_attr(not(debug_assertions), inline(always))]
-fn isect_tilted_impl<V: Lanes>(tan: [f64; 2], pl: &VL<V>, kl: &VL<V>, m: V::B) -> (V, V::B) {
+fn isect_tilted_impl<V: Lanes>(tan: [f64; 2], sig: V, pl: &VL<V>, kl: &VL<V>, m: V::B) -> Root<V> {
     let (a, b) = (V::splat(tan[0]), V::splat(tan[1]));
-    newton_l!(pl, kl, V::splat(0.0), m, |x, y| (a * x + b * y, a, b))
+    newton_l!(pl, kl, V::splat(0.0), m, sig, |x, y| (a * x + b * y, a, b))
 }
 
 #[inline(never)]
@@ -667,7 +711,8 @@ fn isect_scalar<V: Lanes, const N: usize>(
     opl: &mut V,
     s_tot: &mut V,
     err: &mut V,
-) {
+) -> V {
+    let mut slope = V::splat(0.0);
     for i in 0..N {
         if err[i] == 0.0 {
             let (pi, ki) = (get(pl, i), get(kl, i));
@@ -675,11 +720,15 @@ fn isect_scalar<V: Lanes, const N: usize>(
             if bad {
                 err[i] = jf;
             }
-            put(pl, i, add(pi, scale(ki, s)));
+            let q = add(pi, scale(ki, s));
+            let (_, zx, zy) = sh.sag(q[0], q[1]);
+            slope[i] = ki[2] - zx * ki[0] - zy * ki[1];
+            put(pl, i, q);
             opl[i] += nprev[i] * s;
             s_tot[i] += s;
         }
     }
+    slope
 }
 
 #[cfg_attr(not(debug_assertions), inline(always))]
@@ -693,11 +742,11 @@ fn isect_newton_impl<V: ColdLanes, const N: usize, const AVX2: bool>(
     opl: &mut V,
     s_tot: &mut V,
     err: &mut V,
-) {
+) -> V::B {
     let sh = step_shape(st, d);
     let jf = st.j as f64;
     let m: V::B = err.eq(0.0);
-    let (s, bad) = match sh {
+    let (s, bad, exits) = match sh {
         Shape::OddAsphere { c, k, b } => avx2_call!(
             AVX2,
             V::isect_odd_asph_avx2(st, c, k, b, pl, kl, m),
@@ -718,10 +767,10 @@ fn isect_newton_impl<V: ColdLanes, const N: usize, const AVX2: bool>(
             V::isect_irregular_avx2(st, ir, pl, kl, m),
             isect_irregular_base(st, ir, pl, kl, m)
         ),
-        Shape::Tilted { tan, .. } => isect_tilted_impl(tan, pl, kl, m),
+        Shape::Tilted { tan, .. } => isect_tilted_impl(tan, facing(st, kl), pl, kl, m),
         _ => {
-            isect_scalar::<V, N>(&sh, st.sig, jf, pl, kl, nprev, opl, s_tot, err);
-            return;
+            let slope = isect_scalar::<V, N>(&sh, st.sig, jf, pl, kl, nprev, opl, s_tot, err);
+            return (slope * facing(st, kl)).lt(0.0);
         }
     };
     // 反復で求まらない光線は誤りにする。位置・光路長は求まらなくても進める（光線ごとの版と同じ）
@@ -729,9 +778,10 @@ fn isect_newton_impl<V: ColdLanes, const N: usize, const AVX2: bool>(
     *pl = sel3(m, axpy(*pl, *kl, s), *pl);
     *opl = sel(m, *opl + *nprev * s, *opl);
     *s_tot = sel(m, *s_tot + s, *s_tot);
+    exits
 }
 
-/// Zernike Sag（Standard・Fringe）の交点。最適化ビルドではカーネルへ展開し呼び出し境界と構造体戻しを省き、
+/// Zernike Sag（Standard・Fringe）の交点。戻り値は [`isect_newton`] と同じ。最適化ビルドではカーネルへ展開し呼び出し境界と構造体戻しを省き、
 /// debug では別関数にしてカーネルのスタックを抑える（形は [`Surface::shape`] と同じ [`Surface::zernike_parts`]）
 #[cfg_attr(not(debug_assertions), inline(always))]
 #[allow(clippy::too_many_arguments)]
@@ -744,18 +794,18 @@ pub(super) fn isect_zernike_step<V: ColdLanes, const N: usize, const AVX2: bool>
     opl: &mut V,
     s_tot: &mut V,
     err: &mut V,
-) {
+) -> V::B {
     let (base, terms) = d.zernike_parts();
     let jf = st.j as f64;
     let m: V::B = err.eq(0.0);
     #[cfg(debug_assertions)]
-    let (s, bad) = avx2_call!(
+    let (s, bad, exits) = avx2_call!(
         AVX2,
         V::isect_zernike_avx2(st, base.c, base.k, terms, pl, kl, m),
         isect_zernike_base(st, base.c, base.k, terms, pl, kl, m)
     );
     #[cfg(not(debug_assertions))]
-    let (s, bad) = {
+    let (s, bad, exits) = {
         let _ = AVX2;
         isect_zernike_impl(st, base.c, base.k, terms, pl, kl, m)
     };
@@ -763,6 +813,7 @@ pub(super) fn isect_zernike_step<V: ColdLanes, const N: usize, const AVX2: bool>
     *pl = sel3(m, axpy(*pl, *kl, s), *pl);
     *opl = sel(m, *opl + *nprev * s, *opl);
     *s_tot = sel(m, *s_tot + s, *s_tot);
+    exits
 }
 
 #[inline(never)]
@@ -776,8 +827,8 @@ fn isect_newton_base<V: ColdLanes, const N: usize>(
     opl: &mut V,
     s_tot: &mut V,
     err: &mut V,
-) {
-    isect_newton_impl::<V, N, false>(st, d, pl, kl, nprev, opl, s_tot, err);
+) -> V::B {
+    isect_newton_impl::<V, N, false>(st, d, pl, kl, nprev, opl, s_tot, err)
 }
 
 #[cfg(target_arch = "x86_64")]
@@ -793,11 +844,11 @@ pub(super) unsafe fn isect_newton_avx2(
     opl: &mut Wide,
     s_tot: &mut Wide,
     err: &mut Wide,
-) {
-    isect_newton_impl::<Wide, { super::L }, true>(st, d, pl, kl, nprev, opl, s_tot, err);
+) -> <Wide as Lanes>::B {
+    isect_newton_impl::<Wide, { super::L }, true>(st, d, pl, kl, nprev, opl, s_tot, err)
 }
 
-/// ニュートン法による面との交点（Odd Asphere・トロイダル・Grid Sag・Irregular・Tilted・その他。Zernike は [`isect_zernike_step`]）
+/// ニュートン法による面との交点。戻り値は、光が面から出ていく側の交点に落ちた光線（Odd Asphere・トロイダル・Grid Sag・Irregular・Tilted・その他。Zernike は [`isect_zernike_step`]）
 #[inline(always)]
 #[allow(clippy::too_many_arguments)]
 pub(super) fn isect_newton<V: ColdLanes, const N: usize, const AVX2: bool>(
@@ -809,14 +860,13 @@ pub(super) fn isect_newton<V: ColdLanes, const N: usize, const AVX2: bool>(
     opl: &mut V,
     s_tot: &mut V,
     err: &mut V,
-) {
+) -> V::B {
     #[cfg(target_arch = "x86_64")]
     if AVX2 {
         // 安全: AVX2・FMA のある実行経路（run_avx2）からだけ呼ぶ
-        unsafe { V::isect_newton_avx2(st, d, pl, kl, nprev, opl, s_tot, err) };
-        return;
+        return unsafe { V::isect_newton_avx2(st, d, pl, kl, nprev, opl, s_tot, err) };
     }
-    isect_newton_base::<V, N>(st, d, pl, kl, nprev, opl, s_tot, err);
+    isect_newton_base::<V, N>(st, d, pl, kl, nprev, opl, s_tot, err)
 }
 
 #[cfg_attr(not(debug_assertions), inline(always))]

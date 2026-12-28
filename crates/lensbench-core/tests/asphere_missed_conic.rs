@@ -181,3 +181,150 @@ fn a_ray_through_the_gap_of_a_step_does_not_hit() {
     assert!(hit(&s, 3, 0.0, py - 0.4).is_some());
     assert!(hit(&s, 3, 0.0, py + 0.4).is_some());
 }
+
+/// 視野 angle の光線が、絞りから d mm 先の非球面（parms は .zmx の PARM の番号と係数）に当たる点の x・y。当たらなければ None。
+/// mirror は [`load`] と同じ
+#[allow(clippy::too_many_arguments)]
+fn single(
+    typ: &str,
+    (d, c, k): (f64, f64, f64),
+    parms: &[(usize, f64)],
+    angle: f64,
+    (px, py): (f64, f64),
+    mirror: bool,
+) -> Option<[f64; 2]> {
+    let sig = if mirror { -1.0 } else { 1.0 };
+    let stop = if mirror {
+        "  GLAS MIRROR 0 0 1.5 40\n"
+    } else {
+        ""
+    };
+    let parms: String = parms
+        .iter()
+        .map(|&(i, a)| format!("  PARM {i} {}\n", sig * a))
+        .collect();
+    let txt = format!(
+        "MODE SEQ\nUNIT MM X W X CM MR CPMM\nENPD 3\nFTYP 0 0 1 1 0 0 0\nXFLN 0\nYFLN {angle}\nFWGN 1\n\
+         WAVM 1 0.5875618 1\nPWAV 1\n\
+         SURF 0\n  TYPE STANDARD\n  CURV 0\n  DISZ INFINITY\n\
+         SURF 1\n  STOP\n  TYPE STANDARD\n  CURV 0\n{stop}  DISZ {}\n\
+         SURF 2\n  TYPE {typ}\n  CURV {}\n  CONI {k}\n{parms}  GLAS ___BLANK 1 0 1.5 60 0 0 0 0 0 0\n  DISZ {}\n\
+         SURF 3\n  TYPE STANDARD\n  CURV 0\n  DISZ 0\n",
+        sig * d,
+        sig * c,
+        sig * 6.0,
+    );
+    let s = zmx::load_text_with(&txt, Path::new("x.zmx"), &LoadOptions::default()).unwrap();
+    let t = s
+        .try_trace(FieldSel::Index(0), &[px], &[py], Some(0), Some(2), false)
+        .unwrap();
+    let q = &t.rays[0];
+    q.status.is_ok().then_some([q.xyz[0], q.xyz[1]])
+}
+
+/// 頂点に最も近い点に面が無い光線（半球の縁の近くに当たる）と、面の後ろ側にいる区間が短い光線、
+/// ニュートン法が光の出ていく側の交点に落ちる光線は、光が面に入る交点に当たる。
+/// 基準は、交点を 30 桁の計算で別に解いた値
+#[test]
+fn rays_hit_where_the_light_enters_the_surface() {
+    let near = |q: Option<[f64; 2]>, x: f64, y: f64, at: &str| {
+        let q = q.unwrap_or_else(|| panic!("{at}: 当たらない"));
+        let d = (q[0] - x).abs().max((q[1] - y).abs());
+        assert!(d < 1e-9, "{at}: {q:?} と ({x}, {y})");
+    };
+    for mirror in [false, true] {
+        let edge = single(
+            "ODDASPHE",
+            (1.1383, -0.6381, 0.0),
+            &[(3, 0.04938), (4, 0.08594), (6, -0.01322), (8, -0.000354)],
+            24.646,
+            (0.7, 0.7),
+            mirror,
+        );
+        near(edge, 1.05, 1.15241049122, "半球の縁の近く");
+        let short = single(
+            "EVENASPH",
+            (0.7259, 0.47909, -1.0),
+            &[(2, 0.08611), (3, -0.019695), (4, 0.000889)],
+            58.18,
+            (0.0, 0.0),
+            mirror,
+        );
+        near(short, 0.0, 2.81094475269, "短い区間");
+        // 出ていく側の交点は 3.7 mm 先
+        let exit = single(
+            "EVENASPH",
+            (1.3772, 0.67743, -2.8785),
+            &[(2, -0.13745), (3, 0.0076738), (4, 0.00083946)],
+            52.338,
+            (0.0, 0.0),
+            mirror,
+        );
+        near(exit, 0.0, 1.61564905692, "出ていく側");
+    }
+}
+
+/// 面と交わらない光線は、高次の項が桁違いに大きい遠くで反復が止まっても、当たったことにしない
+#[test]
+fn a_ray_far_from_the_surface_is_not_a_hit() {
+    for mirror in [false, true] {
+        let q = single(
+            "ODDASPHE",
+            (2.72, 0.45, -1.0),
+            &[
+                (3, 0.013544),
+                (4, -0.0062604),
+                (6, 0.0073358),
+                (8, 1.095e-5),
+            ],
+            60.0,
+            (0.0, -1.0),
+            mirror,
+        );
+        assert!(q.is_none(), "{mirror}: {q:?}");
+    }
+}
+
+/// 鏡の後に 180° の座標ブレークを置いて間隔を正に戻す書き方では、光は空間の向き（鏡の数で決まる）と逆に進む。
+/// 座標ブレークを使わない書き方と同じ点に当たる（y の向きは逆）
+#[test]
+fn a_turned_space_after_a_mirror_hits_the_same_points() {
+    let load = |turn: bool, c: f64, a: [f64; 2]| {
+        let s = if turn { 1.0 } else { -1.0 };
+        let after = if turn {
+            "  DISZ 0\nSURF 3\n  TYPE COORDBRK\n  CURV 0\n  PARM 3 180\n  DISZ 10\n"
+        } else {
+            "  DISZ -10\n"
+        };
+        let n = if turn { 4 } else { 3 };
+        let asph = format!("  PARM 2 {}\n  PARM 3 {}\n", s * a[0], s * a[1]);
+        let txt = format!(
+            "MODE SEQ\nUNIT MM X W X CM MR CPMM\nENPD 6\nFTYP 0 0 1 1 0 0 0\nXFLN 0\nYFLN 5\nFWGN 1\n\
+             WAVM 1 0.5875618 1\nPWAV 1\n\
+             SURF 0\n  TYPE STANDARD\n  CURV 0\n  DISZ INFINITY\n\
+             SURF 1\n  STOP\n  TYPE STANDARD\n  CURV 0\n  DISZ 10\n\
+             SURF 2\n  TYPE STANDARD\n  CURV 0\n  GLAS MIRROR 0 0 1.5 40\n{after}\
+             SURF {n}\n  TYPE EVENASPH\n  CURV {}\n{asph}  GLAS ___BLANK 1 0 1.5 60 0 0 0 0 0 0\n  DISZ {}\n\
+             SURF {}\n  TYPE EVENASPH\n  CURV {}\n{asph}  DISZ {}\n\
+             SURF {}\n  TYPE STANDARD\n  CURV 0\n  DISZ 0\n",
+            s * c,
+            s * 5.0,
+            n + 1,
+            -s * c,
+            s * 15.0,
+            n + 2,
+        );
+        zmx::load_text_with(&txt, Path::new("x.zmx"), &LoadOptions::default()).unwrap()
+    };
+    // 弱い非球面と、交点を探し直す光線のある強い非球面
+    for (c, a) in [(0.0, [3e-4, 0.0]), (0.122, [0.00369, 1.6e-5])] {
+        let (plain, turned) = (load(false, c, a), load(true, c, a));
+        for (px, py) in [(0.0, 0.0), (0.0, 1.0), (0.0, -1.0), (0.7, 0.7)] {
+            let at = format!("c = {c} ({px}, {py})");
+            let p = hit(&plain, 1, px, py).unwrap_or_else(|| panic!("{at}: 当たらない"));
+            let q = hit(&turned, 1, px, py).unwrap_or_else(|| panic!("{at}: 180° で当たらない"));
+            let d = (p[0] - q[0]).abs().max((p[1] + q[1]).abs());
+            assert!(d < 1e-9, "{at}: {p:?} と {q:?}");
+        }
+    }
+}

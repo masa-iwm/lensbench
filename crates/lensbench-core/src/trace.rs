@@ -158,10 +158,13 @@ pub(crate) fn newton_tol(s: f64, z: f64) -> f64 {
 }
 
 /// 交点のニュートン法の最後の刻み ds（距離 s・矢高 z）で求まったか: 止める刻み [`newton_tol`] に届いたか、
-/// [`crate::tol::NEWTON_ACCEPT`] 以下（NaN は求まらない）
+/// [`crate::tol::NEWTON_ACCEPT`] 以下で、
+/// 距離に比べて十分小さい（[`crate::tol::NEWTON_STEP_REL`]）か。NaN は求まらない
 #[inline(always)]
 pub(crate) fn newton_done(ds: f64, s: f64, z: f64) -> bool {
-    ds.abs() <= newton_tol(s, z).max(crate::tol::NEWTON_ACCEPT) && ds.is_finite()
+    let ds = ds.abs();
+    ds <= newton_tol(s, z).max(crate::tol::NEWTON_ACCEPT)
+        && ds <= crate::tol::NEWTON_STEP_REL * (1.0 + s.abs())
 }
 
 /// 追跡の内側で面ごとの記録を受け取る（k は無視しない面の通し番号）

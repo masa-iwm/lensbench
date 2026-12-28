@@ -99,7 +99,8 @@ impl Sag {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Search {
     Never,
-    /// 係数の項で曲がる面: 基準の二次曲面に当たらない光線（面そのものには当たることがある）と、ニュートン法で求まらなかった光線
+    /// 係数の項で曲がる面: 基準の二次曲面に当たらない光線（面そのものには当たることがある）、ニュートン法で
+    /// 求まらなかった光線、光が面から出ていく側の交点に落ちた光線（入る側の交点が無ければそのまま）
     Missed,
     /// 初めに当たる、基準の曲率もほぼ 0 の面: Missed の光線に加えて、頂点面にほぼ沿う光線と 90° を超える視野の光線も（初めの点が交点から遠く、出ていく側の根に落ちる）
     Steep,
@@ -136,6 +137,8 @@ struct Step {
     ck1: f64,
     /// 交点を、光線の上で面を挟む区間から探す光線
     search: Search,
+    /// 系の初めの面（物体からの光が、90° を超える向きから来ることがある）
+    first: bool,
     /// 理想レンズの物体側の共役距離
     conj: f64,
     /// この面に向かう空間の進む向き（[`trace::space_signs`]）
@@ -564,6 +567,7 @@ impl<'a> Plan<'a> {
                 k1: 1.0 + d.k,
                 ck1: d.c * (1.0 + d.k),
                 sig: sigs[j],
+                first: matches!(mv, Move::First),
                 search: match (kinds[j].isect, d.shape()) {
                     // GRIN の媒質から来た光線はもう面の上
                     _ if grin.is_some() => Search::Never,

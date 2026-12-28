@@ -1,7 +1,7 @@
 //! 追跡カーネルのまれな面・重い処理（`#[inline(never)]` にして、共通の球面・非球面のループを小さく保つ）。
 
 #[cfg(target_arch = "x86_64")]
-use super::cold_freeform;
+use super::cold_freeform::{self, Root};
 use super::kernel::{dot_l, get, mv_l, put, ExtLane, VL};
 use super::lanes::{sel, Lanes, Mask};
 #[cfg(target_arch = "x86_64")]
@@ -45,7 +45,7 @@ pub(super) trait ColdLanes: Lanes {
         opl: &mut Self,
         s_tot: &mut Self,
         err: &mut Self,
-    );
+    ) -> Self::B;
     #[cfg(debug_assertions)]
     unsafe fn isect_zernike_avx2(
         st: &Step,
@@ -55,7 +55,7 @@ pub(super) trait ColdLanes: Lanes {
         pl: &VL<Self>,
         kl: &VL<Self>,
         m: Self::B,
-    ) -> (Self, Self::B);
+    ) -> Root<Self>;
     unsafe fn isect_odd_asph_avx2(
         st: &Step,
         c: f64,
@@ -64,7 +64,7 @@ pub(super) trait ColdLanes: Lanes {
         pl: &VL<Self>,
         kl: &VL<Self>,
         m: Self::B,
-    ) -> (Self, Self::B);
+    ) -> Root<Self>;
     unsafe fn isect_toroid_avx2(
         st: &Step,
         c: f64,
@@ -74,7 +74,7 @@ pub(super) trait ColdLanes: Lanes {
         pl: &VL<Self>,
         kl: &VL<Self>,
         m: Self::B,
-    ) -> (Self, Self::B);
+    ) -> Root<Self>;
     unsafe fn isect_grid_sag_avx2(
         st: &Step,
         c: f64,
@@ -84,14 +84,14 @@ pub(super) trait ColdLanes: Lanes {
         pl: &VL<Self>,
         kl: &VL<Self>,
         m: Self::B,
-    ) -> (Self, Self::B);
+    ) -> Root<Self>;
     unsafe fn isect_irregular_avx2(
         st: &Step,
         ir: Irregular,
         pl: &VL<Self>,
         kl: &VL<Self>,
         m: Self::B,
-    ) -> (Self, Self::B);
+    ) -> Root<Self>;
     unsafe fn norm_cold_avx2(
         st: &Step,
         d: &Surface,
@@ -160,7 +160,7 @@ impl ColdLanes for One {
         _: &mut Self,
         _: &mut Self,
         _: &mut Self,
-    ) {
+    ) -> Self::B {
         unreachable!("AVX2 dispatch is only for Wide")
     }
     #[cfg(debug_assertions)]
@@ -172,7 +172,7 @@ impl ColdLanes for One {
         _: &VL<Self>,
         _: &VL<Self>,
         _: Self::B,
-    ) -> (Self, Self::B) {
+    ) -> Root<Self> {
         unreachable!("AVX2 dispatch is only for Wide")
     }
     unsafe fn isect_odd_asph_avx2(
@@ -183,7 +183,7 @@ impl ColdLanes for One {
         _: &VL<Self>,
         _: &VL<Self>,
         _: Self::B,
-    ) -> (Self, Self::B) {
+    ) -> Root<Self> {
         unreachable!("AVX2 dispatch is only for Wide")
     }
     unsafe fn isect_toroid_avx2(
@@ -195,7 +195,7 @@ impl ColdLanes for One {
         _: &VL<Self>,
         _: &VL<Self>,
         _: Self::B,
-    ) -> (Self, Self::B) {
+    ) -> Root<Self> {
         unreachable!("AVX2 dispatch is only for Wide")
     }
     unsafe fn isect_grid_sag_avx2(
@@ -207,7 +207,7 @@ impl ColdLanes for One {
         _: &VL<Self>,
         _: &VL<Self>,
         _: Self::B,
-    ) -> (Self, Self::B) {
+    ) -> Root<Self> {
         unreachable!("AVX2 dispatch is only for Wide")
     }
     unsafe fn isect_irregular_avx2(
@@ -216,7 +216,7 @@ impl ColdLanes for One {
         _: &VL<Self>,
         _: &VL<Self>,
         _: Self::B,
-    ) -> (Self, Self::B) {
+    ) -> Root<Self> {
         unreachable!("AVX2 dispatch is only for Wide")
     }
     unsafe fn norm_cold_avx2(
@@ -291,9 +291,9 @@ impl ColdLanes for Wide {
         opl: &mut Self,
         s_tot: &mut Self,
         err: &mut Self,
-    ) {
+    ) -> Self::B {
         // 安全: AVX2・FMA があることを呼び出し元で保証する
-        unsafe { cold_freeform::isect_newton_avx2(st, d, pl, kl, nprev, opl, s_tot, err) };
+        unsafe { cold_freeform::isect_newton_avx2(st, d, pl, kl, nprev, opl, s_tot, err) }
     }
     #[cfg(debug_assertions)]
     #[inline(always)]
@@ -305,7 +305,7 @@ impl ColdLanes for Wide {
         pl: &VL<Self>,
         kl: &VL<Self>,
         m: Self::B,
-    ) -> (Self, Self::B) {
+    ) -> Root<Self> {
         // 安全: AVX2・FMA があることを呼び出し元で保証する
         unsafe { cold_freeform::isect_zernike_avx2(st, c, k, terms, pl, kl, m) }
     }
@@ -318,7 +318,7 @@ impl ColdLanes for Wide {
         pl: &VL<Self>,
         kl: &VL<Self>,
         m: Self::B,
-    ) -> (Self, Self::B) {
+    ) -> Root<Self> {
         // 安全: AVX2・FMA があることを呼び出し元で保証する
         unsafe { cold_freeform::isect_odd_asph_avx2(st, c, k, b, pl, kl, m) }
     }
@@ -332,7 +332,7 @@ impl ColdLanes for Wide {
         pl: &VL<Self>,
         kl: &VL<Self>,
         m: Self::B,
-    ) -> (Self, Self::B) {
+    ) -> Root<Self> {
         // 安全: AVX2・FMA があることを呼び出し元で保証する
         unsafe { cold_freeform::isect_toroid_avx2(st, c, k, a, cx, pl, kl, m) }
     }
@@ -346,7 +346,7 @@ impl ColdLanes for Wide {
         pl: &VL<Self>,
         kl: &VL<Self>,
         m: Self::B,
-    ) -> (Self, Self::B) {
+    ) -> Root<Self> {
         // 安全: AVX2・FMA があることを呼び出し元で保証する
         unsafe { cold_freeform::isect_grid_sag_avx2(st, c, k, terms, grid, pl, kl, m) }
     }
@@ -357,7 +357,7 @@ impl ColdLanes for Wide {
         pl: &VL<Self>,
         kl: &VL<Self>,
         m: Self::B,
-    ) -> (Self, Self::B) {
+    ) -> Root<Self> {
         // 安全: AVX2・FMA があることを呼び出し元で保証する
         unsafe { cold_freeform::isect_irregular_avx2(st, ir, pl, kl, m) }
     }
