@@ -534,9 +534,11 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
     `qe` なしになり、上の「QE が分からない」の扱い。検索の仕様の `qe_from` は `none`、GUI の一覧と選ぶ欄に「QE なし」）
   - `qe_from`（`qe` があれば必ず書く）: `{"vendor_table": {"url"}}`（メーカーの数の曲線）・`{"same_sensor": {"vendor", "sensor", "scaled_at_um"}}`
     （同じセンサの別の品の曲線を形にし、その波長で縦に合わせた。測った点が無く縦に合わせずに写したときは `scaled_at_um` を書かない）・`{"digitized": {"url", "error"}}`（グラフを読み取った。`error` は
-    量子効率の絶対値の見込みの誤差）・`{"single_point": {"um"}}`（`qe` は数 1 つ）。`vendor_table` 以外は品からセンサを作るときに注意を出す
+    量子効率の絶対値の見込みの誤差）・`{"single_point": {"um"}}`（`qe` は数 1 つ）・`{"estimated": {"shape", "author", "url", "peak"}}`
+    （測った相対の分光感度の形を、見積もった高さに合わせた。`shape` は形を測ったカメラ、`peak` は一番高い量子効率の実際の値がありそうな範囲 [下限, 上限] で、
+    `qe` の一番高い値を含む。色の比は形で決まり、信号の大きさは推定）。`vendor_table` 以外は品からセンサを作るときに注意を出す
   - `camera.modes`: 測った条件ごとの値の組（名前 → `bits`・`gain`・`from`（出どころ。下）・`full_well`（飽和容量）・
-    `read_noise`（暗時の時間雑音）・`k_dn_per_e`・`dark_current_e_s`・`dsnu_e`・`prnu_pct`・`qe_at`（[µm, QE]）・`snr_max_db`・
+    `read_noise`（暗時の時間雑音）・`noise_reduced`（カメラが生データにノイズリダクションを掛けていて、`read_noise` が画素の本来の値より低い。使うと注意）・`k_dn_per_e`・`dark_current_e_s`・`dsnu_e`・`prnu_pct`・`qe_at`（[µm, QE]）・`snr_max_db`・
     `dynamic_range_db`・`threshold_e`・`temperature_c`）とデフォルトのモード `camera.mode`（2 つ以上なら要る）。プロジェクトのセンサには
     選んだモードの `full_well`・`read_noise`・`bits` が入る（ほかは今は持つだけ）。`qe_at` が量子効率の曲線と 0.05 より違えば注意
   - モードの `from`: `"emva1288"`・`"spec_sheet"`（メーカーの仕様の表）・`{"third_party": {"author", "url"}}`（メーカーでない人の実測）・

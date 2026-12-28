@@ -123,6 +123,17 @@ pub enum QeFrom {
         /// 測った波長 [µm]
         um: f64,
     },
+    /// 測った相対の分光感度の形を、見積もった高さに合わせた（色どうしの比と波長の形は測った値、絶対値は推定）
+    Estimated {
+        /// 形を測ったカメラ（この品と別の機種や、何機種かの中央値のことがある）
+        shape: String,
+        /// 形を測った人
+        author: String,
+        /// 形の値を取った所
+        url: String,
+        /// 実際の一番高い量子効率がありそうな範囲（`qe` の一番高い値を含む）
+        peak: [f64; 2],
+    },
 }
 
 impl QeFrom {
@@ -133,6 +144,7 @@ impl QeFrom {
             QeFrom::SameSensor { .. } => "same_sensor",
             QeFrom::Digitized { .. } => "digitized",
             QeFrom::SinglePoint { .. } => "single_point",
+            QeFrom::Estimated { .. } => "estimated",
         }
     }
 
@@ -159,6 +171,14 @@ impl QeFrom {
             )),
             QeFrom::SinglePoint { um } => Some(format!(
                 "the QE is a single value measured at {um} µm (taken as flat)"
+            )),
+            QeFrom::Estimated {
+                shape,
+                author,
+                peak: [a, b],
+                ..
+            } => Some(format!(
+                "the QE is an estimate: the relative curve of {shape} measured by {author}, scaled to an assumed peak (likely {a} to {b})"
             )),
         }
     }
@@ -232,6 +252,20 @@ impl SensorSpec {
             QeFrom::Digitized { error, .. } if !(*error >= 0.0 && error.is_finite()) => {
                 return Err(format!("qe_from digitized error {error} (0 or more)"));
             }
+            QeFrom::Estimated {
+                shape,
+                author,
+                url,
+                peak,
+            } => {
+                blank("shape", shape)?;
+                blank("author", author)?;
+                blank("url", url)?;
+                if peak[1] > 1.0 {
+                    return Err(format!("qe_from estimated peak {} (0 to 1)", peak[1]));
+                }
+                holds("qe_from: peak", *peak, qe.peak().0)?;
+            }
             _ => {}
         }
         Ok(())
@@ -265,6 +299,9 @@ pub struct CameraMode {
     pub full_well: f64,
     /// 読み出し雑音 [e⁻ rms]（EMVA 1288 の暗時の時間雑音）
     pub read_noise: f64,
+    /// カメラが生データにノイズリダクションを掛けている（読み出し雑音が画素の本来の値より低い。使うと注意を出す）
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub noise_reduced: bool,
     /// 系のゲイン K [DN/e⁻]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub k_dn_per_e: Option<f64>,
@@ -350,10 +387,6 @@ impl ModeFrom {
 
     /// 値の誤り（full_well・read_noise はモードの値）
     fn check(&self, full_well: f64, read_noise: f64) -> Result<(), String> {
-        let blank = |what: &str, v: &str| match v.trim().is_empty() {
-            true => Err(format!("from: {what} is empty")),
-            false => Ok(()),
-        };
         match self {
             ModeFrom::Emva1288 | ModeFrom::SpecSheet => Ok(()),
             ModeFrom::ThirdParty { author, url } => {
@@ -374,6 +407,14 @@ impl ModeFrom {
                 holds("from: read_noise", *r, read_noise)
             }
         }
+    }
+}
+
+/// 出どころの文字が空なら誤り
+fn blank(what: &str, v: &str) -> Result<(), String> {
+    match v.trim().is_empty() {
+        true => Err(format!("from: {what} is empty")),
+        false => Ok(()),
     }
 }
 
@@ -794,6 +835,9 @@ impl CameraItem {
                 out.read_noise = m.read_noise;
                 out.bits = m.bits;
                 notes.extend(m.from.note());
+                if m.noise_reduced {
+                    notes.push("the camera reduces noise in the raw data at this mode: the read noise is lower than that of the pixels".into());
+                }
                 notes.extend(qe_at_note(&out, m));
             }
             None => notes.push(

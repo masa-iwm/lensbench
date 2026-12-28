@@ -1552,6 +1552,10 @@
             "null"
           ]
         },
+        "noise_reduced": {
+          "description": "カメラが生データにノイズリダクションを掛けている（読み出し雑音が画素の本来の値より低い。使うと注意を出す）",
+          "type": "boolean"
+        },
         "prnu_pct": {
           "description": "感度の不均一 PRNU [%]",
           "format": "double",
@@ -3917,6 +3921,50 @@
           },
           "required": [
             "single_point"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "測った相対の分光感度の形を、見積もった高さに合わせた（色どうしの比と波長の形は測った値、絶対値は推定）",
+          "properties": {
+            "estimated": {
+              "additionalProperties": false,
+              "properties": {
+                "author": {
+                  "description": "形を測った人",
+                  "type": "string"
+                },
+                "peak": {
+                  "description": "実際の一番高い量子効率がありそうな範囲（`qe` の一番高い値を含む）",
+                  "items": {
+                    "format": "double",
+                    "type": "number"
+                  },
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "type": "array"
+                },
+                "shape": {
+                  "description": "形を測ったカメラ（この品と別の機種や、何機種かの中央値のことがある）",
+                  "type": "string"
+                },
+                "url": {
+                  "description": "形の値を取った所",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "shape",
+                "author",
+                "url",
+                "peak"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "estimated"
           ],
           "type": "object"
         }

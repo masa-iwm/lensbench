@@ -4437,6 +4437,7 @@ a color sensor needs qe r, g and b	カラーのセンサには qe の r・g・b 
 qe_from single_point needs a single qe value	qe_from が single_point のときは qe を数 1 つにしてください
 qe_from wavelength {l} µm (more than 0)	qe_from の波長 {l} µm（0 より大きい値）
 qe_from digitized error {error} (0 or more)	qe_from の digitized の error {error}（0 以上）
+qe_from estimated peak {} (0 to 1)	qe_from の estimated の peak {}（0〜1）
 polarizer extinction {e} (1 or more)	偏光子の消光比 {e}（1 以上）
 polarizer extinction {} at {} µm (1 or more)	偏光子の消光比 {}（{} µm、1 以上）
 polarizer extinction {ch} {} at {} µm (1 or more)	偏光子の消光比（{ch}）{}（{} µm、1 以上）
@@ -4477,7 +4478,9 @@ mode {name}: no such mode (modes: {})	モード {name}: そのモードがあり
 the camera has no modes: the sensor has no full well, read noise or AD conversion	カメラにモードがありません。センサの飽和・読み出し雑音・AD 変換は無しになります
 the QE curve is the shape of {vendor} {sensor} scaled at {scaled_at_um} µm	量子効率の曲線は {vendor} {sensor} の形を {scaled_at_um} µm で合わせたものです
 the QE curve is copied from {vendor} {sensor} (not measured on this camera)	量子効率の曲線は {vendor} {sensor} の値をそのまま写したものです（この機種では測っていません）
+the camera reduces noise in the raw data at this mode: the read noise is lower than that of the pixels	このモードではカメラが生データにノイズリダクションを掛けています。読み出し雑音は画素の本来の値より低い値です
 the QE curve is read from a graph (about ±{error} in QE)	量子効率の曲線はグラフから読み取ったものです（量子効率で ±{error} 程度）
+the QE is an estimate: the relative curve of {shape} measured by {author}, scaled to an assumed peak (likely {a} to {b})	量子効率は推定値です。{author} が測った {shape} の相対の曲線を、仮の山の高さに合わせています（実際の山は {a}〜{b} の見込み）
 the QE is a single value measured at {um} µm (taken as flat)	量子効率は {um} µm で測った値 1 つです（波長によらない値として使います）
 the QE curve gives {v:.3} at {l} µm, while the EMVA 1288 value is {q}	量子効率の曲線は {l} µm で {v:.3} ですが、EMVA 1288 の値は {q} です
 the EMVA 1288 QE wavelength {l} µm is outside the QE curve	EMVA 1288 の量子効率の波長 {l} µm が量子効率の曲線の外です

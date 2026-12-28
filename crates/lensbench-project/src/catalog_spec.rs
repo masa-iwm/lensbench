@@ -175,7 +175,7 @@ pub const SPEC_NAMES: &[(&str, &str, &str)] = &[
     (
         "qe_from",
         "",
-        "量子効率の出どころ（vendor_table・same_sensor・digitized・single_point。none は QE の資料が無い品）",
+        "量子効率の出どころ（vendor_table・same_sensor・digitized・single_point・estimated。none は QE の資料が無い品）",
     ),
     ("full_well", "e-", "飽和の電子数（既定のモード）"),
     ("read_noise", "e-", "読み出し雑音（既定のモード）"),

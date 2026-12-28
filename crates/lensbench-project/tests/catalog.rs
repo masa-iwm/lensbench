@@ -1091,6 +1091,32 @@ fn camera_and_source_items_are_checked_when_read() {
     );
     let e = bad("{}", &copied(r#", "scaled_at_um": 0"#));
     assert!(e.contains("qe_from wavelength 0"), "{e}");
+    // 相対の形を見積もった高さに合わせた曲線: 高さの範囲が曲線の一番高い値を含む
+    let estimated = |shape: &str, peak: &str| {
+        format!(
+            r#"{{"S": {{"pixel_um": 3.45, "pixels": [10, 10], "qe": [[0.5, 0.6], [0.6, 0.3]], "qe_from": {{"estimated": {{"shape": "{shape}", "author": "A", "url": "u", "peak": {peak}}}}}}}}}"#
+        )
+    };
+    let c = UserCatalog::from_json(&format!(
+        r#"{{"sensors": {}, "items": {{"C": {{"camera": {{"sensor_model": "S"}}}}}}}}"#,
+        estimated("X", "[0.45, 0.8]")
+    ))
+    .unwrap();
+    let (s, notes) = c.camera_sensor("C", None, None).unwrap();
+    assert_eq!(s.qe_at(0.5).unwrap(), 0.6);
+    assert!(
+        notes.iter().any(|n| n
+            == "the QE is an estimate: the relative curve of X measured by A, scaled to an assumed peak (likely 0.45 to 0.8)"),
+        "{notes:?}"
+    );
+    for (shape, peak, want) in [
+        ("X", "[0.45, 0.5]", "the range must hold the value 0.6"),
+        ("X", "[0.45, 1.2]", "qe_from estimated peak 1.2"),
+        (" ", "[0.45, 0.8]", "shape is empty"),
+    ] {
+        let e = bad("{}", &estimated(shape, peak));
+        assert!(e.contains(want), "{e}");
+    }
     // 見本は読めて、書き戻しても同じ
     let c = devices();
     let again = UserCatalog::from_json(&c.to_json()).unwrap();
