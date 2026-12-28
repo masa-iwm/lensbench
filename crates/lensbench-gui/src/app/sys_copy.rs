@@ -301,7 +301,7 @@ impl Core {
         let put = lensbench_gui_model::run_apply::motion::take(self.d.doc.truth_ref(), v)
             .and_then(|(ops, said)| self.apply_doc_ops(&ops).map(|()| said));
         match put {
-            Ok(said) => self.info(said),
+            Ok(said) => self.info_built(said),
             Err(e) => self.fail(e),
         }
     }

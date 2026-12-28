@@ -187,7 +187,7 @@ impl Core {
         self.d.pos.play = None;
         self.d.pos.at.release();
         self.d.pos.at.iris = None;
-        self.info(trf("Added the states {}", &[&name]));
+        self.info_built(trf("Added the states {}", &[&name]));
         Ok(())
     }
 

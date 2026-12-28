@@ -334,7 +334,7 @@ pub(crate) fn spot(
                         );
                     }
                     // 指した所の座標（重心から、図の単位）
-                    if let Some(p) = resp.hover_pos() {
+                    if let Some(p) = lensbench_gui_kit::image_util::pointed(&resp) {
                         let d = cl.at(de::v(p));
                         resp.clone().on_hover_text_at_pointer(format!(
                             "x {} {unit}, y {} {unit}",

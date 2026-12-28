@@ -50,7 +50,9 @@ pub(crate) fn legend(
     weak: Color32,
 ) -> Legend {
     let mut measure = measure(painter, weak);
-    let at = resp.hover_pos().filter(|_| !resp.dragged()).map(de::v);
+    let at = lensbench_gui_kit::image_util::pointed(resp)
+        .filter(|_| !resp.dragged())
+        .map(de::v);
     let l = Legend::new(configs, de::rect2(rect), at, &mut measure, &|n| {
         trf("+{} more", &[&n])
     });
@@ -215,8 +217,7 @@ pub(crate) fn show(
 
     // 要素を指す: 手前から、点を含む三角形
     // （回すドラッグの間は求めない。網が大きいと重い）
-    let hit = resp
-        .hover_pos()
+    let hit = lensbench_gui_kit::image_util::pointed(resp)
         .filter(|_| !resp.dragged())
         .map_or(Owner3::None, |q: Pos2| {
             hit([q.x - rect.min.x, q.y - rect.min.y])

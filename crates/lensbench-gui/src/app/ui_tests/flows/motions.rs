@@ -29,6 +29,10 @@ fn flow_states_become_a_motion() {
         let m = &d.app().c.d.doc.truth_ref().motions;
         assert_eq!((m.len(), m[0].at.len(), m[0].marks.len()), (1, 12, 2));
         assert_eq!(m[0].values["front.shift"][0], Some(0.3));
+        // 組み直した後も、作った動きの知らせ（計算の注意も入る）が下の行に残る
+        d.settle_rest();
+        let said = d.app().c.d.status.text.clone();
+        assert!(said.starts_with("Made the motion"), "{said}");
     }
     d.h.state_mut().c.msgs.push(Msg::Undo(true, 2));
     d.settle();

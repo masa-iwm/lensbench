@@ -262,7 +262,7 @@ fn glass_map(
     }
     lensbench_gui_kit::widgets::paint_zoom_tools(ui, &resp);
     let near = |p: egui::Pos2| view.near(rect, pts(), de::v(p)).map(|k| idx[k]);
-    if let Some(p) = resp.hover_pos() {
+    if let Some(p) = lensbench_gui_kit::image_util::pointed(&resp) {
         if !resp.dragged() {
             if let Some(i) = near(p) {
                 let g = &rows[i];

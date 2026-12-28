@@ -427,7 +427,7 @@ impl Core {
             .and_then(|l| self.apply_doc_ops(&l))
         {
             Ok(()) => {
-                self.info(trf("Added the states {}", &[&state_list(&v["states"])]));
+                self.info_built(trf("Added the states {}", &[&state_list(&v["states"])]));
             }
             Err(e) => self.fail(e),
         }

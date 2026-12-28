@@ -294,6 +294,12 @@ impl Core {
         };
     }
 
+    /// 文書を変えた操作の結果を下の行に出す。続く組み直しの知らせの後にも出す
+    fn info_built(&mut self, text: String) {
+        self.d.load_note = Some(text.clone());
+        self.info(text);
+    }
+
     /// 下の行に誤りを出す
     fn fail(&mut self, text: impl Into<String>) {
         self.fails += 1;

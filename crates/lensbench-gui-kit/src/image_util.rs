@@ -252,6 +252,11 @@ pub fn shooting(ctx: &egui::Context) -> bool {
     ctx.data(|d| d.get_temp(id).unwrap_or(false))
 }
 
+/// 図 resp の指している点。写しに値の案内が入らないよう、[`shooting`] の間は無し
+pub fn pointed(resp: &egui::Response) -> Option<egui::Pos2> {
+    resp.hover_pos().filter(|_| !shooting(&resp.ctx))
+}
+
 /// 今の窓の写しの頼みがあれば写す。どの窓でも、中身を全部描いた後に毎フレーム呼ぶ
 pub fn shoot_window(ctx: &egui::Context) {
     let window = ctx.viewport_id();

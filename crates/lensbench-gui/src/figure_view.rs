@@ -433,7 +433,7 @@ fn graphs(ui: &mut Ui, salt: (u64, &str, usize), stamp: u64, f: &Figure, h: f32,
             .get(g.panel)
             .is_some_and(|p| !p.equal);
         changed |= operate(ui, &r, (&plot, &d, g), (at(g.outer), free), &mut shown.zoom);
-        read = read.or(r.hover_pos());
+        read = read.or(lensbench_gui_kit::image_util::pointed(&r));
         frames.push(r);
     }
     let d = if changed {

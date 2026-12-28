@@ -155,7 +155,7 @@ pub(super) fn figure(
         .then(|| ui.input(|i| i.pointer.press_origin()))
         .flatten()
         .or(resp.interact_pointer_pos())
-        .or(resp.hover_pos());
+        .or(lensbench_gui_kit::image_util::pointed(resp));
     let h = d2::hits(&sc, de::rect2(rect), at.map(de::v));
     if h.surfs.is_some() {
         view.hover_surfs = h.surfs;
@@ -235,7 +235,7 @@ pub(super) fn figure(
 /// 指している点。ドラッグの間（動かす物に重なる）と、画像に写す間は無し
 fn pointed(ui: &Ui, resp: &egui::Response) -> Option<egui::Pos2> {
     let shot = lensbench_gui_kit::widgets::fig_nav::pending_shot(ui.ctx());
-    resp.hover_pos()
+    lensbench_gui_kit::image_util::pointed(resp)
         .filter(|_| !resp.dragged() && shot.is_none_or(|s| s.fig != resp.id))
 }
 
