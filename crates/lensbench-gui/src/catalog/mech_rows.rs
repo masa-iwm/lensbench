@@ -109,6 +109,19 @@ pub(crate) fn mech_ui(
     if super::mech_dims::dims_ui(ui, m, k) {
         act = Some(MechAct::Save(m.lookup().ok().and_then(|it| it.kind)));
     }
+    // 結果は部品を選んでいる間だけ新しくなる（選ぶのをやめても前の値が残る）ので、選んでいる部品の欄にだけ出す
+    let ctx = ui.ctx().clone();
+    let selected = crate::combo::mech::selected(&ctx).as_deref() == Some(m.name.as_str());
+    if let Some(v) = crate::combo::mech::check(&ctx).filter(|_| selected) {
+        let lines = lensbench_gui_model::mech::check_lines(&m.name, &v);
+        if !lines.is_empty() {
+            section(ui, "vignetting", tr("Mechanical vignetting"), true, |ui| {
+                for t in lines {
+                    ui.add(egui::Label::new(RichText::new(t).small()).wrap());
+                }
+            });
+        }
+    }
     act
 }
 
@@ -231,8 +244,30 @@ fn change_ui(
             ui.weak(tr("No other part of the same kind in the catalogs"));
             return;
         }
+        let id = ui.scope_id().with("filter");
+        let old = ui.data(|d| d.get_temp::<(u64, String)>(id));
+        // 前のフレームに描いていなければ、開き直したところ（前に打った語は残さない）
+        let pass = ui.ctx().cumulative_pass_nr();
+        let kept = old.filter(|(p, _)| pass <= p + 1);
+        let opened = kept.is_none();
+        let mut q = kept.map(|k| k.1).unwrap_or_default();
+        let te = ui.add(
+            egui::TextEdit::singleline(&mut q)
+                .hint_text(tr("Filter…"))
+                .margin(egui::Margin::symmetric(6, 3))
+                .desired_width(ui.available_width()),
+        );
+        lensbench_gui_kit::widgets::name_field(&te, tr("Filter…"), &q);
+        if opened {
+            te.request_focus();
+        }
+        let hits: Vec<Candidate> = cands.into_iter().filter(|c| c.matches(&q)).collect();
+        if hits.is_empty() {
+            ui.weak(tr("No matching part"));
+        }
+        ui.data_mut(|d| d.insert_temp(id, (pass, q)));
         egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
-            for c in cands {
+            for c in hits {
                 let from = if c.vendor.is_empty() { &c.catalog } else { &c.vendor };
                 let (label, hover) = if c.fits == Some(false) {
                     (

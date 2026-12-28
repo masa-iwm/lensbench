@@ -11,6 +11,7 @@ pub(crate) use crate::areas::Areas;
 pub(crate) use lensbench_gui_base::frame::{Area, WinPlace};
 use serde::{Deserialize, Serialize};
 
+use lensbench_docedit::board::Space;
 use lensbench_docedit::runs::{RunKind, RunTable};
 use lensbench_gui_base::i18n::{tr, trf};
 pub(crate) use lensbench_gui_model::panel::{Asked, Panel, Tool, TOOLS};
@@ -273,6 +274,16 @@ pub(crate) struct WinTab {
     pub home: Option<Home>,
 }
 
+impl WinTab {
+    /// どの場のカードか（ボードに置いたことの無いものは、今の場 now のもの）
+    pub(crate) fn space(&self, now: Space) -> Space {
+        match self.home {
+            Some(Home::Card { space, .. }) => space,
+            _ => now,
+        }
+    }
+}
+
 impl OsWin {
     pub(crate) fn has(&self, pane: u64) -> bool {
         self.tabs.iter().any(|t| t.pane.id == pane)
@@ -334,8 +345,12 @@ pub(crate) enum Home {
         fraction: f32,
     },
     /// 結果のボードで前に並んでいたカード。別の窓に出してあるカードも数える（[`Layout::take`]。何枚も出して、
-    /// どの順に戻しても元の並びになるように）
-    Card { after: Vec<u64> },
+    /// どの順に戻しても元の並びになるように）と、そのボードの場
+    Card {
+        after: Vec<u64>,
+        #[serde(default)]
+        space: Space,
+    },
 }
 
 fn node_at(t: &egui_dock::Tree<Pane>, k: NodeIndex) -> Option<&egui_dock::Node<Pane>> {
@@ -529,7 +544,7 @@ impl Layout {
             for h in w.tabs.iter_mut().filter_map(|t| t.home.as_mut()) {
                 match h {
                     Home::With { tab, .. } | Home::Beside { tab, .. } => *tab += by,
-                    Home::Card { after } => after.iter_mut().for_each(|i| *i += by),
+                    Home::Card { after, .. } => after.iter_mut().for_each(|i| *i += by),
                 }
             }
         }
@@ -538,6 +553,13 @@ impl Layout {
     /// 別の窓に出しているパネル
     pub(crate) fn away(&self) -> impl Iterator<Item = &Pane> {
         self.wins.iter().flat_map(|w| &w.tabs).map(|t| &t.pane)
+    }
+
+    /// 場 s のボードから別の窓に出しているパネル（ボードに置いたことの無いパネルは、今の場のもの）
+    pub(crate) fn away_from(&self, s: Space) -> impl Iterator<Item = &Pane> {
+        let now = self.areas.space;
+        let tabs = self.wins.iter().flat_map(|w| &w.tabs);
+        tabs.filter(move |t| t.space(now) == s).map(|t| &t.pane)
     }
 
     /// 全部のパネル（区画、別の窓の順）
@@ -578,10 +600,11 @@ impl Layout {
             return Some((t.pane, t.home));
         }
         let (pane, mut home) = self.areas.take(id)?;
-        if let Some(Home::Card { after }) = home.as_mut() {
+        if let Some(Home::Card { after, space }) = home.as_mut() {
             // もう出してあるカードのうち、このカードを「前」に数えていないものは、このカードより前にあった
             for t in self.wins.iter().flat_map(|w| &w.tabs) {
-                if matches!(&t.home, Some(Home::Card { after: a }) if !a.contains(&id)) {
+                if matches!(&t.home, Some(Home::Card { after: a, space: s }) if s == space && !a.contains(&id))
+                {
                     after.push(t.pane.id);
                 }
             }

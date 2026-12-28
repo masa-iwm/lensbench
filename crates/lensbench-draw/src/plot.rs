@@ -142,10 +142,15 @@ fn put(
 
 /// 幅 w に折り返す（空白か、無ければ字の間で。`max` 行を超える分は … にする）
 pub fn wrap(t: &str, w: f32, max: usize, m: Measure) -> Vec<String> {
+    wrap_in(F, t, w, max, m)
+}
+
+/// [`wrap`] を字 font で
+pub(crate) fn wrap_in(font: Font, t: &str, w: f32, max: usize, m: Measure) -> Vec<String> {
     let mut lines: Vec<String> = Vec::new();
     let mut rest = t.trim();
     while !rest.is_empty() {
-        if m(rest, F).x <= w {
+        if m(rest, font).x <= w {
             lines.push(rest.to_owned());
             break;
         }
@@ -160,9 +165,9 @@ pub fn wrap(t: &str, w: f32, max: usize, m: Measure) -> Vec<String> {
         let fits = |n: usize, m: &mut dyn FnMut(&str, Font) -> V2| {
             let s = &rest[..ends[n]];
             if last {
-                m(&format!("{s}…"), F).x <= w
+                m(&format!("{s}…"), font).x <= w
             } else {
-                m(s, F).x <= w
+                m(s, font).x <= w
             }
         };
         let (mut lo, mut hi) = (0, ends.len());

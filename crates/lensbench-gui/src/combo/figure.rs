@@ -118,7 +118,7 @@ pub(super) fn figure(
                 &ui.painter_at(rect),
                 &vis,
                 rect,
-                &card_lines(ui.ctx(), m),
+                &super::mech::card(ui.ctx(), m),
                 accent,
             );
         }
@@ -193,7 +193,13 @@ pub(super) fn figure(
         de::paint2(&painter, st.prims2(xf, d.xz));
     }
     if let Some(m) = mech_sel.as_deref().and_then(pick) {
-        mech_card(&painter, &vis, rect, &card_lines(ui.ctx(), m), accent);
+        mech_card(
+            &painter,
+            &vis,
+            rect,
+            &super::mech::card(ui.ctx(), m),
+            accent,
+        );
     }
     // 縮尺（レイアウトのパネルの図。OpticStudio と同じく左下）
     if view.nav {
@@ -642,15 +648,6 @@ fn dim_edit(ui: &mut Ui, resp: &egui::Response, combo: Win, view: &mut View, dim
             view.gap_to(combo, g, v);
         }
     }
-}
-
-/// 選んだ機構部品の札の行: 品と配置（[`super::mech::MechPlacement::card`]）に、mech-check のケラレと収まりを足す
-fn card_lines(ctx: &egui::Context, m: &super::mech::MechPlacement) -> Vec<String> {
-    let mut v = super::mech::card(m);
-    if let Some(c) = super::mech::check(ctx) {
-        v.extend(lensbench_gui_model::mech::check_lines(&m.name, &c));
-    }
-    v
 }
 
 /// 選んだ機構部品の説明（図の右下の札。1 行目は名前と品番）

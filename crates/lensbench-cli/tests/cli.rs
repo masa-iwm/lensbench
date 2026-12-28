@@ -1414,7 +1414,9 @@ fn layout_notes_label_every_part_without_overlap() {
                 "LB ACH-45",
                 "LB BCX-50",
                 "Total track 130.00",
-                "65.00",
+                // 絞りの前と後
+                "40.00",
+                "25.00",
             ],
         ),
         (
@@ -1423,7 +1425,7 @@ fn layout_notes_label_every_part_without_overlap() {
         ),
         (
             "P20_mach_zehnder",
-            &["BS1", "M1", "BS2", "Total track 150.00"],
+            &["BS1", "M1", "BS2", "Total track 170.00"],
         ),
     ];
     for (name, want) in cases {
@@ -1487,11 +1489,11 @@ fn layout_notes_label_every_part_without_overlap() {
     }
     let d = std::fs::read_to_string(&dxf).unwrap();
     assert!(
-        d.contains("NOTES") && d.contains("\nTEXT\n") && d.contains("65.0"),
+        d.contains("NOTES") && d.contains("\nTEXT\n") && d.contains("25.0"),
         "DXF"
     );
     let texts = note_texts(&std::fs::read_to_string(&svg).unwrap());
-    assert!(texts.iter().any(|(t, _)| t == "65.0"), "{texts:?}");
+    assert!(texts.iter().any(|(t, _)| t == "25.0"), "{texts:?}");
     assert!(
         !texts.iter().any(|(t, _)| t.starts_with("LB ")),
         "dims only: {texts:?}"

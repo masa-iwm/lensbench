@@ -158,6 +158,10 @@ fn page_frame_from_mount_fields() {
         (r.mount_thickness, r.mount_diameter, r.clear_aperture),
         (Some(3.5), None, Some(21.0))
     );
+    // 「径」は枠の外径なので、ガラスの径には使わない。枠の外径の欄が別にあれば、ガラスの径
+    assert_eq!(r.glass_diameter(), None);
+    let both = read_page(&format!("{t}Mount Diameter (mm):\n30.00\n"));
+    assert_eq!(both.glass_diameter(), Some(&json!(25.0)));
     let f = page_frame(&r, r.thickness, Some(23.9)).unwrap();
     assert_eq!(f.length, 3.5);
     assert_eq!(f.outer_diameter, 25.0);

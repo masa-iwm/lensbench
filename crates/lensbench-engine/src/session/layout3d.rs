@@ -52,6 +52,7 @@ impl Layout3d {
             name: sc.name.clone(),
             solids: sc.solids.clone(),
             plates: sc.plates.clone(),
+            stops: Vec::new(),
             mechs: sc.mechs.clone(),
             rays: Vec::new(),
             fields: sc.fields,

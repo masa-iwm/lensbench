@@ -4,7 +4,7 @@ use lensbench_docedit::elem::{MechExt, MechPlacement};
 use lensbench_gui_model::mech::place::{
     hold, holdable, name_error, rename, takes_face, takes_seat, Place, Places,
 };
-use lensbench_gui_model::mech::{check_lines, closed_lines, dims};
+use lensbench_gui_model::mech::{card, check_lines, closed_lines, dims};
 use lensbench_project::SeatKind;
 use serde_json::{json, Value};
 
@@ -41,6 +41,31 @@ fn check_lines_of_one_part() {
     });
     assert_eq!(check_lines("B", &v)[1..], ["⚠ 1, 2: 90.0 / 10.0 (12.0)"]);
     assert!(check_lines("C", &v).is_empty());
+}
+
+/// 図の札は、名前と品番・種類・置いた所・注意（一番大きく切る割合、収まり）だけ
+#[test]
+fn the_card_on_the_figure_is_short() {
+    let parts = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../examples/lenses/LBP/parts.json"
+    );
+    let m: MechPlacement = serde_json::from_value(json!({"name": "cage", "on": {"block": "L1"},
+        "holds": ["L1"], "source": {"user": {"path": parts, "item": "CP-30"}}}))
+    .unwrap();
+    let plain = card(&m, &Value::Null);
+    assert_eq!(plain[..2], ["cage  CP-30", "Cage plate"], "{plain:?}");
+    assert_eq!(plain[2..], [m.placement()]);
+    let row = |pct: f64| json!({"parts": [{"clipped_pct": pct}]});
+    let v = json!({"parts": [{"name": "cage"}], "results": [row(0.0), row(91.62), row(3.0)],
+        "fit": [{"part": "cage", "other": null, "error": true, "message": "cage: held element protrudes"}]});
+    let want = [
+        "⚠ Cuts up to 91.6 % of the rays",
+        "⚠ cage: held element protrudes",
+    ];
+    assert_eq!(card(&m, &v)[3..], want);
+    let v = json!({"parts": [{"name": "cage"}], "results": [row(0.0)]});
+    assert_eq!(card(&m, &v), plain);
 }
 
 /// 穴の無い z の範囲ごとに閉じた壁の注意。穴が端まであれば無し。光軸を折る部品では出さない

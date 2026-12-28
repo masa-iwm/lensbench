@@ -148,7 +148,9 @@ impl Core {
         let mut b = self.d.p.board.clone();
         b.overlay = self.d.overlay.filed();
         let mut errs = Vec::new();
-        b.cards = cards_in(self.d.lay.panes(), self.cutoff(), &mut errs);
+        let lay = &self.d.lay;
+        let here = lay.areas.tabs().chain(lay.away_from(lay.areas.space));
+        b.cards = cards_in(here, self.cutoff(), &mut errs);
         (b, errs)
     }
 
@@ -162,7 +164,8 @@ impl Core {
             b.spaces.insert(areas.space, now);
         }
         for (s, v) in &areas.parked {
-            let cards = cards_in(v, self.cutoff(), &mut errs);
+            let away = self.d.lay.away_from(*s);
+            let cards = cards_in(v.iter().chain(away), self.cutoff(), &mut errs);
             match s {
                 Space::Build => b.cards = cards,
                 _ => drop(b.spaces.insert(*s, cards)),
@@ -222,6 +225,7 @@ impl Core {
         {
             self.d.results.remove(&p.id);
         }
+        self.drop_away_cards();
         for (s, v) in spaces {
             let v = v.iter().map(|c| self.new_card(c)).collect();
             self.d.lay.areas.parked.insert(s, v);
@@ -403,6 +407,18 @@ impl Core {
         }
     }
 
+    /// ほかの場から別の窓に出してあるカードを閉じる（ほかの場のカードごと、開いたファイルのボードに替えるとき）
+    fn drop_away_cards(&mut self) {
+        let now = self.d.lay.areas.space;
+        for w in &mut self.d.lay.wins {
+            for t in w.tabs.extract_if(.., |t| t.space(now) != now) {
+                self.d.results.remove(&t.pane.id);
+            }
+            w.shown = w.shown.min(w.tabs.len().saturating_sub(1));
+        }
+        self.d.lay.wins.retain(|w| !w.tabs.is_empty());
+    }
+
     /// カードの組に置き換える。add なら今のカードの後ろに足す
     pub(super) fn apply_set(&mut self, set: &BoardSet, add: bool) {
         if !add {
@@ -425,11 +441,12 @@ impl Core {
             .into_iter()
             .partition(is_ana);
         let mut wins = std::mem::take(&mut self.d.lay.wins);
-        let away = wins.iter().flat_map(|w| &w.tabs).map(|t| &t.pane);
-        for p in cards.iter().chain(away) {
-            if is_ana(p) {
-                self.d.results.remove(&p.id);
-            }
+        // ほかの場から出したカードは、このボードのものでない
+        let now = self.d.lay.areas.space;
+        let mine = |t: &layout::WinTab| is_ana(&t.pane) && t.space(now) == now;
+        let away = wins.iter().flat_map(|w| &w.tabs).filter(|t| mine(t));
+        for p in cards.iter().chain(away.map(|t| &t.pane)) {
+            self.d.results.remove(&p.id);
         }
         cards.truncate(cfgs.len());
         let mut it = cfgs.into_iter();
@@ -440,7 +457,7 @@ impl Core {
         }
         for w in &mut wins {
             w.tabs.retain_mut(|t| {
-                if !is_ana(&t.pane) {
+                if !mine(t) {
                     return true;
                 }
                 match it.next() {

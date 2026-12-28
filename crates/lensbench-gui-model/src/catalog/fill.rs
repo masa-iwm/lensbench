@@ -197,7 +197,7 @@ fn sure_values(missing: &[String], r: &PageRead) -> Option<(Option<f64>, Option<
                 t = Some(x);
             }
             "diameter" => {
-                let v = r.diameter.clone()?;
+                let v = r.glass_diameter()?.clone();
                 let good = match &v {
                     Value::Array(a) => a.iter().all(|x| x.as_f64().is_some_and(|x| ok(x, 1000.0))),
                     x => x.as_f64().is_some_and(|x| ok(x, 1000.0)),
@@ -332,7 +332,7 @@ impl Draft {
             }
         }
         if self.diameter.trim().is_empty() || self.from == FillFrom::Page {
-            if let Some(d) = &r.diameter {
+            if let Some(d) = r.glass_diameter() {
                 self.diameter = value_text(d);
                 filled = true;
             }

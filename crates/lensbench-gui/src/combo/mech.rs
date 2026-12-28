@@ -4,11 +4,10 @@ use serde_json::Value;
 
 pub(crate) use lensbench_docedit::elem::{MechExt, MechPlacement};
 
-/// レイアウト図で選んだ部品の説明の行（名前と品番の後に [`lensbench_gui_model::mech::card`]）
-pub(crate) fn card(m: &MechPlacement) -> Vec<String> {
-    let mut v = vec![format!("{}  {}", m.name, m.item())];
-    v.extend(lensbench_gui_model::mech::card(m));
-    v
+/// レイアウト図で選んだ部品の札の行（[`lensbench_gui_model::mech::card`]。注意は置いてある mech-check の結果から）
+pub(crate) fn card(ctx: &egui::Context, m: &MechPlacement) -> Vec<String> {
+    let v = check(ctx).unwrap_or_default();
+    lensbench_gui_model::mech::card(m, &v)
 }
 
 /// 選んだ機構部品の名前（egui のメモリ。文書の選択を描く前に写す）
@@ -33,7 +32,7 @@ pub(crate) fn select(ctx: &egui::Context, name: Option<&str>) {
     });
 }
 
-/// 選んだ部品の札に出す mech-check の結果（app が毎フレーム置く。値が Null なら計算中）
+/// 選んだ部品の札と設定に出す mech-check の結果（app が毎フレーム置く。値が Null なら計算中）
 fn check_id() -> egui::Id {
     egui::Id::unique("lensbench-mech-check")
 }

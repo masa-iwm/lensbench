@@ -515,25 +515,10 @@ fn click_selects_mechanical_part() {
     assert_eq!(f.view.sel, None);
     f.click(cage);
     assert_eq!(super::mech::selected(&f.ctx).as_deref(), Some("cage"));
-    let card = super::mech::card(&f.w.p.mechanics[1]);
+    let card = super::mech::card(&f.ctx, &f.w.p.mechanics[1]);
     assert_eq!(card[0], "cage  CP-30");
-    assert!(
-        card.iter()
-            .any(|l| l.starts_with("Cage plate: length 8 mm")),
-        "{card:?}"
-    );
-    assert!(
-        card.iter().any(|l| l == "At L1 surface 1, z 25 mm"),
-        "{card:?}"
-    );
-    let tube_card = super::mech::card(&f.w.p.mechanics[0]);
-    assert!(tube_card.iter().any(|l| l == "Holds L1"), "{tube_card:?}");
-    assert!(
-        tube_card
-            .iter()
-            .any(|l| l == "Holding diameter 25.4 mm, seat at z 0 mm"),
-        "{tube_card:?}"
-    );
+    // 図を隠さないように、種類と置いた所だけ（寸法・保持・割合は右の設定）
+    assert_eq!(card[1..], ["Cage plate", "At L1 surface 1, z 25 mm"]);
     f.click(m1);
     assert_eq!((super::mech::selected(&f.ctx), f.view.sel), (None, Some(0)));
     f.click(cage);

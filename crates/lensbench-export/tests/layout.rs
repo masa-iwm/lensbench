@@ -348,13 +348,13 @@ fn files_have_the_expected_structure() {
         ..Default::default()
     };
     let o3 = Options3D::default();
-    // SVG: 立体 3 つの多角形と光線の折れ線
+    // SVG: 立体 3 つの多角形と、像面・絞りの印（両側に 1 本ずつ）・光線の折れ線
     let mut b = Vec::new();
     d2::write_svg(&mut b, &sc, &o2).unwrap();
     let t = String::from_utf8(b).unwrap();
     assert!(t.starts_with("<?xml") && t.trim_end().ends_with("</svg>"));
     assert_eq!(t.matches("<polygon").count(), 3);
-    assert_eq!(t.matches("<polyline").count(), 1 + sc.rays.len());
+    assert_eq!(t.matches("<polyline").count(), 1 + 2 + sc.rays.len());
     // PNG: 指定の幅で読める
     let mut b = Vec::new();
     d2::write_png(&mut b, &sc, &o2).unwrap();
@@ -365,7 +365,7 @@ fn files_have_the_expected_structure() {
     let mut b = Vec::new();
     d2::write_dxf(&mut b, &sc, &o2).unwrap();
     let t = String::from_utf8(b).unwrap();
-    assert_eq!(t.matches("\nPOLYLINE\n").count(), 3 + 1 + sc.rays.len());
+    assert_eq!(t.matches("\nPOLYLINE\n").count(), 3 + 1 + 2 + sc.rays.len());
     assert!(t.trim_end().ends_with("EOF"));
     // STL: 50 バイト × 三角形
     let mut b = Vec::new();
@@ -1590,7 +1590,8 @@ fn prism_dims_are_measured_from_the_ports() {
             got.contains(&"10.00") && got.contains(&"12.00"),
             "{prism}: {got:?}"
         );
-        assert_eq!(got.len(), 3, "{prism}: {got:?}");
+        // ほかは、絞りから理想レンズまでの 5 と全長
+        assert_eq!(got.len(), 4, "{prism}: {got:?}");
     }
 }
 
@@ -1599,10 +1600,10 @@ fn prism_dims_are_measured_from_the_ports() {
 #[test]
 fn dims_do_not_include_a_decenter() {
     for (place, total) in [
-        (r#""decenter": [2, 5]"#, "Total track 19.00"),
+        (r#""decenter": [2, 5]"#, "Total track 23.00"),
         (
             r#""decenter": [2, 5], "tilt": [3, 0, 0]"#,
-            "Total track 19.00",
+            "Total track 23.00",
         ),
     ] {
         let txt = format!(
@@ -1637,7 +1638,7 @@ fn dims_do_not_include_a_decenter() {
             let (lines, texts) = lensbench_export::notes::annotate(&sc, plane, &base, &notes, 1600);
             let mut got: Vec<&str> = texts.iter().map(|t| t.text.as_str()).collect();
             got.sort_unstable();
-            assert_eq!(got, ["16.00", total], "{place} {plane:?}");
+            assert_eq!(got, ["16.00", "4.00", total], "{place} {plane:?}");
             // 線は横（寸法線）か縦（引き出し線）だけ
             for l in lines.iter().filter(|l| l.pts.len() == 2) {
                 let (a, b) = (l.pts[0], l.pts[1]);
@@ -1647,7 +1648,103 @@ fn dims_do_not_include_a_decenter() {
     }
 }
 
-/// ガラスの中で折り返す系（裏面鏡）の全長は、往きと戻りの区間の長さの和（両端の間の長さ 50 にしていた）
+/// 寸法は絞りからも測り、図には絞りの印が出る。先頭の絞りがレンズの後ろにある系（負の間隔）の全長は、
+/// 絞りからでなく一番手前の面から
+#[test]
+fn dims_and_marks_include_the_stop() {
+    let lens = r#"{"type": "surfaces", "surfaces": [{"action": {"paraxial": {"f": 50}}}]}"#;
+    let stop = r#"{"type": "stop", "semi": 4}"#;
+    let air = |t: f64| format!(r#"{{"type": "air", "t": {t}}}"#);
+    for (blocks, want) in [
+        (
+            [
+                lens.into(),
+                air(12.0),
+                stop.into(),
+                air(20.0),
+                lens.into(),
+                air(30.0),
+            ],
+            ["12.00", "20.00", "30.00", "Total track 62.00"].as_slice(),
+        ),
+        (
+            [
+                stop.into(),
+                air(-10.0),
+                lens.into(),
+                air(15.0),
+                lens.into(),
+                air(30.0),
+            ],
+            &["10.00", "15.00", "30.00", "Total track 45.00"],
+        ),
+    ] {
+        let txt = format!(
+            r#"{{"wavelengths": [{{"um": 0.5875618}}], "aperture": {{"type": "epd", "value": 2}},
+              "fields": {{"type": "angle", "points": [[0, 0]]}}, "blocks": [{}]}}"#,
+            blocks.join(",")
+        );
+        let p = lensbench_project::Project::from_json(&txt).unwrap();
+        let env = lensbench_project::Env {
+            step_files: None,
+            base: format!("{ROOT}/examples/projects").into(),
+            glass_dirs: vec![format!("{ROOT}/tests/glass").into()],
+            catalog: None,
+        };
+        let s = lensbench_project::expand(&p, &env, &Default::default())
+            .unwrap()
+            .system;
+        let sc = scene::build(&s, &Options::default()).unwrap();
+        let notes = lensbench_export::notes::Notes {
+            gaps: true,
+            ..Default::default()
+        };
+        let base = d2::shapes(&sc, &Options2D::default());
+        let marks: Vec<_> = base.iter().filter(|x| x.name == "STO").collect();
+        assert_eq!(marks.len(), 2, "{want:?}");
+        assert!(marks.iter().all(|x| x.pts[0][1].abs() == 4.0), "{marks:?}");
+        let (_, texts) = lensbench_export::notes::annotate(&sc, d2::Plane::YZ, &base, &notes, 1600);
+        let mut got: Vec<&str> = texts.iter().map(|t| t.text.as_str()).collect();
+        got.sort_unstable();
+        assert_eq!(got, want);
+    }
+}
+
+/// 全長の注記の字と、寸法線の上の字か（図の下に字だけなら左端が図の左端）
+fn total_track(s: &System) -> (String, bool) {
+    let sc = scene::build(s, &Options::default()).unwrap();
+    let notes = lensbench_export::notes::Notes {
+        gaps: true,
+        ..Default::default()
+    };
+    let base = d2::shapes(&sc, &Options2D::default());
+    let left = (base.iter().flat_map(|x| &x.pts)).fold(f64::INFINITY, |m, p| m.min(p[0]));
+    let (_, texts) = lensbench_export::notes::annotate(&sc, d2::Plane::YZ, &base, &notes, 1600);
+    let t = (texts.iter().find(|t| t.text.starts_with("Total track"))).expect("a total track");
+    (t.text.clone(), (t.pos[0] - left).abs() > 1e-9)
+}
+
+/// 往復する系（絞りと像面が同じ所）でも全長が出て、寸法線にはしない。折り返す系の先頭の絞りがレンズの後ろにあれば、
+/// 戻る間隔は足さない
+#[test]
+fn total_track_of_return_and_folded_systems() {
+    assert_eq!(
+        total_track(&project("P4_double_pass")),
+        ("Total track 108.00".to_string(), false)
+    );
+    // P3 の間隔は 10 + 84。絞りの後を −8 にすると、絞りは最初の面の 8 後ろ
+    let with = |t: &str| {
+        project_with("P3_fold", |txt| {
+            let v = txt.replacen("\"t\": 10", &format!("\"t\": {t}"), 1);
+            assert!(t == "10" || v != txt);
+            v
+        })
+    };
+    assert_eq!(total_track(&with("10")).0, "Total track 94.00");
+    assert_eq!(total_track(&with("-8")).0, "Total track 84.00");
+}
+
+/// ガラスの中で折り返す系（裏面鏡）の全長は、往きと戻りの区間の長さの和（絞りからの 20 と 5 + 5 + 50。両端の間の長さにしていた）
 #[test]
 fn total_track_counts_both_ways_through_a_back_mirror() {
     let surf = |curv: f64, t: &str, glass: &str| {
@@ -1681,7 +1778,7 @@ fn total_track_counts_both_ways_through_a_back_mirror() {
     let base = d2::shapes(&sc, &Options2D::default());
     let (_, texts) = lensbench_export::notes::annotate(&sc, d2::Plane::YZ, &base, &notes, 1600);
     let total = texts.iter().find(|t| t.text.starts_with("Total track"));
-    assert_eq!(total.unwrap().text, "Total track 60.00");
+    assert_eq!(total.unwrap().text, "Total track 80.00");
 }
 
 /// 軸外放物面鏡は親の面の大きな円板でなく、切り出し（中心 off_axis・半径 semi の円）だけを描く。

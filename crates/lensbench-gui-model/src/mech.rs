@@ -51,22 +51,42 @@ pub fn item_lines(m: &MechPlacement) -> Vec<String> {
     v
 }
 
-/// 部品の説明の行（[`item_lines`] と、置いた所、保持する要素。名前と品番の行は画面ごとに付ける）
-pub fn card(m: &MechPlacement) -> Vec<String> {
-    let mut v = item_lines(m);
-    v.push(m.placement());
-    if !m.holds.is_empty() {
-        v.push(trf("Holds {}", &[&m.holds.join(", ")]));
-    }
-    v
+/// 図の上の札の行: 名前と品番、種類、置いた所、注意（切る光線があること・収まり。v は mech-check の結果）。
+/// 図を隠さないように短くし、寸法・視野ごとの割合は部品の設定（[`item_lines`]・[`check_lines`]）に出す
+pub fn card(m: &MechPlacement, v: &Value) -> Vec<String> {
+    let kind = m
+        .lookup()
+        .map_or_else(|e| format!("⚠ {e}"), |it| kind_name(&it).to_string());
+    let mut out = vec![
+        format!("{}  {}", m.name, m.item()).trim().to_owned(),
+        kind,
+        m.placement(),
+    ];
+    out.extend(cut_line(&m.name, v));
+    out.extend(fit_lines(&m.name, v));
+    out
+}
+
+/// 部品 name が切る光線の割合の、視野・波長の中で一番大きい値の行（切らなければ None）
+fn cut_line(name: &str, v: &Value) -> Option<String> {
+    let k = (v["parts"].as_array()?.iter()).position(|p| p["name"] == name)?;
+    let cuts = v["results"].as_array()?.iter();
+    let worst = cuts
+        .filter_map(|r| r["parts"][k]["clipped_pct"].as_f64())
+        .fold(0.0, f64::max);
+    (worst > 1e-9).then(|| trf("⚠ Cuts up to {} % of the rays", &[&format!("{worst:.1}")]))
+}
+
+/// 品の種類の名前
+fn kind_name(it: &UserItem) -> &'static str {
+    it.kind
+        .and_then(|k| category_label(k.as_str()))
+        .unwrap_or_else(|| tr("Mechanical part"))
 }
 
 /// 品の種類と主な寸法の 1 行（例「Tube: length 30 mm, bore 23 mm, outer diameter 30.5 mm, thread M25」）
 pub fn info(it: &UserItem) -> String {
-    let kind = it
-        .kind
-        .and_then(|k| category_label(k.as_str()))
-        .unwrap_or_else(|| tr("Mechanical part"));
+    let kind = kind_name(it);
     let Some(m) = it.mech() else {
         return kind.to_string();
     };
@@ -95,10 +115,10 @@ pub fn info(it: &UserItem) -> String {
     t
 }
 
-/// 札の行の数の上限（視野×波長が多いとき）
+/// 割合の行の数の上限（視野×波長が多いとき）
 const CHECK_ROWS: usize = 12;
 
-/// mech-check の結果 v のうち、部品 name の分の札の行: 視野・波長ごとの通る割合とこの部品が最初に切る割合
+/// mech-check の結果 v のうち、部品 name の分の行: 視野・波長ごとの通る割合とこの部品が最初に切る割合
 /// （解析「機構のケラレ」の表の行と列）、収まりの注意。v が Null なら計算中
 pub fn check_lines(name: &str, v: &Value) -> Vec<String> {
     if v.is_null() {

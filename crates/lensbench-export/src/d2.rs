@@ -119,6 +119,9 @@ pub struct Shape {
     pub surfs: Option<[usize; 2]>,
 }
 
+/// 絞りの印の線の長さ（絞りの半径との比）
+const STOP_MARK: f64 = 0.3;
+
 /// 場面を投影した図形の並び（塗りつぶしを先、光線を後）
 pub fn shapes(sc: &Scene, o: &Options2D) -> Vec<Shape> {
     let pr = |p: V3| -> [f64; 2] {
@@ -186,6 +189,29 @@ pub fn shapes(sc: &Scene, o: &Options2D) -> Vec<Shape> {
             name: p.name.clone(),
             surfs: Some([p.face.surf, p.face.surf]),
         });
+    }
+    // 絞りは、開いた所の両側の短い線（画面の図と同じ）
+    for f in sc.stops.iter().filter(|f| f.semi > 0.0) {
+        for sgn in [1.0, -1.0] {
+            let end = |k: f64| {
+                let y = sgn * k * f.semi;
+                pr(match o.plane {
+                    Plane::YZ => f.point(0.0, y),
+                    Plane::XZ => f.point(y, 0.0),
+                })
+            };
+            v.push(Shape {
+                layer: Layer::Surface,
+                pts: vec![end(1.0), end(1.0 + STOP_MARK)],
+                closed: false,
+                fill: None,
+                stroke: Rgb(90, 90, 90),
+                width: 2.4,
+                dash: None,
+                name: "STO".into(),
+                surfs: Some([f.surf, f.surf]),
+            });
+        }
     }
     for r in &sc.rays {
         if r.points.len() < 2 {

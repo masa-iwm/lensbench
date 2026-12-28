@@ -497,3 +497,28 @@ fn flow_copy_a_reference_beam() {
         assert_eq!(roles(&d), was, "{menu}");
     }
 }
+
+/// 評価の場のカードを別のウィンドウに出し、組むに替えてから戻す → 評価のボードの元の位置に戻り、組むのカードは変わらない。
+/// 出している間に保存するボードでも、評価の場のカードのまま
+#[test]
+fn flow_a_window_returns_to_its_own_workspace() {
+    let mut d = Drive::new("window workspace", open(P5));
+    let build = d.board_cards();
+    d.press("Workspace: Evaluate");
+    let evaluate = d.board_cards();
+    d.h.state_mut().detach(evaluate[1].0, None);
+    d.settle();
+    assert_eq!(d.board_cards().len(), 2);
+    d.press("Workspace: Build");
+    assert_eq!(d.board_cards(), build);
+    let (b, errs) = d.app().c.board_file();
+    assert!(errs.is_empty(), "{errs:?}");
+    // 出したカードも、出した場の 3 枚のうちに入る
+    assert_eq!(b.cards.len(), 3);
+    assert_eq!(b.spaces[&Space::Evaluate].len(), 3);
+    d.h.state_mut().close_windows(None);
+    d.settle();
+    assert_eq!(d.board_cards(), build);
+    d.press("Workspace: Evaluate");
+    assert_eq!(d.board_cards(), evaluate);
+}

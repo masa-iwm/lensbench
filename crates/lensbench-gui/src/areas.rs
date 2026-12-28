@@ -180,7 +180,8 @@ impl Areas {
             }
             At::Card(k) => {
                 let after = self.cards[..k].iter().map(|p| p.id).collect();
-                Some((self.cards.remove(k), Some(Home::Card { after })))
+                let space = self.space;
+                Some((self.cards.remove(k), Some(Home::Card { after, space })))
             }
         }
     }
@@ -189,15 +190,18 @@ impl Areas {
     pub(crate) fn put_back(&mut self, pane: Pane, home: Option<&Home>) {
         match pane.kind.area() {
             Area::Table => redock(&mut self.table, pane, home),
-            Area::Results => {
-                let at = match home {
-                    Some(Home::Card { after }) => (self.cards.iter())
-                        .rposition(|p| after.contains(&p.id))
-                        .map_or(0, |k| k + 1),
-                    _ => self.cards.len(),
-                };
-                self.cards.insert(at, pane);
-            }
+            Area::Results => match home {
+                // 取り出した場のボードへ（今の場でなければ、しまってあるカードの並びに）
+                Some(Home::Card { after, space }) => {
+                    let cards = match *space == self.space {
+                        true => &mut self.cards,
+                        false => self.parked.entry(*space).or_default(),
+                    };
+                    let before = cards.iter().rposition(|p| after.contains(&p.id));
+                    cards.insert(before.map_or(0, |k| k + 1), pane);
+                }
+                _ => self.cards.push(pane),
+            },
             _ => self.push(pane),
         }
     }
@@ -423,6 +427,13 @@ mod tests {
         assert_eq!(ids(&a), [4, 2, 3, 1]);
         let (p, home) = a.take(2).unwrap();
         a.put_back(p, home.as_ref());
+        assert_eq!(ids(&a), [4, 2, 3, 1]);
+        // 別の場にいる間に戻しても、取り出した場の元の位置に
+        let (p, home) = a.take(2).unwrap();
+        a.switch(Space::Design);
+        a.put_back(p, home.as_ref());
+        assert!(a.cards.is_empty());
+        a.switch(Space::Build);
         assert_eq!(ids(&a), [4, 2, 3, 1]);
         assert_eq!(a.focus(3), Some(Area::Results));
         assert_eq!(a.shown(Area::Results).map(|p| p.id), Some(3));

@@ -244,6 +244,60 @@ fn flow_mech_parts() {
     );
 }
 
+/// 「品を変える…」: 同じ種類の品を語で絞り込んで選ぶ。合う品が無ければそう出て、開き直すと語は残らない。
+/// 視野ごとの割合は右の設定に出る（図の札には出さない）
+#[test]
+fn flow_mech_change_filters() {
+    let dir = std::env::temp_dir().join(format!("lb-flow-mech-change-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+    let read = |p: &str| -> Value {
+        serde_json::from_str(&std::fs::read_to_string(root.join(p)).unwrap()).unwrap()
+    };
+    let mut parts = read("lenses/LBP/parts.json");
+    let tube = parts["items"]["TUBE-25-30"].clone();
+    for (name, len) in [("TUBE-25-40", 40.0), ("TUBE-25-55", 55.0)] {
+        let mut t = tube.clone();
+        t["mech"]["length"] = json!(len);
+        t["mech"]["bores"][0]["z1"] = json!(len);
+        parts["items"][name] = t;
+    }
+    let lib = dir.join("parts.json");
+    std::fs::write(&lib, parts.to_string()).unwrap();
+    let mut v = read("projects/P19_tube_cage.json");
+    v["mechanics"][0]["source"]["user"]["path"] = json!(lib.display().to_string());
+    v["mechanics"].as_array_mut().unwrap().truncate(1);
+    let file = dir.join("change.json");
+    std::fs::write(&file, v.to_string()).unwrap();
+    let mut d = Drive::new("change item", open(&file.display().to_string()));
+    d.pick_first_part();
+    d.expect(
+        "Mechanical vignetting",
+        "the settings list the share of each field",
+    );
+    let type_in = |d: &mut Drive, t: &str| {
+        d.h.event(egui::Event::Text(t.into()));
+        d.settle();
+    };
+    let has = |d: &Drive, part: &str| d.labels().iter().any(|l| l.starts_with(part));
+    d.press("Change item…");
+    assert!(has(&d, "TUBE-25-40  ") && has(&d, "TUBE-25-55  "));
+    type_in(&mut d, "55 mm");
+    assert!(!has(&d, "TUBE-25-40  ") && has(&d, "TUBE-25-55  "));
+    type_in(&mut d, " zz");
+    let none = by().label("No matching part");
+    assert!(d.h.query_all(none).next().is_some());
+    d.h.key_press(egui::Key::Escape);
+    d.settle();
+    d.press("Change item…");
+    assert!(has(&d, "TUBE-25-40  "), "[change item] {:?}", d.labels());
+    type_in(&mut d, "40");
+    d.press_where("the tube of 40 mm", |l| l.starts_with("TUBE-25-40  "));
+    let m = d.app().c.d.doc.truth_ref().mechanics[0].clone();
+    assert_eq!(crate::combo::MechExt::item(&m), "TUBE-25-40");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// 機構部品の寸法（右の設定）: 寸法を開く → カタログから外す → 穴の z1 を変える → 部品の寸法が変わり、
 /// 系を誤りなく組み直す。部品の長さより短くすると残りは閉じた壁になり、光が通らない理由が欄に出る。Ctrl+Z で品に戻る
 #[test]

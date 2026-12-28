@@ -57,6 +57,14 @@ impl PageRead {
     }
 }
 
+impl PageRead {
+    /// ガラスの径。枠の厚さの欄があって枠の外径の欄が無いページの「径」は、枠の外径（[`page_frame`]）なので None
+    pub fn glass_diameter(&self) -> Option<&Value> {
+        let framed = self.mount_thickness.is_some() && self.mount_diameter.is_none();
+        self.diameter.as_ref().filter(|_| !framed)
+    }
+}
+
 /// ページの文字のうち見る長さの上限（大きなページでも止まらない）
 const MAX_TEXT: usize = 4 << 20;
 

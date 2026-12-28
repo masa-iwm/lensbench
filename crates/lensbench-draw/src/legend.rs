@@ -6,11 +6,15 @@
 
 use crate::color::Rgba;
 use crate::geom::{v2, Align, Rect2, V2};
+use crate::plot::wrap_in;
 use crate::prim::{Font, Prim, Text};
 use crate::view2d::{Measure, LABEL_EDGE, LOW_FIGURE};
 
 /// 帯の行の数の上限（低い図では 1 行）
 pub const ROWS: usize = 2;
+
+/// 断り 1 つの行の数の上限
+const NOTE_LINES: usize = 4;
 
 const FONT: Font = Font::Prop(11.0);
 /// 図の端との間・行の高さ・色の線の幅（後ろの間も）・名前どうしの間 [px]
@@ -62,12 +66,15 @@ impl Legend {
         out
     }
 
-    /// 一覧の下（一覧が無ければ図の上の端）に、断りの 1 行 text を足す（帯もその分だけ高くする。重ねて足せる）。rect は [`Legend::new`] と同じ
+    /// 一覧の下（一覧が無ければ図の上の端）に、断り text を足す（図の幅で折り返し、帯もその分だけ高くする。
+    /// 重ねて足せる。図の高さの 1/4 か [`NOTE_LINES`] 行を超える分は …）。rect は [`Legend::new`] と同じ
     pub fn with_note(mut self, text: &str, rect: Rect2, measure: &mut Measure) -> Legend {
-        let top = self.height.max(EDGE);
-        let text = elide(text, rect.width() - 2.0 * EDGE, measure);
-        self.notes.push((rect.min + v2(EDGE, top), text));
-        self.height = top + LINE;
+        let max = ((rect.height() / 4.0 / LINE) as usize).clamp(1, NOTE_LINES);
+        for t in wrap_in(FONT, text, rect.width() - 2.0 * EDGE, max, measure) {
+            let top = self.height.max(EDGE);
+            self.notes.push((rect.min + v2(EDGE, top), t));
+            self.height = top + LINE;
+        }
         self
     }
 
@@ -229,7 +236,7 @@ mod tests {
             .is_none());
     }
 
-    /// 断りの行は一覧の下（無ければ上の端）に出て、帯はその分だけ高い。長い字は切る
+    /// 断りの行は一覧の下（無ければ上の端）に出て、帯はその分だけ高い。長い字は図の幅で折り返し、低い図では切る
     #[test]
     fn a_note_goes_under_the_names() {
         let r = Rect2::from_min_size(v2(100.0, 50.0), v2(300.0, 400.0));
@@ -247,8 +254,16 @@ mod tests {
             assert!(drawn.iter().any(has), "{n}");
             // もう 1 行は、その下に
             let two = l.clone().with_note("y", r, &mut measure);
-            assert!(two.notes[1].0.y >= p.y + LINE && two.height > l.height);
+            let end = &two.notes[l.notes.len()];
+            assert!(end.0.y >= l.notes.last().unwrap().0.y + LINE && two.height > l.height);
         }
+        let words = ["F 12.3456 mm"; 12].join(", ");
+        let l = Legend::default().with_note(&words, r, &mut measure);
+        let all: Vec<&str> = l.notes.iter().map(|n| n.1.as_str()).collect();
+        assert!(all.len() > 1 && all.join(" ") == words, "{all:?}");
+        let low = Rect2::from_min_size(r.min, v2(300.0, 60.0));
+        let l = Legend::default().with_note(&words, low, &mut measure);
+        assert!(l.notes.len() == 1 && l.notes[0].1.ends_with('…'));
     }
 
     /// 色の線は図の光線と同じ種類（9 つ目から破線）

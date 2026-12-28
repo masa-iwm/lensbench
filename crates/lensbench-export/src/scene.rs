@@ -506,6 +506,8 @@ pub struct Scene {
     pub name: String,
     pub solids: Vec<Solid>,
     pub plates: Vec<Plate>,
+    /// 絞りの面（平面の円。1 つの系の場面では多くて 1 つ、重ね描きでは位置と大きさの違う物だけ）
+    pub stops: Vec<Face>,
     /// 機構部品
     pub mechs: Vec<MechShape>,
     pub rays: Vec<RayPath>,
@@ -551,6 +553,7 @@ impl Scene {
         self.plates
             .iter_mut()
             .for_each(|p| frame(&mut p.face.frame));
+        self.stops.iter_mut().for_each(|f| frame(&mut f.frame));
         self.mechs.iter_mut().for_each(|m| frame(&mut m.frame));
         for r in &mut self.rays {
             r.points.iter_mut().for_each(point);
@@ -1142,6 +1145,11 @@ pub fn build(s: &System, opt: &Options) -> Result<Scene> {
             rect: None,
         });
     }
+    let stops = active
+        .iter()
+        .filter(|&&j| s.surfaces[j].stop)
+        .filter_map(|&j| Some(Face::flat(f_in(j)?, semi_of(j), j)))
+        .collect();
     // 検出器のセンサ: 像面の頂点の接平面の長方形
     if let Some(sn) = opt.sensor.as_ref().filter(|_| last == img) {
         let half = [sn.size[0] / 2.0, sn.size[1] / 2.0];
@@ -1204,6 +1212,7 @@ pub fn build(s: &System, opt: &Options) -> Result<Scene> {
         name: s.name.clone(),
         solids,
         plates,
+        stops,
         mechs,
         rays,
         fields: nf,
@@ -1334,6 +1343,7 @@ pub fn overlay(parts: Vec<(String, Scene)>, offset: V3) -> Result<Scene> {
         name: parts[0].1.name.clone(),
         solids: Vec::new(),
         plates: Vec::new(),
+        stops: Vec::new(),
         mechs: Vec::new(),
         rays: Vec::new(),
         fields: 0,
@@ -1379,6 +1389,13 @@ pub fn overlay(parts: Vec<(String, Scene)>, offset: V3) -> Result<Scene> {
             pkeys.push(key);
             p.name = tag(&p.name);
             out.plates.push(p);
+        }
+        for mut f in sc.stops {
+            f.shift(d);
+            let key = |f: &Face| (face_key(f), (f.semi * 1e6).round() as i64);
+            if !out.stops.iter().any(|x| key(x) == key(&f)) {
+                out.stops.push(f);
+            }
         }
         for mut m in sc.mechs {
             m.frame.o = add(m.frame.o, d);

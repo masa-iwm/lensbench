@@ -46,6 +46,14 @@ pub struct Candidate {
     pub fits: Option<bool>,
 }
 
+impl Candidate {
+    /// 絞り込みの語 q がすべて、型番・寸法の行・メーカー（カタログ）のどこかに含まれる
+    pub fn matches(&self, q: &str) -> bool {
+        let from = format!("{} {} {}", self.info, self.vendor, self.catalog);
+        lensbench_gui_base::palette::matches(q, &self.item, &from)
+    }
+}
+
 /// 差し替えの候補: 部品 m と同じ種類の品（部品のカタログのファイルの品と、一覧の機構部品の行）。held は保持する要素の径
 pub fn candidates(m: &MechPlacement, lenses: &[LensRow], held: Option<f64>) -> Vec<Candidate> {
     let Ok(cur) = m.lookup() else {

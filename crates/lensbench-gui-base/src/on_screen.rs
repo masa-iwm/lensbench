@@ -10,6 +10,9 @@ pub type Rect = [f32; 4];
 /// 変わった後、この秒数の間は見直す。大きさは OS と画面の部品が何度かに分けて変えるので、1 回では決まらない
 const SETTLE: f64 = 1.0;
 
+/// 見直しを終えた後、この秒数の間に初めて見た窓は、直した結果とみる（後から見たときは、利用者が動かしたかもしれない）
+const LANDED: f64 = 0.5;
+
 /// これより小さいずれは直さない（拡大率の割り算の丸め）
 const SLACK: f32 = 2.0;
 
@@ -47,6 +50,17 @@ pub struct Keeper {
     back: Option<Rect>,
     /// 利用者が窓を引きずっている間に変わった: 置いた所から動かさず、大きさだけ収める
     by_hand: bool,
+    /// 見直しの間に縮めた向き（横・縦）と、そのときの枠の厚み
+    cut: [bool; 2],
+    frame: [f32; 2],
+    /// 見直しの途中（終わったときの窓をまだ見ていない）
+    open: bool,
+}
+
+/// 枠の厚み（横・縦）
+fn frame(p: &Place) -> [f32; 2] {
+    let (o, i) = (size(p.outer), size(p.inner));
+    [o[0] - i[0], o[1] - i[1]]
 }
 
 fn size(r: Rect) -> [f32; 2] {
@@ -94,24 +108,50 @@ impl Keeper {
             }
             self.until = now + SETTLE;
             self.back = None;
+            (self.cut, self.frame, self.open) = ([false; 2], frame(&p), true);
             if let Some(old) = old {
                 self.changed(old, &p);
             }
         } else if now >= self.until {
-            (self.back, self.by_hand) = (None, false);
+            // OS が決めた枠は、送った枠と少し違うことがある。落ち着いた枠を、利用者が動かしたかを見る元にする
+            if let Some(b) =
+                (self.before.as_mut()).filter(|_| self.open && now < self.until + LANDED)
+            {
+                b.fitted = p.outer;
+            }
+            (self.back, self.by_hand, self.open) = (None, false, false);
             self.last = Some(p);
             return None;
         } else if dragged {
             // 見直しの間に動かし始めた: 利用者に任せる
-            self.until = now;
+            (self.until, self.open) = (now, false);
             return None;
         }
-        let to = self.back.unwrap_or_else(|| fit(&p, self.by_hand));
+        let to = self.back.unwrap_or_else(|| self.fit(&p));
         self.last = Some(Place { outer: to, ..p });
         if let Some(b) = &mut self.before {
             b.fitted = to;
         }
         (!near(&to, &p.outer)).then_some(to)
+    }
+
+    /// 窓 p を収めた枠。起こした直後は OS の枠がまだあり、その厚みの分まで縮めているので、枠が外れたら、縮めた向きは
+    /// 作業領域いっぱいに取り直す
+    fn fit(&mut self, p: &Place) -> Rect {
+        let mut q = *p;
+        let thin = frame(p);
+        if !near(&thin, &self.frame) {
+            for k in (0..2).filter(|k| self.cut[*k]) {
+                q.outer[k + 2] = q.outer[k] + size(p.work)[k] + thin[k];
+                q.inner[k + 2] = q.outer[k + 2] - (p.outer[k + 2] - p.inner[k + 2]);
+            }
+        }
+        self.frame = thin;
+        let to = fit(&q, self.by_hand);
+        for k in 0..2 {
+            self.cut[k] |= size(to)[k] < size(q.outer)[k] - SLACK;
+        }
+        to
     }
 
     /// 次の [`Keeper::look`] で見る変わり方は、利用者が窓を動かしたためか。引きずっている間かどうかが分からない部品で、
@@ -218,6 +258,55 @@ mod tests {
         let small = [0.0, 0.0, 1296.0, 700.0];
         assert_eq!(k.look(at(small, 1.0), 30.0, false), Some(r));
         assert_eq!(k.look(at(r, 1.0), 30.1, false), None);
+    }
+
+    /// OS が、送った枠と少し違う枠に決めても、拡大率を戻すと元の大きさと位置になる。落ち着いた後に利用者が動かしたら戻さない
+    #[test]
+    fn a_frame_set_by_the_os_is_not_a_move_by_hand() {
+        let r = [1150.0, 420.0, 1886.0, 1020.0];
+        for by_hand in [false, true] {
+            let mut k = Keeper::default();
+            k.look(at(r, 1.0), 0.0, false);
+            k.look(at(r, 1.0), 5.0, false);
+            let big = [1150.0, 420.0, 2254.0, 1310.0];
+            let to = k.look(at(big, 1.5), 10.0, false).unwrap();
+            let landed = [to[0], to[1] + 12.0, to[2], to[3] + 12.0];
+            for t in [10.1, 10.5, 10.95] {
+                assert!(k.look(at(landed, 1.5), t, false).is_some());
+            }
+            assert_eq!(k.look(at(landed, 1.5), 11.05, false), None);
+            let mine = landed.map(|x| x - 100.0);
+            let now = if by_hand { mine } else { landed };
+            assert_eq!(k.look(at(now, 1.5), 14.0, false), None);
+            let small = [900.0, 441.0, 1636.0, 1041.0];
+            let to = k.look(at(small, 1.0), 20.0, false);
+            assert_eq!(to == Some(r), !by_hand, "{to:?}");
+        }
+    }
+
+    /// 起こした直後に枠（題の帯と縁）ごと収めて縮めた窓は、枠が外れたら作業領域いっぱいの高さに取り直す。縮めていない窓は
+    /// そのまま
+    #[test]
+    fn the_height_is_taken_back_when_the_frame_goes() {
+        let bare = |outer: Rect, scale: f32| Place {
+            inner: outer,
+            ..at(outer, scale)
+        };
+        let mut k = Keeper::default();
+        let to = (k.look(at([100.0, 60.0, 1600.0, 1200.0], 1.25), 0.0, false)).unwrap();
+        // 枠が外れると、中身の大きさのままになる
+        let left = [to[0], to[1], to[2] - 16.0, to[3] - 39.0];
+        let to = k.look(bare(left, 1.25), 0.1, false).unwrap();
+        assert_eq!([to[1], to[3]], [0.0, 1020.0]);
+        assert_eq!(to[2] - to[0], 1484.0);
+        assert_eq!(k.look(bare(to, 1.25), 0.2, false), None);
+        let mut k = Keeper::default();
+        assert_eq!(
+            k.look(at([100.0, 60.0, 900.0, 700.0], 1.25), 0.0, false),
+            None
+        );
+        let left = [100.0, 60.0, 884.0, 661.0];
+        assert_eq!(k.look(bare(left, 1.25), 0.1, false), None);
     }
 
     /// 収めた後に利用者が大きさを変えたら、拡大率を戻しても前の大きさにはしない

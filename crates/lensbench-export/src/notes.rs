@@ -181,7 +181,7 @@ pub fn annotate(
     let width = |s: &str| text_width(s) * h;
 
     if n.gaps && sc.configs.len() <= 1 {
-        // 面の頂点（玉・鏡・面の形の面、同じ面は 1 つ）と、ガラス・鏡の中の面の範囲
+        // 面の頂点（玉・鏡・面の形の面・絞り、同じ面は 1 つ）と、ガラス・鏡の中の面の範囲
         let mut verts: Vec<(usize, V3)> = Vec::new();
         let mut inside: Vec<[usize; 2]> = Vec::new();
         let put = |j: usize, p: V3, verts: &mut Vec<(usize, V3)>| {
@@ -199,6 +199,9 @@ pub fn annotate(
         for p in &sc.plates {
             put(p.face.surf, p.face.frame.o, &mut verts);
         }
+        for f in &sc.stops {
+            put(f.surf, f.frame.o, &mut verts);
+        }
         // プリズムは、光軸が入る点・出る点を端にする（面の頂点は頂点・稜にあり、空気の値と長さがずれる）。その間は測らない
         // （全長にも入れない）
         let mut prisms: Vec<[usize; 2]> = Vec::new();
@@ -213,7 +216,9 @@ pub fn annotate(
         }
         verts.retain(|(j, _)| *j > 0);
         verts.sort_by_key(|(j, _)| *j);
-        let mut total = 0.0;
+        // 光の進む向きに進めた位置（負の間隔では戻る）と、その最小・最大。全長は最小から最大まで
+        let mut at = 0.0;
+        let mut range = [0.0_f64; 2];
         // 端 2 つ・光軸の向き・長さ
         let mut dims: Vec<([f64; 2], [f64; 2], V3, f64)> = Vec::new();
         // ガラスの外の光軸の向き（みな同じなら折り返さない系）
@@ -224,12 +229,14 @@ pub fn annotate(
             // ガラスの中は頂点の間の長さ（面の偏心・傾きは要素の中の形）、外は光軸に沿った長さ
             let v = sub(c, a);
             let axis = (!glass).then(|| sc.gap_axis(j, k)).flatten();
-            let d = axis.map_or_else(|| norm(v), |u| dot(v, u).abs());
+            let along = axis.map_or_else(|| norm(v), |u| dot(v, u));
+            let d = along.abs();
             // プリズムの入る点から出る点までは光軸の長さでないので、全長にも入れない
             if prisms.iter().any(|r| r[0] <= j && k <= r[1]) {
                 continue;
             }
-            total += d;
+            at += along;
+            range = [range[0].min(at), range[1].max(at)];
             if let Some(u) = axis.filter(|_| d > 1e-6) {
                 dims.push((pr(a), pr(c), u, d));
                 outer.push(u);
@@ -335,8 +342,8 @@ pub fn annotate(
         }
         if let (Some(f), Some(l)) = (verts.first(), verts.last()) {
             if verts.len() > 2 {
-                let (p, q) = (pr(f.1), pr(l.1));
-                // 光軸がみな横で平行なら寸法線、ほか（折り返す系）は図の下に文字だけ
+                let (mut p, mut q) = (pr(f.1), pr(l.1));
+                let mut total = range[1] - range[0];
                 let u0 = outer.first().copied().or_else(|| sc.gap_axis(f.0, l.0));
                 let straight = u0.filter(|u| {
                     let flat = pr(*u)[1].abs() < 1e-6;
@@ -348,8 +355,18 @@ pub fn annotate(
                     let mut steps = sc.axes[f.0..l.0].iter().flatten();
                     steps.all(|x| dot(*u, x.dir) > 0.0)
                 };
-                if let Some(u) = straight.filter(|u| prisms.is_empty() && ahead(u)) {
-                    total = dot(sub(l.1, f.1), u).abs();
+                // 光軸がみな横で同じ向きなら寸法線、ほか（折り返す系・往復する系）は図の下に文字だけ。往復する系の両端の間は
+                // 全長でなく、同じ所に来ることもある
+                let straight = straight.filter(ahead);
+                if let Some(u) = straight.filter(|_| prisms.is_empty()) {
+                    // 絞りがレンズの中や後ろにある系（先頭の面の後に戻る負の間隔）もあるので、端は並びでなく位置で決める
+                    let at = |v: &&(usize, V3)| dot(v.1, u);
+                    let ends = verts.iter().min_by(|a, b| at(a).total_cmp(&at(b)));
+                    let ends = ends.zip(verts.iter().max_by(|a, b| at(a).total_cmp(&at(b))));
+                    if let Some((a, b)) = ends {
+                        (p, q) = (pr(a.1), pr(b.1));
+                        total = dot(sub(b.1, a.1), u);
+                    }
                 }
                 let word = match n.english {
                     true => "Total track".to_string(),

@@ -2066,7 +2066,6 @@ At {} surface {}, z {} mm	{} の面 {}、z {} mm
 Bores {}	穴 {}
 Holding diameter {} mm, seat at z {} mm	保持径 {} mm、座は z {} mm
 Holding diameter {} mm, seat at z {} mm (the back of the element)	保持径 {} mm、座は z {} mm（要素の後ろの面）
-Holds {}	保持: {}
 Change item…	品を変える…
 No mechanical part {}	機構部品 {} がありません
 No other part of the same kind in the catalogs	カタログに同じ種類のほかの品がありません
@@ -2123,6 +2122,8 @@ When OFF	OFF のとき
 Mechanical vignetting: computing…	機構のケラレ: 計算中…
 Mechanical vignetting: {}	機構のケラレ: {}
 Field, wave: passes / this part first (all) [%]	視野, 波長: 通る / この部品が最初に切る（全部） [%]
+⚠ Cuts up to {} % of the rays	⚠ 光線を最大 {} % 切ります
+No matching part	合う部品がありません
 … {} more rows in the "Mechanical vignetting" analysis	… ほか {} 行は解析「機構のケラレ」で
 The image surface is far from the focus: move it to the focus, or turn on Afocal for the image space (system properties)	像面が焦点から大きく外れています: 焦点に動かすか、像空間のアフォーカル（システムのプロパティ）をオンにしてください
 All rays of the field are vignetted: check the apertures, the mechanical parts (system properties) and the fields	視野の光線はすべてケラレます: 開口・機構部品（システムのプロパティ）・視野を確かめてください
