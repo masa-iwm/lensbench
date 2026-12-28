@@ -479,12 +479,16 @@ fn ctrl_a_selects_rows_in_the_table() {
     h.key_press_modifiers(Modifiers::COMMAND, Key::A);
     settle(&mut h);
     assert_eq!(state(&h), s1, "{}", h.state().test_state());
-    // 今のセルは最後の行へ（初めの行から最後の行までを選ぶ）
-    assert!(
-        h.state().c.d.p.ld.cur.is_some_and(|c| c.0 > 1),
-        "{}",
-        h.state().test_state()
-    );
+    // 今のセルは動かない（続けて打った字は、選ぶ前にいたセルに入る）
+    assert!(h.state().c.d.p.ld.all_rows(), "{}", h.state().test_state());
+    let cell = Some((1, lens_data::Col::T));
+    assert_eq!(h.state().c.d.p.ld.cur, cell);
+    h.event(egui::Event::Text("7".into()));
+    h.run_steps(3);
+    h.key_press(Key::Enter);
+    settle(&mut h);
+    let sys = &h.state().c.d.sys;
+    assert_eq!(sys.ld_rows[1].t, 7.0, "{}", h.state().test_state());
 }
 
 /// 操作は画面を描かずに当てられ、状態を変えて外への作用（計算の要求・見た目）を返す。返した作用は当てるまで

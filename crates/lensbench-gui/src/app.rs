@@ -696,6 +696,11 @@ impl Core {
 
     /// 解析パネルを計算する
     fn run(&mut self, id: u64, cfg: &AnaCfg) {
+        // 周波数の既定は F 値から決まる: 組んだ直後で F 値がまだなら、届いてから回す（[`App::run_waiting`]）
+        if self.awaits_cutoff(cfg) {
+            self.d.run_after.insert(id);
+            return;
+        }
         self.run_with(id, cfg, false);
     }
 

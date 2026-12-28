@@ -103,6 +103,8 @@ pub struct SheetState {
     cur: Option<(usize, usize)>,
     /// Shift で広げた範囲の端のセル（今のセルとの四角が選んだ範囲）
     anchor: Option<(usize, usize)>,
+    /// 表の全部を選んだときの今のセル（Ctrl+A は今のセルを動かさない）。`cur` が移れば効かない（[`SheetState::is_all`]）
+    all: Option<(usize, usize)>,
     edit: Option<Edit>,
     /// 表をクリックした後（キーを受ける）
     active: KeyTurn,
@@ -150,6 +152,9 @@ impl SheetState {
     fn sel(&self) -> Option<(RangeInclusive<usize>, RangeInclusive<usize>)> {
         let (r, c) = self.cur?;
         let (ar, ac) = self.anchor.unwrap_or((r, c));
+        if self.is_all() {
+            return Some((0..=ar, 0..=ac));
+        }
         Some((ar.min(r)..=ar.max(r), ac.min(c)..=ac.max(c)))
     }
     /// 行の操作（移動・複製・削除）の行。列だけを選んだとき（全部の行・一部の列）は今の行だけ
@@ -169,18 +174,27 @@ impl SheetState {
     }
     /// 2 つ以上のセルを選んでいるか
     fn multi(&self) -> bool {
-        self.anchor.is_some() && self.anchor != self.cur
+        self.is_all() && self.anchor != Some((0, 0))
+            || self.anchor.is_some() && self.anchor != self.cur
     }
     /// 行の全体を選んでいるか（m は列の数）。セルの範囲がたまたま全部の列に渡っているだけなら false
     fn whole_rows(&self, m: usize) -> bool {
         let full = |c: RangeInclusive<usize>| *c.start() == 0 && *c.end() + 1 == m;
         self.whole && self.anchor.is_some() && self.sel().is_some_and(|(_, c)| full(c))
     }
-    /// 表の全部のセルを選ぶ
+    /// 表の全部のセルを選ぶ。今のセルは動かさない（続けて打った字は、選ぶ前にいたセルに入る）
     fn select_all(&mut self, n: usize, m: usize) {
         self.whole = false;
         self.anchor = Some((n - 1, m - 1));
-        self.cur = Some((0, 0));
+        self.all = self.cur;
+    }
+    /// 表の全部を選んだままか
+    fn is_all(&self) -> bool {
+        self.anchor.is_some() && self.all.is_some() && self.all == self.cur
+    }
+    /// Shift で広げる範囲の起点のセル（全部を選んだ後は今のセルから）
+    fn origin(&self) -> Option<(usize, usize)> {
+        self.anchor.filter(|_| !self.is_all()).or(self.cur)
     }
     /// (r, c) が選んだ範囲（2 つ以上）の中か
     fn in_sel(&self, r: usize, c: usize) -> bool {
@@ -309,7 +323,9 @@ pub fn show(
         st.edit = None;
     } else if let Some((r, c)) = st.cur {
         let r = r.min(nv - 1);
+        let all = st.is_all();
         st.cur = Some((r, if r >= n { 0 } else { c.min(m - 1) }));
+        st.all = st.cur.filter(|_| all);
         st.anchor = st
             .anchor
             .filter(|_| r < n)
@@ -440,6 +456,8 @@ pub fn show(
     }
     // 行の全体の選びをやめた後に広げたセルの範囲を、行の選びと見ない
     st.whole = st.whole_rows(sh.cols());
+    // 今のセルが移ったら、全部の選びは終わり（同じセルに戻っても戻らない）
+    st.all = st.all.filter(|_| st.is_all());
     if let Some(t) = &st.note {
         ui.label(
             RichText::new(format!("⚠ {t}"))
@@ -623,9 +641,7 @@ fn table(
                         // 見出しのクリックで列全体を選ぶ（Shift で前に選んだ列から）
                         if r.clicked() {
                             out.clicked = true;
-                            let c0 = shift
-                                .then(|| st.anchor.map(|a| a.1).or(st.cur.map(|x| x.1)))
-                                .flatten();
+                            let c0 = shift.then(|| st.origin().map(|a| a.1)).flatten();
                             st.select_cols(c0, c, n);
                         }
                         su.header_ui(&r, c);
@@ -684,7 +700,7 @@ fn table(
                                     });
                                 }
                                 _ => {
-                                    let from = st.anchor.or(st.cur).filter(|_| shift);
+                                    let from = st.origin().filter(|_| shift);
                                     let from = from.or(st.press).map_or(r, |x| x.0);
                                     st.select_rows(Some(from), r, m);
                                     st.drag_rows = Some(from);
@@ -704,7 +720,7 @@ fn table(
                         if (resp.clicked() || resp.secondary_clicked()) && !keep {
                             out.clicked = true;
                             let r0 = (shift && resp.clicked())
-                                .then(|| st.anchor.map(|a| a.0).or(st.cur.map(|x| x.0)))
+                                .then(|| st.origin().map(|a| a.0))
                                 .flatten();
                             st.select_rows(r0, r, m);
                         }
@@ -746,9 +762,7 @@ fn click_to(st: &mut SheetState, r: usize, c: usize, shift: bool, keep: bool) {
     }
     st.whole = false;
     if shift {
-        if st.anchor.is_none() {
-            st.anchor = st.cur;
-        }
+        st.anchor = st.origin();
     } else {
         st.anchor = None;
     }
@@ -940,8 +954,8 @@ fn cell_ui(
             st.whole = false;
             if !shift || st.cur.is_none() {
                 st.anchor = st.press.or(Some((r, c)));
-            } else if st.anchor.is_none() {
-                st.anchor = st.cur;
+            } else {
+                st.anchor = st.origin();
             }
             st.cur = Some((r, c));
             st.drag_sel = true;
@@ -1257,6 +1271,7 @@ fn apply(ui: &Ui, st: &mut SheetState, sh: &mut dyn Sheet, out: Out) -> bool {
             // 写しを選ぶ（列の範囲はそのまま）
             let n = rows.end() - rows.start() + 1;
             let (c, ac) = match (st.cur, st.anchor) {
+                (Some(_), Some((_, a))) if st.is_all() => (0, a),
                 (Some((_, c)), Some((_, a))) => (c, a),
                 (Some((_, c)), None) => (c, c),
                 _ => (0, 0),

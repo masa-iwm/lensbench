@@ -9,7 +9,7 @@ use crate::json_view::fmt_num;
 use lensbench_core::text::fmt_sig;
 use lensbench_draw::spot::{self as sp, SpotRays, SpotView};
 use lensbench_gui_base::i18n::{tr, trf};
-use lensbench_gui_base::text::{fitting, rms_radius, RMS_TIP};
+use lensbench_gui_base::text::{fitting, rms_radius, RMS_LEGEND, RMS_TIP};
 use lensbench_gui_kit::theme;
 use lensbench_gui_model::key_numbers;
 
@@ -263,10 +263,23 @@ pub(crate) fn spot(
         value: rms_w[2],
     };
     // 前との差が RMS の行に入らなければ次の行へ回る。その行も高さに入れる
-    let (cols, cell, lines) = sp::grid(n, avail_w, ui.available_height(), below, line, text);
     // 名前の行が枠に収まらなければ、視野の名前と RMS を 2 行に分ける。RMS は枠に入る書き方にする（折り返すと下が切れる）
-    let two_lines = lines > 1;
-    let form = if two_lines { fitting(&rms_w, cell) } else { 0 };
+    let place = |height: f32| {
+        let (cols, cell, lines) = sp::grid(n, avail_w, height, below, line, text);
+        let two = lines > 1;
+        (cols, cell, two, if two { fitting(&rms_w, cell) } else { 0 })
+    };
+    let height = ui.available_height();
+    let (mut cols, mut cell, mut two_lines, mut form) = place(height);
+    // 「RMS 半径」と書けなければ、何の数かを枠の並びの上に
+    if form > 0 && rms_w[0] > 0.0 {
+        let t = RichText::new(tr(RMS_LEGEND))
+            .small()
+            .color(theme::weak_text(&vis));
+        ui.add(egui::Label::new(t).truncate())
+            .on_hover_text(tr(RMS_TIP));
+        (cols, cell, two_lines, form) = place(ui.available_height());
+    }
     egui::Grid::new(ui.next_auto_id())
         .spacing([sp::GAP, sp::GAP])
         .show(ui, |ui| {

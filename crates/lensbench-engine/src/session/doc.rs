@@ -76,13 +76,28 @@ pub(super) fn doc_edit(sess: &Session, p: &Value) -> Result<Value, RpcErr> {
         lensbench_project::doc_ops::absolutize(&mut v, d);
     }
     let gone = lensbench_project::doc_ops::dropped_mechs(&ops, &cur, &next);
+    let moves = lensbench_project::doc_ops::dropped_motions(&ops, &cur);
     let next = Project::from_json(&v.to_string()).map_err(RpcErr::app)?;
     let mut out = build(sess, &next, &json!({}), json!({ "doc": "edit" }))?;
-    if let (false, Some(notes)) = (gone.is_empty(), out["notes"].as_array_mut()) {
-        notes.push(json!(format!(
-            "mechanical parts placed on what was removed are gone too: {}",
-            gone.join(", ")
-        )));
+    if let Some(notes) = out["notes"].as_array_mut() {
+        if !gone.is_empty() {
+            notes.push(json!(format!(
+                "mechanical parts placed on what was removed are gone too: {}",
+                gone.join(", ")
+            )));
+        }
+        if !moves.values.is_empty() {
+            notes.push(json!(format!(
+                "motions no longer move what was removed: {}",
+                moves.values_text()
+            )));
+        }
+        if !moves.tables.is_empty() {
+            notes.push(json!(format!(
+                "motions are gone with their tables, as what they move was removed: {}",
+                moves.tables.join(", ")
+            )));
+        }
     }
     Ok(out)
 }

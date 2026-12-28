@@ -2,6 +2,8 @@
 
 use super::iris::{engine_at, near, p17};
 use super::*;
+use crate::combo::FigAct;
+use lensbench_docedit::fig_edit::FigEdit;
 
 /// ズーム（10・20・40 mm）と、フォーカス（∞〜500 mm）のある P17
 fn zoom(name: &'static str) -> Drive {
@@ -177,4 +179,18 @@ fn press_event(pos: egui::Pos2, pressed: bool) -> egui::Event {
         pressed,
         modifiers: Default::default(),
     }
+}
+
+/// 動きが動かす群を消すと、表から外れた量を下の行に知らせる（前は黙って外れた）
+#[test]
+fn flow_removing_a_moved_group_tells_the_motion() {
+    let mut d = zoom("motion_dropped");
+    // 後ろの群 G3 の中身はレンズ 1 枚なので、消すと群もなくなる
+    let k = d.ids().len() - 1;
+    let c = &mut d.h.state_mut().c;
+    c.apply_fig(FigAct::Edit(FigEdit::Remove(k)));
+    d.settle();
+    let want = "Removed from the zoom and focus motions: zoom (G3.shift)";
+    let texts = d.texts();
+    assert!(texts.iter().any(|t| t.contains(want)), "{texts:?}");
 }

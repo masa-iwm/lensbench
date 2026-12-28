@@ -116,7 +116,7 @@ fn keys_inner(ui: &mut Ui, st: &mut SheetState, sh: &dyn Sheet, out: &mut Out) -
     }
     // Shift+Space: 選んだセルの行の全体を選ぶ
     if ev.space && ev.shift {
-        st.select_rows(st.anchor.map(|a| a.0), r, m);
+        st.select_rows(st.origin().map(|a| a.0), r, m);
         return ev.tab;
     }
     // Ctrl+Shift+↑↓: 選んだ行を上下へ動かす
@@ -174,9 +174,7 @@ fn keys_inner(ui: &mut Ui, st: &mut SheetState, sh: &dyn Sheet, out: &mut Out) -
     if let Some(t) = to {
         // Shift+矢印で範囲を広げる（Shift+Tab は前のセルへ移るだけ）
         if ev.shift && (ev.up || ev.down || ev.left || ev.right) {
-            if st.anchor.is_none() {
-                st.anchor = Some((r, c));
-            }
+            st.anchor = st.origin();
         } else {
             st.anchor = None;
         }

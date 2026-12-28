@@ -170,12 +170,14 @@ pub(super) fn key_input(ui: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, out: 
         };
         out.acts.extend(p.acts(&t));
     }
-    // Ctrl+A: 表の全部の行を選ぶ（表を使っているとき。マルチコンフィグの次の構成より先に取る）
+    // Ctrl+A: 表の全部の行を選ぶ（表を使っているとき。マルチコンフィグの次の構成より先に取る）。今のセルは動かさない
+    // （続けて打った字は、選ぶ前にいたセルに入る）
     let all = ui.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, Key::A));
     if all && !v.keys.is_empty() {
-        let col = st.cur.map_or(Col::R, |x| x.1);
-        st.anchor = Some(v.keys[0]);
-        st.cur = Some((v.keys[v.keys.len() - 1], col));
+        let cur = st.cur.unwrap_or((v.keys[0], Col::R));
+        st.cur = Some(cur);
+        st.anchor = v.keys.last().copied();
+        st.all = Some(cur.0);
     }
     if !v.keys.is_empty() {
         let (j, col) = st.cur.unwrap_or((v.keys[0], Col::R));
@@ -199,9 +201,7 @@ pub(super) fn key_input(ui: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, out: 
             // Shift+↑↓ は範囲を広げる
             let shift = ui.input(|i| i.modifiers.shift);
             if shift && (up || down) {
-                if st.anchor.is_none() {
-                    st.anchor = Some(j);
-                }
+                st.anchor = st.origin().or(Some(j));
             } else if up || down || m.0 != j {
                 st.anchor = None;
             }
@@ -365,7 +365,7 @@ pub(super) fn surfaces(st: &mut LensData, c: &Ctx, v: &View, out: &mut Out) {
     };
     let done = t.edit(j, e);
     out.acts.push(done.act);
-    st.deleted = done.now.map(|_| (st.anchor, st.cur));
+    st.deleted = done.now.map(|_| (st.anchor, st.cur, st.all));
     if let Some(at) = done.added {
         st.ins_at = Some((at, c.rows.len()));
     }

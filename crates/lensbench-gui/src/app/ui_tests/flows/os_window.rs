@@ -303,7 +303,9 @@ fn flow_os_window_table_takes_select_all() {
     assert!(first.is_some());
     w.key(&mut d, CTRL, Key::A);
     assert_eq!(state(&d), None, "Ctrl+A in the table changed the state");
-    assert_ne!(d.app().c.d.p.ld.cur, first, "Ctrl+A selected no rows");
+    let ld = &d.app().c.d.p.ld;
+    assert!(ld.all_rows(), "Ctrl+A selected no rows");
+    assert_eq!(ld.cur, first, "Ctrl+A moved the current cell");
 }
 
 /// パネル 1 枚の窓: キーはその窓の文書に当たる。裏の文書の窓から本体に出る操作を頼むと、その文書のタブになる

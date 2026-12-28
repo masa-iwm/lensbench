@@ -577,6 +577,85 @@ pub fn dropped_mechs(ops: &[DocOp], a: &Project, b: &Project) -> Vec<String> {
     }
 }
 
+/// 文書の操作で外れた動きの量と、表ごと外れた動き
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct DroppedMotions {
+    /// 残った動きの名前と、その表から外れた量の住所
+    pub values: Vec<(String, Vec<String>)>,
+    /// 表ごと外れた動きの名前
+    pub tables: Vec<String>,
+}
+
+impl DroppedMotions {
+    pub fn is_empty(&self) -> bool {
+        self.values.is_empty() && self.tables.is_empty()
+    }
+
+    /// 続けて外れた物 later を足す
+    pub fn append(&mut self, later: DroppedMotions) {
+        for (name, gone) in later.values {
+            match self.values.iter_mut().find(|x| x.0 == name) {
+                Some(x) => x.1.extend(gone),
+                None => self.values.push((name, gone)),
+            }
+        }
+        self.tables.extend(later.tables);
+        self.values.retain(|x| !self.tables.contains(&x.0));
+    }
+
+    /// 外れた量の書き方「動き（量, 量）」
+    pub fn values_text(&self) -> String {
+        let one = |(name, gone): &(String, Vec<String>)| format!("{name} ({})", gone.join(", "));
+        self.values.iter().map(one).collect::<Vec<_>>().join(", ")
+    }
+}
+
+/// 操作 ops を a に当てたとき、消したブロックなどと一緒に動きの表から外れた物。動きそのものを書き換える操作で消した物は
+/// 含まない
+pub fn dropped_motions(ops: &[DocOp], a: &Project) -> DroppedMotions {
+    let mut out = DroppedMotions::default();
+    if a.motions.is_empty() {
+        return out;
+    }
+    let Ok(mut v) = serde_json::to_value(a) else {
+        return out;
+    };
+    for op in ops {
+        let was = moved_amounts(&v);
+        if one(&mut v, op).is_err() {
+            break;
+        }
+        if matches!(op, DocOp::SetProject { fields, .. } if fields.contains_key("motions")) {
+            continue;
+        }
+        let now = moved_amounts(&v);
+        let mut step = DroppedMotions::default();
+        for (name, was) in was {
+            match now.iter().find(|x| x.0 == name) {
+                None => step.tables.push(name),
+                // 数が同じなら、住所の書き換え（名前の変更など）だけ
+                Some((_, now)) if now.len() < was.len() => {
+                    let gone = was.into_iter().filter(|x| !now.contains(x)).collect();
+                    step.values.push((name, gone));
+                }
+                Some(_) => {}
+            }
+        }
+        out.append(step);
+    }
+    out
+}
+
+/// 文書 v の動きの名前と、表にある量の住所
+fn moved_amounts(v: &Value) -> Vec<(String, Vec<String>)> {
+    let of = |m: &Value| {
+        let keys = |k: &str| m[k].as_object().into_iter().flat_map(|o| o.keys().cloned());
+        let name = m["name"].as_str().unwrap_or_default().to_string();
+        (name, keys("values").chain(keys("add")).collect())
+    };
+    (v["motions"].as_array().into_iter().flatten().map(of)).collect()
+}
+
 /// ops を順に当てたプロジェクトの JSON（v はプロジェクトを型から書いた JSON。切れた参照は確かめ、型では読まない）
 fn apply_value(mut v: Value, ops: &[DocOp]) -> Result<Value, String> {
     let before = crate::refs::dangling(&v);

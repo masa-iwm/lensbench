@@ -195,19 +195,18 @@ fn want(ui: &Ui, glasses: &[GlassChoice]) {
     }
 }
 
-/// ガラスの名前の欄。候補はガラスカタログ。モデルガラス nd,νd も受け、medium なら屈折率の数も受ける
-/// （間隔の媒質）。カタログに無い名前は入らず、理由が出る（[`glass_check`]）
-fn glass_edit(ui: &mut Ui, s: &mut String, width: f32, hint: &str, medium: bool) -> Response {
+/// 所 place のガラスの名前の欄。候補はガラスカタログ。モデルガラス nd,νd も受け、間隔の媒質なら屈折率の数も受ける。カタログに無い名前は入らず、理由が出る（[`glass_check`]）
+fn glass_edit(ui: &mut Ui, s: &mut String, width: f32, hint: &str, place: MatPlace) -> Response {
     let glasses = glasses(ui);
     let mut t = s.clone();
     let mut r = name_edit(ui, &mut t, width, hint, &glasses, |t| {
-        glass_check(t, &glasses, medium)
+        glass_check(t, &glasses, place)
     });
     // 文書に入れるのは、打った字のガラスの名前（文書のガラスカタログに無いガラスは `名前@カタログ`）
     if t != *s {
         *s = glass_name(&t, &glasses, &[]).unwrap_or(t);
     }
-    if desk_ui(ui, s, medium, search) {
+    if desk_ui(ui, s, place == MatPlace::Medium, search) {
         r.mark_changed();
     }
     // 候補が無ければ、欄に入ったときに頼む（欄を出しただけではカタログを読まない。表のガラスの欄と同じ）
@@ -271,8 +270,7 @@ pub(crate) fn material(
     if was.named() {
         fields::row(ui, look.name, |ui, lbl| {
             let wide = crate::rows_ui::hint_width(ui, look.empty, 80.0);
-            let medium = look.place == MatPlace::Medium;
-            let r = glass_edit(ui, s, wide, look.empty, medium);
+            let r = glass_edit(ui, s, wide, look.empty, look.place);
             let r = if look.empty.is_empty() {
                 r.labelled_by(lbl)
             } else {
@@ -336,13 +334,13 @@ mod tests {
         let ctx = egui::Context::default();
         let t = std::cell::RefCell::new(String::from("N-BK7"));
         let rect = std::cell::Cell::new(Rect::NOTHING);
-        let glass = |ui: &mut Ui| {
-            rect.set(glass_edit(ui, &mut t.borrow_mut(), 80.0, "", false).rect);
+        let field = |ui: &mut Ui| {
+            rect.set(glass_edit(ui, &mut t.borrow_mut(), 80.0, "", MatPlace::Glass).rect);
         };
-        frame(&ctx, Vec::new(), glass);
+        frame(&ctx, Vec::new(), field);
         assert!(!take_glass_request(&ctx));
         let p = rect.get().center();
-        frame(&ctx, vec![Event::PointerMoved(p)], glass);
+        frame(&ctx, vec![Event::PointerMoved(p)], field);
         for pressed in [true, false] {
             let e = Event::PointerButton {
                 pos: p,
@@ -350,7 +348,7 @@ mod tests {
                 pressed,
                 modifiers: Modifiers::NONE,
             };
-            frame(&ctx, vec![e], glass);
+            frame(&ctx, vec![e], field);
         }
         assert!(take_glass_request(&ctx));
         assert!(!take_glass_request(&ctx));
@@ -358,18 +356,21 @@ mod tests {
             name: "N-BK7".into(),
             ..Default::default()
         }];
-        let ok = |t: &str, g: &[GlassChoice], medium| glass_check(t, g, medium).is_ok();
+        let (glass, face, medium) = (MatPlace::Glass, MatPlace::Face, MatPlace::Medium);
+        let ok = |t: &str, g: &[GlassChoice], at| glass_check(t, g, at).is_ok();
         // 読む前（候補が空）は名前なら何でも受ける
-        assert!(ok("XX", &[], false));
-        assert!(ok("n-bk7", &g, false) && ok("1.5,60", &g, false));
+        assert!(ok("XX", &[], glass));
+        assert!(ok("n-bk7", &g, glass) && ok("1.5,60", &g, glass));
         for t in ["N-BK8", "1.33", "0", "", "0,0", "1,5", "nan"] {
-            assert!(!ok(t, &g, false), "{t}");
+            assert!(!ok(t, &g, glass), "{t}");
         }
-        assert!(!ok("0", &[], false));
-        assert!(ok("1.33", &g, true) && ok("", &g, true));
-        assert!(!ok("0", &g, true) && !ok("1e999", &g, true));
+        assert!(!ok("0", &[], glass));
+        assert!(ok("1.33", &g, medium) && ok("", &g, medium));
+        assert!(!ok("0", &g, medium) && !ok("1e999", &g, medium));
+        // 面の材料は空気にできる
+        assert!(ok("", &g, face) && !ok("1.33", &g, face));
         set_glasses(&ctx, Arc::new(g));
-        frame(&ctx, Vec::new(), glass);
+        frame(&ctx, Vec::new(), field);
         assert!(!take_glass_request(&ctx));
     }
 }

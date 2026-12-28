@@ -342,10 +342,19 @@ pub fn card_groups(mut all: Vec<(&'static str, &'static str)>, q: &str) -> Vec<G
     grouped(&all, q)
 }
 
+/// 焦点距離に関わる項目に足す、探すときの語（英語と今の言語）
+pub(super) fn focal_words() -> String {
+    format!(" focal length {}", tr("Focal length"))
+}
+
 /// 解析の分類ごとの「足す」項目
 pub(super) fn analysis_groups(h: &dyn Host) -> Vec<Row> {
     let row = |(cmd, name): (&str, &'static str)| -> Row {
-        let words = format!("add card panel analysis {cmd}");
+        let mut words = format!("add card panel analysis {cmd}");
+        // 名前に無いが、焦点距離を見る解析
+        if matches!(cmd, "info" | "cardinal" | "state-compare") {
+            words += &focal_words();
+        }
         item(trf("+ {}", &[&tr(name)]), &words, Cmd::Card(cmd.into())).into()
     };
     (card_groups(h.analyses(), "").into_iter())

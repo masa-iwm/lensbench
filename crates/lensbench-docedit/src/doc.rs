@@ -5,7 +5,9 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use lensbench_project::doc_ops::{apply, dropped_mechs, map_paths, DocOp};
+use lensbench_project::doc_ops::{
+    apply, dropped_mechs, dropped_motions, map_paths, DocOp, DroppedMotions,
+};
 use lensbench_project::row_refs::{self, RowMove};
 use lensbench_project::Project;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -42,6 +44,8 @@ pub struct Doc {
     pub renames: Vec<DocOp>,
     /// 要素を消した・群を解いた操作で、置く所が無くなって一緒に消えた機構部品の名前（[`dropped_mechs`]）。画面が知らせて空にする
     pub dropped: Vec<String>,
+    /// 要素を消した・群を解いた操作で、動きの表から外れた物（[`dropped_motions`]）。画面が知らせて空にする
+    pub dropped_motions: DroppedMotions,
     /// 要素を消した・動かした・群を解いた操作で無くなった群の名前と、一緒に消えた置き方・状態の値
     /// （[`crate::group_edit::lost_groups`]）。画面が知らせて空にする
     pub lost_groups: Vec<(String, String)>,
@@ -99,6 +103,7 @@ impl Doc {
             view,
             renames: Vec::new(),
             dropped: Vec::new(),
+            dropped_motions: DroppedMotions::default(),
             lost_groups: Vec::new(),
             lost: Vec::new(),
             trail: Trail::default(),
@@ -160,10 +165,13 @@ impl Doc {
         let rows = moved_rows(row_refs::moves_of(ops, &self.project, &p));
         let renames = ops.iter().filter(names).cloned().chain(rows);
         let dropped = dropped_mechs(ops, &self.project, &p);
+        let mut motions = self.dropped_motions.clone();
+        motions.append(dropped_motions(ops, &self.project));
         let groups = crate::group_edit::lost_groups(ops, &self.project, &p);
         Ok(Doc {
             renames: self.renames.iter().cloned().chain(renames).collect(),
             dropped: self.dropped.iter().cloned().chain(dropped).collect(),
+            dropped_motions: motions,
             lost_groups: self.lost_groups.iter().cloned().chain(groups).collect(),
             lost: self.lost.clone(),
             trail: self.trail.with(ops),

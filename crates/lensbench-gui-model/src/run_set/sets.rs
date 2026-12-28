@@ -3,6 +3,7 @@
 
 use lensbench_docedit::runs::RunKind;
 use lensbench_gui_base::i18n::{tr, trf};
+use lensbench_project::doc_ops::DroppedMotions;
 use lensbench_project::{FocusSaved, ZoomSaved};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -218,6 +219,24 @@ pub fn dropped_mechs(names: &[String]) -> String {
         "Mechanical parts placed on it were removed too: {} (Ctrl+Z to undo)",
         &[&names.join(", ")],
     )
+}
+
+/// 要素を消した・群を解いたときに、動きの表から外れた物 d の知らせ（量だけ外れた動きと、表ごと外れた動き）
+pub fn dropped_motions(d: &DroppedMotions) -> Vec<String> {
+    let mut v = Vec::new();
+    if !d.values.is_empty() {
+        v.push(trf(
+            "Removed from the zoom and focus motions: {} (Ctrl+Z to undo)",
+            &[&d.values_text()],
+        ));
+    }
+    if !d.tables.is_empty() {
+        v.push(trf(
+            "Zoom and focus motions removed with their tables: {} (Ctrl+Z to undo)",
+            &[&d.tables.join(", ")],
+        ));
+    }
+    v
 }
 
 /// 無くなった群と、一緒に消えた置き方・状態の値 groups の知らせ

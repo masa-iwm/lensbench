@@ -116,12 +116,17 @@ pub fn figure_params(
             }
         }
         // 周波数が要る解析は遮断周波数の 1/10・1/4・1/2（無ければ 10・20・40）
-        ("mtf-field" | "mtf-focus" | "mtf-map", _) => {
+        (c, _) if takes_cutoff(c) => {
             m.entry("freqs")
                 .or_insert_with(|| json!(default_freqs(cutoff)));
         }
         _ => {}
     }
+}
+
+/// 頼まれていない周波数を遮断周波数から決める解析か（F 値が分かってから回す）
+pub fn takes_cutoff(cmd: &str) -> bool {
+    matches!(cmd, "mtf-field" | "mtf-focus" | "mtf-map")
 }
 
 /// 非順次の図で、レイアウト図に枝を描くために追い直す光源の光線の数

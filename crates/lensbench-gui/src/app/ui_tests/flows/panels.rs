@@ -935,6 +935,41 @@ fn flow_pixel_mtf() {
     assert!(v.get("pixel_mtf_um").is_some(), "[pixel mtf] {v}");
 }
 
+/// 周波数を頼んでいないスルーフォーカス MTF は、開き直した直後も F 値から決まる周波数で計算する（直す前は、F 値の
+/// 返事より先に回って 10・20・40 になり、F5 で値が変わった）
+#[test]
+fn flow_mtf_focus_default_frequencies() {
+    let mut d = Drive::new("mtf-focus frequencies", open(P6));
+    d.add_analysis("Through-focus MTF");
+    d.settle_rest();
+    let freqs = |d: &Drive| d.result("mtf-focus").expect("no result").0["freqs"].clone();
+    let want = freqs(&d);
+    assert_ne!(want, json!([10.0, 20.0, 40.0]));
+    let c = &mut d.h.state_mut().c;
+    let v = doc_save::content(&c.d.doc.mark(), &c.panels_value(), c.board_file().0, None);
+    let dir = std::env::temp_dir().join(format!("lb-flow-freqs-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("freqs.json");
+    std::fs::write(&file, v.to_string()).unwrap();
+    d.h.state_mut().c.msgs.push(Msg::New);
+    d.settle();
+    d.h.state_mut().c.msgs.push(Msg::OpenFile(file));
+    d.open_as_is();
+    d.settle_rest();
+    assert_eq!(freqs(&d), want);
+    // 値を変えた後も、変えた系の F 値から
+    d.press("Surface 1 Thickness");
+    d.h.event(egui::Event::Text("9".into()));
+    d.h.run_steps(3);
+    d.key(egui::Key::Enter);
+    d.settle_rest();
+    let now = freqs(&d);
+    d.key(egui::Key::F5);
+    d.settle_rest();
+    assert_eq!(freqs(&d), now);
+    std::fs::remove_dir_all(&dir).ok();
+}
+
 /// 画素の MTF を掃引の MTF にも: カメラのあるプロジェクトでスルーフォーカス MTF のパネルを足し、「⚙ 設定」→
 /// 「画素の MTF をかける」に印 → 計算し直して、結果に画素の大きさ
 #[test]

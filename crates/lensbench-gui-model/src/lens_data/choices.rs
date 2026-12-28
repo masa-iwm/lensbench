@@ -8,7 +8,7 @@ use lensbench_gui_base::choices::{by_name, Named};
 use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_gui_base::num::half_width;
 
-use super::{type_matches, Col, Row, TYPE_NAMES};
+use super::{type_matches, Col, MatPlace, Row, TYPE_NAMES};
 
 /// ガラスの候補（GUI のガラスカタログの名前と、カタログ・nd・νd の説明）
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -218,12 +218,13 @@ pub fn glass_footer(n: usize) -> String {
 /// 書ける屈折率の上限（赤外の材料でも 4 ほど）
 pub(super) const MAX_INDEX: f64 = 10.0;
 
-/// 要素のガラスの欄の字を受けるか、受けない理由。受けるのはカタログのガラスとモデルガラス nd,νd。媒質の欄（medium）は空
-/// （空気）と屈折率（1〜10 の数）も。カタログをまだ読んでいなければ、名前は受ける
-pub fn glass_check(t: &str, glasses: &[GlassChoice], medium: bool) -> Result<(), String> {
+/// 所 place のガラスの欄の字を受けるか、受けない理由。受けるのはカタログのガラスとモデルガラス nd,νd。空（空気）は、
+/// 空気を選べる所（面・媒質の欄）だけ。媒質の欄は屈折率（1〜10 の数）も。カタログをまだ読んでいなければ、名前は受ける
+pub fn glass_check(t: &str, glasses: &[GlassChoice], place: MatPlace) -> Result<(), String> {
     let t = half_width(t);
     let t = t.trim();
-    if t.is_empty() && !medium {
+    let medium = place == MatPlace::Medium;
+    if t.is_empty() && place == MatPlace::Glass {
         return Err(tr("Enter a glass name, or a model glass as nd,νd like 1.5,60").to_string());
     }
     if let Ok(n) = t.parse::<f64>() {

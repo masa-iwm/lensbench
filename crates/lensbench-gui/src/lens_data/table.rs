@@ -263,7 +263,9 @@ pub(crate) fn ui(ui: &mut Ui, st: &mut LensData, pf: &mut LensTable, c: &Ctx) ->
     if let (Some((j, col)), None) = (st.cur, st.ins_at) {
         let vis = visible_key(&lines, c.blocks, j);
         if vis != Some(j) {
+            let all = st.is_all();
             st.cur = vis.map(|k| (k, col));
+            st.all = vis.filter(|_| all);
             st.edit = None;
         }
     }
@@ -273,7 +275,9 @@ pub(crate) fn ui(ui: &mut Ui, st: &mut LensData, pf: &mut LensTable, c: &Ctx) ->
         .data
         .as_ref()
         .map(|(dj, v)| (*dj, v["data"]["bire"].clone()));
-    let selected = selection(&keys, st.anchor, st.cur.map(|x| x.0));
+    // 今の行が移ったら、全部の選びは終わり（同じ行に戻っても戻らない）
+    st.all = st.all.filter(|_| st.is_all());
+    let selected = st.picked_rows(&keys);
     // パラメータの列は系の面タイプの最大の数（OpticStudio の Par 1〜）
     let npar = c.rows.iter().map(|r| par_count(&r.typ)).max().unwrap_or(0);
     let cols = pf.cols(npar);
@@ -662,7 +666,7 @@ pub(crate) fn surface_settings(
         .iter()
         .map(|l| l.key)
         .collect();
-    let mut sel = selection(&keys, st.anchor, Some(j));
+    let mut sel = st.picked_rows(&keys);
     if !sel.contains(&j) {
         sel = vec![j];
     }

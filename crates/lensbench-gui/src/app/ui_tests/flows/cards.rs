@@ -1032,6 +1032,16 @@ fn flow_spot_radius_is_readable_in_every_box() {
                     bad.push(format!("{lang:?} {w}x{h}: {e}: {seen:?}"));
                 }
             }
+            // 「RMS 半径」と書けない幅では、何の数かを枠の並びの上に
+            let tr = lensbench_gui_base::i18n::tr;
+            let named = seen.iter().any(|s| s.0.starts_with(tr("RMS radius")));
+            let legend = tr("Numbers under the boxes: RMS radius");
+            let legend = d.texts().iter().any(|t| t == legend);
+            if named == legend {
+                bad.push(format!(
+                    "{lang:?} {w}x{h}: named {named}, legend {legend}: {seen:?}"
+                ));
+            }
         }
     }
     i18n::set(i18n::Lang::En);

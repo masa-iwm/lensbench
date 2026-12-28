@@ -64,6 +64,15 @@ impl Core {
         self.run(id, cfg);
     }
 
+    /// 周波数の既定に使う F 値の返事を待っているか（待たずに回すと、遮断周波数によらない既定で計算する）。返事が誤り
+    /// だったときは待たない
+    pub(super) fn awaits_cutoff(&self, cfg: &AnaCfg) -> bool {
+        lensbench_gui_base::ana_params::takes_cutoff(&cfg.cmd)
+            && self.d.sys.summary.is_some()
+            && self.d.sys.info.is_none()
+            && self.busy_core()
+    }
+
     /// 系を組み終えた: カードを計算し直す。「更新」の後の変更も読み終えるまでは、押したことを残す
     pub(super) fn rerun_built(&mut self) {
         let renew = self.d.renew;
@@ -135,7 +144,7 @@ impl App {
     pub(super) fn run_light(&mut self, how: Rerun) {
         let gen = self.c.d.sys_gen;
         for (id, cfg) in self.analyses() {
-            if !self.c.reruns(how, id, &cfg) {
+            if !self.c.reruns(how, id, &cfg) || self.c.awaits_cutoff(&cfg) {
                 continue;
             }
             let busy = self.c.d.results.get(&id).is_some_and(|r| r.inflight > 0);

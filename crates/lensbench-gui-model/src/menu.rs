@@ -339,7 +339,12 @@ impl From<Entry> for Row {
 fn panel(p: Panel) -> Entry {
     let (title, words) = p.names();
     let title = if title.is_empty() { "" } else { tr(title) };
-    item(title, words, Cmd::Show(p))
+    let mut words = words.to_string();
+    // 焦点距離で絞る・焦点距離を動かすパネル
+    if matches!(p, Panel::Catalog | Panel::Run(RunKind::Zoom)) {
+        words += &rows::focal_words();
+    }
+    item(title, &words, Cmd::Show(p))
 }
 
 /// 画面にある操作 `has` と欄 `own` だけを残す。空になった下のメニュー・見出し、続く区切り・端の区切りも除く

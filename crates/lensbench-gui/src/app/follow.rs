@@ -9,6 +9,7 @@ impl Core {
         self.sync_names();
         let ops = std::mem::take(&mut self.d.doc.renames);
         let dropped = std::mem::take(&mut self.d.doc.dropped);
+        let motions = std::mem::take(&mut self.d.doc.dropped_motions);
         let gone = std::mem::take(&mut self.d.doc.lost);
         let groups = std::mem::take(&mut self.d.doc.lost_groups);
         // Web 版の別の窓のパネルは元のタブの写し（元のタブが付け替えて送る）
@@ -35,6 +36,9 @@ impl Core {
         if !dropped.is_empty() {
             notes.push(lensbench_gui_model::run_set::sets::dropped_mechs(&dropped));
         }
+        notes.extend(lensbench_gui_model::run_set::sets::dropped_motions(
+            &motions,
+        ));
         if !groups.is_empty() {
             notes.push(lensbench_gui_model::run_set::sets::lost_groups(&groups));
         }

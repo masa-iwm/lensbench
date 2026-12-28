@@ -6,6 +6,7 @@ use lensbench_docedit::board::{BoardSet, Compare};
 use lensbench_docedit::doc_open::open;
 use lensbench_docedit::doc_view::DocView;
 use lensbench_docedit::gui_view::GuiView;
+use lensbench_docedit::runs::RunKind;
 use lensbench_docedit::selection::{Pick, Selection};
 use lensbench_docedit::tree::{Tree, What};
 use lensbench_gui_base::colors::Mode;
@@ -16,6 +17,7 @@ use lensbench_gui_model::menu::{
     card_groups, doc_rows, prune, recent_label, rows, Cmd, Host, Menu, OpenDoc, Own, Row,
 };
 use lensbench_gui_model::node::{self, NodeItem};
+use lensbench_gui_model::panel::Panel;
 use lensbench_gui_model::plane::ViewPlane;
 use lensbench_project::Project;
 use serde_json::json;
@@ -288,6 +290,21 @@ fn the_palette_reads_the_menus() {
     // 画面に無い操作は出ない
     let v = palette(&h, "", |c| matches!(c, Cmd::Theme(_)));
     assert_eq!(v.len(), 3, "{v:?}");
+}
+
+/// 「焦点」でも、名前に焦点距離と書いていない焦点距離の項目が見つかる（英語の語と今の言語の「焦点距離」で探す）
+#[test]
+fn the_palette_finds_the_focal_length() {
+    let h = fake();
+    let all = items(&h, "", &Found::default(), Vec::new(), Some);
+    let hits = lensbench_gui_base::palette::order(&all, "focal length", &[]);
+    let has = |f: &dyn Fn(&Cmd) -> bool| hits.iter().any(|i| f(&i.cmd));
+    assert!(has(&|c| *c == Cmd::Card("info".into())), "{hits:?}");
+    assert!(has(&|c| *c == Cmd::Card("cardinal".into())));
+    assert!(has(
+        &|c| matches!(c, Cmd::Show(p) if *p == Panel::Run(RunKind::Zoom))
+    ));
+    assert!(!has(&|c| *c == Cmd::Card("spot".into())));
 }
 
 /// パラメータは点を打ってから名前で探し、「=」の後の数で値を変える。数でなければ見るだけ

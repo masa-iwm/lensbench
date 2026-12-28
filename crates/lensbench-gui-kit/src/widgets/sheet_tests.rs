@@ -1423,3 +1423,28 @@ fn keys_answer_the_paste_question() {
     b.key(Key::Enter);
     assert!(b.st.pending().is_some() && b.st.edit.is_none());
 }
+
+/// Ctrl+A は今のセルを動かさない: 続けて打った字は押したセルに入り、Shift+矢印は今のセルから広げる
+#[test]
+fn select_all_keeps_the_cell() {
+    let mut b = Bench::new(3);
+    b.frame(vec![]);
+    let all = Some((0..=2, 0..=1));
+    b.click(b.cell_pos(2, "Value"));
+    b.key_mods(Key::A, Modifiers::COMMAND);
+    assert_eq!((b.st.selection(), b.st.cur()), (all.clone(), Some((2, 1))));
+    b.text("17");
+    b.key(Key::Enter);
+    assert_eq!(b.rows.0[2], ["v2", "17"]);
+    assert_eq!(b.rows.0[0], ["v0", "0.5"]);
+    b.click(b.cell_pos(1, "Name"));
+    b.key_mods(Key::A, Modifiers::COMMAND);
+    b.key_mods(Key::ArrowDown, Modifiers::SHIFT);
+    assert_eq!(b.st.selection(), Some((1..=2, 0..=0)));
+    // 移った後に同じセルへ戻っても、全部の選びには戻らない
+    b.key_mods(Key::A, Modifiers::COMMAND);
+    assert_eq!(b.st.selection(), all);
+    b.key(Key::ArrowUp);
+    b.key(Key::ArrowDown);
+    assert_eq!(b.st.selection(), Some((2..=2, 0..=0)));
+}

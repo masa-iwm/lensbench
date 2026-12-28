@@ -1454,6 +1454,8 @@ Removed {} (Ctrl+Z to undo)	{} を削除しました（Ctrl+Z で元に戻す）
 {}: the settings point at what is no longer in the system: {}	{}: 設定が、もうシステムに無い物を指しています: {}
 Groups removed with their settings: {} (Ctrl+Z to undo)	群と、その設定も削除しました: {}（Ctrl+Z で元に戻す）
 Mechanical parts placed on it were removed too: {} (Ctrl+Z to undo)	置いてあった機構部品も削除しました: {}（Ctrl+Z で元に戻す）
+Removed from the zoom and focus motions: {} (Ctrl+Z to undo)	ズーム・フォーカスの動きから外しました: {}（Ctrl+Z で元に戻す）
+Zoom and focus motions removed with their tables: {} (Ctrl+Z to undo)	ズーム・フォーカスの動きを表ごと消しました: {}（Ctrl+Z で元に戻す）
 Elements beyond the other ports were removed: {} (Ctrl+Z to undo)	ほかのポートの先にあった要素も削除しました: {}（Ctrl+Z で元に戻す）
 The settings point at what is no longer in the system: {}	設定が、もうシステムに無い物を指しています: {}
 {} is not in the system any more. Pick another one, or undo the change that removed it	{} はもうシステムにありません。別の物を選ぶか、消した変更を元に戻してください
@@ -3684,6 +3686,7 @@ Select every state, set each target to the present value of the state, and list 
 No group shift or gap differs between the states, so the parameters were left as they were	状態で違う群の移動・間隔が無いので、解くパラメータはそのままにしました
 Filled in {} states and {} parameters	状態 {} 個と解くパラメータ {} 個を入れました
 Solved from: {}	解き始めの値: {}
+Numbers under the boxes: RMS radius	枠の下の数: RMS 半径
 Small colored numbers: difference from before the change	色つきの小さい数: 変更前との差
 No part meets all the filters. Parts are found without one of these: {}	すべての条件に合う品はありません。次のどれかを外すと品が出ます: {}
 No part meets these filters	この条件に合う品はありません

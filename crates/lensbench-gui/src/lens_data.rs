@@ -178,6 +178,33 @@ impl LensData {
         self.anchor
     }
 
+    /// 表の全部の行を選んだままか（試験の筋書きが見る）
+    #[cfg(test)]
+    pub(crate) fn all_rows(&self) -> bool {
+        self.is_all()
+    }
+
+    /// 表の全部の行を選んだままか
+    fn is_all(&self) -> bool {
+        self.anchor.is_some() && self.all.is_some() && self.all == self.cur.map(|x| x.0)
+    }
+
+    /// Shift で広げる範囲の起点の行（全部を選んだ後は今の行から）
+    fn origin(&self) -> Option<usize> {
+        self.anchor
+            .filter(|_| !self.is_all())
+            .or(self.cur.map(|x| x.0))
+    }
+
+    /// 選んだ行（keys は表に出ている行）
+    fn picked_rows(&self, keys: &[usize]) -> Vec<usize> {
+        if self.is_all() {
+            keys.to_vec()
+        } else {
+            selection(keys, self.anchor, self.cur.map(|x| x.0))
+        }
+    }
+
     /// 頼みが通った: 消す前の選びを忘れる（残すと、後で別の頼みが断られたときに古い選びへ戻る）
     pub(crate) fn rows_taken(&mut self) {
         self.deleted = None;
@@ -187,8 +214,8 @@ impl LensData {
     /// 選びに戻す
     pub(crate) fn rows_refused(&mut self) {
         self.ins_at = None;
-        if let Some((anchor, cur)) = self.deleted.take() {
-            (self.anchor, self.cur) = (anchor, cur);
+        if let Some(was) = self.deleted.take() {
+            (self.anchor, self.cur, self.all) = was;
         }
     }
 }
@@ -308,7 +335,7 @@ fn row_menu(
 }
 
 /// 選び（範囲選択の起点の行・今のセル）
-type Selected = (Option<usize>, Option<(usize, Col)>);
+type Selected = (Option<usize>, Option<(usize, Col)>, Option<usize>);
 
 /// 表の状態
 #[derive(Debug, Clone, Default)]
@@ -339,6 +366,8 @@ pub(crate) struct LensData {
     hscroll: bool,
     /// 範囲選択の起点の行（None は今のセルの行だけ）
     anchor: Option<usize>,
+    /// 表の全部を選んだときの今の行（Ctrl+A は今のセルを動かさない）。`cur` が移れば効かない（[`LensData::is_all`]）
+    all: Option<usize>,
     /// 面の番号・ブロックの列を押して、行の全部を選んだ（Ctrl+C は行を写す。ほかのセルに移ると消える）
     whole: Option<usize>,
     /// ブロックの列を押して選んだ、範囲の起点のブロック（押した行と名前。`whole` が消えると効かない）
@@ -347,7 +376,7 @@ pub(crate) struct LensData {
     drag_rows: bool,
     /// 番号の列で最後に押した行（ドラッグを始めた所。速いドラッグの応答は、動いた先の行に来る）
     press: Option<usize>,
-    /// 消すよう頼む前の選び（起点の行・今のセル。断られたら戻す）
+    /// 消すよう頼む前の選び（起点の行・今のセル・全部を選んだ行。断られたら戻す）
     deleted: Option<Selected>,
     /// キーボード（Shift+F10）・セルの [...] で開いたセルの欄（面、列、出す所、セルの欄だけか）
     kbd_menu: Option<(usize, Col, egui::Pos2, bool)>,

@@ -639,3 +639,36 @@ fn analysis_errors_leave_out_the_work_file() {
     let e = sv.call("analyze", &ask, None).unwrap_err().message;
     assert!(e.contains('1') && !e.contains("lensbench-serve"), "{e}");
 }
+
+/// 群を解く・ブロックを消して動きの表から外れた量と、表ごと外れた動きを `notes` に出す
+#[test]
+fn doc_edit_tells_what_left_the_motions() {
+    let sv = Session::default();
+    let mut p = sample();
+    let lens = p["blocks"][2].take();
+    p["blocks"][2] = json!({ "type": "group", "id": "G", "blocks": [lens] });
+    p["blocks"][3]["id"] = json!("B");
+    p["motions"] = json!([
+        { "name": "zoom", "role": "zoom", "axis": "free", "at": [0, 1],
+          "values": { "G.shift": [0, 2], "B.t": [60, 58] } },
+        { "name": "focus", "role": "focus", "axis": "free", "at": [0, 1], "add": { "G.shift": [0, 1] } },
+    ]);
+    let set = json!({ "project": p, "glass_dirs": [path("tests/glass")] });
+    call(&sv, "doc_set", set);
+    let v = call(
+        &sv,
+        "doc_edit",
+        json!({ "ops": [{ "op": "ungroup", "group": "G" }] }),
+    );
+    let notes: Vec<&str> = (v["notes"].as_array().unwrap().iter())
+        .filter_map(Value::as_str)
+        .filter(|n| n.starts_with("motions "))
+        .collect();
+    assert_eq!(
+        notes,
+        [
+            "motions no longer move what was removed: zoom (G.shift)",
+            "motions are gone with their tables, as what they move was removed: focus",
+        ]
+    );
+}

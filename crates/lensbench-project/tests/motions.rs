@@ -1,6 +1,6 @@
 //! 動き（`motions`）: 位置を当てた値と補間、書き方の誤り、文書の操作に付いて行くこと
 
-use lensbench_project::doc_ops::{apply, DocOp};
+use lensbench_project::doc_ops::{apply, dropped_motions, DocOp};
 use lensbench_project::motions::{Motion, MotionAdd, MotionPos};
 use lensbench_project::Project;
 use serde_json::{json, Value};
@@ -312,6 +312,36 @@ fn the_tables_follow_the_blocks() {
         json!([{"op": "remove_block", "block": "A9"}, {"op": "ungroup", "group": "Z"}]),
     );
     assert!(q.motions.is_empty(), "{:?}", q.motions);
+}
+
+/// 消したブロックと一緒に表から外れた量と、表ごと外れた動きが分かる。名前の変更は数えない（前は何も分からなかった）
+#[test]
+fn what_leaves_the_tables_is_told() {
+    let p = read(&doc(two())).unwrap();
+    let told = |v: Value| {
+        let o: Vec<DocOp> = serde_json::from_value(v).unwrap();
+        let d = dropped_motions(&o, &p);
+        (d.values_text(), d.tables)
+    };
+    let none = || (String::new(), Vec::new());
+    let t = told(json!([{"op": "remove_block", "block": "F"}]));
+    assert_eq!(t, ("focus (F.shift), zoom (L1:0.c)".into(), vec![]));
+    let t = told(json!([{"op": "rename_block", "block": "Z", "to": "V"}]));
+    assert_eq!(t, none());
+    // 名前を変えてから解いても、外れた量だけ
+    let t = told(
+        json!([{"op": "rename_block", "block": "Z", "to": "V"}, {"op": "ungroup", "group": "V"}]),
+    );
+    assert_eq!(t, ("focus (V.shift), zoom (V.shift)".into(), vec![]));
+    // 続けて消して動かす物が無くなれば、表ごと
+    let t = told(
+        json!([{"op": "remove_block", "block": "F"}, {"op": "remove_block", "block": "A9"}, {"op": "ungroup", "group": "Z"}]),
+    );
+    assert_eq!(t.0, "");
+    assert_eq!(t.1, ["focus", "zoom"]);
+    // 動きの表を書き換える操作で消した物は、知らせない
+    let t = told(json!([{"op": "set_project", "fields": {"motions": null}}]));
+    assert_eq!(t, none());
 }
 
 /// 印は状態の名前に付いて行き、消した状態の印は外れる

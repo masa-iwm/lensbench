@@ -25,7 +25,7 @@ fn num_response(
     }
     if resp.drag_started_by(egui::PointerButton::Primary) {
         out.clicked_any = true;
-        let from = st.anchor.or(st.cur.map(|x| x.0));
+        let from = st.origin();
         let from = from.filter(|_| v.shift_down).or(st.press).unwrap_or(j);
         let col = st.cur.map_or(Col::R, |x| x.1);
         click_to(st, j, col, false, false);
@@ -774,9 +774,7 @@ fn click_to(st: &mut LensData, j: usize, col: Col, shift: bool, keep: bool) {
     st.ins_at = None;
     st.whole = None;
     if shift {
-        if st.anchor.is_none() {
-            st.anchor = Some(st.cur.map_or(j, |x| x.0));
-        }
+        st.anchor = st.origin().or(Some(j));
     } else if !keep {
         st.anchor = None;
     }
