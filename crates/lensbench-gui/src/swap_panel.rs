@@ -62,7 +62,7 @@ pub(crate) fn terms_table(
     terms_ui(
         ui,
         "swap",
-        (&mut p.terms, sys),
+        (&mut p.terms, sys, p.states.clone()),
         &mut p.new_term,
         &mut st.terms,
         None,

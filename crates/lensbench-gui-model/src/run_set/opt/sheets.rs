@@ -42,7 +42,38 @@ pub struct VarSheet<'a> {
     /// 名前の候補の系（ブロックの住所の名前を今の面の番号に直して今の値を出す）
     pub sys: &'a crate::run_set::names::Sys,
     pub names: Vec<(String, String)>,
-    pub multi: bool,
+    /// 並べた状態の名前（[`pp::Sys::listed`]。空なら状態の列を出さない）
+    pub states: Vec<String>,
+}
+
+/// 状態の欄の字 `text`（並べた状態 `states` の中の番号の並び、1 始まり）を、状態の名前で。名前の分からない番号と、
+/// カンマの入った名前の状態は番号のまま
+fn states_shown(states: &[String], text: &str) -> String {
+    let one = |t: &str| {
+        let n = t.parse::<usize>().ok().and_then(|n| n.checked_sub(1));
+        match n.and_then(|i| states.get(i)) {
+            Some(s) if !s.contains(',') => s.clone(),
+            _ => t.to_owned(),
+        }
+    };
+    let list: Vec<String> = text.split(',').map(|t| one(t.trim())).collect();
+    list.join(", ")
+}
+
+/// 打った状態の並び `text`（名前か番号）を、並べた状態 `states` の中の番号に
+fn states_typed(states: &[String], text: &str) -> Result<String, String> {
+    let one = |t: &str| match states.iter().position(|s| s.trim() == t) {
+        Some(i) => Ok((i + 1).to_string()),
+        None => match t.parse::<u64>() {
+            Ok(n) => Ok(n.to_string()),
+            Err(_) => Err(trf("{} is not one of the states", &[&t])),
+        },
+    };
+    let list: Vec<String> = (text.split(',').map(str::trim))
+        .filter(|t| !t.is_empty())
+        .map(one)
+        .collect::<Result<_, _>>()?;
+    Ok(list.join(", "))
 }
 
 /// 変数 row と同じ値を同じ状態で動かすほかの変数の行（`2.r` と `L1:0.r` のように、名前が違うことがある。回すと断られる）
@@ -108,10 +139,10 @@ impl Sheet for VarSheet<'_> {
         self.vars.len()
     }
     fn cols(&self) -> usize {
-        if self.multi {
-            5
-        } else {
+        if self.states.is_empty() {
             4
+        } else {
+            5
         }
     }
     fn header(&self, col: usize, _cur: Option<usize>) -> String {
@@ -157,9 +188,9 @@ impl Sheet for VarSheet<'_> {
                 let zero = self.zero_end(&v.name) == Some(col);
                 Cell::num(t.clone()).hint(if zero { "0" } else { open })
             }
-            _ => Cell::text(v.configs.clone())
+            _ => Cell::text(states_shown(&self.states, &v.configs))
                 .hint(tr("All"))
-                .tip(tr("States it applies to (comma separated, empty = all). A value that differs between the states becomes a variable of its own in each of them")),
+                .tip(tr("States it applies to (names or numbers from 1 in the list of states, comma separated; empty = all). A value that differs between the states becomes a variable of its own in each of them")),
         }
     }
     fn set(&mut self, row: usize, col: usize, text: &str) -> Result<(), String> {
@@ -176,8 +207,7 @@ impl Sheet for VarSheet<'_> {
                 }
             }
             4 => {
-                int_list(t)?;
-                v.configs = t.into();
+                v.configs = states_typed(&self.states, t)?;
             }
             _ => return Err(String::new()),
         }
@@ -216,6 +246,8 @@ pub struct TermSheet<'a> {
     pub terms: &'a mut Vec<TermRow>,
     /// 今の系（面のキーの候補と、今の番号）
     pub sys: &'a pp::Sys,
+    /// 並べた状態の名前（[`pp::Sys::listed`]）
+    pub states: Vec<String>,
     /// 足す行の種類
     pub new_ty: &'a str,
     pub npar: usize,
@@ -384,9 +416,12 @@ impl Sheet for TermSheet<'_> {
                 };
                 Cell::num(text).hint("—").ro(Some(String::new()))
             }
-            Col::Config => Cell::int(t.config.clone())
-                .hint("—")
-                .tip(tr("State number (empty = the current one)")),
+            Col::Config => {
+                let items = self.states.iter().map(|s| (s.clone(), String::new()));
+                Cell::list(states_shown(&self.states, &t.config), items.collect(), true)
+                    .hint("—")
+                    .tip(tr("State it is evaluated in: a name, or a number from 1 in the list of states (empty = the first one)"))
+            }
             Col::Par(i) => {
                 let Some((k, kind)) = self.key(row, i) else {
                     return Cell::empty();
@@ -450,10 +485,10 @@ impl Sheet for TermSheet<'_> {
                 t.weight = v.into();
             }
             Col::Config => {
-                if !v.is_empty() && v.parse::<u64>().is_err() {
-                    return Err(trf("State number {} is not an integer", &[&v]));
+                if v.contains(',') {
+                    return Err(trf("{} is not one of the states", &[&v]));
                 }
-                t.config = v.into();
+                t.config = states_typed(&self.states, v)?;
             }
             Col::Par(i) => {
                 let Some((k, kind)) = keys(&t.ty).get(i).copied() else {

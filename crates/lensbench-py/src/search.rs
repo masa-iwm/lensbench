@@ -88,8 +88,8 @@ fn zoom<'py>(
     let path = PyList::empty(py);
     for p in &r.path {
         let e = PyDict::new(py);
-        e.set_item("pos", p.pos)?;
-        e.set_item("state", p.state)?;
+        e.set_item("pos", p.pos + 1.0)?;
+        e.set_item("state", p.state.map(|k| k + 1))?;
         e.set_item("target", p.target)?;
         e.set_item("value", p.value)?;
         e.set_item("x", p.x.clone())?;

@@ -9,6 +9,8 @@
   確かめているスクリプトは 6 に直す
 - **バッチの結果のファイル**: `read_batch` と `run_batch` の再開は、JSON でない `NaN`・`Infinity` を含む行（古い版が書いたもの）を読まない。
   今の版は `null` で書く。古いファイルを使うときは、`NaN`・`Infinity` を `null` に置き換える
+- **ズームカーブの位置は 1 始まり**: `zoom` の結果の `path` の `pos`（CLI の `--json`・serve・Python）は、k 番目の状態が k になった（前は 0 始まりで
+  k − 1）。Python の `state` も 1 始まり。`path` の `state` で系の並びを引くときは 1 を引く（`r["systems"][p["state"] - 1]`）
 
 ## v0.28.0 の後・v0.29.0 まで
 

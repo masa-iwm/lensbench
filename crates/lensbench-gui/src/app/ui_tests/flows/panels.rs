@@ -721,6 +721,31 @@ fn flow_system_summary() {
     );
 }
 
+/// 状態の比較: 足す → 全部の状態の列と、焦点距離の行が出る
+#[test]
+fn flow_state_compare() {
+    let mut d = Drive::new("state compare", open(P6));
+    d.add_analysis("State comparison");
+    d.expect_result("state-compare");
+    let v = d.result("state-compare").and_then(|r| r.1).cloned();
+    let v = v.unwrap_or_default();
+    let names: Vec<_> = (v["states"].as_array().into_iter().flatten())
+        .map(|s| s["name"].clone())
+        .collect();
+    assert!(names.len() > 1, "{v}");
+    // 表は図として描くので、描いた字を見る
+    let texts: Vec<_> = (d.h.output().shapes.iter())
+        .filter_map(|s| match &s.shape {
+            egui::Shape::Text(t) => Some(t.galley.text().to_owned()),
+            _ => None,
+        })
+        .collect();
+    let heads = names.iter().map(|n| n.as_str().unwrap());
+    for t in heads.chain(["Effective focal length [mm]"]) {
+        assert!(texts.iter().any(|x| x == t), "{t}: {texts:?}");
+    }
+}
+
 /// カードのメニュー（☰）: カードを複製すると同じ設定のカードが増える
 #[test]
 fn flow_window_menu() {

@@ -3987,6 +3987,7 @@ Distortion	歪曲
 max	最大
 Notes	注意
 the prescription result has another type	prescription の結果の型が違います
+the spot result has another type	spot の結果の型が違います
 no analysis {name}	解析 {name} がありません
 
 # element drawings (drawing)
@@ -4900,3 +4901,15 @@ can't check the motions: {}	動きを確かめられません: {}
 Usable field [%]	使える像高 [%]
 Center	中心
 Numbers	数値
+# 状態の比較（state-compare）
+States to compare, in this order, separated by commas (wide,tele): state names of a project, or configuration numbers (from 1) of a .zmx file (all if omitted)	並べる状態（この順、カンマ区切り。例 wide,tele）: プロジェクトの状態の名前か、.zmx のコンフィグの番号（1 始まり）。省くと全部
+Wavelength number of the RMS spot (from 1; polychromatic if omitted)	RMS スポットの波長の番号（1 始まり。省くと多色）
+Focal length, F-number, total track and RMS spot of every state side by side	全部の状態の焦点距離・F 値・全長・RMS スポットを 1 枚に並べる
+Comparison of the states: one column for each state of a project (or configuration of a .zmx file) with the object distance, effective focal length, paraxial magnification, F-numbers, total track, back focal length, maximum field, paraxial image height and the RMS spot radius of each field. The numbers are those of prescription and spot with the state selected. While a motion position is set (--at zoom=85), the states are shown as they are, without the positions that replace their values, and the current position is added as the last column	状態の比較: プロジェクトの状態（.zmx はコンフィグ）ごとに 1 列で、物体距離・有効焦点距離・近軸倍率・F 値・全長・バックフォーカス・最大視野・近軸像高・視野ごとの RMS スポット半径を並べる。数は、その状態を選んだときの prescription と spot の値。動きの位置を当てている間（--at zoom=85）は、状態の値を置き換える位置を外して状態のまま並べ、今の位置の列を最後に足す
+no state {n} (there are {})	状態 {n} がありません（あるのは {}）
+state {n} is given twice	状態 {n} を 2 回書いています
+State comparison	状態の比較
+System	システム
+State {}	状態 {}
+Field {}: {}	視野 {}: {}
+RMS spot, {}	RMS スポット、{}

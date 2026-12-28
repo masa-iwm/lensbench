@@ -153,6 +153,8 @@ pub struct FigShot {
     pub copy: bool,
     /// 写しを頼んだ
     pub requested: bool,
+    /// 画面の写しの代わりに、描き直した画像（[`redraw`]）
+    pub drawn: Option<std::sync::Arc<egui::ColorImage>>,
 }
 
 fn shot_id() -> egui::Id {
@@ -166,9 +168,30 @@ fn request_shot(ctx: &egui::Context, resp: &Response, copy: bool) {
         rect: resp.rect,
         copy,
         requested: false,
+        drawn: None,
     };
     ctx.data_mut(|d| d.insert_temp(shot_id(), s));
     ctx.request_repaint();
+}
+
+/// この図の写しの頼みがあれば、画面の写しを待たずに `make` で描き直した画像を渡す（図の操作の後に毎フレーム呼ぶ）。
+/// 小さく出す図で、画面の写しでは軸の数字の入らない物に
+pub fn redraw(ui: &Ui, resp: &Response, make: impl FnOnce() -> egui::ColorImage) {
+    let Some(mut s) = pending_shot(ui.ctx()).filter(|s| s.fig == resp.id && s.drawn.is_none())
+    else {
+        return;
+    };
+    s.drawn = Some(std::sync::Arc::new(make()));
+    ui.ctx().data_mut(|d| d.insert_temp(shot_id(), s));
+    ui.ctx().request_repaint();
+}
+
+/// 描き直した画像があれば、頼みごと取り出す
+pub fn take_drawn(ctx: &egui::Context) -> Option<(FigShot, std::sync::Arc<egui::ColorImage>)> {
+    let s = pending_shot(ctx)?;
+    let img = s.drawn.clone()?;
+    ctx.data_mut(|d| d.remove::<FigShot>(shot_id()));
+    Some((s, img))
 }
 
 /// この図の写しの頼みがあれば、画面の写しを頼む。写す間は道具・案内を描かないので true
@@ -238,6 +261,7 @@ mod tests {
             rect: egui::Rect::from_min_size(egui::pos2(10.0, 20.0), egui::vec2(100.0, 50.0)),
             copy: true,
             requested: true,
+            drawn: None,
         };
         ctx.data_mut(|d| d.insert_temp(shot_id(), s));
     }

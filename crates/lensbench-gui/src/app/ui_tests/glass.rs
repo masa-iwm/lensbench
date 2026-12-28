@@ -270,7 +270,7 @@ LTTL 0 1 Wide 0 0 0 1 1 0 0.0 \"\" 0\nLTTL 0 2 Mid 0 0 0 1 1 0 0.0 \"\" 0\nLTTL 
     std::fs::remove_dir_all(&tmp).ok();
 }
 
-/// 要素に分けられないマルチコンフィグの .zmx（構成ごとの IGNR で取り込みの中の表になる）: 2 つの構成を一緒に置き換えたら、
+/// 要素に分けられないマルチコンフィグの .zmx（構成ごとの面の熱膨張係数で取り込みの中の表になる）: 2 つの構成を一緒に置き換えたら、
 /// 基本の系（構成 1）の面も構成 1 の新しいガラスに、構成 2 の状態はその上書きに。構成 3 を置き換えなかったら、
 /// 構成 3 の前のガラスが分からないので状態の上書きだけにして知らせる
 #[test]
@@ -278,7 +278,7 @@ fn glass_substitution_writes_base_of_unsplit_multiconfig() {
     use lensbench_design::views::{GlassChangeView, GlassView, OptimizeView};
     let _g = serial();
     let r = root();
-    let tmp = std::env::temp_dir().join(format!("lb_gui_glass_ignr_{}", std::process::id()));
+    let tmp = std::env::temp_dir().join(format!("lb_gui_glass_tcex_{}", std::process::id()));
     std::fs::create_dir_all(&tmp).unwrap();
     let zmx = |n: usize| {
         let mut s = String::from(
@@ -299,7 +299,8 @@ SURF 6\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n",
             let c = i + 1;
             s += &format!("THIC 3 {c} {} 0 0 0 1 1 1 0 0 \"\" 0\n", 20 - 4 * i);
             s += &format!("GLSS 4 {c} {} 0 0 0 1 1 0 0.0 \"\" 0\n", glass[i]);
-            s += &format!("IGNR 2 {c} {} 0 0 0 1 1 0 0.0 \"\" 0\n", usize::from(i > 0));
+            // 面の熱膨張係数は状態の値にできないので、玉に分けずに開く
+            s += &format!("TCEX 2 {c} {} 0 0 0 1 1 0 0.0 \"\" 0\n", 7 + i);
             s += &format!("LTTL 0 {c} {} 0 0 0 1 1 0 0.0 \"\" 0\n", names[i]);
         }
         s
@@ -328,7 +329,7 @@ SURF 6\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n",
         Some((states, face_edits(p, None, id)))
     };
     for (n, cfgs) in [(2, vec!["Wide", "Tele"]), (3, vec!["Wide", "Tele"])] {
-        let f = tmp.join(format!("ignr{n}.zmx"));
+        let f = tmp.join(format!("tcex{n}.zmx"));
         std::fs::write(&f, zmx(n)).unwrap();
         let mut h = harness(Args {
             open: Some(f.clone()),

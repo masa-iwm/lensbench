@@ -105,7 +105,7 @@ pub(super) fn ui(
     });
     ui.label(
         RichText::new(tr(
-            "With states selected, each combination is optimized over all of them together (the merit is the image terms of every state; term configs are indices in this list). Space variables are shared; per-state variables get a value for each state.",
+            "With states selected, each combination is optimized over all of them together (the merit is the image terms of every state; the State column of the terms names one of them). Space variables are shared; per-state variables get a value for each state.",
         ))
         .small()
         .color(weak),

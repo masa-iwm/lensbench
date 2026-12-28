@@ -65,11 +65,11 @@ pub fn parts(r: &ZoomView) -> Vec<Part> {
             strong: true,
             rows: r.path.iter().map(row).collect(),
         }),
-        // 変数の軌跡（横軸は位置: 状態 k は k）
+        // 変数の軌跡（横軸は位置: k 番目の状態は k）
         Part::Plot(Plot {
             id: "zoom_plot",
             height: 180.0,
-            x: tr("Position (state index, from 0)").into(),
+            x: tr("Position (state number; between two states it is in between)").into(),
             legend: true,
             lines: r.vars.iter().enumerate().map(line).collect(),
             ..Plot::default()

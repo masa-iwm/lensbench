@@ -111,7 +111,7 @@ RESULTS: dict[str, tuple[str, dict[str, str], dict[str, str]]] = {
     "_RunSettings": ("Result of run_settings (settings when running under lensbench run)",
                      {"glass_dirs": "list[str]", "coatings": "list[str]", "threads": "int | None", "out": "str | None",
                       "log": "str | None", "args": "list[str]", "under_run": "bool"}, {}),
-    "_ZoomPoint": ("A point of a zoom trajectory (state is the state number from 0, None for points in between)",
+    "_ZoomPoint": ("A point of a zoom trajectory (state is the state number from 1, None for points in between; pos is the same number, with a fraction in between)",
                    {"pos": "float", "state": "int | None", "target": "float | None", "value": "float",
                     "x": "list[float]", "merit": "float", "stop": "str", "error": "str | None", "iterations": "int"}, {}),
     "_Unit": ("A lens or group (spans are surface ranges (first, last), motion is dx dy tx ty tz)",

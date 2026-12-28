@@ -203,7 +203,7 @@ def plot_zoom(out: str, png: Path) -> None:
     f, ax = fig()
     for k in d["vars"]:
         ax.plot(pos, [p[k] for p in path], "o-", label=k)
-    ax.set_xlabel("state (0 = wide … 2 = tele)")
+    ax.set_xlabel("state (1 = wide … 3 = tele)")
     ax.set_ylabel("group shift [mm]")
     ax2 = ax.twinx()
     ax2.plot(pos, [p["efl"] for p in path], "k--", label="EFL")

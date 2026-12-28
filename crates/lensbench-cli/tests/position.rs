@@ -441,6 +441,108 @@ fn overlaid_states_take_the_motion_position_of_their_own_mark() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// 状態の比較: 列の値は、その状態を選んだときの prescription・spot と同じ。ズームの位置を当てても状態の列は変わらず、
+/// 今の位置の列が足される
+#[test]
+fn the_state_table_shows_each_state_as_it_is_and_the_current_position() {
+    let table = |sv: &Session, mut p: Value| {
+        p["cmd"] = json!("state-compare");
+        call(sv, "analyze", p)["states"].clone()
+    };
+    let check = |c: &Value, sv: &Session, what: &str| {
+        let (g, s) = (analyze(sv, "prescription"), analyze(sv, "spot"));
+        for (k, w) in [
+            ("effl", "effl"),
+            ("total_track", "total_track"),
+            ("bfl", "bfl"),
+            ("image_fno", "image_fno"),
+            ("working_fno", "wfno"),
+            ("max_field", "max_field"),
+            ("image_height", "paraxial_image_height"),
+        ] {
+            near(&c[k], &g["general"][w], &format!("{what} {k}"));
+        }
+        let rms = s["spot"].as_array().unwrap().iter();
+        let rms: Vec<&Value> = rms.map(|r| &r["rms_centroid"]).collect();
+        near(&c["rms_spot"], &json!(rms), what);
+    };
+    let sv = doc(&moving(), Some("mid"));
+    let plain = table(&sv, json!({}));
+    let names: Vec<&Value> = plain
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| &c["name"])
+        .collect();
+    assert_eq!(names, ["wide", "mid", "tele"]);
+    for c in plain.as_array().unwrap() {
+        let n = c["name"].as_str().unwrap();
+        check(c, &doc(&moving(), Some(n)), n);
+    }
+    call(&sv, "motion_at", json!({ "at": { "zoom": 20.0 } }));
+    let moved = table(&sv, json!({}));
+    near(&json!(moved.as_array().unwrap()[..3]), &plain, "states");
+    assert_eq!(moved[3]["name"], "zoom=20");
+    assert_eq!(moved[3]["position"], true);
+    let at_20 = doc(&still(2.0, 6.0, Some(0.0162), 27.0, None), None);
+    check(&moved[3], &at_20, "zoom=20");
+
+    // 状態に印の無いフォーカスは、どの状態にも当てたまま（表の並びは頼んだ順）
+    let far = json!({ "focus": 2000.0, "zoom": 20.0 });
+    call(&sv, "motion_at", json!({ "at": far }));
+    let focused = table(&sv, json!({ "states": "tele, wide" }));
+    let tele = doc(&still(5.0, 14.0, None, 28.5, Some(2000.0)), None);
+    check(&focused[0], &tele, "tele");
+    assert_eq!(focused[0]["object_distance"], 2000.0);
+    assert_eq!(focused[1]["name"], "wide");
+
+    let bad = json!({ "cmd": "state-compare", "states": "wde" });
+    let e = sv.call("analyze", &bad, None).unwrap_err();
+    assert!(e.message.contains("wide, mid, tele"), "{}", e.message);
+}
+
+/// .zmx はコンフィグを番号で並べる。組めない状態があっても、ほかの状態は出る
+#[test]
+fn the_state_table_takes_the_configurations_of_a_zmx_and_skips_what_cannot_be_built() {
+    let zmx = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/bs_configs/p7.zmx");
+    // ガラスのカタログは LBSCH（試験の SCHOTT.AGF と同じもの）
+    let dir = std::env::temp_dir().join(format!("lb_state_compare_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let agf = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/glass/SCHOTT.AGF");
+    std::fs::copy(agf, dir.join("LBSCH.AGF")).unwrap();
+    let glass = dir.to_str().unwrap();
+    let (ok, out, e) = cli(&["state-compare", zmx, "--glass-dir", glass]);
+    assert!(ok, "{e}");
+    let v = out;
+    assert_eq!(
+        (&v["states"][0]["name"], &v["states"][1]["name"]),
+        (&json!("1"), &json!("2"))
+    );
+    let one = ["state-compare", zmx, "--states", "2", "--glass-dir", glass];
+    let (ok, one, e) = cli(&one);
+    assert!(ok, "{e}");
+    assert_eq!(one["states"], json!([v["states"][1]]));
+    let (ok, out, e) = cli(&["spot", zmx, "--cfg", "2", "--glass-dir", glass]);
+    std::fs::remove_dir_all(&dir).ok();
+    assert!(ok, "{e}");
+    let s = out;
+    near(
+        &v["states"][1]["rms_spot"][0],
+        &s["spot"][0]["rms_centroid"],
+        "spot",
+    );
+
+    let mut p = p17();
+    p["states"][1]["set"]["G1"] =
+        json!({ "surface_edits": [{ "surface": 0, "set": { "medium": "NOGLASS" } }] });
+    let sv = doc(&p, Some("wide"));
+    let v = analyze(&sv, "state-compare");
+    assert_eq!(v["states"][1]["effl"], Value::Null);
+    assert!(v["states"][2]["effl"].is_number());
+    let w = v["warnings"].to_string();
+    assert!(w.contains("mid: ") && w.contains("NOGLASS"), "{w}");
+}
+
 /// 図の `at`: 当てている位置を変えずに、その位置の図を返す（GUI の、両端の位置の外形）
 #[test]
 fn a_layout_takes_its_own_position() {

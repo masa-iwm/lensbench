@@ -21,6 +21,8 @@ mod sensor;
 pub mod source_waves;
 pub use source_waves::{SourceWavesOut, SourceWavesParams};
 mod ranges;
+mod states;
+pub use states::{StateColumn, StateCompareOut};
 #[doc(hidden)]
 pub mod summary;
 #[doc(hidden)]
@@ -52,4 +54,5 @@ pub fn register(a: &mut lensbench_analysis::Analyses) {
     a.add(pst::Pst);
     a.add(universal::UniversalPlot);
     a.add(summary::Summary);
+    a.add(states::StateCompare);
 }

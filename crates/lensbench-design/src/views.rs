@@ -367,7 +367,7 @@ pub struct ZoomView {
 /// ズーム軌跡の点
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct ZoomPoint {
-    /// 状態の間の位置（状態 k は k）
+    /// 状態の間の位置（k 番目の状態は k、1 始まり。間は k + 割合）
     pub pos: f64,
     /// 状態の名前（間の点は None）
     pub state: Option<String>,

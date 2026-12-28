@@ -40,7 +40,7 @@ pub fn zoom_systems(
                 extra.insert(nm.clone(), json!(p.x[k]));
             }
             ZoomPoint {
-                pos: p.pos,
+                pos: p.pos + 1.0,
                 state: p.state.map(|k| names[k].clone()),
                 target: p.target,
                 merit: p.merit,

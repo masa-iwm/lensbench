@@ -79,6 +79,120 @@ pub fn with_text(
     egui::ColorImage::new([w, new_h], px)
 }
 
+/// 画面の外で描いた画像: 大きさ `size` [点] の紙（地の色 `back`）に `body` で描き、1 点を `ppp` 画素にする。フォントは
+/// 画面と同じ。描画は CPU の上で（画面の写しと違い、窓の大きさ・ほかの物の重なりに依らない）
+pub fn render(
+    ctx: &egui::Context,
+    size: egui::Vec2,
+    ppp: f32,
+    back: egui::Color32,
+    mut body: impl FnMut(&egui::Ui),
+) -> egui::ColorImage {
+    let page = egui::Context::default();
+    page.set_fonts(ctx.fonts(|f| f.definitions().clone()));
+    let mut raw = egui::RawInput {
+        screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+        ..Default::default()
+    };
+    raw.viewports
+        .entry(raw.viewport_id)
+        .or_default()
+        .native_pixels_per_point = Some(ppp);
+    let out = page.run_ui(raw, |ui| body(ui));
+    let mut atlas = egui::ColorImage::default();
+    let sent = out.textures_delta.set.get(&egui::TextureId::default());
+    for d in sent.into_iter().flatten() {
+        let egui::ImageData::Color(im) = &d.image;
+        match d.pos {
+            None => atlas = egui::ColorImage::clone(im),
+            Some([x, y]) => {
+                let ([w, h], aw) = (im.resolution(), atlas.resolution()[0]);
+                for j in 0..h {
+                    let to = (y + j) * aw + x;
+                    atlas.pixels_mut()[to..to + w]
+                        .copy_from_slice(&im.pixels()[j * w..(j + 1) * w]);
+                }
+            }
+        }
+    }
+    let dims = [size.x, size.y].map(|v| (v * ppp).round().max(1.0) as usize);
+    let mut img = egui::ColorImage::filled(dims, back);
+    for p in page.tessellate(out.shapes, out.pixels_per_point) {
+        if let egui::epaint::Primitive::Mesh(m) = &p.primitive {
+            for t in m.indices.as_chunks::<3>().0 {
+                let t = t.map(|i| m.vertices[i as usize]);
+                fill(&mut img, &atlas, t, p.clip_rect, out.pixels_per_point);
+            }
+        }
+    }
+    img
+}
+
+/// 三角形 1 つを `img` に塗る。隣り合う三角形の境の画素は、どちらか片方だけが塗る（半透明の色が 2 度重ならない）
+fn fill(
+    img: &mut egui::ColorImage,
+    atlas: &egui::ColorImage,
+    mut t: [egui::epaint::Vertex; 3],
+    clip: egui::Rect,
+    ppp: f32,
+) {
+    for v in &mut t {
+        v.pos = (v.pos.to_vec2() * ppp).to_pos2();
+    }
+    let turn = |a: egui::Pos2, b: egui::Pos2, p: egui::Pos2| {
+        (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)
+    };
+    let mut area = turn(t[0].pos, t[1].pos, t[2].pos);
+    if area < 0.0 {
+        t.swap(1, 2);
+        area = -area;
+    }
+    if area <= 0.0 || !area.is_finite() {
+        return;
+    }
+    let mut r = egui::Rect::from_points(&t.map(|v| v.pos));
+    r = r.intersect(egui::Rect::from_min_max(
+        (clip.min.to_vec2() * ppp).to_pos2(),
+        (clip.max.to_vec2() * ppp).to_pos2(),
+    ));
+    let [w, h] = img.resolution();
+    let cells = |a: f32, b: f32, n: usize| {
+        let lo = (a - 0.5).ceil().max(0.0) as usize;
+        lo..((b - 0.5).ceil().max(0.0) as usize).min(n)
+    };
+    let edges = [(1, 2), (2, 0), (0, 1)].map(|(i, j)| (t[i].pos, t[j].pos));
+    // 境の上の点は、左の辺と上の辺のものにする
+    let owns = edges.map(|(a, b)| b.y < a.y || (b.y == a.y && b.x > a.x));
+    let [aw, ah] = atlas.resolution();
+    for y in cells(r.min.y, r.max.y, h) {
+        for x in cells(r.min.x, r.max.x, w) {
+            let p = egui::pos2(x as f32 + 0.5, y as f32 + 0.5);
+            let k = edges.map(|(a, b)| turn(a, b, p));
+            if (0..3).any(|i| k[i] < 0.0 || (k[i] == 0.0 && !owns[i])) {
+                continue;
+            }
+            let k = k.map(|v| v / area);
+            let mix = |f: &dyn Fn(&egui::epaint::Vertex) -> f32| -> f32 {
+                (0..3).map(|i| k[i] * f(&t[i])).sum()
+            };
+            let at = |v: f32, n: usize| ((v * n as f32).max(0.0) as usize).min(n.max(1) - 1);
+            let (u, v) = (at(mix(&|q| q.uv.x), aw), at(mix(&|q| q.uv.y), ah));
+            let Some(tex) = atlas.pixels().get(v * aw + u).map(|c| c.to_array()) else {
+                continue;
+            };
+            let src: [f32; 4] = std::array::from_fn(|c| {
+                mix(&|q| f32::from(q.color.to_array()[c])) * f32::from(tex[c]) / 255.0
+            });
+            let to = &mut img.pixels_mut()[y * w + x];
+            let under = to.to_array();
+            let keep = 1.0 - src[3] / 255.0;
+            let [r, g, b, a] =
+                std::array::from_fn(|c| (src[c] + f32::from(under[c]) * keep).round() as u8);
+            *to = egui::Color32::from_rgba_premultiplied(r, g, b, a);
+        }
+    }
+}
+
 /// ColorImage を PNG のバイト列に
 pub fn png_bytes(img: &egui::ColorImage) -> Result<Vec<u8>, String> {
     let mut buf = Vec::new();
@@ -194,6 +308,37 @@ fn wanted_id(window: egui::ViewportId) -> egui::Id {
 mod tests {
     use super::*;
     use egui::{Color32, ColorImage};
+
+    /// 画面の外で描いた半透明の四角（三角形 2 つ）は、対角の線の上でも色が 2 度重ならない。大きさは点 × 倍率
+    #[test]
+    fn a_translucent_box_is_filled_once() {
+        let ctx = egui::Context::default();
+        let mut out = None;
+        let _ = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let half = Color32::from_rgba_premultiplied(100, 0, 0, 128);
+            let size = egui::vec2(60.0, 40.0);
+            let r = egui::Rect::from_min_max(egui::pos2(10.0, 10.0), egui::pos2(50.0, 30.0));
+            let draw = |ui: &egui::Ui| {
+                ui.painter().rect_filled(r, 0.0, half);
+            };
+            out = Some(render(
+                ui.ctx(),
+                size,
+                2.0,
+                Color32::from_rgb(0, 0, 200),
+                draw,
+            ));
+        });
+        let img = out.unwrap();
+        assert_eq!(img.resolution(), [120, 80]);
+        let at = |x: usize, y: usize| img.pixels()[y * 120 + x];
+        assert_eq!(at(5, 5), Color32::from_rgb(0, 0, 200));
+        for y in 24..56 {
+            for x in 24..96 {
+                assert_eq!(at(x, y), Color32::from_rgb(100, 0, 100), "{x} {y}");
+            }
+        }
+    }
 
     /// 文は絵の下に、折り返して全部入る。絵はそのまま
     #[test]

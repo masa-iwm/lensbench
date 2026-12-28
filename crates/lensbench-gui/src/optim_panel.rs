@@ -117,13 +117,13 @@ pub(crate) fn vars_ui(
         fields::note(ui, no_compensators());
     }
     if !p.vars.is_empty() {
-        let multi = p.val("configs").as_array().is_some_and(|a| !a.is_empty());
+        let states = c.sys.listed(p.states());
         let mut vs = VarSheet {
             vars: &mut p.vars,
             rows: c.rows,
             sys: &c.sys,
             names: names::names(&c.sys, set),
-            multi,
+            states,
         };
         lensbench_gui_kit::widgets::sheet::show(ui, "opt_vars", st, &mut vs);
     }
@@ -155,11 +155,11 @@ pub(crate) struct TermsState {
 }
 
 /// 評価関数の項の表（最適化・差し替え探索・公差）。上の 1 行に head（表の頭）と足す欄を並べる。id は欄の id の頭（同時に
-/// 出る表で分ける）、sys は今の系の名前、vals は値・寄与の列（出さなければ None）
+/// 出る表で分ける）、sys は今の系の名前、states は並べた状態の名前、vals は値・寄与の列（出さなければ None）
 pub(crate) fn terms_ui(
     ui: &mut Ui,
     id: &str,
-    (terms, sys): (&mut Vec<TermRow>, &names::Sys),
+    (terms, sys, states): (&mut Vec<TermRow>, &names::Sys, Vec<String>),
     new_term: &mut String,
     st: &mut TermsState,
     vals: Option<&[Option<(f64, f64)>]>,
@@ -210,6 +210,7 @@ pub(crate) fn terms_ui(
         let mut ts = TermSheet {
             terms,
             sys,
+            states,
             new_ty: new_term.as_str(),
             npar: par_cols(),
             vals,

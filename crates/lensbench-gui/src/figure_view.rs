@@ -525,7 +525,7 @@ fn operate(
 }
 
 /// 字の大きさを測る口
-fn measure(
+pub(crate) fn measure(
     ui: &Ui,
 ) -> impl FnMut(&str, lensbench_draw::prim::Font) -> lensbench_draw::geom::V2 + '_ {
     |t, f| {
@@ -595,7 +595,7 @@ fn texture(
 
 /// 表のパネル（[`Panel::table`]）: 名前と値の列（比べる相手の値と差の列も。値は選んで写せる）
 fn table_panel(ui: &mut Ui, salt: (u64, usize, usize), p: &Panel, h: f32) {
-    egui::ScrollArea::vertical()
+    egui::ScrollArea::both()
         .id_salt(("figure-table-scroll", salt))
         .max_height(h)
         .show(ui, |ui| {

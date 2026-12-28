@@ -202,8 +202,9 @@ impl Core {
                     }
                     (RunTable::Merit, RunKind::Tolerance) => {
                         let o = &mut p.tol.opt;
+                        let states = sys.listed(o.states());
                         let st = &mut p.run_sheets.tol.opt.terms;
-                        op::terms_ui(ui, "tol", (&mut o.terms, &sys), &mut o.new_term, st, None, &mut head);
+                        op::terms_ui(ui, "tol", (&mut o.terms, &sys, states), &mut o.new_term, st, None, &mut head);
                     }
                     (RunTable::Merit, _) => {
                         // 見ている実行の結果の値と寄与を列に出す
@@ -213,6 +214,7 @@ impl Core {
                         });
                         let vals = term_vals(&p.opt, run);
                         let o = &mut p.opt;
+                        let states = sys.listed(o.states());
                         let st = &mut p.run_sheets.opt.terms;
                         let head = |ui: &mut Ui| {
                             head(ui);
@@ -223,7 +225,7 @@ impl Core {
                                 ))
                                 .clicked();
                         };
-                        op::terms_ui(ui, "opt", (&mut o.terms, &sys), &mut o.new_term, st, Some(&vals), head);
+                        op::terms_ui(ui, "opt", (&mut o.terms, &sys, states), &mut o.new_term, st, Some(&vals), head);
                     }
                 });
         });

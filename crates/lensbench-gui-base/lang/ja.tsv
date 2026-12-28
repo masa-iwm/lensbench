@@ -654,7 +654,7 @@ Rings	リング数
 Chief ray	主光線
 Adds the polychromatic RMS of every field (field weights) as terms.	全視野（視野のウェイト）・多色の RMS を項にします。
 Before	前
-States it applies to (comma separated, empty = all). A value that differs between the states becomes a variable of its own in each of them	効く状態の番号（カンマ区切り、空はすべて）。状態で値の違うパラメータは、その状態ごとの変数になります
+States it applies to (names or numbers from 1 in the list of states, comma separated; empty = all). A value that differs between the states becomes a variable of its own in each of them	効く状態（名前か、並べた状態の中の番号（1 始まり）。カンマ区切り、空はすべて）。状態で値の違うパラメータは、その状態ごとの変数になります
 Iteration	反復
 Iteration {}: merit {}	反復 {}: メリットファンクション {}
 Max iterations	反復の上限
@@ -1077,7 +1077,7 @@ Put the curve into the document as its focus motion (replaces the one it has)	�
 The system changed after the focus curve was solved, so it was not applied (solve again)	フォーカスカーブを解いた後にシステムが変わったので、適用しませんでした（もう一度解いてください）
 Add parameter	パラメータを追加
 Position	位置
-Position (state index, from 0)	位置（状態の番号、0 始まり）
+Position (state number; between two states it is in between)	位置（状態の番号。状態の間は間の数）
 States and targets	状態と目標
 Select at least one state	状態を 1 つ以上選択してください
 Open a system with states (project states or .zmx configurations) to solve each state.	状態（プロジェクトの states か .zmx のコンフィグ）のあるシステムを開くと、状態ごとに解けます。
@@ -1123,7 +1123,7 @@ Require the pupil-edge rays of every field to stay inside the radius on each sur
 Clear aperture condition	有効径の条件
 Per-state variables	状態ごとに解く変数
 In a project with states, several states can be evaluated together.	状態のあるプロジェクトでは、複数の状態で同時に評価できます。
-With states selected, each combination is optimized over all of them together (the merit is the image terms of every state; term configs are indices in this list). Space variables are shared; per-state variables get a value for each state.	状態を選択すると、組ごとに選択した状態を同時に最適化します（メリットファンクションは全状態の像の項。項の状態はこの並びの番号）。間隔の変数は全状態で共通、状態ごとに解く変数は状態ごとの値。
+With states selected, each combination is optimized over all of them together (the merit is the image terms of every state; the State column of the terms names one of them). Space variables are shared; per-state variables get a value for each state.	状態を選択すると、組ごとに選択した状態を同時に最適化します（メリットファンクションは全状態の像の項。項の「状態」にはこの中の 1 つを書きます）。間隔の変数は全状態で共通、状態ごとに解く変数は状態ごとの値。
 Each combination is optimized from every starting point and the best solution is kept (empty cells use the project values; no rows means one run).	組ごとにすべての出発点から最適化し、メリットファンクションの最も小さい解を採ります（空のセルはプロジェクトの値、行が無ければ 1 回）。
 If the STEP of a mounted item does not separate the glass from the mount, the thickness and diameter are those of the outer shape including the mount, not of the glass. Check them against the spec table or the drawing on the product page.	マウント付きの製品で STEP がガラスとマウントを分けていないと、厚み・径はマウントを含む外形になり、ガラスの厚み・径になりません。仕様表の値か、製品ページの図面で確認してください。
 Measured as a mounted item, with the glass and the mount separated (the thickness and diameter are those of the glass).	マウント付きの製品として、ガラスとマウントを分けて測りました（厚み・径はガラスの値）。
@@ -1657,7 +1657,8 @@ Insert row below	下に行を挿入
 Delete {} rows	{} 行を削除
 Delete row	行を削除
 Parameter {} of the current row's term type	今の行の項のタイプのパラメータ {}
-State number (empty = the current one)	状態の番号（空は今の状態）
+State it is evaluated in: a name, or a number from 1 in the list of states (empty = the first one)	評価する状態。名前か、並べた状態の中の番号（1 始まり）。空は最初の状態
+{} is not one of the states	{} は並べた状態にありません
 Unknown term type {}	項のタイプ {} はありません
 {} min	{} の下限
 {} max	{} の上限
@@ -1927,7 +1928,6 @@ Candidates are the nearest in (Δnd / nd step)² + (Δvd / vd step)² (+ (ΔPgF 
 None	なし
 {}: not a number ({})	{}: 数ではありません（{}）
 {} start points were not run (stopped)	止めたので {} 個の始点は回していません
-{} (states {})	{}（状態 {}）
 To apply a substituted glass, its catalog must be one of the system's glass catalogs.	置換したガラスをシステムに適用するには、そのカタログがシステムのガラスカタログに入っている必要があります。
 Global search: {} start points ({} could not be traced), best from start {}	グローバルサーチ: 始点 {}（追跡できなかったもの {}）、最良は始点 {} から
 Solution	解
@@ -3738,6 +3738,8 @@ Corrects the points between the states so that the focus and the focal length ar
 Make a zoom motion	ズームの動きを作る
 Makes a zoom motion of the document from the states this run solved. Apply the result first	この実行で解いた状態から、文書のズームの動きを作ります。先に結果を適用してください
 States the motion passes	動きに使う状態
+State comparison	状態の比較
+State comparison: the focal length, F-number, total track and RMS spot of every state side by side	状態の比較: 全部の状態の焦点距離・F 値・全長・RMS スポットを 1 枚に並べる
 {}: not saved because a value can't be used ({}). The file has no settings for it	{}: 使えない値があるので保存していません（{}）。ファイルにこの設定はありません
 Lens table	レンズの表
 Made a system of {} surfaces from the table	表から {} 面のシステムを作りました

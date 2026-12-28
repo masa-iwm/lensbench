@@ -351,6 +351,11 @@ fn comparable(s: &System) -> lensbench_core::Result<Value> {
             if i == 0 || i == last {
                 o.remove("semi");
                 o.remove("semi_auto");
+            } else if o.get("semi_auto") == Some(&Value::Bool(true))
+                && o.get("ignore") == Some(&Value::Bool(true))
+            {
+                // 無視する面には光線が届かず、自動の半直径は前の値のまま残る（追跡にも効かない）ので比べない
+                o.remove("semi");
             } else if o.get("semi_auto") == Some(&Value::Bool(true)) {
                 if let Some(r) = o.get("semi").and_then(Value::as_f64) {
                     o.insert("semi".into(), json!((r * 1e9).round() / 1e9));

@@ -42,7 +42,8 @@ def test_zoom_reaches_targets_and_matches_cli():
     assert r["quantity"] == "efl"
     assert r["names"] == ["G2.shift", "G3.shift"]
     assert len(r["path"]) == 5
-    assert [p["state"] for p in r["path"]] == [0, None, 1, None, 2]
+    assert [p["state"] for p in r["path"]] == [1, None, 2, None, 3]
+    assert [p["pos"] for p in r["path"]] == [1.0, 1.5, 2.0, 2.5, 3.0]
     assert r["path"][2]["target"] is None
     for p in (r["path"][0], r["path"][4]):
         assert abs(p["value"] - p["target"]) < 1e-8 * p["target"]
@@ -53,6 +54,7 @@ def test_zoom_reaches_targets_and_matches_cli():
         assert a["value"] == b["efl"]
         assert a["x"] == [b["G2.shift"], b["G3.shift"]]
         assert a["merit"] == b["merit"]
+        assert a["pos"] == b["pos"]
 
 
 def test_zoom_errors():

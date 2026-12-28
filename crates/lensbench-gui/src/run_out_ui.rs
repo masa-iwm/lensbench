@@ -1,5 +1,6 @@
 //! 実行の結果のカードの中身（[`lensbench_gui_model::run_out`]）を egui で描く
 
+use crate::draw_egui as de;
 use egui::{RichText, Ui};
 use egui_plot::{GridInput, GridMark};
 use lensbench_gui_base::i18n::tr;
@@ -172,7 +173,7 @@ fn plot(ui: &mut Ui, p: &Plot) {
         e = e.y_axis_label(y.clone());
     }
     let dark = ui.visuals().clone();
-    lensbench_gui_kit::plot_tools::nav(ui, e, true, |pu| {
+    let r = lensbench_gui_kit::plot_tools::nav(ui, e, true, |pu| {
         for (i, l) in p.lines.iter().enumerate() {
             let line = Line::new(&l.name, l.points.clone());
             if l.dots {
@@ -197,6 +198,54 @@ fn plot(ui: &mut Ui, p: &Plot) {
             pu.vline(VLine::new(n, *x).color(c).style(style));
         }
     });
+    // 画面の図は小さい（高さ 180 点など）ので、写す・保存する画像は大きく描き直す
+    lensbench_gui_kit::widgets::fig_nav::redraw(ui, &r.response, || {
+        let b = r.transform.bounds();
+        let ([x0, y0], [x1, y1]) = (b.min(), b.max());
+        let mem = egui_plot::PlotMemory::load(ui.ctx(), r.response.id);
+        let off = |n: &&String| {
+            (mem.as_ref()).is_some_and(|m| m.hidden_items.contains(&egui_plot::ItemId::new(n)))
+        };
+        let look = lensbench_draw::plot::Look {
+            hidden: (p.lines.iter().map(|l| &l.name).filter(off))
+                .cloned()
+                .collect(),
+            full_legend: true,
+            ..Default::default()
+        };
+        picture(ui, p, &look, [x0, x1, y0, y1])
+    });
+}
+
+/// 写す・保存する図の画像: 範囲 `range` [x0, x1, y0, y1] を、画面の大きさに依らず同じ大きさで
+fn picture(
+    ui: &Ui,
+    p: &Plot,
+    look: &lensbench_draw::plot::Look,
+    range: [f64; 4],
+) -> egui::ColorImage {
+    /// 大きさ [点] と、1 点の画素の数
+    const SIZE: egui::Vec2 = egui::vec2(720.0, 420.0);
+    const PPP: f32 = 2.0;
+    const PAD: f32 = 12.0;
+    let v = ui.visuals();
+    let fig = p.figure();
+    let plot = lensbench_draw::plot::Plot {
+        fig: &fig,
+        look,
+        style: lensbench_gui_base::colors::style_plot(v.dark_mode),
+    };
+    let zoom = [(0, range)].into();
+    lensbench_gui_kit::image_util::render(ui.ctx(), SIZE, PPP, v.panel_fill, |ui| {
+        let size = de::vv(SIZE - egui::Vec2::splat(2.0 * PAD));
+        let d = plot.draw(&zoom, size, &mut crate::figure_view::measure(ui));
+        let off = egui::Vec2::splat(PAD);
+        for g in &d.graphs {
+            let r = de::rect(g.rect).translate(off);
+            ui.painter().rect_filled(r, 0.0, v.extreme_bg_color);
+        }
+        de::paint2_at(ui.painter(), off, d.prims);
+    })
 }
 
 #[cfg(test)]
@@ -215,6 +264,53 @@ mod tests {
         ] {
             assert_eq!(x_text(GridMark { value, step_size }), want);
         }
+    }
+
+    /// 写す画像は、画面の図の大きさに依らず大きく描き、軸の数字と曲線が入る
+    #[test]
+    fn the_copied_picture_is_drawn_large() {
+        let p = Plot {
+            height: 180.0,
+            x: "Position".into(),
+            legend: true,
+            lines: vec![lensbench_gui_model::run_out::Line {
+                name: "G2.shift".into(),
+                points: vec![[1.0, -3.0], [2.0, 0.5], [3.0, 4.0]],
+                dots: true,
+                cumulative: false,
+            }],
+            ..Plot::default()
+        };
+        let ctx = egui::Context::default();
+        let mut img = None;
+        let raw = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(358.0, 180.0),
+            )),
+            ..Default::default()
+        };
+        let _ = ctx.run_ui(raw, |ui| {
+            let look = lensbench_draw::plot::Look::default();
+            img = Some(picture(ui, &p, &look, [1.0, 3.0, -4.0, 5.0]));
+        });
+        let img = img.unwrap();
+        assert_eq!(img.resolution(), [1440, 840]);
+        let back = img.pixels()[0];
+        // 下の 1 割は横軸の数字と名前、左の 6 % は縦軸の数字
+        let inked = |x: std::ops::Range<usize>, y: std::ops::Range<usize>| {
+            y.flat_map(|j| x.clone().map(move |i| j * 1440 + i))
+                .filter(|&k| img.pixels()[k] != back)
+                .count()
+        };
+        assert!(inked(0..1440, 760..840) > 300);
+        assert!(inked(24..86, 24..700) > 300);
+        let line = theme::series(0);
+        let near = |c: &egui::Color32| {
+            let d = (c.to_array().into_iter().zip(line.to_array())).map(|(a, b)| a.abs_diff(b));
+            d.max().is_some_and(|d| d < 8)
+        };
+        assert!(img.pixels().iter().filter(|c| near(c)).count() > 1000);
     }
 
     /// 幅が狭くても、横軸の数を書ける間隔（60 点から）の目盛りが図の中にある

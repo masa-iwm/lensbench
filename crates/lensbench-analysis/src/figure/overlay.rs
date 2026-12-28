@@ -124,6 +124,9 @@ pub fn text_diff(now: &str, theirs: &str) -> Option<String> {
 
 /// 表に相手の値と差の列を足す（行は名前と同じ名前の何本目かで合わせる）
 fn table_columns(p: &mut Panel, op: &Panel, name: &Text) {
+    if p.table.iter().chain(&op.table).any(|r| !r.more.is_empty()) {
+        return table_rows(p, op, name);
+    }
     let label = |r: &Row| r.label.english();
     let mut seen: Vec<String> = Vec::new();
     for r in &mut p.table {
@@ -146,6 +149,45 @@ fn table_columns(p: &mut Panel, op: &Panel, name: &Text) {
     }
     p.head.push(name.clone());
     p.head.push(Text::new("Difference"));
+}
+
+/// 値の列が 2 つ以上ある表に、差の行を足す（行は名前と同じ名前の何本目かで、列は見出しで合わせる。見出しが無ければ並びの順）
+fn table_rows(p: &mut Panel, op: &Panel, name: &Text) {
+    let label = |r: &Row| r.label.english();
+    let head = |p: &Panel, k: usize| p.head.get(k + 1).map(Text::english);
+    let cells = |r: &Row| -> Vec<String> {
+        (std::iter::once(&r.value).chain(&r.more))
+            .map(Text::english)
+            .collect()
+    };
+    let mut seen: Vec<String> = Vec::new();
+    let mut out = Vec::new();
+    for r in std::mem::take(&mut p.table) {
+        let l = label(&r);
+        let n = seen.iter().filter(|x| **x == l).count();
+        let theirs = op.table.iter().filter(|o| label(o) == l).nth(n);
+        let theirs = theirs.map(cells).unwrap_or_default();
+        let mut diffs = cells(&r).into_iter().enumerate().map(|(k, now)| {
+            let j = match head(p, k) {
+                None => Some(k),
+                h => (0..theirs.len()).find(|&j| head(op, j) == h),
+            };
+            let d = j.and_then(|j| text_diff(&now, theirs.get(j)?));
+            d.map_or(Text::raw("—"), Text::raw)
+        });
+        let first = diffs.next().unwrap_or_default();
+        let diff = Row {
+            more: diffs.collect(),
+            ..Row::new(
+                Text::of("Difference from {}", vec![Arg::Text(name.clone())]),
+                first,
+            )
+        };
+        seen.push(l);
+        out.push(r);
+        out.push(diff);
+    }
+    p.table = out;
 }
 
 /// 見出しに値のあるグラフ（[`Panel::readings`]）の、今・相手・差の表。値が無ければ None

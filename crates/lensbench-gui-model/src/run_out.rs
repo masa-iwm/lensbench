@@ -11,6 +11,9 @@ pub mod thermal;
 pub mod tol;
 pub mod zoom;
 
+use lensbench_analysis::figure::{
+    Axis, Figure, Key, Panel, Rule, Series, Stroke, Text, Tone, View,
+};
 use lensbench_core::text::{fmt_num, fmt_sig};
 use lensbench_docedit::runs::{
     compare, metric_label, plan_text, Pair, Progress, Run, RunKind, RunState, Runs,
@@ -136,6 +139,63 @@ impl Plot {
             "{} or less: {} %",
             &[&fmt_sig(x, 4), &format!("{y:.1}")],
         ))
+    }
+
+    /// 解析と同じ図の記述に
+    pub fn figure(&self) -> Figure {
+        let raw = |t: &str| Text::raw(t);
+        let mut g = Panel::new(
+            Axis::new(raw(&self.x)),
+            Axis::new(raw(self.y.as_deref().unwrap_or_default())),
+        );
+        g.title = self.title.as_deref().map(raw);
+        g.legend = self.legend;
+        for (i, l) in self.lines.iter().enumerate() {
+            let line = Series::new(raw(&l.name), Tone::Index(i), l.points.clone());
+            if l.dots {
+                g.series.push(line.clone().hidden().dots());
+            }
+            g.series.push(line);
+        }
+        if let Some(b) = &self.bars {
+            g.bars.push(lensbench_analysis::figure::Bars {
+                name: raw(&b.name),
+                tone: Tone::Index(0),
+                bars: b.bars.iter().map(|b| [b.0 + b.1 / 2.0, b.2]).collect(),
+                width: b.bars.first().map_or(1.0, |b| b.1),
+                labels: Vec::new(),
+            });
+            g.y = g.y.include(&[0.0]);
+        }
+        let mut key = Vec::new();
+        for (i, (name, x)) in self.at.iter().enumerate() {
+            let stroke = match i {
+                0 => Stroke::Dashed,
+                _ => Stroke::Dotted,
+            };
+            g.x = std::mem::take(&mut g.x).include(&[*x]);
+            g.rules.push(Rule {
+                vertical: true,
+                at: *x,
+                tone: Tone::Ref,
+                stroke,
+            });
+            key.push(Key {
+                tone: None,
+                stroke: Some(stroke),
+                cross: false,
+                label: raw(name),
+            });
+        }
+        Figure {
+            views: vec![View {
+                columns: 1,
+                panels: vec![g],
+                key,
+                ..View::default()
+            }],
+            ..Figure::default()
+        }
     }
 }
 

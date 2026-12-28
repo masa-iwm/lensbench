@@ -220,6 +220,11 @@ impl OptSet {
         DESC.val(&self.set, name)
     }
 
+    /// 状態の欄の字（名前の並びか `all`）
+    pub fn states(&self) -> &str {
+        self.set.get("configs").map_or("", String::as_str)
+    }
+
     /// 入切の組（Hammer・非球面の探索・ガラスの置き換え）が入っているか
     pub fn on(&self, name: &str) -> bool {
         DESC.on(&self.set, name)

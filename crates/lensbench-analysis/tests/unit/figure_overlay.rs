@@ -196,3 +196,25 @@ fn readings_become_a_table_with_the_difference() {
     // 比べていなければ表は出ない
     assert_eq!(one("1 µm").views[0].panels.len(), 1);
 }
+
+/// 値の列が 2 つ以上ある表（状態の比較など）は、列ごとの差の行になる。列は見出しで合わせる
+#[test]
+fn a_table_with_several_columns_gets_a_difference_row() {
+    let f = |head: &[&str], v: &[&str]| {
+        let mut p = Panel::rows(vec![Row {
+            more: v[1..].iter().map(|x| Text::raw(*x)).collect(),
+            ..Row::new(Text::raw("EFL"), Text::raw(v[0]))
+        }]);
+        p.head = head.iter().map(|x| Text::raw(*x)).collect();
+        Figure::new(Text::raw("t"), &FigureCx::default(), vec![View::single(p)])
+    };
+    let now = f(&["", "wide", "mid", "tele"], &["10.0", "20.0", "40.0"]);
+    let then = f(&["", "wide", "tele"], &["9.5", "42.0"]);
+    let o = now.overlay(&then, &Overlay::Other(Text::raw("B")));
+    let p = &o.views[0].panels[0];
+    assert_eq!((p.table.len(), p.head.len()), (2, 4));
+    let r = &p.table[1];
+    assert_eq!(r.label.english(), "Difference from B");
+    let cells = std::iter::once(&r.value).chain(&r.more).map(Text::english);
+    assert_eq!(cells.collect::<Vec<_>>(), ["+0.5", "—", "-2.0"]);
+}

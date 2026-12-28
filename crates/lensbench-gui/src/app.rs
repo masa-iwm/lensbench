@@ -1589,6 +1589,10 @@ impl App {
         if self.take_print_shot(ctx) {
             return;
         }
+        if let Some((s, img)) = widgets::fig_nav::take_drawn(ctx) {
+            let img = egui::ColorImage::clone(&img);
+            return self.deliver_figure(ctx, img, s.owner, (s.copy, "figure"));
+        }
         let app = self.c.shot.clone();
         let panel = app.as_ref().map(|a| a.0);
         let app = app.map(|(id, c, n)| (self.c.fig_rects.get(&id).copied(), c, n));
@@ -1608,6 +1612,17 @@ impl App {
         let Some(part) = r.and_then(|r| img.crop(r)) else {
             return;
         };
+        self.deliver_figure(ctx, part, panel, (copy, &cmd));
+    }
+
+    /// パネル `panel` の図の画像を写す（`copy`）か、名前 `name` の PNG で保存する
+    fn deliver_figure(
+        &mut self,
+        ctx: &egui::Context,
+        part: egui::ColorImage,
+        panel: Option<u64>,
+        (copy, name): (bool, &str),
+    ) {
         // 注意は図に描かないので、図だけで人に渡るときは下に書き足す
         let notes = panel.map_or_else(Vec::new, |id| self.c.figure_notes(ctx, id));
         let part = {
@@ -1622,7 +1637,7 @@ impl App {
         }
         let d = crate::files::FileDialog::new()
             .add_filter("PNG", &["png"])
-            .set_file_name(format!("{cmd}.png"));
+            .set_file_name(format!("{name}.png"));
         self.c.save_as(d, move |c, p| {
             match image_util::png_bytes(&part)
                 .and_then(|b| lensbench_core::vfs::write(&p, b).map_err(|e| e.to_string()))

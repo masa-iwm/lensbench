@@ -34,18 +34,23 @@ pub fn term_vals(p: &OptSet, run: Option<(&OptimizeView, &Value)>) -> Vec<Option
         .collect()
 }
 
-/// 結果 r の変数の、画面に出す名前。一部の状態だけに効く変数には、回した設定 params の状態の名前を付ける（`G2.shift (mid)`）
-pub fn var_labels(r: &OptimizeView, params: &Value) -> Vec<String> {
-    let states = problem_states(params);
-    let state = |k: &usize| match k.checked_sub(1).and_then(|i| states.get(i)) {
+/// 並べた状態 states の中の番号 c（1 始まり）の状態の名前の並び（.zmx のコンフィグは「State 2」）
+fn state_list(states: &[String], c: &[usize]) -> String {
+    let one = |k: &usize| match k.checked_sub(1).and_then(|i| states.get(i)) {
         Some(n) if n.parse::<usize>().is_err() => n.clone(),
         n => trf("State {}", &[n.unwrap_or(&k.to_string())]),
     };
+    let list: Vec<String> = c.iter().map(one).collect();
+    list.join(", ")
+}
+
+/// 結果 r の変数の、画面に出す名前。一部の状態だけに効く変数には、回した設定 params の状態の名前を付ける（`G2.shift (mid)`）
+pub fn var_labels(r: &OptimizeView, params: &Value) -> Vec<String> {
+    let states = problem_states(params);
     (r.names.iter().enumerate())
         .map(|(i, n)| match r.configs.get(i) {
             Some(Some(c)) => {
-                let list: Vec<String> = c.iter().map(state).collect();
-                format!("{n} ({})", list.join(", "))
+                format!("{n} ({})", state_list(&states, c))
             }
             _ => n.clone(),
         })
@@ -152,7 +157,7 @@ pub fn parts(r: &OptimizeView, params: &Value, (scale, unit): (f64, &str)) -> Ve
             ..Grid::default()
         }));
     }
-    search(&mut out, r, &v);
+    search(&mut out, r, &problem_states(params), &v);
     let extra: Vec<&TermValue> = r.terms.iter().filter(|t| !t.default).collect();
     if !extra.is_empty() {
         let row = |(i, t): (usize, &&TermValue)| {
@@ -174,7 +179,7 @@ pub fn parts(r: &OptimizeView, params: &Value, (scale, unit): (f64, &str)) -> Ve
 }
 
 /// 大域の探索・非球面の面の探索・Hammer（残した解）と、ガラスの置き換え（置き換えの表）。v は評価関数の値の書き方
-fn search(out: &mut Vec<Part>, r: &OptimizeView, v: &dyn Fn(f64) -> String) {
+fn search(out: &mut Vec<Part>, r: &OptimizeView, states: &[String], v: &dyn Fn(f64) -> String) {
     // 残した解の表。start は始点（試し）の列の見出し
     let solutions = |id: &'static str, start: &str, s: &[SolutionView]| {
         let row = |(i, s): (usize, &SolutionView)| {
@@ -248,10 +253,7 @@ fn search(out: &mut Vec<Part>, r: &OptimizeView, v: &dyn Fn(f64) -> String) {
     let rows = (g.changes.iter())
         .map(|c| {
             let surface = match &c.configs {
-                Some(k) => {
-                    let k: Vec<String> = k.iter().map(usize::to_string).collect();
-                    trf("{} (states {})", &[&c.surface, &k.join(", ")])
-                }
+                Some(k) => format!("{} ({})", c.surface, state_list(states, k)),
                 None => c.surface.to_string(),
             };
             vec![

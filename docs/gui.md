@@ -220,7 +220,7 @@ Windows の exe は CI（windows-latest）の成果物 `lensbench-gui-windows` �
 | 折れ線 | mtf・geo-mtf・huygens-mtf・mtf-field・mtf-focus・encircled・line-spread・ray-fan・opd-fan・pupil-fan・field-curvature・longitudinal・lateral-color・focal-shift・rms・relative-illumination・vignetting・zernike-field・gaussian-beam・coating-curve・transmission・transmission-fan・surface-section・1-D の universal-plot など | 相手の曲線を点線・一点鎖線で重ねる（合う曲線だけ） |
 | 色の図 | wavefront・psf・mtf-map・rms-map・iris-table・surface-mtf・full-field-aberration・surface-map・2-D の universal-plot・interference・pop・pol-pupil-map など | 相手の文書の名前と「（名前） との差」の見方を足す（グリッドが同じとき）。image-sim（色そのもの）は差なし |
 | 点の図 | spot・footprint | 相手の点を × で重ねる |
-| 表の図 | system-summary の表 | 相手の値と差の列 |
+| 表の図 | system-summary・state-compare の表 | 相手の値と差の列（列の多い state-compare は、行ごとに差の行） |
 | 棒 | seidel・zernike（係数の棒）・grid-distortion の棒など | 図には重ねない（表・JSON の差の列で見る） |
 | 図の無い解析・表の見方 | zernike・rays・cardinal・prescription・surface-data・elements など | 表・JSON に相手の値（`_other`）と差（`_diff`）を並べる |
 
@@ -447,7 +447,8 @@ Windows の exe は CI（windows-latest）の成果物 `lensbench-gui-windows` �
   下見など）はパネルのスクロールになる（そのとき図の上に「Ctrl＋ホイール（Mac は ⌘）かピンチで拡大縮小」と一瞬出る）。
   中ドラッグと Space＋左ドラッグで移動（左ドラッグにほかの役の無い図・グラフは左ドラッグでも。3D は左ドラッグで回し、Shift＋左ドラッグで移動）。
   右クリックでメニュー: 全体・前の表示に戻る・進む・画像をコピー・画像を保存（PNG）、グラフは軸の範囲（横軸・縦軸の最小・最大を数で決める）と
-  データをコピー（曲線の点を `series,x,y` の CSV で）。
+  データをコピー（曲線の点を `series,x,y` の CSV で）。実行の結果の図（ズームカーブ・フォーカスカーブ・メリットファンクションの履歴など）の画像は、
+  画面の図の大きさによらず 1440 × 840 画素に描き直す（見えている範囲と、隠した線はそのまま）。
   ダブルクリック・Home・0・F で全体、＋・－で図の中心で拡大縮小（1.25 倍ずつ）、矢印で見えている幅の 1 割ずつ移動（3D は回す）、
   Backspace・Alt＋← で前の表示に戻り、Alt＋→ で進む（拡大・移動・囲んで拡大・全体などの操作ごとに 50 まで）。キーはポインタが図の上にあるか
   図を選んでいるときに効き、レイアウト図で要素・寸法を選んでいる間は ＋・－・0・F・矢印・Backspace はその要素・寸法の操作のまま（Home は効く）。
@@ -750,6 +751,7 @@ nd・νd が一番近いガラスが入る（近さは最適化の「ガラス�
 ## 最適化
 
 - 「変数」のタブに変数（`7.t`・`lens2.tx` など。打つと候補が出る・[…] で面・レンズ・群から選ぶ。範囲・効く状態）、「メリットファンクション」のタブに項の表（spot・wavefront・mtf・paraxial・ray・opd・zernike・coupling・zplm・plugin。CLI の `--term` と同じキー・ウェイト・状態。右に最後に回したときの値と寄与 %、「評価」で今のシステムのまま値だけ求める。「◀ パラメータの列を折りたたむ」でパラメータの列を要約の 1 列に（target は畳まずに列で出す）、タイプ comment でコメントの行。表に列の無いキーも読んだときの値のまま保存する）、
+  変数の「効く状態」と項の「状態」は、同時に扱う状態の名前で出る。名前でも、その並びの中の番号（1 始まり）でも打てる。
   右のプロパティにデフォルトのメリットファンクション（RMS スポット・波面）と設定（反復の上限・微分・同時に扱う状態）を決めて[実行](#実行)する。走っている間はメリットファンクションの履歴が出る。結果は
   メリットファンクションの履歴・変数と項の前後の値で、「適用」で開いているシステム（面の厚み・曲率半径・コーニックなど）に当てる。
   設定は serve の `optimize` と同じ JSON で保存・読込できる。プロジェクトを保存すると、最適化・公差・レンズの差し替え・ズーム・

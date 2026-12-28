@@ -95,6 +95,26 @@ impl<'a> FileSource<'a> {
             .map_err(Clone::clone)
     }
 
+    /// 読む系に当てる位置。as_state なら、状態 state の値を置き換える動き（ズームと、その状態の印のある動き）を外す
+    fn positions(
+        &self,
+        state: Option<&str>,
+        as_state: bool,
+    ) -> Result<Vec<lensbench_project::motions::MotionPos>> {
+        use lensbench_project::motions::MotionRole;
+        let mut at = self.c.at.clone();
+        if as_state && !at.is_empty() {
+            if let Some(p) = self.src()?.project() {
+                at.retain(|x| {
+                    !p.motion(&x.name).is_some_and(|m| {
+                        m.role == MotionRole::Zoom || state.is_some_and(|n| m.mark_of(n).is_some())
+                    })
+                });
+            }
+        }
+        Ok(at)
+    }
+
     /// 読み込んだ系から引ける構成・状態の系（変更が入ったまま。引けなければ None）
     fn loaded_variant(
         &self,
@@ -165,7 +185,8 @@ impl lensbench_analysis::Source for FileSource<'_> {
                 (k, None)
             }
         };
-        if v.wavelengths.is_none() && v.path.is_none() {
+        let at = self.positions(state.as_deref(), v.as_state)?;
+        if v.wavelengths.is_none() && v.path.is_none() && at == self.c.at {
             // 光束を選ばなければ読み込んだ系そのもの
             if let (None, Some(cur)) = (&v.beam, self.cur) {
                 return Ok(cur.clone());
@@ -192,6 +213,7 @@ impl lensbench_analysis::Source for FileSource<'_> {
                 v.path.clone().or_else(|| self.c.path.clone())
             },
             state,
+            at,
             ..self.c.clone()
         };
         let mut faces = Vec::new();

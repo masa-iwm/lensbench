@@ -12,6 +12,7 @@ pub(super) fn analysis_label(cmd: &str, name: &str) -> Option<&'static str> {
         ("iris-table", "focus") => "Image position",
         ("iris-table", "threshold") => "Usable limit",
         ("iris-table", "points") => "Field points",
+        ("state-compare", "states") => "States",
         ("mtf", "n_max") => "Max automatic points",
         ("wavefront" | "zernike" | "zernike-field" | "full-field-aberration", "n") => "Grid size",
         ("zernike" | "zernike-field" | "full-field-aberration", "vertex") => "Reference to vertex",

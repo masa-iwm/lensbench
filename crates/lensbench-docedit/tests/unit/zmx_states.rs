@@ -274,6 +274,34 @@ fn a_float_aperture_keeps_its_pupil_with_an_automatic_stop() {
     }
 }
 
+/// 群の偏心が状態で変わる文書（面の並びが状態で違い、ほかの状態の面を無視して書く）を .zmx に書いて開き直しても、
+/// 要素に分かれて状態の値も残る。無視している面の自動の半直径は、書いたときの値がどれでも同じ
+#[test]
+fn a_written_file_with_ignored_surfaces_opens_as_elements() {
+    let f = root().join("examples/projects/P7_zmx_groups.json");
+    let p = Project::from_json(&std::fs::read_to_string(&f).unwrap()).unwrap();
+    let ss = state_systems(&p, f.parent().unwrap());
+    let names: Vec<String> = p.state_names().iter().map(|s| s.to_string()).collect();
+    let dir = std::env::temp_dir().join(format!("lb_states_open_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let g = dir.join("out.zmx");
+    zmx_write::save_configs(&g, &ss, &names).unwrap();
+    let (q, _) = doc_from::zmx_doc(&g, &glass(), &[]).unwrap();
+    let back = state_systems(&q, &dir);
+    std::fs::remove_dir_all(&dir).ok();
+    let left = |s: &System| s.surfaces.iter().any(|d| d.ignore && d.semi_auto);
+    assert!(back.iter().any(left));
+    assert!(
+        q.blocks.len() > 1 && q.blocks.iter().all(|b| b.type_name() != "import"),
+        "{:?}",
+        q.blocks.iter().map(|b| b.type_name()).collect::<Vec<_>>()
+    );
+    assert_eq!(q.state_names(), p.state_names());
+    for (a, b) in ss.iter().zip(&back) {
+        assert_eq!(difference(a, b), None);
+    }
+}
+
 /// 膜のある要素を外す状態・膜を付ける状態も書ける。膜の表は、どの状態が使っていても膜ファイルに入る
 #[test]
 fn a_coated_element_can_be_in_only_some_states() {

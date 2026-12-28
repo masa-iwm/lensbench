@@ -64,6 +64,7 @@ pub fn doc_sys(
         known: super::follow::known(t),
         gaps: super::swap::doc::gap_names(t),
         autos,
+        states: t.states.iter().map(|s| s.name.clone()).collect(),
     }
 }
 

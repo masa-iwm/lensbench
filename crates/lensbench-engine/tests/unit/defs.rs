@@ -5,7 +5,7 @@ use lensbench_core::param::Kind;
 use lensbench_core::pickup::Pickup;
 use serde_json::{json, Value};
 
-/// ここの解析はどれも既定の設定で動く（機構部品の無い系の mech-check、系の読み方の無い interference は誤り）。
+/// ここの解析はどれも既定の設定で動く（機構部品の無い系の mech-check、系の読み方の無い interference・state-compare などは誤り）。
 /// info は系の読み方が無くても系の値を出す
 #[test]
 fn each_runs_with_defaults() {
@@ -41,7 +41,8 @@ fn each_runs_with_defaults() {
                 .message()
                 .unwrap_or_default()
                 .contains("no model glass")),
-            "interference" | "beams" | "bom" | "power-budget" | "range-check" | "source-waves" => {
+            "interference" | "beams" | "bom" | "power-budget" | "range-check" | "source-waves"
+            | "state-compare" => {
                 assert!(r
                     .unwrap_err()
                     .message()

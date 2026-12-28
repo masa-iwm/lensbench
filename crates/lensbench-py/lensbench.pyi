@@ -246,7 +246,7 @@ class _RunSettings(TypedDict):
 
 
 class _ZoomPoint(TypedDict):
-    """A point of a zoom trajectory (state is the state number from 0, None for points in between)"""
+    """A point of a zoom trajectory (state is the state number from 1, None for points in between; pos is the same number, with a fraction in between)"""
     pos: float
     state: int | None
     target: float | None
@@ -881,7 +881,7 @@ class System:
         Monochromatic interferogram: overlay the light of two configurations (.zmx) or states (project file). mode pupil is on the pupil (like OpticStudio's Interferogram: Δ = scale·(W1 − W2) + (xtilt·px + ytilt·py)/2, I = (1 + cos 2πΔ)/2), detector is on the image surface (rays interpolated to pixels and fields summed). The out extension gives csv (grid, row = +y), json (summary and grid), tif (16 bit; 32-bit float with float) or png (16 bit)
 
         Settings (only the ones given are passed; the others take the defaults of the definition):
-            beam1: Beam 1 (sample): a configuration number (from 1) for .zmx, a state or beam name for a project file. If omitted, 1 for .zmx; for a project file, the beam with the role sample, or the first of its two beams or two states
+            beam1: Beam 1 (sample): a configuration number (from 1) for .zmx, a state or beam name for a project file. If omitted, 1 for .zmx; for a project file, the beam with the role sample, or the first of its two beams or two states. With the reference sphere as beam 2, a project without beams uses the system as it is (with the state chosen for the analysis)
             beam2: Beam 2 (reference): the same; 0 or ref for the reference sphere (mode pupil only). If omitted, 2 for .zmx; for a project file, the beam with the role reference, or the second of its two beams or two states
             mode: On the pupil (each beam relative to its own chief ray, so a tilt or path difference between the beams gives no fringes) or on the image surface
             field: Field number (from 1)
@@ -1738,6 +1738,19 @@ class System:
             best_focus: Also output the position of the image surface with the smallest RMS spot ("best_focus": moved along the axis, over the fields of the result with the field and wavelength weights)
 
         The same as System.run("spot", ...): threads is the number of threads, figure=True adds the figure
+        description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
+        """
+
+    def state_compare(self, states: str | None = None, wave: int | None = None, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+        """Focal length, F-number, total track and RMS spot of every state side by side
+
+        Comparison of the states: one column for each state of a project (or configuration of a .zmx file) with the object distance, effective focal length, paraxial magnification, F-numbers, total track, back focal length, maximum field, paraxial image height and the RMS spot radius of each field. The numbers are those of prescription and spot with the state selected. While a motion position is set (--at zoom=85), the states are shown as they are, without the positions that replace their values, and the current position is added as the last column
+
+        Settings (only the ones given are passed; the others take the defaults of the definition):
+            states: States to compare, in this order, separated by commas (wide,tele): state names of a project, or configuration numbers (from 1) of a .zmx file (all if omitted)
+            wave: Wavelength number of the RMS spot (from 1; polychromatic if omitted)
+
+        The same as System.run("state-compare", ...): threads is the number of threads, figure=True adds the figure
         description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
         """
 

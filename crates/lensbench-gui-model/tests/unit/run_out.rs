@@ -8,7 +8,8 @@ use lensbench_gui_base::i18n::tr;
 use lensbench_gui_model::run_out::opt::term_vals;
 use lensbench_gui_model::run_out::tol::{histogram, term_unit, Comps, TolView};
 use lensbench_gui_model::run_out::{
-    mark_text, opt, progress_text, swap, tol, versus, zoom, Cell, Grid, Look, Part,
+    mark_text, opt, progress_text, swap, tol, versus, zoom, Bars, Cell, Grid, Line, Look, Part,
+    Plot,
 };
 use lensbench_gui_model::run_set::opt::{OptSet, TermRow};
 use serde_json::{json, Value};
@@ -418,4 +419,41 @@ fn trace_settings_that_differ_carry_their_names() {
     let rows = &grid(&parts, "run_versus").rows;
     let named = |c: &Cell| matches!(c, Cell::Text(t) if t == "Pupil ray grid");
     assert!(rows.iter().any(|r| named(&r[0])));
+}
+
+/// 図は、解析と同じ図の記述に直せる（線と点・縦の線の凡例・棒の真ん中）
+#[test]
+fn plots_become_figures() {
+    let f = Plot {
+        lines: vec![Line {
+            name: "a".into(),
+            points: vec![[0.0, 1.0], [1.0, 2.0]],
+            dots: true,
+            ..Line::default()
+        }],
+        at: vec![("Nominal".into(), 5.0), ("Pass limit".into(), 7.0)],
+        ..Plot::default()
+    }
+    .figure();
+    let p = &f.views[0].panels[0];
+    assert_eq!((p.series.len(), p.rules[0].at), (2, 5.0));
+    assert_eq!(p.x.include, [5.0, 7.0]);
+    assert_eq!(
+        p.rules[1].stroke,
+        lensbench_analysis::figure::Stroke::Dotted
+    );
+    assert_eq!(f.views[0].key[0].label.english(), "Nominal");
+    let f = Plot {
+        bars: Some(Bars {
+            name: "h".into(),
+            bars: vec![(1.0, 0.5, 3.0), (1.5, 0.5, 4.0)],
+        }),
+        ..Plot::default()
+    }
+    .figure();
+    let b = &f.views[0].panels[0].bars[0];
+    assert_eq!(
+        (b.bars.clone(), b.width),
+        (vec![[1.25, 3.0], [1.75, 4.0]], 0.5)
+    );
 }

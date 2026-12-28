@@ -8,6 +8,7 @@ use super::refs::At;
 use lensbench_core::surface::SurfType;
 use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_gui_base::sheet::Cell;
+use lensbench_project::row_refs::Configs;
 
 /// 名前の候補を作るための系の面・玉・群
 #[derive(Debug, Clone, Default)]
@@ -38,9 +39,20 @@ pub struct Sys {
     pub autos: Vec<AutoLens>,
     /// 組合せの系: 動かせる玉・群の id と、偏心・チルトを・群の移動を変数にできるか（構成で値が変われば外す）
     pub moves: Vec<(String, bool, bool)>,
+    /// 文書の状態の名前（並びの順）
+    pub states: Vec<String>,
 }
 
 impl Sys {
+    /// 設定の状態の欄 `list`（名前の並びか `all`）が並べる状態の名前。並べていなければ空
+    pub fn listed(&self, list: &str) -> Vec<String> {
+        match Configs::text(list) {
+            Configs::One => Vec::new(),
+            Configs::All => self.states.clone(),
+            Configs::Named(v) => v.into_iter().map(str::to_owned).collect(),
+        }
+    }
+
     /// 字 s の指す物が、今の文書に無いか（分からなければ false。ほかの状態だけにある要素は文書にある）
     pub fn lost(&self, at: At, s: &str) -> bool {
         if s.contains(GONE) {

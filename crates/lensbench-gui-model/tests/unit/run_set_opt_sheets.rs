@@ -63,7 +63,7 @@ fn the_current_value_outside_its_range_is_marked() {
         rows: &rows,
         sys: &sys,
         names: Vec::new(),
-        multi: false,
+        states: Vec::new(),
     };
     let marked: Vec<bool> = (0..5).map(|i| sh.cell(i, 1).warn).collect();
     assert_eq!(marked, [true, false, false, false, true]);
@@ -129,7 +129,7 @@ fn a_gap_shared_with_a_group_shift_shows_its_own_value() {
         rows: &rows,
         sys: &sys,
         names: Vec::new(),
-        multi: false,
+        states: Vec::new(),
     };
     let now = |i: usize| {
         (
@@ -165,6 +165,7 @@ fn comment_rows() {
         let mut sh = TermSheet {
             terms: &mut terms,
             sys: &Default::default(),
+            states: two(),
             new_ty: "",
             npar: par_cols(),
             vals: None,
@@ -205,7 +206,7 @@ fn var_and_term_sheets_round_trip() {
         rows: &[],
         sys: &sys,
         names: Vec::new(),
-        multi: true,
+        states: two(),
     })
     .unwrap();
     let mut q = TermRow::new("paraxial");
@@ -215,6 +216,7 @@ fn var_and_term_sheets_round_trip() {
         lensbench_gui_base::sheet::round_trip_check(&TermSheet {
             terms: &mut terms,
             sys: &Default::default(),
+            states: two(),
             new_ty: "",
             npar: par_cols(),
             vals: None,
@@ -257,7 +259,7 @@ fn two_names_of_one_value_are_marked() {
             rows: &[],
             sys: &sys,
             names: Vec::new(),
-            multi: true,
+            states: two(),
         };
         (0..sh.rows()).map(|k| sh.cell(k, 0).warn).collect()
     };
@@ -272,4 +274,59 @@ fn two_names_of_one_value_are_marked() {
         [false, false]
     );
     assert_eq!(marked(vec![row("", ""), row("", "")]), [false, false]);
+}
+
+fn two() -> Vec<String> {
+    ["wide", "tele"].map(String::from).into()
+}
+
+/// 変数と項の「状態」は名前で見せ、名前でも並べた中の番号でも打てる。設定には番号で入る
+#[test]
+fn states_are_shown_and_typed_by_name() {
+    let sys = Sys::default();
+    let mut vars = vec![VarRow {
+        name: "3.t".into(),
+        configs: "2, 5".into(),
+        ..Default::default()
+    }];
+    let mut sh = VarSheet {
+        vars: &mut vars,
+        rows: &[],
+        sys: &sys,
+        names: Vec::new(),
+        states: two(),
+    };
+    assert_eq!(sh.cell(0, 4).text, "tele, 5");
+    sh.set(0, 4, "tele, 1").unwrap();
+    assert_eq!(sh.cell(0, 4).text, "tele, wide");
+    assert!(sh.set(0, 4, "mid").is_err());
+    assert_eq!(vars[0].configs, "2, 1");
+
+    let mut terms = vec![TermRow::new("paraxial")];
+    let mut sh = TermSheet {
+        terms: &mut terms,
+        sys: &sys,
+        states: two(),
+        new_ty: "",
+        npar: par_cols(),
+        vals: None,
+        fold: true,
+    };
+    // 種類・要約・目標・ウェイト・状態
+    sh.set(0, 4, "tele").unwrap();
+    assert_eq!(sh.cell(0, 4).text, "tele");
+    assert!(sh.set(0, 4, "wide, tele").is_err());
+    assert_eq!(terms[0].config, "2");
+}
+
+/// 設定が `all` なら、文書の状態を並びの順に並べる
+#[test]
+fn all_lists_the_states_of_the_document() {
+    let sys = Sys {
+        states: two(),
+        ..Default::default()
+    };
+    assert_eq!(sys.listed("all"), two());
+    assert_eq!(sys.listed("tele"), ["tele"]);
+    assert!(sys.listed("").is_empty());
 }
