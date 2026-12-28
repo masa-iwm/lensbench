@@ -155,8 +155,6 @@ pub fn frames(s: &System) -> Frames {
 pub fn axes(s: &System) -> Vec<Option<V3>> {
     let raw = crate::units::raw_frames(s);
     let gt = s.frames().obj.r;
-    // 光は鏡のたびに局所の z と逆の向きに進む
-    let mut sign = 1.0;
     s.surfaces
         .iter()
         .enumerate()
@@ -164,11 +162,8 @@ pub fn axes(s: &System) -> Vec<Option<V3>> {
             if d.ignore {
                 return None;
             }
-            if d.is_mirror() {
-                sign = -sign;
-            }
             let r = if j == 0 { I3 } else { raw.post[j]?.r };
-            Some(mv(&gt, scale(col(&r, 2), sign)))
+            Some(mv(&gt, scale(col(&r, 2), s.light_after(j))))
         })
         .collect()
 }

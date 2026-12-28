@@ -28,6 +28,7 @@ mod invariants;
 mod iris;
 mod landing;
 mod launch;
+mod light_way;
 mod material_pickup;
 mod mech_clip;
 mod mtf_axes;

@@ -37,7 +37,7 @@ impl System {
                 at = glass.then_some((j, 0.0));
             }
             if let Some((_, t)) = &mut at {
-                *t += d.t * self.light_dir(j + 1);
+                *t += d.t * self.light_after(j);
             }
         }
         out
@@ -52,8 +52,6 @@ impl System {
         let mut out = Vec::new();
         // 前の面と、その後が空気か
         let mut last: Option<(usize, bool)> = None;
-        // 光の向き（奇数回の反射の後が −1）
-        let mut dir = 1.0;
         for (j, d, edge) in live(&self.surfaces) {
             let mirror = d.is_mirror();
             if !(edge || mirror) {
@@ -62,7 +60,14 @@ impl System {
             if let Some((k, true)) = last {
                 if let (Some(a), Some(b)) = (&frames[k], &frames[j]) {
                     let v = sub(b.o, a.o);
-                    let [t, u] = [&a.r, &b.r].map(|r| dir * dot(v, col(r, 2)));
+                    // 前の面を出る光の向きと、後の面に入る光の向き
+                    let turn = if self.surfaces[k].is_mirror() {
+                        -1.0
+                    } else {
+                        1.0
+                    };
+                    let t = turn * self.light_into(k) * dot(v, col(&a.r, 2));
+                    let u = self.light_into(j) * dot(v, col(&b.r, 2));
                     if t < -TOL && u < -TOL {
                         out.push((k, j, t));
                     }
@@ -73,9 +78,6 @@ impl System {
                 false => d.mat.is_air(),
             };
             last = Some((j, air));
-            if mirror {
-                dir = -dir;
-            }
         }
         out
     }

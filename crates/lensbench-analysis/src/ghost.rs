@@ -568,7 +568,6 @@ impl Split<'_> {
                         y: y1,
                         u: u0,
                         n: ga.n(0)[w],
-                        sgn: 1.0,
                     },
                     y,
                     u,
@@ -811,6 +810,12 @@ pub fn survey(sys: &System, first: usize, last: usize, coat: &Coatings) -> Resul
             let kb = (ga.at.0 + 1..ga.origin.len())
                 .find(|&i| ga.origin[i] == Some(b))
                 .expect("copy of b in the system of a");
+            // b の後の光の向きは、a で反射するまでの傾いた面（BS の膜・折り曲げの鏡）にもよる。tb の a は b の次の面なので、
+            // 違えば展開した系で
+            if !ga.sys.light_goes_on(kb, &tbg.sys, tbg.at.1) {
+                out.push(survey_one(&u, a, b, &main, coat));
+                continue;
+            }
             let sp = Split { ga, kb, tb: tbg };
             let par = sp.paraxial(sys, &mut pcache);
             let p = match (ps_a.as_ref(), ps_b.as_ref(), path_b) {

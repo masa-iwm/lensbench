@@ -196,16 +196,13 @@ pub fn image_of_object(s: &System, w: usize, last: usize) -> f64 {
     if u[at].abs() <= 16.0 * f64::EPSILON * at as f64 * size {
         return f64::INFINITY;
     }
-    let mirrors = (s.surfaces[1..=at].iter()).filter(|d| !d.ignore && d.is_mirror());
-    let sgn = if mirrors.count() % 2 == 1 { -1.0 } else { 1.0 };
-    -sgn * y[at] / u[at] - back
+    -s.light_after(at) * y[at] / u[at] - back
 }
 
 /// 面 `from` から面 `to` までの近軸の系の基点（[`cardinal`] と同じ定義。OpticStudio の CARD の Surf1・Surf2）。
 /// 物体空間の点は面 `from` の頂点から、像空間の点は面 `to` の頂点から測る。物体空間の屈折率は面 `from` の前の媒質、
 /// 像空間の屈折率は面 `to` の後の媒質
 pub fn cardinal_span(s: &System, from: usize, to: usize, w: usize) -> Cardinal {
-    let sf = &s.surfaces;
     let from = from.max(1);
     let n0 = s.index_before(from, w);
     let n1 = s.index_before(to + 1, w);
@@ -215,13 +212,8 @@ pub fn cardinal_span(s: &System, from: usize, to: usize, w: usize) -> Cardinal {
     let (m11, m21) = (ya[to], n1 * ua[to]);
     let m22 = n1 * ub[to] / n0;
     let phi = -m21;
-    // 鏡の数の偶奇（展開した向き → 物理的な向き）
-    let sgn = sf
-        .get(from..=to)
-        .unwrap_or(&[])
-        .iter()
-        .filter(|d| !d.ignore && d.is_mirror())
-        .fold(1.0, |a, _| -a);
+    // 面 from の前の光の向きから見た、面 to の後の光の向き（展開した向き → 物理的な向き）
+    let sgn = s.light_into(from) * s.light_after(to);
     let inf = f64::INFINITY;
     if phi == 0.0 || !phi.is_finite() {
         return Cardinal {
@@ -245,9 +237,13 @@ pub fn cardinal_span(s: &System, from: usize, to: usize, w: usize) -> Cardinal {
         };
     }
     let efl = 1.0 / phi;
-    // 鏡の数が奇数なら像空間の屈折率を負とする（OpticStudio と同じ）。像空間の位置は面 to の局所 z（物理的な向き）
-    let n1s = sgn * n1;
-    let (fo, fi) = (-n0 * efl, n1s * efl);
+    // 鏡の数が奇数なら像空間の屈折率を負とする（OpticStudio と同じ）。像空間の位置は面 to の局所 z（物理的な向き）で、
+    // 座標ブレークで裏返した後は屈折率の符号と向きが分かれる
+    let mirrors = (s.surfaces.get(from..=to).unwrap_or(&[]).iter())
+        .filter(|d| !d.ignore && d.is_mirror())
+        .count();
+    let n1s = if mirrors % 2 == 1 { -n1 } else { n1 };
+    let (fo, fi) = (-n0 * efl, sgn * n1 * efl);
     // 像空間（面 to から、展開した向き）: 焦点 F′ は平行光の交わる点。物理的な向きに直して主点 P′ = F′ − f′
     let bfl = sgn * m11 * n1 * efl;
     let fz = bfl;
@@ -256,9 +252,11 @@ pub fn cardinal_span(s: &System, from: usize, to: usize, w: usize) -> Cardinal {
     let ffl = -m22 * n0 * efl;
     let fz0 = ffl;
     let pz0 = fz0 - fo;
-    // 節点は主点から (n′ − n)/φ、反主点は焦点について主点の反対側、反節点は焦点について節点の反対側
+    // 節点は主点から光軸に沿って (n′ − n)/φ（像空間では局所 z の向きに直す。n′ の符号は鏡の数）、反主点は焦点について
+    // 主点の反対側、反節点は焦点について節点の反対側
     let dn = (n1s - n0) * efl;
-    let (nz0, nz) = (pz0 + dn, pz + dn);
+    let turned = if n1s * sgn < 0.0 { -1.0 } else { 1.0 };
+    let (nz0, nz) = (pz0 + dn, pz + turned * dn);
     Cardinal {
         n_object: n0,
         n_image: n1s,

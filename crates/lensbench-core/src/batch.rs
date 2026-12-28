@@ -141,7 +141,7 @@ struct Step {
     first: bool,
     /// 理想レンズの物体側の共役距離
     conj: f64,
-    /// この面に向かう空間の進む向き（[`trace::space_signs`]）
+    /// この面に向かう空間の進む向き（[`System::light_into`]）
     sig: f64,
     /// この面の前が GRIN の媒質
     grin: Option<GrinIn>,
@@ -480,7 +480,7 @@ impl<'a> Plan<'a> {
 
     fn steps(sys: &System, fr: &Frames, w: usize, last: usize) -> Vec<Step> {
         let mut steps: Vec<Step> = Vec::with_capacity(last);
-        let sigs = sys.space_signs();
+        let sigs = &sys.light_way().into;
         let kinds = sys.surf_kinds();
         let mut nprev = sys.index_before(1, w);
         // 前の面の後ろの媒質の屈折率が光線ごとに変わるか（GRIN）

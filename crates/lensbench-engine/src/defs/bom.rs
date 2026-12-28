@@ -180,17 +180,8 @@ fn place(s: &System, items: Vec<Item>) -> Vec<Placed> {
     let els = lensbench_analysis::defs::presc::glass_elements(s);
     let frames = s.frames();
     let mechs = lensbench_core::mech::frames(s, &s.mechanics).unwrap_or_default();
-    // 面 j に入る光の進む向きの、局所の z 軸に対する符号（鏡で奇数回折り返した後は逆向き）
-    let sign = |j: usize| -> f64 {
-        let k = (1..j.min(s.surfaces.len()))
-            .filter(|&i| s.surfaces[i].is_mirror() && !s.surfaces[i].ignore)
-            .count();
-        if k % 2 == 1 {
-            -1.0
-        } else {
-            1.0
-        }
-    };
+    // 面 j に入る光の進む向きの、局所の z 軸に対する符号
+    let sign = |j: usize| s.light_into(j.min(s.image()));
     let dir = |r: &[[f64; 3]; 3], k: f64| [k * r[0][2], k * r[1][2], k * r[2][2]];
     items
         .into_iter()

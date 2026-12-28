@@ -76,20 +76,19 @@ fn quartic_excess(sh: Shape, c0: f64) -> Option<f64> {
 /// 展開した向きで持つ（屈折率は正、傾き・厚さ・曲率の符号を返す）ので、物理的な向きの傾きは展開した傾き × 前の符号 sb。
 /// 屈折率の比で書ける量（u/n、A = n (u + y c)）は展開した向きでも同じなので、式は鏡の n′ = −n を入れるだけで通る
 struct Medium {
-    /// 面の前・後の屈折率（鏡の数が奇数の空間では負）
+    /// 面の前・後の屈折率（光が局所の z と逆に進む空間では負）
     n1: f64,
     n2: f64,
-    /// 面の前の空間の符号（鏡の数が奇数なら −1）
+    /// 面の前の光の進む向き（[`System::light_into`]）
     sb: f64,
 }
 
 impl Medium {
-    /// 面 j（無視する面・座標ブレークでないもの）。sgn は面の前の符号で、鏡なら裏返す
-    fn at(s: &System, j: usize, w: usize, sgn: &mut f64) -> Medium {
-        let sb = *sgn;
+    /// 面 j（無視する面・座標ブレークでないもの）
+    fn at(s: &System, j: usize, w: usize) -> Medium {
+        let sb = s.light_into(j);
         let n1 = sb * s.index_before(j, w);
         let n2 = if s.surfaces[j].is_mirror() {
-            *sgn = -*sgn;
             -n1
         } else {
             sb * s.n(j)[w]
@@ -98,18 +97,17 @@ impl Medium {
     }
 }
 
-/// 面ごとの前・後の屈折率を OpticStudio の符号で（鏡の数が奇数の空間では負、波長 w）。無視する面・座標ブレーク・物体面・
+/// 面ごとの前・後の屈折率を OpticStudio の符号で（光が局所の z と逆に進む空間では負、波長 w）。無視する面・座標ブレーク・物体面・
 /// 像面は (前, 前)（媒質が変わらない）
 pub fn signed_indices(s: &System, w: usize) -> Vec<[f64; 2]> {
-    let mut sgn = 1.0;
     let mut out = Vec::with_capacity(s.surfaces.len());
     for (j, f) in s.surfaces.iter().enumerate() {
         if j == 0 || j >= s.image() || f.ignore || f.is_coord_break() {
-            let n = sgn * s.index_before(j.max(1), w);
+            let n = s.light_into(j) * s.index_before(j.max(1), w);
             out.push([n, n]);
             continue;
         }
-        let m = Medium::at(s, j, w, &mut sgn);
+        let m = Medium::at(s, j, w);
         out.push([m.n1, m.n2]);
     }
     out
@@ -130,7 +128,6 @@ pub fn seidel(s: &System, w: usize) -> Result<Seidel> {
     // 入射瞳の中心に通すので、主波長でない波長では絞りの中心を外れて不変量と少し違う（FCUR で 0.12%、DIST で最大 0.9%）
     let h = s.n(0)[w] * (uc[0] * ym[1] - um[0] * yc[1]);
     let mut out = vec![[0.0; 5]; sf.len()];
-    let mut sgn = 1.0;
     for j in 1..img {
         let f = &sf[j];
         if f.ignore || f.is_coord_break() {
@@ -147,7 +144,7 @@ pub fn seidel(s: &System, w: usize) -> Result<Seidel> {
         let Some(d4) = quartic_excess(sh, c) else {
             invalid!("Seidel coefficients need standard or even asphere surfaces (surface {j})");
         };
-        let m = Medium::at(s, j, w, &mut sgn);
+        let m = Medium::at(s, j, w);
         let (n1, n2) = (m.n1, m.n2);
         let a = n1 * (m.sb * um[j - 1] + ym[j] * c);
         let ab = n1 * (m.sb * uc[j - 1] + yc[j] * c);
@@ -200,14 +197,13 @@ pub fn chromatic(s: &System, w: usize, short: usize, long: usize) -> Result<Vec<
     let (ym, um) = s.ptrace(p.marginal.0[1], p.marginal.1[0], w, None);
     let (yc, uc) = s.ptrace(p.chief.0[1] * k, p.chief.1[0] * k, w, None);
     let mut out = vec![[0.0; 2]; sf.len()];
-    let mut sgn = 1.0;
     for j in 1..img {
         let f = &sf[j];
         if f.ignore || f.is_coord_break() {
             continue;
         }
         let c = f.shape().paraxial_curv();
-        let m = Medium::at(s, j, w, &mut sgn);
+        let m = Medium::at(s, j, w);
         let n1 = m.n1;
         let a = n1 * (m.sb * um[j - 1] + ym[j] * c);
         let ab = n1 * (m.sb * uc[j - 1] + yc[j] * c);
@@ -282,7 +278,6 @@ pub fn seidel_info(s: &System, w: usize) -> SeidelInfo {
     let k = chief_scale(s);
     let (ym, um) = s.ptrace(p.marginal.0[1], p.marginal.1[0], w, None);
     let (yc, uc) = s.ptrace(p.chief.0[1] * k, p.chief.1[0] * k, w, None);
-    let mut sgn = 1.0;
     let mut psum = 0.0;
     for j in 1..img {
         let f = &sf[j];
@@ -290,13 +285,13 @@ pub fn seidel_info(s: &System, w: usize) -> SeidelInfo {
             continue;
         }
         let c = f.shape().paraxial_curv();
-        let m = Medium::at(s, j, w, &mut sgn);
+        let m = Medium::at(s, j, w);
         psum += (m.n2 - m.n1) * c / (m.n2 * m.n1);
     }
     let nm = s.image_index(w);
     SeidelInfo {
-        chief_slope: [uc[0], sgn * uc[img - 1]],
-        marginal_slope: [um[0], sgn * um[img - 1]],
+        chief_slope: [uc[0], s.light_into(img) * uc[img - 1]],
+        marginal_slope: [um[0], s.light_into(img) * um[img - 1]],
         nu_image: nm * um[img - 1],
         petzval_radius: -1.0 / (nm * psum),
         invariant: s.n(0)[w] * (uc[0] * ym[1] - um[0] * yc[1]),

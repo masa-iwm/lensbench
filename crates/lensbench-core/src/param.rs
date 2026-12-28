@@ -608,7 +608,8 @@ impl System {
         (self.names.iter()).find(|n| n.kept && n.name == t.trim() && n.param.kind == k)
     }
 
-    /// 面 j に来た光の向き（z の向きが 1、奇数回の反射の後が −1）
+    /// 面 j の前のミラーの数で決めた向き（偶数なら 1、奇数なら −1）。プロジェクトの要素の値と面の表の符号の約束で、座標ブレークで
+    /// 裏返した後の実際の光の向きは [`System::light_into`]
     pub fn light_dir(&self, j: usize) -> f64 {
         let n = (self.surfaces.iter().take(j))
             .filter(|s| s.is_mirror() && !s.ignore)

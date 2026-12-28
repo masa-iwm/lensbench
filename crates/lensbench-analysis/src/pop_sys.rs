@@ -460,21 +460,6 @@ fn rotate_to(v: V3, a: V3, b: V3) -> V3 {
     )
 }
 
-/// 面 j の前の空間で、面の局所 z の伝搬の向き（+1 / −1。面 j の前の鏡の数の偶奇）
-fn start_dir(s: &System, j: usize) -> f64 {
-    let m = (1..j)
-        .filter(|&q| {
-            let d = &s.surfaces[q];
-            !d.ignore && !d.is_coord_break() && d.is_mirror()
-        })
-        .count();
-    if m % 2 == 0 {
-        1.0
-    } else {
-        -1.0
-    }
-}
-
 /// 光線・場から作ったビームの軸の光線の傾き: 平面の座標の 0 での波面の傾き
 fn tilt_at_origin(b: &Beam) -> (f64, f64) {
     let p = b.pilot;
@@ -491,7 +476,7 @@ fn start_beam(s: &System, sb: &StartBeam, o: &PopSysOpts) -> Result<(Beam, Plane
     let n = s.index_before(j, w).abs();
     let wl = s.wavelengths[w] * 1e-3;
     let lam = wl / n;
-    let mut dir = start_dir(s, j);
+    let mut dir = s.light_into(j);
     // ビームの軸: 主光線が面 j の前で接平面を通る点と向き（格子の中心とパイロットの向き。偏心は格子の中でずらす）
     let (c, a) = ((0.0, 0.0), (0.0, 0.0));
     let mut pl0 = None;

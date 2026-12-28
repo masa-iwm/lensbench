@@ -50,8 +50,8 @@ struct Cache {
     conj: OnceLock<Vec<f64>>,
     /// 面ごとの交点・法線の求め方（追跡の内側の分岐を前計算）。面の形で決まるので、[`Keep`] でも引き継がない
     kinds: OnceLock<Vec<crate::shape::SurfKind>>,
-    /// 面ごとの空間の進む向き（[`crate::trace::space_signs`]、追跡の内側で光線ごとに作らないため）。面の並びで決まる
-    signs: OnceLock<Vec<f64>>,
+    /// 面ごとの空間の進む向き（[`crate::light_way`]、追跡の内側で光線ごとに作らないため）。面の並びで決まる
+    light: OnceLock<crate::light_way::LightWay>,
     /// 追跡の面ごとの準備（[`crate::batch::Plan`]。鍵は (波長, 最後の面, Floating 開口でけるか)。系の座標系で追う分だけ）
     plans: crate::batch::PlanCache,
     /// 像面だけをずらした系の追跡の共有の表（[`crate::focus`]。changed() で外れる）
@@ -851,10 +851,11 @@ impl System {
         &self.cache.plans
     }
 
-    pub(crate) fn space_signs(&self) -> &[f64] {
+    /// 面ごとの光の進む向き（[`crate::light_way`]）
+    pub(crate) fn light_way(&self) -> &crate::light_way::LightWay {
         self.cache
-            .signs
-            .get_or_init(|| crate::trace::space_signs(self))
+            .light
+            .get_or_init(|| crate::light_way::light_way(self))
     }
 
     pub fn frames(&self) -> &Frames {

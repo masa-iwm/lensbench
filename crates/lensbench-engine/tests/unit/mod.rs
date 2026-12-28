@@ -9,6 +9,7 @@ mod defs_figs;
 mod defs_summary;
 mod defs_universal;
 mod ext;
+mod ghost_split;
 mod layout;
 mod layout3d;
 mod load;

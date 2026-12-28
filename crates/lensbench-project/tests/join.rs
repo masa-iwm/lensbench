@@ -214,6 +214,32 @@ fn join_errors() {
     assert!(e.contains("BS2: the beam doesn't head into port A"), "{e}");
 }
 
+/// 見本 P20 の、2 つのキューブを通る光束の射出瞳の位置は、空気の間隔とガラスの厚さ ÷ 屈折率の和（屈折力が無いので、絞りの
+/// 像は絞りまでの換算の長さ）。反射する膜の面で折れても、前後の半分のガラスの厚さが打ち消し合わない
+#[test]
+fn cubes_count_both_halves_of_the_glass() {
+    let f = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .join("examples/projects/P20_mach_zehnder.json");
+    let p = Project::load(&f).unwrap();
+    let glass = [PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/glass")];
+    let env = Env::for_file(&f, &glass, None);
+    for (name, x) in expansions(&p, &env).unwrap() {
+        let s = &x.system;
+        // 絞りの後の、光が進む長さ（換算）を面の位置から足す
+        let live = |j: &usize| !s.surfaces[*j].is_coord_break() && !s.surfaces[*j].ignore;
+        let at: Vec<usize> = (1..=s.image()).filter(live).collect();
+        let o = |j: usize| s.frames().surf[j].as_ref().unwrap().o;
+        let w = s.primary;
+        let want: f64 = at
+            .windows(2)
+            .map(|k| norm(sub(o(k[1]), o(k[0]))) / s.index_before(k[1], w).abs())
+            .sum();
+        let expp = s.paraxial().expp;
+        assert!((expp.abs() - want).abs() < 1e-6, "{name}: {expp} {want}");
+    }
+}
+
 /// BS2 の大域の置き方（透過の腕の並びで置いたときと同じ所・同じ向き。キューブは BS1 の長さだけ先）
 fn at(form: &str) -> String {
     let z = if form == "cube" { 80 } else { 70 };

@@ -545,14 +545,14 @@ impl<'a> Tracer<'a> {
                         invalid!("nsc: detector half widths {hx} × {hy} mm ({lab})");
                     }
                     detectors.push(i);
-                    // 順次の系の光が来る側: 鏡で折り返した回数が偶数なら局所の −z 側から
+                    // 順次の系の光が来る側: 光が局所の +z へ進むなら −z 側から
                     let front = f.refs.first().map_or(0, |r| {
                         let sy = systems.get(r.system).copied().unwrap_or(s0);
-                        let m = sy.surfaces[1..r.surf.min(sy.surfaces.len())]
-                            .iter()
-                            .filter(|d| !d.ignore && d.is_mirror())
-                            .count();
-                        (m % 2) ^ usize::from(r.flipped)
+                        let back = sy
+                            .surfaces
+                            .get(r.surf)
+                            .is_some_and(|_| sy.light_into(r.surf) < 0.0);
+                        usize::from(back) ^ usize::from(r.flipped)
                     });
                     (
                         Role::Detector(detectors.len() - 1, front),

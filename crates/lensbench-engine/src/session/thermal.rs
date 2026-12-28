@@ -17,12 +17,8 @@ pub(super) fn make(s: &System, t: &ThermalSpec) -> Result<Thermal, RpcErr> {
 fn focus_offset(s: &System) -> f64 {
     let img = s.image();
     let (y, u) = &s.paraxial().marginal;
-    // 鏡が奇数枚なら、展開した向きと像面の局所 z の向きが逆
-    let mirrors = (s.surfaces[1..img].iter())
-        .filter(|d| d.is_mirror() && !d.ignore)
-        .count();
-    let sgn = if mirrors % 2 == 1 { -1.0 } else { 1.0 };
-    let z = -sgn * y[img] / u[img - 1];
+    // 光が像面の局所 z と逆に進むなら、展開した向きと逆
+    let z = -s.light_into(img) * y[img] / u[img - 1];
     if z.is_finite() {
         z
     } else {

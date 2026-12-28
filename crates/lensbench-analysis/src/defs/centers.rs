@@ -110,20 +110,12 @@ fn matrix(s: &System, a: usize, b: usize, w: usize) -> [f64; 4] {
     [ya[b], yb[b] / n0, n1 * ua[b], n1 * ub[b] / n0]
 }
 
-/// 面 a から面 b の頂点までの局所 z の差（間の無視しない面の厚さの和。共軸のとき）
-fn offset(s: &System, a: usize, b: usize) -> f64 {
+/// 面 a から面 b の頂点まで、光の進む向きに測った距離（間の無視しない面の厚さから。共軸のとき）
+fn along(s: &System, a: usize, b: usize) -> f64 {
     (a..b)
         .filter(|&k| !s.surfaces[k].ignore)
-        .map(|k| s.surfaces[k].t)
+        .map(|k| s.light_after(k) * s.surfaces[k].t)
         .sum()
-}
-
-/// 面 1..k（k を含む）の鏡の数の偶奇（+1 か −1）
-fn parity(s: &System, k: usize) -> f64 {
-    s.surfaces[1..=k]
-        .iter()
-        .filter(|d| !d.ignore && d.is_mirror())
-        .fold(1.0, |a, _| -a)
 }
 
 fn point(pos: f64, n: f64, lateral: f64, angular: f64) -> ApparentPoint {
@@ -307,7 +299,7 @@ pub(super) fn centers(s: &System, w: usize, height: Option<f64>) -> Result<Cente
     };
     let n0 = s.index_before(first, w);
     let n_l = s.index_before(img, w);
-    let sgn_l = parity(s, last);
+    let sgn_l = s.light_after(last);
     let mut warnings = Vec::new();
     // 実光線は面の置き方（傾き・偏心）のまま追う
     if height.is_none()
@@ -337,9 +329,8 @@ pub(super) fn centers(s: &System, w: usize, height: Option<f64>) -> Result<Cente
             let prev = real[i - 1];
             let [a, b, cc, d] = matrix(s, first, prev, w);
             let n1 = s.index_before(j, w);
-            let pj = parity(s, prev);
             // 面 prev の頂点からの位置（展開した向き）
-            let zu = pj * (zp + offset(s, prev, j));
+            let zu = s.light_into(j) * zp + along(s, prev, j);
             if !zu.is_finite() {
                 return point(n0 * d / cc, n0, f64::NAN, f64::NAN);
             }
@@ -356,8 +347,8 @@ pub(super) fn centers(s: &System, w: usize, height: Option<f64>) -> Result<Cente
             let next = real[i + 1];
             let [a, b, cc, d] = matrix(s, next, last, w);
             let nj = s.index_before(next, w);
-            let q = parity(s, j);
-            let zu = q * (zp - offset(s, j, next));
+            let q = s.light_after(j);
+            let zu = q * zp - along(s, j, next);
             if !zu.is_finite() {
                 return point(sgn_l * -n_l * a / cc, n_l, f64::NAN, f64::NAN);
             }
@@ -391,7 +382,7 @@ pub(super) fn centers(s: &System, w: usize, height: Option<f64>) -> Result<Cente
             }
             if i + 1 < real.len() {
                 let next = real[i + 1];
-                let q = parity(s, j);
+                let q = s.light_after(j);
                 for (zp, pt) in [(zc, &mut row.back_center), (0.0, &mut row.back_vertex)] {
                     match r.back(j, next, last, zp, q)? {
                         Some((pos, ang)) => *pt = point(pos, n_l, f64::NAN, ang),

@@ -256,6 +256,12 @@ fn image_shifts_follow_the_light_after_a_mirror() {
         flat(3, -34.0, mirror),
         flat(4, 0.0, "")
     ));
+    // 鏡の後を y 軸のまわりに 180° 回して正の間隔で続けた、同じ系（像の左右は逆になる）
+    let turned = load(&format!(
+        "  DISZ 60\n{}SURF 4\n  TYPE COORDBRK\n  CURV 0\n  PARM 4 180\n  DISZ 34\n{}",
+        flat(3, 0.0, mirror),
+        flat(5, 0.0, "")
+    ));
     fn close(a: &Value, b: &Value, at: &str) {
         match (a, b) {
             (Value::Array(x), Value::Array(y)) => {
@@ -279,6 +285,10 @@ fn image_shifts_follow_the_light_after_a_mirror() {
     let both = |name: &str, p: Value, key: &str| {
         let (a, b) = (run(&plain, name, p.clone()), run(&folded, name, p.clone()));
         close(&a[key], &b[key], &format!("{name} {p} {key}"));
+        if key != "rows" {
+            let c = run(&turned, name, p.clone());
+            close(&a[key], &c[key], &format!("{name} {p} {key} turned"));
+        }
         a[key].clone()
     };
     for method in ["fft", "huygens", "geometric"] {

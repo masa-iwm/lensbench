@@ -15,7 +15,6 @@ pub use pol::{apply_jones, CryKind, PolKind, PolSurf, UserJones};
 pub(crate) use pol::{cmv, pol_step, rotate_min, CryState, CNAN3, CV3};
 
 use crate::math::*;
-use crate::system::System;
 
 pub use crate::shape::{powi, sag, sag_toroidal};
 
@@ -364,19 +363,6 @@ pub(crate) fn diffract(k: V3, nv: V3, n: f64, g: [f64; 2]) -> Option<V3> {
 }
 
 const NAN3: V3 = [f64::NAN; 3];
-
-/// 面ごとの空間の進む向き（面 0 から +1、鏡の面の後で反転）。σ[j] は面 j に向かう空間の向き
-pub(crate) fn space_signs(sys: &System) -> Vec<f64> {
-    let mut out = Vec::with_capacity(sys.surfaces.len());
-    let mut s = 1.0;
-    for d in &sys.surfaces {
-        out.push(s);
-        if d.is_mirror() && !d.ignore && !d.is_coord_break() {
-            s = -s;
-        }
-    }
-    out
-}
 
 /// 点 a から原点までと点 r までの道のりの差 |a| − |a − r|。a が遠いと 2 つの長さの引き算は桁落ちする（|a| = 1e11 mm で
 /// 約 1e-5 mm）ので、引かない形で求める

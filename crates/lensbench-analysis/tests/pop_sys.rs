@@ -47,6 +47,45 @@ fn run(s: &System, w0: f64, n: usize) -> lensbench_analysis::pop_sys::PopSys {
     .unwrap()
 }
 
+/// 視野を指定せずに、鏡の後の面から始めたビーム: 180° 回して正の間隔で続けた系と、負の間隔で続けた系が同じ
+#[test]
+fn a_beam_started_after_a_turn_follows_the_light() {
+    let flat = "  TYPE STANDARD\n  CURV 0.0\n";
+    let head =
+        format!("{HEAD}SURF 1\n  STOP\n{flat}  DISZ 10\nSURF 2\n{flat}  GLAS MIRROR 0 0 1.5 40\n");
+    let lens = |n: usize, s: f64| {
+        format!(
+            "SURF {n}\n  TYPE STANDARD\n  CURV {}\n  GLAS ___BLANK 1 0 1.5 60\n  DISZ {}\n\
+             SURF {}\n  TYPE STANDARD\n  CURV {}\n  DISZ {}\nSURF {}\n{flat}  DISZ 0\n",
+            0.05 * s,
+            5.0 * s,
+            n + 1,
+            -0.05 * s,
+            15.0 * s,
+            n + 2
+        )
+    };
+    let folded = sys(&format!("{head}  DISZ -10\n{}", lens(3, -1.0)));
+    let turn = "SURF 3\n  TYPE COORDBRK\n  CURV 0\n  PARM 3 180\n  DISZ 10\n";
+    let turned = sys(&format!("{head}  DISZ 0\n{turn}{}", lens(4, 1.0)));
+    let width = |s: &System, start: usize| {
+        let w = StartBeam::Gauss {
+            waist: (0.5, 0.5),
+            waist_z: (0.0, 0.0),
+            decenter: (0.0, 0.0),
+        };
+        let o = PopSysOpts {
+            start,
+            end: s.image(),
+            n: 256,
+            ..Default::default()
+        };
+        pop_system(s, &w, &o).unwrap().beam.rms_width()
+    };
+    let (a, b) = (width(&folded, 3), width(&turned, 4));
+    assert!((a - b).abs() < 1e-9 * a, "{a} {b}");
+}
+
 #[test]
 fn paraxial_lens_matches_the_q_law() {
     for d in [30.0, 50.0, 80.0] {

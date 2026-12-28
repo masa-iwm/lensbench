@@ -133,7 +133,7 @@ pub fn gauss_section(s: &System, b: &Beam, sec: Section) -> Result<GaussOut> {
     let q1 = Complex64::new(-b.surf1_to_waist, pi * b.waist * b.waist * n0 / lam) / n0;
     let mut rows = Vec::with_capacity(img);
     let mut profile = Vec::new();
-    let (mut zpos, mut sgn) = (0.0, 1.0);
+    let mut zpos = 0.0;
     for j in 1..=img {
         let d = &s.surfaces[j];
         let n = index_after(s, j, w);
@@ -146,16 +146,18 @@ pub fn gauss_section(s: &System, b: &Beam, sec: Section) -> Result<GaussOut> {
             )));
         }
         let q = qh * n;
-        if !d.ignore && d.is_mirror() {
-            sgn = -sgn;
-        }
-        // 位置・曲率半径は面の局所 z の向きで（奇数回の反射の後は光が −z へ進むので符号が逆。OpticStudio と同じ）
+        // 位置・曲率半径は面の局所 z の向きで（奇数回の反射の後のように光が −z へ進むなら符号が逆。OpticStudio と同じ）
+        let sgn = if !d.ignore && d.is_mirror() {
+            -s.light_into(j)
+        } else {
+            s.light_into(j)
+        };
         let mut r = beam_at(j, q, n, lam, zpos);
         r.position *= sgn;
         r.radius *= sgn;
         rows.push(r);
         if j < img && !d.ignore {
-            let t = sgn * d.t;
+            let t = s.light_after(j) * d.t;
             let in_grin = d.grin().is_some() && !d.is_mirror();
             if t.is_finite() && t != 0.0 && !in_grin {
                 // 面と面の間の自由な伝搬: q(s) = q + s（媒質の中の距離）

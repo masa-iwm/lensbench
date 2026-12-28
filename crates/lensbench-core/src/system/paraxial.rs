@@ -14,14 +14,12 @@ pub enum Section {
     X,
 }
 
-/// 近軸光線の途中の状態（[`System::ptrace_resume`]）: 頂点面での高さ y、面の前の傾き u、面の前の屈折率 n、
-/// それまでの鏡の数の偶奇 sgn（偶数で 1、奇数で −1）
+/// 近軸光線の途中の状態（[`System::ptrace_resume`]）: 頂点面での高さ y、面の前の傾き u、面の前の屈折率 n
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PState {
     pub y: f64,
     pub u: f64,
     pub n: f64,
-    pub sgn: f64,
 }
 
 impl System {
@@ -45,7 +43,8 @@ impl System {
     }
 
     /// 断面 `sec` の近軸光線（[`System::ptrace_from`] と同じ形。`Section::X` では高さ・傾きは x の成分で、面の
-    /// 曲率・位相の 2 階は XZ 面の値）。座標ブレーク・面の傾き偏心は見ない（YZ 面と同じ）
+    /// 曲率・位相の 2 階は XZ 面の値）。座標ブレーク・面の傾き偏心は、
+    /// 光の進む向きが局所の z と逆になるかだけを見る（[`System::light_into`]。YZ 面と同じ）
     pub fn ptrace_section(
         &self,
         sec: Section,
@@ -60,29 +59,19 @@ impl System {
         let upto = upto.unwrap_or(sf.len() - 1);
         let mut y = vec![f64::NAN; sf.len()];
         let mut u = vec![f64::NAN; sf.len()];
-        let (n, sgn) = if from == 1 {
+        let n = if from == 1 {
             y[0] = y1 - u0 * if sf[0].t.is_finite() { sf[0].t } else { 0.0 };
             u[0] = u0;
-            (self.n(0)[w], 1.0)
+            self.n(0)[w]
         } else {
-            let mirrors = sf[1..from]
-                .iter()
-                .filter(|d| !d.ignore && d.is_mirror())
-                .count();
-            let sgn = if mirrors % 2 == 1 { -1.0 } else { 1.0 };
-            (self.index_before(from, w), sgn)
+            self.index_before(from, w)
         };
-        let st = PState {
-            y: y1,
-            u: u0,
-            n,
-            sgn,
-        };
+        let st = PState { y: y1, u: u0, n };
         self.ptrace_resume(sec, from, st, w, upto, false, &mut y, &mut u);
         (y, u)
     }
 
-    /// 近軸光線を面 `from` の頂点面の状態 st（高さ・面の前の傾き・屈折率・鏡の偶奇）から面 upto まで追い、
+    /// 近軸光線を面 `from` の頂点面の状態 st（高さ・面の前の傾き・屈折率）から面 upto まで追い、
     /// y・u（[`System::ptrace_section`] と同じ形）に書く。戻り値は面 upto の後の状態（transfer なら upto の厚さを
     /// 進めた、次の面の頂点面での状態）。ゴーストの一覧が、展開した系を区切って追うのに使う。GRIN の媒質は
     /// from より前から続くものを見ない
@@ -100,11 +89,11 @@ impl System {
     ) -> PState {
         let xs = sec == Section::X;
         let sf = &self.surfaces;
+        let way = self.light_way();
         let PState {
             y: mut yy,
             u: mut uu,
             mut n,
-            mut sgn,
         } = st;
         let mut gmed: Option<(&crate::grin::Grin, f64)> = None;
         for j in from..=upto {
@@ -139,7 +128,7 @@ impl System {
                         Action::Fresnel(b) => b.paraxial_curv(),
                         _ => None,
                     };
-                    let c = sgn
+                    let c = way.into[j]
                         * bend.unwrap_or_else(|| {
                             if xs {
                                 d.shape().paraxial_curv_x()
@@ -169,10 +158,9 @@ impl System {
                             None => 0.0,
                         },
                     };
-                    // 位相の勾配は面内の量で、進む向き（sgn）によらず接線の n·k に足す（実光線の回折と同じ）
+                    // 位相の勾配は面内の量で、進む向きによらず接線の n·k に足す（実光線の回折と同じ）
                     if d.is_mirror() {
                         uu += 2.0 * c * yy + dphi / n;
-                        sgn = -sgn;
                     } else {
                         // GRIN の媒質へは頂点の屈折率で
                         // 像面は前の媒質のまま（前が GRIN なら受け渡しの後の値）
@@ -199,7 +187,7 @@ impl System {
                 match gmed {
                     // GRIN の媒質の中は分布の近軸の受け渡し（出口の屈折率が次の面の前の屈折率）
                     Some((g, z0)) => {
-                        match g.paraxial(self.wavelengths[w], yy, uu, z0, d.t, sgn) {
+                        match g.paraxial(self.wavelengths[w], yy, uu, z0, d.t, way.after[j]) {
                             Some((y2, u2, n2)) => {
                                 yy = y2;
                                 uu = u2;
@@ -212,16 +200,11 @@ impl System {
                         }
                         gmed = Some((g, z0 + d.t));
                     }
-                    None => yy += sgn * d.t * uu,
+                    None => yy += way.after[j] * d.t * uu,
                 }
             }
         }
-        PState {
-            y: yy,
-            u: uu,
-            n,
-            sgn,
-        }
+        PState { y: yy, u: uu, n }
     }
 
     pub(super) fn stop_lin(&self) -> (f64, f64) {
@@ -327,18 +310,13 @@ impl System {
         } else {
             f64::INFINITY
         };
-        let nmir = sf[1..img]
-            .iter()
-            .filter(|d| d.is_mirror() && !d.ignore)
-            .count();
-        if nmir % 2 == 1 {
-            expp = -expp;
-        }
+        // 直径は、光の進む向きに測った位置での高さ（局所の z の符号にする前に求める）
         let expd = if expp.is_finite() {
             2.0 * (ymi + umi * expp).abs()
         } else {
             f64::INFINITY
         };
+        expp *= self.light_into(img);
         Paraxial {
             enpp,
             epd,

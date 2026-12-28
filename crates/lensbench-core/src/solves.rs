@@ -795,12 +795,8 @@ impl System {
         } else {
             1.0
         };
-        // 鏡のあとは展開した向き（近軸の追跡と同じく、厚さは sgn·t で進む）
-        let nmir = self.surfaces[1..=k]
-            .iter()
-            .filter(|d| d.is_mirror() && !d.ignore)
-            .count();
-        let du = f * if nmir % 2 == 1 { -u } else { u };
+        // 傾きは展開した向き（近軸の追跡と同じく、厚さは光の進む向きに直して進む）
+        let du = f * self.light_after(k) * u;
         Ok((f * y + du * t - h, du))
     }
 

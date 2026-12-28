@@ -295,7 +295,7 @@ pub fn sag_toroidal(c: f64, k: f64, asph: &[f64], cx: f64, x: f64, y: f64) -> (f
 }
 
 /// 二次曲面との交点の根（頂点面上の点からの距離）: aa s² − 2 gg s + ff = 0 の根 ff / (gg + σ √disc)（σ はその空間の
-/// 進む向き: 鏡で反射するたびに反転、[`crate::trace::space_signs`]）。OpticStudio と同じく、光線が空間の向きと逆
+/// 進む向き: [`crate::system::System::light_into`]）。OpticStudio と同じく、光線が空間の向きと逆
 /// （gg σ < 0、90° を超える視野の光線が面 1 へ向かうなど）でも同じ式の根を採る（以前は gg の符号で頂点に近い根を
 /// 採っていた）。桁落ちしないよう gg σ < 0 では同じ根を (gg − σ √disc) / aa で求める
 #[inline(always)]

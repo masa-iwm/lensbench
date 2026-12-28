@@ -818,12 +818,7 @@ fn eval_fixed(p: &Problem) -> Result<Eval> {
 fn paraxial_focus_distance(s: &System) -> Result<f64> {
     let m = s.image() - 1;
     let (y, u) = &s.paraxial().marginal;
-    let mirrors = s.surfaces[1..=m]
-        .iter()
-        .filter(|d| !d.ignore && d.is_mirror())
-        .count();
-    let sgn = if mirrors % 2 == 1 { -1.0 } else { 1.0 };
-    let z = -y[m] / (sgn * u[m]);
+    let z = -y[m] / (s.light_after(m) * u[m]);
     if !z.is_finite() {
         invalid!("paraxial focus compensation: the marginal ray is parallel to the axis after surface {m}");
     }

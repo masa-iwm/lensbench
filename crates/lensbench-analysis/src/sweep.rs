@@ -19,8 +19,8 @@ use lensbench_core::Waves;
 use std::sync::Arc;
 
 // ------------------------------------------------------------------------------------------ 系の変更
-/// 像面を dz [レンズ単位] ずらした系（+ は光の進む向き）。像面の手前の面の厚さを変えるので、ミラーが奇数枚なら
-/// 厚さから dz を引く
+/// 像面を dz [レンズ単位] ずらした系（+ は光の進む向き）。像面の手前の面の厚さを変えるので、光が局所の z と逆に
+/// 進む系では厚さから dz を引く
 pub fn defocus(s: &System, dz: f64) -> Result<System> {
     if !dz.is_finite() {
         invalid!("image surface shift {dz}");
@@ -905,16 +905,9 @@ pub fn best_spot_focus(s: &System, fields: &[usize], w: Waves, rings: usize) -> 
     best_spot_focus_at(s, &at, w, rings)
 }
 
-/// 光の進む向きに測ったずらしを、像面の手前の面の厚みの変化に直す符号（鏡が奇数枚なら −1）
+/// 光の進む向きに測ったずらしを、像面の手前の面の厚みの変化に直す符号
 fn forward(s: &System) -> f64 {
-    let mirrors = (s.surfaces[1..s.image()].iter())
-        .filter(|d| !d.ignore && d.is_mirror())
-        .count();
-    if mirrors % 2 == 1 {
-        -1.0
-    } else {
-        1.0
-    }
+    s.light_after(s.image() - 1)
 }
 
 /// [`best_spot_focus`] を、(ウェイト, 視野) の並びで

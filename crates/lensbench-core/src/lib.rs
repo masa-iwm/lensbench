@@ -48,6 +48,7 @@ mod interp2d;
 pub mod iris;
 pub mod jet;
 pub mod landing;
+mod light_way;
 pub mod linalg;
 pub mod mech;
 mod media;

@@ -27,7 +27,7 @@ pub(super) struct Info;
 fn defocus(s: &lensbench_core::system::System) -> Option<f64> {
     let z = lensbench_core::report::image_of_object(s, s.primary, s.image());
     // 鏡が奇数枚なら、光は面の局所の z と逆に進む
-    z.is_finite().then_some(z * s.light_dir(s.image()))
+    z.is_finite().then_some(z * s.light_into(s.image()))
 }
 
 /// 物体空間の傾き（tan）1 の近軸主光線の、物体の高さと近軸の像高 [mm]。視野の種類を変えるときの値の換算に使う。
