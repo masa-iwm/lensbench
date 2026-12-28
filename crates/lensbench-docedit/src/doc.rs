@@ -300,10 +300,12 @@ impl Doc {
         let at = |e: String| format!("{}: {e}", file.display());
         if lensbench_project::open::is_json(file) {
             let b = lensbench_core::vfs::read(file).map_err(|e| at(e.to_string()))?;
-            let v: Value = serde_json::from_slice(&b).map_err(|e| at(e.to_string()))?;
+            let mut v: Value = serde_json::from_slice(&b).map_err(|e| at(e.to_string()))?;
             if v.get("blocks").is_some() {
                 let file = crate::doc_from::absolute(file);
-                let d = Doc::open(&v, file.parent().unwrap_or(Path::new("")), None).map_err(at)?;
+                let base = file.parent().unwrap_or(Path::new(""));
+                doc_open::spell_out(&mut v, base, glass_dirs, lens_catalogs);
+                let d = Doc::open(&v, base, None).map_err(at)?;
                 return Ok((d, v["design"].clone()));
             }
         }

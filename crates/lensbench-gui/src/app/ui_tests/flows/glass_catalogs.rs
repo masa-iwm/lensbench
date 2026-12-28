@@ -445,3 +445,37 @@ fn flow_model_glass_numbers_vary_one_at_a_time() {
         json!([{"surface": 0, "set": {"nd": 1.7}}])
     );
 }
+
+/// 基本の上書きを外した状態のあるファイルを開く: 状態の表のその状態の列に、戻った値（玉の元の値）が出て、保存した
+/// ファイルにも残る
+#[test]
+fn flow_a_state_that_drops_a_base_edit_opens() {
+    let v = json!({
+        "format": "lensbench-project", "format_version": 2, "name": "dropped edit",
+        "wavelengths": [{"um": 0.5875618}], "aperture": {"type": "epd", "value": 4},
+        "fields": {"type": "angle", "points": [[0, 0]]},
+        "blocks": [
+            {"type": "lens", "id": "L1", "source": {"surfaces": [
+                {"radius": 100, "semi": 12.7, "t": 4, "medium": 1.5},
+                {"radius": -100, "semi": 12.7}]},
+             "surface_edits": [{"surface": 0, "set": {"radius": 80}}]},
+            {"type": "air", "t": 80}
+        ],
+        "states": [{"name": "A"}, {"name": "B", "set": {"L1": {"surface_edits": []}}}]
+    });
+    let mut d = open_with_glasses("dropped edit", &v);
+    let set = |d: &Drive| {
+        let p = d.app().c.d.doc.truth_ref();
+        serde_json::to_value(&p.states[1].set["L1"]).unwrap()
+    };
+    let radius = |x: f64| json!([{"surface": 0, "set": {"radius": x}}]);
+    assert_eq!(set(&d)["surface_edits"], radius(100.0));
+    // 状態の表で打ち直し、元に戻す
+    d.menu(&["View", "Tables", "States"]);
+    d.press_where("row 1 of B", |l| l == "Row 1 B" || l == "Row 1 ▶ B");
+    d.type_cell("90");
+    assert_eq!(set(&d)["surface_edits"], radius(90.0));
+    d.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
+    d.settle();
+    assert_eq!(set(&d)["surface_edits"], radius(100.0));
+}

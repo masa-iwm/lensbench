@@ -5,7 +5,7 @@
 //! 照合は GUI の `opened_doc_matches_the_combination_path`（例題と照合の .zmx の全部）
 
 use std::collections::BTreeSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use lensbench_project::{Block, Project};
 use serde_json::{json, Value};
@@ -37,6 +37,40 @@ pub fn open(v: &Value, base: &Path) -> R<Project> {
     norm_surfaces(&mut p);
     norm_states(&mut p);
     Ok(p)
+}
+
+/// 基本の面の上書きを外した状態のあるプロジェクト v に、外した項目の中身の値を書き足す（[`lensbench_project::spell_out`]。
+/// 系は変わらない）。カタログの品・.zmx の値は、ガラスとレンズのカタログのフォルダから読む
+pub fn spell_out(v: &mut Value, base: &Path, glass_dirs: &[PathBuf], lens_catalogs: &[PathBuf]) {
+    if v["states"].as_array().is_none_or(Vec::is_empty) {
+        return;
+    }
+    let Ok(p) = Project::from_json(&v.to_string()) else {
+        return;
+    };
+    // カタログを読むのは要るときだけ
+    if !lensbench_project::spell_out::drops_edits(&p) {
+        return;
+    }
+    let Ok(look) = lensbench_project::Registered::load(lens_catalogs) else {
+        return;
+    };
+    let env = lensbench_project::Env::in_dir(base, glass_dirs, Some(&look));
+    let Some(q) = lensbench_project::spell_out::spell_out(&p, &env) else {
+        return;
+    };
+    for (s, st) in v["states"]
+        .as_array_mut()
+        .into_iter()
+        .flatten()
+        .zip(&q.states)
+    {
+        for (id, set) in &st.set {
+            if let Some(x) = set.get("surface_edits") {
+                s["set"][id]["surface_edits"] = x.clone();
+            }
+        }
+    }
 }
 
 /// 空の文書の名前（保存する名前は、文書を作ったときの言語）
@@ -256,7 +290,7 @@ fn check_list(bs: &[Block], branch: bool) -> R<()> {
     Ok(())
 }
 
-/// 状態の面の上書きが、基本の上書きを外していないか。外した項目の値は玉の中身（カタログ・.zmx なら展開しないと分からない）の
+/// 状態の面の上書きが、基本の上書きを外していないか（[`spell_out`] が中身の値を書けなかった項目だけが残る）。外した項目の値は玉の中身（カタログ・.zmx なら展開しないと分からない）の
 /// 値になるが、状態の表は「状態の並びに無い項目は基本の値」と読む（値を戻す操作・基本の変更の写しも同じ）ので、違う値を
 /// 見せてしまう
 fn check_states(p: &Project) -> R<()> {

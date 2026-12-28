@@ -78,6 +78,7 @@ pub mod schema;
 pub mod solid;
 pub mod source_waves;
 mod spacer;
+pub mod spell_out;
 #[doc(hidden)]
 pub mod splitter;
 pub mod state_diff;

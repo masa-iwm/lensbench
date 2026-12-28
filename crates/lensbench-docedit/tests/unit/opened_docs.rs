@@ -645,6 +645,153 @@ fn a_state_without_a_base_edit_is_refused() {
     );
 }
 
+/// 基本の上書きを外した状態は、外した項目の中身の値を書き足して開く: 面の並びを直接書いた玉・ファイルの玉・座標ブレークで、
+/// どの状態の系も元のファイルと同じ。状態に元から書いた値は残る
+#[test]
+fn a_state_without_a_base_edit_opens_with_the_own_value() {
+    use lensbench_docedit::doc_open::spell_out;
+    use lensbench_project::{expand, same_system, Env, ExpandOpts};
+    let glass = vec![root().join("tests/glass")];
+    let env = Env::in_dir(&root(), &glass, None);
+    let doc = |source: Value, base: Value, own: Value| {
+        json!({ "wavelengths": [{ "um": 0.5876 }], "aperture": { "type": "epd", "value": 6 },
+            "blocks": [{ "type": "stop", "semi": 3 }, { "type": "air", "t": 5 },
+              { "type": "lens", "id": "L", "source": source, "surface_edits": base },
+              { "type": "air", "t": 6 },
+              { "type": "surfaces", "id": "S",
+                "surfaces": [{ "coordinate_break": { "decenter": [0.2, 0], "tilt": [1, 0, 0] }, "t": 1.5 }, { "c": 0.02, "semi": 9 }],
+                "surface_edits": [
+                    { "coordinate_break": 0, "set": { "t": 2, "coordinate_break": { "tilt": [3, 0, 0] } } },
+                    { "surface": 0, "set": { "radius": 33, "asph": [] } }] },
+              { "type": "air", "t": 30 }],
+            "states": [
+                { "name": "A", "set": { "L": { "surface_edits": own }, "S": { "surface_edits": [] } } },
+                { "name": "B", "set": { "S": { "surface_edits": [{ "coordinate_break": 0, "set": { "t": 2.5 } }] } } }] })
+    };
+    let typed = json!({ "surfaces": [
+        { "radius": 60, "t": 4, "medium": { "n": 1.6, "v": 40 }, "semi": 8, "comment": "front" },
+        { "radius": -60, "asph": [0, 1e-6] }] });
+    let file = json!({ "file": { "path": "tests/refs/A0/system.zmx" } });
+    let edits = json!([
+        { "surface": 0, "set": { "radius": 45, "medium": "F2", "t": 5, "comment": "new", "semi": 7 } },
+        { "surface": 1, "set": { "c": -0.01, "conic": -0.5, "coating": "X", "semi": 7.5, "asph": [0, 2e-6] } }]);
+    let nd = json!([{ "surface": 0, "set": { "nd": 1.7 } }]);
+    let own = json!([{ "surface": 0, "set": { "radius": 50.0 } }]);
+    let mut docs = Vec::new();
+    for source in [&typed, &file] {
+        for own in [&json!([]), &own] {
+            docs.push(doc(source.clone(), edits.clone(), own.clone()));
+        }
+    }
+    let other = json!([{ "surface": 0, "set": { "medium": { "n": 1.8, "v": 30 } } }]);
+    let mut more = nd.clone();
+    more[0]["set"]["semi"] = json!(7);
+    docs.push(doc(typed.clone(), nd, json!([])));
+    docs.push(doc(typed.clone(), more, other));
+    // 中身がカタログのガラスで、基本が材料とモデルガラスの数の両方を替える: 戻すのは材料だけ
+    let glass_row = json!({ "surfaces": [
+        { "radius": 60, "t": 4, "medium": "N-BK7", "semi": 8 }, { "radius": -60 }] });
+    let numbers = json!([
+        { "surface": 0, "set": { "medium": { "n": 1.6, "v": 40 } } },
+        { "surface": 0, "set": { "nd": 1.61, "vd": 41, "dpgf": 0.01 } }]);
+    docs.push(doc(glass_row, numbers, json!([])));
+    // 反転して置いた玉・状態で反転する玉の面の番号は、光の通る順
+    let turned = json!([{ "surface": 0, "set": { "radius": 45, "medium": "F2", "t": 5 } },
+        { "surface": 1, "set": { "conic": -0.5, "semi": 7.5 } }]);
+    for (base, own) in [(true, None), (true, Some(true)), (false, Some(true))] {
+        let mut v = doc(typed.clone(), turned.clone(), json!([]));
+        v["blocks"][2]["reversed"] = json!(base);
+        if let Some(own) = own {
+            v["states"][0]["set"]["L"]["reversed"] = json!(own);
+        }
+        docs.push(v);
+    }
+    for v in docs {
+        assert!(open(&v, &root()).is_err());
+        let mut w = v.clone();
+        spell_out(&mut w, &root(), &glass, &[]);
+        let p = open(&w, &root()).unwrap_or_else(|e| panic!("{e}: {w}"));
+        let was = Project::from_json(&v.to_string()).unwrap();
+        for st in [None, Some("A"), Some("B")] {
+            let o = ExpandOpts {
+                state: st,
+                ..Default::default()
+            };
+            let [a, b] = [&was, &p].map(|p| expand(p, &env, &o).unwrap().system);
+            same_system(&a, &b).unwrap_or_else(|e| panic!("{st:?}: {e}: {w}"));
+        }
+        // 開き直しても、もう足す物は無い
+        let mut again = w.clone();
+        spell_out(&mut again, &root(), &glass, &[]);
+        assert_eq!(again, w);
+    }
+}
+
+/// 上書きで書けない中身の値は書き足さず、今までどおり断る: 最後の面の間隔（行の値と次のブロックの空気の和）と、
+/// 理想レンズの面の種類（`shape` では標準面になる）。書ける値（理想レンズの半径）は書く
+#[test]
+fn a_value_that_an_edit_cannot_write_is_left_out() {
+    use lensbench_docedit::doc_open::spell_out;
+    use lensbench_project::{expand, same_system, Env, ExpandOpts};
+    let glass = vec![root().join("tests/glass")];
+    let env = Env::in_dir(&root(), &glass, None);
+    let ideal = json!({ "action": { "paraxial": { "f": 50 } }, "semi": 8 });
+    let jones = json!({ "action": { "jones": { "matrix": [1, 0, 0, 0, 0, 0, 1, 0] } }, "semi": 8 });
+    let mut with_t = ideal.clone();
+    with_t["t"] = json!(1.5);
+    for (row, set, written) in [
+        (&ideal, json!({ "t": 3.3 }), false),
+        (&with_t, json!({ "t": 3.3 }), false),
+        (&ideal, json!({ "shape": null }), false),
+        (&ideal, json!({ "asph": [] }), false),
+        (&jones, json!({ "shape": null }), false),
+        (&ideal, json!({ "semi": 7 }), true),
+    ] {
+        let v = json!({ "wavelengths": [{ "um": 0.5876 }], "aperture": { "type": "epd", "value": 6 },
+            "blocks": [{ "type": "stop", "semi": 3 }, { "type": "air", "t": 5 },
+              { "type": "surfaces", "id": "L", "surfaces": [row], "surface_edits": [{ "surface": 0, "set": set }] },
+              { "type": "air", "t": 50 }],
+            "states": [{ "name": "A", "set": { "L": { "surface_edits": [] } } }] });
+        let mut w = v.clone();
+        spell_out(&mut w, &root(), &glass, &[]);
+        assert_eq!(w != v, written, "{w}");
+        assert_eq!(open(&w, &root()).is_ok(), written, "{w}");
+        let o = ExpandOpts {
+            state: Some("A"),
+            ..Default::default()
+        };
+        let [a, b] = [&v, &w].map(|v| {
+            let p = Project::from_json(&v.to_string()).unwrap();
+            expand(&p, &env, &o).unwrap().system
+        });
+        same_system(&a, &b).unwrap_or_else(|e| panic!("{e}: {w}"));
+    }
+}
+
+/// 展開した系から読む玉（ファイルの玉・反転した玉）でも、最後の面の間隔は次の空気との和なので書き足さず、断る
+#[test]
+fn the_gap_after_the_last_surface_is_not_spelled_out() {
+    use lensbench_docedit::doc_open::spell_out;
+    let glass = [root().join("tests/glass")];
+    let file = json!({ "file": { "path": "tests/refs/A0/system.zmx" } });
+    let typed = json!({ "surfaces": [
+        { "radius": 60, "t": 4, "medium": "N-BK7", "semi": 8 }, { "radius": -60 }] });
+    for (source, reversed) in [(&file, false), (&typed, true), (&typed, false)] {
+        for (surface, written) in [(0, true), (1, false)] {
+            let v = json!({ "wavelengths": [{ "um": 0.5876 }], "aperture": { "type": "epd", "value": 6 },
+                "blocks": [{ "type": "stop", "semi": 3 }, { "type": "air", "t": 5 },
+                  { "type": "lens", "id": "L", "source": source, "reversed": reversed,
+                    "surface_edits": [{ "surface": surface, "set": { "t": 3.3 } }] },
+                  { "type": "air", "t": 50 }],
+                "states": [{ "name": "A", "set": { "L": { "surface_edits": [] } } }] });
+            let mut w = v.clone();
+            spell_out(&mut w, &root(), &glass, &[]);
+            assert_eq!(w != v, written, "{w}");
+            assert_eq!(open(&w, &root()).is_ok(), written, "{w}");
+        }
+    }
+}
+
 /// 座標ブレークの状態の値（surface_edits の coordbrk）はそのまま持ち、展開した系では状態ごとに座標ブレークの無視・
 /// 偏心が変わる
 #[test]

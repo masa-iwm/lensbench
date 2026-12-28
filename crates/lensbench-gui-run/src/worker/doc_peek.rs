@@ -41,7 +41,10 @@ pub(super) fn doc_peek(p: &Value) -> Result<Value, String> {
         let abs = lensbench_docedit::doc_from::absolute(std::path::Path::new(f));
         let base = abs.parent().unwrap_or(std::path::Path::new(""));
         let gui = v.get("gui").filter(|g| !g.is_null());
-        match lensbench_docedit::doc::Doc::open(&v, base, gui) {
+        let mut p = v.clone();
+        let (glass, lenses) = (list("glass_dirs"), list("lens_catalogs"));
+        lensbench_docedit::doc_open::spell_out(&mut p, base, &glass, &lenses);
+        match lensbench_docedit::doc::Doc::open(&p, base, gui) {
             Ok(m) => out["doc"] = m.file(),
             Err(e) => {
                 // 読めないプロジェクト（stage が load）は、開く側が系として読んで誤りを出す
