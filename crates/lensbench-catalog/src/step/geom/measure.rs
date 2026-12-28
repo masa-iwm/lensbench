@@ -1169,7 +1169,7 @@ fn mech_part(cx: &Ctx, geos: &[Geo], sols: &[Sol], rings: &[&Sol]) -> Option<Mea
     let front_thread = end_thread(cx, &ends, all0, true);
     let back_thread = end_thread(cx, &ends, all1, false).filter(|_| pocket.is_none());
     let rings_n = keep.iter().filter(|x| x.ring).count();
-    let frame = lensbench_project::MechSpec {
+    let mut frame = lensbench_project::MechSpec {
         bores,
         length,
         outer_diameter: cx.sc(outer),
@@ -1191,6 +1191,7 @@ fn mech_part(cx: &Ctx, geos: &[Geo], sols: &[Sol], rings: &[&Sol]) -> Option<Mea
         },
         ..Default::default()
     };
+    seat::chamfer(cx, geos, all0, &mut frame);
     let clear = frame
         .bores
         .iter()

@@ -1661,3 +1661,103 @@ fn ring_retained_seat_is_the_lip_behind_the_ring() {
         s.note
     );
 }
+
+type Bores = Vec<(f64, f64, f64)>;
+
+/// 外径 40、長さ 10 の枠に、穴 `bores`（z の範囲と径）と面取り `cone`（両端の z と径）。素子の径 25.4 で測った穴と座
+fn read_chamfered(bores: &[(f64, f64, f64)], cone: [(f64, f64); 2]) -> (Bores, f64) {
+    let mut walls = vec![(0.0, 0.0, 0.0, 10.0, 20.0, false)];
+    walls.extend(bores.iter().map(|b| (0.0, 0.0, b.0, b.1, 0.5 * b.2, true)));
+    let s = solid(&walls);
+    let [(z0, d0), (z1, d1)] = cone;
+    let (r0, r1) = (0.5 * d0, 0.5 * d1);
+    // STEP の円すいは、軸の向きに半径が増える
+    let (dir, zc, rc) = if r1 > r0 { (1, z0, r0) } else { (3, z1, r1) };
+    let half = ((r1 - r0).abs() / (z1 - z0)).atan();
+    let extra = format!(
+        "#3=DIRECTION('',(0.,0.,-1.));\n#800=CARTESIAN_POINT('',(0.,0.,{zc}));\n\
+#801=AXIS2_PLACEMENT_3D('',#800,#{dir},#2);\n#802=CONICAL_SURFACE('',#801,{rc},{half});\n\
+#803=CARTESIAN_POINT('',({r0},0.,{z0}));\n#804=VERTEX_POINT('',#803);\n\
+#805=CARTESIAN_POINT('',({r1},0.,{z1}));\n#806=VERTEX_POINT('',#805);\n\
+#807=ADVANCED_FACE('',(#804,#806),#802,.F.);\n#900=CLOSED_SHELL('',(#807,"
+    );
+    let s = s.replace("#900=CLOSED_SHELL('',(", &extra);
+    let f = lensbench_catalog::step::read_step(&s, Some(25.4))
+        .unwrap()
+        .frame
+        .expect("枠");
+    let b: Vec<_> = f.bores.iter().map(|b| (b.z0, b.z1, b.diameter)).collect();
+    (b, f.holds.unwrap().seat_z)
+}
+
+/// 縁の面取り（円すいの内壁）: 縁の細い穴を、径が素子の径より細くなる最初の z まで延ばし、座も一緒に移す。面取りが素子の穴まで
+/// 続く形では、素子の径になる所。座の無い側の縁と、縁に接していない円すいも見る
+#[test]
+fn seat_is_where_the_chamfer_of_the_lip_starts() {
+    // 外径 30、長さ 10。縁は z 0〜`lip` で径 22、その先に `cone`（z の範囲と両端の径）、素子の穴は径 25.6
+    // 縁の径 22、素子の穴の径 25.6
+    let read = |lip: (f64, f64), wall: (f64, f64), cone| {
+        read_chamfered(&[(lip.0, lip.1, 22.0), (wall.0, wall.1, 25.6)], cone)
+    };
+    // 段のある縁（面取りの外の径 23 < 素子 25.4）: 面取りの始まり
+    let (b, seat) = read((0.0, 2.0), (2.5, 10.0), [(2.0, 22.0), (2.5, 23.0)]);
+    assert_eq!(b, [(0.0, 2.5, 22.0), (2.5, 10.0, 25.6)]);
+    assert_eq!(seat, 2.5);
+    // 素子の穴（25.6）まで続く面取り: 径が素子の径 25.4 になる z = 2 + 1.8·3.4/3.6
+    let (b, seat) = read((0.0, 2.0), (3.8, 10.0), [(2.0, 22.0), (3.8, 25.6)]);
+    assert_eq!(b, [(0.0, 3.7, 22.0), (3.7, 10.0, 25.6)]);
+    assert_eq!(seat, 3.7);
+    // 縁が奥にあり、素子の穴が手前の形。座は枠の端のまま（決め手が無い）で、縁の穴だけを直す
+    let (b, seat) = read((8.0, 10.0), (0.0, 7.5), [(7.5, 23.0), (8.0, 22.0)]);
+    assert_eq!(b, [(0.0, 7.5, 25.6), (7.5, 10.0, 22.0)]);
+    assert_eq!(seat, 0.0);
+    // 縁に接していない円すいは使わない
+    let (b, seat) = read((0.0, 2.0), (2.0, 10.0), [(6.0, 22.0), (6.5, 23.0)]);
+    assert_eq!(b, [(0.0, 2.0, 22.0), (2.0, 10.0, 25.6)]);
+    assert_eq!(seat, 2.0);
+    // つなぎ目の許容（0.02 mm）より小さい円すいでも、同じ円すいを繰り返し読まずに終わる
+    let (b, seat) = read((0.0, 2.0), (2.01, 10.0), [(2.0, 22.0), (2.01, 22.02)]);
+    assert_eq!(b, [(0.0, 2.01, 22.0), (2.01, 10.0, 25.6)]);
+    assert_eq!(seat, 2.01);
+}
+
+#[test]
+fn chamfer_on_the_far_side_of_the_lip_is_not_a_seat() {
+    // 縁 z 4〜6（径 22）。手前に素子の穴、奥に光の逃げ（径 32）と、その側の面取り: 縁の寸法は変わらない
+    let back = [(6.0, 22.0), (6.5, 23.0)];
+    let (b, _) = read_chamfered(
+        &[(0.0, 4.0, 25.6), (4.0, 6.0, 22.0), (6.5, 10.0, 32.0)],
+        back,
+    );
+    assert_eq!(b, [(0.0, 4.0, 25.6), (4.0, 6.0, 22.0), (6.0, 10.0, 32.0)]);
+    // z の向きが逆の枠
+    let front = [(3.5, 23.0), (4.0, 22.0)];
+    let (b, _) = read_chamfered(
+        &[(0.0, 3.5, 32.0), (4.0, 6.0, 22.0), (6.0, 10.0, 25.6)],
+        front,
+    );
+    assert_eq!(b[1], (4.0, 6.0, 22.0));
+    // 両側が同じ太さなら、素子の入る側が決まらないので延ばさない
+    let (b, _) = read_chamfered(
+        &[(0.0, 4.0, 25.6), (4.0, 6.0, 22.0), (6.5, 10.0, 25.6)],
+        back,
+    );
+    assert_eq!(b[1], (4.0, 6.0, 22.0));
+    // 座（手前の細い段 z 1）が縁の手前にあれば、奥の穴が素子の径に近くても延ばさない
+    let (b, seat) = read_chamfered(
+        &[
+            (0.0, 1.0, 20.0),
+            (1.0, 4.0, 25.6),
+            (4.0, 6.0, 22.0),
+            (6.5, 10.0, 26.6),
+        ],
+        back,
+    );
+    assert_eq!((b[2], seat), ((4.0, 6.0, 22.0), 1.0));
+    // 座の決め手が無く、面取りの側の穴が素子の径に近ければ延ばす（反対側は径 25.6）
+    let (b, _) = read_chamfered(
+        &[(0.0, 3.5, 26.6), (4.0, 6.0, 22.0), (6.0, 10.0, 25.6)],
+        front,
+    );
+    assert_eq!(b[1], (3.5, 6.0, 22.0));
+}

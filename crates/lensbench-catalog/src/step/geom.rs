@@ -341,6 +341,17 @@ struct CylFace {
     spline: bool,
 }
 
+/// 円すいの面（穴の内壁だけ）。軸の上の `c` で半径 `r`、`axis` の向きに 1 進むと半径が `slope` 増える
+#[derive(Debug, Clone)]
+struct ConeFace {
+    c: V3,
+    axis: V3,
+    r: f64,
+    slope: f64,
+    /// 面の頂点と縁の円の中心（z の範囲を見る）
+    pts: Vec<V3>,
+}
+
 /// 立体 1 つの形（部品の座標か、置き方を当てた共通の座標）
 #[derive(Debug, Clone, Default)]
 struct Geo {
@@ -353,6 +364,8 @@ struct Geo {
     caps: Vec<(V3, V3, f64)>,
     /// 平面の面: (面の置き方の点, 外向きの法線)。光を分ける素子の斜めの面を探す（[`fold`]）
     planes: Vec<(V3, V3)>,
+    /// 穴の内壁の円すいの面（縁の面取り）
+    cones: Vec<ConeFace>,
 }
 
 impl Geo {
@@ -399,6 +412,16 @@ impl Geo {
                 .planes
                 .iter()
                 .map(|(p, n)| (m.apply(*p), m.rot(*n)))
+                .collect(),
+            cones: self
+                .cones
+                .iter()
+                .map(|f| ConeFace {
+                    c: m.apply(f.c),
+                    axis: m.rot(f.axis),
+                    pts: f.pts.iter().map(|p| m.apply(*p)).collect(),
+                    ..*f
+                })
                 .collect(),
         }
     }
@@ -452,6 +475,10 @@ impl<'a> Step<'a> {
             {
                 let same = !matches!(a.get(3), Some(Arg::Bool(false)));
                 g.planes.push((p, if same { n } else { scale(n, -1.0) }));
+            }
+            if let Some(f) = self.cone(a, geom) {
+                g.cones.push(f);
+                continue;
             }
             if self.part(geom, "CYLINDRICAL_SURFACE").is_none() {
                 // B スプラインで描いた円柱
@@ -522,6 +549,27 @@ impl<'a> Step<'a> {
             });
         }
         g
+    }
+
+    /// 面 `face` が穴の内壁の円すい（面 `geom` が CONICAL_SURFACE で、外向きの法線が軸を向く）なら、その円すい
+    fn cone(&self, face: &[Arg], geom: u64) -> Option<ConeFace> {
+        let s = self.part(geom, "CONICAL_SURFACE")?;
+        if !matches!(face.get(3), Some(Arg::Bool(false))) {
+            return None;
+        }
+        let (c, axis, _) = s.get(1).and_then(|x| self.placement(x))?;
+        let mut st = Vec::new();
+        push_refs(std::slice::from_ref(face.get(1)?), &mut st);
+        let fg = self.geo_of(&self.reach(&st));
+        Some(ConeFace {
+            c,
+            axis,
+            r: s.get(2)?.num()?,
+            slope: s.get(3)?.num()?.tan(),
+            pts: (fg.verts.iter().copied())
+                .chain(fg.circles.iter().map(|c| c.0))
+                .collect(),
+        })
     }
 
     /// B スプラインの面が円柱か（[`Step::solid_geo`]）。縁に同じ径で同じ軸の円の辺が光軸の向きに 2 つ以上の位置にあり、
