@@ -61,7 +61,11 @@ fn mtf_over_the_budget_fails_with_the_memory_code() {
             MtfAxes::default(),
         );
         assert_eq!(r.warnings.len(), 2, "{:?}", r.warnings);
-        assert!(r.warnings[0].contains("--max-memory"), "{:?}", r.warnings);
+        assert!(
+            r.warnings[0].contains("raise the memory limit"),
+            "{:?}",
+            r.warnings
+        );
     });
 }
 

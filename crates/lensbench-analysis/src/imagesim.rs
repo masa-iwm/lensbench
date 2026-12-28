@@ -18,6 +18,7 @@ use crate::illum::exit_cone;
 use crate::psf::{psf_for_image, ENCLOSED_WARN, PHASE_STEP_WARN};
 use lensbench_core::error::Result;
 use lensbench_core::invalid;
+use lensbench_core::mem::{area, size::F64};
 use lensbench_core::system::{FieldSel, System};
 use lensbench_core::Waves;
 use rustfft::num_complex::Complex;
@@ -248,8 +249,10 @@ fn hat(t: f64, k: usize, n: usize) -> f64 {
 /// イメージシミュレーション
 pub fn image_sim(s: &System, src: &SimImage, o: &ImageSimOpts) -> Result<ImageSimOut> {
     let mut r = sim(s, src, o)?;
-    r.image = flip(&r.image, o.flip_image);
-    r.corrected = r.corrected.map(|c| flip(&c, o.flip_image));
+    if o.flip_image != Flip::None {
+        r.image = flip(&r.image, o.flip_image);
+        r.corrected = r.corrected.map(|c| flip(&c, o.flip_image));
+    }
     Ok(r)
 }
 
@@ -263,7 +266,19 @@ fn sim(s: &System, src: &SimImage, o: &ImageSimOpts) -> Result<ImageSimOut> {
     {
         invalid!("image simulation: the source image is empty or its channels have the wrong size");
     }
-    let src = &rotate(&flip(src, o.flip_source), o.rotate);
+    // 向きを変えた元の画像（変えないなら写しを作らない）
+    let mut turned: Option<SimImage> = None;
+    if o.flip_source != Flip::None {
+        turned = Some(flip(src, o.flip_source));
+    }
+    if o.rotate != Rotate::R0 {
+        turned = Some(rotate(turned.as_ref().unwrap_or(src), o.rotate));
+    }
+    // 元の画像のメモリ（呼び手の持つ物と、向きを変えた写し）
+    let src_bytes = (1 + u64::from(turned.is_some())).saturating_mul(
+        (F64 * src.channels.len() as u64).saturating_mul(area(src.width, src.height)),
+    );
+    let src = turned.as_ref().unwrap_or(src);
     let (w0, h0) = (src.width, src.height);
     if !(src.channels.len() == 1 || src.channels.len() == 3) {
         invalid!("image simulation: the source image must be gray (1 channel) or RGB (3 channels)");
@@ -417,6 +432,38 @@ fn sim(s: &System, src: &SimImage, o: &ImageSimOpts) -> Result<ImageSimOut> {
     if w1 == 0 || h1 == 0 {
         invalid!("image simulation: detector size {w1} × {h1}");
     }
+    // 同時に持つ配列の和 [バイト]: 元の画像・格子点の核（kernels バイト）・検出器の像・格子点ごとの理想の像
+    // （ideals バイト）・畳み込み（一辺 n までの核を FFT で掛けるとき）。補正の後の像は、畳み込みが済んだ後に作る
+    let (gx, gy) = o.psf_grid;
+    let one = F64.saturating_mul(area(w1, h1));
+    let outs = one.saturating_mul(src.channels.len() as u64);
+    let total = |kernels: u64, ideals: u64, n: Option<usize>| -> u64 {
+        let conv = n.map_or(0, |n| {
+            let (acc, per) = conv_bytes(w1, h1, n);
+            acc.saturating_add(per)
+        });
+        let fix = if o.correct.is_some() {
+            outs.saturating_add(one)
+        } else {
+            0
+        };
+        (src_bytes.saturating_add(kernels).saturating_add(outs))
+            .saturating_add(ideals.saturating_add(conv).max(fix))
+    };
+    let fits = |bytes: u64| -> Result<()> {
+        lensbench_core::mem::need(
+            bytes,
+            &format!("image simulation of {w1} × {h1} pixels with a {gx} × {gy} PSF grid"),
+        )
+    };
+    // 理想の像は光のある範囲だけ持つ。検出器の画素に光を置く格子点は 4 つまでなので、全部で画像 4 枚くらい。
+    // 作る間は、格子の 1 行の分を画像の全体の大きさで持つ
+    let whole_row = one.saturating_mul(gx as u64);
+    let ideals_guess = one.saturating_mul((gx.min(2) * gy.min(2)) as u64);
+    let making = |kernels: u64| total(kernels, ideals_guess.saturating_add(whole_row), None);
+    // 核の大きさは求めるまで分からない。核が 1 画素でも足りないなら、ここで（時間のかかる計算の前に）断る
+    let blur = (o.aberrations != Aberrations::None).then_some(1);
+    fits(making(0).max(total(0, ideals_guess, blur)))?;
     // 元の画素 → 写像の格子の座標
     let to_map = |i: f64, j: f64| -> (f64, f64) {
         let t = |k: f64, len: usize| k * (m - 1) as f64 / (len as f64 - 1.0).max(1.0);
@@ -443,7 +490,6 @@ fn sim(s: &System, src: &SimImage, o: &ImageSimOpts) -> Result<ImageSimOut> {
         |a: (f64, f64), b: (f64, f64), t: f64| (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t);
     let mix1 = |a: f64, b: f64, t: f64| a + (b - a) * t;
     // PSF の格子
-    let (gx, gy) = o.psf_grid;
     let gtx = |i: usize| {
         if gx == 1 {
             0.0
@@ -523,23 +569,54 @@ fn sim(s: &System, src: &SimImage, o: &ImageSimOpts) -> Result<ImageSimOut> {
         .flat_map(|&w| (0..gx * gy).map(move |k| (w, k)))
         .collect();
     // 中断を頼まれたら残りの格子点を始めない（格子点 1 つの PSF の中でも見る）
-    let all = lensbench_core::par::map_within(&tasks, KERNEL_BYTES, |&(w, k)| {
+    // 求めた核は最後まで持つので、その分も予算から引く（検出器の端まで広がる核は 1 つが像の数枚分になる）
+    let per = KERNEL_BYTES.saturating_add(F64.saturating_mul(area(
+        w1.max(h1).saturating_mul(2).saturating_add(3),
+        w1.max(h1).saturating_mul(2).saturating_add(3),
+    )));
+    let mut all: Vec<Result<Kernel>> = Vec::with_capacity(tasks.len());
+    let mut held = 0u64;
+    while all.len() < tasks.len() {
+        let rest = &tasks[all.len()..];
+        let k = lensbench_core::mem::parallel_beside(src_bytes.saturating_add(held), per);
+        let got = lensbench_core::par::map(&rest[..k.min(rest.len())], |&(w, k)| {
+            lensbench_core::par::check_cancel()?;
+            kernel(w, k)
+        });
         lensbench_core::par::check_cancel()?;
-        kernel(w, k)
-    });
-    lensbench_core::par::check_cancel()?;
+        for k in got.iter().flatten().filter_map(|k| k.values.as_ref()) {
+            held = held.saturating_add(F64.saturating_mul(k.1.len() as u64));
+        }
+        all.extend(got);
+        let done = all.len();
+        lensbench_core::mem::need(
+            src_bytes.saturating_add(held),
+            &format!("image simulation: PSFs of {done} grid points"),
+        )?;
+    }
     warnings.extend(grid_notes(all.iter().flatten().filter_map(|k| k.grid)));
+    // 0 でない値の少ない大きな核（幾何 PSF で光線の多くが検出器の外へ行く点）は、ずらして足す方が FFT より速い
+    // （FFT の大きさは核の一辺で決まる）
+    let sparse = |ker: &[f64], n: usize| -> bool {
+        let nnz = ker.iter().filter(|v| **v != 0.0).count() as f64;
+        let (pw, ph) = (
+            crate::fft::smooth_len(w1 + n - 1) as f64,
+            crate::fft::smooth_len(h1 + n - 1) as f64,
+        );
+        8.0 * nnz * (w1 * h1) as f64 <= pw * ph * (pw * ph).log2()
+    };
+    let widest = (all.iter().flatten())
+        .filter_map(|k| k.values.as_ref())
+        .filter(|(n, ker)| !sparse(ker, *n))
+        .map(|k| k.0)
+        .max();
+    fits(making(held).max(total(held, ideals_guess, widest)))?;
     let mut out = vec![vec![0.0; w1 * h1]; src.channels.len()];
-    lensbench_core::mem::need(
-        (lensbench_core::mem::size::F64 * lensbench_core::mem::area(gx, gy))
-            .saturating_mul(lensbench_core::mem::area(w1, h1)),
-        "image simulation: images per PSF grid point",
-    )?;
     for (c, ws) in chans.iter().enumerate() {
         // 格子点ごとの重みつきの理想の像。位置と明るさは主波長で決まるので波長によらない。PSF の格子の行ごとに並列
         // （元の画素は、挟む 2 行の両方で計算する）
         let ch = &src.channels[c];
-        let row = |kj: usize| -> Result<Vec<Vec<f64>>> {
+        let row = |kj: usize| -> Result<Vec<Patch>> {
             let mut ideal = vec![vec![0.0; w1 * h1]; gx];
             let (mut px, mut py) = (Vec::new(), Vec::new());
             for j in 0..h0 {
@@ -600,40 +677,43 @@ fn sim(s: &System, src: &SimImage, o: &ImageSimOpts) -> Result<ImageSimOut> {
                     }
                 }
             }
-            Ok(ideal)
+            Ok(ideal.into_iter().map(|v| Patch::trim(v, w1)).collect())
         };
         let rows: Vec<usize> = (0..gy).collect();
-        let ideal: Vec<Vec<f64>> = lensbench_core::par::map(&rows, |&kj| row(kj))
-            .into_iter()
-            .collect::<Result<Vec<_>>>()?
-            .into_iter()
-            .flatten()
-            .collect();
+        let together =
+            lensbench_core::mem::parallel_beside(total(held, ideals_guess, None), whole_row);
+        let mut ideal: Vec<Patch> = Vec::with_capacity(gx * gy);
+        for some in rows.chunks(together.min(gy)) {
+            for r in lensbench_core::par::map(some, |&kj| row(kj)) {
+                ideal.extend(r?);
+            }
+        }
+        let ideals: u64 = ideal.iter().map(|p| F64 * p.v.len() as u64).sum();
+        fits(total(held, ideals, widest))?;
         for &(w, kw) in ws {
             let at = wl.iter().position(|&x| x == w).unwrap_or(0) * gx * gy;
-            let got = all[at..at + gx * gy].to_vec();
             let (mut kernels, mut cut, mut cut_err) = (Vec::with_capacity(gx * gy), 0, None);
-            for r in got {
+            for r in &all[at..at + gx * gy] {
                 kernels.push(match r {
                     Ok(k) => {
-                        for wn in k.notes {
-                            if !warnings.contains(&wn) {
-                                warnings.push(wn);
+                        for wn in &k.notes {
+                            if !warnings.contains(wn) {
+                                warnings.push(wn.clone());
                             }
                         }
-                        k.values
+                        k.values.as_ref().map(|(n, ker)| (*n, ker.as_slice()))
                     }
-                    Err(e) if crate::defs::field_vignetted(&e) => {
+                    Err(e) if crate::defs::field_vignetted(e) => {
                         cut += 1;
                         cut_err.get_or_insert(e);
-                        Some((1, vec![0.0]))
+                        Some((1, [0.0].as_slice()))
                     }
-                    Err(e) => return Err(e),
+                    Err(e) => return Err(e.clone()),
                 });
             }
             if let Some(e) = cut_err {
                 if cut == gx * gy {
-                    return Err(e);
+                    return Err(e.clone());
                 }
                 let wn = format!(
                     "image simulation: {cut} of {} PSF grid points are fully vignetted; no light is taken from them",
@@ -649,32 +729,26 @@ fn sim(s: &System, src: &SimImage, o: &ImageSimOpts) -> Result<ImageSimOut> {
                 let acc = &mut out[c];
                 match &kernels[k] {
                     None => {
-                        for (a, b) in acc.iter_mut().zip(img) {
-                            *a += kw * b;
+                        for (y, line) in img.rows() {
+                            let at = y * w1 + img.x0;
+                            for (a, b) in acc[at..at + line.len()].iter_mut().zip(line) {
+                                *a += kw * b;
+                            }
                         }
                     }
                     Some((n, ker)) => {
-                        if img.iter().any(|v| *v != 0.0) {
-                            items.push((img.as_slice(), ker.as_slice(), *n));
+                        if !img.v.is_empty() {
+                            items.push((img, *ker, *n));
                         }
                     }
                 }
             }
-            // 0 でない値の少ない大きな核（幾何 PSF で光線の多くが検出器の外へ行く点）は、ずらして足す方が FFT より速い
-            // （FFT の大きさは核の一辺で決まる）
-            let (sparse, items): (Vec<_>, Vec<_>) = items.into_iter().partition(|t| {
-                let nnz = t.1.iter().filter(|v| **v != 0.0).count() as f64;
-                let (pw, ph) = (
-                    crate::fft::smooth_len(w1 + t.2 - 1) as f64,
-                    crate::fft::smooth_len(h1 + t.2 - 1) as f64,
-                );
-                8.0 * nnz * (w1 * h1) as f64 <= pw * ph * (pw * ph).log2()
-            });
-            for (img, ker, n) in sparse {
+            let (few, items): (Vec<_>, Vec<_>) = items.into_iter().partition(|t| sparse(t.1, t.2));
+            for (img, ker, n) in few {
                 shift_add(&mut out[c], img, w1, h1, ker, n, kw)?;
             }
             if !items.is_empty() {
-                let conv = convolve_sum(&items, w1, h1)?;
+                let conv = convolve_sum(&items, w1, h1, total(held, ideals, None))?;
                 for (a, b) in out[c].iter_mut().zip(&conv) {
                     *a += kw * b;
                 }
@@ -949,11 +1023,72 @@ pub fn bin_kernel(p: &crate::psf::Psf, pixel: f64, reach: usize) -> (usize, Vec<
     (n, k)
 }
 
-/// 像 img（w × h）と核 ker（n × n、中心が原点）の組ごとの畳み込みの和（FFT、像の外は 0）。
-/// 像と核を 1 つの複素数の格子（実部と虚部）に入れて 1 回の変換で両方の変換を得て、積を周波数の上で足し、逆変換は 1 回。
-/// 格子の大きさは w + n − 1 以上の速い長さ（像の外へ回り込まない）
+/// 画像の、0 でない値を囲む長方形だけ（左上が (x0, y0)、幅 w、行優先。全部 0 なら空）
 #[doc(hidden)]
-pub fn convolve_sum(items: &[(&[f64], &[f64], usize)], w: usize, h: usize) -> Result<Vec<f64>> {
+#[derive(Debug, Clone, PartialEq)]
+pub struct Patch {
+    pub x0: usize,
+    pub y0: usize,
+    pub w: usize,
+    pub v: Vec<f64>,
+}
+
+impl Patch {
+    /// 幅 w の画像 v から
+    pub fn trim(v: Vec<f64>, w: usize) -> Patch {
+        let (mut x, mut y) = ((usize::MAX, 0), (usize::MAX, 0));
+        for (j, line) in v.chunks_exact(w).enumerate() {
+            if let Some(a) = line.iter().position(|v| *v != 0.0) {
+                let b = line.iter().rposition(|v| *v != 0.0).unwrap_or(a);
+                x = (x.0.min(a), x.1.max(b + 1));
+                y = (y.0.min(j), j + 1);
+            }
+        }
+        if y.1 == 0 {
+            return Patch {
+                x0: 0,
+                y0: 0,
+                w: 0,
+                v: Vec::new(),
+            };
+        }
+        let cut = (v[y.0 * w..y.1 * w].chunks_exact(w))
+            .flat_map(|line| &line[x.0..x.1])
+            .copied();
+        let mut out = Vec::with_capacity((x.1 - x.0) * (y.1 - y.0));
+        out.extend(cut);
+        Patch {
+            x0: x.0,
+            y0: y.0,
+            w: x.1 - x.0,
+            v: out,
+        }
+    }
+
+    /// (画像の行の番号, その行の x0 からの値)
+    fn rows(&self) -> impl Iterator<Item = (usize, &[f64])> {
+        (self.v.chunks_exact(self.w.max(1)).enumerate()).map(|(j, line)| (self.y0 + j, line))
+    }
+}
+
+/// 一辺 n までの核の [`convolve_sum`] のメモリ [バイト]: (和の格子 1 つ, 並べる組 1 つあたり複素数の格子 2 つ)
+fn conv_bytes(w: usize, h: usize, n: usize) -> (u64, u64) {
+    let len = |a: usize| crate::fft::smooth_len(a.saturating_add(n) - 1);
+    let acc = lensbench_core::mem::size::C64.saturating_mul(area(len(w), len(h)));
+    (acc, acc.saturating_mul(2))
+}
+
+/// 像 img（w × h の中の長方形）と核 ker（n × n、中心が原点）の組ごとの畳み込みの和（FFT、像の外は 0）。
+/// 像と核を 1 つの複素数の格子（実部と虚部）に入れて 1 回の変換で両方の変換を得て、積を周波数の上で足し、逆変換は 1 回。
+/// 格子の大きさは w + n − 1 以上の速い長さ（像の外へ回り込まない）。
+/// held は呼び手がほかに持つ配列 [バイト]（予算からその分を引く）
+#[doc(hidden)]
+pub fn convolve_sum(
+    items: &[(&Patch, &[f64], usize)],
+    w: usize,
+    h: usize,
+    held: u64,
+) -> Result<Vec<f64>> {
     let nmax = items.iter().map(|t| t.2).max().unwrap_or(1);
     let (pw, ph) = (
         crate::fft::smooth_len(w + nmax - 1),
@@ -964,12 +1099,12 @@ pub fn convolve_sum(items: &[(&[f64], &[f64], usize)], w: usize, h: usize) -> Re
         crate::fft::Fft2::new(pw, ph, true),
     );
     let zero = || vec![Complex::new(0.0, 0.0); pw * ph];
-    let spectrum = |&(img, ker, n): &(&[f64], &[f64], usize)| -> Vec<Complex<f64>> {
+    let spectrum = |&(img, ker, n): &(&Patch, &[f64], usize)| -> Vec<Complex<f64>> {
         let r = n / 2;
         let mut z = zero();
-        for y in 0..h {
-            for x in 0..w {
-                z[y * pw + x].re = img[y * w + x];
+        for (y, line) in img.rows() {
+            for (z, v) in z[y * pw + img.x0..].iter_mut().zip(line) {
+                z.re = *v;
             }
         }
         // 核の中心を原点に（負の添字は端に回す）
@@ -992,12 +1127,13 @@ pub fn convolve_sum(items: &[(&[f64], &[f64], usize)], w: usize, h: usize) -> Re
         out
     };
     // 足す順を番号の順に決める（スレッドの数で値が変わらない）。並列に求めるのは決まった数ずつ（使う記憶を抑える。
-    // 1 つあたり複素数の配列 2 つで、メモリの予算に収まる数まで）
+    // メモリの予算に収まる数まで）
     const BATCH: usize = 8;
-    let per =
-        (2 * lensbench_core::mem::size::C64).saturating_mul(lensbench_core::mem::area(pw, ph));
-    lensbench_core::mem::need(per, "image simulation: convolution grid")?;
-    let batch_len = BATCH.min(lensbench_core::mem::parallel(per));
+    let (sum, per) = conv_bytes(w, h, nmax);
+    let batch_len = BATCH.min(lensbench_core::mem::parallel_beside(
+        held.saturating_add(sum),
+        per,
+    ));
     let mut acc = zero();
     for batch in items.chunks(batch_len) {
         for v in lensbench_core::par::map_or_cancel(batch, spectrum)? {
@@ -1017,11 +1153,11 @@ pub fn convolve_sum(items: &[(&[f64], &[f64], usize)], w: usize, h: usize) -> Re
     Ok(out)
 }
 
-/// acc += k ×（像 img（w × h）と核 ker（n × n、中心が原点）の畳み込み）を、核の 0 でない値ごとに像をずらして足す
+/// acc += k ×（像 img（w × h の中の長方形）と核 ker（n × n、中心が原点）の畳み込み）を、核の 0 でない値ごとに像をずらして足す
 /// （[`convolve_sum`] と同じ向き。像の外は 0）
 fn shift_add(
     acc: &mut [f64],
-    img: &[f64],
+    img: &Patch,
     w: usize,
     h: usize,
     ker: &[f64],
@@ -1037,17 +1173,17 @@ fn shift_add(
                 continue;
             }
             let (dx, dy) = (kx as i64 - r, ky as i64 - r);
-            for y in 0..h as i64 {
-                let sy = y - dy;
-                if sy < 0 || sy >= h as i64 {
+            for (sy, line) in img.rows() {
+                let y = sy as i64 + dy;
+                if y < 0 || y >= h as i64 {
                     continue;
                 }
-                for x in 0..w as i64 {
-                    let sx = x - dx;
-                    if sx < 0 || sx >= w as i64 {
+                for (i, u) in line.iter().enumerate() {
+                    let x = (img.x0 + i) as i64 + dx;
+                    if x < 0 || x >= w as i64 {
                         continue;
                     }
-                    acc[(y * w as i64 + x) as usize] += k * v * img[(sy * w as i64 + sx) as usize];
+                    acc[(y * w as i64 + x) as usize] += k * v * u;
                 }
             }
         }
@@ -1058,5 +1194,6 @@ fn shift_add(
 /// 像 img（w × h）と核 ker（n × n、中心が原点）の畳み込み（FFT、像の外は 0）
 #[doc(hidden)]
 pub fn convolve(img: &[f64], w: usize, h: usize, ker: &[f64], n: usize) -> Result<Vec<f64>> {
-    convolve_sum(&[(img, ker, n)], w, h)
+    assert_eq!(img.len(), w * h, "image size");
+    convolve_sum(&[(&Patch::trim(img.to_vec(), w), ker, n)], w, h, 0)
 }

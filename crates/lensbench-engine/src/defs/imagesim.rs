@@ -507,7 +507,7 @@ impl Analysis for ImageSim {
             max,
             display,
             image: p.grid.then(|| im.channels.clone()),
-            corrected: corrected.clone().filter(|_| p.grid),
+            corrected: p.grid.then(|| corrected.clone()).flatten(),
             warnings,
             written: None,
             full: im.channels,

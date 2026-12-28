@@ -71,8 +71,18 @@ impl AppError {
         }
     }
 
+    /// 解析の配列がメモリの予算を超えた誤りか
+    fn is_memory(&self) -> bool {
+        matches!(self, AppError::Core(e) if e.code() == lensbench_core::error::code::MEMORY)
+    }
+
     /// 次の手の案内（無ければ None）。ガラスが無いときの案内は core の文に入っている
     pub fn hint(&self) -> Option<String> {
+        if self.is_memory() {
+            return Some(lensbench_core::i18n::tr(
+                "Raise the limit with --max-memory (such as --max-memory 8G)",
+            ));
+        }
         if let AppError::Core(e @ CoreError::Coded(..)) = self {
             return AppError::Core(e.base().clone()).hint();
         }

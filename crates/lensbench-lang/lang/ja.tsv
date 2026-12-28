@@ -7,8 +7,8 @@ cancelled	中断しました
 # words used inside other messages
 PSF result table of {rows_n} points	PSF の結果の表 {rows_n} 点
 image simulation	イメージシミュレーション
-image simulation: images per PSF grid point	イメージシミュレーション: PSF のグリッド点ごとの像
-image simulation: convolution grid	イメージシミュレーション: 畳み込みのグリッド
+image simulation: PSFs of {done} grid points	イメージシミュレーション: グリッド点 {done} 個の PSF
+image simulation of {w1} × {h1} pixels with a {gx} × {gy} PSF grid	{w1} × {h1} 画素、PSF のグリッド {gx} × {gy} のイメージシミュレーション
 PSF pupil grid {need}	PSF の瞳のグリッド {need}
 PSF pupil grid {np}	PSF の瞳のグリッド {np}
 Huygens PSF pupil grid {np}	Huygens PSF の瞳のグリッド {np}
@@ -83,6 +83,7 @@ no system	システムがありません
 # command line (lensbench-cli)
 See the arguments with lensbench <command> --help	引数の一覧は lensbench <コマンド> --help
 Check the file name and location (relative paths are from the current folder)	ファイルの名前と場所を確認してください（相対パスは現在のフォルダ基準です）
+Raise the limit with --max-memory (such as --max-memory 8G)	--max-memory で上限を上げられます（例: --max-memory 8G）
 The supported surfaces and items are in the manual (Reading .zmx files, zmx.md)	対応している面・項目はマニュアルの「.zmx の読込」（zmx.md）にあります
 
 # design
@@ -4233,7 +4234,7 @@ waves	波
 {} · average {} {}	{} · 平均 {} {}
 {} [{}]	{} [{}]
 {}: fit residual RMS {} · Strehl {}	{}: フィッティング残差 RMS {} · Strehl {}
-{what} needs about {need} of memory (limit {limit}); reduce the sampling, or raise the limit (--max-memory)	{what} にメモリが約 {need} 要ります（上限 {limit}）。標本を減らすか、上限（--max-memory）を上げてください
+{what} needs about {need} of memory (limit {limit}); reduce the sampling, or raise the memory limit for analyses	{what} にメモリが約 {need} 要ります（上限 {limit}）。標本を減らすか、解析のメモリの上限を上げてください
 memory limit must be bytes, a size such as 8G or 512M, or a percentage such as 50% ({s})	メモリの上限はバイト数、8G・512M のような大きさ、50% のような割合で指定してください（{s}）
 memory limit {s}: the physical memory is unknown	メモリの上限 {s}: 実メモリの大きさが分かりません
 Memory the analyses may use: bytes, a size such as 8G or 512M, or a percentage of the physical memory such as 50% (if omitted, LENSBENCH_MAX_MEMORY, otherwise half of the physical memory). An analysis whose arrays would exceed it fails with the code resource.memory, and sweeps run fewer points at a time	解析が使ってよいメモリ: バイト数、8G・512M のような大きさ、または実メモリの割合（50% など）。省略すると LENSBENCH_MAX_MEMORY、無ければ実メモリの半分。配列がこれを超える解析は符号 resource.memory のエラーになり、掃引は同時に回す点を減らす

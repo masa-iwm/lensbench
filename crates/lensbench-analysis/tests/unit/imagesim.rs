@@ -41,12 +41,18 @@ fn convolve_sum_matches_direct_convolution() {
         .iter()
         .map(|&n| (n, (0..n * n).map(|_| rnd()).collect()))
         .collect();
+    let patches: Vec<Patch> = (imgs.iter()).map(|i| Patch::trim(i.clone(), w)).collect();
+    let got = {
+        let items: Vec<_> = (patches.iter().zip(&kers))
+            .map(|(i, (n, k))| (i, k.as_slice(), *n))
+            .collect();
+        convolve_sum(&items, w, h, 0).unwrap()
+    };
     let items: Vec<(&[f64], &[f64], usize)> = imgs
         .iter()
         .zip(&kers)
         .map(|(i, (n, k))| (i.as_slice(), k.as_slice(), *n))
         .collect();
-    let got = convolve_sum(&items, w, h).unwrap();
     let mut want = vec![0.0; w * h];
     for (img, ker, n) in &items {
         let r = (*n / 2) as i64;

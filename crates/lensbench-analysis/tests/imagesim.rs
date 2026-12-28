@@ -600,3 +600,35 @@ fn slanted_edge_gives_the_diffraction_mtf() {
         assert!((got - want).abs() < 4e-3, "{f} lp/mm: {got} {want}");
     }
 }
+
+/// メモリは同時に持つ配列の合計で確かめる: 1 つずつなら収まる大きさでも、合計が予算を超えれば計算の前に符号
+/// resource.memory の誤り。収まる予算では、同時に求める数を減らしても同じビットの像になる
+#[test]
+fn memory_is_checked_for_all_the_arrays_together() {
+    use lensbench_core::mem;
+    let s = load("A0");
+    let run = |n: usize, psf: usize, budget: Option<u64>| {
+        let src = gray(n, n, |i, j| ((i / 50 + j / 50) % 2) as f64);
+        let o = ImageSimOpts {
+            field_height: 10.0,
+            psf_grid: (psf, psf),
+            ..Default::default()
+        };
+        mem::with_budget(budget, || image_sim(&s, &src, &o))
+    };
+    // 理想の像 4 枚で 32 MB、畳み込みの格子の組が約 35 MB
+    let e = run(1024, 2, Some(64 * mem::MIB)).unwrap_err();
+    assert_eq!(e.code(), lensbench_core::error::code::MEMORY, "{e}");
+    assert!(
+        e.english()
+            .contains("image simulation of 1024 × 1024 pixels with a 2 × 2 PSF grid"),
+        "{e}"
+    );
+    // 格子点ごとの像を全体の大きさで持つと 25 枚で 162 MB。光のある範囲だけ持つので 128 MB で足りる
+    let (tight, free) = (
+        run(900, 5, Some(128 * mem::MIB)).unwrap(),
+        run(900, 5, Some(8 * mem::GIB)).unwrap(),
+    );
+    assert!(tight.image.channels[0].iter().any(|v| *v > 0.5));
+    assert_eq!(tight.image, free.image);
+}

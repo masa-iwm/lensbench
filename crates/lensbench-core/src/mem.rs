@@ -133,16 +133,23 @@ pub fn need(bytes: u64, what: &str) -> crate::Result<()> {
     let (need, limit) = (show(bytes), show(b));
     crate::invalid!(
         code = crate::error::code::MEMORY;
-        "{what} needs about {need} of memory (limit {limit}); reduce the sampling, or raise the limit (--max-memory)"
+        "{what} needs about {need} of memory (limit {limit}); reduce the sampling, or raise the memory limit for analyses"
     )
 }
 
 /// 1 つあたり per バイトの物を、予算の中で同時にいくつ持てるか（1 以上。per が 0 なら usize::MAX）
 pub fn parallel(per: u64) -> usize {
+    parallel_beside(0, per)
+}
+
+/// ほかに held バイトを持っている間に、1 つあたり per バイトの物を同時にいくつ持てるか（1 以上。[`parallel`] と同じ）
+pub fn parallel_beside(held: u64, per: u64) -> usize {
     if per == 0 {
         return usize::MAX;
     }
-    usize::try_from(budget() / per).unwrap_or(usize::MAX).max(1)
+    usize::try_from(budget().saturating_sub(held) / per)
+        .unwrap_or(usize::MAX)
+        .max(1)
 }
 
 /// 大きさ n の関数 bytes(n) が予算に収まる n の最大（lo〜hi、単調に増える bytes のとき。lo でも収まらなければ None）。
