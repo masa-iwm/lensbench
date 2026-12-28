@@ -53,6 +53,84 @@ fn cut(p: V3, k: V3, o: V3, n: V3) -> V3 {
 
 const FIELDS: &str = "[[0, 0], [3, 0], [0, -4], [2.5, 1.5], [-6, 5]]";
 
+/// 軸上の主光線が絞り（面 1）から像面まで実際に進む長さ ÷ 屈折率の和
+fn reduced_path(s: &System) -> f64 {
+    let at: Vec<usize> = (1..=s.image())
+        .filter(|&j| !s.surfaces[j].is_coord_break())
+        .collect();
+    at.windows(2)
+        .map(|w| {
+            let [p, q] = [w[0], w[1]].map(|j| ray(s, 0, 0.0, 0.0, Some(j)).0);
+            norm(sub(q, p)) / s.index_before(w[1], s.primary).abs()
+        })
+        .sum()
+}
+
+/// プリズムだけの（屈折力の無い）系の射出瞳の位置は、絞りから像面まで光軸が実際に進む長さ ÷ 屈折率の和。面の頂点が稜に
+/// あって光軸が横にずれて通っても、出口の座標へ移す長さは光の進む向きに数える
+#[test]
+fn the_exit_pupil_is_the_length_the_axis_travels() {
+    let one = |x: &str| format!(r#"{{"type": "prism", {x}}}"#);
+    for (label, x) in [
+        ("roof", r#""kind": "roof", "size": 10, "offset": [0, 3]"#),
+        (
+            "roof on the other side",
+            r#""kind": "roof", "size": 10, "offset": [0, -2], "roll": 30"#,
+        ),
+        (
+            "retro",
+            r#""kind": "right_angle", "mode": "retro", "size": 10, "glass": "N-BK7", "offset": [0, 3]"#,
+        ),
+        (
+            "fold",
+            r#""kind": "right_angle", "size": 10, "glass": "N-BK7", "offset": [0, 1]"#,
+        ),
+        (
+            "hollow corner cube",
+            r#""kind": "corner_cube", "size": 12, "offset": [0.4, 3]"#,
+        ),
+        (
+            "solid corner cube",
+            r#""kind": "corner_cube", "size": 12, "glass": "N-BK7", "offset": [0.4, 3], "roll": 10"#,
+        ),
+        (
+            "knife edge",
+            r#""kind": "knife_edge", "size": 10, "offset": [0, -4]"#,
+        ),
+        (
+            "hypotenuse mirror",
+            r#""kind": "hypotenuse_mirror", "size": 10, "length": 12"#,
+        ),
+    ] {
+        let s = sys(&project("[[0, 0]]", &one(x)));
+        let (got, want) = (s.paraxial().expp.abs(), reduced_path(&s));
+        assert!((got - want).abs() < 1e-9 * want, "{label}: {got} {want}");
+    }
+    let f = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .join("examples/projects/P25_delay_line.json");
+    let s = sys(&Project::load(&f).unwrap());
+    let (got, want) = (s.paraxial().expp.abs(), reduced_path(&s));
+    assert!((got - want).abs() < 1e-9 * want, "P25: {got} {want}");
+}
+
+/// 中空のプリズムのずらしの有無で面の並びは変わらない（状態ごとにずらしが違っても、マルチコンフィグの .zmx の面が対応する）
+#[test]
+fn an_offset_does_not_change_the_surfaces() {
+    for x in [
+        r#""kind": "roof", "size": 10"#,
+        r#""kind": "corner_cube", "size": 12"#,
+    ] {
+        let kinds = |offset: &str| -> Vec<(bool, bool)> {
+            let b = format!(r#"{{"type": "prism", {x}, "offset": {offset}}}"#);
+            let s = sys(&project("[[0, 0]]", &b));
+            let f = |d: &lensbench_core::surface::Surface| (d.is_coord_break(), d.is_mirror());
+            s.surfaces.iter().map(f).collect()
+        };
+        assert_eq!(kinds("[0, 0]"), kinds("[0, 1]"), "{x}");
+    }
+}
+
 /// コーナーキューブ（中実・中空、回した・ずらした・傾けたもの）: どの視野・瞳の光線も入りと逆向きに戻り（1e-12）、
 /// 戻りの光線は入りの光線と頂点について点対称（入口の面の上で）
 #[test]

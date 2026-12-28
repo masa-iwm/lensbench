@@ -776,6 +776,22 @@ impl<'a, 'b> Ctx<'a, 'b> {
         }
     }
 
+    /// 傾いた面から、光の進む軸に沿った座標系 (ot, rt) へ移す。回してからずらす座標ブレーク（順序 1）1 枚で、軸の上の長さは
+    /// その厚さで進む（傾いた面の法線の向きに厚さで進むと、近軸の追跡がそれを光路の長さに数える）。横のずれの有無で面の数は
+    /// 変わらない（状態で偏心が違っても面が対応する）。軸に平行な座標からは [`Self::goto`] と同じ
+    pub(crate) fn leave(&mut self, ot: V3, rt: M3) {
+        let (o, r) = self.current_frame();
+        if dot(col(&r, 2), col(&rt, 2)).abs() >= 1.0 - 1e-12 {
+            self.goto(ot, rt);
+            return;
+        }
+        let dn = mtv(&rt, sub(ot, o)).map(|v| if v.abs() < 1e-12 { 0.0 } else { v });
+        // 順序 1 は z → y → x の順に回す: 逆の回転の角の符号を替えたもの
+        let ang =
+            xyz_angles(&mm(&transpose(&rt), &r)).map(|a| if a.abs() < 1e-10 { 0.0 } else { -a });
+        self.put(crate::cb([dn[0], dn[1], ang[0], ang[1], ang[2]], 1, dn[2]));
+    }
+
     /// BS を口 p から通す（面を足して、出る口の軸へ移す）。出る口を返す
     fn split_pass(&mut self, key: &str, p: usize, t: bool) -> lensbench_core::Result<usize> {
         let (v, out) = self.split.info[key].spec.seq(p, t);

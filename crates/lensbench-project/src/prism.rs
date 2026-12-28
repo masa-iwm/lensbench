@@ -1117,7 +1117,11 @@ impl Ctx<'_, '_> {
         let mut set = Vec::new();
         for (f, act) in &seq {
             let (o, r) = to_global(f, &pass.placed);
-            self.goto(o, r);
+            if *act == Act::Leave {
+                self.leave(o, r);
+            } else {
+                self.goto(o, r);
+            }
             let refl = matches!(act, Act::Inner | Act::Mirror);
             let mut s = Surface {
                 ap: if refl && !sp.clip && sp.ordered() {
@@ -1244,7 +1248,7 @@ impl Ctx<'_, '_> {
         } else {
             pr
         };
-        self.goto(po, pr);
+        self.leave(po, pr);
         Ok(made)
     }
 }
