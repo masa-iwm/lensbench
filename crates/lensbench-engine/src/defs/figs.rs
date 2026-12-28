@@ -330,38 +330,58 @@ pub fn image_sim(
     (w, h): (usize, usize),
     pixel: f64,
     center: [f64; 2],
-    channels: &[Vec<f64>],
+    (channels, corrected): (&[Vec<f64>], Option<&[Vec<f64>]>),
     (display, source): (Value, Value),
     warn: &[String],
     fx: &FigureCx,
 ) -> Option<Figure> {
-    if w == 0 || channels.is_empty() || channels.iter().any(|c| c.len() != w * h) {
+    let whole = |c: &[Vec<f64>]| !c.is_empty() && c.iter().all(|c| c.len() == w * h);
+    if w == 0 || !whole(channels) {
         return None;
     }
     let (hw, hh) = (w as f64 * pixel / 2.0, h as f64 * pixel / 2.0);
     let show = super::imagesim::Display::of(&display);
-    let mut im = Image {
-        w,
-        h,
-        extent: [
-            center[0] - hw,
-            center[0] + hw,
-            center[1] - hh,
-            center[1] + hh,
-        ],
-        colors: Colormap::Gray,
-        range: [0.0, show.white],
-        gamma: (show.gamma != 1.0).then_some(show.gamma),
-        value: Text::new("Brightness"),
+    let picture = |channels: &[Vec<f64>]| {
+        let mut im = Image {
+            w,
+            h,
+            extent: [
+                center[0] - hw,
+                center[0] + hw,
+                center[1] - hh,
+                center[1] + hh,
+            ],
+            colors: Colormap::Gray,
+            range: [0.0, show.white],
+            gamma: (show.gamma != 1.0).then_some(show.gamma),
+            value: Text::new("Brightness"),
+            ..Default::default()
+        };
+        if channels.len() >= 3 {
+            im.rgb = (0..w * h)
+                .map(|k| [0, 1, 2].map(|c| show.show(channels[c][k])))
+                .collect();
+        } else {
+            im.values = channels[0].clone();
+        }
+        Panel::image(
+            Axis::new(Text::raw("x [mm]")).unit("mm"),
+            Axis::new(Text::raw("y [mm]")).unit("mm"),
+            im,
+        )
+    };
+    let mut panels = vec![picture(channels)];
+    if let Some(c) = corrected.filter(|c| whole(c)) {
+        panels[0].title = Some(Text::new("Before the correction"));
+        let mut p = picture(c);
+        p.title = Some(Text::new("After the correction"));
+        panels.push(p);
+    }
+    let view = View {
+        columns: panels.len(),
+        panels,
         ..Default::default()
     };
-    if channels.len() >= 3 {
-        im.rgb = (0..w * h)
-            .map(|k| [0, 1, 2].map(|c| show.show(channels[c][k])))
-            .collect();
-    } else {
-        im.values = channels[0].clone();
-    }
     let mut notes = Vec::new();
     if let (Some(f), Some(l)) = (
         source["finest_lw_ph"].as_f64(),
@@ -399,16 +419,7 @@ pub fn image_sim(
         ));
     }
     let fig = notes.into_iter().fold(
-        Figure::new(
-            Text::new("Image simulation"),
-            fx,
-            vec![image_view(
-                Axis::new(Text::raw("x [mm]")).unit("mm"),
-                Axis::new(Text::raw("y [mm]")).unit("mm"),
-                im,
-            )],
-        )
-        .warnings(warn),
+        Figure::new(Text::new("Image simulation"), fx, vec![view]).warnings(warn),
         Figure::note,
     );
     Some(fig)
@@ -541,10 +552,9 @@ pub fn irradiance(v: &Value, fx: &FigureCx) -> Option<Figure> {
 
 /// イメージシミュレーションの JSON（width・height・pixel・center・image）から
 pub fn image_sim_json(v: &Value, fx: &FigureCx) -> Option<Figure> {
-    let ch: Vec<Vec<f64>> = v["image"]
-        .as_array()
-        .map(|a| a.iter().map(f64s).collect())
-        .unwrap_or_default();
+    let planes =
+        |v: &Value| -> Option<Vec<Vec<f64>>> { Some(v.as_array()?.iter().map(f64s).collect()) };
+    let ch = planes(&v["image"]).unwrap_or_default();
     let c = f64s(&v["center"]);
     image_sim(
         (
@@ -556,7 +566,7 @@ pub fn image_sim_json(v: &Value, fx: &FigureCx) -> Option<Figure> {
             c.first().copied().unwrap_or(0.0),
             c.get(1).copied().unwrap_or(0.0),
         ],
-        &ch,
+        (&ch, planes(&v["corrected"]).as_deref()),
         (v["display"].clone(), v["source"].clone()),
         &warnings(v),
         fx,

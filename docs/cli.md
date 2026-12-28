@@ -43,6 +43,7 @@ lensbench line-spread system.zmx --field 2 --method geometric    # 線像・縁�
 lensbench color-psf  system.zmx --plot points.svg                 # 色つきの点像（波長の色で重ねる）
 lensbench color-focus system.zmx --field 2 --plot focus.svg       # 色つきのスルーフォーカスの断面
 lensbench bokeh system.zmx --distance 1000,10000 --infinity --plot bokeh.svg  # 手前と奥の点のボケ（ピントは文書のまま）
+lensbench camera-correction system.zmx --freqs 10,30 --plot corrected.svg  # 歪曲・倍率色収差・周辺光量をカメラ内で補正した後の性能
 lensbench coatings system.zmx --coatings coat_tables.ctab
 lensbench coating-curve system.zmx --surface 3 --vs wavelength --angle 45   # 面の膜の反射率・透過率・吸収・二色性・位相・リタデーション（入射角か波長に対して）
 lensbench surface-map system.zmx --surface 2 --data curvature --dir sagittal --remove bfs   # 面の形の図（矢高・曲率・傾き・位相）

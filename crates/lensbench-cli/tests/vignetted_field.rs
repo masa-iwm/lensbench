@@ -176,3 +176,29 @@ fn image_sim_darkens_fully_vignetted_points() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// カメラ内補正の後の性能: 全部けられる視野だけ値なしにして、注意を出す
+#[test]
+fn the_correction_leaves_out_a_fully_vignetted_field() {
+    let (ok, out, err) = run(&[
+        "camera-correction",
+        P19,
+        "--glass-dir",
+        "tests/glass",
+        "--json",
+        "--points",
+        "3",
+    ]);
+    assert!(ok, "{err}");
+    let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+    for m in [
+        &v["mtf"][0]["tangential"]["after"],
+        &v["mtf"][0]["sagittal"]["before"],
+        &v["gain"],
+        &v["noise"],
+        &v["illumination"]["after"],
+    ] {
+        assert!(m[0].is_f64() && m[2].is_null(), "{m}");
+    }
+    assert!(err.contains("field 1.000: "), "{err}");
+}

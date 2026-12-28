@@ -17,6 +17,7 @@ pub const ANALYSES: &[(&str, &str, bool)] = &[
     ("color-psf", n_("Point images in color"), false),
     ("color-focus", n_("Through-focus section in color"), false),
     ("bokeh", n_("Bokeh"), false),
+    ("camera-correction", n_("After in-camera correction"), false),
     ("geo-mtf", n_("Geometric MTF"), true),
     ("huygens-mtf", "Huygens MTF", true),
     ("mtf-field", n_("MTF vs field"), false),
@@ -104,6 +105,7 @@ pub fn help(cmd: &str) -> Option<&'static str> {
         "psf" => "Diffraction PSF: DFT of the pupil function, normalized to the aberration-free peak",
         "color-psf" => "Point images in color: the point images of the wavelengths overlaid in their colors, per field (color fringes)",
         "color-focus" => "Through-focus section in color: the light before and behind the image overlaid in the colors of the wavelengths (axial color)",
+        "camera-correction" => "After in-camera correction: MTF, image height, remaining lateral color and noise versus field, with the distortion, lateral color and light falloff corrected as a camera does",
         "bokeh" => "Bokeh: images of out-of-focus points in front of and behind the subject, over the field (vignetting, bright rims, colored edges)",
         "geo-mtf" => "Geometric MTF: MTF from the ray position distribution",
         "huygens-mtf" => "Huygens MTF: Fourier transform of the Huygens PSF (frequencies on the image surface)",
@@ -221,7 +223,7 @@ pub fn group(cmd: &str) -> &'static str {
         | "vignetting" => "Image quality",
         "mtf" | "geo-mtf" | "huygens-mtf" | "mtf-field" | "mtf-focus" | "mtf-map"
         | "iris-table" | "surface-mtf" | "psf" | "color-psf" | "color-focus" | "bokeh"
-        | "image-sim" | "encircled" | "line-spread" => "MTF / PSF",
+        | "camera-correction" | "image-sim" | "encircled" | "line-spread" => "MTF / PSF",
         "interference" | "irradiance" | "pop" | "pop-beam" | "gaussian-beam" | "fiber-coupling"
         | "nsc" | "pst" => "Interference / propagation",
         "ray-fan" | "opd-fan" | "pupil-fan" | "field-curvature" | "longitudinal"

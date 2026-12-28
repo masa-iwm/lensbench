@@ -10,6 +10,7 @@ mod bokeh;
 mod charts;
 mod color;
 mod compare;
+mod correction;
 mod defs;
 mod defs_energy;
 mod defs_figs_map;

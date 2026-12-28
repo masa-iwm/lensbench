@@ -3,9 +3,11 @@
 /// 解析の引数の短い名前（日本語の鍵）。`cmd` ごとに違うものを先に
 pub(super) fn analysis_label(cmd: &str, name: &str) -> Option<&'static str> {
     Some(match (cmd, name) {
-        ("mtf" | "mtf-focus" | "mtf-field" | "mtf-map" | "geo-mtf" | "iris-table", "n") => {
-            "Quadrature points"
-        }
+        (
+            "mtf" | "mtf-focus" | "mtf-field" | "mtf-map" | "geo-mtf" | "iris-table"
+            | "camera-correction",
+            "n",
+        ) => "Quadrature points",
         ("iris-table", "f_numbers") => "F-numbers",
         ("iris-table", "freq") => "Frequency",
         ("iris-table", "nyquist") => "Frequency / Nyquist",
@@ -65,7 +67,7 @@ pub(super) fn analysis_label(cmd: &str, name: &str) -> Option<&'static str> {
         ("pop-beam", "end_plane") => "End plane",
         ("pop-beam", "thin") => "Thin surfaces",
         ("pop-beam", "beam_file") => "Beam file",
-        ("mtf-field", "points") => "Field points",
+        ("mtf-field" | "camera-correction", "points") => "Field points",
         ("rms", "points") => "Points",
         ("interference", "pupil") => "Pupil ray grid",
         ("rays", "pupil") => "Pupil coordinates",
@@ -212,6 +214,18 @@ pub(super) fn analysis_label(cmd: &str, name: &str) -> Option<&'static str> {
         ("color-focus", "bands") => "Bands across",
         ("color-focus", "across") => "Section direction",
         ("color-focus", "points") => "Defocus steps",
+        ("camera-correction", "distortion") => "Correct distortion",
+        ("camera-correction", "lateral_color") => "Correct lateral color",
+        ("camera-correction", "vignetting") => "Correct light falloff",
+        ("camera-correction", "amount") => "Amount (0 to 1)",
+        ("camera-correction", "green") => "Polynomial, green",
+        ("camera-correction", "red") => "Polynomial, red",
+        ("camera-correction", "blue") => "Polynomial, blue",
+        ("camera-correction", "split") => "Channel boundaries",
+        ("image-sim", "correct_distortion") => "Correct distortion",
+        ("image-sim", "correct_lateral_color") => "Correct lateral color",
+        ("image-sim", "correct_vignetting") => "Correct light falloff",
+        ("image-sim", "correct_amount") => "Correction amount (0 to 1)",
         ("bokeh", "distance") => "Object distances",
         ("bokeh", "infinity") => "Point at infinity",
         ("bokeh", "shift") => "Image shifts",

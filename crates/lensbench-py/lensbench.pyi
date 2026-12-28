@@ -505,6 +505,29 @@ class System:
         description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
         """
 
+    def camera_correction(self, distortion: bool = True, lateral_color: bool = True, vignetting: bool = True, amount: float = 1.0, green: Sequence[float] | None = None, red: Sequence[float] | None = None, blue: Sequence[float] | None = None, split: Sequence[float] = ..., freqs: Sequence[float] = ..., points: int = 11, axis: Literal["y", "x", "-y", "-x"] = "y", n: int | None = None, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+        """Performance after in-camera correction of distortion, lateral color and light falloff, versus field
+
+        Performance after in-camera correction: the image of each color channel is stretched so that the distortion and the lateral color computed for the system are undone (or by the given polynomials), and the light falloff is divided out. The MTF after the correction is polychromatic and uses the local stretch: where the image is stretched, a frequency of the corrected image was a higher frequency on the sensor. The lateral color between the wavelengths of one channel remains. noise is the photon noise of the corrected image relative to the center. The blur of pixel interpolation, demosaicing and sharpening are not included. Needs a rotationally symmetric system
+
+        Settings (only the ones given are passed; the others take the defaults of the definition):
+            distortion: Correct the distortion
+            lateral_color: Correct the lateral color (each color channel is stretched to the height of the primary wavelength)
+            vignetting: Correct the light falloff
+            amount: How far to correct, from 0 (not at all) to 1 (completely)
+            green: Stretch the green channel by a polynomial instead of undoing the computed distortion and lateral color: k1,k2,... of r (1 + k1 ρ² + k2 ρ⁴ + ...), with ρ the image height over the largest one
+            red: Polynomial of the red channel (that of green if omitted)
+            blue: Polynomial of the blue channel (that of green if omitted)
+            split: Wavelengths [µm] between the blue and green, and the green and red channels
+            freqs: Frequencies of the MTF in the corrected image [cycles/mm]
+            points: Number of field points (normalized field 0 to 1)
+            axis: Field direction (y, x, -y or -x)
+            n: Approximate number of quadrature points of the MTF for the pupil overlap (as in mtf-field; automatic if omitted)
+
+        The same as System.run("camera-correction", ...): threads is the number of threads, figure=True adds the figure
+        description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
+        """
+
     def cardinal(self, wave: int | None = None, first: int | str | None = None, last: int | str | None = None, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
         """Cardinal points: focal, principal, anti-principal, nodal and anti-nodal planes, and focal lengths
 

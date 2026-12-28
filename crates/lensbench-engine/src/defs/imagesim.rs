@@ -3,6 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use lensbench_analysis::charts::Chart;
+use lensbench_analysis::correction::ImageFix;
 use lensbench_analysis::imagesim::{image_sim, Aberrations, Flip, ImageSimOpts, Rotate, SimImage};
 use lensbench_analysis::{Analysis, Cx, Meta, Saved};
 use lensbench_core::{Error, Result};
@@ -149,6 +150,14 @@ pub(super) struct ImageSimParams {
     pub rotate: u32,
     /// Flip the detector image: none, top-bottom, left-right or both
     pub flip_image: FlipP,
+    /// Also give the image after correcting the distortion in camera, beside the one before it. The three corrections undo what is computed for the system, as in camera-correction; the pixels are read by cubic interpolation, and --save writes the corrected image
+    pub correct_distortion: bool,
+    /// Correct the lateral color in the image, with one magnification curve per channel (RGB images only)
+    pub correct_lateral_color: bool,
+    /// Correct the light falloff in the image (the brightness of the corners is raised to that of the axis)
+    pub correct_vignetting: bool,
+    /// How far to correct, from 0 (not at all) to 1 (completely)
+    pub correct_amount: f64,
     /// Brightness shown as white in the figure and the PNG (the values of the result do not change): one or max
     pub white: White,
     /// Gamma of the figure and the PNG: the shown brightness is the value to the power 1/gamma (above 1 brightens the dark parts; the values of the result do not change)
@@ -180,6 +189,10 @@ impl Default for ImageSimParams {
             flip_source: FlipP::None,
             rotate: 0,
             flip_image: FlipP::None,
+            correct_distortion: false,
+            correct_lateral_color: false,
+            correct_vignetting: false,
+            correct_amount: 1.0,
             white: White::One,
             gamma: 1.0,
             grid: false,
@@ -263,12 +276,18 @@ pub(super) struct ImageSimResult {
     /// 検出器の像（チャンネルごとに行優先、行 0 が上 = 像面の +y。grid または .json のときだけ）
     #[serde(skip_serializing_if = "Option::is_none")]
     pub image: Option<Vec<Vec<f64>>>,
+    /// カメラ内補正の後の像（correct_… のどれかを選んで、image を出すときだけ。画素の数と大きさは image と同じ）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub corrected: Option<Vec<Vec<f64>>>,
     pub warnings: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub written: Option<String>,
     #[serde(skip)]
     #[schemars(skip)]
     full: Vec<Vec<f64>>,
+    #[serde(skip)]
+    #[schemars(skip)]
+    full_corrected: Option<Vec<Vec<f64>>>,
 }
 
 pub(super) struct ImageSim;
@@ -285,7 +304,7 @@ impl Analysis for ImageSim {
             (o.width, o.height),
             o.pixel,
             o.center,
-            &o.full,
+            (&o.full, o.full_corrected.as_deref()),
             (json!(o.display), json!(o.source)),
             &o.warnings,
             fx,
@@ -432,10 +451,18 @@ impl Analysis for ImageSim {
             flip_source: p.flip_source.into(),
             rotate,
             flip_image: p.flip_image.into(),
+            correct: (p.correct_distortion || p.correct_lateral_color || p.correct_vignetting)
+                .then_some(ImageFix {
+                    distortion: p.correct_distortion,
+                    lateral: p.correct_lateral_color,
+                    vignetting: p.correct_vignetting,
+                    amount: p.correct_amount,
+                }),
         };
         let mut r = image_sim(s, &src, &o)?;
         warnings.append(&mut r.warnings);
         let im = r.image;
+        let corrected = r.corrected.map(|c| c.channels);
         let max = im.channels.iter().flatten().copied().fold(0.0, f64::max);
         // LW/PH の画像の高さは、回す前の元の画像の高さ。1 mm の線の組の数は afocal では決まらない
         let lp_mm =
@@ -471,9 +498,11 @@ impl Analysis for ImageSim {
             max,
             display,
             image: p.grid.then(|| im.channels.clone()),
+            corrected: corrected.clone().filter(|_| p.grid),
             warnings,
             written: None,
             full: im.channels,
+            full_corrected: corrected,
         })
     }
     fn save(&self, out: &ImageSimResult, path: &Path) -> Option<Result<Saved>> {
@@ -485,14 +514,18 @@ impl Analysis for ImageSim {
             Some("json") => {
                 let mut v = json!(out);
                 v["image"] = json!(out.full);
+                if let Some(c) = &out.full_corrected {
+                    v["corrected"] = json!(c);
+                }
                 Some(Ok(Saved::Json(v)))
             }
             Some("png") => {
                 let shown: Vec<Vec<f64>>;
+                let raw = out.full_corrected.as_ref().unwrap_or(&out.full);
                 let full = if out.display.plain() {
-                    &out.full
+                    raw
                 } else {
-                    shown = (out.full.iter())
+                    shown = (raw.iter())
                         .map(|c| c.iter().map(|&v| out.display.show(v)).collect())
                         .collect();
                     &shown

@@ -15,6 +15,7 @@ pub mod centers;
 #[doc(hidden)]
 pub mod coat;
 pub mod color;
+pub mod correction;
 #[doc(hidden)]
 pub mod disp;
 #[doc(hidden)]
@@ -83,6 +84,7 @@ pub use color::{
     ColorFocusOut, ColorFocusRow, ColorPsfOut, ColorPsfRow, ColorWave, FocusWave, LightMethod,
     PointWave,
 };
+pub use correction::{BeforeAfter, CameraCorrectionOut, CorrectedColor, CorrectedMtf};
 pub use disp::{DispOther, DispQty, DispSegment, DispersionOut};
 pub use energy::{
     Center as EnergyCenterSel, EncircledOut, EnergyCurve, EnergyMethod, LineSpreadOut,
@@ -138,6 +140,7 @@ pub fn register(a: &mut Analyses) {
     a.add(color::ColorPsf);
     a.add(color::ColorFocus);
     a.add(bokeh::Bokeh);
+    a.add(correction::CameraCorrection);
     a.add(energy::Encircled);
     a.add(energy::LineSpread);
     a.add(image::SurfaceMtf);
@@ -191,7 +194,7 @@ pub fn field_vignetted(e: &Error) -> bool {
 
 /// その視野だけ結果を出せない誤り（[`field_vignetted`]、または主光線が像面に・光線が参照球に届かず OPD が決まらない）か。
 /// 後の 2 つは光が像面に届いていることがあるので、けられとして暗く数えてはいけない
-fn field_skipped(e: &Error) -> bool {
+pub(crate) fn field_skipped(e: &Error) -> bool {
     use lensbench_core::error::code;
     field_vignetted(e)
         || matches!(

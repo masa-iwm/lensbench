@@ -1183,3 +1183,22 @@ fn flow_bokeh() {
     assert_eq!(after.len(), 1);
     assert_eq!(after[0]["infinity"], true);
 }
+
+/// カメラ内補正の後の性能: 足す → 計算される → 歪曲の補正を外す → 計算し直して、像高が元のままになる
+#[test]
+fn flow_camera_correction() {
+    let mut d = Drive::new("camera correction", open(A0));
+    d.add_analysis("After in-camera correction");
+    d.expect_result("camera-correction");
+    let heights = |d: &Drive| {
+        let (_, v, _) = d.result("camera-correction").unwrap();
+        let h = &v.unwrap()["height"];
+        (h["before"].clone(), h["after"].clone())
+    };
+    let (a, b) = heights(&d);
+    assert_ne!(a, b);
+    d.press("After in-camera correction");
+    d.press("Correct distortion");
+    let (a, b) = heights(&d);
+    assert_eq!(a, b);
+}

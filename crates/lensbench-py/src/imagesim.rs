@@ -177,6 +177,8 @@ pub(crate) fn run<'py>(
         flip_source: flip_of("flip_source", &a.flip_source)?,
         rotate,
         flip_image: flip_of("flip_image", &a.flip_image)?,
+        // 配列で受ける口では補正しない（System.run("image-sim", correct_distortion=True, ...) にある）
+        correct: None,
     };
     let fh = o.field_height;
     let r = crate::interruptible(py, || {

@@ -446,7 +446,7 @@ fn has_off_axis(s: &System, ax: crate::sweep::FieldAxis) -> bool {
 }
 
 /// 注意の文の視野の値（小数 3 桁）
-fn f3(x: f64) -> String {
+pub(super) fn f3(x: f64) -> String {
     format!("{x:.3}")
 }
 

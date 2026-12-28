@@ -844,6 +844,24 @@ pub(crate) fn mtf_amp_auto(
     Ok(m)
 }
 
+/// 波長 wi の複素 OTF（子午・球欠の向きは主波長の主光線で決める。原点は主波長の主光線の像点、符号は PSF の変換
+/// ∫ I(x) exp(−2πi f x) dx）。重みを掛けて足せば [`mtf_amp`] の多色の OTF になる
+pub(crate) fn otf_of_wave(
+    s: &System,
+    field: FieldSel,
+    wi: usize,
+    n: Option<usize>,
+    freqs: &[f64],
+    axes: MtfAxes,
+) -> Result<TanSag<Vec<C64>>> {
+    check_n(n)?;
+    let fr = MtfFrame::new(s, field, s.primary, axes)?;
+    let auto = MtfMethod::default();
+    let ((sag, tan, e), _) = wave_otf(s, field, wi, n, freqs, auto, None, None, &fr, None)?;
+    let part = |v: Vec<C64>, e: f64| v.iter().map(|c| c.conj() / e).collect();
+    Ok(TanSag::new(part(tan, e.1), part(sag, e.0)))
+}
+
 /// 多色と各波長の MTF（OpticStudio の表示と同じ組）
 #[derive(Debug, Clone)]
 #[non_exhaustive]

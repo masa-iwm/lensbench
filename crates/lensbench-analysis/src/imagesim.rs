@@ -160,6 +160,8 @@ pub struct ImageSimOpts {
     pub rotate: Rotate,
     /// 検出器の像の反転
     pub flip_image: Flip,
+    /// カメラ内補正（[`crate::correction::correct_image`]）を当てた像も求める
+    pub correct: Option<crate::correction::ImageFix>,
 }
 
 impl Default for ImageSimOpts {
@@ -180,6 +182,7 @@ impl Default for ImageSimOpts {
             flip_source: Flip::None,
             rotate: Rotate::R0,
             flip_image: Flip::None,
+            correct: None,
         }
     }
 }
@@ -197,6 +200,8 @@ pub struct SimImage {
 pub struct ImageSimOut {
     /// 検出器の像（行 0 が像面の +y、列 0 が −x）
     pub image: SimImage,
+    /// カメラ内補正の後の像（[`ImageSimOpts::correct`]。画素の数と大きさは同じ）
+    pub corrected: Option<SimImage>,
     /// 検出器の画素の大きさ [レンズ単位]
     pub pixel: f64,
     /// 検出器の中心（像面の局所座標。中心の視野の主波長の主光線の像点）
@@ -244,6 +249,7 @@ fn hat(t: f64, k: usize, n: usize) -> f64 {
 pub fn image_sim(s: &System, src: &SimImage, o: &ImageSimOpts) -> Result<ImageSimOut> {
     let mut r = sim(s, src, o)?;
     r.image = flip(&r.image, o.flip_image);
+    r.corrected = r.corrected.map(|c| flip(&c, o.flip_image));
     Ok(r)
 }
 
@@ -675,12 +681,27 @@ fn sim(s: &System, src: &SimImage, o: &ImageSimOpts) -> Result<ImageSimOut> {
             }
         }
     }
+    let image = SimImage {
+        width: w1,
+        height: h1,
+        channels: out,
+    };
+    let corrected = match o.correct {
+        Some(fix) => {
+            let shown = crate::correction::Shown {
+                light: o.relative_illumination,
+                color: o.aberrations != Aberrations::None,
+            };
+            let (c, notes) =
+                crate::correction::correct_image(s, &image, center, pixel, &chans, shown, fix)?;
+            warnings.extend(notes);
+            Some(c)
+        }
+        None => None,
+    };
     Ok(ImageSimOut {
-        image: SimImage {
-            width: w1,
-            height: h1,
-            channels: out,
-        },
+        image,
+        corrected,
         pixel,
         center,
         source_pixel,

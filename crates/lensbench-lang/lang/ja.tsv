@@ -4958,6 +4958,51 @@ moving the object of an object-space telecentric system	物体側テレセント
 field {}: the chief ray can't be aimed at the stop	視野 {}: 主光線を絞りに向けられません
 field {}: the chief ray doesn't go toward the lens	視野 {}: 主光線がレンズの向きに進みません
 moving an object surface that isn't a plane	平面でない物体面を動かすこと
+
+# camera-correction
+Correct the distortion	歪曲を補正する
+Correct the lateral color (each color channel is stretched to the height of the primary wavelength)	倍率色収差を補正する（色のチャンネルごとに、主波長の高さに合わせて引き伸ばす）
+Correct the light falloff	周辺光量を補正する
+How far to correct, from 0 (not at all) to 1 (completely)	どこまで補正するか。0（補正なし）から 1（全部）
+Stretch the green channel by a polynomial instead of undoing the computed distortion and lateral color: k1,k2,... of r (1 + k1 ρ² + k2 ρ⁴ + ...), with ρ the image height over the largest one	計算した歪曲と倍率色収差を打ち消す代わりに、緑のチャンネルを多項式で引き伸ばす: r (1 + k1 ρ² + k2 ρ⁴ + …) の k1,k2,…。ρ は最大の像高に対する像高
+Polynomial of the red channel (that of green if omitted)	赤のチャンネルの多項式（省くと緑と同じ）
+Polynomial of the blue channel (that of green if omitted)	青のチャンネルの多項式（省くと緑と同じ）
+Wavelengths [µm] between the blue and green, and the green and red channels	青と緑、緑と赤のチャンネルの境の波長 [µm]
+Frequencies of the MTF in the corrected image [cycles/mm]	補正した画像での MTF の周波数 [cycles/mm]
+Approximate number of quadrature points of the MTF for the pupil overlap (as in mtf-field; automatic if omitted)	MTF の瞳の重なりの求積の点数の目安（mtf-field と同じ。省くと自動）
+Performance after in-camera correction of distortion, lateral color and light falloff, versus field	歪曲・倍率色収差・周辺光量をカメラ内で補正した後の性能（視野ごと）
+Performance after in-camera correction: the image of each color channel is stretched so that the distortion and the lateral color computed for the system are undone (or by the given polynomials), and the light falloff is divided out. The MTF after the correction is polychromatic and uses the local stretch: where the image is stretched, a frequency of the corrected image was a higher frequency on the sensor. The lateral color between the wavelengths of one channel remains. noise is the photon noise of the corrected image relative to the center. The blur of pixel interpolation, demosaicing and sharpening are not included. Needs a rotationally symmetric system	カメラ内補正の後の性能: 色のチャンネルごとに画像を引き伸ばして、計算した歪曲と倍率色収差を打ち消し（または与えた多項式で引き伸ばし）、周辺光量を割り戻す。補正の後の MTF は多波長で、その場所の引き伸ばしを入れる。伸ばした所では、補正した画像の周波数は、センサの上ではもっと高い周波数だった。1 つのチャンネルの中の波長どうしの色のずれは残る。noise は、補正した画像の光のゆらぎの雑音の、中心に対する倍率。画素の補間によるぼけ・デモザイク・シャープ処理は入らない。回転対称なシステムだけ
+split needs 2 wavelengths (blue to green, green to red)	split には 2 つの波長が要ります（青と緑の境、緑と赤の境）
+the correction needs a focused image (the image space is afocal)	補正には像を結ぶシステムが要ります（像空間がアフォーカルです）
+the correction needs a rotationally symmetric system	補正には回転対称なシステムが要ります
+the wavelengths between the color channels must increase	色のチャンネルの境の波長は小さい順にしてください
+amount {}: must be from 0 to 1	amount {}: 0 から 1 にしてください
+the correction needs a field other than the axis	補正には軸上でない視野が要ります
+the image height doesn't increase at the normalized field {h}; the distortion can't be undone	正規化視野 {h} で像高が増えないので、歪曲を打ち消せません
+the polynomial of the correction folds the image at the normalized field {h}	補正の多項式が、正規化視野 {h} で画像を折り返しています
+the chief ray of the normalized field {h} doesn't reach the image	正規化視野 {h} の主光線が像面に届きません
+MTF before the correction	補正の前の MTF
+MTF after the correction	補正の後の MTF
+Lateral color before the correction	補正の前の倍率色収差
+Lateral color after the correction	補正の後の倍率色収差
+before	補正の前
+after	補正の後
+Relative to the center	中心に対する比
+noise after the correction	補正の後の雑音
+Light and noise	光の量と雑音
+Performance after in-camera correction	カメラ内補正の後の性能
+The blur of pixel interpolation, demosaicing and sharpening are not included	画素の補間によるぼけ、デモザイク、シャープ処理は入っていません
+Also give the image after correcting the distortion in camera, beside the one before it. The three corrections undo what is computed for the system, as in camera-correction; the pixels are read by cubic interpolation, and --save writes the corrected image	歪曲をカメラ内で補正した後の像も、補正の前の像と並べて出す。3 つの補正は camera-correction と同じく、計算した収差をそのまま打ち消す。画素は 3 次の補間で読み、--save は補正の後の像を書く
+Correct the lateral color in the image, with one magnification curve per channel (RGB images only)	像の倍率色収差を、チャンネルごとの倍率の曲線で補正する（RGB の像だけ）
+Correct the light falloff in the image (the brightness of the corners is raised to that of the axis)	像の周辺光量を補正する（隅の明るさを軸上に合わせて上げる）
+the image does not show the distortion of the system, so the distortion is not corrected in it	像にシステムの歪曲が出ないので、像の歪曲は補正しません
+a gray image has one channel, so its lateral color can't be corrected (use an RGB image)	グレーの画像はチャンネルが 1 つなので、倍率色収差は補正できません（RGB の画像を使ってください）
+the image does not show the lateral color of the system (no point spread function is applied), so the lateral color is not corrected in it	像にはシステムの倍率色収差が写っていない（点像の広がりを入れていない）ので、倍率色収差は補正しません
+the image does not include the relative illumination, so there is no light falloff to correct in it	画像に相対照度が入っていないので、補正する周辺光量の低下がありません
+the correction can't be computed out to the corners of the image; they are left black	補正を画像の隅まで計算できないので、そこは黒のままです
+the correction of the image can't be computed: too few fields reach the image	画像の補正を計算できません: 像面に届く視野が少なすぎます
+Before the correction	補正の前
+After the correction	補正の後
 # 状態の比較（state-compare）
 States to compare, in this order, separated by commas (wide,tele): state names of a project, or configuration numbers (from 1) of a .zmx file (all if omitted)	並べる状態（この順、カンマ区切り。例 wide,tele）: プロジェクトの状態の名前か、.zmx のコンフィグの番号（1 始まり）。省くと全部
 Wavelength number of the RMS spot (from 1; polychromatic if omitted)	RMS スポットの波長の番号（1 始まり。省くと多色）

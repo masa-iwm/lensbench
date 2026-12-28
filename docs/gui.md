@@ -217,7 +217,7 @@ Windows の exe は CI（windows-latest）の成果物 `lensbench-gui-windows` �
 
 | 図の種類 | 解析 | 比べる表示 |
 |---|---|---|
-| 折れ線 | mtf・geo-mtf・huygens-mtf・mtf-field・mtf-focus・encircled・line-spread・ray-fan・opd-fan・pupil-fan・field-curvature・longitudinal・lateral-color・focal-shift・rms・relative-illumination・vignetting・zernike-field・gaussian-beam・coating-curve・transmission・transmission-fan・surface-section・1-D の universal-plot など | 相手の曲線を点線・一点鎖線で重ねる（合う曲線だけ） |
+| 折れ線 | mtf・geo-mtf・huygens-mtf・mtf-field・mtf-focus・encircled・line-spread・ray-fan・opd-fan・pupil-fan・field-curvature・longitudinal・lateral-color・focal-shift・rms・relative-illumination・vignetting・zernike-field・gaussian-beam・coating-curve・transmission・transmission-fan・surface-section・camera-correction・1-D の universal-plot など | 相手の曲線を点線・一点鎖線で重ねる（合う曲線だけ） |
 | 色の図 | wavefront・psf・mtf-map・rms-map・iris-table・surface-mtf・full-field-aberration・surface-map・2-D の universal-plot・interference・pop・pol-pupil-map など | 相手の文書の名前と「（名前） との差」の見方を足す（グリッドが同じとき）。image-sim・color-psf・color-focus・bokeh（色そのもの）は差なし |
 | 点の図 | spot・footprint | 相手の点を × で重ねる |
 | 表の図 | system-summary・state-compare の表 | 相手の値と差の列（列の多い state-compare は、行ごとに差の行） |

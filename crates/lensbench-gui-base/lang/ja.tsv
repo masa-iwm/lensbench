@@ -1990,6 +1990,17 @@ Bokeh	ボケ
 Bokeh: images of out-of-focus points in front of and behind the subject, over the field (vignetting, bright rims, colored edges)	ボケ: 被写体の手前と奥の、焦点の外れた点の像を視野ごとに並べる（口径食・縁の輪・縁の色）
 Point at infinity	無限遠の点
 Image shifts	像面のずらし
+After in-camera correction	カメラ内補正の後の性能
+After in-camera correction: MTF, image height, remaining lateral color and noise versus field, with the distortion, lateral color and light falloff corrected as a camera does	カメラ内補正の後の性能: 歪曲・倍率色収差・周辺光量をカメラの中で補正した後の MTF・像高・残る色のずれ・雑音（視野ごと）
+Correct distortion	歪曲を補正
+Correct lateral color	倍率色収差を補正
+Correct light falloff	周辺光量を補正
+Amount (0 to 1)	補正の割合（0〜1）
+Polynomial, green	多項式（緑）
+Polynomial, red	多項式（赤）
+Polynomial, blue	多項式（青）
+Channel boundaries	チャンネルの境
+Correction amount (0 to 1)	補正の割合（0〜1）
 Section direction	断面の向き
 Field height	視野の高さ
 PSF grid x	PSF のグリッド x

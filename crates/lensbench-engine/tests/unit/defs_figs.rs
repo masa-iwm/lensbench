@@ -50,7 +50,7 @@ fn image_sim_rgb() {
         (1, 1),
         1.0,
         [0.0, 0.0],
-        &[vec![1.0], vec![0.5], vec![0.0]],
+        (&[vec![1.0], vec![0.5], vec![0.0]], None),
         (json!(null), json!(null)),
         &[],
         &FigureCx::default(),
@@ -59,6 +59,26 @@ fn image_sim_rgb() {
     let im = f.views[0].panels[0].image.as_ref().unwrap();
     assert_eq!(im.pixels(0.0, 1.0), vec![[255, 128, 0, 255]]);
     assert!(f.has_content());
+}
+
+/// 補正した画像があれば、補正の前と後の 2 枚を並べる
+#[test]
+fn image_sim_draws_before_and_after_the_correction() {
+    let (before, after) = (vec![vec![0.25, 0.5]], vec![vec![0.5, 0.75]]);
+    let f = image_sim(
+        (2, 1),
+        1.0,
+        [0.0, 0.0],
+        (&before, Some(&after)),
+        (json!({ "white": 1.0, "gamma": 1.0 }), json!({})),
+        &[],
+        &FigureCx::default(),
+    )
+    .unwrap();
+    let p: Vec<_> = f.views.iter().flat_map(|v| &v.panels).collect();
+    let values = |i: usize| p[i].image.as_ref().unwrap().values.clone();
+    assert_eq!((p.len(), values(0)), (2, before[0].clone()));
+    assert_eq!(values(1), after[0]);
 }
 
 /// 図のいちばん細かい線が元の画像の画素より細かいとき、要る高さを図の上の文に出す
@@ -72,7 +92,7 @@ fn image_sim_says_how_high_a_chart_the_finest_lines_need() {
             (2, 1),
             1.0,
             [0.0; 2],
-            &[vec![0.0, 1.0]],
+            (&[vec![0.0, 1.0]], None),
             (show, source),
             &[],
             &FigureCx::default(),
@@ -93,7 +113,7 @@ fn image_sim_display_changes_only_the_colors() {
             (2, 1),
             1.0,
             [0.0; 2],
-            ch,
+            (ch, None),
             (show.clone(), json!({})),
             &[],
             &fx,

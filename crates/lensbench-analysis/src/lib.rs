@@ -22,6 +22,7 @@ pub mod bokeh;
 pub mod charts;
 pub mod color;
 pub mod compare;
+pub mod correction;
 pub mod defs;
 pub mod detector;
 pub mod energy;
