@@ -1,5 +1,5 @@
 //! lensbench の GUI の計算の回し方。計算は serve と同じ口（[`lensbench_engine`] の `Session`）で、要求の順番待ち・中断・
-//! 進み具合（[`worker`]）、値を動かしている間に何をいつ回すか（[`pace`]）、Web 版の計算の Web Worker との受け渡しと
+//! 進み具合（[`worker`]）、Web 版の計算の Web Worker との受け渡しと
 //! ブラウザに残すファイル、拡張に見せ方を足す口（[`ext`]）を持つ。画面のツールキット（egui など）には依らない。結果が出たら、渡された関数で画面を
 //! 描き直させるだけ。
 //!
@@ -10,7 +10,6 @@ pub mod ext;
 #[cfg(target_arch = "wasm32")]
 pub mod grow;
 pub mod nsc_ghosts;
-pub mod pace;
 pub mod panics;
 #[cfg(any(target_arch = "wasm32", test))]
 pub mod remote_plan;

@@ -204,7 +204,7 @@ let p = psf::psf(&sys, FieldSel::Index(0), Waves::All, PsfOpts::default())?;
 計算を回す所は lensbench-gui-run（ツールキットに依らない。計算の口 `lensbench-engine` に依る）。`worker::Worker` が要求（`Tag` と serve の
 呼び出し）を文書ごとの順番で別のスレッドに渡し、システムが変わったら待っている解析を捨てて回っている解析をやめさせる。最適化などの長い計算は
 別のスレッドで回す。結果が出たら渡された関数を呼ぶので、画面はそこで描き直して `poll` する。値を動かしている間にどの解析を
-すぐ回すか・粗いグリッドで回すかは `pace`。Web 版では同じ `Worker` が計算の Web Worker に要求を渡し、中の入口は `worker::entry`。
+すぐ回すか・粗いグリッドで回すかは lensbench-gui-model の `pace`。Web 版では同じ `Worker` が計算の Web Worker に要求を渡し、中の入口は `worker::entry`。
 
 カタログの品のページを読むアプリ内のブラウザは lensbench-browser（Windows の WebView2。同じ exe をもう 1 つ起こし、字と落としたファイルを標準出力で受け取る）。
 届いた物の扱いと、選んだ行を裏で読む順は lensbench-gui-model の `catalog::auto_fill`。

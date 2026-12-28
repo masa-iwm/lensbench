@@ -1,9 +1,10 @@
-//! 操作中の解析の回し方のうち画面の側（開いている解析を [`lensbench_gui_run::pace`] の決まりで回す）と、計測の表示。
+//! 操作中の解析の回し方のうち画面の側（開いている解析を [`lensbench_gui_model::pace`] の決まりで回す）と、計測の表示。
 //! 設定の「計測を表示」で、1 フレームの時間（画面を組む時間）と、値を変えてから各解析の結果までの時間を出す
 
 use super::*;
-pub(super) use lensbench_gui_run::pace::{
-    coarse_args, has_coarse, request_args, Coarse, DocTiming, Grid, LIGHT_MS, SETTLE,
+pub(super) use lensbench_gui_model::pace::{
+    auto_points, coarse_args, has_coarse, request_args, took, Coarse, DocTiming, Grid, LIGHT_MS,
+    SETTLE,
 };
 
 /// 系を読んだ後に、どの解析を計算し直すか（結果の無い解析はいつも計算する）
@@ -86,12 +87,17 @@ impl Core {
     }
 
     /// 前回の本来の格子の結果（下書きを出している間は、その前の本来の結果）
-    pub(super) fn full_result(&self, id: u64) -> Option<&Value> {
+    fn full_result(&self, id: u64) -> Option<&Value> {
         let r = self.d.results.get(&id)?;
         match r.coarse.shown {
             Some(_) => r.prev.as_ref(),
             None => r.value.as_ref(),
         }
+    }
+
+    /// 前回の本来の格子の結果にある、自動の点数（[`auto_points`]）
+    pub(super) fn points(&self, id: u64, cmd: &str) -> Option<u64> {
+        auto_points(cmd, self.full_result(id)?)
     }
 
     /// 同じ解析の前回の結果の計算時間 [ms]（結果が無ければ None）
@@ -105,7 +111,7 @@ impl Core {
         has_coarse(&cfg.cmd)
             && Self::analysis_params(cfg, self.ana_conds(cfg), self.cutoff())
                 .ok()
-                .and_then(|p| coarse_args(&cfg.cmd, p.as_object()?, self.full_result(id)))
+                .and_then(|p| coarse_args(&cfg.cmd, p.as_object()?, || self.points(id, &cfg.cmd)))
                 .is_some()
     }
 }
@@ -190,14 +196,8 @@ pub(super) fn frame_ms(ctx: &egui::Context) -> Option<f32> {
 
 /// 解析の計測の 1 行（計算の時間と、値を変えてから結果までの時間）
 pub(super) fn result_line(r: &AnaRes) -> String {
-    if let Some(ms) = r.coarse.shown {
-        return trf("Coarse grid in {} ms", &[&fmt_num(ms.round())]);
-    }
-    match r.latency {
-        Some(l) => trf(
-            "Computed in {} ms, {} ms after the change",
-            &[&fmt_num(r.ms.round()), &fmt_num(l.round())],
-        ),
-        None => trf("Computed in {} ms", &[&fmt_num(r.ms.round())]),
+    match r.coarse.shown {
+        Some(ms) => took(ms, None, true),
+        None => took(r.ms, r.latency, false),
     }
 }

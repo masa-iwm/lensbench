@@ -12,7 +12,8 @@
 //! - 絞りのスライダーの目盛り（[`iris`]）、動きのスライダーの目盛りと、文書ごとの動き・絞りの位置（[`position`]）
 //! - 図に重ねる状態（[`overlay`]）、2D の図に出すもの（[`show2`]）
 //! - 構造の木の物への操作（[`node`]）
-//! - 注意の一覧（[`notices`]）
+//! - 注意の一覧（[`notices`]）、誤りの案内と操作の履歴（[`status`]）
+//! - 値を動かしている間に、どの解析をいつ・どの格子で回すか（[`pace`]）
 //! - 光束の組（[`beams`]）、光源（[`lights`]）、表面の仕上げ（[`finish`]）、コーティングなどの定義（[`definitions`]）
 //! - レンズデータの表（[`lens_data`]）
 //! - 状態の表（[`state_table`]）
@@ -50,6 +51,7 @@ pub mod node;
 pub mod notices;
 pub mod nsc;
 pub mod overlay;
+pub mod pace;
 pub mod panel;
 pub mod plane;
 pub mod position;

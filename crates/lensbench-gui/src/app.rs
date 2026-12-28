@@ -722,12 +722,11 @@ impl Core {
                 }
                 let mut args = timing::request_args(&cfg.cmd, &mut p);
                 let coarse = coarse
-                    && timing::coarse_args(&cfg.cmd, &args, self.full_result(id)).is_some_and(
-                        |a| {
+                    && timing::coarse_args(&cfg.cmd, &args, || self.points(id, &cfg.cmd))
+                        .is_some_and(|a| {
                             args = a;
                             true
-                        },
-                    );
+                        });
                 let mut r = AnalyzeReq::new(cfg.cmd.clone(), args);
                 r.args.remove("cmd");
                 self.call(Tag::Analyze(id), Call::Analyze(Box::new(r)));
