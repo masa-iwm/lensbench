@@ -96,13 +96,9 @@ pub(crate) fn refine_interp(
             // 瞳の半分以上で補間が効かない（格子の面など、OPD が格子の線ごとに折れる系）:
             // 全区間の確かめを省き、すべて直接追跡にする
             ip.w.fill(f64::NAN);
+            ip.masked = true;
         } else if nb > 0 {
-            let bad: Vec<(usize, usize)> = interp_errors(s, field, wi, &ip, 1)?
-                .into_iter()
-                .filter(|&(_, _, e)| e > tol.mask_tol)
-                .map(|(ix, iy, _)| (ix, iy))
-                .collect();
-            ip.mask_cells(&bad);
+            ip.mask_steps(s, field, wi, tol.mask_tol)?;
         }
         return Ok(ip);
     }
@@ -338,6 +334,8 @@ pub(crate) struct PupilInterp {
     pub(super) w: Vec<f64>,
     /// 格子の向きの組
     pub(crate) fr: MtfFrame,
+    /// 段差のある区間を直接追跡に回した（[`refine_interp`]）
+    masked: bool,
 }
 
 pub(super) const LAG: usize = 6;
@@ -357,6 +355,7 @@ impl PupilInterp {
             x0,
             w: vec![f64::NAN; m * m],
             fr: *fr,
+            masked: false,
         };
         let idx: Vec<usize> = (0..m * m).filter(|&i| ip.sampled(i)).collect();
         let px: Vec<f64> = idx.iter().map(|&i| ip.node(i).0).collect();
@@ -368,6 +367,59 @@ impl PupilInterp {
             }
         }
         Ok(ip)
+    }
+
+    /// 同じ細かさの、組 fr の向きの格子（[`mtf_interp`] の格子から）。格子点の OPD は今の格子の補間で求め、補間できない点
+    /// （円の外の足の点・けられの縁・段差の近く）だけを追う。直接追跡に回す区間のある系は、その区間が格子の向きで
+    /// 変わるので、全区間の中点で確かめ直す
+    pub(super) fn turned(
+        &self,
+        s: &System,
+        field: FieldSel,
+        w: usize,
+        fr: &MtfFrame,
+    ) -> Result<PupilInterp> {
+        let mut ip = PupilInterp {
+            w: vec![f64::NAN; self.w.len()],
+            fr: *fr,
+            ..*self
+        };
+        if self.masked && self.w.iter().all(|v| v.is_nan()) {
+            // すべて直接追跡にする系
+            return Ok(ip);
+        }
+        let idx: Vec<usize> = (0..ip.w.len()).filter(|&i| ip.sampled(i)).collect();
+        let (u, v): (Vec<f64>, Vec<f64>) = idx.iter().map(|&i| ip.node(i)).unzip();
+        // 正規化瞳の点を、今の格子の座標に（どちらの組も直交する単位ベクトル）
+        let g = self.fr;
+        let (x, y): (Vec<f64>, Vec<f64>) = (u.iter().zip(&v))
+            .map(|(&u, &v)| {
+                let (px, py) = fr.pupil_xy(u, v);
+                (px * g.s[0] + py * g.s[1], px * g.t[0] + py * g.t[1])
+            })
+            .unzip();
+        let mut o = vec![f64::NAN; idx.len()];
+        eval_into(self, &x, &y, &mut o);
+        lensbench_core::par::check_cancel()?;
+        fill_direct(s, field, w, fr, &u, &v, &mut o)?;
+        for (&i, o) in idx.iter().zip(o) {
+            ip.w[i] = o;
+        }
+        if self.masked {
+            ip.mask_steps(s, field, w, T.interp_mask_tol)?;
+        }
+        Ok(ip)
+    }
+
+    /// 全区間の中点で補間と直接追跡の差が tol [波] を超える区間を、直接追跡に回す
+    fn mask_steps(&mut self, s: &System, field: FieldSel, w: usize, tol: f64) -> Result<()> {
+        let bad: Vec<(usize, usize)> = interp_errors(s, field, w, self, 1)?
+            .into_iter()
+            .filter(|&(_, _, e)| e > tol)
+            .map(|(ix, iy, _)| (ix, iy))
+            .collect();
+        self.mask_cells(&bad);
+        Ok(())
     }
 
     /// 格子点 i の座標
@@ -457,6 +509,7 @@ impl PupilInterp {
     /// 区間 (ix, iy)（[-1, 1] を区切った区間の番号）の 4 隅の格子点を NaN にする（補間させず直接追跡させる）
     fn mask_cells(&mut self, cells: &[(usize, usize)]) {
         let pad = LAG / 2;
+        self.masked |= !cells.is_empty();
         for &(ix, iy) in cells {
             for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
                 let (gx, gy) = (pad + ix + dx, pad + iy + dy);

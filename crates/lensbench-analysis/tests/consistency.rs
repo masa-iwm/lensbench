@@ -364,6 +364,34 @@ fn clipped_pupil_mtf_interp_matches_direct() {
     assert!(d < 1e-9, "{d:e}");
 }
 
+/// 球欠と子午に当たる瞳の向きが直交しない系（tests/refs/Z2）の回折 MTF は、1 つの補間の格子を両方の向きに置き直しても、
+/// 全部の点の直接追跡と同じ。FFT の道も片方の向きずつ求めて、直接の求積と瞳の標本の細かさの差で合う
+#[test]
+fn skewed_mtf_from_one_grid_matches_direct() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let opt = LoadOptions {
+        catalog_dirs: vec![root.join("tests/glass")],
+        ..Default::default()
+    };
+    let s = zmx::load_with(&root.join("tests/refs/Z2/system.zmx"), &opt).unwrap();
+    let freqs = [0.0, 10.0, 20.0, 40.0];
+    for f in (0..s.fields.len()).map(FieldSel::Index) {
+        let mtf = |m| analysis::mtf_with(&s, f, Waves::One(0), Some(128), &freqs, m).unwrap();
+        let direct = mtf(analysis::MtfMethod::Direct);
+        for (m, tol) in [
+            // 128 区間の格子の補間の誤差（向きごとに追った格子でも 9e-9）
+            (analysis::MtfMethod::Interp, 2e-8),
+            (analysis::MtfMethod::Fft, 5e-3),
+        ] {
+            let a = mtf(m);
+            for k in 0..freqs.len() {
+                let d = [a.tan[k] - direct.tan[k], a.sag[k] - direct.sag[k]];
+                assert!(d.iter().all(|d| d.abs() < tol), "{f:?} {m:?} {k} {d:?}");
+            }
+        }
+    }
+}
+
 /// 超広角の系（tests/aim_wide/W2）の視野 4 は瞳が切れていて、区間の中にも通らない点がある。補間・直接追跡とも周波数 0 の
 /// MTF が 1（前は光量を区間の長さの和にしていて、補間で 0.994 だった）
 #[test]

@@ -192,7 +192,7 @@ pub(super) fn autocorr_at(r: &[C64], s: f64) -> C64 {
 }
 
 /// 1 波長の複素 OTF を FFT の自己相関で求める（[`MtfMethod::Fft`]）。返す値は [`wave_otf`] と同じ形。
-/// 瞳の標本の OPD は [`PupilInterp`] の補間。球欠は行ごと、子午は列ごとの 1 次元の自己相関の和で、
+/// only の向きだけなら、もう一方は 0。瞳の標本の OPD は [`PupilInterp`] の補間。球欠は行ごと、子午は列ごとの 1 次元の自己相関の和で、
 /// 周波数のずれ（標本の間隔の非整数倍）は自己相関を 4 点で補間する
 #[allow(clippy::too_many_arguments)]
 pub(super) fn wave_otf_fft(
@@ -200,13 +200,13 @@ pub(super) fn wave_otf_fft(
     field: FieldSel,
     wi: usize,
     n: usize,
-    first: Option<PupilInterp>,
+    ip: &PupilInterp,
     freqs: &[f64],
+    only: Option<usize>,
     amp: Option<&FrameAmp>,
     fr: &MtfFrame,
 ) -> Result<WaveOtf> {
     let jm = fr.jacobian(s, field, wi)?;
-    let ip = mtf_interp(s, field, wi, n, fr, first)?;
     let lam = s.wave(wi).mm();
     // 瞳の標本（直径 ns 点、区間の中心）。円の縁は中心が内側かどうかで 0・1 にする（面積の割合を振幅にすると
     // 縁どうしの重なりが割合の積になって h に比例してずれる）。補間との差は ns² に反比例
@@ -301,32 +301,38 @@ pub(super) fn wave_otf_fft(
     };
     let l = (2 * ns).next_power_of_two();
     // 球欠: 行（s の向き）の自己相関、子午: 列（t の向き）
-    let rs = row_autocorr(ns, l, |ks, b| {
-        fill(ks.len(), b, &|k, j| (ks.start + k) * ns + j)
-    })?;
-    let rt = if axis_symmetric(&jm, &ip) && amp.is_none_or(|a| a.rotationally_symmetric()) {
-        rs.clone()
-    } else {
+    let along_s = || {
+        row_autocorr(ns, l, |ks, b| {
+            fill(ks.len(), b, &|k, j| (ks.start + k) * ns + j)
+        })
+    };
+    let along_t = || {
         row_autocorr(ns, l, |ks, b| {
             fill(ks.len(), b, &|k, j| j * ns + ks.start + k)
-        })?
+        })
+    };
+    let sym = axis_symmetric(&jm, ip) && amp.is_none_or(|a| a.rotationally_symmetric());
+    let (rs, rt) = match only {
+        _ if sym => {
+            let r = along_s()?;
+            (Some(r.clone()), Some(r))
+        }
+        Some(0) => (Some(along_s()?), None),
+        Some(_) => (None, Some(along_t()?)),
+        None => (Some(along_s()?), Some(along_t()?)),
     };
     drop(wv);
-    let (mut sag, mut tan) = (Vec::new(), Vec::new());
-    let (sx, _) = pupil_shift(&jm, lam, 0);
-    let (_, sy) = pupil_shift(&jm, lam, 1);
-    for &f in freqs {
-        let (dx, dy) = (sx * f, sy * f);
-        sag.push(if dx.abs() < 2.0 {
-            autocorr_at(&rs, dx / h)
-        } else {
-            zero
-        });
-        tan.push(if dy.abs() < 2.0 {
-            autocorr_at(&rt, dy / h)
-        } else {
-            zero
-        });
-    }
+    // only でない向きは 0 のまま
+    let otf = |r: &Option<Vec<C64>>, shift: f64| -> Vec<C64> {
+        let at = |f: f64| match r {
+            Some(r) if (shift * f).abs() < 2.0 => autocorr_at(r, shift * f / h),
+            _ => zero,
+        };
+        freqs.iter().map(|&f| at(f)).collect()
+    };
+    let (sag, tan) = (
+        otf(&rs, pupil_shift(&jm, lam, 0).0),
+        otf(&rt, pupil_shift(&jm, lam, 1).1),
+    );
     Ok((sag, tan, (e0, e0)))
 }

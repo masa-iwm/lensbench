@@ -427,37 +427,6 @@ fn wave_otf(
     fr: &MtfFrame,
     auto_n: Option<usize>,
 ) -> Result<(WaveOtf, usize)> {
-    // 球欠と子午に当たる瞳の向きが直交しない（J が歪んでいる）なら、向きごとの組で求めて合わせる
-    if let Some(frs) = fr.split() {
-        let one = |d: usize| {
-            wave_otf(
-                s,
-                field,
-                wi,
-                n,
-                freqs,
-                method,
-                Some(d),
-                extra,
-                &frs[d],
-                auto_n,
-            )
-        };
-        return match only {
-            Some(d) => one(d),
-            None => {
-                let ((sag, _, es), n0) = one(0)?;
-                let ((_, tan, et), n1) = one(1)?;
-                Ok(((sag, tan, (es.0, et.1)), n0.max(n1)))
-            }
-        };
-    }
-    // 瞳の振幅（アポダイゼーション・膜・偏光）。どこでも 1 なら None（前と同じ計算）
-    let wa = FrameAmp {
-        a: WaveAmp::new(s, field, wi, extra)?,
-        fr: *fr,
-    };
-    let amp = (!wa.a.is_uniform()).then_some(&wa);
     let auto = n.is_none();
     // auto_n: 自動の点数を呼ぶ側が決めたもの（焦点の掃引で、点ごとに点数が変わって瞳の点の並びが変わらないよう、
     // 掃引の点の最大にそろえる。[`crate::sweep::through_focus_mtf`]）
@@ -469,20 +438,72 @@ fn wave_otf(
         || method == MtfMethod::Auto && auto && n > T.auto_fft_n && freqs.len() >= T.auto_fft_freqs;
     // 配列を取る前にメモリの予算と比べる（確保に失敗して落ちる代わりに誤りで返す）
     lensbench_core::mem::need(wave_bytes(n, fft), &format!("MTF pupil sampling {n}"))?;
-    if fft {
-        return Ok((wave_otf_fft(s, field, wi, n, first, freqs, amp, fr)?, n));
+    // 補間の格子: 求積の点数と同じくらいの細かさ（6 点補間の誤差は h^6 で小さい）
+    let grid = |fr: &MtfFrame, first| match method {
+        MtfMethod::Direct => Ok(None),
+        _ if freqs.is_empty() => Ok(None),
+        _ => mtf_interp(s, field, wi, n, fr, first).map(Some),
+    };
+    let amp = WaveAmp::new(s, field, wi, extra)?;
+    let one = |fr: &MtfFrame, ip: Option<PupilInterp>, only: Option<usize>| {
+        frame_otf(
+            s,
+            field,
+            wi,
+            n,
+            auto,
+            freqs,
+            fft,
+            only,
+            amp,
+            fr,
+            ip.as_ref(),
+        )
+    };
+    // 球欠と子午に当たる瞳の向きが直交しない（J が歪んでいる）なら、向きごとの組で求めて合わせる
+    let otf = match (fr.split(), only) {
+        (None, _) => one(fr, grid(fr, first)?, only)?,
+        (Some(frs), Some(d)) => one(&frs[d], grid(&frs[d], None)?, only)?,
+        // 両方なら、1 つの格子を両方の向きに置き直す（追跡がほぼ 1 度で済む。像面をずらす掃引では歪みがずれごとに
+        // 変わるので、格子まで歪みに合わせると、ずれによらない光線の表（[`lensbench_core::focus`]）に当たらない）
+        (Some(frs), None) => {
+            let ip = grid(fr, first)?;
+            let turned = |d: usize| {
+                let ip = ip.as_ref().map(|ip| ip.turned(s, field, wi, &frs[d]));
+                one(&frs[d], ip.transpose()?, Some(d))
+            };
+            let ((sag, _, es), (_, tan, et)) = (turned(0)?, turned(1)?);
+            (sag, tan, (es.0, et.1))
+        }
+    };
+    Ok((otf, n))
+}
+
+/// 組 fr の向きの複素 OTF（[`wave_otf`]）。n は求積の点数（auto は自動で決めたもの）、ip は補間の格子（無ければ直接追跡）
+#[allow(clippy::too_many_arguments)]
+fn frame_otf(
+    s: &System,
+    field: FieldSel,
+    wi: usize,
+    n: usize,
+    auto: bool,
+    freqs: &[f64],
+    fft: bool,
+    only: Option<usize>,
+    amp: WaveAmp,
+    fr: &MtfFrame,
+    ip: Option<&PupilInterp>,
+) -> Result<WaveOtf> {
+    // 瞳の振幅（アポダイゼーション・膜・偏光）。どこでも 1 なら None（前と同じ計算）
+    let wa = FrameAmp { a: amp, fr: *fr };
+    let amp = (!wa.a.is_uniform()).then_some(&wa);
+    if let (true, Some(ip)) = (fft, ip) {
+        return wave_otf_fft(s, field, wi, n, ip, freqs, only, amp, fr);
     }
     let jm = fr.jacobian(s, field, wi)?;
     let lam = s.wave(wi).mm();
-    // 補間の格子: 求積の点数と同じくらいの細かさ（6 点補間の誤差は h^6 で小さい）
-    let ip = match method {
-        MtfMethod::Auto | MtfMethod::Interp if !freqs.is_empty() => {
-            Some(mtf_interp(s, field, wi, n, fr, first)?)
-        }
-        _ => None,
-    };
     // 軸上の回転対称な系（格子の OPD が対称で、瞳の縮尺が x・y で同じ）なら子午は球欠と同じ
-    let sym = ip.as_ref().is_some_and(|ip| axis_symmetric(&jm, ip))
+    let sym = ip.is_some_and(|ip| axis_symmetric(&jm, ip))
         && amp.is_none_or(|a| a.rotationally_symmetric());
     // only の向きだけ求める（もう一方は 0 のまま。対称なら球欠を求めて子午に写す）
     let dirs: &[usize] = match (sym, only) {
@@ -506,9 +527,9 @@ fn wave_otf(
     // - 自動の点数なら、周波数・向きごとにずらしの位相差の傾きで点数を減らす（[`shift_points`]）
     // 和はその点数での瞳の光量（[`lens_area`]）で割り、光量は単位円の面積 π とする（点数による縁の誤差を
     // 打ち消し、周波数 0 で 1）
-    let all_finite = ip.as_ref().is_some_and(|ip| ip.all_finite());
+    let all_finite = ip.is_some_and(|ip| ip.all_finite());
     let (gls, nks, e0): (Vec<(usize, LensGl)>, Vec<usize>, f64) = if all_finite {
-        let ip = ip.as_ref().expect("pupil sampled above");
+        let ip = ip.expect("pupil sampled above");
         let nks: Vec<usize> = jobs
             .iter()
             .map(|&(k, dir)| {
@@ -542,7 +563,7 @@ fn wave_otf(
         let mut e0 = 0.0;
         for r0 in (0..nr).step_by(rows_per) {
             let (t0, u0, w0) = lens_rows(&gl, r0..(r0 + rows_per).min(nr));
-            let o0 = opd_at(s, field, wi, fr, ip.as_ref(), &u0, &t0)?;
+            let o0 = opd_at(s, field, wi, fr, ip, &u0, &t0)?;
             for i in 0..t0.len() {
                 let ok = o0[i].is_finite();
                 if ok {
@@ -559,23 +580,20 @@ fn wave_otf(
         if ok0.iter().any(|&v| !v)
             && clipped_area(s, field, wi, fr, &gl, &ok0)? > T.clip_area * std::f64::consts::PI
         {
-            return Ok((
-                clipped_otf(
-                    s,
-                    field,
-                    wi,
-                    ip.as_ref(),
-                    n,
-                    &jm,
-                    lam,
-                    freqs,
-                    sym,
-                    amp,
-                    fr,
-                    auto && n >= T.shift_min_n,
-                )?,
+            return clipped_otf(
+                s,
+                field,
+                wi,
+                ip,
                 n,
-            ));
+                &jm,
+                lam,
+                freqs,
+                sym,
+                amp,
+                fr,
+                auto && n >= T.shift_min_n,
+            );
         }
         (vec![(n, gl)], vec![n; jobs.len()], e0)
     };
@@ -601,7 +619,7 @@ fn wave_otf(
             (true, None) => e0 / lens_area(gl),
             (true, Some(a)) => e0 / amp_area(gl, a),
         };
-        if let Some(ip) = &ip {
+        if let Some(ip) = ip {
             if ey == 0.0 || ex == 0.0 {
                 let r = shifted_rows(s, field, wi, ip, gl, d, (dx, dy), (ex, ey), amp)?;
                 return Ok(r * scale);
@@ -622,8 +640,8 @@ fn wave_otf(
             xb[i] = x - 0.5 * dx;
             yb[i] = y - 0.5 * dy;
         }
-        let a = opd_at(s, field, wi, fr, ip.as_ref(), &xa, &ya)?;
-        let b = opd_at(s, field, wi, fr, ip.as_ref(), &xb, &yb)?;
+        let a = opd_at(s, field, wi, fr, ip, &xa, &ya)?;
+        let b = opd_at(s, field, wi, fr, ip, &xb, &yb)?;
         weigh(amp, &mut w, &xa, &ya, &xb, &yb);
         acc += phasor_sum(&a, &b, &w);
         Ok(acc * scale)
@@ -668,7 +686,7 @@ fn wave_otf(
             tan[k] = acc;
         }
     }
-    Ok(((sag, tan, e0), n))
+    Ok((sag, tan, e0))
 }
 
 /// 波長 wave の回折限界の遮断周波数 [cycles/mm]（瞳を 2 だけずらす周波数）。子午・球欠は既定の向き
@@ -760,7 +778,7 @@ pub fn mtf_with(
 }
 
 /// [`mtf_with`] で、only Some(0) なら球欠、Some(1) なら子午だけを求める（もう一方の値は使えない。評価関数の
-/// 片方の向きの項用。けられのある系・FFT では両方求める）
+/// 片方の向きの項用。けられのある系では両方求める）
 #[doc(hidden)]
 pub fn mtf_only(
     s: &System,
