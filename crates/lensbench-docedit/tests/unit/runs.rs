@@ -162,6 +162,25 @@ fn applied_results_revert_from_the_last() {
     assert!(doc_ops::apply(&d2, &ops).unwrap() == d0);
 }
 
+/// フォーカスの動きは文書に 1 つなので、「適用済み」は最後に入れたフォーカスカーブだけ。戻せば前のものに戻る
+#[test]
+fn only_the_last_focus_curve_is_marked_as_applied() {
+    let mut r = R::default();
+    let a = done(&mut r, RunKind::FocusCurve, 1);
+    let b = done(&mut r, RunKind::FocusCurve, 2);
+    let (d0, d1, d2) = (doc(1.0, 2.0), doc(1.5, 2.0), doc(1.5, 3.0));
+    r.applied(a, d0, None);
+    r.settle(&d1);
+    assert!(r.applied_text(a).unwrap().1 && r.applied_text(b).is_none());
+    r.applied(b, d1.clone(), None);
+    r.settle(&d2);
+    let (t, on) = r.applied_text(a).unwrap();
+    assert!(!on && t.contains(&format!("#{b}")), "{t}");
+    assert!(r.applied_text(b).unwrap().1);
+    r.follow(&d1);
+    assert!(r.applied_text(a).unwrap().1);
+}
+
 #[test]
 fn the_base_is_the_document_and_the_open_state() {
     let v = GuiView::default();

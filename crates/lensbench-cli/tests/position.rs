@@ -200,6 +200,39 @@ fn cli(args: &[&str]) -> (bool, Value, String) {
     )
 }
 
+/// 絞りごとの性能の表は、絞りの位置や状態の開口を開放とみなしたことを言う。開放を丸めて書いた F 値は開放のまま
+#[test]
+fn the_iris_table_says_what_it_takes_as_fully_open() {
+    let mut p = p17();
+    let sv = doc(&p, None);
+    let table = |sv: &Session| {
+        let q = json!({ "cmd": "iris-table", "quantity": "spot", "points": 2, "figure": true });
+        call(sv, "analyze", q)
+    };
+    let said = |v: &Value| v["warnings"].to_string().contains("iris position is set");
+    let v = table(&sv);
+    let open = v["open"].as_f64().unwrap();
+    assert!(!said(&v) && v.get("state").is_none(), "{v}");
+    call(&sv, "motion_at", json!({ "at": { "iris": open * 2.0 } }));
+    let v = table(&sv);
+    assert!(said(&v), "{}", v["warnings"]);
+    near(&v["open"], &json!(open * 2.0), "open");
+
+    // 絞った開口を書いた状態。開口を書かない状態では言わない
+    let wide = doc(&p, Some("wide"));
+    let v = table(&wide);
+    assert!(v.get("state").is_none(), "{v}");
+    let states = p["states"].as_array_mut().unwrap();
+    let mut s = states[0].clone();
+    s["name"] = json!("stopped");
+    s["system"]["aperture"] = json!({ "type": "fnum", "value": open * 3.0 });
+    states.push(s);
+    let v = table(&doc(&p, Some("stopped")));
+    assert_eq!(v["state"], "stopped", "{v}");
+    near(&v["open_without_state"], &json!(open), "without");
+    assert!(v["figure"].to_string().contains("stopped"), "{v}");
+}
+
 #[test]
 fn the_command_line_takes_the_iris_for_every_kind_of_file() {
     // .zmx（像側 F 値 5）

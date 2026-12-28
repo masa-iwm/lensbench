@@ -4,7 +4,7 @@ use lensbench_analysis::figure::overlay::Overlay;
 use lensbench_analysis::figure::{Figure, Image, Layer, Row, Series, Stroke, Text};
 
 use lensbench_analysis::figure::overlay::*;
-use lensbench_analysis::figure::{Axis, Colormap, FigureCx, Key, Panel, Tone, View};
+use lensbench_analysis::figure::{Axis, Colormap, FigureCx, Key, Panel, Tick, Tone, View};
 
 fn fig(curves: &[(&str, Stroke)]) -> Figure {
     let mut p = Panel::new(Axis::new(Text::raw("x")), Axis::new(Text::raw("y")));
@@ -217,4 +217,48 @@ fn a_table_with_several_columns_gets_a_difference_row() {
     assert_eq!(r.label.english(), "Difference from B");
     let cells = std::iter::once(&r.value).chain(&r.more).map(Text::english);
     assert_eq!(cells.collect::<Vec<_>>(), ["+0.5", "—", "-2.0"]);
+}
+
+/// 何の線・目盛りかを書いた図は、並びの順でなく、同じ物どうしを重ねる（今の図に無い物は重ねない）
+#[test]
+fn named_curves_and_ticks_meet_their_own_kind() {
+    let make = |ids: &[&str]| {
+        let at: Vec<f64> = (0..ids.len()).map(|k| k as f64).collect();
+        let ticks = at.iter().zip(ids).map(|(&at, id)| Tick {
+            at,
+            label: Text::raw(*id),
+            id: id.to_string(),
+        });
+        let axis = Axis::new(Text::raw("F")).ticks(ticks.collect());
+        let value = |id: &str| id.len() as f64;
+        let mut a = Panel::new(Axis::new(Text::raw("x")), Axis::new(Text::raw("y")));
+        for (k, id) in ids.iter().enumerate() {
+            let y = [value(id), value(id)];
+            let s = Series::xy(Text::raw(*id), Tone::Index(k), &[0.0, 1.0], &y);
+            a.series.push(s.id(id.to_string()));
+        }
+        let y: Vec<f64> = ids.iter().map(|id| value(id)).collect();
+        let mut b = Panel::new(axis.clone(), Axis::new(Text::raw("y")));
+        b.series = vec![Series::xy(Text::raw("best"), Tone::Index(0), &at, &y)];
+        let im = Image::from_rows(&at, &[0.0, 1.0], &[y.clone(), y]).unwrap();
+        let c = Panel::image(axis, Axis::new(Text::raw("y")), im);
+        let views = [a, b, c].map(View::single).to_vec();
+        Figure::new(Text::raw("t"), &FigureCx::default(), views)
+    };
+    let now = make(&["open", "F/16", "F/5.6"]);
+    let old = make(&["open", "F/8", "F/16"]);
+    let p = now.overlay(&old, &Overlay::Prev);
+    let s = &p.views[0].panels[0].series[3..];
+    let got: Vec<_> = s.iter().map(|s| (s.id.as_str(), s.tone)).collect();
+    assert_eq!(got, [("open", Tone::Index(0)), ("F/16", Tone::Index(1))]);
+    let s = &p.views[1].panels[0].series;
+    assert_eq!(s[1].points, [[0.0, 4.0], [1.0, 4.0]]);
+    // 比べる相手: 合わない線は数を言い、列の違う色の図は引かない
+    let o = now.overlay(&old, &Overlay::Other(Text::raw("B")));
+    assert_eq!(o.views[0].panels[0].series.len(), 5);
+    assert!(o.warnings[0].english().starts_with("1 curves of B"));
+    let last = o.views.last().unwrap();
+    assert!(last.panels[0].image.is_none(), "{:?}", last.notes);
+    let same = now.overlay(&now, &Overlay::Other(Text::raw("B")));
+    assert!(same.views.last().unwrap().panels[0].image.is_some());
 }

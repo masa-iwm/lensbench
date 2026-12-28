@@ -2856,6 +2856,22 @@ Iris slider	絞りのつまみ
 Fully open	開放
 Add as a state	状態に足す
 Stop the system down with a slider, without changing the document	文書を変えずに、スライダーで絞る
+# 絞りごとの性能（iris-table）の欄・結果の表
+Where it is	今の位置
+Best fully open, then fixed	開放でいちばん良い位置に固定
+Best for each F-number	F 値ごとにいちばん良い位置
+RMS spot radius	RMS スポット半径
+Frequency unit	周波数の単位
+Unit of the shift	ずらしの単位
+F-number fully open	開放の F 値
+State whose aperture is taken as fully open	開口を開放とみなした状態
+F-number without the state	状態を当てない F 値
+By F-number	F 値ごと
+Usable field	使える像高
+Best position at the center	中心がいちばん良くなる位置
+Focus movement from fully open	開放からの焦点移動
+Field unit	視野の単位
+Fully open at {}: {} is taken as fully open	{} で開放です（{} は開放とみなしました）
 Fully open at {}: this system does not reach {}	{} で開放です（{} にはなりません）
 This system has no F-number (afocal)	このシステムには F 値がありません（アフォーカル）
 Add a state with this aperture (and the vignetting factors and Gaussian apodization that go with it). Automatic clear semi-diameters and solves that depend on the aperture follow the stopped-down rays there	この開口（と、それに合わせたケラレ係数・ガウスのアポダイゼーション）の状態を足す。足した状態の自動のクリア半径と、開口で変わるソルブは、絞った光線に合わせて決まる
@@ -2992,6 +3008,11 @@ Close {}	{} を閉じる
 {} changed	変えた設定 {} 個
 ({} s left)	（残り {} 秒）
 Add at least one lens to swap	差し替えるレンズを 1 つ以上足してください
+The slider position ({}) is not used: this runs with the values of the states. To work at this position, press Add as a state first	スライダーの位置（{}）は使わず、それぞれの状態の値で計算します。この位置で計算するには、先に「状態に足す」を押してください
+The slider position ({}) is not used: this runs with the values of the state {}. To work at this position, press Add as a state first	スライダーの位置（{}）は使わず、状態 {} の値で計算します。この位置で計算するには、先に「状態に足す」を押してください
+Choose a value	値を選ぶ
+{} object distances not solved	{} 個の物体距離が解けず
+Replaced by #{}	#{} で置き換え
 Applied	適用済み
 Apply the result	結果の適用
 Best merit	最良のメリットファンクション

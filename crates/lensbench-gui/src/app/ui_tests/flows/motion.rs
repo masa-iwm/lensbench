@@ -195,3 +195,82 @@ fn flow_removing_a_moved_group_tells_the_motion() {
     let texts = d.texts();
     assert!(texts.iter().any(|t| t.contains(want)), "{texts:?}");
 }
+
+/// 位置を当てたまま最適化を始めると、使わない位置と計算する状態をカードに出す。適用の断りは下の行にも出る。
+/// ほかの窓では、当てている位置が読める
+#[test]
+fn flow_running_at_a_position_says_what_it_leaves_out() {
+    use lensbench_docedit::runs::RunKind;
+    let mut d = zoom("motion_run");
+    d.type_into("Zoom: Focal length", 0, "15");
+    d.settle_rest();
+    let c = &d.app().c;
+    let t = c.d.doc.truth_ref();
+    let v = json!({});
+    let at = &c.d.pos.at;
+    let says = |k| at.left_out(t, k, &v, None);
+    let text = says(RunKind::Optimize).unwrap();
+    assert!(
+        text.contains("Zoom 15 mm") && text.contains("Base"),
+        "{text}"
+    );
+    assert!(says(RunKind::Zoom).is_some() && says(RunKind::Nsc).is_none());
+    assert_eq!(at.summary(t).as_deref(), Some("Zoom 15 mm"));
+    // 変数の無い最適化でも、始めた位置を実行に残す
+    d.h.state_mut().c.start_run(
+        RunKind::Optimize,
+        Ok(json!({ "terms": ["efl=30"], "vars": [] })),
+        false,
+    );
+    d.settle_rest();
+    let runs = &d.app().c.d.p.runs;
+    assert_eq!(
+        runs.shown(RunKind::Optimize).unwrap().left_out,
+        Some(text.clone())
+    );
+    assert!(d.texts().contains(&text), "{:?}", d.texts());
+    // 状態の値に戻して始めれば出さない
+    d.press("State values");
+    d.settle_rest();
+    d.h.state_mut().c.start_run(
+        RunKind::Optimize,
+        Ok(json!({ "terms": ["efl=30"], "vars": [] })),
+        false,
+    );
+    d.settle_rest();
+    let runs = &d.app().c.d.p.runs;
+    assert_eq!(runs.shown(RunKind::Optimize).unwrap().left_out, None);
+}
+
+/// 再生の間に元に戻すと、再生が止まって戻した文書が画面に出る
+#[test]
+fn undo_stops_the_playback() {
+    let mut d = zoom("motion_undo");
+    let doc = d.doc();
+    d.h.state_mut().c.set_param("d1.t".into(), 40.5);
+    d.settle_rest();
+    assert!(d.doc() != doc);
+    d.press_play("Zoom: Play back and forth");
+    assert!(d.app().c.d.pos.play.is_some());
+    d.h.state_mut().c.msgs.push(Msg::Undo(true, 1));
+    d.h.step();
+    d.h.step();
+    assert!(d.app().c.d.pos.play.is_none());
+    d.settle_rest();
+    assert!(d.doc() == doc, "not undone");
+}
+
+/// 動きを作った後でレンズが変わっていれば、足す状態の名前は位置の数でなく実際の焦点距離
+#[test]
+fn a_state_from_an_outdated_motion_is_named_by_its_focal_length() {
+    let mut d = zoom("motion_outdated");
+    d.type_into("Zoom: Focal length", 0, "15");
+    d.settle_rest();
+    // 見本の表の焦点距離は作り物で、レンズの焦点距離と違う
+    let notes = d.app().c.d.pos.at.notes.join(" ");
+    assert!(notes.contains("the focal length is"), "{notes}");
+    d.press("Add as a state");
+    d.settle_rest();
+    let name = d.doc().states.last().unwrap().name.clone();
+    assert!(name.ends_with("mm") && name != "15mm", "{name}");
+}

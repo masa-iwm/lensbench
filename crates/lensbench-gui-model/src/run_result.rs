@@ -235,6 +235,21 @@ pub fn applies_itself(r: &Run) -> bool {
     r.kind == RunKind::Optimize && done && unapplied(r)
 }
 
+/// 終わったが、一部が解けていないときの知らせ（履歴の行・カードの一番上に注意の色で出す）
+pub fn incomplete(r: &Run) -> Option<String> {
+    match &r.result.result {
+        Some(RunResult::FocusCurve(f)) if f.skipped > 0 => {
+            Some(trf("{} object distances not solved", &[&f.skipped]))
+        }
+        _ => None,
+    }
+}
+
+/// 終わった実行の知らせ: 計算に使わなかったスライダーの位置と、解けなかった分
+pub fn heads(r: &Run) -> impl Iterator<Item = String> + '_ {
+    r.left_out.clone().into_iter().chain(incomplete(r))
+}
+
 /// [`unapplied`] の実行の結果の一番上に出す文
 pub fn unapplied_text() -> &'static str {
     tr("Not applied yet: the system still has the values from before this run")

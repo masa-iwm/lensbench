@@ -94,7 +94,7 @@ impl Sheet for VarSheet<'_> {
         match col {
             0 => {
                 let c = Cell::list(v.name.clone(), self.names.clone(), true)
-                    .hint("G2.shift")
+                    .hint(tr("Choose a value"))
                     .tip(match self.doc.and_then(|d| super::starts(d, &v.name)) {
                         Some(s) => format!("{}\n{s}", pp::param_desc(&v.name)),
                         None => pp::param_desc(&v.name),

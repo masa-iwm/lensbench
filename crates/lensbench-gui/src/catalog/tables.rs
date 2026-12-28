@@ -63,6 +63,7 @@ impl Browser {
             s.bar_width + s.bar_inner_margin + s.bar_outer_margin + 2.0
         };
         let table_h = (ui.available_height() - 22.0 - gap).max(0.0);
+        let widths = LensCol::widths(&cols, ui.available_width(), ui.spacing().item_spacing.x);
         let out = egui::ScrollArea::horizontal()
             .id_salt("lens_table_h")
             .show(ui, |ui| {
@@ -76,8 +77,8 @@ impl Browser {
                     .min_scrolled_height(0.0)
                     .sense(Sense::click_and_drag());
                 tb = nav.table(tb);
-                for c in &cols {
-                    tb = tb.column(Column::initial(c.width()).at_least(36.0).clip(true));
+                for w in widths {
+                    tb = tb.column(Column::initial(w).at_least(36.0).clip(true));
                 }
                 tb.header(22.0, |mut h| {
                     for &c in &cols {

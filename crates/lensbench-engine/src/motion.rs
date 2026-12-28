@@ -16,6 +16,7 @@ use std::collections::BTreeMap;
 use lensbench_core::error::{code, Error};
 use lensbench_core::param::{Kind, Param};
 use lensbench_core::pchip::Pchip;
+use lensbench_core::text::fmt_sig;
 use lensbench_core::System;
 use lensbench_design::dls_spec::{fill_ranges, ImageMerit, Reference, VarSpec};
 use lensbench_optim::{ParaxQ, Problem, Var};
@@ -276,7 +277,7 @@ pub fn motion_from_states(
                 "states {} and {} are at the same position ({}); choose the states or another axis",
                 names[i],
                 names[j],
-                at[i].map_or("infinity".into(), |x| x.to_string())
+                at[i].map_or("∞".into(), |x| x.to_string())
             )));
         }
     }
@@ -926,6 +927,13 @@ fn motion_drift(src: &Source, c: &SysSpec) -> lensbench_core::Result<Vec<String>
             let keys: Vec<&str> = table.keys().map(String::as_str).collect();
             let now = src.moved_values(&spec, &doc, &keys)?;
             let nth = names.iter().position(|n| *n == k.state);
+            // 位置そのものの違い（what は量の名前）
+            let place = |what: &str, a: String, b: String| {
+                format!(
+                    "motion {} no longer matches state {} ({what}, table / state: {} / {}). Make the motion again from the states to update it",
+                    m.name, k.state, a, b
+                )
+            };
             let mut off: Vec<String> = Vec::new();
             for ((n, t), v) in table.iter().zip(now) {
                 // 取り込んだファイルの中の値は、状態が書いた値から
@@ -942,23 +950,13 @@ fn motion_drift(src: &Source, c: &SysSpec) -> lensbench_core::Result<Vec<String>
                 }
             }
             // 位置そのもの（レンズの形が変わると、表の値が同じでも焦点距離が変わる）
-            let q = match m.axis {
-                MotionAxis::Efl => Some(ParaxQ::Efl),
-                MotionAxis::Pmag => Some(ParaxQ::Pmag),
-                MotionAxis::ObjectDistance | MotionAxis::Free => None,
-            };
-            if let (Some(q), Some(at), true) = (q, k.at, off.is_empty()) {
+            if let (Some((q, what)), Some(at), true) = (parax_of(m.axis), k.at, off.is_empty()) {
                 let s = src
                     .with_project(doc.clone())
                     .ok_or_else(|| bad("not a project file".into()))?;
                 let v = q.value(&s.open(&spec)?.system);
                 if !same(v, at, 10.0 * at.abs()) {
-                    off.push(format!(
-                        "{} {} / {}",
-                        q.name(),
-                        text(Some(at)),
-                        text(Some(v))
-                    ));
+                    out.push(place(what, text(Some(at)), text(Some(v))));
                 }
             } else if m.axis == MotionAxis::ObjectDistance {
                 let (a, b) = (k.at, doc.object_distance);
@@ -967,7 +965,7 @@ fn motion_drift(src: &Source, c: &SysSpec) -> lensbench_core::Result<Vec<String>
                     (a, b) => a.is_some() != b.is_some(),
                 };
                 if differ {
-                    off.push(format!("object_distance {} / {}", text(a), text(b)));
+                    out.push(place("object distance", text(a), text(b)));
                 }
             }
             if !off.is_empty() {
@@ -997,9 +995,37 @@ fn motion_drift(src: &Source, c: &SysSpec) -> lensbench_core::Result<Vec<String>
     Ok(out)
 }
 
+/// 位置の数がレンズの近軸の値である動きの、その値と名前
+fn parax_of(axis: MotionAxis) -> Option<(ParaxQ, &'static str)> {
+    match axis {
+        MotionAxis::Efl => Some((ParaxQ::Efl, "focal length")),
+        MotionAxis::Pmag => Some((ParaxQ::Pmag, "magnification")),
+        MotionAxis::ObjectDistance | MotionAxis::Free => None,
+    }
+}
+
+/// 位置の数と、その位置を当てた系の値が、これより違えば知らせる（割合。表の点の間の補間の違いより大きく取る）
+const OFF: f64 = 2e-3;
+
+/// 動き m の位置 at を当てた系 s の焦点距離・倍率が、位置の数と違えば、その値と注意の文
+pub(crate) fn off_axis(s: &System, m: &Motion, at: Option<f64>) -> Option<(f64, String)> {
+    let ((q, what), at) = (parax_of(m.axis)?, at?);
+    let v = q.value(s);
+    let off = v.is_finite() && (v - at).abs() > OFF * at.abs();
+    off.then(|| {
+        let t = format!(
+            "at position {} of motion {}, the {what} is {}. Either the motion only interpolates between the states, or the lens changed after it was made: make it again from the states, correcting the points between them, to update it",
+            fmt_sig(at, 6),
+            m.name,
+            fmt_sig(v, 6)
+        );
+        (v, t)
+    })
+}
+
 /// 位置の表示
 pub(crate) fn text(at: Option<f64>) -> String {
-    at.map_or("infinity".into(), |x| match x != 0.0 && x.abs() < 1e-3 {
+    at.map_or("∞".into(), |x| match x != 0.0 && x.abs() < 1e-3 {
         true => format!("{x:.6e}"),
         false => format!("{x:.6}"),
     })

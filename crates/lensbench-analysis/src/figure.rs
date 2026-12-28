@@ -246,6 +246,9 @@ pub struct Series {
     /// どの結果の線か（重ねた線だけ Now でない）
     #[serde(skip_serializing_if = "is_now")]
     pub layer: Layer,
+    /// 何の線か（F 値など、設定で並びの変わる線だけ）。2 つ目の結果は、並びの順や色でなくこれの同じ線に重ねる
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub id: String,
 }
 
 /// 読む図の記述で省いた項目（凡例には出す）
@@ -259,6 +262,7 @@ impl Default for Series {
             legend: true,
             dots: false,
             layer: Layer::default(),
+            id: String::new(),
         }
     }
 }
@@ -278,6 +282,7 @@ impl Series {
             legend: true,
             dots: false,
             layer: Layer::Now,
+            id: String::new(),
         }
     }
 
@@ -304,6 +309,12 @@ impl Series {
     /// 点の印で描く
     pub fn dots(mut self) -> Series {
         self.dots = true;
+        self
+    }
+
+    /// 何の線か（[`Series::id`]）
+    pub fn id(mut self, id: String) -> Series {
+        self.id = id;
         self
     }
 
@@ -354,6 +365,9 @@ pub struct Axis {
 pub struct Tick {
     pub at: f64,
     pub label: Text,
+    /// 何の目盛りか（[`Series::id`] と同じ。設定で並びの変わる目盛りだけ）。2 つ目の結果の点・色の図は、これの同じ所と比べる
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub id: String,
 }
 
 impl Axis {
@@ -375,6 +389,11 @@ impl Axis {
     pub fn unit(mut self, u: impl Into<String>) -> Axis {
         self.unit = u.into();
         self
+    }
+
+    /// 値 v にいちばん近い名前の目盛り（数の目盛りの軸では None）
+    pub fn nearest_tick(&self, v: f64) -> Option<&Tick> {
+        (self.ticks.iter()).min_by(|a, b| (a.at - v).abs().total_cmp(&(b.at - v).abs()))
     }
 
     /// 軸の単位: カーソルの値の単位と、軸の名前の [ ] の中（名前にだけ単位を書く軸もある）
@@ -920,6 +939,7 @@ impl Figure {
                 .map(|k| Tick {
                     at: k.at,
                     label: t(&k.label),
+                    ..k.clone()
                 })
                 .collect(),
             ..a.clone()

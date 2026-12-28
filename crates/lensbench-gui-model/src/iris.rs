@@ -120,12 +120,21 @@ pub fn label(f: f64) -> String {
     format!("F/{}", fmt_sig(f, 4))
 }
 
-/// 開放で止まっているときの断り
-pub fn clamped_note(i: &Iris, asked: f64) -> Option<String> {
-    i.clamped.then(|| {
-        trf(
+/// 開放で止まっているか、頼んだ値を開放とみなしたときの断り
+pub fn clamped_note(i: &Iris, f: f64) -> Option<String> {
+    let (open, asked) = (label(i.open), label(f));
+    if i.clamped {
+        return Some(trf(
             "Fully open at {}: this system does not reach {}",
-            &[&label(i.open), &label(asked)],
+            &[&open, &asked],
+        ));
+    }
+    // 丸めて書いた開放の値は、開放に寄せる（今の答えがまだ前の値のものでも、頼んだ値だけで決まる）
+    let rounded = lensbench_core::iris::Stopped::of(i.open, f).f_number == i.open;
+    (rounded && open != asked).then(|| {
+        trf(
+            "Fully open at {}: {} is taken as fully open",
+            &[&open, &asked],
         )
     })
 }

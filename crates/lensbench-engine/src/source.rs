@@ -31,6 +31,8 @@ pub struct FileSource<'a> {
     cur: Option<&'a System>,
     /// serve で絞りの位置を当てているとき: 絞りが開放の cur（マルチコンフィグの表はここから引く）と、引いた系を絞る口
     open: Option<(&'a System, Stop<'a>)>,
+    /// serve で当てている絞りの F 値（CLI は `c.at` に入っている）
+    iris: Option<f64>,
     /// serve で読んだときの検出器（標準の経路・状態のときのショートカット。CLI は None）
     detector: Option<Arc<Option<serde_json::Value>>>,
     src: std::sync::OnceLock<Result<Arc<Source>>>,
@@ -44,6 +46,7 @@ impl<'a> FileSource<'a> {
             replay,
             cur: None,
             open: None,
+            iris: None,
             detector: None,
             src: Default::default(),
         }
@@ -57,14 +60,16 @@ impl<'a> FileSource<'a> {
             replay: Some(replay),
             cur: Some(cur),
             open: None,
+            iris: None,
             detector: None,
             src: std::sync::OnceLock::from(Ok(src)),
         }
     }
 
-    /// 絞りが開放の系 s と、そこから引いた系を絞る口 f を持たせる
-    pub(crate) fn with_open(mut self, s: &'a System, f: Stop<'a>) -> Self {
+    /// 絞りが開放の系 s と、そこから引いた系を F 値 iris（当てていなければ None）に絞る口 f を持たせる
+    pub(crate) fn with_open(mut self, s: &'a System, iris: Option<f64>, f: Stop<'a>) -> Self {
         self.open = Some((s, f));
+        self.iris = iris;
         self
     }
 
@@ -476,6 +481,34 @@ impl lensbench_analysis::Source for FileSource<'_> {
     fn motions(&self) -> Result<Vec<(String, Option<f64>)>> {
         let (moves, _) = lensbench_project::motions::split_iris(&self.c.at)?;
         Ok(moves.into_iter().map(|m| (m.name, m.at)).collect())
+    }
+    fn iris(&self) -> Result<Option<f64>> {
+        let (_, iris) = lensbench_project::motions::split_iris(&self.c.at)?;
+        Ok(self.iris.or(iris))
+    }
+    fn f_number_without_state(&self) -> Result<Option<f64>> {
+        if !self.is_project() {
+            return Ok(None);
+        }
+        let (src, name) = (self.src()?, self.c.state.as_deref());
+        let own = (src.project().into_iter().flat_map(|p| &p.states))
+            .any(|s| Some(s.name.as_str()) == name && s.system.contains_key("aperture"));
+        if !own {
+            return Ok(None);
+        }
+        let c = SysSpec {
+            state: None,
+            at: self.positions(None, true)?,
+            ..self.c.clone()
+        };
+        // 状態を当てないと組めない文書もある（そのときは比べる値が無いだけ）
+        let Ok((mut s, _, faces)) = crate::load::load_source_faces(src, &c) else {
+            return Ok(None);
+        };
+        if let Some(r) = self.replay {
+            s = r(s, &faces, true, "no state", &mut Vec::new())?;
+        }
+        Ok(lensbench_core::iris::f_number(&s))
     }
     fn project_text(&self) -> Result<Option<String>> {
         if !self.is_project() {

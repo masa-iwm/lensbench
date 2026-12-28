@@ -561,6 +561,7 @@ pub fn focus_curve(
             at.len(),
         ));
     }
+    let skipped = at.len() - good.len();
     let at: Vec<Option<f64>> = good.iter().map(|&k| at[k]).collect();
     let rows: Vec<Vec<Solved>> = (rows.into_iter())
         .map(|r| {
@@ -684,6 +685,7 @@ pub fn focus_curve(
         curves,
         zoom_spread,
         notes,
+        skipped,
     })
 }
 
@@ -948,7 +950,7 @@ fn remarks(
     });
     if first.aperture.0 != ApertureKind::Float && hi > lo * (1.0 + 1e-3) {
         notes.push(format!(
-            "the stop radius changes from {lo:.4} to {hi:.4} mm with the focus, because the aperture is not given by the stop size; choose the aperture type float to keep the stop as in a real lens"
+            "the stop radius changes from {lo:.4} to {hi:.4} mm with the focus, because the aperture is not given by the stop size; choose the aperture type Float by stop size (float) to keep the stop as in a real lens"
         ));
     }
     notes

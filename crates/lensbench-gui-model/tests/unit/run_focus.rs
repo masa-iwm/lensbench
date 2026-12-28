@@ -103,7 +103,7 @@ fn view(zooms: &[Option<f64>]) -> FocusView {
     serde_json::from_value(
         json!({"motion": motion("focus", "focus"), "moved": ["G2.shift"],
         "zoom": null, "curves": zooms.iter().map(curve).collect::<Vec<_>>(),
-        "zoom_spread": spread, "notes": []}),
+        "zoom_spread": spread, "skipped": 0, "notes": []}),
     )
     .unwrap()
 }

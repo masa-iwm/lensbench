@@ -365,13 +365,19 @@ pub fn cands(sys: &Sys, set: Set) -> Vec<Cand> {
 
 /// 候補の (名前, 説明) の全部
 pub fn names(sys: &Sys, set: Set) -> Vec<(String, String)> {
+    // 自動の玉の名前（`lens1`）は、同じ玉・群のブロックの名前（`L1`）があれば並べない
+    let twice = |u: &String| {
+        let same = |a: &AutoLens| a.once && a.auto == *u && sys.units.contains(&a.block);
+        sys.autos.iter().any(same)
+    };
+    let units = || sys.units.iter().filter(|u| !twice(u));
     let mut v: Vec<String> = Vec::new();
     if let Set::Swap { gaps } = set {
         let mut out: Vec<(String, String)> = gaps
             .iter()
             .map(|(id, d)| (format!("{id}.t"), d.clone()))
             .collect();
-        for u in &sys.units {
+        for u in units() {
             for k in unit_kinds(set) {
                 let n = format!("{u}.{k}");
                 let d = param_desc(&n);
@@ -399,7 +405,7 @@ pub fn names(sys: &Sys, set: Set) -> Vec<(String, String)> {
             v.extend(super::var_names::motion_names(id, *place, *shift));
         }
     }
-    for u in &sys.units {
+    for u in units() {
         for k in unit_kinds(set) {
             v.push(format!("{u}.{k}"));
         }

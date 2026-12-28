@@ -137,6 +137,12 @@ pub struct IrisTableOut {
     pub threshold: Option<f64>,
     /// 開放の F 値
     pub open: f64,
+    /// 選んだ状態の開口を開放とみなしたとき、その状態の名前
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<String>,
+    /// state のとき、状態を当てない系の F 値
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub open_without_state: Option<f64>,
     /// 正規化視野
     pub h: Vec<f64>,
     /// 視野の値
@@ -441,6 +447,18 @@ impl Analysis for IrisTable {
         };
         let asked = p.f_numbers.as_deref().unwrap_or_default();
         let list = columns(open, asked)?;
+        let mut without_state = None;
+        if let Some(src) = cx.source {
+            if src.iris()?.is_some() {
+                warn(
+                    open,
+                    &["the iris position is set, so this F-number is taken as fully open; return the iris to fully open to start from there".into()],
+                );
+            } else if let Some(f) = src.f_number_without_state()? {
+                without_state = (f < open * (1.0 - 1e-6)).then_some(f);
+            }
+        }
+        let state = without_state.and_then(|_| cx.source?.state());
         for &f in asked {
             if Stopped::of(open, f).clamped {
                 warn(f, &[format!("brighter than fully open at F/{open:.4}")]);
@@ -538,6 +556,8 @@ impl Analysis for IrisTable {
             shift_unit: s.image_unit().to_string(),
             threshold,
             open,
+            state,
+            open_without_state: without_state,
             field_value: h.iter().map(|&x| ax.value(s, x)).collect(),
             field_unit: field_unit(s),
             h,
@@ -563,6 +583,14 @@ mod tests {
             columns(2.0, &[8.0, 1.4, 2.0, 4.0]).unwrap(),
             [2.0, 4.0, 8.0]
         );
+        // 開放を丸めて書いた値は開放。別の F 値は残す
+        assert_eq!(
+            columns(5.25338, &[5.2534, 5.25, 8.0]).unwrap(),
+            [5.25338, 8.0]
+        );
+        assert!(!Stopped::of(5.25338, 5.25).clamped);
+        assert!(Stopped::of(1.814, 1.8).clamped);
+        assert_eq!(columns(1.95, &[2.0]).unwrap(), [2.0]);
         assert!(columns(2.0, &[0.0]).is_err());
     }
 

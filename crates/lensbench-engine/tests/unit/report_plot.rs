@@ -130,6 +130,7 @@ fn images_bars_and_named_ticks() {
         Axis::new(Text::raw("s")).ticks(vec![Tick {
             at: 1.0,
             label: Text::raw("Sum&"),
+            ..Tick::default()
         }]),
         Axis::new(Text::raw("v")),
     );

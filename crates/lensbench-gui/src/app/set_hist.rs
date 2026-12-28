@@ -104,6 +104,8 @@ impl Core {
     /// n 段元に戻す（back）・やり直す（Ctrl+Z・Ctrl+Y、編集メニューの一覧）。設定の段はその場で、文書の段は
     /// [`Core::undo_doc`] で戻す（1 回で動かせるのは文書の 1 つの層の中まで）
     pub(super) fn undo(&mut self, back: bool, n: usize) {
+        // 再生が続くと、戻した文書の計算が後回しになって画面に出ない
+        self.d.pos.play = None;
         if self.put_off(super::params::PutOff::Undo(back, n)) {
             return;
         }

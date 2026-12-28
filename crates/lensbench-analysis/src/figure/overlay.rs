@@ -17,18 +17,63 @@ pub enum Overlay {
     Other(Text),
 }
 
-/// 線の見分けの鍵（名前・色・線の種類・点の印）と、同じ鍵の何本目か
+/// 線の見分けの鍵（名前・色・線の種類・点の印。何の線かを書いた線は、名前と色の代わりにそれ）と、同じ鍵の何本目か
 fn keys(series: &[Series]) -> Vec<(String, usize)> {
     let mut seen: Vec<String> = Vec::new();
     series
         .iter()
         .map(|s| {
-            let k = format!("{:?}|{:?}|{:?}|{}", s.name, s.tone, s.stroke, s.dots);
+            let k = match s.id.as_str() {
+                "" => format!("{:?}|{:?}|{:?}|{}", s.name, s.tone, s.stroke, s.dots),
+                id => format!("#{id}|{:?}|{}", s.stroke, s.dots),
+            };
             let n = seen.iter().filter(|x| **x == k).count();
             seen.push(k.clone());
             (k, n)
         })
         .collect()
+}
+
+/// 2 つ目の結果の線 theirs を、今の線 now に合わせる: 何の線かを書いた線は、同じ線の色にする。今の図に無ければ None
+fn paired(theirs: &Series, now: &[Series]) -> Option<Series> {
+    let mut s = theirs.clone();
+    if !s.id.is_empty() {
+        s.tone = now.iter().find(|n| n.id == s.id)?.tone;
+    }
+    Some(s)
+}
+
+/// 何の目盛りかを書いた 2 つの横軸で、相手の位置 → 今の位置（今の軸に無い目盛りは None）。書いていない軸なら None
+fn tick_moves(now: &Axis, theirs: &Axis) -> Option<Vec<(f64, Option<f64>)>> {
+    let named = |a: &Axis| !a.ticks.is_empty() && a.ticks.iter().all(|t| !t.id.is_empty());
+    if !named(now) || !named(theirs) {
+        return None;
+    }
+    let to = |id: &str| now.ticks.iter().find(|t| t.id == id).map(|t| t.at);
+    Some(theirs.ticks.iter().map(|t| (t.at, to(&t.id))).collect())
+}
+
+/// 相手のグラフ op の線を、今のグラフ p の線の色と目盛りに合わせたもの（合う線・点の無いものは除く）と、除いた線の数
+fn aligned(p: &Panel, op: &Panel) -> (Vec<Series>, usize) {
+    let moves = tick_moves(&p.x, &op.x);
+    let mut out = Vec::new();
+    for s in &op.series {
+        let Some(mut s) = paired(s, &p.series) else {
+            continue;
+        };
+        if let Some(m) = &moves {
+            s.points = (s.points.iter())
+                .filter_map(|q| Some([m.iter().find(|x| x.0 == q[0])?.1?, q[1]]))
+                .collect();
+            s.points.sort_by(|a, b| a[0].total_cmp(&b[0]));
+        }
+        if s.points.is_empty() && moves.is_some() {
+            continue;
+        }
+        out.push(s);
+    }
+    let lost = op.series.len() - out.len();
+    (out, lost)
 }
 
 /// 比べる相手の線の種類（今の線と見分ける。実線は点線、破線・点線は一点鎖線）
@@ -276,7 +321,14 @@ fn image_views(v: &mut View, ov: &View, name: &Text) -> [View; 2] {
         }
         dp.series.clear();
         dp.bars.clear();
-        match diff_image(a, b) {
+        // 並びの違う列どうしは引かない
+        let moved = tick_moves(&dp.x, &op.x)
+            .is_some_and(|m| m.len() != dp.x.ticks.len() || m.iter().any(|x| Some(x.0) != x.1));
+        let d = match moved {
+            true => Err(Text::new("The columns differ")),
+            false => diff_image(a, b),
+        };
+        match d {
             Ok(im) => dp.image = Some(im),
             Err(why) => {
                 dp.image = None;
@@ -385,22 +437,23 @@ impl Figure {
                     continue;
                 }
                 let now = keys(&p.series);
+                let (theirs, lost) = aligned(p, op);
                 let add: Vec<Series> = match name {
-                    None => op
-                        .series
-                        .iter()
+                    None => theirs
+                        .into_iter()
                         .map(|s| Series {
                             name: Text::new(BEFORE),
                             stroke: Stroke::Dotted,
                             legend: !keyed,
                             layer: Layer::Prev,
-                            ..s.clone()
+                            ..s
                         })
                         .collect(),
                     Some(name) => {
-                        let theirs = keys(&op.series);
+                        missing += lost;
+                        let theirs_keys = keys(&theirs);
                         let mut out = Vec::new();
-                        for (s, k) in op.series.iter().zip(&theirs) {
+                        for (s, k) in theirs.iter().zip(&theirs_keys) {
                             if !now.contains(k) {
                                 missing += 1;
                                 continue;

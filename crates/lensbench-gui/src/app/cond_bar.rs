@@ -159,6 +159,14 @@ impl Core {
         if fields {
             self.conds_chip(ui, 0);
         }
+        self.window_positions(ui);
+    }
+
+    /// 別の窓の、当てている動きと絞りの位置（スライダーは本体の帯だけにある）
+    pub(super) fn window_positions(&self, ui: &mut Ui) {
+        if let Some(t) = self.d.pos.at.summary(self.d.doc.truth_ref()) {
+            ui.weak(t);
+        }
     }
 
     /// 別の窓の計算中の輪

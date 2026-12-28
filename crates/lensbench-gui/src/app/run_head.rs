@@ -155,10 +155,7 @@ impl Core {
         } else {
             None
         };
-        if r.applied.is_some() {
-            let t = RichText::new(tr("Applied")).small();
-            ui.label(t.color(theme::ok(ui.visuals())));
-        }
+        super::run_ui::applied_mark(ui, runs, no);
         self.msgs.extend(act.filter(|_| !fresh).map(Msg::Run));
     }
 

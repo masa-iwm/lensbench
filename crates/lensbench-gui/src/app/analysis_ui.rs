@@ -159,6 +159,7 @@ impl Core {
         // 設定のオブジェクトの引数（とそのファイル）は下の欄（JSON を読む）で
         let keep = ana_params::shown_args(&cfg.cmd, &all, sel, fig, |n| {
             object.is_some_and(|o| o.covers(n))
+                || ana_params::unused(&cfg.cmd, n, |k| cfg.args.get(k).cloned())
         });
         // 干渉縞の光束は文書の状態・光束から選ぶ欄に、GUI が既定で足す周波数は欄の薄い字に
         let mut own = beams::arm_specs(&cfg.cmd, &all, self.d.doc.truth_ref());
@@ -415,12 +416,13 @@ impl Core {
         });
         // 別の窓には条件の帯が無いので、題の行の下に札を並べる（設定を開いている間、視野・波長は設定の中）
         let conds = layout::takes_sel(&cfg.cmd) && cfg.pin.is_none() && !cfg.args_open;
-        if self.in_window && (conds || self.has_state_chip()) {
+        if self.in_window && (conds || self.has_state_chip() || self.d.pos.at.on()) {
             ui.horizontal_wrapped(|ui| {
                 self.state_chip(ui, "window_state");
                 if conds {
                     self.conds_chip(ui, id);
                 }
+                self.window_positions(ui);
             });
         }
         ui.separator();

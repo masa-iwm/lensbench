@@ -351,6 +351,7 @@ fn figure(o: &StateCompareOut, fx: &FigureCx) -> Option<Figure> {
         let ticks = ticks.map(|(&at, c)| Tick {
             at,
             label: title(c),
+            ..Tick::default()
         });
         let mut p = Panel::new(
             Axis::new(Text::new("State")).ticks(ticks.collect()),

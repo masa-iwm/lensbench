@@ -1,5 +1,5 @@
 use super::*;
-use lensbench_analysis::figure::{Axis, Key, Overlay, Row, Text as T};
+use lensbench_analysis::figure::{Axis, Key, Overlay, Row, Text as T, Tick};
 
 /// 字は 1 字 6×12 点とみる
 fn m(t: &str, _: Font) -> V2 {
@@ -151,6 +151,26 @@ fn the_pointer_reads_values() {
     // 右半分だけに拡大すると、画像も右半分だけを置く
     let half = Zoom::from([(0, [0.5, 1.5, -0.5, 1.5])]);
     assert_eq!(drawn(&f, &look, &half).images[0].part, [0.5, 0.0, 0.5, 1.0]);
+}
+
+/// 名前の目盛りの軸では、番号でなくいちばん近い目盛りの名前と、そこの値を読む
+#[test]
+fn the_pointer_reads_named_ticks() {
+    let ticks = ["F/2", "F/4", "F/8"].iter().enumerate();
+    let ticks = ticks.map(|(k, t)| Tick {
+        at: k as f64,
+        label: T::raw(*t),
+        ..Default::default()
+    });
+    let axis = Axis::default().ticks(ticks.collect());
+    let mut p = Panel::new(axis, Axis::default());
+    p.series = vec![line("best", &[[0.0, 0.0], [1.0, 0.5], [2.0, 0.7]])];
+    let (f, look) = (fig(vec![p], 1), Look::default());
+    let d = drawn(&f, &look, &Zoom::new());
+    let at = d.graphs[0].at([1.2, 0.3]);
+    let t = texts(&plot(&f, &look).readout(&d, at, v2(400.0, 300.0), &mut m));
+    assert!(t.iter().any(|x| x == "F/4"), "{t:?}");
+    assert!(t.iter().any(|x| x == "best 0.5"), "{t:?}");
 }
 
 /// 長い題は「·」で 2 行に、字の列は幅で折り、入らない分は … に

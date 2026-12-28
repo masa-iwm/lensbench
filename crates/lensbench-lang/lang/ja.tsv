@@ -4868,7 +4868,7 @@ at {}, the thickness after surface {k} is negative ({t:.4} mm), so the elements 
 at {}, between two points of the table: the {} is {m:.3e}, but {b:.3e} at the best focus ({more})	{}（表の点の間）で {} が {m:.3e} ですが、一番よいピントでは {b:.3e} です（{more}）
 add more zoom positions	ズームの位置を増やしてください
 add more object distances	物体距離を増やしてください
-the stop radius changes from {lo:.4} to {hi:.4} mm with the focus, because the aperture is not given by the stop size; choose the aperture type float to keep the stop as in a real lens	開口を絞りの大きさで決めていないので、フォーカスで絞りの半径が {lo:.4} から {hi:.4} mm まで変わります。実物のレンズのように絞りを保つには、開口の種類を float にしてください
+the stop radius changes from {lo:.4} to {hi:.4} mm with the focus, because the aperture is not given by the stop size; choose the aperture type Float by stop size (float) to keep the stop as in a real lens	開口を絞りの大きさで決めていないので、フォーカスで絞りの半径が {lo:.4} から {hi:.4} mm まで変わります。実物のレンズのように絞りを保つには、開口の種類を「絞りの径で決まる」（float）にしてください
 # 絞りごとの性能の表（iris-table）
 F-numbers of the columns (fully open and the next five full stops if omitted). An F-number brighter than fully open becomes fully open	列の F 値（省くと開放と、その後の整数段 5 つ）。開放より明るい F 値は開放にする
 Value of the cells: mtf (default; the diffraction MTF of mtf-field, the lower of tangential and sagittal), spot (the RMS spot radius of rms) or illumination (the relative illumination of relative-illumination)	セルの値: mtf（デフォルト。mtf-field の回折 MTF の、タンジェンシャルとサジタルの低い方）、spot（rms の RMS スポット半径）、illumination（relative-illumination の相対照度）
@@ -4891,6 +4891,10 @@ nyquist needs a project with a detector with a sensor at the image	nyquist に�
 {name} must be more than 0 ({x})	{name} は 0 より大きくしてください（{x}）
 F-number {f} must be more than 0	F 値 {f} は 0 より大きくしてください
 threshold must be a number	threshold は数で書いてください
+the iris position is set, so this F-number is taken as fully open; return the iris to fully open to start from there	絞りの位置を当てているので、この F 値を開放とみなしています。本当の開放から始めるには、絞りを開放に戻してください
+Fully open: {}	開放: {}
+Fully open: {}, the aperture of the state {} ({} without the state)	開放: {}（状態「{}」の開口。状態を当てなければ {}）
+The columns differ	列が違います
 best focus: {w}	ベストフォーカス: {w}
 F/{f:.2}: {n}	F/{f:.2}: {n}
 Performance for each F-number	絞りごとの性能
@@ -4943,6 +4947,11 @@ no change of the values holds the size and the focus	量をどう変えても、
 not solved in {ITERS} steps	{ITERS} 回の反復で解けませんでした
 {}: the surface has no circular aperture	{}: 面に円の開口がありません
 changes made after loading (set, edit) are not in the document, so they were not used	読み込んだ後の変更（set・edit）は文書に無いので、使いませんでした
+focal length	焦点距離
+magnification	倍率
+object distance	物体距離
+motion {} no longer matches state {} ({what}, table / state: {} / {}). Make the motion again from the states to update it	動き {} が状態 {} と合わなくなりました（{what}、表 / 状態: {} / {}）。状態から動きを作り直すと直ります
+at position {} of motion {}, the {what} is {}. Either the motion only interpolates between the states, or the lens changed after it was made: make it again from the states, correcting the points between them, to update it	位置 {}（動き {}）での {what} は {} です。状態の間を補間しただけの動きか、動きを作った後でレンズが変わっています。間の点を直す設定で、状態から作り直すと合います
 motion {} no longer matches state {} (table / state: {}). Make the motion again from the states to update it	動き {} が状態 {} と合わなくなりました（表 / 状態: {}）。状態から動きを作り直すと直ります
 motion {} can't move {} (set by a solve or a pickup). Remove the solve or the pickup, or take the value out of the motion	動き {} は {} を動かせません（ソルブかピックアップで決まるため）。ソルブ・ピックアップを外すか、動きからその値を外してください
 motion {} doesn't have {}, which the states set to other values. Make the motion again from the states to add them	動き {} の表に無い {} が、状態では別の値です。状態から動きを作り直すと入ります

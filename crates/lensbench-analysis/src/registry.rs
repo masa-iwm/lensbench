@@ -159,6 +159,14 @@ pub trait Source {
     fn motions(&self) -> Result<Vec<(String, Option<f64>)>> {
         Ok(Vec::new())
     }
+    /// 系を絞ってある F 値（絞りの位置）。当てていなければ None
+    fn iris(&self) -> Result<Option<f64>> {
+        Ok(None)
+    }
+    /// 選んだ状態が開口を書き換えているとき、状態を当てない系の F 値。書き換えていなければ None
+    fn f_number_without_state(&self) -> Result<Option<f64>> {
+        Ok(None)
+    }
     /// 系の hash（系ファイルの形の。結果・書き出しの provenance に刻む）
     fn system_hash(&self, s: &System) -> Result<String>;
 }

@@ -401,6 +401,8 @@ pub struct FocusView {
     pub curves: Vec<FocusCurve>,
     /// 同じ物体距離での、群の移動のズームによる違いの最大 [mm]（量ごと。ズームの動きがあるときだけ）
     pub zoom_spread: BTreeMap<String, f64>,
+    /// 解けないので表から外した物体距離の数
+    pub skipped: usize,
     /// 注意
     pub notes: Vec<String>,
 }

@@ -581,3 +581,17 @@ fn near_glasses_show_the_same_differences_as_the_replace_list() {
     assert_eq!(near(&l, 1)[..2], swaps.rows[0].cells()[3..]);
     assert_eq!(near(&l, 0)[..2], ["+0.00001", "-0.02"]);
 }
+
+/// 幅が足りなければ、焦点距離の列まで入るように品番の列を詰める。足りていれば変えない
+#[test]
+fn narrow_lists_keep_the_focal_length_in_view() {
+    let full: Vec<f32> = LensCol::ALL.iter().map(|c| c.width()).collect();
+    let of = |room: f32| LensCol::widths(&LensCol::ALL, room, 8.0);
+    assert_eq!(of(600.0), full);
+    let w = of(190.0);
+    assert_eq!(w[0] + 8.0 + w[1] + 8.0, 190.0, "{w:?}");
+    assert_eq!(w[1..], full[1..]);
+    // 詰めるのは決まった幅まで
+    let least = of(50.0);
+    assert_eq!((least[0], &least[1..]), (80.0, &full[1..]));
+}

@@ -1,5 +1,24 @@
 //! 解析の引数の欄の短い名前（訳の鍵）
 
+use crate::i18n::n_;
+
+/// 選択肢の表示（訳の鍵、計算の側の選択肢と同じ順。無ければ値のまま出す）
+pub(super) fn choice_labels(cmd: &str, name: &str) -> Vec<&'static str> {
+    match (cmd, name) {
+        ("iris-table", "quantity") => vec![
+            n_("MTF"),
+            n_("RMS spot radius"),
+            n_("Relative illumination"),
+        ],
+        ("iris-table", "focus") => vec![
+            n_("Where it is"),
+            n_("Best fully open, then fixed"),
+            n_("Best for each F-number"),
+        ],
+        _ => Vec::new(),
+    }
+}
+
 /// 解析の引数の短い名前（日本語の鍵）。`cmd` ごとに違うものを先に
 pub(super) fn analysis_label(cmd: &str, name: &str) -> Option<&'static str> {
     Some(match (cmd, name) {

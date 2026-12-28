@@ -193,6 +193,17 @@ fn an_added_state_holds_every_value_of_the_position() {
         set["L1"]["surface_edits"],
         json!([{ "surface": 0, "set": { "c": 0.021 } }, { "surface": 1, "set": { "semi": 5.0 } }])
     );
+    // 位置の数と違う焦点距離は、名前にはその値、見出しには位置の数
+    let held = json!({ "at": { "zoom": 20.0 }, "iris": null, "actual": { "zoom": 20.4567 },
+        "at_notes": ["motion zoom can't move d2.t, G2.shift (set by a solve)"] });
+    at.read(&held);
+    assert_eq!(at.lines(&p)[0].1, "20 mm");
+    assert_eq!(at.state_name(&p, |_| false), "20.457mm");
+    assert!(
+        at.notes[0].contains("d2 Thickness, G2 Shift (set"),
+        "{:?}",
+        at.notes
+    );
     // tele から: 群の移動のピックアップを外し、偏心の x は残す
     read(&mut at, "tele", 20.0);
     let ops = at.state_ops(&p, Some("tele"), "m", &no).unwrap();

@@ -45,7 +45,7 @@ impl Sheet for VarSheet<'_> {
         match col {
             0 => {
                 let c = Cell::list(v.name.clone(), self.names.clone(), true)
-                    .hint("G2.shift")
+                    .hint(tr("Choose a value"))
                     .tip(pp::param_desc(&v.name));
                 pp::flagged(c, self.sys, At::Param, &v.name)
             }

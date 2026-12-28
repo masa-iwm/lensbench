@@ -88,5 +88,20 @@ fn reads_the_answer() {
         clamped_note(&i, 2.0).as_deref(),
         Some("Fully open at F/5: this system does not reach F/2")
     );
+    // 開放を丸めて頼んだときも、開放に寄せたことを出す。同じ字の値と、開放より暗い値には出さない
+    let i = Iris {
+        open: 4.98,
+        f_number: 4.98,
+        clamped: false,
+        ..i
+    };
+    assert_eq!(
+        clamped_note(&i, 5.0).as_deref(),
+        Some("Fully open at F/4.98: F/5 is taken as fully open")
+    );
+    assert_eq!(
+        (clamped_note(&i, 4.98), clamped_note(&i, 5.6)),
+        (None, None)
+    );
     assert_eq!(Iris::read(&json!({ "iris": null })), None);
 }

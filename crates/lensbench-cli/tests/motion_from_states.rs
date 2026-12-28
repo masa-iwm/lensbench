@@ -229,7 +229,46 @@ fn a_written_motion_warns_when_the_states_change() {
     let mut q = p.clone();
     q["blocks"][2]["source"]["surfaces"][0]["radius"] = json!(60.0);
     let n = drift(&q);
-    assert!(n.len() == 3 && n[0].contains("efl 1"), "{n:?}");
+    assert!(
+        n.len() == 3 && n[0].contains("(focal length, table / state: 1"),
+        "{n:?}"
+    );
+    // 位置を当てた返事に、その位置での実際の焦点距離と注意。合っている動きでは出ない
+    let placed = |p: &Value| {
+        let r = open(p).call("motion_at", &json!({"at": {"zoom": 120.0}}), None);
+        r.unwrap_or_else(|e| panic!("{}", e.message))
+    };
+    let (good, off) = (placed(&p), placed(&q));
+    assert_eq!(
+        (&good["actual"], &good["at_notes"]),
+        (&json!({}), &json!([]))
+    );
+    let v = num(&off["actual"]["zoom"]);
+    assert!((v / 120.0 - 1.0).abs() > 2e-3, "{v}");
+    assert!(off["at_notes"][0]
+        .as_str()
+        .unwrap()
+        .contains("the focal length is"));
+}
+
+/// 補間だけの動きでは、レンズを変えていなくても、状態の間で焦点距離が位置の数とずれる。注意はその場合にも合う文にし、
+/// 状態の位置では出さない
+#[test]
+fn an_interpolated_motion_is_not_blamed_on_the_lens() {
+    let p = with_motion(&p17(&SHARP), json!({"solve": false}));
+    let placed = |at: f64| {
+        let r = open(&p).call("motion_at", &json!({"at": {"zoom": at}}), None);
+        r.unwrap_or_else(|e| panic!("{}", e.message))
+    };
+    let r = placed(150.0);
+    let v = num(&r["actual"]["zoom"]);
+    assert!((v / 150.0 - 1.0).abs() > 2e-3, "{v}");
+    let n = r["at_notes"][0].as_str().unwrap();
+    assert!(
+        n.contains("Either the motion only interpolates between the states"),
+        "{n}"
+    );
+    assert_eq!(placed(130.0)["at_notes"], json!([]));
 }
 
 /// 動き v を入れた文書

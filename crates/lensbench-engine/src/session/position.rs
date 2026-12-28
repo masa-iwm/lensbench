@@ -17,6 +17,8 @@ pub(super) struct Shown {
     sys: Arc<System>,
     /// 当てたときの注意
     notes: Vec<String>,
+    /// 位置の数と違う、当てた系の焦点距離・倍率（動きの名前ごと）
+    actual: Value,
     /// 動きの位置が決める量（`moved`。量の住所 → 動きの名前と値）
     values: Value,
     /// 動きの位置が決める面の値の鍵（面ごと。初めて聞かれたときに求める）。位置の値によらないので、同じ動きの位置を変えても使う
@@ -169,6 +171,15 @@ pub(super) fn place(c: Current, at: &[MotionPos]) -> Result<Option<Shown>, RpcEr
             ..c
         }
     };
+    let mut actual = json!({});
+    // 動きを 2 つ以上当てた系では、フォーカスの分だけ焦点距離が変わるので比べない
+    if let [a] = &moved.spec.at[..] {
+        let m = moved.src.project().and_then(|p| p.motion(&a.name));
+        if let Some((v, t)) = m.and_then(|m| crate::motion::off_axis(&moved.sys, m, a.at)) {
+            actual[&a.name] = json!(v);
+            notes.push(t);
+        }
+    }
     let sys = match iris {
         None => moved.sys.clone(),
         Some(f) => {
@@ -182,6 +193,7 @@ pub(super) fn place(c: Current, at: &[MotionPos]) -> Result<Option<Shown>, RpcEr
         iris,
         sys,
         notes,
+        actual,
         values,
         faces: Default::default(),
     }))
@@ -271,7 +283,7 @@ fn source_of<R>(c: Current, f: impl FnOnce(&crate::source::FileSource) -> R) -> 
     };
     let stop = |s: System, l: &str, n: &mut Vec<String>| c.stop(s, l, n);
     let fs = crate::source::FileSource::loaded(spec, src.clone(), sys, &r)
-        .with_open(moved, &stop)
+        .with_open(moved, c.iris, &stop)
         .with_detector(detector.clone());
     Ok(f(&fs))
 }
@@ -336,7 +348,8 @@ pub(super) fn motion_at(sess: &Session, at: Vec<MotionPos>) -> Result<Value, Rpc
 
 /// 返事に、当てている位置 `at`・絞り `iris`（当てた F 値 `f_number`、開放の F 値 `open`、開放で止めたか `clamped`、絞った
 /// 開口 `aperture` と、絞って変わったケラレ係数 `vignetting`・アポダイゼーション `apodization`。F 値の決まらない系は null）・
-/// 動きの位置が決める量 `moved`（量の住所 → 動きの名前 `motion` と値 `value`）・注意 `at_notes` を足す
+/// 動きの位置が決める量 `moved`（量の住所 → 動きの名前 `motion` と値 `value`）・
+/// 位置の数と違う焦点距離・倍率 `actual`（動きの名前 → 値）・注意 `at_notes` を足す
 pub(super) fn add_at(sess: &Session, v: &mut Value) {
     let g = sess.served();
     let Some(x) = g.as_ref() else { return };
@@ -346,6 +359,7 @@ pub(super) fn add_at(sess: &Session, v: &mut Value) {
     };
     v["at"] = motions::to_json(&x.at);
     v["moved"] = (x.shown.as_ref()).map_or_else(|| json!({}), |s| s.values.clone());
+    v["actual"] = (x.shown.as_ref()).map_or_else(|| json!({}), |s| s.actual.clone());
     let want = x.shown.as_ref().and_then(|s| s.iris);
     v["iris"] = match lensbench_core::iris::f_number(moved) {
         None => Value::Null,

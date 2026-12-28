@@ -333,6 +333,7 @@ pub fn seidel(o: &SeidelOut, fx: &FigureCx) -> Option<Figure> {
             } else {
                 Text::raw(r.surf.to_string())
             },
+            ..Tick::default()
         })
         .collect();
     let mut p = Panel::new(
@@ -410,10 +411,19 @@ pub(super) fn iris_table(o: &IrisTableOut, fx: &FigureCx) -> Option<Figure> {
         (IrisQty::Illumination, _) => Text::new("Relative illumination"),
     };
     let name = |c: &IrisColumn| Text::raw(format!("F/{}", sig(c.f_number, 3)));
+    // 前の結果・比べる相手は、同じ F 値どうし（開放はその値によらず開放どうし）を重ねる
+    let id = |c: &IrisColumn| match c.f_number == o.open {
+        true => "open".to_owned(),
+        false => format!("F/{}", c.f_number),
+    };
     // 列は等間隔に並べ、目盛りに F 値を書く（色の図は等間隔の升だけ）
     let at: Vec<f64> = (0..o.columns.len()).map(|k| k as f64).collect();
     let ticks: Vec<Tick> = (at.iter().zip(&o.columns))
-        .map(|(&at, c)| Tick { at, label: name(c) })
+        .map(|(&at, c)| Tick {
+            at,
+            label: name(c),
+            id: id(c),
+        })
         .collect();
     let stops = || Axis::new(Text::new("F-number")).ticks(ticks.clone());
     let field = with_unit(Text::new("Field"), &o.field_unit);
@@ -445,12 +455,8 @@ pub(super) fn iris_table(o: &IrisTableOut, fx: &FigureCx) -> Option<Figure> {
         }),
     );
     for (i, c) in o.columns.iter().enumerate() {
-        p.series.push(Series::xy(
-            name(c),
-            Tone::Index(i),
-            &o.field_value,
-            &c.values,
-        ));
+        p.series
+            .push(Series::xy(name(c), Tone::Index(i), &o.field_value, &c.values).id(id(c)));
     }
     views.push(View {
         label: Text::new("Against field"),
@@ -508,8 +514,17 @@ pub(super) fn iris_table(o: &IrisTableOut, fx: &FigureCx) -> Option<Figure> {
         ),
         IrisFocus::Each => Text::new("Image surface at the best position of each F-number"),
     };
+    let open = format!("F/{}", sig(o.open, 4));
+    let open = match (&o.state, o.open_without_state) {
+        (Some(n), Some(f)) => Text::with(
+            "Fully open: {}, the aperture of the state {} ({} without the state)",
+            &[&open, n, &format!("F/{}", sig(f, 4))],
+        ),
+        _ => Text::with("Fully open: {}", &[&open]),
+    };
     Some(
         Figure::new(Text::new("Performance for each F-number"), fx, views)
+            .note(open)
             .note(focus)
             .warnings(&o.warnings),
     )

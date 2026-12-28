@@ -358,6 +358,7 @@ pub fn analysis_specs(cmd: &str, args: Vec<Value>) -> Vec<ArgSpec> {
     v.retain(|s| !(cmd == "coatings" && s.name == "table_rows"));
     for s in &mut v {
         s.label = labels::analysis_label(cmd, &s.name);
+        s.choice_labels = labels::choice_labels(cmd, &s.name);
     }
     v
 }

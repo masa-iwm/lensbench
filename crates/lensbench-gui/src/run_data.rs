@@ -4,8 +4,8 @@ use lensbench_docedit::runs::RunKind;
 use serde::{Deserialize, Serialize};
 
 pub(crate) use lensbench_gui_model::run_result::{
-    applies_itself, auto_apply_label, finished, no_result, trim, unapplied, unapplied_text, Run,
-    RunResult, Runs,
+    applies_itself, auto_apply_label, finished, heads, incomplete, no_result, trim, unapplied,
+    unapplied_text, Run, RunResult, Runs,
 };
 
 /// 「実行」のパネルの操作（id は履歴の番号）

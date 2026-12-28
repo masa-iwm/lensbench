@@ -6,7 +6,8 @@ use std::collections::BTreeMap;
 use lensbench_core::text::fmt_sig;
 use lensbench_docedit::doc::Doc;
 use lensbench_docedit::doc_edit::find_block;
-use lensbench_gui_base::i18n::tr;
+use lensbench_docedit::runs::RunKind;
+use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_project::doc_ops::DocOp;
 use lensbench_project::motions::{Motion, MotionAxis, MotionPos, MotionRole, IRIS};
 use lensbench_project::value_at::{FaceAt, ValueAt};
@@ -15,7 +16,7 @@ use serde_json::{json, Map, Value};
 
 use crate::iris::{self, Iris};
 use crate::lens_data::Row;
-use crate::run_set::names::Sys;
+use crate::run_set::names::{param_desc, Sys};
 use crate::run_set::{placed, var_names};
 
 /// 動きの位置（None は無限遠）
@@ -164,6 +165,18 @@ pub fn moved_reason() -> String {
     tr("The motion slider decides this value now. To change it, choose a state in the conditions bar or hide the motion sliders").into()
 }
 
+/// 動きの注意の文 t の中の量の名前（`d2.t`・`G2.shift`）を、画面の言葉にする
+pub fn named(t: &str) -> String {
+    let word = |w: &str| {
+        let end = w.trim_end_matches([',', ')', '、', '）']);
+        match end.ends_with(".t") || end.ends_with(".shift") {
+            true => format!("{}{}", param_desc(end), &w[end.len()..]),
+            false => w.to_string(),
+        }
+    };
+    t.split(' ').map(word).collect::<Vec<_>>().join(" ")
+}
+
 /// 文書ごとの、動きと絞りの位置
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Positions {
@@ -183,6 +196,8 @@ pub struct Positions {
     pub now: Option<Iris>,
     /// 当てたときの注意
     pub notes: Vec<String>,
+    /// 位置の数と違う、当てた系の焦点距離・倍率（動きの名前ごと）
+    actual: BTreeMap<String, f64>,
     /// 動きの位置が決めている量（量の住所ごと）
     moved: BTreeMap<String, Moved>,
     /// 前に見た状態
@@ -330,7 +345,10 @@ impl Positions {
         self.sent = self.held();
         self.notes = (v["at_notes"].as_array().into_iter().flatten())
             .filter_map(Value::as_str)
-            .map(lensbench_core::i18n::warning)
+            .map(|t| named(&lensbench_core::i18n::warning(t)))
+            .collect();
+        self.actual = (v["actual"].as_object().into_iter().flatten())
+            .filter_map(|(k, x)| Some((k.clone(), x.as_f64()?)))
             .collect();
         self.moved = (v["moved"].as_object().into_iter().flatten())
             .map(|(k, x)| {
@@ -422,11 +440,16 @@ impl Positions {
 
     /// 印刷・書き出しの見出しに書く、当てている位置（名前と値）
     pub fn lines(&self, p: &Project) -> Vec<(String, String)> {
+        self.words(p, |_, at| at)
+    }
+
+    /// [`Positions::lines`] の、動きの位置の数を of で直したもの
+    fn words(&self, p: &Project, of: impl Fn(&Motion, At) -> At) -> Vec<(String, String)> {
         let list = lensbench_project::motions::from_json(&self.held).unwrap_or_default();
         let mut v: Vec<_> = (p.motions.iter())
             .filter_map(|m| {
                 let at = list.iter().find(|x| x.name == m.name)?.at;
-                Some((m.role, (title(m), text(m, at))))
+                Some((m.role, (title(m), text(m, of(m, at)))))
             })
             .collect();
         v.sort_by_key(|x| x.0);
@@ -434,9 +457,52 @@ impl Positions {
         v.into_iter().map(|x| x.1).chain(iris).collect()
     }
 
-    /// 今の位置を状態として足すときの名前（taken は使えない名前か）
+    /// 計算の側に当てている位置があるか
+    pub fn on(&self) -> bool {
+        self.held.as_object().is_some_and(|m| !m.is_empty())
+    }
+
+    /// 当てている位置の 1 行（ズーム 50 mm・絞り F/5.6）。当てていなければ None
+    pub fn summary(&self, p: &Project) -> Option<String> {
+        let at: Vec<String> = (self.lines(p).into_iter())
+            .map(|(n, v)| format!("{n} {v}"))
+            .collect();
+        (!at.is_empty()).then(|| at.join(tr(", ")))
+    }
+
+    /// 種類 kind の計算が、当てている位置を使わないことの知らせ（位置を当てていないか、位置を使う計算なら None）。
+    /// params は計算の設定、state は見ている状態
+    pub fn left_out(
+        &self,
+        p: &Project,
+        kind: RunKind,
+        params: &Value,
+        state: Option<&str>,
+    ) -> Option<String> {
+        if kind.is_analysis() || kind == RunKind::Script {
+            return None;
+        }
+        let at = self.summary(p)?;
+        let listed = ["configs", "states"]
+            .iter()
+            .any(|k| params[*k].as_array().is_some_and(|v| !v.is_empty()));
+        let one = matches!(kind, RunKind::Optimize | RunKind::Swap | RunKind::Tolerance);
+        Some(match one && !listed {
+            true => trf(
+                "The slider position ({}) is not used: this runs with the values of the state {}. To work at this position, press Add as a state first",
+                &[&at, &state.unwrap_or(tr("Base"))],
+            ),
+            false => trf(
+                "The slider position ({}) is not used: this runs with the values of the states. To work at this position, press Add as a state first",
+                &[&at],
+            ),
+        })
+    }
+
+    /// 今の位置を状態として足すときの名前（taken は使えない名前か）。焦点距離・倍率は、位置の数でなく当てた系の値で
     pub fn state_name(&self, p: &Project, taken: impl Fn(&str) -> bool) -> String {
-        let words: Vec<String> = self.lines(p).into_iter().map(|x| x.1).collect();
+        let words = self.words(p, |m, at| self.actual.get(&m.name).copied().or(at));
+        let words: Vec<String> = words.into_iter().map(|x| x.1).collect();
         // 状態の名前に使えない字と空白は入れない
         let base: String = (words.join("_").chars())
             .filter(|c| !matches!(c, '/' | ' ' | '=' | ','))

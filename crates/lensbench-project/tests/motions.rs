@@ -163,7 +163,7 @@ fn wrong_positions() {
         (vec![pos("zoom", f64::NAN)], "is outside"),
         (
             vec![pos("zoom", 10.0), pos("focus", 100.0)],
-            "outside infinity to 500",
+            "outside ∞ to 500",
         ),
         (vec![pos("zoom", 10.0), pos("zoom", 20.0)], "two positions"),
     ] {
@@ -196,10 +196,7 @@ fn wrong_tables() {
         (z(json!({"at": [10.0]})), "2 or more positions"),
         (z(json!({"at": [10.0, 10.0]})), "in order"),
         (z(json!({"at": [-10.0, 10.0]})), "same sign"),
-        (
-            z(json!({"at": [null, 10.0]})),
-            "infinity can't be a position",
-        ),
+        (z(json!({"at": [null, 10.0]})), "∞ can't be a position"),
         (z(json!({"values": {}})), "moves nothing"),
         (
             z(json!({"values": {"Z.shift": [0.0]}})),

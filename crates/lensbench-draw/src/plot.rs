@@ -1294,8 +1294,14 @@ impl Plot<'_> {
         let hidden = &self.look.hidden;
         let mut bars = (q.bars.iter()).filter(|b| !hidden.contains(&b.name.english()));
         let with = |v: f64, unit: &str| format!("{} {unit}", num4(v)).trim_end().to_owned();
+        // 名前の目盛り（F 値・状態など）の軸は、間の値が無いので、いちばん近い目盛りの名前で読む
+        let named = |a: &Axis, v: f64, unit: &str| {
+            let t = a.nearest_tick(v).map(|t| t.label.english());
+            t.unwrap_or_else(|| with(v, unit))
+        };
         if let Some(i) = q.image.as_ref().filter(|i| i.has_values()) {
-            lines.push((format!("{}, {}", num4(at[0]), num4(at[1])), text));
+            let place = [named(&q.x, at[0], ""), named(&q.y, at[1], "")];
+            lines.push((place.join(", "), text));
             if let Some(v) = i.at(at[0], at[1]).filter(|_| i.rgb.is_empty()) {
                 lines.push((format!("{} {}", i.value.english(), num4(v)), text));
             }
@@ -1312,16 +1318,20 @@ impl Plot<'_> {
         } else if q.series.iter().any(|s| !s.dots) {
             let k = usize::from(q.cursor == Cursor::Y);
             let r = g.rect;
+            let axis = if k == 0 { &q.x } else { &q.y };
+            // 目盛りの所の値を読み、案内の線もそこに引く
+            let mut at = at;
+            if let Some(t) = axis.nearest_tick(at[k]) {
+                at[k] = t.at;
+            }
+            let on = g.at(at);
             let seg = if k == 0 {
-                [v2(p.x, r.top()), v2(p.x, r.bottom())]
+                [v2(on.x, r.top()), v2(on.x, r.bottom())]
             } else {
-                [v2(r.left(), p.y), v2(r.right(), p.y)]
+                [v2(r.left(), on.y), v2(r.right(), on.y)]
             };
             out.push(Prim::Seg(seg, self.style.weak, 1.0));
-            lines.push((
-                with(at[k], if k == 0 { &q.x.unit } else { &q.y.unit }),
-                text,
-            ));
+            lines.push((named(axis, at[k], &axis.unit), text));
             for s in q.series.iter().filter(|s| {
                 !s.dots && s.legend && s.layer != Layer::Prev && !is_hidden(s, &self.look.hidden)
             }) {
@@ -1336,7 +1346,8 @@ impl Plot<'_> {
                 lines.push((format!("+{more}"), text));
             }
         } else {
-            lines.push((format!("{}, {}", num4(at[0]), num4(at[1])), text));
+            let place = [named(&q.x, at[0], ""), named(&q.y, at[1], "")];
+            lines.push((place.join(", "), text));
         }
         let w = lines.iter().map(|l| m(&l.0, F).x).fold(0.0, f32::max) + 24.0;
         let h = lines.len() as f32 * LINE + 6.0;

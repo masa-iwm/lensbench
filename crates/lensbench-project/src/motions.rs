@@ -164,7 +164,7 @@ impl MotionAxis {
 
 /// 位置の表示
 fn text(at: Option<f64>) -> String {
-    at.map_or("infinity".into(), |x| x.to_string())
+    at.map_or("∞".into(), |x| x.to_string())
 }
 
 /// 位置の並びの、補間に使う横軸の数。2 つ未満・使えない数・並びが増える順でも減る順でもなければ誤り

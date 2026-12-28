@@ -29,5 +29,7 @@ pub(crate) fn row(ui: &mut Ui, label: &str, at: &str) -> bool {
         ui.label(format!("{v} {MOVED}"))
             .on_hover_text(moved_reason());
     });
+    let weak = lensbench_gui_kit::theme::weak_text(ui.visuals());
+    ui.label(egui::RichText::new(moved_reason()).small().color(weak));
     true
 }

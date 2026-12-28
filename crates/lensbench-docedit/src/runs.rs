@@ -723,6 +723,9 @@ pub struct Run<R> {
     pub secs: Option<f64>,
     pub summary: Summary,
     pub applied: Option<Applied>,
+    /// 始めたときに当てていた、計算に使わないスライダーの位置の知らせ
+    #[serde(default)]
+    pub left_out: Option<String>,
     /// 反映・戻すを断った理由（次にできたら消す）
     pub note: Option<String>,
     /// 今の文書のものでない結果（[`Runs::mark_outdated`]）
@@ -934,6 +937,7 @@ impl<R: Default> Runs<R> {
             secs: None,
             summary: Summary::default(),
             applied: None,
+            left_out: None,
             note: None,
             outdated: None,
             design,
@@ -1302,6 +1306,22 @@ impl<R> Runs<R> {
         let a = self.get(id)?.applied.as_ref()?;
         let same = self.settling != Some(id) && a.after.as_deref() == Some(now);
         a.before.clone().filter(|_| same)
+    }
+
+    /// 反映した実行 id の印の字。後の反映が丸ごと置き換えたフォーカスカーブ（フォーカスの動きは文書に 1 つ）は、
+    /// 置き換えた実行の番号。(字, 今も文書に入っているか)
+    pub fn applied_text(&self, id: u64) -> Option<(String, bool)> {
+        let r = self.get(id)?;
+        let mine = r.applied.as_ref()?.order;
+        let next = (self.list.iter())
+            .filter(|x| r.kind == RunKind::FocusCurve && x.kind == r.kind)
+            .filter_map(|x| Some((x.applied.as_ref()?.order, x.id)))
+            .filter(|x| x.0 > mine)
+            .min();
+        Some(match next {
+            Some((_, n)) => (trf("Replaced by #{}", &[&n]), false),
+            None => (tr("Applied").to_string(), true),
+        })
     }
 
     /// 最後に反映した実行か（反映は後のものから戻す）

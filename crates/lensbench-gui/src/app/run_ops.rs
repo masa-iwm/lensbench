@@ -290,10 +290,12 @@ impl Core {
             self.serve_base()
         };
         let settings = self.d.p.tool_set(k).unwrap_or_default();
+        let left_out = (self.d.pos.at).left_out(self.d.doc.truth_ref(), k, &p, base.state());
         let id = self.d.p.runs.begin(k, p.clone(), check, Some(base));
         self.run_card(k);
         if let Some(r) = self.d.p.runs.get_mut(id) {
             r.result.settings = settings;
+            r.left_out = left_out;
         }
         // 差し替え探索は送ったプロジェクトから組を作る（履歴の設定には入れない）
         if k == RunKind::Swap {
@@ -505,8 +507,9 @@ impl Core {
         }
     }
 
-    /// 実行 id の結果を反映しない理由を、その実行に出す
+    /// 実行 id の結果を反映しない理由を、その実行と下の行に出す（カードは画面の外にあることがある）
     fn refuse_run(&mut self, id: u64, why: &str) {
+        self.fail(why.to_string());
         if let Some(r) = self.d.p.runs.get_mut(id) {
             r.note = Some(why.to_string());
         }

@@ -663,11 +663,18 @@ fn flow_iris_table() {
     d.press("Performance for each F-number");
     d.type_into("F-numbers", 0, "8, 16");
     d.expect_result("iris-table");
-    d.choose("Image position", 0, "each");
+    d.choose("Image position", 0, "Best for each F-number");
     let after = d.expect_result("iris-table");
     assert_ne!(before, after, "[iris-table] not recomputed");
     assert!(after.to_string().contains("\"focus\":\"each\""), "{after}");
     d.expect("Image position", "the settings closed after a change");
+    // 周波数を書いたまま量を変えても断られず、使わない欄は隠れる
+    d.type_into("Frequency", 0, "20");
+    d.expect_result("iris-table");
+    d.choose("Quantity", 0, "RMS spot radius");
+    let spot = d.expect_result("iris-table");
+    assert!(spot.to_string().contains("\"quantity\":\"spot\""), "{spot}");
+    assert!(!d.shown("Frequency"), "a field that is not used stays");
 }
 
 /// Surface MTF: 足す → 計算される → 設定で値を位相にする → 計算し直す

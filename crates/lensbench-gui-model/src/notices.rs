@@ -175,7 +175,10 @@ impl Found<'_> {
             out.push(Row {
                 error: n.error,
                 kind: kind_label(&n.kind),
-                text: lensbench_core::i18n::tr(&n.text),
+                text: match n.kind == "motion" {
+                    true => crate::position::named(&lensbench_core::i18n::tr(&n.text)),
+                    false => lensbench_core::i18n::tr(&n.text),
+                },
                 at: n.target.clone().map(At::Doc),
             });
         }

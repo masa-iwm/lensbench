@@ -168,8 +168,8 @@ lensbench serve --pipe lb1 system.zmx                                  # TCP の
 - result: `rev`・`at`（当てている位置）・`iris`（`f_number`: 当てた F 値、`open`: 開放の F 値、`clamped`: 開放より明るい値を頼まれて開放で止めたか、
   `aperture`: 絞った開口（`type`・`value`。プロジェクトの `aperture` の形で、絞り径で書いたシステムは入射瞳径に直す）、
   `vignetting`・`apodization`: 絞って求め直したケラレ係数（プロジェクトの `fields` の `vignetting` の形）とガウスのアポダイゼーション（変わったときだけ）。
-  アフォーカルなど F 値の無いシステムは null）・`at_notes`（注意）・`moved`（動きの位置が決めている量。住所（`G2.shift`・`L1:0.c`・`object_distance`）→
-  `motion`: 動きの名前、`value`: 位置での値で、無限遠は null。動きを当てていなければ `{}`）。同じ 4 つは `load`・`system`・`set`・`edit`・`undo`・`doc_set`・`doc_edit` などの返事のシステムの概要にも入る
+  アフォーカルなど F 値の無いシステムは null）・`at_notes`（注意）・`actual`（動きを 1 つだけ当てていて、当てたシステムの焦点距離か倍率が位置の数と 0.2 % より違うとき、動きの名前 → その値）・`moved`（動きの位置が決めている量。住所（`G2.shift`・`L1:0.c`・`object_distance`）→
+  `motion`: 動きの名前、`value`: 位置での値で、無限遠は null。動きを当てていなければ `{}`）。同じ 5 つは `load`・`system`・`set`・`edit`・`undo`・`doc_set`・`doc_edit` などの返事のシステムの概要にも入る
 - 当てられない位置（知らない動き、0 以下の F 値など）はエラーで、前の位置のまま
 - 位置を当てたシステムで計算するのは `analyze`・`layout`・`layout_export`・`trace`・`plugin`・`report`・`write`。`get`・`set`・`edit`・`surface`・`system_data`・`save`・`save_project`・
   `optimize`・`tolerance`・`swap`・`zoom`・`thermal`・`drawing`・`doc_*` は、位置を当てない文書の値で動く

@@ -338,6 +338,7 @@ fn what_cannot_be_solved_is_told() {
     );
     let n = v["motion"]["at"].as_array().unwrap().len();
     assert!((3..10).contains(&n), "{n}");
+    assert_eq!(v["skipped"], 11 - n);
     let note = v["notes"][0].as_str().unwrap();
     assert!(
         note.contains("were left out") && note.contains("G3.shift reaches the end"),

@@ -30,12 +30,11 @@ pub struct Stopped {
 impl Stopped {
     /// 開放の F 値が open の系に F 値 f を頼んだときに当たる値
     pub fn of(open: f64, f: f64) -> Stopped {
-        let k = open / f;
-        let at_open = k >= 1.0 - OPEN_TOL;
+        let same = (open / f - 1.0).abs() <= OPEN_TOL || rounded(open, f);
         Stopped {
-            f_number: if at_open { open } else { f },
+            f_number: if same || f < open { open } else { f },
             open,
-            clamped: k > 1.0 + OPEN_TOL,
+            clamped: !same && f < open,
             notes: Vec::new(),
         }
     }
@@ -43,6 +42,13 @@ impl Stopped {
 
 /// 開放との比がこれ未満の差なら開放とみなす
 const OPEN_TOL: f64 = 1e-12;
+
+/// f が、開放の F 値 open をその桁に丸めて書いた値か（F/5.25338 の 5.253 や 5.25）。桁の少ない値が別の F 値を指すことも
+/// あるので、差は 0.5 % まで（F/1.814 の 1.8 は含まない）
+fn rounded(open: f64, f: f64) -> bool {
+    let digits = f.to_string().split_once('.').map_or(0, |x| x.1.len());
+    (open / f - 1.0).abs() <= 5e-3 && format!("{open:.digits$}").parse() == Ok(f)
+}
 
 /// 系の F 値。入射瞳径・像側 F 値・絞り径で書いた系は |焦点距離| / 入射瞳径、近軸作動 F 値・物体側の NA・コーン角で書いた系は
 /// 近軸の作動 F 値。無限遠の物体ではどちらも同じ。F 値の決まらない系（アフォーカルなど）は None

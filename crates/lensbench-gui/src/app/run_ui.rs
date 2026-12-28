@@ -3,7 +3,9 @@
 //! 1 枚で、どの種類も同じ形。履歴の一覧（上の帯の引き出し、[`super::run_set`]）と下の行の進みもここ
 
 use super::*;
-use crate::run_data::{no_result, unapplied, unapplied_text, Run, RunResult, Runs};
+use crate::run_data::{
+    heads, incomplete, no_result, unapplied, unapplied_text, Run, RunResult, Runs,
+};
 use crate::{optim_panel as op, run_out_ui, thermal_panel as hp, tol_panel as tp};
 use lensbench_docedit::runs::RunState;
 use lensbench_gui_model::run_out::{self, mark_text, progress_text, secs_text, versus};
@@ -42,7 +44,7 @@ pub(super) fn history(ui: &mut Ui, runs: &Runs, f: impl Fn(RunKind) -> bool) -> 
                     acts.push(RunAct::Remove(r.id));
                 }
             });
-            ui.horizontal_wrapped(|ui| run_mark(ui, r, weak));
+            ui.horizontal_wrapped(|ui| run_mark(ui, runs, r, weak));
         });
     }
     if runs.list().iter().any(|r| f(r.kind) && !r.running())
@@ -59,7 +61,7 @@ pub(super) fn history(ui: &mut Ui, runs: &Runs, f: impl Fn(RunKind) -> bool) -> 
 }
 
 /// 履歴の行の、状態と一番大事な数
-fn run_mark(ui: &mut Ui, r: &Run, weak: Color32) {
+fn run_mark(ui: &mut Ui, runs: &Runs, r: &Run, weak: Color32) {
     if r.running() {
         return;
     }
@@ -72,12 +74,20 @@ fn run_mark(ui: &mut Ui, r: &Run, weak: Color32) {
         .on_hover_text(lensbench_core::i18n::tr(e));
     }
     ui.label(RichText::new(mark_text(r)).small().color(weak));
-    if r.applied.is_some() {
-        ui.label(
-            RichText::new(tr("Applied"))
-                .small()
-                .color(theme::ok(ui.visuals())),
-        );
+    if let Some(t) = incomplete(r) {
+        ui.label(RichText::new(t).small().color(theme::warn(ui.visuals())));
+    }
+    applied_mark(ui, runs, r.id);
+}
+
+/// 「適用済み」の印（後の反映が置き換えたものは、置き換えた実行の番号）
+pub(super) fn applied_mark(ui: &mut Ui, runs: &Runs, id: u64) {
+    if let Some((t, on)) = runs.applied_text(id) {
+        let ink = match on {
+            true => theme::ok(ui.visuals()),
+            false => theme::weak_text(ui.visuals()),
+        };
+        ui.label(RichText::new(t).small().color(ink));
     }
 }
 
@@ -107,6 +117,9 @@ impl Core {
         if r.running() && k == RunKind::Script {
             let run = r.id;
             return self.script_card(ui, id, run);
+        }
+        for t in heads(r) {
+            ui.colored_label(theme::warn(ui.visuals()), t);
         }
         if r.running() {
             let secs = r.result.started.elapsed().as_secs_f64();

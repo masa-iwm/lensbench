@@ -1,6 +1,6 @@
 //! パラメータの名前の候補と、ブロックの住所の名前との行き来
 
-use lensbench_gui_model::run_set::names::{cands, complete, names, param_desc, Set, Sys};
+use lensbench_gui_model::run_set::names::{cands, complete, names, param_desc, AutoLens, Set, Sys};
 use lensbench_gui_model::run_set::var_names::{motion, to_block, to_system};
 
 /// 面 0 物体、1 偶数次非球面、2 座標ブレーク、3 トロイダル、4 鏡、5 像面
@@ -158,4 +158,33 @@ fn names_go_both_ways() {
     assert_eq!(motion("G1.shift"), Some(("G1", 5)));
     assert_eq!(motion("L1:0.c"), None);
     assert_eq!(motion("7.dx"), None);
+}
+
+/// 自動の玉の名前は、同じ玉のブロックの名前があれば候補に並べない。光束が 2 回通る玉は、動きが違うので両方並べる
+#[test]
+fn an_automatic_lens_name_is_not_listed_beside_its_block() {
+    let auto = |auto: &str, block: &str, once| AutoLens {
+        auto: auto.into(),
+        block: block.into(),
+        once,
+    };
+    let s = Sys {
+        units: ["lens1", "lens2", "lens3", "L1", "L2"]
+            .map(String::from)
+            .into(),
+        autos: vec![auto("lens1", "L1", true), auto("lens2", "L2", false)],
+        ..Default::default()
+    };
+    let gaps = [];
+    for set in [
+        Set::Var { combo: false },
+        Set::Any,
+        Set::Swap { gaps: &gaps },
+    ] {
+        let all = names(&s, set);
+        let shifts: Vec<&str> = (all.iter())
+            .filter_map(|x| x.0.strip_suffix(".shift"))
+            .collect();
+        assert_eq!(shifts, ["lens2", "lens3", "L1", "L2"], "{set:?}");
+    }
 }

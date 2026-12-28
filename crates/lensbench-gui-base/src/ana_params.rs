@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use lensbench_core::text::fmt_sig;
 use serde_json::{json, Map, Value};
 
-use crate::argform::{nest, to_map, ArgSpec};
+use crate::argform::{nest, to_map, value_text, ArgSpec};
 use crate::i18n::{tr, trf};
 
 /// 解析 1 つの設定
@@ -58,6 +58,7 @@ pub fn analysis_params(a: &Input) -> Result<Map<String, Value>, String> {
         args.remove("max_freq");
         args.remove("freq_steps");
     }
+    args.retain(|k, _| !unused(a.cmd, k, |n| a.args.get(n).cloned()));
     m.extend(to_map(a.specs, &args)?);
     if let Some(o) = &a.object {
         let sm = to_map(o.specs, o.vals)?;
@@ -146,6 +147,20 @@ pub fn default_freqs(cutoff: Option<f64>) -> Vec<f64> {
             .collect(),
         _ => vec![10.0, 20.0, 40.0],
     }
+}
+
+/// 引数 `name` が、ほかの欄の今の値（`now`）では使わないものか（計算の側は、使わない引数を渡されると断る）。欄に出さず、
+/// 渡さない。値は残すので、選びを戻せば前の値に戻る
+pub fn unused(cmd: &str, name: &str, now: impl Fn(&str) -> Option<String>) -> bool {
+    cmd == "iris-table"
+        && matches!(name, "freq" | "nyquist" | "n" | "axes" | "pixel_mtf")
+        && now("quantity").is_some_and(|q| !q.is_empty() && q != "mtf")
+}
+
+/// 計算に渡す引数 m から、使わないものを除く（[`unused`]）
+pub fn drop_unused(cmd: &str, m: &mut Map<String, Value>) {
+    let now = m.clone();
+    m.retain(|k, _| !unused(cmd, k, |n| now.get(n).map(value_text)));
 }
 
 /// 欄に並べる引数の番号（`specs` の中の）。視野・波長を別に選ぶ解析（`sel`）はそれを、図のときは図のために足す引数を、

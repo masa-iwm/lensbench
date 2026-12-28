@@ -80,6 +80,17 @@ impl LensCol {
         }
     }
 
+    /// 並べる列 cols の幅の初め。幅 room（列の間は gap）に焦点距離まで入らなければ、品番を 80 まで詰める
+    pub fn widths(cols: &[LensCol], room: f32, gap: f32) -> Vec<f32> {
+        let mut w: Vec<f32> = cols.iter().map(|c| c.width()).collect();
+        let at = |x: LensCol| cols.iter().position(|c| *c == x);
+        if let (Some(p), Some(n)) = (at(LensCol::Part), at(LensCol::Efl)) {
+            let over = w[..=n].iter().sum::<f32>() + gap * (n + 1) as f32 - room;
+            w[p] -= over.clamp(0.0, w[p] - 80.0);
+        }
+        w
+    }
+
     /// 品 r のマス
     pub fn cell(self, r: &LensRow) -> LensCell {
         match self {
