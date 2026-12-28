@@ -507,3 +507,53 @@ fn field_values_leave_out_a_real_image_height_of_another_chief_ray() {
     let s = json(&["spot", &a, "--field", "3"]);
     assert!(s["spot"][0]["chief"][1].is_number(), "{s}");
 }
+
+/// 弱い r⁴ の項だけで曲がる面 1 では、面をかすめる光が光束の縁を切り、縁に角ができる。相対照度は縁の点の数によらず、
+/// 90° の前後でもなめらか（回帰。前は 128 点で最大 1.3 % ずれ、90° のすぐ近くでは 0.03〜0.1 % 揺れた）
+#[test]
+fn a_corner_in_the_beam_edge_does_not_shake_the_illumination() {
+    let of = |r4: &str, angle: &str, rim: &str| {
+        let rows = format!("  CURV 0 0 0 0 0 \"\"\n  TYPE EVENASPH\n  PARM 2 {r4}\n");
+        let f = dome_with(&format!("corner{r4}_{rim}"), "0", angle, &rows);
+        let v = json(&["relative-illumination", &f, "--points", "3", "--rim", rim]);
+        v["relative"][2].as_f64().unwrap()
+    };
+    for (r4, angle) in [("1e-4", "89.99"), ("1e-4", "90.1"), ("3e-4", "90")] {
+        let (a, b) = (of(r4, angle, "128"), of(r4, angle, "1000"));
+        assert!((a / b - 1.0).abs() < 1e-4, "{r4} {angle}: {a} と {b}");
+    }
+    for r4 in ["1e-4", "3e-4"] {
+        let mid = of(r4, "90", "128");
+        for angle in ["89.99999", "89.9999999", "90.00001"] {
+            let v = of(r4, angle, "128");
+            assert!((v / mid - 1.0).abs() < 1e-4, "{r4} {angle}: {v} と {mid}");
+        }
+    }
+}
+
+/// アポダイゼーションの重みを求める光線が、縁の角に足した向きで解けなくても、値は出る（足した向きは細い区間の一部なので、
+/// その区間を細かくしないだけ）
+#[test]
+fn an_unsolved_ray_near_a_corner_keeps_the_illumination() {
+    let text = DOME
+        .replace("FLOA\n", "FLOA\nGFAC 2.98 1\n")
+        .replace(
+            "  CURV 0.1 0 0 0 0 \"\"\n",
+            "  CURV 0.0230 0 0 0 0 \"\"\n  TYPE EVENASPH\n  PARM 2 -1.325e-04\n",
+        )
+        .replace("  DIAM 0.3 1 0 0 1 \"\"\n", "  DIAM 2.0 1 0 0 1 \"\"\n")
+        .replace("@X@", "0")
+        .replace("@Y@", "94.424968");
+    let p = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("field90_apodized_corner.zmx");
+    std::fs::write(&p, text).unwrap();
+    let p = p.to_string_lossy();
+    for rim in ["64", "128", "200", "256"] {
+        let v = json(&["relative-illumination", &p, "--points", "3", "--rim", rim]);
+        let r = v["relative"][2].as_f64();
+        assert!(
+            r.is_some_and(|r| (r / 0.02223 - 1.0).abs() < 1e-2),
+            "{rim}: {r:?} {}",
+            v["warnings"]
+        );
+    }
+}

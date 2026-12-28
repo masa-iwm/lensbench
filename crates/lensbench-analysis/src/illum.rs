@@ -25,9 +25,13 @@ use lensbench_core::pupil::ApodMap;
 use lensbench_core::system::{FieldSel, System};
 use lensbench_core::trace::RayOut;
 
-/// 縁の点の数の既定（面積は周期関数の台形則なので、滑らかな縁では点の数とともに指数で収束する。けられの角がある縁では
-/// 1/n² の誤差）
+/// 縁の点の数の既定（面積は周期関数の台形則なので、滑らかな縁では点の数とともに指数で収束する。縁に角や段がある所
+/// （けられ・届かない光の境目）は台形則では 1/n² か 1/n の誤差が残るので、そこだけ点を足す。[`corner_excess`]）
 pub const RIM_POINTS: usize = 128;
+
+/// 縁の角の近くの 1 つの区間に許す誤差（面積に対する比）と、区間を半分にする回数の上限
+const CORNER_TOL: f64 = 1e-5;
+const CORNER_DEPTH: usize = 10;
 
 /// 残差（像点のずれは [`Cone::sx`] の比、向きは [`Cone::t`] の単位、瞳は正規化瞳座標）がこれより小さければ解けた
 const TOL: f64 = 1e-13;
@@ -62,6 +66,11 @@ const MARCH_U: f64 = 0.05;
 
 /// たどるときの 1 歩の、光線の座標（[`Cone::ray`]）での上限
 const MARCH_Q: f64 = 0.25;
+
+/// たどる歩みのうち、上限に対してこれより小さい歩みと、その回数の上限（段をまたぐまで）。境目へ半分ずつ近づくなら 20 回ほどで
+/// 詰まる。面をかすめる光線の近くでは、丸めの大きさの歩みだけが解けて、少しも進まないまま続くことがある
+const TINY: f64 = 1e-4;
+const TINY_STEPS: usize = 32;
 
 /// 縁の外でもう一度瞳を通る光を探す範囲（正規化瞳の半径の 2 乗と、歩みの数）
 const BEYOND_R2: f64 = 4.0;
@@ -629,8 +638,9 @@ struct Path {
     len: f64,
     max: f64,
     end: f64,
-    /// 面の形の段をまたいだ回数
+    /// 面の形の段をまたいだ回数と、その後の小さい歩みの数
     hops: usize,
+    tiny: usize,
 }
 
 impl Path {
@@ -642,6 +652,7 @@ impl Path {
             max,
             end,
             hops: 0,
+            tiny: 0,
         }
     }
 
@@ -655,7 +666,7 @@ impl Path {
         let at = last.at;
         let t = at.len();
         let (dir, speed) = at.tangent(e)?;
-        if t < self.end {
+        if t < self.end && self.tiny < TINY_STEPS {
             last.dir = dir;
             let most = (self.max.min(self.end - t) * speed).min(MARCH_Q);
             let mut len = if self.len > 0.0 {
@@ -674,6 +685,7 @@ impl Path {
                         |(d, _): ([f64; 4], f64)| (0..4).map(|i| d[i] * dir[i]).sum::<f64>() > 0.0;
                     if p.f[2] * e[0] + p.f[3] * e[1] > t && p.tangent(e).is_some_and(ahead) {
                         self.len = 1.5 * len;
+                        self.tiny += usize::from(len < TINY * most);
                         return Some(Step::stop(p));
                     }
                 }
@@ -685,6 +697,7 @@ impl Path {
         }
         let p = cone.hop(&at, e, dir, self.end)?;
         self.hops += 1;
+        self.tiny = 0;
         self.len = 0.0;
         *last = Step::stop(at);
         Some(Step::stop(p))
@@ -749,6 +762,62 @@ fn scaling(c: &Pt) -> [f64; 4] {
         let r = if s1 > 1.0 { 1.0 / s1 } else { 1.0 };
         [r, 0.0, 0.0, r]
     }
+}
+
+/// 一周の等間隔の値 v（間隔 1）の和（台形則）に足す、角や段の近くの補正。台形則は、両隣を合わせた 4 点の 3 次式を区間ごとに
+/// 積分した和に等しいので、3 次式で表せない区間だけを、間の値 f（引数は 0 から v.len() まで）を足した積分に替える。
+/// 滑らかなら 0。v の点に掛からない細い欠けは見つけられない
+fn corner_excess(v: &[f64], f: impl Fn(f64) -> Result<f64> + Sync) -> Result<f64> {
+    // 足した点の値が求まらなければ（中断は除く）None。そこは分けるのをやめ、それまでの値を使う
+    let f = |x: f64| match f(x) {
+        Ok(v) => Ok(Some(v)),
+        Err(_) => lensbench_core::par::check_cancel().map(|()| None),
+    };
+    let n = v.len();
+    let at = |k: usize, d: usize| v[(k + d) % n];
+    let tol = CORNER_TOL * v.iter().sum::<f64>();
+    // 点 k のまわりの 4 階の差分（n ≥ 8）
+    let bend: Vec<f64> = (0..n)
+        .map(|k| {
+            let k = k + n;
+            (at(k, 2) + at(k - 2, 0) - 4.0 * (at(k, 1) + at(k - 1, 0)) + 6.0 * at(k, 0)).abs()
+        })
+        .collect();
+    // 角のある区間の誤差は、4 階の差分の 1/10 ほどまで
+    let rough: Vec<usize> = (0..n)
+        .filter(|&k| 0.1 * bend[k].max(bend[(k + 1) % n]) > tol)
+        .collect();
+    let parts = lensbench_core::par::try_map(&rough, |&k| -> Result<f64> {
+        let cubic = (13.0 * (at(k, 0) + at(k, 1)) - at(k + n - 1, 0) - at(k, 2)) / 24.0;
+        let (a, b) = (k as f64, k as f64 + 1.0);
+        let Some(m) = f(a + 0.5)? else {
+            return Ok(0.0);
+        };
+        Ok(halve(&f, [a, b], [at(k, 0), m, at(k, 1)], tol, CORNER_DEPTH)? - cubic)
+    })?;
+    Ok(parts.iter().sum())
+}
+
+/// 区間 [a, b] の f の積分。v は a・中点・b の値。半分ずつのシンプソン則の和が全体の値と tol の中で合うか、f の値が
+/// 求まらない（None）点に当たるまで分ける
+fn halve(
+    f: &impl Fn(f64) -> Result<Option<f64>>,
+    [a, b]: [f64; 2],
+    v: [f64; 3],
+    tol: f64,
+    depth: usize,
+) -> Result<f64> {
+    let m = 0.5 * (a + b);
+    let simpson = |v: [f64; 3], w: f64| w / 6.0 * (v[0] + 4.0 * v[1] + v[2]);
+    let (Some(p), Some(q)) = (f(0.5 * (a + m))?, f(0.5 * (m + b))?) else {
+        return Ok(simpson(v, b - a));
+    };
+    let (l, r) = ([v[0], p, v[1]], [v[1], q, v[2]]);
+    let half = simpson(l, m - a) + simpson(r, b - m);
+    if depth == 0 || (half - simpson(v, b - a)).abs() <= tol {
+        return Ok(half);
+    }
+    Ok(halve(f, [a, m], l, tol, depth - 1)? + halve(f, [m, b], r, tol, depth - 1)?)
 }
 
 /// 視野 field の波長 w の主光線が像面に当たる点に届く光束。n は縁の点の数（8 以上）
@@ -870,7 +939,25 @@ fn cone_of(s: &System, field: FieldSel, w: usize, n: usize, look: bool) -> Resul
     let mut beyond = false;
     // 向きごとの光線（主光線から順、最後が縁）
     let edge = |r: &[Pt]| r[r.len() - 1];
-    let rims: Vec<Vec<Pt>> = if direct.iter().all(|r| r.is_some()) {
+    let c0 = c;
+    // 順にたどるときの向きは、主光線での細かい微分から始める
+    let sharp = std::sync::OnceLock::new();
+    let follow = |e: [f64; 2], look: bool| -> (Vec<Pt>, bool) {
+        let sharp = sharp.get_or_init(|| Pt {
+            j: cone.diff(&c0.q, &c0.f).unwrap_or(c0.j),
+            ..c0
+        });
+        let m = cone.march(sharp, e, look);
+        // 頂点がとがった面では細かい微分の向きへ進めないので、瞳の大きさの微分から
+        let stuck = edge(&m.0).len() == 0.0;
+        if stuck {
+            cone.march(&c0, e, look)
+        } else {
+            m
+        }
+    };
+    let straight = direct.iter().all(|r| r.is_some());
+    let rims: Vec<Vec<Pt>> = if straight {
         if look {
             let some: Vec<[f64; 2]> = dirs.iter().step_by(n / BEYOND_DIRS).copied().collect();
             beyond = lensbench_core::par::try_map(&some, |&e| -> Result<bool> {
@@ -885,39 +972,45 @@ fn cone_of(s: &System, field: FieldSel, w: usize, n: usize, look: bool) -> Resul
         }
         direct.into_iter().flatten().map(|r| vec![c, r]).collect()
     } else {
-        // 順にたどるときの向きは、主光線での細かい微分から始める
-        let j = cone.diff(&c.q, &c.f).unwrap_or(c.j);
-        let sharp = Pt { j, ..c };
         let m = lensbench_core::par::try_map(&dirs, |&e| -> Result<(Vec<Pt>, bool)> {
             lensbench_core::par::check_cancel()?;
-            let m = cone.march(&sharp, e, look);
-            // 頂点がとがった面では細かい微分の向きへ進めないので、瞳の大きさの微分から
-            let stuck = edge(&m.0).len() == 0.0;
-            Ok(if stuck { cone.march(&c, e, look) } else { m })
+            Ok(follow(e, look))
         })?;
         beyond = m.iter().any(|r| r.1);
         m.into_iter().map(|r| r.0).collect()
     };
-    // ½ ∫ |v|² dψ（アポダイゼーションがあれば ∫∫ A² r dr dψ）
+    // 向き ψ ごとの ½ |v|²（アポダイゼーションがあれば ∫ A² r dr）を ψ で積分する
     let apod = ApodMap::new(s, field)?;
-    let sum: f64 = if apod.is_uniform() {
-        rims.iter().map(|r| 0.5 * edge(r).len().powi(2)).sum()
-    } else {
-        let (ts, ws) = radial_nodes(&apod);
-        let k: Vec<usize> = (0..n).collect();
-        lensbench_core::par::try_map(&k, |&k| -> Result<f64> {
-            lensbench_core::par::check_cancel()?;
-            let p = cone.inside(&rims[k], dirs[k], &ts)?;
-            let a: f64 = (0..ts.len())
-                .map(|i| ws[i] * ts[i] * apod.amp(p[i][0], p[i][1]).powi(2))
-                .sum();
-            Ok(a * edge(&rims[k]).len().powi(2))
-        })?
-        .iter()
-        .sum()
+    let nodes = (!apod.is_uniform()).then(|| radial_nodes(&apod));
+    let sector = |r: &[Pt], e: [f64; 2]| -> Result<f64> {
+        let Some((ts, ws)) = &nodes else {
+            return Ok(0.5 * edge(r).len().powi(2));
+        };
+        let p = cone.inside(r, e, ts)?;
+        let a: f64 = (0..ts.len())
+            .map(|i| ws[i] * ts[i] * apod.amp(p[i][0], p[i][1]).powi(2))
+            .sum();
+        Ok(a * edge(r).len().powi(2))
     };
+    let k: Vec<usize> = (0..n).collect();
+    let v = lensbench_core::par::try_map(&k, |&k| -> Result<f64> {
+        lensbench_core::par::check_cancel()?;
+        sector(&rims[k], dirs[k])
+    })?;
+    let h = 2.0 * std::f64::consts::PI / n as f64;
+    let excess = corner_excess(&v, |x| {
+        lensbench_core::par::check_cancel()?;
+        let (s, c) = (h * x).sin_cos();
+        let e = [c, s];
+        let direct = straight.then(|| cone.rim(&c0, e).and_then(|r| cone.edge(&c0, r, e)));
+        match direct.flatten() {
+            Some(r) => sector(&[c0, r], e),
+            None => sector(&follow(e, false).0, e),
+        }
+    })?;
+    let sum = v.iter().sum::<f64>() + excess;
     let ni = s.image_index(w);
-    let area = sum * 2.0 * std::f64::consts::PI / n as f64 * det.abs() * ni * ni;
+    let area = sum * h * det.abs() * ni * ni;
     // 主光線のすぐそばから外へ進めなければ、面積は 0 になる
     if !(area > 0.0 && area.is_finite()) {
         return Err(lost());
