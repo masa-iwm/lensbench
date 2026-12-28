@@ -15,6 +15,7 @@ mod detector_sensor;
 mod extend;
 mod field_90;
 mod focus_curve;
+mod huygens_grid_notes;
 mod irradiance;
 mod irradiance_wave;
 mod load_notes;

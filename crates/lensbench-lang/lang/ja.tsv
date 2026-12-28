@@ -2169,6 +2169,8 @@ removed macro solve {name} of surface {} and fixed the saved value: can't solve 
 surface {k} material {} ({}): wavelength {l} µm is outside the dispersion formula range {lo} to {hi} µm (the formula is extended)	面 {k} の材料 {}（{}）: 波長 {l} µm が分散式の範囲 {lo}〜{hi} µm の外（式を延ばして計算）
 {what}: the phase changes by up to {step:.2} rad between neighboring pupil samples (pupil grid {np}); above π/2 the value depends on the pupil grid (increase the pupil grid)	{what}: 瞳の隣り合う標本の位相差が最大 {step:.2} rad（瞳のグリッド {np}）。π/2 を超えると値が瞳のグリッドで変わります（瞳のグリッドを増やしてください）
 {what}: the image grid holds {:.1} % of the light; the grid does not cover the PSF (increase the image grid or spacing)	{what}: 像のグリッドに入った光量が全体の {:.1} %。グリッドが PSF を覆えていません（像のグリッド・間隔を増やしてください）
+Huygens PSF: at {n} of the {total} points the phase changes by more than π/2 between neighboring pupil samples (up to {step:.2} rad at {what}, pupil grid {np}); the value there depends on the pupil grid (increase the pupil grid)	Huygens PSF: {total} 点のうち {n} 点で、瞳の隣り合う標本の位相差が π/2 を超えます（最大は {what} の {step:.2} rad、瞳のグリッド {np}）。その点の値は瞳のグリッドで変わります（瞳のグリッドを増やしてください）
+Huygens PSF: at {n} of the {total} points the image grid does not cover the PSF; it holds the least light, {held:.1} %, at {what} (increase the image grid or spacing)	Huygens PSF: {total} 点のうち {n} 点で、像のグリッドが PSF を覆えていません。入った光量がいちばん少ないのは {what} で、全体の {held:.1} %（像のグリッド・間隔を増やしてください）
 the multi-configuration table of a system with moved lenses or groups can't be written to .zmx (the surface numbers change)	レンズ・群を動かしたシステムのコンフィグの表は .zmx に書けません（面の番号が変わります）
 multi-configuration row {} can't be written to .zmx	コンフィグの表の行 {} は .zmx に書けません
 only the values of the configuration pickups of multi-configuration row {} were written	コンフィグの表の行 {} のコンフィグのピックアップは値だけ書きました

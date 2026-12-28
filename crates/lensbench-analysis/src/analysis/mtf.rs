@@ -122,6 +122,8 @@ pub struct Mtf {
     /// 複素 OTF（PSF の変換 ∫ I exp(−2πi f x)、0 周波数で 1）の子午・球欠。位相の基準は、回折 MTF（瞳の自己相関）は各波長の
     /// 主光線の像点、Huygens MTF は像の格子の中心（主波長の主光線の像点）。幾何 MTF は空（[`Mtf::part`] は誤り）
     pub otf: Option<TanSag<Vec<C64>>>,
+    /// 元の PSF の格子の様子（Huygens MTF だけ）
+    pub psf: Option<crate::psf::PsfCheck>,
 }
 
 impl Mtf {
@@ -731,6 +733,7 @@ fn mtf_sum(freqs: &[f64], otfs: &[(f64, &WaveOtf)], cutoff: TanSag<f64>) -> Mtf 
         cutoff,
         pupil: None,
         otf: Some(TanSag { tan, sag }),
+        psf: None,
     }
 }
 

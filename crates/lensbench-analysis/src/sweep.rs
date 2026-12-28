@@ -135,6 +135,8 @@ fn mtf_sweep(
     };
     let (mut tan, mut sag) = (grid(), grid());
     let mut warnings = Vec::new();
+    // 元の PSF の格子の様子（Huygens MTF の点だけ）
+    let mut checks: Vec<(String, crate::psf::PsfCheck)> = Vec::new();
     // 点ごとに独立（周波数が少ないと 1 点の中の並列（周波数×向き）だけではコアが余るので、点でも並列にする。値は同じ）。
     // ただし求積の点数が大きい点（収差の大きい系・大きくずらした像面）は 1 点で数百 MB〜1.5 GB ほど使い、点を並列にすると
     // コアの数だけ掛かる（4 コアで 13 GB を超えて落ちた）。点ごとの見積もりの最大から、メモリの予算に収まる数ずつ求める
@@ -161,10 +163,12 @@ fn mtf_sweep(
                     tan[k][i] = m.tan[k];
                     sag[k][i] = m.sag[k];
                 }
+                checks.extend(m.psf.map(|c| (label(xi), c)));
             }
             Err(e) => warnings.push(format!("{}: {e}", label(xi), e = e.warning_text())),
         }
     }
+    warnings.extend(crate::psf::PsfCheck::sweep_warnings(&checks, x.len()));
     MtfSweep { tan, sag, warnings }
 }
 

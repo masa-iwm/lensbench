@@ -10,8 +10,8 @@ use serde::{Deserialize, Serialize};
 
 use super::image::{OtfType, PhaseUnit};
 use super::{
-    coat_notes, fields, freq_unit, freqs_for, heavy_note, keep_vignetted, pol_amp, skip_vignetted,
-    steps_total, wave, MtfDirs, MtfRow, WaveMtf,
+    coat_notes, field_notes, fields, freq_unit, freqs_for, heavy_note, keep_vignetted, pol_amp,
+    skip_vignetted, steps_total, wave, MtfDirs, MtfRow, WaveMtf,
 };
 
 /// 回折 MTF の自動の点数 n がこれ以上なら重いと知らせる（[`heavy_note`]。FFT の標本は直径に 2n 点）
@@ -721,7 +721,7 @@ impl Analysis for HuygensMtf {
             exact: p.exact,
             device: p.device,
         };
-        let (mut rows, mut dev) = (Vec::new(), Vec::new());
+        let (mut rows, mut dev, mut notes) = (Vec::new(), Vec::new(), Vec::new());
         let fl = fields(s, p.field)?;
         // 進み具合は視野 × 波長ごと（Huygens PSF の波長ごと）
         lensbench_core::par::with_steps("huygens-mtf", steps_total(s, fl.len(), w), || {
@@ -741,6 +741,7 @@ impl Analysis for HuygensMtf {
                         p.axes.core(),
                     )?;
                     huygens::push_device(&mut dev, Some(&d));
+                    notes.extend(field_notes(i, m.psf.iter().flat_map(|c| c.warnings())));
                     let m = with_pixel(s, FieldSel::Index(i), w, p.axes, false, pixel, m)?;
                     Ok(MtfRow::of(i, m.part(p.part.core(p.phase_unit))?))
                 })();
@@ -750,6 +751,7 @@ impl Analysis for HuygensMtf {
         })?;
         let mut warnings = coat_notes(s, p.polarization)?;
         let v = skip_vignetted(rows, &mut warnings)?;
+        warnings.extend(notes);
         let used: Vec<(usize, usize)> = v
             .iter()
             .filter_map(|r| Some((r.field - 1, r.pupil?)))

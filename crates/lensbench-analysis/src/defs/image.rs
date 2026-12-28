@@ -10,8 +10,8 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::{
-    coat_notes, field_unit, fields, heavy_note, keep_vignetted, map_axes, map_widths, pol_amp,
-    skip_vignetted, spot_unit, steps_total, wave, Axis,
+    coat_notes, field_notes, field_unit, fields, heavy_note, keep_vignetted, map_axes, map_widths,
+    pol_amp, skip_vignetted, spot_unit, steps_total, wave, Axis,
 };
 
 /// FFT PSF の自動の瞳の格子がこれ以上なら重いと知らせる（[`heavy_note`]）
@@ -627,11 +627,7 @@ impl Analysis for Psf {
                     });
                 }
             }
-            warn.extend(
-                r.warnings
-                    .iter()
-                    .map(|m| format!("field {}: {e}", i + 1, e = m)),
-            );
+            warn.extend(field_notes(i, r.warnings));
             samp.push(PsfSampling {
                 field: i + 1,
                 pupil: r.pupil,
@@ -871,7 +867,9 @@ impl Analysis for SurfaceMtf {
             lensbench_core::invalid!("image must be 8 or more");
         }
         let dev = std::sync::Mutex::new(Vec::<String>::new());
-        let one = |i: usize| -> Result<(usize, Result<SurfaceMtfRow>)> {
+        /// 値と、Huygens なら元の PSF の注意
+        type Row = (SurfaceMtfRow, Vec<String>);
+        let one = |i: usize| -> Result<(usize, Result<Row>)> {
             let pa = pol_amp(s, i, w, p.polarization)?;
             let pa = pa.as_ref().map(|a| a as &dyn PupilAmp);
             let q = if huy {
@@ -908,7 +906,7 @@ impl Analysis for SurfaceMtf {
                         .collect()
                 };
                 let (kx, ky) = (keep(&o.fx), keep(&o.fy));
-                SurfaceMtfRow {
+                let row = SurfaceMtfRow {
                     field: i + 1,
                     fx: kx.iter().map(|&k| o.fx[k]).collect(),
                     fy: ky.iter().map(|&k| o.fy[k]).collect(),
@@ -916,7 +914,9 @@ impl Analysis for SurfaceMtf {
                         .iter()
                         .map(|&j| kx.iter().map(|&k| o.v[j][k]).collect())
                         .collect(),
-                }
+                };
+                let notes = if huy { q.warnings } else { Vec::new() };
+                (row, field_notes(i, notes).collect())
             });
             keep_vignetted(i, r)
         };
@@ -936,7 +936,9 @@ impl Analysis for SurfaceMtf {
                 }
             })?;
         let mut warn = Vec::new();
-        let surfaces = skip_vignetted(rows, &mut warn)?;
+        let (surfaces, notes): (Vec<_>, Vec<Vec<String>>) =
+            skip_vignetted(rows, &mut warn)?.into_iter().unzip();
+        warn.extend(notes.into_iter().flatten());
         warn.extend(coat_notes(s, p.polarization)?);
         let dev = dev.into_inner().unwrap_or_else(|e| e.into_inner());
         Ok(SurfaceMtfOut {

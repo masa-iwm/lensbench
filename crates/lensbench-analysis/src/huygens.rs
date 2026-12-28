@@ -973,7 +973,7 @@ fn huygens_once(
         .collect();
     let peak = i.iter().flatten().cloned().fold(0.0, f64::max);
     let enclosed = encl / wsum;
-    let mut warnings = crate::psf::sampling_warnings("Huygens PSF", np, step, enclosed);
+    let mut warnings = crate::psf::sampling_warnings(crate::psf::HUYGENS_PSF, np, step, enclosed);
     warnings.extend(gpu_note);
     if off_surface > 0 {
         warnings.push(format!(
@@ -1213,7 +1213,7 @@ pub fn huygens_mtf_device(
     let w = w.one();
     let p = huygens_psf_with(s, field, Waves::all_or(w), o, extra)?;
     // 像の格子の一部で強度が決まらない（像面の矢高が求まらない点）PSF の MTF は、どの周波数も決まらない。
-    // 結果（Mtf）に注意の欄が無いので、NaN の並びを黙って返さず理由つきの誤りにする
+    // NaN の並びを返さず理由つきの誤りにする
     let off = p.i.rows().flatten().filter(|v| v.is_nan()).count();
     if off > 0 {
         invalid!("Huygens MTF: the PSF intensity is undefined at {off} image grid points (the image surface sag can't be found there); reduce the image grid or spacing");
@@ -1226,6 +1226,7 @@ pub fn huygens_mtf_device(
         cutoff: mtf_cutoff_axes(s, field, w.unwrap_or(s.primary), axes)?,
         pupil: Some(p.pupil),
         otf: Some(otf),
+        psf: Some(crate::psf::PsfCheck::of(&p)),
     };
     Ok((m, p.device.unwrap_or_else(|| "cpu".into())))
 }

@@ -171,6 +171,9 @@ fn phase_step_grid(np: usize, g: &[f64]) -> f64 {
     2.0 * std::f64::consts::PI * m
 }
 
+/// Huygens PSF の注意の文の頭
+pub(crate) const HUYGENS_PSF: &str = "Huygens PSF";
+
 /// 標本不足・格子の外の光量の注意の文
 #[doc(hidden)]
 pub fn sampling_warnings(what: &str, np: usize, step: f64, enclosed: f64) -> Vec<String> {
@@ -192,10 +195,74 @@ pub fn sampling_warnings(what: &str, np: usize, step: f64, enclosed: f64) -> Vec
 /// PSF p の warnings のうち、標本不足・格子の外の光量の注意（[`sampling_warnings`]）
 pub(crate) fn sampling_notes(p: &Psf) -> Vec<String> {
     let what = match p.device {
-        Some(_) => "Huygens PSF",
+        Some(_) => HUYGENS_PSF,
         None => "PSF",
     };
     sampling_warnings(what, p.pupil, p.phase_step, p.enclosed)
+}
+
+/// PSF から求めた値（Huygens MTF）に添える、元の PSF の格子の様子
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub struct PsfCheck {
+    /// 瞳の格子の一辺（[`Psf::pupil`]）
+    pub pupil: usize,
+    /// 瞳の隣り合う標本の位相差の最大 [rad]（[`Psf::phase_step`]）
+    pub phase_step: f64,
+    /// 像の格子に入った光量の割合（[`Psf::enclosed`]）
+    pub enclosed: f64,
+    /// 標本不足・格子の外の光量のほかの注意（GPU が使えなかった、など）
+    pub notes: Vec<String>,
+}
+
+impl PsfCheck {
+    pub(crate) fn of(p: &Psf) -> PsfCheck {
+        let same = sampling_notes(p);
+        PsfCheck {
+            pupil: p.pupil,
+            phase_step: p.phase_step,
+            enclosed: p.enclosed,
+            notes: (p.warnings.iter())
+                .filter(|w| !same.contains(w))
+                .cloned()
+                .collect(),
+        }
+    }
+
+    /// 元の PSF の注意（[`Psf::warnings`] と同じ）
+    pub fn warnings(&self) -> Vec<String> {
+        let mut w = sampling_warnings(HUYGENS_PSF, self.pupil, self.phase_step, self.enclosed);
+        w.extend(self.notes.iter().cloned());
+        w
+    }
+
+    /// 掃引の点（名前, 様子）の注意を、点ごとに並べずに種類ごとに 1 行に（いちばん悪い点の値で）。total は掃引の点の数
+    pub(crate) fn sweep_warnings(points: &[(String, PsfCheck)], total: usize) -> Vec<String> {
+        let mut out = Vec::new();
+        let coarse = || points.iter().filter(|p| p.1.phase_step > PHASE_STEP_WARN);
+        if let Some((what, c)) = coarse().max_by(|a, b| a.1.phase_step.total_cmp(&b.1.phase_step)) {
+            out.push(format!(
+                "Huygens PSF: at {n} of the {total} points the phase changes by more than π/2 between neighboring pupil samples (up to {step:.2} rad at {what}, pupil grid {np}); the value there depends on the pupil grid (increase the pupil grid)",
+                n = coarse().count(),
+                step = c.phase_step,
+                np = c.pupil
+            ));
+        }
+        let cut = || points.iter().filter(|p| p.1.enclosed < ENCLOSED_WARN);
+        if let Some((what, c)) = cut().min_by(|a, b| a.1.enclosed.total_cmp(&b.1.enclosed)) {
+            out.push(format!(
+                "Huygens PSF: at {n} of the {total} points the image grid does not cover the PSF; it holds the least light, {held:.1} %, at {what} (increase the image grid or spacing)",
+                n = cut().count(),
+                held = c.enclosed * 100.0
+            ));
+        }
+        for n in points.iter().flat_map(|p| &p.1.notes) {
+            if !out.contains(n) {
+                out.push(n.clone());
+            }
+        }
+        out
+    }
 }
 
 /// PSF を求める面
@@ -1154,6 +1221,7 @@ pub fn geometric_mtf_amp(
         cutoff: mtf_cutoff_axes(s, field, w.unwrap_or(s.primary), axes)?,
         pupil: None,
         otf: None,
+        psf: None,
     })
 }
 

@@ -237,6 +237,11 @@ pub(super) fn skip_vignetted<T>(
     }
 }
 
+/// 視野 i（0 始まり）の注意 notes に頭「field N: 」を付ける
+fn field_notes(i: usize, notes: impl IntoIterator<Item = String>) -> impl Iterator<Item = String> {
+    (notes.into_iter()).map(move |e| format!("field {}: {e}", i + 1))
+}
+
 /// 自動で選んだ瞳の標本が重いときの注意（1 行）。auto は標本を自動で選んだか、used は（視野の番号 0 始まり、選んだ数）、
 /// limit はこれ以上を重いとみなす数、param は小さくするときの設定の名前（pupil・n）
 #[doc(hidden)]

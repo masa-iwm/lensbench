@@ -178,4 +178,31 @@ mod tests {
             "波長 2、視野 3: 有効な光線がありません（すべてケラレました）"
         );
     }
+
+    /// The note of a sweep names its worst point, which is translated too
+    #[test]
+    fn sweep_grid_notes_are_all_japanese() {
+        register();
+        let tr = lensbench_core::i18n::translate;
+        let cut = |at: &str| {
+            format!("Huygens PSF: at 3 of the 9 points the image grid does not cover the PSF; it holds the least light, 7.2 %, at {at} (increase the image grid or spacing)")
+        };
+        for (at, ja) in [
+            ("field (0, 0.5)", "視野 (0, 0.5)"),
+            ("field 0.5", "視野 0.5"),
+        ] {
+            assert_eq!(
+                tr(&cut(at)),
+                format!("Huygens PSF: 9 点のうち 3 点で、像のグリッドが PSF を覆えていません。入った光量がいちばん少ないのは {ja} で、全体の 7.2 %（像のグリッド・間隔を増やしてください）")
+            );
+        }
+        assert_eq!(
+            tr(&format!("field 2: {}", cut("shift -0.1"))),
+            "視野 2: Huygens PSF: 9 点のうち 3 点で、像のグリッドが PSF を覆えていません。入った光量がいちばん少ないのは ずらし -0.1 で、全体の 7.2 %（像のグリッド・間隔を増やしてください）"
+        );
+        assert_eq!(
+            tr("Huygens PSF: at 1 of the 9 points the phase changes by more than π/2 between neighboring pupil samples (up to 2.10 rad at field 1, pupil grid 32); the value there depends on the pupil grid (increase the pupil grid)"),
+            "Huygens PSF: 9 点のうち 1 点で、瞳の隣り合う標本の位相差が π/2 を超えます（最大は 視野 1 の 2.10 rad、瞳のグリッド 32）。その点の値は瞳のグリッドで変わります（瞳のグリッドを増やしてください）"
+        );
+    }
 }
