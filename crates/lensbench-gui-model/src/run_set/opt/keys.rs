@@ -68,6 +68,8 @@ const BFS_Q: &[&str] = &[
     "slope_rms",
 ];
 const REFERENCE: &[&str] = &["centroid", "chief"];
+/// 名前だけの射影方式（係数・表のものは JSON のオブジェクト）
+const PROJECTION: &[&str] = &["tan", "theta", "sin", "equisolid", "stereographic"];
 /// スポット・波面の瞳の求積（arms は opticstudio、n は grid と使う）
 const QUADRATURE: &[&str] = &["lensbench", "opticstudio", "grid"];
 
@@ -307,7 +309,8 @@ pub fn keys(ty: &str) -> &'static [(&'static str, KeyKind)] {
             ("wave", Int),
             ("absolute", Bool),
             ("peak", Bool),
-            ("ftheta", Bool),
+            ("calibrated_ftheta", Bool),
+            ("projection", ChoiceOrJson(PROJECTION)),
             ("coef", Choice(&["a", "b", "c", "d"])),
             ("abcd", JsonList),
             ("component", Choice(&["radial", "x", "y"])),

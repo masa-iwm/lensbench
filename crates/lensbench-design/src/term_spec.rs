@@ -2,6 +2,7 @@
 //! 共通のキー `weight`・`config`・`min`・`max` は [`crate::merit_term::MeritTerm`] が先に外し、ここには種類の
 //! キーだけが来る。番号・面・目標の意味は [`crate::merit`] の表。`docs/schema/terms.schema.json` はこの型から作る。
 
+use lensbench_core::projection::Projection;
 use lensbench_core::SurfSel;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -455,7 +456,10 @@ pub struct DistortionSpec {
     pub peak: Option<bool>,
     /// true で校正した f-θ 歪曲: y の向きの視野で、主光線の高さに原点を通る y = cθ を当てたずれの絶対値の最大
     /// （角度の視野だけ。OpticStudio の DISC）
-    pub ftheta: Option<bool>,
+    pub calibrated_ftheta: Option<bool>,
+    /// 予測の像高の射影方式（`tan`・`theta`・`sin`・`equisolid`・`stereographic`・`poly`・`table`。省略はシステムの設定
+    /// `projection`）。`tan` でなければ、角の tan の代わりに h/f = g(θ) から線形に予測する
+    pub projection: Option<Projection>,
     /// a・b・c・d で、基準の視野でのグリッド歪曲の係数 J（∂(x, y)/∂t の [[a, b], [c, d]]）を値にする（OpticStudio の ABCD）
     pub coef: Option<String>,
     /// 予測に使う [A, B, C, D]（基準の視野での J の代わり。OpticStudio の DISA）

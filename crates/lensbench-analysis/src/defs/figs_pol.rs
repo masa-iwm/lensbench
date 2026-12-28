@@ -221,7 +221,11 @@ pub(super) fn grid_distortion(o: &GridOut, fx: &FigureCx) -> Option<Figure> {
         Text::raw(format!("y [{}]", o.unit)),
     );
     p.series = vec![
-        Series::new(Text::new("Ideal (paraxial)"), Tone::Ref, net(false)),
+        Series::new(
+            Text::with("Ideal ({})", &[&o.projection.formula()]),
+            Tone::Ref,
+            net(false),
+        ),
         Series::new(Text::new("Real chief rays"), Tone::Wave(o.wave), net(true)),
     ];
     let f = Figure::new(Text::new("Grid distortion"), fx, vec![View::single(p)]).note(Text::with(

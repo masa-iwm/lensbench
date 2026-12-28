@@ -401,12 +401,15 @@ fn term_keys_survive_round_trip() {
         {"type": "thickness", "surf": 2, "edge": true, "axis": "-x", "clear": true, "min": 1.0},
         {"type": "distortion", "wave": 2, "reference": 1, "field": 3, "abcd": [99.0, 0.0, 0.0, 99.0], "component": "y", "target": 0.0, "weight": 1.0},
         {"type": "distortion", "wave": 2, "reference": 2, "coef": "d", "target": 98.0},
+        {"type": "distortion", "projection": "theta", "target": 0.0},
+        {"type": "distortion", "projection": {"poly": [-0.05]}, "target": 0.0},
+        {"type": "distortion", "projection": {"table": {"theta_deg": [0.0, 20.0], "ratio": [0.0, 0.35]}}, "target": 0.0},
         {"type": "coupling", "wave": 1, "na_source": 0.1, "na_receiver": 0.12, "na_max": 0.3, "clip_stop": true, "target": 1.0},
         {"type": "zplm", "macro": 7, "data": 0, "default_dirs": false},
         {"type": "paraxial", "q": "efl", "target": 50.0, "x_int": 3, "x_flag": true, "x_list": [1, 2], "x_obj": {"a": 1}, "x_text": "abc"}
     ]);
     let rows = term_rows(&terms).unwrap();
-    for r in &rows[..5] {
+    for r in &rows[..8] {
         for (k, _) in &r.vals {
             assert!(keys(&r.ty).iter().any(|(a, _)| a == k), "{} {k}", r.ty);
         }

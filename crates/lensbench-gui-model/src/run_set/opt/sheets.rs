@@ -335,6 +335,10 @@ fn check_key(k: &str, kind: KeyKind, v: &str) -> Result<(), String> {
         KeyKind::Field => v.parse::<u64>().is_ok() || pair(v).is_some(),
         KeyKind::Pair => pair(v).is_some(),
         KeyKind::Choice(o) => o.contains(&v),
+        KeyKind::ChoiceOrJson(o) => {
+            o.contains(&v)
+                || serde_json::from_str::<serde_json::Value>(v).is_ok_and(|x| x.is_object())
+        }
         KeyKind::Bool => v == "true" || v == "false",
         _ => true,
     };
@@ -439,6 +443,11 @@ impl Sheet for TermSheet<'_> {
                         v,
                         o.iter().map(|x| (x.to_string(), String::new())).collect(),
                         false,
+                    ),
+                    KeyKind::ChoiceOrJson(o) => Cell::list(
+                        v,
+                        o.iter().map(|x| (x.to_string(), String::new())).collect(),
+                        true,
                     ),
                     _ => Cell::text(v),
                 };

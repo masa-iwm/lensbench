@@ -156,6 +156,7 @@ fn a_polynomial_stretches_each_channel() {
 fn the_simulated_image_is_corrected() {
     use lensbench_analysis::correction::ImageFix;
     use lensbench_analysis::imagesim::{image_sim, Aberrations, ImageSimOpts, SimImage};
+    use lensbench_core::projection::Projection;
     use lensbench_core::seidel::{distortion_points, distortion_ref};
     let s = three();
     let n = 129;
@@ -165,6 +166,7 @@ fn the_simulated_image_is_corrected() {
         lateral: true,
         vignetting: true,
         amount: 1.0,
+        projection: None,
     };
     let o = ImageSimOpts {
         field_height: 2.0 * top,
@@ -195,7 +197,7 @@ fn the_simulated_image_is_corrected() {
     let before: Vec<f64> = r.image.channels.iter().map(|c| y(c)).collect();
     let after: Vec<f64> = fixed.channels.iter().map(|c| y(c)).collect();
     let h = 56.0 / 64.5;
-    let d = distortion_ref(&s, s.primary, None).unwrap();
+    let d = distortion_ref(&s, &Projection::Tan, s.primary, None).unwrap();
     let (real, ideal) = distortion_points(&s, s.primary, (0.0, h), &d).unwrap();
     assert!(
         (before[1] - real[1]).abs() < 0.2 * r.pixel,
@@ -245,6 +247,7 @@ fn an_image_without_distortion_is_not_distorted_by_the_correction() {
             lateral: false,
             vignetting: true,
             amount: 1.0,
+            projection: None,
         }),
         ..Default::default()
     };
@@ -281,6 +284,7 @@ fn an_image_without_lateral_color_gets_none_from_the_correction() {
             lateral: true,
             vignetting: false,
             amount: 1.0,
+            projection: None,
         }),
         ..Default::default()
     };
@@ -317,4 +321,41 @@ fn vignetting_factors_are_not_used_as_in_the_field_mtf() {
     }
     let w = v["warnings"].to_string();
     assert!(w.contains("vignetting factors are not used"), "{w}");
+}
+
+/// 射影方式の表の終わりが最大の視野のときも、端の引き伸ばしが内側の差分で出る（表は f θ と同じ直線なので、f θ と同じ値）
+#[test]
+fn the_correction_reaches_the_end_of_the_projection() {
+    use lensbench_core::projection::Projection;
+    let s = three();
+    let top = s.fields.iter().map(|f| f.x.hypot(f.y)).fold(0.0, f64::max);
+    let table: Projection = serde_json::from_value(json!({
+        "table": { "theta_deg": [0.0, top / 2.0, top], "ratio": [0.0, top.to_radians() / 2.0, top.to_radians()] }
+    }))
+    .unwrap();
+    let with = |p: Projection| {
+        let mut s = s.clone();
+        s.edit(|r| {
+            r.projection = p;
+            Ok(())
+        })
+        .unwrap();
+        run(
+            &s,
+            "camera-correction",
+            json!({ "points": 3, "freqs": [20.0] }),
+        )
+    };
+    let (a, b) = (with(table), with(Projection::Theta));
+    for key in ["stretch_radial", "stretch_around"] {
+        for (x, y) in nums(&a[key]).iter().zip(nums(&b[key])) {
+            assert!((x - y).abs() < 1e-6, "{key} {x} {y}");
+        }
+    }
+    for (x, y) in nums(&a["mtf"][0]["tangential"]["after"])
+        .iter()
+        .zip(nums(&b["mtf"][0]["tangential"]["after"]))
+    {
+        assert!((x - y).abs() < 1e-6, "{x} {y}");
+    }
 }

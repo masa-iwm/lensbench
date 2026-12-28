@@ -69,8 +69,8 @@ use figure_fns;
 
 /// 同梱の解析の結果の型（同じプロセスの呼び手は [`crate::Typed::get`] で引く。JSON は同じ形）
 pub use aber::{
-    CurvWave, DistKind, FanOut, FanRow, FieldCurvOut, GridOut, GridPoint, LatOut, LatWave, LongOut,
-    LongWave, SeidelOut, SeidelRow, SeidelWaves, ShiftOut,
+    CurvWave, FanOut, FanRow, FieldCurvOut, GridOut, GridPoint, LatOut, LatWave, LongOut, LongWave,
+    SeidelOut, SeidelRow, SeidelWaves, ShiftOut,
 };
 pub use basic::{
     BestFocusOut, GhostOut, GhostRow, RayCountsOut, SpotOut, SpotPoints, SpotRow, WavefrontOut,

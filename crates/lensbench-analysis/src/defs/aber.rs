@@ -3,8 +3,8 @@
 //! 計算は評価関数の演算子と同じ（[`crate::aber`]・`lensbench_core::seidel`）。波長を省くと波長ごとに（重み付きの多色ではない）。
 
 use super::figs_pol;
+use lensbench_core::projection::Projection;
 use lensbench_core::seidel::{self, DistComp};
-use lensbench_core::system::FieldType;
 use lensbench_core::{Error, FieldSel, Result, System};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -194,17 +194,6 @@ impl Analysis for PupilFan {
 
 // ---------------------------------------------------------------------------- field-curvature
 
-/// 歪曲の理想の像高
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "kebab-case")]
-pub enum DistKind {
-    /// f tan θ（ふつうの歪曲、演算子 DIST・DISG）
-    #[default]
-    FTan,
-    /// f θ（角度の視野だけ。f は近軸の f tan θ と同じ傾き）
-    FTheta,
-}
-
 /// 像面湾曲・歪曲の設定
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
@@ -216,8 +205,8 @@ pub(super) struct FieldCurvParams {
     pub points: usize,
     /// Field direction (y, x, -y or -x)
     pub axis: Axis,
-    /// Ideal image height of the distortion: f-tan (f tan θ) or f-theta (f θ, angle fields only)
-    pub distortion: DistKind,
+    /// Projection of the ideal image height of the distortion: tan (f tan θ), theta (f θ), sin (f sin θ), equisolid (2f sin(θ/2)) or stereographic (2f tan(θ/2)). The projection of the system if omitted
+    pub projection: Option<Projection>,
 }
 
 impl Default for FieldCurvParams {
@@ -226,7 +215,7 @@ impl Default for FieldCurvParams {
             wave: None,
             points: 21,
             axis: Axis::Y,
-            distortion: DistKind::FTan,
+            projection: None,
         }
     }
 }
@@ -258,7 +247,8 @@ pub struct FieldCurvOut {
     /// 視野の値（系の視野の単位）
     #[serde(deserialize_with = "crate::nan::v")]
     pub field_value: Vec<f64>,
-    pub distortion_kind: DistKind,
+    /// 歪曲の理想の像高の射影方式
+    pub projection: Projection,
     pub waves: Vec<CurvWave>,
     /// 主波長の歪曲の絶対値の最大 [%]
     #[serde(deserialize_with = "crate::nan::f")]
@@ -276,26 +266,21 @@ impl Analysis for FieldCurv {
         Meta {
             name: "field-curvature",
             about: "Field curvature and distortion versus field (tangential and sagittal focus, distortion %)",
-            help: "Field curvature and distortion (OpticStudio's Field Curvature/Distortion): for points steps of the normalized field 0 to 1, the z of the tangential and sagittal focus of the rays near the chief ray measured from the image surface (the FCGT and FCGS operands), and the distortion of the real chief ray against the paraxial ideal height f tan θ (or f θ). Every wavelength if wave is omitted. Vignetting factors are not used, as in OpticStudio. In afocal image space the focus is in diopters (the inverse of the distance in meters along the chief ray, negative for a virtual focus before the image surface) and the distortion compares the direction tangents of the chief ray with the paraxial angular magnification, as in OpticStudio",
+            help: "Field curvature and distortion (OpticStudio's Field Curvature/Distortion): for points steps of the normalized field 0 to 1, the z of the tangential and sagittal focus of the rays near the chief ray measured from the image surface (the FCGT and FCGS operands), and the distortion of the real chief ray against the ideal height of the projection (f tan θ unless the system or projection sets another one), with f the paraxial magnification. Every wavelength if wave is omitted. Vignetting factors are not used, as in OpticStudio. In afocal image space the focus is in diopters (the inverse of the distance in meters along the chief ray, negative for a virtual focus before the image surface) and the distortion compares the direction tangents of the chief ray with the paraxial angular magnification, as in OpticStudio",
         }
     }
     fn run(&self, cx: &Cx<'_>, p: &FieldCurvParams) -> Result<FieldCurvOut> {
         let (s, vig) = crate::sweep::without_vig(cx.system);
         let s = &*s;
-        if p.distortion == DistKind::FTheta && s.field_type != FieldType::Angle {
-            return Err(Error::Invalid(
-                "the f-theta distortion needs angle fields".into(),
-            ));
-        }
+        let proj = p.projection.as_ref().unwrap_or(&s.projection);
         let ax = p.axis.core();
         let h = steps01(p.points.max(2));
-        let k = usize::from(p.axis.is_y());
         let mut warnings: Vec<String> = vig.into_iter().collect();
         let mut out = Vec::new();
         let mut max_distortion = f64::NAN;
         for w in waves(s, p.wave)? {
             let (mut tan, mut sag, mut dist) = (Vec::new(), Vec::new(), Vec::new());
-            let r = match seidel::distortion_ref(s, w, None) {
+            let r = match seidel::distortion_ref(s, proj, w, None) {
                 Ok(r) => Some(r),
                 Err(e) => {
                     warnings.push(format!(
@@ -330,7 +315,9 @@ impl Analysis for FieldCurv {
                 let d = match &r {
                     None => Ok(f64::NAN),
                     _ if hh == 0.0 => Ok(0.0),
-                    Some(r) => distortion_pct(s, w, ax.sel(hh), r, k, p.distortion),
+                    Some(r) => (s.field_sel_norm(f, w))
+                        .and_then(|h| seidel::distortion_against(s, w, h, r, DistComp::Radial))
+                        .map(|d| d.1),
                 };
                 dist.push(d.unwrap_or_else(|e| {
                     warnings.push(format!(
@@ -362,33 +349,11 @@ impl Analysis for FieldCurv {
             unit: shift_unit(s),
             field_value: h.iter().map(|&x| ax.value(s, x)).collect(),
             h,
-            distortion_kind: p.distortion,
+            projection: proj.clone(),
             waves: out,
             max_distortion,
             warnings,
         })
-    }
-}
-
-/// 視野 f の歪曲 [%]: 成分 k（0 = x、1 = y）の実主光線の像高と理想の像高の差の、理想の像高に対する割合
-fn distortion_pct(
-    s: &System,
-    w: usize,
-    f: FieldSel,
-    r: &seidel::DistRef,
-    k: usize,
-    kind: DistKind,
-) -> Result<f64> {
-    let h = s.field_sel_norm(f, w)?;
-    match kind {
-        DistKind::FTan => Ok(seidel::distortion_against(s, w, h, r, DistComp::Radial)?.1),
-        DistKind::FTheta => {
-            let (real, ideal) = seidel::distortion_points(s, w, h, r)?;
-            // 軸上の基準なので理想の点は J t。f θ の理想は J atan(t)
-            let m = r.j[k][k];
-            let th = m * (ideal[k] / m).atan();
-            Ok(100.0 * (real[k] - th) / th)
-        }
     }
 }
 
@@ -711,6 +676,8 @@ pub(super) struct GridParams {
     /// Grid size (points on a side of the square of normalized fields -1 to 1)
     #[schemars(extend("x-min" = 3))]
     pub grid: usize,
+    /// Projection of the ideal image height of the distortion and the grid: tan (f tan θ), theta (f θ), sin (f sin θ), equisolid (2f sin(θ/2)) or stereographic (2f tan(θ/2)). The projection of the system if omitted
+    pub projection: Option<Projection>,
 }
 
 impl Default for GridParams {
@@ -718,6 +685,7 @@ impl Default for GridParams {
         GridParams {
             wave: None,
             grid: 9,
+            projection: None,
         }
     }
 }
@@ -733,7 +701,7 @@ pub struct GridPoint {
     /// 実主光線の像面の点 (x, y)
     #[serde(deserialize_with = "crate::nan::a2")]
     pub real: [f64; 2],
-    /// 近軸の理想の点 (x, y)
+    /// 射影方式の理想の点 (x, y)
     #[serde(deserialize_with = "crate::nan::a2")]
     pub ideal: [f64; 2],
     /// 歪曲 [%]（動径、演算子 DISG の軸上の基準と同じ）
@@ -748,6 +716,8 @@ pub struct GridOut {
     /// 波長の番号（1 始まり）
     pub wave: usize,
     pub grid: usize,
+    /// 理想の像高の射影方式
+    pub projection: Projection,
     pub points: Vec<GridPoint>,
     /// 歪曲の絶対値の最大 [%] と、その点の正規化視野
     #[serde(deserialize_with = "crate::nan::f")]
@@ -766,16 +736,17 @@ impl Analysis for GridDistortion {
     fn meta(&self) -> Meta {
         Meta {
             name: "grid-distortion",
-            about: "Grid distortion: real chief ray image points of a square grid of fields against the paraxial ideal grid",
-            help: "Grid distortion (OpticStudio's Grid Distortion): for a grid × grid square inscribed in the circle of the largest field (evenly spaced in tan θ for angle fields), the real chief ray image point and the ideal point from the paraxial magnification, with the distortion % (the DISG operand against the axis). In afocal image space the points are the direction tangents (l/n, m/n) of the image space ray and the ideal points come from the paraxial angular magnification, as in OpticStudio. Needs a rotationally symmetric system",
+            about: "Grid distortion: real chief ray image points of a square grid of fields against the ideal grid",
+            help: "Grid distortion (OpticStudio's Grid Distortion): for a grid × grid square inscribed in the circle of the largest field (evenly spaced in the ideal image height of the projection, which is in tan θ for angle fields with f tan θ), the real chief ray image point and the ideal point from the paraxial magnification and the projection, with the distortion % (the DISG operand against the axis). In afocal image space the points are the direction tangents (l/n, m/n) of the image space ray and the ideal points come from the paraxial angular magnification, as in OpticStudio. Needs a rotationally symmetric system",
         }
     }
     fn run(&self, cx: &Cx<'_>, p: &GridParams) -> Result<GridOut> {
         let s = cx.system;
         let w = wave(s, p.wave)?.unwrap_or(s.primary);
         // 軸外の視野が無い系は、歪曲の基準を求める前に格子の視野の文で止める
-        seidel::grid_field(s, 1.0, 1.0)?;
-        let r = seidel::distortion_ref(s, w, None)?;
+        let proj = p.projection.as_ref().unwrap_or(&s.projection);
+        seidel::grid_field(s, proj, 1.0, 1.0)?;
+        let r = seidel::distortion_ref(s, proj, w, None)?;
         let n = p.grid.max(3);
         let mut points = Vec::with_capacity(n * n);
         let mut warnings = Vec::new();
@@ -784,7 +755,7 @@ impl Analysis for GridDistortion {
             for i in 0..n {
                 let u = -1.0 + 2.0 * i as f64 / (n - 1) as f64;
                 let v = 1.0 - 2.0 * j as f64 / (n - 1) as f64;
-                let (hx, hy) = seidel::grid_field(s, u, v)?;
+                let (hx, hy) = seidel::grid_field(s, proj, u, v)?;
                 let pt = seidel::distortion_points(s, w, (hx, hy), &r).and_then(|(re, id)| {
                     let d = if u == 0.0 && v == 0.0 {
                         0.0
@@ -820,6 +791,7 @@ impl Analysis for GridDistortion {
             unit: if s.afocal { "tan".into() } else { len_unit() },
             wave: w + 1,
             grid: n,
+            projection: proj.clone(),
             points,
             max_distortion,
             max_at,

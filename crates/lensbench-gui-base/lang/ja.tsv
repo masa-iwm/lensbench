@@ -1604,7 +1604,7 @@ Focal length or cardinal point of surfaces from to to − target (like CARD, EFL
 Group path [mm], group delay [fs], GDD [fs²], TOD [fs³] or phase path [mm] of one ray at the centre wavelength − target (indices relative to vacuum, derivatives from the dispersion formulas). Match two beams with a diff term	中心波長での 1 本の光線の群路長 [mm]・群遅延 [fs]・GDD [fs²]・TOD [fs³]・位相の光路長 [mm] − 目標（屈折率は真空に対する値、微分は分散式から）。2 本の光束をそろえるときは diff の項で
 Real-ray F-number 1/(n′(sin θ₊ + sin θ₋)) from the chief ray and the two rays at the pupil edge (y for tan, x for sag) − target (like TFNO and SFNO)	主光線と瞳の縁の 2 本（tan は y、sag は x の縁）の実光線の F ナンバー 1/(n′(sin θ₊ + sin θ₋)) − 目標（TFNO・SFNO 相当）
 Seidel aberration coefficient [waves] of surface surf (0 = sum) − target: spha W040, coma W131, asti W222, fcur W220, dist W311 (like SPHA, COMA, ASTI, FCUR and DIST)	面 surf（0 は和）のザイデル収差係数 [波] − 目標: spha W040・coma W131・asti W222・fcur W220・dist W311（SPHA・COMA・ASTI・FCUR・DIST 相当）
-Real-ray distortion of the chief ray − target: percent of the predicted image height, or real − predicted with absolute. The prediction is linear from the reference field (the axis by default, like DIST of surface 0 and DISG); peak is the largest absolute value from the axis to the field (DIMX), ftheta the calibrated f-theta distortion (DISC)	主光線の実光線の歪曲 − 目標: 予測の像高に対する %、absolute なら実像高 − 予測の像高。予測は基準の視野（デフォルトは軸上。面 0 の DIST・DISG 相当）から線形。peak は軸上から視野までの絶対値の最大（DIMX）、ftheta は校正した f-θ 歪曲（DISC）
+Real-ray distortion of the chief ray − target: percent of the predicted image height, or real − predicted with absolute. The prediction is linear from the reference field (the axis by default, like DIST of surface 0 and DISG); peak is the largest absolute value from the axis to the field (DIMX), calibrated_ftheta the f-theta distortion with f fitted (DISC); projection is the projection of the predicted height (that of the system if omitted)	主光線の実光線の歪曲 − 目標: 予測の像高に対する %、absolute なら実像高 − 予測の像高。予測は基準の視野（デフォルトは軸上。面 0 の DIST・DISG 相当）から線形。peak は軸上から視野までの絶対値の最大（DIMX）、calibrated_ftheta は f をフィッティングした f-θ 歪曲（DISC）。projection は予測の像高の射影方式（省略はシステムの設定）
 Record operations	操作を記録
 Discard the recording	記録を捨てる
 Discarded the recording	記録を捨てました
@@ -1819,7 +1819,7 @@ Field curvature and distortion: tangential and sagittal focus and distortion % v
 Longitudinal aberration: where on-axis rays cross the axis versus pupil height	縦収差: 瞳の高さに対する、軸上の光線が光軸を横切る位置
 Lateral color: chief ray height of each wavelength minus the primary wavelength versus field	倍率色収差: 視野に対する、各波長の主光線の像高と主波長の像高の差
 Chromatic focal shift: paraxial focus versus wavelength relative to the primary wavelength	色焦点シフト: 波長に対する近軸焦点の、主波長の近軸焦点からのずれ
-Grid distortion: real chief ray points of a field grid against the paraxial ideal grid	グリッド歪曲: 視野のグリッドの実主光線の点と近軸の理想のグリッド
+Grid distortion: real chief ray points of a field grid against the ideal grid	グリッド歪曲: 視野のグリッドの実主光線の点と理想のグリッド
 Seidel coefficients: third-order aberration sums and first-order color per surface	ザイデル係数: 面ごとの 3 次収差の和と 1 次の色収差
 Rays per side	片側の光線の数
 Pupil zones	瞳の帯の数
@@ -3597,7 +3597,7 @@ Clipped fraction	この面でケラレた割合
 Curves	曲線
 Cutoff frequency	カットオフ周波数
 Diffraction depth of focus	回折の焦点深度
-Distortion type	歪曲の種類
+Ideal image height	理想の像高
 Divergence	広がり角
 Divergence (M²)	広がり角（M²）
 Effective F/#	実効 F 値

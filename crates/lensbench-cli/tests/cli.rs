@@ -3502,7 +3502,7 @@ fn zmx_merit_skips_the_rows_the_field_type_can_not_compute() {
         let terms = v["terms"].as_array().or(v["nominal"]["terms"].as_array());
         assert_eq!(terms.unwrap().len(), 2, "{v}");
     }
-    let term = r#"{"type":"distortion","ftheta":true,"target":0}"#;
+    let term = r#"{"type":"distortion","calibrated_ftheta":true,"target":0}"#;
     let args = [
         "optimize",
         &f,

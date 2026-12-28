@@ -9,6 +9,7 @@
 use crate::analysis::{otf_of_wave, MtfAxes};
 use crate::sweep::FieldAxis;
 use lensbench_core::coating::C64;
+use lensbench_core::projection::Projection;
 use lensbench_core::seidel::{distortion_points, distortion_ref, DistRef};
 use lensbench_core::{invalid, par, FieldSel, Result, System, TanSag};
 
@@ -30,6 +31,8 @@ pub struct Correction {
     pub stretch: Stretch,
     /// 位置をどこまで直すか（0 で補正なし、1 で全部）
     pub amount: f64,
+    /// 歪曲の無いときの像高の射影方式（None は系の設定）
+    pub projection: Option<Projection>,
     /// チャンネルの境の波長 [µm]（B と G、G と R）
     pub split: [f64; 2],
 }
@@ -152,7 +155,12 @@ impl<'a> Corrector<'a> {
         Ok(Corrector {
             s,
             axis,
-            ideal: distortion_ref(s, s.primary, None)?,
+            ideal: distortion_ref(
+                s,
+                set.projection.as_ref().unwrap_or(&s.projection),
+                s.primary,
+                None,
+            )?,
             out: edge.map(|v| v / top),
             top,
             primary: channel(s.primary),
@@ -209,8 +217,17 @@ impl<'a> Corrector<'a> {
                 lateral,
             } => {
                 let at = |h| self.pair(h, c, *distortion, *lateral);
-                let (a, m, b) = (at(h - STEP)?, at(h)?, at(h + STEP)?);
-                let (df, dt) = (b[0] - a[0], b[1] - a[1]);
+                let (a, m) = (at(h - STEP)?, at(h)?);
+                let (df, dt) = match at(h + STEP) {
+                    Ok(b) => (b[0] - a[0], b[1] - a[1]),
+                    // 射影方式の表・式の終わりの視野などで外側に届かなければ、内側の 3 点で微分する
+                    Err(e) if h == 0.0 => return Err(e),
+                    Err(_) => {
+                        let c = at(h - 2.0 * STEP)?;
+                        let slope = |i: usize| 3.0 * m[i] - 4.0 * a[i] + c[i];
+                        (slope(0), slope(1))
+                    }
+                };
                 if !(df > 0.0) {
                     invalid!("the image height doesn't increase at the normalized field {h}; the distortion can't be undone");
                 }
@@ -335,13 +352,15 @@ fn chief(s: &System, axis: FieldAxis, h: f64, w: usize) -> Result<[f64; 2]> {
 // ------------------------------------------------------------------------------------------ 画像
 
 /// 画像に当てる理想の補正
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ImageFix {
     pub distortion: bool,
     pub lateral: bool,
     pub vignetting: bool,
     /// どこまで直すか（0〜1）
     pub amount: f64,
+    /// 歪曲の無いときの像高の射影方式（None は系の設定）
+    pub projection: Option<Projection>,
 }
 
 /// 画像に写っているもの。写っていないものを直すと、逆にずれや明るさのむらが付く
@@ -367,11 +386,11 @@ pub fn correct_image(
     pixel: f64,
     channels: &[Vec<(usize, f64)>],
     shown: Shown,
-    fix: ImageFix,
+    fix: &ImageFix,
 ) -> Result<(crate::imagesim::SimImage, Vec<String>)> {
     let mut notes = Vec::new();
     // 視野が実の主光線で決まる系の像は、視野の割りのとおりに並ぶ（歪曲が写っていない）ので、直すと逆に歪む
-    let mut fix = fix;
+    let mut fix = fix.clone();
     if fix.distortion && lensbench_core::seidel::field_by_ray(s) {
         fix.distortion = false;
         notes.push(
@@ -393,6 +412,7 @@ pub fn correct_image(
             lateral: fix.lateral,
         },
         amount: fix.amount,
+        projection: fix.projection,
         split: [0.5, 0.6],
     };
     let axis = FieldAxis::Y;

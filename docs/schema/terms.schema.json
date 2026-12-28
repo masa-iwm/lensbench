@@ -268,6 +268,93 @@
       ],
       "description": "数か数の並び"
     },
+    "Projection": {
+      "description": "射影方式。JSON は `\"tan\"`・`\"theta\"`・`\"sin\"`・`\"equisolid\"`・`\"stereographic\"`・`{\"poly\": [c₁, c₂, …]}`・\n`{\"table\": {\"theta_deg\": […], \"ratio\": […]}}`",
+      "oneOf": [
+        {
+          "const": "tan",
+          "description": "h = f tan θ（中心射影。90° まで）",
+          "type": "string"
+        },
+        {
+          "const": "theta",
+          "description": "h = f θ（等距離射影）",
+          "type": "string"
+        },
+        {
+          "const": "sin",
+          "description": "h = f sin θ（正射影。90° まで）",
+          "type": "string"
+        },
+        {
+          "const": "equisolid",
+          "description": "h = 2 f sin(θ/2)（等立体角射影）",
+          "type": "string"
+        },
+        {
+          "const": "stereographic",
+          "description": "h = 2 f tan(θ/2)（立体射影）",
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "description": "h = f (θ + c₁ θ³ + c₂ θ⁵ + …)（θ は rad）の c₁, c₂, …",
+          "properties": {
+            "poly": {
+              "items": {
+                "format": "double",
+                "type": "number"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "poly"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "h/f の表",
+          "properties": {
+            "table": {
+              "$ref": "#/$defs/ProjectionTable"
+            }
+          },
+          "required": [
+            "table"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "ProjectionTable": {
+      "additionalProperties": false,
+      "description": "[`ProjectionTable`] の書き出しの形",
+      "properties": {
+        "ratio": {
+          "description": "像高と焦点距離の比 h/f（0 から増える）",
+          "items": {
+            "format": "double",
+            "type": "number"
+          },
+          "type": "array"
+        },
+        "theta_deg": {
+          "description": "画角 [deg]（0 から増える）",
+          "items": {
+            "format": "double",
+            "type": "number"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "theta_deg",
+        "ratio"
+      ],
+      "type": "object"
+    },
     "QuadName": {
       "description": "スポット・波面の瞳の求積の点の置き方",
       "oneOf": [
@@ -2116,6 +2203,13 @@
                 "null"
               ]
             },
+            "calibrated_ftheta": {
+              "description": "true で校正した f-θ 歪曲: y の向きの視野で、主光線の高さに原点を通る y = cθ を当てたずれの絶対値の最大\n（角度の視野だけ。OpticStudio の DISC）",
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
             "coef": {
               "description": "a・b・c・d で、基準の視野でのグリッド歪曲の係数 J（∂(x, y)/∂t の [[a, b], [c, d]]）を値にする（OpticStudio の ABCD）",
               "type": [
@@ -2148,13 +2242,6 @@
               ],
               "description": "視野（省略は正規化視野 [0, 1]）。peak では軸上からこの視野までの線の上の最大"
             },
-            "ftheta": {
-              "description": "true で校正した f-θ 歪曲: y の向きの視野で、主光線の高さに原点を通る y = cθ を当てたずれの絶対値の最大\n（角度の視野だけ。OpticStudio の DISC）",
-              "type": [
-                "boolean",
-                "null"
-              ]
-            },
             "max": {
               "description": "値 ≤ max なら残差 0（target の代わり、目標が 1 つの値の項だけ）",
               "type": [
@@ -2175,6 +2262,17 @@
                 "boolean",
                 "null"
               ]
+            },
+            "projection": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Projection"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "予測の像高の射影方式（`tan`・`theta`・`sin`・`equisolid`・`stereographic`・`poly`・`table`。省略はシステムの設定\n`projection`）。`tan` でなければ、角の tan の代わりに h/f = g(θ) から線形に予測する"
             },
             "reference": {
               "anyOf": [

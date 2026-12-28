@@ -505,7 +505,7 @@ class System:
         description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
         """
 
-    def camera_correction(self, distortion: bool = True, lateral_color: bool = True, vignetting: bool = True, amount: float = 1.0, green: Sequence[float] | None = None, red: Sequence[float] | None = None, blue: Sequence[float] | None = None, split: Sequence[float] = ..., freqs: Sequence[float] = ..., points: int = 11, axis: Literal["y", "x", "-y", "-x"] = "y", n: int | None = None, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+    def camera_correction(self, distortion: bool = True, lateral_color: bool = True, vignetting: bool = True, amount: float = 1.0, green: Sequence[float] | None = None, red: Sequence[float] | None = None, blue: Sequence[float] | None = None, split: Sequence[float] = ..., freqs: Sequence[float] = ..., points: int = 11, axis: Literal["y", "x", "-y", "-x"] = "y", n: int | None = None, projection: Literal["tan", "theta", "sin", "equisolid", "stereographic"] | None = None, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
         """Performance after in-camera correction of distortion, lateral color and light falloff, versus field
 
         Performance after in-camera correction: the image of each color channel is stretched so that the distortion and the lateral color computed for the system are undone (or by the given polynomials), and the light falloff is divided out. The MTF after the correction is polychromatic and uses the local stretch: where the image is stretched, a frequency of the corrected image was a higher frequency on the sensor. The lateral color between the wavelengths of one channel remains. noise is the photon noise of the corrected image relative to the center. The blur of pixel interpolation, demosaicing and sharpening are not included. Needs a rotationally symmetric system
@@ -523,6 +523,7 @@ class System:
             points: Number of field points (normalized field 0 to 1)
             axis: Field direction (y, x, -y or -x)
             n: Approximate number of quadrature points of the MTF for the pupil overlap (as in mtf-field; automatic if omitted)
+            projection: Projection of the image without distortion: tan (f tan θ), theta (f θ), sin (f sin θ), equisolid (2f sin(θ/2)) or stereographic (2f tan(θ/2)). The projection of the system if omitted
 
         The same as System.run("camera-correction", ...): threads is the number of threads, figure=True adds the figure
         description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
@@ -705,16 +706,16 @@ class System:
         the coupling of input polarization e is |jones @ e|²). With clip_stop=True (default) light passing outside the system stop (a circle of the stop radius without an aperture) counts as system loss (as FICL). Finite-object systems only
         """
 
-    def field_curvature(self, wave: int | None = None, points: int = 21, axis: Literal["y", "x", "-y", "-x"] = "y", distortion: Literal["f-tan", "f-theta"] = "f-tan", *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+    def field_curvature(self, wave: int | None = None, points: int = 21, axis: Literal["y", "x", "-y", "-x"] = "y", projection: Literal["tan", "theta", "sin", "equisolid", "stereographic"] | None = None, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
         """Field curvature and distortion versus field (tangential and sagittal focus, distortion %)
 
-        Field curvature and distortion (OpticStudio's Field Curvature/Distortion): for points steps of the normalized field 0 to 1, the z of the tangential and sagittal focus of the rays near the chief ray measured from the image surface (the FCGT and FCGS operands), and the distortion of the real chief ray against the paraxial ideal height f tan θ (or f θ). Every wavelength if wave is omitted. Vignetting factors are not used, as in OpticStudio. In afocal image space the focus is in diopters (the inverse of the distance in meters along the chief ray, negative for a virtual focus before the image surface) and the distortion compares the direction tangents of the chief ray with the paraxial angular magnification, as in OpticStudio
+        Field curvature and distortion (OpticStudio's Field Curvature/Distortion): for points steps of the normalized field 0 to 1, the z of the tangential and sagittal focus of the rays near the chief ray measured from the image surface (the FCGT and FCGS operands), and the distortion of the real chief ray against the ideal height of the projection (f tan θ unless the system or projection sets another one), with f the paraxial magnification. Every wavelength if wave is omitted. Vignetting factors are not used, as in OpticStudio. In afocal image space the focus is in diopters (the inverse of the distance in meters along the chief ray, negative for a virtual focus before the image surface) and the distortion compares the direction tangents of the chief ray with the paraxial angular magnification, as in OpticStudio
 
         Settings (only the ones given are passed; the others take the defaults of the definition):
             wave: Wavelength number (from 1; every wavelength if omitted)
             points: Number of field points (normalized field 0 to 1)
             axis: Field direction (y, x, -y or -x)
-            distortion: Ideal image height of the distortion: f-tan (f tan θ) or f-theta (f θ, angle fields only)
+            projection: Projection of the ideal image height of the distortion: tan (f tan θ), theta (f θ), sin (f sin θ), equisolid (2f sin(θ/2)) or stereographic (2f tan(θ/2)). The projection of the system if omitted
 
         The same as System.run("field-curvature", ...): threads is the number of threads, figure=True adds the figure
         description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
@@ -883,14 +884,15 @@ class System:
         description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
         """
 
-    def grid_distortion(self, wave: int | None = None, grid: int = 9, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
-        """Grid distortion: real chief ray image points of a square grid of fields against the paraxial ideal grid
+    def grid_distortion(self, wave: int | None = None, grid: int = 9, projection: Literal["tan", "theta", "sin", "equisolid", "stereographic"] | None = None, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+        """Grid distortion: real chief ray image points of a square grid of fields against the ideal grid
 
-        Grid distortion (OpticStudio's Grid Distortion): for a grid × grid square inscribed in the circle of the largest field (evenly spaced in tan θ for angle fields), the real chief ray image point and the ideal point from the paraxial magnification, with the distortion % (the DISG operand against the axis). In afocal image space the points are the direction tangents (l/n, m/n) of the image space ray and the ideal points come from the paraxial angular magnification, as in OpticStudio. Needs a rotationally symmetric system
+        Grid distortion (OpticStudio's Grid Distortion): for a grid × grid square inscribed in the circle of the largest field (evenly spaced in the ideal image height of the projection, which is in tan θ for angle fields with f tan θ), the real chief ray image point and the ideal point from the paraxial magnification and the projection, with the distortion % (the DISG operand against the axis). In afocal image space the points are the direction tangents (l/n, m/n) of the image space ray and the ideal points come from the paraxial angular magnification, as in OpticStudio. Needs a rotationally symmetric system
 
         Settings (only the ones given are passed; the others take the defaults of the definition):
             wave: Wavelength number (from 1; the primary wavelength if omitted)
             grid: Grid size (points on a side of the square of normalized fields -1 to 1)
+            projection: Projection of the ideal image height of the distortion and the grid: tan (f tan θ), theta (f θ), sin (f sin θ), equisolid (2f sin(θ/2)) or stereographic (2f tan(θ/2)). The projection of the system if omitted
 
         The same as System.run("grid-distortion", ...): threads is the number of threads, figure=True adds the figure
         description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.

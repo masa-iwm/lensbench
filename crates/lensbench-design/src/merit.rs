@@ -704,6 +704,7 @@ fn kind_of(spec: TermSpec, s: &System) -> lensbench_core::Result<TermKind> {
             absolute: t.absolute.unwrap_or(false),
             field: t.field.map(|f| field(f, s)).transpose()?,
             reference: t.reference.map(|f| field(f, s)).transpose()?,
+            projection: t.projection.clone(),
             abcd: t.abcd,
             component: match t.component.as_deref().unwrap_or("radial") {
                 "radial" => DistComp::Radial,
@@ -711,11 +712,11 @@ fn kind_of(spec: TermSpec, s: &System) -> lensbench_core::Result<TermKind> {
                 "y" => DistComp::Y,
                 c => return Err(format!("distortion component {c} (radial, x, y)").into()),
             },
-            mode: match (t.peak.unwrap_or(false), t.ftheta.unwrap_or(false)) {
+            mode: match (t.peak.unwrap_or(false), t.calibrated_ftheta.unwrap_or(false)) {
                 _ if t.coef.is_some()
-                    && (t.peak == Some(true) || t.ftheta == Some(true) || t.abcd.is_some()) =>
+                    && (t.peak == Some(true) || t.calibrated_ftheta == Some(true) || t.abcd.is_some()) =>
                 {
-                    return Err("a distortion coefficient term has no peak, ftheta or abcd".into())
+                    return Err("a distortion coefficient term has no peak, calibrated_ftheta or abcd".into())
                 }
                 _ if t.coef.is_some() => match t.coef.as_deref().unwrap_or("") {
                     "a" => DistMode::Coef(0),
@@ -724,17 +725,21 @@ fn kind_of(spec: TermSpec, s: &System) -> lensbench_core::Result<TermKind> {
                     "d" => DistMode::Coef(3),
                     c => return Err(format!("distortion coefficient {c} (a, b, c, d)").into()),
                 },
-                (_, _) if t.abcd.is_some() && (t.peak == Some(true) || t.ftheta == Some(true)) => {
-                    return Err("a distortion term with abcd has no peak or ftheta".into())
+                (_, _) if t.abcd.is_some() && (t.peak == Some(true) || t.calibrated_ftheta == Some(true)) => {
+                    return Err("a distortion term with abcd has no peak or calibrated_ftheta".into())
                 }
                 (false, false) => DistMode::At,
                 (true, false) if t.reference.is_none() => DistMode::Max,
-                (false, true) if t.field.is_none() && t.reference.is_none() => DistMode::FTheta,
+                (false, true)
+                    if t.field.is_none() && t.reference.is_none() && t.projection.is_none() =>
+                {
+                    DistMode::FTheta
+                },
                 (true, false) => {
                     return Err("a peak distortion term is against the axis (no reference)".into())
                 }
                 _ => {
-                    return Err("an f-theta distortion term has no field, reference or peak".into())
+                    return Err("a calibrated f-theta distortion term has no field, reference, peak or projection".into())
                 }
             },
             target: t

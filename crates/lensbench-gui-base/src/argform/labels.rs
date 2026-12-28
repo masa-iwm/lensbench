@@ -85,7 +85,8 @@ pub(super) fn analysis_label(cmd: &str, name: &str) -> Option<&'static str> {
         ("focal-shift", "min") => "Min wavelength",
         ("focal-shift", "max") => "Max wavelength",
         ("grid-distortion", "grid") => "Grid size",
-        ("field-curvature", "distortion") => "Distortion",
+        ("field-curvature" | "grid-distortion" | "camera-correction", "projection")
+        | ("image-sim", "correct_projection") => "Ideal image height",
         ("footprint", "surface") => "Surface",
         ("footprint" | "vignetting", "rays") => "Pupil ray grid",
         ("relative-illumination" | "vignetting", "points") => "Field points",

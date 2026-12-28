@@ -334,7 +334,7 @@ const LABELS: &[(&str, &str, &str, Q)] = &[
     ("encircled", "size", n_("Size"), Q::Length),
     ("encircled", "fraction", n_("Encircled energy"), Q::Plain),
     ("field-curvature", "distortion", n_("Distortion"), Q::In("%")),
-    ("field-curvature", "distortion_kind", n_("Distortion type"), Q::Plain),
+    ("", "projection", n_("Ideal image height"), Q::Plain),
     ("focal-shift", "shift", n_("Focal shift"), Q::Length),
     ("focal-shift", "range", n_("Range of the shift"), Q::Length),
     ("focal-shift", "diffraction_depth", n_("Diffraction depth of focus"), Q::Length),

@@ -443,7 +443,7 @@ fn terms_to_rows_and_back() {
         json!({"type": "distortion", "wave": 2, "absolute": true, "target": -0.2, "weight": 1.0}),
         json!({"type": "distortion", "wave": 1, "absolute": false, "field": 2, "peak": true, "max": 1.0, "weight": 1.0}),
         json!({"type": "distortion", "wave": 2, "absolute": true, "peak": true, "target": 0.0, "weight": 1.0}),
-        json!({"type": "distortion", "wave": 3, "absolute": true, "ftheta": true, "max": 0.1, "weight": 1.0}),
+        json!({"type": "distortion", "wave": 3, "absolute": true, "calibrated_ftheta": true, "max": 0.1, "weight": 1.0}),
         json!({"type": "distortion", "wave": 2, "absolute": false, "field": [0.5, 0.5], "reference": 2, "target": 0.0, "weight": 1.0}),
         json!({"type": "distortion", "wave": 1, "absolute": true, "field": [0.0, 0.7], "target": 0.0, "weight": 1.0}),
         json!({"type": "distortion", "wave": 2, "reference": 2, "coef": "d", "target": 98.0, "weight": 1.0}),
@@ -699,4 +699,60 @@ fn shortest_and_longest_wavelengths_of_the_configurations() {
     assert_eq!(ZmxSys::of(&s).wave_ends, Some((3, 2)));
     s.set_config_row(first, vec![0.55, 0.7]).unwrap();
     assert_eq!(ZmxSys::of(&s).wave_ends, None);
+}
+
+/// OpticStudio の歪曲の演算子は f tan θ だけなので、ほかの射影方式の項は書かずに知らせる。射影方式を持つ系に読んだ行は
+/// f tan θ と書いた項にする（校正した f-θ 歪曲は射影方式によらない）
+#[test]
+fn distortion_rows_are_against_f_tan_theta() {
+    use lensbench_core::projection::Projection;
+    let tan = lensbench_formats::zmx::build(
+        &lensbench_formats::zmx::parse_text(&zmx("MM", &[])).unwrap(),
+        &Default::default(),
+        &[],
+        None,
+    )
+    .unwrap();
+    let mut theta = tan.clone();
+    theta
+        .edit_raw(|p| {
+            p.projection = Projection::Theta;
+            Ok(())
+        })
+        .unwrap();
+    let plain = json!({"type": "distortion", "wave": 1, "target": 0.0, "weight": 1.0});
+    let with = |k: &str, v: Value| {
+        let mut t = plain.clone();
+        t[k] = v;
+        t
+    };
+    let ops = |t: &Value, s: &lensbench_core::System| {
+        let (rows, notes) = rows_from_terms(std::slice::from_ref(t), std::slice::from_ref(s), &[]);
+        assert_eq!(rows.is_empty(), !notes.is_empty(), "{notes:?}");
+        assert!(
+            notes.iter().all(|n| n.contains("only f tan θ")),
+            "{notes:?}"
+        );
+        rows.len()
+    };
+    assert_eq!(ops(&plain, &tan), 1);
+    assert_eq!(ops(&plain, &theta), 0);
+    assert_eq!(ops(&with("projection", json!("theta")), &tan), 0);
+    assert_eq!(ops(&with("projection", json!("tan")), &theta), 1);
+    assert_eq!(ops(&with("calibrated_ftheta", json!(true)), &theta), 1);
+    let rows = [
+        "DIST 0 1 0 0 0 0 0 1 0 0",
+        "DISG 0 1 0 0.5 0 0 0 1 0 0",
+        "DISC 0 1 0 0 0 0 0 1 0 0",
+        "ABCD 1 1 3 0 0 0 0 1 0 0",
+    ];
+    let mf = merit_function_text(&zmx("MM", &rows)).unwrap();
+    for (s, tan) in [(&tan, true), (&theta, false)] {
+        let z = terms_from_zmx(&mf, 1, s.image(), &ZmxSys::of(s));
+        assert_eq!(z.terms.len(), 4, "{:?}", z.notes);
+        for (i, t) in z.terms.iter().enumerate() {
+            let said = t.get("projection") == Some(&json!("tan"));
+            assert_eq!(said, !tan && i != 2, "{t}");
+        }
+    }
 }

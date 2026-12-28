@@ -2,6 +2,7 @@
 
 use crate::error::Result;
 use crate::invalid;
+use crate::projection::Projection;
 use crate::shape::{Base, Shape};
 use crate::system::{FieldCond, FieldSel, FieldType, ObjSpec, System};
 
@@ -322,7 +323,33 @@ fn t_from_ray(s: &System) -> bool {
     field_by_ray(s) || (s.field_type == FieldType::ParH && !s.projection.is_tan())
 }
 
-/// [`t_from_ray`] の視野で、[`field_t`] の t = 1 に当たる主光線（無限遠の物体は傾き 1、有限の物体は物体の高さ [mm]）。
+/// 歪曲の座標を主光線の物体側の角から作るか（[`t_from_ray`] の視野と、f tan θ でない理想の像高）
+fn by_ray(s: &System, p: &Projection) -> bool {
+    !p.is_tan() || t_from_ray(s)
+}
+
+/// この系で、射影方式 p を歪曲の理想の像高に使えるか
+fn check_ideal(s: &System, p: &Projection) -> Result<()> {
+    p.check()?;
+    if p.is_tan() {
+        return Ok(());
+    }
+    if s.telecentric {
+        invalid!(
+            "the distortion against projection {}: there is no field angle in object space telecentric systems",
+            p.formula()
+        );
+    }
+    if s.afocal && *p != Projection::Theta {
+        invalid!(
+            "the distortion against projection {}: afocal image space has only f tan θ and f θ",
+            p.formula()
+        );
+    }
+    Ok(())
+}
+
+/// [`by_ray`] の視野で、[`field_t`] の t = 1 に当たる主光線（無限遠の物体は傾き 1、有限の物体は物体の高さ [mm]）。
 /// 有限の物体は入射瞳の中心から見た角の tan を t にする（OpticStudio と同じ）。物体側テレセントリックは物体の高さのまま
 fn by_ray_scale(s: &System) -> f64 {
     if s.infinite() || s.telecentric {
@@ -338,8 +365,29 @@ pub fn distortion_in_tan(s: &System) -> bool {
 }
 
 /// 視野 (hx, hy) の、歪曲の線形の予測に使う座標 t（角度の視野は各向きの角の tan、高さの視野は正規化視野 × 正規化の値、
-/// [`t_from_ray`] の視野は、その主光線の物体側の角の tan）
-fn field_t(s: &System, hx: f64, hy: f64) -> Result<[f64; 2]> {
+/// [`t_from_ray`] の視野は、その主光線の物体側の角の tan）。f tan θ でない射影方式 p では、主光線の物体側の角 θ から、
+/// 長さが g(θ) で主光線の側を向くベクトル
+fn field_t(s: &System, p: &Projection, hx: f64, hy: f64) -> Result<[f64; 2]> {
+    if !p.is_tan() {
+        // 画角と、光の向きの (x, y)
+        let (th, q) = match s.object_spec(hx, hy)? {
+            ObjSpec::Dir([l, m, n]) => (l.hypot(m).atan2(n), [l, m]),
+            ObjSpec::Point(a) => {
+                let q = a.map(|a| a / by_ray_scale(s));
+                (q[0].hypot(q[1]).atan(), q)
+            }
+        };
+        let r = q[0].hypot(q[1]);
+        return match p.ratio(th) {
+            Some(_) if r == 0.0 => Ok([0.0, 0.0]),
+            Some(g) => Ok(q.map(|a| g * a / r)),
+            None => invalid!(
+                "the distortion of field ({hx}, {hy}): projection {} does not reach the field angle {}°",
+                p.formula(),
+                crate::text::fmt_sig(th.to_degrees(), 6)
+            ),
+        };
+    }
     if t_from_ray(s) {
         return match s.object_spec(hx, hy)? {
             ObjSpec::Point(p) => Ok(p.map(|a| a / by_ray_scale(s))),
@@ -361,22 +409,41 @@ fn field_t(s: &System, hx: f64, hy: f64) -> Result<[f64; 2]> {
 }
 
 /// [`field_t`] の逆
-fn field_of_t(s: &System, t: [f64; 2]) -> (f64, f64) {
+fn field_of_t(s: &System, p: &Projection, t: [f64; 2]) -> (f64, f64) {
     let (nx, ny) = s.field_norm_values();
     let cond = match s.field_type {
         FieldType::RealH => Some(FieldCond::Position { surf: s.image() }),
         FieldType::Solve(c) => Some(c),
         _ => None,
     };
-    if t_from_ray(s) {
-        let spec = if s.infinite() {
-            ObjSpec::Dir(crate::math::normalize([t[0], t[1], 1.0]))
+    if by_ray(s, p) {
+        let spec = if p.is_tan() {
+            if s.infinite() {
+                ObjSpec::Dir(crate::math::normalize([t[0], t[1], 1.0]))
+            } else {
+                ObjSpec::Point(t.map(|a| a * by_ray_scale(s)))
+            }
         } else {
-            ObjSpec::Point(t.map(|a| a * by_ray_scale(s)))
+            let r = t[0].hypot(t[1]);
+            let Some(th) = p.angle(r) else {
+                return (f64::NAN, f64::NAN);
+            };
+            let u = if r == 0.0 { [0.0; 2] } else { t.map(|a| a / r) };
+            if s.infinite() {
+                let (sn, cs) = th.sin_cos();
+                ObjSpec::Dir([sn * u[0], sn * u[1], cs])
+            } else {
+                ObjSpec::Point(u.map(|a| a * th.tan() * by_ray_scale(s)))
+            }
         };
         let w = s.field_wave.unwrap_or(s.primary);
         let q = match cond {
             Some(c) => s.ray_quantity(spec, [0.0, 0.0], w, c, false).1,
+            None if s.field_type == FieldType::Angle => s.spec_angles(spec),
+            None if s.field_type == FieldType::ObjH => match spec {
+                ObjSpec::Point(a) => a,
+                ObjSpec::Dir(_) => [f64::NAN; 2],
+            },
             None => s.projected_height(spec).unwrap_or([f64::NAN; 2]),
         };
         return (q[0] / nx, q[1] / ny);
@@ -414,8 +481,10 @@ fn chief_xy(s: &System, h: (f64, f64), w: usize) -> Result<[f64; 2]> {
 
 /// 歪曲の線形の予測の基準: 基準の視野の主光線の像面の点 p、その視野の t（[`field_t`]）、そこでの ∂(x, y)/∂t の J
 /// （グリッド歪曲の A・B・C・D = J[0][0]・J[0][1]・J[1][0]・J[1][1]）
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct DistRef {
+    /// 理想の像高の射影方式。f tan θ でなければ t は g(θ) の長さのベクトル（[`Projection::ratio`]）
+    pub projection: Projection,
     pub p: [f64; 2],
     pub t: [f64; 2],
     pub j: [[f64; 2]; 2],
@@ -431,13 +500,20 @@ pub enum DistComp {
     Y,
 }
 
-/// 基準の視野（None は軸上）の主光線の点と t（J は単位行列）
-pub fn distortion_point(s: &System, w: usize, reference: Option<(f64, f64)>) -> Result<DistRef> {
+/// 射影方式 proj の理想の像高に対する、基準の視野（None は軸上）の主光線の点と t（J は単位行列）
+pub fn distortion_point(
+    s: &System,
+    proj: &Projection,
+    w: usize,
+    reference: Option<(f64, f64)>,
+) -> Result<DistRef> {
+    check_ideal(s, proj)?;
     let (p, t) = match reference {
         None => ([0.0, 0.0], [0.0, 0.0]),
-        Some(r) => (chief_xy(s, r, w)?, field_t(s, r.0, r.1)?),
+        Some(r) => (chief_xy(s, r, w)?, field_t(s, proj, r.0, r.1)?),
     };
     Ok(DistRef {
+        projection: proj.clone(),
         p,
         t,
         j: [[1.0, 0.0], [0.0, 1.0]],
@@ -446,8 +522,13 @@ pub fn distortion_point(s: &System, w: usize, reference: Option<(f64, f64)>) -> 
 
 /// 基準の視野（None は軸上）での [`DistRef`]。軸上の J は近軸主光線の倍率（回転対称な系だけ。アフォーカル像空間では
 /// 像空間の傾きの倍率）、ほかは主光線の点を t で中心差分した値
-pub fn distortion_ref(s: &System, w: usize, reference: Option<(f64, f64)>) -> Result<DistRef> {
-    let mut r = distortion_point(s, w, reference)?;
+pub fn distortion_ref(
+    s: &System,
+    proj: &Projection,
+    w: usize,
+    reference: Option<(f64, f64)>,
+) -> Result<DistRef> {
+    let mut r = distortion_point(s, proj, w, reference)?;
     r.j = match reference {
         None => {
             if !s.symmetric() {
@@ -456,7 +537,7 @@ pub fn distortion_ref(s: &System, w: usize, reference: Option<(f64, f64)>) -> Re
             // 近軸主光線の像面の高さは t に比例する（最大の半径の視野の t で割る）
             let img = s.image();
             let p = s.paraxial();
-            let ray = t_from_ray(s);
+            let ray = by_ray(s, proj);
             let k = if ray { by_ray_scale(s) } else { chief_scale(s) };
             let (yc, uc) = s.ptrace(p.chief.0[1] * k, p.chief.1[0] * k, w, None);
             // t の大きさで最大の半径の視野（角度の視野は tan、ほかは視野の座標の最大の半径）。有限の物体の角度の視野では
@@ -473,10 +554,10 @@ pub fn distortion_ref(s: &System, w: usize, reference: Option<(f64, f64)>) -> Re
             let m = if s.afocal { uc[img - 1] } else { yc[img] } / tm;
             [[m, 0.0], [0.0, m]]
         }
-        Some(_) => {
-            let tm = field_t(s, 1.0, 0.0)?[0]
+        Some(h) => {
+            let tm = field_t(s, proj, 1.0, 0.0)?[0]
                 .abs()
-                .max(field_t(s, 0.0, 1.0)?[1].abs());
+                .max(field_t(s, proj, 0.0, 1.0)?[1].abs());
             if tm == 0.0 {
                 invalid!("the distortion needs a field other than the axis");
             }
@@ -486,12 +567,29 @@ pub fn distortion_ref(s: &System, w: usize, reference: Option<(f64, f64)>) -> Re
                 let (mut a, mut b) = (r.t, r.t);
                 a[k] -= d;
                 b[k] += d;
-                let (pa, pb) = (
-                    chief_xy(s, field_of_t(s, a), w)?,
-                    chief_xy(s, field_of_t(s, b), w)?,
-                );
+                let (fa, fb) = (field_of_t(s, proj, a), field_of_t(s, proj, b));
+                let reached = |f: (f64, f64)| f.0.is_finite() && f.1.is_finite();
+                if reached(fa) && reached(fb) {
+                    let (pa, pb) = (chief_xy(s, fa, w)?, chief_xy(s, fb, w)?);
+                    for i in 0..2 {
+                        j[i][k] = (pb[i] - pa[i]) / (2.0 * d);
+                    }
+                    continue;
+                }
+                // 射影方式の表・式の終わりの視野では、届く側の 3 点で微分する
+                let e = if reached(fa) { -d } else { d };
+                let at = |m: f64| {
+                    let mut t = r.t;
+                    t[k] += m * e;
+                    let f = field_of_t(s, proj, t);
+                    if !reached(f) {
+                        invalid!("the distortion against field ({}, {}): projection {} does not reach the fields next to it", h.0, h.1, proj.formula());
+                    }
+                    chief_xy(s, f, w)
+                };
+                let (p0, p1, p2) = (at(0.0)?, at(1.0)?, at(2.0)?);
                 for i in 0..2 {
-                    j[i][k] = (pb[i] - pa[i]) / (2.0 * d);
+                    j[i][k] = (4.0 * p1[i] - 3.0 * p0[i] - p2[i]) / (2.0 * e);
                 }
             }
             j
@@ -505,17 +603,19 @@ pub fn distortion_ref(s: &System, w: usize, reference: Option<(f64, f64)>) -> Re
 
 /// グリッド歪曲の格子の点 (u, v)（-1〜1）の正規化視野。格子は最大の視野（各視野の (x, y) の長さの最大）の円に内接する正方形で、
 /// 角度の視野は tan θ の、高さの視野は高さの等間隔（OpticStudio の Grid Distortion。26.1 で実測）。実主光線の条件の視野は
-/// 主光線の物体側の角の tan の等間隔（OpticStudio は実像高の視野を角度に替えて計算する。26.1.1 で実測）
-pub fn grid_field(s: &System, u: f64, v: f64) -> Result<(f64, f64)> {
+/// 主光線の物体側の角の tan の等間隔（OpticStudio は実像高の視野を角度に替えて計算する。26.1.1 で実測）。f tan θ でない
+/// 射影方式 proj では、その方式の像高の等間隔
+pub fn grid_field(s: &System, proj: &Projection, u: f64, v: f64) -> Result<(f64, f64)> {
+    check_ideal(s, proj)?;
     let r = s.fields.iter().map(|f| f.x.hypot(f.y)).fold(0.0, f64::max);
     if r == 0.0 {
         invalid!("the grid distortion needs a field off the axis");
     }
-    let a = if t_from_ray(s) {
+    let a = if by_ray(s, proj) {
         let (nx, ny) = s.field_norm_values();
         let mut m: f64 = 0.0;
         for f in &s.fields {
-            let t = field_t(s, f.x / nx, f.y / ny)?;
+            let t = field_t(s, proj, f.x / nx, f.y / ny)?;
             m = m.max(t[0].hypot(t[1]));
         }
         m
@@ -527,7 +627,7 @@ pub fn grid_field(s: &System, u: f64, v: f64) -> Result<(f64, f64)> {
     } else {
         r
     } / std::f64::consts::SQRT_2;
-    Ok(field_of_t(s, [a * u, a * v]))
+    Ok(field_of_t(s, proj, [a * u, a * v]))
 }
 
 /// 視野 h の主光線の像面の点 p と、基準 r からの線形の予測 p_r + J (t − t_r) の差 d を、長さと予測の変位
@@ -541,7 +641,7 @@ pub fn distortion_against(
     r: &DistRef,
     comp: DistComp,
 ) -> Result<(f64, f64)> {
-    let t = field_t(s, h.0, h.1)?;
+    let t = field_t(s, &r.projection, h.0, h.1)?;
     let p = chief_xy(s, h, w)?;
     let (j, dt) = (r.j, [t[0] - r.t[0], t[1] - r.t[1]]);
     let del = [
@@ -574,7 +674,7 @@ pub fn distortion_points(
     h: (f64, f64),
     r: &DistRef,
 ) -> Result<([f64; 2], [f64; 2])> {
-    let t = field_t(s, h.0, h.1)?;
+    let t = field_t(s, &r.projection, h.0, h.1)?;
     let p = chief_xy(s, h, w)?;
     let (j, dt) = (r.j, [t[0] - r.t[0], t[1] - r.t[1]]);
     let q = [
@@ -588,18 +688,25 @@ pub fn distortion_points(
 /// OpticStudio 26.1 で実測（Double Gauss 28 の軸上・視野 2 の基準、斜めの視野で 1e-10）
 pub fn distortion_at(
     s: &System,
+    proj: &Projection,
     w: usize,
     h: (f64, f64),
     reference: Option<(f64, f64)>,
 ) -> Result<(f64, f64)> {
-    let r = distortion_ref(s, w, reference)?;
+    let r = distortion_ref(s, proj, w, reference)?;
     distortion_against(s, w, h, &r, DistComp::Radial)
 }
 
 /// 軸上から視野 h までの線の上（100 等分の点）の、軸上を基準にした [`distortion_at`] の絶対値の最大（absolute なら長さ、
 /// でなければ %）。OpticStudio の DIMX
-pub fn distortion_max(s: &System, w: usize, h: (f64, f64), absolute: bool) -> Result<f64> {
-    let r = distortion_ref(s, w, None)?;
+pub fn distortion_max(
+    s: &System,
+    proj: &Projection,
+    w: usize,
+    h: (f64, f64),
+    absolute: bool,
+) -> Result<f64> {
+    let r = distortion_ref(s, proj, w, None)?;
     let mut m: f64 = 0.0;
     for k in 1..=100 {
         let f = k as f64 / 100.0;

@@ -69,7 +69,7 @@ fn same(a: ObjSpec, b: ObjSpec) -> bool {
 
 impl System {
     /// 物体の指定 spec の主光線の角度 [°]（有限の物体では入射瞳の中心から見た角）
-    pub(super) fn spec_angles(&self, spec: ObjSpec) -> [f64; 2] {
+    pub(crate) fn spec_angles(&self, spec: ObjSpec) -> [f64; 2] {
         match spec {
             ObjSpec::Dir(d) => angles(d),
             ObjSpec::Point(p) => {

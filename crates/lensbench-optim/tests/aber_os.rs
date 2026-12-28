@@ -90,13 +90,13 @@ fn field_curvature_and_distortion() {
     for name in SYSTEMS {
         let (s, o) = (load(name), os(name));
         for (kind, key) in [
-            ("f-tan", "field_curvature_ftan"),
-            ("f-theta", "field_curvature_ftheta"),
+            ("tan", "field_curvature_ftan"),
+            ("theta", "field_curvature_ftheta"),
         ] {
             let v = run(
                 &s,
                 "field-curvature",
-                json!({ "points": 101, "distortion": kind }),
+                json!({ "points": 101, "projection": kind }),
             );
             for (wi, wv) in v["waves"].as_array().unwrap().iter().enumerate() {
                 let r = &o[key][wi];

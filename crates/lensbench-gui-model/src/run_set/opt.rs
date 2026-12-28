@@ -40,6 +40,8 @@ pub enum KeyKind {
     /// 「x, y」
     Pair,
     Choice(&'static [&'static str]),
+    /// 名前を選ぶか、JSON のオブジェクトを書く（係数・表の射影方式）
+    ChoiceOrJson(&'static [&'static str]),
     /// true・false
     Bool,
     /// JSON の値の並び（`[` `]` を除いて、カンマで区切る。calc の引数）
@@ -484,6 +486,10 @@ pub fn term_json(t: &TermRow) -> Result<Value, String> {
             KeyKind::Face => face_value(v),
             KeyKind::Pair => pair(v).ok_or_else(bad)?,
             KeyKind::Choice(_) | KeyKind::Text => json!(v),
+            KeyKind::ChoiceOrJson(_) if v.starts_with('{') => {
+                serde_json::from_str::<Value>(v).map_err(|_| bad())?
+            }
+            KeyKind::ChoiceOrJson(_) => json!(v),
             KeyKind::Bool => json!(v == "true"),
             KeyKind::JsonList => {
                 serde_json::from_str::<Value>(&format!("[{v}]")).map_err(|_| bad())?

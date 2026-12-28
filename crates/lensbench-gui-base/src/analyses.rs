@@ -140,7 +140,7 @@ pub fn help(cmd: &str) -> Option<&'static str> {
         "longitudinal" => "Longitudinal aberration: where on-axis rays cross the axis versus pupil height",
         "lateral-color" => "Lateral color: chief ray height of each wavelength minus the primary wavelength versus field",
         "focal-shift" => "Chromatic focal shift: paraxial focus versus wavelength relative to the primary wavelength",
-        "grid-distortion" => "Grid distortion: real chief ray points of a field grid against the paraxial ideal grid",
+        "grid-distortion" => "Grid distortion: real chief ray points of a field grid against the ideal grid",
         "seidel" => "Seidel coefficients: third-order aberration sums and first-order color per surface",
         "footprint" => "Footprint diagram: where the beam of each field crosses a surface, against its aperture",
         "relative-illumination" => "Relative illumination: image irradiance versus field relative to the axis",

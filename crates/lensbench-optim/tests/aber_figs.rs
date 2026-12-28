@@ -133,6 +133,7 @@ fn field_curvature_and_distortion_are_the_operands() {
                         field: Some(f),
                         reference: None,
                         mode: DistMode::At,
+                        projection: None,
                         abcd: None,
                         component: DistComp::Radial,
                         target: 0.0,
@@ -156,6 +157,7 @@ fn field_curvature_and_distortion_are_the_operands() {
                 field: Some(FieldSel::Norm(hx, hy)),
                 reference: None,
                 mode: DistMode::At,
+                projection: None,
                 abcd: None,
                 component: DistComp::Radial,
                 target: 0.0,
@@ -322,4 +324,69 @@ fn footprint_counts_rays_clipped_at_an_aperture() {
         json!({ "points": 2, "rays": 15, "no_vignetting_factors": true }),
     );
     assert!(vg["unvignetted"][1].as_f64().unwrap() < 1.0);
+}
+
+/// 歪曲を使う解析と項は、`projection` を省くと系の射影方式を使い、書けばそれを使う
+#[test]
+fn distortion_follows_the_projection_of_the_system() {
+    use lensbench_core::projection::Projection;
+    let tan = load("A0");
+    let mut theta = tan.clone();
+    theta
+        .edit(|p| {
+            p.projection = Projection::Theta;
+            Ok(())
+        })
+        .unwrap();
+    for (name, p) in [
+        ("field-curvature", json!({ "points": 3 })),
+        ("grid-distortion", json!({ "grid": 3 })),
+        (
+            "camera-correction",
+            json!({ "points": 3, "freqs": [10.0], "vignetting": false }),
+        ),
+    ] {
+        let set = |to: &str| {
+            let mut p = p.clone();
+            p["projection"] = json!(to);
+            p
+        };
+        let by_system = run(&theta, name, p.clone());
+        assert_eq!(by_system["projection"], "theta", "{name}");
+        assert_eq!(by_system, run(&tan, name, set("theta")), "{name}");
+        let plain = run(&tan, name, p.clone());
+        assert_eq!(plain["projection"], "tan", "{name}");
+        assert_eq!(plain, run(&theta, name, set("tan")), "{name}");
+        assert_ne!(plain["projection"], by_system["projection"]);
+        let key = ["max_distortion", "distortion"];
+        let differ = |k: &&str| by_system[*k] != Value::Null && by_system[*k] != plain[*k];
+        assert!(key.iter().any(differ), "{name}");
+    }
+    let modes = [
+        DistMode::At,
+        DistMode::Max,
+        DistMode::Coef(3),
+        DistMode::FTheta,
+    ];
+    for mode in modes {
+        let at = |s: &System, projection: Option<Projection>| {
+            let kind = TermKind::Distortion {
+                wave: None,
+                absolute: false,
+                field: None,
+                reference: matches!(mode, DistMode::Coef(_)).then_some(FieldSel::Norm(0.0, 0.7)),
+                mode,
+                projection,
+                abcd: None,
+                component: DistComp::Radial,
+                target: 0.0,
+            };
+            op(s, kind)
+        };
+        let (a, b) = (at(&tan, None), at(&theta, None));
+        same(at(&tan, Some(Projection::Theta)), b, "theta");
+        same(at(&theta, Some(Projection::Tan)), a, "tan");
+        // 校正した f-θ 歪曲は射影方式によらない
+        assert_eq!(a == b, mode == DistMode::FTheta, "{mode:?} {a} {b}");
+    }
 }

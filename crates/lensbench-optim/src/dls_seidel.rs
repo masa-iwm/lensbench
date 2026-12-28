@@ -118,6 +118,7 @@ fn value(s: &System, k: &TermKind) -> Result<f64> {
             field,
             reference,
             mode,
+            projection,
             abcd,
             component,
             ..
@@ -135,25 +136,26 @@ fn value(s: &System, k: &TermKind) -> Result<f64> {
                 Some(r) => Some(norm(&Some(*r), (0.0, 0.0))?).filter(|&h| h != (0.0, 0.0)),
                 None => None,
             };
+            let proj = projection.as_ref().unwrap_or(&s.projection);
             let base = || -> Result<DistRef> {
                 match abcd {
                     Some([a, b, c, d]) => {
-                        let mut x = distortion_point(s, w, r)?;
+                        let mut x = distortion_point(s, proj, w, r)?;
                         x.j = [[*a, *b], [*c, *d]];
                         Ok(x)
                     }
-                    None => distortion_ref(s, w, r),
+                    None => distortion_ref(s, proj, w, r),
                 }
             };
             let (d, pct) = match mode {
                 DistMode::At => distortion_against(s, w, h, &base()?, *component)?,
                 DistMode::Max => {
-                    let m = distortion_max(s, w, h, *absolute)?;
+                    let m = distortion_max(s, proj, w, h, *absolute)?;
                     (m, m)
                 }
                 DistMode::FTheta => ftheta_distortion(s, w)?,
                 DistMode::Coef(k) => {
-                    let j = distortion_ref(s, w, r)?.j;
+                    let j = distortion_ref(s, proj, w, r)?.j;
                     let v = j[k / 2][k % 2];
                     (v, v)
                 }

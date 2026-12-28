@@ -3,6 +3,7 @@
 
 use crate::common::root;
 use lensbench_analysis::Analyses;
+use lensbench_core::projection::Projection;
 use lensbench_core::seidel;
 use lensbench_core::system::{FieldSel, FieldType};
 use lensbench_core::System;
@@ -70,7 +71,7 @@ fn grid_distortion() {
         near(f(&p["distortion"]), f(&r["distortion"]), 1e-8, &what);
     }
     // 軸上の基準の A・D（OpticStudio の ABCD）
-    let r = seidel::distortion_ref(&s, W, None).unwrap();
+    let r = seidel::distortion_ref(&s, &Projection::Tan, W, None).unwrap();
     near(r.j[0][0], f(&o["abcd_axis"][0]), 1e-8, "ABCD A");
     near(r.j[1][1], f(&o["abcd_axis"][3]), 1e-8, "ABCD D");
 }
@@ -87,7 +88,7 @@ fn distortion_operands_and_field_curvature() {
     for d in o["disg"].as_array().unwrap() {
         let h = (f(&d["hx"]), f(&d["hy"]));
         let r = ref_field(d["ref_field"].as_u64().unwrap());
-        let (_, pct) = seidel::distortion_at(&s, W, h, r).unwrap();
+        let (_, pct) = seidel::distortion_at(&s, &Projection::Tan, W, h, r).unwrap();
         // 視野 2 を基準にした x の向きの微分（ABCD の A）は OpticStudio と相対 7e-8 違う（差分の刻みの違いとみる。
         // D と軸上の基準は 1e-10 で合う）ので、x の成分のある点は 1e-5 % まで。視野 2 を基準にした y だけの点も、
         // 基準の微分を主光線の位置の中心差分（刻み 1e-5·t）で求めるので、主光線の位置の丸めが差分で増え、% で 1e-8
@@ -102,13 +103,13 @@ fn distortion_operands_and_field_curvature() {
         near(pct, f(&d["value"]), tol, &format!("DISG {r:?} {h:?}"));
     }
     near(
-        seidel::distortion_max(&s, W, (0.0, 1.0), false).unwrap(),
+        seidel::distortion_max(&s, &Projection::Tan, W, (0.0, 1.0), false).unwrap(),
         f(&o["dimx_pct"]),
         1e-9,
         "DIMX %",
     );
     near(
-        seidel::distortion_max(&s, W, (0.0, 1.0), true).unwrap(),
+        seidel::distortion_max(&s, &Projection::Tan, W, (0.0, 1.0), true).unwrap(),
         f(&o["dimx_abs"]),
         1e-10,
         "DIMX mm",
@@ -207,22 +208,22 @@ fn image_height_fields_agree_with_angle_fields() {
         let sign = hs[n - 1].signum();
 
         let (ra, rb) = (
-            seidel::distortion_ref(&a, 0, None).unwrap(),
-            seidel::distortion_ref(&b, 0, None).unwrap(),
+            seidel::distortion_ref(&a, &Projection::Tan, 0, None).unwrap(),
+            seidel::distortion_ref(&b, &Projection::Tan, 0, None).unwrap(),
         );
         assert!(rb.j[0][0] > 0.0, "{name}: {:?} {:?}", ra.j, rb.j);
         for h in [0.35, 0.7, 1.0] {
             // 角度の視野の tan h に比例する点
             let t = (h * 2f64.to_radians().tan()).atan().to_degrees() / 2.0;
-            let da = seidel::distortion_at(&a, 0, (0.0, t), None).unwrap();
-            let db = seidel::distortion_at(&b, 0, (0.0, h), None).unwrap();
+            let da = seidel::distortion_at(&a, &Projection::Tan, 0, (0.0, t), None).unwrap();
+            let db = seidel::distortion_at(&b, &Projection::Tan, 0, (0.0, h), None).unwrap();
             near(db.0, da.0, 1e-9, &format!("{name} DISG mm {h}"));
             near(db.1, da.1, 1e-7, &format!("{name} DISG % {h}"));
             assert!(db.1.abs() < 10.0, "{name}: {db:?}");
         }
         near(
-            seidel::distortion_max(&b, 0, (0.0, 1.0), false).unwrap(),
-            seidel::distortion_max(&a, 0, (0.0, 1.0), false).unwrap(),
+            seidel::distortion_max(&b, &Projection::Tan, 0, (0.0, 1.0), false).unwrap(),
+            seidel::distortion_max(&a, &Projection::Tan, 0, (0.0, 1.0), false).unwrap(),
             1e-6,
             &format!("{name} DIMX"),
         );
@@ -321,21 +322,26 @@ fn real_image_height_fields_agree_with_angle_fields() {
                         Some((0.0, hs[1] / hs[2].abs())),
                     ),
                 ] {
-                    let da = seidel::distortion_at(&a, 0, (0.0, h), reference).unwrap();
-                    let db = seidel::distortion_at(&b, 0, (0.0, hb), rb).unwrap();
+                    let da = seidel::distortion_at(&a, &Projection::Tan, 0, (0.0, h), reference)
+                        .unwrap();
+                    let db = seidel::distortion_at(&b, &Projection::Tan, 0, (0.0, hb), rb).unwrap();
                     let what = format!("{name} {h} {reference:?}");
                     near(db.0, da.0, 1e-8, &what);
                     near(db.1, da.1, 1e-6, &what);
                     let (ja, jb) = (
-                        seidel::distortion_ref(&a, 0, reference).unwrap().j,
-                        seidel::distortion_ref(&b, 0, rb).unwrap().j,
+                        seidel::distortion_ref(&a, &Projection::Tan, 0, reference)
+                            .unwrap()
+                            .j,
+                        seidel::distortion_ref(&b, &Projection::Tan, 0, rb)
+                            .unwrap()
+                            .j,
                     );
                     near(jb[1][1], ja[1][1], 1e-6 * ja[1][1].abs(), &what);
                 }
             }
             near(
-                seidel::distortion_max(&b, 0, (0.0, sign), false).unwrap(),
-                seidel::distortion_max(&a, 0, (0.0, 1.0), false).unwrap(),
+                seidel::distortion_max(&b, &Projection::Tan, 0, (0.0, sign), false).unwrap(),
+                seidel::distortion_max(&a, &Projection::Tan, 0, (0.0, 1.0), false).unwrap(),
                 1e-6,
                 &format!("{name} DIMX"),
             );
@@ -400,8 +406,8 @@ fn real_image_height_fields_agree_with_object_heights_when_telecentric() {
         (None, None),
         (Some((0.0, 0.5)), Some((0.0, half / full.abs()))),
     ] {
-        let da = seidel::distortion_at(&a, 0, (0.0, 1.0), reference).unwrap();
-        let db = seidel::distortion_at(&b, 0, (0.0, full.signum()), rb).unwrap();
+        let da = seidel::distortion_at(&a, &Projection::Tan, 0, (0.0, 1.0), reference).unwrap();
+        let db = seidel::distortion_at(&b, &Projection::Tan, 0, (0.0, full.signum()), rb).unwrap();
         near(db.0, da.0, 1e-8, &format!("{reference:?}"));
         near(db.1, da.1, 1e-6, &format!("{reference:?}"));
         assert!(da.1.abs() > 1e-4, "{da:?}");

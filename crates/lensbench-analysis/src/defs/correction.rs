@@ -11,6 +11,7 @@ use crate::figure::{
 use crate::registry::{Analysis, Cx, Meta};
 use crate::sweep;
 use lensbench_core::par;
+use lensbench_core::projection::Projection;
 use lensbench_core::{Error, Result};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -44,6 +45,8 @@ pub(super) struct CameraCorrectionParams {
     pub axis: Axis,
     /// Approximate number of quadrature points of the MTF for the pupil overlap (as in mtf-field; automatic if omitted)
     pub n: Option<usize>,
+    /// Projection of the image without distortion: tan (f tan θ), theta (f θ), sin (f sin θ), equisolid (2f sin(θ/2)) or stereographic (2f tan(θ/2)). The projection of the system if omitted
+    pub projection: Option<Projection>,
 }
 
 impl Default for CameraCorrectionParams {
@@ -61,6 +64,7 @@ impl Default for CameraCorrectionParams {
             points: 11,
             axis: Axis::Y,
             n: None,
+            projection: None,
         }
     }
 }
@@ -86,6 +90,7 @@ impl CameraCorrectionParams {
         Ok(Correction {
             stretch,
             amount: self.amount,
+            projection: self.projection.clone(),
             split: [a, b],
         })
     }
@@ -132,6 +137,8 @@ pub struct CameraCorrectionOut {
     pub h: Vec<f64>,
     /// 主波長の主光線の像の高さ
     pub height: BeforeAfter,
+    /// 歪曲の無いときの像高の射影方式
+    pub projection: Projection,
     /// 歪曲 [%]
     pub distortion: BeforeAfter,
     /// 補正した画像の、像面に対する引き伸ばし（半径の向き、円周の向き）。主波長のチャンネル
@@ -208,6 +215,7 @@ impl Analysis for CameraCorrection {
             freq_unit: freq_unit(s),
             h,
             height: BeforeAfter::default(),
+            projection: p.projection.clone().unwrap_or_else(|| s.projection.clone()),
             distortion: BeforeAfter::default(),
             stretch_radial: rows.iter().map(|r| r.stretch[0]).collect(),
             stretch_around: rows.iter().map(|r| r.stretch[1]).collect(),

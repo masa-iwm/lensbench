@@ -4,9 +4,9 @@
 
 use super::beam::GaussParams;
 use super::{
-    CoatCurveOut, CoatVs, DistKind, EncircledOut, EnergyShapeSel, FanOut, FieldCurvOut, GaussOut,
-    LatOut, LineSpreadOut, LongOut, MtfDiffLimit, MtfFieldOut, MtfFocusOut, MtfRow, OtfType,
-    PhaseUnit, RelIllumOut, RmsOut, RmsVs, ShiftOut, SpotOut, VignettingOut, ZernikeFieldOut,
+    CoatCurveOut, CoatVs, EncircledOut, EnergyShapeSel, FanOut, FieldCurvOut, GaussOut, LatOut,
+    LineSpreadOut, LongOut, MtfDiffLimit, MtfFieldOut, MtfFocusOut, MtfRow, OtfType, PhaseUnit,
+    RelIllumOut, RmsOut, RmsVs, ShiftOut, SpotOut, VignettingOut, ZernikeFieldOut,
 };
 use crate::figure::{
     distinct, sig, Axis, Cursor, Figure, FigureCx, Key, Panel, Row, Rule, Series, Stroke, Text,
@@ -636,10 +636,7 @@ pub(super) fn field_curvature(v: &FieldCurvOut, fx: &FigureCx) -> Option<Figure>
     if v.waves.is_empty() {
         return None;
     }
-    let kind = match v.distortion_kind {
-        DistKind::FTan => "f tan θ",
-        DistKind::FTheta => "f θ",
-    };
+    let kind = v.projection.formula();
     let mut cur = Panel::new(
         Axis::new(Text::with("Focus from the image surface [{}]", &[&v.unit])).include(&[0.0]),
         Axis::new(Text::new("Field")).include(&[0.0]),

@@ -6,6 +6,7 @@ use lensbench_analysis::charts::Chart;
 use lensbench_analysis::correction::ImageFix;
 use lensbench_analysis::imagesim::{image_sim, Aberrations, Flip, ImageSimOpts, Rotate, SimImage};
 use lensbench_analysis::{Analysis, Cx, Meta, Saved};
+use lensbench_core::projection::Projection;
 use lensbench_core::{Error, Result};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -173,6 +174,8 @@ pub(super) struct ImageSimParams {
     pub gamma: f64,
     /// Include the detector image in the result (always in .json output)
     pub grid: bool,
+    /// Projection of the image after correcting the distortion: tan (f tan θ), theta (f θ), sin (f sin θ), equisolid (2f sin(θ/2)) or stereographic (2f tan(θ/2)). The projection of the system if omitted
+    pub correct_projection: Option<Projection>,
 }
 
 impl Default for ImageSimParams {
@@ -205,6 +208,7 @@ impl Default for ImageSimParams {
             white: White::One,
             gamma: 1.0,
             grid: false,
+            correct_projection: None,
         }
     }
 }
@@ -466,6 +470,7 @@ impl Analysis for ImageSim {
                     lateral: p.correct_lateral_color,
                     vignetting: p.correct_vignetting,
                     amount: p.correct_amount,
+                    projection: p.correct_projection.clone(),
                 }),
         };
         let mut r = image_sim(s, &src, &o)?;

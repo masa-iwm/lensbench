@@ -465,9 +465,16 @@ fn row_of(
             };
             (op, [j, w, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], bound(0.0))
         }
-        // 既定（最大の視野・軸上の基準）は DIST、coef は ABCD、abcd は DISA、peak は DIMX、ftheta は DISC、視野か基準があれば
+        // 既定（最大の視野・軸上の基準）は DIST、coef は ABCD、abcd は DISA、peak は DIMX、calibrated_ftheta は DISC、視野か基準があれば
         // DISG（Wave が負で長さ）
         "distortion" => {
+            let tan = match t.get("projection") {
+                None | Some(Value::Null) => s.projection.is_tan(),
+                Some(p) => p == "tan",
+            };
+            if !tan && t.get("calibrated_ftheta").and_then(Value::as_bool) != Some(true) {
+                return Err("the distortion operands of OpticStudio have only f tan θ".into());
+            }
             let w = if wave() == 0.0 { primary } else { wave() };
             let abs = t.get("absolute").and_then(Value::as_bool) == Some(true);
             let a = if abs { 1.0 } else { 0.0 };
@@ -511,7 +518,7 @@ fn row_of(
                 .is_some_and(|c| c != "radial")
             {
                 return Err("only the radial distortion without abcd can be written".into());
-            } else if flag("ftheta") {
+            } else if flag("calibrated_ftheta") {
                 ("DISC", [0.0, w, a, 0.0, 0.0, 0.0, 0.0, 0.0], bound(0.0))
             } else if flag("peak") {
                 let f = if t.get("field").is_some() {

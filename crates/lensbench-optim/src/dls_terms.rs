@@ -461,6 +461,8 @@ pub enum TermKind {
         field: Option<FieldSel>,
         reference: Option<FieldSel>,
         mode: DistMode,
+        /// 予測の像高の射影方式（None は系の設定。[`DistMode::FTheta`] では使わない）
+        projection: Option<lensbench_core::projection::Projection>,
         abcd: Option<[f64; 4]>,
         component: lensbench_core::seidel::DistComp,
         target: f64,

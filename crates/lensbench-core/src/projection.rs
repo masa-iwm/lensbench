@@ -85,6 +85,14 @@ impl ProjectionTable {
     }
 }
 
+/// 範囲の端の余裕（相対）。端の視野は、度・方向余弦・像高との往復の丸めで端をわずかに超えるので、端とみなす
+const EDGE: f64 = 1e-9;
+
+/// 端 max までの値。端を丸めの分だけ超えた値は端にする（超えていれば None）
+fn within(v: f64, max: f64) -> Option<f64> {
+    (v >= 0.0 && v <= max * (1.0 + EDGE)).then(|| v.min(max))
+}
+
 /// 多項式の g′(θ) の符号を見る刻み [rad]
 const POLY_STEP: f64 = PI / 180.0;
 
@@ -180,9 +188,7 @@ impl Projection {
 
     /// 画角 θ [rad]（0 以上）の h/f。射影で表せない画角は None
     pub fn ratio(&self, th: f64) -> Option<f64> {
-        if !(th >= 0.0 && th <= self.max_angle()) {
-            return None;
-        }
+        let th = within(th, self.max_angle())?;
         // tan θ・tan(θ/2) は上限で無限大
         if th >= self.max_angle() && matches!(self, Projection::Tan | Projection::Stereographic) {
             return None;
@@ -202,9 +208,7 @@ impl Projection {
 
     /// h/f = r（0 以上）の画角 θ [rad]。表せない高さは None
     pub fn angle(&self, r: f64) -> Option<f64> {
-        if !(r >= 0.0 && r.is_finite()) || self.max_ratio().is_some_and(|m| r > m) {
-            return None;
-        }
+        let r = within(r, self.max_ratio().unwrap_or(f64::MAX))?;
         Some(match self {
             Projection::Tan => r.atan(),
             Projection::Theta => r,

@@ -208,6 +208,7 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
   `[VDX, VDY, VCX, VCY, VAN]`（VAN は度、省略した視野は 0。.zmx の VDXN〜VANN と同じ）。
 - 射影方式（画角 θ と理想の像高 h の関係）は `"projection"`（システムに 1 つ。状態では変えられない）。近軸像高の視野
   （`"type": "paraxial_image_height"`）の値を、この関係で主光線の向きに直す。
+  歪曲（`field-curvature`・`grid-distortion`・メリットファンクションの `distortion`・カメラ内補正）の理想の像高も、省略ではこの関係を使う。
 
   | 値 | 像高 h | 画角の範囲 |
   | --- | --- | --- |

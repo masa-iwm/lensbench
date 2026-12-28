@@ -135,6 +135,110 @@ fn the_ideal_lens_of_a_projection_puts_the_field_at_its_value() {
     }
 }
 
+/// 同じ射影の理想レンズの歪曲は 0（視野の種類によらず、斜めの視野も）。グリッド歪曲の理想の格子は等間隔。
+/// 90° を超える視野も理想の像高が出る（薄い面には後ろから入れないので、実光線とは比べない）
+#[test]
+fn the_ideal_lens_of_a_projection_has_no_distortion() {
+    for (p, cfg) in all() {
+        let mut lens = thin(50.0);
+        let mut c: Config = (cfg.iter().map(|(k, v)| (k.to_string(), v.clone()))).collect();
+        c.insert("f".into(), Value::Num(50.0));
+        lens.edit_raw(|r| {
+            r.surfaces[1].set_type(SurfType::User);
+            *r.surfaces[1].user_mut().unwrap() = Some(UserSurf::new("ideal_mapping", c).unwrap());
+            Ok(())
+        })
+        .unwrap();
+        // 表の h/f の傾き k が 1 でなければ、視野の近軸像高（近軸の像の面の高さ）も k 倍
+        let k = lens.paraxial().chief_parimage_per_unit / 50.0;
+        let top: f64 = match p {
+            Projection::Theta | Projection::Equisolid | Projection::Stereographic => 1.5,
+            _ => 1.0,
+        };
+        let angle = with(
+            &lens,
+            &p,
+            FieldType::Angle,
+            &[[0.0, 0.0], [0.0, top.to_degrees()]],
+        );
+        let h = 50.0 * k * p.ratio(top).unwrap();
+        let height = with(&lens, &p, FieldType::ParH, &[[0.0, 0.0], [0.0, h]]);
+        for (s, name) in [(&angle, "angle"), (&height, "height")] {
+            let what = format!("{} {name}", p.formula());
+            let r = seidel::distortion_ref(s, &p, 0, None).unwrap();
+            for q in [(0.0, 1.0), (0.3, 0.4), (-0.5, 0.1)] {
+                let (_, pct) =
+                    seidel::distortion_against(s, 0, q, &r, seidel::DistComp::Radial).unwrap();
+                near(&[pct], &[0.0], 1e-8, &what);
+            }
+            for (u, v) in [(1.0, 1.0), (-1.0, 0.5), (0.0, 0.0)] {
+                let g = seidel::grid_field(s, &p, u, v).unwrap();
+                let (real, ideal) = seidel::distortion_points(s, 0, g, &r).unwrap();
+                let a = 50.0 * p.ratio(top).unwrap() / 2f64.sqrt();
+                near(&ideal, &[a * u, a * v], 1e-8, &what);
+                near(&real, &ideal, 1e-8, &what);
+            }
+        }
+        // f tan θ に対しては、90° を超えると理由を出して止める
+        if top > 1.2 {
+            let wide = with(&lens, &p, FieldType::Angle, &[[0.0, 1.75f64.to_degrees()]]);
+            let r = seidel::distortion_ref(&wide, &p, 0, None).unwrap();
+            let g = seidel::grid_field(&wide, &p, 1.0, 1.0).unwrap();
+            let ideal = seidel::distortion_points(&wide, 0, g, &r).unwrap().1;
+            let a = 50.0 * p.ratio(1.75).unwrap() / 2f64.sqrt();
+            near(&ideal, &[a, a], 1e-8, p.formula());
+            let e = seidel::distortion_at(&wide, &Projection::Tan, 0, (0.0, 1.0), None);
+            let e = e.unwrap_err().to_string();
+            assert!(e.contains("below 90 degrees"), "{e}");
+        }
+    }
+}
+
+/// 射影方式を使えない系と視野は、理由を出して止める
+#[test]
+fn distortion_refuses_a_projection_without_an_ideal_height() {
+    let at = |s: &System, p: &Projection| {
+        let e = seidel::distortion_at(s, p, 0, (0.0, 1.0), None);
+        e.unwrap_err().to_string()
+    };
+    let wide = with(
+        &thin(50.0),
+        &Projection::Tan,
+        FieldType::Angle,
+        &[[0.0, 95.0]],
+    );
+    let e = at(&wide, &Projection::Sin);
+    assert!(e.contains("does not reach the field angle 95°"), "{e}");
+    let mut s = with(
+        &singlet("120"),
+        &Projection::Tan,
+        FieldType::ObjH,
+        &[[0.0, 5.0]],
+    );
+    s.edit_raw(|r| {
+        r.aperture = (lensbench_core::system::ApertureKind::Na, 0.01);
+        r.telecentric = true;
+        Ok(())
+    })
+    .unwrap();
+    let e = at(&s, &Projection::Theta);
+    assert!(e.contains("there is no field angle"), "{e}");
+    let mut s = with(
+        &singlet("INFINITY"),
+        &Projection::Tan,
+        FieldType::Angle,
+        &[[0.0, 5.0]],
+    );
+    s.edit_raw(|r| {
+        r.afocal = true;
+        Ok(())
+    })
+    .unwrap();
+    assert!(seidel::distortion_at(&s, &Projection::Theta, 0, (0.0, 1.0), None).is_ok());
+    let e = at(&s, &Projection::Equisolid);
+    assert!(e.contains("only f tan θ and f θ"), "{e}");
+}
+
 /// 近軸像高の視野と、同じ主光線の角度の視野が一致する（無限遠・有限の物体、像空間が水、f が負、f θ などは 90° も超える）
 #[test]
 fn projected_heights_are_the_same_chief_rays_as_angles() {
@@ -213,19 +317,35 @@ fn seidel_and_distortion_do_not_depend_on_how_the_field_is_written() {
                 seidel::seidel(&a, 0).unwrap(),
             );
             near(&sa.at(0), &sb.at(0), 1e-12, p.formula());
-            let dist = |s: &System| {
-                let (d, pct) = seidel::distortion_at(s, 0, (0.0, 1.0), None).unwrap();
-                [d, pct]
-            };
-            near(&dist(&s), &dist(&a), 1e-8, p.formula());
-            let grid = |s: &System| {
-                let r = seidel::distortion_ref(s, 0, None).unwrap();
-                let g = seidel::grid_field(s, 1.0, -0.5).unwrap();
-                let (q, i) = seidel::distortion_points(s, 0, g, &r).unwrap();
-                [q[0], q[1], i[0], i[1]]
-            };
-            // 像の高さが負の系では、格子の向きが視野の向きに合わせて裏返る
-            near(&grid(&s).map(|v| v * sign), &grid(&a), 1e-8, p.formula());
+            // 理想の像高がどの方式でも
+            for ideal in [&Projection::Tan, &p] {
+                let what = format!("{} against {}", p.formula(), ideal.formula());
+                // 軸上と、軸外（正規化視野 (0.1, 0.5) の近くの同じ主光線）の基準
+                let at = |s: &System, h: f64| {
+                    let v = s.field_in_kinds(0.0, h).of(FieldKind::of(s.field_type).0);
+                    (0.0, v.unwrap()[1] / s.field_norm_values().1)
+                };
+                let mid = f * p.ratio(0.2).unwrap();
+                let refs = [
+                    (None, None),
+                    (Some(at(&s, mid)), Some(at(&a, 0.2f64.to_degrees()))),
+                ];
+                for (rs, ra) in refs {
+                    let dist = |s: &System, r| {
+                        let (d, pct) = seidel::distortion_at(s, ideal, 0, (0.0, 1.0), r).unwrap();
+                        [d, pct]
+                    };
+                    near(&dist(&s, rs), &dist(&a, ra), 1e-6, &what);
+                }
+                let grid = |s: &System| {
+                    let r = seidel::distortion_ref(s, ideal, 0, None).unwrap();
+                    let g = seidel::grid_field(s, ideal, 1.0, -0.5).unwrap();
+                    let (q, i) = seidel::distortion_points(s, 0, g, &r).unwrap();
+                    [q[0], q[1], i[0], i[1]]
+                };
+                // 像の高さが負の系では、格子の向きが視野の向きに合わせて裏返る
+                near(&grid(&s).map(|v| v * sign), &grid(&a), 1e-8, &what);
+            }
         }
     }
 }
@@ -312,7 +432,9 @@ fn the_angle_is_the_inverse_of_the_ratio() {
             assert!((back - th).abs() < 1e-7, "{} {k}: {back} {th}", p.formula());
         }
         if let Some(m) = p.max_ratio() {
-            assert_eq!(p.angle(m * (1.0 + 1e-12)), None, "{}", p.formula());
+            // 往復の丸めほどの超え方は端とみなし、それより大きければ断る
+            assert_eq!(p.angle(m * (1.0 + 1e-12)), p.angle(m), "{}", p.formula());
+            assert_eq!(p.angle(m * (1.0 + 1e-8)), None, "{}", p.formula());
         }
     }
     // θ − θ³/6 は √2 rad で折り返す
@@ -351,4 +473,66 @@ fn the_json_forms_are_read_back_and_checked() {
     }
     let bad = serde_json::from_str::<Projection>(r#"{"table":{"theta_deg":[0],"ratio":[0]}}"#);
     assert!(bad.unwrap_err().to_string().contains("2 or more"));
+}
+
+/// 表の終わりの画角が最大の視野と同じとき、度・方向余弦・像高の往復の丸めで最大の視野を断らない。軸外の基準がその視野でも、
+/// 届く側の差分で係数が出る（表は f θ と同じ直線なので、値は f θ と同じ）
+#[test]
+fn a_field_at_the_end_of_the_projection_is_reached() {
+    let base = singlet("INFINITY");
+    let f = base.image_height_per_slope();
+    for k in 50..=300 {
+        let deg = k as f64 / 10.0;
+        let end = deg.to_radians();
+        let table = read(&format!(
+            r#"{{"table": {{"theta_deg": [0, {}, {deg}], "ratio": [0, {}, {end}]}}}}"#,
+            deg / 2.0,
+            end / 2.0,
+        ));
+        for (t, v) in [(FieldType::Angle, deg), (FieldType::ParH, f * end)] {
+            let what = format!("{deg} {t:?}");
+            let at = |p: &Projection| {
+                let s = with(&base, p, t, &[[0.0, 0.0], [0.0, v]]);
+                let top = (0.0, 1.0);
+                let d = seidel::distortion_at(&s, p, 0, top, None).expect(&what).1;
+                let m = seidel::distortion_max(&s, p, 0, top, false).expect(&what);
+                let g = seidel::grid_field(&s, p, 1.0, 1.0).expect(&what);
+                let j = seidel::distortion_ref(&s, p, 0, Some(top)).expect(&what).j;
+                [d, m, g.0, g.1, j[0][0], j[0][1], j[1][0], j[1][1]]
+            };
+            near(&at(&table), &at(&Projection::Theta), 1e-5, &what);
+        }
+    }
+    // 端を本当に超えた視野は、これまでどおり断る
+    let table = read(r#"{"table": {"theta_deg": [0, 20], "ratio": [0, 0.35]}}"#);
+    let s = with(&base, &table, FieldType::Angle, &[[0.0, 20.001]]);
+    let e = seidel::distortion_at(&s, &table, 0, (0.0, 1.0), None);
+    assert!(e.unwrap_err().to_string().contains("does not reach"));
+}
+
+/// f が負の系でも、f θ に対する歪曲は視野の種類によらない。係数 J を与えた予測は J·t
+#[test]
+fn distortion_with_a_negative_focal_length_and_given_coefficients() {
+    let base = thin(-50.0);
+    for (p, _) in all() {
+        let h = base.image_height_per_slope() * p.ratio(0.4).unwrap();
+        let s = with(&base, &p, FieldType::ParH, &[[0.0, h]]);
+        let a = with(&base, &p, FieldType::Angle, &[[0.0, 0.4f64.to_degrees()]]);
+        let d = |s: &System| {
+            let (v, pct) = seidel::distortion_at(s, &p, 0, (0.0, 1.0), None).unwrap();
+            let want = 100.0 * (0.4f64.tan() / p.ratio(0.4).unwrap() - 1.0);
+            near(&[pct], &[want], 1e-9, p.formula());
+            v
+        };
+        near(&[d(&s)], &[d(&a)], 1e-9, p.formula());
+        let mut r = seidel::distortion_point(&a, &p, 0, None).unwrap();
+        r.j = [[3.0, 0.0], [0.0, 7.0]];
+        let ideal = seidel::distortion_points(&a, 0, (0.0, 1.0), &r).unwrap().1;
+        near(
+            &ideal,
+            &[0.0, 7.0 * p.ratio(0.4).unwrap()],
+            1e-12,
+            p.formula(),
+        );
+    }
 }

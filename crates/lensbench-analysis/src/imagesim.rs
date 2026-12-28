@@ -760,7 +760,7 @@ fn sim(s: &System, src: &SimImage, o: &ImageSimOpts) -> Result<ImageSimOut> {
         height: h1,
         channels: out,
     };
-    let corrected = match o.correct {
+    let corrected = match &o.correct {
         Some(fix) => {
             let shown = crate::correction::Shown {
                 light: o.relative_illumination,
