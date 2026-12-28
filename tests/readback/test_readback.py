@@ -49,6 +49,7 @@ class Surf:
     parm: dict[int, float] = field(default_factory=dict)
     semi: float = 0.0
     glass: str = ""
+    stop: bool = False
 
     def sag(self, r: np.ndarray) -> np.ndarray:
         c, k = self.curv, self.conic
@@ -86,6 +87,8 @@ def read_zmx(path: Path) -> list[Surf]:
             out[-1].semi = float(t[1])
         elif t[0] == "GLAS":
             out[-1].glass = t[1]
+        elif t[0] == "STOP":
+            out[-1].stop = True
     return out
 
 
@@ -362,7 +365,9 @@ def test_svg(name: str, tmp_path: Path) -> None:
     title = lambda e: e.find("s:title", ns).text  # noqa: E731
     groups = {g.get("id"): g for g in root.findall("s:g", ns)}
     rays = groups["rays"].findall("s:polyline", ns)
-    # 要素の数: 立体は多角形 1 つずつ、像面などの面と光線は折れ線
+    # 要素の数: 立体は多角形 1 つずつ、像面などの面と光線は折れ線。絞りの印（開いた所の両側の短い線 2 本）は別に見る
+    stop = [e for e in line if title(e) == "STO"]
+    line = [e for e in line if title(e) != "STO"]
     assert [title(e) for e in poly] == info["solids"]
     assert len(line) == len(info["surfaces"]) + info["rays_2d"]
     assert len(rays) == info["rays_2d"]
@@ -373,9 +378,10 @@ def test_svg(name: str, tmp_path: Path) -> None:
 
     # 座標の範囲: 全部の点が viewBox の中、範囲は場面の境界箱（yz）
     vb = [float(x) for x in root.get("viewBox").split()]
+    drawn = np.concatenate([pts(e) for e in poly + line + stop])
+    assert drawn[:, 0].min() >= vb[0] - 1e-9 and drawn[:, 0].max() <= vb[0] + vb[2] + 1e-9
+    assert -drawn[:, 1].max() >= vb[1] - 1e-9 and -drawn[:, 1].min() <= vb[1] + vb[3] + 1e-9
     allp = np.concatenate([pts(e) for e in poly + line])
-    assert allp[:, 0].min() >= vb[0] - 1e-9 and allp[:, 0].max() <= vb[0] + vb[2] + 1e-9
-    assert -allp[:, 1].max() >= vb[1] - 1e-9 and -allp[:, 1].min() <= vb[1] + vb[3] + 1e-9
     # 共軸の系は断面の端が立体の箱の端。傾いた立体の断面は自分の子午面なので、立体の箱（縁の円）の内側
     lo, hi = np.array(info["bounds_mm"])
     if all(coaxial(ref, solid_surfaces(title(e))) for e in poly):
@@ -384,6 +390,13 @@ def test_svg(name: str, tmp_path: Path) -> None:
     else:
         assert np.all(allp.min(axis=0) >= [lo[2] - 2e-5, lo[1] - 2e-5])
         assert np.all(allp.max(axis=0) <= [hi[2] + 2e-5, hi[1] + 2e-5])
+
+    # 絞りの印: 絞りの面の大域座標で、有効径の縁から外へ
+    j = next(i for i, x in enumerate(ref.surfs) if x.stop)
+    assert len(stop) == 2
+    ends = np.concatenate([pts(e)[:1] for e in stop])
+    rim = ref.to_global(j, np.array([[0.0, k * ref.surfs[j].semi, 0.0] for k in (-1, 1)]))[:, [2, 1]]
+    assert max(nearest(rim, ends).max(), nearest(ends, rim).max()) < 2e-5
 
     # 断面: 共軸の立体は x = 0 の断面なので、有効径の内側の点は面の上（SVG は 0.1 µm に丸める）。傾いた立体は
     # 自分の子午面の断面を yz に投げたもので x が分からないので、glTF の同じ立体の yz の箱の中にあることだけ
