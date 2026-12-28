@@ -54,6 +54,12 @@ fn tolerance_serve() {
         r3["terms"].as_array().unwrap().len(),
         2 * r2["terms"].as_array().unwrap().len()
     );
+    // .zmx の構成は番号で、並べた番号をそのまま出す
+    let label = |r: &Value| r["terms"].as_array().unwrap().last().unwrap()["label"].clone();
+    assert!(
+        label(&r3).as_str().unwrap().ends_with(" (config 1)"),
+        "{r3}"
+    );
     assert!(lensbench_engine::Session::new()
         .call("tolerance", &json!({"dist": "foo"}), None)
         .is_err());
@@ -94,4 +100,22 @@ fn progress_and_stop_while_running() {
         assert_eq!(r["cancelled"], true);
     });
     assert_eq!(call(&sv, "progress", json!({}))["running"], false);
+}
+
+/// プロジェクトの状態を並べた公差の項は、番号でなく状態の名前で出す
+#[test]
+fn tolerance_terms_are_named_by_the_state() {
+    let sv = Session::new();
+    let p17 = Path::new(ROOT).join("examples/projects/P17_zoom_three_groups.json");
+    call(&sv, "load", json!({ "file": p17.display().to_string() }));
+    let r = call(
+        &sv,
+        "tolerance",
+        json!({ "configs": ["tele", "wide"], "trials": 1, "sensitivity": false, "merit": "none",
+            "terms": [{"type": "spot", "field": 1}, {"type": "spot", "field": 1, "config": 2}] }),
+    );
+    let labels: Vec<&Value> = (r["terms"].as_array().unwrap().iter())
+        .map(|t| &t["label"])
+        .collect();
+    assert_eq!(labels, ["spot #1 (tele)", "spot #2 (wide)"]);
 }

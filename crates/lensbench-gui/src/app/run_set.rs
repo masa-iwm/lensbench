@@ -92,6 +92,7 @@ impl Core {
             });
         }
         ui.separator();
+        let states = [&self.d.p.opt, &self.d.p.tol.opt].map(|o| o.states().to_string());
         ui.add_enabled_ui(!running, |ui| match k {
             RunKind::Optimize => {
                 op::settings(ui, &mut self.d.p.opt);
@@ -114,6 +115,17 @@ impl Core {
                 ui.label(tr("Scripts run only in the desktop app"));
             }
         });
+        // 並べる状態を書き換えたら、変数・項の状態の番号を付いて行かせる
+        let truth = self.d.doc.truth_ref();
+        let all = || -> Vec<String> { truth.states.iter().map(|s| s.name.clone()).collect() };
+        for (o, was) in [&mut self.d.p.opt, &mut self.d.p.tol.opt]
+            .into_iter()
+            .zip(&states)
+        {
+            if o.states() != was {
+                o.follow_states(was, &all());
+            }
+        }
     }
 
     /// 系を開いていなければその旨を出して true

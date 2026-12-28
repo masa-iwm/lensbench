@@ -2895,7 +2895,8 @@ abs {a:e} or rel {r:e}	abs {a:e} か rel {r:e}
 [{l}] {n}: {e}, diff {d:.3e} at element {w:?}, values on one side only {m}	[{l}] {n}: {e}、差 {d:.3e} の要素 {w:?}、片方だけ値でない {m}
 # analysis sweeps and user surfaces
 shift {z}	ずらし {z}
-field {h}	視野 {h}
+normalized field {}	正規化視野 {}
+normalized field ({}, {})	正規化視野 ({}, {})
 wavelength {l} µm	波長 {l} µm
 Ideal lens given by the field angle θ → image height h relation (f tan θ, f θ, f sin θ, equisolid, stereographic, polynomial, table)	画角 θ → 像高 h の関係を与える理想レンズ（f tan θ・f θ・f sin θ・等立体角・立体射影・多項式・表）
 Focal length (nonzero, required)	焦点距離（0 以外、必須）

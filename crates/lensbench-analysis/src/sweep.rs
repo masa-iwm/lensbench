@@ -18,6 +18,21 @@ use lensbench_core::system::{Cols, FieldSel, FieldType, RayBuf, System};
 use lensbench_core::Waves;
 use std::sync::Arc;
 
+/// 注意に書く正規化視野の数（刻みの丸め誤差の桁は出さない）
+fn norm(h: f64) -> f64 {
+    (h * 1e4).round() / 1e4 + 0.0
+}
+
+/// 注意に書く、正規化視野 h の点の名前（視野の番号と区別できるように）
+fn norm_h(h: f64) -> String {
+    format!("normalized field {}", norm(h))
+}
+
+/// 注意に書く、正規化視野 (x, y) の点の名前
+fn norm_xy((x, y): (f64, f64)) -> String {
+    format!("normalized field ({}, {})", norm(x), norm(y))
+}
+
 // ------------------------------------------------------------------------------------------ 系の変更
 /// 像面を dz [レンズ単位] ずらした系（+ は光の進む向き）。像面の手前の面の厚さを変えるので、光が局所の z と逆に
 /// 進む系では厚さから dz を引く
@@ -279,7 +294,7 @@ pub fn field_mtf_with(
         h,
         false,
         freqs,
-        |h| format!("field {h}"),
+        norm_h,
         |h| bytes(&s, axis.sel(h)),
         |h| one(&s, axis.sel(h)),
     );
@@ -333,7 +348,7 @@ pub fn field_mtf(
         h,
         false,
         freqs,
-        |h| format!("field {h}"),
+        norm_h,
         |h| analysis::point_bytes(&s, axis.sel(h), w, n, freqs.len()),
         |h| mtf_axes(&s, axis.sel(h), Waves::all_or(w), n, freqs, axes),
     );
@@ -380,10 +395,7 @@ pub fn map_mtf_with(
         &idx,
         false,
         freqs,
-        |k| {
-            let (x, y) = pts[k as usize];
-            format!("field ({x}, {y})")
-        },
+        |k| norm_xy(pts[k as usize]),
         |k| bytes(&s, at(k)),
         |k| one(&s, at(k)),
     );
@@ -811,18 +823,16 @@ pub fn rms_vs_field(s: &System, axis: FieldAxis, h: &[f64], w: Waves, o: RmsOpts
         Some(w) => match field_at_wave(&s, w, o) {
             Ok(d) => std::borrow::Cow::Owned(d.into_owned()),
             Err(e) => {
-                let mut r = rms_sweep(h, |h| format!("field {h}"), |_| Err(e.clone()));
+                let mut r = rms_sweep(h, norm_h, |_| Err(e.clone()));
                 r.warnings.splice(0..0, warn);
                 return r;
             }
         },
         None => s,
     };
-    let mut r = rms_sweep(
-        h,
-        |h| format!("field {h}"),
-        |h| rms_point(&s, axis.sel(h), Waves::all_or(w), o),
-    );
+    let mut r = rms_sweep(h, norm_h, |h| {
+        rms_point(&s, axis.sel(h), Waves::all_or(w), o)
+    });
     r.warnings.splice(0..0, warn);
     r
 }
@@ -836,7 +846,7 @@ pub fn rms_map(s: &System, pts: &[(f64, f64)], w: Waves, o: RmsOpts) -> RmsSweep
             Ok(d) => std::borrow::Cow::Owned(d.into_owned()),
             Err(e) => {
                 let idx: Vec<f64> = (0..pts.len()).map(|k| k as f64).collect();
-                let mut r = rms_sweep(&idx, |k| format!("field {k}"), |_| Err(e.clone()));
+                let mut r = rms_sweep(&idx, |k| norm_xy(pts[k as usize]), |_| Err(e.clone()));
                 r.warnings.splice(0..0, warn);
                 return r;
             }
@@ -846,10 +856,7 @@ pub fn rms_map(s: &System, pts: &[(f64, f64)], w: Waves, o: RmsOpts) -> RmsSweep
     let idx: Vec<f64> = (0..pts.len()).map(|k| k as f64).collect();
     let mut r = rms_sweep(
         &idx,
-        |k| {
-            let (x, y) = pts[k as usize];
-            format!("field ({x}, {y})")
-        },
+        |k| norm_xy(pts[k as usize]),
         |k| {
             let (x, y) = pts[k as usize];
             rms_point(&s, FieldSel::Norm(x, y), Waves::all_or(w), o)

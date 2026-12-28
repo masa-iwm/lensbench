@@ -793,13 +793,15 @@ fn kind_name(k: &lensbench_optim::TermKind) -> &'static str {
     }
 }
 
-fn term_label(p: &Problem, k: usize) -> String {
-    let t = &p.terms[k];
+fn term_label(spec: &McSpec, k: usize) -> String {
+    let t = &spec.problem.terms[k];
     let name = kind_name(&t.kind);
-    if p.configs.len() > 1 {
-        format!("{name} #{} (config {})", k + 1, t.config + 1)
-    } else {
-        format!("{name} #{}", k + 1)
+    if spec.problem.configs.len() < 2 {
+        return format!("{name} #{}", k + 1);
+    }
+    match spec.names.get(t.config) {
+        Some(c) => format!("{name} #{} ({c})", k + 1),
+        None => format!("{name} #{} (config {})", k + 1, t.config + 1),
     }
 }
 
@@ -990,7 +992,7 @@ pub fn report(spec: &McSpec, r: &McResult, o: &OutOpts) -> ToleranceReport {
         .map(|k| {
             let v = r.term(k);
             TermStats {
-                label: term_label(&spec.problem, k),
+                label: term_label(spec, k),
                 nominal: r.nominal.terms.get(k).copied(),
                 stats: stats_info(&v, pc),
                 cdf: sorted(v),

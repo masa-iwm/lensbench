@@ -146,9 +146,15 @@ mod tests {
         let tr = lensbench_core::i18n::translate;
         let nv = "no valid rays (all vignetted)";
         assert_eq!(
-            tr(&format!("field (0, 0.5): {nv}")),
-            "視野 (0, 0.5): 有効な光線がありません（すべてケラレました）"
+            tr(&format!("normalized field (0, 0.5): {nv}")),
+            "正規化視野 (0, 0.5): 有効な光線がありません（すべてケラレました）"
         );
+        // カメラの補正の注意（正規化視野の値）
+        assert_eq!(
+            tr(&format!("field 0.5: {nv}")),
+            "視野 0.5: 有効な光線がありません（すべてケラレました）"
+        );
+        assert_eq!(tr("field 0.5"), "視野 0.5");
         assert_eq!(
             tr(&format!("field (-1, 0.25): MTF: {nv}")),
             "視野 (-1, 0.25): MTF: 有効な光線がありません（すべてケラレました）"
@@ -193,8 +199,8 @@ mod tests {
             format!("Huygens PSF: at 3 of the 9 points the image grid does not cover the PSF; it holds the least light, 7.2 %, at {at} (increase the image grid or spacing)")
         };
         for (at, ja) in [
-            ("field (0, 0.5)", "視野 (0, 0.5)"),
-            ("field 0.5", "視野 0.5"),
+            ("normalized field (0, 0.5)", "正規化視野 (0, 0.5)"),
+            ("normalized field 0.5", "正規化視野 0.5"),
         ] {
             assert_eq!(
                 tr(&cut(at)),

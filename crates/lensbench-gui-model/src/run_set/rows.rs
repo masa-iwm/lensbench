@@ -11,7 +11,7 @@ use lensbench_project::{FocusSaved, ZoomSaved};
 use serde_json::{Map, Value};
 
 use super::follow::GONE;
-use super::opt::{OptSet, TermRow};
+use super::opt::{OptSet, TermRow, VarRow};
 use super::swap::SwapSet;
 
 /// 行の指し方。視野・波長は、番号がどの状態の並びの行か（None はプロジェクトの並び）も
@@ -143,6 +143,30 @@ impl Scope<'_> {
         if *self.configs == Configs::All {
             text(RowAt::Config, s, f);
         }
+    }
+}
+
+/// 変数・項の「状態」（並べた状態の中の番号）だけを見て、替える。項の欄は空（1 番目のこと）でも見る
+pub(super) fn ranks(
+    vars: &mut [VarRow],
+    terms: &mut [TermRow],
+    f: &mut dyn FnMut(&str) -> Option<String>,
+) {
+    let scope = Scope {
+        configs: &Configs::All,
+        states: &[],
+    };
+    let mut visit = |at: RowAt<'_>, s: &str| match at {
+        RowAt::Config => f(s),
+        _ => None,
+    };
+    for v in vars {
+        scope.config(&mut v.configs, &mut visit);
+    }
+    for t in terms {
+        let own = std::mem::take(&mut t.config);
+        scope.term(t, &mut visit);
+        t.config = visit(RowAt::Config, own.trim()).unwrap_or(own);
     }
 }
 

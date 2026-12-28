@@ -91,12 +91,14 @@ impl SwapSet {
 
     /// 状態 `name` を一緒に評価するか。並びは系の状態の順
     pub fn set_state(&mut self, c: &Cands, name: &str, on: bool) {
+        let before = self.states.clone();
         self.states.retain(|x| x != name);
         if on {
             self.states.push(name.into());
             self.states
                 .sort_by_key(|x| c.states.iter().position(|y| y == x).unwrap_or(usize::MAX));
         }
+        self.follow_states(&before);
     }
 
     /// 共通の変数と状態ごとの変数の両方にある名前の注意

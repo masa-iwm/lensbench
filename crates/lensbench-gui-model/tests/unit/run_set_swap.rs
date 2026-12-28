@@ -331,3 +331,36 @@ fn a_removed_state_can_be_taken_out() {
     assert_eq!(p.states, ["wide", "tele"]);
     assert_eq!(p.state_cands(&c), ["wide", "tele"]);
 }
+
+/// 何も選んでいない所から状態を選んでも、項の状態の番号は同じ名前の状態に付いて行く。1 つだけの状態の入れ替えでは変わらない
+#[test]
+fn term_states_follow_the_chosen_states() {
+    let c = lensbench_gui_model::run_set::swap::doc::Cands {
+        states: ["wide", "mid", "tele"].map(String::from).to_vec(),
+        ..Default::default()
+    };
+    let mut p = SwapSet {
+        terms: vec![lensbench_gui_model::run_set::opt::TermRow::new("spot")],
+        ..Default::default()
+    };
+    let steps = [
+        ("tele", true, ""),
+        ("wide", true, "2"),
+        ("mid", true, "3"),
+        ("wide", false, "2"),
+        ("mid", false, ""),
+        ("tele", false, ""),
+        ("wide", true, ""),
+        // 1 つだけにした後で、また後ろに足す
+        ("mid", true, ""),
+        ("wide", false, "1?"),
+        ("wide", true, ""),
+        ("mid", false, ""),
+        ("tele", true, ""),
+        ("mid", true, ""),
+    ];
+    for (name, on, want) in steps {
+        p.set_state(&c, name, on);
+        assert_eq!(p.terms[0].config, want, "{name} {on}");
+    }
+}

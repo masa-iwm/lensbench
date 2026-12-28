@@ -165,6 +165,9 @@ pub struct OptSet {
     pub glass_states_only: bool,
     pub new_var: String,
     pub new_term: String,
+    /// 並べる状態を書き換えている間の、変数・項の番号の元
+    #[serde(skip)]
+    pub ranks: super::ranks::Ranks,
 }
 
 impl OptSet {

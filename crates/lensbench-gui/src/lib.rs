@@ -53,6 +53,8 @@ mod plots;
 mod portable;
 mod print;
 mod pst_view;
+#[cfg(windows)]
+mod raw_mouse;
 mod rows_ui;
 mod run_data;
 mod run_out_ui;
@@ -233,6 +235,8 @@ pub fn main() -> std::process::ExitCode {
         options,
         Box::new(move |cc| {
             app::frame::remember_normal_size(cc);
+            #[cfg(windows)]
+            raw_mouse::off();
             view3d_gl::install(cc);
             Ok(Box::new(app::App::new(cc, args)))
         }),

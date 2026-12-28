@@ -51,6 +51,9 @@ pub struct SwapSet {
     /// 表に出す組の数
     pub top: usize,
     pub new_var: String,
+    /// 状態を選び直している間の、項の番号の元
+    #[serde(skip)]
+    pub ranks: super::ranks::Ranks,
 }
 
 impl Default for SwapSet {
@@ -67,6 +70,7 @@ impl Default for SwapSet {
             new_state_var: String::new(),
             top: 50,
             new_var: String::new(),
+            ranks: Default::default(),
         }
     }
 }

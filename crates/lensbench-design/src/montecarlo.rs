@@ -231,6 +231,8 @@ fn aux_after(tols: &[Tol], k: usize) -> (bool, usize) {
 pub struct McSpec {
     /// 評価関数（構成と項）。変数（[`Problem::vars`]）は補償子
     pub problem: Problem,
+    /// 構成の名前（結果の項の名前に付ける。`Problem::configs` の並び）。無ければ番号で書く
+    pub names: Vec<String>,
     pub tols: Vec<Tol>,
     /// 試行の数（0 なら感度だけ）
     pub trials: usize,
@@ -277,6 +279,7 @@ impl McSpec {
     pub fn new(problem: Problem, tols: Vec<Tol>) -> McSpec {
         McSpec {
             problem,
+            names: Vec::new(),
             tols,
             trials: 100,
             seed: 1,

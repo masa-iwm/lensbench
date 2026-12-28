@@ -297,6 +297,36 @@ fn flow_drag_a_tab_to_split_and_open_one_table_in_a_window() {
     assert!(d.app().c.d.lay.areas.table_split(), "back where it was");
 }
 
+/// 区画の境の線は、境に重ねて出した窓の下に描く（窓の上に透けない）
+#[test]
+fn flow_dividers_stay_under_the_windows() {
+    fn walk(s: &egui::Shape, f: &mut dyn FnMut(&egui::Shape)) {
+        match s {
+            egui::Shape::Vec(v) => v.iter().for_each(|s| walk(s, f)),
+            s => f(s),
+        }
+    }
+    let mut d = Drive::quiet("dividers", open("tests/refs/A0/system.zmx"));
+    d.wide();
+    d.press("Open Parts in a separate window");
+    let x = d.find("Resize Tree", None).center().x;
+    // 描く順の番号: 境の線の最後と、窓の中の一覧の見出し
+    let head = lensbench_gui_model::catalog::LensCol::Efl.label();
+    let (mut line, mut text) = (None, None);
+    for (i, c) in d.h.output().shapes.iter().enumerate() {
+        walk(&c.shape, &mut |s| match s {
+            egui::Shape::LineSegment { points: [a, b], .. }
+                if (a.x - x).abs() < 0.6 && (b.x - x).abs() < 0.6 && (a.y - b.y).abs() > 200.0 =>
+            {
+                line = Some(i)
+            }
+            egui::Shape::Text(t) if t.galley.text().starts_with(head) => text = Some(i),
+            _ => {}
+        });
+    }
+    assert!(line.is_some() && line < text, "{line:?} {text:?}");
+}
+
 /// どのワークスペースでも、ライト・ダークとも、何も塗っていない所にテーマの地の色が見える（ウィンドウを消す色が黒だと、
 /// ライトのテーマの暗い字が読めなくなる）。区画の地は塗らずに消した色を見せる（塗ると GPU の無い所の描画が重い）
 #[test]

@@ -86,11 +86,16 @@ fn a_sweep_names_its_worst_point_once() {
         let at = if cmd == "mtf-focus" {
             "at shift "
         } else {
-            "at field "
+            "at normalized field "
         };
         assert!(cut[0].contains(at), "{cmd}: {w:?}");
         assert_eq!(cmd == "mtf-focus", cut[0].starts_with("field 1: "), "{w:?}");
     }
+    // 正規化視野の刻みの丸め誤差の桁は出さない
+    let mut a = vec!["mtf-map", TILTED, "--nx", "3", "--ny", "3"];
+    a.extend(huy);
+    let w = grid_notes(&a).join(" ");
+    assert!(w.contains("at normalized field (-0.35, 0.35)"), "{w}");
 }
 
 #[test]

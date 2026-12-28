@@ -172,6 +172,8 @@ const USES: &[(&str, &str)] = &[
     ("lensbench_core::projection::Projection", "型"),
     ("lensbench_core::projection::ProjectionTable", "型"),
     ("lensbench_core::pupil::Apodization", "型"),
+    // 頼んだ F 値を開放とみなすか（開放の F 値と頼んだ値の 2 つの数だけで決まり、系は読まない）
+    ("lensbench_core::iris::Stopped", "決まり"),
     ("lensbench_core::system::AfocalUnit", "型"),
     ("lensbench_core::system::Aiming", "型"),
     ("lensbench_core::system::ApertureKind", "型"),

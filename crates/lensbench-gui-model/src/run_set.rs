@@ -12,6 +12,7 @@ pub mod kept_cards;
 pub mod names;
 pub mod opt;
 pub mod placed;
+pub mod ranks;
 pub mod refs;
 pub mod rows;
 pub mod sets;

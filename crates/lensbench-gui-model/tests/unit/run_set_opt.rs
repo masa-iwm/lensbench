@@ -416,3 +416,117 @@ fn term_keys_survive_round_trip() {
     }
     assert_eq!(Value::Array(terms_json(&rows).unwrap()), terms);
 }
+
+/// 並べる状態の欄を書き換えると、変数・項の状態の番号が同じ名前の状態に付いて行く
+#[test]
+fn state_numbers_follow_the_listed_states() {
+    let all: Vec<String> = ["wide", "mid", "tele"].map(String::from).into();
+    let mut p = OptSet::new();
+    p.vars.push(VarRow {
+        name: "G2.shift".into(),
+        configs: "1, 3".into(),
+        ..Default::default()
+    });
+    p.terms = vec![TermRow::new("spot"), TermRow::new("spot")];
+    p.terms[1].config = "2".into();
+    p.terms.push(TermRow::new("spread"));
+    p.terms[2].set("term", r#"{"config":3,"type":"spot"}"#);
+    // 1 字ずつ打っても、打ち終わりの並びだけで決まる
+    let put = |p: &mut OptSet, text: &str| {
+        let was = p.states().to_string();
+        p.set.insert("configs".into(), text.into());
+        p.follow_states(&was, &all);
+    };
+    let seen = |p: &OptSet| {
+        let t = |k: usize| p.terms[k].config.clone();
+        (
+            p.vars[0].configs.clone(),
+            t(0),
+            t(1),
+            p.terms[2].get("term").to_string(),
+        )
+    };
+    p.set.insert("configs".into(), "all".into());
+    let first = seen(&p);
+    let typed = |p: &mut OptSet, text: &str| {
+        put(p, "");
+        for n in 1..=text.len() {
+            put(p, &text[..n]);
+        }
+    };
+    typed(&mut p, "tele, wide, mid");
+    let term = |n: &str| format!(r#"{{"config":{n},"type":"spot"}}"#);
+    assert_eq!(seen(&p), ("2, 1".into(), "2".into(), "3".into(), term("1")));
+    // 外した状態を指す番号には印を付け、戻すと外れる
+    typed(&mut p, "wide, tele");
+    assert_eq!(seen(&p), ("1, 2".into(), "".into(), "2?".into(), term("2")));
+    // 印の付いた番号のまま送るので、回すと断られる
+    assert_eq!(p.params().unwrap()["terms"][1]["config"], "2?");
+    typed(&mut p, "all");
+    assert_eq!(seen(&p), first);
+    // 途中で番号を書き直したら、そこからの並びで付いて行く
+    typed(&mut p, "tele, wide");
+    p.vars[0].configs = "1".into();
+    typed(&mut p, "wide, tele");
+    assert_eq!(p.vars[0].configs, "2");
+}
+
+/// 空の欄から打ち始めた並びにも付いて行き、1 つだけの状態を別の 1 つに替えたときは番号を保つ
+#[test]
+fn state_numbers_follow_a_list_typed_from_empty() {
+    let all: Vec<String> = ["wide", "mid", "tele", "tele2"].map(String::from).into();
+    let new = |n: &str| {
+        let mut p = OptSet::new();
+        p.terms = vec![TermRow::new("spot"), TermRow::new("spot")];
+        p.terms[1].config = n.into();
+        p
+    };
+    let put = |p: &mut OptSet, text: &str| {
+        let was = p.states().to_string();
+        p.set.insert("configs".into(), text.into());
+        p.follow_states(&was, &all);
+    };
+    // 今の欄を後ろから 1 字ずつ、残す字数まで消して、続きを打つ
+    let edit = |p: &mut OptSet, keep: usize, more: &str| {
+        let now = p.states().to_string();
+        for n in (keep..now.len()).rev() {
+            put(p, &now[..n]);
+        }
+        let now = now[..keep].to_string();
+        for n in 1..=more.len() {
+            put(p, &format!("{now}{}", &more[..n]));
+        }
+    };
+    let seen = |p: &OptSet| [0, 1].map(|k| p.terms[k].config.clone());
+    let mut p = new("2");
+    edit(&mut p, 0, "wide, tele");
+    assert_eq!(seen(&p), ["", "2"]);
+    edit(&mut p, 0, "tele, wide");
+    assert_eq!(seen(&p), ["2", "1"]);
+    // 打ち間違えて直しても、名前の頭がほかの状態の名前と同じ（tele と tele2）でも
+    let mut p = new("2");
+    edit(&mut p, 0, "wode");
+    edit(&mut p, 1, "ide, tek");
+    edit(&mut p, 8, "le2");
+    assert_eq!(
+        (p.states(), seen(&p)),
+        ("wide, tele2", ["", "2"].map(String::from))
+    );
+    edit(&mut p, 0, "tele2, wide");
+    assert_eq!(seen(&p), ["2", "1"]);
+    // 1 つだけの状態を替える。後から足した状態は、替えた後の状態の隣に付く
+    let mut p = new("1");
+    for s in ["tele", "wide", "mid"] {
+        edit(&mut p, 0, s);
+        assert_eq!(seen(&p), ["", "1"], "{s}");
+    }
+    edit(&mut p, 3, ", wide");
+    assert_eq!(seen(&p), ["", "1"]);
+    edit(&mut p, 0, "wide, mid");
+    assert_eq!(seen(&p), ["2", "2"]);
+    // 2 つから外した状態を指していれば、印を付ける
+    let mut p = new("2");
+    put(&mut p, "wide, tele");
+    edit(&mut p, 4, "");
+    assert_eq!(seen(&p), ["", "2?"]);
+}

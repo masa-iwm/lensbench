@@ -551,8 +551,14 @@ pub fn tolerance(
     for t in m.terms.iter_mut().flatten() {
         sess.files.check_term_paths(t)?;
     }
-    let ms = lensbench_design::tolerance::spec_from_read(m, systems, &vendors, &reversed)
+    let mut ms = lensbench_design::tolerance::spec_from_read(m, systems, &vendors, &reversed)
         .map_err(RpcErr::params)?;
+    // 状態の名前か、.zmx の構成の番号
+    let name = |b: &Value| match b.as_str() {
+        Some(s) if is_project(&spec.file) => s.to_string(),
+        _ => format!("config {}", b.to_string().trim_matches('"')),
+    };
+    ms.names = r.configs.iter().map(name).collect();
     let oo = lensbench_design::tolerance::out_opts(&r.spec).map_err(RpcErr::params)?;
     let job = Job {
         count: Some(("", 0, 0)),

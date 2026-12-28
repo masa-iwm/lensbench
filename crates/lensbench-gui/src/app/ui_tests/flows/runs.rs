@@ -1056,6 +1056,30 @@ fn flow_run_zoom_is_filled_in_from_the_states() {
     assert!(d.run(k).applied.is_some(), "{:?}", d.run(k).note);
 }
 
+/// 最適化の「状態」の欄を打ち直すと、変数と項の状態の番号が同じ名前の状態に付いて行く
+#[test]
+fn flow_retyped_states_keep_the_states_of_the_rows() {
+    use lensbench_gui_model::run_set::opt::{term_rows, VarRow};
+    let mut d = Drive::quiet(
+        "retyped states",
+        open("examples/projects/P17_zoom_three_groups.json"),
+    );
+    d.optimize_panel();
+    let p = &mut d.h.state_mut().c.d.p;
+    p.opt.vars = vec![VarRow {
+        name: "G3.shift".into(),
+        configs: "2".into(),
+        ..Default::default()
+    }];
+    p.opt.set.insert("configs".into(), "wide, tele".into());
+    p.opt.terms = term_rows(&json!([{"type": "spot", "config": 1}])).unwrap();
+    d.settle();
+    d.type_into("State", 0, "tele, wide");
+    let o = &d.app().c.d.p.opt;
+    assert_eq!(o.states(), "tele, wide");
+    assert_eq!((&*o.vars[0].configs, &*o.terms[0].config), ("1", "2"));
+}
+
 /// 状態で違う群の移動を、状態ごとの焦点距離の目標と一緒に最適化すると、状態ごとの変数で解かれ、
 /// 「適用」でそれぞれの状態に入る。共通に解いた間隔はどの状態にも入る。
 /// 状態を消した後も、ズームカーブは残りの状態で回せる。回せない設定で実行を押すと、理由と直し方が出る

@@ -418,6 +418,7 @@ fn frame_ui(
     } else {
         [Area::Structure, Area::Results, Area::Settings, Area::Table]
     };
+    let mut lines = Vec::new();
     for a in order {
         let shown = placed.get(a);
         if shown == Shown::Away {
@@ -444,7 +445,15 @@ fn frame_ui(
             });
         if let Shown::Open(v) = shown {
             let name = area_title(a, viewer.c.s.space);
-            grip(ui, (a, name), r.response.rect, v, &placed, frame, full);
+            lines.push(grip(
+                ui,
+                (a, name),
+                r.response.rect,
+                v,
+                &placed,
+                frame,
+                full,
+            ));
         }
     }
     egui::CentralPanel::default()
@@ -458,6 +467,8 @@ fn frame_ui(
                 });
             }
         });
+    // 境の線は区画と同じ層に（上の層に描くと、境に重ねた窓の上に透ける）
+    ui.painter().extend(lines);
     // その場だけ帯にした区画を図の上に重ねる（外を押すか Esc で閉じる）
     let one = |a| placed.tier == Tier::One && !frame.is_away(a);
     let open = st
@@ -686,7 +697,7 @@ pub(super) fn area_body(
     {
         st.last = Some(a);
     }
-    key_stop(ui, a, rect, st);
+    let keyed = key_stop(ui, a, rect, st);
     // 広げても・別の窓に出しても同じ id（スクロールの位置などを保つ）
     let at = egui::UiBuilder::new()
         .scope_id(egui::Id::unique(("area-body", a)))
@@ -709,12 +720,18 @@ pub(super) fn area_body(
         Area::Results => board_ui::board_ui(ui, areas, viewer),
         Area::Table => table_ui(ui, areas, frame, st, viewer, win),
     });
+    // 中身の地に隠れないよう、中身の後に描く
+    if keyed {
+        let line = egui::Stroke::new(2.0_f32, ui.visuals().selection.stroke.color);
+        let p = ui.painter().with_clip_rect(rect);
+        p.rect_stroke(rect, 0.0, line, egui::StrokeKind::Inside);
+    }
 }
 
-/// キー（F6）で区画に入る所: フォーカスがある間は区画を線で囲む。Tab で中の最初の欄へ
-fn key_stop(ui: &Ui, a: Area, rect: egui::Rect, st: &mut AreasUi) {
+/// キー（F6）で区画に入る所: フォーカスがあれば true（区画を線で囲む）。Tab で中の最初の欄へ
+fn key_stop(ui: &Ui, a: Area, rect: egui::Rect, st: &mut AreasUi) -> bool {
     if st.keyed != Some(a) {
-        return;
+        return false;
     }
     let id = egui::Id::unique(("area-key", a));
     let r = ui.interact(rect, id, egui::Sense::focusable_noninteractive());
@@ -722,12 +739,9 @@ fn key_stop(ui: &Ui, a: Area, rect: egui::Rect, st: &mut AreasUi) {
         r.request_focus();
     } else if !r.has_focus() {
         st.keyed = None;
-        return;
+        return false;
     }
-    let line = egui::Stroke::new(2.0_f32, ui.visuals().selection.stroke.color);
-    let top = egui::LayerId::new(egui::Order::Middle, egui::Id::unique("area-grips"));
-    let p = ui.ctx().layer_painter(top);
-    p.rect_stroke(rect, 0.0, line, egui::StrokeKind::Inside);
+    true
 }
 
 /// 構造の区画の下半分（部品）の見出し: 名前と、部品だけを別の窓に出すボタン
@@ -922,7 +936,7 @@ fn strip(
     }
 }
 
-/// 開いた区画の内側の縁のつかむ所: ドラッグで大きさ、ダブルクリックで既定
+/// 開いた区画の内側の縁のつかむ所: ドラッグで大きさ、ダブルクリックで既定。境の線を返す（隣の区画を塗った後に描く）
 fn grip(
     ui: &mut Ui,
     (a, name): (Area, &str),
@@ -931,7 +945,7 @@ fn grip(
     placed: &Placed,
     frame: &mut Frame,
     full: egui::Rect,
-) {
+) -> egui::Shape {
     let g = match a.side() {
         Side::Left => egui::Rect::from_x_y_ranges(
             rect.right() - GRIP / 2.0..=rect.right() + GRIP / 2.0,
@@ -982,14 +996,10 @@ fn grip(
     } else {
         vis.widgets.noninteractive.bg_stroke
     };
-    let p = ui.ctx().layer_painter(egui::LayerId::new(
-        egui::Order::Middle,
-        egui::Id::unique("area-grips"),
-    ));
     if horizontal {
-        p.vline(g.center().x, g.y_range(), stroke);
+        egui::Shape::vline(g.center().x, g.y_range(), stroke)
     } else {
-        p.hline(g.x_range(), g.center().y, stroke);
+        egui::Shape::hline(g.x_range(), g.center().y, stroke)
     }
 }
 
