@@ -162,6 +162,12 @@ pub fn paint(
 ) -> Vec<Vec<f64>> {
     let nc = if gray { 1 } else { 3 };
     let mut out: Vec<Vec<f64>> = (0..nc).map(|c| vec![base[c]; w * h]).collect();
+    paint_over(&mut out, (w, h), scale, layers);
+    out
+}
+
+/// 描いてある画像 out（[`paint`] の返り値の形）の上に、組を順に塗る
+pub fn paint_over(out: &mut [Vec<f64>], (w, h): (usize, usize), scale: f64, layers: &[Layer]) {
     // 行ごとの、符号つきの面積の差分（左から足すと覆う割合になる。右の端に 2 列の余り）
     let row = w + 2;
     let mut acc = vec![0.0; row * h];
@@ -204,7 +210,6 @@ pub fn paint(
             }
         }
     }
-    out
 }
 
 /// 辺 a → b（画素の座標）の右側の面積を、行ごとの差分に足す

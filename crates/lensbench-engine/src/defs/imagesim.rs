@@ -73,6 +73,12 @@ pub(super) enum ChartP {
     /// Resolution chart (16:9) modeled on the ISO 12233:2000 chart: wedges, slanted edges and bars of 100 to 2000 LW/PH (not a chart that conforms to the standard)
     #[serde(rename = "iso-12233-style")]
     Iso12233Style,
+    /// Resolution chart (3:2) drawn from the dimensions of the CIPA resolution chart in ISO 12233:2024 Annex A: wedges and sweeps of 200 to 2500 LW/PH, slanted squares (not a chart that conforms to the standard)
+    CipaStyle,
+    /// Sine wave star of 144 cycles (29:27) drawn from the dimensions in ISO 12233:2024 Annex E, with 16 gray patches (not a chart that conforms to the standard)
+    SineStar,
+    /// Nine slanted stars of 20 % and 5 % reflectance (3:2) drawn from the dimensions in ISO 12233:2024 Annex C, without the gray patches (not a chart that conforms to the standard)
+    SlantedStar,
 }
 
 impl From<ChartP> for Chart {
@@ -85,6 +91,9 @@ impl From<ChartP> for Chart {
             ChartP::Usaf1951 => Chart::Usaf1951,
             ChartP::GraySteps => Chart::GraySteps,
             ChartP::Iso12233Style => Chart::Iso12233Style,
+            ChartP::CipaStyle => Chart::CipaStyle,
+            ChartP::SineStar => Chart::SineStar,
+            ChartP::SlantedStar => Chart::SlantedStar,
         }
     }
 }
@@ -109,7 +118,7 @@ pub(super) struct ImageSimParams {
     pub input: Option<PathBuf>,
     /// Built-in chart used as the source image when no file is given
     pub chart: ChartP,
-    /// Height of the built-in chart [pixels] (if omitted, 1280 for usaf-1951, 1080 for iso-12233-style, 512 for the others). Lines finer than this many LW/PH turn gray (the finest of iso-12233-style need 2000)
+    /// Height of the built-in chart [pixels] (if omitted, 1280 for usaf-1951, 1080 for iso-12233-style, cipa-style, sine-star and slanted-star, 512 for the others). Lines finer than this many LW/PH turn gray (the finest of iso-12233-style need 2000, those of cipa-style and sine-star 2500)
     #[schemars(extend("x-min" = 16))]
     pub chart_height: Option<usize>,
     /// Full height of the source image in field units (if omitted, the corners reach the largest field: √2 × the largest field for a square image, as in OpticStudio). The image is centered on the axis (or on the field given by field); row 0 (top) is +y

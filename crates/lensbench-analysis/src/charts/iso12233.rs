@@ -22,16 +22,16 @@ const TICK: f64 = 0.5;
 const TEXT: f64 = 3.6;
 
 /// 細かさ v の線の太さ
-fn width(v: f64) -> f64 {
+pub(super) fn width(v: f64) -> f64 {
     2.0 / v
 }
 
-fn poly(l: &mut Layer, p: &[P]) {
+pub(super) fn poly(l: &mut Layer, p: &[P]) {
     l.polys.push(p.to_vec());
 }
 
 /// 中心 c に数字を書く
-fn label(l: &mut Layer, text: &str, c: P) {
+pub(super) fn label(l: &mut Layer, text: &str, c: P) {
     l.digits(
         text,
         [c[0] - digits_width(text, TEXT) / 2.0, c[1] - TEXT / 2.0],
@@ -40,12 +40,12 @@ fn label(l: &mut Layer, text: &str, c: P) {
 }
 
 /// くさび: n 本の線を、中心の線 a → b に沿って細かさ v0 → v1（位置に比例）で並べる。線と間は同じ太さ
-struct Wedge {
-    n: usize,
-    a: P,
-    b: P,
-    v0: f64,
-    v1: f64,
+pub(super) struct Wedge {
+    pub n: usize,
+    pub a: P,
+    pub b: P,
+    pub v0: f64,
+    pub v1: f64,
 }
 
 impl Wedge {
@@ -64,11 +64,11 @@ impl Wedge {
     }
 
     /// 細かさ v の所の半分の幅
-    fn half(&self, v: f64) -> f64 {
+    pub(super) fn half(&self, v: f64) -> f64 {
         (2 * self.n - 1) as f64 * width(v) / 2.0
     }
 
-    fn draw(&self, l: &mut Layer) {
+    pub(super) fn draw(&self, l: &mut Layer) {
         // 縁は曲線（太さが位置に反比例）なので、細かく折れ線にする
         let len = (self.b[0] - self.a[0]).hypot(self.b[1] - self.a[1]);
         let m = (len * 4.0).ceil() as usize;
@@ -85,13 +85,13 @@ impl Wedge {
     }
 
     /// 細かさ v の所の目盛り。side（±1）の側へ、中心の線から d0〜d1
-    fn tick(&self, l: &mut Layer, v: f64, side: f64, d0: f64, d1: f64) {
+    pub(super) fn tick(&self, l: &mut Layer, v: f64, side: f64, d0: f64, d1: f64) {
         let t = (v - self.v0) / (self.v1 - self.v0);
         l.line(self.at(t, side * d0), self.at(t, side * d1), TICK);
     }
 
     /// 細かさ v の数字。中心の線から d の所の外に、1 mm あけて置く
-    fn number(&self, l: &mut Layer, v: f64, side: f64, d: f64) {
+    pub(super) fn number(&self, l: &mut Layer, v: f64, side: f64, d: f64) {
         let t = (v - self.v0) / (self.v1 - self.v0);
         let text = format!("{v:.0}");
         let (p, q) = (self.at(t, 0.0), self.at(t, 1.0));
@@ -101,11 +101,17 @@ impl Wedge {
     }
 }
 
-/// 矩形波の掃引: 細かさ 1 から 10 まで（位置に比例）、線ごとに太さを変えて黒と白を交互に。at(s, d) は掃引の向きに s、横に d の点
-fn sweep(l: &mut Layer, length: f64, across: f64, at: impl Fn(f64, f64) -> P) {
+/// 矩形波の掃引: 長さ length の間に細かさ v0 から v1 まで（位置に比例）、線ごとに太さを変えて黒と白を交互に。at(s, d) は掃引の向きに s、横に d の点
+pub(super) fn sweep(
+    l: &mut Layer,
+    [v0, v1]: [f64; 2],
+    length: f64,
+    across: f64,
+    at: impl Fn(f64, f64) -> P,
+) {
     let (mut s, mut black) = (0.0, true);
     while s < length {
-        let e = (s + width(1.0 + 9.0 * s / length)).min(length);
+        let e = (s + width(v0 + (v1 - v0) * s / length)).min(length);
         if black {
             poly(l, &[at(s, 0.0), at(e, 0.0), at(e, across), at(s, across)]);
         }
@@ -474,8 +480,10 @@ pub fn layers() -> Vec<Layer> {
     rings(&mut l, &mut white);
     // 下の横の列と、左右の縦の列
     let x0 = CX - 70.0;
-    sweep(&mut l, 140.0, 10.0, |s, d| [x0 + s, 165.0 + d]);
-    sweep(&mut l, 140.0, 10.0, |s, d| [CX - 90.0 + d, 30.0 + s]);
+    sweep(&mut l, [1.0, 10.0], 140.0, 10.0, |s, d| [x0 + s, 165.0 + d]);
+    sweep(&mut l, [1.0, 10.0], 140.0, 10.0, |s, d| {
+        [CX - 90.0 + d, 30.0 + s]
+    });
     bursts(&mut l, -3.0, |s, d| [CX - 69.0 + s, 155.0 + d]);
     bursts(&mut l, -4.0, |s, d| [CX + 90.0 - d, 31.0 + s]);
     for k in 1..=10 {

@@ -2187,8 +2187,8 @@ def catalog_search(lens_catalogs: Sequence[_StrPath], kinds: Sequence[str] | Non
 def chart_image(name: str, height: int | None = None) -> NDArray[np.float64]:
     """Built-in chart of the image simulation as an array: name is "grid" ((height, width), white lines on black), "color-grid" (RGB), "points" (RGB, white points on black),
     "checker", "usaf-1951" (three-bar targets with the spacing of the USAF 1951 target), "gray-steps"
-    or "iso-12233-style" (resolution chart, 16:9, modeled on the ISO 12233:2000 chart; it does not conform to the standard). height is the number of rows (if omitted, 1280 for
-    usaf-1951, 1080 for iso-12233-style and 512 for the others; lines finer than this many LW/PH turn gray). Values are 0 to 1, row 0 at the top; pass the array to System.image_sim
+    "iso-12233-style" (resolution chart, 16:9, modeled on the ISO 12233:2000 chart), "cipa-style" (3:2), "sine-star" (29:27) or "slanted-star" (3:2) (drawn from the dimensions in ISO 12233:2024 Annexes A, E and C). None of them conforms to the standard. height is the number of rows (if omitted, 1280 for
+    usaf-1951, 1080 for the four above and 512 for the others; lines finer than this many LW/PH turn gray). Values are 0 to 1, row 0 at the top; pass the array to System.image_sim
     """
 
 

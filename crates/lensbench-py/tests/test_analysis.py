@@ -147,6 +147,8 @@ def test_chart_image(b0):
     # 正方形でない図は、省いた field_height で画像の角が最大の視野に届く
     c = lb.chart_image("iso-12233-style", height=90)
     assert c.shape == (90, 160)
+    shapes = {"cipa-style": (90, 135), "sine-star": (90, 97), "slanted-star": (90, 135)}
+    assert all(lb.chart_image(k, height=90).shape == v for k, v in shapes.items())
     a, b = (b0.image_sim(x, psf_grid=(1, 1), map_grid=3, aberrations="none") for x in (c, p))
     assert a["field_height"] / b["field_height"] == pytest.approx(np.sqrt(2) / np.hypot(16 / 9, 1))
     with pytest.raises(ValueError):

@@ -3,7 +3,9 @@
 //! 線の細かさは、画像の高さに入る線の数 LW/PH（白と黒を別々に数える）で表す。像面での 1 mm あたりの線の組の数は、画像の高さの
 //! 像が H mm のとき LW/PH ÷ (2 H)。
 
+pub mod cipa;
 pub mod iso12233;
+pub mod iso12233_2024;
 pub mod raster;
 
 use crate::imagesim::SimImage;
@@ -29,6 +31,12 @@ pub enum Chart {
     GraySteps,
     /// ISO 12233:2000 の図の形を参考にした図（16:9。[`iso12233`]）
     Iso12233Style,
+    /// CIPA の解像度の図（ISO 12233:2024 附属書 A）の寸法に沿った図（3:2。[`cipa`]）
+    CipaStyle,
+    /// サイン波の星（ISO 12233:2024 附属書 E の寸法。29:27。[`iso12233_2024`]）
+    SineStar,
+    /// 斜めの星（ISO 12233:2024 附属書 C の寸法。3:2。[`iso12233_2024`]）
+    SlantedStar,
 }
 
 /// [`Chart::Grid`] の座標の一辺（1 単位が 512 画素で描いたときの 1 画素）
@@ -41,7 +49,7 @@ const USAF_GROUPS: usize = 5;
 const POINTS: usize = 9;
 
 impl Chart {
-    pub const ALL: [Chart; 7] = [
+    pub const ALL: [Chart; 10] = [
         Chart::Grid,
         Chart::ColorGrid,
         Chart::Points,
@@ -49,6 +57,9 @@ impl Chart {
         Chart::Usaf1951,
         Chart::GraySteps,
         Chart::Iso12233Style,
+        Chart::CipaStyle,
+        Chart::SineStar,
+        Chart::SlantedStar,
     ];
 
     /// 名前（CLI・serve・Python）
@@ -61,6 +72,9 @@ impl Chart {
             Chart::Usaf1951 => "usaf-1951",
             Chart::GraySteps => "gray-steps",
             Chart::Iso12233Style => "iso-12233-style",
+            Chart::CipaStyle => "cipa-style",
+            Chart::SineStar => "sine-star",
+            Chart::SlantedStar => "slanted-star",
         }
     }
 
@@ -68,12 +82,12 @@ impl Chart {
         Chart::ALL.into_iter().find(|c| c.name() == name)
     }
 
-    /// 高さの画素の数の既定（いちばん細かい線が 1 画素より細くならない大きさ。[`Chart::Iso12233Style`] は
-    /// [`iso12233::FINEST`] 画素だと計算が重いので、1920 × 1080 にして、それより細かい線は灰色につぶす）
+    /// 高さの画素の数の既定（いちばん細かい線が 1 画素より細くならない大きさ。規格の図に沿ったものは、
+    /// 2000 画素を超えると計算が重いので 1080 画素にして、それより細かい線は灰色につぶす）
     pub fn default_height(self) -> usize {
         match self {
             Chart::Usaf1951 => 1280,
-            Chart::Iso12233Style => 1080,
+            Chart::Iso12233Style | Chart::CipaStyle | Chart::SineStar | Chart::SlantedStar => 1080,
             _ => 512,
         }
     }
@@ -85,7 +99,9 @@ impl Chart {
             Chart::Checker => Some(8.0),
             Chart::Usaf1951 => Some(usaf_lw_ph(USAF_GROUPS - 1, 6)),
             Chart::Iso12233Style => Some(iso12233::FINEST),
-            Chart::Points | Chart::GraySteps => None,
+            Chart::CipaStyle => Some(cipa::FINEST),
+            Chart::SineStar => Some(iso12233_2024::star_finest()),
+            Chart::Points | Chart::GraySteps | Chart::SlantedStar => None,
         }
     }
 
@@ -93,6 +109,9 @@ impl Chart {
     fn aspect(self) -> f64 {
         match self {
             Chart::Iso12233Style => iso12233::W / iso12233::H,
+            Chart::CipaStyle => cipa::W / cipa::H,
+            Chart::SineStar => iso12233_2024::STAR_W / iso12233_2024::STAR_H,
+            Chart::SlantedStar => iso12233_2024::EDGE_W / iso12233_2024::EDGE_H,
             _ => 1.0,
         }
     }
@@ -112,19 +131,41 @@ impl Chart {
             Chart::Usaf1951 => (1.0, 1.0, usaf(), true),
             Chart::GraySteps => (1.0, 0.0, gray_steps(), true),
             Chart::Iso12233Style => (iso12233::H, 1.0, iso12233::layers(), true),
+            Chart::CipaStyle => (cipa::H, 1.0, cipa::layers(), true),
+            Chart::SineStar => (
+                iso12233_2024::STAR_H,
+                iso12233_2024::STAR_BACK,
+                iso12233_2024::star_under(),
+                true,
+            ),
+            Chart::SlantedStar => (
+                iso12233_2024::EDGE_H,
+                iso12233_2024::EDGE_BACK,
+                iso12233_2024::edge_layers(),
+                true,
+            ),
         };
-        // 塗る間の差分の配列と、チャンネルごとの値
-        let nc = if gray { 1 } else { 3 };
+        // 塗る間の差分の配列と、チャンネルごとの値（サイン波の星は、円の覆う割合も）
+        let nc = match self {
+            Chart::SineStar => 2,
+            _ if gray => 1,
+            _ => 3,
+        };
         lensbench_core::mem::need(
             lensbench_core::mem::size::F64
                 .saturating_mul(nc + 1)
                 .saturating_mul(lensbench_core::mem::area(w + 2, n)),
             "chart image",
         )?;
+        let scale = n as f64 / unit;
+        let mut channels = raster::paint((w, n), scale, [base; 3], &layers, gray);
+        if self == Chart::SineStar {
+            iso12233_2024::paint_star(&mut channels, (w, n), scale);
+        }
         Ok(SimImage {
             width: w,
             height: n,
-            channels: raster::paint((w, n), n as f64 / unit, [base; 3], &layers, gray),
+            channels,
         })
     }
 }
