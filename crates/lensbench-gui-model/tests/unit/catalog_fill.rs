@@ -73,6 +73,69 @@ fn step_reply_fills_only_the_asked_item() {
     assert!(w.thickness.is_empty() && w.step.is_none());
 }
 
+/// 次の STEP を測ると、前の STEP から入れた値と枠は残らない（ガラスの無い STEP でも）。打った値は残る
+#[test]
+fn another_step_replaces_the_first() {
+    let frame = json!({ "kind": "lens_tube", "length": 8.0, "outer_diameter": 30.0,
+        "bores": [{ "z1": 8.0, "diameter": 23.0 }], "holds": { "diameter": 25.0, "seat_z": 2.0 } });
+    let measure = |w: &mut Draft, file: &str, t: f64, frame: Value, mech: bool| {
+        w.take_step(file.into());
+        let ask = w.take_step_call().unwrap();
+        let got = json!({ "files": [{ "file": file, "thickness": t, "diameter": 25.0, "unit_mm": 1.0,
+            "note": "", "frame": frame, "merged": false, "mech": mech, "retaining_rings": [] }] });
+        w.stepped(&ask, Ok(&got));
+    };
+    let mut w = Draft::new(row(&["thickness"]));
+    measure(&mut w, "a.step", 3.0, frame.clone(), false);
+    assert!(w.thickness == "3" && w.frame().is_some() && w.keep_frame);
+    // 枠の無い品
+    measure(&mut w, "b.step", 4.0, Value::Null, false);
+    assert_eq!((w.thickness.as_str(), w.from), ("4", FillFrom::Step));
+    assert!(w.frame().is_none() && w.values().unwrap().frame.is_none());
+    // ガラスの無い部品
+    measure(&mut w, "a.step", 3.0, frame.clone(), false);
+    measure(&mut w, "tube.step", 9.0, Value::Null, true);
+    assert!(w.thickness.is_empty() && w.frame_text().is_none() && w.values().is_none());
+    // 打った値は残り、読んである仕様表の値で空の欄を埋める
+    measure(&mut w, "a.step", 3.0, frame.clone(), false);
+    (w.thickness, w.from) = ("2.5".into(), FillFrom::Manual);
+    measure(&mut w, "tube.step", 9.0, Value::Null, true);
+    assert_eq!((w.thickness.as_str(), w.from), ("2.5", FillFrom::Manual));
+    let mut w = Draft::new(row(&["thickness"]));
+    measure(&mut w, "a.step", 3.0, frame, false);
+    w.take_page("u".into(), "Thickness (mm):\n3.10\n");
+    assert_eq!(w.thickness, "3");
+    measure(&mut w, "tube.step", 9.0, Value::Null, true);
+    assert_eq!((w.thickness.as_str(), w.from), ("3.1", FillFrom::Page));
+}
+
+/// 仕様表から作る枠は、ガラスの座がいつも欄の厚さから決まる（STEP を測り直しても、厚さを打ち替えても）
+#[test]
+fn the_mount_of_the_page_follows_the_thickness() {
+    let page = "Mount Thickness (mm):\n8.00\nMount Diameter (mm):\n30.50\nClear Aperture CA (mm):\n22.90\n";
+    let mut w = Draft::new(row(&["thickness"]));
+    let measure = |w: &mut Draft, t: f64| {
+        w.take_step("a.step".into());
+        let ask = w.take_step_call().unwrap();
+        let got = json!({ "files": [{ "file": "a.step", "thickness": t, "diameter": 25.0, "unit_mm": 1.0,
+            "note": "", "frame": null, "merged": false, "mech": false, "retaining_rings": [] }] });
+        w.stepped(&ask, Ok(&got));
+    };
+    let seat = |w: &Draft| w.values().unwrap().frame.unwrap().0.holds.unwrap().seat_z;
+    measure(&mut w, 2.0);
+    w.take_page("u".into(), page);
+    assert_eq!(seat(&w), 3.0);
+    measure(&mut w, 6.0);
+    assert_eq!(seat(&w), 1.0);
+    w.thickness = "4".into();
+    assert_eq!(seat(&w), 2.0);
+    // 「マウントも保存する」を外したら、測り直しても外したまま。ページのほかの所を見ても枠は残る
+    w.keep_frame = false;
+    measure(&mut w, 6.0);
+    w.take_page("u".into(), "Overview");
+    assert!(w.values().unwrap().frame.is_none() && w.frame().is_some());
+}
+
 #[test]
 fn sure_values_only_when_unambiguous() {
     let m = |x: &[&str]| x.iter().map(|s| s.to_string()).collect::<Vec<_>>();

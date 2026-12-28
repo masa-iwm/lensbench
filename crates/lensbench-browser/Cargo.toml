@@ -15,7 +15,7 @@ workspace = true
 
 [features]
 # Windows の窓（wry・tao）。切ると品ページは既定のブラウザで開く
-webview = ["dep:wry", "dep:tao"]
+webview = ["dep:wry", "dep:tao", "dep:windows-sys"]
 
 [dependencies]
 lensbench-gui-model = { path = "../lensbench-gui-model" }
@@ -24,3 +24,10 @@ serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 [target.'cfg(windows)'.dependencies]
 wry = { version = "0.58", default-features = false, optional = true }
 tao = { version = "0.38", default-features = false, features = ["rwh_06"], optional = true }
+# GUI の窓と画面の広さ（品ページの窓を、補う欄を隠さない所に出す）
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_UI_HiDpi",
+    "Win32_UI_WindowsAndMessaging",
+], optional = true }

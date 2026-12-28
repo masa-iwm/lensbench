@@ -11,6 +11,8 @@ use std::path::PathBuf;
 use lensbench_gui_model::catalog::auto_fill::{Page, PageMsg};
 use lensbench_gui_model::catalog::LensRow;
 
+#[cfg(any(test, all(windows, feature = "webview")))]
+mod place;
 #[cfg(all(windows, feature = "webview"))]
 mod window;
 #[cfg(all(windows, feature = "webview"))]
@@ -70,6 +72,8 @@ impl Child {
             .arg(download_dir)
             .arg("--title")
             .arg(title)
+            .arg("--beside")
+            .arg(std::process::id().to_string())
             .args(hidden.then_some("--hidden"))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())

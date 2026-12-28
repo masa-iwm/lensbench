@@ -4,6 +4,23 @@ use std::cell::Cell;
 use std::path::PathBuf;
 use std::rc::Rc;
 
+use tao::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
+use tao::window::Window;
+use windows_sys::Win32::Foundation::{HWND, RECT};
+use windows_sys::Win32::Graphics::Gdi::{
+    GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST,
+};
+use windows_sys::Win32::UI::HiDpi::GetDpiForWindow;
+use windows_sys::Win32::UI::WindowsAndMessaging::{
+    GetTopWindow, GetWindow, GetWindowLongW, GetWindowRect, GetWindowThreadProcessId, IsIconic,
+    IsWindowVisible, GWL_STYLE, GW_HWNDNEXT, WS_POPUP,
+};
+
+use crate::place::{beside, Rect};
+
+/// 窓の中の大きさ（拡大率 100 % のとき）
+const SIZE: [f64; 2] = [1100.0, 850.0];
+
 /// ページの文字を GUI へ送るスクリプト（読み込み時と、表が後から描かれるページのため 2 秒ごと。変わったときだけ）
 const SCRIPT: &str = r#"(function () {
   var last = '';
@@ -37,7 +54,8 @@ fn data_dir() -> PathBuf {
         .join("webview")
 }
 
-/// 子のプロセスの入口: `--webview URL --download-dir DIR [--title T] [--hidden]`。
+/// 子のプロセスの入口: `--webview URL --download-dir DIR [--title T] [--beside PID] [--hidden]`。
+/// `--beside` は、そのプロセスの窓の左の端（補う欄がある所）を隠さない所に出す。
 /// `--hidden` は窓を見せずに開き、標準入力に `show` が来たら見せる（行を選んだときの裏の読み取り）。
 /// 見せるまでは、ページが始めたダウンロードを断る
 pub(crate) fn run(args: &[String]) -> std::process::ExitCode {
@@ -67,6 +85,7 @@ pub(crate) fn run(args: &[String]) -> std::process::ExitCode {
         let _ = writeln!(o, "{v}");
         let _ = o.flush();
     };
+    let gui = get("--beside").and_then(|p| p.parse::<u32>().ok());
     let hidden = args.iter().any(|a| a == "--hidden");
     let event_loop = EventLoopBuilder::<Order>::with_user_event().build();
     // 標準入力の `show` で窓を見せる（親が閉じたら終わる）
@@ -83,8 +102,8 @@ pub(crate) fn run(args: &[String]) -> std::process::ExitCode {
     });
     let window = match WindowBuilder::new()
         .with_title(title)
-        .with_visible(!hidden)
-        .with_inner_size(tao::dpi::LogicalSize::new(1100.0, 850.0))
+        .with_visible(false)
+        .with_inner_size(LogicalSize::new(SIZE[0], SIZE[1]))
         .build(&event_loop)
     {
         Ok(w) => w,
@@ -93,6 +112,11 @@ pub(crate) fn run(args: &[String]) -> std::process::ExitCode {
             return std::process::ExitCode::FAILURE;
         }
     };
+    if !hidden {
+        put_beside(&window, gui);
+        window.set_visible(true);
+        window.set_focus();
+    }
     let dl2 = dl.clone();
     let shown = Rc::new(Cell::new(!hidden));
     let seen = shown.clone();
@@ -137,7 +161,9 @@ pub(crate) fn run(args: &[String]) -> std::process::ExitCode {
         *flow = ControlFlow::Wait;
         match event {
             Event::UserEvent(Order::Show) => {
-                shown.set(true);
+                if !shown.replace(true) {
+                    put_beside(&window, gui);
+                }
                 window.set_visible(true);
                 window.set_focus();
             }
@@ -149,4 +175,85 @@ pub(crate) fn run(args: &[String]) -> std::process::ExitCode {
             _ => {}
         }
     })
+}
+
+/// プロセス `gui` の窓の横に置く（窓が見つからなければ、Windows の決めた所のまま）
+fn put_beside(window: &Window, gui: Option<u32>) {
+    let Some((area, main, scale)) = gui.and_then(front_window).and_then(room) else {
+        return;
+    };
+    // 枠と題の行の分（画面の拡大率に合わせる）
+    let (o, i, own) = (
+        window.outer_size(),
+        window.inner_size(),
+        window.scale_factor(),
+    );
+    let trim = [
+        f64::from(o.width.saturating_sub(i.width)) / own * scale,
+        f64::from(o.height.saturating_sub(i.height)) / own * scale,
+    ];
+    let size = [0, 1].map(|k| SIZE[k] * scale + trim[k]);
+    let r = beside(area, main, size, scale);
+    // 拡大率の違う画面へ移ると大きさが変わるので、動かしてから大きさを決める
+    window.set_outer_position(PhysicalPosition::new(r.left, r.top));
+    window.set_inner_size(PhysicalSize::new(
+        r.right - r.left - trim[0],
+        r.bottom - r.top - trim[1],
+    ));
+}
+
+/// プロセス `pid` の見えている窓のうち、いちばん前の物（本体より前に出る吹き出し・メニューは除く）
+fn front_window(pid: u32) -> Option<HWND> {
+    // SAFETY: 引数は null（画面の一番上の窓）でよい。返る値はポインタとして読まない
+    let mut w = unsafe { GetTopWindow(std::ptr::null_mut()) };
+    // たどる間に窓の順が替わっても終わるように、数を限る
+    for _ in 0..10_000 {
+        if w.is_null() {
+            return None;
+        }
+        let mut of = 0_u32;
+        // SAFETY: `of` は呼び出しの間生きている。w が消えていても、呼び出しは 0 を返すだけ
+        let seen = unsafe {
+            GetWindowThreadProcessId(w, &mut of);
+            let popup = GetWindowLongW(w, GWL_STYLE) as u32 & WS_POPUP != 0;
+            of == pid && !popup && IsWindowVisible(w) != 0 && IsIconic(w) == 0
+        };
+        if seen {
+            return Some(w);
+        }
+        // SAFETY: w が消えていれば null が返る
+        w = unsafe { GetWindow(w, GW_HWNDNEXT) };
+    }
+    None
+}
+
+fn rect(r: &RECT) -> Rect {
+    Rect {
+        left: r.left.into(),
+        top: r.top.into(),
+        right: r.right.into(),
+        bottom: r.bottom.into(),
+    }
+}
+
+/// 窓の四角
+fn outer(w: HWND) -> Option<Rect> {
+    let mut r = RECT::default();
+    // SAFETY: `r` は呼び出しの間生きている。失敗すれば 0 が返る
+    (unsafe { GetWindowRect(w, &mut r) } != 0).then(|| rect(&r))
+}
+
+/// 窓 `w` のある画面の作業領域（タスクバーを除く）・窓の四角・拡大率
+fn room(w: HWND) -> Option<(Rect, Rect, f64)> {
+    let mut m = MONITORINFO {
+        cbSize: size_of::<MONITORINFO>() as u32,
+        ..Default::default()
+    };
+    // SAFETY: `m` は大きさを入れてあり、呼び出しの間生きている。失敗すれば 0 が返る
+    let (ok, dpi) = unsafe {
+        let screen = MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST);
+        (GetMonitorInfoW(screen, &mut m) != 0, GetDpiForWindow(w))
+    };
+    let scale = f64::from(dpi.max(96)) / 96.0;
+    ok.then_some((rect(&m.rcWork), outer(w)?, scale))
 }

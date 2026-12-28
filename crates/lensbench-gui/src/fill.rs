@@ -364,6 +364,8 @@ impl FillWin {
         egui::Window::new(trf("Complete part — {} {}", &[&r.vendor, &r.part]))
             .id(egui::Id::unique("catalog_fill"))
             .open(&mut open)
+            // 品のページの窓が右に並ぶ
+            .default_pos(ctx.content_rect().left_top() + egui::vec2(8.0, 40.0))
             .default_width(520.0)
             .show(ctx, |ui| {
                 req = self.body(ui, &r);

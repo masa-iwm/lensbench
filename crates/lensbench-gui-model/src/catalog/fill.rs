@@ -275,10 +275,14 @@ pub struct Draft {
     pub step: Option<(String, Result<StepSize, String>)>,
     /// 頼む STEP の測り（serve の `catalog_step` の params）
     step_call: Option<Value>,
+    /// 前に測った STEP から欄に入れた厚さと径（次の STEP を測ったら入れ替える）
+    by_step: [Option<String>; 2],
     /// 返事を待っている STEP のファイル（ほかのファイルの返事は捨てる）
     pub step_wait: Option<String>,
-    /// 枠付きの品の枠と、その出どころ（STEP かページ）
-    pub frame: Option<(MechSpec, FillFrom)>,
+    /// STEP で分けた枠
+    step_frame: Option<MechSpec>,
+    /// 枠の寸法のあった仕様表（枠は欄の値から [`Draft::frame`] が作る）
+    mount_page: Option<PageRead>,
     /// 枠も保存する
     pub keep_frame: bool,
     /// 光は枠の z の大きい端から入る
@@ -304,9 +308,11 @@ impl Draft {
             read: None,
             step: None,
             step_call: None,
+            by_step: [None, None],
             step_wait: None,
-            frame: None,
-            keep_frame: false,
+            step_frame: None,
+            mount_page: None,
+            keep_frame: true,
             frame_reversed: false,
             row,
         }
@@ -324,14 +330,24 @@ impl Draft {
     /// ページの文字を読んで、空の欄に入れる
     pub fn take_page(&mut self, url: String, text: &str) {
         let r = read_page(text);
+        self.fill_page(&r, true);
+        if page_frame(&r, None, None).is_some() {
+            self.mount_page = Some(r.clone());
+        }
+        self.read = Some((url, r));
+    }
+
+    /// 仕様表の値を空の欄に入れる。`again` なら、前に仕様表から入れた値も入れ替える
+    fn fill_page(&mut self, r: &PageRead, again: bool) {
+        let over = again && self.from == FillFrom::Page;
         let mut filled = false;
-        if self.thickness.trim().is_empty() || self.from == FillFrom::Page {
+        if self.thickness.trim().is_empty() || over {
             if let Some(t) = r.thickness {
                 self.thickness = fmt_num(t);
                 filled = true;
             }
         }
-        if self.diameter.trim().is_empty() || self.from == FillFrom::Page {
+        if self.diameter.trim().is_empty() || over {
             if let Some(d) = r.glass_diameter() {
                 self.diameter = value_text(d);
                 filled = true;
@@ -340,16 +356,22 @@ impl Draft {
         if filled && self.from != FillFrom::Step {
             self.from = FillFrom::Page;
         }
-        // STEP で分けた枠が無ければ、仕様表の枠の厚さ・外径・有効径から
-        if !matches!(self.frame, Some((_, FillFrom::Step))) {
-            let t = parse_thickness(&self.thickness).or(r.thickness);
-            let g = parse_diameter(&self.diameter).and_then(|v| v.as_f64());
-            if let Some(f) = page_frame(&r, t, g) {
-                self.frame = Some((f, FillFrom::Page));
-                self.keep_frame = true;
+    }
+
+    /// 前の STEP から入れた値と枠を外す（打ち替えた値は残す）
+    fn drop_step(&mut self) {
+        let [t, d] = std::mem::take(&mut self.by_step);
+        for (field, was) in [(&mut self.thickness, t), (&mut self.diameter, d)] {
+            if was.is_some_and(|w| w == *field) {
+                field.clear();
             }
         }
-        self.read = Some((url, r));
+        if self.step_frame.take().is_some() {
+            self.frame_reversed = false;
+        }
+        if self.from == FillFrom::Step {
+            self.from = FillFrom::Manual;
+        }
     }
 
     /// STEP を測るよう頼む（[`Draft::take_step_call`]。結果は [`Draft::stepped`]）
@@ -372,7 +394,7 @@ impl Draft {
         self.step_call.take()
     }
 
-    /// `catalog_step` の結果: 測った値を空の欄に入れる
+    /// `catalog_step` の結果: 前の STEP の値を外し、測った値を空の欄に入れる。STEP から決まらない分は、読んである仕様表から
     pub fn stepped(&mut self, params: &Value, r: Result<&Value, &str>) {
         let name = params["files"][0].as_str().unwrap_or_default().to_string();
         if self.step_wait.as_deref() != Some(name.as_str()) {
@@ -394,19 +416,23 @@ impl Draft {
                 Ok(s)
             }
         });
+        self.drop_step();
         if let Ok(s) = &res {
-            if let Some(f) = &s.frame {
-                self.frame = Some((f.clone(), FillFrom::Step));
-                self.keep_frame = true;
-            }
+            self.step_frame.clone_from(&s.frame);
             if self.asks("thickness") && self.thickness.trim().is_empty() {
                 self.thickness = fmt_num(s.thickness);
+                self.by_step[0] = Some(self.thickness.clone());
                 self.from = FillFrom::Step;
             }
             if self.asks("diameter") && self.diameter.trim().is_empty() {
                 self.diameter = value_text(&s.diameter);
+                self.by_step[1] = Some(self.diameter.clone());
                 self.from = FillFrom::Step;
             }
+        }
+        if let Some((url, page)) = self.read.take() {
+            self.fill_page(&page, false);
+            self.read = Some((url, page));
         }
         self.step = Some((name, res));
     }
@@ -446,9 +472,21 @@ impl Draft {
     pub fn use_spec_diameter(&mut self, d: f64) {
         self.diameter = fmt_num(d);
         self.from = FillFrom::Page;
-        if let Some(h) = self.frame.as_mut().and_then(|(f, _)| f.holds.as_mut()) {
+        if let Some(h) = self.step_frame.as_mut().and_then(|f| f.holds.as_mut()) {
             h.diameter = d;
         }
+    }
+
+    /// 枠付きの品の枠と、その出どころ。STEP で分けた枠が無ければ、仕様表の枠の厚さ・外径・有効径と、欄のガラスの
+    /// 厚さ・径から
+    pub fn frame(&self) -> Option<(MechSpec, FillFrom)> {
+        if let Some(f) = &self.step_frame {
+            return Some((f.clone(), FillFrom::Step));
+        }
+        let r = self.mount_page.as_ref()?;
+        let t = parse_thickness(&self.thickness).or(r.thickness);
+        let g = parse_diameter(&self.diameter).and_then(|v| v.as_f64());
+        Some((page_frame(r, t, g)?, FillFrom::Page))
     }
 
     /// 保存する値（足りない値の欄がまだ埋まっていなければ None）
@@ -471,9 +509,9 @@ impl Draft {
             thickness,
             diameter,
             from: self.from,
-            frame: (self.frame.as_ref())
+            frame: (self.frame())
                 .filter(|_| self.keep_frame)
-                .map(|(f, _)| (f.clone(), self.frame_reversed)),
+                .map(|(f, _)| (f, self.frame_reversed)),
             spec,
         })
     }
@@ -502,7 +540,7 @@ impl Draft {
 
     /// 枠の 1 行
     pub fn frame_text(&self) -> Option<String> {
-        let (f, from) = self.frame.as_ref()?;
+        let (f, from) = self.frame()?;
         let clear = (f.bores.iter())
             .map(|b| b.diameter)
             .fold(f64::INFINITY, f64::min);
@@ -513,7 +551,7 @@ impl Draft {
                 &fmt_num(f.outer_diameter),
                 &fmt_num(clear),
                 &fmt_num(f.holds.map_or(0.0, |h| h.seat_z)),
-                &if *from == FillFrom::Step {
+                &if from == FillFrom::Step {
                     tr("from the STEP")
                 } else {
                     tr("from the spec table; the glass is assumed centered")
