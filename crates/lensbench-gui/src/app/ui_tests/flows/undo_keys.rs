@@ -10,7 +10,7 @@ const A0: &str = "tests/refs/A0/system.zmx";
 
 /// 前に閉じたときに残した設定と作業
 #[derive(Default)]
-struct Kept(std::collections::HashMap<String, String>);
+pub(super) struct Kept(std::collections::HashMap<String, String>);
 
 impl eframe::Storage for Kept {
     fn get_string(&self, key: &str) -> Option<String> {
@@ -30,7 +30,7 @@ impl eframe::Storage for Kept {
 
 impl Drive {
     /// 前に閉じたときの作業 kept を戻して起動する
-    fn restored(flow: &'static str, kept: Kept, args: Args) -> Drive {
+    pub(super) fn restored(flow: &'static str, kept: Kept, args: Args) -> Drive {
         Drive::restored_then(flow, kept, args, |_| {})
     }
 

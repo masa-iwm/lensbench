@@ -187,3 +187,38 @@ fn a_settings_step_says_what_changed() {
     p.zoom.steps += 1;
     assert!(step(&p).0.contains("Points between states: "));
 }
+
+/// 系に入らない設定の変更: 書きかけの名前は数えず、画面が名前を直しただけなら覚え直す（変えていた設定は変えたまま）
+#[test]
+fn extras_know_what_is_unsaved() {
+    use lensbench_gui_model::run_set::extras::Extras;
+    let mut saved = Extras::default();
+    let mut now = saved.clone();
+    now.sets.opt.new_var = "1.t".into();
+    assert!(!saved.changed(now.view()));
+    let all: [fn(&mut Extras); 4] = [
+        |x| x.sets.zoom.steps = 9,
+        |x| x.anas = Some(json!({"nsc": {"rays": 5}})),
+        |x| x.report = Some(lensbench_gui_model::report_order::builtin()),
+        |x| x.params.push("1.t".into()),
+    ];
+    for f in all {
+        let mut x = now.clone();
+        f(&mut x);
+        assert!(saved.changed(x.view()));
+        // 作業の保存を通しても同じ
+        let back: Extras = serde_json::from_str(&serde_json::to_string(&x).unwrap()).unwrap();
+        assert!(!back.changed(x.view()));
+    }
+    saved.params = vec!["1.t".into()];
+    let was = Extras {
+        params: saved.params.clone(),
+        anas: Some(json!({"nsc": {"rays": 5}})),
+        ..Extras::default()
+    };
+    let mut new = was.clone();
+    new.params = vec!["L1_air.t".into()];
+    saved.renamed(&was, new.clone());
+    assert_eq!((&saved.params, &saved.anas), (&new.params, &None));
+    assert!(saved.changed(new.view()));
+}

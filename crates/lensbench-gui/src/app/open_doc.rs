@@ -171,6 +171,7 @@ impl Core {
                 self.set_panels(g);
             }
             self.open_board(v.and_then(|v| v.pointer("/gui/board")), p.parent());
+            self.d.accept_sets();
             // 見つからないファイルの場所を選び直したなら、保存してあるのは選び直す前の中身
             let was = v.and_then(|v| v.get(super::file_ask::WAS));
             let was = was.and_then(|w| lensbench_docedit::doc::Doc::of_file(w).ok());
@@ -447,6 +448,7 @@ impl Core {
         self.d.combo_hist = Default::default();
         self.d.set_hist = Default::default();
         self.d.set_hist.settle(self.d.p.sets());
+        self.d.accept_sets();
         self.d.p.combo_view = combo::View::default();
         self.d.p.sel = Default::default();
         self.d.loc.doc_path = Some(p.to_path_buf());

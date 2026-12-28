@@ -2,6 +2,7 @@
 //! アプリ全体の物（設定・フォルダ・カタログ・記録・確かめの窓）は [`Core`] が持つ
 
 use super::*;
+use lensbench_gui_model::run_set::extras::ExtrasRef;
 
 /// 1 つの文書。計算の場は順番待ち（[`Worker`]）が持ち、入口が作って渡す
 pub(super) struct Doc {
@@ -242,7 +243,37 @@ impl Doc {
         self.p.runs.list().iter().any(|r| r.running())
     }
 
-    /// 保存していない変更（控えも）がある（タブの印。保存先の無い文書は、新しい文書のままでなければ）
+    /// 系に入らない設定（実行の設定・見るパラメータなど）が、保存した・開いたときと違う
+    pub(super) fn sets_changed(&self) -> bool {
+        self.with_extras(|now| self.loc.saved_sets.changed(now))
+    }
+
+    /// 今の、系に入らない設定
+    pub(super) fn with_extras<R>(&self, f: impl FnOnce(ExtrasRef<'_>) -> R) -> R {
+        let anas = self.p.ana.saved();
+        f(ExtrasRef {
+            sets: self.p.sets(),
+            anas: anas.as_ref(),
+            report: self.p.report.as_ref(),
+            params: &self.ses.params,
+        })
+    }
+
+    /// 今の設定を、保存した・開いたときの物として覚える
+    pub(super) fn accept_sets(&mut self) {
+        self.loc.saved_sets = self.with_extras(|now| now.to_extras());
+    }
+
+    /// `f` は利用者の変更でない書き換え（面の番号の名前をブロックの名前に直す）。変えていなかった設定に変更の印を付けない
+    pub(super) fn renaming<R>(&mut self, f: impl FnOnce(&mut Self) -> R) -> R {
+        let was = self.with_extras(|now| now.to_extras());
+        let got = f(self);
+        let now = self.with_extras(|now| now.to_extras());
+        self.loc.saved_sets.renamed(&was, now);
+        got
+    }
+
+    /// 保存していない変更（控えと、系に入らない設定も）がある（タブの印。保存先の無い文書は、新しい文書のままでなければ）
     pub(super) fn dirty(&self) -> bool {
         // まだ文書に書いていない値も、閉じると失う
         let queued = |o: &super::params::PutOff| matches!(o, super::params::PutOff::Set(..));
@@ -251,7 +282,7 @@ impl Doc {
         }
         let saved = &self.loc.saved_combo;
         doc_save::dirty(
-            self.p.keeps_unsaved,
+            self.p.keeps_unsaved || self.sets_changed(),
             (!saved.is_none()).then(|| saved.same_content(&self.doc)),
             || self.doc.is_new(),
         )
@@ -419,6 +450,7 @@ impl Core {
         self.set_panels(&panels);
         let board = std::mem::take(&mut self.d.ses.board);
         self.restore_board(&board);
+        self.restore_saved_sets();
         self.d.rerun = Some(super::timing::Rerun::All);
         id
     }

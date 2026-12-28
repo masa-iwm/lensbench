@@ -5,6 +5,7 @@ use lensbench_docedit::runs::RunKind;
 use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_project::{FocusSaved, ZoomSaved};
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use super::focus;
@@ -42,7 +43,8 @@ pub fn settings_label(k: RunKind) -> &'static str {
 }
 
 /// 種類ごとの設定
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Sets {
     pub opt: OptSet,
     pub swap: SwapSet,

@@ -6,6 +6,7 @@ use crate::run_data::RunResult;
 use lensbench_gui_kit::widgets::fig_nav;
 
 /// パネルの設定（種類ごと。解析のパネルと同じ形）
+#[derive(Clone)]
 pub(super) struct RunAna {
     nsc: AnaCfg,
     pst: AnaCfg,

@@ -312,6 +312,8 @@ impl Core {
         let mut board = self.board_now().0;
         let keeps_unsaved = self.d.p.keeps_unsaved && last.is_none();
         let mut panels = self.panels_value();
+        let mut params = self.d.ses.params.clone();
+        let mut saved_sets = (self.d.sets_changed()).then(|| self.d.loc.saved_sets.clone());
         if last.is_some() {
             let (compare, keeps, design) = super::board_doc::filed(self.d.loc.doc_path.as_deref());
             if self.d.p.keeps_unsaved {
@@ -319,16 +321,20 @@ impl Core {
             }
             // 公差などの設定は、捨てた変更の要素や面の番号を指していることがある
             panels = design;
+            if let Some(s) = saved_sets.take() {
+                params = s.params;
+            }
         }
         Session {
             combo: last.cloned().unwrap_or_else(|| self.d.doc.mark_ref()),
             area_tabs: Some(self.d.lay.clone()),
-            params: self.d.ses.params.clone(),
+            params,
             view_plane: self.d.ses.view_plane,
             conds: self.d.ses.conds,
             panels,
             board: board.to_value(),
             keeps_unsaved,
+            saved_sets,
             others: Vec::new(),
             at: 0,
             doc_path: self

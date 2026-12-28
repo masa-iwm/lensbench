@@ -24,6 +24,9 @@ pub(crate) struct Session {
     /// 控えを残したか消してから、ファイルに保存していない（変更の印）
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub keeps_unsaved: bool,
+    /// 系に入らない設定を変えてからファイルに保存していなければ、最後に保存した・開いたときの物
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub saved_sets: Option<lensbench_gui_model::run_set::extras::Extras>,
     /// ほかのタブの文書の様子（タブの並び。前の版の設定には無い）
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub others: Vec<Session>,
@@ -59,6 +62,7 @@ impl Default for Session {
             panels: Value::Null,
             board: Value::Null,
             keeps_unsaved: false,
+            saved_sets: None,
             others: Vec::new(),
             at: 0,
             doc_path: None,

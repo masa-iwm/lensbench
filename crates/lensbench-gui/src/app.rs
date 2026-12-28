@@ -29,6 +29,7 @@ mod ld_combo;
 
 use history::DocHist;
 use lensbench_gui_model::refocus::{image_gap, FocusPoint, Refocus};
+use lensbench_gui_model::run_set::extras;
 use lensbench_gui_model::undo::ComboHist;
 pub(crate) mod frame;
 mod frame_ui;
@@ -547,13 +548,7 @@ impl Core {
     /// 最適化・公差・差し替えのパネルの設定（変数・項・公差の表。serve の optimize・tolerance・swap と同じ形）。
     /// 空のパネルは入れない
     fn panels_value(&self) -> Value {
-        let mut v = self.d.p.sets().design();
-        if let Some(p) = self.d.p.ana.saved() {
-            v.insert("analyses".into(), p);
-        }
-        if let Some(l) = &self.d.p.report {
-            v.insert("report".into(), l.to_value());
-        }
+        let mut v = self.d.with_extras(extras::design);
         let stuck = |k| self.d.p.unusable(k).is_some();
         self.d.p.unread.fill(&mut v, stuck);
         if v.is_empty() {
@@ -1471,6 +1466,7 @@ impl App {
         app.c.set_panels(&panels);
         let board = std::mem::take(&mut app.c.d.ses.board);
         app.c.restore_board(&board);
+        app.c.restore_saved_sets();
         app.apply_dock_translations();
         // Web 版: 別の窓のパネルなら、元のタブから写しを受けて自分で描く
         #[cfg(target_arch = "wasm32")]

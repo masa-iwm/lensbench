@@ -184,6 +184,14 @@ impl Core {
         self.d.p.keeps_unsaved = self.d.ses.keeps_unsaved;
     }
 
+    /// 作業の保存から、最後に保存した・開いたときの設定を戻す（設定とボードを戻した後に。無ければ、変えていない）
+    pub(super) fn restore_saved_sets(&mut self) {
+        self.d.accept_sets();
+        if let Some(s) = self.d.ses.saved_sets.take() {
+            self.d.loc.saved_sets = s;
+        }
+    }
+
     /// 開いたファイルの `gui.board`: 比べる相手と控え・見るパラメータ・重ねる状態を持ち、カードがあれば今の解析のパネルをそれに置き換える
     /// （無ければ [`Core::fit_board`]）。控えの相対パスはファイルのフォルダ dir から。読めなければ下の行に誤りを出し、ボードは空
     pub(super) fn open_board(&mut self, v: Option<&Value>, dir: Option<&Path>) {

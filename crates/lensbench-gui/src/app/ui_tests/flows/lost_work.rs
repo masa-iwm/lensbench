@@ -1,11 +1,14 @@
 //! 保存した変更と操作の記録が、知らせなしに消えない: 同じファイルを 2 度開く、開いた後に書き換わったファイルに保存する、
 //! 記録の保存先を選ぶ窓を取り消す・書けない
 
+use super::undo_keys::Kept;
 use super::*;
 use lensbench_gui_model::record::Record;
 
 /// 参照しているファイルの無い見本（写しをほかのフォルダで開ける）
 const P11: &str = "examples/projects/P11_flat_double_pass.json";
+/// 計算できる見本（ほかのファイルを使わない）
+const P17: &str = "examples/projects/P17_zoom_three_groups.json";
 const P6: &str = "examples/projects/P6_states_focus_group.json";
 const CTRL: egui::Modifiers = egui::Modifiers::COMMAND;
 
@@ -308,6 +311,8 @@ fn flow_unread_settings_are_kept_by_saving() {
         .tol
         .set
         .insert("trials".into(), "7".into());
+    // 未保存の変更にはしない（変更のある文書の上で開くと、部品の置き場が無くて組めないこの見本は、前の文書に戻る）
+    d.h.state_mut().c.d.accept_sets();
     d.h.state_mut().c.open_here = true;
     d.h.state_mut().c.open_doc(&f);
     d.settle_rest();
@@ -326,4 +331,123 @@ fn flow_unread_settings_are_kept_by_saving() {
     assert_eq!(now["thermal"]["temps"], json!([60.0]));
     assert_eq!(now["optimize"], was["optimize"]);
     assert_eq!(d.app().c.d.p.unread_texts.len(), 3);
+}
+
+/// 系に入らない設定（変数・項・公差・解析・レポートの並び・見るパラメータ）だけを変えても未保存の印が付き、閉じるときに聞く。
+/// 保存すると消え、起動し直しても印が残り、「保存しないで閉じる」なら捨てる。見て回っただけでは付かない
+#[test]
+fn flow_settings_beside_the_system_are_unsaved_changes() {
+    type Change = fn(&mut Drive);
+    let changes: [(&str, Change); 8] = [
+        ("params", |d| {
+            d.h.state_mut().c.msgs.push(Msg::AddParam("1.t".into()));
+        }),
+        ("terms", |d| {
+            let row = lensbench_gui_model::run_set::opt::TermRow::new("spot");
+            d.h.state_mut().c.d.p.opt.terms.push(row);
+        }),
+        ("vars", |d| {
+            let vars = &mut d.h.state_mut().c.d.p.opt.vars;
+            vars.push(Default::default());
+            vars[0].name = "1.r".into();
+        }),
+        ("tolerance", |d| {
+            let set = &mut d.h.state_mut().c.d.p.tol.set;
+            set.insert("trials".into(), "7".into());
+        }),
+        ("zoom", |d| d.h.state_mut().c.d.p.zoom.steps = 9),
+        ("focus curve", |d| {
+            d.h.state_mut().c.d.p.focus.distances = "500, 1000".into();
+        }),
+        ("analyses", |d| {
+            let cfg = d.h.state_mut().c.d.p.ana.cfg_mut(RunKind::Nsc).unwrap();
+            cfg.args.insert("grid".into(), "11".into());
+        }),
+        ("report", |d| {
+            let l = lensbench_gui_model::report_order::builtin();
+            d.h.state_mut().c.d.p.report = Some(l);
+        }),
+    ];
+    let dir = Dir::new("beside");
+    for (name, change) in changes {
+        let f = dir.copy(&format!("{name}.json"), P17);
+        let at = || open(&f.display().to_string());
+        let mut d = Drive::quiet("settings", at());
+        d.settle_rest();
+        d.menu(&["Run", "Optimize"]);
+        assert!(!d.app().c.dirty(), "{name}: only looked");
+        change(&mut d);
+        d.settle_rest();
+        assert!(d.app().c.dirty(), "{name}: {}", d.app().test_state());
+        d.h.key_press_modifiers(CTRL, egui::Key::W);
+        d.settle();
+        assert!(d.asked(), "{name}: closed without asking");
+        d.press("Cancel");
+        let now = |d: &Drive| (d.app().c.panels_value(), d.app().c.d.ses.params.clone());
+        let was = now(&d);
+        assert_ne!(was, (Value::Null, vec![]), "{name}");
+        // 落ちたか、閉じて起こし直した
+        let mut kept = Kept::default();
+        eframe::App::save(d.h.state_mut(), &mut kept);
+        d.close_window();
+        assert!(d.asked(), "{name}: quit without asking");
+        d.press("Close without saving");
+        let mut thrown = Kept::default();
+        eframe::App::save(d.h.state_mut(), &mut thrown);
+        drop(d);
+        let d = Drive::restored("settings, thrown away", thrown, Args::default());
+        assert!(!d.app().c.dirty(), "{name}: thrown away");
+        assert_eq!(now(&d), (Value::Null, vec![]), "{name}");
+        drop(d);
+        let mut d = Drive::restored("settings, kept", kept, Args::default());
+        d.settle_rest();
+        assert_eq!(now(&d), was, "{name}");
+        assert!(d.app().c.dirty(), "{name}: the mark is lost at the start");
+        d.save_key();
+        assert!(!d.app().c.dirty(), "{name}: saved");
+        drop(d);
+        let mut d = Drive::quiet("settings, saved", at());
+        d.settle_rest();
+        assert_eq!(now(&d), was, "{name}");
+        assert!(!d.app().c.dirty(), "{name}: opened");
+    }
+}
+
+/// 面の番号の名前で書いた設定は、開くとブロックの名前に直る。利用者の変更ではないので印は付かない。足した物を外す・設定を
+/// 元に戻すと印は消える。部品の無い新しい文書でも設定は失われない
+#[test]
+fn flow_names_fixed_by_the_app_are_not_changes() {
+    let dir = Dir::new("numbered");
+    let f = dir.copy("n.json", P17);
+    let mut v: Value = serde_json::from_slice(&std::fs::read(&f).unwrap()).unwrap();
+    v["design"] = json!({"optimize": {"vars": ["1.r"], "terms": [{"type": "spot", "field": 1}]}});
+    v["gui"]["board"] = json!({"params": ["1.r"]});
+    std::fs::write(&f, v.to_string()).unwrap();
+    let mut d = Drive::quiet("numbered settings", open(&f.display().to_string()));
+    d.settle_rest();
+    let c = &d.app().c;
+    assert_eq!(c.d.ses.params.len(), 1, "{}", d.app().test_state());
+    let names = [&c.d.p.opt.vars[0].name, &c.d.ses.params[0]];
+    assert!(names.iter().all(|n| *n != "1.r"), "{names:?}");
+    assert!(!c.dirty(), "{names:?}");
+    d.h.state_mut().c.msgs.push(Msg::AddParam("2.r".into()));
+    d.settle_rest();
+    assert!(d.app().c.dirty());
+    d.h.state_mut().c.msgs.push(Msg::RemoveParam(1));
+    d.settle_rest();
+    assert!(!d.app().c.dirty());
+    d.h.state_mut().c.d.p.zoom.steps = 9;
+    d.settle_rest();
+    assert!(d.app().c.dirty());
+    d.command(egui::Key::Z);
+    assert!(!d.app().c.dirty());
+
+    drop(d);
+    let mut d = Drive::quiet("settings, new", Args::default());
+    assert!(!d.app().c.dirty());
+    d.h.state_mut().c.d.p.zoom.steps = 9;
+    d.settle();
+    assert!(d.app().c.dirty());
+    d.open_file(&f);
+    assert_eq!(d.app().c.doc_count(), 2, "replaced the changed document");
 }

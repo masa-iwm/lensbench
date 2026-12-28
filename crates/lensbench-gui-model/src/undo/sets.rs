@@ -31,6 +31,11 @@ enum One {
 }
 
 impl Sets {
+    /// 今の設定 p と違うか（足す前の名前を書く欄だけの違いは数えない）
+    pub(crate) fn changed(&self, p: SetsRef<'_>) -> bool {
+        !self.changes(p).is_empty()
+    }
+
     /// 今の設定 p と違う種類の、(種類, 前, 今)。足す前の名前を書く欄だけの違いは変更に数えない
     fn changes(&self, p: SetsRef<'_>) -> Vec<Change> {
         // 前の設定を、書きかけの欄だけ今の値にして比べる（ふだんは写しを作らずに済む）
@@ -194,7 +199,7 @@ impl SetHist {
 
     /// まだ段に積んでいない変更がある
     pub fn changed(&self, p: SetsRef<'_>) -> bool {
-        (self.last.as_ref()).is_some_and(|l| !l.changes(p).is_empty())
+        (self.last.as_ref()).is_some_and(|l| l.changed(p))
     }
 
     /// 画面ごとに呼ぶ。区切り方は文書の段（[`super::ComboHist::track`]）と同じ

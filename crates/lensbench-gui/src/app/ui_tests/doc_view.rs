@@ -55,12 +55,19 @@ fn set_stop_keeps_the_object_and_drops_the_lead_row() {
     }
 }
 
-/// id の無い要素がある例題を開いた直後は、保存していない変更が無い（文書に固めた id と保存の写しが同じ）
+/// 例題を開いた直後は、保存していない変更が無い（文書に固めた id と保存の写しが同じ。自動で決まる設定も数えない）
 #[test]
 fn opened_examples_are_not_dirty() {
     let _g = serial();
     let r = root();
-    for f in ["P3_fold", "P9_catalog_three", "P17_zoom_three_groups"] {
+    let of = |p: std::io::Result<std::fs::DirEntry>| {
+        let p = p.unwrap().path();
+        (p.extension()? == "json").then(|| p.file_stem().unwrap().to_string_lossy().into_owned())
+    };
+    let all = std::fs::read_dir(r.join("examples/projects")).unwrap();
+    let all: Vec<String> = all.filter_map(of).collect();
+    assert!(all.len() > 10);
+    for f in all {
         let mut h = harness_quiet(Args {
             open: Some(r.join(format!("examples/projects/{f}.json"))),
             glass_dirs: vec![r.join("tests/glass").to_string_lossy().into_owned()],

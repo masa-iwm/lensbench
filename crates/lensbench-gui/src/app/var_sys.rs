@@ -60,8 +60,10 @@ impl Core {
         // 直した名前は、名前を変えた変更と同じ段に。変更が無ければ（開いた・戻した設定）新しい段にしない
         let typed = self.d.set_hist.changed(self.d.p.sets());
         let t = self.d.doc.truth();
-        let mut p = self.d.p.sets_mut();
-        let ops = settle_names(&t, &self.d.doc.view().rows, &sys, &mut p, k);
+        let ops = self.d.renaming(|d| {
+            let mut p = d.p.sets_mut();
+            settle_names(&t, &d.doc.view().rows, &sys, &mut p, k)
+        });
         if !typed {
             self.d.set_hist.renamed(self.d.p.sets());
         }

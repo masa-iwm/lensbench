@@ -96,11 +96,13 @@ pub fn changed_on_disk(p: &Path, mark: Option<&str>) -> bool {
     mark.is_some_and(|m| mark_of(p).is_some_and(|now| now != m))
 }
 
-/// 保存していない変更がある（タブの印。閉じる前に聞く）。`keeps` は控えを変えてから保存していないか、`saved` は
-/// 最後に保存した・開いた文書と同じか（保存先の無い文書は None で、新しい文書のまま（[`crate::doc::Doc::is_new`]）
-/// でなければ変更あり。要素が無くても、入れた設定は閉じると失う）
-pub fn dirty(keeps: bool, saved: Option<bool>, new: impl FnOnce() -> bool) -> bool {
-    keeps || saved.map_or_else(|| !new(), |same| !same)
+/// 保存していない変更がある（タブの印。閉じる前に聞く）。
+///
+/// - `beside`: 控えがあるか、系に入らない設定（実行の設定・レポートの並び・見るパラメータ）を変えてから保存していない
+/// - `saved`: 最後に保存した・開いた文書と同じか。保存先の無い文書は None で、新しい文書のまま
+///   （[`crate::doc::Doc::is_new`]）でなければ変更あり（要素が無くても、入れた設定は閉じると失う）
+pub fn dirty(beside: bool, saved: Option<bool>, new: impl FnOnce() -> bool) -> bool {
+    beside || saved.map_or_else(|| !new(), |same| !same)
 }
 
 /// アプリを終えると失う変更がある。一度もファイルに保存・ファイルから開いていない文書（`filed` でない）は作業の保存に

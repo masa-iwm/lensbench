@@ -213,18 +213,20 @@ impl Core {
         }
         let sys = self.param_sys();
         if !sys.faces.is_empty() {
-            let old = self.d.ses.params.clone();
-            refs(&mut self.d).to_blocks(&sys);
-            let now = std::mem::take(&mut self.d.ses.params);
-            for (was, p) in old.into_iter().zip(now) {
-                let vals = &mut self.d.sys.param_vals;
-                if let Some(x) = vals.remove(&was) {
-                    vals.insert(p.clone(), x);
+            self.d.renaming(|d| {
+                let old = d.ses.params.clone();
+                refs(d).to_blocks(&sys);
+                let now = std::mem::take(&mut d.ses.params);
+                for (was, p) in old.into_iter().zip(now) {
+                    let vals = &mut d.sys.param_vals;
+                    if let Some(x) = vals.remove(&was) {
+                        vals.insert(p.clone(), x);
+                    }
+                    if !d.ses.params.contains(&p) {
+                        d.ses.params.push(p);
+                    }
                 }
-                if !self.d.ses.params.contains(&p) {
-                    self.d.ses.params.push(p);
-                }
-            }
+            });
             self.read_params();
         }
         let left = refs(&mut self.d).numbered();

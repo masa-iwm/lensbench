@@ -7,10 +7,12 @@ use super::params::PutOff;
 use super::*;
 use lensbench_core::history::History;
 use lensbench_gui_model::overlay::Overlay;
+use lensbench_gui_model::run_set::extras::Extras;
 use lensbench_gui_model::run_set::sets::Sets;
 use lensbench_gui_model::run_set::unread::Unread;
 use lensbench_gui_model::undo::sets::SetHist;
 use lensbench_gui_model::undo::{ComboHist, Later};
+use lensbench_project::report_layout::ReportLayout;
 
 #[path = "hist_names.rs"]
 pub(super) mod hist_names;
@@ -33,6 +35,10 @@ pub(super) struct NewSnap {
     doc_mark: Option<String>,
     doc_from: Option<PathBuf>,
     saved_combo: crate::combo_doc::Snap,
+    /// 最後に保存した・開いたときの、系に入らない設定
+    saved_sets: Extras,
+    /// 解析の設定とレポートの並び
+    anas: (super::run_ana::RunAna, Option<ReportLayout>),
     /// 実行の履歴（回っている実行は今の画面に残す）
     runs: crate::run_data::Runs,
     /// 比べる相手と控え・見るパラメータ、控えの変更をまだ保存していないか
@@ -62,7 +68,7 @@ impl Core {
     /// 開いた・保存したファイルが無く、新しい文書のまま（保存する物が無い）。ファイルのある文書は、既定の値に戻しただけでも保存できる
     pub(super) fn untouched(&self) -> bool {
         let l = &self.d.loc;
-        l.file.is_none() && l.doc_path.is_none() && self.d.doc.is_new()
+        l.file.is_none() && l.doc_path.is_none() && self.d.doc.is_new() && !self.d.sets_changed()
     }
 
     /// 新しい文書のまま（組合せ・変えた設定・開いた系が無い）
@@ -131,6 +137,8 @@ impl Core {
             doc_mark: self.d.loc.doc_mark.take(),
             doc_from: self.d.loc.doc_from.take(),
             saved_combo: std::mem::take(&mut self.d.loc.saved_combo),
+            saved_sets: std::mem::take(&mut self.d.loc.saved_sets),
+            anas: (self.d.p.ana.clone(), self.d.p.report.clone()),
             runs: self.d.p.runs.leave(),
             board: (
                 std::mem::take(&mut self.d.p.board),
@@ -256,6 +264,8 @@ impl Core {
         }
         self.push_doc(tr("New").into());
         self.clear_doc_views();
+        // 実行の設定は前の文書から引き継ぐ。ここからの変更を数える
+        self.d.accept_sets();
         // 新規は serve の系を変えない（新規を戻すと、その系の表・解析を読み直さずに出す）
         self.info(tr("New (Ctrl+Z to undo)"));
     }
@@ -278,6 +288,8 @@ impl Core {
         self.d.loc.doc_mark = n.doc_mark;
         self.d.loc.doc_from = n.doc_from;
         self.d.loc.saved_combo = n.saved_combo;
+        self.d.loc.saved_sets = n.saved_sets;
+        (self.d.p.ana, self.d.p.report) = n.anas;
         self.d.p.runs.rejoin(n.runs);
         (self.d.p.board, self.d.p.keeps_unsaved) = n.board;
         // 同じ選びなら、選べる物の一覧も持つ今のものを残す（開けずに戻したとき、一覧は届き直さない）

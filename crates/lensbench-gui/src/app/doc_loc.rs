@@ -4,6 +4,7 @@
 use super::*;
 use lensbench_docedit::gui_view::GuiView;
 use lensbench_docedit::trail::Trail;
+use lensbench_gui_model::run_set::extras::Extras;
 
 /// 文書の所在
 #[derive(Default)]
@@ -29,6 +30,8 @@ pub(super) struct DocLoc {
     pub(super) built_combo: crate::combo_doc::Snap,
     /// 最後に保存した・開いた文書（今の文書と違えば未保存の変更あり）
     pub(super) saved_combo: crate::combo_doc::Snap,
+    /// 最後に保存した・開いたときの、系に入らない設定（今の設定と違えば未保存の変更あり）
+    pub(super) saved_sets: Extras,
 }
 
 /// [`DocLoc::made`] に残す数（serve の元に戻す段の数と同じ）
