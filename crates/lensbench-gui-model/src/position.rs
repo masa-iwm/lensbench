@@ -208,11 +208,16 @@ impl Positions {
     }
 
     /// 計算の側に当てている位置（まだ何も読んでいなければ空）
-    pub fn held(&self) -> Value {
+    fn held(&self) -> Value {
         match &self.held {
             Value::Object(_) => self.held.clone(),
             _ => json!({}),
         }
+    }
+
+    /// 計算の側に当てている位置を型の並びに
+    pub fn held_list(&self) -> Vec<MotionPos> {
+        lensbench_project::motions::from_json(&self.held).unwrap_or_default()
     }
 
     /// 選んだ位置を、まだ計算の側に頼んでいないか
@@ -305,7 +310,7 @@ impl Positions {
 
     /// 選んだ位置を、計算の側に当てている位置にする
     fn take_held(&mut self) {
-        let list = lensbench_project::motions::from_json(&self.held).unwrap_or_default();
+        let list = self.held_list();
         self.iris = list.iter().find(|p| is_iris(&p.name)).and_then(|p| p.at);
         self.motions = (list.into_iter())
             .filter(|p| !is_iris(&p.name))

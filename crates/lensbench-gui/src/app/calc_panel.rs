@@ -109,6 +109,13 @@ fn wire_call(method: &str, params: &Value) -> Option<Call> {
     serde_json::from_value(json!({ "method": method, "params": params })).ok()
 }
 
+/// 別の窓に送る load の引数に、動き・絞りの位置 at を入れる（受けた窓が [`wire_call`] で [`Call`] に戻せる形。serve の `at` の形ではない）
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+fn load_at(mut load: Value, at: &[lensbench_project::motions::MotionPos]) -> Value {
+    load["at"] = json!(at);
+    load
+}
+
 impl PopupDoc {
     /// 平たい系ファイルの書き出しの返事（[`Tag::PopupDoc`]）。読めなければ持たない（系が変わったら頼み直す）
     pub(super) fn take(&mut self, d: Done) {
@@ -175,7 +182,7 @@ impl Core {
     /// 文書を読めなかった窓には、計算が空いてから書き出した平たい系ファイルを送る
     pub(super) fn send_popup_doc(&mut self, t: &mut crate::web_tabs::Tabs, ids: &[u64]) {
         // 動き・絞りのスライダーの位置（写しも同じ位置で計算する）
-        let at = self.d.pos.at.held();
+        let at = self.d.pos.at.held_list();
         let pd = &mut self.d.popup_doc;
         pd.sent.retain(|id, _| ids.contains(id));
         pd.flat_only.retain(|id| ids.contains(id));
@@ -195,8 +202,7 @@ impl Core {
             let Some(b) = pd.base.as_ref() else {
                 continue;
             };
-            let mut load = b.load.clone();
-            load["at"] = at.clone();
+            let load = load_at(b.load.clone(), &at);
             t.send_doc(id, &json!({ "load": load, "renew": pd.renew }), &b.bytes);
             pd.sent.insert(id, gen);
         }
@@ -212,10 +218,9 @@ impl Core {
             }
             return;
         };
-        let mut load = serde_json::to_value(Call::Load(Box::new(self.load_req(&flat_path()))))
-            .map(|v| v["params"].clone())
+        let load = serde_json::to_value(Call::Load(Box::new(self.load_req(&flat_path()))))
+            .map(|v| load_at(v["params"].clone(), &at))
             .unwrap_or_default();
-        load["at"] = at;
         let how = json!({ "load": load, "flat": true, "renew": self.d.popup_doc.renew });
         for id in flat {
             t.send_doc(id, &how, &bytes);
@@ -532,6 +537,31 @@ mod tests {
         }));
         let p = serde_json::to_value(&load).unwrap()["params"].clone();
         assert_eq!(wire_call("load", &p), Some(load));
+    }
+
+    /// 別の窓に送る系に、元のタブが当てている動き・絞りの位置が付く（読めない形だと、窓は何も言わずに空のままになる）
+    #[test]
+    fn copied_loads_carry_the_position() {
+        let load = Call::Load(Box::new(lensbench_engine::LoadReq {
+            file: "a.json".into(),
+            ..Default::default()
+        }));
+        let p = serde_json::to_value(&load).unwrap()["params"].clone();
+        let mut pos = lensbench_gui_model::position::Positions::default();
+        for at in [
+            json!(null),
+            json!({}),
+            json!({ "iris": 5.6, "focus": null }),
+        ] {
+            pos.read(&json!({ "at": at }));
+            let sent = load_at(p.clone(), &pos.held_list()).to_string();
+            let sent: Value = serde_json::from_str(&sent).unwrap();
+            let Some(Call::Load(l)) = wire_call("load", &sent) else {
+                panic!("{at}: {sent}");
+            };
+            assert_eq!(l.at, Some(pos.held_list()));
+            assert_eq!(pos.held_list().len(), at.as_object().map_or(0, |m| m.len()));
+        }
     }
 
     /// 今の写しを読み始める前に出した要求（前の写し）の誤りでは、平たい系ファイルに落ちない
