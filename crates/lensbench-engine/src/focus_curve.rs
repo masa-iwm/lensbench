@@ -34,7 +34,10 @@ use crate::motion::{
 const PARAXIAL_TOL: f64 = 1e-9;
 
 /// ピントを合わせる反復の上限
-const FOCUS_ITERS: usize = 50;
+const FOCUS_ITERS: usize = 100;
+
+/// ピントのずれが跳ぶ所とみなす、動きの幅の比（[`focused`]）
+const JUMP_WIDTH: f64 = 1e-10;
 
 /// 表の点の間で許す、スポットの RMS の悪化 [mm]（波面では [`small`] だけを使う）
 const BETWEEN: f64 = 1e-3;
@@ -222,6 +225,7 @@ impl Solver<'_> {
                 |v| self.rest(&movers.moved(&self.all(&at(v)))?),
                 x[i],
                 self.tol(),
+                |v| self.sharp(&movers.moved(&self.all(&at(v)))?),
             )?;
             match beyond(&at(v)) {
                 None => return Ok(at(v)),
@@ -248,6 +252,16 @@ impl Solver<'_> {
             true => Ok(z),
             false => Err(Error::Invalid("the focus can't be measured".into())),
         }
+    }
+
+    /// 系 s の像が、一番よい像面での像とほとんど同じか（近軸のピントは値だけで決まるので、いつも偽）
+    fn sharp(&self, s: &System) -> lensbench_core::Result<bool> {
+        Ok(match self.a.focus {
+            FocusBy::Image => {
+                (self.image.focus(s)?).is_some_and(|f| f.merit - f.best <= small(self.image.merit))
+            }
+            FocusBy::Paraxial => false,
+        })
     }
 
     /// ピントの残りの許し [mm]
@@ -297,11 +311,14 @@ impl Solver<'_> {
     }
 }
 
-/// ピントのずれ rest が 0 になる動き（from から割線法で）
+/// ピントのずれ rest が 0 になる動き（from から割線法で。符号の違う 2 点が見つかったら、その間から出ない）。
+/// 動かすと光線がけられたり戻ったりする系では、その所で rest が跳ぶ。0 をまたいで跳ぶ所に行き着いたら、像が一番よい
+/// 像面とほとんど変わらない（sharp）ときだけ、そこを答えにする
 fn focused(
     rest: impl Fn(f64) -> lensbench_core::Result<f64>,
     from: f64,
     tol: f64,
+    sharp: impl Fn(f64) -> lensbench_core::Result<bool>,
 ) -> lensbench_core::Result<f64> {
     let (mut a, mut fa) = (from, rest(from)?);
     if fa.abs() <= tol {
@@ -309,16 +326,47 @@ fn focused(
     }
     let mut b = from + 1e-3;
     let mut fb = rest(b)?;
+    // 符号の違う 2 点（a と b がそうなってから）と、間を半分にする番か
+    let mut span: Option<[(f64, f64); 2]> = None;
+    let mut halve = false;
     for _ in 0..FOCUS_ITERS {
         if fb.abs() <= tol {
             return Ok(b);
         }
-        if fa == fb {
-            break;
-        }
-        // 遠くへとばないように、一歩は前の一歩の 100 倍まで
-        let most = 100.0 * (b - a).abs();
-        let c = b - (fb * (b - a) / (fb - fa)).clamp(-most, most);
+        let old = span.map(|[p, q]| (p.0 - q.0).abs());
+        span = match span {
+            Some([p, _]) if p.1 * fb < 0.0 => Some([p, (b, fb)]),
+            Some([_, q]) => Some([(b, fb), q]),
+            None if fa * fb < 0.0 => Some([(a, fa), (b, fb)]),
+            None => None,
+        };
+        let c = match span {
+            Some([p, q]) => {
+                let width = (p.0 - q.0).abs();
+                if width <= JUMP_WIDTH * p.0.abs().max(1.0) {
+                    let near = if p.1.abs() < q.1.abs() { p.0 } else { q.0 };
+                    if sharp(near)? {
+                        return Ok(near);
+                    }
+                    break;
+                }
+                // 前の一歩で半分までに縮まなければ、真ん中を
+                halve = !halve && old.is_some_and(|w| width > 0.5 * w);
+                let (lo, hi) = (p.0.min(q.0), p.0.max(q.0));
+                let c = b - fb * (b - a) / (fb - fa);
+                if halve || !(c > lo && c < hi) {
+                    0.5 * (lo + hi)
+                } else {
+                    c
+                }
+            }
+            None if fa == fb => break,
+            None => {
+                // 遠くへとばないように、一歩は前の一歩の 100 倍まで
+                let most = 100.0 * (b - a).abs();
+                b - (fb * (b - a) / (fb - fa)).clamp(-most, most)
+            }
+        };
         (a, fa) = (b, fb);
         (b, fb) = (c, rest(c)?);
     }

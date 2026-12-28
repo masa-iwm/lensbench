@@ -18,7 +18,7 @@ use lensbench_core::param::{Kind, Param};
 use lensbench_core::pchip::Pchip;
 use lensbench_core::System;
 use lensbench_design::dls_spec::{fill_ranges, ImageMerit, Reference, VarSpec};
-use lensbench_optim::{ParaxQ, Problem};
+use lensbench_optim::{ParaxQ, Problem, Var};
 use lensbench_project::motions::{Motion, MotionAxis, MotionMark, MotionPos, MotionRole};
 use lensbench_project::open::Source;
 use lensbench_project::value_at::ValueAt;
@@ -33,9 +33,6 @@ pub const STEPS: usize = 10;
 
 /// 像の評価関数がこの比を超えて悪ければ注意する
 const WORSE: f64 = 1.2;
-
-/// ピントのずれを測るときの像面の動き [mm]
-const PROBE: f64 = 0.05;
 
 /// ピントの残りの許し [mm]
 pub(crate) const FOCUS_TOL: f64 = 1e-6;
@@ -434,37 +431,35 @@ impl Image {
         Ok(Some(note))
     }
 
-    /// 系 s のピント。評価関数の二乗は像面のずれの 2 次式（スポットは厳密に、波面はほぼ）なので、前後にずらした値から
-    /// 決まる。像面の前の間隔をソルブが決めるなど、ずらせない系は None
+    /// 系 s のピント。光線ごとの残差は像面のずれの 1 次式（スポットは厳密に、波面はほぼ）なので、残差とその微分の
+    /// 最小二乗で決まる。像面をずらした系の評価関数の値どうしは比べない（視野を像高で書いた系では、像面をずらすと
+    /// 光線が動き、けられる光線の数が変わって値が跳ぶ）。像面の前の間隔をソルブが決めるなど、ずらせない系は None
     pub(crate) fn focus(&self, s: &System) -> lensbench_core::Result<Option<Focus>> {
-        let merit = self.merit(s)?;
-        let n = s.surfaces.len();
-        let p = Param::new(n.saturating_sub(2), Kind::Thick);
+        let mut problem = self.problem(s);
+        let p = Param::new(s.surfaces.len().saturating_sub(2), Kind::Thick);
         let Ok(t) = s.get_param(p) else {
             return Ok(None);
         };
-        let at = |d: f64| s.with_params_fast(&[(p, t + d)]);
-        let (Ok(a), Ok(b)) = (at(-PROBE), at(PROBE)) else {
-            return Ok(None);
-        };
-        let (y0, ya, yb) = (
-            merit * merit,
-            self.merit(&a)?.powi(2),
-            self.merit(&b)?.powi(2),
-        );
-        let (slope, curve) = (
-            (yb - ya) / (2.0 * PROBE),
-            (ya + yb - 2.0 * y0) / (PROBE * PROBE),
-        );
-        if curve.is_nan() || curve <= 0.0 {
+        if s.with_params_fast(&[(p, t)]).is_err() {
             return Ok(None);
         }
-        let shift = -slope / curve;
+        problem.vars.push(Var::new(p));
+        // 差分は、けられの境目の光線で跳ぶ
+        problem.analytic_min = 0;
+        let (r, j) = problem.jacobian(&[t])?;
+        let merit = problem.merit_of(&r);
+        let dot = |a: &[f64], b: &[f64]| a.iter().zip(b).map(|(x, y)| x * y).sum::<f64>();
+        let (rr, rj, jj) = (dot(&r, &r), dot(&r, &j), dot(&j, &j));
+        if jj.is_nan() || jj <= 0.0 {
+            return Ok(None);
+        }
+        // 残差の二乗の和のうち、像面のずれで消える割合
+        let gain = if rr > 0.0 { rj * rj / (rr * jj) } else { 0.0 };
         Ok(Some(Focus {
             merit,
-            best: (y0 + 0.5 * slope * shift).max(0.0).sqrt(),
+            best: merit * (1.0 - gain).max(0.0).sqrt(),
             // 光の向きで書く（鏡で折り返した後でも、正は後ろ）
-            shift: shift * s.light_sign(p),
+            shift: -rj / jj * s.light_sign(p),
         }))
     }
 }

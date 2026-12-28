@@ -70,6 +70,12 @@ enum Stop {
 
 const STOP_ID: &str = "STO";
 
+/// 面の表のほかに足してほしいこと
+const NEEDS: &str = "no aperture stop and no F-number found (write AS or 絞り in the row of the stop, and add a line such as: F-number 2.8)";
+
+/// 絞りの大きさと F 値の許し（比）。F 値は、近軸の値か実光線の値かで 2 % ほど違うことがある
+const F_TOL: f64 = 0.03;
+
 /// 表から文書を作る。名前は表の題、無ければ `name`
 pub fn build(t: &LensTable, name: &str, o: Options) -> R<Built> {
     let mut b = Builder {
@@ -266,7 +272,22 @@ impl Builder<'_> {
         Ok((out, stop, back))
     }
 
+    /// 面の表のほかに足してほしいこと（絞りの行と絞りの大きさ）が両方無ければ、まとめて言う
+    fn needs(&self) -> R<()> {
+        let stop = self.t.rows.iter().any(|r| r.stop);
+        let size = (self.t.positions.iter()).any(|p| {
+            [Quantity::FNumber, Quantity::StopDiameter]
+                .iter()
+                .any(|q| p.values.contains_key(q))
+        });
+        if !stop && !size {
+            return Err(NEEDS.into());
+        }
+        Ok(())
+    }
+
     fn project(mut self, name: &str) -> R<Built> {
+        self.needs()?;
         let (blocks, stop, back) = self.blocks()?;
         let title = match self.t.title.as_str() {
             "" => name,
@@ -414,6 +435,7 @@ impl Builder<'_> {
             });
         }
         let known = semi.clone();
+        self.other_stop(made, &known, row);
         let near = made.len() - far.len();
         let mut k = 0;
         for i in 0..made.len() {
@@ -433,7 +455,7 @@ impl Builder<'_> {
         let fallback = row.map(|d| d / 2.0).or(first);
         for (m, r) in made.iter_mut().zip(semi) {
             let Some(r) = r.or(fallback) else {
-                return Err("the F-number is missing (add a line such as: F-number 2.8)".into());
+                return Err("the F-number is missing (add a line such as: F-number 2.8, or the diameter of the stop in its row)".into());
             };
             match stop {
                 Stop::Block => {
@@ -451,6 +473,27 @@ impl Builder<'_> {
             }
         }
         Ok(())
+    }
+
+    /// F 値から決めた絞りの直径が、絞りの行に書いてある径 row のどの状態とも合わなければ言う（F 値の確かめは、F 値から
+    /// 決めた絞りではいつも合う）
+    fn other_stop(&mut self, made: &[Made], semi: &[Option<f64>], row: Option<f64>) {
+        let from_f = (made.iter().zip(semi)).filter(|(m, _)| {
+            let d = m.position.values.get(&Quantity::StopDiameter);
+            !d.is_some_and(|d| d.v > 0.0 && d.v.is_finite())
+        });
+        let d: Vec<f64> = from_f.filter_map(|(_, r)| Some(2.0 * (*r)?)).collect();
+        let Some(row) =
+            row.filter(|r| !d.is_empty() && d.iter().all(|d| (d / r - 1.0).abs() > F_TOL))
+        else {
+            return;
+        };
+        let mut used: Vec<String> = d.iter().map(|d| round(*d, 2).to_string()).collect();
+        used.dedup();
+        self.notes.push(format!(
+            "The stop diameter is {} mm, from the F-number (the stop row of the table has {row} mm)",
+            used.join(", ")
+        ));
     }
 
     /// 視野: 像高があれば実像高、無ければ半画角（全部の状態が無限遠のとき）、どちらも無ければ軸上だけ
@@ -634,9 +677,8 @@ fn check(s: &System, m: &Made, state: Option<String>) -> Check {
     let mut add = |quantity: Quantity, value: f64, stated: Option<Num>| {
         let stated = stated.filter(|n| n.v.is_finite());
         let differs = stated.is_some_and(|n| {
-            // F 値は、近軸の値（焦点距離 ÷ 入射瞳径）か実光線の値かで 2 % ほど違うことがある
             let ratio = match quantity {
-                Quantity::FNumber => 0.03,
+                Quantity::FNumber => F_TOL,
                 _ => 0.002,
             };
             let tol = (ratio * n.v.abs()).max(0.51 * n.unit);

@@ -4787,7 +4787,9 @@ position {}: the object distance is {d}	{} 番目の位置: 物体距離が {d} 
 The object distance of a close position is computed from its magnification	近距離の物体距離は、倍率から計算しました
 the back focus can't be computed (the light after the last surface is parallel)	バックフォーカスを計算できません（最後の面の後の光が平行です）
 The image plane is at the paraxial image (the table has no back focus)	像面を近軸像の位置に置きました（表にバックフォーカスがありません）
-the F-number is missing (add a line such as: F-number 2.8)	F 値がありません（F-number 2.8 のような行を足してください）
+the F-number is missing (add a line such as: F-number 2.8, or the diameter of the stop in its row)	F 値がありません（F-number 2.8 のような行か、絞りの行の径を足してください）
+no aperture stop and no F-number found (write AS or 絞り in the row of the stop, and add a line such as: F-number 2.8)	開口絞りと F 値がありません（絞りの行に AS か 絞り と書き、F-number 2.8 のような行を足してください）
+The stop diameter is {} mm, from the F-number (the stop row of the table has {row} mm)	絞りの直径は、F 値から決めた {} mm です（表の絞りの行は {row} mm）
 Only the axis is in the fields (the table has no image height)	視野は軸上だけです（表に像高がありません）
 line {line} was not read: {text}	{line} 行目は読みませんでした: {text}
 # 動きの位置（--at、serve の motion_at）と絞り

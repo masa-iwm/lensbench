@@ -309,6 +309,30 @@ fn the_stop_comes_from_the_f_number() {
     assert!((h(&s) - h(&near)).abs() < 1e-9, "{} {}", h(&s), h(&near));
 }
 
+/// F 値から決めた絞りが、絞りの行に書いてある径と違えば言う（F 値の確かめは、いつも合ってしまう）
+#[test]
+fn another_stop_diameter_than_the_row_is_told() {
+    let text = BENCH.replace("Aperture Diameter\t8.4\t8.4\n", "");
+    let told = |t: &str| -> Vec<String> {
+        let l = made(t).1.notes.into_iter();
+        l.filter(|n| n.contains("stop diameter")).collect()
+    };
+    let (_, b) = made(&text);
+    let s = system(&b, Some("inf"));
+    let d = 2.0 * s.surfaces[s.stop()].semi;
+    let d = (d * 100.0).round() / 100.0;
+    assert_eq!(
+        told(&text),
+        [format!(
+            "The stop diameter is {d} mm, from the F-number (the stop row of the table has 8.4 mm)"
+        )]
+    );
+    // 行の径と合う、行に径が無い、絞り径が位置の表にある、のどれも言わない
+    assert!(told(&text.replace("d6\t\t8.4", &format!("d6\t\t{d}"))).is_empty());
+    assert!(told(&text.replace("d6\t\t8.4", "d6\t\t")).is_empty());
+    assert!(told(BENCH).is_empty());
+}
+
 /// 近距離が倍率か撮影距離だけで書いてある表の物体距離
 #[test]
 fn the_object_distance_comes_from_the_magnification_or_the_shooting_distance() {
@@ -469,7 +493,12 @@ fn what_cannot_be_read_is_told() {
         .replace("d6\t\t8.4", "d6\t\t");
     assert_eq!(
         refused(&no_f),
-        "the F-number is missing (add a line such as: F-number 2.8)"
+        "the F-number is missing (add a line such as: F-number 2.8, or the diameter of the stop in its row)"
+    );
+    // 面の表だけで絞りの印も無ければ、足す物を両方言う
+    assert_eq!(
+        refused("No r d nd vd\n1 25 5 1.62 60.3\n2 -80 90\n"),
+        "no aperture stop and no F-number found (write AS or 絞り in the row of the stop, and add a line such as: F-number 2.8)"
     );
     let t = read(&BENCH.replace("[aspherical data]", "[aspherical data]\nsee below")).unwrap();
     assert_eq!(t.unread, [(28, "see below".to_string())]);

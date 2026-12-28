@@ -860,7 +860,9 @@ fn surface_header(line: &str, c: &[String], tabbed: bool) -> Option<Vec<Col>> {
         "nd" | "n" | "屈折率" | "refractiveindex" | "index" | "ndi" => Col::Nd,
         "νd" | "vd" | "ν" | "v" | "アッベ数" | "abbenumber" | "abbe" | "υd" => Col::Vd,
         "θgf" | "pgf" | "θgfi" => Col::Pgf,
-        "有効径" | "diameter" | "effectivediameter" | "φ" | "ea" | "外径" => Col::Diameter,
+        "有効径" | "diameter" | "effectivediameter" | "dia" | "φ" | "ea" | "外径" => {
+            Col::Diameter
+        }
         "有効半径" | "半径" | "semidiameter" | "effectiveradius" | "sd" | "h" => {
             Col::SemiDiameter
         }

@@ -69,6 +69,58 @@ fn points(v: &Value, curve: usize) -> &Vec<Value> {
     v["curves"][curve]["points"].as_array().unwrap()
 }
 
+/// 開口で光線がけられるトリプレット。L1 の後ろの間隔 `a1` か L2 の後ろの間隔 `a2` でピントを合わせると、けられる光線の数が
+/// 途中で変わる
+fn clipped_triplet(fields: Value) -> Value {
+    let face = |r: f64, semi: f64| json!({"radius": r, "semi": semi, "aperture": {"type": "circular", "max": semi}});
+    let lens = |(r1, r2, t): (f64, f64, f64), (n, v): (f64, f64), (s1, s2): (f64, f64)| {
+        let mut a = face(r1, s1);
+        a["t"] = json!(t);
+        a["medium"] = json!({"n": n, "v": v});
+        json!({"type": "lens", "source": {"surfaces": [a, face(r2, s2)]}})
+    };
+    let air = |id: &str, t: f64| json!({"type": "air", "id": id, "t": t});
+    json!({
+        "format": "lensbench-project", "format_version": 2, "name": "clipped",
+        "wavelengths": [{"um": 0.4861327}, {"um": 0.5875618}, {"um": 0.6562725}],
+        "primary": 2,
+        "aperture": {"type": "float"},
+        "aiming": "real",
+        "fields": fields,
+        "blocks": [
+            lens((22.01359, -435.76044, 3.258956), (1.62041, 60.32), (7.5, 7.0)),
+            air("a1", 5.8),
+            lens((-22.21328, 20.29192, 0.999975), (1.62, 36.37), (5.0, 4.4)),
+            air("a2", 2.0),
+            {"type": "stop", "id": "S", "semi": 4.2},
+            air("a3", 2.750409),
+            lens((79.6836, -18.39533, 2.952076), (1.62041, 60.32), (5.5, 6.0)),
+            air("a4", 42.2),
+        ],
+    })
+}
+
+/// 動かすと光線がけられたり戻ったりする系でも、どの物体距離も解ける（評価の値が跳ぶ所で振れない）。視野を像高で
+/// 書いた系は、像面のずれを測るときにも光線が動く
+#[test]
+fn clipped_rays_do_not_stop_the_curve() {
+    let angle = json!({"type": "angle", "points": [[0, 0], [0, 10], [0, 14], [0, 20]]});
+    let height =
+        json!({"type": "real_image_height", "points": [[0, 0], [0, 9], [0, 12.6], [0, 18]]});
+    for (fields, var, n) in [(angle, "a2.t", 41), (height, "a1.t", 11)] {
+        let p = clipped_triplet(fields);
+        let v = solve(&p, json!({"vars": [var], "near": 500, "points": n}));
+        let on: Vec<&Value> = (points(&v, 0).iter())
+            .filter(|p| p["in_table"] == true)
+            .collect();
+        assert_eq!(on.len(), n, "{var}: {}", v["notes"]);
+        for p in on {
+            // 跳ぶ所では、ピントのずれが跳びの大きさだけ残る
+            assert!(num(&p["defocus"]).abs() < 5e-3, "{var}: {p}");
+        }
+    }
+}
+
 /// 像面を動かす理想レンズ f = 50: 像の距離・倍率・画の大きさは薄いレンズの式のとおり
 #[test]
 fn an_ideal_lens_follows_the_thin_lens_formula() {
