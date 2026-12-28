@@ -171,6 +171,9 @@ fn multi_config_zmx_opens_with_states() {
         };
         let all = lensbench_formats::zmx::load_configs(&f, &lo, &[]).unwrap();
         let (q, _) = zmx_doc(&f, &gd, &[]).unwrap_or_else(|e| panic!("{name}: {e}"));
+        // 全部 1 の重みは書かない
+        let w = &q.fields.weights;
+        assert!(w.is_empty() || w.iter().any(|w| *w != 1.0), "{name}: {w:?}");
         // 構成の題名（LTTL）があれば状態の名前になる
         let names: Vec<String> = match name {
             "states" => ["Wide", "Mid, 2x", "Tele", "Telecentric"]

@@ -6,7 +6,7 @@ use super::*;
 use crate::layout::Areas;
 use egui::emath::GuiRounding as _;
 use lensbench_docedit::board::{place, CardSize, Placed, CARD_GAP};
-use lensbench_docedit::selection::Pick;
+use lensbench_docedit::selection::{Pick, Selection};
 
 /// ボードの画面の様子（文書ごと。保存しない）
 #[derive(Default)]
@@ -55,6 +55,8 @@ pub(super) struct CardMenu {
     pub(super) act: Option<CardAct>,
     /// 題の上にポインタがある（このフレームで離したときも）
     pub(super) on_title: bool,
+    /// 題の下の、中身を置いた所
+    body: egui::Rect,
 }
 
 /// 引きずっているカード
@@ -229,7 +231,9 @@ pub(super) fn board_ui(ui: &mut Ui, areas: &mut Areas, viewer: &mut Viewer<'_>) 
                     wins: wins.clone(),
                     act: None,
                     on_title: false,
+                    body: egui::Rect::NOTHING,
                 };
+                let before = (viewer.c.d.p.sel.clone(), viewer.c.msgs.len());
                 match &mut pane.kind {
                     Kind::Analysis(cfg) => {
                         card_ui(ui, r, (id, &title), cfg, &mut menu, viewer);
@@ -237,6 +241,11 @@ pub(super) fn board_ui(ui: &mut Ui, areas: &mut Areas, viewer: &mut Viewer<'_>) 
                     Kind::Run(k) => run_card(ui, r, (id, &title), *k, &mut menu, viewer),
                     _ => {}
                 }
+                let run = match pane.kind {
+                    Kind::Run(k) => Some(k),
+                    _ => None,
+                };
+                pick_by_body(ui, (id, run), menu.body, before, viewer.c);
                 // 題では送らない（1 回目の押しで動くと、ダブルクリックの 2 回目が題から外れる）
                 let on_title = menu.on_title;
                 act = act
@@ -275,6 +284,29 @@ pub(super) fn board_ui(ui: &mut Ui, areas: &mut Areas, viewer: &mut Viewer<'_>) 
         }
         None => {}
     }
+}
+
+/// カードの中身 `body` のどこかを押した（引いたのでない）: 題を押したのと同じにこのカードを選ぶ。中の物を押してほかの物を
+/// 選んだなら（`before` はカードを描く前の選びと知らせの数）、その選びを残す。右の設定をたたんでいれば、たたんだまま
+fn pick_by_body(
+    ui: &Ui,
+    (id, run): (u64, Option<RunKind>),
+    body: egui::Rect,
+    (sel, sent): (Selection, usize),
+    c: &mut Core,
+) {
+    if !ui.input(|i| i.pointer.primary_clicked()) || !ui.rect_contains_pointer(body) {
+        return;
+    }
+    let picks = |m: &Msg| matches!(m, Msg::Pick(_) | Msg::Select(_) | Msg::SurfaceSettings);
+    let p = &mut c.d.p;
+    if c.msgs.iter().skip(sent).any(picks) || p.sel != sel || p.combo_view.picked || p.ld.picked {
+        return;
+    }
+    if let Some(k) = run {
+        p.run_kind = k;
+    }
+    p.sel.choose(run.map_or(Pick::Card(id), |_| Pick::Run));
 }
 
 /// カードを引きずってこのカード（r）の上に来ている: 入る側に線を引き、離したら動かす
@@ -339,7 +371,8 @@ fn close_button(ui: &mut Ui, id: u64, title: &str, menu: &mut CardMenu) {
     }
 }
 
-/// 題: 押すと設定（true を返す）・つまんで動かす・ダブルクリックで広げる。既定から変えた設定（n 個）があれば印
+/// 題（右のボタンの手前までの空いた所も）: 押すと設定（true を返す）・つまんで動かす・ダブルクリックで広げる。既定から変えた
+/// 設定（n 個）があれば印
 fn card_title(
     ui: &mut Ui,
     id: u64,
@@ -355,13 +388,18 @@ fn card_title(
             format!("{tip} ({})", trf("{} changed", &[&n])),
         ),
     };
-    let t = ui
-        .add(
-            egui::Label::new(RichText::new(text).strong())
-                .truncate()
-                .selectable(false)
-                .sense(egui::Sense::click_and_drag()),
-        )
+    let size = ui.available_size_before_wrap();
+    let (rect, t) = ui.allocate_exact_size(size, egui::Sense::click_and_drag());
+    let text = egui::WidgetText::from(RichText::new(text).strong()).into_galley(
+        ui,
+        Some(egui::TextWrapMode::Truncate),
+        rect.width(),
+        egui::TextStyle::Body,
+    );
+    let at = egui::pos2(rect.left(), rect.center().y - text.size().y / 2.0);
+    ui.painter().galley(at, text, ui.visuals().text_color());
+    t.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, title));
+    let t = t
         .on_hover_cursor(egui::CursorIcon::Grab)
         .on_hover_text(tip)
         .accessible_name(title);
@@ -381,12 +419,13 @@ fn card_title(
 }
 
 /// カードの題の下。幅の広い表（部品表など）は横に送る。残りの高さを使う図と表は、入る間は送りが出ない
-fn card_body(ui: &mut Ui, id: u64, add: impl FnOnce(&mut Ui)) {
+fn card_body(ui: &mut Ui, id: u64, menu: &mut CardMenu, add: impl FnOnce(&mut Ui)) {
     // 中の送る欄は画素に合わせて置かれる。外に端数があると中が 1 画素に満たないだけ長くなり、その分を送るのに
     // ホイールの 1 フレーム分を使ってしまって、ボードが少ししか動かない
     let rect = ui
         .available_rect_before_wrap()
         .round_to_pixels(ui.pixels_per_point());
+    menu.body = rect;
     let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(rect));
     egui::ScrollArea::both()
         .id_salt(("card-body", id))
@@ -420,7 +459,7 @@ fn run_card(
             }
         });
     });
-    card_body(ui, id, |ui| viewer.c.run_card_ui(ui, id, k));
+    card_body(ui, id, menu, |ui| viewer.c.run_card_ui(ui, id, k));
 }
 
 /// 1 枚のカード: 題の行（題・留めた札・図の見方・図と表・コピー・「…」・閉じる）と結果
@@ -449,7 +488,7 @@ fn card_ui(
             });
         });
     });
-    card_body(ui, id, |ui| viewer.c.analysis_body(ui, id, cfg));
+    card_body(ui, id, menu, |ui| viewer.c.analysis_body(ui, id, cfg));
     if rerun || needs_run(&before, cfg) {
         viewer.c.msgs.push(Msg::Analyze(id));
     }

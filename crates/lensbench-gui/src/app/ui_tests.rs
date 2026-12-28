@@ -84,7 +84,14 @@ fn close_analyses(h: &mut Harness<'static, App>) {
         .lay
         .areas
         .retain(|p| !matches!(p.kind, Kind::Analysis(_)));
+    accept_cards(h);
     h.run_steps(1);
+}
+
+/// 試験の用意で足した・閉じたカードを、保存していない変更に数えない
+fn accept_cards(h: &mut Harness<'static, App>) {
+    let doc = &mut h.state_mut().c.d;
+    doc.loc.saved_sets.cards = doc.kept_cards();
 }
 
 /// 計算と下書きの要求が片付くまでフレームを回す（30 秒で諦める。Windows の CI の機械は遅く、初回の MTF・波面の計算で

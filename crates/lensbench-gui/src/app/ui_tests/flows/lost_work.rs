@@ -3,6 +3,7 @@
 
 use super::undo_keys::Kept;
 use super::*;
+use lensbench_docedit::board::{CardSize, Compare};
 use lensbench_gui_model::record::Record;
 
 /// 参照しているファイルの無い見本（写しをほかのフォルダで開ける）
@@ -333,12 +334,12 @@ fn flow_unread_settings_are_kept_by_saving() {
     assert_eq!(d.app().c.d.p.unread_texts.len(), 3);
 }
 
-/// 系に入らない設定（変数・項・公差・解析・レポートの並び・見るパラメータ）だけを変えても未保存の印が付き、閉じるときに聞く。
+/// 系に入らない設定（変数・項・公差・解析・レポートの並び・見るパラメータ・カード・比べる相手）だけを変えても未保存の印が付き、閉じるときに聞く。
 /// 保存すると消え、起動し直しても印が残り、「保存しないで閉じる」なら捨てる。見て回っただけでは付かない
 #[test]
 fn flow_settings_beside_the_system_are_unsaved_changes() {
     type Change = fn(&mut Drive);
-    let changes: [(&str, Change); 8] = [
+    let changes: [(&str, Change); 12] = [
         ("params", |d| {
             d.h.state_mut().c.msgs.push(Msg::AddParam("1.t".into()));
         }),
@@ -367,12 +368,26 @@ fn flow_settings_beside_the_system_are_unsaved_changes() {
             let l = lensbench_gui_model::report_order::builtin();
             d.h.state_mut().c.d.p.report = Some(l);
         }),
+        ("card settings", |d| {
+            first_card(d).args.insert("rings".into(), "9".into());
+        }),
+        ("card added", |d| {
+            let k = Kind::Analysis(AnaCfg::new("distortion"));
+            d.h.state_mut().c.push_pane(k);
+        }),
+        ("card removed", |d| {
+            drop(d.h.state_mut().c.d.lay.areas.cards.remove(0))
+        }),
+        ("compare", |d| {
+            let b = &mut d.h.state_mut().c.d.p.board;
+            b.set_compare(Compare::Off).unwrap();
+        }),
     ];
     let dir = Dir::new("beside");
     for (name, change) in changes {
         let f = dir.copy(&format!("{name}.json"), P17);
         let at = || open(&f.display().to_string());
-        let mut d = Drive::quiet("settings", at());
+        let mut d = Drive::new("settings", at());
         d.settle_rest();
         d.menu(&["Run", "Optimize"]);
         assert!(!d.app().c.dirty(), "{name}: only looked");
@@ -383,9 +398,13 @@ fn flow_settings_beside_the_system_are_unsaved_changes() {
         d.settle();
         assert!(d.asked(), "{name}: closed without asking");
         d.press("Cancel");
-        let now = |d: &Drive| (d.app().c.panels_value(), d.app().c.d.ses.params.clone());
+        let now = |d: &Drive| {
+            let c = &d.app().c;
+            let cards = serde_json::to_value(c.d.kept_cards()).unwrap();
+            (c.panels_value(), c.d.ses.params.clone(), cards)
+        };
         let was = now(&d);
-        assert_ne!(was, (Value::Null, vec![]), "{name}");
+        assert_ne!(was, (Value::Null, vec![], json!({})), "{name}");
         // 落ちたか、閉じて起こし直した
         let mut kept = Kept::default();
         eframe::App::save(d.h.state_mut(), &mut kept);
@@ -397,7 +416,7 @@ fn flow_settings_beside_the_system_are_unsaved_changes() {
         drop(d);
         let d = Drive::restored("settings, thrown away", thrown, Args::default());
         assert!(!d.app().c.dirty(), "{name}: thrown away");
-        assert_eq!(now(&d), (Value::Null, vec![]), "{name}");
+        assert_eq!(now(&d), (Value::Null, vec![], json!({})), "{name}");
         drop(d);
         let mut d = Drive::restored("settings, kept", kept, Args::default());
         d.settle_rest();
@@ -406,11 +425,58 @@ fn flow_settings_beside_the_system_are_unsaved_changes() {
         d.save_key();
         assert!(!d.app().c.dirty(), "{name}: saved");
         drop(d);
-        let mut d = Drive::quiet("settings, saved", at());
+        let mut d = Drive::new("settings, saved", at());
         d.settle_rest();
         assert_eq!(now(&d), was, "{name}");
         assert!(!d.app().c.dirty(), "{name}: opened");
     }
+}
+
+fn first_card(d: &mut Drive) -> &mut AnaCfg {
+    let cards = &mut d.h.state_mut().c.d.lay.areas.cards;
+    match cards.first_mut().map(|p| &mut p.kind) {
+        Some(Kind::Analysis(a)) => a,
+        _ => panic!("no analysis card first"),
+    }
+}
+
+/// カードの並び・大きさ・見せ方を変え、場を見て回り、設定の欄を開いただけでは、未保存の印は付かない。設定を手で元に戻すと
+/// 印も消える。部品の無い新しい文書のカードは数えない
+#[test]
+fn flow_looking_around_the_cards_is_not_a_change() {
+    let dir = Dir::new("cards");
+    let f = dir.copy("c.json", P17);
+    let mut d = Drive::new("looking around", open(&f.display().to_string()));
+    d.settle_rest();
+    for s in Space::ALL.into_iter().chain([Space::Build]) {
+        d.h.state_mut().c.set_space(s);
+        d.settle_rest();
+        assert!(!d.app().c.dirty(), "{s:?}");
+    }
+    d.h.state_mut().c.d.lay.areas.cards.swap(0, 1);
+    let a = first_card(&mut d);
+    a.size = CardSize::Large;
+    a.view = View::Table;
+    a.live = false;
+    a.args_open = true;
+    d.settle_rest();
+    assert!(!d.app().c.dirty(), "{}", d.app().test_state());
+    // 並べ替えた後の先頭は MTF
+    let was = first_card(&mut d).args.clone();
+    first_card(&mut d)
+        .args
+        .insert("freqs".into(), "10, 30".into());
+    d.settle_rest();
+    assert!(d.app().c.dirty());
+    first_card(&mut d).args = was;
+    d.settle_rest();
+    assert!(!d.app().c.dirty());
+
+    drop(d);
+    let mut d = Drive::new("cards, new", Args::default());
+    d.h.state_mut().c.d.lay.areas.cards.remove(0);
+    d.settle();
+    assert!(!d.app().c.dirty());
 }
 
 /// 面の番号の名前で書いた設定は、開くとブロックの名前に直る。利用者の変更ではないので印は付かない。足した物を外す・設定を
@@ -450,4 +516,38 @@ fn flow_names_fixed_by_the_app_are_not_changes() {
     assert!(d.app().c.dirty());
     d.open_file(&f);
     assert_eq!(d.app().c.doc_count(), 2, "replaced the changed document");
+}
+
+/// 状態を選んで見て回るだけでは印が付かない: 自分の系の値を持つ状態でも、全部 1 の視野の重みを書いたファイルでも、
+/// マルチコンフィグの .zmx でも
+#[test]
+fn flow_choosing_states_is_not_a_change() {
+    let dir = Dir::new("states");
+    let own = dir.copy("own.json", P17);
+    let mut v: Value = serde_json::from_slice(&std::fs::read(&own).unwrap()).unwrap();
+    let n = v["fields"]["points"].as_array().unwrap().len();
+    v["fields"]["weights"] = serde_json::json!(vec![1.0; n]);
+    let half = serde_json::json!([[0.0, 0.0], [0.0, 0.75], [0.0, 1.5]]);
+    v["states"][1]["system"] = serde_json::json!({"fields": {"points": half}});
+    std::fs::write(&own, v.to_string()).unwrap();
+    // .zmx のガラスのカタログ LBSCH は、試験の SCHOTT.AGF と同じ物
+    let glass = root().join("tests/glass/SCHOTT.AGF");
+    std::fs::copy(glass, dir.0.join("LBSCH.AGF")).unwrap();
+    for file in [own, root().join("tests/bs_configs/states.zmx")] {
+        let args = Args {
+            open: Some(file),
+            glass_dirs: vec![dir.0.to_string_lossy().into_owned()],
+            ..open(P17)
+        };
+        let mut d = Drive::quiet("choose states", args);
+        assert!(!d.app().c.d.dirty());
+        let doc = d.app().c.d.doc.truth_ref().clone();
+        let names: Vec<String> = doc.states.iter().map(|s| s.name.clone()).collect();
+        assert!(names.len() > 2, "{names:?}");
+        for n in names {
+            d.choose("State", 0, &n);
+            assert!(!d.app().c.d.dirty(), "{n}");
+        }
+        assert!(*d.app().c.d.doc.truth_ref() == doc);
+    }
 }

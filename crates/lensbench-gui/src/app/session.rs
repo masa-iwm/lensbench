@@ -21,6 +21,9 @@ pub(crate) struct Session {
     /// 結果のボードの比べる相手と控え（[`lensbench_docedit::board::Board`] の JSON。カードは並びの解析のパネル）
     #[serde(skip_serializing_if = "Value::is_null")]
     pub board: Value,
+    /// カードの変更を捨てて閉じた: カードも `board`（ファイルのボード）から作る
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub filed_cards: bool,
     /// 控えを残したか消してから、ファイルに保存していない（変更の印）
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub keeps_unsaved: bool,
@@ -61,6 +64,7 @@ impl Default for Session {
             conds: Conds::default(),
             panels: Value::Null,
             board: Value::Null,
+            filed_cards: false,
             keeps_unsaved: false,
             saved_sets: None,
             others: Vec::new(),

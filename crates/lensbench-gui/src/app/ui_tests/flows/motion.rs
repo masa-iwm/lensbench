@@ -37,6 +37,7 @@ impl Drive {
 fn flow_motion_slider() {
     let mut d = zoom("motion");
     d.add_analysis("Spot");
+    accept_cards(&mut d.h);
     let wide = d.image_fno();
     let before = d.value_of("spot");
     let doc = d.doc();

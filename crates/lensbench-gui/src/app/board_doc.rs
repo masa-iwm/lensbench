@@ -3,10 +3,9 @@
 //! 開くときはカードを解析のパネルにする。比べる相手と控えは文書のパネルの状態（[`DocPanels::board`]）が持つ
 
 use super::*;
-use lensbench_docedit::board::{
-    Board, BoardSet, Card, CardView, Compare, Keep, ARMS, INTERFERENCE,
-};
+use lensbench_docedit::board::{Board, BoardSet, Card, CardView, ARMS, INTERFERENCE};
 use lensbench_gui_model::overlay::Overlay;
+use lensbench_gui_model::run_set::kept_cards::KeptCards;
 use lensbench_project::report_layout::AnalysisItem;
 
 /// 控えの相対パスを、ファイルのフォルダ `dir` からの絶対パスにする
@@ -18,8 +17,8 @@ fn absolute(b: &mut Board, dir: Option<&Path>) {
     }
 }
 
-/// プロジェクトのファイルに保存してある比べる相手と控え、パネルの設定（読めない・無いなら空）
-pub(super) fn filed(file: Option<&Path>) -> (Compare, Vec<Keep>, Value) {
+/// プロジェクトのファイルに保存してあるボードと、パネルの設定（読めない・無いなら空。控えの場所は絶対パス）
+pub(super) fn filed(file: Option<&Path>) -> (Board, Value) {
     let read = |f: &Path| -> Option<Value> {
         serde_json::from_str(&std::fs::read_to_string(f).ok()?).ok()
     };
@@ -27,7 +26,7 @@ pub(super) fn filed(file: Option<&Path>) -> (Compare, Vec<Keep>, Value) {
     let board = |v: &Value| Board::from_value(v.pointer("/gui/board")?).ok();
     let mut b = board(&v).unwrap_or_default();
     absolute(&mut b, file.and_then(Path::parent));
-    (b.compare, b.keeps, v["design"].take())
+    (b, v["design"].take())
 }
 
 fn card_view(v: View) -> CardView {
@@ -142,6 +141,27 @@ fn cards_in<'a>(
     out
 }
 
+impl Doc {
+    /// 保存していない変更に数える、解析のカードと比べる相手（新しい文書のままなら、計算する系が無いので数えない）
+    pub(super) fn kept_cards(&self) -> KeptCards {
+        if self.doc.is_new() {
+            return KeptCards::default();
+        }
+        let areas = &self.lay.areas;
+        // 周波数の既定はカードに入れないので、遮断周波数によらない
+        let here = areas.tabs().chain(self.lay.away_from(areas.space));
+        let mut all = vec![(areas.space, cards_in(here, None, &mut Vec::new()))];
+        for (s, v) in &areas.parked {
+            let panes = v.iter().chain(self.lay.away_from(*s));
+            all.push((*s, cards_in(panes, None, &mut Vec::new())));
+        }
+        let spaces = all.iter().map(|(s, v)| (*s, v.iter().collect())).collect();
+        let compare = &self.p.board.compare;
+        let args = &crate::argform::analysis_specs;
+        KeptCards::new(self.doc.truth_ref(), spaces, compare, args)
+    }
+}
+
 impl Core {
     /// 今の文書の今の場のボード（カードは解析のパネルから）と、設定が読めずに既定で書いたカードの誤り
     pub(super) fn board_now(&self) -> (Board, Vec<String>) {
@@ -176,8 +196,12 @@ impl Core {
         (b, errs)
     }
 
-    /// 作業の保存（[`Session::board`]）から比べる相手と控えを戻す（パネルは並びが戻す）
+    /// 作業の保存（[`Session::board`]）から比べる相手と控えを戻す（パネルは並びが戻す。変えたカードを捨てて閉じた文書は、
+    /// ファイルのカードにする）
     pub(super) fn restore_board(&mut self, v: &Value) {
+        if std::mem::take(&mut self.d.ses.filed_cards) {
+            return self.open_board(Some(v), None);
+        }
         self.d.p.board = Board::from_value(v).unwrap_or_default();
         self.d.p.board.cards.clear();
         self.d.overlay = Overlay::of_file(&self.d.p.board.overlay);

@@ -242,17 +242,24 @@ impl Doc {
 
     /// 系に入らない設定（実行の設定・見るパラメータなど）が、保存した・開いたときと違う
     pub(super) fn sets_changed(&self) -> bool {
-        self.with_extras(|now| self.loc.saved_sets.changed(now))
+        self.with_extras(|now| (self.loc.saved_sets).changed(now, &crate::argform::analysis_specs))
+    }
+
+    /// 解析のカードか比べる相手が、保存した・開いたときから変わっている
+    pub(super) fn cards_changed(&self) -> bool {
+        self.loc.saved_sets.cards != self.kept_cards()
     }
 
     /// 今の、系に入らない設定
     pub(super) fn with_extras<R>(&self, f: impl FnOnce(ExtrasRef<'_>) -> R) -> R {
         let anas = self.p.ana.saved();
+        let cards = self.kept_cards();
         f(ExtrasRef {
             sets: self.p.sets(),
             anas: anas.as_ref(),
             report: self.p.report.as_ref(),
             params: &self.ses.params,
+            cards: &cards,
         })
     }
 

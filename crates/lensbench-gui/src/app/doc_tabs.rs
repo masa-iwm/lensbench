@@ -314,10 +314,18 @@ impl Core {
         let mut panels = self.panels_value();
         let mut params = self.d.ses.params.clone();
         let mut saved_sets = (self.d.sets_changed()).then(|| self.d.loc.saved_sets.clone());
-        if last.is_some() {
-            let (compare, keeps, design) = super::board_doc::filed(self.d.loc.doc_path.as_deref());
-            if self.d.p.keeps_unsaved {
-                (board.compare, board.keeps) = (compare, keeps);
+        let mut filed_cards = false;
+        if let Some(last) = last {
+            let (filed, design) = super::board_doc::filed(self.d.loc.doc_path.as_deref());
+            filed_cards = self.d.cards_changed();
+            if filed_cards {
+                board = filed;
+                // カードを書いていないファイルは、最初のカード
+                if board.cards.is_empty() && board.spaces.is_empty() {
+                    board.cards = Space::Build.first_cards(&last.project);
+                }
+            } else if self.d.p.keeps_unsaved {
+                (board.compare, board.keeps) = (filed.compare, filed.keeps);
             }
             // 公差などの設定は、捨てた変更の要素や面の番号を指していることがある
             panels = design;
@@ -333,6 +341,7 @@ impl Core {
             conds: self.d.ses.conds,
             panels,
             board: board.to_value(),
+            filed_cards,
             keeps_unsaved,
             saved_sets,
             others: Vec::new(),

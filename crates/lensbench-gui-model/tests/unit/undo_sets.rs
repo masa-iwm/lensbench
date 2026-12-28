@@ -1,5 +1,8 @@
 //! 実行の設定の元に戻すの段の試験
 
+use lensbench_docedit::board::{Card, CardSize, CardView, Compare, Space};
+use lensbench_docedit::conditions::Conds;
+use lensbench_gui_base::argform::ArgSpec;
 use lensbench_gui_model::run_set::names::Sys;
 use lensbench_gui_model::run_set::refs::Refs;
 use lensbench_gui_model::run_set::sets::{SetMuts, SetsRef};
@@ -192,10 +195,11 @@ fn a_settings_step_says_what_changed() {
 #[test]
 fn extras_know_what_is_unsaved() {
     use lensbench_gui_model::run_set::extras::Extras;
+    let none = |_: &str| Vec::new().into();
     let mut saved = Extras::default();
     let mut now = saved.clone();
     now.sets.opt.new_var = "1.t".into();
-    assert!(!saved.changed(now.view()));
+    assert!(!saved.changed(now.view(), &none));
     let all: [fn(&mut Extras); 4] = [
         |x| x.sets.zoom.steps = 9,
         |x| x.anas = Some(json!({"nsc": {"rays": 5}})),
@@ -205,10 +209,10 @@ fn extras_know_what_is_unsaved() {
     for f in all {
         let mut x = now.clone();
         f(&mut x);
-        assert!(saved.changed(x.view()));
+        assert!(saved.changed(x.view(), &none));
         // 作業の保存を通しても同じ
         let back: Extras = serde_json::from_str(&serde_json::to_string(&x).unwrap()).unwrap();
-        assert!(!back.changed(x.view()));
+        assert!(!back.changed(x.view(), &none));
     }
     saved.params = vec!["1.t".into()];
     let was = Extras {
@@ -220,5 +224,80 @@ fn extras_know_what_is_unsaved() {
     new.params = vec!["L1_air.t".into()];
     saved.renamed(&was, new.clone());
     assert_eq!((&saved.params, &saved.anas), (&new.params, &None));
-    assert!(saved.changed(new.view()));
+    assert!(saved.changed(new.view(), &none));
+}
+
+fn spot(f: impl FnOnce(&mut Card)) -> Card {
+    let mut c = Card::new("spot");
+    f(&mut c);
+    c
+}
+
+/// カードの設定・増減・比べる相手は変更に数え、並び・大きさ・見せ方と、開いて見ただけの場は数えない。手で既定の値に
+/// 戻したカードと実行の解析も、変えていないのと同じ
+#[test]
+fn cards_count_by_their_settings() {
+    use lensbench_gui_model::run_set::extras::Extras;
+    use lensbench_gui_model::run_set::kept_cards::KeptCards;
+    let p = lensbench_docedit::doc_open::empty();
+    let first = Space::Build.first_cards(&p);
+    let args = |cmd: &str| {
+        let one = json!([{"name": "rings", "type": "count", "default": 6}]);
+        let v = if cmd == "script" { json!([]) } else { one };
+        ArgSpec::parse_list(&v).into()
+    };
+    let of = |cards: &[Card], compare: Compare| Extras {
+        cards: KeptCards::new(
+            &p,
+            [(Space::Build, cards.iter().collect())].into(),
+            &compare,
+            &args,
+        ),
+        ..Extras::default()
+    };
+    let same = |a: &Extras, b: &Extras| {
+        let (ab, ba) = (a.changed(b.view(), &args), b.changed(a.view(), &args));
+        assert_eq!(ab, ba);
+        !ab
+    };
+    let saved = of(&first, Compare::Before);
+    assert!(same(&saved, &Extras::default()));
+    // 並び・大きさ・見せ方・ほかの文書と比べる選び
+    let mut seen = first.clone();
+    seen.reverse();
+    seen[0].size = CardSize::Large;
+    seen[1].view = CardView::Table;
+    seen[1].live = false;
+    seen[1].look = json!({"args_open": true});
+    assert!(same(&saved, &of(&seen, Compare::Doc(3))));
+    // 増減・設定・留めた条件・比べる相手
+    let plus = |c: Card| first.iter().cloned().chain([c]).collect::<Vec<_>>();
+    let rings = |n: u32| spot(|c| drop(c.analysis.params.insert("rings".into(), n.into())));
+    let pin = Conds { field: 1, wave: 0 };
+    assert!(!same(&saved, &of(&first[1..], Compare::Before)));
+    assert!(!same(&saved, &of(&plus(spot(|_| {})), Compare::Before)));
+    assert!(!same(&saved, &of(&first, Compare::Off)));
+    assert!(!same(&saved, &of(&first, Compare::Keep("a".into()))));
+    let own = of(&plus(rings(8)), Compare::Before);
+    assert!(!same(&own, &of(&plus(rings(9)), Compare::Before)));
+    assert!(!same(
+        &own,
+        &of(&plus(spot(|c| c.pin = Some(pin))), Compare::Before)
+    ));
+    // 手で既定の 6 に戻した
+    let six = of(&plus(rings(6)), Compare::Before);
+    assert!(same(&six, &of(&plus(spot(|_| {})), Compare::Before)));
+    let mut six = first.clone();
+    let c = six.iter_mut().find(|c| c.analysis.name == "spot").unwrap();
+    c.analysis.params.insert("rings".into(), 6.into());
+    assert!(same(&saved, &of(&six, Compare::Before)));
+    let nsc = |n: u32| Extras {
+        anas: Some(json!({"nsc": {"rings": n}})),
+        ..Extras::default()
+    };
+    assert!(same(&nsc(6), &Extras::default()));
+    assert!(!same(&nsc(7), &Extras::default()));
+    // 作業の保存を通しても同じ
+    let back: Extras = serde_json::from_str(&serde_json::to_string(&own).unwrap()).unwrap();
+    assert_eq!(back, own);
 }

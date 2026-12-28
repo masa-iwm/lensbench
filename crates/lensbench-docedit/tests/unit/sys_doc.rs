@@ -208,6 +208,33 @@ fn a_state_has_its_own_apodization() {
     assert!(!q.states[0].system.contains_key("apodization"));
 }
 
+/// 状態の値を変えても、基本の値は書き方（全部 1 の視野の重み）まで変わらない。同じ値を書き戻すだけなら何も変えない
+#[test]
+fn a_state_edit_leaves_the_base_as_written() {
+    use lensbench_docedit::doc::Doc;
+    let mut p = sample("P6_states_focus_group.json");
+    let n = p.states[0].name.clone();
+    p.fields.weights = vec![1.0; p.fields.points.len()];
+    // 状態は自分の視野の点を持つ
+    let points: Vec<[f64; 2]> = p
+        .fields
+        .points
+        .iter()
+        .map(|[x, y]| [x / 2.0, y / 2.0])
+        .collect();
+    let own = serde_json::json!({ "points": points });
+    p.states[0].system.insert("fields".into(), own.clone());
+    let v = serde_json::to_value(&p).unwrap();
+    let gui = serde_json::json!({"view": {"state": n}});
+    let d = Doc::open(&v, std::path::Path::new("."), Some(&gui)).unwrap();
+    assert!(d.sys_change(|_| {}).unwrap().is_empty());
+    let ops = d.sys_change(|s| s.sys_mut().object_distance = Some(700.0));
+    let q = lensbench_project::doc_ops::apply(&d.project, &ops.unwrap()).unwrap();
+    assert_eq!(q.states[0].system["object_distance"], 700.0);
+    assert_eq!(q.states[0].system["fields"]["points"], own["points"]);
+    assert_eq!(q.fields.weights, p.fields.weights);
+}
+
 /// 例題 name を開く
 fn sample(name: &str) -> lensbench_project::Project {
     let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/projects/");

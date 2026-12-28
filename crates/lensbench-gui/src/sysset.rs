@@ -247,13 +247,11 @@ pub(crate) fn ui(
         return;
     };
     // 状態の値を当てた写しで編集し、状態の値と、ほかの（共通の）項目の変更を戻す
-    let base = c.snap();
     let mut t = c.clone();
-    t.apply_snap(&snap);
-    body(ui, &mut t, cats, faces, tables);
-    let edited = t.snap();
-    t.apply_snap(&base);
-    t.set_state_snap(&n, &edited);
+    let edited = t.with_snap(&snap, |t| body(ui, t, cats, faces, tables));
+    if edited != snap {
+        t.set_state_snap(&n, &edited);
+    }
     if t != *c {
         *c = t;
     }

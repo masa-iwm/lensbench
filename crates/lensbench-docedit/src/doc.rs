@@ -259,10 +259,7 @@ impl Doc {
         match self.sys_owner() {
             Some(n) => {
                 let was = snap(&d, Some(n));
-                d.apply_snap(&was);
-                f(&mut d);
-                let now = d.snap();
-                d.apply_snap(&base);
+                let now = d.with_snap(&was, f);
                 if now != was {
                     d.set_state_snap(n, &now);
                 }

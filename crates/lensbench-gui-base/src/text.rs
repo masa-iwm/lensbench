@@ -15,6 +15,12 @@ pub fn rms_radius(r: f64, unit: &str) -> [String; 3] {
 /// 枠が狭くて [`rms_radius`] のいちばん長い書き方が入らないときに、枠の並びの上に出す字
 pub const RMS_LEGEND: &str = n_("Numbers under the boxes: RMS radius");
 
+/// スクロールの中の図で素のホイールを回したときの案内
+pub const WHEEL_HINT: &str = n_("Ctrl+wheel (⌘ on Mac) or pinch to zoom");
+
+/// [`WHEEL_HINT`] を出す時間 [s]
+pub const WHEEL_HINT_SECS: f64 = 1.5;
+
 /// 並べて見せる書き方をそろえて選ぶ: 書き方ごとのいちばん広い幅 widths のうち、幅 w に入る最初のもの。どれも入らなければ最後
 pub fn fitting(widths: &[f32], w: f32) -> usize {
     let last = widths.len().saturating_sub(1);

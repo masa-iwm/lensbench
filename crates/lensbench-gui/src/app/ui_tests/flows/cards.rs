@@ -1209,3 +1209,60 @@ fn flow_camera_correction() {
     let (a, b) = heights(&d);
     assert_eq!(a, b);
 }
+
+/// カードの題の右の空いた所も題と同じ: 押すと選び、引くと並べ替える。中身を押しても選び、図を引いた・ホイールを
+/// 回しただけでは選ばない。素のホイールの案内は、小さいスポットの枠でも切れずにカードの中に出る
+#[test]
+fn flow_the_whole_card_answers_the_mouse() {
+    let mut d = Drive::new("the whole card", open(A0));
+    d.side_by_side();
+    let close = |t: &str| named(&format!("Close {t}"), None);
+    let row = |d: &Drive, t: &str| d.rects(&named(t, None))[0];
+    assert_eq!(d.cards()[0], "spot");
+    // 題の行の空いた所（ボタンのすぐ手前）
+    let free = |d: &Drive, t: &str| row(d, t).right_center() - egui::vec2(6.0, 0.0);
+    let at = free(&d, "Spot");
+    d.click_at(at);
+    let spot = d.card_id("spot");
+    assert_eq!(d.app().c.d.p.sel.card(), Some(spot));
+    let to = free(&d, "Diffraction MTF");
+    d.drag(to, at);
+    assert_eq!(d.cards()[0], "mtf", "[drag]");
+    // 中身: MTF の図
+    let mtf = d.card_id("mtf");
+    let r = row(&d, "Diffraction MTF");
+    let on = r.left_top() + egui::vec2(120.0, 130.0);
+    d.drag(on, on + egui::vec2(40.0, 10.0));
+    assert_eq!(d.app().c.d.p.sel.card(), Some(spot), "a drag selects");
+    d.wheel(on, egui::vec2(0.0, -2.0));
+    assert_eq!(d.app().c.d.p.sel.card(), Some(spot), "the wheel selects");
+    d.click_at(on);
+    assert_eq!(d.app().c.d.p.sel.card(), Some(mtf));
+
+    let x = d.rects(&close("Spot"))[0];
+    let r = row(&d, "Spot");
+    let card = egui::Rect::from_min_max(r.left_top(), egui::pos2(x.right(), r.top() + 250.0));
+    let legend = d.painted("Half width of a box")[0];
+    d.wheel(
+        egui::pos2(r.left() + 30.0, legend.bottom() + 60.0),
+        egui::vec2(0.0, -2.0),
+    );
+    let hint = d.painted("Ctrl+wheel");
+    assert_eq!(hint.len(), 1, "{hint:?}");
+    assert!(card.expand(8.0).contains_rect(hint[0]), "{hint:?} {card}");
+}
+
+impl Drive {
+    /// 描いた字のうち、`t` を含む物の見えている場所
+    fn painted(&self, t: &str) -> Vec<egui::Rect> {
+        let mut out = Vec::new();
+        for s in &self.h.output().shapes {
+            each_text(&s.shape, &mut |x| {
+                if x.galley.text().contains(t) {
+                    out.push(x.visual_bounding_rect().intersect(s.clip_rect));
+                }
+            });
+        }
+        out
+    }
+}

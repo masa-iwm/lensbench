@@ -96,6 +96,23 @@ pub trait SysParts {
         self.set_afocal(s.afocal);
     }
 
+    /// 系の値を s にして f を回し、状態で変えられる値は元に戻す（ほかの値を f が変えたら残る）。f の後の値を返す。
+    /// 戻すときは文書の書き方のまま（全部 1 の重みを書いてあれば、書いたまま）にする
+    fn with_snap(&mut self, s: &SysSnap, f: impl FnOnce(&mut Self)) -> SysSnap {
+        let base = self.snap();
+        let sys = self.sys();
+        let (weights, vignetting) = (sys.fields.weights.clone(), sys.fields.vignetting.clone());
+        let unit = sys.afocal_unit;
+        self.apply_snap(s);
+        f(self);
+        let now = self.snap();
+        self.apply_snap(&base);
+        let sys = self.sys_mut();
+        (sys.fields.weights, sys.fields.vignetting) = (weights, vignetting);
+        sys.afocal_unit = unit;
+        now
+    }
+
     /// 視野の点（系の値の `fields` の点・重み・ケラレ係数）
     fn fields(&self) -> Vec<FieldPt> {
         let f = &self.sys().fields;

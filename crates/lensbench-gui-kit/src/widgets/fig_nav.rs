@@ -5,6 +5,7 @@ use super::{FigMenu, NavOpts, PanZoom};
 use egui::{Response, Ui};
 use lensbench_draw::nav::History;
 use lensbench_gui_base::i18n::tr;
+use lensbench_gui_base::text::{WHEEL_HINT, WHEEL_HINT_SECS};
 
 /// スクロールの中の図で素のホイールを回した: 拡大の仕方を一瞬出す（[`paint_hint`]）
 pub(super) fn show_hint(ui: &Ui, resp: &Response) {
@@ -16,35 +17,50 @@ fn hint_id(resp: &Response) -> egui::Id {
     resp.id.with("wheel_hint")
 }
 
-/// 案内を出す時間 [s]
-const HINT_SECS: f64 = 1.5;
-
-/// スクロールの中の図で素のホイールを回したときの案内（図の上の中ほど）
+/// スクロールの中の図で素のホイールを回したときの案内。図の枠では切らず、まわりの枠（カード）の中に収め、入らなければ
+/// 折り返す。小さい図では、点や値の札を隠さないように図の上の外に出す
 pub(super) fn paint_hint(ui: &Ui, resp: &Response) {
     let Some(t) = ui.data(|d| d.get_temp::<f64>(hint_id(resp))) else {
         return;
     };
-    let left = HINT_SECS - (ui.input(|i| i.time) - t);
+    let left = WHEEL_HINT_SECS - (ui.input(|i| i.time) - t);
     if left <= 0.0 || !ui.rect_contains_pointer(resp.rect) {
         return;
     }
-    let p = ui.painter_at(resp.rect);
-    let font = egui::FontId::proportional(12.0);
     let col = ui.visuals().strong_text_color();
-    let g = p.layout_no_wrap(
-        tr("Ctrl+wheel (⌘ on Mac) or pinch to zoom").to_owned(),
-        font,
-        col,
-    );
-    let c = egui::pos2(
-        resp.rect.center().x,
-        resp.rect.top() + 12.0 + g.size().y / 2.0,
-    );
-    let r = egui::Rect::from_center_size(c, g.size() + egui::vec2(16.0, 8.0));
+    let font = egui::FontId::proportional(12.0);
+    let pad = egui::vec2(8.0, 4.0);
+    let room = ui.clip_rect().intersect(ui.ctx().content_rect());
+    let wrap = (room.width() - 2.0 * pad.x).max(60.0);
+    let layer = egui::LayerId::new(egui::Order::Tooltip, hint_id(resp));
+    let p = ui.ctx().layer_painter(layer);
+    let g = p.layout(tr(WHEEL_HINT).to_owned(), font, col, wrap);
+    let r = hint_rect(resp.rect, room, g.size() + 2.0 * pad);
     p.rect_filled(r, 6.0, ui.visuals().extreme_bg_color.gamma_multiply(0.92));
-    p.galley(r.center() - g.size() / 2.0, g, col);
+    p.galley(r.min + pad, g, col);
     ui.ctx()
         .request_repaint_after(std::time::Duration::from_secs_f64(left));
+}
+
+/// 図 `fig` の案内（大きさ `size`）の場所。まわりの枠 `room` からはみ出さない
+fn hint_rect(fig: egui::Rect, room: egui::Rect, size: egui::Vec2) -> egui::Rect {
+    // 案内を中に置くと図の多くを隠す高さ
+    let small = fig.height() < 8.0 * size.y;
+    let top = if small && fig.top() - size.y >= room.top() {
+        fig.top() - size.y
+    } else {
+        fig.top() + 12.0
+    };
+    let put = |at: f32, lo: f32, hi: f32| at.min(hi).max(lo);
+    let min = egui::pos2(
+        put(
+            fig.center().x - size.x / 2.0,
+            room.left(),
+            room.right() - size.x,
+        ),
+        put(top, room.top(), room.bottom() - size.y),
+    );
+    egui::Rect::from_min_size(min, size)
 }
 
 /// 右クリックのメニュー。全体・戻る・進む・画像を写す・保存するはここで、軸の範囲とデータは描く側へ返す
@@ -242,6 +258,24 @@ pub fn clear_shot(ctx: &egui::Context, used_fig: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 案内はまわりの枠からはみ出さず、小さい図では上の外、大きい図では中に出る
+    #[test]
+    fn the_wheel_hint_stays_in_the_card() {
+        let rect = |x, y, w, h| egui::Rect::from_min_size(egui::pos2(x, y), egui::vec2(w, h));
+        let (room, size) = (rect(100.0, 100.0, 400.0, 300.0), egui::vec2(260.0, 24.0));
+        for x in [100.0, 220.0, 395.0] {
+            let fig = rect(x, 160.0, 105.0, 105.0);
+            let r = hint_rect(fig, room, size);
+            assert!(room.contains_rect(r) && r.bottom() <= fig.top(), "{r:?}");
+        }
+        let big = rect(100.0, 130.0, 400.0, 260.0);
+        let r = hint_rect(big, room, size);
+        assert!(big.contains_rect(r), "{r:?}");
+        // 図の上に空きが無ければ、枠の中
+        let r = hint_rect(rect(100.0, 100.0, 105.0, 105.0), room, size);
+        assert!(room.contains_rect(r), "{r:?}");
+    }
 
     /// 書き出しを止めるのは描く間だけ（既定は写せる）
     #[test]

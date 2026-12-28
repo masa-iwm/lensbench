@@ -114,8 +114,11 @@ pub(crate) fn settings(s: &System, path: &str) -> lensbench_core::Result<Value> 
     let mut fields = json!({
         "type": ft,
         "points": s.fields.iter().map(|f| [f.x, f.y]).collect::<Vec<_>>(),
-        "weights": s.fields.iter().map(|f| f.w).collect::<Vec<_>>(),
     });
+    // 全部 1 の重みは書かない（系の設定の欄が書き戻す形と同じ）
+    if s.fields.iter().any(|f| f.w != 1.0) {
+        fields["weights"] = json!(s.fields.iter().map(|f| f.w).collect::<Vec<_>>());
+    }
     // 条件の面は取り込みのブロックの面（物体面・像面は object・image）
     if let FieldType::Solve(c) = s.field_type {
         let at = |j: usize| surf_at(s, j);

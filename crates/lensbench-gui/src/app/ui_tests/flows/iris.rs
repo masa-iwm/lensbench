@@ -26,6 +26,7 @@ impl Drive {
 fn flow_iris_slider() {
     let mut d = Drive::new("iris", open(A0));
     d.add_analysis("Spot");
+    accept_cards(&mut d.h);
     let open_f = d.image_fno();
     let before = d.value_of("spot");
     let doc = d.app().c.d.doc.truth_ref().clone();
