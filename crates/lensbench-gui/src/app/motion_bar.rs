@@ -34,8 +34,9 @@ impl App {
                 for m in line {
                     let at = self.c.d.pos.at.thumb(m, state.as_deref());
                     let on = self.c.d.pos.at.chosen(&m.name).is_some();
+                    let placed = self.c.d.pos.at.placed(m, state.as_deref()).is_some();
                     let playing = (self.c.d.pos.play.as_ref()).is_some_and(|x| x.name == m.name);
-                    if let Some(a) = one(ui, w, m, (at, on), playing) {
+                    if let Some(a) = one(ui, w, m, (at, on, placed), playing) {
                         act = Some((m.name.clone(), a));
                     }
                 }
@@ -89,12 +90,12 @@ impl App {
     }
 }
 
-/// 幅 w の 1 本: 名前・再生・つまみ・位置の欄
+/// 幅 w の 1 本: 名前・再生・つまみ・位置の欄。placed でなければ、今のシステムは動きのどの位置でもない
 fn one(
     ui: &mut Ui,
     w: f32,
     m: &Motion,
-    (at, on): (position::At, bool),
+    (at, on, placed): (position::At, bool, bool),
     playing: bool,
 ) -> Option<Act> {
     let mut act = None;
@@ -140,7 +141,7 @@ fn one(
         (_, n, 0) => key(Key::Mark(n.signum()), n.abs()),
         (.., n) => key(Key::By(f64::from(n)), 1),
     }
-    if let Some(x) = field(ui, m, at, &title) {
+    if let Some(x) = field(ui, m, (at, placed), &title) {
         act = Some(Act::Put(x));
     }
     act
@@ -149,27 +150,40 @@ fn one(
 /// 数の欄で無限遠の代わりにする物体距離 [mm]（欄は有限の数だけを受ける）
 const FAR: f64 = 1e10;
 
-/// 位置の数の欄。打った値が表の範囲の外なら断る。無限遠は inf か ∞
-fn field(ui: &mut Ui, m: &Motion, at: position::At, title: &str) -> Option<position::At> {
+/// 位置の数の欄。打った値が表の範囲の外なら断る。無限遠は inf か ∞。
+/// placed でなければ数の代わりに「–」を見せる
+fn field(
+    ui: &mut Ui,
+    m: &Motion,
+    (at, placed): (position::At, bool),
+    title: &str,
+) -> Option<position::At> {
     let is_far = |x: f64| m.axis == MotionAxis::ObjectDistance && x >= 0.1 * FAR;
     let [a, b] = m.ends().map(|v| v.unwrap_or(FAR));
     let mut x = at.unwrap_or(FAR);
     let was = x;
     let unit = position::unit(m.axis);
-    ui.add(
+    // 打って決めた数（見せていない位置と同じ数を打っても、そこへ動かす）
+    let typed = std::cell::Cell::new(None);
+    let r = ui.add(
         Num::new(&mut x)
             .range(a.min(b)..=a.max(b))
-            .suffix(if is_far(was) { "" } else { unit })
+            .suffix(if is_far(was) || !placed { "" } else { unit })
             .max_decimals(4)
-            .custom_formatter(move |x, _| match is_far(x) {
-                true => "∞".into(),
-                false => lensbench_core::text::fmt_sig(x, 5),
+            .custom_formatter(move |x, _| match (placed, is_far(x)) {
+                (false, _) => position::NOWHERE.into(),
+                (true, true) => "∞".into(),
+                (true, false) => lensbench_core::text::fmt_sig(x, 5),
             })
-            .custom_parser(|t| match t.trim().to_lowercase().as_str() {
-                "∞" | "inf" | "infinity" => Some(FAR),
-                t => t.trim_end_matches(unit.trim()).trim().parse().ok(),
+            .custom_parser(|t| {
+                typed.set(match t.trim().to_lowercase().as_str() {
+                    "∞" | "inf" | "infinity" => Some(FAR),
+                    t => t.trim_end_matches(unit.trim()).trim().parse().ok(),
+                });
+                typed.get()
             }),
-    )
-    .accessible_name(format!("{title}: {}", position::axis_name(m.axis)));
-    (x != was).then(|| (!is_far(x)).then_some(x))
+    );
+    let same = !placed && !r.has_focus() && typed.get() == Some(x);
+    r.accessible_name(format!("{title}: {}", position::axis_name(m.axis)));
+    (x != was || same).then(|| (!is_far(x)).then_some(x))
 }

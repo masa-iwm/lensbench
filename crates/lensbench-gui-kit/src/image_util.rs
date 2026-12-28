@@ -235,13 +235,21 @@ const MENU: u8 = 2;
 
 /// ctx の今の窓の写しを頼む。頼んだメニューが消えてから [`shoot_window`] が写し、[`take_screenshot`] で受け取る
 pub fn request_screenshot(ctx: &egui::Context) {
-    let id = wanted_id(ctx.viewport_id());
+    let window = ctx.viewport_id();
+    let id = wanted_id(window);
     ctx.data_mut(|d| {
         // 待つのをやめた前の頼みの写しが遅れて届いていれば捨てる
         d.remove::<Shot>(shot_id());
         d.insert_temp(id, MENU);
+        d.insert_temp(shooting_id(window), true);
     });
     ctx.request_repaint();
+}
+
+/// 今の窓の写しを頼んで、まだ届いていないか。この間は、図の道具・案内を描かない（写り込む）
+pub fn shooting(ctx: &egui::Context) -> bool {
+    let id = shooting_id(ctx.viewport_id());
+    ctx.data(|d| d.get_temp(id).unwrap_or(false))
 }
 
 /// 今の窓の写しの頼みがあれば写す。どの窓でも、中身を全部描いた後に毎フレーム呼ぶ
@@ -270,7 +278,7 @@ pub fn shoot_window(ctx: &egui::Context) {
         }
         let img = std::sync::Arc::new(p.read_screen_rgba(info.screen_size_px));
         let ppp = info.pixels_per_point;
-        put(&c, Shot { img, ppp });
+        put(&c, window, Shot { img, ppp });
     };
     // ほかのどの層よりも後に塗る
     ctx.debug_painter().add(egui::PaintCallback {
@@ -282,11 +290,14 @@ pub fn shoot_window(ctx: &egui::Context) {
 /// 本体の窓の写しを置く（[`take_screenshot`] で受け取る）
 pub fn put_screenshot(ctx: &egui::Context, img: std::sync::Arc<egui::ColorImage>) {
     let ppp = ctx.pixels_per_point();
-    put(ctx, Shot { img, ppp });
+    put(ctx, egui::ViewportId::ROOT, Shot { img, ppp });
 }
 
-fn put(ctx: &egui::Context, s: Shot) {
-    ctx.data_mut(|d| d.insert_temp(shot_id(), s));
+fn put(ctx: &egui::Context, window: egui::ViewportId, s: Shot) {
+    ctx.data_mut(|d| {
+        d.remove::<bool>(shooting_id(window));
+        d.insert_temp(shot_id(), s)
+    });
     ctx.request_repaint_of(egui::ViewportId::ROOT);
 }
 
@@ -297,6 +308,11 @@ pub fn take_screenshot(ctx: &egui::Context) -> Option<Shot> {
 
 fn shot_id() -> egui::Id {
     egui::Id::unique("lensbench-screenshot")
+}
+
+/// 窓の写しを頼んでから届くまでの印
+fn shooting_id(window: egui::ViewportId) -> egui::Id {
+    egui::Id::unique(("lensbench-screenshot-shooting", window))
 }
 
 /// 窓の写しの頼み（値は待つフレームの数）

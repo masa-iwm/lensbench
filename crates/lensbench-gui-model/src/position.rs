@@ -67,6 +67,9 @@ pub fn axis_name(a: MotionAxis) -> &'static str {
     }
 }
 
+/// どの位置でもないとき（[`Positions::placed`] が None）に、欄に出す字
+pub const NOWHERE: &str = "–";
+
 /// 位置の字（単位つき）
 pub fn text(m: &Motion, at: At) -> String {
     match at {
@@ -240,16 +243,18 @@ impl Positions {
         self.iris.and(self.now.as_ref()).map(|i| i.f_number)
     }
 
-    /// 動き m のつまみの位置: 選んだ位置、無ければ状態 state の印、最後の位置、表の始めの順
+    /// 今のシステムが動き m のどこにあるか: 選んだ位置か、状態 state の印。どちらも無ければ None（値は動きと関わりがない）
+    pub fn placed(&self, m: &Motion, state: Option<&str>) -> Option<At> {
+        (self.chosen(&m.name)).or_else(|| m.mark_of(state?))
+    }
+
+    /// 動き m のつまみの位置: [`Positions::placed`]、無ければ最後の位置、表の始めの順
     pub fn thumb(&self, m: &Motion, state: Option<&str>) -> At {
         let last = || {
             let at = self.last.get(&m.name).copied();
             at.filter(|at| m.fraction(*at).is_some())
         };
-        (self.chosen(&m.name))
-            .or_else(|| m.mark_of(state?))
-            .or_else(last)
-            .unwrap_or(m.ends()[0])
+        self.placed(m, state).or_else(last).unwrap_or(m.ends()[0])
     }
 
     /// 動き name を位置 at にする。量がズームの位置で変わるフォーカスは、ズームの位置が決まっていなければ、つまみの位置に決める

@@ -100,6 +100,7 @@ fn positions_follow_the_state_and_bring_the_zoom_a_focus_needs() {
     let mut at = Positions::default();
     assert!(!at.follow_state(Some("tele")));
     assert_eq!(at.thumb(&z, Some("tele")), Some(40.0));
+    assert_eq!(at.placed(&z, Some("tele")), Some(Some(40.0)));
     at.put(&p, Some("tele"), "near", Some(800.0));
     assert_eq!(at.at(), json!({ "near": 800.0 }));
     at.put(&p, Some("tele"), "zoom", Some(15.0));
@@ -109,6 +110,8 @@ fn positions_follow_the_state_and_bring_the_zoom_a_focus_needs() {
         (at.thumb(&z, None), at.thumb(&f, None)),
         (Some(15.0), Some(800.0))
     );
+    // 印の無い状態のシステムは、どの位置でもない（つまみは最後の位置に残る）
+    assert_eq!((at.placed(&z, None), at.placed(&f, None)), (None, None));
     assert!(at.ends(&p).is_empty());
     at.put(&p, None, "near", None);
     assert_eq!(at.at(), json!({ "near": null, "zoom": 15.0 }));

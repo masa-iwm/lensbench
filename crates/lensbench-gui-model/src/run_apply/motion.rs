@@ -70,7 +70,7 @@ pub fn take(t: &Project, v: &Value) -> Result<(Vec<DocOp>, String), String> {
         &[&m.name, &m.marks.len(), &m.at.len()],
     )];
     let notes = v["notes"].as_array().into_iter().flatten();
-    said.extend(notes.filter_map(|n| n.as_str().map(str::to_string)));
+    said.extend(notes.filter_map(|n| n.as_str().map(lensbench_core::i18n::tr)));
     Ok((put(t, &m), said.join(" / ")))
 }
 

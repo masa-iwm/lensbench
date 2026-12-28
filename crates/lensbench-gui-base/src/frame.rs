@@ -251,6 +251,21 @@ impl WinPlace {
                     && y + bar <= s[3]
             })
     }
+
+    /// 窓を出す位置。つかめる所にあれば覚えた位置のまま。左上の角がどれかのモニタの上（縁から少し外まで）にあるのに
+    /// つかめないとき（画面の端で離した窓）は、そのモニタの中へ寄せる。もう無いモニタの窓は、本体の左上 `main` の上に
+    pub fn start(&self, screens: &[[f32; 4]], main: Option<[f32; 2]>) -> Option<[f32; 2]> {
+        const NEAR: f32 = 40.0;
+        let p = self.pos.filter(|_| !self.reachable(screens));
+        let Some([x, y]) = p else { return self.pos };
+        let on =
+            |s: &&[f32; 4]| (s[0] - NEAR..s[2]).contains(&x) && (s[1] - NEAR..s[3]).contains(&y);
+        if let Some(s) = screens.iter().find(on) {
+            let put = |v: f32, k: usize| v.min(s[k + 2] - self.size[k]).max(s[k]);
+            return Some([put(x, 0), put(y, 1)]);
+        }
+        main.map(|m| m.map(|v| v + 48.0)).or(self.pos)
+    }
 }
 
 /// 1 つの区画の見え方
@@ -636,6 +651,14 @@ mod tests {
         assert!(!at(100.0, -20.0).reachable(&one));
         assert!(!at(100.0, -100.0).reachable(&one));
         assert!(at(9999.0, 0.0).reachable(&[]));
+        // 端で離した窓は、その画面の中へ寄せる。無い画面の窓は本体の上
+        let start = |x, y, s: &[[f32; 4]]| at(x, y).start(s, Some([7.0, 0.0]));
+        assert_eq!(start(1865.0, 300.0, &one), Some([1220.0, 300.0]));
+        assert_eq!(start(1865.0, 1063.0, &one), Some([1220.0, 580.0]));
+        assert_eq!(start(300.0, -12.5, &one), Some([300.0, 0.0]));
+        assert_eq!(start(3800.0, 300.0, &two), Some([3140.0, 300.0]));
+        assert_eq!(start(2200.0, 100.0, &one), Some([55.0, 48.0]));
+        assert_eq!(start(1700.0, 300.0, &one), Some([1700.0, 300.0]));
         let os = WinPlace {
             pos: None,
             size: [700.0, 500.0],

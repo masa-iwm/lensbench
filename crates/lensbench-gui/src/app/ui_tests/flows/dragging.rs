@@ -43,7 +43,7 @@ impl Drive {
     }
 
     /// 表のセル label に見えている字（同じ名前のセルは [`Drive::press_cell`] と同じ方）
-    fn cell_value(&self, label: &str) -> String {
+    pub(super) fn cell_value(&self, label: &str) -> String {
         let l = label.to_string();
         let n = self
             .h

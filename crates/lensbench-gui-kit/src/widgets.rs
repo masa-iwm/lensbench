@@ -304,7 +304,7 @@ fn tool_tip(t: Tool) -> &'static str {
 pub fn paint_zoom_tools(ui: &Ui, resp: &Response) {
     // 図の画像を写す間（印刷の間は操作を止めてある）は道具・案内を描かない
     let shot = fig_nav::pending_shot(ui.ctx()).is_some_and(|s| s.fig == resp.id);
-    if shot || !ui.is_enabled() {
+    if shot || crate::image_util::shooting(ui.ctx()) || !ui.is_enabled() {
         return;
     }
     fig_nav::paint_hint(ui, resp);

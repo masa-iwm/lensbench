@@ -112,6 +112,16 @@ fn an_added_state_gives_the_results_of_the_motions() {
     assert_eq!(d.app().c.d.doc.gui_view().shown(), Some(s.name.as_str()));
     assert_eq!(s.system["object_distance"], 800.0);
     near(&d.value_of("spot"), &slid, "state");
+    // 元に戻すと基本のシステム。どの位置でもないので、欄は動かした位置の数を見せない。同じ数を打てば、そこへ動く
+    d.press("Undo");
+    d.settle_rest();
+    assert_eq!(engine_at(), json!({}));
+    let field = "Zoom: Focal length";
+    assert_eq!(d.cell_value(field), "–");
+    d.type_into(field, 0, "30");
+    d.settle_rest();
+    assert_eq!(engine_at(), json!({ "zoom": 30.0 }));
+    assert_eq!(d.cell_value(field), "30 mm");
     // 無限遠は ∞ と打てる
     d.type_into("Focus: Object distance", 0, "∞");
     d.settle_rest();

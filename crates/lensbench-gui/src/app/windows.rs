@@ -201,11 +201,7 @@ impl Wins {
             self.reopened.insert(key, 0);
         }
         let init = *self.init.entry(key).or_insert_with(|| {
-            // もう無いモニタに置いてあった窓は、本体の上に
-            let pos = match main {
-                Some(m) if !place.reachable(screens) => Some([m.x + 48.0, m.y + 48.0]),
-                _ => place.pos,
-            };
+            let pos = place.start(screens, main.map(Into::into));
             WinPlace { pos, ..place }
         });
         if ctx.embed_viewports() {

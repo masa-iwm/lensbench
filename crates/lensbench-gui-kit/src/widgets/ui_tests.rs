@@ -315,6 +315,39 @@ fn left_drag(
     out
 }
 
+/// 窓の写しを頼んでから届くまでは、図を指していても道具を描かない（パネルの「画像で保存」に写り込む）
+#[test]
+fn zoom_tools_are_not_in_the_shot() {
+    let ctx = egui::Context::default();
+    let frame = |ask: bool| {
+        let raw = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(400.0, 400.0))),
+            events: vec![Event::PointerMoved(Pos2::new(150.0, 150.0))],
+            ..Default::default()
+        };
+        let out = ctx.run_ui(raw, |root| {
+            egui::CentralPanel::default().show(root, |ui| {
+                let size = egui::vec2(300.0, 300.0);
+                let (_, resp) = ui.allocate_exact_size(size, Sense::click_and_drag());
+                super::pan_zoom(ui, &resp, super::NavOpts::FIGURE);
+                super::paint_zoom_tools(ui, &resp);
+                if ask {
+                    crate::image_util::request_screenshot(ui.ctx());
+                }
+            });
+        });
+        let is_text = |s: &egui::epaint::ClippedShape| matches!(s.shape, egui::Shape::Text(_));
+        out.shapes.iter().any(is_text)
+    };
+    frame(false);
+    assert!(frame(false));
+    frame(true);
+    assert!((0..5).all(|_| !frame(false)));
+    let img = egui::ColorImage::filled([4, 4], egui::Color32::WHITE);
+    crate::image_util::put_screenshot(&ctx, std::sync::Arc::new(img));
+    assert!(frame(false));
+}
+
 /// 囲んで拡大: Ctrl＋左ドラッグ・「囲んで拡大」の後の左ドラッグは、囲んだ所を図いっぱいに広げる（途中は移動しない）。
 /// 右上の＋・－は図の中心で 1 段ずつ、「全体」は全体表示
 #[test]
