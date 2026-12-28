@@ -37,7 +37,8 @@ fn heights_per_slope(s: &lensbench_core::system::System) -> Value {
     let of = |x: f64| x.is_finite().then_some(x);
     json!({
         "object": of(slope).filter(|_| !s.infinite()),
-        "image": of(slope * s.paraxial().chief_parimage_per_unit),
+        // f tan θ でない射影では、近軸像高は傾きに比例しない
+        "image": of(slope * s.paraxial().chief_parimage_per_unit).filter(|_| s.projection.is_tan()),
     })
 }
 

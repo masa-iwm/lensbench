@@ -88,6 +88,33 @@ fn vig_interp_sets_the_system() {
     assert_eq!(s.vig_interp, VigInterp::OpticStudio);
 }
 
+/// 射影方式はシステムに 1 つ: 展開した系とシステムファイルに入り、状態では変えられない
+#[test]
+fn projection_sets_the_system_and_is_the_same_in_every_state() {
+    use lensbench_core::projection::Projection;
+    let blocks =
+        r#"[{"type": "import", "source": {"file": {"path": "A0/system.zmx"}}, "stop": 4}]"#;
+    assert_eq!(project(blocks).projection, Projection::Tan);
+    let parse = |more: &str| {
+        let txt = format!("{{ {HEAD} \"projection\": \"theta\", {more} \"blocks\": {blocks} }}");
+        Project::from_json(&txt)
+    };
+    let s = expand(&parse("").unwrap(), &env(), &ExpandOpts::default()).unwrap();
+    assert_eq!(s.system.projection, Projection::Theta);
+    let t = lensbench_project::sysfile::to_string(&s.system).unwrap();
+    let dirs = [root().join("tests/glass")];
+    let back = lensbench_project::sysfile::from_str_with(&t, &dirs)
+        .unwrap()
+        .0;
+    assert_eq!(back.projection, Projection::Theta);
+    let e = parse(r#""states": [{"name": "A", "system": {"projection": "sin"}}],"#);
+    let e = e.unwrap_err().to_string();
+    assert!(
+        e.contains("system value projection can't be changed"),
+        "{e}"
+    );
+}
+
 #[test]
 fn a_zmx_range_keeps_only_the_air_right_after_it() {
     // A0 の面 1〜2（1 枚目の玉）: 玉の後ろの空気 5.8 だけが付き、範囲の外の空気は足さない

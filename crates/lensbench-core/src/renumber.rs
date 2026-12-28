@@ -48,6 +48,7 @@ impl Prescription {
             afocal: _,
             afocal_unit: _,
             vig_interp: _,
+            projection: _,
             floating_clip: _,
             mech_clip: _,
             field_wave: _,

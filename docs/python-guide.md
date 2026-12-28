@@ -73,7 +73,7 @@ j = s.trace(2, px, py, waves=[1], pol=True)["jones"]       # (光線, 2, 2) comp
 - コンフィグをまとめて: `cs = lb.System.load_configs("x.zmx", configs=None)`（省くと全コンフィグ、ファイルは 1 回だけ読む）→
   `lb.trace_many(cs, None, px, py, object=物点)` で同じ物点・同じ瞳のグリッドで全コンフィグを一度に追跡（絞りの径の切替 APMX・APER などもコンフィグどおり）
 - システムの値: `s.surface_count`（物体面・像面を含む面の数）、`s.primary`（主波長の番号、1 始まり）、`s.infinite`（物体が無限遠か）、`s.hxhy(i)`（視野 i の正規化視野 (hx, hy)）、
-  `s.weights`（波長のウェイト）、`s.aiming`（光線のエイミング `"off"`・`"paraxial"`・`"real"`）、`s.floating_clip`（半径を固定した面の外の光線をケラレさせるか。
+  `s.weights`（波長のウェイト）、`s.aiming`（光線のエイミング `"off"`・`"paraxial"`・`"real"`）、`s.projection`（視野の近軸像高の射影方式。`"tan"`・`"theta"` など、[プロジェクトファイル](project-file.md)と同じ形。代入しても視野の値は変えない）、`s.floating_clip`（半径を固定した面の外の光線をケラレさせるか。
   デフォルトは True で、代入で変えられる）、`s.config_count`・`s.active_config`（状態の数と今の状態、1 始まり）。
   警告は `s.dispersion_warnings()`（分散式の有効な範囲の外の波長で屈折率を求めた材料）と `s.macro_warnings()`（解かずに保存の値のままにした ZPL マクロのソルブと、その理由）
 - 編集の続き: `s.remove_config_row("5.t")`（状態の表の行を外す。システムの値はそのまま）、`s.set_unit_pivot("G", (0, 0, 1))`（レンズ・群の回転の中心を変える）

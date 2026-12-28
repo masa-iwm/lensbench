@@ -140,6 +140,10 @@ fn flat(s: &System) -> Result<System> {
     if t.units.iter().any(|u| u.moved()) {
         t = t.flatten_units()?;
     }
+    // f tan θ でない射影の近軸像高の視野は、系ごとに角度へ直す（焦点距離が違えば角度も違い、視野の行になる）
+    if let Some((a, _)) = t.projected_fields_as_angles()? {
+        t = a;
+    }
     let mut t = t.without_place_returns()?.into_prescription();
     t.mechanics.clear();
     t.units.clear();

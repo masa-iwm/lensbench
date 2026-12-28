@@ -8,7 +8,7 @@ pub struct FieldValues {
     pub angle: Option<[f64; 2]>,
     /// 物体高 [mm]。無限遠の物体には無い
     pub object_height: Option<[f64; 2]>,
-    /// 近軸像高 [mm]。90° 以上の角度には無い
+    /// 近軸像高 [mm]。射影方式（[`Prescription::projection`]）で表せない角度（f tan θ なら 90° 以上）には無い
     pub paraxial_image_height: Option<[f64; 2]>,
     /// 実像高 [mm]: 実光線の主光線の、像面での位置。像面まで届かなければ無い。その実像高が別の主光線に解けるとき（角度を増やすと
     /// 像高が下がる視野。同じ像高の主光線が 2 本ある）と、解けないときも無い
@@ -68,24 +68,25 @@ fn same(a: ObjSpec, b: ObjSpec) -> bool {
 }
 
 impl System {
+    /// 物体の指定 spec の主光線の角度 [°]（有限の物体では入射瞳の中心から見た角）
+    pub(super) fn spec_angles(&self, spec: ObjSpec) -> [f64; 2] {
+        match spec {
+            ObjSpec::Dir(d) => angles(d),
+            ObjSpec::Point(p) => {
+                let l = -(self.surfaces[0].t + self.paraxial().enpp);
+                p.map(|a| (a / l).atan().to_degrees())
+            }
+        }
+    }
+
     /// 視野の値 (x, y)（この系の視野の種類）と同じ主光線の、種類ごとの値。その種類に変えた系でこの値を使うと、同じ視野になる
     pub fn field_in_kinds(&self, x: f64, y: f64) -> FieldValues {
         let mut v = FieldValues::default();
         if let Ok(spec) = self.object_spec_abs(x, y) {
-            let par = self.paraxial();
-            let h1 = par.chief_parimage_per_unit;
-            match spec {
-                ObjSpec::Dir(d) => {
-                    v.angle = Some(angles(d));
-                    v.paraxial_image_height =
-                        (d[2] > 1e-15).then(|| [d[0] / d[2] * h1, d[1] / d[2] * h1]);
-                }
-                ObjSpec::Point(p) => {
-                    let l = -(self.surfaces[0].t + par.enpp);
-                    v.angle = (!self.telecentric).then(|| p.map(|a| (a / l).atan().to_degrees()));
-                    v.object_height = Some(p);
-                    v.paraxial_image_height = Some(p.map(|a| a * h1));
-                }
+            v.paraxial_image_height = self.projected_height(spec);
+            v.angle = (!self.telecentric).then(|| self.spec_angles(spec));
+            if let ObjSpec::Point(p) = spec {
+                v.object_height = Some(p);
             }
             let wave = self.field_wave.unwrap_or(self.primary);
             let at = FieldCond::Position { surf: self.image() };

@@ -488,6 +488,7 @@ pub const SYSTEM_KEYS: &[&str] = &[
     "fields",
     "field_type",
     "field_norm",
+    "projection",
     "aperture",
     "telecentric",
     "aiming",
@@ -520,6 +521,7 @@ pub fn system_data(s: &System) -> lensbench_core::Result<Value> {
                 // 既定（ける）は系ファイルに書かない（floating_clip・mech_clip）
                 (None, "floating_clip") => Some((k.to_string(), Value::Bool(true))),
                 (None, "mech_clip") => Some((k.to_string(), Value::Bool(true))),
+                (None, "projection") => Some((k.to_string(), Value::String("tan".into()))),
                 (None, "apodization") => Some((k.to_string(), Value::String("uniform".into()))),
                 (None, "aim_pupil" | "input_pol") => Some((k.to_string(), serde_json::json!({}))),
                 _ => None,

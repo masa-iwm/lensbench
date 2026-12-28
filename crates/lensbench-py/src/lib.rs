@@ -744,6 +744,29 @@ impl PySystem {
         }
     }
 
+    /// Projection: the relation between the field angle θ and the ideal image height, which fields given by paraxial image height follow.
+    /// "tan" (f tan θ, default), "theta" (f θ), "sin", "equisolid", "stereographic",
+    /// {"poly": [c1, c2, ...]} (f (θ + c1 θ³ + c2 θ⁵ + ...)) or {"table": {"theta_deg": [...], "ratio": [...]}} (h/f).
+    /// Setting it keeps the field values, so the chief rays of paraxial image height fields change
+    #[getter]
+    fn projection<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        let v =
+            serde_json::to_value(&self.sys().projection).map_err(|e| value_err(e.to_string()))?;
+        crate::pyjson::to_py(py, &v)
+    }
+
+    #[setter]
+    fn set_projection(&self, projection: Bound<'_, PyAny>) -> PyResult<()> {
+        let v = crate::ext::py_to_json(&projection)?;
+        let p = serde_json::from_value(v).map_err(|e| value_err(e.to_string()))?;
+        self.mutate(|s| {
+            s.edit_raw(|r| {
+                r.projection = p;
+                Ok(())
+            })
+        })
+    }
+
     /// Whether rays outside floating apertures (surfaces with fixed semi-diameters, FLAP in .zmx) are vignetted (default True, as in OpticStudio).
     /// Set False to compare with the older model that doesn't vignette at semi-diameters
     #[getter]

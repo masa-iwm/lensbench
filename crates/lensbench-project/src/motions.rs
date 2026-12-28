@@ -11,8 +11,8 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use crate::model::{find_node_mut, NodeMut, STATE_FIXED, STATE_FIXED_SYSTEM};
-use crate::state_picks::{owner_value, patch, value_of, PickedFace};
+use crate::model::{find_node_mut, NodeMut, STATE_FIXED};
+use crate::state_picks::{owner_value, patch, value_of, PickedFace, STATE_FIXED_SYSTEM};
 use crate::value_at::ValueAt;
 use crate::{Block, Project};
 

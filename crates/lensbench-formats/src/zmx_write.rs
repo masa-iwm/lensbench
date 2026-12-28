@@ -273,6 +273,9 @@ pub(crate) fn write_as(s: &System, coat_file: &str) -> Result<String> {
         f.configs = None;
         return write_as(&f.build_raw()?, coat_file);
     }
+    if let Some((a, _)) = s.projected_fields_as_angles()? {
+        return write_as(&a, coat_file);
+    }
     // 偏心・傾けた範囲の戻りは、値の座標ブレークで書く
     let s = &s.without_place_returns()?;
     let mut o = write_header(s, coat_file)?;
@@ -1029,6 +1032,11 @@ pub fn save_with_merit(
                 "the merit function was not written to the .zmx (moving lenses or groups or the apertures of mechanical parts renumber the surfaces)"
                     .into(),
             );
+        } else if projected_fields(s) {
+            notes.push(
+                "the merit function was not written to the .zmx (its normalized fields change when the fields are written as angles)"
+                    .into(),
+            );
         } else {
             // マルチコンフィグの表を書けない系（表の無い系・書けない構成の量）では、構成 2 以降の行（最初の CONF n > 1 から後）を書かない
             let has_mce = txt.starts_with("MNUM ") || txt.contains("\r\nMNUM ");
@@ -1077,6 +1085,11 @@ pub fn insert_merit(txt: &str, rows: &[crate::zmx::merit::MeritRow]) -> String {
 
 /// [`write_notes`] の最後の案内
 const KEEP_ALL: &str = "write a system file (.json) to keep everything";
+
+/// f tan θ でない射影の近軸像高の視野か（角度の視野に直して書く）
+fn projected_fields(s: &System) -> bool {
+    s.field_type == FieldType::ParH && !s.projection.is_tan()
+}
 
 /// .zmx に書くと落ちる・変わるもの（以前は黙って落としていた）。空なら系の全部を書ける。欠けなく残すなら系ファイル（.json）
 pub fn write_notes(s: &System) -> Vec<String> {
@@ -1135,6 +1148,28 @@ pub fn write_notes(s: &System) -> Vec<String> {
                 .to_string(),
         );
     }
+    if projected_fields(s) {
+        out.push(format!(
+            "the paraxial image height fields (projection {}) were written as angle fields with the same chief rays (OpticStudio has only f tan θ)",
+            s.projection.formula()
+        ));
+        if let Ok(Some((_, off))) = s.projected_fields_as_angles() {
+            if !off.is_empty() {
+                out.push(format!(
+                    "the chief ray and macro solves of surfaces {} were written as values (they depend on the field values, which were changed to angles)",
+                    off.iter().map(|k| k.to_string()).collect::<Vec<_>>().join(", ")
+                ));
+            }
+        }
+        if s.configs.is_some() {
+            out.push("the multi-configuration table was not written (the angles of the fields differ between the configurations)".to_string());
+        }
+    } else if !s.projection.is_tan() {
+        out.push(format!(
+            "the projection {} can't be written to .zmx (OpticStudio has only f tan θ)",
+            s.projection.formula()
+        ));
+    }
     // 利用者の材料（拡張の表のモデル）は名前だけ書く。OpticStudio のカタログには無い
     let user: std::collections::BTreeSet<String> = s
         .surfaces
@@ -1152,7 +1187,9 @@ pub fn write_notes(s: &System) -> Vec<String> {
             user.into_iter().collect::<Vec<_>>().join(", ")
         ));
     }
-    out.extend(config_notes(s));
+    if !projected_fields(s) {
+        out.extend(config_notes(s));
+    }
     if !out.is_empty() {
         out.push(KEEP_ALL.to_string());
     }

@@ -39,6 +39,7 @@ mod pickups;
 mod polarization;
 mod pop;
 mod pop_os;
+mod projection;
 mod pupil_cache;
 mod pupil_spread;
 mod record_sel;

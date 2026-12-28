@@ -1502,6 +1502,17 @@ class System:
     def primary(self) -> int:
         """Primary wavelength number (from 1)"""
 
+    @property
+    def projection(self) -> Any:
+        """Projection: the relation between the field angle θ and the ideal image height, which fields given by paraxial image height follow.
+        "tan" (f tan θ, default), "theta" (f θ), "sin", "equisolid", "stereographic",
+        {"poly": [c1, c2, ...]} (f (θ + c1 θ³ + c2 θ⁵ + ...)) or {"table": {"theta_deg": [...], "ratio": [...]}} (h/f).
+        Setting it keeps the field values, so the chief rays of paraxial image height fields change
+        """
+
+    @projection.setter
+    def projection(self, value: Any) -> None: ...
+
     def psf(self, field: int | None = None, wave: int | None = None, huygens: bool = False, pupil: int | None = None, image: int = 128, pixel: float | None = None, exact: bool = False, device: Literal["auto", "cpu", "gpu"] = "auto", plane: Literal["image", "chief"] = "image", polarization: bool = False, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
         """Diffraction PSF (DFT of the pupil function). Intensity is 1 at the center of the same pupil without aberrations. Polychromatic if wave is omitted
 

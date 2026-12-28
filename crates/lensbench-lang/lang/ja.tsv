@@ -855,6 +855,16 @@ the number of rings must be 1 or more	リング数は 1 以上
 too few surfaces ({})	面が少なすぎます（{}）
 object-space telecentric with an object at infinity	無限遠物体で物体側テレセントリック
 ray aiming with object-space telecentric	物体側テレセントリックで光線エイミング
+projection {} with object-space telecentric: there is no field angle (only f tan θ can be used)	物体側テレセントリックで射影方式 {}: 画角が無いので f tan θ だけが使えます
+projection poly: the coefficients must be finite	射影方式の poly: 係数は有限の値に
+projection table: it must start at θ = 0, h/f = 0 and end at 180° or below	射影方式の table: θ = 0・h/f = 0 から始まり、180° 以下で終わる表に
+projection table: ratio must be ascending	射影方式の table: ratio は増える順に
+projection table: theta_deg and ratio need 2 or more finite values of the same length, with theta_deg ascending	射影方式の table: theta_deg と ratio は同じ数の 2 つ以上の有限の値で、theta_deg は増える順に
+paraxial image height with projection {}: the system has no finite focal length	射影方式 {} の近軸像高: システムの焦点距離が有限でありません
+paraxial image height {h} mm: projection {} reaches at most {} mm	近軸像高 {h} mm: 射影方式 {} で表せるのは {} mm まで
+paraxial image height {h} mm must be finite	近軸像高 {h} mm は有限の値に
+paraxial image height {h} mm: the field angle ({}°) must be below 90° with an object at a finite distance	近軸像高 {h} mm: 有限の距離の物体では画角（{}°）は 90° 未満に
+the paraxial chief ray of image height {h} mm needs a field angle below 90 degrees	像高 {h} mm の近軸主光線には 90° 未満の画角が必要です
 object height field with an object at infinity	無限遠物体で物体高の視野
 object-space telecentric needs an object-space NA or cone angle aperture	物体側テレセントリックには物体側 NA かコーン角の絞りが必要です
 object-space NA {v} must be less than the index of the object space ({n})	物体側 NA {v} は物体空間の屈折率（{n}）より小さくしてください
@@ -2194,6 +2204,12 @@ pickups and solves of surfaces {} were written as values (they depend on surface
 the bore end {} of mechanical part {} was not written (it lies on the vertex of a surface that crosses its plane)	穴の端 {}（機構部品 {}）は書きませんでした（端の平面を横切る面の頂点の上にあります）
 the closed section of mechanical part {} was not written (a surface gap crosses it at an angle to the part axis)	機構部品 {} の閉じた壁は書きませんでした（面の間隔が部品の軸に斜めに横切ります）
 user-defined materials ({}) were written by name only; OpticStudio has no catalog for them	ユーザー定義の材料（{}）は名前だけ書きました。OpticStudio にはそのカタログがありません
+the paraxial image height fields (projection {}) were written as angle fields with the same chief rays (OpticStudio has only f tan θ)	近軸像高の視野（射影方式 {}）は、同じ主光線の角度の視野に直して書きました（OpticStudio は f tan θ だけ）
+the chief ray and macro solves of surfaces {} were written as values (they depend on the field values, which were changed to angles)	面 {} の主光線・マクロのソルブは値にして書きました（視野の値で決まるソルブで、視野を角度に直したため）
+the multi-configuration table was not written (the angles of the fields differ between the configurations)	マルチコンフィグの表は書きませんでした（視野の角度がコンフィグごとに違います）
+the projection {} can't be written to .zmx (OpticStudio has only f tan θ)	射影方式 {} は .zmx に書けません（OpticStudio は f tan θ だけ）
+the merit function was not written to the .zmx (its normalized fields change when the fields are written as angles)	メリットファンクションは .zmx に書きませんでした（視野を角度に直すと、正規化視野の値が変わります）
+Seidel coefficients need a paraxial chief ray: the largest field is at 90 degrees or more, or the projection does not reach its image height	ザイデル係数には近軸主光線が必要です。最大の視野が 90° 以上か、射影方式で表せない像高です
 the setting that floating apertures don't clip (floating_clip: false) can't be written to .zmx (they clip when read back)	浮動開口でケラレない設定（floating_clip: false）は .zmx に書けません（再読み込みするとケラレます）
 write a system file (.json) to keep everything	欠けなく残すならシステムファイル（.json）に書いてください
 the edge of surface {j} (radius {semi:.3}) hits the wall of {} by {worst:.3} mm	面 {j} の縁（クリア半径 {semi:.3}）が {} の壁に {worst:.3} mm 当たります

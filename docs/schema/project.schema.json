@@ -4347,6 +4347,93 @@
         }
       ]
     },
+    "Projection": {
+      "description": "射影方式。JSON は `\"tan\"`・`\"theta\"`・`\"sin\"`・`\"equisolid\"`・`\"stereographic\"`・`{\"poly\": [c₁, c₂, …]}`・\n`{\"table\": {\"theta_deg\": […], \"ratio\": […]}}`",
+      "oneOf": [
+        {
+          "const": "tan",
+          "description": "h = f tan θ（中心射影。90° まで）",
+          "type": "string"
+        },
+        {
+          "const": "theta",
+          "description": "h = f θ（等距離射影）",
+          "type": "string"
+        },
+        {
+          "const": "sin",
+          "description": "h = f sin θ（正射影。90° まで）",
+          "type": "string"
+        },
+        {
+          "const": "equisolid",
+          "description": "h = 2 f sin(θ/2)（等立体角射影）",
+          "type": "string"
+        },
+        {
+          "const": "stereographic",
+          "description": "h = 2 f tan(θ/2)（立体射影）",
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "description": "h = f (θ + c₁ θ³ + c₂ θ⁵ + …)（θ は rad）の c₁, c₂, …",
+          "properties": {
+            "poly": {
+              "items": {
+                "format": "double",
+                "type": "number"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "poly"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "h/f の表",
+          "properties": {
+            "table": {
+              "$ref": "#/$defs/ProjectionTable"
+            }
+          },
+          "required": [
+            "table"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "ProjectionTable": {
+      "additionalProperties": false,
+      "description": "[`ProjectionTable`] の書き出しの形",
+      "properties": {
+        "ratio": {
+          "description": "像高と焦点距離の比 h/f（0 から増える）",
+          "items": {
+            "format": "double",
+            "type": "number"
+          },
+          "type": "array"
+        },
+        "theta_deg": {
+          "description": "画角 [deg]（0 から増える）",
+          "items": {
+            "format": "double",
+            "type": "number"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "theta_deg",
+        "ratio"
+      ],
+      "type": "object"
+    },
     "Qe": {
       "anyOf": [
         {
@@ -8478,6 +8565,11 @@
       "format": "uint",
       "minimum": 0,
       "type": "integer"
+    },
+    "projection": {
+      "$ref": "#/$defs/Projection",
+      "default": "tan",
+      "description": "射影方式: 画角 θ と理想の像高の関係（`\"tan\"`（f tan θ、省略の値）・`\"theta\"`（f θ）・`\"sin\"`・`\"equisolid\"`・\n`\"stereographic\"`・`{\"poly\": [c₁, …]}`・`{\"table\": {\"theta_deg\": […], \"ratio\": […]}}`）。視野の近軸像高が従う。状態では変えられない"
     },
     "ranges": {
       "description": "動かす量（状態が `set` する値）の範囲（[`crate::ranges::Range`]）。展開には使わず、範囲の確かめ（`range-check`）と\n最適化・ズームの変数の既定の範囲に使う",

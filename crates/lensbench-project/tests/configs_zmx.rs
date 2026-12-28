@@ -403,3 +403,98 @@ fn blocks_after_a_mirror_going_back_in_a_branch_are_refused() {
     let e = Project::from_json(&v.to_string()).unwrap_err().to_string();
     assert!(e.contains("mirror M_REF"), "{e}");
 }
+
+/// f tan θ でない射影の近軸像高の視野は、状態ごとに同じ主光線の角度へ直して書く（焦点距離の違うズームでは角度も状態ごとに
+/// 違う）。注意にそう書き、1 つの系でもマルチコンフィグでも読み戻すと同じ光線になる
+#[test]
+fn projected_image_heights_are_written_as_angles() {
+    let mut p = project("P17_zoom_three_groups.json");
+    p.projection = lensbench_core::projection::Projection::Theta;
+    p.fields.kind = lensbench_core::system::FieldKind::ParaxialImageHeight;
+    p.fields.points = vec![[0.0, 0.0], [0.0, 3.0], [2.0, -1.0]];
+    let names: Vec<String> = p.state_names().iter().map(|x| x.to_string()).collect();
+    assert!(names.len() >= 2);
+    let ss: Vec<System> = names
+        .iter()
+        .map(|n| {
+            let q = p.with_state(n).unwrap();
+            expand(&q, &env(), &ExpandOpts::default()).unwrap().system
+        })
+        .collect();
+    let f = |s: &System| s.image_height_per_slope().abs();
+    let last = ss.len() - 1;
+    assert!((f(&ss[0]) / f(&ss[last]) - 1.0).abs() > 0.1, "not a zoom");
+    round_trip(&ss, &names, "projection");
+    round_trip(&ss[..1], &names[..1], "projection1");
+    let angle = |s: &System| {
+        let (a, off) = s.projected_fields_as_angles().unwrap().unwrap();
+        assert!(off.is_empty());
+        a.fields[1].y
+    };
+    assert!((angle(&ss[0]) / angle(&ss[last]) - 1.0).abs() > 0.1);
+    let notes = zmx_write::write_notes(&ss[0]).join("\n");
+    assert!(
+        notes.contains("(projection f θ) were written as angle fields"),
+        "{notes}"
+    );
+    // 角度の視野なら値はそのままで、射影方式だけ書けないと知らせる
+    p.fields.kind = lensbench_core::system::FieldKind::Angle;
+    let s = expand(&p, &env(), &ExpandOpts::default()).unwrap().system;
+    let notes = zmx_write::write_notes(&s).join("\n");
+    assert!(
+        notes.contains("the projection f θ can't be written"),
+        "{notes}"
+    );
+}
+
+/// 角度の視野に直すと正規化視野 1 の画角が変わる斜めの視野では、近軸主光線のソルブを値にして書く（残すと、読み戻したときに
+/// 別の主光線で解き直して間隔が変わる）。y 軸の上の視野では変わらないので残す
+#[test]
+fn chief_ray_solves_of_projected_fields_keep_the_surfaces() {
+    use lensbench_core::projection::Projection;
+    use lensbench_core::solves::{Solve, SolveKind};
+    use lensbench_core::system::{Field, FieldType};
+    let opt = zmx::LoadOptions {
+        catalog_dirs: vec![root().join("tests/glass")],
+        ..Default::default()
+    };
+    let base = zmx::load_with(&root().join("tests/refs/A4/system.zmx"), &opt).unwrap();
+    let with = |p: Projection, xy: [f64; 2], height: f64| {
+        let mut s = base.clone();
+        s.edit(|r| {
+            r.projection = p;
+            r.field_type = FieldType::ParH;
+            r.fields = vec![Field::xy(0.0, 0.0), Field::xy(xy[0], xy[1])];
+            r.solves = vec![Solve {
+                surf: 7,
+                kind: SolveKind::ChiefHeight { height },
+            }];
+            Ok(())
+        })
+        .unwrap();
+        s
+    };
+    let note = |s: &System| {
+        zmx_write::write_notes(s)
+            .iter()
+            .any(|n| n.contains("solves of surfaces 7 were written as values"))
+    };
+    for p in [Projection::Theta, Projection::Stereographic] {
+        for (xy, fixed) in [
+            ([0.0, 12.0], false),
+            ([9.0, 12.0], true),
+            ([-15.0, 15.0], true),
+        ] {
+            let s = with(p.clone(), xy, 3.0);
+            let txt = zmx_write::write(&s).unwrap();
+            let back = zmx::build(&zmx::parse_text(&txt).unwrap(), &opt, &[], None).unwrap();
+            let what = format!("{} {xy:?}", p.formula());
+            same_trace(&s, &back, 1e-9, &what);
+            assert_eq!(back.solves.is_empty(), fixed, "{what}");
+            assert_eq!(note(&s), fixed, "{what}");
+            // 状態をまとめて書くとき（状態で条件の値が違う）も同じ
+            let two = [s, with(p.clone(), xy, 2.0)];
+            round_trip(&two, &["a".into(), "b".into()], "chief");
+        }
+    }
+}

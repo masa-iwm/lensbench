@@ -111,6 +111,7 @@ fn same_non_blocks(a: &Project, b: &Project) -> bool {
         input_pol,
         glass_template,
         vig_interp,
+        projection,
         blocks: _,
         states,
         path,
@@ -162,6 +163,7 @@ fn same_non_blocks(a: &Project, b: &Project) -> bool {
         && input_pol == &b.input_pol
         && glass_template == &b.glass_template
         && vig_interp == &b.vig_interp
+        && projection == &b.projection
         && states == &b.states
         && path == &b.path
         && beams == &b.beams

@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::quantity::Angle;
+use crate::solves::{Solve, SolveKind};
 
 /// 角度の視野 (x, y) [°] の光の向き: tan の比 (tan x, tan y, 1) を cos x·cos y 倍してから規格化する（90° でも有限で、90° を
 /// 超えると光は物体側の後ろから来る = 方向余弦 n < 0。OpticStudio と同じ）。x・y とも 90° のときだけ向きが決まらない
@@ -172,7 +173,7 @@ impl System {
     }
 
     /// 視野の値 (x, y)（視野の種類の単位、正規化しない）の物体の指定
-    pub(super) fn object_spec_abs(&self, x: f64, y: f64) -> Result<ObjSpec> {
+    pub(crate) fn object_spec_abs(&self, x: f64, y: f64) -> Result<ObjSpec> {
         let par = self.paraxial();
         let (tx, ty) = match self.field_type {
             FieldType::RealH => {
@@ -180,6 +181,7 @@ impl System {
             }
             FieldType::Solve(c) => return self.cond_spec(c, x, y),
             FieldType::Angle => (Angle::from_deg(x).tan(), Angle::from_deg(y).tan()),
+            FieldType::ParH if !self.projection.is_tan() => return self.projected_spec(x, y),
             FieldType::ParH => {
                 let h1 = par.chief_parimage_per_unit;
                 if self.infinite() {
@@ -198,6 +200,160 @@ impl System {
         }
         let l = self.surfaces[0].t + par.enpp;
         Ok(ObjSpec::Point([-l * tx, -l * ty]))
+    }
+
+    /// 物体空間の傾き（tan）1 の近軸主光線の近軸像高 [mm]（射影方式の f。符号は近軸主光線の倍率のまま）
+    pub fn image_height_per_slope(&self) -> f64 {
+        let par = self.paraxial();
+        if self.infinite() {
+            par.chief_parimage_per_unit
+        } else {
+            -(self.surfaces[0].t + par.enpp) * par.chief_parimage_per_unit
+        }
+    }
+
+    /// 近軸像高 h [mm]（半径、0 以上）の画角 [rad]
+    pub fn projected_angle(&self, h: f64) -> Result<f64> {
+        let (p, f) = (&self.projection, self.image_height_per_slope().abs());
+        if !f.is_finite() || f == 0.0 {
+            invalid!(
+                "paraxial image height with projection {}: the system has no finite focal length",
+                p.formula()
+            );
+        }
+        match (p.angle(h / f), p.max_ratio()) {
+            (Some(t), _) => Ok(t),
+            (None, Some(m)) => invalid!(
+                "paraxial image height {h} mm: projection {} reaches at most {} mm",
+                p.formula(),
+                crate::text::fmt_sig(m * f, 6)
+            ),
+            (None, None) => invalid!("paraxial image height {h} mm must be finite"),
+        }
+    }
+
+    /// 近軸主光線（無限遠の物体は物体空間の傾き 1、有限の物体は物体の高さ 1）を、近軸像高 h [mm]（0 以上）の視野へ合わせる倍率。
+    /// [`Self::angle_chief_scale`] の、像高の視野の分
+    pub fn height_chief_scale(&self, h: f64) -> Result<f64> {
+        if self.projection.is_tan() {
+            return Ok(h / self.paraxial().chief_parimage_per_unit);
+        }
+        match self.projected_spec(0.0, h)? {
+            ObjSpec::Point(p) => Ok(p[1]),
+            ObjSpec::Dir(d) if d[2] > 1e-15 => Ok(d[1] / d[2]),
+            ObjSpec::Dir(_) => invalid!(
+                "the paraxial chief ray of image height {h} mm needs a field angle below 90 degrees"
+            ),
+        }
+    }
+
+    /// 近軸像高 (x, y) [mm] の物体の指定（射影方式で。高さは半径で画角に直し、方位は (x, y) の向き）
+    fn projected_spec(&self, x: f64, y: f64) -> Result<ObjSpec> {
+        let h = x.hypot(y);
+        let th = self.projected_angle(h)?;
+        // f が負なら像は反対側
+        let s = self.image_height_per_slope().signum();
+        let (ux, uy) = if h > 0.0 {
+            (s * x / h, s * y / h)
+        } else {
+            (0.0, 0.0)
+        };
+        if self.infinite() {
+            let (sn, cs) = th.sin_cos();
+            return Ok(ObjSpec::Dir([sn * ux, sn * uy, cs]));
+        }
+        if th >= std::f64::consts::FRAC_PI_2 {
+            invalid!(
+                "paraxial image height {h} mm: the field angle ({}°) must be below 90° with an object at a finite distance",
+                crate::text::fmt_sig(th.to_degrees(), 6)
+            );
+        }
+        let r = -(self.surfaces[0].t + self.paraxial().enpp) * th.tan();
+        Ok(ObjSpec::Point([r * ux, r * uy]))
+    }
+
+    /// 物体の指定 spec の、射影方式での近軸像高 (x, y) [mm]。その方式で表せない画角は None
+    pub fn projected_height(&self, spec: ObjSpec) -> Option<[f64; 2]> {
+        let h1 = self.paraxial().chief_parimage_per_unit;
+        if self.projection.is_tan() {
+            return match spec {
+                ObjSpec::Dir(d) => (d[2] > 1e-15).then(|| [d[0] / d[2] * h1, d[1] / d[2] * h1]),
+                ObjSpec::Point(p) => Some(p.map(|a| a * h1)),
+            };
+        }
+        let f = self.image_height_per_slope();
+        // 画角と、光の向きの (x, y)
+        let (th, q) = match spec {
+            ObjSpec::Dir([l, m, n]) => (l.hypot(m).atan2(n), [l, m]),
+            ObjSpec::Point(p) => {
+                let l = -(self.surfaces[0].t + self.paraxial().enpp);
+                let q = p.map(|a| a / l);
+                (q[0].hypot(q[1]).atan(), q)
+            }
+        };
+        let r = q[0].hypot(q[1]);
+        if r == 0.0 {
+            return Some([0.0, 0.0]);
+        }
+        let h = f * self.projection.ratio(th)?;
+        Some(q.map(|a| h * a / r))
+    }
+
+    /// 近軸像高の視野を、同じ主光線の角度の視野に直した系（射影方式は f tan θ に戻す）。f tan θ のとき・近軸像高の視野で
+    /// ないときは None。マルチコンフィグの表は、視野の値が構成ごとに変わるので外す。
+    ///
+    /// 正規化視野 1 の画角が変わる（斜めの視野では x・y の角度の半径が元の画角と違う）と、近軸主光線の高さ・傾きのソルブは別の
+    /// 主光線で解くことになるので外し、解いた値で固定する。マクロのソルブ・パラメータも、マクロが視野の値を読めるので外す。
+    /// 外した面の番号も返す
+    pub fn projected_fields_as_angles(&self) -> Result<Option<(System, Vec<usize>)>> {
+        if self.projection.is_tan() || self.field_type != FieldType::ParH {
+            return Ok(None);
+        }
+        let mut fields = self.fields.clone();
+        for f in &mut fields {
+            let spec = self.projected_spec(f.x, f.y)?;
+            [f.x, f.y] = self.spec_angles(spec);
+        }
+        let mut p = self.clone().into_prescription();
+        p.fields = fields;
+        p.field_type = FieldType::Angle;
+        p.projection = Projection::Tan;
+        p.configs = None;
+        // 条件の値が 0 の高さ・傾きは、主光線の倍率によらない
+        let chief = |q: &Solve| {
+            q.kind.value() != 0.0
+                && matches!(
+                    q.kind,
+                    SolveKind::ChiefHeight { .. } | SolveKind::ChiefAngle { .. }
+                )
+        };
+        let by_macro = |q: &Solve| {
+            matches!(
+                q.kind,
+                SolveKind::MacroCurv { .. } | SolveKind::MacroThick { .. }
+            )
+        };
+        let mut off: Vec<usize> = p.macro_parms.iter().map(|m| m.surf).collect();
+        p.macro_parms.clear();
+        off.extend(p.solves.iter().filter(|q| by_macro(q)).map(|q| q.surf));
+        p.solves.retain(|q| !by_macro(q));
+        if p.solves.iter().any(chief) {
+            let kept = p.solves.clone();
+            p.solves.retain(|q| !chief(q));
+            let s = p.build_raw()?;
+            let (a, b) = (self.chief_scale()?, s.chief_scale()?);
+            if (a - b).abs() > 1e-9 * a.abs() {
+                off.extend(kept.iter().filter(|q| chief(q)).map(|q| q.surf));
+                off.sort_unstable();
+                off.dedup();
+                return Ok(Some((s, off)));
+            }
+            p = s.into_prescription();
+            p.solves = kept;
+        }
+        off.sort_unstable();
+        off.dedup();
+        Ok(Some((p.build_raw()?, off)))
     }
 
     // ---------------------------------------------------------------------------------- 光線

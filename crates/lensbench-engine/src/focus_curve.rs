@@ -604,7 +604,11 @@ pub fn focus_curve(
         }
         let mut p = s.point;
         if let (Some((s0, h)), Some(s)) = (first, s.scale) {
-            p.half_angle = (h > 0.0).then(|| (h / s).atan().to_degrees());
+            // 射影方式は状態で変わらない
+            p.half_angle = (h > 0.0)
+                .then(|| firsts[0].projection.angle(h / s))
+                .flatten()
+                .map(f64::to_degrees);
             p.breathing = Some(s / s0 - 1.0);
         }
         list.push(p);
@@ -805,7 +809,11 @@ impl Seen {
             },
             best: focus.and_then(|f| ok(f.best)),
             scale: ok((per_unit / p.chief.1[0]).abs()).filter(|x| *x > 0.0),
-            height: ok((per_unit * lensbench_core::seidel::chief_scale(s)).abs()),
+            height: ok(if s.projection.is_tan() {
+                (per_unit * lensbench_core::seidel::chief_scale(s)).abs()
+            } else {
+                lensbench_core::report::system_data(s).pimh
+            }),
             stop: p.stop_radius,
             crossed: crossed(s, firsts),
         }

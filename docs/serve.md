@@ -198,7 +198,7 @@ lensbench serve --pipe lb1 system.zmx                                  # TCP の
 #### `system_data`
 
 - params: なし
-- result: システム全体の設定: `data` に name・wavelengths（µm）・weights・primary（0 始まり）・fields（x y w vdx vdy vcx vcy van）・field_type・field_norm・aperture・telecentric・aiming・afocal・afocal_unit・floating_clip（浮動開口でケラレさせるか、デフォルト true）・mech_clip（機構部品でケラレさせるか、デフォルト true）・temperature・pressure・adjust_index・glrs・ropd・aim_pupil・input_pol・coating_file。core のシステムの serde の形
+- result: システム全体の設定: `data` に name・wavelengths（µm）・weights・primary（0 始まり）・fields（x y w vdx vdy vcx vcy van）・field_type・field_norm・projection（射影方式、デフォルト `"tan"`。形は[プロジェクトファイル](project-file.md)と同じ）・aperture・telecentric・aiming・afocal・afocal_unit・floating_clip（浮動開口でケラレさせるか、デフォルト true）・mech_clip（機構部品でケラレさせるか、デフォルト true）・temperature・pressure・adjust_index・glrs・ropd・aim_pupil・input_pol・coating_file。core のシステムの serde の形
 
 #### `analyze`
 

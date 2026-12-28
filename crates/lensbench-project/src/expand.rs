@@ -704,6 +704,7 @@ pub(crate) fn expand_body(
     if let Some(v) = p.vig_interp {
         s.vig_interp = v;
     }
+    s.projection = p.projection.clone();
     // 膜: プロジェクトの coatings はカタログの同じ名前より優先
     s.coat_tables = c.coats;
     for (k, spec) in &p.coatings {

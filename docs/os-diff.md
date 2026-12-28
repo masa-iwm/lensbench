@@ -22,6 +22,7 @@ lensbench は OpticStudio（主に 2026 R1.01、26.1）の出力と照合して�
 | POP の面の扱い（`pop-beam`） | 面を薄い位相板として扱う（曲がった面の後で実光線より 1〜2 % 細い） | 場を実光線の着地点へ写す | `--thin`（[POP](pop.md#システムをまたぐ-poppop-beam)） |
 | ガラスの屈折率の環境の補正（新しく作るプロジェクト） | デフォルトは補正しない（Adjust Index Data To Environment が切） | デフォルトは補正する。基準温度が 25 °C のガラス（OHARA・HOYA）は 20 °C でも屈折率がカタログの値と違う。.zmx を開いたときは .zmx の値のまま | `"adjust_index": false`（[プロジェクトファイル](project-file.md)） |
 | 定義した視野の間の点のケラレ係数 | 視野の間で段差（x ≠ 0 の視野があると、最も近い視野の係数を使う） | デフォルトは視野の間で連続に補間する | `"vig_interp": "opticstudio"`（[プロジェクトファイル](project-file.md)） |
+| 近軸像高の視野の射影 | f tan θ だけ | `"projection"` で f θ・2f sin(θ/2) なども選べる。.zmx には同じ主光線の角度の視野にして書く | デフォルトの `"tan"`（[プロジェクトファイル](project-file.md)） |
 | 公差の乱数 | OpticStudio の乱数の列 | 別の乱数。SEED は読むが試行ごとの値は同じにならない（統計は同じ） | 感度・逆感度で比べる（[公差](tolerance.md)） |
 
 ## 2. 標本の数・数え方で値が違う所

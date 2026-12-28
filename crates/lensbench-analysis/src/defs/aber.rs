@@ -979,6 +979,12 @@ impl Analysis for SeidelCoef {
                 "Seidel coefficients need field angles below 90 degrees".into(),
             ));
         }
+        // 像高の視野で近軸の主光線が無い（射影方式で 90° 以上になる・表せない高さ）
+        if !seidel::chief_scale(s).is_finite() {
+            return Err(Error::Invalid(
+                "Seidel coefficients need a paraxial chief ray: the largest field is at 90 degrees or more, or the projection does not reach its image height".into(),
+            ));
+        }
         let sd = seidel::seidel(s, w)?;
         let by = |f: fn(&f64, &f64) -> bool| {
             let mut k = 0;

@@ -14,6 +14,7 @@ use crate::error::{Error, Result};
 use crate::glass::Glass;
 use crate::interp2d::interp_weights;
 use crate::math::*;
+use crate::projection::Projection;
 use crate::surface::{After, Bire, Material, Surface};
 use crate::trace::{self, CryKind, PolKind, PolSurf, RayOut, RayStatus, RecEntry, CV3};
 use crate::LockExt;
@@ -114,6 +115,10 @@ pub struct Prescription {
     /// 定義した視野以外の点のケラレ係数の求め方（既定は連続、OpticStudio と照合するときは OpticStudio）
     #[serde(default)]
     pub vig_interp: VigInterp,
+    /// 射影方式: 視野の近軸像高の値と主光線の向きの対応（無限遠の物体は物体側の画角、有限の物体は入射瞳の中心から見た画角に
+    /// 当てる）。f は近軸の倍率（[`Paraxial::chief_parimage_per_unit`]）
+    #[serde(default, skip_serializing_if = "Projection::is_tan")]
+    pub projection: Projection,
     /// 浮動開口（半直径を固定した面・.zmx の FLAP）の外の光線をけるか（既定はける。OpticStudio は半直径を固定した面を
     /// 浮動開口にしてける）。光線エイミングの追跡は開口を見ない
     #[serde(
@@ -676,6 +681,7 @@ impl System {
             afocal: false,
             afocal_unit: AfocalUnit::Milliradians,
             vig_interp: VigInterp::Continuous,
+            projection: Projection::Tan,
             floating_clip: true,
             mech_clip: true,
             field_wave: None,
@@ -716,6 +722,13 @@ impl System {
         }
         if self.telecentric && self.aiming != Aiming::Off {
             notimpl!("ray aiming with object-space telecentric");
+        }
+        self.projection.check()?;
+        if self.telecentric && !self.projection.is_tan() {
+            invalid!(
+                "projection {} with object-space telecentric: there is no field angle (only f tan θ can be used)",
+                self.projection.formula()
+            );
         }
         if !sf[0].t.is_finite() && self.field_type == FieldType::ObjH {
             invalid!("object height field with an object at infinity");

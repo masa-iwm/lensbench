@@ -892,6 +892,10 @@ pub struct Project {
     /// 定義した視野以外の点のケラレ係数の求め方（`"continuous"`・`"opticstudio"`。省略は連続）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub vig_interp: Option<lensbench_core::system::VigInterp>,
+    /// 射影方式: 画角 θ と理想の像高の関係（`"tan"`（f tan θ、省略の値）・`"theta"`（f θ）・`"sin"`・`"equisolid"`・
+    /// `"stereographic"`・`{"poly": [c₁, …]}`・`{"table": {"theta_deg": […], "ratio": […]}}`）。視野の近軸像高が従う。状態では変えられない
+    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
+    pub projection: lensbench_core::projection::Projection,
     /// ブロックの並び（光の通る順）
     pub blocks: Vec<Block>,
     /// 状態の並び（マルチコンフィグに当たる）
@@ -1267,9 +1271,6 @@ impl Project {
 
 /// 状態で変えられないブロックの項目
 pub(crate) const STATE_FIXED: [&str; 4] = ["type", "id", "blocks", "groups"];
-
-/// 状態で変えられないシステムの項目
-pub(crate) const STATE_FIXED_SYSTEM: [&str; 4] = ["blocks", "states", "beams", "motions"];
 
 /// id を持つブロック・群（.zmx の取り込みの群も）
 pub(crate) enum NodeMut<'x> {

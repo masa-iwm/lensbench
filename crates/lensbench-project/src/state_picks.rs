@@ -3,9 +3,7 @@
 //! （カタログ・.zmx）の値が要るので [`crate::expand`] が当てる
 
 use crate::expand::{expand, ExpandOpts, Expansion};
-use crate::model::{
-    count_id, find_node_mut, unknown_keys, NodeMut, State, STATE_FIXED, STATE_FIXED_SYSTEM,
-};
+use crate::model::{count_id, find_node_mut, unknown_keys, NodeMut, State, STATE_FIXED};
 pub use crate::value_at::{FaceAt, ItemAt, SystemAt, ValueAt};
 use crate::{Env, Project};
 use lensbench_core::error::{code, Error};
@@ -14,6 +12,10 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::borrow::Cow;
+
+/// 状態で変えられないシステムの項目
+pub(crate) const STATE_FIXED_SYSTEM: [&str; 5] =
+    ["blocks", "states", "beams", "motions", "projection"];
 
 /// 状態のピックアップ 1 つ: 行 `to` の値を、状態 `from`（省略は基本）の行 `src`（省略は `to`）の値 × `scale` ＋ `offset`
 /// にする。数でない値は写すだけ

@@ -62,6 +62,7 @@ pub mod phase;
 pub mod pickup;
 pub mod place_return;
 pub mod plugin;
+pub mod projection;
 pub mod pupil;
 pub mod quantity;
 mod renumber;

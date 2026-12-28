@@ -45,13 +45,17 @@ impl Seidel {
 }
 
 /// 近軸主光線（物体空間の傾き 1 か物体の高さ 1）を最大の視野（視野の値が正の向き）に合わせる倍率。像高の視野で像が倒立する系では
-/// 負（物点は像と反対側）で、[`System::object_spec`] の物点・向きと同じ符号になる
+/// 負（物点は像と反対側）で、[`System::object_spec`] の物点・向きと同じ符号になる。近軸の主光線が無い（画角 90° 以上・射影方式で
+/// 表せない高さ）像高の視野では NaN
 pub fn chief_scale(s: &System) -> f64 {
     let hmax = s.fields.iter().map(|f| f.x.hypot(f.y)).fold(0.0, f64::max);
     match s.field_type {
         FieldType::Angle => s.angle_chief_scale(hmax),
         FieldType::ObjH => hmax,
-        // 像高の視野は近軸像高から
+        // 像高の視野は近軸像高から。実像高も、値を射影方式の理想の像高とみなして近軸の主光線にする（f tan θ と同じ扱い）
+        _ if !s.projection.is_tan() => s
+            .height_chief_scale(crate::report::system_data(s).pimh)
+            .unwrap_or(f64::NAN),
         _ => crate::report::system_data(s).pimh / s.paraxial().chief_parimage_per_unit,
     }
 }
@@ -312,7 +316,13 @@ pub fn field_by_ray(s: &System) -> bool {
     matches!(s.field_type, FieldType::RealH | FieldType::Solve(_))
 }
 
-/// 実主光線の条件の視野で、[`field_t`] の t = 1 に当たる主光線（無限遠の物体は傾き 1、有限の物体は物体の高さ [mm]）。
+/// 視野の値が近軸主光線の傾きに比例しないので、歪曲の座標 t を主光線の物体側の角から作るか（実主光線の条件の視野と、
+/// f tan θ でない射影の近軸像高の視野）
+fn t_from_ray(s: &System) -> bool {
+    field_by_ray(s) || (s.field_type == FieldType::ParH && !s.projection.is_tan())
+}
+
+/// [`t_from_ray`] の視野で、[`field_t`] の t = 1 に当たる主光線（無限遠の物体は傾き 1、有限の物体は物体の高さ [mm]）。
 /// 有限の物体は入射瞳の中心から見た角の tan を t にする（OpticStudio と同じ）。物体側テレセントリックは物体の高さのまま
 fn by_ray_scale(s: &System) -> f64 {
     if s.infinite() || s.telecentric {
@@ -324,13 +334,13 @@ fn by_ray_scale(s: &System) -> f64 {
 
 /// 歪曲の座標 t（[`field_t`]）が角の tan か（でなければ高さ [mm]）。グリッド歪曲の係数の単位が変わる
 pub fn distortion_in_tan(s: &System) -> bool {
-    s.field_type == FieldType::Angle || (field_by_ray(s) && (s.infinite() || !s.telecentric))
+    s.field_type == FieldType::Angle || (t_from_ray(s) && (s.infinite() || !s.telecentric))
 }
 
 /// 視野 (hx, hy) の、歪曲の線形の予測に使う座標 t（角度の視野は各向きの角の tan、高さの視野は正規化視野 × 正規化の値、
-/// 実主光線の条件の視野は、その主光線の物体側の角の tan）
+/// [`t_from_ray`] の視野は、その主光線の物体側の角の tan）
 fn field_t(s: &System, hx: f64, hy: f64) -> Result<[f64; 2]> {
-    if field_by_ray(s) {
+    if t_from_ray(s) {
         return match s.object_spec(hx, hy)? {
             ObjSpec::Point(p) => Ok(p.map(|a| a / by_ray_scale(s))),
             ObjSpec::Dir(d) if d[2] > 1e-9 => Ok([d[0] / d[2], d[1] / d[2]]),
@@ -358,14 +368,17 @@ fn field_of_t(s: &System, t: [f64; 2]) -> (f64, f64) {
         FieldType::Solve(c) => Some(c),
         _ => None,
     };
-    if let Some(c) = cond {
+    if t_from_ray(s) {
         let spec = if s.infinite() {
             ObjSpec::Dir(crate::math::normalize([t[0], t[1], 1.0]))
         } else {
             ObjSpec::Point(t.map(|a| a * by_ray_scale(s)))
         };
         let w = s.field_wave.unwrap_or(s.primary);
-        let q = s.ray_quantity(spec, [0.0, 0.0], w, c, false).1;
+        let q = match cond {
+            Some(c) => s.ray_quantity(spec, [0.0, 0.0], w, c, false).1,
+            None => s.projected_height(spec).unwrap_or([f64::NAN; 2]),
+        };
         return (q[0] / nx, q[1] / ny);
     }
     if s.field_type == FieldType::Angle {
@@ -443,7 +456,7 @@ pub fn distortion_ref(s: &System, w: usize, reference: Option<(f64, f64)>) -> Re
             // 近軸主光線の像面の高さは t に比例する（最大の半径の視野の t で割る）
             let img = s.image();
             let p = s.paraxial();
-            let ray = field_by_ray(s);
+            let ray = t_from_ray(s);
             let k = if ray { by_ray_scale(s) } else { chief_scale(s) };
             let (yc, uc) = s.ptrace(p.chief.0[1] * k, p.chief.1[0] * k, w, None);
             // t の大きさで最大の半径の視野（角度の視野は tan、ほかは視野の座標の最大の半径）。有限の物体の角度の視野では
@@ -498,7 +511,7 @@ pub fn grid_field(s: &System, u: f64, v: f64) -> Result<(f64, f64)> {
     if r == 0.0 {
         invalid!("the grid distortion needs a field off the axis");
     }
-    let a = if field_by_ray(s) {
+    let a = if t_from_ray(s) {
         let (nx, ny) = s.field_norm_values();
         let mut m: f64 = 0.0;
         for f in &s.fields {

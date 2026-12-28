@@ -54,6 +54,17 @@ pub fn system_data(s: &System) -> SystemData {
     let p = s.paraxial();
     let hmax = s.fields.iter().map(|f| f.x.hypot(f.y)).fold(0.0, f64::max);
     let pimh = match s.field_type {
+        // f tan θ のほかの射影では、視野ごとの主光線の画角から
+        FieldType::Angle | FieldType::ObjH if !s.projection.is_tan() => s
+            .fields
+            .iter()
+            .map(|f| {
+                let spec = s.object_spec_abs(f.x, f.y).ok()?;
+                let [x, y] = s.projected_height(spec)?;
+                Some(x.hypot(y))
+            })
+            .try_fold(0.0, |m: f64, h| h.map(|h| m.max(h)))
+            .unwrap_or(f64::NAN),
         // 90° 以上の視野に近軸の像高は無い
         FieldType::Angle if hmax >= 90.0 => f64::NAN,
         FieldType::Angle => {

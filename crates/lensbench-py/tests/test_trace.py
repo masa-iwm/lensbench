@@ -994,3 +994,25 @@ def test_surfaces_by_block_names():
     assert a1["pupil"] == a2["pupil"]
     with pytest.raises(lb.InvalidError):
         s.find_surface("L:9")
+
+
+def test_projection_setting():
+    """射影方式: 近軸像高の視野の主光線がその関係に従い、システムファイルにも残る"""
+    s = lb.System.load(zmx("A4"), glass_dirs=GLASS)
+    assert s.projection == "tan"
+    assert "projection" not in json.loads(s.to_json())["system"]
+    s.set_field_type("paraxial_image_height", fields=[(0.0, 0.0), (0.0, 10.0)])
+
+    def angle():
+        return np.radians(s.info(raw=True)["field_values"][1]["angle"][1])
+
+    tan = np.tan(angle())
+    for p, inverse in [("theta", lambda r: r), ("equisolid", lambda r: 2 * np.arcsin(r / 2)),
+                       ({"poly": [0.0]}, lambda r: r)]:
+        s.projection = p
+        assert s.projection == p
+        assert angle() == pytest.approx(inverse(tan), abs=1e-12)
+        assert json.loads(s.to_json())["system"]["projection"] == p
+        assert lb.System.from_json(s.to_json()).projection == p
+    with pytest.raises(ValueError):
+        s.projection = "fisheye"

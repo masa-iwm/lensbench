@@ -19,6 +19,7 @@
 //! 同梱のモデル `ideal_mapping`（[`IdealMapping`]）は、画角 θ → 像高 h の関係を与える理想レンズ。
 
 use crate::pchip::Pchip;
+use crate::projection::{Projection, ProjectionTable};
 use std::sync::Arc;
 
 use crate::math::{dot, V3};
@@ -297,51 +298,28 @@ impl UserSurf {
 #[doc(hidden)]
 pub struct IdealMapping;
 
-#[derive(Debug, Clone)]
-enum Mapping {
-    Tan,
-    Theta,
-    Sin,
-    Equisolid,
-    Stereo,
-    Poly(Vec<f64>),
-    Table(Pchip),
-}
-
 /// 設定の決まった [`IdealMapping`]
 #[derive(Debug, Clone)]
 pub(crate) struct IdealMappingInst {
     f: f64,
-    map: Mapping,
+    /// 射影方式（表は h/f でなく h [mm] の表）
+    map: Projection,
 }
 
 impl IdealMappingInst {
     /// 画角 θ [rad] の像高 [mm]（表の範囲の外は None）
     pub(crate) fn height(&self, th: f64) -> Option<f64> {
-        let f = self.f;
-        Some(match &self.map {
-            Mapping::Tan => f * th.tan(),
-            Mapping::Theta => f * th,
-            Mapping::Sin => f * th.sin(),
-            Mapping::Equisolid => 2.0 * f * (th / 2.0).sin(),
-            Mapping::Stereo => 2.0 * f * (th / 2.0).tan(),
-            Mapping::Poly(c) => {
-                let t2 = th * th;
-                let (mut s, mut p) = (th, th);
-                for a in c {
-                    p *= t2;
-                    s += a * p;
-                }
-                f * s
-            }
-            Mapping::Table(t) => t.eval(th.to_degrees())?,
+        let g = self.map.raw(th)?;
+        Some(match self.map {
+            Projection::Table(_) => g,
+            _ => self.f * g,
         })
     }
 
     /// h′(0) [mm/rad]（近軸の焦点距離）
     fn slope0(&self) -> f64 {
         match &self.map {
-            Mapping::Table(t) => t.start_slope().to_degrees(),
+            Projection::Table(t) => t.slope0(),
             _ => self.f,
         }
     }
@@ -438,12 +416,12 @@ impl SurfaceModel for IdealMapping {
             (th.is_some() || hh.is_some()) && kind != "table",
         )?;
         let map = match kind.as_str() {
-            "tan" => Mapping::Tan,
-            "theta" => Mapping::Theta,
-            "sin" => Mapping::Sin,
-            "equisolid" => Mapping::Equisolid,
-            "stereographic" => Mapping::Stereo,
-            "poly" => Mapping::Poly(coef.unwrap_or_default()),
+            "tan" => Projection::Tan,
+            "theta" => Projection::Theta,
+            "sin" => Projection::Sin,
+            "equisolid" => Projection::Equisolid,
+            "stereographic" => Projection::Stereographic,
+            "poly" => Projection::Poly(coef.unwrap_or_default()),
             "table" => {
                 let (Some(t), Some(h)) = (th, hh) else {
                     invalid!("mapping = table needs theta_deg and height");
@@ -469,7 +447,7 @@ impl SurfaceModel for IdealMapping {
                         p.start_slope()
                     );
                 }
-                Mapping::Table(p)
+                Projection::Table(ProjectionTable::of(p))
             }
             k => invalid!(
                 "mapping must be tan, theta, sin, equisolid, stereographic, poly or table ({k})"
@@ -482,7 +460,7 @@ impl SurfaceModel for IdealMapping {
 impl SurfaceInstance for IdealMappingInst {
     fn deflect(&self, pl: V3, kl: V3, _n_in: f64, _n_out: f64, _wl: f64) -> Option<(V3, f64)> {
         let f = self.f;
-        if let Mapping::Tan = self.map {
+        if let Projection::Tan = self.map {
             // 理想レンズ（物体が無限遠）の式そのもの（ビット同じ）
             return Some(crate::trace::paraxial(f, pl, kl, f64::INFINITY));
         }

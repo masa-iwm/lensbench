@@ -1,7 +1,7 @@
 //! 表の点の間の補間: 単調な区分 3 次エルミート（Fritsch–Carlson）。点の値を通り、点の間で点の値を行き過ぎない
 
 /// 点 (x, y) を通る区分 3 次の補間
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Pchip {
     x: Vec<f64>,
     y: Vec<f64>,
@@ -46,6 +46,11 @@ impl Pchip {
             d[n - 1] = end(h[n - 2], h[n - 3], s[n - 2], s[n - 3]);
         }
         Some(Pchip { x, y, d })
+    }
+
+    /// 点の x と y
+    pub fn points(&self) -> (&[f64], &[f64]) {
+        (&self.x, &self.y)
     }
 
     /// 最初の点の傾き

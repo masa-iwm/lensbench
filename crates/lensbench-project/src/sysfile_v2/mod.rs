@@ -112,6 +112,9 @@ pub struct Prescription {
     /// 定義した視野以外の点のケラレ係数の求め方
     #[serde(default, skip_serializing_if = "is_default")]
     pub vig_interp: VigInterp,
+    /// 射影方式（視野の近軸像高の値と画角の関係）
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub projection: lensbench_core::projection::Projection,
     /// 浮動開口（半直径を固定した面）の外の光線をけるか
     #[serde(default = "yes", skip_serializing_if = "is_yes")]
     pub floating_clip: bool,

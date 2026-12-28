@@ -104,6 +104,7 @@ pub(crate) fn system(
     s.afocal = p.afocal;
     s.afocal_unit = p.afocal_unit;
     s.vig_interp = p.vig_interp;
+    s.projection = p.projection;
     s.floating_clip = p.floating_clip;
     s.mech_clip = p.mech_clip;
     s.coating_file = p.coating_file.map(PathBuf::from);

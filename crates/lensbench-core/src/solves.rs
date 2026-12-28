@@ -449,12 +449,12 @@ impl System {
 
     /// 近軸主光線（[`crate::system::Paraxial::chief`]、物体空間の傾き 1 か物体の高さ 1）を最大視野（正規化視野 1）
     /// の主光線にする倍率
-    fn chief_scale(&self) -> Result<f64> {
+    pub(crate) fn chief_scale(&self) -> Result<f64> {
         let (_, ny) = self.field_norm_values();
         Ok(match self.field_type {
             crate::system::FieldType::Angle => self.angle_chief_scale(ny),
             crate::system::FieldType::ObjH => ny,
-            crate::system::FieldType::ParH => ny / self.paraxial().chief_parimage_per_unit,
+            crate::system::FieldType::ParH => self.height_chief_scale(ny)?,
             t => notimpl!("chief ray solve with field type {t:?}"),
         })
     }
