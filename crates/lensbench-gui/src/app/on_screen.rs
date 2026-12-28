@@ -16,6 +16,7 @@ pub(super) fn keep(ctx: &egui::Context, k: &mut Keeper) {
     let Some(p) = place(&v, ppp, os::work_area) else {
         return;
     };
+    os::watch_moves(ctx);
     if let Some(to) = k.look(p, now, os::dragging()) {
         for c in commands(&p, to, ppp) {
             ctx.send_viewport_cmd(c);
@@ -58,13 +59,66 @@ fn commands(p: &Place, to: Bounds, ppp: f32) -> [ViewportCommand; 2] {
 #[cfg(windows)]
 mod os {
     use super::Bounds;
-    use windows_sys::Win32::Foundation::RECT;
+    use std::sync::OnceLock;
+    use windows_sys::Win32::Foundation::{HWND, RECT};
     use windows_sys::Win32::Graphics::Gdi::{
         GetMonitorInfoW, MonitorFromRect, MONITORINFO, MONITOR_DEFAULTTONEAREST,
     };
+    use windows_sys::Win32::System::Threading::{GetCurrentProcessId, GetCurrentThreadId};
+    use windows_sys::Win32::UI::Accessibility::{SetWinEventHook, HWINEVENTHOOK};
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
         GetAsyncKeyState, VK_LBUTTON, VK_RBUTTON,
     };
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        EVENT_OBJECT_LOCATIONCHANGE, EVENT_SYSTEM_MOVESIZEEND, OBJID_WINDOW, WINEVENT_OUTOFCONTEXT,
+    };
+
+    /// 窓が動いたときに描き直す画面
+    static MOVED: OnceLock<egui::Context> = OnceLock::new();
+
+    /// 窓が動いたら描き直すようにする（1 度だけ）。egui は、窓が動いただけでは描き直さない。見張りが動いた後の位置を
+    /// 見ないうちに拡大率が変わると、戻したときに、動かす前の位置へ戻してしまう
+    pub(super) fn watch_moves(ctx: &egui::Context) {
+        MOVED.get_or_init(|| {
+            // SAFETY: 渡す関数は静的で、この画面のスレッドの窓の出来事だけを、このスレッドがメッセージを受け取るときに呼ぶ。
+            // 解除はスレッドの終わりに OS がする
+            for event in [EVENT_OBJECT_LOCATIONCHANGE, EVENT_SYSTEM_MOVESIZEEND] {
+                unsafe {
+                    SetWinEventHook(
+                        event,
+                        event,
+                        std::ptr::null_mut(),
+                        Some(moved),
+                        GetCurrentProcessId(),
+                        GetCurrentThreadId(),
+                        WINEVENT_OUTOFCONTEXT,
+                    )
+                };
+            }
+            ctx.clone()
+        });
+    }
+
+    unsafe extern "system" fn moved(
+        _: HWINEVENTHOOK,
+        event: u32,
+        _: HWND,
+        object: i32,
+        child: i32,
+        _: u32,
+        _: u32,
+    ) {
+        // マウスと文字のカーソルが動いたときも来る。引きずっている間は描かず（GPU の無い PC では窓の動きが粗くなる）、
+        // 引きずり終わりの知らせで描く
+        let ended = event == EVENT_SYSTEM_MOVESIZEEND;
+        if object == OBJID_WINDOW && child == 0 && (ended || !dragging()) {
+            if let Some(ctx) = MOVED.get() {
+                // キーで動かす間などは何度も来るので、間を空ける
+                let wait = std::time::Duration::from_millis(100);
+                ctx.request_repaint_after_for(wait, egui::ViewportId::ROOT);
+            }
+        }
+    }
 
     /// 窓 r がいちばん多く載っているモニターの、タスクバーを除いた範囲（画素）
     pub(super) fn work_area(r: Bounds) -> Option<Bounds> {
@@ -91,6 +145,83 @@ mod os {
         let down = |k: u16| unsafe { GetAsyncKeyState(i32::from(k)) } < 0;
         down(VK_LBUTTON) || down(VK_RBUTTON)
     }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::sync::Arc;
+        use windows_sys::Win32::UI::Accessibility::NotifyWinEvent;
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            CreateWindowExW, DestroyWindow, DispatchMessageW, PeekMessageW, SetWindowPos, MSG,
+            PM_REMOVE, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, WS_POPUP, WS_VISIBLE,
+        };
+
+        /// 頼みの済んだところまで描く。描くまでは同じ間の頼みは重ねて届かず、新しい Context は初めの何回かを続けて描く
+        fn draw(ctx: &egui::Context) {
+            for _ in 0..4 {
+                let mut out = ctx.run_ui(Default::default(), |_| {});
+                out.textures_delta.clear();
+            }
+        }
+
+        /// 窓を動かすだけで、描き直しを頼む。引きずり終わったときも
+        #[test]
+        fn a_moved_window_asks_for_a_repaint() {
+            let (ctx, asked) = (egui::Context::default(), Arc::new(AtomicBool::new(false)));
+            let a = asked.clone();
+            ctx.set_request_repaint_callback(move |_| a.store(true, Ordering::Relaxed));
+            watch_moves(&ctx);
+            let class: Vec<u16> = "STATIC\0".encode_utf16().collect();
+            let null = std::ptr::null_mut;
+            // SAFETY: 文字の並びと MSG はこの関数の中で生きていて、窓は作ったスレッドで動かして閉じる
+            unsafe {
+                let style = WS_POPUP | WS_VISIBLE;
+                let (name, title) = (class.as_ptr(), std::ptr::null());
+                let w = CreateWindowExW(
+                    0,
+                    name,
+                    title,
+                    style,
+                    100,
+                    100,
+                    40,
+                    40,
+                    null(),
+                    null(),
+                    null(),
+                    null(),
+                );
+                assert!(!w.is_null());
+                let pump = || {
+                    for _ in 0..50 {
+                        let mut m = MSG::default();
+                        while PeekMessageW(&mut m, null(), 0, 0, PM_REMOVE) != 0 {
+                            DispatchMessageW(&m);
+                        }
+                        std::thread::sleep(std::time::Duration::from_millis(10));
+                    }
+                };
+                pump();
+                draw(&ctx);
+                asked.store(false, Ordering::Relaxed);
+                pump();
+                assert!(!asked.load(Ordering::Relaxed), "asked without a move");
+                let flags = SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE;
+                SetWindowPos(w, null(), 160, 140, 0, 0, flags);
+                pump();
+                assert!(asked.load(Ordering::Relaxed), "moved");
+                draw(&ctx);
+                asked.store(false, Ordering::Relaxed);
+                pump();
+                assert!(!asked.load(Ordering::Relaxed), "asked without a drag");
+                NotifyWinEvent(EVENT_SYSTEM_MOVESIZEEND, w, OBJID_WINDOW, 0);
+                pump();
+                DestroyWindow(w);
+            }
+            assert!(asked.load(Ordering::Relaxed), "dragged");
+        }
+    }
 }
 
 #[cfg(not(windows))]
@@ -104,6 +235,8 @@ mod os {
     pub(super) fn dragging() -> bool {
         false
     }
+
+    pub(super) fn watch_moves(_: &egui::Context) {}
 }
 
 #[cfg(test)]
