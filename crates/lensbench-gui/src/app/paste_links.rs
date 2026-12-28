@@ -144,7 +144,7 @@ impl Core {
             return;
         }
         if let Some((_, text)) = self.d.sys.paste_refused.take().filter(|_| same) {
-            self.d.status = Status { text, error: true };
+            self.d.status = Said::error(text);
         }
     }
 }

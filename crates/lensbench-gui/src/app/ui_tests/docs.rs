@@ -628,6 +628,20 @@ fn a_failed_run_marks_the_previous_result() {
         .is_some());
 }
 
+/// カードの誤りを伝えた下の行の知らせは、注意の一覧に「最後の操作」として重ねない（前置きの付く誤りでも）
+#[test]
+fn the_error_of_a_card_is_not_listed_twice() {
+    let _g = serial();
+    let mut h = harness(a0());
+    let c = &mut h.state_mut().c;
+    let id = results(&c.d).first().map(|r| r.0).expect("a result");
+    c.d.results.get_mut(&id).unwrap().error = Some("invalid: no light".into());
+    c.fail("Spot Diagram: no light");
+    assert_eq!(c.last_error(), None);
+    c.fail("no such file");
+    assert_eq!(c.last_error(), Some("no such file"));
+}
+
 /// 「像面を近軸の焦点へ」は厚さのソルブ（周辺光線の高さ 0）と同じ近軸の焦点へ動かす。C0 は偏心・傾きのあるレンズと
 /// 傾いた鏡の後に厚み 0 の面がある系（近軸の焦点は面 9 から 3.621 mm）、A0 は普通の系
 #[test]

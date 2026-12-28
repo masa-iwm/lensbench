@@ -69,6 +69,7 @@ pub mod script_set;
 pub mod sections;
 pub mod show2;
 pub mod state_table;
+pub mod status;
 pub mod surf_fields;
 pub mod sys_fields;
 pub mod table_ask;

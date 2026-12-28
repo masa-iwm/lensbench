@@ -16,6 +16,14 @@ pub fn screen_words(e: &str) -> String {
         .fold(lensbench_core::i18n::tr(e), |t, (hint, here)| {
             t.replace(&*lensbench_core::i18n::tr(hint), &format!("{gap}{here}"))
         })
+        .replace(
+            "（カタログを追加: add_glasses・add_glass_catalogs）",
+            glasses,
+        )
+        .replace(
+            " (add catalogs: add_glasses, add_glass_catalogs)",
+            &format!(" {glasses}"),
+        )
 }
 
 /// エラーの文から、カタログに無いガラスの名前（「ガラス N-SK16（面 1）がカタログにありません」、英語の表示では

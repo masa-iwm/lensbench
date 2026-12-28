@@ -19,6 +19,7 @@ use lensbench_docedit::runs::RunKind;
 use serde_json::{Map, Value};
 
 pub use lensbench_engine::{AnalyzeReq, Answer, Arrays, GetReq, LayoutReq, Request as Call};
+pub use lensbench_gui_model::status::CallErr;
 
 mod add_states;
 mod doc_peek;
@@ -353,74 +354,11 @@ impl Job {
     }
 }
 
-/// 呼び出しの誤り: 文と、計算の側の誤りの符号（`lensbench_core::error::code` の値か種類の名前、
-/// 無ければ None）。画面は符号で案内を選ぶ
-#[derive(Debug, Clone, PartialEq, Default)]
-pub struct CallErr {
-    pub message: String,
-    pub code: Option<String>,
-}
-
-impl CallErr {
-    /// 符号 c の誤り
-    pub fn coded(message: impl Into<String>, code: impl Into<String>) -> CallErr {
-        CallErr {
-            message: message.into(),
-            code: Some(code.into()),
-        }
-    }
-
-    /// 符号が c か
-    pub fn is(&self, c: &str) -> bool {
-        self.code.as_deref() == Some(c)
-    }
-}
-
-impl std::fmt::Display for CallErr {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.message)
-    }
-}
-
-impl std::ops::Deref for CallErr {
-    type Target = str;
-    fn deref(&self) -> &str {
-        &self.message
-    }
-}
-
-impl From<String> for CallErr {
-    fn from(message: String) -> Self {
-        CallErr {
-            message,
-            code: None,
-        }
-    }
-}
-
-impl From<&str> for CallErr {
-    fn from(m: &str) -> Self {
-        m.to_string().into()
-    }
-}
-
-impl From<lensbench_core::Error> for CallErr {
-    fn from(e: lensbench_core::Error) -> Self {
-        CallErr::coded(
-            e.message()
-                .map(str::to_string)
-                .unwrap_or_else(|| e.to_string()),
-            e.code(),
-        )
-    }
-}
-
-impl From<lensbench_engine::CallError> for CallErr {
-    fn from(e: lensbench_engine::CallError) -> Self {
-        CallErr {
-            message: e.message,
-            code: e.data_code,
-        }
+/// 計算の口の誤りを画面の誤りに
+pub fn call_err(e: lensbench_engine::CallError) -> CallErr {
+    CallErr {
+        message: e.message,
+        code: e.data_code,
     }
 }
 
@@ -646,7 +584,7 @@ fn main_call(
         Call::Json { method, params } => sess.call_answer(method, params, t),
         c => sess.request(c.clone(), t),
     }
-    .map_err(Into::into)
+    .map_err(call_err)
 }
 
 fn preview_call(
@@ -662,7 +600,7 @@ fn preview_call(
         Call::Preview { load, layout } => sess
             .preview(load, layout)
             .map(|a| (a, Vec::new()))
-            .map_err(Into::into),
+            .map_err(call_err),
         // カタログの一覧・ユーザーカタログの一覧と変更（読み込んだ系は要らない）
         c @ (Call::Glasses(_)
         | Call::Lenses(_)
@@ -674,7 +612,7 @@ fn preview_call(
         | Call::CatalogStep(_)) => sess
             .catalog_answer(c)
             .map(|a| (a, Vec::new()))
-            .map_err(Into::into),
+            .map_err(call_err),
         c => Err(format!("{} is not available for drafts", c.method()).into()),
     }
 }

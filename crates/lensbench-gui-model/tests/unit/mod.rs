@@ -60,6 +60,7 @@ mod state_table;
 mod state_table_devices;
 mod state_table_ops;
 mod state_table_read;
+mod status;
 mod surf_fields;
 mod sys_fields;
 mod table_ask;

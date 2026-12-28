@@ -11,6 +11,7 @@ use lensbench_docedit::selection::Pick;
 use lensbench_gui_model::notices::{
     clipping, copy_text, counts_text, head_text, new_macro_errors, At, Clip, Found, Row, NO_ITEM,
 };
+use lensbench_gui_model::status::tells;
 use lensbench_project::notices::{Notice, NoticesView, Target};
 
 /// `notices` の写し
@@ -81,9 +82,10 @@ impl Core {
     }
 
     /// 最後の操作の誤り（カードの誤りと同じものは、しまったカードの分も除く）
-    fn last_error(&self) -> Option<&str> {
+    pub(super) fn last_error(&self) -> Option<&str> {
         let s = &self.d.status;
-        let card = |e: &str| s.text.contains(&*lensbench_core::i18n::tr(e));
+        let work = super::doc_loc::work_dir();
+        let card = |e: &str| tells(&s.text, e, Some(&work));
         (s.error
             && !self
                 .d

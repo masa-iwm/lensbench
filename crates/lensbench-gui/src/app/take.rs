@@ -90,7 +90,7 @@ impl Core {
         let Some((method, e)) = d.error() else {
             return;
         };
-        let why = super::status::plain_error(e);
+        let why = super::status::plain(e);
         let asked = (d.tag == Tag::Get).then(|| get_param(&d.replies[0].call));
         // 画面が自分で頼む要求（状態の一覧など）の名前は、画面に無い言葉なので出さない
         let text = match (asked.flatten(), method_label(method)) {
@@ -193,14 +193,9 @@ impl Core {
             _ => {}
         }
         self.d.status_err = Some((d.tag.clone(), text.clone()));
-        let hint = super::status::error_hint(e);
         self.fail(text);
-        // 案内と符号は、訳した後の文に結びつける（文が変われば出さない）
-        let shown = self.d.status.text.clone();
-        self.d.status_hint = hint.filter(|h| !shown.contains(h.as_str())).map(|h| {
-            let c = e.code.as_deref().unwrap_or_default();
-            (shown.clone(), format!("{h}\n[{c}]"))
-        });
+        let shown = std::mem::take(&mut self.d.status.text);
+        self.d.status = Said::failed(shown, e);
         if matches!(d.tag, Tag::Load) {
             self.keep_why();
         }
@@ -704,7 +699,7 @@ impl Core {
         if self.d.status_err.as_ref().is_some_and(|(t, _)| t == tag) {
             if let Some((_, e)) = self.d.status_err.take() {
                 if self.d.status.error && self.d.status.text == e {
-                    self.d.status = Status::default();
+                    self.d.status = Said::default();
                 }
             }
         }

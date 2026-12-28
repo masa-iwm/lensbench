@@ -1089,10 +1089,7 @@ fn flow_closing_a_card_clears_its_error() {
     for (line, left) in [("Spot: no rays", false), ("something else", true)] {
         let c = &mut d.h.state_mut().c;
         c.d.results.entry(id).or_default().error = Some("no rays".into());
-        c.d.status = Status {
-            text: line.into(),
-            error: true,
-        };
+        c.d.status = Said::error(line);
         c.forget_card(id);
         assert_eq!(c.d.status.error, left, "{line}");
     }

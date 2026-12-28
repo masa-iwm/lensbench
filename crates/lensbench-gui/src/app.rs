@@ -159,6 +159,7 @@ use lensbench_gui_kit::theme;
 use lensbench_gui_kit::{fonts, image_util, widgets};
 use lensbench_gui_model::missing_glass::{missing_glass_of, model_glass_zmx};
 use lensbench_gui_model::run_set::follow::GONE;
+use lensbench_gui_model::status::Said;
 
 /// 覚えておく好み（次に開いたときも使う）。開いていた文書と画面の様子は [`Session`] に分ける
 #[derive(Serialize, Deserialize)]
@@ -270,29 +271,17 @@ pub(crate) use session::Session;
 /// 保存先での [`Session`] の鍵（好みは eframe::APP_KEY）
 const SESSION_KEY: &str = "lensbench_session";
 
-#[derive(Default)]
-struct Status {
-    text: String,
-    error: bool,
-}
-
 impl Core {
     /// 注意を下の行の履歴（直近 20 件）に足す（系を読んだときの注意。下の行には出さない）
     fn note_history(&mut self, notes: Vec<String>) {
-        self.status_log
-            .extend(notes.into_iter().map(|t| (t, false, None)));
-        let n = self.status_log.len();
-        if n > 20 {
-            self.status_log.drain(..n - 20);
+        for t in notes {
+            lensbench_gui_model::status::keep(&mut self.status_log, &Said::note(t));
         }
     }
 
     /// 下の行に知らせを出す（利用者の操作の結果）
     fn info(&mut self, text: impl Into<String>) {
-        self.d.status = Status {
-            text: text.into(),
-            error: false,
-        };
+        self.d.status = Said::note(text);
     }
 
     /// 文書を変えた操作の結果を下の行に出す。続く組み直しの知らせの後にも出す
@@ -304,10 +293,8 @@ impl Core {
     /// 下の行に誤りを出す
     fn fail(&mut self, text: impl Into<String>) {
         self.fails += 1;
-        self.d.status = Status {
-            text: lensbench_core::i18n::tr(&text.into()), // 計算側の英語の文を訳す
-            error: true,
-        };
+        // 計算側の英語の文を訳す
+        self.d.status = Said::error(lensbench_core::i18n::tr(&text.into()));
     }
 }
 
@@ -412,7 +399,7 @@ struct Core {
     /// 間だけ入れる
     key_values: Option<Option<(u64, bool)>>,
     /// 状態の行の履歴（文、誤りか、誤りの案内）と、その窓を開いているか
-    status_log: Vec<(String, bool, Option<String>)>,
+    status_log: Vec<Said>,
     status_log_open: bool,
     /// 未保存の確認の後に閉じる（もう聞かない）
     close_ok: bool,
@@ -1821,10 +1808,7 @@ impl Core {
             doc_loc::work_dir(),
             ses,
             args.open.is_some(),
-            Status {
-                text: args.notice.as_ref().map(|n| n.text()).unwrap_or_default(),
-                error: false,
-            },
+            Said::note(args.notice.as_ref().map(|n| n.text()).unwrap_or_default()),
         );
         let next_id = d.lay.max_id();
         let catalog = doc::catalog_worker(repaint, doc::fresh_engine(engine));

@@ -94,7 +94,7 @@ impl Core {
             self.d.sys.gaps = None;
             self.d.sys.emptied = true;
             if self.d.status.error {
-                self.d.status = Status::default();
+                self.d.status = Said::default();
             }
         } else if self.d.sys.emptied && !self.d.doc.view().is_empty() {
             self.d.sys.emptied = false;

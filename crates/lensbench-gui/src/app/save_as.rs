@@ -179,9 +179,8 @@ impl Core {
 }
 
 /// 保存の窓がもう出ているので新しい保存はしない、という下の行の誤り（保存して閉じるのもこれで止まる）
-pub(super) fn busy_status() -> Status {
-    Status {
-        text: tr("A save dialog is already open; finish or cancel it first").to_owned(),
-        error: true,
-    }
+pub(super) fn busy_status() -> Said {
+    Said::error(tr(
+        "A save dialog is already open; finish or cancel it first",
+    ))
 }

@@ -1,6 +1,6 @@
 //! 画面にいつも出す系の数（下の状態の行と、図の上に並べる見張る数）。serve の `info` の答えから
 
-use lensbench_core::text::fmt_num;
+use lensbench_core::text::{fmt_num, fmt_sig};
 use lensbench_gui_base::i18n::{n_, tr, trf};
 use serde_json::Value;
 
@@ -65,7 +65,7 @@ pub fn defocus(info: &Value) -> Option<String> {
     if z.abs() <= um * 1e-3 / (2.0 * na * na) {
         return None;
     }
-    let d = lensbench_core::text::fmt_sig(z.abs(), 3);
+    let d = fmt_sig(z.abs(), 3);
     Some(match z > 0.0 {
         true => trf("The paraxial focus is {} mm behind the image plane", &[&d]),
         false => trf(
@@ -84,9 +84,119 @@ pub fn status(info: &Value) -> Vec<(&'static str, String)> {
         .collect()
 }
 
+/// 面・視野・波長の数
+pub fn counts(surfaces: usize, fields: usize, waves: usize) -> String {
+    trf(
+        "{} surfaces · {} fields · {} wavelengths",
+        &[&surfaces, &fields, &waves],
+    )
+}
+
 /// 図の上に並べる数（焦点距離と F 値）
-pub fn watched(info: &Value) -> Vec<(&'static str, String)> {
+fn watched(info: &Value) -> Vec<(&'static str, String)> {
     (all(info).into_iter().take(2))
         .filter_map(|(k, v)| Some((tr(k), v?)))
         .collect()
+}
+
+/// 図の上に出す視野の数の上限（低い画面で図を狭くしない）
+const MAX_FIELDS: usize = 6;
+
+/// 変更前との差の字と、良くなったか（小さいほど良い値）
+#[derive(Debug, Clone, PartialEq)]
+pub struct Change {
+    pub text: String,
+    pub better: bool,
+}
+
+/// `was` から `now` への変わり。同じ値なら None
+pub fn change(now: f64, was: f64) -> Option<Change> {
+    let d = now - was;
+    if d.abs() < 1e-12 * now.abs().max(1e-300) {
+        return None;
+    }
+    Some(Change {
+        text: format!("{}{}", if d > 0.0 { "+" } else { "" }, fmt_sig(d, 3)),
+        better: d < 0.0,
+    })
+}
+
+/// 視野 1 つのスポットの RMS 半径（重心から）と、変更前の値
+#[derive(Debug, Clone, PartialEq)]
+pub struct FieldRms {
+    field: u64,
+    now: f64,
+    was: Option<f64>,
+    unit: String,
+}
+
+/// スポットの結果 `v` の視野ごとの RMS（mm は µm に）。`prev` は変更前の結果（単位の違う結果、アフォーカルに切り替えたときの
+/// 長さと角度とは比べない）
+pub fn field_rms(v: &Value, prev: Option<&Value>) -> Vec<FieldRms> {
+    let (k, unit) = match v["unit"].as_str() {
+        Some("mm") | None => (1e3, "µm"),
+        Some(u) => (1.0, u),
+    };
+    let prev = prev.filter(|p| p["unit"] == v["unit"]);
+    let of = |v: &Value, f: u64| {
+        let s = v["spot"].as_array()?.iter().find(|s| s["field"] == f)?;
+        Some(s["rms_centroid"].as_f64()? * k)
+    };
+    let spots = v["spot"].as_array().into_iter().flatten();
+    spots
+        .filter_map(|s| {
+            let field = s["field"].as_u64()?;
+            Some(FieldRms {
+                field,
+                now: of(v, field)?,
+                was: prev.and_then(|p| of(p, field)),
+                unit: unit.into(),
+            })
+        })
+        .collect()
+}
+
+/// 図の上に並べる、最初のスポットのカードの様子
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum SpotNow<'a> {
+    /// カードか結果が無い
+    None,
+    /// 計算し直すまで古い（今の焦点距離と並べて読み違えるので、値を出さない）
+    Old,
+    Fields(&'a [FieldRms]),
+}
+
+/// 図の上に並べる 1 組: 名前・値・変更前との差
+#[derive(Debug, Clone, PartialEq)]
+pub struct Watched {
+    pub name: String,
+    pub value: String,
+    pub change: Option<Change>,
+}
+
+/// 結果の区画が見えていない間、図の上に並べる数: 焦点距離・F 値と、視野ごとの RMS
+pub fn watch(info: Option<&Value>, spot: SpotNow<'_>) -> Vec<Watched> {
+    let plain = |name: &str, value: String| Watched {
+        name: name.into(),
+        value,
+        change: None,
+    };
+    let mut out: Vec<Watched> = (info.map(watched).into_iter().flatten())
+        .map(|(k, v)| plain(k, v))
+        .collect();
+    match spot {
+        SpotNow::None => {}
+        SpotNow::Old => out.push(plain(tr("RMS"), tr("out of date (F5 computes it)").into())),
+        SpotNow::Fields(l) => {
+            out.extend(l.iter().take(MAX_FIELDS).map(|r| Watched {
+                name: trf("RMS, field {}", &[&r.field]),
+                value: format!("{} {}", fmt_sig(r.now, 3), r.unit),
+                change: r.was.and_then(|w| change(r.now, w)),
+            }));
+            if l.len() > MAX_FIELDS {
+                out.push(plain("…", String::new()));
+            }
+        }
+    }
+    out
 }

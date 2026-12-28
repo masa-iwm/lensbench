@@ -2,6 +2,7 @@
 
 use super::*;
 use lensbench_docedit::sys_parts::SysParts;
+use lensbench_gui_model::status;
 
 /// 「自動で更新」を字で出す行の幅
 const NAMED_TOGGLE: f32 = 1100.0;
@@ -43,15 +44,8 @@ impl App {
             } else {
                 self.c.d.status.text.clone()
             };
-            // 今の誤りへの案内と符号（文が変わっていれば出さない）
-            let hint = self
-                .c
-                .d
-                .status_hint
-                .as_ref()
-                .filter(|(t, _)| self.c.d.status.error && t == &self.c.d.status.text)
-                .map(|(_, h)| h.clone());
-            self.c.log_status(hint.clone());
+            // 文が変わっていれば履歴に足す
+            status::keep(&mut self.c.status_log, &self.c.d.status);
             // 左の文は右の数値に重ねない: 前のフレームの右の幅を引いた所で切る
             let right_w: f32 = ui
                 .data(|d| d.get_temp(egui::Id::unique("status-right-w")))
@@ -75,19 +69,7 @@ impl App {
                     )
                 })
                 .inner;
-            // 誤りの全文と案内を浮かべる（下の行では切れるので）
-            let r = if self.c.d.status.error {
-                let mut t = text.clone();
-                if let Some(h) = &hint {
-                    t = format!("{t}\n\n{h}");
-                }
-                r.on_hover_text(format!(
-                    "{t}\n\n{}",
-                    tr("Click for the full text and history")
-                ))
-            } else {
-                r.on_hover_text(tr("Click for the full text and history"))
-            };
+            let r = r.on_hover_text(self.c.d.status.tip());
             if r.clicked() {
                 self.c.status_log_open = !self.c.status_log_open;
             }
@@ -109,7 +91,7 @@ impl App {
                 egui::Label::new(RichText::new(version()).small().color(weak))
                     .sense(egui::Sense::click()),
             )
-            .on_hover_text(tr("Click to copy the version"))
+            .on_hover_text(tr(status::VERSION_TIP))
             .clicked()
         {
             ui.ctx().copy_text(version());
@@ -137,9 +119,10 @@ impl App {
         }
         if let Some(s) = &self.c.d.sys.summary {
             parts.push((
-                trf(
-                    "{} surfaces · {} fields · {} wavelengths",
-                    &[&s["surfaces"], &self.c.n_fields(), &self.c.waves_um().len()],
+                lensbench_gui_model::key_numbers::counts(
+                    s["surfaces"].as_u64().unwrap_or(0) as usize,
+                    self.c.n_fields(),
+                    self.c.waves_um().len(),
                 ),
                 String::new(),
             ));
@@ -186,15 +169,15 @@ impl App {
             .max_height(ctx.content_rect().height() * 0.6)
             .show(ctx, |ui| {
                 egui::ScrollArea::vertical().show(ui, |ui| {
-                    for (t, err, hint) in self.c.status_log.iter().rev() {
-                        let rt = RichText::new(t);
-                        let rt = if *err {
+                    for said in self.c.status_log.iter().rev() {
+                        let rt = RichText::new(&said.text);
+                        let rt = if said.error {
                             rt.color(theme::error(ui.visuals()))
                         } else {
                             rt
                         };
                         ui.add(egui::Label::new(rt).wrap());
-                        if let Some(h) = hint {
+                        if let Some(h) = &said.hint {
                             ui.add(
                                 egui::Label::new(
                                     RichText::new(h)
@@ -215,81 +198,9 @@ impl App {
     }
 }
 
-/// 計算の側の誤りの符号ごとの案内。符号の無い誤り・案内の要らない符号は None
-pub(super) fn error_hint(e: &crate::worker::CallErr) -> Option<String> {
-    use lensbench_core::error::code;
-    let h = match e.code.as_deref()? {
-        code::FILE_NOT_FOUND | code::IS_FOLDER | "io" => {
-            "Check that the file exists and its name and folder are right"
-        }
-        // plain_error が文に足していれば出さない
-        code::GLASS_NOT_FOUND => "(add glass catalogs in File > Catalog folders…)",
-        code::LENS_NOT_FOUND if e.contains(lensbench_core::catalog::DIRS_HINT) => return None,
-        code::LENS_NOT_FOUND => {
-            "Check the catalog and part number (add lens catalogs in File > Catalog folders…)"
-        }
-        code::STATE_NOT_FOUND | code::BLOCK_NOT_FOUND => {
-            "The project may have been changed elsewhere; reopen it"
-        }
-        code::PUPIL_VIGNETTED => {
-            "Rays in the pupil don't reach the image: check the aperture, fields and surface semi-diameters"
-        }
-        code::CHIEF_RAY_MISSED => {
-            "The chief ray doesn't reach the image: turn on ray aiming (system properties), or check the fields and the surface semi-diameters"
-        }
-        code::ALL_VIGNETTED => {
-            "All rays of the field are vignetted: check the apertures, the mechanical parts (system properties) and the fields"
-        }
-        code::OPD_REFERENCE_MISSED => {
-            "The image surface is far from the focus: move it to the focus, or turn on Afocal for the image space (system properties)"
-        }
-        "not_implemented" => {
-            "Not supported yet: the manual lists the supported surfaces and items (Reading .zmx files)"
-        }
-        _ => return None,
-    };
-    Some(tr(h).to_string())
-}
-
-/// serve の誤りの文から、GUI の利用者に関係の無い内部の言葉を外す（「操作 1: 」、serve の操作名の案内）
-pub(super) fn plain_error(e: &str) -> String {
-    let mut t = e.to_string();
-    // 編集の操作の番号（1 つだけ送ったときは要らない）
-    for p in ["操作 1: ", "operation 1: "] {
-        if let Some(rest) = t.strip_prefix(p) {
-            t = rest.to_string();
-        }
-    }
-    // 前置きを先に外す（一時ファイルの場所の前に付く）
-    t = t.replace("不正: ", "").replace("invalid: ", "");
-    // 組合せを組むときに書く一時ファイルの場所（利用者のファイルではない）
-    if t.starts_with(&*super::doc_loc::work_dir().to_string_lossy()) {
-        if let Some((_, rest)) = t.split_once(".json: ") {
-            t = rest.to_string();
-        }
-    }
-    let add = tr("(add glass catalogs in File > Catalog folders…)");
-    lensbench_gui_model::missing_glass::screen_words(&t)
-        .replace("（カタログを追加: add_glasses・add_glass_catalogs）", add)
-        .replace(
-            " (add catalogs: add_glasses, add_glass_catalogs)",
-            &format!(" {add}"),
-        )
-}
-
-impl Core {
-    /// 状態の文が変わっていれば履歴に足す（直近 20 件。下の行のクリックで全文と履歴を開く）
-    fn log_status(&mut self, hint: Option<String>) {
-        if !self.d.status.text.is_empty()
-            && self.status_log.last().map(|x| &x.0) != Some(&self.d.status.text)
-        {
-            self.status_log
-                .push((self.d.status.text.clone(), self.d.status.error, hint));
-            if self.status_log.len() > 20 {
-                self.status_log.remove(0);
-            }
-        }
-    }
+/// 計算の側の誤りの文を画面の言葉に（[`status::plain`]。組合せを組むときに書く作業のファイルの場所も外す）
+pub(super) fn plain(e: &str) -> String {
+    status::plain(e, Some(&super::doc_loc::work_dir()))
 }
 
 impl Core {
@@ -316,9 +227,7 @@ impl Core {
         if ui
             .selectable_label(auto, face)
             .accessible_name(tr("Auto update"))
-            .on_hover_text(tr(
-                "Auto update: recompute the result cards on every change",
-            ))
+            .on_hover_text(tr(status::AUTO_TIP))
             .clicked()
         {
             self.set_auto_update(!auto);
@@ -372,13 +281,13 @@ impl Core {
         }
         let Some(why) = self.settings_problem_now() else {
             if shown {
-                self.d.status = Status::default();
+                self.d.status = Said::default();
             }
             return same;
         };
         let text = trf("The system is not rebuilt: {}", &[&why]);
         if self.d.status.text != text {
-            self.d.status = Status { text, error: true };
+            self.d.status = Said::error(text);
         }
         true
     }
@@ -387,18 +296,6 @@ impl Core {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::worker::CallErr;
-    use lensbench_core::error::code;
-
-    /// 瞳がけられて MTF を計算できない誤りの案内は「未対応」でなく開口・視野を確かめる案内
-    #[test]
-    fn gux33_pupil_vignetted_hint() {
-        let h = error_hint(&CallErr::coded("MTF: …", code::PUPIL_VIGNETTED)).unwrap();
-        assert!(h.contains(tr(
-            "Rays in the pupil don't reach the image: check the aperture, fields and surface semi-diameters"
-        )));
-        assert_ne!(Some(h), error_hint(&CallErr::coded("x", "not_implemented")));
-    }
 
     /// ガラスが無い誤りは、組むときの一時ファイルの場所と CLI・Python 向けの案内を出さず、画面でカタログを足す所を言う
     #[test]
@@ -410,13 +307,13 @@ mod tests {
             f.display()
         );
         assert_eq!(
-            plain_error(&e),
+            plain(&e),
             "surface 2: glass abc is not in the catalogs (add glass catalogs in File > Catalog folders…)"
         );
         // カタログの品も同じ（訳しても）
         let _g = crate::serve_lock();
         i18n::set(i18n::Lang::En);
-        let e = plain_error(&format!(
+        let e = plain(&format!(
             "import LB X-1: no such item in the catalogs{}",
             lensbench_core::catalog::DIRS_HINT
         ));
@@ -425,7 +322,7 @@ mod tests {
             "import LB X-1: no such item in the catalogs (add lens catalogs in File > Catalog folders…)"
         );
         i18n::set(i18n::Lang::Ja);
-        let ja = plain_error(&format!(
+        let ja = plain(&format!(
             "import LB X-1: no such item in the catalogs{}",
             lensbench_core::catalog::DIRS_HINT
         ));
@@ -436,13 +333,10 @@ mod tests {
         );
         // 誤りの種類の前置きが付いていても同じ
         assert_eq!(
-            plain_error(&format!("invalid: {}: no state 1 (a, b)", f.display())),
+            plain(&format!("invalid: {}: no state 1 (a, b)", f.display())),
             "no state 1 (a, b)"
         );
         // 利用者のファイルの場所は残す
-        assert_eq!(
-            plain_error("/data/a.json: surface 2"),
-            "/data/a.json: surface 2"
-        );
+        assert_eq!(plain("/data/a.json: surface 2"), "/data/a.json: surface 2");
     }
 }

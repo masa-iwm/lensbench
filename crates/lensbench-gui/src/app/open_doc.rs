@@ -12,7 +12,7 @@ pub(super) struct OpenedTab {
     added: bool,
     stage: Stage,
     /// 開けない理由と、その案内（開けなかったときに写す。片付けるまでに下の行はほかの知らせに替わる）
-    why: Option<(String, Option<(String, String)>)>,
+    why: Option<Said>,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -262,10 +262,8 @@ impl Core {
 
     /// 下の行に出している理由と案内を、開いているファイルの物として覚える
     pub(super) fn keep_why(&mut self) {
-        let hint = self.d.status_hint.clone();
-        let hint = hint.filter(|h| h.0 == self.d.status.text);
         if let Some(t) = &mut self.d.opened_tab {
-            t.why = Some((self.d.status.text.clone(), hint));
+            t.why = Some(self.d.status.clone());
         }
     }
 
@@ -292,12 +290,12 @@ impl Core {
                 let t = c.d.opened_tab.take_if(|t| t.stage != Stage::Reading)?;
                 (t.stage == Stage::Failed && c.doc_empty()).then(|| {
                     let name = waiting::file_name(&t.file);
-                    let (why, hint) = t.why.unwrap_or_default();
-                    let why = match why.contains(&name) {
-                        true => why,
-                        false => format!("{name}: {why}"),
+                    let why = t.why.unwrap_or_default();
+                    let text = match why.text.contains(&name) {
+                        true => why.text,
+                        false => format!("{name}: {}", why.text),
                     };
-                    (t.added || others_open, (why, hint))
+                    (t.added || others_open, (text, why.hint))
                 })
             });
             if let Some((closes, why)) = gone.flatten() {
@@ -312,8 +310,7 @@ impl Core {
         }
         let (whys, hints): (Vec<_>, Vec<_>) = failed.into_iter().unzip();
         self.fail(whys.join("\n"));
-        let shown = self.d.status.text.clone();
-        self.d.status_hint = hints.into_iter().flatten().next().map(|(_, h)| (shown, h));
+        self.d.status.hint = hints.into_iter().flatten().next();
     }
 
     /// 開くファイルを選び終わっていれば開く（毎フレーム。Web 版は選び終わった後のフレームで返る）

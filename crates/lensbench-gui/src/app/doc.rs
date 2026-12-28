@@ -45,7 +45,7 @@ pub(super) struct Doc {
     pub(super) name_rev: Option<u64>,
     /// 頼んだ元に戻す・やり直す（back, 段の数）。前の組み直しを読み終えてから serve に送る（[`Core::send_undo`]）
     pub(super) pending_undo: Option<(bool, usize)>,
-    pub(super) status: Status,
+    pub(super) status: Said,
     /// 下の行の誤りを出した要求とその文（同じ要求がうまくいったら消す）
     pub(super) status_err: Option<(Tag, String)>,
     /// 文書の所在（開いた系のファイル・保存先・最後に作った組合せ）
@@ -105,8 +105,6 @@ pub(super) struct Doc {
     pub(super) docs: DocHist,
     /// 前の画面の組合せの要素・状態・面の上書きの数
     pub(super) combo_census: Option<[usize; 3]>,
-    /// 今の誤りの文への案内（誤りの文、案内と符号）。文が変われば出さない
-    pub(super) status_hint: Option<(String, String)>,
     /// 結果・系の概要を受け取った回数（Web 版の別のタブに送り直す目安）
     pub(super) rev: u64,
     /// [`Core::param_sys`] の写し（rev が変わったときだけ作り直す）
@@ -135,7 +133,7 @@ impl Doc {
         work: PathBuf,
         mut ses: Session,
         open: bool,
-        status: Status,
+        status: Said,
     ) -> Doc {
         let (worker, preview) = make_workers(repaint, engine, id);
         let doc = crate::combo_doc::ComboDoc::of_mark(std::mem::take(&mut ses.combo));
@@ -179,7 +177,6 @@ impl Doc {
             pending_undo: None,
             status,
             status_err: None,
-            status_hint: None,
             loc: DocLoc {
                 built_combo,
                 doc_path,
@@ -432,7 +429,7 @@ impl Core {
             work,
             ses,
             false,
-            Status::default(),
+            Said::default(),
         );
         // ほかの文書のパネルと id を分ける
         let mut used: Vec<u64> = self.others.iter().flat_map(|d| d.lay.ids()).collect();

@@ -374,7 +374,7 @@ SURF 6\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n",
             assert_eq!(h.state().c.d.sys.ld_rows[4].material, "N-BK7");
             let log = &h.state().c.status_log;
             assert!(
-                log.iter().any(|x| x.0.contains("only to the states")),
+                log.iter().any(|x| x.text.contains("only to the states")),
                 "{log:?}"
             );
         }

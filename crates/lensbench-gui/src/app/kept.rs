@@ -153,7 +153,7 @@ impl Core {
             work,
             ses,
             false,
-            Status::default(),
+            Said::default(),
         );
         d.kept = Some(KeptOf {
             owner,

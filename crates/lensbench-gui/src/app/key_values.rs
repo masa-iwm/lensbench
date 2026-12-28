@@ -3,63 +3,25 @@
 //! 添える（比較の基準が「変更前」のとき。カードと同じ）。計算し直すまで古い結果のカードの RMS は、今の焦点距離と並べて読み違えるので値を出さない
 
 use super::*;
-use lensbench_core::text::fmt_sig;
 use lensbench_docedit::board::Compare;
-use lensbench_gui_base::i18n::n_;
 use lensbench_gui_kit::widgets::fields;
-
-/// 出す視野の数の上限（低い画面で図を狭くしない）
-const MAX_FIELDS: usize = 6;
-
-/// 古い結果の RMS の代わりに出す文
-const OLD: &str = n_("out of date (F5 computes it)");
-
-/// 1 行（名前・値・変更前との差）
-type Line = (String, String, Option<(String, Color32)>);
+use lensbench_gui_model::key_numbers::{field_rms, watch, SpotNow, Watched};
 
 impl Core {
-    fn key_lines(&self, vis: &egui::Visuals, card: Option<(u64, bool)>) -> Vec<Line> {
-        let mut out = Vec::new();
-        if let Some(i) = &self.d.sys.info {
-            let v = lensbench_gui_model::key_numbers::watched(i);
-            out.extend(v.into_iter().map(|(k, v)| (k.to_string(), v, None)));
-        }
-        let Some((id, old)) = card else { return out };
-        if old {
-            out.push((tr("RMS").into(), tr(OLD).into(), None));
-            return out;
-        }
-        let Some(r) = self.d.results.get(&id) else {
-            return out;
+    fn key_lines(&self, card: Option<(u64, bool)>) -> Vec<Watched> {
+        let fields = card.filter(|c| !c.1).and_then(|(id, _)| {
+            let r = self.d.results.get(&id)?;
+            // 誤りの間に残っているのは前の結果
+            let v = r.value.as_ref().filter(|_| r.error.is_none())?;
+            let before = self.d.p.board.compare == Compare::Before;
+            Some(field_rms(v, r.prev.as_ref().filter(|_| before)))
+        });
+        let spot = match (card, &fields) {
+            (Some((_, true)), _) => SpotNow::Old,
+            (_, Some(l)) => SpotNow::Fields(l),
+            _ => SpotNow::None,
         };
-        // 誤りの間に残っているのは前の結果
-        let Some(v) = r.value.as_ref().filter(|_| r.error.is_none()) else {
-            return out;
-        };
-        let before = self.d.p.board.compare == Compare::Before;
-        // 単位の違う結果（アフォーカルに切り替えたときの長さと角度）とは、差を出さない
-        let prev = (r.prev.as_ref()).filter(|p| before && p["unit"] == v["unit"]);
-        let (k, unit) = match v["unit"].as_str() {
-            Some("mm") | None => (1e3, "µm"),
-            Some(u) => (1.0, u),
-        };
-        let rms = |v: &Value, f: u64| {
-            let of = v["spot"].as_array()?.iter().find(|s| s["field"] == f)?;
-            of["rms_centroid"].as_f64().map(|x| x * k)
-        };
-        let fields: Vec<u64> = (v["spot"].as_array().into_iter().flatten())
-            .filter_map(|s| s["field"].as_u64())
-            .collect();
-        for &f in fields.iter().take(MAX_FIELDS) {
-            let Some(now) = rms(v, f) else { continue };
-            let d = plots::delta_text(vis, now, prev.and_then(|p| rms(p, f)));
-            let name = trf("RMS, field {}", &[&f]);
-            out.push((name, format!("{} {unit}", fmt_sig(now, 3)), d));
-        }
-        if fields.len() > MAX_FIELDS {
-            out.push(("…".into(), String::new(), None));
-        }
-        out
+        watch(self.d.sys.info.as_ref(), spot)
     }
 
     /// 図の上の行に並べる（図に重ねると光線・要素の名前が隠れる）。1 組の幅は値の桁に依らず、値を変えている間に
@@ -67,7 +29,7 @@ impl Core {
     pub(super) fn key_values_ui(&self, ui: &mut Ui) {
         let Some(card) = self.key_values else { return };
         let vis = ui.visuals().clone();
-        let lines = self.key_lines(&vis, card);
+        let lines = self.key_lines(card);
         if lines.is_empty() {
             return;
         }
@@ -75,15 +37,20 @@ impl Core {
         let small = |t: &str| RichText::new(t).small();
         let width = |t: &str| fields::text_width(ui, small(t), egui::TextStyle::Small);
         let widest = |t: &mut dyn Iterator<Item = &str>| t.map(width).fold(0.0, f32::max);
-        let name_w = widest(&mut lines.iter().map(|l| l.0.as_str()));
-        let value_w = widest(&mut lines.iter().map(|l| l.1.as_str()).chain(["-0000.000 mm"]));
+        let name_w = widest(&mut lines.iter().map(|l| l.name.as_str()));
+        let value_w = widest(
+            &mut lines
+                .iter()
+                .map(|l| l.value.as_str())
+                .chain(["-0000.000 mm"]),
+        );
         // 差の分は、まだ差が無くても空けておく
         let before = self.d.p.board.compare == Compare::Before;
         let room = before.then_some("-0.0000");
         let delta_w = widest(
             &mut lines
                 .iter()
-                .filter_map(|l| Some(l.2.as_ref()?.0.as_str()))
+                .filter_map(|l| Some(l.change.as_ref()?.text.as_str()))
                 .chain(room),
         );
         let cell_w = name_w + value_w + delta_w + 3.0 * GAP;
@@ -92,7 +59,7 @@ impl Core {
         let rows = lines.len().div_ceil(cols);
         let size = egui::vec2(ui.available_width(), rows as f32 * h);
         let (_, area) = ui.allocate_space(size);
-        for (i, (name, v, d)) in lines.iter().enumerate() {
+        for (i, l) in lines.iter().enumerate() {
             let at = egui::vec2((i % cols) as f32 * cell_w, (i / cols) as f32 * h);
             let mut put = |x: f32, w: f32, t: RichText| {
                 let r =
@@ -103,10 +70,14 @@ impl Core {
                     ui.add(label)
                 });
             };
-            put(0.0, name_w, small(name).color(theme::weak_text(&vis)));
-            put(name_w + GAP, value_w, small(v));
-            if let Some((t, c)) = d {
-                put(name_w + value_w + 2.0 * GAP, delta_w, small(t).color(*c));
+            put(0.0, name_w, small(&l.name).color(theme::weak_text(&vis)));
+            put(name_w + GAP, value_w, small(&l.value));
+            if let Some(c) = &l.change {
+                put(
+                    name_w + value_w + 2.0 * GAP,
+                    delta_w,
+                    small(&c.text).color(plots::change_color(&vis, c)),
+                );
             }
         }
     }

@@ -78,8 +78,8 @@ impl Core {
         };
         let other = (self.d.results.values()).any(|r| r.error.as_ref() == Some(&e));
         let st = &self.d.status;
-        if st.error && !other && st.text.ends_with(&super::status::plain_error(&e)) {
-            self.d.status = Status::default();
+        if st.error && !other && st.text.ends_with(&super::status::plain(&e)) {
+            self.d.status = Said::default();
         }
     }
 

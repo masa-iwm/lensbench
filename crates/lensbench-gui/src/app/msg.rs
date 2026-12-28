@@ -635,7 +635,7 @@ impl App {
                 let c = &mut self.c;
                 for d in std::iter::once(&mut c.d).chain(&mut c.others) {
                     if !d.status.error {
-                        d.status = Status::default();
+                        d.status = Said::default();
                     }
                 }
                 self.apply_dock_translations();

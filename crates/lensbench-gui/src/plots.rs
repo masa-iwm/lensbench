@@ -11,6 +11,7 @@ use lensbench_draw::spot::{self as sp, SpotRays, SpotView};
 use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_gui_base::text::{fitting, rms_radius, RMS_TIP};
 use lensbench_gui_kit::theme;
+use lensbench_gui_model::key_numbers;
 
 /// 図に要る系の値
 pub(crate) struct SysInfo<'a> {
@@ -30,20 +31,16 @@ pub(crate) fn delta_text(
     now: f64,
     prev: Option<f64>,
 ) -> Option<(String, Color32)> {
-    let p = prev?;
-    let d = now - p;
-    if d.abs() < 1e-12 * now.abs().max(1e-300) {
-        return None;
+    let c = key_numbers::change(now, prev?)?;
+    let col = change_color(vis, &c);
+    Some((c.text, col))
+}
+
+pub(crate) fn change_color(vis: &egui::Visuals, c: &key_numbers::Change) -> Color32 {
+    match c.better {
+        true => theme::better(vis),
+        false => theme::worse(vis),
     }
-    let col = if d < 0.0 {
-        theme::better(vis)
-    } else {
-        theme::worse(vis)
-    };
-    Some((
-        format!("{}{}", if d > 0.0 { "+" } else { "" }, fmt_sig(d, 3)),
-        col,
-    ))
 }
 
 /// スポット図の拡大・移動を 1 つの枠の操作で更新する。`s0` は倍率 1 の px/µm

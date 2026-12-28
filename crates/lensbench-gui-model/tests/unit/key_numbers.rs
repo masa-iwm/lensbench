@@ -1,6 +1,6 @@
 //! いつも出す系の数
 
-use lensbench_gui_model::key_numbers::{defocus, status, watched};
+use lensbench_gui_model::key_numbers::{defocus, field_rms, status, watch, SpotNow};
 use serde_json::{json, Value};
 
 /// 出る光が平行なら、焦点距離は ∞ と書き、意味の無い F 値・NA・像高は出さない。そうでなければ値と単位、無い値は「—」
@@ -14,7 +14,7 @@ fn a_collimated_output_has_no_focal_length() {
     let names: Vec<_> = v.iter().map(|x| x.0).collect();
     assert_eq!(names, ["Focal length", "Total track"]);
     assert_eq!(v[0].1, "∞ (collimated output)");
-    assert_eq!(watched(&info(-226376.0)).len(), 1);
+    assert_eq!(watch(Some(&info(-226376.0)), SpotNow::None).len(), 1);
     let mut near = info(100.0);
     near["wfno"] = json!(null);
     let v = status(&near);
@@ -22,7 +22,8 @@ fn a_collimated_output_has_no_focal_length() {
         (v.len(), v[0].1.as_str(), v[1].1.as_str()),
         (5, "100 mm", "—")
     );
-    assert_eq!(watched(&near), [("Focal length", "100 mm".to_string())]);
+    let w = watch(Some(&near), SpotNow::None);
+    assert!(w.len() == 1 && w[0].name == "Focal length" && w[0].value == "100 mm");
 }
 
 /// 物体が有限なら、平行かは焦点距離でなく像の側の光の傾きで決まる: 焦点を持たないリレーは F 値・NA・像高が出て、有限の
@@ -82,4 +83,37 @@ fn object_to_image_is_shown_for_a_finite_object() {
     assert!(!names(&far).contains(&"Object to image"));
     assert_eq!(near[3], ("Total track", "60 mm".to_string()));
     assert_eq!(near[4], ("Object to image", "260 mm".to_string()));
+}
+
+/// 図の上の RMS: mm の結果は µm で、差は変更前から。同じ値・変更前に無い視野・単位の違う結果には差を出さない
+#[test]
+fn watched_rms_and_its_change() {
+    let one = |f: u64, r: f64| json!({"field": f, "rms_centroid": r});
+    let now = json!({"spot": [one(1, 0.002), one(2, 0.003), one(3, 0.004)]});
+    let old = json!({"spot": [one(1, 0.0025), one(2, 0.003)]});
+    let l = field_rms(&now, Some(&old));
+    let w = watch(None, SpotNow::Fields(&l));
+    let values: Vec<_> = w.iter().map(|w| w.value.as_str()).collect();
+    assert_eq!(values, ["2 µm", "3 µm", "4 µm"]);
+    assert!(w[0].name.contains('1'), "{w:?}");
+    let c = w[0].change.as_ref().unwrap();
+    assert!(c.text == "-0.5" && c.better, "{c:?}");
+    assert!(w[1].change.is_none() && w[2].change.is_none(), "{w:?}");
+    let deg = json!({"unit": "deg", "spot": [one(1, 2.0)]});
+    let w = watch(None, SpotNow::Fields(&field_rms(&deg, Some(&old))));
+    assert!(w[0].value == "2 deg" && w[0].change.is_none(), "{w:?}");
+}
+
+/// 視野は 6 つまで（残りがあることは「…」で）。古い結果は値を出さない
+#[test]
+fn watched_rms_is_short() {
+    let spots: Vec<_> = (1..=7)
+        .map(|f| json!({"field": f, "rms_centroid": 0.001}))
+        .collect();
+    let l = field_rms(&json!({ "spot": spots }), None);
+    let w = watch(None, SpotNow::Fields(&l));
+    assert!(w.len() == 7 && w[6].name == "…", "{w:?}");
+    let old = watch(None, SpotNow::Old);
+    assert!(old.len() == 1 && !old[0].value.contains("µm"), "{old:?}");
+    assert_eq!(watch(None, SpotNow::None), []);
 }
