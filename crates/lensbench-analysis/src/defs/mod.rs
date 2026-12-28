@@ -9,9 +9,12 @@ pub mod basic;
 #[doc(hidden)]
 pub mod beam;
 #[doc(hidden)]
+pub mod bokeh;
+#[doc(hidden)]
 pub mod centers;
 #[doc(hidden)]
 pub mod coat;
+pub mod color;
 #[doc(hidden)]
 pub mod disp;
 #[doc(hidden)]
@@ -73,8 +76,13 @@ pub use basic::{
     WavefrontRow, ZKind, ZernikeFieldOut, ZernikeOut, ZernikeRow, ZernikeTerm,
 };
 pub use beam::{FiberOut, GaussOut, GaussRow, Orientation as GaussOrientation};
+pub use bokeh::{BokehDisc, BokehOut, BokehPlace, BokehRow};
 pub use centers::{ApparentPoint, CenterRow, CentersOut};
 pub use coat::{CoatCurveOut, CoatVs};
+pub use color::{
+    ColorFocusOut, ColorFocusRow, ColorPsfOut, ColorPsfRow, ColorWave, FocusWave, LightMethod,
+    PointWave,
+};
 pub use disp::{DispOther, DispQty, DispSegment, DispersionOut};
 pub use energy::{
     Center as EnergyCenterSel, EncircledOut, EnergyCurve, EnergyMethod, LineSpreadOut,
@@ -127,6 +135,9 @@ pub fn register(a: &mut Analyses) {
     a.add(image::Rms);
     a.add(image::RmsMap);
     a.add(image::Psf);
+    a.add(color::ColorPsf);
+    a.add(color::ColorFocus);
+    a.add(bokeh::Bokeh);
     a.add(energy::Encircled);
     a.add(energy::LineSpread);
     a.add(image::SurfaceMtf);

@@ -199,3 +199,43 @@ fn fringes_tell_the_tilt_and_the_path_difference() {
         assert_eq!(w.contains("angle"), mode == "pupil", "{w}");
     }
 }
+
+/// 回折の点像の格子に光が入りきらない波長がある視野は、全部の波長を光線の密度にする（格子の大きさは波長で違うので、
+/// 切れたまま重ねると、外側に長い波長だけが残って実物に無い色が付く）
+#[test]
+fn colored_point_images_are_not_cut_by_the_wavelength() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let glass = root.join("tests/glass").display().to_string();
+    // (見本, 視野, 光線の密度になるか)
+    for (file, field, rays) in [
+        ("P2_off_air.json", 1, true),
+        ("P5_triplet_blocks.json", 3, true),
+        // 青だけ、裾の端のわずか（5 % 足らず）が切れる
+        ("P5_triplet_blocks.json", 2, true),
+        ("P5_triplet_blocks.json", 1, false),
+    ] {
+        let s = Session::new();
+        let path = root.join("examples/projects").join(file);
+        let load = json!({ "file": path.display().to_string(), "glass_dirs": [glass] });
+        s.call("load", &load, Some(1)).unwrap();
+        let run = |q: Value| {
+            let mut q = q;
+            q["field"] = json!(field);
+            q["half"] = json!(0.05);
+            q["cells"] = json!(24);
+            s.call("analyze", &q, Some(1)).unwrap()
+        };
+        let a = run(json!({ "cmd": "color-psf" }));
+        let b = run(json!({ "cmd": "color-psf", "method": "geometric", "rays": 20_000 }));
+        let same = a["rows"][0]["image"] == b["rows"][0]["image"];
+        let said = a["warnings"]
+            .to_string()
+            .contains("the ray density is used for them");
+        assert_eq!(
+            (same, said),
+            (rays, rays),
+            "{file} {field}: {}",
+            a["warnings"]
+        );
+    }
+}

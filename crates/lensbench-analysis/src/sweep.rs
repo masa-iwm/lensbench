@@ -35,7 +35,7 @@ pub fn defocus(s: &System, dz: f64) -> Result<System> {
 }
 
 /// [`defocus`] で、掃引の点で共有する光線の表 fb（[`lensbench_core::focus`]、使えない系は None）から追う系
-fn defocus_shared(s: &System, dz: f64, fb: Option<&Arc<FocusBase>>) -> Result<System> {
+pub(crate) fn defocus_shared(s: &System, dz: f64, fb: Option<&Arc<FocusBase>>) -> Result<System> {
     let mut d = defocus(s, dz)?;
     if let Some((fb, z)) = fb.and_then(|fb| Some((fb, fb.shift_of(&d)?))) {
         d.set_focus(FocusShift {

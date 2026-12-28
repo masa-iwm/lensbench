@@ -4901,6 +4901,63 @@ can't check the motions: {}	動きを確かめられません: {}
 Usable field [%]	使える像高 [%]
 Center	中心
 Numbers	数値
+
+# color-psf, color-focus
+Wavelength numbers (from 1; all weighted wavelengths if omitted)	波長の番号（1 始まり、省くとウェイトのある全波長）
+How the point image of each wavelength is computed: fft (default; the diffraction PSF) or geometric (the density of rays)	波長ごとの点像の求め方: fft（デフォルト、回折 PSF）か geometric（光線の密度）
+geometric: number of rays in the pupil per wavelength	geometric: 1 波長あたりの瞳の光線の数
+Half width of the picture [lens units], the same for all fields (from the spread of the light if omitted)	図の半幅 [レンズ単位]。全視野で同じ（省くと光の広がりから）
+Pixels from the center to the edge of the picture (the picture has 2 × cells + 1 pixels on a side)	図の中心から端までの画素の数（図の一辺は 2 × cells + 1 画素）
+Gamma of the figure: the shown brightness is the value to the power 1/gamma (2.2 shows the amount of light as it is on a usual display; larger brightens the faint parts)	図のガンマ: 見せる明るさは値の 1/gamma 乗（2.2 でふつうの画面に光の量のとおりに見える。大きくすると暗い所が明るくなる）
+Image shift range ±range [lens units] (if omitted, from the depth of focus and the focus of each wavelength)	像面のずらしの範囲 ±range [レンズ単位]（省くと、焦点深度と波長ごとの焦点から）
+Direction across the light shown in the picture: y (default) or x. The light is summed along the other direction	図の縦に取る向き: y（デフォルト）か x。光はもう一方の向きに足し合わせる
+Half height of the picture [lens units] from the chief ray of the primary wavelength (from the spread of the light at the ends of the range if omitted)	主波長の主光線から測った図の半分の高さ [レンズ単位]（省くと、範囲の端での光の広がりから）
+Number of bands across the height	高さの向きの帯の数
+How the light of each wavelength is computed: geometric (default; the density of rays) or fft (the diffraction PSF at each shift; takes long when the range is much larger than the depth of focus)	波長ごとの光の求め方: geometric（デフォルト、光線の密度）か fft（ずらしごとの回折 PSF。範囲が焦点深度よりずっと広いと時間がかかる）
+Point images in color: the PSFs of the wavelengths overlaid in their colors	色つきの点像: 波長ごとの PSF を波長の色で重ねる
+Through-focus section in color: the light before and behind the image, overlaid in the colors of the wavelengths	色つきのスルーフォーカスの断面: 像面の前後の光を波長の色で重ねる
+Point images in color	色つきの点像
+Through-focus section in color	色つきのスルーフォーカスの断面
+The brightest point of each picture is white (gamma {})	図ごとにいちばん明るい所が白（ガンマ {}）
+Dotted lines: the image shift with the smallest RMS spot radius of each wavelength	点線: 波長ごとの RMS スポット半径が最小になる像面のずらし
+centroid ({}, {}), RMS radius {} {}	重心 ({}, {})、RMS 半径 {} {}
+smallest RMS radius {} {} at shift {} {}	最小の RMS 半径 {} {}（ずらし {} {}）
+{name} {x}: must be positive	{name} {x}: 正にしてください
+{what}: the image space is afocal	{what}: 像空間がアフォーカルです
+color-focus: the light has no focus near the image (give range)	color-focus: 像面の近くに焦点がありません（range を与えてください）
+field {} at shift {z}: {e}	視野 {}（ずらし {z}）: {e}
+some wavelengths are outside the visible range, so the colors are false colors: the shortest wavelength is blue and the longest is red	見えない波長があるので、色は仮の色です（いちばん短い波長を青、いちばん長い波長を赤）
+{k} of {n} point images do not fit in the largest PSF grid, or share the field with one that does not; the ray density is used for them	{n} 個の点像のうち {k} 個は、いちばん大きい PSF のグリッドにも光が入りきらないか、入りきらない点像と同じ視野なので、光線の密度で求めました
+{k} of {n} point images are undersampled in the pupil; the phase changes by up to {step:.2} rad between neighboring samples (use method geometric)	{n} 個の点像のうち {k} 個で瞳の標本が足りません。隣り合う標本の位相差が最大 {step:.2} rad です（method geometric を使ってください）
+Image shift [{}]	像面のずらし [{}]
+Point images in color: the image of a white point at each field, with the point images of the wavelengths overlaid in the color of each wavelength and weighted by the wavelength weights. The colors are balanced so that light with all wavelengths at the same place is white: an image without chromatic aberration is white, and colored fringes show where the wavelengths separate. Lateral color is included (the center is the chief ray of the primary wavelength)	色つきの点像: 視野ごとの白い点の像。波長ごとの点像を、波長の色と波長のウェイトで重ねる。色は、全部の波長が同じ所に来る光が白になるように合わせるので、色収差の無い像は白く、波長ごとに像がずれた所に色のにじみが出る。倍率色収差も入る（中心は主波長の主光線）
+Through-focus section in color: the image surface is shifted over ±range (as in mtf-focus), and the light on it, summed along x (across y) or y (across x), becomes one column of the picture. The wavelengths are overlaid in their colors, balanced as in color-psf: a waist at a different shift for each color is axial color, and colors that part up and down are lateral color. Heights are from the chief ray of the primary wavelength at each shift	色つきのスルーフォーカスの断面: 像面を ±range ずらし（mtf-focus と同じ）、そこに届く光を x の向き（across y）か y の向き（across x）に足して、図の 1 列にする。波長は color-psf と同じ色で重ねる。くびれの位置が色ごとに違えば軸上色収差、色が上下に分かれれば倍率色収差。高さは、ずらしごとの主波長の主光線から測る
+
+# bokeh
+Object distances of the out-of-focus points [lens units], from surface 1 like the thickness of surface 0. The lens and the image surface stay where they are	焦点の外れた点の物体の距離 [レンズ単位]。面 0 の厚みと同じく面 1 から測る。レンズと像面は動かさない
+Also show a point at infinity	無限遠の点も見せる
+Image shifts [lens units] instead of object distances (+ away from the lens, which looks like a point behind the subject). If neither distances nor shifts are given, four shifts are chosen from the F-number and the image height	物体の距離の代わりに、像面のずらし [レンズ単位]（+ はレンズから遠ざかる向きで、奥の点のボケに当たる）。距離もずらしも省くと、F 値と像高から 4 つ選ぶ
+Half width of the pictures [lens units], the same for all (from the largest blur if omitted)	図の半幅 [レンズ単位]。全部の図で同じ（省くと、いちばん大きいボケから）
+Pixels from the center to the edge of a picture (a picture has 2 × cells + 1 pixels on a side)	図の中心から端までの画素の数（図の一辺は 2 × cells + 1 画素）
+Number of rays in the pupil per wavelength	1 波長あたりの瞳の光線の数
+Bokeh: the images of out-of-focus points, in front of and behind the subject, over the field	ボケ: 被写体の手前と奥にある、焦点の外れた点の像を視野ごとに並べる
+Bokeh: the images of white points in front of and behind the subject. The focus stays as it is in the document, and the points are put at the given object distances on the chief ray of each field (or the image surface is shifted). The discs show the vignetting (a lemon shape toward the corner), a bright rim or a bright center (spherical aberration) and colored edges (axial color). The light is the density of rays; diffraction is not included. edge is the light per area near the rim divided by that at the center, and roundness is the narrowest width divided by the widest. The iris position is used as it is set	ボケ: 被写体の手前と奥にある白い点の像。ピントは文書のままで、視野ごとの主光線の上の、与えた物体の距離に点を置く（または像面をずらす）。口径食（周辺でレモン形）、縁の輪や中心の明るさ（球面収差）、縁の色（軸上色収差）が見える。光は光線の密度で、回折は入らない。edge は縁の近くの面積あたりの光を中心の値で割ったもの、roundness はいちばん狭い差し渡しをいちばん広い差し渡しで割ったもの。絞りは今の位置で計算する
+Bokeh	ボケ
+object at {} {}	物体の距離 {} {}
+image shift {} {}	像面のずらし {} {}
+object at infinity	物体が無限遠
+RMS radius	RMS 半径
+Edge / center	縁 / 中心
+Roundness	丸さ
+bokeh: give object distances or image shifts, not both	bokeh: 物体の距離と像面のずらしは、どちらか一方を与えてください
+bokeh: no object distance is given	bokeh: 物体の距離がありません
+bokeh: no image shift is given	bokeh: 像面のずらしがありません
+object distance {distance}: must be positive	物体の距離 {distance}: 正にしてください
+field {}: there are {} fields	視野 {}: 視野は {} 個です
+moving the object of an object-space telecentric system	物体側テレセントリックのシステムで物体を動かすこと
+field {}: the chief ray can't be aimed at the stop	視野 {}: 主光線を絞りに向けられません
+field {}: the chief ray doesn't go toward the lens	視野 {}: 主光線がレンズの向きに進みません
+moving an object surface that isn't a plane	平面でない物体面を動かすこと
 # 状態の比較（state-compare）
 States to compare, in this order, separated by commas (wide,tele): state names of a project, or configuration numbers (from 1) of a .zmx file (all if omitted)	並べる状態（この順、カンマ区切り。例 wide,tele）: プロジェクトの状態の名前か、.zmx のコンフィグの番号（1 始まり）。省くと全部
 Wavelength number of the RMS spot (from 1; polychromatic if omitted)	RMS スポットの波長の番号（1 始まり。省くと多色）

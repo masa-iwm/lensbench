@@ -165,6 +165,8 @@ Zernike coefficients	Zernike 係数
 RMS	RMS
 Diffraction PSF	回折 PSF
 Geometric MTF	幾何 MTF
+Point images in color	色つきの点像
+Through-focus section in color	色つきのスルーフォーカスの断面
 Huygens MTF	Huygens MTF
 MTF vs field	フィールド MTF
 System data	システムデータ
@@ -1214,6 +1216,8 @@ Zernike coefficients [waves] (fit of the wavefront)	Zernike 係数 [波]（波�
 RMS (spot radius, wavefront, approximate Strehl) versus field, focus or wavelength	RMS（スポット半径・波面・Strehl の近似）を視野・フォーカス・波長に対して
 Diffraction PSF: DFT of the pupil function, normalized to the aberration-free peak	回折 PSF: 瞳関数の DFT。強度は収差のない同じ瞳の中心を 1 とします
 Geometric MTF: MTF from the ray position distribution	幾何 MTF: 光線の位置の分布から求めた MTF
+Point images in color: the point images of the wavelengths overlaid in their colors, per field (color fringes)	色つきの点像: 波長ごとの点像を波長の色で重ねる（視野ごと、色のにじみ）
+Through-focus section in color: the light before and behind the image overlaid in the colors of the wavelengths (axial color)	色つきのスルーフォーカスの断面: 像面の前後の光の広がりを波長の色で重ねる（軸上色収差）
 Huygens MTF: Fourier transform of the Huygens PSF (frequencies on the image surface)	Huygens MTF: Huygens PSF のフーリエ変換（像面の上の周波数）
 Field MTF: MTF versus normalized field 0–1 (per frequency)	フィールド MTF: 正規化視野 0〜1 に対する MTF（周波数ごと）
 Through-focus MTF: MTF as the image plane shifts	スルーフォーカス MTF: 像面をずらしたときの MTF
@@ -1978,6 +1982,15 @@ Built-in chart	組み込みの図
 Chart height	図の高さ
 White level	白にする明るさ
 Display gamma	表示のガンマ
+Picture half width	図の半幅
+Pixels from the center	中心から端までの画素
+Picture half height	図の半分の高さ
+Bands across	帯の数
+Bokeh	ボケ
+Bokeh: images of out-of-focus points in front of and behind the subject, over the field (vignetting, bright rims, colored edges)	ボケ: 被写体の手前と奥の、焦点の外れた点の像を視野ごとに並べる（口径食・縁の輪・縁の色）
+Point at infinity	無限遠の点
+Image shifts	像面のずらし
+Section direction	断面の向き
 Field height	視野の高さ
 PSF grid x	PSF のグリッド x
 PSF grid y	PSF のグリッド y

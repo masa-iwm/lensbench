@@ -23,6 +23,7 @@ pub mod bfs;
 pub mod catalog;
 pub mod coating;
 pub mod configs;
+pub mod conjugate;
 pub mod coord_return;
 pub mod density;
 pub mod dispersion;

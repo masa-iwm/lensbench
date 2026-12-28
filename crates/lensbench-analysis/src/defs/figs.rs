@@ -14,7 +14,7 @@ use crate::figure::{
 };
 
 /// 長さの単位 mm（とレンズ単位）は µm で見せる（像の点の大きさ・RMS スポット）
-fn micro(unit: &str) -> (f64, String) {
+pub(super) fn micro(unit: &str) -> (f64, String) {
     if matches!(unit, "mm" | "lens") {
         (1e3, "µm".into())
     } else {
@@ -49,7 +49,7 @@ fn ts_keys() -> Vec<Key> {
 }
 
 /// 波長の色の見本
-fn wave_keys(fx: &FigureCx, waves: &[usize]) -> Vec<Key> {
+pub(super) fn wave_keys(fx: &FigureCx, waves: &[usize]) -> Vec<Key> {
     waves
         .iter()
         .map(|&w| Key::tone(Tone::Wave(w), fx.wave_name(w)))
@@ -450,7 +450,7 @@ pub(super) fn line_spread(v: &LineSpreadOut, fx: &FigureCx) -> Option<Figure> {
 // ------------------------------------------------------------------------------------- スポット
 
 /// x 以上の 1・2・5 × 10^k の最小のもの（x > 0）
-fn ceil_125(x: f64) -> f64 {
+pub(super) fn ceil_125(x: f64) -> f64 {
     let e = 10f64.powf(x.log10().floor());
     [1.0, 2.0, 5.0, 10.0]
         .into_iter()

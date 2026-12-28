@@ -18,7 +18,9 @@
 
 pub mod aber;
 pub mod analysis;
+pub mod bokeh;
 pub mod charts;
+pub mod color;
 pub mod compare;
 pub mod defs;
 pub mod detector;

@@ -361,6 +361,29 @@ pub(crate) fn psf_for_image(
     psf_slope(s, field, Waves::One(w), o, None, slope).map(Some)
 }
 
+/// [`psf_for_image`]（どちらの格子も自動）で、像の格子を主光線の像点から half [レンズ単位] まで広げた PSF
+/// （格子の上限は同じ）。上限の格子でも、光線の届く範囲（[`image_for_slope`]）か光の [`ENCLOSED_WARN`] が入らなければ None
+pub(crate) fn psf_covering(
+    s: &System,
+    field: FieldSel,
+    w: usize,
+    half: f64,
+) -> Result<Option<Psf>> {
+    let g = crate::analysis::opd_slope_max(s, field, w)?;
+    if g.is_finite() && 8.0 * g > PSF_IMAGE_CAP as f64 {
+        return Ok(None);
+    }
+    let image = if half > 0.0 {
+        // 既定の間隔は 1 / (2 × 遮断周波数)
+        let c = crate::analysis::mtf_cutoff_axes(s, field, w, crate::analysis::MtfAxes::Pupil)?;
+        let n = (4.0 * half * c.tan.max(c.sag)).min(PSF_IMAGE_CAP as f64) as usize;
+        Some(image_for_slope(g, None).max(n.next_multiple_of(16)))
+    } else {
+        None
+    };
+    Ok(psf_for_image(s, field, w, None, image)?.filter(|p| p.enclosed >= ENCLOSED_WARN))
+}
+
 /// 像の格子の一辺の自動の値の上限（格子の和の時間と、画素へ配る時間の兼ね合い）
 const PSF_IMAGE_CAP: usize = 512;
 

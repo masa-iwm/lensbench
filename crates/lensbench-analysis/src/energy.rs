@@ -76,10 +76,25 @@ impl Spots {
             Some(w) => vec![w],
             None => (0..s.wavelengths.len()).collect(),
         };
-        let amp = crate::analysis::apodized(s, field, &px, &py, &vec![1.0; px.len()])?;
+        Spots::from_rays(s, field, &ws, &px, &py)
+    }
+
+    /// 瞳の点 (px, py) を通る波長 w（0 始まり）の光線の像面の点（重みは [`Spots::geometric`] と同じ）
+    pub fn pupil(s: &System, field: FieldSel, w: usize, px: &[f64], py: &[f64]) -> Result<Spots> {
+        Spots::from_rays(s, field, &[w], px, py)
+    }
+
+    fn from_rays(
+        s: &System,
+        field: FieldSel,
+        ws: &[usize],
+        px: &[f64],
+        py: &[f64],
+    ) -> Result<Spots> {
+        let amp = crate::analysis::apodized(s, field, px, py, &vec![1.0; px.len()])?;
         let mut pts = Vec::new();
-        for &wi in &ws {
-            let t = s.try_trace(field, &px, &py, Some(wi), None, false)?;
+        for &wi in ws {
+            let t = s.try_trace(field, px, py, Some(wi), None, false)?;
             let ok: Vec<_> = (0..t.rays.len()).filter(|&i| t.ok(i)).collect();
             let sum: f64 = ok.iter().map(|&i| amp[i]).sum();
             if !(sum > 0.0) {
@@ -96,7 +111,7 @@ impl Spots {
             invalid!("{THROUGH_THE_GAPS}");
         }
         if pts.is_empty() {
-            invalid!("no ray of the field reaches the image");
+            invalid!(code = lensbench_core::error::code::ALL_VIGNETTED; "no ray of the field reaches the image");
         }
         let total = pts.iter().map(|p| p[2]).sum();
         if !c.ok(0) {

@@ -472,6 +472,26 @@ class System:
         `load(path, state=name)` or several with `load_beams`
         """
 
+    def bokeh(self, field: int | None = None, waves: Sequence[float] | None = None, distance: Sequence[float] | None = None, infinity: bool = False, shift: Sequence[float] | None = None, half: float | None = None, cells: int = 40, rays: int = 20000, gamma: float = 2.2, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+        """Bokeh: the images of out-of-focus points, in front of and behind the subject, over the field
+
+        Bokeh: the images of white points in front of and behind the subject. The focus stays as it is in the document, and the points are put at the given object distances on the chief ray of each field (or the image surface is shifted). The discs show the vignetting (a lemon shape toward the corner), a bright rim or a bright center (spherical aberration) and colored edges (axial color). The light is the density of rays; diffraction is not included. edge is the light per area near the rim divided by that at the center, and roundness is the narrowest width divided by the widest. The iris position is used as it is set
+
+        Settings (only the ones given are passed; the others take the defaults of the definition):
+            field: Field number (from 1; all fields if omitted)
+            waves: Wavelength numbers (from 1; all weighted wavelengths if omitted)
+            distance: Object distances of the out-of-focus points [lens units], from surface 1 like the thickness of surface 0. The lens and the image surface stay where they are
+            infinity: Also show a point at infinity
+            shift: Image shifts [lens units] instead of object distances (+ away from the lens, which looks like a point behind the subject). If neither distances nor shifts are given, four shifts are chosen from the F-number and the image height
+            half: Half width of the pictures [lens units], the same for all (from the largest blur if omitted)
+            cells: Pixels from the center to the edge of a picture (a picture has 2 × cells + 1 pixels on a side)
+            rays: Number of rays in the pupil per wavelength
+            gamma: Gamma of the figure: the shown brightness is the value to the power 1/gamma (2.2 shows the amount of light as it is on a usual display; larger brightens the faint parts)
+
+        The same as System.run("bokeh", ...): threads is the number of threads, figure=True adds the figure
+        description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
+        """
+
     def bom(self, by: Literal["part", "placement"] = "part", all_states: bool = False, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
         """Parts list: every part placed in a project (blocks and mechanical parts) with its maker, part number, count, place and mass
 
@@ -518,6 +538,45 @@ class System:
             coatings: Measured coating tables (LBCT) and models (LBCM) (more than one allowed)
 
         The same as System.run("coating-curve", ...): threads is the number of threads, figure=True adds the figure
+        description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
+        """
+
+    def color_focus(self, field: int | None = None, waves: Sequence[float] | None = None, range: float | None = None, points: int = 81, across: Literal["y", "x"] = "y", half: float | None = None, bands: int = 121, method: Literal["fft", "geometric"] = "geometric", rays: int = 10000, gamma: float = 2.2, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+        """Through-focus section in color: the light before and behind the image, overlaid in the colors of the wavelengths
+
+        Through-focus section in color: the image surface is shifted over ±range (as in mtf-focus), and the light on it, summed along x (across y) or y (across x), becomes one column of the picture. The wavelengths are overlaid in their colors, balanced as in color-psf: a waist at a different shift for each color is axial color, and colors that part up and down are lateral color. Heights are from the chief ray of the primary wavelength at each shift
+
+        Settings (only the ones given are passed; the others take the defaults of the definition):
+            field: Field number (from 1; all fields if omitted)
+            waves: Wavelength numbers (from 1; all weighted wavelengths if omitted)
+            range: Image shift range ±range [lens units] (if omitted, from the depth of focus and the focus of each wavelength)
+            points: Number of shift points (from −range to +range)
+            across: Direction across the light shown in the picture: y (default) or x. The light is summed along the other direction
+            half: Half height of the picture [lens units] from the chief ray of the primary wavelength (from the spread of the light at the ends of the range if omitted)
+            bands: Number of bands across the height
+            method: How the light of each wavelength is computed: geometric (default; the density of rays) or fft (the diffraction PSF at each shift; takes long when the range is much larger than the depth of focus)
+            rays: geometric: number of rays in the pupil per wavelength
+            gamma: Gamma of the figure: the shown brightness is the value to the power 1/gamma (2.2 shows the amount of light as it is on a usual display; larger brightens the faint parts)
+
+        The same as System.run("color-focus", ...): threads is the number of threads, figure=True adds the figure
+        description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
+        """
+
+    def color_psf(self, field: int | None = None, waves: Sequence[float] | None = None, method: Literal["fft", "geometric"] = "fft", rays: int = 50000, half: float | None = None, cells: int = 64, gamma: float = 2.2, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+        """Point images in color: the PSFs of the wavelengths overlaid in their colors
+
+        Point images in color: the image of a white point at each field, with the point images of the wavelengths overlaid in the color of each wavelength and weighted by the wavelength weights. The colors are balanced so that light with all wavelengths at the same place is white: an image without chromatic aberration is white, and colored fringes show where the wavelengths separate. Lateral color is included (the center is the chief ray of the primary wavelength)
+
+        Settings (only the ones given are passed; the others take the defaults of the definition):
+            field: Field number (from 1; all fields if omitted)
+            waves: Wavelength numbers (from 1; all weighted wavelengths if omitted)
+            method: How the point image of each wavelength is computed: fft (default; the diffraction PSF) or geometric (the density of rays)
+            rays: geometric: number of rays in the pupil per wavelength
+            half: Half width of the picture [lens units], the same for all fields (from the spread of the light if omitted)
+            cells: Pixels from the center to the edge of the picture (the picture has 2 × cells + 1 pixels on a side)
+            gamma: Gamma of the figure: the shown brightness is the value to the power 1/gamma (2.2 shows the amount of light as it is on a usual display; larger brightens the faint parts)
+
+        The same as System.run("color-psf", ...): threads is the number of threads, figure=True adds the figure
         description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
         """
 

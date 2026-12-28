@@ -14,6 +14,9 @@ pub const ANALYSES: &[(&str, &str, bool)] = &[
     ("rms", "RMS", true),
     ("rms-map", n_("RMS field map"), false),
     ("psf", n_("Diffraction PSF"), true),
+    ("color-psf", n_("Point images in color"), false),
+    ("color-focus", n_("Through-focus section in color"), false),
+    ("bokeh", n_("Bokeh"), false),
     ("geo-mtf", n_("Geometric MTF"), true),
     ("huygens-mtf", "Huygens MTF", true),
     ("mtf-field", n_("MTF vs field"), false),
@@ -99,6 +102,9 @@ pub fn help(cmd: &str) -> Option<&'static str> {
         "surface-data" => "Surface data: thickness, edge thickness, index, and surface and element powers of one surface",
         "rms" => "RMS (spot radius, wavefront, approximate Strehl) versus field, focus or wavelength",
         "psf" => "Diffraction PSF: DFT of the pupil function, normalized to the aberration-free peak",
+        "color-psf" => "Point images in color: the point images of the wavelengths overlaid in their colors, per field (color fringes)",
+        "color-focus" => "Through-focus section in color: the light before and behind the image overlaid in the colors of the wavelengths (axial color)",
+        "bokeh" => "Bokeh: images of out-of-focus points in front of and behind the subject, over the field (vignetting, bright rims, colored edges)",
         "geo-mtf" => "Geometric MTF: MTF from the ray position distribution",
         "huygens-mtf" => "Huygens MTF: Fourier transform of the Huygens PSF (frequencies on the image surface)",
         "mtf-field" => "Field MTF: MTF versus normalized field 0–1 (per frequency)",
@@ -214,9 +220,8 @@ pub fn group(cmd: &str) -> &'static str {
         | "relative-illumination"
         | "vignetting" => "Image quality",
         "mtf" | "geo-mtf" | "huygens-mtf" | "mtf-field" | "mtf-focus" | "mtf-map"
-        | "iris-table" | "surface-mtf" | "psf" | "image-sim" | "encircled" | "line-spread" => {
-            "MTF / PSF"
-        }
+        | "iris-table" | "surface-mtf" | "psf" | "color-psf" | "color-focus" | "bokeh"
+        | "image-sim" | "encircled" | "line-spread" => "MTF / PSF",
         "interference" | "irradiance" | "pop" | "pop-beam" | "gaussian-beam" | "fiber-coupling"
         | "nsc" | "pst" => "Interference / propagation",
         "ray-fan" | "opd-fan" | "pupil-fan" | "field-curvature" | "longitudinal"

@@ -38,6 +38,8 @@ mod tests {
             .collect();
         let src = [
             include_str!("../../lensbench-analysis/src/defs/figs.rs"),
+            include_str!("../../lensbench-analysis/src/defs/bokeh.rs"),
+            include_str!("../../lensbench-analysis/src/defs/color.rs"),
             include_str!("../../lensbench-analysis/src/defs/mtfs.rs"),
             include_str!("../../lensbench-analysis/src/figure.rs"),
             include_str!("../../lensbench-analysis/src/figure/overlay.rs"),

@@ -11,6 +11,7 @@ mod asphere_missed_conic;
 mod birefringent_os;
 mod cardinal;
 mod common;
+mod conjugate;
 mod density;
 mod determinism;
 mod dispersion_range;

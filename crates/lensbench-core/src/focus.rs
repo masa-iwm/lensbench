@@ -73,22 +73,7 @@ fn hash_xy(px: &[f64], py: &[f64]) -> u64 {
 impl FocusBase {
     /// 使えない系（モジュールの説明）なら None
     pub fn new(s: &System) -> Option<Arc<FocusBase>> {
-        let im = s.surfaces.last()?;
-        // 像面の手前の媒質（座標ブレークを飛ばした有効な面の後ろ）が GRIN なら光線は直線に進まない
-        let grin = s.surfaces[..s.image()]
-            .iter()
-            .rev()
-            .find(|d| !d.ignore && !d.is_coord_break())
-            .is_some_and(|d| d.grin().is_some());
-        let ok = !grin
-            && matches!(s.field_type, FieldType::Angle | FieldType::ObjH)
-            && !s.afocal
-            && im.typ() == SurfType::Standard
-            && im.c == 0.0
-            && !im.ignore
-            && !im.is_mirror()
-            && matches!(im.ap, Aperture::None)
-            && s.frames().surf[s.image()].is_some();
+        let ok = matches!(s.field_type, FieldType::Angle | FieldType::ObjH) && straight_to_image(s);
         ok.then(|| {
             Arc::new(FocusBase {
                 base: s.clone(),
@@ -101,15 +86,42 @@ impl FocusBase {
     /// ずらした系 d（像面の手前の面の厚さだけを変えて changed() を呼んだもの）の、ずらす前の像面の局所座標での
     /// 像面の位置 z。座標系が平行移動でなければ None
     pub fn shift_of(&self, d: &System) -> Option<f64> {
-        let (j, b) = (d.image(), &self.base);
-        let (f0, f1) = (b.frames().surf[j].as_ref()?, d.frames().surf[j].as_ref()?);
-        if f0.r != f1.r {
-            return None;
-        }
-        let v = mtv(&f0.r, sub(f1.o, f0.o));
-        let tol = 1e-12 * (1.0 + v[2].abs() + f0.o.iter().map(|x| x.abs()).sum::<f64>());
-        (v[0].abs() <= tol && v[1].abs() <= tol).then_some(v[2])
+        image_shift(&self.base, d)
     }
+}
+
+/// 像面の手前の面から像面まで光線がまっすぐ進み、像面が平らで開口の無い系か（像面をずらした系の光線を、ずらす前の
+/// 光線を伸ばして作れる。視野が像面で決まる系では、伸ばした光線はずらす前と同じ物体の点から出た光線になる）
+pub fn straight_to_image(s: &System) -> bool {
+    let Some(im) = s.surfaces.last() else {
+        return false;
+    };
+    // 像面の手前の媒質（座標ブレークを飛ばした有効な面の後ろ）が GRIN なら光線は直線に進まない
+    let grin = s.surfaces[..s.image()]
+        .iter()
+        .rev()
+        .find(|d| !d.ignore && !d.is_coord_break())
+        .is_some_and(|d| d.grin().is_some());
+    !grin
+        && !s.afocal
+        && im.typ() == SurfType::Standard
+        && im.c == 0.0
+        && !im.ignore
+        && !im.is_mirror()
+        && matches!(im.ap, Aperture::None)
+        && s.frames().surf[s.image()].is_some()
+}
+
+/// 像面の手前の面の厚さだけが b と違う系 d の像面の、b の像面の局所座標での位置 z。座標系が平行移動でなければ None
+pub fn image_shift(b: &System, d: &System) -> Option<f64> {
+    let j = d.image();
+    let (f0, f1) = (b.frames().surf[j].as_ref()?, d.frames().surf[j].as_ref()?);
+    if f0.r != f1.r {
+        return None;
+    }
+    let v = mtv(&f0.r, sub(f1.o, f0.o));
+    let tol = 1e-12 * (1.0 + v[2].abs() + f0.o.iter().map(|x| x.abs()).sum::<f64>());
+    (v[0].abs() <= tol && v[1].abs() <= tol).then_some(v[2])
 }
 
 impl FocusShift {

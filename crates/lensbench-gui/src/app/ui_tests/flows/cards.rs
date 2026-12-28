@@ -1151,3 +1151,35 @@ fn flow_image_simulation_of_the_points_chart() {
     d.go_to(crate::layout::Area::Results);
     assert!(d.labels().iter().any(|t| t.contains("Shown with ")));
 }
+
+/// 色つきの点像と断面: 足す → 計算される → 断面の向きを変える → 計算し直す
+#[test]
+fn flow_point_images_in_color() {
+    let mut d = Drive::new("point images in color", open(A0));
+    d.add_analysis("Point images in color");
+    d.expect_result("color-psf");
+    d.add_analysis("Through-focus section in color");
+    let before = d.expect_result("color-focus");
+    d.press("Through-focus section in color");
+    d.choose("Section direction", 0, "x");
+    let after = d.expect_result("color-focus");
+    assert_ne!(before, after, "[color-focus] not recomputed");
+}
+
+/// ボケ: 足す → 像面のずらしで計算される → 無限遠の点に替える → 計算し直す
+#[test]
+fn flow_bokeh() {
+    let mut d = Drive::new("bokeh", open(A0));
+    d.add_analysis("Bokeh");
+    d.expect_result("bokeh");
+    let places = |d: &Drive| {
+        let (_, v, _) = d.result("bokeh").unwrap();
+        v.unwrap()["places"].as_array().unwrap().clone()
+    };
+    assert_eq!(places(&d).len(), 4);
+    d.press("Bokeh");
+    d.press("Point at infinity");
+    let after = places(&d);
+    assert_eq!(after.len(), 1);
+    assert_eq!(after[0]["infinity"], true);
+}
