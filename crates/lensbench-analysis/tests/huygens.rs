@@ -426,6 +426,79 @@ fn huygens_mtf_follows_the_field_direction() {
     }
 }
 
+/// 像の格子が PSF を覆っていないときも、MTF は向きに対して連続で、窓の端の影響（sinc のすそ）を拾わない。
+/// C0 の視野 1（既定の格子に入る光は 9 %）で、y から 1e-6 rad 回した向きが y と同じ値になり、回折 MTF に近い
+#[test]
+fn clipped_grid_mtf_is_continuous_in_direction() {
+    let s = load("C0");
+    let f = FieldSel::Index(0);
+    let w = Waves::One(s.primary);
+    let p = huygens_psf(&s, f, w, HuygensOpts::default()).unwrap();
+    assert!(p.enclosed < 0.2, "{}", p.enclosed);
+    let ny = 0.5 / p.pixel.1;
+    let step = 1.0 / (p.i.ny() as f64 * p.pixel.1);
+    // 調和周波数の間（窓のすそが最も大きい所）も
+    let fs: Vec<f64> = (2..40)
+        .map(|k| (k as f64 + 0.5) * step)
+        .take_while(|f| *f < 0.9 * ny)
+        .collect();
+    let y = lensbench_analysis::huygens::psf_mtf(&p, &fs);
+    let a: f64 = 1e-6;
+    let r = lensbench_analysis::huygens::psf_mtf_dir(&p, &fs, Some([a.sin(), a.cos()]));
+    let d = analysis::mtf(&s, f, w, None, &fs).unwrap();
+    for k in 0..fs.len() {
+        assert!(
+            (y.tan[k] - r.tan[k]).abs() < 1e-4 && (y.sag[k] - r.sag[k]).abs() < 1e-4,
+            "{} cycles/mm: {} {} / {} {}",
+            fs[k],
+            y.tan[k],
+            r.tan[k],
+            y.sag[k],
+            r.sag[k]
+        );
+        assert!(
+            (y.tan[k] - d.tan[k]).abs() < 0.03,
+            "{} cycles/mm: {} {}",
+            fs[k],
+            y.tan[k],
+            d.tan[k]
+        );
+    }
+}
+
+/// 複素 OTF は格子の原点（主光線の像点）を位相の基準にし、絶対値が MTF と同じ。原点から離れた PSF
+/// （格子を 5 画素ずらす）でも、位相が周波数に比例して変わるだけで絶対値は変わらない
+#[test]
+fn otf_keeps_the_grid_origin_as_the_phase_reference() {
+    let s = load("A3");
+    let p = huygens_psf(
+        &s,
+        FieldSel::Index(1),
+        Waves::One(s.primary),
+        HuygensOpts::default(),
+    )
+    .unwrap();
+    let dy = 5.0 * p.pixel.1;
+    let mut q = p.clone();
+    q.i = lensbench_core::grid::Grid2::new(
+        p.i.x().to_vec(),
+        p.i.y().iter().map(|y| y + dy).collect(),
+        p.i.data().to_vec(),
+    );
+    let ny = 0.5 / p.pixel.1;
+    let fs = [0.03 * ny, 0.111 * ny, 0.35 * ny];
+    let t = Some([0.6, 0.8]);
+    let (m, z) = lensbench_analysis::huygens::psf_otf_dir(&p, &fs, t);
+    let (n, u) = lensbench_analysis::huygens::psf_otf_dir(&q, &fs, t);
+    for k in 0..fs.len() {
+        assert!((m.tan[k] - z.tan[k].norm()).abs() < 1e-15);
+        assert!((m.tan[k] - n.tan[k]).abs() < 1e-12);
+        let (sn, cs) = (-2.0 * std::f64::consts::PI * fs[k] * 0.8 * dy).sin_cos();
+        let e = z.tan[k] * lensbench_core::coating::C64::new(cs, sn) - u.tan[k];
+        assert!(e.norm() < 1e-12, "{e}");
+    }
+}
+
 /// 既定の計算（位相・振幅を区画ごとに 2 次式で）は厳密な和（exact）と 1e-6 より近い。斜めの視野の多色、傾いた像面、
 /// 区画の倍数でない格子、粗い間隔（区画が小さくなる）で
 #[test]

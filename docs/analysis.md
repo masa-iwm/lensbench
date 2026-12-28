@@ -115,9 +115,9 @@ FFT の `psf`・`encircled`・`line-spread`・`image-sim` は、瞳のグリッ�
 - `geo-mtf`（Geometric MTF 相当）: 像面の光線の位置の分布の特性関数（多色は全波長の光線をまとめて）。`--diff-limit` で回折限界の MTF をかける。
 - `psf --huygens`・`huygens-mtf`（Huygens PSF・Huygens MTF 相当）: 射出瞳の参照球の各点を 2 次波源とし、像面（チルト・曲率込み）の
   グリッドの各点まで距離どおりに足す（瞳から像への写像を近似しない）。座標は像面のローカル座標、MTF の周波数も像面の上。傾いた像面・収差の大きいシステム・
-  斜めの視野向け。MTF は PSF のグリッドの調和周波数の値を補間するので、グリッドが PSF を覆いきれないと低周波が下がる（`--image`・`--pixel` で広げる）。
+  斜めの視野向け。MTF はどの向きでも PSF のグリッドの調和周波数の値を補間するので、グリッドが PSF を覆いきれないと低周波が下がる（`--image`・`--pixel` で広げる）。
   覆いきれないときは `psf --huygens` と同じ注意（グリッドに入った光の割合）が `warnings` に出る（`surface-mtf` の `--method huygens` も。掃引の
-  `mtf-focus`・`mtf-field`・`mtf-map` は、当てはまる点の数といちばん悪い点を 1 行で）。このときの値は `--axes` の向きによっても大きく変わる。
+  `mtf-focus`・`mtf-field`・`mtf-map` は、当てはまる点の数といちばん悪い点を 1 行で）。このときの値は目安で、グリッドの大きさで変わる。
   `huygens-mtf --part real|imaginary|phase`（`--phase-unit` は `mtf` と同じ）: Huygens PSF の複素 OTF。位相の基準は像のグリッドの中心
   （主波長の主光線の像点）。OpticStudio 2026 R1 の Huygens MTF の Type は Modulation だけなので照合は無く、A0 の斜めの視野で回折 MTF の
   `--part` と実部 8e-3・虚部 2e-3 で合うことを確かめている（`tests/mtf_type_refs.rs`）。

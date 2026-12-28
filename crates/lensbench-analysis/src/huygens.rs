@@ -29,6 +29,7 @@ use lensbench_core::pupil::{PupilAmp, PupilFunction, PupilGrid, RefSurface};
 use lensbench_core::system::{FieldSel, System};
 use lensbench_core::{invalid, notimpl};
 use lensbench_core::{TanSag, Waves};
+use std::collections::HashMap;
 use std::f64::consts::PI;
 
 /// Huygens PSF・MTF の設定
@@ -1024,106 +1025,137 @@ pub(crate) fn device_label(used: &[Option<String>]) -> String {
     }
 }
 
-/// PSF の格子の離散フーリエ変換の絶対値（球欠 = x、子午 = y の周波数）。DC で 1。
-/// 格子の幅 W = N Δ の調和周波数 k / W で値を求め、その間は 4 点の Lagrange 補間で（調和周波数でない点で
-/// 直接変換すると、格子の端の打ち切りの影響が残る。OpticStudio の Huygens MTF も PSF の FFT）。
-/// 格子の間隔 Δ のナイキスト 1/(2Δ) を超える周波数は NaN
+/// PSF の格子の離散フーリエ変換の絶対値（球欠 = x、子午 = y の周波数）。DC で 1。求め方は [`psf_otf_dir`]
 pub fn psf_mtf(p: &Psf, freqs: &[f64]) -> TanSag<Vec<f64>> {
     psf_mtf_dir(p, freqs, None)
 }
 
-/// PSF の向き e（格子の x・y の単位ベクトル）の周波数の OTF: Σ I exp(−2πi f (x, y)·e) / Σ I（格子の原点は主波長の
-/// 主光線の像点）。ナイキストを超える周波数は NaN
-fn dir_otf(p: &Psf, freqs: &[f64], e: [f64; 2]) -> Vec<C64> {
-    let (xs, ys) = (p.i.x(), p.i.y());
-    let tot: f64 = p.i.rows().flatten().sum();
-    freqs
-        .iter()
-        .map(|&f| {
-            let ny = |c: f64, d: f64| (f * c).abs() <= 0.5 / d * (1.0 + 1e-12);
-            if !(ny(e[0], p.pixel.0) && ny(e[1], p.pixel.1)) {
-                return C64::new(f64::NAN, f64::NAN);
-            }
-            let mut u = C64::new(0.0, 0.0);
-            for (row, &y) in p.i.rows().zip(ys) {
-                for (v, &x) in row.iter().zip(xs) {
-                    let (sn, cs) = (-2.0 * PI * f * (x * e[0] + y * e[1])).sin_cos();
-                    u += C64::new(cs, sn) * *v;
-                }
-            }
-            u / tot
-        })
-        .collect()
+/// 格子の調和周波数 (kx / Wx, ky / Wy)（W = N Δ、k は整数）での PSF の変換 Σ I exp(−2πi f·(r − g)) / Σ I。
+/// g は格子の中の強度の重心。求めた番号の値を覚えておき、同じ番号は 1 回だけ計算する
+struct Harmonics<'a> {
+    p: &'a Psf,
+    tot: f64,
+    /// 格子の点の座標（x, y）の、重心からの差
+    c: [Vec<f64>; 2],
+    /// 重心（格子の原点から）
+    g: [f64; 2],
+    /// kx ごとの、x について変換した列（y の点ごと）
+    rows: HashMap<i64, Vec<C64>>,
+    at: HashMap<(i64, i64), C64>,
 }
 
-/// 周辺分布 m（座標 c、間隔 d）の変換を、調和周波数 k / (N d) の値から周波数 freqs で（間は 4 点の Lagrange 補間）。
-/// 返すのは (絶対値, 複素数)。絶対値は調和周波数の絶対値を補間し（負にしない）、複素数は実部・虚部を補間する
-fn marginal_otf(m: &[f64], c: &[f64], d: f64, freqs: &[f64]) -> (Vec<f64>, Vec<C64>) {
-    let e: f64 = m.iter().sum();
-    let ft = |f: f64| -> C64 {
-        let mut u = C64::new(0.0, 0.0);
-        for (v, x) in m.iter().zip(c) {
-            let (sn, cs) = (-2.0 * PI * f * x).sin_cos();
-            u += C64::new(cs, sn) * *v;
-        }
-        u / e
-    };
-    let df = 1.0 / (c.len() as f64 * d);
-    let mut cache = std::collections::HashMap::new();
-    // 負の番号は共役（実の強度の変換）
-    let mut at = |k: i64| -> C64 {
-        let v = *cache
-            .entry(k.unsigned_abs())
-            .or_insert_with(|| ft(k.unsigned_abs() as f64 * df));
-        if k < 0 {
-            v.conj()
-        } else {
-            v
-        }
-    };
-    let nan = C64::new(f64::NAN, f64::NAN);
-    freqs
-        .iter()
-        .map(|&f| {
-            // ナイキスト 1/(2Δ) を超える周波数は折り返した値になるので出さない
-            if f.abs() > 0.5 / d * (1.0 + 1e-12) {
-                return (f64::NAN, nan);
+impl<'a> Harmonics<'a> {
+    fn new(p: &'a Psf) -> Self {
+        let (mut tot, mut sx, mut sy) = (0.0, 0.0, 0.0);
+        for (row, y) in p.i.rows().zip(p.i.y()) {
+            for (v, x) in row.iter().zip(p.i.x()) {
+                tot += v;
+                sx += v * x;
+                sy += v * y;
             }
-            let t = f.abs() / df;
-            let k0 = t.round();
-            let fix = |v: C64| if f < 0.0 { v.conj() } else { v };
-            if (t - k0).abs() < 1e-9 {
-                let v = at(k0 as i64);
-                return (v.norm(), fix(v));
+        }
+        let g = [sx / tot, sy / tot];
+        let off = |c: &[f64], g: f64| c.iter().map(|v| v - g).collect();
+        Self {
+            p,
+            tot,
+            c: [off(p.i.x(), g[0]), off(p.i.y(), g[1])],
+            g,
+            rows: HashMap::new(),
+            at: HashMap::new(),
+        }
+    }
+
+    /// 調和周波数の間隔 1 / W（x, y）
+    fn step(&self) -> [f64; 2] {
+        [
+            1.0 / (self.p.i.nx() as f64 * self.p.pixel.0),
+            1.0 / (self.p.i.ny() as f64 * self.p.pixel.1),
+        ]
+    }
+
+    fn at(&mut self, kx: i64, ky: i64) -> C64 {
+        // 強度は実数なので、反対の周波数の値は共役
+        if (kx, ky) < (0, 0) {
+            return self.at(-kx, -ky).conj();
+        }
+        if let Some(v) = self.at.get(&(kx, ky)) {
+            return *v;
+        }
+        let step = self.step();
+        let (p, [x, y]) = (self.p, &self.c);
+        let phasors = |k: i64, d: f64, c: &[f64]| -> Vec<C64> {
+            let f = k as f64 * d;
+            c.iter()
+                .map(|x| {
+                    let (sn, cs) = (-2.0 * PI * f * x).sin_cos();
+                    C64::new(cs, sn)
+                })
+                .collect()
+        };
+        let row = self.rows.entry(kx).or_insert_with(|| {
+            let e = phasors(kx, step[0], x);
+            p.i.rows()
+                .map(|r| r.iter().zip(&e).map(|(v, e)| e * *v).sum())
+                .collect()
+        });
+        let e = phasors(ky, step[1], y);
+        let v = row.iter().zip(&e).map(|(r, e)| r * e).sum::<C64>() / self.tot;
+        self.at.insert((kx, ky), v);
+        v
+    }
+
+    /// 周波数の成分 f を間に挟む調和周波数の番号と重み（4 点の Lagrange。ちょうど調和周波数ならその 1 点）
+    fn nodes(f: f64, step: f64) -> Vec<(i64, f64)> {
+        let t = f / step;
+        let k0 = t.round();
+        if (t - k0).abs() < 1e-9 {
+            return vec![(k0 as i64, 1.0)];
+        }
+        let i = t.floor() as i64 - 1;
+        let w = lensbench_core::interp::lagrange::<4>(t - i as f64);
+        (i..).zip(w).collect()
+    }
+
+    /// 周波数 (fx, fy) の OTF（位相の基準は格子の原点）。格子の間隔 Δ のナイキスト 1/(2Δ) を超える成分があれば、
+    /// 折り返した値になるので NaN
+    fn eval(&mut self, f: [f64; 2]) -> C64 {
+        let over = |f: f64, d: f64| f.abs() > 0.5 / d * (1.0 + 1e-12);
+        if over(f[0], self.p.pixel.0) || over(f[1], self.p.pixel.1) {
+            return C64::new(f64::NAN, f64::NAN);
+        }
+        let step = self.step();
+        let (nx, ny) = (Self::nodes(f[0], step[0]), Self::nodes(f[1], step[1]));
+        let mut z = C64::new(0.0, 0.0);
+        for &(kx, wx) in &nx {
+            for &(ky, wy) in &ny {
+                z += self.at(kx, ky) * (wx * wy);
             }
-            let i = t.floor() as i64 - 1;
-            let u = t - i as f64;
-            // 点 i..i+3 の Lagrange
-            let w = lensbench_core::interp::lagrange::<4>(u);
-            let vs: Vec<C64> = (0..4).map(|a| at(i + a as i64)).collect();
-            let m = (0..4).map(|a| w[a] * vs[a].norm()).sum::<f64>().max(0.0);
-            let z = (0..4).map(|a| vs[a] * w[a]).sum::<C64>();
-            (m, fix(z))
-        })
-        .unzip()
+        }
+        z * C64::from_polar(1.0, -2.0 * PI * (f[0] * self.g[0] + f[1] * self.g[1]))
+    }
 }
 
 /// [`psf_mtf`] で、子午の向きを t（格子の x・y の単位ベクトル。球欠は (t.y, −t.x)）にする。None なら子午は y、
-/// 球欠は x（格子の周辺分布の変換）。t のときは強度の 2 次元の和を向きに沿って直接変換する。ナイキストは向きの
-/// 成分ごと（|f t.x| ≤ 1/(2Δx) かつ |f t.y| ≤ 1/(2Δy)）
+/// 球欠は x。ナイキストは向きの成分ごと（|f t.x| ≤ 1/(2Δx) かつ |f t.y| ≤ 1/(2Δy)、超えると NaN）
 pub fn psf_mtf_dir(p: &Psf, freqs: &[f64], t: Option<[f64; 2]>) -> TanSag<Vec<f64>> {
     psf_otf_dir(p, freqs, t).0
 }
 
 /// [`psf_mtf_dir`] と、複素 OTF（∫ I exp(−2πi f x) / ∫ I、位相の基準は格子の原点 = 主波長の主光線の像点。
-/// [`crate::analysis::Mtf::otf`] と同じ符号）の子午・球欠
+/// [`crate::analysis::Mtf::otf`] と同じ符号）の子午・球欠。絶対値は複素 OTF の絶対値。
+///
+/// 値は、どの向きでも格子の調和周波数 (kx / Wx, ky / Wy)（W = N Δ）の変換を x・y それぞれ 4 点の Lagrange で補間する。
+/// 調和周波数でない点で格子の和を直に変換すると、格子の端で切った影響（窓の sinc のすそ）が混ざり、格子が PSF を
+/// 覆っていないときに大きい偽の値になる（調和周波数ではすそが 0 になる）。補間は強度の重心を原点にした値でする
+/// （原点が PSF から離れていると、位相が調和周波数の間で大きく回って補間できない）
 pub fn psf_otf_dir(
     p: &Psf,
     freqs: &[f64],
     t: Option<[f64; 2]>,
 ) -> (TanSag<Vec<f64>>, TanSag<Vec<C64>>) {
     // 強度が NaN の点（像面の形の外など）を含む PSF からは、どの周波数の値も決まらない（変換も規格化の全光量も
-    // 格子の全点の和）。全部 NaN にする（下の補間の max(0) で NaN が 0 に化けないよう、先に返す）
+    // 格子の全点の和）。全部 NaN にする
     if p.i.rows().flatten().any(|v| v.is_nan()) {
         let nan = vec![f64::NAN; freqs.len()];
         let cn = vec![C64::new(f64::NAN, f64::NAN); freqs.len()];
@@ -1138,29 +1170,22 @@ pub fn psf_otf_dir(
             },
         );
     }
-    if let Some(t) = t {
-        let (tan, sag) = (dir_otf(p, freqs, t), dir_otf(p, freqs, [t[1], -t[0]]));
-        let abs = |v: &[C64]| v.iter().map(|c| c.norm()).collect();
-        return (
-            TanSag {
-                tan: abs(&tan),
-                sag: abs(&sag),
-            },
-            TanSag { tan, sag },
-        );
-    }
-    // 周辺分布（x・y への射影）
-    let mut mx = vec![0.0; p.i.nx()];
-    let mut my = vec![0.0; p.i.ny()];
-    for (iy, row) in p.i.rows().enumerate() {
-        for (ix, v) in row.iter().enumerate() {
-            mx[ix] += v;
-            my[iy] += v;
-        }
-    }
-    let (mt, ct) = marginal_otf(&my, p.i.y(), p.pixel.1, freqs);
-    let (ms, cs) = marginal_otf(&mx, p.i.x(), p.pixel.0, freqs);
-    (TanSag { tan: mt, sag: ms }, TanSag { tan: ct, sag: cs })
+    let t = t.unwrap_or([0.0, 1.0]);
+    let mut h = Harmonics::new(p);
+    let mut dir =
+        |e: [f64; 2]| -> Vec<C64> { freqs.iter().map(|f| h.eval([f * e[0], f * e[1]])).collect() };
+    let otf = TanSag {
+        tan: dir(t),
+        sag: dir([t[1], -t[0]]),
+    };
+    let abs = |v: &[C64]| v.iter().map(|c| c.norm()).collect();
+    (
+        TanSag {
+            tan: abs(&otf.tan),
+            sag: abs(&otf.sag),
+        },
+        otf,
+    )
 }
 
 /// Huygens MTF（OpticStudio の Huygens MTF 相当）。周波数 [cycles/レンズ単位] は像面の上。子午・球欠の向きは既定の
