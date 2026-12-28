@@ -64,6 +64,37 @@ fn flow_catalog_camera_and_source() {
     );
 }
 
+/// レンズ交換式カメラを選ぶ: 種類をカメラにすると「絞り込み」にマウントとセンサの対角の欄が出る → マウントを選ぶと一覧が
+/// そのカメラだけになる → センサにする → 種類をレンズに替えるとマウントの条件も外れる
+#[test]
+fn flow_cameras_by_mount() {
+    let mut args = open("examples/projects/P6_states_focus_group.json");
+    args.lens_dirs = vec![root().join("examples/lenses/LBD").display().to_string()];
+    let mut d = Drive::new("cameras by mount", args);
+    d.settle();
+    let shown = |d: &mut Drive| -> Vec<String> {
+        let l = &mut d.h.state_mut().c.browser.list;
+        (l.lens_idx().iter())
+            .map(|&i| l.lenses[i].part.clone())
+            .collect()
+    };
+    d.press("Filters");
+    assert!(!d.labels().iter().any(|l| l == "All mounts"));
+    d.press("Camera");
+    d.press("Fujifilm X");
+    assert_eq!(shown(&mut d), ["CAM-24X-ILC"], "[mount]");
+    d.key(egui::Key::Escape);
+    pick_row(&mut d, "LB CAM-24X-ILC");
+    d.press("📷 Use as the detector's sensor");
+    let (b, _) = last_and_sources(&mut d);
+    assert_eq!(
+        b["sensor"]["catalog"]["part"], "CAM-24X-ILC",
+        "[camera] {b}"
+    );
+    d.press("Light source");
+    assert_eq!(shown(&mut d).len(), 4, "[kind]");
+}
+
 /// 光量の通し計算の光源の欄: 「カタログの光源を足す」で SLD-840 → 光源はカタログの参照でスペクトル・出方は無く、
 /// パワーは品の最大と 1 mW の小さい方 → 「値を写す」で品のスペクトル（表）・出方（ファイバー）が入り参照が外れる
 #[test]

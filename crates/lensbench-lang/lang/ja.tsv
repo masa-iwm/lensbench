@@ -4419,24 +4419,34 @@ a camera, light source or stage with surfaces, mechanism dimensions, a frame or 
 kind {} for a {}	種類 {} が {} の品に付いています
 kind {} needs {}	種類 {} には {} が必要です
 import {v} {p}: a camera, light source or stage is not placed as a block	インポート {v} {p}: カメラ・光源・ステージはブロックとして置けません
-channel is only for a color (bayer) sensor	channel はカラー（ベイヤー）のセンサだけに使えます
-a color (bayer) sensor needs a channel (r, g or b)	カラー（ベイヤー）のセンサには channel（r・g・b）が必要です
+channel is only for a color sensor	channel はカラーのセンサだけに使えます
+a color sensor needs a channel (r, g or b)	カラーのセンサには channel（r・g・b）が必要です
 a single qe value needs qe_from single_point	qe が数 1 つのときは qe_from を single_point にしてください
-qe r, g and b are for a color (bayer) sensor	qe の r・g・b はカラー（ベイヤー）のセンサだけに使えます
-a color (bayer) sensor needs qe r, g and b	カラー（ベイヤー）のセンサには qe の r・g・b が必要です
+qe r, g and b are for a color sensor	qe の r・g・b はカラーのセンサだけに使えます
+a color sensor needs qe r, g and b	カラーのセンサには qe の r・g・b が必要です
 qe_from single_point needs a single qe value	qe_from が single_point のときは qe を数 1 つにしてください
 qe_from wavelength {l} µm (more than 0)	qe_from の波長 {l} µm（0 より大きい値）
 qe_from digitized error {error} (0 or more)	qe_from の digitized の error {error}（0 以上）
 polarizer extinction {e} (1 or more)	偏光子の消光比 {e}（1 以上）
 polarizer extinction {} at {} µm (1 or more)	偏光子の消光比 {}（{} µm、1 以上）
 polarizer extinction {ch} {} at {} µm (1 or more)	偏光子の消光比（{ch}）{}（{} µm、1 以上）
-polarizer extinction r, g and b are for a color (bayer) sensor	消光比の r・g・b はカラー（ベイヤー）のセンサだけに使えます
-sensor filter needs bayer, polarizer or both	センサの filter には bayer・polarizer のどちらか、または両方が必要です
+polarizer extinction r, g and b are for a color sensor	消光比の r・g・b はカラーのセンサだけに使えます
+sensor filter needs bayer, xtrans or polarizer	センサの filter には bayer・xtrans・polarizer のどれかが必要です
+sensor filter xtrans is without bayer and polarizer	センサの filter の xtrans は bayer・polarizer と一緒に使えません
 sensor filter bayer_cell 0 (1 or more)	センサの filter の bayer_cell 0（1 以上）
 sensor filter bayer_cell is only with bayer	センサの filter の bayer_cell は bayer と一緒にだけ使えます
 bits {} (1 to 32)	bits {}（1〜32）
 full_well {} (more than 0)	full_well {}（0 より大きい値）
 read_noise {} (0 or more)	read_noise {}（0 以上）
+from: {what} is empty	from の {what} が空です
+{what} [{}, {}] (0 or more, and the range must hold the value {v})	{what} [{}, {}]（0 以上で、値 {v} を含む範囲にしてください）
+window {k}: from: url is empty	window {k}: from の url が空です
+window {k}: from: give the patent numbers	window {k}: from に公報の番号を書いてください
+the full well and read noise were measured by {author}, not by the maker	飽和と読み出し雑音は {author} の実測値です（メーカーの値ではありません）
+the full well and read noise are copied from {vendor} {part} (not measured on this camera)	飽和と読み出し雑音は {vendor} {part} の値をそのまま写したものです（この機種では測っていません）
+the full well and read noise are estimates (likely {fa} to {fb} e- and {ra} to {rb} e-)	飽和と読み出し雑音は推定値です（実際の値は {fa}〜{fb} e- と {ra}〜{rb} e- の見込み）
+the {kind} plate's thickness {t} mm is an estimate from lens patents ({a} to {b} mm), not the maker's value	板 {kind} の厚み {t} mm はレンズの特許からの推定値です（{a}〜{b} mm。メーカーの値ではありません）
+the {kind} plate's thickness {t} mm is an estimate from lens patents, not the maker's value	板 {kind} の厚み {t} mm はレンズの特許からの推定値です（メーカーの値ではありません）
 {k} {v} (0 or more)	{k} {v}（0 以上）
 qe_at [{l}, {q}] (a wavelength more than 0 and a QE of 0 to 1)	qe_at [{l}, {q}]（波長は 0 より大きい値、QE は 0〜1）
 give the default mode (two or more modes)	デフォルトのモード mode を指定してください（モードが 2 つ以上あります）
@@ -4509,6 +4519,7 @@ fit_camera needs a project	fit_camera にはプロジェクトが要ります
 no camera at the end of the path	経路の終わりにカメラがありません
 the camera is not the last block of the list the light ends in	カメラが、光が終わる並びの最後のブロックではありません
 the camera's sensor is not a catalog camera (sensor: {"catalog": …})	カメラのセンサがカタログのカメラではありません（sensor: {"catalog": …}）
+camera {part}: it is unknown whether there are plates in front of the sensor (none are added)	カメラ {part}: センサの前に板があるか分かりません（足しませんでした）
 camera {part} has no window plates	カメラ {part} にセンサの前の板がありません
 the block id {id} for the {kind} plate is used elsewhere	板 {kind} のブロックの id {id} はほかで使われています
 the wavelengths and weights no longer match the light source and the detector (set them from the light source again)	波長とウェイトが光源と検出器に合っていません（もう一度「光源から」で合わせてください）

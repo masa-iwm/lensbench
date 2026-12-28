@@ -168,7 +168,7 @@ pub const SPEC_NAMES: &[(&str, &str, &str)] = &[
     (
         "filter",
         "",
-        "画素の上のフィルタ（mono・bayer・polarizer・bayer_polarizer）",
+        "画素の上のフィルタ（mono・bayer・xtrans・polarizer・bayer_polarizer）",
     ),
     ("sensor_diag_mm", "mm", "センサの面の対角"),
     ("qe_peak", "", "量子効率の最大（0〜1）"),

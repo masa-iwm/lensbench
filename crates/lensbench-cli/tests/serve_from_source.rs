@@ -643,6 +643,54 @@ fn fit_camera_takes_the_standard_flange_back_of_the_mount() {
     );
 }
 
+/// 足した板の厚さが特許からの推定・板があるか分からない品は、合わせた後の解析の結果にも注意が出る
+#[test]
+fn estimated_or_unknown_plates_are_noted_in_the_results() {
+    let sv = Session::new();
+    for (part, plates, want) in [
+        (
+            "CAM-24X-ILC",
+            json!(["cam_cover"]),
+            "camera LB CAM-24X-ILC: the cover plate's thickness 2.8 mm is an estimate from lens patents (2.7 to 2.9 mm), not the maker's value",
+        ),
+        (
+            "CAM-2C-NOQE",
+            json!([]),
+            "camera LB CAM-2C-NOQE: it is unknown whether there are plates in front of the sensor (none are added)",
+        ),
+    ] {
+        let mut p = camera_project();
+        p["blocks"].as_array_mut().unwrap().last_mut().unwrap()["sensor"]["catalog"]["part"] =
+            json!(part);
+        open_glass(&sv, p);
+        let v = call(&sv, "fit_camera", json!({"mount": "L"}));
+        assert_eq!(v["window"], plates, "{v}");
+        assert!(
+            v["notes"].as_array().unwrap().iter().any(|n| n == want),
+            "{v}"
+        );
+        assert_eq!(check_notes(&sv), Vec::<String>::new());
+        call(&sv, "doc_edit", json!({"ops": v["ops"]}));
+        assert_eq!(check_notes(&sv), [want]);
+        let r = call(&sv, "analyze", json!({"cmd": "cardinal"}));
+        assert!(
+            r["warnings"].as_array().unwrap().iter().any(|n| n == want),
+            "{r}"
+        );
+    }
+    // フランジバックだけ合わせたときは、板の注意は出さない（推定の品・分からない品とも）
+    for (part, flange) in [("CAM-24X-ILC", 17.7), ("CAM-2C-NOQE", 17.526)] {
+        let mut p = camera_project();
+        p["blocks"].as_array_mut().unwrap().last_mut().unwrap()["sensor"]["catalog"]["part"] =
+            json!(part);
+        open_glass(&sv, p);
+        let v = call(&sv, "fit_camera", json!({"mount": "L", "window": false}));
+        assert_eq!(v["flange"]["flange_back_mm"], flange, "{v}");
+        call(&sv, "doc_edit", json!({"ops": v["ops"]}));
+        assert_eq!(check_notes(&sv), Vec::<String>::new(), "{part}");
+    }
+}
+
 #[test]
 fn fit_camera_errors() {
     let sv = Session::new();

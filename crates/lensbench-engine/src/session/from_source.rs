@@ -199,6 +199,11 @@ pub(super) fn aperture_from_source(fs: &FileSource, p: &Value) -> Result<Value, 
 /// カメラの前の空気を足した板の分だけ縮める。カメラとマウントは最上位の並びのブロックだけ。
 /// 操作は最上位の並びの `replace_blocks`（id の無いカメラの前にも足せるように。消すブロックは無い）
 pub(super) fn fit_camera(fs: &FileSource, p: &Value) -> Result<Value, RpcErr> {
+    Ok(fit_camera_noted(fs, p)?.0)
+}
+
+/// [`fit_camera`] の答えと、`notes` のうち合わせた系の解析の結果にも出す注意（足した板の厚さが推定・板が分からない）
+fn fit_camera_noted(fs: &FileSource, p: &Value) -> Result<(Value, Vec<String>), RpcErr> {
     known_keys(p, &["beam", "mount", "window"])?;
     let mount = match p.get("mount") {
         None | Some(Value::Null) => None,
@@ -271,6 +276,7 @@ pub(super) fn fit_camera(fs: &FileSource, p: &Value) -> Result<Value, RpcErr> {
     };
     let o = crate::load::load_source_turns(&file, &base)?;
     let mut notes = Vec::new();
+    let mut keep = Vec::new();
     // 状態がブロックに当てる値（id → 項目）
     let state_set = state
         .as_ref()
@@ -347,12 +353,18 @@ pub(super) fn fit_camera(fs: &FileSource, p: &Value) -> Result<Value, RpcErr> {
         // 前の板を外した文書（足す板の名前が、並びの外のブロックとも重ならないか見る）
         let rest = serde_json::to_value(with_list(&new)?.blocks)
             .map_err(|e| RpcErr::app(e.to_string()))?;
-        if item.window.is_empty() {
-            notes.push(format!("camera {part} has no window plates"));
+        match &item.window {
+            None => keep.push(format!(
+                "camera {part}: it is unknown whether there are plates in front of the sensor (none are added)"
+            )),
+            Some(w) if w.is_empty() => {
+                notes.push(format!("camera {part} has no window plates"));
+            }
+            Some(_) => {}
         }
         let mut seen = std::collections::BTreeMap::new();
         let mut at = j0;
-        for w in &item.window {
+        for w in item.window.iter().flatten() {
             let kind = w.kind.name();
             let nth = seen.entry(kind).or_insert(0);
             *nth += 1;
@@ -368,11 +380,12 @@ pub(super) fn fit_camera(fs: &FileSource, p: &Value) -> Result<Value, RpcErr> {
                 }
             }
             if w.glass.is_empty() {
-                notes.push(format!(
+                keep.push(format!(
                     "camera {part}: the {kind} plate's material is unknown (not added)"
                 ));
                 continue;
             }
+            keep.extend(w.note().map(|n| format!("camera {part}: {n}")));
             if w.removable {
                 notes.push(format!(
                     "camera {part}: the {kind} plate {id} is removable (delete the block if it is taken off)"
@@ -591,7 +604,8 @@ pub(super) fn fit_camera(fs: &FileSource, p: &Value) -> Result<Value, RpcErr> {
             window: want_window,
         },
     )?);
-    Ok(json!({
+    notes.extend(keep.iter().cloned());
+    let out = json!({
         "beam": t.beam,
         "camera": id_of(&blocks[k]),
         "part": part,
@@ -599,7 +613,8 @@ pub(super) fn fit_camera(fs: &FileSource, p: &Value) -> Result<Value, RpcErr> {
         "flange": flange,
         "ops": ops,
         "notes": notes,
-    }))
+    });
+    Ok((out, keep))
 }
 
 /// 合わせた印 m を文書の合わせた印（`fitted`）に入れる操作（同じ種類・同じ光束の印は置き換える）
@@ -704,8 +719,9 @@ fn checks(fs: &FileSource) -> Result<(Vec<Value>, Vec<String>), RpcErr> {
     };
     let doc = serde_json::to_value(proj).map_err(|e| RpcErr::app(e.to_string()))?;
     let mut checks = Vec::new();
-    let mut notes = Vec::new();
+    let mut notes: Vec<String> = Vec::new();
     for m in &proj.fitted {
+        let mut keep = Vec::new();
         use lensbench_project::FitMark as F;
         let (r, tol, what, cant) = match m {
             F::Waves { beam, count, qe } => (
@@ -725,10 +741,14 @@ fn checks(fs: &FileSource) -> Result<(Vec<Value>, Vec<String>), RpcErr> {
                 mount,
                 window,
             } => (
-                fit_camera(
+                fit_camera_noted(
                     fs,
                     &json!({"beam": beam, "mount": mount, "window": window}),
-                ),
+                )
+                .map(|(v, k)| {
+                    keep = k;
+                    v
+                }),
                 Tol::Abs(1e-3),
                 "the system no longer matches the camera (fit to the camera again)",
                 (|e| format!("the system was fitted to the camera but can't be fitted now: {e}")) as fn(&str) -> String,
@@ -757,6 +777,11 @@ fn checks(fs: &FileSource) -> Result<(Vec<Value>, Vec<String>), RpcErr> {
             Err(e) => (false, Some(cant(&e.msg))),
         };
         notes.extend(note.clone());
+        for n in keep {
+            if !notes.contains(&n) {
+                notes.push(n);
+            }
+        }
         checks.push(json!({"fit": m.kind(), "beam": m.beam(), "ok": ok, "note": note}));
     }
     Ok((checks, notes))

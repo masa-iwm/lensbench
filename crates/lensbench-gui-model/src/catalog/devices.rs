@@ -110,7 +110,7 @@ impl Device {
         self.camera
             .as_ref()
             .and_then(|c| c.sensor.as_ref())
-            .is_some_and(|s| s.filter.bayer().is_some())
+            .is_some_and(|s| s.filter.is_color())
     }
 
     /// 検出器に入るセンサの値と注意（モード mode、色 channel。省略は既定）
@@ -224,7 +224,7 @@ pub(super) fn spec_limit(specs: &[(&str, &Value)]) -> Vec<String> {
 /// センサのフィルタの表示名
 fn filter_name(k: &str) -> &'static str {
     match k {
-        "bayer" => tr("color"),
+        "bayer" | "xtrans" => tr("color"),
         "polarizer" => tr("polarized"),
         "bayer_polarizer" => tr("color polarized"),
         _ => tr("mono"),

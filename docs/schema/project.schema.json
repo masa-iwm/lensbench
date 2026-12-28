@@ -4118,7 +4118,7 @@
     },
     "PixelFilter": {
       "additionalProperties": false,
-      "description": "画素の上の色と偏光子の格子（[`Sensor::filter`]、カタログの品の `filter`）。`bayer` だけでカラー、`polarizer` だけで偏光、両方でカラーの偏光\n（偏光子の下にベイヤー。Sony Polarsens の MYR は `bayer_cell` 2 で、ベイヤーの 1 色が 2×2 の偏光子の超画素 1 つを覆う）。\nどちらの格子も画像の左上の画素から始まる",
+      "description": "画素の上の色と偏光子の格子（[`Sensor::filter`]、カタログの品の `filter`）。`bayer` か `xtrans` だけでカラー、`polarizer` だけで偏光、両方でカラーの偏光\n（偏光子の下にベイヤー。Sony Polarsens の MYR は `bayer_cell` 2 で、ベイヤーの 1 色が 2×2 の偏光子の超画素 1 つを覆う）。\nどちらの格子も画像の左上の画素から始まる",
       "properties": {
         "bayer": {
           "anyOf": [
@@ -4147,6 +4147,10 @@
             }
           ],
           "description": "偏光子の並びと消光比"
+        },
+        "xtrans": {
+          "description": "富士フイルムの X-Trans の並び（6×6 の周期に緑 20・赤 8・青 8 画素、[`XTRANS`]）。`bayer`・`polarizer` とは一緒に書けない",
+          "type": "boolean"
         }
       },
       "type": "object"
@@ -4854,7 +4858,7 @@
               "type": "null"
             }
           ],
-          "description": "量子効率（数か `[[波長 µm, QE], …]`。`filter` に `bayer` があれば色ごとの表 `{\"r\": 表, \"g\": 表, \"b\": 表}`）。\n表の波長の外の波長は誤り。`filter` に偏光子があれば、画素の偏光子の透過軸に沿った直線偏光での QE。\n省略は分からない（QE の無いカタログの品）: QE を読む計算は QE = 1 として計算し、注意（[`Sensor::no_qe_note`]）を出す"
+          "description": "量子効率（数か `[[波長 µm, QE], …]`。`filter` に `bayer` か `xtrans` があれば色ごとの表 `{\"r\": 表, \"g\": 表, \"b\": 表}`）。\n表の波長の外の波長は誤り。`filter` に偏光子があれば、画素の偏光子の透過軸に沿った直線偏光での QE。\n省略は分からない（QE の無いカタログの品）: QE を読む計算は QE = 1 として計算し、注意（[`Sensor::no_qe_note`]）を出す"
         },
         "read_noise": {
           "description": "読み出し雑音 [e⁻ rms]",

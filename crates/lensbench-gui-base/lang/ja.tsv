@@ -3800,3 +3800,7 @@ Use the diameters as apertures	有効径を開口にする
 Conic column	コーニックの列
 This system	このシステム
 Differs from the table: check the numbers	表の値と違います。数字を確かめてください
+All mounts	すべてのマウント
+Mount {}	マウント {}
+Sensor diagonal [mm]	センサの対角 [mm]
+Sensor diagonal {}	センサの対角 {}

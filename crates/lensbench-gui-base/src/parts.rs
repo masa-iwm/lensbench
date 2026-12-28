@@ -84,6 +84,10 @@ pub struct LensFilter {
     pub pieces: usize,
     /// 品の種類（serve の `category`、None はすべて）
     pub category: Option<String>,
+    /// カメラのマウント（空ならすべて）
+    pub mount: String,
+    /// カメラのセンサの面の対角 [mm]
+    pub sensor: Range,
     /// 種類の組（category が None のとき。Some(true) は機構部品だけ、Some(false) は光学素子だけ）
     pub kind_group: Option<bool>,
     /// 仕様の条件（空白で区切る。CLI catalog-search --spec と同じ書き方: `wavelength_nm=633`・`extinction_ratio>=1000`）
@@ -101,6 +105,8 @@ pub enum Cond {
     Pieces,
     Efl,
     Diameter,
+    Mount,
+    Sensor,
     Spec,
 }
 
@@ -149,17 +155,37 @@ impl LensFilter {
         if let Some(t) = self.diameter.text() {
             v.push((Cond::Diameter, trf("Diameter {}", &[&t])));
         }
+        if !self.mount.is_empty() {
+            v.push((Cond::Mount, trf("Mount {}", &[&self.mount])));
+        }
+        if let Some(t) = self.sensor.text() {
+            v.push((Cond::Sensor, trf("Sensor diagonal {}", &[&t])));
+        }
         if !self.spec.trim().is_empty() {
             v.push((Cond::Spec, self.spec.trim().to_string()));
         }
         v
     }
 
+    /// カメラだけに効く条件（マウント・センサの対角）の欄を出すか（種類がカメラのとき）
+    pub fn of_cameras(&self) -> bool {
+        self.category.as_deref() == Some("camera")
+    }
+
+    /// 品の種類で絞る（None はすべてか、種類の組 group）。カメラでなければ、見えなくなるカメラだけの条件は外す
+    pub fn set_kind(&mut self, category: Option<String>, group: Option<bool>) {
+        self.category = category;
+        self.kind_group = group;
+        if !self.of_cameras() {
+            self.clear(Cond::Mount);
+            self.clear(Cond::Sensor);
+        }
+    }
+
     /// 玉と機構部品の対応で絞る（None は外す）。種類の絞りが残っていると合う品が隠れるので、種類は外す
     pub fn set_fit(&mut self, fit: Option<FitFilter>) {
         self.fit = fit;
-        self.category = None;
-        self.kind_group = None;
+        self.set_kind(None, None);
     }
 
     /// 条件 c を外す
@@ -171,6 +197,8 @@ impl LensFilter {
             Cond::Pieces => self.pieces = 0,
             Cond::Efl => self.efl = Range::default(),
             Cond::Diameter => self.diameter = Range::default(),
+            Cond::Mount => self.mount.clear(),
+            Cond::Sensor => self.sensor = Range::default(),
             Cond::Spec => self.spec.clear(),
         }
     }

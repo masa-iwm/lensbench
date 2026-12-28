@@ -326,7 +326,7 @@ fn color_sensor_cells_and_checks() {
     let e = bad(
         json!({"pixel_um": 2.0, "pixels": [4, 4], "qe": {"r": [[0.5, 0.5]], "g": [[0.5, 0.5]], "b": [[0.5, 0.5]]}}),
     );
-    assert!(e.contains("are for a color (bayer) sensor"), "{e}");
+    assert!(e.contains("are for a color sensor"), "{e}");
     let e = bad(json!({"pixel_um": 2.0, "pixels": [4, 4], "qe": 0.5,
         "filter": {"polarizer": {"layout": [0, 45, 90, 135], "extinction": {"r": [[0.5, 9]], "g": [[0.5, 9]], "b": [[0.5, 9]]}}}}));
     assert!(e.contains("extinction r, g and b are for a color"), "{e}");
@@ -335,6 +335,51 @@ fn color_sensor_cells_and_checks() {
         serde_json::from_value(json!({"pixel_um": 2.0, "pixels": [4, 4], "qe": 0.5})).unwrap();
     assert_eq!(mono.cells().len(), 1);
     assert_eq!(mono.cells()[0].name(), "");
+}
+
+/// X-Trans: 6×6 に緑 20・赤 8・青 8。どの行・列にも 3 色があり、半端な画素の数も数え上げと合う
+#[test]
+fn xtrans_sensor_cells() {
+    let s: Sensor = serde_json::from_value(json!({
+        "pixel_um": 3.9, "pixels": [20, 15],
+        "qe": {"r": [[0.4, 0.1], [0.7, 0.4]], "g": [[0.4, 0.2], [0.7, 0.5]], "b": [[0.4, 0.3], [0.7, 0.6]]},
+        "filter": {"xtrans": true}
+    }))
+    .unwrap();
+    s.check().unwrap();
+    let f = s.filter.as_ref().unwrap();
+    let cells = s.cells();
+    let of = |n: &str| cells.iter().find(|c| c.name() == n).unwrap();
+    assert_eq!(cells.len(), 3);
+    for (n, k) in [("g", 20), ("r", 8), ("b", 8)] {
+        assert_eq!((of(n).at.len(), of(n).period), (k, 6), "{n}");
+        let count = (0..15)
+            .flat_map(|r| (0..20).map(move |c| (r, c)))
+            .filter(|&(r, c)| f.at(r, c).0.unwrap().name() == n)
+            .count();
+        assert_eq!(of(n).count(s.pixels), count as u64, "{n}");
+        for i in 0..6 {
+            assert!((0..6).any(|j| f.at(i, j).0.unwrap().name() == n));
+            assert!((0..6).any(|j| f.at(j, i).0.unwrap().name() == n));
+        }
+    }
+    // 偏光していない光の QE は画素の数の平均
+    let want = (8.0 * 0.15 + 20.0 * 0.25 + 8.0 * 0.35) / 36.0;
+    assert!((s.qe_at(0.45).unwrap() - want).abs() < 1e-15);
+    // 色を選ぶとその色だけのセンサ
+    let g = s
+        .channel_sensor(lensbench_project::light::Channel::G)
+        .unwrap();
+    assert_eq!(g.filter, None);
+    assert!((g.qe_at(0.45).unwrap() - 0.25).abs() < 1e-15);
+    // ベイヤー・偏光子とは一緒に書けない
+    let e = serde_json::from_value::<Sensor>(json!({
+        "pixel_um": 2.0, "pixels": [4, 4], "filter": {"xtrans": true, "bayer": "RGGB"}
+    }))
+    .unwrap()
+    .check()
+    .unwrap_err();
+    assert!(e.contains("xtrans is without"), "{e}");
 }
 
 /// 出方の強さ（立体角・面積あたり）を開口で積分したものが、開口に入る割合（独立の式）に比例する

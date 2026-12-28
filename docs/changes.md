@@ -5,6 +5,13 @@
 
 ## 次の版（v0.30.0 の後）
 
+- カタログのカメラの品 `camera`:
+  - `mount` の `F`・`EF`・`RF`・`E` は規格のフランジバックを引かなくなった。`Nikon F`・`Canon EF`・`Canon RF`・`Sony E` と書く
+    （名前の一覧は [プロジェクトファイル](project-file.md)）
+  - `window` の省略は「板があるか分からない」になり、「カメラに合わせる」とその後の解析に注意が出る。板の無い品は `"window": []` と書く
+- Rust の `lensbench_project`: `CameraItem::window` は `Option<Vec<WindowPlate>>`、`ModeFrom` は `Copy` でなくなった。`SensorFilter::bayer()` は
+  `is_color()` に替えた。`PixelFilter` に `xtrans` を足した
+
 ## v0.29.0 の後・v0.30.0 まで
 - **Python の `API_VERSION` は 6.2**: 非推奨だった `System.analyze(name, …)`・`System.analyze_file(path, name, …)` を消した。`System.run(name, raw=True, …)`・
   `System.run_file(path, name, raw=True, …)` に書き換える（`raw=True` を省くと数の並びは NumPy の配列）。`API_VERSION[0] == 5` を

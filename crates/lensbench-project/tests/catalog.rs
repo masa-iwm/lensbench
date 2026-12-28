@@ -634,6 +634,61 @@ fn camera_items_give_the_project_sensor_of_the_mode() {
     assert!(c.camera_sensor("SLD-840", None, None).is_err());
 }
 
+/// レンズ交換式カメラの品: マウントの規格・X-Trans・板の厚さと飽和の出どころ
+#[test]
+fn interchangeable_lens_camera_marks_what_is_not_from_the_maker() {
+    use lensbench_project::device_item::{standard_flange_back, CameraItem, MOUNTS};
+    use serde_json::json;
+    let c = devices();
+    let cam = c.items["CAM-24X-ILC"].camera().unwrap();
+    assert_eq!(cam.flange_back(), Some((17.7, true)));
+    let (s, notes) = c.camera_sensor("CAM-24X-ILC", None, None).unwrap();
+    assert!(s.filter.as_ref().unwrap().xtrans);
+    assert_eq!(
+        notes,
+        ["the full well and read noise are estimates (likely 25000 to 45000 e- and 2 to 5 e-)"]
+    );
+    // 同じ文字の別のマウントは、メーカーの名前で分ける。文字だけの名前は規格を引かない
+    assert_eq!(standard_flange_back("hasselblad x"), Some(18.14));
+    assert_eq!(standard_flange_back("X"), None);
+    assert_eq!(standard_flange_back("F"), None);
+    for (i, (n, f)) in MOUNTS.iter().enumerate() {
+        assert!(*f > 0.0 && !MOUNTS[..i].iter().any(|(m, _)| m.eq_ignore_ascii_case(n)));
+    }
+    let good = serde_json::to_value(cam).unwrap();
+    let check = |at: &str, v: serde_json::Value| {
+        let mut j = good.clone();
+        *j.pointer_mut(at).unwrap() = v;
+        serde_json::from_value::<CameraItem>(j)
+            .unwrap()
+            .check(&Default::default())
+    };
+    let from = "/modes/ISO 200/from";
+    check(
+        from,
+        json!({"third_party": {"author": "A", "url": "https://example.com"}}),
+    )
+    .unwrap();
+    check(from, json!({"same_sensor": {"vendor": "LB", "part": "Z"}})).unwrap();
+    let bad = |at: &str, v| check(at, v).unwrap_err();
+    let e = bad(from, json!({"third_party": {"author": " ", "url": "u"}}));
+    assert!(e.contains("author is empty"), "{e}");
+    let e = bad(
+        from,
+        json!({"estimated": {"method": "m", "full_well": [1, 2], "read_noise": [2, 5]}}),
+    );
+    assert!(e.contains("must hold the value 30000"), "{e}");
+    let e = bad("/window/0/from", json!({"patent": {"numbers": []}}));
+    assert!(e.contains("give the patent numbers"), "{e}");
+    let e = bad(
+        "/window/0/from",
+        json!({"patent": {"numbers": ["N"], "range_mm": [1.0, 2.0]}}),
+    );
+    assert!(e.contains("must hold the value 2.8"), "{e}");
+    let e = bad("/window/0/from", json!({"vendor": {"url": ""}}));
+    assert!(e.contains("url is empty"), "{e}");
+}
+
 #[test]
 fn camera_without_qe_and_source_with_only_the_nominal_wavelength() {
     use lensbench_project::light::{Channel, NO_QE_NOTE};
@@ -760,7 +815,7 @@ fn polarizer_camera_carries_the_polarizer() {
 #[test]
 fn color_polarizer_camera_carries_the_channel_extinction() {
     // カラーの偏光（偏光子の下にベイヤー）: 色を選び、その色の消光比を写す（偏光していない光の値はその消光比で）
-    use lensbench_project::light::{BayerOrder, Channel};
+    use lensbench_project::light::Channel;
     let c = devices();
     let spec = c.items["CAM-5PC-GE"]
         .camera()
@@ -768,7 +823,7 @@ fn color_polarizer_camera_carries_the_channel_extinction() {
         .sensor_spec(&c.sensors)
         .unwrap();
     assert_eq!(spec.filter.name(), "bayer_polarizer");
-    assert_eq!(spec.filter.bayer(), Some(BayerOrder::RGGB));
+    assert!(spec.filter.is_color());
     let (g, notes) = c
         .camera_sensor("CAM-5PC-GE", None, Some(Channel::G))
         .unwrap();
@@ -818,7 +873,7 @@ fn sensor_filter_grid_is_checked() {
     let rgb = r#"{"r": [[0.5, 0.5]], "g": [[0.5, 0.5]], "b": [[0.5, 0.5]]}"#;
     let pol = r#""polarizer": {"layout": [90, 45, 135, 0]}"#;
     let e = bad("{}", one);
-    assert!(e.contains("needs bayer, polarizer or both"), "{e}");
+    assert!(e.contains("needs bayer, xtrans or polarizer"), "{e}");
     let e = bad(&format!(r#"{{"bayer_cell": 2, {pol}}}"#), one);
     assert!(e.contains("bayer_cell is only with bayer"), "{e}");
     let e = bad(

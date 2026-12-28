@@ -1448,7 +1448,7 @@
           "type": "object"
         },
         "mount": {
-          "description": "レンズのマウント（例 \"C\"、\"CS\"、\"M12\"）",
+          "description": "レンズのマウント（例 \"C\"、\"M12\"、\"Nikon Z\"。規格のある名前は [`MOUNTS`]）",
           "type": "string"
         },
         "qe_includes_ircf": {
@@ -1485,11 +1485,14 @@
           "description": "シャッターの方式"
         },
         "window": {
-          "description": "センサの前の平らな板（カバーガラス・IRCF・ローパスフィルタ・保護ガラス）。光の進む順（レンズの側から）",
+          "description": "センサの前の平らな板（カバーガラス・IRCF・ローパスフィルタ・保護ガラス）。光の進む順（レンズの側から）。\n空の並び `[]` は板が無い品、省略は板があるか分からない品（カメラに合わせると注意を出す）",
           "items": {
             "$ref": "#/$defs/WindowPlate"
           },
-          "type": "array"
+          "type": [
+            "array",
+            "null"
+          ]
         }
       },
       "type": "object"
@@ -3160,6 +3163,107 @@
           "const": "spec_sheet",
           "description": "仕様の表（EMVA 1288 でない）",
           "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "description": "メーカーでない人が測って公開している値",
+          "properties": {
+            "third_party": {
+              "additionalProperties": false,
+              "properties": {
+                "author": {
+                  "description": "測った人",
+                  "type": "string"
+                },
+                "url": {
+                  "description": "値を取った所",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "author",
+                "url"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "third_party"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "同じセンサとみられる別の品の値を写した",
+          "properties": {
+            "same_sensor": {
+              "additionalProperties": false,
+              "properties": {
+                "part": {
+                  "description": "写した元の品の型番",
+                  "type": "string"
+                },
+                "vendor": {
+                  "description": "写した元のメーカー",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "vendor",
+                "part"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "same_sensor"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "測った値が無く、計算や同じ世代の品から見積もった",
+          "properties": {
+            "estimated": {
+              "additionalProperties": false,
+              "properties": {
+                "full_well": {
+                  "description": "実際の飽和がありそうな範囲 [e⁻]（`full_well` を含む）",
+                  "items": {
+                    "format": "double",
+                    "type": "number"
+                  },
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "type": "array"
+                },
+                "method": {
+                  "description": "見積もり方",
+                  "type": "string"
+                },
+                "read_noise": {
+                  "description": "実際の読み出し雑音がありそうな範囲 [e⁻ rms]（`read_noise` を含む）",
+                  "items": {
+                    "format": "double",
+                    "type": "number"
+                  },
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "type": "array"
+                }
+              },
+              "required": [
+                "method",
+                "full_well",
+                "read_noise"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "estimated"
+          ],
+          "type": "object"
         }
       ]
     },
@@ -3348,7 +3452,7 @@
     },
     "PixelFilter": {
       "additionalProperties": false,
-      "description": "画素の上の色と偏光子の格子（[`Sensor::filter`]、カタログの品の `filter`）。`bayer` だけでカラー、`polarizer` だけで偏光、両方でカラーの偏光\n（偏光子の下にベイヤー。Sony Polarsens の MYR は `bayer_cell` 2 で、ベイヤーの 1 色が 2×2 の偏光子の超画素 1 つを覆う）。\nどちらの格子も画像の左上の画素から始まる",
+      "description": "画素の上の色と偏光子の格子（[`Sensor::filter`]、カタログの品の `filter`）。`bayer` か `xtrans` だけでカラー、`polarizer` だけで偏光、両方でカラーの偏光\n（偏光子の下にベイヤー。Sony Polarsens の MYR は `bayer_cell` 2 で、ベイヤーの 1 色が 2×2 の偏光子の超画素 1 つを覆う）。\nどちらの格子も画像の左上の画素から始まる",
       "properties": {
         "bayer": {
           "anyOf": [
@@ -3377,6 +3481,10 @@
             }
           ],
           "description": "偏光子の並びと消光比"
+        },
+        "xtrans": {
+          "description": "富士フイルムの X-Trans の並び（6×6 の周期に緑 20・赤 8・青 8 画素、[`XTRANS`]）。`bayer`・`polarizer` とは一緒に書けない",
+          "type": "boolean"
         }
       },
       "type": "object"
@@ -3462,6 +3570,73 @@
         "axis_deg"
       ],
       "type": "object"
+    },
+    "PlateFrom": {
+      "description": "センサの前の板の厚さの出どころ（[`WindowPlate::from`]）",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "メーカーの資料",
+          "properties": {
+            "vendor": {
+              "additionalProperties": false,
+              "properties": {
+                "url": {
+                  "description": "値を取った所",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "url"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "vendor"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "同じマウントのレンズの特許の実施例に入っている、像面の前の平らな板からの推定",
+          "properties": {
+            "patent": {
+              "additionalProperties": false,
+              "properties": {
+                "numbers": {
+                  "description": "公報の番号（例 \"US 10168507\"）",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "range_mm": {
+                  "description": "実施例による厚さの幅 [mm]（`thickness_mm` を含む。省略で、どの実施例も同じ）",
+                  "items": {
+                    "format": "double",
+                    "type": "number"
+                  },
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "numbers"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "patent"
+          ],
+          "type": "object"
+        }
+      ]
     },
     "PlateKind": {
       "description": "センサの前の板の種類（[`WindowPlate::kind`]）",
@@ -4097,7 +4272,7 @@
               "type": "null"
             }
           ],
-          "description": "量子効率（数か `[[波長 µm, QE], …]`。`filter` に `bayer` があれば色ごとの表 `{\"r\": 表, \"g\": 表, \"b\": 表}`）。\n表の波長の外の波長は誤り。`filter` に偏光子があれば、画素の偏光子の透過軸に沿った直線偏光での QE。\n省略は分からない（QE の無いカタログの品）: QE を読む計算は QE = 1 として計算し、注意（[`Sensor::no_qe_note`]）を出す"
+          "description": "量子効率（数か `[[波長 µm, QE], …]`。`filter` に `bayer` か `xtrans` があれば色ごとの表 `{\"r\": 表, \"g\": 表, \"b\": 表}`）。\n表の波長の外の波長は誤り。`filter` に偏光子があれば、画素の偏光子の透過軸に沿った直線偏光での QE。\n省略は分からない（QE の無いカタログの品）: QE を読む計算は QE = 1 として計算し、注意（[`Sensor::no_qe_note`]）を出す"
         },
         "read_noise": {
           "description": "読み出し雑音 [e⁻ rms]",
@@ -4130,7 +4305,7 @@
         },
         {
           "$ref": "#/$defs/PixelFilter",
-          "description": "色（ベイヤー）と偏光子の格子。片方か両方"
+          "description": "色（ベイヤー・X-Trans）と偏光子の格子"
         }
       ],
       "description": "画素の上のフィルタ（[`SensorSpec::filter`]）"
@@ -4212,7 +4387,7 @@
               "type": "null"
             }
           ],
-          "description": "量子効率: 数（`qe_from` が `single_point` のときだけ）か `[[波長 µm, QE], …]`。カラー（`filter` に bayer）は\n`{\"r\": 表, \"g\": 表, \"b\": 表}`。偏光（`filter` に polarizer）は、画素の偏光子の透過軸に沿った直線偏光の光での QE\n（偏光していない光ではおよそ半分。EMVA 1288 は偏光していない光で測るので、`modes` の `qe_at` はおよそ半分の値になる）。\nカラーの偏光（bayer と polarizer の両方）は、色ごとの透過軸に沿った直線偏光での QE。\n省略は QE の資料が無い品（QE を読む解析は QE = 1 として計算し、注意を出す。偽の曲線は書かない）"
+          "description": "量子効率: 数（`qe_from` が `single_point` のときだけ）か `[[波長 µm, QE], …]`。カラー（`filter` に bayer か xtrans）は\n`{\"r\": 表, \"g\": 表, \"b\": 表}`。偏光（`filter` に polarizer）は、画素の偏光子の透過軸に沿った直線偏光の光での QE\n（偏光していない光ではおよそ半分。EMVA 1288 は偏光していない光で測るので、`modes` の `qe_at` はおよそ半分の値になる）。\nカラーの偏光（bayer と polarizer の両方）は、色ごとの透過軸に沿った直線偏光での QE。\n省略は QE の資料が無い品（QE を読む解析は QE = 1 として計算し、注意を出す。偽の曲線は書かない）"
         },
         "qe_from": {
           "anyOf": [
@@ -6083,6 +6258,17 @@
         "coating_back": {
           "description": "後ろの面（センサの側）の膜（省略で `coating`）",
           "type": "string"
+        },
+        "from": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PlateFrom"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "厚さの出どころ（省略はメーカーの値で、出どころは品の `source`）"
         },
         "glass": {
           "description": "ガラス（ガラスのカタログの名前。分からなければ空）",

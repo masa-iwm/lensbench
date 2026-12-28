@@ -384,11 +384,12 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
 - 偏光センサは `sensor` に `"filter": {"polarizer": {"layout": [90, 45, 135, 0], "extinction": 300}}`（2×2 の画素の偏光子の透過軸の角度と
   消光比。角度の向きと並びはカタログの品の `filter` と同じ。`extinction` は数か `[[µm, 消光比], …]`、省略で理想の偏光子）。このとき `qe` は
   透過軸に沿った直線偏光での QE で、光量の通し計算など偏光を持たない計算は偏光していない光の QE（`qe × (1 + 1/消光比) / 2`）を使う。
-- カラーのセンサは `filter` に `"bayer": "RGGB"`（`RGGB`・`BGGR`・`GRBG`・`GBRG`、左上の 2×2 の色）と、`qe` に色ごとの表
+- カラーのセンサは `filter` に `"bayer": "RGGB"`（`RGGB`・`BGGR`・`GRBG`・`GBRG`、左上の 2×2 の色）か、富士フイルムの X-Trans の
+  `"xtrans": true`（6×6 の周期に緑 20・赤 8・青 8 画素。`bayer`・`polarizer` とは一緒に書けない）と、`qe` に色ごとの表
   `{"r": 表, "g": 表, "b": 表}` を書く。`bayer_cell`（省略で 1）はベイヤーの 1 色の升の辺の画素の数で、偏光子と両方を書くと
   カラーの偏光センサ（Sony Polarsens の MYR は `bayer_cell` 2。偏光子の消光比も色ごとの表を書ける）。カタログの品の `filter`・`qe` と同じ形
 - 画素の組: 画素（左上から行 r・列 c）の色は `bayer` の `(r / bayer_cell) % 2` 行・`(c / bayer_cell) % 2` 列、偏光子の向きは
-  `layout` の `2 (r % 2) + (c % 2)` 番目。色と向きの同じ画素を 1 つの組にまとめ、周期（ベイヤーがあれば `2 × bayer_cell`、偏光子だけなら 2）
+  `layout` の `2 (r % 2) + (c % 2)` 番目。色と向きの同じ画素を 1 つの組にまとめ、周期（ベイヤーがあれば `2 × bayer_cell`、偏光子だけなら 2、X-Trans は 6）
   ごとに同じ並びが繰り返す（MYR は 4×4 に 3 色 × 4 向き = 12 組、緑の組は周期に 2 画素）。組の QE はその色の表（偏光子があれば
   透過軸に沿った直線偏光での値）、消光比はその色の表か共通の値。組を使わない計算（光量の通し計算など）の偏光していない光の QE は、
   組ごとの偏光していない光の QE を周期の中の画素の数で平均した値
@@ -520,7 +521,7 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
 - カタログのカメラと光源: 種類 `camera` の品は欄 `camera`、`source` の品は欄 `light` を持つ（面・機構の寸法とは一緒に持てない。
   `source` は品の出典の欄なので光源は `light`）。例: `examples/lenses/LBD/devices.json`
   - センサはカタログ全体の `sensors`（センサの型番 → `pixel_um`・`pixels`・`filter`・`qe`・`qe_from`）に書き、品は `camera.sensor_model`
-    で引く（`sensors` に無いセンサは品の `camera.sensor` に同じ形で書く。両方はエラー）。`filter` は `mono`（デフォルト）・`{"bayer": "RGGB"}`
+    で引く（`sensors` に無いセンサは品の `camera.sensor` に同じ形で書く。両方はエラー）。`filter` は `mono`（デフォルト）・`{"bayer": "RGGB"}`・`{"xtrans": true}`
     （`qe` は `{"r": 表, "g": 表, "b": 表}`）・`{"polarizer": {"layout": [90, 45, 135, 0], "extinction": 数か表}}`
     （偏光は 2×2 の画素の偏光子の透過軸の角度（光の来る側から見て、画像の右向きから上向きへ回る向きが正）と消光比。`qe` は透過軸に沿った直線偏光での QE で、偏光していない光ではおよそ半分。プロジェクトのセンサには `qe` と偏光子をそのまま写す（上の「光源と検出器のセンサ」）。
     カラーの偏光のセンサ（偏光子の下にベイヤー）は両方を並べて `{"bayer": "RGGB", "bayer_cell": 2, "polarizer": {…}}`。`bayer_cell` は
@@ -533,17 +534,39 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
   - `qe_from`（`qe` があれば必ず書く）: `{"vendor_table": {"url"}}`（メーカーの数の曲線）・`{"same_sensor": {"vendor", "sensor", "scaled_at_um"}}`
     （同じセンサの別の品の曲線を形にし、その波長で縦に合わせた。測った点が無く縦に合わせずに写したときは `scaled_at_um` を書かない）・`{"digitized": {"url", "error"}}`（グラフを読み取った。`error` は
     量子効率の絶対値の見込みの誤差）・`{"single_point": {"um"}}`（`qe` は数 1 つ）。`vendor_table` 以外は品からセンサを作るときに注意を出す
-  - `camera.modes`: 測った条件ごとの値の組（名前 → `bits`・`gain`・`from`（`emva1288` か `spec_sheet`）・`full_well`（飽和容量）・
+  - `camera.modes`: 測った条件ごとの値の組（名前 → `bits`・`gain`・`from`（出どころ。下）・`full_well`（飽和容量）・
     `read_noise`（暗時の時間雑音）・`k_dn_per_e`・`dark_current_e_s`・`dsnu_e`・`prnu_pct`・`qe_at`（[µm, QE]）・`snr_max_db`・
     `dynamic_range_db`・`threshold_e`・`temperature_c`）とデフォルトのモード `camera.mode`（2 つ以上なら要る）。プロジェクトのセンサには
     選んだモードの `full_well`・`read_noise`・`bits` が入る（ほかは今は持つだけ）。`qe_at` が量子効率の曲線と 0.05 より違えば注意
+  - モードの `from`: `"emva1288"`・`"spec_sheet"`（メーカーの仕様の表）・`{"third_party": {"author", "url"}}`（メーカーでない人の実測）・
+    `{"same_sensor": {"vendor", "part"}}`（同じセンサとみられる別の品の値）・`{"estimated": {"method", "full_well", "read_noise"}}`
+    （推定値。`full_well`・`read_noise` は実際の値がありそうな範囲 [下限, 上限] で、モードの値を含む）。後ろの 3 つは、品からセンサを
+    作るときに注意を出す
   - `camera.window`: センサの前の平らな板の並び（光の進む順、レンズの側から）。板ごとに `kind`（`cover` カバーガラス・`ircf` IR カット
     フィルタ・`olpf` ローパスフィルタ・`protect` 保護ガラス）・`thickness_mm`・`glass`（ガラスのカタログの名前）・`air_after_mm`
     （板の後ろ、次の板かセンサの面までの空気。省略で 0）・`removable`（外せる板）・`transmission`（[µm, 透過率] の表）・
-    `coating`（板の面のコーティング。プロジェクトのコーティングの名前か `I.99` などの書き方。`coating_back` が無ければ後ろの面にも）・`coating_back`（後ろの面のコーティング）
+    `coating`（板の面のコーティング。プロジェクトのコーティングの名前か `I.99` などの書き方。`coating_back` が無ければ後ろの面にも）・`coating_back`（後ろの面のコーティング）・
+    `from`（厚みの出どころ。省略はメーカーの値で、出どころは品の `source`。`{"vendor": {"url"}}` か、同じマウントのレンズの特許からの推定
+    `{"patent": {"numbers": [公報の番号, …], "range_mm": [下限, 上限]}}`。`range_mm` は実施例による幅で、省略可）。
+    板の無い品は `[]` と書く。`window` の省略は「板があるか分からない」。「カメラに合わせる」で、厚みが推定の板を足したとき・材料の分からない板を
+    足せなかったとき・板があるか分からないときは注意を出し、合わせたシステムの解析の結果にも同じ注意が出る
   - `camera.flange_back_mm`: マウントの面からセンサの面までの空気換算の長さ（板の厚み t は t/n で数える。規格のフランジバックの意味で、
-    センサの面までの機械の長さは板の分 Σ t(1 − 1/n) だけ長い）。省略で `mount` の規格の値（C・TFL 17.526、CS 12.526、F 46.5、
-    EF 44、RF 20、E 18 mm。M12 などは無し）
+    センサの面までの機械の長さは板の分 Σ t(1 − 1/n) だけ長い）。省略で `mount` の規格の値（下の表。M12 などは無し）。
+    レンズ交換式カメラのマウントは、同じ文字の別のマウントがあるので、メーカーの名前を付けて書く（大文字と小文字は区別しない）
+
+    | `mount` | mm | `mount` | mm | `mount` | mm |
+    | --- | --- | --- | --- | --- | --- |
+    | `C`・`TFL` | 17.526 | `Hasselblad H` | 61.63 | `Nikon F` | 46.5 |
+    | `CS` | 12.526 | `Hasselblad V` | 74.9 | `Nikon Z` | 16 |
+    | `Canon EF` | 44 | `Hasselblad X` | 18.14 | `Pentax 645` | 70.87 |
+    | `Canon EF-M` | 18 | `L-Mount` | 20 | `Pentax K` | 45.46 |
+    | `Canon RF` | 20 | `Leica M` | 27.8 | `Sigma SA` | 44 |
+    | `Four Thirds` | 38.67 | `Leica S` | 53 | `Sony A` | 44.5 |
+    | `Fujifilm G` | 26.7 | `Mamiya 645` | 63.3 | `Sony E` | 18 |
+    | `Fujifilm X` | 17.7 | `Micro Four Thirds` | 19.25 | | |
+
+    デジタル専用のマウントの公称値が板を空気換算した長さかどうかは、メーカーの資料に書かれていないことが多い。ここではどれも空気換算の
+    長さとして扱うので、板のある品では実機とセンサの位置が Σ t(1 − 1/n)（2.5 mm の板で約 0.85 mm）まで違うことがある
   - `camera.qe_includes_ircf`: センサの QE が IR カットフィルタの透過率を含むか（省略で分からない）。`false` で `ircf` の板に
     `transmission` があれば、品からセンサを作るときに QE に掛ける（両方の表の波長で、共通の範囲だけ）。分からない・透過率が無いときは
     掛けずに注意。serve の `fit_camera`（GUI の「カメラに合わせる」）がシステムに足す板は両面が損失の無い理想コーティング（`I.s=1,p=1`）なので、

@@ -90,7 +90,8 @@ pub(crate) fn pick(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lensbench_gui_model::catalog::LensRow;
+    use lensbench_gui_base::parts::{LensFilter, LensSort};
+    use lensbench_gui_model::catalog::{filter_lenses, KindChoices, LensRow};
     use lensbench_project::light::Channel;
     use serde_json::json;
 
@@ -105,8 +106,29 @@ mod tests {
     #[test]
     fn devices_from_rows() {
         let d = Devices::of(&rows(), true);
-        assert_eq!(d.of_kind(true).count(), 7);
+        assert_eq!(d.of_kind(true).count(), 8);
         assert_eq!(d.of_kind(false).count(), 4);
+        // マウントとセンサの対角で絞る。カメラでない種類に替えると、見えなくなる条件は外れる
+        let rows = rows();
+        assert_eq!(KindChoices::of(&rows).mounts, ["C", "Fujifilm X"]);
+        let mut q = LensFilter::default();
+        q.set_kind(Some("camera".into()), None);
+        let parts = |q: &LensFilter| -> Vec<String> {
+            (filter_lenses(&rows, q, LensSort::Part, false).iter())
+                .map(|&i| rows[i].part.clone())
+                .collect()
+        };
+        q.mount = "Fujifilm X".into();
+        assert_eq!(parts(&q), ["CAM-24X-ILC"]);
+        q.mount.clear();
+        q.sensor.min = Some(13.0);
+        assert_eq!(parts(&q), ["CAM-24X-ILC", "CAM-2M-SPEC"]);
+        q.sensor.max = Some(20.0);
+        assert_eq!(parts(&q), ["CAM-2M-SPEC"]);
+        assert_eq!(q.active().len(), 1);
+        q.set_kind(Some("source".into()), None);
+        assert!(q.active().is_empty());
+        assert_eq!(parts(&q).len(), 4);
         let cam = d.find("lb", "cam-5m-ge").unwrap();
         assert_eq!(
             cam.modes(),

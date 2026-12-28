@@ -25,6 +25,8 @@ pub struct KindChoices {
     pub mech: Vec<&'static str>,
     /// 機構部品があるか
     pub has_mech: bool,
+    /// カメラの品のマウント（名前の順）
+    pub mounts: Vec<String>,
 }
 
 impl KindChoices {
@@ -59,7 +61,11 @@ impl KindChoices {
                 })
                 .collect()
         };
+        let mounts: std::collections::BTreeSet<&str> = (rows.iter())
+            .filter_map(|r| camera_spec(r, "mount").as_str())
+            .collect();
         KindChoices {
+            mounts: mounts.into_iter().map(str::to_string).collect(),
             optics: kinds(false),
             mech: kinds(true),
             has_mech: rows.iter().any(|l| l.kind == RowKind::Mech),
@@ -70,6 +76,14 @@ impl KindChoices {
 /// 仕様の条件を読む（読めない条件は誤りの文に）
 pub fn parse_spec_filters(q: &str) -> Result<Vec<SpecFilter>, String> {
     q.split_whitespace().map(SpecFilter::parse).collect()
+}
+
+/// カメラの行の仕様 name（カメラでなければ・無ければ null。ほかの種類の品の同じ名前の仕様には当てない）
+fn camera_spec<'a>(r: &'a LensRow, name: &str) -> &'a Value {
+    match r.kind {
+        RowKind::Camera => &r.raw["specs"][name],
+        _ => &Value::Null,
+    }
 }
 
 pub fn filter_lenses(rows: &[LensRow], q: &LensFilter, sort: LensSort, desc: bool) -> Vec<usize> {
@@ -108,6 +122,10 @@ pub fn filter_lenses(rows: &[LensRow], q: &LensFilter, sort: LensSort, desc: boo
                             && fits_hold(f.d, f.max, r.diameter)
                     }
                 })
+                && (q.mount.is_empty() || camera_spec(r, "mount").as_str() == Some(&q.mount))
+                && (q.sensor == Range::default()
+                    || (camera_spec(r, "sensor_diag_mm").as_f64())
+                        .is_some_and(|d| q.sensor.contains(d)))
                 && specs.iter().all(|f| r.meets(f))
                 && (words.is_empty() || {
                     let hay = lens_search_text(r);
@@ -190,6 +208,7 @@ pub(super) fn why_none(rows: &[LensRow], q: &LensFilter) -> String {
     for (name, r) in [
         (tr("Focal length [mm]"), q.efl),
         (tr("Diameter [mm]"), q.diameter),
+        (tr("Sensor diagonal [mm]"), q.sensor),
     ] {
         if matches!((r.min, r.max), (Some(a), Some(b)) if a > b) {
             return trf("{}: Min is greater than Max", &[&name]);
@@ -246,8 +265,7 @@ impl KindChip {
 
     /// q をこの種類で絞る
     pub fn apply(&self, q: &mut LensFilter) {
-        q.category = self.category.map(str::to_string);
-        q.kind_group = self.group;
+        q.set_kind(self.category.map(str::to_string), self.group);
     }
 }
 

@@ -344,7 +344,7 @@ fn camera_and_source_items() {
     ]);
     assert!(ok, "{out}");
     let v: Value = serde_json::from_str(&out).unwrap();
-    assert_eq!(parts(&v), ["CAM-2C-NOQE"]);
+    assert_eq!(parts(&v), ["CAM-24X-ILC", "CAM-2C-NOQE"]);
     assert!(v["lenses"][0]["specs"].get("qe_peak").is_none());
     let (ok, out) = cli(&[
         "catalog-search",
@@ -362,7 +362,7 @@ fn camera_and_source_items() {
     let v = lensbench_engine::Session::new()
         .browse("lenses", &p)
         .unwrap();
-    assert_eq!(parts(&v).len(), 11, "{v}");
+    assert_eq!(parts(&v).len(), 12, "{v}");
     assert!(v["lenses"]
         .as_array()
         .unwrap()

@@ -67,7 +67,7 @@ pub(super) fn kind_menu(ui: &mut Ui, q: &mut LensFilter, kinds: &KindChoices) {
     });
 }
 
-/// 「絞り込み」の欄: 種類・メーカー・符号・枚数・焦点距離・径・仕様（ボタン b で開き、外を押すか Esc で閉じる）。
+/// 「絞り込み」の欄: 種類・メーカー・符号・枚数・焦点距離・径・仕様と、カメラならマウント・センサの対角（ボタン b で開き、外を押すか Esc で閉じる）。
 /// 開いているか
 pub(super) fn filter_popup(
     b: &egui::Response,
@@ -114,6 +114,18 @@ fn filter_rows(ui: &mut Ui, q: &mut LensFilter, vendors: &[String], kinds: &Kind
     ui.horizontal_wrapped(|ui| {
         range_ui(ui, tr("Diameter [mm]"), &mut q.diameter, (5.0, 25.4));
     });
+    if q.of_cameras() {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(tr("Mount"));
+            ui.selectable_value(&mut q.mount, String::new(), tr("All mounts"));
+            for m in &kinds.mounts {
+                ui.selectable_value(&mut q.mount, m.clone(), m);
+            }
+        });
+        ui.horizontal_wrapped(|ui| {
+            range_ui(ui, tr("Sensor diagonal [mm]"), &mut q.sensor, (20.0, 45.0));
+        });
+    }
     ui.horizontal(|ui| {
         ui.label(tr("Specs"));
         let r = ui.add(
@@ -137,8 +149,7 @@ fn filter_rows(ui: &mut Ui, q: &mut LensFilter, vendors: &[String], kinds: &Kind
         )
         .clicked()
     {
-        q.category = None;
-        q.kind_group = None;
+        q.set_kind(None, None);
         for (c, _) in q.active() {
             q.clear(c);
         }

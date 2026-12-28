@@ -9,8 +9,8 @@
 //! センサの形（[`crate::light::Sensor`]）を作るのは [`crate::UserCatalog::camera_sensor`]。
 
 use crate::light::{
-    check_table, BayerOrder, Channel, Emission, PixelFilter, PixelPitch, PixelPolarizer, Qe, RgbQe,
-    Sensor, SensorQe, Spectrum,
+    check_table, Channel, Emission, PixelFilter, PixelPitch, PixelPolarizer, Qe, RgbQe, Sensor,
+    SensorQe, Spectrum,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -27,7 +27,7 @@ pub struct SensorSpec {
     /// 画素の上の色・偏光のフィルタ（省略でモノクロ）
     #[serde(default, skip_serializing_if = "SensorFilter::is_mono")]
     pub filter: SensorFilter,
-    /// 量子効率: 数（`qe_from` が `single_point` のときだけ）か `[[波長 µm, QE], …]`。カラー（`filter` に bayer）は
+    /// 量子効率: 数（`qe_from` が `single_point` のときだけ）か `[[波長 µm, QE], …]`。カラー（`filter` に bayer か xtrans）は
     /// `{"r": 表, "g": 表, "b": 表}`。偏光（`filter` に polarizer）は、画素の偏光子の透過軸に沿った直線偏光の光での QE
     /// （偏光していない光ではおよそ半分。EMVA 1288 は偏光していない光で測るので、`modes` の `qe_at` はおよそ半分の値になる）。
     /// カラーの偏光（bayer と polarizer の両方）は、色ごとの透過軸に沿った直線偏光での QE。
@@ -45,7 +45,7 @@ pub struct SensorSpec {
 pub enum SensorFilter {
     /// フィルタなし（`"mono"`）
     Plain(PlainFilter),
-    /// 色（ベイヤー）と偏光子の格子。片方か両方
+    /// 色（ベイヤー・X-Trans）と偏光子の格子
     Grid(PixelFilter),
 }
 
@@ -59,10 +59,11 @@ impl SensorFilter {
     pub fn is_mono(&self) -> bool {
         matches!(self, SensorFilter::Plain(PlainFilter::Mono))
     }
-    /// 一覧・検索での名前（`mono`・`bayer`・`polarizer`・`bayer_polarizer`）
+    /// 一覧・検索での名前（`mono`・`bayer`・`xtrans`・`polarizer`・`bayer_polarizer`）
     pub fn name(&self) -> &'static str {
         match self {
             SensorFilter::Plain(PlainFilter::Mono) => "mono",
+            SensorFilter::Grid(g) if g.xtrans => "xtrans",
             SensorFilter::Grid(g) => match (g.bayer.is_some(), g.polarizer.is_some()) {
                 (true, true) => "bayer_polarizer",
                 (true, false) => "bayer",
@@ -71,12 +72,9 @@ impl SensorFilter {
             },
         }
     }
-    /// ベイヤーの並び（カラーでなければ None）
-    pub fn bayer(&self) -> Option<BayerOrder> {
-        match self {
-            SensorFilter::Grid(g) => g.bayer,
-            SensorFilter::Plain(_) => None,
-        }
+    /// 色の並び（ベイヤーか X-Trans）があるか
+    pub fn is_color(&self) -> bool {
+        matches!(self, SensorFilter::Grid(g) if g.is_color())
     }
     /// 偏光子（偏光センサでなければ None）
     pub fn polarizer(&self) -> Option<&PixelPolarizer> {
@@ -189,7 +187,7 @@ impl SensorSpec {
         if let SensorFilter::Grid(g) = &self.filter {
             g.check()?;
         }
-        let color = self.filter.bayer().is_some();
+        let color = self.filter.is_color();
         let (qe, qe_from) = match (&self.qe, &self.qe_from) {
             (Some(q), Some(f)) => (q, f),
             (None, None) => return Ok(()),
@@ -211,12 +209,10 @@ impl SensorSpec {
                 qe_table(&t.g, "sensor qe g")?;
                 qe_table(&t.b, "sensor qe b")?;
             }
-            (SensorQe::Rgb(_), false) => {
-                return Err("qe r, g and b are for a color (bayer) sensor".into())
-            }
+            (SensorQe::Rgb(_), false) => return Err("qe r, g and b are for a color sensor".into()),
         }
         if color && !matches!(qe, SensorQe::Rgb(_)) {
-            return Err("a color (bayer) sensor needs qe r, g and b".into());
+            return Err("a color sensor needs qe r, g and b".into());
         }
         if matches!(qe_from, QeFrom::SinglePoint { .. })
             && !matches!(qe, SensorQe::One(Qe::Flat(_)))
@@ -299,13 +295,97 @@ pub struct CameraMode {
 }
 
 /// モードの値の出どころ（[`CameraMode::from`]）
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum ModeFrom {
     /// EMVA 1288 のデータシート
     Emva1288,
     /// 仕様の表（EMVA 1288 でない）
     SpecSheet,
+    /// メーカーでない人が測って公開している値
+    ThirdParty {
+        /// 測った人
+        author: String,
+        /// 値を取った所
+        url: String,
+    },
+    /// 同じセンサとみられる別の品の値を写した
+    SameSensor {
+        /// 写した元のメーカー
+        vendor: String,
+        /// 写した元の品の型番
+        part: String,
+    },
+    /// 測った値が無く、計算や同じ世代の品から見積もった
+    Estimated {
+        /// 見積もり方
+        method: String,
+        /// 実際の飽和がありそうな範囲 [e⁻]（`full_well` を含む）
+        full_well: [f64; 2],
+        /// 実際の読み出し雑音がありそうな範囲 [e⁻ rms]（`read_noise` を含む）
+        read_noise: [f64; 2],
+    },
+}
+
+impl ModeFrom {
+    /// 解析に出す注意（メーカーの測った値・仕様の表でないとき）
+    pub fn note(&self) -> Option<String> {
+        match self {
+            ModeFrom::Emva1288 | ModeFrom::SpecSheet => None,
+            ModeFrom::ThirdParty { author, .. } => Some(format!(
+                "the full well and read noise were measured by {author}, not by the maker"
+            )),
+            ModeFrom::SameSensor { vendor, part } => Some(format!(
+                "the full well and read noise are copied from {vendor} {part} (not measured on this camera)"
+            )),
+            ModeFrom::Estimated {
+                full_well: [fa, fb],
+                read_noise: [ra, rb],
+                ..
+            } => Some(format!(
+                "the full well and read noise are estimates (likely {fa} to {fb} e- and {ra} to {rb} e-)"
+            )),
+        }
+    }
+
+    /// 値の誤り（full_well・read_noise はモードの値）
+    fn check(&self, full_well: f64, read_noise: f64) -> Result<(), String> {
+        let blank = |what: &str, v: &str| match v.trim().is_empty() {
+            true => Err(format!("from: {what} is empty")),
+            false => Ok(()),
+        };
+        match self {
+            ModeFrom::Emva1288 | ModeFrom::SpecSheet => Ok(()),
+            ModeFrom::ThirdParty { author, url } => {
+                blank("author", author)?;
+                blank("url", url)
+            }
+            ModeFrom::SameSensor { vendor, part } => {
+                blank("vendor", vendor)?;
+                blank("part", part)
+            }
+            ModeFrom::Estimated {
+                method,
+                full_well: f,
+                read_noise: r,
+            } => {
+                blank("method", method)?;
+                holds("from: full_well", *f, full_well)?;
+                holds("from: read_noise", *r, read_noise)
+            }
+        }
+    }
+}
+
+/// 範囲 r（下限, 上限）が 0 以上で値 v を含むか
+fn holds(what: &str, r: [f64; 2], v: f64) -> Result<(), String> {
+    if r[0] >= 0.0 && r[1].is_finite() && (r[0]..=r[1]).contains(&v) {
+        return Ok(());
+    }
+    Err(format!(
+        "{what} [{}, {}] (0 or more, and the range must hold the value {v})",
+        r[0], r[1]
+    ))
 }
 
 impl CameraMode {
@@ -319,6 +399,7 @@ impl CameraMode {
         if !(self.read_noise >= 0.0 && self.read_noise.is_finite()) {
             return Err(format!("read_noise {} (0 or more)", self.read_noise));
         }
+        self.from.check(self.full_well, self.read_noise)?;
         let nonneg = [
             ("k_dn_per_e", self.k_dn_per_e),
             ("dark_current_e_s", self.dark_current_e_s),
@@ -406,9 +487,47 @@ pub struct WindowPlate {
     /// 透過率 `[[波長 µm, 透過率], …]`（膜を含む板の値。波長は昇順）。省略で分からない
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub transmission: Vec<[f64; 2]>,
+    /// 厚さの出どころ（省略はメーカーの値で、出どころは品の `source`）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<PlateFrom>,
+}
+
+/// センサの前の板の厚さの出どころ（[`WindowPlate::from`]）
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum PlateFrom {
+    /// メーカーの資料
+    Vendor {
+        /// 値を取った所
+        url: String,
+    },
+    /// 同じマウントのレンズの特許の実施例に入っている、像面の前の平らな板からの推定
+    Patent {
+        /// 公報の番号（例 "US 10168507"）
+        numbers: Vec<String>,
+        /// 実施例による厚さの幅 [mm]（`thickness_mm` を含む。省略で、どの実施例も同じ）
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        range_mm: Option<[f64; 2]>,
+    },
 }
 
 impl WindowPlate {
+    /// 解析に出す注意（厚さが推定のとき）
+    pub fn note(&self) -> Option<String> {
+        let Some(PlateFrom::Patent { range_mm, .. }) = &self.from else {
+            return None;
+        };
+        let (kind, t) = (self.kind.name(), self.thickness_mm);
+        Some(match range_mm {
+            Some([a, b]) => format!(
+                "the {kind} plate's thickness {t} mm is an estimate from lens patents ({a} to {b} mm), not the maker's value"
+            ),
+            None => format!(
+                "the {kind} plate's thickness {t} mm is an estimate from lens patents, not the maker's value"
+            ),
+        })
+    }
+
     fn check(&self) -> Result<(), String> {
         let k = self.kind.name();
         if !(self.thickness_mm > 0.0 && self.thickness_mm.is_finite()) {
@@ -423,6 +542,24 @@ impl WindowPlate {
                 self.air_after_mm
             ));
         }
+        match &self.from {
+            Some(PlateFrom::Vendor { url }) if url.trim().is_empty() => {
+                return Err(format!("window {k}: from: url is empty"));
+            }
+            Some(PlateFrom::Patent { numbers, range_mm }) => {
+                if numbers.is_empty() || numbers.iter().any(|n| n.trim().is_empty()) {
+                    return Err(format!("window {k}: from: give the patent numbers"));
+                }
+                if let Some(r) = range_mm {
+                    holds(
+                        &format!("window {k}: from: range_mm"),
+                        *r,
+                        self.thickness_mm,
+                    )?;
+                }
+            }
+            _ => {}
+        }
         let t = &self.transmission;
         if t.iter()
             .any(|[l, v]| !(*l > 0.0 && l.is_finite()) || !(0.0..=1.0).contains(v))
@@ -436,17 +573,41 @@ impl WindowPlate {
     }
 }
 
-/// マウントの規格のフランジバック [mm]（空気換算）。規格で決まらないマウント（M12 など）は None
+/// 規格のあるマウントの名前とフランジバック [mm]。レンズ交換式カメラのマウントは、同じ文字の別のマウント（富士フイルム X と
+/// ハッセルブラッド X など）があるので、メーカーの名前を付ける
+pub const MOUNTS: &[(&str, f64)] = &[
+    ("C", 17.526),
+    ("CS", 12.526),
+    ("TFL", 17.526),
+    ("Canon EF", 44.0),
+    ("Canon EF-M", 18.0),
+    ("Canon RF", 20.0),
+    ("Four Thirds", 38.67),
+    ("Fujifilm G", 26.7),
+    ("Fujifilm X", 17.7),
+    ("Hasselblad H", 61.63),
+    ("Hasselblad V", 74.9),
+    ("Hasselblad X", 18.14),
+    ("L-Mount", 20.0),
+    ("Leica M", 27.8),
+    ("Leica S", 53.0),
+    ("Mamiya 645", 63.3),
+    ("Micro Four Thirds", 19.25),
+    ("Nikon F", 46.5),
+    ("Nikon Z", 16.0),
+    ("Pentax 645", 70.87),
+    ("Pentax K", 45.46),
+    ("Sigma SA", 44.0),
+    ("Sony A", 44.5),
+    ("Sony E", 18.0),
+];
+
+/// マウントの規格のフランジバック [mm]（空気換算、[`MOUNTS`]。大小は区別しない）。規格で決まらないマウント（M12 など）は None
 pub fn standard_flange_back(mount: &str) -> Option<f64> {
-    match mount.trim().to_ascii_uppercase().as_str() {
-        "C" | "TFL" => Some(17.526),
-        "CS" => Some(12.526),
-        "F" => Some(46.5),
-        "EF" => Some(44.0),
-        "RF" => Some(20.0),
-        "E" => Some(18.0),
-        _ => None,
-    }
+    MOUNTS
+        .iter()
+        .find(|(n, _)| n.eq_ignore_ascii_case(mount.trim()))
+        .map(|(_, f)| *f)
 }
 
 /// カメラの品（品の欄 `camera`）
@@ -468,7 +629,7 @@ pub struct CameraItem {
     /// EMVA 1288 のデータシートの URL
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub datasheet: String,
-    /// レンズのマウント（例 "C"、"CS"、"M12"）
+    /// レンズのマウント（例 "C"、"M12"、"Nikon Z"。規格のある名前は [`MOUNTS`]）
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub mount: String,
     /// フランジバック [mm]: マウントの面からセンサの面までの空気換算の長さ（間の板の厚さ t は t/n で数える。
@@ -476,9 +637,10 @@ pub struct CameraItem {
     /// 規格の値（[`standard_flange_back`]）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub flange_back_mm: Option<f64>,
-    /// センサの前の平らな板（カバーガラス・IRCF・ローパスフィルタ・保護ガラス）。光の進む順（レンズの側から）
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub window: Vec<WindowPlate>,
+    /// センサの前の平らな板（カバーガラス・IRCF・ローパスフィルタ・保護ガラス）。光の進む順（レンズの側から）。
+    /// 空の並び `[]` は板が無い品、省略は板があるか分からない品（カメラに合わせると注意を出す）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub window: Option<Vec<WindowPlate>>,
     /// センサの QE の表が IRCF の透過率を含むか（省略で分からない）。false で IRCF の `transmission` があれば、
     /// センサの QE に掛ける
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -510,7 +672,7 @@ impl CameraItem {
                 return Err(format!("flange_back_mm {f} (more than 0)"));
             }
         }
-        for w in &self.window {
+        for w in self.window.iter().flatten() {
             w.check()?;
         }
         if let Some(h) = self.housing_mm {
@@ -586,8 +748,8 @@ impl CameraItem {
             .collect();
         // 色と偏光子の格子のまま写し（組は Sensor::cells）、色を選べばその色だけのセンサ（Sensor::channel_sensor）にする。
         // 偏光センサの qe は透過軸に沿った直線偏光での値のまま（偏光していない光の QE は Sensor::qe_at が直す）
-        if channel.is_some() && s.filter.bayer().is_none() {
-            return Err("channel is only for a color (bayer) sensor".into());
+        if channel.is_some() && !s.filter.is_color() {
+            return Err("channel is only for a color sensor".into());
         }
         let qe = match &s.qe {
             None => None,
@@ -631,6 +793,7 @@ impl CameraItem {
                 out.full_well = m.full_well;
                 out.read_noise = m.read_noise;
                 out.bits = m.bits;
+                notes.extend(m.from.note());
                 notes.extend(qe_at_note(&out, m));
             }
             None => notes.push(
@@ -649,7 +812,7 @@ impl CameraItem {
     /// 両面が損失の無い理想膜なので、ここで掛けても二重にならない
     fn qe_through_ircf(&self, qe: Qe, notes: &mut Vec<String>) -> Result<Qe, String> {
         let mut out = qe;
-        for w in self.window.iter().filter(|w| w.kind == PlateKind::Ircf) {
+        for w in (self.window.iter().flatten()).filter(|w| w.kind == PlateKind::Ircf) {
             match self.qe_includes_ircf {
                 Some(true) => {}
                 None => notes.push(

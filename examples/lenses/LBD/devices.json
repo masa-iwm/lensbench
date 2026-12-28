@@ -968,7 +968,8 @@
             "read_noise": 7.0
           }
         },
-        "mount": "C"
+        "mount": "C",
+        "window": []
       }
     },
     "SLD-840": {
@@ -1090,6 +1091,65 @@
           }
         },
         "mount": "C"
+      }
+    },
+    "CAM-24X-ILC": {
+      "kind": "camera",
+      "title": "24 MP ミラーレス（X-Trans）",
+      "description": "見本の架空のレンズ交換式カメラ（色の並びが X-Trans、センサの前の板の厚さはレンズの特許からの推定、飽和と読み出し雑音は推定値、QE の資料なし）",
+      "camera": {
+        "sensor": {
+          "pixel_um": 3.9,
+          "pixels": [
+            6000,
+            4000
+          ],
+          "filter": {
+            "xtrans": true
+          }
+        },
+        "modes": {
+          "ISO 200": {
+            "bits": 14,
+            "gain": "ISO 200",
+            "from": {
+              "estimated": {
+                "method": "見本の架空の値",
+                "full_well": [
+                  25000,
+                  45000
+                ],
+                "read_noise": [
+                  2,
+                  5
+                ]
+              }
+            },
+            "full_well": 30000,
+            "read_noise": 3
+          }
+        },
+        "mount": "Fujifilm X",
+        "window": [
+          {
+            "kind": "cover",
+            "thickness_mm": 2.8,
+            "glass": "N-BK7",
+            "from": {
+              "patent": {
+                "numbers": [
+                  "架空の公報 1",
+                  "架空の公報 2"
+                ],
+                "range_mm": [
+                  2.7,
+                  2.9
+                ]
+              }
+            }
+          }
+        ],
+        "shutter": "rolling"
       }
     },
     "LD-785-NOM": {

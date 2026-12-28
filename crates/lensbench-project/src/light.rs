@@ -580,7 +580,7 @@ pub struct Sensor {
     pub pixel_um: PixelPitch,
     /// 画素の数 [x, y]。センサの面は像面の頂点を中心にした 画素の大きさ × 数 の長方形
     pub pixels: [u32; 2],
-    /// 量子効率（数か `[[波長 µm, QE], …]`。`filter` に `bayer` があれば色ごとの表 `{"r": 表, "g": 表, "b": 表}`）。
+    /// 量子効率（数か `[[波長 µm, QE], …]`。`filter` に `bayer` か `xtrans` があれば色ごとの表 `{"r": 表, "g": 表, "b": 表}`）。
     /// 表の波長の外の波長は誤り。`filter` に偏光子があれば、画素の偏光子の透過軸に沿った直線偏光での QE。
     /// 省略は分からない（QE の無いカタログの品）: QE を読む計算は QE = 1 として計算し、注意（[`Sensor::no_qe_note`]）を出す
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -599,7 +599,7 @@ pub struct Sensor {
     pub filter: Option<PixelFilter>,
 }
 
-/// 画素の上の色と偏光子の格子（[`Sensor::filter`]、カタログの品の `filter`）。`bayer` だけでカラー、`polarizer` だけで偏光、両方でカラーの偏光
+/// 画素の上の色と偏光子の格子（[`Sensor::filter`]、カタログの品の `filter`）。`bayer` か `xtrans` だけでカラー、`polarizer` だけで偏光、両方でカラーの偏光
 /// （偏光子の下にベイヤー。Sony Polarsens の MYR は `bayer_cell` 2 で、ベイヤーの 1 色が 2×2 の偏光子の超画素 1 つを覆う）。
 /// どちらの格子も画像の左上の画素から始まる
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -611,6 +611,9 @@ pub struct PixelFilter {
     /// ベイヤーの 1 色の升の辺の画素の数（省略で 1。Polarsens の MYR は 2）
     #[serde(default = "one_cell", skip_serializing_if = "is_one_cell")]
     pub bayer_cell: u32,
+    /// 富士フイルムの X-Trans の並び（6×6 の周期に緑 20・赤 8・青 8 画素、[`XTRANS`]）。`bayer`・`polarizer` とは一緒に書けない
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub xtrans: bool,
     /// 偏光子の並びと消光比
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub polarizer: Option<PixelPolarizer>,
@@ -632,6 +635,20 @@ pub enum BayerOrder {
     GRBG,
     GBRG,
 }
+
+/// X-Trans の 6×6 の並び（上の行から、左から）。どの行・列にも 3 色があり、緑の 2×2 が市松に並ぶ。始まりの位置（位相）は
+/// 機種で違うが、色ごとの画素の数と間隔は同じなので、この 1 つで代表する
+pub const XTRANS: [[Channel; 6]; 6] = {
+    use Channel::{B, G, R};
+    [
+        [G, G, R, G, G, B],
+        [G, G, B, G, G, R],
+        [B, R, G, R, B, G],
+        [G, G, B, G, G, R],
+        [G, G, R, G, G, B],
+        [R, B, G, B, R, G],
+    ]
+};
 
 /// 偏光センサの画素の偏光子（[`PixelFilter::polarizer`]）
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -707,10 +724,8 @@ impl SensorQe {
     pub fn pick(&self, channel: Option<Channel>) -> Result<Qe, String> {
         match (self, channel) {
             (SensorQe::One(q), None) => Ok(q.clone()),
-            (SensorQe::One(_), Some(_)) => Err("channel is only for a color (bayer) sensor".into()),
-            (SensorQe::Rgb(_), None) => {
-                Err("a color (bayer) sensor needs a channel (r, g or b)".into())
-            }
+            (SensorQe::One(_), Some(_)) => Err("channel is only for a color sensor".into()),
+            (SensorQe::Rgb(_), None) => Err("a color sensor needs a channel (r, g or b)".into()),
             (SensorQe::Rgb(t), Some(c)) => Ok(Qe::Table(
                 match c {
                     Channel::R => &t.r,
@@ -763,10 +778,16 @@ impl SensorQe {
 }
 
 impl PixelFilter {
-    /// 色と偏光子の並びの周期（画素の数。ベイヤーがあれば 2 × `bayer_cell`、偏光子だけなら 2。偏光子の 2×2 の周期は
+    /// 色の並び（ベイヤーか X-Trans）があるか
+    pub fn is_color(&self) -> bool {
+        self.bayer.is_some() || self.xtrans
+    }
+
+    /// 色と偏光子の並びの周期（画素の数。X-Trans は 6、ベイヤーがあれば 2 × `bayer_cell`、偏光子だけなら 2。偏光子の 2×2 の周期は
     /// どちらにも割り切れる）
     pub fn period(&self) -> u32 {
         match self.bayer {
+            _ if self.xtrans => 6,
             Some(_) => 2 * self.bayer_cell,
             None => 2,
         }
@@ -774,10 +795,14 @@ impl PixelFilter {
 
     /// 左上から行 r・列 c の画素の色と偏光子の向き [deg]
     pub fn at(&self, r: u32, c: u32) -> (Option<Channel>, Option<f64>) {
-        let ch = self.bayer.map(|b| {
-            let k = 2 * ((r / self.bayer_cell) % 2) + (c / self.bayer_cell) % 2;
-            b.channels()[k as usize]
-        });
+        let ch = if self.xtrans {
+            Some(XTRANS[(r % 6) as usize][(c % 6) as usize])
+        } else {
+            self.bayer.map(|b| {
+                let k = 2 * ((r / self.bayer_cell) % 2) + (c / self.bayer_cell) % 2;
+                b.channels()[k as usize]
+            })
+        };
         let ang = self
             .polarizer
             .as_ref()
@@ -787,8 +812,11 @@ impl PixelFilter {
 
     /// 値の誤り（プロジェクトのセンサとカタログの品で共通）
     pub fn check(&self) -> Result<(), String> {
-        if self.bayer.is_none() && self.polarizer.is_none() {
-            return Err("sensor filter needs bayer, polarizer or both".into());
+        if self.xtrans && (self.bayer.is_some() || self.polarizer.is_some()) {
+            return Err("sensor filter xtrans is without bayer and polarizer".into());
+        }
+        if !self.is_color() && self.polarizer.is_none() {
+            return Err("sensor filter needs bayer, xtrans or polarizer".into());
         }
         if self.bayer_cell == 0 {
             return Err("sensor filter bayer_cell 0 (1 or more)".into());
@@ -829,9 +857,7 @@ impl PixelFilter {
                 Some(SensorQe::One(Qe::Table(t))) => table(t, "")?,
                 Some(SensorQe::Rgb(t)) => {
                     if self.bayer.is_none() {
-                        return Err(
-                            "polarizer extinction r, g and b are for a color (bayer) sensor".into(),
-                        );
+                        return Err("polarizer extinction r, g and b are for a color sensor".into());
                     }
                     table(&t.r, "r")?;
                     table(&t.g, "g")?;
@@ -969,8 +995,8 @@ impl Sensor {
     /// 色 ch の画素だけのセンサ（その色の QE と、偏光子があればその色の消光比。カタログの参照で色を選んだときと同じ形）。
     /// カラーでなければ誤り
     pub fn channel_sensor(&self, ch: Channel) -> Result<Sensor, String> {
-        let Some(f) = self.filter.as_ref().filter(|f| f.bayer.is_some()) else {
-            return Err("channel is only for a color (bayer) sensor".into());
+        let Some(f) = self.filter.as_ref().filter(|f| f.is_color()) else {
+            return Err("channel is only for a color sensor".into());
         };
         let polarizer = match &f.polarizer {
             None => None,
@@ -990,6 +1016,7 @@ impl Sensor {
             filter: polarizer.map(|p| PixelFilter {
                 bayer: None,
                 bayer_cell: 1,
+                xtrans: false,
                 polarizer: Some(p),
             }),
             ..self.clone()
@@ -1078,7 +1105,7 @@ impl Sensor {
         if self.pixels[0] == 0 || self.pixels[1] == 0 {
             return Err("sensor pixels must be 1 or more".into());
         }
-        let color = self.filter.as_ref().is_some_and(|f| f.bayer.is_some());
+        let color = self.filter.as_ref().is_some_and(PixelFilter::is_color);
         let qe_table = |t: &[[f64; 2]], what: &str| -> Result<(), String> {
             check_table(t, what)?;
             match t.iter().find(|r| r[1] > 1.0) {
@@ -1099,10 +1126,10 @@ impl Sensor {
                 qe_table(&t.b, "sensor qe b")?;
             }
             (Some(SensorQe::One(_)), true) => {
-                return Err("a color (bayer) sensor needs qe r, g and b".into())
+                return Err("a color sensor needs qe r, g and b".into())
             }
             (Some(SensorQe::Rgb(_)), false) => {
-                return Err("qe r, g and b are for a color (bayer) sensor".into())
+                return Err("qe r, g and b are for a color sensor".into())
             }
         }
         if !(self.full_well >= 0.0 && self.full_well.is_finite()) {
