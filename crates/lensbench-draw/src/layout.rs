@@ -5,6 +5,7 @@ use serde_json::Value;
 use crate::axis_points::{self, AxisPoint};
 use crate::blocks::{block_spans, pts, spans_in};
 use crate::rays::{self, RayTag};
+use crate::shapes::{Ray2, Shapes};
 use crate::view2d::{Gap, Solid};
 use crate::view3d::{Kind, Mesh3, Scene3};
 
@@ -14,14 +15,14 @@ pub type AxisStep = ([f64; 3], f64);
 /// 図の形に読んだ serve の `layout` の返事
 #[derive(Debug, Clone, Default)]
 pub struct LayoutData {
-    pub solids: Vec<Solid>,
+    pub solids: Shapes<Solid>,
     /// 像面・物体面などの線
     pub plates: Vec<(String, usize, Vec<[f64; 2]>)>,
     /// 機構部品の名前と、壁の断面の四角
     pub mechs: Vec<(String, Vec<Vec<[f64; 2]>>)>,
     /// 光線の色の番号（1 始まり。視野、構成を重ねたときは構成。機構部品に切られた後ろの部分は
     /// [`crate::rays::FAINT`] の印付き）と点
-    pub rays: Vec<(usize, Vec<[f64; 2]>)>,
+    pub rays: Shapes<Ray2>,
     /// 重ねた構成の名前（2 つ以上のとき光線は構成ごとの色）
     pub configs: Vec<String>,
     /// 途中で止まるので描いていない光線の数（serve の `hidden_rays`）
@@ -227,7 +228,7 @@ impl LayoutData {
             return;
         }
         let len = 0.5 * d;
-        for (c, p) in &mut self.rays {
+        for (c, p) in self.rays.items_mut() {
             // 機構部品に切られた後ろの部分は物点から始まらない
             if p.len() < 2 || rays::class_of(*c).1 {
                 continue;

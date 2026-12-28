@@ -249,3 +249,17 @@ pub fn anchor(align: [Align; 2], pos: V2, size: V2) -> Rect2 {
         size,
     )
 }
+
+/// 点の [最小, 最大]（点が無ければ [∞, -∞]）
+pub fn bounds<'a>(pts: impl IntoIterator<Item = &'a [f64; 2]>) -> [[f64; 2]; 2] {
+    let empty = [[f64::INFINITY; 2], [f64::NEG_INFINITY; 2]];
+    pts.into_iter().fold(empty, |a, &p| join(a, [p, p]))
+}
+
+/// 2 つの範囲を合わせた範囲（[`bounds`] の答え。空の範囲は効かない）
+pub fn join([la, ha]: [[f64; 2]; 2], [lb, hb]: [[f64; 2]; 2]) -> [[f64; 2]; 2] {
+    [
+        [la[0].min(lb[0]), la[1].min(lb[1])],
+        [ha[0].max(hb[0]), ha[1].max(hb[1])],
+    ]
+}

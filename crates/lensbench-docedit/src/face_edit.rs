@@ -314,12 +314,20 @@ impl FaceMap {
                 .filter(|&i| !rows[i].cb)
                 .collect()
         };
-        let runs = |v: &[(String, Vec<[usize; 2]>)], id: &str| -> Vec<[usize; 2]> {
-            v.iter()
-                .filter(|(n, _)| n == id)
-                .flat_map(|(_, r)| r.iter().copied())
-                .filter(|r| r[0] <= j && j <= r[1])
+        // 面 j を含む範囲だけを先に選ぶ（面の表は毎フレーム全部の行で引く。要素ごとに全部の範囲を探すと要素の数の 2 乗）
+        let near = |v: &[(String, Vec<[usize; 2]>)]| -> Vec<(usize, [usize; 2])> {
+            (v.iter().enumerate())
+                .flat_map(|(i, (_, r))| r.iter().map(move |r| (i, *r)))
+                .filter(|(_, r)| r[0] <= j && j <= r[1])
                 .collect()
+        };
+        let (fwd, back) = (near(&self.fwd), near(&self.back));
+        let turned = (self.turned.iter()).any(|(_, v)| v.iter().any(|x| x[0] == j));
+        if fwd.is_empty() && back.is_empty() && !turned {
+            return None;
+        }
+        let run = |near: &[(usize, [usize; 2])], v: &[(String, Vec<[usize; 2]>)], id: &str| {
+            near.iter().find(|(i, _)| v[*i].0 == id).map(|&(_, r)| r)
         };
         for (k, id) in self.ids.iter().enumerate() {
             let Some(s) = self.spans.get(k).copied().flatten() else {
@@ -328,32 +336,32 @@ impl FaceMap {
             if id.is_empty() {
                 continue;
             }
-            let own = faces(s);
             // 玉の中で折り返した範囲は玉の途中から始まる・途中で終わるので、面の番号で引く
             if let Some(i) = self.turned_face(id, j) {
-                let fwd = !runs(&self.fwd, id).is_empty();
+                let fwd = run(&fwd, &self.fwd, id).is_some();
                 return Some(PassRow {
-                    own: *own.get(i)?,
+                    own: *faces(s).get(i)?,
                     prev: None,
                     back: !fwd,
                     turned: true,
                     exit: fwd && !rows[j].mirror && self.turned_face(id, j + 1).is_none(),
                 });
             }
-            if let Some(r) = runs(&self.fwd, id).first() {
-                let i = faces(*r).iter().position(|&x| x == j)?;
+            if let Some(r) = run(&fwd, &self.fwd, id) {
+                let i = faces(r).iter().position(|&x| x == j)?;
                 return Some(PassRow {
-                    own: *own.get(i)?,
+                    own: *faces(s).get(i)?,
                     prev: None,
                     back: false,
                     turned: false,
                     exit: false,
                 });
             }
-            if let Some(r) = runs(&self.back, id).first() {
-                let f = faces(*r);
+            if let Some(r) = run(&back, &self.back, id) {
+                let f = faces(r);
                 let q = f.iter().position(|&x| x == j)?;
                 let i = f.len() - 1 - q;
+                let own = faces(s);
                 return Some(PassRow {
                     own: *own.get(i)?,
                     prev: i.checked_sub(1).and_then(|p| own.get(p).copied()),

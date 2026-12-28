@@ -9,10 +9,11 @@
 //! （[`scene`] の `measure`）。
 
 use crate::color::Rgba;
-use crate::geom::{anchor, v2, Align, Rect2, V2};
+use crate::geom::{anchor, bounds, join, v2, Align, Rect2, V2};
 use crate::layout::AxisStep;
-use crate::poly::{clip_line, inside, thin, triangulate_cached};
+use crate::poly::{clip_line, inside, thin};
 use crate::prim::{Font, Prim, Text};
+use crate::shapes::{Ray2, Shapes};
 use std::borrow::Cow;
 
 /// serve の `layout` の玉・鏡の断面
@@ -26,13 +27,13 @@ pub struct Solid {
 /// serve の `layout` の結果（図の座標 [z, y] の mm。持ち主はツールキットの側）
 #[derive(Debug, Clone, Copy)]
 pub struct Layout2<'a> {
-    pub solids: &'a [Solid],
+    pub solids: &'a Shapes<Solid>,
     /// 像面・物体面などの線（種類・面の番号・点）
     pub plates: &'a [(String, usize, Vec<[f64; 2]>)],
     /// 機構部品の名前と、壁の断面の四角
     pub mechs: &'a [(String, Vec<Vec<[f64; 2]>>)],
     /// 光線の色の番号（[`crate::rays`]）と点
-    pub rays: &'a [(usize, Vec<[f64; 2]>)],
+    pub rays: &'a Shapes<Ray2>,
     /// 面の頂点
     pub vertices: &'a [Option<[f64; 2]>],
     /// 面ごとの、その面を出た後の光軸の向きと進む長さ [mm]（[`crate::layout::LayoutData::axes`]）
@@ -305,25 +306,11 @@ pub(crate) const LABEL_EDGE: f32 = 6.0;
 /// 図の範囲（上に要素の名前 1 行、下に寸法線の分の余白。`empty` は要素が無い。`top` は重ねた図の一覧の高さ
 /// [`crate::legend::Legend::height`]）を矩形 `rect` に収める。描くものが無ければ None
 pub fn fit(l: &Layout2, rect: Rect2, empty: bool, top: f32) -> Option<Fit> {
-    let mut lo = [f64::INFINITY; 2];
-    let mut hi = [f64::NEG_INFINITY; 2];
-    let mut grow = |p: &[f64; 2]| {
-        for i in 0..2 {
-            lo[i] = lo[i].min(p[i]);
-            hi[i] = hi[i].max(p[i]);
-        }
-    };
-    l.solids
-        .iter()
-        .flat_map(|s| s.pts.iter())
-        .for_each(&mut grow);
-    l.plates.iter().flat_map(|p| p.2.iter()).for_each(&mut grow);
-    l.mechs
-        .iter()
-        .flat_map(|m| m.1.iter().flatten())
-        .for_each(&mut grow);
-    l.rays.iter().flat_map(|r| r.1.iter()).for_each(&mut grow);
-    l.ends.iter().flatten().for_each(&mut grow);
+    let plates = l.plates.iter().flat_map(|p| &p.2);
+    let mechs = l.mechs.iter().flat_map(|m| m.1.iter().flatten());
+    let ends = l.ends.iter().flatten();
+    let shapes = join(l.solids.bounds(), l.rays.bounds());
+    let [lo, hi] = join(shapes, bounds(plates.chain(mechs).chain(ends)));
     if !lo[0].is_finite() {
         return None;
     }
@@ -369,6 +356,8 @@ pub struct Cube {
 pub struct Body {
     /// 持ち主の要素（経路に沿った番号）
     pub k: Option<usize>,
+    /// [`Layout2::solids`] の番号
+    pub solid: usize,
     pub poly: Vec<V2>,
     pub mirror: bool,
     pub surfaces: [usize; 2],
@@ -637,7 +626,8 @@ pub fn scene(
     let bodies: Vec<Body> = l
         .solids
         .iter()
-        .filter_map(|sd| {
+        .enumerate()
+        .filter_map(|(solid, sd)| {
             let k = owner(sd);
             let drawn = sd.surfaces[0] == sd.surfaces[1];
             let half = k.is_some_and(|k| elems[k].cube) && !again(sd);
@@ -648,6 +638,7 @@ pub fn scene(
             };
             shown.then(|| Body {
                 k,
+                solid,
                 poly: sd.pts.iter().map(|&q| to(q)).collect(),
                 mirror: sd.mirror,
                 surfaces: sd.surfaces,
@@ -1248,17 +1239,16 @@ pub fn paint<'a>(
         out.push(Prim::Line(thin(line, 0.2), st.accent.fade(0.3), 1.0));
     }
     // 光線（視野・重ねた物ごとの色と線の種類）
-    for (f, p) in l.rays {
-        let line = thin(p.iter().map(|&q| xf.to(q)).collect(), 0.2);
+    for ((f, _), line) in l.rays.iter().zip(l.rays.on_screen(xf).iter()) {
         // 機構部品に切られた後ろ（部品で切らない設定のとき）は薄く
         let (f, faint) = crate::rays::class_of(*f);
         let a = if faint { 0.25 } else { 0.85 };
         let i = f.saturating_sub(1);
         let c = (st.series)(i).fade(a);
         match crate::rays::dash(i) {
-            None => out.push(Prim::Line(line, c, 1.0)),
+            None => out.push(Prim::Line(line.clone(), c, 1.0)),
             Some([on, off]) => {
-                let seen = clip_line(&line, rect.expand(1.0), on + off);
+                let seen = clip_line(line, rect.expand(1.0), on + off);
                 out.extend(seen.into_iter().map(|l| Prim::Dashed(l, c, 1.0, on, off)));
             }
         }
@@ -1276,13 +1266,14 @@ pub fn paint<'a>(
         out.push(Prim::Convex(c.sq.clone(), st.glass, oc, ow));
         out.push(Prim::Seg(c.diag, st.mirror, 1.5));
     }
+    let solids = l.solids.on_screen(xf);
     for b in &sc.bodies {
-        // 縁は見分けられない点を間引く。凹面のある玉（両凹・メニスカス）の断面は凸でないので、三角形に分けて塗る
-        let closed = thin(b.poly.iter().chain(b.poly.first()).copied().collect(), 0.2);
+        let Some((closed, tris)) = solids.get(b.solid) else {
+            continue;
+        };
         let fill = if b.mirror { st.mirror } else { st.glass };
-        let tris = triangulate_cached(&closed[..closed.len().saturating_sub(1)]);
         let (oc, ow) = outline(sel(b.k));
-        out.push(Prim::Body(closed, tris, fill, oc, ow));
+        out.push(Prim::Body(closed.clone(), tris.clone(), fill, oc, ow));
     }
     // 面の表で選んだ面: その面を持つ玉の縁と、面の頂点の印。選んだ要素と同じ色で、縁は要素の縁より太く
     // （注意・悪化の橙で描くと、値を戻した後も残る警告に見える）

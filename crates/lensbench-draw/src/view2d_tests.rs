@@ -52,6 +52,7 @@ fn hits_follow_paint_order() {
         // 玉 1 は BS に重なる
         bodies: vec![Body {
             k: Some(1),
+            solid: 0,
             poly: sq(10.0, 0.0, 20.0),
             mirror: false,
             surfaces: [3, 4],
@@ -131,6 +132,7 @@ fn hits_follow_paint_order() {
 fn a_name_over_a_neighbor_does_not_take_its_middle() {
     let body = |k: usize, x: f32| Body {
         k: Some(k),
+        solid: k,
         poly: sq(x, 0.0, 40.0),
         mirror: false,
         surfaces: [2 * k + 1, 2 * k + 2],
@@ -176,6 +178,7 @@ fn thin_elements_are_picked_near_their_line() {
     let mut sc = Scene {
         bodies: vec![Body {
             k: Some(0),
+            solid: 0,
             poly: sq(0.0, 0.0, 40.0),
             mirror: false,
             surfaces: [1, 2],
@@ -196,11 +199,12 @@ fn thin_elements_are_picked_near_their_line() {
 /// 9 つ目に重ねた物の光線は破線で、図の外の遠い所は切らない
 #[test]
 fn rays_past_the_colors_are_dashed_inside_the_figure() {
-    let rays: Vec<_> = [1, 8, 9, 16, 17]
+    let rays: Shapes<Ray2> = [1, 8, 9, 16, 17]
         .map(|c| (c, vec![[-1.0e4, 0.0], [1.0e4, 0.0]]))
-        .into();
+        .into_iter()
+        .collect();
     let l = Layout2 {
-        solids: &[],
+        solids: &Shapes::default(),
         plates: &[],
         mechs: &[],
         rays: &rays,
@@ -315,7 +319,7 @@ fn two_lenses_without_a_toolkit() {
         surfaces,
         pts: vec![[z, -5.0], [z + 2.0, -5.0], [z + 2.0, 5.0], [z, 5.0]],
     };
-    let solids = [lens(0.0, [1, 2]), lens(10.0, [3, 4])];
+    let solids = Shapes::from(vec![lens(0.0, [1, 2]), lens(10.0, [3, 4])]);
     let vertices = [
         Some([-10.0, 0.0]),
         Some([0.0, 0.0]),
@@ -324,7 +328,7 @@ fn two_lenses_without_a_toolkit() {
         Some([12.0, 0.0]),
         Some([30.0, 0.0]),
     ];
-    let rays = [(1, vec![[-10.0, 0.0], [30.0, 0.0]])];
+    let rays = Shapes::from(vec![(1, vec![[-10.0, 0.0], [30.0, 0.0]])]);
     let plates = [("image".to_string(), 5, vec![[30.0, -5.0], [30.0, 5.0]])];
     let l = Layout2 {
         solids: &solids,
@@ -497,7 +501,11 @@ fn hex_bs_halves_are_drawn_but_not_plate_bs() {
         pts: vec![[z, -5.0], [z + 4.0, -5.0], [z + 6.0, 5.0], [z, 7.0]],
     };
     // 要素 0: 平板の BS（面 1–2）、要素 1: 六角柱の BS（面 3–4、半分 2 つは面 3 に置いた形）
-    let solids = [quad(0.0, [1, 2]), quad(10.0, [3, 3]), quad(11.0, [3, 3])];
+    let solids = Shapes::from(vec![
+        quad(0.0, [1, 2]),
+        quad(10.0, [3, 3]),
+        quad(11.0, [3, 3]),
+    ]);
     let vertices = [
         Some([-10.0, 0.0]),
         Some([0.0, 0.0]),
@@ -510,7 +518,7 @@ fn hex_bs_halves_are_drawn_but_not_plate_bs() {
         solids: &solids,
         plates: &[],
         mechs: &[],
-        rays: &[],
+        rays: &Shapes::default(),
         vertices: &vertices,
         axes: &AXES,
         stop: None,
@@ -563,13 +571,17 @@ fn a_cube_seen_through_its_split_face_is_one_square() {
         surfaces,
         pts,
     };
-    let solids = [half([1, 2], a.clone()), half([2, 3], b), half([5, 6], a)];
+    let solids = Shapes::from(vec![
+        half([1, 2], a.clone()),
+        half([2, 3], b),
+        half([5, 6], a),
+    ]);
     let vertices = [0.0, 0.0, 5.0, 10.0].map(|z| Some([z, 0.0]));
     let l = Layout2 {
         solids: &solids,
         plates: &[],
         mechs: &[],
-        rays: &[],
+        rays: &Shapes::default(),
         vertices: &vertices,
         axes: &AXES,
         stop: None,
@@ -674,12 +686,12 @@ fn the_crosshair_passes_through_the_pointer() {
 /// 重ねた図の一覧の分を空けると、玉も光線もその下に入る（空けなければ今までどおり）
 #[test]
 fn the_figure_goes_under_the_legend() {
-    let solids = [Solid {
+    let solids = Shapes::from(vec![Solid {
         mirror: false,
         surfaces: [1, 2],
         pts: vec![[0.0, -5.0], [4.0, -5.0], [6.0, 5.0], [0.0, 7.0]],
-    }];
-    let rays = [(1, vec![[-5.0, 12.0], [6.0, -12.0]])];
+    }]);
+    let rays = Shapes::from(vec![(1, vec![[-5.0, 12.0], [6.0, -12.0]])]);
     let l = Layout2 {
         solids: &solids,
         plates: &[],
@@ -712,10 +724,10 @@ fn the_insert_mark_stays_on_a_folded_path() {
         pts: vec![[x[0], y[0]], [x[1], y[0]], [x[1], y[1]], [x[0], y[1]]],
     };
     // 右へ入って、キューブの中心で下へ曲がり、下の玉へ
-    let solids = [
+    let solids = Shapes::from(vec![
         solid([-5.0, 5.0], [-5.0, 5.0], [1, 1]),
         solid([-5.0, 5.0], [-24.0, -20.0], [2, 3]),
-    ];
+    ]);
     let vertices = [[-20.0, 0.0], [-5.0, 0.0], [0.0, -20.0], [0.0, -24.0]].map(Some);
     let down = Some(([0.0, -1.0, 0.0], 1.0));
     let axes = [AXES[0], down, down, down];
@@ -723,7 +735,7 @@ fn the_insert_mark_stays_on_a_folded_path() {
         solids: &solids,
         plates: &[],
         mechs: &[],
-        rays: &[],
+        rays: &Shapes::default(),
         vertices: &vertices,
         axes: &axes,
         stop: None,

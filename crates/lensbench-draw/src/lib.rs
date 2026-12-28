@@ -15,6 +15,7 @@
 //! - [`blocks`]: serve の返事の `blocks`（要素ごとの面の範囲）
 //! - [`rays`]: serve の `layout` の光線の色の番号
 //! - [`legend`][]: 重ねた図の名前と色の一覧
+//! - [`shapes`]: 2D の図の玉・光線の並びと、画面の線の覚え
 //! - [`view2d`]: レイアウトの 2D 表示
 //! - [`view3d`]: レイアウトの 3D 表示
 //! - [`spot`]: スポット図の見え方（点は µm）
@@ -40,6 +41,7 @@ pub mod prim;
 pub mod raster;
 pub mod rays;
 pub mod scale;
+pub mod shapes;
 pub mod spot;
 pub mod stray;
 pub mod svg;
