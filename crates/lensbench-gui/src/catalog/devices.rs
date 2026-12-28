@@ -132,7 +132,7 @@ mod tests {
         let cam = d.find("lb", "cam-5m-ge").unwrap();
         assert_eq!(
             cam.modes(),
-            (vec!["12bit".into(), "8bit".into()], "12bit".into())
+            (vec!["8bit".into(), "12bit".into()], "12bit".into())
         );
         assert!(!cam.color());
         // 品のセンサは sensor_model で引いたもの（serve の行の sensor）

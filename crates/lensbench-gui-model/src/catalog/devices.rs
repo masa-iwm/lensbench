@@ -71,12 +71,13 @@ impl Device {
         json!({"vendor": self.vendor, "part": self.part})
     }
 
-    /// カメラのモードの名前と既定のモード
+    /// カメラのモードの名前（名前の中の数は大きさの順: "ISO 800" は "ISO 1600" の前）と既定のモード
     pub fn modes(&self) -> (Vec<String>, String) {
         let Some(c) = &self.camera else {
             return (Vec::new(), String::new());
         };
-        let names: Vec<String> = c.modes.keys().cloned().collect();
+        let mut names: Vec<String> = c.modes.keys().cloned().collect();
+        names.sort_by_cached_key(|n| number_key(n));
         let def = c
             .mode_of(None)
             .ok()
@@ -228,5 +229,50 @@ fn filter_name(k: &str) -> &'static str {
         "polarizer" => tr("polarized"),
         "bayer_polarizer" => tr("color polarized"),
         _ => tr("mono"),
+    }
+}
+
+/// 名前を、数でない所と数の並びに分けた並べ替えの鍵（"ISO 800" → [("ISO ", 800)]）
+fn number_key(name: &str) -> Vec<(String, u64)> {
+    let mut out = Vec::new();
+    let mut rest = name;
+    while !rest.is_empty() {
+        let digit = |c: char| c.is_ascii_digit();
+        let (text, tail) = rest.split_at(rest.find(digit).unwrap_or(rest.len()));
+        let (num, tail) = tail.split_at(tail.find(|c| !digit(c)).unwrap_or(tail.len()));
+        out.push((text.to_string(), num.parse().unwrap_or(0)));
+        rest = tail;
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::number_key;
+
+    #[test]
+    fn numbers_in_mode_names_sort_by_size() {
+        let mut v = [
+            "ISO 12800",
+            "ISO 100",
+            "ISO 800",
+            "ISO 1600",
+            "base ISO",
+            "12bit",
+            "8bit",
+        ];
+        v.sort_by_cached_key(|n| number_key(n));
+        assert_eq!(
+            v,
+            [
+                "8bit",
+                "12bit",
+                "ISO 100",
+                "ISO 800",
+                "ISO 1600",
+                "ISO 12800",
+                "base ISO"
+            ]
+        );
     }
 }
