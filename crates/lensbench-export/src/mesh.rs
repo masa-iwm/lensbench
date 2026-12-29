@@ -8,7 +8,7 @@ use lensbench_core::math::*;
 use serde_json::{json, Value};
 
 use crate::d2::ColorBy;
-use crate::scene::{Face, MechShape, PlateKind, Scene, Solid, SolidKind};
+use crate::scene::{Face, MechShape, Outline, PlateKind, Scene, Solid, SolidKind};
 use crate::{palette, Rgb};
 
 #[derive(Debug, Clone)]
@@ -102,7 +102,7 @@ impl Mesh {
     /// 面の円板（中心から rim まで）。sgn は外向きの法線が局所 +z なら +1。周の角度は局所の単位ベクトル
     /// (ux, uy) から測る（前後の面で周の点の組を合わせ、側面がねじれないように）
     fn disk(&mut self, f: &Face, rim: f64, sgn: f64, o: &Options3D, (ux, uy): (V3, V3)) {
-        let na = o.segments.max(8);
+        let na = around(f, o);
         let nr = o.rings.max(1);
         let mut radii: Vec<f64> = (1..=nr).map(|i| f.semi * i as f64 / nr as f64).collect();
         if f.semi <= 0.0 {
@@ -228,6 +228,15 @@ fn holed_mesh(m: &mut Mesh, sd: &Solid, o: &Options3D, (c, rh): ([f64; 2], f64))
     }
 }
 
+/// 面の周の分割の数。長方形の範囲は角（45° + k·90°）が周の点に入るよう 8 の倍数
+fn around(f: &Face, o: &Options3D) -> usize {
+    let na = o.segments.max(8);
+    match f.outline {
+        Outline::Rect(_) => na.div_ceil(8) * 8,
+        _ => na,
+    }
+}
+
 fn solid_mesh(sd: &Solid, o: &Options3D) -> Mesh {
     let (kind, color) = match sd.kind {
         SolidKind::Glass => (MeshKind::Glass, Rgb(170, 205, 240)),
@@ -262,7 +271,25 @@ fn solid_mesh(sd: &Solid, o: &Options3D) -> Mesh {
     };
     m.disk(&sd.back, sd.rim, bd, o, bb);
     // 側面
-    let na = o.segments.max(8);
+    let na = around(&sd.front, o);
+    if sd.front.outline != Outline::Circle {
+        // 円でない範囲（後ろの面も同じ形）: 四角ごとに外向きの法線（長方形の角で陰影がにじまないように）
+        for a in 0..na {
+            let at = |k: f64| 2.0 * std::f64::consts::PI * k / na as f64;
+            let [nx, ny] = sd.front.outward(at(a as f64 + 0.5));
+            let n = mv(&sd.front.frame.r, [nx, ny, 0.0]);
+            let base = m.pos.len() as u32;
+            for k in [a, (a + 1) % na] {
+                let (c, s) = (at(k as f64).cos(), at(k as f64).sin());
+                m.vert(sd.front.point(sd.rim * c, sd.rim * s), n);
+                let lb = add(scale(bb.0, c), scale(bb.1, s));
+                m.vert(sd.back.point(sd.rim * lb[0], sd.rim * lb[1]), n);
+            }
+            m.tri(base, base + 1, base + 3);
+            m.tri(base, base + 3, base + 2);
+        }
+        return m;
+    }
     let base = m.pos.len() as u32;
     for a in 0..na {
         let t = 2.0 * std::f64::consts::PI * a as f64 / na as f64;

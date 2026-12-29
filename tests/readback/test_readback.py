@@ -629,6 +629,66 @@ def test_step(name: str, tmp_path: Path) -> None:
     assert nearest(global_points(t), np.concatenate(lines)).max() < 1e-9
 
 
+def mirror_project(tmp: Path, aperture: dict, curved: bool) -> Path:
+    """20° 傾けた、開口 aperture の鏡 1 枚の系"""
+    shape = {"radius": -120.0, "conic": -1.0} if curved else {}
+    p = tmp / "mirror.json"
+    p.write_text(
+        json.dumps(
+            {
+                "wavelengths": [{"um": 0.55}],
+                "aperture": {"type": "epd", "value": 4},
+                "blocks": [
+                    {"type": "stop"},
+                    {"type": "air", "t": 20},
+                    {"type": "mirror", "tilt": [20, 0, 0], "surface": {**shape, "semi": 40, "aperture": aperture}},
+                    {"type": "air", "t": 30},
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    return p
+
+
+@pytest.mark.parametrize("curved", [False, True])
+@pytest.mark.parametrize("off", [(0.0, 0.0), (3.0, 18.0)])
+@pytest.mark.parametrize("kind", ["rect", "ellipse"])
+def test_step_of_a_mirror_cut_to_its_aperture(kind: str, off: tuple[float, float], curved: bool, tmp_path: Path) -> None:
+    """楕円・矩形の開口の形に切り出した鏡は、正しい立体で、体積が開口の面積 × 厚さ"""
+    from OCP.BRepCheck import BRepCheck_Analyzer
+    from OCP.BRepGProp import BRepGProp
+    from OCP.GProp import GProp_GProps
+    from OCP.TopAbs import TopAbs_SOLID
+
+    hx, hy = 15.0, 5.0
+    ap = {"type": kind, "hx": hx, "hy": hy, "dx": off[0], "dy": off[1]}
+    out = tmp_path / "m.step"
+    run("layout", str(mirror_project(tmp_path, ap, curved)), "--out", str(out))
+    (solid,) = explore(read_step(out), TopAbs_SOLID)
+    assert BRepCheck_Analyzer(solid).IsValid()
+    gp = GProp_GProps()
+    BRepGProp.VolumeProperties_s(solid, gp, 1e-10, False)
+    # 開口の中の厚さの平均: 裏の平面は、縁のいちばん出た所から外接円の半径の 1/10 だけ離れる
+    area = (4.0 if kind == "rect" else math.pi) * hx * hy
+    t = np.linspace(0.0, 2.0 * math.pi, 7201)
+    if kind == "rect":
+        semi = math.hypot(hx, hy)
+        m = np.maximum(np.abs(np.cos(t)), np.abs(np.sin(t)))
+        ex, ey, mean_x2, mean_y2 = hx * np.cos(t) / m, hy * np.sin(t) / m, hx**2 / 3, hy**2 / 3
+    else:
+        semi = max(hx, hy)
+        ex, ey, mean_x2, mean_y2 = hx * np.cos(t), hy * np.sin(t), hx**2 / 4, hy**2 / 4
+    c = 1.0 / 240.0 if curved else 0.0  # 放物面の |z| = c·r²（光の来る側へ出る）
+    r2 = (off[0] + ex) ** 2 + (off[1] + ey) ** 2
+    inside = off == (0.0, 0.0)
+    near = 0.0 if inside else r2.min()
+    mean = off[0] ** 2 + off[1] ** 2 + mean_x2 + mean_y2
+    want = [area * (semi / 10 + c * abs(edge - mean)) for edge in (near, r2.max())]
+    # 縁のいちばん出た所は周の 64 点から取るので、楕円では裏の平面が数 µm ずれる
+    assert min(abs(gp.Mass() / w - 1) for w in want) < 2e-3, (gp.Mass(), want)
+
+
 # ---------------------------------------------------------------- OBJ・STL・DXF・PNG
 
 

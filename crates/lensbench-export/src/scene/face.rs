@@ -9,6 +9,40 @@ use lensbench_core::trace::{sag, sag_toroidal};
 
 use super::circle_extent;
 
+/// 縁を 256 点で見るときの、点の間のいちばん遠い所までの余裕（長さの割合）
+const EDGE_SPARE: f64 = 1e-3;
+
+/// 描く範囲の形（中心は [`Face::off`]）
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub enum Outline {
+    /// 半径 [`Face::semi`] の円
+    #[default]
+    Circle,
+    /// 楕円（局所の x・y の半軸）
+    Ellipse([f64; 2]),
+    /// 長方形（局所の x・y の半幅）
+    Rect([f64; 2]),
+}
+
+impl Outline {
+    /// 中心から縁のいちばん遠い点までの距離（円は渡した半径）
+    fn reach(&self, circle: f64) -> f64 {
+        match self {
+            Outline::Circle => circle,
+            Outline::Ellipse([a, b]) => a.max(*b),
+            Outline::Rect([a, b]) => a.hypot(*b),
+        }
+    }
+
+    fn scaled(&self, k: f64) -> Outline {
+        match self {
+            Outline::Circle => Outline::Circle,
+            Outline::Ellipse(h) => Outline::Ellipse(h.map(|v| v * k)),
+            Outline::Rect(h) => Outline::Rect(h.map(|v| v * k)),
+        }
+    }
+}
+
 /// 回転対称な面（局所座標で z = sag(r)、半径 semi まで。その外は外径 rim まで平ら）
 #[derive(Debug, Clone)]
 pub struct Face {
@@ -26,6 +60,9 @@ pub struct Face {
     /// 描く円の中心（局所の x・y）。軸外の切り出し（偏心した円の開口、軸外放物面鏡など）は親の面の頂点から
     /// ずれた所の半径 semi の円だけを描く。[`Face::point`]・[`Face::normal`] の (x, y) はこの中心からの位置
     pub off: [f64; 2],
+    /// 描く範囲の形。円でなければ semi は中心から縁のいちばん遠い点までで、[`Face::point`]・[`Face::normal`] の
+    /// (x, y) は、半径 semi の円の中の点をこの形に写す（円の網・断面・輪郭がそのまま楕円・長方形のものになる）
+    pub outline: Outline,
     /// 面番号
     pub surf: usize,
 }
@@ -73,6 +110,7 @@ impl Face {
             free: free.then(|| Box::new(d.clone())),
             semi,
             off: [0.0; 2],
+            outline: Outline::Circle,
             surf,
         }
     }
@@ -89,6 +127,7 @@ impl Face {
             cx: 0.0,
             semi,
             off: [0.0; 2],
+            outline: Outline::Circle,
             surf,
         }
     }
@@ -106,9 +145,142 @@ impl Face {
         self
     }
 
-    /// 軸のまわりに回転対称に描けない面（トロイダル面・自由曲面・軸外の切り出し）
+    /// 描く範囲を、局所の off を中心にした楕円・長方形にする（楕円・矩形の開口。円は半径 semi の [`Self::cut_at`]）
+    pub(super) fn cut_to(mut self, off: [f64; 2], outline: Outline, semi: f64) -> Face {
+        if outline == Outline::Circle {
+            return self.cut_at(off, semi);
+        }
+        self.off = off;
+        self.outline = outline;
+        self.semi = outline.reach(semi);
+        // サグの決まらない所へ出る開口は、全部の点でサグが決まる大きさまで縮める
+        let k = if self.toroidal && self.free.is_none() {
+            self.toroid_fit()
+        } else {
+            self.conic_fit()
+        };
+        if k < 1.0 {
+            self.outline = outline.scaled(k);
+            self.semi *= k;
+        }
+        self
+    }
+
+    /// 描く範囲の縁の点（中心から）。長方形の角（45° + k·90°）を含む
+    fn edge(&self) -> impl Iterator<Item = [f64; 2]> + '_ {
+        (0..256).map(|a| {
+            let t = std::f64::consts::TAU * a as f64 / 256.0;
+            self.within(self.semi * t.cos(), self.semi * t.sin())
+        })
+    }
+
+    /// 円錐の面（基準の面が円錐の自由曲面も）で、描く範囲の全部が |r| < 1 / (|c|·√(1 + k)) に入る倍率（0〜1）
+    fn conic_fit(&self) -> f64 {
+        if self.c == 0.0 || 1.0 + self.k <= 0.0 {
+            return 1.0;
+        }
+        // 楕円は [`Self::edge`] の点の間にいちばん遠い所があるので、その分の余裕を取る（長方形は角が点にある）
+        let spare = match self.outline {
+            Outline::Ellipse(_) => EDGE_SPARE,
+            _ => 1e-9,
+        };
+        let rmax = (1.0 - spare) / (self.c.abs() * (1.0 + self.k).sqrt());
+        let [ox, oy] = self.off;
+        let cc = ox * ox + oy * oy - rmax * rmax;
+        if cc >= 0.0 {
+            return 0.0;
+        }
+        // |off + k·(x, y)| = rmax になる k
+        let reach = |[x, y]: [f64; 2]| {
+            let (aa, bb) = (x * x + y * y, ox * x + oy * y);
+            if aa > 0.0 {
+                ((bb * bb - aa * cc).sqrt() - bb) / aa
+            } else {
+                1.0
+            }
+        };
+        self.edge().map(reach).fold(1.0, f64::min).max(0.0)
+    }
+
+    /// トロイダル面で、描く範囲の全部でサグが決まる倍率（0〜1）。x の限界は y のサグで変わる（|x| < |1/cx − z(y)|）ので、
+    /// 範囲の中の点のサグを実際に求めて、二分法で決める
+    fn toroid_fit(&self) -> f64 {
+        const RINGS: usize = 16;
+        let edge: Vec<[f64; 2]> = self.edge().collect();
+        let fits = |k: f64| {
+            (0..=RINGS).rev().all(|i| {
+                let q = k * (1.0 + EDGE_SPARE) * i as f64 / RINGS as f64;
+                edge.iter().all(|&[x, y]| {
+                    let (x, y) = (q * x + self.off[0], q * y + self.off[1]);
+                    let v = sag_toroidal(self.c, self.k, &self.asph, self.cx, x, y);
+                    v.0.is_finite() && v.1.is_finite() && v.2.is_finite()
+                })
+            })
+        };
+        if fits(1.0) {
+            return 1.0;
+        }
+        let (mut lo, mut hi) = (0.0, 1.0);
+        for _ in 0..30 {
+            let k = 0.5 * (lo + hi);
+            if fits(k) {
+                lo = k;
+            } else {
+                hi = k;
+            }
+        }
+        lo
+    }
+
+    /// 軸のまわりに回転対称に描けない面（トロイダル面・自由曲面・軸外の切り出し・円でない範囲）
     pub fn asymmetric(&self) -> bool {
-        self.toroidal || self.off != [0.0; 2]
+        self.toroidal || self.off != [0.0; 2] || self.outline != Outline::Circle
+    }
+
+    /// 半径 semi の円の中の点 (x, y) を、描く範囲の形の中の点（中心からの局所の x・y）に写す。円なら同じ点。
+    /// 縁の点は縁へ、周の角度 45° + k·90° の点は長方形の角へ移る
+    fn within(&self, x: f64, y: f64) -> [f64; 2] {
+        let far = x.abs().max(y.abs());
+        if self.semi <= 0.0 || far == 0.0 {
+            return [x, y];
+        }
+        match self.outline {
+            Outline::Circle => [x, y],
+            Outline::Ellipse([a, b]) => [x * a / self.semi, y * b / self.semi],
+            Outline::Rect([a, b]) => {
+                let k = x.hypot(y) / far / self.semi;
+                [x * k * a, y * k * b]
+            }
+        }
+    }
+
+    /// 縁の周の角度 t（[`Self::within`] の円の角度）での外向きの向き（局所の x・y、単位ベクトル）
+    pub(crate) fn outward(&self, t: f64) -> [f64; 2] {
+        let (c, s) = (t.cos(), t.sin());
+        match self.outline {
+            Outline::Circle => [c, s],
+            Outline::Ellipse([a, b]) => {
+                let (x, y) = (c * b, s * a);
+                let l = x.hypot(y);
+                if l > 0.0 {
+                    [x / l, y / l]
+                } else {
+                    [c, s]
+                }
+            }
+            Outline::Rect(_) if c.abs() >= s.abs() => [c.signum(), 0.0],
+            Outline::Rect(_) => [0.0, s.signum()],
+        }
+    }
+
+    /// 親の頂点が、描く範囲の中にあるか
+    fn holds_vertex(&self) -> bool {
+        let [x, y] = self.off;
+        match self.outline {
+            Outline::Circle => x.hypot(y) <= self.semi,
+            Outline::Ellipse([a, b]) => (x / a).hypot(y / b) <= 1.0,
+            Outline::Rect([a, b]) => x.abs() <= a && y.abs() <= b,
+        }
     }
 
     /// 描く円の中で、局所 z の最小と最大（円の縁と中心と、親の頂点が円の中にあれば頂点）
@@ -120,12 +292,13 @@ impl Face {
             lo = lo.min(z);
             hi = hi.max(z);
         };
-        if self.off[0].hypot(self.off[1]) <= self.semi {
+        if self.holds_vertex() {
             put(self.point_z(-self.off[0], -self.off[1]));
         }
         for a in 0..NA {
             let t = std::f64::consts::TAU * a as f64 / NA as f64;
-            put(self.point_z(self.semi * t.cos(), self.semi * t.sin()));
+            let [x, y] = self.within(self.semi * t.cos(), self.semi * t.sin());
+            put(self.point_z(x, y));
         }
         (lo, hi)
     }
@@ -172,8 +345,15 @@ impl Face {
         sag_toroidal(self.c, self.k, &self.asph, self.cx, x, y)
     }
 
-    /// 局所の (x, y)（描く円の中心から）の点の大域座標（semi の外は平ら）
+    /// 半径 semi の円の中の (x, y)（描く範囲の中心から。円でない範囲は [`Self::outline`] の形に写す）の点の大域座標（semi の
+    /// 外は平ら）
     pub fn point(&self, x: f64, y: f64) -> V3 {
+        let [x, y] = self.within(x, y);
+        self.at(x, y)
+    }
+
+    /// 描く範囲の中心から局所の (x, y) だけ離れた点の大域座標（[`Self::point`] と違い、範囲の形に写さない）
+    pub(crate) fn at(&self, x: f64, y: f64) -> V3 {
         let z = self.point_z(x, y);
         self.to_global([x + self.off[0], y + self.off[1], z])
     }
@@ -182,6 +362,7 @@ impl Face {
     pub fn normal(&self, x: f64, y: f64) -> V3 {
         let r = x.hypot(y);
         let n = if self.asymmetric() && r < self.semi {
+            let [x, y] = self.within(x, y);
             let (_, zx, zy) = self.sag_tor(x, y);
             normalize([-zx, -zy, 1.0])
         } else if r >= self.semi || r == 0.0 {
@@ -226,6 +407,11 @@ impl Face {
                 circle_extent(&self.frame, self.sag(r), r, put);
             }
         }
+    }
+
+    /// 平面か（非球面・自由曲面・トロイダル面でない、曲率 0 の面）
+    pub fn is_flat(&self) -> bool {
+        self.c == 0.0 && !self.toroidal && self.asph.iter().all(|&a| a == 0.0)
     }
 
     /// 頂点を中心に描く球面（または平面）か: 円錐係数・非球面係数がない

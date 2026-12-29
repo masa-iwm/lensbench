@@ -19,10 +19,12 @@ use lensbench_core::{Error, FieldSel, Result, System};
 mod unfold;
 pub use unfold::{unfold_maps, Unfold};
 
+mod cut;
 mod face;
 mod free_order;
 mod section;
-pub use face::Face;
+use cut::{cut_face, cut_out};
+pub use face::{Face, Outline};
 #[doc(hidden)]
 pub use free_order::free_points;
 pub use section::{face_section, face_section_xz, solid_section, solid_section_xz, solid_sections};
@@ -631,17 +633,6 @@ fn circle_extent(f: &Frame, z: f64, r: f64, put: &mut impl FnMut(V3)) {
     put(add(c, d));
 }
 
-/// 軸外の切り出し: 偏心した円の開口（中心 (dx, dy)、半径 max）。描くのはその円だけ（軸外放物面鏡の親の面の大きな円板を
-/// 描かない）。穴（min）は [`Solid::hole`] で描く
-fn cut_out(d: &Surface) -> Option<([f64; 2], f64)> {
-    match d.ap {
-        Aperture::Circular { max, dx, dy, .. } if max > 0.0 && (dx != 0.0 || dy != 0.0) => {
-            Some(([dx, dy], max))
-        }
-        _ => None,
-    }
-}
-
 fn surface_semi(d: &Surface) -> f64 {
     let mut s = d.semi;
     if s <= 0.0 {
@@ -939,12 +930,12 @@ pub fn build(s: &System, opt: &Options) -> Result<Scene> {
         // ガラスの立体は前の面から出る区間で描く（BS の斜面で反射した後のキューブなど）
         let mut fa = Face::from_surface(da, f_out(a).expect("frame of an active surface"), sa, a);
         let mut fb = Face::from_surface(db, f_in(b).expect("frame of an active surface"), sb, b);
-        // 2 面が同じ軸外の切り出しなら、切り出しの円柱で描く
+        // 2 面が同じ軸外の円の切り出しなら、切り出しの円柱で描く（楕円・矩形の開口の玉は円のまま）
         let mut cut = false;
         if let (Some(ca), Some(cb)) = (cut_out(da), cut_out(db)) {
-            if ca == cb {
-                fa = fa.cut_at(ca.0, ca.1 + da.chip_zone);
-                fb = fb.cut_at(cb.0, cb.1 + db.chip_zone);
+            if ca == cb && ca.1 == Outline::Circle {
+                fa = fa.cut_at(ca.0, ca.2 + da.chip_zone);
+                fb = fb.cut_at(cb.0, cb.2 + db.chip_zone);
                 (sa, sb) = (fa.semi, fb.semi);
                 cut = true;
             }
@@ -1000,17 +991,20 @@ pub fn build(s: &System, opt: &Options) -> Result<Scene> {
         if !d.is_mirror() || !air[j] || j == img || drawn.contains(&j) {
             continue;
         }
-        let semi = semi_of(j);
+        // 開口の形に切り出す鏡は、その範囲だけ
+        let f = cut_face(
+            Face::from_surface(
+                d,
+                f_in(j).expect("frame of an active surface"),
+                semi_of(j),
+                j,
+            ),
+            d,
+        );
+        let semi = f.semi;
         if semi <= 0.0 {
             continue;
         }
-        let f = Face::from_surface(d, f_in(j).expect("frame of an active surface"), semi, j);
-        // 軸外の鏡は切り出しの円だけ
-        let f = match cut_out(d) {
-            Some((off, r)) => f.cut_at(off, r),
-            None => f,
-        };
-        let semi = f.semi;
         // 穴（開口の最小の半径。中心は描く円の中心から）
         let hole = match d.ap {
             Aperture::Circular {
@@ -1039,7 +1033,7 @@ pub fn build(s: &System, opt: &Options) -> Result<Scene> {
         let th = (semi / 10.0).max(1e-3);
         // 裏の面は、鏡の面（描く円の中）から厚さだけ離した、軸に直交する平面
         // （頂点を中心に描く面は頂点の z = 0 も含める。軸外の切り出しは頂点を含まない）
-        let (zlo, zhi) = if f.off == [0.0; 2] {
+        let (zlo, zhi) = if f.off == [0.0; 2] && f.outline == Outline::Circle {
             let zr = f.sag(semi);
             (zr.min(0.0), zr.max(0.0))
         } else {
@@ -1059,6 +1053,7 @@ pub fn build(s: &System, opt: &Options) -> Result<Scene> {
             cx: 0.0,
             semi,
             off: f.off,
+            outline: f.outline,
             surf: j,
         };
         nm += 1;
@@ -1110,11 +1105,12 @@ pub fn build(s: &System, opt: &Options) -> Result<Scene> {
     let mut plates = Vec::new();
     if first == 0 {
         if let Some(f0) = fr.surf[0] {
-            let semi = obj_semi(s);
-            if semi > 0.0 {
+            let d = &s.surfaces[0];
+            let face = cut_face(Face::from_surface(d, f0, obj_semi(s), 0), d);
+            if face.semi > 0.0 {
                 plates.push(Plate {
                     kind: PlateKind::Object,
-                    face: Face::from_surface(&s.surfaces[0], f0, semi, 0),
+                    face,
                     name: "OBJ".into(),
                     rect: None,
                 });
@@ -1130,13 +1126,14 @@ pub fn build(s: &System, opt: &Options) -> Result<Scene> {
         } else {
             continue;
         };
-        let semi = semi_of(j);
-        if semi <= 0.0 {
+        let f = f_in(j).expect("frame of an active surface");
+        let face = cut_face(Face::from_surface(d, f, semi_of(j), j), d);
+        if face.semi <= 0.0 {
             continue;
         }
         plates.push(Plate {
             kind,
-            face: Face::from_surface(d, f_in(j).expect("frame of an active surface"), semi, j),
+            face,
             name: if kind == PlateKind::Image {
                 "IMA".into()
             } else {
@@ -1282,6 +1279,11 @@ fn face_key(f: &Face) -> Vec<i64> {
     k.push(q(f.c * 1e3));
     k.push(q(f.cx * 1e3));
     k.extend(f.off.iter().map(|&v| q(v)));
+    match f.outline {
+        Outline::Circle => {}
+        Outline::Ellipse(h) => k.extend([1, q(h[0]), q(h[1])]),
+        Outline::Rect(h) => k.extend([2, q(h[0]), q(h[1])]),
+    }
     k
 }
 

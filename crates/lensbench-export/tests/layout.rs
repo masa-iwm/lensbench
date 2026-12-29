@@ -1881,6 +1881,305 @@ fn off_axis_mirror_is_drawn_as_its_cut_out() {
     }
 }
 
+/// 前の空気 20・軸外の放物面か平面の鏡（鏡は `tilt` だけ傾ける）・後ろの空気・像面の系。`edit` で面の値を変える
+fn mirror_system(
+    curved: bool,
+    edit: impl FnOnce(&mut Vec<lensbench_core::surface::Surface>),
+) -> System {
+    let radius = if curved { -120.0 } else { 0.0 };
+    let txt = format!(
+        r#"{{"wavelengths": [{{"um": 0.55}}], "aperture": {{"type": "epd", "value": 4}}, "blocks": [
+            {{"type": "stop"}}, {{"type": "air", "t": 20}},
+            {{"type": "mirror", "surface": {{"radius": {radius}, "conic": -1, "semi": 40}}, "tilt": [20, 0, 0]}},
+            {{"type": "air", "t": 30}}]}}"#
+    );
+    let txt = if curved {
+        txt
+    } else {
+        txt.replace("\"radius\": 0, \"conic\": -1, ", "")
+    };
+    let p = lensbench_project::Project::from_json(&txt).unwrap();
+    let env = lensbench_project::Env::for_file(
+        format!("{ROOT}/examples/projects/x.json").as_ref(),
+        &[],
+        None,
+    );
+    let mut s = lensbench_project::expand(&p, &env, &Default::default())
+        .unwrap()
+        .system;
+    s.edit_raw(|rx| {
+        edit(&mut rx.surfaces);
+        Ok(())
+    })
+    .unwrap();
+    s
+}
+
+/// 点の並びの、面の局所座標（切り出しの中心から）での |x|・|y| の最大
+fn local_reach(f: &scene::Face, pts: &[V3]) -> [f64; 2] {
+    let mut m = [0.0f64; 2];
+    for &p in pts {
+        let l = mtv(&f.frame.r, sub(p, f.frame.o));
+        for i in 0..2 {
+            m[i] = m[i].max((l[i] - f.off[i]).abs());
+        }
+    }
+    m
+}
+
+/// 楕円・矩形の開口の鏡は、開口の形（偏心も）で描く。2D の 2 つの断面・3D の網・STEP・場面の箱のどれも、
+/// 開口の x・y の半幅と一致する
+#[test]
+fn mirrors_are_drawn_in_the_shape_of_their_aperture() {
+    let (hx, hy) = (15.0, 5.0);
+    for curved in [false, true] {
+        for (dx, dy) in [(0.0, 0.0), (3.0, 18.0)] {
+            for rect in [false, true] {
+                let ap = if rect {
+                    Aperture::Rect { hx, hy, dx, dy }
+                } else {
+                    Aperture::Ellipse { hx, hy, dx, dy }
+                };
+                let at = format!("curved {curved}, {ap:?}");
+                let s = mirror_system(curved, |v| {
+                    v.iter_mut().find(|d| d.is_mirror()).unwrap().ap = ap;
+                });
+                let sc = scene::build(&s, &Options::default()).unwrap();
+                let sd = &sc.solids[0];
+                assert_eq!((sc.solids.len(), sd.kind), (1, SolidKind::Mirror), "{at}");
+                assert_eq!(sd.front.off, [dx, dy], "{at}");
+                let near = |a: f64, b: f64| assert!((a - b).abs() < 1e-9, "{at}: {a} {b}");
+                near(local_reach(&sd.front, &scene::solid_section(sd, 48))[1], hy);
+                near(
+                    local_reach(&sd.front, &scene::solid_section_xz(sd, 48))[0],
+                    hx,
+                );
+                let ms = mesh::meshes(&sc, &Options3D::default(), None);
+                let m = ms
+                    .iter()
+                    .find(|m| m.kind == mesh::MeshKind::Mirror)
+                    .unwrap();
+                let [x, y] = local_reach(&sd.front, &m.pos);
+                near(x, hx);
+                near(y, hy);
+                // 面積 × 厚さの幅
+                let area = if rect { 4.0 } else { std::f64::consts::PI } * hx * hy;
+                let (zlo, zhi) = sd.front.z_range();
+                let th = sd.rim / 10.0;
+                let v = closed_volume(m);
+                let top = area * (zhi - zlo + th) * (1.0 + 1e-9);
+                assert!(v > area * th * 0.99 && v < top, "{at}: {v}");
+                // 矩形の角は網の点にある
+                if rect {
+                    let c = sd.front.to_global([dx + hx, dy + hy, 0.0]);
+                    let ax = sd.front.axis();
+                    let d = (m.pos.iter())
+                        .map(|&p| norm(cross(sub(p, c), ax)))
+                        .fold(f64::INFINITY, f64::min);
+                    assert!(d < 1e-9, "{at}: {d}");
+                }
+                // 場面の箱は網の点を囲む
+                let (lo, hi) = sc.bounds();
+                for p in &m.pos {
+                    assert!(
+                        (0..3).all(|i| p[i] > lo[i] - 1e-3 && p[i] < hi[i] + 1e-3),
+                        "{at}"
+                    );
+                }
+                let mut b = Vec::new();
+                step::write_step(&mut b, &sc, &Default::default()).unwrap();
+                let k = check_step(&String::from_utf8(b).unwrap());
+                assert_eq!(k["MANIFOLD_SOLID_BREP"], 1, "{at}");
+                if rect {
+                    // 面 6 枚・辺 12 本・頂点 8 つ
+                    let n = ["ADVANCED_FACE", "EDGE_CURVE", "VERTEX_POINT"].map(|q| k[q]);
+                    assert_eq!(n, [6, 12, 8], "{at}");
+                    assert_eq!(k["PLANE"], if curved { 5 } else { 6 }, "{at}");
+                }
+            }
+        }
+    }
+}
+
+/// 半球を超える矩形の開口は、サグの決まる大きさまで縮めて描く（値の無い点を作らない）
+#[test]
+fn an_aperture_past_the_hemisphere_is_drawn_as_far_as_the_surface_goes() {
+    let s = mirror_system(true, |v| {
+        let d = v.iter_mut().find(|d| d.is_mirror()).unwrap();
+        (d.k, d.c) = (0.0, -1.0 / 30.0);
+        d.ap = Aperture::Rect {
+            hx: 40.0,
+            hy: 10.0,
+            dx: 0.0,
+            dy: 5.0,
+        };
+    });
+    let sc = scene::build(&s, &Options::default()).unwrap();
+    let f = &sc.solids[0].front;
+    let ms = mesh::meshes(&sc, &Options3D::default(), None);
+    let m = ms
+        .iter()
+        .find(|m| m.kind == mesh::MeshKind::Mirror)
+        .unwrap();
+    assert!(m.pos.iter().flatten().all(|v| v.is_finite()));
+    let far = (m.pos.iter())
+        .map(|&p| mtv(&f.frame.r, sub(p, f.frame.o)))
+        .map(|l| l[0].hypot(l[1]))
+        .fold(0.0, f64::max);
+    assert!(far <= 30.0 && far > 29.0, "{far}");
+}
+
+/// サグの決まらない所へ出る開口を縮めた後に、値の無い点が残らない: x の限界が y のサグで狭くなるトロイダル面の矩形と、
+/// 縁のいちばん遠い所が標本の点の間にある楕円（網の分割の数を変えて）
+#[test]
+fn a_shrunk_aperture_has_no_undefined_points() {
+    use lensbench_core::form::Form;
+    type Edit = fn(&mut lensbench_core::surface::Surface);
+    let toroid: Edit = |d| {
+        d.form = Form::Toroidal {
+            cx: 1.0 / 40.0,
+            asph: vec![],
+        };
+        (d.c, d.k) = (0.04, 0.0);
+        d.ap = Aperture::Rect {
+            hx: 13.69,
+            hy: 18.28,
+            dx: -7.77,
+            dy: 6.71,
+        };
+    };
+    let waist: Edit = |d| {
+        d.form = Form::Toroidal {
+            cx: -1.0 / 30.0,
+            asph: vec![],
+        };
+        (d.c, d.k) = (0.03, 0.0);
+        d.ap = Aperture::Rect {
+            hx: 25.0,
+            hy: 30.0,
+            dx: 12.0,
+            dy: 9.0,
+        };
+    };
+    let ellipse: Edit = |d| {
+        (d.c, d.k) = (-0.05, 0.4);
+        d.ap = Aperture::Ellipse {
+            hx: 14.16,
+            hy: 36.0,
+            dx: -8.88,
+            dy: 0.05,
+        };
+    };
+    for (name, edit) in [("toroid", toroid), ("waist", waist), ("ellipse", ellipse)] {
+        let s = mirror_system(true, |v| {
+            edit(v.iter_mut().find(|d| d.is_mirror()).unwrap())
+        });
+        let sc = scene::build(&s, &Options::default()).unwrap();
+        let sd = sc
+            .solids
+            .iter()
+            .find(|s| s.kind == SolidKind::Mirror)
+            .expect(name);
+        assert!(sd.rim > 5.0, "{name}: {}", sd.rim);
+        for segments in [24, 48, 50, 64, 72, 97, 360] {
+            let o = Options3D {
+                segments,
+                ..Default::default()
+            };
+            let ms = mesh::meshes(&sc, &o, None);
+            let m = ms
+                .iter()
+                .find(|m| m.kind == mesh::MeshKind::Mirror)
+                .unwrap();
+            assert!(
+                m.pos.iter().chain(&m.nrm).flatten().all(|v| v.is_finite()),
+                "{name} {segments}"
+            );
+            assert!(closed_volume(m) > 0.0, "{name} {segments}");
+        }
+        let mut b = Vec::new();
+        step::write_step(&mut b, &sc, &Default::default()).unwrap();
+        let t = String::from_utf8(b).unwrap();
+        check_step(&t);
+        assert!(!t.contains("NaN") && !t.contains("inf"), "{name}");
+    }
+}
+
+/// 物体面・像面も、偏心した円・楕円・矩形の開口の形で描く
+#[test]
+fn object_and_image_are_drawn_in_the_shape_of_their_aperture() {
+    let circular = Aperture::Circular {
+        min: 0.0,
+        max: 4.0,
+        dx: 1.0,
+        dy: 9.0,
+        hdx: 0.0,
+        hdy: 0.0,
+    };
+    for (ap, off, half) in [
+        (circular, [1.0, 9.0], [4.0, 4.0]),
+        (
+            Aperture::Ellipse {
+                hx: 7.0,
+                hy: 2.0,
+                dx: 0.0,
+                dy: 6.0,
+            },
+            [0.0, 6.0],
+            [7.0, 2.0],
+        ),
+        (
+            Aperture::Rect {
+                hx: 7.0,
+                hy: 2.0,
+                dx: 0.0,
+                dy: 6.0,
+            },
+            [0.0, 6.0],
+            [7.0, 2.0],
+        ),
+        (
+            Aperture::Rect {
+                hx: 7.0,
+                hy: 2.0,
+                dx: 0.0,
+                dy: 0.0,
+            },
+            [0.0, 0.0],
+            [7.0, 2.0],
+        ),
+    ] {
+        let s = mirror_system(true, |v| {
+            v[0].t = 50.0;
+            v[0].ap = ap;
+            v.last_mut().unwrap().ap = ap;
+        });
+        let opt = Options {
+            first: Some(0),
+            ..Default::default()
+        };
+        let sc = scene::build(&s, &opt).unwrap();
+        let ms = mesh::meshes(&sc, &Options3D::default(), None);
+        for (kind, name) in [
+            (scene::PlateKind::Object, "OBJ"),
+            (scene::PlateKind::Image, "IMA"),
+        ] {
+            let p = sc.plates.iter().find(|p| p.kind == kind).expect(name);
+            assert_eq!(p.face.off, off, "{name} {ap:?}");
+            let near = |a: f64, b: f64| assert!((a - b).abs() < 1e-9, "{name} {ap:?}: {a} {b}");
+            near(local_reach(&p.face, &p.section(false, 48))[1], half[1]);
+            near(local_reach(&p.face, &p.section(true, 48))[0], half[0]);
+            let m = ms.iter().find(|m| m.name == name).unwrap();
+            let [x, y] = local_reach(&p.face, &m.pos);
+            near(x, half[0]);
+            near(y, half[1]);
+        }
+        let mut b = Vec::new();
+        step::write_step(&mut b, &sc, &Default::default()).unwrap();
+        check_step(&String::from_utf8(b).unwrap());
+    }
+}
+
 /// 2 面が同じ偏心した円の開口の玉は、切り出しの円柱で描き、外径に親の頂点からの機械半径を混ぜない
 #[test]
 fn off_axis_lens_cut_out_ignores_the_parent_mech_semi() {
