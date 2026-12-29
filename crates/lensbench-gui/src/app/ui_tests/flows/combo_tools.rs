@@ -248,7 +248,9 @@ fn flow_mech_parts() {
 /// 視野ごとの割合は右の設定に出る（図の札には出さない）
 #[test]
 fn flow_mech_change_filters() {
-    let dir = std::env::temp_dir().join(format!("lb-flow-mech-change-{}", std::process::id()));
+    // 部品のカタログを置いたフォルダの名前（ここでは絞り込みの語と同じ「55 mm」を含む）には当たらない
+    let dir =
+        std::env::temp_dir().join(format!("lb-flow-mech-change 55 mm {}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
     let read = |p: &str| -> Value {

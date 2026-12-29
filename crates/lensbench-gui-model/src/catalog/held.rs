@@ -47,9 +47,11 @@ pub struct Candidate {
 }
 
 impl Candidate {
-    /// 絞り込みの語 q がすべて、型番・寸法の行・メーカー（カタログ）のどこかに含まれる
+    /// 絞り込みの語 q がすべて、型番・寸法の行・メーカー（カタログのファイル名）のどこかに含まれる。フォルダの名前は
+    /// 見ない（同じファイルの品がすべて当たって、絞れなくなる）
     pub fn matches(&self, q: &str) -> bool {
-        let from = format!("{} {} {}", self.info, self.vendor, self.catalog);
+        let file = self.catalog.rsplit(['/', '\\']).next().unwrap_or_default();
+        let from = format!("{} {} {file}", self.info, self.vendor);
         lensbench_gui_base::palette::matches(q, &self.item, &from)
     }
 }
