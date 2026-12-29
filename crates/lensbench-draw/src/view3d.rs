@@ -24,6 +24,8 @@ pub struct Scene3 {
     pub half: [f32; 3],
     /// 途中で止まるので描いていない光線の数（serve の `hidden_rays`）
     pub hidden_rays: usize,
+    /// 機構部品の詳しい形で、描けずに除いた面の数（serve の `missing_faces`）
+    pub missing_faces: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -115,6 +117,7 @@ impl Scene3 {
             .collect();
         Scene3 {
             hidden_rays: us(&v["hidden_rays"]),
+            missing_faces: us(&v["missing_faces"]),
             ..Scene3::new(meshes, rays)
         }
     }
@@ -152,6 +155,7 @@ impl Scene3 {
             radius,
             half,
             hidden_rays: 0,
+            missing_faces: 0,
         }
     }
 }

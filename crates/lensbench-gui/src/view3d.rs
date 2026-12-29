@@ -112,6 +112,8 @@ pub(crate) fn show(
     // 全体が入る倍率: 全体表示のときの向きで箱の 8 つの角を画面へ写した広がりで決め、回す間は変えない
     // （系を直して場面の箱が変わったときも決め直す）
     let legend = legend(&painter, resp, rect, configs, sc.hidden_rays, weak);
+    let missing = lensbench_gui_base::text::missing_faces(sc.missing_faces);
+    let legend = add_notes(&painter, rect, legend, missing.as_slice(), weak);
     cam.top = legend.height;
     cam.track(sc);
     // 拡大・移動・全体表示・戻るはほかの図と同じ操作（widgets::pan_zoom）。左ドラッグは回す（Shift+左は移動）、

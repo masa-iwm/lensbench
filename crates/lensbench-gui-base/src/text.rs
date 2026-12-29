@@ -73,6 +73,11 @@ pub fn hidden_rays(n: usize) -> Option<String> {
     (n > 0).then(|| trf("Rays stopped on the way, not drawn: {}", &[&n]))
 }
 
+/// 機構部品の詳しい形で、描けずに除いた面のある図の断り（n は面の数。無ければ None）
+pub fn missing_faces(n: usize) -> Option<String> {
+    (n > 0).then(|| trf("Faces of the detailed mech shapes left out: {}", &[&n]))
+}
+
 /// 書き換え用の数の字（丸めない。無限大は `Infinity`）
 pub fn edit_num(x: f64) -> String {
     if x.is_infinite() {

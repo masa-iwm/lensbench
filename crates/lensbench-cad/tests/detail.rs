@@ -137,7 +137,7 @@ fn a_broken_shell_leaves_the_others() {
     }
 }
 
-/// 参照の切れた面と、境の中身が空の面だけが抜け、同じ殻のほかの面は残る
+/// 参照の切れた面と、境の中身が空の面だけが抜け、同じ殻のほかの面は残る。抜けた面は数える
 #[test]
 fn a_face_with_a_broken_reference_leaves_its_shell() {
     let whole = area(tris_of(TUBE_BALL).iter().filter(|t| !of_ball(t)));
@@ -148,6 +148,11 @@ fn a_face_with_a_broken_reference_leaves_its_shell() {
     ] {
         let text = TUBE_BALL.replace(from, to);
         assert_ne!(text, TUBE_BALL);
+        let missing = |t: &str| {
+            let d = lensbench_cad::detail::detail_of_step(t, None, None);
+            d.expect("三角形にできる").missing
+        };
+        assert_eq!((missing(TUBE_BALL), missing(&text)), (0, 1), "{to}");
         let lost = whole - area(tris_of(&text).iter().filter(|t| !of_ball(t)));
         assert!((lost / cap - 1.0).abs() < 0.05, "{to}: {lost} {cap}");
     }

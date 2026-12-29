@@ -21,7 +21,7 @@ pub struct Layout3d {
     pub meshes: Vec<Mesh3d>,
     /// 光線の折れ線（点が 2 つ以上のもの）
     pub rays: Vec<scene::RayPath>,
-    /// 網と光線のほかの欄（`surfaces`・`units`・`configs`・`plane`、あれば `notes`・`color`・`hidden_rays`・`blocks`）
+    /// 網と光線のほかの欄（`surfaces`・`units`・`configs`・`plane`、あれば `notes`・`color`・`hidden_rays`・`missing_faces`・`blocks`）
     pub rest: Value,
 }
 
@@ -105,11 +105,15 @@ impl Layout3d {
         let surfaces: Vec<Value> = (0..s.surfaces.len())
             .map(|j| json!({ "vertex": fr.surf[j].map(|f| f.o), "stop": j == s.stop() }))
             .collect();
-        Layout3d {
-            meshes,
-            rays,
-            rest: json!({ "surfaces": surfaces, "units": super::layout::units_json(s), "configs": sc.configs, "plane": "3d" }),
+        let mut rest = json!({ "surfaces": surfaces, "units": super::layout::units_json(s), "configs": sc.configs, "plane": "3d" });
+        // 詳しい形から除いた面の数（除いた面があるときだけ）
+        let missing = o.mech_detail.map_or(0, |d| {
+            (d.missing(&sc.mechs).iter()).map(|m| m.1).sum::<usize>()
+        });
+        if missing > 0 {
+            rest["missing_faces"] = json!(missing);
         }
+        Layout3d { meshes, rays, rest }
     }
 
     /// 図の形に読む（視野・波長の番号は JSON と同じ 1 始まりに）。JSON にした答えを [`LayoutData::parse`] で読んだものと同じ

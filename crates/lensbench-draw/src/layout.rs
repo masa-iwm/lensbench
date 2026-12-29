@@ -108,6 +108,7 @@ impl LayoutData {
             .collect();
         d.d3 = Some(std::sync::Arc::new(Scene3 {
             hidden_rays: d.hidden_rays,
+            missing_faces: rest["missing_faces"].as_u64().unwrap_or(0) as usize,
             ..Scene3::new(meshes, rays)
         }));
         d

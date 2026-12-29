@@ -43,6 +43,7 @@ fn folding_part_detail_hides_its_exit_branch() {
         Some(Arc::new(Detail {
             tris: vec![[[0.0; 3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]],
             step: None,
+            missing: 0,
         }))
     });
     assert_eq!(ok.hidden(&ms), [false, true, false]);

@@ -2618,6 +2618,7 @@ fn a_part_that_can_not_be_copied_leaves_nothing_behind() {
             unit_mm: 1.0,
             shells: vec![(2, id), (9, id)],
         }),
+        missing: 0,
     });
     let load = move |_: &str, _: Option<f64>, _: Option<Fold>| Some(part.clone());
     let o = step::OptionsStep {

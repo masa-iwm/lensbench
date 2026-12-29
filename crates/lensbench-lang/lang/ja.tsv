@@ -1990,6 +1990,7 @@ the gzip content is too large	gzip の中身が大きすぎます
 a store that gets a token must be https: {u}	トークンを送る保管場所は https だけ: {u}
 the store content is not a STEP ({}): {e}	保管場所の中身が STEP ではありません（{}）: {e}
 {} mechanical part(s) are written as the simple outline, not the detailed shape (no readable STEP has been fetched for them): {}	機構部品 {} 個は詳しい形でなく簡易外形でエクスポートしました（読める STEP を取得していません）: {}
+{} face(s) of the detailed shapes could not be drawn and are left out: {}	詳しい形のうち、面 {} 枚を描けずに除きました: {}
 the transfer didn't finish in time	時間内に受け渡しが終わりませんでした
 timed out waiting for the server	サーバーから返事が無いので時間切れにしました
 the store can't be read ({u}): {e}	保管場所を読めません（{u}）: {e}

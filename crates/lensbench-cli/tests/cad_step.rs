@@ -309,6 +309,37 @@ fn detail_is_drawn(dir: &std::path::Path, cat: &std::path::Path, cache: &std::pa
     assert_eq!((f.length, f.outer_diameter), (8.89, 40.64), "{s:?}");
     assert_eq!(f.outline, lensbench_project::MechOutline::Square);
     simple_parts_are_named(&p, cache);
+    left_out_faces_are_counted(&p, cache);
+}
+
+/// 取った STEP に描けない面があると、三角形の書き出しは部品の名前と面の数を挙げて断る。3D の図の答えにも数が入る
+fn left_out_faces_are_counted(p: &std::path::Path, cache: &std::path::Path) {
+    // 立体の平面 1 つの参照を切る
+    let mut all = std::fs::read_dir(cache).unwrap().map(|f| f.unwrap().path());
+    let file = all.find(|f| f.to_string_lossy().contains("CP-A")).unwrap();
+    let text = lensbench_cad::detail::gunzip(std::fs::read(&file).unwrap(), 1 << 30).unwrap();
+    let text = String::from_utf8(text).unwrap();
+    let at = text.find("=PLANE('',#").unwrap() + "=PLANE('',#".len();
+    let cut = format!("{}99999{}", &text[..at], &text[at..]);
+    std::fs::write(&file, lensbench_cad::detail::gzip(cut.as_bytes())).unwrap();
+    let run = |ext: &str| {
+        let o = Command::new(env!("CARGO_BIN_EXE_lensbench"))
+            .args(["layout", p.to_str().unwrap(), "--glass-dir", "tests/glass"])
+            .args(["--rays", "0", "--mech-detail", "--json", "--out"])
+            .arg(p.with_file_name(format!("m.{ext}")))
+            .env("LENSBENCH_CAD_CACHE", cache)
+            .current_dir(root())
+            .output()
+            .unwrap();
+        assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+        let v: Value = serde_json::from_slice(&o.stdout).unwrap();
+        v["written"][0]["notes"].to_string()
+    };
+    let note = "1 face(s) of the detailed shapes could not be drawn and are left out: a (1)";
+    assert!(run("stl").contains(note), "{}", run("stl"));
+    // STEP は元の立体を写すので、描けない面も抜けない
+    assert!(!run("step").contains("left out"));
+    std::fs::write(&file, lensbench_cad::detail::gzip(text.as_bytes())).unwrap();
 }
 
 /// STEP の無い部品は簡易外形で書き、名前を挙げて断る。詳しい形を頼まなければ断らない

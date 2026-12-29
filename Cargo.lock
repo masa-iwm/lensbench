@@ -2377,7 +2377,7 @@ dependencies = [
 [[package]]
 name = "haecceity"
 version = "0.7.5"
-source = "git+https://github.com/masa-iwm/quiddity?rev=4c2985655e1866a1329f3adc6e17354287621a7c#4c2985655e1866a1329f3adc6e17354287621a7c"
+source = "git+https://github.com/masa-iwm/quiddity?rev=70f21854446958373151f96991819b43f7d91a3d#70f21854446958373151f96991819b43f7d91a3d"
 dependencies = [
  "flate2",
  "i_overlay",

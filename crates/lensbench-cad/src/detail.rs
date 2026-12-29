@@ -40,7 +40,7 @@ const DETAIL_TOL: (f64, f64) = (0.2, 0.5);
 #[cfg(all(feature = "mesh", not(lensbench_no_mesh)))]
 /// STEP の文字を部品の座標の三角形にする（[`step::shell_poses`] の置き方で、殻ごとに三角形にして置く。光軸を折る部品
 /// `fold` は [`step::fold_shell_poses`] の置き方で、保持径 `hold` が要る）。
-/// 三角形にできなかった面は除く。読めない殻があれば、殻を 1 つずつ読み直して、その殻だけを除く
+/// 三角形にできなかった面は除き、数を [`lensbench_export::detail::Detail::missing`] に書く。読めない殻があれば、殻を 1 つずつ読み直して、その殻だけを除く
 pub fn detail_of_step(
     text: &str,
     hold: Option<f64>,
@@ -76,11 +76,14 @@ pub fn detail_of_step(
         // 殻から辿れる実体だけを渡す（毎回ファイルの全部を読むと、殻の数の 2 乗の時間になる）
         None if shells.len() > 1 => (shells.iter())
             .flat_map(|s| {
-                mesh_shells(&file.subset([*s]), &[*s]).unwrap_or_else(|| vec![Vec::new()])
+                mesh_shells(&file.subset([*s]), &[*s]).unwrap_or_else(|| vec![ShellMesh::default()])
             })
             .collect(),
         None => return Err("the STEP can't be read (haecceity)".into()),
     };
+    // 読めなかった殻の面も、除いた面に数える
+    let faces: usize = shells.iter().map(|s| file.shell_faces(*s).len()).sum();
+    let drawn: usize = meshed.iter().map(|m| m.faces).sum();
     let mut tris = Vec::new();
     for (shell, m) in &poses {
         let base = file.base_shell(*shell);
@@ -88,7 +91,7 @@ pub fn detail_of_step(
             continue;
         };
         let apply = |p: [f64; 3]| m.map(|r| r[0] * p[0] + r[1] * p[1] + r[2] * p[2] + r[3]);
-        tris.extend(meshed[k].iter().map(|t| t.map(apply)));
+        tris.extend(meshed[k].tris.iter().map(|t| t.map(apply)));
     }
     if tris.is_empty() {
         return Err("the STEP can't be triangulated".into());
@@ -101,17 +104,22 @@ pub fn detail_of_step(
             unit_mm,
             shells: poses,
         }),
+        missing: faces.saturating_sub(drawn),
     })
 }
 
 #[cfg(all(feature = "mesh", not(lensbench_no_mesh)))]
-/// 殻ごとの三角形（座標はファイルの単位）
-type ShellTris = Vec<Vec<[[f64; 3]; 3]>>;
+/// 1 つの殻の三角形（座標はファイルの単位）と、三角形にできた面の数
+#[derive(Clone, Default)]
+struct ShellMesh {
+    tris: Vec<[[f64; 3]; 3]>,
+    faces: usize,
+}
 
 #[cfg(all(feature = "mesh", not(lensbench_no_mesh)))]
 /// 殻 `shells` をまとめて三角形にする。どれかが読めなければ None。haecceity は壊れた STEP も誤りで断る作りだが、
 /// 万一の panic も None にする（panic の hook は動くので、GUI の crash.log には残る。panic=abort の Web 版では受けられない）
-fn mesh_shells(file: &step::StepFile, shells: &[u64]) -> Option<ShellTris> {
+fn mesh_shells(file: &step::StepFile, shells: &[u64]) -> Option<Vec<ShellMesh>> {
     std::panic::catch_unwind(|| {
         let part = haecceity::step::read_step_owned(file.shells_text(shells).into_bytes()).ok()?;
         // 面の番号 → その面を持つ殻（同じ面を持つ殻が 2 つあれば、読んだ面も 2 つある。順に当てる）
@@ -121,7 +129,7 @@ fn mesh_shells(file: &step::StepFile, shells: &[u64]) -> Option<ShellTris> {
                 owners.entry(f).or_default().push(k);
             }
         }
-        let mut out = vec![Vec::new(); shells.len()];
+        let mut out = vec![ShellMesh::default(); shells.len()];
         let (tol, angle) = DETAIL_TOL;
         for (i, mesh) in part.mesh_for_display(tol, angle).into_iter().enumerate() {
             let owner = part
@@ -134,7 +142,8 @@ fn mesh_shells(file: &step::StepFile, shells: &[u64]) -> Option<ShellTris> {
             // haecceity の座標は mm
             let points: Vec<[f64; 3]> =
                 (mesh.points.iter().map(|p| p.map(|x| x / file.unit_mm()))).collect();
-            out[k].extend(mesh.triangles.iter().map(|t| t.map(|v| points[v])));
+            out[k].faces += usize::from(!mesh.triangles.is_empty());
+            (out[k].tris).extend(mesh.triangles.iter().map(|t| t.map(|v| points[v])));
         }
         Some(out)
     })

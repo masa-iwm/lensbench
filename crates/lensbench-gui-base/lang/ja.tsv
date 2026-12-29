@@ -3387,6 +3387,7 @@ At infinity: {}	無限遠: {}
 Marks the paraxial points of the whole system on the optical axis (2D). Object-space points lie on the axis entering surface 1 and image-space points on the axis leaving the last surface, so in a folded system they are on the extension of that axis. Point at a mark to see its position; points outside the figure or at infinity are listed at the top	システム全体の近軸の点の印を光軸の上に出します（2D）。物体空間の点は面 1 に入る軸、像空間の点は最後の面を出た軸の上に置くので、折り返しのあるシステムではその軸の延長の上に来ます。印を指すと位置が出て、図の外と無限遠の点は図の上に並びます
 Leaves out the rays stopped on the way by an aperture, a mechanical part or a ray error (2D, 3D and exports). The figure says how many are left out	途中の開口・機構部品やエラーで止まる光線を始めから描きません（2D・3D・エクスポート）。描いていない本数は図に出します
 Rays stopped on the way, not drawn: {}	途中で止まる光線 {} 本を隠しています
+Faces of the detailed mech shapes left out: {}	機構部品の詳しい形のうち、面 {} 枚を描けずに除いています
 Export the layout	レイアウトをエクスポート
 Export the layout…	レイアウトをエクスポート…
 How to use the layout	レイアウトの操作

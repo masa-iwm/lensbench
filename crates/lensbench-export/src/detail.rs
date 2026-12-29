@@ -14,6 +14,8 @@ pub struct Detail {
     pub tris: Vec<[V3; 3]>,
     /// 元の STEP（STEP の書き出しで立体を写す。[`crate::step_embed`]）
     pub step: Option<crate::step_embed::StepSource>,
+    /// 三角形にできずに除いた面の数（同じ殻を何度も置いた STEP でも、殻の面は 1 回だけ数える）
+    pub missing: usize,
 }
 
 /// 光軸を折る部品（`MechPart::fold_with`）の詳しい形の置き方。部品の座標は系に置いた入る側の部品の座標
@@ -89,6 +91,30 @@ impl Details {
             .map(|(m, _)| m)
             .collect()
     }
+
+    /// 詳しい形で描けずに除いた面のある部品の名前と、面の数（重ねた構成の同じ部品は 1 つに数える）
+    pub fn missing(&self, ms: &[crate::scene::MechShape]) -> Vec<(String, usize)> {
+        let mut out: Vec<(String, usize)> = Vec::new();
+        for m in ms {
+            let n = self.of(m).map_or(0, |d| d.missing);
+            if n > 0 && !out.iter().any(|o| o.0 == m.name) {
+                out.push((m.name.clone(), n));
+            }
+        }
+        out
+    }
+}
+
+/// 詳しい形から除いた面のある部品の断り（無ければ None）
+pub(crate) fn missing_note(ms: &[(String, usize)]) -> Option<String> {
+    let names: Vec<String> = ms.iter().map(|(m, n)| format!("{m} ({n})")).collect();
+    (!names.is_empty()).then(|| {
+        format!(
+            "{} face(s) of the detailed shapes could not be drawn and are left out: {}",
+            ms.iter().map(|m| m.1).sum::<usize>(),
+            names.join(", ")
+        )
+    })
 }
 
 /// 詳しい形を頼まれたのに簡易外形で書いた部品の断り（無ければ None）。光軸を折る部品の 2 つの枝は 1 つに、

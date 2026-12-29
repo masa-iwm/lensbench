@@ -155,6 +155,7 @@ pub fn write_layout(
     // STEP の断りは write_step が書く（写せなかった部品も分かる）
     if let Some(d) = (o3.mech_detail.as_ref()).filter(|_| !f.is_2d() && f != LayoutFormat::Step) {
         notes.extend(detail::simple_note(&d.simple(&sc.mechs)));
+        notes.extend(detail::missing_note(&d.missing(&sc.mechs)));
     }
     r.and_then(|_| lensbench_core::vfs::write(path, w))
         .map_err(lensbench_core::Error::io_at(path.display()))?;

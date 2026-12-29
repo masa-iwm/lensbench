@@ -64,6 +64,18 @@ fn the_figure_knows_how_many_rays_are_hidden() {
     assert_eq!((fig.hidden_rays, fig.d3.unwrap().hidden_rays), (7, 7));
 }
 
+/// 詳しい形で描けずに除いた面の数は、型のままの答えからも JSON からも 3D の場面に入る
+#[test]
+fn the_figure_knows_how_many_faces_are_missing() {
+    let mut l = sample();
+    assert_eq!(l.figure().d3.unwrap().missing_faces, 0);
+    l.rest["missing_faces"] = json!(3);
+    assert_eq!(l.figure().d3.unwrap().missing_faces, 3);
+    let v = json!({ "plane": "3d", "meshes": [], "rays": [], "missing_faces": 3 });
+    let fig = lensbench_draw::layout::LayoutData::parse(&v);
+    assert_eq!(fig.d3.unwrap().missing_faces, 3);
+}
+
 #[test]
 fn broken_bytes_are_errors() {
     let b = sample().to_bytes();
