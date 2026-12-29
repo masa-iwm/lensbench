@@ -416,6 +416,107 @@ fn notes_of_an_imported_range_point_at_the_import() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
+/// ミラーのクリア半径は光線を切らないので、縁の外で反射する光があれば、注意の一覧と解析の結果に注意を出す（そのミラーを
+/// 指す）。足りる大きさ・自動の半径・開口を付けたミラー・縁で切らない設定では出さない
+#[test]
+fn light_reflected_outside_a_mirror_is_noted() {
+    let sv = Session::new();
+    let doc = |mirror: Value, clip: bool| {
+        json!({
+            "wavelengths": [{"um": 0.55}],
+            "aperture": {"type": "epd", "value": 50},
+            "fields": {"type": "angle", "points": [[0, 0], [0, 1]]},
+            "floating_clip": clip,
+            "blocks": [
+                {"type": "stop"},
+                {"type": "air", "t": 100},
+                {"type": "mirror", "id": "M", "fold": [45, 0], "surface": mirror},
+                {"type": "air", "t": 100}
+            ]
+        })
+    };
+    let found = |mirror: Value, clip: bool| {
+        open(&sv, doc(mirror, clip));
+        let l: Vec<_> = (notices(&sv).into_iter())
+            .filter(|n| n.kind == "spill")
+            .collect();
+        let v = call(&sv, "analyze", json!({"cmd": "spot"}));
+        let w = v["warnings"].to_string();
+        assert_eq!(!l.is_empty(), w.contains("outside the clear radius"), "{w}");
+        assert!(l.iter().all(|n| w.contains(&n.text)), "{w}");
+        assert!(l.len() <= 1, "{l:?}");
+        (l.into_iter().next(), v["fields"].clone())
+    };
+    let (n, small) = found(json!({"semi": 5}), true);
+    let n = n.expect("a note");
+    assert!(!n.error);
+    assert_eq!(n.target, Some(Target::Block("M".into())));
+    // 45° の鏡の上の光束は 25·√2 = 35.36 mm まで広がる。視野 2（1°）はさらに外
+    assert!(
+        n.text.contains("of field 2 ") && n.text.contains("clear radius 5.0000 mm"),
+        "{}",
+        n.text
+    );
+    let far: f64 = n
+        .text
+        .split("out to ")
+        .nth(1)
+        .and_then(|t| t.split(' ').next())
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert!(far > 36.0 && far < 40.0, "{far}");
+    lensbench_lang::register();
+    let ja = lensbench_core::i18n::translate(&n.text);
+    assert!(ja.contains("クリア半径 5.0000 mm の外"), "{ja}");
+    // 計算の約束は変えない: 大きいミラーと同じ結果
+    let (none, large) = found(json!({"semi": 60}), true);
+    assert_eq!(none, None);
+    assert_eq!(small, large);
+    assert_eq!(found(json!({"semi": "auto"}), true).0, None);
+    assert_eq!(found(json!({}), true).0, None);
+    assert_eq!(found(json!({"semi": 5}), false).0, None);
+    let ap = json!({"semi": 5, "aperture": {"type": "circular", "max": 5}});
+    assert_eq!(found(ap, true).0, None);
+}
+
+/// 中空のダハの面からはみ出す光の注意は、プリズムで直せること（大きさと `clip`）を言う。大きくするか `clip` を立てれば消える
+#[test]
+fn light_reflected_outside_a_hollow_roof_names_what_a_prism_has() {
+    let sv = Session::new();
+    let found = |size: f64, clip: bool| {
+        let doc = json!({
+            "wavelengths": [{"um": 0.55}],
+            "aperture": {"type": "epd", "value": 30},
+            "blocks": [
+                {"type": "stop"},
+                {"type": "air", "t": 50},
+                {"type": "prism", "id": "V", "kind": "roof", "size": size, "clip": clip},
+                {"type": "air", "t": 50}
+            ]
+        });
+        open(&sv, doc);
+        (notices(&sv).into_iter())
+            .filter(|n| n.kind == "spill")
+            .collect::<Vec<_>>()
+    };
+    let l = found(15.0, false);
+    assert!(!l.is_empty());
+    lensbench_lang::register();
+    for n in &l {
+        assert_eq!(n.target, Some(Target::Block("V".into())));
+        assert!(
+            n.text.contains("make the prism larger") && !n.text.contains("clear radius"),
+            "{}",
+            n.text
+        );
+        let ja = lensbench_core::i18n::translate(&n.text);
+        assert!(ja.contains("プリズムを大きくするか"), "{ja}");
+    }
+    assert_eq!(found(40.0, false), []);
+    assert_eq!(found(15.0, true), []);
+}
+
 /// 光束が玉より太く、光線の多くが玉の縁で切れる系は、注意の一覧と解析の結果に注意を出す（一番多く切る要素を指す）。
 /// 細い光束と、絞り・遮蔽でわざと切る系は出さない
 #[test]

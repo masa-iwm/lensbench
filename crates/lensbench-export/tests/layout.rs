@@ -1781,6 +1781,101 @@ fn total_track_counts_both_ways_through_a_back_mirror() {
     assert_eq!(total.unwrap().text, "Total track 80.00");
 }
 
+/// 折り返して 2 回通るレンズと、2 回当たるミラーは、往路と復路の大きい方の半径で 1 つだけ描く（先に出てくる往路の
+/// 半径だけで描くと、復路の光線がレンズの縁の外を通って見える）。前後の面が入れ替わっても、面ごとの半径を取り違えない
+#[test]
+fn a_part_passed_twice_is_drawn_as_large_as_both_passes() {
+    // 往路の面 2-3・凹面鏡 4・復路の面 5-6、像の側の平面鏡 1 と 7（同じ所）
+    let surf = |c: f64, t: f64, glass: &str, semi: f64| {
+        format!("  TYPE STANDARD\n  CURV {c}\n  DISZ {t}\n  DIAM {semi} 1 0 0 1\n{glass}")
+    };
+    let (g, m) = ("  GLAS N-BK7 0 0 1.5 60\n", "  GLAS MIRROR 0 0 1.5 60\n");
+    let system = |out: [f64; 2], back: [f64; 2], first: f64, last: f64| {
+        let faces = [
+            "  TYPE STANDARD\n  CURV 0\n  DISZ INFINITY\n".to_string(),
+            format!("  STOP\n{}", surf(0.0, 10.0, "", 3.0)),
+            surf(0.02, 5.0, g, out[0]),
+            surf(-0.01, 20.0, "", out[1]),
+            surf(-0.01, -20.0, m, first),
+            surf(-0.01, -5.0, g, back[1]),
+            surf(0.02, -8.0, "", back[0]),
+            surf(0.0, 8.0, m, 9.0),
+            surf(0.02, 5.0, g, 4.0),
+            surf(-0.01, 20.0, "", 4.0),
+            surf(-0.01, -20.0, m, last),
+            surf(0.0, 0.0, "", 3.0),
+        ];
+        let mut txt = String::from(
+            "VERS 140124 0 0\nMODE SEQ\nUNIT MM X W X CM MR CPMM\nENPD 5.0\nGCAT SCHOTT\n\
+             FTYP 0 0 1 1 0 0 0\nXFLN 0\nYFLN 0\nFWGN 1\nWAVM 1 0.5875618 1\nPWAV 1\n",
+        );
+        for (j, f) in faces.iter().enumerate() {
+            txt += &format!("SURF {j}\n{f}");
+        }
+        let opt = lensbench_formats::zmx::LoadOptions {
+            catalog_dirs: vec![format!("{ROOT}/tests/glass").into()],
+            ..Default::default()
+        };
+        lensbench_formats::zmx::load_text_with(&txt, "twice.zmx".as_ref(), &opt).unwrap()
+    };
+    // 往路 / 復路 の半径（前の面、後ろの面）と、凹面鏡の 1 回目 / 2 回目
+    for (out, back, first, last) in [
+        ([6.0, 7.0], [11.0, 9.0], 8.0, 12.0),
+        ([11.0, 9.0], [6.0, 7.0], 12.0, 8.0),
+        ([6.0, 9.0], [11.0, 7.0], 12.0, 12.0),
+    ] {
+        let sc = scene::build(&system(out, back, first, last), &Options::default()).unwrap();
+        let glass: Vec<_> = (sc.solids.iter())
+            .filter(|s| s.kind == SolidKind::Glass)
+            .collect();
+        assert_eq!(glass.len(), 1);
+        let sd = glass[0];
+        assert_eq!([sd.front.surf, sd.back.surf], [2, 3]);
+        assert_eq!(
+            [sd.front.semi, sd.back.semi, sd.rim],
+            [11.0, 9.0, 11.0],
+            "{out:?} {back:?}"
+        );
+        let mirrors: Vec<_> = (sc.solids.iter())
+            .filter(|s| s.kind == SolidKind::Mirror)
+            .collect();
+        assert_eq!(mirrors.len(), 2);
+        let md = mirrors[0];
+        assert_eq!(
+            (md.front.surf, md.front.semi, md.back.semi, md.rim),
+            (4, 12.0, 12.0, 12.0)
+        );
+        // 裏の平面は、広げた縁より後ろ
+        let depth = |p: V3| dot(sub(p, md.front.frame.o), md.front.axis());
+        let gap = depth(md.back.point(0.0, 0.0)) - depth(md.front.point(0.0, 12.0)).max(0.0);
+        assert!((gap - 1.2).abs() < 1e-9, "{gap}");
+        // 2D の断面・3D の網・STEP の立体
+        let top = |pts: &[V3]| pts.iter().map(|p| p[1].abs()).fold(0.0, f64::max);
+        assert!((top(&scene::solid_section(sd, 48)) - 11.0).abs() < 1e-9);
+        assert!((top(&scene::solid_section(md, 48)) - 12.0).abs() < 1e-9);
+        let ms = mesh::meshes(&sc, &Options3D::default(), None);
+        for (name, r) in [(&sd.name, 11.0), (&md.name, 12.0)] {
+            let m = ms.iter().find(|m| m.name == *name).unwrap();
+            assert!((top(&m.pos) - r).abs() < 1e-9, "{name}");
+            assert!(closed_volume(m) > 0.0);
+        }
+        let mut b = Vec::new();
+        assert_eq!(
+            step::write_step(&mut b, &sc, &Default::default())
+                .unwrap()
+                .solids,
+            3
+        );
+        let t = String::from_utf8(b).unwrap();
+        check_step(&t);
+        for r in [11.0, 12.0] {
+            let rim = format!(",{})", step::real(r));
+            let side = |l: &str| l.contains("CYLINDRICAL_SURFACE") && l.contains(&rim);
+            assert!(t.lines().any(side), "{rim}");
+        }
+    }
+}
+
 /// 軸外放物面鏡は親の面の大きな円板でなく、切り出し（中心 off_axis・半径 semi の円）だけを描く。
 /// 2D の断面・3D の網・STEP のどれも、切り出しの中心から半径（と厚さ）の中に収まる
 #[test]

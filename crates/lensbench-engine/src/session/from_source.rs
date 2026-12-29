@@ -675,12 +675,13 @@ pub(crate) struct Fit {
 }
 
 /// 合わせた値が今の光源・カメラに合っていないときの注意（[`fit_check`] の `notes`。印が無い・プロジェクトでなければ
-/// 空）と、系 sys の厚みが負のガラス（[`glass_notes`]）・重なる玉や鏡（[`overlap_notes`]）と、光束が玉や鏡より太いときの注意。解析の結果の `warnings` に足す（CLI・Python・serve で同じ文）。判定できなければその誤りを注意に
+/// 空）と、系 sys の厚みが負のガラス（[`glass_notes`]）・重なる玉や鏡（[`overlap_notes`]）と、光束が玉や鏡より太い・鏡の縁の外で反射するときの注意。解析の結果の `warnings` に足す（CLI・Python・serve で同じ文）。判定できなければその誤りを注意に
 pub fn system_notes(fs: &FileSource, sys: &lensbench_core::System) -> Vec<String> {
     let mut out = fit(fs).notes;
     out.extend(glass_notes(sys));
     out.extend(overlap_notes(sys));
     out.extend(lensbench_analysis::footprint::overfill_note(sys));
+    out.extend(lensbench_analysis::footprint::spill_notes(sys));
     out
 }
 

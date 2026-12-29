@@ -10,6 +10,9 @@
 //! - 光線は面ごとの交点を結ぶ。けられた光線はけられた面まで、エラーの光線は止まった面の手前まで描く
 //!   （[`Options::whole_rays`] なら像面まで届く光線だけ）。
 
+use std::collections::hash_map::Entry;
+use std::collections::HashMap;
+
 use lensbench_core::elements::air_after;
 use lensbench_core::math::*;
 use lensbench_core::surface::{Aperture, Surface};
@@ -22,11 +25,13 @@ pub use unfold::{unfold_maps, Unfold};
 mod cut;
 mod face;
 mod free_order;
+mod same;
 mod section;
 use cut::{cut_face, cut_out};
 pub use face::{Face, Outline};
 #[doc(hidden)]
 pub use free_order::free_points;
+use same::{face_key, fill_split_halves, pair_key};
 pub use section::{face_section, face_section_xz, solid_section, solid_section_xz, solid_sections};
 
 /// 光線を並べる瞳の上の形
@@ -779,7 +784,7 @@ pub fn build(s: &System, opt: &Options) -> Result<Scene> {
             let rec = &t.rec[..t.rec.partition_point(|rs| rs.surf <= last)];
             // 直交する鏡の組は、光線ごとに本当に当たる順で描き直す（展開した図は面の順の写像で描くので、そのまま）
             let free = if opt.unfold {
-                std::collections::HashMap::new()
+                HashMap::new()
             } else {
                 free_points(s, rec, i)
             };
@@ -907,9 +912,9 @@ pub fn build(s: &System, opt: &Options) -> Result<Scene> {
         })
         .collect();
     let mut solids: Vec<Solid> = Vec::new();
-    let mut keys: Vec<Vec<i64>> = Vec::new();
+    // 立体の鍵 → solids の番号
+    let mut seen: HashMap<Vec<i64>, usize> = HashMap::new();
     let mut nl = 0;
-    let key_of = face_key;
     // 形を別に持つ立体（プリズム）の面は、玉・鏡としては描かない
     let drawn: Vec<usize> = s
         .solids
@@ -940,16 +945,6 @@ pub fn build(s: &System, opt: &Options) -> Result<Scene> {
                 cut = true;
             }
         }
-        let mut ka = key_of(&fa);
-        let mut kb = key_of(&fb);
-        if ka > kb {
-            std::mem::swap(&mut ka, &mut kb);
-        }
-        ka.extend(kb);
-        if keys.contains(&ka) {
-            continue;
-        }
-        keys.push(ka);
         // 外径は 2 面の半径と、玉の固定した機械半径（OpticStudio の Mech Semi-Dia）の大きい方。機械半径は親の頂点からの
         // 半径なので、軸外の切り出しには使わない（切り出しの中心のまわりに大きな輪ができる）
         let rim = if cut {
@@ -960,8 +955,6 @@ pub fn build(s: &System, opt: &Options) -> Result<Scene> {
         if rim <= 0.0 {
             continue;
         }
-        nl += 1;
-        let mat = medium_name(s, a);
         let poly = match (rect_corners(da, &fa), rect_corners(db, &fb)) {
             (Some(mut p), Some(q)) => {
                 p.extend(q);
@@ -969,6 +962,16 @@ pub fn build(s: &System, opt: &Options) -> Result<Scene> {
             }
             _ => None,
         };
+        // 同じ玉を 2 回通る（折り返しの往路と復路）なら 1 つだけ描き、大きさは大きい方
+        match seen.entry(pair_key(&fa, &fb)) {
+            Entry::Occupied(e) => {
+                solids[*e.get()].grow(&fa, &fb, rim, poly.as_ref());
+                continue;
+            }
+            Entry::Vacant(e) => e.insert(solids.len()),
+        };
+        nl += 1;
+        let mat = medium_name(s, a);
         solids.push(Solid {
             kind: SolidKind::Glass,
             name: format!(
@@ -984,8 +987,15 @@ pub fn build(s: &System, opt: &Options) -> Result<Scene> {
         });
     }
     fill_split_halves(s, &mut solids);
-    // 空気中の鏡
-    let mut nm = 0;
+    // 空気中の鏡。同じ鏡に 2 回当たるなら 1 つだけ描き、大きさは大きい方（穴と裏の向きは最初に当たったときのもの）
+    struct Hit {
+        face: Face,
+        hole: Option<([f64; 2], f64)>,
+        /// 光の来た側（局所の z の符号）
+        sgn: f64,
+    }
+    let mut hits: Vec<Hit> = Vec::new();
+    let mut at: HashMap<Vec<i64>, usize> = HashMap::new();
     for (i, &j) in active.iter().enumerate() {
         let d = &s.surfaces[j];
         if !d.is_mirror() || !air[j] || j == img || drawn.contains(&j) {
@@ -1001,10 +1011,17 @@ pub fn build(s: &System, opt: &Options) -> Result<Scene> {
             ),
             d,
         );
-        let semi = f.semi;
-        if semi <= 0.0 {
+        if f.semi <= 0.0 {
             continue;
         }
+        match at.entry(face_key(&f)) {
+            Entry::Occupied(e) => {
+                let h = &mut hits[*e.get()].face;
+                h.semi = h.semi.max(f.semi);
+                continue;
+            }
+            Entry::Vacant(e) => e.insert(hits.len()),
+        };
         // 穴（開口の最小の半径。中心は描く円の中心から）
         let hole = match d.ap {
             Aperture::Circular {
@@ -1017,11 +1034,6 @@ pub fn build(s: &System, opt: &Options) -> Result<Scene> {
             } if min > 0.0 => Some(([dx + hdx - f.off[0], dy + hdy - f.off[1]], min)),
             _ => None,
         };
-        let k = key_of(&f);
-        if keys.contains(&k) {
-            continue;
-        }
-        keys.push(k);
         // 光の来た側: 直前の面の頂点から見た向き
         let from = if i > 0 {
             f_out(active[i - 1]).expect("frame of an active surface").o
@@ -1030,6 +1042,10 @@ pub fn build(s: &System, opt: &Options) -> Result<Scene> {
         };
         let v = sub(f.frame.o, from);
         let sgn = if dot(v, f.axis()) < 0.0 { -1.0 } else { 1.0 };
+        hits.push(Hit { face: f, hole, sgn });
+    }
+    for (i, Hit { face: f, hole, sgn }) in hits.into_iter().enumerate() {
+        let (semi, j) = (f.semi, f.surf);
         let th = (semi / 10.0).max(1e-3);
         // 裏の面は、鏡の面（描く円の中）から厚さだけ離した、軸に直交する平面
         // （頂点を中心に描く面は頂点の z = 0 も含める。軸外の切り出しは頂点を含まない）
@@ -1056,10 +1072,12 @@ pub fn build(s: &System, opt: &Options) -> Result<Scene> {
             outline: f.outline,
             surf: j,
         };
-        nm += 1;
         solids.push(Solid {
             kind: SolidKind::Mirror,
-            name: format!("{} S{j}", unit_name(s, j, j).unwrap_or(&format!("M{nm}"))),
+            name: format!(
+                "{} S{j}",
+                unit_name(s, j, j).unwrap_or(&format!("M{}", i + 1))
+            ),
             material: "MIRROR".into(),
             front: f,
             back,
@@ -1221,95 +1239,10 @@ pub fn build(s: &System, opt: &Options) -> Result<Scene> {
     })
 }
 
-/// BS のキューブの反射側の口だけを通ると、入る面〜分ける面と分ける面〜反射側の出る面の立体は
-/// どちらもキューブの同じ半分（直角プリズム）になり、透過側の半分は面の並びに無い。続く 2 つの多面体の立体が
-/// ガラスの中の鏡の面（分ける面）を挟んで同じ形なら、後ろの方をその面で折り返した半分に替える
-/// （折り返した半分がもう描かれていれば替えない）。
-fn fill_split_halves(s: &System, solids: &mut [Solid]) {
-    let same = |a: &Poly, b: &Poly| {
-        let eps = 1e-9
-            * a.pts
-                .iter()
-                .flat_map(|p| p.iter())
-                .fold(1.0f64, |m, v| m.max(v.abs()));
-        a.pts.len() == b.pts.len()
-            && a.pts
-                .iter()
-                .all(|&p| b.pts.iter().any(|&q| norm(sub(p, q)) <= eps))
-    };
-    for i in 1..solids.len() {
-        let (prev, cur) = (&solids[i - 1], &solids[i]);
-        let j = cur.front.surf;
-        if prev.back.surf != j
-            || prev.kind != SolidKind::Glass
-            || cur.kind != SolidKind::Glass
-            || !s.surfaces[j].is_mirror()
-            || cur.front.c != 0.0
-        {
-            continue;
-        }
-        let (Some(pa), Some(pb)) = (&prev.poly, &cur.poly) else {
-            continue;
-        };
-        if !same(pa, pb) {
-            continue;
-        }
-        // 分ける面の平面で折り返す
-        let (o, n) = (cur.front.frame.o, cur.front.axis());
-        let refl = |p: V3| sub(p, scale(n, 2.0 * dot(sub(p, o), n)));
-        let pts: Vec<V3> = pb.pts.iter().map(|&p| refl(p)).collect();
-        let Some(m) = Poly::hull(&pts) else {
-            continue;
-        };
-        if solids
-            .iter()
-            .any(|sd| sd.poly.as_ref().is_some_and(|q| same(q, &m)))
-        {
-            continue;
-        }
-        solids[i].poly = Some(m);
-    }
-}
-
-/// 立体・面の重なりを見分ける鍵（頂点・軸の向き・曲率を 1e-6 で丸めたもの）
-fn face_key(f: &Face) -> Vec<i64> {
-    let q = |v: f64| (v * 1e6).round() as i64;
-    let mut k: Vec<i64> = f.frame.o.iter().map(|&v| q(v)).collect();
-    k.extend(f.axis().iter().map(|&v| q(v)));
-    k.push(q(f.c * 1e3));
-    k.push(q(f.cx * 1e3));
-    k.extend(f.off.iter().map(|&v| q(v)));
-    match f.outline {
-        Outline::Circle => {}
-        Outline::Ellipse(h) => k.extend([1, q(h[0]), q(h[1])]),
-        Outline::Rect(h) => k.extend([2, q(h[0]), q(h[1])]),
-    }
-    k
-}
-
 impl Face {
     /// 大域座標で d だけ平行に動かす
     pub fn shift(&mut self, d: V3) {
         self.frame.o = add(self.frame.o, d);
-    }
-}
-
-impl Solid {
-    /// 同じ位置・形の立体を見分ける鍵（前後の面を入れ替えても同じ）
-    pub fn key(&self) -> Vec<i64> {
-        let mut a = face_key(&self.front);
-        let mut b = face_key(&self.back);
-        if a > b {
-            std::mem::swap(&mut a, &mut b);
-        }
-        a.extend(b);
-        a.push((self.rim * 1e6).round() as i64);
-        // 形を別に持つ立体は、同じ面に置いた別の立体（六角柱の BS の 2 つの半分など）を頂点の重心で見分ける
-        if let Some(p) = &self.poly {
-            let c = p.pts.iter().fold([0.0; 3], |s, &q| add(s, q));
-            a.extend(c.map(|v| (v / p.pts.len().max(1) as f64 * 1e6).round() as i64));
-        }
-        a
     }
 }
 

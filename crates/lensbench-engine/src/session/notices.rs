@@ -9,30 +9,45 @@ use lensbench_project::light::{Sensor, Spectrum};
 use lensbench_project::notices::{surface_in, Notice, NoticesView, Target};
 use lensbench_project::{medium_text, MediumSpec, Project};
 
+/// 光束と部品の大きさの注意
+#[derive(Debug, Clone, Default)]
+pub(crate) struct BeamNotes {
+    /// 光束が玉や鏡より太く、光線の多くが届かない（[`lensbench_analysis::footprint::overfill_note`]）
+    overfill: Option<String>,
+    /// ミラーのクリア半径の外で反射する光がある（[`lensbench_analysis::footprint::spill_notes`]）
+    spill: Vec<String>,
+}
+
 impl Session {
-    /// 今の系の、光束が玉や鏡より太く光線の多くが届かないときの注意
-    /// （[`lensbench_analysis::footprint::overfill_note`]。系の版ごとに覚えて使い回す）
-    pub(crate) fn overfill(&self) -> Option<String> {
+    /// 今の系の、光束と部品の大きさの注意（系の版ごとに覚えて使い回す）
+    pub(crate) fn beam_notes(&self) -> BeamNotes {
         let rev = self.rev();
-        if let Some((r, n)) = &*self.overfill.lock_ok() {
+        if let Some((r, n)) = &*self.beam_notes.lock_ok() {
             if *r == rev {
                 return n.clone();
             }
         }
-        let sys = self.shown_system().ok()?;
-        let n = lensbench_analysis::footprint::overfill_note(&sys);
-        *self.overfill.lock_ok() = Some((rev, n.clone()));
+        let Ok(sys) = self.shown_system() else {
+            return BeamNotes::default();
+        };
+        let n = BeamNotes {
+            overfill: lensbench_analysis::footprint::overfill_note(&sys),
+            spill: lensbench_analysis::footprint::spill_notes(&sys),
+        };
+        *self.beam_notes.lock_ok() = Some((rev, n.clone()));
         n
     }
 
-    /// 解析の結果に足す、解析の外の注意（[`Session::fit`]・[`from_source::glass_notes`]・[`from_source::overlap_notes`]・[`Session::overfill`]）
+    /// 解析の結果に足す、解析の外の注意（[`Session::fit`]・[`from_source::glass_notes`]・[`from_source::overlap_notes`]・[`Session::beam_notes`]）
     pub(crate) fn system_notes(&self) -> Vec<String> {
         let mut out = self.fit().notes.clone();
         if let Ok(sys) = self.current_system() {
             out.extend(from_source::glass_notes(&sys));
             out.extend(from_source::overlap_notes(&sys));
         }
-        out.extend(self.overfill());
+        let beam = self.beam_notes();
+        out.extend(beam.overfill);
+        out.extend(beam.spill);
         out
     }
 }
@@ -57,7 +72,7 @@ fn headed(head: &str, msg: &str) -> String {
 }
 
 /// `notices` {}: 読み込んだ文書の注意の一覧（[`NoticesView`]）。並びは 合わせた値 → 動き → 光源 → 検出器 → 機構部品 →
-/// 代わりのモデルガラス → データの無い膜 → 厚みが負のガラス → 光束が玉より太い → マクロのソルブ → 読んだとき。同じ文は 1 つにまとめる。システムは変えない
+/// 代わりのモデルガラス → データの無い膜 → 厚みが負のガラス → 光束が玉より太い → ミラーの縁の外の光 → マクロのソルブ → 読んだとき。同じ文は 1 つにまとめる。システムは変えない
 pub(super) fn notices(sess: &Session, p: &Value) -> Result<Value, RpcErr> {
     known_keys(p, &[])?;
     let mut out = Vec::new();
@@ -161,9 +176,15 @@ pub(super) fn notices(sess: &Session, p: &Value) -> Result<Value, RpcErr> {
         out.push(notice("overlap", false, t, at));
     }
     // 光束が玉や鏡より太い（光線を一番止める面の要素を指す）
-    if let Some(t) = sess.overfill() {
+    let beam = sess.beam_notes();
+    if let Some(t) = beam.overfill {
         let at = placed(&t, &blocks).map(|id| Target::Block(id.into()));
         out.push(notice("overfill", false, t, at));
+    }
+    // ミラーの縁の外で反射する光がある（そのミラーを指す）
+    for t in beam.spill {
+        let at = placed(&t, &blocks).map(|id| Target::Block(id.into()));
+        out.push(notice("spill", false, t, at));
     }
     // 止まる・外したマクロのソルブ（値が書いた式のものでない）。読んだときでなく、今の系で見る
     let macros = sys.macro_warnings();

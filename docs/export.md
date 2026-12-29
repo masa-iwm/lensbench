@@ -21,7 +21,8 @@
     手元では `pip install -r tests/readback/requirements.txt` の後 `cargo build --profile ci -p lensbench-cli && pytest tests/readback`
   - 光線は `--fields`・`--waves`（番号の並び、`all` も可）・`--fan`（y・x・cross・grid・ring）・`--rays`・`--color`（field・wave・cfg）、描く範囲は `--first`・`--last`。
     デフォルトは 2D が y 扇 7 本、3D・STEP が主光線と瞳の縁の円周 12 本。
-    ガラスを挟む 2 面ごとに 1 つの立体（外径は 2 面の半径の大きい方）。ダブルパスで同じレンズを 2 回通っても 1 つだけ描く
+    ガラスを挟む 2 面ごとに 1 つの立体（外径は 2 面の半径の大きい方）。ダブルパスで同じレンズを 2 回通っても 1 つだけ描き、
+    面ごとの半径は大きい方にする（ミラーも）
     ミラー・物体面・像面・理想レンズの面は、楕円・矩形の開口と偏心した円の開口なら、その開口の形だけを描く（レンズは円のまま。
     2 面が同じ偏心した円の開口のレンズだけ、その円柱で描く）
   - 重ね描き: `--cfgs 1,2,3`（.zmx のコンフィグ、`all` も可）、`--states 名前,…`・`--beam-paths T,R,…`（プロジェクトの状態・

@@ -256,8 +256,8 @@ pub struct Session {
     read_cache: read_cache::ReadCache,
     /// 合わせた値の判定（[`Session::fit`]。serve の `fit_check` と解析の `warnings`）と、それを出した系の版（[`Session::rev`]）
     fit: Mutex<Option<(u64, Arc<from_source::Fit>)>>,
-    /// 光束が玉より太いときの注意（[`Session::overfill`]）と、それを出した系の版
-    overfill: Mutex<Option<(u64, Option<String>)>>,
+    /// 光束と部品の大きさの注意（[`Session::beam_notes`]）と、それを出した系の版
+    beam_notes: Mutex<Option<(u64, notices::BeamNotes)>>,
 }
 
 /// 場ごとの計算の既定。None の項目はプロセスの既定（入口が環境変数・登録で決めたもの）を使う。
@@ -354,7 +354,7 @@ impl Session {
             scope,
             read_cache: Default::default(),
             fit: Default::default(),
-            overfill: Default::default(),
+            beam_notes: Default::default(),
         }
     }
 

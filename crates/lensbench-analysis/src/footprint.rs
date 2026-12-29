@@ -292,3 +292,65 @@ pub fn overfill_note(s: &System) -> Option<String> {
         f = f + 1,
     ))
 }
+
+/// 注意を出す、クリア半径を超えた割合。丸めた半径や、縁で少しはみ出す収差では出さない
+const SPILL_OVER: f64 = 0.01;
+
+/// ミラーの、数で固定したクリア半径の外で反射する光線があるときの注意（英語、ミラーごとに 1 つ）。前後の媒質が同じミラーの
+/// クリア半径は光線を切らない（開口を付けたときだけ切る）ので、縁の外の光もスポット・MTF・波面に入る。主波長の、像面まで
+/// 届く光線で見て、いちばん外へ出る視野を言う。反射面を切らないプリズム（[`lensbench_core::Prescription::mirror_sets`]）は、
+/// クリア半径と開口の欄が無いので、大きさと `clip` を言う。クリア半径で切らない設定（`floating_clip` が切）の系と、追跡できない視野は見ない
+pub fn spill_notes(s: &System) -> Vec<String> {
+    let mirrors: Vec<usize> = (1..s.image())
+        .filter(|&k| {
+            let d = &s.surfaces[k];
+            let bare = matches!(d.ap, Aperture::None);
+            d.is_mirror() && !d.ignore && bare && !d.semi_auto && d.semi > 0.0
+        })
+        .collect();
+    if mirrors.is_empty() || !s.floating_clip {
+        return Vec::new();
+    }
+    let (px, py) = lensbench_core::opd::pupil_grid(OVERFILL_GRID);
+    // ミラーごとの、いちばん外の光線の半径と、その視野・はみ出す光線の数・届く光線の数
+    let mut worst = vec![(0.0f64, 0usize, 0usize, 0usize); mirrors.len()];
+    for f in 0..s.fields.len() {
+        let rec = RecSel::Surfs(&mirrors);
+        let Ok(t) = trace(s, f.into(), s.primary, &px, &py, true, rec) else {
+            continue;
+        };
+        let through: Vec<usize> = (0..px.len()).filter(|&i| t.ok(i)).collect();
+        for rs in &t.rec {
+            let Some(m) = mirrors.iter().position(|&k| k == rs.surf) else {
+                continue;
+            };
+            let semi = s.surfaces[rs.surf].semi;
+            let r = |i: &usize| {
+                let p = rs.entry(*i).xyz;
+                p[0].hypot(p[1])
+            };
+            let far = through.iter().map(r).fold(0.0, f64::max);
+            if far > worst[m].0 {
+                let out = through.iter().filter(|i| r(i) > semi).count();
+                worst[m] = (far, f, out, through.len());
+            }
+        }
+    }
+    (mirrors.iter().zip(worst))
+        .filter(|(&k, w)| w.0 > s.surfaces[k].semi * (1.0 + SPILL_OVER))
+        .map(|(&k, (far, f, out, all))| {
+            let pct = format!("{:.0}", (out as f64 / all as f64 * 100.0).max(1.0));
+            let semi = s.surfaces[k].semi;
+            if s.mirror_sets.iter().flatten().any(|&j| j == k) {
+                return format!(
+                    "{pct} % of the rays of field {f} at the primary wavelength reflect outside the prism face at surface {k} (out to {far:.4} mm from its vertex; the face reaches {semi:.4} mm) and still count in the results; the reflecting faces of a prism don't stop light unless clip is on, so make the prism larger, or turn clip on if its edges should stop light",
+                    f = f + 1,
+                );
+            }
+            format!(
+                "{pct} % of the rays of field {f} at the primary wavelength reflect outside the clear radius {semi:.4} mm of mirror surface {k} (out to {far:.4} mm) and still count in the results; a mirror's clear radius doesn't stop light, so give the mirror a larger radius, or an aperture if its edge should stop light",
+                f = f + 1,
+            )
+        })
+        .collect()
+}
