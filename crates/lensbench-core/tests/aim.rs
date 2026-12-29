@@ -3,7 +3,7 @@
 
 use std::path::PathBuf;
 
-use lensbench_core::system::Aiming;
+use lensbench_core::system::{Aiming, Launch};
 use lensbench_core::FieldSel;
 use lensbench_formats::zmx::{self, LoadOptions};
 
@@ -281,6 +281,131 @@ fn rays_stay_on_the_branch_of_the_pupil_centre() {
             assert!(far < 3.0, "{m} 波長 {w}: {far}");
             let part = ok.len() as f64 / px.len() as f64;
             assert!((0.88..0.92).contains(&part), "{m} 波長 {w}: {part}");
+        }
+    }
+}
+
+/// 面 i の .zmx の行（曲率 c・厚さ t・屈折率 n（1 は空気）・偶数次非球面の係数 a）
+fn surf(i: usize, c: f64, t: f64, n: f64, a: &[f64]) -> String {
+    let kind = if a.is_empty() { "STANDARD" } else { "EVENASPH" };
+    let mut s = format!("SURF {i}\n  TYPE {kind}\n  CURV {c}\n  DISZ {t}\n");
+    for (k, v) in a.iter().enumerate() {
+        s += &format!("  PARM {} {v}\n", k + 1);
+    }
+    if n > 1.0 {
+        s += &format!("  GLAS ___BLANK 1 0 {n} 50 0 0 0 0 0\n");
+    }
+    s
+}
+
+/// 瞳の中心の光線が、近軸の初期値からも視野の継続法でも解けない視野（面どうしが瞳の外で交わり、光路長が減って見える）でも、
+/// 折り返しの向こう側の光線を混ぜない。面 1 の点は瞳の座標と同じ向きに並ぶ
+#[test]
+fn rays_do_not_cross_the_fold_when_the_centre_is_hard_to_solve() {
+    let asph = [0.0, 1.7e-6, -2e-10, -7e-13, 1.7e-15];
+    let txt = [
+        "VERS 230101 0\nMODE SEQ\nFLOA\nRAIM 0 1 1 1 0 0 0 0 0 1\nFTYP 0 0 2 1 0 0 0\n\
+         XFLN 0 0\nYFLN 0 9\nWAVM 1 0.5876 1\nPWAV 1\n"
+            .to_string(),
+        surf(0, 0.0, 130.0, 1.0, &[]),
+        surf(1, 0.015, 6.5, 1.7, &[]),
+        surf(2, -0.0013, 7.0, 1.0, &[]),
+        surf(3, 0.022, 4.7, 1.77, &[]),
+        surf(4, 0.002, 22.0, 1.0, &asph),
+        surf(5, -0.0083, 4.3, 1.73, &[]),
+        surf(6, 0.0092, 14.0, 1.0, &[]),
+        surf(7, 0.0, 5.0, 1.0, &[]) + "  STOP\n  DIAM 12.5 1 0 0 1\n",
+        surf(8, 0.0, 0.0, 1.0, &[]),
+    ]
+    .concat();
+    let s = zmx::load_text_with(&txt, "fold.zmx".as_ref(), &LoadOptions::default()).unwrap();
+    assert_eq!(s.stop(), 7);
+    let (rx, ry) = s.stop_radius();
+    assert!((rx.abs() - 12.5).abs() < 1e-9, "{rx}");
+    let m = 6i32;
+    let at: Vec<(i32, i32)> = (-m..=m)
+        .flat_map(|i| (-m..=m).map(move |j| (i, j)))
+        .filter(|(i, j)| i * i + j * j <= m * m)
+        .collect();
+    let (px, py): (Vec<f64>, Vec<f64>) = (at.iter())
+        .map(|&(i, j)| (i as f64 / m as f64, j as f64 / m as f64))
+        .unzip();
+    let x: Vec<f64> = px.iter().map(|p| p * rx).collect();
+    let y: Vec<f64> = py.iter().map(|p| p * ry).collect();
+    for fi in 0..2 {
+        let f = FieldSel::Index(fi);
+        let (hx, hy) = s.hxhy(fi);
+        let spec = s.object_spec(hx, hy).unwrap();
+        let all = s.try_trace(f, &px, &py, None, Some(1), false).unwrap();
+        // 絞りの面の座標で直接渡しても同じ
+        let stop = Launch::Stop { spec, x: &x, y: &y };
+        let direct = s.trace_launch(&stop, s.primary, Some(1), false);
+        for (way, t) in [("瞳座標", &all), ("絞りの座標", &direct)] {
+            let hit: std::collections::HashMap<_, _> = (at.iter().copied())
+                .zip(t.rays.iter().map(|r| {
+                    assert!(r.status.surf().is_none(), "{way} 視野 {fi}: {:?}", r.status);
+                    r.xyz
+                }))
+                .collect();
+            let mut n = 0;
+            for (&(i, j), a) in &hit {
+                if let (Some(b), Some(c)) = (hit.get(&(i + 1, j)), hit.get(&(i, j + 1))) {
+                    let area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+                    assert!(area > 0.0, "{way} 視野 {fi} 瞳 ({i}, {j})/{m}: {area}");
+                    n += 1;
+                }
+            }
+            assert!(n > 80, "{way} 視野 {fi}: {n}");
+        }
+    }
+}
+
+/// 瞳の中心に光が届かず、近軸の入射瞳の中心の光線が初めから折り返しの向こう側にある視野: 絞りの面の座標で直接渡しても、
+/// 向こう側の光線を返さない。通る光線は、瞳座標で追ったときと同じ光線
+#[test]
+fn stop_points_do_not_take_the_far_side_when_the_centre_is_dark() {
+    let txt = [
+        "VERS 230101 0\nMODE SEQ\nFLOA\nRAIM 0 1 1 1 0 0 0 0 0 1\nFTYP 0 0 1 1 0 0 0\n\
+         XFLN 0\nYFLN 27.3\nWAVM 1 0.5893 1\nPWAV 1\n"
+            .to_string(),
+        "SURF 0\n  TYPE STANDARD\n  CURV 0\n  DISZ INFINITY\n".to_string(),
+        surf(1, 0.0195, 9.0, 1.62, &[]),
+        surf(2, 0.0067, 1.0, 1.0, &[]),
+        surf(3, 0.0076, 8.0, 1.62, &[]),
+        surf(4, -0.0065, 5.7, 1.0, &[]),
+        surf(5, -0.0174, 9.0, 1.69, &[]),
+        surf(6, -0.0327, 5.0, 1.6, &[]),
+        surf(7, 0.0254, 6.5, 1.0, &[]),
+        surf(8, 0.0, 5.0, 1.0, &[]) + "  STOP\n  DIAM 18 1 0 0 1\n",
+        surf(9, 0.0, 0.0, 1.0, &[]),
+    ]
+    .concat();
+    let s = zmx::load_text_with(&txt, "dark.zmx".as_ref(), &LoadOptions::default()).unwrap();
+    let (rx, ry) = s.stop_radius();
+    let m = 6i32;
+    let (px, py): (Vec<f64>, Vec<f64>) = (-m..=m)
+        .flat_map(|i| (-m..=m).map(move |j| (i, j)))
+        .filter(|(i, j)| i * i + j * j <= m * m)
+        .map(|(i, j)| (i as f64 / m as f64, j as f64 / m as f64))
+        .unzip();
+    let x: Vec<f64> = px.iter().map(|p| p * rx).collect();
+    let y: Vec<f64> = py.iter().map(|p| p * ry).collect();
+    let all = s
+        .try_trace(FieldSel::Index(0), &px, &py, None, Some(1), false)
+        .unwrap();
+    let (hx, hy) = s.hxhy(0);
+    let spec = s.object_spec(hx, hy).unwrap();
+    let stop = Launch::Stop { spec, x: &x, y: &y };
+    let direct = s.trace_launch(&stop, s.primary, Some(1), false);
+    let c = px.iter().zip(&py).position(|(a, b)| *a == 0.0 && *b == 0.0);
+    let ok = |r: &lensbench_core::trace::RayOut| r.status.surf().is_none();
+    assert!(!ok(&all.rays[c.unwrap()]), "瞳の中心に光が届く系になった");
+    let n = all.rays.iter().filter(|r| ok(r)).count();
+    assert!(n > 10, "{n}");
+    for (i, (a, b)) in all.rays.iter().zip(&direct.rays).enumerate() {
+        if ok(b) {
+            let d = (a.xyz[0] - b.xyz[0]).hypot(a.xyz[1] - b.xyz[1]);
+            assert!(ok(a) && d < 1e-6, "瞳 ({}, {}): {d}", px[i], py[i]);
         }
     }
 }

@@ -69,6 +69,12 @@ impl StartGeom {
         StartGeom { o1, r0, z, kind }
     }
 
+    /// 座標の向きが、光線に垂直な面で見て軸上と逆か。90° を超える視野（後ろから来る平行光）を入射瞳の面の座標で表すと、
+    /// 面を裏から見ることになる
+    pub(super) fn mirrored(&self) -> bool {
+        matches!(self.kind, StartKind::Dir(d) if dot(d, col(&self.r0, 2)) < 0.0)
+    }
+
     #[inline]
     pub(super) fn ray(&self, ex: f64, ey: f64) -> (V3, V3) {
         let (o1, r0) = (self.o1, &self.r0);

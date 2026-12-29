@@ -83,6 +83,14 @@ fn aim_key(spec: ObjSpec) -> [u64; 3] {
     }
 }
 
+/// 物体 spec と同じ種類の、軸上の物点
+fn on_axis(spec: ObjSpec) -> ObjSpec {
+    match spec {
+        ObjSpec::Dir(_) => ObjSpec::Dir([0.0, 0.0, 1.0]),
+        ObjSpec::Point(_) => ObjSpec::Point([0.0; 2]),
+    }
+}
+
 /// 光線の記録 rec（追う面ごと）で、光路長が面ごとに減らないか（光線の向きに進む）。光線の向きを変えない面 straight
 /// （座標ブレーク・ダミー面、[`batch::Plan::straight`]）は見ない: 平面なので、隣の面のサグの深い所では、正しい光線でも
 /// 行って戻る
@@ -130,7 +138,7 @@ impl System {
         let plan = batch::Plan::new(self, fr, w, s, false);
         let r0 = fr.obj.r;
         let geom = StartGeom::with(self, spec, true);
-        let start = |v: [f64; 2]| -> (V3, V3) {
+        let start_of = |spec: ObjSpec, geom: &StartGeom, v: [f64; 2]| -> (V3, V3) {
             match spec {
                 ObjSpec::Dir(_) => geom.ray(v[0], v[1]),
                 ObjSpec::Point(pt) => {
@@ -140,14 +148,15 @@ impl System {
                 }
             }
         };
-        let at_stop = |v: [f64; 2]| -> [f64; 2] {
-            let (p, k) = start(v);
+        let start = |v: [f64; 2]| start_of(spec, &geom, v);
+        let hit = |(p, k): (V3, V3)| -> [f64; 2] {
             let r = batch::trace_one_plain(&plan, p, k);
             if r.status.surf().is_some() {
                 return [f64::NAN; 2];
             }
             [r.xyz[0], r.xyz[1]]
         };
+        let at_stop = |v: [f64; 2]| hit(start(v));
         let h = match spec {
             ObjSpec::Point(_) => AIM_STEP,
             ObjSpec::Dir(_) => AIM_STEP * (self.paraxial().epd / 2.0).max(1.0),
@@ -171,26 +180,61 @@ impl System {
         let rs = self.stop_radius();
         let len = self.aim_len();
         let lim = |t: [f64; 2]| AIM_TOL * aim_scale(t, rs, len);
+        let slope = |k: V3| {
+            let k = mtv(&r0, k);
+            [k[0] / k[2], k[1] / k[2]]
+        };
         // 絞りの中心を通る光線を解き、その点のヤコビアンで光線ごとの初期値を作る
-        let v0 = match spec {
+        let pupil = |spec: ObjSpec| match spec {
             ObjSpec::Dir(_) => [0.0, 0.0],
             ObjSpec::Point(_) => {
                 let (_, k) = self.start_ray(spec, 0.0, 0.0);
-                let kk = mtv(&r0, k);
-                [kk[0] / kk[2], kk[1] / kk[2]]
+                slope(k)
             }
         };
+        let v0 = pupil(spec);
         let [c] = nw.solve_lanes(
             |v: &[[f64; 2]; 1]| [at_stop(v[0])],
             [v0],
             [[0.0; 2]],
             [lim([0.0; 2])],
         );
-        let vc = c.v;
+        // 解けなければ、瞳座標で追うときの瞳の中心の光線を使う。それも解けなければ、近軸の入射瞳の中心の光線から始める
+        let from_pupil = || -> Option<[f64; 2]> {
+            let (mut ex, mut ey, mut fail) = ([0.0], [0.0], [false]);
+            let o = [0.0];
+            self.aim(spec, &o, &o, &mut ex, &mut ey, &mut fail, w);
+            let (p, k) = StartGeom::new(self, spec).ray(ex[0], ey[0]);
+            let v = match spec {
+                ObjSpec::Dir(_) => geom.coords(mtv(&r0, sub(p, fr.obj.o))),
+                ObjSpec::Point(_) => slope(k),
+            };
+            // 絞りまで届かなかった光線は fail にならない
+            (!fail[0] && at_stop(v)[0].is_finite()).then_some(v)
+        };
+        let solved = if c.err() <= AIM_FAIL * aim_scale([0.0; 2], rs, len) {
+            Some(c.v)
+        } else {
+            from_pupil()
+        };
+        let vc = solved.unwrap_or(v0);
+        let qc = solved.map_or_else(|| at_stop(v0), |_| [0.0; 2]);
         let jc = jac(vc, at_stop(vc));
-        let branch = Branch::new(at_stop, vc, h);
+        // 瞳の中心に光が届かない視野では、軸上の像の向きで見分ける。近軸の入射瞳の中心の光線（vc）が、初めから折り返しの
+        // 向こう側にあることもある
+        let upright = || {
+            let axis = on_axis(spec);
+            let g = StartGeom::with(self, axis, true);
+            let va = pupil(axis);
+            let q = |v: [f64; 2]| hit(start_of(axis, &g, [va[0] + v[0], va[1] + v[1]]));
+            Branch::upright(q, h, geom.mirrored())
+        };
+        let branch = match Branch::new(at_stop, vc, h) {
+            b if b.known() && (solved.is_some() || b.same_side(&upright())) => b,
+            _ => upright(),
+        };
         let guess = |t: [f64; 2]| -> [f64; 2] {
-            let d = solve2(jc, t);
+            let d = solve2(jc, [t[0] - qc[0], t[1] - qc[1]]);
             if d[0].is_finite() && d[1].is_finite() {
                 [vc[0] + d[0], vc[1] + d[1]]
             } else {
@@ -212,8 +256,8 @@ impl System {
             if s.err() <= AIM_FAIL * aim_scale(t, rs, len) && branch.holds(at_stop, &a) {
                 return (start(s.v), false);
             }
-            // 絞りの中心の光線から目標を少しずつ動かして解き直す
-            let v = branch.follow(at_stop, vc, [[0.0; 2], t], lim(t), 1.0 / 8.0, FRONT_DT_MIN);
+            // 中心の光線から目標を少しずつ動かして解き直す
+            let v = branch.follow(at_stop, vc, [qc, t], lim(t), 1.0 / 8.0, FRONT_DT_MIN);
             (start(v.unwrap_or(s.v)), v.is_none())
         };
         let one = |i: usize| -> ((V3, V3), bool) {
@@ -425,31 +469,51 @@ impl System {
         let behind = matches!(spec, ObjSpec::Dir(d) if d[2] < 0.0) || super::launch::is_steep(spec);
         // 絞りの円の外に届いたときと、途中で逆向きに進んで届いたときは、でたらめな道で届いただけのことがある（どの光線も
         // そこから解けない）ので、主光線がそこから解けるかを確かめる
-        let solved_center = std::cell::Cell::new([0.0; 2]);
-        let from_paraxial = || {
+        let forward = |v: [f64; 2]| {
+            let (p, k) = geom.ray(v[0], v[1]);
+            let mut rec = vec![trace::RecEntry::NAN; plan.straight().count()];
+            batch::trace_one(&plan, p, k, Some(&mut rec));
+            runs_forward(&rec, plan.straight())
+        };
+        // 解ければ、その座標（近軸の初期値からずらさずに使えるとき。ずらす量ではなく、枝の基準の点）
+        let from_paraxial = || -> Option<[f64; 2]> {
             let q = at_stop([0.0, 0.0]);
             if !(q[0].is_finite() && q[1].is_finite()) {
-                return false;
+                return None;
             }
-            if (q[0] / rx).hypot(q[1] / ry) <= 1.0 {
-                let (p, k) = geom.ray(0.0, 0.0);
-                let mut rec = vec![trace::RecEntry::NAN; plan.straight().count()];
-                batch::trace_one(&plan, p, k, Some(&mut rec));
-                if runs_forward(&rec, plan.straight()) {
-                    return true;
-                }
+            if (q[0] / rx).hypot(q[1] / ry) <= 1.0 && forward([0.0; 2]) {
+                return Some([0.0; 2]);
             }
             let c = one(
                 AimStart::new([0.0; 2], [0.0; 2], None, [0.0; 2]),
                 Line::Full,
             );
-            solved_center.set(c.v);
-            !c.failed(fail_tol) && !c.missed()
+            (!c.failed(fail_tol) && !c.missed()).then_some(c.v)
         };
-        let shift = if !behind && from_paraxial() {
+        // 軸上の物点の瞳の中心での、絞りの像の向き。瞳の中心が解けない視野で、向こう側の光線を見分ける
+        let upright = || {
+            let g = StartGeom::new(self, on_axis(spec));
+            let q = |v: [f64; 2]| -> [f64; 2] {
+                let (p, k) = g.ray(v[0], v[1]);
+                let r = batch::trace_one_plain(&plan, p, k);
+                [r.xyz[0], r.xyz[1]]
+            };
+            Branch::upright(q, h, geom.mirrored())
+        };
+        // 視野の継続法も途切れたとき: 近軸の入射瞳の中心の光線が裏返らずに絞りに届いていれば、そこから絞りの中心まで、
+        // 裏返さずにたどる
+        let walk = || -> Option<[f64; 2]> {
+            let b = Branch::new(at_stop, [0.0; 2], h);
+            if behind || !b.known() || !b.same_side(&upright()) {
+                return None;
+            }
+            b.walk(at_stop, lim)
+        };
+        let center = if behind { None } else { from_paraxial() };
+        let shift = if center.is_some() {
             None
         } else {
-            self.aim_chief_continuation(spec, w)
+            self.aim_chief_continuation(spec, w).or_else(walk)
         };
         if let Some(c) = shift {
             ex.iter_mut().for_each(|v| *v += c[0]);
@@ -457,7 +521,10 @@ impl System {
         }
         let sh = shift.unwrap_or([0.0, 0.0]);
         // 瞳の中心とつながらない別の光線に着いた光線は、解けなかったものとして解き直す
-        let branch = Branch::new(at_stop, shift.unwrap_or(solved_center.get()), h);
+        let branch = (shift.or(center))
+            .map(|c| Branch::new(at_stop, c, h))
+            .filter(Branch::known)
+            .unwrap_or_else(upright);
         // 光線は互いに独立なので、本数が多ければ並列に（組は入力の順に固定、スレッド数によらず同じビット）
         // 光線 i の初期状態 init(i) から解き、(v, 解けなかったか, 絞りに届かなかったか) を返す
         let res = |a: &AimSol| {

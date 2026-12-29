@@ -84,11 +84,11 @@ const PATH_DEPTH: u32 = 7;
 /// 目標を連続に動かして着く光線だけを、その瞳の点の光線とする
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Branch {
-    /// 瞳の中心の光線の座標と、その絞りの点・∂q/∂v（行優先）
+    /// 瞳の中心の光線の座標と、その絞りの点・∂q/∂v（行優先）。瞳の中心が解けていなければ NaN で、そこからの線分は見ない
     c: [f64; 2],
     qc: [f64; 2],
     jc: [f64; 4],
-    /// jc の行列式（求まらなければ NaN で、どの光線も調べない）
+    /// この枝の行列式の符号（jc の行列式）
     det: f64,
     /// 差分の刻み
     h: f64,
@@ -102,14 +102,41 @@ impl Branch {
         Branch { c, qc, jc, det, h }
     }
 
+    /// 瞳の中心の光線が解けないときの枝: 絞りの像の向き（行列式の符号）が、軸上の物点の瞳の中心の写像 axis と同じ光線を採る。
+    /// 中心までの線分では確かめられない。flip は、光線の座標の向きが軸上と逆か（`StartGeom::mirrored`）
+    pub(crate) fn upright(axis: impl Fn([f64; 2]) -> [f64; 2], h: f64, flip: bool) -> Branch {
+        let b = Branch::new(axis, [0.0; 2], h);
+        Branch {
+            c: [f64::NAN; 2],
+            det: if flip { -b.det } else { b.det },
+            ..b
+        }
+    }
+
+    /// 行列式が求まっているか。求まらない枝では、どの光線も見分けられない
+    pub(crate) fn known(&self) -> bool {
+        self.det != 0.0 && self.det.is_finite()
+    }
+
+    /// b と絞りの像の向きが同じか（どちらかの向きが求まらなければ、同じとみなす）
+    pub(crate) fn same_side(&self, b: &Branch) -> bool {
+        !(self.det * b.det < 0.0)
+    }
+
+    /// 中心 c の光線から、絞りの中心を通るこの枝の光線の座標まで [`Self::follow`] でたどる
+    pub(crate) fn walk(&self, q: impl Fn([f64; 2]) -> [f64; 2], tol: f64) -> Option<[f64; 2]> {
+        self.follow(q, self.c, [self.qc, [0.0; 2]], tol, 1.0 / 16.0, 1e-4)
+    }
+
     /// 解けた光線 a がこの枝にあるか。折り返しを 1 回越えると像が裏返り、行列式の符号が変わる。2 回越えると元の符号に
     /// 戻るが、そこへ飛ぶ 1 歩では残差が縮まない。初めの点がこの枝にあると分かっていない光線（近軸の初期値）は、
     /// 初めから向こう側にいることもあるので、瞳の中心とつながることも確かめる
     pub(crate) fn holds(&self, q: impl Fn([f64; 2]) -> [f64; 2], a: &AimSol) -> bool {
-        if !(self.det != 0.0 && self.det.is_finite()) {
+        if !self.known() {
             return true;
         }
-        a.steady && !(a.det * self.det < 0.0) && (a.sure || self.mild(a) || self.joined(&q, a.v))
+        let near = || a.sure || self.c[0].is_nan() || self.mild(a) || self.joined(&q, a.v);
+        a.steady && !(a.det * self.det < 0.0) && near()
     }
 
     /// 瞳の中心の 1 次の写像からのずれが小さい（位置で [`MILD`] 以内、行列式で 2 倍以内）か。途中で折り返した光線が、
