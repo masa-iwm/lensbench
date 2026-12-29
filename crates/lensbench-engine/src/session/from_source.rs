@@ -319,7 +319,7 @@ fn fit_camera_noted(fs: &FileSource, p: &Value) -> Result<(Value, Vec<String>), 
     let mut added = 0.0;
     let mut added_ids = Vec::new();
     // 前に足した板（カメラのすぐ前に続く、id が「カメラの id」_種類 の玉と、その後ろの空気「カメラの id」_種類_air）は、
-    // 合わせ直すとき今の品の板に置き換える（品を替えたら板も替わる）。j0..k が前の板、removed は系に入っていた長さ
+    // 合わせ直すとき今の品の板に置き換える（品を替えたら板も替わる）。j0..j1 が前の板、removed は系に入っていた長さ
     // （玉の最後の面の厚さは系に入らないので数えない）
     let is_plate = |b: &Value| {
         let ty = b.get("type").and_then(Value::as_str);
@@ -334,11 +334,23 @@ fn fit_camera_noted(fs: &FileSource, p: &Value) -> Result<(Value, Vec<String>), 
                 ["cover", "ircf", "olpf", "protect"].contains(&kind) && ty == Some(want)
             })
     };
-    let mut j0 = k;
-    while want_window && j0 > 0 && is_plate(&blocks[j0 - 1]) {
-        j0 -= 1;
+    // 名前の無い空気は、板の間と板の後ろにあってもよい（GUI は、開くときに要素の間へ厚さ 0 の空気を入れる）。
+    // カメラとの間の空気 j1..k は残す
+    let unnamed_air = |b: &Value| b["type"] == "air" && id_of(b).is_none();
+    let (mut j0, mut j1) = (k, k);
+    let mut at = k;
+    while want_window && at > 0 {
+        at -= 1;
+        if is_plate(&blocks[at]) {
+            if j0 == k {
+                j1 = at + 1;
+            }
+            j0 = at;
+        } else if !unnamed_air(&blocks[at]) {
+            break;
+        }
     }
-    let removed: f64 = blocks[j0..k]
+    let removed: f64 = blocks[j0..j1]
         .iter()
         .map(|b| match b["source"]["surfaces"].as_array() {
             Some(s) => s[..s.len().saturating_sub(1)]
@@ -349,7 +361,7 @@ fn fit_camera_noted(fs: &FileSource, p: &Value) -> Result<(Value, Vec<String>), 
         })
         .sum();
     if want_window {
-        new.drain(j0..k);
+        new.drain(j0..j1);
         // 前の板を外した文書（足す板の名前が、並びの外のブロックとも重ならないか見る）
         let rest = serde_json::to_value(with_list(&new)?.blocks)
             .map_err(|e| RpcErr::app(e.to_string()))?;
@@ -440,7 +452,16 @@ fn fit_camera_noted(fs: &FileSource, p: &Value) -> Result<(Value, Vec<String>), 
             .collect::<Result<_, _>>()
             .map_err(|e| RpcErr::app(e.to_string()))?
     };
-    let mut new = new;
+    // 違いが名前の無い厚さ 0 の空気だけなら、変わっていない
+    let solid = |v: &[Value]| -> Vec<Value> {
+        let zero = |b: &Value| unnamed_air(b) && b["t"].as_f64().unwrap_or(0.0) == 0.0;
+        v.iter().filter(|b| !zero(b)).cloned().collect()
+    };
+    let mut new = if solid(&new) == solid(&blocks) {
+        blocks.clone()
+    } else {
+        new
+    };
     // 最上位の i 番目のブロックの空気の厚さ
     let air = |i: usize, what: &str| -> Result<f64, RpcErr> {
         match blocks.get(i) {

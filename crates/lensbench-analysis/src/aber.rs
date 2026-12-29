@@ -198,11 +198,13 @@ pub fn lateral_color(s: &System, field: FieldSel, w: usize) -> Result<(f64, f64)
 }
 
 /// 波長 lam [µm] の近軸焦点の、主波長の近軸焦点からのずれ [レンズ単位]（色の焦点ずれ。像面の位置に対する近軸の後側焦点の
-/// ずれ: 演算子 LONA の帯 0 の差、AXCL と同じ）
+/// ずれで、光の進む向きに正。鏡が偶数枚なら演算子 LONA の帯 0 の差、AXCL と同じ）
 pub fn focal_shift(s: &System, lam: f64) -> Result<f64> {
     let base = lensbench_core::seidel::longitudinal(s, s.primary, 0.0)?;
     let (d, w) = s.with_wavelength(lam)?;
-    Ok(lensbench_core::seidel::longitudinal(&d, w, 0.0)? - base)
+    let shift = lensbench_core::seidel::longitudinal(&d, w, 0.0)? - base;
+    // LONA は像面の局所の z で測る（主波長の差 0 は −0 にしない）
+    Ok(shift * s.light_into(s.image()) + 0.0)
 }
 
 /// アフォーカル像空間の系の色の焦点ずれ [視度]: 波長 lam [µm] と主波長の近軸の焦点の、像面からの距離 z [m] の逆数の差
@@ -214,8 +216,8 @@ pub fn focal_shift_diopters(s: &System, lam: f64) -> Result<f64> {
 }
 
 /// アフォーカル像空間の系の縦収差 [視度]: 波長 w の軸上の光線（瞳の高さ zone、0 は近軸周辺光線）が光軸を横切る点の、
-/// 像面の頂点からの距離 z [m] の逆数（OpticStudio のアフォーカルの Longitudinal Aberration）。z を経ずに逆数を求めるので、
-/// 光軸と平行に出る光（焦点が無限遠）は 0 視度
+/// 像面の頂点からの距離 z [m] の逆数（OpticStudio のアフォーカルの Longitudinal Aberration）。像面湾曲と同じく光の進む
+/// 向きに正（像面の前の虚の焦点は負）。z を経ずに逆数を求めるので、光軸と平行に出る光（焦点が無限遠）は 0 視度
 pub fn longitudinal_diopters(s: &System, w: usize, zone: f64) -> Result<f64> {
     if zone == 0.0 {
         return paraxial_diopters(s, w);
@@ -242,7 +244,8 @@ pub fn longitudinal_diopters(s: &System, w: usize, zone: f64) -> Result<f64> {
             w + 1
         );
     }
-    Ok(d + 0.0)
+    // 光線は像面の局所の z で測っている
+    Ok(d * s.light_into(s.image()) + 0.0)
 }
 
 /// 波長 w の近軸周辺光線（LONA の帯 0 と同じ光線）の焦点の、像面からの距離 [m] の逆数 −u / y [視度]

@@ -6,7 +6,8 @@
 ## 次の版（v0.30.0 の後）
 
 - **歪曲の理想の像高の設定**: `field-curvature` の設定 `distortion`（`f-tan`・`f-theta`）は `projection`（`tan`・`theta`・`equisolid`・`stereographic`・`sin`。
-  省くとシステムの設定）になった（CLI は `--distortion f-theta` を `--projection theta` に）。結果の `distortion_kind` は `projection`
+  省くとシステムの設定）になった（CLI は `--distortion f-theta` を `--projection theta` に、Python の `System.field_curvature` は
+  `distortion="f-theta"` を `projection="theta"` に）。結果の `distortion_kind` は `projection` になった。
   像が理想と反対側に、理想の長さを超えて出るシステムでは、f θ の歪曲 % の符号が前と変わる（f tan θ と同じく、理想より長ければ正）
 - **メリットファンクションの `distortion` の項**: 校正した f-θ 歪曲（DISC）のキー `ftheta` は `calibrated_ftheta` になった
 - Rust の `seidel::distortion_point`・`distortion_ref`・`distortion_at`・`distortion_max`・`grid_field` は、2 番目の引数に射影方式 `&Projection` を取る

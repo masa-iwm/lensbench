@@ -26,7 +26,9 @@
 ### 変更履歴
 
 - **7.0**: 互換を壊す変更（非推奨の期間を置かずに変えた）。`System.mtf_focus`・`System.rms`（`vs="focus"`）の返り値の `dz` と、`System.color_focus` の `shift`・
-  `best_focus` は、光の進む向きに正になった（ミラーが奇数枚のシステムだけ符号が逆になる。[壊れる変更](changes.md)）
+  `best_focus` は、光の進む向きに正になった（ミラーが奇数枚のシステムだけ符号が逆になる。[壊れる変更](changes.md)）。`System.field_curvature` の引数
+  `distortion`（`"f-tan"`・`"f-theta"`）は `projection`（`"tan"`・`"theta"` など）に、返り値の `distortion_kind` は `projection` に名前を変えた。
+  足したもの: `System.projection`（射影方式）と、`System.grid_distortion`・`System.camera_correction` の引数 `projection`
 - **6.2**: 足したもの: `lensbench.chart_image` の図 `"iso-12233-style"`・`"cipa-style"`・`"sine-star"`・`"slanted-star"`。変えたもの: `System.image_sim` で省いた `field_height` を、画像の角が最大の
   視野に届く高さに（正方形の画像では同じ）
 - **6.1**: 足したもの: `lensbench.chart_image(name, height=None)`（イメージシミュレーションの元画像の組み込みの図を配列に）、

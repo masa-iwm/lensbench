@@ -473,6 +473,45 @@ fn fit_camera_adds_the_cover_glass_and_sets_the_flange_back() {
     assert!((air - (17.526 - 0.5 / nb)).abs() < 1e-9, "{air}");
 }
 
+/// 足した板とカメラの間に名前の無い空気があっても、合わせ直せる。GUI は、保存した文書を開くときに要素の間へ厚さ 0 の空気を
+/// 入れる（直す前は「板の名前がほかで使われている」と断った）
+#[test]
+fn fit_camera_refits_with_an_air_between_the_plate_and_the_camera() {
+    let sv = Session::new();
+    open_glass(&sv, camera_project());
+    let v = call(&sv, "fit_camera", json!({"mount": "L"}));
+    call(&sv, "doc_edit", json!({"ops": v["ops"]}));
+    for t in [0.0, 0.25] {
+        let mut p = call(&sv, "doc_get", json!({}))["project"].clone();
+        let list = p["blocks"].as_array_mut().unwrap();
+        let end = list.len() - 1;
+        if list[end - 1]["type"] == "air" {
+            list.remove(end - 1);
+        }
+        let end = list.len() - 1;
+        list.insert(end, json!({"type": "air", "t": t}));
+        let sv = Session::new();
+        open_glass(&sv, p);
+        let ok = call(&sv, "fit_check", json!({}))["checks"][0]["ok"].clone();
+        assert_eq!(ok, json!(t == 0.0));
+        let v = call(&sv, "fit_camera", json!({"mount": "L"}));
+        assert_eq!(v["window"], json!(["cam_cover"]), "{v}");
+        assert_eq!(edits(&v).is_empty(), t == 0.0, "{v}");
+        call(&sv, "doc_edit", json!({"ops": v["ops"]}));
+        let b = blocks(&sv);
+        let air = |b: &Value| b["t"].as_f64().unwrap();
+        // 板の後ろの空気は残り、マウントの後の空気でフランジバックに合う
+        assert!((air(&b[b.len() - 2]) - t).abs() < 1e-12);
+        let front = air(&b[b.len() - 4]);
+        assert!(
+            (front + 0.5 / bk7(&sv) + t - 17.526).abs() < 1e-9,
+            "{front}"
+        );
+        let v = call(&sv, "fit_check", json!({}));
+        assert_eq!(v["checks"][0]["ok"], true, "{v}");
+    }
+}
+
 /// BS の口の先のカメラにも合わせる（経路の光が終わる口の並びの中で、板を足し、マウントの後の空気を変える）
 #[test]
 fn fit_camera_works_at_the_end_of_a_splitter_port() {

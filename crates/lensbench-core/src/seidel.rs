@@ -225,13 +225,15 @@ pub fn chromatic(s: &System, w: usize, short: usize, long: usize) -> Result<Vec<
 }
 
 /// 軸上の光線が光軸を横切る点の、像面の頂点からの距離 [レンズ単位]（波長 w）。zone 0 は近軸周辺光線（主波長の入射瞳の縁を
-/// 通す）、zone > 0 は正規化瞳座標 (0, zone) の実光線。OpticStudio の LONA（26.1 で実測）
+/// 通す）、zone > 0 は正規化瞳座標 (0, zone) の実光線。どちらも像面の局所の z で測る（鏡が奇数枚なら、光の進む向きと逆が正）。
+/// OpticStudio の LONA（26.1 で実測。鏡が奇数枚の系は測っていない）
 pub fn longitudinal(s: &System, w: usize, zone: f64) -> Result<f64> {
     let img = s.image();
     let v = if zone == 0.0 {
         let p = s.paraxial();
         let (ym, um) = s.ptrace(p.marginal.0[1], p.marginal.1[0], w, None);
-        -ym[img] / um[img - 1]
+        // 近軸量は光の進む向きの長さ
+        -ym[img] / um[img - 1] * s.light_into(img)
     } else {
         let t = s.try_trace(
             FieldSel::Norm(0.0, 0.0),

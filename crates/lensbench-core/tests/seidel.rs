@@ -106,3 +106,15 @@ fn longitudinal_curved_image() {
     close(curved, flat, "LONA");
     assert!(flat.abs() > 1e-3, "{flat}");
 }
+
+/// 鏡が奇数枚の系でも、帯 0（近軸）は帯の小さい実光線と同じ所を指す（直す前は符号が逆だった）
+#[test]
+fn longitudinal_behind_a_mirror() {
+    let body = "SURF 0\n  TYPE STANDARD\n  CURV 0.0\n  DISZ INFINITY\nSURF 1\n  STOP\n  TYPE STANDARD\n  CURV -0.01\n  DISZ -40\n  GLAS MIRROR 0 0 1.5 40 0 0 0 0 0 0\nSURF 2\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n";
+    let s = sys(body);
+    let paraxial = longitudinal(&s, 0, 0.0).unwrap();
+    let real = longitudinal(&s, 0, 0.01).unwrap();
+    // 焦点は鏡から 50、像面は 40: 像面の局所の z では −10
+    assert!((paraxial + 10.0).abs() < 1e-9, "{paraxial}");
+    assert!((real - paraxial).abs() < 1e-3, "{real} vs {paraxial}");
+}

@@ -266,3 +266,23 @@ fn afocal_longitudinal_is_in_diopters() {
         assert!(f(v).abs() < 1e-9, "{out}");
     }
 }
+
+/// 鏡が奇数枚でも、アフォーカル像空間の縦収差は全部の帯が同じ向き（光の進む向きに正。像面湾曲の軸上と同じ）
+#[test]
+fn afocal_longitudinal_behind_a_mirror() {
+    let text = "VERS 260327 42\nMODE SEQ\nUNIT MM X W X CM MR CPMM\nENPD 10\nFTYP 0 0 1 1 0 0 1\n\
+YFLN 0\nFWGN 1\nWAVM 1 0.5876 1\nPWAV 1\nSURF 0\n  TYPE STANDARD\n  CURV 0.0\n  DISZ INFINITY\nSURF 1\n  STOP\n  TYPE STANDARD\n  CURV -0.01\n  DISZ -40\n  GLAS MIRROR 0 0 1.5 40 0 0 0 0 0 0\nSURF 2\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n";
+    let raw = zmx::parse_text(text).unwrap();
+    let s = zmx::build(&raw, &Default::default(), &[], None).unwrap();
+    assert!(s.afocal);
+    let z = |zone| lensbench_analysis::aber::longitudinal_diopters(&s, 0, zone).unwrap();
+    // 焦点は像面の 10 mm 先
+    assert!((z(0.0) - 100.0).abs() < 1e-6, "{}", z(0.0));
+    assert!((z(0.01) - z(0.0)).abs() < 0.01, "{} vs {}", z(0.01), z(0.0));
+    let fc = run(&s, "field-curvature", json!({ "points": 2 }));
+    let axis = f(&fc["waves"][0]["tangential"][0]);
+    assert!((axis - z(0.0)).abs() < 0.01, "{axis}");
+    // 主波長の色の焦点ずれは 0（−0 にならない）
+    let own = lensbench_analysis::aber::focal_shift(&s, 0.5876).unwrap();
+    assert!(own == 0.0 && own.is_sign_positive(), "{own:?}");
+}
