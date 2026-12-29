@@ -11,6 +11,8 @@ use serde_json::{json, Map, Value};
 
 use super::names::{Change, ReversedNames};
 use super::reversed_surfaces;
+use lensbench_core::param::Kind;
+
 use crate::model::block_id;
 use crate::turn::tilted_axis;
 use crate::value_at::ValueAt;
@@ -151,7 +153,18 @@ pub(super) fn field_turn(key: &str) -> Option<Turn> {
         k.strip_prefix('a')
             .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
     };
+    // XY 多項式の項は、z の符号と x の向きが変わる（x の奇数次の項は 2 回変わって元のまま）
+    if let Ok(Kind::Xy(k)) = Kind::parse(key) {
+        let (i, _) = lensbench_core::biconic::term_powers(k as usize);
+        return Some(if i.is_multiple_of(2) {
+            Turn::Odd
+        } else {
+            Turn::Same
+        });
+    }
     Some(match key {
+        "cx" | "rx" => Turn::Odd,
+        "kx" => Turn::Same,
         "radius" | "r" | "c" | "curv" | "asph" | "dx" | "tx" | "tz" => Turn::Odd,
         k if asph(k) => Turn::Odd,
         "conic" | "k" | "coating" | "semi" | "mech" | "chip" | "ignore" | "comment" | "density"
@@ -185,6 +198,28 @@ fn negate(v: &Value) -> Value {
         Value::Array(a) => a.iter().map(negate).collect(),
         v => v.as_f64().map_or_else(|| v.clone(), |x| json!(0.0 - x)),
     }
+}
+
+/// `biconic` の上書きを裏返す（x の向きの曲率の符号が変わる）
+fn turn_biconic(v: &Value) -> Value {
+    let mut v = v.clone();
+    for (k, x) in v.as_object_mut().into_iter().flatten() {
+        if k != "conic_x" {
+            *x = negate(x);
+        }
+    }
+    v
+}
+
+/// `xy` の上書きを裏返す（z の符号と x の向きが変わるので、x の偶数次の項の符号が変わる）
+fn turn_xy(v: &Value) -> Value {
+    let mut v = v.clone();
+    for t in v["terms"].as_array_mut().into_iter().flatten() {
+        if t[0].as_u64().is_some_and(|i| i.is_multiple_of(2)) {
+            t[2] = negate(&t[2]);
+        }
+    }
+    v
 }
 
 /// 開口を x について映す
@@ -258,6 +293,14 @@ impl Turner<'_> {
                 let no = || format!("the edit of {k} on surface {i} of {id} can't be reversed");
                 let (turn, x) = match (k.as_str(), field_turn(k)) {
                     ("aperture", _) => (Turn::Same, mirror_aperture_value(x)?),
+                    // 種類だけ替えても、形の値は下の鍵のとおりに裏返せる種類
+                    ("shape", _)
+                        if matches!(x.as_str(), None | Some("standard" | "biconic_xy")) =>
+                    {
+                        (Turn::Same, x.clone())
+                    }
+                    ("biconic", _) => (Turn::Same, turn_biconic(x)),
+                    ("xy", _) => (Turn::Same, turn_xy(x)),
                     (_, Some(Turn::Odd)) => (Turn::Odd, negate(x)),
                     (_, Some(t)) => (t, x.clone()),
                     (_, None) => return Err(no()),

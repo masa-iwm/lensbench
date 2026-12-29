@@ -259,6 +259,8 @@ fn surface_params(j: usize) -> Vec<Param> {
         Kind::Thick,
         Kind::Curv,
         Kind::Conic,
+        Kind::RadiusX,
+        Kind::ConicX,
         Kind::Ignore,
         Kind::ApMax,
         Kind::ApMin,

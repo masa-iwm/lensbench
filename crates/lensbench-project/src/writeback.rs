@@ -570,11 +570,19 @@ fn param_op(run: &mut Option<System>, x: Edited, op: &EditOp) -> Result<Option<E
     let j: usize = s.trim().parse().map_err(|_| no())?;
     use lensbench_core::param::{Kind, Param};
     let kind = Kind::parse(k).map_err(|e| e.to_string())?;
+    // 並びの値は面の値の名前で全部を書く
+    let list = |s: &System| match kind {
+        Kind::Zern(_) => (s.surfaces[j].zern()).map(|z| ("zern_coef", serde_json::json!(z.coef))),
+        Kind::Xy(_) => (s.surfaces[j].xy()).map(|p| ("xy_coef", serde_json::json!(p.coef()))),
+        _ => None,
+    };
     let key = match kind {
         Kind::Curv => Some("c"),
         Kind::Radius => Some("r"),
         Kind::Conic => Some("k"),
         Kind::Thick => Some("t"),
+        Kind::CurvX | Kind::RadiusX => Some("bic_cx"),
+        Kind::ConicX => Some("bic_kx"),
         Kind::ModelNd => Some("nd"),
         Kind::ModelVd => Some("vd"),
         Kind::ModelDpgf => Some("dpgf"),
@@ -590,12 +598,20 @@ fn param_op(run: &mut Option<System>, x: Edited, op: &EditOp) -> Result<Option<E
         .map_err(|e| e.to_string())?;
     if let Some(key) = key {
         // 厚さのパラメータは後ろの間隔だけの値。面の値は偏心・傾けた範囲の戻りの分も入る
-        let v = if kind == Kind::Thick {
-            next.surfaces[j].t
-        } else {
-            value.0
+        let v = match kind {
+            Kind::Thick => next.surfaces[j].t,
+            Kind::RadiusX => next.surfaces[j].x_section().map_or(0.0, |x| x.c),
+            _ => value.0,
         };
         fields.insert(key.into(), Value::from(v));
+        *cur = next;
+        return Ok(Some(EditOp::SetSurface {
+            surface: Ref::Index(j),
+            fields,
+        }));
+    }
+    if let Some((key, v)) = list(&next) {
+        fields.insert(key.into(), v);
         *cur = next;
         return Ok(Some(EditOp::SetSurface {
             surface: Ref::Index(j),

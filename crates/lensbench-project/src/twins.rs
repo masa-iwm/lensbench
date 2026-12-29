@@ -3,6 +3,8 @@
 //! 物理的に 1 つの面は 1 つの値のまま（最適化・公差・勾配で往路と復路が別の面にならない）
 
 use super::*;
+use lensbench_core::biconic::MAX_TERMS;
+use lensbench_core::freeform::ZernSag;
 use lensbench_core::param::Kind;
 use lensbench_core::pickup::Pickup;
 use std::collections::BTreeSet;
@@ -15,10 +17,13 @@ fn shape_kinds(a: &Surface, b: &Surface) -> Vec<Kind> {
             .filter(|&i| a.parm(i).is_some() && b.parm(i).is_some())
             .map(Kind::Parm),
     );
-    // Zernike の項の係数（PARM でなく項の並びに持つので別に）
+    // Zernike の項の係数・XY 多項式の項（PARM でなく項の並びに持つので別に）。まだ無い項も変数にできるので、置ける数の全部を結ぶ
     if let (Some(za), Some(zb)) = (a.zern(), b.zern()) {
-        let n = za.coef.len().max(zb.coef.len()).min(u16::MAX as usize);
+        let n = ZernSag::max_terms(za.fringe && zb.fringe);
         v.extend((1..=n as u16).map(Kind::Zern));
+    }
+    if a.xy().is_some() && b.xy().is_some() {
+        v.extend((0..MAX_TERMS as u8).map(Kind::Xy));
     }
     if !a.is_coord_break() && !b.is_coord_break() {
         v.extend((0..5).map(Kind::Before));
@@ -270,9 +275,12 @@ pub(crate) fn name_blocks(
         let nz = sf[j]
             .zern()
             .map_or(0, |z| z.coef.len().min(u16::MAX as usize));
+        let nxy = sf[j].xy().map_or(0, |p| p.coef().len()) as u8;
         let kinds = [Kind::Curv, Kind::Radius, Kind::Conic]
             .into_iter()
-            .chain((1..=nz as u16).map(Kind::Zern));
+            .chain((1..=nz as u16).map(Kind::Zern))
+            .chain([Kind::CurvX, Kind::RadiusX, Kind::ConicX])
+            .chain((0..nxy).map(Kind::Xy));
         for k in kinds {
             let p = Param::new(j, k);
             if !names.iter().any(|n| n.name == id && n.param.kind == k)

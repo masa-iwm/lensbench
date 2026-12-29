@@ -3,8 +3,9 @@
 //! 変われば解き直しで追従する。環は `on` を省けば前の面の当たる所に置く
 
 use crate::{Gap, MechPlacement, MechSpec};
+use lensbench_core::shape::Shape;
 use lensbench_core::solves::{Solve, SolveKind};
-use lensbench_core::surface::{SurfType, Surface};
+use lensbench_core::surface::Surface;
 use lensbench_core::System;
 
 /// 空気を決める間隔環（[`apply`] の結果、[`crate::expand::place_mechanics`] が使う）
@@ -43,12 +44,30 @@ pub(crate) fn ring_size(spec: &MechSpec) -> Option<(f64, f64)> {
     (d.is_finite() && d > 0.0 && len.is_finite() && len > 0.0).then_some((d / 2.0, len))
 }
 
-/// 面の半径 r での矢高（回転対称の面だけ。コバ厚のソルブと同じ式）
-pub(crate) fn sag_at(d: &Surface, r: f64) -> f64 {
-    match d.typ() {
-        SurfType::OddAsph => lensbench_core::freeform::sag_xy(d, 0.0, r).0,
-        _ => lensbench_core::trace::sag(d.c, d.k, d.asph(), r * r).0,
+/// 頂点のまわりの半径 r の輪に、平らな縁が面の前（`back` なら後ろ）から当たる所の矢高 [mm]: 輪の上の矢高の最小
+/// （後ろからは最大）。形は面の項を全部入れた [`Shape::sag`] で、回転対称な形は 1 点、ほかは輪を 2° ごとに見る
+/// （x・y の軸の上を含む。半径 1/cx の違いだけの面なら厳密）。輪のどこにも面が無ければ NaN
+pub(crate) fn contact_sag(d: &Surface, r: f64, back: bool) -> f64 {
+    const N: usize = 180;
+    let shape = d.shape();
+    let round = matches!(
+        shape,
+        Shape::Plane | Shape::Conic { .. } | Shape::EvenAsphere(_) | Shape::OddAsphere { .. }
+    );
+    if round || r == 0.0 {
+        return shape.sag(0.0, r).0;
     }
+    // 四半分ずつ 90° 回して作り、軸の上の点の座標をちょうど (±r, 0)・(0, ±r) にする
+    (0..N / 4)
+        .flat_map(|i| {
+            let (s, c) = (std::f64::consts::TAU * i as f64 / N as f64).sin_cos();
+            let (x, y) = (r * c, r * s);
+            [(x, y), (-y, x), (-x, -y), (y, -x)]
+        })
+        .map(|(x, y)| shape.sag(x, y).0)
+        .filter(|z| z.is_finite())
+        .reduce(if back { f64::max } else { f64::min })
+        .unwrap_or(f64::NAN)
 }
 
 /// 座に当たる面の矢高 [mm]（面の頂点から光の進む向き）。座の縁は、座の前（`back` なら後ろ）で座に接する素子より細い穴の
@@ -72,7 +91,7 @@ pub(crate) fn seat_sag(d: &Surface, spec: &MechSpec, seat: f64, back: bool) -> f
         .unwrap_or(0.0);
     const N: usize = 16;
     let sags = (0..=N)
-        .map(|i| sag_at(d, hole + (edge - hole) * i as f64 / N as f64))
+        .map(|i| contact_sag(d, hole + (edge - hole) * i as f64 / N as f64, back))
         .filter(|z| z.is_finite());
     let z = if back {
         sags.fold(f64::NEG_INFINITY, f64::max)
@@ -218,8 +237,8 @@ pub(crate) fn notes(
             }
             let r_out = if outer > 0.0 { outer.min(edge) } else { edge };
             if r_out.is_finite() && r_out > x.radius {
-                let z0 = sag_at(d, x.radius);
-                let z1 = sag_at(d, r_out);
+                let z0 = contact_sag(d, x.radius, side > 0.0);
+                let z1 = contact_sag(d, r_out, side > 0.0);
                 if (z1 - z0) * side > 1e-9 {
                     w.push(format!(
                         "spacer {name}: surface {j} is concave toward the spacer, so the spacer doesn't touch it at the inner edge (the gap is not the solved value)"

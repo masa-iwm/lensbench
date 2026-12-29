@@ -89,13 +89,16 @@ pub(super) fn config_op(s: &System, p: lensbench_core::param::Param) -> Option<C
             id,
         ),
         Kind::Curv => ("CRVT", p.index(), None, id),
-        Kind::Radius => ("CRVT", p.index(), None, |r| {
-            if r == 0.0 {
-                0.0
-            } else {
-                1.0 / r
-            }
-        }),
+        Kind::Radius => ("CRVT", p.index(), None, flat_or_inverse),
+        // x の向きの断面を持つ面は Extended Polynomial で書けない
+        Kind::Xy(k) if d.xy().is_some() && d.x_section().is_none() => {
+            ("PRAM", p.index(), Some(15 + k), id)
+        }
+        // Biconic の PARM 1 は x の向きの半径
+        Kind::CurvX => {
+            lensbench_core::pickup::pick_kind(d, Kind::CurvX)?;
+            ("PRAM", p.index(), Some(1), flat_or_inverse)
+        }
         Kind::Conic => ("CONN", p.index(), None, id),
         // 拡張データの番号 2 + n（XDAT 1 は PARM の 13 番目の列）
         Kind::Zern(n) if d.zern().is_some() && d.typ() != SurfType::GridSag => {
@@ -125,9 +128,20 @@ pub(super) fn config_row_numbers(
     out
 }
 
-/// 構成のピックアップを .zmx に書けない行（材料・膜の名前の行、半径の行は曲率の行になるので倍率・オフセットが違う）
+/// 半径と曲率の換算（どちらも、平らは 0）
+fn flat_or_inverse(v: f64) -> f64 {
+    if v == 0.0 {
+        0.0
+    } else {
+        1.0 / v
+    }
+}
+
+/// 構成のピックアップを .zmx に書けない行（材料・膜の名前の行。半径の行は曲率の行に、x の向きの曲率の行は半径の行に
+/// なるので、倍率・オフセットが違う）
 pub(super) fn config_pick_unwritable(r: &lensbench_core::configs::ConfigRow) -> bool {
-    r.is_material() || r.is_coating() || r.param.kind == lensbench_core::param::Kind::Radius
+    use lensbench_core::param::Kind;
+    r.is_material() || r.is_coating() || matches!(r.param.kind, Kind::Radius | Kind::CurvX)
 }
 
 /// マルチコンフィグの表のうち .zmx に書けない行の注意

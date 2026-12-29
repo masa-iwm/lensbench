@@ -58,12 +58,12 @@ fn step(s: &System, p: Param) -> f64 {
         return h;
     }
     match p.kind {
-        Kind::Curv => 2e-5,
-        Kind::Conic => 2e-2,
+        Kind::Curv | Kind::CurvX => 2e-5,
+        Kind::Conic | Kind::ConicX => 2e-2,
         Kind::Asph(i) => 1e-4 / 10f64.powi(2 * i as i32 + 2),
         Kind::Dn | Kind::Disp | Kind::ModelNd => 1e-4,
         Kind::ModelVd => 5e-2,
-        Kind::Radius => 2e-2,
+        Kind::Radius | Kind::RadiusX => 2e-2,
         Kind::Zern(_) => 1e-5,
         _ => 1e-3,
     }

@@ -543,6 +543,88 @@ fn seat_back_places_the_element_back_on_the_lip() {
     assert!(kinds(&s).is_empty(), "{:?}", kinds(&s));
 }
 
+/// 座に当たる所の矢高は、面の項を全部入れた形から求める: 同じ形を r⁴ の係数と XY 多項式の項で書いた面は同じ位置になり、
+/// 回転対称でない面は、輪の上で座に最初に当たる点（前の面は矢高の最小、後ろの面は最大）で置く
+#[test]
+fn seats_use_every_term_of_the_surface() {
+    // 前面を座の穴（径 22）に当てるか、後ろの面を縁（径 22）に当てたときの、部品の置く位置
+    let place = |face: &str, back: bool| {
+        let (front, rear, mech) = if back {
+            (
+                r#""radius": 60"#,
+                face,
+                r#""bores": [{"z0": 0, "z1": 9, "diameter": 25.6}, {"z0": 9, "z1": 12, "diameter": 22}],
+              "holds": {"diameter": 25.6, "seat_z": 9, "seat_back": true}"#,
+            )
+        } else {
+            (
+                face,
+                r#""radius": -60"#,
+                r#""bores": [{"z0": 0, "z1": 2, "diameter": 22}, {"z0": 2, "z1": 12, "diameter": 25.6}],
+              "holds": {"diameter": 25.6, "seat_z": 2}"#,
+            )
+        };
+        let p = Project::from_json(&format!(
+            r#"{{"wavelengths": [{{"um": 0.5876}}], "aperture": {{"type": "epd", "value": 10}},
+            "blocks": [{{"type": "stop"}}, {{"type": "air", "t": 20}},
+              {{"type": "lens", "id": "L1", "source": {{"surfaces": [{{{front}, "t": 5, "medium": "N-BK7", "semi": 12.7}}, {{{rear}, "semi": 12.7}}]}}}},
+              {{"type": "air", "t": 50}}],
+            "mechanics": [{{"mech": {{{mech}, "length": 12, "outer_diameter": 30}}, "holds": ["L1"], "seat": true}}]}}"#
+        ))
+        .unwrap();
+        let s = expand(&p, &env(), &ExpandOpts::default()).unwrap().system;
+        let z = s.mechanics[0].offset[2];
+        // 部品の原点から見た、座に当たる面の頂点での値を矢高に直す
+        if back {
+            z + 9.0 - 5.0
+        } else {
+            z + 2.0
+        }
+    };
+    let xy = |a: f64| {
+        format!(
+            r#""shape": "biconic_xy", "xy": {{"norm": 1, "terms": [[4, 0, {a}], [2, 2, {}], [0, 4, {a}]]}}"#,
+            2.0 * a
+        )
+    };
+    for (r, a, back) in [
+        (-80.0, -2e-4, false),
+        (80.0, 2e-4, false),
+        (-80.0, -2e-4, true),
+        (80.0, 2e-4, true),
+    ] {
+        let same = place(&format!(r#""radius": {r}, "asph": [0, {a}]"#), back);
+        let terms = place(&format!(r#""radius": {r}, {}"#, xy(a)), back);
+        let bare = place(&format!(r#""radius": {r}"#), back);
+        assert!((same - terms).abs() < 1e-12, "{r} {back}: {same} {terms}");
+        assert!((same - bare).abs() > 1.0, "{r} {back}: {same} {bare}");
+    }
+    let sag = |r: f64, h: f64| h * h / (r * (1.0 + (1.0 - h * h / (r * r)).sqrt()));
+    let near = |a: f64, b: f64, what: &str| assert!((a - b).abs() < 1e-12, "{what}: {a} vs {b}");
+    // x の半径だけが違う面: 凸の前面は穴の縁（11）で矢高の小さい向き、凹の前面は素子の縁（12.7）で大きく凹む向き
+    let bic = |r: f64, rx: f64| {
+        format!(r#""radius": {r}, "shape": "biconic_xy", "biconic": {{"radius_x": {rx}}}"#)
+    };
+    near(place(&bic(60.0, 90.0), false), sag(90.0, 11.0), "bic");
+    near(place(&bic(90.0, 60.0), false), sag(90.0, 11.0), "bic");
+    near(place(&bic(-60.0, -40.0), false), sag(-40.0, 12.7), "bic");
+    near(
+        place(&bic(-60.0, -90.0), true),
+        sag(-90.0, 11.0),
+        "bic back",
+    );
+    let tor = |r: f64, rx: f64| {
+        format!(r#""radius": {r}, "shape": "toroid", "toroid": {{"radius_x": {rx}}}"#)
+    };
+    near(place(&tor(60.0, 90.0), false), sag(90.0, 11.0), "tor");
+    // Zernike の非点の項（√6 ρ² cos 2θ）: 平らな面では縁の谷
+    let z = place(
+        r#""radius": null, "shape": "zernike_standard", "zernike": {"norm": 12.7, "fringe": false, "extrapolate": true, "coef": [0, 0, 0, 0, 0, 0.01]}"#,
+        false,
+    );
+    near(z, -0.01 * 6f64.sqrt(), "zernike");
+}
+
 /// `after`: 前の部品の後ろの端につなぐ。オスのねじ（前の端）は前の部品のメスにねじの長さだけ重なる。
 /// ねじが合わなければ注記して突き当てる
 #[test]

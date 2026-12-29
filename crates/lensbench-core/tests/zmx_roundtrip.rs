@@ -78,3 +78,37 @@ fn refs_keep_values_and_states() {
     }
     assert!(n > 25, "比べた系が少ない（{n}）");
 }
+
+/// Biconic の x の向きの半径・円錐係数の構成の行は PRAM 1・2 で往復する（曲率の行も半径で書く）。
+/// XY 多項式の項のピックアップは書けないので、注意に出る
+#[test]
+fn biconic_configuration_rows_round_trip() {
+    use lensbench_core::biconic::XSection;
+    use lensbench_core::param::{Kind, Param};
+    use lensbench_core::surface::SurfType;
+    let path = root().join("tests/refs/A0/system.zmx");
+    let mut rx = zmx::load_with(&path, &opt()).unwrap().into_prescription();
+    let d = &mut rx.surfaces[1];
+    d.set_type(SurfType::BiconicXy);
+    *d.x_section_mut().unwrap() = Some(XSection { c: 0.01, k: 0.3 });
+    let s = rx.build_raw().unwrap();
+    for (kind, v) in [
+        (Kind::RadiusX, [80.0, 0.0]),
+        (Kind::CurvX, [0.0125, 0.0]),
+        (Kind::ConicX, [0.5, -1.0]),
+    ] {
+        let mut m = s.clone();
+        m.set_config_count(2).unwrap();
+        m.set_config_rows(vec![(Param::new(1, kind), v.to_vec())])
+            .unwrap();
+        let raw = zmx::parse_text(&zmx_write::write(&m).unwrap()).unwrap();
+        for k in [1, 2] {
+            let o = LoadOptions { cfg: k, ..opt() };
+            let r = zmx::build(&raw, &o, &o.catalog_dirs, None).unwrap();
+            let want = m.config(k).unwrap();
+            assert_eq!(r.surfaces[1].x_section(), want.surfaces[1].x_section());
+            let p = Param::new(1, kind);
+            assert_eq!(want.get_param(p).unwrap(), v[k - 1], "{kind:?}");
+        }
+    }
+}

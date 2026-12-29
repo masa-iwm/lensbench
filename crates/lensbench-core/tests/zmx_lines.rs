@@ -432,7 +432,7 @@ SURF 3\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n{extra}"
             let second = build(&sys(typ, y, ""));
             same_rays(&load(&txt, 2), &second, &PX, &PY, 1e-15);
             assert_ne!(second.surfaces[1], load(&txt, 1).surfaces[1]);
-            if typ.ends_with("ZERNSAG") && parm == 17 {
+            if typ != "XASPHERE" && parm == 17 {
                 let s = load(&txt, 1);
                 let again = lensbench_formats::zmx_write::write(&s).unwrap();
                 assert_eq!(s.configs.as_ref().unwrap().rows.len(), 1);

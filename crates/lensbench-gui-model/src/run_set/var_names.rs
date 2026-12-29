@@ -14,8 +14,11 @@ pub fn to_block(sys: &Sys, name: &str) -> Option<String> {
             return Some(format!("{a}.t"));
         }
     }
-    let shape = matches!(k, "c" | "r" | "k" | "t" | "nd" | "vd" | "dpgf")
-        || (k.starts_with('a') || k.starts_with('z')) && k[1..].parse::<u16>().is_ok();
+    let shape = matches!(
+        k,
+        "c" | "r" | "k" | "cx" | "rx" | "kx" | "t" | "nd" | "vd" | "dpgf"
+    ) || (k.starts_with('a') || k.starts_with('z')) && k[1..].parse::<u16>().is_ok()
+        || k.strip_prefix('x').is_some_and(|k| k.contains('y'));
     if let Some((id, i)) = sys.faces.get(j)?.as_ref().filter(|_| shape) {
         return Some(format!("{id}:{i}.{k}"));
     }

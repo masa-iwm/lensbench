@@ -3,6 +3,24 @@
 use super::Kind;
 
 impl Kind {
+    /// 面の形の値（曲率・円錐係数・非球面と Zernike と XY 多項式の係数・外の形の値）。形に効くかは面で決まる
+    /// （[`crate::shape::Shape::takes`]）
+    pub fn is_shape(&self) -> bool {
+        matches!(
+            self,
+            Kind::Curv
+                | Kind::Radius
+                | Kind::Conic
+                | Kind::Asph(_)
+                | Kind::Zern(_)
+                | Kind::CurvX
+                | Kind::RadiusX
+                | Kind::ConicX
+                | Kind::Xy(_)
+                | Kind::User(_)
+        )
+    }
+
     /// ピックアップの量（[`crate::pickup::Pickup::what`] と元）になる種類
     pub fn is_pick(&self) -> bool {
         matches!(
@@ -13,6 +31,7 @@ impl Kind {
                 | Kind::Thick
                 | Kind::Dn
                 | Kind::Disp
+                | Kind::Xy(_)
                 | Kind::Semi
                 | Kind::MechSemi
                 | Kind::Parm(_)

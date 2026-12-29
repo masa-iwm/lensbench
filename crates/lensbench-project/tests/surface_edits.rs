@@ -952,3 +952,50 @@ fn biconic_xy_faces() {
         assert!(load(&bad).is_err(), "{bad}");
     }
 }
+
+/// 最適化などで変えた x の向きの曲率・半径・円錐係数と多項式の項が、ブロックの面の上書きに書き戻る
+#[test]
+fn biconic_xy_parameters_are_written_back() {
+    use lensbench_core::param::Param;
+    use lensbench_project::edit_ops::EditOp;
+    use lensbench_project::writeback::{write_back, Edited};
+    let txt = r#"{ "glass_catalogs": ["SCHOTT"], "wavelengths": [{"um": 0.5875618}],
+        "aperture": {"type": "epd", "value": 5},
+        "blocks": [{"type": "stop", "semi": 2.5}, {"type": "air", "t": 20},
+          {"type": "lens", "id": "L1", "source": {"surfaces": [
+            {"radius": 50, "shape": "biconic_xy", "biconic": {"radius_x": 40},
+             "xy": {"norm": 8, "terms": [[1, 2, 1e-3]]}, "t": 4, "medium": "N-BK7", "semi": 8},
+            {"radius": -50, "semi": 8}]}},
+          {"type": "air", "t": 30}] }"#;
+    for (name, v) in [
+        ("cx", 0.01),
+        ("rx", -80.0),
+        ("kx", 0.7),
+        ("x2y1", 2e-3),
+        ("x1y2", 0.0),
+    ] {
+        let mut p = Project::from_json(txt).unwrap();
+        let x = expand(&p, &env(), &ExpandOpts::default()).unwrap();
+        let j = (x.system.surfaces.iter())
+            .position(|d| d.xy().is_some())
+            .unwrap();
+        let param = format!("{j}.{name}");
+        let ops: Vec<EditOp> = serde_json::from_value(serde_json::json!([
+            {"op": "set_param", "param": param, "value": v}
+        ]))
+        .unwrap();
+        let faces: Vec<_> = x.map.iter().map(|o| o.face.clone()).collect();
+        let ed = Edited {
+            system: &x.system,
+            faces: &faces,
+            before: &x.system,
+        };
+        let notes = write_back(&mut p, ed, &ops, &|_| Ok(()));
+        assert!(notes.is_empty(), "{name}: {notes:?}");
+        let y = expand(&p, &env(), &ExpandOpts::default()).unwrap().system;
+        let q: Param = x.system.param(&param).unwrap();
+        let want = x.system.with_params(&[(q, v)]).unwrap();
+        assert_eq!(y.surfaces, want.surfaces, "{name}");
+        assert_eq!(y.get_param(q).unwrap(), v);
+    }
+}

@@ -98,12 +98,7 @@ pub(crate) fn face_places(
                 }
                 continue;
             }
-            let pk = if q.kind == Kind::Radius {
-                Kind::Curv
-            } else {
-                q.kind
-            };
-            if s.pickups.iter().any(|x| x.dst == j && x.what == pk) {
+            if s.pickup_of(q).is_some() {
                 continue;
             }
             if q.kind == Kind::Thick && last {
@@ -111,15 +106,8 @@ pub(crate) fn face_places(
                     "variable {name}: the thickness after the last surface of block {block} belongs to the next block (vary the air block, id.t)"
                 )));
             }
-            if !matches!(
-                q.kind,
-                Kind::Curv
-                    | Kind::Radius
-                    | Kind::Conic
-                    | Kind::Asph(_)
-                    | Kind::Zern(_)
-                    | Kind::Thick
-            ) {
+            let on_face = q.kind.is_shape() && !matches!(q.kind, Kind::User(_));
+            if !on_face && q.kind != Kind::Thick {
                 return Err(Error::Invalid(format!(
                     "variable {name}: a block face variable takes a surface shape (c, r, k, aspheric or Zernike terms), the thickness inside the block (t), or a number of a model glass (nd, vd, dpgf)"
                 )));
@@ -127,7 +115,7 @@ pub(crate) fn face_places(
             let to = Place::of(c, s, q);
             // 裏から通る面の形は、表から通るときと符号が逆（厚さは往路の 1 回だけなので、ここには来ない）
             let back = in_back(sp, block, j);
-            let shape = !matches!(q.kind, Kind::Conic | Kind::Thick);
+            let shape = !matches!(q.kind, Kind::Conic | Kind::ConicX | Kind::Thick);
             at.push(if back && shape { to.flipped() } else { to });
         }
         // 厚さは面の形と違い、復路では別の間隔になる。往路の 1 回だけ通るブロックに限る

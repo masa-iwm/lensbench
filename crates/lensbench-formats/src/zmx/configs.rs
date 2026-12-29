@@ -502,6 +502,7 @@ fn xdat_kind(d: &lensbench_core::surface::Surface, i: i64) -> Option<lensbench_c
         SurfType::ZernikeStd | SurfType::ZernikeFringe if i > 2 => {
             u16::try_from(i - 2).ok().map(Kind::Zern)
         }
+        SurfType::BiconicXy if i > 2 && d.xy().is_some() => u8::try_from(i - 3).ok().map(Kind::Xy),
         _ => None,
     }
 }

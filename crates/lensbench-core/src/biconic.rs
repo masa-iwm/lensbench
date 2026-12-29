@@ -10,6 +10,7 @@
 //! 矢高と勾配は光線の組の式だけを書き、1 本ずつの評価は 1 本の組で呼ぶ（組の幅によらず同じビット）
 
 use crate::batch::lanes::{sel, Lanes, One};
+use crate::param::Kind;
 
 /// XY 多項式の次数の上限（OpticStudio の Extended Polynomial の 230 項と同じ）
 pub const MAX_DEGREE: u32 = 20;
@@ -182,6 +183,34 @@ impl XyPoly {
         self.coef.get(term_index(i, j)).copied().unwrap_or(0.0)
     }
 
+    /// 項の番号 k（[`term_index`]）の係数を a にする
+    pub(crate) fn set(&mut self, k: usize, a: f64) {
+        if self.coef.len() <= k {
+            self.coef.resize(k + 1, 0.0);
+        }
+        self.coef[k] = a;
+        while self.coef.last() == Some(&0.0) {
+            self.coef.pop();
+        }
+        self.rows = Rows::of(&self.coef);
+    }
+
+    /// 項の番号 k の、係数 1 の値と (∂/∂x, ∂/∂y)
+    fn term(&self, k: usize, x: f64, y: f64) -> [f64; 3] {
+        let (i, j) = term_powers(k);
+        let (u, v) = (x / self.norm, y / self.norm);
+        let pow = |t: f64, n: u32| crate::jet::powi(t, n as i32);
+        let slope = |t: f64, n: u32| match n {
+            0 => 0.0,
+            _ => f64::from(n) * pow(t, n - 1) / self.norm,
+        };
+        [
+            pow(u, i) * pow(v, j),
+            slope(u, i) * pow(v, j),
+            pow(u, i) * slope(v, j),
+        ]
+    }
+
     fn map(&mut self, f: impl Fn(u32, f64) -> f64) {
         for (k, a) in self.coef.iter_mut().enumerate() {
             if *a != 0.0 {
@@ -279,6 +308,8 @@ pub struct BiconicXy<'a> {
     /// y の向きの曲率・円錐係数
     pub c: f64,
     pub k: f64,
+    /// x の向きの断面を別に持つ（持たなければ cx・kx は c・k と同じ値で、c・k を変えると一緒に変わる）
+    pub own_x: bool,
     /// x の向きの曲率・円錐係数
     pub cx: f64,
     pub kx: f64,
@@ -336,6 +367,75 @@ impl BiconicXy<'_> {
             }
             None => (z, zx, zy),
         }
+    }
+
+    /// 形のパラメータ kind がこの形を変えるか
+    pub(crate) fn takes(&self, kind: Kind) -> bool {
+        match kind {
+            Kind::Curv | Kind::Radius | Kind::Conic => true,
+            Kind::CurvX | Kind::RadiusX | Kind::ConicX => self.own_x,
+            Kind::Xy(k) => self.xy.is_some() && (k as usize) < MAX_TERMS,
+            _ => false,
+        }
+    }
+
+    /// 矢高と勾配 (z, ∂z/∂x, ∂z/∂y) の、形のパラメータ kind（[`BiconicXy::takes`] が真の物）による微分
+    pub(crate) fn dsag(&self, kind: Kind, x: f64, y: f64) -> [f64; 3] {
+        if let Kind::Xy(k) = kind {
+            return self.xy.map_or([0.0; 3], |p| p.term(k as usize, x, y));
+        }
+        // u = cx x² + c y²、q = 1 − (1 + kx) cx² x² − (1 + k) c² y²、s = √q、D = 1 + s、z = u / D。
+        // 変わる断面ごとに、u と q（とその勾配）の動きを足す
+        let radius = matches!(kind, Kind::Radius | Kind::RadiusX);
+        let conic = matches!(kind, Kind::Conic | Kind::ConicX);
+        let of_x = matches!(kind, Kind::CurvX | Kind::RadiusX | Kind::ConicX);
+        // 曲率 c・円錐係数 k の断面の、u と q の t² の係数の動き（t は x か y）
+        let along = |c: f64, k: f64| {
+            let (du, dq) = if conic {
+                (0.0, -c * c)
+            } else {
+                (1.0, -2.0 * (1.0 + k) * c)
+            };
+            // 半径は dc/dR = −c²
+            let f = if radius { -c * c } else { 1.0 };
+            [du * f, dq * f]
+        };
+        let (cx, kx) = (self.cx, self.kx);
+        let zero = [0.0; 2];
+        let ux = if of_x || !self.own_x {
+            along(cx, kx)
+        } else {
+            zero
+        };
+        let uy = if of_x { zero } else { along(self.c, self.k) };
+        let (x2, y2) = (x * x, y * y);
+        let u = cx * x2 + self.c * y2;
+        let (ax, ay) = ((1.0 + kx) * cx * cx, (1.0 + self.k) * self.c * self.c);
+        let s = (1.0 - ax * x2 - ay * y2).max(0.0).sqrt();
+        let d = 1.0 + s;
+        let du = ux[0] * x2 + uy[0] * y2;
+        let ds = (ux[1] * x2 + uy[1] * y2) / (2.0 * s);
+        let grad = |u1: f64, q1: f64, du1: f64, dq1: f64| {
+            // u1・q1 は u・q の勾配、du1・dq1 はそのパラメータによる微分
+            let s1 = q1 / (2.0 * s);
+            let ds1 = (dq1 - 2.0 * s1 * ds) / (2.0 * s);
+            (du1 - (u1 * ds + du * s1 + u * ds1) / d + 2.0 * u * s1 * ds / (d * d)) / d
+        };
+        [
+            (du - u * ds / d) / d,
+            grad(
+                2.0 * cx * x,
+                -2.0 * ax * x,
+                2.0 * ux[0] * x,
+                2.0 * ux[1] * x,
+            ),
+            grad(
+                2.0 * self.c * y,
+                -2.0 * ay * y,
+                2.0 * uy[0] * y,
+                2.0 * uy[1] * y,
+            ),
+        ]
     }
 
     /// 矢高と (∂z/∂x, ∂z/∂y)

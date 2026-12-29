@@ -1003,15 +1003,7 @@ impl System {
         let sag_k: Vec<Option<usize>> = pre
             .iter()
             .map(|pp| {
-                let shape = matches!(
-                    pp.kind,
-                    Kind::Curv
-                        | Kind::Radius
-                        | Kind::Conic
-                        | Kind::Asph(_)
-                        | Kind::Zern(_)
-                        | Kind::User(_)
-                ) && sf[pp.surf].takes_shape_param(pp.kind);
+                let shape = pp.kind.is_shape() && sf[pp.surf].takes_shape_param(pp.kind);
                 if shape {
                     t.rec.iter().position(|rs| rs.surf == pp.surf)
                 } else {
@@ -1283,17 +1275,7 @@ impl System {
         for (q, &p) in params.iter().enumerate() {
             let pp = self.prep_param(p, w, &owner)?;
             let dn = if mirror_like { pp.dn[own_in] } else { pp.dn[j] };
-            let shape = p.surface() == Some(j)
-                && matches!(
-                    p.kind,
-                    Kind::Curv
-                        | Kind::Radius
-                        | Kind::Conic
-                        | Kind::Asph(_)
-                        | Kind::Zern(_)
-                        | Kind::User(_)
-                )
-                && d.takes_shape_param(p.kind);
+            let shape = p.surface() == Some(j) && p.kind.is_shape() && d.takes_shape_param(p.kind);
             if dn == 0.0 && !shape {
                 continue;
             }

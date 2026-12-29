@@ -1220,6 +1220,10 @@ pub fn simple(
                 d.c != 0.0 && ok(Param::new(j, Kind::Radius))
             })
             .collect();
+        // x の向きの断面を別に持つ面の、x の向きの半径
+        let curved_x: Vec<usize> = (a..=b)
+            .filter(|&j| s.surfaces[j].x_section().is_some_and(|x| x.c != 0.0))
+            .collect();
         for &j in &curved {
             push(
                 format!("{name} R{}", j - a + 1),
@@ -1228,9 +1232,19 @@ pub fn simple(
                 true,
             );
         }
+        for &j in &curved_x {
+            push(
+                format!("{name} R{} (X)", j - a + 1),
+                surf(j, Kind::RadiusX),
+                t.radius_rel,
+                true,
+            );
+        }
         push(
             format!("{name} focal length"),
-            curved.iter().flat_map(|&j| surf(j, Kind::Radius)).collect(),
+            (curved.iter().flat_map(|&j| surf(j, Kind::Radius)))
+                .chain(curved_x.iter().flat_map(|&j| surf(j, Kind::RadiusX)))
+                .collect(),
             t.focal_rel,
             true,
         );

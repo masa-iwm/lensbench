@@ -381,11 +381,11 @@ pub(super) fn pupil_d(s: &System, p: Param, pc: Option<&PupilCache>) -> Result<A
 /// 差分の刻みの目安（種類ごとの値の大きさ）
 pub(super) fn typical(k: Kind) -> f64 {
     match k {
-        Kind::Curv => 1e-2,
-        Kind::Radius => 10.0,
-        Kind::Conic => 1.0,
+        Kind::Curv | Kind::CurvX => 1e-2,
+        Kind::Radius | Kind::RadiusX => 10.0,
+        Kind::Conic | Kind::ConicX => 1.0,
         Kind::Asph(i) => 1e-3 / lensbench_core::jet::powi(10f64, 2 * i as i32 + 2),
-        Kind::Zern(_) => 1e-3,
+        Kind::Zern(_) | Kind::Xy(_) => 1e-3,
         Kind::Dn => 1e-3,
         Kind::Disp => 1e-2,
         Kind::ModelNd => 1e-1,

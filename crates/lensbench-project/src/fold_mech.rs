@@ -281,7 +281,7 @@ pub(crate) fn place(
         &rin_g,
         &mm(&transpose(&r_in), &cols(x, cross(z_lip, x), z_lip)),
     );
-    let sag = rim(s, first, z_lip);
+    let sag = rim(s, first, z_lip, false);
     let o_lip = add(f_g, mv(&rlip_g, [0.0, 0.0, sag]));
     let local = |og: V3, rg: M3| -> ([f64; 3], [f64; 3]) {
         let sf = fr.surf[first].expect("filtered");
@@ -301,12 +301,15 @@ pub(crate) fn place(
     ])
 }
 
-/// 面 `j` の縁（機械半径）の、頂点から見た大域の向き `z` の高さ [mm]。縁の高さが無い面は 0
-fn rim(s: &System, j: usize, z: V3) -> f64 {
+/// 面 `j` の縁（機械半径）に、平らな座が `z` の小さい側（`back` なら大きい側）から当たる所の、頂点から見た大域の
+/// 向き `z` の高さ [mm]。縁の高さが無い面は 0
+fn rim(s: &System, j: usize, z: V3, back: bool) -> f64 {
     let d = &s.surfaces[j];
     let edge = d.mech_semi.unwrap_or(d.semi);
     let q = s.frames().surf[j].expect("filtered");
-    let h = crate::spacer::sag_at(d, edge) * dot([q.r[0][2], q.r[1][2], q.r[2][2]], z);
+    // 面の局所の z が `z` と逆なら、当たる側も逆
+    let c = dot([q.r[0][2], q.r[1][2], q.r[2][2]], z);
+    let h = crate::spacer::contact_sag(d, edge, back != (c < 0.0)) * c;
     if h.is_finite() {
         h
     } else {
@@ -404,7 +407,7 @@ fn place_behind(
     let y = if reversed { scale(y, -1.0) } else { y };
     let r = cols(cross(y, z), y, z);
     // 面の縁の、頂点から見た部品の z
-    let rim = |j: usize| rim(s, j, z);
+    let rim = |j: usize, back: bool| rim(s, j, z, back);
     // 素子の裏: 光路の面でいちばん奥の面。平板の BS は、表で反射して裏を通らない光路でも厚さが分かる
     let depth = |j: usize| dot(sub(fr.surf[j].expect("filtered").o, sf.o), z);
     let last = real
@@ -416,11 +419,11 @@ fn place_behind(
     // 素子の表の頂点の、部品での z
     let vertex = if let Some(h) = spec.holds.filter(|h| !h.seat_back) {
         // 表の縁を、前の縁の裏の面に当てる
-        h.seat_z - rim(first)
+        h.seat_z - rim(first, false)
     } else if back.abs() < 1e-9 {
-        -rim(first)
+        -rim(first, false)
     } else {
-        spec.holds.map_or(0.0, |h| h.seat_z) - back - rim(last)
+        spec.holds.map_or(0.0, |h| h.seat_z) - back - rim(last, true)
     };
     let o = add(sf.o, mv(&r, sub(offset, [0.0, 0.0, vertex])));
     let rg = mm(

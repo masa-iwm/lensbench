@@ -1129,7 +1129,7 @@ pub(crate) fn place_mechanics(
         // 間隔環: 前の面の、環の当たる半径の点（の z）に部品の z の小さい端を合わせる
         let spacer_at = spacers.iter().find(|x| x.item == k).map(|x| {
             let z0 = spec.part(&name, x.surf, [0.0; 3], [0.0; 3]).z_range()[0];
-            offset[2] += crate::spacer::sag_at(&s.surfaces[x.surf], x.radius) - z0;
+            offset[2] += crate::spacer::contact_sag(&s.surfaces[x.surf], x.radius, true) - z0;
             x.surf
         });
         let surface = match (seat_at.or(spacer_at).or(at.map(|a| a.0)), &m.on) {

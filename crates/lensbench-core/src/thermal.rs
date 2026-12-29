@@ -12,17 +12,17 @@
 //! - 面タイプのパラメータ（2026 R1.01 で 10 種を確かめた）は [`asph_exponent`]。表に置けないもの（トロイダル面・Binary 2・
 //!   Fresnel の曲率と係数、Zernike の項など）は変えずに注意を出す
 //! - 空気の間隔は、間隔の前後の面の半直径の縁を結ぶ薄い円筒のスペーサー（α は間隔の面のレンズデータの TCE）とみる。
-//!   スペーサーの長さ（縁から縁）が × (1 + α_m ΔT)。縁の高さは、半直径の小さい方の面（像面までは前の面）はスペーサーの α_m で、大きい方は
-//!   その面のガラスの α で変わる。中心の厚さは縁の長さと、その高さでの温度の後の矢高から決める
+//!   スペーサーの長さ（縁から縁）が × (1 + α_m ΔT)、縁の高さの伸びは面ごとに [`edge_growth`]。中心の厚さは縁の長さと、その高さでの
+//!   温度の後の矢高から決める
 //!
 //! 熱のピックアップ（元の系を変えると追いかける）は作らず、作った時の値を表に書く。
 
 use crate::error::Result;
+use crate::invalid;
 use crate::material::Material;
 use crate::param::{Kind, Param};
 use crate::surface::{SurfType, Surface};
 use crate::system::System;
-use crate::{invalid, notimpl};
 use serde::{Deserialize, Serialize};
 
 /// 熱の構成の設定（serve の `thermal` の params と `write` の `thermal`、プロジェクトの `design.thermal` も同じ形）
@@ -88,6 +88,37 @@ fn sag(s: &System, j: usize, h: f64) -> f64 {
     s.surfaces[j].shape().sag(0.0, h).0
 }
 
+/// 空気の間隔のスペーサーが当たる縁の高さ: 半直径 + チップゾーン
+fn edge_height(s: &System, j: usize) -> f64 {
+    let d = &s.surfaces[j];
+    d.semi.abs() + d.chip_zone
+}
+
+/// 縁の高さ（[`edge_height`]）が温度で何倍になるか。`air`・`glass` はスペーサーと面のガラスの α ΔT。間隔の前後の大小・相手が
+/// ダミー面かにはよらない（OpticStudio 2026 R1.01 で確かめた）:
+/// - 機械半径が縁の高さより大きい面（縁の外に平らな輪がある）: ガラスの倍率
+/// - 縁の高さが玉の外径で、チップゾーンがある面: 2 つの倍率の小さい方
+/// - 縁の高さが玉の外径で、チップゾーンが無い面: スペーサーの倍率
+///
+/// 機械半径は、標準面と回転対称な非球面なら玉の半径（[`System::lens_radius`]）。ほかの種類の面は平らな輪を持たず、固定していなければ
+/// 自分の縁の高さ（OpticStudio の自動の値と同じ）
+fn edge_growth(s: &System, j: usize, air: f64, glass: f64) -> f64 {
+    use crate::shape::Shape;
+    let h = edge_height(s, j);
+    let d = &s.surfaces[j];
+    let mech = match d.shape() {
+        Shape::Conic { .. } | Shape::EvenAsphere(_) | Shape::OddAsphere { .. } => s.lens_radius(j),
+        _ => d.mech_semi.unwrap_or(h),
+    };
+    1.0 + if mech > h * (1.0 + 1e-12) {
+        glass
+    } else if d.chip_zone > 0.0 {
+        air.min(glass)
+    } else {
+        air
+    }
+}
+
 /// 熱の構成を作る（元の系がマルチコンフィグなら、構成 base の系を元にし、表はその系の値で作り直す）
 pub fn make_thermal(s: &System, base: usize, spec: &ThermalSpec) -> Result<Thermal> {
     if spec.temps.is_empty() {
@@ -116,11 +147,6 @@ pub fn make_thermal(s: &System, base: usize, spec: &ThermalSpec) -> Result<Therm
     }
     let mut warnings = Vec::new();
     let mut s0 = s.config(base)?;
-    // x の向きの曲率と XY 多項式の項は構成の表に置けない。y の向きの曲率だけが伸びると別の形になる
-    if let Some(j) = (s0.surfaces.iter()).position(|d| !d.ignore && d.typ() == SurfType::BiconicXy)
-    {
-        notimpl!("thermal configurations of a biconic + XY polynomial surface (surface {j})");
-    }
     if s0.configs.is_some() {
         s0.set_config_count(1)?;
     }
@@ -175,6 +201,10 @@ pub fn make_thermal(s: &System, base: usize, spec: &ThermalSpec) -> Result<Therm
             Param::new(j, Kind::Curv),
             dts.iter().map(|dt| d.c / (1.0 + al[j] * dt)).collect(),
         ));
+        // x の向きの断面を別に持つ面（半径で書く。0 は平ら）
+        if let Some(x) = d.x_section().filter(|x| x.c != 0.0) {
+            rows.push((Param::new(j, Kind::RadiusX), scaled(1.0 / x.c, al[j])));
+        }
     }
     // 厚さ
     for j in 1..img {
@@ -191,23 +221,16 @@ pub fn make_thermal(s: &System, base: usize, spec: &ThermalSpec) -> Result<Therm
                 continue;
             };
             let am = d.tce * 1e-6;
-            let (hf, hb) = (d.semi.abs(), s0.surfaces[b].semi.abs());
+            let (hf, hb) = (edge_height(&s0, j), edge_height(&s0, b));
             let sf = |h: f64| if lens[j] { sag(&s0, j, h) } else { 0.0 };
             let sb = |h: f64| if lens[b] { sag(&s0, b, h) } else { 0.0 };
             let e0 = d.t - sf(hf) + sb(hb);
-            // 縁の高さの α: 半直径の小さい方はスペーサーの α
-            // （像面までの間隔は、像面の半直径によらず面の縁がスペーサーに載る。OpticStudio 2026 R1.01 で確かめた）
-            let (xf, xb) = if b == img || hf <= hb {
-                (am, al[b])
-            } else {
-                (al[j], am)
-            };
             dts.iter()
                 .map(|dt| {
                     let (gf, gb) = (1.0 + al[j] * dt, 1.0 + al[b] * dt);
                     // 温度の後の形は長さが全部 (1 + α ΔT) 倍: z_T(h) = g z(h / g)
-                    let zf = gf * sf(hf * (1.0 + xf * dt) / gf);
-                    let zb = gb * sb(hb * (1.0 + xb * dt) / gb);
+                    let zf = gf * sf(hf * edge_growth(&s0, j, am * dt, al[j] * dt) / gf);
+                    let zb = gb * sb(hb * edge_growth(&s0, b, am * dt, al[b] * dt) / gb);
                     e0 * (1.0 + am * dt) + zf - zb
                 })
                 .collect()
@@ -241,6 +264,17 @@ pub fn make_thermal(s: &System, base: usize, spec: &ThermalSpec) -> Result<Therm
                 par,
                 dts.iter()
                     .map(|dt| v * (1.0 + al[j] * dt).powf(e))
+                    .collect(),
+            ));
+        }
+        // XY 多項式 a (x/N)^m (y/N)^n: 正規化半径は変えず、係数を (1 + α ΔT)^(1 − m − n) 倍にする
+        for (m, n, a) in d.xy().into_iter().flat_map(|p| p.terms()) {
+            let e = 1 - (m + n) as i32;
+            let kind = Kind::Xy(crate::biconic::term_index(m, n) as u8);
+            rows.push((
+                Param::new(j, kind),
+                dts.iter()
+                    .map(|dt| a * crate::jet::powi(1.0 + al[j] * dt, e))
                     .collect(),
             ));
         }

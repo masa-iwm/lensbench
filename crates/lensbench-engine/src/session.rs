@@ -1398,6 +1398,11 @@ fn config_diff(spec: &LoadSpec, src: &Source) -> Result<Value, RpcErr> {
         .map(|d| d.asph().len())
         .fold(8, usize::max);
     kinds.extend((0..terms.min(240) as u8).map(Kind::Asph));
+    kinds.extend([Kind::RadiusX, Kind::ConicX]);
+    let terms = (systems.iter().flat_map(|s| s.surfaces.iter()))
+        .filter_map(|d| d.xy().map(|p| p.coef().len()))
+        .fold(0, usize::max);
+    kinds.extend((0..terms as u8).map(Kind::Xy));
     kinds.extend([
         Kind::Dx,
         Kind::Dy,

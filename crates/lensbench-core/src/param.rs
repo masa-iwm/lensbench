@@ -36,6 +36,7 @@ use crate::units::UnitKind;
 
 mod keep;
 mod kind_preds;
+mod names;
 mod solve;
 mod table;
 use crate::{invalid, notimpl};
@@ -67,6 +68,14 @@ pub enum Kind {
     Asph(u8),
     /// Zernike Sag の面の項 j の係数（1 から）
     Zern(u16),
+    /// バイコーニックの面の x の向きの曲率 cx
+    CurvX,
+    /// バイコーニックの面の x の向きの曲率半径（0 は x の向きが平ら）
+    RadiusX,
+    /// バイコーニックの面の x の向きの円錐係数
+    ConicX,
+    /// XY 多項式の項の係数（[`crate::biconic::term_index`] の番号。名前は x2y1 のように x・y のべき）
+    Xy(u8),
     /// 次の面までの厚さ
     Thick,
     /// 偏心 x [mm]
@@ -200,210 +209,6 @@ pub enum Kind {
     Coating,
     /// 利用者定義の形の面の設定の数の項目（名前、[`crate::usershape`]）。名前は `u_<項目>`（面の番号と `.` で区切るので、項目の名前に `.` は使えない）
     User(crate::usershape::UserKey),
-}
-
-impl Kind {
-    pub fn parse(s: &str) -> Result<Kind> {
-        if let Some(n) = s
-            .trim()
-            .strip_prefix("u_")
-            .filter(|n| !n.is_empty() && !n.contains('.'))
-        {
-            return match crate::usershape::UserKey::get(n) {
-                Some(k) => Ok(Kind::User(k)),
-                None => invalid!("no user-defined shape has the number setting {n}"),
-            };
-        }
-        let l = s.trim().to_ascii_lowercase();
-        Ok(match l.as_str() {
-            "c" | "curv" => Kind::Curv,
-            "r" | "radius" => Kind::Radius,
-            "k" | "conic" => Kind::Conic,
-            "t" | "thick" | "thickness" => Kind::Thick,
-            "dx" => Kind::Dx,
-            "dy" => Kind::Dy,
-            "tx" => Kind::Tx,
-            "ty" => Kind::Ty,
-            "tz" => Kind::Tz,
-            "dn" => Kind::Dn,
-            "disp" => Kind::Disp,
-            "objx" => Kind::ObjX,
-            "objy" => Kind::ObjY,
-            "semi" => Kind::Semi,
-            "ignore" => Kind::Ignore,
-            "apmax" => Kind::ApMax,
-            "material" => Kind::Material,
-            "apmin" => Kind::ApMin,
-            "apdx" => Kind::ApDx,
-            "apdy" => Kind::ApDy,
-            "aptype" => Kind::ApType,
-            "beforeorder" => Kind::BeforeOrder,
-            "afterorder" => Kind::AfterOrder,
-            "nd" => Kind::ModelNd,
-            "vd" => Kind::ModelVd,
-            "dpgf" => Kind::ModelDpgf,
-            "tce" => Kind::Tce,
-            "mech" => Kind::MechSemi,
-            "chip" => Kind::ChipZone,
-            "cror" => Kind::CoordRet,
-            "crsr" => Kind::CoordRetSurf,
-            "primary" => Kind::Primary,
-            "aper" => Kind::Aper,
-            "atype" => Kind::ApertureType,
-            "stop" => Kind::Stop,
-            "ftype" => Kind::FieldType,
-            "temp" => Kind::Temp,
-            "pres" => Kind::Pres,
-            "afocal" => Kind::Afocal,
-            "apodtype" => Kind::ApodType,
-            "apod" => Kind::Apod,
-            "aiming" => Kind::Aiming,
-            "ropd" => Kind::Ropd,
-            "pshx" => Kind::AimPupil(0),
-            "pshy" => Kind::AimPupil(1),
-            "pshz" => Kind::AimPupil(2),
-            "pscx" => Kind::AimPupil(3),
-            "pscy" => Kind::AimPupil(4),
-            "polun" => Kind::InputPol(0),
-            "poljx" => Kind::InputPol(1),
-            "poljy" => Kind::InputPol(2),
-            "polpx" => Kind::InputPol(3),
-            "polpy" => Kind::InputPol(4),
-            "coating" | "coat" => Kind::Coating,
-            _ => {
-                let num = |p: &str| l.strip_prefix(p).and_then(|n| n.parse::<u8>().ok());
-                if let Some(i) = num("before").filter(|&i| i < 5) {
-                    return Ok(Kind::Before(i));
-                }
-                if let Some(i) = num("after").filter(|&i| i < 5) {
-                    return Ok(Kind::After(i));
-                }
-                if let Some(i) = num("parm").or_else(|| num("p")) {
-                    return Ok(Kind::Parm(i));
-                }
-                if let Some(i) = num("csp").filter(|&i| (1..=2).contains(&i)) {
-                    return Ok(Kind::CurvSolve(i - 1));
-                }
-                if let Some(i) = num("tsp").filter(|&i| (1..=3).contains(&i)) {
-                    return Ok(Kind::ThickSolve(i - 1));
-                }
-                if let Some((i, n)) = l
-                    .strip_prefix("psp")
-                    .and_then(|r| r.split_once('_'))
-                    .and_then(|(i, n)| Some((i.parse::<u8>().ok()?, n.parse::<u8>().ok()?)))
-                    .filter(|&(i, n)| (1..=3).contains(&i) && n >= 1)
-                {
-                    return Ok(Kind::ParmSolve(n, i - 1));
-                }
-                for (j, pre) in VIG.iter().enumerate() {
-                    if let Some(n) = l.strip_prefix(pre).and_then(|v| v.parse::<u16>().ok()) {
-                        if (1..=256).contains(&n) {
-                            return Ok(Kind::FieldVig((n - 1) as u8, j as u8));
-                        }
-                    }
-                }
-                for (pre, f) in [
-                    ("wwt", Kind::WaveW as fn(u8) -> Kind),
-                    ("fx", Kind::FieldX),
-                    ("fy", Kind::FieldY),
-                    ("fwt", Kind::FieldW),
-                ] {
-                    if let Some(n) = l.strip_prefix(pre).and_then(|v| v.parse::<u16>().ok()) {
-                        if (1..=256).contains(&n) {
-                            return Ok(f((n - 1) as u8));
-                        }
-                    }
-                }
-                if let Some(n) = l.strip_prefix("wave").and_then(|v| v.parse::<u16>().ok()) {
-                    if (1..=256).contains(&n) {
-                        return Ok(Kind::Wave((n - 1) as u8));
-                    }
-                }
-                if let Some(n) = l.strip_prefix('z').and_then(|v| v.parse::<u16>().ok()) {
-                    if (1..=231).contains(&n) {
-                        return Ok(Kind::Zern(n));
-                    }
-                }
-                if let Some(n) = l.strip_prefix('a').and_then(|v| v.parse::<u16>().ok()) {
-                    if (2..=480).contains(&n) && n % 2 == 0 {
-                        return Ok(Kind::Asph((n / 2 - 1) as u8));
-                    }
-                }
-                invalid!("parameter type {s} (c r k a2..a480 z1..z231 t dx dy tx ty tz dn disp objx objy wave1.. wwt1.. primary aper fx1.. fy1.. fwt1.. u_<setting>, for pickups also semi p1.. before0..4 after0..4 coating)")
-            }
-        })
-    }
-
-    pub fn name(&self) -> String {
-        match self {
-            Kind::Curv => "c".into(),
-            Kind::Radius => "r".into(),
-            Kind::Conic => "k".into(),
-            Kind::Asph(i) => format!("a{}", 2 * (*i as usize + 1)),
-            Kind::Zern(j) => format!("z{j}"),
-            Kind::Thick => "t".into(),
-            Kind::Dx => "dx".into(),
-            Kind::Dy => "dy".into(),
-            Kind::Tx => "tx".into(),
-            Kind::Ty => "ty".into(),
-            Kind::Tz => "tz".into(),
-            Kind::Dn => "dn".into(),
-            Kind::Disp => "disp".into(),
-            Kind::ObjX => "objx".into(),
-            Kind::ObjY => "objy".into(),
-            Kind::Wave(i) => format!("wave{}", *i as usize + 1),
-            Kind::WaveW(i) => format!("wwt{}", *i as usize + 1),
-            Kind::Primary => "primary".into(),
-            Kind::Aper => "aper".into(),
-            Kind::ApertureType => "atype".into(),
-            Kind::Stop => "stop".into(),
-            Kind::FieldType => "ftype".into(),
-            Kind::Temp => "temp".into(),
-            Kind::Pres => "pres".into(),
-            Kind::Afocal => "afocal".into(),
-            Kind::ApodType => "apodtype".into(),
-            Kind::Apod => "apod".into(),
-            Kind::Aiming => "aiming".into(),
-            Kind::Ropd => "ropd".into(),
-            Kind::InputPol(i) => {
-                ["polun", "poljx", "poljy", "polpx", "polpy"][(*i as usize).min(4)].into()
-            }
-            Kind::AimPupil(i) => {
-                ["pshx", "pshy", "pshz", "pscx", "pscy"][(*i as usize).min(4)].into()
-            }
-            Kind::FieldX(i) => format!("fx{}", *i as usize + 1),
-            Kind::FieldY(i) => format!("fy{}", *i as usize + 1),
-            Kind::FieldW(i) => format!("fwt{}", *i as usize + 1),
-            Kind::FieldVig(i, j) => format!("{}{}", VIG[*j as usize], *i as usize + 1),
-            Kind::Unit(u) => u.name().into(),
-            Kind::Semi => "semi".into(),
-            Kind::Ignore => "ignore".into(),
-            Kind::ApMax => "apmax".into(),
-            Kind::Material => "material".into(),
-            Kind::ApMin => "apmin".into(),
-            Kind::ApDx => "apdx".into(),
-            Kind::ApDy => "apdy".into(),
-            Kind::ApType => "aptype".into(),
-            Kind::BeforeOrder => "beforeorder".into(),
-            Kind::AfterOrder => "afterorder".into(),
-            Kind::ModelNd => "nd".into(),
-            Kind::ModelVd => "vd".into(),
-            Kind::ModelDpgf => "dpgf".into(),
-            Kind::Tce => "tce".into(),
-            Kind::MechSemi => "mech".into(),
-            Kind::ChipZone => "chip".into(),
-            Kind::CoordRet => "cror".into(),
-            Kind::CoordRetSurf => "crsr".into(),
-            Kind::CurvSolve(i) => format!("csp{}", i + 1),
-            Kind::ThickSolve(i) => format!("tsp{}", i + 1),
-            Kind::ParmSolve(n, i) => format!("psp{}_{n}", i + 1),
-            Kind::Parm(i) => format!("p{i}"),
-            Kind::Before(i) => format!("before{i}"),
-            Kind::After(i) => format!("after{i}"),
-            Kind::Coating => "coating".into(),
-            Kind::User(k) => format!("u_{}", k.name()),
-        }
-    }
 }
 
 /// パラメータが付く先。面・玉/群の番号の意味は種類で変わらない
@@ -622,13 +427,20 @@ impl System {
     }
 
     /// 面のパラメータ p の値の符号の向き: 光の進む向きで書いた量に掛けると p の値になる（厚さは面の後、曲率・非球面・
-    /// Zernike の係数は面の前の光の向き。ほかの量は光の向きによらず 1）
+    /// Zernike・XY 多項式の係数は面の前の光の向き。ほかの量は光の向きによらず 1）
     pub fn light_sign(&self, p: Param) -> f64 {
         match (p.target, p.kind) {
             (Target::Surf(j), Kind::Thick) => self.light_dir(j + 1),
-            (Target::Surf(j), Kind::Curv | Kind::Radius | Kind::Asph(_) | Kind::Zern(_)) => {
-                self.light_dir(j)
-            }
+            (
+                Target::Surf(j),
+                Kind::Curv
+                | Kind::Radius
+                | Kind::Asph(_)
+                | Kind::Zern(_)
+                | Kind::CurvX
+                | Kind::RadiusX
+                | Kind::Xy(_),
+            ) => self.light_dir(j),
             _ => 1.0,
         }
     }
@@ -727,10 +539,7 @@ impl System {
                 invalid!("surface {j} is not a user-defined shape with the number setting {kind}");
             }
         }
-        if matches!(
-            p.kind,
-            Kind::Curv | Kind::Radius | Kind::Conic | Kind::Asph(_) | Kind::Zern(_) | Kind::User(_)
-        ) {
+        if p.kind.is_shape() {
             d.check_shape_param(j, p.kind)?;
         }
         match p.kind {
@@ -827,6 +636,16 @@ impl System {
                 .zern()
                 .as_ref()
                 .and_then(|z| z.coef.get(n as usize - 1).copied())
+                .unwrap_or(0.0),
+            Kind::CurvX => d.x_section().map_or(d.c, |x| x.c),
+            Kind::RadiusX => match d.x_section().map_or(d.c, |x| x.c) {
+                0.0 => 0.0,
+                c => 1.0 / c,
+            },
+            Kind::ConicX => d.x_section().map_or(d.k, |x| x.k),
+            Kind::Xy(i) => d
+                .xy()
+                .and_then(|p| p.coef().get(i as usize).copied())
                 .unwrap_or(0.0),
             Kind::User(k) => d
                 .user_shape()
@@ -1383,6 +1202,19 @@ impl System {
                     }
                     z.coef[i] = v;
                     z.rebuild();
+                }
+                Kind::CurvX | Kind::RadiusX | Kind::ConicX => {
+                    let x = d.x_section_mut().and_then(|x| x.as_mut());
+                    let x = x.expect("an X section of its own");
+                    match p.kind {
+                        Kind::CurvX => x.c = v,
+                        Kind::RadiusX => x.c = if v == 0.0 { 0.0 } else { 1.0 / v },
+                        _ => x.k = v,
+                    }
+                }
+                Kind::Xy(i) => {
+                    let xy = d.xy_mut().and_then(|p| p.as_mut()).expect("XY polynomial");
+                    std::sync::Arc::make_mut(xy).set(i as usize, v);
                 }
                 Kind::User(k) => {
                     let slot = d.user_shape_mut().expect("user-defined shape");

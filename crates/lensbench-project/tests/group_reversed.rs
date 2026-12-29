@@ -90,6 +90,21 @@ fn check(a: &Expansion, b: &Expansion, g: &str) {
         for (q, w) in fa.asph().iter().zip(fb.asph()) {
             near(*q, -w, "asph");
         }
+        let section = |s: &System, j: usize| s.surfaces[j].x_section();
+        if let (Some(p), Some(q)) = (section(&a.system, x), section(&b.system, y)) {
+            near(p.c, -q.c, "cx");
+            assert_eq!(p.k, q.k);
+        } else {
+            assert_eq!(section(&a.system, x), section(&b.system, y));
+        }
+        assert_eq!(fa.xy().is_some(), fb.xy().is_some());
+        // z(x, y) → −z(−x, y)
+        for (p, q) in [(fa, fb), (fb, fa)] {
+            for (m, n, v) in p.xy().into_iter().flat_map(|p| p.terms()) {
+                let turned = if m % 2 == 0 { -v } else { v };
+                near(q.xy().unwrap().get(m, n), turned, "xy");
+            }
+        }
         if i + 1 < n {
             assert_eq!(a.system.n(x), b.system.n(jb[n - 2 - i]));
         }
@@ -272,6 +287,42 @@ fn an_end_air_that_a_state_changes_stays() {
     assert!(end["t"].as_f64().unwrap().abs() < 1e-12, "{end}");
     let t = twice["states"][0]["set"]["Z"]["t"].as_f64().unwrap();
     assert!((t - (2.0 - d)).abs() < 1e-12, "{t}");
+}
+
+/// バイコーニックの断面・XY 多項式の項は、群の裏返しで符号と向きが変わる（面の上書き・状態の値・変数の範囲）
+#[test]
+fn biconic_and_xy_values_turn_with_the_group() {
+    let shape = json!({"shape": "biconic_xy", "biconic": {"radius_x": 60, "conic_x": -0.4},
+        "xy": {"norm": 8, "terms": [[2, 1, 1e-3], [1, 2, -2e-3], [0, 1, 3e-3], [3, 0, 1e-3]]}});
+    let g = json!([
+        with(
+            l1(),
+            json!({"tilt": [2, 0, 0], "surface_edits": [{"surface": 1, "set": shape}]})
+        ),
+        air(3.0),
+        with(l2(), json!({}))
+    ]);
+    let more = json!({
+        "states": [{"name": "s", "set": {"L1": {"surface_edits": [{"surface": 1, "set":
+            {"shape": "biconic_xy", "biconic": {"cx": 0.01}, "xy": {"norm": 8, "terms": [[2, 0, 1e-3], [1, 0, 2e-3]]}}}]}}}],
+        "design": {"optimize": {"vars": ["L1:1.cx=-0.1:0.2", "L1:1.kx", "L1:1.x2y1=-1:2", "L1:1.x1y2=-1:2"]}}
+    });
+    let p = project(system(g), more);
+    let q = reversed(&p, "G").unwrap();
+    for s in [None, Some("s")] {
+        let a = build(&p, s);
+        assert!(a.system.surfaces.iter().any(|d| d.xy().is_some()));
+        check(&a, &build(&q, s), "G");
+    }
+    assert_eq!(
+        serde_json::to_value(&q).unwrap()["design"]["optimize"]["vars"],
+        json!([
+            "L1:0.cx=-0.2:0.1",
+            "L1:0.kx",
+            "L1:0.x2y1=-2:1",
+            "L1:0.x1y2=-1:2"
+        ])
+    );
 }
 
 /// 傾きの無い群は、2 回で同じ文書に戻る（id の無かった空気に名前が付くだけ）

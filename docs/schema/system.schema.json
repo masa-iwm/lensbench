@@ -2199,6 +2199,37 @@
           "type": "object"
         },
         {
+          "const": "CurvX",
+          "description": "バイコーニックの面の x の向きの曲率 cx",
+          "type": "string"
+        },
+        {
+          "const": "RadiusX",
+          "description": "バイコーニックの面の x の向きの曲率半径（0 は x の向きが平ら）",
+          "type": "string"
+        },
+        {
+          "const": "ConicX",
+          "description": "バイコーニックの面の x の向きの円錐係数",
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "description": "XY 多項式の項の係数（[`crate::biconic::term_index`] の番号。名前は x2y1 のように x・y のべき）",
+          "properties": {
+            "Xy": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "Xy"
+          ],
+          "type": "object"
+        },
+        {
           "const": "Thick",
           "description": "次の面までの厚さ",
           "type": "string"

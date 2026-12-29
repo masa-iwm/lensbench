@@ -690,16 +690,7 @@ impl System {
         let sag_k: Vec<Option<usize>> = pre
             .iter()
             .map(|pp| {
-                if matches!(
-                    pp.kind,
-                    Kind::Curv
-                        | Kind::Radius
-                        | Kind::Conic
-                        | Kind::Asph(_)
-                        | Kind::Zern(_)
-                        | Kind::User(_)
-                ) && sf[pp.surf].takes_shape_param(pp.kind)
-                {
+                if pp.kind.is_shape() && sf[pp.surf].takes_shape_param(pp.kind) {
                     t.rec.iter().position(|rs| rs.surf == pp.surf)
                 } else {
                     None

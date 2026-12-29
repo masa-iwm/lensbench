@@ -180,6 +180,7 @@ pub fn pick_get(d: &Surface, what: Kind) -> Option<f64> {
                 .copied()
                 .unwrap_or(0.0)
         }),
+        Kind::Xy(k) => (d.xy()).map(|p| p.coef().get(k as usize).copied().unwrap_or(0.0)),
         Kind::After(i) => match d.after {
             After::Tilt(t) => Some(t.d[i as usize]),
             // 面の後の変換がない = 値が 0
@@ -203,7 +204,7 @@ pub fn pick_set(d: &mut Surface, what: Kind, v: f64) -> bool {
                 return false;
             };
             let i = n as usize - 1;
-            if z.coef.get(i) == Some(&v) {
+            if z.coef.get(i).copied().unwrap_or(0.0) == v {
                 return true;
             }
             let z = std::sync::Arc::make_mut(z);
@@ -212,6 +213,14 @@ pub fn pick_set(d: &mut Surface, what: Kind, v: f64) -> bool {
             }
             z.coef[i] = v;
             z.rebuild();
+        }
+        Kind::Xy(k) => {
+            let Some(p) = d.xy_mut().and_then(|p| p.as_mut()) else {
+                return false;
+            };
+            if p.coef().get(k as usize).copied().unwrap_or(0.0) != v {
+                std::sync::Arc::make_mut(p).set(k as usize, v);
+            }
         }
         Kind::Dn => d.dn = v,
         Kind::Disp => d.disp = v,
@@ -278,6 +287,10 @@ pub fn pick_kind(d: &Surface, kind: Kind) -> Option<Kind> {
         Kind::Disp => Some(Kind::Disp),
         Kind::Asph(i) if takes_asph(d) => asph_parm_base(d.typ()).map(|b| Kind::Parm(i + b as u8)),
         Kind::Zern(n) if d.zern().is_some() => Some(Kind::Zern(n)),
+        // x の向きの断面は OpticStudio の Biconic の PARM 1（半径）・2（円錐係数）
+        Kind::CurvX | Kind::RadiusX if d.x_section().is_some() => Some(Kind::Parm(1)),
+        Kind::ConicX if d.x_section().is_some() => Some(Kind::Parm(2)),
+        Kind::Xy(k) if d.xy().is_some() => Some(Kind::Xy(k)),
         k if d.is_coord_break() => k.tilt_index().map(|i| Kind::Parm(i as u8 + 1)),
         k => k.tilt_index().map(|i| Kind::Before(i as u8)),
     }
@@ -288,13 +301,22 @@ pub fn kind_of_pick(d: &Surface, what: Kind) -> Option<Kind> {
     match what {
         // 半径はピックアップの元にだけなる（パラメータ r は曲率のピックアップを動かす）
         Kind::Radius => None,
-        w @ (Kind::Curv | Kind::Thick | Kind::Conic | Kind::Dn | Kind::Disp | Kind::Zern(_)) => {
-            Some(w)
-        }
+        w @ (Kind::Curv
+        | Kind::Thick
+        | Kind::Conic
+        | Kind::Dn
+        | Kind::Disp
+        | Kind::Zern(_)
+        | Kind::Xy(_)) => Some(w),
         Kind::Before(i) => [Kind::Dx, Kind::Dy, Kind::Tx, Kind::Ty, Kind::Tz]
             .get(i as usize)
             .copied(),
         Kind::Parm(i) => match d.typ() {
+            SurfType::BiconicXy if d.x_section().is_some() => match i {
+                1 => Some(Kind::RadiusX),
+                2 => Some(Kind::ConicX),
+                _ => None,
+            },
             t if takes_asph(d)
                 && asph_parm_base(t)
                     .is_some_and(|b| (b..=asph_parm_last(t)).contains(&(i as usize))) =>
@@ -497,11 +519,26 @@ impl System {
             return Ok(out);
         }
         // 半径を変えたときの曲率の変化 dc/dR = −c²
-        let first = if p.kind == Kind::Radius {
-            let c = self.surfaces[p.index()].c;
-            (Param::new(p.index(), Kind::Curv), -c * c)
-        } else {
-            (p, 1.0)
+        let first = match p.kind {
+            Kind::Radius => {
+                let c = self.surfaces[p.index()].c;
+                (Param::new(p.index(), Kind::Curv), -c * c)
+            }
+            // x の向きの曲率のピックアップは半径を写す（OpticStudio の PARM 1）
+            Kind::CurvX => {
+                let j = p.index();
+                let r = self.get_param(Param::new(j, Kind::RadiusX))?;
+                // 平らな所の半径は 0 と書くので、写す先の動きを表せない
+                if r == 0.0
+                    && (self.pickups.iter()).any(|k| k.src == j && k.source() == Kind::Parm(1))
+                {
+                    notimpl!(
+                        "derivative of a pickup of the X radius of surface {j} while X is flat"
+                    );
+                }
+                (Param::new(p.index(), Kind::RadiusX), -r * r)
+            }
+            _ => (p, 1.0),
         };
         let mut stack = vec![first];
         let mut depth = 0;
@@ -560,7 +597,7 @@ pub fn pick_kind_parse(s: &str) -> Result<Kind> {
         _ => {
             let s = s.trim();
             invalid!(
-                "pickup quantity {s} (c r t k p1.. dn disp semi mech coating before0..4 after0..4)"
+                "pickup quantity {s} (c r t k p1.. x<i>y<j> dn disp semi mech coating before0..4 after0..4)"
             )
         }
     }

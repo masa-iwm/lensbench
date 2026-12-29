@@ -660,7 +660,7 @@ impl System {
         }
         if !matches!(
             d.typ(),
-            SurfType::Standard | SurfType::EvenAsph | SurfType::Toroidal
+            SurfType::Standard | SurfType::EvenAsph | SurfType::Toroidal | SurfType::BiconicXy
         ) {
             notimpl!("curvature solve on surface {k} ({:?})", d.typ());
         }

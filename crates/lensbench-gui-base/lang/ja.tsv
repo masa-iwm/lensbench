@@ -1347,6 +1347,8 @@ Zernike decenter X	Zernike の偏心 X
 X section of its own	X 断面を別に持つ
 X curvature	X 曲率
 X conic	X コーニック
+X radius	X 曲率半径
+XY term {}	XY の項 {}
 XY polynomial normalization radius	XY 多項式の正規化半径
 XY polynomial coefficients	XY 多項式の係数
 Zernike decenter Y	Zernike の偏心 Y

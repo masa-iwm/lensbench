@@ -33,6 +33,41 @@ fn kind(op: &str, parm: u8) -> Option<Kind> {
     })
 }
 
+/// バイコーニック + XY 多項式の面は、どの構成でも長さが全部 (1 + α ΔT) 倍の形 z_T(h) = g z(h / g) になる
+#[test]
+fn biconic_xy_faces_expand_as_a_whole() {
+    use lensbench_core::biconic::{XSection, XyPoly};
+    use lensbench_core::surface::SurfType;
+    let mut rx = load("A0").into_prescription();
+    let d = &mut rx.surfaces[1];
+    d.set_type(SurfType::BiconicXy);
+    d.k = -0.5;
+    *d.x_section_mut().unwrap() = Some(XSection { c: 0.01, k: 0.3 });
+    let terms = [(0, 1, 1e-2), (2, 0, 3e-3), (1, 2, -4e-3), (4, 4, 2e-3)];
+    *d.xy_mut().unwrap() = Some(XyPoly::from_terms(6.0, &terms).unwrap().into());
+    let s = rx.build_raw().unwrap();
+    let spec = ThermalSpec {
+        temps: vec![-40.0, 80.0],
+        ..Default::default()
+    };
+    let t = make_thermal(&s, 1, &spec).unwrap();
+    let curv = |k: usize| t.system.config(k).unwrap().surfaces[1].c;
+    let near = |a: f64, b: f64| (a - b).abs() <= 1e-15 * (1.0 + b.abs());
+    for k in [2, 3] {
+        let sys = t.system.config(k).unwrap();
+        let g = s.surfaces[1].c / curv(k);
+        assert!((g - 1.0).abs() > 1e-5);
+        for (x, y) in [(3.0, 0.0), (0.0, -4.0), (2.5, 3.5)] {
+            let a = sys.surfaces[1].shape().sag(x, y);
+            let b = s.surfaces[1].shape().sag(x / g, y / g);
+            assert!(
+                near(a.0, g * b.0) && near(a.1, b.1) && near(a.2, b.2),
+                "{a:?} {b:?}"
+            );
+        }
+    }
+}
+
 #[test]
 fn matches_opticstudio_make_thermal() {
     for name in ["A0", "E0"] {

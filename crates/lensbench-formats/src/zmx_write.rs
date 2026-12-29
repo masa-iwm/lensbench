@@ -1136,6 +1136,7 @@ pub fn write_notes(s: &System) -> Vec<String> {
             Kind::Before(_) => "tilt and decenter before the surface",
             Kind::Coating => "coating",
             Kind::Radius => "radius of curvature",
+            Kind::Xy(_) => "XY polynomial term",
             _ => continue,
         };
         let note = format!(

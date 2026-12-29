@@ -195,6 +195,9 @@ pub fn param_desc(name: &str) -> String {
         "c" => tr("Curvature").to_string(),
         "r" => tr("Radius").into(),
         "k" => tr("Conic").into(),
+        "cx" => tr("X curvature").into(),
+        "rx" => tr("X radius").into(),
+        "kx" => tr("X conic").into(),
         "t" => tr("Thickness").into(),
         "dx" => tr("Decenter X").into(),
         "dy" => tr("Decenter Y").into(),
@@ -248,6 +251,7 @@ pub fn param_desc(name: &str) -> String {
             trf("r^{} coefficient", &[&&a[1..]])
         }
         z if z.starts_with('z') && z[1..].parse::<u16>().is_ok() => trf("Zernike {}", &[&&z[1..]]),
+        x if x.starts_with('x') && x.contains('y') => trf("XY term {}", &[&x.to_ascii_uppercase()]),
         _ => return String::new(),
     };
     if who.trim().parse::<usize>().is_ok() {
@@ -257,16 +261,15 @@ pub fn param_desc(name: &str) -> String {
     }
 }
 
-/// 形の値を変数にできる、回転対称でない面タイプか（バイコーニック + XY 多項式は core がまだ断る）
-fn varies(t: SurfType) -> bool {
-    t != SurfType::BiconicXy && lensbench_core::freeform::is_freeform(t)
-}
-
 /// 面タイプの係数（偶数次非球面・自由曲面 a2〜a16 と、terms 個までの続き、Zernike z1〜z37）
 fn coef_kinds(typ: &str, terms: usize) -> Vec<String> {
     let t = lensbench_core::edit::surf_type_parse(typ).ok();
     let mut v = Vec::new();
-    if t.is_some_and(|t| t == SurfType::EvenAsph || varies(t)) {
+    let asph = |t| {
+        t == SurfType::EvenAsph
+            || t != SurfType::BiconicXy && lensbench_core::freeform::is_freeform(t)
+    };
+    if t.is_some_and(asph) {
         v.extend((1..=terms.max(8)).map(|i| format!("a{}", 2 * i)));
     }
     if matches!(t, Some(SurfType::ZernikeStd | SurfType::ZernikeFringe)) {
@@ -283,8 +286,10 @@ fn strs(v: &[&str]) -> Vec<String> {
 fn surf_ok(sys: &Sys, j: usize, k: &str) -> bool {
     let (typ, _, mirror) = &sys.surfs[j];
     let t = lensbench_core::edit::surf_type_parse(typ).ok();
-    let curved =
-        t.is_some_and(|t| matches!(t, SurfType::Standard | SurfType::EvenAsph) || varies(t));
+    let curved = t.is_some_and(|t| {
+        matches!(t, SurfType::Standard | SurfType::EvenAsph)
+            || lensbench_core::freeform::is_freeform(t)
+    });
     let cb = t == Some(SurfType::CoordBrk);
     match k {
         "r" | "c" | "k" => j > 0 && curved,

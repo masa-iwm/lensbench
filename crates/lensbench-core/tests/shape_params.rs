@@ -154,13 +154,15 @@ fn step(s: &System, p: Param) -> f64 {
     asph_step(s, p).unwrap_or(match p.kind {
         Kind::Curv => 2e-5,
         Kind::Conic => 2e-2,
-        Kind::Radius => 2e-2,
+        Kind::Radius | Kind::RadiusX => 2e-2,
+        Kind::CurvX => 2e-5,
+        Kind::ConicX => 2e-2,
         Kind::Asph(i) => 1e-4 / 10f64.powi(2 * i as i32 + 2),
         _ => 1e-5,
     })
 }
 
-const KINDS: [Kind; 15] = [
+const KINDS: [Kind; 22] = [
     Kind::Curv,
     Kind::Radius,
     Kind::Conic,
@@ -176,7 +178,42 @@ const KINDS: [Kind; 15] = [
     Kind::Zern(4),
     Kind::Zern(8),
     Kind::Zern(12),
+    Kind::CurvX,
+    Kind::RadiusX,
+    Kind::ConicX,
+    // y、x²、x² y、x y³
+    Kind::Xy(1),
+    Kind::Xy(2),
+    Kind::Xy(6),
+    Kind::Xy(12),
 ];
+
+/// 面 j をバイコーニック + XY 多項式の面にした系。section は x の向きの断面を別に持つか、terms は多項式があるか
+fn with_biconic(s: System, j: usize, section: bool, terms: bool) -> System {
+    use lensbench_core::biconic::{XSection, XyPoly};
+    let mut rx = s.into_prescription();
+    let d = &mut rx.surfaces[j];
+    d.set_type(SurfType::BiconicXy);
+    d.k = -0.6;
+    if section {
+        *d.x_section_mut().unwrap() = Some(XSection {
+            c: 0.6 * d.c - 0.004,
+            k: 0.8,
+        });
+    }
+    if terms {
+        let t = [
+            (0, 1, 2e-3),
+            (2, 0, -3e-3),
+            (2, 1, 4e-3),
+            (1, 3, 1e-3),
+            (0, 4, -2e-3),
+            (6, 2, 1e-3),
+        ];
+        *d.xy_mut().unwrap() = Some(Arc::new(XyPoly::from_terms(7.0, &t).unwrap()));
+    }
+    rx.build_raw().unwrap()
+}
 
 /// 面 j の値を、パラメータ kind の値として直接 d だけ変えた系（パラメータ・系の検査を通さない。形を見るだけ）
 fn nudge(s: &System, j: usize, kind: Kind, d: f64) -> lensbench_core::Prescription {
@@ -202,6 +239,16 @@ fn nudge(s: &System, j: usize, kind: Kind, d: f64) -> lensbench_core::Prescripti
                 *v = Some(Arc::new(z));
             }
         }
+        Kind::CurvX | Kind::RadiusX | Kind::ConicX => {
+            if let Some(Some(x)) = f.x_section_mut() {
+                match kind {
+                    Kind::ConicX => x.k += d,
+                    _ => x.c += d,
+                }
+            }
+        }
+        // 多項式を持たない面には項を置く所が無い
+        Kind::Xy(_) => assert!(f.xy().is_none()),
         _ => unreachable!(),
     }
     rx
@@ -218,6 +265,10 @@ fn sag_derivatives_follow_the_real_shape() {
     let a = a0_mixed();
     for j in 1..=4 {
         cases.push((format!("A0 面 {j}"), a.clone(), j));
+    }
+    for (section, terms) in [(true, true), (true, false), (false, true), (false, false)] {
+        let label = format!("バイコーニック（断面 {section}、多項式 {terms}）");
+        cases.push((label, with_biconic(a.clone(), 3, section, terms), 3));
     }
     let mut n_checked = 0;
     let mut n_rejected = 0;
@@ -334,6 +385,62 @@ fn opl_and_landing_derivatives_on_every_shape() {
         crate::fermat::check(name, &s, 1, s.primary, s.image(), &p);
         crate::landing::check(name, &s, 1, s.primary, s.image(), None, &p);
     }
+    for section in [true, false] {
+        let s = with_biconic(a0_mixed(), 4, section, true);
+        let p: Vec<Param> = (KINDS.iter().map(|&k| Param::new(4, k)))
+            .filter(|&p| s.check_param(p).is_ok())
+            .collect();
+        assert_eq!(p.len(), if section { 10 } else { 7 });
+        crate::fermat::check("biconic", &s, 1, s.primary, s.image(), &p);
+        crate::landing::check("biconic", &s, 1, s.primary, s.image(), None, &p);
+    }
+}
+
+/// XY 多項式の y² の項がある面の曲率のソルブが、近軸の追跡で目標に丸め誤差まで届く
+#[test]
+fn biconic_curvature_solve_meets_its_target() {
+    use lensbench_core::solves::{Solve, SolveKind};
+    let mut s = with_biconic(a0_mixed(), 3, true, true);
+    let target = s.paraxial().marginal.1[3] + 0.01;
+    s.add_solve(Solve {
+        surf: 3,
+        kind: SolveKind::MarginalAngle { angle: target },
+    })
+    .unwrap();
+    let u = s.paraxial().marginal.1[3];
+    assert!((u - target).abs() < 1e-14, "u = {u}、目標 {target}");
+}
+
+/// x の向きの半径・円錐係数・多項式の項のピックアップ: 値が付いて来て、微分は先の面の分も入る
+#[test]
+fn biconic_values_follow_pickups() {
+    use lensbench_core::pickup::Pickup;
+    let mut s = with_biconic(with_biconic(a0_mixed(), 3, true, true), 4, true, true);
+    s.edit_raw(|p| {
+        for (what, scale) in [
+            (Kind::Parm(1), -1.0),
+            (Kind::Parm(2), 0.5),
+            (Kind::Xy(6), -2.0),
+        ] {
+            p.pickups.push(Pickup::new(4, 3, what, scale, 0.0));
+        }
+        Ok(())
+    })
+    .unwrap();
+    let of = |s: &System, j: usize, k: Kind| s.get_param(Param::new(j, k)).unwrap();
+    let s = s
+        .with_params(&[
+            (Param::new(3, Kind::CurvX), 0.005),
+            (Param::new(3, Kind::ConicX), 0.4),
+            (Param::new(3, Kind::Xy(6)), 1e-3),
+        ])
+        .unwrap();
+    assert!((of(&s, 4, Kind::RadiusX) + 200.0).abs() < 1e-12);
+    assert!((of(&s, 4, Kind::ConicX) - 0.2).abs() < 1e-15);
+    assert_eq!(of(&s, 4, Kind::Xy(6)), -2e-3);
+    let p = [Kind::CurvX, Kind::RadiusX, Kind::ConicX, Kind::Xy(6)].map(|k| Param::new(3, k));
+    crate::fermat::check("biconic pickup", &s, 1, s.primary, s.image(), &p);
+    crate::landing::check("biconic pickup", &s, 1, s.primary, s.image(), None, &p);
 }
 
 /// トロイダル面の y² の項がある面の曲率のソルブ（周辺光線の角度）が、近軸の追跡で目標に丸め誤差まで届く

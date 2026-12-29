@@ -333,6 +333,41 @@ fn a_parameter_of_a_face_moves_every_pass_of_it() {
     same_rays("dn", &by_param, &by_block);
 }
 
+/// 文書にまだ無い XY 多項式・Zernike の項も、往路の面で変えると復路の面に入る（値を書いた面で展開し直した系と同じ）
+#[test]
+fn a_term_not_yet_in_the_file_moves_every_pass() {
+    let face = |shape: &str| {
+        format!(r#"{{ "radius": 40, "t": 4, "medium": "N-BK7", "semi": 8, {shape} }}"#)
+    };
+    let xy = |terms: &str| {
+        face(&format!(
+            r#""shape": "biconic_xy", "xy": {{"norm": 5, "terms": [[0, 1, 1e-6]{terms}]}}"#
+        ))
+    };
+    let zern = |coef: &str| {
+        face(&format!(
+            r#""shape": "zernike_standard", "zernike": {{"coef": [{coef}], "norm": 8, "fringe": false, "extrapolate": true}}"#
+        ))
+    };
+    let edits = [
+        ("x2y0", -0.01, xy(""), xy(", [2, 0, -0.01]")),
+        ("x3y4", 0.02, xy(""), xy(", [3, 4, 0.02]")),
+        ("z6", 0.01, zern("0"), zern("0, 0, 0, 0, 0, 0.01")),
+    ];
+    for c in &CASES {
+        let j = first(&build(c, "[]"), 0);
+        for (kind, v, from, to) in &edits {
+            let s = rebuilt(c, F0, from);
+            // 鏡の後の面では項の符号が逆
+            let (sc, _) = lensbench_project::surface_edit::signs_at(&s, j);
+            let moved = s
+                .with_params(&[(Param::new(j, Kind::parse(kind).unwrap()), v * sc)])
+                .unwrap();
+            same_rays(&format!("{}: {kind}", c.name), &moved, &rebuilt(c, F0, to));
+        }
+    }
+}
+
 /// 面だけの偏心・傾き（往復するブロックの面には surface_edits で書けない）は、往路と復路の面に同じ値を入れた系と同じ
 /// （鏡で座標の x・y は裏返らない）。鏡の back の系で、L の面 0・1 は往路の面 3・4、復路の面 9・8
 #[test]

@@ -77,6 +77,8 @@ impl Shape<'_> {
     /// - Odd Asphere: c・k・β（`asph` の i 番目が r^(i+1) の係数）
     /// - Tilted: tan α・tan β（`asph` の 0・1 番目）だけ。c・k は形に効かない
     /// - Irregular: c・k と `asph` の 0〜7 番目（偏心 x・y、傾き x・y、Zs・Za・Zc、角度）
+    /// - バイコーニック + XY 多項式: c・k（x の向きの断面を持たない面では両方の向き）、x の向きの断面があれば cx・kx、
+    ///   XY 多項式があればその項
     /// - そのほか（トロイダル面・Cylinder Fresnel の基板・Gradient 9 の形・平面）: なし（変数にできない面）
     pub fn takes(&self, kind: Kind) -> bool {
         match (*self, kind) {
@@ -102,6 +104,7 @@ impl Shape<'_> {
                 terms.is_some()
             }
             (Shape::User { .. }, Kind::Curv | Kind::Radius | Kind::Conic) => true,
+            (Shape::BiconicXy(b), _) => b.takes(kind),
             (Shape::User { shape, .. }, Kind::User(k)) => shape.dsag(k.name(), 0.0, 0.0).is_some(),
             _ => false,
         }
@@ -142,6 +145,7 @@ impl Shape<'_> {
                 }
             }
             (Shape::Irregular(ir), _) => ir.dsag(kind, x, y),
+            (Shape::BiconicXy(b), _) => b.dsag(kind, x, y),
             (Shape::User { shape, .. }, Kind::User(k)) => shape.dsag(k.name(), x, y)?,
             (
                 Shape::Conic { c, k } | Shape::OddAsphere { c, k, .. } | Shape::User { c, k, .. },

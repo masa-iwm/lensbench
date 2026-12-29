@@ -17,7 +17,7 @@ use crate::freeform::{isect_from, isect_with, GridSag, ZernSag};
 use crate::grin::GrinKind;
 use crate::math::*;
 use crate::surface::{SurfType, Surface};
-use crate::{invalid, notimpl, Result};
+use crate::{invalid, Result};
 
 /// 偶数次非球面: z = c r² / (1 + √(1 − (1 + k) c² r²)) + Σ a[i] r^{2(i+1)}
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -184,6 +184,7 @@ impl Surface {
                 Shape::BiconicXy(BiconicXy {
                     c,
                     k,
+                    own_x: x.is_some(),
                     cx: x.map_or(c, |x| x.c),
                     kx: x.map_or(k, |x| x.k),
                     xy: self.xy(),
@@ -242,9 +243,6 @@ impl Surface {
             return Ok(());
         }
         let (typ, kind) = (self.typ(), kind.name());
-        if typ == SurfType::BiconicXy {
-            notimpl!("surface {j} ({typ:?}): changing {kind} as a parameter");
-        }
         invalid!("surface {j} ({typ:?}): {kind} doesn't change the shape of this surface type");
     }
 }
