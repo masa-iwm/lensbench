@@ -634,6 +634,7 @@ pub const MOUNTS: &[(&str, f64)] = &[
     ("Leica S", 53.0),
     ("Mamiya 645", 63.3),
     ("Micro Four Thirds", 19.25),
+    ("Nikon 1", 17.0),
     ("Nikon F", 46.5),
     ("Nikon Z", 16.0),
     ("Pentax 645", 70.87),

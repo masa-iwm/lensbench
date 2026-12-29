@@ -566,7 +566,7 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
     | `Canon RF` | 20 | `Leica M` | 27.8 | `Sigma SA` | 44 |
     | `Four Thirds` | 38.67 | `Leica S` | 53 | `Sony A` | 44.5 |
     | `Fujifilm G` | 26.7 | `Mamiya 645` | 63.3 | `Sony E` | 18 |
-    | `Fujifilm X` | 17.7 | `Micro Four Thirds` | 19.25 | | |
+    | `Fujifilm X` | 17.7 | `Micro Four Thirds` | 19.25 | `Nikon 1` | 17 |
 
     デジタル専用のマウントの公称値が板を空気換算した長さかどうかは、メーカーの資料に書かれていないことが多い。ここではどれも空気換算の
     長さとして扱うので、板のある品では実機とセンサの位置が Σ t(1 − 1/n)（2.5 mm の板で約 0.85 mm）まで違うことがある
