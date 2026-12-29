@@ -49,6 +49,8 @@ pub(super) struct Wins {
     main: Option<egui::Pos2>,
     /// 画面からはみ出さないように見張る（None は本体の窓）
     keepers: HashMap<Option<WinKey>, Keeper>,
+    /// 前のフレームで、フロートのパネルを引いていた
+    float_held: bool,
     /// 起動のときに開き直した窓と、描いた回数。本体の窓は後から出て重なるので、出た後に前に出す
     reopened: std::collections::HashMap<WinKey, u8>,
 }
@@ -177,6 +179,12 @@ impl Wins {
     /// 次に描くとき前に出す
     pub(super) fn raise(&mut self, k: WinKey) {
         self.raise = Some(k);
+    }
+
+    /// パネルの窓 id は、引きずって今離した所に出す
+    fn dropped(&mut self, id: u64) {
+        let k = Some(WinKey::Panes(id));
+        self.keepers.insert(k, on_screen::dropped());
     }
 
     /// 閉じた窓の様子を捨てる
@@ -667,11 +675,14 @@ impl App {
         }) {
             *p = [p[0] + 28.0, p[1] + 28.0];
         }
-        self.add_window(vec![tab], place);
+        let id = self.add_window(vec![tab], place);
+        if pos.is_some() {
+            self.wins.dropped(id);
+        }
     }
 
     /// 新しい窓。画面の端で離して窓が画面からはみ出すときは、出した後に中へ収める（[`on_screen::keep`]）
-    fn add_window(&mut self, tabs: Vec<WinTab>, place: WinPlace) {
+    fn add_window(&mut self, tabs: Vec<WinTab>, place: WinPlace) -> u64 {
         let id = self.c.new_id();
         self.c.d.lay.wins.push(OsWin {
             id,
@@ -679,6 +690,7 @@ impl App {
             shown: 0,
             place,
         });
+        id
     }
 
     /// 本体の窓の外へ引きずって離したフロートのパネルを、その場所の別の窓にする（タブはまとめて 1 つの窓に）
@@ -691,18 +703,22 @@ impl App {
             return;
         }
         let dock = &mut self.c.d.lay.areas.table;
+        let mut held = dragging;
         let mut out = Vec::new();
         for k in 1..dock.surfaces_count() {
             let si = egui_dock::SurfaceIndex(k);
             let Some(ws) = dock.get_window_state(si) else {
                 continue;
             };
+            held |= ws.dragged();
             let r = ws.rect();
             if dragging || ws.dragged() || !r.is_finite() || screen.contains(r.center()) {
                 continue;
             }
             out.push((si, r));
         }
+        // 本体の窓を縮めて外に出たフロートは、引いて離したのではない
+        let released = std::mem::replace(&mut self.wins.float_held, held) && !held;
         for (si, r) in out.into_iter().rev() {
             let surface = self.c.d.lay.areas.table.remove_surface(si);
             let Some(egui_dock::Surface::Window(tree, _)) = surface else {
@@ -720,7 +736,10 @@ impl App {
                 pos: Some((r.min + base).into()),
                 size: [r.width().max(WINDOW_MIN[0]), r.height().max(280.0)],
             };
-            self.add_window(tabs, place);
+            let id = self.add_window(tabs, place);
+            if released {
+                self.wins.dropped(id);
+            }
         }
     }
 

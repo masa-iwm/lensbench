@@ -55,6 +55,8 @@ pub struct Keeper {
     frame: [f32; 2],
     /// 見直しの途中（終わったときの窓をまだ見ていない）
     open: bool,
+    /// 引きずって離した所（出した直後の見直しの間だけ）
+    spot: Option<[f32; 2]>,
 }
 
 /// 枠の厚み（横・縦）
@@ -96,6 +98,19 @@ fn fit(p: &Place, by_hand: bool) -> Rect {
 }
 
 impl Keeper {
+    /// 引きずって離した所 at に出す窓の見張り。at は画面の座標
+    pub fn dropped(at: [f32; 2]) -> Keeper {
+        Keeper {
+            spot: Some(at),
+            ..Keeper::default()
+        }
+    }
+
+    /// 収める先のモニターを決める範囲。出した直後は、窓の大半が隣のモニターに載っていても、離した所のあるモニターに収める
+    pub fn anchor(&self, outer: Rect) -> Rect {
+        self.spot.map_or(outer, |[x, y]| [x, y, x + 1.0, y + 1.0])
+    }
+
     /// 画面を描くたび（窓の様子が変わるたび）に呼ぶ。窓を動かすなら、動かした後の枠。最大化・最小化・全画面の間は呼ばない。
     /// now は時刻（秒）、dragged は利用者が窓を引きずっている（かもしれない）間
     pub fn look(&mut self, p: Place, now: f64, dragged: bool) -> Option<Rect> {
@@ -120,11 +135,12 @@ impl Keeper {
                 b.fitted = p.outer;
             }
             (self.back, self.by_hand, self.open) = (None, false, false);
+            self.spot = None;
             self.last = Some(p);
             return None;
         } else if dragged {
             // 見直しの間に動かし始めた: 利用者に任せる
-            (self.until, self.open) = (now, false);
+            (self.until, self.open, self.spot) = (now, false, None);
             return None;
         }
         let to = self.back.unwrap_or_else(|| self.fit(&p));
@@ -157,6 +173,9 @@ impl Keeper {
     /// 次の [`Keeper::look`] で見る変わり方は、利用者が窓を動かしたためか。引きずっている間かどうかが分からない部品で、
     /// `dragged` の代わりに使う
     pub fn by_hand(&mut self, yes: bool, now: f64) {
+        if yes {
+            self.spot = None;
+        }
         if yes || now >= self.until {
             self.by_hand = yes;
         }
@@ -356,6 +375,80 @@ mod tests {
         assert_eq!(size(to), size(r));
         assert_eq!(k.look(at(to, 1.0), 9.0, false), None);
         assert_eq!(k.look(at(r, 1.0), 12.0, false), None);
+    }
+
+    /// 左の画面の右端の近くで離した窓は、大半が右の画面に載っていても、離した左の画面に収める。その後に利用者が右の画面へ
+    /// 動かしたらそのまま
+    #[test]
+    fn a_window_dropped_near_a_screen_edge_stays_on_that_screen() {
+        let screens = [[0.0, 0.0, 1920.0, 1032.0], [1920.0, 0.0, 3840.0, 1032.0]];
+        // 範囲 r がいちばん多く載っている画面
+        let on = |r: Rect| {
+            let wide = |w: &Rect| r[2].min(w[2]) - r[0].max(w[0]);
+            screens
+                .into_iter()
+                .max_by(|a, b| wide(a).total_cmp(&wide(b)))
+                .unwrap()
+        };
+        let r = [1870.0, 288.0, 2592.0, 880.0];
+        let look = |k: &mut Keeper, outer: Rect, t: f64, held: bool| {
+            let work = on(k.anchor(outer));
+            let p = Place {
+                work,
+                ..at(outer, 1.0)
+            };
+            k.look(p, t, held)
+        };
+        let to = look(&mut Keeper::default(), r, 0.0, false).unwrap();
+        assert!(inside(to, screens[1]), "{to:?}");
+        let mut k = Keeper::dropped([1910.0, 300.0]);
+        let to = look(&mut k, r, 0.0, false).unwrap();
+        assert!(inside(to, screens[0]), "{to:?}");
+        assert_eq!(size(to), size(r));
+        for t in [0.5, 1.5, 3.0] {
+            assert_eq!(look(&mut k, to, t, false), None);
+        }
+        let right = [2500.0, 200.0, 3222.0, 792.0];
+        for (t, held) in [(4.0, true), (5.0, false), (9.0, false)] {
+            assert_eq!(look(&mut k, right, t, held), None);
+        }
+        // 引きずっている間に 1 度も描かず、離した後に初めて見たときも、境にまたがって置いた窓を動かさない
+        let mut t = 20.0;
+        for left in [1420.0, 1720.0, 1500.0] {
+            let across = [left, 200.0, left + 722.0, 792.0];
+            k.by_hand(true, t);
+            for wait in [0.0, 0.3, 2.0] {
+                assert_eq!(look(&mut k, across, t + wait, false), None, "{left}");
+            }
+            t += 10.0;
+        }
+    }
+
+    /// 離してすぐ（見直しの間に）つかんで境にまたがって置いた窓も、置いた所に残る。引いている間は 1 度も見ない
+    #[test]
+    fn a_dropped_window_taken_at_once_stays_where_it_is_put() {
+        let left = [0.0, 0.0, 1920.0, 1032.0];
+        let right = [1920.0, 0.0, 3840.0, 1032.0];
+        let on = |r: Rect| if r[0] + r[2] < 3840.0 { left } else { right };
+        for released in [0.9, 3.0] {
+            let mut k = Keeper::dropped([1910.0, 300.0]);
+            let look = |k: &mut Keeper, outer: Rect, t: f64| {
+                let work = on(k.anchor(outer));
+                let p = Place {
+                    work,
+                    ..at(outer, 1.0)
+                };
+                k.look(p, t, false)
+            };
+            let to = look(&mut k, [1870.0, 288.0, 2592.0, 880.0], 0.0).unwrap();
+            assert!(inside(to, left), "{to:?}");
+            assert_eq!(look(&mut k, to, 0.3), None);
+            let across = [1720.0, 200.0, 2442.0, 792.0];
+            k.by_hand(true, released);
+            for wait in [0.0, 0.1, 0.5, 2.0] {
+                assert_eq!(look(&mut k, across, released + wait), None, "{released}");
+            }
+        }
     }
 
     /// 何も変わらなければ、画面の外へ引きずった窓はそのまま。引きずって別のモニターへ移したときは、離してから大きさだけ収める

@@ -13,7 +13,14 @@ pub(super) fn keep(ctx: &egui::Context, k: &mut Keeper) {
     }
     let ppp = ctx.pixels_per_point();
     let (v, now) = ctx.input(|i| (i.viewport().clone(), i.time));
-    let Some(p) = place(&v, ppp, os::work_area) else {
+    // 引きずっている間は描かないので、離した後の最初の 1 回で、利用者が動かしたことを見張りに伝える（収める先を決める前に）
+    let ends = os::drag_ends();
+    let id = egui::Id::unique(("drag ends", ctx.viewport_id()));
+    let seen = ctx.data_mut(|d| std::mem::replace(d.get_temp_mut_or(id, ends), ends));
+    if seen != ends {
+        k.by_hand(true, now);
+    }
+    let Some(p) = place(&v, ppp, |r| os::work_area(k.anchor(r))) else {
         return;
     };
     os::watch_moves(ctx);
@@ -25,6 +32,11 @@ pub(super) fn keep(ctx: &egui::Context, k: &mut Keeper) {
     if k.settling(now) {
         ctx.request_repaint_after(std::time::Duration::from_millis(50));
     }
+}
+
+/// 引きずって今離した所に出す窓の見張り
+pub(super) fn dropped() -> Keeper {
+    os::cursor().map_or_else(Keeper::default, Keeper::dropped)
 }
 
 /// 窓の様子（画素）。最大化・最小化・全画面の間と、場所の分からない所では None
@@ -59,8 +71,9 @@ fn commands(p: &Place, to: Bounds, ppp: f32) -> [ViewportCommand; 2] {
 #[cfg(windows)]
 mod os {
     use super::Bounds;
+    use std::sync::atomic::{AtomicU32, Ordering};
     use std::sync::OnceLock;
-    use windows_sys::Win32::Foundation::{HWND, RECT};
+    use windows_sys::Win32::Foundation::{HWND, POINT, RECT};
     use windows_sys::Win32::Graphics::Gdi::{
         GetMonitorInfoW, MonitorFromRect, MONITORINFO, MONITOR_DEFAULTTONEAREST,
     };
@@ -70,11 +83,19 @@ mod os {
         GetAsyncKeyState, VK_LBUTTON, VK_RBUTTON,
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        EVENT_OBJECT_LOCATIONCHANGE, EVENT_SYSTEM_MOVESIZEEND, OBJID_WINDOW, WINEVENT_OUTOFCONTEXT,
+        GetCursorPos, EVENT_OBJECT_LOCATIONCHANGE, EVENT_SYSTEM_MOVESIZEEND, OBJID_WINDOW,
+        WINEVENT_OUTOFCONTEXT,
     };
 
     /// 窓が動いたときに描き直す画面
     static MOVED: OnceLock<egui::Context> = OnceLock::new();
+
+    /// 窓の引きずり（題の帯・縁）が終わった回数
+    static ENDS: AtomicU32 = AtomicU32::new(0);
+
+    pub(super) fn drag_ends() -> u32 {
+        ENDS.load(Ordering::Relaxed)
+    }
 
     /// 窓が動いたら描き直すようにする（1 度だけ）。egui は、窓が動いただけでは描き直さない。見張りが動いた後の位置を
     /// 見ないうちに拡大率が変わると、戻したときに、動かす前の位置へ戻してしまう
@@ -111,13 +132,26 @@ mod os {
         // マウスと文字のカーソルが動いたときも来る。引きずっている間は描かず（GPU の無い PC では窓の動きが粗くなる）、
         // 引きずり終わりの知らせで描く
         let ended = event == EVENT_SYSTEM_MOVESIZEEND;
-        if object == OBJID_WINDOW && child == 0 && (ended || !dragging()) {
+        if object != OBJID_WINDOW || child != 0 {
+            return;
+        }
+        if ended {
+            ENDS.fetch_add(1, Ordering::Relaxed);
+        }
+        if ended || !dragging() {
             if let Some(ctx) = MOVED.get() {
                 // キーで動かす間などは何度も来るので、間を空ける
                 let wait = std::time::Duration::from_millis(100);
                 ctx.request_repaint_after_for(wait, egui::ViewportId::ROOT);
             }
         }
+    }
+
+    /// ポインタの位置（画素）
+    pub(super) fn cursor() -> Option<[f32; 2]> {
+        let mut p = POINT::default();
+        // SAFETY: 構造体はこの関数の中で生きている
+        (unsafe { GetCursorPos(&mut p) } != 0).then_some([p.x as f32, p.y as f32])
     }
 
     /// 窓 r がいちばん多く載っているモニターの、タスクバーを除いた範囲（画素）
@@ -149,7 +183,7 @@ mod os {
     #[cfg(test)]
     mod tests {
         use super::*;
-        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::sync::atomic::AtomicBool;
         use std::sync::Arc;
         use windows_sys::Win32::UI::Accessibility::NotifyWinEvent;
         use windows_sys::Win32::UI::WindowsAndMessaging::{
@@ -215,8 +249,10 @@ mod os {
                 asked.store(false, Ordering::Relaxed);
                 pump();
                 assert!(!asked.load(Ordering::Relaxed), "asked without a drag");
+                let ends = drag_ends();
                 NotifyWinEvent(EVENT_SYSTEM_MOVESIZEEND, w, OBJID_WINDOW, 0);
                 pump();
+                assert_ne!(drag_ends(), ends, "not counted");
                 DestroyWindow(w);
             }
             assert!(asked.load(Ordering::Relaxed), "dragged");
@@ -232,8 +268,16 @@ mod os {
         None
     }
 
+    pub(super) fn cursor() -> Option<[f32; 2]> {
+        None
+    }
+
     pub(super) fn dragging() -> bool {
         false
+    }
+
+    pub(super) fn drag_ends() -> u32 {
+        0
     }
 
     pub(super) fn watch_moves(_: &egui::Context) {}
