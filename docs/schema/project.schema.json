@@ -323,6 +323,35 @@
         }
       ]
     },
+    "BiconicSpec": {
+      "additionalProperties": false,
+      "description": "バイコーニックの x の向きの断面: 曲率は `radius_x` か `cx` の一方（0 は x の向きが平ら）",
+      "properties": {
+        "conic_x": {
+          "default": 0.0,
+          "description": "x の向きの円錐係数（省略は 0）",
+          "format": "double",
+          "type": "number"
+        },
+        "cx": {
+          "description": "x の向きの曲率 [1/mm]",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "radius_x": {
+          "description": "x の向きの曲率半径 [mm]（0 は平ら）",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
     "Binary2": {
       "description": "Binary 2 の位相 Φ = order · Σ coef[i] ρ^{2(i+1)}（ρ = r / norm、係数の単位は rad）",
       "properties": {
@@ -5039,6 +5068,11 @@
           "const": "user",
           "description": "利用者定義の形（二次曲面に登録したモデルの矢高を足す）",
           "type": "string"
+        },
+        {
+          "const": "biconic_xy",
+          "description": "バイコーニック（y の向きは `radius`・`conic`、x の向きは `biconic`）+ XY 多項式（`xy`）",
+          "type": "string"
         }
       ]
     },
@@ -7264,6 +7298,17 @@
           ],
           "description": "面の前の傾き・偏心（面だけ）"
         },
+        "biconic": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BiconicSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "x の向きの曲率と円錐係数（`biconic_xy`。無しは y の向きの `radius`・`conic` と同じ）"
+        },
         "c": {
           "description": "曲率 [1/mm]。`radius` と一方だけ（システムファイル・書き戻しはこちら。往復で値が変わらない）",
           "format": "double",
@@ -7489,6 +7534,17 @@
             }
           ],
           "description": "利用者定義の形（`user`）"
+        },
+        "xy": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/XyPoly"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "XY 多項式の項 Σ a (x/N)^i (y/N)^j（`biconic_xy`）"
         },
         "zernike": {
           "anyOf": [
@@ -8119,6 +8175,47 @@
       },
       "required": [
         "wavelength_um"
+      ],
+      "type": "object"
+    },
+    "XyPoly": {
+      "additionalProperties": false,
+      "description": "[`XyPoly`] の serde の形",
+      "properties": {
+        "norm": {
+          "description": "正規化半径 N [mm]",
+          "format": "double",
+          "type": "number"
+        },
+        "terms": {
+          "description": "項 [i, j, a]: a (x/N)^i (y/N)^j（a は mm、i + j は 1〜20）",
+          "items": {
+            "maxItems": 3,
+            "minItems": 3,
+            "prefixItems": [
+              {
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "format": "double",
+                "type": "number"
+              }
+            ],
+            "type": "array"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "norm",
+        "terms"
       ],
       "type": "object"
     },

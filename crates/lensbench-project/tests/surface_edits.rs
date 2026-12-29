@@ -848,3 +848,107 @@ fn zernike_edits() {
     let back = set_to_fields(&set, false, -1.0, 1.0).unwrap();
     assert_eq!(json!(back), json!(f));
 }
+
+/// バイコーニック + XY 多項式の面: 中身に書いた面と、上書きで作った面が同じになる。後の上書きは書いた項目だけを変え、
+/// 書き出した系を読み直しても同じ。鏡の後では曲率と項の符号が変わる
+#[test]
+fn biconic_xy_edits() {
+    use lensbench_core::biconic::XSection;
+    use lensbench_project::surface_edit::{fields_to_set, set_to_fields};
+    use serde_json::{json, Map, Value};
+    let face = |edits: &str| {
+        let s = project("", edits)?;
+        let j = s.surfaces.iter().position(|d| d.mat == "N-BK7").unwrap();
+        Ok::<_, lensbench_core::Error>(s.surfaces[j].clone())
+    };
+    let shape = r#""shape": "biconic_xy""#;
+    // x の断面・項を書かなければ円錐面のまま（x の向きも y の向きの値）
+    let plain = face(&format!(r#"[{{"surface": 0, "set": {{{shape}}}}}]"#)).unwrap();
+    assert!(plain.x_section().is_none() && plain.xy().is_none() && plain.c == 0.02);
+    let whole = face(&format!(
+        r#"[{{"surface": 0, "set": {{"conic": -0.5, {shape},
+             "biconic": {{"radius_x": 40, "conic_x": 0.3}},
+             "xy": {{"norm": 9, "terms": [[2, 0, 1e-3], [0, 1, -2e-3]]}}}}}}]"#
+    ))
+    .unwrap();
+    assert_eq!(whole.x_section(), Some(XSection { c: 0.025, k: 0.3 }));
+    assert_eq!(whole.xy().unwrap().get(0, 1), -2e-3);
+    let split = format!(
+        r#"[{{"surface": 0, "set": {{{shape}, "biconic": {{"cx": 0.1}}, "xy": {{"norm": 9, "terms": [[1, 1, 1]]}}}}}},
+            {{"surface": 0, "set": {{"biconic": {{"conic_x": 0.3}}, "conic": -0.5}}}},
+            {{"surface": 0, "set": {{"biconic": {{"radius_x": 40}}, "xy": {{"terms": [[0, 1, -2e-3], [2, 0, 1e-3]]}}}}}}]"#
+    );
+    assert_eq!(face(&split).unwrap(), whole);
+    // null は既定へ
+    let back = split.replace(
+        r#"{"radius_x": 40}, "xy": {"terms": [[0, 1, -2e-3], [2, 0, 1e-3]]}"#,
+        r#"null, "xy": null"#,
+    );
+    let back = face(&back).unwrap();
+    assert!(back.x_section().is_none() && back.xy().unwrap().coef().is_empty());
+    for bad in [
+        r#""biconic": {"radius_x": 40}"#,
+        r#""xy": {"norm": 9, "terms": [[1, 0, 1]]}"#,
+        r#""shape": "biconic_xy", "biconic": {"radius_x": 40, "cx": 0.1}"#,
+        r#""shape": "biconic_xy", "biconic": {"kx": 1}"#,
+        r#""shape": "biconic_xy", "xy": {"norm": 0}"#,
+        r#""shape": "biconic_xy", "xy": {"norm": 1, "terms": [[0, 0, 1]]}"#,
+        r#""shape": "biconic_xy", "xy": {"coef": [1]}"#,
+    ] {
+        let e = face(&format!(r#"[{{"surface": 0, "set": {{{bad}}}}}]"#));
+        assert!(e.is_err(), "{bad}");
+    }
+    // 系の面の値の名前から書いて読み直す
+    let f = json!({"bic_cx": 0.02, "bic_free": true, "bic_kx": 0.5, "type": "BICONICXY",
+        "xy_coef": [0.0, 1e-3, 2e-3], "xy_norm": 8.0});
+    let f: Map<String, Value> = f.as_object().unwrap().clone();
+    let set = fields_to_set(&f, false, -1.0, 1.0).unwrap();
+    assert_eq!(set["biconic"], json!({"cx": -0.02, "conic_x": 0.5}));
+    assert_eq!(set["xy"]["terms"], json!([[0, 1, -1e-3], [2, 0, -2e-3]]));
+    let mut again = set_to_fields(&set, false, -1.0, 1.0).unwrap();
+    again.insert("bic_free".into(), json!(true));
+    assert_eq!(again, f);
+    // y と同じ面の値は null（読む値は y の向きの値）
+    let f = json!({"bic_cx": 0.02, "bic_free": false, "bic_kx": 0.5});
+    let set = fields_to_set(f.as_object().unwrap(), false, 1.0, 1.0).unwrap();
+    assert_eq!(json!(set), json!({"biconic": null}));
+}
+
+/// バイコーニック + XY 多項式の面を中身に書いたプロジェクトが、往復して同じ系になる（書き出した系のファイル・鏡の後の面）。
+/// 種類に合わない欄は誤り
+#[test]
+fn biconic_xy_faces() {
+    let load = |surface: &str| {
+        let txt = format!(
+            r#"{{ "glass_catalogs": ["SCHOTT"], "wavelengths": [{{"um": 0.5875618}}],
+            "aperture": {{"type": "epd", "value": 5}},
+            "blocks": [{{"type": "stop", "semi": 2.5}}, {{"type": "air", "t": 20}},
+              {{"type": "mirror", "id": "M1", "surface": {{"radius": -100}}}}, {{"type": "air", "t": 9}},
+              {{"type": "lens", "id": "L1", "source": {{"surfaces": [
+                {{{surface}, "t": 4, "medium": "N-BK7", "semi": 8}}, {{"radius": -50, "semi": 8}}]}}}},
+              {{"type": "air", "t": 30}}] }}"#
+        );
+        let p = Project::from_json(&txt)?;
+        assert_eq!(Project::from_json(&p.to_json()).unwrap().blocks, p.blocks);
+        expand(&p, &env(), &ExpandOpts::default())
+            .map_err(lensbench_core::Error::from)
+            .map(|x| x.system)
+    };
+    let ok = r#""radius": 50, "conic": -1, "shape": "biconic_xy",
+        "biconic": {"radius_x": 0}, "xy": {"norm": 8, "terms": [[1, 2, 1e-3]]}"#;
+    let s = load(ok).unwrap();
+    let d = (s.surfaces.iter()).find(|d| d.xy().is_some()).unwrap();
+    // 鏡の後なので符号が逆
+    assert_eq!((d.c, d.xy().unwrap().get(1, 2)), (-0.02, -1e-3));
+    assert_eq!(d.x_section().unwrap().c, 0.0);
+    let t = lensbench_project::sysfile::to_string(&s).unwrap();
+    let r = lensbench_project::sysfile::from_str(&t).unwrap().0;
+    assert_eq!(r.surfaces, s.surfaces);
+    for bad in [
+        ok.replace("biconic_xy", "standard"),
+        ok.replace(r#""conic""#, r#""asph": [0, 1e-6], "conic""#),
+        ok.replace(r#""radius_x": 0"#, r#""conic_x": 0"#),
+    ] {
+        assert!(load(&bad).is_err(), "{bad}");
+    }
+}

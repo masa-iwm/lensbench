@@ -303,6 +303,13 @@ pub(crate) fn surface(r: Row) -> Result<Surface, String> {
                 zern: terms.map(Arc::new),
             };
         }
+        Some(Shape::BiconicXy { c, k, x, xy }) => {
+            (d.c, d.k) = (c, k);
+            d.form = Form::BiconicXy {
+                x,
+                xy: xy.map(Arc::new),
+            };
+        }
         Some(Shape::Tilted { tan, c, k }) => {
             d.set_type(SurfType::TiltSurf);
             (d.c, d.k) = (c, k);

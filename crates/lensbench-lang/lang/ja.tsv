@@ -462,6 +462,17 @@ asphere coefficient {}	非球面の係数 {}
 surface {j} Zernike term {n} is over the limit	面 {j} の Zernike の項 {n} は上限を超えます
 surface {j} is not a Zernike Sag surface ({})	面 {j} は Zernike Sag の面ではありません（{}）
 surface {j} ({typ:?}): {kind} doesn't change the shape of this surface type	面 {j}（{typ:?}）: {kind} はこの種類の面の形を変えません
+surface {j} ({typ:?}): changing {kind} as a parameter	面 {j}（{typ:?}）: {kind} をパラメータとして変えること
+surface {j} is not a biconic surface ({name})	面 {j} はバイコーニックの面ではありません（{name}）
+surface {j} has no XY polynomial ({name})	面 {j} は XY 多項式を持ちません（{name}）
+the normalization radius of the XY polynomial must be over 0 ({norm})	XY 多項式の正規化半径は 0 より大きい数にします（{norm}）
+the XY polynomial has a term over degree {MAX_DEGREE}	XY 多項式に {MAX_DEGREE} 次を超える項があります
+the coefficient of x^{i} y^{j} is {a}	x^{i} y^{j} の係数が {a} です
+XY polynomial term x^{i} y^{j} (the degree is 1 to {MAX_DEGREE})	XY 多項式の項 x^{i} y^{j}（次数は 1〜{MAX_DEGREE}）
+XY polynomial term x^{i} y^{j} is written twice	XY 多項式の項 x^{i} y^{j} が 2 回書かれています
+thermal configurations of a biconic + XY polynomial surface (surface {j})	バイコーニック + XY 多項式の面の熱のコンフィグ（面 {j}）
+surface {k}: a surface with both a biconic base and XY polynomial terms can't be written to .zmx (OpticStudio has none)	面 {k}: X 断面と XY 多項式の項の両方がある面は .zmx に書けません（OpticStudio に無い面です）
+surface {k}: the number of extended polynomial terms is {nt} (0 to {MAX_TERMS})	面 {k}: Extended Polynomial の項の数が {nt} です（0〜{MAX_TERMS}）
 tilt or decenter of the object surface	物体面のチルト・偏心
 surface {j} is a mirror or a coordinate break (the medium is surface {kind} before it)	面 {j} はミラーか座標ブレーク（媒質は前の面の {kind}）
 thickness of the image surface	像面の厚み
@@ -4300,8 +4311,9 @@ a surface has both radius and c (write one)	面に radius と c の両方があ�
 {what} doesn't go with shape {:?}	{what} は形 {:?} と一緒に書けません
 a {what} surface has no asph	{what} の面は asph を持ちません
 a Fresnel surface has no shape (its profile is radius, conic and asph)	Fresnel の面は shape を持ちません（形は radius・conic・asph）
-toroid has both radius_x and cx (write one)	toroid に radius_x と cx の両方があります（どちらか一方を書きます）
+{key} has both radius_x and cx (write one)	{key} に radius_x と cx の両方があります（どちらか一方を書きます）
 write medium (the ordinary material) on the entrance surface of a birefringent plate	複屈折材の板の入口の面に medium（常光の材料）を書きます
+biconic: write radius_x or cx (0 is flat along x)	biconic には radius_x か cx を書きます（0 は X 方向が平ら）
 {what} order {} (0 or 1)	{what} の順序 {}（0 か 1）
 a coordinate break has no shape	座標ブレークは形を持ちません
 a surface of a block can't have stop, object or image (use stop of the block)	ブロックの面に stop・object・image は書けません（絞りはブロックの stop）

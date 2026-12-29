@@ -398,3 +398,35 @@ fn a_reversed_lens_keeps_its_focal_length() {
     assert_eq!(a.surfaces.len(), s.surfaces.len());
     assert!(a.paraxial().efl.is_finite());
 }
+
+/// 頂点の曲率が c だけで決まらない面（偶数次非球面の r² の項、バイコーニック + XY 多項式の y² の項）の玉の焦点距離は、
+/// その玉だけの系の近軸の焦点距離と同じ
+#[test]
+fn a_lens_with_square_terms_has_the_focal_length_of_its_system() {
+    use lensbench_core::biconic::{XSection, XyPoly};
+    use lensbench_core::surface::SurfType;
+    let t = format!(
+        "{HEAD}SURF 1\n  STOP\n  TYPE EVENASPH\n  CURV 0.02\n  PARM 1 0.004\n  DISZ 4\n  GLAS ___BLANK 1 0 1.5168 0 0 0 0 0 0\n\
+         SURF 2\n  TYPE STANDARD\n  CURV -0.005\n  DISZ 80\n\
+         SURF 3\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n"
+    );
+    let mut s = sys(&t);
+    let plain = 1.0 / (0.5168 * 0.025 - 0.5168f64.powi(2) / 1.5168 * 4.0 * 0.02 * 0.005);
+    let mut seen = Vec::new();
+    for turn in 0..2 {
+        if turn == 1 {
+            let mut e = split(&s).unwrap();
+            let d = &mut e[0].surfaces[1];
+            d.set_type(SurfType::BiconicXy);
+            *d.x_section_mut().unwrap() = Some(XSection { c: 0.01, k: 0.0 });
+            let xy = XyPoly::from_terms(10.0, &[(0, 2, -0.2), (2, 0, 0.5)]).unwrap();
+            *d.xy_mut().unwrap() = Some(Arc::new(xy));
+            s = assemble(&s, &e).unwrap();
+        }
+        let (want, got) = (s.paraxial().efl, split(&s).unwrap()[0].efl(s.primary));
+        assert!((got - want).abs() < 1e-9, "{turn}: {got} {want}");
+        assert!((got - plain).abs() > 1.0, "{turn}: {got} {plain}");
+        seen.push(got);
+    }
+    assert!((seen[0] - seen[1]).abs() > 1.0, "{seen:?}");
+}

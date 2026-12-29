@@ -1314,6 +1314,7 @@ Even asphere	偶数次非球面
 Odd asphere	奇数次非球面
 Tilted	チルト面
 Irregular	不規則面
+Biconic + XY polynomial	バイコーニック + XY 多項式
 r¹ coeff	r¹ の係数
 r³ coeff	r³ の係数
 r⁵ coeff	r⁵ の係数
@@ -1343,6 +1344,11 @@ Radius of rotation	回転半径
 Normalization radius	正規化半径
 Number of terms	項数
 Zernike decenter X	Zernike の偏心 X
+X section of its own	X 断面を別に持つ
+X curvature	X 曲率
+X conic	X コーニック
+XY polynomial normalization radius	XY 多項式の正規化半径
+XY polynomial coefficients	XY 多項式の係数
 Zernike decenter Y	Zernike の偏心 Y
 The normalization radius must be larger than 0	正規化半径は 0 より大きくしてください
 Use the terms outside the normalization radius	正規化半径の外にも項を使う

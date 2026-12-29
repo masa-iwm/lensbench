@@ -257,11 +257,16 @@ pub fn param_desc(name: &str) -> String {
     }
 }
 
+/// 形の値を変数にできる、回転対称でない面タイプか（バイコーニック + XY 多項式は core がまだ断る）
+fn varies(t: SurfType) -> bool {
+    t != SurfType::BiconicXy && lensbench_core::freeform::is_freeform(t)
+}
+
 /// 面タイプの係数（偶数次非球面・自由曲面 a2〜a16 と、terms 個までの続き、Zernike z1〜z37）
 fn coef_kinds(typ: &str, terms: usize) -> Vec<String> {
     let t = lensbench_core::edit::surf_type_parse(typ).ok();
     let mut v = Vec::new();
-    if t.is_some_and(|t| t == SurfType::EvenAsph || lensbench_core::freeform::is_freeform(t)) {
+    if t.is_some_and(|t| t == SurfType::EvenAsph || varies(t)) {
         v.extend((1..=terms.max(8)).map(|i| format!("a{}", 2 * i)));
     }
     if matches!(t, Some(SurfType::ZernikeStd | SurfType::ZernikeFringe)) {
@@ -278,10 +283,8 @@ fn strs(v: &[&str]) -> Vec<String> {
 fn surf_ok(sys: &Sys, j: usize, k: &str) -> bool {
     let (typ, _, mirror) = &sys.surfs[j];
     let t = lensbench_core::edit::surf_type_parse(typ).ok();
-    let curved = t.is_some_and(|t| {
-        matches!(t, SurfType::Standard | SurfType::EvenAsph)
-            || lensbench_core::freeform::is_freeform(t)
-    });
+    let curved =
+        t.is_some_and(|t| matches!(t, SurfType::Standard | SurfType::EvenAsph) || varies(t));
     let cb = t == Some(SurfType::CoordBrk);
     match k {
         "r" | "c" | "k" => j > 0 && curved,

@@ -52,6 +52,28 @@ pub(super) fn thicknesses(raw: &Raw, ops: &Ops) -> Result<Vec<f64>> {
     Ok(th)
 }
 
+/// 拡張データ（XDAT）の番号 1 に当たる、マルチコンフィグの PRAM のパラメータの番号の 1 つ前（OpticStudio のレンズデータの
+/// 列は、PARM の 12 列の後に拡張データが続く）
+pub(super) const XDAT_PARM: i64 = 12;
+
+/// 構成 cfg のマルチコンフィグの PRAM が拡張データの値（Zernike・XY 多項式の係数など）を変えるとき、その値を入れた写し
+pub(super) fn config_xdat(raw: &Raw, cfg: i64) -> Result<Option<Raw>> {
+    let mut out: Option<Raw> = None;
+    for (op, p1, c, v, rest) in &raw.mce {
+        if op != "PRAM" || *c != cfg {
+            continue;
+        }
+        let k = usize::try_from(*p1).ok();
+        let k = k.filter(|&k| raw.surfs.get(k).is_some_and(|s| !s.xdat.is_empty()));
+        let i = (rest.get(1).and_then(|x| x.parse::<i64>().ok())).filter(|&p| p > XDAT_PARM);
+        if let (Some(k), Some(p)) = (k, i) {
+            let r = out.get_or_insert_with(|| raw.clone());
+            r.surfs[k].xdat.insert(p - XDAT_PARM, fv(v)?);
+        }
+    }
+    Ok(out)
+}
+
 /// 面ごとの PARM の値（構成 cfg のマルチコンフィグの PRAM と、同じ列からのパラメータのピックアップを当てる）
 pub(super) fn parms(raw: &Raw, cfg: i64) -> Result<Vec<BTreeMap<i64, f64>>> {
     let ns = raw.surfs.len();
@@ -75,6 +97,10 @@ pub(super) fn parms(raw: &Raw, cfg: i64) -> Result<Vec<BTreeMap<i64, f64>>> {
             ) else {
                 invalid!("multi-configuration PRAM {p1}: bad surface or PARM number");
             };
+            // 拡張データの値は [`config_xdat`] が入れる
+            if p > XDAT_PARM && !raw.surfs[k].xdat.is_empty() {
+                continue;
+            }
             if extended(k) {
                 notimpl!("surface {k}: multi-configuration PRAM on an extended asphere");
             }

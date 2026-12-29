@@ -10,10 +10,11 @@ use super::lanes::Wide;
 use super::lanes::{sel, Lanes, Mask};
 use super::{Sag, Step};
 use crate::action::Action;
+use crate::biconic::BiconicXy;
 use crate::freeform::{GridLanes, GridSag, ZernSag};
 use crate::math::*;
-use crate::shape::{Irregular, Norm, Shape};
-use crate::surface::Surface;
+use crate::shape::{toroid_quadric, Irregular, Norm, Shape};
+use crate::surface::{SurfType, Surface};
 
 /// 面の形（Irregular は計画に前もって作ったもの、Zernike は呼び出し元で先に分岐し [`Surface::zernike_parts`] を使う）
 #[inline(always)]
@@ -356,10 +357,31 @@ fn conic_terms<V: Lanes>(c: f64, k: f64, pl: &VL<V>, kl: &VL<V>) -> (V, V, V, V)
     (ff, gg, aa, gg * gg - aa * ff)
 }
 
-/// 二次曲面（c・k）と交わらない光線
+/// 二次曲面 cx x² + c y² + kz z² − 2z = 0 との交点の 2 次式の (ff, gg, aa, 判別式)（[`crate::shape`] の quadric_isect と同じ演算）
 #[cfg_attr(not(debug_assertions), inline(always))]
-pub(super) fn misses_conic<V: Lanes>(c: f64, k: f64, pl: &VL<V>, kl: &VL<V>) -> V::B {
-    conic_terms(c, k, pl, kl).3.lt(0.0)
+fn quadric_terms<V: Lanes>((c, cx, kz): (f64, f64, f64), pl: &VL<V>, kl: &VL<V>) -> (V, V, V, V) {
+    let ff = pl[0] * cx * pl[0] + pl[1] * c * pl[1] + pl[2] * kz * pl[2] - pl[2] * 2.0;
+    let gg = kl[2] - pl[0] * cx * kl[0] - pl[1] * c * kl[1] - pl[2] * kz * kl[2];
+    let aa = kl[0] * cx * kl[0] + kl[1] * c * kl[1] + kl[2] * kz * kl[2];
+    (ff, gg, aa, gg * gg - aa * ff)
+}
+
+/// 二次曲面 (c, cx, kz) との交点（交わらなければ or）
+#[cfg_attr(not(debug_assertions), inline(always))]
+fn quadric_isect_l<V: Lanes>(q: (f64, f64, f64), pl: &VL<V>, kl: &VL<V>, sig: f64, or: V) -> V {
+    let (ff, gg, aa, disc) = quadric_terms(q, pl, kl);
+    let r = conic_root_l(ff, gg, aa, disc, sig);
+    sel(disc.ge(0.0) & r.is_finite(), r, or)
+}
+
+/// 面 d の基準の二次曲面（ニュートン法の初めの値を求める面）と交わらない光線
+#[cfg_attr(not(debug_assertions), inline(always))]
+pub(super) fn misses_base<V: Lanes>(d: &Surface, pl: &VL<V>, kl: &VL<V>) -> V::B {
+    let disc = match (d.typ(), d.shape()) {
+        (SurfType::BiconicXy, Shape::BiconicXy(b)) => quadric_terms(b.quadric(), pl, kl).3,
+        _ => conic_terms(d.c, d.k, pl, kl).3,
+    };
+    disc.lt(0.0)
 }
 
 /// 二次曲面（c・k）との交点（交わらなければ 0。[`crate::freeform`] の conic_isect と同じ演算）
@@ -541,14 +563,8 @@ fn isect_toroid_impl<V: Lanes>(
     }
     let all = cx != 0.0 || a.iter().any(|&v| v != 0.0);
     if cx != 0.0 || along.any() {
-        // x にも曲がる面と、頂点面にほぼ沿う光線は x・y の両方の曲率から（[`crate::shape`] の quadric_isect と同じ）
-        let kz = if c != 0.0 { (1.0 + k) * c } else { cx };
-        let ff = pl[0] * cx * pl[0] + pl[1] * c * pl[1] + pl[2] * kz * pl[2] - pl[2] * 2.0;
-        let gg = kl[2] - pl[0] * cx * kl[0] - pl[1] * c * kl[1] - pl[2] * kz * kl[2];
-        let aa = kl[0] * cx * kl[0] + kl[1] * c * kl[1] + kl[2] * kz * kl[2];
-        let disc = gg * gg - aa * ff;
-        let r = conic_root_l(ff, gg, aa, disc, st.sig);
-        s0 = sel(disc.ge(0.0) & r.is_finite(), r, s0);
+        // x にも曲がる面と、頂点面にほぼ沿う光線は x・y の両方の曲率から
+        s0 = quadric_isect_l(toroid_quadric(c, k, cx), pl, kl, st.sig, s0);
     }
     let go = if all {
         m
@@ -699,6 +715,19 @@ fn isect_tilted_impl<V: Lanes>(tan: [f64; 2], sig: V, pl: &VL<V>, kl: &VL<V>, m:
     newton_l!(pl, kl, V::splat(0.0), m, sig, |x, y| (a * x + b * y, a, b))
 }
 
+#[cfg_attr(not(debug_assertions), inline(always))]
+fn isect_biconic_impl<V: Lanes>(
+    st: &Step,
+    b: &BiconicXy,
+    pl: &VL<V>,
+    kl: &VL<V>,
+    m: V::B,
+) -> Root<V> {
+    let s0 = quadric_isect_l(b.quadric(), pl, kl, st.sig, V::splat(0.0));
+    newton_l!(pl, kl, s0, m, facing(st, kl), |x, y| b
+        .sag_l::<V, true>(x, y))
+}
+
 #[inline(never)]
 #[allow(clippy::too_many_arguments)]
 fn isect_scalar<V: Lanes, const N: usize>(
@@ -768,6 +797,7 @@ fn isect_newton_impl<V: ColdLanes, const N: usize, const AVX2: bool>(
             isect_irregular_base(st, ir, pl, kl, m)
         ),
         Shape::Tilted { tan, .. } => isect_tilted_impl(tan, facing(st, kl), pl, kl, m),
+        Shape::BiconicXy(b) => isect_biconic_impl(st, &b, pl, kl, m),
         _ => {
             let slope = isect_scalar::<V, N>(&sh, st.sig, jf, pl, kl, nprev, opl, s_tot, err);
             return (slope * facing(st, kl)).lt(0.0);
@@ -1125,7 +1155,7 @@ pub(super) fn norm_fresnel_step<V: Lanes, const N: usize>(
     err: &mut V,
     jf: f64,
 ) -> VL<V> {
-    if d.typ() == crate::surface::SurfType::Fresnel {
+    if d.typ() == SurfType::Fresnel {
         let r2 = pl[0] * pl[0] + pl[1] * pl[1];
         let dz = st.sag.eval_dz(r2);
         let vx = dz * -2.0 * pl[0];
@@ -1175,6 +1205,11 @@ fn norm_cold_impl<V: ColdLanes, const N: usize, const AVX2: bool>(
                         *err = mark(*err, err.eq(0.0), jf);
                     }
                     [V::splat(-a), V::splat(-b), V::splat(1.0)]
+                }
+                Shape::BiconicXy(b) => {
+                    let (_, zx, zy) = b.sag_l::<V, false>(pl[0], pl[1]);
+                    *err = mark(*err, !(zx.is_finite() & zy.is_finite()) & err.eq(0.0), jf);
+                    [-zx, -zy, V::splat(1.0)]
                 }
                 _ => norm_grad_scalar::<V, N>(&sh, pl, err, jf),
             }

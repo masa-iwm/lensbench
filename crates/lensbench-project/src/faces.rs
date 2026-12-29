@@ -652,7 +652,7 @@ fn joined_zernike(edits: &[SurfaceEdit]) -> std::borrow::Cow<'_, [SurfaceEdit]> 
             };
             let new = out[i].set.entry(k).or_insert_with(|| old.clone());
             if k == "zernike" {
-                crate::surface_edit::fill_zernike(new, &old);
+                crate::surface_edit::fill_parts(new, &old);
             }
         }
     }

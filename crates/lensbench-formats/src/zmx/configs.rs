@@ -194,6 +194,9 @@ pub(super) fn config_table(
             // 開口の最小の半径・偏心・種類、面の前・後の傾き偏心の値と順序
             (o, Some(_)) if surface_table_kind(o).is_some() => surface_table_kind(o),
             // 面タイプのパラメータの番号からパラメータの種類（係数・座標ブレークの値）はピックアップと同じ表で
+            ("PRAM", Some(k)) if parm > super::pickups::XDAT_PARM => {
+                xdat_kind(&s.surfaces[k], parm - super::pickups::XDAT_PARM)
+            }
             ("PRAM", Some(k)) => u8::try_from(parm).ok().and_then(|i| {
                 lensbench_core::pickup::kind_of_pick(
                     &s.surfaces[k],
@@ -489,4 +492,16 @@ fn system_kind(op: &str, p1: i64) -> Option<lensbench_core::param::Kind> {
         }
         _ => return None,
     })
+}
+
+/// 面 d の拡張データ（XDAT）の番号 i に当たるパラメータの種類。表に置けない値（項の数・正規化半径など）は None
+fn xdat_kind(d: &lensbench_core::surface::Surface, i: i64) -> Option<lensbench_core::param::Kind> {
+    use lensbench_core::param::Kind;
+    match d.typ() {
+        // XDAT 1 は項の数、2 は正規化半径、2 + j は項 j の係数
+        SurfType::ZernikeStd | SurfType::ZernikeFringe if i > 2 => {
+            u16::try_from(i - 2).ok().map(Kind::Zern)
+        }
+        _ => None,
+    }
 }

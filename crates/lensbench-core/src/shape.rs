@@ -12,10 +12,12 @@
 //! Grid Sag から種類を変えた面に残っていた格子は、種類ごとの値を [`crate::surface::Form`] に移して無くなった
 
 use crate::action::Action;
+use crate::biconic::BiconicXy;
 use crate::freeform::{isect_from, isect_with, GridSag, ZernSag};
 use crate::grin::GrinKind;
 use crate::math::*;
 use crate::surface::{SurfType, Surface};
+use crate::{invalid, notimpl, Result};
 
 /// 偶数次非球面: z = c r² / (1 + √(1 − (1 + k) c² r²)) + Σ a[i] r^{2(i+1)}
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -117,6 +119,8 @@ pub enum Shape<'a> {
         /// 近軸の曲率を求める差分の幅 [mm]（クリア半径に比例）
         h: f64,
     },
+    /// バイコーニック + XY 多項式
+    BiconicXy(BiconicXy<'a>),
 }
 
 impl Surface {
@@ -175,6 +179,16 @@ impl Surface {
                 },
                 None => Shape::Conic { c, k },
             },
+            SurfType::BiconicXy => {
+                let x = self.x_section();
+                Shape::BiconicXy(BiconicXy {
+                    c,
+                    k,
+                    cx: x.map_or(c, |x| x.c),
+                    kx: x.map_or(k, |x| x.k),
+                    xy: self.xy(),
+                })
+            }
             SurfType::Irregular => Shape::Irregular(Irregular::new(
                 c,
                 k,
@@ -221,10 +235,22 @@ impl Surface {
     pub(crate) fn takes_shape_param(&self, kind: crate::param::Kind) -> bool {
         self.shape_params() && self.shape().takes(kind)
     }
+
+    /// 面 j のこの面の形のパラメータ kind を変えられなければ誤り
+    pub(crate) fn check_shape_param(&self, j: usize, kind: crate::param::Kind) -> Result<()> {
+        if self.takes_shape_param(kind) {
+            return Ok(());
+        }
+        let (typ, kind) = (self.typ(), kind.name());
+        if typ == SurfType::BiconicXy {
+            notimpl!("surface {j} ({typ:?}): changing {kind} as a parameter");
+        }
+        invalid!("surface {j} ({typ:?}): {kind} doesn't change the shape of this surface type");
+    }
 }
 
 /// 面の縁とみなす 1 − (1 + k) c² r² の負の側の幅（縁ちょうどの半径でも丸めで少し負になる）
-const RIM: f64 = 1e-14;
+pub(crate) const RIM: f64 = 1e-14;
 
 /// 偶数次非球面のサグと d サグ / d(r^2)。二次曲面の外（半球の半径の外など、面の無い所）は NaN、縁の上は傾きだけ NaN
 pub fn sag(c: f64, k: f64, asph: &[f64], r2: f64) -> (f64, f64) {
@@ -327,10 +353,8 @@ pub(crate) fn grazing_start(q: V3, kq: V3) -> f64 {
     }
 }
 
-/// 頂点での x・y の曲率が cx・c の二次曲面（z² の項は y の断面の円錐定数 kc で、c が 0 なら x の円で）との交点。
-/// 交わらなければ None
-fn quadric_isect(c: f64, kc: f64, cx: f64, p: V3, k: V3, sig: f64) -> Option<f64> {
-    let kz = if c != 0.0 { (1.0 + kc) * c } else { cx };
+/// 二次曲面 cx x² + c y² + kz z² − 2z = 0（(c, cx, kz)）との交点。交わらなければ None
+fn quadric_isect((c, cx, kz): (f64, f64, f64), p: V3, k: V3, sig: f64) -> Option<f64> {
     let ff = p[0] * cx * p[0] + p[1] * c * p[1] + p[2] * kz * p[2] - p[2] * 2.0;
     let gg = k[2] - p[0] * cx * k[0] - p[1] * c * k[1] - p[2] * kz * k[2];
     let aa = k[0] * cx * k[0] + k[1] * c * k[1] + k[2] * kz * k[2];
@@ -561,6 +585,11 @@ fn zern_grid_curv(base: Base, terms: Option<&ZernSag>, grid: Option<&GridSag>) -
     c
 }
 
+/// トロイダル面に近い二次曲面の (c, cx, kz)（[`quadric_isect`]。z² の項は y の断面の円錐係数 kc で、c が 0 なら x の円で）
+pub(crate) fn toroid_quadric(c: f64, kc: f64, cx: f64) -> (f64, f64, f64) {
+    (c, cx, if c != 0.0 { (1.0 + kc) * c } else { cx })
+}
+
 /// トロイダル面との交点までの距離（頂点面上の pl から方向 kl に）。収束しなければ true も返す。
 /// 初期値は x・y の曲率の二次曲面との交点（x に曲がらない面と、それに当たらない光線は y だけの円柱面）、その後ニュートン法
 fn toroidal_isect(c: f64, kc: f64, a: &[f64], cx: f64, pl: V3, kl: V3, sig: f64) -> (f64, bool) {
@@ -579,7 +608,7 @@ fn toroidal_isect(c: f64, kc: f64, a: &[f64], cx: f64, pl: V3, kl: V3, sig: f64)
         }
     }
     if cx != 0.0 || grazing {
-        s = quadric_isect(c, kc, cx, pl, kl, sig).unwrap_or(s);
+        s = quadric_isect(toroid_quadric(c, kc, cx), pl, kl, sig).unwrap_or(s);
     }
     let mut bad = false;
     if cx != 0.0 || a.iter().any(|&v| v != 0.0) || (s == 0.0 || grazing) && c != 0.0 {
@@ -656,10 +685,11 @@ impl Shape<'_> {
                 (z0 + z, zx0 + zx, zy0 + zy)
             }
             Shape::GridSag { base, terms, grid } => grid_sag(base, terms, grid, x, y),
+            Shape::BiconicXy(b) => b.sag(x, y),
         }
     }
 
-    /// 回転対称でない矢高の面か（Zernike・Grid Sag・Odd Asphere・Tilted・Irregular。瞳を実光線で求める、
+    /// 回転対称でない矢高の面か（Zernike・Grid Sag・Odd Asphere・Tilted・Irregular・バイコーニック + XY 多項式。瞳を実光線で求める、
     /// 交点・法線を一般の矢高で求めるなど）
     pub fn is_freeform(&self) -> bool {
         matches!(
@@ -670,6 +700,7 @@ impl Shape<'_> {
                 | Shape::Tilted { .. }
                 | Shape::Irregular(_)
                 | Shape::User { .. }
+                | Shape::BiconicXy(_)
         )
     }
 
@@ -682,6 +713,7 @@ impl Shape<'_> {
     ///   OpticStudio は頂点の ∂²z/∂y² を矢高の差分（刻み 1e-2 mm 程度）で求めるらしく、円錐係数・r^4 以上の項・
     ///   双一次の折れ目の分だけ違う（EFFL で相対 1e-9〜1e-8、頂点が格子点に乗る双一次では大きく違う。
     ///   OpticStudio との照合）。ここでは差分を使わない厳密な値にしている
+    /// - バイコーニック + XY 多項式: c に y² の項の分を足す
     pub fn paraxial_curv(&self) -> f64 {
         match *self {
             Shape::Plane | Shape::Tilted { .. } => 0.0,
@@ -694,6 +726,7 @@ impl Shape<'_> {
             Shape::Zernike { base, terms } => zern_grid_curv(base, terms, None),
             Shape::GridSag { base, terms, grid } => zern_grid_curv(base, terms, grid),
             Shape::User { c, shape, h, .. } => c + shape.paraxial_curv(h),
+            Shape::BiconicXy(b) => b.paraxial_curvs().1,
         }
     }
 
@@ -701,6 +734,7 @@ impl Shape<'_> {
     /// - トロイダル面: 回転の曲率 cx（頂点の XZ 面の断面は半径 1/cx の円）
     /// - Cylinder Fresnel の基板（y だけの面）: 0
     /// - Grid Sag: 双三次なら頂点の ∂²z/∂x²（勾配 ∂z/∂x の中心差分）、利用者定義の形も頂点の ∂²z/∂x²
+    /// - バイコーニック + XY 多項式: x の向きの曲率に x² の項の分を足す
     /// - 回転対称の面・Odd Asphere・Irregular・Zernike Sag（Z4 の分だけ）・Tilted は YZ 面と同じ
     pub fn paraxial_curv_x(&self) -> f64 {
         match *self {
@@ -717,12 +751,13 @@ impl Shape<'_> {
                 c
             }
             Shape::User { c, shape, h, .. } => c + shape.paraxial_curv_x(h),
+            Shape::BiconicXy(b) => b.paraxial_curvs().0,
             _ => self.paraxial_curv(),
         }
     }
 
     /// 近軸の曲率のうち c に依らない分 e（[`Shape::paraxial_curv`] が c + e のとき）: 二次曲面・Irregular 0、
-    /// 偶数次非球面・トロイダル面・Cylinder Fresnel の基板 2 a₁、Odd Asphere 2 β₂。曲率のソルブ（c = 目標の近軸の
+    /// 偶数次非球面・トロイダル面・Cylinder Fresnel の基板 2 a₁、Odd Asphere 2 β₂、XY 多項式は y² の項の分。曲率のソルブ（c = 目標の近軸の
     /// 曲率 − e）を近軸の追跡と同じ規則にするためのもの。c だけで近軸の曲率が決まらない面（平面・Tilted・
     /// Zernike Sag・Grid Sag）は None
     pub fn paraxial_extra(&self) -> Option<f64> {
@@ -733,6 +768,7 @@ impl Shape<'_> {
             | Shape::Toroid { a, .. } => Some(2.0 * a.first().copied().unwrap_or(0.0)),
             Shape::OddAsphere { b, .. } => Some(2.0 * b.get(1).copied().unwrap_or(0.0)),
             Shape::User { shape, h, .. } => Some(shape.paraxial_curv(h)),
+            Shape::BiconicXy(b) => Some(BiconicXy { c: 0.0, ..b }.paraxial_curvs().1),
             Shape::Plane | Shape::Tilted { .. } | Shape::Zernike { .. } | Shape::GridSag { .. } => {
                 None
             }
@@ -769,6 +805,7 @@ impl Shape<'_> {
                     Isect::Plane
                 }
             }
+            Shape::BiconicXy(b) if b.is_plane() => Isect::Plane,
             Shape::Cylinder(b) => {
                 if b.c != 0.0 || b.has_terms() {
                     Isect::Newton
@@ -782,6 +819,7 @@ impl Shape<'_> {
             | Shape::OddAsphere { .. }
             | Shape::Tilted { .. }
             | Shape::Irregular(_)
+            | Shape::BiconicXy(_)
             | Shape::User { .. } => Isect::Newton,
         }
     }
@@ -840,7 +878,8 @@ impl Shape<'_> {
         match *self {
             Shape::Toroid { c, k, a, cx } => toroidal_isect(c, k, a, cx, pl, kl, sig),
             Shape::Cylinder(b) if is_grazing(kl) => {
-                let s = quadric_isect(b.c, b.k, 0.0, pl, kl, sig).unwrap_or(0.0);
+                let q = toroid_quadric(b.c, b.k, 0.0);
+                let s = quadric_isect(q, pl, kl, sig).unwrap_or(0.0);
                 isect_from(s, pl, kl, |x, y| self.sag(x, y))
             }
             // 基板は y だけの関数・傾いた平面なので、初期値は頂点の平面
@@ -862,6 +901,10 @@ impl Shape<'_> {
             | Shape::EvenAsphere(Base { c, k, .. })
             | Shape::User { c, k, .. } => isect_with(c, k, pl, kl, sig, |x, y| self.sag(x, y)),
             Shape::Irregular(ir) => ir.isect(pl, kl, sig),
+            Shape::BiconicXy(b) => {
+                let s = quadric_isect(b.quadric(), pl, kl, sig).unwrap_or(0.0);
+                isect_from(s, pl, kl, |x, y| b.sag(x, y))
+            }
         }
     }
 }

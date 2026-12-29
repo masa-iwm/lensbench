@@ -1569,3 +1569,43 @@ fn rays_at_the_rim_of_a_hemisphere_refract() {
         assert!(((-k[0]).atan2(k[1]) - dev).abs() < 1e-6, "{d}: {k:?} {dev}");
     }
 }
+
+/// x と y で曲率の違う面に XY 多項式を足したレンズとミラーで、非順次の光線が順次の追跡と一致する
+#[test]
+fn biconic_xy_faces_match_the_sequential_trace() {
+    let txt = r#"{"wavelengths": [{"um": 0.5875618}], "glass_catalogs": ["SCHOTT"],
+          "aperture": {"type": "epd", "value": 12},
+          "fields": {"type": "angle", "points": [[0, 0], [2, 3]]},
+          "blocks": [{"type": "stop", "semi": 8}, {"type": "air", "t": 6},
+          {"type": "lens", "id": "L", "source": {"surfaces": [
+             {"shape": "biconic_xy", "radius": 60, "conic": -0.5, "biconic": {"radius_x": 45, "conic_x": 0.3},
+              "xy": {"norm": 10, "terms": [[2, 0, 0.02], [1, 1, 0.01], [0, 3, -0.03], [2, 2, 0.02]]},
+              "t": 6, "medium": "N-BK7", "semi": 12},
+             {"shape": "biconic_xy", "radius": -200, "xy": {"norm": 12, "terms": [[1, 2, 0.02]]}, "semi": 12}]}},
+          {"type": "air", "t": 40}]}"#;
+    let s = expand(
+        &Project::from_json(txt).unwrap(),
+        &env(),
+        &ExpandOpts::default(),
+    )
+    .unwrap()
+    .system;
+    let sc = scene_of(&s);
+    let coat = Coatings::for_system(&s).unwrap();
+    let tr = Tracer::new(&sc, &[&s], &coat, &wide()).unwrap();
+    let path = RayPath::sequential(&s, None).unwrap();
+    let want = expected(&sc, &path, |j| sc.face_of(0, j));
+    // レンズの 2 面と像面
+    assert_eq!(want.len(), 3);
+    let n = compare(
+        "biconic_xy",
+        &tr,
+        &s,
+        &coat,
+        &want,
+        &rays_of(&s),
+        1e-9,
+        1e-9,
+    );
+    assert_eq!(n, 20);
+}

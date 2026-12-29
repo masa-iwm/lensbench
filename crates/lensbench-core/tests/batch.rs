@@ -305,6 +305,41 @@ fn apertures_and_toroidal_match_scalar() {
     let s = rx.build_raw().unwrap();
     check("A0+OddAsphere", &s, &px, &py);
 
+    // バイコーニック + XY 多項式: 項だけ・x の断面だけ・両方（x の奇数次を含む）・面の外へ出る光線が混ざるもの
+    use lensbench_core::biconic::{XSection, XyPoly};
+    let c = load("A0").surfaces[1].c;
+    let odd: Vec<f64> = (1..=65).map(|i| 1e-3 * (i as f64).sin()).collect();
+    let even = [(2, 0, 2e-3), (0, 1, 1e-3), (2, 3, -1e-3), (0, 6, 5e-4)];
+    let odd = Some(Arc::new(XyPoly::new(6.0, odd).unwrap()));
+    let even = Some(Arc::new(XyPoly::from_terms(6.0, &even).unwrap()));
+    let x = |c, k| Some(XSection { c, k });
+    for (name, c, x, xy) in [
+        ("項", c, None, odd.clone()),
+        ("x の偶数次の項", c, None, even.clone()),
+        ("平面 + 項", 0.0, None, odd.clone()),
+        ("断面", c, x(-0.6 * c, 0.4), None),
+        ("y は平ら", 0.0, x(c, 0.0), None),
+        ("断面と項", c, x(1.4 * c, -2.0), odd),
+        ("面の外", c, x(0.3, 1.0), even),
+    ] {
+        let mut rx = load("A0").into_prescription();
+        let d = &mut rx.surfaces[1];
+        d.set_type(SurfType::BiconicXy);
+        d.c = c;
+        *d.x_section_mut().unwrap() = x;
+        *d.xy_mut().unwrap() = xy;
+        let v = check(
+            &format!("A0+バイコーニック（{name}）"),
+            &rx.build_raw().unwrap(),
+            &px,
+            &py,
+        );
+        assert!(
+            name != "面の外" || v > base,
+            "止まる光線が増えていない（{v} ≤ {base}）"
+        );
+    }
+
     let mut rx = load("A0").into_prescription();
     let d = &mut rx.surfaces[1];
     d.set_type(SurfType::Irregular);
@@ -349,6 +384,42 @@ fn apertures_and_toroidal_match_scalar() {
     }));
     let s = rx.build_raw().unwrap();
     check("A0+CylFresnel", &s, &px, &py);
+}
+
+/// バイコーニックの縁ちょうど（根号が 0 で、面が光線に平行）と縁のすぐ内・外に当たる軸に平行な光線
+#[test]
+fn rays_at_the_rim_of_a_biconic_match_scalar() {
+    use lensbench_core::biconic::{XSection, XyPoly};
+    let near = [0.0, 1e-15, 1e-12, 1e-9, 1e-6, 1e-3];
+    let px: Vec<f64> = (near.iter())
+        .flat_map(|d| {
+            [
+                0.5 * (1.0 - d),
+                0.5 * (1.0 + d),
+                -0.5 * (1.0 - d),
+                -0.5 * (1.0 + d),
+            ]
+        })
+        .collect();
+    let base = load("A0");
+    // 入射瞳の直径は 10 mm
+    let r = 2.5;
+    for xy in [
+        None,
+        Some(XyPoly::from_terms(6.0, &[(1, 2, 1e-3)]).unwrap()),
+    ] {
+        for y in [0.0, 0.2] {
+            let mut rx = base.clone().into_prescription();
+            let d = &mut rx.surfaces[1];
+            d.set_type(SurfType::BiconicXy);
+            d.c = 0.0;
+            *d.x_section_mut().unwrap() = Some(XSection { c: 1.0 / r, k: 0.0 });
+            *d.xy_mut().unwrap() = xy.clone().map(Arc::new);
+            let py = vec![y; px.len()];
+            let stopped = check("バイコーニックの縁", &rx.build_raw().unwrap(), &px, &py);
+            assert!(stopped > 0);
+        }
+    }
 }
 
 /// 少ない本数（1 本ずつの方へ回る）と、まとめ追跡の端の組

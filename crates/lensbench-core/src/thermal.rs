@@ -18,11 +18,11 @@
 //! 熱のピックアップ（元の系を変えると追いかける）は作らず、作った時の値を表に書く。
 
 use crate::error::Result;
-use crate::invalid;
 use crate::material::Material;
 use crate::param::{Kind, Param};
 use crate::surface::{SurfType, Surface};
 use crate::system::System;
+use crate::{invalid, notimpl};
 use serde::{Deserialize, Serialize};
 
 /// 熱の構成の設定（serve の `thermal` の params と `write` の `thermal`、プロジェクトの `design.thermal` も同じ形）
@@ -116,6 +116,11 @@ pub fn make_thermal(s: &System, base: usize, spec: &ThermalSpec) -> Result<Therm
     }
     let mut warnings = Vec::new();
     let mut s0 = s.config(base)?;
+    // x の向きの曲率と XY 多項式の項は構成の表に置けない。y の向きの曲率だけが伸びると別の形になる
+    if let Some(j) = (s0.surfaces.iter()).position(|d| !d.ignore && d.typ() == SurfType::BiconicXy)
+    {
+        notimpl!("thermal configurations of a biconic + XY polynomial surface (surface {j})");
+    }
     if s0.configs.is_some() {
         s0.set_config_count(1)?;
     }

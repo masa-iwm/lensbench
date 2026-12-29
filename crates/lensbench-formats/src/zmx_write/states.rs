@@ -695,12 +695,15 @@ fn same_coefs(a: &Surface, b: &Surface) -> bool {
     if matches!(a.typ(), SurfType::TiltSurf | SurfType::Irregular) {
         return true;
     }
-    let (a, b) = (a.asph(), b.asph());
-    let at = |v: &[f64], i: usize| v.get(i).copied().unwrap_or(0.0);
-    (0..a.len().max(b.len())).all(|i| {
-        let (x, y) = (at(a, i), at(b, i));
-        (x - y).abs() <= 1e-10 * x.abs().max(y.abs())
-    })
+    let same = |a: &[f64], b: &[f64]| {
+        let at = |v: &[f64], i: usize| v.get(i).copied().unwrap_or(0.0);
+        (0..a.len().max(b.len())).all(|i| {
+            let (x, y) = (at(a, i), at(b, i));
+            (x - y).abs() <= 1e-10 * x.abs().max(y.abs())
+        })
+    };
+    let xy = |d: &Surface| d.xy().map_or(Vec::new(), |p| p.coef().to_vec());
+    same(a.asph(), b.asph()) && same(&xy(a), &xy(b))
 }
 
 /// 2 つの面の最初の違う項目の名前。自動の半直径（光線から求め直す）とコメントは見ない

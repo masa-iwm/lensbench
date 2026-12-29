@@ -3,6 +3,7 @@
 
 mod batch_pol;
 mod bfs;
+mod biconic;
 mod catalog;
 mod coating;
 mod elements;

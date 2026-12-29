@@ -7,6 +7,7 @@
 //! 決まった数の値の並び）。
 //! 種類だけを比べるときは [`crate::Surface::typ`]（[`SurfType`]）
 
+use crate::biconic::{XSection, XyPoly};
 use crate::freeform::{GridSag, ZernSag};
 use crate::grin::Grin;
 use crate::surface::{Binary2, CylFresnel, SurfType, Surface};
@@ -82,6 +83,11 @@ pub enum Form {
     User { user: Option<UserSurf> },
     /// 利用者定義の形のモデルと設定（土台は面の c・k）
     UserShape { shape: Option<UserShape> },
+    /// バイコーニック + XY 多項式: x の向きの断面（無ければ y と同じ c・k）と項（[`crate::biconic`]）
+    BiconicXy {
+        x: Option<XSection>,
+        xy: Option<Arc<XyPoly>>,
+    },
 }
 
 impl Form {
@@ -136,6 +142,7 @@ impl Form {
             SurfType::Irregular => Form::Irregular { p: [0.0; 8] },
             SurfType::User => Form::User { user: None },
             SurfType::UserShape => Form::UserShape { shape: None },
+            SurfType::BiconicXy => Form::BiconicXy { x: None, xy: None },
         }
     }
 
@@ -162,6 +169,7 @@ impl Form {
             Form::Irregular { .. } => SurfType::Irregular,
             Form::User { .. } => SurfType::User,
             Form::UserShape { .. } => SurfType::UserShape,
+            Form::BiconicXy { .. } => SurfType::BiconicXy,
         }
     }
 }
@@ -343,6 +351,38 @@ impl Surface {
         }
     }
 
+    /// バイコーニック + XY 多項式の面の x の向きの断面（無ければ y の向きと同じ c・k）
+    pub fn x_section(&self) -> Option<XSection> {
+        match self.form {
+            Form::BiconicXy { x, .. } => x,
+            _ => None,
+        }
+    }
+
+    /// XY 多項式の項（バイコーニック + XY 多項式の面）
+    pub fn xy(&self) -> Option<&XyPoly> {
+        match &self.form {
+            Form::BiconicXy { xy, .. } => xy.as_deref(),
+            _ => None,
+        }
+    }
+
+    /// x の向きの断面の置き場（バイコーニック + XY 多項式の面だけ）
+    pub fn x_section_mut(&mut self) -> Option<&mut Option<XSection>> {
+        match &mut self.form {
+            Form::BiconicXy { x, .. } => Some(x),
+            _ => None,
+        }
+    }
+
+    /// XY 多項式の項の置き場（バイコーニック + XY 多項式の面だけ）
+    pub fn xy_mut(&mut self) -> Option<&mut Option<Arc<XyPoly>>> {
+        match &mut self.form {
+            Form::BiconicXy { xy, .. } => Some(xy),
+            _ => None,
+        }
+    }
+
     /// 座標ブレークのずらしと順序の置き場（座標ブレークだけ）
     pub fn cb_mut(&mut self) -> Option<(&mut [f64; 5], &mut u8)> {
         match &mut self.form {
@@ -468,7 +508,7 @@ impl Surface {
         }
     }
 
-    /// 面を z について裏返す（矢高 z(x, y) → −z(x, y)）: 曲率・トロイダル面の回転の曲率・非球面の係数・Zernike の項・
+    /// 面を z について裏返す（矢高 z(x, y) → −z(x, y)）: 曲率（x の向きも）・トロイダル面の回転の曲率・非球面の係数・Zernike と XY 多項式の項・
     /// 格子・Tilted の傾き・Cylinder Fresnel の屈折の面の符号を変える。Irregular は傾きと Zs・Za・Zc の符号を変え、
     /// 偏心と項の角度はそのまま（P = d + Rx(tx) Ry(ty) Q を z について映すと Rx・Ry の角度の符号が変わる）。
     /// 鏡の後の座標で面を書くときと、面の並びの復路に使う。面の後の媒質も裏返す（GRIN の分布、複屈折材の結晶軸の
@@ -520,6 +560,14 @@ impl Surface {
             }
             Form::TiltSurf { tan } => tan.iter_mut().for_each(|a| *a = -*a),
             Form::UserShape { shape: Some(u) } => u.flip_z = !u.flip_z,
+            Form::BiconicXy { x, xy } => {
+                if let Some(x) = x {
+                    x.c = -x.c;
+                }
+                if let Some(p) = xy {
+                    Arc::make_mut(p).negate();
+                }
+            }
             Form::Irregular { p } => {
                 for i in 2..7 {
                     p[i] = -p[i];
@@ -555,7 +603,7 @@ impl Surface {
         }
     }
 
-    /// 面を x について裏返す（矢高 z(x, y) → z(−x, y)）: Zernike の項・格子・Tilted の x の傾きを映し、Irregular は
+    /// 面を x について裏返す（矢高 z(x, y) → z(−x, y)）: Zernike と XY 多項式の項・格子・Tilted の x の傾きを映し、Irregular は
     /// 偏心 x・傾き y・項の角度の符号を変える（Rx はそのまま、Ry・Rz は角度の符号が変わる）。開口はそのまま。
     /// [`Surface::flip_z`] と合わせて y 軸のまわりに 180° 回した向き（玉の反転）になる。回転対称な形と、x について
     /// 対称な形（トロイダル面・Cylinder Fresnel）は何も変わらない。GRIN の分布の軸・形の傾き、複屈折材の結晶軸の
@@ -589,6 +637,7 @@ impl Surface {
             }
             Form::TiltSurf { tan } => tan[0] = -tan[0],
             Form::UserShape { shape: Some(u) } => u.mirror_x = !u.mirror_x,
+            Form::BiconicXy { xy: Some(p), .. } => Arc::make_mut(p).mirror_x(),
             Form::Irregular { p } => {
                 p[0] = -p[0];
                 p[3] = -p[3];
@@ -605,6 +654,11 @@ impl Surface {
         let i = i as usize;
         match d.typ() {
             SurfType::Toroidal if i == 1 => Some(if d.cx() == 0.0 { 0.0 } else { 1.0 / d.cx() }),
+            // OpticStudio の Biconic と同じ番号: x の向きの半径（0 は平ら）と円錐係数
+            SurfType::BiconicXy if i == 1 => {
+                (d.x_section()).map(|x| if x.c == 0.0 { 0.0 } else { 1.0 / x.c })
+            }
+            SurfType::BiconicXy if i == 2 => d.x_section().map(|x| x.k),
             t if asph_parm_base(t).is_some_and(|b| (b..=asph_parm_last(t)).contains(&i)) => {
                 let k = i - asph_parm_base(t).unwrap_or(1);
                 Some(d.asph().get(k).copied().unwrap_or(0.0))
@@ -653,6 +707,8 @@ impl Surface {
         }
         match (&mut d.form, i) {
             (Form::Toroidal { cx, .. }, 1) => *cx = if v == 0.0 { 0.0 } else { 1.0 / v },
+            (Form::BiconicXy { x: Some(x), .. }, 1) => x.c = if v == 0.0 { 0.0 } else { 1.0 / v },
+            (Form::BiconicXy { x: Some(x), .. }, 2) => x.k = v,
             (Form::CoordBrk { cb, .. }, 1..=5) => cb[i - 1] = v,
             (Form::CoordBrk { order, .. }, 6) => *order = v as u8,
             (Form::Paraxial { focal, .. }, 1) => *focal = v,
@@ -748,6 +804,11 @@ struct FormFlat {
     user: Option<UserSurf>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     shape: Option<UserShape>,
+    /// バイコーニック + XY 多項式の面の x の向きの断面（省けば y の向きと同じ）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    x: Option<XSection>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    xy: Option<Arc<XyPoly>>,
 }
 
 impl From<Form> for FormFlat {
@@ -773,6 +834,8 @@ impl From<Form> for FormFlat {
             jones: s.jones(),
             user: s.user_mut().and_then(|u| u.take()),
             shape: s.user_shape_mut().and_then(|u| u.take()),
+            x: s.x_section(),
+            xy: s.xy_mut().and_then(|p| p.take()),
         }
     }
 }
@@ -809,6 +872,8 @@ impl TryFrom<FormFlat> for Form {
         put!("jones", s.jones_mut(), v.jones, JONES_IDENTITY);
         put!("user", s.user_mut(), v.user, None);
         put!("shape", s.user_shape_mut(), v.shape, None);
+        put!("x", s.x_section_mut(), v.x, None);
+        put!("xy", s.xy_mut(), v.xy, None);
         match &mut s.form {
             Form::GridSag { grid_file, .. } => *grid_file = v.grid_file,
             _ if !v.grid_file.is_empty() => unused.push("grid_file"),
@@ -864,6 +929,8 @@ pub fn asph_parm_base(t: SurfType) -> Option<usize> {
             Some(1)
         }
         SurfType::Toroidal => Some(2),
+        // 係数は XY 多項式の項（[`Surface::xy`]）で、PARM には無い
+        SurfType::BiconicXy => None,
         t if crate::freeform::is_freeform(t) => Some(1),
         _ => None,
     }

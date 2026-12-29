@@ -85,6 +85,19 @@ pub struct SurfaceView {
     pub zern_dx: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub zern_dy: Option<f64>,
+    /// バイコーニック + XY 多項式の面の、x の向きの断面を別に持つか・その曲率・円錐係数（持たなければ y の向きの値。
+    /// この種類の面だけ）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bic_free: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bic_cx: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bic_kx: Option<f64>,
+    /// XY 多項式の正規化半径 [mm] と係数 [mm]（次数の順、同じ次数の中は x の次数の大きい順。項のある面だけ）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub xy_norm: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub xy_coef: Option<Vec<f64>>,
     /// x の曲率（Toroidal）
     #[serde(with = "fnum")]
     pub cx: f64,

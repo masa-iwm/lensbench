@@ -82,9 +82,15 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
 
 - 形: `radius`（曲率半径 [mm]、0 か省略は平面）か `c`（曲率 [1/mm]）のどちらか一方。手で書くファイルと GUI は `radius`、システムファイルと
   システムからの書き戻しは `c`（値を桁まで保つ）。`conic`、偶数次の係数 `asph`（r² から）。標準でない形は `"shape"` に種類の名前
-  （`odd_asphere`・`toroid`・`zernike_standard`・`zernike_fringe`・`grid_sag`・`tilted`・`irregular`・`cylinder`・`user`）を書き、種類の値は
+  （`odd_asphere`・`toroid`・`zernike_standard`・`zernike_fringe`・`grid_sag`・`tilted`・`irregular`・`cylinder`・`user`・`biconic_xy`）を書き、種類の値は
   同じ名前の項目に書く（`"toroid": {"radius_x": 80}`、`"zernike": {…}`、`"grid": {…}`、`"tilted": {"tan": [a, b]}`、`"irregular": {…}`、
   `"user": {"model": …}`。Grid Sag の項は `zernike` ではなく `grid`）
+- バイコーニック + XY 多項式（`"shape": "biconic_xy"`）: z = (cx x² + cy y²) / (1 + √(1 − (1 + kx) cx² x² − (1 + ky) cy² y²)) + Σ a (x/N)^i (y/N)^j。
+  y の向きの曲率とコーニックは `radius`・`conic`、x の向きは `"biconic": {"radius_x": 45, "conic_x": -0.5}`（`radius_x` は `cx` でもよい。
+  0 は x の向きが平ら。`biconic` を省けば x の向きも y と同じで、`radius` を変えると一緒に変わる）、項は
+  `"xy": {"norm": 100, "terms": [[2, 0, 0.1], [0, 1, -0.02]]}` に正規化半径 N [mm] と `[i, j, a]`（a は mm、i + j は 1〜20）を書く。
+  `xy` だけの面も `biconic` だけの面も書ける。`asph` は書けない（r⁴ などは XY 多項式の項に展開する）。今は、曲率・係数を最適化・公差・勾配の変数に
+  すること、曲率のソルブ、熱のコンフィグは使えない（エラーになる）
 - 媒質: `medium` にガラスの名前（`"N-BK7"`）・屈折率の数（`1.5`）・モデルガラス `{"n": 1.6, "v": 40}`・GRIN `{"grin": {…}}`。省略は空気。
   数を文字列で書いたもの（`"1.5"`・`"1.6,40"`）と `"MIRROR"` はエラー（反射は次の `action`）
 - 働き: `action` に `"reflect"`（ミラー）・`{"paraxial": {"f": 50}}`・`{"jones": {"matrix": [8 つ]}}`・`{"polarizer": {…}}`・`{"waveplate": {…}}`・
@@ -118,7 +124,7 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
 - 状態のピックアップ（`picks`、OpticStudio のコンフィグのピックアップ）: 状態の行 `to` の値を、状態 `from`（省略は基本）の行 `src`
   （省略は `to`）の値 × `scale`（デフォルト 1）＋ `offset`（デフォルト 0）にする。数でない値は写すだけ。行はブロックの項目
   `{"block": id, "item": 名前}`（`set` と同じ名前）、システムの値 `{"system": 名前}`（状態の `system` と同じ名前）、ブロックの面の欄
-  `{"block": id, "surface": i, "field": 名前}`（`surface_edits` と同じ番号。欄は `surface_edits` の `set` の鍵 `radius`・`c`・`conic`・`asph`・`zernike_coef`・`zernike_norm`（`zernike` の `coef`・`norm`）・`t`・`medium`・`semi`・`mech`・
+  `{"block": id, "surface": i, "field": 名前}`（`surface_edits` と同じ番号。欄は `surface_edits` の `set` の鍵 `radius`・`c`・`conic`・`asph`・`zernike_coef`・`zernike_norm`（`zernike` の `coef`・`norm`）・`biconic`・`xy`・`t`・`medium`・`semi`・`mech`・
   `dn`・`disp`・`chip`・`coating`・`comment`・`ignore`・`aperture` で、値もブロックを光が進む向きの符号（平面の `radius` は null）。
   モデルガラスの数の `nd`・`vd`・`dpgf` も。並びの値は `"index"` で何番目か）。面の欄の `block` は、インポート（`import`）の中のブロックへの道 `T/L2`（入れ子は `T/U/L2`）でもよく、
   インポートしたプロジェクト・カタログの品の中のレンズの値を状態で変えられる（ブロックの項目 `{"block": "T/L2", "item": …}` も同じ）。
@@ -144,13 +150,14 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
   （`groups` の項目）に `"surface_edits": [{"surface": 1, "set": {"radius": -40, "semi": 8}}]` のように書き、そのブロックの
   面の値を展開の最後に変える。`surface` はそのブロックの面のうち座標ブレークを除いて数えた番号（0 始まり。偏心・チルトを付け外ししても
   変わらない）、`set` は面の書式（`surfaces` の項目）と同じキーで、書いたキーだけを変える: `radius`・`c`（どちらか一方）・`conic`・`asph`・
-  `toroid`・`zernike`・`medium`・`coating`・`semi`（数か `"auto"`）・`mech`・`chip`・`ignore`・`comment`・`t`・`dn`・`disp`・`aperture`・`density`（`null` で外す）・`before`・`after`・`action`・`scatter`・`reflectance`（仕上げ、非順次の追跡だけ）。
+  `toroid`・`zernike`・`biconic`・`xy`・`medium`・`coating`・`semi`（数か `"auto"`）・`mech`・`chip`・`ignore`・`comment`・`t`・`dn`・`disp`・`aperture`・`density`（`null` で外す）・`before`・`after`・`action`・`scatter`・`reflectance`（仕上げ、非順次の追跡だけ）。
   モデルガラスの面は `nd`・`vd`・`dpgf` でその数だけを変えられる（`{"nd": 1.62}`。書かない数は面の媒質のまま。`medium` も書けば、その媒質の数を
   変える）。ガラスの名前・屈折率だけの媒質・空気の面に書くとエラー（GUI で基本の材料を実在のガラスに替えると、数だけを変えていた
   状態には、それまでの材料が `medium` として残る）。
   面の種類は `shape`（形の種類の名前）、偶数次非球面にするのは空の `asph`（`[]`。係数を消すのは `null`）、paraxial・jones にするのは値の無い `action`（`{"paraxial": {}}`）で変える。
   Zernike の面にするのは `shape` と `zernike`（`{"shape": "zernike_fringe", "zernike": {"coef": [0, 0, 0, 0, 1e-4], "norm": 12, "extrapolate": true}}`）。
   `zernike` は書いた項目（`coef`・`norm`・`extrapolate`・`dx`・`dy`）だけを変える。係数の順は `shape` で決まるので、面の行と違い `fringe` は書かない。
+  `biconic`（`null` で y の向きと同じ）・`xy`（`null` で項なし）も書いた項目だけを変える。`terms` は並びを丸ごと置き換える。
   値はブロックの光の向きの符号（ブロックの中身の面と同じ）で書き、展開がミラーの後の面では符号を変えて当てる（ブロックをミラーの後に
   動かしても書き直さなくてよい）。`null` はデフォルトに戻す（`radius`・`c` は平面、`medium` は空気、`semi` は自動）。
   `{"coordinate_break": i, "set": {…}}` はブロックの面の座標ブレークだけを数えた番号 i（ブロックの偏心・チルトの入口・戻りの座標ブレークは数えない）の

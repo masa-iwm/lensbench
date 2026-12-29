@@ -77,6 +77,10 @@ fn row_value(row: &Value, key: &str, base: &Value, last: bool) -> Option<Map<Str
             let v = x("cx").or_else(|| x("radius_x"));
             ("toroid", v.unwrap_or_default())
         }
+        "biconic" => (
+            "biconic",
+            crate::surface_edit::biconic_set(has("biconic").unwrap_or_default()),
+        ),
         "zernike" => (
             "zernike",
             crate::surface_edit::zernike_set(has("zernike").unwrap_or_default()),

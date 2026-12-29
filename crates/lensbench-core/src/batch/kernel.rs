@@ -259,7 +259,11 @@ pub(super) fn run<V: ColdLanes, const N: usize, const AVX2: bool>(
             Isect::Plane => false,
             Isect::Std { .. } => d.c != 0.0,
             // トロイダル面は c が 0 でも x の曲率がある
-            Isect::Newton => d.c != 0.0 || d.typ() == SurfType::Toroidal,
+            Isect::Newton => {
+                d.c != 0.0
+                    || d.typ() == SurfType::Toroidal
+                    || d.x_section().is_some_and(|x| x.c != 0.0)
+            }
         };
         let grazing = !on_surf && curved && along.any();
         if grazing {
@@ -281,7 +285,7 @@ pub(super) fn run<V: ColdLanes, const N: usize, const AVX2: bool>(
                 Isect::Plane => {}
                 Isect::Newton => {
                     if st.search != Search::Never && d.typ() != SurfType::Toroidal {
-                        doubtful = cold_freeform::misses_conic(d.c, d.k, &pl, &kl);
+                        doubtful = cold_freeform::misses_base(d, &pl, &kl);
                     }
                     let exits = if matches!(d.typ(), SurfType::ZernikeStd | SurfType::ZernikeFringe)
                     {

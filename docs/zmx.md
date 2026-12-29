@@ -101,6 +101,7 @@
 | `GRINSUR8`・`GRINSUR9`・`GRINSUR5` | Gradium・Gradient 9・Gradient 5（PARM 1〜8: Δt、n0、Nr2・Nr4、Nz1〜Nz4。分散は SGRIN.DAT の GLAS の名前の組。PARM 9・10 の X・Y Tangent が 0 でないものは読まない） |
 | `TILTSURF` | Tilted |
 | `IRREGULA` | Irregular |
+| `BICONICX`・`XPOLYNOM` | Biconic・Extended Polynomial（230 項 = 20 次まで）。どちらもバイコーニック + XY 多項式の面（`biconic_xy`）として読む。x の向きの断面と項の両方がある面は OpticStudio に無いので、エクスポートはエラーになる |
 | `BIRE__IN`・`BIRE_OUT` | 複屈折材の板の入口・出口（形は標準面） |
 
 ほかの面タイプは読込で止める。

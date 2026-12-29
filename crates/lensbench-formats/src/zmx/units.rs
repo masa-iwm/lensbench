@@ -5,7 +5,7 @@ use super::*;
 
 /// mm 以外のレンズ単位（UNIT の CM・IN・METER）の .zmx を mm に直す。長さの値（曲率・厚さ・半直径・開口・偏心・
 /// 偶数次非球面の係数・厚さのソルブの値・入射瞳径・高さの視野・マルチコンフィグの THIC・SDIA・CRVT など）を換算する。
-/// 換算の決まっていない面タイプ・データ（標準・偶数次非球面・座標ブレーク・傾いた面・奇数次非球面・拡張の非球面以外、ほかの拡張データ、
+/// 換算の決まっていない面タイプ・データ（標準・偶数次非球面・座標ブレーク・傾いた面・奇数次非球面・拡張の非球面・Biconic・Extended Polynomial 以外、ほかの拡張データ、
 /// パラメータのピックアップのオフセットなど）は未対応で止める。`ncfg` は構成の数
 pub(super) fn to_mm(raw: &Raw, unit: &str, ncfg: i64) -> Result<Raw> {
     let f = match unit.to_ascii_uppercase().as_str() {
@@ -69,8 +69,8 @@ pub(super) fn to_mm(raw: &Raw, unit: &str, ncfg: i64) -> Result<Raw> {
             );
         }
         sf.parm = parm;
-        // 拡張の非球面: 正規化半径と係数（無次元の ρ の多項式）は長さ、項の数（1 番目）はそのまま
-        let extended = super::surfaces::is_extended(&typ);
+        // 拡張の非球面・Extended Polynomial: 正規化半径と係数（無次元の座標の多項式）は長さ、項の数（1 番目）はそのまま
+        let extended = super::surfaces::is_extended(&typ) || typ == "XPOLYNOM";
         if extended {
             sf.xdat
                 .iter_mut()
@@ -318,7 +318,12 @@ fn parm_scale(typ: &str, i: i64, f: f64) -> Result<f64> {
         invalid!("bad PARM number {i}");
     };
     Ok(match typ {
-        "STANDARD" | "TILTSURF" => 1.0,
+        // 拡張データ（13 は項の数、14 は正規化半径、15 からは係数 [長さ]）
+        "XPOLYNOM" | "XASPHERE" | "XOSPHERE" if i > 13 => f,
+        "STANDARD" | "TILTSURF" | "XPOLYNOM" => 1.0,
+        // x の向きの半径（1）は長さ、円錐係数（2）はそのまま
+        "BICONICX" if i == 1 => f,
+        "BICONICX" => 1.0,
         t if super::surfaces::is_extended(t) => 1.0,
         // r^{2i} の係数: [長さ]^{1−2i}
         "EVENASPH" => lensbench_core::jet::powi(f, 1 - 2 * n),

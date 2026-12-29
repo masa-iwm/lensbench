@@ -62,6 +62,7 @@ pub fn reflecting_surfaces(sys: &System) -> Vec<usize> {
                         | SurfType::ZernikeStd
                         | SurfType::ZernikeFringe
                         | SurfType::GridSag
+                        | SurfType::BiconicXy
                 )
         })
         .collect()
@@ -182,6 +183,7 @@ impl<'a> Unfolder<'a> {
                         | SurfType::ZernikeStd
                         | SurfType::ZernikeFringe
                         | SurfType::GridSag
+                        | SurfType::BiconicXy
                 )
         };
         for k in [a, b] {

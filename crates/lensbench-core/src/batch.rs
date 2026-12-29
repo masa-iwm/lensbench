@@ -578,7 +578,10 @@ impl<'a> Plan<'a> {
                     (_, crate::shape::Shape::Toroid { a, .. }) if a.iter().all(|&v| v == 0.0) => {
                         Search::Never
                     }
-                    _ if matches!(mv, Move::First) && d.c.abs() < crate::tol::FLAT_BASE_C => {
+                    _ if matches!(mv, Move::First)
+                        && d.c.abs() < crate::tol::FLAT_BASE_C
+                        && (d.x_section()).is_none_or(|x| x.c.abs() < crate::tol::FLAT_BASE_C) =>
+                    {
                         Search::Steep
                     }
                     _ => Search::Missed,

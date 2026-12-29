@@ -33,6 +33,7 @@ fn every_table_type_has_a_surface_type() {
         "OddAsph",
         "TiltSurf",
         "Irregular",
+        "BiconicXy",
         "Gradium",
         "Gradient9",
         "Gradient5",

@@ -145,7 +145,7 @@ impl Pickup {
 /// パラメータ Kind::Asph（a2・a4…）を持てる面か（偶数次非球面と自由曲面）
 #[doc(hidden)]
 pub fn takes_asph(d: &Surface) -> bool {
-    d.typ() == SurfType::EvenAsph || d.shape().is_freeform()
+    d.typ() == SurfType::EvenAsph || (d.typ() != SurfType::BiconicXy && d.shape().is_freeform())
 }
 
 /// 面タイプのパラメータ i（.zmx の PARM の番号）の値。この面タイプで値を持たない番号は None（[`Surface::parm`]）

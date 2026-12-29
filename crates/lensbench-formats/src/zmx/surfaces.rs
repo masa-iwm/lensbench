@@ -273,6 +273,7 @@ impl Ctx<'_> {
                     })),
                 };
             }
+            SurfType::BiconicXy => biconic_surface(s, d, p, k)?,
             _ => {}
         }
         Ok(())
@@ -298,6 +299,7 @@ impl Ctx<'_> {
                 | SurfType::OddAsph
                 | SurfType::TiltSurf
                 | SurfType::Irregular
+                | SurfType::BiconicXy
         ) {
             return Ok(());
         }
@@ -399,6 +401,42 @@ fn extended_terms(s: &RawSurf, typ: SurfType, k: usize) -> Result<Vec<f64>> {
         .collect()
 }
 
+/// Biconic・Extended Polynomial の面の読込（OpticStudio 26.1 の書き方）: y の向きは CURV・CONI。Biconic は PARM 1 が x の
+/// 向きの半径（0 は平ら）、2 が円錐係数。Extended Polynomial は XDAT 1 が項の数、2 が正規化半径、k+2 が項 k の係数
+/// （並びは [`lensbench_core::biconic::term_index`]）
+fn biconic_surface(s: &RawSurf, d: &mut Surface, p: &dyn Fn(i64) -> f64, k: usize) -> Result<()> {
+    use lensbench_core::biconic::{XSection, XyPoly, MAX_TERMS};
+    d.form = if s.typ.as_deref() == Some("BICONICX") {
+        let r = p(1);
+        let c = if r == 0.0 { 0.0 } else { 1.0 / r };
+        Form::BiconicXy {
+            x: Some(XSection { c, k: p(2) }),
+            xy: None,
+        }
+    } else {
+        let x = |i: i64, default: f64| s.xdat.get(&i).copied().unwrap_or(default);
+        let nt = x(1, 0.0);
+        if !(0.0..=MAX_TERMS as f64).contains(&nt) || nt.fract() != 0.0 {
+            invalid!(
+                "surface {k}: the number of extended polynomial terms is {nt} (0 to {MAX_TERMS})"
+            );
+        }
+        // 項が無くても正規化半径は残す
+        let xy = match nt as i64 {
+            0 if x(2, 0.0) <= 0.0 => None,
+            nt => {
+                let coef = (0..nt).map(|i| x(i + 3, 0.0)).collect();
+                match XyPoly::new(x(2, 100.0), coef) {
+                    Ok(p) => Some(Arc::new(p)),
+                    Err(e) => invalid!("surface {k}: {e}"),
+                }
+            }
+        };
+        Form::BiconicXy { x: None, xy }
+    };
+    Ok(())
+}
+
 /// .zmx の面タイプの名前から面タイプ
 fn surf_type(name: &str, k: usize) -> Result<SurfType> {
     Ok(match name {
@@ -421,6 +459,7 @@ fn surf_type(name: &str, k: usize) -> Result<SurfType> {
         "ODDASPHE" | "XOSPHERE" => SurfType::OddAsph,
         "TILTSURF" => SurfType::TiltSurf,
         "IRREGULA" => SurfType::Irregular,
+        "BICONICX" | "XPOLYNOM" => SurfType::BiconicXy,
         // 複屈折材の板の入口・出口は形は標準面（偏光の位相は Surface::bire）
         "BIRE__IN" | "BIRE_OUT" => SurfType::Standard,
         _ => notimpl!("surface {k}: surface type {name}"),

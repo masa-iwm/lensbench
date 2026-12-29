@@ -119,6 +119,9 @@ const FACE_KEYS: &[(&str, &[&str])] = &[
     // Zernike の項の係数の並びと、正規化半径
     (ZERNIKE_COEF, &["zern_coef"]),
     (ZERNIKE_NORM, &["zern_norm"]),
+    // x の向きの断面と XY 多項式は、項目をまとめた 1 つの値
+    ("biconic", &["bic_free", "bic_cx", "bic_kx"]),
+    ("xy", &["xy_norm", "xy_coef"]),
     ("t", &["t"]),
     ("medium", &["material"]),
     ("semi", &["semi", "semi_auto"]),

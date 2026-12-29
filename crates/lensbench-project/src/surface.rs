@@ -3,10 +3,11 @@
 //! 曲率は `radius`（0・無しは平面）か `c` の一方。形の多項式の係数は `asph`（偶数次非球面は r²・r⁴…、
 //! Odd Asphere は r¹・r²…、トロイダル・円柱は y²・y⁴…、Zernike・Grid Sag は土台の偶数次非球面）。面の種類は
 //! `shape`（無しは標準面、`asph` があれば偶数次非球面）で、種類だけの値は同じ名前の欄（`toroid`・`zernike`・
-//! `grid`・`tilted`・`irregular`・`user`）。働き（反射・Jones・偏光子など）は `action`、媒質は `medium`。
+//! `grid`・`tilted`・`irregular`・`user`・`biconic`・`xy`）。働き（反射・Jones・偏光子など）は `action`、媒質は `medium`。
 //!
 //! 光線追跡の面（[`lensbench_core::surface::Surface`]）へは、システムファイルの行の値（[`Row`]）を経て変える。
 
+use lensbench_core::biconic::{XSection, XyPoly};
 use lensbench_core::freeform::{GridSag, ZernSag};
 use lensbench_core::plugin::Config;
 use lensbench_core::surface::{Binary2, CylFresnel};
@@ -57,6 +58,12 @@ pub struct SurfSpec {
     /// 利用者定義の形（`user`）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub user: Option<UserShapeSpec>,
+    /// x の向きの曲率と円錐係数（`biconic_xy`。無しは y の向きの `radius`・`conic` と同じ）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub biconic: Option<BiconicSpec>,
+    /// XY 多項式の項 Σ a (x/N)^i (y/N)^j（`biconic_xy`）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub xy: Option<XyPoly>,
     /// 座標ブレーク（形・働き・媒質は持たない）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub coordinate_break: Option<Tilt>,
@@ -154,6 +161,37 @@ pub enum ShapeKind {
     Cylinder,
     /// 利用者定義の形（二次曲面に登録したモデルの矢高を足す）
     User,
+    /// バイコーニック（y の向きは `radius`・`conic`、x の向きは `biconic`）+ XY 多項式（`xy`）
+    BiconicXy,
+}
+
+/// バイコーニックの x の向きの断面: 曲率は `radius_x` か `cx` の一方（0 は x の向きが平ら）
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct BiconicSpec {
+    /// x の向きの曲率半径 [mm]（0 は平ら）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub radius_x: Option<f64>,
+    /// x の向きの曲率 [1/mm]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cx: Option<f64>,
+    /// x の向きの円錐係数（省略は 0）
+    #[serde(default, skip_serializing_if = "crate::defaults::is_pos_zero")]
+    pub conic_x: f64,
+}
+
+/// x の向きの曲率（key の `radius_x` か `cx` の一方。どちらも無ければ None）
+pub(crate) fn curv_x(
+    key: &str,
+    radius_x: Option<f64>,
+    cx: Option<f64>,
+) -> Result<Option<f64>, String> {
+    match (radius_x, cx) {
+        (Some(_), Some(_)) => Err(format!("{key} has both radius_x and cx (write one)")),
+        (Some(r), None) if r != 0.0 && r.is_finite() => Ok(Some(1.0 / r)),
+        (Some(_), None) => Ok(Some(0.0)),
+        (None, cx) => Ok(cx),
+    }
 }
 
 /// トロイダル面の回転の曲率: `radius_x` か `cx` の一方（無しは 0 = 円柱面）
@@ -611,6 +649,9 @@ impl SurfSpec {
             self.irregular.is_none() || kind == ShapeKind::Irregular,
         )?;
         wrong("user", self.user.is_none() || kind == ShapeKind::User)?;
+        let biconic = kind == ShapeKind::BiconicXy;
+        wrong("biconic", self.biconic.is_none() || biconic)?;
+        wrong("xy", self.xy.is_none() || biconic)?;
         let no_asph = |what: &str| -> Result<(), String> {
             if a.iter().any(|x| *x != 0.0) {
                 Err(format!("a {what} surface has no asph"))
@@ -639,14 +680,7 @@ impl SurfSpec {
             ShapeKind::OddAsphere => Some(sf::Shape::OddAsphere { c, k, b: a.clone() }),
             ShapeKind::Toroid => {
                 let t = self.toroid.unwrap_or_default();
-                let cx = match (t.radius_x, t.cx) {
-                    (Some(_), Some(_)) => {
-                        return Err("toroid has both radius_x and cx (write one)".into())
-                    }
-                    (Some(r), None) if r != 0.0 && r.is_finite() => 1.0 / r,
-                    (None, Some(cx)) => cx,
-                    _ => 0.0,
-                };
+                let cx = curv_x("toroid", t.radius_x, t.cx)?.unwrap_or(0.0);
                 Some(sf::Shape::Toroid {
                     c,
                     k,
@@ -711,6 +745,23 @@ impl SurfSpec {
                     config: u.config,
                     flip_z: u.flip_z,
                     mirror_x: u.mirror_x,
+                })
+            }
+            ShapeKind::BiconicXy => {
+                no_asph("biconic_xy")?;
+                let x = match self.biconic {
+                    None => None,
+                    Some(b) => Some(XSection {
+                        c: curv_x("biconic", b.radius_x, b.cx)?
+                            .ok_or("biconic: write radius_x or cx (0 is flat along x)")?,
+                        k: b.conic_x,
+                    }),
+                };
+                Some(sf::Shape::BiconicXy {
+                    c,
+                    k,
+                    x,
+                    xy: self.xy.clone(),
                 })
             }
         };
@@ -972,6 +1023,23 @@ impl SurfSpec {
                     flip_z: *flip_z,
                     mirror_x: *mirror_x,
                 });
+                (*c, *k)
+            }
+            Some(sf::Shape::BiconicXy { c, k, x, xy }) => {
+                s.shape = ShapeKind::BiconicXy;
+                s.biconic = x.map(|x| {
+                    let (radius_x, cx) = match w {
+                        CurvWord::Radius if x.c == 0.0 => (Some(0.0), None),
+                        CurvWord::Radius => (Some(1.0 / x.c), None),
+                        CurvWord::C => (None, Some(x.c)),
+                    };
+                    BiconicSpec {
+                        radius_x,
+                        cx,
+                        conic_x: x.k,
+                    }
+                });
+                s.xy = xy.clone();
                 (*c, *k)
             }
         };

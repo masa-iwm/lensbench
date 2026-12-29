@@ -1,9 +1,10 @@
 //! 面の上書き（`surface_edits` の `set`）: 面の鍵（[`crate::SurfSpec`] の名前）と、系の面の値の名前
 //! （[`lensbench_core::edit::SURF_FIELDS`] と面のデータの `before`・`after`）の行き来。
 //!
-//! `set` の値はブロックを光が進む向きの符号で書く。鏡の後の面では、曲率（`radius`・`c`・`toroid`）と非球面の係数は
+//! `set` の値はブロックを光が進む向きの符号で書く。鏡の後の面では、曲率（`radius`・`c`・`toroid`・`biconic`）と非球面・Zernike・XY 多項式の係数は
 //! `sc`、厚さは `st` を掛けた値が系の面の値になる（展開が鏡の後の面を裏返すのと同じ）。`null` は既定へ戻す。
 
+use lensbench_core::biconic::XyPoly;
 use lensbench_core::surface as cs;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -22,6 +23,7 @@ const SHAPES: &[(&str, &str)] = &[
     ("tilted", "TILTSURF"),
     ("irregular", "IRREGULA"),
     ("user", "USERSHAPE"),
+    ("biconic_xy", "BICONICXY"),
 ];
 
 /// `set` に書ける面の鍵（面の上書き）
@@ -32,6 +34,8 @@ pub const SET_KEYS: &[&str] = &[
     "asph",
     "toroid",
     "zernike",
+    "biconic",
+    "xy",
     "shape",
     "medium",
     "coating",
@@ -82,10 +86,26 @@ pub fn zernike_set(mut row: Value) -> Value {
     row
 }
 
-/// 同じ面の `zernike` の上書き new に、前の上書き old の、new に無い項目を足す
-pub(crate) fn fill_zernike(new: &mut Value, old: &Value) {
+/// 面の行の `biconic` の値を、上書きの値に。省いた円錐係数（0）も書く（書かなければ前の値が残る）
+pub fn biconic_set(mut row: Value) -> Value {
+    if let Some(o) = row.as_object_mut() {
+        o.entry("conic_x").or_insert(json!(0.0));
+    }
+    row
+}
+
+/// 項目ごとに書く上書きの鍵（書いた項目だけを変える）
+pub(crate) const PART_KEYS: [&str; 3] = ["zernike", "biconic", "xy"];
+
+/// 同じ面の [`PART_KEYS`] の上書き new に、前の上書き old の、new に無い項目を足す
+pub(crate) fn fill_parts(new: &mut Value, old: &Value) {
     if let (Some(n), Some(o)) = (new.as_object_mut(), old.as_object()) {
+        // x の向きの曲率は radius_x か cx の一方
+        let curved = n.contains_key("radius_x") || n.contains_key("cx");
         for (k, v) in o {
+            if curved && matches!(k.as_str(), "radius_x" | "cx") {
+                continue;
+            }
             n.entry(k.clone()).or_insert_with(|| v.clone());
         }
     }
@@ -99,6 +119,15 @@ pub fn zern_fields(v: &Value) -> Vec<(&'static str, Value)> {
 
 fn num(k: &str, v: &Value) -> Result<f64, String> {
     v.as_f64().ok_or_else(|| format!("{k}: a number"))
+}
+
+/// `biconic` の上書きで変えられる項目
+const BICONIC: [&str; 3] = ["radius_x", "cx", "conic_x"];
+
+/// 上書き key の値 o の x の向きの曲率（書いていなければ None）
+fn curv_x_of(key: &str, o: &Map<String, Value>) -> Result<Option<f64>, String> {
+    let of = |k: &str| o.get(k).map(|v| num(k, v)).transpose();
+    crate::surface::curv_x(key, of("radius_x")?, of("cx")?)
 }
 
 fn scaled(k: &str, v: &Value, s: f64) -> Result<Value, String> {
@@ -223,25 +252,47 @@ pub fn set_to_fields(
                 out.insert("asph".into(), json!(a));
             }
             ("toroid", Value::Object(o)) => {
-                let cx = match (o.get("radius_x"), o.get("cx")) {
-                    (Some(_), Some(_)) => {
-                        return Err("toroid has both radius_x and cx (write one)".into())
-                    }
-                    (Some(r), None) => {
-                        let r = num("radius_x", r)?;
-                        if r == 0.0 {
-                            0.0
-                        } else {
-                            1.0 / r
-                        }
-                    }
-                    (None, Some(c)) => num("cx", c)?,
-                    (None, None) => return Err("toroid: radius_x or cx".into()),
-                };
+                let cx = curv_x_of("toroid", o)?.ok_or("toroid: radius_x or cx")?;
                 if o.keys().any(|x| x != "radius_x" && x != "cx") {
                     return Err("toroid: only radius_x or cx can be set".into());
                 }
                 out.insert("cx".into(), json!(cx * sc));
+            }
+            // x の向きも y の向きと同じ
+            ("biconic", Value::Null) => {
+                out.insert("bic_free".into(), json!(false));
+            }
+            ("biconic", Value::Object(o)) => {
+                if let Some(k) = o.keys().find(|k| !BICONIC.contains(&k.as_str())) {
+                    let names = BICONIC.join(" ");
+                    return Err(format!("biconic can't set {k} (it can set {names})"));
+                }
+                if let Some(cx) = curv_x_of("biconic", o)? {
+                    out.insert("bic_cx".into(), json!(cx * sc));
+                }
+                if let Some(k) = o.get("conic_x") {
+                    out.insert("bic_kx".into(), json!(num("biconic.conic_x", k)?));
+                }
+            }
+            ("xy", Value::Null) => {
+                out.insert("xy_coef".into(), json!([]));
+            }
+            ("xy", Value::Object(o)) => {
+                for (k, v) in o {
+                    match k.as_str() {
+                        "norm" => {
+                            out.insert("xy_norm".into(), json!(num("xy.norm", v)?));
+                        }
+                        "terms" => {
+                            let t: Vec<(u32, u32, f64)> = serde_json::from_value(v.clone())
+                                .map_err(|e| format!("xy.terms: {e}"))?;
+                            let p = XyPoly::from_terms(1.0, &t)?;
+                            let a: Vec<f64> = p.coef().iter().map(|a| a * sc).collect();
+                            out.insert("xy_coef".into(), json!(a));
+                        }
+                        _ => return Err(format!("xy can't set {k} (it can set norm terms)")),
+                    }
+                }
             }
             // 項の無い形（ほかの項目はそのまま）
             ("zernike", Value::Null) => {
@@ -421,6 +472,29 @@ pub fn fields_to_set(
             }
             "cx" => {
                 out.insert("toroid".into(), json!({ "cx": num("cx", v)? * sc }));
+            }
+            // y の向きと同じなら null（曲率・円錐係数の値は使わない）
+            "bic_free" if v == false => {
+                out.insert("biconic".into(), Value::Null);
+            }
+            "bic_free" => {}
+            "bic_cx" | "bic_kx" if fields.get("bic_free") == Some(&json!(false)) => {}
+            "bic_cx" => {
+                out.entry("biconic").or_insert_with(|| json!({}))["cx"] = flip(v, sc)?;
+            }
+            "bic_kx" => {
+                out.entry("biconic").or_insert_with(|| json!({}))["conic_x"] = v.clone();
+            }
+            "xy_norm" => {
+                out.entry("xy").or_insert_with(|| json!({}))["norm"] = v.clone();
+            }
+            "xy_coef" => {
+                let a = v.as_array().ok_or("xy_coef: a list")?;
+                let a = (a.iter().map(|x| num("xy_coef", x).map(|x| x * sc)))
+                    .collect::<Result<Vec<f64>, _>>()?;
+                let p = XyPoly::new(1.0, a)?;
+                let t: Vec<_> = p.terms().collect();
+                out.entry("xy").or_insert_with(|| json!({}))["terms"] = json!(t);
             }
             f if f.starts_with("zern_") => {
                 let Some((k, _)) = ZERNIKE.iter().find(|x| x.1 == f) else {

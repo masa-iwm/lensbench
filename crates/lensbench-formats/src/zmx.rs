@@ -377,6 +377,8 @@ pub fn document(
         scaled = to_mm(raw, unit, ncfg)?;
         &scaled
     };
+    let extra = pickups::config_xdat(raw, cfg)?;
+    let raw = extra.as_ref().unwrap_or(raw);
     if raw.sysl.contains_key("AFOC") && sys_f(raw, "AFOC", 0, 0.0)? != 0.0 {
         notimpl!("afocal image space");
     }

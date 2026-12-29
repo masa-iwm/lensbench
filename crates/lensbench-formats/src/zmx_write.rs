@@ -38,6 +38,23 @@ fn extended(d: &lensbench_core::surface::Surface) -> bool {
     matches!(d.typ(), SurfType::EvenAsph | SurfType::OddAsph) && d.asph().len() > 8
 }
 
+/// バイコーニック + XY 多項式の面 k の .zmx の面タイプ: x の向きの断面が y と違えば Biconic（項を持てない）、
+/// 同じなら Extended Polynomial
+fn biconic_type(d: &lensbench_core::surface::Surface, k: usize) -> Result<&'static str> {
+    let own = d.x_section();
+    if own.is_none_or(|x| (x.c, x.k) == (d.c, d.k)) && (own.is_none() || has_xy(d)) {
+        return Ok("XPOLYNOM");
+    }
+    if has_xy(d) {
+        notimpl!("surface {k}: a surface with both a biconic base and XY polynomial terms can't be written to .zmx (OpticStudio has none)");
+    }
+    Ok("BICONICX")
+}
+
+fn has_xy(d: &lensbench_core::surface::Surface) -> bool {
+    d.xy().is_some_and(|p| !p.coef().is_empty())
+}
+
 fn tilt_line(out: &mut String, which: u8, mode: usize, t: &Tilt) {
     let _ = writeln!(
         out,
@@ -330,6 +347,7 @@ pub(crate) fn write_as(s: &System, coat_file: &str) -> Result<String> {
             SurfType::Irregular => "IRREGULA",
             // 無視する面は標準面として書く
             SurfType::User | SurfType::UserShape => "STANDARD",
+            SurfType::BiconicXy => biconic_type(d, k)?,
         };
         // 複屈折材の板（形は標準面）: OpticStudio 26.1 の書き方（OpticStudio で書き出した .zmx で確認）
         let bire = match (&d.bire, d.typ()) {
@@ -539,6 +557,19 @@ pub(crate) fn write_as(s: &System, coat_file: &str) -> Result<String> {
                 w(&mut o, format!("  PARM 2 {}", d.opd_mode()));
             }
             SurfType::User | SurfType::UserShape => {}
+            // Biconic・Extended Polynomial（OpticStudio 26.1 の書き方）
+            SurfType::BiconicXy if biconic_type(d, k)? == "BICONICX" => {
+                w(&mut o, format!("  PARM 1 {}", f(d.parm(1).unwrap_or(0.0))));
+                w(&mut o, format!("  PARM 2 {}", f(d.parm(2).unwrap_or(0.0))));
+            }
+            SurfType::BiconicXy => {
+                let (nt, norm) = d.xy().map_or((0, 100.0), |p| (p.coef().len(), p.norm()));
+                w(&mut o, format!("  XDAT 1 {nt} 0 0 1 0 0 \"\""));
+                w(&mut o, format!("  XDAT 2 {} 0 0 1 0 0 \"\"", f(norm)));
+                for (i, a) in d.xy().iter().flat_map(|p| p.coef()).enumerate() {
+                    w(&mut o, format!("  XDAT {} {} 0 0 1 0 0 \"\"", i + 3, f(*a)));
+                }
+            }
             SurfType::Toroidal => {
                 w(&mut o, format!("  PARM 1 {}", f(d.parm(1).unwrap_or(0.0))));
                 for (i, a) in d.asph().iter().enumerate() {

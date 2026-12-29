@@ -54,7 +54,9 @@ fn placed_ids<'p>(blocks: &'p [Block], out: &mut std::collections::HashSet<&'p s
 /// mirror は系の面が鏡か
 pub fn block_sign(j: usize, key: &str, mirror: impl Fn(usize) -> bool) -> f64 {
     let odd = match key {
-        "r" | "c" | "cx" | "asph" | "zern_coef" => (0..j).filter(|&i| mirror(i)).count() % 2 == 1,
+        "r" | "c" | "cx" | "bic_cx" | "asph" | "zern_coef" | "xy_coef" => {
+            (0..j).filter(|&i| mirror(i)).count() % 2 == 1
+        }
         "t" => (0..=j).filter(|&i| mirror(i)).count() % 2 == 1,
         _ => false,
     };

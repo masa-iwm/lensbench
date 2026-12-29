@@ -49,6 +49,9 @@ pub enum SurfType {
     /// 利用者定義の形の面（[`crate::usershape`]）: 形は二次曲面（c・k）＋登録のモデルの矢高（`Surface::user_shape`）、
     /// 働きはふつうの屈折・反射
     UserShape,
+    /// バイコーニック + XY 多項式（[`crate::biconic`]）: x・y の向きで曲率と円錐係数を変えられる面 + Σ a_ij (x/N)^i (y/N)^j。
+    /// y の向きは c・k、x の向きと項は `Surface::x_section`・`Surface::xy`
+    BiconicXy,
 }
 
 /// Binary 2 の位相 Φ = order · Σ coef[i] ρ^{2(i+1)}（ρ = r / norm、係数の単位は rad）

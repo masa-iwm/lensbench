@@ -111,6 +111,8 @@ impl System {
                 && e.k == d.k
                 && e.asph() == d.asph()
                 && e.cx() == d.cx()
+                && e.x_section() == d.x_section()
+                && e.xy() == d.xy()
                 && d.zern().is_none()
                 && d.grid().is_none()
                 && e.zern().is_none()

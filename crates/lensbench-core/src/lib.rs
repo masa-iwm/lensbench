@@ -20,6 +20,7 @@ pub mod aim;
 pub mod axis_points;
 pub mod batch;
 pub mod bfs;
+pub mod biconic;
 pub mod catalog;
 pub mod coating;
 pub mod configs;

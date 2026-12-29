@@ -20,6 +20,7 @@ pub const TYPE_NAMES: &[(&str, &str)] = &[
     ("ODDASPHE", n_("Odd asphere")),
     ("TILTSURF", n_("Tilted")),
     ("IRREGULA", n_("Irregular")),
+    ("BICONICXY", n_("Biconic + XY polynomial")),
     ("FRESNELS", n_("Fresnel")),
     ("CFRESNEL", n_("Cylinder Fresnel")),
     ("BINARY_2", n_("Binary 2")),
@@ -55,8 +56,16 @@ const IRR_LABELS: [&str; 8] = [
 ];
 
 /// 種類の列で選べない面タイプ: 面の上書きに書けないか、形のデータをファイルから読むので、替えただけでは面にならない
-const NO_MAKE: [&str; 9] = [
-    "COORDBRK", "GRID_SAG", "FRESNELS", "CFRESNEL", "BINARY_2", "GRINSUR8", "GRINSUR9", "GRINSUR5",
+const NO_MAKE: [&str; 10] = [
+    "COORDBRK",
+    "GRID_SAG",
+    "BICONICXY",
+    "FRESNELS",
+    "CFRESNEL",
+    "BINARY_2",
+    "GRINSUR8",
+    "GRINSUR9",
+    "GRINSUR5",
     "USER",
 ];
 

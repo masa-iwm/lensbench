@@ -730,10 +730,8 @@ impl System {
         if matches!(
             p.kind,
             Kind::Curv | Kind::Radius | Kind::Conic | Kind::Asph(_) | Kind::Zern(_) | Kind::User(_)
-        ) && !d.takes_shape_param(p.kind)
-        {
-            let (typ, kind) = (d.typ(), p.kind.name());
-            invalid!("surface {j} ({typ:?}): {kind} doesn't change the shape of this surface type");
+        ) {
+            d.check_shape_param(j, p.kind)?;
         }
         match p.kind {
             Kind::Dx | Kind::Dy | Kind::Tx | Kind::Ty | Kind::Tz if j == 0 => {

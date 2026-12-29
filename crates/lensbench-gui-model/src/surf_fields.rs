@@ -33,6 +33,7 @@ const TYP_NAMES: &[(&str, &str)] = &[
     ("OddAsph", "ODDASPHE"),
     ("TiltSurf", "TILTSURF"),
     ("Irregular", "IRREGULA"),
+    ("BiconicXy", "BICONICXY"),
     ("Gradium", "GRINSUR8"),
     ("Gradient9", "GRINSUR9"),
     ("Gradient5", "GRINSUR5"),

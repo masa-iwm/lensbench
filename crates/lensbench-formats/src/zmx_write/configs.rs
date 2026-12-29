@@ -1,5 +1,6 @@
 //! .zmx の書き出しのマルチコンフィグの表の行（演算子・行の番号・書けない行の注意）
 
+use lensbench_core::surface::SurfType;
 use lensbench_core::system::System;
 
 /// マルチコンフィグの表の行の .zmx の演算子: (演算子, 番号 1, PARM の番号, 値の換算)。書けない行は None
@@ -96,6 +97,10 @@ pub(super) fn config_op(s: &System, p: lensbench_core::param::Param) -> Option<C
             }
         }),
         Kind::Conic => ("CONN", p.index(), None, id),
+        // 拡張データの番号 2 + n（XDAT 1 は PARM の 13 番目の列）
+        Kind::Zern(n) if d.zern().is_some() && d.typ() != SurfType::GridSag => {
+            ("PRAM", p.index(), u8::try_from(14 + n).ok(), id)
+        }
         // 面タイプのパラメータの番号（非球面の係数・座標ブレークの値）は読込と同じくピックアップの表で
         k => match lensbench_core::pickup::pick_kind(d, k)? {
             // 項が 8 個より多い非球面は拡張データで書くので、PARM の行にはできない

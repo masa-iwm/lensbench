@@ -397,6 +397,51 @@ CWGT   0   1 1.0E+00 0 0 0 1 1 1.0E+00 0.0E+00 0 \"\" 0\nCWGT   0   2 2.0E+00 0 
     }
 }
 
+/// マルチコンフィグの PRAM の 13 番からは拡張データ（XDAT 1 から）: 構成ごとの係数・正規化半径が効く。
+/// 係数だけの違いは構成の表に入り、.zmx に書いて読み直せる
+#[test]
+fn pram_of_extra_data() {
+    let sys = |typ: &str, x: [f64; 5], extra: &str| {
+        let xdat: String = (x.iter().enumerate())
+            .map(|(i, v)| format!("  XDAT {} {v}\n", i + 1))
+            .collect();
+        format!(
+            "{HEAD}SURF 1\n  STOP\n  TYPE {typ}\n  CURV 0.02\n{xdat}  DISZ 4\n  GLAS ___BLANK 1 0 1.5168 0 0 0 0 0 0\n  DIAM 6 1 0 0 1 \"\"\n\
+SURF 2\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 40\n\
+SURF 3\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n{extra}"
+        )
+    };
+    let load = |txt: &str, cfg: usize| {
+        let o = zmx::LoadOptions {
+            cfg,
+            ..Default::default()
+        };
+        zmx::build(&zmx::parse_text(txt).unwrap(), &o, &[], None).unwrap()
+    };
+    let x = [3.0, 8.0, 1e-3, 2e-3, -1e-3];
+    for typ in ["SZERNSAG", "FZERNSAG", "XPOLYNOM", "XASPHERE"] {
+        for (parm, v) in [(14, 9.0), (17, 5e-3)] {
+            let rows = format!(
+                "MNUM 2 1\nPRAM   1   1 {} 0 {parm} 0 1 1 1 0 0 \"\" 0\nPRAM   1   2 {v} 0 {parm} 0 1 1 1 0 0 \"\" 0\n",
+                x[parm - 13]
+            );
+            let txt = sys(typ, x, &rows);
+            let mut y = x;
+            y[parm - 13] = v;
+            same_rays(&load(&txt, 1), &build(&sys(typ, x, "")), &PX, &PY, 1e-15);
+            let second = build(&sys(typ, y, ""));
+            same_rays(&load(&txt, 2), &second, &PX, &PY, 1e-15);
+            assert_ne!(second.surfaces[1], load(&txt, 1).surfaces[1]);
+            if typ.ends_with("ZERNSAG") && parm == 17 {
+                let s = load(&txt, 1);
+                let again = lensbench_formats::zmx_write::write(&s).unwrap();
+                assert_eq!(s.configs.as_ref().unwrap().rows.len(), 1);
+                same_rays(&load(&again, 2), &second, &PX, &PY, 1e-15);
+            }
+        }
+    }
+}
+
 /// mm 以外のレンズ単位（in・cm・m）は読込で mm に直す: 同じ系を mm で書いたものと面の値・光線が一致
 #[test]
 fn lens_units_convert_to_mm() {

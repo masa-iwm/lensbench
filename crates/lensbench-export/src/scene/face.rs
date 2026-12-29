@@ -84,10 +84,13 @@ impl Face {
                     | Shape::ConicTilted { .. }
             );
         let mut semi = semi;
-        // 半球を超える面は、サグが決まる半径までにする
-        if curved && d.c != 0.0 && 1.0 + d.k > 0.0 {
-            let rmax = 1.0 / (d.c.abs() * (1.0 + d.k).sqrt());
-            semi = semi.min(rmax * (1.0 - 1e-9));
+        // 半球を超える面は、サグが決まる半径までにする（x の向きの断面があればそれも）
+        let x = d.x_section().map(|x| (x.c, x.k));
+        for (c, k) in x.into_iter().chain([(d.c, d.k)]) {
+            if curved && c != 0.0 && 1.0 + k > 0.0 {
+                let rmax = 1.0 / (c.abs() * (1.0 + k).sqrt());
+                semi = semi.min(rmax * (1.0 - 1e-9));
+            }
         }
         Face {
             frame,

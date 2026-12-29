@@ -11,6 +11,7 @@
 //! 媒質は OpticStudio の約束に合わせる: 面の後ろの媒質はその面の材料（空なら空気）、鏡と座標ブレークは前の
 //! 媒質を引き継ぐ。面を入れると、入れた面の後ろの区間はその面の材料になる。
 
+use crate::biconic::{XSection, XyPoly};
 use crate::error::Result;
 use crate::freeform::ZernSag;
 use crate::glass::{self, Glass};
@@ -48,11 +49,13 @@ pub fn surf_type_parse(s: &str) -> Result<SurfType> {
         "IRREGULA" | "IRREGULAR" => SurfType::Irregular,
         "USER" => SurfType::User,
         "USERSHAPE" => SurfType::UserShape,
+        // .zmx では x の向きの断面があれば BICONICX、無ければ XPOLYNOM
+        "BICONICXY" | "BICONICX" | "BICONIC" | "XPOLYNOM" => SurfType::BiconicXy,
         _ => invalid!("surface type {s}"),
     })
 }
 
-/// 面タイプの .zmx の名前
+/// 面タイプの .zmx の名前（.zmx に 1 対 1 の名前が無い種類は USER・USERSHAPE・BICONICXY）
 pub fn surf_type_name(t: SurfType) -> &'static str {
     match t {
         SurfType::Standard => "STANDARD",
@@ -75,6 +78,7 @@ pub fn surf_type_name(t: SurfType) -> &'static str {
         SurfType::Irregular => "IRREGULA",
         SurfType::User => "USER",
         SurfType::UserShape => "USERSHAPE",
+        SurfType::BiconicXy => "BICONICXY",
     }
 }
 
@@ -135,6 +139,11 @@ pub const SURF_FIELDS: &[&str] = &[
     "zern_dx",
     "zern_dy",
     "cx",
+    "bic_free",
+    "bic_cx",
+    "bic_kx",
+    "xy_norm",
+    "xy_coef",
     "material",
     "coating",
     "semi",
@@ -172,7 +181,9 @@ fn field_takes(name: &str, w: Kind) -> bool {
         // 材料は媒質のずれのピックアップ（材料のピックアップ）と一緒に動く
         "material" | "nd" | "vd" | "dpgf" => w == Kind::Dn,
         // 面タイプのパラメータに入る値
-        "asph" | "cb" | "cx" | "focal" | "jones" => matches!(w, Kind::Parm(_)),
+        "asph" | "cb" | "cx" | "bic_cx" | "bic_kx" | "bic_free" | "focal" | "jones" => {
+            matches!(w, Kind::Parm(_))
+        }
         _ => field_qty(name) == Some(w),
     }
 }
@@ -415,7 +426,7 @@ impl System {
         })
     }
 
-    /// 面 j の値（名前は [`SURF_FIELDS`] と "mirror"・"stop"・"n"。"zern_" の値は Zernike の項のある面だけ。モデルガラスの "nd"・"vd"・"dpgf" は "material" の字にある）
+    /// 面 j の値（名前は [`SURF_FIELDS`] と "mirror"・"stop"・"n"。"zern_" の値は Zernike の項のある面、"bic_"・"xy_" の値はバイコーニック + XY 多項式の面だけ。モデルガラスの "nd"・"vd"・"dpgf" は "material" の字にある）
     pub fn surface_fields(&self, j: usize) -> Result<Vec<(&'static str, SurfValue)>> {
         let Some(d) = self.surfaces.get(j) else {
             invalid!("surface {j} (surfaces are 0 to {})", self.image());
@@ -462,6 +473,19 @@ impl System {
                 ("zern_extrapolate", Bool(z.extrapolate)),
                 ("zern_dx", Num(z.dx)),
                 ("zern_dy", Num(z.dy)),
+            ]);
+        }
+        if let crate::shape::Shape::BiconicXy(b) = d.shape() {
+            out.extend([
+                ("bic_free", Bool(d.x_section().is_some())),
+                ("bic_cx", Num(b.cx)),
+                ("bic_kx", Num(b.kx)),
+            ]);
+        }
+        if let Some(p) = d.xy() {
+            out.extend([
+                ("xy_norm", Num(p.norm())),
+                ("xy_coef", Nums(p.coef().to_vec())),
             ]);
         }
         Ok(out)
@@ -908,6 +932,14 @@ fn apply_fields(
         set_material(d, j, m, &txt)?;
     }
     let mut zern = false;
+    // バイコーニックの x の向きの値は、y の向きの値を当てた後に（無い値は y の値から始める）。y と同じにする指定は最後
+    let late = |n: &str| match n {
+        "bic_cx" | "bic_kx" => 1,
+        "bic_free" => 2,
+        _ => 0,
+    };
+    let mut fields: Vec<&(String, SurfValue)> = fields.iter().collect();
+    fields.sort_by_key(|(n, _)| late(n));
     for (name, v) in fields {
         match name.as_str() {
             "type" | "material" => {}
@@ -945,6 +977,8 @@ fn apply_fields(
                 set_zern(d, j, name, v)?;
                 zern = true;
             }
+            "bic_free" | "bic_cx" | "bic_kx" => set_x_section(d, j, name, v)?,
+            "xy_norm" | "xy_coef" => set_xy(d, j, name, v)?,
             "cx" => {
                 let x = v.num(name)?;
                 match d.cx_mut() {
@@ -1114,6 +1148,54 @@ fn set_zern(d: &mut Surface, j: usize, name: &str, v: &SurfValue) -> Result<()> 
                 _ => z.dy = x,
             }
         }
+    }
+    Ok(())
+}
+
+/// 面 j（バイコーニック + XY 多項式）の x の向きの断面の値 name（曲率 bic_cx・円錐係数 bic_kx・y と別に持つか bic_free）を変える。
+/// 断面の無い面に曲率・円錐係数を書くと、もう一方は y の向きの値から始める
+fn set_x_section(d: &mut Surface, j: usize, name: &str, v: &SurfValue) -> Result<()> {
+    let y = XSection { c: d.c, k: d.k };
+    let Some(slot) = d.x_section_mut() else {
+        invalid!("surface {j} is not a biconic surface ({name})");
+    };
+    if name == "bic_free" {
+        *slot = v.flag(name)?.then(|| slot.unwrap_or(y));
+        return Ok(());
+    }
+    let x = v.num(name)?;
+    if !x.is_finite() {
+        invalid!("surface {j} {name} = {x}");
+    }
+    let s = slot.get_or_insert(y);
+    match name {
+        "bic_cx" => s.c = x,
+        _ => s.k = x,
+    }
+    Ok(())
+}
+
+/// 面 j の XY 多項式の値 name（正規化半径 xy_norm・係数の並び xy_coef）を変える。項の無い面には項を作る（正規化半径を
+/// 書かなければ半直径）
+fn set_xy(d: &mut Surface, j: usize, name: &str, v: &SurfValue) -> Result<()> {
+    let semi = if d.semi > 0.0 { d.semi } else { 1.0 };
+    let Some(slot) = d.xy_mut() else {
+        if name == "xy_coef" && v.nums(name, None)?.iter().all(|x| *x == 0.0) {
+            return Ok(());
+        }
+        invalid!("surface {j} has no XY polynomial ({name})");
+    };
+    let (norm, coef) = match slot.as_deref() {
+        Some(p) => (p.norm(), p.coef().to_vec()),
+        None => (semi, Vec::new()),
+    };
+    let p = match name {
+        "xy_norm" => XyPoly::new(v.num(name)?, coef),
+        _ => XyPoly::new(norm, v.nums(name, None)?),
+    };
+    match p {
+        Ok(p) => *slot = Some(Arc::new(p)),
+        Err(e) => invalid!("surface {j}: {e}"),
     }
     Ok(())
 }

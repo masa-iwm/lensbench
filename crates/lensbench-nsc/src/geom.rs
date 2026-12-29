@@ -501,7 +501,7 @@ fn optical_range(
     let mut off = 0.0f64;
     // 高い次数の項を持てる形は細かく
     let n = match sh {
-        S::GridSag { .. } | S::Zernike { .. } | S::User { .. } => 96,
+        S::GridSag { .. } | S::Zernike { .. } | S::User { .. } | S::BiconicXy(_) => 96,
         _ => 24,
     };
     let mut take = |x: f64, y: f64| {

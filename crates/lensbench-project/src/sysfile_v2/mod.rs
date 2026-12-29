@@ -16,6 +16,7 @@ pub(crate) mod coat_files;
 pub(crate) mod read;
 pub(crate) mod write;
 
+use lensbench_core::biconic::{XSection, XyPoly};
 use lensbench_core::configs::Configs;
 use lensbench_core::freeform::{GridSag, ZernSag};
 use lensbench_core::grin::GrinKind;
@@ -544,6 +545,18 @@ pub enum Shape {
         /// x について映した（玉の反転。x の向きが逆）
         #[serde(default, skip_serializing_if = "no")]
         mirror_x: bool,
+    },
+    /// バイコーニック + XY 多項式: y の向きは c・k、x の向きは x（無ければ y と同じ）、項は xy
+    BiconicXy {
+        #[serde(default, skip_serializing_if = "zero")]
+        c: f64,
+        #[serde(default, skip_serializing_if = "zero")]
+        k: f64,
+        /// x の向きの曲率と円錐係数
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        x: Option<XSection>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        xy: Option<XyPoly>,
     },
 }
 

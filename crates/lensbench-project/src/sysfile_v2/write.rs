@@ -246,6 +246,15 @@ pub(crate) fn surface_row(d: &Surface, float_stop: bool) -> Result<Row, String> 
             }),
             plain_action()?,
         ),
+        SurfType::BiconicXy => (
+            Some(Shape::BiconicXy {
+                c,
+                k,
+                x: d.x_section(),
+                xy: d.xy().cloned(),
+            }),
+            plain_action()?,
+        ),
         SurfType::OddAsph => (
             Some(Shape::OddAsphere {
                 c,

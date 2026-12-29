@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 
 use lensbench_project::doc_ops::{self, changed_fields, DocOp};
 use lensbench_project::open::{OpenSpec, Source};
+use lensbench_project::surface_edit::biconic_set;
 use lensbench_project::{Block, Project, State, BLOCK_LISTS};
 use serde_json::{json, Map, Value};
 
@@ -559,6 +560,7 @@ fn surface_edits(a: &Value, b: &Value, by_row: bool, why: &mut Vec<String>) -> O
                     ("radius" | "c", true) if has(m, &k) => {}
                     ("t", true) => put(m, &k, json!(0.0)),
                     ("zernike", _) => put(m, &k, zernike_diff(x, y)),
+                    ("biconic", _) => put(m, &k, biconic_set(v)),
                     _ => put(m, &k, v),
                 }
             }
@@ -590,6 +592,7 @@ fn surface_edits(a: &Value, b: &Value, by_row: bool, why: &mut Vec<String>) -> O
                     });
                     let v = match k {
                         "zernike" => lensbench_project::surface_edit::zernike_set(v),
+                        "biconic" => biconic_set(v),
                         _ => v,
                     };
                     put(to, k, v);

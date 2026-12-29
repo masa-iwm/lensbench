@@ -110,9 +110,15 @@ impl Element {
                         um * 1e-3 / (2.0 * std::f64::consts::PI) * b.order * 2.0 * a
                             / (b.norm * b.norm)
                     });
-                    (n1 - n0) * s.c - dphi
+                    (n1 - n0) * s.shape().paraxial_curv() - dphi
                 }
-                _ => (n1 - n0) * s.c,
+                // Fresnel は屈折の面、ほかは形の近軸の曲率（系の近軸の追跡と同じ）
+                Action::Fresnel(b) => {
+                    (n1 - n0)
+                        * b.paraxial_curv()
+                            .unwrap_or_else(|| s.shape().paraxial_curv())
+                }
+                _ => (n1 - n0) * s.shape().paraxial_curv(),
             };
             m = mul(&[[1.0, 0.0], [-p, 1.0]], &m);
             // GRIN の媒質の中は分布の近軸の受け渡し（系の近軸の追跡と同じ。入口の屈折率は頂点の値）。
@@ -254,6 +260,7 @@ pub fn reversible(s: &Surface) -> bool {
             | T::Gradient9
             | T::Gradient5
             | T::UserShape
+            | T::BiconicXy
     )
 }
 
