@@ -7,16 +7,16 @@ use lensbench_gui_model::missing_files::MissingFiles;
 
 /// ファイルを開くために使ったタブ
 pub(super) struct OpenedTab {
-    file: PathBuf,
+    pub(super) file: PathBuf,
     /// 開くために足した（開く前から空だったタブではない）
-    added: bool,
-    stage: Stage,
+    pub(super) added: bool,
+    pub(super) stage: Stage,
     /// 開けない理由と、その案内（開けなかったときに写す。片付けるまでに下の行はほかの知らせに替わる）
-    why: Option<Said>,
+    pub(super) why: Option<Said>,
 }
 
 #[derive(Clone, Copy, PartialEq)]
-enum Stage {
+pub(super) enum Stage {
     /// 読んでいるか、ファイルの場所・ガラスを聞いている
     Reading,
     Opened,
@@ -267,18 +267,28 @@ impl Core {
         }
     }
 
-    /// 開けなかったファイルのタブを片付ける（毎フレーム。一緒に開いたファイルを全部読み終えてから）。足したタブは閉じ、
+    /// 開いたタブに、まだ片付けていない物がある（[`Core::settle_opened`] がほかのタブの読み込みを待っている）
+    pub(super) fn unsettled(&self) -> bool {
+        (std::iter::once(&self.d).chain(&self.others))
+            .filter_map(|d| d.opened_tab.as_ref())
+            .any(|t| t.stage != Stage::Reading)
+    }
+
+    /// 開けなかったファイルのタブを片付ける（毎フレーム。一緒に開いたファイルと、残るタブの系を全部読み終えてから）。足したタブは閉じ、
     /// 開く前から空だったタブは、一緒に開いたほかのファイルがあれば閉じる。理由は残ったタブの下の行にまとめて出す
     /// （裏のタブの行だけに出すと気付かず、ほかのファイルの知らせにも隠れる）
     pub(super) fn settle_opened(&mut self) {
-        let docs = || std::iter::once(&self.d).chain(&self.others);
-        let stage = |d: &super::doc::Doc| d.opened_tab.as_ref().map(|t| t.stage);
-        if docs().all(|d| stage(d).is_none_or(|s| s == Stage::Reading)) {
+        if !self.unsettled() {
             return;
         }
+        let docs = || std::iter::once(&self.d).chain(&self.others);
+        let stage = |d: &super::doc::Doc| d.opened_tab.as_ref().map(|t| t.stage);
+        // 系を読み込んでいるタブは、開けた物も前からある物も待つ。片付けた後に残ったタブの読み込みが終わると、理由が
+        // 「読み込み 完了」の知らせで消える
         let waits = |d: &super::doc::Doc| {
-            stage(d) == Some(Stage::Reading)
-                && (d.reading.is_some() || d.worker.busy_core() || !d.put_off.is_empty())
+            d.worker.busy_core()
+                || stage(d) == Some(Stage::Reading)
+                    && (d.reading.is_some() || !d.put_off.is_empty())
         };
         if self.busy_core() || docs().any(waits) {
             return;

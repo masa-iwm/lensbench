@@ -347,6 +347,35 @@ fn flow_unreadable_files_leave_no_empty_tab() {
     said(&d, &["bad.json"]);
 }
 
+/// 残るタブが系を読み込んでいる間は、開けなかったファイルのタブを片付けない: 先に片付けると、理由が後から届いた
+/// 「読み込み 完了」の知らせで消える
+#[test]
+fn flow_the_reason_stays_after_a_late_load() {
+    use super::super::super::open_doc::{OpenedTab, Stage};
+    let files = Files::new("late-load", 1);
+    let mut d = Drive::quiet("late load", open(&files.1[0].display().to_string()));
+    let c = &mut d.h.state_mut().c;
+    // 残るタブに読み込みを頼む（返事は次のフレームまで受け取らない）
+    let built = c.d.loc.combo_path.clone().expect("a built system");
+    c.open(&built);
+    let fx = c.fx.take();
+    assert!(c.send_calcs(fx).is_empty());
+    // 足したタブのファイルは開けなかった
+    c.add_doc(Session::default());
+    c.d.opened_tab = Some(OpenedTab {
+        file: files.0.join("bad.json"),
+        added: true,
+        stage: Stage::Failed,
+        why: Some(Said::error("bad.json: broken")),
+    });
+    c.settle_opened();
+    assert_eq!(c.doc_count(), 2, "closed before the other tab was loaded");
+    d.settle();
+    assert_eq!(d.tab_names(), [files.name(0)]);
+    let s = &d.app().c.d.status;
+    assert!(s.error && s.text == "bad.json: broken", "{s:?}");
+}
+
 /// 開き方を選ばずに閉じたら、何も開かなかったと知らせる
 #[test]
 fn flow_leaving_the_question_opens_nothing_and_says_so() {
