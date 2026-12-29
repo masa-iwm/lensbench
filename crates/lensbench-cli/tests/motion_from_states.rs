@@ -422,3 +422,77 @@ fn a_value_set_by_a_solve_or_a_pickup_is_noted() {
         assert_eq!(ends[0] == ends[1], held, "{name}: {ends:?}");
     }
 }
+
+/// 平面ミラーで折り返す系。turned なら、ミラーの後に 180° の座標変換を置き、後の長さの符号を変えて同じ系にする
+fn folded(turned: bool) -> Value {
+    let back = if turned { -1.0 } else { 1.0 };
+    let lens = |id: &str, r: f64| {
+        json!({"type": "lens", "id": id, "source": {"surfaces": [
+            {"radius": r, "semi": 8, "t": 3, "medium": 1.5168}, {"radius": -r, "semi": 8}]}})
+    };
+    let air = |t: f64| json!({"type": "air", "t": t});
+    let dummy = |id: &str| {
+        json!({"type": "group", "id": id, "shift": 0, "blocks": [
+            {"type": "surfaces", "id": format!("{id}s"), "surfaces": [{"semi": 9}]}]})
+    };
+    let mut blocks = vec![
+        json!({"type": "stop", "id": "S", "semi": 4}),
+        air(2.0),
+        lens("L1", 100.0),
+        air(10.0),
+        json!({"type": "group", "id": "G", "shift": 0, "blocks": [lens("L2", 150.0)]}),
+        air(20.0),
+        json!({"type": "mirror", "id": "M", "surface": {"semi": 12}}),
+    ];
+    if turned {
+        blocks.push(json!({"type": "surfaces", "id": "T", "surfaces": [
+            {"coordinate_break": {"decenter": [0, 0], "tilt": [180, 0, 0]}}]}));
+    }
+    // D と E は状態の間で、D が E より先に動いて重なる
+    blocks.extend([
+        air(5.0 * back),
+        dummy("D"),
+        air(0.0),
+        dummy("E"),
+        air(20.0 * back),
+    ]);
+    let states = [
+        ("a", 0.0, 0.0, 0.0),
+        ("b", 1.3, 4.0, 4.0),
+        ("c", 2.6, 8.0, 8.0),
+        ("d", 4.0, 8.0, 16.0),
+    ];
+    let states = states.map(|(n, g, d, e)| {
+        json!({"name": n, "set": {"G": {"shift": g}, "D": {"shift": d * back}, "E": {"shift": e * back}}})
+    });
+    json!({
+        "format": "lensbench-project", "format_version": 2, "name": "folded",
+        "wavelengths": [{"um": 0.5876}], "primary": 1,
+        "aperture": {"type": "epd", "value": 6},
+        "fields": {"type": "angle", "points": [[0, 0]]},
+        "blocks": blocks, "states": states,
+    })
+}
+
+/// ミラーの後に 180° の座標変換があっても、像面までのずれは光の進む向きに正で、間の重なりも見つける
+#[test]
+fn a_turned_frame_after_a_mirror_changes_no_sign() {
+    let [plain, turned] = [false, true].map(|t| make(&folded(t), json!({"solve": false})));
+    let shifts = |v: &Value| -> Vec<f64> {
+        let p = v["points"].as_array().unwrap();
+        p.iter().map(|p| num(&p["defocus"])).collect()
+    };
+    let (a, b) = (shifts(&plain), shifts(&turned));
+    assert!(a.len() == b.len() && a[0] > 5.0, "{a:?}");
+    for (x, y) in a.iter().zip(&b) {
+        assert!((x - y).abs() < 1e-9, "{a:?} {b:?}");
+    }
+    for v in [&plain, &turned] {
+        let n = v["notes"].to_string();
+        assert!(
+            n.contains("moved by 7.") && !n.contains("moved by -"),
+            "{n}"
+        );
+        assert!(n.contains("overlap between the states"), "{n}");
+    }
+}

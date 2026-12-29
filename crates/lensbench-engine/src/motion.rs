@@ -459,8 +459,8 @@ impl Image {
         Ok(Some(Focus {
             merit,
             best: merit * (1.0 - gain).max(0.0).sqrt(),
-            // 光の向きで書く（鏡で折り返した後でも、正は後ろ）
-            shift: -rj / jj * s.light_sign(p),
+            // 光の進む向きで書く（鏡で折り返しても、正は後ろ）
+            shift: -rj / jj * s.light_after(p.index()),
         }))
     }
 }
@@ -853,7 +853,8 @@ impl Making<'_> {
 pub(crate) fn crossed(s: &System, states: &[System]) -> Option<(usize, f64)> {
     let thick = |s: &System, k: usize| -> Option<f64> {
         let p = Param::new(k, Kind::Thick);
-        Some(s.get_param(p).ok()? * s.light_sign(p))
+        // 値の符号の約束でなく、実際の光の進む向きの長さ
+        Some(s.get_param(p).ok()? * s.light_after(k))
     };
     (1..s.surfaces.len().saturating_sub(1))
         .filter_map(|k| Some((k, thick(s, k)?)))
