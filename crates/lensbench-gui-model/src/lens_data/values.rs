@@ -13,7 +13,7 @@ use lensbench_project::doc_ops::{diff, DocOp};
 use lensbench_project::Project;
 use serde_json::{Map, Value};
 
-use super::{solved_reason, Row};
+use super::{solved_reason, Row, Zern};
 
 /// 経路に沿った要素 k の種類（文書 doc のブロックから）
 pub fn kind_in<'a>(doc: &'a Project, map: &'a FaceMap) -> impl Fn(usize) -> Option<ElemKind> + 'a {
@@ -26,10 +26,27 @@ pub fn route(
     map: &FaceMap,
     rows: &[Row],
     j: usize,
-    fields: Map<String, Value>,
+    mut fields: Map<String, Value>,
 ) -> Result<(Vec<FaceWrite>, FaceEdit), String> {
+    with_shape(rows.get(j), &mut fields)?;
     let solved = |row: usize, k: &str| solved_reason(rows.get(row)?, k);
     map.route(j, fields, &solved, &kind_in(doc, map))
+}
+
+/// 面 row の種類を Zernike に替える変更 fields に、形の値（[`Row::set_type`]）を足す
+fn with_shape(row: Option<&Row>, fields: &mut Map<String, Value>) -> Result<(), String> {
+    let (Some(r), Some(t)) = (row, fields.get("type").and_then(Value::as_str)) else {
+        return Ok(());
+    };
+    if t == r.typ {
+        return Ok(());
+    }
+    let mut r = r.clone();
+    r.set_type(t)?;
+    for (k, v) in r.zern.iter().flat_map(Zern::fields) {
+        fields.entry(k).or_insert(v);
+    }
+    Ok(())
 }
 
 /// 面の値の変更を文書に当てる操作

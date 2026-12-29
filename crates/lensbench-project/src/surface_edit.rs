@@ -31,6 +31,7 @@ pub const SET_KEYS: &[&str] = &[
     "conic",
     "asph",
     "toroid",
+    "zernike",
     "shape",
     "medium",
     "coating",
@@ -63,6 +64,38 @@ pub const CB_SET_KEYS: &[&str] = &[
     "ignore",
     "comment",
 ];
+
+/// 面の書式の `zernike` のうち上書きで変えられる項目と、系の面の値の名前（Fringe か Standard かは `shape`）
+const ZERNIKE: &[(&str, &str)] = &[
+    ("coef", "zern_coef"),
+    ("norm", "zern_norm"),
+    ("extrapolate", "zern_extrapolate"),
+    ("dx", "zern_dx"),
+    ("dy", "zern_dy"),
+];
+
+/// 面の行の `zernike` の値を、上書きの値に（種類は `shape` で書くので持たない。項の無い行は null）
+pub fn zernike_set(mut row: Value) -> Value {
+    if let Some(o) = row.as_object_mut() {
+        o.remove("fringe");
+    }
+    row
+}
+
+/// 同じ面の `zernike` の上書き new に、前の上書き old の、new に無い項目を足す
+pub(crate) fn fill_zernike(new: &mut Value, old: &Value) {
+    if let (Some(n), Some(o)) = (new.as_object_mut(), old.as_object()) {
+        for (k, v) in o {
+            n.entry(k.clone()).or_insert_with(|| v.clone());
+        }
+    }
+}
+
+/// 面のデータの `zern`（面の書式の `zernike` と同じ形）を、系の面の値の名前と値に
+pub fn zern_fields(v: &Value) -> Vec<(&'static str, Value)> {
+    let of = |(k, f): &(&str, &'static str)| Some((*f, v.get(*k)?.clone()));
+    ZERNIKE.iter().filter_map(of).collect()
+}
 
 fn num(k: &str, v: &Value) -> Result<f64, String> {
     v.as_f64().ok_or_else(|| format!("{k}: a number"))
@@ -209,6 +242,34 @@ pub fn set_to_fields(
                     return Err("toroid: only radius_x or cx can be set".into());
                 }
                 out.insert("cx".into(), json!(cx * sc));
+            }
+            // 項の無い形（ほかの項目はそのまま）
+            ("zernike", Value::Null) => {
+                out.insert("zern_coef".into(), json!([]));
+            }
+            // 書いた項目だけを変える
+            ("zernike", Value::Object(o)) => {
+                for (k, v) in o {
+                    let Some((_, f)) = ZERNIKE.iter().find(|x| x.0 == k) else {
+                        let names: Vec<&str> = ZERNIKE.iter().map(|x| x.0).collect();
+                        return Err(format!(
+                            "zernike can't set {k} (it can set {})",
+                            names.join(" ")
+                        ));
+                    };
+                    let what = format!("zernike.{k}");
+                    let x = match (*k == "coef", *k == "extrapolate", v) {
+                        (true, _, Value::Array(a)) => a
+                            .iter()
+                            .map(|x| scaled(&what, x, sc))
+                            .collect::<Result<Value, _>>()?,
+                        (true, ..) => return Err(format!("{what}: a list of numbers")),
+                        (_, true, Value::Bool(_)) => v.clone(),
+                        (_, true, _) => return Err(format!("{what}: true or false")),
+                        _ => json!(num(&what, v)?),
+                    };
+                    out.insert((*f).into(), x);
+                }
             }
             ("shape", Value::Null) => {
                 out.insert("type".into(), json!("STANDARD"));
@@ -360,6 +421,16 @@ pub fn fields_to_set(
             }
             "cx" => {
                 out.insert("toroid".into(), json!({ "cx": num("cx", v)? * sc }));
+            }
+            f if f.starts_with("zern_") => {
+                let Some((k, _)) = ZERNIKE.iter().find(|x| x.1 == f) else {
+                    return Err(format!("surface value {f}"));
+                };
+                let x = match v {
+                    Value::Array(a) => a.iter().map(|x| flip(x, sc)).collect::<Result<_, _>>()?,
+                    v => v.clone(),
+                };
+                out.entry("zernike").or_insert_with(|| json!({}))[*k] = x;
             }
             "material" => {
                 let m = v.as_str().map(str::trim).unwrap_or_default();

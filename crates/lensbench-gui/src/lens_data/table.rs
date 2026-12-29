@@ -279,7 +279,7 @@ pub(crate) fn ui(ui: &mut Ui, st: &mut LensData, pf: &mut LensTable, c: &Ctx) ->
     st.all = st.all.filter(|_| st.is_all());
     let selected = st.picked_rows(&keys);
     // パラメータの列は系の面タイプの最大の数（OpticStudio の Par 1〜）
-    let npar = c.rows.iter().map(|r| par_count(&r.typ)).max().unwrap_or(0);
+    let npar = c.rows.iter().map(par_count).max().unwrap_or(0);
     let cols = pf.cols(npar);
     // 隠した列のセルは選んでおかない
     if let Some((j, col)) = st.cur {

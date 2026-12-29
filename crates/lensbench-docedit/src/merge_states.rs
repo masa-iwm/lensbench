@@ -535,6 +535,15 @@ fn numbered(rows: &[Value]) -> BTreeMap<(bool, usize), &Value> {
         .collect()
 }
 
+/// 面の行 a を b にする `zernike` の上書き（種類が同じなら、違う項目だけ）
+fn zernike_diff(a: &Value, b: &Value) -> Value {
+    let mut v = lensbench_project::surface_edit::zernike_set(b["zernike"].clone());
+    if let (true, Some(o)) = (a["shape"] == b["shape"], v.as_object_mut()) {
+        o.retain(|k, x| a["zernike"].get(k) != Some(x));
+    }
+    v
+}
+
 /// b の面の値を持つ状態の `surface_edits`。状態の並びは基本の並びと置き換わるので、基本の上書きが変えている値も
 /// 全部書く。by_row なら行の違いも（そうでなければ中身は `source` で替える）
 fn surface_edits(a: &Value, b: &Value, by_row: bool, why: &mut Vec<String>) -> Option<Value> {
@@ -549,6 +558,7 @@ fn surface_edits(a: &Value, b: &Value, by_row: bool, why: &mut Vec<String>) -> O
                     // 半径と曲率を書き分けたときの、書いていない方
                     ("radius" | "c", true) if has(m, &k) => {}
                     ("t", true) => put(m, &k, json!(0.0)),
+                    ("zernike", _) => put(m, &k, zernike_diff(x, y)),
                     _ => put(m, &k, v),
                 }
             }
@@ -578,6 +588,10 @@ fn surface_edits(a: &Value, b: &Value, by_row: bool, why: &mut Vec<String>) -> O
                         "t" => json!(0.0),
                         _ => Value::Null,
                     });
+                    let v = match k {
+                        "zernike" => lensbench_project::surface_edit::zernike_set(v),
+                        _ => v,
+                    };
                     put(to, k, v);
                 }
                 // カタログの品などの中身の値は、ここでは分からない

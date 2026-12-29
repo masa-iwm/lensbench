@@ -216,7 +216,13 @@ impl SurfRow {
         }
     }
 
-    /// 表の欄では値を変えられない面（Zernike・Grid Sag などの形、反射・理想レンズなどの働き、式の媒質）。値は
+    /// Zernike の項の面か（`more` の `shape`）
+    pub fn is_zernike(&self) -> bool {
+        let shape = self.more.get("shape").and_then(Value::as_str);
+        matches!(shape, Some("zernike_standard" | "zernike_fringe"))
+    }
+
+    /// 表の欄では値を変えられない面（Grid Sag などの形、反射・理想レンズなどの働き、式の媒質）。値は
     /// レンズデータの表で変え、面の上書きになる
     pub fn special(&self) -> bool {
         let shape = self.more.get("shape").and_then(Value::as_str);
@@ -225,7 +231,7 @@ impl SurfRow {
                 && a.get("birefringent_in").is_none()
                 && *a != "birefringent_out"
         });
-        !matches!(shape, None | Some("odd_asphere" | "toroid"))
+        !(matches!(shape, None | Some("odd_asphere" | "toroid")) || self.is_zernike())
             || action.is_some()
             || self.more.contains_key("medium")
     }

@@ -671,3 +671,70 @@ fn jones_lens_keeps_its_surface() {
     );
     assert_eq!(b.base_edit(0, "t"), Some(json!(4.0)));
 }
+
+/// 組んだ系の面の字（-0 は 0 に）
+fn built(p: &Block) -> String {
+    let root = std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
+    let env = lensbench_project::Env {
+        base: root.clone(),
+        glass_dirs: vec![root.join("tests/glass")],
+        ..Default::default()
+    };
+    let pr = super::doc_look::doc_of(&[("L1", p, "", 0.0)], json!([]));
+    let s = lensbench_project::expand(&pr, &env, &Default::default()).unwrap();
+    format!("{:?}", s.system.surfaces).replace("-0.0,", "0.0,")
+}
+
+/// 自作の玉の面を Zernike にすると、種類と項は面の行に書く（上書きは残さない）。土台の曲率・コーニック・偶数次の係数も行に書け、
+/// 反転した玉でも、同じ値を上書きした系と同じになる。標準の面に戻すと、項は行からも消える
+#[test]
+fn zernike_goes_to_the_rows() {
+    let mut turned = lens();
+    turned.set_reversed(true);
+    for (base, row) in [(lens(), 0), (turned, 1)] {
+        let mut a = base.clone();
+        let mut b = base.clone();
+        for (k, v) in [
+            ("k", json!(-0.5)),
+            ("type", json!("SZERNSAG")),
+            ("zern_norm", json!(10.0)),
+            ("zern_extrapolate", json!(true)),
+            (
+                "zern_coef",
+                json!([0.0, 1e-3, 2e-3, 0.0, 1e-4, 2e-4, 3e-4, 4e-4]),
+            ),
+            ("zern_dx", json!(0.5)),
+            ("zern_dy", json!(0.25)),
+            ("r", json!(60.0)),
+            ("asph", json!([0.0, 1e-6])),
+        ] {
+            a.write_face(0, k, v.clone()).unwrap();
+            b.set_edit(0, k, v);
+        }
+        assert!(a.edits().is_empty(), "{:?}", a.edits());
+        let more = &a.lens_rows()[row].more;
+        assert_eq!(more["shape"], "zernike_standard");
+        assert_eq!(more["zernike"]["norm"], 10.0);
+        assert_eq!(built(&a), built(&b), "{row}");
+        a.write_face(0, "type", json!("STANDARD")).unwrap();
+        assert!(a.edits().is_empty(), "{:?}", a.edits());
+        let more = &a.lens_rows()[row].more;
+        assert!(!more.contains_key("shape") && !more.contains_key("zernike"));
+    }
+}
+
+/// 上書きで Zernike にした面の種類を替えると、前の項の上書きも外れる（項だけが残ると、系を組めない）
+#[test]
+fn a_new_type_drops_the_old_terms() {
+    let mut p = lens();
+    for (k, v) in [
+        ("type", json!("SZERNSAG")),
+        ("zern_norm", json!(10.0)),
+        ("zern_coef", json!([1e-3])),
+    ] {
+        p.set_edit(0, k, v);
+    }
+    p.set_edit(0, "type", json!("STANDARD"));
+    let left: Vec<String> = p.edits().iter().map(|e| e.field.to_string()).collect();
+    assert_eq!(left, ["type"]);
+}

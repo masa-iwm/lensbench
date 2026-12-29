@@ -12,6 +12,7 @@
 //! 媒質を引き継ぐ。面を入れると、入れた面の後ろの区間はその面の材料になる。
 
 use crate::error::Result;
+use crate::freeform::ZernSag;
 use crate::glass::{self, Glass};
 use crate::param::{Kind, Param, Target};
 use crate::pickup::Pickup;
@@ -22,6 +23,7 @@ use crate::system::{Batch, FieldCond, FieldType, System};
 use crate::{invalid, notimpl};
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 /// 面タイプの名前（.zmx の名前と、短い別名）
 pub fn surf_type_parse(s: &str) -> Result<SurfType> {
@@ -79,7 +81,13 @@ pub fn surf_type_name(t: SurfType) -> &'static str {
 /// 面の種類の形のデータが揃っているか
 fn type_data_ok(d: &Surface) -> Result<()> {
     let ok = match d.typ() {
-        SurfType::ZernikeStd | SurfType::ZernikeFringe => d.zern().is_some(),
+        SurfType::ZernikeStd | SurfType::ZernikeFringe => match d.zern() {
+            Some(_) => true,
+            None => invalid!(
+                "surface type {} needs its Zernike terms (at least the normalization radius zern_norm)",
+                surf_type_name(d.typ())
+            ),
+        },
         SurfType::GridSag => d.grid().is_some(),
         SurfType::CylFresnel => d.cylf().is_some(),
         SurfType::Binary2 => d.bin2().is_some(),
@@ -121,6 +129,11 @@ pub const SURF_FIELDS: &[&str] = &[
     "r",
     "k",
     "asph",
+    "zern_coef",
+    "zern_norm",
+    "zern_extrapolate",
+    "zern_dx",
+    "zern_dy",
     "cx",
     "material",
     "coating",
@@ -402,13 +415,13 @@ impl System {
         })
     }
 
-    /// 面 j の値（名前は [`SURF_FIELDS`] と "mirror"・"stop"・"n"。モデルガラスの "nd"・"vd"・"dpgf" は "material" の字にある）
+    /// 面 j の値（名前は [`SURF_FIELDS`] と "mirror"・"stop"・"n"。"zern_" の値は Zernike の項のある面だけ。モデルガラスの "nd"・"vd"・"dpgf" は "material" の字にある）
     pub fn surface_fields(&self, j: usize) -> Result<Vec<(&'static str, SurfValue)>> {
         let Some(d) = self.surfaces.get(j) else {
             invalid!("surface {j} (surfaces are 0 to {})", self.image());
         };
         use SurfValue::*;
-        Ok(vec![
+        let mut out = vec![
             ("type", Text(surf_type_name(d.typ()).into())),
             ("comment", Text(d.comment.clone())),
             ("t", Num(d.t)),
@@ -441,7 +454,17 @@ impl System {
             ("dn", Num(d.dn)),
             ("disp", Num(d.disp)),
             ("n", Nums(self.n(j).to_vec())),
-        ])
+        ];
+        if let Some(z) = d.zern() {
+            out.extend([
+                ("zern_coef", Nums(z.coef.clone())),
+                ("zern_norm", Num(z.norm)),
+                ("zern_extrapolate", Bool(z.extrapolate)),
+                ("zern_dx", Num(z.dx)),
+                ("zern_dy", Num(z.dy)),
+            ]);
+        }
+        Ok(out)
     }
 
     /// 面 j（1〜像面の 1 つ前）を消す。消した面を参照するピックアップ・ソルブ・マルチコンフィグの行は外し、その説明を返す
@@ -487,11 +510,19 @@ impl System {
     }
 
     /// 面 j の種類を変える。種類で意味の変わる値（曲率・円錐係数・非球面、座標ブレークの値、傾き偏心）は、
-    /// 新しい種類に無いものを 0 に戻す。形のデータの要る種類（Zernike・Grid Sag など）は、その面がすでに持つときだけ
+    /// 新しい種類に無いものを 0 に戻す。Zernike の面は、項を持っていなければ項の無い形（正規化半径は半直径、その外にも
+    /// 項を使う）から始める。ほかの形のデータの要る種類（Grid Sag など）は、その面がすでに持つときだけ
     pub fn set_surface_type(&mut self, j: usize, typ: SurfType) -> Result<()> {
         self.check_surface_type(j, typ)?;
+        check_terms(&self.surfaces[j], j, typ)?;
         self.edit_sys(|s| {
-            set_type(&mut s.rx_mut().surfaces[j], typ);
+            let d = &mut s.rx_mut().surfaces[j];
+            set_type(d, typ);
+            let fringe = typ == SurfType::ZernikeFringe;
+            let norm = if d.semi > 0.0 { d.semi } else { 1.0 };
+            if let (true, Some(z @ None)) = (fringe || typ == SurfType::ZernikeStd, d.zern_mut()) {
+                *z = Some(Arc::new(ZernSag::new(fringe, norm, Vec::new(), true)));
+            }
             Ok(())
         })
     }
@@ -865,11 +896,18 @@ fn apply_fields(
     fields: &[(String, SurfValue)],
 ) -> Result<()> {
     if let Some(t) = typ {
+        // 係数も一緒に書くなら、前の係数は持ち越さない
+        let given = fields.iter().any(|(n, _)| n == "zern_coef");
+        if let (true, Some(Some(z))) = (given, d.zern_mut()) {
+            Arc::make_mut(z).coef.clear();
+        }
+        check_terms(d, j, t)?;
         set_type(d, t);
     }
     if let Some((m, txt)) = mat {
         set_material(d, j, m, &txt)?;
     }
+    let mut zern = false;
     for (name, v) in fields {
         match name.as_str() {
             "type" | "material" => {}
@@ -902,6 +940,10 @@ fn apply_fields(
                         d.typ()
                     );
                 }
+            }
+            "zern_coef" | "zern_norm" | "zern_extrapolate" | "zern_dx" | "zern_dy" => {
+                set_zern(d, j, name, v)?;
+                zern = true;
             }
             "cx" => {
                 let x = v.num(name)?;
@@ -1026,6 +1068,53 @@ fn apply_fields(
             _ => unreachable!(),
         }
     }
+    if let (true, Some(Some(z))) = (zern, d.zern_mut()) {
+        if !(z.norm.is_finite() && z.norm > 0.0) {
+            invalid!(
+                "surface {j}: the normalization radius of the Zernike terms (zern_norm) must be over 0 ({})",
+                z.norm
+            );
+        }
+        Arc::make_mut(z).rebuild();
+    }
+    Ok(())
+}
+
+/// 面 j の Zernike の項の値 name（`zern_` の名前）を変える。項の無い Zernike・Grid Sag の面には項を作る（まとめた多項式は
+/// 呼ぶ側で作り直す）
+fn set_zern(d: &mut Surface, j: usize, name: &str, v: &SurfValue) -> Result<()> {
+    let fringe = d.typ() == SurfType::ZernikeFringe;
+    let Some(slot) = d.zern_mut() else {
+        // 項の無い係数は持たない値と同じ
+        if name == "zern_coef" && v.nums(name, None)?.iter().all(|x| *x == 0.0) {
+            return Ok(());
+        }
+        invalid!("surface {j} is not a Zernike surface ({name})");
+    };
+    let z = slot.get_or_insert_with(|| Arc::new(ZernSag::new(fringe, 0.0, Vec::new(), true)));
+    let z = Arc::make_mut(z);
+    match name {
+        "zern_coef" => {
+            let a = v.nums(name, None)?;
+            let max = ZernSag::max_terms(z.fringe);
+            if a.len() > max {
+                invalid!("surface {j}: {} Zernike terms (at most {max})", a.len());
+            }
+            z.coef = a;
+        }
+        "zern_extrapolate" => z.extrapolate = v.flag(name)?,
+        _ => {
+            let x = v.num(name)?;
+            if !x.is_finite() {
+                invalid!("surface {j} {name} = {x}");
+            }
+            match name {
+                "zern_norm" => z.norm = x,
+                "zern_dx" => z.dx = x,
+                _ => z.dy = x,
+            }
+        }
+    }
     Ok(())
 }
 
@@ -1067,6 +1156,16 @@ pub fn set_end_surface_fields(
         }
     }
     apply_fields(d, j, image || j != 0, typ, mat, fields)
+}
+
+/// 面 d（系の面 j）を種類 typ に変えても、Zernike の項が残るか
+fn check_terms(d: &Surface, j: usize, typ: SurfType) -> Result<()> {
+    if let Some(i) = d.lost_term(typ) {
+        invalid!(
+            "no Fringe term matches Zernike term {i} of surface {j} (set its coefficient to 0 first)"
+        );
+    }
+    Ok(())
 }
 
 /// 面の種類を変える（[`System::set_surface_type`] の中身）

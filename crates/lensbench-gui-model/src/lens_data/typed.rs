@@ -163,7 +163,17 @@ pub fn typed_before(row: &Row, fields: &Map<String, Value>) -> Vec<(String, Valu
 fn shown(key: &str) -> bool {
     matches!(
         key,
-        "comment" | "r" | "t" | "k" | "semi" | "mech" | "chip" | "material" | "coating"
+        "zern_coef"
+            | "zern_norm"
+            | "comment"
+            | "r"
+            | "t"
+            | "k"
+            | "semi"
+            | "mech"
+            | "chip"
+            | "material"
+            | "coating"
     )
 }
 

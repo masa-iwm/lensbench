@@ -3,7 +3,7 @@
 use lensbench_gui_base::i18n::{tr, trf};
 use serde_json::{json, Value};
 
-use super::{par_count, Block, Row};
+use super::{par_count, Block, Col, Row};
 
 /// 面・玉・群のピックアップの向き
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -82,8 +82,9 @@ pub fn range_pick_ops(
         if rd.typ == rs.typ && rd.typ != "JONESMAT" {
             // 反転すると面のサグの符号が変わる（非球面の係数も）。焦点距離（近軸面）はそのまま
             let sc = if rd.typ == "PARAXIAL" { 1.0 } else { flip };
-            for p in 1..=par_count(&rd.typ) {
-                ops.push(pick(&format!("p{p}"), d, s, sc));
+            let parms = (1..=par_count(rd)).filter_map(|p| Col::Par(p).pick_what());
+            for p in parms {
+                ops.push(pick(&p, d, s, sc));
             }
         }
         ops.push(pick("coating", d, s, 1.0));

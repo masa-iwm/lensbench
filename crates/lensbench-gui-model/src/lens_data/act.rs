@@ -4,7 +4,8 @@ use lensbench_docedit::elem::MODEL_NUMS;
 use serde_json::{json, Map, Value};
 
 use super::{
-    glass_name, mat_nums, par_fields, par_value, with_mat_num, Col, GlassChoice, MatKind, Row,
+    glass_name, mat_nums, par_fields, par_value, type_off, with_mat_num, Col, GlassChoice, MatKind,
+    Row,
 };
 
 impl Act {
@@ -160,6 +161,11 @@ pub fn write_act(r: &Row, j: usize, col: Col, text: &str, force: bool) -> Option
     };
     if same && !force {
         return None;
+    }
+    if let (Col::Type, false, Some(t)) = (col, same, v.as_str()) {
+        if let Some(why) = type_off(t) {
+            return Some(Act::Refused(why));
+        }
     }
     match col {
         Col::Par(i) => match par_fields(r, i, v.as_f64().unwrap_or(0.0)) {

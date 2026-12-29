@@ -27,6 +27,8 @@ pub enum Step {
     /// 桁の幅が広い数（曲率半径・係数・物体距離など）: キーは 0.1、ドラッグは 1 点で引き始めの値の桁の 1/100
     #[default]
     Digits,
+    /// 矢高の項の係数 [mm]（Zernike）: 光の波長より小さい量を 0 から書くので、キーは 1e-4、ドラッグは桁の 1/100（0 は 1e-5）
+    Sag,
 }
 
 impl Step {
@@ -40,11 +42,12 @@ impl Step {
     }
 
     /// ドラッグの 1 点あたりの量（start は引き始めの値）
-    fn drag(self, start: f64) -> f64 {
+    pub fn drag(self, start: f64) -> f64 {
         match self {
             Step::Int => 0.1,
             Step::Gap | Step::Offset => 0.01,
-            Step::Digits => hundredth(start),
+            Step::Sag if start == 0.0 => 1e-5,
+            Step::Digits | Step::Sag => hundredth(start),
         }
     }
 }
@@ -64,6 +67,7 @@ pub fn key_step(shift: bool, ctrl: bool, step: Step) -> f64 {
         (Step::Int, k) => k.max(1.0),
         // 0.1 × 0.1 などの端数を出さない
         (Step::Offset, k) => (k * 10.0).round() / 1000.0,
+        (Step::Sag, k) => (k * 10.0).round() / 1e5,
         (Step::Gap | Step::Digits, k) => (k * 10.0).round() / 100.0,
     }
 }
@@ -227,6 +231,7 @@ mod tests {
         assert_eq!(all(Step::Gap), [0.1, 1.0, 0.01, 1.0]);
         assert_eq!(all(Step::Digits), [0.1, 1.0, 0.01, 1.0]);
         assert_eq!(all(Step::Offset), [0.01, 0.1, 0.001, 0.1]);
+        assert_eq!(all(Step::Sag), [1e-4, 1e-3, 1e-5, 1e-3]);
         assert_eq!(all(Step::Int), [1.0, 10.0, 1.0, 10.0]);
         assert_eq!(nudge(0.1, 0.2, false), 0.3);
     }
@@ -246,6 +251,15 @@ mod tests {
         assert_eq!(by(false, false), 7.0);
         assert_eq!(by(false, true), 7.0);
         assert_eq!(by(true, false), 25.0);
+    }
+
+    /// 矢高の係数は、0 からでも細かく動く
+    #[test]
+    fn sag_terms_move_finely_from_zero() {
+        let by = |x| pulled(x, Step::Sag, &[(30.0, false, false)]);
+        assert_eq!(by(0.0), 3e-4);
+        assert_eq!(by(2e-4), 2.3e-4);
+        assert_eq!(by(0.02), 0.023);
     }
 
     /// 間隔・偏心は、値の桁によらず同じ量

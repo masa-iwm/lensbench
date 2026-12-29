@@ -3,7 +3,7 @@
 //! 種類・曲率半径・厚さ・ガラス・膜・半径・コーニック・面タイプのパラメータ・ソルブ・ピックアップ・絞り・無視は
 //! 面の表で変える（OpticStudio の Lens Data のように。屈折率のずれ dn・分散の変化 disp・複屈折はガラスのセルの [...]）。
 //! ここは表に出ない面タイプの非球面と、
-//! 開口（種類と数）・面の前後の傾き偏心（5 つの数と順序）の専用の欄と、面タイプの形のデータ（Zernike・Grid Sag・Binary 2・
+//! 開口（種類と数）・面の前後の傾き偏心（5 つの数と順序）の専用の欄、Zernike の項の表と、面タイプの形のデータ（Grid Sag・Binary 2・
 //! Cylinder Fresnel・GRIN・利用者定義の面）を JSON で。
 //! 値は serve の `surface_data` で読み、「全項目（JSON）」では面のデータをそのまま書き換えられる。書き換えは [`Act`] で GUI に返す。
 //!
@@ -77,7 +77,7 @@ impl Inspector {
             return;
         };
         for (k, x) in vals {
-            v["data"][k] = x.clone();
+            sf::overlay(&mut v["data"], k, x);
             self.put.insert(k.clone(), x.clone());
             self.old = true;
             self.all = None;
@@ -92,7 +92,7 @@ impl Inspector {
             self.put.clear();
         }
         for (k, x) in &self.put {
-            v["data"][k] = x.clone();
+            sf::overlay(&mut v["data"], k, x);
         }
         let now = Some((j, v));
         // 書いた値を読み直しただけなら、打ちかけの字は残す
@@ -211,6 +211,43 @@ fn after_ui(ui: &mut Ui, dj: usize, d: &Value) -> Option<Value> {
     Some(After::Tilt(t).value())
 }
 
+/// Zernike の項 z の欄（正規化半径・偏心・項の数・係数）。変えた値を、面の値の名前で
+fn zern_ui(ui: &mut Ui, z: &Value) -> Map<String, Value> {
+    let mut out = Map::new();
+    for f in sf::ZERN_NUMS {
+        let mut x = z[f.item].as_f64().unwrap_or(0.0);
+        let norm = f.item == "norm";
+        let step = if norm { Step::Digits } else { Step::Offset };
+        // 正規化半径は 0 にできない
+        if num_row(ui, tr(f.name), None, &mut x, " mm", step).changed() && !(norm && x <= 0.0) {
+            out.insert(f.key.into(), x.into());
+        }
+    }
+    let (key, item) = sf::ZERN_EXTRAPOLATE;
+    let mut on = z[item] == true;
+    if check(ui, &mut on, sf::extrapolate_label()).changed() {
+        out.insert(key.into(), on.into());
+    }
+    let coef = sf::zern_coefs(z);
+    let mut n = coef.len();
+    let count = tr("Number of terms");
+    let r = row(ui, count, |ui, _| {
+        let num = lensbench_gui_kit::widgets::Num::new(&mut n).range(0..=sf::zern_max(z));
+        ui.add(num).accessible_name(count)
+    });
+    if r.changed() && n != coef.len() {
+        out.insert("zern_coef".into(), sf::zern_resized(z, n));
+    }
+    for (i, mut x) in coef.into_iter().enumerate() {
+        let (name, what) = sf::zern_term(z, i);
+        let r = num_row(ui, &name, None, &mut x, " mm", Step::Sag).on_hover_text(what);
+        if r.changed() {
+            out.insert("zern_coef".into(), sf::zern_with(z, i, x));
+        }
+    }
+    out
+}
+
 /// 複屈折材の板の欄（入口: mode・結晶軸、出口）。変えたら面のデータの bire の値
 pub(crate) fn bire_ui(ui: &mut Ui, dj: usize, cur: &Value) -> Option<Value> {
     let was = Bire::of(cur);
@@ -314,6 +351,11 @@ pub(crate) fn ui(ui: &mut Ui, st: &mut Inspector, j: usize, read_only: Option<St
             }
         }
     });
+    if let Some(z) = sf::zern(d) {
+        section(ui, "surf-zern", tr("Zernike terms"), true, |ui| {
+            data.extend(zern_ui(ui, z));
+        });
+    }
     section(ui, "surf-aperture", tr("Aperture"), true, |ui| {
         if let Some(x) = ap_ui(ui, dj, d) {
             data.insert("ap".into(), x);

@@ -5,6 +5,7 @@
 //! - 開口（種類と数）: [`AP_KINDS`]・[`ap_changed`]・[`ap_with`]
 //! - 面の前後の傾き偏心: [`Tilt`]・[`After`]
 //! - 複屈折材の板: [`Bire`]
+//! - Zernike の項（正規化半径・偏心・係数の表）: [`zern`]・[`ZERN_NUMS`]・[`zern_term`]
 //! - 全部の項目（JSON）: [`all_fields`]・[`changed_fields`]
 
 use lensbench_gui_base::i18n::{n_, tr, trf};
@@ -13,7 +14,7 @@ use serde_json::{json, Map, Value};
 
 pub use lensbench_docedit::names::ap_field_label;
 
-use crate::lens_data::{par_count, Act};
+use crate::lens_data::{par_label, Act};
 
 /// 面データの typ（serde の名前）と .zmx の名前
 const TYP_NAMES: &[(&str, &str)] = &[
@@ -82,11 +83,6 @@ pub struct TextField {
 
 /// JSON で書き換える面のデータの項目（名前、表示名、使う面タイプ）
 const JSON_ITEMS: &[(&str, &str, &[&str])] = &[
-    (
-        "zern",
-        n_("Zernike terms"),
-        &["ZernikeStd", "ZernikeFringe"],
-    ),
     ("grid", n_("Grid Sag grid"), &["GridSag"]),
     ("bin2", n_("Binary 2 phase"), &["Binary2"]),
     ("cylf", "Cylinder Fresnel", &["CylFresnel"]),
@@ -99,21 +95,13 @@ const JSON_ITEMS: &[(&str, &str, &[&str])] = &[
 ];
 
 /// 非球面の係数を使う面タイプのうち、表のパラメータの列に出ない物
-const ASPH_TYPES: [&str; 7] = [
-    "ZernikeStd",
-    "ZernikeFringe",
-    "GridSag",
-    "User",
-    "OddAsph",
-    "Irregular",
-    "TiltSurf",
-];
+const ASPH_TYPES: [&str; 2] = ["GridSag", "User"];
 
 /// 面のデータ d で出す字の欄: 非球面の係数（表のパラメータの列に出ない面タイプと、列より項の多い非球面）、光学濃度、形のデータ（値のある物と、
 /// その面タイプで使う物）
 pub fn text_fields(d: &Value) -> Vec<TextField> {
     let typ = typ_of(d);
-    let in_table = par_count(type_name(d)) > 0;
+    let in_table = par_label(type_name(d), 1).is_some();
     let terms = d["asph"].as_array().map_or(0, |a| a.len());
     let mut out = Vec::new();
     // 表の列は 8 個までなので、項がそれより多い非球面はここにも全部を出す
@@ -481,6 +469,96 @@ pub fn bire_modes() -> [(u64, &'static str); 4] {
         (3, tr("Extraordinary path, wave plate (3)")),
         (1, tr("Extraordinary only (1)")),
     ]
+}
+
+// ---- Zernike の項 ----
+
+/// 面のデータ d の Zernike の項（Zernike の面と、項を重ねた Grid Sag の面。ほかは None）
+pub fn zern(d: &Value) -> Option<&Value> {
+    let z = &d["zern"];
+    (z.is_object() || matches!(typ_of(d), "ZernikeStd" | "ZernikeFringe")).then_some(z)
+}
+
+/// Zernike の項の数の欄 1 つ
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ZernNum {
+    /// 面の値の名前（[`Act::Data`] の項目）
+    pub key: &'static str,
+    /// 面のデータの `zern` の中の名前
+    pub item: &'static str,
+    /// 表示名（訳の鍵）
+    pub name: &'static str,
+}
+
+/// 係数のほかの数（どれも mm）
+pub const ZERN_NUMS: [ZernNum; 3] = [
+    ZernNum {
+        key: "zern_norm",
+        item: "norm",
+        name: n_("Normalization radius"),
+    },
+    ZernNum {
+        key: "zern_dx",
+        item: "dx",
+        name: n_("Zernike decenter X"),
+    },
+    ZernNum {
+        key: "zern_dy",
+        item: "dy",
+        name: n_("Zernike decenter Y"),
+    },
+];
+
+/// 「正規化半径の外にも項を使う」の値の名前（面の値の名前、`zern` の中の名前）と表示名
+pub const ZERN_EXTRAPOLATE: (&str, &str) = ("zern_extrapolate", "extrapolate");
+
+pub fn extrapolate_label() -> &'static str {
+    tr("Use the terms outside the normalization radius")
+}
+
+/// 項 z の係数
+pub fn zern_coefs(z: &Value) -> Vec<f64> {
+    let a = z["coef"].as_array().into_iter().flatten();
+    a.map(|x| x.as_f64().unwrap_or(0.0)).collect()
+}
+
+/// 項の数の上限
+pub fn zern_max(z: &Value) -> usize {
+    lensbench_core::freeform::ZernSag::max_terms(z["fringe"] == true)
+}
+
+/// i 番目（0 から）の項の名前と説明（次数 n・m と、cos か sin か）
+pub fn zern_term(z: &Value, i: usize) -> (String, String) {
+    let (n, m, cos) = lensbench_core::freeform::zern_nm(i + 1, z["fringe"] == true);
+    let angle = match (m, cos) {
+        (0, _) => String::new(),
+        (_, true) => " cos".into(),
+        (_, false) => " sin".into(),
+    };
+    (format!("Z{}", i + 1), format!("n = {n}, m = {m}{angle}"))
+}
+
+/// 項 z の i 番目の係数を x にした、`zern_coef` の値
+pub fn zern_with(z: &Value, i: usize, x: f64) -> Value {
+    let mut a = zern_coefs(z);
+    a.resize(a.len().max(i + 1), 0.0);
+    a[i] = x;
+    json!(a)
+}
+
+/// 項 z の項の数を n にした、`zern_coef` の値（増やした項は 0、減らした項は消える）
+pub fn zern_resized(z: &Value, n: usize) -> Value {
+    let mut a = zern_coefs(z);
+    a.resize(n.min(zern_max(z)), 0.0);
+    json!(a)
+}
+
+/// 面のデータ d に、書いた項目 key の値 v を重ねる（`zern_` の値は `zern` の中へ）
+pub fn overlay(d: &mut Value, key: &str, v: &Value) {
+    match key.strip_prefix("zern_") {
+        Some(k) => d["zern"][k] = v.clone(),
+        None => d[key] = v.clone(),
+    }
 }
 
 // ---- 全部の項目（JSON）----

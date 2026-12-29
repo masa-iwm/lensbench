@@ -200,7 +200,9 @@ const USES: &[(&str, &str)] = &[
     ("lensbench_core::edit::surf_type_parse", "決まり"),
     ("lensbench_core::solves::solve_kind_parse", "決まり"),
     ("lensbench_core::solves::SOLVE_KINDS", "決まり"),
+    ("lensbench_core::freeform::ZernSag", "型"),
     ("lensbench_core::freeform::is_freeform", "決まり"),
+    ("lensbench_core::freeform::zern_nm", "決まり"),
     // マクロの文の誤りを編集中に示す（読むだけで走らせない）
     ("lensbench_core::zpl::Program::parse", "決まり"),
     // ガラスのファイルの文字の読み方（モデルガラスに置き換えた写しを作る）

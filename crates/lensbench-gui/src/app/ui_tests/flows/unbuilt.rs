@@ -6,7 +6,7 @@ use crate::lens_data::{Act, Col};
 const P5: &str = "examples/projects/P5_triplet_blocks.json";
 
 impl Drive {
-    fn act(&mut self, a: Act) {
+    pub(super) fn act(&mut self, a: Act) {
         self.h.state_mut().c.on_ld(a);
         self.settle();
         self.settle_rest();
@@ -25,7 +25,7 @@ impl Drive {
         self.app().c.d.sys.ld_rows.len() - 2
     }
 
-    fn status(&self) -> String {
+    pub(super) fn status(&self) -> String {
         self.app().c.d.status.text.clone()
     }
 }

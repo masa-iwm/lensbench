@@ -92,8 +92,20 @@ fn edited(block: &str, v: Option<&Value>, out: &mut BTreeSet<(usize, String)>) -
             other.push(format!("{block}.surface_edits"));
             continue;
         };
-        for k in set.keys() {
-            out.insert((j as usize, k.clone()));
+        for (k, v) in set {
+            // Zernike の項は、係数の並びと正規化半径だけが欄（[`crate::state_picks`]）
+            let inside = v.as_object().filter(|_| k == "zernike");
+            for part in inside.into_iter().flat_map(|o| o.keys()) {
+                match part.as_str() {
+                    "coef" | "norm" => {
+                        out.insert((j as usize, format!("zernike_{part}")));
+                    }
+                    _ => other.push(format!("{block}:{j}.zernike.{part}")),
+                }
+            }
+            if inside.is_none() {
+                out.insert((j as usize, k.clone()));
+            }
         }
     }
     other

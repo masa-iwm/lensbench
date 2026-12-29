@@ -801,3 +801,50 @@ fn mirror_is_not_a_medium() {
         says(mirror(&e), &e);
     }
 }
+
+/// Zernike の面にする上書き: 種類（shape）と係数・正規化半径（zernike）で、中身に書いた面と同じ系になる。別々の上書きに
+/// 書いても同じで、後の上書きは書いた項目だけを変える。土台の曲率・コーニックは残る
+#[test]
+fn zernike_edits() {
+    use lensbench_project::surface_edit::{fields_to_set, set_to_fields};
+    use serde_json::{json, Map, Value};
+    let face = |edits: &str| {
+        let s = project("", edits)?;
+        let j = s.surfaces.iter().position(|d| d.mat == "N-BK7").unwrap();
+        Ok::<_, lensbench_core::Error>(format!("{:?}", s.surfaces[j]))
+    };
+    let shape = r#""shape": "zernike_fringe""#;
+    let whole = face(&format!(
+        r#"[{{"surface": 0, "set": {{"conic": -0.5, {shape},
+             "zernike": {{"coef": [0, 0, 0, 1e-3, 2e-3], "norm": 9, "extrapolate": true}}}}}}]"#
+    ))
+    .unwrap();
+    assert!(whole.contains("ZernikeFringe") && whole.contains("0.002"));
+    let split = format!(
+        r#"[{{"surface": 0, "set": {{{shape}}}}},
+            {{"surface": 1, "set": {{"semi": 9}}}},
+            {{"surface": 0, "set": {{"zernike": {{"coef": [1], "norm": 9, "extrapolate": true}}}}}},
+            {{"surface": 0, "set": {{"conic": -0.5}}}},
+            {{"surface": 0, "set": {{"zernike": {{"coef": [0, 0, 0, 1e-3, 2e-3]}}}}}}]"#
+    );
+    assert_eq!(face(&split).unwrap(), whole);
+    // 正規化半径が無い・0・種類が違う・知らない項目は誤り
+    for bad in [
+        r#""shape": "zernike_standard", "zernike": {"norm": 0}"#,
+        r#""zernike": {"coef": [1e-3], "norm": 9}"#,
+        r#""shape": "zernike_standard", "zernike": {"norm": 9, "fringe": true}"#,
+        r#""shape": "zernike_standard", "zernike": {"norm": 9, "coef": 1}"#,
+    ] {
+        let e = face(&format!(r#"[{{"surface": 0, "set": {{{bad}}}}}]"#));
+        assert!(e.is_err(), "{bad}");
+    }
+    // 系の面の値の名前から書いて読み直す（鏡の後では係数だけの符号が変わる）
+    let f = json!({"type": "SZERNSAG", "zern_coef": [0.0, 1e-3], "zern_norm": 8.0,
+        "zern_extrapolate": true, "zern_dx": 0.5, "zern_dy": -0.5});
+    let f: Map<String, Value> = f.as_object().unwrap().clone();
+    let set = fields_to_set(&f, false, -1.0, 1.0).unwrap();
+    assert_eq!(set["zernike"]["coef"], json!([0.0, -1e-3]));
+    assert_eq!(set["zernike"]["dx"], 0.5);
+    let back = set_to_fields(&set, false, -1.0, 1.0).unwrap();
+    assert_eq!(json!(back), json!(f));
+}

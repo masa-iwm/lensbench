@@ -7,9 +7,11 @@ use lensbench_gui_base::num::{accept, Step, MAX_LEN};
 use lensbench_gui_base::text::edit_num;
 use serde_json::{json, Value};
 
-use super::{mat_short, par_label, par_value, type_matches, MatKind, Row};
+use super::types::{zern_term, ZERN_NORM};
+use super::{is_zernike, mat_short, par_label, par_value, type_matches, MatKind, Row};
 
-/// 表の列（変えられる値）。Par は面タイプのパラメータ（OpticStudio の Par 1〜8 と同じ番号）
+/// 表の列（変えられる値）。Par は面タイプのパラメータ（8 までは OpticStudio の Par 1〜8 と同じ番号。その先は Zernike の面の値、
+/// [`super::par_label`]）
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Col {
@@ -27,8 +29,13 @@ pub enum Col {
     Par(u8),
 }
 
-/// パラメータの列の数の上限
-pub const MAX_PAR: u8 = 8;
+/// パラメータの列の数の上限（Zernike の面の 37 項まで）
+pub const MAX_PAR: u8 = 48;
+
+/// ソルブ・ピックアップの量 pN になるパラメータの列か
+fn is_parm(i: u8) -> bool {
+    i <= 8
+}
 
 impl Col {
     /// 表の列（パラメータは npar 列）
@@ -94,7 +101,7 @@ impl Col {
             Col::Conic => tr("Conic").into(),
             Col::Par(i) => typ
                 .and_then(|t| par_label(t, i))
-                .map(String::from)
+                .map(|l| l.into_owned())
                 .unwrap_or_else(|| trf("Par {}", &[&i])),
         }
     }
@@ -109,7 +116,7 @@ impl Col {
             Col::Semi => "semi".into(),
             Col::Mech => "mech".into(),
             Col::Conic => "k".into(),
-            Col::Par(i) => format!("p{i}"),
+            Col::Par(i) if is_parm(i) => format!("p{i}"),
             Col::Material => "dn".into(),
             Col::Coating => "coating".into(),
             _ => return None,
@@ -136,7 +143,7 @@ impl Col {
             Col::Conic => "k".into(),
             Col::Semi => "semi".into(),
             Col::Mech => "mech".into(),
-            Col::Par(i) => format!("p{i}"),
+            Col::Par(i) if is_parm(i) => format!("p{i}"),
             _ => return None,
         })
     }
@@ -279,6 +286,8 @@ pub fn step(j: usize, typ: &str, col: Col) -> Step {
     match col {
         Col::T if j != 0 => Step::Gap,
         Col::Par(1..=5) if typ == "COORDBRK" => Step::Offset,
+        Col::Par(9 | 10) if is_zernike(typ) => Step::Offset,
+        Col::Par(12..) if is_zernike(typ) => Step::Sag,
         _ => Step::Digits,
     }
 }
@@ -297,6 +306,11 @@ pub fn mc_field(r: &Row, col: Col) -> Option<(&'static str, Option<usize>)> {
         Col::Par(i) if par_label(&r.typ, i).is_some() => match r.typ.as_str() {
             "COORDBRK" | "PARAXIAL" | "JONESMAT" => return None,
             "TOROIDAL" if i == 1 => return None,
+            "SZERNSAG" | "FZERNSAG" if i > 8 => match zern_term(i) {
+                None if i != ZERN_NORM => return None,
+                None => ("zern_norm", None),
+                n => ("zern_coef", n),
+            },
             "TOROIDAL" => ("asph", Some(i as usize - 2)),
             _ => ("asph", Some(i as usize - 1)),
         },
@@ -312,7 +326,8 @@ pub fn config_param(r: &Row, j: usize, col: Col) -> Option<String> {
         Col::Conic => "k".into(),
         Col::Material => "dn".into(),
         Col::Par(i) => match r.typ.as_str() {
-            "EVENASPH" if (1..=8).contains(&i) => format!("a{}", 2 * i),
+            "SZERNSAG" | "FZERNSAG" if i > 8 => format!("z{}", zern_term(i)? + 1),
+            "EVENASPH" | "SZERNSAG" | "FZERNSAG" if (1..=8).contains(&i) => format!("a{}", 2 * i),
             "COORDBRK" if (1..=5).contains(&i) => {
                 ["dx", "dy", "tx", "ty", "tz"][i as usize - 1].into()
             }

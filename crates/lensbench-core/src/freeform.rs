@@ -120,6 +120,12 @@ pub fn zern_nm(j: usize, fringe: bool) -> (u32, u32, bool) {
     (n as u32, m as u32, m == 0 || j.is_multiple_of(2))
 }
 
+/// 項 j（1 から）が x について奇関数か（面を x について裏返すと係数の符号が変わる）
+pub fn zern_odd_x(j: usize, fringe: bool) -> bool {
+    let (_, m, cs) = zern_nm(j, fringe);
+    (m % 2 == 1) == cs
+}
+
 /// 項 (n, m) の規格化の係数（Standard は √(n + 1)・√(2(n + 1))、Fringe は 1）
 pub fn radial_norm(n: u32, m: u32, normalize: bool) -> f64 {
     if !normalize {
@@ -381,13 +387,41 @@ impl ZernSag {
     /// 項の中心の偏心 x も符号を変える
     pub fn mirror_x(&mut self) {
         for (i, a) in self.coef.iter_mut().enumerate() {
-            let (_, m, cs) = zern_nm(i + 1, self.fringe);
-            if (m % 2 == 1) == cs {
+            if zern_odd_x(i + 1, self.fringe) {
                 *a = -*a;
             }
         }
         self.dx = -self.dx;
         self.rebuild();
+    }
+
+    /// 同じ形を、もう一方の順（Fringe ↔ Standard）の係数で書いたもの（同じ順ならそのまま）。もう一方の順に無い項
+    /// （Fringe の 37 項に無い、Standard の高次の項）の係数が 0 でなければ、その項の番号（1 から）を誤りに返す
+    pub fn with_order(&self, fringe: bool) -> std::result::Result<ZernSag, usize> {
+        if fringe == self.fringe {
+            return Ok(self.clone());
+        }
+        let mut coef = Vec::new();
+        for (i, &a) in self.coef.iter().enumerate() {
+            if a == 0.0 {
+                continue;
+            }
+            let (n, m, cs) = zern_nm(i + 1, self.fringe);
+            let j = (1..=ZernSag::max_terms(fringe)).find(|&j| zern_nm(j, fringe) == (n, m, cs));
+            let j = j.ok_or(i + 1)?;
+            if coef.len() < j {
+                coef.resize(j, 0.0);
+            }
+            coef[j - 1] = a * radial_norm(n, m, !self.fringe) / radial_norm(n, m, !fringe);
+        }
+        // 項の数（表に出す欄の数）は減らさない
+        let len = self.coef.len().min(ZernSag::max_terms(fringe));
+        if coef.len() < len {
+            coef.resize(len, 0.0);
+        }
+        let mut z = ZernSag::new(fringe, self.norm, coef, self.extrapolate);
+        (z.dx, z.dy) = (self.dx, self.dy);
+        Ok(z)
     }
 
     /// 項の数の上限（Standard 231、Fringe 37。OpticStudio と同じ）

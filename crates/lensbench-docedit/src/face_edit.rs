@@ -54,7 +54,7 @@ fn placed_ids<'p>(blocks: &'p [Block], out: &mut std::collections::HashSet<&'p s
 /// mirror は系の面が鏡か
 pub fn block_sign(j: usize, key: &str, mirror: impl Fn(usize) -> bool) -> f64 {
     let odd = match key {
-        "r" | "c" | "cx" | "asph" => (0..j).filter(|&i| mirror(i)).count() % 2 == 1,
+        "r" | "c" | "cx" | "asph" | "zern_coef" => (0..j).filter(|&i| mirror(i)).count() % 2 == 1,
         "t" => (0..=j).filter(|&i| mirror(i)).count() % 2 == 1,
         _ => false,
     };
@@ -483,6 +483,12 @@ impl FaceMap {
     ) -> Result<(Vec<FaceWrite>, FaceEdit), String> {
         let m = self;
         let mut out = FaceEdit::default();
+        // 面のデータの Zernike の項は、項目ごとの値に（係数だけが光の向きで符号の変わる値）
+        if let (false, Some(z)) = (m.is_end(j), fields.remove("zern")) {
+            for (k, v) in lensbench_project::surface_edit::zern_fields(&z) {
+                fields.insert(k.into(), v);
+            }
+        }
         // 物体面・像面はプロジェクトの object・image と物体距離
         if m.is_end(j) {
             if fields.get("material").is_some_and(is_mirror_name) {

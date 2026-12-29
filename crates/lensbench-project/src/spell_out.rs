@@ -77,6 +77,10 @@ fn row_value(row: &Value, key: &str, base: &Value, last: bool) -> Option<Map<Str
             let v = x("cx").or_else(|| x("radius_x"));
             ("toroid", v.unwrap_or_default())
         }
+        "zernike" => (
+            "zernike",
+            crate::surface_edit::zernike_set(has("zernike").unwrap_or_default()),
+        ),
         "coordinate_break" => {
             let mut v = json!({ "decenter": [0.0, 0.0], "tilt": [0.0, 0.0, 0.0], "order": 0 });
             for (k, x) in row["coordinate_break"].as_object().into_iter().flatten() {

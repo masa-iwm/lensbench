@@ -405,6 +405,8 @@ surface {j} is the stop (make another surface the stop with set_stop first)	面 
 surface {j} is used by the field setting (change the field type first)	面 {j} は視野の条件に使っています（先に視野の種類を変えてください）
 stop surface {j} (1 to {})	絞り面 {j}（1〜{}）
 surface {j}	面 {j}
+no Fringe term matches Zernike term {i} of surface {j} (set its coefficient to 0 first)	面 {j} の Zernike の {i} 番目の項に合う項が Fringe にありません（先に係数を 0 にしてください）
+no Fringe term matches Zernike term {i} (set its coefficient to 0 first)	Zernike の {i} 番目の項に合う項が Fringe にありません（先に係数を 0 にしてください）
 surface {j} (image or stop) can't be a coordinate break	面 {j}（像面・絞り）を座標ブレークにはできません
 the object surface can't be a mirror	物体面をミラーにはできません
 the object and image surfaces can't be coordinate breaks	物体面・像面は座標ブレークにできません
@@ -1022,6 +1024,11 @@ a lens line doesn't have 3 fields (lens {})	レンズの行の欄が 3 つでは
 {}: a lens catalog in a format that can't be read	{}: 読めない形式のレンズカタログ
 no {vendor} {part} in the lens catalogs{hint}	レンズカタログに {vendor} {part} がありません{hint}
 import {v} {p}: no such item in the catalogs{hint}	インポート {v} {p}: カタログにその品がありません{hint}
+surface type {} needs its Zernike terms (at least the normalization radius zern_norm)	面の種類 {} には Zernike の項が要ります（少なくとも正規化半径 zern_norm）
+surface {j}: the normalization radius of the Zernike terms (zern_norm) must be over 0 ({})	面 {j}: Zernike の項の正規化半径（zern_norm）は 0 より大きくしてください（{}）
+surface {j} is not a Zernike surface ({name})	面 {j} は Zernike の面ではありません（{name}）
+{what}: a list of numbers	{what}: 数の並びで書いてください
+{what}: true or false	{what}: true か false で書いてください
 {} Zernike terms (at most {max})	Zernike の項が {} 個（上限 {max}）
 empty file	空のファイル
 line 1 must be nx ny delx dely unitflag xdec ydec	1 行目は nx ny delx dely unitflag xdec ydec

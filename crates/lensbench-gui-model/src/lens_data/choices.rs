@@ -8,7 +8,7 @@ use lensbench_gui_base::choices::{by_name, Named};
 use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_gui_base::num::half_width;
 
-use super::{type_matches, Col, MatPlace, Row, TYPE_NAMES};
+use super::{type_matches, type_off, Col, MatPlace, Row, TYPE_NAMES};
 
 /// ガラスの候補（GUI のガラスカタログの名前と、カタログ・nd・νd の説明）
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -129,7 +129,7 @@ pub fn settle(col: Col, names: &[GlassChoice], rows: &[Row], text: String) -> St
         .unwrap_or(text)
 }
 
-/// 入力できるドロップダウンの候補（値、説明）。種類は面タイプ、ガラスはガラスカタログ（と鏡）、膜は系で使える膜
+/// 入力できるドロップダウンの候補（値、説明）。種類は替えられる面タイプ（[`type_off`]）、ガラスはガラスカタログ（と鏡）、膜は系で使える膜
 /// （names にガラス・膜の候補）。filter なら text で絞る（完全一致を先に、次に前方一致、部分一致）
 pub fn list_choices(
     col: Col,
@@ -158,6 +158,7 @@ pub fn list_choices(
             };
             names
                 .into_iter()
+                .filter(|t| type_off(t).is_none())
                 .map(|t| {
                     let d = TYPE_NAMES.iter().find(|x| x.0 == t).map_or("", |x| tr(x.1));
                     (t.to_string(), d.to_string())

@@ -10,6 +10,7 @@ use lensbench_docedit::face_edit::{FaceAt, FaceMap, PassRow};
 use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_project::Project;
 
+use super::types::ZERN_NORM;
 use super::{locked_cell, par_label, Block, Col, Row};
 
 /// 要素のブロックの id と、系の面の範囲（serve の `blocks`）
@@ -290,6 +291,10 @@ pub fn override_fields(col: Col) -> &'static [&'static str] {
         Col::Chip => &["chip"],
         Col::Mech => &["mech", "mech_auto"],
         Col::Conic => &["k"],
+        Col::Par(9) => &["zern_dx"],
+        Col::Par(10) => &["zern_dy"],
+        Col::Par(ZERN_NORM) => &["zern_norm"],
+        Col::Par(i) if i > ZERN_NORM => &["zern_coef"],
         Col::Par(_) => &["asph", "cx", "focal", "jones", "cb", "cb_order"],
     }
 }

@@ -172,7 +172,13 @@ impl Surface {
         self.form.typ()
     }
 
-    /// 種類を t に変える。同じ種類なら何もしない。持ち越せる値（Zernike の項・屈折率分布・非球面の係数の並び）は
+    /// 種類を t に変えると持ち越せない Zernike の項の番号（1 から。Fringe に無い、Standard の高次の項）。無ければ None
+    pub fn lost_term(&self, t: SurfType) -> Option<usize> {
+        let to_fringe = t == SurfType::ZernikeFringe;
+        self.zern().filter(|_| to_fringe)?.with_order(true).err()
+    }
+
+    /// 種類を t に変える。[`Self::lost_term`] があれば項は残らないので、呼ぶ側が先に確かめる。同じ種類なら何もしない。持ち越せる値（Zernike の項・屈折率分布・非球面の係数の並び）は
     /// 持ち越し（係数を持たない種類では捨てる）、ほかの種類ごとの値は既定に戻す
     pub fn set_type(&mut self, t: SurfType) {
         if self.typ() == t {
@@ -193,10 +199,17 @@ impl Surface {
         let asph = self.asph().to_vec();
         self.form = Form::of(t);
         self.set_asph(asph);
+        // 係数は新しい種類の項の順に書き直す（順の違うまま持ち越すと別の形になる）
+        let ordered = |fringe| {
+            let z = zern.as_ref()?;
+            match z.fringe == fringe {
+                true => Some(z.clone()),
+                false => z.with_order(fringe).ok().map(Arc::new),
+            }
+        };
         match &mut self.form {
-            Form::ZernikeStd { zern: z, .. }
-            | Form::ZernikeFringe { zern: z, .. }
-            | Form::GridSag { zern: z, .. } => *z = zern,
+            Form::ZernikeStd { zern: z, .. } | Form::GridSag { zern: z, .. } => *z = ordered(false),
+            Form::ZernikeFringe { zern: z, .. } => *z = ordered(true),
             Form::Gradium { grin: g }
             | Form::Gradient9 { grin: g }
             | Form::Gradient5 { grin: g } => *g = grin,

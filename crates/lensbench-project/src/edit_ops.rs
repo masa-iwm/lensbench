@@ -449,6 +449,12 @@ pub(crate) fn surface_with_data(
         .get("typ")
         .and_then(|v| serde_json::from_value::<SurfType>(v.clone()).ok())
     {
+        if let Some(i) = cur.lost_term(typ).filter(|_| !m.contains_key("zern")) {
+            return Err(format!(
+                "no Fringe term matches Zernike term {i} (set its coefficient to 0 first)"
+            )
+            .into());
+        }
         cur.set_type(typ);
     }
     let c = ciborium::value::Value::serialized(&cur)
@@ -680,7 +686,22 @@ fn apply_ops(
 fn leaves_semi_unread(op: &EditOp) -> bool {
     use EditOp as O;
     const FREE: &[&str] = &[
-        "t", "c", "r", "k", "asph", "cx", "cb", "comment", "coating", "material", "ignore",
+        "t",
+        "c",
+        "r",
+        "k",
+        "asph",
+        "zern_coef",
+        "zern_norm",
+        "zern_extrapolate",
+        "zern_dx",
+        "zern_dy",
+        "cx",
+        "cb",
+        "comment",
+        "coating",
+        "material",
+        "ignore",
     ];
     let free = |m: &Map<String, Value>| m.keys().all(|k| FREE.contains(&k.as_str()));
     match op {

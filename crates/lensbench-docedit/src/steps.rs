@@ -571,11 +571,21 @@ fn block_leaf(
     sign: &dyn Fn(usize, &str) -> f64,
 ) -> String {
     let row = list_row(path).and_then(|(i, f, rest)| {
-        let (i, flip) = table_face(lensbench_project::doc_ops::find_block(&p.blocks, id)?, i, f)?;
+        let b = lensbench_project::doc_ops::find_block(&p.blocks, id)?;
+        let (i, flip) = match (f, rest) {
+            ("zernike", _) => table_zern(b, i, rest)?,
+            _ => table_face(b, i, f)?,
+        };
+        let f = match (f, rest) {
+            ("zernike", [k, _]) if k == "coef" => "zern_coef",
+            _ => f,
+        };
         let key = face_key(f);
         let idx = rest.first().and_then(|k| k.parse().ok());
         let name = match (key, rest) {
             ("asph", [_]) => field_label("asph", idx),
+            ("zern_coef", [_, i]) => field_label("zern_coef", i.parse().ok()),
+            ("zernike", [k]) => field_label(&format!("zern_{k}"), None),
             _ => face_part(key, rest),
         };
         let name = trf("surface {} {}", &[&(i + 1), &name]);
@@ -637,6 +647,28 @@ fn table_face(b: &Block, i: usize, f: &str) -> Option<(usize, f64)> {
     }
 }
 
+/// 面の並びの i 番目の面の Zernike の項の値 rest（`zernike` の中の場所）の、[`table_face`]。裏返した玉では、x について奇の項と
+/// 偏心 x がもう 1 度裏返る
+fn table_zern(b: &Block, i: usize, rest: &[String]) -> Option<(usize, f64)> {
+    let (at, _) = table_face(b, i, "zernike")?;
+    let Block::Lens {
+        source: LensSource::Surfaces { surfaces },
+        reversed: true,
+        ..
+    } = b
+    else {
+        return Some((at, 1.0));
+    };
+    let fringe = surfaces.get(i)?.zernike.as_ref().is_some_and(|z| z.fringe);
+    let odd = |j: usize| lensbench_core::freeform::zern_odd_x(j + 1, fringe);
+    let turned = match rest {
+        [k, j] if k == "coef" => j.parse().is_ok_and(|j| !odd(j)),
+        [k] => k == "dx",
+        _ => false,
+    };
+    Some((at, if turned { -1.0 } else { 1.0 }))
+}
+
 /// 符号 s を掛けた値の字
 fn show_turned(v: Option<&Value>, s: f64) -> String {
     show_val(v.map(|v| with_sign(v.clone(), s)).as_ref())
@@ -689,7 +721,7 @@ fn edit_changes(
     out
 }
 
-/// 面の値 f の前後 [a, b] で変わった所の名前と値: 開口は中の数ごと（種類が変われば種類）、傾き偏心は数ごと、ほかは値の全部
+/// 面の値 f の前後 [a, b] で変わった所の名前と値: 開口は中の数ごと（種類が変われば種類）、傾き偏心と係数の並びは数ごと、ほかは値の全部
 fn parts_changed(f: &str, [a, b]: [Option<&Value>; 2]) -> Vec<(String, [Option<Value>; 2])> {
     if a == b {
         return Vec::new();
@@ -710,6 +742,10 @@ fn parts_changed(f: &str, [a, b]: [Option<&Value>; 2]) -> Vec<(String, [Option<V
     }
     if let ("before" | "after", Some(x), Some(y)) = (f, tilt_parts(a), tilt_parts(b)) {
         return inside(Some(x), Some(y));
+    }
+    // 係数の並びは変わった番号ごと（数が変われば全部）
+    if let ("asph" | "zern_coef", Some(Value::Array(_)), Some(Value::Array(_))) = (f, a, b) {
+        return inside(a.cloned(), b.cloned());
     }
     vec![(face_part(f, &[]), [a.cloned(), b.cloned()])]
 }
@@ -778,6 +814,7 @@ fn face_part(f: &str, path: &[String]) -> String {
                 None => head.into(),
             }
         }
+        ("asph" | "zern_coef", Some(i)) => field_label(f, i.parse().ok()),
         _ => field_label(f, None),
     }
 }

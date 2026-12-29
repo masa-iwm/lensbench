@@ -6,10 +6,40 @@ use lensbench_gui_base::i18n::trf;
 use lensbench_project::surface_view::{PickupView, SolveView, SurfacesView};
 use serde_json::{json, Value};
 
-use super::{mat_nums, solve_name, with_mat_num, Col, MatKind};
+use super::{is_zernike, mat_nums, solve_name, with_mat_num, Col, MatKind};
 
 /// 玉・群（serve の surface の units）
 pub use lensbench_project::surface_view::UnitView as Unit;
+
+/// 面の Zernike の項
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Zern {
+    /// 係数 [mm]
+    pub coef: Vec<f64>,
+    /// 正規化半径
+    pub norm: f64,
+    /// 正規化半径の外にも項を使うか
+    pub extrapolate: bool,
+    /// 項の中心の偏心
+    pub dx: f64,
+    pub dy: f64,
+}
+
+/// 種類を Zernike に替えた面の、初めの項の数（係数は全部 0）
+const NEW_TERMS: usize = 16;
+
+impl Zern {
+    /// 値の名前と値（面の値の `zern_` の名前）
+    pub fn fields(&self) -> [(&'static str, Value); 5] {
+        [
+            ("zern_coef", json!(self.coef)),
+            ("zern_norm", json!(self.norm)),
+            ("zern_extrapolate", json!(self.extrapolate)),
+            ("zern_dx", json!(self.dx)),
+            ("zern_dy", json!(self.dy)),
+        ]
+    }
+}
 
 /// 表の 1 行（1 つの面）
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -40,6 +70,8 @@ pub struct Row {
     pub aperture: Value,
     /// 非球面の係数 r², r⁴, …（面タイプのパラメータ）
     pub asph: Vec<f64>,
+    /// Zernike の項（項のある面だけ）
+    pub zern: Option<Zern>,
     /// x の曲率（Toroidal）
     pub cx: f64,
     /// 座標ブレークの偏心 x y・傾き x y z と順序
@@ -88,6 +120,40 @@ impl Row {
         it.next().map_or("", |x| &x.1)
     }
 
+    /// 面の種類を typ に替える。Zernike の面にするときは項も: 項のある面なら同じ形（Standard と Fringe で係数の順と
+    /// 大きさが違う）、無い面なら係数 0・正規化半径はクリア半径で、正規化半径の外にも項を使う（縁に段を作らない）。
+    /// もう一方の順に無い項があれば誤りで、行は変えない
+    pub fn set_type(&mut self, typ: &str) -> Result<(), String> {
+        use lensbench_core::freeform::ZernSag;
+        let fringe = typ == "FZERNSAG";
+        match (is_zernike(typ), &mut self.zern) {
+            (false, z) => *z = None,
+            (true, Some(_)) if self.typ == typ => {}
+            (true, Some(z)) if is_zernike(&self.typ) => {
+                let old = ZernSag::new(!fringe, z.norm, z.coef.clone(), z.extrapolate);
+                let new = old.with_order(fringe).map_err(|i| {
+                    trf(
+                        "{} has no term that matches Z{} of this surface. Set it to 0 first",
+                        &[&typ, &i],
+                    )
+                })?;
+                z.coef = new.coef;
+                z.coef.resize(z.coef.len().max(NEW_TERMS), 0.0);
+            }
+            (true, z) => {
+                let r = self.semi;
+                *z = Some(Zern {
+                    coef: vec![0.0; NEW_TERMS],
+                    norm: if r.is_finite() && r > 0.0 { r } else { 1.0 },
+                    extrapolate: true,
+                    ..Zern::default()
+                });
+            }
+        }
+        self.typ = typ.into();
+        Ok(())
+    }
+
     pub fn is_cb(&self) -> bool {
         self.typ == "COORDBRK"
     }
@@ -108,7 +174,8 @@ impl Row {
             }
         };
         match (key, num, v.as_str()) {
-            ("type", _, Some(s)) => self.typ = s.into(),
+            // 替えられない種類は、書くときに断る（[`super::route`]）
+            ("type", _, Some(s)) => _ = self.set_type(s),
             ("comment", _, Some(s)) => self.comment = s.into(),
             ("material", _, Some(s)) => self.material = s.into(),
             (f, Some(x), _) if MODEL_NUMS.contains(&f) => {
@@ -127,6 +194,17 @@ impl Row {
             ("focal", Some(x), _) => self.focal = x,
             ("cb_order", Some(x), _) => self.cb_order = x,
             ("asph", ..) => nums(&mut self.asph),
+            (k, x, _) if k.starts_with("zern_") => {
+                let Some(z) = self.zern.as_mut() else { return };
+                match (k, x) {
+                    ("zern_coef", _) => nums(&mut z.coef),
+                    ("zern_norm", Some(x)) => z.norm = x,
+                    ("zern_dx", Some(x)) => z.dx = x,
+                    ("zern_dy", Some(x)) => z.dy = x,
+                    ("zern_extrapolate", _) => z.extrapolate = v == true,
+                    _ => {}
+                }
+            }
             ("cb", ..) => nums(&mut self.cb),
             ("jones", ..) => nums(&mut self.jones),
             _ => {}
@@ -198,6 +276,13 @@ pub fn parse_view(r: SurfacesView) -> (Vec<Row>, Vec<Unit>) {
             ignore: f.ignore,
             aperture: f.aperture,
             asph: f.asph,
+            zern: f.zern_coef.map(|coef| Zern {
+                coef,
+                norm: f.zern_norm.unwrap_or_default(),
+                extrapolate: f.zern_extrapolate.unwrap_or_default(),
+                dx: f.zern_dx.unwrap_or_default(),
+                dy: f.zern_dy.unwrap_or_default(),
+            }),
             cx: f.cx,
             cb: f.cb,
             cb_order: f.cb_order,
@@ -229,6 +314,9 @@ pub fn face_value(r: &Row, field: &str) -> Option<Value> {
         "coating" => json!(r.coating),
         "comment" => json!(r.comment),
         "asph" => json!(r.asph),
+        // 今の種類が Zernike でない面にも、状態の表の行は残る
+        "zern_coef" => json!(r.zern.as_ref().map_or(&[][..], |z| &z.coef)),
+        "zern_norm" => json!(r.zern.as_ref()?.norm),
         "cb" => json!(r.cb),
         "aperture" => r.aperture.clone(),
         _ => return None,

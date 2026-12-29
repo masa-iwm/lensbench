@@ -1,7 +1,8 @@
 //! 面タイプの名前と、面タイプのパラメータ（Par 1〜8）の名前・値
 
-use lensbench_gui_base::i18n::{n_, tr};
+use lensbench_gui_base::i18n::{n_, tr, trf};
 use serde_json::{json, Map, Value};
+use std::borrow::Cow;
 
 use super::{Row, MAX_PAR};
 
@@ -52,6 +53,45 @@ const IRR_LABELS: [&str; 8] = [
     n_("Z coma"),
     n_("Angle"),
 ];
+
+/// 種類の列で選べない面タイプ: 面の上書きに書けないか、形のデータをファイルから読むので、替えただけでは面にならない
+const NO_MAKE: [&str; 9] = [
+    "COORDBRK", "GRID_SAG", "FRESNELS", "CFRESNEL", "BINARY_2", "GRINSUR8", "GRINSUR9", "GRINSUR5",
+    "USER",
+];
+
+/// 面の種類を typ に替えられない理由（替えられるなら None）
+pub fn type_off(typ: &str) -> Option<String> {
+    (NO_MAKE.contains(&typ)).then(|| {
+        trf(
+            "A surface cannot be changed to {} here: its shape data is read from a file (.zmx), or it is set in the element properties",
+            &[&typ],
+        )
+    })
+}
+
+/// 種類の一覧の下に出す字（一覧に無い種類と理由）
+pub fn type_footer() -> String {
+    trf(
+        "Not in the list: {}. Their shape data is read from a file (.zmx), or they are set in the element properties",
+        &[&NO_MAKE.join(", ")],
+    )
+}
+
+/// Zernike の面のパラメータの列: 1〜8 は偶数次の係数、9・10 は項の中心の偏心、11 は正規化半径、12 から Z1 …（9 と 10 は
+/// OpticStudio の PARM 9・10 と同じ）
+pub(super) const ZERN_NORM: u8 = 11;
+const ZERN_DEC: [&str; 2] = [n_("Zernike decenter X"), n_("Zernike decenter Y")];
+
+/// Zernike の面の種類か
+pub fn is_zernike(typ: &str) -> bool {
+    matches!(typ, "SZERNSAG" | "FZERNSAG")
+}
+
+/// Zernike の面のパラメータの列 i の、項の番号（0 から。項の列でなければ None）
+pub(super) fn zern_term(i: u8) -> Option<usize> {
+    Some(usize::from(i.checked_sub(ZERN_NORM + 1)?))
+}
 
 /// 種類の列に打った文字に合う面タイプ（前方一致を先に、次に名前・説明の部分一致）
 pub fn type_matches(s: &str) -> Vec<&'static str> {
@@ -113,10 +153,16 @@ const JONES_LABELS: [&str; 8] = [
 ];
 
 /// 面タイプ typ のパラメータ i（1〜）の名前。そのタイプに無ければ None（番号は計算側の surf_parm と同じ）
-pub fn par_label(typ: &str, i: u8) -> Option<&'static str> {
+pub fn par_label(typ: &str, i: u8) -> Option<Cow<'static, str>> {
+    if let (true, Some(n)) = (is_zernike(typ) && i <= MAX_PAR, zern_term(i)) {
+        return Some(format!("Z{}", n + 1).into());
+    }
     let i = i as usize;
     let l = match typ {
         "EVENASPH" | "FRESNELS" | "CFRESNEL" | "BINARY_2" => ASPH_LABELS.get(i.checked_sub(1)?)?,
+        "SZERNSAG" | "FZERNSAG" if i == usize::from(ZERN_NORM) => n_("Normalization radius"),
+        "SZERNSAG" | "FZERNSAG" if i > 8 => ZERN_DEC.get(i - 9)?,
+        "SZERNSAG" | "FZERNSAG" => ASPH_LABELS.get(i.checked_sub(1)?)?,
         "TOROIDAL" if i == 1 => n_("Radius of rotation"),
         "TOROIDAL" => TOR_LABELS.get(i.checked_sub(2)?)?,
         "COORDBRK" => CB_LABELS.get(i.checked_sub(1)?)?,
@@ -127,19 +173,32 @@ pub fn par_label(typ: &str, i: u8) -> Option<&'static str> {
         "IRREGULA" => IRR_LABELS.get(i.checked_sub(1)?)?,
         _ => return None,
     };
-    Some(tr(l))
+    Some(tr(l).into())
 }
 
-/// 面タイプのパラメータの数
-pub fn par_count(typ: &str) -> u8 {
+/// 面 r のパラメータの数（Zernike の項は、面の持つ項だけ。表の列に入りきらない項は右の設定で）
+pub fn par_count(r: &Row) -> u8 {
+    if is_zernike(&r.typ) {
+        let n = r.zern.as_ref().map_or(0, |z| z.coef.len());
+        return ZERN_NORM + n.min(usize::from(MAX_PAR - ZERN_NORM)) as u8;
+    }
     (1..=MAX_PAR)
-        .take_while(|&i| par_label(typ, i).is_some())
+        .take_while(|&i| par_label(&r.typ, i).is_some())
         .count() as u8
 }
 
 /// 面 r のパラメータ i の値
 pub fn par_value(r: &Row, i: u8) -> Option<f64> {
     par_label(&r.typ, i)?;
+    if is_zernike(&r.typ) && i > 8 {
+        let z = r.zern.clone().unwrap_or_default();
+        return Some(match (i, zern_term(i)) {
+            (_, Some(n)) => z.coef.get(n).copied().unwrap_or(0.0),
+            (9, _) => z.dx,
+            (10, _) => z.dy,
+            _ => z.norm,
+        });
+    }
     let i = i as usize;
     let at = |v: &[f64], j: usize| v.get(j).copied().unwrap_or(0.0);
     Some(match r.typ.as_str() {
@@ -162,6 +221,22 @@ pub fn par_value(r: &Row, i: u8) -> Option<f64> {
 /// 面 r のパラメータ i を v にする面の値（serve の edit の set_surface の fields）
 pub fn par_fields(r: &Row, i: u8, v: f64) -> Result<Map<String, Value>, String> {
     let mut f = Map::new();
+    if is_zernike(&r.typ) && i > 8 {
+        let (key, v) = match (i, zern_term(i)) {
+            (_, Some(n)) => {
+                let mut a = r.zern.as_ref().map_or(Vec::new(), |z| z.coef.clone());
+                a.resize(a.len().max(n + 1), 0.0);
+                a[n] = v;
+                ("zern_coef", json!(a))
+            }
+            (9, _) => ("zern_dx", json!(v)),
+            (10, _) => ("zern_dy", json!(v)),
+            _ if v > 0.0 => ("zern_norm", json!(v)),
+            _ => return Err(tr("The normalization radius must be larger than 0").into()),
+        };
+        f.insert(key.into(), v);
+        return Ok(f);
+    }
     let i = i as usize;
     let put = |a: &[f64], j: usize, n: usize| -> Value {
         let mut a = a.to_vec();

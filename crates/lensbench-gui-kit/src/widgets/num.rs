@@ -9,7 +9,7 @@ use std::cell::{Cell, RefCell};
 use std::ops::RangeInclusive;
 
 use egui::{Key, Modifiers, Response, Ui, Widget};
-use lensbench_gui_base::num::{self, hundredth, nudge, Pull, Step, PAGE};
+use lensbench_gui_base::num::{self, nudge, Pull, Step, PAGE};
 
 /// キーで数を増減する刻み（[`num::key_step`]。Ctrl は ⌘ でも）
 pub fn key_step(m: Modifiers, step: Step) -> f64 {
@@ -245,11 +245,7 @@ impl Widget for Num<'_> {
             ui.data_mut(|x| x.remove::<Pull>(pull_id));
         }
         // DragValue には、見せる桁を決めるのにだけ使わせる
-        let speed = match step {
-            Step::Int => 0.1,
-            Step::Gap | Step::Offset => 0.01,
-            Step::Digits => hundredth(get_set(None)),
-        };
+        let speed = step.drag(get_set(None));
         let plain = ui.style().number_formatter.clone();
         // このフレームで書き換え中か。Tab で離れるときは DragValue の中でフォーカスが外れるので、上の active では分からない
         // （字を作るのは、その後・字を読む前）

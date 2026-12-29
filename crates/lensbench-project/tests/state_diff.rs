@@ -24,12 +24,16 @@ fn doc(states: Value) -> Value {
 }
 
 fn diff(states: Value, names: &[&str]) -> lensbench_core::Result<StateDiff> {
+    diff_doc(doc(states), names)
+}
+
+fn diff_doc(doc: Value, names: &[&str]) -> lensbench_core::Result<StateDiff> {
     let dir = std::env::temp_dir().join(format!("lb-state-diff-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let mut h = std::hash::DefaultHasher::new();
-    std::hash::Hash::hash(&states.to_string(), &mut h);
+    std::hash::Hash::hash(&doc.to_string(), &mut h);
     let f = dir.join(format!("{:x}.json", std::hash::Hasher::finish(&h)));
-    std::fs::write(&f, doc(states).to_string()).unwrap();
+    std::fs::write(&f, doc.to_string()).unwrap();
     let src = Source::read(&f).unwrap();
     let spec = OpenSpec {
         cfg: 1,
@@ -98,4 +102,20 @@ fn differences_that_are_not_smooth() {
     );
     let e = diff(json!([{"name": "a"}]), &["a", "x"]).unwrap_err();
     assert!(e.to_string().contains("no state x"), "{e}");
+}
+
+/// 状態で違う Zernike の係数・正規化半径は、間をつなげない量（動きでは変えられない）
+#[test]
+fn zernike_terms_that_differ() {
+    let zern = |z: Value| json!({"L1": {"surface_edits": [{"surface": 0, "set": {"zernike": z}}]}});
+    let mut p = doc(json!([
+        {"name": "a", "set": zern(json!({"coef": [0.0, 1e-3]}))},
+        {"name": "b", "set": zern(json!({"coef": [0.0, 0.0, 0.0, 2e-3], "norm": 5.0}))},
+    ]));
+    let face = &mut p["blocks"][2]["source"]["surfaces"][0];
+    face["shape"] = json!("zernike_standard");
+    face["zernike"] = json!({"fringe": false, "norm": 6.0, "coef": [], "extrapolate": true});
+    let d = diff_doc(p, &["a", "b"]).unwrap();
+    assert!(d.values.is_empty(), "{d:?}");
+    assert_eq!(d.stuck, ["L1:0.zernike_coef", "L1:0.zernike_norm"]);
 }

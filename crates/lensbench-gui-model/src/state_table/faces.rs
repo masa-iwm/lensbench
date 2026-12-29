@@ -62,7 +62,8 @@ pub fn face_items(c: &dyn McRead, id: &str) -> Vec<Face> {
     let mut out: Vec<Face> = Vec::new();
     for e in &own {
         // 並びの値（非球面の係数・座標ブレークの偏心と傾き）は 0 でない番号ごとの行
-        let listed = e.field == "asph" || e.field == format!("{CB_FIELD}cb");
+        let listed =
+            matches!(e.field.as_str(), "asph" | "zern_coef") || e.field == format!("{CB_FIELD}cb");
         let idxs: Vec<Option<usize>> = if listed {
             let n = own
                 .iter()

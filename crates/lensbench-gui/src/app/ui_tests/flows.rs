@@ -56,6 +56,7 @@ mod typing_keys;
 mod unbuilt;
 mod undo_keys;
 mod windows;
+mod zernike;
 
 /// 見本の系を開く引数（ガラスは試験のカタログ）
 fn open(rel: &str) -> Args {

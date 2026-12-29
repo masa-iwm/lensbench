@@ -64,7 +64,7 @@ fn write_row(row: &mut SurfRow, key: &str, v: &Value, sign: f64) -> bool {
             _ => false,
         },
         // 偶数次非球面の係数（反転した玉では形が逆なので符号も逆。標準面の形のときだけ）
-        "asph" if row.more.get("shape").is_none() => match v {
+        "asph" if row.more.get("shape").is_none() || row.is_zernike() => match v {
             Value::Array(a) => {
                 let Some(c) = a.iter().map(Value::as_f64).collect::<Option<Vec<f64>>>() else {
                     return false;
@@ -79,6 +79,8 @@ fn write_row(row: &mut SurfRow, key: &str, v: &Value, sign: f64) -> bool {
             }
             _ => false,
         },
+        "type" => v.as_str().is_some_and(|t| write_type(row, t)),
+        k if k.starts_with("zern_") && row.is_zernike() => write_zern(row, k, v, sign),
         _ => false,
     }
 }
@@ -148,9 +150,98 @@ fn write_after(row: &mut SurfRow, key: &str, v: &Value) -> bool {
     }
 }
 
-/// 値 field を書くと、同じ面の前の上書き old が要らなくなるか（材料を替えると、前の材料の数だけの上書きも）
+/// 値 field を書くと、同じ面の前の上書き old が要らなくなるか（材料を替えると、前の材料の数だけの上書きも。面の種類を
+/// 替えると、前の種類の Zernike の項の上書きも）
 pub(crate) fn replaced(field: &str, old: &str) -> bool {
-    old == field || (field == "material" && MODEL_NUMS.contains(&old))
+    old == field
+        || (field == "material" && MODEL_NUMS.contains(&old))
+        || (field == "type" && old.starts_with("zern_"))
+}
+
+/// Zernike の項の値 key（`zern_` の名前）を面の行に書く（項の無い行には項を作る。正規化半径は 0 のままでは組めない）
+fn write_zern(row: &mut SurfRow, key: &str, v: &Value, sign: f64) -> bool {
+    use lensbench_core::freeform::ZernSag;
+    let fringe = row.more.get("shape").and_then(Value::as_str) == Some("zernike_fringe");
+    let mut z = match row.more.get("zernike") {
+        None => ZernSag::new(fringe, 0.0, Vec::new(), true),
+        Some(z) => match serde_json::from_value(z.clone()) {
+            Ok(z) => z,
+            Err(_) => return false,
+        },
+    };
+    // 反転した玉では、見ている形は y 軸のまわりに 180° 回した形
+    let turn = |z: &mut ZernSag| {
+        if sign < 0.0 {
+            z.negate();
+            z.mirror_x();
+        }
+    };
+    turn(&mut z);
+    let ok = match (key, v, v.as_f64()) {
+        ("zern_coef", Value::Array(a), _) => {
+            let a: Option<Vec<f64>> = a.iter().map(Value::as_f64).collect();
+            a.map(|a| z.coef = a).is_some()
+        }
+        ("zern_extrapolate", Value::Bool(b), _) => {
+            z.extrapolate = *b;
+            true
+        }
+        ("zern_norm", _, Some(x)) => {
+            z.norm = x;
+            true
+        }
+        ("zern_dx", _, Some(x)) => {
+            z.dx = x;
+            true
+        }
+        ("zern_dy", _, Some(x)) => {
+            z.dy = x;
+            true
+        }
+        _ => false,
+    };
+    if !ok {
+        return false;
+    }
+    turn(&mut z);
+    // -0 を文書に残さない
+    z.coef.iter_mut().for_each(|a| *a += 0.0);
+    z.dx += 0.0;
+    let Ok(v) = serde_json::to_value(&z) else {
+        return false;
+    };
+    set_more(row, "zernike", Some(v));
+    true
+}
+
+/// 面の種類 t（.zmx の名前）を面の行に書く。書けるのは、Zernike の面にするときと Zernike の面をやめるときの、
+/// 土台（標準面・偶数次非球面）が行に書ける種類だけ。Zernike の項の値は続けて書く（[`write_zern`]）
+fn write_type(row: &mut SurfRow, t: &str) -> bool {
+    let plain = row.more.get("shape").is_none();
+    let shape = match t {
+        "SZERNSAG" => "zernike_standard",
+        "FZERNSAG" => "zernike_fringe",
+        "STANDARD" | "EVENASPH" if row.is_zernike() => {
+            set_more(row, "shape", None);
+            set_more(row, "zernike", None);
+            if t == "STANDARD" {
+                set_more(row, "asph", None);
+            } else {
+                row.more.entry("asph").or_insert_with(|| json!([0.0]));
+            }
+            return true;
+        }
+        _ => return false,
+    };
+    if !plain && !row.is_zernike() {
+        return false;
+    }
+    if row.more.get("shape").and_then(Value::as_str) != Some(shape) {
+        // 前の順の係数は、新しい種類の値を書くまで残さない
+        set_more(row, "zernike", None);
+    }
+    set_more(row, "shape", Some(json!(shape)));
+    true
 }
 
 /// 面の値を書く（レンズデータの表から）・面を足す・消す・番号の付け替え（要素のブロック [`lensbench_project::Block`] に）

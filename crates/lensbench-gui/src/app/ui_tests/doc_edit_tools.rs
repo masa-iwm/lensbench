@@ -488,7 +488,7 @@ fn values_after_a_fold_keep_their_sign_per_state() {
         // 元に戻すの説明も、打った値と同じ符号
         let step = h.state().c.d.combo_hist.sent.last().unwrap().clone();
         let to = match col {
-            Col::Par(_) => "→ [0, -".to_string(),
+            Col::Par(_) => "→ -2.00000e-6".to_string(),
             _ => format!("→ {typed}"),
         };
         assert!(step.tip().contains(&to), "{col:?}: {step:?}");

@@ -458,7 +458,7 @@ impl Paste<'_> {
                     value,
                     ..
                 }) => {
-                    r.typ = value.as_str().unwrap_or_default().to_string();
+                    r.set("type", &value);
                     p.acts.push(Act::Edit {
                         j,
                         col: Col::Type,

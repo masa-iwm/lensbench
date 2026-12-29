@@ -184,11 +184,15 @@ fn sys_index(x: Edited, r: &Ref) -> Option<usize> {
 }
 
 /// ブロックの面の上書きに 1 つ足す。同じ面の同じ欄の前の上書きは外す（空になった上書きも）
-fn put_edit(edits: &mut Vec<SurfaceEdit>, e: SurfaceEdit) {
+/// `zernike` は項目ごとに書くので、書いていない項目は前の上書きから残す
+fn put_edit(edits: &mut Vec<SurfaceEdit>, mut e: SurfaceEdit) {
     for q in edits
         .iter_mut()
         .filter(|q| q.surface == e.surface && q.coordbrk == e.coordbrk)
     {
+        if let (Some(new), Some(old)) = (e.set.get_mut("zernike"), q.set.get("zernike")) {
+            crate::surface_edit::fill_zernike(new, old);
+        }
         // 媒質を替えると、前の媒質の数だけの上書きも外れる
         let medium = e.set.contains_key("medium");
         (q.set).retain(|k, _| {

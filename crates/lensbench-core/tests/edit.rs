@@ -358,7 +358,7 @@ fn surface_type_change() {
     assert_eq!(s.surfaces[3].cb(), [0.0; 5]);
     assert_eq!(s.n(3), vec![1.0; 3]);
     // 形のデータの要る種類はエラー（.zmx から読む）
-    assert!(s.set_surface_type(3, SurfType::ZernikeStd).is_err());
+    assert!(s.set_surface_type(3, SurfType::GridSag).is_err());
     // 失敗した編集で系は変わらない
     assert_eq!(s.surfaces[3].typ(), SurfType::Standard);
     assert!(s.set_surface_type(s.stop(), SurfType::CoordBrk).is_err());
@@ -1034,4 +1034,76 @@ fn an_object_side_aperture_beyond_90_degrees_is_refused() {
     for (kind, v) in [(ApertureKind::Na, 0.95), (ApertureKind::Cone, 80.0)] {
         assert!(of(kind, v).unwrap().paraxial().epd.is_finite());
     }
+}
+
+/// 面の種類を Zernike に替えると項の無い形になり、係数・正規化半径を面の値で変えられる。Standard と Fringe の間では、
+/// 係数を新しい順に書き直して同じ形のままにする。Zernike でない種類に替えると項は消える
+#[test]
+fn zernike_terms_are_surface_values() {
+    use lensbench_core::edit::SurfValue as V;
+    use lensbench_core::freeform::sag_xy;
+    let mut s = load("A0");
+    let j = (1..s.image())
+        .find(|&j| s.surfaces[j].typ() == SurfType::Standard && s.surfaces[j].semi > 1.0)
+        .unwrap();
+    let (c, semi) = (s.surfaces[j].c, s.surfaces[j].semi);
+    let get = |s: &System, k: &str| {
+        let f = s.surface_fields(j).unwrap();
+        f.into_iter().find(|x| x.0 == k).map(|x| x.1)
+    };
+    let plain = sag_xy(&s.surfaces[j], 1.0, 0.5).0;
+    assert!(get(&s, "zern_coef").is_none());
+    s.set_surface_type(j, SurfType::ZernikeFringe).unwrap();
+    assert_eq!(s.surfaces[j].c, c);
+    assert_eq!(get(&s, "zern_norm"), Some(V::Num(semi)));
+    assert_eq!(sag_xy(&s.surfaces[j], 1.0, 0.5).0, plain);
+
+    let coef = vec![0.0, 1e-3, 0.0, 2e-3, -1e-3, 5e-4, 3e-4, 0.0, 1e-4];
+    let set = |s: &mut System, k: &str, v: V| s.set_surface_fields(j, &[(k.to_string(), v)]);
+    set(&mut s, "zern_coef", V::Nums(coef.clone())).unwrap();
+    set(&mut s, "zern_norm", V::Num(6.0)).unwrap();
+    set(&mut s, "zern_dx", V::Num(0.2)).unwrap();
+    assert!(set(&mut s, "zern_norm", V::Num(0.0)).is_err());
+    assert!(set(&mut s, "zern_coef", V::Nums(vec![0.0; 38])).is_err());
+    let at = [(1.0, 0.5), (-0.7, 1.1), (0.3, -1.4)];
+    let sags = |s: &System| at.map(|(x, y)| sag_xy(&s.surfaces[j], x, y).0);
+    let fringe = sags(&s);
+    // ρ cos θ・2ρ² − 1 の項: 値が式のとおり
+    let r2 = |x: f64, y: f64| ((x - 0.2) * (x - 0.2) + y * y) / 36.0;
+    set(&mut s, "zern_coef", V::Nums(vec![0.0, 0.0, 0.0, 2e-3])).unwrap();
+    for ((x, y), z) in at.into_iter().zip(sags(&s)) {
+        let base = lensbench_core::shape::sag(c, s.surfaces[j].k, &[], x * x + y * y).0;
+        assert!((z - base - 2e-3 * (2.0 * r2(x, y) - 1.0)).abs() < 1e-14);
+    }
+    set(&mut s, "zern_coef", V::Nums(coef)).unwrap();
+
+    s.set_surface_type(j, SurfType::ZernikeStd).unwrap();
+    for (a, b) in fringe.iter().zip(sags(&s)) {
+        assert!((a - b).abs() < 1e-14, "{a} {b}");
+    }
+    // Fringe に無い項（Z28 は 6 次の cos 6θ）があれば、黙って落とさずに断る
+    let mut t = s.clone();
+    let mut high = vec![0.0; 28];
+    high[27] = 1e-4;
+    set(&mut t, "zern_coef", V::Nums(high.clone())).unwrap();
+    let e = t.set_surface_type(j, SurfType::ZernikeFringe).unwrap_err();
+    assert!(e.to_string().contains("term 28"), "{e}");
+    assert_eq!(get(&t, "zern_coef"), Some(V::Nums(high.clone())));
+    // 種類を面の値として書くときも同じ（系の外で持つ像面も）。係数も一緒に書けば替えられる
+    let typ = || ("type".to_string(), V::Text("FZERNSAG".into()));
+    let new = ("zern_coef".to_string(), V::Nums(vec![0.0, 1e-3]));
+    let e = t.set_surface_fields(j, &[typ()]).unwrap_err();
+    assert!(e.to_string().contains("term 28"), "{e}");
+    assert_eq!(get(&t, "zern_coef"), Some(V::Nums(high)));
+    let mut end = t.surfaces[j].clone();
+    assert!(lensbench_core::edit::set_end_surface_fields(&mut end, j, true, &[typ()]).is_err());
+    t.set_surface_fields(j, &[typ(), new]).unwrap();
+    assert_eq!(get(&t, "zern_coef"), Some(V::Nums(vec![0.0, 1e-3])));
+    assert_eq!(get(&t, "zern_norm"), Some(V::Num(6.0)));
+
+    s.set_surface_type(j, SurfType::Standard).unwrap();
+    assert!(get(&s, "zern_coef").is_none());
+    assert_eq!(sag_xy(&s.surfaces[j], 1.0, 0.5).0, plain);
+    // Zernike でない面に係数は置けない
+    assert!(set(&mut s, "zern_coef", V::Nums(vec![1.0])).is_err());
 }

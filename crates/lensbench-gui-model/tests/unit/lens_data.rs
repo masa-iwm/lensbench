@@ -2,6 +2,7 @@
 
 use std::collections::BTreeSet;
 
+use lensbench_gui_base::num::Step;
 use lensbench_gui_model::lens_data::*;
 use serde_json::{json, Value};
 
@@ -231,6 +232,97 @@ fn config_param_names() {
     }
 }
 
+fn row_of(typ: &str) -> Row {
+    Row {
+        typ: typ.into(),
+        ..Default::default()
+    }
+}
+
+/// Zernike の面の列: 偶数次の係数・偏心・正規化半径の後に、面の持つ項の数だけ Z1 から
+#[test]
+fn zernike_terms_are_columns() {
+    let mut r = Row {
+        typ: "STANDARD".into(),
+        semi: 8.0,
+        asph: vec![0.0, 1e-6],
+        ..Default::default()
+    };
+    r.set_type("FZERNSAG").unwrap();
+    let n = par_count(&r);
+    let z = r.zern.clone().unwrap();
+    assert_eq!((z.norm, z.extrapolate, z.coef), (8.0, true, vec![0.0; 16]));
+    assert_eq!(n, 11 + 16);
+    // 係数は 0 からでも細かく動く
+    let by = [8, 10, 11, 12, 27].map(|i| step(2, &r.typ, Col::Par(i)));
+    let (d, o, s) = (Step::Digits, Step::Offset, Step::Sag);
+    assert_eq!(by, [d, o, d, s, s]);
+    let head = |i| Col::Par(i).header(Some("FZERNSAG"));
+    let names = [2, 9, 11, 12, 27].map(head);
+    assert_eq!(
+        names,
+        [
+            "r⁴ coeff",
+            "Zernike decenter X",
+            "Normalization radius",
+            "Z1",
+            "Z16"
+        ]
+    );
+    assert_eq!(par_value(&r, 2), Some(1e-6));
+    assert_eq!(par_value(&r, 11), Some(8.0));
+    assert_eq!(par_value(&r, 16), Some(0.0));
+    let f = par_fields(&r, 16, 2e-4).unwrap();
+    assert_eq!(f["zern_coef"][4], json!(2e-4));
+    assert_eq!(f["zern_coef"].as_array().unwrap().len(), 16);
+    assert!(par_fields(&r, 11, 0.0).is_err());
+    assert_eq!(par_fields(&r, 11, 9.0).unwrap()["zern_norm"], json!(9.0));
+    // 状態の表の行・変数の名前。ソルブとピックアップの量は 8 番まで
+    assert_eq!(mc_field(&r, Col::Par(16)), Some(("zern_coef", Some(4))));
+    assert_eq!(mc_field(&r, Col::Par(11)), Some(("zern_norm", None)));
+    assert_eq!(mc_field(&r, Col::Par(9)), None);
+    assert_eq!(config_param(&r, 3, Col::Par(16)).as_deref(), Some("3.z5"));
+    assert_eq!(config_param(&r, 3, Col::Par(2)).as_deref(), Some("3.a4"));
+    assert_eq!(Col::Par(16).pick_what(), None);
+    assert_eq!(Col::Par(2).pick_what().as_deref(), Some("p2"));
+    // Standard の順では同じ項が別の番号・大きさになる: Fringe の Z5（ρ² cos 2θ）は Noll の Z6（√6 ρ² cos 2θ）
+    r.set("zern_coef", &f["zern_coef"]);
+    r.set_type("SZERNSAG").unwrap();
+    let c = &r.zern.as_ref().unwrap().coef;
+    assert!((c[5] - 2e-4 / 6f64.sqrt()).abs() < 1e-18, "{c:?}");
+    // もう一方の順に無い項があれば替えない
+    r.set("zern_coef", &json!(vec![1e-3; 60]));
+    assert!(r.set_type("FZERNSAG").is_err());
+    assert_eq!((r.typ.as_str(), par_count(&r)), ("SZERNSAG", 48));
+    r.set_type("STANDARD").unwrap();
+    assert!(r.zern.is_none());
+}
+
+/// 替えただけでは面にならない種類は、一覧に出さず、名前を打つと理由を出す。一覧の下に、出していない種類と理由
+#[test]
+fn types_that_need_data_cannot_be_chosen() {
+    let all = list_choices(Col::Type, &[], &[], "", false);
+    let has = |t: &str| all.iter().any(|x| x.0 == t);
+    assert!(has("SZERNSAG") && has("FZERNSAG") && has("TOROIDAL"));
+    let foot = type_footer();
+    for (t, _) in TYPE_NAMES {
+        assert_eq!(has(t), type_off(t).is_none(), "{t}");
+        assert_eq!(has(t), !foot.contains(t), "{t}");
+    }
+    let r = row_of("STANDARD");
+    for t in ["GRID_SAG", "grinsur5"] {
+        match commit_act(&r, 1, Col::Type, t) {
+            Some(Act::Refused(why)) => assert!(why.contains(".zmx"), "{why}"),
+            a => panic!("{t}: {a:?}"),
+        }
+    }
+    // 今の種類なら何もしない
+    assert_eq!(
+        commit_act(&row_of("GRID_SAG"), 1, Col::Type, "GRID_SAG"),
+        None
+    );
+}
+
 #[test]
 fn parameters_follow_opticstudio_numbers() {
     let cb = Row {
@@ -239,7 +331,7 @@ fn parameters_follow_opticstudio_numbers() {
         cb_order: 1.0,
         ..Default::default()
     };
-    assert_eq!(par_count("COORDBRK"), 6);
+    assert_eq!(par_count(&row_of("COORDBRK")), 6);
     assert_eq!(par_value(&cb, 3), Some(3.0));
     assert_eq!(par_value(&cb, 6), Some(1.0));
     assert_eq!(par_value(&cb, 7), None);
@@ -251,7 +343,7 @@ fn parameters_follow_opticstudio_numbers() {
         asph: vec![0.0, 1e-5],
         ..Default::default()
     };
-    assert_eq!(par_count("EVENASPH"), 8);
+    assert_eq!(par_count(&row_of("EVENASPH")), 8);
     assert_eq!(par_value(&asph, 2), Some(1e-5));
     assert_eq!(par_value(&asph, 5), Some(0.0));
     assert_eq!(
@@ -265,13 +357,13 @@ fn parameters_follow_opticstudio_numbers() {
     };
     assert_eq!(par_value(&tor, 1), Some(50.0));
     assert_eq!(par_fields(&tor, 1, 25.0).unwrap()["cx"], json!(0.04));
-    assert_eq!(par_count("STANDARD"), 0);
-    assert_eq!(par_count("PARAXIAL"), 1);
-    assert_eq!(par_count("JONESMAT"), 8);
+    assert_eq!(par_count(&row_of("STANDARD")), 0);
+    assert_eq!(par_count(&row_of("PARAXIAL")), 1);
+    assert_eq!(par_count(&row_of("JONESMAT")), 8);
     // Odd Asphere・Tilted・Irregular はパラメータ i が asph[i - 1]
-    assert_eq!(par_count("ODDASPHE"), 8);
-    assert_eq!(par_count("TILTSURF"), 2);
-    assert_eq!(par_count("IRREGULA"), 8);
+    assert_eq!(par_count(&row_of("ODDASPHE")), 8);
+    assert_eq!(par_count(&row_of("TILTSURF")), 2);
+    assert_eq!(par_count(&row_of("IRREGULA")), 8);
     let tilt = Row {
         typ: "TILTSURF".into(),
         asph: vec![0.1],

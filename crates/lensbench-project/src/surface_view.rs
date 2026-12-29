@@ -73,6 +73,18 @@ pub struct SurfaceView {
     /// 非球面の係数（面タイプのパラメータ）
     #[serde(with = "fnums")]
     pub asph: Vec<f64>,
+    /// Zernike の項の係数 [mm]・正規化半径・その外にも項を使うか・項の中心の偏心（Zernike の項のある面だけ。鍵は 5 つとも
+    /// あるか、1 つも無い）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub zern_coef: Option<Vec<f64>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub zern_norm: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub zern_extrapolate: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub zern_dx: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub zern_dy: Option<f64>,
     /// x の曲率（Toroidal）
     #[serde(with = "fnum")]
     pub cx: f64,

@@ -97,12 +97,28 @@ fn face_surfaces(e: &Expansion, block: &str, surface: usize) -> lensbench_core::
         .collect())
 }
 
+/// Zernike の項の係数の並び・正規化半径（`surface_edits` では `zernike` の中の `coef`・`norm`）
+const ZERNIKE_COEF: &str = "zernike_coef";
+const ZERNIKE_NORM: &str = "zernike_norm";
+
+/// 面の欄 field を v にする面の上書きの `set`
+fn face_set(field: &str, v: Value) -> Map<String, Value> {
+    let (k, v) = match field.strip_prefix("zernike_") {
+        Some(k) => ("zernike", serde_json::json!({ k: v })),
+        None => (field, v),
+    };
+    Map::from_iter([(k.to_string(), v)])
+}
+
 /// ピックアップで読み書きできる面の欄（面の書式・`surface_edits` の鍵）と、それを読む系の面の値の名前
 const FACE_KEYS: &[(&str, &[&str])] = &[
     ("radius", &["c"]),
     ("c", &["c"]),
     ("conic", &["k"]),
     ("asph", &["asph"]),
+    // Zernike の項の係数の並びと、正規化半径
+    (ZERNIKE_COEF, &["zern_coef"]),
+    (ZERNIKE_NORM, &["zern_norm"]),
     ("t", &["t"]),
     ("medium", &["material"]),
     ("semi", &["semi", "semi_auto"]),
@@ -159,6 +175,8 @@ fn read_face(s: &System, j: usize, r: &FaceAt) -> lensbench_core::Result<Value> 
             Some(c) if c != 0.0 => Value::from(1.0 / c),
             _ => Value::Null,
         },
+        ZERNIKE_COEF => set["zernike"]["coef"].clone(),
+        ZERNIKE_NORM => set["zernike"]["norm"].clone(),
         k => set.get(k).cloned().unwrap_or(Value::Null),
     };
     at(&v, r.index).ok_or_else(|| {
@@ -235,7 +253,7 @@ impl PickedFace {
         Ok(crate::SurfaceEdit {
             surface: r.surface,
             coordbrk: false,
-            set: Map::from_iter([(r.field.clone(), v)]),
+            set: face_set(&r.field, v),
         })
     }
 }

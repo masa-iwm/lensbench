@@ -88,9 +88,20 @@ pub fn state_changes_shape(
         "k" | "conic" => owns("k") || owns("conic") || owns("shape"),
         "t" => owns("t"),
         "nd" | "vd" | "dpgf" => owns(kind) || owns("material"),
-        _ => ["asph", "shape", "toroid"].into_iter().any(owns),
+        _ => (["asph", "shape", "toroid"].into_iter())
+            .chain(ZERN_FIELDS)
+            .any(owns),
     }
 }
+
+/// Zernike の項の値の名前
+const ZERN_FIELDS: [&str; 5] = [
+    "zern_coef",
+    "zern_norm",
+    "zern_extrapolate",
+    "zern_dx",
+    "zern_dy",
+];
 
 /// 要素の中身（面の並び・型番）の項目
 const INSIDE: [&str; 5] = ["source", "surface", "surfaces", "vendor", "part"];

@@ -1340,6 +1340,15 @@ Insert surface before (Insert)	前に面を挿入（Insert）
 Right-click or Shift+F10 for stop, ignore, insert, delete; double-click for details	右クリック・Shift+F10 で絞り・無視・挿入・削除、ダブルクリックで詳細設定
 No matching surface type	合う面タイプがありません
 Radius of rotation	回転半径
+Normalization radius	正規化半径
+Number of terms	項数
+Zernike decenter X	Zernike の偏心 X
+Zernike decenter Y	Zernike の偏心 Y
+The normalization radius must be larger than 0	正規化半径は 0 より大きくしてください
+Use the terms outside the normalization radius	正規化半径の外にも項を使う
+{} has no term that matches Z{} of this surface. Set it to 0 first	{} には、この面の Z{} に合う項がありません。先に 0 にしてください
+A surface cannot be changed to {} here: its shape data is read from a file (.zmx), or it is set in the element properties	面の種類をここで {} に替えることはできません。形のデータをファイル（.zmx）から読む種類か、要素の設定で決める種類です
+Not in the list: {}. Their shape data is read from a file (.zmx), or they are set in the element properties	一覧に無い種類: {}。形のデータをファイル（.zmx）から読むか、要素の設定で決めます
 Standard	標準
 Kind: {}	種類: {}
 Remove stop	絞りを解除
@@ -1755,6 +1764,8 @@ Pick up from another row	別の行からピックアップ
 Other system values	その他のシステムの値
 ON / OFF	ON / OFF
 asphere	非球面
+normalization radius	正規化半径
+extrapolate	正規化半径の外の項
 An element with changed coordinate break values can't be split	座標ブレークの値を変えた要素は分割できません
 order	順序
 {} coordinate break {} {}	{} 座標ブレーク {} {}

@@ -4,6 +4,7 @@ use super::*;
 use lensbench_gui_base::num::{Pull, Step};
 use lensbench_gui_base::sheet::RANGE;
 use lensbench_gui_kit::widgets::mark::{triangle, Dir};
+use lensbench_gui_model::lens_data::type_footer;
 
 /// 面の番号のセルの応答（クリックは呼ぶ側が見る）。ドラッグは続く行を選ぶ（Shift+クリックと同じ選び。広げるのは
 /// [`row_end`]）
@@ -365,7 +366,10 @@ fn edit_cell(ui: &mut Ui, e: &mut Editing, c: &Ctx, v: &View, out: &mut Out, j: 
             scroll_to,
             min_width: if col == Col::Type { 220.0 } else { 300.0 },
             empty: Some(empty),
-            footer: match (col == Col::Material).then(|| glass_footer(m.len())) {
+            footer: match (col == Col::Material)
+                .then(|| glass_footer(m.len()))
+                .or_else(|| (col == Col::Type).then(type_footer))
+            {
                 Some(t) if v.in_range(j) => Some(format!("{t}\n{}", tr(RANGE))),
                 None if v.in_range(j) => Some(tr(RANGE).into()),
                 t => t,

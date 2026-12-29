@@ -221,15 +221,41 @@ fn projects_merge_by_position() {
     std::fs::remove_dir_all(&d).ok();
 }
 
-/// 裏返した玉・面の上書きで書けない値（Zernike の係数）の違いは、玉の中身をまるごと状態の値に
+/// Zernike の係数・正規化半径の違いは、面の上書きの、違う項目だけに
+#[test]
+fn zernike_terms_become_surface_edits() {
+    let d = dir("zernike");
+    let p = |c: f64, norm: f64| {
+        let z = json!({ "type": "lens", "id": "Z", "source": { "surfaces": [
+            { "radius": 40, "t": 3, "medium": 1.5, "shape": "zernike_standard",
+              "zernike": { "fringe": false, "norm": norm, "coef": [0, 0, 0, c], "extrapolate": true,
+                           "dx": 0, "dy": 0 }, "semi": 8 },
+            { "radius": -40 } ] } });
+        project(json!([z, { "type": "air", "t": 9 }]), json!({})).to_string()
+    };
+    let files = [
+        write(&d, "a_1.json", &p(1e-4, 10.0)),
+        write(&d, "a_2.json", &p(2e-4, 10.0)),
+        write(&d, "a_3.json", &p(2e-4, 9.0)),
+    ];
+    let m = merged(&files).unwrap();
+    let set = |n: &str| state(&m.project, n).set["Z"]["surface_edits"][0]["set"]["zernike"].clone();
+    assert_eq!(set("2"), json!({ "coef": [0.0, 0.0, 0.0, 2e-4] }));
+    assert_eq!(
+        set("3"),
+        json!({ "coef": [0.0, 0.0, 0.0, 2e-4], "norm": 9.0 })
+    );
+    std::fs::remove_dir_all(&d).ok();
+}
+
+/// 裏返した玉・面の上書きで書けない値（Irregular の係数）の違いは、玉の中身をまるごと状態の値に
 #[test]
 fn lenses_edits_cannot_write_take_the_whole_source() {
     let d = dir("whole");
     let z = |c: f64| {
         json!({ "type": "lens", "id": "Z", "source": { "surfaces": [
-            { "radius": 40, "t": 3, "medium": 1.5, "shape": "zernike_standard",
-              "zernike": { "fringe": false, "norm": 10, "coef": [0, 0, 0, c], "extrapolate": false,
-                           "dx": 0, "dy": 0 }, "semi": 8 },
+            { "radius": 40, "t": 3, "medium": 1.5, "shape": "irregular",
+              "irregular": { "zs": c }, "semi": 8 },
             { "radius": -40 } ] } })
     };
     let flipped = |r: f64| {

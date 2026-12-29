@@ -70,10 +70,8 @@ fn text_fields_follow_the_surface_type() {
         let v = json!([1e-6, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 2.5e-23]);
         assert_eq!(f.read(&f.text(&v)).unwrap(), v);
     }
-    assert_eq!(
-        keys(&json!({"typ": "ZernikeStd"})),
-        ["asph", "density", "zern"]
-    );
+    // Zernike の項は数の欄（[`zern`]）で
+    assert_eq!(keys(&json!({"typ": "ZernikeStd"})), ["density"]);
     assert_eq!(keys(&json!({"typ": "Gradient5"})), ["density", "grin"]);
     assert_eq!(
         keys(&json!({"typ": "Standard", "bin2": {"order": 1}})),
@@ -84,7 +82,7 @@ fn text_fields_follow_the_surface_type() {
 /// 字の欄の読み書きと、書く操作
 #[test]
 fn text_fields_read_and_write() {
-    let d = json!({"typ": "ZernikeStd"});
+    let d = json!({"typ": "User"});
     let asph = field(&d, "asph");
     assert_eq!(asph.read("1, 2.5 -3").unwrap(), json!([1.0, 2.5, -3.0]));
     assert!(asph.read("1, x").is_err() && asph.read("inf").is_err());
@@ -103,15 +101,15 @@ fn text_fields_read_and_write() {
     assert!(density.read("1 2 3").is_err());
     assert_eq!(density.read(" ").unwrap(), Value::Null);
     assert_eq!(density.text(&Value::Null), "");
-    let zern = field(&d, "zern");
-    let v = zern.read(r#"{"norm": 10.0}"#).unwrap();
-    assert_eq!(zern.text(&v), r#"{"norm":10.0}"#);
-    assert!(zern.read("{").is_err());
+    let user = field(&d, "user");
+    let v = user.read(r#"{"norm": 10.0}"#).unwrap();
+    assert_eq!(user.text(&v), r#"{"norm":10.0}"#);
+    assert!(user.read("{").is_err());
     assert_eq!(
-        zern.act(3, Value::Null),
+        user.act(3, Value::Null),
         Act::Data {
             j: 3,
-            data: Map::from_iter([("zern".to_string(), Value::Null)])
+            data: Map::from_iter([("user".to_string(), Value::Null)])
         }
     );
 }
@@ -197,4 +195,31 @@ fn all_fields_return_only_the_changes() {
     let m = changed_fields(&was, r#"{"semi": 2.0, "asph": [1.0]}"#).unwrap();
     assert_eq!(Value::Object(m), json!({"semi": 2.0}));
     assert!(changed_fields(&was, "[1]").is_err() && changed_fields(&was, "{").is_err());
+}
+
+/// Zernike の項の欄: 項のある面だけ。係数・項の数を変えた並びと、書いた値を面のデータに重ねた形
+#[test]
+fn zernike_terms_read_and_write() {
+    let mut d = json!({"typ": "ZernikeFringe", "zern": {"fringe": true, "norm": 8.0, "extrapolate": true,
+        "coef": [0.0, 1e-3], "dx": 0.0, "dy": 0.0}});
+    assert!(zern(&json!({"typ": "Standard", "zern": null})).is_none());
+    let z = zern(&d).unwrap().clone();
+    assert_eq!(zern_coefs(&z), [0.0, 1e-3]);
+    assert_eq!(zern_max(&z), 37);
+    assert_eq!(
+        zern_term(&z, 4),
+        ("Z5".to_string(), "n = 2, m = 2 cos".to_string())
+    );
+    assert_eq!(zern_with(&z, 3, 2e-3), json!([0.0, 1e-3, 0.0, 2e-3]));
+    assert_eq!(zern_resized(&z, 1), json!([0.0]));
+    assert_eq!(zern_resized(&z, 99).as_array().unwrap().len(), 37);
+    overlay(&mut d, "zern_coef", &json!([5e-4]));
+    overlay(&mut d, "zern_norm", &json!(9.0));
+    overlay(&mut d, "ap", &json!("None"));
+    assert_eq!(d["zern"]["coef"], json!([5e-4]));
+    assert_eq!(
+        (&d["zern"]["norm"], &d["ap"]),
+        (&json!(9.0), &json!("None"))
+    );
+    assert_eq!(d["zern"]["fringe"], json!(true));
 }

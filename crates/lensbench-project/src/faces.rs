@@ -621,6 +621,45 @@ fn apply_picked_face(
     apply_block_edits(s, map, blocks, id, kind, here, &[e])
 }
 
+/// 面の種類（`shape`）と Zernike の項（`zernike`）を分けて書いた同じ面の上書きを、後の方の 1 つにまとめる（別々に当てると、
+/// 途中の面が、項か正規化半径の無い Zernike の面になる）。同じ項目は後の値
+fn joined_zernike(edits: &[SurfaceEdit]) -> std::borrow::Cow<'_, [SurfaceEdit]> {
+    let mut at = std::collections::BTreeMap::<usize, usize>::new();
+    let face = |e: &&SurfaceEdit| !e.coordbrk;
+    for e in edits.iter().filter(face) {
+        if e.set.contains_key("zernike") {
+            at.insert(e.surface, 0);
+        }
+    }
+    if at.is_empty() {
+        return edits.into();
+    }
+    const KEYS: [&str; 2] = ["shape", "zernike"];
+    let mut out = edits.to_vec();
+    for i in 0..out.len() {
+        let e = &out[i];
+        let has = KEYS.iter().any(|k| e.set.contains_key(*k));
+        let Some(last) = at.get_mut(&e.surface).filter(|_| !e.coordbrk && has) else {
+            continue;
+        };
+        let from = std::mem::replace(last, i);
+        if from == i || out[from].surface != out[i].surface || out[from].coordbrk {
+            continue;
+        }
+        for k in KEYS {
+            let Some(old) = out[from].set.remove(k) else {
+                continue;
+            };
+            let new = out[i].set.entry(k).or_insert_with(|| old.clone());
+            if k == "zernike" {
+                crate::surface_edit::fill_zernike(new, &old);
+            }
+        }
+    }
+    out.retain(|e| !e.set.is_empty());
+    out.into()
+}
+
 /// ブロック・群（here の面）の面の上書き edits を当てる。label は誤りの文で示す名前
 fn apply_block_edits(
     s: &mut System,
@@ -651,7 +690,8 @@ fn apply_block_edits(
         n = whole.unwrap_or_else(|| fwd.iter().map(Vec::len).max().unwrap_or(0));
         fwd.iter_mut().for_each(|v| v.resize(n, None));
     }
-    for e in edits {
+    let edits = joined_zernike(edits);
+    for e in edits.iter() {
         // 玉の最後の面の後の厚さは使わない（中身の最後の面の t と同じ。後の間隔は後の空気のブロック）
         if kind == SiteKind::Lens && n > 0 && e.surface + 1 == n && e.set.contains_key("t") {
             return Err(format!(
