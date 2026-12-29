@@ -158,6 +158,8 @@ impl Core {
         f: impl FnOnce(&mut lens_data::LensData, &mut lens_data::LensTable, &lens_data::Ctx) -> R,
     ) -> R {
         let now = self.rows_now();
+        // 読み直しを待つときだけ比べる（文書の全部を比べる）
+        let built = self.d.p.ld.insp.is_old() && self.rows_built_now();
         let glasses = self.doc_glasses();
         let view = self.d.doc.view();
         let ids = view.ids();
@@ -186,6 +188,7 @@ impl Core {
             glasses_loaded: self.browser.loaded && !self.browser.glasses_pending,
             coats: &coats,
             rows,
+            built,
             blocks: &self.d.sys.ld_blocks,
             spans: &spans,
             locked: &locked,

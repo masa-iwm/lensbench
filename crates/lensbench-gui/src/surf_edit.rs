@@ -25,8 +25,12 @@ use lensbench_gui_model::surf_fields::{self as sf, After, Bire, TextKind, Tilt};
 /// 面の設定の状態
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Inspector {
-    /// 読んだ面と、serve の surface_data の結果
+    /// 読んだ面と、serve の surface_data の結果。書いた値は、読み直すまで重ねておく（[`Inspector::put`]）
     pub data: Option<(usize, Value)>,
+    /// data は前の値（書いた後か、系を組み直した後）で、読み直しがまだ
+    old: bool,
+    /// 書いたが、まだ系に入っていない値
+    put: Map<String, Value>,
     /// 頼んだ面（結果を待っている）
     pub asked: Option<usize>,
     /// 入力欄の文字（項目ごと。値を読み直したら捨てる）
@@ -36,17 +40,67 @@ pub(crate) struct Inspector {
 }
 
 impl Inspector {
-    /// 面 j の値を読み直す（結果は [`Inspector::set`]）
-    pub(crate) fn stale(&mut self) {
-        self.data = None;
+    /// 系を組み直した: 値を読み直す。読むまでは前の値で描く（欄が消えると、引いている途中のドラッグが切れる）。same は、
+    /// 読んだ面が今も同じ番号の同じ面か（違えば、別の面の値を見せないように捨てる）
+    pub(crate) fn stale(&mut self, same: bool) {
         self.asked = None;
+        self.old = true;
+        if !same {
+            self.data = None;
+            self.put.clear();
+        }
     }
 
-    pub(crate) fn set(&mut self, j: usize, v: Value) {
-        self.data = Some((j, v));
+    /// 読み直しを待っているか
+    pub(crate) fn is_old(&self) -> bool {
+        self.old
+    }
+
+    /// 面 j の値を serve に頼むなら true（頼んだ印を付ける）。built は、系が今の文書のものか（組み直す前に読むと、書く前の
+    /// 値が返る）
+    pub(crate) fn ask(&mut self, j: usize, built: bool) -> bool {
+        let read = self.data.as_ref().is_some_and(|d| d.0 == j);
+        let go = self.asked != Some(j) && (!read || (self.old && built));
+        if go {
+            self.asked = Some(j);
+        }
+        go
+    }
+
+    /// 面 j に書く値を、読み直すまで重ねる
+    pub(crate) fn put<'a>(
+        &mut self,
+        j: usize,
+        vals: impl IntoIterator<Item = (&'a String, &'a Value)>,
+    ) {
+        let Some((_, v)) = self.data.as_mut().filter(|d| d.0 == j) else {
+            return;
+        };
+        for (k, x) in vals {
+            v["data"][k] = x.clone();
+            self.put.insert(k.clone(), x.clone());
+            self.old = true;
+            self.all = None;
+        }
+    }
+
+    /// 頼んだ値 v を受け取る。built は、今の文書の系の値か（書いた値がまだ入っていない系の値なら、書いた値を重ねる）
+    pub(crate) fn set(&mut self, j: usize, mut v: Value, built: bool) {
         self.asked = None;
-        self.bufs.clear();
-        self.all = None;
+        self.old = !built;
+        if built || self.data.as_ref().is_none_or(|d| d.0 != j) {
+            self.put.clear();
+        }
+        for (k, x) in &self.put {
+            v["data"][k] = x.clone();
+        }
+        let now = Some((j, v));
+        // 書いた値を読み直しただけなら、打ちかけの字は残す
+        if self.data != now {
+            self.bufs.clear();
+            self.all = None;
+            self.data = now;
+        }
     }
 }
 
@@ -219,7 +273,7 @@ fn text_field(
         *buf = cur;
         return None;
     }
-    Some(buf.clone())
+    bufs.remove(key)
 }
 
 /// 面 j の設定の欄。read_only は変えられない理由（ロック・組合せの要素の設定で変える面など）
@@ -316,6 +370,7 @@ pub(crate) fn ui(ui: &mut Ui, st: &mut Inspector, j: usize, read_only: Option<St
     if let Some(e) = err {
         acts.push(Act::Refused(e));
     }
+    st.put(dj, fields.iter().chain(&data));
     if !fields.is_empty() {
         acts.push(Act::Fields { j: dj, fields });
     }
@@ -323,4 +378,63 @@ pub(crate) fn ui(ui: &mut Ui, st: &mut Inspector, j: usize, read_only: Option<St
         acts.push(Act::Data { j: dj, data });
     }
     acts
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn ap(x: f64) -> Value {
+        json!({"data": {"ap": x, "before": null}})
+    }
+
+    fn write(st: &mut Inspector, x: f64) {
+        st.put(3, &Map::from_iter([("ap".to_string(), json!(x))]));
+    }
+
+    fn shown(st: &Inspector) -> Option<f64> {
+        st.data.as_ref().and_then(|d| d.1["data"]["ap"].as_f64())
+    }
+
+    /// 書いた値は、その値を入れた系で読み直すまで残る。書く前の系の返事では戻らない。断られた値は読み直しで戻る
+    #[test]
+    fn a_written_value_stays_until_it_is_read_back() {
+        let mut st = Inspector::default();
+        assert!(st.ask(3, false) && !st.ask(3, false));
+        st.set(3, ap(1.0), true);
+        assert!(!st.ask(3, true));
+        write(&mut st, 2.0);
+        assert_eq!(shown(&st), Some(2.0));
+        // 組み直すまでは読みに行かず、前の系の返事が来ても書いた値のまま
+        assert!(!st.ask(3, false));
+        st.set(3, ap(1.0), false);
+        assert_eq!(shown(&st), Some(2.0));
+        st.stale(true);
+        assert_eq!(shown(&st), Some(2.0));
+        assert!(st.ask(3, true));
+        st.set(3, ap(2.0), true);
+        assert_eq!(shown(&st), Some(2.0));
+        assert!(!st.ask(3, true));
+        // 断られて文書が変わらなかった
+        write(&mut st, 9.0);
+        assert!(st.ask(3, true));
+        st.set(3, ap(2.0), true);
+        assert_eq!(shown(&st), Some(2.0));
+    }
+
+    /// 組み直しで別の面になったら前の値を捨て、読むまで欄を出さない。書いた値を別の面に重ねない
+    #[test]
+    fn another_surface_does_not_show_the_old_values() {
+        let mut st = Inspector::default();
+        st.set(3, ap(1.0), true);
+        write(&mut st, 2.0);
+        st.stale(false);
+        assert!(st.data.is_none() && st.ask(3, false));
+        st.set(3, ap(5.0), false);
+        assert_eq!(shown(&st), Some(5.0));
+        write(&mut st, 6.0);
+        st.set(4, ap(7.0), false);
+        assert_eq!(shown(&st), Some(7.0));
+    }
 }

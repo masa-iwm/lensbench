@@ -11,6 +11,8 @@ use lensbench_gui_base::i18n::{n_, tr, trf};
 use lensbench_gui_base::text::edit_num;
 use serde_json::{json, Map, Value};
 
+pub use lensbench_docedit::names::ap_field_label;
+
 use crate::lens_data::{par_count, Act};
 
 /// 面データの typ（serde の名前）と .zmx の名前
@@ -259,24 +261,6 @@ pub fn ap_kind_label(kind: &str) -> &'static str {
 /// 種類 kind の開口の数の欄
 pub fn ap_keys(kind: &str) -> &'static [&'static str] {
     AP_KINDS.iter().find(|a| a.0 == kind).map_or(&[], |a| a.2)
-}
-
-/// 開口の数の欄の表示名
-pub fn ap_field_label(k: &str) -> &'static str {
-    let name = match k {
-        "min" => n_("Min radius"),
-        "max" => n_("Max radius"),
-        "dx" => n_("Decenter x"),
-        "dy" => n_("Decenter y"),
-        "hdx" => n_("Hole decenter x"),
-        "hdy" => n_("Hole decenter y"),
-        "hx" => n_("Half width x"),
-        "hy" => n_("Half width y"),
-        "width" => n_("Arm width"),
-        "arms" => n_("Arms"),
-        _ => n_("Semi-diameter"),
-    };
-    tr(name)
 }
 
 /// 開口の値（"None" か {種類: {欄: 値}}）の種類と欄の値

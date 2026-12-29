@@ -119,6 +119,64 @@ fn flow_decenter_drags_from_zero() {
     }
 }
 
+/// 面の欄（開口・チルト/偏心）の数を引く: 組み直しの間も欄は消えず、値は引いた量どおりに増え、元に戻すは 1 段で引く前に戻る
+#[test]
+fn flow_surface_fields_drag_smoothly() {
+    let mut d = Drive::quiet("surface field drag", open("tests/refs/A0/system.zmx"));
+    d.press("Surface 2 Radius");
+    d.choose("Aperture", 0, "Circular aperture");
+    d.type_into("Min radius", 0, "1.5");
+    d.press("Tilt/decenter before the surface");
+    d.settle();
+    for (label, from, name) in [
+        ("Min radius", 1.5, "aperture Min radius"),
+        ("Tilt/decenter before dy", 0.0, "Tilt/decenter before dy"),
+    ] {
+        let doc = |d: &Drive| serde_json::from_str::<Value>(&d.doc_text()).unwrap();
+        let was = doc(&d);
+        let steps = d.app().c.undo_list(true).len();
+        let field = |d: &Drive| {
+            let hit = by().predicate(move |n| {
+                n.role() == egui::accesskit::Role::SpinButton
+                    && n.label().is_some_and(|x| x == label)
+            });
+            let n = d.h.query_all(hit).next();
+            let n = n.unwrap_or_else(|| panic!("{label} is gone"));
+            let v = n.accesskit_node().numeric_value().expect("a number");
+            (n.rect().center(), v)
+        };
+        let (at, x) = field(&d);
+        assert!(close(x, from), "{label}: {x}");
+        d.hold_at(at);
+        let mut last = x;
+        for k in 1..=60 {
+            d.h.hover_at(at + egui::vec2(2.0 * k as f32, 0.0));
+            // 途中で計算が追いつく場合と追いつかない場合を混ぜる
+            if k % 7 == 0 {
+                d.settle();
+            } else {
+                d.h.run_steps(1);
+            }
+            let (_, x) = field(&d);
+            assert!(x >= last, "{label} {k}: {last} → {x}");
+            last = x;
+        }
+        d.left_button(at + egui::vec2(120.0, 0.0), false);
+        d.settle();
+        // 1 点 0.01。egui は約 6 点動くまでドラッグと見なさない
+        let (_, x) = field(&d);
+        assert!((x - from - 1.2).abs() < 0.08, "{label}: {x}");
+        let list = d.app().c.undo_list(true);
+        assert_eq!(list.len(), steps + 1, "{label}: {list:?}");
+        let title = &list[0].title;
+        assert!(title.ends_with(&format!("{name}: {from} → {x}")), "{title}");
+        d.h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+        d.settle();
+        assert_eq!(doc(&d), was, "{label}");
+        assert!(close(field(&d).1, from), "{label}");
+    }
+}
+
 /// 図の要素を Shift を押して引くと、偏心は引いた向きにだけ変わり、最後の値は押したときの縮尺で測った距離になる。動かした
 /// 要素で図の範囲が広がっても、引いている間は縮尺が変わらない
 #[test]

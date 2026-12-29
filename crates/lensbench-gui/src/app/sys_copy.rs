@@ -48,6 +48,8 @@ pub(super) struct SysCopy {
     pub(super) asked_motion: Option<u64>,
     /// 組み直しが終わるまで待たせている、面の表で打った値（[`super::held_rows`]）
     pub(super) held_rows: Vec<super::held_rows::Held>,
+    /// 右の設定の面の欄に読んだ面
+    pub(super) read_face: Option<super::held_rows::ReadFace>,
     /// 途中の、ソルブ・ピックアップつきの貼り付け（[`paste_links`]）
     pub(super) paste: Option<paste_links::Rest>,
     /// 面の表からの変更で、まだ組めていないもの（[`row_edits`]）
@@ -165,7 +167,8 @@ impl SysCopy {
                 Loading::Combo(m, _) => Some(&mut **m),
                 _ => None,
             })
-            .chain(self.held_rows.iter_mut().filter_map(|h| h.rename(steps)));
+            .chain(self.held_rows.iter_mut().filter_map(|h| h.rename(steps)))
+            .chain(self.read_face.iter_mut().filter_map(|r| r.rename(steps)));
         for m in marks {
             if let Ok(d) = m.renamed(steps) {
                 *m = d;

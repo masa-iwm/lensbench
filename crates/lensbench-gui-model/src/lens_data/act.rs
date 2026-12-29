@@ -7,6 +7,31 @@ use super::{
     glass_name, mat_nums, par_fields, par_value, with_mat_num, Col, GlassChoice, MatKind, Row,
 };
 
+impl Act {
+    /// 元に戻す段を区切らないか: 面の欄の値の変更（何行かにまとめて書くものも。引いている間は続けて来る）と、読む頼み
+    /// （引いている間も、組み直すたびに出る）
+    pub fn goes_on(&self) -> bool {
+        match self {
+            Act::Data { .. } | Act::NeedData(_) | Act::NeedGlasses | Act::NeedCoatings => true,
+            Act::Batch(v) => !v.is_empty() && v.iter().all(Act::goes_on),
+            _ => false,
+        }
+    }
+
+    /// 後から来た変更 b を当てれば、この変更は要らないか（同じ面の同じ項目を書き直す）
+    pub fn replaced_by(&self, b: &Act) -> bool {
+        match (self, b) {
+            (Act::Data { j, data }, Act::Data { j: k, data: new }) => {
+                j == k && data.keys().eq(new.keys())
+            }
+            (Act::Batch(a), Act::Batch(b)) => {
+                a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.replaced_by(y))
+            }
+            _ => false,
+        }
+    }
+}
+
 /// 表から GUI に頼むこと（文書を変える操作は記録のファイルにこの形で残る）
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]

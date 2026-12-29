@@ -403,6 +403,8 @@ pub(crate) struct LensData {
 /// 表を描くときに渡すもの
 pub(crate) struct Ctx<'a> {
     pub rows: &'a [Row],
+    /// 系が今の文書のもので、当てるのを待っている値も無い（面の値を読み直してよい）
+    pub built: bool,
     pub blocks: &'a [Block],
     /// 組合せの要素ごとの面の範囲（最初・最後）
     pub spans: &'a [Option<[usize; 2]>],

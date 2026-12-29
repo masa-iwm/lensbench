@@ -80,6 +80,7 @@ fn plain_ctx<'a>(
 ) -> Ctx<'a> {
     Ctx {
         rows,
+        built: true,
         blocks,
         spans: &[],
         locked,

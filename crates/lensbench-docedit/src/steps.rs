@@ -7,7 +7,7 @@ use crate::doc::Doc;
 use crate::doc_view::DocView;
 use crate::face_edit::with_sign;
 use crate::i18n::{tr, trf};
-use crate::names::{field_label, SysQ, PLACE};
+use crate::names::{ap_field_label, field_label, SysQ, PLACE};
 use lensbench_project::doc_ops::DocOp;
 use lensbench_project::edit_ops::json_num;
 use lensbench_project::{Block, LensSource, Project, State, SurfSpec};
@@ -576,7 +576,7 @@ fn block_leaf(
         let idx = rest.first().and_then(|k| k.parse().ok());
         let name = match (key, rest) {
             ("asph", [_]) => field_label("asph", idx),
-            _ => field_label(key, None),
+            _ => face_part(key, rest),
         };
         let name = trf("surface {} {}", &[&(i + 1), &name]);
         Some((name, flip * sign(i, key)))
@@ -673,18 +673,113 @@ fn edit_changes(
     };
     let (ma, mb) = (map(old), map(new));
     let keys: BTreeSet<&(u64, String)> = ma.keys().chain(mb.keys()).collect();
-    keys.into_iter()
-        .filter(|k| ma.get(*k) != mb.get(*k))
-        .map(|(s, f)| {
-            let turn = sign(*s as usize, f);
-            format!(
+    let mut out = Vec::new();
+    for k in keys {
+        let (s, f) = k;
+        let turn = sign(*s as usize, f);
+        for (name, [x, y]) in parts_changed(f, [ma.get(k), mb.get(k)]) {
+            out.push(format!(
                 "{}{st}: {} → {}",
-                trf("{} surface {} {}", &[&el, &(s + 1), &field_label(f, None)]),
-                show_turned(ma.get(&(*s, f.clone())), turn),
-                show_turned(mb.get(&(*s, f.clone())), turn)
-            )
-        })
-        .collect()
+                trf("{} surface {} {}", &[&el, &(s + 1), &name]),
+                show_turned(x.as_ref(), turn),
+                show_turned(y.as_ref(), turn)
+            ));
+        }
+    }
+    out
+}
+
+/// 面の値 f の前後 [a, b] で変わった所の名前と値: 開口は中の数ごと（種類が変われば種類）、傾き偏心は数ごと、ほかは値の全部
+fn parts_changed(f: &str, [a, b]: [Option<&Value>; 2]) -> Vec<(String, [Option<Value>; 2])> {
+    if a == b {
+        return Vec::new();
+    }
+    let inside = |x: Option<Value>, y: Option<Value>| {
+        let mut out = Vec::new();
+        leaf_changes(x.as_ref(), y.as_ref(), &mut Vec::new(), &mut |p, x, y| {
+            out.push((face_part(f, p), [x.cloned(), y.cloned()]));
+        });
+        out
+    };
+    if is_ap(f) {
+        let ([ka, va], [kb, vb]) = (ap_kind(a), ap_kind(b));
+        return match ka == kb {
+            true => inside(va, vb),
+            false => vec![(face_part(f, &[]), [ka, kb])],
+        };
+    }
+    if let ("before" | "after", Some(x), Some(y)) = (f, tilt_parts(a), tilt_parts(b)) {
+        return inside(Some(x), Some(y));
+    }
+    vec![(face_part(f, &[]), [a.cloned(), b.cloned()])]
+}
+
+fn is_ap(f: &str) -> bool {
+    matches!(f, "aperture" | "ap")
+}
+
+/// 開口の値の種類と中の数。書き方は 2 つ: プロジェクトの {"type": 種類, 数…} と、面のデータの {種類: {数…}}
+fn ap_kind(v: Option<&Value>) -> [Option<Value>; 2] {
+    let Some(Value::Object(o)) = v else {
+        return [None, None];
+    };
+    if let Some(t) = o.get("type") {
+        let mut nums = o.clone();
+        nums.remove("type");
+        return [Some(t.clone()), Some(nums.into())];
+    }
+    match o.iter().next() {
+        Some((k, x)) if o.len() == 1 => [Some(k.to_lowercase().into()), Some(x.clone())],
+        _ => [None, v.cloned()],
+    }
+}
+
+/// 傾き偏心の値を {数の名前: 数, "order": 順序} に（書いていない数は 0）。書き方は 2 つ: プロジェクトの
+/// {"decenter", "tilt", "order"} と、面のデータの {"d", "order"}（面の後は {"Tilt": …} の中）
+fn tilt_parts(v: Option<&Value>) -> Option<Value> {
+    let v = v?;
+    let o = v.get("Tilt").unwrap_or(v).as_object()?;
+    let num = |i: usize| {
+        let (k, i) = if o.contains_key("d") {
+            ("d", i)
+        } else if i < 2 {
+            ("decenter", i)
+        } else {
+            ("tilt", i - 2)
+        };
+        o.get(k)
+            .and_then(|a| a.get(i))
+            .cloned()
+            .unwrap_or_else(|| 0.0.into())
+    };
+    let nums = PLACE.iter().enumerate();
+    let mut out: serde_json::Map<String, Value> =
+        nums.map(|(i, n)| ((*n).to_string(), num(i))).collect();
+    if let Some(x) = o.get("order") {
+        out.insert("order".into(), x.clone());
+    }
+    Some(out.into())
+}
+
+/// 面の値 f の、中の場所 path の名前
+fn face_part(f: &str, path: &[String]) -> String {
+    let last = path.last().map(String::as_str);
+    match (f, last) {
+        (f, None) if is_ap(f) => tr("aperture").into(),
+        (f, Some(k)) if is_ap(f) => format!("{} {}", tr("aperture"), ap_field_label(k)),
+        ("before" | "after", _) => {
+            let head = match f {
+                "before" => tr("Tilt/decenter before"),
+                _ => tr("Tilt/decenter after"),
+            };
+            match last {
+                Some("order") => format!("{head} {}", tr("order")),
+                Some(n) => format!("{head} {n}"),
+                None => head.into(),
+            }
+        }
+        _ => field_label(f, None),
+    }
 }
 
 /// ブロックの中の場所の名前（面の並びの面の値は [`block_leaf`]）

@@ -36,6 +36,32 @@ struct FaceOf {
     len: usize,
 }
 
+/// 右の設定の面の欄に読んだ面（組み直した後も同じ番号の同じ面かを見る）
+pub(in crate::app) struct ReadFace {
+    j: usize,
+    face: Face,
+    from: Option<lensbench_docedit::doc::Doc>,
+}
+
+impl ReadFace {
+    /// 文書の名前を steps で付け替えた
+    pub(in crate::app) fn rename(
+        &mut self,
+        steps: &[(String, String)],
+    ) -> Option<&mut lensbench_docedit::doc::Doc> {
+        self.face.rename(steps);
+        self.from.as_mut()
+    }
+}
+
+impl Face {
+    fn rename(&mut self, steps: &[(String, String)]) {
+        if let Face::Of(f) = self {
+            lensbench_docedit::trail::follow(steps, &mut f.id);
+        }
+    }
+}
+
 impl Held {
     /// 文書の名前を steps で付け替えた。打ったときの文書も付け替えるよう返す
     pub(in crate::app) fn rename(
@@ -43,9 +69,7 @@ impl Held {
         steps: &[(String, String)],
     ) -> Option<&mut lensbench_docedit::doc::Doc> {
         for f in self.faces.values_mut() {
-            if let Face::Of(f) = f {
-                lensbench_docedit::trail::follow(steps, &mut f.id);
-            }
+            f.rename(steps);
         }
         self.from.as_mut()
     }
@@ -122,6 +146,33 @@ impl Core {
         !self.d.sys.held_rows.is_empty() || !self.d.p.states.pending.is_empty()
     }
 
+    /// 面の表の行が、今の文書を組んだ系のものか
+    pub(in crate::app) fn rows_at_doc(&self) -> bool {
+        (self.d.sys.gaps.as_ref()).is_none_or(|g| self.d.doc.is_at(&g.mark))
+    }
+
+    /// [`Self::rows_at_doc`] で、当てるのを待っている値も無いか
+    pub(in crate::app) fn rows_built_now(&mut self) -> bool {
+        self.d.doc.sync();
+        self.d.sys.held_rows.is_empty() && self.rows_at_doc()
+    }
+
+    /// 右の設定に面 j の値を読んだ
+    pub(in crate::app) fn note_read_face(&mut self, j: usize) {
+        let from = (self.d.sys.gaps.as_ref()).map(|g| g.mark.clone());
+        let face = self.face_at(j);
+        self.d.sys.read_face = face.map(|face| ReadFace { j, face, from });
+    }
+
+    /// 右の設定に読んだ面が、今の表でも同じ番号の同じ面か（状態を替えていれば、書く先が違うので同じとしない）
+    pub(in crate::app) fn same_read_face(&self) -> bool {
+        let shown = self.d.doc.gui_view().shown();
+        self.d.sys.read_face.as_ref().is_some_and(|r| {
+            r.from.as_ref().is_none_or(|d| d.view.shown() == shown)
+                && self.row_of(&r.face, r.from.as_ref()) == Some(r.j)
+        })
+    }
+
     /// 今の表の面 j の名前（どの要素の面でもなければ None）
     fn face_at(&self, j: usize) -> Option<Face> {
         let sys = &self.d.sys;
@@ -180,6 +231,11 @@ impl Core {
         };
         let act = a.clone();
         let from = (self.d.sys.gaps.as_ref()).map(|g| g.mark.clone());
+        // 引いている間に続けて来る値は、最後の物だけでよい（1 つ当てるたびに組み直すので、溜めると遅れる）
+        let held = &mut self.d.sys.held_rows;
+        if (held.last()).is_some_and(|h| h.act.replaced_by(&act) && h.faces == faces) {
+            held.pop();
+        }
         self.d.sys.held_rows.push(Held { act, faces, from });
         true
     }

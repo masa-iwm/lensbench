@@ -388,7 +388,9 @@ impl Core {
                 }
             }
             Tag::SurfData(j) => {
-                self.d.p.ld.insp.set(j, v);
+                let built = self.rows_built_now();
+                self.d.p.ld.insp.set(j, v, built);
+                self.note_read_face(j);
                 return None;
             }
             Tag::WriteBack => {
@@ -529,11 +531,12 @@ impl Core {
                 };
                 self.sync_names();
                 self.d.sys.put_units(units, self.d.doc.trail());
-                self.d.p.ld.insp.stale();
                 self.d.sys.put_rows(rows);
+                let same = self.same_read_face();
+                self.d.p.ld.insp.stale(same);
                 self.d.doc.sync();
                 self.d.combo_hist.signs = self.sys_faces().signs(&self.d.sys.ld_rows);
-                if (self.d.sys.gaps.as_ref()).is_none_or(|g| self.d.doc.is_at(&g.mark)) {
+                if self.rows_at_doc() {
                     self.d.sys.typed.clear();
                 }
                 // 同梱のカタログ（屈折率だけ）から取ったガラスがあれば知らせる

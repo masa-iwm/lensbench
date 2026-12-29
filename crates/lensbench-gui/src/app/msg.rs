@@ -384,8 +384,9 @@ impl App {
     /// 操作を当てる: 状態を変え、外への作用を返す（当てるのは [`App::apply`]）
     pub(super) fn update(&mut self, msg: Msg) -> Vec<Effect> {
         // 操作は元に戻す段の区切り: 前の入力・ドラッグと、この操作の変更をそれぞれ 1 段に。欄の値の書き換えは
-        // 区切らない（欄を離れたときに [`ComboHist::track`] が区切る）
+        // 区切らない（欄を離れたときに [`ComboHist::track`] が区切る）。面の欄の数も、引いている間は続けて書き換える
         let step = !matches!(&msg, Msg::Edit(_) | Msg::DocOps(_) | Msg::SetParam(..))
+            && !matches!(&msg, Msg::LensData(a) if a.goes_on())
             && !matches!(&msg, Msg::Replayed(_, m) if matches!(**m, Msg::Edit(_) | Msg::DocOps(_)));
         // 値を書き終えるまで待つ操作は、書き終えたところで区切る（[`Core::put_off`]）
         let step = step && !(self.c.setting() && matches!(&msg, Msg::Undo(..) | Msg::New));

@@ -318,8 +318,7 @@ pub(crate) fn ui(ui: &mut Ui, st: &mut LensData, pf: &mut LensTable, c: &Ctx) ->
         lo.zip(hi).map(|(a, b)| [a, b])
     };
     if let Some((j, Col::Material)) = st.cur {
-        if j < c.rows.len() && v.bire_of(j).is_none() && st.insp.asked != Some(j) {
-            st.insp.asked = Some(j);
+        if j < c.rows.len() && st.insp.ask(j, c.built) {
             out.acts.push(Act::NeedData(j));
         }
     }
@@ -654,8 +653,7 @@ pub(crate) fn surface_settings(
     let Some(j) = st.cur.map(|x| x.0).filter(|&j| j < c.rows.len()) else {
         return acts;
     };
-    if st.insp.data.as_ref().is_none_or(|d| d.0 != j) && st.insp.asked != Some(j) {
-        st.insp.asked = Some(j);
+    if st.insp.ask(j, c.built) {
         acts.push(Act::NeedData(j));
     }
     let ro = locked_at(c.blocks, c.locked, j)

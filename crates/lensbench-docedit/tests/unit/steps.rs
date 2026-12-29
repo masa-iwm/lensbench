@@ -258,3 +258,30 @@ fn a_history_row_goes_to_the_system_right_after_its_step() {
     assert_eq!(rows[2].jump, None);
     assert!(history_rows(&[], &[]).is_empty());
 }
+
+/// 面の欄（開口・チルト/偏心）の値は、変わった数の名前と前後の値で言う。開口の種類が変われば種類を言う
+#[test]
+fn surface_parts_are_named() {
+    let v0 = GuiView::default();
+    let with = |set: Value| {
+        let mut p = sample();
+        p["blocks"][2]["surface_edits"] = json!([{"surface": 0, "set": set}]);
+        p
+    };
+    let ap = |min: f64| with(json!({"aperture": {"type": "circular", "min": min, "max": 5.0}}));
+    let obsc = with(json!({"aperture": {"type": "obsc", "min": 0.0, "max": 2.0}}));
+    let tilt = |dy: f64| with(json!({"before": {"decenter": [0.0, dy]}}));
+    for (a, b, want) in [
+        (ap(1.5), ap(2.5), "surface 1 aperture Min radius: 1.5 → 2.5"),
+        (ap(1.5), obsc, "surface 1 aperture: circular → obsc"),
+        (sample(), ap(1.5), "surface 1 aperture: — → circular"),
+        (
+            tilt(0.0),
+            tilt(0.5),
+            "surface 1 Tilt/decenter before dy: 0 → 0.5",
+        ),
+    ] {
+        let s = describe(&a, &v0, &b, &v0, None);
+        assert!(s.title.ends_with(want), "{s:?}");
+    }
+}

@@ -2,7 +2,7 @@
 //! 状態の表の行の名前と、元に戻すの段の名前（[`crate::steps`]）で同じ物を使う
 
 use crate::face_items::CB_FIELD;
-use crate::i18n::{tr, trf};
+use crate::i18n::{n_, tr, trf};
 
 /// 状態ごとに変えられる系の値（[`crate::sysset::SysSnap`] の項目）
 #[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -41,6 +41,24 @@ impl SysQ {
 
 /// 偏心・傾きの名前（置き方の 0〜4 番目）
 pub const PLACE: [&str; 5] = ["dx", "dy", "tx", "ty", "tz"];
+
+/// 開口の数の欄の表示名（面のデータの名前と、プロジェクトの穴の偏心の名前）
+pub fn ap_field_label(k: &str) -> &'static str {
+    let name = match k {
+        "min" => n_("Min radius"),
+        "max" => n_("Max radius"),
+        "dx" => n_("Decenter x"),
+        "dy" => n_("Decenter y"),
+        "hdx" | "hole_dx" => n_("Hole decenter x"),
+        "hdy" | "hole_dy" => n_("Hole decenter y"),
+        "hx" => n_("Half width x"),
+        "hy" => n_("Half width y"),
+        "width" => n_("Arm width"),
+        "arms" => n_("Arms"),
+        _ => n_("Semi-diameter"),
+    };
+    tr(name)
+}
 
 /// 面の値の名前の表示（idx は並びの値の何番目か）
 pub fn field_label(field: &str, idx: Option<usize>) -> String {

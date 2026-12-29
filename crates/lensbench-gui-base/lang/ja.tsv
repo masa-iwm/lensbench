@@ -1729,6 +1729,7 @@ Pick up from	ピックアップの元
 Pickup: {} × {} + {}	ピックアップ: {} × {} ＋ {}
 Remove pickup	ピックアップをやめる
 aperture max radius	開口の最大半径
+aperture	開口
 Enter a value for {}	{} の値を入れてください
 Rename {}	{} の名前を変える
 The contents of the element are locked	要素の中身はロックされています
