@@ -372,7 +372,7 @@ impl System {
     /// 射出瞳の位置（像面からその局所 z に沿って。OPD の基準）。回転対称なら近軸、そうでなければ
     /// OpticStudio と同じく小さい y 視野の実主光線が軸上主光線と交わる位置（2 視野で外挿）
     pub fn exit_pupil(&self) -> f64 {
-        *self.cache.expp.get_or_init(|| {
+        *crate::par::get_or_make(&self.cache.expp, || {
             let mut e = self.paraxial().expp;
             if !self.symmetric() {
                 // 補助の光線の物体指定が解けなければ射出瞳は求まらない（NaN。OPD は誤りにする）
@@ -494,7 +494,7 @@ impl System {
 
     /// 射出瞳径（OpticStudio の EXPD）
     pub fn exit_pupil_diameter(&self) -> f64 {
-        *self.cache.expd.get_or_init(|| {
+        *crate::par::get_or_make(&self.cache.expd, || {
             let e = self.exit_pupil();
             if e.is_nan() {
                 return f64::NAN;

@@ -82,44 +82,46 @@ fn boundaries(s: &System, map: Option<&BlockMap>) -> Vec<Boundary> {
     out
 }
 
-/// 物体側の開口の大きさ（視野 f、主波長）: 有限の物体は主光線と瞳の縁の 4 本の光線の角の sin の平均、無限遠は入射瞳の径
+/// 物体側の開口の大きさ（視野 f、主波長）: 有限の物体は瞳の光線が占める立体角と同じ立体角の円錐、無限遠は入射瞳の径。
+/// 立体角は、光線ごとの重み（[`PupilWeight::at`]）と同じ [`System::pupil_spread`] を瞳の上で足す。瞳の縁の光線だけから
+/// 決めると、光線エイミングで縁に届く光が無い系で決まらない
 pub(super) fn aperture_size(s: &System, f: FieldSel) -> Result<ApertureSize> {
+    /// 求積の点の数: 半径の 2 乗の向き（ガウス）と、まわりの向き（等間隔）
+    const RINGS: usize = 48;
+    const DIRS: usize = 64;
     if s.infinite() {
         return Ok(ApertureSize::Pupil {
             diameter_mm: s.paraxial().epd,
         });
     }
-    let (px, py) = ([0.0, 1.0, 0.0, -1.0, 0.0], [0.0, 0.0, 1.0, 0.0, -1.0]);
-    let c = s.try_trace(f, &[0.0], &[0.0], Some(s.primary), None, false)?;
-    let (hx, hy) = c.hx_hy;
-    // ケラレ係数で瞳を縮めない（パワーの光線と同じ瞳）
-    let l = Launch::Pupil {
-        spec: s.object_spec(hx, hy)?,
-        signed: false,
-        px: &px,
-        py: &py,
-        vig: Some([0.0; 5]),
-        hxy: Some((hx, hy)),
-    };
-    let t = s.trace_launch(&l, s.primary, None, false);
-    let k0 = t.k0[0];
-    let mut sum = 0.0;
-    for k in &t.k0[1..] {
-        // |k0 × k|（どちらも単位ベクトル）
-        let c = [
-            k0[1] * k[2] - k0[2] * k[1],
-            k0[2] * k[0] - k0[0] * k[2],
-            k0[0] * k[1] - k0[1] * k[0],
-        ];
-        sum += (c[0] * c[0] + c[1] * c[1] + c[2] * c[2]).sqrt();
+    let (x, wu) = lensbench_core::opd::gauss_legendre(RINGS);
+    let (mut px, mut py) = (Vec::new(), Vec::new());
+    for x in &x {
+        let r = (0.5 * (1.0 + x)).sqrt();
+        for q in 0..DIRS {
+            let t = std::f64::consts::TAU * (q as f64 + 0.5) / DIRS as f64;
+            px.push(r * t.cos());
+            py.push(r * t.sin());
+        }
     }
-    let sin = sum / 4.0;
-    if !(sin > 0.0 && sin.is_finite()) {
+    let (hx, hy) = s.field_sel_norm(f, s.primary)?;
+    let area = s
+        .pupil_spread(s.object_spec(hx, hy)?, &px, &py, s.primary)
+        .area;
+    // 立体角 Ω / 2π = 1 − cos α（u = r² の区間 [0, 1] の重みは wu / 2）
+    let sum: f64 = (area.chunks(DIRS).zip(&wu))
+        .map(|(ring, w)| w * ring.iter().sum::<f64>())
+        .sum();
+    let v = 0.25 * sum / DIRS as f64;
+    if !(v > 0.0 && v.is_finite()) {
         return Err(Error::Invalid(
-            "the object-side aperture angle can't be found (the marginal rays don't start)".into(),
+            "the object-side aperture angle can't be found (the pupil rays don't start)".into(),
         ));
     }
-    Ok(ApertureSize::Cone { sin })
+    let v = v.min(1.0);
+    Ok(ApertureSize::Cone {
+        sin: (v * (2.0 - v)).sqrt(),
+    })
 }
 
 /// 瞳の光線が運ぶパワーの重み（相対値）: 光源の出方があればその分布、無ければ系のアポダイゼーションの強度 A²。

@@ -5,7 +5,7 @@
 use crate::common::root;
 use lensbench_core::param::{Kind, Param};
 use lensbench_core::surface::SurfType;
-use lensbench_core::system::{FieldSel, RecSel};
+use lensbench_core::system::{Aiming, ApertureKind, FieldSel, RecSel};
 use lensbench_core::System;
 use lensbench_formats::zmx::{self, LoadOptions};
 
@@ -325,4 +325,39 @@ fn covers_the_whole_pupil_without_rotational_symmetry() {
             );
         }
     }
+}
+
+/// 同じ値の視野がいくつもあり、解けない光線のある実光線エイミングの系を読んでも止まらない（回帰）。視野ごとの並列の
+/// 仕事が、並列の終わりを待つ間に同じ視野の別の仕事を拾い、自分が作っている途中の細かい格子の表を自分で待った
+#[test]
+fn repeated_fields_do_not_wait_for_themselves() {
+    let mut s = load("A0", false);
+    s.edit(|p| {
+        p.aiming = Aiming::Real;
+        p.aperture = (ApertureKind::Epd, 14.0);
+        let mut f = p.fields[0];
+        (f.x, f.y) = (0.0, 40.0);
+        // 回転対称とみなさず、多くの向きの光線を追わせる
+        f.vcx = 1e-3;
+        p.fields = vec![f; 8];
+        Ok(())
+    })
+    .unwrap();
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        lensbench_core::par::with_threads(Some(4), || {
+            for _ in 0..40 {
+                // 表を作り直す（値の変更はしまい場所を捨てる）
+                s.edit(|p| {
+                    p.fields[0].y = 40.0;
+                    Ok(())
+                })
+                .unwrap();
+                s.ray_heights();
+            }
+        });
+        tx.send(()).unwrap();
+    });
+    rx.recv_timeout(std::time::Duration::from_secs(120))
+        .expect("ray_heights waits for itself");
 }

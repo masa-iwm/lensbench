@@ -246,12 +246,14 @@ impl JacCache {
         v: f64,
         h: f64,
     ) -> Option<(&System, &System)> {
-        let a = self.shifted[c * self.nv + q]
-            .get_or_init(|| s.with_params_fast(&[(p, v + h)]).ok())
-            .as_ref()?;
-        let b = self.shifted_m[c * self.nv + q]
-            .get_or_init(|| s.with_params_fast(&[(p, v - h)]).ok())
-            .as_ref()?;
+        let a = lensbench_core::par::get_or_make(&self.shifted[c * self.nv + q], || {
+            s.with_params_fast(&[(p, v + h)]).ok()
+        })
+        .as_ref()?;
+        let b = lensbench_core::par::get_or_make(&self.shifted_m[c * self.nv + q], || {
+            s.with_params_fast(&[(p, v - h)]).ok()
+        })
+        .as_ref()?;
         Some((a, b))
     }
 
@@ -281,8 +283,9 @@ impl JacCache {
         if let Some((_, m)) = self.moves.lock_ok().iter().find(|e| e.0 == key) {
             return *m;
         }
-        let s2 =
-            self.shifted[c * self.nv + q].get_or_init(|| s.with_params_fast(&[(p, v + h)]).ok());
+        let s2 = lensbench_core::par::get_or_make(&self.shifted[c * self.nv + q], || {
+            s.with_params_fast(&[(p, v + h)]).ok()
+        });
         let m = match s2 {
             None => true,
             Some(s2) => launch_differs(waves_with_primary(s, wave), |w| {

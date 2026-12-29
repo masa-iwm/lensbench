@@ -202,7 +202,7 @@ pub enum BeamProfile {
 /// 系の開口の大きさ（[`Emission::fraction`]）
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum ApertureSize {
-    /// 有限の物体: 物体側の開口の半角の sin（主光線と瞳の縁の光線の角）
+    /// 有限の物体: 物体側の開口と同じ立体角の円錐の、半角の sin
     Cone { sin: f64 },
     /// 無限遠の物体: 入射瞳の径 [mm]
     Pupil { diameter_mm: f64 },

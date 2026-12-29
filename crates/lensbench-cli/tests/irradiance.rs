@@ -371,12 +371,16 @@ fn aimed_rays_on_another_branch_do_not_take_the_power() {
         assert!(ok, "{err}");
         let rows = r["beams"][0]["rows"].as_array().unwrap();
         let p = |i: usize| rows[i]["power_w"].as_f64().unwrap();
-        p(rows.len() - 1) / p(1)
+        (p(rows.len() - 1) / p(1), p(1))
     };
+    let axis = through("real", 0.0).1;
     for (h, least) in [(1.0, 0.99), (2.0, 0.95), (3.0, 0.88)] {
-        let (off, real) = (through("off", h), through("real", h));
+        let ((off, _), (real, entering)) = (through("off", h), through("real", h));
         let k = real / off;
         assert!(k > least && k < 1.01, "{h}: {real} {off}");
+        // 開口に入るパワーは、縁に光が届かなくても瞳の光線の立体角の和（軸上の 1.04〜1.12 倍）
+        let k = entering / axis;
+        assert!(k > 1.02 && k < 1.14, "{h}: {entering} {axis}");
     }
 }
 

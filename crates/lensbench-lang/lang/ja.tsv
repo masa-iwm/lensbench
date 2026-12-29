@@ -1177,7 +1177,7 @@ lens surface {}: the first and last surfaces of a lens can't be mirrors	レン�
 both blocks after a mirror and BS branches (a return path going into a BS branch)	ミラーの後のブロックと、BS の分岐の両方があります（復路が BS の分岐へ進む経路）
 a group with a mirror can't be moved (set shift to 0)	ミラーを含む群は動かせません（shift は 0 に）
 a detector must be the last block of the project or of a BS port (not inside a group or user catalog)	検出器はプロジェクトか BS のポートの先の並びの最後のブロックだけに置けます（群・ユーザーカタログの中には置けません）
-the object-side aperture angle can't be found (the marginal rays don't start)	物体側の開口の角を求められません（周辺光線が出ません）
+the object-side aperture angle can't be found (the pupil rays don't start)	物体側の開口の角を求められません（瞳の光線が出ません）
 the source puts no power on the pupil rays	光源が瞳の光線にパワーを与えません
 exposure {t} (more than 0)	露光時間 {t}（0 より大きい値）
 the source spectrum is zero at every system wavelength (add wavelengths under the spectrum)	光源のスペクトルがシステムのどの波長でも 0 です（スペクトルの中に波長を足してください）

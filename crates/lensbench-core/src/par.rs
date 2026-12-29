@@ -197,6 +197,17 @@ pub fn sum_chunks(
     parts.into_iter().sum()
 }
 
+/// cell の値。まだ無ければ make で作って入れる。`OnceLock::get_or_init` と違い、作る間は cell を押さえない: make の中の
+/// 並列の終わりを待つスレッドは別の仕事を拾うので、それが同じ cell を要ると、自分が作り終えるのを自分で待って止まる。
+/// 同時に要れば 2 度作ることがあり、先に入った方を使うので、make は何度作っても同じ値になるものに限る
+pub fn get_or_make<T>(cell: &OnceLock<T>, make: impl FnOnce() -> T) -> &T {
+    if let Some(v) = cell.get() {
+        return v;
+    }
+    let v = make();
+    cell.get_or_init(|| v)
+}
+
 /// items のそれぞれに f をかけ、結果を入力の順に返す（逐次の指定の中では逐次）。
 /// 要素ごとに独立に計算するので、スレッド数によらず結果は同じ
 pub fn map<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync + Send) -> Vec<R> {

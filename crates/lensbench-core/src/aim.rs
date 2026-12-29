@@ -10,6 +10,10 @@ use crate::newton2::{Diff, Line, Newton2};
 /// 反復の回数の上限
 pub(crate) const MAX_IT: usize = 40;
 
+/// 瞳の光線を解くニュートン法の進め方: 残差が縮まない 1 歩が出たら諦め、近くの解けた光線から解き直す（[`Branch`]。
+/// 届かない目標で反復の上限まで回ると、面に当たらない光線の交点を探し続けて、解ける光線の 10 倍以上かかる）
+pub(crate) const NEAR: Line = Line::Steady { min: 1.0 / 64.0 };
+
 /// 1 本の光線の解き始め: 目標 tgt、初期値 v、固定の逆ヤコビアン dv/dq m（行優先。None ならはじめからニュートン法）、
 /// 当てはめの初期値で追跡できなかったときに戻る初期値 v0（近軸）
 #[derive(Clone, Copy)]
@@ -18,19 +22,41 @@ pub(crate) struct AimStart {
     pub v: [f64; 2],
     pub m: Option<[f64; 4]>,
     pub v0: [f64; 2],
+    /// v が瞳の中心の枝（[`Branch`]）にあると分かっているか
+    pub sure: bool,
 }
 
 impl AimStart {
     pub(crate) fn new(tgt: [f64; 2], v: [f64; 2], m: Option<[f64; 4]>, v0: [f64; 2]) -> Self {
-        AimStart { tgt, v, m, v0 }
+        AimStart {
+            tgt,
+            v,
+            m,
+            v0,
+            sure: false,
+        }
+    }
+    /// 瞳の中心の枝にある、解けた隣の光線の座標 v から
+    pub(crate) fn near(tgt: [f64; 2], v: [f64; 2]) -> Self {
+        AimStart {
+            sure: true,
+            ..AimStart::new(tgt, v, None, v)
+        }
     }
 }
 
-/// 解いた結果: 入射瞳の座標 v と、その点の残差 r = q(v) − tgt
+/// 解いた結果: 入射瞳の座標 v と、絞りの点 q(v)、残差 r = q(v) − tgt、解いた反復の様子（[`Branch::holds`] で使う）
 #[derive(Clone, Copy)]
 pub(crate) struct AimSol {
     pub v: [f64; 2],
+    pub q: [f64; 2],
     pub r: [f64; 2],
+    /// 使ったヤコビアン ∂q/∂v の行列式（符号だけを使う。初めの点で解けていて、求めていなければ NaN）
+    pub det: f64,
+    /// 反復がどの 1 歩でも十分に縮んだか（[`crate::newton2::Sol::steady`]）
+    pub steady: bool,
+    /// この枝にあると分かっている点から始めたか（[`AimStart::sure`]）
+    pub sure: bool,
 }
 
 impl AimSol {
@@ -43,6 +69,151 @@ impl AimSol {
     pub(crate) fn missed(&self) -> bool {
         !(self.r[0].is_finite() && self.r[1].is_finite())
     }
+}
+
+/// [`Branch::mild`] の、1 次の写像からの位置のずれの上限（中心からの距離に対する比）
+const MILD: f64 = 0.1;
+/// [`Branch::joined`] の、初めの分割の数と、2 つに割っていく回数の上限
+const PATH: usize = 4;
+const PATH_DEPTH: u32 = 7;
+
+/// 入射瞳の座標 v から絞りの点 q(v) への写像の、瞳の中心からつながる枝。
+///
+/// 収差の大きい系では、入射瞳の端へ行くと絞りの上の点が行き過ぎて戻り（折り返し）、同じ絞りの点を通る光線がほかにもある。
+/// 折り返しの近くではヤコビアンが小さく、ニュートン法の 1 歩が大きく飛んで、向こう側の光線に着くことがある。瞳の中心から
+/// 目標を連続に動かして着く光線だけを、その瞳の点の光線とする
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Branch {
+    /// 瞳の中心の光線の座標と、その絞りの点・∂q/∂v（行優先）
+    c: [f64; 2],
+    qc: [f64; 2],
+    jc: [f64; 4],
+    /// jc の行列式（求まらなければ NaN で、どの光線も調べない）
+    det: f64,
+    /// 差分の刻み
+    h: f64,
+}
+
+impl Branch {
+    /// 瞳の中心の光線の座標 c と差分の刻み h から
+    pub(crate) fn new(q: impl Fn([f64; 2]) -> [f64; 2], c: [f64; 2], h: f64) -> Branch {
+        let (qc, jc) = jac_at(q, c, h);
+        let det = jc[0] * jc[3] - jc[1] * jc[2];
+        Branch { c, qc, jc, det, h }
+    }
+
+    /// 解けた光線 a がこの枝にあるか。折り返しを 1 回越えると像が裏返り、行列式の符号が変わる。2 回越えると元の符号に
+    /// 戻るが、そこへ飛ぶ 1 歩では残差が縮まない。初めの点がこの枝にあると分かっていない光線（近軸の初期値）は、
+    /// 初めから向こう側にいることもあるので、瞳の中心とつながることも確かめる
+    pub(crate) fn holds(&self, q: impl Fn([f64; 2]) -> [f64; 2], a: &AimSol) -> bool {
+        if !(self.det != 0.0 && self.det.is_finite()) {
+            return true;
+        }
+        a.steady && !(a.det * self.det < 0.0) && (a.sure || self.mild(a) || self.joined(&q, a.v))
+    }
+
+    /// 瞳の中心の 1 次の写像からのずれが小さい（位置で [`MILD`] 以内、行列式で 2 倍以内）か。途中で折り返した光線が、
+    /// 位置も傾きも元に戻ることは、ふつうの収差の形では起きない（3 次と 5 次の収差で位置が戻る所では、傾きは 5 倍を超える）
+    fn mild(&self, a: &AimSol) -> bool {
+        let d = [a.v[0] - self.c[0], a.v[1] - self.c[1]];
+        let lin = [
+            self.jc[0] * d[0] + self.jc[1] * d[1],
+            self.jc[2] * d[0] + self.jc[3] * d[1],
+        ];
+        let e = (a.q[0] - self.qc[0] - lin[0]).hypot(a.q[1] - self.qc[1] - lin[1]);
+        let t = a.det / self.det;
+        e <= MILD * lin[0].hypot(lin[1]) && (0.5..=2.0).contains(&t)
+    }
+
+    /// 瞳の中心から v までの線分の上で、行列式の符号が変わらないか。隣り合う点で行列式の大きさが 2 倍を超えて違えば、
+    /// 折り返し（行列式 0）が間にあるかもしれないので、間の点も見る（等間隔に見るだけでは、続けて 2 回折り返す細い帯を
+    /// 飛び越す）
+    fn joined(&self, q: &impl Fn([f64; 2]) -> [f64; 2], v: [f64; 2]) -> bool {
+        let at = |t: f64| {
+            let p = [
+                self.c[0] + t * (v[0] - self.c[0]),
+                self.c[1] + t * (v[1] - self.c[1]),
+            ];
+            let (_, j) = jac_at(q, p, self.h);
+            (j[0] * j[3] - j[1] * j[2]) / self.det
+        };
+        let (mut t0, mut d0) = (0.0, 1.0);
+        // これから見る点 (t, 行列式の比, 割った回数)。最後が次の点
+        let mut todo: Vec<(f64, f64, u32)> = (1..=PATH)
+            .rev()
+            .map(|k| k as f64 / PATH as f64)
+            .map(|t| (t, at(t), 0))
+            .collect();
+        while let Some(&(t, d, depth)) = todo.last() {
+            if !(d > 0.0) {
+                return false;
+            }
+            if d <= 2.0 * d0 && d0 <= 2.0 * d {
+                (t0, d0) = (t, d);
+                todo.pop();
+            } else if depth == PATH_DEPTH {
+                return false;
+            } else {
+                let m = 0.5 * (t0 + t);
+                if let Some(x) = todo.last_mut() {
+                    x.2 += 1;
+                }
+                todo.push((m, at(m), depth + 1));
+            }
+        }
+        true
+    }
+
+    /// 絞りの点 t0 を通るこの枝の光線 v0 から、目標を t1 まで少しずつ動かして（継続法、各点はニュートン法）t1 を通る光線の
+    /// 座標を解く。tol は収束の幅、dt0 は初めの刻み（t0 から t1 までを 1 として。解けなければ半分にする）、dt_min は
+    /// 刻みの下限（それより小さくなれば諦める）。解けなければ None
+    pub(crate) fn follow(
+        &self,
+        q: impl Fn([f64; 2]) -> [f64; 2],
+        v0: [f64; 2],
+        [t0, t1]: [[f64; 2]; 2],
+        tol: f64,
+        dt0: f64,
+        dt_min: f64,
+    ) -> Option<[f64; 2]> {
+        let nw = Newton2 {
+            tol,
+            max_it: 60,
+            diff: Diff::fwd(self.h),
+            line: NEAR,
+        };
+        let mut v = v0;
+        let mut t: f64 = 0.0;
+        let mut dt: f64 = dt0;
+        while t < 1.0 {
+            let tn = (t + dt).min(1.0);
+            let tg = [t0[0] + tn * (t1[0] - t0[0]), t0[1] + tn * (t1[1] - t0[1])];
+            let s = nw.solve(&q, v, tg);
+            if s.ok() && s.steady && !(s.det * self.det < 0.0) {
+                v = s.v;
+                t = tn;
+                dt = (dt * 1.5).min(0.25);
+            } else {
+                dt *= 0.5;
+                if dt < dt_min {
+                    return None;
+                }
+            }
+        }
+        Some(v)
+    }
+}
+
+/// 点 v での q と ∂q/∂v（行優先、刻み h の前進差分）
+fn jac_at(q: impl Fn([f64; 2]) -> [f64; 2], v: [f64; 2], h: f64) -> ([f64; 2], [f64; 4]) {
+    let (a, x, y) = (q(v), q([v[0] + h, v[1]]), q([v[0], v[1] + h]));
+    let j = [
+        (x[0] - a[0]) / h,
+        (y[0] - a[0]) / h,
+        (x[1] - a[1]) / h,
+        (y[1] - a[1]) / h,
+    ];
+    (a, j)
 }
 
 /// 光線の途中の状態（固定の行列の反復の間）
@@ -59,12 +230,14 @@ enum Phase {
 /// 固定の逆ヤコビアンがある光線は、まずそれで v ← v − m (q − tgt) を繰り返す（1 回 1 本の追跡）。初めの点で
 /// 届かなければ近軸の初期値 v0 から、縮みが半分に満たなければ前の点から、差分のヤコビアン（刻み h の前進差分）の
 /// ニュートン法（[`Newton2`]）に切り替える。収束は max(|q − tgt|) ≤ lim、反復は 2 つを合わせて [`MAX_IT`] 回まで。
+/// line はニュートン法の歩幅の決め方。
 /// 光線ごとの手順・結果は N によらず同じビット
 pub(crate) fn aim_lanes<const N: usize>(
     st: [AimStart; N],
     mut f: impl FnMut(&[[f64; 2]; N]) -> [[f64; 2]; N],
     lim: f64,
     h: f64,
+    line: Line,
 ) -> [AimSol; N] {
     let mut v: [[f64; 2]; N] = st.map(|a| a.v);
     let mut q = f(&v);
@@ -121,7 +294,11 @@ pub(crate) fn aim_lanes<const N: usize>(
     if !ph.iter().any(|p| matches!(p, Phase::Newton(..))) {
         return std::array::from_fn(|l| AimSol {
             v: v[l],
+            q: q[l],
             r: [q[l][0] - st[l].tgt[0], q[l][1] - st[l].tgt[1]],
+            det: fixed_det(&st[l]),
+            steady: true,
+            sure: st[l].sure,
         });
     }
     // ニュートン法の光線を解く（終わった光線は今の点のまま、反復 0 回で止める）
@@ -152,13 +329,26 @@ pub(crate) fn aim_lanes<const N: usize>(
         tol: lim,
         max_it: MAX_IT,
         diff: Diff::fwd(h),
-        line: Line::Full,
+        line,
     };
     let s = nw.solve_lanes_from(f, v1, Some(q1), st.map(|a| a.tgt), [lim; N], mx);
     std::array::from_fn(|l| AimSol {
         v: s[l].v,
+        q: [s[l].r[0] + st[l].tgt[0], s[l].r[1] + st[l].tgt[1]],
         r: s[l].r,
+        det: match ph[l] {
+            Phase::Newton(..) => s[l].det,
+            _ => fixed_det(&st[l]),
+        },
+        steady: s[l].steady,
+        // 当てはめの初期値で届かず、近軸の初期値に戻った光線は分からない
+        sure: st[l].sure && !matches!(ph[l], Phase::Newton(_, None, _)),
     })
+}
+
+/// 固定の逆ヤコビアンで解けた光線の ∂q/∂v の行列式の代わり（符号は逆行列の行列式と同じ）
+fn fixed_det(a: &AimStart) -> f64 {
+    a.m.map_or(f64::NAN, |m| m[0] * m[3] - m[1] * m[2])
 }
 
 /// 正規化した絞りの座標 (qx, qy) → 入射瞳の座標 v の多項式（チェビシェフ多項式の積、全次数 DEG 以下）

@@ -241,3 +241,46 @@ fn aiming_converges_with_a_tiny_stop() {
         }
     }
 }
+
+/// 絞りの一部に光が届かない系（入射瞳の外側へ行くと、絞りの上の点が行き過ぎて戻る）では、届く光線だけが通り、残りは
+/// 失敗になる。絞りの同じ点を通る、反対側の縁から入る別の光線（像面で 50 mm 離れる）を混ぜない
+#[test]
+fn rays_stay_on_the_branch_of_the_pupil_centre() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let opt = LoadOptions {
+        cfg: 1,
+        catalog_dirs: vec![root.join("tests/glass")],
+        ..Default::default()
+    };
+    let mut s = zmx::load_with(&root.join("tests/refs/Z1/system.zmx"), &opt).unwrap();
+    s.edit_raw(|p| {
+        p.aiming = Aiming::Paraxial;
+        Ok(())
+    })
+    .unwrap();
+    // 本数の少ない束と多い束（初期値の作り方が違う）
+    for m in [12i32, 24] {
+        let (px, py): (Vec<f64>, Vec<f64>) = (-m..=m)
+            .flat_map(|i| (-m..=m).map(move |j| (i, j)))
+            .filter(|(i, j)| i * i + j * j <= m * m)
+            .map(|(i, j)| (i as f64 / m as f64, j as f64 / m as f64))
+            .unzip();
+        for w in 0..3 {
+            let f = FieldSel::Index(2);
+            let chief = s
+                .try_trace(f, &[0.0], &[0.0], Some(w), None, false)
+                .unwrap();
+            let c = chief.rays[0].xyz;
+            let t = s.try_trace(f, &px, &py, Some(w), None, false).unwrap();
+            let ok: Vec<_> = (t.rays.iter())
+                .filter(|r| r.status.surf().is_none())
+                .collect();
+            let far = (ok.iter())
+                .map(|r| (r.xyz[0] - c[0]).hypot(r.xyz[1] - c[1]))
+                .fold(0.0, f64::max);
+            assert!(far < 3.0, "{m} 波長 {w}: {far}");
+            let part = ok.len() as f64 / px.len() as f64;
+            assert!((0.88..0.92).contains(&part), "{m} 波長 {w}: {part}");
+        }
+    }
+}

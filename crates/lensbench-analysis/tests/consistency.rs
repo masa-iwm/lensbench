@@ -521,3 +521,42 @@ fn polychromatic_wavefront_weights_match_opticstudio() {
         );
     }
 }
+
+/// 絞りの一部に光が届かず、瞳に失敗する光線の多い視野（tests/refs/Z1 を近軸エイミングにした視野 3）でも、回折 MTF が
+/// 終わり、補間と直接追跡が合う（届かない光線 1 本ごとに反復の上限まで解き直すと、この試験は約 30 秒かかる）
+#[test]
+fn mtf_with_a_dark_part_of_the_stop() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let opt = LoadOptions {
+        cfg: 1,
+        catalog_dirs: vec![root.join("tests/glass")],
+        ..Default::default()
+    };
+    let mut s =
+        lensbench_formats::zmx::load_with(&root.join("tests/refs/Z1/system.zmx"), &opt).unwrap();
+    s.edit_raw(|p| {
+        p.aiming = lensbench_core::system::Aiming::Paraxial;
+        Ok(())
+    })
+    .unwrap();
+    let freqs = [10.0, 30.0, 60.0];
+    let mtf = |m| {
+        analysis::mtf_with(
+            &s,
+            FieldSel::Index(2),
+            Waves::One(s.primary),
+            Some(64),
+            &freqs,
+            m,
+        )
+        .unwrap()
+    };
+    let (a, b) = (
+        mtf(analysis::MtfMethod::Interp),
+        mtf(analysis::MtfMethod::Direct),
+    );
+    for k in 0..freqs.len() {
+        let d = (a.tan[k] - b.tan[k]).abs().max((a.sag[k] - b.sag[k]).abs());
+        assert!(d < 1e-6, "{} cycles/mm: {d:e}", freqs[k]);
+    }
+}

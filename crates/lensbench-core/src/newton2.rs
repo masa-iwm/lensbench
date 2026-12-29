@@ -38,6 +38,9 @@ pub enum Line {
     Finite { min: f64 },
     /// 残差が減るまで半分に（min より小さくなったら、有限ならその点を採って止める）
     Decrease { min: f64 },
+    /// 残差が有限になるまで半分に（min より小さくなったら止める）。有限になっても、残差が十分に縮まない 1 歩
+    /// （[`Sol::steady`]）が出たら止める（初めの点の近くの解だけが要るとき。解の無い目標に長くかけない）
+    Steady { min: f64 },
 }
 
 /// 解き方
@@ -66,7 +69,10 @@ pub enum End {
     Stalled,
 }
 
-/// 解（v は最後の点、r はその残差、it は反復の回数）
+/// 解（v は最後の点、r はその残差、it は反復の回数、det は最後に求めたヤコビアンの行列式
+/// （1 度も求めなければ NaN）、steady は、どの 1 歩も残差を十分に縮め（歩幅を縮めない 1 歩で半分以下。
+/// 1 次の関数なら、歩幅 t で 1 − t 倍になるので、1 − t/2 倍以下を求める。[`STEADY_FLOOR`]）、行列式の符号も変わらなかったか。
+/// そうでない解は、初めの点の近くの解でなく、折り返しを越えた遠くの解かもしれない
 #[derive(Debug, Clone, Copy)]
 #[doc(hidden)]
 pub struct Sol {
@@ -74,7 +80,12 @@ pub struct Sol {
     pub r: [f64; 2],
     pub it: usize,
     pub end: End,
+    pub det: f64,
+    pub steady: bool,
 }
+
+/// 残差が収束の幅のこの倍以下になったら、縮み方を見ない（丸めで縮まなくなる）
+const STEADY_FLOOR: f64 = 1e3;
 
 impl Sol {
     #[doc(hidden)]
@@ -148,6 +159,8 @@ impl Newton2 {
         let mut q = q0.unwrap_or_else(|| f(&v));
         let mut r = res(q);
         let mut it = [0usize; N];
+        let mut det = [f64::NAN; N];
+        let mut steady = [true; N];
         let mut end: [Option<End>; N] = [None; N];
         loop {
             for l in 0..N {
@@ -214,6 +227,9 @@ impl Newton2 {
                     continue;
                 }
                 it[l] += 1;
+                let d = jac[l][0] * jac[l][3] - jac[l][1] * jac[l][2];
+                steady[l] &= !(d * det[l] < 0.0);
+                det[l] = d;
                 dv[l] = solve2(jac[l], r[l]);
                 if !finite(dv[l]) {
                     end[l] = Some(End::Singular);
@@ -233,11 +249,18 @@ impl Newton2 {
                     }
                     let accept = match self.line {
                         Line::Full => true,
-                        Line::Finite { .. } => finite(rn[l]),
+                        Line::Finite { .. } | Line::Steady { .. } => finite(rn[l]),
                         Line::Decrease { min } => norm(rn[l]) < norm(r[l]) || t[l] < min,
                     };
                     if accept {
                         done[l] = true;
+                        let ne = norm(rn[l]);
+                        if !(ne <= (1.0 - 0.5 * t[l]) * norm(r[l]) || ne <= STEADY_FLOOR * tol[l]) {
+                            steady[l] = false;
+                            if matches!(self.line, Line::Steady { .. }) {
+                                end[l] = Some(End::Stalled);
+                            }
+                        }
                         match self.line {
                             Line::Decrease { min } => {
                                 if finite(rn[l]) {
@@ -258,7 +281,7 @@ impl Newton2 {
                         continue;
                     }
                     t[l] *= 0.5;
-                    if let Line::Finite { min } = self.line {
+                    if let Line::Finite { min } | Line::Steady { min } = self.line {
                         if t[l] < min {
                             done[l] = true;
                             end[l] = Some(End::Stalled);
@@ -282,6 +305,8 @@ impl Newton2 {
                 r: r[l],
                 it: it[l],
                 end: e,
+                det: det[l],
+                steady: steady[l],
             }
         })
     }

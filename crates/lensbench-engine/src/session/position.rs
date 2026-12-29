@@ -231,7 +231,7 @@ impl Session {
         let Some((c, f)) = shown else {
             return Vec::new();
         };
-        let faces = f.get_or_init(|| moved_faces(&c));
+        let faces = lensbench_core::par::get_or_make(&f, || moved_faces(&c));
         (faces.iter().enumerate())
             .map(|(j, keys)| {
                 if keys.is_empty() {
