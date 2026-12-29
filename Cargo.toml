@@ -36,6 +36,11 @@ panic = "warn"
 lto = "thin"
 codegen-units = 1
 
+# step-io（STEP の読み書き。生成された大きな関数がある）は最適化を 1 に下げる。3 では LLVM の再帰が深く、Windows 向けに
+# 組むと rustc がスレッドのスタック（既定の 2 MB）を使い切って落ちる。Linux からの組み立てでも出る。読む速さは変わらない
+[profile.release.package.step-io]
+opt-level = 1
+
 # CI のテスト用: release と同じ最適化（opt-level 3、数値は release と同じ）で、LTO なし・並列コンパイルにして
 # ビルドを速くする（windows のテストが 12 分かかっていた）。`cargo test --profile ci`
 [profile.ci]
@@ -45,12 +50,6 @@ codegen-units = 16
 incremental = false
 # 添字・個数の計算のオーバーフローをテストで見つける（浮動小数の結果は変わらない。配る release には入れない）
 overflow-checks = true
-
-# step-io（STEP の読み書き。生成された大きな関数がある）は最適化を 1 に下げる。3 では LLVM の再帰が深く、Windows 向けに
-# 組むと rustc がスタックを使い切って落ちる（スレッドの既定の 2 MB。Linux からの組み立てでも出る）。読む速さは変わらない。
-# release（codegen-units = 1）では起きない
-[profile.ci.package.step-io]
-opt-level = 1
 
 # Windows で拡大率の違うモニターの間を引きずると窓の大きさが飛ぶ winit 0.30 の不具合を直した版（third_party/winit/LENSBENCH.md）
 [patch.crates-io]

@@ -161,7 +161,8 @@ fn a_face_with_a_broken_reference_leaves_its_shell() {
 /// 読めない殻が 1 つあると殻を 1 つずつ読み直す。その時間は殻の数に比例する（2 乗だと 200 個で十数秒掛かった）
 #[test]
 fn rereading_shells_takes_a_linear_time() {
-    let (head, rest) = TUBE_BALL.split_once("DATA;\n").unwrap();
+    // 改行は付けずに探す（Windows の checkout では CRLF になる）
+    let (head, rest) = TUBE_BALL.split_once("DATA;").unwrap();
     let (data, _) = rest.split_once("ENDSEC;").unwrap();
     // `copies` 組の管と半球。最後の組は、haecceity の読めない曲面があり、まとめては読めない
     let text = |copies: usize| {

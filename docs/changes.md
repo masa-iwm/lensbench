@@ -5,6 +5,14 @@
 
 ## 次の版（v0.31.0 の後）
 
+- **拡張の雛形を写したリポジトリ**: `Cargo.toml` に次の 2 行を足す（STEP の読み書きの step-io が依存に入った。無いと Windows の
+  release の組み立てで、rustc がスタックを使い切って落ちることがある。プロファイルの設定は git 依存からは伝わらない）。
+
+  ```toml
+  [profile.release.package.step-io]
+  opt-level = 1
+  ```
+
 ## v0.30.0 の後・v0.31.0 まで
 
 - **歪曲の理想の像高の設定**: `field-curvature` の設定 `distortion`（`f-tan`・`f-theta`）は `projection`（`tan`・`theta`・`equisolid`・`stereographic`・`sin`。

@@ -54,6 +54,10 @@ lensbench-sdk = { path = "../../crates/lensbench-sdk", features = ["web"] }
 lto = "thin"
 codegen-units = 1
 
+# step-io（SDK が引く STEP の読み書き）を最適化 3 で組むと、Windows 向けの rustc がスレッドのスタックを使い切って落ちる
+[profile.release.package.step-io]
+opt-level = 1
+
 [profile.ci]
 inherits = "release"
 lto = false
