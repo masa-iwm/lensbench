@@ -1129,6 +1129,13 @@ impl<R> Runs<R> {
         }
     }
 
+    /// 実行 id の反映・戻す・書き出しを断った理由 why を、その実行に出す
+    pub fn refuse(&mut self, id: u64, why: &str) {
+        if let Some(r) = self.get_mut(id) {
+            r.note = Some(why.to_string());
+        }
+    }
+
     /// 反映した: before は反映の前の文書、row は入れた結果の行。同じ実行を続けて反映した（差し替え探索の別の組）なら、
     /// 戻す先は、前の反映だけを戻した文書（間に変えた所は残す。分けられなければ before）。後の文書は
     /// [`Runs::settle`] で入れる

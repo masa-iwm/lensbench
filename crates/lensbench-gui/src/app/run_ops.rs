@@ -5,8 +5,7 @@ use super::*;
 use crate::run_data::{applies_itself, finished, trim, RunAct, RunResult};
 use lensbench_docedit::runs::{Base, Progress, RunKind};
 use lensbench_docedit::selection::Pick;
-use lensbench_gui_model::run_apply::opt::{problem_states, result_glass_configs};
-use lensbench_gui_model::run_apply::opt_states::{self, state_values, StateValues};
+use lensbench_gui_model::run_apply::{opt_states, put, thermal};
 use lensbench_gui_model::run_set::sets::settings_label;
 
 /// 設定のファイルを選ぶ窓の名前
@@ -321,15 +320,11 @@ impl Core {
             return None;
         }
         let spec = serde_json::from_value(run.params.clone()).ok()?;
-        let now = self.serve_base();
-        let same = (run.base.as_ref()).is_some_and(|b| now.is_of(b));
-        if !same || self.busy_core() {
-            self.refuse_run(id, tr("The system changed after the states were made, so they were not exported (run again)"));
+        if !thermal::is_now(run, Some(&self.serve_base())) || self.busy_core() {
+            self.refuse_run(id, thermal::changed());
             return None;
         }
-        if let Some(r) = self.d.p.runs.get_mut(id) {
-            r.note = None;
-        }
+        self.d.p.runs.clear_note(id);
         Some(spec)
     }
 
@@ -392,108 +387,43 @@ impl Core {
         Progress::read(k, &self.tool_progress(k), &run.params)
     }
 
-    /// 実行 id の結果を文書に反映する。当てられなければ文書は変えない
+    /// 実行 id の結果を文書に反映する。当てられなければ文書は変えない（入れてよいかと入れる物は共有の層の [`put`]）
     fn apply_run(&mut self, id: u64, row: Option<usize>) {
         let Some(run) = self.d.p.runs.get(id) else {
             return;
         };
-        let Some(res) = run.result.result.clone() else {
-            return;
-        };
-        let (base, params) = (run.base.clone(), run.params.clone());
+        let k = run.kind;
         // 前に断った理由は、もう今の事情でない
         self.d.p.runs.clear_note(id);
         let before = self.d.doc.mark();
-        let put = match res {
-            RunResult::Optimize(r) => {
-                // 最適化の間・後に系が変わっていれば、古い系の値なので当てない（反映を戻した後なら当てられる）
-                let same = base
-                    .as_ref()
-                    .is_some_and(|b| b.is(self.d.doc.truth_ref(), self.d.doc.gui_view()));
-                if !same || self.busy_core() {
-                    return self.refuse_run(id, tr("The system changed after the optimization started, so the result was not applied (optimize again)"));
-                }
-                if let Err(e) = self.rows_ready() {
-                    return self.refuse_rows(e);
-                }
-                // 構成の並び（問題の構成 i の状態。置き換えた材料を状態に当てる）
-                let cfgs = problem_states(&params);
-                let shown = self.d.doc.gui_view().state.clone();
-                let truth = self.d.doc.truth_ref();
-                let vals = match state_values(truth, &r, &cfgs, shown.as_deref()) {
-                    Ok(v) => v,
-                    // 入れられない理由は実行に出す（文書は変えていない）
-                    Err(e) => return self.refuse_run(id, &e),
-                };
-                if vals.is_empty() && result_glass_configs(&r, cfgs.len()).is_empty() {
-                    return self.refuse_run(id, tr("Does not apply to the open system's state"));
-                }
-                self.apply_optimized(&r, &cfgs, &vals)
+        let now = put::Now {
+            truth: &before.project,
+            view: &before.view,
+        };
+        let busy = self.busy_core();
+        let run = self.d.p.runs.get(id);
+        if let Some(why) = run.and_then(|r| put::refusal(r, now, busy)) {
+            return self.refuse_run(id, why);
+        }
+        if put::needs_rows(k) {
+            if let Err(e) = self.rows_ready() {
+                return self.refuse_rows(e);
             }
-            RunResult::Swap(r) => {
-                let row = row.and_then(|i| r.results.as_ref()?.get(i));
-                let Some(row) = row else {
-                    return;
-                };
-                let ops = lensbench_gui_model::run_apply::swap::apply_ops(
-                    &self.d.p.runs,
-                    id,
-                    row,
-                    self.d.doc.truth_ref(),
-                );
-                let r = match ops {
-                    Ok(ops) => self.apply_doc_ops(&ops),
-                    // 入れられない理由は実行に出す（文書は変えていない）
-                    Err(e) => return self.refuse_run(id, &e),
-                };
-                match r {
-                    Ok(()) => Put::Done,
-                    Err(e) => {
-                        self.fail(e);
-                        Put::Failed
-                    }
-                }
-            }
-            RunResult::Zoom(r) => {
-                let now = self.d.doc.truth_ref();
-                let same = base.as_ref().is_some_and(|b| b.same_system(now));
-                if !same || self.busy_core() {
-                    return self.refuse_run(id, tr("The system changed after the zoom curves were solved, so the values were not applied (solve again)"));
-                }
-                if let Err(e) = self.rows_ready() {
-                    return self.refuse_rows(e);
-                }
-                let sys = self.param_sys();
-                let put = lensbench_gui_model::run_apply::zoom::apply_ops(
-                    self.d.doc.truth_ref(),
-                    &sys,
-                    &r,
-                )
-                .and_then(|ops| self.apply_doc_ops(&ops));
-                match put {
-                    Ok(()) => Put::Done,
-                    // 書けない理由は実行に出す（文書は変えていない）
-                    Err(e) => return self.refuse_run(id, &e),
-                }
-            }
-            RunResult::FocusCurve(r) => {
-                let now = self.d.doc.truth_ref();
-                let same = (base.as_ref()).is_some_and(|b| b.same_for(RunKind::FocusCurve, now));
-                if !same || self.busy_core() {
-                    return self.refuse_run(id, tr("The system changed after the focus curve was solved, so it was not applied (solve again)"));
-                }
-                let ops = lensbench_gui_model::run_apply::focus::apply_ops(now, &r);
-                match self.apply_doc_ops(&ops) {
-                    Ok(()) => Put::Done,
-                    Err(e) => return self.refuse_run(id, &e),
-                }
-            }
-            RunResult::Tolerance(_) | RunResult::Thermal(_) | RunResult::Analysis(_) => return,
-            #[cfg(not(target_arch = "wasm32"))]
-            RunResult::Script(_) => return,
+        }
+        let (sys, only) = (self.param_sys(), self.d.p.opt.glass_states_only);
+        let done = match put::plan(&self.d.p.runs, id, row, now, &sys, only) {
+            None => return,
+            Some(Ok(put::Put::Ops(ops))) => self.apply_doc_ops(&ops).map(|()| Put::Done),
+            Some(Ok(put::Put::Values(v))) => Ok(self.apply_optimized(now, &v)),
+            Some(Err(e)) => Err(e),
+        };
+        let done = match done {
+            Ok(x) => x,
+            // 入れられない理由は実行に出す（文書は変えていない）
+            Err(e) => return self.refuse_run(id, &e),
         };
         let truth = (*before.project).clone();
-        if matches!(put, Put::Failed) {
+        if matches!(done, Put::Failed) {
             // 途中まで当てた分を残さない
             if let Err(e) = self.back_to_doc(before) {
                 self.fail(e);
@@ -501,7 +431,7 @@ impl Core {
             return;
         }
         self.d.p.runs.applied(id, truth, row);
-        match put {
+        match done {
             Put::Asked => self.d.p.runs.half_applied(self.d.doc.truth_ref()),
             _ => self.settle_run(),
         }
@@ -510,9 +440,7 @@ impl Core {
     /// 実行 id の結果を反映しない理由を、その実行と下の行に出す（カードは画面の外にあることがある）
     fn refuse_run(&mut self, id: u64, why: &str) {
         self.fail(why.to_string());
-        if let Some(r) = self.d.p.runs.get_mut(id) {
-            r.note = Some(why.to_string());
-        }
+        self.d.p.runs.refuse(id, why);
     }
 
     /// 反映した値が文書に入り終わった
@@ -532,31 +460,31 @@ impl Core {
         }
     }
 
-    /// 最適化の結果 r を当てる。cfgs は構成の並び（状態の名前）、vals は変数の値を書く所
-    fn apply_optimized(
-        &mut self,
-        r: &lensbench_design::views::OptimizeView,
-        cfgs: &[String],
-        vals: &StateValues,
-    ) -> Put {
-        // 置き換えたガラスを先に（値の変更が面の並びを作り直す前に）
-        let glasses = result_glass_configs(r, cfgs.len());
-        // 材料を当てられなければ値も当てない（ガラスを替えずに、替えた前提の値だけ入るのを防ぐ）
-        if !glasses.is_empty()
-            && self
-                .apply_glass(&glasses, cfgs, self.d.p.opt.glass_states_only)
-                .is_none()
-        {
+    /// 文書 now に最適化の結果 v を当てる
+    fn apply_optimized(&mut self, now: put::Now, v: &put::Values) -> Put {
+        // 置き換えたガラスと状態の値を先に（値の変更が面の並びを作り直す前に）。材料を当てられなければ値も当てない（ガラスを
+        // 替えずに、替えた前提の値だけ入るのを防ぐ）
+        let w = v.writes(now, &self.faces());
+        let w = match w.and_then(|w| self.apply_doc_ops(&w.ops).map(|()| w)) {
+            Ok(w) => w,
+            Err(e) => {
+                self.fail(e);
+                return Put::Failed;
+            }
+        };
+        if let Some(msg) = w.note() {
+            // 下の行は作り直しの知らせで消えるので、履歴にも残す
+            self.note_history(vec![msg.clone()]);
+            self.info(msg);
+        }
+        // 面の材料は状態の上書きの後に（材料で要素を分け直すことがある）
+        if !w.base.is_empty() && !self.apply_materials(&w.base) {
             return Put::Failed;
         }
-        if let Err(e) = self.apply_doc_ops(&vals.ops) {
-            self.fail(e);
-            return Put::Failed;
-        }
-        if vals.rest.is_empty() {
+        if v.rest.is_empty() {
             return Put::Done;
         }
-        self.apply_values(&vals.rest)
+        self.apply_values(&v.rest)
     }
 
     /// 実行 id の反映を戻す（反映の後に変えた所は残す）
@@ -572,11 +500,7 @@ impl Core {
             Ok(()) => {
                 self.d.p.runs.reverted(id, &was, self.d.doc.truth_ref());
             }
-            Err(e) => {
-                if let Some(r) = self.d.p.runs.get_mut(id) {
-                    r.note = Some(e);
-                }
-            }
+            Err(e) => self.refuse_run(id, &e),
         }
     }
 

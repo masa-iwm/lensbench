@@ -5,6 +5,7 @@ use super::*;
 use crate::run_data::{Run, RunResult};
 use lensbench_gui_kit::widgets::menu::menu_button;
 use lensbench_gui_model::notices::result_notes;
+use lensbench_gui_model::run_apply::put;
 
 /// 解析の実行の結果のうち、写す・保存する中身（レイアウト図のために足した枝は除く。設定で頼んだときは残す）
 fn ana_value(r: &Run) -> Option<impl Fn() -> Value> {
@@ -20,18 +21,6 @@ fn ana_value(r: &Run) -> Option<impl Fn() -> Value> {
             (*v).clone()
         }
     })
-}
-
-/// 適用のボタンの説明（文書に当てない種類・結果の行から入れる差し替えは None）
-fn apply_tip(k: RunKind) -> Option<&'static str> {
-    match k {
-        RunKind::Optimize => Some(tr("Put the optimized values into the system")),
-        RunKind::Zoom => Some(tr("Put the solved values into the states of the system")),
-        RunKind::FocusCurve => Some(tr(
-            "Put the curve into the document as its focus motion (replaces the one it has)",
-        )),
-        _ => None,
-    }
 }
 
 /// 適用と適用を取り消すが入れ替わってから、押しても効かない時間 [s]。同じ場所に出るので、ダブルクリックの 2 回目が
@@ -147,7 +136,7 @@ impl Core {
                 ))
                 .clicked()
                 .then_some(RunAct::Revert(no))
-        } else if let Some(tip) = apply_tip(r.kind) {
+        } else if let Some(tip) = put::tip(r.kind) {
             ui.add_enabled(r.result.result.is_some(), egui::Button::new(tr("Apply")))
                 .on_hover_text(tip)
                 .clicked()
@@ -191,7 +180,7 @@ impl Core {
             );
         }
         // 題の行が「適用を取り消す」になっている間も、もう一度当てられるように
-        if let Some(tip) = apply_tip(k).filter(|_| r.applied.is_some() && runs.last_applied(no)) {
+        if let Some(tip) = put::tip(k).filter(|_| r.applied.is_some() && runs.last_applied(no)) {
             item(ui, done, tr("Apply"), tip, RunAct::Apply(no, None));
         }
         if k.is_analysis() {

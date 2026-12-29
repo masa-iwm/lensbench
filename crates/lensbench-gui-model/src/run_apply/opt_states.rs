@@ -3,6 +3,8 @@
 //! 群の移動と間隔は、値の違う状態ごとの変数に分かれて解かれる。それぞれの値を、効いたどの状態でもその値になる所に書く。ほかの値
 //! （面の形・偏心など）は基本の値にだけ書けるので、一部の状態にだけ効く変数・状態が変えている値は断る（回す前に [`refusal`] で）
 
+use std::collections::BTreeMap;
+
 use lensbench_design::swap_write::{follows_base, Written};
 use lensbench_design::views::OptimizeView;
 use lensbench_docedit::elem::state_changes_shape;
@@ -230,11 +232,15 @@ pub fn state_values(
     }
     // ほかの状態から写している値には届かない
     let now = doc_ops::apply(t, &out.ops)?;
+    let mut seen: BTreeMap<&str, Option<Project>> = BTreeMap::new();
     for (name, i, x, on) in put {
         let same = |q: &Project| read(q, &i) == Some(x);
         let holds = match on.is_empty() {
             true => same(&now),
-            false => (on.iter()).all(|n| now.with_state(n).is_ok_and(|q| same(&q))),
+            false => (on.into_iter()).all(|n| {
+                let q = seen.entry(n).or_insert_with(|| now.with_state(n).ok());
+                q.as_ref().is_some_and(&same)
+            }),
         };
         if !holds {
             return Err(picked(name));

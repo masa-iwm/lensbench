@@ -41,6 +41,7 @@ mod results_labels;
 mod results_sheet;
 mod results_tables;
 mod run_apply_opt;
+mod run_apply_put;
 mod run_apply_swap;
 mod run_apply_zoom;
 mod run_focus;

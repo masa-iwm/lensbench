@@ -145,6 +145,28 @@ fn flow_run_apply_and_revert() {
     assert!(truth(&d) == t2);
     let r = d.app().c.d.p.runs.get(id).unwrap();
     assert!(r.applied.is_none() && r.note.is_some());
+    // 入れた値を後から変えたら取り消せない。理由は実行と下の行の両方に
+    let back = lensbench_project::doc_ops::diff(&t2, &t0).unwrap();
+    d.h.state_mut().c.apply_doc_ops(&back).unwrap();
+    d.settle();
+    d.press("Apply");
+    assert!(truth(&d) == t1);
+    let mut t3 = t1.clone();
+    let k = (0..t1.blocks.len()).find(|&i| t0.blocks[i] != t1.blocks[i]);
+    match &mut t3.blocks[k.unwrap()] {
+        lensbench_project::Block::Air { t, .. } => *t += 1.0,
+        b => panic!("{b:?}"),
+    }
+    let ops = lensbench_project::doc_ops::diff(&t1, &t3).unwrap();
+    d.h.state_mut().c.apply_doc_ops(&ops).unwrap();
+    d.settle();
+    d.wait(1.0);
+    d.press("Undo apply");
+    assert!(truth(&d) == t3);
+    let c = &d.app().c.d;
+    let why = c.p.runs.get(id).unwrap().note.as_deref();
+    assert!(why.is_some_and(|w| w.contains("cannot be reverted")));
+    assert!(c.status.error && Some(c.status.text.as_str()) == why);
 }
 
 /// 結果の一番上の「まだ適用していません」の「適用」で入り、入れると行が消える。「終わったら自動で適用」を付ければ押さずに入り、

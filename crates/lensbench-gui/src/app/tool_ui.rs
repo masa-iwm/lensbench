@@ -82,51 +82,16 @@ impl Core {
         true
     }
 
-    /// ガラスの置き換えの結果 gs（問題の構成 i は状態 states[i]。空は開いている系）を組合せに当てる。当てられなければ
-    /// None（それまでに書いた分は残る。呼ぶ側が文書ごと戻す）。状態があれば、置き換えた状態の材料を書き、states_only で
-    /// なければ基本の系の面の材料も基本の構成の状態の新しいガラスにする（書き方は [`lensbench_gui_model::run_apply::opt::plan_glass`]）
-    pub(super) fn apply_glass(
-        &mut self,
-        gs: &[lensbench_gui_model::run_apply::opt::GlassApply],
-        states: &[String],
-        states_only: bool,
-    ) -> Option<()> {
+    /// 今の系の面の番号から、要素の id と要素の面の番号を引く
+    pub(super) fn faces(&self) -> impl Fn(usize) -> Option<(String, usize)> + '_ {
         let view = self.d.doc.view();
-        let ids = view.span_ids();
         let rows = &self.d.sys.ld_rows;
-        let spans = lens_data::elem_spans(&ids, &self.d.sys.elem_blocks, view.lead_stop, rows);
-        let face = |j: usize| {
+        let (ids, lead) = (view.span_ids(), view.lead_stop);
+        let spans = lens_data::elem_spans(&ids, &self.d.sys.elem_blocks, lead, rows);
+        move |j| {
             let (k, i) = lens_data::face_of(rows, &spans, j)?;
             Some((view.rows.get(k)?.id.clone(), i))
-        };
-        let got = lensbench_gui_model::run_apply::opt::glass_writes(
-            self.d.doc.truth_ref(),
-            gs,
-            states,
-            self.d.doc.gui_view().state.as_deref(),
-            states_only,
-            &face,
-        )
-        .and_then(|w| {
-            if !w.ops.is_empty() {
-                self.apply_doc_ops(&w.ops)?;
-            }
-            Ok(w)
-        });
-        let w = match got {
-            Ok(w) => w,
-            Err(e) => {
-                self.fail(e);
-                return None;
-            }
-        };
-        if let Some(msg) = w.note() {
-            // 下の行は作り直しの知らせで消えるので、履歴にも残す
-            self.note_history(vec![msg.clone()]);
-            self.info(msg);
         }
-        // 面の材料は状態の上書きの後に（材料で要素を分け直すことがある）
-        (w.base.is_empty() || self.apply_materials(&w.base)).then_some(())
     }
 
     /// 組合せの系の設定
