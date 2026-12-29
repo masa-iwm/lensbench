@@ -81,7 +81,7 @@ fn runs_forward(rec: &[trace::RecEntry], straight: impl Iterator<Item = bool>) -
 impl System {
     /// 光線の狙いで光線がたどる長さの目安 [mm]（[`crate::tol::aim_scale`] の丸めの下限）: 物体面（有限のとき）から
     /// 絞りまでの厚さの大きさの和と、その間の面の半径の最大
-    fn aim_len(&self) -> f64 {
+    pub(super) fn aim_len(&self) -> f64 {
         let s = self.stop();
         let sf = &self.surfaces;
         let j0 = if self.infinite() { 1 } else { 0 };

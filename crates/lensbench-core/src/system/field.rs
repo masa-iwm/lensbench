@@ -1,8 +1,10 @@
 //! 視野の正規化・ケラレ係数・物体の決め方・絞り半径
 
 use super::*;
+use crate::newton2::{Diff, Line, Newton2};
 use crate::quantity::Angle;
 use crate::solves::{Solve, SolveKind};
+use crate::tol::{aim_scale, AIM_FAIL, AIM_LINE_MIN, AIM_STEP, AIM_TOL};
 
 /// 角度の視野 (x, y) [°] の光の向き: tan の比 (tan x, tan y, 1) を cos x·cos y 倍してから規格化する（90° でも有限で、90° を
 /// 超えると光は物体側の後ろから来る = 方向余弦 n < 0。OpticStudio と同じ）。x・y とも 90° のときだけ向きが決まらない
@@ -363,7 +365,8 @@ impl System {
     }
 
     /// 瞳座標 1 が狙う絞りの半径 (rx, ry)。符号つき: 入射瞳の上端を通る近軸光線が絞りで負の側に来る系
-    /// （入射瞳が物体より前の有限物体系など）では負（OpticStudio と同じく、px = 1 の光線が絞りの −x 側を通る）
+    /// （入射瞳が物体より前の有限物体系など）では負（OpticStudio と同じく、px = 1 の光線が絞りの −x 側を通る）。
+    /// 実光線エイミングでは、物体の中心から出る光束の半幅（[`Self::real_stop_radius`]）
     pub fn stop_radius(&self) -> (f64, f64) {
         *self.cache.rs.get_or_init(|| {
             let par = self.paraxial();
@@ -381,23 +384,83 @@ impl System {
                 let s = sgn * self.surfaces[self.stop()].semi;
                 (s, s)
             } else if self.aiming == Aiming::Real {
-                let spec = if self.infinite() {
-                    ObjSpec::Dir([0.0, 0.0, 1.0])
-                } else {
-                    ObjSpec::Point([0.0, 0.0])
-                };
-                let epd = self.paraxial().epd;
-                let st = self.stop();
-                let plan = batch::Plan::new(self, self.frames(), self.primary, st, false);
-                let go = |ex: f64, ey: f64| {
-                    let (p, k) = self.start_ray(spec, ex, ey);
-                    batch::trace_one_plain(&plan, p, k)
-                };
-                (go(epd / 2.0, 0.0).xyz[0], go(0.0, epd / 2.0).xyz[1])
+                self.real_stop_radius(sgn)
             } else {
                 let r = sgn * par.stop_radius;
                 (r, r)
             }
         })
+    }
+
+    /// 実光線の絞りの半径: 物体の中心から絞りの中心を通る光線を解き、そのまわりに入射瞳の半径だけ両側へずらした光線の、
+    /// 絞りの上の半幅。絞りより前の偏心・物体面のずれで光束が絞りの中心から外れても、そのずれを半径に入れない
+    /// （片側だけで測ると、偏心のコマが 1 次で入る）。絞りの座標系が光束のまわりに回っていても、幅は回す前と同じ。
+    ///
+    /// 絞りの中心を通る光線が解けなければ近軸の入射瞳の中心のまわりで測る。入射瞳のどちらかの軸で縁の光線が両側とも届かなければ、
+    /// x・y とも近軸の半径にする。sgn は近軸の半径の符号
+    fn real_stop_radius(&self, sgn: f64) -> (f64, f64) {
+        let par = self.paraxial();
+        let spec = if self.infinite() {
+            ObjSpec::Dir([0.0, 0.0, 1.0])
+        } else {
+            ObjSpec::Point([0.0, 0.0])
+        };
+        let e = par.epd / 2.0;
+        let plan = batch::Plan::new(self, self.frames(), self.primary, self.stop(), false);
+        let geom = StartGeom::new(self, spec);
+        let at = |v: [f64; 2]| -> [f64; 2] {
+            let (p, k) = geom.ray(v[0], v[1]);
+            let r = batch::trace_one_plain(&plan, p, k);
+            if r.status.surf().is_some() {
+                return [f64::NAN; 2];
+            }
+            [r.xyz[0], r.xyz[1]]
+        };
+        let r0 = sgn * par.stop_radius;
+        let scale = aim_scale([0.0; 2], (r0, r0), self.aim_len());
+        let c = Newton2 {
+            tol: AIM_TOL * scale,
+            max_it: 40,
+            diff: Diff::fwd(AIM_STEP * e.abs().max(1.0)),
+            line: Line::Decrease { min: AIM_LINE_MIN },
+        }
+        .solve(at, [0.0; 2], [0.0; 2]);
+        let c = if c.err() <= AIM_FAIL * scale {
+            c.v
+        } else {
+            [0.0; 2]
+        };
+        let mid = at(c);
+        // 入射瞳の軸 a の向きの光束の半幅（絞りの上のベクトル）。片側しか届かなければ、届く側だけで測る
+        let half = |a: usize| -> [f64; 2] {
+            let side = |s: f64| {
+                let mut v = c;
+                v[a] += s * e;
+                at(v)
+            };
+            let (p, m) = (side(1.0), side(-1.0));
+            let pick = |i: usize| match (p[i].is_finite(), m[i].is_finite()) {
+                (true, true) => (p[i] - m[i]) / 2.0,
+                (true, false) => p[i] - mid[i],
+                _ => mid[i] - m[i],
+            };
+            [pick(0), pick(1)]
+        };
+        let (hx, hy) = (half(0), half(1));
+        // 入射瞳の軸が、絞りの同じ番号の軸に近いか。x・y まとめて決める（別々に決めると、絞りを 135° 回した系で片方の符号だけが
+        // 変わり、瞳が鏡映になる）
+        let along = hx[0].abs() + hy[1].abs() >= hx[1].abs() + hy[0].abs();
+        // 絞りの軸の向きの広がり。d は同じ番号の入射瞳の軸、o はもう一方の軸の分
+        let size = |d: f64, o: f64| {
+            let r = d.hypot(o);
+            if !(r > 0.0 && r.is_finite()) {
+                r0
+            } else if along {
+                r.copysign(d)
+            } else {
+                r * sgn
+            }
+        };
+        (size(hx[0], hy[0]), size(hy[1], hx[1]))
     }
 }

@@ -12,7 +12,7 @@ use lensbench_analysis::analysis::{self, ZernKind};
 use lensbench_core::param::{Kind, Param};
 use lensbench_core::report;
 use lensbench_core::system::{Aiming, FieldSel, FieldType};
-use lensbench_core::Waves;
+use lensbench_core::{System, Waves};
 use lensbench_formats::zmx::{self, LoadOptions};
 use ndarray::{Array2, Array4};
 use ndarray_npy::NpzReader;
@@ -79,6 +79,30 @@ fn ptp_detrended(dl: &[f64], q: &[[f64; 3]]) -> f64 {
     r.iter().cloned().fold(f64::MIN, f64::max) - r.iter().cloned().fold(f64::MAX, f64::min)
 }
 
+/// 絞りより前に傾き・偏心のある実光線エイミングの系: OpticStudio は片側の縁の光線の座標をそのまま絞りの半径にするので、
+/// 主光線のずれの分だけ lensbench の半径と違う（docs/os-diff.md）。半径のほかを照合できるように、OpticStudio の光線の
+/// 絞りの上の半幅にケラレ係数で合わせる。戻り値は y の半径の比（射出瞳径はケラレ係数によらないので、比べるときに掛ける）
+fn stop_as_measured(s: &mut System, pupil: &Array2<f64>, surf: &Array4<f64>) -> f64 {
+    let at = |p: [f64; 2], a: usize| {
+        let n = (0..pupil.nrows())
+            .find(|&n| [pupil[[n, 0]], pupil[[n, 1]]] == p)
+            .unwrap();
+        surf[[0, n, s.stop(), a]]
+    };
+    let ox = (at([1.0, 0.0], 0) - at([-1.0, 0.0], 0)) / 2.0;
+    let oy = (at([0.0, 1.0], 1) - at([0.0, -1.0], 1)) / 2.0;
+    let (rx, ry) = s.stop_radius();
+    assert!((ox / rx - 1.0).abs() < 0.05 && (oy / ry - 1.0).abs() < 0.05);
+    s.edit_raw(|p| {
+        for f in &mut p.fields {
+            (f.vcx, f.vcy) = (1.0 - ox / rx, 1.0 - oy / ry);
+        }
+        Ok(())
+    })
+    .unwrap();
+    oy / ry
+}
+
 fn compare(refs: &Path, glass: &[PathBuf], name: &str) -> (Cmp, Aiming) {
     let d = refs.join(name);
     let info: Value =
@@ -129,6 +153,11 @@ fn compare(refs: &Path, glass: &[PathBuf], name: &str) -> (Cmp, Aiming) {
             s.set_params(&[(*p, t + d)]).unwrap();
         }
     }
+    let stop_y = if name == "C1" {
+        stop_as_measured(&mut s, &pps, &surf)
+    } else {
+        1.0
+    };
     s.validate().unwrap();
     let mut c = Cmp::default();
     let par = s.paraxial();
@@ -140,7 +169,7 @@ fn compare(refs: &Path, glass: &[PathBuf], name: &str) -> (Cmp, Aiming) {
         }
     }
     if let Some(r) = num("EXPD") {
-        c.d_expd = (s.exit_pupil_diameter() - r).abs();
+        c.d_expd = (s.exit_pupil_diameter() * stop_y - r).abs();
     }
     if let Some(m) = ops.as_object() {
         for (k, v) in m {

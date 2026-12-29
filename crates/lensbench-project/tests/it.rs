@@ -47,6 +47,7 @@ mod splitter;
 mod splitter_hex;
 mod state_diff;
 mod states;
+mod stop_radius;
 mod surface_edits;
 mod surface_ops;
 mod sysfile;
