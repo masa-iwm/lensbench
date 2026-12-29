@@ -79,6 +79,20 @@ fn an_added_state_takes_the_values_of_the_iris() {
     assert!(f.get("apodization").is_none());
 }
 
+/// 開放を丸めた字は開放、開放より暗い値はそのまま。開放より明るい値は欄が断る
+#[test]
+fn a_rounded_open_value_is_read_as_open() {
+    for (open, f, want) in [
+        (24.32967, 24.3, 24.32967),
+        (4.980006, 4.98, 4.980006),
+        (4.980006, 5.0, 5.0),
+        (4.980006, 4.0, 4.0),
+        (1.814, 1.8, 1.8),
+    ] {
+        assert_eq!(typed(open, f), want, "{open} {f}");
+    }
+}
+
 #[test]
 fn reads_the_answer() {
     let v = json!({ "iris": { "f_number": 5.0, "open": 5.0, "clamped": true, "aperture": { "type": "na", "value": 0.1 } } });

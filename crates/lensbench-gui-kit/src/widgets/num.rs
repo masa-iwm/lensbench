@@ -347,7 +347,7 @@ impl Widget for Num<'_> {
 }
 
 /// 数の字を読む。空白（桁の区切り）とマイナスの記号は egui の既定と同じ
-fn plain_number(t: &str) -> Option<f64> {
+pub fn plain_number(t: &str) -> Option<f64> {
     let t: String = num::half_width(t)
         .chars()
         .filter(|c| !c.is_whitespace())

@@ -1,5 +1,6 @@
 //! 絞りのスライダー: F 値の目盛り（1/3 段）と、serve の返事の `iris` の読み方・見せ方。つまみは対数で、左の端が開放
 
+use lensbench_core::iris::Stopped;
 use lensbench_core::text::fmt_sig;
 use lensbench_gui_base::i18n::trf;
 use lensbench_project::doc_ops::DocOp;
@@ -120,6 +121,15 @@ pub fn label(f: f64) -> String {
     format!("F/{}", fmt_sig(f, 4))
 }
 
+/// 欄に打った F 値 f を読む。開放の値を丸めて書いて開放より少し明るくなった値（表示の字のままなど）は、開放とみなす
+pub fn typed(open: f64, f: f64) -> f64 {
+    if f < open && !Stopped::of(open, f).clamped {
+        open
+    } else {
+        f
+    }
+}
+
 /// 開放で止まっているか、頼んだ値を開放とみなしたときの断り
 pub fn clamped_note(i: &Iris, f: f64) -> Option<String> {
     let (open, asked) = (label(i.open), label(f));
@@ -130,7 +140,7 @@ pub fn clamped_note(i: &Iris, f: f64) -> Option<String> {
         ));
     }
     // 丸めて書いた開放の値は、開放に寄せる（今の答えがまだ前の値のものでも、頼んだ値だけで決まる）
-    let rounded = lensbench_core::iris::Stopped::of(i.open, f).f_number == i.open;
+    let rounded = Stopped::of(i.open, f).f_number == i.open;
     (rounded && open != asked).then(|| {
         trf(
             "Fully open at {}: {} is taken as fully open",

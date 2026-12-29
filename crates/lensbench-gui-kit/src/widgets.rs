@@ -21,7 +21,7 @@ pub mod scale_bar;
 pub mod sheet;
 pub mod soft_kbd;
 pub mod word;
-pub use num::Num;
+pub use num::{plain_number, Num};
 pub use word::word;
 #[cfg(test)]
 mod ui_tests;

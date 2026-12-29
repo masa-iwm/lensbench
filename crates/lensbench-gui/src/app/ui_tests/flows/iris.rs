@@ -199,3 +199,22 @@ fn the_window_follows_the_position_the_engine_keeps() {
     let print = c.print_doc(&crate::layout::AnaCfg::new("spot"));
     assert!(print.lines.contains(&("Iris".into(), "F/8".into())));
 }
+
+/// 開放の F 値を丸めて打っても（欄の字のままでも）開放になる。開放より明るい値は断る
+#[test]
+fn flow_iris_takes_a_rounded_open_value() {
+    let mut d = p17("iris_open", |_| {});
+    let open_f = d.image_fno();
+    d.press("Iris");
+    let now = d.app().c.d.pos.at.now.as_ref().expect("iris").open;
+    let low = (now * 10.0).floor() / 10.0;
+    assert!(low < now && now - low < 5e-3 * now, "{now}");
+    d.type_into("F-number", 0, "64");
+    assert_eq!(d.app().c.d.pos.at.stopped(), Some(64.0));
+    d.type_into("F-number", 0, &low.to_string());
+    assert_eq!(d.app().c.d.pos.at.stopped(), None);
+    assert!((d.image_fno() / open_f - 1.0).abs() < 1e-9);
+    d.type_into("F-number", 0, "64");
+    d.type_into("F-number", 0, "20");
+    assert_eq!(d.app().c.d.pos.at.stopped(), Some(64.0));
+}

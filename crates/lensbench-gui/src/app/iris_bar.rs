@@ -3,7 +3,7 @@
 
 use super::slide::{row, slide};
 use super::*;
-use lensbench_gui_kit::widgets::Num;
+use lensbench_gui_kit::widgets::{plain_number, Num};
 use lensbench_gui_model::iris::{self, Scale};
 
 impl App {
@@ -33,6 +33,7 @@ impl App {
             ui.add(
                 Num::new(&mut x)
                     .range(i.open..=f64::MAX)
+                    .custom_parser(|t| Some(iris::typed(i.open, plain_number(t)?)))
                     .prefix("F/")
                     .max_decimals(4),
             )
