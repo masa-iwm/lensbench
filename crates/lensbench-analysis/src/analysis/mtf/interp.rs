@@ -48,7 +48,12 @@ pub(super) fn mtf_interp(
         tol: T.interp_tol,
         mask_tol: T.interp_mask_tol,
     };
-    refine_interp(s, field, wi, n.max(T.points_min), fr, first, tol)
+    let mut ip = refine_interp(s, field, wi, n.max(T.points_min), fr, first, tol)?;
+    // 間引いた中点の間に落ちた段差は、格子の値そのものの跳びで見つける（追う点は増えない）
+    if !ip.masked && ip.interp_error_estimate() > tol.mask_tol {
+        ip.mask_steps(s, field, wi, tol.mask_tol)?;
+    }
+    Ok(ip)
 }
 
 /// 補間の格子を細かくしていく決まり（[`refine_interp`]）
@@ -429,6 +434,32 @@ impl PupilInterp {
             self.x0 + (i % self.m) as f64 * self.h,
             self.x0 + (i / self.m) as f64 * self.h,
         )
+    }
+
+    /// 格子の値だけから見積もる、区間の中点の補間の誤差の最大 [波]。6 点の Lagrange の中点の誤差は
+    /// 6 階の差分 × (5·3·1)² / (2⁶·6!)。滑らかな OPD では補間の誤差そのもの、段差があればその大きさに比例して跳ぶ
+    fn interp_error_estimate(&self) -> f64 {
+        const BINOM: [f64; 7] = [1.0, -6.0, 15.0, -20.0, 15.0, -6.0, 1.0];
+        const MID: f64 = 225.0 / 46080.0;
+        let m = self.m;
+        let diff = |i: usize, step: usize| -> f64 {
+            (BINOM.iter().enumerate())
+                .map(|(k, c)| c * self.w[i + k * step])
+                .sum::<f64>()
+                .abs()
+        };
+        let mut e = 0.0_f64;
+        // 差分の足が格子に収まる始点。f64::max は NaN（けられた点を含む差分）を捨てる
+        let fits = |a: usize| a + BINOM.len() <= m;
+        for i in 0..m * m {
+            if fits(i % m) {
+                e = e.max(diff(i, 1));
+            }
+            if fits(i / m) {
+                e = e.max(diff(i, m));
+            }
+        }
+        MID * e
     }
 
     /// 格子点 i を追うか: 中心から 1 + 5.5h 以内。補間するのは半径 1 + h 以内の点（瞳の中の求積点と、区間の中点の

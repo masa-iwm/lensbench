@@ -392,6 +392,31 @@ fn skewed_mtf_from_one_grid_matches_direct() {
     }
 }
 
+/// 絞った tests/refs/Z3 の視野 3 は、瞳の縁の狭い所だけに OPD の段差がある（Zernike 面の正規化半径の縁）。間引いた中点の
+/// 確かめがその間に落ちても、段差をまたぐ区間は直接追跡に回り、1 つの格子を置き直した MTF は全部の点の直接追跡と同じ
+#[test]
+fn a_narrow_opd_step_at_the_rim_is_not_interpolated() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let opt = LoadOptions {
+        catalog_dirs: vec![root.join("tests/glass")],
+        ..Default::default()
+    };
+    let mut s = zmx::load_with(&root.join("tests/refs/Z3/system.zmx"), &opt).unwrap();
+    lensbench_core::iris::stop_down(&mut s, 16.0).unwrap();
+    let freqs = [0.0, 8.0, 16.0, 32.0, 48.0];
+    for n in [64, 98, 128, 256] {
+        let mtf = |m| {
+            analysis::mtf_with(&s, FieldSel::Index(2), Waves::One(0), Some(n), &freqs, m).unwrap()
+        };
+        let direct = mtf(analysis::MtfMethod::Direct);
+        let a = mtf(analysis::MtfMethod::Interp);
+        for k in 0..freqs.len() {
+            let d = [a.tan[k] - direct.tan[k], a.sag[k] - direct.sag[k]];
+            assert!(d.iter().all(|d| d.abs() < 1e-9), "{n} {k} {d:?}");
+        }
+    }
+}
+
 /// 超広角の系（tests/aim_wide/W2）の視野 4 は瞳が切れていて、区間の中にも通らない点がある。補間・直接追跡とも周波数 0 の
 /// MTF が 1（前は光量を区間の長さの和にしていて、補間で 0.994 だった）
 #[test]
