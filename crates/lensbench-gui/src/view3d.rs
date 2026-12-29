@@ -25,6 +25,8 @@ pub(crate) enum Click3 {
     Empty,
     /// 要素（`owner` が面の範囲から決める番号）
     El(usize),
+    /// 要素をダブルクリックした（面をレンズデータの表で見る）
+    Open(usize),
     /// 機構部品（名前）
     Mech(String),
 }
@@ -119,7 +121,10 @@ pub(crate) fn show(
         arrows: false,
         ..lensbench_gui_kit::widgets::NavOpts::FIGURE
     };
-    let pz = lensbench_gui_kit::widgets::pan_zoom(ui, resp, opts);
+    let mut pz = lensbench_gui_kit::widgets::pan_zoom(ui, resp, opts);
+    // ダブルクリックの全体表示は何も無い所だけ。要素・部品の上では向きも倍率も変えない（指している物が分かる下で決める）
+    let twice = resp.double_clicked();
+    pz.reset &= !twice;
     // 戻る・進むはこのフレームのほかの操作を当てない。回すドラッグも戻れるように始めに覚える
     let swapped = lensbench_gui_kit::widgets::fig_nav::history(ui, resp, &pz, &mut cam);
     if !swapped && resp.drag_started() && !pz.changes() {
@@ -230,10 +235,24 @@ pub(crate) fn show(
     if hit != Click3::Empty {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
-    if resp.clicked() {
-        return Some(hit);
+    if twice {
+        match hit {
+            Click3::El(k) => return Some(Click3::Open(k)),
+            Click3::Empty => {
+                lensbench_gui_kit::widgets::fig_nav::history_push(ui, resp, &cam);
+                let whole = Nav3 {
+                    reset: true,
+                    ..Nav3::default()
+                };
+                cam.apply(&whole, sc, size);
+                ui.data_mut(|d| d.insert_temp(id, cam));
+                ui.ctx().request_repaint();
+            }
+            // 部品は 1 回目の押しで選んである（2 回目で外さない）
+            _ => return None,
+        }
     }
-    None
+    resp.clicked().then_some(hit)
 }
 
 /// CPU の描き手の形を egui の網と線で塗る（続く三角形は 1 つの網にまとめる）

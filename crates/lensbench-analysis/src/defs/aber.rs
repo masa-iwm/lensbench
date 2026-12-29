@@ -9,7 +9,7 @@ use lensbench_core::{Error, FieldSel, Result, System};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::{fields, spot_unit, wave, Axis};
+use super::{field_unit, fields, spot_unit, wave, Axis};
 use super::{figs, figs_map, figure_fns};
 use crate::aber;
 use crate::registry::{Analysis, Cx, Meta};
@@ -247,6 +247,8 @@ pub struct FieldCurvOut {
     /// 視野の値（系の視野の単位）
     #[serde(deserialize_with = "crate::nan::v")]
     pub field_value: Vec<f64>,
+    /// 視野の値の単位（角度は deg、条件で定める視野は空）
+    pub field_unit: String,
     /// 歪曲の理想の像高の射影方式
     pub projection: Projection,
     pub waves: Vec<CurvWave>,
@@ -348,6 +350,7 @@ impl Analysis for FieldCurv {
         Ok(FieldCurvOut {
             unit: shift_unit(s),
             field_value: h.iter().map(|&x| ax.value(s, x)).collect(),
+            field_unit: field_unit(s),
             h,
             projection: proj.clone(),
             waves: out,
@@ -484,6 +487,8 @@ pub struct LatOut {
     pub h: Vec<f64>,
     #[serde(deserialize_with = "crate::nan::v")]
     pub field_value: Vec<f64>,
+    /// 視野の値の単位（角度は deg、条件で定める視野は空）
+    pub field_unit: String,
     /// 主波長以外の波長
     pub waves: Vec<LatWave>,
     /// 主波長のエアリー半径 1.22 λ F/#（作動 F 値。アフォーカル像空間では null）
@@ -548,6 +553,7 @@ impl Analysis for LateralColor {
         Ok(LatOut {
             unit: spot_unit(s),
             field_value: h.iter().map(|&x| ax.value(s, x)).collect(),
+            field_unit: field_unit(s),
             h,
             waves: out,
             airy,

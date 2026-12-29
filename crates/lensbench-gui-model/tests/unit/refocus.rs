@@ -22,6 +22,18 @@ fn the_point_follows_the_light_and_only_near_real_images_move_by_themselves() {
     }
 }
 
+/// 最後に要素を足すと、前の最後の間隔（打った値かもしれない）が 5 mm に変わったことを言う
+#[test]
+fn adding_at_the_end_tells_the_changed_gap() {
+    let note = "The gap before the added element is 5 mm (was 600 mm)";
+    let at = "Image at paraxial focus (last air 90 mm)";
+    let moved = |was| Refocus::Added.moved(was, 90.0);
+    assert_eq!(moved(Some(600.0)), format!("{note} / {at}"));
+    assert_eq!((moved(Some(5.0)), moved(None)), (at.into(), at.into()));
+    assert!(Refocus::not_moved(Some(600.0)).starts_with(note));
+    assert!(Refocus::not_moved(None).starts_with("The image was not moved"));
+}
+
 /// 最小スポットは spot の結果から（鏡が奇数枚なら面の表の厚みは負）。求めていない結果からは決めない
 #[test]
 fn the_smallest_spot_comes_from_the_spot_analysis() {

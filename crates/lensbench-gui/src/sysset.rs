@@ -630,8 +630,8 @@ impl SourceWaves {
     }
 
     /// 「カメラに合わせる」: カタログのカメラの品のセンサの前の板を足し、選んだ要素（マウントの面）からセンサまでの
-    /// 空気換算の長さを品のフランジバックにする。ids はカメラより前の最上位の要素の id。返事の操作は App が文書に当てる
-    fn camera_ui(&mut self, ui: &mut Ui, ids: &[String], id: egui::Id) {
+    /// 空気換算の長さを品のフランジバックにする。ids はカメラより前の最上位の要素の id、had は前に足した板があるか。返事の操作は App が文書に当てる
+    fn camera_ui(&mut self, ui: &mut Ui, ids: &[String], had: bool, id: egui::Id) {
         let weak = theme::weak_text(ui.visuals());
         fields::flow(ui, |ui| {
             let mark = self.marks.iter().find_map(|m| match m {
@@ -664,7 +664,7 @@ impl SourceWaves {
                 })
                 .response
                 .labelled_by(lbl.id);
-            let ask = sf::fit_params(window, cur.as_deref());
+            let ask = sf::fit_params(window, cur.as_deref(), had);
             let can = !self.cam.busy && ask.is_some();
             let b = ui
                 .add_enabled(can, egui::Button::new(tr("Fit to the camera")).small())
@@ -723,7 +723,7 @@ fn body(ui: &mut Ui, c: &mut SysWin, cats: &[String], faces: Faces, tables: &mut
     });
     if cam.is_some() {
         let ids = sf::mount_ids(c);
-        tables.waves.camera_ui(ui, &ids, id);
+        tables.waves.camera_ui(ui, &ids, sf::has_plates(c), id);
     }
     section(ui, Sec::Other, |ui| {
         global_ref_row(ui, c, faces);
@@ -896,6 +896,7 @@ mod tests {
 
     #[test]
     fn settings_go_to_the_project() {
+        let _g = crate::english();
         let mut c = sys_of(epd(5.0), lead_lens(2.5, 5.0, 5.0));
         c.sys_mut().aperture = lensbench_project::ApertureSpec {
             kind: ApertureKind::FNum,

@@ -446,6 +446,37 @@ fn flow_the_real_image_height_follows_the_real_chief_ray() {
     assert_eq!(pts(&d), first);
 }
 
+/// 射影方式の一覧を開くと、送らなくても一番下の候補まで見える（窓 1600×860 と 1366×768）。行の高さは
+/// Windows の日本語のフォントに合わせる（試験のフォントの行は低く、一覧の高さが 200 でも 7 つ入る）
+#[test]
+fn flow_every_projection_is_in_the_open_list() {
+    let mut d = Drive::quiet("projection list", open(P5));
+    d.h.state_mut().update(Msg::SystemSettings);
+    d.settle();
+    d.press("Go to Fields");
+    d.h.ctx.all_styles_mut(|s| s.spacing.interact_size.y = 27.0);
+    for size in [egui::vec2(1600.0, 860.0), egui::vec2(1366.0, 768.0)] {
+        d.h.set_size(size);
+        d.settle();
+        let at = d.find("Projection", Some(egui::accesskit::Role::ComboBox));
+        d.click_at(at.center());
+        // 一覧の浮いた層がその候補を覆っているか（隠れた候補の位置は、下の層になる）
+        let layer = |name: &str| {
+            let v = d.rects(&named(name, None));
+            assert_eq!(v.len(), 1, "{name}: {v:?}");
+            let lay =
+                d.h.ctx
+                    .layer_id_at(v[0].center_bottom() - egui::vec2(0.0, 2.0));
+            lay.unwrap_or_else(|| panic!("{name} is outside the window"))
+        };
+        let first = layer("f θ (equidistant)");
+        assert_eq!(first.order, egui::Order::Foreground);
+        assert_eq!(layer("Table"), first, "{size}: the last choice is hidden");
+        d.h.key_press(egui::Key::Escape);
+        d.settle();
+    }
+}
+
 /// 射影方式を変えると、近軸像高の視野は同じ主光線の像高に換算されてそう書き、歪曲の図は新しい方式の歪曲になる。元に戻す
 /// 1 段で方式も値も戻る
 #[test]
@@ -833,6 +864,73 @@ fn flow_overlay_all_states() {
     d.open_as_is();
     assert_eq!(drawn(&d), want, "[overlay all] reopened");
     std::fs::remove_dir_all(&dir).ok();
+}
+
+/// 3D の図の要素のダブルクリックは、向きも倍率も変えずに、その要素の面をレンズデータの表で見せる。
+/// 何も無い所のダブルクリックは全体表示に戻し、Backspace で前の表示に戻れる
+#[test]
+fn flow_double_click_in_3d_shows_the_surfaces() {
+    let mut d = Drive::quiet("3d double click", open(P5));
+    d.press("3D");
+    d.settle();
+    let fig = |d: &Drive| {
+        let v = d.rects(&(std::rc::Rc::new(|l: &str, _| l == "Layout figure (3D)") as Match));
+        v[0]
+    };
+    let r = fig(&d);
+    // 図の網が画面で占める範囲（向き・倍率・位置が変われば変わる）
+    let drawn = |d: &Drive| {
+        let mut b = egui::Rect::NOTHING;
+        for c in &d.h.output().shapes {
+            match &c.shape {
+                egui::Shape::Mesh(m) if r.contains_rect(c.clip_rect) => b |= m.calc_bounds(),
+                _ => {}
+            }
+        }
+        b
+    };
+    // 表の区画の前に出ている表
+    let table = |d: &Drive| {
+        let a = &d.app().c.d.lay.areas;
+        a.shown(lensbench_gui_base::frame::Area::Table)
+            .map(|p| p.kind.clone())
+    };
+    // 図の上の、要素のある点（指の形のカーソルになる所）
+    let find = |d: &mut Drive| {
+        for i in 1..20 {
+            let at = r.min + r.size() * egui::vec2(i as f32 / 20.0, 0.5);
+            d.h.hover_at(at);
+            d.h.run_steps(2);
+            if d.h.output().platform_output.cursor_icon == egui::CursorIcon::PointingHand {
+                return at;
+            }
+        }
+        panic!("no element in the 3D figure");
+    };
+    let whole = drawn(&d);
+    assert!(whole.is_positive(), "nothing is drawn");
+    d.h.hover_at(r.center());
+    d.key(egui::Key::Plus);
+    let near = drawn(&d);
+    assert!(near.width() > 1.1 * whole.width(), "{whole:?} {near:?}");
+    // 別の表を前に出しておく
+    d.h.state_mut().c.msgs.push(Msg::FocusKind(Kind::Notices));
+    d.settle();
+    assert_eq!(table(&d), Some(Kind::Notices));
+    let at = find(&mut d);
+    d.double_click_at(at);
+    assert!(d.app().c.d.p.sel.elem().is_some(), "nothing is selected");
+    assert_eq!(table(&d), Some(Kind::LensData));
+    let same = |a: egui::Rect, b: egui::Rect| {
+        (a.min - b.min).length() < 0.5 && (a.max - b.max).length() < 0.5
+    };
+    assert!(same(drawn(&d), near), "the view moved: {:?}", drawn(&d));
+    let empty = r.min + r.size() * egui::vec2(0.5, 0.06);
+    d.double_click_at(empty);
+    assert!(same(drawn(&d), whole), "not the whole: {:?}", drawn(&d));
+    assert_eq!(d.app().c.d.p.sel.elem(), None);
+    d.key(egui::Key::Backspace);
+    assert!(same(drawn(&d), near), "not back: {:?}", drawn(&d));
 }
 
 /// 3D の操作の説明は図に重ねず、「?」に出す

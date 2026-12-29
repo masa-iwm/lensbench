@@ -55,3 +55,20 @@ impl FitMark {
         }
     }
 }
+
+/// 「カメラに合わせる」で足す板の id の頭（カメラの id が無いとき）
+pub const CAMERA: &str = "camera";
+
+/// id が、カメラ camera に「カメラに合わせる」で足す板（`<カメラの id>_<種類>`。2 枚目からは番号つき）なら `lens`、その
+/// 後ろの空気（`<板の id>_air`）なら `air`（ブロックの種類の名前）
+pub fn plate_type(camera: &str, id: &str) -> Option<&'static str> {
+    let rest = id.strip_prefix(camera)?.strip_prefix('_')?;
+    let (rest, ty) = match rest.strip_suffix("_air") {
+        Some(r) => (r, "air"),
+        None => (rest, "lens"),
+    };
+    let kind = rest.trim_end_matches(|c: char| c.is_ascii_digit());
+    ["cover", "ircf", "olpf", "protect"]
+        .contains(&kind)
+        .then_some(ty)
+}

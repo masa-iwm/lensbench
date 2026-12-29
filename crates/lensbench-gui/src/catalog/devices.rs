@@ -150,6 +150,7 @@ mod tests {
     /// QE の無いカメラ・公称の波長だけの光源は、選ぶ欄・説明・一覧の「仕様」の列に印
     #[test]
     fn items_without_qe_or_width_are_marked() {
+        let _g = crate::english();
         let rows = rows();
         let d = Devices::of(&rows, true);
         let cam = d.find("LB", "CAM-2C-NOQE").unwrap();

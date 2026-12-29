@@ -1596,6 +1596,43 @@ fn figures_before_and_after_afocal_are_not_overlaid() {
     assert_eq!(grown("rms", json!({})), [false, true, true]);
 }
 
+/// 視野の種類を角度から近軸像高に変えた前後の図は、視野の軸が deg と mm なので重ねない。種類が同じなら重ねる
+#[test]
+fn figures_over_the_field_value_are_overlaid_only_in_the_same_unit() {
+    use lensbench_analysis::figure::{Figure, Overlay};
+    let angle = a0();
+    let mut height = angle.clone();
+    height
+        .edit(|p| {
+            p.field_type = lensbench_core::system::FieldType::ParH;
+            Ok(())
+        })
+        .unwrap();
+    let a = Analyses::builtin();
+    for name in [
+        "field-curvature",
+        "lateral-color",
+        "relative-illumination",
+        "vignetting",
+    ] {
+        let fig = |s: &lensbench_core::System| {
+            let cx = lensbench_analysis::registry::Cx::new(s);
+            let a = a.get(name).unwrap();
+            let v = a.run_json(&cx, &json!({})).unwrap();
+            let t = lensbench_analysis::Typed::json(name, v);
+            a.figure(&t, &Default::default()).unwrap()
+        };
+        let lines = |f: &Figure| -> usize {
+            let panels = f.views.iter().flat_map(|v| &v.panels);
+            panels.map(|p| p.series.len()).sum()
+        };
+        let (now, was) = (fig(&height), fig(&angle));
+        let n = lines(&now);
+        assert_eq!(lines(&now.overlay(&was, &Overlay::Prev)), n, "{name}");
+        assert_eq!(lines(&now.overlay(&now, &Overlay::Prev)), 2 * n, "{name}");
+    }
+}
+
 /// 近軸ガウスビームの図には、系から決まらない入射ビームの値を書く。省いたときの値なら、そうだと分かるように
 #[test]
 fn the_gaussian_beam_figure_tells_its_input() {

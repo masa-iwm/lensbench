@@ -164,6 +164,55 @@ fn insert_into_an_empty_system_goes_before_the_detector() {
     ex.check();
 }
 
+/// 絞りを足すと、前からの絞り（前の絞り・面の絞り・絞りの要素）は外れて 1 つになり、半径は前の絞りのまま。足した絞りを
+/// 外すと前の絞りに戻る
+#[test]
+fn an_added_stop_takes_the_place_of_the_old_one() {
+    let put = |p: &Project, kind, at| {
+        let e = FigEdit::Insert {
+            at,
+            pick: Box::new(Block::new(kind)),
+            air: 2.0,
+            split: true,
+            lock: false,
+        };
+        apply(p, &fig_ops(p, None, &e).unwrap().unwrap()).unwrap()
+    };
+    let stops = |p: &Project| -> Vec<(String, f64)> {
+        let of = |b: &Block| match b {
+            Block::Stop { id, semi, .. } => Some((id.clone(), *semi)),
+            _ => None,
+        };
+        p.blocks.iter().filter_map(of).collect()
+    };
+    let mut p = lensbench_docedit::doc_open::empty();
+    if let Some(Block::Stop { semi, .. }) = p.blocks.first_mut() {
+        *semi = 4.0;
+    }
+    let p = put(&p, ElemKind::Aperture, 0);
+    for at in [0, 1] {
+        let q = put(&p, ElemKind::Stop, at);
+        assert_eq!(stops(&q), [("STO1".to_string(), 4.0)], "{at}");
+        let kinds: Vec<_> = chain(&q).iter().map(|(_, b)| b.kind()).collect();
+        assert_eq!(kinds[at], ElemKind::Stop);
+        // 絞りの要素のある並びへもう 1 つ足すと、そこへ移る
+        let r = put(&q, ElemKind::Stop, 1 - at);
+        assert_eq!(stops(&r).len(), 1, "{:?}", r.blocks);
+        // 消すと前の絞りに戻る
+        let ops = lensbench_docedit::doc_edit::remove_elem_ops(&q, "STO1");
+        let r = apply(&q, &ops.unwrap().unwrap()).unwrap();
+        assert_eq!(stops(&r), [(String::new(), 2.5)]);
+    }
+    // 面の絞り
+    let q = put(&p, ElemKind::Lens, 1);
+    let id = chain(&q)[1].0.clone();
+    let ops = lensbench_docedit::doc_edit::stop_ops(&q, Some((&id, 0))).unwrap();
+    let q = put(&apply(&q, &ops).unwrap(), ElemKind::Stop, 2);
+    assert_eq!(stops(&q).len(), 1);
+    let on = |b: &Block| b.faces().is_some_and(|f| f.stop.is_some());
+    assert!(!q.blocks.iter().any(on), "{:?}", q.blocks);
+}
+
 /// カタログの品の id は型番から付け、id に使えない `/`・`:` は `-` に、前後の空白は外す（足した文書が読める）
 #[test]
 fn catalog_ids_avoid_bad_characters() {

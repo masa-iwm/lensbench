@@ -30,6 +30,10 @@ fn click3(view: &mut View, ms: Option<&str>, hit: crate::view3d::Click3) -> Opti
     match hit {
         Click3::Mech(n) => return (ms != Some(n.as_str())).then_some(n),
         Click3::El(k) => view.set_sel(Some(k)),
+        Click3::Open(k) => {
+            view.select(k);
+            view.open = Some(k);
+        }
         Click3::Empty => view.set_sel(None),
     }
     view.dim = None;

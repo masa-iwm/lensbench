@@ -300,6 +300,7 @@ mod tests {
     /// ガラスが無い誤りは、組むときの一時ファイルの場所と CLI・Python 向けの案内を出さず、画面でカタログを足す所を言う
     #[test]
     fn missing_glass_is_told_in_the_words_of_the_screen() {
+        let _g = crate::english();
         let f = super::super::doc_loc::work_dir().join("combo-1.json");
         let hint = lensbench_core::glass::DIRS_HINT;
         let e = format!(
@@ -311,8 +312,6 @@ mod tests {
             "surface 2: glass abc is not in the catalogs (add glass catalogs in File > Catalog folders…)"
         );
         // カタログの品も同じ（訳しても）
-        let _g = crate::serve_lock();
-        i18n::set(i18n::Lang::En);
         let e = plain(&format!(
             "import LB X-1: no such item in the catalogs{}",
             lensbench_core::catalog::DIRS_HINT

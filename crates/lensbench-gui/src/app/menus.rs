@@ -405,6 +405,7 @@ pub(super) fn detach_label(web: bool) -> &'static str {
 
 #[test]
 fn detach_label_web() {
+    let _g = crate::english();
     assert_eq!(detach_label(true), "Move to another window");
     assert_eq!(
         detach_label(false),

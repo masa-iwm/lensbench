@@ -499,3 +499,11 @@ pub(crate) fn serve_lock() -> std::sync::MutexGuard<'static, ()> {
     static M: std::sync::Mutex<()> = std::sync::Mutex::new(());
     M.lock().unwrap_or_else(|e| e.into_inner())
 }
+
+/// 訳した文を比べるテストの始め: 英語にして、ほかのテストが言語を替えている間は回さない（言語はプロセスで 1 つ）
+#[cfg(test)]
+pub(crate) fn english() -> std::sync::MutexGuard<'static, ()> {
+    let g = serve_lock();
+    i18n::set(i18n::Lang::En);
+    g
+}

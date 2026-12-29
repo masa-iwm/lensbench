@@ -217,9 +217,14 @@ fn camera_fit_asks_only_for_something() {
     let ids = mount_ids(&d);
     let own = &d.detector().unwrap().id;
     assert!(!ids.is_empty() && !ids.contains(own) && !ids.iter().any(String::is_empty));
-    assert_eq!(fit_params(false, None), None);
-    assert_eq!(fit_params(true, None), Some(json!({"window": true})));
-    let m = fit_params(false, Some("L1"));
+    assert_eq!(fit_params(false, None, false), None);
+    // 前に足した板を外す
+    assert_eq!(
+        fit_params(false, None, true),
+        Some(json!({"window": false}))
+    );
+    assert_eq!(fit_params(true, None, false), Some(json!({"window": true})));
+    let m = fit_params(false, Some("L1"), false);
     assert_eq!(m, Some(json!({"window": false, "mount": "L1"})));
     let checks = [
         json!({"fit": "waves", "ok": false, "note": "a"}),

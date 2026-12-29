@@ -94,6 +94,9 @@ impl FigEdit {
     }
 }
 
+/// 並びの最後に要素を足すとき、前の最後の要素の後に置く間隔 [mm]
+pub const END_GAP: f64 = 5.0;
+
 /// 並び v の所 place に要素 pick を後の空気 air で足す編集と、像面を近軸の焦点へ動かすか。並びの最後に足すときは、前の
 /// 最後の要素の後（像面までだった空気）を小さな間隔にし、足した要素の後の空気は系ができたら近軸の焦点までにする（2 枚目で
 /// 像面が遠くに残って像が崩れない）。間に入れるときは前の空気を半分ずつ分ける
@@ -116,7 +119,7 @@ pub fn add_edits(
     if last && v.air(n - 1).is_some() {
         edits.push(FigEdit::Gap {
             k: Some(n - 1),
-            t: 5.0,
+            t: END_GAP,
         });
     }
     edits.push(FigEdit::Insert {
@@ -282,7 +285,14 @@ pub fn fig_ops(
             air,
             split,
             ..
-        } => insert_ops(p, &rs, *at, pick, *air, *split),
+        } => match pick.kind() {
+            ElemKind::Stop => {
+                let pick = sized_stop(p, &rs, pick);
+                let ops = insert_ops(p, &rs, *at, &pick, *air, *split)?;
+                Some(ops.and_then(|ops| only_stop(p, &rs, ops)))
+            }
+            _ => insert_ops(p, &rs, *at, pick, *air, *split),
+        },
         FigEdit::MakeStop => Some(Ok(make_stop_ops(p).unwrap_or_default())),
     }
 }
@@ -468,6 +478,44 @@ fn insert_ops(
         fields: f,
     });
     Some(whole(ops))
+}
+
+/// 並び rs の絞りの要素の id
+fn stop_rows(rs: &[Row]) -> impl Iterator<Item = &str> {
+    let stop = |r: &&Row| r.block.kind() == ElemKind::Stop && !r.id.is_empty();
+    rs.iter().filter(stop).map(|r| r.id.as_str())
+}
+
+/// 足す絞り pick を、今の絞り（前の絞りか、並び rs の絞りの要素）と同じ半径にしたもの。今の絞りが面なら pick のまま
+fn sized_stop(p: &Project, rs: &[Row], pick: &Block) -> Block {
+    let lead = p.blocks.first().filter(|_| rows::lead_stop(p));
+    let was = lead.or_else(|| {
+        let id = stop_rows(rs).next()?;
+        crate::doc_edit::find_block(&p.blocks, id)
+    });
+    let mut new = pick.clone();
+    if let (Some(Block::Stop { semi: was, .. }), Block::Stop { semi, .. }) = (was, &mut new) {
+        *semi = *was;
+    }
+    new
+}
+
+/// 絞りを足す操作 ops の続きに、前からの絞りを外す: 系の絞りは 1 つなので、足した所へ移す（前の絞り・面の絞り・
+/// 並び rs の絞りの要素。外した要素の前後の間隔は足して残す）
+fn only_stop(p: &Project, rs: &[Row], mut ops: Vec<DocOp>) -> Result<Vec<DocOp>, String> {
+    let mut q = apply(p, &ops)?;
+    let mut more = crate::doc_edit::stop_ops(&q, None).unwrap_or_default();
+    if rows::lead_stop(&q) {
+        more.push(DocOp::SetLead { stop: None });
+    }
+    q = apply(&q, &more)?;
+    ops.extend(more);
+    for id in stop_rows(rs) {
+        let more = remove_elem_ops(&q, id).ok_or("no stop")??;
+        q = apply(&q, &more)?;
+        ops.extend(more);
+    }
+    Ok(ops)
 }
 
 /// 前の絞りを、後の空気ごと先頭の要素にする操作（[`FigEdit::MakeStop`]）。前の絞りが無ければ None

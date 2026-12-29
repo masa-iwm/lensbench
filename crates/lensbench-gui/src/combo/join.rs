@@ -118,6 +118,7 @@ mod tests {
     /// 足した合流の要素は、ファイルの合流のブロックと同じに書く（見本 P20 の反射の腕の合流）
     #[test]
     fn added_join_writes_the_join_block() {
+        let _g = crate::english();
         let root = std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
         let v: serde_json::Value = serde_json::from_str(
             &std::fs::read_to_string(root.join("examples/projects/P20_mach_zehnder.json")).unwrap(),

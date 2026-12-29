@@ -24,8 +24,8 @@ use lensbench_project::Environment;
 use crate::fields::{List, Row};
 
 pub use detector::{
-    camera_specs, fit_params, fit_problems, keep_sensor, mount_ids, notes_of, sensor_is_ref,
-    FIT_COUNT, FIT_SCALE,
+    camera_specs, fit_params, fit_problems, has_plates, keep_sensor, mount_ids, notes_of,
+    sensor_is_ref, FIT_COUNT, FIT_SCALE,
 };
 pub use field_kind::{follow_fields, other_heights, FieldNote, KindValues};
 pub use projection::projection_rows;

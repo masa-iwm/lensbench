@@ -1058,7 +1058,10 @@ impl Core {
             Some(_) if !self.d.loc.built_combo.same(&self.d.doc) => self.d.doc.refocus = Some(how),
             Some(p) if p.allows(how) => {
                 let was = self.d.doc.gap_was.take();
-                let was = was.or_else(|| image_gap(&self.d.doc.view()));
+                let was = match how {
+                    Refocus::Added => was,
+                    _ => image_gap(&self.d.doc.view()),
+                };
                 if let Err(e) = self.set_image_gap(p.gap) {
                     return self.fail(e);
                 }
@@ -1068,9 +1071,10 @@ impl Core {
                 self.info(note);
             }
             None if how.asked() => self.fail(how.none()),
-            _ => self.info(tr(
-                "The image was not moved (the added element forms no real paraxial image nearby)",
-            )),
+            _ => {
+                let was = self.d.doc.gap_was.take();
+                self.info(Refocus::not_moved(was));
+            }
         }
     }
 

@@ -540,6 +540,7 @@ fn custom_semi_diameter_can_go_back_to_zero() {
 /// 座標ブレークの状態の値は、状態の表の行に座標ブレークの番号で出る（無視と、0 でない偏心の並びだけ）
 #[test]
 fn state_coordbrk_rows() {
+    let _g = crate::english();
     let v = json!({ "wavelengths": [{ "um": 0.5876 }], "aperture": { "type": "epd", "value": 6 },
         "blocks": [{ "type": "stop", "semi": 3 }, { "type": "air", "t": 5 },
           { "type": "surfaces", "id": "S", "surfaces": [{ "coordinate_break": { "decenter": [0, 0], "tilt": [0, 0, 0] } }] },

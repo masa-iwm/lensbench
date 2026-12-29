@@ -103,6 +103,67 @@ fn flow_structure_selects_everywhere() {
     assert_eq!(d.cursor().as_deref(), Some(ids[2].as_str()));
 }
 
+/// 「面を見る」の要素の行へ、ツリーもレンズデータの表も途中を見せずに 1 回で飛ぶ
+#[test]
+fn flow_the_selected_row_shows_at_once() {
+    let mut d = Drive::quiet("scroll at once", open(P17));
+    d.side_by_side();
+    d.h.set_size(egui::vec2(1366.0, 600.0));
+    // 試験の口は動きを切ってから画面を作る。egui の既定に戻して、アプリの見た目を当て直す
+    d.h.ctx
+        .all_styles_mut(|s| s.scroll_animation = Default::default());
+    d.h.state_mut().c.msgs.push(Msg::Accent(1));
+    d.settle();
+    let ids = d.app().c.d.doc.view().ids();
+    let (first, last) = (ids[0].clone(), ids[ids.len() - 1].clone());
+    // 画面の 1 フレーム（1/60 秒）ずつ進める。試験の 1 フレームは 0.25 秒で、動きの途中が見えない
+    let frame = |d: &mut Drive| {
+        let t = d.h.ctx.input(|i| i.time);
+        d.h.input_mut().time = Some(t + 1.0 / 60.0);
+        d.h.step();
+    };
+    // ツリーと表の、要素の名前の場所
+    let places = |d: &Drive, id: &str| {
+        use lensbench_gui_base::frame::{Area, Shown};
+        let areas = d.app().areas_ui.placed.as_ref().expect("placed");
+        let (Shown::Open(w), Shown::Open(h)) = (areas.get(Area::Structure), areas.get(Area::Table))
+        else {
+            panic!("the tree and the table are not open");
+        };
+        // ツリーは左の端、表は下の端の区画
+        let (mut tree, mut table) = (Vec::new(), Vec::new());
+        for c in &d.h.output().shapes {
+            each_text(&c.shape, &mut |t| {
+                // ツリーの行は名前の後ろに種類が続く
+                let s = t.galley.text();
+                if !(s == id || s.starts_with(&format!("{id}  "))) || !c.clip_rect.contains(t.pos) {
+                } else if t.pos.x < w {
+                    tree.push(t.pos);
+                } else if t.pos.y > 600.0 - h {
+                    table.push(t.pos);
+                }
+            });
+        }
+        [tree, table]
+    };
+    for id in [&last, &first, &last] {
+        assert!(
+            places(&d, id).iter().any(|x| x.is_empty()),
+            "{id} is in view"
+        );
+        let k = ids.iter().position(|x| x == id).unwrap();
+        let open = crate::combo::Act::Open(k);
+        d.h.state_mut().c.msgs.push(Msg::Combo(open));
+        // 選びが両方に届くのに 3・4 フレーム（0.07 秒）。egui の既定の動きは 0.1 秒以上かかる
+        (0..4).for_each(|_| frame(&mut d));
+        let soon = places(&d, id);
+        assert!(soon.iter().all(|x| !x.is_empty()), "{id}: {soon:?}");
+        d.h.input_mut().time = None;
+        d.settle();
+        assert_eq!(places(&d, id), soon, "{id} moved later");
+    }
+}
+
 /// Shift+F10 で開いた欄からロックし、Esc では欄だけ閉じて選択は残る。欄の「面を見る」で表がその要素の面に来る
 #[test]
 fn flow_structure_keyboard_menu() {
@@ -914,6 +975,43 @@ fn flow_a_typed_image_gap_is_kept_by_the_update() {
             _ => assert_eq!(t, 12.0, "{way}"),
         }
     }
+}
+
+/// 空の文書に開口、絞りの順で足すと、自動の絞りは足した絞りに入れ替わる（絞りは 1 つ、系も組める）。続けて最後の間隔に
+/// 600 と打ってミラーを足すと、その間隔が 5 mm に変わったことを下の行に出す
+#[test]
+fn flow_an_added_stop_replaces_the_automatic_one() {
+    use lensbench_docedit::elem::ElemKind;
+    use lensbench_gui_model::add::Add;
+    let mut d = Drive::quiet("add a stop", Args::default());
+    let add = |d: &mut Drive, k: ElemKind| {
+        d.press("Add to the system");
+        d.press_role(&Add::Element(k).label(), egui::accesskit::Role::Button);
+        d.settle_rest();
+    };
+    let status = |d: &Drive| d.app().test_state()["status"].as_str().unwrap().to_owned();
+    for k in [ElemKind::Aperture, ElemKind::Stop] {
+        add(&mut d, k);
+        assert_eq!(
+            d.app().test_state()["status_error"],
+            false,
+            "{}",
+            status(&d)
+        );
+    }
+    let stops = |d: &Drive| {
+        let b = &d.app().c.d.doc.truth_ref().blocks;
+        b.iter().filter(|b| b.is_stop()).count()
+    };
+    assert_eq!((stops(&d), d.ids().len()), (1, 2), "{:?}", d.ids());
+    assert!(d.app().c.d.sys.summary.is_some(), "{}", status(&d));
+    d.type_into("To image", 0, "600");
+    d.settle_rest();
+    add(&mut d, ElemKind::Mirror);
+    let v = d.app().c.d.doc.view();
+    assert_eq!((v.len(), v.rows[1].after), (3, 5.0));
+    let note = "The gap before the added element is 5 mm (was 600 mm)";
+    assert!(status(&d).contains(note), "{}", status(&d));
 }
 
 /// ツリーの行を選んだまま Ctrl+D を続けても、複製は 1 つずつの段（Ctrl+Z 1 回で 1 つ戻る）

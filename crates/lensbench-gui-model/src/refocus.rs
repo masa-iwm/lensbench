@@ -2,6 +2,7 @@
 
 use lensbench_core::text::fmt_num;
 use lensbench_docedit::doc_view::DocView;
+use lensbench_docedit::fig_edit::END_GAP;
 use lensbench_gui_base::i18n::{tr, trf};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
@@ -53,10 +54,17 @@ impl Refocus {
         (cmd, Map::from_iter([(key.to_string(), value)]))
     }
 
-    /// 動かした知らせ: 最後の間隔が was から gap に変わった（was が無い・同じなら、今の値だけ）
+    /// 動かした知らせ: 最後の間隔が was から gap に変わった（was が無い・同じなら、今の値だけ）。要素を足した続きの was は、
+    /// 足す前の最後の間隔（足した要素の前の間隔が [`END_GAP`] に変わったことも言う）
     pub fn moved(self, was: Option<f64>, gap: f64) -> String {
-        let mm = |t: f64| fmt_num((t * 1e4).round() / 1e4);
         let now = mm(gap);
+        if self == Refocus::Added {
+            let at = trf("Image at paraxial focus (last air {} mm)", &[&now]);
+            return match end_gap_note(was) {
+                Some(n) => format!("{n} / {at}"),
+                None => at,
+            };
+        }
         match (self, was.map(mm).filter(|w| *w != now)) {
             (Refocus::Spot, Some(w)) => trf(
                 "Moved the image to the smallest spot (last air {} mm, was {} mm)",
@@ -71,6 +79,16 @@ impl Refocus {
         }
     }
 
+    /// 要素を足したが、像面を動かさなかった知らせ。was は [`Refocus::moved`] と同じ
+    pub fn not_moved(was: Option<f64>) -> String {
+        let why =
+            tr("The image was not moved (the added element forms no real paraxial image nearby)");
+        match end_gap_note(was) {
+            Some(n) => format!("{n} / {why}"),
+            None => why.into(),
+        }
+    }
+
     /// 位置が無いときの理由
     pub fn none(self) -> &'static str {
         match self {
@@ -80,6 +98,22 @@ impl Refocus {
             Refocus::Spot => tr("The position of the smallest spot could not be found"),
         }
     }
+}
+
+/// 知らせに出す長さ [mm]
+fn mm(t: f64) -> String {
+    fmt_num((t * 1e4).round() / 1e4)
+}
+
+/// 並びの最後に要素を足して、前の最後の間隔 was（打った値かもしれない）を [`END_GAP`] に変えた知らせ。変わらなければ None
+fn end_gap_note(was: Option<f64>) -> Option<String> {
+    let (was, now) = (mm(was?), mm(END_GAP));
+    (was != now).then(|| {
+        trf(
+            "The gap before the added element is {} mm (was {} mm)",
+            &[&now, &was],
+        )
+    })
 }
 
 /// 像面の前の面から見た、像面を動かす先

@@ -5,7 +5,7 @@ use lensbench_core::{Error, FieldSel, Result, System};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::{coat_notes, fields, wave, Axis};
+use super::{coat_notes, field_unit, fields, wave, Axis};
 use super::{figs, figure_fns};
 use crate::footprint;
 use crate::registry::{Analysis, Cx, Meta};
@@ -230,6 +230,8 @@ pub struct RelIllumOut {
     pub h: Vec<f64>,
     #[serde(deserialize_with = "crate::nan::v")]
     pub field_value: Vec<f64>,
+    /// 視野の値の単位（角度は deg、条件で定める視野は空）
+    pub field_unit: String,
     /// 相対照度（軸上の像点を 1、演算子 RELI と同じ。polarization なら透過率の比も掛ける）
     #[serde(deserialize_with = "crate::nan::v")]
     pub relative: Vec<f64>,
@@ -426,6 +428,7 @@ impl Analysis for RelIllum {
         Ok(RelIllumOut {
             wave: w + 1,
             field_value: h.iter().map(|&x| ax.value(s, x)).collect(),
+            field_unit: field_unit(s),
             h,
             relative: rel,
             effective_fno: fno,
@@ -494,6 +497,8 @@ pub struct VignettingOut {
     pub h: Vec<f64>,
     #[serde(deserialize_with = "crate::nan::v")]
     pub field_value: Vec<f64>,
+    /// 視野の値の単位（角度は deg、条件で定める視野は空）
+    pub field_unit: String,
     /// けられずに像面まで通る光線の割合
     #[serde(deserialize_with = "crate::nan::v")]
     pub unvignetted: Vec<f64>,
@@ -542,6 +547,7 @@ impl Analysis for Vignetting {
         Ok(VignettingOut {
             wave: w + 1,
             field_value: h.iter().map(|&x| ax.value(s, x)).collect(),
+            field_unit: field_unit(s),
             h,
             unvignetted,
             warnings,

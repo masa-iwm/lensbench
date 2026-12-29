@@ -586,6 +586,7 @@ fn ui_content_does_not_set_column_widths() {
 /// 今のセルも）
 #[test]
 fn ui_coefficients_and_automatic_radii_are_not_cut() {
+    let _g = crate::english();
     let mut rows = sample_rows();
     rows[2].typ = "EVENASPH".into();
     rows[2].asph = vec![-1.234567e-10; 8];

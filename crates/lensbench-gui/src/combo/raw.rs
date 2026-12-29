@@ -54,6 +54,7 @@ mod tests {
 
     #[test]
     fn raw_keeps_the_block() {
+        let _g = crate::english();
         let b = json!({ "type": "lens", "id": "X", "stop": 0, "source": { "surfaces": [] } });
         let p = lensbench_docedit::elem::raw::read_block(&b).unwrap();
         assert!(p.block_json().get("id").is_none());

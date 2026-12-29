@@ -148,7 +148,7 @@ impl App {
                 .show(ui, |ui| self.iris_bar(ui));
         }
         egui::Panel::bottom("status").show(ui, |ui| self.status_bar(ui));
-        lensbench_gui_kit::theme::follow_touch(ctx, &self.c.s.look);
+        lensbench_gui_kit::theme::follow_screen(ctx, &self.c.s.look);
         // パネルは今の文書が持つ。描く間だけ取り出す（パネルは同じ文書の欄を Viewer から借りる）
         let frame_ui::ViewerOut {
             to_window,

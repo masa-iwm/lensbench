@@ -17,6 +17,11 @@ pub enum ViewPlane {
     D3,
 }
 
+/// 3D の図の操作（「3D」のホバーと「?」。図には重ねない）
+pub fn turn_hint() -> &'static str {
+    tr("Drag to rotate, Shift- or middle-drag to pan, wheel or pinch to zoom, double-click an element to see its surfaces in the lens data or an empty place to reset, right-click for more")
+}
+
 impl ViewPlane {
     pub const ALL: [ViewPlane; 4] = [
         ViewPlane::Yz,

@@ -226,6 +226,7 @@ Object → stop	物体 → 絞り
 Custom lens	カスタムレンズ
 Add	追加
 No paraxial focus (the light leaves the system parallel to the axis)	近軸の焦点がありません（光が軸と平行に出ていくシステム）
+The gap before the added element is {} mm (was {} mm)	足した要素の前の間隔は {} mm です（前は {} mm）
 The image was not moved (the added element forms no real paraxial image nearby)	像面は動かしていません（足した要素の後の近くに、近軸の実像がありません）
 Mirror	ミラー
 Gap	間隔
@@ -438,7 +439,7 @@ Aperture / obscuration	開口・遮蔽
 no coating	コーティングなし
 Unfolded	展開
 Sections after mirror/BS folds laid out along the original axis (moves along the axis only)	ミラー・BS で折れた後の区間を、折れる前の光軸の延長に並べ直した図（光軸に沿う操作だけ）
-Drag to rotate, Shift- or middle-drag to pan, wheel or pinch to zoom, double-click to reset, right-click for more	ドラッグで回す・Shift か中ドラッグで動かす・ホイールかピンチで拡大・ダブルクリックで戻す・右クリックでほかの操作
+Drag to rotate, Shift- or middle-drag to pan, wheel or pinch to zoom, double-click an element to see its surfaces in the lens data or an empty place to reset, right-click for more	ドラッグで回す・Shift か中ドラッグで動かす・ホイールかピンチで拡大・要素のダブルクリックでレンズデータの面を見る・何も無い所のダブルクリックで戻す・右クリックでほかの操作
 The CLI arguments as JSON (_ in keys becomes -; see analyze in docs/serve.md). Overrides the fields	CLI と同じ引数を JSON で（キーの _ は -。docs/serve.md の analyze）。欄の値より優先
 Save JSON…	JSON に保存…
 Load JSON…	JSON を読み込む…

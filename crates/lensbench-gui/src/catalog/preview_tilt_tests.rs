@@ -47,6 +47,7 @@ fn tilted_mirror_preview_stop_before_mirror() {
 /// 組めて +y へ曲がる。1 行の説明はプリズムの形で、焦点距離（NaN）を出さない
 #[test]
 fn knife_edge_item_places_off_the_edge() {
+    let _g = crate::english();
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
     let cat = root.join("examples/lenses/LBP/parts.json");
     let lbp = root.join("examples/lenses/LBP").display().to_string();

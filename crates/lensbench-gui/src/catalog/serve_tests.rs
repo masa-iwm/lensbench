@@ -83,6 +83,7 @@ fn combo_loads_through_serve_api() {
 /// lensbench 形式のカタログの BS・鏡・玉を組合せに足し、serve で系にできる
 #[test]
 fn json_catalog_parts_build() {
+    let _g = crate::english();
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
     let glass = root.join("tests/glass").display().to_string();
     let lbp = root.join("examples/lenses/LBP").display().to_string();

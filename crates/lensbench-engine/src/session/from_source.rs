@@ -219,11 +219,6 @@ fn fit_camera_noted(fs: &FileSource, p: &Value) -> Result<(Value, Vec<String>), 
             .as_bool()
             .ok_or_else(|| RpcErr::params("window must be true or false"))?,
     };
-    if !want_window && mount.is_none() {
-        return Err(RpcErr::params(
-            "nothing to fit (give mount for the flange back, or window)",
-        ));
-    }
     let t = Target::of(fs, p, "fit_camera", &[])?;
     let spec = fs.c;
     let file = fs.file()?;
@@ -315,31 +310,25 @@ fn fit_camera_noted(fs: &FileSource, p: &Value) -> Result<(Value, Vec<String>), 
     let part = format!("{} {}", r.catalog.vendor, r.catalog.part);
     let mut new = blocks.clone();
     // センサの前の板（id は「カメラの id」_種類、id の無いカメラは camera_種類）。品の順にカメラの前へ
-    let cam_id = id_of(&blocks[k]).unwrap_or_else(|| "camera".into());
+    let cam_id = id_of(&blocks[k]).unwrap_or_else(|| lensbench_project::fit_mark::CAMERA.into());
     let mut added = 0.0;
     let mut added_ids = Vec::new();
     // 前に足した板（カメラのすぐ前に続く、id が「カメラの id」_種類 の玉と、その後ろの空気「カメラの id」_種類_air）は、
-    // 合わせ直すとき今の品の板に置き換える（品を替えたら板も替わる）。j0..j1 が前の板、removed は系に入っていた長さ
+    // 合わせ直すとき今の品の板に置き換え（品を替えたら板も替わる）、板を足さない（window が false）なら外す。j0..j1 が前の板、removed は系に入っていた長さ
     // （玉の最後の面の厚さは系に入らないので数えない）
     let is_plate = |b: &Value| {
         let ty = b.get("type").and_then(Value::as_str);
-        id_of(b)
-            .and_then(|i| i.strip_prefix(&format!("{cam_id}_")).map(str::to_string))
-            .is_some_and(|rest| {
-                let (rest, want) = match rest.strip_suffix("_air") {
-                    Some(r) => (r, "air"),
-                    None => (rest.as_str(), "lens"),
-                };
-                let kind = rest.trim_end_matches(|c: char| c.is_ascii_digit());
-                ["cover", "ircf", "olpf", "protect"].contains(&kind) && ty == Some(want)
-            })
+        id_of(b).is_some_and(|i| {
+            let want = lensbench_project::fit_mark::plate_type(&cam_id, &i);
+            want.is_some() && ty == want
+        })
     };
     // 名前の無い空気は、板の間と板の後ろにあってもよい（GUI は、開くときに要素の間へ厚さ 0 の空気を入れる）。
     // カメラとの間の空気 j1..k は残す
     let unnamed_air = |b: &Value| b["type"] == "air" && id_of(b).is_none();
     let (mut j0, mut j1) = (k, k);
     let mut at = k;
-    while want_window && at > 0 {
+    while at > 0 {
         at -= 1;
         if is_plate(&blocks[at]) {
             if j0 == k {
@@ -349,6 +338,11 @@ fn fit_camera_noted(fs: &FileSource, p: &Value) -> Result<(Value, Vec<String>), 
         } else if !unnamed_air(&blocks[at]) {
             break;
         }
+    }
+    if !want_window && mount.is_none() && j0 == k {
+        return Err(RpcErr::params(
+            "nothing to fit (give mount for the flange back, or window)",
+        ));
     }
     let removed: f64 = blocks[j0..j1]
         .iter()
@@ -360,8 +354,8 @@ fn fit_camera_noted(fs: &FileSource, p: &Value) -> Result<(Value, Vec<String>), 
             None => b.get("t").and_then(Value::as_f64).unwrap_or(0.0),
         })
         .sum();
+    new.drain(j0..j1);
     if want_window {
-        new.drain(j0..j1);
         // 前の板を外した文書（足す板の名前が、並びの外のブロックとも重ならないか見る）
         let rest = serde_json::to_value(with_list(&new)?.blocks)
             .map_err(|e| RpcErr::app(e.to_string()))?;
@@ -638,7 +632,8 @@ fn fit_camera_noted(fs: &FileSource, p: &Value) -> Result<(Value, Vec<String>), 
     Ok((out, keep))
 }
 
-/// 合わせた印 m を文書の合わせた印（`fitted`）に入れる操作（同じ種類・同じ光束の印は置き換える）
+/// 合わせた印 m を文書の合わせた印（`fitted`）に入れる操作（同じ種類・同じ光束の印は置き換える）。何にも合わせていない
+/// カメラの印（板を外しただけ）は入れず、前の印を消す
 fn mark_op(fs: &FileSource, m: lensbench_project::FitMark) -> Result<Value, RpcErr> {
     let file = fs.file()?;
     let p = file
@@ -650,7 +645,17 @@ fn mark_op(fs: &FileSource, m: lensbench_project::FitMark) -> Result<Value, RpcE
         .filter(|x| !(x.kind() == m.kind() && x.beam() == m.beam()))
         .cloned()
         .collect();
-    list.push(m);
+    let nothing = matches!(
+        m,
+        lensbench_project::FitMark::Camera {
+            mount: None,
+            window: false,
+            ..
+        }
+    );
+    if !nothing {
+        list.push(m);
+    }
     Ok(json!({"op": "set_project", "fields": {"fitted": list}}))
 }
 

@@ -3,6 +3,7 @@
 //! どれもこの記述から描くので、図を変えるときはここだけを直す。
 
 use super::beam::GaussParams;
+use super::figs_map::with_unit;
 use super::{
     CoatCurveOut, CoatVs, EncircledOut, EnergyShapeSel, FanOut, FieldCurvOut, GaussOut, LatOut,
     LineSpreadOut, LongOut, MtfDiffLimit, MtfFieldOut, MtfFocusOut, MtfRow, OtfType, PhaseUnit,
@@ -639,13 +640,13 @@ pub(super) fn field_curvature(v: &FieldCurvOut, fx: &FigureCx) -> Option<Figure>
     let kind = v.projection.formula();
     let mut cur = Panel::new(
         Axis::new(Text::with("Focus from the image surface [{}]", &[&v.unit])).include(&[0.0]),
-        Axis::new(Text::new("Field")).include(&[0.0]),
+        Axis::new(with_unit(Text::new("Field"), &v.field_unit)).include(&[0.0]),
     );
     cur.cursor = Cursor::Y;
     cur.legend = false;
     let mut dis = Panel::new(
         Axis::new(Text::new("Distortion [%]")).include(&[0.0]),
-        Axis::new(Text::new("Field")).include(&[0.0]),
+        Axis::new(with_unit(Text::new("Field"), &v.field_unit)).include(&[0.0]),
     );
     dis.cursor = Cursor::Y;
     dis.legend = false;
@@ -741,7 +742,7 @@ pub(super) fn lateral_color(v: &LatOut, fx: &FigureCx) -> Option<Figure> {
         return None;
     }
     let mut p = Panel::new(
-        Axis::new(Text::new("Field")).include(&[0.0]),
+        Axis::new(with_unit(Text::new("Field"), &v.field_unit)).include(&[0.0]),
         Axis::new(Text::with("Lateral color [{}]", &[&v.unit])).include(&[0.0]),
     );
     p.legend = false;
@@ -813,10 +814,17 @@ pub(super) fn focal_shift(v: &ShiftOut, fx: &FigureCx) -> Option<Figure> {
 
 // --------------------------------------------------------------------------- 照度・けられ・Zernike
 
-/// 1 本の線の図（横軸は視野）
-fn one_line(title: Text, yl: Text, tone: Tone, x: &[f64], y: &[f64], fx: &FigureCx) -> Figure {
+/// 1 本の線の図（横軸は視野の値 x、単位 unit）
+fn one_line(
+    title: Text,
+    yl: Text,
+    tone: Tone,
+    (x, unit): (&[f64], &str),
+    y: &[f64],
+    fx: &FigureCx,
+) -> Figure {
     let mut p = Panel::new(
-        Axis::new(Text::new("Field")).include(&[0.0]),
+        Axis::new(with_unit(Text::new("Field"), unit)).include(&[0.0]),
         Axis::new(yl.clone()).include(&[0.0, 1.0]),
     );
     p.legend = false;
@@ -833,7 +841,7 @@ pub(super) fn rel_illum(v: &RelIllumOut, fx: &FigureCx) -> Option<Figure> {
         Text::new("Relative illumination"),
         Text::new("Relative illumination"),
         Tone::Index(0),
-        &v.field_value,
+        (&v.field_value, &v.field_unit),
         &v.relative,
         fx,
     );
@@ -854,7 +862,7 @@ pub(super) fn vignetting(v: &VignettingOut, fx: &FigureCx) -> Option<Figure> {
         Text::new("Vignetting plot"),
         Text::new("Unvignetted rays"),
         Tone::Index(1),
-        &v.field_value,
+        (&v.field_value, &v.field_unit),
         &v.unvignetted,
         fx,
     );

@@ -147,6 +147,7 @@ fn test_documents_match_the_expected_documents() {
 
 #[test]
 fn swap_project_matches_the_expected_values() {
+    let _g = crate::english();
     let mut ex = crate::expect::Expect::new("doc_reads_swap");
     for (name, d) in docs() {
         let (p1, c1) = lensbench_gui_model::run_set::swap::doc::doc_project(d.truth_ref());

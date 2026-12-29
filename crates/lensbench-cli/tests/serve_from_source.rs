@@ -512,6 +512,35 @@ fn fit_camera_refits_with_an_air_between_the_plate_and_the_camera() {
     }
 }
 
+/// 板を足さずに合わせ直すと、前に足した板を外す（直す前は残って、何も言わなかった）。マウントが無ければ、外した分だけ前の
+/// 空気が延び、センサの位置は変わらない。合わせた物が残らないので、印も消える
+#[test]
+fn fit_camera_without_the_plates_takes_them_off() {
+    let sv = Session::new();
+    open_glass(&sv, camera_project());
+    let none = blocks(&sv);
+    for mount in [json!({}), json!({"mount": "L"})] {
+        let v = call(&sv, "fit_camera", json!({}));
+        call(&sv, "doc_edit", json!({"ops": v["ops"]}));
+        assert!(blocks(&sv).iter().any(|b| b["id"] == "cam_cover"));
+        let mut p = mount.clone();
+        p["window"] = json!(false);
+        let v = call(&sv, "fit_camera", p);
+        assert_eq!(v["window"], json!([]), "{v}");
+        call(&sv, "doc_edit", json!({"ops": v["ops"]}));
+        let mut want = none.clone();
+        let n = want.len();
+        let checks = call(&sv, "fit_check", json!({}))["checks"].clone();
+        if mount == json!({}) {
+            assert_eq!(checks, json!([]));
+        } else {
+            want[n - 2]["t"] = json!(17.526);
+            assert_eq!(checks[0]["ok"], true, "{checks}");
+        }
+        assert_eq!(blocks(&sv), want, "{mount}");
+    }
+}
+
 /// BS の口の先のカメラにも合わせる（経路の光が終わる口の並びの中で、板を足し、マウントの後の空気を変える）
 #[test]
 fn fit_camera_works_at_the_end_of_a_splitter_port() {
@@ -822,7 +851,7 @@ fn fit_camera_fits_the_state_air_too() {
         "{d}"
     );
     // 状態の系（読み込んだまま）でも基本の系でも、マウントからセンサまでの空気換算の長さがフランジバック
-    let v = call(&sv, "fit_camera", json!({"mount": "L", "window": false}));
+    let v = call(&sv, "fit_camera", json!({"mount": "L"}));
     assert_eq!(edits(&v), Vec::<Value>::new(), "{v}");
     let sys = call(&sv, "system", json!({}));
     assert_eq!(sys["state"], "s", "{sys}");

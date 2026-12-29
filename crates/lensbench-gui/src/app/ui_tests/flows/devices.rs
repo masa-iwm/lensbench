@@ -509,6 +509,23 @@ fn flow_fit_to_the_camera() {
         "[fit] {} n {nb}",
         b[n - 3]
     );
+    // 板のチェックを外して合わせ直すと、足した板が外れる（マウントの面を選んでいなくても）
+    d.press("Sensor window plates");
+    d.choose("Mount face after", 0, "(flange back not set)");
+    d.press("Fit to the camera");
+    for _ in 0..3 {
+        d.settle();
+        std::thread::sleep(crate::app::timing::SETTLE);
+    }
+    d.settle();
+    let v = serde_json::to_value(d.h.state_mut().c.d.doc.truth()).unwrap_or_default();
+    let ids = |v: &serde_json::Value| -> Vec<String> {
+        let b = v["blocks"].as_array().cloned().unwrap_or_default();
+        b.iter()
+            .filter_map(|b| b["id"].as_str().map(str::to_owned))
+            .collect()
+    };
+    assert!(!ids(&v).contains(&"camera_cover".to_owned()), "{v}");
 }
 
 /// 「カメラに合わせる」の後でセンサの品を替える（LB CAM-5M-GE → 板の無い LB CAM-2M-SPEC）と、系の設定に「合っていない」が

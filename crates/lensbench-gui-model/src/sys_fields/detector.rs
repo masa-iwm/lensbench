@@ -86,19 +86,28 @@ pub fn mount_ids(d: &SysDoc) -> Vec<String> {
         .collect()
 }
 
+/// 今の経路の終わりのカメラの前に、「カメラに合わせる」で足した板があるか
+pub fn has_plates(d: &SysDoc) -> bool {
+    use lensbench_project::fit_mark::{plate_type, CAMERA};
+    let own = d.detector().map(|d| d.id.as_str());
+    let own = own.filter(|i| !i.is_empty()).unwrap_or(CAMERA);
+    let mut blocks = d.exit_list().unwrap_or_default().iter();
+    blocks.any(|b| plate_type(own, b.id()) == Some("lens"))
+}
+
 /// 「光源から」で作る波長の数（初めの値・下限・上限）
 pub const FIT_COUNT: (usize, usize, usize) = (5, 1, 24);
 /// 「開口を光源から」のファイバーの NA の倍率（初めの値・下限・上限）
 pub const FIT_SCALE: (f64, f64, f64) = (1.0, 0.1, 5.0);
 
 /// 「カメラに合わせる」の頼み（serve の `fit_camera` の params）: センサの前の板を足すか、マウントの面にする要素。
-/// どちらも無ければ、することが無い
-pub fn fit_params(window: bool, mount: Option<&str>) -> Option<Value> {
+/// どちらも無ければ、前に足した板（had、[`has_plates`]）を外すほかに、することが無い
+pub fn fit_params(window: bool, mount: Option<&str>, had: bool) -> Option<Value> {
     let mut p = json!({ "window": window });
     if let Some(m) = mount {
         p["mount"] = json!(m);
     }
-    (window || mount.is_some()).then_some(p)
+    (window || mount.is_some() || had).then_some(p)
 }
 
 /// serve の `fit_check` の `checks` のうち、種類 kind（`waves`・`aperture`・`camera`）の合っていない物の注意

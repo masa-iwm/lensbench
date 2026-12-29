@@ -325,6 +325,7 @@ fn spot_unit(s: &System) -> String {
 fn field_unit(s: &System) -> String {
     match s.field_type {
         lensbench_core::system::FieldType::Angle => "deg".into(),
+        lensbench_core::system::FieldType::ObjH => "mm".into(),
         lensbench_core::system::FieldType::Solve(_) => String::new(),
         _ => s.image_unit().to_string(),
     }

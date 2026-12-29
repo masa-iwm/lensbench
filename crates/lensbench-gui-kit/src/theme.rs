@@ -129,6 +129,8 @@ pub fn apply(ctx: &egui::Context, look: &Look) {
     });
     let touch = ctx.input(|i| i.has_touch_screen());
     ctx.all_styles_mut(|s| {
+        // 選んだ行などへは 1 回で飛ぶ（egui の既定は 0.1〜0.3 秒かけて動き、選ぶたびに待たされる）
+        s.scroll_animation = egui::style::ScrollAnimation::none();
         s.spacing.item_spacing = egui::vec2(8.0, 6.0);
         // 表（egui_extras 0.38）のセルの余白。0.37 までは item_spacing をセルの間に空けていたので、その半分を余白にして
         // 行の間隔（行の高さ＋6）と列の間隔（＋8）を前と同じにする。表はどれも `edge_margin(false)` で外の縁の余白を
@@ -153,12 +155,31 @@ fn touch_id() -> egui::Id {
     egui::Id::unique("lensbench-touch-style")
 }
 
-/// 初めて触られたら（タッチの画面と分かったら）指の大きさの見た目に当て直す。毎フレーム呼ぶ
-pub fn follow_touch(ctx: &egui::Context, look: &Look) {
+/// 初めて触られたら（タッチの画面と分かったら）指の大きさの見た目に当て直し、候補の一覧（ComboBox）の高さを窓に
+/// 合わせる。毎フレーム呼ぶ
+pub fn follow_screen(ctx: &egui::Context, look: &Look) {
     let touch = ctx.input(|i| i.has_touch_screen());
     if touch && !ctx.data(|d| d.get_temp::<bool>(touch_id()).unwrap_or(false)) {
         apply(ctx, look);
     }
+    let s = ctx.global_style();
+    // 行の高さはフォントで変わる（Windows の日本語のフォントは、字の行が高い）
+    let font = egui::TextStyle::Button.resolve(&s);
+    let text = ctx.fonts_mut(|f| f.row_height(&font)) + 2.0 * s.spacing.button_padding.y;
+    let row = text.max(s.spacing.interact_size.y) + s.spacing.item_spacing.y;
+    let h = list_height(ctx.content_rect().height(), row);
+    if s.spacing.combo_height != h {
+        ctx.all_styles_mut(|s| s.spacing.combo_height = h);
+    }
+}
+
+/// 候補の一覧の高さ。egui の既定の 200 では 7 つ目が隠れる。窓の真ん中の欄から開いても上か下に収まり、浮かせた欄の
+/// 初めの高さ 400（`Spacing::default_area_size`）も超えない高さにする。入りきらないときに続きがあると分かるように、
+/// 一番下の行は半分だけ見せる
+fn list_height(window: f32, row: f32) -> f32 {
+    const FRAME: f32 = 16.0;
+    let room = ((window - row) / 2.0 - FRAME).clamp(200.0, 400.0 - FRAME);
+    ((room / row - 0.5).floor() + 0.5) * row
 }
 
 /// アクセント色
@@ -170,6 +191,20 @@ pub fn accent(look: &Look) -> Color32 {
 mod tests {
     use super::*;
     use crate::draw::rgba;
+
+    /// 候補の一覧は、窓の半分と 400 に収まり、一番下の行が半分だけ見える
+    #[test]
+    fn lists_show_half_of_the_last_row() {
+        for (window, row, rows) in [
+            (860.0, 28.0, 13.5),
+            (768.0, 28.0, 12.5),
+            (500.0, 28.0, 7.5),
+            (300.0, 28.0, 6.5),
+            (800.0, 40.0, 8.5),
+        ] {
+            assert_eq!(list_height(window, row), rows * row, "{window} {row}");
+        }
+    }
 
     /// 明るい配色でも、選んだ所の字とリンクの字は地との明るさの比が 4.5 以上（WCAG の本文の線。どのアクセント色でも）
     #[test]
