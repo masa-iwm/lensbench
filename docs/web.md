@@ -49,7 +49,7 @@ Chromium の端末の真似は倍率（devicePixelRatio）を canvas の大き�
 | iPhone 13 | 390 × 664 | 1 エリアずつ | 0.2 秒 | 1.5 秒 | スレッドあり |
 | iPad (gen 7) | 810 × 1080 | 1 エリアずつ | 0.2 秒 | 2.2 秒 | スレッドあり |
 
-配る大きさ（release の組み立て、wasm-opt 後）: 画面 24 MB、計算の 1 スレッドの版 16 MB、スレッドありの版 16 MB、日本語フォント 2.8 MB。
+配る大きさ（release の組み立て、wasm-opt 後）: 画面 24 MB、計算の 1 スレッドの版 30 MB（スレッドありの版は未計測で、同じ中身）、日本語フォント 2.8 MB。
 `PROFILE=ci` で組んだスレッドありの版は、計算の途中で落ちることがある（RuntimeError: unreachable。release では起きない）。
 Web 版の確かめは release で組む。
 スレッドありの版は共有メモリの上限を 4 GiB で作るので、予約できない端末（iOS で起きることがある）では

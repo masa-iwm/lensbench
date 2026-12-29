@@ -1,103 +1,202 @@
-//! 詳しい形（STEP の三角形化）が、truck の苦手な面で落ちたり止まったりしないこと
+//! 詳しい形（STEP の三角形化）が、面を欠かさず余らせず、壊れた STEP でも落ちたり止まったりしないこと
 #![cfg(all(feature = "mesh", not(lensbench_no_mesh)))]
 
-use truck_meshalgo::prelude::*;
-use truck_stepio::r#in::Table;
+use std::f64::consts::PI;
 
 /// 管（外の面が有理 B スプラインの円筒、内が円筒、両端が平面）と、半径 0.15 mm の半球
 const TUBE_BALL: &str = include_str!("data/tube_ball.stp");
 
-/// 三角形の細かさ（0.2 mm）より小さい球の面は、truck が「Tolerance is larger than the radius of sphere」で
-/// panic していた。球の面を除いて、ほかの形は描く
-#[test]
-fn sphere_smaller_than_the_tolerance_is_left_out() {
-    let d = lensbench_cad::detail::detail_of_step(TUBE_BALL, None, None).expect("三角形にできる");
-    // 管は全部残る（外径 5 mm。軸の向きは管の高さ 3.5 mm から、半球の残った平らな面 z = 10 mm まで）
-    let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
-    for p in d.tris.iter().flatten() {
-        for i in 0..3 {
-            lo[i] = lo[i].min(p[i]);
-            hi[i] = hi[i].max(p[i]);
-        }
-    }
-    let ext: Vec<f64> = (0..3).map(|i| hi[i] - lo[i]).collect();
-    let mut ext_sorted = ext.clone();
-    ext_sorted.sort_by(f64::total_cmp);
-    assert!((ext_sorted[0] - 5.0).abs() < 1e-6, "{ext:?}");
-    assert!((ext_sorted[1] - 5.0).abs() < 1e-6, "{ext:?}");
-    assert!((ext_sorted[2] - 10.0).abs() < 1e-6, "{ext:?}");
+type Tri = [[f64; 3]; 3];
+
+fn tris_of(text: &str) -> Vec<Tri> {
+    lensbench_cad::detail::detail_of_step(text, None, None)
+        .expect("三角形にできる")
+        .tris
 }
 
-/// 有理 B スプラインの面の分割は、範囲がノットから大きく外れると（周期の面の境の逆写像を取り違えたとき、
-/// 1e15 を超える範囲が来る）細かくなり続けて終わらなかった。分割の点の数に上限がある
-#[test]
-fn division_far_outside_the_knots_ends() {
-    let table = Table::from_step(TUBE_BALL).expect("truck が読める");
-    let mut n = 0;
-    for sh in table.shell.values() {
-        let cs = table.to_compressed_shell(sh).expect("殻");
-        for f in &cs.faces {
-            if !matches!(
-                f.surface,
-                truck_stepio::r#in::alias::Surface::NurbsSurface(_)
-            ) {
-                continue;
-            }
-            let (u, v) = f
-                .surface
-                .parameter_division(((-8.0, 2.75e15), (-1.0, 0.4)), 0.2);
-            assert!(u.len() * v.len() <= 1 << 16, "{} × {}", u.len(), v.len());
-            n += 1;
-        }
-    }
-    assert_eq!(n, 1);
+/// 三角形の面積の和
+fn area<'a>(tris: impl IntoIterator<Item = &'a Tri>) -> f64 {
+    (tris.into_iter())
+        .map(|[a, b, c]| {
+            let d = |p: &[f64; 3]| [p[0] - a[0], p[1] - a[1], p[2] - a[2]];
+            let (u, v) = (d(b), d(c));
+            let n = [
+                u[1] * v[2] - u[2] * v[1],
+                u[2] * v[0] - u[0] * v[2],
+                u[0] * v[1] - u[1] * v[0],
+            ];
+            n[0].hypot(n[1]).hypot(n[2]) / 2.0
+        })
+        .sum()
 }
 
-/// 壊れた STEP（ノットが並んでいない面・半径が桁外れの円）で truck が panic していた。panic した殻を除き、
-/// ほかの殻（半球の残りの平らな面）は描く
-#[test]
-fn panics_in_truck_drop_the_shell() {
-    let ball = |text: &str| {
-        let d = lensbench_cad::detail::detail_of_step(text, None, None)
-            .expect("半球の殻は三角形にできる");
-        let z: Vec<f64> = d.tris.iter().flatten().map(|p| p[2]).collect();
-        let (lo, hi) = (
-            z.iter().copied().fold(f64::INFINITY, f64::min),
-            z.iter().copied().fold(f64::NEG_INFINITY, f64::max),
-        );
-        assert!(lo > 9.0 && hi < 11.0, "管の殻が残った: z {lo}〜{hi}");
-    };
-    // 読み替えの unwrap（NotSortedVector）
-    let knots = TUBE_BALL.replace("(0.,4.,8.,12.,16.)", "(0.,8.,4.,12.,16.)");
-    assert_ne!(knots, TUBE_BALL);
-    ball(&knots);
-    // 円の分割の「tolerance must be no less than 1e-6」（許容差を半径で割る。rayon のスレッドで panic する）
-    let circle = TUBE_BALL.replace("#10=CIRCLE('',#9,2.5);", "#10=CIRCLE('',#9,1.E300);");
-    assert_ne!(circle, TUBE_BALL);
-    ball(&circle);
+/// 半球の側の殻の三角形か（管は高さ 3.5 mm まで、半球は z 9.85〜10.15 mm）。
+/// 管を光軸に沿って置くので、光軸の向きの座標で分ける
+fn of_ball(t: &Tri) -> bool {
+    t.iter().all(|p| p.iter().any(|x| x.abs() > 9.0))
 }
 
-/// 弦からの距離が有限でない曲線（座標が桁外れで 2 乗があふれる、NaN の点）は、曲線の分割が深さの上限（100）まで
-/// 全区間を割り続けて終わらなかった（点が 2^100）。距離が有限でなければ割らず、割る回数にも上限がある
+/// 有理 B スプラインの円筒・円筒・穴のある平面と、細かさ（0.2 mm）より小さい球の面が、どれも正しい面積で出る
 #[test]
-fn curve_division_with_non_finite_distance_ends() {
-    use truck_stepio::r#in::alias::{BSplineCurve, KnotVec};
-    let line = BSplineCurve::new(
-        KnotVec::bezier_knot(2),
-        vec![
-            Point3::new(0.0, 0.0, 0.0),
-            Point3::new(0.0, 1e300, 0.0),
-            Point3::new(1.0, 0.0, 0.0),
-        ],
+fn every_face_is_drawn_with_its_area() {
+    let tris = tris_of(TUBE_BALL);
+    let tube = 2.0 * PI * (2.5 + 1.5) * 3.5 + 2.0 * PI * (2.5f64.powi(2) - 1.5f64.powi(2));
+    let ball = 3.0 * PI * 0.15f64.powi(2);
+    let got = (
+        area(tris.iter().filter(|t| !of_ball(t))),
+        area(tris.iter().filter(|t| of_ball(t))),
     );
-    let (tx, rx) = std::sync::mpsc::channel();
-    std::thread::spawn(move || {
-        let _ = tx.send(line.parameter_division((0.0, 1.0), 0.2).0.len());
-    });
-    let n = rx
-        .recv_timeout(std::time::Duration::from_secs(60))
-        .expect("60 秒で分割が終わる");
-    assert!(n <= 1 << 12, "{n}");
+    // 円を折れ線にする分だけ小さい
+    assert!((0.96..1.0).contains(&(got.0 / tube)), "{got:?} {tube}");
+    assert!((0.8..1.0).contains(&(got.1 / ball)), "{got:?} {ball}");
+}
+
+/// 円筒の面の境が 2 つ・3 つ（両端の円と、横の四角い窓）あるとき、窓を塞がず、縁の外にも出ない。窓が面の継ぎ目
+/// （角度 0）をまたいでも同じ
+#[test]
+fn a_window_in_a_cylinder_stays_open() {
+    const R: f64 = 10.0;
+    const H: f64 = 20.0;
+    let circle = |id: u32, z: f64| {
+        format!(
+            "#{id}=CARTESIAN_POINT('',(0.,0.,{z:?}));\n#{}=AXIS2_PLACEMENT_3D('',#{id},#2,#3);\n#{}=CIRCLE('',#{},{R:?});\n",
+            id + 1,
+            id + 2,
+            id + 1
+        )
+    };
+    let vertex = |id: u32, a: f64, z: f64| {
+        format!(
+            "#{id}=CARTESIAN_POINT('',({:?},{:?},{z:?}));\n#{}=VERTEX_POINT('',#{id});\n",
+            R * a.cos(),
+            R * a.sin(),
+            id + 1
+        )
+    };
+    let step = |window: Option<(f64, f64)>| {
+        let mut t = String::from(
+            "ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION((''),'2;1');\nFILE_NAME('','',(''),(''),'','','');\n\
+FILE_SCHEMA(('AUTOMOTIVE_DESIGN'));\nENDSEC;\nDATA;\n#1=CARTESIAN_POINT('',(0.,0.,0.));\n\
+#2=DIRECTION('',(0.,0.,1.));\n#3=DIRECTION('',(1.,0.,0.));\n#4=AXIS2_PLACEMENT_3D('',#1,#2,#3);\n",
+        );
+        t += &(circle(10, 0.0) + &circle(20, H));
+        t += &(vertex(30, 0.0, 0.0) + &vertex(32, 0.0, H));
+        t += "#40=EDGE_CURVE('',#31,#31,#12,.T.);\n#41=EDGE_CURVE('',#33,#33,#22,.T.);\n\
+#42=ORIENTED_EDGE('',*,*,#40,.T.);\n#43=ORIENTED_EDGE('',*,*,#41,.F.);\n#44=EDGE_LOOP('',(#42));\n\
+#45=EDGE_LOOP('',(#43));\n#46=FACE_BOUND('',#44,.T.);\n#47=FACE_BOUND('',#45,.T.);\n\
+#48=CYLINDRICAL_SURFACE('',#4,10.);\n";
+        let mut bounds = "#46,#47";
+        if let Some((a, b)) = window {
+            // 窓の角（下の 2 つと上の 2 つ）と、下と上の弧・左右の線
+            t += &(circle(50, 5.0) + &circle(60, 12.0));
+            t += &(vertex(70, a, 5.0) + &vertex(72, b, 5.0));
+            t += &(vertex(74, b, 12.0) + &vertex(76, a, 12.0));
+            t += "#80=VECTOR('',#2,1.);\n#81=LINE('',#70,#80);\n#82=LINE('',#72,#80);\n\
+#83=EDGE_CURVE('',#71,#73,#52,.T.);\n#84=EDGE_CURVE('',#73,#75,#82,.T.);\n\
+#85=EDGE_CURVE('',#77,#75,#62,.T.);\n#86=EDGE_CURVE('',#71,#77,#81,.T.);\n\
+#87=ORIENTED_EDGE('',*,*,#86,.T.);\n#88=ORIENTED_EDGE('',*,*,#85,.T.);\n\
+#89=ORIENTED_EDGE('',*,*,#84,.F.);\n#90=ORIENTED_EDGE('',*,*,#83,.F.);\n\
+#91=EDGE_LOOP('',(#87,#88,#89,#90));\n#92=FACE_BOUND('',#91,.T.);\n";
+            bounds = "#46,#47,#92";
+        }
+        t + &format!(
+            "#100=ADVANCED_FACE('',({bounds}),#48,.F.);\n#101=OPEN_SHELL('',(#100));\n\
+#102=SHELL_BASED_SURFACE_MODEL('',(#101));\nENDSEC;\nEND-ISO-10303-21;\n"
+        )
+    };
+    let whole = 2.0 * PI * R * H;
+    for (window, want) in [
+        (None, whole),
+        (Some((1.0, 2.5)), whole - 1.5 * R * 7.0),
+        (Some((-0.6, 0.9)), whole - 1.5 * R * 7.0),
+        (Some((2.6, 4.1)), whole - 1.5 * R * 7.0),
+    ] {
+        let got = area(&tris_of(&step(window)));
+        assert!((got / want - 1.0).abs() < 0.02, "{window:?}: {got} {want}");
+    }
+}
+
+/// 壊れた STEP（ノットが並んでいない面・半径が桁外れの円・桁外れの制御点）でも終わり、壊れていない半球の殻は全部描く
+#[test]
+fn a_broken_shell_leaves_the_others() {
+    let ball = area(tris_of(TUBE_BALL).iter().filter(|t| of_ball(t)));
+    for (from, to) in [
+        ("(0.,4.,8.,12.,16.)", "(0.,8.,4.,12.,16.)"),
+        ("#10=CIRCLE('',#9,2.5);", "#10=CIRCLE('',#9,1.E300);"),
+        ("(-2.5,2.5,0.0)", "(-2.5,1.E300,0.0)"),
+    ] {
+        let text = TUBE_BALL.replace(from, to);
+        assert_ne!(text, TUBE_BALL);
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || tx.send(tris_of(&text)));
+        let tris = rx
+            .recv_timeout(std::time::Duration::from_secs(60))
+            .expect("60 秒で終わる");
+        let got = area(tris.iter().filter(|t| of_ball(t)));
+        assert!((got / ball - 1.0).abs() < 1e-9, "{to}: {got} {ball}");
+    }
+}
+
+/// 参照の切れた面と、境の中身が空の面だけが抜け、同じ殻のほかの面は残る
+#[test]
+fn a_face_with_a_broken_reference_leaves_its_shell() {
+    let whole = area(tris_of(TUBE_BALL).iter().filter(|t| !of_ball(t)));
+    let cap = PI * (2.5f64.powi(2) - 1.5f64.powi(2));
+    for (from, to) in [
+        ("#181=PLANE('',#6)", "#181=PLANE('',#9999)"),
+        ("#183=EDGE_LOOP('',(#182))", "#183=EDGE_LOOP('',())"),
+    ] {
+        let text = TUBE_BALL.replace(from, to);
+        assert_ne!(text, TUBE_BALL);
+        let lost = whole - area(tris_of(&text).iter().filter(|t| !of_ball(t)));
+        assert!((lost / cap - 1.0).abs() < 0.05, "{to}: {lost} {cap}");
+    }
+}
+
+/// 読めない殻が 1 つあると殻を 1 つずつ読み直す。その時間は殻の数に比例する（2 乗だと 200 個で十数秒掛かった）
+#[test]
+fn rereading_shells_takes_a_linear_time() {
+    let (head, rest) = TUBE_BALL.split_once("DATA;\n").unwrap();
+    let (data, _) = rest.split_once("ENDSEC;").unwrap();
+    // `copies` 組の管と半球。最後の組は、haecceity の読めない曲面があり、まとめては読めない
+    let text = |copies: usize| {
+        let mut t = format!("{head}DATA;\n");
+        for k in 0..copies {
+            let part = data.split('#').enumerate().map(|(i, s)| {
+                let n = s.find(|c: char| !c.is_ascii_digit()).unwrap_or(s.len());
+                match s[..n].parse::<usize>() {
+                    Ok(id) if i > 0 => format!("#{}{}", id + 1000 * k, &s[n..]),
+                    _ => s.to_string(),
+                }
+            });
+            let part: String = part.collect();
+            t += &if k + 1 == copies {
+                part.replace(
+                    "=PLANE('',",
+                    "=RECTANGULAR_TRIMMED_SURFACE('',#1,0.,1.,0.,1.,.T.,.T.);\n#999999=PLANE('',",
+                )
+            } else {
+                part
+            };
+        }
+        t + "ENDSEC;\nEND-ISO-10303-21;\n"
+    };
+    let time = |copies: usize| {
+        let t = text(copies);
+        let start = std::time::Instant::now();
+        let n = tris_of(&t).len();
+        (start.elapsed().as_secs_f64(), n)
+    };
+    let one = tris_of(TUBE_BALL).len();
+    time(5);
+    let (small, large) = (time(20), time(160));
+    // 読めない組のほかは全部出る
+    assert!(
+        small.1 >= 19 * one && large.1 >= 159 * one,
+        "{small:?} {large:?} {one}"
+    );
+    // 8 倍の殻。比例なら 8 倍、2 乗なら 64 倍
+    assert!(large.0 < 24.0 * small.0, "{small:?} {large:?}");
 }
 
 /// 三角形と、書き出す STEP に写した実体

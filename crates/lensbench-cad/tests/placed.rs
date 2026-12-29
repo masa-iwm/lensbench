@@ -90,8 +90,8 @@ fn folding_mount_is_drawn_on_the_two_axes_of_the_system() {
         assert_eq!(mech.len(), 1, "出る側の簡易外形は描かない");
         let m = mech[0];
         assert_eq!(m.name, "FM");
-        // 本体 202 と環 140。面の切り抜き方を変えたら数は変わる
-        assert_eq!(m.tris.len(), 342, "reversed {reversed}");
+        // 本体と環の合計。面の切り抜き方を変えたら数は変わる
+        assert_eq!(m.tris.len(), 518, "reversed {reversed}");
 
         for r in [port(m, 2, entrance, o), port(m, 1, exit, o)] {
             assert!(r.len() > 8, "reversed {reversed}: {r:?}");

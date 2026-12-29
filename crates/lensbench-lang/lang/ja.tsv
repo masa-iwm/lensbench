@@ -1964,7 +1964,7 @@ the store's coating {name} doesn't match the index ({key})	保管場所のコー
 the model of coating {name} can't be fetched: {e}	コーティング {name} のモデルを取れません: {e}
 no index {INDEX} in {}	{} に目録 {INDEX} がありません
 the STEP can't be measured: {e}	STEP を測れません: {e}
-the STEP can't be read (truck)	STEP を読めません（truck）
+the STEP can't be read (haecceity)	STEP を読めません（haecceity）
 the STEP can't be triangulated	STEP を三角形にできません
 the STEP of {name} is not in mm; lengths in these entities may be left unscaled: {types}	{name} の STEP は mm でなく、次の実体の長さは mm に直っていないかもしれません: {types}
 the gzip content is too large	gzip の中身が大きすぎます

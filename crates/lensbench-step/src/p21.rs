@@ -1,5 +1,5 @@
 //! ISO 10303-21（STEP の文字の形）の読み手。品の寸法の測り（[`crate::geom`]）と、書き出す STEP への写し
-//! （lensbench-export の `step_embed`）が同じ表を使う（以前は読み手が 2 つあった。三角形にするのは truck）。
+//! （lensbench-export の `step_embed`）が同じ表を使う（三角形にするのは haecceity）。
 //!
 //! - 注釈 `/* … */` と文字 `'…'`（`''` は引用符 1 つ）の中は読まない（注釈の中の `#5=…` で実体を上書きしない、
 //!   文字の中の `;`・`#`・括弧を数えない）
@@ -192,24 +192,123 @@ impl StepFile {
             .unwrap_or(id)
     }
 
-    /// ほかの読み手（truck）に渡す STEP の文字。truck の読めない書き方を避ける: 文字の中身（`''` で書いた引用符で全体を
-    /// 読めなくなる）と元の HEADER は持たず、名前の `$` は `''` に書き、空の並び `()` を持つ実体（境の無い面 = 球の
-    /// 全体など）は書かない（参照だけが残る面は truck が飛ばす）
-    pub fn to_text(&self) -> String {
+    /// 殻 `shells`（[`StepFile::base_shell`] の番号）だけを並べた 1 つの面のモデルの STEP の文字（詳しい形を三角形に
+    /// する haecceity に渡す。実体の番号は元のまま、長さの単位も元のまま、角度は rad）。元の HEADER・製品・置き方は
+    /// 持たない。文字の中身は捨て、名前の `$` は `''` に書く。空の並び `()` を持つ実体（境の無い面 = 球の全体など）と、
+    /// それか無い番号に参照でたどり着く実体は書かず、殻の面の並びからも除く（1 つでも読めない面があると、
+    /// ファイルごと断られる）
+    pub fn shells_text(&self, shells: &[u64]) -> String {
         let mut s = String::from(
             "ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION((''),'2;1');\nFILE_NAME('','',(''),(''),'','','');\n\
              FILE_SCHEMA(('AUTOMOTIVE_DESIGN'));\nENDSEC;\nDATA;\n",
         );
-        for id in self.ids() {
-            if let Some(b) = plain(&self.ents[&id].body) {
-                s += &format!("#{id}={b};\n");
+        let list = |ids: &[u64]| {
+            let v: Vec<String> = ids.iter().map(|id| format!("#{id}")).collect();
+            v.join(",")
+        };
+        let mut plains: HashMap<u64, String> = HashMap::with_capacity(self.ents.len());
+        // 書けない番号と、番号 → それを参照する実体（殻は、残る面だけで下に書き直すので入れない）
+        let mut broken: Vec<u64> = Vec::new();
+        let mut users: HashMap<u64, Vec<u64>> = HashMap::new();
+        for (id, e) in &self.ents {
+            let Some(b) = plain(&e.body) else {
+                broken.push(*id);
+                continue;
+            };
+            if !shells.contains(id) {
+                for r in refs(&b) {
+                    users.entry(r).or_default().push(*id);
+                }
             }
+            plains.insert(*id, b);
+        }
+        broken.extend(users.keys().filter(|r| !self.contains(**r)));
+        while let Some(id) = broken.pop() {
+            plains.remove(&id);
+            broken.extend(users.remove(&id).into_iter().flatten());
+        }
+        let mut kept = Vec::new();
+        for &id in shells {
+            let faces: Vec<u64> = self
+                .shell_faces(id)
+                .into_iter()
+                .filter(|f| plains.contains_key(f))
+                .collect();
+            if faces.is_empty() {
+                continue;
+            }
+            let open = self
+                .parts(id)
+                .is_some_and(|ps| ps.iter().any(|(n, _)| n == "OPEN_SHELL"));
+            let name = if open { "OPEN_SHELL" } else { "CLOSED_SHELL" };
+            plains.insert(id, format!("{name}('',({}))", list(&faces)));
+            kept.push(id);
+        }
+        let mut ids: Vec<u64> = plains.keys().copied().collect();
+        ids.sort_unstable();
+        for id in &ids {
+            s += &format!("#{id}={};\n", plains[id]);
+        }
+        // 足す実体の番号: 続けて空いている最初の所（番号は u64 の最大まであり得る）
+        const EXTRA: usize = 17;
+        let mut n = 1u64;
+        for &id in &ids {
+            if id.saturating_sub(n) >= EXTRA as u64 {
+                break;
+            }
+            n = n.max(id.saturating_add(1));
+        }
+        let r = |k: u64| format!("#{}", n + k);
+        let unit = if self.unit_mm == 1.0 {
+            "(LENGTH_UNIT()NAMED_UNIT(*)SI_UNIT(.MILLI.,.METRE.))".to_string()
+        } else {
+            format!(
+                "(CONVERSION_BASED_UNIT('',{})LENGTH_UNIT()NAMED_UNIT({}))",
+                r(1),
+                r(2)
+            )
+        };
+        let extra: [String; EXTRA] = [
+            "(LENGTH_UNIT()NAMED_UNIT(*)SI_UNIT(.MILLI.,.METRE.))".to_string(),
+            format!("LENGTH_MEASURE_WITH_UNIT(LENGTH_MEASURE({:?}),{})", self.unit_mm, r(0)),
+            "DIMENSIONAL_EXPONENTS(1.,0.,0.,0.,0.,0.,0.)".into(),
+            unit,
+            "(NAMED_UNIT(*)PLANE_ANGLE_UNIT()SI_UNIT($,.RADIAN.))".into(),
+            "(NAMED_UNIT(*)SI_UNIT($,.STERADIAN.)SOLID_ANGLE_UNIT())".into(),
+            format!(
+                "(GEOMETRIC_REPRESENTATION_CONTEXT(3)GLOBAL_UNIT_ASSIGNED_CONTEXT(({},{},{}))REPRESENTATION_CONTEXT('',''))",
+                r(3), r(4), r(5)
+            ),
+            format!("SHELL_BASED_SURFACE_MODEL('',({}))", list(&kept)),
+            format!("MANIFOLD_SURFACE_SHAPE_REPRESENTATION('',({}),{})", r(7), r(6)),
+            "APPLICATION_CONTEXT('')".into(),
+            format!("PRODUCT_CONTEXT('',{},'mechanical')", r(9)),
+            format!("PRODUCT('','','',({}))", r(10)),
+            format!("PRODUCT_DEFINITION_FORMATION('','',{})", r(11)),
+            format!("PRODUCT_DEFINITION_CONTEXT('',{},'design')", r(9)),
+            format!("PRODUCT_DEFINITION('','',{},{})", r(12), r(13)),
+            format!("PRODUCT_DEFINITION_SHAPE('','',{})", r(14)),
+            format!("SHAPE_DEFINITION_REPRESENTATION({},{})", r(15), r(8)),
+        ];
+        for (k, b) in (0..).zip(&extra) {
+            s += &format!("{}={b};\n", r(k));
         }
         s + "ENDSEC;\nEND-ISO-10303-21;\n"
     }
+
+    /// 殻の実体 `id` の面の番号（書いてある順）
+    pub fn shell_faces(&self, id: u64) -> Vec<u64> {
+        self.parts(id)
+            .into_iter()
+            .flatten()
+            .flat_map(|(_, args)| args.iter().filter_map(Arg::list))
+            .flatten()
+            .filter_map(Arg::r)
+            .collect()
+    }
 }
 
-/// [`StepFile::to_text`] の本体: 文字の中身を捨て、型の名前のすぐ後の `$`（幾何と位相の実体では名前）を `''` に。
+/// [`StepFile::shells_text`] の実体の本体: 文字の中身を捨て、型の名前のすぐ後の `$`（幾何と位相の実体では名前）を `''` に。
 /// 空の並びを持てば None
 fn plain(body: &str) -> Option<String> {
     let mut out: Vec<u8> = Vec::with_capacity(body.len());
@@ -729,6 +828,32 @@ mod tests {
         // 辿れる実体だけ
         let sub = f.subset([3]);
         assert!(sub.contains(1) && sub.contains(3) && !sub.contains(2));
+    }
+
+    /// 無い番号・空の並びにたどり着く面だけを殻から除き、循環する参照でも終わる。足す実体の番号はあふれず、重ならない
+    #[test]
+    fn shells_text_leaves_out_faces_that_cannot_be_read() {
+        let big = u64::MAX;
+        let t = format!(
+            "DATA;\n#1=CLOSED_SHELL('',(#2,#3,#4,#5));\n#2=ADVANCED_FACE('',(#6),#7,.T.);\n\
+             #3=ADVANCED_FACE('',(#8),#7,.T.);\n#4=ADVANCED_FACE('',(#6),#99,.T.);\n\
+             #5=ADVANCED_FACE('',(#10),#7,.T.);\n#6=FACE_BOUND('',#{big},.T.);\n#7=PLANE('',#7);\n\
+             #8=FACE_BOUND('',#9,.T.);\n#9=EDGE_LOOP('',());\n#10=FACE_BOUND('',#11,.T.);\n\
+             #11=EDGE_LOOP('',(#12));\n#12=ORIENTED_EDGE('',*,*,#98,.T.);\n\
+             #{big}=EDGE_LOOP('',(#7));\nENDSEC;\n"
+        );
+        let f = StepFile::parse(&t).unwrap();
+        let out = StepFile::parse(&f.shells_text(&[1])).unwrap();
+        assert_eq!(out.shell_faces(1), [2]);
+        assert!([3, 4, 5, 8, 9, 10, 11, 12].iter().all(|id| {
+            // 番号の空いた所には、足した実体が入ることがある
+            out.get(*id)
+                .is_none_or(|e| e.body != f.get(*id).unwrap().body)
+        }));
+        assert_eq!(out.len(), 5 + 17);
+        for (id, e) in &out.ents {
+            assert!(refs(&e.body).iter().all(|r| out.contains(*r)), "#{id}");
+        }
     }
 
     /// 深い括弧の入れ子でスタックがあふれず、注釈の中の実体（#5 の上書き）を読まない。文字の中の注釈・;・# は文字

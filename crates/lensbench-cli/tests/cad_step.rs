@@ -274,7 +274,7 @@ fn detail_is_drawn(dir: &std::path::Path, cat: &std::path::Path, cache: &std::pa
     // 詳しい形を選ばなければ簡易外形
     let st0 = String::from_utf8(layout("s.step", false)).unwrap();
     assert!(!st0.contains("detail") && st0.contains("MANIFOLD_SOLID_BREP('a 1'"));
-    // truck を組まないビルド（--cfg lensbench_no_mesh、試験だけのビルド）には詳しい形が無い
+    // haecceity を組まないビルド（--cfg lensbench_no_mesh、試験だけのビルド）には詳しい形が無い
     if cfg!(lensbench_no_mesh) {
         return;
     }

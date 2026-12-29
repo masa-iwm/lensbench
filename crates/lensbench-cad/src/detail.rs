@@ -34,22 +34,18 @@ pub fn hold_of(item: &UserItem) -> Option<f64> {
 }
 
 #[cfg(all(feature = "mesh", not(lensbench_no_mesh)))]
-/// 詳しい形の三角形の細かさ [mm]（面からのずれの許し）
-const DETAIL_TOL_MM: f64 = 0.2;
+/// 詳しい形の三角形の細かさ: 面からのずれの許し [mm] と、隣り合う三角形の向きの差の許し [rad]
+const DETAIL_TOL: (f64, f64) = (0.2, 0.5);
 
+#[cfg(all(feature = "mesh", not(lensbench_no_mesh)))]
 /// STEP の文字を部品の座標の三角形にする（[`step::shell_poses`] の置き方で、殻ごとに三角形にして置く。光軸を折る部品
 /// `fold` は [`step::fold_shell_poses`] の置き方で、保持径 `hold` が要る）。
-/// 三角形にできなかった面と、殻の辺の箱から 1% を超えて外れる面（境の読めなかった面）と、三角形の細かさより小さい球の面は除く。
-/// 壊れた STEP では truck が panic することがある（ノットの並び・許容差の検査の unwrap など）。読む所の panic は Err に、
-/// 殻を三角形にする所の panic はその殻を除くだけにする（[`no_panic`]。panic=abort の Web 版では受けられない）
-#[cfg(all(feature = "mesh", not(lensbench_no_mesh)))]
+/// 三角形にできなかった面は除く。読めない殻があれば、殻を 1 つずつ読み直して、その殻だけを除く
 pub fn detail_of_step(
     text: &str,
     hold: Option<f64>,
     fold: Option<lensbench_export::detail::Fold>,
 ) -> lensbench_core::Result<lensbench_export::detail::Detail> {
-    use truck_meshalgo::prelude::*;
-    use truck_stepio::r#in::Table;
     // 文字は 1 回だけ読み、置き方・単位・書き出しへの写しが同じ表を使う
     let file = step::StepFile::parse(text)?;
     // 光軸を折る部品は、系に置いた入る側の部品の座標に置く（保持する素子の径が要る）
@@ -66,103 +62,84 @@ pub fn detail_of_step(
         (Some(_), None) => return Err("a folding part needs the held element's diameter".into()),
         (None, _) => step::shell_poses(&file, hold)?,
     };
-    let all_poses = poses.clone();
-    let upper_unit = file.unit_mm();
-    // 殻から辿れる実体だけを、truck の読める形に書き直して渡す
-    let file = file.subset(all_poses.iter().map(|p| p.0));
-    let table = no_panic(|| Table::from_step(&file.to_text()))
-        .flatten()
-        .ok_or("the STEP can't be read (truck)")?;
-    let tol = DETAIL_TOL_MM / upper_unit;
-    let mut meshed: std::collections::HashMap<u64, Vec<[[f64; 3]; 3]>> = Default::default();
-    let mut tris = Vec::new();
-    for (shell, m) in poses {
-        if let std::collections::hash_map::Entry::Vacant(slot) = meshed.entry(shell) {
-            let Some(sh) = table.shell.get(&file.base_shell(shell)) else {
-                continue;
-            };
-            let Some(ms) = no_panic(|| {
-                let mut cs = table.to_compressed_shell(sh).ok()?;
-                // 許容差より小さい球の面は三角形にできない（truck が panic する）ので除く。描いても見えない大きさ
-                cs.faces
-                    .retain(|f| sphere_radius(&f.surface).is_none_or(|r| r.is_finite() && r > tol));
-                Some(cs.robust_triangulation(tol))
-            })
-            .flatten() else {
-                // 同じ殻を別の置き方で使うとき、同じ panic を繰り返さないよう空で覚える
-                slot.insert(Vec::new());
-                continue;
-            };
-            let mut bb = BoundingBox::<Point3>::new();
-            for e in &ms.edges {
-                e.curve.iter().for_each(|p| bb.push(*p));
-            }
-            let d = bb.diameter() * 0.01;
-            let (lo, hi) = (bb.min(), bb.max());
-            let mut v = Vec::new();
-            for f in &ms.faces {
-                let Some(poly) = &f.surface else { continue };
-                let ps = poly.positions();
-                if ps
-                    .iter()
-                    .any(|p| (0..3).any(|i| p[i] < lo[i] - d || p[i] > hi[i] + d))
-                {
-                    continue;
-                }
-                for t in poly.faces().triangle_iter() {
-                    let q = |k: usize| {
-                        let p = ps[t[k].pos];
-                        [p[0], p[1], p[2]]
-                    };
-                    v.push([q(0), q(1), q(2)]);
-                }
-            }
-            slot.insert(v);
+    // 殻から辿れる実体だけを持つ（三角形化と、書き出しへの写しに使う）
+    let file = file.subset(poses.iter().map(|p| p.0));
+    let mut shells: Vec<u64> = Vec::new();
+    for (shell, _) in &poses {
+        let base = file.base_shell(*shell);
+        if !shells.contains(&base) {
+            shells.push(base);
         }
-        let apply = |p: [f64; 3]| {
-            let mut q = [0.0; 3];
-            for (i, r) in m.iter().enumerate() {
-                q[i] = r[0] * p[0] + r[1] * p[1] + r[2] * p[2] + r[3];
-            }
-            q
+    }
+    let meshed = match mesh_shells(&file, &shells) {
+        Some(m) => m,
+        // 殻から辿れる実体だけを渡す（毎回ファイルの全部を読むと、殻の数の 2 乗の時間になる）
+        None if shells.len() > 1 => (shells.iter())
+            .flat_map(|s| {
+                mesh_shells(&file.subset([*s]), &[*s]).unwrap_or_else(|| vec![Vec::new()])
+            })
+            .collect(),
+        None => return Err("the STEP can't be read (haecceity)".into()),
+    };
+    let mut tris = Vec::new();
+    for (shell, m) in &poses {
+        let base = file.base_shell(*shell);
+        let Some(k) = shells.iter().position(|s| *s == base) else {
+            continue;
         };
-        tris.extend(meshed[&shell].iter().map(|t| t.map(apply)));
+        let apply = |p: [f64; 3]| m.map(|r| r[0] * p[0] + r[1] * p[1] + r[2] * p[2] + r[3]);
+        tris.extend(meshed[k].iter().map(|t| t.map(apply)));
     }
     if tris.is_empty() {
         return Err("the STEP can't be triangulated".into());
     }
+    let unit_mm = file.unit_mm();
     Ok(lensbench_export::detail::Detail {
         tris,
         step: Some(lensbench_export::step_embed::StepSource {
             file: std::sync::Arc::new(file),
-            unit_mm: upper_unit,
-            shells: all_poses,
+            unit_mm,
+            shells: poses,
         }),
     })
 }
 
-/// f の panic を None にする（truck の中の panic。panic の hook は動くので、GUI の crash.log には残る）
 #[cfg(all(feature = "mesh", not(lensbench_no_mesh)))]
-fn no_panic<T>(f: impl FnOnce() -> T) -> Option<T> {
-    std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).ok()
-}
+/// 殻ごとの三角形（座標はファイルの単位）
+type ShellTris = Vec<Vec<[[f64; 3]; 3]>>;
 
-/// 球の面の半径（面の置き方の倍率を掛けた、ファイルの単位の値）。球でなければ None。
-/// truck は球を「許容差 / 倍率 < 半径」でしか分割できない。倍率は置き方の行列の 3 行 3 列の行列式の 3 乗根で
-/// 小さめに見積もる（truck の倍率は Iwasawa 分解の対角の最大で、これより小さくない）
 #[cfg(all(feature = "mesh", not(lensbench_no_mesh)))]
-fn sphere_radius(s: &truck_stepio::r#in::alias::Surface) -> Option<f64> {
-    use truck_meshalgo::prelude::*;
-    use truck_stepio::r#in::alias::{ElementarySurface, Surface};
-    let Surface::ElementarySurface(e) = s else {
-        return None;
-    };
-    let ElementarySurface::Sphere(p) = &**e else {
-        return None;
-    };
-    let m = p.transform();
-    let det = Matrix3::from_cols(m.x.truncate(), m.y.truncate(), m.z.truncate()).determinant();
-    Some(p.entity().0.radius() * det.abs().cbrt() / m.w.w.abs())
+/// 殻 `shells` をまとめて三角形にする。どれかが読めなければ None。haecceity は壊れた STEP も誤りで断る作りだが、
+/// 万一の panic も None にする（panic の hook は動くので、GUI の crash.log には残る。panic=abort の Web 版では受けられない）
+fn mesh_shells(file: &step::StepFile, shells: &[u64]) -> Option<ShellTris> {
+    std::panic::catch_unwind(|| {
+        let part = haecceity::step::read_step_owned(file.shells_text(shells).into_bytes()).ok()?;
+        // 面の番号 → その面を持つ殻（同じ面を持つ殻が 2 つあれば、読んだ面も 2 つある。順に当てる）
+        let mut owners: std::collections::HashMap<u64, Vec<usize>> = Default::default();
+        for (k, s) in shells.iter().enumerate().rev() {
+            for f in file.shell_faces(*s) {
+                owners.entry(f).or_default().push(k);
+            }
+        }
+        let mut out = vec![Vec::new(); shells.len()];
+        let (tol, angle) = DETAIL_TOL;
+        for (i, mesh) in part.mesh_for_display(tol, angle).into_iter().enumerate() {
+            let owner = part
+                .face_source(i)
+                .and_then(|s| owners.get_mut(&s.entity))
+                .and_then(Vec::pop);
+            let (Ok(mesh), Some(k)) = (mesh, owner) else {
+                continue;
+            };
+            // haecceity の座標は mm
+            let points: Vec<[f64; 3]> =
+                (mesh.points.iter().map(|p| p.map(|x| x / file.unit_mm()))).collect();
+            out[k].extend(mesh.triangles.iter().map(|t| t.map(|v| points[v])));
+        }
+        Some(out)
+    })
+    .ok()
+    .flatten()
 }
 
 #[cfg(all(feature = "mesh", not(lensbench_no_mesh)))]

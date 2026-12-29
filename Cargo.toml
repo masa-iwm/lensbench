@@ -1,7 +1,7 @@
 [workspace]
 resolver = "2"
 members = ["crates/lensbench-core", "crates/lensbench-gpu", "crates/lensbench-lang", "crates/lensbench-runs", "crates/lensbench-formats", "crates/lensbench-optim", "crates/lensbench-analysis", "crates/lensbench-project", "crates/lensbench-nsc", "crates/lensbench-step", "crates/lensbench-catalog", "crates/lensbench-design", "crates/lensbench-verify", "crates/lensbench-export", "crates/lensbench-cad", "crates/lensbench-engine", "crates/lensbench-cli", "crates/lensbench-docedit", "crates/lensbench-draw", "crates/lensbench-gui-base", "crates/lensbench-gui-model", "crates/lensbench-gui-run", "crates/lensbench-browser", "crates/lensbench-gui-kit", "crates/lensbench-gui", "crates/lensbench-web", "crates/lensbench-py", "crates/lensbench-sdk"]
-exclude = ["third_party/winit", "third_party/branches", "third_party/truck-geotrait"]
+exclude = ["third_party/winit"]
 
 [workspace.package]
 version = "0.32.0-dev"
@@ -13,7 +13,7 @@ rust-version = "1.100"
 
 # ワークスペース共通の lint（各クレートは [lints] workspace = true）。clippy の -D warnings は CI のコマンドライン
 [workspace.lints.rust]
-# truck（STEP の三角形化）を組まない印（RUSTFLAGS="--cfg lensbench_no_mesh"。lensbench-cad）
+# haecceity（STEP の三角形化）を組まない印（RUSTFLAGS="--cfg lensbench_no_mesh"。lensbench-cad）
 unexpected_cfgs = { level = "warn", check-cfg = ["cfg(lensbench_no_mesh)"] }
 # 外から使えない pub を見つける（クレートを足しても漏れないよう、クレートの根でなくここに置く）
 unreachable_pub = "warn"
@@ -49,7 +49,3 @@ overflow-checks = true
 # Windows で拡大率の違うモニターの間を引きずると窓の大きさが飛ぶ winit 0.30 の不具合を直した版（third_party/winit/LENSBENCH.md）
 [patch.crates-io]
 winit = { path = "third_party/winit" }
-# nightly で止まる branches 0.3（truck → rclite が使う）の build.rs を外した版（third_party/branches/LENSBENCH.md）
-branches = { path = "third_party/branches" }
-# 曲面の分割が終わらないことのある truck-geotrait 0.4 に上限を入れた版（third_party/truck-geotrait/LENSBENCH.md）
-truck-geotrait = { path = "third_party/truck-geotrait" }

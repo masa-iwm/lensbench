@@ -12,9 +12,9 @@ workspace = true
 
 [features]
 default = ["mesh"]
-# STEP を表示用の三角形にする（truck）。外すとビルドが軽くなる（詳しい形は描かない）。
-# feature を変えずに truck を省くときは RUSTFLAGS="--cfg lensbench_no_mesh"（試験・検査だけのビルド向け）
-mesh = ["dep:truck-stepio", "dep:truck-meshalgo"]
+# STEP を表示用の三角形にする（haecceity）。外すとビルドが軽くなる（詳しい形は描かない）。
+# feature を変えずに haecceity を省くときは RUSTFLAGS="--cfg lensbench_no_mesh"（試験・検査だけのビルド向け）
+mesh = ["dep:haecceity"]
 
 [dependencies]
 lensbench-core = { path = "../lensbench-core" }
@@ -28,9 +28,8 @@ web-time = "1"
 
 # 取った STEP を読んで三角形にする（Web 版でも）。--cfg lensbench_no_mesh では組まない
 [target.'cfg(not(lensbench_no_mesh))'.dependencies]
-truck-stepio = { version = "0.3", optional = true }
-# vtk（vtkio、将来のコンパイラで通らない nom 3・quick-xml 0.22 を引く）は使わないので外す
-truck-meshalgo = { version = "0.4", optional = true, default-features = false, features = ["tessellation"] }
+# 公開の fork（面積の無い穴で面を断らない・大きな縁で終わらない所を直した版。上流 pzfreo/quiddity に入ったら crates.io の版に戻す）
+haecceity = { git = "https://github.com/masa-iwm/quiddity", rev = "4c2985655e1866a1329f3adc6e17354287621a7c", optional = true, default-features = false }
 
 # wasm（Web 版）では使えないのでネイティブだけ
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
