@@ -346,12 +346,6 @@ impl System {
 
     /// 座標ブレークや面の傾き偏心が面を軸から動かしていなければ true
     pub fn symmetric(&self) -> bool {
-        self.symmetric_opts(true)
-    }
-
-    /// [`System::symmetric`]。freeform が false なら Zernike・Grid Sag の面を見ない（OpticStudio の自動の
-    /// 半直径の光線の取り方は、これらの面があっても回転対称の系と同じ）
-    pub(crate) fn symmetric_opts(&self, freeform: bool) -> bool {
         for d in &self.surfaces {
             if d.ignore {
                 continue;
@@ -364,7 +358,7 @@ impl System {
             }
             // Zernike・Grid Sag・Odd Asphere・Tilted・Irregular の面は回転対称とみない（瞳は実光線で求める。OpticStudio と
             // 同じ。自作の系で、近軸の瞳にすると EXPD・OPDC の OpticStudio との差が大きくなった）
-            if freeform && d.shape().is_freeform() {
+            if d.shape().is_freeform() {
                 return false;
             }
             // GRIN の公差の項・Gradient 9 の形の傾き

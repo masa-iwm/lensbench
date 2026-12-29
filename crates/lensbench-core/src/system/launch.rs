@@ -880,6 +880,72 @@ impl System {
         )
     }
 
+    /// 視野の光線を瞳座標で追い、面を通る高さ（局所座標の √(x²+y²)）だけを光線ごとに f へ渡す（自動の半直径用）。
+    /// f の引数は光線の番号・止まった理由・物点の高さ・無視しない面の順の高さ（届かない面は NaN）。
+    /// 値は [`Self::try_trace`] の記録と同じで、方向・光路長・大域の座標の記録と開口の判定を省く分だけ速い
+    pub(crate) fn trace_heights(
+        &self,
+        field: FieldSel,
+        px: &[f64],
+        py: &[f64],
+        w: usize,
+        mut f: impl FnMut(usize, RayStatus, f64, &mut dyn Iterator<Item = f64>),
+    ) -> Result<()> {
+        const L: usize = batch::L;
+        /// 面 × 組の中の光線の高さ
+        struct Sink<'a>(&'a mut [[f64; L]]);
+        impl batch::LaneSink for Sink<'_> {
+            #[inline(always)]
+            fn put(&mut self, lane: usize, k: usize, e: trace::RecEntry) {
+                self.0[k][lane] = e.xyz[0].hypot(e.xyz[1]);
+            }
+        }
+        self.check_traceable()?;
+        let (hx, hy) = self.field_sel_norm(field, w)?;
+        let l = Launch::Pupil {
+            spec: self.object_spec(hx, hy)?,
+            signed: false,
+            px,
+            py,
+            vig: Some(self.vig_factors(hx, hy)?),
+            hxy: Some((hx, hy)),
+        };
+        let (starts, fail) = self.launch_starts(&l, w);
+        let st = self.stop();
+        let plan = batch::Plan::new(self, self.frames(), w, self.image(), false).without_opl();
+        let ns = self.surfaces[1..].iter().filter(|d| !d.ignore).count();
+        let mut h = vec![[f64::NAN; L]; ns];
+        let n = starts.len();
+        for b in (0..n).step_by(L) {
+            // 端の組の足りない分は最後の光線を繰り返す（結果は捨てる）
+            let start: [(V3, V3); L] = std::array::from_fn(|l| {
+                let i = (b + l).min(n - 1);
+                if fail[i] {
+                    ([f64::NAN; 3], [f64::NAN; 3])
+                } else {
+                    starts.get(i)
+                }
+            });
+            h.fill([f64::NAN; L]);
+            let (p, k) = (start.map(|s| s.0), start.map(|s| s.1));
+            let r = batch::trace_lanes(&plan, &p, &k, Some(&mut Sink(&mut h)));
+            for (l, r) in r.iter().enumerate().take(n - b) {
+                let status = if fail[b + l] {
+                    RayStatus::AimFailed { stop: st }
+                } else {
+                    r.status
+                };
+                f(
+                    b + l,
+                    status,
+                    p[l][0].hypot(p[l][1]),
+                    &mut h.iter().map(|x| x[l]),
+                );
+            }
+        }
+        Ok(())
+    }
+
     /// [`Self::try_trace`] と同じ視野・瞳座標の光線の開始の位置・方向（追跡はしない）を、物体に固定した座標系
     /// （面 1 の変換の前の座標系、[`Frames::obj`]）で並べたもの（[光線][X 3, K 3]、エイミングに失敗した光線は NaN）。
     /// パラメータをずらした系どうしで比べられる（着地点の微分の座標系、[`System::start_rays_fixed`] と同じ）

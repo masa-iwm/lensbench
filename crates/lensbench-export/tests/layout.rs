@@ -2515,11 +2515,20 @@ fn png_notes_fall_back_to_the_given_font() {
 #[test]
 fn a_leading_coordinate_break_does_not_stretch_the_drawing() {
     use lensbench_core::surface::{SurfType, Surface};
-    let load =
-        || lensbench_formats::zmx::load(format!("{ROOT}/tests/aim_wide/W2/system.zmx").as_ref());
-    let base = scene::build(&load().unwrap(), &Options::default()).unwrap();
+    // 自動の半直径はエイミングの収束（相対 4e-7）だけ違うので、固定して比べる
+    let load = || {
+        let f = format!("{ROOT}/tests/aim_wide/W2/system.zmx");
+        let mut s = lensbench_formats::zmx::load(f.as_ref()).unwrap();
+        s.edit_raw(|p| {
+            p.surfaces.iter_mut().for_each(|d| d.semi_auto = false);
+            Ok(())
+        })
+        .unwrap();
+        s
+    };
+    let base = scene::build(&load(), &Options::default()).unwrap();
     let with = |t: f64| {
-        let mut s = load().unwrap();
+        let mut s = load();
         let mut cb = Surface {
             t,
             ..Default::default()

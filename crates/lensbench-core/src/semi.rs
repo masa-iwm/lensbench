@@ -1,80 +1,160 @@
-//! 自動の半直径（OpticStudio の Automatic）: 全視野・全波長の主光線と瞳の縁の光線が面を通る高さの最大
-//! から半直径を求める。
+//! 自動の半直径: 全視野・全波長の、像面まで届く光線が面を通る高さの最大から半直径を求める。
 //!
-//! 光線の取り方は OpticStudio が保存した .zmx の値で確かめた:
-//! - 回転対称な系（[`System::symmetric`]。ただし Zernike・Grid Sag の面は対称とみる）: 視野ごとに、視野の値 (x, y)
-//!   の向きの瞳の縁 ±(x, y)/|(x, y)| の 2 本（軸上は py = ±1）。矩形の視野の正規化でも正規化視野 (hx, hy) の向きではない
-//!   （A6v で確かめた）
-//! - そうでない系: 瞳の縁を 45° おきに 8 本（py = 1 から px の正の向きへ）
+//! 瞳の縁だけでなく中も見る。強い非球面・球面収差の大きい所では、瞳の途中の光線のほうが外を通る。
+//! - 回転対称な系の、ケラレ係数の無い視野: 視野の向きの直径の上の 32 本（軸上は片側 16 本）。面の上の高さ
+//!   √(x²+y²) は子午面で最大になるとみる
+//! - ほかの視野と、円筒・トロイダル面などのある系: 瞳の全面の 64 本（視野の向きから 22.5° おきに 4 本ずつ）
 //!
-//! 主光線は使わない（主光線が縁の光線より外を通る面でも、OpticStudio の値は縁の光線の高さ）。物体面は
-//! 有限なら物点の高さ。ケラレ係数をかけた瞳で追い、開口ではけらない（けられても追跡を続ける）。
-//! OpticStudio の既定（Fast Semi-Diameters がオン）の値で、2026 R1 の 17 系の全部の面で 1e-9 で一致を
-//! 確かめた（ケラレ係数・VAN・実光線エイミング・面の傾き偏心・テレセントリック・有限物体を含む）。
-//! 合わないもの: Grid Sag の系の像面（相対 2e-6、OpticStudio の Grid Sag の追跡の差）と、矩形の視野の正規化で
-//! ケラレ係数・VAN のある視野の系（A6、最大 8%）
+//! 刻みは縁に近いほど細かい。途中で当たらない・全反射する・エイミングで解けない光線は数えず、光線が止まり始める所は
+//! 刻みを 1/9 にして見直す。像面まで届く光線が 1 本もない面だけは、その面まで届いた光線の高さにする。
+//! 物体面は有限なら物点の高さ。ケラレ係数をかけた瞳で追い、開口ではけらない（けられても追跡を続ける）。
+//!
+//! OpticStudio の自動（Fast Semi-Diameters がオン）は瞳の縁の 2 本か 8 本だけを見る（光線が止まるときは、像面まで届くまで
+//! 瞳座標を 0.05 ずつ内へ下げ、途中の光線の高さも数える）。縁の光線が一番外を通る系では同じ値になる
 
-use crate::surface::Aperture;
-use crate::system::{Batch, FieldSel, RecSel};
+use crate::surface::{Aperture, SurfType};
+use crate::system::{Batch, FieldSel};
+use crate::trace::RayStatus;
 use crate::System;
 
+/// 面ごとの高さの最大
+struct Heights(Vec<Option<f64>>);
+
+impl Heights {
+    fn new(s: &System) -> Self {
+        Heights(vec![None; s.surfaces.len()])
+    }
+
+    fn up(&mut self, j: usize, v: f64) {
+        if v.is_finite() {
+            let e = self.0[j].get_or_insert(0.0);
+            *e = e.max(v);
+        }
+    }
+
+    fn merge(&mut self, o: &Heights) {
+        for (j, v) in o.0.iter().enumerate() {
+            if let Some(v) = v {
+                self.up(j, *v);
+            }
+        }
+    }
+}
+
 impl System {
-    /// 面ごとの、全視野・全波長の主光線と瞳の縁の光線が通る高さ（面の局所座標の √(x²+y²)）の最大。
+    /// 面ごとの、全視野・全波長の像面まで届く光線が通る高さ（面の局所座標の √(x²+y²)）の最大（取り方は[モジュール](self)の説明）。
     /// 物体面は有限なら物点の高さ、無限遠なら 0。どの光線も届かない面は None
     pub fn ray_heights(&self) -> Vec<Option<f64>> {
-        let ns = self.surfaces.len();
-        let mut h: Vec<Option<f64>> = vec![None; ns];
-        let mut up = |j: usize, v: f64| {
-            if v.is_finite() {
-                let e = h[j].get_or_insert(0.0);
-                *e = e.max(v);
+        // symmetric() は円筒・トロイダル・利用者定義の面があっても true（近軸は YZ 面で求める）。ここでは x 方向の高さも要る
+        let sym = self.symmetric()
+            && self.surfaces.iter().all(|d| {
+                d.ignore
+                    || !matches!(
+                        d.typ(),
+                        SurfType::Toroidal | SurfType::CylFresnel | SurfType::User
+                    )
+            });
+        let jobs: Vec<(usize, usize)> = (0..self.fields.len())
+            .flat_map(|i| (0..self.wavelengths.len()).map(move |w| (i, w)))
+            .collect();
+        let surf: Vec<usize> = (1..self.surfaces.len())
+            .filter(|&j| !self.surfaces[j].ignore)
+            .collect();
+        let infinite = self.infinite();
+        // 視野の光束ごとの [像面まで届いた光線, 途中で止まった光線] の高さの最大
+        let one = |&(i, w): &(usize, usize)| {
+            let mut h = [Heights::new(self), Heights::new(self)];
+            // 光線ごとに、像面まで届いたか。追えない視野は空
+            let mut run = |px: &[f64], py: &[f64]| -> Vec<bool> {
+                let mut ok = Vec::with_capacity(px.len());
+                let r = self.trace_heights(FieldSel::Index(i), px, py, w, |_, status, h0, v| {
+                    ok.push(status.is_ok());
+                    // 解けていない光線は、どちらにも入れない
+                    if matches!(status, RayStatus::AimFailed { .. }) {
+                        return;
+                    }
+                    let g = &mut h[usize::from(!status.is_ok())];
+                    if !infinite {
+                        g.up(0, h0);
+                    }
+                    for (&j, v) in surf.iter().zip(v) {
+                        g.up(j, v);
+                    }
+                });
+                if r.is_err() {
+                    ok.clear();
+                }
+                ok
+            };
+            let (spokes, n) = self.semi_spokes(i, sym);
+            let (mut px, mut py) = (Vec::new(), Vec::new());
+            // 外ほど細かい刻み（一番外を通る光線は縁の近くに多い）
+            for u in &spokes {
+                for k in 1..=n {
+                    let r = (std::f64::consts::FRAC_PI_2 * k as f64 / n as f64).sin();
+                    px.push(u[0] * r);
+                    py.push(u[1] * r);
+                }
             }
+            let ok = run(&px, &py);
+            // 光線が止まり始める所は、刻みの 1/9 まで細かく見直す
+            let (mut fx, mut fy) = (Vec::new(), Vec::new());
+            for b in (1..ok.len()).filter(|b| b % n != 0) {
+                let a = b - 1;
+                if ok[a] != ok[b] {
+                    for m in 1..9 {
+                        let f = f64::from(m) / 9.0;
+                        fx.push(px[a] + (px[b] - px[a]) * f);
+                        fy.push(py[a] + (py[b] - py[a]) * f);
+                    }
+                }
+            }
+            if !fx.is_empty() {
+                run(&fx, &fy);
+            }
+            h
         };
-        let sym = self.symmetric_opts(false);
-        let (mut px, mut py) = (vec![0.0], vec![0.0]);
-        if !sym {
-            for k in 0..8 {
-                let (s, c) = (std::f64::consts::FRAC_PI_4 * k as f64).sin_cos();
-                px.push(s);
-                py.push(c);
+        let mut all = [Heights::new(self), Heights::new(self)];
+        for h in crate::par::map(&jobs, one) {
+            for (a, b) in all.iter_mut().zip(&h) {
+                a.merge(b);
             }
         }
-        for i in 0..self.fields.len() {
-            if sym {
-                // 向きは視野の値 (x, y) の向き（矩形の正規化でも正規化視野 (hx, hy) ではない）
-                let (hx, hy) = (self.fields[i].x, self.fields[i].y);
-                let r = hx.hypot(hy);
-                let (ux, uy) = if r > 0.0 {
-                    (hx / r, hy / r)
-                } else {
-                    (0.0, 1.0)
-                };
-                px = vec![0.0, ux, -ux];
-                py = vec![0.0, uy, -uy];
-            }
-            for w in 0..self.wavelengths.len() {
-                let Ok(t) =
-                    self.try_trace(FieldSel::Index(i), &px, &py, Some(w), None, RecSel::All)
-                else {
-                    continue;
-                };
-                if !self.infinite() {
-                    for p in &t.p0 {
-                        up(0, p[0].hypot(p[1]));
-                    }
-                }
-                for r in &t.rec {
-                    // 主光線（先頭）は使わない（OpticStudio と同じ）
-                    for q in r.xyz.iter().skip(1) {
-                        up(r.surf, q[0].hypot(q[1]));
-                    }
-                }
-            }
-        }
+        let [good, stopped] = all;
+        let mut h: Vec<Option<f64>> = (good.0.into_iter().zip(stopped.0))
+            .map(|(g, s)| g.or(s))
+            .collect();
         if self.infinite() {
             h[0] = Some(0.0);
         }
         h
+    }
+
+    /// 自動の半直径を求める光線を並べる、瞳の中心からの向きと、向きごとの本数（視野 i）。
+    /// 本数の合計はまとめ追跡の組（16 本）の倍数にする
+    fn semi_spokes(&self, i: usize, sym: bool) -> (Vec<[f64; 2]>, usize) {
+        let f = &self.fields[i];
+        // 視野の向き。視野の値 (x, y) の向き（矩形の正規化でも正規化視野 (hx, hy) ではない）
+        let r = f.x.hypot(f.y);
+        let u = if r > 0.0 {
+            [f.x / r, f.y / r]
+        } else {
+            [0.0, 1.0]
+        };
+        let vig = [f.vdx, f.vdy, f.vcx, f.vcy, f.van];
+        if !sym || vig.iter().any(|&v| v != 0.0) {
+            // 視野の向きから 22.5° おき
+            let v = (0..16)
+                .map(|k| (std::f64::consts::FRAC_PI_8 * f64::from(k)).sin_cos())
+                .map(|(s, c)| [u[0] * c + u[1] * s, u[1] * c - u[0] * s])
+                .collect();
+            return (v, 4);
+        }
+        if r > 0.0 {
+            (vec![u, [-u[0], -u[1]]], 16)
+        } else {
+            (vec![u], 16)
+        }
     }
 
     /// 自動の半直径が追跡に効くか: 自動の面に浮動開口がある（ける）、Irregular の面（半直径で正規化）、
