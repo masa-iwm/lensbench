@@ -35,7 +35,7 @@ flate2 = "1"
 lensbench-lang = { path = "../lensbench-lang" }
 lensbench-analysis = { path = "../lensbench-analysis" }
 # スキーマで例題を検査
-jsonschema = { version = "0.65", default-features = false }
+jsonschema = { version = "0.68", default-features = false }
 
 # 結合テストは tests/it.rs の 1 つの exe にまとめる（ファイルごとの exe を作らない）
 [[test]]
