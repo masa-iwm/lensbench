@@ -97,7 +97,7 @@ impl Core {
     }
 
     fn read_files(&mut self, p: &Path, also: &[PathBuf]) {
-        self.d.combo_census = None;
+        self.d.forget_census();
         self.d.reading = Some(p.to_path_buf());
         self.info(trf("Reading {}…", &[&waiting::file_name(p)]));
         // 続きは答え（{gui, blocks}。.zmx・系ファイルは組合せにできたら combo）を受けて [`Self::open_doc_peeked`]
@@ -182,7 +182,7 @@ impl Core {
                 None => crate::combo_doc::Snap::of(&self.d.doc),
             };
             // 別の組合せ: 元に戻す段は空から
-            self.d.combo_hist = Default::default();
+            self.d.forget_steps();
             self.d.set_hist = Default::default();
             self.d.set_hist.settle(self.d.p.sets());
             self.d.p.combo_view = combo::View::default();
@@ -452,7 +452,7 @@ impl Core {
         let m = lensbench_docedit::doc::Doc::open(&v, base, None)?;
         self.d.doc.open(m)?;
         self.d.loc.saved_combo = crate::combo_doc::Snap::of(&self.d.doc);
-        self.d.combo_hist = Default::default();
+        self.d.forget_steps();
         self.d.set_hist = Default::default();
         self.d.set_hist.settle(self.d.p.sets());
         self.d.accept_sets();
@@ -472,27 +472,18 @@ impl Core {
     pub(super) fn open(&mut self, p: &Path) {
         // 別のファイルを開いたら、待たせていた組合せの読み直しはやめる（後から組合せで上書きしない）
         self.d.load_stale &= self.d.loc.combo_path.as_deref() == Some(p);
-        // 組合せの段は serve の段: 組合せを変えて組み直すと serve の段に積む（load_req）。まだ積んでいない GUI の段は
-        // 積んだら消し、serve の段を空から読むなら serve の段より前の段に移す（どちらも読めたら、[`ComboHist::land`]）
-        self.d.combo_hist.land(false);
-        let mut req = self.load_req(p);
-        if self.d.loc.combo_path.as_deref() == Some(p) && self.d.loc.built_combo.get().is_some() {
-            self.d
-                .combo_hist
-                .sent_to_serve(req.history != lensbench_engine::LoadHistory::Clear, p);
-            req.steps = self.passed_steps(p);
-            // 開いた・作った・文書の段で戻した組合せは serve の段を空から（その後の組み直しは段を残す）。空から読んだのが
-            // 下書きなら、その前の系は serve に無いので、次も空から（段は手元で持つ）
-            let h = &mut self.d.combo_hist;
-            if !h.serve_keep {
-                self.d.serve_hist.clear();
-            }
-            h.serve_keep |= !h.drafting();
-        } else {
-            self.d.combo_hist.serve_keep = false;
-            self.d.serve_hist.clear();
-        }
-        self.d.begin_load(p);
+        let (plan, passed) = self.d.begin_load(p);
+        let mut req = self.load_with(p, plan);
+        // 前の読み込みを待つ間に続けた変更は、1 つずつの段として積ませる
+        let name = p.file_stem().unwrap_or_default().to_string_lossy();
+        let file = p.with_file_name(format!("{name}^.json"));
+        let step = |s: doc_core::PassedStep| lensbench_engine::LoadStep {
+            name: s.name,
+            project: s.project,
+            file: file.clone(),
+            state: s.state,
+        };
+        req.steps = passed.into_iter().map(step).collect();
         self.call(Tag::Load, Call::Load(Box::new(req)));
         // 組合せは一時ファイルから読む。その場所は利用者のファイルではないので出さない
         match self.d.loc.combo_path.as_deref() == Some(p) {
@@ -501,53 +492,26 @@ impl Core {
         }
     }
 
-    /// 前の読み込みを待つ間に続けた変更: serve に 1 つずつの段として積ませる（まとめて 1 段にすると、最後の変更を
-    /// 戻したときに前の変更まで戻る）。p は読ませるファイル
-    fn passed_steps(&mut self, p: &Path) -> Vec<lensbench_engine::LoadStep> {
-        let Some(built) = self.d.core.loc.built_combo.get() else {
-            return Vec::new();
-        };
-        let name = p.file_stem().unwrap_or_default().to_string_lossy();
-        let file = p.with_file_name(format!("{name}^.json"));
-        let steps = self.d.combo_hist.passed(built);
-        let step = |s: lensbench_gui_model::undo::Passed| {
-            let project = serde_json::to_value(&s.mark.project).unwrap_or_default();
-            let text = project.to_string();
-            // 戻ったときに、この文書の見え方にする
-            (self.d.loc).passed(&project, (&s.mark.view, &s.mark.trail));
-            lensbench_engine::LoadStep {
-                name: s.name,
-                project: text,
-                file: file.clone(),
-                state: s.mark.view.shown().map(str::to_string),
-            }
-        };
-        steps.into_iter().map(step).collect()
-    }
-
     /// 系のファイル p の読み方（ガラス・レンズのフォルダ、組合せの今の状態・光束）
     pub(super) fn load_req(&self, p: &Path) -> lensbench_engine::LoadReq {
+        self.load_with(p, self.d.load_plan(p))
+    }
+
+    fn load_with(&self, p: &Path, plan: doc_core::LoadPlan) -> lensbench_engine::LoadReq {
+        use lensbench_engine::LoadHistory;
         let dirs = |v: &[String]| v.iter().map(PathBuf::from).collect();
-        let combo = self.d.loc.combo_path.as_deref() == Some(p);
-        let h = &self.d.combo_hist;
-        let step = h.sent_step();
         lensbench_engine::LoadReq {
             file: p.to_path_buf(),
             glass_dirs: dirs(&self.s.glass_dirs),
             lens_catalogs: dirs(&self.s.lens_catalogs()),
-            // 組合せの今の状態か光束（光束の名前なら、光束の経路・状態・折り返しを当てた系）
-            state: combo
-                .then(|| self.d.doc.gui_view().shown().map(str::to_string))
-                .flatten(),
-            // serve の段: 開いた・作ったばかりの組合せは空から、GUI で変えた・戻した組み直しはその名前で積む、
-            // 変更の途中は下書き、ほか（設定のフォルダが変わった・serve から追ったなど）は段をそのまま
-            history: match (&step, combo && self.d.combo_hist.serve_keep) {
-                (_, false) => lensbench_engine::LoadHistory::Clear,
-                _ if self.d.combo_hist.drafting() => lensbench_engine::LoadHistory::Draft,
-                (Some(_), true) => lensbench_engine::LoadHistory::Push,
-                (None, true) => lensbench_engine::LoadHistory::Keep,
+            state: plan.state,
+            history: match plan.steps {
+                doc_core::StepsAs::Clear => LoadHistory::Clear,
+                doc_core::StepsAs::Push => LoadHistory::Push,
+                doc_core::StepsAs::Keep => LoadHistory::Keep,
+                doc_core::StepsAs::Draft => LoadHistory::Draft,
             },
-            step: step.filter(|_| combo),
+            step: plan.step,
             ..Default::default()
         }
     }

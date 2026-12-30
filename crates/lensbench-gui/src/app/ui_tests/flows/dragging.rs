@@ -379,3 +379,39 @@ fn flow_tab_leaves_the_table_under_a_window() {
     d.h.run_steps(3);
     assert_ne!(cur(&d), at);
 }
+
+/// 面の欄を出したまま元に戻す・やり直すと、欄の値は解析より先に頼む（直す前は面の表の返事の後に頼み、先に頼んだ解析が全部
+/// 終わるまで前の値のままだった）。同じ面を 2 度は頼まない
+#[test]
+fn flow_undo_reads_the_surface_fields_before_the_analyses() {
+    let mut d = Drive::quiet("undo surface field", open("tests/refs/A0/system.zmx"));
+    d.add_analysis("Spot");
+    d.press("Surface 2 Radius");
+    d.choose("Aperture", 0, "Circular aperture");
+    d.type_into("Min radius", 0, "1.5");
+    d.type_into("Min radius", 0, "2.5");
+    d.settle();
+    let min = |d: &Drive| {
+        let v = d.app().c.d.p.ld.insp.data.clone().expect("the fields");
+        (v.0, v.1["data"]["ap"].to_string())
+    };
+    let late = min(&d);
+    for back in [true, false] {
+        let was = min(&d);
+        d.h.state_mut().c.d.sent.clear();
+        d.h.state_mut().c.msgs.push(Msg::Undo(back, 1));
+        d.settle();
+        assert_ne!(min(&d), was, "back {back}");
+        let sent = d.app().c.d.sent.clone();
+        let at = |f: &dyn Fn(&Tag) -> bool| sent.iter().position(f);
+        let read = at(&|t| matches!(t, Tag::SurfData(_))).expect("the fields are read again");
+        let ana = at(&|t| matches!(t, Tag::Analyze(_))).expect("the spot is computed again");
+        assert!(read < ana, "back {back}: {sent:?}");
+        let n = sent
+            .iter()
+            .filter(|t| matches!(t, Tag::SurfData(_)))
+            .count();
+        assert_eq!(n, 1, "back {back}: {sent:?}");
+    }
+    assert_eq!(min(&d), late);
+}

@@ -225,7 +225,7 @@ fn gui_undo_moves_the_serve_history() {
         settle(&mut h);
         // 次の変更を別の段に（落ち着いたところで 1 段）
         let st = &mut h.state_mut().c.d;
-        st.combo_hist.commit(&mut st.core.doc);
+        st.commit();
         settle(&mut h);
     }
     let n = call("history")["undo"].as_u64().unwrap();

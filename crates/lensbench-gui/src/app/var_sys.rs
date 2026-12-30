@@ -42,7 +42,7 @@ impl Core {
     /// 面の番号を今の文書のブロックに当てられるか。組み直しの途中は当たらない。文書の元に戻す・やり直すを待つ間も、
     /// 戻した設定の番号は済んだ後の系のもの
     pub(super) fn names_ready(&self) -> bool {
-        let moving = self.d.pending_undo.is_some() || self.undo_sent().is_some();
+        let moving = self.d.pending_undo.is_some() || self.d.undo_sent(self.busy_core()).is_some();
         !moving && self.d.rows_current()
     }
 
@@ -81,7 +81,7 @@ impl Core {
             return self.fail(e);
         }
         // 空気の id を付けた段を先に積み、設定の段から戻す
-        self.d.combo_hist.commit(&mut self.d.core.doc);
+        self.d.commit();
         self.commit_sets();
         // 回すなら、名前を付けた文書を先に組む
         if run {

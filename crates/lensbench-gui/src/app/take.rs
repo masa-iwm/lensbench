@@ -149,7 +149,6 @@ impl Core {
             // 読めなければ開く前の文書に戻す
             Tag::Load => {
                 let combo = self.d.fail_load();
-                self.d.combo_hist.land(false);
                 if combo && self.rows_failed(&text) {
                     return;
                 }
@@ -213,7 +212,7 @@ impl Core {
         let params = into_params(call);
         // serve の元に戻す段の写し（段の一覧が付いた返事はどれも）
         let moved = matches!(d.tag, Tag::Undo);
-        (self.d.serve_hist).absorb(&v, &self.d.combo_hist.sent, moved);
+        self.d.took_serve_steps(&v, moved);
         match d.tag {
             // 比べる相手の解析は take_replies が先に受け取る（ここへは来ない）
             Tag::Compare(..) => return None,
@@ -474,7 +473,6 @@ impl Core {
         match d.tag {
             Tag::Load => {
                 self.opened();
-                self.d.combo_hist.land(true);
                 if d.replies[0].method == "reload" {
                     text = tr("Reloaded").into();
                 }

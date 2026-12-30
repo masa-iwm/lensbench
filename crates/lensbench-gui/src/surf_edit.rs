@@ -33,6 +33,8 @@ pub(crate) struct Inspector {
     put: Map<String, Value>,
     /// 頼んだ面（結果を待っている）
     pub asked: Option<usize>,
+    /// 系を組み直したとき、解析より先に頼んだ面（面の表の返事の前。[`Inspector::ask_ahead`]）
+    ahead: Option<usize>,
     /// 入力欄の文字（項目ごと。値を読み直したら捨てる）
     bufs: HashMap<String, String>,
     /// 全項目（JSON）の文字
@@ -43,7 +45,7 @@ impl Inspector {
     /// 系を組み直した: 値を読み直す。読むまでは前の値で描く（欄が消えると、引いている途中のドラッグが切れる）。same は、
     /// 読んだ面が今も同じ番号の同じ面か（違えば、別の面の値を見せないように捨てる）
     pub(crate) fn stale(&mut self, same: bool) {
-        self.asked = None;
+        self.asked = self.ahead.take();
         self.old = true;
         if !same {
             self.data = None;
@@ -54,6 +56,14 @@ impl Inspector {
     /// 読み直しを待っているか
     pub(crate) fn is_old(&self) -> bool {
         self.old
+    }
+
+    /// 系を組み直した（面の表はこれから届く）: 見せている面が選んだ面 cur のままで、組み直した系の面の数 n に入るなら、
+    /// 面の表のすぐ後に読む番号を返す。面の表を待ってから頼むと、先に頼んだ解析が全部終わるまで値が届かない
+    pub(crate) fn ask_ahead(&mut self, cur: Option<usize>, n: usize) -> Option<usize> {
+        let shown = self.data.as_ref().map(|d| d.0);
+        self.ahead = cur.filter(|j| shown == Some(*j) && *j < n);
+        self.ahead
     }
 
     /// 面 j の値を serve に頼むなら true（頼んだ印を付ける）。built は、系が今の文書のものか（組み直す前に読むと、書く前の

@@ -79,7 +79,7 @@ fn solves_come_back_from_the_copied_table() {
     assert!(first.contains("\tmarginal_height 0"), "{first}");
     assert_eq!(paste(&mut h, &first), 0);
     let t7 = h.state().c.d.sys.ld_rows[7].t;
-    let depth = h.state().c.combo_depth();
+    let depth = h.state().c.d.depth();
     // 面 7 の厚みのソルブを外して 12 に
     let n = h.state().c.d.sys.ld_rows.len();
     let thick = lens_data::col_name(Col::T);
@@ -95,7 +95,7 @@ fn solves_come_back_from_the_copied_table() {
     let row = |h: &Harness<'static, App>| h.state().c.d.sys.ld_rows[7].clone();
     assert!((row(&h).t - 12.0).abs() < 1e-9, "{}", row(&h).t);
     assert!(row(&h).links.is_empty());
-    assert_eq!(h.state().c.combo_depth(), depth + 1, "one undo step");
+    assert_eq!(h.state().c.d.depth(), depth + 1, "one undo step");
     h.state_mut().c.undo(true, 1);
     settle(&mut h);
     assert_eq!(table(&h), first);
@@ -229,7 +229,7 @@ fn a_refused_paste_leaves_no_step_and_says_why() {
     let _g = serial();
     let mut h = open("tests/refs/A0/system.zmx");
     let before = h.state_mut().c.d.doc.truth();
-    let depth = h.state().c.combo_depth();
+    let depth = h.state().c.d.depth();
     let first = table(&h);
     // 絞りの面にガラスを入れると要素が分かれるので、ほかの値と一緒には当てられない
     let ops = vec![
@@ -254,7 +254,7 @@ fn a_refused_paste_leaves_no_step_and_says_why() {
         "{s}"
     );
     assert!(h.state_mut().c.d.doc.truth() == before);
-    assert_eq!(h.state().c.combo_depth(), depth);
+    assert_eq!(h.state().c.d.depth(), depth);
     assert_eq!(table(&h), first);
 }
 

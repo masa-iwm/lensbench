@@ -355,14 +355,17 @@ impl Core {
                 self.sync_var_names(RunKind::Optimize, false);
                 self.info(lensbench_gui_model::run_set::opt::made_vars(&names));
             }
-            Act::NeedData(j) => {
-                self.call(
-                    Tag::SurfData(j),
-                    Call::SurfaceData {
-                        surface: lensbench_project::edit_spec::Ref::Index(j),
-                    },
-                );
-            }
+            Act::NeedData(j) => self.read_face(j),
         }
+    }
+
+    /// 右の設定に出す面 j の値を頼む
+    pub(super) fn read_face(&mut self, j: usize) {
+        self.call(
+            Tag::SurfData(j),
+            Call::SurfaceData {
+                surface: lensbench_project::edit_spec::Ref::Index(j),
+            },
+        );
     }
 }

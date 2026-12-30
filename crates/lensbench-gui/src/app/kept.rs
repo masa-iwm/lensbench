@@ -122,10 +122,10 @@ impl Core {
         // 戻す変更に続く像面合わせもやめる
         self.d.doc.stop_refocus();
         // 控えに戻す前の、まだ積んでいない変更を先に積む
-        self.d.combo_hist.commit(&mut self.d.core.doc);
+        self.d.commit();
         self.d.combo_hist.kind = Some(tr("Go back to a kept system"));
         self.adopt_mark(m);
-        self.d.combo_hist.commit(&mut self.d.core.doc);
+        self.d.commit();
         self.info(trf("Went back to the kept system {}", &[&name]));
         Ok(())
     }

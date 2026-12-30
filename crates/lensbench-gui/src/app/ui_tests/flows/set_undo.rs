@@ -319,7 +319,11 @@ fn flow_undo_while_a_redo_is_on_its_way() {
     let c = &mut d.h.state_mut().c;
     c.undo(false, 1);
     c.send_undo();
-    assert_eq!(c.undo_sent(), Some((false, 1)), "the redo was not sent");
+    assert_eq!(
+        c.d.undo_sent(c.busy_core()),
+        Some((false, 1)),
+        "the redo was not sent"
+    );
     c.undo(true, 1);
     d.settle_rest();
     assert_eq!(d.ids(), start);
@@ -353,7 +357,11 @@ fn flow_undo_a_rename_and_edit_while_waiting() {
         let c = &mut d.h.state_mut().c;
         c.undo(true, 1);
         c.send_undo();
-        assert_eq!(c.undo_sent(), Some((true, 1)), "the undo was not sent");
+        assert_eq!(
+            c.d.undo_sent(c.busy_core()),
+            Some((true, 1)),
+            "the undo was not sent"
+        );
         if edit_doc {
             c.d.doc.edit_truth(|p| p.name = "edited".into());
         } else {
@@ -1074,4 +1082,27 @@ fn flow_optimize_a_thickness_inside_a_splitter() {
     assert_eq!(run.note.as_deref(), Some(note));
     assert_eq!(d.app().c.d.doc.truth_ref(), &before);
     std::fs::remove_file(&path).unwrap();
+}
+
+/// 元に戻すの返事を待つ間に「新規」: すぐ押した Ctrl+Z で前の文書に戻る。押さなければ、後から届いた返事は空の文書に入らない
+#[test]
+fn flow_new_while_an_undo_is_on_its_way() {
+    for press in [false, true] {
+        let mut d = Drive::quiet("new while undoing", open(P5));
+        remove_last(&mut d);
+        d.settle_rest();
+        let after = d.ids();
+        let c = &mut d.h.state_mut().c;
+        c.undo(true, 1);
+        c.send_undo();
+        assert!(c.d.undo_sent(c.busy_core()).is_some(), "not sent");
+        c.new_system();
+        assert_eq!(c.undo_list(true).len(), 1, "New can be undone");
+        if press {
+            c.undo(true, 1);
+        }
+        d.settle_rest();
+        let want = if press { after } else { Vec::new() };
+        assert_eq!(d.ids(), want, "press {press}");
+    }
 }

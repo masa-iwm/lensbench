@@ -105,28 +105,12 @@ impl Core {
         if let Some(r) = v["rev"].as_u64() {
             self.d.follow_rev = r;
         }
-        if self.busy_core() || !self.d.is_built() || from != self.d.loc.built_key {
+        if self.busy_core() {
             return;
         }
-        // 組合せに書き戻せない変更（ブロックに当たらない面の値など）は追わない（窓は組合せのまま、図・表は場の系）
-        if v["notes"].as_array().is_some_and(|n| !n.is_empty()) {
-            self.info(tr(
-                "Changed through serve in a way the elements can't hold; the window keeps the system built from elements",
-            ));
-            return;
-        }
-        let Some(m) = self.doc_mark(&v["project"], true) else {
-            return;
-        };
-        self.d.combo_hist.commit(&mut self.d.core.doc);
-        self.d.combo_hist.kind = Some(tr("From serve"));
-        self.adopt_mark(m);
-        // 場はもうこの組合せ（GUI の段には「serve から」で積み、serve の段には積まない）
-        self.d.combo_hist.from_serve = true;
-        self.d.combo_hist.commit(&mut self.d.core.doc);
-        self.d.combo_hist.from_serve = false;
-        self.d.combo_hist.serve_step = None;
-        self.info(tr("The system was changed through serve"));
+        let d = &mut self.d;
+        let said = d.core.follow(v, &d.work, from.as_ref());
+        self.say(said);
     }
 
     /// 文書の操作を正に当てる（見え方は今の見え方を操作に合わせる）
@@ -147,11 +131,6 @@ impl Core {
         if let Err(e) = self.d.adopt(m) {
             self.fail(e);
         }
-    }
-
-    /// 場の文書 p（プロジェクトの JSON）の写し（[`lensbench_gui_model::doc_core::DocCore::mark_of`]）
-    pub(super) fn doc_mark(&self, p: &Value, changed: bool) -> Option<lensbench_docedit::doc::Doc> {
-        self.d.mark_of(p, &self.d.work, changed)
     }
 
     /// 組合せの文書からプロジェクトを組む（正規化済みの鍵を `Project::from_json` なしで作り直す）

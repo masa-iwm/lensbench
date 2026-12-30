@@ -1,6 +1,6 @@
 //! 1 つの文書の芯（[`DocCore`]）: 文書（正・見え方と、版ごとに覚える行 [`ComboDoc`]）・所在（[`DocLoc`]）・組んだ系の写し
-//! （[`SysCopy`]）。3 つを見比べて決めること（組んだ文書のままか、面の表の行が今の文書のものか、待たせた値をどの面に
-//! 当てるか、組めなかった変更をどこへ戻すか）はここに置く。
+//! （[`SysCopy`]）・元に戻す段（[`ComboHist`]・[`ServeHist`]）。見比べて決めること（組んだ文書のままか、面の表の行が今の
+//! 文書のものか、待たせた値をどの面に当てるか、組めなかった変更をどこへ戻すか、次にどの段を戻すか）はここに置く。
 //!
 //! 計算は回さない。画面は、読み込みを頼む（[`DocCore::begin_load`]）・返事を受けた（[`DocCore::end_load`]・
 //! [`DocCore::put_surfaces`]）を知らせ、答えのとおりに頼み・描く
@@ -8,13 +8,17 @@
 mod back;
 mod held;
 mod key;
+mod load;
 mod loc;
+mod steps;
 mod sys;
 
 pub use back::{PasteRest, RowEdit, RowEdits, TakeBack};
 pub use held::{Held, ReadFace};
 pub use key::{norm, norm_serialized, DocKey};
+pub use load::{LoadPlan, PassedStep, StepsAs};
 pub use loc::DocLoc;
+pub use steps::{nothing_text, undone_text, Left, Moved, Next, Say};
 pub use sys::{GapBase, Loading, SysCopy};
 
 use std::path::Path;
@@ -26,6 +30,7 @@ use serde_json::{Map, Value};
 
 use crate::combo_doc::ComboDoc;
 use crate::lens_data::{self, Row, Unit};
+use crate::undo::{ComboHist, ServeHist};
 
 /// 1 つの文書の芯
 #[derive(Default)]
@@ -36,6 +41,18 @@ pub struct DocCore {
     pub loc: DocLoc,
     /// serve の系の写し（概要・面の表など）
     pub sys: SysCopy,
+    /// 文書の元に戻す・やり直す段（まだ serve に積んでいない段と、serve の段より前の段）
+    pub combo_hist: ComboHist,
+    /// serve の元に戻す段（文書の段は serve の 1 本。返事の history の写し）
+    pub serve_hist: ServeHist,
+    /// 頼んだ元に戻す・やり直す（back, 段の数）。前の組み直しを読み終えてから当てる（[`DocCore::send_undo`]）
+    pub pending_undo: Option<(bool, usize)>,
+    /// serve に送って返事を待っている元に戻す・やり直すと、その段の数（[`DocCore::undo_sent`]）
+    sent_undo: Option<(bool, usize)>,
+    /// 次に文書が変わるのは、元に戻す・やり直す（名前を付いて行かせるとき、前の名前に戻す）
+    pub name_undone: bool,
+    /// 前の画面の要素・状態・面の上書きの数（[`DocCore::lost_text`]）
+    census: Option<[usize; 3]>,
 }
 
 impl DocCore {
@@ -69,27 +86,6 @@ impl DocCore {
             (!saved.is_none()).then(|| saved.same_content(&self.doc)),
             || self.doc.is_new(),
         )
-    }
-
-    /// 系のファイル p の読み込みを頼む: 返事がどの文書のものかを覚える
-    pub fn begin_load(&mut self, p: &Path) {
-        let built = &self.loc.built_combo;
-        self.sys.loading = (self.loc.combo_path.as_deref() == Some(p))
-            .then(|| built.get().cloned())
-            .flatten()
-            .map_or(Loading::Other, |m| Loading::Combo(Box::new(m), built.rev));
-    }
-
-    /// 読み込みの返事が来た（面の表の返事はまだ）。先に [`DocCore::sync_names`] を呼ぶ
-    pub fn end_load(&mut self) {
-        self.sys.loaded = std::mem::take(&mut self.sys.loading);
-        self.rows_built();
-    }
-
-    /// 読み込みが誤りになった。組合せの文書の読み込みだったか
-    pub fn fail_load(&mut self) -> bool {
-        let was = std::mem::take(&mut self.sys.loading);
-        matches!(was, Loading::Combo(..))
     }
 
     /// 面の表の返事を置く。先に [`DocCore::sync_names`] を呼ぶ

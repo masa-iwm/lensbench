@@ -26,11 +26,8 @@ fn core() -> DocCore {
 fn ask(c: &mut DocCore) {
     let p = c.doc.project();
     let k = norm_serialized(&p);
-    c.loc.built_combo = Snap::of(&c.doc);
-    let seen = (c.doc.gui_view(), c.doc.trail());
-    c.loc.remember_or(&p, Some(k), seen);
-    c.loc.built = Some(p);
-    c.loc.combo_path = Some(FILE.into());
+    c.building();
+    c.built_to(p, Some(k), Path::new(FILE));
     c.begin_load(Path::new(FILE));
 }
 

@@ -31,7 +31,6 @@ mod ld_combo;
 use history::DocHist;
 use lensbench_gui_model::refocus::{image_gap, FocusPoint, Refocus};
 use lensbench_gui_model::run_set::extras;
-use lensbench_gui_model::undo::ComboHist;
 pub(crate) mod frame;
 mod frame_ui;
 mod menu_host;
@@ -69,7 +68,7 @@ mod tick;
 mod timing;
 pub(crate) mod waiting;
 use doc::Doc;
-use lensbench_gui_model::doc_core::{self, DocCore, DocLoc, SysCopy};
+use lensbench_gui_model::doc_core::{self, DocCore, SysCopy};
 pub(crate) use lensbench_gui_model::plane::ViewPlane;
 use panels::{DocPanels, Panels};
 use result::AnaRes;
@@ -751,32 +750,8 @@ impl Core {
             return;
         }
         let dir = self.d.work.clone();
-        let name: String = self
-            .d
-            .doc
-            .name()
-            .chars()
-            .map(|c| {
-                if c.is_alphanumeric() || c == '-' || c == '_' {
-                    c
-                } else {
-                    '_'
-                }
-            })
-            .collect();
-        let name = if name.is_empty() {
-            "combo".into()
-        } else {
-            name
-        };
-        let mut path = dir.join(format!("{name}.json"));
-        // 返事を待っている読み込みのファイルは書き直さない（まだ読んでいなければ、後の編集まで前の段に入る）
-        if self.d.combo_hist.reading() == Some(&*path) {
-            path = dir.join(format!("{name}~.json"));
-        }
-        // 失敗しても同じ組合せを毎フレーム書き直さない
-        self.d.loc.built_combo = Snap::of(&self.d.doc);
-        self.d.combo_hist.built(&self.d.core.doc);
+        let path = self.d.build_path(&dir);
+        self.d.building();
         // 作業フォルダはメモリ（work_fs）: 書きかけを読まれることも、読み中で置き換えられないことも無い
         let res = crate::work_fs::with(|| {
             lensbench_core::vfs::create_dir_all(&dir).and_then(|_| {
@@ -789,14 +764,7 @@ impl Core {
         });
         match res {
             Ok(()) => {
-                let seen = (self.d.core.doc.gui_view(), self.d.core.doc.trail());
-                self.d.core.loc.remember_or(&project, key, seen);
-                self.d.loc.built = Some(project);
-                if self.d.serve_doc() {
-                    // 読み込んである系は同じ組合せ（書くファイルが替わるだけ）
-                    self.d.loc.file = Some(path.clone());
-                }
-                self.d.loc.combo_path = Some(path.clone());
+                self.d.built_to(project, key, &path);
                 // 図は下書きで先に。系の読み込みは、前の読み込みが終わってから最新のファイルを読む
                 self.draft_call(
                     Tag::Preview,
@@ -918,10 +886,15 @@ impl Core {
             .doc
             .set_inside(lensbench_draw::blocks::block_inside(&v));
         self.pos_loaded(&v, same);
+        let faces = v["surfaces"].as_u64().unwrap_or(0) as usize;
         self.d.sys.summary = Some(v);
         self.d.sys.emptied = false;
         self.d.sys.info = None;
         self.refresh();
+        let cur = self.d.p.ld.cur.map(|x| x.0);
+        if let Some(j) = self.d.p.ld.insp.ask_ahead(cur, faces) {
+            self.read_face(j);
+        }
         self.read_params();
         // 組合せの図は下書きで作る（ここで作ると、動かしている途中の古い図に戻ることがある）。組合せの無い系（Web 版の
         // 解析のパネルの別の窓が受けた写し）だけここで

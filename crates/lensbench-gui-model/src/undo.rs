@@ -29,7 +29,7 @@ pub struct ComboHist {
     /// 最後に組んだ文書より新しい段の数（組んだ後に積んだ段は、その読み込みには入らない）。組んだ文書より前に戻って
     /// いれば None（組んだファイルはもう今の段の途中に無い）
     newer: Option<usize>,
-    /// 元に戻す・やり直すを待たせてから（[`Doc::pending_undo`]）積んだ段の数。待たせた分は、これより前の段に当てる
+    /// 元に戻す・やり直すを待たせてから（[`crate::doc_core::DocCore::pending_undo`]）積んだ段の数。待たせた分は、これより前の段に当てる
     pub later: usize,
     /// serve の段より前の段（serve に初めて読む前の変更。serve の段が尽きたらここで戻す）
     base: History<Undo, Step>,

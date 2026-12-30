@@ -490,7 +490,7 @@ fn flow_quick_edits_undo_one_by_one() {
     let first = d.doc();
     let build = |d: &mut Drive| {
         let c = &mut d.h.state_mut().c;
-        c.d.combo_hist.commit(&mut c.d.core.doc);
+        c.d.commit();
         c.build_doc();
         assert!(c.busy_core());
     };
@@ -529,7 +529,7 @@ fn flow_edits_made_during_a_load_undo_one_by_one() {
     {
         d.shift_now(id, x);
         let c = &mut d.h.state_mut().c;
-        c.d.combo_hist.commit(&mut c.d.core.doc);
+        c.d.commit();
         // 1 つ目の読み込みの返事が来る前に、残りを続ける
         if k == 0 {
             c.build_doc();
@@ -541,7 +541,7 @@ fn flow_edits_made_during_a_load_undo_one_by_one() {
     let n = docs.len() - 1;
     for _ in 0..2 {
         assert!(d.doc() == docs[n]);
-        assert_eq!(d.app().c.combo_depth(), n);
+        assert_eq!(d.app().c.d.depth(), n);
         for k in (0..n).rev() {
             d.command(egui::Key::Z);
             assert!(d.doc() == docs[k], "back to {k}");
@@ -571,7 +571,7 @@ fn flow_undo_from_a_script_goes_one_by_one() {
     {
         d.shift_now(id, x);
         let c = &mut d.h.state_mut().c;
-        c.d.combo_hist.commit(&mut c.d.core.doc);
+        c.d.commit();
         if k == 0 {
             c.build_doc();
         }
@@ -599,7 +599,7 @@ fn flow_steps_newer_than_the_build_stay() {
     for (k, x) in [0.1, 0.2, 0.3].into_iter().enumerate() {
         d.shift_now(["M1", "M2", "M1"][k], x);
         let c = &mut d.h.state_mut().c;
-        c.d.combo_hist.commit(&mut c.d.core.doc);
+        c.d.commit();
         // 3 つ目は組まない
         if k < 2 {
             c.build_doc();
@@ -664,7 +664,7 @@ fn flow_edit_after_undos_across_layers_is_kept() {
         d.shift_now("M1", 0.1);
         {
             let c = &mut d.h.state_mut().c;
-            c.d.combo_hist.commit(&mut c.d.core.doc);
+            c.d.commit();
             c.new_system();
         }
         d.settle();
@@ -838,7 +838,7 @@ fn flow_a_drag_right_after_an_edit_is_its_own_step() {
     assert!(c.busy_core());
     d.shift_now("M1", 0.2);
     let c = &mut d.h.state_mut().c;
-    c.d.combo_hist.commit(&mut c.d.core.doc);
+    c.d.commit();
     c.build_doc();
     assert!(c.d.load_stale);
     docs.push(d.doc());
@@ -949,7 +949,7 @@ impl Drive {
         let spans =
             crate::lens_data::elem_spans(&v.span_ids(), &s.elem_blocks, v.lead_stop, &s.ld_rows);
         c.surface_fields(&spans, j, [(key.to_string(), value)].into_iter().collect());
-        c.d.combo_hist.commit(&mut c.d.core.doc);
+        c.d.commit();
     }
 
     /// 面の表に出ている、面 1〜5 のコメント・曲率半径・厚さ
@@ -1038,7 +1038,7 @@ fn flow_pasted_cells_all_show_before_the_rebuild() {
         let acts = want.iter().enumerate().map(edit).collect();
         let c = &mut d.h.state_mut().c;
         c.on_ld(Act::Batch(acts));
-        c.d.combo_hist.commit(&mut c.d.core.doc);
+        c.d.commit();
         assert_eq!(radii(&mut d), want);
         shown.push(want);
     }

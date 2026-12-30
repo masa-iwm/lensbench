@@ -151,8 +151,6 @@ pub struct SetHist {
     pub remote: bool,
     /// 最後の段が別の窓から届いた変更なら、最後に届いた時刻
     joined: Option<Instant>,
-    /// serve に送って返事を待っている元に戻す・やり直すの向きと段の数
-    pub sent: Option<(bool, usize)>,
     /// 文書の変更に名前を付いて行かせた段
     names: NameTrack,
 }

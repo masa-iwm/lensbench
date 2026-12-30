@@ -89,27 +89,8 @@ impl App {
             }
         }
         // 消す操作（要素・状態・面の上書き）の後は、戻し方を状態の行に出す（確認の窓は出さない）
-        let census = self.c.d.doc.census();
-        if let Some(prev) = self.c.d.combo_census.replace(census) {
-            let lost: Vec<String> = [
-                (prev[0].saturating_sub(census[0]), tr("{} elements")),
-                (prev[1].saturating_sub(census[1]), tr("{} states")),
-                (
-                    prev[2].saturating_sub(census[2]),
-                    tr("{} surface overrides"),
-                ),
-            ]
-            .iter()
-            .filter(|(n, _)| *n > 0)
-            .map(|(n, f)| f.replace("{}", &n.to_string()))
-            .collect();
-            // 新規・開くで組合せごと入れ替えたときは出さない
-            if !lost.is_empty() && (census[0] > 0 || self.c.d.lost_all()) {
-                self.c.info(trf(
-                    "Removed {} (Ctrl+Z to undo)",
-                    &[&lost.join(lensbench_gui_base::i18n::tr(", "))],
-                ));
-            }
+        if let Some(text) = self.c.d.lost_text() {
+            self.c.info(text);
         }
         // 組合せの版をここで進める（以下と次の画面の「写しと同じか」は版で見る）
         self.c.d.doc.sync();
@@ -128,15 +109,10 @@ impl App {
         let wait = self.c.paste_tick() | self.c.refocusing();
         // 見るパラメータの値を書き終えるまでも区切らない（ドラッグの最後の値は、離した後に書くことがある）
         let hold = wait || self.c.setting();
-        self.c.d.combo_hist.track(
-            &mut self.c.d.core.doc,
-            (busy, hold, focus.map(|f| f.value())),
-        );
+        (self.c.d).track(busy, hold, focus.map(|f| f.value()));
         self.c.track_sets(busy, focus);
         // 像面合わせまで終わった: 部品がフォーカスを持ったままでも、ここで区切る
-        if std::mem::replace(&mut self.c.d.combo_hist.waited, wait) && !wait {
-            self.c.d.combo_hist.commit(&mut self.c.d.core.doc);
-        }
+        self.c.d.track_wait(wait);
         self.c.send_undo();
         self.c.follow_serve();
         self.c.show_emptied();

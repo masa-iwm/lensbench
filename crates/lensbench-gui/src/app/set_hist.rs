@@ -23,7 +23,7 @@ impl DocPanels {
 impl Core {
     /// 今までの変更をそれぞれの段に積む（操作の区切り）
     pub(super) fn commit_steps(&mut self) {
-        self.d.combo_hist.commit(&mut self.d.core.doc);
+        self.d.commit();
         self.commit_sets();
     }
 
@@ -35,7 +35,7 @@ impl Core {
     /// 画面ごと: 実行の設定の変更が落ち着いていれば段に積む
     pub(super) fn track_sets(&mut self, busy: bool, focus: Option<egui::Id>) {
         if !self.busy_core() {
-            self.d.set_hist.sent = None;
+            self.d.undo_landed();
         }
         self.settle_vars();
         self.settle_cards(focus.is_some());
@@ -56,23 +56,11 @@ impl Core {
         }
     }
 
-    /// serve に送って返事を待っている元に戻す（true）・やり直すと、その段の数
-    pub(super) fn undo_sent(&self) -> Option<(bool, usize)> {
-        self.d.set_hist.sent.filter(|_| self.busy_core())
-    }
-
     /// 文書の段の [元に戻す段, やり直す段]。頼んで返事を待っている分は、済んだものとして数える
     fn doc_steps(&self) -> [Vec<Step>; 2] {
-        let sent = self.undo_sent();
-        let waiting = [sent, self.d.pending_undo];
-        // 頼んだ後の編集（いちばん新しい段）は、待っている分に入らない
-        let later = match waiting {
-            [Some(_), _] => self.d.combo_hist.local_len(true),
-            [None, Some(_)] => self.d.combo_hist.later,
-            [None, None] => 0,
-        };
+        let (waiting, later) = self.d.waiting_steps(self.busy_core());
         let steps = [self.doc_undo_list(true), self.doc_undo_list(false)];
-        after_waiting(steps, waiting.into_iter().flatten(), later)
+        after_waiting(steps, waiting, later)
     }
 
     /// 次に動かす順の段（設定の段か、名前）
@@ -114,7 +102,7 @@ impl Core {
         if all.is_empty() {
             return;
         }
-        let most = self.doc_reach(back);
+        let most = self.d.reach(back, self.busy_core());
         let (mut sets, mut docs) = (0, 0);
         let mut what = None;
         for (set, s) in all.into_iter().take(n.max(1)) {

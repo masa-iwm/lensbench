@@ -362,6 +362,10 @@ impl Core {
                     if matches!(pool, Pool::Main) && tag.changes_system() {
                         self.d.tm.edited_at = Some(web_time::Instant::now());
                     }
+                    #[cfg(test)]
+                    if matches!(pool, Pool::Main) {
+                        self.d.sent.push(tag.clone());
+                    }
                     let w = match pool {
                         Pool::Main => &mut self.d.worker,
                         Pool::Preview if tag.catalog() => &mut self.catalog,

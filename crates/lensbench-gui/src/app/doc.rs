@@ -35,18 +35,12 @@ pub(super) struct Doc {
     pub(super) following: bool,
     /// 場の組合せを頼んだときに、最後に組んでいた文書（待つ間に別の文書を組んだら、返事は古い。[`Core::followed`]）
     pub(super) follow_from: Option<doc_core::DocKey>,
-    /// serve の元に戻す段（組合せの文書の段は serve の 1 本。返事の history の写し）
-    pub(super) serve_hist: lensbench_gui_model::undo::ServeHist,
-    /// 次に文書が変わるのは、元に戻す・やり直す（[`Core::follow_names`]）
-    pub(super) name_undone: bool,
     /// 文書を読み終えたときに出す知らせ（設定の指す物が無くなった・前回の続きを戻した）
     pub(super) load_note: Option<String>,
     /// 読み終えて出した [`Doc::load_note`]（下の行に出ている間は、続いて届く同梱のガラスの知らせで上書きしない）
     pub(super) load_said: Option<String>,
     /// 実行の設定の名前を付いて行かせた文書の版
     pub(super) name_rev: Option<u64>,
-    /// 頼んだ元に戻す・やり直す（back, 段の数）。前の組み直しを読み終えてから serve に送る（[`Core::send_undo`]）
-    pub(super) pending_undo: Option<(bool, usize)>,
     pub(super) status: Said,
     /// 下の行の誤りを出した要求とその文（同じ要求がうまくいったら消す）
     pub(super) status_err: Option<(Tag, String)>,
@@ -73,6 +67,9 @@ pub(super) struct Doc {
     /// 試験だけ: 組み直しを始めない（組み直しを待つ間の操作を試す）
     #[cfg(test)]
     pub(super) hold_build: bool,
+    /// 試験だけ: 本体の順番待ちに出した要求（出した順）
+    #[cfg(test)]
+    pub(super) sent: Vec<Tag>,
     /// 組合せのレイアウト図（serve の layout）
     pub(super) layout_data: Option<combo::LayoutAnswer>,
     /// 図（`layout_data`）が届いた回数（速さの計測で、図が動きに追うまでを測る）
@@ -89,8 +86,6 @@ pub(super) struct Doc {
     pub(super) reopen_same: bool,
     /// 最後に組合せを変えて系を作り直した時刻（動かしている間は解析を待たせる）
     pub(super) combo_edit: Option<web_time::Instant>,
-    /// 組合せの元に戻す・やり直す
-    pub(super) combo_hist: ComboHist,
     /// 実行の設定の元に戻す・やり直す
     pub(super) set_hist: lensbench_gui_model::undo::sets::SetHist,
     /// 最後に直そうとした、変数の面の番号の名前（文書の版・組んだ版・残った名前）
@@ -101,8 +96,6 @@ pub(super) struct Doc {
     pub(super) card_names: lensbench_gui_model::run_set::follow::NameTrack,
     /// 文書を替えた段（新規・開く）の元に戻す・やり直す
     pub(super) docs: DocHist,
-    /// 前の画面の組合せの要素・状態・面の上書きの数
-    pub(super) combo_census: Option<[usize; 3]>,
     /// 結果・系の概要を受け取った回数（Web 版の別のタブに送り直す目安）
     pub(super) rev: u64,
     /// [`Core::param_sys`] の写し（rev が変わったときだけ作り直す）
@@ -163,10 +156,8 @@ impl Doc {
         let doc_from = ses.doc_from.take().map(PathBuf::from);
         let doc_mark = ses.doc_mark.take();
         let saved = ses.saved.take();
-        let mut core = DocCore {
-            doc,
-            ..Default::default()
-        };
+        let mut core = DocCore::default();
+        core.doc = doc;
         core.loc.built_combo = built_combo;
         core.loc.saved_combo = saved.map_or_else(Snap::default, Snap::of_mark);
         core.loc.doc_path = doc_path;
@@ -191,12 +182,9 @@ impl Doc {
             load_stale: false,
             following: false,
             follow_from: None,
-            serve_hist: Default::default(),
-            name_undone: false,
             load_note: None,
             load_said: None,
             name_rev: None,
-            pending_undo: None,
             status,
             status_err: None,
             work,
@@ -211,6 +199,8 @@ impl Doc {
             run_after: Default::default(),
             #[cfg(test)]
             hold_build: false,
+            #[cfg(test)]
+            sent: Vec::new(),
             layout_data: None,
             layouts: 0,
             layout_old: false,
@@ -220,13 +210,11 @@ impl Doc {
             reopen_same: false,
             combo_edit: None,
             pos: Default::default(),
-            combo_hist: Default::default(),
             set_hist: Default::default(),
             numbered: None,
             card_numbers: None,
             card_names: Default::default(),
             docs: Default::default(),
-            combo_census: None,
             rev: 0,
             param_sys_cache: Default::default(),
             field_labels_cache: Default::default(),
