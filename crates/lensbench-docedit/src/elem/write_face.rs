@@ -19,7 +19,7 @@ fn radius_of(v: &Value) -> Option<f64> {
 
 /// 面の表の 1 行に値 key を書く。書けたか
 fn write_row(row: &mut SurfRow, key: &str, v: &Value, sign: f64) -> bool {
-    // 欄で値を変えられない面（Zernike・Grid Sag など）は、どの値も上書きにする
+    // 欄で値を変えられない面（Grid Sag・反射の回折格子など）は、どの値も上書きにする
     if row.special() {
         return false;
     }
@@ -30,7 +30,11 @@ fn write_row(row: &mut SurfRow, key: &str, v: &Value, sign: f64) -> bool {
     if row.kind != SurfKind::Standard {
         return false;
     }
+    let act = act_of(&row.more);
     match key {
+        // 理想レンズは形を、回折格子は非球面の係数を持たない
+        "r" | "c" | "k" | "asph" if act == Some("paraxial") => false,
+        "asph" if act == Some("grating") => false,
         "r" => radius_of(v).map(|r| row.radius = sign * r).is_some(),
         // 曲率（0 は平面: 半径 0 の約束）
         "c" => v
@@ -87,7 +91,7 @@ fn write_row(row: &mut SurfRow, key: &str, v: &Value, sign: f64) -> bool {
         k if k.starts_with("zern_") && row.is_zernike() => write_zern(row, k, v, sign),
         k if row.is_biconic() && k.starts_with("bic_") => write_x_section(row, k, v, sign),
         k if row.is_biconic() && k.starts_with("xy_") => write_xy(row, k, v, sign),
-        _ => false,
+        k => act.is_some_and(|a| write_act(row, a, k, v, sign)),
     }
 }
 
@@ -157,10 +161,10 @@ fn write_after(row: &mut SurfRow, key: &str, v: &Value) -> bool {
 }
 
 /// 面の種類ごとの値の、名前の頭
-const KIND_VALUES: [&str; 5] = ["zern_", "bic_", "xy_", "grating_", "binary"];
+const KIND_VALUES: [&str; 6] = ["zern_", "bic_", "xy_", "grating_", "binary", "focal"];
 
 /// 値 field を書くと、同じ面の前の上書き old が要らなくなるか（材料を替えると、前の材料の数だけの上書きも。面の種類を
-/// 替えると、前の種類の Zernike の項・x の向きの断面・XY 多項式・回折・トロイダルの x の曲率の上書きも）
+/// 替えると、前の種類の Zernike の項・x の向きの断面・XY 多項式・回折・理想レンズの焦点距離・トロイダルの x の曲率の上書きも）
 pub(crate) fn replaced(field: &str, old: &str) -> bool {
     old == field
         || (field == "material" && MODEL_NUMS.contains(&old))
@@ -314,15 +318,72 @@ const ROW_SHAPES: &[(&str, &str)] = &[
     ("biconic_xy", "BICONICXY"),
 ];
 
-/// 種類を決める働き（反射のほか: 理想レンズ・回折の位相・フレネルなど）が行にあるか。働きは形の替えでは外れない
+/// 値も面の行に書ける働き（行の `action` の鍵）と、種類の名前（.zmx の名前）
+const ROW_ACTS: [(&str, &str); 4] = [
+    ("paraxial", "PARAXIAL"),
+    ("binary2", "BINARY_2"),
+    ("binary1", "BINARY_1"),
+    ("grating", "DGRATING"),
+];
+
+/// 行の値を変えられる働き（[`ROW_ACTS`]。反射してから働く面は除く）があれば、その名前
+pub(super) fn act_of(row: &serde_json::Map<String, Value>) -> Option<&'static str> {
+    let a = row.get("action")?;
+    let (k, _) = ROW_ACTS.iter().find(|(k, _)| a.get(k).is_some())?;
+    (a[k].get("mirror") != Some(&Value::Bool(true))).then_some(*k)
+}
+
+/// 働き act の値 key を面の行に書く。位相の項は、裏返した玉では x について奇数次の項の符号が逆（焦点距離・溝・次数は同じ）
+fn write_act(row: &mut SurfRow, act: &str, key: &str, v: &Value, sign: f64) -> bool {
+    use lensbench_core::biconic::XyPoly;
+    let at = match (act, key) {
+        ("paraxial", "focal") => "/paraxial/f",
+        ("grating", "grating_lines") => "/grating/lines_per_mm",
+        ("grating", "grating_order") => "/grating/order",
+        ("binary1", "binary1_order") => "/binary1/phase/order",
+        ("binary1", "binary1_norm") => "/binary1/phase/norm",
+        ("binary1", "binary1_coef") => "/binary1/phase/terms",
+        ("binary2", "binary2_order") => "/binary2/phase/order",
+        _ => return false,
+    };
+    let v = if key == "binary1_coef" {
+        let a = v.as_array().into_iter().flatten().map(Value::as_f64);
+        let p = a.collect::<Option<Vec<f64>>>().map(|a| XyPoly::new(1.0, a));
+        let Some(Ok(mut p)) = p else {
+            return false;
+        };
+        if sign < 0.0 {
+            p.mirror_x();
+        }
+        json!(p.terms().collect::<Vec<_>>())
+    } else {
+        match v.as_f64() {
+            Some(x) if key != "binary1_norm" || x > 0.0 => json!(x),
+            _ => return false,
+        }
+    };
+    // 位相の無い Binary 1・2 の面には書く所が無い
+    let Some((at, last)) = at.rsplit_once('/') else {
+        return false;
+    };
+    let action = row.more.get_mut("action");
+    let Some(o) = action.and_then(|a| a.pointer_mut(at)?.as_object_mut()) else {
+        return false;
+    };
+    o.insert(last.into(), v);
+    true
+}
+
+/// 種類を決める働き（反射のほか: 理想レンズ・回折の位相・フレネルなど）が行にあるか
 fn acts(row: &serde_json::Map<String, Value>) -> bool {
     (row.get("action")).is_some_and(|a| !a.is_null() && a.as_str() != Some("reflect"))
 }
 
-/// 面の行 row（SurfSpec の JSON）の種類の名前（[`write_type`] で書ける種類だけ）
+/// 面の行 row（SurfSpec の JSON）の種類の名前（値も行に書ける種類だけ）
 pub(crate) fn row_type(row: &Value) -> Option<&'static str> {
-    if row.as_object().is_some_and(acts) {
-        return None;
+    if let Some(o) = row.as_object().filter(|o| acts(o)) {
+        let act = act_of(o)?;
+        return ROW_ACTS.iter().find(|x| x.0 == act).map(|x| x.1);
     }
     match row.get("shape").and_then(Value::as_str) {
         None | Some("standard") if row.get("asph").is_some_and(|a| !a.is_null()) => {
@@ -334,19 +395,30 @@ pub(crate) fn row_type(row: &Value) -> Option<&'static str> {
 }
 
 /// 面の種類 t（.zmx の名前）を面の行に書く。書けるのは、値も行に書ける形（標準・偶数次非球面・Odd Asphere・トロイダル・
-/// Zernike・バイコーニック）の間の替えだけ。行に書いた種類は面に付いて動くので、レンズの向きを変える状態でも同じ面に効く
-/// （上書きは光が当たる順の番号に効く）。項の値は続けて書く（[`write_zern`]・[`write_xy`]）
+/// Zernike・バイコーニック）と働き（回折格子・Binary 1・理想レンズ）の間の替えだけ。行に書いた種類は面に付いて動くので、
+/// レンズの向きを変える状態でも同じ面に効く（上書きは光が当たる順の番号に効く）。項の値は続けて書く（[`write_zern`]・
+/// [`write_xy`]・[`write_act`]）
 fn write_type(row: &mut SurfRow, t: &str) -> bool {
-    let shape = match t {
-        "STANDARD" | "EVENASPH" => None,
-        _ => match ROW_SHAPES.iter().find(|(_, n)| *n == t) {
-            Some((shape, _)) => Some(*shape),
-            None => return false,
-        },
-    };
-    if acts(&row.more) {
+    let act = act_of(&row.more);
+    if act.is_none() && acts(&row.more) {
         return false;
     }
+    let shape = ROW_SHAPES.iter().find(|(_, n)| *n == t).map(|x| x.0);
+    let new = match t {
+        "STANDARD" | "EVENASPH" => None,
+        _ if shape.is_some() => None,
+        "DGRATING" => Some(("grating", json!({ "lines_per_mm": 0.0, "order": 1.0 }))),
+        // 正規化半径の初めの値は、クリア半径
+        "BINARY_1" => {
+            let norm = if row.semi > 0.0 { row.semi } else { 1.0 };
+            let phase = json!({ "order": 1.0, "norm": norm, "terms": [] });
+            Some(("binary1", json!({ "phase": phase })))
+        }
+        "PARAXIAL" => Some(("paraxial", json!({ "f": 0.0 }))),
+        // Binary 2 の位相はここでは作れない
+        "BINARY_2" if act == Some("binary2") => return true,
+        _ => return false,
+    };
     if row.more.get("shape").and_then(Value::as_str) != shape {
         // 前の種類・前の順の係数は、新しい種類の値を書くまで残さない
         for k in ["shape", "zernike", "biconic", "xy", "toroid"] {
@@ -354,8 +426,15 @@ fn write_type(row: &mut SurfRow, t: &str) -> bool {
         }
         set_more(row, "shape", shape.map(|s| json!(s)));
     }
+    if act != new.as_ref().map(|x| x.0) {
+        set_more(row, "action", new.map(|(k, v)| json!({ k: v })));
+    }
     match t {
-        "STANDARD" | "BICONICXY" => set_more(row, "asph", None),
+        "PARAXIAL" => {
+            (row.radius, row.conic) = (0.0, 0.0);
+            set_more(row, "asph", None);
+        }
+        "STANDARD" | "BICONICXY" | "DGRATING" => set_more(row, "asph", None),
         "EVENASPH" => {
             row.more.entry("asph").or_insert_with(|| json!([0.0]));
         }

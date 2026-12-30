@@ -580,6 +580,8 @@ impl FaceMap {
                 return Err(why);
             }
         }
+        // 種類を替えると前の種類の値が外れるので、種類を先に
+        to.sort_by_key(|(_, key, _)| key != "type");
         let mut writes = to
             .into_iter()
             .map(|(row, key, value)| m.write_of(row, &key, value, kind))

@@ -227,12 +227,18 @@ impl SurfRow {
         self.more.get("shape").and_then(Value::as_str) == Some("biconic_xy")
     }
 
-    /// 表の欄では値を変えられない面（Grid Sag などの形、反射・理想レンズなどの働き、式の媒質）。値は
+    /// 種類を決める働き（回折格子・理想レンズなど）を `more` に持つ面か
+    pub fn acts(&self) -> bool {
+        self.more.contains_key("action")
+    }
+
+    /// 表の欄では値を変えられない面（Grid Sag などの形、反射・Jones などの働き、式の媒質）。値は
     /// レンズデータの表で変え、面の上書きになる
     pub fn special(&self) -> bool {
         let shape = self.more.get("shape").and_then(Value::as_str);
         let action = self.more.get("action").filter(|a| {
-            a.get("fresnel").is_none()
+            write_face::act_of(&self.more).is_none()
+                && a.get("fresnel").is_none()
                 && a.get("birefringent_in").is_none()
                 && *a != "birefringent_out"
         });

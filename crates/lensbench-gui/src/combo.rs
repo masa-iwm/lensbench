@@ -1055,7 +1055,7 @@ fn surf_table(ui: &mut Ui, e: &mut ElemDoc, cx: &RowCx) {
                 })
                 .response
                 .accessible_name(tr("Surface type"));
-            if r.kind == SurfKind::Standard && r.special() {
+            if r.kind == SurfKind::Standard && (r.special() || r.acts()) {
                 ui.label(
                     RichText::new(tr("Special surface (values in the Lens Data table)"))
                         .small()

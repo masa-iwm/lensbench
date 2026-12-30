@@ -92,7 +92,7 @@ impl RetypeEdit for Block {
         );
         let faces = self.kind() != ElemKind::Lens
             || self.lens_rows().iter().all(|r| {
-                !r.special()
+                !(r.special() || r.acts())
                     || serde_json::from_value::<lensbench_project::SurfSpec>(r.json())
                         .is_ok_and(|q| lensbench_project::spec_reversible(&q))
             });

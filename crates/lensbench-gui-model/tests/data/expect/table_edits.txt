@@ -1470,7 +1470,7 @@ P22_swap_ideal_pair Clear(On("L"), "Config 2"): 1f6cec6c2ba7a361
 P22_swap_ideal_pair Clear(Air("L"), "Config 2"): 1f6cec6c2ba7a361
 P22_swap_ideal_pair Set(Face(Face { id: "L", surf: 0, field: "r", idx: None }), None, Num(123.0)): 1d063b04d0ea6e29
 P22_swap_ideal_pair Set(Face(Face { id: "L", surf: 1, field: "k", idx: None }), None, Num(-0.5)): 06ee1e8da67a1d1a
-P22_swap_ideal_pair Set(Face(Face { id: "L", surf: 0, field: "semi", idx: None }), None, Num(4.5)): f8e1192d9be27a02
+P22_swap_ideal_pair Set(Face(Face { id: "L", surf: 0, field: "semi", idx: None }), None, Num(4.5)): c8094ab03be01d7c
 P22_swap_ideal_pair Set(Face(Face { id: "L", surf: 0, field: "r", idx: None }), Some("Config 1"), Num(123.0)): cd46ad842fb1dea5
 P22_swap_ideal_pair Set(Face(Face { id: "L", surf: 1, field: "k", idx: None }), Some("Config 1"), Num(-0.5)): 09be87a83d1f4672
 P22_swap_ideal_pair Set(Face(Face { id: "L", surf: 0, field: "semi", idx: None }), Some("Config 1"), Num(4.5)): d31674163a805966
@@ -2076,7 +2076,7 @@ P27_power_budget Clear(On("L"), "Config 2"): 7f4e4d19b957ab40
 P27_power_budget Clear(Air("L"), "Config 2"): 7f4e4d19b957ab40
 P27_power_budget Set(Face(Face { id: "L", surf: 0, field: "r", idx: None }), None, Num(123.0)): e0cbecffedb0a1ce
 P27_power_budget Set(Face(Face { id: "L", surf: 1, field: "k", idx: None }), None, Num(-0.5)): 5166871881f57881
-P27_power_budget Set(Face(Face { id: "L", surf: 0, field: "semi", idx: None }), None, Num(4.5)): 65acf15a537afe85
+P27_power_budget Set(Face(Face { id: "L", surf: 0, field: "semi", idx: None }), None, Num(4.5)): 27d7cedb428275af
 P27_power_budget Set(Face(Face { id: "L", surf: 0, field: "r", idx: None }), Some("Config 1"), Num(123.0)): 3088e57f8ed2d2c6
 P27_power_budget Set(Face(Face { id: "L", surf: 1, field: "k", idx: None }), Some("Config 1"), Num(-0.5)): 8e73df4ed6fbd1d9
 P27_power_budget Set(Face(Face { id: "L", surf: 0, field: "semi", idx: None }), Some("Config 1"), Num(4.5)): 8ebe402a0ade3a6d

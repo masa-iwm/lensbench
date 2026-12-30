@@ -586,11 +586,6 @@ fn a_type_change_clears_the_same_face_in_a_turned_state() {
         for rel in 0..N {
             for (st, at) in [("fwd", rel), ("back", N - 1 - rel)] {
                 for (to, key, val) in &kinds {
-                    // 回折の面の種類は、面の行でなく上書きに書く。上書きは、どの向きの状態でも同じ番号の面に効く
-                    let at = match *to {
-                        "DGRATING" | "BINARY_1" => rel,
-                        _ => at,
-                    };
                     let why = format!("reversed {reversed} 面 {rel} {st} {key}");
                     // 値を持てる種類にして、状態だけの値を書く。持てない種類の面には書けない
                     let from = match *key {
@@ -648,6 +643,118 @@ fn a_new_type_stays_on_its_face_in_a_turned_state() {
                 assert!((of(&a[rel]) - of(&plain[rel])).abs() > 1e-6, "{why}");
             }
         }
+    }
+}
+
+/// 面の (x, y) の位相 [rad]（回折しない面は None）
+fn phase(s: &Surface, x: f64, y: f64) -> Option<f64> {
+    match s.action() {
+        lensbench_core::action::Action::Diffract(d) => d.map(|d| d.phase(x, y).0),
+        _ => None,
+    }
+}
+
+/// 基本の面を回折格子・Binary 1 に替えて値を書く、Binary 2 の次数を変えると、どの向きの状態で見て書いても、同じ面だけがその種類・
+/// その値になる（向きを変える状態では、y 軸のまわりに 180° 回した位相）
+#[test]
+fn a_diffractive_type_stays_on_its_face_in_a_turned_state() {
+    let binary2 = json!({ "binary2": { "phase": { "order": 1.0, "norm": 5.0, "coef": [-20.0] } } });
+    let coef = json!([3.0, 20.0, 0.0, 7.0, -5.0]);
+    type Case<'a> = (&'a str, &'a [(&'a str, Value)]);
+    let grating = [
+        ("grating_lines", json!(600.0)),
+        ("grating_order", json!(-1.0)),
+    ];
+    let binary1 = [
+        ("binary1_order", json!(2.0)),
+        ("binary1_norm", json!(4.0)),
+        ("binary1_coef", coef),
+    ];
+    let order = [("binary2_order", json!(3.0))];
+    let cases: [Case; 3] = [
+        ("DGRATING", &grating),
+        ("BINARY_1", &binary1),
+        ("BINARY_2", &order),
+    ];
+    for reversed in [false, true] {
+        for seen in [None, Some("fwd"), Some("back")] {
+            for rel in 0..N {
+                for (to, vals) in &cases {
+                    let why = format!("reversed {reversed} {seen:?} 面 {rel} {to}");
+                    let mut p = doc(reversed, json!({}));
+                    if *to == "BINARY_2" {
+                        // 種類の替えでは作れないので、中身に書いておく
+                        let turned = reversed != (seen == Some("back"));
+                        let i = if turned { N - 1 - rel } else { rel };
+                        let mut v = serde_json::to_value(&p).unwrap();
+                        v["blocks"][2]["source"]["surfaces"][i]["action"] = binary2.clone();
+                        p = Project::from_json(&v.to_string()).unwrap();
+                    } else {
+                        p = write(&p, seen, rel, "type", json!(to));
+                    }
+                    for (key, v) in vals.iter() {
+                        p = write(&p, seen, rel, key, v.clone());
+                    }
+                    let v = serde_json::to_value(&p).unwrap();
+                    assert!(v["blocks"][2].get("surface_edits").is_none(), "{why}");
+                    let other = if seen == Some("back") {
+                        None
+                    } else {
+                        Some("back")
+                    };
+                    let (a, b) = (faces(&p, seen), faces(&p, other));
+                    let typ = lensbench_core::edit::surf_type_parse(to).unwrap();
+                    for i in 0..N {
+                        let (x, y) = (&a[i], &b[N - 1 - i]);
+                        assert_eq!(x.typ(), y.typ(), "{why}: {i}");
+                        assert_eq!(x.typ() == typ, i == rel, "{why}: {i}");
+                        let (u, v) = (phase(x, 1.5, 2.0), phase(y, -1.5, 2.0));
+                        assert_eq!(u.is_some(), i == rel, "{why}: {i}");
+                        let gap = u.unwrap_or(0.0) - v.unwrap_or(0.0);
+                        assert!(gap.abs() < 1e-9, "{why}: {i}: {u:?} {v:?}");
+                    }
+                    let s = &a[rel];
+                    match *to {
+                        "DGRATING" => {
+                            let g = s.grating().unwrap();
+                            assert_eq!((g.lines_per_mm, g.order), (600.0, -1.0), "{why}");
+                        }
+                        "BINARY_1" => {
+                            let b = s.bin1().unwrap();
+                            assert_eq!((b.order, b.poly.norm()), (2.0, 4.0), "{why}");
+                            assert_eq!(b.poly.coef(), [3.0, 20.0, 0.0, 7.0, -5.0], "{why}");
+                        }
+                        _ => assert_eq!(s.bin2().unwrap().order, 3.0, "{why}"),
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// 理想レンズは空気の中だけに置ける。面の並びの面を替えると中身に書かれ、種類を戻すと、状態が持つ焦点距離も外れる
+#[test]
+fn a_paraxial_surface_is_written_in_a_surface_list() {
+    let mut v = serde_json::to_value(doc(false, json!({}))).unwrap();
+    v["blocks"][2] =
+        json!({ "type": "surfaces", "id": "K", "surfaces": [{ "radius": 40, "conic": -1 }] });
+    v["states"][1] = json!({ "name": "back" });
+    let p = Project::from_json(&v.to_string()).unwrap();
+    let p = write(&p, None, 0, "type", json!("PARAXIAL"));
+    let p = write(&p, None, 0, "focal", json!(80.0));
+    let v = serde_json::to_value(&p).unwrap();
+    let action = json!({ "paraxial": { "f": 80.0 } });
+    assert_eq!(v["blocks"][2]["surfaces"][0]["action"], action);
+    assert!(v["blocks"][2].get("surface_edits").is_none(), "{v}");
+    let focal = |p: &Project, st| faces(p, st)[0].focal();
+    assert_eq!([None, Some("back")].map(|st| focal(&p, st)), [80.0; 2]);
+    let own = state_face_ops(&p, "back", "K", 0, "focal", Some(json!(60.0))).unwrap();
+    let p = doc_ops::apply(&p, &own).unwrap();
+    assert_eq!([None, Some("back")].map(|st| focal(&p, st)), [80.0, 60.0]);
+    let q = write(&p, None, 0, "type", json!("STANDARD"));
+    let standard = lensbench_core::surface::SurfType::Standard;
+    for st in [None, Some("back")] {
+        assert_eq!(faces(&q, st)[0].typ(), standard, "{st:?}");
     }
 }
 

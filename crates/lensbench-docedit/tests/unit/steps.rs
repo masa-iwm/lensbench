@@ -330,3 +330,59 @@ fn a_type_change_in_a_row_is_named() {
         assert!(!all.contains("shape"), "{all}");
     }
 }
+
+/// 面の行に書いた回折の値は、値の名前と、面の表の番号・符号で言う（裏返した玉では x について奇数次の位相の項の符号が逆）
+#[test]
+fn diffraction_values_in_a_row_are_named() {
+    let v0 = GuiView::default();
+    let with = |reversed: bool, action: Value| {
+        let mut p = sample();
+        p["blocks"][2]["reversed"] = json!(reversed);
+        let row = &mut p["blocks"][2]["source"]["surfaces"][0];
+        if !action.is_null() {
+            row["action"] = action;
+        }
+        p
+    };
+    let n = sample()["blocks"][2]["source"]["surfaces"]
+        .as_array()
+        .unwrap()
+        .len();
+    let grating = |l: f64, m: f64| json!({ "grating": { "lines_per_mm": l, "order": m } });
+    let binary = |norm: f64, terms: Value| json!({ "binary1": { "phase": { "order": 1.0, "norm": norm, "terms": terms } } });
+    for reversed in [false, true] {
+        let at = if reversed { n } else { 1 };
+        let x = if reversed { "-3 → -4" } else { "3 → 4" };
+        for (a, b, want) in [
+            (
+                Value::Null,
+                grating(0.0, 1.0),
+                "type: STANDARD → DGRATING".to_string(),
+            ),
+            (
+                grating(0.0, 1.0),
+                grating(600.0, 1.0),
+                "lines per mm: 0 → 600".into(),
+            ),
+            (
+                grating(600.0, 1.0),
+                grating(600.0, -1.0),
+                "diffraction order: 1 → -1".into(),
+            ),
+            (
+                binary(5.0, json!([])),
+                binary(6.0, json!([])),
+                "phase normalization radius: 5 → 6".into(),
+            ),
+            (
+                binary(5.0, json!([[1, 0, 3.0], [0, 1, 2.0]])),
+                binary(5.0, json!([[1, 0, 4.0], [0, 1, 2.0]])),
+                format!("phase x1y0: {x}"),
+            ),
+        ] {
+            let s = describe(&with(reversed, a), &v0, &with(reversed, b), &v0, None);
+            let want = format!("surface {at} {want}");
+            assert!(s.title.ends_with(&want), "{want}: {s:?}");
+        }
+    }
+}

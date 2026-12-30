@@ -495,7 +495,8 @@ fn leaf_changes(a: Option<&Value>, b: Option<&Value>, path: &mut Vec<String>, f:
     }
     // XY 多項式の項は、並びの番号でなく項ごとに
     if let ([.., k, t], Some(x), Some(y)) = (path.as_slice(), a, b) {
-        if let (true, Some(x), Some(y)) = (k == "xy" && t == "terms", xy_terms(x), xy_terms(y)) {
+        let poly = (k == "xy" || k == "phase") && t == "terms";
+        if let (true, Some(x), Some(y)) = (poly, xy_terms(x), xy_terms(y)) {
             return leaf_changes(Some(&x), Some(&y), path, f);
         }
     }
@@ -520,7 +521,9 @@ fn leaf_changes(a: Option<&Value>, b: Option<&Value>, path: &mut Vec<String>, f:
         (Some(Value::Object(x)), Some(Value::Object(y))) => {
             let keys: BTreeSet<&String> = x.keys().chain(y.keys()).collect();
             for k in keys {
-                let said = k == "shape" || k == "asph" && zeros(x.get(k)) && zeros(y.get(k));
+                let said = k == "shape"
+                    || k == "action"
+                    || k == "asph" && zeros(x.get(k)) && zeros(y.get(k));
                 if retyped && said {
                     continue;
                 }
@@ -614,6 +617,7 @@ fn block_leaf(
         let (i, flip) = match (f, rest) {
             ("zernike", _) => table_zern(b, i, rest)?,
             ("biconic" | "xy", _) => table_biconic(b, i, (f, rest))?,
+            ("action", _) => table_action(b, i, rest)?,
             _ => table_face(b, i, f)?,
         };
         let f = match (f, rest) {
@@ -634,6 +638,7 @@ fn block_leaf(
             ("xy_coef", [_, name]) => name.clone(),
             ("xy", [k]) if k == "norm" => field_label("xy_norm", None),
             ("xy", _) => field_label("xy_coef", None),
+            ("action", _) => action_label(rest),
             _ => face_part(key, rest),
         };
         let name = trf("surface {} {}", &[&(i + 1), &name]);
@@ -730,11 +735,6 @@ fn table_zern(b: &Block, i: usize, rest: &[String]) -> Option<(usize, f64)> {
 /// 曲率と、x について偶の項の符号が逆
 fn table_biconic(b: &Block, i: usize, (f, rest): (&str, &[String])) -> Option<(usize, f64)> {
     let (at, _) = table_face(b, i, f)?;
-    let odd_x = |name: &String| {
-        let x = name.trim_start_matches('x').split('y').next();
-        x.and_then(|x| x.parse().ok())
-            .is_some_and(|x: u32| x % 2 == 1)
-    };
     let turned = match (f, rest) {
         ("biconic", [k]) => k != "conic_x",
         ("xy", [_, name]) => !odd_x(name),
@@ -743,6 +743,35 @@ fn table_biconic(b: &Block, i: usize, (f, rest): (&str, &[String])) -> Option<(u
     let back = matches!(b, Block::Lens { reversed: true, .. });
     let s = if turned && back { -1.0 } else { 1.0 };
     Some((at, s))
+}
+
+/// 面の並びの i 番目の面の、働きの値（`action` の中の場所 rest）の、[`table_face`]。裏返した玉では、位相の x について奇の項の符号が逆
+fn table_action(b: &Block, i: usize, rest: &[String]) -> Option<(usize, f64)> {
+    let (at, _) = table_face(b, i, "action")?;
+    let odd = matches!(rest, [_, _, t, name] if t == "terms" && odd_x(name));
+    let back = matches!(b, Block::Lens { reversed: true, .. });
+    Some((at, if odd && back { -1.0 } else { 1.0 }))
+}
+
+/// 働きの値（`action` の中の場所 rest）の名前
+fn action_label(rest: &[String]) -> String {
+    let rest: Vec<&str> = rest.iter().map(String::as_str).collect();
+    match rest[..] {
+        ["grating", "lines_per_mm"] => field_label("grating_lines", None),
+        ["grating", "order"] | [_, "phase", "order"] => field_label("grating_order", None),
+        ["binary1", "phase", "norm"] => field_label("binary1_norm", None),
+        ["binary1", "phase", "terms", name] => trf("phase {}", &[&name]),
+        ["binary1", "phase", "terms"] => field_label("binary1_coef", None),
+        ["paraxial", "f"] => field_label("focal", None),
+        _ => rest.join(" "),
+    }
+}
+
+/// XY 多項式の項の名前 name（`x2y1` など）が x について奇か
+fn odd_x(name: &str) -> bool {
+    let x = name.trim_start_matches('x').split('y').next();
+    x.and_then(|x| x.parse().ok())
+        .is_some_and(|x: u32| x % 2 == 1)
 }
 
 /// 符号 s を掛けた値の字

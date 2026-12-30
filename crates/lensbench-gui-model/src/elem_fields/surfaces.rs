@@ -49,7 +49,7 @@ pub fn surf_rows(r: &SurfRow) -> Vec<Row<SurfRow>> {
         ))
     };
     match r.kind {
-        SurfKind::Standard if r.special() => vec![Row::note(tr(
+        SurfKind::Standard if r.special() || r.acts() => vec![Row::note(tr(
             "Special surface (values in the Lens Data table)",
         ))],
         SurfKind::Standard => Vec::new(),
