@@ -93,6 +93,7 @@ fn fields_make_the_request_and_come_back() {
     let set = |t: &str, p: &str| ThermalSet {
         temps: t.into(),
         pressures: p.into(),
+        ..Default::default()
     };
     let p = set(" -20, 60 ", "");
     let v = p.params().unwrap();
@@ -102,6 +103,14 @@ fn fields_make_the_request_and_come_back() {
     q.set_params(&v).unwrap();
     assert_eq!((q.temps.as_str(), q.pressures.as_str()), ("-20, 60", ""));
     assert_eq!(q.params().unwrap(), v);
+    let al = ThermalSet {
+        housing_tce: "23.6".into(),
+        ..p.clone()
+    };
+    let v = al.params().unwrap();
+    assert_eq!(v, json!({ "temps": [-20.0, 60.0], "housing_tce": 23.6 }));
+    q.set_params(&v).unwrap();
+    assert_eq!(q.housing_tce, "23.6");
     for bad in [
         set("", ""),
         set("20, x", ""),

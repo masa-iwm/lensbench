@@ -171,7 +171,7 @@ pub struct LensDefaults<'a> {
 
 impl<'a> LensDefaults<'a> {
     pub fn new(m: &'a TolSpec) -> lensbench_core::Result<LensDefaults<'a>> {
-        let mut base = LensTol::preset(&m.preset)?;
+        let mut base = LensTol::preset(m.lens_set())?;
         // ここでの wedge_first は玉のもとの向きで前の面か。系の面の順へは spec_from_read が直す
         base.wedge_first = m.wedge_face == Face::Front;
         if let Some(x) = m.lenses.as_ref().and_then(|l| l.get(ALL)) {
@@ -185,7 +185,7 @@ impl<'a> LensDefaults<'a> {
         }
         Ok(LensDefaults {
             base,
-            catalog: m.catalog,
+            catalog: m.catalog_lenses(),
             vendors: (m.catalog_tols.iter().flatten())
                 .map(|(k, x)| (k.as_str(), VendorKey::new(k), x.as_ref()))
                 .collect(),

@@ -26,7 +26,7 @@ pub struct Design {
     /// フォーカスカーブの設定
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub focus_curve: Option<Value>,
-    /// 熱の構成の設定（`temps`: 足す構成の温度 [°C]、`pressures`: 足す構成の気圧 [atm]、省くと今の気圧）
+    /// 熱の構成の設定（`temps`: 足す構成の温度 [°C]、`pressures`: 足す構成の気圧 [atm]、省くと今の気圧、`housing_tce`: 鏡筒の線膨張係数 [1e-6/°C]、省くと伸びない）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub thermal: Option<Value>,
     /// 実行のパネルで回す解析の設定（解析の名前 `nsc`・`pst`・`ghost` → `--params-file` と同じ形の引数）

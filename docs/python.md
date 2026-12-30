@@ -25,6 +25,7 @@
 
 ### 変更履歴
 
+- **8.1**: `System.make_thermal` に引数 `housing_tce`（鏡筒の線膨張係数 [1e-6/°C]。空気の間隔の伸び）を足した
 - **8.0**: 互換を壊す変更（非推奨の期間を置かずに変えた）。`System.zernike`・`System.zernike_field`・`System.full_field_aberration` の引数 `surface` を消した。
   `s.image_at(4, "focus").zernike()` か `s.run("zernike", image_at={"surface": 4, "offset": "focus"})` と書く（[壊れる変更](changes.md)）。足したもの:
   途中の面での評価の `System.image_at` と、`System.run`・`System.run_file` の設定 `image_at`

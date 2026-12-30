@@ -34,6 +34,13 @@ pub(crate) fn settings(ui: &mut Ui, p: &mut ThermalSet) {
         field(ui, tr("Temperatures [°C]"), &mut p.temps, "-20, 60");
         let hint = tr("(current pressure)");
         field(ui, tr("Pressures [atm]"), &mut p.pressures, hint);
+        let hint = tr("(none)");
+        field(
+            ui,
+            tr("Housing expansion [1e-6/°C]"),
+            &mut p.housing_tce,
+            hint,
+        );
         let weak = theme::weak_text(ui.visuals());
         ui.label(
             RichText::new(tr(

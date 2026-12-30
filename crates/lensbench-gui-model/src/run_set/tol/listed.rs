@@ -205,7 +205,7 @@ impl<'a> LensSheet<'a> {
         if row == 0 {
             return Some(LensTol {
                 wedge_first: spec.wedge_face == Face::Front,
-                ..LensTol::preset(&spec.preset).ok()?
+                ..LensTol::preset(spec.lens_set()).ok()?
             });
         }
         let d = LensDefaults::new(spec).ok()?;

@@ -2115,7 +2115,7 @@
           "description": "差し替え探索の設定（`swap.schema.json`）"
         },
         "thermal": {
-          "description": "熱の構成の設定（`temps`: 足す構成の温度 [°C]、`pressures`: 足す構成の気圧 [atm]、省くと今の気圧）"
+          "description": "熱の構成の設定（`temps`: 足す構成の温度 [°C]、`pressures`: 足す構成の気圧 [atm]、省くと今の気圧、`housing_tce`: 鏡筒の線膨張係数 [1e-6/°C]、省くと伸びない）"
         },
         "tolerance": {
           "description": "公差の設定（`tolerance.schema.json`）"

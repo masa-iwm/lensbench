@@ -13,6 +13,8 @@ pub struct ThermalSet {
     pub temps: String,
     /// 足す構成の気圧 [atm]（コンマ区切り、空なら今の気圧）
     pub pressures: String,
+    /// 鏡筒の線膨張係数 [1e-6/°C]（空なら伸びない）
+    pub housing_tce: String,
 }
 
 /// コンマ区切りの数（空は空の並び）
@@ -37,7 +39,9 @@ fn joined(v: &[f64]) -> String {
 impl ThermalSet {
     /// 何も書いていないか
     pub fn is_empty(&self) -> bool {
-        self.temps.trim().is_empty() && self.pressures.trim().is_empty()
+        [&self.temps, &self.pressures, &self.housing_tce]
+            .iter()
+            .all(|s| s.trim().is_empty())
     }
 
     /// serve の `thermal` の params（保存するファイル・プロジェクトの `design.thermal` と同じ形）
@@ -45,6 +49,10 @@ impl ThermalSet {
         let r = ThermalSpec {
             temps: numbers(&self.temps)?,
             pressures: numbers(&self.pressures)?,
+            housing_tce: lensbench_gui_base::num::parse_num(
+                &self.housing_tce,
+                tr("Housing expansion [1e-6/°C]"),
+            )?,
         };
         if r.temps.is_empty() {
             return Err(tr("Give one or more temperatures").into());
@@ -63,6 +71,7 @@ impl ThermalSet {
         let r: ThermalSpec = serde_json::from_value(v.clone()).map_err(|e| e.to_string())?;
         self.temps = joined(&r.temps);
         self.pressures = joined(&r.pressures);
+        self.housing_tce = joined(r.housing_tce.as_slice());
         Ok(())
     }
 }

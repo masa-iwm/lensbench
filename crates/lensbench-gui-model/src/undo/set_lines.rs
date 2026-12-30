@@ -119,6 +119,7 @@ fn known(k: &str) -> Option<&'static str> {
         "tols" => tr("Tolerances"),
         "temps" => tr("Temperatures [°C]"),
         "pressures" => tr("Pressures [atm]"),
+        "housing_tce" => tr("Housing expansion [1e-6/°C]"),
         "pmag" => tr("Paraxial magnification"),
         "steps" => tr("Points between states"),
         "merit" => tr("Merit function"),

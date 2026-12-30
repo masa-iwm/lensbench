@@ -871,8 +871,11 @@
     },
     "catalog": {
       "default": true,
-      "description": "カタログの玉はカタログの玉の公差を既定にする",
-      "type": "boolean"
+      "description": "カタログの玉はカタログの玉の公差を既定にする。省けば true（`tols` だけを書いたときは false）",
+      "type": [
+        "boolean",
+        "null"
+      ]
     },
     "catalog_tols": {
       "additionalProperties": {
@@ -992,8 +995,11 @@
     },
     "preset": {
       "default": "commercial",
-      "description": "玉の既定の公差の組: \"commercial\"・\"precision\"・\"high\"・\"none\"",
-      "type": "string"
+      "description": "玉の既定の公差の組: \"commercial\"・\"precision\"・\"high\"・\"none\"。省けば \"commercial\"、`tols` を書けば \"none\"\n（カタログの玉の公差も足さない）",
+      "type": [
+        "string",
+        "null"
+      ]
     },
     "radial": {
       "anyOf": [

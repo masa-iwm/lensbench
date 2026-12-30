@@ -680,12 +680,13 @@ fn make_thermal_op_matches_core() {
     let spec = ThermalSpec {
         temps: vec![-20.0, 60.0],
         pressures: vec![1.0, 0.5],
+        housing_tce: Some(23.6),
     };
     let want = make_thermal(&s0, 1, &spec).unwrap();
     let mut s = s0.clone();
     let notes = edit_ops::apply_json(
         &mut s,
-        &json!([{"op": "make_thermal", "temps": [-20, 60], "pressures": [1, 0.5]}]),
+        &json!([{"op": "make_thermal", "temps": [-20, 60], "pressures": [1, 0.5], "housing_tce": 23.6}]),
     )
     .unwrap();
     assert_eq!(notes, want.warnings);

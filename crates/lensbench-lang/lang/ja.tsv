@@ -3433,6 +3433,8 @@ no ray of the pupil has a transmission	瞳の光線に透過率がありませ�
 field {}	視野 {}
 # thermal configurations (Make Thermal)
 give one or more temperatures	温度を 1 つ以上与えてください
+housing expansion coefficient {a}	鏡筒の線膨張係数 {a}
+some air spaces have no expansion coefficient, so the housing doesn't expand (give the coefficient of the housing)	膨張係数の無い空気の間隔があり、鏡筒は伸び縮みしません（鏡筒の線膨張係数を与えてください）
 {} pressures for {} temperatures	気圧が {} 個、温度が {} 個です（同じ数にしてください）
 temperature {t} °C	温度 {t} °C
 pressure {p} atm	気圧 {p} atm

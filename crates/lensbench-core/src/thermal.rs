@@ -12,7 +12,7 @@
 //! - 面タイプのパラメータ（2026 R1.01 で 10 種を確かめた）は [`asph_exponent`]。表に置けないもの（トロイダル面・Binary 2・
 //!   Fresnel の曲率と係数、Zernike の項など）は変えずに注意を出す
 //! - 空気の間隔は、間隔の前後の面の縁を結ぶ薄い円筒のスペーサー（α は間隔の面のレンズデータの TCE）とみる。
-//!   スペーサーの長さ（縁から縁）が × (1 + α_m ΔT)、縁の高さの伸びは面ごとに [`Edge`]。中心の厚さは縁の長さと、その高さでの
+//!   0 なら設定の鏡筒の係数 [`ThermalSpec::housing_tce`]。スペーサーの長さ（縁から縁）が × (1 + α_m ΔT)、縁の高さの伸びは面ごとに [`Edge`]。中心の厚さは縁の長さと、その高さでの
 //!   温度の後の矢高から決める
 //!
 //! 熱のピックアップ（元の系を変えると追いかける）は作らず、作った時の値を表に書く。
@@ -34,6 +34,10 @@ pub struct ThermalSpec {
     /// 足す構成の気圧 [atm]（空なら元の系の気圧、それ以外は temps と同じ数）
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pressures: Vec<f64>,
+    /// 空気の間隔を決める鏡筒の線膨張係数 [1e-6/°C]（アルミニウム合金で約 23.6）。面に間隔の膨張係数（TCE）のある所はその値。
+    /// 省くと 0（伸びない）で、注意を出す
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub housing_tce: Option<f64>,
 }
 
 /// 熱の構成を作った結果
@@ -156,6 +160,9 @@ pub fn make_thermal(s: &System, base: usize, spec: &ThermalSpec) -> Result<Therm
     {
         invalid!("pressure {p} atm");
     }
+    if let Some(a) = spec.housing_tce.filter(|a| !a.is_finite()) {
+        invalid!("housing expansion coefficient {a}");
+    }
     let mut warnings = Vec::new();
     let mut s0 = s.config(base)?;
     if s0.configs.is_some() {
@@ -176,7 +183,12 @@ pub fn make_thermal(s: &System, base: usize, spec: &ThermalSpec) -> Result<Therm
     let t_nom = s0.temperature;
     let al: Vec<f64> = (0..=img).map(|j| alpha(&s0, j, &mut warnings)).collect();
     let lens: Vec<bool> = (0..=img).map(|j| lens_surface(&s0, j)).collect();
-    if s0.surfaces.iter().any(|d| d.is_coord_break() && !d.ignore) {
+    let in_air = crate::elements::air_after(&s0);
+    let left = |j: usize| {
+        let d = &s0.surfaces[j];
+        d.is_coord_break() && !d.ignore && !(in_air[j] && spec.housing_tce.is_some())
+    };
+    if (0..=img).any(left) {
         warnings
             .push("coordinate breaks are left as they are (their thickness doesn't expand)".into());
     }
@@ -218,9 +230,21 @@ pub fn make_thermal(s: &System, base: usize, spec: &ThermalSpec) -> Result<Therm
         }
     }
     // 厚さ
+    let mut fixed_gaps = false;
     for j in 1..img {
         let d = &s0.surfaces[j];
-        if d.ignore || d.is_coord_break() || !d.t.is_finite() {
+        if d.ignore || !d.t.is_finite() {
+            continue;
+        }
+        if d.is_coord_break() {
+            // 空気の中の座標ブレークの厚みも鏡筒が決める間隔（傾けたレンズ・ミラーの後）。縁の高さの分は、前の光学面の行に出る。
+            // ガラスの中（プリズムの面へ戻る厚みなど）は鏡筒の間隔ではない
+            if in_air[j] && d.t != 0.0 {
+                match spec.housing_tce {
+                    Some(a) => rows.push((Param::new(j, Kind::Thick), scaled(d.t, a * 1e-6))),
+                    None => fixed_gaps = true,
+                }
+            }
             continue;
         }
         let glass = d.mat.is_medium() && !d.mat.is_air();
@@ -231,7 +255,14 @@ pub fn make_thermal(s: &System, base: usize, spec: &ThermalSpec) -> Result<Therm
             let Some(b) = (j + 1..=img).find(|&i| !s0.surfaces[i].ignore) else {
                 continue;
             };
-            let am = d.tce * 1e-6;
+            // ガラスの中のミラーの後（裏面鏡の戻りなど）は鏡筒の間隔ではない
+            let housing = spec.housing_tce.filter(|_| in_air[j]);
+            let tce = match d.tce == 0.0 {
+                true => housing.unwrap_or(0.0),
+                false => d.tce,
+            };
+            fixed_gaps |= tce == 0.0 && d.t != 0.0 && in_air[j] && spec.housing_tce.is_none();
+            let am = tce * 1e-6;
             let (ef, eb) = (Edge::of(&s0, j), Edge::of(&s0, b));
             let sf = |h: f64| if lens[j] { sag(&s0, j, h) } else { 0.0 };
             let sb = |h: f64| if lens[b] { sag(&s0, b, h) } else { 0.0 };
@@ -250,6 +281,12 @@ pub fn make_thermal(s: &System, base: usize, spec: &ThermalSpec) -> Result<Therm
             invalid!("surface {j}: the thickness can't be expanded (the sag at the semi-diameter is undefined)");
         }
         rows.push((Param::new(j, Kind::Thick), v));
+    }
+    if fixed_gaps && dts.iter().any(|dt| *dt != 0.0) {
+        warnings.push(
+            "some air spaces have no expansion coefficient, so the housing doesn't expand (give the coefficient of the housing)"
+                .into(),
+        );
     }
     // 非球面の係数・半直径・機械半径・チップゾーン
     for j in 1..img {

@@ -269,6 +269,57 @@ fn spec_round_trip() {
     assert_eq!(q.spec().unwrap()["catalog_tols"], w["catalog_tols"]);
 }
 
+/// 個別の公差を足しても、表に出している既定の組は変わらない。個別の公差だけのファイルは「組なし」で開く
+#[test]
+fn listed_tols_keep_the_shown_set() {
+    let mut t = with(&[]);
+    assert!(t.spec().unwrap().get("preset").is_none());
+    t.set_spec(&json!({"preset": "commercial", "tols": [{"param": "1.t", "pm": 0.05}]}))
+        .unwrap();
+    t.set.remove("preset");
+    assert_eq!(t.spec().unwrap()["preset"], "commercial");
+    t.set_spec(&json!({"tols": [{"param": "1.t", "pm": 0.05}]}))
+        .unwrap();
+    let v = t.spec().unwrap();
+    assert_eq!(
+        (&v["preset"], &v["catalog"]),
+        (&json!("none"), &json!(false))
+    );
+}
+
+/// 開いて組み直した設定は、読んだ設定と同じ組・同じカタログの公差になる（null・書いた true も）
+#[test]
+fn an_opened_set_means_the_same_as_the_file() {
+    use lensbench_design::tol_spec::TolSpec;
+    let tols = json!([{"param": "1.t", "pm": 0.05}]);
+    let read = |v: &serde_json::Value| -> (String, bool) {
+        let t: TolSpec = serde_json::from_value(v.clone()).unwrap();
+        (t.lens_set().to_string(), t.catalog_lenses())
+    };
+    for extra in [
+        json!({}),
+        json!({"preset": null}),
+        json!({"preset": null, "catalog_tols": null}),
+        json!({"catalog_tols": null}),
+        json!({"catalog_tols": {"ACME": {"thickness": 0.1}}}),
+        json!({"catalog": true}),
+        json!({"catalog": false}),
+        json!({"catalog": null}),
+        json!({"preset": "none"}),
+        json!({"preset": "precision", "catalog": false}),
+    ] {
+        for listed in [false, true] {
+            let mut v = extra.clone();
+            if listed {
+                v["tols"] = tols.clone();
+            }
+            let mut t = with(&[]);
+            t.set_spec(&v).unwrap();
+            assert_eq!(read(&t.spec().unwrap()), read(&v), "{v}");
+        }
+    }
+}
+
 #[test]
 fn tol_rows_cover_items() {
     // 個別の公差の項目（lo・hi・params・scale・label・分布の書き方）は欄で読み書きして元に戻る

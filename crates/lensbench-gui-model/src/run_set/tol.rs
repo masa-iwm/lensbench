@@ -170,6 +170,8 @@ impl TolSet {
         }
         if !tols.is_empty() {
             m.insert("tols".into(), json!(tols));
+            // 表に出している既定の組は、個別の公差を足しても変わらない（組を省いて tols を書くと、組なしになる）
+            m.entry("preset").or_insert(json!("commercial"));
         }
         // 最適化のパネルの欄から
         let comps: Vec<Value> = op["vars"]
@@ -326,6 +328,15 @@ impl TolSet {
                 _ => {
                     n.extra.insert(k.clone(), x.clone());
                 }
+            }
+        }
+        // 個別の公差だけの設定（玉の既定の公差なし）は、組なしと書いた形で表に出す
+        if let Ok(t) = lensbench_design::dls_spec::read::<TolSpec>(v) {
+            if t.preset.is_none() && t.lens_set() == "none" {
+                n.set.entry("preset".into()).or_insert("none".into());
+            }
+            if t.catalog.is_none() && !t.catalog_lenses() {
+                n.set.insert("catalog".into(), "false".into());
             }
         }
         super::unread::nothing_dropped::<TolSpec>(v, n.spec())?;

@@ -1954,6 +1954,7 @@ Ungrouping {} also removes: {}	{} を解除すると消える: {}
 The range cuts element {} (select whole elements to make a group)	範囲が要素 {} の途中で切れる（群にするには要素をまるごと選ぶ）
 Temperatures [°C]	温度 [°C]
 Pressures [atm]	気圧 [atm]
+Housing expansion [1e-6/°C]	鏡筒の線膨張 [1e-6/°C]
 (current pressure)	（今の気圧）
 Give one or more temperatures	温度を 1 つ以上与えてください
 Glass substitution surfaces: {}	ガラス置換の面: {}

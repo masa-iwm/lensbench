@@ -21,6 +21,9 @@ pub(crate) struct MakeThermalArgs {
     /// Pressures of the added states [atm] (comma-separated, as many as the temperatures; the system pressure if omitted)
     #[arg(long, value_delimiter = ',')]
     pressures: Vec<f64>,
+    /// Linear expansion coefficient of the housing that sets the air spaces [1e-6/°C] (about 23.6 for aluminum; spaces with a coefficient of their own keep it; if omitted, the housing does not expand)
+    #[arg(long, value_name = "TCE", allow_hyphen_values = true)]
+    housing_tce: Option<f64>,
     /// File to write (.json or .zmx)
     #[arg(long, short)]
     pub(crate) out: PathBuf,
@@ -32,6 +35,7 @@ pub(crate) fn make_thermal(a: &MakeThermalArgs) -> Result<Value, AppError> {
     let spec = lensbench_core::thermal::ThermalSpec {
         temps: a.temps.clone(),
         pressures: a.pressures.clone(),
+        housing_tce: a.housing_tce,
     };
     let th = lensbench_core::thermal::make_thermal(&s, s.configs().map_or(1, |x| x.active), &spec)?;
     for w in &th.warnings {

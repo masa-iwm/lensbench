@@ -49,12 +49,15 @@ pub struct TolSpec {
     pub dist: Dist,
     /// 偏心・傾き・くさびの x・y を組にして円の中で引く（省けば組にしない）
     pub radial: Option<RadialSpec>,
-    /// 玉の既定の公差の組: "commercial"・"precision"・"high"・"none"
-    pub preset: String,
+    /// 玉の既定の公差の組: "commercial"・"precision"・"high"・"none"。省けば "commercial"、`tols` を書けば "none"
+    /// （カタログの玉の公差も足さない）
+    #[schemars(extend("default" = "commercial"))]
+    pub preset: Option<String>,
     /// くさびを入れる面（玉のもとの向きで）
     pub wedge_face: Face,
-    /// カタログの玉はカタログの玉の公差を既定にする
-    pub catalog: bool,
+    /// カタログの玉はカタログの玉の公差を既定にする。省けば true（`tols` だけを書いたときは false）
+    #[schemars(extend("default" = true))]
+    pub catalog: Option<bool>,
     /// メーカーごとの公差 {"メーカー": 玉の公差と rules}（"*" はほか）
     pub catalog_tols: Option<IndexMap<String, Option<CatEntry>>>,
     /// 玉ごとの上書き {"名前": 玉の公差 か 組の名前 か null（公差なし）}。"*" は全部の玉（組への上書き）
@@ -106,6 +109,29 @@ pub struct TolSpec {
     pub threads: Option<usize>,
 }
 
+impl TolSpec {
+    /// 個別の公差 `tols` だけの設定か（`preset` を書いていない）。玉の既定の公差は、書いた人の知らない公差を足すことに
+    /// なるので足さない
+    fn only_listed(&self) -> bool {
+        self.preset.is_none() && self.tols.as_ref().is_some_and(|t| !t.is_empty())
+    }
+
+    /// 玉の既定の公差の組の名前
+    pub fn lens_set(&self) -> &str {
+        match (&self.preset, self.only_listed()) {
+            (Some(p), _) => p,
+            (None, true) => "none",
+            (None, false) => "commercial",
+        }
+    }
+
+    /// カタログの玉にカタログの玉の公差を当てるか
+    pub fn catalog_lenses(&self) -> bool {
+        self.catalog
+            .unwrap_or(!self.only_listed() || self.catalog_tols.is_some())
+    }
+}
+
 impl Default for TolSpec {
     fn default() -> TolSpec {
         TolSpec {
@@ -114,9 +140,9 @@ impl Default for TolSpec {
             seed: 1,
             dist: Dist::Normal { cut: 2.0 },
             radial: None,
-            preset: "commercial".into(),
+            preset: None,
             wedge_face: Face::Back,
-            catalog: true,
+            catalog: None,
             catalog_tols: None,
             lenses: None,
             groups: None,

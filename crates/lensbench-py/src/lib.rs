@@ -1264,18 +1264,20 @@ impl PySystem {
     /// Thermal configurations (OpticStudio's Make Thermal): a new system whose configuration 1 is this system (its current
     /// configuration) and one configuration per temperature of temps [°C] (pressures [atm], as many, or the system pressure)
     /// with the curvatures, thicknesses, aspheric coefficients and sizes expanded by the TCE of the glasses and of the air spaces
-    /// (the TCE column of the surface). Returns (system, warnings)
-    #[pyo3(signature = (temps, pressures=None))]
+    /// (the TCE column of the surface; housing_tce [1e-6/°C], about 23.6 for aluminum, where that is 0). Returns (system, warnings)
+    #[pyo3(signature = (temps, pressures=None, housing_tce=None))]
     fn make_thermal(
         &self,
         temps: Vec<f64>,
         pressures: Option<Vec<f64>>,
+        housing_tce: Option<f64>,
     ) -> PyResult<(PySystem, Vec<String>)> {
         let (s, coat) = self.sys_and_coat();
         let base = s.configs().map_or(1, |c| c.active);
         let spec = lensbench_core::thermal::ThermalSpec {
             temps,
             pressures: pressures.unwrap_or_default(),
+            housing_tce,
         };
         let t = lensbench_core::thermal::make_thermal(&s, base, &spec).map_err(err)?;
         Ok((PySystem::derived(t.system, &s, coat), t.warnings))
@@ -1885,7 +1887,7 @@ impl PySystem {
 
 /// Python API version (major, minor). major goes up with changes that break compatibility, minor with additions
 /// ("Versions and compatibility" in docs/python.md). Write changes in the change history of docs/python.md
-pub const API_VERSION: (u32, u32) = (8, 0);
+pub const API_VERSION: (u32, u32) = (8, 1);
 
 // 大きな配列を追跡ごとに確保し直しても OS からページを取り直さないように。別の拡張モジュールに
 // 組み込むとき（default-features = false）は、その側で global_allocator を決める

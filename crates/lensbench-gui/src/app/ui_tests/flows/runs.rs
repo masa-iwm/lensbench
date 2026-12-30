@@ -646,6 +646,13 @@ fn flow_run_thermal_and_export() {
     crate::files::answer_next(Some(out.clone()));
     d.run_menu(k, "Export to .zmx…");
     assert!(out.exists(), "[run thermal] not exported after a new run");
+    // 鏡筒の線膨張を与えると、焦点のずれが変わる
+    let shift = |d: &mut Drive| d.run(k).summary.metrics[0].1;
+    let fixed = shift(&mut d);
+    d.type_into("Housing expansion [1e-6/°C]", 0, "23.6");
+    d.press_run();
+    assert_eq!(d.run(k).error(), None);
+    assert_ne!(shift(&mut d), fixed, "the housing didn't expand");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

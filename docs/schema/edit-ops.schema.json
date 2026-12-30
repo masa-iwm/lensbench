@@ -937,6 +937,17 @@
           "additionalProperties": false,
           "description": "熱の構成を作る（OpticStudio の Make Thermal、[`lensbench_core::thermal`]）。今の構成を構成 1 にし、temps の温度\n[°C] ごとに構成を足す。pressures は足す構成の気圧 [atm]（省くと今の気圧）",
           "properties": {
+            "housing_tce": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Num"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "空気の間隔を決める鏡筒の線膨張係数 [1e-6/°C]（省くと 0 で、伸びない）"
+            },
             "op": {
               "const": "make_thermal",
               "type": "string"

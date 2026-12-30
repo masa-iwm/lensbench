@@ -96,6 +96,7 @@ fn matches_opticstudio_make_thermal() {
             let spec = ThermalSpec {
                 temps: nums("temps"),
                 pressures: nums("pressures"),
+                housing_tce: None,
             };
             let out = make_thermal(&s, 1, &spec).unwrap();
             let t = &out.system;
@@ -191,7 +192,7 @@ SURF 2\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n"
     };
     let spec = ThermalSpec {
         temps: vec![-30.0, 70.0],
-        pressures: vec![],
+        ..Default::default()
     };
     let check = |s: &System, want: &[(u8, Option<f64>)]| {
         let out = make_thermal(s, 1, &spec).unwrap();
@@ -248,6 +249,86 @@ SURF 2\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n"
     );
     let tilt = sys("  TYPE TILTSURF\n  PARM 1 0.01\n  PARM 2 0.02\n");
     check(&tilt, &[(0, None), (1, None)]);
+}
+
+/// 鏡筒の線膨張係数を与えると、係数の無い空気の間隔が、面に同じ係数（TCE）を書いたときと同じに伸びる。間隔の面に係数が
+/// あればそれを使う。与えなければ伸びず、注意を出す
+#[test]
+fn the_housing_expands_the_air_spaces() {
+    let s = load("A0");
+    let run = |s: &System, housing: Option<f64>| {
+        let spec = ThermalSpec {
+            temps: vec![60.0],
+            housing_tce: housing,
+            ..Default::default()
+        };
+        make_thermal(s, 1, &spec).unwrap()
+    };
+    let gaps: Vec<usize> = (1..s.image())
+        .filter(|&j| s.surfaces[j].mat.is_air() && s.surfaces[j].t != 0.0)
+        .collect();
+    assert!(gaps.len() >= 2, "{gaps:?}");
+    let mut own = s.clone();
+    for &j in &gaps {
+        own.set_param(Param::new(j, Kind::Tce), 23.6).unwrap();
+    }
+    let t =
+        |r: &lensbench_core::thermal::Thermal, j: usize| r.system.config(2).unwrap().surfaces[j].t;
+    let (none, al, want) = (run(&s, None), run(&s, Some(23.6)), run(&own, None));
+    let notes = |r: &lensbench_core::thermal::Thermal| {
+        (r.warnings.iter()).any(|w| w.contains("the housing doesn't expand"))
+    };
+    assert_eq!(
+        (notes(&none), notes(&al), notes(&want)),
+        (true, false, false)
+    );
+    assert!(!notes(&run(&s, Some(0.0))));
+    for &j in &gaps {
+        assert_eq!(t(&al, j), t(&want, j), "面 {j}");
+        // 伸びは、およそ間隔 × α ΔT（縁の高さの伸びの分だけ違う）
+        let d = t(&al, j) - t(&none, j);
+        let a = s.surfaces[j].t * 23.6e-6 * (60.0 - s.temperature);
+        assert!(d > 0.5 * a && d < 2.0 * a, "面 {j}: {d} {a}");
+    }
+    // 面の係数が先
+    assert_eq!(t(&run(&own, Some(5.0)), gaps[0]), t(&want, gaps[0]));
+}
+
+/// 傾けたレンズの後の間隔は座標ブレークの行の厚みになる。鏡筒の係数はそこにも効き、ガラスの中の座標ブレーク（面へ戻る厚み）は
+/// 動かさない
+#[test]
+fn the_housing_expands_the_space_after_a_tilted_lens() {
+    let t = "MODE SEQ\nUNIT MM\nENPD 4\nTEMP 20 1\nFTYP 0 0 1 1 0 0 0\nXFLN 0\nYFLN 0\nFWGN 1\nWAVM 1 0.55 1\nPWAV 1\n\
+SURF 0\n  TYPE STANDARD\n  DISZ INFINITY\nSURF 1\n  TYPE STANDARD\n  STOP\n  DISZ 20\n\
+SURF 2\n  TYPE COORDBRK\n  PARM 3 10\n  DISZ 0\n\
+SURF 3\n  TYPE STANDARD\n  CURV 0.02\n  GLAS N-BK7 0 0 1.5 60\n  DISZ 4\n\
+SURF 4\n  TYPE COORDBRK\n  DISZ -1\nSURF 5\n  TYPE STANDARD\n  GLAS N-BK7 0 0 1.5 60\n  DISZ 1\n\
+SURF 6\n  TYPE STANDARD\n  DISZ 0\nSURF 7\n  TYPE COORDBRK\n  PARM 3 -10\n  DISZ 60\n\
+SURF 8\n  TYPE STANDARD\n  DISZ 0\n";
+    let opt = LoadOptions {
+        catalog_dirs: vec![root().join("tests/glass")],
+        ..Default::default()
+    };
+    let s = zmx::build(&zmx::parse_text(t).unwrap(), &opt, &[], None).unwrap();
+    let at = |housing: Option<f64>| {
+        let spec = ThermalSpec {
+            temps: vec![60.0],
+            housing_tce: housing,
+            ..Default::default()
+        };
+        let r = make_thermal(&s, 1, &spec).unwrap();
+        let v: Vec<f64> = (r.system.config(2).unwrap().surfaces.iter())
+            .map(|d| d.t)
+            .collect();
+        (v, r.warnings)
+    };
+    let grow = 1.0 + 23.6e-6 * (60.0 - s.temperature);
+    let (none, _) = at(None);
+    let (al, _) = at(Some(23.6));
+    assert_eq!((none[7], none[4]), (60.0, -1.0));
+    assert!((al[7] - 60.0 * grow).abs() < 1e-12, "{}", al[7]);
+    assert!((al[1] - none[1]) > 0.5 * 20.0 * (grow - 1.0), "{}", al[1]);
+    assert_eq!(al[4], -1.0);
 }
 
 /// 自由曲面のある系で、作った結果をもう一度掛けても全部の行が同じ値になる

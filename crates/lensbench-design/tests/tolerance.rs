@@ -168,6 +168,37 @@ fn explicit_tols_compensators_and_result() {
     }
 }
 
+/// 個別の公差 `tols` を書いて組 `preset` を書かなければ、玉の既定の公差（カタログの玉の公差も）は足さない
+#[test]
+fn listed_tols_alone_add_no_lens_set() {
+    let (_, s) = sys();
+    let vendors = HashMap::from([("L1".to_string(), "ACME".to_string())]);
+    let count = |v: serde_json::Value| {
+        let m = spec_from_json(&v, vec![s.clone()], &vendors).unwrap();
+        m.tols.len()
+    };
+    let tols = json!([{"param": "1.t", "pm": 0.05}]);
+    let all = count(json!({}));
+    assert!(all > 10);
+    assert_eq!(count(json!({"tols": tols})), 1);
+    assert_eq!(count(json!({"tols": []})), all);
+    assert_eq!(
+        count(json!({"tols": tols, "preset": "commercial"})),
+        all + 1
+    );
+    // 玉ごとに書いた公差はそのまま足す
+    let one = json!({"L2": {"thickness": 0.1}});
+    assert_eq!(count(json!({"tols": tols, "lenses": one})), 2);
+    let acme = json!({"ACME": {"thickness": 0.1}});
+    assert!(count(json!({"tols": tols, "catalog_tols": acme})) > 1);
+    // 書いた catalog には従う
+    assert!(count(json!({"tols": tols, "catalog": true})) > 1);
+    assert_eq!(
+        count(json!({"tols": tols, "catalog": false, "catalog_tols": acme})),
+        1
+    );
+}
+
 #[test]
 fn compensator_per_config() {
     // 構成ごとの補償子: configs を書いた補償子はその構成だけに効く。構成ごとに別の値になる

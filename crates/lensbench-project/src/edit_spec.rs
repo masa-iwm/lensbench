@@ -641,6 +641,9 @@ pub enum EditOp {
         /// 足す構成の気圧 [atm]（temps と同じ数。省くと今の気圧）
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         pressures: Vec<Num>,
+        /// 空気の間隔を決める鏡筒の線膨張係数 [1e-6/°C]（省くと 0 で、伸びない）
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        housing_tce: Option<Num>,
     },
 }
 

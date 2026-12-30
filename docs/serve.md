@@ -126,7 +126,7 @@ lensbench serve --pipe lb1 system.zmx                                  # TCP の
 | `zoom_from_states` | | `zoom` の設定の初めの値を、状態の今の値から: `quantity`（`efl`、物体が全部の状態で有限なら `pmag`）・`states`（`name` と今の値 `value`）・`vars`（状態で違うパラメータの `name` と状態ごとの `values`。群の移動が違えば群の移動だけ、違わなければ間隔。ソルブ・ピックアップで決まる物は入れない）・`notes`。状態の無いシステムはエラー |
 | `motion_from_states` | `name`・`role`（`zoom`・`focus`）・`axis`（`efl`・`pmag`・`object_distance`・`free`）・`states`・`vars`・`steps`（10）・`solve`（true）・`min_gap`（要素の間隔の下限 [mm]、0）・`merit`・`reference`・`rings`・`stopped_as_vignetted`。どれも省ける | 状態から動きの表を作る（[ズームカーブ](zoom.md#状態から動きを作る)）。`motion`（プロジェクトの `motions` に入れる形）・`solved`・`points`・`notes`。文書は変えない |
 | `focus_curve` | `vars`（要る）・`linked`（`[{"name", "ratio"}]`）・`near`・`far`・`points`（11）・`distances`・`zoom`・`state`・`name`・`focus`（`image`・`paraxial`）・`merit`・`reference`・`rings`・`stopped_as_vignetted`。距離の null は無限遠 | フォーカスカーブを解く（[ズームカーブ](zoom.md#フォーカスカーブ)）。`motion`（プロジェクトの `motions` に入れる形）・`moved`・`zoom`・`curves`・`zoom_spread`・`notes`。文書は変えない |
-| `thermal` | `temps`（足す状態の温度 [°C]）・`pressures`（足す状態の気圧 [atm]、省くと今の気圧） | 温度の状態を作って表にする（読み込んだシステムは変えない。.zmx に書くのは `write` の `thermal`、規則は[エクスポート](export.md) の make-thermal）。状態 1 が今のシステムの `configs`（`temperature`・`pressure`・焦点距離 `efl`・実光線の作動 F 値 `wfno`（`info` の `wfno` と同じ）・像面から近軸の像までの距離 `focus` [mm]。主波長、無限大は null）、状態の表の行 `rows`（`config_table` と同じ形）、`warnings` |
+| `thermal` | `temps`（足す状態の温度 [°C]）・`pressures`（足す状態の気圧 [atm]、省くと今の気圧）・`housing_tce`（鏡筒の線膨張係数 [1e-6/°C]、省くと伸びない） | 温度の状態を作って表にする（読み込んだシステムは変えない。.zmx に書くのは `write` の `thermal`、規則は[エクスポート](export.md) の make-thermal）。状態 1 が今のシステムの `configs`（`temperature`・`pressure`・焦点距離 `efl`・実光線の作動 F 値 `wfno`（`info` の `wfno` と同じ）・像面から近軸の像までの距離 `focus` [mm]。主波長、無限大は null）、状態の表の行 `rows`（`config_table` と同じ形）、`warnings` |
 | `swap` | （下の節） | （下の節） |
 | `configs` | | 重ねて描ける状態: `cfgs`（.zmx のコンフィグの数）、`states`（プロジェクトの状態の名前）、`beams`（光束の名前。`states` と同じく選べる）、`paths`（今の状態で BS のとれる経路） |
 | `echo` | 任意の bin | 同じ bin を返す（通信の時間を測る） |
@@ -289,7 +289,7 @@ lensbench serve --pipe lb1 system.zmx                                  # TCP の
 | `remove_config` | k（状態が 1 つになると表を消す） |
 | `set_config_pickup` | param・k・from・row（省略可）・scale（デフォルト 1）・offset（デフォルト 0）（状態 k の値 = 状態 from の値 × scale + offset。row を書くと表の別の行 row（同じ量の種類の行、例 `T2` → `T3`）の状態 from（k と同じでもよい）の値から写す。OpticStudio が拾うのは上の行・前か同じ状態からだけなので、ほかは .zmx に値だけ書く。ピックアップの状態の値を直接変えると外れる） |
 | `remove_config_pickup` | param・k |
-| `make_thermal` | temps（足す状態の温度 [°C]）・pressures（足す状態の気圧 [atm]、省くと今の気圧）。今の状態を状態 1 にして温度の状態を作る（[エクスポート](export.md) の make-thermal） |
+| `make_thermal` | temps（足す状態の温度 [°C]）・pressures（足す状態の気圧 [atm]、省くと今の気圧）・housing_tce（鏡筒の線膨張係数 [1e-6/°C]、省くと伸びない）。今の状態を状態 1 にして温度の状態を作る（[エクスポート](export.md) の make-thermal） |
 | `set_config` | k（表の操作でない操作・`set` で表の行の値を変えると、今の状態の列も変わる） |
 | `set_system_data` | data（`system_data` の data と同じ形で、書いた項目だけ変える。波長・視野の数も変えられる） |
 | `set_surface_data` | surface・data（`surface_data` の data と同じ形で、書いた項目だけ変える。開口 ap・前後のチルト偏心 before・after・面タイプの形のデータ zern grid bin1 bin2 grating x xy（バイコーニックの X 断面と XY 多項式）cylf grin もここで。stop・mirror・n は変えない）。開口は `{"type": "circular", "max": 3}` か null、inf は `{"$f": "inf"}` |
