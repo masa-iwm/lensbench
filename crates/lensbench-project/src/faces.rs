@@ -893,6 +893,42 @@ fn back_gap(s: &System, map: &[SurfOrigin], j: usize) -> Option<usize> {
     Some(k)
 }
 
+/// 面から次の面までの間隔のうち、面の厚さのほかにある分
+#[derive(Default)]
+struct GapRest {
+    /// 置き方の戻りの座標ブレークと、その厚さに入っている戻りの分（残りは後ろの空気）
+    rets: Vec<(usize, f64)>,
+    /// 次に置いた群の頭の空気の和（入口の座標ブレークの厚さ。置いた群と一緒に傾くので、そのまま残す）
+    lead: f64,
+}
+
+impl GapRest {
+    /// 往路の範囲 v の i 番目の面 j から、範囲の次の面まで
+    fn new(s: &System, map: &[SurfOrigin], v: &[Option<usize>], i: usize, j: usize) -> GapRest {
+        let Some(next) = v.get(i + 1).copied().flatten() else {
+            return GapRest::default();
+        };
+        let enters = crate::replace_ret::entrances(map);
+        let ret = |k: usize| {
+            let r = map[k].ret.as_ref().filter(|r| r.tail.is_some())?;
+            Some((k, r.t2))
+        };
+        GapRest {
+            rets: (j + 1..next).filter_map(ret).collect(),
+            lead: (j + 1..next)
+                .filter(|k| enters.contains(k))
+                .map(|k| s.surfaces[k].t)
+                .sum(),
+        }
+    }
+
+    /// 間隔のうち、面の厚さのほかの分
+    fn sum(&self, s: &System) -> f64 {
+        let behind = self.rets.iter().map(|&(k, t2)| s.surfaces[k].t - t2);
+        behind.sum::<f64>() + self.lead
+    }
+}
+
 /// 面の値の上書き 1 つ（n はブロックの面の数、bare はこの面の上書きに Binary 1 の項があって正規化半径が無いか）
 #[allow(clippy::too_many_arguments)]
 fn apply_surface_edit(
@@ -936,7 +972,10 @@ fn apply_surface_edit(
         let Some(j0) = fwd.iter().find_map(|v| v.get(i).copied().flatten()) else {
             return Ok(());
         };
-        let t0 = s.surfaces[j0].t;
+        let mut t0 = s.surfaces[j0].t;
+        if let Some(v) = fwd.iter().find(|v| v.get(i) == Some(&Some(j0))) {
+            t0 += GapRest::new(s, map, v, i, j0).sum(s);
+        }
         // 正規化半径を省くと項の大きさが決まらない（面の行に書くときと同じく誤り）
         let binary1 = e.set.get("action").and_then(|a| a.get("binary1"));
         if bare && binary1.is_some() && s.surfaces[j0].bin1().is_none() {
@@ -994,6 +1033,18 @@ fn apply_surface_edit(
                 // 反射する面に媒質を入れると屈折の面になり、後ろの面が反射した向きのまま残る
                 let mirror = s.surfaces[j].is_mirror();
                 s.set_surface_fields(j, &f).map_err(err)?;
+                // 厚さはブロックの次の面までの間隔の全部。傾けた範囲の後ろの空気は戻りの座標ブレークにあるので除き、次の
+                // 傾けた群の頭の空気は面の厚さから引く
+                if f.iter().any(|(k, _)| k == "t") {
+                    let rest = GapRest::new(s, map, v, i, j);
+                    if !rest.rets.is_empty() || rest.lead != 0.0 {
+                        s.edit_raw(|rx| {
+                            rest.rets.iter().for_each(|&(k, t2)| rx.surfaces[k].t = t2);
+                            rx.surfaces[j].t -= rest.lead;
+                            Ok(())
+                        })?;
+                    }
+                }
                 if mirror && !s.surfaces[j].is_mirror() {
                     return Err(err(
                         "the medium of a mirror can't be changed (change the block instead)".into(),
@@ -1082,6 +1133,7 @@ pub(crate) fn name_faces(
     let mut passes: std::collections::HashMap<(crate::NodePath, bool), usize> =
         std::collections::HashMap::new();
     let mut prev: Option<(crate::NodePath, bool)> = None;
+    let enters = crate::replace_ret::entrances(map);
     // 範囲の中の面・座標ブレークの数
     let mut k = [0usize; 2];
     for (j, o) in map.iter_mut().enumerate() {
@@ -1102,6 +1154,8 @@ pub(crate) fn name_faces(
             back: o.back,
             pass: *n - 1,
             cb,
+            ret: o.ret.is_some(),
+            enter: enters.contains(&j),
             index: k[cb as usize],
         });
         k[cb as usize] += 1;

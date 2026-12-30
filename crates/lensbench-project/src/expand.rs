@@ -174,6 +174,10 @@ pub struct FaceId {
     pub pass: usize,
     /// 座標ブレーク（偏心・傾き・折り曲げの座標の面）か
     pub cb: bool,
+    /// 偏心・傾けた置き方の戻りの座標ブレークか（往路では、後ろの空気の厚さを持つ）
+    pub ret: bool,
+    /// 戻りのある偏心・傾けた置き方の入口の座標ブレークか（往路では、置いた群の頭の空気の厚さを持つ）
+    pub enter: bool,
     /// 範囲の中の番号（0 始まり、たどった順）。座標ブレークとほかの面は別に数える（偏心の有無が状態で変わっても、
     /// ほかの面の番号はずれない）
     pub index: usize,
@@ -879,8 +883,12 @@ pub(crate) fn expand_body(
     let rets = unplace_returns(&mut s, &map)?;
     apply_surface_edits(&mut s, &sites, &map, &p.blocks, &dirs)?;
     crate::faces::apply_picked_faces(&mut s, &p.picked, &map, &p.blocks, &dirs)?;
-    replace_returns(&mut s, &mut map, &rets)?;
+    let moved = replace_returns(&mut s, &mut map, &rets)?;
     link_returns(&mut s, &map)?;
+    // 面の上書きは戻りを置き直す前の系でソルブを解いているので、置き直した系で解き直す
+    if moved {
+        s.resolve_links()?;
+    }
     // 自動の半直径は、ここの変更が全部済んだ系で 1 回だけ求める（絞りを置いた所でも求めると、光線が途中で止まる系で組み立てが
     // 倍の時間になる）
     let (spacers, linked) = s.batch(|s| {

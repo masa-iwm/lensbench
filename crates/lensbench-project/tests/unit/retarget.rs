@@ -12,6 +12,8 @@ fn f(block: usize, index: usize) -> Option<FaceId> {
         back: false,
         pass: 0,
         cb: false,
+        ret: false,
+        enter: false,
         index,
     })
 }

@@ -237,7 +237,10 @@ fn read_face(s: &System, j: usize, r: &FaceAt) -> lensbench_core::Result<Value> 
 fn written_face(x: &Expansion, j: usize, r: &FaceAt) -> lensbench_core::Result<Value> {
     let v = read_face(&x.system, j, r)?;
     Ok(match (v.as_f64(), r.field.as_str(), x.map.get(j)) {
-        (Some(t), "t", Some(o)) => Value::from(o.edit.t(&r.block, t)),
+        (Some(t), "t", Some(o)) => Value::from(
+            crate::replace_ret::gap_to_next_face(&x.system, &x.map, j, &r.block)
+                .unwrap_or_else(|| o.edit.t(&r.block, t)),
+        ),
         _ => v,
     })
 }

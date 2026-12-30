@@ -188,6 +188,40 @@ pub(crate) fn link_returns(s: &mut System, map: &[SurfOrigin]) -> lensbench_core
     s.add_place_returns(list.collect())
 }
 
+/// 往路の、戻りのある置き方の入口の座標ブレーク（厚さは、置いた群の頭の空気）
+pub(crate) fn entrances(map: &[SurfOrigin]) -> Vec<usize> {
+    let fwd = |(j, o): (usize, &SurfOrigin)| {
+        let r = o.ret.as_ref().filter(|r| r.tail.is_some())?;
+        j.checked_sub(r.span)
+    };
+    map.iter().enumerate().filter_map(fwd).collect()
+}
+
+/// ブロック block の面 j（往路）の後ろで、ブロックの次の面までの間に置き方の入口・戻りがあれば、その間隔の全部（光が進む向きの
+/// 符号）。面の上書きの厚さはこの間隔（空気は入口・戻りの座標ブレークの厚さにも入っている）
+pub(crate) fn gap_to_next_face(
+    s: &System,
+    map: &[SurfOrigin],
+    j: usize,
+    block: &str,
+) -> Option<f64> {
+    let runs = crate::block_runs(map, block, Some(false));
+    let [_, end] = runs.into_iter().find(|r| r[0] <= j && j <= r[1])?;
+    let next = (j + 1..=end).find(|&k| !s.surfaces[k].is_coord_break())?;
+    let enters = entrances(map);
+    let air: Vec<usize> = (j + 1..next)
+        .filter(|&k| map[k].ret.is_some() || enters.contains(&k))
+        .collect();
+    if air.is_empty() {
+        return None;
+    }
+    let gap: f64 = std::iter::once(j)
+        .chain(air)
+        .map(|k| s.gap_thickness(k))
+        .sum();
+    Some(crate::surface_edit::signs_at(s, j).1 * gap)
+}
+
 fn returns(map: &[SurfOrigin]) -> Vec<(usize, PlacedRet)> {
     map.iter()
         .enumerate()
@@ -222,17 +256,18 @@ pub(crate) fn unplace_returns(
     Ok(before)
 }
 
-/// 系の全部の置き方の戻りを、今の中身の長さで置き直す（map は系の面ごとの出どころ）。展開の置き方と同じく内の
+/// 系の全部の置き方の戻りを、今の中身の長さで置き直し、動いた戻りがあったかを返す（map は系の面ごとの出どころ）。展開の置き方と同じく内の
 /// 置き方から順に、中身の最後の面の厚さを戻りの後へ回す（回した厚さを map に残す）
 pub(crate) fn replace_returns(
     s: &mut System,
     map: &mut [SurfOrigin],
     before: &[f64],
-) -> lensbench_core::Result<()> {
+) -> lensbench_core::Result<bool> {
     let rets = returns(map);
     if rets.is_empty() {
-        return Ok(());
+        return Ok(false);
     }
+    let mut moved = false;
     s.edit_raw(|rx| {
         let sf = &mut rx.surfaces;
         // 置き直した往路の戻りの t2（面の番号ごと）。外の置き方の中身の最後が内の戻りなら、その t2 は残す
@@ -272,16 +307,15 @@ pub(crate) fn replace_returns(
                 back_t2.insert(j, t2);
             }
             let dt = t2 - r.t2;
+            // 後ろの空気も中身の厚さも変わっていない（空気だけが上書きで変わることもある）
+            let same = dt == 0.0 && r.tail.is_none_or(|t| t == tail && sf[j].t == was - t);
+            moved |= !same;
             if r.tail.is_some() {
                 if let Form::CoordBrk { cb, .. } = &mut sf[j].form {
                     cb[0] = dx2;
                     cb[1] = dy2;
                 }
-                sf[j].t = if dt == 0.0 && Some(tail) == r.tail {
-                    was
-                } else {
-                    sf[j].t + dt + tail
-                };
+                sf[j].t = if same { was } else { sf[j].t + dt + tail };
             } else {
                 if let Form::CoordBrk { cb, .. } = &mut sf[entry].form {
                     cb[0] = -dx2;
@@ -301,5 +335,5 @@ pub(crate) fn replace_returns(
             map[last].edit.moved = st * tail;
         }
     }
-    Ok(())
+    Ok(moved)
 }

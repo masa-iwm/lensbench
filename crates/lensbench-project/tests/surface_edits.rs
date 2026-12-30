@@ -590,17 +590,10 @@ fn group_edits_reach_both_passes_when_the_group_ends_in_a_back_mirror() {
             &round_trip_group(&want, "[]", last).unwrap(),
             &what,
         );
-        // 玉とミラーの間: 往路は玉の最後の面の後、復路はミラーの後。傾けた置き方の玉では、空気は戻りの座標ブレークに
-        // あるので、面の厚さは空気に足される
-        let moved = !lens.is_empty() || !group.is_empty();
+        // 玉とミラーの間: 往路は玉の最後の面の後、復路はミラーの後。傾けた置き方の玉では空気は戻りの座標ブレークに
+        // あるが、面の厚さは傾けていないときと同じく、次の面までの間隔の全部
         let edited = round_trip_group(&base, r#"[{"surface": 2, "set": {"t": 7}}]"#, last).unwrap();
-        let want = inner(
-            [4.0, 2.0],
-            -30.0,
-            "N-BK7",
-            if moved { 17.0 } else { 7.0 },
-            12.0,
-        );
+        let want = inner([4.0, 2.0], -30.0, "N-BK7", 7.0, 12.0);
         same_surfaces(
             &edited,
             &round_trip_group(&want, "[]", last).unwrap(),
@@ -690,22 +683,30 @@ fn gap_edits_next_to_a_tilted_lens_change_both_passes_alike() {
     }
 }
 
-/// 傾けた群の最後の空気（群の中の玉の最後の面の厚さ）の上書きも、往路と復路で同じだけ変わる
+/// 傾けた群の最後の面の厚さを外の群で上書きすると、次の面までの間隔の全部（中の群の最後の空気と、群の後ろの空気）が
+/// その値になる。往路と復路で同じだけ変わり、傾けていない群とも同じ
 #[test]
 fn trailing_air_edits_of_a_tilted_group_change_both_passes_alike() {
     let last = r#"{"type": "air", "t": 20}"#;
-    let inner = |air: f64| {
-        format!(
-            r#"{{"type": "group", "decenter": [0.2, 0.1], "tilt": [4, 2, 0], "blocks": [{}, {{"type": "air", "t": {air}}}]}},
-            {{"type": "air", "t": 10}}, {{"type": "mirror", "back": true, "surface": {{"semi": 12}}}}"#,
-            triplet("", [4.0, 2.0], -30.0, "N-BK7")
-        )
-    };
-    same_surfaces(
-        &round_trip_group(&inner(3.0), r#"[{"surface": 2, "set": {"t": 8}}]"#, last).unwrap(),
-        &round_trip_group(&inner(8.0), "[]", last).unwrap(),
-        "群の最後の空気",
-    );
+    for place in ["", r#""decenter": [0.2, 0.1], "tilt": [4, 2, 0],"#] {
+        let inner = |air: f64, after: f64| {
+            format!(
+                r#"{{"type": "group", {place} "blocks": [{}, {{"type": "air", "t": {air}}}]}},
+            {{"type": "air", "t": {after}}}, {{"type": "mirror", "back": true, "surface": {{"semi": 12}}}}"#,
+                triplet("", [4.0, 2.0], -30.0, "N-BK7")
+            )
+        };
+        same_surfaces(
+            &round_trip_group(
+                &inner(3.0, 10.0),
+                r#"[{"surface": 2, "set": {"t": 8}}]"#,
+                last,
+            )
+            .unwrap(),
+            &round_trip_group(&inner(3.0, 5.0), "[]", last).unwrap(),
+            &format!("群の最後の空気 [{place}]"),
+        );
+    }
 }
 
 /// 往路を戻るミラーの後ろの厚さは手前の間隔と同じ物なので、ミラーの面では変えられない（ミラーのブロックでも群でも）
@@ -1204,6 +1205,150 @@ fn an_x_section_of_its_own_is_written_back() {
             let own = b.x_section().expect("an X section");
             assert_eq!((own.c, own.k), (c, k));
             put(&[off.clone(), json!({"c": a.c, "k": a.k})]);
+        }
+    }
+}
+
+/// 取り込んだ .zmx（像の前の間隔はソルブ）の 2 つ目の群 g2（面の番号 2・3）に置き方 place と、取り込みに edits
+fn zmx_groups(place: serde_json::Value, edits: serde_json::Value) -> Project {
+    let mut g2 = serde_json::json!({"id": "g2", "name": "G2", "from": 3, "to": 4});
+    g2.as_object_mut()
+        .unwrap()
+        .extend(place.as_object().unwrap().clone());
+    let p = serde_json::json!({
+        "glass_catalogs": ["SCHOTT"], "wavelengths": [{"um": 0.5875618}],
+        "aperture": {"type": "epd", "value": 5},
+        "blocks": [{"type": "import", "id": "A", "stop": 4, "surface_edits": edits,
+            "groups": [{"id": "g1", "name": "G1", "from": 1, "to": 2}, g2],
+            "source": {"file": {"path": root().join("tests/refs/A0/system.zmx")}}}]
+    });
+    Project::from_json(&p.to_string()).unwrap()
+}
+
+fn zmx_places() -> [serde_json::Value; 4] {
+    [
+        serde_json::json!({}),
+        serde_json::json!({"decenter": [0.2, -0.1]}),
+        serde_json::json!({"tilt": [5, 0, 0]}),
+        serde_json::json!({"decenter": [0.2, -0.1], "tilt": [5, -3, 10]}),
+    ]
+}
+
+/// 面の頂点の位置（座標ブレークを除く）
+fn vertices(s: &System) -> Vec<[f64; 3]> {
+    let f = s.frames();
+    (1..=s.image())
+        .filter(|&j| !s.surfaces[j].is_coord_break())
+        .map(|j| f.surf[j].unwrap().o)
+        .collect()
+}
+
+/// 厚さの上書きは、群を傾けても傾けなくても次の面までの間隔の全部（傾けた群の後ろの空気に足されない）。ソルブの間隔は、
+/// 上書きの後に戻りを置き直した系の値
+#[test]
+fn thickness_edits_of_an_import_do_not_depend_on_the_tilt_of_its_group() {
+    let open = |p: &Project| expand(p, &env(), &ExpandOpts::default()).unwrap().system;
+    // 群の中の厚さ、群の後ろの空気（0 と元の値も）
+    for (face, t) in [(2, 5.9), (3, 5.9), (3, 0.0), (3, 2.3), (3, 1.0)] {
+        let edits = serde_json::json!([{"surface": face, "set": {"t": t}}]);
+        let straight = open(&zmx_groups(serde_json::json!({}), edits.clone()));
+        for place in zmx_places() {
+            let what = format!("面 {face} の厚さ {t} {place}");
+            let s = open(&zmx_groups(place.clone(), edits.clone()));
+            // 群より後ろの面は、傾けていない系と同じ所（最後の 2 つはソルブの間隔の後ろ）
+            let (a, b) = (vertices(&s), vertices(&straight));
+            for k in 4..a.len() - 2 {
+                for i in 0..3 {
+                    assert!((a[k][i] - b[k][i]).abs() < 1e-9, "{what}: {a:?} {b:?}");
+                }
+            }
+            let mut again = s.clone();
+            again.resolve_links().unwrap();
+            for (j, (x, y)) in s.surfaces.iter().zip(&again.surfaces).enumerate().skip(1) {
+                assert!(
+                    (x.t - y.t).abs() < 1e-9,
+                    "{what}: 面 {j} の厚さ {} が、ソルブを解き直すと {}",
+                    x.t,
+                    y.t
+                );
+            }
+        }
+    }
+}
+
+/// 傾けた群の後ろの座標ブレークの厚さを変えると、群の最後の面の上書きに書き戻り、開き直した系は編集した系と同じ。
+/// 群の中に残る厚さ（群の最後の面）は書かずに、変える面を言う
+#[test]
+fn the_air_behind_a_tilted_group_is_written_back() {
+    use lensbench_project::edit_spec::EditOp;
+    use lensbench_project::writeback::{write_back, Edited};
+    for place in zmx_places().into_iter().skip(1) {
+        let run = |param: String, t: f64| {
+            let mut p = zmx_groups(place.clone(), serde_json::json!([]));
+            let x = expand(&p, &env(), &ExpandOpts::default()).unwrap();
+            let ops: Vec<EditOp> = serde_json::from_value(serde_json::json!([
+                {"op": "set_param", "param": param, "value": t}
+            ]))
+            .unwrap();
+            let faces: Vec<_> = x.map.iter().map(|o| o.face.clone()).collect();
+            let q = x.system.param(&param).unwrap();
+            let want = x.system.with_params(&[(q, t)]).unwrap();
+            let ed = Edited {
+                system: &want,
+                faces: &faces,
+                before: &x.system,
+            };
+            let notes = write_back(&mut p, ed, &ops, &|_| Ok(()));
+            let saved = expand(&p, &env(), &ExpandOpts::default()).unwrap().system;
+            (notes, want, saved)
+        };
+        for (param, t) in [("6.t", 5.9), ("6.t", 0.0), ("4.t", 5.9), ("2.t", 7.0)] {
+            let (notes, want, saved) = run(param.into(), t);
+            assert!(notes.is_empty(), "{place} {param}: {notes:?}");
+            same_layout(&saved, &want, &format!("{place} {param} = {t}"));
+        }
+        let (notes, _, _) = run("5.t".into(), 5.9);
+        assert!(
+            notes.len() == 1 && notes[0].contains("change the thickness of surface 6"),
+            "{place}: {notes:?}"
+        );
+    }
+}
+
+/// 空気で始まる群（入れ子も）を傾けても、その前の間隔の上書きは次の面までの全部: 群より後ろの面は傾けない系と同じ所。
+/// 前のレンズも傾けたとき、鏡で戻るときも
+#[test]
+fn thickness_edits_in_front_of_a_tilted_group_count_its_first_air() {
+    let tilt = r#""decenter": [0.2, 0.1], "tilt": [5, 2, 0],"#;
+    let back = r#"{"type": "air", "t": 6}, {"type": "mirror", "back": true, "surface": {"semi": 30}}, {"type": "air", "t": 40}"#;
+    for after in [r#"{"type": "air", "t": 20}"#, back] {
+        let open = |front: &str, outer: &str, inner: &str, air: f64, edits: &str| {
+            let g = format!(
+                r#"{}, {{"type": "air", "t": {air}}}, {{"type": "group", {outer} "blocks": [{{"type": "air", "t": 1.4}},
+                {{"type": "group", {inner} "blocks": [{{"type": "air", "t": 0.6}}, {}]}}]}}, {{"type": "air", "t": 3}}, {}"#,
+                triplet(front, [4.0, 2.0], -30.0, "N-BK7"),
+                triplet("", [4.0, 2.0], -35.0, "N-BK7"),
+                triplet("", [3.0, 2.0], -40.0, "N-BK7"),
+            );
+            round_trip_group(&g, edits, after).unwrap()
+        };
+        let edits = r#"[{"surface": 2, "set": {"t": 7}}]"#;
+        for front in ["", tilt] {
+            for outer in ["", tilt] {
+                for inner in ["", tilt] {
+                    let what = format!("[{front}] [{outer}] [{inner}]");
+                    let s = open(front, outer, inner, 3.0, edits);
+                    // 前の空気を 7 − 1.4 − 0.6 に書き換えた系
+                    same_surfaces(&s, &open(front, outer, inner, 5.0, "[]"), &what);
+                    // 群より後ろの玉（往路の面 6 から。絞りが最初の面）
+                    let (a, b) = (vertices(&s), vertices(&open("", "", "", 5.0, "[]")));
+                    for k in 7..10 {
+                        for i in 0..3 {
+                            assert!((a[k][i] - b[k][i]).abs() < 1e-9, "{what}: {a:?} {b:?}");
+                        }
+                    }
+                }
+            }
         }
     }
 }

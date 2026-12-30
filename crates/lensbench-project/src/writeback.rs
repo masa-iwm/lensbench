@@ -250,6 +250,65 @@ fn put_op(ops: &mut Vec<SurfaceOp>, o: SurfaceOp, shown: bool) {
     }
 }
 
+/// 偏心・傾けた範囲の後ろの空気は、戻りの座標ブレークの厚さにある。その厚さを変える操作を、ブロックの前の面の厚さ（面の上書きの
+/// 厚さは次の面までの間隔の全部）を変える操作にする。run は op を当てた系。範囲の中に残る厚さ（範囲の最後の面の厚さ）は、
+/// 展開が戻りの後へ回して別の系になるので書かない。ほかの操作はそのまま
+fn gap_behind_return(x: Edited, run: Option<&System>, mut op: EditOp) -> Result<EditOp, String> {
+    let (surface, fields) = match &mut op {
+        EditOp::SetSurface { surface, fields } => (surface, fields),
+        EditOp::SetSurfaceData { surface, data } => (surface, data),
+        _ => return Ok(op),
+    };
+    let (Some(t), Some(j), Some(s)) = (
+        fields.get("t").and_then(Value::as_f64),
+        sys_index(x, surface),
+        run,
+    ) else {
+        return Ok(op);
+    };
+    let Some(f) = x.faces.get(j).and_then(Option::as_ref) else {
+        return Ok(op);
+    };
+    // 同じ範囲（ブロック・向き・回）の、座標ブレークでない前と後ろの面
+    let face = |k: &usize| {
+        let g = x.faces[*k].as_ref();
+        g.is_some_and(|g| (&g.node, g.back, g.pass) == (&f.node, f.back, f.pass) && !g.cb)
+    };
+    let (Some(from), Some(to)) = ((0..=j).rev().find(face), (j + 1..x.faces.len()).find(face))
+    else {
+        return Ok(op);
+    };
+    if f.back {
+        return Ok(op);
+    }
+    let is_ret = |k: &usize| x.faces[*k].as_ref().is_some_and(|g| g.ret);
+    // 次に置いた群の頭の空気（入口の座標ブレークの厚さ）も、面の上書きの間隔に入る
+    let lead: f64 = (from + 1..to)
+        .filter(|&k| x.faces[k].as_ref().is_some_and(|g| g.enter))
+        .map(|k| s.gap_thickness(k))
+        .sum();
+    let Some(last) = (from + 1..to).rev().find(is_ret) else {
+        if j == from && lead != 0.0 {
+            fields.insert("t".into(), Value::from(t + lead));
+        }
+        return Ok(op);
+    };
+    if j == from || (f.ret && j < last) {
+        return Err(format!(
+            "the thickness after the last surface of a decentered or tilted range is on the coordinate break after it (change the thickness of surface {last})"
+        ));
+    }
+    if j != last || fields.len() != 1 {
+        return Ok(op);
+    }
+    let own = t - (s.surfaces[j].t - s.gap_thickness(j));
+    let before = std::iter::once(from).chain((from + 1..j).filter(is_ret));
+    let gap = own + before.map(|k| s.gap_thickness(k)).sum::<f64>() + lead;
+    fields.insert("t".into(), Value::from(gap));
+    *surface = Ref::Index(from);
+    Ok(op)
+}
+
 /// 操作 1 つを、書き戻す先のブロックと上書き・操作に（復路の面の値は、面の値と前の面の後ろの媒質・間隔の 2 つになる）
 fn to_mod(p: &Project, x: Edited, op: &EditOp) -> Result<Vec<(NodePath, Mod)>, String> {
     use EditOp as E;
@@ -724,58 +783,60 @@ pub fn write_back(
                 continue;
             }
         };
-        let r = to_mod(p, x, &op2).and_then(|mods| {
-            // 面の値を変えるブロックを何回通るか（往路の範囲の数と復路があるか）。値はどの回にも当たる
-            let mut rt = (false, false);
-            let mut saved: Vec<(NodePath, Block)> = Vec::new();
-            for (n, m) in mods {
-                if matches!(m, Mod::Edit(_)) {
-                    let g = x.faces.iter().flatten().filter(|g| g.node == n);
-                    rt.0 |= g.clone().any(|g| g.back);
-                    rt.1 |= g.clone().any(|g| !g.back && g.pass > 0);
-                }
-                if !saved.iter().any(|(s, _)| *s == n) {
-                    let b = node(&p.blocks, &n).ok_or("the block is not in the project")?;
-                    saved.push((n.clone(), b.clone()));
-                }
-                if let Mod::Air { t: want, j } = m {
-                    let air0 = match node(&orig.blocks, &n) {
-                        Some(Block::Air { t, .. }) => *t,
-                        _ => return Err("the air block is not in the project".into()),
-                    };
-                    // 面 j の後ろの向き（鏡を通るたびに反転。鏡自身の厚さも反転した後の向き）
-                    let mirrors = x.before.surfaces[..=j]
-                        .iter()
-                        .filter(|s| s.is_mirror())
-                        .count();
-                    let par = if mirrors % 2 == 1 { -1.0 } else { 1.0 };
-                    let own = x.before.surfaces[j].t - air0 * par;
-                    if let Some(Block::Air { t, .. }) = node_mut(&mut p.blocks, &n) {
-                        *t = (want - own) * par;
+        let r = gap_behind_return(x, run.as_ref(), op2)
+            .and_then(|op| to_mod(p, x, &op))
+            .and_then(|mods| {
+                // 面の値を変えるブロックを何回通るか（往路の範囲の数と復路があるか）。値はどの回にも当たる
+                let mut rt = (false, false);
+                let mut saved: Vec<(NodePath, Block)> = Vec::new();
+                for (n, m) in mods {
+                    if matches!(m, Mod::Edit(_)) {
+                        let g = x.faces.iter().flatten().filter(|g| g.node == n);
+                        rt.0 |= g.clone().any(|g| g.back);
+                        rt.1 |= g.clone().any(|g| !g.back && g.pass > 0);
                     }
-                    continue;
-                }
-                if let Mod::Stop(_) = m {
-                    clear_stops(&mut p.blocks);
-                }
-                let f = faces(p, &n)?;
-                match m {
-                    Mod::Edit(e) => put_edit(&mut f.surface_edits, e),
-                    Mod::Op(o, shown) => put_op(&mut f.surface_ops, o, shown),
-                    Mod::Stop(i) => f.stop = Some(i),
-                    Mod::Air { .. } => {}
-                }
-            }
-            if let Err(e) = check(p) {
-                for (n, before) in saved.into_iter().rev() {
-                    if let Some(b) = node_mut(&mut p.blocks, &n) {
-                        *b = before;
+                    if !saved.iter().any(|(s, _)| *s == n) {
+                        let b = node(&p.blocks, &n).ok_or("the block is not in the project")?;
+                        saved.push((n.clone(), b.clone()));
+                    }
+                    if let Mod::Air { t: want, j } = m {
+                        let air0 = match node(&orig.blocks, &n) {
+                            Some(Block::Air { t, .. }) => *t,
+                            _ => return Err("the air block is not in the project".into()),
+                        };
+                        // 面 j の後ろの向き（鏡を通るたびに反転。鏡自身の厚さも反転した後の向き）
+                        let mirrors = x.before.surfaces[..=j]
+                            .iter()
+                            .filter(|s| s.is_mirror())
+                            .count();
+                        let par = if mirrors % 2 == 1 { -1.0 } else { 1.0 };
+                        let own = x.before.surfaces[j].t - air0 * par;
+                        if let Some(Block::Air { t, .. }) = node_mut(&mut p.blocks, &n) {
+                            *t = (want - own) * par;
+                        }
+                        continue;
+                    }
+                    if let Mod::Stop(_) = m {
+                        clear_stops(&mut p.blocks);
+                    }
+                    let f = faces(p, &n)?;
+                    match m {
+                        Mod::Edit(e) => put_edit(&mut f.surface_edits, e),
+                        Mod::Op(o, shown) => put_op(&mut f.surface_ops, o, shown),
+                        Mod::Stop(i) => f.stop = Some(i),
+                        Mod::Air { .. } => {}
                     }
                 }
-                return Err(format!("the project would not expand: {e}"));
-            }
-            Ok(rt)
-        });
+                if let Err(e) = check(p) {
+                    for (n, before) in saved.into_iter().rev() {
+                        if let Some(b) = node_mut(&mut p.blocks, &n) {
+                            *b = before;
+                        }
+                    }
+                    return Err(format!("the project would not expand: {e}"));
+                }
+                Ok(rt)
+            });
         match r {
             Ok((true, _)) => notes.push(format!(
                 "edit {}: {} also changes the return path of the round-trip block",

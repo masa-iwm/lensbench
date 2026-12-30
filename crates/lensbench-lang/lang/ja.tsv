@@ -3143,6 +3143,7 @@ surface {j} on the return pass has no surface on the forward pass	復路の面 {
 surface {} is in a block without an id (give the block an id to refer to it)	面 {} は id の無いブロックの面です（参照するにはブロックに id を付けてください）
 only surface edits can be written back to blocks	ブロックへ書き戻せるのは面の変更だけです
 the thickness after the last surface of a block includes the following air (change the air block)	ブロックの最後の面の厚みには後ろの空気が入っています（空気のブロックで変えてください）
+the thickness after the last surface of a decentered or tilted range is on the coordinate break after it (change the thickness of surface {last})	偏心・傾けた範囲の最後の面の後の厚みは、その後ろの座標ブレークにあります（面 {last} の厚みを変えてください）
 edit {}: {} also changes the return path of the round-trip block	変更 {}: {} は往復するブロックの復路も変えます
 the medium after the last surface of a round-trip block is the following air (change the air block)	往復するブロックの最後の面の後の媒質は後ろの空気です（空気のブロックで変えてください）
 parameter {param} can't be written back to blocks (only surface parameters)	パラメータ {param} はブロックに書き戻せません（面のパラメータだけ）

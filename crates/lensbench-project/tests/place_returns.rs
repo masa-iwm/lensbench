@@ -413,3 +413,49 @@ fn untilted_systems_have_no_returns() {
             .is_empty());
     }
 }
+
+/// 取り込んだプロジェクトの中で、空気で始まる傾けた群の前の間隔を変えると、取り込みの面の上書きに頭の空気も足して書き戻り、
+/// 開き直した系は編集した系と同じ
+#[test]
+fn the_air_in_front_of_a_tilted_group_in_an_import_is_written_back() {
+    use lensbench_project::writeback::{write_back, Edited};
+    let dir = std::env::temp_dir().join(format!("lb_front_air_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let e = Env {
+        base: dir.clone(),
+        ..env()
+    };
+    for place in [json!({}), t5(), t3()] {
+        let mut f = project(vec![], false, false);
+        f["blocks"] = json!([
+            {"type": "stop", "id": "s0", "semi": 30},
+            lens("Q", json!({})),
+            air("h", 6.0),
+            group("G", place.clone(), vec![air("g0", 1.4), lens("L", json!({}))]),
+            air("h2", 7.0),
+            lens("N", json!({})),
+            air("e", 1.0)
+        ]);
+        std::fs::write(dir.join("in.json"), f.to_string()).unwrap();
+        let i = json!({"type": "import", "id": "T", "source": {"file": {"path": "in.json", "from": 2}}});
+        let mut p = Project::from_json(&project(vec![i], false, false).to_string()).unwrap();
+        let open = |p: &Project| expand(p, &e, &ExpandOpts::default()).unwrap();
+        let x = open(&p);
+        let q = x.system.param("T:1.t").unwrap();
+        let want = x.system.with_params(&[(q, 9.0)]).unwrap();
+        let ops: Vec<lensbench_project::edit_spec::EditOp> = serde_json::from_value(
+            json!([{"op": "set_param", "param": format!("{}.t", q.index()), "value": 9.0}]),
+        )
+        .unwrap();
+        let faces: Vec<_> = x.map.iter().map(|o| o.face.clone()).collect();
+        let ed = Edited {
+            system: &want,
+            faces: &faces,
+            before: &x.system,
+        };
+        let notes = write_back(&mut p, ed, &ops, &|_| Ok(()));
+        assert!(notes.is_empty(), "{place}: {notes:?}");
+        same(&open(&p).system, &want, &place.to_string());
+    }
+    std::fs::remove_dir_all(&dir).ok();
+}
