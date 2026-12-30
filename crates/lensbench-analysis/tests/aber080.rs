@@ -1,5 +1,5 @@
 //! アフォーカル像空間の像面湾曲・色の焦点ずれ・グリッド歪曲と、瞳の収差の扇を OpticStudio 2026 R1.01 の出力
-//! （tests/aber_os_080、refs/os080/aber_to_json.py で作る）と比べる
+//! （tests/aber_os_080、OpticStudio 2026 R1.01 の収差の表を ZOS-API で読み出したもの）と比べる
 
 use lensbench_analysis::Analyses;
 use lensbench_core::System;

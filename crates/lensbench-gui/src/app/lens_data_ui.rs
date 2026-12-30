@@ -68,7 +68,7 @@ impl Core {
             ui.label(tr(
                 "Open a system or build one from elements to see its surfaces here.",
             ));
-            // 空の文書: 平面 1 枚から面を足していける（11/16 masa 決定: 表から自由に面を足す）
+            // 空の文書: 平面 1 枚から面を足していける（11/16 決定: 表から自由に面を足す）
             if self.d.doc.view().is_empty() {
                 ui.add_space(4.0);
                 if ui

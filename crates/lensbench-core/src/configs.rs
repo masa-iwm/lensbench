@@ -495,7 +495,7 @@ impl System {
         let mut c = c.clone();
         if let Some(q) = row {
             // どの行・構成からでもよい（OpticStudio 2026 R1.01 は上の行・前か同じ構成からだけ拾い、ほかは固定に戻すので、
-            // .zmx にはそれ以外のものを値だけ書く。11/22 masa 決定）
+            // .zmx にはそれ以外のものを値だけ書く。11/22 決定）
             let Some(src) = c.rows.iter().find(|r| r.param == q) else {
                 invalid!("no row {} in the table", q.name());
             };

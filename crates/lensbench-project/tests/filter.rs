@@ -309,7 +309,7 @@ fn zmx_export_keeps_coat_tables() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
-/// OpticStudio 26.1 との照合（tests/filter_os/filter_refs.json、zos-cs pol で作成）: tests/filter_os の 4 系
+/// OpticStudio 26.1 との照合（tests/filter_os/filter_refs.json、ZOS-API の pol で作成）: tests/filter_os の 4 系
 /// （ロングパス 45° の板・バンドパス + ND・ショートパス + ノッチ・curve + table）を lensbench が書き出した .zmx と
 /// 膜ファイル（理想フィルタの表を含む）を OpticStudio で偏光追跡した像面の電場（入力 x・y、8 波長・3 視野・間引いた
 /// 瞳の点）。OpticStudio の N-BK7 には内部透過率（ガラスの吸収、厚さ 7 mm ほどで 0.1〜0.2 %）があり、試験のガラス

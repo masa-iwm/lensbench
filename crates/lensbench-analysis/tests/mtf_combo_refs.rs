@@ -1,5 +1,5 @@
 //! 幾何のスルーフォーカス MTF・MTF vs 視野（mtf-focus・mtf-field の method geometric）を OpticStudio 26.1 と照合する
-//! （tests/refs/{A0,D0}/mtf_combo_os.json、tools/zos-cs の mtffamily --only geo_through_focus,geo_mtf_vs_field。
+//! （tests/refs/{A0,D0}/mtf_combo_os.json、ZOS-API の mtffamily --only geo_through_focus,geo_mtf_vs_field。
 //! MTF Map・RMS Field Map は fft_mtf_map,geo_mtf_map,rms_field_map。スルーフォーカスは 5 点おき、MTF vs 視野は FieldDensity の点、値は有効数字 6 桁に丸めた）。
 //!
 //! OS と違えた所と、照合での扱い:

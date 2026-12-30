@@ -281,7 +281,7 @@ def conv(ty: str, classes: dict[str, str], ret: bool) -> str:
 
 
 TABLE_ARG = [
-    (r"PyArrayLike[123]<'_, \w+, AllowTypeChange>|PyArrayLike[123]<'_, \w+>|PyReadonlyArray[123]<'_, \w+>", "ArrayLike"),
+    (r"(?:numpy::)?PyArrayLike(?:[123]|Dyn)<'_, \w+, AllowTypeChange>|PyArrayLike[123]<'_, \w+>|PyReadonlyArray[123]<'_, \w+>", "ArrayLike"),
     (r"f64|f32", "float"),
     (r"usize|u64|u32|i64|i32|u8", "int"),
     (r"bool", "bool"),

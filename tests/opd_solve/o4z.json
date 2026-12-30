@@ -1,6 +1,6 @@
 {
 "file": "o4z.zmx",
-"measured_with": "OpticStudio 26.1 (zos-cs rays)",
+"measured_with": "OpticStudio 26.1 (ZOS-API, rays)",
 "load_ok": true,
 "n_surfaces": 10,
 "efl": -81.15967679689827,

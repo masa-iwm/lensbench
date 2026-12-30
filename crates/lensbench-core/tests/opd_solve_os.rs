@@ -1,7 +1,7 @@
 //! OPD の厚さのソルブ（OPDZ）の OpticStudio 26.1 照合（tests/opd_solve）。
 //!
 //! 3 枚玉（絞り 5、EPD 10、視野 0・14・20°、F・d・C 線）の面 2・4・6・7 の厚さに OPD のソルブ（目標・瞳の帯を変えて
-//! 7 系）を付けた .zmx を OpticStudio で開き、解いた系の像面の光線（zos-cs rays、3 視野 × 3 波長 × 瞳 29 点）を
+//! 7 系）を付けた .zmx を OpticStudio で開き、解いた系の像面の光線（ZOS-API の rays、3 視野 × 3 波長 × 瞳 29 点）を
 //! 取った。lensbench で同じ .zmx を読む（ソルブを解き直す）と、解いた厚さで OPD が目標になる。
 //!
 //! - 絞りより後ろの面（o6・o7a〜c）: 光線が OpticStudio と一致する。

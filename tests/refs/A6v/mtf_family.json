@@ -1,5 +1,5 @@
 {
- "source": "OpticStudio 26.1 (zos-cs mtffamily): FFT Through Focus MTF, FFT MTF vs Field, RMS vs Field/Focus/Wavelength, Geometric MTF, FFT PSF",
+ "source": "OpticStudio 26.1 (ZOS-API, mtffamily): FFT Through Focus MTF, FFT MTF vs Field, RMS vs Field/Focus/Wavelength, Geometric MTF, FFT PSF",
  "frequencies": [
   39.329147810565274,
   98.32286952641319,

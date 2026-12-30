@@ -561,7 +561,7 @@ impl ParamType {
 /// 設定の 1 項目の説明（名前・型・既定・単位・説明）。[`Plugin::params`] で返す
 #[derive(Debug, Clone, PartialEq)]
 pub struct ParamSpec {
-    /// 設定の名前（入れ子は「.」でつなぐ。例 `mla.pitch`）
+    /// 設定の名前（入れ子は「.」でつなぐ。例 `grid.pitch`）
     pub name: String,
     pub ty: ParamType,
     /// 既定値（None は省けば自動で決まる・使わない）

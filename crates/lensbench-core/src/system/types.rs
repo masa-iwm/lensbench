@@ -147,7 +147,7 @@ pub enum VigInterp {
     /// OpticStudio と照合するとき
     #[serde(rename = "opticstudio")]
     OpticStudio,
-    /// 連続（既定、2026-11-13 masa 決定）: y だけの視野は r² で補間（外は最も外の視野の値。OpticStudio と同じ区間は
+    /// 連続（既定、2026-11-13 決定）: y だけの視野は r² で補間（外は最も外の視野の値。OpticStudio と同じ区間は
     /// 同じ値）、ほかは視野の点の Delaunay 三角形分割で線形、外側は凸包の縁の最も近い点の値
     #[default]
     #[serde(rename = "continuous")]

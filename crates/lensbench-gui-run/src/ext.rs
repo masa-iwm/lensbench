@@ -115,11 +115,11 @@ mod tests {
         use lensbench_docedit::sys_parts::SysHead;
         let o = ObjectArg::new("", "テストの検出器", || {
             vec![
-                json!({"name": "mla.pitch", "type": "num", "default": 0.15, "unit": "mm", "doc": ""}),
+                json!({"name": "grid.pitch", "type": "num", "default": 0.15, "unit": "mm", "doc": ""}),
                 json!({"name": "detector.bits", "type": "int", "default": 12, "unit": "", "doc": ""}),
             ]
         })
-        .groups(&[("mla.", "MLA")])
+        .groups(&[("grid.", "Grid")])
         .file_name("d.json");
         lensbench_engine::Extensions::new()
             .gui_detector(Detector::new("testdet", o))
@@ -128,7 +128,7 @@ mod tests {
         let f = ext::detector("testdet").unwrap().fields();
         assert!(!ext::takes_sensor("testdet") && ext::takes_sensor("camera"));
         // 欄の文字をブロックの項目に（読めない値は誤り）
-        let mut vals = BTreeMap::from([("mla.pitch".to_string(), "0.3".to_string())]);
+        let mut vals = BTreeMap::from([("grid.pitch".to_string(), "0.3".to_string())]);
         let v = ext::object_json(&f, &vals, false).unwrap();
         let p = serde_json::from_value(json!({"wavelengths": [{"um": 0.55}], "aperture": {"type": "epd", "value": 5.0}, "fields": {"type": "angle", "points": [[0, 0]]}, "blocks": []})).unwrap();
         let mut c = lensbench_docedit::sys_doc::SysDoc::new(&p, None, &Default::default());
@@ -137,7 +137,7 @@ mod tests {
         c.set_detector(Some(d.clone()));
         let p = serde_json::to_value(c.doc()).unwrap();
         let last = p["blocks"].as_array().unwrap().last().unwrap().clone();
-        assert_eq!(last, json!({"type": "testdet", "mla": {"pitch": 0.3}}));
+        assert_eq!(last, json!({"type": "testdet", "grid": {"pitch": 0.3}}));
         assert_eq!(flatten(&json!(d.params)), vals);
         vals.insert("detector.bits".into(), "x".into());
         assert!(ext::object_json(&f, &vals, false).is_err());

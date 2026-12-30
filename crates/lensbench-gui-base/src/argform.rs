@@ -451,8 +451,8 @@ pub fn to_map(
     Ok(m)
 }
 
-/// 「.」でつないだ名前を入れ子のオブジェクトに（`mla.pitch` → {"mla": {"pitch": …}}）。`mla` と `mla.pitch` の両方に
-/// 値があれば、細かい方（`mla.pitch`）を使う
+/// 「.」でつないだ名前を入れ子のオブジェクトに（`grid.pitch` → {"grid": {"pitch": …}}）。`grid` と `grid.pitch` の両方に
+/// 値があれば、細かい方（`grid.pitch`）を使う
 pub fn nest(m: &Map<String, Value>) -> Value {
     let mut root = Map::new();
     for (k, v) in m {

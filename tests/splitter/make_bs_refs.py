@@ -1,4 +1,5 @@
-﻿"""ビームスプリッター（lensbench）の基準を OpticStudio で作る（Zemax PC で実行。ZOS-API は zosconn.py、pythonnet）。
+﻿"""ビームスプリッター（lensbench）の基準を OpticStudio で作る（OpticStudio の ZOS-API を pythonnet で呼ぶ。接続の補助モジュール zosconn.py はこの木に含めない:
+OpticStudio に接続して sys_・ZOSAPI・app・close() を持つモジュールを用意する）。
 
 このフォルダの *.zmx（lensbench が書いた各経路の系。反射の面は膜なしの MIRROR）を開き、
 1) 像面までの実光線（NormUnpol）: 全波長・全視野・下の瞳の点で、像面の局所の X Y Z L M N と光路長（OPDMode None の opd）、err、vig

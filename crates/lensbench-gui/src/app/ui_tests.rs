@@ -130,7 +130,7 @@ fn click(h: &mut Harness<'static, App>, label: &str) {
     settle(h);
 }
 
-/// 空の文書の「面を追加」で平面 1 枚の面の並びができ、表に出る（11/16 masa 決定: 表から自由に面を足す）
+/// 空の文書の「面を追加」で平面 1 枚の面の並びができ、表に出る（11/16 決定: 表から自由に面を足す）
 #[test]
 fn empty_doc_add_surface() {
     let _g = serial();
@@ -269,7 +269,7 @@ fn undo_redo_add_surface() {
 }
 
 /// A0 の最後の厚さのソルブ（周辺光線の高さ 0）を、セルの右クリックの欄（Shift+F10）の「Remove」で外す。
-/// 厚さは解いた値のまま残る（11/16 masa の報告: 要素に分けて開いた系でソルブを外せなかった）
+/// 厚さは解いた値のまま残る（11/16 の報告: 要素に分けて開いた系でソルブを外せなかった）
 #[test]
 fn remove_thickness_solve() {
     let _g = serial();
@@ -332,7 +332,7 @@ fn remove_thickness_solve() {
 }
 
 /// ソルブで決まる厚み（A0 の最後の厚み）は、レイアウト図の寸法でもソルブの今の値として扱い、図では変えない
-/// （11/21 masa の報告: 図で変えられるのに系に反映されなかった）
+/// （11/21 の報告: 図で変えられるのに系に反映されなかった）
 #[test]
 fn layout_solved_gap_is_read_only() {
     let _g = serial();
@@ -1026,7 +1026,7 @@ fn the_own_values_mark_survives_app_edits() {
     assert!(own(&app.c.d.doc, &st));
 }
 
-/// 面のタイプを変える操作は元に戻す段を 1 つだけ積み、1 回で戻り、やり直せる（11/20 masa の報告: 面の上書きの印を
+/// 面のタイプを変える操作は元に戻す段を 1 つだけ積み、1 回で戻り、やり直せる（11/20 の報告: 面の上書きの印を
 /// 後の画面で付けて段が 2 つ積まれ、1 段戻しても印を付け直して戻らなかった）
 #[test]
 fn surface_type_change_undoes_in_one_step() {
@@ -1210,7 +1210,7 @@ fn selecting_cells_changes_nothing() {
 }
 
 /// 文書を替えた段（開く・新規）の時刻は積んだときのまま: 一覧を作り直しても「0 秒前」に戻らない
-/// （11/21 masa の報告: ファイルを開いた段がいつも 0 秒前と出ていた）
+/// （11/21 の報告: ファイルを開いた段がいつも 0 秒前と出ていた）
 #[test]
 fn doc_step_keeps_its_time() {
     let _g = serial();

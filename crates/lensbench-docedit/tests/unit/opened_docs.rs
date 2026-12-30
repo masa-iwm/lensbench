@@ -1021,7 +1021,7 @@ fn airs_the_lead_stop_and_the_detector_are_kept() {
         schema: None,
     })
     .unwrap();
-    let det = json!({ "type": "opened_test_det", "mla": { "pitch": 0.3 }, "bits": 12 });
+    let det = json!({ "type": "opened_test_det", "grid": { "pitch": 0.3 }, "bits": 12 });
     let v = json!({ "wavelengths": [{ "um": 0.55 }], "aperture": { "type": "epd", "value": 4 },
         "blocks": [{ "type": "stop", "semi": 2 }, { "type": "air", "t": 5 }, lens,
             { "type": "air", "t": 20 }, det] });

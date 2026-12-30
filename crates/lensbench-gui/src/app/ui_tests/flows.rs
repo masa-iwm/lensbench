@@ -6,7 +6,7 @@
 //! ここではポインタを部品の真ん中に動かしてボタンを押し・離すだけにし、押す前に部品を見える所まで送って画面の中に
 //! あることを見る。窓は開いたままかを、変えた後にもう一度部品を探して確かめる。
 //!
-//! 回し方: `cargo test --profile ci -p lensbench-gui --lib flow_`（リリース前の見直しの型 `review/README.md`）
+//! 回し方: `cargo test --profile ci -p lensbench-gui --lib flow_`
 
 use super::*;
 use egui_kittest::kittest::by;

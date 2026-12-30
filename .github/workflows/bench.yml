@@ -56,6 +56,7 @@ jobs:
       # base・head は全履歴から worktree にする（短い SHA も使えるように。checkout の ref は完全な SHA が要る）
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
+          persist-credentials: false
           path: tool
           fetch-depth: 0
       - name: worktrees

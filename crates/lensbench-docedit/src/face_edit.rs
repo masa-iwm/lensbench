@@ -647,7 +647,7 @@ impl FaceMap {
                 t: m.gap_of(j, x)?,
             },
             (Some(k), "material", _) if material_reshapes(kind(k), m, k, j, &value) => {
-                // 面の並びにガラスを入れる・自作の玉の中を空気にする: 要素を玉と面の並びに分け直す（11/16 masa 決定）
+                // 面の並びにガラスを入れる・自作の玉の中を空気にする: 要素を玉と面の並びに分け直す（11/16 決定）
                 let a = m.spans[k].map(|s| s[0]).unwrap_or(j);
                 let glass = value
                     .as_str()

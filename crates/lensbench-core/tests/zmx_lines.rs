@@ -1080,7 +1080,7 @@ THIC 2 1 40 0 0 0 1 1 1 0 0 \"\" 0\nTHIC 2 2 11 {b} 0 \"\" 0\n"
         "{:?}",
         s.import_notes
     );
-    // lensbench では下の行からも付けられ（11/22 masa 決定）、.zmx には値だけ書いて注意を出す
+    // lensbench では下の行からも付けられ（11/22 決定）、.zmx には値だけ書いて注意を出す
     let mut s = s;
     let (p0, p1) = {
         let c = s.configs().unwrap();

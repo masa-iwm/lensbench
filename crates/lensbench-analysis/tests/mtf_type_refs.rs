@@ -1,6 +1,6 @@
 //! MTF の残り（FFT MTF・スルーフォーカスの Type、Huygens Surface MTF、幾何 MTF・RMS の Use Polarization）を OpticStudio 2026 R1.01 と
-//! 照合する（tests/refs/{A0,D0}/mtf_type_os.json。測定は tools/zos-cs の mtffamily --sampling 256 --huygens 64,128
-//! --only fft_mtf_type,fft_sweep_type,huygens_surface_mtf,pol_weight、抜き出しは非公開側の refs/mtf_type/to_json.py）。
+//! 照合する（tests/refs/{A0,D0}/mtf_type_os.json。測定は ZOS-API の mtffamily --sampling 256 --huygens 64,128
+//! --only fft_mtf_type,fft_sweep_type,huygens_surface_mtf,pol_weight）。
 //!
 //! OS と違えた所と、照合での扱い:
 //! - 位相: OS も lensbench も度（lensbench の既定の phase_unit deg）。位相は part phase の値をそのまま比べる。

@@ -1,5 +1,5 @@
 {
- "source": "OpticStudio 2026 R1.01 (refs/os080/out, measure_080.py)",
+ "source": "OpticStudio 2026 R1.01 (ZOS-API)",
  "system": "afocal_tel.zmx",
  "field_curvature": {
   "max_field_deg": 1.0,

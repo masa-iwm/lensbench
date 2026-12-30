@@ -1,0 +1,1 @@
+- **Python の型スタブ**: `System.image_sim` の引数 `image` の型が `Any` になっていたのを `ArrayLike` に直した。

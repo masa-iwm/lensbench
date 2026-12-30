@@ -1,5 +1,5 @@
 //! 包囲エネルギー（encircled）・線像と縁像（line-spread）を OpticStudio 26.1 と照合する
-//! （tests/refs/{A0,D0}/energy_os.json、tools/zos-cs の mtffamily --only diff_ee,huygens_ee,geo_ee,fft_lsf,geo_lsf。
+//! （tests/refs/{A0,D0}/energy_os.json、ZOS-API の mtffamily --only diff_ee,huygens_ee,geo_ee,fft_lsf,geo_lsf。
 //! 包囲エネルギーの曲線は 4 点おき、値は有効数字 6 桁に丸めた）。A6v・E0 の energy_os.json は FFT の sampling 512 で
 //! 取り直した回折の包囲エネルギーと FFT の線像・縁像だけ（A6v は全視野、E0 は OS が値を返した軸上の視野の線像・縁像だけ。
 //! 収差の大きい E0 の軸外・W2・C0 は OS が 512 で「Sampling too low」を出して値を返さない。W2・C0 は 2048 でも PSF が

@@ -309,7 +309,7 @@ impl Default for Session {
 static GLOBAL: std::sync::OnceLock<Arc<Session>> = std::sync::OnceLock::new();
 
 /// プロセスで共通の場。入口（GUI の起動・serve・Web 版の計算の Worker）だけが呼び、場をそこから下へ渡す
-/// （計算・解析のクレートからは呼ばない。review/guard.py が見る）。複数の場を置くときは [`Session::with_scope`] で作る
+/// （計算・解析のクレートからは呼ばない。非公開側の検査が見る）。複数の場を置くときは [`Session::with_scope`] で作る
 pub fn global() -> &'static Arc<Session> {
     GLOBAL.get_or_init(|| Arc::new(Session::default()))
 }

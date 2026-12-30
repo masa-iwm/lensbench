@@ -162,28 +162,28 @@ fn map_skips_unknown_and_false() {
 /// 値のある名前と、その下の名前が両方あっても落ちない（細かい方を使う。並びによらない）
 #[test]
 fn nest_takes_the_finer_of_a_value_and_a_group() {
-    for keys in [["mla", "mla.pitch"], ["mla.pitch", "mla"]] {
+    for keys in [["grid", "grid.pitch"], ["grid.pitch", "grid"]] {
         let m: Map<String, Value> = keys
             .map(|k| (k.to_string(), json!(k)))
             .into_iter()
             .collect();
-        assert_eq!(nest(&m), json!({ "mla": { "pitch": "mla.pitch" } }));
+        assert_eq!(nest(&m), json!({ "grid": { "pitch": "grid.pitch" } }));
     }
 }
 
 #[test]
 fn nest_and_flatten_round_trip() {
     let mut m = Map::new();
-    m.insert("mla.pitch".into(), json!([0.2, 0.2]));
+    m.insert("grid.pitch".into(), json!([0.2, 0.2]));
     m.insert("detector.noise.shot".into(), json!(true));
-    m.insert("reference".into(), json!("lenslet"));
+    m.insert("reference".into(), json!("flat"));
     let v = nest(&m);
     assert_eq!(
         v,
-        json!({ "mla": { "pitch": [0.2, 0.2] }, "detector": { "noise": { "shot": true } }, "reference": "lenslet" })
+        json!({ "grid": { "pitch": [0.2, 0.2] }, "detector": { "noise": { "shot": true } }, "reference": "flat" })
     );
     let f = flatten(&v);
-    assert_eq!(f["mla.pitch"], "0.2, 0.2");
+    assert_eq!(f["grid.pitch"], "0.2, 0.2");
     assert_eq!(f["detector.noise.shot"], "true");
-    assert_eq!(f["reference"], "lenslet");
+    assert_eq!(f["reference"], "flat");
 }

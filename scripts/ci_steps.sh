@@ -47,7 +47,7 @@ case "$step" in
     # simd128 の経路（AᵀA の gram_block_simd128 など）: core を wasm32-wasip1 ＋ simd128 で検査
     RUSTFLAGS="-C target-feature=+simd128" \
       cargo clippy --locked -p lensbench-core --target wasm32-wasip1 --all-targets -- -D warnings
-    python -m pip install fonttools
+    python -m pip install fonttools==4.69.1
     REQUIRE_WASM_OPT=1 scripts/build_web.sh target/web
     # wasm32-wasip1 の試験は wasmtime で回す（Node 22 の WASI は .wasm によって SIGSEGV で落ち続けることがあり、
     # 手元では再現しない）。試験は env!("CARGO_MANIFEST_DIR") からの絶対パスで tests/ を読むので、
@@ -71,7 +71,7 @@ case "$step" in
     exe="$PWD/target/$P/lensbench"
     if [ "${RUNNER_OS:-}" = Windows ]; then exe=$(cygpath -m "$exe.exe"); fi
     export LENSBENCH_CLI="$exe" LENSBENCH_EXE="$exe"
-    python -m pip install "maturin>=1.9,<2" numpy pytest mypy
+    python -m pip install maturin==1.17.3 numpy==2.5.4 pytest==9.2.0 mypy==2.5.0
     maturin build --locked --profile "$P" -m crates/lensbench-py/Cargo.toml -o dist
     python -m pip install --no-index --find-links dist lensbench
     python -m pytest -q crates/lensbench-py/tests

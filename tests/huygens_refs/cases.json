@@ -12,7 +12,7 @@
    "key": "psf_D0_p256_poly_f1",
    "crop_start": 40,
    "os_peak": 0.9999999999999999,
-   "measured_with": "OpticStudio 26.1 (zos-cs mtffamily)"
+   "measured_with": "OpticStudio 26.1 (ZOS-API, mtffamily)"
   },
   {
    "kind": "psf",
@@ -25,7 +25,7 @@
    "key": "psf_D0_p256_poly_f2",
    "crop_start": 40,
    "os_peak": 0.9999999999999999,
-   "measured_with": "OpticStudio 26.1 (zos-cs mtffamily)"
+   "measured_with": "OpticStudio 26.1 (ZOS-API, mtffamily)"
   },
   {
    "kind": "psf",
@@ -38,7 +38,7 @@
    "key": "psf_D0_p256_poly_f3",
    "crop_start": 40,
    "os_peak": 0.9999999999999999,
-   "measured_with": "OpticStudio 26.1 (zos-cs mtffamily)"
+   "measured_with": "OpticStudio 26.1 (ZOS-API, mtffamily)"
   },
   {
    "kind": "psf",
@@ -51,7 +51,7 @@
    "key": "psf_D0_p256_poly_f4",
    "crop_start": 40,
    "os_peak": 0.9999999999999999,
-   "measured_with": "OpticStudio 26.1 (zos-cs mtffamily)"
+   "measured_with": "OpticStudio 26.1 (ZOS-API, mtffamily)"
   },
   {
    "kind": "psf",
@@ -64,7 +64,7 @@
    "key": "psf_D0_p256_w2_f1",
    "crop_start": 40,
    "os_peak": 1.0,
-   "measured_with": "OpticStudio 26.1 (zos-cs mtffamily)"
+   "measured_with": "OpticStudio 26.1 (ZOS-API, mtffamily)"
   },
   {
    "kind": "psf",
@@ -77,7 +77,7 @@
    "key": "psf_D0_p256_w2_f2",
    "crop_start": 40,
    "os_peak": 1.0,
-   "measured_with": "OpticStudio 26.1 (zos-cs mtffamily)"
+   "measured_with": "OpticStudio 26.1 (ZOS-API, mtffamily)"
   },
   {
    "kind": "psf",
@@ -90,7 +90,7 @@
    "key": "psf_D0_p256_w2_f3",
    "crop_start": 40,
    "os_peak": 1.0,
-   "measured_with": "OpticStudio 26.1 (zos-cs mtffamily)"
+   "measured_with": "OpticStudio 26.1 (ZOS-API, mtffamily)"
   },
   {
    "kind": "psf",
@@ -103,7 +103,7 @@
    "key": "psf_D0_p256_w2_f4",
    "crop_start": 40,
    "os_peak": 1.0,
-   "measured_with": "OpticStudio 26.1 (zos-cs mtffamily)"
+   "measured_with": "OpticStudio 26.1 (ZOS-API, mtffamily)"
   },
   {
    "kind": "psf",
@@ -116,7 +116,7 @@
    "key": "psf_A0_p256_poly_f1",
    "crop_start": 40,
    "os_peak": 0.11058779388777305,
-   "measured_with": "OpticStudio 26.1 (zos-cs mtffamily)"
+   "measured_with": "OpticStudio 26.1 (ZOS-API, mtffamily)"
   },
   {
    "kind": "psf",
@@ -129,7 +129,7 @@
    "key": "psf_A0_p256_poly_f2",
    "crop_start": 40,
    "os_peak": 0.025982150875170727,
-   "measured_with": "OpticStudio 26.1 (zos-cs mtffamily)"
+   "measured_with": "OpticStudio 26.1 (ZOS-API, mtffamily)"
   },
   {
    "kind": "psf",
@@ -142,7 +142,7 @@
    "key": "psf_A0_p256_poly_f3",
    "crop_start": 40,
    "os_peak": 0.025661924514850692,
-   "measured_with": "OpticStudio 26.1 (zos-cs mtffamily)"
+   "measured_with": "OpticStudio 26.1 (ZOS-API, mtffamily)"
   },
   {
    "kind": "psf",
@@ -155,7 +155,7 @@
    "key": "psf_A0_p256_poly_f4",
    "crop_start": 40,
    "os_peak": 0.025935709832163093,
-   "measured_with": "OpticStudio 26.1 (zos-cs mtffamily)"
+   "measured_with": "OpticStudio 26.1 (ZOS-API, mtffamily)"
   },
   {
    "kind": "psf",
@@ -168,7 +168,7 @@
    "key": "psf_A0_p256_w2_f1",
    "crop_start": 40,
    "os_peak": 0.11897003576091224,
-   "measured_with": "OpticStudio 26.1 (zos-cs mtffamily)"
+   "measured_with": "OpticStudio 26.1 (ZOS-API, mtffamily)"
   },
   {
    "kind": "psf",
@@ -181,7 +181,7 @@
    "key": "psf_A0_p256_w2_f2",
    "crop_start": 40,
    "os_peak": 0.041957549433939936,
-   "measured_with": "OpticStudio 26.1 (zos-cs mtffamily)"
+   "measured_with": "OpticStudio 26.1 (ZOS-API, mtffamily)"
   },
   {
    "kind": "psf",
@@ -194,7 +194,7 @@
    "key": "psf_A0_p256_w2_f3",
    "crop_start": 40,
    "os_peak": 0.04513677789243828,
-   "measured_with": "OpticStudio 26.1 (zos-cs mtffamily)"
+   "measured_with": "OpticStudio 26.1 (ZOS-API, mtffamily)"
   },
   {
    "kind": "psf",
@@ -207,7 +207,7 @@
    "key": "psf_A0_p256_w2_f4",
    "crop_start": 40,
    "os_peak": 0.041877729481478033,
-   "measured_with": "OpticStudio 26.1 (zos-cs mtffamily)"
+   "measured_with": "OpticStudio 26.1 (ZOS-API, mtffamily)"
   },
   {
    "kind": "psf",
@@ -220,7 +220,7 @@
    "key": "psf_D0_tilt25_p64_poly_f1",
    "crop_start": 40,
    "os_peak": 1.0,
-   "measured_with": "OpticStudio 26.1 (zos-cs mtffamily)"
+   "measured_with": "OpticStudio 26.1 (ZOS-API, mtffamily)"
   },
   {
    "kind": "psf",
@@ -233,7 +233,7 @@
    "key": "psf_D0_tilt25_p64_w2_f1",
    "crop_start": 40,
    "os_peak": 1.0,
-   "measured_with": "OpticStudio 26.1 (zos-cs mtffamily)"
+   "measured_with": "OpticStudio 26.1 (ZOS-API, mtffamily)"
   },
   {
    "kind": "psf",
@@ -246,7 +246,7 @@
    "key": "psf_A0_tilt10_p64_poly_f1",
    "crop_start": 40,
    "os_peak": 0.11202330131848838,
-   "measured_with": "OpticStudio 26.1 (zos-cs mtffamily)"
+   "measured_with": "OpticStudio 26.1 (ZOS-API, mtffamily)"
   },
   {
    "kind": "psf",
@@ -259,7 +259,7 @@
    "key": "psf_A0_tilt10_p64_w2_f1",
    "crop_start": 40,
    "os_peak": 0.11266122473084184,
-   "measured_with": "OpticStudio 26.1 (zos-cs mtffamily)"
+   "measured_with": "OpticStudio 26.1 (ZOS-API, mtffamily)"
   },
   {
    "kind": "mtf",
@@ -365,7 +365,7 @@
     0.3337325449506758,
     0.31289102216473313
    ],
-   "measured_with": "OpticStudio 26.1 (zos-cs mtffamily)"
+   "measured_with": "OpticStudio 26.1 (ZOS-API, mtffamily)"
   },
   {
    "kind": "mtf",
@@ -471,7 +471,7 @@
     0.33148885638163994,
     0.31060790958009665
    ],
-   "measured_with": "OpticStudio 26.1 (zos-cs mtffamily)"
+   "measured_with": "OpticStudio 26.1 (ZOS-API, mtffamily)"
   },
   {
    "kind": "mtf",
@@ -577,7 +577,7 @@
     0.32471170748987244,
     0.3037137008087488
    ],
-   "measured_with": "OpticStudio 26.1 (zos-cs mtffamily)"
+   "measured_with": "OpticStudio 26.1 (ZOS-API, mtffamily)"
   },
   {
    "kind": "mtf",
@@ -683,7 +683,7 @@
     0.3298830750928518,
     0.30897446540692686
    ],
-   "measured_with": "OpticStudio 26.1 (zos-cs mtffamily)"
+   "measured_with": "OpticStudio 26.1 (ZOS-API, mtffamily)"
   },
   {
    "kind": "mtf",
@@ -789,7 +789,7 @@
     0.32068383256054983,
     0.29939959314063824
    ],
-   "measured_with": "OpticStudio 26.1 (zos-cs mtffamily)"
+   "measured_with": "OpticStudio 26.1 (ZOS-API, mtffamily)"
   },
   {
    "kind": "mtf",
@@ -895,7 +895,7 @@
     0.3183913728084686,
     0.297075416105884
    ],
-   "measured_with": "OpticStudio 26.1 (zos-cs mtffamily)"
+   "measured_with": "OpticStudio 26.1 (ZOS-API, mtffamily)"
   },
   {
    "kind": "mtf",
@@ -1001,7 +1001,7 @@
     0.3114684011387179,
     0.2900300836654278
    ],
-   "measured_with": "OpticStudio 26.1 (zos-cs mtffamily)"
+   "measured_with": "OpticStudio 26.1 (ZOS-API, mtffamily)"
   },
   {
    "kind": "mtf",
@@ -1107,7 +1107,7 @@
     0.316753599833957,
     0.29541032028563213
    ],
-   "measured_with": "OpticStudio 26.1 (zos-cs mtffamily)"
+   "measured_with": "OpticStudio 26.1 (ZOS-API, mtffamily)"
   }
  ]
 }
