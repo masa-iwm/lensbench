@@ -182,6 +182,9 @@ impl Analysis for Encircled {
             help: "Encircled energy: fraction of the light within a circle, strip or square against its size. Polychromatic if wave is omitted. method fft and huygens count the diffraction PSF on the image surface (each grid cell spread evenly over its area; the light outside the grid counts in the total), geometric the image points of a pupil grid of rays (wavelengths by weight). Sizes are from the center chosen by center",
         }
     }
+    fn at_image(&self) -> bool {
+        true
+    }
     fn run(&self, cx: &Cx<'_>, p: &EncircledParams) -> Result<EncircledOut> {
         let s = cx.system;
         let w = wave(s, p.wave)?;
@@ -526,6 +529,9 @@ impl Analysis for LineSpread {
             about: "Line spread and edge spread functions in x and y (diffraction or geometric). Polychromatic if wave is omitted",
             help: "Line spread and edge spread functions in x and y. Polychromatic if wave is omitted. The line spread in x is the light integrated over y as a density in x (integral 1 over the total light); the edge spread is the fraction of the light on the −x side of each position. method fft and huygens use the diffraction PSF on the image surface (the light outside the grid counts half on each side of the edge spread), geometric the image points of a pupil grid of rays (the line spread counts rays in bins between the positions)",
         }
+    }
+    fn at_image(&self) -> bool {
+        true
     }
     fn run(&self, cx: &Cx<'_>, p: &LineSpreadParams) -> Result<LineSpreadOut> {
         let s = cx.system;

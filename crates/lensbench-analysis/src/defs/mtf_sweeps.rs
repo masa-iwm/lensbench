@@ -272,6 +272,9 @@ impl Analysis for MtfFocus {
             help: "",
         }
     }
+    fn at_image(&self) -> bool {
+        true
+    }
     fn run(&self, cx: &Cx<'_>, p: &MtfFocusParams) -> Result<MtfFocusOut> {
         if p.freqs.is_empty() {
             return Err(Error::Invalid("freqs (frequencies) are needed".into()));
@@ -487,6 +490,9 @@ impl Analysis for MtfField {
             help: "",
         }
     }
+    fn at_image(&self) -> bool {
+        true
+    }
     fn run(&self, cx: &Cx<'_>, p: &MtfFieldParams) -> Result<MtfFieldOut> {
         if p.freqs.is_empty() {
             return Err(Error::Invalid("freqs (frequencies) are needed".into()));
@@ -681,6 +687,12 @@ impl Analysis for MtfMap {
             about: "MTF map: diffraction, Huygens or geometric MTF on an nx × ny grid of fields (field values centered on 0). Polychromatic if wave is omitted",
             help: "",
         }
+    }
+    fn field_sizes(&self) -> &'static [&'static str] {
+        &["width_x", "width_y"]
+    }
+    fn at_image(&self) -> bool {
+        true
     }
     fn run(&self, cx: &Cx<'_>, p: &MtfMapParams) -> Result<MtfMapOut> {
         if p.freqs.is_empty() {

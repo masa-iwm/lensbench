@@ -229,6 +229,9 @@ impl Analysis for Bokeh {
             help: "Bokeh: the images of white points in front of and behind the subject. The focus stays as it is in the document, and the points are put at the given object distances on the chief ray of each field (or the image surface is shifted). The discs show the vignetting (a lemon shape toward the corner), a bright rim or a bright center (spherical aberration) and colored edges (axial color). The light is the density of rays; diffraction is not included. edge is the light per area near the rim divided by that at the center, and roundness is the narrowest width divided by the widest. The iris position is used as it is set",
         }
     }
+    fn at_image(&self) -> bool {
+        true
+    }
     fn run(&self, cx: &Cx<'_>, p: &BokehParams) -> Result<BokehOut> {
         let s = cx.system;
         focal(s, "bokeh")?;

@@ -218,6 +218,9 @@ pub struct System {
     cache: Cache,
     /// まとめた編集（[`System::batch`]）の中か
     pub(crate) batch: Batch,
+    /// 光線エイミングを解く系: 絞りより前の面で切った系（[`System::image_at`]）の、絞りまである元の系。物体の座標系と入射瞳の
+    /// 面は同じ。光線が変わる編集をしたら外れ、仮の絞りの面を狙う
+    aim_by: Option<Arc<System>>,
 }
 
 /// まとめた編集（[`System::batch`]）の中か
@@ -506,6 +509,7 @@ impl System {
             media,
             cache: Cache::default(),
             batch: Batch::Off,
+            aim_by: None,
         })
     }
 
@@ -606,6 +610,7 @@ impl System {
             media: self.media.clone(),
             cache,
             batch: self.batch,
+            aim_by: self.aim_by.clone(),
         }
     }
 
@@ -836,6 +841,9 @@ impl System {
         }
         self.cache = Cache::default();
         self.resolve_media()?;
+        if self.aim_by.as_ref().is_some_and(|g| !self.aims_like(g)) {
+            self.aim_by = None;
+        }
         self.check()
     }
 
@@ -990,5 +998,7 @@ pub use types::*;
 mod frame_calc;
 pub use frame_calc::{apply_cb, axes, frames, step_frame};
 
+mod image_at;
+pub use image_at::{ImageAt, ImageOffset};
 mod field_cond;
 mod field_kinds;

@@ -18,6 +18,7 @@ mod group_reversed;
 mod groups;
 mod held_light;
 mod ids;
+mod image_at;
 mod import_fold;
 mod import_turn;
 mod item_reversed;

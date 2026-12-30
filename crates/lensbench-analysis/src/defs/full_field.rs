@@ -163,8 +163,21 @@ impl Analysis for FullField {
             help: "Full-field aberration (OpticStudio's Full-Field Aberration): the Zernike Standard fit of the wavefront (as zernike) at an nx × ny grid of fields centered on field, and the defocus (Z4), the astigmatism (Z5, Z6) or coma (Z7, Z8) magnitude and angle, or one term. Points outside the grid shape or the field normalization are null",
         }
     }
+    fn field_sizes(&self) -> &'static [&'static str] {
+        &["half_x", "half_y"]
+    }
+    fn at_image(&self) -> bool {
+        true
+    }
     fn run(&self, cx: &Cx<'_>, p: &FullFieldParams) -> Result<FullFieldOut> {
-        let s = cx.system;
+        let (t, o) = zern_opts(cx.system, p.subaperture, p.vertex, p.surface.as_ref())?;
+        // 視野の格子は評価する系の単位で（像で決めた視野は、途中の面では角度などに直してある）
+        let given = [("half_x", p.half_x), ("half_y", p.half_y)];
+        let sizes: Vec<&str> = (given.iter().filter(|h| h.1.is_some()))
+            .map(|h| h.0)
+            .collect();
+        crate::image_at::check_sizes(cx.system, &t, &sizes)?;
+        let s: &lensbench_core::System = &t;
         let w = wave(s, p.wave)?;
         let terms: Vec<usize> = match p.aberration {
             FfAberration::Defocus => vec![4],
@@ -211,7 +224,6 @@ impl Analysis for FullField {
         let mut ys = steps(c.y, hy, p.ny.max(1));
         ys.sort_by(f64::total_cmp);
         let (fnx, fny) = s.field_norm_values();
-        let (t, o) = zern_opts(s, p.subaperture, p.vertex, p.surface.as_ref())?;
         let pts: Vec<(usize, usize)> = (0..ys.len())
             .flat_map(|iy| (0..xs.len()).map(move |ix| (ix, iy)))
             .collect();
@@ -237,7 +249,7 @@ impl Analysis for FullField {
             }
             let f = FieldSel::Norm(xs[ix] / fnx, ys[iy] / fny);
             Some(
-                analysis::zernike_with(&t, f, w, ZernKind::Standard, p.terms, p.n, false, 0.0, &o)
+                analysis::zernike_with(s, f, w, ZernKind::Standard, p.terms, p.n, false, 0.0, &o)
                     .map(|z| terms.iter().map(|&t| z.coef[t - 1]).collect()),
             )
         };

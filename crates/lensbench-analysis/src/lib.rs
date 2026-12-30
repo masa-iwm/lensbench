@@ -34,6 +34,7 @@ pub mod gauss;
 pub mod ghost;
 pub mod huygens;
 pub mod illum;
+pub mod image_at;
 pub mod imagesim;
 pub mod interference;
 pub mod irradiance;

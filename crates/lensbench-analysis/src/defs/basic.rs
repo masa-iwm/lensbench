@@ -151,6 +151,9 @@ impl Analysis for Spot {
             help: "",
         }
     }
+    fn at_image(&self) -> bool {
+        true
+    }
     fn run(&self, cx: &Cx<'_>, p: &SpotParams) -> Result<SpotOut> {
         let s = cx.system;
         let w = wave(s, p.wave)?;
@@ -322,6 +325,9 @@ impl Analysis for Wavefront {
             about: "Wavefront aberration (OPD relative to the chief ray, P-V and RMS [waves])",
             help: "",
         }
+    }
+    fn at_image(&self) -> bool {
+        true
     }
     fn run(&self, cx: &Cx<'_>, p: &WavefrontParams) -> Result<WavefrontOut> {
         let s = cx.system;
@@ -567,6 +573,9 @@ impl Analysis for ZernikeField {
             help: "Zernike coefficients versus field (OpticStudio's Zernike Coefficients vs. Field): the Zernike fit of the wavefront (the same as zernike) at points steps of the normalized field 0 to 1 along axis, and the coefficients of the terms coefs. Polychromatic if wave is omitted. A point whose fit fails is null with a warning",
         }
     }
+    fn at_image(&self) -> bool {
+        true
+    }
     fn run(&self, cx: &Cx<'_>, p: &ZernikeFieldParams) -> Result<ZernikeFieldOut> {
         check_zernike(p.kind, p.terms, p.obscuration)?;
         let coefs: Vec<usize> = if p.coefs.is_empty() {
@@ -627,7 +636,7 @@ impl Analysis for ZernikeField {
         Ok(ZernikeFieldOut {
             unit: "waves".into(),
             kind: p.kind,
-            field_value: h.iter().map(|&x| ax.value(s, x)).collect(),
+            field_value: h.iter().map(|&x| ax.value(&t, x)).collect(),
             h,
             terms,
             warnings,
@@ -665,6 +674,9 @@ impl Analysis for Zernike {
             about: "Zernike coefficients [waves]",
             help: "",
         }
+    }
+    fn at_image(&self) -> bool {
+        true
     }
     fn run(&self, cx: &Cx<'_>, p: &ZernikeParams) -> Result<ZernikeOut> {
         let k = p.kind.core();

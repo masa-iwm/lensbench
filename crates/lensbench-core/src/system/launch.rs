@@ -237,7 +237,8 @@ impl System {
         let fr = self.frames();
         let par = self.paraxial();
         let aimed = (self.aiming != Aiming::Off).then(|| {
-            let plan = batch::Plan::new(self, fr, w, self.stop(), false);
+            let s = self.aim_by.as_deref().unwrap_or(self);
+            let plan = batch::Plan::new(s, s.frames(), w, s.stop(), false);
             (plan, self.stop_radius())
         });
         let (z, r) = (par.enpp.min(ENPP_MAX), par.epd / 2.0);

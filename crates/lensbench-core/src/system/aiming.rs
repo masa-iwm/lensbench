@@ -133,6 +133,9 @@ impl System {
         y: &[f64],
         w: usize,
     ) -> (Vec<(V3, V3)>, Vec<bool>) {
+        if let Some(g) = &self.aim_by {
+            return g.aim_stop(spec, x, y, w);
+        }
         let s = self.stop();
         let fr = self.frames();
         let plan = batch::Plan::new(self, fr, w, s, false);
@@ -331,7 +334,8 @@ impl System {
         fail: &mut [bool],
         w: usize,
     ) {
-        self.aim_with(spec, px, py, ex, ey, fail, w, AimUse::Dense)
+        let s = self.aim_by.as_deref().unwrap_or(self);
+        s.aim_with(spec, px, py, ex, ey, fail, w, AimUse::Dense)
     }
 
     /// 物体 spec・波長 w の、絞りの円の格子の光線の解と、それから作る q → v の当てはめ（系に持つ）。格子の光線は

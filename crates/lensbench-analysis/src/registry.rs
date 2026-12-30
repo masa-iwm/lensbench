@@ -6,10 +6,12 @@
 //! 名前は CLI のサブコマンドと同じ（`mtf-focus` のようにハイフン）。設定の鍵は下線（`max_freq`）で、CLI の旗は
 //! 下線をハイフンにしたもの（`--max-freq`）。視野・波長の番号は 1 始まり。
 
+use std::borrow::Cow;
 use std::path::Path;
 use std::sync::{Arc, OnceLock};
 
 use crate::figure::{Figure, FigureCx};
+use lensbench_core::system::ImageAt;
 use lensbench_core::{Error, Result, System};
 use schemars::JsonSchema;
 use serde::de::DeserializeOwned;
@@ -219,6 +221,14 @@ pub trait Analysis: Send + Sync + 'static {
     /// （[`crate::compare::merge`]）は、ここに挙げた鍵だけを横軸とみなし、違えば相手を今の横軸で読んで引く
     fn axes(&self) -> &'static [crate::compare::AxisKey] {
         &[]
+    }
+    /// 視野の単位で大きさを書く設定の鍵（像で視野を決めた系では、`image_at` と一緒に使えない）
+    fn field_sizes(&self) -> &'static [&'static str] {
+        &[]
+    }
+    /// 像面で決まる解析か。true なら共通の設定 `image_at`（途中の面を像面にする。[`crate::image_at`]）を受ける
+    fn at_image(&self) -> bool {
+        false
     }
 }
 
@@ -447,6 +457,10 @@ pub trait DynAnalysis: Send + Sync {
     fn axes(&self) -> &'static [crate::compare::AxisKey] {
         &[]
     }
+    /// 像面で決まる解析か（[`Analysis::at_image`]）
+    fn at_image(&self) -> bool {
+        false
+    }
 }
 
 /// 型のままの解析の結果（[`DynAnalysis::run_typed`]）。同じプロセスの呼び手は [`Typed::get`] で結果の型
@@ -542,8 +556,9 @@ struct Erased<A: Analysis> {
 
 impl<A: Analysis> Erased<A> {
     fn param_keys(&self) -> &[String] {
-        self.param_keys
-            .get_or_init(|| crate::plugin_config::object_keys_from_schema(&self.params_schema()))
+        self.param_keys.get_or_init(|| {
+            crate::plugin_config::object_keys_from_schema(&schema_of::<A::Params>())
+        })
     }
 
     fn parse(&self, params: &Value) -> Result<A::Params> {
@@ -584,21 +599,38 @@ impl<A: Analysis> DynAnalysis for Erased<A> {
         self.inner.meta()
     }
     fn params_schema(&self) -> Value {
-        schema_of::<A::Params>()
+        let mut s = schema_of::<A::Params>();
+        if self.inner.at_image() {
+            crate::image_at::add_schema(&mut s, schema_of::<ImageAt>());
+        }
+        s
     }
     fn output_schema(&self) -> Value {
         schema_of::<A::Output>()
     }
     fn params(&self) -> Vec<Param> {
         let defaults = serde_json::to_value(A::Params::default()).unwrap_or(Value::Null);
-        params_of(&self.params_schema(), &defaults)
+        params_of(&schema_of::<A::Params>(), &defaults)
     }
     fn check_params(&self, params: &Value) -> Result<()> {
-        self.parse(params).map(|_| ())
+        let (_, params) = self.split(params)?;
+        self.parse(&params).map(|_| ())
     }
     fn run_typed(&self, cx: &Cx<'_>, params: &Value) -> Result<Typed> {
-        let p = self.parse(params)?;
-        Ok(Typed::new(self.inner.meta().name, self.inner.run(cx, &p)?))
+        let (at, params) = self.split(params)?;
+        let p = self.parse(&params)?;
+        let sizes = self.field_sizes(&params);
+        let one = |cx: &Cx<'_>| Ok(Typed::new(self.inner.meta().name, self.inner.run(cx, &p)?));
+        match at {
+            None => one(cx),
+            Some(at) => {
+                let (t, notes) = crate::image_at::with(cx, &at, &sizes, one)?;
+                Ok(t.with_warnings(notes))
+            }
+        }
+    }
+    fn at_image(&self) -> bool {
+        self.inner.at_image()
     }
     fn has_figure(&self) -> bool {
         self.inner.has_figure()
@@ -621,9 +653,45 @@ impl<A: Analysis> DynAnalysis for Erased<A> {
         params: &Value,
         save: Option<&Path>,
     ) -> Result<(Value, ToSave)> {
-        let p = self.parse(params)?;
+        let (at, params) = self.split(params)?;
+        let p = self.parse(&params)?;
+        let sizes = self.field_sizes(&params);
+        let Some(at) = at else {
+            return self.run_plain(cx, &p, save);
+        };
+        let (mut r, notes) =
+            crate::image_at::with(cx, &at, &sizes, |cx| self.run_plain(cx, &p, save))?;
+        add_warnings(&mut r.0, &notes);
+        if let ToSave::Value(v) = &mut r.1 {
+            add_warnings(v, &notes);
+        }
+        Ok(r)
+    }
+}
+
+impl<A: Analysis> Erased<A> {
+    /// 設定から、共通の設定 `image_at` を分ける
+    fn split<'v>(&self, params: &'v Value) -> Result<(Option<ImageAt>, Cow<'v, Value>)> {
+        crate::image_at::split(self.inner.meta().name, self.inner.at_image(), params)
+    }
+
+    /// 設定 params で与えた、視野の単位の設定
+    fn field_sizes(&self, params: &Value) -> Vec<&'static str> {
+        let given = |k: &&str| params.get(*k).is_some_and(|v| !v.is_null());
+        (self.inner.field_sizes().iter().copied())
+            .filter(given)
+            .collect()
+    }
+
+    /// [`DynAnalysis::run_save`] の、系を決めた後
+    fn run_plain(
+        &self,
+        cx: &Cx<'_>,
+        p: &A::Params,
+        save: Option<&Path>,
+    ) -> Result<(Value, ToSave)> {
         if let Some(path) = save {
-            match self.inner.run_to_file(cx, &p, path).transpose()? {
+            match self.inner.run_to_file(cx, p, path).transpose()? {
                 Some(Saved::Written(v)) => return Ok((v, ToSave::Nothing)),
                 Some(Saved::Json(v)) => {
                     let mut r = v.clone();
@@ -633,7 +701,7 @@ impl<A: Analysis> DynAnalysis for Erased<A> {
                 None => {}
             }
         }
-        let out = self.inner.run(cx, &p)?;
+        let out = self.inner.run(cx, p)?;
         let json = |o: &A::Output| self.inner.to_json(o);
         match save {
             None => Ok((json(&out)?, ToSave::Nothing)),

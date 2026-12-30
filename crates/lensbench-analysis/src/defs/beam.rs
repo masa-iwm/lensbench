@@ -266,6 +266,9 @@ impl Analysis for FiberCoupling {
             help: "Single-mode fiber coupling (OpticStudio's Single Mode Fiber Coupling, the FICL operand): both fibers have Gaussian modes given by their far-field 1/e² NA, the source at a point on the object surface and the receiver at a point on the image surface with its axis along the local z. Real rays on a grid of directions in object space give the angular eikonal at the receiver, and the overlap integral in the direction space of the receiver gives the coupling efficiency (eta = system × receiver; system is the fraction of the sampled source power reaching the receiver, receiver the mode overlap). Finite-object systems only. For a beam propagated by physical optics use pop-beam with fiber",
         }
     }
+    fn at_image(&self) -> bool {
+        true
+    }
     fn run(&self, cx: &Cx<'_>, p: &FiberParams) -> Result<FiberOut> {
         let s = cx.system;
         let w = wave(s, p.wave)?.unwrap_or(s.primary);

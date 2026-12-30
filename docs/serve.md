@@ -203,6 +203,8 @@ lensbench serve --pipe lb1 system.zmx                                  # TCP の
 #### `analyze`
 
 - params: `cmd` と CLI と同じ引数。`figure: true` で結果に図の記述を足す（`save` とは一緒に使えない）
+- `image_at`（省略可。像面で決まる解析だけ）: 途中の面を像面にして計算する。`{"surface": "L1:1", "offset": 2.5, "afocal": false}`（`surface` は番号か名前、`offset` は mm か `"focus"`）。
+  読み込んだシステムは変えない。[途中の面での評価](analysis.md#途中の面での評価像面を途中の面に置く)
 - result: CLI の `--json` と同じ結果。`figure: true` なら `figure`（GUI・レポート・CLI の `--plot` が描くのと同じ図の記述。形は下の「図の記述」、図の無い解析は null）を足す。干渉（`interference`）は下の「干渉の解析」。`coatings` は読み込んだシステム（今の状態、.zmx でなくても）のコーティングの境界で、引数は `table`（実測表・モデルを足す）と `table_rows`（true で表のコーティングの行も返す）だけ: `coating_file_path`・`wavelengths_um`・`interfaces`（`surface`・`key`・`kind`・`note`）・`needs_table`（実測表が要る境界の KEY）・`auto_coatings`・`registered_coatings`・`notes`（同じ名前のコーティングの優先などの注意）・
   `available`（システムで使えるコーティングの名前 `coat` と由来 `origin`: `system`（システムに書いた表）・登録したコーティングの一覧の名前・コーティングファイルやフォルダのファイルの名前・`store`（フォルダの目録 `lbcb-remote.json` で共有の保管場所から取るコーティング）。
   使われる順に並び、同じ名前は先のものだけ。GUI のレンズデータのコーティングの列の候補）。

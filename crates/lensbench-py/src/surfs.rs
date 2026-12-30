@@ -72,3 +72,40 @@ pub fn residual_of(t: &Bound<'_, PyTuple>, s: &System, what: &str) -> PyResult<R
         }
     })
 }
+
+/// 途中の面を像面にする設定（System.image_at の引数）
+pub(crate) fn image_at_of(
+    s: &System,
+    surface: SurfArg,
+    offset: Option<&Bound<'_, PyAny>>,
+    afocal: Option<bool>,
+) -> PyResult<lensbench_core::system::ImageAt> {
+    let offset = match offset {
+        None => Default::default(),
+        Some(v) => serde_json::from_value(pyjson::from_py(v)?)
+            .map_err(|e| value_err(format!("offset: {e}")))?,
+    };
+    Ok(lensbench_core::system::ImageAt {
+        surface: surf_of(s, surface)?.into(),
+        offset,
+        afocal,
+    })
+}
+
+/// レンズ・群 u の dict（System.units の 1 件）
+pub(crate) fn unit_dict<'py>(
+    gil: Python<'py>,
+    u: &lensbench_core::units::Unit,
+) -> PyResult<Bound<'py, PyDict>> {
+    let d = PyDict::new(gil);
+    d.set_item("name", &u.name)?;
+    d.set_item(
+        "spans",
+        u.spans.iter().map(|x| (x[0], x[1])).collect::<Vec<_>>(),
+    )?;
+    d.set_item("pivot", u.pivot.to_vec())?;
+    d.set_item("motion", u.motion.to_vec())?;
+    d.set_item("shift", u.shift)?;
+    d.set_item("auto", u.auto)?;
+    Ok(d)
+}

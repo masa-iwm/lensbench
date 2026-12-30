@@ -744,7 +744,7 @@ impl System {
 }
 
 /// 面 j を消す前に、j を参照するピックアップ・ソルブ・表の行・玉・群の範囲を外す。説明を返す
-fn drop_refs(s: &mut System, j: usize) -> Vec<String> {
+pub(crate) fn drop_refs(s: &mut System, j: usize) -> Vec<String> {
     let mut notes = s.rx_mut().drop_place_returns(j);
     s.rx_mut().surface_names.retain(|n| n.surface != j);
     let mut gone: Vec<String> = Vec::new();

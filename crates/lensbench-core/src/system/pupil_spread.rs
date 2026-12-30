@@ -20,6 +20,9 @@ impl System {
     /// 絞りまで追って間隔を求める（隣の瞳座標を解くと、別の解へ飛ぶことがある）。エイミングで解けない光線と、主光線から
     /// つながっていない解（瞳が裏返っている所）の光線は、近軸の入射瞳で等間隔に並ぶとみる（どの値も有限）
     pub fn pupil_spread(&self, spec: ObjSpec, px: &[f64], py: &[f64], w: usize) -> PupilSpread {
+        if let Some(g) = &self.aim_by {
+            return g.pupil_spread(spec, px, py, w);
+        }
         let half = self.paraxial().epd / 2.0;
         // 先頭は主光線
         let with_chief = |v: &[f64]| -> Vec<f64> { [&[0.0], v].concat() };

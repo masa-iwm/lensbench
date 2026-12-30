@@ -909,22 +909,7 @@ impl PySystem {
     /// Lenses and groups: dicts of name, spans (list of surface ranges [first, last]), pivot, motion (dx dy tx ty tz), shift and auto
     fn units<'py>(&self, gil: Python<'py>) -> PyResult<Vec<Bound<'py, PyDict>>> {
         let s = self.sys();
-        s.units
-            .iter()
-            .map(|u| {
-                let d = PyDict::new(gil);
-                d.set_item("name", &u.name)?;
-                d.set_item(
-                    "spans",
-                    u.spans.iter().map(|x| (x[0], x[1])).collect::<Vec<_>>(),
-                )?;
-                d.set_item("pivot", u.pivot.to_vec())?;
-                d.set_item("motion", u.motion.to_vec())?;
-                d.set_item("shift", u.shift)?;
-                d.set_item("auto", u.auto)?;
-                Ok(d)
-            })
-            .collect()
+        s.units.iter().map(|u| surfs::unit_dict(gil, u)).collect()
     }
 
     /// Define a lens or group. spans is a list of surface ranges (first, last) (two when the same lens is passed twice, such as the way out
@@ -985,6 +970,22 @@ impl PySystem {
         let (s, coat) = self.sys_and_coat();
         let c = parse_changes(&s, changes)?;
         let n = s.with_params(&c).map_err(err)?;
+        Ok(PySystem::derived(n, &s, coat))
+    }
+
+    /// Return a copy evaluated just after an intermediate surface (number or name such as L1:1, or L1:1:back for the return pass): the surfaces after it are left out and a flat image plane is put offset [mm] after it in the direction the light travels ("focus" for the paraxial focus). The light is the same as in the whole system. afocal evaluates it as collimated. Analyses at the image also take the same settings: s.run("spot", image_at={"surface": "L1:1", "offset": 2.5})
+    #[pyo3(signature = (surface, offset=None, afocal=None))]
+    fn image_at(
+        &self,
+        py: Python<'_>,
+        surface: SurfArg,
+        offset: Option<&Bound<'_, PyAny>>,
+        afocal: Option<bool>,
+    ) -> PyResult<PySystem> {
+        let (s, coat) = self.sys_and_coat();
+        let at = surfs::image_at_of(&s, surface, offset, afocal)?;
+        let (n, notes) = s.image_at(&at).map_err(err)?;
+        warn_all(py, &notes)?;
         Ok(PySystem::derived(n, &s, coat))
     }
 

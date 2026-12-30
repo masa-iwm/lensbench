@@ -17,6 +17,7 @@ mod ghost;
 mod huygens;
 mod huygens_gpu;
 mod huygens_refs;
+mod image_at;
 mod image_medium;
 mod imagesim;
 mod irradiance;

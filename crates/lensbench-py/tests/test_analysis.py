@@ -153,3 +153,20 @@ def test_chart_image(b0):
     assert a["field_height"] / b["field_height"] == pytest.approx(np.sqrt(2) / np.hypot(16 / 9, 1))
     with pytest.raises(ValueError):
         lb.chart_image("x")
+
+
+def test_image_at():
+    """途中の面を像面にする: run の image_at と System.image_at が同じ値、元の系は変わらない"""
+    s = lb.System.load(zmx("A0"), glass_dirs=GLASS)
+    n = s.surface_count
+    a = s.run("spot", image_at={"surface": 4, "offset": 2.5})["spot"]
+    t = s.image_at(4, 2.5)
+    b = t.run("spot")["spot"]
+    assert [q["rms_centroid"] for q in a] == [q["rms_centroid"] for q in b]
+    assert s.surface_count == n and t.surface_count < n
+    f = s.image_at(4, "focus").run("zernike", field=2)["zernike"][0]["pv"]
+    assert f == pytest.approx(s.run("zernike", field=2, surface=4)["zernike"][0]["pv"], rel=1e-9)
+    with pytest.raises(ValueError):
+        s.image_at(4, "far")
+    with pytest.raises(ValueError):
+        s.run("cardinal", image_at={"surface": 4})

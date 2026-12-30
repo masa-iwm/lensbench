@@ -296,6 +296,43 @@ Cooke トリプレットの 7° の視野で、係数 1.5・3 のガウスの RM
   `transmission`・`vignetting`・`footprint`、平行光の円板を光源にする `pst`、自分のモードを持つ `fiber-coupling`・`gaussian-beam`
 - アポダイゼーションの無いシステムでは、どのウェイトも 1
 
+## 途中の面での評価（像面を途中の面に置く）
+
+像面で決まる解析（スポット・波面・Zernike・MTF・PSF・収差図など、下の一覧）は、文書を変えずに、像面を途中の面の位置に置いて計算できる。
+「この群を出た所の波面」「中間像のスポット」「ミラーで折った先の光束」をその場で見るための設定で、呼び出しの設定 `image_at` で渡す。
+
+```sh
+lensbench wavefront sys.json --image-at L1:1 --image-offset focus   # 面 L1:1 の後の近軸の焦点で
+lensbench spot sys.json --image-at 7 --image-offset 2.5             # 面 7 から光の進む向きに 2.5 mm の所で
+lensbench zernike sys.json --image-at 4 --image-afocal              # 平行光として（平面波に対する波面）
+```
+
+| 設定 | CLI | 意味 |
+| --- | --- | --- |
+| `surface` | `--image-at` | 面の番号か名前（`L1:1`、戻りの面は `L1:1:back`）。この面を通った直後の光を見る |
+| `offset` | `--image-offset` | 面の頂点から像面までの距離 [mm]。光の進む向きが正（ミラーの後も）で、負なら面の手前の虚の光。`focus` は近軸の焦点。省くと 0 |
+| `afocal` | `--image-afocal` | 平行光として評価する（スポットは角度、波面は平面波に対して）。ひとりでには切り替わらず、平行に近いときは注意で勧める |
+
+- 指した面の後ろの面を除き、平らな像面を置く。像面の材料は指した面の後の媒質と同じなので、ガラスの中の光もそのまま見る。面のすぐ後ろの
+  座標ブレーク（要素のチルトを戻す・折った先へ向けるもの）までは残し、次の間隔が始まる向きで像面を置く
+- **光は元のシステムと同じ。** 像側の F 値・近軸作動 F 値の開口は元のシステムの入射瞳径に、像高で決めた視野は同じ主光線の角度（有限の物体では物体高）に
+  固定してから面を除く。ケラレ係数・自動のクリア半径・ソルブも元の値のまま。指した面が絞りより前なら、元の入射瞳の位置に仮の絞りを置く。光線の
+  エイミングは絞りまである元のシステムで解く
+- 像高で視野を決めたシステムでは、結果の視野は角度（有限の物体では物体高）で出て、視野を等分するグリッドも角度で等分になる。視野の単位で大きさを書く設定
+  （`rms-map`・`mtf-map` の `width_x`・`width_y`、`full-field-aberration` の `half_x`・`half_y`、`image-sim` の `field_height`）を与えるとエラーに
+  なるので、省くか、視野を角度で書く
+- 波面・PSF・MTF は像面の近くに光が集まっていることを前提にする。`offset` が 0 で光が集まっていない面では、参照球が作れずエラーになることがある。
+  `focus` かアフォーカルにする
+- 像面のカメラ（画素・ナイキスト周波数・センサの大きさ）は使わない。像面を指して前後にずらしただけのときは使う
+- 像面より先の面を越える `offset` は、その面が無いものとして計算し、注意を出す
+- 使える解析: `spot`・`wavefront`・`zernike`・`zernike-field`・`full-field-aberration`・`mtf`・`mtf-focus`・`mtf-field`・`mtf-map`・`geo-mtf`・
+  `huygens-mtf`・`surface-mtf`・`psf`・`color-psf`・`color-focus`・`encircled`・`line-spread`・`rms`・`rms-map`・`bokeh`・`ray-fan`・`opd-fan`・
+  `field-curvature`・`longitudinal`・`lateral-color`・`focal-shift`・`grid-distortion`・`relative-illumination`・`irradiance`・`image-sim`・
+  `fiber-coupling`。システム全体で決まる解析（`cardinal`・`seidel`・レイアウト・面の図・部品表・非順次など）で与えるとエラー
+- 状態・コンフィグ・比較の相手を重ねるときは、それぞれのシステムの同じ面に置く
+- `serve` は `analyze` の `image_at`、Python は `s.run("spot", image_at={"surface": "L1:1", "offset": 2.5})`。Python の `s.image_at("L1:1", 2.5)` は
+  像面を置き直したシステムを返すので、光線追跡や関数の形の解析（`s.wavefront` など）にも使える
+
 ## Zernike 係数と視野・円環の Zernike・カーディナルポイント
 
 - `zernike --kind annular --obscuration 0.3`（Zernike Annular Coefficients 相当）: 遮蔽比 ε の円環 ε ≤ ρ ≤ 1 の上で直交する Zernike
@@ -311,8 +348,8 @@ Cooke トリプレットの 7° の視野で、係数 1.5・3 のガウスの RM
   `vertex` は OPD を主光線でなく像面の頂点に対して測り、主光線の像点の頂点からのずれ (x, y) の分のチルト −n′ (x Px + y Py) (EXPD/2)/|EXPP|/λ を足す
   （ピストンは変えない）。`surface` は面 k の後ろの面を除き、像面を平らにして材料を面 k と同じにし、面 k の厚みに近軸マージナル光線の高さ 0 の
   ソルブを置いたシステムの写しで求める（面 k の後の近軸の焦点）。面 k が絞りより前なら、絞りを面 1 の前の入射瞳の位置の仮の面に移し、開口を元の近軸の
-  入射瞳径にする（物体側の NA・コーン角のときは開口はそのまま）。像高で決める視野ではまだ使えない（OpticStudio は元のシステムの主光線の角度・高さに
-  置き換える）。OpticStudio 2026 R1.01 と A0・D0・A0 の絞りを面 1 に移したシステムで、係数が表の 8 桁で合う（`crates/lensbench-analysis/tests/zernike_opts_os.rs`。
+  入射瞳径にする。像側の F 値の開口・像高の視野は[途中の面での評価](#途中の面での評価像面を途中の面に置く)と同じく元のシステムの光束に固定する（`image_at` の
+  `offset` を `focus` にしたものと同じ計算）。OpticStudio 2026 R1.01 と A0・D0・A0 の絞りを面 1 に移したシステムで、係数が表の 8 桁で合う（`crates/lensbench-analysis/tests/zernike_opts_os.rs`。
   中間の面は絞りの前・後、ガラスの中の虚像の焦点も）。違う所: `vertex` と `subaperture` を一緒に使うと、OpticStudio はチルトを部分開口の座標 F に
   全体の瞳と同じ大きさで足す。lensbench はチルトを瞳の座標 P の関数として足すので、F の係数は Sr 倍になる（光路差そのもの）。
 - `full-field-aberration`（Full-Field Aberration 相当）: 視野 `field` を中心に、半幅 `half_x`・`half_y`（省くと視野の |x|・|y| の最大）の

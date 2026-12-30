@@ -283,6 +283,9 @@ impl Analysis for ColorPsf {
             help: "Point images in color: the image of a white point at each field, with the point images of the wavelengths overlaid in the color of each wavelength and weighted by the wavelength weights. The colors are balanced so that light with all wavelengths at the same place is white: an image without chromatic aberration is white, and colored fringes show where the wavelengths separate. Lateral color is included (the center is the chief ray of the primary wavelength)",
         }
     }
+    fn at_image(&self) -> bool {
+        true
+    }
     fn run(&self, cx: &Cx<'_>, p: &ColorPsfParams) -> Result<ColorPsfOut> {
         let s = cx.system;
         focal(s, "color-psf")?;
@@ -554,6 +557,9 @@ impl Analysis for ColorFocus {
             about: "Through-focus section in color: the light before and behind the image, overlaid in the colors of the wavelengths",
             help: "Through-focus section in color: the image surface is shifted over ±range (as in mtf-focus), and the light on it, summed along x (across y) or y (across x), becomes one column of the picture. The wavelengths are overlaid in their colors, balanced as in color-psf: a waist at a different shift for each color is axial color, and colors that part up and down are lateral color. Heights are from the chief ray of the primary wavelength at each shift",
         }
+    }
+    fn at_image(&self) -> bool {
+        true
     }
     fn run(&self, cx: &Cx<'_>, p: &ColorFocusParams) -> Result<ColorFocusOut> {
         let s = cx.system;

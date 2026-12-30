@@ -368,6 +368,9 @@ impl System {
     /// （入射瞳が物体より前の有限物体系など）では負（OpticStudio と同じく、px = 1 の光線が絞りの −x 側を通る）。
     /// 実光線エイミングでは、物体の中心から出る光束の半幅（[`Self::real_stop_radius`]）
     pub fn stop_radius(&self) -> (f64, f64) {
+        if let Some(g) = &self.aim_by {
+            return g.stop_radius();
+        }
         *self.cache.rs.get_or_init(|| {
             let par = self.paraxial();
             let st = self.stop();

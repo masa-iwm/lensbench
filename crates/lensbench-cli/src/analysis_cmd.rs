@@ -5,6 +5,7 @@ use std::path::PathBuf;
 
 use clap::{Arg, ArgAction, ArgMatches, Args as _, Command, FromArgMatches as _};
 use lensbench_analysis::{DynAnalysis, Param, ParamTy};
+use lensbench_core::system::{ImageAt, ImageOffset};
 use serde_json::{Map, Value};
 
 use crate::Common;
@@ -153,6 +154,59 @@ fn plot_arg() -> Arg {
         .help("Write the figure of the result to an SVG file (the same figure as the GUI and the report)")
 }
 
+/// 途中の面を像面にする旗の id（像面で決まる解析だけ。設定の `image_at` になる）
+const IMAGE_AT: &str = "--image-at";
+const IMAGE_OFFSET: &str = "--image-offset";
+const IMAGE_AFOCAL: &str = "--image-afocal";
+
+/// 途中の面を像面にする旗
+fn image_at_args() -> [Arg; 3] {
+    [
+        Arg::new(IMAGE_AT)
+            .long("image-at")
+            .value_name("SURFACE")
+            .action(ArgAction::Set)
+            .help(
+                "Evaluate the light just after an intermediate surface instead of at the image (number or name such as \
+                 L1:1, or L1:1:back for the return pass): the surfaces after it are left out, a flat image plane is put \
+                 there, and the light is the same as in the whole system. The camera at the image is not used. The \
+                 file is not changed",
+            ),
+        Arg::new(IMAGE_OFFSET)
+            .long("image-offset")
+            .value_name("MM|focus")
+            .requires(IMAGE_AT)
+            .allow_hyphen_values(true)
+            .value_parser(clap::value_parser!(ImageOffset))
+            .action(ArgAction::Set)
+            .help(
+                "Distance from the --image-at surface to the image plane in the direction the light travels [mm] \
+                 (negative: before the surface), or focus for the paraxial focus (0 if omitted)",
+            ),
+        Arg::new(IMAGE_AFOCAL)
+            .long("image-afocal")
+            .requires(IMAGE_AT)
+            .action(ArgAction::SetTrue)
+            .help(
+                "Evaluate the light at --image-at as collimated: angles, and the wavefront against a plane wave",
+            ),
+    ]
+}
+
+/// 途中の面を像面にする旗から、設定の `image_at`
+fn image_at_of(m: &ArgMatches) -> lensbench_core::Result<Option<Value>> {
+    let Some(surface) = m.get_one::<String>(IMAGE_AT) else {
+        return Ok(None);
+    };
+    let at = ImageAt {
+        surface: surface.as_str().into(),
+        offset: m.get_one(IMAGE_OFFSET).copied().unwrap_or_default(),
+        afocal: m.get_flag(IMAGE_AFOCAL).then_some(true),
+    };
+    let v = serde_json::to_value(at).map_err(|e| e.to_string())?;
+    Ok(Some(v))
+}
+
 /// 設定を JSON のファイルから読む旗
 fn params_file_arg() -> Arg {
     Arg::new(PARAMS_FILE)
@@ -208,6 +262,9 @@ pub(crate) fn command(a: &dyn DynAnalysis) -> Command {
     }
     for p in a.params() {
         c = c.arg(arg_of(&p));
+    }
+    if a.at_image() {
+        c = c.args(image_at_args());
     }
     if a.has_figure() {
         c = c.arg(plot_arg());
@@ -295,6 +352,11 @@ pub(crate) fn parse(a: &dyn DynAnalysis, m: &ArgMatches) -> lensbench_core::Resu
         };
         if let Some(v) = v {
             o.insert(p.name.clone(), v);
+        }
+    }
+    if a.at_image() {
+        if let Some(v) = image_at_of(m)? {
+            o.insert(lensbench_analysis::image_at::KEY.into(), v);
         }
     }
     let plot = if a.has_figure() {

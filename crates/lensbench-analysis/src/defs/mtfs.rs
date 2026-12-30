@@ -307,6 +307,9 @@ impl Analysis for Mtf {
             help: "",
         }
     }
+    fn at_image(&self) -> bool {
+        true
+    }
     fn run(&self, cx: &Cx<'_>, p: &MtfParams) -> Result<MtfOut> {
         let s = cx.system;
         let w = wave(s, p.wave)?;
@@ -583,6 +586,9 @@ impl Analysis for GeoMtf {
             help: "",
         }
     }
+    fn at_image(&self) -> bool {
+        true
+    }
     fn run(&self, cx: &Cx<'_>, p: &GeoMtfParams) -> Result<GeoMtfOut> {
         let s = cx.system;
         let w = wave(s, p.wave)?;
@@ -708,6 +714,9 @@ impl Analysis for HuygensMtf {
             about: "Huygens MTF (Fourier transform of the Huygens PSF, frequencies on the image surface). Polychromatic if wave is omitted. The output has the same form as mtf",
             help: "",
         }
+    }
+    fn at_image(&self) -> bool {
+        true
     }
     fn run(&self, cx: &Cx<'_>, p: &HuygensMtfParams) -> Result<MtfOut> {
         let s = cx.system;

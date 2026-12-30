@@ -165,6 +165,9 @@ impl Analysis for Rms {
             help: "",
         }
     }
+    fn at_image(&self) -> bool {
+        true
+    }
     fn run(&self, cx: &Cx<'_>, p: &RmsParams) -> Result<RmsOut> {
         let s = cx.system;
         let w = wave(s, p.wave)?;
@@ -328,6 +331,12 @@ impl Analysis for RmsMap {
             about: "RMS field map: RMS spot radius, wavefront and approximate Strehl ratio on an nx × ny grid of fields (field values centered on 0)",
             help: "",
         }
+    }
+    fn field_sizes(&self) -> &'static [&'static str] {
+        &["width_x", "width_y"]
+    }
+    fn at_image(&self) -> bool {
+        true
     }
     fn run(&self, cx: &Cx<'_>, p: &RmsMapParams) -> Result<RmsMapOut> {
         let s = cx.system;
@@ -541,6 +550,9 @@ impl Analysis for Psf {
         Ok(v)
     }
 
+    fn at_image(&self) -> bool {
+        true
+    }
     fn run(&self, cx: &Cx<'_>, p: &PsfParams) -> Result<PsfOut> {
         let s = cx.system;
         let w = wave(s, p.wave)?;
@@ -835,6 +847,9 @@ impl Analysis for SurfaceMtf {
             about: "Surface MTF: the two-dimensional OTF (modulus, real or imaginary part, or phase) from the FFT PSF or the Huygens PSF, against the frequencies in x and y. Polychromatic if wave is omitted",
             help: "",
         }
+    }
+    fn at_image(&self) -> bool {
+        true
     }
     fn run(&self, cx: &Cx<'_>, p: &SurfaceMtfParams) -> Result<SurfaceMtfOut> {
         let s = cx.system;
