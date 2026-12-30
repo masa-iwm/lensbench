@@ -699,6 +699,8 @@ fn focus_uses_the_object_distance() {
     let t = v.air(v.len() - 1).unwrap();
     assert!((t - 100.0).abs() < 1e-9, "{t}");
     // 物体が前側焦点にあれば光は平行に出る: 要素を足した続きなら動かさずに知らせ、メニューなら誤り
+    // 解析は回さない: 前回が遅かった（遅い PC の）MTF は止まってから回り、アフォーカルの誤りが知らせの後に出る
+    h.state_mut().c.s.auto_update = false;
     let c = &mut h.state_mut().c;
     let ops = vec![lensbench_project::doc_ops::DocOp::SetProject {
         fields: Map::from_iter([("object_distance".to_string(), json!(50.0))]),
