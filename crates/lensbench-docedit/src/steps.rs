@@ -499,10 +499,31 @@ fn leaf_changes(a: Option<&Value>, b: Option<&Value>, path: &mut Vec<String>, f:
             return leaf_changes(Some(&x), Some(&y), path, f);
         }
     }
+    // 面の行の種類が変わったら、`shape`・`asph` の出入りでなく種類の名前で
+    let types = match (list_row_at(path), a, b) {
+        (true, Some(x), Some(y)) => [x, y].map(crate::elem::write_face::row_type),
+        _ => [None, None],
+    };
+    let retyped = types[0] != types[1] && types.iter().all(Option::is_some);
+    if retyped {
+        let [x, y] = types.map(|t| serde_json::json!(t));
+        path.push("type".into());
+        f(path, Some(&x), Some(&y));
+        path.pop();
+    }
+    // 種類を替えただけの係数（0 だけの並び）は、種類の行が言う
+    let zeros = |v: Option<&Value>| {
+        let all = |a: &Vec<Value>| a.iter().all(|x| x.as_f64() == Some(0.0));
+        v.is_none_or(|v| v.is_null() || v.as_array().is_some_and(all))
+    };
     match (a, b) {
         (Some(Value::Object(x)), Some(Value::Object(y))) => {
             let keys: BTreeSet<&String> = x.keys().chain(y.keys()).collect();
             for k in keys {
+                let said = k == "shape" || k == "asph" && zeros(x.get(k)) && zeros(y.get(k));
+                if retyped && said {
+                    continue;
+                }
                 path.push(k.clone());
                 leaf_changes(x.get(k), y.get(k), path, f);
                 path.pop();
@@ -630,6 +651,15 @@ fn block_leaf(
         show_turned(x, s),
         show_turned(y, s)
     )
+}
+
+/// path が面の並びの 1 つの面（行の全部）か
+fn list_row_at(path: &[String]) -> bool {
+    match path {
+        [a, b, _] => a == "source" && b == "surfaces",
+        [a, _] => a == "surfaces",
+        _ => false,
+    }
 }
 
 /// 面の並び（自作の玉の `source`・面の並びの要素）の中の場所なら、書いてある番号・値の名前・その中

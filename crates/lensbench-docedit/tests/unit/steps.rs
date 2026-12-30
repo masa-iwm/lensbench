@@ -285,3 +285,48 @@ fn surface_parts_are_named() {
         assert!(s.title.ends_with(want), "{s:?}");
     }
 }
+
+/// 面の行の種類の替えは、種類の名前で言う（形の名前や、0 だけの係数の出入りでなく）。値のある係数は続けて言う
+#[test]
+fn a_type_change_in_a_row_is_named() {
+    let v0 = GuiView::default();
+    let with = |set: Value| {
+        let mut p = sample();
+        let row = &mut p["blocks"][2]["source"]["surfaces"][0];
+        for (k, v) in set.as_object().unwrap() {
+            row[k] = v.clone();
+        }
+        p
+    };
+    let even = || with(json!({"asph": [0.0]}));
+    let toroid = with(json!({"shape": "toroid", "toroid": {"cx": 0.02}}));
+    for (a, b, want) in [
+        (
+            sample(),
+            even(),
+            vec!["surface 1 type: STANDARD → EVENASPH"],
+        ),
+        (
+            even(),
+            sample(),
+            vec!["surface 1 type: EVENASPH → STANDARD"],
+        ),
+        (
+            even(),
+            with(json!({"shape": "odd_asphere", "asph": [0.0, 1e-4]})),
+            vec!["surface 1 type: EVENASPH → ODDASPHE", "asphere"],
+        ),
+        (
+            sample(),
+            toroid,
+            vec!["surface 1 type: STANDARD → TOROIDAL"],
+        ),
+    ] {
+        let s = describe(&a, &v0, &b, &v0, None);
+        let all = format!("{s:?}");
+        for w in want {
+            assert!(all.contains(w), "{w}: {all}");
+        }
+        assert!(!all.contains("shape"), "{all}");
+    }
+}

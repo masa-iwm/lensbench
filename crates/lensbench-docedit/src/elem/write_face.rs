@@ -63,8 +63,8 @@ fn write_row(row: &mut SurfRow, key: &str, v: &Value, sign: f64) -> bool {
             }
             _ => false,
         },
-        // 偶数次非球面の係数（反転した玉では形が逆なので符号も逆。標準面の形のときだけ）
-        "asph" if row.more.get("shape").is_none() || row.is_zernike() => match v {
+        // 非球面の係数（反転した玉では形が逆なので符号も逆）
+        "asph" if !row.is_biconic() => match v {
             Value::Array(a) => {
                 let Some(c) = a.iter().map(Value::as_f64).collect::<Option<Vec<f64>>>() else {
                     return false;
@@ -79,6 +79,10 @@ fn write_row(row: &mut SurfRow, key: &str, v: &Value, sign: f64) -> bool {
             }
             _ => false,
         },
+        // トロイダルの x の曲率
+        "cx" if row.more.get("shape").and_then(Value::as_str) == Some("toroid") => (v.as_f64())
+            .map(|c| set_more(row, "toroid", Some(json!({ "cx": sign * c + 0.0 }))))
+            .is_some(),
         "type" => v.as_str().is_some_and(|t| write_type(row, t)),
         k if k.starts_with("zern_") && row.is_zernike() => write_zern(row, k, v, sign),
         k if row.is_biconic() && k.starts_with("bic_") => write_x_section(row, k, v, sign),
@@ -299,41 +303,62 @@ fn write_xy(row: &mut SurfRow, key: &str, v: &Value, sign: f64) -> bool {
     true
 }
 
-/// 面の種類 t（.zmx の名前）を面の行に書く。書けるのは、Zernike・バイコーニックの面にするときとやめるときの、
-/// 土台（標準面・偶数次非球面）が行に書ける種類だけ。項の値は続けて書く（[`write_zern`]・[`write_xy`]）
-fn write_type(row: &mut SurfRow, t: &str) -> bool {
-    let plain = row.more.get("shape").is_none();
-    let terms = row.is_zernike() || row.is_biconic();
-    let shape = match t {
-        "SZERNSAG" => "zernike_standard",
-        "FZERNSAG" => "zernike_fringe",
-        "BICONICXY" => "biconic_xy",
-        "STANDARD" | "EVENASPH" if terms => {
-            for k in ["shape", "zernike", "biconic", "xy"] {
-                set_more(row, k, None);
-            }
-            if t == "STANDARD" {
-                set_more(row, "asph", None);
-            } else {
-                row.more.entry("asph").or_insert_with(|| json!([0.0]));
-            }
-            return true;
+/// 値も面の行に書ける形（行の `shape`）と、種類の名前（.zmx の名前）
+const ROW_SHAPES: &[(&str, &str)] = &[
+    ("odd_asphere", "ODDASPHE"),
+    ("toroid", "TOROIDAL"),
+    ("zernike_standard", "SZERNSAG"),
+    ("zernike_fringe", "FZERNSAG"),
+    ("biconic_xy", "BICONICXY"),
+];
+
+/// 種類を決める働き（反射のほか: 理想レンズ・回折の位相・フレネルなど）が行にあるか。働きは形の替えでは外れない
+fn acts(row: &serde_json::Map<String, Value>) -> bool {
+    (row.get("action")).is_some_and(|a| !a.is_null() && a.as_str() != Some("reflect"))
+}
+
+/// 面の行 row（SurfSpec の JSON）の種類の名前（[`write_type`] で書ける種類だけ）
+pub(crate) fn row_type(row: &Value) -> Option<&'static str> {
+    if row.as_object().is_some_and(acts) {
+        return None;
+    }
+    match row.get("shape").and_then(Value::as_str) {
+        None | Some("standard") if row.get("asph").is_some_and(|a| !a.is_null()) => {
+            Some("EVENASPH")
         }
-        _ => return false,
+        None | Some("standard") => Some("STANDARD"),
+        Some(shape) => (ROW_SHAPES.iter().find(|x| x.0 == shape)).map(|x| x.1),
+    }
+}
+
+/// 面の種類 t（.zmx の名前）を面の行に書く。書けるのは、値も行に書ける形（標準・偶数次非球面・Odd Asphere・トロイダル・
+/// Zernike・バイコーニック）の間の替えだけ。行に書いた種類は面に付いて動くので、レンズの向きを変える状態でも同じ面に効く
+/// （上書きは光が当たる順の番号に効く）。項の値は続けて書く（[`write_zern`]・[`write_xy`]）
+fn write_type(row: &mut SurfRow, t: &str) -> bool {
+    let shape = match t {
+        "STANDARD" | "EVENASPH" => None,
+        _ => match ROW_SHAPES.iter().find(|(_, n)| *n == t) {
+            Some((shape, _)) => Some(*shape),
+            None => return false,
+        },
     };
-    if !plain && !terms {
+    if acts(&row.more) {
         return false;
     }
-    if row.more.get("shape").and_then(Value::as_str) != Some(shape) {
+    if row.more.get("shape").and_then(Value::as_str) != shape {
         // 前の種類・前の順の係数は、新しい種類の値を書くまで残さない
-        for k in ["zernike", "biconic", "xy"] {
+        for k in ["shape", "zernike", "biconic", "xy", "toroid"] {
             set_more(row, k, None);
         }
-        if shape == "biconic_xy" {
-            set_more(row, "asph", None);
-        }
+        set_more(row, "shape", shape.map(|s| json!(s)));
     }
-    set_more(row, "shape", Some(json!(shape)));
+    match t {
+        "STANDARD" | "BICONICXY" => set_more(row, "asph", None),
+        "EVENASPH" => {
+            row.more.entry("asph").or_insert_with(|| json!([0.0]));
+        }
+        _ => {}
+    }
     true
 }
 

@@ -611,3 +611,53 @@ fn a_type_change_clears_the_same_face_in_a_turned_state() {
         }
     }
 }
+
+/// 基本の面をトロイダル・偶数次・奇数次の非球面に替えて値を書くと、向きを変える状態でも同じ面（反対の端から数えた面）が
+/// その種類・その形になる
+#[test]
+fn a_new_type_stays_on_its_face_in_a_turned_state() {
+    let kinds = [
+        ("TOROIDAL", "cx", json!(0.02)),
+        ("EVENASPH", "asph", json!([1e-4, 1e-6])),
+        ("ODDASPHE", "asph", json!([0.0, 1e-4, 1e-5])),
+    ];
+    for reversed in [false, true] {
+        for rel in 0..N {
+            for (to, key, val) in &kinds {
+                let why = format!("reversed {reversed} 面 {rel} {to}");
+                let p = write(&doc(reversed, json!({})), None, rel, "type", json!(to));
+                let p = write(&p, None, rel, key, val.clone());
+                let (a, b) = (faces(&p, None), faces(&p, Some("back")));
+                for i in 0..N {
+                    let (x, y) = (&a[i], &b[N - 1 - i]);
+                    assert_eq!(x.typ(), y.typ(), "{why}: {i}");
+                    let (u, v) = (x.shape().sag(1.5, 2.0).0, y.shape().sag(-1.5, 2.0).0);
+                    assert!((u + v).abs() < 1e-15, "{why}: {i}: {u} {v}");
+                }
+                let typ = lensbench_core::edit::surf_type_parse(to).unwrap();
+                assert_eq!(a[rel].typ(), typ, "{why}");
+                let plain = faces(&doc(reversed, json!({})), None);
+                let of = |s: &Surface| s.shape().sag(1.5, 2.0).0;
+                assert!((of(&a[rel]) - of(&plain[rel])).abs() > 1e-6, "{why}");
+            }
+        }
+    }
+}
+
+/// 種類が働き（回折の位相）で決まる面を、形で決まる種類に替えると、働きが外れてその種類になる
+#[test]
+fn a_surface_with_a_phase_changes_to_a_shape() {
+    let mut v = serde_json::to_value(doc(false, json!({}))).unwrap();
+    let e = (v["blocks"].as_array_mut().unwrap().iter_mut())
+        .find(|b| b["id"] == "K")
+        .unwrap();
+    e["source"]["surfaces"][1]["action"] =
+        json!({ "binary2": { "phase": { "order": 1.0, "norm": 10.0, "coef": [-20.0] } } });
+    let p = Project::from_json(&v.to_string()).unwrap();
+    let name = |s: &Surface| lensbench_core::edit::surf_type_name(s.typ());
+    assert_eq!(name(&faces(&p, None)[1]), "BINARY_2");
+    for to in ["STANDARD", "EVENASPH", "ODDASPHE", "TOROIDAL"] {
+        let q = write(&p, None, 1, "type", json!(to));
+        assert_eq!(name(&faces(&q, None)[1]), to);
+    }
+}
