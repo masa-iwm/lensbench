@@ -445,10 +445,17 @@ pub(crate) fn name_blocks(
         }
     }
     let surface_names = crate::faces::surface_names(s, map);
+    // 取り込んだファイルの中の厚さは、.zmx のダミー面の負の間隔もあるので入れない（GUI で開いた .zmx も 1 つの取り込み）
+    let end = map.len().saturating_sub(1);
+    let inside = |j: usize| j > 0 && sf[j].typ() != SurfType::CoordBrk && map[j].zmx.is_none();
+    let block_gaps = (0..end)
+        .filter(|&j| inside(j) || gaps.iter().any(|g| g.1 == j))
+        .collect();
     s.edit_raw(|rx| {
         rx.pickups.extend(add.iter().copied());
         rx.names = names;
         rx.surface_names = surface_names;
+        rx.block_gaps = block_gaps;
         Ok(())
     })?;
     Ok(add)

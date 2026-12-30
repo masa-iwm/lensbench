@@ -411,6 +411,7 @@ fn renumber(g: &mut lensbench_core::Prescription, origin: &[Option<usize>]) {
     g.units.clear();
     g.names.clear();
     g.surface_names.clear();
+    g.block_gaps.clear();
     g.solids.clear();
     g.ports.clear();
 }

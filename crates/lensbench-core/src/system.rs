@@ -179,6 +179,11 @@ pub struct Prescription {
     /// 一緒に中の厚さを変数にできない。文書から組むたびに付けるので、ファイルには書かない
     #[serde(skip)]
     pub air_splitters: Vec<String>,
+    /// 厚さがプロジェクトの間隔か要素の中の厚さの面（名前の無い物も。取り込んだファイルの中の面は入れない）。
+    /// 負にできない厚さなので、面の番号で書いた変数の下限の既定を決めるのに使う。
+    /// 文書から組むたびに付けるので、ファイルには書かない
+    #[serde(skip)]
+    pub block_gaps: Vec<usize>,
     /// 機構部品（[`crate::mech`]）。[`System::mech_clip`] なら光線の追跡で穴の外の光線をける。切ならケラレの確認と
     /// 描画だけに使う
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -705,6 +710,7 @@ impl System {
             names: Vec::new(),
             surface_names: Vec::new(),
             air_splitters: Vec::new(),
+            block_gaps: Vec::new(),
             mechanics: Vec::new(),
             solids: Vec::new(),
             mirror_sets: Vec::new(),

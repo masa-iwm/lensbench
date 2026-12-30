@@ -157,6 +157,10 @@ impl Reader {
         if self.asphere_pairs(line) {
             return Ok(());
         }
+        if misread(line, &c, tabbed) {
+            self.unread(at, line);
+            return Ok(());
+        }
         let (l, mut whole) = labelled(line, &c, tabbed);
         if !l.is_empty() {
             for (k, v) in l {
@@ -1035,6 +1039,34 @@ fn key_of(label: &str) -> Option<(Key, f64)> {
     Some((Key::Gap(d), 1.0))
 }
 
+/// 数のつもりで書いてあって読めない字か（`4.0x`・`1:2.8`・`24.0mm`）
+fn garbled(x: &str) -> bool {
+    let x = x.trim_matches(['(', ')', ',', ';', '°']);
+    let body = x.trim_start_matches(['+', '-']);
+    let digits = body.strip_prefix('.').unwrap_or(body);
+    // `2ω` は題
+    digits.starts_with(|c: char| c.is_ascii_digit()) && num(x).is_none() && key_of(x).is_none()
+}
+
+/// 知っている題の後に、読めない数がある行か。`=` で書いた行は、値を 1 つも読めないもの（一部だけ読めた行は [`labelled`] が
+/// 知らせる）
+fn misread(line: &str, c: &[String], tabbed: bool) -> bool {
+    if line.contains('=') {
+        let parts: Vec<&str> = line.split('=').collect();
+        let bad = |p: &[&str]| {
+            let last = p[0].split_whitespace().last().unwrap_or_default();
+            (key_of(p[0]).is_some() || key_of(last).is_some())
+                && p[1].split_whitespace().next().is_some_and(garbled)
+        };
+        return parts.windows(2).any(bad) && labelled(line, c, tabbed).0.is_empty();
+    }
+    if tabbed {
+        return key_of(&c[0]).is_some() && c[1..].iter().any(|x| garbled(x));
+    }
+    let titled = |k: usize| key_of(&c[..k].concat()).is_some();
+    (1..c.len()).any(|k| garbled(&c[k]) && (1..=k).any(titled))
+}
+
 /// 値の行の題と値
 type Labelled = Vec<(Key, Vec<Option<Num>>)>;
 
@@ -1082,6 +1114,7 @@ fn labelled(line: &str, c: &[String], tabbed: bool) -> (Labelled, bool) {
                 key_of(last)
             });
             whole &= name.is_some() || unused(&label);
+            whole &= !w.get(n).is_some_and(|x| garbled(x));
             if let (Some((key, k)), true) = (name, n > 0) {
                 let v = w[..n].iter();
                 let v = v.map(|x| scaled(k, value(x.trim_end_matches([',', ';', '°']))));

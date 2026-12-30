@@ -788,6 +788,7 @@ impl System {
 pub(crate) fn drop_refs(s: &mut System, j: usize) -> Vec<String> {
     let mut notes = s.rx_mut().drop_place_returns(j);
     s.rx_mut().surface_names.retain(|n| n.surface != j);
+    s.rx_mut().block_gaps.retain(|k| *k != j);
     let mut gone: Vec<String> = Vec::new();
     s.rx_mut().names.retain(|n| {
         let hit = n.param.target == Target::Surf(j);

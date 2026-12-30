@@ -177,11 +177,17 @@ pub fn coarse_args(
     args: &Map<String, Value>,
     points: impl Fn() -> Option<u64>,
 ) -> Option<Map<String, Value>> {
+    let is = |k: &str, v: &str| args.get(k).and_then(Value::as_str) == Some(v);
+    // 求め方に合わない引数は、解析が誤りにする（method の既定は fft）
     let keys: &[&str] = match cmd {
-        "mtf" | "iris-table" => &["n"],
-        "mtf-field" | "mtf-focus" | "mtf-map" => &["n", "pupil", "image"],
+        "mtf" => &["n"],
+        "iris-table" if is("quantity", "spot") || is("quantity", "illumination") => return None,
+        "iris-table" => &["n"],
+        "mtf-field" | "mtf-focus" | "mtf-map" if is("method", "huygens") => &["pupil", "image"],
+        "mtf-field" | "mtf-focus" | "mtf-map" => &["n"],
         "psf" => &["pupil"],
-        "encircled" | "line-spread" => &["pupil", "image", "n"],
+        "encircled" | "line-spread" if is("method", "geometric") => &["n"],
+        "encircled" | "line-spread" => &["pupil", "image"],
         "huygens-mtf" => &["pupil", "image"],
         _ => return None,
     };

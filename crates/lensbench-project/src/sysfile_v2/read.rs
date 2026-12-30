@@ -125,6 +125,11 @@ pub(crate) fn system(
     s.units = p.units;
     s.names = p.names;
     s.surface_names = p.surface_names;
+    // ファイルにあるのは間隔の名前だけ（プロジェクトから書いた系）
+    s.block_gaps = (s.names.iter())
+        .filter(|n| n.param.kind == lensbench_core::param::Kind::Thick && !n.kept)
+        .map(|n| n.param.index())
+        .collect();
     s.mechanics = p.mechanics;
     for f in &p.finishes {
         f.check()?;

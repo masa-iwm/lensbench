@@ -193,8 +193,9 @@ pub(crate) fn own_bounds(v: Var, lo: f64, hi: f64) -> Var {
 }
 
 /// 下限の無いプロジェクトの間隔・厚さの変数 v（書いた名前 name）の下限を 0 にする。負の間隔はプロジェクトに書けない
-/// （結果を入れるときに断る）ので、解にもしない。今の値が負の間隔（面だけの .zmx の取り込みにありうる）と、プロジェクトの物でない
-/// 面の番号の変数（.zmx のダミー面の負の間隔など）はそのまま
+/// （結果を入れるときに断る）ので、解にもしない。番号で書いた変数も、名前の有無によらず同じ（[`lensbench_core::Prescription::block_gaps`]）。今の値が
+/// 負の間隔（面だけの .zmx の取り込みにありうる）と、プロジェクトの物でない面・取り込んだファイルの中の面の番号の変数（.zmx の
+/// ダミー面の負の間隔など）はそのまま
 pub(crate) fn floor_gap(configs: &[System], v: Var, name: &str) -> Result<Var> {
     if v.param.kind != Kind::Thick {
         return Ok(v);
@@ -202,7 +203,7 @@ pub(crate) fn floor_gap(configs: &[System], v: Var, name: &str) -> Result<Var> {
     let (c, p, scale) = v.source(configs.len());
     let s = &configs[c];
     let (sign, rest) = if numbered(name) {
-        if !s.names.iter().any(|n| n.param == p && !n.kept) {
+        if !s.block_gaps.contains(&p.index()) {
             return Ok(v);
         }
         (s.light_sign(p), 0.0)

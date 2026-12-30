@@ -30,6 +30,7 @@ impl Prescription {
             macro_parms,
             names,
             surface_names,
+            block_gaps,
             mechanics,
             solids,
             mirror_sets,
@@ -106,6 +107,7 @@ impl Prescription {
         macro_parms.iter_mut().for_each(|q| mv(&mut q.surf));
         names.iter_mut().for_each(|n| target(&mut n.param.target));
         surface_names.iter_mut().for_each(|n| mv(&mut n.surface));
+        block_gaps.iter_mut().for_each(mv);
         for p in mechanics {
             mv(&mut p.surface);
             p.holds.iter_mut().for_each(mv);

@@ -571,6 +571,42 @@ fn nothing_is_dropped_silently() {
     for line in ["f = 50.0 mm Fno = 4.0", "Fナンバー 4.0"] {
         assert_eq!(unread(&format!("{base}{line}")), [""; 0]);
     }
+    // 数の後ろに字が付いて読めない値は、状態の名前にせず、読まなかった行に
+    let zoom = "[各種データ]\n 広角端 望遠端\n焦点距離 24.0 70.0\nd2 3.5 1.25\n";
+    let known = "[面データ]\n1 24.5 3 1.7 50\n2(絞り) -30 d2\n";
+    let good = read(&format!("{known}{zoom}")).unwrap();
+    for line in [
+        "Fナンバー 4.0x",
+        "Fナンバー 4.0 5.6x",
+        "Fナンバー\t4.0x\t5.6x",
+        "Fno = 4.0x",
+        "Fno. 1:2.8",
+        "像高 21.6mm 21.6mm",
+    ] {
+        for text in [
+            format!("{known}{line}\n{zoom}"),
+            format!("{known}{zoom}{line}\n"),
+            format!("{known}{}", zoom.replace("焦点", &format!("{line}\n焦点"))),
+        ] {
+            let t = read(&text).unwrap();
+            assert_eq!(t.positions, good.positions, "{text}");
+            assert_eq!(t.unread.len(), 1, "{text}: {:?}", t.unread);
+            assert_eq!(t.unread[0].1, line);
+        }
+    }
+    // 読めた値は使い、読めなかった値があることを知らせる
+    let line = "f = 50.0 Fno = 4.0x 2ω = 46.8";
+    let t = read(&format!("{base}{line}")).unwrap();
+    assert_eq!(t.unread[0].1, line);
+    assert_eq!(t.positions[0].values.len(), 3);
+    // 値の題の無い状態の名前は、数と字の混ざったものでもよい
+    let t = read(&format!(
+        "{known}{}",
+        zoom.replace("広角端 望遠端", "24mm 1.5m")
+    ))
+    .unwrap();
+    let titles: Vec<&str> = t.positions.iter().map(|p| p.title.as_str()).collect();
+    assert_eq!((titles, t.unread), (vec!["24mm", "1.5m"], vec![]));
     // θgF の欄に有効径が入る行
     let gapped = "No r d nd vd θgF 有効径\n1 24.5 3 1.7 50 0.55 18\n2 -30 1 1.6 33.7 11\n";
     assert!(refused(gapped).contains("out of range (0.4 to 0.8)"));

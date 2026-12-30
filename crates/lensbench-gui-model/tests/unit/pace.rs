@@ -62,6 +62,25 @@ fn coarse_args_only_when_it_coarsens() {
     assert!(coarse_args("mtf", &m(json!({ "n": 32 })), || None).is_none());
     assert!(coarse_args("psf", &m(json!({ "pupil": 64 })), || None).is_none());
     assert!(coarse_args("spot", &Map::new(), || None).is_none());
+    // 焦点・視野の掃引は、求め方が受け付ける格子だけ
+    let keys = |cmd: &str, v: Value| {
+        let a = coarse_args(cmd, &m(v.clone()), || None).unwrap_or_default();
+        let new = a.keys().filter(|k| v.get(k.as_str()).is_none());
+        new.cloned().collect::<Vec<_>>()
+    };
+    for cmd in ["mtf-field", "mtf-focus", "mtf-map"] {
+        assert_eq!(keys(cmd, json!({})), ["n"]);
+        assert_eq!(keys(cmd, json!({ "method": "geometric" })), ["n"]);
+        let huygens = keys(cmd, json!({ "method": "huygens" }));
+        assert_eq!(huygens, ["pupil", "image"]);
+    }
+    for cmd in ["encircled", "line-spread"] {
+        assert_eq!(keys(cmd, json!({})), ["pupil", "image"]);
+        assert_eq!(keys(cmd, json!({ "method": "geometric" })), ["n"]);
+    }
+    // 格子の効かない量の表は下書きにしない
+    assert_eq!(keys("iris-table", json!({})), ["n"]);
+    assert!(keys("iris-table", json!({ "quantity": "spot" })).is_empty());
     assert!(has_coarse("encircled") && !has_coarse("wavefront"));
     // 前回の自動の点数が上限以下なら粗くしない（A0 の mtf は視野ごとに 32〜49）。上限より大きければ粗くする
     let auto = |n: u64| json!({ "mtf": [{ "field": 1, "pupil": 32 }, { "field": 2, "pupil": n }] });
@@ -72,6 +91,72 @@ fn coarse_args_only_when_it_coarsens() {
     assert!(coarse_args("psf", &Map::new(), || auto_points("psf", &psf)).is_none());
     // 自動の点数を書かない解析は今までどおり
     assert!(coarse_args("encircled", &Map::new(), || auto_points("encircled", &psf)).is_some());
+}
+
+/// 粗くできる解析の全部を、受け付ける設定の組（選ぶ設定とチェックの 2 つずつ）ごとに、下書きの引数で実際に回せる
+#[test]
+fn drafts_run_with_every_accepted_setting() {
+    use lensbench_analysis::registry::{Analyses, Cx, ParamTy};
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let opts = lensbench_formats::zmx::LoadOptions {
+        cfg: 1,
+        catalog_dirs: vec![root.join("tests/glass")],
+        ..Default::default()
+    };
+    let s = lensbench_formats::zmx::load_with(&root.join("tests/refs/A0/system.zmx"), &opts);
+    let s = s.unwrap();
+    let cx = Cx::new(&s);
+    let mut drafted = Vec::new();
+    for a in Analyses::builtin().iter() {
+        let cmd = a.meta().name;
+        if !has_coarse(cmd) {
+            continue;
+        }
+        let base = match cmd {
+            "mtf-focus" | "mtf-field" => json!({ "freqs": [20.0], "points": 2, "wave": 1 }),
+            "mtf-map" => json!({ "freqs": [20.0], "nx": 2, "ny": 1, "wave": 1 }),
+            "iris-table" => json!({ "points": 2, "f_numbers": [8.0], "wave": 1 }),
+            "mtf" | "huygens-mtf" => json!({ "field": 1, "freq_steps": 2, "wave": 1 }),
+            _ => json!({ "field": 1, "wave": 1 }),
+        };
+        let mut picks: Vec<Vec<(String, Value)>> = Vec::new();
+        for p in a.params() {
+            let values = match p.ty {
+                ParamTy::Choice => p.choices.iter().map(|c| json!(c)).collect(),
+                ParamTy::Flag => vec![json!(false), json!(true)],
+                _ => continue,
+            };
+            picks.push(values.into_iter().map(|v| (p.name.clone(), v)).collect());
+        }
+        let mut sets = Vec::new();
+        for (i, x) in picks.iter().enumerate() {
+            for y in &picks[i + 1..] {
+                sets.extend(x.iter().flat_map(|u| y.iter().map(move |v| [u, v])));
+            }
+        }
+        for set in sets {
+            let mut p = base.clone();
+            for (k, v) in set {
+                p[k] = v.clone();
+            }
+            let args = request_args(cmd, &mut p);
+            let Some(draft) = coarse_args(cmd, &args, || None) else {
+                continue;
+            };
+            let Err(e) = a.run_json(&cx, &Value::Object(draft.clone())) else {
+                drafted.push(cmd);
+                continue;
+            };
+            // 下書きの前から受け付けない組は見ない
+            assert!(
+                a.run_json(&cx, &Value::Object(args)).is_err(),
+                "{cmd} {draft:?}: {e}"
+            );
+        }
+    }
+    drafted.dedup();
+    let all = Analyses::builtin().iter().map(|a| a.meta().name);
+    assert_eq!(drafted, all.filter(|c| has_coarse(c)).collect::<Vec<_>>());
 }
 
 /// 計測の 1 行: 本来の結果は変更からの時間も、粗い格子の下書きはそのことを出す

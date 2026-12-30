@@ -95,6 +95,11 @@ fn single(mirror: bool, epd: f64, (r, semi, bfl): (f64, f64, f64)) -> lensbench_
             {"radius": r, "t": 4, "medium": "N-BK7", "semi": semi}, {"semi": semi}]}}),
         json!({"type": "air", "id": "bfl", "t": bfl}),
     ]);
+    system(&blocks, epd)
+}
+
+/// ブロック blocks・入射瞳径 epd の系
+fn system(blocks: &[serde_json::Value], epd: f64) -> lensbench_core::System {
     let v = json!({"glass_catalogs": ["SCHOTT"], "wavelengths": [{"um": 0.5875618}],
         "aperture": {"type": "epd", "value": epd}, "blocks": blocks});
     let env = Env {
@@ -263,6 +268,73 @@ fn gaps_without_a_lower_limit_stop_at_zero() {
         // 今の値が負なら、そのまま動かす
         let x = run(single(m, 4.0, (-40.0, 6.0, -5.0)), "bfl.t").1;
         assert!(x < -30.0, "{m}: {x}");
+    }
+}
+
+/// 番号 j の面の厚さを −5 mm へ引いた結果（光の進む向きの値）
+fn pulled(s: &lensbench_core::System, j: usize) -> f64 {
+    let name = format!("{j}.t");
+    let sign = s.light_sign(s.param(&name).unwrap());
+    let op: OptimizeParams = serde_json::from_value(json!({"merit": "none", "vars": [name],
+        "terms": [{"type": "param", "name": name, "target": -5.0 * sign}]}))
+    .unwrap();
+    let (p, _) = op.problem(vec![s.clone()]).unwrap();
+    sign * op.run(&p).unwrap().x[0]
+}
+
+/// 名前の無い間隔・要素の中の厚さも、番号で書いた変数は 0 で止まる
+#[test]
+fn numbered_gaps_without_a_name_stop_at_zero() {
+    let lens = |id: &str| {
+        json!({"type": "lens", "id": id, "source": {"surfaces": [
+            {"radius": 40, "t": 4, "medium": "N-BK7", "semi": 6}, {"semi": 6}]}})
+    };
+    for (mirror, id) in [(false, "L"), (false, ""), (true, "L"), (true, "")] {
+        let mut blocks = vec![
+            json!({"type": "stop", "semi": 2}),
+            json!({"type": "air", "t": 5}),
+        ];
+        if mirror {
+            blocks.push(json!({"type": "mirror", "surface": {"semi": 10}, "fold": [45, 0]}));
+            blocks.push(json!({"type": "air", "t": 5}));
+        }
+        blocks.extend([lens(id), json!({"type": "air", "t": 60})]);
+        let s = system(&blocks, 4.0);
+        let gaps: Vec<usize> = (1..s.surfaces.len() - 1)
+            .filter(|&j| s.surfaces[j].t != 0.0)
+            .collect();
+        assert_eq!(gaps.len(), if mirror { 4 } else { 3 });
+        for j in gaps {
+            let x = pulled(&s, j);
+            assert!(x.abs() < 1e-6, "{mirror} {id:?} {j}: {x}");
+        }
+    }
+}
+
+/// .zmx を直に開いた系と、.zmx をまるごと取り込んだプロジェクト（GUI で開いた .zmx）は、下限なしのまま
+#[test]
+fn numbered_gaps_of_a_zmx_have_no_lower_limit() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let path = root.join("tests/refs/A0/system.zmx");
+    let glass = vec![root.join("tests/glass")];
+    let opts = lensbench_formats::zmx::LoadOptions {
+        cfg: 1,
+        catalog_dirs: glass.clone(),
+        ..Default::default()
+    };
+    let s = lensbench_formats::zmx::load_with(&path, &opts).unwrap();
+    let p = lensbench_project::zmx_project(std::slice::from_ref(&s), path.to_str().unwrap());
+    let env = Env {
+        step_files: None,
+        base: Default::default(),
+        glass_dirs: glass,
+        catalog: None,
+    };
+    let p = Project::from_json(&p.unwrap().to_string()).unwrap();
+    let wrapped = expand(&p, &env, &Default::default()).unwrap().system;
+    for s in [&s, &wrapped] {
+        let x = pulled(s, 2);
+        assert!((x + 5.0).abs() < 1e-6, "{x}");
     }
 }
 
