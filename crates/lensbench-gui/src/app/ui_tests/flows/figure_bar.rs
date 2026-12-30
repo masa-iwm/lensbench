@@ -959,7 +959,20 @@ fn flow_overlay_all_states() {
 /// 何も無い所のダブルクリックは全体表示に戻し、Backspace で前の表示に戻れる
 #[test]
 fn flow_double_click_in_3d_shows_the_surfaces() {
+    double_click_in_3d(super::start_size());
+}
+
+/// 1 区画ずつの小さい画面でも同じ（直す前は、プロパティの区画を出すまで表に移らなかった）
+#[test]
+fn flow_double_click_in_3d_on_a_small_screen() {
+    double_click_in_3d(egui::vec2(1097.0, 1234.0));
+}
+
+fn double_click_in_3d(size: egui::Vec2) {
     let mut d = Drive::quiet("3d double click", open(P5));
+    d.h.set_size(size);
+    d.h.run_steps(8);
+    d.settle();
     d.press("3D");
     d.settle();
     let fig = |d: &Drive| {
@@ -1006,10 +1019,15 @@ fn flow_double_click_in_3d_shows_the_surfaces() {
     d.h.state_mut().c.msgs.push(Msg::FocusKind(Kind::Notices));
     d.settle();
     assert_eq!(table(&d), Some(Kind::Notices));
+    // 1 区画ずつの小さい画面では、注意の一覧が図の前に出ている
+    d.go_to(lensbench_gui_base::frame::Area::Figure);
+    d.settle();
     let at = find(&mut d);
     d.double_click_at(at);
     assert!(d.app().c.d.p.sel.elem().is_some(), "nothing is selected");
     assert_eq!(table(&d), Some(Kind::LensData));
+    d.go_to(lensbench_gui_base::frame::Area::Figure);
+    d.settle();
     let same = |a: egui::Rect, b: egui::Rect| {
         (a.min - b.min).length() < 0.5 && (a.max - b.max).length() < 0.5
     };

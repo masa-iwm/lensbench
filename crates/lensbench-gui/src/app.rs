@@ -927,7 +927,7 @@ impl Core {
         let busy = self.busy_short() || self.d.sys.summary.is_some() && self.preview_busy();
         // 図は文書の正・見え方・行を読む。図・キーは編集を積む（[`Core::apply_window`]。要素の欄は右の設定）
         let rows = self.d.doc.view();
-        combo::ui(
+        let act = combo::ui(
             ui,
             self.d.core.doc.win(&rows),
             data,
@@ -935,6 +935,7 @@ impl Core {
             busy,
             accent,
         );
+        self.msgs.extend(act.map(Msg::Combo));
         // 図を描けなかったら、写す頼みは残さない
         self.d.p.combo_view.copy = false;
         self.apply_window(None);
@@ -1623,6 +1624,23 @@ impl App {
     }
 }
 
+impl App {
+    /// 自動保存の時刻を見て、描かれない間（最小化など）は自分で保存する
+    fn tick_autosave(
+        &mut self,
+        ctx: &egui::Context,
+        storage: Option<&mut (dyn eframe::Storage + 'static)>,
+    ) {
+        if !self.autosave.tick(ctx) {
+            return;
+        }
+        if let Some(storage) = storage {
+            eframe::App::save(self, storage);
+            storage.flush();
+        }
+    }
+}
+
 impl eframe::App for App {
     /// ウィンドウを消す色 = 区画の地の色。本体の区画は地を塗らずにこの色を見せる（GPU の無い所で、同じ広い面を
     /// 2 回塗らない）
@@ -1630,12 +1648,12 @@ impl eframe::App for App {
         visuals.window_fill().to_normalized_gamma_f32()
     }
 
-    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+    fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
         self.held.tell(ctx);
         self.hold_close(ctx);
         // Web 版は描かないときも保存の時刻を見る
         if !cfg!(target_arch = "wasm32") && !self.unattended() {
-            self.autosave.plan(ctx);
+            self.tick_autosave(ctx, frame.storage_mut());
         }
     }
 

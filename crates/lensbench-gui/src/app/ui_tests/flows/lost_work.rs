@@ -552,9 +552,9 @@ fn flow_choosing_states_is_not_a_change() {
     }
 }
 
-/// 自動保存の置き場（中身は見ない）
+/// 自動保存の置き場（と、ファイルに書いた回数）
 #[derive(Default)]
-struct Store(HashMap<String, String>);
+struct Store(HashMap<String, String>, usize);
 
 impl eframe::Storage for Store {
     fn get_string(&self, key: &str) -> Option<String> {
@@ -569,7 +569,9 @@ impl eframe::Storage for Store {
         self.0.remove(key);
     }
 
-    fn flush(&mut self) {}
+    fn flush(&mut self) {
+        self.1 += 1;
+    }
 }
 
 /// 編集した後に手を止めても、自動保存の時刻に 1 回描く（eframe は描いたフレームでしか保存しない。直す前は予約が無く、
@@ -601,4 +603,53 @@ fn flow_an_edit_is_saved_after_the_hands_stop() {
         wait > Duration::from_secs(20) && wait < Duration::from_secs(31),
         "{wait:?}"
     );
+}
+
+/// 編集した後に最小化しても、保存の時刻に編集を控える（eframe は描かないフレームでは保存しない。直す前は、最小化したまま
+/// 落ちると編集が戻らなかった）。描くフレームは eframe が保存するので、2 回は書かない
+#[test]
+fn flow_an_edit_is_saved_while_minimized() {
+    use std::time::Duration;
+    let dir = Dir::new("minimized");
+    let a = dir.copy("a.json", P11);
+    let mut d = Drive::quiet("minimized", open(&a.display().to_string()));
+    d.add_state();
+    let mut kept = Store::default();
+    // eframe が、描かないフレームで呼ぶ形
+    let hidden = |d: &mut Drive, kept: &mut Store, age: u64| {
+        let mut raw = egui::RawInput::default();
+        let root = raw.viewports.entry(egui::ViewportId::ROOT).or_default();
+        root.minimized = Some(true);
+        let ctx = d.h.ctx.clone();
+        let app = d.h.state_mut();
+        app.autosave.set_age(Duration::from_secs(age));
+        let _ = ctx.run_logic(&raw, |ctx| app.tick_autosave(ctx, Some(kept)));
+    };
+    hidden(&mut d, &mut kept, 10);
+    assert_eq!(kept.1, 0, "too early");
+    hidden(&mut d, &mut kept, 31);
+    assert_eq!(kept.1, 1, "not saved while minimized");
+    assert!(kept.0.contains_key(SESSION_KEY));
+    // 保存した時刻から数え直す
+    let ctx = d.h.ctx.clone();
+    let app = d.h.state_mut();
+    let _ = ctx.run_logic(&Default::default(), |ctx| {
+        app.tick_autosave(ctx, Some(&mut kept));
+    });
+    assert_eq!(kept.1, 1, "saved twice");
+    // 描くフレームでは eframe に任せる
+    let app = d.h.state_mut();
+    app.autosave.set_age(Duration::from_secs(31));
+    let _ = ctx.run_ui(Default::default(), |ui| {
+        app.tick_autosave(ui.ctx(), Some(&mut kept));
+    });
+    assert_eq!(kept.1, 1, "saved in a drawn frame");
+    // 起動し直すと、最小化の前の編集が戻る
+    let ses = kept.0.remove(SESSION_KEY).unwrap();
+    drop(d);
+    let mut back = Kept::default();
+    eframe::Storage::set_string(&mut back, SESSION_KEY, ses);
+    let d = Drive::restored("minimized, restarted", back, Args::default());
+    assert!(d.app().c.dirty(), "{}", d.app().test_state());
+    assert_eq!(d.app().c.d.doc.truth_ref().states.len(), 1);
 }

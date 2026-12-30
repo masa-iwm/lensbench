@@ -489,7 +489,8 @@ pub(crate) enum Act {
     SaveToCatalog(usize),
 }
 
-/// レイアウト図（選んだ要素の欄は右の設定の [`settings`]）
+/// レイアウト図（選んだ要素の欄は右の設定の [`settings`]）。面の表で開く要素（ダブルクリックした物）を返す。右の設定は
+/// 畳んでいるか小さい画面だと描かれないので、図の側で返す
 pub(crate) fn ui(
     ui: &mut Ui,
     w: Win,
@@ -497,7 +498,7 @@ pub(crate) fn ui(
     view: &mut View,
     building: bool,
     accent: Color32,
-) {
+) -> Option<Act> {
     let weak = theme::weak_text(ui.visuals());
     if w.rows.is_empty() {
         let r = ui
@@ -516,7 +517,7 @@ pub(crate) fn ui(
                 egui::StrokeKind::Inside,
             );
         }
-        return;
+        return None;
     }
     // 番号は名前から決める。並びの順の番号だと、図の上の見張る数に変更前との差が出入りするたびに変わり、引いている間の
     // ドラッグとキーのフォーカスが切れる
@@ -594,6 +595,7 @@ pub(crate) fn ui(
             }
         }
     }
+    view.open.take().map(Act::Open)
 }
 
 /// 先頭に自動で置く絞り（図でクリックして選んだ）の設定: 最初の要素までの間隔と、要素にするボタン
@@ -624,8 +626,7 @@ fn lead_stop_settings(ui: &mut Ui, w: Win, view: &mut View) {
     }
 }
 
-/// 右の設定の、選んだ要素・寸法・先頭の絞りの欄（何も選んでいなければ選び方の案内）。面の表で開く要素・像面を
-/// 焦点へ、を返す
+/// 右の設定の、選んだ要素・寸法・先頭の絞りの欄（何も選んでいなければ選び方の案内）。像面を焦点へ、を返す
 pub(crate) fn settings(
     ui: &mut Ui,
     w: Win,
@@ -633,9 +634,6 @@ pub(crate) fn settings(
     changed: &mut Option<element::ElemChange>,
 ) -> Option<Act> {
     element::editor(ui, w, view, changed);
-    if let Some(k) = view.open.take() {
-        return Some(Act::Open(k));
-    }
     view.focus.take().map(Act::Focus)
 }
 
