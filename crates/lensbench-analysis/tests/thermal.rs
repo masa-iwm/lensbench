@@ -249,3 +249,43 @@ SURF 2\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n"
     let tilt = sys("  TYPE TILTSURF\n  PARM 1 0.01\n  PARM 2 0.02\n");
     check(&tilt, &[(0, None), (1, None)]);
 }
+
+/// 自由曲面のある系で、作った結果をもう一度掛けても全部の行が同じ値になる
+#[test]
+fn making_thermal_twice_gives_the_same_rows() {
+    use lensbench_core::biconic::XyPoly;
+    use lensbench_core::surface::SurfType;
+    // A0 の面を同じ形の biconic_xy にした系（半直径の小さい面・大きい面の両方）
+    let biconic = |j: usize| {
+        let mut rx = load("A0").into_prescription();
+        let d = &mut rx.surfaces[j];
+        assert!(d.asph().iter().all(|a| *a == 0.0));
+        d.set_type(SurfType::BiconicXy);
+        *d.xy_mut().unwrap() = Some(XyPoly::from_terms(6.0, &[(2, 1, 1e-4)]).unwrap().into());
+        rx.build_raw().unwrap()
+    };
+    let spec = ThermalSpec {
+        temps: vec![0.0, 40.0],
+        ..Default::default()
+    };
+    let mut cases: Vec<(String, System)> = ["A0", "Z0", "Z1", "Z3", "G2"]
+        .map(|n| (n.to_string(), load(n)))
+        .into();
+    cases.extend([1, 2].map(|j| (format!("biconic {j}"), biconic(j))));
+    for (name, s) in cases {
+        let once = make_thermal(&s, 1, &spec).unwrap().system;
+        let twice = make_thermal(&once, 1, &spec).unwrap().system;
+        let (a, b) = (once.configs().unwrap(), twice.configs().unwrap());
+        assert_eq!(a.rows.len(), b.rows.len(), "{name}");
+        for (x, y) in a.rows.iter().zip(&b.rows) {
+            assert_eq!(x.param, y.param, "{name}");
+            for (u, v) in x.values.iter().zip(&y.values) {
+                assert!(
+                    (u - v).abs() <= 1e-13 * (1.0 + u.abs()),
+                    "{name} {}: {u} then {v}",
+                    x.param.name()
+                );
+            }
+        }
+    }
+}

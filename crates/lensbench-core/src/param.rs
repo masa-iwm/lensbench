@@ -175,7 +175,7 @@ pub enum Kind {
     ModelDpgf,
     /// 面の熱膨張係数 [1e-6/°C]（[`crate::surface::Surface::tce`]）。マルチコンフィグの行（.zmx の TCEX）。最適化の変数には使えない
     Tce,
-    /// 面の機械半径（[`System::lens_radius`]、設定すると固定）・チップゾーン（[`crate::surface::Surface::chip_zone`]）。
+    /// 面の機械半径（[`System::mech_radius`]、設定すると固定）・チップゾーン（[`crate::surface::Surface::chip_zone`]）。
     /// マルチコンフィグの行（.zmx の MCSD・CHZN）。最適化の変数には使えない
     MechSemi,
     /// 面のチップゾーン（.zmx の CHZN）
@@ -665,7 +665,7 @@ impl System {
                 _ => invalid!("{}: surface material is not a model glass", p.name()),
             },
             Kind::Tce => d.tce,
-            Kind::MechSemi => self.lens_radius(p.index()),
+            Kind::MechSemi => self.mech_radius(p.index()),
             Kind::ChipZone => d.chip_zone,
             Kind::CoordRet => d.coord_return.map_or(0.0, |c| c.mode.os_code() as f64),
             Kind::CoordRetSurf => d.coord_return.map_or(0.0, |c| c.surf as f64),

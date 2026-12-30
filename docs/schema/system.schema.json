@@ -2560,7 +2560,7 @@
         },
         {
           "const": "MechSemi",
-          "description": "面の機械半径（[`System::lens_radius`]、設定すると固定）・チップゾーン（[`crate::surface::Surface::chip_zone`]）。\nマルチコンフィグの行（.zmx の MCSD・CHZN）。最適化の変数には使えない",
+          "description": "面の機械半径（[`System::mech_radius`]、設定すると固定）・チップゾーン（[`crate::surface::Surface::chip_zone`]）。\nマルチコンフィグの行（.zmx の MCSD・CHZN）。最適化の変数には使えない",
           "type": "string"
         },
         {

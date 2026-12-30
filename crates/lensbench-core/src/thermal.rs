@@ -11,8 +11,8 @@
 //!   チップゾーンは × (1 + α ΔT)。ガラスの厚さは × (1 + α ΔT)（そのガラスの α）
 //! - 面タイプのパラメータ（2026 R1.01 で 10 種を確かめた）は [`asph_exponent`]。表に置けないもの（トロイダル面・Binary 2・
 //!   Fresnel の曲率と係数、Zernike の項など）は変えずに注意を出す
-//! - 空気の間隔は、間隔の前後の面の半直径の縁を結ぶ薄い円筒のスペーサー（α は間隔の面のレンズデータの TCE）とみる。
-//!   スペーサーの長さ（縁から縁）が × (1 + α_m ΔT)、縁の高さの伸びは面ごとに [`edge_growth`]。中心の厚さは縁の長さと、その高さでの
+//! - 空気の間隔は、間隔の前後の面の縁を結ぶ薄い円筒のスペーサー（α は間隔の面のレンズデータの TCE）とみる。
+//!   スペーサーの長さ（縁から縁）が × (1 + α_m ΔT)、縁の高さの伸びは面ごとに [`Edge`]。中心の厚さは縁の長さと、その高さでの
 //!   温度の後の矢高から決める
 //!
 //! 熱のピックアップ（元の系を変えると追いかける）は作らず、作った時の値を表に書く。
@@ -88,34 +88,45 @@ fn sag(s: &System, j: usize, h: f64) -> f64 {
     s.surfaces[j].shape().sag(0.0, h).0
 }
 
-/// 空気の間隔のスペーサーが当たる縁の高さ: 半直径 + チップゾーン
-fn edge_height(s: &System, j: usize) -> f64 {
-    let d = &s.surfaces[j];
-    d.semi.abs() + d.chip_zone
+/// 空気の間隔のスペーサーが当たる縁（OpticStudio 2026 R1.01 で確かめた）。高さはクリア半径と円形の開口の大きい方 + チップゾーン。
+/// 機械半径（[`System::mech_radius`]。表に書く値と同じ）がそれより大きい面は、形が終わる所（[`System::edge_radius`]）に当たる
+struct Edge {
+    /// 元の温度の高さ
+    h: f64,
+    /// 縁の外に平らな輪がある
+    ring: bool,
+    /// 高さのうち、ガラスと一緒に伸びる分（円形の開口は表に行が無く、温度で変わらない）
+    grows: f64,
+    chip: bool,
 }
 
-/// 縁の高さ（[`edge_height`]）が温度で何倍になるか。`air`・`glass` はスペーサーと面のガラスの α ΔT。間隔の前後の大小・相手が
-/// ダミー面かにはよらない（OpticStudio 2026 R1.01 で確かめた）:
-/// - 機械半径が縁の高さより大きい面（縁の外に平らな輪がある）: ガラスの倍率
-/// - 縁の高さが玉の外径で、チップゾーンがある面: 2 つの倍率の小さい方
-/// - 縁の高さが玉の外径で、チップゾーンが無い面: スペーサーの倍率
-///
-/// 機械半径は、標準面と回転対称な非球面なら玉の半径（[`System::lens_radius`]）。ほかの種類の面は平らな輪を持たず、固定していなければ
-/// 自分の縁の高さ（OpticStudio の自動の値と同じ）
-fn edge_growth(s: &System, j: usize, air: f64, glass: f64) -> f64 {
-    use crate::shape::Shape;
-    let h = edge_height(s, j);
-    let d = &s.surfaces[j];
-    let mech = match d.shape() {
-        Shape::Conic { .. } | Shape::EvenAsphere(_) | Shape::OddAsphere { .. } => s.lens_radius(j),
-        _ => d.mech_semi.unwrap_or(h),
-    };
-    1.0 + if mech > h * (1.0 + 1e-12) {
-        glass
-    } else if d.chip_zone > 0.0 {
-        air.min(glass)
-    } else {
-        air
+impl Edge {
+    fn of(s: &System, j: usize) -> Edge {
+        let d = &s.surfaces[j];
+        let end = s.edge_radius(j);
+        let semi = d.semi.abs() + d.chip_zone;
+        let ring = s.mech_radius(j) > end.max(semi) * (1.0 + 1e-12);
+        let h = if ring { end } else { end.max(semi) };
+        let open = matches!(d.ap, crate::surface::Aperture::Circular { .. }) && h == end;
+        Edge {
+            h,
+            ring,
+            grows: if open { d.chip_zone } else { h },
+            chip: d.chip_zone > 0.0,
+        }
+    }
+
+    /// 温度の後の高さ。`air`・`glass` はスペーサーと面のガラスの α ΔT。輪のある面は形の終わりと一緒に、無い面はスペーサーと
+    /// 一緒に動く。チップゾーンのある面は、2 つの低い方。間隔の前後の大小・相手がダミー面かにはよらない
+    fn at(&self, air: f64, glass: f64) -> f64 {
+        let (end, spacer) = (self.h + self.grows * glass, self.h * (1.0 + air));
+        if self.ring {
+            end
+        } else if self.chip {
+            end.min(spacer)
+        } else {
+            spacer
+        }
     }
 }
 
@@ -221,16 +232,16 @@ pub fn make_thermal(s: &System, base: usize, spec: &ThermalSpec) -> Result<Therm
                 continue;
             };
             let am = d.tce * 1e-6;
-            let (hf, hb) = (edge_height(&s0, j), edge_height(&s0, b));
+            let (ef, eb) = (Edge::of(&s0, j), Edge::of(&s0, b));
             let sf = |h: f64| if lens[j] { sag(&s0, j, h) } else { 0.0 };
             let sb = |h: f64| if lens[b] { sag(&s0, b, h) } else { 0.0 };
-            let e0 = d.t - sf(hf) + sb(hb);
+            let e0 = d.t - sf(ef.h) + sb(eb.h);
             dts.iter()
                 .map(|dt| {
                     let (gf, gb) = (1.0 + al[j] * dt, 1.0 + al[b] * dt);
                     // 温度の後の形は長さが全部 (1 + α ΔT) 倍: z_T(h) = g z(h / g)
-                    let zf = gf * sf(hf * edge_growth(&s0, j, am * dt, al[j] * dt) / gf);
-                    let zb = gb * sb(hb * edge_growth(&s0, b, am * dt, al[b] * dt) / gb);
+                    let zf = gf * sf(ef.at(am * dt, al[j] * dt) / gf);
+                    let zb = gb * sb(eb.at(am * dt, al[b] * dt) / gb);
                     e0 * (1.0 + am * dt) + zf - zb
                 })
                 .collect()
@@ -289,7 +300,7 @@ pub fn make_thermal(s: &System, base: usize, spec: &ThermalSpec) -> Result<Therm
         rows.push((Param::new(j, Kind::Semi), scaled(d.semi.abs(), al[j])));
         rows.push((
             Param::new(j, Kind::MechSemi),
-            scaled(s0.lens_radius(j), al[j]),
+            scaled(s0.mech_radius(j), al[j]),
         ));
         rows.push((Param::new(j, Kind::ChipZone), scaled(d.chip_zone, al[j])));
     }

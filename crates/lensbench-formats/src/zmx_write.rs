@@ -877,7 +877,7 @@ pub(crate) fn write_as(s: &System, coat_file: &str) -> Result<String> {
             },
             // 自動も今の値を書く（OpticStudio と同じ。OpticStudio 2026 R1.01 の読込は、機械半径のピックアップを元の面の
             // MEMA の値 × 倍率とクリア半径で確かめ、0 ならピックアップを外す）
-            (None, None) => w(&mut o, format!("  MEMA {} 0 0 0 1 \"\"", f(s.lens_radius(k)))),
+            (None, None) => w(&mut o, format!("  MEMA {} 0 0 0 1 \"\"", f(s.mech_radius(k)))),
         }
         match d.ap {
             Aperture::None => {}

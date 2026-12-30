@@ -1277,23 +1277,60 @@ impl System {
     /// （円形の開口の面は開口の最大の半径、ほかは半直径）+ チップゾーンと、固定した機械半径の最大（OpticStudio 26.1 で確認。
     /// 固定した値が自動より小さければ自動のまま）
     pub fn lens_radius(&self, j: usize) -> f64 {
-        self.lens_radius_but(j, None)
+        self.lens_surfaces(j)
+            .map(|i| self.rim_radius(i, None))
+            .fold(0.0, f64::max)
     }
 
-    /// [`System::lens_radius`] で、面 skip の固定した機械半径だけは数えないもの（機械半径のピックアップの先が元と同じ玉に
+    /// 面 j だけの縁の半径（[`System::lens_radius`] の、つながる面の最大を取る前の値。面 skip の固定した機械半径は数えない）
+    fn rim_radius(&self, j: usize, skip: Option<usize>) -> f64 {
+        let fixed = self.surfaces[j].mech_semi.filter(|_| Some(j) != skip);
+        self.edge_radius(j).max(fixed.unwrap_or(0.0))
+    }
+
+    /// 面 j の形が終わる縁の半径: 円形の開口の面は開口の最大の半径（クリア半径より小さくても）、ほかはクリア半径。
+    /// どちらもチップゾーンを足す。機械半径がこれより大きい面は、外が平らな輪になる
+    pub fn edge_radius(&self, j: usize) -> f64 {
+        let d = &self.surfaces[j];
+        let open = match d.ap {
+            crate::surface::Aperture::Circular { max, .. } => max,
+            _ => d.semi,
+        };
+        open + d.chip_zone
+    }
+
+    /// 面 j の機械半径（OpticStudio の Mech Semi-Dia、.zmx の MEMA。固定した値が自動より小さければ自動のまま）:
+    /// - 縁の外に平らな輪を持てる面（[`Surface::has_flat_rim`](crate::surface::Surface::has_flat_rim)）: ガラスでつながる面の
+    ///   縁の半径の最大。つながりは輪を持てない面で切れ、その面は、面 j より後ろなら数え、前なら数えない（OpticStudio 26.1 で確認）
+    /// - ほかの面（自由曲面など）: 自分の縁の半径
+    ///
+    /// 玉の実際の外径は [`System::lens_radius`]
+    pub fn mech_radius(&self, j: usize) -> f64 {
+        self.mech_radius_but(j, None)
+    }
+
+    /// [`System::mech_radius`] で、面 skip の固定した機械半径だけは数えないもの（機械半径のピックアップの先が元と同じ玉に
     /// あるとき、先の値が元に戻ってこないように）
-    pub(crate) fn lens_radius_but(&self, j: usize, skip: Option<usize>) -> f64 {
-        self.lens_surfaces(j)
-            .map(|i| {
-                let d = &self.surfaces[i];
-                let edge = match d.ap {
-                    crate::surface::Aperture::Circular { max, .. } => max,
-                    _ => d.semi,
-                };
-                let fixed = if Some(i) == skip { None } else { d.mech_semi };
-                (edge + d.chip_zone).max(fixed.unwrap_or(0.0))
-            })
-            .fold(0.0, f64::max)
+    pub(crate) fn mech_radius_but(&self, j: usize, skip: Option<usize>) -> f64 {
+        let rim = |i: usize| self.surfaces[i].has_flat_rim();
+        let mut r = self.rim_radius(j, skip);
+        if !rim(j) {
+            return r;
+        }
+        let (front, back): (Vec<usize>, Vec<usize>) = self
+            .lens_surfaces(j)
+            .filter(|&i| i != j)
+            .partition(|&i| i < j);
+        for i in front.into_iter().rev().take_while(|&i| rim(i)) {
+            r = r.max(self.rim_radius(i, skip));
+        }
+        for i in back {
+            r = r.max(self.rim_radius(i, skip));
+            if !rim(i) {
+                break;
+            }
+        }
+        r
     }
 
     /// 面 j の玉の、固定した機械半径の最大（無ければ 0）

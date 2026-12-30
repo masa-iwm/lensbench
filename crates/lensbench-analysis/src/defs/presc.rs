@@ -463,7 +463,7 @@ impl Analysis for Prescription {
                 mech_diameter: if j == 0 || j == img {
                     2.0 * d.semi
                 } else {
-                    2.0 * s.lens_radius(j)
+                    2.0 * s.mech_radius(j)
                 },
                 conic: d.k,
                 comment: d.comment.clone(),

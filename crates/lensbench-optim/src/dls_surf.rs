@@ -18,7 +18,7 @@ pub enum SurfQ {
     Thick,
     /// 直径（半直径の 2 倍、DMVA の Mode 1）
     Diam,
-    /// 玉の直径: [`System::lens_radius`] の 2 倍（DMVA の Mode 0、OpticStudio の Mech Semi-Dia）
+    /// 機械半径の直径: [`System::mech_radius`] の 2 倍（DMVA の Mode 0、OpticStudio の Mech Semi-Dia）
     MechDiam,
     /// 頂点のグローバル座標（グローバル座標の基準の面から、GLCX・GLCY・GLCZ）
     Gx,
@@ -210,7 +210,7 @@ pub(super) fn surface_value(
         SurfQ::Diam => 2.0 * f.semi,
         // 無視した面は無いものとして玉をつなぐ（OpticStudio 26.1 のマルチコンフィグの IGNR で確かめた）。円形の開口の面は開口の
         // 最大の半径を縁にする（APMX で、半直径より大きくても小さくても開口の半径を使った）
-        SurfQ::MechDiam => 2.0 * s.lens_radius(j),
+        SurfQ::MechDiam => 2.0 * s.mech_radius(j),
         SurfQ::Gx | SurfQ::Gy | SurfQ::Gz => {
             let Some(fr) = s.frames().surf[j] else {
                 invalid!("surface {j} has no position (ignored, or the object at infinity)");

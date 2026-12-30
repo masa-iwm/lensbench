@@ -120,14 +120,14 @@ impl Pickup {
         self.scale
     }
 
-    /// 系 s の元の面から求めた、先の量の値。機械半径は元の面の玉の半径（[`System::lens_radius`]、自動の値も。
+    /// 系 s の元の面から求めた、先の量の値。機械半径は元の面の表示の値（[`System::mech_radius`]、自動の値も。
     /// OpticStudio 2026 R1.01 で、機械半径のピックアップは元の面の表示の値 × 倍率）。先が元と同じ玉にあるときは、先の面の
     /// 固定した値（このピックアップで決まる値）を元の玉の半径に数えない（数えると倍率 1 で元を下げても追従せず、倍率が 1 を
     /// 超えると収まらない）
     pub fn value_in(&self, s: &System) -> Option<f64> {
         if self.source() == Kind::MechSemi {
             return (self.src < s.surfaces.len() && self.dst < s.surfaces.len())
-                .then(|| self.scale * s.lens_radius_but(self.src, Some(self.dst)) + self.offset);
+                .then(|| self.scale * s.mech_radius_but(self.src, Some(self.dst)) + self.offset);
         }
         let a = s.surfaces.get(self.src)?;
         self.value_from(a, s.pick_value(self.src, self.source())?)

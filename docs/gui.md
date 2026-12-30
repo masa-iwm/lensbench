@@ -544,7 +544,7 @@ Windows の exe は CI（windows-latest）の成果物 `lensbench-gui-windows` �
 ## レンズデータ
 
 - レンズデータのパネル: システムの面を OpticStudio の Lens Data のような表で見て、標準的な設定は表だけで済ませる。列は種類・コメント・曲率半径・厚み・ガラス・コーティング・
-  半径・チップゾーン・機械半径（レンズの半径。OpticStudio の Chip Zone・Mech Semi-Dia）・コーニックと、面タイプのパラメータ（OpticStudio の Par 1〜8 と同じ番号。EVENASPH は r²〜r¹⁶ の係数、COORDBRK は偏心 X・Y・チルト X・Y・Z・順序、
+  半径・チップゾーン・機械半径（自動ならレンズの半径、自由曲面は自分の縁の半径。OpticStudio の Chip Zone・Mech Semi-Dia）・コーニックと、面タイプのパラメータ（OpticStudio の Par 1〜8 と同じ番号。EVENASPH は r²〜r¹⁶ の係数、COORDBRK は偏心 X・Y・チルト X・Y・Z・順序、
   TOROIDAL は回転半径と y² 〜の係数、PARAXIAL は焦点距離、JONESMAT は A〜D の実・虚、ODDASPHE は r¹〜r⁸ の係数、TILTSURF は X・Y の tan、
   IRREGULA は偏心 X・Y・チルト X・Y・Z 球面収差・非点収差・コマ収差・角度。SZERNSAG・FZERNSAG（Zernike）は r²〜r¹⁶ の係数・
   項の偏心 X・Y・正規化半径・係数 Z1〜Z37、BICONICXY（バイコーニック + XY 多項式）は x の向きの曲率半径・コーニック・正規化半径・

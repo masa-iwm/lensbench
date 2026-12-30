@@ -49,9 +49,11 @@ fn tsag(s: &System, j: usize, p: [f64; 3], tilt: [f64; 3], flat: bool) -> Result
     let mm = lensbench_core::math::mm;
     let m = mm(&mm(&rot(2, -tilt[2]), &rot(1, -tilt[1])), &rot(0, -tilt[0]));
     let d = [m[0][2], m[1][2], m[2][2]];
-    // 平らにする半径（玉の縁がクリア半径より外の面だけ、面の形はチップゾーンまで。OpticStudio 26.1 で実測）
-    let edge = if flat && s.lens_radius(j) > f.semi * (1.0 + 1e-12) {
-        s.flat_from(j)
+    // 平らにする半径（縁の高さの外に平らな輪かチップゾーンのある面だけ、面の形はチップゾーンまで。自由曲面は平らにならない。
+    // OpticStudio 26.1 で実測）
+    let edge = if flat && (f.chip_zone > 0.0 || s.mech_radius(j) > s.edge_radius(j) * (1.0 + 1e-12))
+    {
+        s.edge_radius(j)
     } else {
         f64::INFINITY
     };

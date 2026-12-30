@@ -1328,3 +1328,34 @@ fn glass_substitution_template() {
     assert!(d.glass_template.is_default() && d.import_notes.is_empty());
     assert!(!zmx_write::write(&d).unwrap().contains("GSTD"));
 }
+
+/// 自動の機械半径（OpticStudio が保存したファイルの `MEMA 値 0`）: 自由曲面は自分の縁、標準面・非球面は、ガラスでつながる面のうち
+/// 自由曲面を除いた面の最大。読んだ系の値と書き出しの行が元のファイルと合う
+#[test]
+fn automatic_mechanical_semi_diameters_match_opticstudio() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests");
+    let mema = |txt: &str| -> Vec<f64> {
+        txt.lines()
+            .filter_map(|l| l.trim().strip_prefix("MEMA "))
+            .map(|l| l.split(' ').next().unwrap().parse().unwrap())
+            .collect()
+    };
+    let opt = zmx::LoadOptions {
+        cfg: 1,
+        catalog_dirs: vec![root.join("glass")],
+        fixed_semi: true,
+        ..Default::default()
+    };
+    for name in ["A0", "E0", "Z0", "Z1", "Z3", "Z4", "G0", "G2"] {
+        let path = root.join(format!("refs/{name}/system.zmx"));
+        let want = mema(&lensbench_core::glass::read_text(&path).unwrap());
+        let s = zmx::load_with(&path, &opt).unwrap();
+        let got = mema(&zmx_write::write(&s).unwrap());
+        assert_eq!(want.len(), got.len(), "{name}");
+        for j in 1..s.image() {
+            for v in [got[j], s.mech_radius(j)] {
+                assert!((v - want[j]).abs() < 1e-12, "{name} {j}: {v} {}", want[j]);
+            }
+        }
+    }
+}

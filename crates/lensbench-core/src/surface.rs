@@ -530,6 +530,21 @@ impl Surface {
         }
     }
 
+    /// クリア半径の外に平らな輪を持てる面か（標準面・回転対称な非球面・Binary 2。複屈折の面は除く）。自由曲面などは自分の縁で
+    /// 終わり、機械半径を玉のほかの面にそろえない（OpticStudio と同じ。[`System::mech_radius`](crate::system::System::mech_radius)）
+    pub fn has_flat_rim(&self) -> bool {
+        self.bire.is_none()
+            && matches!(
+                self.typ(),
+                SurfType::Standard
+                    | SurfType::EvenAsph
+                    | SurfType::OddAsph
+                    | SurfType::Binary2
+                    | SurfType::Gradium
+                    | SurfType::Gradient5
+            )
+    }
+
     /// 鏡（材料が [`Material::Mirror`]）
     pub fn is_mirror(&self) -> bool {
         self.mat.is_mirror()
