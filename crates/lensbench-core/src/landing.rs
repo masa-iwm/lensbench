@@ -892,7 +892,7 @@ impl System {
                 notimpl!("landing derivatives of rays through a paraxial lens or user-defined surface (surface {j})");
             }
             if !d.ignore
-                && (matches!(d.action(), Action::Fresnel(_) | Action::Binary2(_))
+                && (matches!(d.action(), Action::Fresnel(_) | Action::Diffract(_))
                     || matches!(
                         d.typ(),
                         SurfType::Gradium | SurfType::Gradient9 | SurfType::Gradient5

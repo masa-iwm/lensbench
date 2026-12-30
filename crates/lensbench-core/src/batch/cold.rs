@@ -1065,45 +1065,32 @@ pub(super) fn fresnel_step<V: Lanes, const N: usize>(
     }
 }
 
-/// Binary 2・利用者定義の形の面の位相による回折
+/// 面の位相（Binary 1・2、回折格子、利用者定義の形の面）による回折
 #[inline(never)]
 #[allow(clippy::too_many_arguments)]
 pub(super) fn diffract_step<V: Lanes, const N: usize>(
     plan: &Plan,
     d: &Surface,
-    act: crate::action::Act,
     pl: &VL<V>,
     nv: &VL<V>,
     nn: &V,
     kl: &mut VL<V>,
     opl: &mut V,
     err: &mut V,
+    evan: &mut [bool; N],
     jf: f64,
     mut pe: Option<&mut PolSoa<V>>,
 ) {
-    let bin2 = match (act == crate::action::Act::Binary2).then(|| d.action()) {
-        Some(Action::Binary2(b)) => b,
-        _ => None,
-    };
-    // 利用者定義の形の面の位相（Binary 2 と同じ扱い）
-    let uph = match bin2 {
-        None if act == crate::action::Act::Bend => d.user_shape().filter(|u| u.has_phase()),
-        _ => None,
-    };
-    if bin2.is_none() && uph.is_none() {
+    let Some(phase) = d.diffraction() else {
         return;
-    }
+    };
     let sc = plan.lam * 1e-3 / (2.0 * std::f64::consts::PI);
     for i in 0..N {
         if err[i] != 0.0 {
             continue;
         }
         let (x, y) = (pl[0][i], pl[1][i]);
-        let (ph, gx, gy) = match (bin2, uph) {
-            (Some(b), _) => b.phase(x, y),
-            (None, Some(u)) => u.phase(x, y).unwrap_or((f64::NAN, 0.0, 0.0)),
-            (None, None) => unreachable!("one of them is given"),
-        };
+        let (ph, gx, gy) = phase.phase(x, y);
         opl[i] += sc * ph;
         let k1 = get(kl, i);
         match trace::diffract(k1, get(nv, i), nn[i], [sc * gx, sc * gy]) {
@@ -1114,7 +1101,10 @@ pub(super) fn diffract_step<V: Lanes, const N: usize>(
                 }
                 put(kl, i, k2);
             }
-            None => err[i] = jf,
+            None => {
+                err[i] = jf;
+                evan[i] = gx.is_finite() && gy.is_finite();
+            }
         }
     }
 }

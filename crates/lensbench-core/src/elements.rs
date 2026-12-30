@@ -103,15 +103,6 @@ impl Element {
                 _ if s.is_coord_break() => 0.0,
                 Action::Paraxial { f, .. } => 1.0 / f,
                 Action::User(u) => u.map_or(0.0, |u| u.instance().paraxial_power()),
-                // Binary 2 の位相の 2 次の項（系の近軸の追跡と同じ）: n′u′ に (λ/2π)·2·order·a₁/norm²·y を足す
-                Action::Binary2(Some(b)) => {
-                    let a = b.coef.first().copied().unwrap_or(0.0);
-                    let dphi = self.um.get(w).map_or(0.0, |um| {
-                        um * 1e-3 / (2.0 * std::f64::consts::PI) * b.order * 2.0 * a
-                            / (b.norm * b.norm)
-                    });
-                    (n1 - n0) * s.shape().paraxial_curv() - dphi
-                }
                 // Fresnel は屈折の面、ほかは形の近軸の曲率（系の近軸の追跡と同じ）
                 Action::Fresnel(b) => {
                     (n1 - n0)
@@ -120,6 +111,11 @@ impl Element {
                 }
                 _ => (n1 - n0) * s.shape().paraxial_curv(),
             };
+            // 面の位相の 2 次の項（系の近軸の追跡と同じ）: n′u′ に (λ/2π) ∂Φ/∂y を足す
+            let dphi = s.diffraction().zip(self.um.get(w)).map_or(0.0, |(d, um)| {
+                um * 1e-3 / (2.0 * std::f64::consts::PI) * d.paraxial(s.semi, false)
+            });
+            let p = p - dphi;
             m = mul(&[[1.0, 0.0], [-p, 1.0]], &m);
             // GRIN の媒質の中は分布の近軸の受け渡し（系の近軸の追跡と同じ。入口の屈折率は頂点の値）。
             // 受け渡しは (y, u) について線形なので、基底の 2 本から [y; n u] の行列を作る
@@ -237,8 +233,8 @@ pub fn split_any(s: &System) -> Vec<Element> {
 }
 
 /// 面を前後反転できるか（[`Surface::flip_z`] と [`Surface::mirror_x`] で形を y 軸のまわりに 180° 回せる種類: 理想レンズ・
-/// GRIN・Jones・座標ブレーク・利用者定義の面のほか全部）。Binary 2 の位相は ρ だけの関数で、薄い位相の板の遅れは光の向きに
-/// よらないので係数はそのまま。理想レンズは前後の媒質で屈折力が変わるので、玉の中にあれば反転しない（空気中の面の並びの
+/// GRIN・Jones・座標ブレーク・利用者定義の面のほか全部）。薄い位相の板の遅れは光の向きによらないので、
+/// 回折の面の位相は x の向きだけ裏返す（Binary 2・回折格子はそのまま）。理想レンズは前後の媒質で屈折力が変わるので、玉の中にあれば反転しない（空気中の面の並びの
 /// 復路では使える）
 pub fn reversible(s: &Surface) -> bool {
     use crate::surface::SurfType as T;
@@ -249,7 +245,9 @@ pub fn reversible(s: &Surface) -> bool {
             | T::OddAsph
             | T::Toroidal
             | T::Fresnel
+            | T::Binary1
             | T::Binary2
+            | T::Grating
             | T::ZernikeStd
             | T::ZernikeFringe
             | T::GridSag

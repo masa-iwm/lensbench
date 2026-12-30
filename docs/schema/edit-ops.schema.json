@@ -386,7 +386,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "面のデータを全部の項目で変える（serve の `surface_data` の data と同じ形、書いた項目だけ）。屈折率 n・絞り stop・\n鏡 mirror は変えない（材料・set_stop で）。面タイプの形のデータ zern・grid・bin2・cylf・grin、前後の傾き偏心\nbefore・after もここで",
+          "description": "面のデータを全部の項目で変える（serve の `surface_data` の data と同じ形、書いた項目だけ）。屈折率 n・絞り stop・\n鏡 mirror は変えない（材料・set_stop で）。面タイプの形のデータ zern・grid・bin1・bin2・grating・cylf・grin、前後の傾き偏心\nbefore・after もここで",
           "properties": {
             "data": {
               "additionalProperties": true,

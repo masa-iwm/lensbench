@@ -27,6 +27,7 @@ pub mod configs;
 pub mod conjugate;
 pub mod coord_return;
 pub mod density;
+pub mod diffract;
 pub mod dispersion;
 pub mod edit;
 pub mod elements;

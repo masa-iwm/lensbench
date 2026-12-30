@@ -338,7 +338,9 @@ pub(crate) fn write_as(s: &System, coat_file: &str) -> Result<String> {
             SurfType::GridSag => "GRID_SAG",
             SurfType::Fresnel => "FRESNELS",
             SurfType::CylFresnel => "CFRESNEL",
+            SurfType::Binary1 => "BINARY_1",
             SurfType::Binary2 => "BINARY_2",
+            SurfType::Grating => "DGRATING",
             SurfType::Gradium => "GRINSUR8",
             SurfType::Gradient9 => "GRINSUR9",
             SurfType::Gradient5 => "GRINSUR5",
@@ -477,6 +479,28 @@ pub(crate) fn write_as(s: &System, coat_file: &str) -> Result<String> {
                 for (i, a) in b.coef.iter().enumerate() {
                     w(&mut o, format!("  XDAT {} {} 0 0 1 0 0 \"\"", i + 3, f(*a)));
                 }
+            }
+            SurfType::Binary1 => {
+                // PARM 0 は回折次数、1〜8 は r^2〜r^16。XDAT 1 は項の数、2 は正規化半径、i+2 は位相の項 i（並びは Extended Polynomial と同じ）
+                let b = d.bin1();
+                w(
+                    &mut o,
+                    format!("  PARM 0 {}", f(b.map_or(1.0, |b| b.order))),
+                );
+                for (i, a) in d.asph().iter().enumerate() {
+                    w(&mut o, format!("  PARM {} {}", i + 1, f(*a)));
+                }
+                let (coef, norm) = b.map_or((&[][..], 1.0), |b| (b.poly.coef(), b.poly.norm()));
+                w(&mut o, format!("  XDAT 1 {} 0 0 1 0 0 \"\"", coef.len()));
+                w(&mut o, format!("  XDAT 2 {} 0 0 1 0 0 \"\"", f(norm)));
+                for (i, a) in coef.iter().enumerate() {
+                    w(&mut o, format!("  XDAT {} {} 0 0 1 0 0 \"\"", i + 3, f(*a)));
+                }
+            }
+            SurfType::Grating => {
+                let g = d.grating().unwrap_or_default();
+                w(&mut o, format!("  PARM 1 {}", f(per_um(g.lines_per_mm))));
+                w(&mut o, format!("  PARM 2 {}", f(g.order)));
             }
             SurfType::CylFresnel => {
                 // PARM 1〜8 は基板の y^2〜y^16。XDAT 1 は項の数、2・3 は屈折の面の曲率・円錐係数、k+3 は y^{2k} の係数
@@ -1353,4 +1377,13 @@ fn macro_name(s: &System, id: u16) -> &str {
 /// .zmx に書くガラスの名前: 名前@カタログ（[`lensbench_core::glass::qualified`]）は @ の前（カタログの中の名前）
 fn glass_name(m: &str) -> &str {
     lensbench_core::glass::base_name(m)
+}
+
+/// 溝の密度 [本/mm] を .zmx の 本/µm に。読むと（1000 倍すると）元の値に戻る隣の数を選ぶ
+fn per_um(lines_per_mm: f64) -> f64 {
+    let v = lines_per_mm / 1e3;
+    [v, v.next_up(), v.next_down()]
+        .into_iter()
+        .find(|v| v * 1e3 == lines_per_mm)
+        .unwrap_or(v)
 }

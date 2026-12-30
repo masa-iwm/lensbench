@@ -607,6 +607,23 @@ pub enum Action {
         #[serde(default, skip_serializing_if = "no")]
         mirror: bool,
     },
+    /// Binary 1: 位相 Φ = order · Σ a (x/N)^i (y/N)^j（形は偶数次非球面）
+    Binary1 {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        phase: Option<Binary1Phase>,
+        #[serde(default, skip_serializing_if = "no")]
+        mirror: bool,
+    },
+    /// 回折格子（形は標準面。溝は面の局所 x に平行）
+    Grating {
+        /// 溝の密度 [本/mm]（面が曲がっていても、頂点の接平面に投影した密度）
+        lines_per_mm: f64,
+        /// 回折次数（+1 は光線を +y へ曲げる）。省略は 1
+        #[serde(default = "first_order")]
+        order: f64,
+        #[serde(default, skip_serializing_if = "no")]
+        mirror: bool,
+    },
     /// Fresnel: 交点は頂点の平面、屈折は偶数次非球面（c・k・a）の傾きで
     Fresnel {
         #[serde(default, skip_serializing_if = "zero")]
@@ -637,6 +654,44 @@ pub enum Action {
         #[serde(default, skip_serializing_if = "no")]
         mirror: bool,
     },
+}
+
+/// Binary 1 の位相 Φ = order · Σ a (x/norm)^i (y/norm)^j
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Binary1Phase {
+    /// 回折次数。省略は 1
+    #[serde(default = "first_order")]
+    pub order: f64,
+    /// 正規化半径 [mm]
+    pub norm: f64,
+    /// 項 [i, j, a]: a (x/norm)^i (y/norm)^j（a は rad、i + j は 1〜20）
+    #[serde(default)]
+    pub terms: Vec<(u32, u32, f64)>,
+}
+
+impl From<&lensbench_core::diffract::Binary1> for Binary1Phase {
+    fn from(b: &lensbench_core::diffract::Binary1) -> Self {
+        Binary1Phase {
+            order: b.order,
+            norm: b.poly.norm(),
+            terms: b.poly.terms().collect(),
+        }
+    }
+}
+
+impl TryFrom<Binary1Phase> for lensbench_core::diffract::Binary1 {
+    type Error = String;
+    fn try_from(p: Binary1Phase) -> Result<Self, String> {
+        Ok(Self {
+            order: p.order,
+            poly: lensbench_core::biconic::XyPoly::from_terms(p.norm, &p.terms)?,
+        })
+    }
+}
+
+pub(crate) fn first_order() -> f64 {
+    1.0
 }
 
 fn identity() -> [f64; 8] {

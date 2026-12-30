@@ -295,6 +295,28 @@ pub(crate) fn surface_row(d: &Surface, float_stop: bool) -> Result<Row, String> 
                 mirror,
             })?,
         ),
+        SurfType::Binary1 => (
+            Some(Shape::EvenAsphere {
+                c,
+                k,
+                a: d.asph().to_vec(),
+            }),
+            own_action(Action::Binary1 {
+                phase: d.bin1().map(Into::into),
+                mirror,
+            })?,
+        ),
+        SurfType::Grating => {
+            let g = d.grating().unwrap_or_default();
+            (
+                conic(),
+                own_action(Action::Grating {
+                    lines_per_mm: g.lines_per_mm,
+                    order: g.order,
+                    mirror,
+                })?,
+            )
+        }
         SurfType::Fresnel => (
             None,
             own_action(Action::Fresnel {

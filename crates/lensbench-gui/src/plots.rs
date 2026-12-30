@@ -416,7 +416,7 @@ mod tests {
             serde_json::from_value(serde_json::json!({ "unit": unit, "spot": [{
                 "field": 2, "rms_centroid": 0.1, "rms_chief": 0.1, "geo": 0.1,
                 "centroid": [0.0, 0.0], "chief": [0.0, 0.0],
-                "rays": { "total": 1, "vignetted": 0, "missed": 0, "tir": 0, "aim_failed": 0 },
+                "rays": { "total": 1, "vignetted": 0, "missed": 0, "tir": 0, "evanescent": 0, "aim_failed": 0 },
                 "points": [{ "wave": 3, "points": [[0.5, -0.25]] }],
             }] }))
             .unwrap()
@@ -438,7 +438,7 @@ mod tests {
                 serde_json::json!({
                     "field": f, "rms_centroid": 0.0123 * k * f as f64, "rms_chief": 0.1, "geo": 0.1,
                     "centroid": [0.0, 0.0], "chief": [0.0, 0.0],
-                    "rays": { "total": 2, "vignetted": 0, "missed": 0, "tir": 0, "aim_failed": 0 },
+                    "rays": { "total": 2, "vignetted": 0, "missed": 0, "tir": 0, "evanescent": 0, "aim_failed": 0 },
                     "points": [{ "wave": 1, "points": [[0.01, 0.0], [-0.01, 0.0]] }],
                 })
             };

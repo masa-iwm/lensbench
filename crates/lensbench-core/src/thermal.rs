@@ -338,6 +338,7 @@ fn asph_exponent(t: SurfType, i: usize) -> Option<f64> {
     match t {
         // r^(2n) の係数
         SurfType::EvenAsph
+        | SurfType::Binary1
         | SurfType::Binary2
         | SurfType::Fresnel
         | SurfType::CylFresnel
@@ -368,6 +369,10 @@ fn unscaled(d: &Surface, j: usize) -> Option<String> {
         SurfType::Binary2 => {
             format!("surface {j}: the normalization radius of the binary 2 phase is not scaled")
         }
+        SurfType::Binary1 => {
+            format!("surface {j}: the normalization radius of the binary 1 phase is not scaled")
+        }
+        SurfType::Grating => format!("surface {j}: the groove density of the grating is not scaled"),
         SurfType::User | SurfType::UserShape => {
             format!("surface {j}: the parameters of the user-defined surface are not scaled")
         }

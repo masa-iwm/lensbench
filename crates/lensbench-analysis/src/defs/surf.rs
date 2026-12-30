@@ -224,15 +224,7 @@ impl Eval<'_> {
     /// 位相 [rad] と勾配（位相のない面は 0）
     fn phase_raw(&self, x: f64, y: f64) -> (f64, f64, f64) {
         let d = &self.s.surfaces[self.k];
-        if let Some(b) = d.bin2() {
-            return b.phase(x, y);
-        }
-        if let Some(u) = d.user_shape() {
-            if let Some(p) = u.phase(x, y) {
-                return p;
-            }
-        }
-        (0.0, 0.0, 0.0)
+        d.diffraction().map_or((0.0, 0.0, 0.0), |p| p.phase(x, y))
     }
 
     /// 引いた後の位相 [rad] と勾配
@@ -365,7 +357,7 @@ fn prepare<'a>(
         zern: [0.0; 4],
         semi,
     };
-    if phase && d.bin2().is_none() && !d.user_shape().is_some_and(|u| u.has_phase()) {
+    if phase && d.diffraction().is_none() {
         warn.push(format!("{} has no phase (the phase is 0)", s.surf_label(k)));
     }
     let sph = match p.remove {

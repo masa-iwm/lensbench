@@ -92,8 +92,9 @@ fn values_of(f: &str) -> [f64; 4] {
     let n = |v: &serde_json::Value| v.as_f64().unwrap_or(f64::NAN);
     // 光線は 1 本も抜けない
     let c = &r["rays"];
-    let lost = ["vignetted", "missed", "tir", "aim_failed"].map(|k| c[k].as_u64().unwrap());
-    assert_eq!(lost, [0; 4], "{f}: {c}");
+    let lost =
+        ["vignetted", "missed", "tir", "evanescent", "aim_failed"].map(|k| c[k].as_u64().unwrap());
+    assert_eq!(lost, [0; 5], "{f}: {c}");
     let w = json(&["wavefront", f, "--field", "3"]);
     let ri = json(&["relative-illumination", f, "--points", "3"]);
     [

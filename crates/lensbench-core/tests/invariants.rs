@@ -360,7 +360,7 @@ fn spot_ray_counts_add_up() {
         assert_eq!(c.ok, sp.x.len(), "{name}");
         assert_eq!(
             c.lost(),
-            c.vignetted + c.missed + c.tir + c.aim_failed,
+            c.vignetted + c.missed + c.tir + c.evanescent + c.aim_failed,
             "{name}"
         );
     }

@@ -106,7 +106,12 @@ fn acts(s: &System, edge: &[bool], j: usize) -> bool {
         || before.is_some_and(grin)
         || matches!(
             d.typ(),
-            SurfType::Paraxial | SurfType::Jones | SurfType::Binary2 | SurfType::User
+            SurfType::Paraxial
+                | SurfType::Jones
+                | SurfType::Binary1
+                | SurfType::Binary2
+                | SurfType::Grating
+                | SurfType::User
         )
         || !d.coat.is_empty()
         || d.retarder.is_some()

@@ -38,7 +38,7 @@
   これと 1% 程度違うシステムがある（付属のサンプルの Gradium のシステムで EFL 37.50 と 37.89）。実光線は面の形が同じなら一致する
 - GRIN（Gradium・Gradient 9・Gradient 5）の媒質の中は、1 歩の誤差が 1e-12 以下になるよう刻みを自動で変えて解く（`.zmx` の Δt は刻みの初めの値にだけ使う）。
   そのため媒質の中の追跡は 1 面が球面の数百倍かかる（媒質が長く屈折率の変化が大きいほど歩が増える）
-- 読まないもの: 非順次の部品（`NSOH`、非順次の物体には対応していないと断る）、Binary 2 のほかの回折の面・ホログラム・ユーザー定義（DLL）の面タイプ。
+- 読まないもの: 非順次の部品（`NSOH`、非順次の物体には対応していないと断る）、Binary 2・Binary 1・回折格子のほかの回折の面（楕円・トロイダルの回折格子、Binary 3・4 など）・ホログラム・ユーザー定義（DLL）の面タイプ。
   読む面タイプは下の「読む面タイプ」
 - 複屈折材の板（`BIRE__IN`・`BIRE_OUT`）は Mode 0〜3 を読む。Mode 1・3（異常光の道）の光路長は波数ベクトルから数える
   （OpticStudio は光線の長さあたり no で数えるので、光路長・OPD が違う。読込の注意に出す）。近軸の量（像の位置など）は常光で数える
@@ -99,6 +99,8 @@
 | `GRID_SAG` | Grid Sag |
 | `FRESNELS`・`CFRESNEL` | フレネル・円柱フレネル |
 | `BINARY_2` | Binary 2（回折の位相） |
+| `BINARY_1` | Binary 1（x・y の多項式の回折の位相、230 項まで）。Absolute の設定（PARM 9）が 0 でないものは読まない |
+| `DGRATING` | 回折格子（Diffraction Grating）。溝の密度の単位は .zmx が本/µm、プロジェクトファイルが本/mm |
 | `GRINSUR8`・`GRINSUR9`・`GRINSUR5` | Gradium・Gradient 9・Gradient 5（PARM 1〜8: Δt、n0、Nr2・Nr4、Nz1〜Nz4。分散は SGRIN.DAT の GLAS の名前の組。PARM 9・10 の X・Y Tangent が 0 でないものは読まない） |
 | `TILTSURF` | Tilted |
 | `IRREGULA` | Irregular |

@@ -599,7 +599,7 @@ impl System {
             if !d.ignore
                 && (matches!(
                     d.action(),
-                    crate::action::Action::Fresnel(_) | crate::action::Action::Binary2(_)
+                    crate::action::Action::Fresnel(_) | crate::action::Action::Diffract(_)
                 ) || matches!(
                     d.typ(),
                     SurfType::Gradium | SurfType::Gradient9 | SurfType::Gradient5

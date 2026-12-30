@@ -31,6 +31,10 @@ pub enum SurfType {
     CylFresnel,
     /// Binary Optic 2（BINARY_2）: 形は偶数次非球面、位相 [`Binary2`] で光路長と方向が変わる
     Binary2,
+    /// Binary Optic 1（BINARY_1）: 形は偶数次非球面、位相は x・y の多項式 [`crate::diffract::Binary1`]
+    Binary1,
+    /// 回折格子（DGRATING）: 形は標準面、溝は局所 x に平行 [`crate::diffract::Grating`]
+    Grating,
     /// Gradium（GRINSUR8）: 形は標準面、面の後ろは軸方向の屈折率分布 [`crate::grin`]
     Gradium,
     /// Gradient 9（GRINSUR9）: 形は標準面 + x tan α + y tan β、面の後ろは径方向の屈折率分布
@@ -530,7 +534,7 @@ impl Surface {
         }
     }
 
-    /// クリア半径の外に平らな輪を持てる面か（標準面・回転対称な非球面・Binary 2。複屈折の面は除く）。自由曲面などは自分の縁で
+    /// クリア半径の外に平らな輪を持てる面か（標準面・回転対称な非球面・Binary 1・2。複屈折の面は除く）。自由曲面・回折格子などは自分の縁で
     /// 終わり、機械半径を玉のほかの面にそろえない（OpticStudio と同じ。[`System::mech_radius`](crate::system::System::mech_radius)）
     pub fn has_flat_rim(&self) -> bool {
         self.bire.is_none()
@@ -539,6 +543,7 @@ impl Surface {
                 SurfType::Standard
                     | SurfType::EvenAsph
                     | SurfType::OddAsph
+                    | SurfType::Binary1
                     | SurfType::Binary2
                     | SurfType::Gradium
                     | SurfType::Gradient5

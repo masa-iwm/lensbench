@@ -810,3 +810,28 @@ fn block_names_follow_inserted_and_deleted_surfaces() {
         assert_eq!(t, u, "back {back}");
     }
 }
+
+/// 値が無いと書き出さない項目も、面の種類と一緒に書いて、その種類の面にできる
+#[test]
+fn surface_data_makes_surfaces_with_their_own_values() {
+    let poly = json!({"norm": 9.0, "terms": [[0, 1, 30.0]]});
+    for (typ, key, v) in [
+        ("Binary1", "bin1", json!({"order": 1.0, "poly": poly})),
+        (
+            "Grating",
+            "grating",
+            json!({"lines_per_mm": 600.0, "order": -1.0}),
+        ),
+        ("BiconicXy", "x", json!({"c": 0.01, "k": 0.5})),
+        ("BiconicXy", "xy", poly.clone()),
+    ] {
+        let mut s = a0();
+        edit_ops::apply_json(
+            &mut s,
+            &json!([{"op": "set_surface_data", "surface": 2, "data": {"typ": typ, key: v}}]),
+        )
+        .unwrap_or_else(|e| panic!("{key}: {e}"));
+        let d = edit_ops::surface_data(&s, 2).unwrap();
+        assert_eq!((&d["data"]["typ"], &d["data"][key]), (&json!(typ), &v));
+    }
+}

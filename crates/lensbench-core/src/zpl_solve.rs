@@ -249,6 +249,7 @@ impl<'a> SysHost<'a> {
         }
         self.raye = match r.status {
             RayStatus::Tir { surf } => -(surf as f64),
+            RayStatus::Evanescent { surf } => surf as f64,
             st => st.code() as f64,
         };
         self.rayv = r.vig as f64;

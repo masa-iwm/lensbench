@@ -628,7 +628,7 @@ impl<'a> Plan<'a> {
                         && (st.kind.act == Act::Jones || st.n_uniform.is_some_and(|(a, b)| a == b))
                         && !d.user_shape().is_some_and(|u| u.has_phase())
                 }
-                Act::Paraxial | Act::User | Act::Binary2 => false,
+                Act::Paraxial | Act::User | Act::Diffract => false,
             }
         })
     }

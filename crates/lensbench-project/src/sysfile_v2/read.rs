@@ -434,6 +434,30 @@ pub(crate) fn surface(r: Row) -> Result<Surface, String> {
             };
             is_mirror = mirror;
         }
+        Some(Action::Binary1 { phase, mirror }) => {
+            if !matches!(shape_typ, SurfType::Standard | SurfType::EvenAsph) || cyl {
+                return Err("Binary 1 takes an even asphere shape".into());
+            }
+            d.form = Form::Binary1 {
+                asph: d.asph().to_vec(),
+                bin1: phase.map(|p| p.try_into().map(Arc::new)).transpose()?,
+            };
+            is_mirror = mirror;
+        }
+        Some(Action::Grating {
+            lines_per_mm,
+            order,
+            mirror,
+        }) => {
+            standard("grating")?;
+            d.form = Form::Grating {
+                grating: lensbench_core::diffract::Grating {
+                    lines_per_mm,
+                    order,
+                },
+            };
+            is_mirror = mirror;
+        }
         Some(Action::Fresnel { c, k, a, mirror }) => {
             if shaped {
                 return Err(

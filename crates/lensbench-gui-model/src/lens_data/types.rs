@@ -25,6 +25,8 @@ pub const TYPE_NAMES: &[(&str, &str)] = &[
     ("FRESNELS", n_("Fresnel")),
     ("CFRESNEL", n_("Cylinder Fresnel")),
     ("BINARY_2", n_("Binary 2")),
+    ("BINARY_1", n_("Binary 1")),
+    ("DGRATING", n_("Diffraction grating")),
     ("GRINSUR8", n_("GRIN (Gradium)")),
     ("GRINSUR9", n_("GRIN (Gradient 9)")),
     ("GRINSUR5", n_("GRIN (Gradient 5)")),
@@ -57,9 +59,9 @@ const IRR_LABELS: [&str; 8] = [
 ];
 
 /// 種類の列で選べない面タイプ: 面の上書きに書けないか、形のデータをファイルから読むので、替えただけでは面にならない
-const NO_MAKE: [&str; 9] = [
-    "COORDBRK", "GRID_SAG", "FRESNELS", "CFRESNEL", "BINARY_2", "GRINSUR8", "GRINSUR9", "GRINSUR5",
-    "USER",
+const NO_MAKE: [&str; 11] = [
+    "COORDBRK", "GRID_SAG", "FRESNELS", "CFRESNEL", "BINARY_2", "BINARY_1", "DGRATING", "GRINSUR8",
+    "GRINSUR9", "GRINSUR5", "USER",
 ];
 
 /// 面の種類を typ に替えられない理由（替えられるなら None）
@@ -191,7 +193,9 @@ pub fn par_label(typ: &str, i: u8) -> Option<Cow<'static, str>> {
     }
     let i = i as usize;
     let l = match typ {
-        "EVENASPH" | "FRESNELS" | "CFRESNEL" | "BINARY_2" => ASPH_LABELS.get(i.checked_sub(1)?)?,
+        "EVENASPH" | "FRESNELS" | "CFRESNEL" | "BINARY_1" | "BINARY_2" => {
+            ASPH_LABELS.get(i.checked_sub(1)?)?
+        }
         "SZERNSAG" | "FZERNSAG" if i == usize::from(ZERN_NORM) => n_("Normalization radius"),
         "SZERNSAG" | "FZERNSAG" if i > 8 => ZERN_DEC.get(i - 9)?,
         "SZERNSAG" | "FZERNSAG" => ASPH_LABELS.get(i.checked_sub(1)?)?,

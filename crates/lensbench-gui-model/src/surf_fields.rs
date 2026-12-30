@@ -33,6 +33,8 @@ const TYP_NAMES: &[(&str, &str)] = &[
     ("Fresnel", "FRESNELS"),
     ("CylFresnel", "CFRESNEL"),
     ("Binary2", "BINARY_2"),
+    ("Binary1", "BINARY_1"),
+    ("Grating", "DGRATING"),
     ("OddAsph", "ODDASPHE"),
     ("TiltSurf", "TILTSURF"),
     ("Irregular", "IRREGULA"),
@@ -89,6 +91,8 @@ pub struct TextField {
 const JSON_ITEMS: &[(&str, &str, &[&str])] = &[
     ("grid", n_("Grid Sag grid"), &["GridSag"]),
     ("bin2", n_("Binary 2 phase"), &["Binary2"]),
+    ("bin1", n_("Binary 1 phase"), &["Binary1"]),
+    ("grating", n_("Diffraction grating"), &["Grating"]),
     ("cylf", "Cylinder Fresnel", &["CylFresnel"]),
     (
         "grin",

@@ -118,7 +118,7 @@ impl System {
                 Action::Jones(_) => n = self.n(j)[w],
                 Action::Refract
                 | Action::Reflect { .. }
-                | Action::Binary2(_)
+                | Action::Diffract(_)
                 | Action::Fresnel(_)
                 | Action::Birefringent(_) => {
                     // 形の近軸の曲率（トロイダル面は YZ 面の近軸。OpticStudio と同じ）。Fresnel の屈折は
@@ -136,28 +136,12 @@ impl System {
                                 d.shape().paraxial_curv()
                             }
                         });
-                    // Binary 2 の位相の 2 次の項: n′u′ に (λ/2π) ∂Φ/∂y を足す（λ はレンズの単位 mm）
-                    let dphi = match action {
-                        Action::Binary2(Some(b)) => {
-                            let a = b.coef.first().copied().unwrap_or(0.0);
-                            self.wave(w).mm() / (2.0 * std::f64::consts::PI) * b.order * 2.0 * a
-                                / (b.norm * b.norm)
-                                * yy
-                        }
-                        // 利用者定義の形の面の位相: 頂点での ∂²Φ/∂y²（Binary 2 の 2 order a / norm² に当たる）
-                        _ => match d.user_shape().filter(|u| u.has_phase()) {
-                            Some(u) => {
-                                let h = crate::usershape::paraxial_step(d.semi);
-                                let dd = if xs {
-                                    u.paraxial_dphi_x(h)
-                                } else {
-                                    u.paraxial_dphi(h)
-                                };
-                                self.wave(w).mm() / (2.0 * std::f64::consts::PI) * dd * yy
-                            }
-                            None => 0.0,
-                        },
-                    };
+                    // 面の位相の 2 次の項: n′u′ に (λ/2π) ∂Φ/∂y を足す（λ はレンズの単位 mm）
+                    let dphi = d.diffraction().map_or(0.0, |p| {
+                        self.wave(w).mm() / (2.0 * std::f64::consts::PI)
+                            * p.paraxial(d.semi, xs)
+                            * yy
+                    });
                     // 位相の勾配は面内の量で、進む向きによらず接線の n·k に足す（実光線の回折と同じ）
                     if d.is_mirror() {
                         uu += 2.0 * c * yy + dphi / n;
@@ -361,8 +345,7 @@ impl System {
             if d.shape().is_freeform() {
                 return false;
             }
-            // GRIN の公差の項・Gradient 9 の形の傾き
-            if d.grin().is_some_and(|g| !g.symmetric()) {
+            if d.asymmetric_medium_or_phase() {
                 return false;
             }
         }
@@ -380,10 +363,9 @@ impl System {
                     return f64::NAN;
                 };
                 let (p0, k0) = (r0.rays[0].xyz, r0.rays[0].lmn);
-                // GRIN の分布・形を傾けた面も同じ（G8B で OpticStudio と OPDC 5e-7 波）
+                // GRIN の分布・形を傾けた面（G8B で OpticStudio と OPDC 5e-7 波）と、回転対称でない回折の面も同じ
                 let free = self.surfaces.iter().any(|d| {
-                    !d.ignore
-                        && (d.shape().is_freeform() || d.grin().is_some_and(|g| !g.symmetric()))
+                    !d.ignore && (d.shape().is_freeform() || d.asymmetric_medium_or_phase())
                 });
                 let cross_z = |p1: V3, k1: V3| -> f64 {
                     if free {

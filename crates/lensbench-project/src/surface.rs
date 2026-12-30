@@ -312,6 +312,26 @@ pub enum SurfAction {
         #[serde(default, skip_serializing_if = "is_default")]
         mirror: bool,
     },
+    /// Binary 1 の位相（形は偶数次非球面）
+    Binary1 {
+        /// 位相の多項式（省略は回折しない）
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        phase: Option<sf::Binary1Phase>,
+        /// 反射してから働く
+        #[serde(default, skip_serializing_if = "is_default")]
+        mirror: bool,
+    },
+    /// 回折格子（形は標準面。溝は面の局所 x に平行）
+    Grating {
+        /// 溝の密度 [本/mm]（面が曲がっていても、頂点の接平面に投影した密度）
+        lines_per_mm: f64,
+        /// 回折次数（+1 は光線を +y へ曲げる）。省略は 1
+        #[serde(default = "sf::first_order")]
+        order: f64,
+        /// 反射の格子
+        #[serde(default, skip_serializing_if = "is_default")]
+        mirror: bool,
+    },
     /// Fresnel: 交点は頂点の平面、屈折は面の曲率・円錐係数・`asph` の傾きで
     Fresnel {
         /// 反射してから働く
@@ -799,6 +819,19 @@ impl SurfSpec {
                 phase: phase.clone(),
                 mirror: *mirror,
             }),
+            Some(SurfAction::Binary1 { phase, mirror }) => Some(sf::Action::Binary1 {
+                phase: phase.clone(),
+                mirror: *mirror,
+            }),
+            Some(SurfAction::Grating {
+                lines_per_mm,
+                order,
+                mirror,
+            }) => Some(sf::Action::Grating {
+                lines_per_mm: *lines_per_mm,
+                order: *order,
+                mirror: *mirror,
+            }),
             Some(SurfAction::Fresnel { mirror }) => Some(sf::Action::Fresnel {
                 c,
                 k,
@@ -1075,6 +1108,19 @@ impl SurfSpec {
             },
             sf::Action::Binary2 { phase, mirror } => SurfAction::Binary2 {
                 phase: phase.clone(),
+                mirror: *mirror,
+            },
+            sf::Action::Binary1 { phase, mirror } => SurfAction::Binary1 {
+                phase: phase.clone(),
+                mirror: *mirror,
+            },
+            sf::Action::Grating {
+                lines_per_mm,
+                order,
+                mirror,
+            } => SurfAction::Grating {
+                lines_per_mm: *lines_per_mm,
+                order: *order,
                 mirror: *mirror,
             },
             sf::Action::Fresnel { mirror, .. } => SurfAction::Fresnel { mirror: *mirror },

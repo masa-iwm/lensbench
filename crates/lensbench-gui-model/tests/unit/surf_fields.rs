@@ -30,6 +30,8 @@ fn every_table_type_has_a_surface_type() {
         "Fresnel",
         "CylFresnel",
         "Binary2",
+        "Binary1",
+        "Grating",
         "OddAsph",
         "TiltSurf",
         "Irregular",

@@ -18,7 +18,7 @@
 //! - `add_macro_solve` surface, macro（系のマクロの番号）, what（k・semi・mech・p1〜）: 円錐係数・半直径・機械半径・面タイプのパラメータを
 //!   ZPL マクロで解く ／ `remove_macro_solve` surface, what: そのマクロのソルブを外す（値は今のまま）
 //! - `set_surface_data` surface, data（面のデータを全部の項目で。[`surface_data`] と同じ形で、書いた項目だけ変える。
-//!   屈折率 n・絞り stop・鏡 mirror は変えない（材料・set_stop で）。面タイプの形のデータ zern・grid・bin2・cylf・grin、
+//!   屈折率 n・絞り stop・鏡 mirror は変えない（材料・set_stop で）。面タイプの形のデータ zern・grid・bin1・bin2・grating・cylf・grin、
 //!   面の前後の傾き偏心 before・after もここで）
 //! - `set_param` param, value（パラメータ名は set と同じ）
 //! - `set_system_data` data（系の設定の項目 [`SYSTEM_KEYS`] の書いた分だけ。形は [`system_data`] と同じ）
@@ -380,16 +380,32 @@ pub fn surface_data(s: &System, j: usize) -> lensbench_core::Result<Value> {
     Ok(serde_json::json!({ "data": v, "solves": sp["solves"], "pickups": sp["pickups"] }))
 }
 
+/// 値が無ければ面のデータに書き出さない項目（種類と一緒に足せる）。user・shape は利用者定義の面と形、density は半径の
+/// 光学濃度、x・xy はバイコーニックの x の向きの断面と多項式
+const OMITTED: [&str; 8] = [
+    "user",
+    "shape",
+    "semi_auto",
+    "bire",
+    "density",
+    "x",
+    "xy",
+    "bin1",
+];
+
+/// 回折の位相のデータの項目（中の order は実数の回折次数）
+const PHASES: [&str; 3] = ["bin1", "bin2", "grating"];
+
 /// JSON の整数を、面のデータの実数の所では実数にする（ciborium は整数から f64 を読まない）。今の値 tmpl の同じ所が
 /// 整数なら整数のまま、今の値が無い所（null から作る形のデータ）は名前で決める
-fn coerce(v: Value, tmpl: Option<&Value>, key: &str, in_bin2: bool) -> Value {
+fn coerce(v: Value, tmpl: Option<&Value>, key: &str, in_phase: bool) -> Value {
     match v {
         Value::Number(n) if n.is_i64() || n.is_u64() => {
             let int = match tmpl {
                 Some(Value::Number(t)) => !t.is_f64(),
                 _ => {
                     matches!(key, "nx" | "ny" | "cap" | "cb_order" | "opd_mode" | "mode")
-                        || (key == "order" && !in_bin2)
+                        || (key == "order" && !in_phase)
                 }
             };
             if int {
@@ -404,9 +420,13 @@ fn coerce(v: Value, tmpl: Option<&Value>, key: &str, in_bin2: bool) -> Value {
                 a.into_iter()
                     .enumerate()
                     .map(|(i, x)| {
+                        // 多項式の項 [i, j, a] の次数は整数
+                        if key == "terms" && i < 2 && x.is_u64() {
+                            return x;
+                        }
                         // 並びの要素は同じ型: 今の値の最初の要素を手本に
                         let ti = t.and_then(|t| t.get(i).or(t.first()));
-                        coerce(x, ti, key, in_bin2)
+                        coerce(x, ti, key, in_phase)
                     })
                     .collect(),
             )
@@ -415,7 +435,7 @@ fn coerce(v: Value, tmpl: Option<&Value>, key: &str, in_bin2: bool) -> Value {
             m.into_iter()
                 .map(|(k, x)| {
                     let t = tmpl.and_then(|t| t.get(&k));
-                    let b = in_bin2 || k == "bin2";
+                    let b = in_phase || PHASES.contains(&k.as_str());
                     let x = if k == "$f" { x } else { coerce(x, t, &k, b) };
                     (k, x)
                 })
@@ -468,14 +488,10 @@ pub(crate) fn surface_with_data(
             )
             .into());
         }
-        // user（利用者定義の面）・shape（利用者定義の形）・density（半径の光学濃度）と semi_auto は無ければ
-        // 書き出さないので、無くても足せる
-        if !o.contains_key(k)
-            && !["user", "shape", "semi_auto", "bire", "density"].contains(&k.as_str())
-        {
+        if !o.contains_key(k) && !OMITTED.contains(&k.as_str()) {
             return Err(format!("no surface item {k}").into());
         }
-        let x = coerce(x.clone(), o.get(k), k, k == "bin2");
+        let x = coerce(x.clone(), o.get(k), k, PHASES.contains(&k.as_str()));
         o.insert(k.clone(), x);
     }
     // 半径の値を書けば固定（semi_auto も書いたときはそちら）

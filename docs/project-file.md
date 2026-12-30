@@ -96,7 +96,14 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
 - 媒質: `medium` にガラスの名前（`"N-BK7"`）・屈折率の数（`1.5`）・モデルガラス `{"n": 1.6, "v": 40}`・GRIN `{"grin": {…}}`。省略は空気。
   数を文字列で書いたもの（`"1.5"`・`"1.6,40"`）と `"MIRROR"` はエラー（反射は次の `action`）
 - 働き: `action` に `"reflect"`（ミラー）・`{"paraxial": {"f": 50}}`・`{"jones": {"matrix": [8 つ]}}`・`{"polarizer": {…}}`・`{"waveplate": {…}}`・
-  `{"binary2": {…}}`・`{"fresnel": {}}`・`{"cylinder_fresnel": {…}}`・`{"birefringent_in": {…}}`・`"birefringent_out"` など。省略は屈折
+  `{"grating": {…}}`・`{"binary1": {…}}`・`{"binary2": {…}}`・`{"fresnel": {}}`・`{"cylinder_fresnel": {…}}`・`{"birefringent_in": {…}}`・`"birefringent_out"` など。省略は屈折
+- 回折格子: `{"grating": {"lines_per_mm": 600, "order": 1}}`。溝は面のローカル座標の x に平行で、間隔は y について一定（曲がった面では、頂点の接平面に
+  投影した間隔）。次数 `order` は省くと 1、0 は回折なし。正の次数は光を +y へ曲げる（透過でも反射でも）。溝の密度の負の値は、
+  次数の符号を変えるのと同じ。反射型は `"mirror": true` を足す。1 つの面で追うのは 1 つの次数だけで、回折効率は計算しない。伝わらない次数
+  （エバネッセント）の光線はその面で止まる。溝の向きを変えるには面を z まわりに回す（`before`・`after` の `tilt`）
+- Binary 1: `{"binary1": {"phase": {"order": 1, "norm": 10, "terms": [[0, 2, -500]]}}}`。位相は order × Σ a (x/N)^i (y/N)^j
+  （N は `norm` [mm]、項は `[i, j, a]`、a は rad、i + j は 1〜20）。形は偶数次非球面で、反射は `"mirror": true`。
+  1 次の項だけの Binary 1 は回折格子と同じ光線になる
 - 座標ブレーク: `"coordinate_break": {"decenter": [dx, dy], "tilt": [tx, ty, tz], "order": 1}`（形・媒質・働きは書かない）。面の前後のチルト偏心は
   `before`（同じ形）と `after`（同じ形か `"reverse"`＝前の変換を戻す）
 - クリア半径: `semi`・`mech` は数か `"auto"`。`semi` の省略は自動（光線から求める。座標ブレークの面は 0。システムファイルの面の行、書いていない物体面・像面も同じ）。`chip`（面取り）、`aperture`、`coating`（コーティングの名前）、`comment`、
@@ -635,7 +642,7 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
 
 ## 特別な面・ミラー・コーティング・マクロ
 
-- 標準でない面（Zernike Standard / Fringe Sag・Grid Sag・Irregular・Tilted・Binary 2・Cylinder Fresnel・理想レンズ・GRIN の媒質・無視する面など）も
+- 標準でない面（Zernike Standard / Fringe Sag・Grid Sag・Irregular・Tilted・Binary 2・Binary 1・回折格子・Cylinder Fresnel・理想レンズ・GRIN の媒質・無視する面など）も
   「面」の節の鍵で直接書く。レンズの最後の面の厚み・媒質は使わない（後ろの空気のブロック）。面の前後のチルト偏心（`before`・`after`）を書いた面を含むレンズは
   反転できず、面の並びは復路を通れない。座標ブレークの面（`coordinate_break`）もレンズの面に書け（開口（浮動の開口も）・`ignore` も書ける）、面の上書き・操作の面の番号では数えない。面の `ignore: true` はその面を無視する（OpticStudio の Ignore This Surface）。
   ミラーの `back` の復路は、面の並び・レンズの中の z 軸まわりの回転だけの座標ブレーク（逆の回転にする）と Jones 面・偏光子・波長板（行列を転置する。

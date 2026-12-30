@@ -334,7 +334,7 @@ fn works(d: &Surface) -> u8 {
         Action::Refract | Action::Reflect { .. } | Action::Birefringent(_) => 0,
         Action::Paraxial { .. } => 1,
         Action::Jones(_) => 2,
-        Action::Binary2(_) => 3,
+        Action::Diffract(_) => 3,
         Action::Fresnel(_) => 4,
         Action::User(_) => 5,
     }

@@ -220,6 +220,15 @@ impl Ctx<'_> {
                     })),
                 };
             }
+            SurfType::Binary1 => binary1_surface(s, d, p, k)?,
+            SurfType::Grating => {
+                // PARM 1 は溝の密度 [本/µm]、2 は回折次数
+                let grating = lensbench_core::diffract::Grating {
+                    lines_per_mm: p(1) * 1e3,
+                    order: p(2),
+                };
+                d.form = Form::Grating { grating };
+            }
             SurfType::Gradium | SurfType::Gradient9 | SurfType::Gradient5 => {
                 if mat.eq_ignore_ascii_case("MIRROR") {
                     notimpl!("surface {k}: mirror on a GRIN surface");
@@ -286,7 +295,9 @@ impl Ctx<'_> {
             SurfType::Standard
                 | SurfType::Fresnel
                 | SurfType::CylFresnel
+                | SurfType::Binary1
                 | SurfType::Binary2
+                | SurfType::Grating
                 | SurfType::EvenAsph
                 | SurfType::Jones
                 | SurfType::Toroidal
@@ -437,6 +448,33 @@ fn biconic_surface(s: &RawSurf, d: &mut Surface, p: &dyn Fn(i64) -> f64, k: usiz
     Ok(())
 }
 
+/// Binary 1（BINARY_1）: PARM 0 は回折次数、1〜8 は r²〜r¹⁶ の係数（ほかの係数と同じ所で読む）。XDAT 1 は項の数、2 は正規化半径、
+/// 2 + i は位相の項 i の係数 [rad]（並びは Extended Polynomial と同じ）
+fn binary1_surface(s: &RawSurf, d: &mut Surface, p: &dyn Fn(i64) -> f64, k: usize) -> Result<()> {
+    use lensbench_core::biconic::{XyPoly, MAX_TERMS};
+    if p(9) != 0.0 {
+        notimpl!("surface {k}: the Absolute setting of a Binary 1 surface");
+    }
+    let x = |i: i64, v: f64| s.xdat.get(&i).copied().unwrap_or(v);
+    let nt = x(1, 0.0);
+    if !(0.0..=MAX_TERMS as f64).contains(&nt) || nt.fract() != 0.0 {
+        invalid!("surface {k}: {nt} Binary 1 terms");
+    }
+    let coef = (0..nt as i64).map(|i| x(i + 3, 0.0)).collect();
+    let bin1 = match XyPoly::new(x(2, 1.0), coef) {
+        Ok(poly) => Some(Arc::new(lensbench_core::diffract::Binary1 {
+            order: p(0),
+            poly,
+        })),
+        Err(e) => invalid!("surface {k}: {e}"),
+    };
+    d.form = Form::Binary1 {
+        asph: Vec::new(),
+        bin1,
+    };
+    Ok(())
+}
+
 /// .zmx の面タイプの名前から面タイプ
 fn surf_type(name: &str, k: usize) -> Result<SurfType> {
     Ok(match name {
@@ -452,7 +490,9 @@ fn surf_type(name: &str, k: usize) -> Result<SurfType> {
         "GRID_SAG" => SurfType::GridSag,
         "FRESNELS" => SurfType::Fresnel,
         "CFRESNEL" => SurfType::CylFresnel,
+        "BINARY_1" => SurfType::Binary1,
         "BINARY_2" => SurfType::Binary2,
+        "DGRATING" => SurfType::Grating,
         "GRINSUR8" => SurfType::Gradium,
         "GRINSUR9" => SurfType::Gradient9,
         "GRINSUR5" => SurfType::Gradient5,

@@ -1,6 +1,7 @@
 //! 図面に書く面の形: 式・係数・表の選び方。図面の数字だけから面を作り直せるよう、形に効く値を全部並べる
 //! （書けない値のある種類は [`ShapeSpec::partial`]）
 
+use lensbench_core::diffract::Diffraction;
 use lensbench_core::edit::surf_type_name;
 use lensbench_core::freeform::{zern_nm, ZernSag};
 use lensbench_core::i18n::tr;
@@ -16,7 +17,7 @@ pub(super) enum SagRows {
     Radial,
     /// x・y の断面（signed は負の側も。向きで矢高の違う面）
     Sections { signed: bool },
-    /// 書かない（形は頂点の平面）
+    /// 書かない（形は頂点の平面か、R だけの球面）
     None,
 }
 
@@ -106,9 +107,33 @@ fn zernike(z: &ZernSag, lines: &mut Vec<String>, terms: &mut Vec<[String; 2]>) {
     }
 }
 
+/// 回折の面の位相の式と値（溝・項の無い面は None）
+fn phase(d: &Surface) -> Option<(&'static str, Vec<[String; 2]>)> {
+    Some(match d.diffraction()? {
+        Diffraction::Grating(g) if g.lines_per_mm != 0.0 => (
+            "Φ = 2π M T y [rad]",
+            vec![term("M", g.order), term("T [1/mm]", g.lines_per_mm)],
+        ),
+        Diffraction::Binary2(p) if p.coef.iter().any(|&v| v != 0.0) => {
+            let mut v = vec![term("M", p.order), term("N", p.norm)];
+            series(&mut v, "P", 1, &p.coef);
+            ("Φ = M Σ P_i (h/N)^2i [rad]", v)
+        }
+        Diffraction::Binary1(p) if p.poly.coef().iter().any(|&v| v != 0.0) => {
+            let mut v = vec![term("M", p.order), term("N", p.poly.norm())];
+            v.extend((p.poly.terms()).map(|(i, j, a)| term(format!("P{i},{j}"), a)));
+            ("Φ = M Σ P_i,j (x/N)^i (y/N)^j [rad]", v)
+        }
+        Diffraction::Grating(_) | Diffraction::Binary2(_) | Diffraction::Binary1(_) => return None,
+        // 位相は設定のファイルの中で、形と一緒に「図面だけでは決まらない」と書く
+        Diffraction::User(_) => return None,
+    })
+}
+
 /// 要素の no 番目の面 d の形の書き方。球面・平面（R だけで決まる面）は None
 pub(super) fn shape_spec(d: &Surface, no: usize) -> Option<ShapeSpec> {
     let shape = d.shape();
+    let phase = phase(d);
     let mut partial = false;
     let mut rows = SagRows::Sections { signed: true };
     let mut lines = Vec::new();
@@ -120,27 +145,24 @@ pub(super) fn shape_spec(d: &Surface, no: usize) -> Option<ShapeSpec> {
             k,
             tan: [0.0, 0.0],
         } => {
-            if c == 0.0 || k == 0.0 {
+            let sphere = c == 0.0 || k == 0.0;
+            if sphere && phase.is_none() {
                 return None;
             }
-            rows = SagRows::Radial;
+            rows = match sphere {
+                true => SagRows::None,
+                false => SagRows::Radial,
+            };
             lines.push(format!("z = {CONIC}"));
             terms = base_terms(Base { c, k, a: &[] });
         }
         Shape::EvenAsphere(b) => {
-            let phase = d.bin2().filter(|p| p.coef.iter().any(|&v| v != 0.0));
             if !b.has_terms() && (b.c == 0.0 || b.k == 0.0) && phase.is_none() {
                 return None;
             }
             rows = SagRows::Radial;
             lines.push(format!("z = {CONIC}{EVEN}"));
             terms = base_terms(b);
-            if let Some(p) = phase {
-                lines.push("Φ = M Σ P_i (h/N)^2i [rad]".into());
-                terms.push(term("M", p.order));
-                terms.push(term("N", p.norm));
-                series(&mut terms, "P", 1, &p.coef);
-            }
         }
         Shape::OddAsphere { c, k, b } => {
             if b.iter().all(|&v| v == 0.0) && (c == 0.0 || k == 0.0) {
@@ -278,6 +300,10 @@ pub(super) fn shape_spec(d: &Surface, no: usize) -> Option<ShapeSpec> {
                 _ => partial = true,
             }
         }
+    }
+    if let Some((line, v)) = phase {
+        lines.push(line.into());
+        terms.extend(v);
     }
     if partial {
         lines.push(tr("The data here don't give the whole shape."));

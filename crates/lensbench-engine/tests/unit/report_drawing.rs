@@ -592,3 +592,60 @@ fn a_wedge_is_refused() {
         assert!(notes[0].contains("not drawn (surfaces 1–2)"), "{notes:?}");
     }
 }
+
+/// 回折の面の位相を図面に書く。同じ位相の Binary 1 と Binary 2 は同じ値になり、溝の無い面は書かない
+#[test]
+fn phases_of_diffractive_surfaces_are_written() {
+    use lensbench_core::biconic::XyPoly;
+    use lensbench_core::diffract::{Binary1, Grating};
+    use lensbench_core::surface::{Binary2, SurfType};
+    let sheet = |set: &dyn Fn(&mut lensbench_core::surface::Surface)| {
+        let mut s = a0();
+        s.edit(|p| {
+            set(&mut p.surfaces[1]);
+            Ok(())
+        })
+        .unwrap();
+        let (v, notes) = drawings(&s, &[], &DrawingOptions::default()).unwrap();
+        assert!(notes.is_empty(), "{notes:?}");
+        v[0].sheets.concat()
+    };
+    let has = |t: &str, want: &[&str]| {
+        for w in want {
+            assert!(t.contains(&format!(">{w}<")), "{w}");
+        }
+    };
+    let grating = |lines: f64| {
+        sheet(&|d| {
+            d.set_type(SurfType::Grating);
+            *d.grating_mut().unwrap() = Grating {
+                lines_per_mm: lines,
+                order: -1.0,
+            };
+        })
+    };
+    let t = grating(20.5);
+    has(&t, &["Φ = 2π M T y [rad]", "T [1/mm]", "20.5", "M", "-1"]);
+    assert!(t.contains("DGRATING") && t.contains("see the shape"));
+    assert!(!grating(0.0).contains("DGRATING"));
+    let t = sheet(&|d| {
+        d.set_type(SurfType::Binary1);
+        let poly = XyPoly::from_terms(9.0, &[(0, 1, 31.0), (2, 0, -40.0)]).unwrap();
+        *d.bin1_mut().unwrap() = Some(Binary1 { order: 2.0, poly }.into());
+    });
+    has(&t, &["N", "9", "P0,1", "31", "P2,0", "-40"]);
+    assert!(t.contains("BINARY_1") && t.contains("ASPH"));
+    let t = sheet(&|d| {
+        d.set_type(SurfType::Binary2);
+        let coef = vec![-40.0];
+        *d.bin2_mut().unwrap() = Some(
+            Binary2 {
+                order: 2.0,
+                norm: 9.0,
+                coef,
+            }
+            .into(),
+        );
+    });
+    has(&t, &["N", "9", "P1", "-40"]);
+}

@@ -28,6 +28,8 @@ pub enum RayStatus {
     Missed { surf: usize },
     /// 面 surf で全反射した
     Tir { surf: usize },
+    /// 面 surf の回折次数が伝わらない（回折の後の向きが無い）
+    Evanescent { surf: usize },
     /// 光線のエイミング（瞳座標・絞りの点を通る光線の解き）に失敗した。stop は絞りの面
     AimFailed { stop: usize },
 }
@@ -43,7 +45,9 @@ impl RayStatus {
     pub fn surf(self) -> Option<usize> {
         match self {
             RayStatus::Ok => None,
-            RayStatus::Missed { surf } | RayStatus::Tir { surf } => Some(surf),
+            RayStatus::Missed { surf }
+            | RayStatus::Tir { surf }
+            | RayStatus::Evanescent { surf } => Some(surf),
             RayStatus::AimFailed { stop } => Some(stop),
         }
     }
@@ -58,15 +62,17 @@ impl RayStatus {
             RayStatus::Ok => "ok",
             RayStatus::Missed { .. } => "missed",
             RayStatus::Tir { .. } => "total reflection",
+            RayStatus::Evanescent { .. } => "evanescent diffraction order",
             RayStatus::AimFailed { .. } => "ray aiming failed",
         }
     }
-    /// 理由の名前（"ok"・"missed"・"tir"・"aim_failed"）
+    /// 理由の名前（"ok"・"missed"・"tir"・"evanescent"・"aim_failed"）
     pub fn name(self) -> &'static str {
         match self {
             RayStatus::Ok => "ok",
             RayStatus::Missed { .. } => "missed",
             RayStatus::Tir { .. } => "tir",
+            RayStatus::Evanescent { .. } => "evanescent",
             RayStatus::AimFailed { .. } => "aim_failed",
         }
     }
@@ -86,6 +92,8 @@ pub struct RayCounts {
     pub missed: usize,
     /// 全反射した本数（[`RayStatus::Tir`]）
     pub tir: usize,
+    /// 回折次数が伝わらなかった本数（[`RayStatus::Evanescent`]）
+    pub evanescent: usize,
     /// エイミングに失敗した本数（[`RayStatus::AimFailed`]）
     pub aim_failed: usize,
 }
@@ -99,6 +107,7 @@ impl RayCounts {
             RayStatus::Ok => self.vignetted += 1,
             RayStatus::Missed { .. } => self.missed += 1,
             RayStatus::Tir { .. } => self.tir += 1,
+            RayStatus::Evanescent { .. } => self.evanescent += 1,
             RayStatus::AimFailed { .. } => self.aim_failed += 1,
         }
     }
@@ -110,6 +119,7 @@ impl RayCounts {
         self.vignetted += o.vignetted;
         self.missed += o.missed;
         self.tir += o.tir;
+        self.evanescent += o.evanescent;
         self.aim_failed += o.aim_failed;
     }
 

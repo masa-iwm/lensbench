@@ -22,6 +22,7 @@ mod extended_asphere;
 mod fermat;
 mod fiber;
 mod freeform;
+mod grating;
 mod grin;
 mod import;
 mod invariants;

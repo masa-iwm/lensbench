@@ -382,6 +382,7 @@ Tilt/decenter after	後のチルト・偏心
 Zernike terms	Zernike の項
 Grid Sag grid	Grid Sag のグリッド
 Binary 2 phase	Binary 2 の位相
+Binary 1 phase	Binary 1 の位相
 Cylinder Fresnel	円柱フレネル
 Gradient index (GRIN)	屈折率分布（GRIN）
 User-defined surface	ユーザー定義の面
@@ -1272,6 +1273,8 @@ C im	C 虚
 D re	D 実
 D im	D 虚
 Binary 2	Binary 2
+Binary 1	Binary 1
+Diffraction grating	回折格子
 GRIN (Gradient 9)	GRIN（Gradient 9）
 GRIN (Gradient 5)	GRIN（Gradient 5）
 GRIN (Gradium)	GRIN（Gradium）
@@ -3674,6 +3677,7 @@ Sampling	サンプリング
 Shape	形
 Spherical aberration	球面収差
 Total internal reflection	全反射
+Evanescent order	エバネッセントの次数
 Transverse aberration	横収差
 Unvignetted fraction	ケラレない割合
 Input waist radius	入射ウエストの半径

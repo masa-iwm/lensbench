@@ -77,7 +77,12 @@ pub(super) fn to_mm(raw: &Raw, unit: &str, ncfg: i64) -> Result<Raw> {
                 .filter(|x| *x.0 >= 2)
                 .for_each(|x| len(x.1));
         }
-        if (!extended && !sf.xdat.is_empty()) || sf.gdat.is_some() {
+        // Binary 1・2: 正規化半径だけが長さ（係数は rad）
+        let binary = matches!(typ.as_str(), "BINARY_1" | "BINARY_2");
+        if let Some(norm) = sf.xdat.get_mut(&2).filter(|_| binary) {
+            len(norm);
+        }
+        if (!extended && !binary && !sf.xdat.is_empty()) || sf.gdat.is_some() {
             notimpl!("surface {k}: extra data in lens unit {unit}");
         }
         if sf.ppar.values().any(|p| p.2 != 0.0) {
@@ -320,13 +325,17 @@ fn parm_scale(typ: &str, i: i64, f: f64) -> Result<f64> {
     Ok(match typ {
         // 拡張データ（13 は項の数、14 は正規化半径、15 からは係数 [長さ]）
         "XPOLYNOM" | "XASPHERE" | "XOSPHERE" if i > 13 => f,
-        "STANDARD" | "TILTSURF" | "XPOLYNOM" => 1.0,
+        // Binary 1・2 の拡張データ（14 は正規化半径、係数は rad）と次数
+        "BINARY_1" | "BINARY_2" if i == 14 => f,
+        "BINARY_1" | "BINARY_2" if i == 0 || i > 8 => 1.0,
+        // 回折格子の溝の密度はレンズ単位によらず 本/µm
+        "STANDARD" | "TILTSURF" | "XPOLYNOM" | "DGRATING" => 1.0,
         // x の向きの半径（1）は長さ、円錐係数（2）はそのまま
         "BICONICX" if i == 1 => f,
         "BICONICX" => 1.0,
         t if super::surfaces::is_extended(t) => 1.0,
         // r^{2i} の係数: [長さ]^{1−2i}
-        "EVENASPH" => lensbench_core::jet::powi(f, 1 - 2 * n),
+        "EVENASPH" | "BINARY_1" | "BINARY_2" => lensbench_core::jet::powi(f, 1 - 2 * n),
         // r^i の係数: [長さ]^{1−i}
         "ODDASPHE" => lensbench_core::jet::powi(f, 1 - n),
         // 偏心 x・y（1・2）と Zs・Za・Zc（5〜7）は長さ、傾き（3・4）・角度（8）はそのまま

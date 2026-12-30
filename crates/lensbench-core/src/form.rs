@@ -8,6 +8,7 @@
 //! 種類だけを比べるときは [`crate::Surface::typ`]（[`SurfType`]）
 
 use crate::biconic::{XSection, XyPoly};
+use crate::diffract::{Binary1, Grating};
 use crate::freeform::{GridSag, ZernSag};
 use crate::grin::Grin;
 use crate::surface::{Binary2, CylFresnel, SurfType, Surface};
@@ -67,6 +68,13 @@ pub enum Form {
         asph: Vec<f64>,
         bin2: Option<Arc<Binary2>>,
     },
+    /// Binary 1: 形の偶数次非球面の係数と位相（無ければ回折しない）
+    Binary1 {
+        asph: Vec<f64>,
+        bin1: Option<Arc<Binary1>>,
+    },
+    /// 回折格子: 溝の密度と次数
+    Grating { grating: Grating },
     /// Gradium: 面の後ろの屈折率分布（`n` は頂点の屈折率）
     Gradium { grin: Option<Arc<Grin>> },
     /// Gradient 9: 面の後ろの屈折率分布
@@ -134,6 +142,13 @@ impl Form {
                 asph: Vec::new(),
                 bin2: None,
             },
+            SurfType::Binary1 => Form::Binary1 {
+                asph: Vec::new(),
+                bin1: None,
+            },
+            SurfType::Grating => Form::Grating {
+                grating: Grating::default(),
+            },
             SurfType::Gradium => Form::Gradium { grin: None },
             SurfType::Gradient9 => Form::Gradient9 { grin: None },
             SurfType::Gradient5 => Form::Gradient5 { grin: None },
@@ -161,6 +176,8 @@ impl Form {
             Form::Fresnel { .. } => SurfType::Fresnel,
             Form::CylFresnel { .. } => SurfType::CylFresnel,
             Form::Binary2 { .. } => SurfType::Binary2,
+            Form::Binary1 { .. } => SurfType::Binary1,
+            Form::Grating { .. } => SurfType::Grating,
             Form::Gradium { .. } => SurfType::Gradium,
             Form::Gradient9 { .. } => SurfType::Gradient9,
             Form::Gradient5 { .. } => SurfType::Gradient5,
@@ -273,6 +290,22 @@ impl Surface {
     pub fn bin2(&self) -> Option<&Binary2> {
         match &self.form {
             Form::Binary2 { bin2, .. } => bin2.as_deref(),
+            _ => None,
+        }
+    }
+
+    /// Binary 1 の位相
+    pub fn bin1(&self) -> Option<&Binary1> {
+        match &self.form {
+            Form::Binary1 { bin1, .. } => bin1.as_deref(),
+            _ => None,
+        }
+    }
+
+    /// 回折格子の溝
+    pub fn grating(&self) -> Option<Grating> {
+        match self.form {
+            Form::Grating { grating } => Some(grating),
             _ => None,
         }
     }
@@ -439,6 +472,22 @@ impl Surface {
         }
     }
 
+    /// Binary 1 の位相の置き場（Binary 1 だけ）
+    pub fn bin1_mut(&mut self) -> Option<&mut Option<Arc<Binary1>>> {
+        match &mut self.form {
+            Form::Binary1 { bin1, .. } => Some(bin1),
+            _ => None,
+        }
+    }
+
+    /// 回折格子の溝の置き場（回折格子だけ）
+    pub fn grating_mut(&mut self) -> Option<&mut Grating> {
+        match &mut self.form {
+            Form::Grating { grating } => Some(grating),
+            _ => None,
+        }
+    }
+
     /// Cylinder Fresnel の屈折の面の置き場（Cylinder Fresnel だけ）
     pub fn cylf_mut(&mut self) -> Option<&mut Option<Arc<CylFresnel>>> {
         match &mut self.form {
@@ -473,7 +522,7 @@ impl Surface {
         }
     }
 
-    /// 非球面の係数の並び（偶数次非球面・トロイダル・Zernike・Grid Sag・Fresnel・Cylinder Fresnel・Binary 2 は
+    /// 非球面の係数の並び（偶数次非球面・トロイダル・Zernike・Grid Sag・Fresnel・Cylinder Fresnel・Binary 1・Binary 2 は
     /// 偶数次の係数、Odd Asphere は β、Tilted は [tan α, tan β]、Irregular はその 8 つの値。ほかの種類は空）
     pub fn asph(&self) -> &[f64] {
         match &self.form {
@@ -485,6 +534,7 @@ impl Surface {
             | Form::Fresnel { asph }
             | Form::CylFresnel { asph, .. }
             | Form::Binary2 { asph, .. }
+            | Form::Binary1 { asph, .. }
             | Form::OddAsph { asph } => asph,
             Form::TiltSurf { tan } => tan,
             Form::Irregular { p } => p,
@@ -503,6 +553,7 @@ impl Surface {
             | Form::Fresnel { asph }
             | Form::CylFresnel { asph, .. }
             | Form::Binary2 { asph, .. }
+            | Form::Binary1 { asph, .. }
             | Form::OddAsph { asph } => Some(asph),
             _ => None,
         }
@@ -512,7 +563,7 @@ impl Surface {
     /// 格子・Tilted の傾き・Cylinder Fresnel の屈折の面の符号を変える。Irregular は傾きと Zs・Za・Zc の符号を変え、
     /// 偏心と項の角度はそのまま（P = d + Rx(tx) Ry(ty) Q を z について映すと Rx・Ry の角度の符号が変わる）。
     /// 鏡の後の座標で面を書くときと、面の並びの復路に使う。面の後の媒質も裏返す（GRIN の分布、複屈折材の結晶軸の
-    /// z 成分）。Binary 2 の位相・理想レンズ・Jones の行列は面内の量なので変えない。利用者定義の面はモデルの
+    /// z 成分）。回折の面の位相（Binary 1・2、回折格子）・理想レンズ・Jones の行列は面内の量なので変えない。利用者定義の面はモデルの
     /// [`crate::usersurf::SurfaceModel::flip`] で裏返し、対応しないモデルなら誤り（面は変えない）
     pub fn flip_z(&mut self) -> crate::Result<()> {
         if let Form::User { user: Some(u) } = &self.form {
@@ -638,6 +689,7 @@ impl Surface {
             Form::TiltSurf { tan } => tan[0] = -tan[0],
             Form::UserShape { shape: Some(u) } => u.mirror_x = !u.mirror_x,
             Form::BiconicXy { xy: Some(p), .. } => Arc::make_mut(p).mirror_x(),
+            Form::Binary1 { bin1: Some(b), .. } => Arc::make_mut(b).poly.mirror_x(),
             Form::Irregular { p } => {
                 p[0] = -p[0];
                 p[3] = -p[3];
@@ -664,6 +716,11 @@ impl Surface {
                 let k = i - asph_parm_base(t).unwrap_or(1);
                 Some(d.asph().get(k).copied().unwrap_or(0.0))
             }
+            // 回折の面の次数（Binary 1・2 は PARM 0、回折格子は PARM 2）と、溝の密度 [本/µm]（OpticStudio の単位）
+            SurfType::Binary2 if i == 0 => d.bin2().map(|b| b.order),
+            SurfType::Binary1 if i == 0 => d.bin1().map(|b| b.order),
+            SurfType::Grating if i == 1 => d.grating().map(|g| g.lines_per_mm * 1e-3),
+            SurfType::Grating if i == 2 => d.grating().map(|g| g.order),
             SurfType::CoordBrk if (1..=5).contains(&i) => Some(d.cb()[i - 1]),
             SurfType::CoordBrk if i == 6 => Some(d.cb_order() as f64),
             SurfType::Paraxial if i == 1 => Some(d.focal()),
@@ -714,6 +771,10 @@ impl Surface {
                 x.get_or_insert(y).c = if v == 0.0 { 0.0 } else { 1.0 / v };
             }
             (Form::BiconicXy { x, .. }, 2) => x.get_or_insert(y).k = v,
+            (Form::Binary2 { bin2: Some(b), .. }, 0) => Arc::make_mut(b).order = v,
+            (Form::Binary1 { bin1: Some(b), .. }, 0) => Arc::make_mut(b).order = v,
+            (Form::Grating { grating }, 1) => grating.lines_per_mm = v * 1e3,
+            (Form::Grating { grating }, 2) => grating.order = v,
             (Form::CoordBrk { cb, .. }, 1..=5) => cb[i - 1] = v,
             (Form::CoordBrk { order, .. }, 6) => *order = v as u8,
             (Form::Paraxial { focal, .. }, 1) => *focal = v,
@@ -798,6 +859,10 @@ struct FormFlat {
     grid: Option<Arc<GridSag>>,
     grid_file: String,
     bin2: Option<Arc<Binary2>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    bin1: Option<Arc<Binary1>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    grating: Option<Grating>,
     cylf: Option<Arc<CylFresnel>>,
     grin: Option<Arc<Grin>>,
     cb: [f64; 5],
@@ -830,6 +895,8 @@ impl From<Form> for FormFlat {
             grid: s.grid_mut().and_then(|g| g.take()),
             grid_file: s.grid_file().to_string(),
             bin2: s.bin2_mut().and_then(|b| b.take()),
+            bin1: s.bin1_mut().and_then(|b| b.take()),
+            grating: s.grating(),
             cylf: s.cylf_mut().and_then(|c| c.take()),
             grin: s.grin_mut().and_then(|g| g.take()),
             cb: s.cb(),
@@ -872,6 +939,12 @@ impl TryFrom<FormFlat> for Form {
         put!("zern", s.zern_mut(), v.zern, None);
         put!("grid", s.grid_mut(), v.grid, None);
         put!("bin2", s.bin2_mut(), v.bin2, None);
+        put!("bin1", s.bin1_mut(), v.bin1, None);
+        match (s.grating_mut(), v.grating) {
+            (Some(g), Some(x)) => *g = x,
+            (None, Some(_)) => unused.push("grating"),
+            _ => {}
+        }
         put!("cylf", s.cylf_mut(), v.cylf, None);
         put!("grin", s.grin_mut(), v.grin, None);
         put!("jones", s.jones_mut(), v.jones, JONES_IDENTITY);
@@ -930,9 +1003,11 @@ impl schemars::JsonSchema for Form {
 /// トロイダルは 2（PARM 1 は回転半径）。係数を持たない面タイプは None（面の量の対応はここ 1 か所）
 pub fn asph_parm_base(t: SurfType) -> Option<usize> {
     match t {
-        SurfType::EvenAsph | SurfType::Fresnel | SurfType::CylFresnel | SurfType::Binary2 => {
-            Some(1)
-        }
+        SurfType::EvenAsph
+        | SurfType::Fresnel
+        | SurfType::CylFresnel
+        | SurfType::Binary1
+        | SurfType::Binary2 => Some(1),
         SurfType::Toroidal => Some(2),
         // 係数は XY 多項式の項（[`Surface::xy`]）で、PARM には無い
         SurfType::BiconicXy => None,

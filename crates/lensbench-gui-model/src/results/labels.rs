@@ -303,6 +303,7 @@ const LABELS: &[(&str, &str, &str, Q)] = &[
     ("", "vignetted", n_("Vignetted"), Q::Plain),
     ("", "missed", n_("Missed a surface"), Q::Plain),
     ("", "tir", n_("Total internal reflection"), Q::Plain),
+    ("", "evanescent", n_("Evanescent order"), Q::Plain),
     ("", "aim_failed", n_("Ray aiming failed"), Q::Plain),
     ("", "paraxial_mag", n_("Paraxial magnification"), Q::Plain),
     ("", "wavelength_nm", n_("Wavelength"), Q::In("nm")),

@@ -102,6 +102,8 @@ pub struct RayCountsOut {
     pub missed: usize,
     /// Rays stopped by total internal reflection
     pub tir: usize,
+    /// Rays stopped because the diffraction order does not propagate
+    pub evanescent: usize,
     /// Rays whose aiming failed
     pub aim_failed: usize,
 }
@@ -113,6 +115,7 @@ impl From<lensbench_core::trace::RayCounts> for RayCountsOut {
             vignetted: c.vignetted,
             missed: c.missed,
             tir: c.tir,
+            evanescent: c.evanescent,
             aim_failed: c.aim_failed,
         }
     }

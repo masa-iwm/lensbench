@@ -116,6 +116,53 @@
       },
       "type": "object"
     },
+    "Binary1Phase": {
+      "additionalProperties": false,
+      "description": "Binary 1 の位相 Φ = order · Σ a (x/norm)^i (y/norm)^j",
+      "properties": {
+        "norm": {
+          "description": "正規化半径 [mm]",
+          "format": "double",
+          "type": "number"
+        },
+        "order": {
+          "default": 1.0,
+          "description": "回折次数。省略は 1",
+          "format": "double",
+          "type": "number"
+        },
+        "terms": {
+          "default": [],
+          "description": "項 [i, j, a]: a (x/norm)^i (y/norm)^j（a は rad、i + j は 1〜20）",
+          "items": {
+            "maxItems": 3,
+            "minItems": 3,
+            "prefixItems": [
+              {
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "format": "double",
+                "type": "number"
+              }
+            ],
+            "type": "array"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "norm"
+      ],
+      "type": "object"
+    },
     "Binary2": {
       "description": "Binary 2 の位相 Φ = order · Σ coef[i] ρ^{2(i+1)}（ρ = r / norm、係数の単位は rad）",
       "properties": {
@@ -5020,6 +5067,73 @@
           },
           "required": [
             "binary2"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Binary 1 の位相（形は偶数次非球面）",
+          "properties": {
+            "binary1": {
+              "additionalProperties": false,
+              "properties": {
+                "mirror": {
+                  "default": false,
+                  "description": "反射してから働く",
+                  "type": "boolean"
+                },
+                "phase": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/Binary1Phase"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "位相の多項式（省略は回折しない）"
+                }
+              },
+              "type": "object"
+            }
+          },
+          "required": [
+            "binary1"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "回折格子（形は標準面。溝は面の局所 x に平行）",
+          "properties": {
+            "grating": {
+              "additionalProperties": false,
+              "properties": {
+                "lines_per_mm": {
+                  "description": "溝の密度 [本/mm]（面が曲がっていても、頂点の接平面に投影した密度）",
+                  "format": "double",
+                  "type": "number"
+                },
+                "mirror": {
+                  "default": false,
+                  "description": "反射の格子",
+                  "type": "boolean"
+                },
+                "order": {
+                  "default": 1.0,
+                  "description": "回折次数（+1 は光線を +y へ曲げる）。省略は 1",
+                  "format": "double",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "lines_per_mm"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "grating"
           ],
           "type": "object"
         },

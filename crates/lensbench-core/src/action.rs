@@ -4,9 +4,10 @@
 //! 面の種類を表す。座標ブレークは面でないので [`Surface::is_coord_break`] で先に分ける。
 //! 面の後ろの屈折率分布（GRIN）は面の働きでなく、面の後ろの媒質に属する（[`Surface::grin`]）
 
+use crate::diffract::Diffraction;
 use crate::math::*;
 use crate::shape::sag;
-use crate::surface::{Binary2, Bire, CylFresnel, Reflect, Retarder, SurfType, Surface};
+use crate::surface::{Bire, CylFresnel, Reflect, Retarder, SurfType, Surface};
 use crate::usersurf::UserSurf;
 
 /// Jones の面の行列の元
@@ -72,7 +73,7 @@ impl FresnelBend<'_> {
     }
 }
 
-/// 面の働き（[`Surface::action`]）。鏡（[`Surface::mirror`]）の Binary 2・Fresnel は Binary2・Fresnel のまま
+/// 面の働き（[`Surface::action`]）。鏡（[`Surface::mirror`]）の回折の面・Fresnel は Diffract・Fresnel のまま
 /// （反射してから位相・傾きを加える）
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Action<'a> {
@@ -84,8 +85,8 @@ pub enum Action<'a> {
     Paraxial { f: f64, opd_mode: i32 },
     /// Jones 行列（方向は変えず、電場に行列をかける）
     Jones(JonesSrc<'a>),
-    /// 屈折・反射の後に位相 Φ で回折する（Binary 2）
-    Binary2(Option<&'a Binary2>),
+    /// 屈折・反射の後に位相 Φ で回折する（Binary 1・2、回折格子。位相が無ければ回折しない）
+    Diffract(Option<Diffraction<'a>>),
     /// 屈折を別の面の傾きで決める（Fresnel・Cylinder Fresnel）
     Fresnel(FresnelBend<'a>),
     /// 複屈折材の板の入口・出口（屈折は常光で、偏光の位相を板の中の道のりで）
@@ -111,7 +112,9 @@ impl Surface {
                     _ => &crate::surface::JONES_IDENTITY,
                 }),
             }),
-            SurfType::Binary2 => Action::Binary2(self.bin2()),
+            SurfType::Binary1 | SurfType::Binary2 | SurfType::Grating => {
+                Action::Diffract(self.diffraction())
+            }
             SurfType::Fresnel => Action::Fresnel(FresnelBend::Radial {
                 c: self.c,
                 k: self.k,
@@ -146,7 +149,7 @@ pub(crate) enum Act {
     Paraxial,
     User,
     Jones,
-    Binary2,
+    Diffract,
 }
 
 impl Act {
@@ -158,7 +161,7 @@ impl Act {
             Action::Paraxial { .. } => Act::Paraxial,
             Action::User(_) => Act::User,
             Action::Jones(_) => Act::Jones,
-            Action::Binary2(_) => Act::Binary2,
+            Action::Diffract(_) => Act::Diffract,
             Action::Refract
             | Action::Reflect { .. }
             | Action::Fresnel(_)

@@ -266,7 +266,9 @@ pub fn overfill_note(s: &System) -> Option<String> {
         match r.status {
             RayStatus::Ok if r.vig > 0 && part(r.vig) => lost[r.vig] += 1,
             // 先に開口でけられた光線は、その開口で数える
-            RayStatus::Missed { surf } | RayStatus::Tir { surf } => {
+            RayStatus::Missed { surf }
+            | RayStatus::Tir { surf }
+            | RayStatus::Evanescent { surf } => {
                 let k = if r.vig > 0 { r.vig } else { surf };
                 if r.vig == 0 || part(k) {
                     lost[k] += 1;

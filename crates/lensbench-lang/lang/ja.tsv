@@ -45,6 +45,7 @@ curve t	curve の t
 table R or T	表の R・T
 total reflection	で全反射
 missed	に当たりません
+evanescent diffraction order	で回折光が出ません（エバネッセントの次数）
 ray aiming failed	で光線のエイミングに失敗
 maker	メーカー
 source	変換元
@@ -658,6 +659,8 @@ surface {k}: Birefringent In Gradient Mode	面 {k}: Birefringent In の Gradient
 surface {k}: Birefringent In crystal axis is 0	面 {k}: Birefringent In の結晶軸が 0
 paraxial lens (surface {k}) OPD mode {}	理想レンズ（面 {k}）の OPD モード {}
 paraxial lens (surface {k}) focal length is 0	理想レンズ（面 {k}）の焦点距離が 0
+surface {k}: {nt} Binary 1 terms	面 {k}: Binary 1 の項の数 {nt}
+surface {k}: the Absolute setting of a Binary 1 surface	面 {k}: Binary 1 の Absolute の設定
 surface {k}: {nt} Binary 2 terms	面 {k}: Binary 2 の項の数 {nt}
 surface {k}: Binary 2 normalization radius {norm}	面 {k}: Binary 2 の正規化半径 {norm}
 surface {k}: mirror on a GRIN surface	面 {k}: GRIN の面のミラー
@@ -1542,6 +1545,7 @@ a coordinate break can't be a mirror	座標ブレークはミラーにできま�
 the {what} action takes no shape of this kind	働き {what} はこの種類の形を取れません
 a paraxial lens has no shape	理想レンズに形は書けません
 a Jones matrix surface has no shape	Jones 行列の面に形は書けません
+Binary 1 takes an even asphere shape	Binary 1 の形は偶数次非球面です
 Binary 2 takes an even asphere shape	Binary 2 の形は偶数次非球面です
 a Fresnel surface has no shape (its c, k, a are in the action)	Fresnel の面に形は書けません（c・k・a は働きに書きます）
 a cylinder Fresnel surface takes a cylinder shape	Cylinder Fresnel の面の形は cylinder です
@@ -3351,6 +3355,8 @@ surface {j}: the radius of rotation and the aspheric terms of the toroidal surfa
 surface {j}: the Zernike terms and their normalization radius and decenter are not scaled	面 {j}: Zernike の項と正規化半径・偏心は伸び縮みさせません
 surface {j}: the Zernike terms and the grid of the grid sag surface are not scaled	面 {j}: Grid Sag の Zernike の項とグリッドは伸び縮みさせません
 surface {j}: the normalization radius of the binary 2 phase is not scaled	面 {j}: Binary 2 の位相の正規化半径は伸び縮みさせません
+surface {j}: the normalization radius of the binary 1 phase is not scaled	面 {j}: Binary 1 の位相の正規化半径は伸び縮みさせません
+surface {j}: the groove density of the grating is not scaled	面 {j}: 回折格子の溝の密度は伸び縮みさせません
 surface {j}: the parameters of the user-defined surface are not scaled	面 {j}: ユーザー定義の面のパラメータは伸び縮みさせません
 removed the curvature solve of surface {j} (the value of the original system is kept)	面 {j} の曲率のソルブを外しました（値は元のシステムのまま）
 removed the thickness solve of surface {j} (the value of the original system is kept)	面 {j} の厚みのソルブを外しました（値は元のシステムのまま）

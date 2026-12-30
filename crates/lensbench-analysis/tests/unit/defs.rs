@@ -1320,7 +1320,7 @@ fn spot_points_follow_rings() {
             assert_eq!(y.total, s.wavelengths.len() * rings * (4 * rings + 2));
             assert_eq!(
                 count(&o, f),
-                y.total - y.vignetted - y.missed - y.tir - y.aim_failed
+                y.total - y.vignetted - y.missed - y.tir - y.evanescent - y.aim_failed
             );
             // 点は主波長の主光線から
             let c = [r.centroid[0] - r.chief[0], r.centroid[1] - r.chief[1]];

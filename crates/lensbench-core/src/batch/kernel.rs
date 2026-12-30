@@ -171,6 +171,8 @@ pub(super) fn run<V: ColdLanes, const N: usize, const AVX2: bool>(
     // 止まった面・けられた面の番号（f64 で持つと比較・選択がまとめてできる）
     let mut err = zero;
     let mut tir = V::B::splat(false);
+    // 回折次数が伝わらなかった光線
+    let mut evan = [false; N];
     let mut vig = zero;
     let mut opl = zero;
     let mut lens_opd = zero;
@@ -443,7 +445,7 @@ pub(super) fn run<V: ColdLanes, const N: usize, const AVX2: bool>(
             // （求めても使わない。結果は同じビット）
             _ if !d.is_mirror()
                 && st.kind.norm == Norm::Flat
-                && st.kind.act != Act::Binary2
+                && st.kind.act != Act::Diffract
                 && !pol_scalar
                 && (st.kind.act == Act::Jones || st.n_uniform.is_some_and(|(a, b)| a == b)) =>
             {
@@ -569,19 +571,19 @@ pub(super) fn run<V: ColdLanes, const N: usize, const AVX2: bool>(
                         plan, st, d, &pl, &kin, &nprev, &nn, &mut opl, &mut err, jf,
                     );
                 }
-                if st.kind.act == Act::Binary2
+                if st.kind.act == Act::Diffract
                     || (st.kind.act == Act::Bend && d.user_shape().is_some_and(|u| u.has_phase()))
                 {
                     cold::diffract_step::<V, N>(
                         plan,
                         d,
-                        st.kind.act,
                         &pl,
                         &nv,
                         &nn,
                         &mut kl,
                         &mut opl,
                         &mut err,
+                        &mut evan,
                         jf,
                         pe.as_mut(),
                     );
@@ -647,6 +649,7 @@ pub(super) fn run<V: ColdLanes, const N: usize, const AVX2: bool>(
         status: match err[i] as usize {
             0 => RayStatus::Ok,
             surf if tir.at(i) => RayStatus::Tir { surf },
+            surf if evan[i] => RayStatus::Evanescent { surf },
             surf => RayStatus::Missed { surf },
         },
         vig: vig[i] as usize,

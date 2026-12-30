@@ -101,6 +101,8 @@ struct RayPath {
     /// 像面に着く点と、着く光線の向き
     end: V3,
     dir: V3,
+    /// 面の位相の和 Σ Φ [rad]（[`crate::diffract::Diffraction`]）
+    phase: f64,
 }
 
 impl System {
@@ -214,6 +216,7 @@ impl System {
         let k0 = normalize(t.k0[0]);
         let mut start = t.p0[0];
         let (mut end, mut dir) = (t.p0[0], k0);
+        let mut phase = 0.0;
         for rec in &t.rec {
             let k = rec.surf;
             if self.surfaces[k].is_coord_break() || fr.surf[k].is_none() {
@@ -236,6 +239,9 @@ impl System {
             pg = rec.p[0];
             lens.push(len);
             surfs.push(k);
+            if let Some(d) = self.surfaces[k].diffraction() {
+                phase += d.phase(rec.xyz[0][0], rec.xyz[0][1]).0;
+            }
             end = rec.p[0];
             // 面の後の向き（局所座標の物理的な向き）を大域へ。像面の記録の向きは像面の後ろの媒質へ屈折した後なので、
             // 像面では前の面の後の向き（着く光線の向き）のまま
@@ -251,6 +257,7 @@ impl System {
             k0,
             end,
             dir,
+            phase,
         })
     }
 }
@@ -787,7 +794,7 @@ pub fn path_gdd(s: &System, w: usize, hxy: (f64, f64), pxy: (f64, f64)) -> Resul
 }
 
 /// 道が波長で変わる分の GDD の差分の見積り [fs²]: λ₀(1 ± 10⁻³)・λ₀(1 ± 2 × 10⁻³) で、中心波長の光線と同じ点に着く光線（瞳の座標を
-/// ニュートン法で合わせる）を追跡し、区間の長さの変化 ΔLⱼ から E(λ) = Σ ΔLⱼ nⱼ(λ) の 5 点の 2 階差分。位相は決まった 2 点の
+/// ニュートン法で合わせる）を追跡し、区間の長さの変化 ΔLⱼ から E(λ) = Σ ΔLⱼ nⱼ(λ) + (λ/2π) ΔΦ（Φ は回折の面の位相）の 5 点の 2 階差分。位相は決まった 2 点の
 /// 間で測る（始まりは入射の平面波の上か物点、終わりは中心波長の光線の着く点）。合わせきれない残りは着く光線の向きに
 /// 写して 1 次で直す。ずらした波長で光線が通らない（届かない・全反射など）か、区間の数が変わる（別の面を通る）なら None
 pub fn path_gdd_fd(s: &System, w: usize, hxy: (f64, f64), pxy: (f64, f64)) -> Result<Option<f64>> {
@@ -845,6 +852,10 @@ pub fn path_gdd_fd(s: &System, w: usize, hxy: (f64, f64), pxy: (f64, f64)) -> Re
             let n = s.owner_jet(s.owner_before(&owner, k), lw)?.v();
             e[side] += (a - b) * n;
         }
+        // 面の位相は、その波長の追跡の光路長で (λ/2π) Φ（Φ は交点だけで決まり、波長によらない）。追跡の屈折率は空気に
+        // 対する値なので、区間と同じく空気の屈折率をかける（そろえないと、道が光路長の停留する所でなくなる）
+        let air = crate::glass::air(lw, s.temperature, s.pressure);
+        e[side] += air * (r1.phase - r0.phase) * lw * 1e-3 / std::f64::consts::TAU;
         // 始まりの点（平面波の上で動いた分。物点なら動かない）と、着く点の残りのずれを、その波長の光線の向きに写す
         let n0 = s.owner_jet(s.owner_before(&owner, first), lw)?.v();
         let nl = s.owner_jet(s.owner_before(&owner, last), lw)?.v();
