@@ -2,6 +2,7 @@
 
 use lensbench_core::System;
 use lensbench_project::{expand, Env, ExpandOpts, Project};
+use serde_json::json;
 use std::path::PathBuf;
 
 fn root() -> PathBuf {
@@ -1020,15 +1021,16 @@ fn an_x_section_of_its_own_is_written_back() {
               {{"type": "air", "t": 30}}] }}"#
         );
         let mut p = Project::from_json(&txt).unwrap();
-        let mut put = |on: bool| {
+        let mut put = |fields: &[serde_json::Value]| {
             let x = expand(&p, &env(), &ExpandOpts::default()).unwrap();
             let j = (x.system.surfaces.iter())
                 .position(|d| d.typ() == lensbench_core::surface::SurfType::BiconicXy)
                 .unwrap();
-            let ops: Vec<EditOp> = serde_json::from_value(serde_json::json!([
-                {"op": "set_surface", "surface": j, "fields": {"bic_free": on}}
-            ]))
-            .unwrap();
+            let op = |f| serde_json::json!({"op": "set_surface", "surface": j, "fields": f});
+            let ops: Vec<EditOp> = (fields
+                .iter()
+                .map(|f| serde_json::from_value(op(f)).unwrap()))
+            .collect();
             let faces: Vec<_> = x.map.iter().map(|o| o.face.clone()).collect();
             let ed = Edited {
                 system: &x.system,
@@ -1038,13 +1040,28 @@ fn an_x_section_of_its_own_is_written_back() {
             let notes = write_back(&mut p, ed, &ops, &|_| Ok(()));
             assert!(notes.is_empty(), "{notes:?}");
             let y = expand(&p, &env(), &ExpandOpts::default()).unwrap().system;
+            // 同じ操作を系に当てた面とも合う
+            let mut e = x.system.clone();
+            lensbench_project::edit_ops::apply(&mut e, &ops).unwrap();
+            assert_eq!(y.surfaces[j].x_section(), e.surfaces[j].x_section());
+            assert_eq!(y.surfaces[j].c, e.surfaces[j].c);
             (x.system.surfaces[j].clone(), y.surfaces[j].clone())
         };
-        let (a, b) = put(true);
+        let (on, off) = (json!({"bic_free": true}), json!({"bic_free": false}));
+        let (a, b) = put(std::slice::from_ref(&on));
         let own = b.x_section().expect("an X section");
         assert_eq!((own.c, own.k), (a.c, a.k));
         assert_eq!(a.shape().sag(3.0, 2.0), b.shape().sag(3.0, 2.0));
-        let (_, c) = put(false);
+        let (_, c) = put(std::slice::from_ref(&off));
         assert_eq!(c, a);
+        // y の値と一緒に（1 つの操作でも、分けた操作でも）別に持たせると、断面は変えた後の y の値
+        let (c, k) = (1.5 * a.c, -0.8);
+        let both = json!({"c": c, "k": k, "bic_free": true});
+        for ops in [vec![both], vec![json!({"c": c, "k": k}), on.clone()]] {
+            let (_, b) = put(&ops);
+            let own = b.x_section().expect("an X section");
+            assert_eq!((own.c, own.k), (c, k));
+            put(&[off.clone(), json!({"c": a.c, "k": a.k})]);
+        }
     }
 }

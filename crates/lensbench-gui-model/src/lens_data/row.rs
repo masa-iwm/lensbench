@@ -221,6 +221,10 @@ impl Row {
                 false => None,
             };
         }
+        // x の曲率（トロイダル面）は、ほかの種類に持ち越さない
+        if self.typ == "TOROIDAL" && typ != "TOROIDAL" {
+            self.cx = 0.0;
+        }
         self.typ = typ.into();
         Ok(())
     }

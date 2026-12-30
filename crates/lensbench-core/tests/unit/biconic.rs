@@ -132,7 +132,7 @@ fn serde_terms() {
     }
 }
 
-/// アナモルフィック非球面の係数からの項は、定義の式の値と合い、逆に係数へ戻る（p が ±1・1 を超えるときも）。ほかの項があれば戻らない
+/// 偶数次非球面の係数からの項は、同じ形の矢高になる
 #[test]
 fn even_asphere_coefficients_become_terms() {
     let a = [1e-4, 2e-6, 0.0, -3e-10, 0.0, 0.0, 0.0, 1e-18];
@@ -149,6 +149,7 @@ fn even_asphere_coefficients_become_terms() {
         .is_empty());
 }
 
+/// アナモルフィック非球面の係数からの項は、定義の式の値と合い、逆に係数へ戻る（p が ±1・1 を超えるときも）。ほかの項があれば戻らない
 #[test]
 fn anamorphic_coefficients_become_terms() {
     let rp = [[2e-6, 0.3], [-4e-9, -1.0], [3e-12, 1.0], [5e-15, 1.8]];

@@ -530,3 +530,84 @@ fn a_material_and_its_numbers_in_one_edit() {
     assert_eq!(mats(&q), ["1.6,40", "1.55,30"]);
     assert_eq!(mats(&set(&q, "material", None)), ["1.6,40", "1.55,40"]);
 }
+
+/// 基本の面の種類を替えると、前の種類だけの値はどの状態からも外れる（ほかの値は残る）
+#[test]
+fn a_type_change_drops_the_values_of_the_old_type_from_the_states() {
+    let edits = |c: f64| {
+        json!([{ "surface": 0, "set": {
+            "shape": "biconic_xy", "xy": { "norm": 6.0, "terms": [[2, 1, c]] }, "biconic": { "cx": 0.01, "conic_x": -1.0 }
+        }}])
+    };
+    let mut v = serde_json::to_value(doc(false, json!({ "surface_edits": edits(0.0) }))).unwrap();
+    let mut own = edits(1e-3);
+    own[0]["set"]["conic"] = json!(-0.7);
+    v["states"][0]["set"]["K"] = json!({ "surface_edits": own });
+    let p = Project::from_json(&v.to_string()).unwrap();
+    let q = write(&p, None, 0, "type", json!("STANDARD"));
+    let st = serde_json::to_value(&q.states[0]).unwrap().to_string();
+    assert!(
+        !st.contains("xy") && !st.contains("biconic") && st.contains("-0.7"),
+        "{st}"
+    );
+    assert_eq!(faces(&q, Some("fwd"))[0].k, -0.7);
+    // トロイダルからほかの種類へ（前の種類の x の曲率が残ると組めない）
+    let t = write(
+        &write(&q, None, 1, "type", json!("TOROIDAL")),
+        None,
+        1,
+        "cx",
+        json!(0.02),
+    );
+    assert_eq!(faces(&t, None)[1].cx(), 0.02);
+    let t = write(&t, None, 1, "type", json!("STANDARD"));
+    assert_eq!(look(&faces(&t, None)), look(&faces(&q, None)));
+}
+
+/// 基本の面の種類を替えると、向きの同じ状態でも反対向きの状態でも、同じ面の前の種類の値だけが外れる。非球面の係数は、
+/// 新しい種類が持てなければ外れる（残ると、その状態が組めない）
+#[test]
+fn a_type_change_clears_the_same_face_in_a_turned_state() {
+    let mut xy = vec![0.0; 20];
+    xy[4] = 1e-3;
+    let kinds = [
+        ("BICONICXY", "xy_coef", json!(xy)),
+        ("FZERNSAG", "zern_coef", json!([0.0, 0.0, 0.0, 1e-3])),
+        ("BICONICXY", "asph", json!([0.0, 1e-5])),
+    ];
+    let set = |p: &Project, st: &str, face: usize, key: &str, v: &Value| {
+        let o = state_face_ops(p, st, "K", face, key, Some(v.clone())).unwrap();
+        doc_ops::apply(p, &o).unwrap()
+    };
+    let typ = |p: &Project, st: Option<&str>, i: usize| faces(p, st)[i].typ();
+    for reversed in [false, true] {
+        for rel in 0..N {
+            for (st, at) in [("fwd", rel), ("back", N - 1 - rel)] {
+                for (to, key, val) in &kinds {
+                    let why = format!("reversed {reversed} 面 {rel} {st} {key}");
+                    // 値を持てる種類にして、状態だけの値を書く。持てない種類の面には書けない
+                    let from = match *key {
+                        "asph" => "FZERNSAG",
+                        _ => to,
+                    };
+                    let p = write(&doc(reversed, json!({})), None, rel, "type", json!(from));
+                    let p = set(&p, st, at, key, val);
+                    // 別の面の、残るはずの値
+                    let other = (at + 1) % N;
+                    let p = set(&p, st, other, "k", &json!(-0.7));
+                    let to = match *key {
+                        "asph" => *to,
+                        _ => "STANDARD",
+                    };
+                    let q = write(&p, None, rel, "type", json!(to));
+                    let set = serde_json::to_string(&q.states).unwrap();
+                    for gone in ["xy", "zern", "asph"] {
+                        assert!(!set.contains(gone), "{why}: {set}");
+                    }
+                    assert_eq!(typ(&q, Some(st), at), typ(&q, None, rel), "{why}: {set}");
+                    assert_eq!(faces(&q, Some(st))[other].k, -0.7, "{why}: {set}");
+                }
+            }
+        }
+    }
+}

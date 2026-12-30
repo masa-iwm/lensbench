@@ -107,6 +107,39 @@ const ZERN_FIELDS: [&str; 5] = [
 /// 要素の中身（面の並び・型番）の項目
 const INSIDE: [&str; 5] = ["source", "surface", "surfaces", "vendor", "part"];
 
+/// 要素 id の面の基本の種類を ty に替えるとき、状態の並びから、ty が持てない前の種類の値を外す操作。並びは基本から受け継いだ
+/// 項目も持つので、それも外す。自分の種類を持つ状態はそのまま。面の番号は状態の並びの向きで違いうるので、surface が状態ごとに決める
+pub(crate) fn drop_kind_ops(
+    p: &lensbench_project::Project,
+    id: &str,
+    surface: impl Fn(&lensbench_project::State) -> usize,
+    ty: &Value,
+) -> Vec<lensbench_project::doc_ops::DocOp> {
+    (p.states.iter())
+        .filter_map(|s| {
+            let surface = surface(s);
+            if owns_face(p, &s.name, id, surface, "type") {
+                return None;
+            }
+            let old = |e: &SurfEdit| {
+                e.surface == surface
+                    && e.field != "type"
+                    && super::write_face::dropped_by_type(ty, &e.field)
+            };
+            let mut list = items_of(s.set.get(id)?.get("surface_edits")?);
+            let n = list.len();
+            list.retain(|e| !old(e));
+            let v = crate::face_items::edits_json(&list);
+            (list.len() < n).then(|| lensbench_project::doc_ops::DocOp::SetState {
+                state: s.name.clone(),
+                block: Some(id.to_string()),
+                fields: serde_json::Map::from_iter([("surface_edits".to_string(), v)]),
+                rows: None,
+            })
+        })
+        .collect()
+}
+
 /// 文書 p の状態 n の、要素 id の面 surface の値 field を value にする操作（None は基本の値に戻す）。状態の並びが
 /// 無ければ基本の並びから始め、基本と同じ並びになれば状態の並びをやめる。面を持たない要素・文書に無い要素は None
 pub fn state_face_ops(
@@ -131,9 +164,9 @@ pub fn state_face_ops(
         (None, None) => return Some(Vec::new()),
     };
     // 基本の値に戻すときは、その欄だけを戻す
-    let gone = |old: &str| match value.is_some() {
-        true => super::write_face::replaced(field, old),
-        false => old == field,
+    let gone = |old: &str| match &value {
+        Some(v) => super::write_face::replaced_by(field, v, old),
+        None => old == field,
     };
     list.retain(|e| !(e.surface == surface && gone(&e.field)));
     match value {

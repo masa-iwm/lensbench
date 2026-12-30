@@ -347,6 +347,30 @@ pub fn face_ops(
                 if let Err(e) = ed.write_face(p, state, at, key, value.clone())? {
                     return Some(Err(e));
                 }
+                // 種類を替えたら、前の種類だけの値はどの状態からも外す（一部だけ残ると、種類を戻したときに状態の形が変わる）
+                if key == "type" {
+                    let now = own.1.as_ref().unwrap_or(p);
+                    let pk = ed.pick(p, at.0)?;
+                    // 上書きに書いた種類は、どの向きの状態でも同じ番号の面に効く。中身に書いた種類はその面のものなので、
+                    // 見ている向きと反対向きの状態では、反対の端から数えた番号になる
+                    let n = pk.lens_rows().len();
+                    let by_edit = pk.base_edit(at.1, key).is_some();
+                    let seen = turned_in(p, state, at.0);
+                    let surface = |s: &lensbench_project::State| match !by_edit
+                        && turned_by(p, s, at.0) != seen
+                    {
+                        true => n.saturating_sub(at.1 + 1),
+                        false => at.1,
+                    };
+                    let o = crate::elem::drop_kind_ops(now, at.0, surface, value);
+                    match lensbench_project::doc_ops::apply(now, &o) {
+                        Ok(q) => {
+                            own.0.extend(o);
+                            own.1 = Some(q);
+                        }
+                        Err(e) => return Some(Err(e)),
+                    }
+                }
             }
             // 要素の後の空気。状態を選んでいれば状態の値（名前の無い空気には「要素の id_air」の名前を付ける）。
             // 分岐した BS は経路が出る口の先の頭の空気

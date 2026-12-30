@@ -205,3 +205,60 @@ fn flow_xy_terms_per_state() {
     let b = d.app().c.d.sys.ld_rows[j].bic.clone().unwrap();
     assert!(b.coef.is_empty(), "{b:?}");
 }
+
+/// 種類を替えると、前の種類だけの値はどの状態からも外れる（標準の面へ戻してまた替えると、項だけが状態に残って形が
+/// 変わっていた）。トロイダルの面も、ほかの種類に替えられる
+#[test]
+fn flow_type_change_leaves_nothing_in_the_states() {
+    let mut d = Drive::quiet("biconic back", open(P6));
+    let j = (d.app().c.d.sys.ld_rows.iter())
+        .position(|r| r.typ == "STANDARD" && r.r.is_finite())
+        .unwrap();
+    for (kind, col, label) in [("biconic", 6, "x2y0"), ("fringe", 16, "Z5")] {
+        d.put_type(j, kind);
+        d.h.state_mut().c.on_ld(Act::ConfigRow {
+            j,
+            col: Col::Par(col),
+        });
+        d.settle();
+        d.press_role("States", Role::Tab);
+        let row = (1..=6)
+            .find(|n| d.cell_value(&format!("Row {n} Value")).contains(label))
+            .expect(label);
+        d.press(&format!("Row {row} far"));
+        d.type_cell("0.002");
+        d.press_role("Lens Data", Role::Tab);
+        let states = |d: &Drive| {
+            let doc: Value = serde_json::from_str(&d.doc_text()).unwrap();
+            doc["states"].to_string()
+        };
+        assert!(
+            states(&d).contains("0.002"),
+            "{kind}: {} {}",
+            states(&d),
+            d.status()
+        );
+        d.put_type(j, "STANDARD");
+        let s = states(&d);
+        assert!(
+            !s.contains("0.002") && !s.contains("\"xy\"") && !s.contains("zernike"),
+            "{kind}: {s}"
+        );
+        let f = d.xy_face();
+        assert!(f["biconic"].is_null() && f["xy"].is_null(), "{kind}: {f}");
+    }
+    for to in ["STANDARD", "EVENASPH", "biconic"] {
+        d.put_type(j, "TOROIDAL");
+        d.put_col(j, Col::Par(1), "-70");
+        assert_eq!(d.app().c.d.sys.ld_rows[j].typ, "TOROIDAL", "{}", d.status());
+        d.put_type(j, to);
+        let r = &d.app().c.d.sys.ld_rows[j];
+        assert!(
+            r.typ != "TOROIDAL" && r.cx == 0.0,
+            "{to}: {} {}",
+            r.typ,
+            d.status()
+        );
+        d.put_type(j, "STANDARD");
+    }
+}

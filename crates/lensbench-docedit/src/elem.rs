@@ -54,7 +54,7 @@ pub mod raw;
 #[doc(hidden)]
 pub mod state_elem;
 mod state_faces;
-pub(crate) use state_faces::{owns_face, state_face};
+pub(crate) use state_faces::{drop_kind_ops, owns_face, state_face};
 pub use state_faces::{state_changes_shape, state_face_ops};
 pub(crate) use write_face::glass_with;
 pub use write_face::MODEL_NUMS;

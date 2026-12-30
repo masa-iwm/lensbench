@@ -258,7 +258,7 @@ fn to_mod(p: &Project, x: Edited, op: &EditOp) -> Result<Vec<(NodePath, Mod)>, S
     // 同じ（展開で通らない）
     let one = |f: &FaceId,
                i: usize,
-               mut fields: Map<String, Value>|
+               fields: Map<String, Value>|
      -> Result<(NodePath, Mod), String> {
         let last = !x
             .faces
@@ -302,13 +302,6 @@ fn to_mod(p: &Project, x: Edited, op: &EditOp) -> Result<Vec<(NodePath, Mod)>, S
             })
             .ok_or("the surface is not on the first forward pass of its block")?;
         let (sc, st) = crate::surface_edit::signs_at(x.system, j);
-        // x の向きの断面を別に持たせるときは、書いていない値を今の断面（無ければ y の向き）から
-        if fields.get("bic_free") == Some(&Value::Bool(true)) {
-            let d = &x.system.surfaces[j];
-            let now = d.x_section().unwrap_or(XSection { c: d.c, k: d.k });
-            fields.entry("bic_cx").or_insert(now.c.into());
-            fields.entry("bic_kx").or_insert(now.k.into());
-        }
         let set = crate::surface_edit::fields_to_set(&fields, false, sc, st)?;
         Ok((
             f.node.clone(),
@@ -642,6 +635,24 @@ fn param_op(run: &mut Option<System>, x: Edited, op: &EditOp) -> Result<Option<E
     }))
 }
 
+/// x の向きの断面を別に持たせる操作 op に、書いていない断面の値を足す: op までの操作を当てた系 run の断面（無ければ
+/// y の向き）。一緒に変えた y の値も入る
+fn own_section(mut op: EditOp, x: Edited, run: Option<&System>) -> EditOp {
+    if let EditOp::SetSurface { surface, fields } = &mut op {
+        let d = match surface {
+            Ref::Index(j) => Some(*j),
+            Ref::Name(n) => x.system.find_surface(n).ok(),
+        }
+        .and_then(|j| run?.surfaces.get(j));
+        if let (Some(Value::Bool(true)), Some(d)) = (fields.get("bic_free"), d) {
+            let now = d.x_section().unwrap_or(XSection { c: d.c, k: d.k });
+            fields.entry("bic_cx").or_insert(now.c.into());
+            fields.entry("bic_kx").or_insert(now.k.into());
+        }
+    }
+    op
+}
+
 /// 展開した系 x（プロジェクト p の展開。状態・経路は問わない、ブロックの木が同じこと）にした編集 ops を、面を足した
 /// ブロックの [`FaceMods`] に足す。書き戻せない操作（面を入れる・消す、座標ブレーク、面の上書きを持てないブロックの面、
 /// 系の設定など）は書かずに、説明を返す。復路・往路の 2 回目以降の面の値はブロックの面へ書く（ブロックのどの回にも
@@ -671,7 +682,7 @@ pub fn write_back(
             break;
         }
         let op2 = match param_op(&mut run, x, op) {
-            Ok(Some(o)) => o,
+            Ok(Some(o)) => own_section(o, x, run.as_ref()),
             Ok(None) => continue,
             Err(e) => {
                 notes.push(format!(

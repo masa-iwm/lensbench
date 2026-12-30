@@ -153,11 +153,30 @@ fn write_after(row: &mut SurfRow, key: &str, v: &Value) -> bool {
 }
 
 /// 値 field を書くと、同じ面の前の上書き old が要らなくなるか（材料を替えると、前の材料の数だけの上書きも。面の種類を
-/// 替えると、前の種類の Zernike の項・x の向きの断面・XY 多項式の上書きも）
+/// 替えると、前の種類の Zernike の項・x の向きの断面・XY 多項式・トロイダルの x の曲率の上書きも）
 pub(crate) fn replaced(field: &str, old: &str) -> bool {
     old == field
         || (field == "material" && MODEL_NUMS.contains(&old))
-        || (field == "type" && ["zern_", "bic_", "xy_"].iter().any(|p| old.starts_with(p)))
+        || (field == "type"
+            && (old == "cx" || ["zern_", "bic_", "xy_"].iter().any(|p| old.starts_with(p))))
+}
+
+/// 面の種類を ty（.zmx の名前）に替えたら外す値か: 前の種類だけの値（[`replaced`]）と、ty が持てなければ非球面の係数
+pub(crate) fn dropped_by_type(ty: &Value, old: &str) -> bool {
+    let holds_asph = || {
+        let t = lensbench_core::edit::surf_type_parse(ty.as_str().unwrap_or_default());
+        t.is_ok_and(|t| {
+            let mut d = lensbench_core::surface::Surface::default();
+            d.set_type(t);
+            d.asph_mut().is_some()
+        })
+    };
+    replaced("type", old) || (old == "asph" && !holds_asph())
+}
+
+/// 値 field に value を書くと、前の上書き old が無くなるか
+pub(crate) fn replaced_by(field: &str, value: &Value, old: &str) -> bool {
+    replaced(field, old) || (field == "type" && dropped_by_type(value, old))
 }
 
 /// Zernike の項の値 key（`zern_` の名前）を面の行に書く（項の無い行には項を作る。正規化半径は 0 のままでは組めない）
@@ -374,7 +393,7 @@ pub trait WriteFace {
 impl WriteFace for Block {
     fn set_edit(&mut self, surface: usize, field: &str, value: Value) {
         self.with_edits(|v| {
-            v.retain(|e| !(e.surface == surface && replaced(field, &e.field)));
+            v.retain(|e| !(e.surface == surface && replaced_by(field, &value, &e.field)));
             v.push(SurfEdit {
                 surface,
                 field: field.into(),
@@ -410,7 +429,7 @@ impl WriteFace for Block {
         }
         if self.write_source(rel, key, &value) {
             // 中身に書いた値を、前の上書きが隠さないように（クリア半径は固定・自動の上書きも）
-            let same = |f: &str| replaced(key, f) || (key == "semi" && f == "semi_auto");
+            let same = |f: &str| replaced_by(key, &value, f) || (key == "semi" && f == "semi_auto");
             self.with_edits(|v| v.retain(|e| !(e.surface == rel && same(&e.field))));
         } else {
             let e = SurfEdit {
