@@ -354,7 +354,18 @@ fn fast_apply_and_diff_match_general_path() {
     bn["blocks"][5]["t"] = json!(-0.0);
     let _ = round(&bz, &bn);
 
-    // 3. SetState（air block の t）
+    // 3. SetState（air block の t）。行の動き rows は系の値だけなので、ブロックと一緒なら誤り
+    let with_rows = DocOp::SetState {
+        state: "near".into(),
+        block: Some("AF".into()),
+        fields: json!({"t": 33.5}).as_object().unwrap().clone(),
+        rows: Some(vec![serde_json::from_value(
+            json!({"list": "fields", "map": [0]}),
+        )
+        .unwrap()]),
+    };
+    let e = apply(&serde_json::from_value(base.clone()).unwrap(), &[with_rows]).unwrap_err();
+    assert!(e.contains("rows"), "{e}");
     let st_ops = [DocOp::SetState {
         state: "near".into(),
         block: Some("AF".into()),

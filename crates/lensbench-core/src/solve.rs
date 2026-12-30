@@ -125,7 +125,11 @@ impl System {
             };
             (t, r)
         };
-        let norm = |r: [f64; 2]| r[0].abs().max(r[1].abs());
+        // 片方だけ NaN の残差も NaN（`f64::max` は NaN を捨てるので、解けたと取り違えない）
+        let norm = |r: [f64; 2]| match r[0].is_nan() || r[1].is_nan() {
+            true => f64::NAN,
+            false => r[0].abs().max(r[1].abs()),
+        };
         if !norm(run(start, false).1).is_finite() {
             invalid!("the starting ray doesn't pass ({:?})", prob.unknown);
         }

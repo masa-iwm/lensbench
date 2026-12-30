@@ -205,6 +205,8 @@ pub fn trace(sess: &Session, r: &TraceReq, bins: Vec<Bin>) -> Result<Reply, RpcE
         match bins.remove(k) {
             Some(b) => match b.data {
                 Data::F64(v) => Ok(Some(v)),
+                // numpy の整数の配列（0・1 など）
+                Data::I32(v) => Ok(Some(v.into_iter().map(f64::from).collect())),
                 _ => Err(RpcErr::params(format!("{k} must be <f8"))),
             },
             None => Ok(v.clone()),

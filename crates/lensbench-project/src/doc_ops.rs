@@ -499,7 +499,7 @@ fn try_apply_fast(p: &Project, ops: &[DocOp]) -> Option<Result<Project, String>>
                 state,
                 block: Some(id),
                 fields,
-                ..
+                rows: None,
             } => {
                 single_finite_f64(fields, "t")?;
                 if !matches!(
@@ -1000,6 +1000,8 @@ fn one(v: &mut Value, op: &DocOp) -> Result<(), String> {
                 };
                 let rows = rows.as_ref().map(|r| r.iter().map(mine).collect());
                 follow_rows(v, fields, rows, |w| states::set(w, state, None, fields))?;
+            } else if rows.as_ref().is_some_and(|r| !r.is_empty()) {
+                return Err("rows: only for the system values of the state (no block)".into());
             }
             states::set(v, state, block.as_deref(), fields)?
         }

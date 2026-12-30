@@ -313,6 +313,17 @@ impl Gpu {
                 }
             })
             .collect();
+        // 大きすぎるバッファは wgpu の中で panic しうるので、先に断る（呼ぶ側は CPU で計算する）
+        let lim = dev.limits();
+        let max = (lim.max_buffer_size).min(lim.max_storage_buffer_binding_size);
+        let largest = (std::mem::size_of_val(&src[..]) as u64)
+            .max(std::mem::size_of_val(&pv[..]) as u64)
+            .max(npts as u64 * 8);
+        if largest > max {
+            return Err(Error::Gpu(format!(
+                "a buffer of {largest} bytes is over the limit of the device ({max} bytes)"
+            )));
+        }
         let storage = |label: &str, bytes: &[u8]| {
             let b = dev.create_buffer(&BufferDescriptor {
                 label: Some(label),

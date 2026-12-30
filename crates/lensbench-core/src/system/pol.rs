@@ -264,7 +264,8 @@ impl<'a> PolIn<'a> {
 /// 偏光で追う区間の準備（[`System::pol_path`]）
 pub struct PolPath<'a> {
     plan: batch::Plan<'a>,
-    last: usize,
+    /// 終わりの電場を大域へ戻す、最後に通る面の向き（通る面が無ければ、電場は大域のまま）
+    rot: Option<M3>,
 }
 
 /// 偏光の光線 1 本の状態（大域の位置・方向・電場）。経路を区切って追うのに使う（[`System::pol_ray_launch`]・
@@ -347,10 +348,14 @@ impl System {
         if self.mech_clip && !self.mechanics.is_empty() {
             plan = plan.with_mech(self.frames());
         }
+        // 無視の面には座標系が無い（通らない）ので、その前の通る面の向き
+        let fr = self.frames();
+        let on = |&j: &usize| !self.surfaces[j].ignore && fr.surf[j].is_some();
+        let at = (from..=last).rev().find(on);
         // 光路長（位相）は使わない
         Ok(PolPath {
             plan: plan.without_opl(),
-            last,
+            rot: at.and_then(|j| fr.surf[j]).map(|f| f.r),
         })
     }
 
@@ -369,19 +374,17 @@ impl System {
 
     /// 状態 r（面 path の始めの面の前の媒質の中、大域）から path の区間を偏光追跡する
     pub fn pol_ray_along(&self, path: &PolPath, r: &PolRay, ps: &[PolSurf]) -> PolRay {
-        let fr = self.frames();
-        let (plan, last, p, k, e) = (&path.plan, path.last, r.p, r.k, r.e.clone());
+        let (plan, p, k, e) = (&path.plan, r.p, r.k, r.e.clone());
         let np = e.len();
         let mut lanes = batch::PolLanes::<1>::new(e, np, ps);
         let r = batch::trace_one_pol(plan, p, k, None, &mut lanes);
         // 電場は最後の面の局所座標 → 大域へ
-        let rot = fr.surf[last].map(|f| f.r);
         let e = lanes
             .e
             .iter()
-            .map(|x| match rot {
+            .map(|x| match path.rot {
                 Some(m) => [0, 1, 2].map(|c| m[c][0] * x[0] + m[c][1] * x[1] + m[c][2] * x[2]),
-                None => [C64::new(f64::NAN, f64::NAN); 3],
+                None => *x,
             })
             .collect();
         let [err] = lanes.err;

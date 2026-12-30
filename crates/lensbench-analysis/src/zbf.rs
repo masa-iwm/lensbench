@@ -79,11 +79,11 @@ pub fn parse_zbf(b: &[u8], dir: f64) -> Result<Zbf> {
         invalid!("not a ZBF beam file (version {ver}, {nx} × {ny})");
     }
     let (nx, ny) = (nx as usize, ny as usize);
-    let np = nx * ny;
-    let Some(need) = np
-        .checked_mul(16 * (1 + ispol as usize))
-        .and_then(|v| v.checked_add(196))
-    else {
+    // 32 bit（Web 版）でも積があふれないように確かめる
+    let Some((np, need)) = nx.checked_mul(ny).and_then(|np| {
+        let bytes = np.checked_mul(16 * (1 + ispol as usize))?;
+        Some((np, bytes.checked_add(196)?))
+    }) else {
         invalid!("not a ZBF beam file (version {ver}, {nx} × {ny})");
     };
     if b.len() < need {
@@ -101,7 +101,10 @@ pub fn parse_zbf(b: &[u8], dir: f64) -> Result<Zbf> {
     let (zx, rx, wx) = (d(2) * mm, d(3) * mm, d(4) * mm);
     let (zy, ry, wy) = (d(5) * mm, d(6) * mm, d(7) * mm);
     let (lam, index) = (d(8) * mm, d(9));
-    if !(dx > 0.0 && dy > 0.0 && lam > 0.0 && index > 0.0) {
+    if ![dx, dy, lam, index]
+        .iter()
+        .all(|v| *v > 0.0 && v.is_finite())
+    {
         invalid!("ZBF beam file has a bad grid or wavelength");
     }
     let field = |off: usize| -> Vec<C64> {

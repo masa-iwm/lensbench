@@ -114,6 +114,10 @@ pub fn detect(t: &Trace, o: &DetectorOpts) -> Result<Detector> {
     if !(width > 0.0 && width.is_finite()) || !(c.0.is_finite() && c.1.is_finite()) {
         invalid!("detector width {width} mm or center {c:?}");
     }
+    lensbench_core::mem::need(
+        lensbench_core::mem::area(n, n).saturating_mul(16),
+        &format!("detector {n} x {n}"),
+    )?;
     let dx = width / n as f64;
     let (lx, ly) = (c.0 - 0.5 * width, c.1 - 0.5 * width);
     let mut power = vec![0.0; n * n];

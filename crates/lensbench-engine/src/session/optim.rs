@@ -567,7 +567,8 @@ pub fn tolerance(
     let r = run_job(&sess.tol_run, job, || {
         let run = || lensbench_design::montecarlo::run(&ms);
         match oo.threads {
-            Some(t) => lensbench_core::with_threads(Some(t), run),
+            // 同時に回る短い計算を待たせないように、別のプールで
+            Some(t) => lensbench_core::par::with_threads_apart(Some(t), run),
             None => run(),
         }
     })?;

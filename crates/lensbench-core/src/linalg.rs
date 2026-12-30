@@ -208,7 +208,7 @@ fn dot4_with(a: &[f64], b: &[f64], a0: Option<f64>, b0: Option<f64>) -> f64 {
 /// m × n の A の Householder QR。右辺 b ごとに最小二乗 min ‖A x − b‖ を解く（[`Qr::solve`]）
 #[derive(Debug, Clone)]
 pub struct Qr {
-    /// 列優先（列 j が q[j*m..(j+1)*m]）。対角より上は R、列 k の行 k.. は反射のベクトル v
+    /// 列優先（列 j が q[j*m..(j+1)*m]）。列 k の行 row[k] より上は R、行 row[k].. は反射のベクトル v
     q: Vec<f64>,
     m: usize,
     n: usize,
@@ -216,6 +216,10 @@ pub struct Qr {
     vn: Vec<f64>,
     /// R の対角（0 の列は階数が落ちた列）
     rdiag: Vec<f64>,
+    /// 列ごとの R の対角の行。階数が落ちた列は行を使わず、次の列が同じ行を使う（値は使わない）
+    row: Vec<usize>,
+    /// 使った行の数（階数）
+    rank: usize,
 }
 
 impl Qr {
@@ -225,30 +229,42 @@ impl Qr {
         let n = q.len().checked_div(m).unwrap_or(0);
         let (mut vn, mut rdiag) = (vec![0.0; n], vec![0.0; n]);
         let par = m * n >= 1 << 16 && !crate::par::sequential();
-        for k in 0..n.min(m) {
+        let mut row = vec![0; n];
+        let mut r = 0;
+        // 前の列にほぼ重なる列は、階数が落ちた列とする（丸めの残りだけがあり、割ると解がとても大きくなる）。
+        // 列ごとに、元の列の大きさ（反射で変わらない）と比べるので、列の尺度によらない。
+        // 落とした列は行を使わない（使うと、後ろの列の解が最小二乗にならない）
+        let eps = f64::EPSILON * m as f64;
+        for k in 0..n {
+            if r == m {
+                break;
+            }
+            row[k] = r;
             let (done, rest) = q.split_at_mut((k + 1) * m);
             let ck = &mut done[k * m..];
-            let nrm = dot4(&ck[k..], &ck[k..]).sqrt();
-            if nrm == 0.0 {
+            let below = dot4(&ck[r..], &ck[r..]);
+            let nrm = below.sqrt();
+            if nrm == 0.0 || nrm <= eps * (dot4(&ck[..r], &ck[..r]) + below).sqrt() {
                 continue;
             }
-            let c0 = ck[k];
+            let c0 = ck[r];
             let alpha = if c0 > 0.0 { -nrm } else { nrm };
             // v = 列 k の行 k.. − alpha e_k。v の行 k+1.. は列の値そのものなので、列の行 k を v[0] にして列に持つ
             let v0 = c0 - alpha;
-            let w = dot4_with(&ck[k..], &ck[k..], Some(v0), Some(v0));
+            let w = dot4_with(&ck[r..], &ck[r..], Some(v0), Some(v0));
             if w == 0.0 {
                 rdiag[k] = alpha;
+                r += 1;
                 continue;
             }
             // 列 k 自身に反射を掛けた行 k の値
-            let s0 = dot4_with(&ck[k..], &ck[k..], Some(c0), Some(v0)) * 2.0 / w;
+            let s0 = dot4_with(&ck[r..], &ck[r..], Some(c0), Some(v0)) * 2.0 / w;
             rdiag[k] = c0 - s0 * v0;
-            ck[k] = v0;
-            let v = &ck[k..];
+            ck[r] = v0;
+            let v = &ck[r..];
             let refl = |col: &mut [f64]| {
-                let s = dot4(&col[k..], v) * 2.0 / w;
-                for (c, vi) in col[k..].iter_mut().zip(v) {
+                let s = dot4(&col[r..], v) * 2.0 / w;
+                for (c, vi) in col[r..].iter_mut().zip(v) {
                     *c -= s * vi;
                 }
             };
@@ -259,8 +275,17 @@ impl Qr {
                 rest.chunks_mut(m).for_each(refl);
             }
             vn[k] = w;
+            r += 1;
         }
-        Qr { q, m, n, vn, rdiag }
+        Qr {
+            q,
+            m,
+            n,
+            vn,
+            rdiag,
+            row,
+            rank: r,
+        }
     }
 
     /// 行優先の A（m × n）を分解する
@@ -293,14 +318,15 @@ impl Qr {
     fn qt(&self, b: &[f64]) -> Vec<f64> {
         let m = self.m;
         let mut y = b.to_vec();
-        for k in 0..self.n.min(m) {
+        for k in 0..self.n {
             let w = self.vn[k];
             if w == 0.0 {
                 continue;
             }
-            let v = &self.q[k * m + k..(k + 1) * m];
-            let s = dot4(&y[k..], v) * 2.0 / w;
-            for (c, vi) in y[k..].iter_mut().zip(v) {
+            let r = self.row[k];
+            let v = &self.q[k * m + r..(k + 1) * m];
+            let s = dot4(&y[r..], v) * 2.0 / w;
+            for (c, vi) in y[r..].iter_mut().zip(v) {
                 *c -= s * vi;
             }
         }
@@ -312,25 +338,21 @@ impl Qr {
         let (m, n) = (self.m, self.n);
         let y = self.qt(b);
         let mut x = vec![0.0; n];
-        for k in (0..n.min(m)).rev() {
-            let s: f64 = (k + 1..n).map(|j| self.q[j * m + k] * x[j]).sum();
-            x[k] = if self.rdiag[k] != 0.0 {
-                (y[k] - s) / self.rdiag[k]
-            } else {
-                0.0
-            };
+        for k in (0..n).rev() {
+            if self.rdiag[k] == 0.0 {
+                continue;
+            }
+            let r = self.row[k];
+            let s: f64 = (k + 1..n).map(|j| self.q[j * m + r] * x[j]).sum();
+            x[k] = (y[r] - s) / self.rdiag[k];
         }
         x
     }
 
-    /// 最小二乗の残差のノルム ‖A x − b‖（Qᵀb の行 n.. のノルム）
+    /// 最小二乗の残差のノルム ‖A x − b‖（Qᵀb の、階数より下の行のノルム）
     pub fn residual(&self, b: &[f64]) -> f64 {
         let y = self.qt(b);
-        y[self.n.min(self.m)..]
-            .iter()
-            .map(|x| x * x)
-            .sum::<f64>()
-            .sqrt()
+        y[self.rank..].iter().map(|x| x * x).sum::<f64>().sqrt()
     }
 }
 

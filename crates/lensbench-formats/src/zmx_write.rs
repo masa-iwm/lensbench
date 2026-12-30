@@ -21,7 +21,7 @@ pub use states::{save_configs, write_configs};
 /// 数値を読み戻しで同じ値になる表記で（Rust の最短表記）
 fn f(v: f64) -> String {
     if v.is_infinite() {
-        "INFINITY".into()
+        if v > 0.0 { "INFINITY" } else { "-INFINITY" }.into()
     } else {
         let s = format!("{v:?}");
         s.strip_suffix(".0").map(|x| x.to_string()).unwrap_or(s)
@@ -135,7 +135,7 @@ fn write_header(s: &System, coat_file: &str) -> Result<String> {
             }
         }
     }
-    w(&mut o, format!("GCAT {}", cats.join(" ")));
+    w(&mut o, format!("GCAT {}", one_line(&cats.join(" "))));
     let aim = match s.aiming {
         Aiming::Off => 0,
         Aiming::Paraxial => 1,
@@ -257,6 +257,7 @@ fn write_header(s: &System, coat_file: &str) -> Result<String> {
             .and_then(|p| p.file_name())
             .map(|c| c.to_string_lossy().to_string())
     };
+    let (coat, grd) = (coat.map(|c| one_line(&c)), grd.map(|g| one_line(&g)));
     match (coat, grd) {
         (Some(c), None) => {
             w(&mut o, format!("COFN QF \"{c}\""));
@@ -655,7 +656,7 @@ pub(crate) fn write_as(s: &System, coat_file: &str) -> Result<String> {
                     let Some(g) = &d.grid() else {
                         notimpl!("surface {k}: no Grid Sag grid");
                     };
-                    w(&mut o, format!("  FIMP {}", d.grid_file()));
+                    w(&mut o, format!("  FIMP {}", one_line(d.grid_file())));
                     w(
                         &mut o,
                         format!(
@@ -778,8 +779,8 @@ pub(crate) fn write_as(s: &System, coat_file: &str) -> Result<String> {
         } else if let (Some(q), false) = (mat_pick, d.typ() == SurfType::CoordBrk) {
             // 材料のピックアップ（OpticStudio の書き方: GLAS 名前 2 元の面 …。名前は読込で使わない）
             let name = match d.mat.glass() {
-                Some(m) if s.glasses.contains_key(m) => glass_name(m),
-                _ => "___BLANK",
+                Some(m) if s.glasses.contains_key(m) => one_line(glass_name(m)),
+                _ => "___BLANK".into(),
             };
             w(
                 &mut o,
@@ -790,7 +791,7 @@ pub(crate) fn write_as(s: &System, coat_file: &str) -> Result<String> {
                 Material::Air | Material::Mirror | Material::Inherit => {}
                 Material::Glass(m) if s.glasses.contains_key(m) || d.grin().is_some() => {
                     // 名前を付け替えたガラス（取り込んだ .zmx の GCAT の、名前@カタログ）はカタログの名前で
-                    let m = glass_name(m);
+                    let m = one_line(glass_name(m));
                     w(&mut o, format!("  GLAS {m} 0 0 1.5 40 0 0 0 0 0 0"));
                 }
                 Material::Glass(m) => {
@@ -996,7 +997,7 @@ pub(crate) fn write_as(s: &System, coat_file: &str) -> Result<String> {
             row += 1;
             if r.is_material() {
                 for k in 1..=c.n {
-                    let name = glass_name(r.name_at(k).map_err(|e| e.to_string())?);
+                    let name = one_line(glass_name(r.name_at(k).map_err(|e| e.to_string())?));
                     let p1 = r.param.index();
                     w(
                         &mut o,
@@ -1007,7 +1008,7 @@ pub(crate) fn write_as(s: &System, coat_file: &str) -> Result<String> {
             }
             if r.is_coating() {
                 for k in 1..=c.n {
-                    let name = r.name_at(k).map_err(|e| e.to_string())?;
+                    let name = one_line(r.name_at(k).map_err(|e| e.to_string())?);
                     let p1 = r.param.index();
                     w(
                         &mut o,

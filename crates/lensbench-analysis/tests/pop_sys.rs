@@ -814,6 +814,25 @@ fn zbf_matches_opticstudio_and_round_trips() {
     }
 }
 
+/// 間隔・波長が有限でない ZBF は誤り
+#[test]
+fn a_zbf_with_an_infinite_spacing_is_an_error() {
+    use lensbench_analysis::pop::{Beam, Pilot};
+    use lensbench_analysis::zbf::{parse_zbf, zbf_bytes};
+    use lensbench_core::coating::C64;
+    let flat = |_: f64, _: f64| C64::new(1.0, 0.0);
+    let (n, size, at) = ((8, 8), (0.1, 0.1), (0.0, 0.0));
+    let b = Beam::from_fn(n, size, at, 5.5e-4, 1.0, Pilot::default(), flat);
+    let good = zbf_bytes(&b, 1.0, 0.0, 0.0);
+    parse_zbf(&good, 1.0).unwrap();
+    // dx・dy・波長・屈折率
+    for k in [0, 1, 8, 9] {
+        let mut b = good.clone();
+        b[36 + 8 * k..44 + 8 * k].copy_from_slice(&f64::INFINITY.to_le_bytes());
+        assert!(parse_zbf(&b, 1.0).is_err(), "{k}");
+    }
+}
+
 /// ZBF に書いたガウスビームを初期ビームにすると、同じガウスビームから始めたのと同じ場になる（鏡の後まで）
 #[test]
 fn zbf_start_beam_matches_the_gauss_start() {

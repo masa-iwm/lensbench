@@ -835,3 +835,24 @@ fn a_curved_jones_surface_is_an_error() {
     })
     .unwrap();
 }
+
+/// 区切って追う光線の終わりが無視の面でも、電場はその前の通る面の後のもの
+#[test]
+fn a_path_to_an_ignored_surface_keeps_the_field() {
+    let mut s = a0();
+    let (last, w) = (s.surfaces.len() - 2, s.primary);
+    s.edit_raw(|p| {
+        p.surfaces[last].ignore = true;
+        Ok(())
+    })
+    .unwrap();
+    let c = Coatings::for_system(&s).unwrap();
+    let ps = s.pol_surfaces(w, &c).unwrap();
+    let run = |to| {
+        s.pol_ray_launch(FieldSel::Norm(0.0, 1.0), w, to, &[X], &ps)
+            .unwrap()
+    };
+    let (a, b) = (run(last), run(last - 1));
+    assert!(a.e[0].iter().all(|v| v.norm().is_finite()), "{a:?}");
+    assert_eq!((a.p, a.k, &a.e), (b.p, b.k, &b.e));
+}

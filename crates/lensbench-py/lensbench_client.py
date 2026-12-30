@@ -69,6 +69,10 @@ def _to_bytes(v):
         if v.dtype.kind in "iub" and v.dtype.itemsize == 1 and v.dtype.kind != "i":
             a = _np.ascontiguousarray(v, dtype="|u1")
             return "|u1", list(a.shape), a.tobytes()
+        if v.dtype.kind not in "iu":
+            raise TypeError(f"arrays of dtype {v.dtype} can't be sent")
+        if v.size and not (-(2**31) <= int(v.min()) and int(v.max()) < 2**31):
+            raise ValueError("integer arrays must fit in 32 bits (send them as float64)")
         a = _np.ascontiguousarray(v, dtype="<i4")
         return "<i4", list(a.shape), a.tobytes()
     if isinstance(v, (bytes, bytearray)):

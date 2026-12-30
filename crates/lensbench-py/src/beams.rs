@@ -9,8 +9,8 @@ use crate::errors::err;
 
 /// プロジェクトファイルを読む（光束の名前の誤りも確かめる）
 fn project(path: &Path) -> lensbench_core::Result<lensbench_project::Project> {
-    let txt =
-        std::fs::read_to_string(path).map_err(lensbench_core::Error::io_at(path.display()))?;
+    let txt = lensbench_core::vfs::read_to_string(path)
+        .map_err(lensbench_core::Error::io_at(path.display()))?;
     let p = lensbench_project::Project::from_json(&txt)?;
     p.check_beams()?;
     Ok(p)

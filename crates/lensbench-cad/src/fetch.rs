@@ -593,6 +593,11 @@ fn zip_steps(f: &Path) -> Vec<String> {
 /// ファイルを読む。無ければ、道の途中の zip の中のもの（[`step_sources`] の `<zip>/<中の道>`）を読む
 pub fn read_source(path: &Path) -> lensbench_core::Result<Vec<u8>> {
     if path.is_file() {
+        // 大きすぎるファイルは読む前に断る
+        let at = || lensbench_core::Error::io_at(path.display());
+        if std::fs::metadata(path).map_err(at())?.len() > MAX_STEP {
+            return Err(format!("{} is too large", path.display()).into());
+        }
         return std::fs::read(path).map_err(lensbench_core::Error::io_at(path.display()));
     }
     for z in path.ancestors().skip(1) {

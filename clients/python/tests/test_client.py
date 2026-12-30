@@ -85,6 +85,12 @@ def test_trace_arrays(lb):
     a = lb.trace([0.0], [0.0], field=2)
     b = lb.trace(np.zeros(1), np.zeros(1), hx=r["hx"], hy=r["hy"])
     assert a["y"][0] == b["y"][0]
+    # 整数の配列もそのまま渡せる。32 bit に入らない整数は黙って切らずに断る
+    i = lb.trace(np.array([0, 1]), np.array([0, 0]), field=2)
+    f = lb.trace([0.0, 1.0], [0.0, 0.0], field=2)
+    assert np.array_equal(i["y"], f["y"])
+    with pytest.raises(ValueError):
+        lb.trace(np.array([0, 2**40]), np.array([0, 0]))
 
 
 def test_echo_and_errors(lb):

@@ -76,4 +76,37 @@ SURF 0\n  TYPE STANDARD\n  DISZ 100\nSURF 1\n  TYPE STANDARD\n  STOP\n  DISZ 50\
     assert_eq!(back.name, "a ENPD 7");
     assert_eq!(back.surfaces[1].comment, "b    DISZ 9");
     assert_eq!((back.aperture.1, back.surfaces[1].t), (1.0, 50.0));
+    // 膜ファイルの名前も 1 行に書く
+    s.edit_raw(|p| {
+        p.coating_file = Some("c\nENPD 7".into());
+        Ok(())
+    })
+    .unwrap();
+    let t = lensbench_formats::zmx_write::write(&s).unwrap();
+    assert!(!t.lines().any(|l| l == "ENPD 7"), "{t}");
+    // 材料とカタログの名前も
+    s.edit_raw(|p| {
+        let g = lensbench_core::glass::Glass {
+            name: "g\nENPD 7".into(),
+            catalog: "k\nENPD 7".into(),
+            formula: 1,
+            c: vec![2.25, 0.0, 0.0, 0.0, 0.0, 0.0],
+            td: [0.0; 7],
+            ld: None,
+            it: Vec::new(),
+            props: None,
+            status: None,
+            no_substitute: false,
+        };
+        p.surfaces[1].mat = lensbench_core::surface::Material::Glass(g.name.clone());
+        std::sync::Arc::make_mut(&mut p.glasses).insert(g.name.clone(), g);
+        Ok(())
+    })
+    .unwrap();
+    let t = lensbench_formats::zmx_write::write(&s).unwrap();
+    assert!(!t.lines().any(|l| l.starts_with("ENPD 7")), "{t}");
+    assert!(
+        t.contains("GCAT k ENPD 7") && t.contains("GLAS g ENPD 7 "),
+        "{t}"
+    );
 }

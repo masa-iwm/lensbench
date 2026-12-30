@@ -141,6 +141,7 @@ wavelengths is only for .zmx and project files	wavelengths は .zmx とプロジ
 choose the state with {state}, not {cfg}, in a project file	プロジェクトファイルでは {cfg} ではなく {state} で状態を選択してください
 {state} is only for project files (.json) (.zmx uses {cfg})	{state} はプロジェクトファイル（.json）だけに使えます（.zmx は {cfg} を使ってください）
 {split} is only for project files (.json)	{split} はプロジェクトファイル（.json）だけに使えます
+rows: only for the system values of the state (no block)	rows は状態のシステムの値にだけ書けます（block を省いたとき）
 system is not an object	system はオブジェクトにしてください
 surface_edits is not a list	surface_edits は並びにしてください
 a surface edit is not an object	面の上書きはオブジェクトにしてください
@@ -1542,6 +1543,7 @@ a folding part needs the held element's diameter	光軸を折る部品には保�
 no points in the STEP	STEP に点がありません
 the STEP shape has no thickness	STEP の形に厚みがありません
 integer {i} is too large	整数 {i} が大きすぎます
+{} is too large	{} は大きすぎます
 a table key is not a string ({k:?})	表のキーが文字列ではありません（{k:?}）
 bytes can't be written	バイト列は書けません
 a value that can't be written	書けない値
