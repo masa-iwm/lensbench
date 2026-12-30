@@ -1,6 +1,10 @@
 //! 開いている文書の並び（タブ）の決まり: 足す所、次・前、閉じた後に見せる文書、最近のファイル、タブと窓の題、
 //! 閉じる前に聞く文。番号 `id` は画面が文書ごとに付ける
 
+use std::path::{Path, PathBuf};
+
+use lensbench_core::vfs;
+
 use crate::i18n::{tr, trf};
 
 /// 最近のファイルに残す数
@@ -212,6 +216,21 @@ pub fn ask_changed(name: &str) -> (&'static str, String) {
 /// [`ask_changed`] の答えのボタン: 別の名前で保存する（失う物が無いので先）、上書きする。閉じれば保存しない
 pub fn changed_choices() -> [&'static str; 2] {
     [tr("Save As…"), tr("Overwrite")]
+}
+
+/// 連番の画像 `n` 枚を `to` に書くと上書きになるファイル。保存の窓が確かめるのは `to` だけなので、書く前に見る
+pub fn frames_taken(to: &Path, n: usize) -> Vec<PathBuf> {
+    vfs::numbered(to, n).filter(|p| vfs::exists(p)).collect()
+}
+
+/// [`frames_taken`] の `taken` があるときに聞く文: 題と本文。答えのボタンは [`changed_choices`]
+pub fn ask_frames(taken: &[PathBuf]) -> (&'static str, String) {
+    let first = taken.first().and_then(|p| p.file_name());
+    let first = first.unwrap_or_default().to_string_lossy();
+    (
+        tr("Numbered images already exist"),
+        trf("{} of the images to be written already exist in the folder, starting with {}. Overwriting replaces them", &[&taken.len(), &first]),
+    )
 }
 
 /// 文書 `docs` を閉じる・アプリを終える前に聞く。`one` は 1 枚を閉じるとき（まとめて閉じる・終えるなら名前を並べる）

@@ -284,6 +284,54 @@ fn flow_export_movie() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+/// 前の連番の画像がある所へ書き出すと、数を示して聞く。やめれば 1 枚も書かず、別の名前なら前の画像は残り、上書きなら置き換わる
+#[test]
+fn flow_export_movie_asks_before_overwriting() {
+    let mut d = super::motion::zoom("export over images");
+    let dir = std::env::temp_dir().join(format!("lb-flow-frames-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let old = |k: usize| dir.join(format!("fig_00{k}.png"));
+    // 選ぶ名前 fig.png は無いので、保存の窓は聞かない
+    (2..=4).for_each(|k| std::fs::write(old(k), "old").unwrap());
+    {
+        let e = &mut d.h.state_mut().c.s.export;
+        (e.width, e.frames, e.series) = (300, 3, true);
+    }
+    let count = || std::fs::read_dir(&dir).unwrap().count();
+    let kept = |k| std::fs::read(old(k)).unwrap() == b"old";
+    let export = |d: &mut Drive| {
+        d.figure_more("Export the layout…");
+        d.press("PNG (2D)");
+        crate::files::answer_next(Some(dir.join("fig.png")));
+        d.press_near("Export…", "Export the layout");
+        d.settle();
+        let says = "2 of the images to be written already exist in the folder, starting with fig_002.png. Overwriting replaces them";
+        d.expect("Overwrite", "asks before overwriting");
+        let told = by().predicate(move |n| n.value().is_some_and(|v| v == says));
+        assert!(d.h.query_all(told).next().is_some());
+    };
+    export(&mut d);
+    d.h.key_press(egui::Key::Escape);
+    d.settle();
+    assert!(d.app().c.d.status.text.contains("Not exported"));
+    assert!(count() == 3 && (2..=4).all(kept));
+    export(&mut d);
+    crate::files::answer_next(Some(dir.join("new.png")));
+    d.press("Save As…");
+    d.settle();
+    assert!(
+        count() == 6 && (2..=4).all(kept),
+        "{}",
+        d.app().test_state()
+    );
+    export(&mut d);
+    d.press("Overwrite");
+    d.settle();
+    // 4 枚目は、書く 3 枚に入らない
+    assert!(count() == 7 && !kept(2) && !kept(3) && kept(4));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 /// 「機構部品を詳しい形で」を入れて書き出すと、STEP を取っていない部品の名前が下の行に出る。入れなければ出ない
 #[test]
 fn flow_export_names_simple_parts() {

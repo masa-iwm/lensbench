@@ -45,13 +45,10 @@ pub fn write(
         put(path, Ok(w))?;
         return Ok(vec![path.to_path_buf()]);
     }
-    let stem = path.file_stem().unwrap_or_default().to_string_lossy();
-    let digits = frames.len().to_string().len().max(3);
-    d2::frames(frames, o)
-        .enumerate()
-        .map(|(i, r)| {
+    lensbench_core::vfs::numbered(path, frames.len())
+        .zip(d2::frames(frames, o))
+        .map(|(p, r)| {
             lensbench_core::par::check_cancel()?;
-            let p = path.with_file_name(format!("{stem}_{:0digits$}.png", i + 1));
             let mut w = Vec::new();
             put(&p, d2::write_raster(&mut w, &r).map(|()| w))?;
             Ok(p)

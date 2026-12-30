@@ -142,3 +142,26 @@ fn a_file_changed_after_it_was_opened_is_noticed() {
     assert!(!changed_on_disk(&p, m.as_deref()));
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+/// 連番の画像が前の画像の上に書かれるかを、書く枚数の中だけで見る。選んだ名前そのものは書かないので数えない
+#[test]
+fn numbered_images_that_would_be_replaced_are_counted() {
+    let dir = std::env::temp_dir().join(format!("lb-frames-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let to = dir.join("a.v2.png");
+    for f in ["a.v2.png", "a.v2_002.png", "a.v2_003.png", "a.v2_0002.png"] {
+        std::fs::write(dir.join(f), "old").unwrap();
+    }
+    let of = |n: usize| docs::frames_taken(&to, n);
+    assert_eq!(of(1), Vec::<std::path::PathBuf>::new());
+    assert_eq!(of(2), [dir.join("a.v2_002.png")]);
+    assert_eq!(of(999).len(), 2);
+    // 1000 枚からは 4 桁
+    assert_eq!(of(1000), [dir.join("a.v2_0002.png")]);
+    let text = docs::ask_frames(&of(3)).1;
+    assert!(
+        text.starts_with("2 of ") && text.contains("a.v2_002.png"),
+        "{text}"
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+}

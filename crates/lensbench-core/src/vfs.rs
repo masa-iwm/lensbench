@@ -736,6 +736,15 @@ fn probe(p: &Path, check: impl FnOnce(&dyn Fs, &Path) -> bool) -> bool {
     hit
 }
 
+/// 連番のファイル `p`（`a.png` なら `a_001.png` から）の `n` 個のパス。桁は 3 つ（1000 個からは `n` の桁）
+pub fn numbered(p: &Path, n: usize) -> impl Iterator<Item = PathBuf> + '_ {
+    let stem = p.file_stem().unwrap_or_default().to_string_lossy();
+    let end = p.extension().map(|e| format!(".{}", e.to_string_lossy()));
+    let end = end.unwrap_or_default();
+    let digits = n.to_string().len().max(3);
+    (1..=n).map(move |i| p.with_file_name(format!("{stem}_{i:0digits$}{end}")))
+}
+
 pub fn exists(p: impl AsRef<Path>) -> bool {
     probe(p.as_ref(), |fs, q| fs.is_file(q) || fs.is_dir(q))
 }

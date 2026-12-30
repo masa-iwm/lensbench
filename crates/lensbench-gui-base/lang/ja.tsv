@@ -2496,6 +2496,9 @@ The file has changed	ファイルが書き換わっています
 {} was changed by another tab or application after it was opened here. Overwriting it discards those changes	{} は、ここで開いた後に、ほかのタブかほかのアプリが書き換えました。上書きすると、その変更は消えます
 Overwrite	上書き
 Memory the analyses may use: a size such as 8G or 512M, or a percentage of the physical memory such as 50%. Empty uses the default (half of the physical memory; 1 GB in the web version). An analysis that would need more stops with an error, and sweeps run fewer points at a time	解析が使ってよいメモリ: 8G・512M のような大きさ、または実メモリの割合（50% など）。空ならデフォルト（実メモリの半分、Web 版は 1 GB）。これより多く要る解析はエラーで止まり、掃引は同時に回す点を減らす
+Numbered images already exist	連番の画像がもうあります
+{} of the images to be written already exist in the folder, starting with {}. Overwriting replaces them	出力する画像のうち {} 枚が、もうフォルダにあります（{} から）。上書きすると置き換わります
+Not exported	エクスポートしませんでした
 Untitled	無題
 Close this document (Ctrl+W)	この文書を閉じる（Ctrl+W）
 New document tab (Ctrl+T)	新しい文書のタブ（Ctrl+T）

@@ -174,10 +174,24 @@ impl Core {
         let d = crate::files::FileDialog::new()
             .add_filter(ext.to_uppercase(), &[ext])
             .set_file_name(format!("{base}.{ext}"));
-        self.save_as(d, |c, p| {
+        self.save_as(d, move |c, p| {
             let mut r = c.s.export.req(c.layout_params(), p.display().to_string());
             r.movie = c.s.export.movie(ext, &c.d.doc.truth_ref().motions);
-            c.call(Tag::LayoutExport, Call::LayoutExport(Box::new(r)));
+            // 連番の名前は、保存の窓が確かめていない
+            let frames = r.movie.as_ref().filter(|_| ext == "png");
+            let taken = frames.map_or_else(Vec::new, |m| docs::frames_taken(&p, m.frames));
+            let write = move |c: &mut Core| {
+                c.call(Tag::LayoutExport, Call::LayoutExport(Box::new(r)));
+            };
+            if taken.is_empty() {
+                return write(c);
+            }
+            let (title, text) = docs::ask_frames(&taken);
+            c.ask_with(title, &text, docs::changed_choices(), move |c, a| match a {
+                Some(true) => c.export_layout(ext),
+                Some(false) => write(c),
+                None => c.info(tr("Not exported")),
+            });
         });
     }
 }
