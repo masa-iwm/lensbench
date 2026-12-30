@@ -251,12 +251,16 @@ fn config_set(
                 "r" => json!(radius_of(sk.surfaces[j].c)),
                 _ => yv.clone(),
             };
-            edits
-                .entry(id.clone())
-                .or_default()
+            let f = (edits.entry(id.clone()).or_default())
                 .entry((is_cb, *i, j))
-                .or_default()
-                .insert(name.clone(), val);
+                .or_default();
+            // x の向きの断面を別に持つ構成には、元の構成と同じ値の断面も書く
+            if name == "bic_free" && val == true {
+                for k in ["bic_cx", "bic_kx"] {
+                    f.insert(k.into(), y.get(k)?.clone());
+                }
+            }
+            f.insert(name.clone(), val);
         }
     }
     for (id, m) in edits {

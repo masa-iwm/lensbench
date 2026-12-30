@@ -5,6 +5,7 @@ use egui::accesskit::Role;
 use lensbench_gui_model::lens_data::{commit_act, range_pick_ops, Act, Col, RangePick};
 
 const P5: &str = "examples/projects/P5_triplet_blocks.json";
+const P7: &str = "examples/projects/P7_zmx_groups.json";
 const P6: &str = "examples/projects/P6_states_focus_group.json";
 
 impl Drive {
@@ -92,6 +93,37 @@ fn flow_biconic_surface_from_the_type_list() {
     assert!(f["biconic"].is_null() && f["xy"].is_null(), "{f}");
     let r = &d.app().c.d.sys.ld_rows[j];
     assert_eq!((r.typ.as_str(), r.r, r.semi), ("STANDARD", row.r, row.semi));
+}
+
+/// 「X 断面を別に持つ」を入れると、別ファイルのレンズの面でも文書の中の面でも、Y と同じ値の X 断面が入ったままになり、
+/// 元に戻す 1 回で外れる。外すと Y に合わせた形に戻り、これも 1 回で戻る
+#[test]
+fn flow_x_section_of_its_own_stays() {
+    for (file, j) in [(P7, 2), (P5, 2)] {
+        let mut d = Drive::quiet("biconic own X", open(file));
+        d.put_type(j, "biconic");
+        d.put_col(j, Col::Conic, "-0.4");
+        let row = |d: &Drive| d.app().c.d.sys.ld_rows[j].clone();
+        let x = |d: &Drive| row(d).bic.expect("a biconic surface").x;
+        assert_eq!(x(&d), None, "{file}: {}", d.status());
+        let undo = |d: &mut Drive| {
+            d.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
+            d.settle();
+        };
+        let label = "X section of its own";
+        d.press(label);
+        let own = Some([1.0 / row(&d).r, -0.4]);
+        assert_eq!(x(&d), own, "{file}: {}", d.status());
+        d.expect("X radius", "the X values are shown");
+        undo(&mut d);
+        assert_eq!(x(&d), None, "{file}: {}", d.status());
+        d.press(label);
+        assert_eq!(x(&d), own, "{file}: {}", d.status());
+        d.press(label);
+        assert_eq!(x(&d), None, "{file}: {}", d.status());
+        undo(&mut d);
+        assert_eq!(x(&d), own, "{file}: {}", d.status());
+    }
 }
 
 /// 範囲のピックアップは、X 断面を片方だけ別に持つ面どうしでも X 断面まで写す。断面の無い面の X 曲率半径にも置ける

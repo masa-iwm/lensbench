@@ -3,7 +3,7 @@
 
 use crate::edit_spec::{BlockFace, BlockRef, EditOp, Ref};
 use crate::{Block, FaceId, FaceMods, NodePath, NodeStep, Project, SurfaceEdit, SurfaceOp};
-use lensbench_core::System;
+use lensbench_core::{biconic::XSection, System};
 use serde_json::{Map, Value};
 use std::collections::HashMap;
 
@@ -258,7 +258,7 @@ fn to_mod(p: &Project, x: Edited, op: &EditOp) -> Result<Vec<(NodePath, Mod)>, S
     // 同じ（展開で通らない）
     let one = |f: &FaceId,
                i: usize,
-               fields: Map<String, Value>|
+               mut fields: Map<String, Value>|
      -> Result<(NodePath, Mod), String> {
         let last = !x
             .faces
@@ -302,6 +302,13 @@ fn to_mod(p: &Project, x: Edited, op: &EditOp) -> Result<Vec<(NodePath, Mod)>, S
             })
             .ok_or("the surface is not on the first forward pass of its block")?;
         let (sc, st) = crate::surface_edit::signs_at(x.system, j);
+        // x の向きの断面を別に持たせるときは、書いていない値を今の断面（無ければ y の向き）から
+        if fields.get("bic_free") == Some(&Value::Bool(true)) {
+            let d = &x.system.surfaces[j];
+            let now = d.x_section().unwrap_or(XSection { c: d.c, k: d.k });
+            fields.entry("bic_cx").or_insert(now.c.into());
+            fields.entry("bic_kx").or_insert(now.k.into());
+        }
         let set = crate::surface_edit::fields_to_set(&fields, false, sc, st)?;
         Ok((
             f.node.clone(),

@@ -29,6 +29,7 @@ pub fn route(
     mut fields: Map<String, Value>,
 ) -> Result<(Vec<FaceWrite>, FaceEdit), String> {
     with_shape(rows.get(j), &mut fields)?;
+    with_x_section(rows.get(j), &mut fields);
     let solved = |row: usize, k: &str| solved_reason(rows.get(row)?, k);
     map.route(j, fields, &solved, &kind_in(doc, map))
 }
@@ -48,6 +49,20 @@ fn with_shape(row: Option<&Row>, fields: &mut Map<String, Value>) -> Result<(), 
         fields.entry(k).or_insert(v);
     }
     Ok(())
+}
+
+/// x の向きの断面を別に持つ変更（`bic_free` が true）を、断面の値に直す（今の断面、無ければ y の向きの値から。文書に
+/// 書けるのは値だけで、値が無いと組み直したときに y と同じ面に戻る）
+fn with_x_section(row: Option<&Row>, fields: &mut Map<String, Value>) {
+    let Some((r, b)) = row.and_then(|r| Some((r, r.bic.as_ref()?))) else {
+        return;
+    };
+    if fields.get("bic_free") == Some(&Value::Bool(true)) {
+        fields.remove("bic_free");
+        let [c, k] = b.x_section(r);
+        fields.entry("bic_cx").or_insert(c.into());
+        fields.entry("bic_kx").or_insert(k.into());
+    }
 }
 
 /// 面の値の変更を文書に当てる操作

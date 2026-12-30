@@ -999,3 +999,52 @@ fn biconic_xy_parameters_are_written_back() {
         assert_eq!(y.get_param(q).unwrap(), v);
     }
 }
+
+/// x の向きの断面を別に持たせる操作（値なし）は、今の y の向きの値を断面として書き戻す。別ファイルと同じく面を上書きする
+/// ブロックでも、鏡の後（符号が逆）でも、組み直して断面が残り、形は変わらない。やめると断面が消える
+#[test]
+fn an_x_section_of_its_own_is_written_back() {
+    use lensbench_project::edit_ops::EditOp;
+    use lensbench_project::writeback::{write_back, Edited};
+    let lens = r#"{"type": "lens", "id": "L1", "source": {"surfaces": [
+        {"radius": 50, "conic": -0.5, "shape": "biconic_xy", "t": 4, "medium": "N-BK7", "semi": 8},
+        {"radius": -50, "semi": 8}]}}"#;
+    for front in [
+        "",
+        r#"{"type": "mirror", "id": "M", "fold": [45, 0], "surface": {"semi": 9}}, {"type": "air", "t": 20},"#,
+    ] {
+        let txt = format!(
+            r#"{{ "glass_catalogs": ["SCHOTT"], "wavelengths": [{{"um": 0.5875618}}],
+            "aperture": {{"type": "epd", "value": 5}},
+            "blocks": [{{"type": "stop", "semi": 2.5}}, {{"type": "air", "t": 20}}, {front} {lens},
+              {{"type": "air", "t": 30}}] }}"#
+        );
+        let mut p = Project::from_json(&txt).unwrap();
+        let mut put = |on: bool| {
+            let x = expand(&p, &env(), &ExpandOpts::default()).unwrap();
+            let j = (x.system.surfaces.iter())
+                .position(|d| d.typ() == lensbench_core::surface::SurfType::BiconicXy)
+                .unwrap();
+            let ops: Vec<EditOp> = serde_json::from_value(serde_json::json!([
+                {"op": "set_surface", "surface": j, "fields": {"bic_free": on}}
+            ]))
+            .unwrap();
+            let faces: Vec<_> = x.map.iter().map(|o| o.face.clone()).collect();
+            let ed = Edited {
+                system: &x.system,
+                faces: &faces,
+                before: &x.system,
+            };
+            let notes = write_back(&mut p, ed, &ops, &|_| Ok(()));
+            assert!(notes.is_empty(), "{notes:?}");
+            let y = expand(&p, &env(), &ExpandOpts::default()).unwrap().system;
+            (x.system.surfaces[j].clone(), y.surfaces[j].clone())
+        };
+        let (a, b) = put(true);
+        let own = b.x_section().expect("an X section");
+        assert_eq!((own.c, own.k), (a.c, a.k));
+        assert_eq!(a.shape().sag(3.0, 2.0), b.shape().sag(3.0, 2.0));
+        let (_, c) = put(false);
+        assert_eq!(c, a);
+    }
+}

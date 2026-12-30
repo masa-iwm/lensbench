@@ -499,7 +499,9 @@ pub fn fields_to_set(
             "bic_free" if v == false => {
                 out.insert("biconic".into(), Value::Null);
             }
-            "bic_free" => {}
+            // 断面は値で書く（値なしでは文書に何も残らず、組み直すと y と同じ面に戻る）
+            "bic_free" if fields.contains_key("bic_cx") || fields.contains_key("bic_kx") => {}
+            "bic_free" => return Err("bic_free: give bic_cx or bic_kx too".into()),
             "bic_cx" | "bic_kx" if fields.get("bic_free") == Some(&json!(false)) => {}
             "bic_cx" => {
                 out.entry("biconic").or_insert_with(|| json!({}))["cx"] = flip(v, sc)?;
