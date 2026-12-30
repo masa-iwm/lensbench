@@ -326,7 +326,8 @@ fn run_batch<'py>(
     let first_err: Arc<Mutex<Option<PyErr>>> = Arc::default();
     let cancel = cancel_token();
     let report: Option<lensbench_core::par::ProgressFn> = (show || cb_py.is_some()).then(|| {
-        let last = Mutex::new(Instant::now() - std::time::Duration::from_secs(10));
+        // 前に出した時刻（まだなら None。起動してすぐの PC では、今から引いた時刻を作れない）
+        let last: Mutex<Option<Instant>> = Mutex::new(None);
         let (first_err, cancel) = (first_err.clone(), cancel.clone());
         let f: lensbench_core::par::ProgressFn = Arc::new(move |e| {
             let lensbench_core::par::Event::Count(p) = e else {
@@ -334,10 +335,10 @@ fn run_batch<'py>(
             };
             let mut g = last.lock_ok();
             let fin = p.done == p.total;
-            if !fin && g.elapsed().as_secs_f64() < 1.0 {
+            if !fin && g.is_some_and(|t| t.elapsed().as_secs_f64() < 1.0) {
                 return;
             }
-            *g = Instant::now();
+            *g = Some(Instant::now());
             drop(g);
             if let Some(cb) = &cb_py {
                 Python::attach(|py| {
@@ -445,7 +446,9 @@ fn read_batch<'py>(
     py: Python<'py>,
     path: PathBuf,
 ) -> PyResult<(Bound<'py, PyAny>, Bound<'py, PyList>)> {
-    let (h, rows) = lensbench_runs::read_results(&path).map_err(err)?;
+    let (h, rows) = py
+        .detach(|| lensbench_runs::read_results(&path))
+        .map_err(err)?;
     let l = PyList::empty(py);
     for (i, s, r) in rows {
         let d = PyDict::new(py);

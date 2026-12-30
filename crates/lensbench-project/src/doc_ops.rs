@@ -801,9 +801,16 @@ fn one(v: &mut Value, op: &DocOp) -> Result<(), String> {
                 .as_object_mut()
                 .ok_or("the air is not an object")?;
             merge(o, fields);
-            serde_json::from_value::<Block>(list[i + 1].clone()).map_err(|e| {
-                format!("gap after {}: {e}", after.as_deref().unwrap_or("the stop"))
-            })?;
+            let at = after.as_deref().unwrap_or("the stop");
+            let b = serde_json::from_value::<Block>(list[i + 1].clone())
+                .map_err(|e| format!("gap after {at}: {e}"))?;
+            let unknown = crate::model::unknown_keys(&list[i + 1], &b);
+            if !unknown.is_empty() {
+                return Err(format!(
+                    "gap after {at}: unknown key {}",
+                    unknown.join(", ")
+                ));
+            }
         }
         DocOp::SetLead { stop } => {
             let lead = blocks

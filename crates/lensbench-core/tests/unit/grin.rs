@@ -282,3 +282,20 @@ fn gradient5_paraxial_transfer_converges_and_ends() {
     }
     assert!(t0.elapsed().as_secs() < 20);
 }
+
+/// 出発点で次の面の式が値を持たなくても（面の定義域の外）、進んだ先で値を持てば面に着く
+#[test]
+fn a_start_outside_the_next_surface_still_reaches_it() {
+    let g = g9();
+    let (p, k) = ([0.0, 1.5, 0.0], normalize([0.0, -0.3, 1.0]));
+    let plane = |q: V3| q[2] - 3.0;
+    let part = |q: V3| if q[1] > 1.3 { f64::NAN } else { plane(q) };
+    let a = propagate_with(&g, 0.55, p, k, plane, 100.0, true).unwrap();
+    let b = propagate_with(&g, 0.55, p, k, part, 100.0, true).unwrap();
+    assert!(
+        a.p[1] < 1.3 && (a.opl - b.opl).abs() < 1e-9,
+        "{} {}",
+        a.opl,
+        b.opl
+    );
+}

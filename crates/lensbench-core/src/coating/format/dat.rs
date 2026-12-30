@@ -23,8 +23,11 @@ pub struct CoatingFile {
 }
 
 pub(in crate::coating) fn num(s: &str, name: &str) -> Result<f64> {
+    // "NaN"・"inf" も f64 としては読めるが、膜の数としては意味が無い（表の行を値で引く所でも困る）
     s.parse::<f64>()
-        .map_err(|_| Error::Invalid(format!("coating file: {name} number {s}")))
+        .ok()
+        .filter(|v| v.is_finite())
+        .ok_or_else(|| Error::Invalid(format!("coating file: {name} number {s}")))
 }
 
 impl CoatingFile {

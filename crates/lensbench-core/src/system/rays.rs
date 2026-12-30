@@ -326,11 +326,13 @@ impl trace::RecSink for SoaRow<'_> {
             Some(&s) if s != usize::MAX => s,
             _ => return,
         };
-        // 光線 i は SoaRow を 1 つだけ持ち、i 番目には他の光線が書かない
-        o.xyz[k].put(self.i, e.xyz);
-        o.lmn[k].put(self.i, e.lmn);
-        o.opl[k].put(self.i, e.opl);
-        o.p[k].put(self.i, e.p);
+        // 安全: 光線 i は SoaRow を 1 つだけ持ち、i 番目には他の光線が書かない
+        unsafe {
+            o.xyz[k].put(self.i, e.xyz);
+            o.lmn[k].put(self.i, e.lmn);
+            o.opl[k].put(self.i, e.opl);
+            o.p[k].put(self.i, e.p);
+        }
     }
 }
 

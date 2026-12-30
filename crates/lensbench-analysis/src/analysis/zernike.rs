@@ -25,21 +25,6 @@ pub fn zern_nm(kind: ZernKind, nterms: usize) -> Vec<(usize, usize, bool)> {
         .collect()
 }
 
-#[doc(hidden)]
-pub fn fact(n: usize) -> f64 {
-    (1..=n).map(|v| v as f64).product()
-}
-
-/// 動径 R_n^m の r^(n−2k) の係数（k = 0.. (n − m)/2、正規化なし。r^(n−2k) = r^m (r²)^((n−m)/2−k) なので k = 0 が r² の最高次）
-fn radial_coef(n: usize, m: usize) -> Vec<f64> {
-    (0..=(n - m) / 2)
-        .map(|k| {
-            let sgn = if k % 2 == 0 { 1.0 } else { -1.0 };
-            sgn * fact(n - k) / (fact(k) * fact((n + m) / 2 - k) * fact((n - m) / 2 - k))
-        })
-        .collect()
-}
-
 /// 試験用: 区間 [a, b] の Gauss–Legendre の点と重み（core の opd::gauss_legendre と名前が重ならないように別の名前）
 #[doc(hidden)]
 pub fn gauss_legendre_ab(n: usize, a: f64, b: f64) -> (Vec<f64>, Vec<f64>) {
@@ -77,166 +62,194 @@ fn gauss_legendre(n: usize, a: f64, b: f64) -> (Vec<f64>, Vec<f64>) {
     (x, w)
 }
 
-/// 円環 eps ≤ r ≤ 1 の上で直交する動径 R_n^m(r; eps)（n = m, m+2, …, ≤ nmax）の P の係数（高次から、正規化なし:
-/// 円環の面積で平均した R² が 1/(n + 1)、R(1) > 0。Mahajan の円環 Zernike と同じ）。Standard の動径を Gram–Schmidt
-/// で直交化する（内積は Gauss–Legendre で厳密）
-fn annular_radials(nmax: usize, m: usize, eps: f64) -> Vec<Vec<f64>> {
-    let ns: Vec<usize> = (m..=nmax).step_by(2).collect();
-    if ns.is_empty() {
-        return Vec::new();
-    }
-    let (x, w) = gauss_legendre(nmax + 2, eps, 1.0);
-    let area = 0.5 * (1.0 - eps * eps);
-    let val = |c: &[f64], r: f64| {
-        let r2 = r * r;
-        c.iter().fold(0.0, |h, &ck| h * r2 + ck) * lensbench_core::jet::powi(r, m as i32)
-    };
-    // 長さ L の係数（高次から）に、短い係数を低次の側にそろえて足す
-    let len = |n: usize| (n - m) / 2 + 1;
-    let pad = |c: &[f64], l: usize| {
-        let mut v = vec![0.0; l - c.len()];
-        v.extend_from_slice(c);
-        v
-    };
-    let dot = |a: &[f64], b: &[f64]| {
-        x.iter()
-            .zip(&w)
-            .map(|(&r, &wi)| wi * r * val(a, r) * val(b, r))
-            .sum::<f64>()
-            / area
-    };
-    let mut out: Vec<Vec<f64>> = Vec::new();
-    for &n in &ns {
-        let l = len(n);
-        let mut v = radial_coef(n, m);
-        // 2 回の Gram–Schmidt（桁落ちを抑える）。out の各項は 1/(n′+1) に正規化してあるので、射影は (n′+1) を掛ける
-        for _ in 0..2 {
-            for (q, &nq) in out.iter().zip(&ns) {
-                let a = dot(&v, q) * (nq + 1) as f64;
-                let q = pad(q, l);
-                v.iter_mut().zip(&q).for_each(|(vi, qi)| *vi -= a * qi);
-            }
-        }
-        let nn = dot(&v, &v) * (n + 1) as f64;
-        let sgn = if val(&v, 1.0) < 0.0 { -1.0 } else { 1.0 };
-        let k = sgn / nn.sqrt();
-        out.push(v.iter().map(|c| c * k).collect());
-    }
-    out
+/// 動径の漸化式の 1 段: P_{k+1} = (a·r² + b)·P_k − c·P_{k−1}（P_{−1} = 0）
+#[derive(Clone, Copy)]
+struct Step {
+    a: f64,
+    b: f64,
+    c: f64,
 }
 
-/// 動径の番号と、それを使う項（番号, cos なら true）
-type RadUsers = (usize, Vec<(usize, bool)>);
+/// ある m の動径の P_0（定数）と、P_1, P_2, … への段。R_n^m(r) = r^m · P_k(r²)、k = (n − m)/2。
+///
+/// r² のべきの係数で持つと、係数は次数とともに大きくなって符号が交代するので、r = 1 のそばで桁落ちする（40 次で
+/// 1e-3、60 次で 1e6 の誤差）。直交多項式の 3 項の漸化式なら、どの次数でも丸めの大きさのまま
+struct Radials {
+    p0: f64,
+    steps: Vec<Step>,
+}
 
-/// 項ごとに前もって求めた Zernike 多項式。動径は R_n^m(r) = r^m · P(r²)（P は r² の多項式、正規化の係数込み）で、
+impl Radials {
+    /// 円の上で直交する動径 P_0..P_kmax に scale(k) を掛けたもの（r = 1 で scale(k)）。P_k(r²) は Jacobi の
+    /// 多項式 P_k^(0, m)(2r² − 1)
+    fn disk(m: usize, kmax: usize, scale: impl Fn(usize) -> f64) -> Radials {
+        let mf = m as f64;
+        let steps = (0..kmax)
+            .map(|k| {
+                let (a, b, c) = if k == 0 {
+                    (mf + 2.0, -(mf + 1.0), 0.0)
+                } else {
+                    let (k, t) = (k as f64, 2.0 * k as f64 + mf);
+                    let d = 2.0 * (k + 1.0) * (k + mf + 1.0) * t;
+                    (
+                        2.0 * t * (t + 1.0) * (t + 2.0) / d,
+                        -(t + 1.0) * (t * (t + 2.0) + mf * mf) / d,
+                        2.0 * k * (k + mf) * (t + 2.0) / d,
+                    )
+                };
+                Self::scaled(Step { a, b, c }, k, &scale)
+            })
+            .collect();
+        Radials {
+            p0: scale(0),
+            steps,
+        }
+    }
+
+    /// 円環 eps ≤ r ≤ 1 の上で直交する動径 P_0..P_kmax に scale(k) を掛けたもの（掛ける前は、円環の面積で平均した
+    /// R² が 1/(n + 1)、R(1) > 0。Mahajan の円環 Zernike と同じ）。漸化式の係数は Stieltjes の手順で求める（内積は
+    /// Gauss–Legendre で厳密）
+    fn annular(m: usize, kmax: usize, eps: f64, scale: impl Fn(usize) -> f64) -> Radials {
+        let (r, w) = gauss_legendre(m + 2 * kmax + 2, eps, 1.0);
+        let area = 0.5 * (1.0 - eps * eps);
+        let r2: Vec<f64> = r.iter().map(|r| r * r).collect();
+        // 面積の平均の重み × r^(2m)
+        let w: Vec<f64> = (r.iter().zip(&w))
+            .map(|(&r, &w)| w * r * lensbench_core::jet::powi(r, 2 * m as i32) / area)
+            .collect();
+        let dot = |f: &dyn Fn(usize) -> f64| (0..w.len()).map(|i| w[i] * f(i)).sum::<f64>();
+        // 平均した P² が 1/(n + 1) になる倍率（n = m + 2k）
+        let unit =
+            |p: &[f64], k: usize| 1.0 / (dot(&|i| p[i] * p[i]) * (m + 2 * k + 1) as f64).sqrt();
+        let p0 = unit(&vec![1.0; w.len()], 0);
+        let (mut prev, mut p) = (vec![0.0; w.len()], vec![p0; w.len()]);
+        let mut steps = Vec::with_capacity(kmax);
+        for k in 0..kmax {
+            // (r² − α) P_k − β P_{k−1} を、前の 2 つと直交するように決めてから倍率をかける
+            let alpha = dot(&|i| r2[i] * p[i] * p[i]) * (m + 2 * k + 1) as f64;
+            let beta = match k {
+                0 => 0.0,
+                _ => dot(&|i| r2[i] * p[i] * prev[i]) * (m + 2 * k - 1) as f64,
+            };
+            let q: Vec<f64> = (0..w.len())
+                .map(|i| (r2[i] - alpha) * p[i] - beta * prev[i])
+                .collect();
+            let a = unit(&q, k + 1);
+            let s = Step {
+                a,
+                b: -alpha * a,
+                c: beta * a,
+            };
+            prev = std::mem::replace(&mut p, q.iter().map(|q| q * a).collect());
+            steps.push(Self::scaled(s, k, &scale));
+        }
+        Radials {
+            p0: p0 * scale(0),
+            steps,
+        }
+    }
+
+    /// P_k → P_{k+1} の段を、P_k に scale(k) を掛けたものの段に直す
+    fn scaled(s: Step, k: usize, scale: &impl Fn(usize) -> f64) -> Step {
+        let up = scale(k + 1);
+        Step {
+            a: s.a * up / scale(k),
+            b: s.b * up / scale(k),
+            c: match k {
+                0 => 0.0,
+                _ => s.c * up / scale(k - 1),
+            },
+        }
+    }
+}
+
+/// ある m の動径と、P_0, P_1, … を使う項（番号, cos なら true）
+struct Order {
+    rad: Radials,
+    users: Vec<Vec<(usize, bool)>>,
+}
+
+/// 項ごとに前もって求めた Zernike 多項式。動径は R_n^m(r) = r^m · P(r²)（P は [`Radials`] の漸化式、正規化の係数込み）で、
 /// cos と sin の組は同じ P を使う。r^m cos(mθ)・r^m sin(mθ) は (x + iy)^m の実部・虚部（平方根・割り算・三角関数なし）
 pub struct ZernBasis {
-    /// 異なる (n, m) ごとの P の係数（r² の高次から、Horner 用）を続けて置いたもの
-    coef: Vec<f64>,
-    /// 異なる (n, m) ごとの (coef の始まり, 長さ, m)
-    rad: Vec<(usize, usize, usize)>,
-    /// 項ごとの (rad の番号, cos なら true)
-    terms: Vec<(usize, bool)>,
-    mmax: usize,
-    /// m ごとの、その m の動径の番号と、それを使う項（番号, cos なら true）。eval_cols で m の小さい順に回す
-    by_m: Vec<Vec<RadUsers>>,
+    /// m = 0, 1, … の動径と項
+    orders: Vec<Order>,
+    len: usize,
 }
 
 impl ZernBasis {
     pub fn new(kind: ZernKind, nm: &[(usize, usize, bool)]) -> ZernBasis {
-        ZernBasis::from_radial(nm, |n, m| {
-            let norm =
-                lensbench_core::freeform::radial_norm(n as u32, m as u32, kind != ZernKind::Fringe);
-            radial_coef(n, m).into_iter().map(|c| c * norm).collect()
+        ZernBasis::from_radials(nm, |m, kmax| {
+            Radials::disk(m, kmax, |k| {
+                let n = (m + 2 * k) as u32;
+                lensbench_core::freeform::radial_norm(n, m as u32, kind != ZernKind::Fringe)
+            })
         })
     }
 
     /// 円環（遮蔽比 eps、0 ≤ eps < 1）の上で直交する Zernike（OpticStudio の Zernike Annular、Standard の順と正規化）。
     /// eps = 0 なら Standard と同じ
     pub fn annular(nm: &[(usize, usize, bool)], eps: f64) -> ZernBasis {
-        let nmax = nm.iter().map(|t| t.0).max().unwrap_or(0);
-        let mut by_m: Vec<Option<Vec<Vec<f64>>>> = vec![None; nmax + 1];
-        ZernBasis::from_radial(nm, |n, m| {
-            let r = by_m[m].get_or_insert_with(|| annular_radials(nmax, m, eps));
-            let norm = lensbench_core::freeform::radial_norm(n as u32, m as u32, true);
-            r[(n - m) / 2].iter().map(|c| c * norm).collect()
+        ZernBasis::from_radials(nm, |m, kmax| {
+            Radials::annular(m, kmax, eps, |k| {
+                lensbench_core::freeform::radial_norm((m + 2 * k) as u32, m as u32, true)
+            })
         })
     }
 
-    /// 項 (n, m, cos) の並びから。rad(n, m) は動径の r² の多項式 P の係数（高次から、長さ (n − m)/2 + 1、正規化込み）
-    fn from_radial(
+    /// 項 (n, m, cos) の並びから。radials(m, kmax) はその m の動径 P_0..P_kmax（正規化込み）
+    fn from_radials(
         nm: &[(usize, usize, bool)],
-        mut rad_of: impl FnMut(usize, usize) -> Vec<f64>,
+        radials: impl Fn(usize, usize) -> Radials,
     ) -> ZernBasis {
         assert!(nm.iter().all(|t| t.0 < 64), "Zernike orders go up to 63");
-        let mut coef = Vec::new();
-        let mut rad: Vec<(usize, usize, usize)> = Vec::new();
-        let mut keys: Vec<(usize, usize)> = Vec::new();
-        let terms: Vec<(usize, bool)> = nm
-            .iter()
-            .map(|&(n, m, c)| {
-                let ri = match keys.iter().position(|&k| k == (n, m)) {
-                    Some(i) => i,
-                    None => {
-                        let start = coef.len();
-                        coef.extend(rad_of(n, m));
-                        keys.push((n, m));
-                        rad.push((start, coef.len() - start, m));
-                        rad.len() - 1
-                    }
-                };
-                (ri, c)
+        let mmax = nm.iter().map(|t| t.1).max().unwrap_or(0);
+        let mut users: Vec<Vec<Vec<(usize, bool)>>> = vec![Vec::new(); mmax + 1];
+        for (j, &(n, m, cos)) in nm.iter().enumerate() {
+            let (k, u) = ((n - m) / 2, &mut users[m]);
+            if u.len() <= k {
+                u.resize(k + 1, Vec::new());
+            }
+            u[k].push((j, cos));
+        }
+        let orders = users
+            .into_iter()
+            .enumerate()
+            .map(|(m, users)| Order {
+                rad: radials(m, users.len().saturating_sub(1)),
+                users,
             })
             .collect();
-        let mmax = nm.iter().map(|t| t.1).max().unwrap_or(0);
-        let mut by_m: Vec<Vec<RadUsers>> = vec![Vec::new(); mmax + 1];
-        for (i, r) in rad.iter().enumerate() {
-            let users = terms
-                .iter()
-                .enumerate()
-                .filter(|t| t.1 .0 == i)
-                .map(|(j, t)| (j, t.1))
-                .collect();
-            by_m[r.2].push((i, users));
-        }
         ZernBasis {
-            coef,
-            rad,
-            terms,
-            mmax,
-            by_m,
+            orders,
+            len: nm.len(),
         }
     }
 
     #[allow(clippy::len_without_is_empty)]
     pub fn len(&self) -> usize {
-        self.terms.len()
+        self.len
     }
 
     /// 点 (px, py) での各項を out に書く（stride おきに、out[0], out[stride], ...）
     pub fn eval(&self, px: f64, py: f64, out: &mut [f64], stride: usize) {
         let r2 = px * px + py * py;
         // (x + iy)^m = r^m (cos mθ + i sin mθ)
-        let mut cm = [0.0f64; 64];
-        let mut sm = [0.0f64; 64];
-        cm[0] = 1.0;
-        for m in 1..=self.mmax {
-            cm[m] = cm[m - 1] * px - sm[m - 1] * py;
-            sm[m] = sm[m - 1] * px + cm[m - 1] * py;
-        }
-        // cos と sin の組は隣り合うので、直前の項と同じ動径なら使い回す
-        let (mut last, mut h) = (usize::MAX, 0.0);
-        for (j, &(ri, cos)) in self.terms.iter().enumerate() {
-            let (st, len, m) = self.rad[ri];
-            if ri != last {
-                let c = &self.coef[st..st + len];
-                h = c[0];
-                for &ck in &c[1..] {
-                    h = h * r2 + ck;
-                }
-                last = ri;
+        let (mut c, mut s) = (1.0, 0.0);
+        for (m, o) in self.orders.iter().enumerate() {
+            if m > 0 {
+                (c, s) = (c * px - s * py, s * px + c * py);
             }
-            out[j * stride] = h * if cos { cm[m] } else { sm[m] };
+            let (mut prev, mut p) = (0.0, o.rad.p0);
+            for (k, users) in o.users.iter().enumerate() {
+                if k > 0 {
+                    let t = o.rad.steps[k - 1];
+                    (prev, p) = (p, (t.a * r2 + t.b) * p - t.c * prev);
+                }
+                for &(j, cos) in users {
+                    out[j * stride] = p * if cos { c } else { s };
+                }
+            }
         }
     }
 }
@@ -247,13 +260,14 @@ impl ZernBasis {
     /// 点の向きに回すのでベクトル化が効く
     pub fn eval_cols(&self, px: &[f64], py: &[f64], out: &mut [f64], ld: usize) {
         let len = px.len().min(py.len());
-        assert!(len <= ld && out.len() >= ld * self.terms.len());
+        assert!(len <= ld && out.len() >= ld * self.len);
         let (px, py) = (&px[..len], &py[..len]);
         let r2: Vec<f64> = px.iter().zip(py).map(|(x, y)| x * x + y * y).collect();
         let mut cm = vec![1.0; len];
         let mut sm = vec![0.0; len];
-        let mut h = vec![0.0; len];
-        for (m, rads) in self.by_m.iter().enumerate() {
+        let mut prev = vec![0.0; len];
+        let mut p = vec![0.0; len];
+        for (m, o) in self.orders.iter().enumerate() {
             if m > 0 {
                 for i in 0..len {
                     let (c, s) = (cm[i], sm[i]);
@@ -261,20 +275,22 @@ impl ZernBasis {
                     sm[i] = s * px[i] + c * py[i];
                 }
             }
-            for (ri, users) in rads {
-                let (st, ln, _) = self.rad[*ri];
-                let c = &self.coef[st..st + ln];
-                h.iter_mut().for_each(|v| *v = c[0]);
-                for &ck in &c[1..] {
-                    for (v, &q) in h.iter_mut().zip(&r2) {
-                        *v = *v * q + ck;
+            prev.fill(0.0);
+            p.fill(o.rad.p0);
+            for (k, users) in o.users.iter().enumerate() {
+                if k > 0 {
+                    let t = o.rad.steps[k - 1];
+                    // prev に次の値を書いてから入れ替える
+                    for ((q, &v), &r2) in prev.iter_mut().zip(&p).zip(&r2) {
+                        *q = (t.a * r2 + t.b) * v - t.c * *q;
                     }
+                    std::mem::swap(&mut prev, &mut p);
                 }
                 for &(j, cos) in users {
                     let col = &mut out[j * ld..j * ld + len];
                     let a = if cos { &cm } else { &sm };
-                    for ((o, &hv), &av) in col.iter_mut().zip(&h).zip(a) {
-                        *o = hv * av;
+                    for ((o, &v), &av) in col.iter_mut().zip(&p).zip(a) {
+                        *o = v * av;
                     }
                 }
             }

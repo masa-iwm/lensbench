@@ -97,6 +97,15 @@ pub(in crate::coating) fn decode_values(
         Some(n) if n.checked_mul(8).is_some() => n,
         _ => invalid!("too many wavelengths or β values in the coating model (LBCM 3)"),
     };
+    // 値の数は見出しの数なので、壊れたファイルではいくらでも大きくなる。deflate は 1 バイトを 1032 バイトより
+    // 伸ばさないので、塊の長さに合わない数は伸ばす前に断る。合う数はメモリの予算と比べる（面・整数・値の 3 面）
+    if (8 * n) as u64 > (c.len() as u64).saturating_mul(1032) {
+        invalid!("the coating model (LBCM 3) has the wrong number of values");
+    }
+    crate::mem::need(
+        (n as u64).saturating_mul(3 * crate::mem::size::F64),
+        "coating model",
+    )?;
     let planes = miniz_oxide::inflate::decompress_to_vec_with_limit(c, 8 * n).map_err(|_| {
         Error::Invalid("the value block of the coating model (LBCM 3) can't be inflated".into())
     })?;
@@ -151,7 +160,8 @@ pub fn parse_models_bin(b: &[u8]) -> Result<Vec<(String, CoatModel)>> {
     }
     impl Rd<'_> {
         fn take(&mut self, n: usize) -> Result<&[u8]> {
-            if self.p + n > self.b.len() {
+            // 残りの長さと比べる（p + n は、壊れたファイルの数で 32 bit の usize をあふれうる）
+            if n > self.b.len() - self.p {
                 invalid!("the coating model (LBCM 3) is cut short");
             }
             self.p += n;
@@ -169,7 +179,7 @@ pub fn parse_models_bin(b: &[u8]) -> Result<Vec<(String, CoatModel)>> {
             Ok(u32::from_le_bytes(self.take(4)?.try_into().expect("4 bytes")) as usize)
         }
         fn f64s(&mut self, n: usize) -> Result<Vec<f64>> {
-            let (c, _) = self.take(8 * n)?.as_chunks::<8>();
+            let (c, _) = self.take(n.saturating_mul(8))?.as_chunks::<8>();
             Ok(c.iter().map(|c| f64::from_le_bytes(*c)).collect())
         }
         fn values(&mut self, nw: usize, nb: usize, k: usize, v4: bool) -> Result<Vec<f64>> {

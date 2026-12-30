@@ -13,6 +13,9 @@ fn gauss_legendre_integrates() {
     let i: f64 = x.iter().zip(&w).map(|(x, w)| x.powi(8) * w).sum();
     assert!((i - 2.0 / 9.0).abs() < 1e-14);
 }
+fn fact(n: usize) -> f64 {
+    (1..=n).map(|v| v as f64).product()
+}
 fn radial(n: usize, m: usize, r: f64) -> f64 {
     (0..=(n - m) / 2)
         .map(|k| {
@@ -21,6 +24,25 @@ fn radial(n: usize, m: usize, r: f64) -> f64 {
                 * r.powi((n - 2 * k) as i32)
         })
         .sum()
+}
+
+/// 高い次数の動径も桁落ちしない（値は有理数で和を求めたもの。r のべきの係数の和では 40 次で 1e-3、62 次で 1e6 ずれた）
+#[test]
+fn high_order_radials_keep_their_digits() {
+    for (n, m, r, want) in [
+        (40, 0, 0.9375, 0.07628694746364044),
+        (40, 8, 0.984375, 0.30178871293905857),
+        (62, 0, 0.96875, -0.15557196122311315),
+        (62, 2, 0.5, -0.1022755197365876),
+        (63, 31, 0.875, -0.06355311215962335),
+        (60, 60, 0.75, 3.189156292949127e-08),
+        (63, 1, 0.9921875, 0.17147269929720527),
+    ] {
+        let z = zernike_row(r, 0.0, ZernKind::Fringe, &[(n, m, true)])[0];
+        assert!((z - want).abs() < 1e-13, "{n} {m} {r}: {z} {want}");
+        let one = zernike_row(1.0, 0.0, ZernKind::Fringe, &[(n, m, true)])[0];
+        assert!((one - 1.0).abs() < 1e-12, "{n} {m}: {one}");
+    }
 }
 
 #[test]

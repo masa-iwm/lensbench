@@ -549,6 +549,37 @@ pub fn dangling(v: &Value) -> Vec<String> {
         out.insert(format!("state: no block {k}"));
     }
     let mechs = mech_names(v);
+    // 機構部品の厚さを決める空気、動かす量の範囲、動きの量の住所
+    let gaps = v["mechanics"].as_array().into_iter().flatten();
+    let gaps: Vec<&str> = gaps
+        .filter_map(|m| m["gap"].as_str().filter(|g| !all.contains(*g)))
+        .collect();
+    if !gaps.is_empty() {
+        // id の無い空気は、自動の名前（`L1_air`）でも指せる
+        let blocks: Vec<crate::Block> =
+            serde_json::from_value(v["blocks"].clone()).unwrap_or_default();
+        let auto = crate::auto_air::names(&blocks);
+        for g in gaps.iter().filter(|g| !auto.values().any(|n| n == *g)) {
+            out.insert(format!("mechanics: no block {g}"));
+        }
+    }
+    let ranges = v["ranges"].as_array().into_iter().flatten();
+    for b in ranges.filter_map(|r| r["value"].as_str().and_then(moved_block)) {
+        if !all.contains(path_head(&b)) {
+            out.insert(format!("ranges: no block {}", path_head(&b)));
+        }
+    }
+    let moved = std::cell::RefCell::new(BTreeSet::new());
+    crate::motions::map_moved(&mut w, &|s| {
+        let b = moved_block(s)?;
+        if !all.contains(path_head(&b)) {
+            moved
+                .borrow_mut()
+                .insert(format!("motions: no block {}", path_head(&b)));
+        }
+        None
+    });
+    out.extend(moved.into_inner());
     for p in v["parts"].as_array().into_iter().flatten() {
         let at = p["at"].as_str().unwrap_or_default();
         if let Some(h) = part_at_head(at).filter(|h| !all.contains(*h) && !mechs.contains(at)) {

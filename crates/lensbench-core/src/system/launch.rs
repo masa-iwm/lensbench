@@ -742,7 +742,8 @@ impl System {
             if fail[i] {
                 r.status = RayStatus::AimFailed { stop: st };
             }
-            out.put(i, &r, p, k);
+            // 安全: 番号は光線（組）ごとに別で、1 本は 1 度だけ書く
+            unsafe { out.put(i, &r, p, k) };
             // 偏光なしの追跡で結果を大きくしないよう箱に入れる
             pr.map(|mut pr| {
                 put_phase(&mut pr.e, r.opl);
@@ -789,7 +790,8 @@ impl System {
                     if fail[idx[l]] {
                         x.status = RayStatus::AimFailed { stop: st };
                     }
-                    out.put(b * L + l, &x, p[l], k[l]);
+                    // 安全: 番号は光線（組）ごとに別で、1 本は 1 度だけ書く
+                    unsafe { out.put(b * L + l, &x, p[l], k[l]) };
                 }
             };
             if par {
@@ -826,7 +828,8 @@ impl System {
                         r[l].status = RayStatus::AimFailed { stop: st };
                     }
                     put_phase(&mut pl.e[l * np..(l + 1) * np], r[l].opl);
-                    out.put(b * L + l, &r[l], p[l], k[l]);
+                    // 安全: 番号は光線（組）ごとに別で、1 本は 1 度だけ書く
+                    unsafe { out.put(b * L + l, &r[l], p[l], k[l]) };
                     good[l] = r[l].status.is_ok() && r[l].vig == 0;
                 }
                 (good, pl.e, pl.err, m)

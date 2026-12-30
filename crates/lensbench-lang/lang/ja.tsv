@@ -3670,7 +3670,7 @@ set_air can't change type	set_air では type を変えられません
 the project has no lead stop (give after)	プロジェクトに前の絞りがありません（after を指定してください）
 the project has no lead stop	プロジェクトに前の絞りがありません
 set_lead takes a stop without id	set_lead には id の無い絞りを渡してください
-gap after {}: {e}	{} の後ろの間隔: {e}
+gap after {at}: {e}	{at} の後ろの間隔: {e}
 set_project can't change blocks (use the block operations)	set_project では blocks を変えられません（ブロックの操作を使います）
 doc_set needs project	doc_set には project が要ります
 no document (load a project or doc_set first)	文書がありません（先にプロジェクトを読むか doc_set）

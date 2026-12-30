@@ -49,6 +49,21 @@ fn ids_and_dangling_references() {
         refs::dangling(&w),
         ["reference: no block Y", "state: no block X"]
     );
+    // 機構部品の厚さを決める空気・動かす量の範囲・動きの量も見る（id の無い空気の自動の名前とシステムの値は有る）
+    let mut w = v.clone();
+    w["mechanics"] = json!([{"gap": "A9"}, {"gap": "L2_air"}]);
+    w["ranges"] = json!([{"value": "A8.t"}, {"value": "A1.t"}, {"value": "object_distance"}]);
+    w["motions"] = json!([{"name": "z", "values": {"A7.t": [1.0], "A1.t": [2.0]}}]);
+    let new = |x: &String| !refs::dangling(&v).contains(x);
+    let got: Vec<_> = refs::dangling(&w).into_iter().filter(new).collect();
+    assert_eq!(
+        got,
+        [
+            "mechanics: no block A9",
+            "motions: no block A7",
+            "ranges: no block A8"
+        ]
+    );
 }
 
 /// id を変えると、状態の値の鍵・ピックアップ・面の参照・光束・gui.view も変わる
@@ -1040,4 +1055,16 @@ fn faces_of_a_dissolved_group_stay_the_same() {
     off[0]["blocks"][0]["on"] = json!(false);
     let v = serde_json::to_value(apply(&doc(&off, 3), &un).unwrap()).unwrap();
     assert_eq!(v["design"]["optimize"]["vars"], json!([]), "{v}");
+}
+
+/// 空気の知らない項目は誤り（ブロックの `set_block` と同じ）
+#[test]
+fn set_air_refuses_unknown_keys() {
+    let p = Project::from_json(&doc().to_string()).unwrap();
+    let e = apply(
+        &p,
+        &ops(json!([{"op": "set_air", "after": "L2", "fields": {"t": 3.0, "thickness": 4.0}}])),
+    )
+    .unwrap_err();
+    assert!(e.contains("unknown key thickness"), "{e}");
 }

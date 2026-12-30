@@ -79,38 +79,34 @@ pub fn model_from_layers(
     md.kinks.sort_by(f64::total_cmp);
     // 波長ごとに並列に計算する（厚い膜では数百万点になる）
     type Wave = (f64, Vec<[[C64; 4]; 2]>, Vec<[f64; 2]>);
-    let rows: Vec<Wave> = {
-        use rayon::prelude::*;
-        wavelengths
-            .par_iter()
-            .map(crate::par::scoped(|wl: &f64| -> Result<Wave> {
-                let wl = *wl;
-                let ls = layers(wl)?;
-                if ls.is_empty() {
-                    invalid!("coating model from layers: no layers");
-                }
-                let d: f64 = ls.iter().map(|l| l.1).sum();
-                let mut mw = Vec::with_capacity(betas.len());
-                let mut pw = Vec::with_capacity(betas.len());
-                for &b in betas {
-                    let m = layer_matrix(&ls, wl, b);
-                    let mut psi = 0.0;
-                    for &(n, dj) in &ls {
-                        psi += dj * layer_path(n.re, b);
-                    }
-                    if m.iter().flatten().any(|z| !(z.re.is_finite() && z.im.is_finite()))
-                        || (b <= bmax && !psi.is_finite())
-                    {
-                        invalid!("coating model from layers: the characteristic matrix is not finite at {wl} µm, β {b}");
-                    }
-                    mw.push(m);
-                    // BMAX より上の ψ は使わない（層の屈折率の上で発散する）。有限でなければ 0 にしておく
-                    pw.push([psi, psi].map(|v| if v.is_finite() { v } else { 0.0 }));
-                }
-                Ok((d, mw, pw))
-            }))
-            .collect::<Result<_>>()?
-    };
+    let rows: Vec<Wave> = crate::par::try_map(wavelengths, |wl: &f64| -> Result<Wave> {
+        let wl = *wl;
+        let ls = layers(wl)?;
+        if ls.is_empty() {
+            invalid!("coating model from layers: no layers");
+        }
+        let d: f64 = ls.iter().map(|l| l.1).sum();
+        let mut mw = Vec::with_capacity(betas.len());
+        let mut pw = Vec::with_capacity(betas.len());
+        for &b in betas {
+            let m = layer_matrix(&ls, wl, b);
+            let mut psi = 0.0;
+            for &(n, dj) in &ls {
+                psi += dj * layer_path(n.re, b);
+            }
+            if m.iter()
+                .flatten()
+                .any(|z| !(z.re.is_finite() && z.im.is_finite()))
+                || (b <= bmax && !psi.is_finite())
+            {
+                invalid!("coating model from layers: the characteristic matrix is not finite at {wl} µm, β {b}");
+            }
+            mw.push(m);
+            // BMAX より上の ψ は使わない（層の屈折率の上で発散する）。有限でなければ 0 にしておく
+            pw.push([psi, psi].map(|v| if v.is_finite() { v } else { 0.0 }));
+        }
+        Ok((d, mw, pw))
+    })?;
     md.d = rows[0].0;
     for (d, mw, pw) in rows {
         if (d - md.d).abs() > 1e-12 * d.max(1.0) {
@@ -289,7 +285,7 @@ pub fn model_from_coat(
     coat: &str,
     spec: &CoatGridSpec,
 ) -> Result<(CoatModel, CoatGridReport)> {
-    use rayon::prelude::*;
+    use crate::par::try_map;
     let (w0, w1) = spec.wl;
     if !(w0 > 0.0 && w0 < w1) {
         invalid!("coating model from layers: the wavelength range {w0} to {w1} µm is not valid");
@@ -392,20 +388,9 @@ pub fn model_from_coat(
             }
             Ok(e)
         };
-        let ew: Vec<f64> = mid_w(&wls)
-            .par_iter()
-            .map(crate::par::scoped(|wl: &f64| {
-                let bs: Vec<f64> = betas.iter().step_by(step(betas.len())).copied().collect();
-                trans_err(*wl, &bs)
-            }))
-            .collect::<Result<_>>()?;
-        let eb: Vec<f64> = wls
-            .par_iter()
-            .step_by(step(wls.len()))
-            .map(crate::par::scoped(|wl: &f64| {
-                trans_err(*wl, &mid_b(&betas))
-            }))
-            .collect::<Result<_>>()?;
+        let every = |v: &[f64]| -> Vec<f64> { v.iter().step_by(step(v.len())).copied().collect() };
+        let ew = try_map(&mid_w(&wls), |&wl| trans_err(wl, &every(&betas)))?;
+        let eb = try_map(&every(&wls), |&wl| trans_err(wl, &mid_b(&betas)))?;
         rep.err_wave = ew.iter().copied().fold(0.0, f64::max);
         rep.err_beta = eb.iter().copied().fold(0.0, f64::max);
         rep.wavelengths = wls.len();
@@ -453,17 +438,9 @@ pub fn model_from_coat(
                 Ok(e)
             };
             let bs_all: Vec<f64> = (0..48).map(|i| 1.5 * i as f64 / 47.0).collect();
-            let mew: Vec<f64> = mid_w(&g.wavelengths)
-                .par_iter()
-                .map(crate::par::scoped(|wl: &f64| mir_err(*wl, &bs_all)))
-                .collect::<Result<_>>()?;
+            let mew = try_map(&mid_w(&g.wavelengths), |&wl| mir_err(wl, &bs_all))?;
             let mbs: Vec<f64> = mid_b(&g.betas).into_iter().filter(|&b| b < 1.52).collect();
-            let meb: Vec<f64> = g
-                .wavelengths
-                .par_iter()
-                .step_by(step(g.wavelengths.len()))
-                .map(crate::par::scoped(|wl: &f64| mir_err(*wl, &mbs)))
-                .collect::<Result<_>>()?;
+            let meb = try_map(&every(&g.wavelengths), |&wl| mir_err(wl, &mbs))?;
             rep.mirror_err_wave = mew.iter().copied().fold(0.0, f64::max);
             rep.mirror_err_beta = meb.iter().copied().fold(0.0, f64::max);
             rep.mirror_wavelengths = g.wavelengths.len();

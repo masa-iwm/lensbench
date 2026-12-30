@@ -154,8 +154,8 @@ pub(super) struct Done {
     pub(super) hx_hy: (f64, f64),
 }
 
-/// 列の書き口: 光線 i は i 番目だけに書く（追跡の並列化で、各添字は 1 つのスレッドだけが書く）。生のポインタへの
-/// 書き込みはここの 1 か所だけで、添字の範囲はいつも確かめる。使わない列（[`ColOut::off`]）には書かない
+/// 列の書き口: 光線 i は i 番目だけに書く（追跡の並列化で、各添字は 1 つのスレッドだけが書く。型では守れないので
+/// [`ColOut::put`] の呼び手の約束）。生のポインタへの書き込みはここの 1 か所だけで、添字の範囲はいつも確かめる。使わない列（[`ColOut::off`]）には書かない
 pub(super) struct ColOut<'a, T: Copy> {
     p: *mut T,
     n: usize,
@@ -204,13 +204,17 @@ impl<'a, T: Copy> ColOut<'a, T> {
         !self.p.is_null()
     }
 
+    /// i 番目に v を書く。
+    ///
+    /// # Safety
+    /// 同じ i に、ほかのスレッドが同時に書かない（光線を分けて並列に追うときは、光線ごとに別の i にする）
     #[inline(always)]
-    pub(super) fn put(&self, i: usize, v: T) {
+    pub(super) unsafe fn put(&self, i: usize, v: T) {
         if self.p.is_null() {
             return;
         }
         assert!(i < self.n);
-        // 安全: i < n は上で確かめ、領域は n 個ぶんある。i 番目は 1 つのスレッドだけが書く（型の約束）
+        // 安全: i < n は上で確かめ、領域は n 個ぶんある。i 番目は 1 つのスレッドだけが書く（呼び手の約束）
         unsafe { self.p.add(i).write(v) }
     }
 }
@@ -234,25 +238,32 @@ pub(super) struct OutPtrs<'a> {
 }
 
 impl OutPtrs<'_> {
+    /// 光線 i の結果を書く。
+    ///
+    /// # Safety
+    /// [`ColOut::put`] と同じ（同じ光線の番号を 2 つのスレッドが同時に書かない）
     #[inline(always)]
-    pub(super) fn put(&self, i: usize, r: &RayOut, p0: V3, k0: V3) {
-        self.ray.put(i, *r);
-        self.status.put(i, r.status);
-        self.vig.put(i, r.vig as u32);
-        self.xyz.put(i, r.xyz);
-        self.lmn.put(i, r.lmn);
-        self.opl.put(i, r.opl);
-        self.p.put(i, r.p);
-        self.k.put(i, r.k);
-        self.p0.put(i, p0);
-        self.k0.put(i, k0);
-        self.lens_opd.put(i, r.lens_opd);
-        if self.opl_os.on() {
-            let v = match self.os {
-                Some((o, ax, nb)) => r.opl - dot(sub(o, p0), ax) / dot(k0, ax) * nb,
-                None => r.opl,
-            };
-            self.opl_os.put(i, v);
+    pub(super) unsafe fn put(&self, i: usize, r: &RayOut, p0: V3, k0: V3) {
+        // 安全: 呼び手の約束のまま、どの列も i 番目だけに書く
+        unsafe {
+            self.ray.put(i, *r);
+            self.status.put(i, r.status);
+            self.vig.put(i, r.vig as u32);
+            self.xyz.put(i, r.xyz);
+            self.lmn.put(i, r.lmn);
+            self.opl.put(i, r.opl);
+            self.p.put(i, r.p);
+            self.k.put(i, r.k);
+            self.p0.put(i, p0);
+            self.k0.put(i, k0);
+            self.lens_opd.put(i, r.lens_opd);
+            if self.opl_os.on() {
+                let v = match self.os {
+                    Some((o, ax, nb)) => r.opl - dot(sub(o, p0), ax) / dot(k0, ax) * nb,
+                    None => r.opl,
+                };
+                self.opl_os.put(i, v);
+            }
         }
     }
 }

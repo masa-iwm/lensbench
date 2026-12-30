@@ -443,7 +443,8 @@ impl PySystem {
     /// A warning is given for a catalog with no file whose values match the system's glasses (its hash is left empty and can't be checked on reading)
     fn save(&self, py: Python<'_>, path: PathBuf) -> PyResult<()> {
         let s = self.sys();
-        lensbench_project::sysfile::save(&path, &s).map_err(err)?;
+        py.detach(|| lensbench_project::sysfile::save(&path, &s))
+            .map_err(err)?;
         warn_all(py, &lensbench_project::sysfile::save_notes(&s))
     }
 
@@ -463,9 +464,10 @@ impl PySystem {
         text: &str,
         glass_dirs: Option<Vec<PathBuf>>,
     ) -> PyResult<PySystem> {
-        let (s, _, w) =
-            lensbench_project::sysfile::from_str_with(text, &glass_dirs.unwrap_or_default())
-                .map_err(err)?;
+        let dirs = glass_dirs.unwrap_or_default();
+        let (s, _, w) = py
+            .detach(|| lensbench_project::sysfile::from_str_with(text, &dirs))
+            .map_err(err)?;
         warn_all(py, &w)?;
         Ok(PySystem::new(s, Default::default()))
     }

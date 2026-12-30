@@ -651,8 +651,9 @@ pub fn propagate_with(
             n: e.0,
         });
     }
-    let s0 = fr.signum();
-    if fast {
+    // 出発点で次の面の式が値を持たない（面の定義域の外）ことがある。符号は、値を持った最初の点で決める
+    let mut s0 = fr.signum();
+    if fast && fr.is_finite() {
         if let Some(x) = axial(g, lam, p, k, &f, fr, max_len) {
             return x;
         }
@@ -689,6 +690,9 @@ pub fn propagate_with(
         e = g.eval(lam, r)?;
         if f2.is_finite() {
             fr = f2;
+            if s0.is_nan() {
+                s0 = f2.signum();
+            }
         }
         len += hs;
         if len > max_len {

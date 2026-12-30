@@ -848,3 +848,38 @@ fn cos_table_matches_the_exact_coefficients() {
         assert!(std::sync::Arc::ptr_eq(&tab, &again));
     }
 }
+
+/// 数でない角度・厚みの行は誤り（NaN の角度は表の行を引けずに panic していた）
+#[test]
+fn numbers_of_a_coating_file_are_finite() {
+    for txt in [
+        "TABLE T\nANGL NaN\nWAVE 0.5 0 0 1 1\n",
+        "TABLE T\nANGL 0\nWAVE 0.5 0 0 inf 1\n",
+        "COAT AR\nN15 nan\n",
+    ] {
+        let e = CoatingFile::parse(txt).err().unwrap().to_string();
+        assert!(e.contains("coating file"), "{e}");
+    }
+}
+
+/// 値の塊に入りきらない数を見出しに書いた膜のモデルは、値の配列を取る前に誤り
+#[test]
+fn a_coating_model_with_too_many_values_is_refused() {
+    let mut b = b"LBCM 3\n".to_vec();
+    b.extend(1u32.to_le_bytes());
+    b.extend(1u16.to_le_bytes());
+    b.extend(b"X");
+    b.extend([1.0f64, 1.0].iter().flat_map(|v| v.to_le_bytes()));
+    b.extend(0u32.to_le_bytes());
+    let n = 3000u32;
+    b.extend(n.to_le_bytes());
+    b.extend(n.to_le_bytes());
+    for _ in 0..2 {
+        b.extend((1..=n).flat_map(|i| (i as f64).to_le_bytes()));
+    }
+    b.extend(1e-9f64.to_le_bytes());
+    b.extend(8u32.to_le_bytes());
+    b.extend([0u8; 8]);
+    let e = parse_models_bin(&b).err().unwrap().to_string();
+    assert!(e.contains("wrong number of values"), "{e}");
+}

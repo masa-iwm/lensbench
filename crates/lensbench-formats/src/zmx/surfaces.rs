@@ -749,6 +749,17 @@ fn freeform_surface(
         if g(6) != 0.0 {
             notimpl!("surface {k}: Grid Sag grid unit {} (not mm)", g(6));
         }
+        // 点の足りない格子は配列を取る前に断る
+        let few = || -> Result<()> {
+            invalid!(
+                "surface {k}: too few GARR points ({} / {})",
+                s.garr.len(),
+                nx * ny
+            )
+        };
+        if s.garr.len() < nx * ny {
+            few()?;
+        }
         let mut z = vec![[0.0; 4]; nx * ny];
         let mut nodata = vec![false; nx * ny];
         let mut seen = vec![false; nx * ny];
@@ -762,11 +773,7 @@ fn freeform_surface(
             seen[kk] = true;
         }
         if seen.iter().any(|&b| !b) {
-            invalid!(
-                "surface {k}: too few GARR points ({} / {})",
-                s.garr.len(),
-                nx * ny
-            );
+            few()?;
         }
         let interp = p(0);
         if interp != 0.0 && interp != 1.0 {

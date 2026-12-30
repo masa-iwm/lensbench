@@ -58,3 +58,31 @@ fn annular_is_orthonormal() {
     b.eval(0.0, 1.0, &mut v, 1);
     assert!(v[3] > 0.0 && v[10] > 0.0);
 }
+
+/// 高い次数の円環の項も正規直交（べきの係数で持つと 40 次から崩れる）
+#[test]
+fn high_order_annular_terms_are_orthonormal() {
+    for (eps, m) in [(0.0, 0), (0.4, 0), (0.4, 7), (0.9, 2)] {
+        let nm: Vec<_> = (m..64).step_by(2).map(|n| (n, m, true)).collect();
+        let b = ZernBasis::annular(&nm, eps);
+        let (x, w) = gauss_legendre_ab(80, eps, 1.0);
+        let rows: Vec<Vec<f64>> = (x.iter())
+            .map(|&r| {
+                let mut v = vec![0.0; nm.len()];
+                b.eval(r, 0.0, &mut v, 1);
+                v
+            })
+            .collect();
+        // cos² の平均は m = 0 で 1、ほかは 1/2
+        let k = if m == 0 { 2.0 } else { 1.0 } / (1.0 - eps * eps);
+        for i in 0..nm.len() {
+            for j in 0..=i {
+                let s: f64 = (0..x.len())
+                    .map(|q| k * w[q] * x[q] * rows[q][i] * rows[q][j])
+                    .sum();
+                let e = if i == j { 1.0 } else { 0.0 };
+                assert!((s - e).abs() < 1e-10, "{eps} {m} {i} {j}: {s}");
+            }
+        }
+    }
+}
