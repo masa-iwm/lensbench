@@ -2,7 +2,7 @@
 //!
 //! - 節「置き方」: [`place_rows`]・[`mount_rows`]・[`medium_row`]（どれも「位置も」のロックだけが止める）
 //! - 節「状態ごとの値」: [`state_rows`]
-//! - 節「群」: [`ROLES`]・[`group_shift`]
+//! - 節「群」: [`ROLES`]・[`group_on`]・[`OFF_MODES`]・[`group_shift`]
 //! - 節「面」: [`kind_rows`]（要素の種類ごと）・面の並び [`surf_rows`]・そのまま持つブロック [`read_raw`]
 //! - 節「分岐」: [`Port`]・[`ARM`]
 //! - 節「機構部品」: [`mechanics`]
@@ -15,7 +15,7 @@ mod prism;
 mod splitter;
 mod surfaces;
 
-use lensbench_docedit::doc_view::DocGroup;
+use lensbench_docedit::doc_view::{DocGroup, DocView, Makeup};
 use lensbench_docedit::elem::join::{at_values, can_place_at, set_at};
 use lensbench_docedit::elem::prelude::*;
 use lensbench_docedit::elem::{place_fields, ElemKind, MechExt};
@@ -23,7 +23,7 @@ use lensbench_docedit::elem_doc::ElemDoc;
 use lensbench_docedit::gui_view::GuiView;
 use lensbench_gui_base::i18n::{n_, tr, trf};
 use lensbench_gui_base::num::Step;
-use lensbench_project::{Block, Project};
+use lensbench_project::{Block, OffMode, Project};
 
 use crate::fields::{Kind, List, Row, ANY};
 use crate::state_table::Item;
@@ -256,7 +256,7 @@ pub fn state_rows(e: &ElemDoc, state: Option<&str>) -> Vec<(Part, Per, Row<ElemD
         if kind.has_off_mode() {
             let off = Row::pick(
                 tr("When OFF"),
-                vec![tr("OFF collapses"), tr("OFF leaves air")],
+                OFF_MODES.map(tr).to_vec(),
                 |e: &ElemDoc, _| Some(e.pick.off_air().into()),
                 |e, _, k| e.pick.set_off_air(k == 1),
             );
@@ -304,6 +304,73 @@ pub const ROLES: [(&str, &str); 4] = [
     ("focus", n_("Focus")),
     ("fixed", n_("Fixed")),
 ];
+
+/// 外したときの残し方の欄の候補（詰める・同じ長さの空気で残す）
+pub const OFF_MODES: [&str; 2] = [n_("OFF collapses"), n_("OFF leaves air")];
+
+/// 群 g を系に入れるか（状態を選んでいればその状態の値、無ければ基本の値）
+pub fn group_on(g: &DocGroup, state: Option<&str>) -> bool {
+    state.and(g.state_on).unwrap_or(g.place.on)
+}
+
+/// 群を外したときの残し方が、同じ長さの空気か
+pub fn group_off_air(g: &DocGroup) -> bool {
+    g.place.off == OffMode::Air
+}
+
+/// 群を系に入れるかの欄の説明
+pub fn group_on_hint(state: Option<&str>) -> String {
+    match state {
+        Some(n) => trf(
+            "ON/OFF in state {} (the elements of an OFF group are left out of the system)",
+            &[&n],
+        ),
+        None => tr("The elements of an OFF group are left out of the system").into(),
+    }
+}
+
+/// 経路の k 番目の要素が、入っている群の OFF で系に入っていないことの注記
+pub fn off_group_note(rows: &DocView, k: usize) -> Option<String> {
+    let g = rows.off_group(k)?;
+    Some(trf("Not in the system: group {} is OFF", &[&g]))
+}
+
+/// 経路の k 番目の要素の「後ろの間隔」が次の面までの間隔（面の表の厚み）と違うとき、その間隔と内訳の行
+pub fn gap_lines(rows: &DocView, k: usize) -> Vec<String> {
+    let Some(m) = rows.gap_makeup(k) else {
+        return Vec::new();
+    };
+    let mm = |t: f64| lensbench_core::text::fmt_num((t * 1e6).round() / 1e6 + 0.0);
+    let to = match m.to_image {
+        true => tr("To the image plane"),
+        false => tr("To the next surface"),
+    };
+    let head = match m.total {
+        Some(t) => format!("{to}: {} mm", mm(t)),
+        None => format!("{to}:"),
+    };
+    let part = |(what, t): &(Makeup, Option<f64>)| {
+        let name = match what {
+            Makeup::This => tr("Gap after").to_string(),
+            Makeup::Off => {
+                return tr("The gap after it is in a group that is OFF, so it is not in the system")
+                    .to_string()
+            }
+            Makeup::Air(id) => trf("Other air after {}", &[id]),
+            Makeup::Shift(g) => trf("Shift of group {}", &[g]),
+            Makeup::Tail(id) => trf("Last thickness of {}", &[id]),
+            Makeup::Inside(id) => trf("Inside {}", &[id]),
+            Makeup::Kept(id) => return trf("{} is OFF and leaves air", &[id]),
+        };
+        match t {
+            Some(t) => format!("{name}: {} mm", mm(*t)),
+            None => name,
+        }
+    };
+    std::iter::once(head)
+        .chain(m.parts.iter().map(part).map(|p| format!("• {p}")))
+        .collect()
+}
 
 /// 群 g の今の移動（状態を選んでいればその状態の値、無ければ基本の値）
 pub fn group_shift(g: &DocGroup, state: Option<&str>) -> f64 {

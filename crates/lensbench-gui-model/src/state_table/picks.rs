@@ -198,9 +198,10 @@ pub fn sort_rows(order: &[(Option<String>, String)], rows: &mut [Item]) {
     });
 }
 
-/// 表の並び rows を保存の形（見え方の `mc_order`）に（文書に無い要素の行は捨てる）
+/// 表の並び rows を保存の形（見え方の `mc_order`）に（文書に無い要素・群の行は捨てる）
 pub(super) fn order_of(c: &dyn McRead, rows: &[Item]) -> Vec<(Option<String>, String)> {
-    let ids: BTreeSet<String> = c.elems().into_iter().map(|e| e.id).collect();
+    let mut ids: BTreeSet<String> = c.elems().into_iter().map(|e| e.id).collect();
+    ids.extend(c.groups());
     rows.iter()
         .map(key_of)
         .filter(|(o, _)| o.as_ref().is_none_or(|id| ids.contains(id)))

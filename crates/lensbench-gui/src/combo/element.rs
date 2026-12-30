@@ -74,13 +74,16 @@ fn element_settings(
     let mut edit = None;
     lock_ui(ui, d);
     fields::section(ui, "place", tr("Placement"), true, |ui| {
-        placement(ui, d, cx)
+        placement(ui, d, cx, w)
     });
     let kind = d.kind();
     if ef::has_state_rows(d) {
         fields::section(ui, "state", tr("Values per state"), true, |ui| {
             let id = d.id.clone();
             state_fields(ui, d, cx.st.as_deref(), &cx.rows(&id));
+            if let Some(t) = ef::off_group_note(w.rows, k) {
+                fields::note(ui, &t);
+            }
         });
     }
     fields::section(ui, "group", tr("Group"), true, |ui| {
@@ -159,7 +162,7 @@ fn lock_ui(ui: &mut Ui, d: &mut ElemDoc) {
 }
 
 /// 「置き方」: 反転・大域の座標・傾き・取り付けのずれと、後ろの間隔とその媒質（どれも「位置も」のロックだけが止める）
-fn placement(ui: &mut Ui, d: &mut ElemDoc, cx: &ElemCx) {
+fn placement(ui: &mut Ui, d: &mut ElemDoc, cx: &ElemCx, w: Win) {
     let id = d.id.clone();
     let rc = cx.rows(&id);
     let offsets = |ui: &mut Ui, d: &mut ElemDoc, rows: Vec<Row<ElemDoc>>| {
@@ -188,6 +191,9 @@ fn placement(ui: &mut Ui, d: &mut ElemDoc, cx: &ElemCx) {
                 fields::row_marked(ui, label, "", mark, |ui, lbl| {
                     super::value_num(ui, lbl, &mut d.air, " mm", f64::NEG_INFINITY);
                 });
+                for t in ef::gap_lines(w.rows, cx.k) {
+                    ui.label(RichText::new(t).small().weak());
+                }
             }
         }
         if let Some(r) = ef::medium_row(d) {

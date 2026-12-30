@@ -3,9 +3,12 @@
 
 use crate::faces::face_sites;
 use crate::model::FaceMods;
-use crate::{Block, Ctx, Gap, SurfOrigin};
+use crate::{block_id, Block, Ctx, Gap, OffMode, Place, SurfOrigin};
 use lensbench_core::System;
 use std::collections::HashMap;
+
+/// 光の向きか軸を変える鏡のあるブロックは空気で残せない
+pub(crate) const MIRROR_KEPT: &str = "a block with a mirror can't be 'kept as air'";
 
 /// 空気で残したブロック 1 つ
 #[derive(Debug, Clone, Default)]
@@ -27,12 +30,15 @@ pub(crate) struct KeptAir {
     pub(crate) splitters: Vec<String>,
     /// 今入れる品の、取り込みのブロックの id と面の上書き・操作（次の [`Ctx::placed`] の中身がその品）
     pub(crate) item: Option<(String, Option<FaceMods>)>,
+    /// 長さを測るために中身を入れている、空気で残すブロックの深さ（0 なら測っていない）。中の BS は経路の文字を使わずに
+    /// まっすぐ通り、合流は経路を変えず、光束の `turn` は折り返せない
+    pub(crate) measuring: usize,
     /// 復路のために覚えたもの（[`Ctx::block_key`] ごと）
     back: HashMap<String, Kept>,
 }
 
 impl Ctx<'_, '_> {
-    /// 測るために入れた面（sf の start から。先頭の空気は lead、記録は gaps・kept の from から）を、空気で残すブロック id の
+    /// 測るために入れた面（sf の start から。先頭の空気の長さは lead、記録は gaps・kept の from から）を、空気で残すブロック id の
     /// 長さにする。面はまだ外さない
     pub(crate) fn measure_kept(
         &mut self,
@@ -166,5 +172,27 @@ impl Ctx<'_, '_> {
             None => self.gap(len),
         }
         self.kept.last = None;
+    }
+
+    /// 復路で OFF の群 b（中身 blocks、置き方 place）を通る。詰めるなら何も無く、空気で残すなら往路で測った長さを空ける
+    /// （往路で通っていなければ、ここで往路と同じように中身を入れて測る）
+    pub(crate) fn group_back_off(
+        &mut self,
+        b: &Block,
+        blocks: &[Block],
+        place: &Place,
+    ) -> lensbench_core::Result<()> {
+        if place.off != OffMode::Air {
+            return Ok(());
+        }
+        if let Some(k) = self.kept.back.get(&self.block_key(b)).cloned() {
+            self.keep(k);
+        } else {
+            self.placed(place, (block_id(b), b.faces()), &mut |c: &mut Self| {
+                (blocks.iter().enumerate()).try_for_each(|(i, x)| c.block(x, blocks, i))
+            })?;
+        }
+        self.kept.last = None;
+        Ok(())
     }
 }

@@ -186,6 +186,9 @@ impl Ctx<'_, '_> {
     /// 鏡の `back`・`turn` の後: 前のブロックを戻る。BS で A 以外の口へ出たら止まり、並びの初めまで戻れば
     /// BS の分岐なら BS を通り、群の中なら群の前のブロックを戻る
     pub(crate) fn go_back(&mut self, siblings: &[Block], idx: usize) -> lensbench_core::Result<()> {
+        if self.kept.measuring > 0 {
+            return Err(crate::kept::MIRROR_KEPT.into());
+        }
         self.split.stopped = false;
         self.back_seq(siblings, idx, None)?;
         if self.split.stopped {
@@ -443,6 +446,9 @@ impl Ctx<'_, '_> {
         k: usize,
         file: Option<&FileTurn>,
     ) -> lensbench_core::Result<bool> {
+        if self.kept.measuring > 0 {
+            return Err("turn: the block is OFF".into());
+        }
         let n = e.surfaces.len();
         // 群の中の BS の腕は、戻る道で群の前へ出られない
         if self
@@ -689,8 +695,9 @@ pub(crate) fn fill_turned(
 
 impl Ctx<'_, '_> {
     /// 往路で偏心・傾きをつけた群 b を置き終えた後: 戻りの座標ブレークの (dx2, dy2, t2, tail) を覚える（復路で群を
-    /// 逆にたどるとき同じ点へ戻る、[`Self::back_group_enter`]）
+    /// 逆にたどるとき同じ点へ戻る、[`Self::back_group_enter`]）。空気で残した群なら、その長さを覚える
     pub(crate) fn note_group_ret(&mut self, b: &Block, place: &Place) {
+        self.keep_for_return(b);
         if !(place.on && place.moved()) {
             return;
         }

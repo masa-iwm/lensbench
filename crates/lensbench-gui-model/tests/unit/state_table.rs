@@ -1584,3 +1584,43 @@ fn flat_radius_is_one_row() {
     assert_eq!(items(&d.read(), false, &[]), std::slice::from_ref(&r));
     assert_eq!(r.val(&d, Some("A"), &flat), Some(Val::Num(50.0)));
 }
+
+/// 群の ON/OFF の行: 「+ 行」で足せて、値・ピックアップ・並びの保存・選択が群に付く
+#[test]
+fn a_group_has_an_on_off_row() {
+    let g = json!({"type": "group", "id": "G1", "shift": 0.5, "off": "air",
+        "blocks": [plate("P2"), air("a2", 5.0)]});
+    let mut d = Doc::new(vec![plate("P1"), air("a1", 5.0), g], &["A", "B"]);
+    let on = Item::On("G1".into());
+    let rows = add::group_rows(&d.read());
+    assert_eq!(
+        rows,
+        [
+            (on.clone(), "G1 ON".to_string()),
+            (Item::Shift(0), "G1 shift".into())
+        ]
+    );
+    assert_eq!(on.pick(&d.read()), Some(Pick::Group("G1".into())));
+    assert_eq!(row_mark(&d.read(), &[], &on), Some(("G1 ON".into(), false)));
+    assert!(items(&d.read(), false, &[]).is_empty());
+    let one = std::slice::from_ref(&on);
+    assert_eq!(items(&d.read(), false, one), one);
+    d.set(&on, Some("A"), Val::Bool(false));
+    assert_eq!(items(&d.read(), false, &[]), one);
+    assert_eq!(d.read().on("G1", Some("A")), Some(false));
+    assert_eq!(d.read().on("G1", Some("B")), Some(true));
+    // ピックアップ
+    d.pick(&on, "B", picks::Src::conf("A"), 1.0, 0.0);
+    assert_eq!(on.val(&d, Some("B"), &none), Some(Val::Bool(false)));
+    let v = serde_json::to_value(&d.state("B").picks).unwrap();
+    assert_eq!(v[0]["to"], json!({"block": "G1", "item": "on"}));
+    d.edit(McEdit::RemoveRows(vec![on.clone()]));
+    assert!(items(&d.read(), false, &[]).is_empty());
+    assert_eq!(d.read().on("G1", Some("A")), Some(true));
+    // 基本
+    d.set(&on, None, Val::Bool(false));
+    assert_eq!(d.read().on("G1", Some("B")), Some(false));
+    d.set(&on, None, Val::Bool(true));
+    let v = serde_json::to_value(&d.p.blocks[2]).unwrap();
+    assert!(v.get("on").is_none(), "{v}");
+}

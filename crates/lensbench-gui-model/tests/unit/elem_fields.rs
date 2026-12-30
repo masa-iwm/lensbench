@@ -339,3 +339,94 @@ fn ports_list_their_elements() {
     assert!(p.items[1].0.ends_with("(returns)"), "{:?}", p.items);
     assert_eq!(splitters(&doc(Block::new(ElemKind::Stop))), ["BS2"]);
 }
+
+/// 群の ON/OFF・残し方の編集と、間隔の内訳・群が OFF の注記
+#[test]
+fn a_group_goes_off_and_the_gap_tells_what_it_is_made_of() {
+    use lensbench_docedit::bar_edit::{bar_ops, BarEdit};
+    use lensbench_docedit::doc_view::DocView;
+    let lens = |id: &str| json!({"type": "lens", "id": id, "source": {"surfaces": [{"radius": 60, "t": 4, "medium": 1.5}, {"radius": -60}]}});
+    let v = json!({ "wavelengths": [{"um": 0.5876}], "aperture": {"type": "epd", "value": 4},
+        "blocks": [lens("L1"), {"type": "air", "t": 5},
+            {"type": "group", "id": "G", "shift": 2, "blocks": [{"type": "air", "t": 1}, lens("L2"), {"type": "air", "t": 3}]},
+            {"type": "air", "t": 7}, lens("L3"), {"type": "air", "t": 9}],
+        "states": [{"name": "A", "set": {}}] });
+    let mut p = lensbench_docedit::doc_open::open(&v, std::path::Path::new(".")).unwrap();
+    fn view(p: &Project, st: Option<&str>) -> DocView {
+        DocView::build(p, st, &GuiView::default())
+    }
+    let edit = |p: &mut Project, e: BarEdit| {
+        *p = lensbench_project::doc_ops::apply(p, &bar_ops(p, &e)).unwrap();
+    };
+    let r = view(&p, None);
+    assert_eq!(
+        gap_lines(&r, 0),
+        [
+            "To the next surface: 8 mm",
+            "• Gap after: 5 mm",
+            "• Shift of group G: 2 mm",
+            "• Other air after L1: 1 mm"
+        ]
+    );
+    // 群から出る所では移動を引く
+    assert_eq!(gap_lines(&r, 1)[0], "To the next surface: 8 mm");
+    // 後ろの間隔と同じなら出さない
+    assert!(gap_lines(&r, 2).is_empty());
+    // 状態 A だけ OFF
+    let on = |state: Option<&str>, on| BarEdit::GroupOn {
+        group: "G".into(),
+        state: state.map(Into::into),
+        on,
+    };
+    edit(&mut p, on(Some("A"), false));
+    let (b, a) = (view(&p, None), view(&p, Some("A")));
+    let g = |v: &DocView, st| group_on(&v.groups()[0], st);
+    assert!(g(&b, None) && !g(&a, Some("A")));
+    assert_eq!(off_group_note(&b, 1), None);
+    assert_eq!(
+        off_group_note(&a, 1).unwrap(),
+        "Not in the system: group G is OFF"
+    );
+    assert_eq!(off_group_note(&a, 0), None);
+    assert_eq!(
+        gap_lines(&a, 0),
+        [
+            "To the next surface: 12 mm",
+            "• Gap after: 5 mm",
+            "• Other air after L2: 7 mm"
+        ]
+    );
+    // 基本も OFF・空気で残す
+    edit(&mut p, on(None, false));
+    let off = |air| BarEdit::GroupOff {
+        group: "G".into(),
+        air,
+    };
+    edit(&mut p, off(true));
+    let b = view(&p, None);
+    assert!(!g(&b, None) && group_off_air(&b.groups()[0]));
+    let lines = gap_lines(&b, 0);
+    assert_eq!(lines[0], "To the next surface:");
+    assert!(
+        lines.contains(&"• L2 is OFF and leaves air".to_string()),
+        "{lines:?}"
+    );
+    // すぐ後ろの空気が、詰めて OFF にした群の頭にある
+    let v = json!({ "wavelengths": [{"um": 0.5876}], "aperture": {"type": "epd", "value": 4},
+        "blocks": [lens("L1"), {"type": "group", "id": "G", "on": false, "blocks": [
+            {"type": "air", "t": 17.5}, lens("L2"), {"type": "air", "t": 7}]},
+            lens("L3"), {"type": "air", "t": 9}] });
+    let q = Project::from_json(&v.to_string()).unwrap();
+    assert_eq!(
+        gap_lines(&view(&q, None), 0),
+        [
+            "To the next surface: 0 mm",
+            "• The gap after it is in a group that is OFF, so it is not in the system"
+        ]
+    );
+    // 元に戻すと、書かれた値は残らない
+    edit(&mut p, off(false));
+    edit(&mut p, on(None, true));
+    let v = serde_json::to_value(&p.blocks[2]).unwrap();
+    assert!(v.get("on").is_none() && v.get("off").is_none(), "{v}");
+}

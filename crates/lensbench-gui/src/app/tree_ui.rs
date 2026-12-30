@@ -262,7 +262,7 @@ impl Core {
         let color = match n.what {
             _ if selected => v.selection.stroke.color,
             What::Section(_) | What::Port(..) => weak,
-            _ if !n.on || !n.on_path => weak,
+            _ if !n.on || !n.on_path || n.group_off => weak,
             _ => v.text_color(),
         };
         // 字は行の箱でなく見える部分を行の真ん中に置き、印はその字の真ん中に合わせる（別々に置くと、画素への丸めで離れる）

@@ -873,6 +873,10 @@ impl Ctx<'_, '_> {
             }
             return Ok(());
         }
+        // 光軸がプリズムで曲がると、残す空気の長さが決まらない
+        if self.kept.measuring > 0 {
+            return Err("a block with a prism can't be 'kept as air'".into());
+        }
         if self.sf.is_empty() {
             self.put(crate::cb([0.0; 5], 0, 0.0));
         }

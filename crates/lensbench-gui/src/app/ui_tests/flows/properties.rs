@@ -57,6 +57,62 @@ fn flow_property_more_menu() {
     assert_eq!(d.app().test_state()["status_error"], false);
 }
 
+/// 群の「使う」を外すと中の要素が系から外れ、前の要素の「後ろの間隔」の下に次の面までの内訳が出る。状態を
+/// 選んでいればその状態だけ、「OFF のとき」を空気にすると長さが残る
+#[test]
+fn flow_group_on_off() {
+    use lensbench_gui_model::state_table::McEdit;
+    let mut d = Drive::quiet(
+        "group on off",
+        open("examples/projects/P17_zoom_three_groups.json"),
+    );
+    let c = &mut d.h.state_mut().c;
+    let mid = McEdit::Current(Some("mid".into()));
+    c.d.p.states.pending.push(mid);
+    assert!(c.apply_mc_edits());
+    d.settle();
+    let len = |d: &Drive| -> (usize, f64) {
+        let r = &d.app().c.d.sys.ld_rows;
+        (
+            r.len(),
+            r.iter().map(|x| x.t).filter(|t| t.is_finite()).sum(),
+        )
+    };
+    // 説明の字は読み上げの値にある
+    let told = |d: &Drive, t: &str| {
+        let at = (d.h).query_all(by().predicate(|n| n.value().is_some_and(|v| v == t)));
+        assert!(at.count() > 0, "{t}");
+    };
+    let was = len(&d);
+    d.select_element("G1");
+    told(&d, "To the next surface: 42 mm");
+    told(&d, "• Shift of group G2: 2 mm");
+    let pick = |d: &mut Drive| {
+        d.h.state_mut().c.d.p.sel.choose(Pick::Group("G2".into()));
+        d.settle();
+    };
+    pick(&mut d);
+    d.press("ON");
+    d.settle();
+    assert_eq!(d.app().test_state()["status_error"], false);
+    let p = d.h.state_mut().c.d.doc.project();
+    assert_eq!(p["states"][1]["set"]["G2"]["on"], false);
+    assert_eq!(p["states"][0]["set"]["G2"].get("on"), None);
+    let off = len(&d);
+    assert_eq!(off.0, was.0 - 2);
+    assert!((off.1 - (was.1 - 2.0)).abs() < 1e-9, "{off:?} {was:?}");
+    d.select_element("G1");
+    told(&d, "To the next surface: 66 mm");
+    pick(&mut d);
+    d.choose("When OFF", 0, "OFF leaves air");
+    d.settle();
+    let air = len(&d);
+    assert!(
+        air.0 == off.0 && (air.1 - was.1).abs() < 1e-9,
+        "{air:?} {was:?}"
+    );
+}
+
 impl Drive {
     /// プロパティの区画で、途中で折れた字と右で切れた字（小さい字の説明は折り返してよいので見ない。戻す印は見る）
     pub(super) fn folded(&self) -> Vec<String> {

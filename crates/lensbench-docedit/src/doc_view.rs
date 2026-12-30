@@ -7,8 +7,8 @@ use crate::elem::ElemKind;
 use crate::gui_view::GuiView;
 use crate::selection::{FRONT_GAP, OBJECT_GAP};
 use lensbench_draw::blocks::Inside;
-use lensbench_project::rows::{self, Row};
-use lensbench_project::Block;
+use lensbench_project::rows::{self, GapPart, PartOf, Row};
+use lensbench_project::{Block, OffMode};
 
 /// 文書の行と、行ごとの見え方
 #[derive(Default)]
@@ -50,8 +50,40 @@ pub struct DocGroup {
     pub shift: f64,
     /// 今の状態の移動（状態が書いていなければ None）
     pub state_shift: Option<f64>,
+    /// 今の状態の ON/OFF（状態が書いていなければ None）
+    pub state_on: Option<bool>,
     /// 基本の置き方（ON/OFF・偏心・チルト）
     pub place: lensbench_project::Place,
+}
+
+/// 要素の最後の面から次の面までの間隔の内訳（[`DocView::gap_makeup`]）
+#[derive(Debug, Clone, PartialEq)]
+pub struct GapMakeup {
+    /// 後ろに ON の要素が無い（像面まで）
+    pub to_image: bool,
+    /// 和 [mm]（光の進む向き）。空気で残した要素が間にあれば None
+    pub total: Option<f64>,
+    /// 並びの順の内訳
+    pub parts: Vec<(Makeup, Option<f64>)>,
+}
+
+/// 間隔の内訳の種類
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Makeup {
+    /// 要素の後ろの空気のブロック（変えられる「後ろの間隔」）
+    This,
+    /// 後ろの空気のブロックが OFF の群の中にあって、系に無い
+    Off,
+    /// 要素（id）の後に続くほかの空気（外した要素の後の空気も）
+    Air(String),
+    /// 群の移動
+    Shift(String),
+    /// 面の並びの最後の面の厚み
+    Tail(String),
+    /// 取り込みの中の、端の面までの長さ
+    Inside(String),
+    /// 外して空気で残した要素の長さ
+    Kept(String),
 }
 
 /// 木を見て、群（並びごとに、並びの群を前から入れ子ごと、その後に並びの BS の口の先）・BS の有無・面の並びの
@@ -86,16 +118,19 @@ impl TreeScan<'_> {
                     .and_then(|r| serde_json::to_value(r).ok())
                     .and_then(|v| v.as_str().map(str::to_string))
                     .unwrap_or_default();
-                let state_shift = self
-                    .state
-                    .and_then(|s| s.set.get(id))
-                    .and_then(|m| m.get("shift"))
-                    .and_then(serde_json::Value::as_f64);
+                let own = |k: &str| {
+                    self.state
+                        .and_then(|s| s.set.get(id))
+                        .and_then(|m| m.get(k))
+                };
+                let state_shift = own("shift").and_then(serde_json::Value::as_f64);
+                let state_on = own("on").and_then(serde_json::Value::as_bool);
                 self.groups.push(DocGroup {
                     id: id.clone(),
                     role,
                     shift: *shift,
                     state_shift,
+                    state_on,
                     place: place.clone(),
                 });
                 self.groups_in(blocks);
@@ -396,6 +431,74 @@ impl DocView {
             }
         }
         self
+    }
+
+    /// 行 k の最後の面から、次に光が当たる面（無ければ像面）までの間隔の内訳。行 k の後ろの空気のブロックの値と違わなければ
+    /// None（内訳を出すまでもない）。行 k か、入っている群が OFF のときも None
+    pub fn gap_makeup(&self, k: usize) -> Option<GapMakeup> {
+        let row = self.rows.get(k).filter(|r| r.on())?;
+        let own = self
+            .gap_after(k)
+            .map(|_| row.air.as_ref().map(|a| &a.node))?;
+        let mut m = GapMakeup {
+            to_image: true,
+            total: Some(0.0),
+            parts: Vec::new(),
+        };
+        let mut more = false;
+        // すぐ後ろの空気が、詰めて外した群の頭にあれば、間隔には入らない
+        let here = |p: &GapPart| matches!(&p.what, PartOf::Air(at) if own == Some(at));
+        if own.is_some() && !row.after_parts.iter().any(here) {
+            more = row.air_t().is_some_and(|t| t != 0.0);
+            m.parts.push((Makeup::Off, None));
+        }
+        for (i, r) in self.rows.iter().enumerate().skip(k) {
+            if i > k && r.on() {
+                m.to_image = false;
+                break;
+            }
+            let mut add = |what: Makeup, t: f64| {
+                more |= !matches!(what, Makeup::This) && t != 0.0;
+                if t != 0.0 || matches!(what, Makeup::This) {
+                    m.parts.push((what, Some(t)));
+                }
+                if let Some(s) = m.total.as_mut() {
+                    *s += t;
+                }
+            };
+            if i == k && own.is_none() {
+                add(Makeup::This, 0.0);
+            }
+            for p in &r.after_parts {
+                let what = match &p.what {
+                    PartOf::Air(at) if own == Some(at) => Makeup::This,
+                    PartOf::Air(_) => Makeup::Air(r.id.clone()),
+                    PartOf::Shift(g) => Makeup::Shift(g.clone()),
+                    PartOf::Tail(id) => Makeup::Tail(id.clone()),
+                };
+                add(what, p.t);
+            }
+            add(Makeup::Inside(r.id.clone()), self.ends(i)[1]);
+            if let Some(n) = self.rows.get(i + 1) {
+                add(Makeup::Inside(n.id.clone()), self.ends(i + 1)[0]);
+            }
+            // 空気で残した要素の長さは、系を組まないと決まらない
+            if i > k && r.off == Some(OffMode::Air) {
+                more = true;
+                m.total = None;
+                m.parts.push((Makeup::Kept(r.id.clone()), None));
+            }
+        }
+        m.total = m.total.map(clean);
+        more.then_some(m)
+    }
+
+    /// 行 k の入っている群のうち、OFF の物の id（いちばん外の群。無ければ None）
+    pub fn off_group(&self, k: usize) -> Option<&str> {
+        let r = self.rows.get(k)?;
+        let off = |g: &&DocGroup| !g.state_on.unwrap_or(g.place.on);
+        let of = |id: &String| self.groups.iter().filter(off).find(|g| g.id == *id);
+        r.groups.iter().find_map(of).map(|g| g.id.as_str())
     }
 
     /// 入れた [`DocView::with_inside`]（同じ系の別の写しへ渡す）

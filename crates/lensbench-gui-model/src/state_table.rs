@@ -79,6 +79,7 @@ pub enum Item {
     /// 絞りの面（マルチコンフィグの STPS）
     Stop,
     Face(Face),
+    /// 要素か群の ON/OFF
     On(Id),
     /// 要素の後の空気
     Air(Id),
@@ -145,6 +146,7 @@ impl Item {
         match self {
             Item::Shift(g) => c.groups().get(*g).cloned().map(Pick::Group),
             Item::Source(s) => Some(Pick::Source(s.clone())),
+            Item::On(g) if c.groups().contains(g) => Some(Pick::Group(g.clone())),
             it => it.id().map(|id| Pick::Element(id.to_string())),
         }
     }
@@ -152,7 +154,7 @@ impl Item {
     /// 文書で選んでいる物 sel の行か
     fn is_of(&self, c: &dyn McRead, sel: &Pick) -> bool {
         match (self, sel) {
-            (Item::Shift(_) | Item::Source(_), Pick::Group(_) | Pick::Source(_)) => {
+            (Item::Shift(_) | Item::Source(_) | Item::On(_), Pick::Group(_) | Pick::Source(_)) => {
                 self.pick(c).as_ref() == Some(sel)
             }
             (it, Pick::Element(e)) => it.id() == Some(e),
@@ -548,6 +550,7 @@ impl Item {
             Item::Sys(q) => q.label(),
             Item::Stop => tr("Stop surface").into(),
             Item::Face(f) => f.label(c),
+            Item::On(id) if c.groups().contains(id) => format!("{id} ON"),
             Item::On(_) => format!("{} ON", el()),
             Item::Air(_) => format!("{} {}", el(), tr("air")),
             Item::Config(_) => format!("{} {}", el(), tr("Config")),
@@ -730,7 +733,11 @@ pub fn items(c: &dyn McRead, all: bool, pinned: &[Item]) -> Vec<Item> {
         }
         out.extend(faces);
     }
-    for (g, _) in c.groups().into_iter().enumerate() {
+    for (g, id) in c.groups().into_iter().enumerate() {
+        let on = Item::On(id);
+        if owned(&on) || (all && c.group_role(g)) || pin(&on) {
+            out.push(on);
+        }
         let it = Item::Shift(g);
         if owned(&it) || (all && c.group_role(g)) || pin(&it) {
             out.push(it);

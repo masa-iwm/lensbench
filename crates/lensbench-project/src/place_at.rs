@@ -10,6 +10,14 @@ use lensbench_core::System;
 /// 前に来た光軸と鏡の軸がなす角の余弦の下限（光が鏡へ向かうか）
 const HEAD_INTO_MIN: f64 = 1e-6;
 
+/// 2 つの座標の z 軸が同じ直線の上にあり、向きも同じか
+fn same_axis(a: &(V3, M3), b: &(V3, M3)) -> bool {
+    let z = |r: &M3| mv(r, [0.0, 0.0, 1.0]);
+    let (za, zb, d) = (z(&a.1), z(&b.1), sub(b.0, a.0));
+    let off = sub(d, scale(za, dot(d, za)));
+    dot(za, zb) > 1.0 - 1e-12 && dot(off, off).sqrt() < 1e-9 * (1.0 + dot(d, d).sqrt())
+}
+
 impl Ctx<'_, '_> {
     /// 偏心・傾きをつけて body（ブロック id の中身。面の上書き・操作 faces）を入れる。戻りの座標ブレークで元の軸の、長さ L だけ進んだ点へ戻す
     pub(crate) fn placed(
@@ -28,15 +36,29 @@ impl Ctx<'_, '_> {
                 let (p0, n0, lead0) = (self.parity, self.nstop, self.lead);
                 let lens = (self.noted.len(), self.gaps.len(), self.zpicks.len());
                 let nkept = self.kept.inside.len();
+                // 中身の先頭の空気は、前の面の厚さに入る
+                let t0 = self.sf.last().map(|s| s.t);
+                let before = self.current_frame();
+                // 長さは、光が前（z の正）へ進む向きで測る（逆向きに置いた BS は、中の厚さの符号が進む長さと違う）
+                self.parity = 1.0;
                 self.moved_in += 1;
+                self.kept.measuring += 1;
                 let r = body(self);
+                self.kept.measuring -= 1;
                 self.moved_in -= 1;
                 r?;
-                if self.parity != p0 {
-                    return Err("a block with a mirror can't be 'kept as air'".into());
+                if self.parity != 1.0
+                    || self.has_mirror_since(start) && !same_axis(&before, &self.current_frame())
+                {
+                    return Err(crate::kept::MIRROR_KEPT.into());
                 }
                 self.note_item(item, start);
-                let kept = self.measure_kept(id, faces, start, self.lead - lead0, (lens.1, nkept));
+                let mut head = self.lead - lead0;
+                if let (Some(t0), Some(s)) = (t0, self.sf[..start].last_mut()) {
+                    head += s.t - t0;
+                    s.t = t0;
+                }
+                let kept = self.measure_kept(id, faces, start, head, (lens.1, nkept));
                 self.sf.truncate(start);
                 self.map.truncate(start);
                 self.noted.truncate(lens.0);
@@ -45,6 +67,7 @@ impl Ctx<'_, '_> {
                 self.zpicks.truncate(lens.2);
                 self.nstop = n0;
                 self.lead = lead0;
+                self.parity = p0;
                 self.keep(kept);
             }
             return Ok(());

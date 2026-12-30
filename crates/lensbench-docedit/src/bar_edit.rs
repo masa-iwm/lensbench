@@ -18,6 +18,14 @@ pub enum BarEdit {
     BeamPath { beam: String, path: Option<String> },
     /// 群 group の役割を role に（`zoom`・`focus`・`fixed`、空は無し）
     GroupRole { group: String, role: String },
+    /// 群を系に入れるか（state の値、None は基本）
+    GroupOn {
+        group: String,
+        state: Option<String>,
+        on: bool,
+    },
+    /// 群を外したときの残し方（基本。air なら同じ長さの空気で残す）
+    GroupOff { group: String, air: bool },
     /// 群 group の移動を x mm に（state があればその状態の値）
     GroupShift {
         group: String,
@@ -120,6 +128,20 @@ pub fn bar_ops(p: &Project, e: &BarEdit) -> Vec<DocOp> {
                     Value::Null
                 } else {
                     Value::from(role.as_str())
+                },
+            ),
+        }],
+        BarEdit::GroupOn { group, state, on } => {
+            crate::doc_edit::on_ops(p, group, state.as_deref(), Some(*on)).unwrap_or_default()
+        }
+        BarEdit::GroupOff { group, air } => vec![DocOp::SetBlock {
+            block: group.clone(),
+            fields: one(
+                "off",
+                if *air {
+                    Value::from("air")
+                } else {
+                    Value::Null
                 },
             ),
         }],

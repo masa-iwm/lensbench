@@ -3753,6 +3753,16 @@ Concentric with the center of a radius	曲率中心と同心
 F-number	F 値
 Spectrum source	スペクトルの出どころ
 QE source	QE の出どころ
+The elements of an OFF group are left out of the system	OFF の群の要素はシステムに入りません
+ON/OFF in state {} (the elements of an OFF group are left out of the system)	状態 {} での ON/OFF（OFF の群の要素はシステムに入りません）
+Not in the system: group {} is OFF	群 {} が OFF なので、システムに入っていません
+To the next surface	次の面まで
+To the image plane	像面まで
+Other air after {}	{} の後のほかの空気
+Shift of group {}	群 {} の移動
+Last thickness of {}	{} の最後の面の厚み
+Inside {}	{} の中
+{} is OFF and leaves air	{} は OFF で、空気を残しています
 This is the shift in state “{}”; the other states keep theirs	状態「{}」での移動です。ほかの状態の値は変わりません
 {}: the states change this value, so the result can't be put into them together (only group shifts and gaps can have a value per state; optimize one state at a time)	{}: 状態がこの値を変えているので、結果をまとめて入れられません（状態ごとの値にできるのは群の移動と間隔だけです。状態を 1 つずつ最適化してください）
 {}: only group shifts and gaps can be varied in some of the states (leave its State cell empty)	{}: 一部の状態だけで変えられるのは群の移動と間隔だけです（「状態」の列を空にしてください）
@@ -3878,3 +3888,4 @@ Every term of the XY polynomial, as a name or two powers and its coefficient in 
 Coefficients of an anamorphic asphere, AR ((1 - AP) x² + (1 + AP) y²)² + … (x and y in mm). Typing here replaces all the terms. Empty when the terms are not of this form	アナモルフィック非球面の係数 AR ((1 - AP) x² + (1 + AP) y²)² + …（x・y は mm）。ここに打つと全部の項が置き換わります。項がこの形で書けないときは空欄です
 Write up to 4 numbers AR BR CR DR, a semicolon, and up to 4 numbers AP BP CP DP	AR BR CR DR の 4 個までの数、セミコロン、AP BP CP DP の 4 個までの数を書いてください
 {} is not a term: write x2y1 and its coefficient	{} は項ではありません。x2y1 のような名前と係数を書いてください
+The gap after it is in a group that is OFF, so it is not in the system	後ろの間隔は OFF の群の中にあるので、システムに入っていません

@@ -80,6 +80,8 @@ pub struct Node {
     pub on: bool,
     /// 今の経路の上にある（要素と検出器のほかはいつも true）。経路の外の物は、経路を替えないと選べない
     pub on_path: bool,
+    /// 入っている群が OFF（自分は ON でも系に入らない）
+    pub group_off: bool,
     /// 中身をロックした要素
     pub locked: bool,
     /// 位置と後ろの間隔もロックした
@@ -97,6 +99,7 @@ impl Node {
             note: note.into(),
             on: true,
             on_path: true,
+            group_off: false,
             locked: false,
             placed: false,
         }
@@ -206,6 +209,8 @@ impl Walk<'_> {
         n.depth = parent.map_or(0, |p| self.out[p].depth + 1);
         if let Some(p) = parent {
             self.out[p].kids = true;
+            let p = &self.out[p];
+            n.group_off = p.group_off || (matches!(p.what, What::Group(_)) && !p.on);
         }
         self.out.push(n);
         self.out.len() - 1
@@ -230,7 +235,8 @@ impl Walk<'_> {
                     self.push(n, Some(parent));
                 }
                 Block::Group { blocks, .. } => {
-                    let n = Node::new(What::Group(id.clone()), id, tr("Group"));
+                    let mut n = Node::new(What::Group(id.clone()), id, tr("Group"));
+                    n.on = lensbench_project::rows::is_on(b);
                     let k = self.push(n, Some(parent));
                     self.list(blocks, k, false);
                 }

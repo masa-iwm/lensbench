@@ -875,6 +875,47 @@ fn groups_ui(ui: &mut Ui, w: Win, only: &[String]) -> Option<BarEdit> {
                 role,
             });
         }
+        let mut on = ef::group_on(d, w.state());
+        let was = on;
+        let item = Item::On(n.clone());
+        fields::row_marked(
+            ui,
+            &name(tr("Part of the system")),
+            "",
+            |ui| mark::mark(ui, item),
+            |ui, _| {
+                ui.checkbox(&mut on, "ON")
+                    .on_hover_text(ef::group_on_hint(w.state()));
+            },
+        );
+        if on != was {
+            edit = Some(BarEdit::GroupOn {
+                group: n.clone(),
+                state: w.state().map(str::to_string),
+                on,
+            });
+        }
+        let was = ef::group_off_air(d);
+        let mut air = was;
+        let off = name(tr("When OFF"));
+        fields::row(ui, &off, |ui, _| {
+            let text = |air: bool| tr(ef::OFF_MODES[usize::from(air)]);
+            egui::ComboBox::from_id_salt(("g_off", n.as_str()))
+                .selected_text(text(air))
+                .show_ui(ui, |ui| {
+                    for x in [false, true] {
+                        ui.selectable_value(&mut air, x, text(x));
+                    }
+                })
+                .response
+                .accessible_name(&off);
+        });
+        if air != was {
+            edit = Some(BarEdit::GroupOff {
+                group: n.clone(),
+                air,
+            });
+        }
         if moved::row(ui, &name(tr("Shift")), &format!("{n}.shift")) {
             continue;
         }

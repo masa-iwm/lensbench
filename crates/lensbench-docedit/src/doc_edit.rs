@@ -1297,15 +1297,25 @@ pub(crate) fn turn_ops(p: &Project, id: &str) -> Option<Vec<DocOp>> {
     ed.ops()
 }
 
-/// 要素 id の ON/OFF を on にする操作。state を選んでいれば状態の値（None はやめる）、でなければ基本の値（None は
+/// 要素・群 id の ON/OFF を on にする操作。state を選んでいれば状態の値（None はやめる）、でなければ基本の値（None は
 /// 何もしない）。ON/OFF の無い種類・操作にできなければ None
 pub fn on_ops(p: &Project, id: &str, state: Option<&str>, on: Option<bool>) -> Option<Vec<DocOp>> {
     let b = find_block(&p.blocks, id)?;
-    if !crate::row_view::kind(b).has_on() {
+    let group = matches!(b, Block::Group { .. });
+    if !group && !crate::row_view::kind(b).has_on() {
         return None;
     }
     // 状態の値はブロックの id に書く（口の先に要素を持つ BS も）。基本の値は要素の写しに書く
     let Some(n) = state else {
+        if group {
+            let mut fields = Map::new();
+            // ON は書かない（既定）
+            fields.insert("on".into(), if on? { Value::Null } else { false.into() });
+            return Some(vec![DocOp::SetBlock {
+                block: id.to_string(),
+                fields,
+            }]);
+        }
         if nested(b) {
             return None;
         }

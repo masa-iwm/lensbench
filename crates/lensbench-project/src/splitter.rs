@@ -1082,6 +1082,8 @@ impl<'a, 'b> Ctx<'a, 'b> {
             ).into());
         }
         let key = self.split_key(id);
+        let measuring = self.kept.measuring > 0;
+        let on = place.on && !measuring;
         if self.sf.is_empty() {
             self.put(crate::cb([0.0; 5], 0, 0.0));
         }
@@ -1136,7 +1138,7 @@ impl<'a, 'b> Ctx<'a, 'b> {
             SplitInfo {
                 s,
                 fwd: B,
-                off: !place.on,
+                off: !on,
                 parent,
                 pidx: idx,
                 plevels: self.split.levels.clone(),
@@ -1146,15 +1148,23 @@ impl<'a, 'b> Ctx<'a, 'b> {
                 nodes: Arc::new(nodes),
             },
         );
-        if !place.on {
+        if !on {
             self.bs_turn(&key)?;
             self.collect_place(&key);
-            if place.off == OffMode::Air {
+            if measuring && place.on {
+                // 中の面を入れて測る（中の厚みを変えると、残す空気の長さも変わる）。経路の文字は使わない
+                let start = self.sf.len();
+                self.split_pass(&key, A, true)?;
+                self.tag_split(id, start);
+            } else if place.off == OffMode::Air {
                 self.kept.splitters.push(id.to_string());
                 self.gap(spec.length());
             }
             if spec.has_branches() {
+                let done = self.split.done;
                 self.traverse_branch(&key, B)?;
+                // 測っているだけなら、光は空気で残すブロックの後ろへ続く
+                self.split.done = done || !measuring;
             }
             return Ok(());
         }
@@ -1193,6 +1203,10 @@ impl<'a, 'b> Ctx<'a, 'b> {
 
     /// 合流: BS id へ口 port から入る（[`Block::Join`]）。BS をまだ通っていなければ、ほかの経路でたどった置き方を使う
     pub(crate) fn join_forward(&mut self, id: &str, port: usize) -> lensbench_core::Result<()> {
+        // 空気で残すブロックの中の合流は、経路を変えない
+        if self.kept.measuring > 0 {
+            return Ok(());
+        }
         let key = self.split_key(id);
         if self.split.collect.is_some() {
             // 置き方を集める間は、合流で経路を終える

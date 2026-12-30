@@ -51,9 +51,10 @@ pub fn elem_rows(c: &dyn McRead, refused: Refused) -> Vec<(Id, String, Choices)>
         .collect()
 }
 
-/// 群の移動
+/// 群の ON/OFF と移動
 pub fn group_rows(c: &dyn McRead) -> Choices {
-    named(c, (0..c.groups().len()).map(Item::Shift))
+    let of = |(g, id)| [Item::On(id), Item::Shift(g)];
+    named(c, c.groups().into_iter().enumerate().flat_map(of))
 }
 
 /// 検出器のセンサと光源の型番

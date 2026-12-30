@@ -52,12 +52,35 @@ pub struct Row {
     /// 出る群は引く）、面の並びの最後の面の厚みの和で、展開した系の面の間隔。`air`・`lead` は、そのうちの空気のブロック 1 つ
     pub before: f64,
     pub after: f64,
+    /// `after` の内訳（並びの順）
+    pub after_parts: Vec<GapPart>,
+    /// 系から外れているなら外し方（自分か、入っている群が OFF）
+    pub off: Option<OffMode>,
+}
+
+/// 行の間の間隔（[`Row::after`]）の内訳の 1 つ
+#[derive(Debug, Clone, PartialEq)]
+pub struct GapPart {
+    pub what: PartOf,
+    /// 長さ [mm]（光の進む向き）
+    pub t: f64,
+}
+
+/// 間隔の内訳の種類
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PartOf {
+    /// 空気のブロック（木の中の場所）
+    Air(NodePath),
+    /// 群（id）の移動。群から出る所では引く
+    Shift(String),
+    /// 面の並び（id）の最後の面の厚み
+    Tail(String),
 }
 
 impl Row {
-    /// ON か（[`is_on`]）
+    /// 系に入っているか（入っている群が OFF なら入らない）
     pub fn on(&self) -> bool {
-        is_on(&self.block)
+        self.off.is_none()
     }
 
     /// 後ろの空気の厚さ（無ければ None）
@@ -160,15 +183,16 @@ fn walk(p: &Project) -> (Walker, Flow) {
         open: None,
         lead: None,
         end: None,
-        off: false,
-        run: 0.0,
+        off: None,
+        run: Vec::new(),
     };
     let skip = usize::from(lead_stop(p));
     let mut passed = Vec::new();
     let mut pre = Vec::new();
     let flow = w.list(&p.blocks, skip, &mut pre, None, &[], &mut passed);
     if let Some(r) = w.out.last_mut() {
-        r.after = w.run;
+        r.after = total(&w.run);
+        r.after_parts = std::mem::take(&mut w.run);
     }
     (w, flow)
 }
@@ -358,10 +382,10 @@ struct Walker {
     lead: Option<Air>,
     /// 経路の終わり（分岐のある BS の口の先か合流で終わったとき）
     end: Option<End>,
-    /// OFF の群の中（行は並べるが、経路は変えない）
-    off: bool,
-    /// 直前の行（まだ無ければ並びの頭）からここまでの間隔
-    run: f64,
+    /// OFF の群の中なら、群の外し方（行は並べるが、経路は変えない）
+    off: Option<OffMode>,
+    /// 直前の行（まだ無ければ並びの頭）からここまでの間隔の内訳
+    run: Vec<GapPart>,
 }
 
 /// 往路で通った分岐の無い BS（戻りにもう 1 度文字を使う）
@@ -380,6 +404,11 @@ enum End {
     Join(String, usize),
     /// 並びからは決まらない（戻りに分岐の無い BS で別の口へ抜ける、口 D の先でも戻る）
     Lost,
+}
+
+/// 内訳の和
+fn total(v: &[GapPart]) -> f64 {
+    v.iter().fold(0.0, |s, p| s + p.t)
 }
 
 fn air_of(b: &Block, node: &[NodeStep]) -> Option<Air> {
@@ -411,10 +440,18 @@ impl Walker {
     }
 
     fn push(&mut self, b: &Block, node: &[NodeStep], groups: &[String], port: Option<usize>) {
-        let before = std::mem::take(&mut self.run);
+        let parts = std::mem::take(&mut self.run);
+        let before = total(&parts);
         if let Some(r) = self.out.last_mut() {
             r.after = before;
+            r.after_parts = parts;
         }
+        // 詰める群の中は長さごと無い。空気で残す群の中は、自分の外し方によらず長さは空気で残るか、自分で詰める
+        let own = b.place().filter(|p| !p.on).map(|p| p.off);
+        let off = match self.off {
+            Some(OffMode::Collapse) => self.off,
+            outer => own.or(outer),
+        };
         self.out.push(Row {
             id: crate::model::block_id(b).to_string(),
             node: NodePath(node.to_vec()),
@@ -426,15 +463,22 @@ impl Walker {
             back_to_d: false,
             before,
             after: 0.0,
+            after_parts: Vec::new(),
+            off,
         });
         // 面の並びは、最後の面の厚みも後ろの間隔に入る（詰める OFF では無い）
-        if let Block::Surfaces {
-            surfaces, place, ..
-        } = b
-        {
-            if place.on || place.off == OffMode::Air {
-                self.run = surfaces.last().map_or(0.0, |s| s.t);
+        if let Block::Surfaces { surfaces, .. } = b {
+            let t = surfaces.last().map_or(0.0, |s| s.t);
+            if off != Some(OffMode::Collapse) && t != 0.0 {
+                self.add(PartOf::Tail(crate::model::block_id(b).to_string()), t);
             }
+        }
+    }
+
+    /// 間隔に足す（詰める OFF の群の中の長さは無い）
+    fn add(&mut self, what: PartOf, t: f64) {
+        if self.off != Some(OffMode::Collapse) {
+            self.run.push(GapPart { what, t });
         }
     }
 
@@ -473,7 +517,7 @@ impl Walker {
     ) -> Option<Flow> {
         match b {
             Block::Air { t, .. } => {
-                self.run += t;
+                self.add(PartOf::Air(NodePath(node.clone())), *t);
                 let a = air_of(b, node);
                 match self.open.take() {
                     Some(k) => self.out[k].air = a,
@@ -491,15 +535,24 @@ impl Walker {
             } => {
                 let mut g = groups.to_vec();
                 g.push(id.clone());
-                let (off, run, n) = (self.off, self.run, self.out.len());
-                self.off |= !place.on;
-                self.run += shift;
+                let off = self.off;
+                if off != Some(OffMode::Collapse) && !place.on {
+                    self.off = Some(place.off);
+                }
+                if *shift != 0.0 {
+                    self.add(PartOf::Shift(id.clone()), *shift);
+                }
                 let flow = self.list(blocks, 0, node, None, &g, passed);
-                match flow {
-                    // 行の無い OFF の群は、間隔ごと無い
-                    Flow::On if self.off && self.out.len() == n => self.run = run,
-                    Flow::On => self.run -= shift,
-                    Flow::Back => {}
+                if *shift != 0.0 && matches!(flow, Flow::On) {
+                    // 群に行が無ければ、入る所で足した移動を消す
+                    match self
+                        .run
+                        .iter()
+                        .rposition(|p| p.what == PartOf::Shift(id.clone()))
+                    {
+                        Some(k) => drop(self.run.remove(k)),
+                        None => self.add(PartOf::Shift(id.clone()), -shift),
+                    }
                 }
                 self.off = off;
                 match flow {
@@ -508,7 +561,7 @@ impl Walker {
                 }
             }
             Block::Splitter { spec, place, .. } => {
-                let on = place.on && !self.off;
+                let on = place.on && self.off.is_none();
                 let r = on && self.letter(spec.arm == crate::splitter::Arm::R) == 'R';
                 let port = usize::from(r);
                 self.open = None;
@@ -529,7 +582,7 @@ impl Walker {
                 self.open = Some(k);
                 let mut sub = Vec::new();
                 let flow = self.list(arms[port], 0, node, Some(port as u8), groups, &mut sub);
-                if self.off {
+                if self.off.is_some() {
                     return None;
                 }
                 match flow {
@@ -556,7 +609,7 @@ impl Walker {
                             self.out[k].back_to_d = true;
                             self.open = None;
                             self.lead = None;
-                            self.run = 0.0;
+                            self.run.clear();
                             let mut d = Vec::new();
                             match self.list(arms[2], 0, node, Some(2), groups, &mut d) {
                                 Flow::On => self.land(node, 2),
@@ -572,12 +625,12 @@ impl Walker {
             }
             Block::Mirror {
                 back: true, place, ..
-            } if place.on && !self.off => {
+            } if place.on && self.off.is_none() => {
                 self.open = None;
                 self.push(b, node, groups, None);
                 Some(Flow::Back)
             }
-            Block::Join { splitter, port, .. } if !self.off => {
+            Block::Join { splitter, port, .. } if self.off.is_none() => {
                 self.end = Some(End::Join(splitter.clone(), port.index()));
                 self.open = None;
                 self.push(b, node, groups, None);

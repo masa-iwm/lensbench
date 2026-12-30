@@ -606,7 +606,7 @@ impl<'a, 'b> Ctx<'a, 'b> {
                 ..
             } => {
                 if !place.on {
-                    return Err("groups that are OFF are not supported on the return path".into());
+                    return self.group_back_off(b, blocks, place);
                 }
                 // 復路では後の間隔が先: 往路で引いた分を引き、群の後（往路の前の間隔）で足す
                 self.gap(-shift);

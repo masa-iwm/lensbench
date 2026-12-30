@@ -28,36 +28,38 @@ P12_tilted_flat_double_pass Air("M1") (28): 1a940a4a35dfd579
 P12_tilted_flat_double_pass Face(Face { id: "ACH-45", surf: 0, field: "r", idx: None }) (28): b6195a0d6cc77cc8
 P12_tilted_flat_double_pass Face(Face { id: "M1", surf: 0, field: "r", idx: None }) (28): ef1225ce81fbfa9e
 P17_zoom_three_groups doc: 93f86031af672f64
-P17_zoom_three_groups Sys(Wave(0)) (23): 4dfeb068fa992ac8
-P17_zoom_three_groups Sys(WaveW(0)) (23): 5380062d6e5c3e0f
-P17_zoom_three_groups Sys(Primary) (23): a8ac2d6af02712fd
-P17_zoom_three_groups Sys(ApType) (23): 05b5f1b4be406b40
-P17_zoom_three_groups Sys(ApValue) (23): 0d6310fc625cec9f
-P17_zoom_three_groups Sys(FieldType) (23): 548e90fa3d0b955e
-P17_zoom_three_groups Sys(FieldX(0)) (23): 40053076337a926d
-P17_zoom_three_groups Sys(FieldY(0)) (23): 256319dfca6d79e0
-P17_zoom_three_groups Sys(FieldW(0)) (23): fbdfa3557af13b0b
-P17_zoom_three_groups Sys(FieldX(1)) (23): d615d288fcfd6f91
-P17_zoom_three_groups Sys(FieldY(1)) (23): ecfb5bbdbaa4ebd3
-P17_zoom_three_groups Sys(FieldW(1)) (23): b2fe1fa807178878
-P17_zoom_three_groups Sys(FieldX(2)) (23): c9aa963e71822c2a
-P17_zoom_three_groups Sys(FieldY(2)) (23): a0b76eeb11fb0375
-P17_zoom_three_groups Sys(FieldW(2)) (23): d5ebb4455e427af5
-P17_zoom_three_groups Sys(ObjDist) (23): a73c1f8dacc18810
-P17_zoom_three_groups Sys(Telecentric) (23): b905d6c478894006
-P17_zoom_three_groups Air("STO1") (25): d088e2ecbea91b3e
-P17_zoom_three_groups On("G1") (26): ebbe4b2a189cec01
-P17_zoom_three_groups Air("G1") (26): d8ad4471e845042d
-P17_zoom_three_groups On("L1") (26): b3b785b8c2fbd2a0
-P17_zoom_three_groups Air("L1") (26): 5b266e436b17faaa
-P17_zoom_three_groups On("L2") (26): b15724122a8bdab7
-P17_zoom_three_groups Air("L2") (26): 0be98a369323a22e
-P17_zoom_three_groups Shift(0) (23): 4d64863e4ae9758f
-P17_zoom_three_groups Shift(1) (23): be016dae792fe9f3
-P17_zoom_three_groups Face(Face { id: "STO1", surf: 0, field: "r", idx: None }) (25): 4df926b98118480b
-P17_zoom_three_groups Face(Face { id: "G1", surf: 0, field: "r", idx: None }) (26): 4a7f5b021b8d18df
-P17_zoom_three_groups Face(Face { id: "L1", surf: 0, field: "r", idx: None }) (26): 5d38042a11982745
-P17_zoom_three_groups Face(Face { id: "L2", surf: 0, field: "r", idx: None }) (26): 06b91098fd5f4655
+P17_zoom_three_groups Sys(Wave(0)) (23): fc147c595ea31db2
+P17_zoom_three_groups Sys(WaveW(0)) (23): 9c1a07eb522bac83
+P17_zoom_three_groups Sys(Primary) (23): a485521b4eb14de1
+P17_zoom_three_groups Sys(ApType) (23): 6ef68a090ca85a46
+P17_zoom_three_groups Sys(ApValue) (23): e44c1d597159527c
+P17_zoom_three_groups Sys(FieldType) (23): 1d3b9319c854936b
+P17_zoom_three_groups Sys(FieldX(0)) (23): 9b864d0213d267bd
+P17_zoom_three_groups Sys(FieldY(0)) (23): c33ffe05cf0927a6
+P17_zoom_three_groups Sys(FieldW(0)) (23): b14c34b77adcf159
+P17_zoom_three_groups Sys(FieldX(1)) (23): b7e83559937cec90
+P17_zoom_three_groups Sys(FieldY(1)) (23): c230600b630736de
+P17_zoom_three_groups Sys(FieldW(1)) (23): 6517f186190bd075
+P17_zoom_three_groups Sys(FieldX(2)) (23): 225c570a3d925f49
+P17_zoom_three_groups Sys(FieldY(2)) (23): 6319db10c0744477
+P17_zoom_three_groups Sys(FieldW(2)) (23): 2104ddd75c157d4d
+P17_zoom_three_groups Sys(ObjDist) (23): 9ec17386bcb21f8d
+P17_zoom_three_groups Sys(Telecentric) (23): a4928008aff11682
+P17_zoom_three_groups Air("STO1") (25): f37073513e04b9db
+P17_zoom_three_groups On("G1") (26): 6aad68354e1c821c
+P17_zoom_three_groups Air("G1") (26): 2f81fb53d9b58334
+P17_zoom_three_groups On("L1") (26): 58b9ed85c420d3d0
+P17_zoom_three_groups Air("L1") (26): bf267bbc1bb8f071
+P17_zoom_three_groups On("L2") (26): 5046aaa5e764a20d
+P17_zoom_three_groups Air("L2") (26): 0a0a4e33426354f2
+P17_zoom_three_groups On("G2") (24): 56f462c7675054e3
+P17_zoom_three_groups Shift(0) (23): 82d2254225c6acb6
+P17_zoom_three_groups On("G3") (24): 42484c59e2cef187
+P17_zoom_three_groups Shift(1) (23): 9e5d319cf4fb57a0
+P17_zoom_three_groups Face(Face { id: "STO1", surf: 0, field: "r", idx: None }) (25): 3e1576ad4a1b41b6
+P17_zoom_three_groups Face(Face { id: "G1", surf: 0, field: "r", idx: None }) (26): 6e14d23c8684ae13
+P17_zoom_three_groups Face(Face { id: "L1", surf: 0, field: "r", idx: None }) (26): 87aec9fb572cf702
+P17_zoom_three_groups Face(Face { id: "L2", surf: 0, field: "r", idx: None }) (26): 6e9e9542b361f1b0
 P20_mach_zehnder doc: 1151175dcf7c4123
 P20_mach_zehnder plain AddRow(Face(Face { id: "M1", surf: 0, field: "r", idx: None })): 2 Some("State 2")
 P20_mach_zehnder Sys(Wave(0)) (15): 0b99ac01b22dd3a2
@@ -141,39 +143,40 @@ P2_off_air Air("L2") (28): 84057048ae7f9ba0
 P2_off_air Face(Face { id: "L", surf: 0, field: "r", idx: None }) (28): 5a1e2f363027f42e
 P2_off_air Face(Face { id: "L2", surf: 0, field: "r", idx: None }) (28): b189bdcbfb8c2625
 P6_states_focus_group doc: 7a203c1e7d862271
-P6_states_focus_group Sys(Wave(0)) (29): 33d44dff63971463
-P6_states_focus_group Sys(Wave(1)) (29): 0135c9cf3a09ff03
-P6_states_focus_group Sys(Wave(2)) (29): 7d4a1ee78dd48cd4
-P6_states_focus_group Sys(WaveW(0)) (29): cffd6910b3991a6b
-P6_states_focus_group Sys(WaveW(1)) (29): b1fcb66336d75219
-P6_states_focus_group Sys(WaveW(2)) (29): 48bf97f5ee7e9760
-P6_states_focus_group Sys(Primary) (29): 98a2175fb20e67e0
-P6_states_focus_group Sys(ApType) (29): bae2e908f473ab21
-P6_states_focus_group Sys(ApValue) (29): a38e4e3a7e090234
-P6_states_focus_group Sys(FieldType) (29): 8c57f51d701d5e46
-P6_states_focus_group Sys(FieldX(0)) (29): ffe65781136c7512
-P6_states_focus_group Sys(FieldY(0)) (29): 8b0c4abbda263947
-P6_states_focus_group Sys(FieldW(0)) (29): 0dfd6c9d60c14667
-P6_states_focus_group Sys(FieldX(1)) (29): 2a27abd3368f61ae
-P6_states_focus_group Sys(FieldY(1)) (29): b1b648bbfddf0296
-P6_states_focus_group Sys(FieldW(1)) (29): 59b38296f3335417
-P6_states_focus_group Sys(FieldX(2)) (29): 6d4bf2b08e75d31f
-P6_states_focus_group Sys(FieldY(2)) (29): ff04f9684026d10a
-P6_states_focus_group Sys(FieldW(2)) (29): adadb2925b820575
-P6_states_focus_group Sys(FieldX(3)) (29): 4bad03cb8d91b616
-P6_states_focus_group Sys(FieldY(3)) (29): 51be8a52d4d21a41
-P6_states_focus_group Sys(FieldW(3)) (29): 4a23f9b767e0032c
-P6_states_focus_group Sys(ObjDist) (29): c522941572c66ac7
-P6_states_focus_group Sys(Telecentric) (29): 74a86c1699872494
-P6_states_focus_group On("L1") (32): 2bd877a52d174cac
-P6_states_focus_group Air("L1") (32): 16ba2efea939d23c
-P6_states_focus_group On("L2") (32): a70eb07598c4dfb4
-P6_states_focus_group Air("L2") (32): 0d918b4a1e2e5a07
-P6_states_focus_group Air("STO1") (31): 9162bad4f7a0f5df
-P6_states_focus_group On("L3") (32): 6fc86571534113f3
-P6_states_focus_group Air("L3") (32): f80639d7e04f1676
-P6_states_focus_group Shift(0) (29): 6794c60e244285b4
-P6_states_focus_group Face(Face { id: "L1", surf: 0, field: "r", idx: None }) (32): 318429e3e615d5ff
-P6_states_focus_group Face(Face { id: "L2", surf: 0, field: "r", idx: None }) (32): 3a0e020aa713374e
-P6_states_focus_group Face(Face { id: "STO1", surf: 0, field: "r", idx: None }) (31): 95d086ca406866e6
-P6_states_focus_group Face(Face { id: "L3", surf: 0, field: "r", idx: None }) (32): 483fed0347814b29
+P6_states_focus_group Sys(Wave(0)) (29): 237bfa4d9d0d6159
+P6_states_focus_group Sys(Wave(1)) (29): f0554c08d419c384
+P6_states_focus_group Sys(Wave(2)) (29): 9373c94b77b4cedf
+P6_states_focus_group Sys(WaveW(0)) (29): 7aa5f97dfaa5d740
+P6_states_focus_group Sys(WaveW(1)) (29): 9cc7a9051bd31554
+P6_states_focus_group Sys(WaveW(2)) (29): 85f51928a1f02e77
+P6_states_focus_group Sys(Primary) (29): 4f54df6a0e580a0f
+P6_states_focus_group Sys(ApType) (29): f73fce6e6aa819f4
+P6_states_focus_group Sys(ApValue) (29): 4bc28d47b6ef4434
+P6_states_focus_group Sys(FieldType) (29): 5e20303edeb200ef
+P6_states_focus_group Sys(FieldX(0)) (29): b1db872b8e04b09c
+P6_states_focus_group Sys(FieldY(0)) (29): b78c4205c5639ed4
+P6_states_focus_group Sys(FieldW(0)) (29): 1b7829932fac7f33
+P6_states_focus_group Sys(FieldX(1)) (29): ea7ea39c51827a5a
+P6_states_focus_group Sys(FieldY(1)) (29): 8fb21067b5d55264
+P6_states_focus_group Sys(FieldW(1)) (29): 9840a345831ebef7
+P6_states_focus_group Sys(FieldX(2)) (29): 2f3025a66fd15532
+P6_states_focus_group Sys(FieldY(2)) (29): 6ef00314a515487d
+P6_states_focus_group Sys(FieldW(2)) (29): b1bdca8eb3d6bfa0
+P6_states_focus_group Sys(FieldX(3)) (29): 69022aff5e102281
+P6_states_focus_group Sys(FieldY(3)) (29): f53cd72779fccb46
+P6_states_focus_group Sys(FieldW(3)) (29): 336b6c1e1a16cdcc
+P6_states_focus_group Sys(ObjDist) (29): f372acbae28421f6
+P6_states_focus_group Sys(Telecentric) (29): f0d2089228873c16
+P6_states_focus_group On("L1") (32): 532880a84d8c4b4b
+P6_states_focus_group Air("L1") (32): 4298868af32945f3
+P6_states_focus_group On("L2") (32): f6bed2348f629947
+P6_states_focus_group Air("L2") (32): 82ca442066f6474e
+P6_states_focus_group Air("STO1") (31): b49bf5e6a809a471
+P6_states_focus_group On("L3") (32): 3ce42203ce14e5c5
+P6_states_focus_group Air("L3") (32): 7e46e8997f6b167e
+P6_states_focus_group On("front") (30): 3337a212faf41712
+P6_states_focus_group Shift(0) (29): 95cfbba65c55397f
+P6_states_focus_group Face(Face { id: "L1", surf: 0, field: "r", idx: None }) (32): 918aea9987c6dc40
+P6_states_focus_group Face(Face { id: "L2", surf: 0, field: "r", idx: None }) (32): 8eae6422f5e3fef1
+P6_states_focus_group Face(Face { id: "STO1", surf: 0, field: "r", idx: None }) (31): 73e21c9cf866ad8d
+P6_states_focus_group Face(Face { id: "L3", surf: 0, field: "r", idx: None }) (32): a270a82843433f74
