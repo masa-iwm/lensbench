@@ -2481,7 +2481,7 @@ Unfold along the light path (lay the sections after mirrors and BSs along the ex
 Files to write (more than one allowed)	エクスポートするファイル（複数可）
 Draw only the rays that reach the image surface: rays stopped on the way by an aperture, a mechanical part or a ray error are left out (their number is in hidden_rays_2d and hidden_rays_3d of the output)	像面まで届く光線だけを描く。途中の開口・機構部品やエラーで止まる光線は始めから描かない（その数は出力の hidden_rays_2d・hidden_rays_3d）
 2D projection plane (yz or xz)	2D の投影面（yz か xz）
-PNG width [px]	PNG の横幅 [px]
+PNG and GIF width [px]	PNG・GIF の横幅 [px]
 Number of divisions around (3D) and of surface lines (2D)	周方向の分割数（3D）・面の線の分割数（2D）
 Number of radial divisions (3D)	半径方向の分割数（3D）
 Radius of the ray tubes [mm] (3D; for STL, 0.1% of the scene size if omitted)	光線を管にする半径 [mm]（3D。STL は省略時に場面の大きさの 0.1%）
@@ -2489,6 +2489,9 @@ Draw mechanical parts with the detailed shape of their fetched STEP (3D glTF, OB
 Notes on the 2D drawing (svg, png, dxf): labels (block ids, catalog part numbers and mechanical part names with leader lines, projects only), dims (air spaces and total track as dimension lines), comma-separated, or all	2D の図（svg・png・dxf）の注記: labels（ブロックの id・カタログの型番・機構部品の名前を引き出し線で。プロジェクトだけ）、dims（空気の間隔と全長を寸法線で）をカンマ区切りで、または all
 Text height of the notes [px] (for a 1600 px wide drawing)	注記の文字の高さ [px]（幅 1600 px の図で）
 Decimals of the dimensions	寸法の小数の桁数
+Make a movie along this motion of the project, from one end of its table to the other: an animated GIF that plays there and back (gif), or numbered images (png: name_001.png, ...)	プロジェクトのこの動きに沿って、表の端から端までの動画にする: 行って戻る GIF（gif）か、連番の画像（png: name_001.png、…）
+Number of frames from one end to the other (default 30)	端から端までのコマの数（デフォルト 30）
+Frames per second of the GIF (default 15)	GIF の 1 秒のコマ数（デフォルト 15）
 Add a section drawing with notes: labels (part labels with leader lines), dims (air spaces and total track), comma-separated, or all (the same as layout --notes)	注記つきの断面図を足す: labels（部品の名前を引き出し線で）、dims（空気の間隔と全長）をカンマ区切りで、または all（layout --notes と同じ）
 Write a system report (HTML or Excel): prescription, lenses, catalog parts, cardinal points, layout and the main analyses	システムのレポート（HTML か Excel）をエクスポート: プリスクリプション・レンズ・カタログ品・カーディナルポイント・レイアウトと主な解析
 An .html file is one self-contained page (figures are SVG inside it) that prints to PDF from a browser (A4 portrait). An .xlsx file is an Excel workbook with one sheet per section, the values at full precision: the summary (system data, fields, wavelengths and the layout picture), the values of every state or configuration side by side when there are two or more, surfaces, lenses, parts list, cardinal points and one sheet per analysis (its figure as Excel charts over the table of their values; color maps as pictures). The analyses are the spot diagram, the polychromatic MTF and the field curvature and distortion with their default settings, or those given with --analyses	.html は 1 つで完結するページ（図は中の SVG）で、ブラウザーの印刷で PDF にできる（A4 縦）。.xlsx は節ごとに 1 枚のシートの Excel のブックで、値は全桁: 要約（システムデータ・視野・波長とレイアウトの図）、状態が 2 つ以上なら各状態の値を並べたもの、面、レンズ、部品表、カーディナルポイント、解析ごとのシート（図は値の表を参照する Excel のグラフ、色の図は画像）。解析はスポットダイアグラム・多色の MTF・像面湾曲と歪曲（--analyses で選べる）で、どれもデフォルトの設定
@@ -2731,6 +2734,13 @@ notes {w} must be labels, dims, all or none	注記 {w} は labels・dims・all�
 note_size must be {}..{} px (got {v})	note_size は {}〜{} px です（{v}）
 note_digits must be 0..{NOTE_DIGITS} (got {v})	note_digits は 0〜{NOTE_DIGITS} です（{v}）
 --notes can't be used when configurations are overlaid	状態を重ねて描くときは --notes を使えません
+a movie can't be made when configurations are overlaid	状態を重ねて描くときは動画にできません
+a movie needs a project with motions	動画には、動きのあるプロジェクトが要ります
+motion must be the name of a motion	motion は動きの名前です
+frames must be {a}..{b} (got {frames})	frames は {a}〜{b} です（{frames}）
+fps must be {a}..{b} (got {fps})	fps は {a}〜{b} です（{fps}）
+{}: the extension of a movie must be gif or png	{}: 動画の拡張子は gif・png のどちらかにしてください
+{w} x {h} px is too large for a GIF	{w} x {h} px は GIF には大きすぎます
 Parts list: every part placed in a project (blocks and mechanical parts) with its maker, part number, count, place and mass	部品表: プロジェクトに置いた品（ブロックと機構部品）ごとのメーカー・型番・個数・置いた所・質量
 Power budget: the power of the project's light sources through each beam, block by block, to the sensor	光量の通し計算: プロジェクトの光源のパワーを光束ごとにブロックを追ってセンサまで
 Power budget of a project file: for each beam (or the loaded system when the project has no beams), the power of its light source (sources; the beam's source, or the only source), the part that enters the system aperture (from the source's emission and the object-side aperture), and the power after each block with an id (the innermost block, each pass of a round trip separately) and at the image surface, with the x and y components (local axes of that surface), the vignetted part and the part lost to coatings, absorption and splitting. When a detector block with a sensor (camera) sits at the image surface, also the power on the sensor area (pixel size times pixel count, centred on the image surface vertex), the peak irradiance and the mean over the whole sensor area, the electrons per second of the brightest pixel (integrated over the spectrum with the quantum efficiency), the exposure time to saturation, and with an exposure time (or the camera's exposure target, the electrons of the brightest pixel per exposure, which gives the exposure time) the electrons of that pixel. The detector can also be the last block of a BS port. A sensor with a color or polarizer pixel grid (filter) also gives cells: for each cell of pixels of the same color and polarizer angle, the electrons per second of its pixel at the brightest spot (the polarizer passes the field of the ray along its axis and 1/extinction across it), the exposure time to saturation and the electrons at the exposure time. Beams that fall on the same detector also give the interference peak bound (sum of the square roots)². Beams marked analyze: false are left out unless all	プロジェクトファイルの光量の通し計算: 光束ごと（光束の無いプロジェクトは読み込んだシステム）に、光源（sources。光束の source か、ただ 1 つの光源）のパワー、システムの開口に入る分（光源の出方と物体側の開口から）、id を持つブロックごと（いちばん内側のブロック、往復は通るたびに別に）と像面でのパワーを、x・y の成分（その面の局所の軸）、ケラレた分、コーティング・吸収・分岐で失った分と一緒に出します。像面にセンサ（カメラ）を持つ検出器のブロックがあれば、センサの範囲（画素の大きさ × 画素数、像面の頂点が中心）に入るパワー、放射照度の最大とセンサの面全体の平均、いちばん明るい画素の毎秒の電子数（量子効率をかけてスペクトルで積分）、飽和までの露光時間、露光時間（かカメラの露光の目標＝1 回の露光でのいちばん明るい画素の電子数。これから露光時間が決まる）があればその画素の電子数も出します。検出器は BS のポートの最後のブロックでもかまいません。色か偏光子の画素のグリッド（filter）を持つセンサは、色と偏光子の向きが同じ画素の組ごとに、いちばん明るい所にあるその組の画素の電子数の毎秒（偏光子は光線の場の透過軸に沿った成分を通し、直交する成分は 1/消光比）、飽和までの露光時間、露光時間での電子数も出します（cells）。同じ検出器に落ちる光束からは、干渉の山の上限（平方根の和）² も出します。analyze: false の光束は、全部がそうでなければ外します
@@ -5127,6 +5137,82 @@ Ideal image height (2f sin(θ/2))	理想像高（2f sin(θ/2)）
 Ideal image height (2f tan(θ/2))	理想像高（2f tan(θ/2)）
 Ideal image height (polynomial)	理想像高（多項式）
 Ideal image height (table)	理想像高（表）
+# 動きに沿った性能（motion-curve）
+Name of the motion to follow (if omitted, the zoom motion, or the focus motion of a project without a zoom motion)	横軸にする動きの名前（省くとズームの動き。ズームの動きの無いプロジェクトではフォーカスの動き）
+Number of positions, at equal steps between the ends of the motion (in the logarithm of a focal length or a magnification, and in the reciprocal of an object distance). The positions of the states marked in the motion are added	位置の数。動きの両端の間を等間隔に取る（焦点距離・倍率は対数、物体距離は逆数で等間隔）。動きに印のある状態の位置も足す
+Frequency of the MTF [cycles/mm; cycles per angle unit in afocal image space]. If omitted, half the Nyquist frequency of the detector sensor at the image, or without a sensor a tenth of the diffraction cutoff at the start of the motion (2 digits)	MTF の周波数 [cycles/mm、アフォーカル像空間では cycles/角度の単位]。省くと、像面の検出器のセンサのナイキスト周波数の半分。センサが無ければ、動きの始めの位置の回折の遮断周波数の 1/10（2 桁）
+Wavelength number (from 1). If omitted, the RMS spot and the MTF are polychromatic and the rest is at the primary wavelength	波長の番号（1 始まり）。省くと、RMS スポットと MTF は多色、ほかは主波長
+Upper limit of the automatic number of quadrature points of the MTF, as n_max of mtf	MTF の求積の点の数を自動で決めるときの上限（mtf の n_max と同じ）
+Performance along a zoom or focus motion: focal length, F-number, RMS spot, MTF, distortion, illumination and chief ray angle against the position, with the worst position	ズーム・フォーカスの動きに沿った性能: 位置に対する焦点距離・F 値・RMS スポット・MTF・歪曲・周辺光量・主光線の角度と、いちばん悪い位置
+Performance along a motion of a project (motions): the motion is set to points positions between its ends, and the values of the system there are put against the position. The values at one position are those of prescription, spot, mtf, field-curvature (distortion) and relative-illumination with the position set (--at zoom=85), for the fields of the system; chief_angle is the angle between the chief ray and the normal of the image surface. The state, the positions of the other motions and the iris stay as they are set. worst gives, for each quantity, the position and the field with the worst value (the largest spot, distortion and chief ray angle, the lowest MTF and illumination) of the positions in the result	動きに沿った性能: プロジェクトの動き（motions）の両端の間に points 個の位置を取り、位置を横軸にシステムの値を並べる。1 つの位置の値は、その位置を当てた（--at zoom=85）ときの prescription・spot・mtf・field-curvature（歪曲）・relative-illumination の値で、視野はシステムの視野。chief_angle は、主光線と像面の法線の角度。状態と、ほかの動き・絞りの位置は、当ててあるまま。worst は量ごとに、結果の位置の中でいちばん悪い値（スポット・歪曲・主光線の角度は最大、MTF・周辺光量は最小）の位置と視野
+points must be 2 to 1000	points は 2〜1000 にしてください
+freq must be more than 0	freq は 0 より大きくしてください
+the project has no motions (make one from the states with motion, or a focus motion with focus-curve)	プロジェクトに動きがありません（状態から motion で作るか、フォーカスの動きを focus-curve で作ってください）
+only project files (.json) have motions	動きがあるのはプロジェクトファイル（.json）だけです
+{} (and {} more): {note}	{}（ほか {} か所）: {note}
+Performance along a motion	動きに沿った性能
+Magnification	倍率
+1 / object distance [1/m]	物体距離の逆数 [1/m]
+Position of {}	{} の位置
+Chief ray angle	主光線の角度
+Chief ray angle at the image	像面での主光線の角度
+First order	近軸の量
+Worst position	いちばん悪い位置
+Worst value	いちばん悪い値
+Quantity	量
+Position	位置
+States: {}	状態: {}
+Current position: {}	今の位置: {}
+Also set: {}	ほかに当てている位置: {}
+# 動きに沿った検査（motion-check）とカムの表（cam-table）
+Number of positions, at equal steps between the ends of the motion (in the logarithm of a focal length or a magnification, and in the reciprocal of an object distance). The points of the table and the positions of the states marked in the motion are added	位置の数。動きの両端の間を等間隔に取る（焦点距離・倍率は対数、物体距離は逆数で等間隔）。表の点と、動きに印のある状態の位置も足す
+Smallest allowed clearance between the elements that move against each other [mm]	動いて近づき合う要素の間に許す、いちばん狭い間隔 [mm]
+Check along a zoom or focus motion: collisions, travel ranges and cam curves	ズーム・フォーカスの動きに沿った検査: ぶつかり・可動域・カムのカーブ
+Check of a motion of a project file (a zoom or focus motion) from one end to the other: the clearance between the elements that move against each other, on the axis and out to the edge (gaps: the smallest value, its position and height; too small below min_gap), the errors of mech-check while the mechanical parts move (fit: collision, overlap, protrude), the values that leave their range in the project's ranges, or the travel of a catalog stage (ranges), and the curve of every quantity that the motion moves (moves): where it turns back, how steep it is at its steepest (1 for a straight line) and whether it jumps between two points of the table (more than 5 times the change around it, a sign that the solution switched). ok is false when a clearance is too small, a part collides, a value is out of its range, a curve jumps or a position can't be built. A curve that turns back is not an error, since a cam can follow it	プロジェクトの動き（ズーム・フォーカス）を端から端まで検査する。gaps は動いて近づき合う要素の間隔（光軸の上と縁まで。いちばん狭い値と、その位置・高さ。min_gap より狭ければエラー）、fit は機構部品が動く間に出る mech-check のエラー（collision・overlap・protrude）、ranges はプロジェクトの ranges の範囲（カタログのステージはストローク）から出る値、moves は動きが動かす量ごとのカーブ（折り返す位置、いちばん急な所の勾配（まっすぐなら 1）、表の 2 点の間のとび（前後の動きの 5 倍を超える所。解が別の解に移ったしるし））。間隔が狭すぎる・部品が当たる・値が範囲の外に出る・カーブがとぶ・組めない位置がある、のどれかがあれば ok は false。折り返しはカムで作れるのでエラーにしない
+Name of the motion (if omitted, the zoom motion, or the focus motion of a project without a zoom motion)	動きの名前（省くとズームの動き。ズームの動きの無いプロジェクトではフォーカスの動き）
+Number of rows, at equal steps of the cam angle	行の数。カムの角度で等間隔に取る
+What the cam angle is proportional to: if omitted, the scale of the motion (the logarithm of a focal length or a magnification, the reciprocal of an object distance), position for the position itself, or the name of a quantity that the motion moves (such as G2.shift), which then moves by equal steps and must not turn back	カムの角度を何に比例させるか。省くと動きの目盛り（焦点距離・倍率は対数、物体距離は逆数）、position は位置の値そのもの、動きが動かす量の名前（G2.shift など）ならその量が等間隔に動く（途中で折り返す量は使えない）
+Cam rotation from the start to the end of the motion [°] (if omitted, no column of angles)	動きの始めから終わりまでのカムの回転角 [°]（省くと角度の列を出さない）
+Cam table: the values of a zoom or focus motion and the travel of each group, for the mechanical design	カムの表: ズーム・フォーカスの動きの値と、群ごとの移動量（機構の設計用）
+Cam table of a motion of a project file (a zoom or focus motion): in each row the position, the value of every quantity that the motion moves (moved) and the travel of each group of elements along the axis from the start, positive toward the image, with the image surface fixed (groups); the numbers are in table, by the headings of the columns. The rows are at equal steps of the cam angle, which is proportional to the scale of the motion (the logarithm of a focal length, the reciprocal of an object distance), to the position (by position) or to one of the moved quantities (by G2.shift); angle adds the column of angles. Write it with an extension of csv, xlsx, npz or json	プロジェクトの動き（ズーム・フォーカス）のカムの表。行ごとに、位置、動きが動かす量の値（moved）、像面を固定したときの要素の群の、始めからの光軸方向の移動（groups。像の側が正）を出す。数は列の見出しを鍵にして table に入る。行はカムの角度で等間隔で、角度は動きの目盛り（焦点距離の対数、物体距離の逆数）、位置（by position）、動かす量（by G2.shift）のどれかに比例させる。angle を渡すと角度の列を足す。拡張子が csv・xlsx・npz・json のファイルに出力できる
+min_gap {} (0 or more)	min_gap {}（0 以上にしてください）
+angle {a} (not 0)	angle {a}（0 以外にしてください）
+by {name}: the motion doesn't move it (position, {})	by {name}: この動きが動かす量ではありません（position、{}）
+by {name}: it is infinite at an end of the motion, so equal steps can't be made	by {name}: 動きの端で無限遠になるので、等間隔に取れません
+by {name}: it turns back or stops along the motion, so the cam angle can't be proportional to it	by {name}: 動きの途中で折り返すか止まるので、カムの角度を比例させられません
+OK	OK
+Problem	問題あり
+Between surfaces	面の間
+Smallest clearance [mm]	最小の間隔 [mm]
+Height [mm]	高さ [mm]
+Check	判定
+Clearance	間隔
+Clearance curve	間隔のカーブ
+Part	部品
+Amount [mm]	量 [mm]
+Positions	位置の数
+Message	内容
+Mechanical parts	機構部品
+Smallest	最小
+Largest	最大
+Lower limit	下限
+Upper limit	上限
+Ranges	範囲
+Start	始め
+End	終わり
+Travel	動く幅
+Turns back at	折り返す位置
+Steepest (straight = 1)	いちばん急な所（まっすぐ = 1）
+Jump	とび
+Cam curves	カムのカーブ
+Check along a motion	動きに沿った検査
+No problem found along the motion	動きの全域で問題は見つかりませんでした
+Problems found along the motion	動きの途中に問題があります
+Cam angle [°]	カムの角度 [°]
+Travel from the start (positive toward the image)	始めからの移動（像の側が正）
+Travel of each group	群ごとの移動
+Moved values	動かす量
+Cam table	カムの表
 
 # 途中の面を像面にする評価（image_at）
 image plane offset {t}: a distance in mm or focus	像面までの距離 {t}: mm の数か focus にします

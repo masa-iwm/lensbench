@@ -62,6 +62,17 @@ pub enum MotionAxis {
     Free,
 }
 
+impl MotionAxis {
+    /// 位置の数の後ろに付ける単位
+    pub fn unit(self) -> &'static str {
+        match self {
+            MotionAxis::Efl | MotionAxis::ObjectDistance => " mm",
+            MotionAxis::Pmag => "×",
+            MotionAxis::Free => "",
+        }
+    }
+}
+
 /// 足す量の表
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
@@ -265,6 +276,24 @@ impl Motion {
             self.at.first().copied().flatten(),
             self.at.last().copied().flatten(),
         ]
+    }
+
+    /// 始めから終わりまで、補間の横軸で等間隔の n 点（両端を含む）と、その間の印の位置（書いた順の向き）
+    pub fn steps(&self, n: usize) -> Vec<Option<f64>> {
+        let n = n.max(2);
+        let mut at: Vec<(f64, Option<f64>)> = (self.marks.iter())
+            .filter_map(|m| Some((self.fraction(m.at)?, m.at)))
+            .collect();
+        for i in 0..n {
+            let f = i as f64 / (n - 1) as f64;
+            // 印と重なる点は、印の数のほうを残す
+            if !at.iter().any(|(g, _)| (f - g).abs() < 1e-6) {
+                at.push((f, self.at_fraction(f)));
+            }
+        }
+        at.sort_by(|a, b| a.0.total_cmp(&b.0));
+        at.dedup_by(|a, b| (a.0 - b.0).abs() < 1e-12);
+        at.into_iter().map(|(_, at)| at).collect()
     }
 
     /// 状態 state の印の位置

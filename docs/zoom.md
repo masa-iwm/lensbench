@@ -114,6 +114,9 @@ lensbench focus-curve zoom.json --var G3.shift --near 1000 --points 15          
 - GUI は[実行](gui.md#フォーカスカーブ)の「フォーカスカーブ」で、結果をそのまま文書の動きにできる
 - serve は `focus_curve`、Python は `lensbench.focus_curve(path, ["G2.shift"], near=300)`、Rust は `lensbench_engine::focus_curve`
 
+作った動きの全部の位置の性能（RMS スポット・MTF・歪曲など）と、いちばん悪い位置は、解析 [`motion-curve`](analysis.md#動きに沿った性能) で見る。
+途中のぶつかり・可動域・カムのとびは [`motion-check`](analysis.md#動きに沿った検査) で確かめ、カムの表は [`cam-table`](analysis.md#カムの表) で csv・xlsx にエクスポートする。
+
 ## 例
 
 3 群のズーム（P17）で、焦点距離 140・160・175 mm の 3 状態とその間を 4 点ずつたどる。

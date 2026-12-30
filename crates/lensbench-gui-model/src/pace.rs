@@ -61,7 +61,10 @@ pub fn request_args(cmd: &str, p: &mut Value) -> Map<String, Value> {
 /// 回折 MTF の要求の引数に、自動の点数の上限 [`GUI_MTF_N_MAX`] を足す（収差の大きい途中の系で、開いた直後に数十秒
 /// かからないように。超えた視野は解析が注意を出す）。点数・上限を書いていれば足さない。設定のファイルには入れない
 pub fn cap_mtf_points(cmd: &str, args: &mut Map<String, Value>) {
-    if cmd == "mtf" && !args.contains_key("n") && !args.contains_key("n_max") {
+    if matches!(cmd, "mtf" | "motion-curve")
+        && !args.contains_key("n")
+        && !args.contains_key("n_max")
+    {
         args.insert("n_max".into(), json!(GUI_MTF_N_MAX));
     }
 }

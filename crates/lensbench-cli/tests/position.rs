@@ -605,3 +605,160 @@ fn the_space_between_two_groups_is_moved_at_the_start_too() {
         assert_eq!(moved, [3, 5, 7], "{zoom}");
     }
 }
+
+/// 動きに沿った性能: 1 つの位置の値は、同じ値を文書に書いた系の prescription・spot・mtf・field-curvature・
+/// relative-illumination の値。始めに当てていた位置と文書は変わらず、いちばん悪い位置は並べた値の最大・最小
+#[test]
+fn the_motion_curve_holds_the_results_of_the_same_values_written_in_the_document() {
+    let sv = doc(&moving(), Some("wide"));
+    let ask = json!({ "cmd": "motion-curve", "points": 3, "freq": 20.0 });
+    let plain = call(&sv, "analyze", ask.clone());
+    assert_eq!(plain["motion"], "zoom");
+    near(&plain["at"], &json!([10.0, 20.0, 40.0]), "at");
+    assert_eq!(plain["state"], json!(["wide", null, "tele"]));
+    assert!(plain.get("now").is_none());
+    call(
+        &sv,
+        "motion_at",
+        json!({ "at": { "zoom": 15.0, "focus": 2000.0 } }),
+    );
+    let moved = call(&sv, "analyze", ask);
+    assert_eq!(moved["now"], json!({ "at": 15.0 }));
+    assert_eq!(moved["others"], json!(["focus=2000"]));
+
+    // (結果, 並びの番号, 同じ値を書いた文書)
+    let far = Some(2000.0);
+    for (o, k, want) in [
+        (&plain, 1, still(2.0, 6.0, Some(0.0162), 27.0, None)),
+        (&moved, 1, still(2.0, 6.0, Some(0.0162), 28.0, far)),
+        (&moved, 2, still(5.0, 14.0, Some(0.0164), 28.5, far)),
+    ] {
+        let w = doc(&want, None);
+        let g = analyze(&w, "prescription")["general"].clone();
+        for (a, b) in [
+            ("effl", "effl"),
+            ("image_fno", "image_fno"),
+            ("working_fno", "wfno"),
+            ("total_track", "total_track"),
+            ("bfl", "bfl"),
+        ] {
+            near(&o[a][k], &g[b], a);
+        }
+        let spot = analyze(&w, "spot");
+        let mtf = call(&w, "analyze", json!({ "cmd": "mtf", "freqs": [20.0] }));
+        let h = json!({ "cmd": "field-curvature", "points": 3, "wave": 1 });
+        let dist = call(&w, "analyze", h)["waves"][0]["distortion"].clone();
+        let h = json!({ "cmd": "relative-illumination", "points": 3 });
+        let ri = call(&w, "analyze", h)["relative"].clone();
+        // 視野は 0・1.5・3 度なので、正規化視野の 0・0.5・1
+        for f in 0..3 {
+            near(
+                &o["rms_spot"][f][k],
+                &spot["spot"][f]["rms_centroid"],
+                "spot",
+            );
+            near(
+                &o["tangential"][f][k],
+                &mtf["mtf"][f]["tangential"][0],
+                "mtf",
+            );
+            near(&o["sagittal"][f][k], &mtf["mtf"][f]["sagittal"][0], "mtf");
+            near(&o["distortion"][f][k], &dist[f], "distortion");
+            near(&o["illumination"][f][k], &ri[f], "illumination");
+        }
+        // 平らな像面なので、主光線の方向余弦 n の角
+        let rays = call(
+            &w,
+            "analyze",
+            json!({ "cmd": "rays", "fields": [3], "pupil": [0.0, 0.0] }),
+        );
+        let n = rays["columns"]["n"]
+            .as_array()
+            .unwrap()
+            .last()
+            .unwrap()
+            .clone();
+        let n = n.as_f64().unwrap();
+        near(
+            &o["chief_angle"][2][k],
+            &json!(n.acos().to_degrees()),
+            "chief",
+        );
+    }
+
+    let spots: Vec<f64> = (plain["rms_spot"].as_array().unwrap().iter())
+        .flat_map(|r| r.as_array().unwrap().iter().map(|x| x.as_f64().unwrap()))
+        .collect();
+    let worst = &plain["worst"][0];
+    assert_eq!(worst["quantity"], "spot");
+    let max = spots.iter().copied().fold(0.0, f64::max);
+    near(&worst["value"], &json!(max), "worst");
+    let k = spots.iter().position(|x| *x == max).unwrap();
+    assert_eq!(worst["field"], k / 3 + 1);
+    assert_eq!(worst["at"], plain["at"][k % 3]);
+}
+
+/// 動画: CLI と serve が同じ画像を書き、端のコマはその位置の図のとおりに動く。ほかの動きは今の位置のまま
+#[test]
+fn a_movie_follows_a_motion() {
+    let dir = std::env::temp_dir().join(format!("lb-movie-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = |n: &str| dir.join(n).display().to_string();
+    std::fs::write(dir.join("m.json"), moving().to_string()).unwrap();
+    let read = |n: &str| std::fs::read(dir.join(n)).unwrap();
+    let make = |out: &str, more: &[&str]| {
+        let (m, out) = (path("m.json"), path(out));
+        let given = [
+            "layout", &m, "--state", "wide", "--width", "300", "-o", &out,
+        ];
+        cli(&[&given, more].concat())
+    };
+    let zoom = ["--motion", "zoom", "--frames", "3"];
+    let (ok, v, e) = make("c.png", &zoom);
+    assert!(ok, "{e}");
+    assert_eq!(
+        v["written"],
+        json!([path("c_001.png"), path("c_002.png"), path("c_003.png")])
+    );
+    assert!(make("c.gif", &zoom).0 && read("c.gif").starts_with(b"GIF89a"));
+    let near = [&zoom[..], &["--at", "focus=2000"]].concat();
+    assert!(make("n.png", &near).0);
+    assert_ne!(read("n_001.png"), read("c_001.png"));
+
+    let sv = doc(&moving(), Some("wide"));
+    let ask = |out: &str| json!({ "file": path(out), "motion": "zoom", "frames": 3, "width": 300 });
+    let v = call(&sv, "layout_export", ask("s.gif"));
+    assert_eq!((&v["frames"], &v["format"]), (&json!(3), &json!("gif")));
+    assert_eq!(read("s.gif"), read("c.gif"));
+    call(
+        &sv,
+        "motion_at",
+        json!({ "at": { "focus": 2000.0, "zoom": 20.0 } }),
+    );
+    call(&sv, "layout_export", ask("s.png"));
+    assert_eq!(read("s_003.png"), read("n_003.png"));
+    assert_eq!(call(&sv, "system", json!({}))["at"]["zoom"], json!(20.0));
+
+    for (more, want) in [
+        (vec!["--motion", "zom"], "no motion zom (zoom, focus)"),
+        (
+            vec!["--motion", "zoom", "--frames", "1"],
+            "frames must be 2..1000",
+        ),
+        (
+            vec!["--motion", "zoom", "--fps", "99"],
+            "fps must be 0.1..50",
+        ),
+        (
+            vec!["--motion", "zoom", "--states", "all"],
+            "a movie can't be made",
+        ),
+        (vec!["--fps", "9"], "--motion"),
+    ] {
+        let (ok, _, e) = make("x.gif", &more);
+        assert!(!ok && e.contains(want), "{more:?}: {e}");
+    }
+    let (ok, _, e) = make("x.svg", &zoom);
+    assert!(!ok && e.contains("must be gif or png"), "{e}");
+    std::fs::remove_dir_all(&dir).unwrap();
+}

@@ -11,6 +11,7 @@ pub mod d2;
 pub mod detail;
 pub mod image;
 pub mod mesh;
+pub mod movie;
 pub mod notes;
 pub mod scene;
 pub mod step;

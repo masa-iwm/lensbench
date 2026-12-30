@@ -20,6 +20,7 @@ mod error;
 mod help_json;
 mod merge_cmd;
 mod motion_cmd;
+mod movie_cmd;
 mod out_file;
 mod progress;
 mod report_cmd;
@@ -362,7 +363,7 @@ enum Cmd {
         /// 2D projection plane (yz or xz)
         #[arg(long, default_value = "yz")]
         plane: d2::Plane,
-        /// PNG width [px]
+        /// PNG and GIF width [px]
         #[arg(long, default_value_t = D2.width)]
         width: u32,
         /// Number of divisions around (3D) and of surface lines (2D)
@@ -386,6 +387,15 @@ enum Cmd {
         /// Decimals of the dimensions
         #[arg(long)]
         note_digits: Option<usize>,
+        /// Make a movie along this motion of the project, from one end of its table to the other: an animated GIF that plays there and back (gif), or numbered images (png: name_001.png, ...)
+        #[arg(long)]
+        motion: Option<String>,
+        /// Number of frames from one end to the other (default 30)
+        #[arg(long, requires = "motion")]
+        frames: Option<usize>,
+        /// Frames per second of the GIF (default 15)
+        #[arg(long, requires = "motion")]
+        fps: Option<f64>,
     },
     Report(Box<report_cmd::ReportArgs>),
     Drawing(Box<report_cmd::DrawingArgs>),
@@ -837,6 +847,9 @@ fn execute(cmd: Cmd) -> Result<(bool, Value), AppError> {
             notes,
             note_size,
             note_digits,
+            motion,
+            frames,
+            fps,
         } => {
             let notes = notes.unwrap_or_default();
             if notes.any() && l.sel.overlay().any() {
@@ -886,6 +899,14 @@ fn execute(cmd: Cmd) -> Result<(bool, Value), AppError> {
                     &lensbench_engine::source::FileSource::new(&spec, None),
                 )?;
                 n.labels = lensbench_engine::layout::note_labels(&placed);
+            }
+            if let Some(m) = motion {
+                let m = layout::Movie::new(m, frames, fps).map_err(AppError::Usage)?;
+                if l.sel.overlay().any() {
+                    return Err(AppError::usage(layout::MOVIE_OVERLAY));
+                }
+                let v = movie_cmd::movie(&c, &m, &rsel, plane, &out, &o2)?;
+                return Ok((c.json, v));
             }
             // 拡張子を先に確かめ、2D 用と 3D 用の場面を要るものだけ作る
             let fmts = out

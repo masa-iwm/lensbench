@@ -352,7 +352,7 @@ pub(super) fn analysis_groups(h: &dyn Host) -> Vec<Row> {
     let row = |(cmd, name): (&str, &'static str)| -> Row {
         let mut words = format!("add card panel analysis {cmd}");
         // 名前に無いが、焦点距離を見る解析
-        if matches!(cmd, "info" | "cardinal" | "state-compare") {
+        if matches!(cmd, "info" | "cardinal" | "state-compare" | "motion-curve") {
             words += &focal_words();
         }
         item(trf("+ {}", &[&tr(name)]), &words, Cmd::Card(cmd.into())).into()

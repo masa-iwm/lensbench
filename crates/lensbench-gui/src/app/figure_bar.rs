@@ -1,7 +1,7 @@
 //! 図の上の帯（1 行）: 左に表示面、右に「表示の設定」（吹き出し）・「…」（写す・書き出す・仕上げ）・「?」（操作の案内）。
 //! 書き出しの窓（形式と細かさ）もここ
 
-use super::export_menu::{copy_items, LAYOUT_EXPORT_FORMATS};
+use super::export_menu::{copy_items, LAYOUT_EXPORT_FORMATS, LAYOUT_MOVIE};
 use super::*;
 use lensbench_gui_model::plane::turn_hint;
 
@@ -133,7 +133,8 @@ impl Core {
         let mut open = true;
         let mut go = false;
         // 選んでいなければ見る面から（2D は断面、3D は立体）
-        let ext = self.export_ext.unwrap_or(match self.d.ses.view_plane {
+        let chosen = (self.export_ext).filter(|e| *e != LAYOUT_MOVIE.1 || self.has_motions());
+        let ext = chosen.unwrap_or(match self.d.ses.view_plane {
             ViewPlane::D3 => "step",
             _ => "svg",
         });
@@ -143,7 +144,8 @@ impl Core {
             .resizable(false)
             .show(ctx, |ui| {
                 ui.horizontal_wrapped(|ui| {
-                    for (name, e) in LAYOUT_EXPORT_FORMATS {
+                    let gif = self.has_motions().then_some(LAYOUT_MOVIE);
+                    for (name, e) in LAYOUT_EXPORT_FORMATS.into_iter().chain(gif) {
                         if ui.selectable_label(e == ext, name).clicked() {
                             self.export_ext = Some(e);
                         }
@@ -152,8 +154,10 @@ impl Core {
                 ui.separator();
                 let flat = LAYOUT_EXPORT_FORMATS
                     .iter()
+                    .chain([&LAYOUT_MOVIE])
                     .any(|(n, e)| *e == ext && n.ends_with("(2D)"));
-                self.s.export.ui(ui, ext, flat);
+                let motions = &self.d.doc.truth_ref().motions;
+                self.s.export.ui(ui, ext, flat, motions);
                 ui.separator();
                 go = ui.button(tr("Export…")).clicked();
             });
@@ -171,7 +175,8 @@ impl Core {
             .add_filter(ext.to_uppercase(), &[ext])
             .set_file_name(format!("{base}.{ext}"));
         self.save_as(d, |c, p| {
-            let r = c.s.export.req(c.layout_params(), p.display().to_string());
+            let mut r = c.s.export.req(c.layout_params(), p.display().to_string());
+            r.movie = c.s.export.movie(ext, &c.d.doc.truth_ref().motions);
             c.call(Tag::LayoutExport, Call::LayoutExport(Box::new(r)));
         });
     }

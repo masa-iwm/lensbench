@@ -249,6 +249,41 @@ fn flow_export_layout() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+/// 動きのある文書だけ、レイアウトを動きに沿った GIF と連番の PNG に書ける
+#[test]
+fn flow_export_movie() {
+    let mut d = Drive::new("export movie", open(P5));
+    d.figure_more("Export the layout…");
+    assert!(d.shown("DXF (2D)") && !d.shown("GIF (2D)"));
+    // 計算の側は 1 つの画面が占めるので、先に捨てる
+    drop(d);
+    let mut d = super::motion::zoom("export movie");
+    let dir = std::env::temp_dir().join(format!("lb-flow-movie-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    {
+        let e = &mut d.h.state_mut().c.s.export;
+        (e.width, e.frames) = (300, 3);
+    }
+    for (name, ext) in [("GIF (2D)", "gif"), ("PNG (2D)", "png")] {
+        d.figure_more("Export the layout…");
+        d.press(name);
+        if ext == "png" {
+            d.press("Numbered images along a motion");
+        }
+        assert!(d.shown("Number of frames"), "[export movie] {name}");
+        crate::files::answer_next(Some(dir.join(format!("fig.{ext}"))));
+        d.press_near("Export…", "Export the layout");
+        d.settle();
+    }
+    let mut files: Vec<_> = (std::fs::read_dir(&dir).unwrap())
+        .map(|f| f.unwrap().file_name().into_string().unwrap())
+        .collect();
+    files.sort();
+    let want = ["fig.gif", "fig_001.png", "fig_002.png", "fig_003.png"];
+    assert_eq!(files, want, "{}", d.app().test_state());
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 /// 「機構部品を詳しい形で」を入れて書き出すと、STEP を取っていない部品の名前が下の行に出る。入れなければ出ない
 #[test]
 fn flow_export_names_simple_parts() {

@@ -100,11 +100,13 @@ impl<'a> FileSource<'a> {
             .map_err(Clone::clone)
     }
 
-    /// 読む系に当てる位置。as_state なら、状態 state の値を置き換える動き（ズームと、その状態の印のある動き）を外す
+    /// 読む系に当てる位置。as_state なら、状態 state の値を置き換える動き（ズームと、その状態の印のある動き）を外す。
+    /// motion はその動きだけの位置（今の位置と置き換える）
     fn positions(
         &self,
         state: Option<&str>,
         as_state: bool,
+        motion: &Option<(String, Option<f64>)>,
     ) -> Result<Vec<lensbench_project::motions::MotionPos>> {
         use lensbench_project::motions::MotionRole;
         let mut at = self.c.at.clone();
@@ -115,6 +117,15 @@ impl<'a> FileSource<'a> {
                         m.role == MotionRole::Zoom || state.is_some_and(|n| m.mark_of(n).is_some())
                     })
                 });
+            }
+        }
+        if let Some((name, to)) = motion {
+            match at.iter_mut().find(|x| x.name == *name) {
+                Some(x) => x.at = *to,
+                None => at.push(lensbench_project::motions::MotionPos {
+                    name: name.clone(),
+                    at: *to,
+                }),
             }
         }
         Ok(at)
@@ -190,7 +201,7 @@ impl lensbench_analysis::Source for FileSource<'_> {
                 (k, None)
             }
         };
-        let at = self.positions(state.as_deref(), v.as_state)?;
+        let at = self.positions(state.as_deref(), v.as_state, &v.motion)?;
         if v.wavelengths.is_none() && v.path.is_none() && at == self.c.at {
             // 光束を選ばなければ読み込んだ系そのもの
             if let (None, Some(cur)) = (&v.beam, self.cur) {
@@ -498,7 +509,7 @@ impl lensbench_analysis::Source for FileSource<'_> {
         }
         let c = SysSpec {
             state: None,
-            at: self.positions(None, true)?,
+            at: self.positions(None, true, &None)?,
             ..self.c.clone()
         };
         // 状態を当てないと組めない文書もある（そのときは比べる値が無いだけ）

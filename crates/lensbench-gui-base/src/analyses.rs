@@ -81,6 +81,9 @@ pub const ANALYSES: &[(&str, &str, bool)] = &[
     ("universal-plot", n_("Universal plot"), false),
     ("system-summary", n_("System summary"), false),
     ("state-compare", n_("State comparison"), false),
+    ("motion-curve", n_("Performance along a motion"), false),
+    ("motion-check", n_("Check along a motion"), false),
+    ("cam-table", n_("Cam table"), false),
 ];
 
 /// cmd の同梱の解析（[`ANALYSES`] の 1 行）
@@ -153,6 +156,9 @@ pub fn help(cmd: &str) -> Option<&'static str> {
         "sag-table" => "Sag table: sag, best-fit sphere, depth to remove and slopes of a surface along y",
         "universal-plot" => "Universal plot: a merit function term against one or two system parameters",
         "system-summary" => "System summary graphic: the key numbers of the system and the layout in one figure",
+        "motion-curve" => "Performance along a motion: focal length, F-number, RMS spot, MTF, distortion, illumination and chief ray angle against the zoom or focus position, with the worst position",
+        "motion-check" => "Check along a motion: clearances, collisions of mechanical parts, travel ranges and cam curves (turning back, jumps) from one end to the other",
+        "cam-table" => "Cam table: the values of a zoom or focus motion and the travel of each group at equal steps of the cam angle, to write as CSV or Excel",
         "state-compare" => "State comparison: the focal length, F-number, total track and RMS spot of every state side by side",
         "pol-pupil-map" => "Polarization pupil map: the polarization ellipse of the field after a surface across the pupil",
         "transmission" => "Transmission: integrated transmission of each field and wavelength, and the chief ray's surface by surface",
@@ -232,7 +238,8 @@ pub fn group(cmd: &str) -> &'static str {
         | "curvature-centers" | "prescription" | "surface-data" | "ghost" | "mech-check"
         | "bom" | "power-budget" | "surface-map" | "surface-section" | "sag-table"
         | "pol-pupil-map" | "transmission" | "transmission-fan" | "pol-phase" | "pol-ray-trace"
-        | "universal-plot" | "system-summary" | "state-compare" => "Tables / system",
+        | "universal-plot" | "system-summary" | "state-compare" | "motion-curve"
+        | "motion-check" | "cam-table" => "Tables / system",
         _ => "Extra analyses",
     }
 }

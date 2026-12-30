@@ -1,7 +1,7 @@
 //! レイアウト図（layout・layout_export・configs）
 
 use super::*;
-use crate::layout::{Draw, Pick, RaySel, View};
+use crate::layout::{Draw, Movie, Pick, RaySel, View};
 use serde::{Deserialize, Serialize};
 
 /// `layout` の params（光線の選び方・見る面・重ねる構成）。`layout_export` は [`LayoutExportReq`]
@@ -56,6 +56,9 @@ pub struct LayoutExportReq {
     pub note_size: Option<f64>,
     #[serde(default)]
     pub note_digits: Option<usize>,
+    /// 動きに沿った動画にする（file は gif か png の連番）
+    #[serde(default)]
+    pub movie: Option<Movie>,
 }
 
 impl LayoutReq {
@@ -240,6 +243,14 @@ impl LayoutExportReq {
             },
             note_size: opt_f64(p, "note_size")?,
             note_digits: opt_usize(p, "note_digits")?,
+            movie: match p.get("motion") {
+                None | Some(Value::Null) => None,
+                Some(Value::String(m)) => {
+                    let (n, fps) = (opt_usize(p, "frames")?, opt_f64(p, "fps")?);
+                    Some(Movie::new(m.clone(), n, fps).map_err(RpcErr::params)?)
+                }
+                Some(_) => return Err(RpcErr::params("motion must be the name of a motion")),
+            },
         })
         .and_then(|r| {
             crate::layout::check_notes(r.note_size, r.note_digits).map_err(RpcErr::params)?;
@@ -309,6 +320,9 @@ pub(super) fn fields(a: &mut Answer) -> &mut Value {
 pub fn layout_export(sess: &Session, r: &LayoutExportReq) -> Result<Value, RpcErr> {
     let file = r.file.as_str();
     let path = sess.files.check_path(Path::new(file), true)?;
+    if let Some(m) = &r.movie {
+        return movie_export(sess, r, m, &path);
+    }
     let f = lensbench_export::LayoutFormat::from_path(&path).ok_or_else(|| {
         RpcErr::params(format!(
             "{file}: the extension must be svg, png, dxf, gltf, glb, obj, stl, step or stp"
@@ -326,30 +340,7 @@ pub fn layout_export(sess: &Session, r: &LayoutExportReq) -> Result<Value, RpcEr
     let c = r.layout.system(sess)?;
     let (s, spec) = (&c.sys, &c.spec);
     let (sc, mut notes) = layout_scene(s, spec, &q, Some(&c), c.detector.as_ref().as_ref(), None)?;
-    // 色分けの既定は CLI の layout と同じ（重ね描きなら構成ごと、ほかは視野ごと）
-    let draw = Draw {
-        plane: if f.is_2d() {
-            q.plane.plane()
-        } else {
-            Plane::YZ
-        },
-        color: r.layout.color_by()?,
-        width: r.width.map(|w| w.min(u32::MAX as usize) as u32),
-        segments: r.segments,
-        rings: r.rings,
-        tube: r.tube,
-        mech_detail: r.layout.details(),
-        notes: r.notes,
-        note_size: r.note_size,
-        note_digits: r.note_digits,
-    };
-    let (mut o2, o3) = draw.options(r.layout.overlay().any())?;
-    if f.is_2d() && r.notes.labels {
-        let placed = crate::session::with_source(sess, crate::defs::bom::placements)??;
-        if let Some(n) = o2.notes.as_mut() {
-            n.labels = crate::layout::note_labels(&placed);
-        }
-    }
+    let (o2, o3) = r.options(sess, f.is_2d())?;
     let w = lensbench_export::write_layout(&path, &sc, &o2, &o3).map_err(RpcErr::app)?;
     notes.extend(w.notes);
     let mut v = json!({
@@ -364,6 +355,105 @@ pub fn layout_export(sess: &Session, r: &LayoutExportReq) -> Result<Value, RpcEr
         v["hidden_rays"] = json!(sc.hidden_rays);
     }
     Ok(v)
+}
+
+impl LayoutExportReq {
+    /// 書き出しの設定。色分けの既定は CLI の layout と同じ（重ね描きなら構成ごと、ほかは視野ごと）
+    fn options(
+        &self,
+        sess: &Session,
+        flat: bool,
+    ) -> Result<
+        (
+            lensbench_export::d2::Options2D,
+            lensbench_export::mesh::Options3D,
+        ),
+        RpcErr,
+    > {
+        let draw = Draw {
+            plane: if flat {
+                self.layout.plane.plane()
+            } else {
+                Plane::YZ
+            },
+            color: self.layout.color_by()?,
+            width: self.width.map(|w| w.min(u32::MAX as usize) as u32),
+            segments: self.segments,
+            rings: self.rings,
+            tube: self.tube,
+            mech_detail: self.layout.details(),
+            notes: self.notes,
+            note_size: self.note_size,
+            note_digits: self.note_digits,
+        };
+        let (mut o2, o3) = draw.options(self.layout.overlay().any())?;
+        if flat && self.notes.labels {
+            let placed = crate::session::with_source(sess, crate::defs::bom::placements)??;
+            if let Some(n) = o2.notes.as_mut() {
+                n.labels = crate::layout::note_labels(&placed);
+            }
+        }
+        Ok((o2, o3))
+    }
+}
+
+/// layout_export の動画: 位置を変えた断面図を、同じ範囲のコマにして書く
+fn movie_export(
+    sess: &Session,
+    r: &LayoutExportReq,
+    m: &Movie,
+    path: &Path,
+) -> Result<Value, RpcErr> {
+    if r.layout.overlay().any() {
+        return Err(RpcErr::params(crate::layout::MOVIE_OVERLAY));
+    }
+    let base = sess.current_full()?;
+    let now = match &r.layout.at {
+        Some(at) => at.clone(),
+        None => (sess.served().as_ref()).map_or_else(Vec::new, |x| x.at.clone()),
+    };
+    let at = m.positions(base.src.project(), &now)?;
+    let mut notes = Vec::new();
+    let frames = (at.iter())
+        .map(|(at, _)| {
+            lensbench_core::par::check_cancel()?;
+            let s = position::place(base.clone(), at)?;
+            Ok(s.map_or_else(|| base.clone(), |s| s.current()))
+        })
+        .collect::<Result<Vec<Current>, RpcErr>>()?;
+    let mut q = r.layout.clone();
+    if q.plane == View::D3 {
+        q.plane = View::YZ;
+    }
+    let far = frames
+        .iter()
+        .any(|c| lensbench_export::scene::auto_first(&c.sys) != 0);
+    let scenes = (frames.iter().zip(at))
+        .map(|(c, (_, text))| {
+            lensbench_core::par::check_cancel()?;
+            let mut o = q.scene_opts(&c.sys)?;
+            o.far = far;
+            let det = c.detector.as_ref().as_ref();
+            let mut said = Vec::new();
+            o.sensor = crate::layout::sensor(det, &c.spec.lens_catalog, &mut said);
+            for n in said {
+                if !notes.contains(&n) {
+                    notes.push(n);
+                }
+            }
+            Ok((lensbench_export::scene::build(&c.sys, &o)?, text))
+        })
+        .collect::<Result<Vec<_>, RpcErr>>()?;
+    let (o2, _) = r.options(sess, true)?;
+    let files = lensbench_export::movie::write(path, &scenes, &o2, m.fps).map_err(RpcErr::app)?;
+    let files: Vec<String> = files.iter().map(|p| p.display().to_string()).collect();
+    Ok(json!({
+        "written": files.first(),
+        "files": files,
+        "format": path.extension().map(|x| x.to_string_lossy().to_lowercase()),
+        "frames": scenes.len(),
+        "notes": notes,
+    }))
 }
 
 /// 選んだ構成の系と名前と、読み直した構成に変更を当てられなかった説明。ファイルから展開した構成には、読み込んだ

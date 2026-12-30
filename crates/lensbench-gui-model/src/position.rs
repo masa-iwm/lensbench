@@ -49,15 +49,6 @@ pub fn title(m: &Motion) -> String {
     }
 }
 
-/// 位置の数の後ろに付ける単位
-pub fn unit(a: MotionAxis) -> &'static str {
-    match a {
-        MotionAxis::Efl | MotionAxis::ObjectDistance => " mm",
-        MotionAxis::Pmag => "×",
-        MotionAxis::Free => "",
-    }
-}
-
 /// 位置の数の意味
 pub fn axis_name(a: MotionAxis) -> &'static str {
     match a {
@@ -74,7 +65,7 @@ pub const NOWHERE: &str = "–";
 /// 位置の字（単位つき）
 pub fn text(m: &Motion, at: At) -> String {
     match at {
-        Some(x) => format!("{}{}", fmt_sig(x, 5), unit(m.axis)),
+        Some(x) => format!("{}{}", fmt_sig(x, 5), m.axis.unit()),
         None => "∞".into(),
     }
 }

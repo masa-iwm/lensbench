@@ -466,8 +466,9 @@ fn chief_xy(s: &System, h: (f64, f64), w: usize) -> Result<[f64; 2]> {
     if let Some(j) = r.status.surf() {
         invalid!(
             "the chief ray of field ({}, {}) stopped (surface {j})",
-            h.0,
-            h.1
+            // 視野から割り戻した端数は見せない
+            (h.0 * 1e6).round() / 1e6,
+            (h.1 * 1e6).round() / 1e6
         );
     }
     if s.afocal {

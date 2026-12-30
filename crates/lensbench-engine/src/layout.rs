@@ -9,6 +9,7 @@ use lensbench_core::{Error, Result, System};
 use lensbench_export::d2::{self, ColorBy, Plane};
 use lensbench_export::mesh;
 use lensbench_export::scene::{self, Fan};
+use lensbench_project::motions::MotionPos;
 
 /// 光線の本数の範囲
 pub const RAYS: (usize, usize) = (1, 200);
@@ -433,5 +434,85 @@ pub fn offset(v: &[f64]) -> Result<[f64; 3]> {
     match v {
         [a, b, c] => Ok([*a, *b, *c]),
         _ => Err(Error::Invalid("offset takes 3 values dx,dy,dz".into())),
+    }
+}
+
+/// 動画（動きに沿って位置を変えたレイアウト）のコマの取り方。コマは動きの表の始めから終わりまでの等間隔（補間の横軸で）
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Movie {
+    /// 動きの名前
+    pub motion: String,
+    /// コマの数（片道）
+    pub frames: usize,
+    /// 1 秒のコマ数（GIF）
+    pub fps: f64,
+}
+
+/// 重ね描きと動画を一緒に頼んだときの誤り
+pub const MOVIE_OVERLAY: &str = "a movie can't be made when configurations are overlaid";
+
+/// コマの数の既定
+pub const MOVIE_FRAMES: usize = 30;
+/// 1 秒のコマ数の既定
+pub const MOVIE_FPS: f64 = 15.0;
+/// コマの数の範囲
+pub const MOVIE_FRAME_RANGE: (usize, usize) = (2, 1000);
+/// 1 秒のコマ数の範囲（多くの表示の道具は 1 コマ 0.02 秒より短い GIF を遅くする）
+pub const MOVIE_FPS_RANGE: (f64, f64) = (0.1, 50.0);
+
+impl Movie {
+    /// 省いた数は既定に。範囲の外は誤り
+    pub fn new(
+        motion: String,
+        frames: Option<usize>,
+        fps: Option<f64>,
+    ) -> std::result::Result<Movie, String> {
+        let (frames, fps) = (frames.unwrap_or(MOVIE_FRAMES), fps.unwrap_or(MOVIE_FPS));
+        let (a, b) = MOVIE_FRAME_RANGE;
+        if !(a..=b).contains(&frames) {
+            return Err(format!("frames must be {a}..{b} (got {frames})"));
+        }
+        let (a, b) = MOVIE_FPS_RANGE;
+        if !(a..=b).contains(&fps) {
+            return Err(format!("fps must be {a}..{b} (got {fps})"));
+        }
+        Ok(Movie {
+            motion,
+            frames,
+            fps,
+        })
+    }
+
+    /// コマごとの位置と、図に書く字。`now` は今の位置で、ほかの動きと絞りはそのまま
+    pub fn positions(
+        &self,
+        p: Option<&lensbench_project::Project>,
+        now: &[MotionPos],
+    ) -> Result<Vec<(Vec<MotionPos>, String)>> {
+        let none = || Error::from("a movie needs a project with motions");
+        let p = p.ok_or_else(none)?;
+        let Some(m) = p.motion(&self.motion) else {
+            let names: Vec<&str> = p.motions.iter().map(|m| m.name.as_str()).collect();
+            return Err(match names.is_empty() {
+                true => none(),
+                false => Error::from(format!("no motion {} ({})", self.motion, names.join(", "))),
+            });
+        };
+        let last = (self.frames - 1) as f64;
+        Ok((0..self.frames)
+            .map(|i| {
+                let at = m.at_fraction(i as f64 / last);
+                let mut all: Vec<_> = now.iter().filter(|x| x.name != m.name).cloned().collect();
+                all.push(MotionPos {
+                    name: m.name.clone(),
+                    at,
+                });
+                let unit = m.axis.unit();
+                let at = at.map_or("∞".into(), |x| {
+                    format!("{}{unit}", lensbench_core::text::fmt_sig(x, 4))
+                });
+                (all, format!("{}: {at}", m.name))
+            })
+            .collect())
     }
 }

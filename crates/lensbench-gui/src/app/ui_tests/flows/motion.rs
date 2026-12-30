@@ -6,7 +6,7 @@ use crate::combo::FigAct;
 use lensbench_docedit::fig_edit::FigEdit;
 
 /// ズーム（10・20・40 mm）と、フォーカス（∞〜500 mm）のある P17
-fn zoom(name: &'static str) -> Drive {
+pub(super) fn zoom(name: &'static str) -> Drive {
     p17(name, |p| {
         p["motions"] = json!([
             { "name": "zoom", "role": "zoom", "axis": "efl", "at": [10.0, 20.0, 40.0],
@@ -273,4 +273,60 @@ fn a_state_from_an_outdated_motion_is_named_by_its_focal_length() {
     d.settle_rest();
     let name = d.doc().states.last().unwrap().name.clone();
     assert!(name.ends_with("mm") && name != "15mm", "{name}");
+}
+
+/// 解析「動きに沿った性能」: 足すと位置ごとの値が出る。動きを替えると選んだ動きの横軸になり、位置の数も変わる
+#[test]
+fn flow_motion_curve() {
+    let mut d = zoom("motion curve");
+    d.add_analysis("Performance along a motion");
+    d.expect_result("motion-curve");
+    let get = |d: &Drive| (d.result("motion-curve").and_then(|r| r.1).cloned()).unwrap_or_default();
+    let v = get(&d);
+    assert_eq!(
+        (&v["motion"], &v["axis"]),
+        (&json!("zoom"), &json!("efl")),
+        "{v}"
+    );
+    let at = v["at"].as_array().unwrap();
+    assert_eq!(at.len(), v["rms_spot"][0].as_array().unwrap().len());
+    assert!(v["state"].as_array().unwrap().contains(&json!("mid")));
+    assert!(!v["worst"].as_array().unwrap().is_empty());
+
+    d.press("Performance along a motion");
+    d.type_into("Motion", 0, "focus");
+    d.expect_result("motion-curve");
+    let v = get(&d);
+    assert_eq!(v["axis"], json!("object_distance"), "{v}");
+    assert_eq!(v["at"][0], Value::Null, "{v}");
+}
+
+/// 「動きに沿った検査」と「カムの表」: 足すと結果が出て、設定を変えると計算し直す
+#[test]
+fn flow_motion_check_and_cam_table() {
+    let mut d = zoom("motion check");
+    let get = |d: &Drive, cmd| (d.result(cmd).and_then(|r| r.1).cloned()).unwrap_or_default();
+    d.add_analysis("Check along a motion");
+    d.expect_result("motion-check");
+    assert_eq!(get(&d, "motion-check")["ok"], json!(true));
+    d.press("Check along a motion");
+    d.type_into("Min clearance", 0, "14");
+    d.expect_result("motion-check");
+    assert_eq!(get(&d, "motion-check")["ok"], json!(false));
+
+    d.add_analysis("Cam table");
+    d.expect_result("cam-table");
+    d.press("Cam table");
+    d.type_into("Cam rotation", 0, "120");
+    d.expect_result("cam-table");
+    let v = get(&d, "cam-table");
+    assert_eq!(
+        v["table"][v["angle"].as_str().unwrap()]
+            .as_array()
+            .unwrap()
+            .last(),
+        Some(&json!(120.0)),
+        "{v}"
+    );
+    assert_eq!(v["groups"].as_array().unwrap().len(), 3, "{v}");
 }

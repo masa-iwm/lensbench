@@ -162,7 +162,7 @@ fn field(
     let [a, b] = m.ends().map(|v| v.unwrap_or(FAR));
     let mut x = at.unwrap_or(FAR);
     let was = x;
-    let unit = position::unit(m.axis);
+    let unit = m.axis.unit();
     // 打って決めた数（見せていない位置と同じ数を打っても、そこへ動かす）
     let typed = std::cell::Cell::new(None);
     let r = ui.add(

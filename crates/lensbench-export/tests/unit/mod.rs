@@ -4,6 +4,7 @@
 mod d2;
 mod image;
 mod mesh;
+mod movie;
 mod scene;
 mod step;
 mod step_embed;

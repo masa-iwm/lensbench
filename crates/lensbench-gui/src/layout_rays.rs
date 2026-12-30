@@ -3,9 +3,13 @@
 //! 向きの扇など）。
 
 use egui::Ui;
-use lensbench_engine::layout::Pick;
+use lensbench_engine::layout::{
+    Movie, Pick, MOVIE_FPS, MOVIE_FPS_RANGE, MOVIE_FRAMES, MOVIE_FRAME_RANGE,
+};
 use lensbench_engine::{LayoutExportReq, LayoutReq};
 use lensbench_gui_base::num::Step;
+use lensbench_gui_model::position;
+use lensbench_project::motions::Motion;
 use serde::{Deserialize, Serialize};
 
 use lensbench_docedit::conditions::Conds;
@@ -246,6 +250,13 @@ pub(crate) struct ExportSet {
     pub note_size: usize,
     /// 寸法の小数の桁
     pub note_digits: usize,
+    /// PNG を、動きに沿った連番にする
+    pub series: bool,
+    /// 動画の動きの名前（文書に無ければ最初の動き）
+    pub motion: String,
+    /// 動画のコマの数（片道）と、1 秒のコマ数
+    pub frames: usize,
+    pub fps: f64,
 }
 
 impl Default for ExportSet {
@@ -259,9 +270,16 @@ impl Default for ExportSet {
             note_dims: false,
             note_size: 0,
             note_digits: lensbench_engine::layout::default_note_digits(),
+            series: false,
+            motion: String::new(),
+            frames: MOVIE_FRAMES,
+            fps: MOVIE_FPS,
         }
     }
 }
+
+/// PNG の連番を書けるか（Web 版の保存は 1 回に 1 つのファイル）
+const SERIES: bool = !cfg!(target_arch = "wasm32");
 
 impl ExportSet {
     /// layout_export の要求: ファイル file に、layout と書き出しの細かさ
@@ -279,17 +297,79 @@ impl ExportSet {
             },
             note_size: pos(self.note_size).map(|x| x as f64),
             note_digits: Some(self.note_digits),
+            movie: None,
+        }
+    }
+
+    /// 形式 ext の動画の頼み（動画にしない形式・動きの無い文書なら None）
+    pub(crate) fn movie(&self, ext: &str, motions: &[Motion]) -> Option<Movie> {
+        if ext != "gif" && !(ext == "png" && self.series && SERIES) {
+            return None;
+        }
+        Some(Movie {
+            motion: self.motion_in(motions)?.name.clone(),
+            frames: self.frames,
+            fps: self.fps,
+        })
+    }
+
+    fn motion_in<'a>(&self, motions: &'a [Motion]) -> Option<&'a Motion> {
+        let chosen = motions.iter().find(|m| m.name == self.motion);
+        chosen.or(motions.first())
+    }
+
+    /// 動画の欄（動き・コマの数・速さ）
+    fn movie_ui(&mut self, ui: &mut Ui, ext: &str, motions: &[Motion]) {
+        if ext == "png" && SERIES && !motions.is_empty() {
+            ui.label(tr("Movie"));
+            ui.checkbox(&mut self.series, tr("Numbered images along a motion"))
+                .on_hover_text(tr(
+                    "Writes name_001.png, name_002.png, … from one end of the motion to the other",
+                ));
+            ui.end_row();
+        }
+        let Some(m) = self.movie(ext, motions) else {
+            return;
+        };
+        let lbl = ui.label(tr("Motion"));
+        let shown = self.motion_in(motions).map(position::title);
+        egui::ComboBox::from_id_salt("movie-motion")
+            .selected_text(shown.unwrap_or_default())
+            .show_ui(ui, |ui| {
+                for x in motions {
+                    if ui
+                        .selectable_label(x.name == m.motion, position::title(x))
+                        .clicked()
+                    {
+                        self.motion = x.name.clone();
+                    }
+                }
+            })
+            .response
+            .labelled_by(lbl.id);
+        ui.end_row();
+        let lbl = ui.label(tr("Number of frames"));
+        let (a, b) = MOVIE_FRAME_RANGE;
+        ui.add(lensbench_gui_kit::widgets::Num::new(&mut self.frames).range(a..=b))
+            .labelled_by(lbl.id);
+        ui.end_row();
+        if ext == "gif" {
+            let lbl = ui.label(tr("Frames per second"));
+            let (a, b) = MOVIE_FPS_RANGE;
+            ui.add(lensbench_gui_kit::widgets::Num::new(&mut self.fps).range(a..=b))
+                .labelled_by(lbl.id);
+            ui.end_row();
         }
     }
 
     /// 形式 ext で効く欄（2D は横幅・注記、3D は半径の分割と光線の管）
-    pub(crate) fn ui(&mut self, ui: &mut Ui, ext: &str, flat: bool) {
+    pub(crate) fn ui(&mut self, ui: &mut Ui, ext: &str, flat: bool, motions: &[Motion]) {
         egui::Grid::new("layout-export")
             .num_columns(2)
             .spacing([12.0, 6.0])
             .show(ui, |ui| {
-                if ext == "png" {
-                    let lbl = ui.label(tr("PNG width [px]"));
+                if matches!(ext, "png" | "gif") {
+                    let lbl = ui.label(tr("Image width [px]"));
                     zero_auto(ui, &mut self.width, 100..=20000, lbl.id);
                     ui.end_row();
                 }
@@ -331,6 +411,7 @@ impl ExportSet {
                 ui.add(lensbench_gui_kit::widgets::Num::new(&mut self.note_digits).range(0..=6))
                     .labelled_by(lbl.id);
                 ui.end_row();
+                self.movie_ui(ui, ext, motions);
             });
     }
 }

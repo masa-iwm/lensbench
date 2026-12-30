@@ -727,7 +727,7 @@ impl Raster {
         }
     }
 
-    fn rgb8(&self) -> Vec<u8> {
+    pub(crate) fn rgb8(&self) -> Vec<u8> {
         self.px
             .iter()
             .flat_map(|p| p.map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8))
@@ -785,6 +785,53 @@ pub fn rasterize_with(
     o: &Options2D,
     japanese: &dyn Fn() -> Option<lensbench_core::fonts::Found>,
 ) -> Raster {
+    raster(sc, o, japanese, None)
+}
+
+/// 図の範囲と、左下に書く字（動画のコマ。無ければ図に合わせる）
+type Frame<'a> = ([[f64; 2]; 2], &'a str);
+
+/// 動画のコマの、位置の字の高さ（横幅に対する割合）
+const CAPTION: f64 = 0.022;
+
+/// 場面と字のコマを、同じ範囲・同じ大きさの画素に描く（字は左下）
+pub(crate) fn frames<'a>(
+    all: &'a [(Scene, String)],
+    o: &'a Options2D,
+) -> impl Iterator<Item = Raster> + 'a {
+    let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
+    for (sc, _) in all {
+        let (v, t) = full(sc, o);
+        let (a, b) = framed(&v, &t);
+        lo = [lo[0].min(a[0]), lo[1].min(a[1])];
+        hi = [hi[0].max(b[0]), hi[1].max(b[1])];
+    }
+    // 字の場所を下に空ける
+    lo[1] -= 1.6 * CAPTION * (hi[0] - lo[0]);
+    all.iter().map(move |(sc, c)| {
+        let at = Some(([lo, hi], c.as_str()));
+        raster(sc, o, &lensbench_core::fonts::japanese, at)
+    })
+}
+
+fn raster(
+    sc: &Scene,
+    o: &Options2D,
+    japanese: &dyn Fn() -> Option<lensbench_core::fonts::Found>,
+    frame: Option<Frame<'_>>,
+) -> Raster {
+    let full = |sc: &Scene, o: &Options2D| {
+        let (v, mut t) = full(sc, o);
+        t.extend(frame.map(|([lo, hi], c)| {
+            let h = CAPTION * (hi[0] - lo[0]);
+            Text {
+                pos: [lo[0] + 0.5 * h, lo[1] + 0.4 * h],
+                text: c.to_string(),
+                h,
+            }
+        }));
+        (v, t)
+    };
     let (mut v, mut texts) = full(sc, o);
     let lacks = |t: &Text| hack().is_some_and(|f| t.text.chars().any(|c| !has(&f, c)));
     let found = texts.iter().any(lacks).then(japanese).flatten();
@@ -796,7 +843,7 @@ pub fn rasterize_with(
         o.notes.iter_mut().for_each(|n| n.english = true);
         (v, texts) = full(sc, &o);
     }
-    let (lo, hi) = framed(&v, &texts);
+    let (lo, hi) = frame.map_or_else(|| framed(&v, &texts), |f| (f.0[0], f.0[1]));
     let w = o.width.max(16) as usize;
     let sc_px = w as f64 / (hi[0] - lo[0]);
     let h = ((hi[1] - lo[1]) * sc_px).round().max(1.0) as usize;
@@ -837,7 +884,10 @@ pub fn rasterize_with(
 
 /// PNG（8 bit RGB）
 pub fn write_png<W: Write>(w: W, sc: &Scene, o: &Options2D) -> std::io::Result<()> {
-    let r = rasterize(sc, o);
+    write_raster(w, &rasterize(sc, o))
+}
+
+pub(crate) fn write_raster<W: Write>(w: W, r: &Raster) -> std::io::Result<()> {
     let mut e = png::Encoder::new(w, r.w as u32, r.h as u32);
     e.set_color(png::ColorType::Rgb);
     e.set_depth(png::BitDepth::Eight);

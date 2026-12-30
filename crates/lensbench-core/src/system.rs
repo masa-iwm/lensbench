@@ -976,6 +976,7 @@ pub mod launch;
 #[doc(hidden)]
 pub mod near;
 mod negative_thickness;
+pub use negative_thickness::ElementPlace;
 #[doc(hidden)]
 pub mod paraxial;
 pub use paraxial::Section;

@@ -505,6 +505,21 @@ class System:
         description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
         """
 
+    def cam_table(self, motion: str | None = None, points: int = 41, by: str | None = None, angle: float | None = None, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+        """Cam table: the values of a zoom or focus motion and the travel of each group, for the mechanical design
+
+        Cam table of a motion of a project file (a zoom or focus motion): in each row the position, the value of every quantity that the motion moves (moved) and the travel of each group of elements along the axis from the start, positive toward the image, with the image surface fixed (groups); the numbers are in table, by the headings of the columns. The rows are at equal steps of the cam angle, which is proportional to the scale of the motion (the logarithm of a focal length, the reciprocal of an object distance), to the position (by position) or to one of the moved quantities (by G2.shift); angle adds the column of angles. Write it with an extension of csv, xlsx, npz or json
+
+        Settings (only the ones given are passed; the others take the defaults of the definition):
+            motion: Name of the motion (if omitted, the zoom motion, or the focus motion of a project without a zoom motion)
+            points: Number of rows, at equal steps of the cam angle
+            by: What the cam angle is proportional to: if omitted, the scale of the motion (the logarithm of a focal length or a magnification, the reciprocal of an object distance), position for the position itself, or the name of a quantity that the motion moves (such as G2.shift), which then moves by equal steps and must not turn back
+            angle: Cam rotation from the start to the end of the motion [°] (if omitted, no column of angles)
+
+        The same as System.run("cam-table", ...): threads is the number of threads, figure=True adds the figure
+        description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
+        """
+
     def camera_correction(self, distortion: bool = True, lateral_color: bool = True, vignetting: bool = True, amount: float = 1.0, green: Sequence[float] | None = None, red: Sequence[float] | None = None, blue: Sequence[float] | None = None, split: Sequence[float] = ..., freqs: Sequence[float] = ..., points: int = 11, axis: Literal["y", "x", "-y", "-x"] = "y", n: int | None = None, projection: Literal["tan", "theta", "sin", "equisolid", "stereographic"] | None = None, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
         """Performance after in-camera correction of distortion, lateral color and light falloff, versus field
 
@@ -1165,6 +1180,36 @@ class System:
         """Return the residuals r of the optimization merit and the Jacobian J ([residual][variable]) at the current variable values (for running the iterations yourself.
         Arguments as in optimize; terms work too). The merit is the square root of Σ r² / Σ weights. Residuals are in term order
         (terms of the default merit, then terms in order), each multiplied by the square root of its weight
+        """
+
+    def motion_check(self, motion: str | None = None, points: int = 41, min_gap: float = 0.0, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+        """Check along a zoom or focus motion: collisions, travel ranges and cam curves
+
+        Check of a motion of a project file (a zoom or focus motion) from one end to the other: the clearance between the elements that move against each other, on the axis and out to the edge (gaps: the smallest value, its position and height; too small below min_gap), the errors of mech-check while the mechanical parts move (fit: collision, overlap, protrude), the values that leave their range in the project's ranges, or the travel of a catalog stage (ranges), and the curve of every quantity that the motion moves (moves): where it turns back, how steep it is at its steepest (1 for a straight line) and whether it jumps between two points of the table (more than 5 times the change around it, a sign that the solution switched). ok is false when a clearance is too small, a part collides, a value is out of its range, a curve jumps or a position can't be built. A curve that turns back is not an error, since a cam can follow it
+
+        Settings (only the ones given are passed; the others take the defaults of the definition):
+            motion: Name of the motion to follow (if omitted, the zoom motion, or the focus motion of a project without a zoom motion)
+            points: Number of positions, at equal steps between the ends of the motion (in the logarithm of a focal length or a magnification, and in the reciprocal of an object distance). The points of the table and the positions of the states marked in the motion are added
+            min_gap: Smallest allowed clearance between the elements that move against each other [mm]
+
+        The same as System.run("motion-check", ...): threads is the number of threads, figure=True adds the figure
+        description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
+        """
+
+    def motion_curve(self, motion: str | None = None, points: int = 21, freq: float | None = None, wave: int | None = None, n_max: int | None = None, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+        """Performance along a zoom or focus motion: focal length, F-number, RMS spot, MTF, distortion, illumination and chief ray angle against the position, with the worst position
+
+        Performance along a motion of a project (motions): the motion is set to points positions between its ends, and the values of the system there are put against the position. The values at one position are those of prescription, spot, mtf, field-curvature (distortion) and relative-illumination with the position set (--at zoom=85), for the fields of the system; chief_angle is the angle between the chief ray and the normal of the image surface. The state, the positions of the other motions and the iris stay as they are set. worst gives, for each quantity, the position and the field with the worst value (the largest spot, distortion and chief ray angle, the lowest MTF and illumination) of the positions in the result
+
+        Settings (only the ones given are passed; the others take the defaults of the definition):
+            motion: Name of the motion to follow (if omitted, the zoom motion, or the focus motion of a project without a zoom motion)
+            points: Number of positions, at equal steps between the ends of the motion (in the logarithm of a focal length or a magnification, and in the reciprocal of an object distance). The positions of the states marked in the motion are added
+            freq: Frequency of the MTF [cycles/mm; cycles per angle unit in afocal image space]. If omitted, half the Nyquist frequency of the detector sensor at the image, or without a sensor a tenth of the diffraction cutoff at the start of the motion (2 digits)
+            wave: Wavelength number (from 1). If omitted, the RMS spot and the MTF are polychromatic and the rest is at the primary wavelength
+            n_max: Upper limit of the automatic number of quadrature points of the MTF, as n_max of mtf
+
+        The same as System.run("motion-curve", ...): threads is the number of threads, figure=True adds the figure
+        description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
         """
 
     def mtf(self, field: int | None = None, wave: int | None = None, freqs: Sequence[float] | None = None, max_freq: float | None = None, freq_steps: int = 20, n: int | None = None, method: Literal["auto", "interp", "direct", "fft"] = "auto", each_wave: bool = False, polarization: bool = False, axes: Literal["field", "pupil"] = "field", part: Literal["modulus", "real", "imaginary", "phase", "square"] = "modulus", phase_unit: Literal["deg", "rad"] = "deg", show_diff_limit: bool = False, n_max: int | None = None, pixel_mtf: bool = False, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:

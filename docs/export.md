@@ -9,6 +9,11 @@
     対して。デフォルト 14、4〜200）、寸法の小数の桁は `--note-digits`（デフォルト 2、0〜6）。SVG は `<g id="notes">`（線）と `<g id="notes-text">`（文字）、
     DXF は NOTES の層の線と TEXT、PNG は同梱の等幅の字で書く。serve の `layout_export` の `notes`・`note_size`・`note_digits`、GUI の
     レイアウトの「…」→「レイアウトをエクスポート…」の「注記」、レポートの `--layout-notes` でも同じ
+  - 動画（`--motion 動き`）: プロジェクトの動き（[ズーム・フォーカス](project-file.md)の `motions`）の表の端から端までを、等間隔の `--frames`（デフォルト 30、2〜1000）コマの
+    断面図にする。`-o zoom.gif` は行って戻る繰り返しの GIF（`--fps`、デフォルト 15、0.1〜50。刻みは 0.01 秒）、`-o zoom.png` は連番の画像 `zoom_001.png`・`zoom_002.png`・…
+    （ほかの動画の道具で MP4 などにできる）。図の範囲と大きさは全部のコマで同じで、左下に位置を書く。ほかの動きと絞りは `--at` の位置のまま。
+    重ね描きとは一緒に使えない。GIF の色は 256 色まで。serve の `layout_export` の `motion`・`frames`・`fps`、GUI の「レイアウトをエクスポート…」の「GIF (2D)」と、
+    「PNG (2D)」の「動きに沿った連番の画像」（Web 版は GIF だけ）でも同じ
   - 3D: `gltf`（バッファ埋め込み）・`glb`（m 単位）、`obj`・`stl`（mm）。STL は線を持てないので光線は細い管（`--tube` で半径）
   - CAD 用: `step`・`stp`（AP214）。レンズとミラーは B-rep の立体（球面・平面はそのまま、非球面は断面の 3 次の B スプライン曲線を軸のまわりに回した
     SURFACE_OF_REVOLUTION で、断面の区間は中点で面のサグとの差が 1e-6 mm 以下になるまで倍にする。レンズの中に偏心・チルトがあれば

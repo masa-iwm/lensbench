@@ -20,6 +20,8 @@ workspace = true
 [dependencies]
 lensbench-core = { path = "../lensbench-core" }
 png = "0.18"
+# GIF（動画）の圧縮
+weezl = "0.1"
 # PNG の注記の文字（等幅の Hack。GUI と同じ字形の束）
 ab_glyph = "0.2"
 epaint_default_fonts = "0.38"

@@ -346,18 +346,30 @@ fn jump(seg: &[&ZoomPoint]) -> Option<(usize, usize)> {
             .map(|w| (w[1].x[q] - w[0].x[q]).abs())
             .collect();
         let size = seg.iter().fold(0.0_f64, |m, p| m.max(p.x[q].abs()));
-        let floor = rounding(size);
-        for (k, &x) in d.iter().enumerate() {
-            let near = (k.saturating_sub(2)..(k + 3).min(d.len()))
-                .filter(|&i| i != k)
-                .fold(floor / JUMP_RATIO, |m, i| m.max(d[i]));
-            let r = x / near;
-            if r > JUMP_RATIO && worst.is_none_or(|w| r > w.0) {
+        if let Some((k, r)) = step_jump(&d, size) {
+            if worst.is_none_or(|w| r > w.0) {
                 worst = Some((r, k, q));
             }
         }
     }
     worst.map(|(_, k, q)| (k, q))
+}
+
+/// 隣り合う点の間の動き d（絶対値）のうち、前後の 2 つずつの動きの [`JUMP_RATIO`] 倍を超える所: (番号, 比)。いくつもあれば
+/// 比の一番大きい所。size は値の大きさ（それに対する丸めほどの動きは見ない）
+pub fn step_jump(d: &[f64], size: f64) -> Option<(usize, f64)> {
+    let floor = rounding(size);
+    let mut worst: Option<(usize, f64)> = None;
+    for (k, &x) in d.iter().enumerate() {
+        let near = (k.saturating_sub(2)..(k + 3).min(d.len()))
+            .filter(|&i| i != k)
+            .fold(floor / JUMP_RATIO, |m, i| m.max(d[i]));
+        let r = x / near;
+        if r > JUMP_RATIO && worst.is_none_or(|w| r > w.1) {
+            worst = Some((k, r));
+        }
+    }
+    worst
 }
 
 /// 解の丸めほどの動き（値の大きさ size のパラメータ）。これより小さい違いは同じ値とみる

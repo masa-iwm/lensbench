@@ -88,6 +88,9 @@ pub(crate) const LAYOUT_EXPORT_FORMATS: [(&str, &str); 8] = [
     ("STL (3D)", "stl"),
 ];
 
+/// 動きに沿った動画（動きのある文書だけ）
+pub(crate) const LAYOUT_MOVIE: (&str, &str) = ("GIF (2D)", "gif");
+
 #[cfg(test)]
 mod tests {
     use super::LAYOUT_EXPORT_FORMATS;

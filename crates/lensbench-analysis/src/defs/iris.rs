@@ -386,11 +386,16 @@ fn frequency(cx: &Cx<'_>, p: &IrisTableParams) -> Result<Option<f64>> {
         return positive("freq", f).map(Some);
     }
     let k = p.nyquist.map(|k| positive("nyquist", k)).transpose()?;
+    auto_mtf_freq(cx, p.axis.is_y(), k).map(Some)
+}
+
+/// 設定で決めていないときの MTF の周波数: 像面の検出器のセンサの（y が真なら y の向きの）ナイキスト周波数 × nyquist
+/// （省くと 0.5）。センサが無ければ回折の遮断周波数の 1/10（2 桁）で、nyquist があれば誤り
+pub fn auto_mtf_freq(cx: &Cx<'_>, y: bool, nyquist: Option<f64>) -> Result<f64> {
     if let Some(d) = crate::detector::DetectorPixels::try_of(cx)? {
-        let q = d.nyquist_cycles_mm();
-        return Ok(Some(k.unwrap_or(0.5) * q[usize::from(p.axis.is_y())]));
+        return Ok(nyquist.unwrap_or(0.5) * d.nyquist_cycles_mm()[usize::from(y)]);
     }
-    if k.is_some() {
+    if nyquist.is_some() {
         return Err(Error::Invalid(
             "nyquist needs a project with a detector with a sensor at the image".into(),
         ));
@@ -399,7 +404,12 @@ fn frequency(cx: &Cx<'_>, p: &IrisTableParams) -> Result<Option<f64>> {
     let um = s.wavelengths[s.primary];
     let cutoff: f64 = 1e3 / (um * s.paraxial().wfno.abs());
     let digit = 10f64.powf((0.1 * cutoff).log10().floor() - 1.0);
-    positive("freq", (0.1 * cutoff / digit).round() * digit).map(Some)
+    let f = (0.1 * cutoff / digit).round() * digit;
+    if f.is_finite() && f > 0.0 {
+        Ok(f)
+    } else {
+        Err(Error::Invalid(format!("freq must be more than 0 ({f})")))
+    }
 }
 
 pub(super) struct IrisTable;

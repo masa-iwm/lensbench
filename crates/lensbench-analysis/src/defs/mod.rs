@@ -99,7 +99,7 @@ pub use image::{
     Reference as RmsReference, RmsMapOut, RmsOut, RmsRow, SurfaceMtfOut, SurfaceMtfRow,
     Vs as RmsVs,
 };
-pub use iris::{IrisColumn, IrisFocus, IrisQty, IrisTableOut};
+pub use iris::{auto_mtf_freq, IrisColumn, IrisFocus, IrisQty, IrisTableOut};
 pub use mtf_sweeps::{FieldRow, FocusRow, MtfFieldOut, MtfFocusOut, MtfMapGrid, MtfMapOut};
 pub use mtfs::{GeoMtfOut, MtfDiffLimit, MtfOut};
 pub use pol::{PolPhaseOut, PolPupilMapOut, TransFanOut, TransFanRow, TransField, TransmissionOut};

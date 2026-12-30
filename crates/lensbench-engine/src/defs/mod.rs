@@ -4,12 +4,20 @@
 mod beams;
 #[doc(hidden)]
 pub mod bom;
+mod cam_table;
+pub use cam_table::{CamGroup, CamTableOut, CamValue};
 pub mod figs;
 mod glass_near;
 mod imagesim;
 mod interference;
 mod irradiance;
 mod irradiance_wave;
+mod motion_check;
+pub use motion_check::{
+    MotionCheckOut, MotionFit, MotionGap, MotionJump, MotionMove, MotionRange, MotionTurn,
+};
+mod motion_curve;
+pub use motion_curve::{MotionCurveOut, MotionQty, MotionWorst};
 mod nsc;
 mod nsc_seq;
 mod pop_beam;
@@ -55,4 +63,7 @@ pub fn register(a: &mut lensbench_analysis::Analyses) {
     a.add(universal::UniversalPlot);
     a.add(summary::Summary);
     a.add(states::StateCompare);
+    a.add(motion_curve::MotionCurve);
+    a.add(motion_check::MotionCheck);
+    a.add(cam_table::CamTable);
 }

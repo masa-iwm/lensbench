@@ -960,7 +960,12 @@ Arm width (full)	アームの幅（全幅）
 Number of arms	アームの本数
 Drawn radius	図の半径
 The values could not be decided from the page, so the window is shown	ページから値が決まらなかったので、ウィンドウに出しました
-PNG width [px]	PNG の横幅 [px]
+Image width [px]	画像の横幅 [px]
+Movie	動画
+Numbered images along a motion	動きに沿った連番の画像
+Writes name_001.png, name_002.png, … from one end of the motion to the other	動きの端から端までを name_001.png、name_002.png、… に書く
+Number of frames	コマの数
+Frames per second	1 秒のコマ数
 Part labels	品の名前
 Block ids, catalog part numbers and mechanical part names with leader lines (projects)	ブロックの id・カタログの型番・機構部品の名前を引き出し線で（プロジェクト）
 Dimensions	寸法
@@ -3828,6 +3833,15 @@ Makes a zoom motion of the document from the states this run solved. Apply the r
 States the motion passes	動きに使う状態
 State comparison	状態の比較
 Only a material written as nd and νd has this value	この値があるのは、nd・νd で書いた材料だけです
+Performance along a motion	動きに沿った性能
+Performance along a motion: focal length, F-number, RMS spot, MTF, distortion, illumination and chief ray angle against the zoom or focus position, with the worst position	動きに沿った性能: ズーム・フォーカスの位置に対する焦点距離・F 値・RMS スポット・MTF・歪曲・周辺光量・主光線の角度と、いちばん悪い位置
+Check along a motion	動きに沿った検査
+Check along a motion: clearances, collisions of mechanical parts, travel ranges and cam curves (turning back, jumps) from one end to the other	動きに沿った検査: 端から端までの、要素の間隔・機構部品の当たり・可動域・カムのカーブ（折り返しととび）
+Cam table	カムの表
+Cam table: the values of a zoom or focus motion and the travel of each group at equal steps of the cam angle, to write as CSV or Excel	カムの表: カムの角度で等間隔の、ズーム・フォーカスの動きの値と群の移動量。CSV・Excel に出力できる
+Min clearance	最小の間隔
+Angle proportional to	角度を比例させる量
+Cam rotation	カムの回転角
 State comparison: the focal length, F-number, total track and RMS spot of every state side by side	状態の比較: 全部の状態の焦点距離・F 値・全長・RMS スポットを 1 枚に並べる
 {}: not saved because a value can't be used ({}). The file has no settings for it	{}: 使えない値があるので保存していません（{}）。ファイルにこの設定はありません
 Lens table	レンズの表

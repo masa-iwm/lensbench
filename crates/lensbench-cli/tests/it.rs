@@ -20,6 +20,7 @@ mod image_at;
 mod irradiance;
 mod irradiance_wave;
 mod load_notes;
+mod motion_check;
 mod motion_from_states;
 mod nsc_auto;
 mod nsc_project;
