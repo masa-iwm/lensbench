@@ -81,8 +81,9 @@ jobs:
       matrix:
         os: [ubuntu-24.04, windows-latest]
     runs-on: ${{ matrix.os }}
-    # ふだんは 15〜35 分。版上げの直後は Cargo.toml が変わってキャッシュがほとんど使えず、40 分では足りなかった
-    timeout-minutes: 60
+    # ふだんは Linux 25〜40 分、Windows 40〜55 分。版上げの直後は Cargo.toml が変わってキャッシュがほとんど使えず、
+    # Windows は 60 分でも足りなかった（0.32.0）
+    timeout-minutes: 90
     env:
       # ワークスペース自身のクレートは rust-cache に乗らない（毎回作り直し）ので、sccache（GHA のキャッシュ）で拾う。
       # 当たるのは incremental なしの ci プロファイルのテストのビルド
@@ -104,7 +105,7 @@ jobs:
       # Huygens の GPU の経路（lensbench-gpu・tests/huygens_gpu.rs）を CPU で動く Vulkan（llvmpipe）で通す
       - if: startsWith(matrix.os, 'ubuntu')
         run: .github/scripts/apt_install.sh mesa-vulkan-drivers fonts-noto-cjk
-      # fmt・clippy・テスト（ci プロファイル。release と同じ最適化、LTO なし・オーバーフロー検査あり。Cargo.toml）・doctest。
+      # fmt・clippy・テスト（ci プロファイル。release と同じ最適化、LTO なし・オーバーフロー検査あり。Cargo.toml）・doctest（Linux だけ）。
       # コマンドは scripts/ci_steps.sh（非公開側の手動の予行と共通）
       - run: scripts/ci_steps.sh test
         shell: bash

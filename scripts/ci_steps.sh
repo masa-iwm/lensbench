@@ -13,11 +13,15 @@ case "$step" in
   test)
     cargo fmt --all --check
     cargo clippy --locked --workspace --all-targets -- -D warnings
-    # nextest で exe をまたいで並べて回す（.config/nextest.toml）。doctest は nextest が回さないので別に
+    # nextest で exe をまたいで並べて回す（.config/nextest.toml）
     # shellcheck disable=SC2086
     cargo nextest run --locked --profile ci --cargo-profile ci --workspace ${FEAT:-}
-    # shellcheck disable=SC2086
-    cargo test --locked --doc --workspace --profile ci ${FEAT:-}
+    # doctest は nextest が回さないので別に。Windows では回さない: 動くのは core の 2 件だけで OS に依らず、
+    # そのために GUI のクレートを普通の lib として組み直して約 5 分かかる（--exclude で外すと依存の features が変わり、もっと組み直す）
+    if [ "${RUNNER_OS:-}" != Windows ]; then
+      # shellcheck disable=SC2086
+      cargo test --locked --doc --workspace --profile ci ${FEAT:-}
+    fi
     ;;
   readback)
     cargo build --locked --profile ci -p lensbench-cli
