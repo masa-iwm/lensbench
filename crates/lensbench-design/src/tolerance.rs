@@ -71,7 +71,7 @@ use crate::tol_spec::{
 use crate::var_link::{own_bounds, var_at, Place};
 use lensbench_project::lenient;
 
-use lensbench_project::{Block, LensSource, Project};
+use lensbench_project::{each_block, Block, LensSource, Project};
 
 /// カタログの玉の既定の公差（メーカーによらない目安）: 中心厚 ±0.1 mm・焦点距離 ±2%・芯取り 5′。偏心・傾き・間隔は
 /// 組立の公差なので、既定の組（`preset`）の値を使う。メーカーごとの公表値は `catalog_tols` で与える
@@ -252,44 +252,34 @@ pub fn lens_geometry(s: &System) -> HashMap<String, LensGeom> {
 
 /// プロジェクトのレンズカタログの玉: ブロックの id → メーカー
 pub fn catalog_vendors(p: &Project) -> HashMap<String, String> {
-    fn walk(bs: &[Block], m: &mut HashMap<String, String>) {
-        for b in bs {
-            match b {
-                Block::Lens {
-                    id,
-                    source: LensSource::Catalog { vendor, .. },
-                    ..
-                } if !id.is_empty() => {
-                    m.insert(id.clone(), vendor.clone());
-                }
-                Block::Group { blocks, .. } => walk(blocks, m),
-                _ => {}
-            }
-        }
-    }
     let mut m = HashMap::new();
-    walk(&p.blocks, &mut m);
+    each_block(&p.blocks, &mut |b| {
+        if let Block::Lens {
+            id,
+            source: LensSource::Catalog { vendor, .. },
+            ..
+        } = b
+        {
+            m.insert(id.clone(), vendor.clone());
+        }
+    });
+    m.remove("");
     m
 }
 
 /// 裏返して置いた玉のブロックの id（`reversed` の玉。カタログの品の取り込みは、品の中の玉も裏返っていれば元の向きなので
 /// 入れない。系の印（[`lensbench_core::units::Unit::flipped`]）で分かる。[`spec_from_json_with`] の reversed に渡す）
 pub fn reversed_lenses(p: &Project) -> HashSet<String> {
-    fn walk(bs: &[Block], m: &mut HashSet<String>) {
-        for b in bs {
-            match b {
-                Block::Lens {
-                    id, reversed: true, ..
-                } if !id.is_empty() => {
-                    m.insert(id.clone());
-                }
-                Block::Group { blocks, .. } => walk(blocks, m),
-                _ => {}
-            }
-        }
-    }
     let mut m = HashSet::new();
-    walk(&p.blocks, &mut m);
+    each_block(&p.blocks, &mut |b| {
+        if let Block::Lens {
+            id, reversed: true, ..
+        } = b
+        {
+            m.insert(id.clone());
+        }
+    });
+    m.remove("");
     m
 }
 

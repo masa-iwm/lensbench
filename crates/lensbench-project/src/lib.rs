@@ -173,7 +173,7 @@ pub mod zmx_wrap;
 pub use auto_air::air_name;
 pub use back::*;
 pub use beams::{face_surfaces, face_var, turn_points, Beam, BeamRole, TurnFace};
-pub use block_access::name_groups;
+pub use block_access::{each_block, name_groups};
 pub use blocks::*;
 pub use catalog::*;
 pub use defaults::value_with_defaults;

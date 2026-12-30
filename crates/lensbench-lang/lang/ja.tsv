@@ -695,6 +695,11 @@ surface {k}: no Grid Sag grid (GDAT)	面 {k}: Grid Sag のグリッド（GDAT）
 surface {k}: Grid Sag grid {nx}×{ny} (up to {MAX_GRID} points)	面 {k}: Grid Sag のグリッド {nx}×{ny}（点は {MAX_GRID} まで）
 surface {k}: Grid Sag grid {nx}×{ny}, spacing {dx} {dy}	面 {k}: Grid Sag のグリッド {nx}×{ny}、間隔 {dx} {dy}
 surface {k}: Grid Sag grid unit {} (not mm)	面 {k}: Grid Sag のグリッドの単位 {}（mm 以外）
+Grid Sag grid {nx}×{ny} (at least 2×2 points)	Grid Sag のグリッド {nx}×{ny}（点は 2×2 以上）
+Grid Sag grid {nx}×{ny} has {z} points and {nodata} nodata flags	Grid Sag のグリッド {nx}×{ny} に、点が {z} 個、「値なし」の印が {nodata} 個あります
+Grid Sag grid spacing {dx} {dy} (must be positive)	Grid Sag のグリッドの間隔 {dx} {dy}（正の数にしてください）
+Grid Sag grid: point {} of row {} is not finite	Grid Sag のグリッド: 点 {}（行 {}）の値が有限の数ではありません
+Grid Sag grid: the decenter is not finite	Grid Sag のグリッド: 偏心が有限の数ではありません
 surface {k}: GARR number {i} (the grid is {nx}×{ny})	面 {k}: GARR の番号 {i}（グリッドは {nx}×{ny}）
 surface {k}: too few GARR points ({} / {})	面 {k}: GARR の点が足りません（{} / {}）
 surface {k}: Grid Sag interpolation {interp}	面 {k}: Grid Sag の補間 {interp}
@@ -3852,7 +3857,7 @@ Transmission of the system considering the coatings, Fresnel losses, internal tr
 Transmission fans: transmitted intensity across the tangential and sagittal pupil fans	透過の扇: タンジェンシャル・サジタルの瞳の扇にわたる透過した強度
 Transmitted intensity |E|² at the image of the rays along the pupil y axis (tangential) and x axis (sagittal) for each field and wavelength (OpticStudio's Transmission Fan), considering the coatings, Fresnel losses and internal transmittance. Vignetted rays are null. Unpolarized light is the mean of x and y input polarizations	視野・波長ごとに、瞳の y 軸（タンジェンシャル）と x 軸（サジタル）に沿った光線の像面で透過した強度 |E|²（OpticStudio の Transmission Fan）。コーティング・Fresnel の損失・内部透過率を入れる。ケラレた光線は null。偏光なしは入射の x・y の偏光の平均
 Polarization phase aberration: phase of Ex and Ey at the image across the pupil fans, relative to the chief ray	偏光による位相収差: 像面の Ex・Ey の位相を瞳の扇にわたって、主光線からの差で
-Polarization-induced phase aberration (OpticStudio's Phase Aberration): the phase of the x and y components of the electric field at the image (local coordinates; coatings, Fresnel and mirror phases only, without the optical path) along the sagittal (Px) and tangential (Py) pupil fans, relative to the chief ray, in waves. As in OpticStudio the chief ray's phase is the mean of the phases of the two neighbouring rays of each fan, so that a component that is zero on the chief ray still has a reference; the chief ray itself is 0	偏光による位相収差（OpticStudio の Phase Aberration）: 像面の電場の x・y 成分の位相（ローカル座標。コーティング・Fresnel・ミラーの位相だけで光路長は入れない）を、サジタル（Px）・タンジェンシャル（Py）の瞳の扇に沿って、主光線からの差を波長単位で出す。OpticStudio と同じく主光線の位相は各扇の両隣の光線の位相の平均にするので、主光線で 0 の成分にも基準がある。主光線そのものは 0
+Polarization-induced phase aberration (OpticStudio's Phase Aberration): the phase of the x and y components of the electric field at the image (local coordinates; coatings, Fresnel and mirror phases only, without the optical path) along the sagittal (Px) and tangential (Py) pupil fans, relative to the chief ray, in waves. As in OpticStudio the chief ray's phase is the mean of the phases of the two neighbouring rays of each fan, so that a component that is zero on the chief ray still has a reference; the chief ray itself is 0 (null when it is blocked)	偏光による位相収差（OpticStudio の Phase Aberration）: 像面の電場の x・y 成分の位相（ローカル座標。コーティング・Fresnel・ミラーの位相だけで光路長は入れない）を、サジタル（Px）・タンジェンシャル（Py）の瞳の扇に沿って、主光線からの差を波長単位で出す。OpticStudio と同じく主光線の位相は各扇の両隣の光線の位相の平均にするので、主光線で 0 の成分にも基準がある。主光線そのものは 0（ケラレたときは null）
 the input polarization (jx {jx}, jy {jy}) must not be zero	入射の偏光（jx {jx}、jy {jy}）が 0 です
 the surface must be after the object	面は物体面より後にします
 no ray of the pupil map reaches the surface	瞳の偏光の図の光線が面に届きません

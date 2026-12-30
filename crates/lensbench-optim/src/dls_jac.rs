@@ -4,6 +4,7 @@ use super::{launch_of, waves, TermKind};
 use lensbench_core::error::Result;
 use lensbench_core::param::Kind;
 use lensbench_core::param::Param;
+use lensbench_core::pupil::exit_pupil_near;
 use lensbench_core::solves::SolveKind;
 use lensbench_core::system::{FieldSel, System};
 use lensbench_core::LockExt;
@@ -332,6 +333,7 @@ fn launch_differs(
 /// 射出瞳の位置の微分と、像空間の屈折率の微分を求めるための ± にずらした系（パラメータ p での中心差分）
 pub(super) struct PupilD {
     h: f64,
+    /// 射出瞳の位置の微分。参照球を置けないほど遠い（[`exit_pupil_near`] でない）ときは、位置の逆数の微分
     pub(super) de: f64,
     a: System,
     b: System,
@@ -347,6 +349,9 @@ impl PupilD {
 /// 構成ごとの [`PupilD`] の共有（射出瞳・像空間の屈折率は視野・光線によらないので、ヤコビアン 1 回の中で
 /// 項の間で (構成, 変数) ごとに 1 回だけ求める）
 pub(super) type PupilCache = Mutex<HashMap<Param, Arc<PupilD>>>;
+
+/// 射出瞳の位置 [mm] の絶対値がこれより大きければ、微分を逆数の差分から求める
+const EXPP_BY_INVERSE: f64 = 1e4;
 
 /// 射出瞳の位置と像空間の屈折率の、パラメータ p での微分（中心差分）。pc があればそこで共有する
 pub(super) fn pupil_d(s: &System, p: Param, pc: Option<&PupilCache>) -> Result<Arc<PupilD>> {
@@ -370,7 +375,17 @@ pub(super) fn pupil_d(s: &System, p: Param, pc: Option<&PupilCache>) -> Result<A
         h = 1e-3 * sc;
         (a, b) = at(h)?;
     }
-    let de = (a.exit_pupil() - b.exit_pupil()) / (2.0 * h);
+    // 射出瞳が遠い（像側がほぼテレセントリックな）系では、刻みの間に射出瞳が無限遠をまたぐほど位置が動く。
+    // 逆数はなめらかなので、逆数の差分から求める
+    let (e, ea, eb) = (s.exit_pupil(), a.exit_pupil(), b.exit_pupil());
+    let inverse = || (1.0 / ea - 1.0 / eb) / (2.0 * h);
+    let de = if !exit_pupil_near(e) {
+        inverse()
+    } else if e.abs() > EXPP_BY_INVERSE {
+        -e * e * inverse()
+    } else {
+        (ea - eb) / (2.0 * h)
+    };
     let d = Arc::new(PupilD { h, de, a, b });
     if let Some(c) = pc {
         c.lock_ok().insert(p, d.clone());

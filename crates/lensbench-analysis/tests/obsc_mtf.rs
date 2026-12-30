@@ -74,3 +74,39 @@ fn huygens_central_obscuration() {
         }
     }
 }
+
+/// 中心遮蔽で主光線がけられる系の `pol-phase`: 基準は両隣の光線から求まるが、届かない主光線の値は無い（NaN。JSON では
+/// null）。遮蔽が無ければ 0
+#[test]
+fn a_blocked_chief_ray_has_no_polarization_phase() {
+    let all = lensbench_analysis::Analyses::builtin();
+    let run = |obsc: f64| -> lensbench_analysis::defs::PolPhaseOut {
+        let mut s = ideal(obsc);
+        if obsc == 0.0 {
+            // 半径 0 の遮蔽は、ちょうど中心を通る主光線を切る
+            s.edit_raw(|p| {
+                p.surfaces[1].ap = Aperture::None;
+                Ok(())
+            })
+            .unwrap();
+        }
+        let cx = lensbench_analysis::Cx::new(&s);
+        let p = serde_json::json!({ "points": 5, "jx": 1.0, "jy": 1.0 });
+        let v = all.get("pol-phase").unwrap().run_json(&cx, &p).unwrap();
+        serde_json::from_value(v).unwrap()
+    };
+    for (obsc, blocked) in [(0.0, false), (0.1, true)] {
+        let o = run(obsc);
+        for v in [
+            &o.sagittal_x,
+            &o.sagittal_y,
+            &o.tangential_x,
+            &o.tangential_y,
+        ] {
+            for (i, x) in v.iter().enumerate() {
+                assert_eq!(x.is_nan(), blocked && i == 5, "{obsc} {i}: {v:?}");
+                assert!(x.is_nan() || x.abs() <= 1e-12, "{obsc} {i}: {v:?}");
+            }
+        }
+    }
+}

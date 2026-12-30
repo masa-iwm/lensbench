@@ -305,11 +305,41 @@ fn bad_inputs_are_errors() {
         .is_err());
     let z = ZernSag::new(false, 10.0, vec![1e-6; 600], true);
     assert!(z.eval(1.0, 2.0).0.is_finite());
-    for head in ["-3 4 0.1 0.1 0", "1e9 1e9 0.1 0.1 0", "2.5 2 0.1 0.1 0"] {
-        assert!(
-            GridSag::from_dat(&format!("{head}\n0 0 0 0 0\n")).is_err(),
-            "{head}"
-        );
+    // 点の数の誤り・1 点だけの格子・0 や負の間隔・有限でない値
+    for head in [
+        "-3 4 0.1 0.1 0",
+        "1e9 1e9 0.1 0.1 0",
+        "2.5 2 0.1 0.1 0",
+        "1 4 0.1 0.1 0",
+        "2 2 0 0.1 0",
+        "2 2 0.1 -0.1 0",
+        "2 2 0.1 nan 0",
+        "2 2 0.1 0.1 0 nan 0",
+    ] {
+        let dat = format!("{head}\n{}", "0 0 0 0 0\n".repeat(4));
+        assert!(GridSag::from_dat(&dat).is_err(), "{head}");
+    }
+    let grid = |head: &str, p: &str| format!("{head}\n{}{p}\n", "0 0 0 0 0\n".repeat(3));
+    assert!(GridSag::from_dat(&grid("2 2 0.1 0.1 0", "1e-3 0 0 0 0")).is_ok());
+    assert!(GridSag::from_dat(&grid("2 2 0.1 0.1 0", "nan 0 0 0 0")).is_err());
+    // 値のない点の値は見ない
+    assert!(GridSag::from_dat(&grid("2 2 0.1 0.1 0", "nan 0 0 0 1")).is_ok());
+    // JSON（システムファイルの `grid.data`）も同じに確かめる
+    let g = GridSag::from_dat(&grid("2 2 0.1 0.1 0", "1e-3 0 0 0 0")).unwrap();
+    let v = serde_json::to_value(&g).unwrap();
+    assert_eq!(serde_json::from_value::<GridSag>(v.clone()).unwrap(), g);
+    for (key, bad) in [
+        ("nx", serde_json::json!(3)),
+        ("ny", serde_json::json!(4_000_000_000_000_000_000u64)),
+        ("nx", serde_json::json!(0)),
+        ("dx", serde_json::json!(0.0)),
+        ("dy", serde_json::json!(-0.1)),
+        ("z", serde_json::json!([[0, 0, 0, 0]])),
+        ("nodata", serde_json::json!([false])),
+    ] {
+        let mut v = v.clone();
+        v[key] = bad.clone();
+        assert!(serde_json::from_value::<GridSag>(v).is_err(), "{key} {bad}");
     }
 }
 

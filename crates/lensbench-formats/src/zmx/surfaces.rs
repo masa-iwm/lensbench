@@ -205,7 +205,7 @@ impl Ctx<'_> {
                     invalid!("surface {k}: {nt} Binary 2 terms");
                 }
                 let norm = s.xdat.get(&2).copied().unwrap_or(1.0);
-                if norm <= 0.0 {
+                if !(norm > 0.0 && norm.is_finite()) {
                     invalid!("surface {k}: Binary 2 normalization radius {norm}");
                 }
                 let coef = (0..nt as i64)

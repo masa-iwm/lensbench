@@ -708,7 +708,7 @@ impl Analysis for PolPhase {
         Meta {
             name: "pol-phase",
             about: "Polarization phase aberration: phase of Ex and Ey at the image across the pupil fans, relative to the chief ray",
-            help: "Polarization-induced phase aberration (OpticStudio's Phase Aberration): the phase of the x and y components of the electric field at the image (local coordinates; coatings, Fresnel and mirror phases only, without the optical path) along the sagittal (Px) and tangential (Py) pupil fans, relative to the chief ray, in waves. As in OpticStudio the chief ray's phase is the mean of the phases of the two neighbouring rays of each fan, so that a component that is zero on the chief ray still has a reference; the chief ray itself is 0",
+            help: "Polarization-induced phase aberration (OpticStudio's Phase Aberration): the phase of the x and y components of the electric field at the image (local coordinates; coatings, Fresnel and mirror phases only, without the optical path) along the sagittal (Px) and tangential (Py) pupil fans, relative to the chief ray, in waves. As in OpticStudio the chief ray's phase is the mean of the phases of the two neighbouring rays of each fan, so that a component that is zero on the chief ray still has a reference; the chief ray itself is 0 (null when it is blocked)",
         }
     }
     fn run(&self, cx: &Cx<'_>, p: &PolPhaseParams) -> Result<PolPhaseOut> {
@@ -750,8 +750,8 @@ impl Analysis for PolPhase {
                         ph(r).map_or(f64::NAN, |a| wrap(a - reference) / std::f64::consts::TAU)
                     })
                     .collect();
-                // 主光線は基準そのもの（0）
-                if reference.is_finite() {
+                // 主光線は基準そのもの（場の成分が 0 でも 0）。けられて届かなければ値は無い
+                if reference.is_finite() && r[n].is_some() {
                     o[n] = 0.0;
                 }
             }

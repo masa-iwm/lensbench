@@ -1407,7 +1407,7 @@ class System:
     def pol_phase(self, field: int = 1, wave: int | None = None, points: int = 200, jx: float = 0.0, jy: float = 1.0, phase_x: float = 0.0, phase_y: float = 0.0, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
         """Polarization phase aberration: phase of Ex and Ey at the image across the pupil fans, relative to the chief ray
 
-        Polarization-induced phase aberration (OpticStudio's Phase Aberration): the phase of the x and y components of the electric field at the image (local coordinates; coatings, Fresnel and mirror phases only, without the optical path) along the sagittal (Px) and tangential (Py) pupil fans, relative to the chief ray, in waves. As in OpticStudio the chief ray's phase is the mean of the phases of the two neighbouring rays of each fan, so that a component that is zero on the chief ray still has a reference; the chief ray itself is 0
+        Polarization-induced phase aberration (OpticStudio's Phase Aberration): the phase of the x and y components of the electric field at the image (local coordinates; coatings, Fresnel and mirror phases only, without the optical path) along the sagittal (Px) and tangential (Py) pupil fans, relative to the chief ray, in waves. As in OpticStudio the chief ray's phase is the mean of the phases of the two neighbouring rays of each fan, so that a component that is zero on the chief ray still has a reference; the chief ray itself is 0 (null when it is blocked)
 
         Settings (only the ones given are passed; the others take the defaults of the definition):
             field: Field number (from 1)

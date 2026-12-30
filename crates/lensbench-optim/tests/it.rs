@@ -13,6 +13,7 @@ mod hammer;
 mod optim;
 mod optim_terms;
 mod place_returns;
+mod telecentric;
 mod zoom;
 mod zplm;
 

@@ -50,26 +50,32 @@ pub(super) fn to_ref_d(
     if RefSurface::far_for(s) {
         // opl − ni (q − pc)·k
         let b = dot(dd, k);
-        return dopl - dni * b - ni * (dot(ddd, k) + dot(dd, dk));
+        // 射出瞳が基準なら、参照球の曲率 1/半径 は 0 でも変数で変わる（球の sag = h²/2 · 1/半径 の微分。dexpp は 1/expp の微分）
+        let bend = if s.ropd == 1 {
+            0.0
+        } else {
+            0.5 * kc[2] * (dot(dd, dd) - b * b) * dexpp
+        };
+        return dopl - dni * b - ni * (dot(ddd, k) + dot(dd, dk) + bend);
     }
     let sc = (expp - pc[2]) / kc[2];
     let dsc = (dexpp - dpc[2]) / kc[2] - sc * dkc[2] / kc[2];
-    let rr = sc.abs();
-    let drr = if sc < 0.0 { -dsc } else { dsc };
+    let (rr, sign) = (sc.abs(), if sc < 0.0 { 1.0 } else { -1.0 });
+    let drr = -sign * dsc;
+    // 値（RefSurface::opl）と同じく、中心から球までの分 ∓ni·半径 を除いた光路長 opl + ni (±sag − b)、sag = R − √(R² − h²)
+    // を微分する（どの光線にも同じ分なので差には残らず、含めると半径が大きいときに差の桁が落ちる）
     let b = dot(dd, k);
     let db = dot(ddd, k) + dot(dd, dk);
-    let c = dot(dd, dd) - rr * rr;
-    let dc = 2.0 * dot(dd, ddd) - 2.0 * rr * drr;
-    let e = b * b - c;
-    let (disc, ddisc) = if e > 0.0 {
-        let disc = e.sqrt();
-        (disc, (2.0 * b * db - dc) / (2.0 * disc))
-    } else {
-        (0.0, 0.0)
-    };
-    let t = if sc < 0.0 { -b - disc } else { -b + disc };
-    let dt = if sc < 0.0 { -db - ddisc } else { -db + ddisc };
-    dopl + dni * t + ni * dt
+    let h2 = dot(dd, dd) - b * b;
+    let dh2 = 2.0 * (dot(dd, ddd) - b * db);
+    let root = (rr * rr - h2).sqrt();
+    if !(root > 0.0) {
+        // 球に届かない光線（値は NaN で、使われない）
+        return dopl;
+    }
+    let sag = h2 / (rr + root);
+    let dsag = 0.5 * dh2 / root - drr * sag / root;
+    dopl + dni * (sign * sag - b) + ni * (sign * dsag - db)
 }
 
 /// 着地点の微分 g（[x, y, l, m]）と光路長の微分 go から、平面の像面での (dq, dk, dopl)。

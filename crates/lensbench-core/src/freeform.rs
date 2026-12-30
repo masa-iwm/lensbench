@@ -580,7 +580,9 @@ fn eval_groups_l<V: Lanes, const NEED_Z: bool>(
 }
 
 /// Grid Sag の格子
+// serde では読み直すときに [`GridSag::check`] で確かめる
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[serde(try_from = "GridSagData")]
 pub struct GridSag {
     /// x の点の数
     pub nx: usize,
@@ -606,6 +608,51 @@ pub struct GridSag {
     #[serde(skip)]
     #[schemars(skip)]
     pub cells: GridCells,
+}
+
+/// [`GridSag`] の serde の読み直し用（確かめる前の値）。順番は GridSag の書き出しと同じ
+#[derive(serde::Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "GridSag")]
+struct GridSagData {
+    /// x の点の数
+    nx: usize,
+    /// y の点の数
+    ny: usize,
+    /// 格子の間隔 [mm]
+    dx: f64,
+    /// y の格子の間隔 [mm]
+    dy: f64,
+    /// 格子の中心の偏心 [mm]
+    xdec: f64,
+    /// 格子の中心の偏心 y [mm]
+    ydec: f64,
+    /// 点ごとの (z, ∂z/∂x, ∂z/∂y, ∂²z/∂x∂y)。並びは y の小さい行から、行の中は x の小さい点から
+    /// （iy * nx + ix）。単位は mm
+    z: Vec<[f64; 4]>,
+    /// 値のない点
+    nodata: Vec<bool>,
+    /// 双一次で補間する（false は双三次）。双一次では傾きも格子点の傾きの双一次補間
+    linear: bool,
+}
+
+impl TryFrom<GridSagData> for GridSag {
+    type Error = String;
+    fn try_from(d: GridSagData) -> Result<GridSag, String> {
+        let g = GridSag {
+            nx: d.nx,
+            ny: d.ny,
+            dx: d.dx,
+            dy: d.dy,
+            xdec: d.xdec,
+            ydec: d.ydec,
+            z: d.z,
+            nodata: d.nodata,
+            linear: d.linear,
+            cells: GridCells::default(),
+        };
+        g.check()?;
+        Ok(g)
+    }
 }
 
 /// [`GridSag::cells`] の入れ物（比べる・写す・表示するときは中身を見ない）
@@ -935,6 +982,40 @@ impl GridSag {
         out
     }
 
+    /// 評価できる格子か: 点は縦横 2 つ以上、間隔は正、値と「値のない点」の印は点の数だけ、値は有限
+    /// （値のない点の値は見ない）
+    pub fn check(&self) -> Result<(), String> {
+        let (nx, ny) = (self.nx, self.ny);
+        if nx < 2 || ny < 2 {
+            return Err(format!("Grid Sag grid {nx}×{ny} (at least 2×2 points)"));
+        }
+        let (z, nodata) = (self.z.len(), self.nodata.len());
+        if nx.checked_mul(ny) != Some(z) || nodata != z {
+            return Err(format!(
+                "Grid Sag grid {nx}×{ny} has {z} points and {nodata} nodata flags"
+            ));
+        }
+        let (dx, dy) = (self.dx, self.dy);
+        let ok = |d: f64| d > 0.0 && d.is_finite();
+        if !(ok(dx) && ok(dy)) {
+            return Err(format!(
+                "Grid Sag grid spacing {dx} {dy} (must be positive)"
+            ));
+        }
+        let bad = |(p, &no): (&[f64; 4], &bool)| !no && p.iter().any(|v| !v.is_finite());
+        if let Some(k) = self.z.iter().zip(&self.nodata).position(bad) {
+            return Err(format!(
+                "Grid Sag grid: point {} of row {} is not finite",
+                k % nx,
+                k / nx
+            ));
+        }
+        if !(self.xdec.is_finite() && self.ydec.is_finite()) {
+            return Err("Grid Sag grid: the decenter is not finite".into());
+        }
+        Ok(())
+    }
+
     /// OpticStudio の .DAT（1 行目 `nx ny delx dely unitflag xdec ydec`、続いて点ごとに
     /// `z dz/dx dz/dy d2z/dxdy nodata`。上の行（+y）から、行の中は −x から）を読む。
     /// 単位（0 mm・1 cm・2 inch・3 m）は mm に直す
@@ -987,6 +1068,10 @@ impl GridSag {
             let g = |i: usize| v.get(i).copied().unwrap_or(0.0);
             z[k] = [g(0) * sc, g(1), g(2), g(3) / sc];
             nodata[k] = g(4) != 0.0;
+            // 値のない点の値は使わない。隣の点の傾きを差分で作るときに広がらないように、有限でない値は 0 に
+            if nodata[k] {
+                z[k] = z[k].map(|v| if v.is_finite() { v } else { 0.0 });
+            }
         }
         let mut g = GridSag {
             nx,
@@ -1006,6 +1091,7 @@ impl GridSag {
         {
             g.fill_derivs();
         }
+        g.check()?;
         Ok(g)
     }
 

@@ -952,3 +952,32 @@ fn return_pass_names_reach_the_same_lens() {
         .unwrap_err();
     assert!(e.to_string().contains("the same lens (L1)"), "{e}");
 }
+
+/// メーカー・裏返しは、群の中と BS の枝の中（枝の中の群も）の玉でも読む
+#[test]
+fn vendors_and_reversed_lenses_are_found_in_splitter_arms() {
+    let lens = |id: &str| {
+        json!({"type": "lens", "id": id, "reversed": true,
+            "source": {"catalog": {"vendor": format!("V{id}"), "part": "P"}}})
+    };
+    let mut v: serde_json::Value = serde_json::from_str(P).unwrap();
+    v["blocks"] = json!([
+        lens("A"),
+        {"type": "splitter", "id": "BS", "form": "cube", "size": 10, "glass": "N-BK7", "ports": {
+            "b": [lens("B")],
+            "c": [{"type": "group", "id": "G", "blocks": [lens("C")]}],
+            "d": [{"type": "splitter", "id": "BS2", "form": "cube", "size": 10, "glass": "N-BK7",
+                "ports": {"b": [lens("D")]}}]}},
+        lens(""),
+        {"type": "air", "t": 40}
+    ]);
+    let p = Project::from_json(&v.to_string()).unwrap();
+    let want = ["A", "B", "C", "D"].map(String::from);
+    assert_eq!(reversed_lenses(&p), HashSet::from(want.clone()));
+    assert_eq!(
+        catalog_vendors(&p),
+        want.into_iter()
+            .map(|k| (k.clone(), format!("V{k}")))
+            .collect()
+    );
+}

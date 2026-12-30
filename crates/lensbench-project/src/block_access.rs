@@ -1,6 +1,6 @@
 //! ブロックの共通の項目を種類によらず読み書きする（id・置き方）
 
-use crate::model::{Block, Place};
+use crate::model::{kids, Block, Place};
 
 impl Block {
     /// 置き方（ON/OFF・偏心・傾き。持てる種類だけ）
@@ -135,4 +135,14 @@ pub fn name_groups(blocks: &mut [Block]) -> usize {
     let mut n = 0;
     go(blocks, &mut used, &mut n);
     n
+}
+
+/// ブロックを全部（群の中・BS の枝の中も）、書いた順に見る
+pub fn each_block<'a>(blocks: &'a [Block], f: &mut impl FnMut(&'a Block)) {
+    for b in blocks {
+        f(b);
+        for k in kids(b) {
+            each_block(k, f);
+        }
+    }
 }
