@@ -279,6 +279,28 @@ impl<'a> SysOps<'a> {
         de::face_count_ops(self.doc, self.gui.state.as_deref(), id, pos, remove)
     }
 
+    /// 面の並びを面 j の後の空気で 2 つに分ける
+    pub fn split(&self, j: usize) -> Result<Vec<DocOp>, String> {
+        let (k, after) = face_of(self.rows, self.spans, j).ok_or_else(outside)?;
+        let id = self.id(k).ok_or_else(outside)?;
+        if self.view.kind(k) != ElemKind::Surfaces {
+            return Err(tr("Only a surface list can be split").into());
+        }
+        if self.gui.is_locked(id) || self.gui.place_locked(id) {
+            return Err(locked());
+        }
+        let ops = vec![DocOp::SplitBlock {
+            block: id.to_string(),
+            after,
+            to: de::find_block(&self.doc.blocks, id)
+                .map(|b| lensbench_docedit::fig_edit::new_id(self.doc, b))
+                .unwrap_or_default(),
+        }];
+        lensbench_project::doc_ops::apply(self.doc, &ops)
+            .map_err(|e| lensbench_core::i18n::tr(&e).to_string())?;
+        Ok(ops)
+    }
+
     /// 面 j の写しをすぐ後ろに足す（自作のレンズ・面の並びの中だけ）
     pub fn duplicate(&self, j: usize) -> Result<Vec<DocOp>, String> {
         let (k, i) = face_of(self.rows, self.spans, j).ok_or_else(outside)?;

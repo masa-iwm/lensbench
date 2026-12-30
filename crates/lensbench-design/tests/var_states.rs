@@ -641,3 +641,42 @@ fn a_thickness_inside_a_splitter_needs_the_splitter_or_no_air_in_its_place() {
     // 群ごと空気で残すと、群の長さは中の厚みとつながる
     made(&doc(group, "G"), &["in", "air"], json!("B:0.t")).unwrap();
 }
+
+/// 面の並びにまとめても、変数の間隔で分け直しても、最適化は同じ所から同じ所へ進む
+#[test]
+fn an_optimization_is_the_same_after_a_merge_and_a_split() {
+    let mut v = project(
+        vec![
+            air("d0", 100.0),
+            lens("A", [60.0, -60.0], 4.0),
+            air("d1", 6.0),
+            lens("B", [-50.0, 0.0], 2.0),
+            air("d2", 90.0),
+        ],
+        json!([{"name": "a"}]),
+    );
+    v["blocks"][1]["stop"] = json!(0);
+    v["design"] =
+        json!({"optimize": {"merit": "spot", "vars": [{"name": "d1.t"}, {"name": "B:0.c"}]}});
+    let run = |p: &lensbench_project::Project| {
+        let v = serde_json::to_value(p).unwrap();
+        let o: OptimizeParams = serde_json::from_value(v["design"]["optimize"].clone()).unwrap();
+        let (s, spans) = systems(&v, &["a"]);
+        let q = o.problem_with(s, &spans).unwrap().0;
+        let r = lensbench_optim::dls(&q, &Default::default()).unwrap();
+        assert!(r.merit < r.merit0);
+        (r.merit0.to_bits(), r.merit.to_bits())
+    };
+    let apply = |p: &lensbench_project::Project, op: Value| {
+        let op = serde_json::from_value(op).unwrap();
+        lensbench_project::doc_ops::apply(p, &[op]).unwrap()
+    };
+    let p = lensbench_project::Project::from_json(&v.to_string()).unwrap();
+    let q = apply(&p, json!({"op": "merge_blocks", "first": "A", "last": "B"}));
+    let r = apply(
+        &q,
+        json!({"op": "split_block", "block": "A", "after": 1, "to": "B"}),
+    );
+    assert_eq!(run(&p), run(&q));
+    assert_eq!(run(&p), run(&r));
+}

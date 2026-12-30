@@ -2335,7 +2335,14 @@ fn tolerance_zmx_rows() {
         "--json",
     ]);
     assert!(ok, "{err}");
-    assert!(!err.contains("warning"), "{err}");
+    // 注意は、この系のソルブを試行ごとに解き直すことの 1 つだけ（読めない行の注意は無い）
+    let warned: Vec<&str> = err.lines().filter(|l| l.contains("warning")).collect();
+    assert_eq!(warned.len(), 1, "{err}");
+    assert!(
+        warned[0].contains("thickness solve marginal_height")
+            && warned[0].contains("solved again in every trial"),
+        "{err}"
+    );
     let v: serde_json::Value = serde_json::from_str(&out).unwrap();
     let n = v["nominal"]["merit"].as_f64().unwrap();
     assert!((n - 0.0163612).abs() < 1e-7, "{n}");

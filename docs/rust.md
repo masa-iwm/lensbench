@@ -168,7 +168,7 @@ let p = psf::psf(&sys, FieldSel::Index(0), Waves::All, PsfOpts::default())?;
 プロジェクトを編集する道は 2 つの層に分かれる。
 
 - **`lensbench_project::doc_ops`（文書の操作）**: プロジェクトのブロックを id で指して変える・足す・消す・動かす、群にする・
-  解く、状態の操作、面の番号の付け替え（`DocOp`、スキーマ `docs/schema/doc-ops.schema.json`）。当てると id の参照（状態の値・
+  解く、面の並びにまとめる・分ける、状態の操作、面の番号の付け替え（`DocOp`、スキーマ `docs/schema/doc-ops.schema.json`）。当てると id の参照（状態の値・
   ピックアップ・面の参照・機構部品・設計の変数の名前など、`refs`・`var_refs`）も付いて来て、当てた後のプロジェクトを型で
   読み直して確かめる。2 つの文書の差を操作にする `diff` もここ。serve の `doc_edit` はこの操作をそのまま受ける。
   画面の言葉（行・欄・図の場所）は知らない

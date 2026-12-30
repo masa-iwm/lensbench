@@ -6,9 +6,10 @@ use lensbench_docedit::doc_view::DocView;
 use lensbench_docedit::elem_doc::{can_reverse, group_refusal, reverse_refusal};
 use lensbench_docedit::fig_edit::duplicate_edits;
 use lensbench_docedit::gui_view::GuiView;
+use lensbench_docedit::selection::Pick;
 use lensbench_docedit::selection::Selection;
 use lensbench_docedit::tree::{reach, Node, Tree, What};
-use lensbench_docedit::tree_move::{group_marked_ops, remove_marked_ops};
+use lensbench_docedit::tree_move::{group_marked_ops, merge_marked_ops, remove_marked_ops};
 use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_project::doc_ops::DocOp;
 use lensbench_project::Project;
@@ -33,6 +34,8 @@ pub enum NodeAct {
     Duplicate,
     /// 選んだ要素（集めた要素の全部）を 1 つの群にする
     Group,
+    /// 選び集めた要素を 1 つの面の並びにまとめる
+    Merge,
     /// 群を解く
     Ungroup,
     Remove,
@@ -158,24 +161,35 @@ fn group_item(on: bool, no: Option<String>) -> NodeItem {
 pub fn marked_acts(p: &Project, v: &GuiView, ids: &[String]) -> Vec<NodeItem> {
     let no = remove_marked_ops(p, v, ids).err();
     let remove = NodeItem::new(NodeAct::Remove, tr("Remove"), no.is_none());
+    let merge = merge_marked_ops(p, v, ids).err();
+    let tip = tr("Turns the selected elements and the gaps between them into one surface list (the system stays the same)");
     vec![
         match group_marked_ops(p, ids) {
             Ok(_) => group_item(true, None),
             Err(why) => group_item(false, Some(why)),
         },
+        NodeItem::new(
+            NodeAct::Merge,
+            tr("Merge into one element"),
+            merge.is_none(),
+        )
+        .tip(merge.unwrap_or_else(|| tip.into())),
         remove.tip(no.unwrap_or_default()),
     ]
 }
 
-/// 選び集めた要素・群 `ids` に操作 `a` を当てる操作と、当てた後に選ぶ群。1 つずつにしか効かない操作は誤り
+/// 選び集めた要素・群 `ids` に操作 `a` を当てる操作と、当てた後に選ぶ物。1 つずつにしか効かない操作は誤り
 pub fn marked_ops(
     p: &Project,
     v: &GuiView,
     ids: &[String],
     a: NodeAct,
-) -> Result<(Vec<DocOp>, Option<String>), String> {
+) -> Result<(Vec<DocOp>, Option<Pick>), String> {
     match a {
-        NodeAct::Group => group_marked_ops(p, ids).map(|(ops, g)| (ops, Some(g))),
+        NodeAct::Group => group_marked_ops(p, ids).map(|(ops, g)| (ops, Some(Pick::Group(g)))),
+        NodeAct::Merge => {
+            merge_marked_ops(p, v, ids).map(|(ops, id)| (ops, Some(Pick::Element(id))))
+        }
         NodeAct::Remove => remove_marked_ops(p, v, ids).map(|ops| (ops, None)),
         _ => Err(tr("Several elements are selected: select one to do this").to_string()),
     }

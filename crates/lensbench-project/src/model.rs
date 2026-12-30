@@ -481,7 +481,7 @@ pub enum Block {
         #[serde(flatten)]
         faces: FaceMods,
     },
-    /// 空気中の面の並び（玉に分けない）
+    /// 面の並び（玉に分けない）。間に空気のある玉・平板も 1 つに並べられる。最後の面の後は空気、鏡は書けない
     Surfaces {
         /// ブロックの id（状態の `set`・面のピックアップ・`join` などから指す名前、プロジェクトの中で重ならない）。省略は無名で、指せない
         #[serde(default, skip_serializing_if = "crate::defaults::is_default")]

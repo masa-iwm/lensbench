@@ -99,7 +99,7 @@ pub enum ElemKind {
     Zmx,
     /// 開口・遮蔽（空気中の面に開口を付ける）
     Aperture,
-    /// 空気中の面の並び（Jones 行列の面・座標ブレーク・平面など。surfaces ブロック）
+    /// 面の並び（Jones 行列の面・座標ブレーク・平面など。surfaces ブロック）
     Surfaces,
     /// .zmx の面の範囲をまるごと取り込む（zmx ブロック）
     ZmxRange,

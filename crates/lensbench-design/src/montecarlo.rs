@@ -58,7 +58,7 @@ pub use crate::tol_report::{SurrogateCheck, SurrogateInfo};
 use inverse::run_inverse;
 pub use inverse::{GlassShift, Inverse, InverseTarget, InverseTol};
 use lenses::{lens_links, lens_units_in, LinkSpan};
-pub use lenses::{lens_units, LensUnit};
+pub use lenses::{lens_units, split_passes, LensUnit};
 
 /// 分布。設定の JSON では名前の文字列（"uniform"・"normal"・"normal:σの数"・"end"・"disc_x"・"disc_y:normal" など）
 #[derive(Debug, Clone, Copy, PartialEq, serde::Deserialize, schemars::JsonSchema)]

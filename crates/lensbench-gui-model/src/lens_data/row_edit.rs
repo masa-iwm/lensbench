@@ -7,6 +7,13 @@ use serde_json::json;
 
 use super::{locked_at, Act, Block, Row};
 
+/// 面 j の後で要素を分ける操作と、その名前（右クリックの欄）
+pub fn split_item(j: usize) -> (&'static str, Act) {
+    let op = json!({ "op": "split_after", "surface": j });
+    let name = tr("Split the element after this surface");
+    (name, Act::Ops(vec![op]))
+}
+
 /// 行にすること
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RowEdit {

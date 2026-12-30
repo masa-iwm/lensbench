@@ -444,10 +444,10 @@ impl Core {
     fn act_marked(&mut self, ids: &[String], a: NodeAct) {
         let (p, v) = (self.d.doc.truth_ref(), self.d.doc.gui_view());
         match node::marked_ops(p, v, ids, a) {
-            Ok((ops, group)) => {
+            Ok((ops, to)) => {
                 if self.put_ops(Ok(ops)) {
-                    if let Some(g) = group {
-                        self.choose(Pick::Group(g));
+                    if let Some(to) = to {
+                        self.choose(to);
                     }
                 }
             }

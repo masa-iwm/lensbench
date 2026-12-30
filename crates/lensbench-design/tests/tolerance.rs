@@ -8,7 +8,7 @@ use lensbench_design::tolerance::{
     spec_from_json_with, tilt_pairs,
 };
 use lensbench_project::{expand, Env, ExpandOpts, Project};
-use serde_json::json;
+use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
@@ -275,6 +275,37 @@ const DP: &str = r#"{"glass_catalogs": ["SCHOTT"],
     {"type": "air", "t": 20},
     {"type": "mirror", "id": "M", "back": true, "surface": { "semi": 20 } }
   ]}"#;
+
+/// 往復する玉 2 つを 1 つのブロックにまとめると、偏心・傾きが往きと戻りで別々になることを注意に出す
+#[test]
+fn lenses_of_one_block_passed_twice_are_noted() {
+    let env = Env {
+        step_files: None,
+        base: root(),
+        glass_dirs: vec![root().join("tests/glass")],
+        catalog: None,
+    };
+    let notes = |p: &Project, spec: Value| {
+        let s = expand(p, &env, &ExpandOpts::default())
+            .map(|x| x.system)
+            .unwrap();
+        let mut m = spec_from_json(&spec, vec![s], &HashMap::new()).unwrap();
+        m.trials = 2;
+        let r = lensbench_design::montecarlo::run(&m).unwrap();
+        lensbench_design::tolerance::report(&m, &r, &out_opts(&spec).unwrap()).notes
+    };
+    let p = Project::from_json(DP).unwrap();
+    assert_eq!(notes(&p, json!({"seed": 3})), None);
+    let op = json!({"op": "merge_blocks", "first": "L1", "last": "L2"});
+    let q = lensbench_project::doc_ops::apply(&p, &[serde_json::from_value(op).unwrap()]).unwrap();
+    let n = notes(&q, json!({"seed": 3})).unwrap();
+    assert_eq!(n.len(), 1, "{n:?}");
+    assert!(n[0].contains("block L1 more than once"), "{n:?}");
+    assert!(n[0].contains("(lens1, lens2, lens3, lens4)"), "{n:?}");
+    // 偏心・傾きの無い公差なら、注意は要らない
+    let flat = json!({"seed": 3, "lenses": {"*": {"decenter": 0, "tilt": 0}}});
+    assert_eq!(notes(&q, flat), None);
+}
 
 #[test]
 fn double_pass_lens_errors_on_both_passes() {

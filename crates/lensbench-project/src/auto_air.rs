@@ -46,8 +46,34 @@ fn owner(b: &Block) -> Option<&str> {
 /// 前の要素に id が無く、名前で引けない空気の印（id に使えない字で始める）。往復の同じ空気をつなぐためだけに使う
 pub(crate) const NAMELESS: char = ':';
 
+/// 木の中の id の無い空気の名前（ブロックの置き場所で引く。木を借りている間だけ使う）
+pub(crate) struct Named(HashMap<usize, String>);
+
+impl Named {
+    pub(crate) fn new(blocks: &[Block]) -> Named {
+        Named(by_place(blocks))
+    }
+
+    /// 木の中の空気 b の名前
+    pub(crate) fn of(&self, b: &Block) -> Option<String> {
+        self.0.get(&(b as *const Block as usize)).cloned()
+    }
+}
+
 /// 木 blocks の、id の無い空気の名前。前の要素に id が無ければ [`NAMELESS`] で始まる印
 pub(crate) fn names(blocks: &[Block]) -> HashMap<NodePath, String> {
+    let named = by_place(blocks);
+    if named.is_empty() {
+        return HashMap::new();
+    }
+    let paths = node_paths(blocks);
+    (named.into_iter())
+        .filter_map(|(k, name)| Some((paths.get(&k)?.clone(), name)))
+        .collect()
+}
+
+/// [`names`] の中身（ブロックの置き場所 → 名前）
+fn by_place(blocks: &[Block]) -> HashMap<usize, String> {
     fn walk<'a>(v: &'a [Block], out: &mut Vec<(usize, Option<&'a str>)>) {
         for (i, b) in v.iter().enumerate() {
             match b {
@@ -70,12 +96,12 @@ pub(crate) fn names(blocks: &[Block]) -> HashMap<NodePath, String> {
     if found.is_empty() {
         return HashMap::new();
     }
-    let (mut taken, paths) = (BTreeSet::new(), node_paths(blocks));
+    let mut taken = BTreeSet::new();
     ids(blocks, &mut taken);
     (found.into_iter().enumerate())
-        .filter_map(|(i, (k, x))| {
+        .map(|(i, (k, x))| {
             let name = x.map_or_else(|| format!("{NAMELESS}{i}"), |x| air_name(&taken, x));
-            Some((paths.get(&k)?.clone(), name))
+            (k, name)
         })
         .collect()
 }

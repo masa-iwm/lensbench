@@ -568,7 +568,7 @@ impl<'a, 'b> Ctx<'a, 'b> {
                         "surfaces with tilts or decenters (before, after) are not supported in a surface list on the return path".into(),
                     );
                 }
-                // 面の並びは空気中なので、理想レンズも向きを変えずに使える
+                crate::surface::check_ideal_in_air(&v)?;
                 if v.iter().any(|s| {
                     (!lensbench_core::elements::reversible(s)
                         && !matches!(

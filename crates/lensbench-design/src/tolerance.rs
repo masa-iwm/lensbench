@@ -1076,7 +1076,8 @@ pub fn report(spec: &McSpec, r: &McResult, o: &OutOpts) -> ToleranceReport {
         .collect::<Vec<_>>());
     // 構成で同じ注意は 1 度だけ
     let mut notes: Vec<String> = Vec::new();
-    for n in spec.problem.configs.iter().flat_map(tolerance::solve_notes) {
+    let solves = spec.problem.configs.iter().flat_map(tolerance::solve_notes);
+    for n in solves.chain(pass_notes(spec)) {
         if !notes.contains(&n) {
             notes.push(n);
         }
@@ -1145,4 +1146,26 @@ pub fn report(spec: &McSpec, r: &McResult, o: &OutOpts) -> ToleranceReport {
         }),
         notes: (!notes.is_empty()).then_some(notes),
     }
+}
+
+/// 往復する 1 つのブロックの中の玉に、往きと戻りで別々の偏心・傾きを与えるときの注意
+fn pass_notes(spec: &McSpec) -> Vec<String> {
+    let Some(s) = spec.problem.configs.first() else {
+        return Vec::new();
+    };
+    let moved = |u: &usize| {
+        let on = |p: &Param| p.target == lensbench_core::param::Target::Unit(*u);
+        spec.tols.iter().any(|t| t.params.iter().any(on))
+    };
+    (crate::montecarlo::split_passes(s).into_iter())
+        .filter_map(|(block, lenses)| {
+            let names: Vec<&str> = (lenses.iter().filter(|u| moved(u)))
+                .map(|&u| s.units[u].name.as_str())
+                .collect();
+            let names = Some(names).filter(|x| !x.is_empty())?.join(", ");
+            Some(format!(
+                "light passes block {block} more than once, and each pass of a lens in it ({names}) gets its own decenter and tilt (write each lens as its own block to move both passes together)"
+            ))
+        })
+        .collect()
 }

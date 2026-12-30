@@ -49,6 +49,7 @@ mod kept;
 pub mod lenient;
 pub mod light;
 mod mech_source;
+mod merge_blocks;
 mod motion_pos;
 pub mod motions;
 pub mod open;

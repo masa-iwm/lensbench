@@ -368,3 +368,47 @@ fn table_values_can_be_sent_to_another_thread() {
     send::<ValueOps>();
     send::<lensbench_gui_base::links::Clip>();
 }
+
+/// 面の並びを面の後で分ける: 続く 2 つの要素に。レンズ・要素の最後の面・ガラスの前・ロックした要素は断る
+#[test]
+fn a_surface_list_is_split_after_a_surface() {
+    let mut s = Two::new();
+    let why = s.sys(|o| o.split(1)).unwrap_err();
+    assert!(why.contains("surface list"), "{why}");
+    let was = s.doc.clone();
+    s.doc = doc_ops::apply(
+        &was,
+        &[doc_ops::DocOp::MergeBlocks {
+            first: "L1".into(),
+            last: "L2".into(),
+        }],
+    )
+    .unwrap();
+    // まとめた後の要素の面は 1〜4
+    let split = |s: &Two, j: usize| {
+        let view = s.view();
+        SysOps {
+            doc: &s.doc,
+            gui: &s.gui,
+            view: &view,
+            rows: &s.rows,
+            spans: &[Some([1, 4])],
+            ids: &view.span_ids(),
+        }
+        .split(j)
+    };
+    let v = s.after(&split(&s, 2).unwrap());
+    let blocks = v["blocks"].as_array().unwrap();
+    let lists: Vec<usize> = (blocks.iter())
+        .filter_map(|b| Some(b["surfaces"].as_array()?.len()))
+        .collect();
+    assert_eq!(lists, [2, 2], "{v}");
+    // 間は空気のブロックになる
+    assert_eq!(blocks[1]["type"], "air");
+    assert_eq!(blocks[1]["t"], 7.0);
+    assert!(split(&s, 1).unwrap_err().contains("glass"));
+    assert!(split(&s, 4).is_err());
+    assert!(split(&s, 0).is_err());
+    s.lock("L1");
+    assert!(split(&s, 2).unwrap_err().contains("locked"));
+}

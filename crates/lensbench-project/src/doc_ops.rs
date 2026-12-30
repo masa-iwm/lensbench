@@ -120,6 +120,27 @@ pub enum DocOp {
         /// 解く群の id
         group: String,
     },
+    /// 同じ並びのブロック `first` から `last` まで（間の空気も）を 1 つの面の並び（`surfaces`、id は `first`）にまとめる。
+    /// 系の面は変わらず、面・間隔を指す所（変数・公差・解析の設定・状態の値など）は同じ面に付いて行く。まとめられるのは面を
+    /// 直接書いたレンズ（平板も）・面の並び・絞りのブロックと空気。偏心・チルト・OFF のもの、カタログの品、ミラー・BS・群などと、
+    /// 要素をまるごと指す設定（要素の偏心の公差、機構部品の `holds` など）があれば誤り
+    MergeBlocks {
+        /// まとめる最初のブロックの id
+        first: String,
+        /// まとめる最後のブロックの id
+        last: String,
+    },
+    /// 面の並び（`surfaces`）`block` を、面 `after`（座標ブレークを除いて 0 から）の後の空気で 2 つの面の並びに分ける。後ろの
+    /// 分の id は `to`。間は id のある空気のブロックになり、その厚さを指す所は空気に、面を指す所は同じ面に付いて行く。
+    /// `after` の後がガラスのとき、偏心・チルトのある並びは誤り
+    SplitBlock {
+        /// 分ける面の並びのブロックの id
+        block: String,
+        /// この面の後で分ける
+        after: usize,
+        /// 後ろの分の id
+        to: String,
+    },
     /// 群 `group` を同じ場所で前後に裏返す（y 軸のまわりに 180°）: 中のブロックの順を逆にして、レンズ・品の `reversed`、
     /// 偏心・傾き、面の上書きを裏返した値に書き直し、中の面・値を指す所（状態・ピックアップ・範囲・設計の変数・`turn` など）も
     /// 直す。群の前後の端の空気と、群そのものの置き方は変えない。ミラー・BS・プリズムを含む群や、裏返した値に
@@ -262,6 +283,11 @@ fn find<'v>(v: &'v mut Vec<Value>, id: &str) -> Option<(&'v mut Vec<Value>, usiz
         list = list[j].pointer_mut(k)?.as_array_mut()?;
     }
     Some((list, i))
+}
+
+/// 文書 v の、id のブロックの入っている並びと、その中の位置
+pub(crate) fn find_list<'v>(v: &'v mut Value, id: &str) -> Option<(&'v mut Vec<Value>, usize)> {
+    find(v["blocks"].as_array_mut()?, id)
 }
 
 /// 文書の中の id の数（id の無いブロックは数えない）
@@ -942,6 +968,14 @@ fn one(v: &mut Value, op: &DocOp) -> Result<(), String> {
             if let Some(e) = crate::refs::forget(v, &gone).into_iter().next() {
                 return Err(format!("ungroup {group}: {e}"));
             }
+        }
+        DocOp::MergeBlocks { first, last } => {
+            crate::merge_blocks::merge(v, first, last)
+                .map_err(|e| format!("{first} to {last} can't be merged: {e}"))?;
+        }
+        DocOp::SplitBlock { block, after, to } => {
+            crate::merge_blocks::split(v, block, *after, to)
+                .map_err(|e| format!("{block} can't be split: {e}"))?;
         }
         DocOp::AddState { state, from, after } => {
             with_states(v, None, |v| states::add(v, state, from, after))?

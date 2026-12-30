@@ -509,7 +509,7 @@ impl WriteFace for Block {
                     return false;
                 };
                 let row = &mut rows[i];
-                // 面の並びは空気中だけ（ガラスは書かない）。最後の面の後は要素の後の空気。偏光子・波長板・Jones の
+                // 媒質は分け直し（[`crate::reshape`]）で変える。最後の面の後は要素の後の空気。偏光子・波長板・Jones の
                 // 面は厚さ・半径だけ（形は持てない）。種類ごとの値は要素の設定欄で
                 let ok = match key {
                     "t" => i + 1 < n && write_after(row, key, v),
@@ -659,7 +659,13 @@ impl WriteFace for Block {
                     .filter(|&i| rows[i].kind != SurfKind::Coordbrk)
                     .nth(pos)
                     .unwrap_or(rows.len());
-                rows.insert(at, SurfRow::added());
+                // ガラスの中に足した面の後も同じガラス
+                let glass = (rows[..at].iter().rev())
+                    .find(|r| r.kind != SurfKind::Coordbrk)
+                    .map(|r| r.glass.clone());
+                let mut new = SurfRow::added();
+                new.glass = glass.unwrap_or_default();
+                rows.insert(at, new);
                 self.set_surf_rows(&rows);
                 Ok(())
             }
@@ -700,6 +706,11 @@ impl WriteFace for Block {
                     return Err(tr("A surface list needs at least 1 surface").into());
                 }
                 rows.remove(i);
+                // 最後の面の後は空気
+                let last = rows.iter_mut().rev().find(|r| r.kind != SurfKind::Coordbrk);
+                if let Some(r) = last {
+                    r.glass.clear();
+                }
                 self.set_surf_rows(&rows);
                 Ok(())
             }

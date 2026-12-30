@@ -1233,6 +1233,11 @@ impl Drive {
         self.h.run_steps(8);
     }
 
+    fn right_click_row(&mut self, name: &str) {
+        let p = self.tree_row(name).center();
+        self.right_click_at(p);
+    }
+
     fn undo(&mut self) {
         self.h
             .key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
@@ -1361,6 +1366,54 @@ fn flow_structure_an_emptied_group_says_what_went() {
         text.contains("Groups removed with their settings: G2 (role zoom, shift in 3 states)"),
         "{text}"
     );
+    d.undo();
+    assert!(*d.app().c.d.doc.truth_ref() == start);
+}
+
+/// 木で選び集めた 2 つのレンズを右クリックで 1 つの面の並びにまとめ、面の表の右クリックで同じ所で分ける。系の面は変わらず、
+/// どちらも 1 段で元に戻る
+#[test]
+fn flow_elements_are_merged_and_split() {
+    let dir = std::env::temp_dir().join(format!("lb-flow-merge-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("two.json");
+    let lens = |id: &str, r: f64| {
+        json!({"type": "lens", "id": id, "source": {"surfaces": [
+            {"radius": r, "t": 3, "medium": "N-BK7", "semi": 6}, {"radius": -r, "semi": 6}]}})
+    };
+    let air = |t: f64| json!({"type": "air", "t": t});
+    let doc = json!({
+        "wavelengths": [{"um": 0.5876}], "glass_catalogs": ["SCHOTT"],
+        "aperture": {"type": "epd", "value": 5}, "fields": {"points": [[0, 0]]},
+        "blocks": [lens("L1", 80.0), air(7.0), lens("L2", 60.0), air(40.0)]
+    });
+    std::fs::write(&file, doc.to_string()).unwrap();
+    let mut d = Drive::quiet("merge and split", open(&file.display().to_string()));
+    let start = d.app().c.d.doc.truth_ref().clone();
+    let faces = |d: &Drive| -> Vec<(f64, f64, String)> {
+        let rows = &d.app().c.d.sys.ld_rows;
+        rows.iter()
+            .map(|r| (r.r, r.t, r.material.clone()))
+            .collect()
+    };
+    let was = faces(&d);
+    d.press_row("L1");
+    d.press_row_with("L2", egui::Modifiers::COMMAND);
+    d.right_click_row("L2");
+    d.press("Merge into one element");
+    assert_eq!(d.ids(), ["L1"]);
+    assert_eq!(d.elem(), Some("L1"));
+    assert_eq!(d.block_of("L1")["surfaces"].as_array().unwrap().len(), 4);
+    assert_eq!(faces(&d), was);
+    assert_eq!(d.app().c.undo_list(true).len(), 1);
+    let j = d.app().c.d.sys.elem_blocks[0].1[0][0];
+    d.right_click(&format!("Surface {} Radius", j + 1));
+    d.press("Split the element after this surface");
+    assert_eq!(d.ids().len(), 2);
+    assert_eq!(d.block_of("L1")["surfaces"].as_array().unwrap().len(), 2);
+    assert_eq!(faces(&d), was);
+    d.undo();
+    assert_eq!(d.ids(), ["L1"]);
     d.undo();
     assert!(*d.app().c.d.doc.truth_ref() == start);
 }

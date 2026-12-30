@@ -46,6 +46,25 @@ pub(super) fn lens_units_in(s: &System, links: &[LensLink]) -> Vec<LensUnit> {
         .collect()
 }
 
+/// 往復するブロックの中の玉のうち、範囲ごとに別の玉として数える物（1 つのブロックに玉が 2 つ以上・玉のほかの面もある
+/// ときなど）の、ブロックの id と自動の玉の番号。剛体の偏心・傾きが、往きと戻りで別々にずれる
+pub fn split_passes(s: &System) -> Vec<(String, Vec<usize>)> {
+    let links = lens_links(s);
+    let tied =
+        |u: usize| (links.iter()).any(|l| l.first == u || l.others.iter().any(|o| o.auto == u));
+    let blocks = s.units.iter().filter(|b| !b.auto && b.spans.len() > 1);
+    let of = |b: &Unit| -> Vec<usize> {
+        let inside = |a: &[usize; 2]| b.spans.iter().any(|x| x[0] <= a[0] && a[1] <= x[1]);
+        (0..s.units.len())
+            .filter(|&u| s.units[u].auto && !tied(u) && s.units[u].spans.iter().all(inside))
+            .collect()
+    };
+    blocks
+        .map(|b| (b.name.clone(), of(b)))
+        .filter(|x| !x.1.is_empty())
+        .collect()
+}
+
 /// 往復する玉の 2 つ目からの範囲（自動の玉の番号と、最初の範囲に対する向き）
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) struct LinkSpan {

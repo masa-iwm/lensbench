@@ -455,7 +455,7 @@ fn item_kind_of(v: &[Block]) -> Option<&'static str> {
     }
 }
 
-/// 面の並びのブロックの品の種類: 偏光子・波長板・鏡・理想レンズ、ガラスを挟めばウィンドウ、膜だけならフィルタ。
+/// 面の並びのブロックの品の種類: 偏光子・波長板・鏡・理想レンズ、ガラスを挟めばウィンドウ（曲がった面があればレンズ）、膜だけならフィルタ。
 /// どれでもない（ダミー面だけ）なら None
 fn surfaces_kind(v: &[SurfSpec]) -> Option<&'static str> {
     use crate::surface::SurfAction as A;
@@ -476,7 +476,9 @@ fn surfaces_kind(v: &[SurfSpec]) -> Option<&'static str> {
         .iter()
         .any(|s| s.medium.as_ref().is_some_and(|m| !m.is_air()));
     if glass {
-        return Some("window");
+        // 曲がった面があればレンズ（続いた要素をまとめた並びなど）
+        let flat = |s: &SurfSpec| s.curv().is_ok_and(|c| c == 0.0) && s.asph.is_empty();
+        return Some(if v.iter().all(flat) { "window" } else { "lens" });
     }
     v.iter().any(|s| !s.coating.is_empty()).then_some("filter")
 }

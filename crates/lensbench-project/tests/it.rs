@@ -27,6 +27,7 @@ mod join;
 mod light;
 mod mech;
 mod mech_zmx;
+mod merge_blocks;
 mod motions;
 mod off_axis;
 mod os_a3;

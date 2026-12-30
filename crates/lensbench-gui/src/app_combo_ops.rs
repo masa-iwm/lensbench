@@ -138,6 +138,12 @@ impl Core {
                 self.sys_ops(spans, ids, |s| Ok((s.delete(&js)?, None)))?;
                 continue;
             }
+            // 面の並びを面の後で分ける（GUI だけの操作）
+            if op["op"] == "split_after" {
+                let j = op["surface"].as_u64().ok_or_else(outside)? as usize;
+                self.sys_ops(spans, ids, |s| Ok((s.split(j)?, None)))?;
+                continue;
+            }
             // 面の写し（GUI だけの操作）
             if op["op"] == "duplicate_surface" {
                 let j = op["surface"].as_u64().ok_or_else(outside)? as usize;

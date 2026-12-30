@@ -448,7 +448,8 @@ pub fn is_mirror_name(v: &Value) -> bool {
         .is_some_and(|g| g.trim().eq_ignore_ascii_case("MIRROR"))
 }
 
-/// ガラスの変更が要素の分け直しになるか（kind は要素 k の種類）: 面の並びにガラスか鏡（`MIRROR`）を入れる、自作の玉の
+/// ガラスの変更が要素の分け直しになるか（kind は要素 k の種類）: 面の並びにガラスか鏡（`MIRROR`）を入れる・途中を空気にする
+/// （ガラスのある面の並びは分けずに媒質だけが変わる。[`crate::reshape::reshape_doc`]）、自作の玉の
 /// 最後でない面の後を空気にする、または鏡を空気の面に戻す
 pub fn material_reshapes(
     kind: Option<ElemKind>,
@@ -460,7 +461,7 @@ pub fn material_reshapes(
     let air = value.as_str().is_none_or(|g| g.trim().is_empty());
     let last = m.spans[k].is_some_and(|s| s[1] == j);
     match kind {
-        Some(ElemKind::Surfaces) => !air,
+        Some(ElemKind::Surfaces) => !air || !last,
         Some(ElemKind::Lens) => air && !last,
         // 折り曲げの座標ブレークの行は面ではない
         Some(ElemKind::Mirror) => air && m.rows.get(j).is_some_and(|r| !r.cb),

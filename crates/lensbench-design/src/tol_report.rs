@@ -47,7 +47,8 @@ pub struct ToleranceReport {
     /// 試行ごとのずれと評価（samples を頼んだときだけ）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub samples: Option<Vec<Sample>>,
-    /// 注意: 試行ごとに解き直すソルブ、読み込んだ後の変更を当てなかった説明（後のものは serve だけ）
+    /// 注意: 試行ごとに解き直すソルブ、往復する玉の偏心・傾きが往きと戻りで別々になること、読み込んだ後の変更を
+    /// 当てなかった説明（最後のものは serve だけ）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub notes: Option<Vec<String>>,
 }

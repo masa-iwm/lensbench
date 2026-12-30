@@ -516,6 +516,47 @@ pub fn group_marked_ops(p: &Project, ids: &[String]) -> Result<(Vec<DocOp>, Stri
     Ok((crate::doc_edit::group_ops(p, a, b, &name)?, name))
 }
 
+/// 選び集めた要素 ids（同じ並びで続く物）を 1 つの面の並びにまとめる操作と、まとめた後の id。できなければ理由の誤り
+pub fn merge_marked_ops(
+    p: &Project,
+    v: &GuiView,
+    ids: &[String],
+) -> Result<(Vec<DocOp>, String), String> {
+    let ids = tops(p, ids);
+    let apart = || tr("Select two or more elements next to each other to merge them").to_string();
+    let [first, .., last] = &ids[..] else {
+        return Err(apart());
+    };
+    let key = key_of(p, first)?;
+    let l = line(p, &key).ok_or_else(apart)?;
+    let group = |id: &&String| matches!(find_block(&p.blocks, id), Some(Block::Group { .. }));
+    if let Some(id) = ids.iter().find(group) {
+        return Err(trf(
+            "{} is a group (ungroup it to merge its elements)",
+            &[id],
+        ));
+    }
+    let at = |id: &String| l.items.iter().position(|x| x.0.block.id() == id);
+    let rows: Vec<Option<usize>> = ids.iter().map(at).collect();
+    // 続いた行で、入っている群も同じ
+    let next = |w: &[Option<usize>]| match w {
+        [Some(i), Some(j)] => i + 1 == *j && l.items[*i].1 == l.items[*j].1,
+        _ => false,
+    };
+    if !rows.windows(2).all(next) {
+        return Err(apart());
+    }
+    if let Some(id) = ids.iter().find(|x| v.is_locked(x) || v.place_locked(x)) {
+        return Err(trf("{} is locked", &[id]));
+    }
+    let ops = vec![DocOp::MergeBlocks {
+        first: first.clone(),
+        last: last.clone(),
+    }];
+    doc_ops::apply(p, &ops).map_err(|e| lensbench_core::i18n::tr(&e).to_string())?;
+    Ok((ops, first.clone()))
+}
+
 /// 選び集めた要素・群 ids を外す操作（間隔は残す。[`crate::gap_keep`]）。位置をロックした物があれば理由の誤り
 pub fn remove_marked_ops(p: &Project, v: &GuiView, ids: &[String]) -> Result<Vec<DocOp>, String> {
     let (mut q, mut ops) = (p.clone(), Vec::new());

@@ -1064,6 +1064,12 @@ fn execute(cmd: Cmd) -> Result<(bool, Value), AppError> {
                 text_out::warn_only_first(&sys);
             }
             let out = lensbench_design::tolerance::result_json(&ms, &r, &oo);
+            for n in out["notes"].as_array().into_iter().flatten() {
+                eprintln!(
+                    "{}",
+                    lensbench_core::i18n::warning(n.as_str().unwrap_or_default())
+                );
+            }
             if let Some(path) = &comp_csv {
                 let csv = lensbench_design::tolerance::compensators_csv(&out)?;
                 lensbench_core::vfs::write(path, csv).map_err(AppError::io_at(path))?;

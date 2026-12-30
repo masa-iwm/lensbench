@@ -597,7 +597,7 @@
           "type": "object"
         },
         {
-          "description": "空気中の面の並び（玉に分けない）",
+          "description": "面の並び（玉に分けない）。間に空気のある玉・平板も 1 つに並べられる。最後の面の後は空気、鏡は書けない",
           "properties": {
             "decenter": {
               "default": [
@@ -1768,6 +1768,61 @@
           "required": [
             "op",
             "group"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "同じ並びのブロック `first` から `last` まで（間の空気も）を 1 つの面の並び（`surfaces`、id は `first`）にまとめる。\n系の面は変わらず、面・間隔を指す所（変数・公差・解析の設定・状態の値など）は同じ面に付いて行く。まとめられるのは面を\n直接書いたレンズ（平板も）・面の並び・絞りのブロックと空気。偏心・チルト・OFF のもの、カタログの品、ミラー・BS・群などと、\n要素をまるごと指す設定（要素の偏心の公差、機構部品の `holds` など）があれば誤り",
+          "properties": {
+            "first": {
+              "description": "まとめる最初のブロックの id",
+              "type": "string"
+            },
+            "last": {
+              "description": "まとめる最後のブロックの id",
+              "type": "string"
+            },
+            "op": {
+              "const": "merge_blocks",
+              "type": "string"
+            }
+          },
+          "required": [
+            "op",
+            "first",
+            "last"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "面の並び（`surfaces`）`block` を、面 `after`（座標ブレークを除いて 0 から）の後の空気で 2 つの面の並びに分ける。後ろの\n分の id は `to`。間は id のある空気のブロックになり、その厚さを指す所は空気に、面を指す所は同じ面に付いて行く。\n`after` の後がガラスのとき、偏心・チルトのある並びは誤り",
+          "properties": {
+            "after": {
+              "description": "この面の後で分ける",
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "block": {
+              "description": "分ける面の並びのブロックの id",
+              "type": "string"
+            },
+            "op": {
+              "const": "split_block",
+              "type": "string"
+            },
+            "to": {
+              "description": "後ろの分の id",
+              "type": "string"
+            }
+          },
+          "required": [
+            "op",
+            "block",
+            "after",
+            "to"
           ],
           "type": "object"
         },

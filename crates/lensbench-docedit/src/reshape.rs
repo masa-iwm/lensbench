@@ -66,6 +66,27 @@ fn into_surfaces(
     Ok((rows, parts))
 }
 
+/// 面の並び p（行は rows）の面 rel の後の媒質を glass（空なら空気）にしたもの
+fn set_medium(p: &Block, mut rows: Vec<SurfRow>, rel: usize, glass: &str) -> Result<Block, String> {
+    if glass.eq_ignore_ascii_case("MIRROR") {
+        return Err(tr("A surface list with glass can't have a mirror (split it first)").into());
+    }
+    let i = nth_face(&rows, rel).ok_or_else(outside)?;
+    if !glass.is_empty() && rows[i].kind != SurfKind::Standard {
+        return Err(tr("Only a standard surface can be followed by glass").into());
+    }
+    if !glass.is_empty() && nth_face(&rows, rel + 1).is_none() {
+        return Err(tr(
+            "The last surface of a surface list is followed by air (add a surface after it first)",
+        )
+        .into());
+    }
+    rows[i].glass = glass.trim().to_string();
+    let mut q = p.clone();
+    q.set_surf_rows(&rows);
+    Ok(q)
+}
+
 /// 自作の玉 p（後の空気の厚さ air）の面 rel の後のガラスを外した面の行と分け方
 fn out_of_lens(p: &Block, air: f64, rel: usize) -> Result<(Vec<SurfRow>, Vec<Part>), String> {
     if p.reversed() {
@@ -349,6 +370,19 @@ pub fn reshape_doc(
         .collect();
     let air_id = after.first().map(|a| a.id.clone()).unwrap_or_default();
     let air_t = after.first().map_or(0.0, |a| a.t);
+    // ガラスのある面の並び（要素をまとめたもの）と、面の並びのガラスを外すときは、分け直さずに面の媒質だけを変える
+    let rows = pk.surf_rows();
+    if !rows.is_empty() && (glass.is_empty() || rows.iter().any(|r| !r.glass.is_empty())) {
+        if locked {
+            return Some(Err(tr("A locked element cannot be changed").into()));
+        }
+        return Some(set_medium(&pk, rows, rel, glass).map(|b| {
+            if let Some(list) = list_of_mut(&mut q.blocks, id) {
+                list[i] = b;
+            }
+            q
+        }));
+    }
     let to_air = matches!(pk, Block::Mirror { .. });
     // 組合せと同じくガラスで分ける（空なら玉の中を空気に）
     let shaped = if to_air {

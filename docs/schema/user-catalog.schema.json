@@ -612,7 +612,7 @@
           "type": "object"
         },
         {
-          "description": "空気中の面の並び（玉に分けない）",
+          "description": "面の並び（玉に分けない）。間に空気のある玉・平板も 1 つに並べられる。最後の面の後は空気、鏡は書けない",
           "properties": {
             "decenter": {
               "default": [

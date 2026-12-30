@@ -1156,7 +1156,8 @@ the glass after the exit of a birefringent plate goes to the entrance of the nex
 two birefringent plate entrances in a row (an exit is needed)	複屈折材の板の入口が続きます（出口が必要です）
 no entrance before the exit of a birefringent plate	複屈折材の板の出口の前に入口がありません
 no other surface can go between the entrance and exit of a birefringent plate	複屈折材の板の入口と出口の間にほかの面は置けません
-a surface list block holds only surfaces in air (glass goes in lenses)	面の並びのブロックは空気中の面だけ（ガラスはレンズで）
+the last surface of a surface list is followed by air	面の並びの最後の面の後は空気です
+an ideal lens next to glass is not supported in a surface list on the return path	復路を通る面の並びでは、ガラスに接する理想レンズは使えません
 a birefringent plate has no exit	複屈折材の板に出口がありません
 tilt is not supported on a birefringent waveplate	複屈折材の波長板に tilt は未対応
 a block with a mirror can't be 'kept as air'	ミラーを含むブロックは「空気で残す」にできません
@@ -4675,6 +4676,32 @@ the group {id} in it is tilted	中の群 {id} がチルトしています
 it has no element	要素がありません
 no group {group}	群 {group} がありません
 the group {group} can't be reversed: {e}	群 {group} は反転できません: {e}
+{first} to {last} can't be merged: {e}	{first} から {last} まではまとめられません: {e}
+{block} can't be split: {e}	{block} は分割できません: {e}
+{id} is OFF	{id} は OFF です
+{id} is decentered or tilted	{id} は偏心かチルトしています
+{id} is placed in global coordinates	{id} はグローバル座標で置いています
+{id} has an edge finish	{id} にはコバの仕上げがあります
+{id} takes its surfaces from a file or a catalog (make it a custom lens first)	{id} の面はファイルかカタログのものです（先に自作のレンズにしてください）
+{id} is a {} (only lenses, plates, stops, surface lists and gaps can be merged)	{id} は {} です（まとめられるのはレンズ・平板・絞り・面の並び・間隔だけです）
+{id} has a mirror surface	{id} にミラーの面があります
+{last} is not after {first} in the same list	{last} は {first} と同じ並びの後ろにありません
+a merge starts and ends with an element, not with a gap	まとめる範囲の両端は、間隔ではなく要素にしてください
+the gap after {} is filled twice	{} の後の間隔に媒質が 2 つあります
+{} has no surface	{} には面がありません
+an element without an id can't be merged	id の無い要素はまとめられません
+a beam turns back in {}	光束が {} の中で折り返しています
+state {state} changes {k} of {x}, which a surface list can't have	状態 {state} が {x} の {k} を変えていますが、面の並びには書けません
+block id {to} is already used	ブロックの id {to} はもう使われています
+{block} is a {} (only a surface list can be split)	{block} は {} です（分割できるのは面の並びだけです）
+{block} is decentered or tilted	{block} は偏心かチルトしています
+{block} has no surface after surface {after}	{block} の面 {after} の後に面がありません
+there is glass after surface {after} of {block}	{block} の面 {after} の後はガラスです
+state {state} changes {k} of {block}	状態 {state} が {block} の {k} を変えています
+a mechanical part holds {x}	機構部品が {x} を保持しています
+the parts list has its own entry for {at}	部品表に {at} の行があります
+light passes block {block} more than once, and each pass of a lens in it ({names}) gets its own decenter and tilt (write each lens as its own block to move both passes together)	光がブロック {block} を 2 回以上通り、その中のレンズ（{names}）の偏心・チルトは通るたびに別々にずれます（往きと戻りを一緒にずらすには、レンズを 1 つずつ別のブロックにします）
+the settings (variables, tolerances, analyses or states) use {} as a whole element or gap	設定（変数・公差・解析・状態）が {} を要素か間隔まるごとで使っています
 the number of surfaces of {id} is not known	{id} の面の数が分かりません
 the length of the tilted block {id} is not known	チルトしたブロック {id} の長さが分かりません
 {id} has an edited coordinate break	{id} に座標ブレークの上書きがあります

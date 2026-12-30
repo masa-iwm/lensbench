@@ -273,6 +273,11 @@ fn row_menu(
     m.delete = ui
         .add_enabled(!edge, egui::Button::new(tr("Delete this surface (Delete)")))
         .clicked();
+    let (name, split) = split_item(j);
+    let split_ui = ui.add_enabled(!edge && locked.is_none(), egui::Button::new(name));
+    if split_ui.clicked() {
+        m.acts.push(split);
+    }
     ui.separator();
     group_menu::group_menu(ui, cm, &mut m, j, span, blocks, groups);
     // 面・玉・群としてのピックアップ（選んだ範囲の面を、別の面・範囲・ブロックから。反転・戻りの向きも）

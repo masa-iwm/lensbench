@@ -12,7 +12,7 @@ use lensbench_docedit::gui_view::GuiView;
 use lensbench_docedit::selection::Selection;
 use lensbench_docedit::tree::{Tree, TreeView};
 use lensbench_docedit::tree_move::{
-    group_marked_ops, move_ops, remove_marked_ops, Lift, Mark, Spot,
+    group_marked_ops, merge_marked_ops, move_ops, remove_marked_ops, Lift, Mark, Spot,
 };
 use lensbench_project::doc_ops::apply;
 use lensbench_project::{Block, Project};
@@ -502,4 +502,32 @@ fn settings_of_an_emptied_group_are_reported() {
     // 続けて当てても残る（画面が読むまで）
     let two = d.apply(&mv(&["L2"], after("L1"))).unwrap();
     assert_eq!(two.apply(&[]).unwrap().lost_groups, want);
+}
+
+/// 選び集めた要素を 1 つの面の並びにまとめる。同じ並びで続く 2 つ以上だけで、離れた物・群・ロックした物は理由を出して断る
+#[test]
+fn marked_elements_are_merged() {
+    let p = grouped(json!({}));
+    let ids = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    let mut v = GuiView::default();
+    let (ops, id) = merge_marked_ops(&p, &v, &ids(&["L3", "L2"])).unwrap();
+    let q = apply(&p, &ops).unwrap();
+    assert_eq!(
+        (text(&q.blocks).as_str(), id.as_str()),
+        ("L1 5 G[L2] 7 L4 8", "L2")
+    );
+    let Some(Block::Surfaces { surfaces, .. }) =
+        lensbench_docedit::doc_edit::find_block(&q.blocks, "L2")
+    else {
+        panic!("not a surface list");
+    };
+    let t: Vec<f64> = surfaces.iter().map(|s| s.t).collect();
+    assert_eq!(t, [3.0, 6.0, 3.0, 0.0]);
+    let no = |v: &GuiView, x: &[&str]| merge_marked_ops(&p, v, &ids(x)).unwrap_err();
+    for x in [&["L1"][..], &["L1", "L4"], &["L1", "L2"]] {
+        assert!(no(&v, x).contains("next to each other"), "{x:?}");
+    }
+    assert!(no(&v, &["L1", "G"]).contains("group"));
+    v.locked.push("L3".into());
+    assert!(no(&v, &["L2", "L3"]).contains("L3 is locked"));
 }

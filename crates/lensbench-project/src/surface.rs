@@ -1359,8 +1359,26 @@ impl JsonSchema for Row {
     }
 }
 
-/// 面の並びのブロックの面の後の媒質: 空気（座標ブレークも）のほかは、複屈折材の板の入口の後（結晶）と、
-/// 貼り合わせの出口の後（次の入口へ厚さ 0）だけ。板の入口と出口は交互に並び、最後は空気
+/// 往路を戻る面の並びの理想レンズは、両側が空気のものだけ（空気中なら向きを変えずに使える）
+pub(crate) fn check_ideal_in_air(
+    v: &[lensbench_core::surface::Surface],
+) -> lensbench_core::Result<()> {
+    let mut air = true;
+    for s in v.iter().filter(|s| !s.is_coord_break()) {
+        let after = s.mat.is_air();
+        if s.typ() == lensbench_core::surface::SurfType::Paraxial && !(air && after) {
+            return Err(
+                "an ideal lens next to glass is not supported in a surface list on the return path"
+                    .into(),
+            );
+        }
+        air = after;
+    }
+    Ok(())
+}
+
+/// 面の並びのブロックの面の後の媒質: 並びの最後の面の後は空気。複屈折材の板の入口と出口は交互に並び、出口の後は
+/// 空気か、貼り合わせた次の入口の結晶（厚さ 0）
 pub(crate) fn check_crystal_order(
     v: &[lensbench_core::surface::Surface],
 ) -> lensbench_core::Result<()> {
@@ -1397,11 +1415,9 @@ pub(crate) fn check_crystal_order(
                 )
             }
             (None, false) => {
-                if !s.is_coord_break() && !crate::is_air(&s.mat) {
-                    return Err(
-                        "a surface list block holds only surfaces in air (glass goes in lenses)"
-                            .into(),
-                    );
+                let last = v[i + 1..].iter().all(|n| n.is_coord_break());
+                if last && !s.is_coord_break() && !crate::is_air(&s.mat) {
+                    return Err("the last surface of a surface list is followed by air".into());
                 }
             }
         }

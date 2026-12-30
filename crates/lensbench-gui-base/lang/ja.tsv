@@ -1913,6 +1913,14 @@ Group the element of surface {}	面 {} の要素を群にする
 Group the elements of surfaces {}–{}	面 {}–{} の要素を群にする
 Group name	群の名前
 Make group	群にする
+Merge into one element	1 つの要素にまとめる
+Turns the selected elements and the gaps between them into one surface list (the system stays the same)	選んだ要素と間の空気を 1 つの「面の並び」にまとめる（システムは変わらない）
+Select two or more elements next to each other to merge them	まとめるには、続いた要素を 2 つ以上選んでください
+{} is a group (ungroup it to merge its elements)	{} は群です（中の要素をまとめるには、先に群を解除してください）
+Split the element after this surface	この面の後で要素を分割
+Only a surface list can be split	分割できるのは面の並びだけです
+A surface list with glass can't have a mirror (split it first)	ガラスのある面の並びにミラーは入れられません（先に分割してください）
+The last surface of a surface list is followed by air (add a surface after it first)	面の並びの最後の面の後は空気です（先に後ろへ面を足してください）
 Select whole elements with Shift. Inside a group makes a nested group; a range containing whole groups wraps them	Shift で要素をまるごと選ぶ。群の中を選ぶと入れ子の群に、群をまるごと含む範囲ならその外側の群になる
 Ungroup {}	{} を解除
 The elements and inner groups stay. Also removes: {}	中の要素と内側の群は残る。消えるもの: {}
