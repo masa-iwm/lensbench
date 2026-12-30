@@ -19,6 +19,11 @@ fn dates_and_numbers() {
     assert_eq!(len(51.50000000000001), "51.5");
 }
 
+/// 状態の無い系
+fn one() -> States {
+    Ok((Vec::new(), Vec::new()))
+}
+
 fn a0() -> System {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let opt = lensbench_formats::zmx::LoadOptions {
@@ -39,6 +44,7 @@ fn report_has_every_section() {
             date: "2026-12-01".into(),
             ..Default::default()
         },
+        &one(),
     )
     .unwrap();
     assert!(r.notes.is_empty(), "{:?}", r.notes);
@@ -74,6 +80,7 @@ fn report_has_every_section() {
             no_analyses: true,
             ..Default::default()
         },
+        &one(),
     )
     .unwrap();
     assert_eq!(r.html.matches("<svg").count(), 1);
@@ -88,7 +95,7 @@ fn chosen_analyses_in_order() {
         analyses: vec!["wavefront".into(), "seidel".into(), "mtf".into()],
         ..Default::default()
     };
-    let h = html(&s, &[], &o).unwrap().html;
+    let h = html(&s, &[], &o, &one()).unwrap().html;
     let at = |id: &str| h.find(&format!(r#"<h2 id="{id}">"#)).unwrap();
     // 同じ名前を重ねても節は 1 つ
     let twice = Options {
@@ -116,7 +123,7 @@ fn chosen_analyses_in_order() {
             analyses: vec![bad.into()],
             ..Default::default()
         };
-        let e = html(&s, &[], &o).unwrap_err().to_string();
+        let e = html(&s, &[], &o, &one()).unwrap_err().to_string();
         assert!(e.contains(bad), "{e}");
     }
 }
@@ -153,7 +160,7 @@ fn parts_list_marks_the_lens_table() {
         row("L1", "X-1", vec![[1, 2]]),
         row("L2", "X-1", vec![[3, 4]]),
     ];
-    let r = html(&s, &placed, &Options::default()).unwrap();
+    let r = html(&s, &placed, &Options::default(), &one()).unwrap();
     assert!(r.html.contains(r#"<h2 id="parts">"#));
     assert!(
         r.html.contains("<td>LB X-1</td>"),
@@ -175,7 +182,7 @@ fn parts_list_marks_the_lens_table() {
         ..row(at, "X-1", vec![[1, 2]])
     };
     let placed = vec![priced("L1", 120.0, "USD"), priced("L2", 120.0, "USD")];
-    let r = html(&s, &placed, &Options::default()).unwrap();
+    let r = html(&s, &placed, &Options::default(), &one()).unwrap();
     assert!(r.html.contains("<th>Lead time</th>"), "{}", r.html);
     assert!(
         r.html
@@ -196,7 +203,7 @@ fn tilted_system_has_no_distortion_chart() {
     };
     let s = lensbench_formats::zmx::load_with(&root.join("tests/huygens_refs/A0_tilt10.zmx"), &opt)
         .unwrap();
-    let r = html(&s, &[], &Options::default()).unwrap();
+    let r = html(&s, &[], &Options::default(), &one()).unwrap();
     assert!(
         r.notes
             .iter()
@@ -333,7 +340,7 @@ fn figure_sheet_charts_and_values() {
     assert_eq!(*sh.get(r0 + 1, 14), Val::Num(0.25));
 }
 
-/// 節の並び: 並びの順に節（要約は 3 節、状態は HTML に出さない）、同じ解析を重ねると目次の鍵に -2、見出しを変えられ、
+/// 節の並び: 並びの順に節（要約は 3 節、状態が 1 つ以下なら状態の節は無い）、同じ解析を重ねると目次の鍵に -2、見出しを変えられ、
 /// 解析の設定を既定に重ねる、レイアウトの節は注記つきの断面図。並びの読みは知らない種類・キーを誤りに
 #[test]
 fn layout_orders_sections() {
@@ -350,7 +357,7 @@ fn layout_orders_sections() {
         layout: Some(ReportLayout::from_value(&v).unwrap()),
         ..Default::default()
     };
-    let h = html(&s, &[], &o).unwrap().html;
+    let h = html(&s, &[], &o, &one()).unwrap().html;
     let ids: Vec<&str> = h
         .match_indices(r#"<h2 id=""#)
         .map(|(i, m)| {
@@ -370,7 +377,10 @@ fn layout_orders_sections() {
         no_analyses: true,
         ..o.clone()
     };
-    assert!(!html(&s, &[], &no).unwrap().html.contains(r#"id="mtf""#));
+    assert!(!html(&s, &[], &no, &one())
+        .unwrap()
+        .html
+        .contains(r#"id="mtf""#));
     for (bad, msg) in [
         (
             serde_json::json!({"items": [{"kind": "nope"}]}),
@@ -402,4 +412,104 @@ fn layout_orders_sections() {
     let back = l.to_value();
     assert_eq!(back["items"][1], serde_json::json!({"kind": "states"}));
     assert_eq!(ReportLayout::from_value(&back).unwrap(), l);
+}
+
+/// 状態の節（HTML）: 状態ごとの主な値の表と、状態で値の変わる面だけの表。面の数がそろわない状態の欄は空け、その旨を書く。
+/// 表紙にどの状態の系か。状態が 1 つなら節も表紙の状態も無く、読めなければ理由を注意に
+#[test]
+fn states_stand_side_by_side_in_the_html() {
+    let s = a0();
+    let mut far = s.clone();
+    far.edit(|p| {
+        p.surfaces[2].t = 7.125;
+        Ok(())
+    })
+    .unwrap();
+    let mut cut = s.clone();
+    cut.edit(|p| {
+        p.surfaces.remove(2);
+        Ok(())
+    })
+    .unwrap();
+    let o = Options {
+        no_analyses: true,
+        state: "near".into(),
+        ..Default::default()
+    };
+    let two = vec![("near".to_string(), s.clone()), ("far <1>".into(), far)];
+    let sec = |h: &str| -> String {
+        let i = h.find(r#"<h2 id="states">"#).unwrap();
+        let t = &h[i + 1..];
+        t[..t.find("<h2 ").unwrap()].to_string()
+    };
+    let h = html(
+        &s,
+        &[],
+        &o,
+        &Ok((two.clone(), vec!["a note of a state".into()])),
+    )
+    .unwrap();
+    assert!(h.html.contains(r##"<a href="#states">States</a>"##));
+    assert!(h.html.contains("State: near"), "{}", h.html);
+    assert!(h.notes.iter().any(|n| n == "a note of a state"));
+    let t = sec(&h.html);
+    let head = "<th>Item</th><th>near</th><th>far &lt;1&gt;</th>";
+    assert_eq!(t.matches(head).count(), 2, "{t}");
+    assert!(t.contains("Effective focal length [mm]"), "{t}");
+    let d = len(s.surfaces[2].t);
+    assert!(
+        t.contains(&format!(
+            "<td>Surface 2 Thickness [mm]</td><td>{d}</td><td>7.125</td>"
+        )),
+        "{t}"
+    );
+    // 像面までの間隔（面 7）はソルブで決まるので、面 2 と一緒に変わる
+    assert!(t.contains("<td>Surface 7 Thickness [mm]</td>"), "{t}");
+    assert_eq!(t.matches("<td>Surface ").count(), 2, "{t}");
+
+    let mut three = two.clone();
+    three.push(("cut".into(), cut));
+    let t = sec(&html(&s, &[], &o, &Ok((three, vec![]))).unwrap().html);
+    assert!(t.contains("<td>7.125</td><td></td>"), "{t}");
+    assert!(t.contains("The surfaces of cut are not compared"), "{t}");
+
+    let h = html(&s, &[], &o, &Ok((two[..1].to_vec(), vec![]))).unwrap();
+    assert!(!h.html.contains(r#"id="states""#) && !h.html.contains("State: near"));
+    let h = html(&s, &[], &o, &Err("no such file".into())).unwrap();
+    assert!(!h.html.contains(r#"id="states""#));
+    assert!(h.notes.iter().any(|n| n == "states: no such file"));
+}
+
+/// 状態が多いと、紙の幅に入る列ずつの表に分かれ、どの状態の値も 1 回ずつ出る。違いの小さい値は、違いの見える桁まで出す
+#[test]
+fn many_states_are_split_to_fit_the_paper() {
+    let s = a0();
+    let states: Vec<_> = (0..20)
+        .map(|k| {
+            let mut x = s.clone();
+            x.edit(|p| {
+                p.surfaces[2].t = 50.0 + 1e-5 * f64::from(k);
+                Ok(())
+            })
+            .unwrap();
+            (format!("zoom position {k:02}"), x)
+        })
+        .collect();
+    let o = Options {
+        no_analyses: true,
+        ..Default::default()
+    };
+    let h = html(&s, &[], &o, &Ok((states, vec![]))).unwrap().html;
+    let i = h.find(r#"<h2 id="states">"#).unwrap();
+    let t = &h[i..i + 1 + h[i + 1..].find("<h2 ").unwrap()];
+    let heads: Vec<usize> = (t.split("<thead>").skip(1))
+        .map(|x| x[..x.find("</thead>").unwrap()].matches("<th>").count())
+        .collect();
+    assert!(heads.iter().all(|&n| (2..=8).contains(&n)), "{heads:?}");
+    for k in 0..20 {
+        let name = format!("<th>zoom position {k:02}</th>");
+        assert_eq!(t.matches(&name).count(), 2, "{name}");
+        let v = lensbench_core::text::fmt_num(50.0 + 1e-5 * f64::from(k));
+        assert_eq!(t.matches(&format!("<td>{v}</td>")).count(), 1, "{v}: {t}");
+    }
 }

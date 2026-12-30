@@ -10,7 +10,7 @@ pub fn is_xlsx(p: &std::path::Path) -> bool {
         .is_some_and(|e| e.eq_ignore_ascii_case("xlsx"))
 }
 
-/// 状態のシートに並べる構成: プロジェクトは全部の状態、.zmx は全部の構成（系ファイル・状態の無いプロジェクトは None）
+/// 状態の節に並べる構成: プロジェクトは全部の状態、.zmx は全部の構成（系ファイル・状態の無いプロジェクトは None）
 pub fn states_sel(c: &crate::load::SysSpec) -> Option<crate::load::Overlay> {
     use lensbench_project::open::FileKind;
     match FileKind::of(&c.file) {
@@ -28,10 +28,10 @@ pub fn states_sel(c: &crate::load::SysSpec) -> Option<crate::load::Overlay> {
     }
 }
 
-/// 状態のシートの入力: 状態（.zmx は構成）ごとの系と名前、読んだときの注意。読めなければ理由（ブックは書き、注意に回す）
+/// 状態の節の入力: 状態（.zmx は構成）ごとの系と名前、読んだときの注意。読めなければ理由（レポートは書き、注意に回す）
 pub type States = std::result::Result<crate::load::Overlaid, String>;
 
-/// ファイルの状態（プロジェクト）・構成（.zmx）ごとの系と名前（[`xlsx`] の状態のシート。[`states_sel`]）
+/// ファイルの状態（プロジェクト）・構成（.zmx）ごとの系と名前（[`html`]・[`xlsx`] の状態の節。[`states_sel`]）
 pub fn states_of(c: &crate::load::SysSpec) -> States {
     match states_sel(c) {
         Some(l) => crate::load::overlay_systems(c, &l).map_err(|e| e.to_string()),
@@ -72,17 +72,14 @@ pub fn xlsx(
     s: &System,
     placed: &[crate::defs::bom::BomRow],
     o: &Options,
-    states: States,
+    states: &States,
 ) -> Result<Book> {
     use lensbench_export::xlsx::{Sheet, Style};
-    let d = build(s, placed, o)?;
+    let d = build(s, placed, o, states)?;
     let mut notes = d.notes.clone();
     let mut sheets = Vec::new();
-    // 状態が 2 つ以上（か読めなかった）なら、ほかのシートがどの状態の系かを要約に書く
-    let multi = states.as_ref().map_or(true, |(v, _)| v.len() > 1);
 
     // 節の並びのとおりにシートを（要約にシステムデータと視野・波長を足す。注意は最後に 1 枚）
-    let mut states = Some(states);
     let mut sum_at: Option<usize> = None;
     let mut warn: Vec<String> = Vec::new();
     for x in &d.sections {
@@ -90,7 +87,7 @@ pub fn xlsx(
             // 概要: 題・ファイル・日付・版、右にレイアウトの図
             "summary" => {
                 sum_at = Some(sheets.len());
-                sheets.push(summary_sheet(s, placed, o, &d, multi, &mut notes));
+                sheets.push(summary_sheet(s, placed, o, &d, &mut notes));
             }
             "general" | "fields" => {
                 if let Some(sum) = sum_at.map(|k| &mut sheets[k]) {
@@ -99,20 +96,7 @@ pub fn xlsx(
                     sheet_items(sum, &x.items);
                 }
             }
-            // 状態のシート（作れなければ注意に回す）
-            "states" => match states.take() {
-                Some(Ok((v, n))) => {
-                    notes.extend(n);
-                    if v.len() > 1 {
-                        match states_sheet(&v) {
-                            Ok(sh) => sheets.push(sh),
-                            Err(e) => notes.push(format!("states: {e}")),
-                        }
-                    }
-                }
-                Some(Err(e)) => notes.push(format!("states: {e}")),
-                None => {}
-            },
+            "states" => sheets.push(states_sheet(x)),
             "notes" => {
                 for it in &x.items {
                     if let Item::Notes(v) = it {
@@ -142,13 +126,12 @@ pub fn xlsx(
     })
 }
 
-/// 要約のシート: 題・ファイル・日付・版（状態が 2 つ以上ならどの状態か）、右にレイアウトの図（作れなければ注意に）
+/// 要約のシート: 題・ファイル・日付・版（状態が 2 つ以上ならどの状態かも）、右にレイアウトの図（作れなければ注意に）
 fn summary_sheet(
     s: &System,
     placed: &[crate::defs::bom::BomRow],
     o: &Options,
     d: &Doc,
-    multi: bool,
     notes: &mut Vec<String>,
 ) -> lensbench_export::xlsx::Sheet {
     use lensbench_export::xlsx::{Picture, Sheet};
@@ -166,14 +149,6 @@ fn summary_sheet(
             })
             .collect(),
     );
-    if multi {
-        let st = if o.state.is_empty() {
-            tr("none")
-        } else {
-            o.state.clone()
-        };
-        sum.key_values(vec![(tr("State"), Val::from(st))]);
-    }
     match layout_png(s, placed, o.layout_notes) {
         Ok((png, w, h)) => {
             // 画面で横 760 点ほどに
@@ -309,136 +284,38 @@ fn sheet_items(sh: &mut lensbench_export::xlsx::Sheet, items: &[Item]) {
     }
 }
 
-/// 状態ごとの主な値（面の数・物体距離も）と、状態で値の変わる面の曲率半径・厚み・ガラス・コーニック。面の行は最初の
-/// 状態と面の数がそろう状態どうしで並べ、そろわない状態の欄は空けてその旨を 1 行書く
-fn states_sheet(states: &[(String, System)]) -> Result<lensbench_export::xlsx::Sheet> {
+/// 状態のシート: 主な値と面の値を、見出しの行と名前の列を固定した 1 つの表に続けて書く
+fn states_sheet(x: &Section) -> lensbench_export::xlsx::Sheet {
     use lensbench_export::xlsx::{Sheet, Style};
-    let a = crate::analyses();
-    let d = a.get("prescription").ok_or("no analysis prescription")?;
-    let mut prs = Vec::new();
-    for (name, s) in states {
-        let t = d
-            .run_typed(&Cx::new(s), &json!({}))
-            .map_err(|e| format!("{name}: {e}"))?;
-        let p: &PrescriptionOut = t.get().ok_or("the prescription result has another type")?;
-        prs.push(p.clone());
-    }
-    let unit = prs.first().map(|p| p.unit.clone()).unwrap_or_default();
-    let mut sh = Sheet::new(tr("States"));
+    let mut sh = Sheet::new(x.title.clone());
     sh.freeze = (1, 1);
-    let mut head = vec![(Val::from(tr("Item")), Style::Head)];
-    head.extend(
-        states
-            .iter()
-            .map(|(n, _)| (Val::from(n.as_str()), Style::Head)),
-    );
-    sh.push(head);
-    let row = |sh: &mut Sheet, k: String, v: Vec<Val>| {
-        let mut r = vec![(Val::from(k), Style::Bold)];
-        r.extend(v.into_iter().map(|x| (x, Style::Plain)));
-        sh.push(r);
-    };
-    row(
-        &mut sh,
-        tr("Surfaces"),
-        prs.iter().map(|p| Val::from(p.general.surfaces)).collect(),
-    );
-    // 面 0 の厚み（物体距離。前群を動かす状態では群の移動を含む。面の数が状態で違っても並べられる）
-    row(
-        &mut sh,
-        format!("{} [{unit}]", tr("Thickness of surface 0")),
-        prs.iter()
-            .map(|p| {
-                p.surfaces
-                    .first()
-                    .map_or(Val::Empty, |x| cl(x.thickness).val)
-            })
-            .collect(),
-    );
-    type Get = fn(&PrescriptionOut) -> f64;
-    // 射影方式はシステムに 1 つなので、どの状態でも同じ
-    let height = (prs.first()).map_or("", |p| p.general.projection.image_height_name());
-    let main: [(String, Get); 10] = [
-        (format!("{} [{unit}]", tr("Effective focal length")), |p| {
-            p.general.effl
-        }),
-        (format!("{} [{unit}]", tr("Back focal length")), |p| {
-            p.general.bfl
-        }),
-        (format!("{} [{unit}]", tr("Total track")), |p| {
-            p.general.total_track
-        }),
-        (tr("Image space F/#"), |p| p.general.image_fno),
-        (tr("Working F/#"), |p| p.general.wfno),
-        (tr("Image space NA"), |p| p.general.image_na),
-        (format!("{} [{unit}]", tr("Entrance pupil diameter")), |p| {
-            p.general.epd
-        }),
-        (format!("{} [{unit}]", tr("Exit pupil position")), |p| {
-            p.general.expp
-        }),
-        (format!("{} [{unit}]", tr(height)), |p| {
-            p.general.paraxial_image_height
-        }),
-        (tr("Paraxial magnification"), |p| p.general.paraxial_mag),
-    ];
-    for (k, f) in main {
-        row(&mut sh, k, prs.iter().map(|p| cn(f(p), 7).val).collect());
-    }
-    // 面ごとに状態で変わる値（最初の状態と面の数がそろう状態どうし。ほかは空ける）
-    let n = prs[0].surfaces.len();
-    let same: Vec<bool> = prs.iter().map(|p| p.surfaces.len() == n).collect();
-    let mut first = true;
-    for k in 1..n {
-        let col = |f: &dyn Fn(&lensbench_analysis::defs::PrescSurface) -> Val| {
-            prs.iter()
-                .zip(&same)
-                .map(|(p, ok)| if *ok { f(&p.surfaces[k]) } else { Val::Empty })
-                .collect::<Vec<_>>()
-        };
-        let rows: [(String, Vec<Val>); 4] = [
-            (
-                format!("{} [{unit}]", tr("Radius")),
-                col(&|x| cn(x.radius, 7).val),
-            ),
-            (
-                format!("{} [{unit}]", tr("Thickness")),
-                col(&|x| cl(x.thickness).val),
-            ),
-            (tr("Glass"), col(&|x| Val::from(x.glass.as_str()))),
-            (tr("Conic"), col(&|x| cn(x.conic, 6).val)),
-        ];
-        for (what, v) in rows {
-            let mut got = v.iter().zip(&same).filter(|(_, ok)| **ok).map(|(x, _)| x);
-            let v0 = got.next();
-            if got.all(|x| Some(x) == v0) {
-                continue;
+    for (i, it) in x.items.iter().enumerate() {
+        if i > 0 {
+            sh.gap();
+        }
+        match it {
+            Item::Table { head, rows, .. } => {
+                if i == 0 {
+                    sh.push(
+                        head.iter()
+                            .map(|h| (Val::from(h.as_str()), Style::Head))
+                            .collect(),
+                    );
+                }
+                for r in rows {
+                    let style = |k| if k == 0 { Style::Bold } else { Style::Plain };
+                    sh.push(
+                        r.iter()
+                            .enumerate()
+                            .map(|(k, c)| (c.val.clone(), style(k)))
+                            .collect(),
+                    );
+                }
             }
-            if first {
-                sh.gap();
-                first = false;
-            }
-            row(&mut sh, format!("{} {k} {what}", tr("Surface")), v);
+            other => sheet_items(&mut sh, std::slice::from_ref(other)),
         }
     }
-    let other: Vec<&str> = states
-        .iter()
-        .zip(&same)
-        .filter(|(_, ok)| !**ok)
-        .map(|(x, _)| x.0.as_str())
-        .collect();
-    if !other.is_empty() {
-        sh.gap();
-        sh.push(vec![(
-            Val::from(tr(&format!(
-                "The surfaces of {} are not compared: their number of surfaces differs from {}",
-                other.join(", "),
-                states[0].0
-            ))),
-            Style::Plain,
-        )]);
-    }
-    Ok(sh)
+    sh
 }
 
 /// レイアウト（YZ の断面、視野ごとの光線）の PNG と、その横・縦の画素

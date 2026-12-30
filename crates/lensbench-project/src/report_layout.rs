@@ -18,7 +18,7 @@ pub struct ReportLayout {
 pub enum ReportItem {
     /// システムの要約（システムデータ・視野と波長、レイアウトの図）
     Summary,
-    /// 状態（構成）ごとの値（Excel だけ。状態が 2 つ以上のとき）
+    /// 状態（構成）ごとの値（状態が 2 つ以上のとき）
     States,
     /// レイアウトの断面図（labels は品の名前の引き出し線、dims は間隔と全長の寸法）
     Layout {

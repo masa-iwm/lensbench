@@ -5,7 +5,7 @@ use super::*;
 // `report` の引数と説明（main.rs を大きくしないようここに置く）
 /// Write a system report (HTML or Excel): prescription, lenses, catalog parts, cardinal points, layout and the main analyses
 ///
-/// An .html file is one self-contained page (figures are SVG inside it) that prints to PDF from a browser (A4 portrait). An .xlsx file is an Excel workbook with one sheet per section, the values at full precision: the summary (system data, fields, wavelengths and the layout picture), the values of every state or configuration side by side when there are two or more, surfaces, lenses, parts list, cardinal points and one sheet per analysis (its figure as Excel charts over the table of their values; color maps as pictures). The analyses are the spot diagram, the polychromatic MTF and the field curvature and distortion with their default settings, or those given with --analyses
+/// An .html file is one self-contained page (figures are SVG inside it, and the values of every state or configuration stand side by side when there are two or more) that prints to PDF from a browser (A4 portrait). An .xlsx file is an Excel workbook with one sheet per section, the values at full precision: the summary (system data, fields, wavelengths and the layout picture), the values of every state or configuration side by side when there are two or more, surfaces, lenses, parts list, cardinal points and one sheet per analysis (its figure as Excel charts over the table of their values; color maps as pictures). The analyses are the spot diagram, the polychromatic MTF and the field curvature and distortion with their default settings, or those given with --analyses
 #[derive(clap::Args)]
 pub(crate) struct ReportArgs {
     #[command(flatten)]
@@ -66,12 +66,12 @@ pub(crate) fn report(a: ReportArgs) -> Result<Value, AppError> {
         layout_notes: a.layout_notes.unwrap_or_default(),
         state: lensbench_engine::report::state_label(&r.sys, &spec, &spec.at),
     };
+    let states = lensbench_engine::report::states_of(&spec);
     let (bytes, notes) = if lensbench_engine::report::is_xlsx(&a.out) {
-        let states = lensbench_engine::report::states_of(&spec);
-        let b = lensbench_engine::report::xlsx(&r.sys, &placed, &o, states)?;
+        let b = lensbench_engine::report::xlsx(&r.sys, &placed, &o, &states)?;
         (b.bytes, b.notes)
     } else {
-        let rep = lensbench_engine::report::html(&r.sys, &placed, &o)?;
+        let rep = lensbench_engine::report::html(&r.sys, &placed, &o, &states)?;
         (rep.html.into_bytes(), rep.notes)
     };
     lensbench_core::vfs::write(&a.out, &bytes).map_err(AppError::io_at(&a.out))?;

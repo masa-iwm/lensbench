@@ -19,7 +19,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "状態（構成）ごとの値（Excel だけ。状態が 2 つ以上のとき）",
+          "description": "状態（構成）ごとの値（状態が 2 つ以上のとき）",
           "properties": {
             "kind": {
               "const": "states",

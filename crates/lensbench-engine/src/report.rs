@@ -12,6 +12,7 @@ pub mod plot;
 mod book;
 mod figsheet;
 mod folders;
+mod states;
 pub use book::{is_xlsx, state_label, states_of, states_sel, xlsx, Book, States};
 #[doc(hidden)]
 pub use figsheet::figure as figure_sheet;
@@ -429,9 +430,15 @@ fn kind_label(kind: &str) -> &str {
     }
 }
 
-/// 系のレポートの HTML。placed はプロジェクトの部品表の置いた品ごとの行（[`crate::defs::bom::placements`]。.zmx などは空）
-pub fn html(s: &System, placed: &[crate::defs::bom::BomRow], o: &Options) -> Result<Report> {
-    let d = build(s, placed, o)?;
+/// 系のレポートの HTML。placed はプロジェクトの部品表の置いた品ごとの行（[`crate::defs::bom::placements`]。.zmx などは空）。
+/// states は状態（.zmx は構成）ごとの系と名前（[`states_of`]）で、2 つ以上なら状態の節を書く
+pub fn html(
+    s: &System,
+    placed: &[crate::defs::bom::BomRow],
+    o: &Options,
+    states: &States,
+) -> Result<Report> {
+    let d = build(s, placed, o, states)?;
     let mut body = String::new();
     let _ = writeln!(body, "<h1>{}</h1>", esc(&d.title));
     let meta: Vec<String> = d
@@ -452,9 +459,7 @@ pub fn html(s: &System, placed: &[crate::defs::bom::BomRow], o: &Options) -> Res
     );
     // 目次（注意の節は除く）
     body.push_str("<nav><ol>");
-    // 状態の節は xlsx だけ
-    let secs: Vec<&Section> = d.sections.iter().filter(|x| x.id != "states").collect();
-    for x in secs.iter().filter(|x| x.id != "notes") {
+    for x in d.sections.iter().filter(|x| x.id != "notes") {
         let _ = write!(
             body,
             r##"<li><a href="#{}">{}</a></li>"##,
@@ -463,9 +468,10 @@ pub fn html(s: &System, placed: &[crate::defs::bom::BomRow], o: &Options) -> Res
         );
     }
     body.push_str("</ol></nav>\n");
-    for x in secs {
+    for x in &d.sections {
         h2(&mut body, &x.id, &x.title);
-        for it in &x.items {
+        let paged = (x.id == "states").then(|| states::paged(&x.items));
+        for it in paged.as_ref().unwrap_or(&x.items) {
             html_item(&mut body, it);
         }
     }
@@ -486,7 +492,12 @@ pub fn html(s: &System, placed: &[crate::defs::bom::BomRow], o: &Options) -> Res
 }
 
 /// レポートの中身を作る
-fn build(s: &System, placed: &[crate::defs::bom::BomRow], o: &Options) -> Result<Doc> {
+fn build(
+    s: &System,
+    placed: &[crate::defs::bom::BomRow],
+    o: &Options,
+    states: &States,
+) -> Result<Doc> {
     let parts = crate::defs::bom::parts(placed);
     let lay = o.layout();
     check_layout(&lay)?;
@@ -521,6 +532,15 @@ fn build(s: &System, placed: &[crate::defs::bom::BomRow], o: &Options) -> Result
         String::new(),
         format!("lensbench {}", lensbench_core::VERSION),
     ));
+    // 状態が 2 つ以上（か読めなかった）なら、状態の節のほかがどの状態の系か
+    if states.as_ref().map_or(true, |(v, _)| v.len() > 1) {
+        let st = if o.state.is_empty() {
+            tr("none")
+        } else {
+            o.state.clone()
+        };
+        meta.push((tr("State"), st));
+    }
 
     // 解析の図（目次に題が要るので先に作る）
     let mut analysis: Vec<Section> = Vec::new();
@@ -933,7 +953,7 @@ fn build(s: &System, placed: &[crate::defs::bom::BomRow], o: &Options) -> Result
     }
     secs.push(sec);
 
-    let mut secs = arrange(s, placed, &lay, secs, analysis, &mut notes);
+    let mut secs = arrange(s, placed, &lay, secs, analysis, states, &mut notes);
 
     let mut warn: Vec<String> = pr.warnings.clone();
     warn.extend(notes.iter().cloned());
@@ -950,17 +970,19 @@ fn build(s: &System, placed: &[crate::defs::bom::BomRow], o: &Options) -> Result
         notes,
     })
 }
-/// 作った節を並び lay の順に（要約は要約・システムデータ・視野と波長の 3 節、状態は xlsx の印の節、レイアウトは
-/// 断面図の節）。同じ節を 2 度書いた項目と、作らなかった節（品の無い部品表）は飛ばす。注意の節は呼ぶ側が最後に
+/// 作った節を並び lay の順に（要約は要約・システムデータ・視野と波長の 3 節、レイアウトは断面図の節）。
+/// 同じ節を 2 度書いた項目と、作らなかった節（品の無い部品表、1 つ以下の状態）は飛ばす。注意の節は呼ぶ側が最後に
 fn arrange(
     s: &System,
     placed: &[crate::defs::bom::BomRow],
     lay: &ReportLayout,
     mut made: Vec<Section>,
     analysis: Vec<Section>,
+    states: &States,
     notes: &mut Vec<String>,
 ) -> Vec<Section> {
     let mut out = Vec::new();
+    let mut states = Some(states);
     let mut take = |out: &mut Vec<Section>, id: &str| {
         if let Some(i) = made.iter().position(|x| x.id == id) {
             out.push(made.remove(i));
@@ -975,11 +997,23 @@ fn arrange(
                     take(&mut out, id);
                 }
             }
-            ReportItem::States => {
-                if !out.iter().any(|x: &Section| x.id == "states") {
-                    out.push(Section::new("states", tr("States")));
+            ReportItem::States => match states.take() {
+                Some(Ok((v, n))) => {
+                    notes.extend(n.iter().cloned());
+                    if v.len() > 1 {
+                        match states::items(v) {
+                            Ok(items) => {
+                                let mut sec = Section::new("states", tr("States"));
+                                sec.items = items;
+                                out.push(sec);
+                            }
+                            Err(e) => notes.push(format!("states: {e}")),
+                        }
+                    }
                 }
-            }
+                Some(Err(e)) => notes.push(format!("states: {e}")),
+                None => {}
+            },
             ReportItem::Layout { labels, dims } => {
                 let sel = crate::layout::NoteSel {
                     labels: *labels,

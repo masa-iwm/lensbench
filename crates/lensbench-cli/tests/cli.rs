@@ -495,6 +495,26 @@ fn report_writes_one_html() {
     let h = std::fs::read_to_string(&f).unwrap();
     assert_eq!(h.matches("<svg").count(), 1);
     assert!(h.contains("<td>custom</td>"));
+    assert!(!h.contains("id=\"states\""));
+    // 状態が 2 つ以上なら、Excel と同じ状態の節
+    let (ok, _, err) = run(&[
+        "report",
+        "examples/projects/P17_zoom_three_groups.json",
+        "--glass-dir",
+        "tests/glass",
+        "--state",
+        "mid",
+        "-o",
+        &f,
+        "--no-analyses",
+    ]);
+    assert!(ok, "{err}");
+    let h = std::fs::read_to_string(&f).unwrap();
+    assert!(h.contains("State: mid") && h.contains("<h2 id=\"states\">States</h2>"));
+    assert!(h.contains("<th>Item</th><th>wide</th><th>mid</th><th>tele</th>"));
+    let row = "<td>Surface 3 Thickness [mm]</td>";
+    let i = h.find(row).unwrap() + row.len();
+    assert!(!h[i..].starts_with("<td></td>"), "{}", &h[i..i + 80]);
     std::fs::remove_dir_all(&dir).unwrap();
 }
 

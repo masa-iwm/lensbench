@@ -1031,6 +1031,15 @@ fn report_writes_xlsx() {
         .read_to_string(&mut st)
         .unwrap();
     assert!(st.contains(">tele<") && st.contains("<v>45</v>"), "{st}");
+    // HTML の状態の節も同じ値
+    let hf = dir.join("s.html");
+    sv.call(
+        "report",
+        json!({ "file": hf.display().to_string(), "no_analyses": true }),
+    );
+    let h = std::fs::read_to_string(&hf).unwrap();
+    assert!(h.contains("<h2 id=\"states\">") && h.contains("<th>tele</th>"));
+    assert!(h.contains("<td>45</td>"), "{h}");
     // 並び（layout）: その順のシートだけ。analyses と一緒には書けない
     let lay = json!({"items": [{"kind": "surfaces"}, {"kind": "states"}]});
     sv.call(

@@ -137,16 +137,16 @@ pub fn report(sess: &Session, r: &ReportReq) -> Result<Value, RpcErr> {
         layout_notes: r.layout_notes.parse().map_err(RpcErr::params)?,
         state: crate::report::state_label(&c.sys, &c.spec, &at),
     };
+    // 状態ごとの系にも読み込んだ後の変更を当てる（当てられなければ注意、読めなければ状態の節を省いて注意）
+    let states = match crate::report::states_sel(&c.spec) {
+        Some(l) => super::layout::overlaid(&c.spec, &l, Some(&c)).map_err(|e| e.msg),
+        None => Ok((Vec::new(), Vec::new())),
+    };
     let (bytes, notes) = if crate::report::is_xlsx(&path) {
-        // 状態ごとの系にも読み込んだ後の変更を当てる（当てられなければ注意、読めなければ状態のシートを省いて注意）
-        let states = match crate::report::states_sel(&c.spec) {
-            Some(l) => super::layout::overlaid(&c.spec, &l, Some(&c)).map_err(|e| e.msg),
-            None => Ok((Vec::new(), Vec::new())),
-        };
-        let b = crate::report::xlsx(&c.sys, &placed, &o, states)?;
+        let b = crate::report::xlsx(&c.sys, &placed, &o, &states)?;
         (b.bytes, b.notes)
     } else {
-        let rep = crate::report::html(&c.sys, &placed, &o)?;
+        let rep = crate::report::html(&c.sys, &placed, &o, &states)?;
         (rep.html.into_bytes(), rep.notes)
     };
     lensbench_core::vfs::write(&path, &bytes)
