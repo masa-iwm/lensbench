@@ -197,7 +197,8 @@ pub(super) fn aperture_from_source(fs: &FileSource, p: &Value) -> Result<Value, 
 /// Σ t/n（主波長）が品のフランジバック（品に無ければマウントの規格の値）になるよう、マウントのすぐ後の空気を変える。
 /// 板があるとセンサの面までの機械の長さはその分 Σ t(1 − 1/n) だけ長い。`mount` が無ければセンサの位置を変えないよう、
 /// カメラの前の空気を足した板の分だけ縮める。カメラとマウントは最上位の並びのブロックだけ。
-/// 操作は最上位の並びの `replace_blocks`（id の無いカメラの前にも足せるように。消すブロックは無い）
+/// 操作は、外れる板の `remove_block`（状態の値など、板を指す所も外れる）と、最上位の並びの `replace_blocks`（id の無い
+/// カメラの前にも足せるように）
 pub(super) fn fit_camera(fs: &FileSource, p: &Value) -> Result<Value, RpcErr> {
     Ok(fit_camera_noted(fs, p)?.0)
 }
@@ -344,16 +345,7 @@ fn fit_camera_noted(fs: &FileSource, p: &Value) -> Result<(Value, Vec<String>), 
             "nothing to fit (give mount for the flange back, or window)",
         ));
     }
-    let removed: f64 = blocks[j0..j1]
-        .iter()
-        .map(|b| match b["source"]["surfaces"].as_array() {
-            Some(s) => s[..s.len().saturating_sub(1)]
-                .iter()
-                .filter_map(|x| x.get("t").and_then(Value::as_f64))
-                .sum(),
-            None => b.get("t").and_then(Value::as_f64).unwrap_or(0.0),
-        })
-        .sum();
+    let removed: f64 = blocks[j0..j1].iter().map(plate_length).sum();
     new.drain(j0..j1);
     if want_window {
         // 前の板を外した文書（足す板の名前が、並びの外のブロックとも重ならないか見る）
@@ -456,6 +448,52 @@ fn fit_camera_noted(fs: &FileSource, p: &Value) -> Result<(Value, Vec<String>), 
     } else {
         new
     };
+    // 外れる板（と、その後ろの空気）。ほかの所からの参照（状態の値など）も一緒に外す（remove_block）
+    let gone: Vec<String> = {
+        let left: Vec<String> = new.iter().filter_map(id_of).collect();
+        let ids = blocks[j0..j1].iter().filter_map(id_of);
+        ids.filter(|i| !left.contains(i)).collect()
+    };
+    let removes: Vec<Value> = (gone.iter())
+        .map(|i| json!({"op": "remove_block", "block": i}))
+        .collect();
+    // 外れる板の値を変えている状態と、その状態での板の長さの、基本との差（状態の値で前の空気を縮めていた分）
+    let mut state_removed = std::collections::BTreeMap::new();
+    for s in &proj.states {
+        let ids: Vec<&str> = (gone.iter().map(String::as_str))
+            .filter(|i| s.set.contains_key(*i))
+            .collect();
+        if ids.is_empty() {
+            continue;
+        }
+        notes.push(format!(
+            "state {}: its values for {} are removed with the plates",
+            s.name,
+            ids.join(", ")
+        ));
+        let q = proj.with_state(&s.name)?;
+        let list = q.exit_list(&end).map(Vec::as_slice).unwrap_or_default();
+        let mut d = 0.0;
+        for i in ids {
+            let len = |v: Option<Value>| v.as_ref().map_or(0.0, plate_length);
+            let own = list.iter().find(|b| b.id() == i);
+            let own = own.and_then(|b| serde_json::to_value(b).ok());
+            let base = blocks.iter().find(|b| id_of(b).as_deref() == Some(i));
+            d += len(own) - len(base.cloned());
+        }
+        if d.abs() > 1e-9 {
+            state_removed.insert(s.name.clone(), d);
+        }
+    }
+    // 板を足し引きした並び v のプロジェクト（外れる板への参照も外す）
+    let fitted_with = |v: &[Value]| -> Result<lensbench_project::Project, RpcErr> {
+        let ops: Vec<lensbench_project::doc_ops::DocOp> =
+            serde_json::from_value(Value::Array(removes.clone()))
+                .map_err(|e| RpcErr::app(e.to_string()))?;
+        let mut q = lensbench_project::doc_ops::apply(proj, &ops).map_err(RpcErr::app)?;
+        q.blocks = with_list(v)?.blocks;
+        Ok(q)
+    };
     // 最上位の i 番目のブロックの空気の厚さ
     let air = |i: usize, what: &str| -> Result<f64, RpcErr> {
         match blocks.get(i) {
@@ -464,6 +502,11 @@ fn fit_camera_noted(fs: &FileSource, p: &Value) -> Result<(Value, Vec<String>), 
             }
             _ => Err(RpcErr::app(format!("no air {what}"))),
         }
+    };
+    // 並び v のうち、外れる板でないブロック（外れる板に状態が当てる値は、合わせた後の長さを変えない）
+    let stay = |v: &[Value]| -> Vec<Value> {
+        let off = |b: &&Value| id_of(b).is_none_or(|i| !gone.contains(&i));
+        v.iter().filter(off).cloned().collect()
     };
     let mut flange = Value::Null;
     if let Some(m) = &mount {
@@ -492,7 +535,7 @@ fn fit_camera_noted(fs: &FileSource, p: &Value) -> Result<(Value, Vec<String>), 
         let with = if new == blocks {
             None
         } else {
-            let q = with_list(&new)?;
+            let q = fitted_with(&new)?;
             Some(
                 file.with_project(q)
                     .ok_or_else(|| RpcErr::app("fit_camera needs a project"))?,
@@ -525,7 +568,7 @@ fn fit_camera_noted(fs: &FileSource, p: &Value) -> Result<(Value, Vec<String>), 
             // マウントのブロック自身に当てる値（shift・on・off など）も長さを変えるので、id を見る
             let mut v = vec![json!({"id": m})];
             let _ = trailing_air(&blocks[mi], &mut v);
-            v.extend_from_slice(&blocks[mi + 1..=k]);
+            v.extend_from_slice(&stay(&blocks[mi + 1..=k]));
             v
         };
         // 状態がマウントからカメラまでのブロックを変えるなら、マウントの後の空気の厚さだけは状態の値も合わせる
@@ -586,10 +629,12 @@ fn fit_camera_noted(fs: &FileSource, p: &Value) -> Result<(Value, Vec<String>), 
         if let Some((n, air_id, t_state)) = state_air(
             &state,
             &state_set,
-            &blocks[j0 - 1..=k],
+            &stay(&blocks[j0 - 1..=k]),
             &blocks[j0 - 1],
             "the last air",
         )? {
+            // 状態が板の長さを変えていたなら、その長さの分で合わせる
+            let added = added - state_removed.remove(&n).unwrap_or(0.0);
             if t_state < added {
                 return Err(RpcErr::app(format!(
                     "the air before the camera in state {n} ({t_state} mm) is thinner than the window plates ({added} mm)"
@@ -597,6 +642,14 @@ fn fit_camera_noted(fs: &FileSource, p: &Value) -> Result<(Value, Vec<String>), 
             }
             state_owns = true;
             state_ops.push(json!({"op": "set_state", "state": n, "block": air_id, "fields": {"t": ((t_state - added) * 1e9).round() / 1e9}}));
+        }
+    }
+    if mount.is_none() {
+        for (n, d) in &state_removed {
+            notes.push(format!(
+                "state {n} gave the removed plates another length: the sensor moves by {:.4} mm in that state (check the air before the camera)",
+                -d
+            ));
         }
     }
     if let Some(n) = state.as_ref().filter(|_| !state_owns) {
@@ -607,8 +660,9 @@ fn fit_camera_noted(fs: &FileSource, p: &Value) -> Result<(Value, Vec<String>), 
     let mut ops = if new == blocks {
         Vec::new()
     } else {
-        let q = with_list(&new)?;
-        vec![json!({"op": "replace_blocks", "blocks": q.blocks})]
+        let mut ops = removes.clone();
+        ops.push(json!({"op": "replace_blocks", "blocks": with_list(&new)?.blocks}));
+        ops
     };
     ops.extend(state_ops);
     ops.push(mark_op(
@@ -1012,6 +1066,18 @@ fn other_state_notes(
             let n = &s.name;
             notes.push(format!("state {n} also sets the air {id} (not fitted)"));
         }
+    }
+}
+
+/// カメラの前の板か空気 b が系で占める長さ（玉の最後の面の厚さは系に入らないので数えない。長さごと外した板は 0）
+fn plate_length(b: &Value) -> f64 {
+    let t = |x: &Value| x.get("t").and_then(Value::as_f64).unwrap_or(0.0);
+    if b["on"] == false && b["off"] != "air" {
+        return 0.0;
+    }
+    match b["source"]["surfaces"].as_array() {
+        Some(s) => s[..s.len().saturating_sub(1)].iter().map(t).sum(),
+        None => t(b),
     }
 }
 

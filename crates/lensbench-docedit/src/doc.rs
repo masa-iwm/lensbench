@@ -16,7 +16,7 @@ use serde_json::{json, Value};
 use crate::doc_from::{zmx_doc, OpenErr};
 use crate::doc_open;
 use crate::doc_view::DocView;
-use crate::fig_edit::{fig_ops, new_id, FigEdit};
+use crate::fig_edit::{fig_ops_of, new_id, FigEdit};
 use crate::gui_view::GuiView;
 use crate::i18n::tr;
 use crate::sys_doc::SysDoc;
@@ -199,7 +199,7 @@ impl Doc {
                 out.locks.extend(lock.then(|| id.clone()));
                 out.added.get_or_insert(id);
             }
-            let ops = fig_ops(&d, self.state(), e)
+            let ops = fig_ops_of(&self.project, &d, self.state(), e)
                 .ok_or_else(|| tr("This value cannot be changed here").to_string())??;
             d = apply(&d, &ops)?;
             out.ops.extend(ops);

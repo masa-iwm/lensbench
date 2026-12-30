@@ -164,15 +164,50 @@ fn walk_front(blocks: &[Block], mut sum: f64) -> Front {
 
 /// プロジェクトの行（状態は当てない。状態ごとの値は [`Project::with_state`] を当ててから）
 pub fn rows(p: &Project) -> Vec<Row> {
-    walk(p).0.out
+    walk(p, p.path.as_deref().unwrap_or("")).0.out
 }
 
-/// 最上位の並びをたどる
-fn walk(p: &Project) -> (Walker, Flow) {
-    let letters: Vec<char> = p
-        .path
-        .as_deref()
-        .unwrap_or("")
+/// プロジェクトの経路の光が通る行の全部（[`rows`] と同じで、合流の先も。光束の折り返し（`turn`）があれば、最初に折り返す
+/// ブロックまで）。同じ行を 2 度通れば 2 度並ぶ
+pub fn light_rows(p: &Project) -> Vec<Row> {
+    let mut out = follow(p, p.path.as_deref().unwrap_or("")).0.out;
+    if let Some(t) = p.turn.first() {
+        // 取り込みの中の面は `取り込み/ブロック` で指す
+        let id = t.block.split('/').next().unwrap_or_default();
+        let mut hits = (0..out.len()).filter(|&k| out[k].id == id && out[k].on());
+        if let Some(k) = hits.nth(t.pass) {
+            out.truncate(k + 1);
+        }
+    }
+    out
+}
+
+/// [`light_paths`] が返す経路の数の上限
+const MAX_PATHS: usize = 1024;
+
+/// ブロックの並びでとれる経路（BS を通る順の T・R）の全部。分岐の無い BS だけの系・BS の無い系も含み、BS が無ければ空の
+/// 文字列 1 つ。輪（合流で同じ口へ戻る）は 1 周まで。面は作らない（[`crate::paths`] と違い、ファイル・カタログは要らない）
+pub fn light_paths(p: &Project) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut todo = vec![String::new()];
+    while let Some(q) = todo.pop() {
+        let w = follow(p, &q).0;
+        if w.ring {
+            continue;
+        }
+        if !w.short {
+            out.push(q);
+        } else if out.len() + todo.len() < MAX_PATHS {
+            todo.push(format!("{q}R"));
+            todo.push(format!("{q}T"));
+        }
+    }
+    out
+}
+
+/// 最上位の並びを、経路 path の文字でたどる
+fn walk(p: &Project, path: &str) -> (Walker, Flow) {
+    let letters: Vec<char> = path
         .chars()
         .map(|c| c.to_ascii_uppercase())
         .filter(|c| matches!(c, 'T' | 'R'))
@@ -185,6 +220,8 @@ fn walk(p: &Project) -> (Walker, Flow) {
         end: None,
         off: None,
         run: Vec::new(),
+        short: false,
+        ring: false,
     };
     let skip = usize::from(lead_stop(p));
     let mut passed = Vec::new();
@@ -245,7 +282,20 @@ pub fn exit(p: &Project) -> Exit {
     if !p.turn.is_empty() {
         return Exit::Unknown;
     }
-    let (mut w, mut flow) = walk(p);
+    follow(p, p.path.as_deref().unwrap_or("")).1
+}
+
+/// 最上位の並びから、合流の先も続けて、経路 path の光が終わるまでたどる。終わりは、光が並びの先へ進まない系のとき
+/// （[`exit`]）だけ意味がある
+fn follow(p: &Project, path: &str) -> (Walker, Exit) {
+    let (mut w, flow) = walk(p, path);
+    let e = follow_joins(p, &mut w, flow);
+    (w, e)
+}
+
+/// [`follow`] の、最上位の並びをたどった後
+fn follow_joins(p: &Project, w: &mut Walker, mut flow: Flow) -> Exit {
+    let mut joined = std::collections::BTreeSet::new();
     for _ in 0..MAX_JOINS {
         let (id, from) = match (w.end.take(), flow) {
             (Some(End::Port(node, port)), Flow::On) => {
@@ -260,6 +310,7 @@ pub fn exit(p: &Project) -> Exit {
             (None, Flow::Back) => return Exit::Back,
             _ => return Exit::Unknown,
         };
+        w.ring |= !joined.insert((id.clone(), from));
         let Some((mut node, Block::Splitter { spec, place, .. })) = find(&p.blocks, &id) else {
             return Exit::Unknown;
         };
@@ -386,6 +437,10 @@ struct Walker {
     off: Option<OffMode>,
     /// 直前の行（まだ無ければ並びの頭）からここまでの間隔の内訳
     run: Vec<GapPart>,
+    /// 経路の文字が足りず、既定の口へ進んだ
+    short: bool,
+    /// 合流で、前に入った口へまた入った（輪を 1 周した）
+    ring: bool,
 }
 
 /// 往路で通った分岐の無い BS（戻りにもう 1 度文字を使う）
@@ -434,9 +489,9 @@ impl Walker {
     }
 
     fn letter(&mut self, default_r: bool) -> char {
-        self.letters
-            .next()
-            .unwrap_or(if default_r { 'R' } else { 'T' })
+        let l = self.letters.next();
+        self.short |= l.is_none();
+        l.unwrap_or(if default_r { 'R' } else { 'T' })
     }
 
     fn push(&mut self, b: &Block, node: &[NodeStep], groups: &[String], port: Option<usize>) {

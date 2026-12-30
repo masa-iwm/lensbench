@@ -280,7 +280,7 @@ impl View {
         let mut q = w.v.on_path(w.p).into_owned();
         // 文書の操作にできない編集は、当てる側（`Core::apply_fig`）も断って文書を変えないので、ここでも飛ばす
         for e in edits {
-            if let Some(Ok(ops)) = lensbench_docedit::fig_edit::fig_ops(&q, w.state(), e) {
+            if let Some(Ok(ops)) = lensbench_docedit::fig_edit::fig_ops_of(w.p, &q, w.state(), e) {
                 if let Ok(x) = lensbench_project::doc_ops::apply(&q, &ops) {
                     q = x;
                 }

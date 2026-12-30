@@ -93,7 +93,8 @@ impl TestWin {
                 self.put(&ops)
             }
             FigAct::Edit(e) => {
-                let ops = lensbench_docedit::fig_edit::fig_ops(
+                let ops = lensbench_docedit::fig_edit::fig_ops_of(
+                    &self.p,
                     &self.v.on_path(&self.p),
                     self.state(),
                     &e,

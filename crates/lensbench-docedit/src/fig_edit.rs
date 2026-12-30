@@ -6,6 +6,7 @@ use lensbench_project::doc_ops::{apply, DocOp};
 use lensbench_project::rows::{self, Row};
 use lensbench_project::{Block, Project};
 use serde_json::Map;
+use std::collections::BTreeSet;
 
 use crate::doc_edit::{air_ops, nested, path_to, remove_elem_ops, swap_ops};
 use crate::doc_view::object_t;
@@ -13,6 +14,7 @@ use crate::elem::end_face::end_fields;
 use crate::elem::ElemKind;
 use crate::elem_doc::ElemDoc;
 use crate::gui_view::GuiView;
+use crate::i18n::{tr, trf};
 use crate::port_edit::{port_ops, PortEdit};
 use crate::selection::{after_elem, OBJECT_GAP};
 use crate::sys_doc::SysDoc;
@@ -175,8 +177,19 @@ enum At {
 }
 
 /// 編集 e を文書 p の操作にする（状態 state を選んでいればその状態の値）。行・要素が無いなど当てる先が無ければ
-/// None
+/// None。p は見ている経路の写しでない文書（写しなら [`fig_ops_of`]）
 pub fn fig_ops(
+    p: &Project,
+    state: Option<&str>,
+    e: &FigEdit,
+) -> Option<Result<Vec<DocOp>, String>> {
+    fig_ops_of(p, p, state, e)
+}
+
+/// 文書 doc を今の経路で見た写し p（[`crate::beam_doc::on_path`]。前の編集を当てた後でもよい）での [`fig_ops`]。写しは状態の
+/// 経路を持たないので、文書の光路の全部を見る編集（絞りを足す）は、経路を doc から読む
+pub fn fig_ops_of(
+    doc: &Project,
     p: &Project,
     state: Option<&str>,
     e: &FigEdit,
@@ -289,7 +302,7 @@ pub fn fig_ops(
             ElemKind::Stop => {
                 let pick = sized_stop(p, &rs, pick);
                 let ops = insert_ops(p, &rs, *at, &pick, *air, *split)?;
-                Some(ops.and_then(|ops| only_stop(p, &rs, ops)))
+                Some(ops.and_then(|ops| only_stop(doc, p, &new_id(p, &pick), ops)))
             }
             _ => insert_ops(p, &rs, *at, pick, *air, *split),
         },
@@ -500,18 +513,102 @@ fn sized_stop(p: &Project, rs: &[Row], pick: &Block) -> Block {
     new
 }
 
-/// 絞りを足す操作 ops の続きに、前からの絞りを外す: 系の絞りは 1 つなので、足した所へ移す（前の絞り・面の絞り・
-/// 並び rs の絞りの要素。外した要素の前後の間隔は足して残す）
-fn only_stop(p: &Project, rs: &[Row], mut ops: Vec<DocOp>) -> Result<Vec<DocOp>, String> {
-    let mut q = apply(p, &ops)?;
-    let mut more = crate::doc_edit::stop_ops(&q, None).unwrap_or_default();
-    if rows::lead_stop(&q) {
-        more.push(DocOp::SetLead { stop: None });
+/// 文書の光路 1 本と、通る絞り
+struct LightPath {
+    /// 利用者に見せる名前（状態・光束の名前、基本、名前の無い光路は経路の文字）
+    name: String,
+    /// 通る要素の id
+    ids: BTreeSet<String>,
+    stops: BTreeSet<StopAt>,
+}
+
+/// 絞りの場所
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+enum StopAt {
+    /// 要素 id の面
+    Face(String),
+    /// 前の絞り
+    Lead,
+    /// 絞りの要素 id
+    Elem(String),
+}
+
+impl LightPath {
+    /// 経路・状態を当てたプロジェクト p の光路
+    fn new(name: String, p: &Project) -> LightPath {
+        let rows = rows::light_rows(p);
+        let on = || rows.iter().filter(|r| r.on() && !r.id.is_empty());
+        let mut stops: BTreeSet<StopAt> = on()
+            .filter_map(|r| match &r.block {
+                Block::Stop { .. } => Some(StopAt::Elem(r.id.clone())),
+                b => (b.faces()?.stop).map(|_| StopAt::Face(r.id.clone())),
+            })
+            .collect();
+        if rows::lead_stop(p) {
+            stops.insert(StopAt::Lead);
+        }
+        LightPath {
+            name,
+            ids: on().map(|r| r.id.clone()).collect(),
+            stops,
+        }
     }
-    q = apply(&q, &more)?;
-    ops.extend(more);
-    for id in stop_rows(rs) {
-        let more = remove_elem_ops(&q, id).ok_or("no stop")??;
+}
+
+/// ブロックの並びが p の文書の光路: 文書 doc の基本・状態・光束の経路と、そのどれも通らない要素を通る経路（片方の腕しか
+/// 経路に書いていない干渉計のもう片方の腕など。何も置いていない口へ抜けるだけの経路は、使っていないとみて入れない）
+fn light_paths(doc: &Project, p: &Project) -> Vec<LightPath> {
+    let mut base = p.clone();
+    base.path.clone_from(&doc.path);
+    let mut out = vec![LightPath::new(tr("Base").to_string(), &base)];
+    let beams = doc.beams.iter().map(|b| b.name.as_str());
+    for n in doc.state_names().into_iter().chain(beams) {
+        // 経路は文書から、ほかの値は編集した並びから
+        if let (Ok(from), Ok(mut q)) = (doc.with_state(n), p.with_state(n)) {
+            q.path = from.path;
+            out.push(LightPath::new(n.to_string(), &q));
+        }
+    }
+    let named: BTreeSet<String> = out.iter().flat_map(|l| l.ids.iter().cloned()).collect();
+    for path in rows::light_paths(p) {
+        base.path = Some(path.clone());
+        let l = LightPath::new(path, &base);
+        if !l.ids.is_subset(&named) {
+            out.push(l);
+        }
+    }
+    out
+}
+
+/// 絞り id を足す操作 ops（見ている写し p に当てる）の続きに、前からの絞りを外す: 光路の絞りは 1 つなので、足した絞りを通る
+/// 光路の、ほかの絞り（面の絞り・前の絞り・絞りの要素）を外す。外した要素の前後の間隔は足して残す。足した絞りを通らない
+/// 光路（文書 doc のほかの腕）の絞りが無くなるときは、理由を出して断る
+fn only_stop(
+    doc: &Project,
+    p: &Project,
+    id: &str,
+    mut ops: Vec<DocOp>,
+) -> Result<Vec<DocOp>, String> {
+    let mut q = apply(p, &ops)?;
+    let (through, others): (Vec<_>, Vec<_>) =
+        (light_paths(doc, &q).into_iter()).partition(|l| l.ids.contains(id));
+    let mut old: BTreeSet<StopAt> = through.into_iter().flat_map(|l| l.stops).collect();
+    old.remove(&StopAt::Elem(id.to_string()));
+    if let Some(l) = (others.iter()).find(|l| !l.stops.is_empty() && l.stops.is_subset(&old)) {
+        return Err(trf(
+            "A stop here would leave the light path {} without a stop. Put it where every light path passes, such as before the beam splitter",
+            &[&l.name],
+        ));
+    }
+    for s in old {
+        let more = match s {
+            StopAt::Face(block) => vec![DocOp::SetBlock {
+                block,
+                fields: Map::from_iter([("stop".to_string(), serde_json::Value::Null)]),
+            }],
+            StopAt::Lead => vec![DocOp::SetLead { stop: None }],
+            StopAt::Elem(id) => remove_elem_ops(&q, &id).ok_or("no stop")??,
+        };
         q = apply(&q, &more)?;
         ops.extend(more);
     }

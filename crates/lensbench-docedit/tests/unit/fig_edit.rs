@@ -4,7 +4,7 @@
 use super::expect::{chain, docs, outcome, pick, Expect};
 use lensbench_docedit::elem::prelude::*;
 use lensbench_docedit::elem::{Block, ElemKind};
-use lensbench_docedit::fig_edit::{drag_from_doc, fig_ops, FigEdit};
+use lensbench_docedit::fig_edit::{drag_from_doc, fig_ops, fig_ops_of, FigEdit};
 use lensbench_project::doc_ops::apply;
 use lensbench_project::Project;
 
@@ -211,6 +211,161 @@ fn an_added_stop_takes_the_place_of_the_old_one() {
     assert_eq!(stops(&q).len(), 1);
     let on = |b: &Block| b.faces().is_some_and(|f| f.stop.is_some());
     assert!(!q.blocks.iter().any(on), "{:?}", q.blocks);
+}
+
+/// 絞りを p の要素 at の前に足した文書（view は見ている状態か光束）。足せない所は理由
+fn with_stop(p: &Project, view: Option<&str>, at: usize) -> Result<Project, String> {
+    let (state, beam) = match view {
+        Some(n) if p.beam(n).is_some() => (p.beam(n).unwrap().state.as_deref(), view),
+        n => (n, None),
+    };
+    let e = FigEdit::Insert {
+        at,
+        pick: Box::new(Block::new(ElemKind::Stop)),
+        air: 2.0,
+        split: true,
+        lock: false,
+    };
+    let on = lensbench_docedit::beam_doc::on_path(p, state, beam);
+    apply(p, &fig_ops_of(p, &on, state, &e).unwrap()?)
+}
+
+/// 文書を見る所（基本・状態・光束）
+fn views(p: &Project) -> Vec<Option<&str>> {
+    let names = p.states.iter().map(|s| s.name.as_str());
+    let beams = p.beams.iter().map(|b| b.name.as_str());
+    let named = names.chain(beams).map(Some);
+    std::iter::once(None).chain(named).collect()
+}
+
+/// 見本と BS の照合の系の全部の位置に、全部の状態・光束を見ながら絞りを足しても、足す前に組めた光路は、どれも絞り 1 個の
+/// ままか、足す前に断る（直す前は、見ていない光路の絞りが 0 個か 2 個になった）
+#[test]
+fn an_added_stop_keeps_one_stop_on_every_light_path() {
+    let root = super::expect::root();
+    let glass = [root.join("tests/glass")];
+    let env = lensbench_project::Env::in_dir(&root.join("examples/projects"), &glass, None);
+    // 名前のある光路（基本・状態・光束）と、とれる経路の全部のうち、絞りの数の誤りがあるもの
+    let bad = |p: &Project| -> Vec<String> {
+        let mut out = Vec::new();
+        let mut see = |name: String, q: &Project| {
+            let e = lensbench_project::expand(q, &env, &Default::default()).err();
+            if e.is_some_and(|e| e.to_string().contains("stops (exactly")) {
+                out.push(name);
+            }
+        };
+        for v in views(p) {
+            match v {
+                Some(n) => see(n.to_string(), &p.with_state(n).unwrap()),
+                None => see("base".into(), p),
+            }
+        }
+        for path in lensbench_project::rows::light_paths(p) {
+            let mut q = p.clone();
+            q.path = Some(path.clone());
+            see(path, &q);
+        }
+        out
+    };
+    let (mut put, mut refused, mut loose) = (0, 0, Vec::new());
+    for (f, p) in docs(
+        &["examples/projects", "tests/splitter"],
+        &["crates/lensbench-docedit/tests/data/bs_in_group.json"],
+    ) {
+        let was = bad(&p);
+        for v in views(&p) {
+            let (st, bm) = match v {
+                Some(n) if p.beam(n).is_some() => (None, v),
+                n => (n, None),
+            };
+            let on = lensbench_docedit::beam_doc::on_path(&p, st, bm).into_owned();
+            for at in 0..=lensbench_project::rows::rows(&on).len() {
+                match with_stop(&p, v, at) {
+                    Err(e) => {
+                        assert!(e.contains("without a stop"), "{f} {v:?} {at}: {e}");
+                        refused += 1;
+                    }
+                    Ok(q) => {
+                        put += 1;
+                        let new: Vec<_> =
+                            (bad(&q).into_iter()).filter(|x| !was.contains(x)).collect();
+                        if !new.is_empty() {
+                            loose.push(format!("{f} {v:?} {at}: {new:?}"));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(put > 100 && refused > 20, "{put} {refused}");
+    // 合流の BS の後に足すと、光束の腕は 2 本とも足した絞りを通る。文書のどの光路でもなく、何も置いていない口へ抜ける経路
+    // （TR・RT）は数えない
+    let after = |f: &str, at: usize| {
+        [None, Some("arm T")].map(|v| format!("{f} {v:?} {at}: {:?}", ["TR", "RT"]))
+    };
+    let unused = [
+        after("P20_mach_zehnder", 3),
+        after("P21_dispersion_balance", 4),
+    ]
+    .concat();
+    assert_eq!(loose, unused);
+}
+
+/// 腕ごとに絞りのある干渉計（P26）では、片方の腕に足すとその腕の絞りだけが、共通部に足すと両方の腕の絞りが入れ替わる。
+/// 絞りが共通部にある干渉計（P16・P20・P21）の片方の腕には、もう片方の腕の名前を出して断り、共通部には足せる
+#[test]
+fn a_stop_in_one_arm_leaves_the_other_arm_alone() {
+    let of = |f: &str| {
+        let (_, p) = (docs(&["examples/projects"], &[]).into_iter())
+            .find(|(n, _)| n.starts_with(f))
+            .unwrap();
+        p
+    };
+    let stops = |p: &Project| -> Vec<String> {
+        let ids = |v: Option<&str>| {
+            let q = v.map_or_else(|| p.clone(), |n| p.with_state(n).unwrap());
+            let rows = lensbench_project::rows::light_rows(&q);
+            let stop = |r: &&lensbench_project::rows::Row| matches!(r.block, Block::Stop { .. });
+            let ids: Vec<String> = rows.iter().filter(stop).map(|r| r.id.clone()).collect();
+            ids.join(",")
+        };
+        views(p).into_iter().map(ids).collect()
+    };
+    let p = of("P26");
+    let (test, reference) = (Some("test arm"), Some("reference arm"));
+    assert_eq!(stops(&p), ["STOP_TEST", "STOP_TEST", "STOP_REF"]);
+    let q = with_stop(&p, test, 2).unwrap();
+    assert_eq!(stops(&q), ["STO1", "STO1", "STOP_REF"]);
+    let q = with_stop(&p, reference, 2).unwrap();
+    assert_eq!(stops(&q), ["STOP_TEST", "STOP_TEST", "STO1"]);
+    for v in [None, test, reference] {
+        let q = with_stop(&p, v, 0).unwrap();
+        assert_eq!(stops(&q), ["STO1"; 3], "{v:?}");
+    }
+    for (f, a, b) in [
+        ("P16", "test arm", "reference arm"),
+        ("P20", "arm T", "arm R"),
+        ("P21", "arm T", "arm R"),
+    ] {
+        let p = of(f);
+        for (v, other) in [(a, b), (b, a)] {
+            let e = with_stop(&p, Some(v), 1).unwrap_err();
+            // 基本の経路は 1 本目の腕
+            let name = if other == a { "Base" } else { other };
+            assert!(
+                e.contains(&format!("light path {name} without")),
+                "{f}: {e}"
+            );
+            let q = with_stop(&p, Some(v), 0).unwrap();
+            assert_eq!(stops(&q), vec!["STO1"; views(&p).len()], "{f} {v}");
+        }
+        // 経路に書いていない腕も、要素があれば数える
+        let mut p = p;
+        p.states.clear();
+        p.beams.clear();
+        let e = with_stop(&p, None, 1).unwrap_err();
+        assert!(e.contains("without a stop"), "{f}: {e}");
+    }
 }
 
 /// カタログの品の id は型番から付け、id に使えない `/`・`:` は `-` に、前後の空白は外す（足した文書が読める）

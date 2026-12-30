@@ -820,6 +820,80 @@ fn fit_camera_takes_a_group_mount_and_the_base_values() {
     assert_eq!(b[3]["t"].as_f64(), Some(17.526), "{b:?}");
 }
 
+/// 状態が値を変えている板を外すと、状態の値も一緒に外して知らせる（直す前は「state: no block cam_cover」で断った）。
+/// 状態を読み込んでいてもいなくても、マウントがあってもなくても組める。状態で板の厚さが違えば、その分も合わせる
+#[test]
+fn fit_camera_takes_off_plates_a_state_changes() {
+    let sv = Session::new();
+    let open_s = |p: &Value, state: Value| {
+        call(
+            &sv,
+            "doc_set",
+            json!({"project": p, "state": state, "lens_catalogs": [path("examples/lenses/LBD")],
+                   "glass_dirs": [path("tests/glass")]}),
+        )
+    };
+    let mut p = camera_project();
+    p["blocks"][3]["id"] = json!("gap");
+    open_s(&p, Value::Null);
+    let v = call(&sv, "fit_camera", json!({}));
+    call(&sv, "doc_edit", json!({"ops": v["ops"]}));
+    let with_plate = call(&sv, "doc_get", json!({}))["project"].clone();
+    let source = |t: f64| {
+        json!({"surfaces": [
+        {"t": t, "medium": "N-BK7"}, {}]})
+    };
+    // 状態の値、状態 s でのカメラまでの長さの、基本との差（マウントなし。外す前の状態のセンサの位置を保てば差は同じ）
+    let same = json!({"cam_cover": {"decenter": [0.1, 0]}});
+    let thick = json!({"cam_cover": {"source": source(1.5)}});
+    let thick_gap = json!({"cam_cover": {"source": source(1.5)}, "gap": {"t": 40}});
+    for (set, moves) in [(&same, false), (&thick, true), (&thick_gap, true)] {
+        for state in [Value::Null, json!("s")] {
+            for mount in [Value::Null, json!("L")] {
+                let what = format!("{set} {state} {mount}");
+                let mut p = with_plate.clone();
+                p["states"] = json!([{"name": "s", "set": set}]);
+                open_s(&p, state.clone());
+                let v = call(&sv, "fit_camera", json!({"mount": mount, "window": false}));
+                let notes = v["notes"].to_string();
+                assert!(
+                    notes.contains("state s: its values for cam_cover are removed"),
+                    "{what}: {v}"
+                );
+                call(&sv, "doc_edit", json!({"ops": v["ops"]}));
+                let d = call(&sv, "doc_get", json!({}))["project"].clone();
+                let b = d["blocks"].as_array().unwrap();
+                assert!(b.iter().all(|b| b["id"] != "cam_cover"), "{what}: {d}");
+                let own = &d["states"][0]["set"];
+                assert!(own.get("cam_cover").is_none(), "{what}: {d}");
+                let base = if mount.is_null() { 50.0 } else { 17.526 };
+                assert_eq!(b[3]["t"].as_f64(), Some(base), "{what}");
+                // 状態の空気は、読み込んだ状態だけ合わせる（板の厚さは状態の 1.5 mm）
+                let fitted = !state.is_null();
+                if let Some(g) = set.get("gap") {
+                    let want = match (fitted, mount.is_null()) {
+                        (true, true) => 41.5,
+                        (true, false) => 17.526,
+                        _ => g["t"].as_f64().unwrap(),
+                    };
+                    let t = own["gap"]["t"].as_f64().unwrap();
+                    assert!((t - want).abs() < 1e-9, "{what}: {t}");
+                }
+                // 状態のセンサが動くときは知らせる
+                let kept = fitted && set.get("gap").is_some();
+                assert_eq!(
+                    notes.contains("the sensor moves by -1.0000 mm in that state"),
+                    moves && mount.is_null() && !kept,
+                    "{what}: {notes}"
+                );
+                // 状態の系が組める
+                open_s(&d, json!("s"));
+                call(&sv, "system", json!({}));
+            }
+        }
+    }
+}
+
 /// 状態がマウントの後の空気の厚さを変えるなら、基本と状態の両方の値でフランジバックに合わせる（直す前は基本の空気
 /// だけを変え、状態の系では合わなかった）。マウントからカメラまでのほかの値を変える状態は誤り
 #[test]

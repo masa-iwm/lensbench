@@ -392,7 +392,7 @@ impl Core {
     /// 図・キーの編集を当てる: 文書の操作で、ロックは見え方で
     pub(super) fn apply_fig(&mut self, a: crate::combo::FigAct) {
         use lensbench_docedit::elem::Block;
-        use lensbench_docedit::fig_edit::{fig_ops, new_id, FigEdit};
+        use lensbench_docedit::fig_edit::{fig_ops_of, new_id, FigEdit};
         let cant = || tr("This value cannot be changed here").to_string();
         // 動きの位置が決めている群の移動は、文書を変えても効かない
         if let crate::combo::FigAct::Bar(lensbench_docedit::bar_edit::BarEdit::GroupShift {
@@ -475,7 +475,7 @@ impl Core {
                 };
                 let v = self.d.doc.gui_view().locking(&locks);
                 // 当てる先が無い（行が無い・間隔の無い所）編集は断る
-                let r = fig_ops(&v.on_path(&t), st.as_deref(), &e)
+                let r = fig_ops_of(&t, &v.on_path(&t), st.as_deref(), &e)
                     .ok_or_else(cant)
                     .and_then(|ops| ops.and_then(|ops| self.apply_doc_view(&ops, v)));
                 if let (Ok(()), Some(id)) = (&r, sel) {
