@@ -229,7 +229,10 @@ fn identity_pickups_keep_the_system() {
         }
     }
     let next = std::sync::atomic::AtomicUsize::new(0);
-    let work = || {
+    // ここから先はファイルが変わらないので、調べたことを覚えて使い回す（同じカタログ・ガラスを数十万回も調べる。
+    // Windows では調べるのが重く、この試験だけで 2 分を超えていた）
+    let files = lensbench_core::vfs::Snapshot::of_current();
+    let sweep_all = || {
         let env = Env {
             step_files: None,
             base: dir.clone(),
@@ -249,6 +252,7 @@ fn identity_pickups_keep_the_system() {
         }
         (n, bad)
     };
+    let work = || lensbench_core::vfs::with(files.clone(), sweep_all);
     let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(8));
     let done: Vec<_> = std::thread::scope(|s| {
         let all: Vec<_> = (0..threads).map(|_| s.spawn(work)).collect();

@@ -14,3 +14,12 @@ failure-output = "immediate-final"
 [[profile.ci.overrides]]
 filter = 'binary(it) & package(lensbench-cli) & test(/^(serve_ipc|serve|cad_step)::/)'
 retries = 1
+
+# 1 本で長くかかる試験を先に始める（名前の順だと最後に残り、終わりの約 2 分をほかの CPU が待つ）。遅い順は CI のログの
+# PASS の秒数で見る（1 分を超える試験を足したら、ここにも足す）
+[[profile.ci.overrides]]
+filter = '''
+(package(lensbench-gui) & test(/::turn_rows::(plain_rows_take_the_value_or_refuse|turned_beam_rows_take_the_value_or_refuse)$/))
+| (package(lensbench-project) & test(/^pickup_identity::identity_pickups_keep_the_system$/))
+'''
+priority = 100
