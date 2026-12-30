@@ -4,7 +4,7 @@
 
 use crate::common::root;
 use lensbench_core::param::{Kind, Param};
-use lensbench_core::surface::SurfType;
+use lensbench_core::surface::{Aperture, SurfType};
 use lensbench_core::system::{Aiming, ApertureKind, FieldSel, RecSel};
 use lensbench_core::System;
 use lensbench_formats::zmx::{self, LoadOptions};
@@ -403,4 +403,210 @@ fn repeated_fields_do_not_wait_for_themselves() {
     });
     rx.recv_timeout(std::time::Duration::from_secs(120))
         .expect("ray_heights waits for itself");
+}
+
+/// 面 j を半径 r の固定の浮動開口にする
+fn stop_down(s: &mut System, j: usize, r: f64) {
+    s.edit(|p| {
+        let d = &mut p.surfaces[j];
+        (d.semi_auto, d.semi, d.ap) = (false, r, Aperture::Floating { semi: r });
+        Ok(())
+    })
+    .unwrap();
+}
+
+/// 固定の開口で切れた光線は、切れた面より後ろの面で数えない（回帰。前は全部の光線を数え、像面の半径が通る光線の何倍にもなった）
+#[test]
+fn rays_cut_by_a_fixed_aperture_do_not_count_behind_it() {
+    // 球面収差の大きい単レンズ。縁の光線ほど像面の遠くに当たる
+    let open = small(
+        12.0,
+        &[0.0, 8.0],
+        &[
+            (0.0, 6.0, 1.0),
+            (12.0, 5.0, 1.6),
+            (-40.0, 6.0, 1.0),
+            (0.0, 9.0, 1.0),
+        ],
+    );
+    let ring = |min: f64, max: f64| Aperture::Circular {
+        min,
+        max,
+        dx: 0.0,
+        dy: 0.0,
+        hdx: 0.0,
+        hdy: 0.0,
+    };
+    let with = |j: usize, ap: Aperture| {
+        let mut s = open.clone();
+        s.edit(|p| {
+            p.surfaces[j].ap = ap;
+            Ok(())
+        })
+        .unwrap();
+        s
+    };
+    let mut float = open.clone();
+    stop_down(&mut float, 2, 4.0);
+    // 前後の開口で、通る範囲の角が瞳の途中に来る
+    let mut two = float.clone();
+    stop_down(&mut two, 3, 3.2);
+    let rect = Aperture::Rect {
+        hx: 2.0,
+        hy: 4.5,
+        dx: 0.0,
+        dy: 0.5,
+    };
+    // 角が瞳の中の、線の間の向きに来る
+    let square = Aperture::Rect {
+        hx: 2.2,
+        hy: 3.3,
+        dx: 0.0,
+        dy: 0.0,
+    };
+    let obsc = Aperture::Obsc {
+        min: 3.0,
+        max: 20.0,
+        dx: 0.0,
+        dy: 0.0,
+    };
+    for (name, s) in [
+        ("float", &float),
+        ("two", &two),
+        ("circle", &with(2, ring(0.0, 4.0))),
+        ("ring", &with(2, ring(1.0, 3.0))),
+        ("rect", &with(3, rect)),
+        ("square", &with(2, square)),
+        ("obsc", &with(2, obsc)),
+    ] {
+        // 瞳の全面の光線の、切れる面までの高さの最大
+        let n = 100;
+        let (px, py): (Vec<f64>, Vec<f64>) = (0..(2 * n + 1) * (n + 1))
+            .map(|k| (f64::from(k / (2 * n + 1)), f64::from(k % (2 * n + 1) - n)))
+            .map(|(x, y)| (x / f64::from(n), y / f64::from(n)))
+            .filter(|(x, y)| x.hypot(*y) <= 1.0)
+            .unzip();
+        let (mut h, mut cut) = (vec![0.0f64; s.surfaces.len()], 0);
+        for i in 0..s.fields.len() {
+            let t = s
+                .try_trace(FieldSel::Index(i), &px, &py, None, None, RecSel::All)
+                .unwrap();
+            assert!(t.rays.iter().all(|r| r.status.is_ok()), "{name}");
+            cut += t.rays.iter().filter(|r| r.vig != 0).count();
+            for r in &t.rec {
+                for (q, ray) in r.xyz.iter().zip(&t.rays) {
+                    if ray.vig == 0 || r.surf <= ray.vig {
+                        h[r.surf] = h[r.surf].max(q[0].hypot(q[1]));
+                    }
+                }
+            }
+        }
+        assert!(cut > 0, "{name}: 切れる光線が無い");
+        for (j, &h) in h.iter().enumerate().skip(1) {
+            let d = &s.surfaces[j];
+            // 大きい側は、比べる光線の刻み（瞳座標 0.01）の分
+            assert!(
+                !d.semi_auto || (d.semi >= h * 0.997 && d.semi <= h * 1.03),
+                "{name} 面 {j}: {}、光線 {h}",
+                d.semi
+            );
+        }
+        let image = s.surfaces.len() - 1;
+        if ["float", "two", "circle"].contains(&name) {
+            assert!(s.surfaces[image].semi < open.surfaces[image].semi * 0.95);
+        }
+        // 開口より手前の面は変わらない
+        assert!((s.surfaces[1].semi - open.surfaces[1].semi).abs() < 1e-12);
+    }
+}
+
+/// 固定の開口の例外: 光線が切れない開口・自動の半直径の面・浮動開口でけらない設定では値が変わらない。全部の光線が切れる視野は
+/// 瞳の中心の光線を数え、全部の視野が切れれば開口が無いときの値にする
+#[test]
+fn fixed_apertures_that_do_not_decide_the_size() {
+    let surfs = [
+        (0.0, 6.0, 1.0),
+        (30.0, 5.0, 1.6),
+        (-60.0, 20.0, 1.0),
+        (0.0, 9.0, 1.0),
+    ];
+    let open = small(8.0, &[0.0, 32.0], &surfs);
+    let semis = |s: &System| s.surfaces.iter().map(|d| d.semi).collect::<Vec<_>>();
+    let mut wide = open.clone();
+    stop_down(&mut wide, 2, 50.0);
+    let mut auto = open.clone();
+    auto.edit(|p| {
+        p.surfaces[2].ap = Aperture::Floating { semi: 1.0 };
+        Ok(())
+    })
+    .unwrap();
+    let mut off = open.clone();
+    stop_down(&mut off, 2, 2.0);
+    off.edit(|p| {
+        p.floating_clip = false;
+        Ok(())
+    })
+    .unwrap();
+    for (name, s) in [("wide", &wide), ("auto", &auto), ("off", &off)] {
+        let (a, b) = (semis(&open), semis(s));
+        assert_eq!(a[3..], b[3..], "{name}");
+    }
+    // 自動の半直径を元にするピックアップで決まる半直径の面でも切らない
+    let mut pick = open.clone();
+    stop_down(&mut pick, 2, 1.0);
+    pick.edit(|p| {
+        p.pickups = vec![lensbench_core::pickup::Pickup::new(
+            2,
+            1,
+            Kind::Semi,
+            1.0,
+            0.0,
+        )];
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(semis(&pick)[3..], semis(&open)[3..], "pick");
+    // 外の視野が全部切れる: 像面は瞳の中心の光線の高さ
+    let mut dark = open.clone();
+    stop_down(&mut dark, 3, 0.3);
+    let t = dark
+        .try_trace(FieldSel::Index(1), &[0.0], &[0.0], None, None, RecSel::All)
+        .unwrap();
+    let last = t.rec.last().unwrap();
+    assert_eq!((t.rays[0].vig, last.surf), (3, 5));
+    let y = last.xyz[0][1].abs();
+    assert!(
+        (dark.surfaces[5].semi - y).abs() < 1e-9 * y,
+        "{y}: {:?}",
+        semis(&dark)
+    );
+    assert!(dark.surfaces[5].semi < open.surfaces[5].semi * 0.97);
+    // 全部の視野が切れる
+    let mut none = small(8.0, &[32.0], &surfs);
+    let before = semis(&none);
+    stop_down(&mut none, 3, 0.3);
+    assert_eq!(semis(&none)[4..], before[4..], "none");
+}
+
+/// 固定の開口の外に出て、同じ面で全反射もする光線は、開口で切れた光線として手前の面で数える（回帰。止まる光線とみて隣ごと除いた）
+#[test]
+fn a_ray_outside_the_aperture_is_cut_even_if_it_reflects_there() {
+    let mut s = small(
+        12.0,
+        &[0.0, 5.0],
+        &[
+            (0.0, 2.0, 1.0),
+            (0.0, 6.0, 1.6),
+            (-8.0, 10.0, 1.0),
+            (0.0, 5.0, 1.0),
+        ],
+    );
+    let full = 6.0 + 2.0 * 5f64.to_radians().tan();
+    assert!(s.surfaces[2].semi < full * 0.99);
+    stop_down(&mut s, 3, 3.0);
+    assert!(
+        (s.surfaces[2].semi - full).abs() < 1e-9,
+        "{} {full}",
+        s.surfaces[2].semi
+    );
 }

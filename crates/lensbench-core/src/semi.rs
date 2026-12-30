@@ -10,10 +10,18 @@
 //! 光束の大きさを表さない（高次の非球面が大きく外れた先に当たることもある）。境の前後は刻みを 1/9 にして見る。
 //! 数える光線の無い視野（波長ごと）は像面まで届く光線を全部数え、像面まで届く光線が 1 本もない面は、その面まで届いた
 //! 光線の高さにする。
-//! 物体面は有限なら物点の高さ。ケラレ係数をかけた瞳で追い、開口ではけらない（けられても追跡を続ける）。
+//! 物体面は有限なら物点の高さ。ケラレ係数をかけた瞳で追う。
+//!
+//! 固定の開口（円・矩形・楕円・遮蔽・スパイダーと、半直径を固定した面の浮動開口）で切れた光線は、切れた面までは数え、それより
+//! 後ろの面では数えない。縁のすぐ内側の光線は実際に通るので、[`MARGIN`] は使わない。
+//! - 通る光線の範囲の縁は瞳の途中にもあるので、切れる光線のある視野では途中の向きの光線も見て、縁の前後の刻みを 1/1024 まで細かくする
+//! - 矩形・偏心した開口と回転対称でない系では、開口の角を通る光線も探す
+//! - 全部の光線が切れる視野は、切れた面より後ろの面で、瞳の中心（届かなければ一番近い所）の光線だけを数える（像面がその視野を
+//!   含むように）。どの視野の光線も届かない面は、開口が無いときの高さにする
+//! - 自動の半直径の面の浮動開口（これから決める値）と、機構部品ではけらない
 //!
 //! OpticStudio の自動（Fast Semi-Diameters がオン）は瞳の縁の 2 本か 8 本だけを見る（光線が止まるときは、像面まで届くまで
-//! 瞳座標を 0.05 ずつ内へ下げ、途中の光線の高さも数える）。縁の光線が一番外を通る系では同じ値になる
+//! 瞳座標を 0.05 ずつ内へ下げ、途中の光線の高さも数える）。開口で切れる光線も数える。縁の光線が一番外を通る系では同じ値になる
 
 use crate::surface::{Aperture, SurfType};
 use crate::system::{Batch, FieldSel};
@@ -23,35 +31,115 @@ use crate::System;
 /// 途中で止まる光線から、瞳座標でこの距離以内の光線は数えない（OpticStudio が縁の光線を内へ下げる刻みと同じ）
 const MARGIN: f64 = 0.05;
 
+/// 固定の開口の縁を探す回数（1 回で刻みを 1/4 にする）
+const CLIP_ROUNDS: usize = 5;
+
 /// 1 つの視野・波長で追った光線
-#[derive(Default)]
+#[derive(Default, Clone)]
 struct Beam {
     /// 瞳座標
     q: Vec<[f64; 2]>,
     status: Vec<RayStatus>,
+    /// 固定の開口で最初に切れた面（0 は切れない）
+    vig: Vec<usize>,
     /// 光線ごとの、物点と（無視しない）面の高さ。1 本に 1 + 面の数
     h: Vec<f64>,
 }
 
 impl Beam {
-    /// 数える光線の番号と、像面まで届いたか。届く光線は、止まる光線から離れた光線だけ（1 本も無ければ全部）
-    fn counted(&self) -> Vec<(usize, bool)> {
-        let all = || self.q.iter().zip(&self.status).enumerate();
-        let stopped: Vec<[f64; 2]> = all()
-            .filter(|(_, (_, s))| !s.is_ok())
-            .map(|(_, (q, _))| *q)
-            .collect();
-        let clear = |q: &[f64; 2]| {
+    /// 固定の開口で光線が切れる一番手前の面
+    fn first_cut(&self) -> Option<usize> {
+        self.vig.iter().copied().filter(|&v| v != 0).min()
+    }
+
+    /// 面 js のそれぞれで、数える光線のうち一番外を通るものの番号と高さ。surf は高さの並びの面の番号
+    fn tops(&self, surf: &[usize], js: &[usize]) -> Vec<Option<(usize, f64)>> {
+        let rays = self.counted(true);
+        (js.iter())
+            .map(|&j| {
+                let m = surf.partition_point(|&k| k < j);
+                (rays.iter())
+                    .filter(|&&(_, end, ok)| ok && j <= end)
+                    .map(|&(k, ..)| (k, self.h[k * (surf.len() + 1) + m + 1]))
+                    .filter(|(_, h)| h.is_finite())
+                    .reduce(|a, b| if b.1 > a.1 { b } else { a })
+            })
+            .collect()
+    }
+
+    /// 開口で切れる前に、途中で止まったか
+    fn stopped(&self, k: usize) -> bool {
+        self.vig[k] == 0 && !self.status[k].is_ok()
+    }
+
+    /// 光線 k が進む最後の面: 切れた面、止まった面（エイミングの失敗は 0）、像面まで届けば最大の番号
+    fn end(&self, k: usize) -> usize {
+        match (self.vig[k], self.status[k]) {
+            (0, RayStatus::Ok) => usize::MAX,
+            (0, RayStatus::AimFailed { .. }) => 0,
+            (0, RayStatus::Missed { surf } | RayStatus::Tir { surf }) => surf,
+            (v, _) => v,
+        }
+    }
+
+    /// 光線 a と b の間に、固定の開口の縁があるか（先に終わるほうが開口で切れていて、もう一方だけが届く面に自動の半直径の
+    /// 面（auto、番号順）がある）
+    fn edge(&self, a: usize, b: usize, auto: &[usize]) -> bool {
+        let (ea, eb) = (self.end(a), self.end(b));
+        let (first, a, b) = if ea < eb { (a, ea, eb) } else { (b, eb, ea) };
+        let next = auto.get(auto.partition_point(|&j| j <= a));
+        self.vig[first] != 0 && next.is_some_and(|&j| j <= b)
+    }
+
+    /// 固定の開口で切れる光線があり、像面まで通る光線が 1 本も無い視野の、開口が無ければ像面まで届く光線のうち瞳の中心に一番近いもの
+    fn dark_center(&self) -> Option<usize> {
+        if self.lit() || self.vig.iter().all(|&v| v == 0) {
+            return None;
+        }
+        let r = |k: &usize| self.q[*k][0].hypot(self.q[*k][1]);
+        (0..self.q.len())
+            .filter(|&k| self.status[k].is_ok())
+            .min_by(|a, b| r(a).total_cmp(&r(b)))
+    }
+
+    /// 像面まで通る光線があるか
+    fn lit(&self) -> bool {
+        (0..self.q.len()).any(|k| self.end(k) == usize::MAX)
+    }
+
+    /// 数える光線の番号・数える最後の面・止まらずにそこまで届いたか。届く光線は、止まる光線から離れた光線だけ
+    /// （そこまで届く離れた光線が 1 本も無ければ全部）。clip が偽なら固定の開口を無いものとする
+    fn counted(&self, clip: bool) -> Vec<(usize, usize, bool)> {
+        let end = |k: usize| match self.status[k] {
+            _ if clip => self.end(k),
+            s if s.is_ok() => usize::MAX,
+            _ => 0,
+        };
+        let stops = |k: usize| {
+            if clip {
+                self.stopped(k)
+            } else {
+                !self.status[k].is_ok()
+            }
+        };
+        let all = || 0..self.q.len();
+        let stopped: Vec<[f64; 2]> = all().filter(|&k| stops(k)).map(|k| self.q[k]).collect();
+        let clear = |k: usize| {
+            let q = self.q[k];
             stopped
                 .iter()
                 .all(|b| (q[0] - b[0]).hypot(q[1] - b[1]) > MARGIN)
         };
-        let any = all().any(|(_, (q, s))| s.is_ok() && clear(q));
+        let far = all()
+            .filter(|&k| !stops(k) && clear(k))
+            .map(end)
+            .max()
+            .unwrap_or(0);
         all()
             // 解けていない光線は数えない
-            .filter(|(_, (_, s))| !matches!(s, RayStatus::AimFailed { .. }))
-            .filter(|(_, (q, s))| !s.is_ok() || !any || clear(q))
-            .map(|(k, (_, s))| (k, s.is_ok()))
+            .filter(|&k| !matches!(self.status[k], RayStatus::AimFailed { .. }))
+            .filter(|&k| stops(k) || end(k) > far || clear(k))
+            .map(|k| (k, if stops(k) { usize::MAX } else { end(k) }, !stops(k)))
             .collect()
     }
 }
@@ -72,9 +160,82 @@ impl Heights {
     }
 }
 
+/// 瞳座標の点を追って足す関数
+type Run<'a> = dyn Fn(&mut Beam, Vec<[f64; 2]>) + 'a;
+
+/// 光線の組 pairs のうち、間に固定の開口の縁があるものを [`CLIP_ROUNDS`] 回細かくする
+fn refine(beam: &mut Beam, mut pairs: Vec<(usize, usize)>, auto: &[usize], run: &Run) {
+    for _ in 0..CLIP_ROUNDS {
+        pairs.retain(|&(a, b)| beam.edge(a, b, auto));
+        if pairs.is_empty() {
+            return;
+        }
+        let at = beam.q.len();
+        let q = (pairs.iter())
+            .flat_map(|&(a, b)| {
+                let (a, b) = (beam.q[a], beam.q[b]);
+                (1..4).map(move |m| {
+                    let f = f64::from(m) / 4.0;
+                    [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]
+                })
+            })
+            .collect();
+        run(beam, q);
+        pairs = (pairs.iter().enumerate())
+            .flat_map(|(k, &(a, b))| {
+                let p = move |m: usize| match m {
+                    0 => a,
+                    4 => b,
+                    _ => at + 3 * k + m - 1,
+                };
+                (0..4).map(move |m| (p(m), p(m + 1)))
+            })
+            .collect();
+    }
+}
+
+/// 開口の角（矩形の角、傾いた面の開口が重なる所）を通る光線を足す。角は線の間に来るので、面ごとに一番外を通る光線の
+/// まわりの円の上の点と、円と開口の縁の交点を、円を半分にしながら追う。surf は（無視しない）面の番号、js はそのうち見る面
+fn climb(beam: &mut Beam, surf: &[usize], js: &[usize], run: &Run) {
+    const DIRS: usize = 16;
+    let mut step = 0.2;
+    for _ in 0..8 {
+        let mut top: Vec<usize> = (beam.tops(surf, js).into_iter().flatten())
+            .map(|(k, _)| k)
+            .collect();
+        top.sort_unstable();
+        top.dedup();
+        let at = beam.q.len();
+        let q = (top.iter())
+            .flat_map(|&k| {
+                let c = beam.q[k];
+                (0..DIRS).map(move |m| {
+                    let (s, co) = (std::f64::consts::TAU * m as f64 / DIRS as f64).sin_cos();
+                    let q = [c[0] + step * co, c[1] + step * s];
+                    // 瞳の外に出たら縁の上へ
+                    let r = q[0].hypot(q[1]).max(1.0);
+                    q.map(|v| v / r)
+                })
+            })
+            .collect();
+        run(beam, q);
+        // 円の上の、開口の縁との交点（縁に沿って進む）
+        let pairs = (0..top.len() * DIRS).map(|m| {
+            let next = if m % DIRS == DIRS - 1 {
+                m + 1 - DIRS
+            } else {
+                m + 1
+            };
+            (at + m, at + next)
+        });
+        refine(beam, pairs.collect(), js, run);
+        step *= 0.5;
+    }
+}
+
 impl System {
     /// 面ごとの、全視野・全波長の光線が通る高さ（面の局所座標の √(x²+y²)）の最大（数える光線は[モジュール](self)の説明）。
-    /// 物体面は有限なら物点の高さ、無限遠なら 0。どの光線も届かない面は None
+    /// 物体面は有限なら物点の高さ、無限遠なら 0。どの光線も届かない面は None。固定の開口で切れた光線は、切れた面より後ろで数えない
     pub fn ray_heights(&self) -> Vec<Option<f64>> {
         // 瞳は視野の向きの直径と縁の片側だけ見てよいか。symmetric() と違い、回転対称な Odd Asphere の面は対称とみて、円筒・トロイダルの面
         // （近軸は YZ 面で求めるので symmetric() は true）は x の向きの高さも見る。面の誤差のある系は全面を見る
@@ -97,27 +258,52 @@ impl System {
             .filter(|&j| !self.surfaces[j].ignore)
             .collect();
         let infinite = self.infinite();
-        let one = |&(i, w): &(usize, usize)| {
-            let mut beam = Beam::default();
-            // 追えない視野は空のまま
-            let run = |beam: &mut Beam, q: Vec<[f64; 2]>| {
+        let open = self.open_semis();
+        let auto: Vec<usize> = (surf.iter().copied())
+            .filter(|&j| self.surfaces[j].semi_auto)
+            .collect();
+        // 固定の開口も回転対称か
+        let round = surf.iter().all(|&j| match self.surfaces[j].ap {
+            Aperture::None | Aperture::Floating { .. } => true,
+            Aperture::Circular {
+                dx, dy, hdx, hdy, ..
+            } => [dx, dy, hdx, hdy] == [0.0; 4],
+            Aperture::Obsc { dx, dy, .. } => [dx, dy] == [0.0; 2],
+            _ => false,
+        });
+        // 光線を追って足す。追えない視野は空のまま
+        let add = |(i, w): (usize, usize)| {
+            let open = &open;
+            move |beam: &mut Beam, q: Vec<[f64; 2]>| {
                 let (px, py): (Vec<f64>, Vec<f64>) = q.iter().map(|q| (q[0], q[1])).unzip();
-                let r = self.trace_heights(FieldSel::Index(i), &px, &py, w, |_, st, h0, v| {
-                    beam.status.push(st);
-                    beam.h.push(h0);
-                    beam.h.extend(v);
-                });
+                let r = self.trace_heights(
+                    FieldSel::Index(i),
+                    &px,
+                    &py,
+                    w,
+                    open,
+                    |_, st, vig, h0, v| {
+                        beam.status.push(st);
+                        beam.vig.push(vig);
+                        beam.h.push(h0);
+                        beam.h.extend(v);
+                    },
+                );
                 if r.is_ok() {
                     beam.q.extend(q);
                 }
-            };
+            }
+        };
+        let one = |&(i, w): &(usize, usize)| {
+            let mut beam = Beam::default();
+            let run = add((i, w));
             let lines = self.semi_lines(i, sym);
             let n = lines[0].1.len();
             run(&mut beam, lines.iter().flat_map(|l| l.1.clone()).collect());
             // 光線が止まり始める所と、その隣の届く側（MARGIN だけ離れた光線が入る）は、刻みの 1/9 まで細かく見直す
             let mut fine = Vec::new();
             for b in (1..beam.q.len()).filter(|b| b % n != 0) {
-                let (inner, outer) = (beam.status[b - 1].is_ok(), beam.status[b].is_ok());
+                let (inner, outer) = (!beam.stopped(b - 1), !beam.stopped(b));
                 if inner == outer {
                     continue;
                 }
@@ -139,30 +325,130 @@ impl System {
             if !fine.is_empty() {
                 run(&mut beam, fine);
             }
+            // 切れる光線の後ろに自動の半直径の面があるときだけ
+            if beam
+                .first_cut()
+                .is_some_and(|c| auto.iter().any(|&j| j > c))
+            {
+                self.find_clip_edges(&mut beam, &lines, round, &auto, &run);
+            }
             beam
         };
-        let beams = crate::par::map(&jobs, one);
-        // 像面まで届いた光線と、途中で止まった光線
-        let [mut good, mut stopped] = [(); 2].map(|()| Heights::new(self));
-        for b in &beams {
-            for (k, ok) in b.counted() {
-                let v = &b.h[k * (surf.len() + 1)..][..surf.len() + 1];
-                let g = if ok { &mut good } else { &mut stopped };
-                if !infinite {
-                    g.up(0, v[0]);
-                }
-                for (&j, &v) in surf.iter().zip(&v[1..]) {
-                    g.up(j, v);
+        let mut beams = crate::par::map(&jobs, one);
+        if !(sym && round) && beams.iter().any(|b| b.first_cut().is_some()) {
+            // 開口の角を探すのは、面ごとに、一番外を通る視野とその 0.9 倍までの視野の、一番外を通る波長だけ
+            let nw = self.wavelengths.len();
+            let mut todo = vec![Vec::new(); beams.len()];
+            let tops: Vec<Vec<Option<(usize, f64)>>> =
+                beams.iter().map(|b| b.tops(&surf, &surf)).collect();
+            for (m, &j) in surf.iter().enumerate().filter(|(_, j)| auto.contains(j)) {
+                let h = |b: usize| tops[b][m].map_or(0.0, |(_, h)| h);
+                let max = (0..beams.len()).map(h).fold(0.0, f64::max);
+                for f in (0..beams.len()).step_by(nw) {
+                    let b = (f..f + nw).fold(f, |a, b| if h(b) > h(a) { b } else { a });
+                    if h(b) >= 0.9 * max && beams[b].first_cut().is_some_and(|c| c < j) {
+                        todo[b].push(j);
+                    }
                 }
             }
+            let climbs: Vec<usize> = (0..beams.len()).filter(|&b| !todo[b].is_empty()).collect();
+            let done = crate::par::map(&climbs, |&b| {
+                let mut beam = beams[b].clone();
+                climb(&mut beam, &surf, &todo[b], &add(jobs[b]));
+                beam
+            });
+            for (b, beam) in climbs.into_iter().zip(done) {
+                beams[b] = beam;
+            }
         }
-        let mut h: Vec<Option<f64>> = (good.0.into_iter().zip(stopped.0))
-            .map(|(g, s)| g.or(s))
-            .collect();
+        // 像面か切れる面まで届いた光線と、途中で止まった光線
+        let lit = beams.iter().any(Beam::lit);
+        let sum = |clip: bool| {
+            let [mut good, mut stopped] = [(); 2].map(|()| Heights::new(self));
+            for b in &beams {
+                let center = b.dark_center().filter(|_| clip && lit);
+                let center = center.map(|k| (k, usize::MAX, true));
+                for (k, end, ok) in b.counted(clip).into_iter().chain(center) {
+                    let v = &b.h[k * (surf.len() + 1)..][..surf.len() + 1];
+                    let g = if ok { &mut good } else { &mut stopped };
+                    if !infinite {
+                        g.up(0, v[0]);
+                    }
+                    for (&j, &v) in surf.iter().zip(&v[1..]).filter(|(&j, _)| j <= end) {
+                        g.up(j, v);
+                    }
+                }
+            }
+            (good.0, stopped.0)
+        };
+        let (mut h, mut stopped) = sum(true);
+        // どの視野の光線も手前で切れて届かない面は、開口が無いときの高さ
+        if h.contains(&None) && beams.iter().any(|b| b.vig.iter().any(|&v| v != 0)) {
+            let (g, s) = sum(false);
+            h.iter_mut().zip(g).for_each(|(h, g)| *h = h.or(g));
+            stopped = s;
+        }
+        h.iter_mut().zip(stopped).for_each(|(h, s)| *h = h.or(s));
         if self.infinite() {
             h[0] = Some(0.0);
         }
         h
+    }
+
+    /// 半径がこれから決まる面（面の番号ごと）: 自動の半直径と、それを元にするピックアップで決まる半直径。浮動開口があってもけらない
+    fn open_semis(&self) -> Vec<bool> {
+        use crate::param::Kind::Semi;
+        let mut open: Vec<bool> = self.surfaces.iter().map(|d| d.semi_auto).collect();
+        // ピックアップの鎖をたどる（1 回で 1 段以上進む）
+        for _ in 0..self.pickups.len() {
+            for p in &self.pickups {
+                if p.what == Semi && p.source() == Semi && open.get(p.src) == Some(&true) {
+                    open[p.dst] = true;
+                }
+            }
+        }
+        open
+    }
+
+    /// 固定の開口で切れる光線のある視野で、開口の縁のすぐ内側の光線を足す。通る範囲の縁は瞳の途中にもあるので、直径と縁だけを
+    /// 見る視野では途中の向きの線も足す
+    fn find_clip_edges(
+        &self,
+        beam: &mut Beam,
+        lines: &[([f64; 2], Vec<[f64; 2]>)],
+        round: bool,
+        auto: &[usize],
+        run: &Run,
+    ) {
+        let n = lines[0].1.len();
+        // 瞳の中心（線の手前の点）
+        let c = beam.q.len();
+        run(beam, vec![[0.0; 2]]);
+        let mut at: Vec<(usize, usize)> = (0..lines.len()).map(|l| (c, l * n)).collect();
+        let mut pairs = Vec::new();
+        if lines.len() == 3 {
+            // 縁の片側の線の両端は、直径の両端
+            at[2].0 = n - 1;
+            pairs.push((3 * n - 1, 2 * n - 1));
+        }
+        // 途中の向き（全面の線のほかに）。開口も回転対称なら軸外の視野の 45° おきで、もう片側は左右対称。ほかは 22.5° おきの全部の向き
+        let extra = match (lines.len(), round) {
+            (3, true) => vec![2, 4, 6],
+            (1 | 3, false) => (1..16).collect(),
+            _ => Vec::new(),
+        };
+        for k in extra {
+            let (s, co) = (std::f64::consts::FRAC_PI_8 * f64::from(k)).sin_cos();
+            at.push((c, beam.q.len()));
+            let v = lines[0].1.iter();
+            let v = v.map(|q| [q[0] * co + q[1] * s, q[1] * co - q[0] * s]);
+            run(beam, v.collect());
+        }
+        for (c, b) in at {
+            pairs.push((c, b));
+            pairs.extend((b + 1..b + n).map(|b| (b - 1, b)));
+        }
+        refine(beam, pairs, auto, run);
     }
 
     /// 自動の半直径を求める光線（視野 i）。線ごとの、手前の点（並べない）と並べる点で、点の数はどの線も同じ。

@@ -397,7 +397,11 @@ pub(super) fn run<V: ColdLanes, const N: usize, const AVX2: bool>(
         // 開口
         let clip = match d.ap {
             Aperture::None => None,
-            Aperture::Floating { .. } if !plan.floating_clip => None,
+            Aperture::Floating { .. }
+                if !plan.floating_clip || plan.float_open.get(j) == Some(&true) =>
+            {
+                None
+            }
             a => Some(a),
         };
         if let Some(a) = clip {

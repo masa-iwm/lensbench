@@ -891,15 +891,18 @@ impl System {
     }
 
     /// 視野の光線を瞳座標で追い、面を通る高さ（局所座標の √(x²+y²)）だけを光線ごとに f へ渡す（自動の半直径用）。
-    /// f の引数は光線の番号・止まった理由・物点の高さ・無視しない面の順の高さ（届かない面は NaN）。
-    /// 値は [`Self::try_trace`] の記録と同じで、方向・光路長・大域の座標の記録と開口の判定を省く分だけ速い
+    /// f の引数は光線の番号・止まった理由・開口で最初にけられた面（0 はけられていない。けられても追跡は続く）・物点の高さ・
+    /// 無視しない面の順の高さ（届かない面は NaN）。float_open（面の番号ごと）が真の面の浮動開口と、
+    /// 機構部品ではけらない。
+    /// 高さは [`Self::try_trace`] の記録と同じで、方向・光路長・大域の座標の記録を省く分だけ速い
     pub(crate) fn trace_heights(
         &self,
         field: FieldSel,
         px: &[f64],
         py: &[f64],
         w: usize,
-        mut f: impl FnMut(usize, RayStatus, f64, &mut dyn Iterator<Item = f64>),
+        float_open: &[bool],
+        mut f: impl FnMut(usize, RayStatus, usize, f64, &mut dyn Iterator<Item = f64>),
     ) -> Result<()> {
         const L: usize = batch::L;
         /// 面 × 組の中の光線の高さ
@@ -922,7 +925,9 @@ impl System {
         };
         let (starts, fail) = self.launch_starts(&l, w);
         let st = self.stop();
-        let plan = batch::Plan::new(self, self.frames(), w, self.image(), false).without_opl();
+        let plan = batch::Plan::new(self, self.frames(), w, self.image(), self.floating_clip)
+            .without_opl()
+            .without_floating_at(float_open);
         let ns = self.surfaces[1..].iter().filter(|d| !d.ignore).count();
         let mut h = vec![[f64::NAN; L]; ns];
         let n = starts.len();
@@ -948,6 +953,7 @@ impl System {
                 f(
                     b + l,
                     status,
+                    r.vig,
                     p[l][0].hypot(p[l][1]),
                     &mut h.iter().map(|x| x[l]),
                 );

@@ -185,6 +185,8 @@ pub struct Plan<'a> {
     n_first: f64,
     /// Floating 開口でけるか（開口は追跡のたびに面から読む。自動の半直径は changed() なしで変わる）
     floating_clip: bool,
+    /// Floating 開口でけらない面（面の番号ごと。空なら無い。[`Plan::without_floating_at`]）
+    float_open: Vec<bool>,
     steps: Arc<[Step]>,
     /// 異常光の道を進む板がある（光線ごとの板の状態を持つ）
     ext_any: bool,
@@ -387,6 +389,7 @@ impl<'a> Plan<'a> {
             lam: sys.wavelengths[w],
             n_first: sys.index_before(1, w),
             floating_clip,
+            float_open: Vec::new(),
             ext_any: steps.iter().any(|s| s.ext != ExtStep::None),
             steps,
             fres_ref: Vec::new(),
@@ -469,6 +472,12 @@ impl<'a> Plan<'a> {
     /// 光路長を使わない追跡（位置・方向だけ）: Fresnel の面の光路長の積分を省く。光路長の値は使えない
     pub(crate) fn without_opl(mut self) -> Self {
         self.opl = false;
+        self
+    }
+
+    /// open（面の番号ごと）が真の面の Floating 開口ではけらない（自動の半直径を求める追跡で、これから決める半径の面）
+    pub(crate) fn without_floating_at(mut self, open: &[bool]) -> Self {
+        self.float_open = open.to_vec();
         self
     }
 
