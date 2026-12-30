@@ -11,6 +11,12 @@ fn flow_perf_probe_writes_the_report() {
     let mut d = Drive::new("perf", a);
     let t0 = Instant::now();
     while !out.exists() {
+        // 窓の無い運転では、計測の入力（raw_input_hook）は手で渡す
+        let mut raw = egui::RawInput::default();
+        if let Some(p) = &mut d.h.state_mut().perf {
+            p.input(&mut raw);
+        }
+        raw.events.into_iter().for_each(|e| d.h.event(e));
         d.h.run_steps(1);
         assert!(
             t0.elapsed() < Duration::from_secs(60),
@@ -50,6 +56,18 @@ fn flow_perf_probe_writes_the_report() {
             .all(|(u, a)| u.as_f64() > Some(0.0) && u.as_f64() <= a.as_f64()),
         "{v}"
     );
+    // 図の要素を引いている間: 文書が動き、図が追い、カードも更新される
+    let p = &v["pull"];
+    let num = |k: &str| p[k].as_u64().unwrap();
+    assert!(num("changes") > 0 && num("cards") > 0, "{p}");
+    assert!((1..=num("changes")).contains(&num("figures")), "{p}");
+    assert!(p["follow_ms"]["med"].as_f64() > Some(0.0), "{p}");
+    assert!(p["seconds"].as_f64() >= Some(4.0), "{p}");
+    assert_eq!(v["edit"]["frames"]["n"].as_u64().unwrap(), {
+        let f = v["edit"]["settled_frames"].as_array().unwrap();
+        // 値を変えたフレームは、結果を待つフレームの数に入らない
+        f.iter().map(|n| n.as_u64().unwrap() + 1).sum::<u64>()
+    });
     // 解析ごとの計算の時間
     let ana = v["analysis"].as_array().unwrap();
     assert_eq!(ana.len() as u64, v["analyses"].as_u64().unwrap(), "{v}");

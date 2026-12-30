@@ -120,10 +120,9 @@ impl Core {
         // 待たずに回るので、文書の変更が場に届いてから頼む（先に回ると前の系の答えが残る）
         let rev = self.d.doc.rev;
         // 場の系がまだ今の文書でない（組み直しを待つ・読み込み中）
-        let behind =
-            self.busy_core() || self.d.load_stale || !self.d.loc.built_combo.same(&self.d.doc);
+        let behind = self.busy_core() || self.d.load_stale || !self.d.is_built();
         let w = &mut self.d.p.sys_tables.waves;
-        if self.d.doc.truth_ref().fitted.is_empty() {
+        if self.d.core.doc.truth_ref().fitted.is_empty() {
             w.check = None;
             w.check_rev = None;
         } else if w.check_rev != Some(rev) && !behind {
@@ -138,7 +137,7 @@ impl Core {
         if !self.d.p.sys_tables.waves.wants() || self.busy_core() || self.d.load_stale {
             return;
         }
-        if !self.d.loc.built_combo.same(&self.d.doc) {
+        if !self.d.is_built() {
             if !std::mem::replace(&mut self.d.p.sys_tables.waves.rebuilt, true) {
                 return self.build_doc();
             }
@@ -247,10 +246,10 @@ impl Core {
         sd.front_inside = self.d.doc.view().inside_gap(crate::combo::STOP_GAP);
         let before = sd.clone();
         let cats = &self.folders.agf;
-        let (sys, doc) = (&self.d.sys, &self.d.doc);
+        let (sys, doc) = (&self.d.core.sys, &self.d.core.doc);
         let faces = || super::lens_data_ui::sys_faces(sys, doc);
         let tables = &mut self.d.p.sys_tables;
-        let info = self.d.sys.info.as_ref();
+        let info = self.d.core.sys.info.as_ref();
         tables.waves.defocus = info.and_then(lensbench_gui_model::key_numbers::defocus);
         tables.field_kind.by = info
             .map(lensbench_gui_model::sys_fields::KindValues::of)

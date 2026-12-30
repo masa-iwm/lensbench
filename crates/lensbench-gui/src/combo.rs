@@ -196,8 +196,7 @@ impl DropPart {
 }
 
 impl View {
-    /// 要素 k の図の上の真ん中（試験の筋書きがポインタで押す）
-    #[cfg(test)]
+    /// 要素 k の図の上の真ん中（速さの計測と試験の筋書きがポインタで押す）
     pub(crate) fn mid(&self, k: usize) -> Option<Pos2> {
         self.mids.get(k).copied().flatten()
     }

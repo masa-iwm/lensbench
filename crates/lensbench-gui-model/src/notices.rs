@@ -3,8 +3,38 @@
 //! 結果の注意・同梱のカタログのガラス・計算したケラレ）で、同じ形の行にそろえる
 
 use lensbench_gui_base::i18n::{n_, tr, trf};
-use lensbench_project::notices::{Notice, Target};
+use lensbench_project::notices::{Notice, NoticesView, Target};
+use serde::Deserialize as _;
 use serde_json::Value;
+
+/// serve の `notices` の写し
+#[derive(Default)]
+pub struct NoticeCopy {
+    /// 頼んだときの文書の版と系の世代
+    pub asked: Option<(u64, u64)>,
+    /// 返事を待っている
+    pub waiting: bool,
+    pub list: Vec<Notice>,
+}
+
+impl NoticeCopy {
+    /// 系が変わって捨てた: 次の画面で頼み直す
+    pub fn skipped(&mut self) {
+        self.asked = None;
+        self.waiting = false;
+    }
+
+    /// 返事（誤りなら None。前の系の注意を残さない）。下の行にも出す新しい誤りを返す（[`new_macro_errors`]）
+    pub fn took(&mut self, v: Option<&Value>) -> Option<String> {
+        self.waiting = false;
+        let now = v
+            .and_then(|v| NoticesView::deserialize(v).ok())
+            .map(|v| v.notices)
+            .unwrap_or_default();
+        let before = std::mem::replace(&mut self.list, now);
+        new_macro_errors(&before, &self.list)
+    }
+}
 
 /// 行が指す物
 #[derive(Debug, Clone, PartialEq)]

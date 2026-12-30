@@ -52,7 +52,7 @@ impl Core {
             && self.reruns(Rerun::System, id, cfg)
             && (self.setting()
                 || self.busy_core()
-                || !self.d.loc.built_combo.same(&self.d.doc)
+                || !self.d.is_built()
                 || (self.d.results.get(&id)).is_some_and(|r| r.sys_gen != self.d.sys_gen))
             && !self.coarsens(id, cfg)
     }
@@ -133,7 +133,7 @@ impl App {
         }
         let asked = std::mem::take(&mut self.c.d.run_after);
         // 組めなかった: カードは「今は組めない」と断る
-        if self.c.behind() {
+        if self.c.d.behind() {
             return;
         }
         let gen = self.c.d.sys_gen;

@@ -9,39 +9,10 @@
 use super::*;
 use lensbench_docedit::selection::Pick;
 use lensbench_gui_model::notices::{
-    clipping, copy_text, counts_text, head_text, new_macro_errors, At, Clip, Found, Row, NO_ITEM,
+    clipping, copy_text, counts_text, head_text, At, Clip, Found, Row, NO_ITEM,
 };
 use lensbench_gui_model::status::tells;
-use lensbench_project::notices::{Notice, NoticesView, Target};
-
-/// `notices` の写し
-#[derive(Default)]
-pub(super) struct Notices {
-    /// 頼んだときの文書の版と系の世代
-    asked: Option<(u64, u64)>,
-    /// 返事を待っている
-    waiting: bool,
-    pub(super) list: Vec<Notice>,
-}
-
-impl Notices {
-    /// 系が変わって捨てた: 次の画面で頼み直す
-    pub(super) fn skipped(&mut self) {
-        self.asked = None;
-        self.waiting = false;
-    }
-
-    /// 返事（誤りなら None。前の系の注意を残さない）。下の行にも出す新しい誤りを返す（[`new_macro_errors`]）
-    pub(super) fn took(&mut self, v: Option<&Value>) -> Option<String> {
-        self.waiting = false;
-        let now = v
-            .and_then(|v| NoticesView::deserialize(v).ok())
-            .map(|v| v.notices)
-            .unwrap_or_default();
-        let before = std::mem::replace(&mut self.list, now);
-        new_macro_errors(&before, &self.list)
-    }
-}
+use lensbench_project::notices::Target;
 
 impl Core {
     /// 注意の集め直しのほかに待っている物の数（結果が出そろったか・下の行の「計算中」。集め直しは結果に関わらない）
@@ -57,7 +28,7 @@ impl Core {
         }
         let key = (self.d.doc.rev, self.d.sys_gen);
         // 場の系がまだ今の文書でない（組み直しを待つ・読み込み中）
-        let behind = self.d.load_stale || !self.d.loc.built_combo.same(&self.d.doc);
+        let behind = self.d.load_stale || !self.d.is_built();
         if self.d.sys.notices.asked == Some(key)
             || behind
             || self.d.rerun.is_some()

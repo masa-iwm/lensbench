@@ -51,7 +51,7 @@ fn glass_field_and_list_work_across_windows() {
     let c = &mut set.state_mut().c;
     let mut loaded = c.d.sys.summary.clone().unwrap();
     loaded["file"] = json!("copy.json");
-    c.d.sys.loaded = super::super::sys_copy::Loading::Other;
+    c.d.sys.loaded = lensbench_gui_model::doc_core::Loading::Other;
     c.on_loaded(loaded);
     draw(&mut set);
     let view = ViewCopy::of(&set.state().c);

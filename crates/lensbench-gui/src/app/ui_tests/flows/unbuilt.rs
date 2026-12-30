@@ -134,7 +134,7 @@ fn flow_lens_data_unbuildable_value_is_taken_back() {
         "{s}"
     );
     assert!(d.app().c.d.missing_glass.is_none());
-    assert!(d.app().c.rows_current());
+    assert!(d.app().c.d.rows_current());
     d.act(Act::Edit {
         j,
         col: Col::R,
@@ -167,7 +167,7 @@ fn flow_lens_data_says_why_it_is_held() {
     d.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
     d.settle();
     d.settle_rest();
-    assert!(d.app().c.d.doc.is_at(&was) && d.app().c.rows_current());
+    assert!(d.app().c.d.doc.is_at(&was) && d.app().c.d.rows_current());
 }
 
 /// 表に行を足して（Insert・Alt+Insert）、増えた行の材料に打つ → 普通のガラスは玉に、MIRROR はミラーになり、ほかの面は

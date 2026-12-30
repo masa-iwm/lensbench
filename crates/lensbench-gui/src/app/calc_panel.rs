@@ -186,7 +186,7 @@ impl Core {
         let pd = &mut self.d.popup_doc;
         pd.sent.retain(|id, _| ids.contains(id));
         pd.flat_only.retain(|id| ids.contains(id));
-        if ids.is_empty() || self.d.loc.file.is_none() {
+        if ids.is_empty() || self.d.core.loc.file.is_none() {
             return;
         }
         let gen = self.d.sys_gen;
@@ -264,7 +264,7 @@ impl Core {
         self.d.popup_doc.failed = false;
         self.d.popup_doc.since = self.d.worker.gen();
         self.drop_queued();
-        self.d.sys.loading = sys_copy::Loading::Other;
+        self.d.sys.loading = doc_core::Loading::Other;
         self.call(Tag::Load, Call::Load(l));
     }
 }
@@ -315,7 +315,13 @@ impl App {
                     let c = &mut self.c;
                     if v["combo"].is_object() {
                         // 届いた組合せは本の窓の文書の写し: 写しに当て、文書ごと置き換える
-                        if !c.d.popup_doc.copies.recv.combo(&mut c.d.doc, &v["combo"]) {
+                        if !c
+                            .d
+                            .popup_doc
+                            .copies
+                            .recv
+                            .combo(&mut c.d.core.doc, &v["combo"])
+                        {
                             recopy = true;
                         }
                     }

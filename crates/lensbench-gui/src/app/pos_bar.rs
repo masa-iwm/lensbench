@@ -63,8 +63,8 @@ impl Core {
     /// 動き name を位置 at に
     pub(super) fn put_motion(&mut self, name: &str, at: position::At) {
         let d = &mut self.d;
-        let state = d.doc.gui_view().shown();
-        d.pos.at.put(d.doc.truth_ref(), state, name, at);
+        let state = d.core.doc.gui_view().shown();
+        d.pos.at.put(d.core.doc.truth_ref(), state, name, at);
     }
 
     /// 動き name を今の位置から再生する（now は画面の時刻 [s]）・再生を止める
@@ -124,7 +124,7 @@ impl Core {
     pub(super) fn pos_loaded(&mut self, v: &Value, same: bool) {
         let follower = self.d.popup_doc.copies.follower;
         let d = &mut self.d;
-        let why = d.pos.at.loaded(v, d.doc.truth_ref(), same, follower);
+        let why = d.pos.at.loaded(v, d.core.doc.truth_ref(), same, follower);
         d.pos.ends.stale();
         if !same {
             d.pos.play = None;
@@ -151,7 +151,7 @@ impl Core {
             || self.busy_core()
             || self.preview_busy()
             || self.d.load_stale
-            || !self.d.loc.built_combo.same(&self.d.doc)
+            || !self.d.is_built()
         {
             return;
         }

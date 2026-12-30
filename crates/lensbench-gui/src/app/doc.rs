@@ -8,6 +8,8 @@ use lensbench_gui_model::run_set::extras::ExtrasRef;
 pub(super) struct Doc {
     /// 文書の番号（プロセスの中で一意。1 つ目は 0）
     pub(super) id: u64,
+    /// 文書・所在・組んだ系の写し（[`Deref`](std::ops::Deref) で `d.doc`・`d.loc`・`d.sys` と読める）
+    pub(super) core: DocCore,
     /// 控えを比べるために裏で計算する文書か（タブに出さず、保存しない。[`super::kept`]）
     pub(super) kept: Option<super::kept::KeptOf>,
     /// パネルの並び（ドックと別の窓。文書ごとにパネル一式を持つ）
@@ -32,7 +34,7 @@ pub(super) struct Doc {
     pub(super) follow_rev: u64,
     pub(super) following: bool,
     /// 場の組合せを頼んだときに、最後に組んでいた文書（待つ間に別の文書を組んだら、返事は古い。[`Core::followed`]）
-    pub(super) follow_from: Option<follow::DocKey>,
+    pub(super) follow_from: Option<doc_core::DocKey>,
     /// serve の元に戻す段（組合せの文書の段は serve の 1 本。返事の history の写し）
     pub(super) serve_hist: lensbench_gui_model::undo::ServeHist,
     /// 次に文書が変わるのは、元に戻す・やり直す（[`Core::follow_names`]）
@@ -48,12 +50,8 @@ pub(super) struct Doc {
     pub(super) status: Said,
     /// 下の行の誤りを出した要求とその文（同じ要求がうまくいったら消す）
     pub(super) status_err: Option<(Tag, String)>,
-    /// 文書の所在（開いた系のファイル・保存先・最後に作った組合せ）
-    pub(super) loc: DocLoc,
     /// この文書の作業フォルダ（組合せの系を書く。文書ごとに別、メモリの置き場の下）
     pub(super) work: PathBuf,
-    /// serve の系の写し（概要・面の表・元に戻す段など）
-    pub(super) sys: SysCopy,
     pub(super) results: HashMap<u64, AnaRes>,
     pub(super) new_param: String,
     /// まだ送っていない値の変更（計算中に動かした分はまとめて送る）
@@ -75,10 +73,10 @@ pub(super) struct Doc {
     /// 試験だけ: 組み直しを始めない（組み直しを待つ間の操作を試す）
     #[cfg(test)]
     pub(super) hold_build: bool,
-    /// 組合せ（GUI が持つ文書）と、カタログから足す位置
-    pub(super) doc: crate::combo_doc::ComboDoc,
     /// 組合せのレイアウト図（serve の layout）
     pub(super) layout_data: Option<combo::LayoutAnswer>,
+    /// 図（`layout_data`）が届いた回数（速さの計測で、図が動きに追うまでを測る）
+    pub(super) layouts: u64,
     /// `layout_data` は替える前の文書の図（開けなければ戻すので、新しい図が届くまで持つだけで描かない）
     pub(super) layout_old: bool,
     /// 中身を見ている開くファイル（返事が来たら [`Core::open_doc_peeked`]）
@@ -123,6 +121,20 @@ pub(super) struct Doc {
     pub(super) tm: super::timing::DocTiming,
 }
 
+impl std::ops::Deref for Doc {
+    type Target = DocCore;
+
+    fn deref(&self) -> &DocCore {
+        &self.core
+    }
+}
+
+impl std::ops::DerefMut for Doc {
+    fn deref_mut(&mut self) -> &mut DocCore {
+        &mut self.core
+    }
+}
+
 impl Doc {
     /// 開いていた文書の様子と計算の場から作る。場は入口が決めて渡す（文書ごとに別の場を置ける）。`work` は作業
     /// フォルダ、`open` は系のファイルを指定して開くとき（前の組合せを作り直さない）、`repaint` は計算が終わったときに
@@ -151,8 +163,18 @@ impl Doc {
         let doc_from = ses.doc_from.take().map(PathBuf::from);
         let doc_mark = ses.doc_mark.take();
         let saved = ses.saved.take();
+        let mut core = DocCore {
+            doc,
+            ..Default::default()
+        };
+        core.loc.built_combo = built_combo;
+        core.loc.saved_combo = saved.map_or_else(Snap::default, Snap::of_mark);
+        core.loc.doc_path = doc_path;
+        core.loc.doc_mark = doc_mark;
+        core.loc.doc_from = doc_from;
         Doc {
             id,
+            core,
             kept: None,
             lay,
             p: Default::default(),
@@ -177,16 +199,7 @@ impl Doc {
             pending_undo: None,
             status,
             status_err: None,
-            loc: DocLoc {
-                built_combo,
-                doc_path,
-                doc_mark,
-                doc_from,
-                saved_combo: saved.map_or_else(Snap::default, Snap::of_mark),
-                ..Default::default()
-            },
             work,
-            sys: Default::default(),
             results: HashMap::new(),
             new_param: String::new(),
             pending_set: Default::default(),
@@ -198,8 +211,8 @@ impl Doc {
             run_after: Default::default(),
             #[cfg(test)]
             hold_build: false,
-            doc,
             layout_data: None,
+            layouts: 0,
             layout_old: false,
             reading: None,
             opened_tab: None,
@@ -284,12 +297,7 @@ impl Doc {
         if !self.pending_set.is_empty() || self.param_back || self.put_off.iter().any(queued) {
             return true;
         }
-        let saved = &self.loc.saved_combo;
-        doc_save::dirty(
-            self.p.keeps_unsaved || self.sets_changed(),
-            (!saved.is_none()).then(|| saved.same_content(&self.doc)),
-            || self.doc.is_new(),
-        )
+        self.core.dirty(self.p.keeps_unsaved || self.sets_changed())
     }
 
     /// 窓を閉じると失う変更がある（[`doc_save::quit_loses`]）。タブを閉じるときは [`Doc::dirty`] で聞く

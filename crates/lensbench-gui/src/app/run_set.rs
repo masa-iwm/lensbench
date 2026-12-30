@@ -102,7 +102,7 @@ impl Core {
             RunKind::Swap => sp::settings(ui, &mut self.d.p.swap),
             RunKind::Zoom => zp::settings(ui, &mut self.d.p.zoom),
             RunKind::FocusCurve => {
-                let truth = self.d.doc.truth_ref();
+                let truth = self.d.core.doc.truth_ref();
                 fp::settings(ui, &mut self.d.p.focus, truth);
             }
             RunKind::Tolerance => tp::settings(ui, &mut self.d.p.tol),
@@ -116,7 +116,7 @@ impl Core {
             }
         });
         // 並べる状態を書き換えたら、変数・項の状態の番号を付いて行かせる
-        let truth = self.d.doc.truth_ref();
+        let truth = self.d.core.doc.truth_ref();
         let all = || -> Vec<String> { truth.states.iter().map(|s| s.name.clone()).collect() };
         for (o, was) in [&mut self.d.p.opt, &mut self.d.p.tol.opt]
             .into_iter()
@@ -168,8 +168,8 @@ impl Core {
             // 補償子は系の中で動かすだけ（文書に当てない）ので、公差では面の値の種類を絞らない
             combo: k == RunKind::Optimize,
             sys: sys.clone(),
-            rows: &self.d.sys.ld_rows,
-            ld_units: &self.d.sys.ld_units,
+            rows: &self.d.core.sys.ld_rows,
+            ld_units: &self.d.core.sys.ld_units,
         };
         let swap_cands = (k == RunKind::Swap && t == RunTable::Variables).then(|| {
             let mut c = doc_project(self.d.doc.truth_ref()).1;
@@ -177,7 +177,7 @@ impl Core {
             c
         });
         let zoom_cands = self.zoom_cands();
-        let truth = self.d.doc.truth_ref();
+        let truth = self.d.core.doc.truth_ref();
         let p = &mut self.d.p;
         let mut eval = false;
         let mut fill = false;

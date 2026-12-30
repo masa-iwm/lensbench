@@ -36,7 +36,7 @@ impl Core {
         if self.d.sys.summary.is_none() && self.d.loc.combo_path.is_none() {
             return self.system_empty_ui(ui);
         }
-        let p = self.d.doc.truth_ref();
+        let p = self.d.core.doc.truth_ref();
         let was = shown(&self.d.p.def_sel, p);
         let sel = &mut was.clone();
         let tables = &mut self.d.p.sys_tables;

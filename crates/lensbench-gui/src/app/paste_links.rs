@@ -3,16 +3,7 @@
 //! 差が分からないため。元に戻す段は、値を当てるまで区切らない（像面合わせと同じ、[`Core::paste_tick`]）
 
 use super::*;
-
-/// 途中の貼り付け
-pub(in crate::app) struct Rest {
-    /// 組み直した後に当てる面の値
-    then: Vec<lens_data::Act>,
-    /// 貼る前の文書（当てられなければここへ戻す）
-    before: lensbench_docedit::doc::Doc,
-    /// ソルブ・ピックアップを替えた文書の版（None は write_back の返事待ち）
-    rev: Option<u64>,
-}
+use lensbench_gui_model::doc_core::PasteRest;
 
 impl Core {
     /// ソルブ・ピックアップの操作 ops を頼み、面の値 then を後に回す
@@ -32,7 +23,7 @@ impl Core {
         match self.combo_ops(spans, ids, ops) {
             Ok(false) => self.do_ld(lens_data::Act::Batch(then)),
             Ok(true) => {
-                self.d.sys.paste = Some(Rest {
+                self.d.sys.paste = Some(PasteRest {
                     then,
                     before,
                     rev: None,
@@ -50,7 +41,7 @@ impl Core {
             let kept = kept.filter(|(mark, _)| self.d.doc.is_at(mark));
             let done = self.row_edit(|c| c.take_write_back(v));
             if let (Some((_, why)), Ok(_)) = (kept, &done) {
-                self.keep_refusal(why);
+                self.d.keep_refusal(why);
             }
             return done;
         };
@@ -71,7 +62,7 @@ impl Core {
                 if !moved {
                     self.back_to_doc(rest.before)?;
                 }
-                self.keep_refusal(e.clone());
+                self.d.keep_refusal(e.clone());
                 return Err(e);
             }
         };
@@ -100,10 +91,10 @@ impl Core {
             self.d.sys.paste = None;
             let why = tr("The system changed before the paste was finished, so only the solves and pickups were pasted. Paste again");
             self.fail(why);
-            self.keep_refusal(why.into());
+            self.d.keep_refusal(why.into());
             return false;
         }
-        let built = self.d.loc.built_combo.same(&self.d.doc);
+        let built = self.d.is_built();
         if self.busy_core() || self.busy_short() || !built && !self.build_blocked() {
             return true;
         }
@@ -111,7 +102,7 @@ impl Core {
             return false;
         };
         let fails = self.fails;
-        let ok = built && self.rows_current();
+        let ok = built && self.d.rows_current();
         if ok && !rest.then.is_empty() {
             self.row_edit(|c| c.do_ld(lens_data::Act::Batch(rest.then)));
         }
@@ -119,31 +110,17 @@ impl Core {
         if !ok || self.fails != fails {
             let why = self.d.status.text.clone();
             match self.back_to_doc(rest.before) {
-                Ok(()) => self.keep_refusal(why),
+                Ok(()) => self.d.keep_refusal(why),
                 Err(e) => self.fail(e),
             }
         }
         false
     }
 
-    /// 当てられなかった理由を覚えておく（系を組み直すと、状態の行が読み込みの知らせで上書きされるため）
-    pub(in crate::app) fn keep_refusal(&mut self, why: String) {
-        self.d.doc.sync();
-        self.d.sys.paste_refused = Some((self.d.doc.mark(), why));
-    }
-
-    /// 系を組み終わっていれば、当てられなかった理由をもう一度出す（その間に文書が変わっていれば出さない）
+    /// 系を組み終わっていれば、当てられなかった理由をもう一度出す
     fn show_refusal(&mut self) {
-        let Some((mark, _)) = &self.d.sys.paste_refused else {
-            return;
-        };
-        let same = self.d.doc.is_at(mark);
-        let built = !self.d.load_stale && self.d.loc.built_combo.same(&self.d.doc);
-        let asked = self.d.sys.asked_back.is_some();
-        if same && (asked || self.busy_core() || !built) {
-            return;
-        }
-        if let Some((_, text)) = self.d.sys.paste_refused.take().filter(|_| same) {
+        let building = self.d.load_stale || self.busy_core();
+        if let Some(text) = self.d.take_refusal(building) {
             self.d.status = Said::error(text);
         }
     }

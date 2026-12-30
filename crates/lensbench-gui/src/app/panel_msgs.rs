@@ -199,13 +199,15 @@ impl Core {
             Act::Refused(why) => {
                 // 一緒に送った変更で組み直しても、理由は残す
                 self.fail(why);
-                self.keep_refusal(self.d.status.text.clone());
+                // 出し直すときは訳を通らないので、画面に出した（訳した）文を覚える
+                let said = self.d.status.text.clone();
+                self.d.keep_refusal(said);
             }
             Act::Batch(acts) => {
                 // 1 つでも当てられなければ全部やめる（組合せを前に戻し、最初の理由を出す）
                 let before = self.d.doc.mark();
                 let fails = self.fails;
-                self.typed_batch(true);
+                self.d.typed_batch(true);
                 for a in acts {
                     self.do_ld(a);
                     if self.fails != fails {
@@ -216,7 +218,7 @@ impl Core {
                         break;
                     }
                 }
-                self.typed_batch(false);
+                self.d.typed_batch(false);
             }
             Act::Edit { j, col, value } => {
                 let mut fields = Map::new();

@@ -1,5 +1,6 @@
 //! 速さの計測（`--perf OUT`、開発用）: 引数の系を開いて落ち着くまで待ち、何もしないフレーム、ポインタを動かす
-//! フレーム、値を変えてから結果が出るまでを測って OUT に JSON で書き、窓を閉じる。
+//! フレーム、値を変えてから結果が出るまで、レイアウトの図の要素を引いて動かす間（[`pull`]）を測って OUT に JSON で書き、
+//! 窓を閉じる。
 //!
 //! 窓と描画を含む実際の exe の値を、画面を触らずに取る（GPU のある PC・無い PC、版の前後の比較）。画面の更新の周期は
 //! 待たない（main が vsync を切る）。`ui_ms` は画面を組む時間（[`timing::frame_done`] と同じ範囲）、`frame_ms` は
@@ -7,6 +8,8 @@
 
 use super::*;
 use web_time::Instant;
+
+mod pull;
 
 /// 落ち着いたと見るまでの、何も待っていないフレームの数
 const QUIET: u32 = 10;
@@ -30,6 +33,8 @@ enum Phase {
     Edit,
     /// 3D の図を回すドラッグ（`LB_PERF_3D=1` のときだけ。値を変えた後）
     Drag,
+    /// 2D の図の要素を引いて動かす（`LB_PERF_3D` の無いとき。値を変えた後）
+    Pull,
 }
 
 /// 1 つの段の、フレームごとの時間 [ms]
@@ -54,14 +59,15 @@ fn r3(x: f64) -> f64 {
     (x * 1e3).round() / 1e3
 }
 
-/// 中央値・95 % 点・最大
+/// 平均・中央値・95 % 点・最大
 fn stats(v: &[f64]) -> Value {
     if v.is_empty() {
         return Value::Null;
     }
     let mut v = v.to_vec();
     v.sort_by(f64::total_cmp);
-    json!({ "med": r3(v[v.len() / 2]), "p95": r3(v[v.len() * 95 / 100]), "max": r3(v[v.len() - 1]) })
+    let mean = v.iter().sum::<f64>() / v.len() as f64;
+    json!({ "mean": r3(mean), "med": r3(v[v.len() / 2]), "p95": r3(v[v.len() * 95 / 100]), "max": r3(v[v.len() - 1]) })
 }
 
 pub(super) struct Probe {
@@ -80,7 +86,10 @@ pub(super) struct Probe {
     idle: Option<Value>,
     hover: Option<Value>,
     drag: Option<Value>,
-    /// 3D の図を回すドラッグも測る（`LB_PERF_3D=1`。レイアウトの図を 3D にして開く）
+    /// 2D の図の要素を引いている間の覚えと、その結果
+    pull: Option<pull::Pull>,
+    pulled: Option<Value>,
+    /// 3D の図を回すドラッグを測る（`LB_PERF_3D=1`。レイアウトの図を 3D にして開く）
     pub(super) d3: bool,
     /// ドラッグの真ん中（図の矩形の中心）
     drag_at: Option<egui::Pos2>,
@@ -91,7 +100,7 @@ pub(super) struct Probe {
     edits: Vec<f64>,
     edit_frames: Vec<u32>,
     edit_ui: Vec<f64>,
-    /// 値を変える段のフレーム（ドラッグも測るときは、ドラッグの前に取り分ける）
+    /// 値を変える段のフレーム（ドラッグの前に取り分ける）
     edit_tail: Option<Value>,
     /// 描画に使っている OpenGL の実装の名前（GPU かソフトウェア描画か）
     gl: String,
@@ -117,6 +126,8 @@ impl Probe {
             idle: None,
             hover: None,
             drag: None,
+            pull: None,
+            pulled: None,
             d3: std::env::var("LB_PERF_3D").is_ok_and(|v| v == "1"),
             drag_at: None,
             edit: None,
@@ -150,6 +161,9 @@ impl Probe {
             }
             raw.events.push(egui::Event::PointerMoved(p));
             return;
+        }
+        if let Some(p) = &mut self.pull {
+            return p.input(raw);
         }
         if self.phase != Phase::Hover {
             return;
@@ -242,14 +256,17 @@ impl App {
                         p.edit_ui.push(*sum);
                         p.edit = None;
                         if p.edits.len() >= EDITS {
+                            p.since = Some(Instant::now());
+                            p.edit_tail = Some(std::mem::take(&mut p.cur).json(0));
                             if p.d3 {
                                 p.phase = Phase::Drag;
-                                p.since = Some(Instant::now());
-                                p.edit_tail = Some(std::mem::take(&mut p.cur).json(0));
                                 p.drag_at = self.c.d.p.combo_view.fig_rect.map(|r| r.center());
                                 done |= p.drag_at.is_none();
                             } else {
-                                done = true;
+                                p.phase = Phase::Pull;
+                                p.pull = pull::Pull::grab(&self.c);
+                                // 動かせる要素が無い
+                                done |= p.pull.is_none();
                             }
                         }
                     }
@@ -279,6 +296,14 @@ impl App {
             Phase::Drag if p.phase_full() => {
                 p.drag = Some(std::mem::take(&mut p.cur).json(SKIP));
                 done = true;
+            }
+            Phase::Pull => {
+                if let Some(q) = &mut p.pull {
+                    done |= q.frame(&self.c, t0);
+                    if done {
+                        p.pulled = Some(q.json(&std::mem::take(&mut p.cur)));
+                    }
+                }
             }
             _ => {}
         }
@@ -315,6 +340,7 @@ impl App {
             "idle": p.idle,
             "hover": p.hover,
             "drag": p.drag,
+            "pull": p.pulled,
             "plane": format!("{:?}", c.d.ses.view_plane),
             "triangles": c.d.layout_data.as_ref().and_then(|d| d.data.d3.as_ref()).map(|s| s.meshes.iter().map(|m| m.tris.len()).sum::<usize>()),
             "edit": {

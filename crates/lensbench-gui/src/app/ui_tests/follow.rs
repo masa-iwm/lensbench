@@ -24,7 +24,7 @@ fn gui_follows_combination_changed_through_serve() {
         "{}",
         app.test_state()
     );
-    assert!(app.c.d.loc.built_combo.same(&app.c.d.doc));
+    assert!(app.c.d.is_built());
     // serve の set も文書に書き戻り、GUI が追う（絞りの後の間隔）
     lensbench_engine::global()
         .call(
@@ -79,7 +79,7 @@ fn an_edit_made_while_asking_serve_is_kept() {
     h.run_steps(1);
     let c = &h.state().c;
     assert!(c.d.following && c.d.load_stale);
-    assert!(c.d.loc.built_combo.same(&c.d.doc));
+    assert!(c.d.is_built());
     settle(&mut h);
     let app = h.state();
     let now = app.c.d.doc.view().stop_gap().unwrap();
@@ -88,7 +88,7 @@ fn an_edit_made_while_asking_serve_is_kept() {
     let served = lensbench_engine::global()
         .call("doc_get", &json!({}), None)
         .unwrap();
-    let key = |v: &Value| super::super::follow::norm(v);
+    let key = |v: &Value| lensbench_gui_model::doc_core::norm(v);
     assert_eq!(key(&served["project"]), app.c.d.loc.built_key);
     let ext = json!({ "ops": [air(gap + 7.0)] });
     lensbench_engine::global()
@@ -189,11 +189,7 @@ fn gui_changes_go_to_serve_history() {
     h.state_mut().c.d.doc.set_stop_gap(gap + 2.0);
     settle(&mut h);
     let st = h.state();
-    assert!(
-        st.c.d.loc.built_combo.same(&st.c.d.doc),
-        "{}",
-        st.test_state()
-    );
+    assert!(st.c.d.is_built(), "{}", st.test_state());
     let hist = call("history");
     let top = &hist["undo_list"][0];
     assert!(top["gui"].is_string(), "{hist}");
@@ -229,7 +225,7 @@ fn gui_undo_moves_the_serve_history() {
         settle(&mut h);
         // 次の変更を別の段に（落ち着いたところで 1 段）
         let st = &mut h.state_mut().c.d;
-        st.combo_hist.commit(&mut st.doc);
+        st.combo_hist.commit(&mut st.core.doc);
         settle(&mut h);
     }
     let n = call("history")["undo"].as_u64().unwrap();

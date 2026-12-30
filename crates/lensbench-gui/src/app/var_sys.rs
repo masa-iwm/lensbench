@@ -43,7 +43,7 @@ impl Core {
     /// 戻した設定の番号は済んだ後の系のもの
     pub(super) fn names_ready(&self) -> bool {
         let moving = self.d.pending_undo.is_some() || self.undo_sent().is_some();
-        !moving && self.rows_current()
+        !moving && self.d.rows_current()
     }
 
     /// 種類 k の設定のうち、面の番号の名前をブロックの住所の名前に直し、住所の名前が指す空気の id を固める
@@ -62,7 +62,7 @@ impl Core {
         let t = self.d.doc.truth();
         let ops = self.d.renaming(|d| {
             let mut p = d.p.sets_mut();
-            settle_names(&t, &d.doc.view().rows, &sys, &mut p, k)
+            settle_names(&t, &d.core.doc.view().rows, &sys, &mut p, k)
         });
         if !typed {
             self.d.set_hist.renamed(self.d.p.sets());
@@ -81,7 +81,7 @@ impl Core {
             return self.fail(e);
         }
         // 空気の id を付けた段を先に積み、設定の段から戻す
-        self.d.combo_hist.commit(&mut self.d.doc);
+        self.d.combo_hist.commit(&mut self.d.core.doc);
         self.commit_sets();
         // 回すなら、名前を付けた文書を先に組む
         if run {

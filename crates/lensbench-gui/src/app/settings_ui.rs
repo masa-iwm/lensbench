@@ -216,7 +216,7 @@ impl Core {
         let put = self.d.p.glass_put.take();
         let drawn = crate::glass_edit::fields_of(ui, (owner, None), put, |ui| {
             let view = &mut self.d.p.combo_view;
-            act = crate::combo::settings(ui, self.d.doc.win(&rows), view, &mut elem);
+            act = crate::combo::settings(ui, self.d.core.doc.win(&rows), view, &mut elem);
         });
         self.apply_window(elem);
         if let Some(a) = act {
@@ -250,7 +250,7 @@ impl Core {
     fn mech_settings_ui(&mut self, ui: &mut Ui) {
         use crate::catalog::mech_rows::{mech_ui, MechAct, MechRefs};
         use lensbench_gui_model::catalog::held_diameter;
-        let t = self.d.doc.truth_ref();
+        let t = self.d.core.doc.truth_ref();
         let name = self.d.p.sel.shown_mech();
         let Some(k) = name.and_then(|n| t.mechanics.iter().position(|m| m.name == n)) else {
             return;

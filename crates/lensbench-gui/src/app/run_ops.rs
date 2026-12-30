@@ -432,7 +432,7 @@ impl Core {
         }
         self.d.p.runs.applied(id, truth, row);
         match done {
-            Put::Asked => self.d.p.runs.half_applied(self.d.doc.truth_ref()),
+            Put::Asked => self.d.p.runs.half_applied(self.d.core.doc.truth_ref()),
             _ => self.settle_run(),
         }
     }
@@ -445,12 +445,12 @@ impl Core {
 
     /// 反映した値が文書に入り終わった
     pub(super) fn settle_run(&mut self) {
-        self.d.p.runs.settle(self.d.doc.truth_ref());
+        self.d.p.runs.settle(self.d.core.doc.truth_ref());
     }
 
     /// 反映した値の残りを文書に入れられなかった: 入っていた一部も戻して、実行に理由を出す
     pub(super) fn give_up_run(&mut self, why: &str) {
-        let ops = self.d.p.runs.give_up(self.d.doc.truth_ref(), why);
+        let ops = self.d.p.runs.give_up(self.d.core.doc.truth_ref(), why);
         if ops.is_empty() {
             return;
         }
@@ -498,7 +498,10 @@ impl Core {
             .and_then(|ops| self.apply_doc_ops(&ops));
         match r {
             Ok(()) => {
-                self.d.p.runs.reverted(id, &was, self.d.doc.truth_ref());
+                self.d
+                    .p
+                    .runs
+                    .reverted(id, &was, self.d.core.doc.truth_ref());
             }
             Err(e) => self.refuse_run(id, &e),
         }
@@ -512,7 +515,7 @@ impl Core {
         let rev = self.d.doc.rev;
         if self.d.p.runs_rev != rev && !self.d.popup_doc.copies.follower {
             self.d.p.runs_rev = rev;
-            self.d.p.runs.follow(self.d.doc.truth_ref());
+            self.d.p.runs.follow(self.d.core.doc.truth_ref());
         }
     }
 
@@ -524,10 +527,10 @@ impl Core {
         if runs.is_empty() || copy || self.d.p.runs_marked == key || self.busy_core() {
             return;
         }
-        match self.d.loc.built_combo.get() {
+        match self.d.core.loc.built_combo.get() {
             Some(m) => self.d.p.runs.mark_outdated(&m.project, &m.view),
             None => {
-                let (doc, view) = (self.d.doc.truth_ref(), self.d.doc.gui_view());
+                let (doc, view) = (self.d.core.doc.truth_ref(), self.d.core.doc.gui_view());
                 self.d.p.runs.mark_outdated(doc, view);
             }
         }

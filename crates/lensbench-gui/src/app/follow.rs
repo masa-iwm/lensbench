@@ -105,10 +105,7 @@ impl Core {
         if let Some(r) = v["rev"].as_u64() {
             self.d.follow_rev = r;
         }
-        if self.busy_core()
-            || !self.d.loc.built_combo.same(&self.d.doc)
-            || from != self.d.loc.built_key
-        {
+        if self.busy_core() || !self.d.is_built() || from != self.d.loc.built_key {
             return;
         }
         // 組合せに書き戻せない変更（ブロックに当たらない面の値など）は追わない（窓は組合せのまま、図・表は場の系）
@@ -121,12 +118,12 @@ impl Core {
         let Some(m) = self.doc_mark(&v["project"], true) else {
             return;
         };
-        self.d.combo_hist.commit(&mut self.d.doc);
+        self.d.combo_hist.commit(&mut self.d.core.doc);
         self.d.combo_hist.kind = Some(tr("From serve"));
         self.adopt_mark(m);
         // 場はもうこの組合せ（GUI の段には「serve から」で積み、serve の段には積まない）
         self.d.combo_hist.from_serve = true;
-        self.d.combo_hist.commit(&mut self.d.doc);
+        self.d.combo_hist.commit(&mut self.d.core.doc);
         self.d.combo_hist.from_serve = false;
         self.d.combo_hist.serve_step = None;
         self.info(tr("The system was changed through serve"));
@@ -145,193 +142,22 @@ impl Core {
         self.d.doc.apply_ops(ops, None)
     }
 
-    /// serve の場の文書 m を今の文書にする: 正との差を操作にして当てる（見え方は今のまま）。操作にできなければ、
-    /// m をそのまま置く
+    /// serve の場の文書 m を今の文書にする（見え方は今のまま）
     pub(super) fn adopt_mark(&mut self, m: lensbench_docedit::doc::Doc) {
-        let ops = lensbench_project::doc_ops::diff(self.d.doc.truth_ref(), &m.project).ok();
-        // 差の操作は行の動きを書かないので、前後の値から
-        let rows = lensbench_project::row_refs::moves_between(self.d.doc.truth_ref(), &m.project);
-        let done = match ops {
-            Some(ops) if ops.is_empty() => true,
-            Some(ops) => self.d.doc.apply_ops(&ops, None).is_ok(),
-            None => false,
-        };
-        if done {
-            self.d.doc.set_trail(m.trail);
-        } else {
-            if let Err(e) = self.d.doc.put_mark(m) {
-                self.fail(e);
-                return;
-            }
+        if let Err(e) = self.d.adopt(m) {
+            self.fail(e);
         }
-        (self.d.doc.renames).extend(lensbench_docedit::doc::moved_rows(rows));
     }
 
-    /// 場の文書 p（プロジェクトの JSON）の写し（見え方は前にその文書を組んだときのもの、無ければ今のもの）。
-    /// 文書が無い・組合せで書けない・changed で GUI の最後に組んだ文書と同じなら None
+    /// 場の文書 p（プロジェクトの JSON）の写し（[`lensbench_gui_model::doc_core::DocCore::mark_of`]）
     pub(super) fn doc_mark(&self, p: &Value, changed: bool) -> Option<lensbench_docedit::doc::Doc> {
-        if p.is_null() {
-            return None;
-        }
-        let k = norm(p);
-        if changed && k.as_ref() == self.d.loc.built_key.as_ref() && self.d.loc.built.is_some() {
-            return None;
-        }
-        // 前に組んだ文書なら、そのときの見え方
-        let made = self.d.loc.made.iter().find(|(x, _)| Some(x) == k.as_ref());
-        let now = || (self.d.doc.gui_view().clone(), self.d.doc.trail().clone());
-        let (view, trail) = made.map_or_else(now, |(_, v)| v.clone());
-        // 開くのと同じく、id を付けた文書にする
-        let truth = lensbench_docedit::doc_open::open(p, &self.d.work).ok()?;
-        Some(lensbench_docedit::doc::Doc {
-            trail,
-            ..lensbench_docedit::doc::Doc::of(truth.into(), view)
-        })
+        self.d.mark_of(p, &self.d.work, changed)
     }
 
     /// 組合せの文書からプロジェクトを組む（正規化済みの鍵を `Project::from_json` なしで作り直す）
     pub(super) fn build_doc(&mut self) {
         let p = self.d.doc.project();
-        let k = norm_serialized(&p);
+        let k = lensbench_gui_model::doc_core::norm_serialized(&p);
         self.build_combo_with(p, Some(k));
-    }
-}
-
-/// 文書を比べる鍵: 型で読み直した JSON（書き方の違い（既定の値の有無・数の書き方・鍵の順）を比べない）を書き出した
-/// 文字列とその hash。組むたびに [`super::doc_loc::DocLoc::made`] の履歴（[`super::doc_loc::MADE_MAX`] 個まで）と
-/// 比べるので、JSON の木どうしではなく hash から比べる（面の多い系では、木の比べが値を変えた直後のフレームの大半を
-/// 占めていた）
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct DocKey {
-    hash: u64,
-    text: String,
-}
-
-impl DocKey {
-    pub(super) fn text(&self) -> &str {
-        &self.text
-    }
-}
-
-/// 型で書き出した直後のプロジェクト JSON（すでに既定値が省かれた正規の形）から比べの鍵を作る
-pub(super) fn norm_serialized(v: &Value) -> DocKey {
-    use std::hash::{Hash as _, Hasher as _};
-    let mut v = v.clone();
-    // 型の中の自由な表（Map）は読んだ順のまま。木の比べ（順によらない）と同じになるように並べる
-    v.sort_all_objects();
-    let text = v.to_string();
-    let mut h = std::collections::hash_map::DefaultHasher::new();
-    text.hash(&mut h);
-    DocKey {
-        hash: h.finish(),
-        text,
-    }
-}
-
-/// 文書 v（プロジェクトの JSON）の比べの鍵。プロジェクトとして読めなければ None
-pub(super) fn norm(v: &Value) -> Option<DocKey> {
-    // doc_mark 比較用の正規化鍵であり、未知の鍵などがあっても同じ構造なら同じ鍵を返す意図で型を通す
-    let p: lensbench_project::Project = serde_json::from_value(v.clone()).ok()?;
-    let v = serde_json::to_value(p).ok()?;
-    Some(norm_serialized(&v))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// 比べの鍵は自由な表（状態の系の値）の鍵の順によらず、値が違えば違う（木どうしの比べと同じ）
-    #[test]
-    fn doc_key_ignores_key_order() {
-        let f = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../examples/projects/P17_zoom_three_groups.json");
-        let p: Value = serde_json::from_str(&std::fs::read_to_string(f).unwrap()).unwrap();
-        let with = |sys: Value| {
-            let mut q = p.clone();
-            q["states"][0]["system"] = sys;
-            norm(&q).unwrap()
-        };
-        let ab = with(json!({ "object_distance": 100.0, "wavelengths": [{ "um": 0.55 }] }));
-        let ba = with(json!({ "wavelengths": [{ "um": 0.55 }], "object_distance": 100.0 }));
-        let other = with(json!({ "wavelengths": [{ "um": 0.55 }], "object_distance": 100.5 }));
-        assert_eq!(ab, ba);
-        assert_ne!(ab, other);
-        assert_eq!(norm(&p), norm(&p.clone()));
-    }
-
-    #[test]
-    fn norm_serialized_matches_norm() {
-        let f = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../examples/projects/P17_zoom_three_groups.json");
-        let p =
-            lensbench_project::Project::from_json(&std::fs::read_to_string(f).unwrap()).unwrap();
-        let v = serde_json::to_value(&p).unwrap();
-        assert_eq!(Some(norm_serialized(&v)), norm(&v));
-    }
-
-    /// 群・BS・検出器・surface_edits を含む構成でも、norm_serialized(&doc.project()) と norm が一致する
-    #[test]
-    fn norm_serialized_matches_norm_with_complex_blocks() {
-        let raw = json!({
-            "wavelengths": [{ "um": 0.5875618 }],
-            "aperture": { "type": "epd", "value": 4.0 },
-            "blocks": [
-                { "type": "stop", "semi": 2.0 },
-                { "type": "air", "t": 5.0 },
-                {
-                    "type": "group",
-                    "id": "G1",
-                    "blocks": [
-                        {
-                            "type": "lens",
-                            "id": "L1",
-                            "source": {
-                                "surfaces": [
-                                    { "radius": 40.0, "t": 4.0, "medium": "N-BK7", "semi": 8.0 },
-                                    { "radius": -60.0, "semi": 8.0 }
-                                ]
-                            },
-                            "surface_edits": [
-                                { "surface": 0, "set": { "radius": 42.0 } }
-                            ]
-                        },
-                        { "type": "air", "id": "A1", "t": 3.0 }
-                    ]
-                },
-                {
-                    "type": "splitter",
-                    "id": "BS1",
-                    "form": "cube",
-                    "size": 20.0,
-                    "glass": "N-BK7",
-                    "angle": [45.0, 0.0],
-                    "arm": "r",
-                    "ports": {
-                        "b": [
-                            { "type": "air", "t": 15.0 },
-                            {
-                                "type": "camera",
-                                "id": "DET_B",
-                                "sensor": { "pixel_um": 5.0, "pixels": [16, 16], "qe": 0.6 }
-                            }
-                        ],
-                        "c": [
-                            { "type": "air", "t": 25.0 },
-                            {
-                                "type": "camera",
-                                "id": "DET_MAIN",
-                                "sensor": { "pixel_um": 5.0, "pixels": [32, 32], "qe": 0.6 }
-                            }
-                        ]
-                    }
-                }
-            ]
-        });
-        let mut doc = crate::combo_doc::ComboDoc::of_json(&raw, std::path::Path::new("."));
-        let proj_val = doc.project();
-        assert_eq!(Some(norm_serialized(&proj_val)), norm(&proj_val));
-        let mut with_extra = proj_val.clone();
-        with_extra["blocks"][2]["blocks"][0]["unknown_extra"] = json!(123);
-        assert_eq!(norm(&proj_val), norm(&with_extra));
     }
 }

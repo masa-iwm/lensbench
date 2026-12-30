@@ -67,14 +67,12 @@ mod status;
 mod sys_copy;
 mod tick;
 mod timing;
-mod typed_rows;
 pub(crate) mod waiting;
 use doc::Doc;
-use doc_loc::DocLoc;
+use lensbench_gui_model::doc_core::{self, DocCore, DocLoc, SysCopy};
 pub(crate) use lensbench_gui_model::plane::ViewPlane;
 use panels::{DocPanels, Panels};
 use result::AnaRes;
-use sys_copy::SysCopy;
 mod ana_list;
 mod ana_menu;
 mod analysis_ui;
@@ -585,7 +583,7 @@ impl Core {
 
     /// 読み直す（組合せから作り直す）
     fn reload(&mut self) {
-        if self.serve_doc() && self.busy_core() {
+        if self.d.serve_doc() && self.busy_core() {
             // 前の読み込みの返事が来てから（[`Core::auto_build`]。返事を待つ段は 1 組だけ持つ）
             self.d.load_stale = true;
         } else if let Some(f) = self.d.loc.file.clone() {
@@ -747,9 +745,9 @@ impl Core {
         self.build_combo_with(project, None);
     }
 
-    pub(super) fn build_combo_with(&mut self, project: Value, key: Option<follow::DocKey>) {
+    pub(super) fn build_combo_with(&mut self, project: Value, key: Option<doc_core::DocKey>) {
         // 要素の無い文書は組めない（画面は [`Self::show_emptied`]）
-        if self.lost_all() {
+        if self.d.lost_all() {
             return;
         }
         let dir = self.d.work.clone();
@@ -778,7 +776,7 @@ impl Core {
         }
         // 失敗しても同じ組合せを毎フレーム書き直さない
         self.d.loc.built_combo = Snap::of(&self.d.doc);
-        self.d.combo_hist.built(&self.d.doc);
+        self.d.combo_hist.built(&self.d.core.doc);
         // 作業フォルダはメモリ（work_fs）: 書きかけを読まれることも、読み中で置き換えられないことも無い
         let res = crate::work_fs::with(|| {
             lensbench_core::vfs::create_dir_all(&dir).and_then(|_| {
@@ -791,10 +789,10 @@ impl Core {
         });
         match res {
             Ok(()) => {
-                let seen = (self.d.doc.gui_view(), self.d.doc.trail());
-                self.d.loc.remember_or(&project, key, seen);
+                let seen = (self.d.core.doc.gui_view(), self.d.core.doc.trail());
+                self.d.core.loc.remember_or(&project, key, seen);
                 self.d.loc.built = Some(project);
-                if self.serve_doc() {
+                if self.d.serve_doc() {
                     // 読み込んである系は同じ組合せ（書くファイルが替わるだけ）
                     self.d.loc.file = Some(path.clone());
                 }
@@ -892,7 +890,7 @@ impl Core {
     fn on_loaded(&mut self, v: Value) {
         // 今の組合せなら、返事を待つ間に書くファイルが替わっていても同じ系
         let new_file = match &self.d.sys.loaded {
-            sys_copy::Loading::Combo(..) => self.d.loc.combo_path.clone(),
+            doc_core::Loading::Combo(..) => self.d.loc.combo_path.clone(),
             _ => v["file"].as_str().map(PathBuf::from),
         };
         if new_file != self.d.loc.file {
@@ -915,7 +913,7 @@ impl Core {
         self.d.sys.elem_blocks = lensbench_draw::blocks::block_spans(&v);
         self.d.sys.elem_back = lensbench_draw::blocks::block_back_spans(&v);
         self.d.sys.elem_turned = lensbench_draw::blocks::block_turned(&v);
-        self.d.sys.name_faces(self.d.doc.trail());
+        self.d.core.sys.name_faces(self.d.core.doc.trail());
         self.d
             .doc
             .set_inside(lensbench_draw::blocks::block_inside(&v));
@@ -958,7 +956,7 @@ impl Core {
         let rows = self.d.doc.view();
         combo::ui(
             ui,
-            self.d.doc.win(&rows),
+            self.d.core.doc.win(&rows),
             data,
             &mut self.d.p.combo_view,
             busy,
@@ -994,7 +992,7 @@ impl Core {
             return;
         }
         // 控えの裏の文書は、設定の問題があっても組んで、組めない理由をカードに出す（[`Self::kept_error`]）
-        let kept = self.d.kept.is_some() && !self.d.loc.built_combo.same(&self.d.doc);
+        let kept = self.d.kept.is_some() && !self.d.is_built();
         if !kept && self.build_blocked() {
             if let Some(why) = self.settings_problem() {
                 self.rows_blocked(&why);
@@ -1007,7 +1005,7 @@ impl Core {
 
     /// 像面を頼み how の位置へ（メニュー）。系の組み直しを待っていれば、組み直した系で求める
     fn focus_image(&mut self, how: Refocus) {
-        if self.busy_core() || !self.d.loc.built_combo.same(&self.d.doc) {
+        if self.busy_core() || !self.d.is_built() {
             self.d.doc.refocus = Some(how);
         } else {
             self.request_focus(how);
@@ -1045,8 +1043,7 @@ impl Core {
         if self.d.doc.focusing.is_some() {
             return busy;
         }
-        self.d.doc.refocus.is_some()
-            && (busy || !self.d.loc.built_combo.same(&self.d.doc) && !self.build_blocked())
+        self.d.doc.refocus.is_some() && (busy || !self.d.is_built() && !self.build_blocked())
     }
 
     /// 像面の前の面から動かす先までを、最後の空気にする（[`Refocus::analysis`] の結果 v）
@@ -1057,7 +1054,7 @@ impl Core {
         };
         match FocusPoint::of(how, v) {
             // 焦点を頼んだ後に文書が変わった: 組み直した系で頼み直す
-            Some(_) if !self.d.loc.built_combo.same(&self.d.doc) => self.d.doc.refocus = Some(how),
+            Some(_) if !self.d.is_built() => self.d.doc.refocus = Some(how),
             Some(p) if p.allows(how) => {
                 let was = self.d.doc.gap_was.take();
                 let was = match how {
@@ -1218,7 +1215,7 @@ impl Core {
 
     /// ユーザーカタログに保存する窓。保存は読み込んだ組合せの系から（解析と同じ worker）、一覧・変更は下書きの worker
     fn cat_save_window(&mut self, ctx: &egui::Context) {
-        let ready = self.d.loc.file.is_some() && self.d.loc.built_combo.same(&self.d.doc);
+        let ready = self.d.loc.file.is_some() && self.d.is_built();
         let req = self
             .p
             .cat_save

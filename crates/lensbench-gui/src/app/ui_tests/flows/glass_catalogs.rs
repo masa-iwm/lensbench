@@ -76,7 +76,7 @@ fn flow_glass_outside_the_catalogs_of_the_document() {
         );
         assert_eq!(c.d.sys.ld_rows[j].material, want, "{what}");
         assert_eq!(d.block_of("L1"), l1, "{what}");
-        assert!(c.rows_current() && !c.d.status.error, "{what}");
+        assert!(c.d.rows_current() && !c.d.status.error, "{what}");
         // 1 回の Ctrl+Z で戻る
         d.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
         d.settle();
@@ -248,7 +248,11 @@ fn flow_model_glass_is_edited_one_number_at_a_time() {
         d.settle();
         d.settle_rest();
         let c = &d.app().c;
-        assert!(c.rows_current() && !c.d.status.error, "{}", c.d.status.text);
+        assert!(
+            c.d.rows_current() && !c.d.status.error,
+            "{}",
+            c.d.status.text
+        );
     };
     let undo = |d: &mut Drive| {
         d.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);

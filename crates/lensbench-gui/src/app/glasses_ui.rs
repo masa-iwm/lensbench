@@ -75,7 +75,7 @@ impl Core {
             return;
         };
         n.follow(&f.text);
-        if !self.rows_current() || self.busy_core() {
+        if !self.d.rows_current() || self.busy_core() {
             return;
         }
         let id = match &f.owner {
@@ -124,7 +124,7 @@ impl Core {
         let Some(w) = &self.glass_swaps else {
             return;
         };
-        let stale = w.rev != self.d.sys_gen || !self.rows_current();
+        let stale = w.rev != self.d.sys_gen || !self.d.rows_current();
         let (mut open, mut go, mut close) = (true, false, false);
         egui::Window::new(tr("Replace all model glasses"))
             .open(&mut open)

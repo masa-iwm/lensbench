@@ -148,8 +148,7 @@ impl Core {
             // 開けなかったファイルは最近のファイルから外す。ガラスが無いなら案内を出す。ほかの理由で
             // 読めなければ開く前の文書に戻す
             Tag::Load => {
-                let combo = matches!(self.d.sys.loading, sys_copy::Loading::Combo(..));
-                self.d.sys.loading = Default::default();
+                let combo = self.d.fail_load();
                 self.d.combo_hist.land(false);
                 if combo && self.rows_failed(&text) {
                     return;
@@ -388,9 +387,9 @@ impl Core {
                 }
             }
             Tag::SurfData(j) => {
-                let built = self.rows_built_now();
+                let built = self.d.rows_built_now();
                 self.d.p.ld.insp.set(j, v, built);
-                self.note_read_face(j);
+                self.d.note_read_face(j);
                 return None;
             }
             Tag::WriteBack => {
@@ -506,10 +505,7 @@ impl Core {
                     }
                 }
                 self.sync_names();
-                self.d.sys.loaded = std::mem::take(&mut self.d.sys.loading);
-                let loaded = std::mem::take(&mut self.d.sys.loaded);
-                self.rows_built(&loaded);
-                self.d.sys.loaded = loaded;
+                self.d.end_load();
                 self.on_loaded(v);
             }
             Tag::Surfaces => {
@@ -530,15 +526,10 @@ impl Core {
                     }
                 };
                 self.sync_names();
-                self.d.sys.put_units(units, self.d.doc.trail());
-                self.d.sys.put_rows(rows);
-                let same = self.same_read_face();
+                self.d.put_surfaces(rows, units);
+                let same = self.d.same_read_face();
                 self.d.p.ld.insp.stale(same);
-                self.d.doc.sync();
                 self.d.combo_hist.signs = self.sys_faces().signs(&self.d.sys.ld_rows);
-                if self.rows_at_doc() {
-                    self.d.sys.typed.clear();
-                }
                 // 同梱のカタログ（屈折率だけ）から取ったガラスがあれば知らせる
                 #[cfg(not(target_arch = "wasm32"))]
                 {

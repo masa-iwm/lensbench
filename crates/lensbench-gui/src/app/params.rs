@@ -185,9 +185,9 @@ impl Core {
             return;
         }
         // 組み直し・前の書き戻し・元に戻すの返事を待つ間は、値を持っておく
-        let built = self.d.loc.built_combo.same(&self.d.doc);
+        let built = self.d.is_built();
         let wait = self.d.sys.asked_back.is_some() || self.d.load_stale || self.busy_core();
-        if wait || !built || (self.rows_current() && !self.names_ready()) {
+        if wait || !built || (self.d.rows_current() && !self.names_ready()) {
             return self.d.pending_set.extend(rest);
         }
         // 組んだのに面の表が無い（作れない系）
@@ -198,7 +198,7 @@ impl Core {
         if faces.is_empty() {
             return;
         }
-        if self.rows_current() {
+        if self.d.rows_current() {
             self.put_faces(faces);
         } else {
             // 空気を書いた後の系で

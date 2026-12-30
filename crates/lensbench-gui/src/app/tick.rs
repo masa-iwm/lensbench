@@ -104,7 +104,7 @@ impl App {
             .map(|(n, f)| f.replace("{}", &n.to_string()))
             .collect();
             // 新規・開くで組合せごと入れ替えたときは出さない
-            if !lost.is_empty() && (census[0] > 0 || self.c.lost_all()) {
+            if !lost.is_empty() && (census[0] > 0 || self.c.d.lost_all()) {
                 self.c.info(trf(
                     "Removed {} (Ctrl+Z to undo)",
                     &[&lost.join(lensbench_gui_base::i18n::tr(", "))],
@@ -117,7 +117,7 @@ impl App {
         // 最後に玉を足した組合せの系ができたら、像面を近軸の焦点へ
         if self.c.d.doc.refocus.is_some()
             && self.c.d.loc.file.is_some()
-            && self.c.d.loc.built_combo.same(&self.c.d.doc)
+            && self.c.d.is_built()
             && !self.c.busy_short()
         {
             if let Some(how) = self.c.d.doc.refocus.take() {
@@ -128,14 +128,14 @@ impl App {
         let wait = self.c.paste_tick() | self.c.refocusing();
         // 見るパラメータの値を書き終えるまでも区切らない（ドラッグの最後の値は、離した後に書くことがある）
         let hold = wait || self.c.setting();
-        self.c
-            .d
-            .combo_hist
-            .track(&mut self.c.d.doc, (busy, hold, focus.map(|f| f.value())));
+        self.c.d.combo_hist.track(
+            &mut self.c.d.core.doc,
+            (busy, hold, focus.map(|f| f.value())),
+        );
         self.c.track_sets(busy, focus);
         // 像面合わせまで終わった: 部品がフォーカスを持ったままでも、ここで区切る
         if std::mem::replace(&mut self.c.d.combo_hist.waited, wait) && !wait {
-            self.c.d.combo_hist.commit(&mut self.c.d.doc);
+            self.c.d.combo_hist.commit(&mut self.c.d.core.doc);
         }
         self.c.send_undo();
         self.c.follow_serve();
@@ -563,7 +563,7 @@ impl App {
                 c.d.popup_doc
                     .copies
                     .sync
-                    .combo_for(id, c.d.doc.rev, &c.d.doc)
+                    .combo_for(id, c.d.core.doc.rev, &c.d.core.doc)
             {
                 t.send_copy(id, &json!({ "combo": v }));
             }

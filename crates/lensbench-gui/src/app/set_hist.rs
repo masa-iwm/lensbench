@@ -23,7 +23,7 @@ impl DocPanels {
 impl Core {
     /// 今までの変更をそれぞれの段に積む（操作の区切り）
     pub(super) fn commit_steps(&mut self) {
-        self.d.combo_hist.commit(&mut self.d.doc);
+        self.d.combo_hist.commit(&mut self.d.core.doc);
         self.commit_sets();
     }
 

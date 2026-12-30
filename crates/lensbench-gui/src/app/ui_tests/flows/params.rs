@@ -148,7 +148,7 @@ fn flow_params_without_auto_update() {
         assert!(close(value(&d, n), x), "{n}: {}", value(&d, n));
     }
     let c = &mut d.h.state_mut().c;
-    assert!(c.rows_current() && c.d.pending_set.is_empty());
+    assert!(c.d.rows_current() && c.d.pending_set.is_empty());
     c.s.auto_update = true;
 }
 
@@ -474,7 +474,7 @@ fn flow_typing_in_the_table_with_changes_not_updated() {
     let t = air(&d, a) + 2.0;
     gap(&mut d, a, t);
     let first = air(&d, a);
-    let waiting = |d: &Drive| !d.app().c.d.loc.built_combo.same(&d.app().c.d.doc);
+    let waiting = |d: &Drive| !d.app().c.d.is_built();
     assert!(waiting(&d));
     // 組み直しを始め、終わったらまた止める
     let build = |d: &mut Drive| {

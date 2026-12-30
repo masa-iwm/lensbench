@@ -26,7 +26,7 @@ impl Core {
                 FileReq::Save { text } => {
                     let d = csv_dialog()
                         .set_file_name("table.csv")
-                        .or_directory(self.d.loc.dir());
+                        .or_directory(self.d.loc.dir(&doc_loc::work_dir()));
                     match self
                         .saves
                         .push(self.d.id, d, move |c, p| c.write_reported(&p, text))
@@ -41,7 +41,7 @@ impl Core {
                     crate::files::start(
                         OPEN_ID,
                         crate::files::DialogKind::Open,
-                        csv_dialog().or_directory(self.d.loc.dir()),
+                        csv_dialog().or_directory(self.d.loc.dir(&doc_loc::work_dir())),
                     );
                 }
             }

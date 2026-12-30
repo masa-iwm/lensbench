@@ -32,6 +32,7 @@ impl Core {
     pub(super) fn put_layout(&mut self, mut a: combo::LayoutAnswer) {
         a.data.ends = self.d.pos.ends.lines.clone();
         self.d.layout_data = Some(a);
+        self.d.layouts += 1;
         self.d.layout_old = false;
     }
 
@@ -54,10 +55,7 @@ impl Core {
         }
         // 引いている間は計算が途切れないので、空くのを待たない（当てている位置によらない図なので、間に入れてよい）
         let key = (ends, r.plane, r.unfold);
-        if self.d.pos.ends.asked.as_ref() == Some(&key)
-            || self.d.load_stale
-            || !self.d.loc.built_combo.same(&self.d.doc)
-        {
+        if self.d.pos.ends.asked.as_ref() == Some(&key) || self.d.load_stale || !self.d.is_built() {
             return;
         }
         let e = &mut self.d.pos.ends;

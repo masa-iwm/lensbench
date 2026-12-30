@@ -191,7 +191,9 @@ let p = psf::psf(&sys, FieldSel::Index(0), Waves::All, PsfOpts::default())?;
 カタログは、serve の `lenses`・`glasses` の答えを行に読み（`parse_lenses`・`parse_glasses`）、絞り込み・並べ替え・選んだ行を `List` が持つ。文書に足す・
 差し替えるのは `Target`（文書と、選んでいる物・足す所）で、編集 `CatEdit` を返す。未完の品を補う欄と保存する値は `catalog::fill` の `Draft`、
 検出器・光源の欄と状態の表が選ぶカメラ・光源は `Devices`。
-画面が持つ文書は `combo_doc::ComboDoc`（正と見え方・版・行の覚え。操作は `apply_ops` で当てる）。元に戻す・やり直すの段は `undo` が持つ: `ComboHist` は画面での
+画面が持つ文書は `doc_core::DocCore`。文書（`combo_doc::ComboDoc`。正と見え方・版・行の覚え。操作は `apply_ops` で当てる）・
+保存先と読んだ元（`DocLoc`）・組んだシステムの写し（`SysCopy`）を 1 つに持ち、表の行が今の文書の物か、組み直しを待たせた値の行き先、
+組めない編集を戻す所、未保存の印を決める。計算もファイルの読み書きもせず、画面は組み直しの始まりと終わりを知らせる。元に戻す・やり直すの段は `undo` が持つ: `ComboHist` は画面での
 変更を落ち着いたところで 1 段にまとめて名前を付け、serve に積むまで持ち、`ServeHist` は serve の段の写し。`undo::sets::SetHist` は文書に入らない
 実行の設定の段で、`merged` が文書の段と積んだ順に合わせて 1 本にする。serve に頼む所と、文書を替えた段（新規・開く）は画面の側。
 実行の設定は `run_set` の `OptSet`・`SwapSet`・`TolSet`・`ThermalSet` と `lensbench_project::ZoomSaved` が値を持ち、serve の params と行き来する。設定の欄は、計算の設定の型の

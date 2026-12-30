@@ -31,6 +31,7 @@ pub mod beams;
 pub mod catalog;
 pub mod combo_doc;
 pub mod definitions;
+pub mod doc_core;
 pub mod elem_fields;
 pub mod ext;
 pub mod fields;

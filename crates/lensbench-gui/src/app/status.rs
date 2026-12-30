@@ -263,7 +263,7 @@ impl Core {
 
     /// 組んだ文書から変わっていて、設定の問題で組めない理由（変わっていなければ調べない）
     pub(super) fn settings_problem(&mut self) -> Option<String> {
-        if self.d.loc.built_combo.same(&self.d.doc) {
+        if self.d.is_built() {
             return None;
         }
         self.settings_problem_now()
@@ -274,7 +274,7 @@ impl Core {
     pub(super) fn build_blocked(&mut self) -> bool {
         let head = trf("The system is not rebuilt: {}", &[&""]);
         let shown = self.d.status.error && self.d.status.text.starts_with(&head);
-        let same = self.d.loc.built_combo.same(&self.d.doc);
+        let same = self.d.is_built();
         // 問題を出していないときは、組んだままの組合せの問題を毎フレーム調べない
         if same && !shown {
             return true;

@@ -297,3 +297,23 @@ fn a_waiting_state_edit_follows_a_rename() {
         "{states}"
     );
 }
+
+/// 一緒に送った変更で組み直しても、残した理由は日本語の画面では日本語のまま（計算の側の理由は英語で来る）
+#[test]
+fn a_refusal_shown_again_after_the_build_stays_translated() {
+    let _g = serial();
+    let mut h = open_with("refusal_lang", &[], json!([]));
+    i18n::set(i18n::Lang::Ja);
+    let why = "the surface is not on the first forward pass of its block";
+    let said = lensbench_core::i18n::tr(why);
+    assert_ne!(said, why, "the message has no translation");
+    change(&mut h, |v| {
+        block(v, "K")["source"]["surfaces"][0]["radius"] = json!(55.0)
+    });
+    h.state_mut().c.do_ld(lens_data::Act::Refused(why.into()));
+    settle(&mut h);
+    let st = h.state().c.d.status.clone();
+    i18n::set(i18n::Lang::En);
+    assert!(radii(&h).contains(&55.0), "{:?}", radii(&h));
+    assert_eq!((st.error, st.text), (true, said.to_string()));
+}

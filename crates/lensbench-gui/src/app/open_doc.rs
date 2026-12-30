@@ -492,12 +492,7 @@ impl Core {
             self.d.combo_hist.serve_keep = false;
             self.d.serve_hist.clear();
         }
-        self.d.sys.loading = (self.d.loc.combo_path.as_deref() == Some(p))
-            .then(|| self.d.loc.built_combo.get().cloned())
-            .flatten()
-            .map_or(sys_copy::Loading::Other, |m| {
-                sys_copy::Loading::Combo(Box::new(m), self.d.loc.built_combo.rev)
-            });
+        self.d.begin_load(p);
         self.call(Tag::Load, Call::Load(Box::new(req)));
         // 組合せは一時ファイルから読む。その場所は利用者のファイルではないので出さない
         match self.d.loc.combo_path.as_deref() == Some(p) {
@@ -509,7 +504,7 @@ impl Core {
     /// 前の読み込みを待つ間に続けた変更: serve に 1 つずつの段として積ませる（まとめて 1 段にすると、最後の変更を
     /// 戻したときに前の変更まで戻る）。p は読ませるファイル
     fn passed_steps(&mut self, p: &Path) -> Vec<lensbench_engine::LoadStep> {
-        let Some(built) = self.d.loc.built_combo.get() else {
+        let Some(built) = self.d.core.loc.built_combo.get() else {
             return Vec::new();
         };
         let name = p.file_stem().unwrap_or_default().to_string_lossy();

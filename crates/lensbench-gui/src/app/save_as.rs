@@ -55,10 +55,11 @@ impl Core {
         d: crate::files::FileDialog,
         then: impl FnOnce(&mut Core, PathBuf) + 'static,
     ) {
-        match self
-            .saves
-            .push(self.d.id, d.or_directory(self.d.loc.dir()), then)
-        {
+        match self.saves.push(
+            self.d.id,
+            d.or_directory(self.d.loc.dir(&doc_loc::work_dir())),
+            then,
+        ) {
             Some(e) => self.fx.push(e),
             None => self.d.status = busy_status(),
         }

@@ -176,7 +176,11 @@ impl App {
                 self.dispatch(ctx, Msg::FocusKind(Kind::Layout));
                 // 1 枚目の後の空気の寸法を、その場で書き換えるところ
                 let rows = self.c.d.doc.view();
-                self.c.d.p.combo_view.start_edit(self.c.d.doc.win(&rows), 0);
+                self.c
+                    .d
+                    .p
+                    .combo_view
+                    .start_edit(self.c.d.core.doc.win(&rows), 0);
             }
             Step::Layout3d => {
                 // 3D 表示: 2 枚目を選んだまま

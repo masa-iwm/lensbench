@@ -20,6 +20,9 @@
   JSON に `edit.settled_ui_ms` の無い古い版は「測れない」と書く
 - 同 95 %（フレームごと）: 同じ間のフレームの画面を組む時間の 95 % 点（最も重いフレームを見る）
 
+- 図を引く間に図が追うまで（平均）・更新されたカード: レイアウトの図の要素を 4 秒引いて動かす間の、値を変えてからその値の図を
+  描き終えるまでの平均と、1 秒あたりに更新された解析のカードの数（多いほどよく追う）。JSON に `pull` の無い古い版は「測れない」と書く
+
 系は 9 面（tests/refs/A0）と、scripts/bench_systems.py が作る 249 面・489 面（板を並べた系。面の多い測定系の代わり）と、
 ブロックと状態のプロジェクト 249 面（組合せの編集の道を通る）。
 小さい系だけでは、面数に比例する画面の重さが見えない。
@@ -52,7 +55,22 @@ METRICS = [
     ("同 フレームの数（平均）", lambda j: j["edit"].get("settled_frames", []), "回", "mean"),
     ("変えた後の画面を組む（1 回の合計の平均）", lambda j: j["edit"].get("settled_ui_ms", []), "ms", "mean"),
     ("同 95 %（フレームごと）", lambda j: [j["edit"]["frames"]["ui_ms"]["p95"]], "ms", "median"),
+    ("図を引く間に図が追うまで（平均）", lambda j: pull(j, "follow_ms", "mean"), "ms", "median"),
+    ("図を引く間に更新されたカード（1 秒あたり）", lambda j: pull(j, "cards"), "枚", "median"),
 ]
+
+
+def pull(j, *keys):
+    """図の要素を引く段（`pull`）の値 1 つの並び。カードの数は 1 秒あたり。段の無い版は空"""
+    p = j.get("pull")
+    if not p or not p["follow_ms"]:
+        return []
+    v = p
+    for k in keys:
+        v = v[k]
+    return [v / p["seconds"] if keys == ("cards",) else v]
+
+
 # ガラスの探し場所は旗で渡す。環境の LENSBENCH_GLASSCAT・LENSBENCH_THREADS は使わない
 ENV = {k: v for k, v in os.environ.items() if k not in ("LENSBENCH_GLASSCAT", "LENSBENCH_THREADS")}
 

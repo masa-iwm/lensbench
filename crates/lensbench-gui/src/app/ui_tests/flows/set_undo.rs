@@ -695,7 +695,7 @@ fn flow_numbered_variables_wait_for_the_rows_after_a_move_taken_back() {
     let half = |d: &Drive| {
         !matches!(
             d.app().c.d.sys.loaded,
-            crate::app::sys_copy::Loading::Unknown
+            lensbench_gui_model::doc_core::Loading::Unknown
         )
     };
     let mut seen = false;

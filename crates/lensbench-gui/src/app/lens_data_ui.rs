@@ -157,9 +157,9 @@ impl Core {
         &mut self,
         f: impl FnOnce(&mut lens_data::LensData, &mut lens_data::LensTable, &lens_data::Ctx) -> R,
     ) -> R {
-        let now = self.rows_now();
+        let now = self.d.rows_now();
         // 読み直しを待つときだけ比べる（文書の全部を比べる）
-        let built = self.d.p.ld.insp.is_old() && self.rows_built_now();
+        let built = self.d.p.ld.insp.is_old() && self.d.rows_built_now();
         let glasses = self.doc_glasses();
         let view = self.d.doc.view();
         let ids = view.ids();
@@ -173,8 +173,8 @@ impl Core {
         let live = view.span_ids();
         let spans =
             lens_data::elem_spans(&live, &self.d.sys.elem_blocks, lead, &self.d.sys.ld_rows);
-        let rows = now.as_ref().unwrap_or(&self.d.sys.ld_rows);
-        let truth = self.d.doc.truth_ref();
+        let rows = now.as_ref().unwrap_or(&self.d.core.sys.ld_rows);
+        let truth = self.d.core.doc.truth_ref();
         let faces = lens_data::Faces::new(rows, &view, truth, self.face_map(&spans));
         let groups = lens_data::groups(&view, &truth.states);
         let coats = self.d.p.ld.coats.clone();
@@ -189,7 +189,7 @@ impl Core {
             coats: &coats,
             rows,
             built,
-            blocks: &self.d.sys.ld_blocks,
+            blocks: &self.d.core.sys.ld_blocks,
             spans: &spans,
             locked: &locked,
             read_only: &|j, col| faces.read_only(j, col),
@@ -232,7 +232,7 @@ impl Core {
     /// 状態の表（変えた値は組合せの変更として組み直す）
     pub(super) fn config_ui(&mut self, ui: &mut Ui) {
         let faces = self.sys_faces();
-        let rows = &self.d.sys.ld_rows;
+        let rows = &self.d.core.sys.ld_rows;
         let now = |f: &lensbench_gui_model::state_table::Face| faces.now(rows, f);
         let stops = faces.stops();
         let surf_no = |id: &str, i: usize, cb: bool| faces.surf_no(id, i, cb);
@@ -240,7 +240,7 @@ impl Core {
         let ranges = self.d.doc.ranges().to_vec();
         // 表の行と値は文書の正から読む（版が進むまで作り直さない）
         let mc = self.d.doc.mc_doc();
-        let fresh = self.rows_current();
+        let fresh = self.d.rows_current();
         let st = &mut self.d.p.states;
         st.fresh = fresh;
         let sel = self.d.p.sel.pick();
@@ -314,7 +314,7 @@ impl Core {
                 continue;
             }
             let t = self.d.doc.truth();
-            let current = self.rows_current();
+            let current = self.d.rows_current();
             let (ops, read) = {
                 let faces = self.sys_faces();
                 let rows = &self.d.sys.ld_rows;
@@ -402,12 +402,12 @@ impl Core {
         j: usize,
         fields: Map<String, Value>,
     ) {
-        let before = self.typed_before(j, &fields);
+        let before = self.d.typed_before(j, &fields);
         let after: Vec<(String, Value)> =
             fields.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
         let m = self.face_map(spans);
-        let rows = &self.d.sys.ld_rows;
-        let t = self.d.doc.truth();
+        let rows = &self.d.core.sys.ld_rows;
+        let t = self.d.core.doc.truth();
         let (writes, out) = match lens_data::route(&t, &m, rows, j, fields) {
             Ok(x) => x,
             Err(e) => {
@@ -426,7 +426,7 @@ impl Core {
         let done = (self.row_to_air(&m, j, writes)).and_then(|w| self.apply_writes(&t, &m, w));
         // 当てても文書が変わらない値（文書が持てない値）は、文書の値として出さない
         if done.is_ok() && *self.d.doc.truth_ref() != t {
-            self.typed(j, &m.ids, typed);
+            self.d.typed(j, &m.ids, typed);
         }
         if let Err(e) = done {
             self.fail(e);
@@ -478,7 +478,7 @@ impl Core {
             }
         }
         if e.same_rows {
-            self.d.sys.row_step(from, self.d.doc.rev);
+            self.d.core.sys.row_step(from, self.d.core.doc.rev);
         }
         Ok(())
     }

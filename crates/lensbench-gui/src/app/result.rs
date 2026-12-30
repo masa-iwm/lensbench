@@ -186,7 +186,7 @@ impl Core {
             }
         }
         // 今の文書を組めない間は、カードの結果は最後に組めたシステムの物（計算の誤りなら上で断り済み）
-        if r.error.is_none() && r.value.is_some() && r.cmd == cfg.cmd && self.behind() {
+        if r.error.is_none() && r.value.is_some() && r.cmd == cfg.cmd && self.d.behind() {
             ui.label(
                 RichText::new(tr(
                     "Result before the last change (the system can't be built now)",
@@ -196,7 +196,7 @@ impl Core {
             );
             ui.set_opacity(0.45);
         }
-        if r.error.is_none() && !self.behind() && self.outdated(id, cfg) {
+        if r.error.is_none() && !self.d.behind() && self.outdated(id, cfg) {
             // 「更新」は、カードの「自動」が入の解析だけを計算し直す
             let t = match cfg.live {
                 true => tr(
@@ -207,7 +207,7 @@ impl Core {
             ui.label(RichText::new(t).small().color(ui.visuals().warn_fg_color));
             ui.set_opacity(0.45);
         }
-        if r.error.is_none() && !self.behind() && self.awaits(id, cfg) {
+        if r.error.is_none() && !self.d.behind() && self.awaits(id, cfg) {
             ui.set_opacity(0.45);
         }
         // 別の解析に切り替えた直後は、前の解析の結果を出さずに計算中だけ（種類の違う表・図は紛れる）

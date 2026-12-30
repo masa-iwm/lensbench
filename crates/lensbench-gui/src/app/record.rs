@@ -151,7 +151,7 @@ impl Core {
     /// 記録を始める。記録中なら保存先を選び、書けたらやめる（選ぶのをやめたとき・書けなかったときは記録を続ける。
     /// 窓を出している間の操作も覚え、続けるときに抜けないようにする。書くのは選んだ時まで）
     pub(super) fn toggle_record(&mut self) {
-        let doc = truth(&mut self.d.doc);
+        let doc = truth(&mut self.d.core.doc);
         match self.rec.as_mut() {
             None => {
                 self.rec = Some(Recording::new(doc));
@@ -215,7 +215,7 @@ impl Core {
 
     /// 記録の操作を順に当てる（操作は順番待ちに入れ、パネルを描いた後に当てる）
     pub(super) fn replay(&mut self, r: Record) {
-        match r.start_ops(truth(&mut self.d.doc).as_ref()) {
+        match r.start_ops(truth(&mut self.d.core.doc).as_ref()) {
             Ok(ops) if !ops.is_empty() => self.msgs.push(Msg::DocOps(ops)),
             Ok(_) => {}
             Err(e) => return self.fail(e),
@@ -271,7 +271,7 @@ impl App {
     /// 記録中なら、操作を当てる前の変更（返事を待って当たった変更など）を残す
     pub(super) fn record_before(&mut self) {
         if let Some(r) = self.c.rec.as_mut() {
-            r.note(truth(&mut self.c.d.doc));
+            r.note(truth(&mut self.c.d.core.doc));
         }
     }
 
@@ -280,7 +280,7 @@ impl App {
         let Some(r) = self.c.rec.as_mut() else {
             return;
         };
-        if !r.note(truth(&mut self.c.d.doc)) {
+        if !r.note(truth(&mut self.c.d.core.doc)) {
             r.file.ops.extend(rec);
         }
     }

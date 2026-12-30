@@ -928,7 +928,7 @@ fn flow_go_back_from_an_unbuilt_system() {
         assert!(changed != start, "{at}");
         let steps = d.app().c.undo_list(true).len();
         let c = &mut d.h.state_mut().c;
-        assert!(!c.rows_current(), "{at}");
+        assert!(!c.d.rows_current(), "{at}");
         c.d.pending_set.insert("L2_air.t".into(), 3.0);
         // 面の表・状態の表で打って、組み直しを待つ値
         let held = lens_data::Act::Edit {
@@ -952,7 +952,7 @@ fn flow_go_back_from_an_unbuilt_system() {
         assert_eq!(d.app().c.undo_list(true).len(), steps + 1, "{at}");
         let c = &mut d.h.state_mut().c;
         assert!(
-            c.rows_current() && !c.setting(),
+            c.d.rows_current() && !c.setting(),
             "{at}: {}",
             c.d.status.text
         );

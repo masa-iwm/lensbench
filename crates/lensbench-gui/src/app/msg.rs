@@ -312,7 +312,7 @@ impl Core {
         self.fx.push(Effect::Dialog {
             id: id.to_string(),
             kind: crate::files::DialogKind::Open,
-            dialog: d.or_directory(self.d.loc.dir()),
+            dialog: d.or_directory(self.d.loc.dir(&doc_loc::work_dir())),
         });
     }
 
