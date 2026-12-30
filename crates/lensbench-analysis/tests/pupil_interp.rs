@@ -91,3 +91,52 @@ fn obscured_systems_are_not_interpolated() {
     };
     assert_eq!(compare(&s, 0, o), 0.0);
 }
+
+/// 測ったデータの面の誤差は Grid Sag の面と同じく補間しない。Zernike だけの誤差は補間する
+#[test]
+fn measured_figure_errors_are_not_interpolated() {
+    use lensbench_core::figure::{Data, ErrorGrid, FigureError};
+    use lensbench_core::freeform::{GridSag, ZernSag};
+    use std::sync::Arc;
+    let with = |zern: Option<ZernSag>, grid: Option<GridSag>| {
+        let mut s = load("C0");
+        s.edit_raw(|rx| {
+            rx.surfaces[1].figure_error = Some(Arc::new(FigureError::new(Data {
+                zern: zern.map(Arc::new),
+                grid: grid.map(|g| ErrorGrid {
+                    data: Arc::new(g),
+                    file: String::new(),
+                }),
+                size: None,
+                scale: 1.0,
+                angle: 0.0,
+                on: true,
+            })?));
+            Ok(())
+        })
+        .unwrap();
+        psf::pupil_interp_ok(&s)
+    };
+    let grid = GridSag {
+        nx: 5,
+        ny: 5,
+        dx: 10.0,
+        dy: 10.0,
+        xdec: 0.0,
+        ydec: 0.0,
+        z: vec![[1e-4, 0.0, 0.0, 0.0]; 25],
+        nodata: vec![false; 25],
+        linear: false,
+        cells: Default::default(),
+    };
+    assert!(with(
+        Some(ZernSag::new(
+            true,
+            10.0,
+            vec![0.0, 0.0, 0.0, 0.0, 1e-4],
+            true
+        )),
+        None
+    ));
+    assert!(!with(None, Some(grid)));
+}

@@ -9,11 +9,11 @@ use super::Movers;
 const TOL: f64 = 1e-6;
 
 /// 面 k の後から面 j の前までの、縁（半径 semi）まで見たいちばん狭い間隔と、その高さ。面の法線が大きく傾き合う（折り返し
-/// などの）所は光軸に平行に測れないので None
+/// などの）所は光軸に平行に測れないので None。間隔は厚みと同じく設計の形で（面の誤差は入れない）
 pub(crate) fn clearance(s: &System, k: usize, j: usize, semi: f64) -> Option<(f64, f64)> {
     let fr = &s.frames().surf;
     let (a, b) = (fr.get(k)?.as_ref()?, fr.get(j)?.as_ref()?);
-    let (sa, sb) = (s.surfaces[k].shape(), s.surfaces[j].shape());
+    let (sa, sb) = (s.surfaces[k].nominal(), s.surfaces[j].nominal());
     let axis = |r: &[[f64; 3]; 3], i: usize| [r[0][i], r[1][i], r[2][i]];
     let dot = |u: [f64; 3], v: [f64; 3]| u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
     if dot(axis(&a.r, 2), axis(&b.r, 2)).abs() < 0.9 {

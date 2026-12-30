@@ -65,7 +65,8 @@ struct EndPlane {
 /// 穴の端の平面が面の頂点の上にあって前後 2 つの隙間 a・b に入るとき、どちらに置くかを決める。lensbench の判定
 /// （[`segment_clipped`]）で頂点の平面を横切るのは、穴の向きに依らず、穴の縁での面の矢高が光の進む向き
 /// （前の隙間の厚さの向き）に出ていれば面の前の線分、逆なら後ろの線分なので、前の隙間の終わりか後ろの隙間の
-/// 始まりの一方を返す（平らな面は後ろの隙間の始まり）。縁の矢高の向きがそろわない面と鏡は決めない（None）
+/// 始まりの一方を返す（平らな面は後ろの隙間の始まり）。縁の矢高の向きがそろわない面と鏡は決めない（None）。
+/// .zmx の面は設計の形で書くので、面の誤差は入れない
 fn on_vertex(s: &System, gaps: &[Gap], a: EndPlane, b: EndPlane) -> Option<EndPlane> {
     let d = &s.surfaces[b.gap];
     let ga = gaps.iter().find(|g| g.from == a.gap)?;
@@ -80,7 +81,7 @@ fn on_vertex(s: &System, gaps: &[Gap], a: EndPlane, b: EndPlane) -> Option<EndPl
         .map(|i| {
             let th = i as f64 * std::f64::consts::TAU / 16.0;
             let (x, y) = (b.dx + b.radius * th.cos(), b.dy + b.radius * th.sin());
-            crate::freeform::sag_xy(d, x, y).0 * k
+            d.nominal().sag(x, y).0 * k
         })
         .collect();
     if h.iter().any(|v| !v.is_finite()) {

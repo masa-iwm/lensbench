@@ -595,7 +595,7 @@ impl<'a> Plan<'a> {
                 grin_eval,
                 keeps,
                 ext,
-                irr: match d.shape() {
+                irr: match d.nominal() {
                     crate::shape::Shape::Irregular(ir) => Some(ir),
                     _ => None,
                 },

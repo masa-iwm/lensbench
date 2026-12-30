@@ -1,6 +1,5 @@
 //! 処方のまとめ: prescription（OpticStudio の Prescription Data）と surface-data（Surface Data）
 
-use lensbench_core::freeform::sag_xy;
 use lensbench_core::material::Material;
 use lensbench_core::math::{cross, norm};
 use lensbench_core::projection::Projection;
@@ -34,7 +33,7 @@ fn sag(s: &System, j: usize, x: f64, y: f64) -> f64 {
     if d.is_coord_break() {
         return 0.0;
     }
-    sag_xy(d, x, y).0
+    d.nominal().sag(x, y).0
 }
 
 /// 面 j から次の面までの縁の厚さ（x・y の向き）: 厚さ + 次の面のクリア半径での矢高 − この面のクリア半径での矢高

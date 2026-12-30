@@ -143,7 +143,7 @@ fn element(a: &Surface, b: &Surface, r: f64, flat: [f64; 2]) -> f64 {
     let sag = |f: &Surface, e: f64, x: f64, y: f64| {
         let h = x.hypot(y);
         let k = if h > e && h > 0.0 { e / h } else { 1.0 };
-        f.shape().sag(x * k, y * k).0
+        f.nominal().sag(x * k, y * k).0
     };
     // 半径の区間の境目（矢高は平らになる半径で折れる）
     let mut cuts = vec![0.0, r];

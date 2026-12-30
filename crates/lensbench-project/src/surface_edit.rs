@@ -5,6 +5,7 @@
 //! `sc`、厚さは `st` を掛けた値が系の面の値になる（展開が鏡の後の面を裏返すのと同じ）。`null` は既定へ戻す。
 
 use lensbench_core::biconic::{XSection, XyPoly};
+use lensbench_core::figure::FigureError;
 use lensbench_core::surface as cs;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -52,6 +53,7 @@ pub const SET_KEYS: &[&str] = &[
     "dpgf",
     "aperture",
     "density",
+    "figure_error",
     "before",
     "after",
     "action",
@@ -95,10 +97,16 @@ pub fn biconic_set(mut row: Value) -> Value {
 }
 
 /// 項目ごとに書く上書きの鍵（書いた項目だけを変える）
-pub(crate) const PART_KEYS: [&str; 3] = ["zernike", "biconic", "xy"];
+pub(crate) const PART_KEYS: [&str; 4] = ["zernike", "biconic", "xy", "figure_error"];
 
-/// 同じ面の [`PART_KEYS`] の上書き new に、前の上書き old の、new に無い項目を足す
-pub(crate) fn fill_parts(new: &mut Value, old: &Value) {
+/// 同じ面の [`PART_KEYS`] の鍵 key の上書き new に、前の上書き old の、new に無い項目を足す
+pub(crate) fn fill_parts(key: &str, new: &mut Value, old: &Value) {
+    if key == "figure_error" {
+        if new.is_object() && old.is_object() {
+            *new = joined_figure(old, new, true);
+        }
+        return;
+    }
     if let (Some(n), Some(o)) = (new.as_object_mut(), old.as_object()) {
         // x の向きの曲率は radius_x か cx の一方
         let curved = n.contains_key("radius_x") || n.contains_key("cx");
@@ -109,6 +117,118 @@ pub(crate) fn fill_parts(new: &mut Value, old: &Value) {
             n.entry(k.clone()).or_insert_with(|| v.clone());
         }
     }
+}
+
+/// 面の誤差 old に、上書き new の書いた項目だけを当てた値（`zernike`・`size` は中の項目ごと、`grid` は丸ごと。`null` の項目は
+/// 外す）。大きさ（`size`）と倍率（`scale`）は片方だけなので、書いたほうが勝つ。keep なら、外す項目を `null` のまま残す
+fn joined_figure(old: &Value, new: &Value, keep: bool) -> Value {
+    let Some(set) = new.as_object() else {
+        return Value::Null;
+    };
+    let mut out = old.as_object().cloned().unwrap_or_default();
+    let has = |k: &str| set.get(k).is_some_and(|v| !v.is_null());
+    for (a, b) in [("size", "scale"), ("scale", "size")] {
+        if has(a) && !set.contains_key(b) {
+            out.remove(b);
+        }
+    }
+    let put = |out: &mut Map<String, Value>, k: &str, v: &Value| {
+        if v.is_null() && !keep {
+            out.remove(k);
+        } else {
+            out.insert(k.into(), v.clone());
+        }
+    };
+    for (k, v) in set {
+        match (k.as_str(), v.as_object(), out.get_mut(k)) {
+            ("zernike" | "size", Some(v), Some(Value::Object(now))) => {
+                v.iter().for_each(|(k, v)| put(now, k, v));
+            }
+            _ => put(&mut out, k, v),
+        }
+    }
+    Value::Object(out)
+}
+
+/// 面の誤差の上書き v の、係数と格子の値に符号 sc を掛ける（大きさ・倍率・角度は光の向きによらない）。鍵と値の形も確かめる
+fn figure_part(v: &Value, sc: f64) -> Result<Value, String> {
+    // 書いていない項目は見本の値で読む
+    let sample = json!({
+        "zernike": {
+            "fringe": true, "norm": 1.0, "coef": [0.0, 0.0, 0.0, 0.0, 1e-3],
+            "extrapolate": true, "dx": 0.0, "dy": 0.0,
+        },
+        "size": { "measure": "rms", "value": 1.0, "wavelength": 0.6328 },
+    });
+    if !v.is_object() {
+        return Err("figure_error: an object or null".into());
+    }
+    let all = joined_figure(&sample, v, false);
+    // 中身と大きさを別に読む（書いていない方が見本の値なので、組み合わせると測る円に格子の点が無いことがある）
+    let (mut body, mut size) = (all.clone(), all);
+    if let (Some(b), Some(s)) = (body.as_object_mut(), size.as_object_mut()) {
+        b.remove("size");
+        if b.get("zernike").is_none() && b.get("grid").is_none() {
+            b.insert("zernike".into(), sample["zernike"].clone());
+        }
+        s.remove("grid");
+        s.insert("zernike".into(), sample["zernike"].clone());
+    }
+    for x in [body, size] {
+        serde_json::from_value::<FigureError>(x).map_err(|e| format!("figure_error: {e}"))?;
+    }
+    let mut v = v.clone();
+    if sc < 0.0 {
+        let lists = ["/zernike/coef", "/grid/data/z"];
+        for a in lists {
+            v.pointer_mut(a).into_iter().for_each(negate);
+        }
+    }
+    Ok(v)
+}
+
+/// 数と、並びの中の数の符号を変える（-0 にしない）
+fn negate(v: &mut Value) {
+    match v {
+        Value::Array(a) => a.iter_mut().for_each(negate),
+        _ => {
+            if let Some(x) = v.as_f64() {
+                *v = json!(0.0 - x);
+            }
+        }
+    }
+}
+
+/// 上書き part（[`set_to_fields`] の `figure_error`）を今の面の誤差 now に当てた、面のデータの値
+pub(crate) fn figure_data(now: Option<&FigureError>, part: &Value) -> Result<Value, String> {
+    if part.is_null() {
+        return Ok(Value::Null);
+    }
+    let old = serde_json::to_value(now).map_err(|e| e.to_string())?;
+    let e: FigureError = serde_json::from_value(joined_figure(&old, part, false))
+        .map_err(|e| format!("figure_error: {e}"))?;
+    serde_json::to_value(e).map_err(|e| e.to_string())
+}
+
+/// 面の行・面のデータの `figure_error` の値を、前の誤差によらずに丸ごと替える上書きの値に（無い項目は `null` か省いたときの値）
+pub fn figure_set(mut row: Value) -> Value {
+    if let Some(o) = row.as_object_mut() {
+        for k in ["zernike", "grid", "size"] {
+            o.entry(k).or_insert(Value::Null);
+        }
+        if o["size"].is_null() {
+            o.entry("scale").or_insert(json!(1.0));
+        }
+        o.entry("angle").or_insert(json!(0.0));
+        o.entry("on").or_insert(json!(true));
+        if let Some(s) = o.get_mut("size").and_then(Value::as_object_mut) {
+            for k in ["wavelength", "radius"] {
+                s.entry(k).or_insert(Value::Null);
+            }
+            s.entry("unit").or_insert(json!("um"));
+        }
+    }
+    row
 }
 
 /// 面のデータの `zern`（面の書式の `zernike` と同じ形）を、系の面の値の名前と値に
@@ -344,6 +464,13 @@ pub fn set_to_fields(
                     out.insert((*f).into(), x);
                 }
             }
+            ("figure_error", Value::Null) => {
+                out.insert(k.clone(), Value::Null);
+            }
+            // 書いた項目だけを変える（面の今の誤差には [`figure_data`] で当てる）
+            ("figure_error", Value::Object(_)) => {
+                out.insert(k.clone(), figure_part(v, sc)?);
+            }
             ("shape", Value::Null) => {
                 out.insert("type".into(), json!("STANDARD"));
             }
@@ -519,6 +646,29 @@ pub fn fields_to_set(
                 let p = XyPoly::new(1.0, a)?;
                 let t: Vec<_> = p.terms().collect();
                 out.entry("xy").or_insert_with(|| json!({}))["terms"] = json!(t);
+            }
+            "err_on" | "err_scale" | "err_angle" => {
+                let e = out.entry("figure_error").or_insert_with(|| json!({}));
+                e[&k["err_".len()..]] = v.clone();
+            }
+            "err_size" => {
+                let e = out.entry("figure_error").or_insert_with(|| json!({}));
+                e["size"] = json!({ "value": v });
+            }
+            "figure_error" => {
+                let mut v = if v.is_null() {
+                    Value::Null
+                } else {
+                    figure_part(v, sc)?
+                };
+                // 大きさなどの値も一緒なら、そちらを当てる
+                if let Some(part) = out.get(k) {
+                    fill_parts(k, &mut v, &Value::Null);
+                    if v.is_object() {
+                        v = joined_figure(&v, part, true);
+                    }
+                }
+                out.insert(k.clone(), v);
             }
             f if f.starts_with("zern_") => {
                 let Some((k, _)) = ZERNIKE.iter().find(|x| x.1 == f) else {

@@ -234,6 +234,9 @@ pub struct Surface {
     /// 半径で変わる光学濃度（アポダイズ ND など、[`crate::density`]）。透過を数える追跡（偏光追跡）で光線の振幅に掛ける
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub density: Option<crate::density::RadialOd>,
+    /// 面の誤差（[`crate::figure`]）: どの種類の面でも、元の形の矢高に足す。近軸の量には入れない
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub figure_error: Option<std::sync::Arc<crate::figure::FigureError>>,
 }
 
 fn is_zero(x: &f64) -> bool {
@@ -481,6 +484,7 @@ impl Default for Surface {
             coord_return: None,
             chip_zone: 0.0,
             density: None,
+            figure_error: None,
         }
     }
 }

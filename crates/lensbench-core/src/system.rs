@@ -790,6 +790,14 @@ impl System {
                 }
             }
         }
+        if let Some((j, d)) = (sf.iter().enumerate())
+            .find(|(_, d)| d.figure_error.is_some() && !d.takes_figure_error())
+        {
+            invalid!(
+                "surface {j}: a figure error can't be added to this surface type ({:?})",
+                d.typ()
+            );
+        }
         let st = self.stop();
         if st == 0 || st >= sf.len() - 1 {
             invalid!("stop surface {st}");

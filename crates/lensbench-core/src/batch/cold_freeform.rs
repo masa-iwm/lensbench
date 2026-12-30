@@ -19,10 +19,10 @@ use crate::surface::{SurfType, Surface};
 /// 面の形（Irregular は計画に前もって作ったもの、Zernike は呼び出し元で先に分岐し [`Surface::zernike_parts`] を使う）
 #[inline(always)]
 fn step_shape<'s>(st: &Step, d: &'s Surface) -> Shape<'s> {
-    if let Some(ir) = st.irr {
-        return Shape::Irregular(ir);
+    match st.irr {
+        Some(ir) if st.kind.isect != crate::shape::Isect::Figured => Shape::Irregular(ir),
+        _ => d.shape(),
     }
-    d.shape()
 }
 
 macro_rules! avx2_call {
@@ -377,7 +377,7 @@ fn quadric_isect_l<V: Lanes>(q: (f64, f64, f64), pl: &VL<V>, kl: &VL<V>, sig: f6
 /// 面 d の基準の二次曲面（ニュートン法の初めの値を求める面）と交わらない光線
 #[cfg_attr(not(debug_assertions), inline(always))]
 pub(super) fn misses_base<V: Lanes>(d: &Surface, pl: &VL<V>, kl: &VL<V>) -> V::B {
-    let disc = match (d.typ(), d.shape()) {
+    let disc = match (d.typ(), d.nominal()) {
         (SurfType::BiconicXy, Shape::BiconicXy(b)) => quadric_terms(b.quadric(), pl, kl).3,
         _ => conic_terms(d.c, d.k, pl, kl).3,
     };
@@ -1257,4 +1257,231 @@ pub(super) fn norm_cold<V: ColdLanes, const N: usize, const AVX2: bool>(
         return unsafe { V::norm_cold_avx2(st, d, pl, err, jf) };
     }
     norm_cold_base::<V, N>(st, d, pl, err, jf)
+}
+
+/// 面の誤差を足した形の矢高と勾配を、光線の組で求める道具（[`crate::figure`]）。格子は升目の係数を控えて使い回す
+struct FiguredLanes<'a, V: Lanes> {
+    st: &'a Step,
+    /// 設計の形（Irregular は計画に前もって作ったもの）
+    base: Shape<'a>,
+    cone: Sag,
+    base_grid: Option<GridLanes<'a, V>>,
+    zern: Option<&'a ZernSag>,
+    grid: Option<GridLanes<'a, V>>,
+    gain: f64,
+    sc: (f64, f64),
+}
+
+impl<'a, V: Lanes> FiguredLanes<'a, V> {
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    fn new(st: &'a Step, d: &'a Surface) -> Option<Self> {
+        let e = d.figure()?;
+        let base = st.irr.map_or_else(|| d.nominal(), Shape::Irregular);
+        let (gain, sc) = e.pre();
+        Some(FiguredLanes {
+            st,
+            base,
+            cone: Sag::cone(d.c, d.k),
+            base_grid: match base {
+                Shape::GridSag { grid, .. } => grid.map(GridLanes::new),
+                _ => None,
+            },
+            zern: e.zern(),
+            grid: e.grid().map(GridLanes::new),
+            gain,
+            sc,
+        })
+    }
+
+    /// 設計の形の矢高と勾配
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    fn nominal<const NEED_Z: bool>(&mut self, x: V, y: V) -> (V, V, V) {
+        let zero = V::splat(0.0);
+        let sag = &self.st.sag;
+        match self.base {
+            Shape::Plane => (zero, zero, zero),
+            Shape::Conic { .. } => zern_sag_l::<V, NEED_Z>(&self.cone, None, x, y),
+            Shape::EvenAsphere(_) => zern_sag_l::<V, NEED_Z>(sag, None, x, y),
+            Shape::Zernike { terms, .. } => zern_sag_l::<V, NEED_Z>(sag, terms, x, y),
+            Shape::GridSag { terms, .. } => {
+                grid_sag_l::<V, NEED_Z>(sag, terms, self.base_grid.as_mut(), x, y)
+            }
+            Shape::OddAsphere { b, .. } => odd_sag_l(&self.cone, b, x, y),
+            Shape::Toroid { cx, .. } => toroidal_sag_l(sag, cx, x, y),
+            Shape::BiconicXy(b) => b.sag_l::<V, NEED_Z>(x, y),
+            Shape::Tilted { tan: [a, b], .. } => {
+                let (a, b) = (V::splat(a), V::splat(b));
+                (a * x + b * y, a, b)
+            }
+            Shape::ConicTilted { tan: [a, b], .. } => {
+                let (z, zx, zy) = zern_sag_l::<V, NEED_Z>(&self.cone, None, x, y);
+                (z + x * a + y * b, zx + a, zy + b)
+            }
+            sh => {
+                let (mut z, mut zx, mut zy) = (zero, zero, zero);
+                for i in 0..V::N {
+                    (z[i], zx[i], zy[i]) = sh.sag(x[i], y[i]);
+                }
+                (z, zx, zy)
+            }
+        }
+    }
+
+    /// 誤差を足した矢高と勾配（`NEED_Z = false` のときは勾配だけ）
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    fn sag<const NEED_Z: bool>(&mut self, x: V, y: V) -> (V, V, V) {
+        let (z0, zx0, zy0) = self.nominal::<NEED_Z>(x, y);
+        let (s, c) = self.sc;
+        let (u, v) = (x * c + y * s, y * c - x * s);
+        let zero = V::splat(0.0);
+        let (mut z, mut zu, mut zv) = match self.zern {
+            Some(t) if NEED_Z => t.eval_l(u, v),
+            Some(t) => {
+                let (a, b) = t.eval_grad_l(u, v);
+                (zero, a, b)
+            }
+            None => (zero, zero, zero),
+        };
+        if let Some(g) = &mut self.grid {
+            let (a, au, av) = g.eval(u, v);
+            z += a;
+            zu += au;
+            zv += av;
+        }
+        (
+            z0 + z * self.gain,
+            zx0 + (zu * c - zv * s) * self.gain,
+            zy0 + (zu * s + zv * c) * self.gain,
+        )
+    }
+
+    /// 交点を探し始める距離: 設計の形の、基準の二次曲面との交点
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    fn start(&self, pl: &VL<V>, kl: &VL<V>) -> V {
+        let (sig, zero) = (self.st.sig, V::splat(0.0));
+        match self.base {
+            Shape::Conic { c, k }
+            | Shape::ConicTilted { c, k, .. }
+            | Shape::OddAsphere { c, k, .. }
+            | Shape::User { c, k, .. } => conic_isect_l(c, k, pl, kl, sig),
+            Shape::EvenAsphere(b)
+            | Shape::Zernike { base: b, .. }
+            | Shape::GridSag { base: b, .. } => conic_isect_l(b.c, b.k, pl, kl, sig),
+            Shape::Irregular(ir) => conic_isect_l(ir.c, ir.k, pl, kl, sig),
+            Shape::Toroid { c, k, cx, .. } => {
+                quadric_isect_l(toroid_quadric(c, k, cx), pl, kl, sig, zero)
+            }
+            Shape::BiconicXy(b) => quadric_isect_l(b.quadric(), pl, kl, sig, zero),
+            Shape::Plane | Shape::Tilted { .. } | Shape::Cylinder(_) | Shape::Figured(_) => zero,
+        }
+    }
+}
+
+#[cfg_attr(not(debug_assertions), inline(always))]
+fn isect_figured_impl<V: Lanes>(
+    st: &Step,
+    d: &Surface,
+    pl: &VL<V>,
+    kl: &VL<V>,
+    m: V::B,
+) -> Root<V> {
+    let Some(mut f) = FiguredLanes::<V>::new(st, d) else {
+        unreachable!("the plan marks only surfaces with a figure error")
+    };
+    let s0 = f.start(pl, kl);
+    newton_l!(pl, kl, s0, m, facing(st, kl), |x, y| f.sag::<true>(x, y))
+}
+
+#[inline(never)]
+fn isect_figured_base<V: Lanes>(
+    st: &Step,
+    d: &Surface,
+    pl: &VL<V>,
+    kl: &VL<V>,
+    m: V::B,
+) -> Root<V> {
+    isect_figured_impl(st, d, pl, kl, m)
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2,fma")]
+#[inline(never)]
+pub(super) unsafe fn isect_figured_avx2(
+    st: &Step,
+    d: &Surface,
+    pl: &VL<Wide>,
+    kl: &VL<Wide>,
+    m: <Wide as Lanes>::B,
+) -> Root<Wide> {
+    isect_figured_impl(st, d, pl, kl, m)
+}
+
+/// 面の誤差を足した形との交点。戻り値は [`isect_newton`] と同じ
+#[inline(always)]
+#[allow(clippy::too_many_arguments)]
+pub(super) fn isect_figured<V: ColdLanes, const N: usize, const AVX2: bool>(
+    st: &Step,
+    d: &Surface,
+    pl: &mut VL<V>,
+    kl: &VL<V>,
+    nprev: &V,
+    opl: &mut V,
+    s_tot: &mut V,
+    err: &mut V,
+) -> V::B {
+    let m: V::B = err.eq(0.0);
+    let (s, bad, exits) = avx2_call!(
+        AVX2,
+        V::isect_figured_avx2(st, d, pl, kl, m),
+        isect_figured_base(st, d, pl, kl, m)
+    );
+    *err = mark(*err, bad, st.j as f64);
+    *pl = sel3(m, axpy(*pl, *kl, s), *pl);
+    *opl = sel(m, *opl + *nprev * s, *opl);
+    *s_tot = sel(m, *s_tot + s, *s_tot);
+    exits
+}
+
+#[cfg_attr(not(debug_assertions), inline(always))]
+fn norm_figured_impl<V: Lanes>(st: &Step, d: &Surface, pl: &VL<V>, err: &mut V, jf: f64) -> VL<V> {
+    let Some(mut f) = FiguredLanes::<V>::new(st, d) else {
+        unreachable!("the plan marks only surfaces with a figure error")
+    };
+    let (_, zx, zy) = f.sag::<false>(pl[0], pl[1]);
+    *err = mark(*err, !(zx.is_finite() & zy.is_finite()) & err.eq(0.0), jf);
+    [-zx, -zy, V::splat(1.0)]
+}
+
+#[inline(never)]
+fn norm_figured_base<V: Lanes>(st: &Step, d: &Surface, pl: &VL<V>, err: &mut V, jf: f64) -> VL<V> {
+    norm_figured_impl(st, d, pl, err, jf)
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2,fma")]
+#[inline(never)]
+pub(super) unsafe fn norm_figured_avx2(
+    st: &Step,
+    d: &Surface,
+    pl: &VL<Wide>,
+    err: &mut Wide,
+    jf: f64,
+) -> VL<Wide> {
+    norm_figured_impl(st, d, pl, err, jf)
+}
+
+/// 面の誤差を足した形の法線（規格化前）
+#[inline(always)]
+pub(super) fn norm_figured<V: ColdLanes, const N: usize, const AVX2: bool>(
+    st: &Step,
+    d: &Surface,
+    pl: &VL<V>,
+    err: &mut V,
+    jf: f64,
+) -> VL<V> {
+    avx2_call!(
+        AVX2,
+        V::norm_figured_avx2(st, d, pl, err, jf),
+        norm_figured_base(st, d, pl, err, jf)
+    )
 }

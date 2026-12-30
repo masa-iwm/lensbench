@@ -261,7 +261,7 @@ pub(super) fn run<V: ColdLanes, const N: usize, const AVX2: bool>(
             Isect::Plane => false,
             Isect::Std { .. } => d.c != 0.0,
             // トロイダル面は c が 0 でも x の曲率がある
-            Isect::Newton => {
+            Isect::Newton | Isect::Figured => {
                 d.c != 0.0
                     || d.typ() == SurfType::Toroidal
                     || d.x_section().is_some_and(|x| x.c != 0.0)
@@ -285,12 +285,15 @@ pub(super) fn run<V: ColdLanes, const N: usize, const AVX2: bool>(
         if !on_surf {
             match st.kind.isect {
                 Isect::Plane => {}
-                Isect::Newton => {
+                Isect::Newton | Isect::Figured => {
                     if st.search != Search::Never && d.typ() != SurfType::Toroidal {
                         doubtful = cold_freeform::misses_base(d, &pl, &kl);
                     }
-                    let exits = if matches!(d.typ(), SurfType::ZernikeStd | SurfType::ZernikeFringe)
-                    {
+                    let exits = if st.kind.isect == Isect::Figured {
+                        cold_freeform::isect_figured::<V, N, AVX2>(
+                            st, d, &mut pl, &kl, &nprev, &mut opl, &mut s_tot, &mut err,
+                        )
+                    } else if matches!(d.typ(), SurfType::ZernikeStd | SurfType::ZernikeFringe) {
                         cold_freeform::isect_zernike_step::<V, N, AVX2>(
                             st, d, &mut pl, &kl, &nprev, &mut opl, &mut s_tot, &mut err,
                         )
@@ -478,6 +481,9 @@ pub(super) fn run<V: ColdLanes, const N: usize, const AVX2: bool>(
                         } else {
                             cold_freeform::norm_cold::<V, N, AVX2>(st, d, &pl, &mut err, jf)
                         }
+                    }
+                    Norm::Figured => {
+                        cold_freeform::norm_figured::<V, N, AVX2>(st, d, &pl, &mut err, jf)
                     }
                     Norm::Fresnel => {
                         cold_freeform::norm_fresnel_step::<V, N>(st, d, &pl, &mut err, jf)

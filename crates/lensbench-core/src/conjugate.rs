@@ -59,7 +59,7 @@ impl System {
         out.edit_raw(|p| {
             let o = &mut p.surfaces[0];
             o.t = distance;
-            if o.c != 0.0 || o.shape().is_freeform() {
+            if o.c != 0.0 || o.shape().is_freeform() || o.figure().is_some() {
                 notimpl!("moving an object surface that isn't a plane");
             }
             p.solves.clear();

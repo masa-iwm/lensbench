@@ -1354,6 +1354,11 @@ Normalization radius	正規化半径
 Number of terms	項数
 Zernike decenter X	Zernike の偏心 X
 X section of its own	X 断面を別に持つ
+figure error	面の誤差
+figure error on	面の誤差を効かせる
+size of the figure error	面の誤差の大きさ
+scale of the figure error	面の誤差の倍率
+angle of the figure error	面の誤差の角度
 X curvature	X 曲率
 X conic	X コーニック
 X radius	X 曲率半径

@@ -41,7 +41,7 @@ impl Ctx<'_, '_> {
             return Err("off_axis of a mirror must be finite".into());
         }
         // 切り出しの中心の矢高と法線（今の座標の z の向きで）
-        let (zs, zx, zy) = lensbench_core::freeform::sag_xy(&m, x0, y0);
+        let (zs, zx, zy) = m.nominal().sag(x0, y0);
         if !(zs.is_finite() && zx.is_finite() && zy.is_finite()) {
             return Err("the center of an off-axis mirror is outside its parent surface".into());
         }

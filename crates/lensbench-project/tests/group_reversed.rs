@@ -325,6 +325,76 @@ fn biconic_and_xy_values_turn_with_the_group() {
     );
 }
 
+/// 面の誤差は、中身・上書き・状態・ピックアップのどれで書いても群と一緒に回る（角度・格子も）
+#[test]
+fn figure_errors_turn_with_the_group() {
+    let zern = json!({"fringe": false, "norm": 8, "coef": [0, 1e-3, 2e-3, 0, 3e-3, 0, 0, 1e-3, 2e-3, 1e-3],
+        "extrapolate": true, "dx": 0.5, "dy": -0.3});
+    let n = 5usize;
+    let z: Vec<_> = (0..n * n)
+        .map(|k| {
+            json!([
+                1e-3 * ((k * k) as f64).sin(),
+                1e-4 * (k % n) as f64,
+                2e-4,
+                1e-5
+            ])
+        })
+        .collect();
+    let grid = json!({"data": {"nx": n, "ny": n, "dx": 5, "dy": 5, "xdec": 1, "ydec": 2, "z": z,
+        "nodata": vec![false; n * n], "linear": false}});
+    let g = json!([
+        with(
+            l1(),
+            json!({"tilt": [2, 0, 0], "surface_edits": [
+            {"surface": 1, "set": {"figure_error": {"zernike": zern, "angle": 20, "size": {"value": 2, "measure": "rms"}}}}]})
+        ),
+        air(3.0),
+        with(
+            l2(),
+            json!({"reversed": true, "surface_edits": [
+            {"surface": 0, "set": {"figure_error": {"zernike": zern, "grid": grid, "scale": 0.5}}}]})
+        )
+    ]);
+    let more = json!({
+        "states": [
+            {"name": "s", "picks": [
+                {"to": {"block": "L1", "surface": 1, "field": "figure_error_angle"}, "scale": 2, "offset": 5},
+                {"to": {"block": "L1", "surface": 1, "field": "figure_error_size"}, "scale": 3}]},
+            {"name": "off", "set": {"L1": {"surface_edits": [
+                {"surface": 1, "set": {"figure_error": {"zernike": zern, "on": false}}}]}}}],
+        "design": {"optimize": {"vars": ["L1:1.errsize=0:3", "L1:1.errangle=-10:30"]}}
+    });
+    let p = project(system(g), more);
+    let q = reversed(&p, "G").unwrap();
+    let mut shown = 0;
+    for s in [None, Some("s"), Some("off")] {
+        let (a, b) = (build(&p, s), build(&q, s));
+        check(&a, &b, "G");
+        let (ja, jb) = (faces(&a, "G"), faces(&b, "G"));
+        for (i, x) in ja.iter().enumerate() {
+            let (d, e) = (
+                &a.system.surfaces[*x],
+                &b.system.surfaces[jb[jb.len() - 1 - i]],
+            );
+            assert_eq!(d.figure().is_some(), e.figure().is_some());
+            let (Some(d), Some(e)) = (d.figure(), e.figure()) else {
+                continue;
+            };
+            shown += 1;
+            for (x, y) in [(1.0, 2.0), (-3.0, 0.5), (4.0, -4.0)] {
+                let (u, v) = (d.eval(x, y).0, e.eval(-x, y).0);
+                assert!((u + v).abs() < 1e-15 && u != 0.0, "{s:?} {i}: {u} {v}");
+            }
+        }
+    }
+    assert_eq!(shown, 5);
+    assert_eq!(
+        serde_json::to_value(&q).unwrap()["design"]["optimize"]["vars"],
+        json!(["L1:0.errsize=0:3", "L1:0.errangle=-30:10"])
+    );
+}
+
 /// 傾きの無い群は、2 回で同じ文書に戻る（id の無かった空気に名前が付くだけ）
 #[test]
 fn twice_gives_the_same_document() {

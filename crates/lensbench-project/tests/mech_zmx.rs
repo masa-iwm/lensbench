@@ -218,3 +218,32 @@ fn a_thin_rod_across_a_folded_arm_is_noted() {
     });
     assert_ne!(seen[0], seen[1]);
 }
+
+/// 面の誤差は .zmx に書かないので、平面の頂点にある穴の端は、誤差があっても設計の形で置く
+#[test]
+fn a_figure_error_keeps_the_bore_end_on_a_flat_vertex() {
+    let marks_of = |error: &str| {
+        let blocks = format!(
+            r#"[{{"type": "stop"}}, {{"type": "air", "t": 10}},
+            {{"type": "lens", "id": "L", "source": {{"surfaces": [
+              {{"radius": 60, "t": 4, "semi": 6, "medium": "N-BK7"}}, {{"semi": 6{error}}}]}}}},
+            {{"type": "air", "t": 60}}]"#
+        );
+        let s = system(
+            "P11_flat_double_pass.json",
+            Some(&blocks),
+            &plate("L", 4.0, 5.5),
+            None,
+        );
+        assert_eq!(
+            s.surfaces.iter().any(|d| d.figure_error.is_some()),
+            !error.is_empty()
+        );
+        let notes = zmx_write::write_notes(&s);
+        assert!(notes.iter().all(|n| !n.contains("bore end")), "{notes:?}");
+        marks(&lensbench_core::mech::as_apertures(&s).unwrap().0)
+    };
+    let error = r#", "figure_error": {"zernike": {"fringe": true, "norm": 6, "coef": [0, 0, 0, 0, 1], "extrapolate": true},
+        "size": {"value": 0.05, "measure": "rms"}}"#;
+    assert_eq!((marks_of(""), marks_of(error)), (2, 2));
+}

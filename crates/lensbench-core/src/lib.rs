@@ -33,6 +33,7 @@ pub mod edit;
 pub mod elements;
 pub mod ext;
 pub mod fermat;
+pub mod figure;
 #[doc(hidden)]
 pub mod fma;
 pub mod focus;

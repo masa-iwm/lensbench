@@ -13,6 +13,7 @@ mod doc_refs;
 mod edit_ops;
 mod expand;
 mod field_solve;
+mod figure_error;
 mod filter;
 mod group_reversed;
 mod groups;

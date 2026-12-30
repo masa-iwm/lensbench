@@ -1197,6 +1197,11 @@ pub fn write_notes(s: &System) -> Vec<String> {
                 "surface {k}: the optical density that changes with the radius can't be written to .zmx (OpticStudio has none), so it was left out"
             ));
         }
+        if d.figure().is_some() && !d.ignore {
+            out.push(format!(
+                "surface {k}: the figure error can't be written to .zmx, so the surface was written with its nominal shape"
+            ));
+        }
     }
     if !s.floating_clip {
         out.push(

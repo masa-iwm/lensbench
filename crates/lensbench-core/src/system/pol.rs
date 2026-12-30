@@ -113,6 +113,8 @@ impl System {
                 && e.cx() == d.cx()
                 && e.x_section() == d.x_section()
                 && e.xy() == d.xy()
+                && d.figure_error.is_none()
+                && e.figure_error.is_none()
                 && d.zern().is_none()
                 && d.grid().is_none()
                 && e.zern().is_none()

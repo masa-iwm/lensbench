@@ -87,7 +87,8 @@ pub struct Face {
 
 impl Face {
     pub(super) fn from_surface(d: &Surface, frame: Frame, semi: f64, surf: usize) -> Face {
-        let sh = d.shape();
+        // 図面・形状の書き出しは設計の形で（面の誤差は図では見えない大きさ）
+        let sh = d.nominal();
         let free = sh.is_freeform();
         // Cylinder Fresnel の基板は y だけの関数（回転半径が無限のトロイダル面と同じ形）。
         // Fresnel は平面に描く（屈折の傾きだけを持つ）
@@ -128,7 +129,11 @@ impl Face {
                 Shape::Toroid { cx, .. } => cx,
                 _ => 0.0,
             },
-            free: free.then(|| Box::new(d.clone())),
+            free: free.then(|| {
+                let mut d = d.clone();
+                d.figure_error = None;
+                Box::new(d)
+            }),
             semi,
             off: [0.0; 2],
             outline: Outline::Circle,

@@ -187,6 +187,12 @@ pub fn pick_get(d: &Surface, what: Kind) -> Option<f64> {
                 .unwrap_or(0.0)
         }),
         Kind::Xy(k) => (d.xy()).map(|p| p.coef().get(k as usize).copied().unwrap_or(0.0)),
+        // 面の誤差の値（往復でたどる同じ面のつなぎに使う）
+        Kind::ErrSize => d.figure_error.as_ref()?.size().map(|s| s.value),
+        Kind::ErrScale => (d.figure_error.as_ref())
+            .filter(|e| e.size().is_none())
+            .map(|e| e.scale()),
+        Kind::ErrAngle => d.figure_error.as_ref().map(|e| e.angle()),
         Kind::After(i) => match d.after {
             After::Tilt(t) => Some(t.d[i as usize]),
             // 面の後の変換がない = 値が 0
@@ -227,6 +233,23 @@ pub fn pick_set(d: &mut Surface, what: Kind, v: f64) -> bool {
             if p.coef().get(k as usize).copied().unwrap_or(0.0) != v {
                 std::sync::Arc::make_mut(p).set(k as usize, v);
             }
+        }
+        Kind::ErrSize | Kind::ErrScale | Kind::ErrAngle => {
+            if pick_get(d, what) == Some(v) {
+                return true;
+            }
+            let Some(e) = &mut d.figure_error else {
+                return false;
+            };
+            let e = std::sync::Arc::make_mut(e);
+            return match what {
+                Kind::ErrSize => e.set_size(v).is_ok(),
+                Kind::ErrScale => e.set_scale(v).is_ok(),
+                _ => {
+                    e.set_angle(v);
+                    true
+                }
+            };
         }
         Kind::Dn => d.dn = v,
         Kind::Disp => d.disp = v,
@@ -297,6 +320,7 @@ pub fn pick_kind(d: &Surface, kind: Kind) -> Option<Kind> {
         Kind::CurvX | Kind::RadiusX if d.x_section().is_some() => Some(Kind::Parm(1)),
         Kind::ConicX if d.x_section().is_some() => Some(Kind::Parm(2)),
         Kind::Xy(k) if d.xy().is_some() => Some(Kind::Xy(k)),
+        Kind::ErrSize | Kind::ErrScale | Kind::ErrAngle => Some(kind),
         k if d.is_coord_break() => k.tilt_index().map(|i| Kind::Parm(i as u8 + 1)),
         k => k.tilt_index().map(|i| Kind::Before(i as u8)),
     }
@@ -313,7 +337,10 @@ pub fn kind_of_pick(d: &Surface, what: Kind) -> Option<Kind> {
         | Kind::Dn
         | Kind::Disp
         | Kind::Zern(_)
-        | Kind::Xy(_)) => Some(w),
+        | Kind::Xy(_)
+        | Kind::ErrSize
+        | Kind::ErrScale
+        | Kind::ErrAngle) => Some(w),
         Kind::Before(i) => [Kind::Dx, Kind::Dy, Kind::Tx, Kind::Ty, Kind::Tz]
             .get(i as usize)
             .copied(),

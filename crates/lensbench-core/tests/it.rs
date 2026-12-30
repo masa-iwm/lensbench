@@ -21,6 +21,7 @@ mod elements_refs;
 mod extended_asphere;
 mod fermat;
 mod fiber;
+mod figure;
 mod freeform;
 mod grating;
 mod grin;

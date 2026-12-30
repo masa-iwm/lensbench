@@ -93,6 +93,23 @@ fn edited(block: &str, v: Option<&Value>, out: &mut BTreeSet<(usize, String)>) -
             continue;
         };
         for (k, v) in set {
+            // 面の誤差は、効くか・大きさの値・倍率・角度だけが欄
+            if let ("figure_error", Some(o)) = (k.as_str(), v.as_object()) {
+                for (part, v) in o {
+                    let value = v.as_object().is_some_and(|s| s.keys().eq(["value"]));
+                    if matches!(part.as_str(), "on" | "scale" | "angle") || part == "size" && value
+                    {
+                        out.insert((j as usize, format!("figure_error_{part}")));
+                    } else {
+                        other.push(format!("{block}:{j}.figure_error.{part}"));
+                    }
+                }
+                continue;
+            }
+            if k == "figure_error" {
+                other.push(format!("{block}:{j}.figure_error"));
+                continue;
+            }
             // Zernike の項は、係数の並びと正規化半径だけが欄（[`crate::state_picks`]）
             let inside = v.as_object().filter(|_| k == "zernike");
             for part in inside.into_iter().flat_map(|o| o.keys()) {

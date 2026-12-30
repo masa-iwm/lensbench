@@ -76,6 +76,14 @@ pub enum Kind {
     ConicX,
     /// XY 多項式の項の係数（[`crate::biconic::term_index`] の番号。名前は x2y1 のように x・y のべき）
     Xy(u8),
+    /// 面の誤差（[`crate::figure`]）を効かせるか（1 で効かせる、0 で外す）。マルチコンフィグの行。最適化の変数には使えない
+    ErrOn,
+    /// 面の誤差の大きさ（誤差の `size` の値。単位も `size` のもの）
+    ErrSize,
+    /// 面の誤差に掛ける倍率（`size` の無い誤差だけ）
+    ErrScale,
+    /// 面の誤差を頂点のまわりに回す角度 [deg]
+    ErrAngle,
     /// 次の面までの厚さ
     Thick,
     /// 偏心 x [mm]
@@ -539,6 +547,11 @@ impl System {
                 invalid!("surface {j} is not a user-defined shape with the number setting {kind}");
             }
         }
+        if p.kind.is_figure_error() {
+            if let Err(e) = d.check_figure_param(p.kind) {
+                invalid!("surface {j}: {e}");
+            }
+        }
         if p.kind.is_shape() {
             d.check_shape_param(j, p.kind)?;
         }
@@ -647,6 +660,15 @@ impl System {
                 .xy()
                 .and_then(|p| p.coef().get(i as usize).copied())
                 .unwrap_or(0.0),
+            Kind::ErrOn | Kind::ErrSize | Kind::ErrScale | Kind::ErrAngle => {
+                let e = d.figure_error.as_deref();
+                match p.kind {
+                    Kind::ErrOn => e.map_or(0.0, |e| f64::from(u8::from(e.on()))),
+                    Kind::ErrSize => e.and_then(|e| e.size()).map_or(0.0, |s| s.value),
+                    Kind::ErrScale => e.map_or(0.0, |e| e.scale()),
+                    _ => e.map_or(0.0, |e| e.angle()),
+                }
+            }
             Kind::User(k) => d
                 .user_shape()
                 .and_then(|u| u.value(k.name()))
@@ -1215,6 +1237,16 @@ impl System {
                 Kind::Xy(i) => {
                     let xy = d.xy_mut().and_then(|p| p.as_mut()).expect("XY polynomial");
                     std::sync::Arc::make_mut(xy).set(i as usize, v);
+                }
+                Kind::ErrOn | Kind::ErrSize | Kind::ErrScale | Kind::ErrAngle => {
+                    let e = d.figure_error.as_mut().expect("a figure error");
+                    let e = std::sync::Arc::make_mut(e);
+                    match p.kind {
+                        Kind::ErrOn => e.set_on(v != 0.0),
+                        Kind::ErrSize => e.set_size(v)?,
+                        Kind::ErrScale => e.set_scale(v)?,
+                        _ => e.set_angle(v),
+                    }
                 }
                 Kind::User(k) => {
                     let slot = d.user_shape_mut().expect("user-defined shape");

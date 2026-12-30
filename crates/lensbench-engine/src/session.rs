@@ -1411,6 +1411,10 @@ fn config_diff(spec: &LoadSpec, src: &Source) -> Result<Value, RpcErr> {
         Kind::Tz,
         Kind::Dn,
         Kind::Disp,
+        Kind::ErrOn,
+        Kind::ErrSize,
+        Kind::ErrScale,
+        Kind::ErrAngle,
     ]);
     let mut ops = vec![json!({ "op": "set_config_count", "n": n })];
     let mut notes = Vec::new();

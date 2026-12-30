@@ -1333,6 +1333,7 @@ pub fn distance_to(s: &System, j: usize, to: usize, dir: f64) -> Result<f64> {
         if q > j && !d.ignore {
             let plain = d.typ() == lensbench_core::surface::SurfType::Standard
                 && d.c == 0.0
+                && d.figure().is_none()
                 && !d.is_mirror()
                 && !d.moves_before()
                 && d.mat == s.surfaces[j].mat;

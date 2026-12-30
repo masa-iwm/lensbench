@@ -101,6 +101,10 @@ pub struct SurfSpec {
     /// 10^(−OD/2) を掛ける。点の間は線形、表の外は端の値）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub density: Option<lensbench_core::density::RadialOd>,
+    /// 面の誤差: 面の種類によらず、面の矢高に足す Zernike の項・格子（測ったデータ）。大きさは PV・RMS（`size`）か
+    /// 倍率（`scale`）で決める。実光線には全部入り、近軸の量（焦点距離・ソルブ・瞳）には入らない
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub figure_error: Option<std::sync::Arc<lensbench_core::figure::FigureError>>,
     /// 次の面までの厚さ [mm]
     #[serde(default, skip_serializing_if = "crate::defaults::is_pos_zero")]
     pub t: f64,
@@ -921,6 +925,7 @@ impl SurfSpec {
             },
             chip: self.chip,
             density: self.density.clone(),
+            figure_error: self.figure_error.clone(),
         })
     }
 
@@ -943,6 +948,7 @@ impl SurfSpec {
             mech: r.mech.map(Semi::Value),
             chip: r.chip,
             density: r.density.clone(),
+            figure_error: r.figure_error.clone(),
             t: r.t,
             medium: r.medium.as_ref().map(MediumSpec::of_row),
             dn: r.dn,

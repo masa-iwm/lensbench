@@ -188,7 +188,8 @@ pub(super) fn surface_value(
         SurfQ::Sag => sag(f, x, y),
         SurfQ::SagX => sag(f, f.semi, 0.0),
         SurfQ::SagY => sag(f, 0.0, f.semi),
-        SurfQ::Thick => f.t - sag(f, x, y) + sag(&s.surfaces[j + 1], x, y),
+        // 厚み・縁は設計の形で（面の誤差は入れない）
+        SurfQ::Thick => f.t - f.nominal().sag(x, y).0 + s.surfaces[j + 1].nominal().sag(x, y).0,
         SurfQ::Total | SurfQ::TotalClear => {
             let (dx, dy) = if x == 0.0 && y == 0.0 {
                 (0.0, 1.0)
@@ -202,7 +203,7 @@ pub(super) fn surface_value(
                 } else {
                     f.semi
                 };
-                sag(f, dx * r, dy * r)
+                f.nominal().sag(dx * r, dy * r).0
             };
             f.t + edge(j + 1).max(0.0) - edge(j).min(0.0)
         }
@@ -441,7 +442,7 @@ pub(super) fn thickness_term(s: &System, k: &TermKind) -> Result<TermOut> {
                 } else {
                     s.flat_from(i)
                 };
-                s.surfaces[i].shape().sag(ux * z * r, uy * z * r).0
+                s.surfaces[i].nominal().sag(ux * z * r, uy * z * r).0
             };
             s.surfaces[i].t - sag(i) + sag(i + 1)
         }

@@ -192,6 +192,7 @@ pub(crate) fn surface(r: Row) -> Result<Surface, String> {
         mech_semi: r.mech,
         chip_zone: r.chip,
         density: r.density,
+        figure_error: r.figure_error,
         before: r.before.as_ref().map(core_tilt),
         after: match &r.after {
             None => cs::After::None,

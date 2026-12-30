@@ -106,6 +106,7 @@ pub fn straight_to_image(s: &System) -> bool {
         && !s.afocal
         && im.typ() == SurfType::Standard
         && im.c == 0.0
+        && im.figure().is_none()
         && !im.ignore
         && !im.is_mirror()
         && matches!(im.ap, Aperture::None)

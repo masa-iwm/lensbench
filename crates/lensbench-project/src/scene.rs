@@ -315,6 +315,10 @@ fn same_place<'a>(g: &'a Face, f: &Frame, d: &Surface, extent: f64) -> Option<(&
         (false, false) => 1.0,
         _ => extent.max(*e2),
     };
+    // 面の誤差は許しの幅より小さいことがあるので、有無を別に比べる
+    if d.figure().is_some() != surface.figure().is_some() {
+        return None;
+    }
     let (sh, sh2) = (d.shape(), surface.shape());
     let pts = [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (-0.7, 0.7), (0.5, -0.5)];
     let ok = pts.iter().all(|&(u, v)| {
@@ -961,7 +965,7 @@ impl Scene {
         }
         let rim = ra.max(rb);
         let sag = |f: &Face, rr: f64| match &f.shape {
-            Shape::Optical { surface, .. } => surface.shape().sag(rr, 0.0).0,
+            Shape::Optical { surface, .. } => surface.nominal().sag(rr, 0.0).0,
             _ => 0.0,
         };
         // 面の縁（形の終わる半径）の点（大域）

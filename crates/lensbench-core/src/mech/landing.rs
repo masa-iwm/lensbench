@@ -116,6 +116,7 @@ fn acts(s: &System, edge: &[bool], j: usize) -> bool {
         || !d.coat.is_empty()
         || d.retarder.is_some()
         || d.density.is_some()
+        || d.figure().is_some()
 }
 
 /// 開口が素子の端を決めているか（遮蔽とスパイダーは外側を切らない）。面を自動の半径にした浮動開口は、光に合わせて広がるので

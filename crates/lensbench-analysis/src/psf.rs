@@ -817,7 +817,8 @@ pub fn pupil_interp_ok(s: &System) -> bool {
                 | SurfType::Gradient5
                 | SurfType::User
                 | SurfType::UserShape
-        ) && !matches!(f.ap, Aperture::Obsc { .. } | Aperture::Spider { .. })
+        ) && f.figure().is_none_or(|e| e.grid().is_none())
+            && !matches!(f.ap, Aperture::Obsc { .. } | Aperture::Spider { .. })
     })
 }
 

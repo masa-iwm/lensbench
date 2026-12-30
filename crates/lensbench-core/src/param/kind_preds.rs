@@ -18,6 +18,17 @@ impl Kind {
                 | Kind::ConicX
                 | Kind::Xy(_)
                 | Kind::User(_)
+                | Kind::ErrSize
+                | Kind::ErrScale
+                | Kind::ErrAngle
+        )
+    }
+
+    /// 面の誤差の値（[`crate::figure`]）
+    pub fn is_figure_error(&self) -> bool {
+        matches!(
+            self,
+            Kind::ErrOn | Kind::ErrSize | Kind::ErrScale | Kind::ErrAngle
         )
     }
 
@@ -60,6 +71,7 @@ impl Kind {
         matches!(
             self,
             Kind::Semi
+                | Kind::ErrOn
                 | Kind::Ignore
                 | Kind::ApMax
                 | Kind::ApMin

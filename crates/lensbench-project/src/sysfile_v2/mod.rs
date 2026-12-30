@@ -383,6 +383,9 @@ pub struct Row {
     /// 半径で変わる光学濃度: 点 [半径 [mm], OD] の並び（透過を数える偏光追跡で光線の振幅に 10^(−OD/2) を掛ける）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub density: Option<lensbench_core::density::RadialOd>,
+    /// 面の誤差: 面の種類によらず、面の矢高に足す Zernike の項・格子（近軸の量には入らない）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub figure_error: Option<std::sync::Arc<lensbench_core::figure::FigureError>>,
 }
 
 /// 傾き・偏心（座標ブレーク・面の前後）

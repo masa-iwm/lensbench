@@ -157,12 +157,13 @@ fn step(s: &System, p: Param) -> f64 {
         Kind::Radius | Kind::RadiusX => 2e-2,
         Kind::CurvX => 2e-5,
         Kind::ConicX => 2e-2,
+        Kind::ErrSize | Kind::ErrScale | Kind::ErrAngle => 1e-2,
         Kind::Asph(i) => 1e-4 / 10f64.powi(2 * i as i32 + 2),
         _ => 1e-5,
     })
 }
 
-const KINDS: [Kind; 22] = [
+const KINDS: [Kind; 25] = [
     Kind::Curv,
     Kind::Radius,
     Kind::Conic,
@@ -186,6 +187,9 @@ const KINDS: [Kind; 22] = [
     Kind::Xy(2),
     Kind::Xy(6),
     Kind::Xy(12),
+    Kind::ErrSize,
+    Kind::ErrScale,
+    Kind::ErrAngle,
 ];
 
 /// 面 j をバイコーニック + XY 多項式の面にした系。section は x の向きの断面を別に持つか、terms は多項式があるか
@@ -212,6 +216,29 @@ fn with_biconic(s: System, j: usize, section: bool, terms: bool) -> System {
         ];
         *d.xy_mut().unwrap() = Some(Arc::new(XyPoly::from_terms(7.0, &t).unwrap()));
     }
+    rx.build_raw().unwrap()
+}
+
+/// 面 j に、コマとトレフォイルの混ざった誤差を足した系。sized なら大きさを RMS で決める
+fn with_figure(s: System, j: usize, sized: bool) -> System {
+    use lensbench_core::figure::{Data, FigureError, Measure, Size, SizeUnit};
+    let coef = (1..=16).map(|i| 2e-4 * (i as f64 * 0.9).cos()).collect();
+    let e = FigureError::new(Data {
+        zern: Some(Arc::new(ZernSag::new(true, 8.0, coef, true))),
+        grid: None,
+        size: sized.then_some(Size {
+            measure: Measure::Rms,
+            value: 0.7,
+            unit: SizeUnit::Um,
+            wavelength: None,
+            radius: Some(5.0),
+        }),
+        scale: if sized { 1.0 } else { 1.3 },
+        angle: 25.0,
+        on: true,
+    });
+    let mut rx = s.into_prescription();
+    rx.surfaces[j].figure_error = Some(Arc::new(e.unwrap()));
     rx.build_raw().unwrap()
 }
 
@@ -247,6 +274,8 @@ fn nudge(s: &System, j: usize, kind: Kind, d: f64) -> lensbench_core::Prescripti
                 }
             }
         }
+        // 誤差が無い面、大きさと倍率のもう一方
+        Kind::ErrSize | Kind::ErrScale | Kind::ErrAngle => {}
         // 多項式を持たない面には項を置く所が無い
         Kind::Xy(_) => assert!(f.xy().is_none()),
         _ => unreachable!(),
@@ -269,6 +298,17 @@ fn sag_derivatives_follow_the_real_shape() {
     for (section, terms) in [(true, true), (true, false), (false, true), (false, false)] {
         let label = format!("バイコーニック（断面 {section}、多項式 {terms}）");
         cases.push((label, with_biconic(a.clone(), 3, section, terms), 3));
+    }
+    for sized in [true, false] {
+        for j in 1..=4 {
+            let label = format!("A0 面 {j} + 誤差（大きさ {sized}）");
+            cases.push((label, with_figure(a.clone(), j, sized), j));
+        }
+        let label = format!("I7 + 誤差（大きさ {sized}）");
+        cases.push((label, with_figure(surftypes("I7"), 2, sized), 2));
+        let b = with_biconic(a.clone(), 3, true, true);
+        let label = format!("バイコーニック + 誤差（大きさ {sized}）");
+        cases.push((label, with_figure(b, 3, sized), 3));
     }
     let mut n_checked = 0;
     let mut n_rejected = 0;
@@ -393,6 +433,17 @@ fn opl_and_landing_derivatives_on_every_shape() {
         assert_eq!(p.len(), if section { 10 } else { 7 });
         crate::fermat::check("biconic", &s, 1, s.primary, s.image(), &p);
         crate::landing::check("biconic", &s, 1, s.primary, s.image(), None, &p);
+    }
+    // 面の誤差（大きさか倍率、角度）と、誤差のある面の形。面 1 は誤差が無くても、縁の光線が焦線の近くを通って差分が
+    // とれない
+    for (j, sized) in [(2, false), (3, true), (4, true)] {
+        let s = with_figure(a0_mixed(), j, sized);
+        let p: Vec<Param> = (KINDS.iter().map(|&k| Param::new(j, k)))
+            .filter(|&p| s.check_param(p).is_ok())
+            .collect();
+        assert!(p.iter().filter(|p| p.kind.is_figure_error()).count() == 2);
+        crate::fermat::check("figure", &s, 1, s.primary, s.image(), &p);
+        crate::landing::check("figure", &s, 1, s.primary, s.image(), None, &p);
     }
 }
 

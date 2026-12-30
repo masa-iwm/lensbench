@@ -115,7 +115,7 @@ pub fn signed_indices(s: &System, w: usize) -> Vec<[f64; 2]> {
 
 /// 波長 w のザイデル和。ミラー・二次曲面と偶数次非球面でない面のある系は誤り
 pub fn seidel(s: &System, w: usize) -> Result<Seidel> {
-    if !s.symmetric() {
+    if !s.symmetric_design() {
         invalid!("Seidel coefficients need a rotationally symmetric system");
     }
     let sf = &s.surfaces;
@@ -139,7 +139,7 @@ pub fn seidel(s: &System, w: usize) -> Result<Seidel> {
         ) {
             invalid!("Seidel coefficients need refracting or reflecting surfaces (surface {j})");
         }
-        let sh = f.shape();
+        let sh = f.nominal();
         let c = sh.paraxial_curv();
         let Some(d4) = quartic_excess(sh, c) else {
             invalid!("Seidel coefficients need standard or even asphere surfaces (surface {j})");
@@ -187,7 +187,7 @@ pub fn seidel(s: &System, w: usize) -> Result<Seidel> {
 /// 符号は OpticStudio の Seidel Coefficients の CLA・CTR に合わせた（26.1 で実測、Welford の δn = n_F − n_C と逆）。
 /// `[j]` は面 j の寄与（物体面・像面・無視する面・座標ブレークは 0）
 pub fn chromatic(s: &System, w: usize, short: usize, long: usize) -> Result<Vec<[f64; 2]>> {
-    if !s.symmetric() {
+    if !s.symmetric_design() {
         invalid!("Seidel coefficients need a rotationally symmetric system");
     }
     let sf = &s.surfaces;
@@ -529,7 +529,7 @@ pub fn distortion_ref(
     let mut r = distortion_point(s, proj, w, reference)?;
     r.j = match reference {
         None => {
-            if !s.symmetric() {
+            if !s.symmetric_design() {
                 invalid!("the distortion against the axis needs a rotationally symmetric system");
             }
             // 近軸主光線の像面の高さは t に比例する（最大の半径の視野の t で割る）

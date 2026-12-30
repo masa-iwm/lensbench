@@ -49,7 +49,8 @@ pub(crate) fn ring_size(spec: &MechSpec) -> Option<(f64, f64)> {
 /// （x・y の軸の上を含む。半径 1/cx の違いだけの面なら厳密）。輪のどこにも面が無ければ NaN
 pub(crate) fn contact_sag(d: &Surface, r: f64, back: bool) -> f64 {
     const N: usize = 180;
-    let shape = d.shape();
+    // 座に当たる所は設計の形で（面の誤差は入れない）
+    let shape = d.nominal();
     let round = matches!(
         shape,
         Shape::Plane | Shape::Conic { .. } | Shape::EvenAsphere(_) | Shape::OddAsphere { .. }

@@ -386,6 +386,111 @@ fn apertures_and_toroidal_match_scalar() {
     check("A0+CylFresnel", &s, &px, &py);
 }
 
+/// 面の誤差（どの種類の面でも、Zernike・格子・両方。値の無い格子の点と、格子の外へ出る光線を含む）
+#[test]
+fn figure_errors_match_scalar() {
+    use lensbench_core::biconic::XyPoly;
+    use lensbench_core::diffract::Binary1;
+    use lensbench_core::figure::{Data, ErrorGrid, FigureError};
+    let (px, py) = grid(if cfg!(target_arch = "wasm32") { 13 } else { 37 }, 1.3);
+    let terms = |norm, extrapolate| {
+        let a = (1..=20).map(|i| 1e-3 * (i as f64).sin()).collect();
+        Some(Arc::new(ZernSag::new(true, norm, a, extrapolate)))
+    };
+    let map = |hole: bool, linear| {
+        let n = 17;
+        let at = |k: usize| [(k % n) as f64 - 8.0, (k / n) as f64 - 8.0];
+        let mut g = GridSag {
+            nx: n,
+            ny: n,
+            dx: 0.5,
+            dy: 0.5,
+            xdec: 0.1,
+            ydec: -0.2,
+            z: (0..n * n)
+                .map(|k| {
+                    [
+                        1e-3 * (at(k)[0] * 0.7 + at(k)[1] * 0.4).sin(),
+                        0.0,
+                        0.0,
+                        0.0,
+                    ]
+                })
+                .collect(),
+            nodata: (0..n * n).map(|k| hole && k == 100).collect(),
+            linear,
+            cells: Default::default(),
+        };
+        g.fill_derivs();
+        Some(ErrorGrid {
+            data: Arc::new(g),
+            file: String::new(),
+        })
+    };
+    let types = [
+        SurfType::Standard,
+        SurfType::EvenAsph,
+        SurfType::OddAsph,
+        SurfType::Toroidal,
+        SurfType::ZernikeStd,
+        SurfType::GridSag,
+        SurfType::TiltSurf,
+        SurfType::Irregular,
+        SurfType::BiconicXy,
+        SurfType::Binary2,
+        SurfType::Binary1,
+        SurfType::Grating,
+    ];
+    let mut stopped = 0;
+    for typ in types {
+        for (what, zern, grid) in [
+            ("Zernike", terms(6.0, true), None),
+            ("外を使わない Zernike", terms(3.0, false), None),
+            ("格子", None, map(false, false)),
+            ("穴のある格子", None, map(true, true)),
+            ("両方", terms(5.0, true), map(true, false)),
+        ] {
+            let mut rx = load("A0").into_prescription();
+            let d = &mut rx.surfaces[1];
+            d.set_type(typ);
+            d.set_asph(match typ {
+                SurfType::EvenAsph | SurfType::Toroidal | SurfType::Binary1 | SurfType::Binary2 => {
+                    vec![1e-5, -2e-6, 1e-8]
+                }
+                SurfType::OddAsph => vec![1e-3, 0.0, 2e-5],
+                SurfType::TiltSurf => vec![0.04, -0.025],
+                SurfType::Irregular => vec![0.05, -0.03, 0.01, -0.015, 2e-4, -1e-4, 1.5e-4, 25.0],
+                _ => vec![],
+            });
+            if let Some(z) = d.zern_mut() {
+                *z = terms(7.0, true);
+            }
+            if let Some(b) = d.bin1_mut() {
+                let poly = XyPoly::from_terms(8.0, &[(0, 1, 60.0), (2, 1, -25.0)]).unwrap();
+                *b = Some(Arc::new(Binary1 { order: 1.0, poly }));
+            }
+            if let Some(g) = d.grating_mut() {
+                (g.lines_per_mm, g.order) = (40.0, -1.0);
+            }
+            let e = FigureError::new(Data {
+                zern,
+                grid,
+                size: None,
+                scale: 0.8,
+                angle: 33.0,
+                on: true,
+            });
+            d.figure_error = Some(Arc::new(e.unwrap()));
+            let s = match rx.build_raw() {
+                Ok(s) => s,
+                Err(e) => panic!("{typ:?} {what}: {e}"),
+            };
+            stopped += check(&format!("A0+{typ:?}+{what}"), &s, &px, &py);
+        }
+    }
+    assert!(stopped > 0);
+}
+
 /// バイコーニックの縁ちょうど（根号が 0 で、面が光線に平行）と縁のすぐ内・外に当たる軸に平行な光線
 #[test]
 fn rays_at_the_rim_of_a_biconic_match_scalar() {

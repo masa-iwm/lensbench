@@ -368,6 +368,41 @@ fn a_term_not_yet_in_the_file_moves_every_pass() {
     }
 }
 
+/// 面の誤差の大きさ・倍率・角度を往路の面で変えると、復路の面にも入る。誤差は往復の 2 回とも光線に入る
+#[test]
+fn a_figure_error_follows_every_pass() {
+    let face = |error: &str| {
+        format!(
+            r#"{{ "radius": 40, "t": 4, "medium": "N-BK7", "semi": 8, "figure_error": {{
+            "zernike": {{"fringe": true, "norm": 8, "extrapolate": true, "dx": 0, "dy": 0,
+              "coef": [0, 0, 0, 0, 1e-3, 5e-4, 1e-3, 0, 0, 2e-3]}}, {error} }} }}"#
+        )
+    };
+    let size = |v: f64, angle: f64| {
+        face(&format!(
+            r#""size": {{"value": {v}, "measure": "pv"}}, "angle": {angle}"#
+        ))
+    };
+    let scale = |v: f64| face(&format!(r#""scale": {v}, "angle": 20"#));
+    let edits = [
+        ("errsize", 3.0, size(1.0, 20.0), size(3.0, 20.0)),
+        ("errscale", -2.0, scale(1.0), scale(-2.0)),
+        ("errangle", -70.0, size(1.0, 20.0), size(1.0, -70.0)),
+    ];
+    for c in &CASES {
+        let j = first(&build(c, "[]"), 0);
+        for (kind, v, from, to) in &edits {
+            let s = rebuilt(c, F0, from);
+            let passes = s.surfaces.iter().filter(|d| d.figure().is_some()).count();
+            assert!(passes >= 2, "{}", c.name);
+            let moved = s
+                .with_params(&[(Param::new(j, Kind::parse(kind).unwrap()), *v)])
+                .unwrap();
+            same_rays(&format!("{}: {kind}", c.name), &moved, &rebuilt(c, F0, to));
+        }
+    }
+}
+
 /// 面だけの偏心・傾き（往復するブロックの面には surface_edits で書けない）は、往路と復路の面に同じ値を入れた系と同じ
 /// （鏡で座標の x・y は裏返らない）。鏡の back の系で、L の面 0・1 は往路の面 3・4、復路の面 9・8
 #[test]

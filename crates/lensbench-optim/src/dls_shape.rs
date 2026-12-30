@@ -92,7 +92,7 @@ fn tsag(s: &System, j: usize, p: [f64; 3], tilt: [f64; 3], flat: bool) -> Result
 /// 面 j の y の向きの断面の、半径 rmin〜rmax の最適球の量
 fn bfs(s: &System, j: usize, data: BfsData, rmin: f64, rmax: f64) -> Result<f64> {
     let f = &s.surfaces[j];
-    let sh = f.shape();
+    let sh = f.nominal();
     let r1 = if rmax == 0.0 { f.semi } else { rmax };
     if r1 <= rmin {
         invalid!("best-fit sphere of surface {j} from radius {rmin} to {r1}");
@@ -171,7 +171,7 @@ pub(crate) fn local_curv(
     rmax: f64,
 ) -> Result<f64> {
     let f = &s.surfaces[j];
-    let sh = f.shape();
+    let sh = f.nominal();
     let r1 = if rmax == 0.0 { f.semi } else { rmax };
     if !(r1 > rmin) {
         invalid!("local curvature of surface {j} from radius {rmin} to {r1}");

@@ -491,6 +491,15 @@ fn optical_range(
             let grid = None;
             (S::GridSag { base, terms, grid }, r)
         }
+        // 面の誤差の格子も（元の形が Grid Sag なら両方）
+        S::Figured(f) => {
+            let e = f.e.grid_range(hx.hypot(hy));
+            let g = match f.nominal() {
+                S::GridSag { grid: Some(g), .. } => g.range(hx, hy),
+                _ => [0.0; 2],
+            };
+            (surface.shape(), [e[0] + g[0], e[1] + g[1]])
+        }
         sh => (sh, [0.0; 2]),
     };
     let base = S::Conic {
@@ -501,7 +510,11 @@ fn optical_range(
     let mut off = 0.0f64;
     // 高い次数の項を持てる形は細かく
     let n = match sh {
-        S::GridSag { .. } | S::Zernike { .. } | S::User { .. } | S::BiconicXy(_) => 96,
+        S::GridSag { .. }
+        | S::Zernike { .. }
+        | S::User { .. }
+        | S::BiconicXy(_)
+        | S::Figured(_) => 96,
         _ => 24,
     };
     let mut take = |x: f64, y: f64| {

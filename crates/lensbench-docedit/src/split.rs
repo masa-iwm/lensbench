@@ -358,6 +358,7 @@ fn mirror_block(a: &lensbench_core::surface::Surface, id: &str) -> Option<Value>
     let plain = a.typ() == SurfType::Standard
         && matches!(a.ap, Aperture::None)
         && a.coat.is_empty()
+        && a.figure_error.is_none()
         && !a.ignore
         && !a.semi_auto
         && a.before.is_none()

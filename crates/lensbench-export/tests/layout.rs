@@ -266,6 +266,53 @@ fn closed_volume(m: &mesh::Mesh) -> f64 {
     vol
 }
 
+/// 面の誤差を足しても、図・立体は設計の形のまま（自由曲面の面でも）
+#[test]
+fn figure_errors_do_not_change_the_drawing() {
+    use lensbench_core::figure::{Data, FigureError};
+    use lensbench_core::freeform::ZernSag;
+    use lensbench_core::surface::SurfType;
+    use std::sync::Arc;
+    let terms = |a: f64| {
+        let coef = vec![0.0, 0.0, 0.0, 0.0, a, 0.0, a];
+        Arc::new(ZernSag::new(true, 10.0, coef, true))
+    };
+    let error = FigureError::new(Data {
+        zern: Some(terms(0.3)),
+        grid: None,
+        size: None,
+        scale: 1.0,
+        angle: 0.0,
+        on: true,
+    })
+    .unwrap();
+    let base = zmx("E0");
+    let j = (1..base.image())
+        .find(|&j| base.surfaces[j].c != 0.0)
+        .unwrap();
+    for free in [false, true] {
+        let make = |figured: bool| {
+            let mut rx = base.clone().into_prescription();
+            // 自動の半径は実光線で決まるので、固定して形だけを比べる
+            rx.surfaces.iter_mut().for_each(|d| d.semi_auto = false);
+            let d = &mut rx.surfaces[j];
+            if free {
+                d.set_type(SurfType::ZernikeFringe);
+                *d.zern_mut().unwrap() = Some(terms(0.1));
+            }
+            d.figure_error = figured.then(|| Arc::new(error.clone()));
+            let mut sc = scene::build(&rx.build_raw().unwrap(), &Options::default()).unwrap();
+            sc.rays.clear();
+            let m = mesh::meshes(&sc, &Options3D::default(), None);
+            let m: Vec<_> = m.into_iter().map(|m| (m.name, m.pos)).collect();
+            (sc.solids.len(), m)
+        };
+        let (plain, figured) = (make(false), make(true));
+        assert!(plain.0 > 0);
+        assert_eq!(plain, figured, "free {free}");
+    }
+}
+
 fn sag(r: f64, c: f64, k: f64, a: &[f64]) -> f64 {
     let mut z = c * r * r / (1.0 + (1.0 - (1.0 + k) * c * c * r * r).sqrt());
     for (i, ai) in a.iter().enumerate() {

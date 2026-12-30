@@ -593,6 +593,65 @@ fn a_wedge_is_refused() {
     }
 }
 
+fn figure_error() -> std::sync::Arc<lensbench_core::figure::FigureError> {
+    use lensbench_core::figure::{Data, FigureError};
+    let z =
+        lensbench_core::freeform::ZernSag::new(true, 10.0, vec![0.0, 0.0, 0.0, 0.01, 0.02], true);
+    let e = FigureError::new(Data {
+        zern: Some(z.into()),
+        grid: None,
+        size: None,
+        scale: 1.0,
+        angle: 0.0,
+        on: true,
+    });
+    e.unwrap().into()
+}
+
+/// 面の誤差は図面に入らない: 誤差の無い系と同じ紙に、注記が 1 つ付く
+#[test]
+fn figure_errors_stay_off_the_sheets() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let opt = lensbench_formats::zmx::LoadOptions {
+        catalog_dirs: vec![root.join("tests/glass")],
+        ..Default::default()
+    };
+    let s = lensbench_formats::zmx::load_with(&root.join("tests/projects/P0/template.zmx"), &opt)
+        .unwrap();
+    let mut rx = s.clone().into_prescription();
+    let last = rx.surfaces.len() - 1;
+    for d in rx.surfaces[1..last]
+        .iter_mut()
+        .filter(|d| d.takes_figure_error())
+    {
+        d.figure_error = Some(figure_error());
+    }
+    let e = rx.build_raw().unwrap();
+    let (a, na) = drawings(&s, &[], &DrawingOptions::default()).unwrap();
+    let (b, nb) = drawings(&e, &[], &DrawingOptions::default()).unwrap();
+    assert!(!a.is_empty() && na.is_empty());
+    assert_eq!(nb.len(), 1, "{nb:?}");
+    assert!(nb[0].contains("without the figure error"));
+    for (a, b) in a.iter().zip(&b) {
+        assert_eq!(a.sheets, b.sheets, "{}", a.name);
+    }
+    assert_eq!(a.len(), b.len());
+    // 処方の縁の厚さも設計の形で
+    let edges = |s: &System| -> Vec<String> {
+        let all = lensbench_analysis::Analyses::builtin();
+        let out = all
+            .get("prescription")
+            .unwrap()
+            .run_typed(&lensbench_analysis::Cx::new(s), &json!({}))
+            .unwrap();
+        let p = out
+            .get::<lensbench_analysis::defs::PrescriptionOut>()
+            .unwrap();
+        p.surfaces.iter().map(|x| format!("{:?}", x.edge)).collect()
+    };
+    assert_eq!(edges(&s), edges(&e));
+}
+
 /// 回折の面の位相を図面に書く。同じ位相の Binary 1 と Binary 2 は同じ値になり、溝の無い面は書かない
 #[test]
 fn phases_of_diffractive_surfaces_are_written() {
@@ -608,6 +667,15 @@ fn phases_of_diffractive_surfaces_are_written() {
         .unwrap();
         let (v, notes) = drawings(&s, &[], &DrawingOptions::default()).unwrap();
         assert!(notes.is_empty(), "{notes:?}");
+        // 面の誤差があっても、位相の式と値はそのまま（自動の半直径は実光線で決まるので、誤差の無いときの値に固定）
+        s.edit(|p| {
+            p.surfaces.iter_mut().for_each(|d| d.semi_auto = false);
+            p.surfaces[1].figure_error = Some(figure_error());
+            Ok(())
+        })
+        .unwrap();
+        let (e, _) = drawings(&s, &[], &DrawingOptions::default()).unwrap();
+        assert_eq!(v[0].sheets, e[0].sheets);
         v[0].sheets.concat()
     };
     let has = |t: &str, want: &[&str]| {

@@ -192,7 +192,7 @@ fn put_edit(edits: &mut Vec<SurfaceEdit>, mut e: SurfaceEdit) {
     {
         for k in crate::surface_edit::PART_KEYS {
             if let (Some(new), Some(old)) = (e.set.get_mut(k), q.set.get(k)) {
-                crate::surface_edit::fill_parts(new, old);
+                crate::surface_edit::fill_parts(k, new, old);
             }
         }
         // 媒質を替えると、前の媒質の数だけの上書きも外れる
@@ -379,7 +379,14 @@ fn to_mod(p: &Project, x: Edited, op: &EditOp) -> Result<Vec<(NodePath, Mod)>, S
     let any = |r: &Ref| at(r, true);
     Ok(vec![match op {
         E::SetSurface { surface, fields } => return edit(surface, fields.clone()),
-        E::SetSurfaceData { surface, data } => return edit(surface, data.clone()),
+        E::SetSurfaceData { surface, data } => {
+            let mut data = data.clone();
+            // 面のデータの誤差は丸ごとの値（前の誤差の項目を残さない）
+            if let Some(v) = data.get_mut("figure_error") {
+                *v = crate::surface_edit::figure_set(v.take());
+            }
+            return edit(surface, data);
+        }
         E::SetMaterial { surface, material } => {
             let mut m = Map::new();
             m.insert("material".into(), Value::String(material.clone()));
@@ -558,8 +565,16 @@ fn param_op(run: &mut Option<System>, x: Edited, op: &EditOp) -> Result<Option<E
     let EditOp::SetParam { param, value } = op else {
         // 当てられない操作（書き戻せないものなど）は写しに当てずに進む。書けるかは後で to_mod が見る
         let mut next = cur.clone();
-        if crate::edit_ops::apply(&mut next, std::slice::from_ref(op)).is_ok() {
-            *cur = next;
+        match crate::edit_ops::apply(&mut next, std::slice::from_ref(op)) {
+            Ok(_) => *cur = next,
+            // 面の誤差が持たない値（大きさのある誤差の倍率など）は、上書きにすると別の誤差に替わるので書かない
+            Err(e) => {
+                if let EditOp::SetSurface { fields, .. } = op {
+                    if fields.keys().any(|k| k.starts_with("err_")) {
+                        return Err(e.to_string());
+                    }
+                }
+            }
         }
         return Ok(Some(op.clone()));
     };
@@ -583,6 +598,9 @@ fn param_op(run: &mut Option<System>, x: Edited, op: &EditOp) -> Result<Option<E
         Kind::Thick => Some("t"),
         Kind::CurvX | Kind::RadiusX => Some("bic_cx"),
         Kind::ConicX => Some("bic_kx"),
+        Kind::ErrSize => Some("err_size"),
+        Kind::ErrScale => Some("err_scale"),
+        Kind::ErrAngle => Some("err_angle"),
         Kind::ModelNd => Some("nd"),
         Kind::ModelVd => Some("vd"),
         Kind::ModelDpgf => Some("dpgf"),

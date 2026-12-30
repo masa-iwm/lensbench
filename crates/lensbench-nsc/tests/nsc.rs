@@ -1570,6 +1570,58 @@ fn rays_at_the_rim_of_a_hemisphere_refract() {
     }
 }
 
+/// 面の誤差（Zernike・格子、傾いた細かい格子）は、順次の追跡と同じ光線になる
+#[test]
+fn figure_errors_match_the_sequential_trace() {
+    let n = 41;
+    let z: Vec<_> = (0..n * n)
+        .map(|k| {
+            let (x, y) = ((k % n) as f64, (k / n) as f64);
+            serde_json::json!([5e-4 * (1.3 * x).sin() * (0.9 * y).cos(), 0.0, 0.0, 0.0])
+        })
+        .collect();
+    let grid = serde_json::json!({"data": {"nx": n, "ny": n, "dx": 0.7, "dy": 0.7, "xdec": 0, "ydec": 0,
+        "z": z, "nodata": vec![false; n * n], "linear": true}});
+    let zern = r#"{"fringe": true, "norm": 12, "coef": [0, 0, 0, 0, 0.02, 0, 0.01, 0, 0, 0.01], "extrapolate": true, "dx": 0, "dy": 0}"#;
+    let txt = format!(
+        r#"{{"wavelengths": [{{"um": 0.5875618}}], "glass_catalogs": ["SCHOTT"],
+          "aperture": {{"type": "epd", "value": 12}},
+          "fields": {{"type": "angle", "points": [[0, 0], [2, 3]]}},
+          "blocks": [{{"type": "stop", "semi": 8}}, {{"type": "air", "t": 6}},
+          {{"type": "lens", "id": "L", "source": {{"surfaces": [
+             {{"radius": 60, "figure_error": {{"zernike": {zern}, "angle": 25}}, "t": 6, "medium": "N-BK7", "semi": 12}},
+             {{"radius": 0, "figure_error": {{"grid": {grid}}}, "semi": 12}}]}}}},
+          {{"type": "air", "t": 40}}]}}"#
+    );
+    let s = expand(
+        &Project::from_json(&txt).unwrap(),
+        &env(),
+        &ExpandOpts::default(),
+    )
+    .unwrap()
+    .system;
+    assert_eq!(
+        s.surfaces.iter().filter(|d| d.figure().is_some()).count(),
+        2
+    );
+    let sc = scene_of(&s);
+    let coat = Coatings::for_system(&s).unwrap();
+    let tr = Tracer::new(&sc, &[&s], &coat, &wide()).unwrap();
+    let path = RayPath::sequential(&s, None).unwrap();
+    let want = expected(&sc, &path, |j| sc.face_of(0, j));
+    let n = compare(
+        "figure_error",
+        &tr,
+        &s,
+        &coat,
+        &want,
+        &rays_of(&s),
+        1e-9,
+        1e-9,
+    );
+    assert_eq!(n, 20);
+}
+
 /// x と y で曲率の違う面に XY 多項式を足したレンズとミラーで、非順次の光線が順次の追跡と一致する
 #[test]
 fn biconic_xy_faces_match_the_sequential_trace() {

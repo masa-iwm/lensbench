@@ -8,6 +8,7 @@ pub(super) fn flat_image(s: &System) -> bool {
     matches!(d.typ(), SurfType::Standard | SurfType::EvenAsph)
         && d.c == 0.0
         && d.asph().iter().all(|&a| a == 0.0)
+        && d.figure().is_none()
 }
 
 /// to_ref（[`lensbench_analysis::analysis`]）の値の微分。ni は像空間の屈折率（波長 w の [`System::image_index`]）、d は (dpc, dkc, dq, dk, dopl, dni, dexpp)

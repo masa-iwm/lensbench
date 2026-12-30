@@ -27,6 +27,20 @@ pub(super) type MechHints = [[usize; 2]; 4];
 #[cfg(target_arch = "x86_64")]
 #[allow(clippy::too_many_arguments)]
 pub(super) trait ColdLanes: Lanes {
+    unsafe fn isect_figured_avx2(
+        st: &Step,
+        d: &Surface,
+        pl: &VL<Self>,
+        kl: &VL<Self>,
+        m: Self::B,
+    ) -> Root<Self>;
+    unsafe fn norm_figured_avx2(
+        st: &Step,
+        d: &Surface,
+        pl: &VL<Self>,
+        err: &mut Self,
+        jf: f64,
+    ) -> VL<Self>;
     unsafe fn mech_step_avx2(
         ms: &MechSet,
         at: (usize, &Frame),
@@ -140,6 +154,24 @@ pub(super) trait ColdLanes: Lanes {
 
 #[cfg(target_arch = "x86_64")]
 impl ColdLanes for One {
+    unsafe fn isect_figured_avx2(
+        _: &Step,
+        _: &Surface,
+        _: &VL<Self>,
+        _: &VL<Self>,
+        _: Self::B,
+    ) -> Root<Self> {
+        unreachable!("AVX2 dispatch is only for Wide")
+    }
+    unsafe fn norm_figured_avx2(
+        _: &Step,
+        _: &Surface,
+        _: &VL<Self>,
+        _: &mut Self,
+        _: f64,
+    ) -> VL<Self> {
+        unreachable!("AVX2 dispatch is only for Wide")
+    }
     unsafe fn mech_step_avx2(
         _: &MechSet,
         _: (usize, &Frame),
@@ -268,6 +300,28 @@ impl ColdLanes for One {
 
 #[cfg(target_arch = "x86_64")]
 impl ColdLanes for Wide {
+    #[inline(always)]
+    unsafe fn isect_figured_avx2(
+        st: &Step,
+        d: &Surface,
+        pl: &VL<Self>,
+        kl: &VL<Self>,
+        m: Self::B,
+    ) -> Root<Self> {
+        // 安全: AVX2・FMA があることを呼び出し元で保証する
+        unsafe { cold_freeform::isect_figured_avx2(st, d, pl, kl, m) }
+    }
+    #[inline(always)]
+    unsafe fn norm_figured_avx2(
+        st: &Step,
+        d: &Surface,
+        pl: &VL<Self>,
+        err: &mut Self,
+        jf: f64,
+    ) -> VL<Self> {
+        // 安全: AVX2・FMA があることを呼び出し元で保証する
+        unsafe { cold_freeform::norm_figured_avx2(st, d, pl, err, jf) }
+    }
     #[inline(always)]
     unsafe fn mech_step_avx2(
         ms: &MechSet,

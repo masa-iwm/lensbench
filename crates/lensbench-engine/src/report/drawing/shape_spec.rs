@@ -132,7 +132,7 @@ fn phase(d: &Surface) -> Option<(&'static str, Vec<[String; 2]>)> {
 
 /// 要素の no 番目の面 d の形の書き方。球面・平面（R だけで決まる面）は None
 pub(super) fn shape_spec(d: &Surface, no: usize) -> Option<ShapeSpec> {
-    let shape = d.shape();
+    let shape = d.nominal();
     let phase = phase(d);
     let mut partial = false;
     let mut rows = SagRows::Sections { signed: true };
@@ -278,6 +278,8 @@ pub(super) fn shape_spec(d: &Surface, no: usize) -> Option<ShapeSpec> {
             terms = base_terms(Base { c, k, a: &[] });
             terms.push(["G".into(), shape.model.clone()]);
         }
+        // 設計の形（`nominal`）には出てこない
+        Shape::Figured(_) => return None,
         Shape::Plane => {
             rows = SagRows::None;
             terms = Vec::new();
@@ -324,7 +326,7 @@ pub(super) fn shape_spec(d: &Surface, no: usize) -> Option<ShapeSpec> {
 
 /// 表の R の欄に書く土台の曲率（y の断面。非球面の項は入れない）と、別に持つ x の断面の曲率
 pub(super) fn base_curvs(d: &Surface) -> (f64, Option<f64>) {
-    match d.shape() {
+    match d.nominal() {
         Shape::Plane | Shape::Tilted { .. } => (0.0, None),
         Shape::Toroid { c, cx, .. } => (c, Some(cx)),
         Shape::Cylinder(b) => (b.c, Some(0.0)),

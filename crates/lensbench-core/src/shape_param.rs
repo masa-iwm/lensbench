@@ -105,6 +105,9 @@ impl Shape<'_> {
             }
             (Shape::User { .. }, Kind::Curv | Kind::Radius | Kind::Conic) => true,
             (Shape::BiconicXy(b), _) => b.takes(kind),
+            (Shape::Figured(f), _) => {
+                f.nominal().takes(kind) || f.d.check_figure_param(kind).is_ok()
+            }
             (Shape::User { shape, .. }, Kind::User(k)) => shape.dsag(k.name(), 0.0, 0.0).is_some(),
             _ => false,
         }
@@ -146,6 +149,10 @@ impl Shape<'_> {
             }
             (Shape::Irregular(ir), _) => ir.dsag(kind, x, y),
             (Shape::BiconicXy(b), _) => b.dsag(kind, x, y),
+            (Shape::Figured(f), _) => match f.e.deriv(kind, x, y) {
+                Some(v) => v,
+                None => f.nominal().dsag(kind, x, y)?,
+            },
             (Shape::User { shape, .. }, Kind::User(k)) => shape.dsag(k.name(), x, y)?,
             (
                 Shape::Conic { c, k } | Shape::OddAsphere { c, k, .. } | Shape::User { c, k, .. },

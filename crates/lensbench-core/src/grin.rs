@@ -529,7 +529,7 @@ fn poly_d(c: &[f64], x: f64) -> (f64, f64) {
 /// 矢高が x・y の 1 次なので交点はそのまま求まる（傾けた Gradient 9 の平面を反転すると媒質の次に来る）
 pub(crate) fn next_ok(d: &Surface) -> bool {
     d.is_coord_break()
-        || !matches!(d.shape(), Shape::OddAsphere { .. } | Shape::Irregular(_))
+        || !matches!(d.nominal(), Shape::OddAsphere { .. } | Shape::Irregular(_))
             && !d.action().is_ideal()
 }
 

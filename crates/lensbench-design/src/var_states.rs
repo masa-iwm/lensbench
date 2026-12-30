@@ -115,7 +115,8 @@ pub(crate) fn face_places(
             let to = Place::of(c, s, q);
             // 裏から通る面の形は、表から通るときと符号が逆（厚さは往路の 1 回だけなので、ここには来ない）
             let back = in_back(sp, block, j);
-            let shape = !matches!(q.kind, Kind::Conic | Kind::ConicX | Kind::Thick);
+            let shape = !matches!(q.kind, Kind::Conic | Kind::ConicX | Kind::Thick)
+                && !q.kind.is_figure_error();
             at.push(if back && shape { to.flipped() } else { to });
         }
         // 厚さは面の形と違い、復路では別の間隔になる。往路の 1 回だけ通るブロックに限る

@@ -77,13 +77,14 @@ impl System {
     /// 物体面は有限なら物点の高さ、無限遠なら 0。どの光線も届かない面は None
     pub fn ray_heights(&self) -> Vec<Option<f64>> {
         // 瞳は視野の向きの直径と縁の片側だけ見てよいか。symmetric() と違い、回転対称な Odd Asphere の面は対称とみて、円筒・トロイダルの面
-        // （近軸は YZ 面で求めるので symmetric() は true）は x の向きの高さも見る
+        // （近軸は YZ 面で求めるので symmetric() は true）は x の向きの高さも見る。面の誤差のある系は全面を見る
         let sym = self.coaxial()
             && self.surfaces.iter().all(|d| {
                 let shape = d.shape();
                 let odd = matches!(shape, crate::shape::Shape::OddAsphere { .. });
                 d.ignore
-                    || (odd || !shape.is_freeform())
+                    || d.figure().is_none()
+                        && (odd || !shape.is_freeform())
                         && !matches!(
                             d.typ(),
                             SurfType::Toroidal | SurfType::CylFresnel | SurfType::User
@@ -209,7 +210,7 @@ impl System {
         self.surfaces.iter().any(|d| {
             d.semi_auto
                 && (matches!(d.ap, Aperture::Floating { .. })
-                    || matches!(d.shape(), crate::shape::Shape::Irregular(_)))
+                    || matches!(d.nominal(), crate::shape::Shape::Irregular(_)))
         }) || self
             .pickups
             .iter()

@@ -101,8 +101,18 @@ fn face_surfaces(e: &Expansion, block: &str, surface: usize) -> lensbench_core::
 const ZERNIKE_COEF: &str = "zernike_coef";
 const ZERNIKE_NORM: &str = "zernike_norm";
 
+/// 面の誤差の、効くか・大きさの値・倍率・角度（`surface_edits` では `figure_error` の中の `on`・`size.value`・`scale`・`angle`）
+const FIGURE: &str = "figure_error_";
+
 /// 面の欄 field を v にする面の上書きの `set`
 fn face_set(field: &str, v: Value) -> Map<String, Value> {
+    let figure = field.strip_prefix(FIGURE).map(|k| match k {
+        "size" => serde_json::json!({ "size": { "value": v } }),
+        k => serde_json::json!({ k: v }),
+    });
+    if let Some(v) = figure {
+        return Map::from_iter([("figure_error".to_string(), v)]);
+    }
     let (k, v) = match field.strip_prefix("zernike_") {
         Some(k) => ("zernike", serde_json::json!({ k: v })),
         None => (field, v),
@@ -122,6 +132,10 @@ const FACE_KEYS: &[(&str, &[&str])] = &[
     // x の向きの断面と XY 多項式は、項目をまとめた 1 つの値
     ("biconic", &["bic_free", "bic_cx", "bic_kx"]),
     ("xy", &["xy_norm", "xy_coef"]),
+    ("figure_error_on", &["err_on"]),
+    ("figure_error_size", &["err_size"]),
+    ("figure_error_scale", &["err_scale"]),
+    ("figure_error_angle", &["err_angle"]),
     ("t", &["t"]),
     ("medium", &["material"]),
     ("semi", &["semi", "semi_auto"]),
@@ -180,7 +194,13 @@ fn read_face(s: &System, j: usize, r: &FaceAt) -> lensbench_core::Result<Value> 
         },
         ZERNIKE_COEF => set["zernike"]["coef"].clone(),
         ZERNIKE_NORM => set["zernike"]["norm"].clone(),
-        k => set.get(k).cloned().unwrap_or(Value::Null),
+        "figure_error_size" => set
+            .get("figure_error")
+            .map_or(Value::Null, |e| e["size"]["value"].clone()),
+        k => match k.strip_prefix(FIGURE) {
+            Some(k) => (set.get("figure_error")).map_or(Value::Null, |e| e[k].clone()),
+            None => set.get(k).cloned().unwrap_or(Value::Null),
+        },
     };
     at(&v, r.index).ok_or_else(|| {
         format!(

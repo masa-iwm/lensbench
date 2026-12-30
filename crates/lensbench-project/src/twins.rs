@@ -27,6 +27,10 @@ fn shape_kinds(a: &Surface, b: &Surface) -> Vec<Kind> {
     if a.xy().is_some() && b.xy().is_some() {
         v.extend((0..MAX_TERMS as u8).map(Kind::Xy));
     }
+    // 面の誤差（持っていない値は、値が無いので結ばない）
+    if a.figure_error.is_some() && b.figure_error.is_some() {
+        v.extend([Kind::ErrSize, Kind::ErrScale, Kind::ErrAngle]);
+    }
     if !a.is_coord_break() && !b.is_coord_break() {
         v.extend((0..5).map(Kind::Before));
     }
@@ -282,7 +286,8 @@ pub(crate) fn name_blocks(
             .into_iter()
             .chain((1..=nz as u16).map(Kind::Zern))
             .chain([Kind::CurvX, Kind::RadiusX, Kind::ConicX])
-            .chain((0..nxy).map(Kind::Xy));
+            .chain((0..nxy).map(Kind::Xy))
+            .chain([Kind::ErrSize, Kind::ErrScale, Kind::ErrAngle]);
         for k in kinds {
             let p = Param::new(j, k);
             if !names.iter().any(|n| n.name == id && n.param.kind == k)

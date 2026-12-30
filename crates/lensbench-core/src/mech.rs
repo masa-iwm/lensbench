@@ -452,7 +452,7 @@ fn element_rims(s: &System, n: usize) -> Vec<(usize, f64, Vec<V3>)> {
             .filter_map(|k| {
                 let a = 2.0 * std::f64::consts::PI * k as f64 / n as f64;
                 let (x, y) = (d.semi * a.cos(), d.semi * a.sin());
-                let z = crate::freeform::sag_xy(d, x, y).0;
+                let z = d.nominal().sag(x, y).0;
                 z.is_finite().then(|| add(f.o, mv(&f.r, [x, y, z])))
             })
             .collect();

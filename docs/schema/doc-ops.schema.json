@@ -2143,6 +2143,24 @@
         }
       ]
     },
+    "ErrorGrid": {
+      "additionalProperties": false,
+      "description": "面の誤差の格子（Grid Sag の面の `grid` と同じ形）",
+      "properties": {
+        "data": {
+          "$ref": "#/$defs/GridSag",
+          "description": "格子の点の値"
+        },
+        "file": {
+          "description": "格子の .DAT のファイル名",
+          "type": "string"
+        }
+      },
+      "required": [
+        "data"
+      ],
+      "type": "object"
+    },
     "FaceAt": {
       "description": "ブロックの面の欄（`surface_edits` と同じ数え方の面の番号と欄の名前。`index` は並びの値の何番目か）",
       "properties": {
@@ -2175,6 +2193,60 @@
         "surface",
         "field"
       ],
+      "type": "object"
+    },
+    "FigureError": {
+      "additionalProperties": false,
+      "description": "面の誤差（モジュールの説明）。値を変えるときは [`FigureError::set_size`] などを通す（掛ける数を前もって求めてある）",
+      "properties": {
+        "angle": {
+          "description": "頂点のまわりに回す角度 [deg]（x から y へ）",
+          "format": "double",
+          "type": "number"
+        },
+        "grid": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ErrorGrid"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "格子（測ったデータ）。Zernike の項もあれば和"
+        },
+        "on": {
+          "description": "false なら効かない",
+          "type": "boolean"
+        },
+        "scale": {
+          "description": "中身に掛ける倍率（`size` とは一緒に使えない）",
+          "format": "double",
+          "type": "number"
+        },
+        "size": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Size"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "大きさ（あれば、中身は形だけを決める）"
+        },
+        "zernike": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ZernSag"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Zernike の項（係数は mm）"
+        }
+      },
       "type": "object"
     },
     "FileLens": {
@@ -2822,6 +2894,21 @@
             "file"
           ],
           "type": "object"
+        }
+      ]
+    },
+    "Measure": {
+      "description": "大きさの測り方",
+      "oneOf": [
+        {
+          "const": "pv",
+          "description": "最大と最小の差",
+          "type": "string"
+        },
+        {
+          "const": "rms",
+          "description": "平均からの二乗平均の平方根",
+          "type": "string"
         }
       ]
     },
@@ -3768,6 +3855,65 @@
         }
       ]
     },
+    "Size": {
+      "additionalProperties": false,
+      "description": "誤差の大きさ",
+      "properties": {
+        "measure": {
+          "$ref": "#/$defs/Measure"
+        },
+        "radius": {
+          "description": "測る円の半径 [mm]（中心は Zernike の項の中心、格子だけなら格子の中心）。省けば Zernike の正規化半径、\n格子だけなら格子に内接する円",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "unit": {
+          "$ref": "#/$defs/SizeUnit",
+          "default": "um"
+        },
+        "value": {
+          "description": "大きさ（単位は `unit`、0 以上）",
+          "format": "double",
+          "type": "number"
+        },
+        "wavelength": {
+          "description": "測った波長 [µm]（`wave`・`fringe` で要る）",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "measure",
+        "value"
+      ],
+      "type": "object"
+    },
+    "SizeUnit": {
+      "description": "大きさの単位（面の矢高の量。波面の量ではない）",
+      "oneOf": [
+        {
+          "const": "um",
+          "description": "µm",
+          "type": "string"
+        },
+        {
+          "const": "wave",
+          "description": "測った波長 λ",
+          "type": "string"
+        },
+        {
+          "const": "fringe",
+          "description": "縞（λ/2）",
+          "type": "string"
+        }
+      ]
+    },
     "SolveWhat": {
       "description": "ソルブを外す量",
       "oneOf": [
@@ -4588,6 +4734,17 @@
           "description": "ガラスのアッベ数のずれ（公差。モデルガラスの式で波長ごとの差を足す）",
           "format": "double",
           "type": "number"
+        },
+        "figure_error": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FigureError"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "面の誤差: 面の種類によらず、面の矢高に足す Zernike の項・格子（測ったデータ）。大きさは PV・RMS（`size`）か\n倍率（`scale`）で決める。実光線には全部入り、近軸の量（焦点距離・ソルブ・瞳）には入らない"
         },
         "grid": {
           "anyOf": [

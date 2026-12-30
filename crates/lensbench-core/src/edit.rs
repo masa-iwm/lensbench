@@ -149,6 +149,10 @@ pub const SURF_FIELDS: &[&str] = &[
     "bic_kx",
     "xy_norm",
     "xy_coef",
+    "err_on",
+    "err_size",
+    "err_scale",
+    "err_angle",
     "material",
     "coating",
     "semi",
@@ -480,7 +484,7 @@ impl System {
                 ("zern_dy", Num(z.dy)),
             ]);
         }
-        if let crate::shape::Shape::BiconicXy(b) = d.shape() {
+        if let crate::shape::Shape::BiconicXy(b) = d.nominal() {
             out.extend([
                 ("bic_free", Bool(d.x_section().is_some())),
                 ("bic_cx", Num(b.cx)),
@@ -491,6 +495,16 @@ impl System {
             out.extend([
                 ("xy_norm", Num(p.norm())),
                 ("xy_coef", Nums(p.coef().to_vec())),
+            ]);
+        }
+        if let Some(e) = &d.figure_error {
+            out.extend([
+                ("err_on", Bool(e.on())),
+                match e.size() {
+                    Some(s) => ("err_size", Num(s.value)),
+                    None => ("err_scale", Num(e.scale())),
+                },
+                ("err_angle", Num(e.angle())),
             ]);
         }
         Ok(out)
@@ -984,6 +998,7 @@ fn apply_fields(
             }
             "bic_free" | "bic_cx" | "bic_kx" => set_x_section(d, j, name, v)?,
             "xy_norm" | "xy_coef" => set_xy(d, j, name, v)?,
+            "err_on" | "err_size" | "err_scale" | "err_angle" => set_figure(d, j, name, v)?,
             "cx" => {
                 let x = v.num(name)?;
                 match d.cx_mut() {
@@ -1117,6 +1132,34 @@ fn apply_fields(
         Arc::make_mut(z).rebuild();
     }
     Ok(())
+}
+
+/// 面 j の面の誤差の値 name（効くか・大きさ・倍率・角度）を変える
+fn set_figure(d: &mut Surface, j: usize, name: &str, v: &SurfValue) -> Result<()> {
+    let Some(e) = &mut d.figure_error else {
+        invalid!("surface {j} has no figure error ({name})");
+    };
+    let e = Arc::make_mut(e);
+    let num = || {
+        let x = v.num(name)?;
+        if !x.is_finite() {
+            invalid!("surface {j} {name} = {x}");
+        }
+        Ok(x)
+    };
+    let done = match name {
+        "err_on" => {
+            e.set_on(v.flag(name)?);
+            Ok(())
+        }
+        "err_size" => e.set_size(num()?),
+        "err_scale" => e.set_scale(num()?),
+        _ => {
+            e.set_angle(num()?);
+            Ok(())
+        }
+    };
+    done.map_err(|why| crate::Error::Invalid(format!("surface {j}: {why}")))
 }
 
 /// 面 j の Zernike の項の値 name（`zern_` の名前）を変える。項の無い Zernike・Grid Sag の面には項を作る（まとめた多項式は

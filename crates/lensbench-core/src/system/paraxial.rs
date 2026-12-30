@@ -329,9 +329,15 @@ impl System {
     }
 
     /// 座標ブレークや面の傾き偏心が面を軸から動かしていなければ true。Zernike・Grid Sag・Odd Asphere・Tilted・Irregular の
-    /// 面のある系は回転対称とみない（瞳は実光線で求める。OpticStudio と同じ。自作の系で、近軸の瞳にすると EXPD・OPDC の
+    /// 面と、面の誤差のある系は回転対称とみない（瞳は実光線で求める。OpticStudio と同じ。自作の系で、近軸の瞳にすると EXPD・OPDC の
     /// OpticStudio との差が大きくなった）
     pub fn symmetric(&self) -> bool {
+        self.symmetric_design()
+            && !(self.surfaces.iter()).any(|d| !d.ignore && d.figure().is_some())
+    }
+
+    /// 面の誤差を除いた、設計の形の系が対称か（[`System::symmetric`]。瞳は設計の形で決める）
+    pub(crate) fn symmetric_design(&self) -> bool {
         self.coaxial()
             && self
                 .surfaces
@@ -364,7 +370,7 @@ impl System {
     pub fn exit_pupil(&self) -> f64 {
         *crate::par::get_or_make(&self.cache.expp, || {
             let mut e = self.paraxial().expp;
-            if !self.symmetric() {
+            if !self.symmetric_design() {
                 // 補助の光線の物体指定が解けなければ射出瞳は求まらない（NaN。OPD は誤りにする）
                 let Some(r0) = self.trace_novig(0.0, 0.0, &[0.0], &[0.0]) else {
                     return f64::NAN;
@@ -462,7 +468,7 @@ impl System {
             && self.field_type == FieldType::Angle
             && self.surfaces.iter().any(|d| {
                 !d.ignore
-                    && matches!(d.shape(), Shape::OddAsphere { b, .. } if b.first().is_some_and(|&b1| b1 != 0.0))
+                    && matches!(d.nominal(), Shape::OddAsphere { b, .. } if b.first().is_some_and(|&b1| b1 != 0.0))
             })
     }
 
@@ -488,7 +494,7 @@ impl System {
             if e.is_nan() {
                 return f64::NAN;
             }
-            if (self.aiming == Aiming::Off && self.symmetric()) || !e.is_finite() {
+            if (self.aiming == Aiming::Off && self.symmetric_design()) || !e.is_finite() {
                 self.paraxial().expd
             } else {
                 // 頂点の尖った面がある系は OpticStudio と同じく +y 側の瞳座標 1e-3 の光線だけ（[`System::cusp_pupil`]）

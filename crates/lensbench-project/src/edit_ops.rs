@@ -381,8 +381,8 @@ pub fn surface_data(s: &System, j: usize) -> lensbench_core::Result<Value> {
 }
 
 /// 値が無ければ面のデータに書き出さない項目（種類と一緒に足せる）。user・shape は利用者定義の面と形、density は半径の
-/// 光学濃度、x・xy はバイコーニックの x の向きの断面と多項式
-const OMITTED: [&str; 8] = [
+/// 光学濃度、x・xy はバイコーニックの x の向きの断面と多項式、figure_error は面の誤差
+const OMITTED: [&str; 9] = [
     "user",
     "shape",
     "semi_auto",
@@ -391,6 +391,7 @@ const OMITTED: [&str; 8] = [
     "x",
     "xy",
     "bin1",
+    "figure_error",
 ];
 
 /// 回折の位相のデータの項目（中の order は実数の回折次数）
@@ -717,6 +718,10 @@ fn leaves_semi_unread(op: &EditOp) -> bool {
         "bic_kx",
         "xy_norm",
         "xy_coef",
+        "err_on",
+        "err_size",
+        "err_scale",
+        "err_angle",
         "cx",
         "cb",
         "comment",

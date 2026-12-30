@@ -58,7 +58,7 @@ impl StartGeom {
                 let f0 = fr.surf[0].expect("有限物体の座標系");
                 // 物体面が平面でない形（Tilted など）なら物点はその面の上（OpticStudio と同じ）
                 let sh = s.surfaces[0].shape();
-                let z0 = if sh.is_freeform() {
+                let z0 = if sh.is_freeform() || sh.is_figured() {
                     sh.sag(pt[0], pt[1]).0
                 } else {
                     0.0

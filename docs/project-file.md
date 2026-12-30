@@ -111,6 +111,30 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
 - 半径で変わる光学濃度（アポダイズ ND など）: `"density": [[0, 1.0], [5, 0.6], [12.5, 0.0]]` は点 [半径 mm, OD] の並び
   （半径は 0 以上の増える順）。面の頂点からの半径で線形に補間し、表の外は端の値。強度の透過 10^(−OD) はコーティングと同じく偏光追跡
   （解析の「偏光」・`polarization`）と非順次の追跡（`nsc`、[nsc.md](nsc.md)）で光線に掛かり、波長によらない。透過しなかった光は追わず、.zmx には書かない（注意を出す）
+- 面の誤差（`figure_error`）: どの種類の面でも、面の形に矢高を足す（磨きの誤差・測ったデータ）。面の種類は替えなくてよい。
+
+  ```json
+  "figure_error": {
+    "zernike": {"fringe": true, "norm": 12, "coef": [0, 0, 0, 0, 1e-4], "extrapolate": true, "dx": 0, "dy": 0},
+    "size": {"value": 0.05, "measure": "rms", "unit": "um"},
+    "angle": 30
+  }
+  ```
+
+  - 中身は `zernike`（Zernike の項。形は Zernike の面の `zernike` と同じで、係数は mm）か `grid`（グリッド。形は Grid Sag の面の `grid` と同じ）。
+    両方書けば和。グリッドの外ではグリッドの分は 0、値の無い点（`nodata`）に当たった光線はそこで止まる
+  - 大きさの決め方は 2 つで、どちらか一方だけ書ける。`scale`（省略は 1）は、書いた値に掛ける倍率。`size` は、誤差の大きさを
+    `value` に合わせ、中身は形だけに使う。`measure` は `"pv"`（最大 − 最小）か `"rms"`（平均からの二乗平均の平方根）、`unit` は
+    `"um"`（省略）・`"wave"`（λ）・`"fringe"`（λ/2）で、λ・縞では `wavelength` [µm] も書く。測る円の半径は `radius` [mm]（省略は
+    Zernike の正規化半径、グリッドだけならグリッドに内接する円）で、グリッドがあれば円の中のグリッドの点で測る。**どれも面の矢高の量で、波面の量ではない**
+    （波面は、屈折なら (n′ − n) 倍、垂直に当たるミラーなら 2 倍になる）
+  - `angle` [deg] は頂点のまわりの回転（x から y へ）。`"on": false` は、値を残したまま誤差を切る
+  - 符号は面の `asph` などと同じ（ブロックを光が進む向き）。レンズの反転・ミラーの後・往復では、面と一緒に反転する
+  - 実光線（波面・スポット・MTF・非逐次の追跡など）には全部入る。**近軸の量（焦点距離・近軸像面・ソルブ・瞳の位置）には入らず、設計の形の
+    まま**。測ったデータの細かい凹凸で、焦点距離や瞳が動かないようにするため。厚み・縁の厚み・図面・描画・STEP・機構部品の座も設計の形で求める
+  - 書けない面: 座標ブレーク・理想レンズ・Jones・ユーザー定義の働きの面・Fresnel（面の形で光を曲げない）
+  - 大きさ・倍率・角度は最適化と公差の変数にできる（`errsize`・`errscale`・`errangle`、[パラメータ](params.md)）
+  - .zmx には書かず、誤差の無い形で書いて注意を出す
 - 知らない鍵、`radius` と `c` の両方、種類の値の項目と `shape` の食い違いはエラーにする。絞り・物体・像（`stop`・`object`・`image`）は
   システムファイルの面だけ（プロジェクトの絞りは絞りのブロックか、ブロックの `stop`）
 - 面の番号（面の上書き・面の操作・ピックアップが指す面）はブロックの面を 0 から数え、座標ブレークは数えない
@@ -133,7 +157,7 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
 - 状態のピックアップ（`picks`、OpticStudio のコンフィグのピックアップ）: 状態の行 `to` の値を、状態 `from`（省略は基本）の行 `src`
   （省略は `to`）の値 × `scale`（デフォルト 1）＋ `offset`（デフォルト 0）にする。数でない値は写すだけ。行はブロックの項目
   `{"block": id, "item": 名前}`（`set` と同じ名前）、システムの値 `{"system": 名前}`（状態の `system` と同じ名前）、ブロックの面の欄
-  `{"block": id, "surface": i, "field": 名前}`（`surface_edits` と同じ番号。欄は `surface_edits` の `set` の鍵 `radius`・`c`・`conic`・`asph`・`zernike_coef`・`zernike_norm`（`zernike` の `coef`・`norm`）・`biconic`・`xy`・`t`・`medium`・`semi`・`mech`・
+  `{"block": id, "surface": i, "field": 名前}`（`surface_edits` と同じ番号。欄は `surface_edits` の `set` の鍵 `radius`・`c`・`conic`・`asph`・`zernike_coef`・`zernike_norm`（`zernike` の `coef`・`norm`）・`biconic`・`xy`・`figure_error_on`・`figure_error_size`（`size` の `value`）・`figure_error_scale`・`figure_error_angle`・`t`・`medium`・`semi`・`mech`・
   `dn`・`disp`・`chip`・`coating`・`comment`・`ignore`・`aperture` で、値もブロックを光が進む向きの符号（平面の `radius` は null）。
   モデルガラスの数の `nd`・`vd`・`dpgf` も。並びの値は `"index"` で何番目か）。面の欄の `block` は、インポート（`import`）の中のブロックへの道 `T/L2`（入れ子は `T/U/L2`）でもよく、
   インポートしたプロジェクト・カタログの品の中のレンズの値を状態で変えられる（ブロックの項目 `{"block": "T/L2", "item": …}` も同じ）。
@@ -159,7 +183,7 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
   （`groups` の項目）に `"surface_edits": [{"surface": 1, "set": {"radius": -40, "semi": 8}}]` のように書き、そのブロックの
   面の値を展開の最後に変える。`surface` はそのブロックの面のうち座標ブレークを除いて数えた番号（0 始まり。偏心・チルトを付け外ししても
   変わらない）、`set` は面の書式（`surfaces` の項目）と同じキーで、書いたキーだけを変える: `radius`・`c`（どちらか一方）・`conic`・`asph`・
-  `toroid`・`zernike`・`biconic`・`xy`・`medium`・`coating`・`semi`（数か `"auto"`）・`mech`・`chip`・`ignore`・`comment`・`t`・`dn`・`disp`・`aperture`・`density`（`null` で外す）・`before`・`after`・`action`・`scatter`・`reflectance`（仕上げ、非順次の追跡だけ）。
+  `toroid`・`zernike`・`biconic`・`xy`・`medium`・`coating`・`semi`（数か `"auto"`）・`mech`・`chip`・`ignore`・`comment`・`t`・`dn`・`disp`・`aperture`・`density`（`null` で外す）・`figure_error`（`null` で外す）・`before`・`after`・`action`・`scatter`・`reflectance`（仕上げ、非順次の追跡だけ）。
   モデルガラスの面は `nd`・`vd`・`dpgf` でその数だけを変えられる（`{"nd": 1.62}`。書かない数は面の媒質のまま。`medium` も書けば、その媒質の数を
   変える）。ガラスの名前・屈折率だけの媒質・空気の面に書くとエラー（GUI で基本の材料を実在のガラスに替えると、数だけを変えていた
   状態には、それまでの材料が `medium` として残る）。
@@ -167,6 +191,8 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
   Zernike の面にするのは `shape` と `zernike`（`{"shape": "zernike_fringe", "zernike": {"coef": [0, 0, 0, 0, 1e-4], "norm": 12, "extrapolate": true}}`）。
   `zernike` は書いた項目（`coef`・`norm`・`extrapolate`・`dx`・`dy`）だけを変える。係数の順は `shape` で決まるので、面の行と違い `fringe` は書かない。
   `biconic`（`null` で y の向きと同じ）・`xy`（`null` で項なし）も書いた項目だけを変える。`terms` は並びを丸ごと置き換える。
+  `figure_error` も書いた項目だけを変える（`{"figure_error": {"on": false}}`・`{"figure_error": {"size": {"value": 0.1}}}`。`zernike`・`size` は中の項目ごと、
+  `grid` は丸ごと。項目を `null` にすると外れる。`size` を書けば `scale` は外れ、`scale` を書けば `size` は外れる）。
   値はブロックの光の向きの符号（ブロックの中身の面と同じ）で書き、展開がミラーの後の面では符号を変えて当てる（ブロックをミラーの後に
   動かしても書き直さなくてよい）。`null` はデフォルトに戻す（`radius`・`c` は平面、`medium` は空気、`semi` は自動）。
   `{"coordinate_break": i, "set": {…}}` はブロックの面の座標ブレークだけを数えた番号 i（ブロックの偏心・チルトの入口・戻りの座標ブレークは数えない）の

@@ -948,10 +948,12 @@ pub fn path_differences(sys: &System, ps: &[(usize, usize)]) -> Result<Vec<Optio
         pre.push(pre[i] + Jet3::k(g.length) * g.n);
     }
     let sym = |k: usize| {
-        matches!(
-            sys.surfaces[k].typ(),
-            SurfType::Standard | SurfType::EvenAsph | SurfType::Toroidal
-        )
+        let d = &sys.surfaces[k];
+        d.figure().is_none()
+            && matches!(
+                d.typ(),
+                SurfType::Standard | SurfType::EvenAsph | SurfType::Toroidal
+            )
     };
     let fast = |a: usize, b: usize| -> Option<Disp> {
         if !(plain && sym(a) && sym(b)) {

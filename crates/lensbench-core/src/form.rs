@@ -571,6 +571,9 @@ impl Surface {
             self.form = Form::User { user: Some(f) };
         }
         self.c = -self.c;
+        if let Some(e) = &mut self.figure_error {
+            Arc::make_mut(e).negate();
+        }
         if let Some(crate::surface::Bire::In { axis, .. }) = &mut self.bire {
             axis[2] = -axis[2];
         }
@@ -663,6 +666,9 @@ impl Surface {
         if let Form::User { user: Some(u) } = &self.form {
             let f = u.flipped(crate::usersurf::Flip::X)?;
             self.form = Form::User { user: Some(f) };
+        }
+        if let Some(e) = &mut self.figure_error {
+            Arc::make_mut(e).mirror_x();
         }
         if let Some(crate::surface::Bire::In { axis, .. }) = &mut self.bire {
             axis[0] = -axis[0];

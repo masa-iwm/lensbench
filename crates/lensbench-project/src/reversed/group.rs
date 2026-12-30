@@ -168,7 +168,9 @@ pub(super) fn field_turn(key: &str) -> Option<Turn> {
         "radius" | "r" | "c" | "curv" | "asph" | "dx" | "tx" | "tz" => Turn::Odd,
         k if asph(k) => Turn::Odd,
         "conic" | "k" | "coating" | "semi" | "mech" | "chip" | "ignore" | "comment" | "density"
-        | "scatter" | "reflectance" | "dy" | "ty" => Turn::Same,
+        | "scatter" | "reflectance" | "dy" | "ty" | "errsize" | "errscale" | "erron"
+        | "figure_error_on" | "figure_error_size" | "figure_error_scale" => Turn::Same,
+        "errangle" | "figure_error_angle" => Turn::Odd,
         "t" | "thick" | "thickness" | "medium" | "dn" | "disp" | "nd" | "vd" | "dpgf" | "tce" => {
             Turn::Gap
         }
@@ -220,6 +222,35 @@ fn turn_xy(v: &Value) -> Value {
         }
     }
     v
+}
+
+/// `figure_error` の上書きを裏返す（z の符号と x の向きが変わる）。Zernike の項・格子を一部だけ書いたものは、項の
+/// 並びが分からないので裏返せない
+fn turn_figure(v: &Value) -> Option<Value> {
+    use lensbench_core::freeform::{GridSag, ZernSag};
+    let mut v = v.clone();
+    for (k, x) in v.as_object_mut().into_iter().flatten() {
+        if x.is_null() {
+            continue;
+        }
+        match k.as_str() {
+            "angle" => *x = negate(x),
+            "zernike" => {
+                let mut z: ZernSag = serde_json::from_value(x.clone()).ok()?;
+                z.negate();
+                z.mirror_x();
+                *x = serde_json::to_value(z).ok()?;
+            }
+            "grid" => {
+                let mut g: GridSag = serde_json::from_value(x["data"].clone()).ok()?;
+                g.negate();
+                g.mirror_x();
+                x["data"] = serde_json::to_value(g).ok()?;
+            }
+            _ => {}
+        }
+    }
+    Some(v)
 }
 
 /// 開口を x について映す
@@ -301,6 +332,7 @@ impl Turner<'_> {
                     }
                     ("biconic", _) => (Turn::Same, turn_biconic(x)),
                     ("xy", _) => (Turn::Same, turn_xy(x)),
+                    ("figure_error", _) => (Turn::Same, turn_figure(x).ok_or_else(no)?),
                     (_, Some(Turn::Odd)) => (Turn::Odd, negate(x)),
                     (_, Some(t)) => (t, x.clone()),
                     (_, None) => return Err(no()),

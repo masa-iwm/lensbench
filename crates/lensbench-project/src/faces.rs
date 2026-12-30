@@ -652,7 +652,7 @@ fn joined_zernike(edits: &[SurfaceEdit]) -> std::borrow::Cow<'_, [SurfaceEdit]> 
             };
             let new = out[i].set.entry(k).or_insert_with(|| old.clone());
             if k == "zernike" {
-                crate::surface_edit::fill_parts(new, &old);
+                crate::surface_edit::fill_parts(k, new, &old);
             }
         }
     }
@@ -784,6 +784,10 @@ fn edit_fields(
     let (sc, st) = crate::surface_edit::signs_at(s, j);
     let mut all = crate::surface_edit::set_to_fields(&e.set, e.coordbrk, sc, st)?;
     let ap = all.remove("aperture");
+    // 面の誤差は書いた項目だけなので、今の誤差に当てる
+    if let Some(e) = all.get_mut("figure_error") {
+        *e = crate::surface_edit::figure_data(s.surfaces[j].figure_error.as_deref(), e)?;
+    }
     // 標準面に非球面の係数を書くと偶数次非球面（面の書き方と同じ）
     let asph = all
         .get("asph")

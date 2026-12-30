@@ -13,6 +13,7 @@
 
 use crate::action::Action;
 use crate::biconic::BiconicXy;
+use crate::figure::Figured;
 use crate::freeform::{isect_from, isect_with, GridSag, ZernSag};
 use crate::grin::GrinKind;
 use crate::math::*;
@@ -121,11 +122,21 @@ pub enum Shape<'a> {
     },
     /// バイコーニック + XY 多項式
     BiconicXy(BiconicXy<'a>),
+    /// 面の誤差を足した形（どの種類の面でも。[`crate::figure`]）。矢高・法線・交点だけに誤差が入り、近軸の曲率は元の形のまま
+    Figured(Figured<'a>),
 }
 
 impl Surface {
-    /// 面の形（今の値から作る見方）
+    /// 光線が見る面の形（面の誤差を足したもの。今の値から作る見方）
     pub fn shape(&self) -> Shape<'_> {
+        match self.figure() {
+            None => self.nominal(),
+            Some(e) => Shape::Figured(Figured { d: self, e }),
+        }
+    }
+
+    /// 設計の形（面の誤差を足す前）
+    pub fn nominal(&self) -> Shape<'_> {
         let (c, k) = (self.c, self.k);
         let base = Base {
             c,
@@ -236,6 +247,10 @@ impl Surface {
 
     /// 形のパラメータ kind を変数・微分にできるか（[`Surface::shape_params`] の面で、形に効くもの）
     pub(crate) fn takes_shape_param(&self, kind: crate::param::Kind) -> bool {
+        if kind.is_figure_error() {
+            // 効かせていない誤差（on が false）の値も変えられる（微分は 0）
+            return self.check_figure_param(kind).is_ok();
+        }
         self.shape_params() && self.shape().takes(kind)
     }
 
@@ -686,14 +701,28 @@ impl Shape<'_> {
             }
             Shape::GridSag { base, terms, grid } => grid_sag(base, terms, grid, x, y),
             Shape::BiconicXy(b) => b.sag(x, y),
+            Shape::Figured(f) => f.sag(x, y),
         }
     }
 
+    /// 設計の形（面の誤差を足す前。誤差の無い形はそのまま）
+    pub fn nominal(&self) -> Self {
+        match *self {
+            Shape::Figured(f) => f.nominal(),
+            sh => sh,
+        }
+    }
+
+    /// 面の誤差を足した形か
+    pub fn is_figured(&self) -> bool {
+        matches!(self, Shape::Figured(_))
+    }
+
     /// 回転対称でない矢高の面か（Zernike・Grid Sag・Odd Asphere・Tilted・Irregular・バイコーニック + XY 多項式。瞳を実光線で求める、
-    /// 交点・法線を一般の矢高で求めるなど）
+    /// 交点・法線を一般の矢高で求めるなど）。面の誤差は見ない（設計の形で決める）
     pub fn is_freeform(&self) -> bool {
         matches!(
-            self,
+            self.nominal(),
             Shape::Zernike { .. }
                 | Shape::GridSag { .. }
                 | Shape::OddAsphere { .. }
@@ -714,6 +743,7 @@ impl Shape<'_> {
     ///   双一次の折れ目の分だけ違う（EFFL で相対 1e-9〜1e-8、頂点が格子点に乗る双一次では大きく違う。
     ///   OpticStudio との照合）。ここでは差分を使わない厳密な値にしている
     /// - バイコーニック + XY 多項式: c に y² の項の分を足す
+    /// - 面の誤差は入れない（設計の形の値）
     pub fn paraxial_curv(&self) -> f64 {
         match *self {
             Shape::Plane | Shape::Tilted { .. } => 0.0,
@@ -727,6 +757,7 @@ impl Shape<'_> {
             Shape::GridSag { base, terms, grid } => zern_grid_curv(base, terms, grid),
             Shape::User { c, shape, h, .. } => c + shape.paraxial_curv(h),
             Shape::BiconicXy(b) => b.paraxial_curvs().1,
+            Shape::Figured(f) => f.nominal().paraxial_curv(),
         }
     }
 
@@ -752,6 +783,7 @@ impl Shape<'_> {
             }
             Shape::User { c, shape, h, .. } => c + shape.paraxial_curv_x(h),
             Shape::BiconicXy(b) => b.paraxial_curvs().0,
+            Shape::Figured(f) => f.nominal().paraxial_curv_x(),
             _ => self.paraxial_curv(),
         }
     }
@@ -769,6 +801,7 @@ impl Shape<'_> {
             Shape::OddAsphere { b, .. } => Some(2.0 * b.get(1).copied().unwrap_or(0.0)),
             Shape::User { shape, h, .. } => Some(shape.paraxial_curv(h)),
             Shape::BiconicXy(b) => Some(BiconicXy { c: 0.0, ..b }.paraxial_curvs().1),
+            Shape::Figured(f) => f.nominal().paraxial_extra(),
             Shape::Plane | Shape::Tilted { .. } | Shape::Zernike { .. } | Shape::GridSag { .. } => {
                 None
             }
@@ -781,6 +814,7 @@ impl Shape<'_> {
             return Shape::Conic { c, k: 0.0 }.isect_kind();
         }
         match *self {
+            Shape::Figured(_) => Isect::Figured,
             Shape::Plane => Isect::Plane,
             Shape::Conic { c, .. } => {
                 if c != 0.0 {
@@ -830,6 +864,7 @@ impl Shape<'_> {
             return Shape::Conic { c, k: 0.0 }.norm_kind();
         }
         match *self {
+            Shape::Figured(_) => Norm::Figured,
             Shape::Plane => Norm::Flat,
             Shape::Conic { c, .. } => {
                 if c == 0.0 {
@@ -905,6 +940,12 @@ impl Shape<'_> {
                 let s = quadric_isect(b.quadric(), pl, kl, sig).unwrap_or(0.0);
                 isect_from(s, pl, kl, |x, y| b.sag(x, y))
             }
+            // 設計の形の交点から（誤差は小さいので、近くにある）
+            Shape::Figured(f) => {
+                let (s, _) = f.nominal().isect(pl, kl, sig);
+                let s = if s.is_finite() { s } else { 0.0 };
+                isect_from(s, pl, kl, |x, y| f.sag(x, y))
+            }
         }
     }
 }
@@ -918,6 +959,8 @@ pub(crate) enum Isect {
     Std { asph: bool },
     /// 光線ごとに [`Shape::isect`]（トロイダル面・自由曲面・Cylinder Fresnel の基板・形を傾けた Gradient 9）
     Newton,
+    /// 面の誤差を足した形（[`crate::figure`]）。設計の形の交点の近くから、足した矢高のニュートン法で
+    Figured,
 }
 
 /// 法線の求め方（Paraxial・座標ブレークは面の働きで別に扱う）
@@ -928,6 +971,8 @@ pub(crate) enum Norm {
     Asph,
     /// 光線ごとに矢高の勾配 [`Shape::sag`] から
     Grad,
+    /// 面の誤差を足した矢高の勾配から
+    Figured,
     /// Fresnel・Cylinder Fresnel の屈折の面の傾き（[`crate::action::FresnelBend::normal`]）
     Fresnel,
 }

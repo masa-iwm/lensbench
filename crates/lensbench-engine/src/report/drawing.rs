@@ -787,6 +787,29 @@ fn facing_forward(s: &System, a: usize, b: usize) -> Result<System> {
     Ok(s)
 }
 
+/// 面の誤差を外した系（誤差の入った面が無ければ None）。外した面は notes に書く
+fn without_figure_errors(s: &System, notes: &mut Vec<String>) -> Result<Option<System>> {
+    let on: Vec<String> = s
+        .surfaces
+        .iter()
+        .enumerate()
+        .filter(|(_, d)| d.figure_error.as_ref().is_some_and(|e| e.on()))
+        .map(|(j, _)| j.to_string())
+        .collect();
+    if on.is_empty() {
+        return Ok(None);
+    }
+    let on = on.join(", ");
+    notes.push(format!(
+        "the drawings show the design shape without the figure error (surfaces {on})"
+    ));
+    let mut rx = s.clone().into_prescription();
+    for d in &mut rx.surfaces {
+        d.figure_error = None;
+    }
+    Ok(Some(rx.build_raw()?))
+}
+
 /// 要素（ガラス 1 つ）ごとの図面。カタログ品は o.catalog のときだけ
 pub fn drawings(
     s: &System,
@@ -794,6 +817,9 @@ pub fn drawings(
     o: &DrawingOptions,
 ) -> Result<(Vec<Drawing>, Vec<String>)> {
     let mut notes = Vec::new();
+    // 図面は設計の形で書く（面の誤差は作った物の形で、図面の指示ではない）
+    let design = without_figure_errors(s, &mut notes)?;
+    let s = design.as_ref().unwrap_or(s);
     let els = lensbench_core::elements::split(s)?;
     // 要素: 玉（貼り合わせはガラスごと）の (前の面, 後ろの面) と名前
     let mut pieces: Vec<(String, usize, usize, String)> = Vec::new();
