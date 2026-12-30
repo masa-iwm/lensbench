@@ -72,6 +72,34 @@ fn a_ball_with_a_flat_is_drawn_as_the_ball() {
     assert!((0.9..1.0).contains(&(got / want)), "{got} {want}");
 }
 
+/// 平らに落とした縁の円が球の軸の端（極）を通るボールも、面が抜けずに残りの球が出る
+#[test]
+fn a_ball_cut_through_its_pole_is_drawn() {
+    // 半径 2 の球を、軸（z）から 0.6 rad 傾いた法線の、軸の端を通る平面で落とした残り
+    let (s, c) = 0.6f64.sin_cos();
+    let (r, d) = (2.0 * s, 2.0 * c);
+    let centre = [d * s, 0.0, 30.0 + d * c];
+    let ball = format!(
+        "#901=CARTESIAN_POINT('',(0.,0.,30.));\n#902=DIRECTION('',(0.,0.,1.));\n\
+#903=DIRECTION('',(1.,0.,0.));\n#904=AXIS2_PLACEMENT_3D('',#901,#902,#903);\n\
+#905=SPHERICAL_SURFACE('',#904,2.);\n#906=CARTESIAN_POINT('',({x:?},0.,{z:?}));\n\
+#918=DIRECTION('',({s:?},0.,{c:?}));\n#919=DIRECTION('',(0.,1.,0.));\n\
+#907=AXIS2_PLACEMENT_3D('',#906,#918,#919);\n#908=CIRCLE('',#907,{r:?});\n\
+#909=CARTESIAN_POINT('',({x:?},{r:?},{z:?}));\n#910=VERTEX_POINT('',#909);\n\
+#911=EDGE_CURVE('',#910,#910,#908,.T.);\n#912=ORIENTED_EDGE('',*,*,#911,.F.);\n\
+#913=EDGE_LOOP('',(#912));\n#914=FACE_BOUND('',#913,.T.);\n\
+#915=ADVANCED_FACE('',(#914),#905,.T.);\n#916=OPEN_SHELL('',(#915));\n\
+#917=SHELL_BASED_SURFACE_MODEL('',(#916));\n",
+        x = centre[0],
+        z = centre[2],
+    );
+    let end = TUBE_BALL.rfind("ENDSEC;").unwrap();
+    let text = format!("{}{ball}{}", &TUBE_BALL[..end], &TUBE_BALL[end..]);
+    let got = area(&tris_of(&text)) - area(&tris_of(TUBE_BALL));
+    let want = 2.0 * PI * 2.0 * (2.0 + d);
+    assert!((0.9..1.0).contains(&(got / want)), "{got} {want}");
+}
+
 /// 円筒の面の境が 2 つ・3 つ（両端の円と、横の四角い窓）あるとき、窓を塞がず、縁の外にも出ない。窓が面の継ぎ目
 /// （角度 0）をまたいでも同じ
 #[test]
