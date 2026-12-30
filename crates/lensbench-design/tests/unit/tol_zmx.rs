@@ -232,3 +232,35 @@ fn rolls_pivot_at_the_center_of_curvature() {
     assert_eq!(z.tols[5]["param"], json!("s1_2_mid.tx"));
     assert!((pivot("s1_2_mid") - 2.5).abs() < 1e-12);
 }
+
+/// 矢高を次の面に足すだけの面（Composite）の不規則性は足した先の面の公差にし、ほかの公差は断る
+#[test]
+fn a_composite_surface_passes_its_irregularity_on() {
+    let txt = |extra: &str| {
+        let head = "VERS 260327 42\nMODE SEQ\nUNIT MM X W X CM MR CPMM\nENPD 10\nFTYP 0 0 1 1 0 0 0\nXFLN 0\nYFLN 0\n\
+            FWGN 1\nWAVM 1 0.55 1\nPWAV 1\nSURF 0\n  TYPE STANDARD\n  CURV 0.0\n  DISZ INFINITY\n";
+        let add =
+            "SURF 1\n  TYPE STANDARD\n  HIDE 0 0 0 0 0 0 0 0 0 0 1 0 0\n  CURV 0.0\n  DISZ 0\n";
+        let rest = "SURF 2\n  STOP\n  TYPE STANDARD\n  CURV 0.02\n  DISZ 5\n  GLAS ___BLANK 1 0 1.5168 64.17 0 0 0 0 0 0\n  DIAM 5 1 0 0 1 \"\"\n\
+            SURF 3\n  TYPE STANDARD\n  CURV -0.01\n  DISZ 45\nSURF 4\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n";
+        format!("{head}{add}{rest}{extra}")
+    };
+    let of = |row: &str| {
+        let t = txt(row);
+        let p = std::path::Path::new("t.zmx");
+        let s = lensbench_formats::zmx::load_text_with(&t, p, &Default::default()).unwrap();
+        tols_from_zmx(&tolerance_data_text(&t).unwrap(), &mut [s])
+    };
+    let on_add = of("TOL TIRR 1 0 -1 1 0 0 0 0 0\n");
+    let on_base = of("TOL TIRR 2 0 -1 1 0 0 0 0 0\n");
+    assert_eq!(on_add.tols.len(), 1, "{:?}", on_add.notes);
+    assert_eq!(on_add.tols[0]["param"], json!("2.irr"));
+    assert_eq!(on_add.tols[0]["hi"], on_base.tols[0]["hi"]);
+    let no = of("TOL TEDX 1 1 -0.1 0.1 0 0 0 0 0\n");
+    assert!(no.tols.is_empty());
+    assert!(
+        no.notes.iter().any(|n| n.contains("Composite")),
+        "{:?}",
+        no.notes
+    );
+}

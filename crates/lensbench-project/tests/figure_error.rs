@@ -264,16 +264,33 @@ fn parameters_are_written_back() {
     assert!(e.contains("errsize"), "{e}");
 }
 
-/// .zmx には誤差を書かず、注意を出す（読み直した面は誤差の無い形）。切ってある誤差には出さない
+/// .zmx には、次の面に矢高を足す面として書く（注意は出ない）。読み直すと同じ面の誤差になり、切ってある誤差は切ったまま
 #[test]
-fn zmx_files_leave_the_error_out() {
-    let notes = |on: bool| {
+fn zmx_files_keep_the_error() {
+    for on in [true, false] {
         let e = json!({"zernike": zern(), "on": on});
         let s = load(&doc(&e, json!([]), json!([])), None).unwrap().system;
-        lensbench_formats::zmx_write::write_notes(&s)
-    };
-    let has = |n: Vec<String>| n.iter().any(|n| n.contains("figure error"));
-    assert!(has(notes(true)) && !has(notes(false)));
+        let n = lensbench_formats::zmx_write::write_notes(&s);
+        assert!(!n.iter().any(|n| n.contains("figure error")), "{n:?}");
+        let txt = lensbench_formats::zmx_write::write(&s).unwrap();
+        let p = std::path::Path::new("t.zmx");
+        let r = lensbench_formats::zmx::load_text_with(&txt, p, &Default::default()).unwrap();
+        let of = |s: &System| -> Vec<bool> {
+            let e = s.surfaces.iter().filter_map(|d| d.figure_error.as_ref());
+            e.map(|e| e.on()).collect()
+        };
+        assert_eq!(of(&s), [on]);
+        assert_eq!(of(&r), [on]);
+        let at = |s: &System| {
+            s.surfaces
+                .iter()
+                .find(|d| d.figure_error.is_some())
+                .unwrap()
+                .shape()
+                .sag(3.0, 1.5)
+        };
+        assert!((at(&s).0 - at(&r).0).abs() < 1e-15);
+    }
 }
 
 /// 軸外の鏡の置き方は設計の形で決まる（誤差の勾配で、切り出しの中心の向きと後の光軸が動かない）

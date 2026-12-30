@@ -436,6 +436,9 @@ SURF 3\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n{extra}"
                 let s = load(&txt, 1);
                 let again = lensbench_formats::zmx_write::write(&s).unwrap();
                 assert_eq!(s.configs.as_ref().unwrap().rows.len(), 1);
+                // OpticStudio は PRAM の 13 番からの行をファイルから読まない（自分では EDVA で書く）
+                assert!(again.contains("\r\nEDVA 1 2 0.005 0 5 "), "{again}");
+                assert!(!again.contains("PRAM"));
                 same_rays(&load(&again, 2), &second, &PX, &PY, 1e-15);
             }
         }

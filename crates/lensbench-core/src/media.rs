@@ -21,10 +21,10 @@ pub(crate) struct Media {
     pub base: Vec<Vec<f64>>,
 }
 
-/// 面 j の後の媒質の、波長 lams [µm] での屈折率（dn・disp をかける前）。鏡・座標ブレークは None（前の媒質）
+/// 面 j の後の媒質の、波長 lams [µm] での屈折率（dn・disp をかける前）。鏡・座標ブレーク・次の面に矢高を足すだけの面は None（前の媒質）
 fn medium_index_at(p: &Prescription, j: usize, lams: &[f64]) -> Result<Option<Vec<f64>>> {
     let d = &p.surfaces[j];
-    if j > 0 && (d.is_mirror() || d.is_coord_break()) {
+    if j > 0 && (d.is_mirror() || d.is_coord_break() || d.is_sag_only()) {
         return Ok(None);
     }
     lams.iter()
@@ -35,7 +35,7 @@ fn medium_index_at(p: &Prescription, j: usize, lams: &[f64]) -> Result<Option<Ve
 /// [`medium_index_at`] を 1 つの波長 l で、数の型 T で（[`crate::jet::Jet3`] なら波長の微分も）
 pub(crate) fn medium_index_g<T: Re>(p: &Prescription, j: usize, l: T) -> Result<Option<T>> {
     let d = &p.surfaces[j];
-    if j > 0 && (d.is_mirror() || d.is_coord_break()) {
+    if j > 0 && (d.is_mirror() || d.is_coord_break() || d.is_sag_only()) {
         return Ok(None);
     }
     if let Some(g) = d.grin() {

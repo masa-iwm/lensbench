@@ -156,7 +156,12 @@ pub(super) fn config_notes(s: &System) -> Vec<String> {
     }
     let mut out = Vec::new();
     for r in &c.rows {
-        if config_op(s, r.param).is_none() {
+        let lost = if r.param.kind.is_figure_error() {
+            super::composite::row_lost(s, r.param)
+        } else {
+            config_op(s, r.param).is_none()
+        };
+        if lost {
             out.push(format!(
                 "multi-configuration row {} can't be written to .zmx",
                 r.param.name()

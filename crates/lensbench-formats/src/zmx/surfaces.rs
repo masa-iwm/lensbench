@@ -30,14 +30,34 @@ pub(super) type AfterPick = Option<(usize, bool)>;
 /// 面の並びと、面ごとの面の後の傾き偏心のピックアップ
 pub(super) type Surfaces = (Vec<Surface>, Vec<AfterPick>);
 
+/// 続いた足す面（面の番号と面。無視する面も）
+pub(super) type Adds = Vec<(usize, Surface)>;
+
 impl Ctx<'_> {
     pub(super) fn surfaces(&self) -> Result<Surfaces> {
         let ns = self.raw.surfs.len();
         let mut sf: Vec<Surface> = Vec::with_capacity(ns);
         let mut after: Vec<AfterPick> = Vec::with_capacity(ns);
         let mut nprev = vec![1.0; self.wl.len()];
+        let mut adds = Vec::new();
         for (k, s) in self.raw.surfs.iter().enumerate() {
-            let (d, a, n) = self.surface(k, s, &nprev)?;
+            if s.composite {
+                // 厚さなどの列の値は、ピックアップの元になるので残す
+                let (d, a) = self.composite(k)?;
+                sf.push(Surface {
+                    form: Form::Standard,
+                    ignore: true,
+                    stop: false,
+                    ..d.clone()
+                });
+                after.push(a);
+                adds.push((k, d));
+                continue;
+            }
+            let (mut d, a, n) = self.surface(k, s, &nprev)?;
+            if !adds.is_empty() {
+                super::composite::put(&mut d, k, &std::mem::take(&mut adds))?;
+            }
             if !d.ignore {
                 nprev = n;
             }
@@ -48,6 +68,32 @@ impl Ctx<'_> {
             self.fill_semi(&mut sf);
         }
         Ok((sf, after))
+    }
+
+    /// 足す面 k と、面の後の傾き偏心のピックアップ（材料は使わない）
+    fn composite(&self, k: usize) -> Result<(Surface, AfterPick)> {
+        let mats = vec![(String::new(), None); self.mats.len()];
+        let cx = Ctx {
+            mats: &mats,
+            ..*self
+        };
+        let one = vec![1.0; self.wl.len()];
+        let (d, after, _) = cx.surface(k, &self.raw.surfs[k], &one)?;
+        Ok((d, after))
+    }
+
+    /// 受ける面ごとの、前に続いた足す面
+    pub(super) fn composites(&self) -> Result<Vec<(usize, Adds)>> {
+        let mut out = Vec::new();
+        let mut adds = Vec::new();
+        for (k, s) in self.raw.surfs.iter().enumerate() {
+            if s.composite {
+                adds.push((k, self.composite(k)?.0));
+            } else if !adds.is_empty() {
+                out.push((k, std::mem::take(&mut adds)));
+            }
+        }
+        Ok(out)
     }
 
     /// カタログの玉の、自動で径が書いていない面（DIAM の行が無い。値は 0）の半直径を、ファイルの機械半径（MEMA。自動でも

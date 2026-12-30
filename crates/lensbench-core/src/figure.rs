@@ -18,6 +18,9 @@ use crate::freeform::{zern_nm, GridSag, ZernSag};
 use crate::shape::Shape;
 use crate::surface::{SurfType, Surface};
 
+/// [`Surface::is_sag_only`] の面のコメントの頭の印（ファイルのコメントには入らない制御文字）
+pub const SAG_ONLY: char = '\u{1}';
+
 /// 大きさの測り方
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -460,6 +463,32 @@ impl FigureError {
         [a.min(b), a.max(b)]
     }
 
+    /// 大きさ・倍率・角度を、項の係数と格子の値に入れた中身（`on` によらない）
+    pub fn parts(&self) -> Parts {
+        let mut zern = Vec::new();
+        if let Some(z) = &self.zern {
+            let mut z = ZernSag::clone(z);
+            z.coef.iter_mut().for_each(|a| *a *= self.gain);
+            z.turn(self.angle);
+            zern.push(z);
+        }
+        zern.extend(self.added.as_deref().cloned());
+        let grid = self.grid.as_ref().map(|g| {
+            let mut d = GridSag::clone(&g.data);
+            d.z.iter_mut().flatten().for_each(|v| *v *= self.gain);
+            d.cells = Default::default();
+            ErrorGrid {
+                data: Arc::new(d),
+                file: g.file.clone(),
+            }
+        });
+        Parts {
+            zern,
+            grid,
+            grid_angle: self.angle,
+        }
+    }
+
     /// 測る円の (中心, 半径)
     fn circle(&self, radius: Option<f64>) -> ([f64; 2], f64) {
         let (at, r) = match (&self.zern, self.grid()) {
@@ -562,6 +591,57 @@ impl FigureError {
     }
 }
 
+/// [`FigureError::parts`]
+#[derive(Debug, Clone)]
+pub struct Parts {
+    /// Zernike の項の並び（足して 1 つの矢高）
+    pub zern: Vec<ZernSag>,
+    pub grid: Option<ErrorGrid>,
+    /// 格子を頂点のまわりに回す角度 [deg]
+    pub grid_angle: f64,
+}
+
+/// 外挿する項の並び zs の和を、最初の並びの円の 1 つの並びで書いたもの（円と順が同じなら係数を足すだけ、違えば Standard の項）
+pub fn sum_of_terms(zs: &[ZernSag]) -> Option<ZernSag> {
+    let a = zs.first()?;
+    let alike =
+        |z: &ZernSag| z.fringe == a.fringe && z.norm == a.norm && [z.dx, z.dy] == [a.dx, a.dy];
+    let add = |to: &mut Vec<f64>, v: &[f64]| {
+        to.resize(to.len().max(v.len()), 0.0);
+        to.iter_mut().zip(v).for_each(|(x, y)| *x += y);
+    };
+    let mut coef = Vec::new();
+    if zs.iter().all(alike) {
+        zs.iter().for_each(|z| add(&mut coef, &z.coef));
+        return Some(a.clone().with_coef(coef));
+    }
+    for z in zs {
+        if !z.fringe
+            && alike(&ZernSag {
+                fringe: a.fringe,
+                ..z.clone()
+            })
+        {
+            add(&mut coef, &z.coef);
+        } else {
+            add(&mut coef, &standard_terms(z, [a.dx, a.dy], a.norm));
+        }
+    }
+    let unit = ZernSag {
+        fringe: false,
+        extrapolate: true,
+        ..a.clone()
+    };
+    Some(unit.with_coef(coef))
+}
+
+/// 次数 n までの多項式の矢高 f(x, y) を、円（中心 at・半径 r）の Standard の項で書いたもの
+pub fn terms_of_polynomial(f: impl Fn(f64, f64) -> f64, n: usize, at: [f64; 2], r: f64) -> ZernSag {
+    let mut z = ZernSag::new(false, r, polynomial_terms(f, n, at, r), true);
+    [z.dx, z.dy] = at;
+    z
+}
+
 /// 項 z の形を、円（中心 at・半径 r）の中の Standard の項の係数で書いたもの（多項式なので、円の外でも同じ形）
 fn standard_terms(z: &ZernSag, at: [f64; 2], r: f64) -> Vec<f64> {
     let degrees = (z.coef.iter().enumerate())
@@ -573,6 +653,10 @@ fn standard_terms(z: &ZernSag, at: [f64; 2], r: f64) -> Vec<f64> {
     // 正規化半径の外の点も、同じ多項式で
     let mut z = z.clone();
     z.extrapolate = true;
+    polynomial_terms(|x, y| z.eval(x, y).0, n, at, r)
+}
+
+fn polynomial_terms(f: impl Fn(f64, f64) -> f64, n: usize, at: [f64; 2], r: f64) -> Vec<f64> {
     let mut unit = ZernSag::new(false, r, Vec::new(), true);
     [unit.dx, unit.dy] = at;
     // Standard の項は円の中の平均で正規直交なので、積の平均が係数。求積は次数 2n まで厳密
@@ -583,7 +667,7 @@ fn standard_terms(z: &ZernSag, at: [f64; 2], r: f64) -> Vec<f64> {
         for i in 0..na {
             let (s, c) = (std::f64::consts::TAU * i as f64 / na as f64).sin_cos();
             let (x, y) = (at[0] + rho * c, at[1] + rho * s);
-            let v = z.eval(x, y).0 * w * 0.5 / na as f64;
+            let v = f(x, y) * w * 0.5 / na as f64;
             for (k, a) in coef.iter_mut().enumerate() {
                 *a += v * unit.term(k + 1, x, y).0;
             }
@@ -710,6 +794,12 @@ impl Surface {
             _ if kind.is_figure_error() => Ok(()),
             _ => Err(format!("{} isn't a value of a figure error", kind.name())),
         }
+    }
+
+    /// .zmx に書く途中の系の、次の面に矢高を足すだけの面（OpticStudio の Composite）か。光線はこの面で曲がらない
+    /// （前と同じ媒質）。材料とコメントの頭の [`SAG_ONLY`] で見分ける
+    pub fn is_sag_only(&self) -> bool {
+        self.mat == crate::surface::Material::Inherit && self.comment.starts_with(SAG_ONLY)
     }
 
     /// この種類の面に誤差を足せるか。実際の面の形で光を曲げる面だけ（座標ブレーク・理想レンズ・Jones・利用者定義の働きの面は形を

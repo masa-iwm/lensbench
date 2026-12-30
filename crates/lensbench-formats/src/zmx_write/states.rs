@@ -1,6 +1,7 @@
 //! 状態・経路ごとの系を 1 つのマルチコンフィグの .zmx にまとめて書く
 
 use std::path::Path;
+use std::sync::Arc;
 
 use lensbench_core::error::{Error, Result};
 use lensbench_core::param::{Kind, Param};
@@ -53,7 +54,8 @@ fn write_configs_as(
             Vec::new(),
         ));
     }
-    let mut ss = systems.iter().map(flat).collect::<Result<Vec<System>>>()?;
+    let ss = systems.iter().map(flat).collect::<Result<Vec<System>>>()?;
+    let mut ss = super::composite::expand(ss)?;
     let stop_fixed = fix_float_stops(&mut ss)?;
     // 物体空間テレセントリックは表（Configs）に無いので、違えば外してまとめ、行（TELE）を足す
     let tele: Vec<bool> = ss.iter().map(|s| s.telecentric).collect();
@@ -406,6 +408,10 @@ fn one_set(ss: &[System], coat_file: &str) -> Result<std::result::Result<System,
     rows.push(Param::new(0, Kind::Stop));
     for (j, d) in a.surfaces.iter().enumerate() {
         rows.extend(surface_params(j));
+        // Zernike の項（項の少ない系の値は 0）
+        let top = ss.iter().filter_map(|s| s.surfaces[j].zern());
+        let top = top.map(|z| z.coef.len()).max().unwrap_or(0) as u16;
+        rows.extend((1..=top).map(|n| Param::new(j, Kind::Zern(n))));
         // 自動の半直径は構成ごとに光線から求め直すので書かない
         if !d.semi_auto {
             rows.push(Param::new(j, Kind::Semi));
@@ -705,7 +711,8 @@ fn same_coefs(a: &Surface, b: &Surface) -> bool {
         })
     };
     let xy = |d: &Surface| d.xy().map_or(Vec::new(), |p| p.coef().to_vec());
-    same(a.asph(), b.asph()) && same(&xy(a), &xy(b))
+    let zern = |d: &Surface| d.zern().map_or(Vec::new(), |z| z.coef.clone());
+    same(a.asph(), b.asph()) && same(&xy(a), &xy(b)) && same(&zern(a), &zern(b))
 }
 
 /// 2 つの面の最初の違う項目の名前。自動の半直径（光線から求め直す）とコメントは見ない
@@ -718,6 +725,11 @@ fn surface_difference(a: &Surface, b: &Surface) -> Option<&'static str> {
             if let Aperture::Floating { semi } = &mut d.ap {
                 *semi = 0.0;
             }
+        }
+        // 項の少ない系の後ろの項は 0 で埋めてある
+        if let Some(Some(z)) = d.zern_mut() {
+            let n = z.coef.iter().rposition(|a| *a != 0.0).map_or(0, |i| i + 1);
+            *z = Arc::new(z.as_ref().clone().with_coef(z.coef[..n].to_vec()));
         }
         d
     };

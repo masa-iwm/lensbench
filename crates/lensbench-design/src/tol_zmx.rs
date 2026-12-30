@@ -123,11 +123,18 @@ fn row(
     let ima = s0.image();
     let [i1, i2] = r.ints;
     let int3 = r.rest.first().copied().unwrap_or(0.0) as i64;
+    let irregular = matches!(r.op.as_str(), "TIRR" | "TEXI" | "TEZI");
     let surf = |k: i64| -> Result<usize, String> {
-        if k >= 1 && (k as usize) < ima {
-            Ok(k as usize)
-        } else {
-            Err(format!("surface {k} (1 to {})", ima - 1))
+        if k < 1 || k as usize >= ima {
+            return Err(format!("surface {k} (1 to {})", ima - 1));
+        }
+        // 矢高を次の面に足すだけの面の不規則性は、足した先の面のもの
+        match d.composites.iter().find(|c| c.0 == k as usize) {
+            Some(c) if irregular => Ok(c.1),
+            Some(_) => Err(format!(
+                "surface {k} only adds its sag to the next surface (Composite)"
+            )),
+            None => Ok(k as usize),
         }
     };
     let label = format!("{} {i1} {i2}", r.op);

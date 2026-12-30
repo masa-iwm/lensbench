@@ -712,6 +712,24 @@ surface {k}: a user-defined surface can't be written to .zmx (OpticStudio has no
 surface {k}: a user-defined shape can't be written to .zmx (OpticStudio has none)	面 {k}: ユーザー定義の形は .zmx に書けません（OpticStudio にありません）
 surface {k}: the optical density that changes with the radius can't be written to .zmx (OpticStudio has none), so it was left out	面 {k}: 半径で変わる光学濃度は .zmx に書けません（OpticStudio にありません）。書かずにおきました
 surface {k}: the figure error can't be written to .zmx, so the surface was written with its nominal shape	面 {k}: 面の誤差は .zmx に書けません。誤差の無い形で書きました
+surface {k}: the turned grid of the figure error was resampled on a grid along x and y	面 {k}: 回した面の誤差のグリッドは、x・y に沿ったグリッドに取り直して書きました
+surface {k}: the pickup from a parameter of composite surface {src} was read as its value	面 {k}: Composite の面 {src} のパラメータからのピックアップは、値として読みました
+surface {k}: OpticStudio adds part of the figure error (a bilinear grid, or the defocus term inside the normalization radius) to the paraxial quantities	面 {k}: OpticStudio は面の誤差の一部（双一次のグリッドか、正規化半径で止まるデフォーカスの項）を近軸の量に入れます
+the edge thickness solve of surface {} was written as a value (the figure error is written as an extra surface, which would change the edge in OpticStudio)	面 {} の縁の厚みのソルブは値で書きました（面の誤差は別の面として書くので、OpticStudio では縁が変わります）
+surface {k}: the sag that this composite surface adds to the next surface can't be read ({why})	面 {k}: 次の面に足す矢高（Composite）を読めません（{why}）
+it has a radius of curvature	曲率半径がある
+it has both terms that stop at the normalization radius and powers of r	正規化半径で止まる項と r のべきの両方がある
+it is tilted	チルトがある
+surface {k}: a composite surface that is tilted or decentered (only the tilt about z is read)	面 {k}: チルト・ディセンタのある Composite の面（読めるのは z のまわりのチルトだけ）
+surface {k}: more than one composite surface with {what} on the same surface	面 {k}: 同じ面に足す、{what}のある Composite の面が 2 つ以上ある
+Zernike terms that stop at the normalization radius	正規化半径で止まる Zernike の項
+a grid	グリッド
+surface {k}: a grid that is ignored while the Zernike terms of the same surface that stop at the normalization radius are not	面 {k}: 同じ面に足す Composite の面のうち、グリッドだけを無視し、正規化半径で止まる Zernike の項は無視していない
+surface {k}: a composite surface adds its sag to this surface type ({:?})	面 {k}: この種類の面（{:?}）に Composite の面が矢高を足しています
+surface {k}: the sag added by composite surfaces was read as a figure error, which the paraxial quantities (focal length, pupils, solves) leave out (OpticStudio adds its defocus term to them)	面 {k}: Composite の面が足す矢高は面の誤差として読みました。面の誤差は近軸の量（焦点距離・瞳・ソルブ）に入りません（OpticStudio はデフォーカスの項を入れます）
+the shape of the composite surfaces on surface {k}	面 {k} に足す Composite の面の形
+the terms inside the normalization radius or the grid of the composite surfaces on surface {k}	面 {k} に足す Composite の面の、正規化半径で止まる項かグリッド
+surface {k} only adds its sag to the next surface (Composite)	面 {k} は次の面に矢高を足すだけの面（Composite）
 surface {j}: a figure error can't be added to this surface type ({:?})	面 {j}: この種類の面（{:?}）には面の誤差を足せません
 surface {j} has no figure error ({name})	面 {j} に面の誤差がありません（{name}）
 no figure error on this surface ({})	この面に面の誤差がありません（{}）
@@ -2276,6 +2294,7 @@ the paraxial image height fields (projection {}) were written as angle fields wi
 the chief ray and macro solves of surfaces {} were written as values (they depend on the field values, which were changed to angles)	面 {} の主光線・マクロのソルブは値にして書きました（視野の値で決まるソルブで、視野を角度に直したため）
 the multi-configuration table was not written (the angles of the fields differ between the configurations)	マルチコンフィグの表は書きませんでした（視野の角度がコンフィグごとに違います）
 the projection {} can't be written to .zmx (OpticStudio has only f tan θ)	射影方式 {} は .zmx に書けません（OpticStudio は f tan θ だけ）
+the merit function was not written to the .zmx (the surfaces added for figure errors renumber the surfaces)	メリットファンクションは .zmx に書きませんでした（面の誤差のために足した面で、面の番号が変わります）
 the merit function was not written to the .zmx (its normalized fields change when the fields are written as angles)	メリットファンクションは .zmx に書きませんでした（視野を角度に直すと、正規化視野の値が変わります）
 Seidel coefficients need a paraxial chief ray: the largest field is at 90 degrees or more, or the projection does not reach its image height	ザイデル係数には近軸主光線が必要です。最大の視野が 90° 以上か、射影方式で表せない像高です
 the setting that floating apertures don't clip (floating_clip: false) can't be written to .zmx (they clip when read back)	浮動開口でケラレない設定（floating_clip: false）は .zmx に書けません（再読み込みするとケラレます）

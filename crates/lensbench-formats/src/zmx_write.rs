@@ -13,6 +13,9 @@ use lensbench_core::solves::{Solve, SolveKind};
 use lensbench_core::surface::{After, Aperture, Bire, Material, SurfType, Tilt};
 use lensbench_core::system::{Aiming, ApertureKind, FieldNorm, FieldType, System};
 
+use crate::zmx::pickups::XDAT_PARM;
+
+mod composite;
 mod configs;
 mod states;
 use configs::{config_notes, config_op, config_pick_unwritable, config_row_numbers};
@@ -295,7 +298,9 @@ pub(crate) fn write_as(s: &System, coat_file: &str) -> Result<String> {
         return write_as(&a, coat_file);
     }
     // 偏心・傾けた範囲の戻りは、値の座標ブレークで書く
-    let s = &s.without_place_returns()?;
+    let s = s.without_place_returns()?;
+    // 面の誤差は、前に入れた足す面で書く（面の番号が変わる）
+    let s = &composite::expand(vec![s])?.remove(0);
     let mut o = write_header(s, coat_file)?;
     let w = |o: &mut String, l: String| {
         o.push_str(&l);
@@ -366,14 +371,21 @@ pub(crate) fn write_as(s: &System, coat_file: &str) -> Result<String> {
             None => w(&mut o, format!("  TYPE {typ}")),
         }
         if !d.comment.is_empty() {
-            w(&mut o, format!("  COMM {}", one_line(&d.comment)));
+            let c = d
+                .comment
+                .trim_start_matches(lensbench_core::figure::SAG_ONLY);
+            w(&mut o, format!("  COMM {}", one_line(c)));
         }
         if d.stop {
             w(&mut o, "  STOP".into());
         }
-        if d.ignore {
-            // OpticStudio の書き方: HIDE の 6 番目の値が面の無視
-            w(&mut o, "  HIDE 0 0 0 0 0 1 0 0 0 0 0 0 0".into());
+        // OpticStudio の書き方: HIDE の 6 番目の値が面の無視、11 番目が矢高を次の面に足すだけの面（Composite）、
+        // 12 番目がその矢高を受ける面
+        let takes = k > 0 && s.surfaces[k - 1].is_sag_only() && !d.is_sag_only();
+        if d.ignore || d.is_sag_only() || takes {
+            let on = |b: bool| u8::from(b);
+            let (a, b, c) = (on(d.ignore), on(d.is_sag_only()), on(takes));
+            w(&mut o, format!("  HIDE 0 0 0 0 0 {a} 0 0 0 0 {b} {c} 0"));
         }
         match s
             .pickups
@@ -1021,7 +1033,12 @@ pub(crate) fn write_as(s: &System, coat_file: &str) -> Result<String> {
                 row -= 1;
                 continue;
             };
-            let p = parm.unwrap_or(0);
+            // 拡張データの値（13 番から）は EDVA の行。PRAM の行で書くと、OpticStudio は読み込んだときに効かせない
+            let p = i64::from(parm.unwrap_or(0));
+            let (op, p) = match op {
+                "PRAM" if p > XDAT_PARM => ("EDVA", p - XDAT_PARM),
+                _ => (op, p),
+            };
             for (k, &v) in r.values.iter().enumerate() {
                 let v = conv(v);
                 // 構成のピックアップ: 種類（元の構成 + 1）・元の構成・元の行・倍率・オフセット（半径の行は曲率で書けないので値だけ）
@@ -1073,7 +1090,8 @@ pub fn save(path: &Path, s: &System) -> Result<Vec<String>> {
 }
 
 /// [`save`] で、メリットファンクションの行（[`crate::zmx::merit::MeritRow`]）も面の後に書く（OpticStudio と
-/// 同じ位置: 面の後、マルチコンフィグの表の前）。玉・群を動かした系は面の番号が変わるので、行は書かずに注意を返す
+/// 同じ位置: 面の後、マルチコンフィグの表の前）。玉・群を動かした系と、面の誤差で足す面が入る系は、面の番号が変わるので、
+/// 行は書かずに注意を返す
 pub fn save_with_merit(
     path: &Path,
     s: &System,
@@ -1086,6 +1104,11 @@ pub fn save_with_merit(
         if s.units.iter().any(|u| u.moved()) || (s.mech_clip && !s.mechanics.is_empty()) {
             notes.push(
                 "the merit function was not written to the .zmx (moving lenses or groups or the apertures of mechanical parts renumber the surfaces)"
+                    .into(),
+            );
+        } else if composite::renumbers(s)? {
+            notes.push(
+                "the merit function was not written to the .zmx (the surfaces added for figure errors renumber the surfaces)"
                     .into(),
             );
         } else if projected_fields(s) {
@@ -1198,11 +1221,30 @@ pub fn write_notes(s: &System) -> Vec<String> {
                 "surface {k}: the optical density that changes with the radius can't be written to .zmx (OpticStudio has none), so it was left out"
             ));
         }
-        if d.figure().is_some() && !d.ignore {
+        if d.figure().is_some() && !d.ignore && !composite::can_take(s, k) {
             out.push(format!(
                 "surface {k}: the figure error can't be written to .zmx, so the surface was written with its nominal shape"
             ));
         }
+        if composite::resamples(s, k) {
+            out.push(format!(
+                "surface {k}: the turned grid of the figure error was resampled on a grid along x and y"
+            ));
+        }
+        if composite::moves_paraxial(s, k) {
+            out.push(format!(
+                "surface {k}: OpticStudio adds part of the figure error (a bilinear grid, or the defocus term inside the normalization radius) to the paraxial quantities"
+            ));
+        }
+    }
+    let edge = |q: &&Solve| {
+        matches!(q.kind, SolveKind::Edge { .. }) && composite::edge_as_value(s, q.surf)
+    };
+    for q in s.solves.iter().filter(edge) {
+        out.push(format!(
+            "the edge thickness solve of surface {} was written as a value (the figure error is written as an extra surface, which would change the edge in OpticStudio)",
+            q.surf
+        ));
     }
     if !s.floating_clip {
         out.push(

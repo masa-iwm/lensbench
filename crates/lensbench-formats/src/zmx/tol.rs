@@ -33,6 +33,8 @@ pub struct TolData {
     pub mce: Vec<(String, i64, i64)>,
     /// マルチコンフィグの構成の数（MNUM。表が無ければ 1）
     pub nconf: usize,
+    /// 矢高を次の面に足すだけの面（Composite）と、足した先の面
+    pub composites: Vec<(usize, usize)>,
 }
 
 /// .zmx の公差の行（ファイルを読む）
@@ -76,7 +78,12 @@ pub fn tolerance_data_text(txt: &str) -> Result<TolData> {
         .and_then(|n| n.parse::<usize>().ok())
         .unwrap_or(1)
         .max(1);
+    let addons = (0..raw.surfs.len()).filter(|&k| raw.surfs[k].composite);
+    let composites = addons
+        .filter_map(|k| Some((k, composite::base_of(&raw, k)?)))
+        .collect();
     Ok(TolData {
+        composites,
         rows,
         lens_unit_mm,
         mce: raw.mce_rows,

@@ -124,6 +124,14 @@ pub fn parse_text(txt: &str) -> Result<Raw> {
                     m.4[1] = n.to_string();
                 }
             }
+            // EDVA は拡張データの値。同じ値を指す PRAM（拡張データは PARM の列の後に続く）にする
+            if m.0 == "EDVA" {
+                let i = m.4.get(1).and_then(|x| x.parse::<i64>().ok());
+                if let Some(i) = i.filter(|i| (1..=10_000).contains(i)) {
+                    m.0 = "PRAM".into();
+                    m.4[1] = (i + pickups::XDAT_PARM).to_string();
+                }
+            }
             if m.2 <= last_cfg {
                 let parm = if m.0 == "PRAM" || m.0.starts_with("PSP") {
                     m.4.get(1).and_then(|x| x.parse::<i64>().ok()).unwrap_or(-1)
@@ -379,7 +387,11 @@ pub fn parse_text(txt: &str) -> Result<Raw> {
             "STOP" => s.stop = true,
             // 面の無視（Ignore This Surface）: OpticStudio は HIDE の 6 番目の値を 1 にして書く（IGNR はマルチコンフィグの
             // 演算子の名前で、面の行にはない）
-            "HIDE" => s.ignore = t.get(6).is_some_and(|v| *v != "0"),
+            // 11 番目の値は、矢高を次の面に足すだけの面（Composite。12 番目はその矢高を受ける面）
+            "HIDE" => {
+                s.ignore = t.get(6).is_some_and(|v| *v != "0");
+                s.composite = t.get(11).is_some_and(|v| *v != "0");
+            }
             // MEMA 機械半径 固定(1)・自動(0)・ピックアップ(2)・ZPL マクロ(3: MEMA 値 3 0 0 1 "名前"、DIAM の 4 と番号が違う)、OEMA チップゾーン（OpticStudio 26.1 で実測）。ピックアップは
             // DIAM と同じ形 MEMA 値 2 元の面 列 倍率 "マクロ"（列は 0 だけ、オフセットなし。OpticStudio 2026 R1.01 で実測）
             // 機械半径は追跡に効かない（縁の厚み・体積・図だけ）ので、知らないソルブ・0 でない列は止めずに自動にして注意を出す

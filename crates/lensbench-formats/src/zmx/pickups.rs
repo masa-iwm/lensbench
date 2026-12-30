@@ -54,7 +54,7 @@ pub(super) fn thicknesses(raw: &Raw, ops: &Ops) -> Result<Vec<f64>> {
 
 /// 拡張データ（XDAT）の番号 1 に当たる、マルチコンフィグの PRAM のパラメータの番号の 1 つ前（OpticStudio のレンズデータの
 /// 列は、PARM の 12 列の後に拡張データが続く）
-pub(super) const XDAT_PARM: i64 = 12;
+pub(crate) const XDAT_PARM: i64 = 12;
 
 /// 構成 cfg のマルチコンフィグの PRAM が拡張データの値（Zernike・XY 多項式の係数など）を変えるとき、その値を入れた写し
 pub(super) fn config_xdat(raw: &Raw, cfg: i64) -> Result<Option<Raw>> {

@@ -10,7 +10,7 @@ use lensbench_core::{FieldSel, System};
 use lensbench_formats::zmx::{self, LoadOptions};
 use std::sync::Arc;
 
-fn a0() -> System {
+pub(crate) fn a0() -> System {
     let opt = LoadOptions {
         cfg: 1,
         catalog_dirs: vec![root().join("tests/glass")],
@@ -19,19 +19,19 @@ fn a0() -> System {
     zmx::load_with(&root().join("tests/refs/A0/system.zmx"), &opt).unwrap()
 }
 
-fn with(s: &System, f: impl FnOnce(&mut Surface)) -> System {
+pub(crate) fn with(s: &System, f: impl FnOnce(&mut Surface)) -> System {
     let mut rx = s.clone().into_prescription();
     f(&mut rx.surfaces[1]);
     rx.build_raw().unwrap()
 }
 
-fn terms(fringe: bool, norm: f64, coef: &[(usize, f64)]) -> Arc<ZernSag> {
+pub(crate) fn terms(fringe: bool, norm: f64, coef: &[(usize, f64)]) -> Arc<ZernSag> {
     let mut a = vec![0.0; coef.iter().map(|c| c.0).max().unwrap_or(0)];
     coef.iter().for_each(|(i, v)| a[i - 1] = *v);
     Arc::new(ZernSag::new(fringe, norm, a, true))
 }
 
-fn data(zern: Option<Arc<ZernSag>>, grid: Option<Arc<GridSag>>) -> Data {
+pub(crate) fn data(zern: Option<Arc<ZernSag>>, grid: Option<Arc<GridSag>>) -> Data {
     Data {
         zern,
         grid: grid.map(|data| ErrorGrid {
@@ -46,11 +46,11 @@ fn data(zern: Option<Arc<ZernSag>>, grid: Option<Arc<GridSag>>) -> Data {
     }
 }
 
-fn error(d: Data) -> Option<Arc<FigureError>> {
+pub(crate) fn error(d: Data) -> Option<Arc<FigureError>> {
     Some(Arc::new(FigureError::new(d).unwrap()))
 }
 
-fn wavy() -> Arc<GridSag> {
+pub(crate) fn wavy() -> Arc<GridSag> {
     let n = 41;
     let z = |k: usize| {
         let (x, y) = ((k % n) as f64 - 20.0, (k / n) as f64 - 20.0);
@@ -77,7 +77,7 @@ fn wavy() -> Arc<GridSag> {
     Arc::new(g)
 }
 
-fn trace(s: &System) -> Trace {
+pub(crate) fn trace(s: &System) -> Trace {
     let v = [-0.9, -0.4, 0.0, 0.3, 0.7];
     let px: Vec<f64> = v.iter().flat_map(|_| v).collect();
     let py: Vec<f64> = v.iter().flat_map(|y| [*y; 5]).collect();
@@ -92,7 +92,7 @@ fn trace(s: &System) -> Trace {
     .unwrap()
 }
 
-fn same_rays(a: &System, b: &System, tol: f64) {
+pub(crate) fn same_rays(a: &System, b: &System, tol: f64) {
     let (a, b) = (trace(a), trace(b));
     let mut n = 0;
     for (x, y) in a.rays.iter().zip(&b.rays) {

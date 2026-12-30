@@ -137,6 +137,21 @@ fn any_surface_gets_the_same_irregularity() {
             // 近軸の量と面の種類は設計のまま
             assert_eq!(q.surfaces[j].typ(), s.surfaces[j].typ(), "{name}");
             assert_eq!(q.paraxial().efl, s.paraxial().efl, "{name}");
+            // .zmx に書いて読み直しても、足した形は残る
+            let txt = lensbench_formats::zmx_write::write(q).unwrap();
+            let p = std::path::Path::new("t.zmx");
+            let back = lensbench_formats::zmx::load_text_with(&txt, p, &Default::default());
+            let back = back.unwrap();
+            let mut with_error = back.surfaces.iter().filter(|d| d.figure().is_some());
+            let d = with_error.next().unwrap();
+            assert!(with_error.next().is_none(), "{name}");
+            for (x, y) in POINTS {
+                let (a, b) = (d.shape().sag(x, y).0, q.surfaces[j].shape().sag(x, y).0);
+                assert!(
+                    (a - b).abs() < 1e-12,
+                    "{name} {v} {deg} ({x}, {y}): {a} {b}"
+                );
+            }
         }
     }
 }

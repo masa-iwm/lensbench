@@ -37,6 +37,14 @@ const MCE_HANDLED: &[&str] = &[
     "MCOM", "CWGT",
 ];
 
+/// 番号 1 が面のマルチコンフィグの演算子
+const SURFACE_OPS: &[&str] = &[
+    "THIC", "IGNR", "APMX", "APMN", "APDX", "APDY", "APTP", "SDIA", "MCSD", "CHZN", "CRVT", "CONN",
+    "GLSS", "COTN", "PRAM", "CBDX", "CBDY", "CBTX", "CBTY", "CBTZ", "CBOR", "CADX", "CADY", "CATX",
+    "CATY", "CATZ", "CAOR", "MIND", "MABB", "MDPG", "TCEX", "CROR", "CRSR", "CSP1", "CSP2", "TSP1",
+    "TSP2", "TSP3", "PSP1", "PSP2", "PSP3",
+];
+
 #[derive(Debug, Clone, Default)]
 pub struct RawSurf {
     pub n: i64,
@@ -109,6 +117,8 @@ pub struct RawSurf {
     pub scbd: Vec<Vec<String>>,
     pub stop: bool,
     pub ignore: bool,
+    /// 矢高を次の面に足すだけの面（Composite）
+    pub composite: bool,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -125,11 +135,12 @@ pub struct Raw {
     pub notes: Vec<String>,
 }
 
+pub(crate) mod composite;
 pub(crate) mod configs;
 mod macros;
 pub mod merit;
 mod parse;
-mod pickups;
+pub(crate) mod pickups;
 mod surfaces;
 mod system_lines;
 pub mod tol;
@@ -377,6 +388,7 @@ pub fn document(
         scaled = to_mm(raw, unit, ncfg)?;
         &scaled
     };
+    let whole = raw;
     let extra = pickups::config_xdat(raw, cfg)?;
     let raw = extra.as_ref().unwrap_or(raw);
     if raw.sysl.contains_key("AFOC") && sys_f(raw, "AFOC", 0, 0.0)? != 0.0 {
@@ -396,6 +408,11 @@ pub fn document(
     let mats = surfaces::materials(raw, &ops)?;
     let stop_default = raw.surfs.iter().position(|s| s.stop).unwrap_or(1) as f64;
     let stop = fop(&ops, "STPS", 0, stop_default) as usize;
+    // 足す面が絞りなら、受ける面が絞り
+    let stop = match raw.surfs.get(stop) {
+        Some(s) if s.composite => composite::base_of(raw, stop).unwrap_or(stop),
+        _ => stop,
+    };
     // GRIN の材料（PROFILE.GRD・SGRIN.DAT・GRADIENT_9.DAT）。GRIN の面があるときだけ読む
     let grin_data = if raw.surfs.iter().any(|r| {
         matches!(
@@ -410,7 +427,7 @@ pub fn document(
     } else {
         None
     };
-    let (mut sf, after) = surfaces::Ctx {
+    let cx = surfaces::Ctx {
         raw,
         opt,
         ops: &ops,
@@ -422,11 +439,15 @@ pub fn document(
         wl: &waves.wl,
         glasses: &glasses,
         env: (temp, pres, adjust),
-    }
-    .surfaces()?;
+    };
+    let (mut sf, after) = cx.surfaces()?;
+    // 足す面の値がコンフィグで変わる行（受ける面の面の誤差の行にしたもの）
+    let error_rows = composite::rows(&cx, whole, ncfg as usize);
+    let error_notes = composite::notes(&cx)?;
     pickups::after_tilts(&mut sf, &after);
     pickups::conics(raw, &mut sf)?;
-    let pickups = pickups::links(raw, &sf, &after);
+    let mut pickups = pickups::links(raw, &sf, &after);
+    let lost_picks = composite::drop_picks(raw, &mut pickups);
     let aperture = values::aperture_kind(raw, &ops, &mut sf)?;
     let fields = values::fields(raw, &ops, &waves.ftyp)?;
     let set = values::settings(raw, dirs, base)?;
@@ -462,6 +483,10 @@ pub fn document(
             cfg as usize,
             &mut config_notes,
         )
+        .and_then(|mut c| {
+            c.rows.extend(error_rows?);
+            Ok(c)
+        })
     });
     let mut rx = s.into_prescription();
     rx.temperature = temp;
@@ -486,6 +511,8 @@ pub fn document(
     rx.name = set.name;
     rx.import_notes = raw.notes.clone();
     rx.import_notes.extend(raw.system_notes(opt.fixed_semi)?);
+    rx.import_notes.extend(error_notes);
+    rx.import_notes.extend(lost_picks);
     if opt.glasses.is_none() {
         let n = glass::builtin::note_for(&rx, &glasses.cats, dirs); // 同梱のガラスの知らせ
         rx.import_notes.extend(n);

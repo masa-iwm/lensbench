@@ -1,2 +1,2 @@
-- **最も悪い試行の .zmx に、不規則性が入らない**: .zmx の公差の表の TIRR・TEXI・TEZI を、標準面を Irregular・Zernike Sag に変えずに読むので、`tolerance --out` の
-  .zmx は不規則性の無い形になり、注意が出る。形を残すなら .json に書く
+- **最も悪い試行の .zmx の面の番号**: 公差の不規則性（TIRR・TEXI・TEZI、`irr`）は、面を Irregular・Zernike Sag に変えず、前に入れた Composite の面で
+  書くので、`tolerance --out` の .zmx は不規則性のある面の数だけ面の番号が増える

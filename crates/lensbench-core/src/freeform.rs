@@ -395,6 +395,38 @@ impl ZernSag {
         self.rebuild();
     }
 
+    /// 係数を coef に替えたもの
+    pub fn with_coef(mut self, coef: Vec<f64>) -> ZernSag {
+        self.coef = coef;
+        self.rebuild();
+        self
+    }
+
+    /// 頂点のまわりに deg [deg] だけ（x から y へ）回す。同じ (n, m) の cos・sin の項の組を回し、項の中心も回す
+    pub fn turn(&mut self, deg: f64) {
+        if deg == 0.0 {
+            return;
+        }
+        // cos の項のすぐ隣（Noll は前後のどちらか、Fringe は次）に sin の項がある
+        let n = self.coef.len() + 1;
+        self.coef
+            .resize(n.min(ZernSag::max_terms(self.fringe)), 0.0);
+        for i in 0..self.coef.len().saturating_sub(1) {
+            let (a, b) = (zern_nm(i + 1, self.fringe), zern_nm(i + 2, self.fringe));
+            if a.1 == 0 || (a.0, a.1) != (b.0, b.1) {
+                continue;
+            }
+            let (c, s) = if a.2 { (i, i + 1) } else { (i + 1, i) };
+            let (sn, cs) = (deg * a.1 as f64).to_radians().sin_cos();
+            let (p, q) = (self.coef[c], self.coef[s]);
+            self.coef[c] = p * cs - q * sn;
+            self.coef[s] = p * sn + q * cs;
+        }
+        let (sn, cs) = deg.to_radians().sin_cos();
+        (self.dx, self.dy) = (self.dx * cs - self.dy * sn, self.dx * sn + self.dy * cs);
+        self.rebuild();
+    }
+
     /// 同じ形を、もう一方の順（Fringe ↔ Standard）の係数で書いたもの（同じ順ならそのまま）。もう一方の順に無い項
     /// （Fringe の 37 項に無い、Standard の高次の項）の係数が 0 でなければ、その項の番号（1 から）を誤りに返す
     pub fn with_order(&self, fringe: bool) -> std::result::Result<ZernSag, usize> {

@@ -2,9 +2,21 @@
 //! 書く（[`Prescription`] に欄を足すと、ここで扱いを決めるまでビルドが通らない）
 
 use crate::param::Target;
+use crate::surface::Surface;
 use crate::system::{FieldCond, FieldType, Prescription};
 
 impl Prescription {
+    /// 面 at の前に面の並び v を入れ、面の番号を付け替える（at を最初の面とする玉・群の範囲には含めない）。値は求め直さない
+    pub fn insert_surfaces(&mut self, at: usize, v: Vec<Surface>) {
+        let n = v.len();
+        self.surfaces.splice(at..at, v);
+        let m = |j: usize| if j >= at { j + n } else { j };
+        self.move_surface_numbers(m);
+        for sp in self.units.iter_mut().flat_map(|u| &mut u.spans) {
+            *sp = sp.map(m);
+        }
+    }
+
     /// 面の番号を持つ欄を m（前の番号 → 後の番号）で付け替える。玉・群の範囲だけは、範囲の端に入れた面を含めるかが
     /// 呼ぶ側で違うので触らない。消した面を指す欄は、先に外しておく（[`Prescription::drop_place_returns`] など）
     pub(crate) fn move_surface_numbers(&mut self, m: impl Fn(usize) -> usize) {

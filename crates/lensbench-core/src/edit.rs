@@ -364,13 +364,8 @@ impl System {
             if d.is_mirror() {
                 d.mat = "MIRROR".into();
             }
-            s.rx_mut().surfaces.insert(at, d);
-            let m = |j: usize| if j >= at { j + 1 } else { j };
-            s.rx_mut().move_surface_numbers(m);
-            for sp in s.rx_mut().units.iter_mut().flat_map(|u| &mut u.spans) {
-                // 玉・群の範囲の中（最初の面より後ろ、最後の面まで）に入れた面は範囲に含める。最初の面の前なら含めない
-                *sp = sp.map(m);
-            }
+            // 玉・群の範囲の中（最初の面より後ろ、最後の面まで）に入れた面は範囲に含める。最初の面の前なら含めない
+            s.rx_mut().insert_surfaces(at, vec![d]);
             Ok(())
         })
     }

@@ -109,6 +109,28 @@
 
 ほかの面タイプは読込で止める。
 
+### Composite の面
+
+次の面に矢高を足すだけの面（Surface Properties の Composite。以下「足す面」）は、受ける面の面の誤差（`figure_error`、[プロジェクトファイル](project-file.md)）として
+読み書きする。
+
+- 読込: 足す面は、面の番号が OpticStudio と同じになるように、無視する標準面として残る。矢高は受ける面の誤差になる。何枚続いていても、一部を無視して
+  いてもよい。コンフィグで変わる係数（`PRAM`・`EDVA`）と無視（`IGNR`）は、誤差のパラメータの行になる
+- 読める足す面: Standard（平ら）・Even Asphere・Zernike Standard/Fringe Sag・Grid Sag・Irregular・Tilted・Extended Polynomial。曲率半径・x と y の
+  チルト・ディセンタのある足す面、グリッドが 2 枚以上、正規化半径で止まる Zernike が 2 枚以上のものは読込で止める
+- 足す面の材料・厚み・開口・面の後のチルトは、OpticStudio と同じく光線に効かない。足す面が絞りなら、受ける面を絞りにする。
+  厚み・クリア半径・コーニック・チルトは、ピックアップの元になるので無視する面に残す。足す面のパラメータ（`PARM`）が元のピックアップは、値だけ読んで注意を出す
+- エクスポート: 誤差のある面の前に足す面を 1〜4 枚入れるので、面の番号が変わる。前に、値の無い無視する標準面（ピックアップ・ソルブ・コンフィグの行も
+  指していない面）が続いていれば、その場所を使う（書いたファイルを読んでまた書いても面は増えない）。面の番号が変わるときは、メリットファンクションの行は
+  書かずに注意を出す。回したグリッドは、x・y に沿った半分の間隔のグリッドに取り直して書き、注意を出す（足す面のチルトで回すと OpticStudio の光線が
+  ずれる。[OpticStudio との違い](os-diff.md)）
+- 誤差は近軸の量に入れないので、OpticStudio でも焦点距離・ソルブ・瞳が設計の値のままになるように書く。デフォーカスの項（Z4）は、OpticStudio が
+  近軸に入れない高次の項の組で書き、グリッドの頂点の曲率は Extended Polynomial の足す面で打ち消す。正規化半径で止まる Z4 と双一次のグリッドは
+  打ち消せないので、注意を出す
+- 誤差のある面とその前の面の縁の厚みのソルブは、値で書く（OpticStudio の縁は次の面までで、足す面が入ると変わる）
+- 受けられる面は Standard・Even/Odd Asphere・Toroidal・Zernike・Grid Sag・Irregular・Tilted・Biconic・Extended Polynomial。Binary 2・GRIN・複屈折材の板・
+  像面などの誤差は書けず、誤差の無い形で書いて注意を出す
+
 ## コンフィグ
 
 コンフィグで変わる行は、状態の表（[パラメータの名前](params.md) の「コンフィグ」の列）に読み、エクスポートも同じオペランドに書く。
@@ -116,7 +138,7 @@
 - 表に読むオペランド: THIC・CRVT・CONN・PRAM（偶数次非球面の係数・Zernike の係数・座標ブレークの値など）・SDIA・IGNR・APMX・APMN・APDX・APDY・APTP・
   CBDX〜CBTZ・CBOR・CADX〜CATZ・CAOR・MIND・MABB・MDPG・TCEX・MCSD・CHZN・CROR・CRSR・GLSS・COTN・CSP1・CSP2・TSP1〜TSP3・PSP1〜PSP3、
   システムの値の WAVE・WLWT・PRWV・APER・SATP・STPS・FLTP・XFIE・YFIE・FLWT・FVDX・FVDY・FVCX・FVCY・FTAN・TEMP・PRES・AFOC・APDT・APDF・RAAM・OPDR・PSHX・PSHY・PSHZ・PSCX・PSCY・GPIU・GPJX・GPJY・GPPX・GPPY
-- 名前を読み替えるもの: FVAN は FTAN（同じ値）、古い名前の PAR1〜PAR8 は PRAM の PARM 1〜8、面の範囲の無視 IGNM は面ごとの IGNR
+- 名前を読み替えるもの: FVAN は FTAN（同じ値）、古い名前の PAR1〜PAR8 は PRAM の PARM 1〜8、拡張データの EDVA は PRAM の 12 + 番号（書くときは EDVA）、面の範囲の無視 IGNM は面ごとの IGNR
 - モデルガラスでない面の MIND・MABB・MDPG、ソルブもピックアップも無い面の CSP・TSP・PSP は OpticStudio でも効かないので表に入れない
 - コンフィグのピックアップ（セルごとの元のコンフィグ・倍率・オフセット）は表の行のピックアップ（`picks`）に読み、エクスポートする。一括の指定 PUCN も読む。
   同じ演算子の別の行からのピックアップ（OpticStudio は元の行の欄で指す）は、元の行も表にあり同じ量の種類なら表の別の行からのピックアップ
@@ -147,7 +169,7 @@
 | `XDAT 番号 値 0 0 1 0 0 ""` | | OpticStudio の保存と同じ形 |
 | `CLAP`・`SQAP`・`ELAP`・`OBSC`・`SPID` の 3 番目、`FLAP 0 半径 0` の 3 番目 | 0 | 開口のピックアップの元の面（0 はなし）。ピックアップした面にも元の面の値と偏心が書かれるので、読込はその値を使う |
 | `SPID 幅 本数 0` | | スパイダー開口。#1 腕の全幅、#2 腕の本数。開口の偏心は別の行 `OBDC x y` |
-| `HIDE 0 0 0 0 0 1 0 0 0 0 0 0 0` | 無視する面だけ | #6 Ignore This Surface。ほかは描画の設定（行がないと全部 0） |
+| `HIDE 0 0 0 0 0 無視 0 0 0 0 足す 受ける 0` | 無視する面・Composite の面だけ | #6 Ignore This Surface、#11 次の面に矢高を足すだけの面（Composite）、#12 その矢高を受ける面。ほかは描画の設定（行がないと全部 0） |
 
 書かない行: `POLS`（ないと非偏光・Jx 0・Jy 1）、`SDMA`（ないと Fast Semi-Diameters がオン、余裕 0）、`MIRR`（ないとミラーの基板 Curved・厚み 0）。
 どれも OpticStudio のデフォルトと同じ。材料の Offset のずれ（#10・#11 が 0 でない）は、ずれの式を確かめていないので読込で止める。

@@ -32,6 +32,10 @@ pub(super) fn config_table(
         row_no.entry(k).or_insert(i + 1);
     }
     for (op, p1, c, v, rest) in &raw.mce {
+        // 足す面の値は、受ける面の面の誤差の行にする（[`super::composite::rows`]）
+        if super::composite::is_row(raw, op, *p1) {
+            continue;
+        }
         let parm = if op == "PRAM" || op.starts_with("PSP") {
             rest.get(1)
                 .and_then(|x| x.parse::<i64>().ok())
