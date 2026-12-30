@@ -3,6 +3,8 @@
 //! - 中身は Zernike の項・格子（測ったデータ）・その和。矢高 [mm] で足すので、屈折の (n′ − n)・反射の 2 倍・入射角・波長・
 //!   往復は、光線の追跡でそのまま正しく入る
 //! - 大きさは、書いた値に掛ける倍率（`scale`）か、円の中の PV・RMS（`size`）で決める。`size` があれば中身は形（比）だけを決める
+//! - `added` は、大きさ・倍率・角度によらずそのまま足す Zernike の項（公差の不規則性はここに入れる。測った誤差のある面にも
+//!   重ねられる）
 //! - 頂点のまわりに `angle` だけ回せる。`on` が false なら、値を残したまま効かない
 //! - **近軸の量（焦点距離・近軸像面・ソルブ・瞳の位置）には入れない**。設計の形のままで、実光線だけが誤差を見る。測ったデータの
 //!   細かい凹凸の頂点の曲率が、焦点距離や瞳を乱さない
@@ -80,6 +82,7 @@ impl Size {
 pub struct FigureError {
     zern: Option<Arc<ZernSag>>,
     grid: Option<ErrorGrid>,
+    added: Option<Arc<ZernSag>>,
     size: Option<Size>,
     scale: f64,
     angle: f64,
@@ -114,6 +117,9 @@ pub struct Data {
     /// 格子（測ったデータ）。Zernike の項もあれば和
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub grid: Option<ErrorGrid>,
+    /// 大きさ・倍率・角度によらず、そのまま足す Zernike の項（係数は mm）。公差の不規則性が入る
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub added: Option<Arc<ZernSag>>,
     /// 大きさ（あれば、中身は形だけを決める）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub size: Option<Size>,
@@ -156,6 +162,7 @@ impl From<FigureError> for Data {
         Data {
             zern: e.zern,
             grid: e.grid,
+            added: e.added,
             size: e.size,
             scale: e.scale,
             angle: e.angle,
@@ -166,10 +173,10 @@ impl From<FigureError> for Data {
 
 impl FigureError {
     pub fn new(d: Data) -> Result<FigureError, String> {
-        if d.zern.is_none() && d.grid.is_none() {
+        if d.zern.is_none() && d.grid.is_none() && d.added.is_none() {
             return Err("a figure error needs Zernike terms or a grid".into());
         }
-        if let Some(z) = &d.zern {
+        for z in [&d.zern, &d.added].into_iter().flatten() {
             if !(z.norm > 0.0 && z.norm.is_finite()) {
                 return Err(format!(
                     "the normalization radius of a figure error must be positive ({})",
@@ -200,6 +207,7 @@ impl FigureError {
         let mut e = FigureError {
             zern: d.zern,
             grid: d.grid,
+            added: d.added,
             size: d.size,
             scale: d.scale,
             angle: d.angle,
@@ -244,6 +252,65 @@ impl FigureError {
 
     pub fn grid(&self) -> Option<&GridSag> {
         self.grid.as_ref().map(|g| &*g.data)
+    }
+
+    /// そのまま足す Zernike の項
+    pub fn added(&self) -> Option<&ZernSag> {
+        self.added.as_deref()
+    }
+
+    /// そのまま足す項 n（1 から）の係数 [mm]
+    pub fn added_term(&self, n: usize) -> f64 {
+        let at = |z: &ZernSag| z.coef.get(n.checked_sub(1)?).copied();
+        self.added().and_then(at).unwrap_or(0.0)
+    }
+
+    /// そのまま足す項 n（1 から）の係数 [mm] を変える（項の並びがあるとき）
+    pub fn set_added_term(&mut self, n: usize, v: f64) -> Result<(), String> {
+        let z = self
+            .added
+            .as_mut()
+            .ok_or("this figure error has no added terms")?;
+        if !(1..=ZernSag::max_terms(z.fringe)).contains(&n) {
+            return Err(format!("Zernike term {n} is over the limit"));
+        }
+        let z = Arc::make_mut(z);
+        if z.coef.len() < n {
+            z.coef.resize(n, 0.0);
+        }
+        if z.coef[n - 1] != v {
+            z.coef[n - 1] = v;
+            z.rebuild();
+        }
+        Ok(())
+    }
+
+    /// 円（中心 at・半径 r）の中の項の並び（Standard の順、係数 0）を、そのまま足す項に持たせた誤差。もう `added` があれば、
+    /// その形を同じ円の項で書き直して残す
+    pub fn with_added(now: Option<&FigureError>, at: [f64; 2], r: f64) -> Result<Self, String> {
+        let mut d = match now {
+            Some(e) => e.data(),
+            None => Data {
+                zern: None,
+                grid: None,
+                added: None,
+                size: None,
+                scale: 1.0,
+                angle: 0.0,
+                on: true,
+            },
+        };
+        let same = |z: &ZernSag| !z.fringe && z.extrapolate && z.norm == r && [z.dx, z.dy] == at;
+        d.added = Some(match d.added {
+            Some(z) if same(&z) => z,
+            z => {
+                let coef = z.map_or(Vec::new(), |z| standard_terms(&z, at, r));
+                let mut z = ZernSag::new(false, r, coef, true);
+                [z.dx, z.dy] = at;
+                Arc::new(z)
+            }
+        });
+        FigureError::new(d)
     }
 
     pub fn size(&self) -> Option<&Size> {
@@ -320,10 +387,18 @@ impl FigureError {
         (z, u * c - v * s, u * s + v * c)
     }
 
-    /// 面の局所座標 (x, y) での誤差の矢高 [mm] と勾配（`on` によらない）。値のない点は NaN
-    pub fn eval(&self, x: f64, y: f64) -> (f64, f64, f64) {
+    /// 大きさの付く中身（`added` を除く）の矢高 [mm] と勾配
+    fn sized(&self, x: f64, y: f64) -> (f64, f64, f64) {
         let (z, zx, zy) = self.turned(x, y);
         (z * self.gain, zx * self.gain, zy * self.gain)
+    }
+
+    /// 面の局所座標 (x, y) での誤差の矢高 [mm] と勾配（`on` によらない）。値のない点は NaN
+    pub fn eval(&self, x: f64, y: f64) -> (f64, f64, f64) {
+        let a = self.sized(x, y);
+        let Some(z) = &self.added else { return a };
+        let b = z.eval(x, y);
+        (a.0 + b.0, a.1 + b.1, a.2 + b.2)
     }
 
     /// 誤差の矢高と勾配の、大きさ・倍率・角度 [deg] による微分。持たない値なら None
@@ -336,9 +411,10 @@ impl FigureError {
         match kind {
             Kind::ErrSize if self.size.is_some() => Some(by(self.per_unit)),
             Kind::ErrScale if self.size.is_none() => Some(by(1.0)),
+            Kind::ErrTerm(n) => self.added.as_ref().map(|z| z.term(n as usize, x, y).into()),
             Kind::ErrAngle => {
                 // E(q)、q = Rᵀ p なので ∂E/∂θ = q_y E_u − q_x E_v = y E_x − x E_y。勾配の微分は角度の中心差分
-                let (_, zx, zy) = self.eval(x, y);
+                let (_, zx, zy) = self.sized(x, y);
                 let deg = 1f64.to_radians();
                 const H: f64 = 1e-3;
                 let at = |d: f64| {
@@ -358,7 +434,7 @@ impl FigureError {
 
     /// 面を z について裏返す（z → −z）。大きさ・倍率・角度はそのまま、中身の符号を変える
     pub fn negate(&mut self) {
-        if let Some(z) = &mut self.zern {
+        for z in [&mut self.zern, &mut self.added].into_iter().flatten() {
             Arc::make_mut(z).negate();
         }
         if let Some(g) = &mut self.grid {
@@ -368,7 +444,7 @@ impl FigureError {
 
     /// 面を x について裏返す（z(x, y) → z(−x, y)）: 中身を映し、角度の符号を変える
     pub fn mirror_x(&mut self) {
-        if let Some(z) = &mut self.zern {
+        for z in [&mut self.zern, &mut self.added].into_iter().flatten() {
             Arc::make_mut(z).mirror_x();
         }
         if let Some(g) = &mut self.grid {
@@ -486,6 +562,42 @@ impl FigureError {
     }
 }
 
+/// 項 z の形を、円（中心 at・半径 r）の中の Standard の項の係数で書いたもの（多項式なので、円の外でも同じ形）
+fn standard_terms(z: &ZernSag, at: [f64; 2], r: f64) -> Vec<f64> {
+    let degrees = (z.coef.iter().enumerate())
+        .filter(|(_, a)| **a != 0.0)
+        .map(|(i, _)| zern_nm(i + 1, z.fringe).0 as usize);
+    let Some(n) = degrees.max() else {
+        return Vec::new();
+    };
+    // 正規化半径の外の点も、同じ多項式で
+    let mut z = z.clone();
+    z.extrapolate = true;
+    let mut unit = ZernSag::new(false, r, Vec::new(), true);
+    [unit.dx, unit.dy] = at;
+    // Standard の項は円の中の平均で正規直交なので、積の平均が係数。求積は次数 2n まで厳密
+    let mut coef = vec![0.0; (n + 1) * (n + 2) / 2];
+    let na = 2 * n + 2;
+    for (x, w) in gauss_nodes(n + 2) {
+        let rho = r * (0.5 * (x + 1.0)).sqrt();
+        for i in 0..na {
+            let (s, c) = (std::f64::consts::TAU * i as f64 / na as f64).sin_cos();
+            let (x, y) = (at[0] + rho * c, at[1] + rho * s);
+            let v = z.eval(x, y).0 * w * 0.5 / na as f64;
+            for (k, a) in coef.iter_mut().enumerate() {
+                *a += v * unit.term(k + 1, x, y).0;
+            }
+        }
+    }
+    let top = coef.iter().fold(0.0, |m: f64, a| m.max(a.abs()));
+    for a in &mut coef {
+        if a.abs() < 1e-13 * top {
+            *a = 0.0;
+        }
+    }
+    coef
+}
+
 fn check_size(v: f64) -> Result<(), String> {
     if v >= 0.0 && v.is_finite() {
         return Ok(());
@@ -585,6 +697,16 @@ impl Surface {
             Kind::ErrScale if e.size.is_some() => {
                 Err("the figure error has a size (use errsize)".into())
             }
+            Kind::ErrTerm(n) => match &e.added {
+                None => Err(format!(
+                    "the figure error has no added terms ({})",
+                    kind.name()
+                )),
+                Some(z) if !(1..=ZernSag::max_terms(z.fringe)).contains(&(n as usize)) => {
+                    Err(format!("Zernike term {n} is over the limit"))
+                }
+                Some(_) => Ok(()),
+            },
             _ if kind.is_figure_error() => Ok(()),
             _ => Err(format!("{} isn't a value of a figure error", kind.name())),
         }
@@ -593,8 +715,15 @@ impl Surface {
     /// この種類の面に誤差を足せるか。実際の面の形で光を曲げる面だけ（座標ブレーク・理想レンズ・Jones・利用者定義の働きの面は形を
     /// 持たず、Fresnel は溝の傾きで曲げる）
     pub fn takes_figure_error(&self) -> bool {
+        self.typ().takes_figure_error()
+    }
+}
+
+impl SurfType {
+    /// [`Surface::takes_figure_error`] の、種類だけで決まる条件
+    pub fn takes_figure_error(self) -> bool {
         !matches!(
-            self.typ(),
+            self,
             SurfType::CoordBrk
                 | SurfType::Paraxial
                 | SurfType::Jones

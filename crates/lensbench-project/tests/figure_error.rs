@@ -77,6 +77,8 @@ fn errors_round_trip_in_the_files() {
     for e in [
         json!({"zernike": zern()}),
         json!({"zernike": zern(), "scale": -2.0, "angle": 30.0, "on": false}),
+        json!({"added": zern()}),
+        json!({"zernike": zern(), "added": zern(), "scale": 3.0}),
         json!({"grid": grid(), "size": {"value": 0.5, "measure": "pv"}}),
         json!({"zernike": zern(), "grid": grid(),
             "size": {"value": 0.25, "measure": "rms", "unit": "fringe", "wavelength": 0.6328, "radius": 6.0}}),
@@ -335,6 +337,21 @@ fn data_without_a_unit_and_values_it_lacks() {
     let mut want = own(&new, json!([])).unwrap().unwrap();
     want.negate();
     assert_eq!(e, Some(want));
+    // そのまま足す項は大きさと別に書ける（並びは系の向き）
+    let added =
+        json!({"zernike": zern(), "size": {"value": 0.1, "measure": "rms"}, "added": zern()});
+    let ops = [
+        json!({"op": "set_surface_data", "data": {"figure_error": added}}),
+        json!({"op": "set_surface", "fields": {"err_added": [0.0, 0.0, 2e-3]}}),
+    ];
+    let (notes, e) = run(ops[0].clone());
+    assert!(notes.is_empty() && e.unwrap().added_term(5) == 1e-3);
+    let (notes, e) = run(ops[1].clone());
+    assert!(
+        notes.iter().any(|n| n.contains("no added terms")),
+        "{notes:?}"
+    );
+    assert_eq!(e, own(&base, json!([])).unwrap());
     let (notes, e) = run(json!({"op": "set_surface", "fields": {"err_scale": 2.0}}));
     assert!(notes.iter().any(|n| n.contains("not a scale")), "{notes:?}");
     assert_eq!(e, own(&base, json!([])).unwrap());

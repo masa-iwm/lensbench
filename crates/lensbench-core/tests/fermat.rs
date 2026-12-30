@@ -64,7 +64,7 @@ fn step(s: &System, p: Param) -> f64 {
         Kind::Dn | Kind::Disp | Kind::ModelNd => 1e-4,
         Kind::ModelVd => 5e-2,
         Kind::Radius | Kind::RadiusX => 2e-2,
-        Kind::Zern(_) => 1e-5,
+        Kind::Zern(_) | Kind::ErrTerm(_) => 1e-5,
         _ => 1e-3,
     }
 }

@@ -235,7 +235,7 @@ fn turn_figure(v: &Value) -> Option<Value> {
         }
         match k.as_str() {
             "angle" => *x = negate(x),
-            "zernike" => {
+            "zernike" | "added" => {
                 let mut z: ZernSag = serde_json::from_value(x.clone()).ok()?;
                 z.negate();
                 z.mirror_x();

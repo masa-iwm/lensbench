@@ -588,6 +588,9 @@ fn param_op(run: &mut Option<System>, x: Edited, op: &EditOp) -> Result<Option<E
     // 並びの値は面の値の名前で全部を書く
     let list = |s: &System| match kind {
         Kind::Zern(_) => (s.surfaces[j].zern()).map(|z| ("zern_coef", serde_json::json!(z.coef))),
+        Kind::ErrTerm(_) => (s.surfaces[j].figure_error.as_ref())
+            .and_then(|e| e.added())
+            .map(|z| ("err_added", serde_json::json!(z.coef))),
         Kind::Xy(_) => (s.surfaces[j].xy()).map(|p| ("xy_coef", serde_json::json!(p.coef()))),
         _ => None,
     };

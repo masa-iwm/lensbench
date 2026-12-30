@@ -1420,6 +1420,17 @@
       "additionalProperties": false,
       "description": "面の誤差（モジュールの説明）。値を変えるときは [`FigureError::set_size`] などを通す（掛ける数を前もって求めてある）",
       "properties": {
+        "added": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ZernSag"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "大きさ・倍率・角度によらず、そのまま足す Zernike の項（係数は mm）。公差の不規則性が入る"
+        },
         "angle": {
           "anyOf": [
             {
@@ -2402,6 +2413,22 @@
           "const": "ErrAngle",
           "description": "面の誤差を頂点のまわりに回す角度 [deg]",
           "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "description": "面の誤差にそのまま足す Zernike の項 n（1 から。`added` の係数 [mm]）",
+          "properties": {
+            "ErrTerm": {
+              "format": "uint16",
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "ErrTerm"
+          ],
+          "type": "object"
         },
         {
           "const": "Thick",

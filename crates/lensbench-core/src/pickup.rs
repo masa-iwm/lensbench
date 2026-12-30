@@ -193,6 +193,9 @@ pub fn pick_get(d: &Surface, what: Kind) -> Option<f64> {
             .filter(|e| e.size().is_none())
             .map(|e| e.scale()),
         Kind::ErrAngle => d.figure_error.as_ref().map(|e| e.angle()),
+        Kind::ErrTerm(n) => (d.figure_error.as_ref())
+            .filter(|e| e.added().is_some())
+            .map(|e| e.added_term(n as usize)),
         Kind::After(i) => match d.after {
             After::Tilt(t) => Some(t.d[i as usize]),
             // 面の後の変換がない = 値が 0
@@ -234,7 +237,7 @@ pub fn pick_set(d: &mut Surface, what: Kind, v: f64) -> bool {
                 std::sync::Arc::make_mut(p).set(k as usize, v);
             }
         }
-        Kind::ErrSize | Kind::ErrScale | Kind::ErrAngle => {
+        Kind::ErrSize | Kind::ErrScale | Kind::ErrAngle | Kind::ErrTerm(_) => {
             if pick_get(d, what) == Some(v) {
                 return true;
             }
@@ -245,6 +248,7 @@ pub fn pick_set(d: &mut Surface, what: Kind, v: f64) -> bool {
             return match what {
                 Kind::ErrSize => e.set_size(v).is_ok(),
                 Kind::ErrScale => e.set_scale(v).is_ok(),
+                Kind::ErrTerm(n) => e.set_added_term(n as usize, v).is_ok(),
                 _ => {
                     e.set_angle(v);
                     true
@@ -320,7 +324,7 @@ pub fn pick_kind(d: &Surface, kind: Kind) -> Option<Kind> {
         Kind::CurvX | Kind::RadiusX if d.x_section().is_some() => Some(Kind::Parm(1)),
         Kind::ConicX if d.x_section().is_some() => Some(Kind::Parm(2)),
         Kind::Xy(k) if d.xy().is_some() => Some(Kind::Xy(k)),
-        Kind::ErrSize | Kind::ErrScale | Kind::ErrAngle => Some(kind),
+        Kind::ErrSize | Kind::ErrScale | Kind::ErrAngle | Kind::ErrTerm(_) => Some(kind),
         k if d.is_coord_break() => k.tilt_index().map(|i| Kind::Parm(i as u8 + 1)),
         k => k.tilt_index().map(|i| Kind::Before(i as u8)),
     }
@@ -340,7 +344,8 @@ pub fn kind_of_pick(d: &Surface, what: Kind) -> Option<Kind> {
         | Kind::Xy(_)
         | Kind::ErrSize
         | Kind::ErrScale
-        | Kind::ErrAngle) => Some(w),
+        | Kind::ErrAngle
+        | Kind::ErrTerm(_)) => Some(w),
         Kind::Before(i) => [Kind::Dx, Kind::Dy, Kind::Tx, Kind::Ty, Kind::Tz]
             .get(i as usize)
             .copied(),

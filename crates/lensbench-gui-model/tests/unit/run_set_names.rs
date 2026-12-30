@@ -34,6 +34,13 @@ fn names_by_set() {
     }));
     assert!(has(Set::Var { combo: true }, "1.a4") && has(Set::Var { combo: true }, "1.r"));
     assert!(has(Set::Any, "wave2") && has(Set::Any, "1.dn") && !has(Set::Any, "wave3"));
+    // 不規則性は公差だけ、形で光を曲げる面だけ（座標ブレーク・理想レンズ・物体・像の面には無い）
+    let tol = names(&s, Set::Tol);
+    let irr: Vec<&str> = (tol.iter().map(|x| x.0.as_str()))
+        .filter(|n| n.ends_with(".irr"))
+        .collect();
+    assert_eq!(irr, ["1.irr", "3.irr", "4.irr"]);
+    assert!(!has(Set::Any, "1.irr") && has(Set::Tol, "wave2"));
     let gaps = [("d1".to_string(), "lens1 の後".to_string())];
     let sw = names(&s, Set::Swap { gaps: &gaps });
     assert_eq!(sw[0], ("d1.t".to_string(), "lens1 の後".to_string()));

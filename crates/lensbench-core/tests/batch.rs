@@ -444,6 +444,7 @@ fn figure_errors_match_scalar() {
     let mut stopped = 0;
     for typ in types {
         for (what, zern, grid) in [
+            ("足す項だけ", None, None),
             ("Zernike", terms(6.0, true), None),
             ("外を使わない Zernike", terms(3.0, false), None),
             ("格子", None, map(false, false)),
@@ -473,6 +474,9 @@ fn figure_errors_match_scalar() {
                 (g.lines_per_mm, g.order) = (40.0, -1.0);
             }
             let e = FigureError::new(Data {
+                added: (zern.is_none() || grid.is_some())
+                    .then(|| terms(5.5, true))
+                    .flatten(),
                 zern,
                 grid,
                 size: None,

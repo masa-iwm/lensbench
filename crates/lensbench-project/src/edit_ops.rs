@@ -722,6 +722,7 @@ fn leaves_semi_unread(op: &EditOp) -> bool {
         "err_size",
         "err_scale",
         "err_angle",
+        "err_added",
         "cx",
         "cb",
         "comment",

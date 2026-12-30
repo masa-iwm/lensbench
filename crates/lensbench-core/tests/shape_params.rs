@@ -163,7 +163,7 @@ fn step(s: &System, p: Param) -> f64 {
     })
 }
 
-const KINDS: [Kind; 25] = [
+const KINDS: [Kind; 26] = [
     Kind::Curv,
     Kind::Radius,
     Kind::Conic,
@@ -190,6 +190,7 @@ const KINDS: [Kind; 25] = [
     Kind::ErrSize,
     Kind::ErrScale,
     Kind::ErrAngle,
+    Kind::ErrTerm(8),
 ];
 
 /// 面 j をバイコーニック + XY 多項式の面にした系。section は x の向きの断面を別に持つか、terms は多項式があるか
@@ -226,6 +227,7 @@ fn with_figure(s: System, j: usize, sized: bool) -> System {
     let e = FigureError::new(Data {
         zern: Some(Arc::new(ZernSag::new(true, 8.0, coef, true))),
         grid: None,
+        added: (!sized).then(|| Arc::new(ZernSag::new(false, 7.0, vec![1e-4; 8], true))),
         size: sized.then_some(Size {
             measure: Measure::Rms,
             value: 0.7,
@@ -275,7 +277,7 @@ fn nudge(s: &System, j: usize, kind: Kind, d: f64) -> lensbench_core::Prescripti
             }
         }
         // 誤差が無い面、大きさと倍率のもう一方
-        Kind::ErrSize | Kind::ErrScale | Kind::ErrAngle => {}
+        Kind::ErrSize | Kind::ErrScale | Kind::ErrAngle | Kind::ErrTerm(_) => {}
         // 多項式を持たない面には項を置く所が無い
         Kind::Xy(_) => assert!(f.xy().is_none()),
         _ => unreachable!(),
@@ -441,7 +443,7 @@ fn opl_and_landing_derivatives_on_every_shape() {
         let p: Vec<Param> = (KINDS.iter().map(|&k| Param::new(j, k)))
             .filter(|&p| s.check_param(p).is_ok())
             .collect();
-        assert!(p.iter().filter(|p| p.kind.is_figure_error()).count() == 2);
+        assert!(p.iter().filter(|p| p.kind.is_figure_error()).count() == if sized { 2 } else { 3 });
         crate::fermat::check("figure", &s, 1, s.primary, s.image(), &p);
         crate::landing::check("figure", &s, 1, s.primary, s.image(), None, &p);
     }

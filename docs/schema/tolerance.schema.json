@@ -647,6 +647,17 @@
             "array",
             "null"
           ]
+        },
+        "zernike": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ZernTerms"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "面の不規則性（param が \"3.irr\" など、値は µm）の形にする Zernike の項。省けば球面収差と非点収差が半々で、値は PV"
         }
       },
       "type": "object"
@@ -705,6 +716,51 @@
         }
       ],
       "description": "補償子: \"9.t\"・\"G1.shift=-1:1\" か {\"param\", \"lo\", \"hi\", \"configs\"}"
+    },
+    "ZernOrder": {
+      "description": "Zernike の項の順",
+      "oneOf": [
+        {
+          "const": "standard",
+          "description": "Standard（Noll の順、231 まで）。値は RMS で、試行では項の割合を乱数で決める（OpticStudio の TEZI）",
+          "type": "string"
+        },
+        {
+          "const": "fringe",
+          "description": "Fringe（37 まで）。どの項の係数も値/√(項の数)（OpticStudio の TEXI）",
+          "type": "string"
+        }
+      ]
+    },
+    "ZernTerms": {
+      "additionalProperties": false,
+      "description": "面の不規則性の形にする Zernike の項の範囲",
+      "properties": {
+        "from": {
+          "description": "最初の項（1 から）",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer",
+          "x-min": 1
+        },
+        "order": {
+          "$ref": "#/$defs/ZernOrder",
+          "description": "項の順。値の意味もこれで決まる"
+        },
+        "to": {
+          "description": "最後の項",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer",
+          "x-min": 1
+        }
+      },
+      "required": [
+        "order",
+        "from",
+        "to"
+      ],
+      "type": "object"
     }
   },
   "$id": "https://masa-iwm.github.io/lensbench/schema/v0.33/tolerance.schema.json",

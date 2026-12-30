@@ -353,7 +353,7 @@ fn figure_errors_turn_with_the_group() {
         with(
             l2(),
             json!({"reversed": true, "surface_edits": [
-            {"surface": 0, "set": {"figure_error": {"zernike": zern, "grid": grid, "scale": 0.5}}}]})
+            {"surface": 0, "set": {"figure_error": {"zernike": zern, "grid": grid, "scale": 0.5, "added": zern}}}]})
         )
     ]);
     let more = json!({

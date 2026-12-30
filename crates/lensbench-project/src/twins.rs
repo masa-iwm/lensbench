@@ -30,6 +30,10 @@ fn shape_kinds(a: &Surface, b: &Surface) -> Vec<Kind> {
     // 面の誤差（持っていない値は、値が無いので結ばない）
     if a.figure_error.is_some() && b.figure_error.is_some() {
         v.extend([Kind::ErrSize, Kind::ErrScale, Kind::ErrAngle]);
+        let terms = |d: &Surface| Some(d.figure_error.as_ref()?.added()?.fringe);
+        if let (Some(fa), Some(fb)) = (terms(a), terms(b)) {
+            v.extend((1..=ZernSag::max_terms(fa && fb) as u16).map(Kind::ErrTerm));
+        }
     }
     if !a.is_coord_break() && !b.is_coord_break() {
         v.extend((0..5).map(Kind::Before));
@@ -326,12 +330,16 @@ pub(crate) fn name_blocks(
             .zern()
             .map_or(0, |z| z.coef.len().min(u16::MAX as usize));
         let nxy = sf[j].xy().map_or(0, |p| p.coef().len()) as u8;
+        let nadd = (sf[j].figure_error.as_ref())
+            .and_then(|e| e.added())
+            .map_or(0, |z| z.coef.len());
         let kinds = [Kind::Curv, Kind::Radius, Kind::Conic]
             .into_iter()
             .chain((1..=nz as u16).map(Kind::Zern))
             .chain([Kind::CurvX, Kind::RadiusX, Kind::ConicX])
             .chain((0..nxy).map(Kind::Xy))
-            .chain([Kind::ErrSize, Kind::ErrScale, Kind::ErrAngle]);
+            .chain([Kind::ErrSize, Kind::ErrScale, Kind::ErrAngle])
+            .chain((1..=nadd as u16).map(Kind::ErrTerm));
         for k in kinds {
             let p = Param::new(j, k);
             if !names.iter().any(|n| n.name == id && n.param.kind == k)

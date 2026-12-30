@@ -84,6 +84,8 @@ pub enum Kind {
     ErrScale,
     /// 面の誤差を頂点のまわりに回す角度 [deg]
     ErrAngle,
+    /// 面の誤差にそのまま足す Zernike の項 n（1 から。`added` の係数 [mm]）
+    ErrTerm(u16),
     /// 次の面までの厚さ
     Thick,
     /// 偏心 x [mm]
@@ -445,6 +447,7 @@ impl System {
                 | Kind::Radius
                 | Kind::Asph(_)
                 | Kind::Zern(_)
+                | Kind::ErrTerm(_)
                 | Kind::CurvX
                 | Kind::RadiusX
                 | Kind::Xy(_),
@@ -669,6 +672,7 @@ impl System {
                     _ => e.map_or(0.0, |e| e.angle()),
                 }
             }
+            Kind::ErrTerm(n) => (d.figure_error.as_ref()).map_or(0.0, |e| e.added_term(n as usize)),
             Kind::User(k) => d
                 .user_shape()
                 .and_then(|u| u.value(k.name()))
@@ -1247,6 +1251,10 @@ impl System {
                         Kind::ErrScale => e.set_scale(v)?,
                         _ => e.set_angle(v),
                     }
+                }
+                Kind::ErrTerm(n) => {
+                    let e = d.figure_error.as_mut().expect("a figure error");
+                    std::sync::Arc::make_mut(e).set_added_term(n as usize, v)?;
                 }
                 Kind::User(k) => {
                     let slot = d.user_shape_mut().expect("user-defined shape");

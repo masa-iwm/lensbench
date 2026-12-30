@@ -153,6 +153,7 @@ pub const SURF_FIELDS: &[&str] = &[
     "err_size",
     "err_scale",
     "err_angle",
+    "err_added",
     "material",
     "coating",
     "semi",
@@ -506,6 +507,9 @@ impl System {
                 },
                 ("err_angle", Num(e.angle())),
             ]);
+            if let Some(z) = e.added() {
+                out.push(("err_added", Nums(z.coef.clone())));
+            }
         }
         Ok(out)
     }
@@ -998,7 +1002,9 @@ fn apply_fields(
             }
             "bic_free" | "bic_cx" | "bic_kx" => set_x_section(d, j, name, v)?,
             "xy_norm" | "xy_coef" => set_xy(d, j, name, v)?,
-            "err_on" | "err_size" | "err_scale" | "err_angle" => set_figure(d, j, name, v)?,
+            "err_on" | "err_size" | "err_scale" | "err_angle" | "err_added" => {
+                set_figure(d, j, name, v)?
+            }
             "cx" => {
                 let x = v.num(name)?;
                 match d.cx_mut() {
@@ -1134,7 +1140,7 @@ fn apply_fields(
     Ok(())
 }
 
-/// 面 j の面の誤差の値 name（効くか・大きさ・倍率・角度）を変える
+/// 面 j の面の誤差の値 name（効くか・大きさ・倍率・角度・そのまま足す項の係数）を変える
 fn set_figure(d: &mut Surface, j: usize, name: &str, v: &SurfValue) -> Result<()> {
     let Some(e) = &mut d.figure_error else {
         invalid!("surface {j} has no figure error ({name})");
@@ -1154,6 +1160,13 @@ fn set_figure(d: &mut Surface, j: usize, name: &str, v: &SurfValue) -> Result<()
         }
         "err_size" => e.set_size(num()?),
         "err_scale" => e.set_scale(num()?),
+        "err_added" => {
+            let mut a = v.nums(name, None)?;
+            // 短い並びの後ろの項は 0
+            a.resize(a.len().max(e.added().map_or(0, |z| z.coef.len())), 0.0);
+            let mut each = a.iter().enumerate();
+            each.try_for_each(|(i, &x)| e.set_added_term(i + 1, x))
+        }
         _ => {
             e.set_angle(num()?);
             Ok(())

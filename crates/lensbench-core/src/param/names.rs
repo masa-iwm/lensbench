@@ -131,6 +131,11 @@ impl Kind {
                 if let Some(k) = xy_term(&l) {
                     return Ok(Kind::Xy(k));
                 }
+                if let Some(n) = l.strip_prefix("errz").and_then(|v| v.parse::<u16>().ok()) {
+                    if (1..=231).contains(&n) {
+                        return Ok(Kind::ErrTerm(n));
+                    }
+                }
                 if let Some(n) = l.strip_prefix('z').and_then(|v| v.parse::<u16>().ok()) {
                     if (1..=231).contains(&n) {
                         return Ok(Kind::Zern(n));
@@ -158,6 +163,7 @@ impl Kind {
             Kind::ErrSize => "errsize".into(),
             Kind::ErrScale => "errscale".into(),
             Kind::ErrAngle => "errangle".into(),
+            Kind::ErrTerm(j) => format!("errz{j}"),
             Kind::RadiusX => "rx".into(),
             Kind::ConicX => "kx".into(),
             Kind::Xy(k) => {

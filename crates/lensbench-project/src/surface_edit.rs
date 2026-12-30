@@ -119,7 +119,7 @@ pub(crate) fn fill_parts(key: &str, new: &mut Value, old: &Value) {
     }
 }
 
-/// 面の誤差 old に、上書き new の書いた項目だけを当てた値（`zernike`・`size` は中の項目ごと、`grid` は丸ごと。`null` の項目は
+/// 面の誤差 old に、上書き new の書いた項目だけを当てた値（`zernike`・`added`・`size` は中の項目ごと、`grid` は丸ごと。`null` の項目は
 /// 外す）。大きさ（`size`）と倍率（`scale`）は片方だけなので、書いたほうが勝つ。keep なら、外す項目を `null` のまま残す
 fn joined_figure(old: &Value, new: &Value, keep: bool) -> Value {
     let Some(set) = new.as_object() else {
@@ -141,7 +141,7 @@ fn joined_figure(old: &Value, new: &Value, keep: bool) -> Value {
     };
     for (k, v) in set {
         match (k.as_str(), v.as_object(), out.get_mut(k)) {
-            ("zernike" | "size", Some(v), Some(Value::Object(now))) => {
+            ("zernike" | "added" | "size", Some(v), Some(Value::Object(now))) => {
                 v.iter().for_each(|(k, v)| put(now, k, v));
             }
             _ => put(&mut out, k, v),
@@ -153,11 +153,12 @@ fn joined_figure(old: &Value, new: &Value, keep: bool) -> Value {
 /// 面の誤差の上書き v の、係数と格子の値に符号 sc を掛ける（大きさ・倍率・角度は光の向きによらない）。鍵と値の形も確かめる
 fn figure_part(v: &Value, sc: f64) -> Result<Value, String> {
     // 書いていない項目は見本の値で読む
+    let terms = json!({
+        "fringe": true, "norm": 1.0, "coef": [0.0, 0.0, 0.0, 0.0, 1e-3],
+        "extrapolate": true, "dx": 0.0, "dy": 0.0,
+    });
     let sample = json!({
-        "zernike": {
-            "fringe": true, "norm": 1.0, "coef": [0.0, 0.0, 0.0, 0.0, 1e-3],
-            "extrapolate": true, "dx": 0.0, "dy": 0.0,
-        },
+        "zernike": terms, "added": terms,
         "size": { "measure": "rms", "value": 1.0, "wavelength": 0.6328 },
     });
     if !v.is_object() {
@@ -179,7 +180,7 @@ fn figure_part(v: &Value, sc: f64) -> Result<Value, String> {
     }
     let mut v = v.clone();
     if sc < 0.0 {
-        let lists = ["/zernike/coef", "/grid/data/z"];
+        let lists = ["/zernike/coef", "/added/coef", "/grid/data/z"];
         for a in lists {
             v.pointer_mut(a).into_iter().for_each(negate);
         }
@@ -213,7 +214,7 @@ pub(crate) fn figure_data(now: Option<&FigureError>, part: &Value) -> Result<Val
 /// 面の行・面のデータの `figure_error` の値を、前の誤差によらずに丸ごと替える上書きの値に（無い項目は `null` か省いたときの値）
 pub fn figure_set(mut row: Value) -> Value {
     if let Some(o) = row.as_object_mut() {
-        for k in ["zernike", "grid", "size"] {
+        for k in ["zernike", "grid", "added", "size"] {
             o.entry(k).or_insert(Value::Null);
         }
         if o["size"].is_null() {
@@ -650,6 +651,14 @@ pub fn fields_to_set(
             "err_on" | "err_scale" | "err_angle" => {
                 let e = out.entry("figure_error").or_insert_with(|| json!({}));
                 e[&k["err_".len()..]] = v.clone();
+            }
+            "err_added" => {
+                let a = v.as_array().ok_or("err_added: a list")?;
+                let a =
+                    (a.iter().map(|x| num("err_added", x).map(|x| x * sc)))
+                        .collect::<Result<Vec<f64>, _>>()?;
+                let e = out.entry("figure_error").or_insert_with(|| json!({}));
+                e["added"] = json!({ "coef": a });
             }
             "err_size" => {
                 let e = out.entry("figure_error").or_insert_with(|| json!({}));

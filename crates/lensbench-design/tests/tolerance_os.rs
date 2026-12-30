@@ -359,7 +359,94 @@ fn surface_form_tolerances_match_opticstudio() {
             let lb = x[k].as_f64().unwrap();
             let o = r[side][1].as_f64().unwrap();
             println!("{ty} {a} {side}: lensbench {lb:.10} OS {o:.8}");
+            if matches!(ty, "TEXI" | "TEZI") {
+                // 近軸の量に入れるかの違いだけ、OpticStudio と違う（下の試験）
+                assert!((lb - o).abs() > 5e-5, "{ty} {a} {side}: {lb} {o}");
+                continue;
+            }
             assert!((lb - o).abs() < 6e-9, "{ty} {a} {side}: {lb} {o}");
+        }
+    }
+}
+
+/// TEXI・TEZI: OpticStudio は面を Zernike Sag にするので、ρ² の項が近軸の後ろ焦点のソルブ（面 7 の MAZH）と瞳も動かす。
+/// 面の誤差は近軸の量に入れないので動かない。違いはそれだけ: 同じ項の Zernike Sag の面なら OpticStudio と 8 桁まで同じで、
+/// ソルブを外し、光束を絞りの大きさで決めれば（近軸の瞳を使わない）、面の誤差と Zernike Sag の面が同じ
+#[test]
+fn zernike_tolerances_differ_from_opticstudio_only_in_the_paraxial_values() {
+    use lensbench_core::freeform::ZernSag;
+    use lensbench_core::surface::SurfType;
+    use lensbench_core::system::{Aiming, ApertureKind};
+    let (s, v, os) = load_1334();
+    let run_with = |s: &System, tols: &[Value]| {
+        let mut v = v[0].clone();
+        v["tols"] = json!(tols);
+        let spec = spec_from_json(&v, vec![s.clone()], &HashMap::new()).unwrap();
+        let r = run(&spec).unwrap();
+        result_json(&spec, &r, &out_opts(&json!({})).unwrap())["sensitivity"][0].clone()
+    };
+    let fixed = |s: &System| {
+        let mut s = s.clone();
+        s.edit(|rx| {
+            rx.solves.clear();
+            // 項の円（半直径）は変えず、光線がその中に入る大きさに絞る（Fringe の Zernike Sag は円の外へ延ばさない）
+            for d in rx.surfaces.iter_mut() {
+                d.semi_auto = false;
+            }
+            rx.aiming = Aiming::Real;
+            rx.aperture = (ApertureKind::Float, 2.5);
+            let stop = rx.stop();
+            rx.surfaces[stop].semi = 2.5;
+            Ok(())
+        })
+        .unwrap();
+        s
+    };
+    let items = v[0]["tols"].as_array().unwrap();
+    for (label, j, fringe, from, to) in [
+        ("TEXI 3", 3, true, 4, 9),
+        ("TEXI 7", 7, true, 2, 37),
+        ("TEZI 4", 4, false, 4, 15),
+    ] {
+        let of = |x: &&Value| x["label"].as_str().is_some_and(|l| l.starts_with(label));
+        let irr = items.iter().find(of).unwrap().clone();
+        // 同じ公差を Zernike Sag の面の係数に（1 項は値/√n）
+        let mut z = s.clone();
+        z.edit(|rx| {
+            let d = &mut rx.surfaces[j];
+            let semi = d.semi;
+            d.set_type(if fringe {
+                SurfType::ZernikeFringe
+            } else {
+                SurfType::ZernikeStd
+            });
+            d.semi = semi;
+            let sag = ZernSag::new(fringe, semi, vec![0.0; to], !fringe);
+            *d.zern_mut().unwrap() = Some(std::sync::Arc::new(sag));
+            Ok(())
+        })
+        .unwrap();
+        let f = 1e-3 / ((to - from + 1) as f64).sqrt();
+        let names: Vec<String> = (from..=to).map(|n| format!("{j}.z{n}")).collect();
+        let coef = json!({
+            "label": label, "params": names,
+            "lo": irr["lo"].as_f64().unwrap() * f, "hi": irr["hi"].as_f64().unwrap() * f,
+        });
+        let row = os["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| format!("{} {}", r["type"].as_str().unwrap(), r["ints"][0]) == label);
+        let sag = run_with(&z, std::slice::from_ref(&coef));
+        let (free, same) = (run_with(&fixed(&s), &[irr]), run_with(&fixed(&z), &[coef]));
+        for (k, side) in [("merit_lo", "min"), ("merit_hi", "max")] {
+            let (a, b) = (
+                sag[k].as_f64().unwrap(),
+                row.unwrap()[side][1].as_f64().unwrap(),
+            );
+            assert!((a - b).abs() < 6e-9, "{label} {side}: {a} {b}");
+            let (a, b) = (free[k].as_f64().unwrap(), same[k].as_f64().unwrap());
+            assert!((a - b).abs() < 1e-12, "{label} {side}: {a} {b}");
         }
     }
 }
@@ -375,10 +462,10 @@ fn surface_form_tolerances_draw_directions() {
     let spec = spec_from_json(&v[0], vec![s.clone()], &HashMap::new()).unwrap();
     let z4 = |c: &System| -> Vec<f64> {
         (4..=15)
-            .map(|k| c.get_param(Param::new(4, Kind::Zern(k))).unwrap())
+            .map(|k| c.get_param(Param::new(4, Kind::ErrTerm(k))).unwrap())
             .collect()
     };
-    let (mut dirs, mut angles) = (Vec::new(), Vec::new());
+    let (mut dirs, mut angles, mut astig) = (Vec::new(), Vec::new(), Vec::new());
     for i in 0..20 {
         let d = draw_trial(&spec, i).unwrap();
         let c = &perturbed(&spec, &d).unwrap()[0];
@@ -392,16 +479,21 @@ fn surface_form_tolerances_draw_directions() {
         );
         assert!(dx.hypot(dy) <= 0.02 + 1e-15, "trial {i}: TSDR {dx} {dy}");
         angles.push(dy.atan2(dx));
-        let a = c.get_param(Param::new(2, Kind::Asph(7))).unwrap();
-        assert!((0.0..360.0).contains(&a), "trial {i}: TIRR angle {a}");
+        // TIRR の非点収差（項 5・6）は、球面収差（項 11）と割合が同じで、角度だけ試行ごとに違う
+        let t = |n| c.get_param(Param::new(2, Kind::ErrTerm(n))).unwrap();
+        let (a5, a6, a11) = (t(5), t(6), t(11));
+        let ratio = a5.hypot(a6) / a11.abs();
+        let want = 6.0 * 5f64.sqrt() / (2.0 * 6f64.sqrt());
+        assert!((ratio - want).abs() < 1e-9, "trial {i}: TIRR {ratio}");
+        astig.push(a5.atan2(a6));
     }
     // 向きはばらつく（同じ向きばかりでない）
     let spread = |x: &[f64]| {
         x.iter().cloned().fold(f64::MIN, f64::max) - x.iter().cloned().fold(f64::MAX, f64::min)
     };
     assert!(
-        spread(&dirs) > 0.5 && spread(&angles) > 3.0,
-        "{dirs:?} {angles:?}"
+        spread(&dirs) > 0.5 && spread(&angles) > 3.0 && spread(&astig) > 3.0,
+        "{dirs:?} {angles:?} {astig:?}"
     );
 }
 

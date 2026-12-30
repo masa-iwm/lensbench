@@ -279,6 +279,7 @@ fn figure_errors_do_not_change_the_drawing() {
     };
     let error = FigureError::new(Data {
         zern: Some(terms(0.3)),
+        added: None,
         grid: None,
         size: None,
         scale: 1.0,

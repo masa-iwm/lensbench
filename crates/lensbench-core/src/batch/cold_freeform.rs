@@ -1259,6 +1259,13 @@ pub(super) fn norm_cold<V: ColdLanes, const N: usize, const AVX2: bool>(
     norm_cold_base::<V, N>(st, d, pl, err, jf)
 }
 
+/// そのまま足す項を足した矢高と勾配（公差の試行だけが通る。ふだんの道に埋め込まない）
+#[inline(never)]
+fn add_terms<V: Lanes>(t: &ZernSag, (z, zx, zy): (V, V, V), x: V, y: V) -> (V, V, V) {
+    let (a, ax, ay) = t.eval_l(x, y);
+    (z + a, zx + ax, zy + ay)
+}
+
 /// 面の誤差を足した形の矢高と勾配を、光線の組で求める道具（[`crate::figure`]）。格子は升目の係数を控えて使い回す
 struct FiguredLanes<'a, V: Lanes> {
     st: &'a Step,
@@ -1268,6 +1275,8 @@ struct FiguredLanes<'a, V: Lanes> {
     base_grid: Option<GridLanes<'a, V>>,
     zern: Option<&'a ZernSag>,
     grid: Option<GridLanes<'a, V>>,
+    /// そのまま足す項
+    added: Option<&'a ZernSag>,
     gain: f64,
     sc: (f64, f64),
 }
@@ -1288,6 +1297,7 @@ impl<'a, V: Lanes> FiguredLanes<'a, V> {
             },
             zern: e.zern(),
             grid: e.grid().map(GridLanes::new),
+            added: e.added(),
             gain,
             sc,
         })
@@ -1348,11 +1358,12 @@ impl<'a, V: Lanes> FiguredLanes<'a, V> {
             zu += au;
             zv += av;
         }
-        (
+        let sum = (
             z0 + z * self.gain,
             zx0 + (zu * c - zv * s) * self.gain,
             zy0 + (zu * s + zv * c) * self.gain,
-        )
+        );
+        self.added.map_or(sum, |t| add_terms(t, sum, x, y))
     }
 
     /// 交点を探し始める距離: 設計の形の、基準の二次曲面との交点

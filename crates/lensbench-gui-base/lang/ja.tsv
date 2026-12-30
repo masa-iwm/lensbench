@@ -838,6 +838,8 @@ Radius (fraction of the radius)	曲率半径（半径に対する割合）
 Thickness and air gaps	厚み・空気の間隔
 Surface decenter X and Y	面の偏心 X・Y
 Surface tilt X and Y	面のチルト X・Y
+Surface irregularity (µm, peak to valley)	面の不規則性（µm、PV）
+Irregularity (µm)	不規則性 [µm]
 Add for all surfaces	全部の面に追加
 {} ({} tolerances)	{}（{} 件）
 Adds one row per surface, on top of the lens tolerances above. The ± cells stay selected: type a value and press Ctrl+Enter to change them all	面ごとに 1 行ずつ足す（上のレンズの公差に加えて効く）。± の列を選んだままにするので、値を打って Ctrl+Enter で全部替えられる
@@ -1367,6 +1369,7 @@ figure error on	面の誤差を効かせる
 size of the figure error	面の誤差の大きさ
 scale of the figure error	面の誤差の倍率
 angle of the figure error	面の誤差の角度
+added terms of the figure error	面の誤差にそのまま足す項
 X curvature	X 曲率
 X conic	X コーニック
 X radius	X 曲率半径

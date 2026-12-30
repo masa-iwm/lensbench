@@ -406,6 +406,32 @@ pub struct TolItem {
     pub label: Option<String>,
     /// パラメータごとにずれに掛ける数の並び
     pub scale: Option<Vec<f64>>,
+    /// 面の不規則性（param が "3.irr" など、値は µm）の形にする Zernike の項。省けば球面収差と非点収差が半々で、値は PV
+    pub zernike: Option<ZernTerms>,
+}
+
+/// 面の不規則性の形にする Zernike の項の範囲
+#[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct ZernTerms {
+    /// 項の順。値の意味もこれで決まる
+    pub order: ZernOrder,
+    /// 最初の項（1 から）
+    #[schemars(extend("x-min" = 1))]
+    pub from: usize,
+    /// 最後の項
+    #[schemars(extend("x-min" = 1))]
+    pub to: usize,
+}
+
+/// Zernike の項の順
+#[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, Copy, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum ZernOrder {
+    /// Standard（Noll の順、231 まで）。値は RMS で、試行では項の割合を乱数で決める（OpticStudio の TEZI）
+    Standard,
+    /// Fringe（37 まで）。どの項の係数も値/√(項の数)（OpticStudio の TEXI）
+    Fringe,
 }
 
 /// 補償子: "9.t"・"G1.shift=-1:1" か {"param", "lo", "hi", "configs"}

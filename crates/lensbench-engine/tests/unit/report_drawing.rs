@@ -599,6 +599,7 @@ fn figure_error() -> std::sync::Arc<lensbench_core::figure::FigureError> {
         lensbench_core::freeform::ZernSag::new(true, 10.0, vec![0.0, 0.0, 0.0, 0.01, 0.02], true);
     let e = FigureError::new(Data {
         zern: Some(z.into()),
+        added: None,
         grid: None,
         size: None,
         scale: 1.0,

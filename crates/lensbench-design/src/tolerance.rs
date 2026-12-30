@@ -40,6 +40,12 @@
 //! "j.nd"・"j.vd" は面 j のガラスの d 線の屈折率・アッベ数のずれ（OpticStudio の TIND・TABB と同じくモデルガラスの式で
 //! 波長ごとの変化を決め、面の dnd・dvd に足す。[`glass_shift`]）。
 //!
+//! "j.irr" は面 j の不規則性（値は µm。面の誤差にそのまま足すので、どの種類の面でも、もう誤差のある面でも使える。近軸の量には
+//! 入らない。[`crate::irregularity`]）。形は球面収差と非点収差が半々で値は PV、非点収差の向きは試行ごとに一様。
+//! `zernike` {"order": "standard"・"fringe", "from", "to"} を足せば Zernike の項: standard は値が RMS で、試行では項の割合が
+//! 乱数（RMS はいつも上限）、fringe はどの項も値/√(項の数)。`params` に面を並べると、最初の面と同じ誤差をほかの面にも与える（同じ物を
+//! 通る面。プロジェクトの往復する系では、並べなくても同じ面に入る）。
+//!
 //! 鏡の `back` で同じ玉を往復する系では、玉の公差の組は往きと戻りの面に同じ誤差を与える（曲率・くさびは同じ面、
 //! 厚さ・間隔は戻りで逆の符号、偏心・傾きは往復の範囲を持つブロックの動き）。玉の名前はブロックの id。
 //!
@@ -48,6 +54,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use crate::irregularity::{self, Item};
 use crate::montecarlo::{
     self as tolerance, CompMode, Dist, GlassShift, GroupTol, Inverse, InverseTarget, LensTol,
     McMethod, McResult, McSpec, Tol,
@@ -363,21 +370,102 @@ fn same_surface(n: &str, at: &[Place]) -> lensbench_core::Result<()> {
 
 /// 名前 n のパラメータ。1 つの面の番号をどの構成にも使うので、名前が指す面の番号が構成で違えば誤り
 fn same_param(n: &str, configs: &[&System]) -> lensbench_core::Result<Param> {
+    same_param_as(n, n, configs)
+}
+
+/// [`same_param`] の、誤りの文に出す名前 n と、引く名前 find が別のもの
+fn same_param_as(n: &str, find: &str, configs: &[&System]) -> lensbench_core::Result<Param> {
     let at = configs
         .iter()
         .enumerate()
-        .map(|(k, s)| Place::named(k, s, n))
+        .map(|(k, s)| Place::named(k, s, find))
         .collect::<lensbench_core::Result<Vec<_>>>()?;
     let first = at.first().ok_or("no configurations")?;
     same_surface(n, &at)?;
     // ずれの向きも 1 つなので、光の向きが構成で違う面（反射の数が違う）には当てられない
     if at.iter().any(|p| p.sign != first.sign) {
-        return Err(format!(
-            "{n} is after a different number of mirrors in the configurations, so one tolerance can't be used for all of them"
-        )
-        .into());
+        return Err(other_mirrors(n));
     }
     Ok(first.param)
+}
+
+fn other_mirrors(n: &str) -> lensbench_core::Error {
+    format!(
+        "{n} is after a different number of mirrors in the configurations, so one tolerance can't be used for all of them"
+    )
+    .into()
+}
+
+/// 個別の公差 m が面の不規則性（`j.irr`）なら、その面。i は公差の番号（誤りの文）
+fn irregular<'a>(
+    m: &'a TolItem,
+    all: &[&System],
+    i: usize,
+) -> lensbench_core::Result<Option<Item<'a>>> {
+    let names: Vec<&String> = (m.param.iter()).chain(m.params.iter().flatten()).collect();
+    let surf = |n: &str| {
+        let (j, k) = n.trim().rsplit_once('.')?;
+        (k.trim().eq_ignore_ascii_case("irr")).then(|| j.to_string())
+    };
+    let of: Vec<String> = names.iter().filter_map(|n| surf(n)).collect();
+    if of.is_empty() {
+        if m.zernike.is_some() {
+            return Err(format!("tolerance {i}: zernike is for an irregularity (3.irr)").into());
+        }
+        return Ok(None);
+    }
+    if of.len() != names.len() || (m.param.is_some() && m.params.is_some()) {
+        return Err(
+            format!("tolerance {i}: an irregularity can't be mixed with other parameters").into(),
+        );
+    }
+    if m.scale.is_some() || m.relative == Some(true) {
+        return Err(
+            format!("tolerance {i}: an irregularity takes no scale and isn't relative").into(),
+        );
+    }
+    let find = |(n, j): (&&String, &String)| {
+        let at = |e: lensbench_core::Error| e.map_message(|e| format!("tolerance {i}: {e}"));
+        // 面の番号は、どの種類の面にもある値で引く（形を持たない面は、面の種類で断る）
+        let k = same_param_as(n, &format!("{j}.dx"), all)
+            .map_err(at)?
+            .index();
+        if let Some(d) = all
+            .iter()
+            .find_map(|s| s.surfaces.get(k))
+            .filter(|d| !d.takes_figure_error())
+        {
+            return Err(format!(
+                "tolerance {i}: surface {k} ({:?}) can't have an irregularity",
+                d.typ()
+            )
+            .into());
+        }
+        // 光の向きが構成で違う面には、同じ向きの誤差を当てられない
+        let dir = |s: &&System| s.light_dir(k);
+        if all.iter().any(|s| dir(s) != all.first().map_or(1.0, dir)) {
+            return Err(at(other_mirrors(n)));
+        }
+        Ok(k)
+    };
+    let surfaces = (names.iter().zip(&of))
+        .map(find)
+        .collect::<lensbench_core::Result<Vec<_>>>()?;
+    Ok(Some(Item {
+        surfaces,
+        zernike: m.zernike.as_ref(),
+    }))
+}
+
+/// ずれの範囲（`pm` か `lo`・`hi`）。向きの補助 aux には要らない
+fn range_of(m: &TolItem, aux: bool, i: usize) -> lensbench_core::Result<(f64, f64)> {
+    Ok(match (m.pm, m.lo, m.hi) {
+        (Some(p), None, None) => (-p.abs(), p.abs()),
+        (None, Some(l), Some(h)) => (l, h),
+        // 向きの補助の範囲は分布で決まる（角度 0〜360°、成分 −1〜1）
+        (None, None, None) if aux => (0.0, 0.0),
+        _ => return Err(format!("tolerance {i}: pm or the pair lo and hi").into()),
+    })
 }
 
 fn tol_from(m: &TolItem, all: &[&System], dist: Dist, i: usize) -> lensbench_core::Result<Tol> {
@@ -432,13 +520,7 @@ fn tol_from(m: &TolItem, all: &[&System], dist: Dist, i: usize) -> lensbench_cor
             same_param(n, all).map_err(|e| e.map_message(|e| format!("tolerance {i}: {e}")))?,
         );
     }
-    let (lo, hi) = match (m.pm, m.lo, m.hi) {
-        (Some(p), None, None) => (-p.abs(), p.abs()),
-        (None, Some(l), Some(h)) => (l, h),
-        // 向きの補助の範囲は分布で決まる（角度 0〜360°、成分 −1〜1）
-        (None, None, None) if aux => (0.0, 0.0),
-        _ => return Err(format!("tolerance {i}: pm or the pair lo and hi").into()),
-    };
+    let (lo, hi) = range_of(m, aux, i)?;
     let dist = m.dist.unwrap_or(dist);
     let scale = m.scale.clone().unwrap_or_default();
     if !scale.is_empty() && scale.len() != params.len() {
@@ -460,6 +542,7 @@ fn tol_from(m: &TolItem, all: &[&System], dist: Dist, i: usize) -> lensbench_cor
         dist,
         scale,
         glass: None,
+        irregular: false,
     })
 }
 
@@ -528,10 +611,17 @@ pub fn spec_from_json_with(
 /// 確かめてから渡す）
 pub fn spec_from_read(
     m: TolSpec,
-    configs: Vec<System>,
+    mut configs: Vec<System>,
     vendors: &HashMap<String, String>,
     reversed: &HashSet<String>,
 ) -> lensbench_core::Result<McSpec> {
+    // 不規則性の公差の面に、係数 0 の項を足しておく
+    let all: Vec<&System> = configs.iter().collect();
+    let irregulars = (m.tols.iter().flatten().enumerate())
+        .map(|(i, x)| irregular(x, &all, i + 1))
+        .collect::<lensbench_core::Result<Vec<_>>>()?;
+    let items: Vec<Item> = irregulars.iter().flatten().cloned().collect();
+    irregularity::prepare(&mut configs, &items)?;
     let s0 = configs.first().ok_or("no configurations")?.clone();
     let dist = m.dist;
     let defaults = LensDefaults::new(&m)?;
@@ -603,7 +693,16 @@ pub fn spec_from_read(
     }
     let all: Vec<&System> = configs.iter().collect();
     for (i, x) in m.tols.iter().flatten().enumerate() {
-        tols.push(tol_from(x, &all, dist, i + 1)?);
+        let Some(it) = &irregulars[i] else {
+            tols.push(tol_from(x, &all, dist, i + 1)?);
+            continue;
+        };
+        let names = x.param.iter().chain(x.params.iter().flatten());
+        let label = x.label.clone();
+        let label = label.unwrap_or_else(|| names.cloned().collect::<Vec<_>>().join("+"));
+        let range = range_of(x, false, i + 1)?;
+        let new = irregularity::tols(it, label, range, x.dist.unwrap_or(dist));
+        tols.extend(new.map_err(|e| e.map_message(|e| format!("tolerance {}: {e}", i + 1)))?);
     }
     let mut p = Problem::new(configs);
     let comp_mode = match m.comp_mode {
@@ -910,12 +1009,15 @@ pub fn report(spec: &McSpec, r: &McResult, o: &OutOpts) -> ToleranceReport {
         .iter()
         .map(|t| TolInfo {
             label: t.label.clone(),
-            params: t.params.iter().map(|&p| s0.param_name(p)).collect(),
+            params: match t.params.first() {
+                Some(p) if t.irregular => vec![format!("{}.irr", p.index())],
+                _ => t.params.iter().map(|&p| s0.param_name(p)).collect(),
+            },
             lo: t.lo,
             hi: t.hi,
             relative: t.relative,
             dist: t.dist.name(),
-            scale: (!t.scale.is_empty()).then(|| t.scale.clone()),
+            scale: (!t.scale.is_empty() && !t.irregular).then(|| t.scale.clone()),
         })
         .collect();
     let mut sens: Vec<(f64, SensInfo)> = r

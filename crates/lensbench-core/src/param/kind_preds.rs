@@ -21,6 +21,7 @@ impl Kind {
                 | Kind::ErrSize
                 | Kind::ErrScale
                 | Kind::ErrAngle
+                | Kind::ErrTerm(_)
         )
     }
 
@@ -28,7 +29,7 @@ impl Kind {
     pub fn is_figure_error(&self) -> bool {
         matches!(
             self,
-            Kind::ErrOn | Kind::ErrSize | Kind::ErrScale | Kind::ErrAngle
+            Kind::ErrOn | Kind::ErrSize | Kind::ErrScale | Kind::ErrAngle | Kind::ErrTerm(_)
         )
     }
 

@@ -447,6 +447,7 @@ fn wavelength_tolerance_with_focus() {
         dist: Dist::Uniform,
         scale: Vec::new(),
         glass: None,
+        irregular: false,
     };
     let mut p = problem(&s);
     p.vars

@@ -241,6 +241,8 @@ fn tol_rows_cover_items() {
         json!({"params": ["1.r", "2.r"], "pm": 0.01, "relative": true, "scale": [1.0, -1.0], "label": "R pair"}),
         json!({"params": ["5.t"], "pm": 0.02, "dist": "normal:3"}),
         json!({"param": "4.tx", "pm": 0.1, "dist": "disc_x"}),
+        json!({"param": "3.irr", "lo": -0.3, "hi": 0.3, "label": "TEXI 3 9",
+            "zernike": {"order": "fringe", "from": 4, "to": 9}}),
     ];
     for t in &items {
         let r = TolRow::from_json(t).unwrap();

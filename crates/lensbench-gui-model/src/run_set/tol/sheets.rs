@@ -66,6 +66,9 @@ impl TolRow {
         if !self.label.trim().is_empty() {
             o["label"] = json!(self.label.trim());
         }
+        if let Some(z) = &self.zernike {
+            o["zernike"] = z.clone();
+        }
         Ok(Some(o))
     }
 
@@ -102,7 +105,7 @@ impl TolRow {
             _ => return None,
         };
         let known = [
-            "param", "params", "pm", "lo", "hi", "dist", "relative", "scale", "label",
+            "param", "params", "pm", "lo", "hi", "dist", "relative", "scale", "label", "zernike",
         ];
         if o.keys().any(|k| !known.contains(&k.as_str())) {
             return None;
@@ -120,8 +123,26 @@ impl TolRow {
             },
             scale,
             label: s("label")?,
+            zernike: o.get("zernike").cloned(),
         })
     }
+}
+
+/// パラメータの欄の説明。不規則性の形を Zernike の項で書いた行は、その項も
+fn param_tip(t: &TolRow) -> String {
+    let what = if names(&t.param).len() > 1 {
+        tr("Parameters (comma-separated) get the same error").to_string()
+    } else {
+        pp::param_desc(&t.param)
+    };
+    let Some(z) = &t.zernike else {
+        return what;
+    };
+    let order = match z["order"].as_str() {
+        Some("fringe") => "Zernike Fringe",
+        _ => "Zernike Standard",
+    };
+    format!("{what} · {order} {}–{}", z["from"], z["to"])
 }
 
 /// 個別の公差の表
@@ -160,11 +181,7 @@ impl Sheet for TolSheet<'_> {
             0 => {
                 let c = Cell::list(t.param.clone(), self.names.clone(), true)
                     .hint("3.t")
-                    .tip(if names(&t.param).len() > 1 {
-                        tr("Parameters (comma-separated) get the same error").to_string()
-                    } else {
-                        pp::param_desc(&t.param)
-                    });
+                    .tip(param_tip(t));
                 pp::flagged(c, self.sys, At::Param, &t.param)
             }
             1 => Cell::num(t.pm.clone()).tip(tr("± (or Min and Max)")),

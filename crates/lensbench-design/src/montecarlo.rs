@@ -82,12 +82,12 @@ pub enum Dist {
         normal: Option<f64>,
     },
     /// 前の公差の向きの角度 [deg]（0〜360 の一様。モンテカルロの試行だけで引き、感度には出さない）。パラメータが無ければ前の
-    /// 公差（パラメータ 2 つ）を、大きさ |ずれ|・向き（cos, sin）の組で与える（OpticStudio の TSDR・TEDR の向き）。
-    /// パラメータがあれば、その値を角度だけ変える（TIRR の非点収差の向き）。.zmx の公差の表から作る
+    /// 公差を、パラメータ 2 つなら大きさ |ずれ|・向き（cos, sin）の組で（OpticStudio の TSDR・TEDR の向き）、面の不規則性なら
+    /// その角度だけ回した形で与える。パラメータがあれば、その値を角度だけ変える
     DirAngle,
     /// 前の公差（パラメータ n 個）の向きの成分（−1〜1 の一様。直前の公差の後に n 個並べる。モンテカルロの試行だけで引き、
-    /// 感度には出さない）。試行では n 個のパラメータを、成分を大きさ 1 にした向きに、大きさ max(|lo|, |hi|)·√n
-    /// （各パラメータが範囲の端のときの √Σ²）で与える（OpticStudio の TEZI。RMS がいつも上限）。.zmx の公差の表から作る
+    /// 感度には出さない）。試行では n 個のパラメータを、成分を大きさ 1 にした向きに、大きさ max(|lo|, |hi|)·√Σscale²
+    /// （各パラメータが範囲の端のときの √Σ²）で与える（OpticStudio の TEZI。RMS がいつも上限）
     DirComp,
 }
 
@@ -187,6 +187,8 @@ pub struct Tol {
     /// ガラスの nd・vd のずれ（params は面の [dn] で、確かめと表示の面の番号だけに使う。ずれは面の dnd・dvd に足す。
     /// scale・relative は使わない）
     pub glass: Option<GlassShift>,
+    /// 面の不規則性（params は面の誤差にそのまま足す項、値は µm。scale が形）
+    pub irregular: bool,
 }
 
 impl Tol {
@@ -201,6 +203,7 @@ impl Tol {
             dist: Dist::Uniform,
             scale: Vec::new(),
             glass: None,
+            irregular: false,
         }
     }
 
@@ -362,7 +365,12 @@ impl McSpec {
                 let ok = p.is_some_and(|j| {
                     let (angle, n) = aux_after(&self.tols, j);
                     let np = self.tols[j].params.len();
-                    i <= j + n && if angle { np == 2 } else { n == np }
+                    i <= j + n
+                        && if angle {
+                            np == 2 || self.tols[j].irregular
+                        } else {
+                            n == np
+                        }
                 });
                 if !ok {
                     invalid!(
@@ -694,7 +702,7 @@ impl McSpec {
         // 向きを角度で引く公差（TSDR・TEDR）の大きさは 0 を中心に ±max(|lo|, |hi|) の範囲の分布（向きが一様なので符号は
         // 効かない。OpticStudio のモンテカルロと同じく 0 寄りに多い）
         for (k, t) in self.tols.iter().enumerate() {
-            if !t.is_aux() && aux_after(&self.tols, k).0 {
+            if !t.is_aux() && !t.irregular && aux_after(&self.tols, k).0 {
                 let m = t.lo.abs().max(t.hi.abs());
                 dists[k] = Tol {
                     lo: -m,
@@ -813,12 +821,17 @@ fn direction(spec: &McSpec, i: usize, deltas: &[f64]) -> Option<Vec<f64>> {
     }
     let d = deltas[i];
     if angle {
+        if t.irregular {
+            let shape = crate::irregularity::turned(t, a[0]);
+            return Some(shape.into_iter().map(|x| x * d).collect());
+        }
         let th = a[0].to_radians();
         return Some(vec![d * th.cos(), d * th.sin()]);
     }
     let norm = a.iter().map(|x| x * x).sum::<f64>().sqrt();
     // 大きさは各パラメータが範囲の端 max(|lo|, |hi|) のときの √Σ²（TEZI の RMS の上限）
-    let m = t.lo.abs().max(t.hi.abs()) * (n as f64).sqrt();
+    let size = (0..n).map(|k| t.scale_of(k).powi(2)).sum::<f64>().sqrt();
+    let m = t.lo.abs().max(t.hi.abs()) * size;
     Some(a.iter().map(|x| m * x / norm).collect())
 }
 
@@ -1206,6 +1219,7 @@ pub fn simple(
                 dist,
                 scale,
                 glass: None,
+                irregular: false,
             });
         }
     };

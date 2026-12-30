@@ -201,14 +201,14 @@ pub(crate) fn menu(ui: &mut Ui, sys: &Sys, set: Set) -> Option<String> {
             });
         });
     }
-    if matches!(set, Set::Any) {
+    if matches!(set, Set::Any | Set::Tol) {
         lensbench_gui_kit::widgets::menu::menu_button(ui, tr("object position"), |ui| {
             for n in ["objx", "objy"] {
                 pick(ui, n, format!("{n}  {}", param_desc(n)));
             }
         });
     }
-    if matches!(set, Set::Any) && sys.waves > 0 {
+    if matches!(set, Set::Any | Set::Tol) && sys.waves > 0 {
         lensbench_gui_kit::widgets::menu::menu_button(ui, tr("Wavelengths"), |ui| {
             for i in 1..=sys.waves {
                 let n = format!("wave{i}");

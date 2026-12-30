@@ -68,6 +68,8 @@ pub struct TolRow {
     pub scale: String,
     /// 結果での名前（空はパラメータの名前）
     pub label: String,
+    /// 面の不規則性の形（Zernike の項）。欄は無く、読んだまま残す
+    pub zernike: Option<Value>,
 }
 
 /// 公差の設定（Web 版の別の窓との写しは serde で）

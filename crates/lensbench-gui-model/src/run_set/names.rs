@@ -137,8 +137,10 @@ pub fn auto_lenses(units: &[crate::lens_data::Unit]) -> Vec<AutoLens> {
 pub enum Set<'a> {
     /// 最適化・ズームの変数（組合せの系なら面の t・r・k と形の係数だけ）
     Var { combo: bool },
-    /// 公差・系のパネル（物体の位置・波長も）
+    /// 系のパネル（物体の位置・波長も）
     Any,
+    /// 公差（系のパネルの名前と、面の不規則性）
+    Tol,
     /// 入れ替えの変数: 組合せの間隔 (id, 説明) の `id.t` と玉・群
     Swap { gaps: &'a [(String, String)] },
 }
@@ -214,6 +216,7 @@ pub fn param_desc(name: &str) -> String {
         "tz" => tr("Tilt Z").into(),
         "dn" => tr("index offset").into(),
         "disp" => tr("dispersion change").into(),
+        "irr" => tr("Irregularity (µm)").into(),
         "semi" => tr("Semi-diameter").into(),
         "ignore" => tr("Ignore this surface").into(),
         "apmax" => tr("Aperture maximum radius").into(),
@@ -310,6 +313,7 @@ fn surf_ok(sys: &Sys, j: usize, k: &str) -> bool {
         "t" => j + 1 < sys.surfs.len(),
         "dn" | "disp" => !mirror && !cb,
         "nd" | "vd" | "dpgf" => sys.models.contains(&j),
+        "irr" => j > 0 && j + 1 < sys.surfs.len() && t.is_some_and(SurfType::takes_figure_error),
         _ => true,
     }
 }
@@ -324,14 +328,17 @@ pub fn surf_kinds(sys: &Sys, j: usize, set: Set) -> Vec<String> {
         Set::Var { .. } => strs(&[
             "r", "c", "t", "k", "dx", "dy", "tx", "ty", "tz", "nd", "vd", "dpgf",
         ]),
-        Set::Any if cb => strs(&["t", "dx", "dy", "tx", "ty", "tz"]),
-        Set::Any => strs(&[
+        Set::Any | Set::Tol if cb => strs(&["t", "dx", "dy", "tx", "ty", "tz"]),
+        Set::Any | Set::Tol => strs(&[
             "r", "c", "t", "k", "dx", "dy", "tx", "ty", "tz", "dn", "disp", "nd", "vd", "dpgf",
         ]),
         Set::Swap { .. } => return Vec::new(),
     };
     if !cb {
         v.extend(coef_kinds(typ, sys.terms.get(j).copied().unwrap_or(0)));
+    }
+    if matches!(set, Set::Tol) {
+        v.push("irr".into());
     }
     v.retain(|k| surf_ok(sys, j, k));
     v
@@ -340,7 +347,7 @@ pub fn surf_kinds(sys: &Sys, j: usize, set: Set) -> Vec<String> {
 /// 玉・群で候補にする種類
 pub fn unit_kinds(set: Set) -> &'static [&'static str] {
     match set {
-        Set::Any => &["shift", "dx", "dy", "tx", "ty", "tz", "dn", "disp"],
+        Set::Any | Set::Tol => &["shift", "dx", "dy", "tx", "ty", "tz", "dn", "disp"],
         Set::Var { combo: true } => &[],
         Set::Var { .. } | Set::Swap { .. } => &["shift", "dx", "dy", "tx", "ty", "tz"],
     }
@@ -431,7 +438,7 @@ pub fn names(sys: &Sys, set: Set) -> Vec<(String, String)> {
             v.push(format!("{u}.{k}"));
         }
     }
-    if matches!(set, Set::Any) {
+    if matches!(set, Set::Any | Set::Tol) {
         v.push("objx".into());
         v.push("objy".into());
         v.extend((1..=sys.waves).map(|i| format!("wave{i}")));

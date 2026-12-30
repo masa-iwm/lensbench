@@ -400,7 +400,7 @@ pub(super) fn typical(k: Kind) -> f64 {
         Kind::Radius | Kind::RadiusX => 10.0,
         Kind::Conic | Kind::ConicX => 1.0,
         Kind::Asph(i) => 1e-3 / lensbench_core::jet::powi(10f64, 2 * i as i32 + 2),
-        Kind::Zern(_) | Kind::Xy(_) => 1e-3,
+        Kind::Zern(_) | Kind::ErrTerm(_) | Kind::Xy(_) => 1e-3,
         Kind::ErrSize => 1e-2,
         Kind::Dn => 1e-3,
         Kind::Disp => 1e-2,

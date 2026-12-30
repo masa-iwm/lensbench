@@ -3,7 +3,7 @@
 use lensbench_core::surface::SurfType;
 use lensbench_core::System;
 use lensbench_formats::zmx::tol::TolData;
-use serde_json::json;
+use serde_json::{json, Value};
 
 use lensbench_design::tol_zmx::*;
 use lensbench_formats::zmx::tol::tolerance_data_text;
@@ -148,6 +148,7 @@ fn fringes_use_the_test_wavelength() {
         "TOL TFRN 1 0 -1 1 0 0 0 0 0",
         "TOL TEXI 2 9 -1 1 4 0 0 0 0",
         "TOL TEZI 2 15 -1e-5 1e-5 4 0 0 0 0",
+        "TOL TIRR 2 0 -2 2 0 0 0 0 0",
     ];
     let (mut s, d) = sys_and(&rows, "MM");
     s.edit(|rx| {
@@ -160,20 +161,28 @@ fn fringes_use_the_test_wavelength() {
     .unwrap();
     let mut cfg = vec![s];
     let z = tols_from_zmx(&d, &mut cfg);
-    // TEXI は面 2 を Fringe に、TEZI は同じ面を Standard の Zernike にできないので注意
-    assert_eq!(z.notes.len(), 1, "{:?}", z.notes);
-    assert!(z.notes[0].contains("TEZI"), "{:?}", z.notes);
+    assert!(z.notes.is_empty(), "{:?}", z.notes);
     let hi = |k: usize| z.tols[k]["hi"].as_f64().unwrap();
     assert!((hi(0) - 0.55e-3 / 25.0).abs() < 1e-15);
     assert!((hi(1) - (0.01f64 / 10.0).atan().to_degrees()).abs() < 1e-12);
     assert_eq!(z.tols[1]["param"], json!("1.tx"));
     assert!((hi(2) - 0.6328e-3 / 25.0).abs() < 1e-15);
-    assert_eq!(z.tols[3]["params"].as_array().unwrap().len(), 6);
-    assert!((hi(3) - 0.6328e-3 / 2.0 / 6f64.sqrt()).abs() < 1e-15);
-    let d2 = &cfg[0].surfaces[2];
-    assert_eq!(d2.typ(), SurfType::ZernikeFringe);
-    assert_eq!(d2.zern().unwrap().norm, 5.0);
-    assert!(!d2.semi_auto);
+    // 不規則性は面の誤差（µm）。同じ面に種類の違う 2 つを付けられ、面の種類は変わらない
+    for (k, hi_um, zernike) in [
+        (
+            3,
+            0.6328 / 2.0,
+            json!({"order": "fringe", "from": 4, "to": 9}),
+        ),
+        (4, 1e-2, json!({"order": "standard", "from": 4, "to": 15})),
+        (5, 0.6328, Value::Null),
+    ] {
+        assert_eq!(z.tols[k]["param"], json!("2.irr"));
+        assert!((hi(k) - hi_um).abs() < 1e-12, "{k}: {}", hi(k));
+        assert_eq!(z.tols[k]["zernike"], zernike);
+    }
+    assert_eq!(z.tols.len(), 6);
+    assert_eq!(cfg[0].surfaces[2].typ(), SurfType::Standard);
 }
 
 /// 転がり: 面 Int3 の曲率中心のまわりの玉（X は y 軸まわりを逆の符号）、TRL* は TIR を角度に。TMCO は表の行が要る

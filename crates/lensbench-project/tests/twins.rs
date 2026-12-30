@@ -384,7 +384,13 @@ fn a_figure_error_follows_every_pass() {
         ))
     };
     let scale = |v: f64| face(&format!(r#""scale": {v}, "angle": 20"#));
+    let added = |v: f64| {
+        face(&format!(
+            r#""scale": 1, "added": {{"fringe": false, "norm": 8, "extrapolate": true, "coef": [0, {v}]}}"#
+        ))
+    };
     let edits = [
+        ("errz2", 4e-3, added(1e-3), added(4e-3)),
         ("errsize", 3.0, size(1.0, 20.0), size(3.0, 20.0)),
         ("errscale", -2.0, scale(1.0), scale(-2.0)),
         ("errangle", -70.0, size(1.0, 20.0), size(1.0, -70.0)),
@@ -395,9 +401,9 @@ fn a_figure_error_follows_every_pass() {
             let s = rebuilt(c, F0, from);
             let passes = s.surfaces.iter().filter(|d| d.figure().is_some()).count();
             assert!(passes >= 2, "{}", c.name);
-            let moved = s
-                .with_params(&[(Param::new(j, Kind::parse(kind).unwrap()), *v)])
-                .unwrap();
+            // 係数は、曲率と同じく系の中の光の向きの符号
+            let p = Param::new(j, Kind::parse(kind).unwrap());
+            let moved = s.with_params(&[(p, *v * s.light_sign(p))]).unwrap();
             same_rays(&format!("{}: {kind}", c.name), &moved, &rebuilt(c, F0, to));
         }
     }

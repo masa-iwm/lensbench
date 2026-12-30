@@ -1100,9 +1100,9 @@ fn flow_pop_beam_zernike() {
 /// 継ぎ目の厚み 0 には足さない
 #[test]
 fn flow_tolerance_for_all_surfaces() {
-    for (file, gaps) in [
-        ("P4_double_pass", None),
-        ("P5_triplet_blocks", Some(["2.t", "6.t"])),
+    for (file, gaps, count) in [
+        ("P4_double_pass", None, 3),
+        ("P5_triplet_blocks", Some(["2.t", "6.t"]), 6),
     ] {
         let mut d = Drive::quiet(file, open(&format!("examples/projects/{file}.json")));
         d.menu(&["Run", "Tolerance"]);
@@ -1111,6 +1111,7 @@ fn flow_tolerance_for_all_surfaces() {
             "Thickness and",
             "Surface decenter",
             "Surface tilt",
+            "Surface irregularity",
         ] {
             d.press("Add for all surfaces");
             d.press_where(k, move |l| l.starts_with(k) && l.ends_with("tolerances)"));
@@ -1128,6 +1129,17 @@ fn flow_tolerance_for_all_surfaces() {
             let has = names.contains(&format!("{j}.t"));
             assert!(!(joint && has), "{file}: {j}.t is a joint: {names:?}");
         }
+        // 不規則性は、光を曲げる面の行きの面だけ（戻りの面には行きの面の形がそのまま入る）
+        let irr = |j: usize| names.contains(&format!("{j}.irr"));
+        for (j, r) in rows.iter().enumerate() {
+            let back = r.name.as_deref().is_some_and(|n| n.ends_with(":back"));
+            assert!(
+                !irr(j) || !(back || r.is_cb()),
+                "{file}: {j}.irr: {names:?}"
+            );
+        }
+        let faces = (0..rows.len()).filter(|&j| irr(j)).count();
+        assert_eq!(faces, count, "{file}: {names:?}");
         for g in gaps.iter().flatten() {
             assert!(names.iter().any(|n| n == g), "{file}: no {g} in {names:?}");
         }

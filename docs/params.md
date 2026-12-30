@@ -30,6 +30,7 @@
 | `errsize` | 面の誤差（面の `figure_error`、[プロジェクトファイル](project-file.md)）の大きさ `size` の `value`（単位も `size` のもの）。`size` のある誤差だけ | ○ | | |
 | `errscale` | 面の誤差の倍率 `scale`。`size` の無い誤差だけ | ○ | | |
 | `errangle` | 面の誤差の角度 [deg] | ○ | | |
+| `errz1`〜`errz231` | 面の誤差にそのまま足す項（`added`、Standard の順）の係数 [mm]。`added` のある誤差だけ | ○ | | |
 | `erron` | 面の誤差を効かせるか（0・1）。.zmx には書けない | | ○ | |
 | `t`（`thick`） | 次の面までの厚み（面 0 は物体距離） | ○ | `THIC` | ○ |
 | `dx` `dy` `tx` `ty` `tz` | 座標ブレークならその値、ほかの面は面の前のチルト偏心（チルトは度） | ○ | 座標ブレークは `PRAM` | `p1`〜・`before0`〜 で |

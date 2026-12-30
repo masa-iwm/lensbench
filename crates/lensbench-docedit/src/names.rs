@@ -85,6 +85,7 @@ pub fn field_label(field: &str, idx: Option<usize>) -> String {
         ("err_size", _) => tr("size of the figure error").into(),
         ("err_scale", _) => tr("scale of the figure error").into(),
         ("err_angle", _) => tr("angle of the figure error").into(),
+        ("err_added", _) => tr("added terms of the figure error").into(),
         ("bic_free", _) => tr("X section of its own").into(),
         ("bic_cx", _) => tr("X curvature").into(),
         ("bic_kx", _) => tr("X conic").into(),

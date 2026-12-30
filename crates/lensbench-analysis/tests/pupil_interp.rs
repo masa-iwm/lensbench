@@ -103,6 +103,7 @@ fn measured_figure_errors_are_not_interpolated() {
         s.edit_raw(|rx| {
             rx.surfaces[1].figure_error = Some(Arc::new(FigureError::new(Data {
                 zern: zern.map(Arc::new),
+                added: None,
                 grid: grid.map(|g| ErrorGrid {
                     data: Arc::new(g),
                     file: String::new(),

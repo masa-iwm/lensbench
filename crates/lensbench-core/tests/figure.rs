@@ -38,6 +38,7 @@ fn data(zern: Option<Arc<ZernSag>>, grid: Option<Arc<GridSag>>) -> Data {
             data,
             file: String::new(),
         }),
+        added: None,
         size: None,
         scale: 1.0,
         angle: 0.0,
@@ -133,12 +134,54 @@ fn a_figured_surface_is_the_same_as_the_freeform_one() {
         same_rays(&want, &got, 1e-11);
         assert!((trace(&want).rays[3].opl - trace(&fixed).rays[3].opl).abs() > 1e-6);
     }
+    // そのまま足す項は、ほかの項の倍率・角度によらない
+    let (a, b) = ([(5, 3e-4), (8, 1e-4)], [(6, -2e-4), (11, 3e-4)]);
+    let want = with(&fixed, |d| {
+        d.set_type(SurfType::ZernikeStd);
+        *d.zern_mut().unwrap() = Some(terms(false, 7.0, &[a, b].concat()));
+    });
+    let half: Vec<_> = a.iter().map(|(i, v)| (*i, 0.5 * v)).collect();
+    // z5（sin 2θ）・z8（cos θ）を 180° 回したものは、z5 が同じで z8 の符号が逆
+    let half = [half[0], (8, -half[1].1)];
+    let mut e = data(Some(terms(false, 7.0, &half)), None);
+    (e.scale, e.angle) = (2.0, 180.0);
+    e.added = Some(terms(false, 7.0, &b));
+    let got = with(&fixed, |d| d.figure_error = error(e));
+    same_rays(&want, &got, 1e-11);
     let want = with(&fixed, |d| {
         d.set_type(SurfType::GridSag);
         *d.grid_mut().unwrap() = Some(wavy());
     });
     let got = with(&fixed, |d| d.figure_error = error(data(None, Some(wavy()))));
     same_rays(&want, &got, 1e-11);
+}
+
+/// 別の円の項に書き直しても（[`FigureError::with_added`]）同じ形。ほかの中身はそのまま
+#[test]
+fn added_terms_are_rewritten_on_another_circle() {
+    let mut old = ZernSag::new(true, 6.0, vec![1e-4, 2e-4, 0.0, 3e-4, 0.0, 1e-4], true);
+    old.coef.resize(37, 0.0);
+    old.coef[36] = 5e-5;
+    old.rebuild();
+    (old.dx, old.dy) = (0.5, -0.3);
+    let mut d = data(Some(terms(true, 5.0, &[(7, 1e-3)])), None);
+    d.scale = 0.3;
+    d.added = Some(Arc::new(old));
+    let e = FigureError::new(d).unwrap();
+    let f = FigureError::with_added(Some(&e), [-0.4, 0.8], 7.5).unwrap();
+    let z = f.added().unwrap();
+    assert_eq!((z.fringe, z.norm, z.dx, z.dy), (false, 7.5, -0.4, 0.8));
+    for (x, y) in [(0.0, 0.0), (3.0, -2.0), (-4.0, 4.0), (6.0, 1.0)] {
+        let (a, b) = (e.eval(x, y), f.eval(x, y));
+        for (a, b) in [(a.0, b.0), (a.1, b.1), (a.2, b.2)] {
+            assert!((a - b).abs() < 1e-13, "{a} {b}");
+        }
+    }
+    // 円が同じならそのまま。誤差が無ければ 0 の項だけ
+    let again = FigureError::with_added(Some(&f), [-0.4, 0.8], 7.5).unwrap();
+    assert_eq!(again, f);
+    let zero = FigureError::with_added(None, [0.0; 2], 3.0).unwrap();
+    assert_eq!(zero.eval(1.0, 2.0), (0.0, 0.0, 0.0));
 }
 
 /// 瞳・像面が動かないように、ソルブと自動の半直径を外した系
@@ -349,10 +392,12 @@ fn errors_turn_and_flip_with_the_surface() {
         )),
         Some(wavy()),
     );
+    let added = terms(false, 7.0, &[(2, 2e-3), (5, 1e-3), (9, 1e-3)]);
     let plain = FigureError::new(e.clone()).unwrap();
     e.angle = 90.0;
     let turned = FigureError::new(e.clone()).unwrap();
     e.angle = 25.0;
+    e.added = Some(added);
     e.scale = 1.7;
     let mut d = Surface {
         c: 0.02,
