@@ -38,6 +38,9 @@ pub struct LayoutReq {
     /// 今の位置の代わりに当てる動きと絞りの位置（この図だけ。`motion_at` の `at` と同じ）
     #[serde(default)]
     pub at: Option<Vec<lensbench_project::motions::MotionPos>>,
+    /// 途中の面での評価の像面を描く（解析の `image_at` と同じ）。置けなければ描かずに `notes` に書く
+    #[serde(default)]
+    pub image_at: Option<lensbench_core::system::ImageAt>,
 }
 
 /// `layout_export` の params: 書き出すファイル（形式は拡張子）と、`layout` と同じ欄と書き出しの細かさ
@@ -160,6 +163,13 @@ impl LayoutReq {
             at: match &p["at"] {
                 Value::Null => None,
                 _ => Some(request::positions(p)?),
+            },
+            image_at: match &p["image_at"] {
+                Value::Null => None,
+                v => Some(
+                    serde_json::from_value(v.clone())
+                        .map_err(|e| RpcErr::params(format!("image_at: {e}")))?,
+                ),
             },
         })
     }
@@ -521,6 +531,12 @@ pub(super) fn layout_scene(
         let mut notes = Vec::new();
         let mut opt = r.scene_opts(s)?;
         opt.sensor = crate::layout::sensor(det, &spec.lens_catalog, &mut notes);
+        if let Some(at) = &r.image_at {
+            match s.image_plane(at) {
+                Ok(e) => opt.eval = Some(e),
+                Err(e) => notes.push(format!("evaluation plane: {e}")),
+            }
+        }
         return Ok((lensbench_export::scene::build(s, &opt)?, notes));
     }
     let (systems, notes) = overlaid_faces(spec, &sel, loaded)?;
@@ -541,6 +557,8 @@ pub(super) fn layout_scene(
         // 視野・波長の数は構成ごとに違いうるので、選びも構成ごとに
         let mut opt = r.scene_opts(sy)?;
         opt.far = far;
+        // 指した面の無い構成には描かない
+        opt.eval = r.image_at.as_ref().and_then(|at| sy.image_plane(at).ok());
         let mut sc = scene::build(sy, &opt).map_err(|x| RpcErr::app(format!("{name}: {x}")))?;
         if let Some(f) = to {
             sc.place(f);
@@ -702,6 +720,7 @@ fn scene_json(s: &System, sc: &lensbench_export::scene::Scene, plane: Plane) -> 
                     scene::PlateKind::Object => "object",
                     scene::PlateKind::Paraxial => "paraxial",
                     scene::PlateKind::Sensor => "sensor",
+                    scene::PlateKind::Evaluation => "evaluation",
                 },
                 "surface": face_no(pl.face.surf),
                 "pts": pl.section(xz, n).into_iter().map(pr).collect::<Vec<_>>(),

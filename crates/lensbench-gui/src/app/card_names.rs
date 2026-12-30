@@ -3,7 +3,9 @@
 //! 名前の付け替えの段も実行の設定とは別に持つ
 
 use super::*;
-use lensbench_gui_model::run_set::card_refs::{flip_report, report, report_rows, Args};
+use lensbench_gui_model::run_set::card_refs::{
+    conds, flip_conds, flip_report, report, report_rows, Args,
+};
 use lensbench_gui_model::run_set::flip::Flip;
 use lensbench_gui_model::run_set::follow::{has_refs, Followed};
 use lensbench_gui_model::run_set::refs::{At, Refs, Visit};
@@ -19,6 +21,9 @@ pub(super) fn args(cmd: &str) -> Args {
 
 /// 解析の設定 cfg の、系を指す所を見る（欄と、追加の引数の JSON）
 fn visit(cfg: &mut AnaCfg, f: &mut Visit<'_>) {
+    if let Some(p) = &mut cfg.pin {
+        conds(p, f);
+    }
     let to = args(&cfg.cmd);
     if to.is_empty() {
         return;
@@ -72,6 +77,7 @@ struct CardRefs<'a> {
 
 impl Refs for CardRefs<'_> {
     fn each(&mut self, f: &mut Visit<'_>) {
+        conds(self.band, f);
         for c in &mut self.cards {
             visit(c, f);
         }
@@ -96,8 +102,9 @@ impl Refs for CardRefs<'_> {
     }
 
     fn flip(&mut self, t: &Flip<'_>) -> bool {
-        let mut done = false;
+        let mut done = flip_conds(self.band, t);
         for c in &mut self.cards {
+            done |= c.pin.as_mut().is_some_and(|p| flip_conds(p, t));
             let to = args(&c.cmd);
             for (k, s) in &mut c.args {
                 done |= to.flip_text(k, s, t);

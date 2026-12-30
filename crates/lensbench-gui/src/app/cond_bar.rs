@@ -1,20 +1,21 @@
-//! 条件の帯（文書のタブの行の右）: 状態か光束・BS の経路・視野・波長。視野・波長は文書に 1 つ持ち、留めていない解析のパネルが従う（[`lensbench_docedit::conditions`]）。
-//! パネルは「留める」と自分の視野・波長を持つ。状態と光束は文書の見え方（`gui.view` の
+//! 条件の帯（文書のタブの行の右）: 状態か光束・BS の経路・視野・波長・像面を置く所。視野・波長・像面を置く所は文書に 1 つ持ち、留めていない解析のパネルが従う（[`lensbench_docedit::conditions`]）。
+//! パネルは「留める」と自分の値を持つ。状態と光束は文書の見え方（`gui.view` の
 //! `state`・`beam`）のまま全体で 1 つ（計算する系そのものが変わるので、パネルごとには留めない）
 
 use super::*;
-use lensbench_docedit::conditions::effective;
+use lensbench_docedit::conditions::{effective, Takes};
+use lensbench_gui_base::i18n::n_;
 use lensbench_gui_model::overlay::Kind as OverlayKind;
 
 impl Core {
     /// 解析のパネルが計算に使う視野・波長（留めた値か帯の値。系の外の番号は全部に戻す）
     pub(super) fn ana_conds(&self, cfg: &AnaCfg) -> Conds {
-        self.fit(effective(self.d.ses.conds, cfg.pin))
+        self.fit(&effective(&self.d.ses.conds, cfg.pin.as_ref()))
     }
 
     /// 系の視野・波長の数に収めた値（系の外の番号は全部）。選びの表示も計算と同じこの値にする
-    pub(super) fn fit(&self, c: Conds) -> Conds {
-        c.within(self.n_fields(), self.waves_um().len())
+    pub(super) fn fit(&self, c: &Conds) -> Conds {
+        c.clone().within(self.n_fields(), self.waves_um().len())
     }
 
     /// 視野・波長の 2 つの選び（帯と、留めたパネル）。変えたら true
@@ -22,7 +23,7 @@ impl Core {
         let nf = self.n_fields();
         let waves = self.waves_um();
         let fields = self.field_labels();
-        let before = *c;
+        let before = (c.field, c.wave);
         let fname = |i: usize| match fields.get(i - 1) {
             Some(f) => trf("Field {} {}", &[&i, f]),
             None => trf("Field {}", &[&i]),
@@ -63,18 +64,31 @@ impl Core {
             })
             .response
             .accessible_name(tr("Wavelength"));
-        *c != before
+        (c.field, c.wave) != before
     }
 
-    /// 📌: 解析の視野・波長を留める・外す。変えたら true
+    /// 解析 takes が受ける条件の選び（視野・波長、像面を置く所）。変えたら true
+    fn cond_picks(
+        &self,
+        ui: &mut Ui,
+        salt: (&'static str, u64),
+        takes: Takes,
+        c: &mut Conds,
+    ) -> bool {
+        let mut changed = takes.sel && self.cond_combos(ui, salt, c);
+        if takes.image {
+            changed |= self.image_chip(ui, salt, &mut c.image);
+        }
+        changed
+    }
+
+    /// 📌: 解析の条件を留める・外す。変えたら true
     pub(super) fn pin_button(&self, ui: &mut Ui, cfg: &mut AnaCfg) -> bool {
         let pinned = cfg.pin.is_some();
         let r = ui
             .selectable_label(pinned, "📌")
-            .on_hover_text(tr(
-                "Pin: keep this analysis's own field and wavelength instead of following the conditions bar",
-            ))
-            .accessible_name(tr("Pin the field and wavelength"));
+            .on_hover_text(tr(PIN_TIP))
+            .accessible_name(pin_label(layout::takes(&cfg.cmd)));
         if r.clicked() {
             self.toggle_pin(cfg);
         }
@@ -85,26 +99,27 @@ impl Core {
     pub(super) fn toggle_pin(&self, cfg: &mut AnaCfg) {
         cfg.pin = match cfg.pin {
             Some(_) => None,
-            None => Some(self.ana_conds(cfg)),
+            None => Some(self.ana_conds(cfg).only(layout::takes(&cfg.cmd))),
         };
     }
 
     /// 解析の視野・波長: 📌 と、留めていれば選び、いなければ帯の値を薄く。変えたら true
     pub(super) fn pin_ui(&mut self, ui: &mut Ui, id: u64, cfg: &mut AnaCfg) -> bool {
+        let takes = layout::takes(&cfg.cmd);
         let mut changed = self.pin_button(ui, cfg);
         match cfg.pin.as_mut() {
             Some(c) => {
-                let mut v = self.fit(*c);
-                if self.cond_combos(ui, ("pin", id), &mut v) {
+                let mut v = self.fit(c);
+                if self.cond_picks(ui, ("pin", id), takes, &mut v) {
                     *c = v;
                     changed = true;
                 }
             }
             // 別の窓では、帯がその窓に無いのでここで変えられる
-            None if self.in_window => self.conds_chip(ui, id),
+            None if self.in_window => self.conds_chip(ui, id, takes),
             None => {
                 let c = self.ana_conds(cfg);
-                ui.weak(lensbench_gui_model::ext::cond_text(c));
+                ui.weak(lensbench_gui_model::ext::cond_text(&c, takes));
             }
         }
         changed
@@ -139,10 +154,10 @@ impl Core {
         !p.states.is_empty() || !p.beams.is_empty() || self.d.doc.view().has_bs()
     }
 
-    /// 帯の視野・波長の選び（別の窓の札。変えるのは帯の値で、当てるのは操作の列から）
-    pub(super) fn conds_chip(&mut self, ui: &mut Ui, id: u64) {
-        let mut c = self.fit(self.d.ses.conds);
-        if self.cond_combos(ui, ("window-conds", id), &mut c) {
+    /// 帯の条件の選び（別の窓の札。解析 takes が受ける物だけ。変えるのは帯の値で、当てるのは操作の列から）
+    pub(super) fn conds_chip(&mut self, ui: &mut Ui, id: u64, takes: Takes) {
+        let mut c = self.fit(&self.d.ses.conds);
+        if self.cond_picks(ui, ("window-conds", id), takes, &mut c) {
             self.msgs.push(Msg::Conds(c));
         }
     }
@@ -157,7 +172,7 @@ impl Core {
         }
         self.state_chip(ui, "window_state");
         if fields {
-            self.conds_chip(ui, 0);
+            self.conds_chip(ui, 0, ALL);
         }
         self.window_positions(ui);
     }
@@ -220,7 +235,7 @@ impl App {
             return 0.0;
         }
         let motion = if self.c.has_motions() { 60.0 } else { 0.0 };
-        let n = 3 + usize::from(self.c.d.doc.view().has_bs());
+        let n = 4 + usize::from(self.c.d.doc.view().has_bs());
         lensbench_gui_kit::widgets::combos_width(ui, n, 90.0 + 50.0 + motion)
     }
 
@@ -233,8 +248,8 @@ impl App {
             ui.separator();
             ui.weak(tr("Conditions"));
             self.c.state_chip(ui, "cond_state");
-            let mut c = self.c.fit(self.c.d.ses.conds);
-            if self.c.cond_combos(ui, ("cond_bar", 0), &mut c) {
+            let mut c = self.c.fit(&self.c.d.ses.conds);
+            if self.c.cond_picks(ui, ("cond_bar", 0), ALL, &mut c) {
                 self.set_conds(c);
             }
             if self.c.has_motions() {
@@ -260,17 +275,58 @@ impl App {
         });
     }
 
-    /// 帯の視野・波長を変え、帯に従う図と（留めていない）解析のパネルを作り直す
+    /// 帯の条件を変え、帯に従う図と、変えた条件を受ける（留めていない）解析のパネルを作り直す
     pub(super) fn set_conds(&mut self, c: Conds) {
         let before = self.c.layout_params();
-        self.c.d.ses.conds = c;
+        let was = std::mem::replace(&mut self.c.d.ses.conds, c);
         if self.c.d.loc.file.is_some() && self.c.layout_params() != before {
             self.c.request_layout();
         }
+        let now = self.c.d.ses.conds.clone();
         for (id, cfg) in self.analyses() {
-            if cfg.pin.is_none() && layout::takes_sel(&cfg.cmd) {
+            let takes = layout::takes(&cfg.cmd);
+            if cfg.pin.is_none() && was.clone().only(takes) != now.clone().only(takes) {
+                self.c.d.conds_after.insert(id);
+            }
+        }
+        self.run_conds();
+    }
+
+    /// 帯を変えて計算し直すパネルのうち、前の計算の返事が来ているものを、今の帯で計算する
+    pub(super) fn run_conds(&mut self) {
+        if self.c.d.conds_after.is_empty() {
+            return;
+        }
+        let asked = std::mem::take(&mut self.c.d.conds_after);
+        for (id, cfg) in self.analyses() {
+            if !asked.contains(&id) {
+                continue;
+            }
+            if self.c.d.results.get(&id).is_some_and(|r| r.inflight > 0) {
+                self.c.d.conds_after.insert(id);
+            } else {
                 self.c.run(id, &cfg);
             }
         }
+    }
+}
+
+/// 帯に出す条件（全部）
+const ALL: Takes = Takes {
+    sel: true,
+    image: true,
+};
+
+/// 留めるボタン・チェックの説明
+pub(super) const PIN_TIP: &str = n_(
+    "Pin: keep this analysis's own field, wavelength and image plane instead of following the conditions bar",
+);
+
+/// 留めるボタン・チェックの名前（解析 takes が受ける条件で）
+pub(super) fn pin_label(takes: Takes) -> &'static str {
+    match (takes.sel, takes.image) {
+        (true, true) => tr("Pin the field, wavelength and image plane"),
+        (false, true) => tr("Pin the image plane"),
+        _ => tr("Pin the field and wavelength"),
     }
 }

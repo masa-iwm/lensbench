@@ -45,7 +45,6 @@ pub(super) fn analysis_label(cmd: &str, name: &str) -> Option<&'static str> {
         ("wavefront" | "zernike" | "zernike-field" | "full-field-aberration", "n") => "Grid size",
         ("zernike" | "zernike-field" | "full-field-aberration", "vertex") => "Reference to vertex",
         ("zernike" | "zernike-field" | "full-field-aberration", "subaperture") => "Subaperture",
-        ("zernike" | "zernike-field" | "full-field-aberration", "surface") => "Surface",
         ("full-field-aberration", "term") => "Term",
         ("full-field-aberration", "display") => "Display",
         ("full-field-aberration", "half_x") => "Half width x",

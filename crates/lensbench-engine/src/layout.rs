@@ -144,6 +144,7 @@ impl RaySel {
             last: self.last,
             unfold: self.unfold,
             sensor: None,
+            eval: None,
             whole_rays: self.whole_rays,
         })
     }

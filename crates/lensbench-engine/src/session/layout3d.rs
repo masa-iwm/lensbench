@@ -10,8 +10,15 @@ use serde_json::{json, Value};
 mod bytes;
 
 /// 網の種類（[`Mesh3d::kind`]）
-const KINDS: [&str; 7] = [
-    "glass", "mirror", "mech", "image", "object", "paraxial", "sensor",
+const KINDS: [&str; 8] = [
+    "glass",
+    "mirror",
+    "mech",
+    "image",
+    "object",
+    "paraxial",
+    "sensor",
+    "evaluation",
 ];
 
 /// 3D のレイアウト図
@@ -29,7 +36,7 @@ pub struct Layout3d {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Mesh3d {
     pub name: String,
-    /// glass・mirror・mech・image・object・paraxial・sensor（`KINDS`）
+    /// glass・mirror・mech・image・object・paraxial・sensor・evaluation（`KINDS`）
     pub kind: &'static str,
     /// 立体は前と後ろの面、面は 2 つとも同じ面の番号、機構部品は [0, 0]
     pub surfaces: [usize; 2],
@@ -83,6 +90,7 @@ impl Layout3d {
                         scene::PlateKind::Object => "object",
                         scene::PlateKind::Paraxial => "paraxial",
                         scene::PlateKind::Sensor => "sensor",
+                        scene::PlateKind::Evaluation => "evaluation",
                     };
                     ([pl.face.surf, pl.face.surf], k)
                 };

@@ -72,6 +72,18 @@ mod tests {
         );
     }
 
+    /// 像面で決まる解析と視野の単位の設定の一覧は、計算の側の登録簿と同じ
+    #[test]
+    fn at_image_lists_match_the_registry() {
+        use lensbench_gui_base::analyses::{field_sizes, ANALYSES};
+        let reg = lensbench_engine::analyses();
+        for (cmd, _, _) in ANALYSES {
+            let Some(a) = reg.get(cmd) else { continue };
+            assert_eq!(ext::takes(cmd).image, a.at_image(), "{cmd}");
+            assert_eq!(field_sizes(cmd), a.field_sizes(), "{cmd}");
+        }
+    }
+
     /// specs_from: 欄の項目は引数で選んだプラグインの設定。無いプラグイン・空の引数（既定の無い解析）なら new の specs
     #[test]
     fn object_fields_from_the_chosen_plugin() {

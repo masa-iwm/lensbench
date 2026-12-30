@@ -24,7 +24,14 @@ fn sample() -> Layout3d {
         tris: vec![[0, 1, 2], [2, 1, 0]],
     };
     let kinds = [
-        "glass", "mirror", "mech", "image", "object", "paraxial", "sensor",
+        "glass",
+        "mirror",
+        "mech",
+        "image",
+        "object",
+        "paraxial",
+        "sensor",
+        "evaluation",
     ];
     Layout3d {
         meshes: kinds.map(mesh).to_vec(),

@@ -74,9 +74,9 @@ pub(crate) struct RaySet {
 }
 
 impl RaySet {
-    /// serve の layout の要求に足す。conds は条件の帯の視野・波長。描く系に無い番号は、計算の側で系ごとに落とす
+    /// serve の layout の要求に足す。conds は条件の帯の視野・波長と、像面を置く所。描く系に無い番号は、計算の側で系ごとに落とす
     /// （組み直す前や重ねる構成では、視野・波長の数が今の系と違う）
-    pub(crate) fn apply(&self, r: &mut LayoutReq, conds: Conds) {
+    pub(crate) fn apply(&self, r: &mut LayoutReq, conds: &Conds) {
         let pick = |own: &Option<Vec<usize>>, bar: usize| -> Option<Pick> {
             let bar = [bar];
             let v: Vec<usize> = (own.as_deref().unwrap_or(&bar).iter().copied())
@@ -94,6 +94,7 @@ impl RaySet {
         r.last = (self.last > 0 && self.last >= self.first).then_some(self.last);
         r.color = some(&self.color);
         r.mech_detail = self.mech_detail;
+        r.image_at = conds.image.clone();
     }
 
     /// 既定から変えた項目が無いか
@@ -519,7 +520,7 @@ mod tests {
     #[test]
     fn apply_default_adds_nothing() {
         let mut r = LayoutReq::default();
-        RaySet::default().apply(&mut r, Conds::default());
+        RaySet::default().apply(&mut r, &Conds::default());
         assert_eq!(r, LayoutReq::default());
         let e = ExportSet::default().req(LayoutReq::default(), "a.svg".into());
         assert_eq!(
@@ -531,19 +532,33 @@ mod tests {
     /// 視野・波長は既定では条件の帯の値、この図だけの番号を選べばそれ（空は全視野・主波長）
     #[test]
     fn fields_and_waves_follow_the_conditions() {
-        let bar = Conds { field: 2, wave: 3 };
+        let bar = Conds {
+            field: 2,
+            wave: 3,
+            image: None,
+        };
         let req = |s: &RaySet, c: Conds| {
             let mut q = LayoutReq::default();
-            s.apply(&mut q, c);
+            s.apply(&mut q, &c);
             (q.fields, q.waves)
         };
         let list = |i: usize| Some(Pick::Present(vec![i]));
         let mut s = RaySet::default();
-        assert_eq!(req(&s, bar), (list(2), list(3)));
-        assert_eq!(req(&s, Conds { field: 9, wave: 0 }), (list(9), None));
+        assert_eq!(req(&s, bar.clone()), (list(2), list(3)));
+        assert_eq!(
+            req(
+                &s,
+                Conds {
+                    field: 9,
+                    wave: 0,
+                    image: None
+                }
+            ),
+            (list(9), None)
+        );
         s.own_fields = Some(Vec::new());
         s.own_waves = Some(vec![1]);
-        assert_eq!(req(&s, bar), (None, list(1)));
+        assert_eq!(req(&s, bar.clone()), (None, list(1)));
     }
 
     #[test]
@@ -560,7 +575,7 @@ mod tests {
             ..Default::default()
         };
         let mut q = LayoutReq::default();
-        r.apply(&mut q, Conds::default());
+        r.apply(&mut q, &Conds::default());
         assert_eq!(
             q,
             LayoutReq {

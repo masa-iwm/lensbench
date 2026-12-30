@@ -628,7 +628,7 @@ impl Look {
                     Kind::Glass if selected => (style.accent, 0.85),
                     Kind::Glass => (style.glass, 0.5),
                     Kind::Mirror => (if selected { style.accent } else { style.mirror }, 0.9),
-                    Kind::Plate(k) if k == "sensor" => (style.sensor, 0.8),
+                    Kind::Plate(k) if k == "sensor" || k == "evaluation" => (style.sensor, 0.8),
                     Kind::Plate(_) => (style.plate, 0.35),
                     Kind::Mech if mech_selected => (style.accent, 0.7),
                     Kind::Mech => (style.mech, 0.45),

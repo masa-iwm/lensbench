@@ -190,6 +190,10 @@ const USES: &[(&str, &str)] = &[
     ("lensbench_core::system::FieldNorm", "型"),
     ("lensbench_core::system::FieldValues", "型"),
     ("lensbench_core::system::GlassTemplate", "型"),
+    ("lensbench_core::system::ImageAt", "型"),
+    ("lensbench_core::system::ImageOffset", "型"),
+    ("lensbench_core::system::NEARLY_COLLIMATED", "決まり"),
+    ("lensbench_core::system::SurfSel", "型"),
     ("lensbench_core::system::VigInterp", "型"),
     // 視野の角度の値と光の向きの読み替え（系は読まない）
     ("lensbench_core::system::angle_dir", "決まり"),

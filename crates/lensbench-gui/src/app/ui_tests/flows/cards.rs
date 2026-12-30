@@ -122,7 +122,7 @@ fn flow_board_card_settings() {
     assert!(!d.card(spot).live);
     d.press_near("More actions", "Spot");
     d.press_role(
-        "Pin the field and wavelength",
+        "Pin the field, wavelength and image plane",
         egui::accesskit::Role::CheckBox,
     );
     assert_eq!(d.card(spot).pin, Some(Conds::default()));

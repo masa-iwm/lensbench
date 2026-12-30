@@ -552,8 +552,16 @@ fn build(
         }) = it
         {
             let mut sec = analysis_section(&mut notes, s, &run, name, params);
+            // 途中の面での値を、系の像面の値と読まれないようにする。題を付けた節では図の上の 1 行
+            let at = image_plane_text(params);
             if !title.is_empty() {
                 sec.title = title.clone();
+                if let Some(t) = at {
+                    let line = format!("{}: {t}", tr("Image plane"));
+                    sec.items.insert(0, Item::Para(line));
+                }
+            } else if let Some(t) = at {
+                sec.title = format!("{} @ {t}", sec.title);
             }
             // 同じ解析を重ねたら目次の鍵に -2、-3 …
             let base = sec.id.clone();
@@ -1113,6 +1121,13 @@ fn spot_table(sp: &SpotOut) -> Item {
         ],
         rows.collect(),
     )
+}
+
+/// 解析の設定が像面を途中の面に置いているなら、その短い字
+fn image_plane_text(params: &serde_json::Map<String, Value>) -> Option<String> {
+    let v = params.get(lensbench_analysis::image_at::KEY)?;
+    let at: lensbench_core::system::ImageAt = serde_json::from_value(v.clone()).ok()?;
+    Some(at.text(&tr("focus"), &tr("afocal")))
 }
 
 /// 解析 cmd（既定の設定に params を重ねた設定）の節（目次の鍵、見出し、図と表）。解析の注意は図から外して notes に（`cmd: 注意`）。

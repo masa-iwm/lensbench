@@ -27,7 +27,11 @@ fn the_image_is_embedded() {
 #[test]
 fn the_head_names_the_system_and_the_settings() {
     let head = |cmd: &str, name: &str, file: Option<&str>, set: &[String]| {
-        let conds = Conds { field: 2, wave: 0 };
+        let conds = Conds {
+            field: 2,
+            wave: 0,
+            image: None,
+        };
         let file = file.map(str::to_owned);
         let d = PrintDoc::new(
             cmd,

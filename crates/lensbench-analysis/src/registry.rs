@@ -474,6 +474,10 @@ pub trait DynAnalysis: Send + Sync {
     fn at_image(&self) -> bool {
         false
     }
+    /// 視野の単位で大きさを書く設定の鍵（[`Analysis::field_sizes`]）
+    fn field_sizes(&self) -> &'static [&'static str] {
+        &[]
+    }
 }
 
 /// 型のままの解析の結果（[`DynAnalysis::run_typed`]）。同じプロセスの呼び手は [`Typed::get`] で結果の型
@@ -642,7 +646,7 @@ impl<A: Analysis> DynAnalysis for Erased<A> {
     fn run_typed(&self, cx: &Cx<'_>, params: &Value) -> Result<Typed> {
         let (at, params) = self.split(params)?;
         let p = self.parse(&params)?;
-        let sizes = self.field_sizes(&params);
+        let sizes = self.given_sizes(&params);
         let one = |cx: &Cx<'_>| {
             Ok(Typed::new(
                 self.inner.meta().name,
@@ -659,6 +663,9 @@ impl<A: Analysis> DynAnalysis for Erased<A> {
     }
     fn at_image(&self) -> bool {
         self.inner.at_image()
+    }
+    fn field_sizes(&self) -> &'static [&'static str] {
+        self.inner.field_sizes()
     }
     fn has_figure(&self) -> bool {
         self.inner.has_figure()
@@ -683,7 +690,7 @@ impl<A: Analysis> DynAnalysis for Erased<A> {
     ) -> Result<(Value, ToSave)> {
         let (at, params) = self.split(params)?;
         let p = self.parse(&params)?;
-        let sizes = self.field_sizes(&params);
+        let sizes = self.given_sizes(&params);
         let Some(at) = at else {
             return self.run_plain(cx, &p, save);
         };
@@ -704,7 +711,7 @@ impl<A: Analysis> Erased<A> {
     }
 
     /// 設定 params で与えた、視野の単位の設定
-    fn field_sizes(&self, params: &Value) -> Vec<&'static str> {
+    fn given_sizes(&self, params: &Value) -> Vec<&'static str> {
         let given = |k: &&str| params.get(*k).is_some_and(|v| !v.is_null());
         (self.inner.field_sizes().iter().copied())
             .filter(given)

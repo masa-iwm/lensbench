@@ -491,6 +491,9 @@ pub fn meshes(sc: &Scene, o: &Options3D, tube_r: Option<f64>) -> Vec<Mesh> {
         if p.kind == PlateKind::Paraxial {
             m.color = Rgb(160, 160, 160);
         }
+        if p.kind == PlateKind::Evaluation {
+            m.color = crate::d2::SENSOR;
+        }
         if let Some(c) = p.corners() {
             // センサの長方形: 両面に（裏から見ても消えない）。同じ平面の像面の円板と重ならないよう、光の来る側へ
             // 半対角の 1e-3 だけ浮かせる

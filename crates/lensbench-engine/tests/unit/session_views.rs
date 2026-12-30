@@ -342,3 +342,65 @@ fn overlaid_solids_are_numbered_by_the_loaded_system() {
         }
     }
 }
+
+/// 途中の面での評価の像面の印: 指した面の頂点から、光の進む向きに `offset` だけ離れて、その向きに垂直に立つ（ミラーの後も、絞りの前でも）。
+/// 光線は変わらず、置けない面は描かずに `notes` に書く
+#[test]
+fn the_layout_shows_where_the_evaluation_plane_is() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    for f in ["examples/projects/P3_fold.json", "tests/refs/A0/system.zmx"] {
+        let s = lensbench_engine::session::Session::new();
+        let p = json!({ "file": root.join(f), "glass_dirs": [root.join("tests/glass")] });
+        s.call("load", &p, None).unwrap();
+        let plain = s.call("layout", &json!({}), None).unwrap();
+        let n = plain["surfaces"].as_array().unwrap().len();
+        let marks = |v: &serde_json::Value| -> Vec<serde_json::Value> {
+            let l = v["plates"].as_array().unwrap().iter();
+            l.filter(|x| x["kind"] == "evaluation").cloned().collect()
+        };
+        assert!(marks(&plain).is_empty());
+        let xy = |v: &serde_json::Value| [v[0].as_f64().unwrap(), v[1].as_f64().unwrap()];
+        let breaks = |k: usize| {
+            let v = s.call("surface", &json!({ "surface": k }), None).unwrap();
+            v.to_string().contains("COORDBRK")
+        };
+        let mut seen = 0;
+        for k in 1..n - 1 {
+            let step = &plain["surfaces"][k]["axis"];
+            if step.is_null() || breaks(k) {
+                continue;
+            }
+            let at = json!({ "surface": k, "offset": 2.5 });
+            let v = s.call("layout", &json!({ "image_at": at }), None).unwrap();
+            assert_eq!(v["rays"], plain["rays"]);
+            let m = marks(&v);
+            assert_eq!((m.len(), &m[0]["name"]), (1, &json!("EVAL")), "{f} {k}");
+            let pts = m[0]["pts"].as_array().unwrap();
+            let (a, b) = (xy(&pts[0]), xy(pts.last().unwrap()));
+            let mid = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0];
+            let at = xy(&plain["surfaces"][k]["vertex"]);
+            let d = [mid[0] - at[0], mid[1] - at[1]];
+            // 折ったミラーのすぐ後ろの座標ブレークまで進んだ向き
+            let mut e = k;
+            while plain["surfaces"][e]["t"] == 0.0 && breaks(e + 1) {
+                e += 1;
+            }
+            let dir = xy(&plain["surfaces"][e]["axis"]);
+            let along = d[0] * dir[0] + d[1] * dir[1];
+            assert!((along - 2.5).abs() < 1e-6, "{f} {k}: {along}");
+            assert!((d[0].hypot(d[1]) - 2.5).abs() < 1e-6, "{f} {k}: {d:?}");
+            let up = [b[0] - a[0], b[1] - a[1]];
+            assert!((up[0] * d[0] + up[1] * d[1]).abs() < 1e-6, "{f} {k}");
+            seen += 1;
+        }
+        assert!(seen >= 3, "{f}: {seen}");
+        let bad = json!({ "image_at": { "surface": "no such" } });
+        let v = s.call("layout", &bad, None).unwrap();
+        assert!(marks(&v).is_empty());
+        assert!(v["notes"].to_string().contains("evaluation plane"), "{v}");
+        // 3D も同じ印
+        let p3 = json!({ "plane": "3d", "image_at": { "surface": n - 2, "offset": 2.5 } });
+        let v = s.call("layout", &p3, None).unwrap().to_string();
+        assert!(v.contains("\"evaluation\""));
+    }
+}

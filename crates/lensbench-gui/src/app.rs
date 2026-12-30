@@ -23,6 +23,7 @@ mod held_output;
 mod held_rows;
 mod help;
 mod history;
+mod image_plane;
 mod iris_bar;
 mod kept;
 mod key_values;
@@ -617,7 +618,7 @@ impl Core {
     /// serve の layout の params（重ねる構成・見る面と光線の設定）
     fn layout_params(&self) -> LayoutReq {
         let mut r = crate::layout_rays::overlay_req(&self.d.overlay, self.d.ses.view_plane);
-        self.s.rays.apply(&mut r, self.d.ses.conds);
+        self.s.rays.apply(&mut r, &self.d.ses.conds);
         r
     }
 
@@ -670,16 +671,19 @@ impl Core {
         ana_params::cutoff(f, um)
     }
 
-    /// 解析の params（cmd・視野・波長 c と、追加の引数の JSON。図に要る引数も足す）
-    fn analysis_params(cfg: &AnaCfg, c: Conds, cutoff: Option<f64>) -> Result<Value, String> {
+    /// 解析の params（cmd・視野・波長と像面を置く所 c と、追加の引数の JSON。図に要る引数も足す）
+    fn analysis_params(cfg: &AnaCfg, c: &Conds, cutoff: Option<f64>) -> Result<Value, String> {
         // 拡張の解析の設定のオブジェクトの欄
         let object = lensbench_gui_model::ext::get(&cfg.cmd)
             .and_then(|a| a.object)
             .filter(|_| !cfg.sensor.is_empty())
             .map(|o| (o.arg, argform::object_specs(&o, &cfg.cmd, &cfg.args).1));
+        let takes = layout::takes(&cfg.cmd);
         let mut m = ana_params::analysis_params(&ana_params::Input {
             cmd: &cfg.cmd,
-            conds: layout::takes_sel(&cfg.cmd).then_some([c.field, c.wave]),
+            conds: takes.sel.then_some([c.field, c.wave]),
+            image: (c.image.as_ref().filter(|_| takes.image))
+                .and_then(|a| serde_json::to_value(a).ok()),
             specs: &argform::analysis_specs(&cfg.cmd),
             args: &cfg.args,
             object: object.as_ref().map(|(arg, specs)| ana_params::Object {
@@ -710,7 +714,7 @@ impl Core {
         }
         let c = self.ana_conds(cfg);
         self.d.results.entry(id).or_default().asked = cfg.cmd.clone();
-        match Self::analysis_params(cfg, c, self.cutoff()) {
+        match Self::analysis_params(cfg, &c, self.cutoff()) {
             Ok(mut p) => {
                 if let Some(m) = p.as_object_mut() {
                     // 指していた面が無くなった: 別の面の結果にせず、カードに理由を出す

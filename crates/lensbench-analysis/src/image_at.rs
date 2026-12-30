@@ -32,10 +32,6 @@ pub(crate) fn split<'v>(
     if !at_image {
         invalid!("settings of {name}: {KEY} is only for analyses at the image surface");
     }
-    // 面の番号は元の系のもの。解析ごとの surface と重ねると、像面を置き直した系の番号になって別の面を指す
-    if rest.get("surface").is_some_and(|x| !x.is_null()) {
-        invalid!("settings of {name}: give either surface or {KEY}, not both");
-    }
     let at = serde_json::from_value(v.clone())
         .map_err(|e| Error::Invalid(format!("settings of {name}: {KEY}: {e}")))?;
     Ok((Some(at), Cow::Owned(rest)))

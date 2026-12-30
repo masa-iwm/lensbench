@@ -159,7 +159,8 @@ SURF 2\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n{}",
 #[test]
 fn evaluating_at_a_surface_inside_glass() {
     let s = plano(1.0, 1.0, 2.0, 54.76, 0.0);
-    let g = analysis::at_surface(&s, 1).unwrap();
+    let at = json!({ "surface": 1, "offset": "focus" });
+    let (g, _) = s.image_at(&serde_json::from_value(at).unwrap()).unwrap();
     let m = g
         .try_trace(F0, &[0.0], &[1.0], Some(0), None, false)
         .unwrap()

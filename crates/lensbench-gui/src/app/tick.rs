@@ -268,6 +268,7 @@ impl App {
         self.c.save_held();
         self.c.run_put_off();
         self.run_waiting();
+        self.run_conds();
     }
 
     /// BS・玉・鏡の欄で「大域の座標に置く」を入れた: 文書を展開して今の置き方を求め、`at` に書く（文書の操作で、

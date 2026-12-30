@@ -5,6 +5,12 @@
 
 ## 次の版（v0.32.0 の後）
 
+- **`zernike`・`zernike-field`・`full-field-aberration` の設定 `surface` を消した**: 途中の面での評価は、像面で決まる解析に共通の `image_at` になった。
+  同じ値にするには近軸の焦点を選ぶ: CLI は `--surface 4` を `--image-at 4 --image-offset focus` に、serve・レポートの並び・Python の `run` は
+  `"surface": 4` を `"image_at": {"surface": 4, "offset": "focus"}` に書き換える。面の後の光が平行（アフォーカル）なら、焦点の代わりに
+  `--image-afocal`（`"afocal": true`）にする。Python の `System.zernike(surface=4)` などは `s.image_at(4, "focus").zernike()` に書き換える。
+  Python の `API_VERSION` は 8.0。`API_VERSION[0] == 7` を確かめているスクリプトは直す
+
 ## v0.31.0 の後・v0.32.0 まで
 
 - **公差の代理モデル**: 確かめをメリットファンクションだけでなく項ごとの値でもするので、全追跡に戻ることが増える（`surrogate.max_err` も

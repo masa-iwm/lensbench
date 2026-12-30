@@ -61,6 +61,7 @@ impl Analysis for Info {
             "projection": s.projection,
             "name": s.name, "wavelengths_um": s.wavelengths, "primary": s.primary + 1,
             "fields": s.fields.iter().map(|f| [f.x, f.y]).collect::<Vec<_>>(),
+            "field_type": lensbench_core::system::FieldKind::of(s.field_type).0,
             "field_values": s.fields.iter().map(|f| s.field_in_kinds(f.x, f.y)).collect::<Vec<_>>(),
             "effl": d.effl, "epd": d.epdi, "enpp": d.enpp, "exp_diameter": d.expd,
             "expp": d.expp, "wfno": d.wfno, "paraxial_wfno": d.pwfn, "image_fno": d.isfn,

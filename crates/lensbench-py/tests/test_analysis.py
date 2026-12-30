@@ -165,7 +165,7 @@ def test_image_at():
     assert [q["rms_centroid"] for q in a] == [q["rms_centroid"] for q in b]
     assert s.surface_count == n and t.surface_count < n
     f = s.image_at(4, "focus").run("zernike", field=2)["zernike"][0]["pv"]
-    assert f == pytest.approx(s.run("zernike", field=2, surface=4)["zernike"][0]["pv"], rel=1e-9)
+    assert f == pytest.approx(s.run("zernike", field=2, image_at={"surface": 4, "offset": "focus"})["zernike"][0]["pv"], rel=1e-9)
     with pytest.raises(ValueError):
         s.image_at(4, "far")
     with pytest.raises(ValueError):

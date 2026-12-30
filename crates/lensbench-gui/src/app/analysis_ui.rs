@@ -153,7 +153,7 @@ impl Core {
     /// 解析パネルごとに毎フレーム呼ぶので、引数の一覧は写さずに並べる項目の番号だけ持つ
     pub(super) fn shown_specs(&self, cfg: &AnaCfg) -> ShownSpecs {
         let object = ext::get(&cfg.cmd).and_then(|a| a.object);
-        let sel = layout::takes_sel(&cfg.cmd);
+        let sel = layout::takes(&cfg.cmd).sel;
         let fig = cfg.view == View::Figure;
         let all = argform::analysis_specs(&cfg.cmd);
         // 設定のオブジェクトの引数（とそのファイル）は下の欄（JSON を読む）で
@@ -211,6 +211,7 @@ impl Core {
         let shown: Vec<&ArgSpec> = specs.iter().collect();
         let object = ext::get(&cfg.cmd).and_then(|a| a.object);
         let weak = theme::weak_text(ui.visuals());
+        self.image_sizes_note(ui, cfg, &shown);
         if shown.is_empty() && object.is_none() {
             ui.weak(tr("This analysis has no settings"));
         } else if argform::form(ui, ("a", id), &shown, &mut cfg.args) {
@@ -366,7 +367,7 @@ impl Core {
     /// 1 枚で出す解析の設定: 視野・波長、比較の基準、自動・計算・既定に戻す、図の見せ方、引数の欄。計算し直すなら true
     fn pane_settings(&mut self, ui: &mut Ui, id: u64, cfg: &mut AnaCfg) -> bool {
         let mut rerun = false;
-        if layout::takes_sel(&cfg.cmd) {
+        if layout::takes(&cfg.cmd).any() {
             ui.horizontal_wrapped(|ui| rerun |= self.pin_ui(ui, id, cfg));
         }
         ui.horizontal_wrapped(|ui| self.compare_ui(ui, id));
@@ -415,12 +416,12 @@ impl Core {
             });
         });
         // 別の窓には条件の帯が無いので、題の行の下に札を並べる（設定を開いている間、視野・波長は設定の中）
-        let conds = layout::takes_sel(&cfg.cmd) && cfg.pin.is_none() && !cfg.args_open;
+        let conds = layout::takes(&cfg.cmd).any() && cfg.pin.is_none() && !cfg.args_open;
         if self.in_window && (conds || self.has_state_chip() || self.d.pos.at.on()) {
             ui.horizontal_wrapped(|ui| {
                 self.state_chip(ui, "window_state");
                 if conds {
-                    self.conds_chip(ui, id);
+                    self.conds_chip(ui, id, layout::takes(&cfg.cmd));
                 }
                 self.window_positions(ui);
             });

@@ -1,6 +1,8 @@
 //! 結果のカード（とゴースト探索の設定）の解析の引数の中で、系の面・要素・空気を指す所。実行の設定と同じく名前で持ち
 //! （[`super::follow`]）、並べ替えても同じ面の結果を出す
 
+use lensbench_core::system::{ImageAt, SurfSel};
+use lensbench_docedit::conditions::{Conds, IMAGE_KEY};
 use lensbench_gui_base::argform::{value_text, ArgSpec};
 use lensbench_gui_base::i18n::trf;
 use lensbench_project::report_layout::{ReportItem, ReportLayout};
@@ -22,6 +24,8 @@ pub enum Arg {
     Param,
     /// メリットファンクションの項の JSON
     Term,
+    /// 像面を置く所（`image_at`。面は `surface`）
+    ImageAt,
 }
 
 /// 型では分からない、系を指す引数（解析、引数の名前、値の形）。面・面の並びは引数の型で分かる（拡張の解析も）
@@ -52,8 +56,9 @@ impl Args {
         let hit = |s: &ArgSpec| Some((s.name.clone(), kind(s)?));
         let term = |s: &ArgSpec| (kind(s) == Some(Arg::Term)).then_some(rows::Kind::Term);
         let row = |s: &ArgSpec| Some((s.name.clone(), rows::arg_kind(s).or_else(|| term(s))?));
+        let image = (crate::ext::takes(cmd).image).then(|| (IMAGE_KEY.to_owned(), Arg::ImageAt));
         Args {
-            at: specs.iter().filter_map(hit).collect(),
+            at: specs.iter().filter_map(hit).chain(image).collect(),
             rows: specs.iter().filter_map(row).collect(),
         }
     }
@@ -83,7 +88,7 @@ impl Args {
                     *s = new.to_string();
                 }
             }
-            None => {}
+            Some(Arg::ImageAt) | None => {}
         }
     }
 
@@ -95,6 +100,11 @@ impl Args {
             };
             match v {
                 Value::Object(_) if kind == Arg::Term => json_term(v, f),
+                Value::Object(o) if kind == Arg::ImageAt => {
+                    if let Some(x) = o.get_mut("surface") {
+                        value(x, f);
+                    }
+                }
                 Value::Array(a) if kind == Arg::Faces => a.iter_mut().for_each(|x| value(x, f)),
                 Value::Number(_) if kind != Arg::Term => value(v, f),
                 Value::String(s) => self.text(key, s, f),
@@ -128,6 +138,11 @@ impl Args {
             };
             match v {
                 Value::Object(_) if kind == Arg::Term => done |= t.json(v),
+                Value::Object(o) if kind == Arg::ImageAt => {
+                    if let Some(Value::String(s)) = o.get_mut("surface") {
+                        done |= t.surface(s);
+                    }
+                }
                 Value::Array(a) if kind == Arg::Faces => {
                     for x in a {
                         if let Value::String(s) = x {
@@ -158,7 +173,7 @@ impl Args {
                 }
                 done
             }
-            None => false,
+            Some(Arg::ImageAt) | None => false,
         }
     }
 
@@ -183,6 +198,28 @@ impl Args {
         };
         (!lost.is_empty()).then(note)
     }
+}
+
+/// 条件 c（帯か、カードに留めた値）の、像面を置く面を見る
+pub fn conds(c: &mut Conds, f: &mut Visit<'_>) {
+    if let Some(a) = &mut c.image {
+        if let Some(n) = f(At::Face, &a.surface.to_string()) {
+            a.surface = SurfSel::from(n.as_str());
+        }
+    }
+}
+
+/// 条件 c の像面を置く面を、群の反転に付いて行かせる。変わったか
+pub fn flip_conds(c: &mut Conds, t: &Flip<'_>) -> bool {
+    let Some(ImageAt { surface, .. }) = &mut c.image else {
+        return false;
+    };
+    let mut s = surface.to_string();
+    let done = t.surface(&mut s);
+    if done {
+        *surface = SurfSel::from(s.as_str());
+    }
+    done
 }
 
 /// 面 1 つの値（番号か名前）

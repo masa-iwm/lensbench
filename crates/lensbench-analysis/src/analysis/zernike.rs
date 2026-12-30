@@ -573,7 +573,7 @@ pub fn zernike_annular(
     )
 }
 
-/// Zernike の当てはめの追加の設定（OpticStudio の Zernike Coefficients の Ref OPD To Vertex・Surface・Sx/Sy/Sr）
+/// Zernike の当てはめの追加の設定（OpticStudio の Zernike Coefficients の Ref OPD To Vertex・Sx/Sy/Sr）
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct ZernOpts {
     /// 部分開口 (Sx, Sy, Sr): 正規化瞳で中心 (Sx, Sy)・半径 Sr の円。格子と項はその円の座標 F（P = S + Sr F）の上
@@ -581,8 +581,6 @@ pub struct ZernOpts {
     /// OPD を主光線でなく像面の頂点に対して測る: 主光線の像点の頂点からのずれ (x, y) の分の傾き
     /// −n′ (x Px + y Py) (EXPD/2) / |EXPP| / λ を足す（OpticStudio の Ref OPD To Vertex。ピストンは変えない）
     pub vertex: bool,
-    /// 評価する面（None か像面なら像面）。[`at_surface`] の系で求める
-    pub surface: Option<usize>,
 }
 
 /// [`zernike_annular`] に [`ZernOpts`] を足した形
@@ -598,14 +596,6 @@ pub fn zernike_with(
     eps: f64,
     o: &ZernOpts,
 ) -> Result<Zernike> {
-    if let Some(k) = o.surface.filter(|&k| k != s.image()) {
-        let t = at_surface(s, k)?;
-        let o = ZernOpts {
-            surface: None,
-            ..*o
-        };
-        return zernike_with(&t, field, w, kind, nterms, n, ref_primary, eps, &o);
-    }
     let grid = PupilGrid::WavefrontMap(n);
     grid.check()?;
     if nterms == 0 || (kind == ZernKind::Fringe && nterms > 37) || nterms > 2016 {

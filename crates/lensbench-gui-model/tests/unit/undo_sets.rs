@@ -273,7 +273,11 @@ fn cards_count_by_their_settings() {
     // 増減・設定・留めた条件・比べる相手
     let plus = |c: Card| first.iter().cloned().chain([c]).collect::<Vec<_>>();
     let rings = |n: u32| spot(|c| drop(c.analysis.params.insert("rings".into(), n.into())));
-    let pin = Conds { field: 1, wave: 0 };
+    let pin = Conds {
+        field: 1,
+        wave: 0,
+        image: None,
+    };
     assert!(!same(&saved, &of(&first[1..], Compare::Before)));
     assert!(!same(&saved, &of(&plus(spot(|_| {})), Compare::Before)));
     assert!(!same(&saved, &of(&first, Compare::Off)));
@@ -282,7 +286,7 @@ fn cards_count_by_their_settings() {
     assert!(!same(&own, &of(&plus(rings(9)), Compare::Before)));
     assert!(!same(
         &own,
-        &of(&plus(spot(|c| c.pin = Some(pin))), Compare::Before)
+        &of(&plus(spot(|c| c.pin = Some(pin.clone()))), Compare::Before)
     ));
     // 手で既定の 6 に戻した
     let six = of(&plus(rings(6)), Compare::Before);

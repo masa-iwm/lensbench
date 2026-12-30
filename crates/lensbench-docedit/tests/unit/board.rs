@@ -4,16 +4,26 @@ use lensbench_docedit::board::{
     builtin_sets, fitting_set, is_builtin, pack, place, Board, BoardSet, Card, CardSize, CardView,
     Cell, Compare, Placed, Space, CARD_MIN,
 };
-use lensbench_docedit::conditions::Conds;
+use lensbench_docedit::conditions::{Conds, Takes};
 use lensbench_project::report_layout::{AnalysisItem, ReportItem, ReportLayout};
 use lensbench_project::Project;
 use serde_json::{json, Value};
+
+/// 視野・波長も像面も選べる解析
+const BOTH: Takes = Takes {
+    sel: true,
+    image: true,
+};
 
 fn board() -> Board {
     let mut b = Board::default();
     let mut c = Card::new("mtf");
     c.analysis.params.insert("max_freq".into(), json!(100.0));
-    c.pin = Some(Conds { field: 2, wave: 0 });
+    c.pin = Some(Conds {
+        field: 2,
+        wave: 0,
+        image: None,
+    });
     c.size = CardSize::Wide;
     c.view = CardView::Table;
     c.live = false;
@@ -107,14 +117,28 @@ fn field_and_wave_in_the_settings_become_the_pin() {
     a.params.insert("field".into(), json!(3));
     a.params.insert("wave".into(), json!(2));
     a.params.insert("sampling".into(), json!(64));
-    let c = Card::of_item(a.clone(), true);
-    assert_eq!(c.pin, Some(Conds { field: 3, wave: 2 }));
+    let c = Card::of_item(a.clone(), BOTH);
+    assert_eq!(
+        c.pin,
+        Some(Conds {
+            field: 3,
+            wave: 2,
+            image: None
+        })
+    );
     assert!(!c.analysis.params.contains_key("field"));
     // 系のまとめへは留めた値を戻す
-    assert_eq!(c.report_item(Conds::default(), true), a);
+    assert_eq!(c.report_item(&Conds::default(), BOTH), a);
     // 帯に従うカードは帯の値を入れる。全部（0）は入れない
     let free = Card::new("psf");
-    let r = free.report_item(Conds { field: 2, wave: 0 }, true);
+    let r = free.report_item(
+        &Conds {
+            field: 2,
+            wave: 0,
+            image: None,
+        },
+        BOTH,
+    );
     assert_eq!(r.params.get("field"), Some(&json!(2)));
     assert!(!r.params.contains_key("wave"));
 }
@@ -124,10 +148,25 @@ fn the_board_and_the_report_layout_share_the_analysis_items() {
     let b = board();
     // 並びの解析だけを替え、ほかの節の順は残す。同じ設定の解析の題は引き継ぐ
     let mut base = ReportLayout::with_analyses(&["psf".into()]);
-    let mut titled = b.cards[0].report_item(Conds { field: 0, wave: 1 }, true);
+    let mut titled = b.cards[0].report_item(
+        &Conds {
+            field: 0,
+            wave: 1,
+            image: None,
+        },
+        BOTH,
+    );
     titled.title = "My spot".into();
     base.items.insert(1, ReportItem::Analysis(titled));
-    let l = b.report_layout(&base, Conds { field: 0, wave: 1 }, |_| true);
+    let l = b.report_layout(
+        &base,
+        &Conds {
+            field: 0,
+            wave: 1,
+            image: None,
+        },
+        |_| BOTH,
+    );
     let ana: Vec<&AnalysisItem> = l
         .items
         .iter()
@@ -153,9 +192,16 @@ fn the_board_and_the_report_layout_share_the_analysis_items() {
             + 2
     );
     // 並びの解析からカードへ
-    let back = Board::cards_of_report(&l, |_| true);
+    let back = Board::cards_of_report(&l, |_| BOTH);
     assert_eq!(back.len(), 2);
-    assert_eq!(back[1].pin, Some(Conds { field: 2, wave: 0 }));
+    assert_eq!(
+        back[1].pin,
+        Some(Conds {
+            field: 2,
+            wave: 0,
+            image: None
+        })
+    );
     assert_eq!(back[1].analysis.params.get("max_freq"), Some(&json!(100.0)));
 }
 
@@ -196,20 +242,34 @@ fn builtin_sets_name_real_analyses() {
 fn analyses_without_the_band_keep_their_own_field() {
     let mut a = AnalysisItem::new("coatings");
     a.params.insert("field".into(), Value::from(2));
-    let c = Card::of_item(a.clone(), false);
+    let c = Card::of_item(a.clone(), Takes::default());
     assert_eq!(c.pin, None);
     assert_eq!(c.analysis, a);
-    assert_eq!(c.report_item(Conds { field: 1, wave: 3 }, false), a);
+    assert_eq!(
+        c.report_item(
+            &Conds {
+                field: 1,
+                wave: 3,
+                image: None
+            },
+            Takes::default()
+        ),
+        a
+    );
     let l = Board {
         cards: vec![c.clone()],
         ..Default::default()
     }
     .report_layout(
         &ReportLayout::with_analyses(&[]),
-        Conds { field: 1, wave: 3 },
-        |_| false,
+        &Conds {
+            field: 1,
+            wave: 3,
+            image: None,
+        },
+        |_| Takes::default(),
     );
-    assert_eq!(Board::cards_of_report(&l, |_| false), vec![c]);
+    assert_eq!(Board::cards_of_report(&l, |_| Takes::default()), vec![c]);
 }
 
 /// 格子: 並びの順に置き、空いた升に後ろの小さいカードを詰める。列より広いカードは列の数まで

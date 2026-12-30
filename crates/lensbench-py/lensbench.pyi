@@ -804,7 +804,7 @@ class System:
           fixed at their values and reported in warnings
         """
 
-    def full_field_aberration(self, field: int = 1, wave: int | None = None, shape: Literal["rectangular", "elliptical"] = "elliptical", half_x: float | None = None, half_y: float | None = None, nx: int = 11, ny: int = 11, aberration: Literal["defocus", "astigmatism", "coma", "term"] = "defocus", term: int | None = None, display: Literal["absolute", "relative", "average"] = "absolute", terms: int = 37, n: int = 32, subaperture: Sequence[float] | None = None, vertex: bool = False, surface: int | str | None = None, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+    def full_field_aberration(self, field: int = 1, wave: int | None = None, shape: Literal["rectangular", "elliptical"] = "elliptical", half_x: float | None = None, half_y: float | None = None, nx: int = 11, ny: int = 11, aberration: Literal["defocus", "astigmatism", "coma", "term"] = "defocus", term: int | None = None, display: Literal["absolute", "relative", "average"] = "absolute", terms: int = 37, n: int = 32, subaperture: Sequence[float] | None = None, vertex: bool = False, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
         """Zernike aberration over a grid of fields [waves]
 
         Full-field aberration (OpticStudio's Full-Field Aberration): the Zernike Standard fit of the wavefront (as zernike) at an nx × ny grid of fields centered on field, and the defocus (Z4), the astigmatism (Z5, Z6) or coma (Z7, Z8) magnitude and angle, or one term. Points outside the grid shape or the field normalization are null
@@ -824,7 +824,6 @@ class System:
             n: Pupil grid side of the fit
             subaperture: Subaperture [Sx, Sy, Sr] of each fit (as zernike)
             vertex: Reference the OPD to the image surface vertex (as zernike)
-            surface: Surface to evaluate at (as zernike; the image if omitted)
 
         The same as System.run("full-field-aberration", ...): threads is the number of threads, figure=True adds the figure
         description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
@@ -2173,7 +2172,7 @@ class System:
     def with_params(self, changes: Mapping[str, float] | Sequence[tuple[str, float]]) -> System:
         """Return a new changed system (the original system is not changed; a light copy)"""
 
-    def zernike(self, field: int | None = None, wave: int | None = None, kind: Literal["fringe", "standard", "annular"] = "fringe", obscuration: float = 0.0, terms: int = 37, n: int = 64, subaperture: Sequence[float] | None = None, vertex: bool = False, surface: int | str | None = None, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+    def zernike(self, field: int | None = None, wave: int | None = None, kind: Literal["fringe", "standard", "annular"] = "fringe", obscuration: float = 0.0, terms: int = 37, n: int = 64, subaperture: Sequence[float] | None = None, vertex: bool = False, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
         """Zernike coefficients [waves]
 
         Settings (only the ones given are passed; the others take the defaults of the definition):
@@ -2185,13 +2184,12 @@ class System:
             n: Grid side
             subaperture: Subaperture [Sx, Sy, Sr]: fit only over the circle of normalized radius Sr centered at (Sx, Sy) of the normalized pupil, with the grid and terms in that circle's coordinates (OpticStudio's Sx, Sy, Sr). The OPD is referenced to the ray at the subaperture center
             vertex: Reference the OPD to the image surface vertex instead of the chief ray: adds the tilt of the chief ray's offset from the vertex (OpticStudio's Ref OPD To Vertex)
-            surface: Surface to evaluate at (number or name; the image if omitted): the surfaces after it are removed and a flat image is put at its paraxial focus (OpticStudio's Surface; for a surface before the stop, the stop is moved to the entrance pupil). Fields by angle or object height only
 
         The same as System.run("zernike", ...): threads is the number of threads, figure=True adds the figure
         description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
         """
 
-    def zernike_field(self, wave: int | None = None, kind: Literal["fringe", "standard", "annular"] = "fringe", obscuration: float = 0.0, terms: int = 37, coefs: Sequence[float] = ..., points: int = 21, axis: Literal["y", "x", "-y", "-x"] = "y", n: int = 64, subaperture: Sequence[float] | None = None, vertex: bool = False, surface: int | str | None = None, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+    def zernike_field(self, wave: int | None = None, kind: Literal["fringe", "standard", "annular"] = "fringe", obscuration: float = 0.0, terms: int = 37, coefs: Sequence[float] = ..., points: int = 21, axis: Literal["y", "x", "-y", "-x"] = "y", n: int = 64, subaperture: Sequence[float] | None = None, vertex: bool = False, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
         """Zernike coefficients versus field [waves]
 
         Zernike coefficients versus field (OpticStudio's Zernike Coefficients vs. Field): the Zernike fit of the wavefront (the same as zernike) at points steps of the normalized field 0 to 1 along axis, and the coefficients of the terms coefs. Polychromatic if wave is omitted. A point whose fit fails is null with a warning
@@ -2207,7 +2205,6 @@ class System:
             n: Grid side
             subaperture: Subaperture [Sx, Sy, Sr] (as zernike)
             vertex: Reference the OPD to the image surface vertex (as zernike)
-            surface: Surface to evaluate at (as zernike; the image if omitted)
 
         The same as System.run("zernike-field", ...): threads is the number of threads, figure=True adds the figure
         description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.

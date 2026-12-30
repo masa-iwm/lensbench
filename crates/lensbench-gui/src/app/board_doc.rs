@@ -50,7 +50,7 @@ fn pane_view(v: CardView) -> View {
 pub(super) fn card_of(cfg: &AnaCfg, cutoff: Option<f64>) -> Result<Card, String> {
     let mut c = cfg.clone();
     c.view = View::Table;
-    let Value::Object(mut params) = Core::analysis_params(&c, Conds::default(), cutoff)? else {
+    let Value::Object(mut params) = Core::analysis_params(&c, &Conds::default(), cutoff)? else {
         return Ok(Card::new(cfg.cmd.clone()));
     };
     params.remove("cmd");
@@ -79,7 +79,7 @@ pub(super) fn card_of(cfg: &AnaCfg, cutoff: Option<f64>) -> Result<Card, String>
             params,
             title: String::new(),
         },
-        pin: cfg.pin,
+        pin: cfg.pin.clone(),
         size: cfg.size,
         view: card_view(cfg.view),
         live: cfg.live,
@@ -95,7 +95,7 @@ pub(super) fn card_of(cfg: &AnaCfg, cutoff: Option<f64>) -> Result<Card, String>
 pub(super) fn cfg_of(card: &Card) -> AnaCfg {
     let mut cfg = AnaCfg::new(&card.analysis.name);
     layout::set_params(&mut cfg, &card.analysis.params);
-    cfg.pin = card.pin;
+    cfg.pin = card.pin.clone();
     cfg.size = card.size;
     cfg.view = pane_view(card.view);
     cfg.live = card.live;
@@ -134,7 +134,7 @@ fn cards_in<'a>(
         out.push(card_of(cfg, cutoff).unwrap_or_else(|e| {
             errs.push(format!("{}: {e}", layout::analysis_label(&cfg.cmd)));
             let mut c = Card::new(cfg.cmd.clone());
-            c.pin = cfg.pin;
+            c.pin = cfg.pin.clone();
             c
         }));
     }
@@ -377,13 +377,13 @@ impl Core {
         if from == to {
             return;
         }
-        let at = |c: &Core| (c.d.sys_gen, c.d.ses.conds);
+        let at = |c: &Core| (c.d.sys_gen, c.d.ses.conds.clone());
         let settled = self.d.rerun.is_none()
             && (self.d.lay.areas.cards.iter())
                 .all(|p| self.d.results.get(&p.id).is_none_or(|r| r.inflight == 0));
         let now = at(self);
         if settled {
-            self.d.p.parked_at.insert(from, now);
+            self.d.p.parked_at.insert(from, now.clone());
         }
         if !self.d.lay.areas.switch(to) {
             let first = to.first_cards(self.d.doc.truth_ref());
@@ -391,7 +391,7 @@ impl Core {
         }
         self.pull_run_cards(|k| Space::of_run(k) == to);
         let seen = self.d.p.parked_at.remove(&to);
-        let fresh = seen == Some(now);
+        let fresh = seen.as_ref() == Some(&now);
         // 系が変わっていて「自動で更新」が切なら、「更新」まで古い印を付けておく
         let follow = self.s.auto_update || seen.is_some_and(|x| x.0 == now.0);
         self.d.p.board_ui.big = None;
@@ -536,7 +536,11 @@ mod tests {
         let c = card_of(&cfg, Some(200.0)).unwrap();
         assert!(!c.analysis.params.contains_key("freqs"), "{c:?}");
         cfg.args.insert("freqs".into(), "10, 30".into());
-        cfg.pin = Some(Conds { field: 2, wave: 1 });
+        cfg.pin = Some(Conds {
+            field: 2,
+            wave: 1,
+            image: None,
+        });
         cfg.live = false;
         let c = card_of(&cfg, Some(200.0)).unwrap();
         assert_eq!(c.analysis.params.get("freqs"), Some(&json!([10, 30])));

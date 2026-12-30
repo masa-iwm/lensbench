@@ -108,7 +108,7 @@ impl Core {
         };
         let mut c = cfg.clone();
         c.view = View::Figure;
-        Self::analysis_params(&c, self.ana_conds(&c), self.cutoff())
+        Self::analysis_params(&c, &self.ana_conds(&c), self.cutoff())
     }
 
     /// 解析の種類 k の設定の欄

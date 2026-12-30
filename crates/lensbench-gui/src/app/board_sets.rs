@@ -278,8 +278,8 @@ impl Core {
             .collect();
         b.cards.retain(ok);
         let base = self.report_layout().unwrap_or_else(report_ui::builtin);
-        let band = self.fit(self.d.ses.conds);
-        self.d.p.report = Some(b.report_layout(&base, band, layout::takes_sel));
+        let band = self.fit(&self.d.ses.conds);
+        self.d.p.report = Some(b.report_layout(&base, &band, layout::takes));
         self.info(trf(
             "The report order of this document now has the {} cards of the board",
             &[&b.cards.len()],
@@ -298,7 +298,7 @@ impl Core {
     /// カードを、文書のレポートの並び（無ければアプリの既定・同梱の並び）の解析に替える
     fn report_to_cards(&mut self) {
         let l = self.report_layout().unwrap_or_else(report_ui::builtin);
-        let cards = Board::cards_of_report(&l, layout::takes_sel);
+        let cards = Board::cards_of_report(&l, layout::takes);
         if cards.is_empty() {
             return self.fail(tr("The report order has no analyses"));
         }

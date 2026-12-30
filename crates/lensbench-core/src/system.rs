@@ -1009,6 +1009,6 @@ pub use frame_calc::{apply_cb, axes, frames, step_frame};
 
 mod aperture_kinds;
 mod image_at;
-pub use image_at::{ImageAt, ImageOffset};
+pub use image_at::{ImageAt, ImageOffset, ImagePlane, NEARLY_COLLIMATED};
 mod field_cond;
 mod field_kinds;

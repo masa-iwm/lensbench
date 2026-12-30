@@ -16,7 +16,7 @@ use std::collections::HashMap;
 use lensbench_core::elements::air_after;
 use lensbench_core::math::*;
 use lensbench_core::surface::{Aperture, Surface};
-use lensbench_core::system::Frame;
+use lensbench_core::system::{Frame, ImagePlane};
 use lensbench_core::{Error, FieldSel, Result, System};
 
 mod unfold;
@@ -134,6 +134,8 @@ pub struct Options {
     pub unfold: bool,
     /// 像面に置いた検出器のセンサの外形（像面の頂点の接平面の長方形。描き終える面が像面のときだけ）
     pub sensor: Option<Sensor>,
+    /// 途中の面での評価の像面（[`lensbench_core::System::image_plane`]）
+    pub eval: Option<ImagePlane>,
     /// 像面まで届く光線だけを描く。面の開口・機構部品に切られる光線（系の `mech_clip` が切でも）と、エラーで止まる光線は
     /// 始めから描かず、数だけを [`Scene::hidden_rays`] に持つ
     pub whole_rays: bool,
@@ -160,6 +162,7 @@ impl Default for Options {
             last: None,
             unfold: false,
             sensor: None,
+            eval: None,
             whole_rays: false,
         }
     }
@@ -407,6 +410,8 @@ pub enum PlateKind {
     Paraxial,
     /// 検出器のセンサの外形（[`Plate::rect`] の長方形）
     Sensor,
+    /// 途中の面での評価の像面（[`Options::eval`]）
+    Evaluation,
 }
 
 /// 厚さのない面
@@ -1198,6 +1203,18 @@ pub fn build(s: &System, opt: &Options) -> Result<Scene> {
                 face: Face::flat(f, half[0].hypot(half[1]), img),
                 name: sn.name.clone(),
                 rect: Some(half),
+            });
+        }
+    }
+    // 途中の面での評価の像面。焦点では光束が点になるので、指した面の半分より小さくは描かない
+    if let Some(e) = &opt.eval {
+        let semi = e.semi.max(0.5 * semi_of(e.surface));
+        if semi > 0.0 && semi.is_finite() {
+            plates.push(Plate {
+                kind: PlateKind::Evaluation,
+                face: Face::flat(maps[e.base].1.frame(e.frame), semi, e.surface),
+                name: "EVAL".into(),
+                rect: None,
             });
         }
     }

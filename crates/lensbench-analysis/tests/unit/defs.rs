@@ -1016,7 +1016,7 @@ fn rms_polarization() {
     assert!((x - y).abs() < 1e-12, "{x} {y}");
 }
 
-/// zernike の subaperture・vertex・surface と full-field-aberration の設定の確かめ
+/// zernike の subaperture・vertex・image_at と full-field-aberration の設定の確かめ
 #[test]
 fn zernike_options_and_full_field_checks() {
     let s = a0();
@@ -1026,8 +1026,9 @@ fn zernike_options_and_full_field_checks() {
     for bad in [
         json!({ "subaperture": [0.0, 0.0, 0.0] }),
         json!({ "subaperture": [0.0, 0.0, 1.5] }),
-        json!({ "surface": 0 }),
-        json!({ "surface": 99 }),
+        json!({ "image_at": { "surface": 0 } }),
+        json!({ "image_at": { "surface": 99 } }),
+        json!({ "surface": 4 }),
     ] {
         assert!(run("zernike", bad.clone()).is_err(), "{bad}");
     }
@@ -1036,7 +1037,7 @@ fn zernike_options_and_full_field_checks() {
     let img = s.image();
     let b = run(
         "zernike",
-        json!({ "field": 2, "terms": 11, "n": 16, "surface": img }),
+        json!({ "field": 2, "terms": 11, "n": 16, "image_at": { "surface": img } }),
     )
     .unwrap();
     let c = run(

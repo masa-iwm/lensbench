@@ -20,11 +20,14 @@
 - **major** は互換を壊す変更で上がります（名前・引数の意味・返り値の形を変える、消す）。
 - 互換を壊す前に、まず古い使い方を**非推奨**にします。非推奨の間は古い使い方も動き、呼ぶと `DeprecationWarning` で
   新しい使い方を知らせます。非推奨の期間は、少なくとも 1 つの minor 版、かつ 30 日です。その後の major 版で消します。
-- 変更はこの文書の「変更履歴」に書きます。スクリプトの頭で `assert lb.API_VERSION[0] == 7` のように確かめられます。
+- 変更はこの文書の「変更履歴」に書きます。スクリプトの頭で `assert lb.API_VERSION[0] == 8` のように確かめられます。
 - 返り値の dict に**キーが増える**のは互換の範囲です（dict を丸ごと比べるテストは、使うキーだけ比べてください）。
 
 ### 変更履歴
 
+- **8.0**: 互換を壊す変更（非推奨の期間を置かずに変えた）。`System.zernike`・`System.zernike_field`・`System.full_field_aberration` の引数 `surface` を消した。
+  `s.image_at(4, "focus").zernike()` か `s.run("zernike", image_at={"surface": 4, "offset": "focus"})` と書く（[壊れる変更](changes.md)）。足したもの:
+  途中の面での評価の `System.image_at` と、`System.run`・`System.run_file` の設定 `image_at`
 - **7.0**: 互換を壊す変更（非推奨の期間を置かずに変えた）。`System.mtf_focus`・`System.rms`（`vs="focus"`）の返り値の `dz` と、`System.color_focus` の `shift`・
   `best_focus` は、光の進む向きに正になった（ミラーが奇数枚のシステムだけ符号が逆になる。[壊れる変更](changes.md)）。`System.field_curvature` の引数
   `distortion`（`"f-tan"`・`"f-theta"`）は `projection`（`"tan"`・`"theta"` など）に、返り値の `distortion_kind` は `projection` に名前を変えた。

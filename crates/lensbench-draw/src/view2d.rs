@@ -648,6 +648,7 @@ pub fn scene(
     let planes = l
         .plates
         .iter()
+        .filter(|p| p.0 != "evaluation")
         .filter_map(|(_, j, pts)| Some((at_surface(*j)?, pts.iter().map(|&q| to(q)).collect())))
         .collect();
     let closed = |pts: &[[f64; 2]]| {
@@ -1318,6 +1319,11 @@ pub fn paint<'a>(
         let (w, c) = match kind.as_str() {
             "image" => (1.5, st.image),
             "sensor" => (3.0, st.sensor),
+            // 途中の面での評価の像面
+            "evaluation" => {
+                out.push(Prim::Dashed(line, st.sensor, 2.0, 6.0, 4.0));
+                continue;
+            }
             _ => (1.5, st.weak),
         };
         out.push(Prim::Line(line, c, w));

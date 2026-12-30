@@ -332,6 +332,7 @@ lensbench zernike sys.json --image-at 4 --image-afocal              # 平行光�
 - 状態・コンフィグ・比較の相手を重ねるときは、それぞれのシステムの同じ面に置く
 - `serve` は `analyze` の `image_at`、Python は `s.run("spot", image_at={"surface": "L1:1", "offset": 2.5})`。Python の `s.image_at("L1:1", 2.5)` は
   像面を置き直したシステムを返すので、光線追跡や関数の形の解析（`s.wavefront` など）にも使える
+- GUI は[条件の帯](gui.md#解析)の「像面の位置」で、画面の解析全部を一度に切り替える。カードの 📌 で留めると、そのカードだけ別の面で見られる
 
 ## Zernike 係数と視野・円環の Zernike・カーディナルポイント
 
@@ -342,19 +343,18 @@ lensbench zernike sys.json --image-at 4 --image-afocal              # 平行光�
 - `zernike-field`（Zernike Coefficients vs. Field 相当）: 正規化視野 0〜1 の `points` 点（`axis` の向き）で波面をフィッティング、`coefs` の項の係数を
   視野に対して出す。種類・項の数・グリッドは `zernike` と同じ。OpticStudio は表に出す項の最大まででフィッティングするので、合わせるには `terms` を
   `coefs` の最大にする（A0・M1 で表の 5 桁まで合う。A0 の 16° の点だけ最大 5e-4 違い、原因は未確認）。GUI では「画質」の群で、項ごとの線。
-- `zernike`・`zernike-field` の `subaperture`・`vertex`・`surface`（Zernike Coefficients の Sx/Sy/Sr・Ref OPD To Vertex・Surface 相当）:
+- `zernike`・`zernike-field` の `subaperture`・`vertex`（Zernike Coefficients の Sx/Sy/Sr・Ref OPD To Vertex 相当）:
   `subaperture [Sx, Sy, Sr]` は正規化瞳の中心 (Sx, Sy)・半径 Sr の円の上だけでフィッティング、グリッドと項はその円の座標 F（P = S + Sr F）の上。
   円が瞳の外へはみ出しても、その点も追う（OpticStudio と同じ）。OPD は部分開口の中心の光線を基準にする（ピストンが OpticStudio と合う）。
   `vertex` は OPD を主光線でなく像面の頂点に対して測り、主光線の像点の頂点からのずれ (x, y) の分のチルト −n′ (x Px + y Py) (EXPD/2)/|EXPP|/λ を足す
-  （ピストンは変えない）。`surface` は面 k の後ろの面を除き、像面を平らにして材料を面 k と同じにし、面 k の厚みに近軸マージナル光線の高さ 0 の
-  ソルブを置いたシステムの写しで求める（面 k の後の近軸の焦点）。面 k が絞りより前なら、絞りを面 1 の前の入射瞳の位置の仮の面に移し、開口を元の近軸の
-  入射瞳径にする。像側の F 値の開口・像高の視野は[途中の面での評価](#途中の面での評価像面を途中の面に置く)と同じく元のシステムの光束に固定する（`image_at` の
-  `offset` を `focus` にしたものと同じ計算）。OpticStudio 2026 R1.01 と A0・D0・A0 の絞りを面 1 に移したシステムで、係数が表の 8 桁で合う（`crates/lensbench-analysis/tests/zernike_opts_os.rs`。
+  （ピストンは変えない）。Zernike Coefficients の Surface 相当は、[途中の面での評価](#途中の面での評価像面を途中の面に置く)の `image_at` で `offset` を
+  `focus` にする（面 k の後の近軸の焦点。CLI は `--image-at k --image-offset focus`）。OpticStudio 2026 R1.01 と A0・D0・A0 の絞りを面 1 に移した
+  システムで、係数が表の 8 桁で合う（`crates/lensbench-analysis/tests/zernike_opts_os.rs`。
   中間の面は絞りの前・後、ガラスの中の虚像の焦点も）。違う所: `vertex` と `subaperture` を一緒に使うと、OpticStudio はチルトを部分開口の座標 F に
   全体の瞳と同じ大きさで足す。lensbench はチルトを瞳の座標 P の関数として足すので、F の係数は Sr 倍になる（光路差そのもの）。
 - `full-field-aberration`（Full-Field Aberration 相当）: 視野 `field` を中心に、半幅 `half_x`・`half_y`（省くと視野の |x|・|y| の最大）の
   `nx` × `ny` の視野のグリッド（`shape` が elliptical なら楕円の外は求めない。視野の正規化の外も求めない）の各点で波面を Zernike Standard で
-  フィッティングし（`terms` 項、瞳 `n`、`zernike` の `subaperture`・`vertex`・`surface` も使える）、`aberration` の defocus（Z4）・astigmatism
+  フィッティングし（`terms` 項、瞳 `n`、`zernike` の `subaperture`・`vertex` も使える）、`aberration` の defocus（Z4）・astigmatism
   （大きさ √(Z5² + Z6²)、向き atan2(−Z5, −Z6)/2）・coma（√(Z7² + Z8²)、atan2(−Z7, −Z8)）か term（`term` の項）を出す。`display` の relative は
   全部の点の平均を引き、average は平均（非点・コマは項ごと）。`average` は平均の大きさ。OpticStudio 2026 R1.01 と A0・D0 の 13 通りで
   表の桁（大きさ 4e-7 波、向き 5e-5°）まで合う。係数はいつも Standard（種類の設定は無い）なので、`zernike` の係数と比べるときは、`zernike` の側に `--kind standard` を付ける。OpticStudio の出力の見出しの「Width of Y-Field」は X の幅を出す（グリッドは Y の幅どおり）。

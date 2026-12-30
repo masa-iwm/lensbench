@@ -11,15 +11,17 @@ const WIDTH: f32 = 420.0;
 
 impl Core {
     /// 解析のカード id の題の行の印。図で見せているなら、比べる相手との違いの注意も数える
-    pub(super) fn card_notes(&self, ui: &mut Ui, id: u64, cfg: &AnaCfg) {
+    pub(super) fn card_notes(&mut self, ui: &mut Ui, id: u64, cfg: &mut AnaCfg) -> bool {
         let Some(v) = self.shown_result(id, &cfg.cmd) else {
-            return;
+            return false;
         };
         let head = crate::figure_view::head(ui.ctx(), id, &cfg.cmd);
         let over = head.as_ref().filter(|_| cfg.view == View::Figure);
         let over = over.map_or(&[][..], |h| &h.notes);
         let doc = off_cards(&self.d.sys.notices.list);
-        notes_mark(ui, &result_notes(v, &doc), over);
+        let notes = result_notes(v, &doc);
+        let afocal = self.offers_afocal(cfg, &notes);
+        notes_mark(ui, &notes, over, afocal) && self.take_afocal(cfg)
     }
 
     /// カード id が見せている、解析 cmd の結果（計算できなかったカードは誤りだけなので None）
@@ -75,11 +77,12 @@ impl Core {
     }
 }
 
-/// 題の行の印。notes は結果の注意（英語の文）、more は訳した文。無ければ出さない
-pub(super) fn notes_mark(ui: &mut Ui, notes: &[&str], more: &[String]) {
+/// 題の行の印。notes は結果の注意（英語の文）、more は訳した文。無ければ出さない。
+/// afocal なら「アフォーカルで評価」のボタンも出し、押したら true
+pub(super) fn notes_mark(ui: &mut Ui, notes: &[&str], more: &[String], afocal: bool) -> bool {
     let n = notes.len() + more.len();
     if n == 0 {
-        return;
+        return false;
     }
     // 訳すのは見せるときだけ
     let all = || -> Vec<String> {
@@ -90,6 +93,7 @@ pub(super) fn notes_mark(ui: &mut Ui, notes: &[&str], more: &[String]) {
     let b = ui
         .button(t)
         .accessible_name(trf("Notices of the result ({})", &[&n]));
+    let mut take = false;
     egui::Popup::menu(&b)
         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
         .show(|ui| {
@@ -103,6 +107,10 @@ pub(super) fn notes_mark(ui: &mut Ui, notes: &[&str], more: &[String]) {
                     ui.add(egui::Label::new(t).wrap().selectable(true));
                 }
                 ui.add_space(4.0);
+                if afocal && ui.small_button(tr("Evaluate as afocal")).clicked() {
+                    take = true;
+                    ui.close();
+                }
                 let copy = ui
                     .small_button(tr("Copy"))
                     .accessible_name(tr("Copy the notices"));
@@ -128,4 +136,5 @@ pub(super) fn notes_mark(ui: &mut Ui, notes: &[&str], more: &[String]) {
             ui.weak(tr("Click to read all of it"));
         });
     }
+    take
 }

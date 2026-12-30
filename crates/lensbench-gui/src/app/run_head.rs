@@ -117,7 +117,7 @@ impl Core {
         }
         let all = &p.runs;
         if let Some(RunResult::Analysis(v)) = all.get(no).and_then(|r| r.result.result.as_ref()) {
-            card_notes::notes_mark(ui, &result_notes(v, &[]), &[]);
+            card_notes::notes_mark(ui, &result_notes(v, &[]), &[], false);
         }
     }
 

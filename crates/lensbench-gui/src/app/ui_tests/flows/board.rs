@@ -40,7 +40,11 @@ fn flow_board_in_the_document() {
         for p in c.d.lay.areas.tabs_mut() {
             if let Kind::Analysis(a) = &mut p.kind {
                 if a.cmd == "rms" {
-                    a.pin = Some(Conds { field: 1, wave: 0 });
+                    a.pin = Some(Conds {
+                        field: 1,
+                        wave: 0,
+                        image: None,
+                    });
                     a.live = false;
                 }
             }
@@ -126,7 +130,15 @@ fn flow_board_in_the_document() {
     let got: Vec<&str> = back.iter().map(|a| a.cmd.as_str()).collect();
     assert_eq!(got, want, "[reopen]");
     let r = back.iter().find(|a| a.cmd == "rms").unwrap();
-    assert_eq!(r.pin, Some(Conds { field: 1, wave: 0 }), "[reopen]");
+    assert_eq!(
+        r.pin,
+        Some(Conds {
+            field: 1,
+            wave: 0,
+            image: None
+        }),
+        "[reopen]"
+    );
     assert!(!r.live, "[reopen]");
     assert_eq!(params(&d), watched, "[reopen]");
     let board = &d.app().c.d.p.board;

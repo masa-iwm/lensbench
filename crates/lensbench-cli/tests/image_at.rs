@@ -122,11 +122,6 @@ fn the_beam_does_not_depend_on_how_the_aperture_is_written() {
             );
             near(&a[cmd], &b[cmd], cmd);
         }
-        // zernike の surface も同じ光束・同じ所
-        let q = json!({ "field": 2, "surface": surface });
-        let a = analyze(&fnum, "zernike", &q, Value::Null).unwrap();
-        let b = analyze(&epd, "zernike", &p, at).unwrap();
-        near(&a["zernike"], &b["zernike"], "zernike surface");
     }
 }
 
@@ -211,19 +206,13 @@ fn sizes_in_field_units_are_refused_when_the_image_sets_the_fields() {
         analyze(&height, cmd, &p, Value::Null).unwrap();
         analyze(&height, cmd, &base, at.clone()).unwrap();
     }
-    // surface の設定も同じ。視野の値は計算した角度で出る
-    let m = analyze(
-        &height,
-        "full-field-aberration",
-        &json!({ "surface": 7, "half_x": 6.0 }),
-        Value::Null,
-    )
-    .unwrap_err();
-    assert!(m.contains("half_x"), "{m}");
-    let s = json!({ "surface": 6 });
+    // 視野の値は計算した角度で出る
+    let s = json!({ "surface": 6, "offset": "focus" });
     for cmd in ["zernike-field", "full-field-aberration"] {
-        let got = analyze(&height, cmd, &s, Value::Null).unwrap();
-        let want = analyze(&angle, cmd, &s, Value::Null).unwrap();
+        let mut got = analyze(&height, cmd, &json!({}), s.clone()).unwrap();
+        let said = got.as_object_mut().unwrap().remove("warnings").unwrap();
+        assert!(said.to_string().contains("held at the same field angles"));
+        let want = analyze(&angle, cmd, &json!({}), s.clone()).unwrap();
         near(&got, &want, cmd);
     }
 }
@@ -275,16 +264,14 @@ fn the_camera_is_not_used_at_an_intermediate_surface() {
     );
 }
 
-/// 像面で決まらない解析・面の設定との重なり・無い面・知らない鍵は断る
+/// 像面で決まらない解析・無い面・知らない鍵は断る
 #[test]
 fn bad_settings_are_refused() {
     let sv = load("tests/refs/A0/system.zmx");
     let e = |cmd: &str, p: Value, at: Value| analyze(&sv, cmd, &p, at).unwrap_err();
     let at = json!({ "surface": 5 });
-    let m = e("cardinal", json!({}), at.clone());
+    let m = e("cardinal", json!({}), at);
     assert!(m.contains("only for analyses at the image"), "{m}");
-    let m = e("zernike", json!({ "surface": 4 }), at);
-    assert!(m.contains("not both"), "{m}");
     let m = e("spot", json!({}), json!({ "surface": 99 }));
     assert!(m.contains("surface 99"), "{m}");
     e("spot", json!({}), json!({ "surface": 5, "ofset": 1 }));

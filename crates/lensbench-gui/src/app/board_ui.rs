@@ -529,7 +529,7 @@ impl Core {
         let before = cfg.clone();
         let mut rerun = false;
         Self::analysis_picker(ui, id, &mut cfg);
-        if layout::takes_sel(&cfg.cmd) {
+        if layout::takes(&cfg.cmd).any() {
             ui.horizontal_wrapped(|ui| rerun |= self.pin_ui(ui, id, &mut cfg));
         }
         ui.horizontal_wrapped(|ui| {
@@ -566,7 +566,7 @@ pub(super) fn card_edit_out(b: &mut BoardUi, areas: &mut Areas) {
                 a.fig.view = 0;
             }
             a.cmd = new.cmd.clone();
-            a.pin = new.pin;
+            a.pin = new.pin.clone();
             a.extra = new.extra.clone();
             a.args = new.args.clone();
             a.sensor = new.sensor.clone();

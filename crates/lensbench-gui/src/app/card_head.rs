@@ -41,10 +41,12 @@ impl Core {
         if on {
             view_choice(ui, id, &cfg.cmd, &mut cfg.fig.view);
         }
-        self.card_notes(ui, id, cfg);
+        let rerun = self.card_notes(ui, id, cfg) || rerun;
+        self.image_unused_mark(ui, cfg);
         let mut unpinned = false;
-        if let Some(c) = cfg.pin.map(|_| self.ana_conds(cfg)) {
-            let t = RichText::new(format!("📌 {}", lensbench_gui_model::ext::cond_text(c))).small();
+        if let Some(c) = cfg.pin.as_ref().map(|_| self.ana_conds(cfg)) {
+            let c = lensbench_gui_model::ext::cond_text(&c, layout::takes(&cfg.cmd));
+            let t = RichText::new(format!("📌 {c}")).small();
             // 題を押す・引く所が残るように、札を先に縮める
             let room = egui::vec2(
                 (ui.available_width() - TITLE_MIN).max(24.0),
@@ -55,10 +57,10 @@ impl Core {
                 ui.add(egui::Button::new(t).truncate().small())
             }))
             .inner
-                .on_hover_text(tr(
-                    "This analysis keeps its own field and wavelength. Click to follow the conditions bar again",
-                ))
-                .accessible_name(tr("Follow the conditions bar"));
+            .on_hover_text(tr(
+                "This analysis keeps its own conditions. Click to follow the conditions bar again",
+            ))
+            .accessible_name(tr("Follow the conditions bar"));
             if b.clicked() {
                 cfg.pin = None;
                 unpinned = true;

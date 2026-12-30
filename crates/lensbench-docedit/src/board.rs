@@ -11,7 +11,7 @@ use lensbench_project::{BeamRole, Project};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use crate::conditions::Conds;
+use crate::conditions::{Conds, Takes};
 use crate::i18n::n_;
 use crate::runs::RunKind;
 
@@ -178,9 +178,9 @@ fn yes() -> bool {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Card {
-    /// 解析と設定（系のまとめの解析の項目と同じ形。視野・波長は params に入れず pin に持つ）
+    /// 解析と設定（系のまとめの解析の項目と同じ形。帯で選ぶ条件は params に入れず pin に持つ）
     pub analysis: AnalysisItem,
-    /// 留めた視野・波長（None は条件の帯に従う）
+    /// 留めた視野・波長と像面を置く所（None は条件の帯に従う）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pin: Option<Conds>,
     #[serde(default, skip_serializing_if = "is_default")]
@@ -195,31 +195,16 @@ pub struct Card {
     pub look: Value,
 }
 
-/// 条件の帯で選ぶ引数（カードでは pin に持つ）
-const COND_KEYS: [&str; 2] = ["field", "wave"];
-
 impl Card {
     /// 既定の設定の解析のカード（帯に従う、1×1、図、系が変わると計算し直す）
     pub fn new(name: impl Into<String>) -> Card {
-        Card::of_item(AnalysisItem::new(name), false)
+        Card::of_item(AnalysisItem::new(name), Takes::default())
     }
 
-    /// 解析の項目からカードを作る。帯で視野・波長を選ぶ解析（`takes_sel`）なら、params の視野・波長（1 以上の整数）は
-    /// 留めた値にする。選ばない解析の同じ名前の引数は、その解析の引数なので params に残す
-    pub fn of_item(mut analysis: AnalysisItem, takes_sel: bool) -> Card {
-        let mut pin: Option<Conds> = None;
-        for k in COND_KEYS.into_iter().filter(|_| takes_sel) {
-            let Some(n) = analysis.params.get(k).and_then(Value::as_u64) else {
-                continue;
-            };
-            analysis.params.remove(k);
-            let p = pin.get_or_insert_with(Conds::default);
-            if k == "field" {
-                p.field = n as usize;
-            } else {
-                p.wave = n as usize;
-            }
-        }
+    /// 解析の項目からカードを作る。帯で選ぶ条件（`takes`）が params にあれば留めた値にする。解析が受けない同じ名前の
+    /// 引数は、その解析の引数なので params に残す
+    pub fn of_item(mut analysis: AnalysisItem, takes: Takes) -> Card {
+        let pin = Conds::take(&mut analysis.params, takes);
         Card {
             analysis,
             pin,
@@ -230,19 +215,11 @@ impl Card {
         }
     }
 
-    /// 系のまとめの解析の項目: 留めた視野・波長（0 でないもの）を params に入れる。帯に従うカードは帯の値 band を入れる。
-    /// 帯で視野・波長を選ばない解析（`takes_sel` が false）には入れない
-    pub fn report_item(&self, band: Conds, takes_sel: bool) -> AnalysisItem {
+    /// 系のまとめの解析の項目: 留めた条件（全部・像面のままでないもの）を params に入れる。帯に従うカードは帯の値 band を
+    /// 入れる。解析が受けない条件（`takes`）は入れない
+    pub fn report_item(&self, band: &Conds, takes: Takes) -> AnalysisItem {
         let mut a = self.analysis.clone();
-        if !takes_sel {
-            return a;
-        }
-        let c = crate::conditions::effective(band, self.pin);
-        for (k, n) in [("field", c.field), ("wave", c.wave)] {
-            if n > 0 {
-                a.params.insert(k.into(), Value::from(n));
-            }
-        }
+        (crate::conditions::effective(band, self.pin.as_ref()).only(takes)).put(&mut a.params);
         a
     }
 }
@@ -601,12 +578,12 @@ impl Board {
 
     /// カードを系のまとめの並びの解析の項目に（帯の値 band を帯に従うカードに入れる）。並び base の解析の項目をカードに
     /// 替え、ほかの項目（要約・面の表など）はそのまま残す（カードは base の最初の解析の所、無ければ最後に）。base に同じ
-    /// 設定の解析があれば、その題を使う。takes_sel は、その名前の解析が帯で視野・波長を選ぶか
+    /// 設定の解析があれば、その題を使う。takes は、その名前の解析が受ける条件
     pub fn report_layout(
         &self,
         base: &ReportLayout,
-        band: Conds,
-        takes_sel: impl Fn(&str) -> bool,
+        band: &Conds,
+        takes: impl Fn(&str) -> Takes,
     ) -> ReportLayout {
         let old: Vec<&AnalysisItem> = base
             .items
@@ -622,7 +599,7 @@ impl Board {
             .position(|x| matches!(x, ReportItem::Analysis(_)))
             .unwrap_or(base.items.len());
         let cards = self.cards.iter().map(|c| {
-            let mut a = c.report_item(band, takes_sel(&c.analysis.name));
+            let mut a = c.report_item(band, takes(&c.analysis.name));
             let same = |o: &&&AnalysisItem| o.name == a.name && o.params == a.params;
             if let Some(o) = old.iter().find(same) {
                 a.title.clone_from(&o.title);
@@ -634,12 +611,12 @@ impl Board {
         l
     }
 
-    /// 系のまとめの並びの解析の項目をカードにした並び（帯に従わせたいときは pin を外す）。takes_sel は [`Board::report_layout`] と同じ
-    pub fn cards_of_report(l: &ReportLayout, takes_sel: impl Fn(&str) -> bool) -> Vec<Card> {
+    /// 系のまとめの並びの解析の項目をカードにした並び（帯に従わせたいときは pin を外す）。takes は [`Board::report_layout`] と同じ
+    pub fn cards_of_report(l: &ReportLayout, takes: impl Fn(&str) -> Takes) -> Vec<Card> {
         l.items
             .iter()
             .filter_map(|x| match x {
-                ReportItem::Analysis(a) => Some(Card::of_item(a.clone(), takes_sel(&a.name))),
+                ReportItem::Analysis(a) => Some(Card::of_item(a.clone(), takes(&a.name))),
                 _ => None,
             })
             .collect()

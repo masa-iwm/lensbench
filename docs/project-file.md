@@ -302,7 +302,7 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
   `tolerance.schema.json`）・`swap`（[レンズの差し替え](swap.md)、`swap.schema.json`）・`zoom`・`focus_curve`（ズームカーブとフォーカスカーブ、[ズーム](zoom.md)）・`thermal`（温度の状態の温度と気圧、[エクスポート](export.md) の make-thermal）・`analyses`（実行のパネルで回す解析の設定。`nsc`・`pst`・`ghost` をキーに、CLI の `--params-file` と同じ形の引数）・`report`（システムのまとめの並び、[エクスポート](export.md) の `report`）。形は CLI の設定と同じで、
   GUI のパネルが保存・読込する。展開には使わない。
 - 知らないキー（綴りの違いなど）はエラーにする（`design` の中の項目名も）。GUI は見え方（システムの表など）を `gui` に残す。
-  `gui.board` は結果のボード（`cards` に組むのワークスペースの解析のカード `{"analysis": {"name", "params", "title"}, "pin", "size", "view", "live", "look"}`。`look` は GUI の図の見せ方で、中身は GUI が決める、`spaces` に
+  `gui.board` は結果のボード（`cards` に組むのワークスペースの解析のカード `{"analysis": {"name", "params", "title"}, "pin", "size", "view", "live", "look"}`。`pin` は条件の帯に従わずに留めた `{"field", "wave", "image"}`（0 は全視野・多色、`image` は途中の面での評価の `image_at` と同じ形で、省くと像面のまま）、`look` は GUI の図の見せ方で、中身は GUI が決める、`spaces` に
   ほかの[ワークスペース](gui.md#ワークスペース)のカードを `evaluate`・`design`・`tolerance`・`measure`・`output` をキーに同じ形で、省いたワークスペースは最初のカード、`keeps` に
   名前を付けて残した時点の文書の控え、`compare` に比較の基準: 省けば変更前、`false` ならなし、控えなら名前、`params` に「パラメータ」の節で見る名前の並び）。カードの `analysis` は `design.report` の解析の項目と同じ形
 

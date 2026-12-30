@@ -109,7 +109,7 @@ impl Core {
     /// 粗い格子の下書きを作れるか。利用者の格子がもう粗ければ作らない（普通の重い解析として止まってから回す）
     fn coarsens(&self, id: u64, cfg: &AnaCfg) -> bool {
         has_coarse(&cfg.cmd)
-            && Self::analysis_params(cfg, self.ana_conds(cfg), self.cutoff())
+            && Self::analysis_params(cfg, &self.ana_conds(cfg), self.cutoff())
                 .ok()
                 .and_then(|p| coarse_args(&cfg.cmd, p.as_object()?, || self.points(id, &cfg.cmd)))
                 .is_some()

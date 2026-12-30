@@ -64,6 +64,9 @@ pub(super) struct Doc {
     pub(super) renew: bool,
     /// 変えた値を組み終える前に計算を頼んだ解析のパネル（[`Core::run_asked`]）
     pub(super) run_after: std::collections::BTreeSet<u64>,
+    /// 条件の帯を変えたとき、前の計算を待っていた解析のパネル。返事が来たら、そのときの帯で 1 回だけ計算する
+    /// （像面までの距離をドラッグしても、途中の値の計算が溜まらない）
+    pub(super) conds_after: std::collections::BTreeSet<u64>,
     /// 試験だけ: 組み直しを始めない（組み直しを待つ間の操作を試す）
     #[cfg(test)]
     pub(super) hold_build: bool,
@@ -197,6 +200,7 @@ impl Doc {
             rerun: None,
             renew: false,
             run_after: Default::default(),
+            conds_after: Default::default(),
             #[cfg(test)]
             hold_build: false,
             #[cfg(test)]

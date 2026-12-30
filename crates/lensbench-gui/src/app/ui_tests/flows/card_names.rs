@@ -228,7 +228,6 @@ fn surface_arguments_are_known() {
         ("pop-beam", "start", Arg::Face),
         ("rays", "surface", Arg::Faces),
         ("surface-data", "surf", Arg::Face),
-        ("zernike-field", "surface", Arg::Face),
     ] {
         assert_eq!(args(cmd).get(key), Some(kind), "{cmd} {key}");
     }
@@ -258,12 +257,16 @@ fn flow_field_numbers_stay_on_their_rows() {
     let set = json!({"optimize": {"vars": ["2.t"], "terms": [term]}});
     d.h.state_mut().c.set_panels(&set);
     let mut cfg = AnaCfg::new("spot");
-    cfg.pin = Some(lensbench_docedit::conditions::Conds { field: 3, wave: 0 });
+    cfg.pin = Some(lensbench_docedit::conditions::Conds {
+        field: 3,
+        wave: 0,
+        image: None,
+    });
     d.h.state_mut().c.msgs.push(Msg::Add(Kind::Analysis(cfg)));
     add_card(&mut d, "rays", &[("fields", "3")]);
     let now = |d: &Drive| {
         let terms = &d.app().c.panels_value()["optimize"]["terms"];
-        let pin = card(d, "spot").1.pin.unwrap().field;
+        let pin = card(d, "spot").1.pin.as_ref().unwrap().field;
         (terms[0]["field"].clone(), args(d, "rays")[0].clone(), pin)
     };
     let points = |d: &Drive| d.app().c.d.doc.truth_ref().fields.points.len();

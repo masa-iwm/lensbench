@@ -40,7 +40,7 @@ fn os() -> Value {
 }
 
 /// 名前（A0_zs_f2_sub2 など）から設定を読む
-fn case(name: &str) -> (String, ZernKind, usize, usize, ZernOpts, f64) {
+fn case(name: &str) -> (String, ZernKind, usize, usize, ZernOpts, f64, Option<usize>) {
     let p: Vec<&str> = name.split('_').collect();
     let kind = match p[1] {
         "zs" => ZernKind::Standard,
@@ -50,6 +50,7 @@ fn case(name: &str) -> (String, ZernKind, usize, usize, ZernOpts, f64) {
     let field: usize = p[2][1..].parse().unwrap();
     let mut o = ZernOpts::default();
     let mut w = 2;
+    let mut surface = None;
     const SUBS: [[f64; 3]; 4] = [
         [0.3, 0.0, 0.5],
         [0.0, 0.4, 0.5],
@@ -65,13 +66,13 @@ fn case(name: &str) -> (String, ZernKind, usize, usize, ZernOpts, f64) {
                 k => SUBS[k.parse::<usize>().unwrap()],
             });
         } else if let Some(k) = q.strip_prefix('s') {
-            o.surface = Some(k.parse().unwrap());
+            surface = Some(k.parse().unwrap());
         } else if let Some(k) = q.strip_prefix('w') {
             w = k.parse().unwrap();
         }
     }
     let eps = if kind == ZernKind::Annular { 0.3 } else { 0.0 };
-    (p[0].to_string(), kind, field, w, o, eps)
+    (p[0].to_string(), kind, field, w, o, eps, surface)
 }
 
 /// 37 項・格子 64・波長 2（w1 の件は波長 1）。係数は表の 8 桁に計算の違いを足した 1e-7 + 1e-8 × 係数の大きさで一致する。
@@ -84,8 +85,12 @@ fn zernike_options_match_opticstudio() {
         if !name.contains("_z") {
             continue;
         }
-        let (sys, kind, field, w, opts, eps) = case(name);
-        let s = load(&sys);
+        let (sys, kind, field, w, opts, eps, surface) = case(name);
+        let mut s = load(&sys);
+        if let Some(k) = surface {
+            let at = serde_json::json!({ "surface": k, "offset": "focus" });
+            s = (s.image_at(&serde_json::from_value(at).unwrap()).unwrap()).0;
+        }
         let f = FieldSel::Index(field - 1);
         let z = zernike_with(&s, f, Some(w - 1), kind, 37, 64, false, eps, &opts)
             .unwrap_or_else(|e| panic!("{name}: {e}"));

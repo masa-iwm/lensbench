@@ -1,11 +1,11 @@
 //! カードの印刷の中身: 図（SVG か画像。無ければ結果の表）と設定の見出しの HTML。画面がブラウザで開くと、印刷の窓が出る（プリンタを
 //! 選べ、PDF にも保存できる）。アプリ版は一時フォルダに書いて（[`write`]）既定のブラウザで開く
 
-use lensbench_docedit::conditions::Conds;
+use lensbench_docedit::conditions::{Conds, Takes};
 use lensbench_gui_base::i18n::tr;
 use serde_json::Value;
 
-use crate::ext::{analysis_label, cond_text, takes_sel};
+use crate::ext::{analysis_label, cond_text, image_text, takes};
 use crate::notices::result_notes;
 use crate::results::sheet::Sheets;
 
@@ -65,7 +65,7 @@ pub struct Of<'a> {
     /// 系の名前（無ければ空）とファイルの名前
     pub name: &'a str,
     pub file: Option<String>,
-    /// 計算した視野・波長
+    /// 計算した視野・波長と、像面を置いた所
     pub conds: Conds,
     /// 動き・絞りのスライダーで当てている位置（名前と値。[`crate::position::Positions::lines`]）
     pub positions: Vec<(String, String)>,
@@ -82,8 +82,16 @@ impl PrintDoc {
         if !sys.is_empty() {
             lines.push((tr("System").to_owned(), sys));
         }
-        if takes_sel(cmd) {
-            lines.push((tr("Field / wavelength").to_owned(), cond_text(of.conds)));
+        let t = takes(cmd);
+        if t.sel {
+            let sel = Takes { image: false, ..t };
+            lines.push((
+                tr("Field / wavelength").to_owned(),
+                cond_text(&of.conds, sel),
+            ));
+        }
+        if let Some(a) = of.conds.image.as_ref().filter(|_| t.image) {
+            lines.push((tr("Image plane").to_owned(), image_text(a)));
         }
         lines.extend(of.positions.iter().cloned());
         let set = match set.is_empty() {

@@ -204,7 +204,7 @@ impl App {
                 (Some(id), Kind::Analysis(a)) if set => {
                     for p in self.c.d.lay.areas.tabs_mut() {
                         if let (true, Kind::Analysis(cfg)) = (p.id == id, &mut p.kind) {
-                            cfg.pin = a.pin;
+                            cfg.pin = a.pin.clone();
                             cfg.args = a.args.clone();
                             cfg.extra = a.extra.clone();
                             cfg.sensor.clear();

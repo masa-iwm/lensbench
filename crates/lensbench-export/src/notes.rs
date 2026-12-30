@@ -7,7 +7,7 @@
 use lensbench_core::math::{dot, norm, sub, V3};
 
 use crate::d2::{Layer, Plane, Shape};
-use crate::scene::Scene;
+use crate::scene::{PlateKind, Scene};
 use crate::Rgb;
 
 /// 注記の設定（[`crate::d2::Options2D::notes`]）
@@ -196,7 +196,7 @@ pub fn annotate(
                 inside.push([s.front.surf, s.back.surf]);
             }
         }
-        for p in &sc.plates {
+        for p in (sc.plates.iter()).filter(|p| p.kind != PlateKind::Evaluation) {
             put(p.face.surf, p.face.frame.o, &mut verts);
         }
         for f in &sc.stops {

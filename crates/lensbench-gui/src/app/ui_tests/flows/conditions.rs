@@ -33,7 +33,7 @@ fn flow_conditions_bar() {
     // RMS のカードの「…」で留める（RMS の「視野ごと」は視野を 1 つに絞ると計算できないので、従う側はスポット）
     d.press_near("More actions", "RMS");
     d.press_role(
-        "Pin the field and wavelength",
+        "Pin the field, wavelength and image plane",
         egui::accesskit::Role::CheckBox,
     );
     let (spot, rms) = (d.ana_cfg("spot"), d.ana_cfg("rms"));

@@ -12,8 +12,6 @@ use lensbench_core::system::{FieldSel, System};
 use lensbench_core::{invalid, notimpl, par::scoped, TanSag, Waves};
 
 #[doc(hidden)]
-pub mod at_surface;
-#[doc(hidden)]
 pub mod mtf;
 #[doc(hidden)]
 pub mod mtf_frame;
@@ -22,7 +20,6 @@ pub mod spot;
 pub(crate) mod wave_rms;
 #[doc(hidden)]
 pub mod zernike;
-pub use at_surface::at_surface;
 pub use lensbench_core::opd::*;
 pub use mtf::*;
 pub use mtf_frame::MtfAxes;

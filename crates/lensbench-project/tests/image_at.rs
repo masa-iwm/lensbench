@@ -181,7 +181,9 @@ fn focus_and_collimated_light() {
     assert!(e.to_string().contains("collimated"), "{e}");
     let (_, notes) = flat.image_at(&at(1, ImageOffset::Mm(5.0))).unwrap();
     assert!(
-        notes.iter().any(|n| n.contains("nearly collimated")),
+        notes
+            .iter()
+            .any(|n| n.contains(lensbench_core::system::NEARLY_COLLIMATED)),
         "{notes:?}"
     );
 }

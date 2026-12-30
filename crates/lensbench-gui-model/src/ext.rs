@@ -6,7 +6,7 @@
 
 use std::collections::BTreeMap;
 
-use lensbench_docedit::conditions::Conds;
+use lensbench_docedit::conditions::{Conds, Takes};
 use lensbench_gui_base::analyses::{self, ANALYSES};
 use lensbench_gui_base::argform::{nest, to_map, ArgSpec};
 use lensbench_gui_base::i18n::{tr, trf};
@@ -22,6 +22,8 @@ pub struct Analysis {
     pub label: &'static str,
     /// 視野・波長を選べるか（解析が `--field`・`--wave` を受けるか）
     pub select: bool,
+    /// 途中の面に置いた像面で計算できるか（解析の `at_image` と同じ）
+    pub at_image: bool,
     /// 設定のオブジェクトの欄（センサの設定など）
     pub object: Option<ObjectArg>,
 }
@@ -54,12 +56,18 @@ impl Analysis {
             cmd,
             label,
             select: false,
+            at_image: false,
             object: None,
         }
     }
     /// 視野・波長を選べる（解析が `--field`・`--wave` を受ける）
     pub fn select(mut self, yes: bool) -> Self {
         self.select = yes;
+        self
+    }
+    /// 途中の面に置いた像面で計算できる（解析の `at_image` が真）
+    pub fn at_image(mut self, yes: bool) -> Self {
+        self.at_image = yes;
         self
     }
     /// 設定のオブジェクトの欄
@@ -302,15 +310,40 @@ pub fn takes_sel(cmd: &str) -> bool {
     find_analysis(cmd).is_some_and(|a| a.2)
 }
 
-/// 視野・波長の短い字（カードの頭・印刷の見出し）
-pub fn cond_text(c: Conds) -> String {
-    let f = match c.field {
-        0 => tr("All fields").to_owned(),
-        n => trf("Field {}", &[&n]),
-    };
-    let w = match c.wave {
-        0 => tr("Polychromatic").to_owned(),
-        n => trf("Wave {}", &[&n]),
-    };
-    format!("{f} · {w}")
+/// 解析 cmd が条件の帯のどれを受けるか
+pub fn takes(cmd: &str) -> Takes {
+    Takes {
+        sel: takes_sel(cmd),
+        image: analyses::at_image(cmd) || get(cmd).is_some_and(|a| a.at_image),
+    }
+}
+
+/// 条件の短い字（カードの頭・印刷の見出し）。解析 takes が受ける物だけ
+pub fn cond_text(c: &Conds, takes: Takes) -> String {
+    let mut out = Vec::new();
+    if takes.sel {
+        out.push(match c.field {
+            0 => tr("All fields").to_owned(),
+            n => trf("Field {}", &[&n]),
+        });
+        out.push(match c.wave {
+            0 => tr("Polychromatic").to_owned(),
+            n => trf("Wave {}", &[&n]),
+        });
+    }
+    if takes.image {
+        // 受けるだけで像面のままなら、視野・波長があれば略す
+        match &c.image {
+            Some(a) => out.push(image_text(a)),
+            None if !takes.sel => out.push(tr("Image surface").to_owned()),
+            None => {}
+        }
+    }
+    out.join(" · ")
+}
+
+/// 途中の面に置いた像面の短い字
+pub fn image_text(a: &lensbench_core::system::ImageAt) -> String {
+    let t = a.text(tr("focus"), tr("afocal"));
+    format!("@ {t}")
 }

@@ -91,6 +91,59 @@ pub fn find(cmd: &str) -> Option<(&'static str, &'static str, bool)> {
     ANALYSES.iter().find(|a| a.0 == cmd).copied()
 }
 
+/// 像面で決まり、途中の面に置いた像面（設定 `image_at`）で計算できる同梱の解析（登録簿の `at_image` と同じ）
+const AT_IMAGE: &[&str] = &[
+    "spot",
+    "wavefront",
+    "zernike",
+    "zernike-field",
+    "full-field-aberration",
+    "mtf",
+    "mtf-focus",
+    "mtf-field",
+    "mtf-map",
+    "geo-mtf",
+    "huygens-mtf",
+    "surface-mtf",
+    "psf",
+    "color-psf",
+    "color-focus",
+    "encircled",
+    "line-spread",
+    "rms",
+    "rms-map",
+    "bokeh",
+    "ray-fan",
+    "opd-fan",
+    "field-curvature",
+    "longitudinal",
+    "lateral-color",
+    "focal-shift",
+    "grid-distortion",
+    "relative-illumination",
+    "irradiance",
+    "image-sim",
+    "fiber-coupling",
+];
+
+/// 視野の単位で大きさを書く設定（登録簿の `field_sizes` と同じ）。像で視野を決めた系では、途中の面の評価と一緒に使えない
+const FIELD_SIZES: &[(&str, &[&str])] = &[
+    ("rms-map", &["width_x", "width_y"]),
+    ("mtf-map", &["width_x", "width_y"]),
+    ("full-field-aberration", &["half_x", "half_y"]),
+    ("image-sim", &["field_height"]),
+];
+
+/// 同梱の解析 cmd が、途中の面に置いた像面で計算できるか
+pub fn at_image(cmd: &str) -> bool {
+    AT_IMAGE.contains(&cmd)
+}
+
+/// 解析 cmd の、視野の単位で大きさを書く設定
+pub fn field_sizes(cmd: &str) -> &'static [&'static str] {
+    FIELD_SIZES.iter().find(|x| x.0 == cmd).map_or(&[], |x| x.1)
+}
+
 /// 解析の説明（ツールチップ、日本語。表示は tr で）。無ければ None
 pub fn help(cmd: &str) -> Option<&'static str> {
     Some(match cmd {

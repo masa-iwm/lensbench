@@ -422,8 +422,6 @@ pub(super) struct ZernikeParams {
     pub subaperture: Option<[f64; 3]>,
     /// Reference the OPD to the image surface vertex instead of the chief ray: adds the tilt of the chief ray's offset from the vertex (OpticStudio's Ref OPD To Vertex)
     pub vertex: bool,
-    /// Surface to evaluate at (number or name; the image if omitted): the surfaces after it are removed and a flat image is put at its paraxial focus (OpticStudio's Surface; for a surface before the stop, the stop is moved to the entrance pupil). Fields by angle or object height only
-    pub surface: Option<lensbench_core::SurfSel>,
 }
 
 impl Default for ZernikeParams {
@@ -437,35 +435,7 @@ impl Default for ZernikeParams {
             n: 64,
             subaperture: None,
             vertex: false,
-            surface: None,
         }
-    }
-}
-
-/// zernike・zernike-field・full-field-aberration の部分開口・頂点の基準・評価する面。評価する面が像面でなければ
-/// その面で評価する系（[`analysis::at_surface`]）を 1 度だけ作って返す（視野ごとに作り直さない）
-pub(super) fn zern_opts<'s>(
-    s: &'s lensbench_core::System,
-    sub: Option<[f64; 3]>,
-    vertex: bool,
-    surface: Option<&lensbench_core::SurfSel>,
-) -> Result<(
-    std::borrow::Cow<'s, lensbench_core::System>,
-    analysis::ZernOpts,
-)> {
-    let o = analysis::ZernOpts {
-        sub,
-        vertex,
-        surface: None,
-    };
-    let surface = surface.map(|x| x.index(s)).transpose()?;
-    match surface {
-        Some(k) if k == 0 || k > s.image() => Err(lensbench_core::Error::Invalid(format!(
-            "surface {k} (1 to the image surface {})",
-            s.image()
-        ))),
-        Some(k) if k != s.image() => Ok((std::borrow::Cow::Owned(analysis::at_surface(s, k)?), o)),
-        _ => Ok((std::borrow::Cow::Borrowed(s), o)),
     }
 }
 
@@ -531,8 +501,6 @@ pub(super) struct ZernikeFieldParams {
     pub subaperture: Option<[f64; 3]>,
     /// Reference the OPD to the image surface vertex (as zernike)
     pub vertex: bool,
-    /// Surface to evaluate at (as zernike; the image if omitted)
-    pub surface: Option<lensbench_core::SurfSel>,
 }
 
 impl Default for ZernikeFieldParams {
@@ -548,7 +516,6 @@ impl Default for ZernikeFieldParams {
             n: 64,
             subaperture: None,
             vertex: false,
-            surface: None,
         }
     }
 }
@@ -633,10 +600,13 @@ impl Analysis for ZernikeField {
             })
             .collect();
         let mut warnings = Vec::new();
-        let (t, o) = zern_opts(s, p.subaperture, p.vertex, p.surface.as_ref())?;
+        let o = analysis::ZernOpts {
+            sub: p.subaperture,
+            vertex: p.vertex,
+        };
         for &hh in &h {
             let r = analysis::zernike_with(
-                &t,
+                s,
                 ax.sel(hh),
                 w,
                 p.kind.core(),
@@ -665,7 +635,7 @@ impl Analysis for ZernikeField {
         Ok(ZernikeFieldOut {
             unit: "waves".into(),
             kind: p.kind,
-            field_value: h.iter().map(|&x| ax.value(&t, x)).collect(),
+            field_value: h.iter().map(|&x| ax.value(s, x)).collect(),
             h,
             terms,
             warnings,
@@ -716,11 +686,14 @@ impl Analysis for Zernike {
         let s = cx.system;
         let w = wave(s, p.wave)?;
         let mut rows = Vec::new();
-        let (t, o) = zern_opts(s, p.subaperture, p.vertex, p.surface.as_ref())?;
+        let o = analysis::ZernOpts {
+            sub: p.subaperture,
+            vertex: p.vertex,
+        };
         for i in fields(s, p.field)? {
             let f = FieldSel::Index(i);
-            let r = analysis::zernike_with(&t, f, w, k, p.terms, p.n, false, p.obscuration, &o)
-                .map(|z| ZernikeRow {
+            let r = analysis::zernike_with(s, f, w, k, p.terms, p.n, false, p.obscuration, &o).map(
+                |z| ZernikeRow {
                     field: i + 1,
                     coef: z.coef,
                     pv: z.pv,
@@ -728,7 +701,8 @@ impl Analysis for Zernike {
                     rms_centroid: z.rms_centroid,
                     rms_fit: z.rms_fit,
                     strehl: z.strehl,
-                });
+                },
+            );
             rows.push(keep_vignetted(i, r)?);
         }
         let mut warnings = Vec::new();

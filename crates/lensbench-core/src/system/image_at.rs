@@ -34,6 +34,25 @@ pub enum ImageOffset {
     Focus,
 }
 
+impl ImageAt {
+    /// 短い字（`L1:1 +2.5 mm`・`L1:1 focus`）。focus・afocal はその言葉の訳
+    pub fn text(&self, focus: &str, afocal: &str) -> String {
+        let mut t = self.surface.to_string();
+        match self.offset {
+            ImageOffset::Focus => t = format!("{t} {focus}"),
+            ImageOffset::Mm(0.0) => {}
+            ImageOffset::Mm(v) => {
+                let n = crate::text::fmt_sig(v.abs(), 6);
+                t = format!("{t} {}{n} mm", if v < 0.0 { "−" } else { "+" });
+            }
+        }
+        if self.afocal == Some(true) {
+            t = format!("{t} {afocal}");
+        }
+        t
+    }
+}
+
 impl Default for ImageOffset {
     fn default() -> Self {
         ImageOffset::Mm(0.0)
@@ -86,6 +105,23 @@ impl schemars::JsonSchema for ImageOffset {
         schemars::json_schema!({ "anyOf": [{ "type": "number" }, { "const": "focus" }] })
     }
 }
+
+/// [`System::image_at`] の像面の、元の系の中での置き場所
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
+pub struct ImagePlane {
+    /// 指した面の番号
+    pub surface: usize,
+    /// 像面までの厚さが始まる面（指した面か、そのすぐ後ろの座標ブレーク）
+    pub base: usize,
+    /// 像面の座標系（元の系の大域座標）
+    pub frame: Frame,
+    /// 像面に着く光束の半径 [mm]
+    pub semi: f64,
+}
+
+/// 平行に近い光への注意に入る言葉（画面がアフォーカルを勧める印にする）
+pub const NEARLY_COLLIMATED: &str = "is nearly collimated";
 
 /// 平行光とみなす波面の曲がり [波]
 const COLLIMATED: f64 = 0.25;
@@ -190,6 +226,36 @@ impl System {
             ));
         }
         Ok((t, notes))
+    }
+
+    /// at の像面が、この系のどこに立つか（レイアウトに描く）
+    pub fn image_plane(&self, at: &ImageAt) -> Result<ImagePlane> {
+        let (t, _) = self.image_at(at)?;
+        let surface = at.surface.index(self)?;
+        let base = if surface == self.image() {
+            surface - 1
+        } else {
+            self.gap_start(surface)
+        };
+        let im = t.image();
+        // 写しは大域の原点の面が違うことがあるので、間隔が始まる面から測って元の系へ移す
+        let of = |s: &System, j: usize| {
+            (s.frames().surf[j]).ok_or_else(|| {
+                Error::Invalid(format!("surface {surface}: the surface has no position"))
+            })
+        };
+        let (a, b, g) = (of(&t, im - 1)?, of(&t, im)?, of(self, base)?);
+        let turn = mm(&g.r, &transpose(&a.r));
+        let frame = Frame {
+            o: add(g.o, mv(&turn, sub(b.o, a.o))),
+            r: mm(&turn, &b.r),
+        };
+        Ok(ImagePlane {
+            surface,
+            base,
+            frame,
+            semi: t.surfaces[im].semi,
+        })
     }
 
     /// 面 k の後の間隔が始まる面: 厚さ 0 で続く座標ブレーク（名前があれば同じブロックのもの）の最後

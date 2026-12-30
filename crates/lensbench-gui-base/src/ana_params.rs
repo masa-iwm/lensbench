@@ -11,12 +11,14 @@ use crate::argform::{nest, to_map, value_text, ArgSpec};
 use crate::i18n::{tr, trf};
 
 /// 解析 1 つの設定
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct Input<'a> {
     /// 解析の名前（serve の `analyze` の `cmd`）
     pub cmd: &'a str,
     /// 視野・波長の番号（1 始まり、0 は全視野・多色）。選べない解析（[`crate::analyses`]）は None
     pub conds: Option<[usize; 2]>,
+    /// 途中の面に置いた像面（設定 `image_at` の値。像面のまま・受けない解析は None）
+    pub image: Option<Value>,
     /// 引数の欄の一覧（[`crate::argform::analysis_specs`]）
     pub specs: &'a [ArgSpec],
     /// 引数の欄の値（名前 → 文字列）
@@ -52,6 +54,9 @@ pub fn analysis_params(a: &Input) -> Result<Map<String, Value>, String> {
         // 視野・波長は上の選択で
         args.remove("field");
         args.remove("wave");
+    }
+    if let Some(v) = &a.image {
+        m.insert("image_at".into(), v.clone());
     }
     // 周波数を書いたら上限・分割数は使わない（CLI では一緒に使えない）
     if args.contains_key("freqs") {
@@ -253,6 +258,7 @@ mod tests {
         let mut a = Input {
             cmd: "mtf-focus",
             conds: Some([2, 0]),
+            image: None,
             specs: &specs,
             args: &args,
             object: None,
@@ -282,6 +288,7 @@ mod tests {
             let a = Input {
                 cmd: "x",
                 conds: None,
+                image: None,
                 specs: &[],
                 args: &args,
                 object: Some(Object {

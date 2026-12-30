@@ -29,13 +29,13 @@ impl One {
         One {
             name: c.analysis.name.clone(),
             params,
-            pin: c.pin,
+            pin: c.pin.clone(),
         }
     }
 
     /// 並べ替えの鍵（並びの違いを数えないため）
     fn key(&self) -> (String, String) {
-        let rest = serde_json::to_string(&(&self.params, self.pin));
+        let rest = serde_json::to_string(&(&self.params, &self.pin));
         (self.name.clone(), rest.unwrap_or_default())
     }
 }

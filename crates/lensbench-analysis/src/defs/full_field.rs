@@ -1,6 +1,5 @@
 //! full-field-aberration: 視野の格子の上の Zernike の収差（OpticStudio の Full-Field Aberration）。
 
-use super::basic::zern_opts;
 use super::WAVE_POINT;
 use super::{field_unit, wave};
 use super::{figs_map, figure_fns};
@@ -87,8 +86,6 @@ pub(super) struct FullFieldParams {
     pub subaperture: Option<[f64; 3]>,
     /// Reference the OPD to the image surface vertex (as zernike)
     pub vertex: bool,
-    /// Surface to evaluate at (as zernike; the image if omitted)
-    pub surface: Option<lensbench_core::SurfSel>,
 }
 
 impl Default for FullFieldParams {
@@ -108,7 +105,6 @@ impl Default for FullFieldParams {
             n: 32,
             subaperture: None,
             vertex: false,
-            surface: None,
         }
     }
 }
@@ -182,14 +178,11 @@ impl Analysis for FullField {
         true
     }
     fn run(&self, cx: &Cx<'_>, p: &FullFieldParams) -> Result<FullFieldOut> {
-        let (t, o) = zern_opts(cx.system, p.subaperture, p.vertex, p.surface.as_ref())?;
-        // 視野の格子は評価する系の単位で（像で決めた視野は、途中の面では角度などに直してある）
-        let given = [("half_x", p.half_x), ("half_y", p.half_y)];
-        let sizes: Vec<&str> = (given.iter().filter(|h| h.1.is_some()))
-            .map(|h| h.0)
-            .collect();
-        crate::image_at::check_sizes(cx.system, &t, &sizes)?;
-        let s: &lensbench_core::System = &t;
+        let s = cx.system;
+        let o = analysis::ZernOpts {
+            sub: p.subaperture,
+            vertex: p.vertex,
+        };
         let w = wave(s, p.wave)?;
         let terms: Vec<usize> = match p.aberration {
             FfAberration::Defocus => vec![4],

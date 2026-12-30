@@ -177,7 +177,7 @@ pub fn shapes(sc: &Scene, o: &Options2D) -> Vec<Shape> {
             fill: None,
             stroke: match p.kind {
                 PlateKind::Paraxial => Rgb(90, 90, 90),
-                PlateKind::Sensor => SENSOR,
+                PlateKind::Sensor | PlateKind::Evaluation => SENSOR,
                 PlateKind::Image | PlateKind::Object => black,
             },
             width: if p.kind == PlateKind::Sensor {
@@ -185,7 +185,7 @@ pub fn shapes(sc: &Scene, o: &Options2D) -> Vec<Shape> {
             } else {
                 1.2
             },
-            dash: None,
+            dash: (p.kind == PlateKind::Evaluation).then_some([6.0, 4.0]),
             name: p.name.clone(),
             surfs: Some([p.face.surf, p.face.surf]),
         });

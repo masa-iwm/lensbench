@@ -120,9 +120,13 @@ impl Core {
         }
     }
 
-    /// システムを読んだ返事 v。same は同じ文書の組み直し（違う文書なら位置を外す）
+    /// システムを読んだ返事 v。same は同じ文書の組み直し（違う文書なら位置と、途中の面に置いた像面を外す）
     pub(super) fn pos_loaded(&mut self, v: &Value, same: bool) {
         let follower = self.d.popup_doc.copies.follower;
+        // 途中の面に置いた像面も、その文書だけの見方。先に描いた図からも外す
+        if !same && self.d.ses.conds.image.take().is_some() {
+            self.request_layout();
+        }
         let d = &mut self.d;
         let why = d.pos.at.loaded(v, d.core.doc.truth_ref(), same, follower);
         d.pos.ends.stale();

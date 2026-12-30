@@ -3778,14 +3778,11 @@ Number of Zernike Standard terms of the fit	フィッティングする Zernike 
 Pupil grid side of the fit	フィッティングの瞳のグリッドサイズ
 Subaperture [Sx, Sy, Sr] of each fit (as zernike)	各点のフィッティングの部分開口 [Sx, Sy, Sr]（zernike と同じ）
 Reference the OPD to the image surface vertex (as zernike)	OPD を像面の頂点に対して測る（zernike と同じ）
-Surface to evaluate at (as zernike; the image if omitted)	評価する面（zernike と同じ、省くと像面）
 Subaperture [Sx, Sy, Sr]: fit only over the circle of normalized radius Sr centered at (Sx, Sy) of the normalized pupil, with the grid and terms in that circle's coordinates (OpticStudio's Sx, Sy, Sr). The OPD is referenced to the ray at the subaperture center	部分開口 [Sx, Sy, Sr]: 正規化瞳の (Sx, Sy) を中心とする正規化半径 Sr の円の上だけでフィッティングする。グリッドと項はその円の座標（OpticStudio の Sx・Sy・Sr）。OPD は部分開口の中心の光線を基準にする
 Reference the OPD to the image surface vertex instead of the chief ray: adds the tilt of the chief ray's offset from the vertex (OpticStudio's Ref OPD To Vertex)	頂点を基準: OPD を主光線でなく像面の頂点に対して測る。主光線の像点の頂点からのずれの分のチルトを足す（OpticStudio の Ref OPD To Vertex）
-Surface to evaluate at (number or name; the image if omitted): the surfaces after it are removed and a flat image is put at its paraxial focus (OpticStudio's Surface; for a surface before the stop, the stop is moved to the entrance pupil). Fields by angle or object height only	評価する面（番号か名前、省くと像面）: その後ろの面を除き、その面の近軸の焦点に平らな像面を置く（OpticStudio の Surface。絞りより前の面では絞りを入射瞳に移す）。視野は角度か物体高のときだけ
 Subaperture [Sx, Sy, Sr] (as zernike)	部分開口 [Sx, Sy, Sr]（zernike と同じ）
 Zernike aberration over a grid of fields [waves]	視野のグリッドの上の Zernike の収差 [波]
 Full-field aberration (OpticStudio's Full-Field Aberration): the Zernike Standard fit of the wavefront (as zernike) at an nx × ny grid of fields centered on field, and the defocus (Z4), the astigmatism (Z5, Z6) or coma (Z7, Z8) magnitude and angle, or one term. Points outside the grid shape or the field normalization are null	視野全体の収差（OpticStudio の Full-Field Aberration）: field を中心とする nx × ny の視野のグリッドの各点で波面を Zernike Standard でフィッティング（zernike と同じ）、焦点ずれ（Z4）、非点（Z5・Z6）かコマ（Z7・Z8）の大きさと向き、または 1 つの項を出す。グリッドの形・視野の正規化の外の点は null
-surface {k} (1 to the image surface {})	面 {k}（1〜像面 {}）
 surface {k} (1 to the image surface {img})	面 {k}（1〜像面 {img}）
 the ray at the subaperture center ({sx}, {sy}) doesn't reach the image	部分開口の中心 ({sx}, {sy}) の光線が像面に届きません
 the subaperture radius must be above 0 and at most 1 ({sr}), and the center finite	部分開口の半径は 0 より大きく 1 以下（{sr}）、中心は有限の値に
@@ -5295,7 +5292,6 @@ the fields set by the image are held at the same object heights	像で決める�
 the entrance pupil is at infinity, so the paraxial one is used instead of ray aiming	入射瞳が無限遠なので、光線エイミングの代わりに近軸の入射瞳を使います
 evaluating before the stop when the entrance pupil and the object are both at infinity	入射瞳と物体がどちらも無限遠のときの、絞りより前の面での評価
 settings of {name}: {KEY} is only for analyses at the image surface	{name} の設定: {KEY} は像面で決まる解析だけで使えます
-settings of {name}: give either surface or {KEY}, not both	{name} の設定: surface と {KEY} は一緒に使えません
 Evaluate the light just after an intermediate surface instead of at the image	像面の代わりに、途中の面を通った直後の光を評価する
 Evaluate the light just after an intermediate surface instead of at the image (number or name such as L1:1, or L1:1:back for the return pass): the surfaces after it are left out, a flat image plane is put there, and the light is the same as in the whole system. The camera at the image is not used. The file is not changed	像面の代わりに、途中の面を通った直後の光を評価する（番号か、L1:1 のような名前。戻りの面は L1:1:back）。その後ろの面を除いて平らな像面を置く。光は元のシステムと同じで、像面のカメラは使わない。ファイルは変えない
 Distance from the --image-at surface to the image plane in the direction the light travels [mm] (negative: before the surface), or focus for the paraxial focus (0 if omitted)	--image-at の面から像面までの、光の進む向きの距離 [mm]（負なら面の手前）。focus なら近軸の焦点（省くと 0）
@@ -5304,3 +5300,6 @@ Surface to evaluate at (number or name such as L1:1, or L1:1:back for the return
 Distance from the surface to the flat image plane in the direction the light travels [mm] (negative: before the surface, where the light is virtual), or "focus" for the paraxial focus	面から平らな像面までの、光の進む向きの距離 [mm]（負なら面の手前の虚の光）。"focus" なら近軸の焦点
 Evaluate the light as collimated (angles, and the wavefront against a plane wave). If omitted, only when the surface is the image and the system is afocal	平行光として評価する（角度と、平面波に対する波面）。省くと、像面を指していてシステムがアフォーカルのときだけ
 {names}: a size in field units can't be given at an intermediate surface when the image sets the fields (leave it out, or give the fields as angles or object heights)	{names}: 像で視野を決めたシステムでは、途中の面の評価に視野の単位の大きさを指定できません（省くか、視野を角度か物体高で書きます）
+Image plane	像面の位置
+focus	焦点
+afocal	アフォーカル

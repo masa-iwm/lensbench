@@ -340,6 +340,28 @@ fn figure_sheet_charts_and_values() {
     assert_eq!(*sh.get(r0 + 1, 14), Val::Num(0.25));
 }
 
+/// 像面を途中の面に置いた解析は、見出しに面と距離が出る（系の像面の値と読まれない）。題を付けた節では図の上の 1 行に
+#[test]
+fn a_section_at_an_intermediate_surface_says_so() {
+    let s = a0();
+    let at = serde_json::json!({"image_at": {"surface": 3, "offset": 1.1}});
+    let v = serde_json::json!({"items": [
+        {"kind": "analysis", "name": "spot", "params": at},
+        {"kind": "analysis", "name": "spot"},
+        {"kind": "analysis", "name": "spot", "title": "Behind the lens", "params": at}
+    ]});
+    let o = Options {
+        layout: Some(ReportLayout::from_value(&v).unwrap()),
+        ..Default::default()
+    };
+    let r = html(&s, &[], &o, &one()).unwrap();
+    assert!(r.notes.is_empty(), "{:?}", r.notes);
+    assert!(r.html.contains(">Spot diagram @ 3 +1.1 mm</h2>"));
+    assert!(r.html.contains(">Spot diagram</h2>"));
+    assert!(r.html.contains(">Behind the lens</h2>"));
+    assert_eq!(r.html.matches("Image plane: 3 +1.1 mm").count(), 1);
+}
+
 /// 節の並び: 並びの順に節（要約は 3 節、状態が 1 つ以下なら状態の節は無い）、同じ解析を重ねると目次の鍵に -2、見出しを変えられ、
 /// 解析の設定を既定に重ねる、レイアウトの節は注記つきの断面図。並びの読みは知らない種類・キーを誤りに
 #[test]

@@ -338,7 +338,11 @@ impl Core {
             area_tabs: Some(self.d.lay.clone()),
             params,
             view_plane: self.d.ses.view_plane,
-            conds: self.d.ses.conds,
+            // 像面を置く所は今の見方で、次に開いたときは像面に戻す（動き・絞りの位置と同じ）
+            conds: Conds {
+                image: None,
+                ..self.d.ses.conds.clone()
+            },
             panels,
             board: board.to_value(),
             filed_cards,

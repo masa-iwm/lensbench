@@ -71,7 +71,7 @@ impl Core {
                 ui.close();
                 match board_doc::card_of(cfg, self.cutoff()) {
                     Ok(c) => self.add_report_item(lensbench_project::report_layout::ReportItem::Analysis(
-                        c.report_item(self.ana_conds(cfg), layout::takes_sel(&cfg.cmd)),
+                        c.report_item(&self.ana_conds(cfg), layout::takes(&cfg.cmd)),
                     )),
                     Err(e) => self.fail(e),
                 }
@@ -173,13 +173,12 @@ impl Core {
             cfg.view = now;
         }
         let mut rerun = false;
-        if layout::takes_sel(&cfg.cmd) {
+        let takes = layout::takes(&cfg.cmd);
+        if takes.any() {
             let mut on = cfg.pin.is_some();
             let r = ui
-                .checkbox(&mut on, tr("Pin the field and wavelength"))
-                .on_hover_text(tr(
-                    "Pin: keep this analysis's own field and wavelength instead of following the conditions bar",
-                ));
+                .checkbox(&mut on, cond_bar::pin_label(takes))
+                .on_hover_text(tr(cond_bar::PIN_TIP));
             if r.clicked() {
                 self.toggle_pin(cfg);
                 rerun = true;
@@ -315,41 +314,34 @@ pub(super) fn print_look(shot: &mut Option<PrintShot>, ui: &mut Ui, id: u64) {
 pub(crate) fn settings_json(cfg: &AnaCfg, cutoff: Option<f64>) -> Result<String, String> {
     let mut c = cfg.clone();
     c.view = View::Table;
-    let mut v = Core::analysis_params(&c, cfg.pin.unwrap_or_default(), cutoff)?;
+    let mut v = Core::analysis_params(&c, &cfg.pin.clone().unwrap_or_default(), cutoff)?;
     if let Some(m) = v.as_object_mut() {
         m.remove("cmd");
     }
     Ok(serde_json::to_string_pretty(&v).unwrap_or_default() + "\n")
 }
 
-/// 設定のファイルを窓に読む: 欄のある鍵は欄に、視野・波長は留めた値に（無ければ帯に従う）、ほかは「詳細（追加の引数の JSON）」に
+/// 設定のファイルを窓に読む: 欄のある鍵は欄に、視野・波長・像面を置く所は留めた値に（無ければ帯に従う）、ほかは「詳細（追加の引数の JSON）」に
 pub(crate) fn load_settings_json(cfg: &mut AnaCfg, text: &str) -> Result<(), String> {
     let v: Value = serde_json::from_str(text).map_err(|e| e.to_string())?;
-    let Value::Object(m) = v else {
+    let Value::Object(mut m) = v else {
         return Err(tr("The settings file must be a JSON object").into());
     };
     let specs = argform::analysis_specs(&cfg.cmd);
-    let sel = layout::takes_sel(&cfg.cmd);
+    let pin = Conds::take(&mut m, layout::takes(&cfg.cmd));
     let mut args = std::collections::BTreeMap::new();
     let mut extra = Map::new();
-    let mut pin: Option<lensbench_docedit::conditions::Conds> = None;
     for (k, x) in m {
-        match (k.as_str(), x.as_u64()) {
-            ("field", Some(n)) if sel => {
-                pin.get_or_insert_with(Default::default).field = n as usize
+        match specs.iter().find(|s| s.name == k) {
+            Some(s) if !x.is_object() && s.ty != "json" => {
+                let t = value_text(&x);
+                if !t.is_empty() {
+                    args.insert(k, t);
+                }
             }
-            ("wave", Some(n)) if sel => pin.get_or_insert_with(Default::default).wave = n as usize,
-            _ => match specs.iter().find(|s| s.name == k) {
-                Some(s) if !x.is_object() && s.ty != "json" => {
-                    let t = value_text(&x);
-                    if !t.is_empty() {
-                        args.insert(k, t);
-                    }
-                }
-                _ => {
-                    extra.insert(k, x);
-                }
-            },
+            _ => {
+                extra.insert(k, x);
+            }
         }
     }
     cfg.args = args;
@@ -372,14 +364,18 @@ mod tests {
     fn settings_file_round_trip() {
         let _g = crate::serve_lock();
         let mut a = AnaCfg::new("spot");
-        a.pin = Some(lensbench_docedit::conditions::Conds { field: 2, wave: 1 });
+        a.pin = Some(lensbench_docedit::conditions::Conds {
+            field: 2,
+            wave: 1,
+            image: None,
+        });
         a.args.insert("rings".into(), "5".into());
         let t = settings_json(&a, None).unwrap();
         let v: Value = serde_json::from_str(&t).unwrap();
         assert_eq!(v, json!({"field": 2, "wave": 1, "rings": 5}));
         let mut b = AnaCfg::new("spot");
         load_settings_json(&mut b, &t).unwrap();
-        assert_eq!(b.pin.map(|c| (c.field, c.wave)), Some((2, 1)));
+        assert_eq!(b.pin.as_ref().map(|c| (c.field, c.wave)), Some((2, 1)));
         assert_eq!(b.args.get("rings").map(String::as_str), Some("5"));
         load_settings_json(&mut b, r#"{"rings": 3, "zzz": [1, 2]}"#).unwrap();
         assert_eq!(b.pin, None);

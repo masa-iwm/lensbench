@@ -2902,7 +2902,6 @@ Rows and columns are matched by name, as when pasting with headings	見出しつ
 {} was not entered: the surfaces were just added or deleted (type it again)	「{}」は入れていません。面を足した・消した直後でした（もう一度打ってください）
 the CSV is neither UTF-8 nor Shift_JIS	CSV が UTF-8 でも Shift_JIS でもありません
 Conditions	条件
-Pin: keep this analysis's own field and wavelength instead of following the conditions bar	留める: 条件の帯に従わず、この解析だけの視野と波長を持つ
 Iris	絞り
 Iris slider	絞りのつまみ
 Fully open	開放
@@ -3308,7 +3307,6 @@ Copy the result	結果をコピー
 No result yet	まだ結果がありません
 Show as a table	表で見る
 Show as a figure	図で見る
-This analysis keeps its own field and wavelength. Click to follow the conditions bar again	この解析は自分の視野と波長を使います。クリックすると、また条件の帯に従います
 Follow the conditions bar	条件の帯に従う
 Figure view	図の見方
 Settings, table and JSON, save, size, duplicate, print, compute time	設定・表と JSON・保存・大きさ・複製・印刷・計算時間
@@ -3928,4 +3926,26 @@ Every term of the XY polynomial, as a name or two powers and its coefficient in 
 Coefficients of an anamorphic asphere, AR ((1 - AP) x² + (1 + AP) y²)² + … (x and y in mm). Typing here replaces all the terms. Empty when the terms are not of this form	アナモルフィック非球面の係数 AR ((1 - AP) x² + (1 + AP) y²)² + …（x・y は mm）。ここに打つと全部の項が置き換わります。項がこの形で書けないときは空欄です
 Write up to 4 numbers AR BR CR DR, a semicolon, and up to 4 numbers AP BP CP DP	AR BR CR DR の 4 個までの数、セミコロン、AP BP CP DP の 4 個までの数を書いてください
 {} is not a term: write x2y1 and its coefficient	{} は項ではありません。x2y1 のような名前と係数を書いてください
+At the image	像面のまま
+Evaluate the light just after a surface inside the system, without changing the document	文書を変えずに、途中の面を通った直後の光を評価します
+Image plane	像面の位置
+Surface to evaluate at	評価する面
+Image surface	像面
+Distance to the image plane	像面までの距離
+From the surface to the image plane, positive in the direction the light travels. Negative: before the surface, where the light is virtual	面から像面までの距離です。光の進む向きが正で、負なら面の手前の虚の光を見ます
+Afocal (as collimated light)	アフォーカル（平行光として）
+Spots as angles and the wavefront against a plane wave. For light that is parallel, or nearly so, after the surface	スポットは角度、波面は平面波に対して出します。面の後の光が平行か、平行に近いときに使います
+Nothing in the document changes. The layout, the surface data, the parts list and other analyses of the whole system stay as they are	文書は変わりません。レイアウト・面のデータ・部品表など、システム全体を見るものは元のままです
+Whole system	システム全体
+The image plane of the conditions bar ({}) has no effect here: this analysis is of the whole system	条件の帯の像面の位置（{}）は、ここでは効きません。システム全体で決まる解析です
+{}: can't be used at an intermediate surface, because the image sets the fields of this system. Leave it empty, or give the fields as angles or object heights	{}: 視野を像で決めたシステムでは、途中の面での評価に使えません。空にするか、視野を角度か物体高で指定してください
+Evaluate as afocal	アフォーカルで評価
+Pin the field, wavelength and image plane	視野・波長・像面の位置を留める
+Pin the image plane	像面の位置を留める
+Pin: keep this analysis's own field, wavelength and image plane instead of following the conditions bar	留める: 条件の帯に従わず、この解析だけの視野・波長・像面の位置を使います
+This analysis keeps its own conditions. Click to follow the conditions bar again	この解析は自分の条件を使います。クリックすると、また条件の帯に従います
+focus	焦点
+afocal	アフォーカル
+Distance from the surface	面からの距離
+This analysis keeps its own field and wavelength. Click to follow the conditions bar again	この解析は自分の視野と波長を使います。クリックすると、また条件の帯に従います
 The gap after it is in a group that is OFF, so it is not in the system	後ろの間隔は OFF の群の中にあるので、システムに入っていません
