@@ -1453,6 +1453,12 @@ pub fn main_with(ext: lensbench_engine::Extensions) -> ExitCode {
 }
 
 pub fn main() -> ExitCode {
+    // mimalloc 3.7 は使い終えた領域を OS に返すまでの時間の倍率の既定が 4 で、常駐中のメモリが多く残るので 1 にする
+    // SAFETY: 整数の設定を書くだけで、ポインタを渡さない
+    #[cfg(not(target_arch = "wasm32"))]
+    unsafe {
+        libmimalloc_sys::mi_option_set(libmimalloc_sys::mi_option_arena_purge_mult, 1)
+    };
     error::quiet_broken_pipe();
     // 誤りの文・注意・help の訳の表（引数の誤りの訳にも使うので最初に）
     lensbench_lang::register();

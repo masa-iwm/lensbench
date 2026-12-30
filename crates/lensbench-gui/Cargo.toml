@@ -85,7 +85,9 @@ lensbench-browser = { path = "../lensbench-browser" }
 # Web 版は eframe 0.38 でも使わないので入れない
 eframe = { version = "0.38", default-features = false, features = ["accesskit"] }
 # 大きな配列の確保を OS に返さず使い回す（Windows の既定のヒープは追跡ごとにページを取り直して遅い）
-mimalloc = { version = "0.1", default-features = false }
+mimalloc = { version = "3.7", default-features = false }
+# 返すまでの時間の設定（mi_option_set）
+libmimalloc-sys = "3.7"
 
 # Web 版
 [target.'cfg(target_arch = "wasm32")'.dependencies]

@@ -60,7 +60,9 @@ web-time = "1"
 # wasm（Web 版）では使えないのでネイティブだけ
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 # 大きな配列の確保を OS に返さず使い回す（Windows の既定のヒープは追跡ごとにページを取り直して遅い）
-mimalloc = { version = "0.1", default-features = false }
+mimalloc = { version = "3.7", default-features = false }
+# 返すまでの時間の設定（mi_option_set）
+libmimalloc-sys = "3.7"
 
 [dev-dependencies]
 # 試験で置き場の gzip・zip を作る

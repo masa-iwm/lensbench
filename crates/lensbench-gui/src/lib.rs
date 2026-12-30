@@ -125,6 +125,9 @@ fn serve_exit_cleanup() {
 #[cfg(not(target_arch = "wasm32"))]
 pub fn main() -> std::process::ExitCode {
     let _ = tour::STARTED.set(web_time::Instant::now());
+    // mimalloc 3.7 は使い終えた領域を OS に返すまでの時間の倍率の既定が 4 で、常駐中のメモリが多く残るので 1 にする
+    // SAFETY: 整数の設定を書くだけで、ポインタを渡さない
+    unsafe { libmimalloc_sys::mi_option_set(libmimalloc_sys::mi_option_arena_purge_mult, 1) };
     // 品ページを開くアプリ内のブラウザ（未完のカタログ品を補う窓が、この exe を --webview で起こす）
     if let Some(end) = lensbench_browser::child_main() {
         return end;

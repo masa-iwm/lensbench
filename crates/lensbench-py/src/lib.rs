@@ -1906,6 +1906,9 @@ fn lensbench(m: &Bound<'_, PyModule>) -> PyResult<()> {
 pub fn init_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     // threads= を省いた計算の既定（lensbench run --threads が渡す）
     lensbench_core::init_from_env();
+    // mimalloc 3.7 は使い終えた領域を OS に返すまでの時間の倍率の既定が 4 で、常駐中のメモリが多く残るので 1 にする
+    // SAFETY: 整数の設定を書くだけで、ポインタを渡さない
+    unsafe { libmimalloc_sys::mi_option_set(libmimalloc_sys::mi_option_arena_purge_mult, 1) };
     errors::register(m)?;
     m.add_class::<PySystem>()?;
     m.add_function(wrap_pyfunction!(many::trace_many, m)?)?;

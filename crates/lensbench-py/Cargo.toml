@@ -49,5 +49,7 @@ numpy = "0.30"
 pyo3 = { version = "0.30", features = ["abi3-py39"] }
 serde_json = "1"
 # 大きな配列の確保を OS に返さず使い回す。入口を作るとき（module）だけ global_allocator にする
-mimalloc = { version = "0.1", default-features = false }
+mimalloc = { version = "3.7", default-features = false }
+# 返すまでの時間の設定（mi_option_set）
+libmimalloc-sys = "3.7"
 

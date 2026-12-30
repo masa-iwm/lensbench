@@ -48,7 +48,7 @@ serde_json = "1"
 
 # 速さを測る examples だけ。wasm の試験（wasm32-wasip1）では C を作れないので外す
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
-mimalloc = { version = "0.1", default-features = false }
+mimalloc = { version = "3.7", default-features = false }
 
 [[bench]]
 name = "trace"
