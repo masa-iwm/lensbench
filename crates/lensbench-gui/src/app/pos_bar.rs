@@ -158,12 +158,12 @@ impl Core {
 
     /// 選んだ位置を計算の側に当てる。前の返事と図を待っている間は待ち、いちばん新しい位置だけを当てる。画面に出ない位置
     /// （ほかのプログラムが serve で当てた動きなど）が残っていれば、それも外れる。スライダーを動かしている間は、今の位置で
-    /// 頼んだカードの解析も終わるまで待ち（[`timing::DocTiming::holds`]）、図だけを先へ進める
+    /// 頼んだカードの解析も終わるまで待ち（[`doc_core::DocCore::cards_hold`]）、図だけを先へ進める
     pub(super) fn pos_tick(&mut self, ctx: &egui::Context) {
         self.pos_follow_state();
         self.d.pos.held &= ctx.input(|i| i.pointer.any_down());
         let hold = match self.sliding() {
-            true => self.cards_hold(),
+            true => self.d.cards_hold(web_time::Instant::now()),
             false => Hold::Free,
         };
         if hold == Hold::Over {
@@ -192,18 +192,11 @@ impl Core {
         }
         self.d.pos.drawn = None;
         self.d.pos.at.sent = at.clone();
-        self.d.combo_edit = Some(web_time::Instant::now());
+        self.d.moved(web_time::Instant::now());
         self.drop_queued();
         let call = Tag::MotionAt.call(json!({ "at": at }));
         self.call(Tag::MotionAt, call);
         self.request_layout();
-    }
-
-    /// 今の位置で頼んだカードの解析を待っているか
-    fn cards_hold(&mut self) -> Hold {
-        let (gen, d) = (self.d.sys_gen, &mut self.d);
-        let waits = |id: u64| d.results.get(&id).is_some_and(|r| r.inflight > 0);
-        d.tm.holds(gen, waits, web_time::Instant::now())
     }
 
     /// 今の位置（動きと絞り）の値を持つ状態を、今の状態の後に足して選ぶ

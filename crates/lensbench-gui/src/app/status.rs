@@ -207,7 +207,7 @@ impl Core {
     /// 「自動で更新」を on にする。入れたら、古い結果も計算し直す
     pub(super) fn set_auto_update(&mut self, on: bool) {
         if on && !self.s.auto_update {
-            self.d.rerun = self.d.rerun.max(Some(super::timing::Rerun::Update));
+            self.d.ask_rerun(Rerun::Update);
         }
         self.s.auto_update = on;
     }

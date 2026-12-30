@@ -5,42 +5,10 @@ use super::board_sets::BoardCmd;
 use super::*;
 use crate::worker::Answer;
 use lensbench_docedit::board::Compare;
+use lensbench_gui_model::doc_core::CmpRes;
 
 /// 自分の結果がこの間変わらなければ、相手を今の横軸で計算し直す（値を続けて変えている間は頼まない）
 const ALIGN_WAIT: std::time::Duration = std::time::Duration::from_millis(300);
-
-/// 比べる相手の結果
-#[derive(Default)]
-pub(super) struct CmpRes {
-    /// 相手の文書
-    pub doc: u64,
-    pub value: Option<Value>,
-    pub typed: Option<lensbench_analysis::Typed>,
-    pub error: Option<String>,
-    /// 届くたびに変わる世代（図を作り直す目安）
-    pub gen: u64,
-    /// 頼んだときの（相手の系の世代、自分の結果の世代）。同じなら頼み直さない
-    pub key: Option<(u64, u64)>,
-    /// value を計算した（相手の系の世代、解析の引数。横軸を合わせる extra は除く）。同じなら value を使い回せる
-    pub made: Option<(u64, Value)>,
-    /// value を頼んだときに足した、横軸を合わせる引数
-    pub aligned: Option<serde_json::Map<String, Value>>,
-    /// 横軸を合わせて頼み直すのを待っている（自分の結果の世代、待ち始めた時刻）
-    pub quiet: Option<(u64, web_time::Instant)>,
-    /// 返事を待っている
-    pub inflight: bool,
-    /// 頼んだときの自分の計算の世代（[`crate::worker::Worker::gen`]。横軸を合わせた頼みは、自分の系が変わったら取り下げる）
-    pub asked: u64,
-    /// 待っている頼みを取り下げた
-    pub withdrawn: bool,
-    /// 待っている頼みは横軸だけの頼み直しで、value は同じ系・引数の結果のまま（中身は value の [`CmpRes::aligned`]）
-    pub kept: Option<Option<serde_json::Map<String, Value>>>,
-    /// 頼んだときの相手の系の波長・視野（相手の図の色・名前と、視野・波長が違うかの注意に）
-    pub fx: lensbench_analysis::figure::FigureCx,
-    /// 横軸が違ったときに相手へ足す引数（今の横軸。[`lensbench_analysis::compare::align_params`]）と、そのときの
-    /// 自分の結果の世代
-    pub extra: Option<(u64, serde_json::Map<String, Value>)>,
-}
 
 /// 届いた返事ごとに進む世代（パネル・相手をまたいで重ならない。図を作り直す目安）
 fn next_gen() -> u64 {
@@ -264,7 +232,7 @@ impl App {
         // まだ要る頼み（パネルと相手の文書）
         let mut keep = std::collections::BTreeMap::new();
         for (id, r) in &mut self.c.d.results {
-            let busy = r.inflight > 0;
+            let busy = r.waits();
             let Some(c) = r.cmp.as_mut().filter(|c| c.inflight) else {
                 continue;
             };
@@ -324,10 +292,10 @@ impl App {
         let changing = !self.c.s.auto_update && self.c.busy_core();
         for (id, cfg) in self.analyses() {
             let old = changing || self.c.outdated(id, &cfg);
-            let Some(r) = self.c.d.results.get_mut(&id) else {
+            let Some(r) = self.c.d.core.results.get_mut(&id) else {
                 continue;
             };
-            if r.value.is_none() || r.inflight > 0 {
+            if r.value.is_none() || r.waits() {
                 continue;
             }
             let (gen, params) = (r.gen, r.params.clone());
@@ -403,7 +371,14 @@ impl App {
                 (_, p) => p,
             };
             let fx = self.c.doc_by_id(o).map(figure_cx).unwrap_or_default();
-            if let Some(c) = self.c.d.results.get_mut(&id).and_then(|r| r.cmp.as_mut()) {
+            if let Some(c) = self
+                .c
+                .d
+                .core
+                .results
+                .get_mut(&id)
+                .and_then(|r| r.cmp.as_mut())
+            {
                 c.fx = fx;
             }
             let call = Tag::Compare(id, me).call(params);

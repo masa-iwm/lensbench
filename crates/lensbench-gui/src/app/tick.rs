@@ -188,12 +188,12 @@ impl App {
                 Back::Compare(d) => self.c.take_compare(d),
                 Back::Take(d) => {
                     if let Tag::Analyze(id) = d.tag {
-                        self.c.ana_back(id);
+                        self.c.d.card_back(id);
                     }
                     self.c.take(d);
                 }
                 Back::Dropped(Tag::Analyze(id)) => {
-                    self.c.ana_back(id);
+                    self.c.d.card_back(id);
                     redo.push(id);
                 }
                 // 窓が開いていれば次の描画で頼み直す
@@ -246,21 +246,13 @@ impl App {
             }
         }
         // 組合せを動かしている間は、系の作り直しとレイアウト図と軽い解析を先に回し、重い解析は止まってから。
-        // 計算に settle より長くかかる系では、返事が届いたときに次の値・位置が待っているので、それも動かしている途中と見る
-        let settle = super::timing::SETTLE;
-        let next =
-            self.c.d.load_stale() || self.c.d.pos.play.is_some() || self.c.d.pos.at.pending();
-        let moving = self.c.d.loc.file.is_some()
-            && (next || self.c.d.combo_edit.is_some_and(|t| t.elapsed() < settle));
-        match self.c.d.rerun {
-            Some(how) if moving => {
+        let next = self.c.d.pos.play.is_some() || self.c.d.pos.at.pending();
+        match self.c.d.take_round(next, web_time::Instant::now()) {
+            Some(Round::Light(how)) => {
                 self.run_light(how);
-                ctx.request_repaint_after(settle);
+                ctx.request_repaint_after(super::timing::SETTLE);
             }
-            Some(how) => {
-                self.c.d.rerun = None;
-                self.run_rest(how);
-            }
+            Some(Round::Rest(how)) => self.run_rest(how),
             None => {}
         }
         self.c.held_rows_tick();

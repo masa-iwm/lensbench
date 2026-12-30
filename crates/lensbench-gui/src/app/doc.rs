@@ -44,7 +44,6 @@ pub(super) struct Doc {
     pub(super) status_err: Option<(Tag, String)>,
     /// この文書の作業フォルダ（組合せの系を書く。文書ごとに別、メモリの置き場の下）
     pub(super) work: PathBuf,
-    pub(super) results: HashMap<u64, AnaRes>,
     pub(super) new_param: String,
     /// まだ送っていない値の変更（計算中に動かした分はまとめて送る）
     pub(super) pending_set: std::collections::BTreeMap<String, f64>,
@@ -54,17 +53,8 @@ pub(super) struct Doc {
     pub(super) save_later: Option<super::save_as::SaveTo>,
     /// 書き終えていない値を待っている操作（頼んだ順。[`Core::put_off`]）
     pub(super) put_off: Vec<super::params::PutOff>,
-    /// 開いている解析を計算し直す
-    pub(super) rerun: Option<super::timing::Rerun>,
     /// 動き・絞りのスライダー（[`super::pos_bar`]）
     pub(super) pos: super::pos_bar::PosBar,
-    /// 「更新」を押した: 次に読んだ系で [`super::timing::Rerun::Update`] にする
-    pub(super) renew: bool,
-    /// 変えた値を組み終える前に計算を頼んだ解析のパネル（[`Core::run_asked`]）
-    pub(super) run_after: std::collections::BTreeSet<u64>,
-    /// 条件の帯を変えたとき、前の計算を待っていた解析のパネル。返事が来たら、そのときの帯で 1 回だけ計算する
-    /// （像面までの距離をドラッグしても、途中の値の計算が溜まらない）
-    pub(super) conds_after: std::collections::BTreeSet<u64>,
     /// 試験だけ: 組み直しを始めない（組み直しを待つ間の操作を試す）
     #[cfg(test)]
     pub(super) hold_build: bool,
@@ -85,8 +75,6 @@ pub(super) struct Doc {
     pub(super) overlay: lensbench_gui_model::overlay::Overlay,
     /// 次の [`Core::open_doc_unlisted`] は、開いている段（元のファイルを開いたとき）を使う（モデルガラスの写し）
     pub(super) reopen_same: bool,
-    /// 最後に組合せを変えて系を作り直した時刻（動かしている間は解析を待たせる）
-    pub(super) combo_edit: Option<web_time::Instant>,
     /// 実行の設定の元に戻す・やり直す
     pub(super) set_hist: lensbench_gui_model::undo::sets::SetHist,
     /// 最後に直そうとした、変数の面の番号の名前（文書の版・組んだ版・残った名前）
@@ -109,8 +97,6 @@ pub(super) struct Doc {
     /// serve --gui: この文書が出している serve の文書の id（"default"・"d1" など。serve の外から開いた文書は None）
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     pub(super) serve_id: Option<String>,
-    /// 計測と、操作中に先に回した軽い解析
-    pub(super) tm: super::timing::DocTiming,
 }
 
 impl std::ops::Deref for Doc {
@@ -188,16 +174,11 @@ impl Doc {
             status,
             status_err: None,
             work,
-            results: HashMap::new(),
             new_param: String::new(),
             pending_set: Default::default(),
             param_back: false,
             save_later: None,
             put_off: Vec::new(),
-            rerun: None,
-            renew: false,
-            run_after: Default::default(),
-            conds_after: Default::default(),
             #[cfg(test)]
             hold_build: false,
             #[cfg(test)]
@@ -209,7 +190,6 @@ impl Doc {
             opened_tab: None,
             overlay: Default::default(),
             reopen_same: false,
-            combo_edit: None,
             pos: Default::default(),
             set_hist: Default::default(),
             numbered: None,
@@ -221,7 +201,6 @@ impl Doc {
             field_labels_cache: Default::default(),
             popup_doc: Default::default(),
             serve_id: None,
-            tm: Default::default(),
         }
     }
 }
@@ -442,7 +421,7 @@ impl Core {
         let board = std::mem::take(&mut self.d.ses.board);
         self.restore_board(&board);
         self.restore_saved_sets();
-        self.d.rerun = Some(super::timing::Rerun::All);
+        self.d.ask_rerun(Rerun::All);
         id
     }
 

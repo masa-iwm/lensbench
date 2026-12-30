@@ -159,7 +159,7 @@ impl Drive {
         let t0 = Instant::now();
         loop {
             self.settle();
-            if self.app().c.d.rerun.is_none() {
+            if !self.app().c.d.rerun_waits() {
                 return;
             }
             assert!(

@@ -8,6 +8,7 @@ mod catalog_save;
 mod combo_doc;
 mod combo_doc_rows;
 mod definitions;
+mod doc_cards;
 mod doc_core;
 mod doc_steps;
 mod doc_turn;

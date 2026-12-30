@@ -69,10 +69,9 @@ mod tick;
 mod timing;
 pub(crate) mod waiting;
 use doc::Doc;
-use lensbench_gui_model::doc_core::{self, DocCore, SysCopy};
+use lensbench_gui_model::doc_core::{self, Card, CardRes, DocCore, Rerun, Round, SysCopy};
 pub(crate) use lensbench_gui_model::plane::ViewPlane;
 use panels::{DocPanels, Panels};
-use result::AnaRes;
 mod ana_list;
 mod ana_menu;
 mod analysis_ui;
@@ -702,8 +701,8 @@ impl Core {
     /// 解析パネルを計算する
     fn run(&mut self, id: u64, cfg: &AnaCfg) {
         // 周波数の既定は F 値から決まる: 組んだ直後で F 値がまだなら、届いてから回す（[`App::run_waiting`]）
-        if self.awaits_cutoff(cfg) {
-            self.d.run_after.insert(id);
+        if self.d.awaits_cutoff(&cfg.cmd, self.busy_core()) {
+            self.d.run_when_built(id);
             return;
         }
         self.run_with(id, cfg, false);
@@ -721,13 +720,13 @@ impl Core {
                 if let Some(m) = p.as_object_mut() {
                     // 指していた面が無くなった: 別の面の結果にせず、カードに理由を出す
                     if let Some(why) = card_names::args(&cfg.cmd).gone(m) {
-                        self.d.results.entry(id).or_default().error = Some(why);
+                        self.d.card_failed(id, why);
                         return;
                     }
                 }
                 let mut args = timing::request_args(&cfg.cmd, &mut p);
                 let coarse = coarse
-                    && timing::coarse_args(&cfg.cmd, &args, || self.points(id, &cfg.cmd))
+                    && timing::coarse_args(&cfg.cmd, &args, || self.d.points(id, &cfg.cmd))
                         .is_some_and(|a| {
                             args = a;
                             true
@@ -736,10 +735,10 @@ impl Core {
                 r.args.remove("cmd");
                 self.call(Tag::Analyze(id), Call::Analyze(Box::new(r)));
                 // 下の行は操作の結果だけ。計算中は要求の数を横に出す
-                self.ana_sent(id, coarse);
+                self.d.card_sent(id, coarse, web_time::Instant::now());
             }
             Err(e) => {
-                self.d.results.entry(id).or_default().error = Some(e.clone());
+                self.d.card_failed(id, e.clone());
                 self.fail(e);
             }
         }
@@ -868,10 +867,7 @@ impl Core {
         if new_file != self.d.loc.file {
             // 別の系: 前との差は出さない
             for r in self.d.results.values_mut() {
-                r.value = None;
-                r.prev = None;
-                r.typed = None;
-                r.prev_typed = None;
+                r.forget_values();
             }
             self.d.sys.notices = Default::default();
         }
@@ -970,7 +966,7 @@ impl Core {
             }
             return;
         }
-        self.d.combo_edit = Some(web_time::Instant::now());
+        self.d.moved(web_time::Instant::now());
         self.build_doc();
     }
 

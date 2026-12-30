@@ -751,7 +751,7 @@ fn light_analyses_run_while_moving() {
     let mtf = app.analyses().into_iter().find(|(_, c)| c.cmd == "mtf");
     assert!(mtf.is_some_and(|(id, c)| id == ids[0] || !app.c.heavy_fft(id, &c)));
     app.c.d.sys_gen += 1;
-    app.run_light(timing::Rerun::All);
+    app.run_light(Rerun::All);
     let mut want = vec![ids[0]];
     want.extend(&fft);
     let mut got = sent(&app.c.fx.take());
@@ -762,10 +762,10 @@ fn light_analyses_run_while_moving() {
     for id in &want {
         app.c.d.results.get_mut(id).unwrap().inflight = 0;
     }
-    app.run_light(timing::Rerun::All);
+    app.run_light(Rerun::All);
     assert!(sent(&app.c.fx.take()).is_empty());
     // 止まったら残り（重いもの）だけ
-    app.run_rest(timing::Rerun::All);
+    app.run_rest(Rerun::All);
     let rest = sent(&app.c.fx.take());
     assert!(
         !rest.contains(&ids[0]) && rest.contains(&ids[1]),
@@ -783,7 +783,7 @@ fn settle_rest(h: &mut Harness<'static, App>) {
     let t0 = Instant::now();
     loop {
         settle(h);
-        if h.state().c.d.rerun.is_none() {
+        if !h.state().c.d.rerun_waits() {
             return;
         }
         assert!(
@@ -841,7 +841,7 @@ fn heavy_fft_analyses_show_a_coarse_grid_first() {
     let full_params = app.c.d.results[&mtf].params.clone();
     // 組合せを動かしている間（系の世代が進んだ）
     app.c.d.sys_gen += 1;
-    app.run_light(timing::Rerun::All);
+    app.run_light(Rerun::All);
     assert_eq!(asked_points(app, mtf), Some(serde_json::json!(64)));
     settle(&mut h);
     let r = &h.state().c.d.results[&mtf];
@@ -854,10 +854,10 @@ fn heavy_fft_analyses_show_a_coarse_grid_first() {
         "the full result stays as the previous one"
     );
     assert_eq!(r.params, full_params);
-    assert!(super::super::timing::result_line(r).contains("Coarse"));
+    assert!(r.took().contains("Coarse"));
     // 止まったら本来の格子で回し直し、下書きの印は消える
     let app = h.state_mut();
-    app.run_rest(timing::Rerun::All);
+    app.run_rest(Rerun::All);
     assert_eq!(asked_points(app, mtf), Some(serde_json::json!(128)));
     settle(&mut h);
     let r = &h.state().c.d.results[&mtf];
@@ -888,7 +888,7 @@ fn results_keep_the_time_after_a_change() {
         .unwrap();
     let l = r.latency.expect("latency after the change");
     assert!(l >= r.ms * 0.5 && l < 30_000.0, "{l} {}", r.ms);
-    assert!(super::super::timing::result_line(r).contains("after the change"));
+    assert!(r.took().contains("after the change"));
     assert!(super::super::timing::frame_ms(&h.ctx).is_some());
 }
 

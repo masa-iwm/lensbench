@@ -255,7 +255,7 @@ impl Core {
             .values()
             .flatten()
         {
-            self.d.results.remove(&p.id);
+            self.d.core.results.remove(&p.id);
         }
         self.drop_away_cards();
         for (s, v) in spaces {
@@ -305,7 +305,7 @@ impl Core {
         let new: Vec<Pane> = new.iter().map(|c| self.new_card(c)).collect();
         let v = self.d.lay.areas.parked.entry(Space::Measure).or_default();
         for p in v.extract_if(.., |p| matches!(p.kind, Kind::Analysis(_))) {
-            self.d.results.remove(&p.id);
+            self.d.core.results.remove(&p.id);
         }
         v.splice(0..0, new);
     }
@@ -335,7 +335,7 @@ impl Core {
     fn fit_board(&mut self) {
         // しまってある場も同じ: 最初のままなら忘れ、次に開いたときに今の文書から作る
         let cut = self.cutoff();
-        let results = &mut self.d.results;
+        let results = &mut self.d.core.results;
         self.d.lay.areas.parked.retain(|s, v| {
             let own = !s.is_first(&cards_in(&*v, cut, &mut Vec::new()));
             if !own {
@@ -378,9 +378,9 @@ impl Core {
             return;
         }
         let at = |c: &Core| (c.d.sys_gen, c.d.ses.conds.clone());
-        let settled = self.d.rerun.is_none()
+        let settled = !self.d.rerun_waits()
             && (self.d.lay.areas.cards.iter())
-                .all(|p| self.d.results.get(&p.id).is_none_or(|r| r.inflight == 0));
+                .all(|p| self.d.results.get(&p.id).is_none_or(|r| !r.waits()));
         let now = at(self);
         if settled {
             self.d.p.parked_at.insert(from, now.clone());
@@ -402,7 +402,7 @@ impl Core {
             (areas.parked.values().map(|v| (v, true))).chain([(&areas.cards, false)])
         {
             for p in panes {
-                if let Some(r) = self.d.results.get_mut(&p.id) {
+                if let Some(r) = self.d.core.results.get_mut(&p.id) {
                     r.parked = parked;
                 }
             }
@@ -413,7 +413,7 @@ impl Core {
             }
         }
         // 作り直しを待っているなら、その後にどのカードも計算する
-        if self.d.rerun.is_some() {
+        if self.d.rerun_waits() {
             return;
         }
         let cards: Vec<(u64, AnaCfg)> = (self.d.lay.areas.cards.iter())
@@ -444,7 +444,7 @@ impl Core {
         let now = self.d.lay.areas.space;
         for w in &mut self.d.lay.wins {
             for t in w.tabs.extract_if(.., |t| t.space(now) != now) {
-                self.d.results.remove(&t.pane.id);
+                self.d.core.results.remove(&t.pane.id);
             }
             w.shown = w.shown.min(w.tabs.len().saturating_sub(1));
         }
@@ -460,7 +460,7 @@ impl Core {
             let id = self.push_pane(Kind::Analysis(cfg_of(c)));
             self.d.p.board_ui.show(id);
         }
-        self.d.rerun = Some(super::timing::Rerun::All);
+        self.d.ask_rerun(Rerun::All);
     }
 
     /// 解析のパネルを cfgs に置き換える: ボードのカード、別の窓の解析の順に当て、余った窓は閉じ、足りない分はカードを足す
@@ -478,7 +478,7 @@ impl Core {
         let mine = |t: &layout::WinTab| is_ana(&t.pane) && t.space(now) == now;
         let away = wins.iter().flat_map(|w| &w.tabs).filter(|t| mine(t));
         for p in cards.iter().chain(away.map(|t| &t.pane)) {
-            self.d.results.remove(&p.id);
+            self.d.core.results.remove(&p.id);
         }
         cards.truncate(cfgs.len());
         let mut it = cfgs.into_iter();
@@ -514,7 +514,7 @@ impl Core {
         cards.extend(runs);
         self.d.lay.areas.cards = cards;
         self.d.lay.wins = wins;
-        self.d.rerun = Some(super::timing::Rerun::All);
+        self.d.ask_rerun(Rerun::All);
     }
 
     /// パネルを種類の区画のいちばん広い葉にタブで足す（フォーカスのある小さな所に入って図が潰れない）

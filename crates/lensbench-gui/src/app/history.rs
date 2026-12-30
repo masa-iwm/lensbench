@@ -136,10 +136,7 @@ impl Core {
         self.d.sys.mech_check = None;
         self.d.pending_set.clear();
         for r in self.d.results.values_mut() {
-            r.value = None;
-            r.prev = None;
-            r.typed = None;
-            r.prev_typed = None;
+            r.forget_values();
             r.error = None;
             r.cmp = None;
         }

@@ -31,7 +31,7 @@ impl Core {
         let behind = !self.d.caught_up(self.busy_core());
         if self.d.sys.notices.asked == Some(key)
             || behind
-            || self.d.rerun.is_some()
+            || self.d.rerun_waits()
             || self.busy_short()
         {
             return;

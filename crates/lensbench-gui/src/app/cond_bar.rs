@@ -286,7 +286,7 @@ impl App {
         for (id, cfg) in self.analyses() {
             let takes = layout::takes(&cfg.cmd);
             if cfg.pin.is_none() && was.clone().only(takes) != now.clone().only(takes) {
-                self.c.d.conds_after.insert(id);
+                self.c.d.conds_changed(id);
             }
         }
         self.run_conds();
@@ -294,19 +294,13 @@ impl App {
 
     /// 帯を変えて計算し直すパネルのうち、前の計算の返事が来ているものを、今の帯で計算する
     pub(super) fn run_conds(&mut self) {
-        if self.c.d.conds_after.is_empty() {
+        if !self.c.d.conds_wait() {
             return;
         }
-        let asked = std::mem::take(&mut self.c.d.conds_after);
-        for (id, cfg) in self.analyses() {
-            if !asked.contains(&id) {
-                continue;
-            }
-            if self.c.d.results.get(&id).is_some_and(|r| r.inflight > 0) {
-                self.c.d.conds_after.insert(id);
-            } else {
-                self.c.run(id, &cfg);
-            }
+        let cards = self.analyses();
+        let go = self.c.d.take_conds(cards.iter().map(|x| x.0));
+        for (id, cfg) in cards.iter().filter(|x| go.contains(&x.0)) {
+            self.c.run(*id, cfg);
         }
     }
 }

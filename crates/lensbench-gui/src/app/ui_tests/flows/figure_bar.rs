@@ -772,13 +772,13 @@ fn flow_auto_update() {
         } else {
             d.key(egui::Key::F5);
         }
-        assert!(now(&d) == was && d.app().c.d.run_after.contains(&ids[0]));
+        assert!(now(&d) == was && d.app().c.d.runs_when_built(ids[0]));
         d.h.state_mut().c.d.hold_build = false;
         d.settle_rest();
         assert!(now(&d) > was);
         assert_eq!(gens(&d)[0], now(&d), "[compute] card {card}");
         // カードの「計算」では、ほかのカードは古いまま
-        assert!(d.app().c.d.run_after.is_empty() && told(&mut d) == card);
+        assert!(ids.iter().all(|id| !d.app().c.d.runs_when_built(*id)) && told(&mut d) == card);
     }
     let was = rms(&d);
     d.type_into("Gap after", 0, "8");

@@ -315,7 +315,7 @@ impl Core {
                 Effect::Ask(a) => {
                     // 値を変えてから結果までの時間（計測の表示）の起点
                     if a.changes_system() {
-                        self.d.tm.edited_at = Some(web_time::Instant::now());
+                        self.d.system_changes(web_time::Instant::now());
                     }
                     #[cfg(test)]
                     if let Ask::Calc {

@@ -419,13 +419,13 @@ impl Drive {
             // 次の位置が待っている
             let next = c.d.pos.play.is_some() || c.d.pos.at.pending();
             if next {
-                c.d.combo_edit = Instant::now().checked_sub(2 * crate::app::timing::SETTLE);
+                c.d.moved(Instant::now() - 2 * crate::app::timing::SETTLE);
             }
             c.d.results.get_mut(&id).unwrap().ms = ms;
             self.h.step();
             let d = &self.app().c.d;
             assert!(
-                d.rerun.is_some() || !next || d.pos.at.held_list().is_empty(),
+                d.rerun_waits() || !next || d.pos.at.held_list().is_empty(),
                 "took a moving slider for a resting one"
             );
             let gen = d.results[&id].gen;

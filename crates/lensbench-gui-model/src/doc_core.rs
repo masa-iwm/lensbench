@@ -1,11 +1,14 @@
 //! 1 つの文書の芯（[`DocCore`]）: 文書（正・見え方と、版ごとに覚える行 [`ComboDoc`]）・所在（[`DocLoc`]）・組んだ系の写し
-//! （[`SysCopy`]）・元に戻す段（[`ComboHist`]・[`ServeHist`]）。見比べて決めること（組んだ文書のままか、面の表の行が今の
-//! 文書のものか、待たせた値をどの面に当てるか、組めなかった変更をどこへ戻すか、次にどの段を戻すか）はここに置く。
+//! （[`SysCopy`]）・元に戻す段（[`ComboHist`]・[`ServeHist`]）・解析のカードの結果（[`CardRes`]）。見比べて
+//! 決めること（組んだ文書のままか、面の表の行が今の文書のものか、待たせた値をどの面に当てるか、組めなかった変更をどこへ
+//! 戻すか、次にどの段を戻すか、どのカードをいつ計算し直すか）はここに置く。
 //!
 //! 計算は回さない。画面は、読み込みを頼む（[`DocCore::begin_load`]）・返事を受けた（[`DocCore::end_load`]・
 //! [`DocCore::put_surfaces`]）を知らせ、答えのとおりに頼み・描く
 
 mod back;
+mod card_res;
+mod cards;
 mod held;
 mod key;
 mod load;
@@ -15,6 +18,8 @@ mod sys;
 mod turn;
 
 pub use back::{PasteRest, RowEdit, RowEdits, TakeBack};
+pub use card_res::{Answer, CardRes, CmpRes};
+pub use cards::{Card, Rerun, Round};
 pub use held::{Held, ReadFace};
 pub use key::{norm, norm_serialized, DocKey};
 pub use load::{LoadPlan, PassedStep, StepsAs};
@@ -22,6 +27,7 @@ pub use loc::DocLoc;
 pub use steps::{nothing_text, undone_text, Left, Moved, Next, Say};
 pub use sys::{GapBase, Loading, SysCopy};
 
+use std::collections::HashMap;
 use std::path::Path;
 
 use lensbench_docedit::doc::Doc;
@@ -31,6 +37,7 @@ use serde_json::{Map, Value};
 
 use crate::combo_doc::ComboDoc;
 use crate::lens_data::{self, Row, Unit};
+use crate::pace::DocTiming;
 use crate::undo::{ComboHist, ServeHist};
 
 /// 1 つの文書の芯
@@ -56,6 +63,12 @@ pub struct DocCore {
     load_stale: bool,
     /// 系を変える要求（読込・値の変更・編集・元に戻す）の返事を受け取った回数（結果が今の系の物か）
     pub sys_gen: u64,
+    /// 解析のカードの結果（カードの番号ごと）
+    pub results: HashMap<u64, CardRes>,
+    /// 計算し直すのを待っているカード
+    waiting: cards::Waiting,
+    /// 計測と、操作中に先に回した軽い解析
+    tm: DocTiming,
     /// 前の画面の要素・状態・面の上書きの数（[`DocCore::lost_text`]）
     census: Option<[usize; 3]>,
 }

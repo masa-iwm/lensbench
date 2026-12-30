@@ -280,7 +280,7 @@ impl App {
         if let Some((_, Some(cmd))) = crate::web_tabs::embed_of_location() {
             let kind = Kind::Analysis(crate::layout::AnaCfg::new(&cmd));
             self.c.d.lay.areas = crate::layout::Areas::one(Pane { id, kind });
-            self.c.d.rerun = Some(super::timing::Rerun::All);
+            self.c.d.ask_rerun(Rerun::All);
         }
         self.c.d.lay.wins.clear();
         self.apply_dock_translations();
@@ -302,13 +302,15 @@ impl App {
                     if let Ok(p) = serde_json::from_value::<Pane>(v) {
                         self.c.d.lay.areas = crate::layout::Areas::one(p);
                         self.apply_dock_translations();
-                        self.c.d.rerun = Some(super::timing::Rerun::All);
+                        self.c.d.ask_rerun(Rerun::All);
                     }
                 }
                 CalcEv::Doc(how, b) => {
                     flat = Some(how["flat"].as_bool() == Some(true));
                     // 元のタブの「更新」で読み直した系
-                    self.c.d.renew |= how["renew"].as_bool() == Some(true);
+                    if how["renew"].as_bool() == Some(true) {
+                        self.c.d.ask_renew();
+                    }
                     self.c.open_popup_doc(&how, b);
                 }
                 CalcEv::Copy(v) => {

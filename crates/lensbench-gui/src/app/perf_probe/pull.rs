@@ -129,7 +129,7 @@ impl Pull {
 
 /// 結果の出ている解析のパネルと、結果の世代
 fn gens(c: &Core) -> impl Iterator<Item = (u64, u64)> + '_ {
-    let shown = |r: &&AnaRes| r.value.is_some();
+    let shown = |r: &&CardRes| r.value.is_some();
     let results = c.d.results.iter();
     results
         .filter(move |(_, r)| shown(r))

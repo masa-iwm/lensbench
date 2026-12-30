@@ -4,75 +4,7 @@ use super::*;
 use lensbench_analysis::defs::SpotOut;
 use lensbench_docedit::board::Compare;
 
-/// 頼んでからこれだけたっても返らなければ「計算中」を重ねる（速い解析でちらつかせない）
-const BUSY_AFTER: f64 = 0.25;
-
-/// 解析パネルの結果
-#[derive(Default)]
-pub(super) struct AnaRes {
-    pub(super) cmd: String,
-    /// 最後に頼んだ解析（誤りのときは cmd が前の結果のもの）
-    pub(super) asked: String,
-    /// 結果を出したときの引数（設定を変えただけなら前の結果は出さない）
-    pub(super) params: Value,
-    pub(super) value: Option<Value>,
-    /// 値を変える前の結果（同じ解析のとき）
-    pub(super) prev: Option<Value>,
-    /// 組み込みの解析の結果の型（同じプロセスの計算から。Web 版と拡張は無く、図は JSON から読む）
-    pub(super) typed: Option<lensbench_analysis::Typed>,
-    /// 値を変える前の結果の型
-    pub(super) prev_typed: Option<lensbench_analysis::Typed>,
-    /// 値を変える前の結果の世代
-    pub(super) prev_gen: u64,
-    /// 計算の時間 [ms]（Web 版は Web Worker に渡してから届くまで）
-    pub(super) ms: f64,
-    pub(super) error: Option<String>,
-    /// 結果の世代（届くたびに変わる。図の格子を作り直す目安）
-    pub(super) gen: u64,
-    /// 結果が届いたときの系の世代（[`Core::sys_gen`]。レイアウト図に重ねる枝は今の系の結果だけ）
-    pub(super) sys_gen: u64,
-    /// 返事を待っている要求の数と、待ち始めた時刻
-    pub(super) inflight: u32,
-    /// ほかのワークスペースにしまってあるカードの結果（注意の一覧に誤りを出さない）
-    pub(super) parked: bool,
-    pub(super) since: Option<web_time::Instant>,
-    /// 比べる相手の文書の同じ解析の結果（[`super::compare`]）
-    pub(super) cmp: Option<super::compare::CmpRes>,
-    /// 頼んだときより前の系の変更の時刻（結果が来たら [`AnaRes::latency`] に）と、変更から結果までの時間 [ms]
-    pub(super) edit: Option<web_time::Instant>,
-    pub(super) latency: Option<f64>,
-    /// 最後に結果が来た時刻
-    pub(super) done_at: Option<web_time::Instant>,
-    /// 最後に結果か粗い格子の下書きが来た時刻
-    pub(super) came: Option<web_time::Instant>,
-    /// 操作中の粗い格子の下書き（[`super::timing::Coarse`]）
-    pub(super) coarse: super::timing::Coarse,
-}
-
-impl AnaRes {
-    /// 計算中と見せるほど返事を待っているか
-    pub(super) fn computing(&self) -> bool {
-        self.since
-            .is_some_and(|t| t.elapsed().as_secs_f64() > BUSY_AFTER)
-    }
-}
-
 impl Core {
-    /// 解析を頼んだ（返事が来るまで「計算中」）
-    pub(super) fn ana_sent(&mut self, id: u64, coarse: bool) {
-        let edited = self.d.tm.edited_at;
-        let r = self.d.results.entry(id).or_default();
-        r.coarse.sent(coarse);
-        if r.inflight == 0 {
-            r.since = Some(web_time::Instant::now());
-        }
-        // 前の結果の後に系を変えていれば、その変更から測る
-        if r.edit.is_none() {
-            r.edit = edited.filter(|t| r.done_at.is_none_or(|d| *t > d));
-        }
-        r.inflight += 1;
-    }
-
     /// 閉じたカード id の結果を忘れる。下の行がその解析の誤りなら、それも消す
     pub(super) fn forget_card(&mut self, id: u64) {
         let Some(e) = self.d.results.remove(&id).and_then(|r| r.error) else {
@@ -82,17 +14,6 @@ impl Core {
         let st = &self.d.status;
         if st.error && !other && st.text.ends_with(&super::status::plain(&e)) {
             self.d.status = Said::default();
-        }
-    }
-
-    /// 解析の返事が来た（捨てられた分も）
-    pub(super) fn ana_back(&mut self, id: u64) {
-        if let Some(r) = self.d.results.get_mut(&id) {
-            r.coarse.back();
-            r.inflight = r.inflight.saturating_sub(1);
-            if r.inflight == 0 {
-                r.since = None;
-            }
         }
     }
 
@@ -128,7 +49,7 @@ impl Core {
         owner(ui.ctx(), Some(id));
         self.result_body(ui, id, cfg);
         owner(ui.ctx(), None);
-        if self.d.results.get(&id).is_some_and(|r| r.inflight > 0) {
+        if self.d.results.get(&id).is_some_and(CardRes::waits) {
             // 時間がたったら重ねるので、返事を待つ間も描き直す
             ui.ctx()
                 .request_repaint_after(std::time::Duration::from_millis(100));
@@ -185,7 +106,7 @@ impl Core {
                 ui.label(RichText::new(t).small().color(weak));
             }
             if self.s.show_timing {
-                let t = super::timing::result_line(r);
+                let t = r.took();
                 ui.label(RichText::new(t).small().color(weak));
             }
         }
@@ -217,7 +138,7 @@ impl Core {
         // 別の解析に切り替えた直後は、前の解析の結果を出さずに計算中だけ（種類の違う表・図は紛れる）
         let Some(v) = r.value.as_ref().filter(|_| r.cmd == cfg.cmd) else {
             // 切り替えた解析が失敗して何も待っていなければ、誤り（上）だけ
-            if r.error.is_some() && r.inflight == 0 {
+            if r.error.is_some() && !r.waits() {
                 return;
             }
             // 解析の知らせる進み具合（視野 × 波長と残りの見込み）

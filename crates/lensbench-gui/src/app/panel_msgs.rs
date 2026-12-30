@@ -7,7 +7,7 @@ impl Core {
     pub(super) fn on_combo(&mut self, act: combo::Act) {
         match act {
             combo::Act::Build => {
-                self.d.renew = true;
+                self.d.ask_renew();
                 let p = self.d.doc.project();
                 self.build_combo(p)
             }

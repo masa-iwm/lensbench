@@ -628,7 +628,7 @@ fn flow_board_keep_waits_to_align() {
     d.compared("mtf");
     d.settle_rest();
     let id = d.card_id("mtf");
-    let step_until = |d: &mut Drive, what: &str, f: &dyn Fn(&AnaRes) -> bool| {
+    let step_until = |d: &mut Drive, what: &str, f: &dyn Fn(&CardRes) -> bool| {
         let t0 = Instant::now();
         while !f(&d.app().c.d.results[&id]) {
             assert!(t0.elapsed() < Duration::from_secs(30), "no {what}");
@@ -667,7 +667,7 @@ fn flow_board_keep_waits_to_align() {
     let c = d.app().c.d.results[&id].cmp.as_ref().unwrap();
     assert_eq!(c.extra.as_ref().unwrap().0, asked, "aligned again at once");
     // 止まるとそろう。その後、横軸の動かない変更では頼み直さない
-    let done = |r: &AnaRes| {
+    let done = |r: &CardRes| {
         let c = r.cmp.as_ref().unwrap();
         !c.inflight && c.key.is_some_and(|k| k.1 == r.gen) && c.aligned.is_some()
     };
@@ -695,7 +695,7 @@ fn flow_board_keep_withdraws_an_old_alignment() {
             d.h.step();
         }
     };
-    let cmp = |d: &Drive, f: &dyn Fn(&crate::app::compare::CmpRes) -> bool| {
+    let cmp = |d: &Drive, f: &dyn Fn(&lensbench_gui_model::doc_core::CmpRes) -> bool| {
         (d.app().c.d.results[&id].cmp.as_ref()).is_some_and(f)
     };
     let close = |d: &mut Drive, k: f64| {
@@ -723,7 +723,7 @@ fn flow_board_keep_withdraws_an_old_alignment() {
         assert!(not_old(d), "the old alignment still runs");
         let r = &d.app().c.d.results[&id];
         r.inflight == 0
-            && d.app().c.d.rerun.is_none()
+            && !d.app().c.d.rerun_waits()
             && cmp(d, &|c| {
                 !c.inflight && c.key.is_some_and(|k| k.1 == r.gen) && c.aligned.is_some()
             })

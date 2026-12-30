@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::worker::Answer;
+use lensbench_gui_model::doc_core::Answer as CardAnswer;
 use lensbench_project::surface_view::SurfacesView;
 
 impl Core {
@@ -130,7 +131,7 @@ impl Core {
                 .sys
                 .took_mech_check(serde_json::json!({ "error": e.to_string() })),
             Tag::Analyze(id) => {
-                self.d.results.entry(*id).or_default().error = Some(e.to_string());
+                self.d.card_failed(*id, e.to_string());
             }
             Tag::Get => {
                 if let Some(p) = get_param(&d.replies[0].call) {
@@ -292,53 +293,18 @@ impl Core {
                 return None;
             }
             Tag::Analyze(id) => {
-                let cmd = params["cmd"].as_str().unwrap_or_default().to_string();
-                let (gen, sys_gen) = (self.d.rev, self.d.sys_gen);
-                let r = self.d.results.entry(id).or_default();
-                let coarse = std::mem::take(&mut r.coarse.arriving);
-                // 前の結果は同じ解析・同じ設定のとき（系を変えたときの差）だけ。設定を変えたら出さない。
-                // 粗い格子の下書き（[`super::timing::Coarse`]）は前の結果にせず、その前の本来の結果を残す
-                // （params も本来の格子のまま。本来の結果が来たらそれと比べる）
-                let was_coarse = r.coarse.shown.is_some();
-                if !was_coarse {
-                    r.prev_gen = r.gen;
-                }
-                if coarse {
-                    if !was_coarse {
-                        (r.prev, r.prev_typed) = if r.cmd == cmd {
-                            (r.value.take(), r.typed.take())
-                        } else {
-                            (None, None)
-                        };
-                    }
-                    r.coarse.shown = Some(ms);
-                } else {
-                    let same = r.cmd == cmd && r.params == params;
-                    (r.prev, r.prev_typed) = match (same, was_coarse) {
-                        (false, _) => (None, None),
-                        (true, true) => (r.prev.take(), r.prev_typed.take()),
-                        (true, false) => (r.value.take(), r.typed.take()),
-                    };
-                    r.params = params;
-                    r.coarse.shown = None;
-                }
-                r.cmd = cmd;
-                r.value = Some(v);
-                r.typed = match typed {
-                    Some(Answer::Analysis(t)) => Some(*t),
-                    _ => None,
+                let a = CardAnswer {
+                    cmd: params["cmd"].as_str().unwrap_or_default().to_string(),
+                    params,
+                    value: v,
+                    typed: match typed {
+                        Some(Answer::Analysis(t)) => Some(*t),
+                        _ => None,
+                    },
+                    ms,
                 };
-                // 粗い格子の時間は軽さの目安（[`Core::light`]）にしない。変更からの時間は本来の結果で測る
-                if !coarse {
-                    r.ms = ms;
-                    r.latency = r.edit.take().map(|t| t.elapsed().as_secs_f64() * 1e3);
-                    r.done_at = Some(web_time::Instant::now());
-                }
-                r.error = None;
-                r.gen = gen;
-                r.sys_gen = sys_gen;
-                r.came = Some(web_time::Instant::now());
-                self.d.tm.finished(id, ms, coarse);
+                let gen = self.d.rev;
+                self.d.put_card(id, a, gen, web_time::Instant::now());
             }
             Tag::Get => {
                 if let (Some(p), Some(x)) = (got.as_deref(), v["value"].as_f64()) {
