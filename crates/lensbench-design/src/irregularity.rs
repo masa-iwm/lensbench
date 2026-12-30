@@ -70,6 +70,35 @@ fn shape(z: Option<&ZernTerms>) -> Result<(Terms, Option<Dist>)> {
 pub(crate) struct Item<'a> {
     pub surfaces: Vec<usize>,
     pub zernike: Option<&'a ZernTerms>,
+    /// 効く構成（0 から。None はすべて）
+    pub configs: Option<Vec<usize>>,
+}
+
+impl Item<'_> {
+    fn acts(&self, c: usize) -> bool {
+        self.configs.as_ref().is_none_or(|v| v.contains(&c))
+    }
+}
+
+/// 同じ物の面を共有する公差の組
+struct Group {
+    first: usize,
+    terms: Vec<usize>,
+    /// 公差ごとの、効く構成を見るための番号と、誤差を当てる面
+    members: Vec<(usize, Vec<usize>)>,
+}
+
+impl Group {
+    /// 構成 c で誤差を当てる面（最初の面が先頭。どの公差も効かなければ空）
+    fn faces(&self, items: &[Item], c: usize) -> Vec<usize> {
+        let mut js: Vec<usize> = (self.members.iter())
+            .filter(|(i, _)| items[*i].acts(c))
+            .flat_map(|(_, js)| js.iter().copied())
+            .collect();
+        js.sort_unstable_by_key(|&j| (j != self.first, j));
+        js.dedup();
+        js
+    }
 }
 
 /// 往復でたどる同じ面の、2 回目からの面: 展開のときに、置き方（面の前の偏心・傾き）を全部、面 j につないだ面
@@ -96,60 +125,65 @@ fn circle(d: &Surface) -> ([f64; 2], f64) {
     }
 }
 
-/// 公差の面に、係数 0 の項を持つ誤差を足す（形は変わらない）。どの構成・どの回に通る同じ面も、いちばん大きい円の項にして、
-/// 1 つの値で動かす
+/// 公差の面に、係数 0 の項を持つ誤差を足す（形は変わらない）。効くどの構成・どの回に通る同じ面も、
+/// いちばん大きい円の項にして、1 つの値で動かす。効かない構成は変えない
 pub(crate) fn prepare(configs: &mut [System], items: &[Item]) -> Result<()> {
-    // 同じ物の面の組と、その円・項
-    let mut groups: Vec<(Vec<usize>, Vec<usize>)> = Vec::new();
-    for it in items {
+    let mut groups: Vec<Group> = Vec::new();
+    for (k, it) in items.iter().enumerate() {
+        let first = it.surfaces[0];
         let mut all = it.surfaces.clone();
-        for s in configs.iter() {
+        for (_, s) in configs.iter().enumerate().filter(|(c, _)| it.acts(*c)) {
             for &j in &it.surfaces {
                 if let Some(i) = (0..s.surfaces.len()).find(|&i| passes(s, i).contains(&j)) {
-                    if i != it.surfaces[0] {
+                    if i != first {
                         invalid!("surface {j} is another pass of surface {i} (give the irregularity to surface {i})");
                     }
                 }
                 all.extend(passes(s, j));
             }
         }
-        let mut terms: Vec<usize> = shape(it.zernike)?.0.iter().map(|t| t.0).collect();
+        let mut new = Group {
+            first,
+            terms: shape(it.zernike)?.0.iter().map(|t| t.0).collect(),
+            members: Vec::new(),
+        };
         // 面を共有する組は 1 つにまとめる（最初の面が同じときだけ。違えば、どちらに従うか決まらない）
-        let (hit, rest): (Vec<_>, Vec<_>) = groups
-            .into_iter()
-            .partition(|g| g.0.iter().any(|j| all.contains(j)));
+        let (hit, rest): (Vec<_>, Vec<_>) = groups.into_iter().partition(|g| {
+            g.members
+                .iter()
+                .any(|m| m.1.iter().any(|j| all.contains(j)))
+        });
         groups = rest;
-        for (js, ts) in hit {
-            if js[0] != all[0] {
+        for g in hit {
+            if g.first != first {
                 invalid!(
                     "the irregularities of surfaces {} and {} share a surface (put the same surface first)",
-                    js[0],
-                    all[0]
+                    g.first,
+                    first
                 );
             }
-            all.extend(js);
-            terms.extend(ts);
+            new.members.extend(g.members);
+            new.terms.extend(g.terms);
         }
-        let first = all[0];
-        all.sort_unstable();
-        all.dedup();
-        all.retain(|&j| j != first);
-        all.insert(0, first);
-        terms.sort_unstable();
-        terms.dedup();
-        groups.push((all, terms));
+        new.members.push((k, all));
+        new.terms.sort_unstable();
+        new.terms.dedup();
+        groups.push(new);
     }
-    for (js, terms) in &groups {
-        let circles = configs
-            .iter()
-            .flat_map(|s| js.iter().map(|&j| circle(&s.surfaces[j])));
+    for g in &groups {
+        let faces: Vec<Vec<usize>> = (0..configs.len()).map(|c| g.faces(items, c)).collect();
+        let circles = (configs.iter().zip(&faces))
+            .flat_map(|(s, js)| js.iter().map(|&j| circle(&s.surfaces[j])));
         let (at, r) = circles
             .max_by(|a, b| a.1.total_cmp(&b.1))
             .expect("a surface");
         if !(r > 0.0 && r.is_finite()) {
-            invalid!("surface {} has no semi-diameter", js[0]);
+            invalid!("surface {} has no semi-diameter", g.first);
         }
-        for s in configs.iter_mut() {
+        for (s, js) in configs.iter_mut().zip(&faces) {
+            let Some((&first, more)) = js.split_first() else {
+                continue;
+            };
             s.edit(|rx| {
                 for &j in js {
                     let d = &mut rx.surfaces[j];
@@ -162,11 +196,11 @@ pub(crate) fn prepare(configs: &mut [System], items: &[Item]) -> Result<()> {
                         e.map_err(|e| format!("surface {j}: {e}"))?,
                     ));
                 }
-                for &j in &js[1..] {
-                    for &n in terms {
+                for &j in more {
+                    for &n in &g.terms {
                         let what = Kind::ErrTerm(n as u16);
                         if !rx.pickups.iter().any(|p| p.dst == j && p.what == what) {
-                            rx.pickups.push(Pickup::new(j, js[0], what, 1.0, 0.0));
+                            rx.pickups.push(Pickup::new(j, first, what, 1.0, 0.0));
                         }
                     }
                 }
@@ -193,6 +227,7 @@ pub(crate) fn tols(it: &Item, label: String, (lo, hi): (f64, f64), dist: Dist) -
         dist,
         scale: terms.iter().map(|t| t.1).collect(),
         glass: None,
+        configs: it.configs.clone(),
         irregular: true,
     }];
     let aux = |label: String, dist: Dist| Tol {
@@ -204,6 +239,7 @@ pub(crate) fn tols(it: &Item, label: String, (lo, hi): (f64, f64), dist: Dist) -
         dist,
         scale: Vec::new(),
         glass: None,
+        configs: None,
         irregular: false,
     };
     match turn {

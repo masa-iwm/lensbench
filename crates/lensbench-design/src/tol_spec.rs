@@ -81,6 +81,10 @@ pub struct TolSpec {
     /// 評価関数の標準偏差の半分の大きい方で割ったもの
     #[schemars(extend("exclusiveMinimum" = 0))]
     pub surrogate_tol: f64,
+    /// 動き（プロジェクトの motions）に沿った評価: 位置を並べて、位置ごとの性能とカムの誤差を見る（プロジェクトファイルだけ）
+    pub along: Option<AlongSpec>,
+    /// 止まった光線（全反射・面に届かない）を、けられた光線と同じく除く（false は評価の誤りにする）
+    pub stopped_as_vignetted: bool,
     /// 評価関数
     pub merit: MeritName,
     /// 既定の評価関数の瞳のリング数
@@ -123,6 +127,8 @@ impl Default for TolSpec {
             inverse: None,
             method: MethodName::Surrogate,
             surrogate_tol: 0.2,
+            along: None,
+            stopped_as_vignetted: false,
             merit: MeritName::Wavefront,
             rings: 3,
             reference: RefName::default(),
@@ -151,6 +157,58 @@ impl Default for RadialSpec {
         }
     }
 }
+
+/// 動きに沿った評価。位置は動きの両端の間を等間隔に分け、ほかの公差はどの位置にも同じずれを与える
+#[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, PartialEq)]
+#[serde(default, deny_unknown_fields)]
+pub struct AlongSpec {
+    /// 動きの名前（省けばズーム、無ければ最初の動き）
+    pub motion: Option<String>,
+    /// 位置の数（両端を含む。間隔は動きの目盛りで等しい）
+    #[schemars(range(min = 2, max = 101))]
+    pub points: usize,
+    /// カムの誤差 ±mm（位置ごとに別に引く）。数なら動く群の移動と間隔の全部に、{"G2.shift": 0.02} なら書いた量だけに
+    pub cam: Option<CamError>,
+    /// configs を書かない補償子の合わせ方
+    pub focus: AlongFocus,
+}
+
+impl Default for AlongSpec {
+    fn default() -> AlongSpec {
+        AlongSpec {
+            motion: None,
+            points: 9,
+            cam: None,
+            focus: AlongFocus::Once,
+        }
+    }
+}
+
+/// 補償子の、位置をまたぐ合わせ方
+#[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, Copy, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum AlongFocus {
+    /// 全部の位置で同じ 1 つの量（組み立てで 1 回合わせ、動かす間は合わせ直さない）
+    Once,
+    /// 位置ごとに合わせ直す
+    Each,
+}
+
+/// カムの誤差 ±mm: 1 つの値か、動く量ごとの値
+#[derive(JsonSchema, Serialize, Debug, Clone, PartialEq)]
+#[serde(untagged)]
+#[schemars(untagged)]
+pub enum CamError {
+    /// 動く群の移動と間隔の全部
+    All(f64),
+    /// {"G2.shift": 0.02}
+    Each(IndexMap<String, f64>),
+}
+via_value!(CamError, |v| match v {
+    v @ Value::Number(_) => from(v).map(CamError::All),
+    v @ Value::Object(_) => from(v).map(CamError::Each),
+    x => Err(format!("a number or an object of the moved values ({x})").into()),
+});
 
 /// 補償のしかた
 #[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, Copy, PartialEq)]
@@ -406,6 +464,8 @@ pub struct TolItem {
     pub label: Option<String>,
     /// パラメータごとにずれに掛ける数の並び
     pub scale: Option<Vec<f64>>,
+    /// 効く構成の番号（1 から）の並び。省くと全構成に同じずれ
+    pub configs: Option<Vec<usize>>,
     /// 面の不規則性（param が "3.irr" など、値は µm）の形にする Zernike の項。省けば球面収差と非点収差が半々で、値は PV
     pub zernike: Option<ZernTerms>,
 }

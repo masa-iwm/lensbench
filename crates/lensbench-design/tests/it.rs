@@ -14,6 +14,7 @@ mod surface_names;
 mod swap;
 mod swap_ideal;
 mod tolerance;
+mod tolerance_along;
 mod tolerance_os;
 mod unit;
 mod var_ranges;

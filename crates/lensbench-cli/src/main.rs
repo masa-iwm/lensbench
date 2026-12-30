@@ -1006,8 +1006,7 @@ fn execute(cmd: Cmd) -> Result<(bool, Value), AppError> {
             let (v, configs) =
                 zmx_merit::tolerance_settings(&c, spec.as_deref(), &set, (trials, seed), &zmx, s)?;
             let (vendors, reversed) = lensbench_engine::load::tolerance_vendors(&c.spec());
-            let ms =
-                lensbench_design::tolerance::spec_from_json_with(&v, configs, &vendors, &reversed)?;
+            let (ms, along) = zmx_merit::tolerance_spec(&c, &v, configs, &vendors, &reversed)?;
             let oo = lensbench_design::tolerance::out_opts(&v)?;
             let header = match &results {
                 Some(_) => lensbench_design::tolerance::runs_header(
@@ -1039,13 +1038,10 @@ fn execute(cmd: Cmd) -> Result<(bool, Value), AppError> {
                 let Some((_, t)) = worst else {
                     return Err("--out: no trial could be traced".into());
                 };
-                let cs = lensbench_design::montecarlo::perturbed(&ms, &t.deltas).map_err(e)?;
-                let mut p = ms.problem.clone();
-                p.configs = cs;
                 // 補償子は全追跡で合わせ直す（代理モデルの試行の値は 1 次の近似）
-                let x = lensbench_design::montecarlo::evaluate(&ms, &t.deltas)
-                    .map_or_else(|_| t.eval.as_ref().unwrap().comp.clone(), |e| e.comp);
-                let sys = p.systems(&x).map_err(e)?;
+                let comp = t.eval.as_ref().map_or(&[][..], |e| &e.comp);
+                let sys =
+                    lensbench_design::montecarlo::compensated(&ms, &t.deltas, comp).map_err(e)?;
                 // .json は系ファイル（屈折率のずれ dn・disp も書ける）
                 out_file::write_system(path, &sys[0], &[]).map_err(|x| match x {
                     AppError::Core(x)
@@ -1058,7 +1054,9 @@ fn execute(cmd: Cmd) -> Result<(bool, Value), AppError> {
                 })?;
                 text_out::warn_only_first(&sys);
             }
-            let out = lensbench_design::tolerance::result_json(&ms, &r, &oo);
+            let mut out = lensbench_design::tolerance::report(&ms, &r, &oo);
+            out.along = along;
+            let out = serde_json::to_value(out).unwrap_or_default();
             for n in out["notes"].as_array().into_iter().flatten() {
                 eprintln!(
                     "{}",

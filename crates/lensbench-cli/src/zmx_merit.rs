@@ -5,6 +5,7 @@ use crate::{overlay_systems, text_out::warn_notes, AppError, Common, ConfigSel};
 use lensbench_core::System;
 use lensbench_formats::zmx::merit::MeritRow;
 use serde_json::Value;
+use std::collections::{HashMap, HashSet};
 
 /// .zmx から読んだメリットファンクション
 pub(crate) struct ZmxMerit {
@@ -173,6 +174,61 @@ pub(crate) fn tolerance_settings(
         v["seed"] = Value::from(n);
     }
     Ok((v, configs))
+}
+
+/// 設定 v と構成の系から公差の計算を組む。`along`（動きに沿った評価）があれば、系は位置ごとのものに替える
+pub(crate) fn tolerance_spec(
+    c: &Common,
+    v: &Value,
+    configs: Vec<System>,
+    vendors: &HashMap<String, String>,
+    reversed: &HashSet<String>,
+) -> Result<
+    (
+        lensbench_design::montecarlo::McSpec,
+        Option<lensbench_design::tol_report::AlongInfo>,
+    ),
+    AppError,
+> {
+    use lensbench_design::tolerance::{read_spec, spec_from_read};
+    let mut m = read_spec(v)?;
+    let Some(a) = along_systems(c, &mut m)? else {
+        return Ok((spec_from_read(m, configs, vendors, reversed)?, None));
+    };
+    let mut ms = spec_from_read(m, a.systems, vendors, reversed)?;
+    ms.names = a.names;
+    ms.comp_moved = true;
+    Ok((ms, Some(a.info)))
+}
+
+/// 設定 m の `along`（動きに沿った評価）の、位置ごとの系。m は位置の数だけの構成の設定になる
+fn along_systems(
+    c: &Common,
+    m: &mut lensbench_design::tol_spec::TolSpec,
+) -> Result<Option<lensbench_design::tolerance::AlongSystems>, AppError> {
+    if m.along.is_none() {
+        return Ok(None);
+    }
+    let spec = c.spec();
+    let src = lensbench_project::open::Source::read(&spec.file)?;
+    let mut seen: Vec<String> = Vec::new();
+    let files = lensbench_engine::source::FileSource::new(&spec, None);
+    let r = lensbench_design::tolerance::place_along(m, src.project(), |at| {
+        let v = lensbench_analysis::Variant {
+            motion: Some((at.name.clone(), at.at)),
+            ..Default::default()
+        };
+        let mut notes = Vec::new();
+        let s = lensbench_analysis::Source::load(&files, &v, &mut notes)?;
+        for n in notes {
+            if !seen.contains(&n) {
+                seen.push(n);
+            }
+        }
+        Ok(s)
+    })?;
+    warn_notes(seen);
+    Ok(r)
 }
 
 /// `tolerance --zmx-merit`・`--zmx-tol` を設定 v に入れ、公差を回す構成の系を返す

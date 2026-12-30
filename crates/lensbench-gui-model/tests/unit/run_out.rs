@@ -179,6 +179,63 @@ fn tolerance_head_shows_notes_and_the_worst_term() {
     assert!(!has(&r, "mtf #2"));
 }
 
+/// 状態ごとの統計は表だけ、動きに沿った結果は位置を横軸にした図も（無限遠の点は図に出さない）
+#[test]
+fn tolerance_configs_have_a_table_and_a_plot_along_a_motion() {
+    use lensbench_design::tol_report::{AlongInfo, ConfigStats, StatsInfo};
+    let st = |x: f64| StatsInfo {
+        mean: Some(x),
+        max: Some(2.0 * x),
+        percentiles: vec![(50.0, Some(x)), (90.0, Some(1.5 * x))],
+        ..Default::default()
+    };
+    let one = |label: &str, x: f64, worst| ConfigStats {
+        label: label.into(),
+        nominal: Some(0.5 * x),
+        stats: st(x),
+        worst,
+    };
+    let mut r = ToleranceReport::default();
+    let count = |r: &ToleranceReport| {
+        let all = tol::head(r);
+        let grid = all
+            .iter()
+            .filter(|p| matches!(p, Part::Grid(g) if g.id == "tol_configs"));
+        let plot = all
+            .iter()
+            .filter(|p| matches!(p, Part::Plot(p) if p.id == "tol_along"));
+        (grid.count(), plot.count())
+    };
+    assert_eq!(count(&r), (0, 0));
+    r.configs = vec![one("a", 1.0, 1), one("b", 3.0, 4), one("c", 2.0, 0)];
+    r.worst_config = Some(st(3.0));
+    assert_eq!(count(&r), (1, 0));
+    let all = tol::head(&r);
+    let g = grid(&all, "tol_configs");
+    assert_eq!(g.rows.len(), 4);
+    assert!(g.rows.iter().all(|x| x.len() == g.head.len()));
+    // 最後の行は全部の状態の最悪（公称も）
+    assert_eq!(g.rows[3][1], Cell::Text("1.5".into()));
+    r.along = Some(AlongInfo {
+        motion: "focus".into(),
+        axis: "object_distance".into(),
+        at: vec![None, Some(3000.0), Some(1000.0)],
+        focus: "once".into(),
+    });
+    assert_eq!(count(&r), (1, 1));
+    let all = tol::head(&r);
+    let p = (all.iter())
+        .find_map(|p| match p {
+            Part::Plot(p) if p.id == "tol_along" => Some(p),
+            _ => None,
+        })
+        .unwrap();
+    let last: Vec<_> = p.lines.iter().map(|l| l.points.clone()).collect();
+    assert_eq!(last.len(), 4);
+    assert_eq!(last[0], [[3000.0, 1.5], [1000.0, 1.0]]);
+    assert_eq!(last[2], [[3000.0, 4.5], [1000.0, 3.0]]);
+}
+
 /// 単位の無い評価関数には理由の説明が付き、開いている系に効かない変数はその行に書く
 #[test]
 fn optimize_parts_say_what_does_not_apply() {

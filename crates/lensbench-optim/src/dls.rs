@@ -171,6 +171,8 @@ mod vol;
 use surf::reads_semi;
 pub use surf::SurfQ;
 
+#[path = "dls_clash.rs"]
+mod clash;
 #[path = "dls_cross.rs"]
 mod cross;
 #[path = "dls_fd.rs"]
@@ -405,32 +407,8 @@ impl Problem {
             if !any {
                 invalid!("variable {q}: no configuration it acts on");
             }
-            // どちらも今の値に動いた分を足すだけなら、同じ所を分けて動かせる
-            let twice = (0..self.configs.len()).any(|c| {
-                let own = v.params_in(c);
-                (before.iter().flat_map(|u| u.params_in(c)))
-                    .any(|(p, part)| own.iter().any(|x| x.0 == p && !(x.1 && part)))
-            });
-            if twice {
-                invalid!("variable {q}: the same parameter twice in overlapping configurations");
-            }
-            // 群の移動は前後の間隔の厚さを今の値から動かすので、その厚さも変数だと片方の値が消える
-            for (c, s) in self.configs.iter().enumerate() {
-                for (a, _) in v.params_in(c) {
-                    for (b, _) in before.iter().flat_map(|u| u.params_in(c)) {
-                        let (Some(u), Some(j)) = (shifted(a).or(shifted(b)), gap(a).or(gap(b)))
-                        else {
-                            continue;
-                        };
-                        let unit = &s.units[u];
-                        if unit.spans.iter().any(|r| r[0] == j + 1 || r[1] == j) {
-                            invalid!(
-                                "variable {q}: the shift of {} also moves the thickness of surface {j}; vary either the shift or the thicknesses on both sides",
-                                unit.name
-                            );
-                        }
-                    }
-                }
+            if let Some(why) = before.iter().find_map(|u| self.clash(u, v)) {
+                invalid!("variable {q}: {why}");
             }
         }
         for (i, t) in (1..).zip(&self.terms) {
@@ -567,6 +545,27 @@ impl Problem {
             r.extend(rr.iter().map(|v| v * a));
         }
         Ok((self.merit_of(&r), vals))
+    }
+
+    /// 重みを掛けない残差（[`Self::raw_residuals`] の並び）から、構成ごとの項だけの評価関数の値 √(Σ r² / Σ 重み)。
+    /// 重みのある項の無い構成は NaN
+    pub fn config_merits(&self, raw: &[f64]) -> Vec<f64> {
+        let mut sums = vec![(0.0, 0.0); self.configs.len()];
+        let mut i0 = 0;
+        for (t, n) in self.terms.iter().zip(self.term_rows()) {
+            let mut r = raw[i0..i0 + n].to_vec();
+            i0 += n;
+            t.clamp(&mut r, None);
+            let (ss, w) = &mut sums[t.config];
+            *ss += t.weight * r.iter().map(|v| v * v).sum::<f64>();
+            *w += t.weight;
+        }
+        sums.into_iter()
+            .map(|(ss, w)| match w > 0.0 {
+                true => (ss / w).sqrt(),
+                false => f64::NAN,
+            })
+            .collect()
     }
 
     /// 評価関数の値 √(Σ r² / Σ 重み)
@@ -990,16 +989,6 @@ pub(crate) struct Jac {
     pub(crate) term_of: Vec<u32>,
     /// 項ごとの 0 でありうる列（昇順。ほかの列は 0）
     pub(crate) cols: Vec<Vec<usize>>,
-}
-
-/// p が玉・群の移動なら、その玉・群の番号
-fn shifted(p: Param) -> Option<usize> {
-    (p.kind == Kind::Unit(UnitKind::Shift)).then(|| p.index())
-}
-
-/// p が面の後の厚さなら、その面の番号
-fn gap(p: Param) -> Option<usize> {
-    (p.kind == Kind::Thick).then(|| p.index())
 }
 
 /// 差分が射出瞳の揺れに負ける組（回転対称でない系か、対称を崩す変数での波面の項）

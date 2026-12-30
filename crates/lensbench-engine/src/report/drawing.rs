@@ -70,12 +70,11 @@ fn element_tols(s: &System, o: &DrawingOptions, pieces: &[(usize, usize)]) -> Re
     let Some(v) = &o.tolerance else {
         return Ok(vec![ElemTol::default(); pieces.len()]);
     };
-    let ms = lensbench_design::tolerance::spec_from_json_with(
-        v,
-        vec![s.clone()],
-        &o.vendors,
-        &o.reversed,
-    )?;
+    let mut m = lensbench_design::tolerance::read_spec(v)?;
+    // 図面に書くのは要素の公差だけ（動きに沿った評価の設定は要らない）
+    m.along = None;
+    let ms =
+        lensbench_design::tolerance::spec_from_read(m, vec![s.clone()], &o.vendors, &o.reversed)?;
     let mut out = vec![ElemTol::default(); pieces.len()];
     let pm = |t: &lensbench_design::montecarlo::Tol| t.lo.abs().max(t.hi.abs());
     for t in &ms.tols {

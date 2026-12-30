@@ -25,7 +25,7 @@ pub fn var_example(combo: bool) -> &'static str {
 
 /// コンペンセータの表が空のときの説明（公差は、足すまで補正なしで評価する）
 pub fn no_compensators() -> &'static str {
-    tr("None yet: each trial is evaluated without compensation. Add what is adjusted at assembly (e.g. the gap before the image)")
+    tr("None yet: each trial is evaluated without compensation (along a motion, the gap before the image is adjusted). Add what is adjusted at assembly (e.g. the gap before the image)")
 }
 
 /// 項のキーの値の書き方

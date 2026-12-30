@@ -119,3 +119,75 @@ fn tolerance_terms_are_named_by_the_state() {
         .collect();
     assert_eq!(labels, ["spot #1 (tele)", "spot #2 (wide)"]);
 }
+
+/// ズームの動きを足した P17（面は 1 絞り、2-3 G1、4-5 G2、6-7 G3、8 像面）
+fn zoom() -> Value {
+    let f = Path::new(ROOT).join("examples/projects/P17_zoom_three_groups.json");
+    let mut p: Value = serde_json::from_str(&std::fs::read_to_string(f).unwrap()).unwrap();
+    p.as_object_mut().unwrap().remove("states");
+    p["motions"] = json!([{ "name": "zoom", "role": "zoom", "axis": "efl", "at": [100, 115, 137],
+        "values": { "G2.shift": [0, 2, 5], "G3.shift": [0, 6, 14] } }]);
+    p
+}
+
+/// 動きに沿った公差は、CLI と serve で同じ結果になり、位置ごとの公称は動きに沿った性能の値と同じ
+#[test]
+fn tolerance_along_a_motion() {
+    let p = zoom();
+    let spec = json!({"trials": 20, "preset": "none", "sensitivity": false, "comp_mode": "none",
+        "terms": [{"type": "paraxial", "q": "efl", "target": 100}], "along": {"points": 5, "cam": 0.02}});
+    let sv = Session::new();
+    call(&sv, "doc_set", json!({ "project": p }));
+    let r = call(&sv, "tolerance", spec.clone());
+    let file = std::env::temp_dir().join(format!("lb_tol_along_{}.json", std::process::id()));
+    std::fs::write(&file, p.to_string()).unwrap();
+    let o = Command::new(env!("CARGO_BIN_EXE_lensbench"))
+        .args(["tolerance", file.to_str().unwrap(), "--json", "--set"])
+        .arg(spec.to_string())
+        .output()
+        .unwrap();
+    std::fs::remove_file(&file).unwrap();
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    let c: Value = serde_json::from_slice(&o.stdout).unwrap();
+    for k in ["cdf", "configs", "worst_config", "along"] {
+        assert_eq!(r[k], c[k], "{k}");
+    }
+    assert_eq!(c["along"]["axis"], "efl");
+    assert_eq!(c["configs"].as_array().unwrap().len(), 5);
+
+    let m = call(
+        &sv,
+        "analyze",
+        json!({ "cmd": "motion-curve", "points": 5 }),
+    );
+    let at = |v: &Value| -> Vec<f64> {
+        (v.as_array().unwrap().iter())
+            .map(|x| x.as_f64().unwrap())
+            .collect()
+    };
+    let near = |a: f64, b: f64| assert!((a - b).abs() <= 1e-9 * b.abs(), "{a} と {b}");
+    let efl: Vec<f64> = (r["terms"].as_array().unwrap().iter())
+        .filter(|t| t["label"].as_str().unwrap().starts_with("paraxial"))
+        .map(|t| t["nominal"].as_f64().unwrap())
+        .collect();
+    assert_eq!(efl.len(), 5, "{}", r["terms"]);
+    let shown = at(&m["effl"]);
+    for k in 0..5 {
+        near(at(&c["along"]["at"])[k], at(&m["at"])[k]);
+        near(efl[k], shown[k]);
+    }
+
+    // 使えない組み合わせは誤り
+    let mut both = spec.clone();
+    both["configs"] = json!([null]);
+    let e = sv.call("tolerance", &both, None).unwrap_err().message;
+    assert!(e.contains("along and configs"), "{e}");
+    let zmx = Path::new(ROOT).join("tests/refs/C0/system.zmx");
+    let o = Command::new(env!("CARGO_BIN_EXE_lensbench"))
+        .args(["tolerance", zmx.to_str().unwrap(), "--set"])
+        .arg(r#"{"along": {}}"#)
+        .output()
+        .unwrap();
+    let e = String::from_utf8_lossy(&o.stderr);
+    assert!(!o.status.success() && e.contains("have motions"), "{e}");
+}

@@ -96,6 +96,42 @@ fn method_and_surrogate_tol_round_trip() {
     assert_eq!(q.spec().unwrap(), v);
 }
 
+/// 動きに沿った評価: カムの誤差は数でも量ごとのオブジェクトでも戻り、状態の並びは送らない。補償子の「無し」は残る
+#[test]
+fn along_round_trips_and_replaces_the_states() {
+    for cam in ["0.02", r#"{"G2.shift":0.02,"G3.shift":0.01}"#] {
+        let mut p = with(&[
+            ("along", "true"),
+            ("along.points", "5"),
+            ("along.cam", cam),
+            ("along.focus", "each"),
+            ("stopped_as_vignetted", "true"),
+        ]);
+        p.opt.set.insert("configs".into(), "1, 2".into());
+        let v = p.spec().unwrap();
+        let cam: Value = serde_json::from_str(cam).unwrap();
+        assert_eq!(
+            v["along"],
+            json!({"points": 5, "cam": cam, "focus": "each"})
+        );
+        assert_eq!(v["stopped_as_vignetted"], json!(true));
+        assert!(v.get("configs").is_none() && p.state_fields().is_empty());
+        let mut q = TolSet::default();
+        q.set_spec(&v).unwrap();
+        assert!(q.extra.is_empty(), "{:?}", q.extra);
+        assert_eq!(q.spec().unwrap(), v);
+        q.set.remove("along");
+        assert!(q.spec().unwrap().get("along").is_none());
+    }
+    let v = json!({"along": {}, "compensators": []});
+    let mut q = TolSet::default();
+    q.set_spec(&v).unwrap();
+    assert_eq!(
+        q.spec().unwrap(),
+        json!({"along": {}, "compensators": [], "terms": []})
+    );
+}
+
 #[test]
 fn inverse_and_comp_mode_round_trip() {
     let p = with(&[

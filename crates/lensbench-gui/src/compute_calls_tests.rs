@@ -141,6 +141,7 @@ const USES: &[(&str, &str)] = &[
     ("lensbench_design::dls_spec::read", "決まり"),
     ("lensbench_design::montecarlo::Dist", "型"),
     ("lensbench_design::tol_spec::TolSpec", "型"),
+    ("lensbench_design::tol_report::ConfigStats", "型"),
     ("lensbench_design::tol_report::InverseInfo", "型"),
     ("lensbench_design::tol_report::StatsInfo", "型"),
     ("lensbench_design::tolerance::ToleranceReport", "型"),

@@ -178,6 +178,7 @@ pub(super) fn run_inverse(spec: &McSpec, o: &runs::RunOpts) -> Result<McResult> 
             cancelled: true,
             inverse: Some(out),
             surrogate: None,
+            no_surrogate: None,
         });
     }
     let mc = run_to(&plain(spec.trials, false, tols), o)?;
@@ -188,6 +189,7 @@ pub(super) fn run_inverse(spec: &McSpec, o: &runs::RunOpts) -> Result<McResult> 
         cancelled: mc.cancelled,
         inverse: Some(out),
         surrogate: None,
+        no_surrogate: None,
     })
 }
 

@@ -23,6 +23,8 @@
 //! | `merit` | 評価関数: "wavefront"（既定）・"spot"・"none"（terms だけ） |
 //! | `rings`・`reference` | 既定の評価関数の瞳のリング数（3）・基準（"centroid"・"chief"） |
 //! | `terms` | 足す評価関数の項（[`crate::merit`] の形。MTF・近軸量など） |
+//! | `along` | 動き（プロジェクトの `motions`）に沿った評価 {"motion", "points", "cam", "focus"}。[`place_along`] |
+//! | `stopped_as_vignetted` | 止まった光線を、けられた光線と同じく除く（false は誤り） |
 //! | `sensitivity` | 公差ごとの感度も求める（true） |
 //! | `percentiles` | 出す百分位（[50, 80, 90, 95, 98]） |
 //! | `samples` | 試行ごとのずれと値も返す（false） |
@@ -32,7 +34,7 @@
 //! 書いた項目だけ替える）。
 //!
 //! 個別の公差: {"param": "3.t"} か {"params": ["2.r", "3.r"]} に、`pm`（±）か `lo`・`hi`、`relative`（比、false）、
-//! `dist`、`label`、`scale`（パラメータごとにずれに掛ける数の並び。往復する面の厚さのように逆の符号で与えるとき -1）。
+//! `dist`、`label`、`configs`（効く構成の番号の並び。1 から、省けば全構成に同じずれ）、`scale`（パラメータごとにずれに掛ける数の並び。往復する面の厚さのように逆の符号で与えるとき -1）。
 //! 向きを試行ごとに乱数で決める公差は、後ろにパラメータの無い補助の公差を並べる（.zmx の公差の表から作る。感度には出ない）:
 //! {"dist": "dir_angle"} 1 つでパラメータ 2 つの公差を大きさ |ずれ|・一様な向きの組に（大きさは 0 を中心に ±max(|lo|, |hi|) で引く）、
 //! {"dist": "dir_comp"} をパラメータの数だけ並べると、各パラメータが端のときの √Σ² の大きさで乱数の向きに。パラメータ付きの
@@ -63,14 +65,15 @@ use lensbench_analysis::sweep::RmsRef;
 use lensbench_core::catalog::VendorKey;
 use lensbench_core::param::{Kind, Param};
 use lensbench_core::System;
-use lensbench_optim::{DefaultMerit, DlsOpts, Problem, Var};
+use lensbench_optim::{DefaultMerit, DlsOpts, Link, Problem, Var};
 use serde_json::{json, Value};
 
 use crate::term_spec::RefName;
+pub use crate::tol_along::{cam_values, place_along, AlongSystems};
 pub use crate::tol_report::ToleranceReport;
 use crate::tol_report::{
-    fin, CompStats, CorrInfo, InverseInfo, InverseTolInfo, Sample, SensInfo, StatsInfo, TermStats,
-    TiltStats, TolInfo,
+    fin, CompStats, ConfigStats, CorrInfo, InverseInfo, InverseTolInfo, Sample, SensInfo,
+    StatsInfo, TermStats, TiltStats, TolInfo,
 };
 use crate::tol_spec::{
     self, CatEntry, CompModeName, Face, MeritName, MethodName, TolItem, TolSpec, VarSpec,
@@ -302,8 +305,9 @@ pub fn reversed_lenses(p: &Project) -> HashSet<String> {
 }
 
 /// "9.t"・"G1.shift=-1:1"・{"param", "lo", "hi", "configs"}
-/// 補償子の変数。構成で光の向き・合わさった間隔の中身が違えば、その分を合わせてつなぐ（[`var_at`]）
-fn var_from(v: &VarSpec, all: &[System]) -> lensbench_core::Result<Var> {
+/// 補償子の変数。構成で光の向き・合わさった間隔の中身が違えば、その分を合わせてつなぐ（[`var_at`]）。apart なら（構成ごとに
+/// 違う公差がある）、どの構成でも今の値に同じだけ足す（1 つの値をそろえて当てると、構成ごとのずれが消えるため）
+fn var_from(v: &VarSpec, all: &[System], apart: bool) -> lensbench_core::Result<Var> {
     let (spec, lo, hi, configs) = match v {
         VarSpec::Text(t) => match t.split_once('=') {
             Some((a, r)) => {
@@ -351,7 +355,32 @@ fn var_from(v: &VarSpec, all: &[System]) -> lensbench_core::Result<Var> {
         .map(|&k| Place::named(k, &all[k], &spec))
         .collect::<lensbench_core::Result<Vec<_>>>()?;
     same_surface(&spec, &at)?;
-    let v = own_bounds(var_at(all, &at)?, lo, hi);
+    let mut v = var_at(all, &at)?;
+    if apart && at.len() > 1 {
+        let mut links = Vec::new();
+        for c in 0..all.len() {
+            let mut own = v.params_in(c);
+            own.dedup_by_key(|x| x.0);
+            for (param, _) in own {
+                let l = v.links.iter().find(|l| l.config == c && l.param == param);
+                links.push(Link {
+                    config: c,
+                    param,
+                    scale: l.map_or(1.0, |l| l.scale),
+                    part: true,
+                });
+            }
+        }
+        // 値を読む構成を先頭に
+        let (c, p, _) = v.source(all.len());
+        links.sort_by_key(|l| (l.config, l.param) != (c, p));
+        v = Var {
+            configs: Some(Vec::new()),
+            links,
+            ..v
+        };
+    }
+    let v = own_bounds(v, lo, hi);
     Ok(match configs {
         // 書いた構成のほか、つないだ構成が無ければ書いたまま
         Some(c) if v.links.is_empty() => v.in_configs(c),
@@ -368,16 +397,26 @@ fn same_surface(n: &str, at: &[Place]) -> lensbench_core::Result<()> {
     Ok(())
 }
 
-/// 名前 n のパラメータ。1 つの面の番号をどの構成にも使うので、名前が指す面の番号が構成で違えば誤り
-fn same_param(n: &str, configs: &[&System]) -> lensbench_core::Result<Param> {
-    same_param_as(n, n, configs)
+/// 名前 n のパラメータ。1 つの面の番号を構成 acts（None は全部）のどれにも使うので、名前が指す面の番号が構成で違えば誤り
+fn same_param(
+    n: &str,
+    configs: &[&System],
+    acts: Option<&[usize]>,
+) -> lensbench_core::Result<Param> {
+    same_param_as(n, n, configs, acts)
 }
 
 /// [`same_param`] の、誤りの文に出す名前 n と、引く名前 find が別のもの
-fn same_param_as(n: &str, find: &str, configs: &[&System]) -> lensbench_core::Result<Param> {
+fn same_param_as(
+    n: &str,
+    find: &str,
+    configs: &[&System],
+    acts: Option<&[usize]>,
+) -> lensbench_core::Result<Param> {
     let at = configs
         .iter()
         .enumerate()
+        .filter(|(k, _)| acts.is_none_or(|a| a.contains(k)))
         .map(|(k, s)| Place::named(k, s, find))
         .collect::<lensbench_core::Result<Vec<_>>>()?;
     let first = at.first().ok_or("no configurations")?;
@@ -394,6 +433,19 @@ fn other_mirrors(n: &str) -> lensbench_core::Error {
         "{n} is after a different number of mirrors in the configurations, so one tolerance can't be used for all of them"
     )
     .into()
+}
+
+/// 個別の公差 m の効く構成（0 から。None は全部）。n は構成の数、i は公差の番号（誤りの文）
+fn acts_of(m: &TolItem, n: usize, i: usize) -> lensbench_core::Result<Option<Vec<usize>>> {
+    let Some(c) = &m.configs else {
+        return Ok(None);
+    };
+    if c.is_empty() || c.iter().any(|&k| k == 0 || k > n) {
+        return Err(
+            format!("tolerance {i}: configs must be configuration numbers from 1 to {n}").into(),
+        );
+    }
+    Ok(Some(c.iter().map(|k| k - 1).collect()))
 }
 
 /// 個別の公差 m が面の不規則性（`j.irr`）なら、その面。i は公差の番号（誤りの文）
@@ -424,13 +476,19 @@ fn irregular<'a>(
             format!("tolerance {i}: an irregularity takes no scale and isn't relative").into(),
         );
     }
+    let configs = acts_of(m, all.len(), i)?;
+    // 誤差を当てる構成の系
+    let on: Vec<&System> = (all.iter().enumerate())
+        .filter(|(c, _)| configs.as_ref().is_none_or(|v| v.contains(c)))
+        .map(|x| *x.1)
+        .collect();
     let find = |(n, j): (&&String, &String)| {
         let at = |e: lensbench_core::Error| e.map_message(|e| format!("tolerance {i}: {e}"));
         // 面の番号は、どの種類の面にもある値で引く（形を持たない面は、面の種類で断る）
-        let k = same_param_as(n, &format!("{j}.dx"), all)
+        let k = same_param_as(n, &format!("{j}.dx"), all, configs.as_deref())
             .map_err(at)?
             .index();
-        if let Some(d) = all
+        if let Some(d) = on
             .iter()
             .find_map(|s| s.surfaces.get(k))
             .filter(|d| !d.takes_figure_error())
@@ -443,7 +501,7 @@ fn irregular<'a>(
         }
         // 光の向きが構成で違う面には、同じ向きの誤差を当てられない
         let dir = |s: &&System| s.light_dir(k);
-        if all.iter().any(|s| dir(s) != all.first().map_or(1.0, dir)) {
+        if on.iter().any(|s| dir(s) != on.first().map_or(1.0, dir)) {
             return Err(at(other_mirrors(n)));
         }
         Ok(k)
@@ -454,6 +512,7 @@ fn irregular<'a>(
     Ok(Some(Item {
         surfaces,
         zernike: m.zernike.as_ref(),
+        configs,
     }))
 }
 
@@ -469,7 +528,10 @@ fn range_of(m: &TolItem, aux: bool, i: usize) -> lensbench_core::Result<(f64, f6
 }
 
 fn tol_from(m: &TolItem, all: &[&System], dist: Dist, i: usize) -> lensbench_core::Result<Tol> {
-    let s = *all.first().ok_or("no configurations")?;
+    let configs = acts_of(m, all.len(), i)?;
+    let s = *all
+        .get(configs.as_ref().map_or(0, |c| c[0]))
+        .ok_or("no configurations")?;
     let aux = matches!(m.dist, Some(Dist::DirAngle | Dist::DirComp));
     let names: Vec<String> = match (&m.param, &m.params) {
         (Some(p), None) => vec![p.clone()],
@@ -484,7 +546,9 @@ fn tol_from(m: &TolItem, all: &[&System], dist: Dist, i: usize) -> lensbench_cor
     if let [n] = names.as_slice() {
         if let Some((j, which)) = glass_dn_param(n) {
             let at = |e: lensbench_core::Error| e.map_message(|e| format!("tolerance {i}: {e}"));
-            let j = same_param(&format!("{j}.dn"), all).map_err(at)?.index();
+            let j = same_param(&format!("{j}.dn"), all, configs.as_deref())
+                .map_err(at)?
+                .index();
             if m.scale.is_some() {
                 return Err(format!("tolerance {i}: {n} takes no scale").into());
             }
@@ -517,7 +581,8 @@ fn tol_from(m: &TolItem, all: &[&System], dist: Dist, i: usize) -> lensbench_cor
             continue;
         }
         params.push(
-            same_param(n, all).map_err(|e| e.map_message(|e| format!("tolerance {i}: {e}")))?,
+            same_param(n, all, configs.as_deref())
+                .map_err(|e| e.map_message(|e| format!("tolerance {i}: {e}")))?,
         );
     }
     let (lo, hi) = range_of(m, aux, i)?;
@@ -542,6 +607,7 @@ fn tol_from(m: &TolItem, all: &[&System], dist: Dist, i: usize) -> lensbench_cor
         dist,
         scale,
         glass: None,
+        configs,
         irregular: false,
     })
 }
@@ -623,6 +689,11 @@ pub fn spec_from_read(
     let items: Vec<Item> = irregulars.iter().flatten().cloned().collect();
     irregularity::prepare(&mut configs, &items)?;
     let s0 = configs.first().ok_or("no configurations")?.clone();
+    if m.along.is_some() {
+        return Err(
+            "along needs a project file with motions (the tolerance command or serve)".into(),
+        );
+    }
     let dist = m.dist;
     let defaults = LensDefaults::new(&m)?;
     let geom = lens_geometry(&s0);
@@ -705,6 +776,8 @@ pub fn spec_from_read(
         tols.extend(new.map_err(|e| e.map_message(|e| format!("tolerance {}: {e}", i + 1)))?);
     }
     let mut p = Problem::new(configs);
+    p.stopped_as_vignetted = m.stopped_as_vignetted;
+    let apart = tols.iter().any(|t| t.configs.is_some());
     let comp_mode = match m.comp_mode {
         CompModeName::Optimize => CompMode::Optimize,
         CompModeName::Paraxial => CompMode::Paraxial,
@@ -713,7 +786,7 @@ pub fn spec_from_read(
     // 補償子は DLS で合わせるときだけ（ほかの補償のしかたでは使わない。OpticStudio も同じ）
     if comp_mode == CompMode::Optimize {
         for x in m.compensators.iter().flat_map(|c| c.list()) {
-            let v = var_from(x, &p.configs)?;
+            let v = var_from(x, &p.configs, apart)?;
             p.vars.push(v);
         }
     }
@@ -986,6 +1059,46 @@ pub fn result_json(spec: &McSpec, r: &McResult, o: &OutOpts) -> Value {
     serde_json::to_value(report(spec, r, o)).unwrap_or_default()
 }
 
+/// 補償子の効く構成（1 から。全部なら None）
+fn acts_in(v: &Var, n: usize) -> Option<Vec<usize>> {
+    let at: Vec<usize> = (0..n).filter(|&c| v.acts(c)).map(|c| c + 1).collect();
+    (at.len() < n).then_some(at)
+}
+
+/// 構成ごとの統計と、試行ごとのいちばん悪い構成の値の統計（構成が 1 つなら無し）
+fn config_stats(spec: &McSpec, r: &McResult, pc: &[f64]) -> (Vec<ConfigStats>, Option<StatsInfo>) {
+    let n = spec.problem.configs.len();
+    if n < 2 {
+        return Default::default();
+    }
+    let all: Vec<&[f64]> = (r.trials.iter())
+        .filter_map(|t| t.eval.as_ref().map(|e| e.configs.as_slice()))
+        .collect();
+    // 項の無い構成（NaN）は比べない
+    let worst: Vec<(usize, f64)> = (all.iter())
+        .filter_map(|v| {
+            (v.iter().copied().enumerate())
+                .filter(|x| x.1.is_finite())
+                .max_by(|a, b| a.1.total_cmp(&b.1).then(b.0.cmp(&a.0)))
+        })
+        .collect();
+    let rows = (0..n)
+        .map(|c| {
+            let v: Vec<f64> = (all.iter().filter_map(|v| v.get(c).copied()))
+                .filter(|x| x.is_finite())
+                .collect();
+            ConfigStats {
+                label: (spec.names.get(c).cloned()).unwrap_or_else(|| format!("config {}", c + 1)),
+                nominal: r.nominal.configs.get(c).copied().and_then(fin),
+                stats: stats_info(&v, pc),
+                worst: worst.iter().filter(|x| x.0 == c).count(),
+            }
+        })
+        .collect();
+    let w: Vec<f64> = worst.iter().map(|x| x.1).collect();
+    (rows, Some(stats_info(&w, pc)))
+}
+
 fn stats_info(v: &[f64], pcts: &[f64]) -> StatsInfo {
     let st = tolerance::stats(v, pcts);
     StatsInfo {
@@ -1017,6 +1130,7 @@ pub fn report(spec: &McSpec, r: &McResult, o: &OutOpts) -> ToleranceReport {
             hi: t.hi,
             relative: t.relative,
             dist: t.dist.name(),
+            configs: (t.configs.as_ref()).map(|c| c.iter().map(|k| k + 1).collect()),
             scale: (!t.scale.is_empty() && !t.irregular).then(|| t.scale.clone()),
         })
         .collect();
@@ -1127,10 +1241,7 @@ pub fn report(spec: &McSpec, r: &McResult, o: &OutOpts) -> ToleranceReport {
             let x: Vec<f64> = vals.iter().flatten().copied().collect();
             CompStats {
                 name: names[q].clone(),
-                configs: v
-                    .configs
-                    .as_ref()
-                    .map(|c| c.iter().map(|k| k + 1).collect()),
+                configs: acts_in(v, spec.problem.configs.len()),
                 nominal: r.nominal.comp.get(q).copied(),
                 stats: stats_info(&x, pc),
                 values: opt(&vals),
@@ -1185,7 +1296,16 @@ pub fn report(spec: &McSpec, r: &McResult, o: &OutOpts) -> ToleranceReport {
             notes.push(n);
         }
     }
+    if let Some(e) = &r.no_surrogate {
+        notes.push(format!(
+            "the surrogate model can't be used ({e}), so every trial was traced"
+        ));
+    }
+    let (configs, worst_config) = config_stats(spec, r, pc);
     ToleranceReport {
+        configs,
+        worst_config,
+        along: None,
         nominal: Some(r.nominal.clone()),
         trials: r.trials.len(),
         failed: failed.len(),

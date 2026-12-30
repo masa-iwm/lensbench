@@ -397,6 +397,33 @@ fn flow_motion_check_and_cam_table() {
     assert_eq!(v["groups"].as_array().unwrap().len(), 3, "{v}");
 }
 
+/// 公差を動きに沿って回す: 入れると位置の数・カムの誤差・ピントの合わせ方の欄が出て、状態の欄は消える。結果に位置ごとの
+/// 表と、感度にカムの誤差が出る
+#[test]
+fn flow_tolerance_along_the_zoom() {
+    use lensbench_docedit::runs::RunKind;
+    let mut d = zoom("tolerance along");
+    d.menu(&["Run", "Tolerance"]);
+    let cam = "Cam error ± [mm]";
+    assert!(d.h.query_by_label(cam).is_none());
+    d.press("Along a zoom or focus motion");
+    d.type_into("Trials", 0, "10");
+    d.type_into("Positions", 0, "3");
+    d.type_into(cam, 0, "0.02");
+    d.press_run();
+    let run = d.run(RunKind::Tolerance);
+    assert_eq!(run.error(), None);
+    assert_eq!(run.params["along"], json!({ "points": 3, "cam": 0.02 }));
+    let texts = d.texts();
+    for t in [
+        "Merit function at each position of zoom (compensators adjusted once)",
+        "zoom=20",
+        "cam G2.shift (zoom=40)",
+    ] {
+        assert!(texts.iter().any(|x| x == t), "no {t:?} in {texts:?}");
+    }
+}
+
 impl Drive {
     /// 開いている解析 cmd のカードの番号
     fn card_of(&self, cmd: &str) -> u64 {

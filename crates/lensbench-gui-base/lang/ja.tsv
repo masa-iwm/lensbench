@@ -643,7 +643,7 @@ OPD of one ray [waves] − target (like OPDC)	1 本の光線の OPD [波] − �
 x or y of the beam centroid on the image − target (same rays as the spot term; e.g. a compensator that centres the returned spot with a mirror tilt)	像面の光束の重心の x か y − 目標（スポットの項と同じ光線。ミラーのチルトで像点を合わせる補償など）
 Position / direction cosine of one real ray in the surface's local coordinates − target (like REAX–REAC; TRAX, OPTH, RAGX, RAID etc. by q)	1 本の実光線の面のローカル座標での位置・方向余弦 − 目標（REAX〜REAC 相当。q で TRAX・OPTH・RAGX・RAID なども）
 L1:0.r, L1_air.t, …	L1:0.r・L1_air.t など
-None yet: each trial is evaluated without compensation. Add what is adjusted at assembly (e.g. the gap before the image)	まだありません。試行は補正なしで評価します。組み立てで合わせる値（像面の前の間隔など）を足してください
+None yet: each trial is evaluated without compensation (along a motion, the gap before the image is adjusted). Add what is adjusted at assembly (e.g. the gap before the image)	まだありません。試行は補正なしで評価します（動きに沿って評価するときは、像面の前の間隔で合わせます）。組み立てで合わせる値（像面の前の間隔など）を足してください
 Type a name, or pick one with […]	名前を打つか、「…」から選んでください
 7.t, lens2.tx, …	7.t・lens2.tx など
 MTF − target (default target 1). kind: diffraction, square (square-wave response, like MSW*), geometric (like GMT*; diff_limit scales by the diffraction limit) or huygens (like MTH*). dir avg: mean of tan and sag (like MTFA)	MTF − 目標（デフォルトの目標 1）。kind: diffraction（回折）・square（矩形波の応答、MSW* 相当）・geometric（GMT* 相当、diff_limit で回折限界をかける）・huygens（MTH* 相当）。dir avg: タンジェンシャルとサジタルの平均（MTFA 相当）
@@ -2578,6 +2578,22 @@ Coarse grid while editing (the full result follows)	操作中は粗いグリッ�
 Coarse grid while editing: copy, save and print wait for the full result	操作中は粗いグリッドの下書き: 写す・保存・印刷は本来の結果を待つ
 {} ms/frame	{} ms/フレーム
 Evaluation	評価のしかた
+Along a zoom or focus motion	ズーム・フォーカスの動きに沿って
+Evaluates positions over the whole motion of the project at once (the states are not used). The other tolerances shift every position by the same amount	プロジェクトの動きの全域の位置をまとめて評価します（状態は使いません）。ほかの公差は、どの位置にも同じずれを与えます
+Zoom, or the first motion	ズーム、無ければ最初の動き
+Cam error ± [mm]	カムの誤差 ± [mm]
+Error of each moved group shift or gap, drawn separately at each position. One number for all of them, or {"G2.shift": 0.02, "G3.shift": 0.01}	動く群の移動と間隔の誤差。位置ごとに別に引きます。全部に同じなら数 1 つ、量ごとなら {"G2.shift": 0.02, "G3.shift": 0.01}
+Focus adjustment	ピントの合わせ方
+Once for all positions	全部の位置で 1 回だけ
+At each position	位置ごと
+Once: the compensators move by the same amount at every position (adjusted at assembly and kept while zooming). At each position: re-adjusted at every position	1 回だけ: コンペンセータをどの位置でも同じ量だけ動かします（組み立てで合わせ、動かす間はそのまま）。位置ごと: 位置を替えるたびに合わせ直します
+Skip rays that cannot be traced	追跡できない光線を除く
+Rays stopped by total reflection or by missing a surface are left out like vignetted rays. Off: such a trial fails	全反射・面に当たらないことで止まった光線を、ケラレた光線と同じく除きます。切ると、その試行は失敗になります
+Merit function at each position of {} (compensators adjusted at each position)	動き {} の位置ごとのメリットファンクション（位置ごとに合わせ直す）
+Merit function at each position of {} (compensators adjusted once)	動き {} の位置ごとのメリットファンクション（1 回だけ合わせる）
+Merit function of each state	状態ごとのメリットファンクション
+Worst in [trials]	最悪だった試行の数
+Worst of them	いちばん悪い所
 Surrogate model	代理モデル
 Full trace of each trial	試行ごとに全追跡
 The surrogate model evaluates the trials and sensitivities from first-order sensitivities at the nominal system, checks some of them by full traces, and traces every trial fully when the difference exceeds the allowed value	代理モデルは、公称のシステムでの 1 次の感度から試行と感度を評価し、一部を全追跡で確かめ、差が許す値を超えたら全部の試行を全追跡する

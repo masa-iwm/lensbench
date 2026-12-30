@@ -205,7 +205,8 @@ pub(crate) fn tables(ui: &mut Ui, p: &mut TolSet, st: &mut TolSheets, c: &Cands)
 fn run_ui(ui: &mut Ui, p: &mut TolSet) {
     let names = p.run_fields();
     DESC.ui(ui, "run", &mut p.set, &names);
-    op::fields_ui(ui, &mut p.opt, "tol", &["configs"]);
+    let names = p.state_fields();
+    op::fields_ui(ui, &mut p.opt, "tol", &names);
     lensbench_gui_kit::widgets::fields::note(
         ui,
         tr("The same seed gives the same result (regardless of thread count). With several states, the same deviations are applied to all of them."),

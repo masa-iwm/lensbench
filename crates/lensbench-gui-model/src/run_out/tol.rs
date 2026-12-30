@@ -1,12 +1,12 @@
 //! 公差の結果: 統計・逆感度（[`head`]）、評価関数の累積分布と合格率（[`merit`]）、補償子の分布（[`Comps`]。選んだ 1 つの図）、感度と相関（[`tail`]）
 
 use lensbench_core::text::fmt_num;
-use lensbench_design::tol_report::{InverseInfo, StatsInfo};
+use lensbench_design::tol_report::{ConfigStats, InverseInfo, StatsInfo};
 use lensbench_design::tolerance::ToleranceReport;
 use lensbench_gui_base::i18n::{tr, trf};
 use serde::{Deserialize, Serialize};
 
-use super::{num, texts, Bars, Cell, Grid, Line, Look, Part, Plot};
+use super::{num, texts, with_unit, Bars, Cell, Grid, Line, Look, Part, Plot};
 
 /// 結果の図の見方
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -105,6 +105,7 @@ pub fn head(r: &ToleranceReport) -> Vec<Part> {
     let notes = r.notes.iter().flatten();
     out.extend(notes.map(|n| Part::line(lensbench_core::i18n::tr(n), Look::SmallWarn)));
     out.push(stats(r, nominal_merit(r)));
+    configs(&mut out, r);
     if let Some(e) = r.rss_estimate {
         let t = trf(
             "Estimate from sensitivities (nominal + √Σ change²): {}",
@@ -177,6 +178,84 @@ fn stats(r: &ToleranceReport, nom_merit: Option<f64>) -> Part {
         rows: rows.into_iter().map(row).collect(),
         ..Grid::default()
     })
+}
+
+/// 状態・動きの位置ごとの評価関数の表と、位置を横軸にした図
+fn configs(out: &mut Vec<Part>, r: &ToleranceReport) {
+    let Some(all) = &r.worst_config else {
+        return;
+    };
+    let along = r.along.as_ref();
+    let title = match along {
+        Some(a) if a.focus == "each" => trf(
+            "Merit function at each position of {} (compensators adjusted at each position)",
+            &[&a.motion],
+        ),
+        Some(a) => trf(
+            "Merit function at each position of {} (compensators adjusted once)",
+            &[&a.motion],
+        ),
+        None => tr("Merit function of each state").into(),
+    };
+    out.push(Part::line(title, Look::Strong));
+    let mut head = texts(["", tr("Nominal"), tr("Mean"), tr("Std. dev."), tr("Max")]);
+    head.extend(percent_heads(all));
+    head.push(tr("Worst in [trials]").into());
+    let row = |name: &str, nominal: Option<f64>, st: &StatsInfo, n: String| {
+        let mut v = vec![Cell::Text(name.into())];
+        v.extend([nominal, st.mean, st.std, st.max].map(cell));
+        v.extend(st.percentiles.iter().map(|x| cell(x.1)));
+        v.push(Cell::Text(n));
+        v
+    };
+    let mut rows: Vec<_> = (r.configs.iter())
+        .map(|c| row(&c.label, c.nominal, &c.stats, c.worst.to_string()))
+        .collect();
+    let worst = (r.configs.iter().filter_map(|c| c.nominal)).reduce(f64::max);
+    rows.push(row(tr("Worst of them"), worst, all, String::new()));
+    out.push(Part::Grid(Grid {
+        id: "tol_configs",
+        wide: true,
+        head,
+        rows,
+        ..Grid::default()
+    }));
+    let Some(a) = along else {
+        return;
+    };
+    let line = |name: String, y: &dyn Fn(&ConfigStats) -> Option<f64>| Line {
+        name,
+        points: (a.at.iter().zip(&r.configs))
+            .filter_map(|(x, c)| Some([(*x)?, y(c)?]))
+            .collect(),
+        dots: true,
+        cumulative: false,
+    };
+    let mut lines = vec![
+        line(tr("Nominal").into(), &|c| c.nominal),
+        line(tr("Mean").into(), &|c| c.stats.mean),
+    ];
+    if let Some(p) = all.percentiles.last().map(|x| x.0) {
+        lines.push(line(format!("{}%", fmt_num(p)), &|c| {
+            c.stats.percentiles.last()?.1
+        }));
+    }
+    lines.push(line(tr("Max").into(), &|c| c.stats.max));
+    let (x, unit) = match a.axis.as_str() {
+        "efl" => (tr("Focal length"), "mm"),
+        "pmag" => (tr("Paraxial magnification"), ""),
+        "object_distance" => (tr("Object distance"), "mm"),
+        _ => (tr("Position"), ""),
+    };
+    out.push(Part::Plot(Plot {
+        id: "tol_along",
+        height: 200.0,
+        x: with_unit(x, unit),
+        y: Some(tr("Merit function").into()),
+        legend: true,
+        lines,
+        ..Plot::default()
+    }));
 }
 
 /// 逆感度で締めた公差の表（締めた公差だけ。元の範囲 → 締めた範囲）

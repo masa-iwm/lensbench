@@ -51,10 +51,13 @@ use lensbench_runs::{self as runs, Draws, Joint};
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
+mod changes;
 mod inverse;
 mod lenses;
 mod surrogate;
 pub use crate::tol_report::{SurrogateCheck, SurrogateInfo};
+pub use changes::perturbed;
+use changes::{apply_changes, tol_changes};
 use inverse::run_inverse;
 pub use inverse::{GlassShift, Inverse, InverseTarget, InverseTol};
 use lenses::{lens_links, lens_units_in, LinkSpan};
@@ -187,6 +190,8 @@ pub struct Tol {
     /// ガラスの nd・vd のずれ（params は面の [dn] で、確かめと表示の面の番号だけに使う。ずれは面の dnd・dvd に足す。
     /// scale・relative は使わない）
     pub glass: Option<GlassShift>,
+    /// 効く構成の番号（0 から。None ならすべての構成に同じずれ）
+    pub configs: Option<Vec<usize>>,
     /// 面の不規則性（params は面の誤差にそのまま足す項、値は µm。scale が形）
     pub irregular: bool,
 }
@@ -203,6 +208,7 @@ impl Tol {
             dist: Dist::Uniform,
             scale: Vec::new(),
             glass: None,
+            configs: None,
             irregular: false,
         }
     }
@@ -210,6 +216,11 @@ impl Tol {
     /// パラメータ k のずれに掛ける数
     pub fn scale_of(&self, k: usize) -> f64 {
         self.scale.get(k).copied().unwrap_or(1.0)
+    }
+
+    /// 構成 c（0 から）に効くか
+    pub fn acts(&self, c: usize) -> bool {
+        self.configs.as_ref().is_none_or(|v| v.contains(&c))
     }
 
     /// 前の公差の向きを決める補助の公差（[`Dist::DirAngle`]・[`Dist::DirComp`]。感度・逆感度には出さない）
@@ -255,6 +266,9 @@ pub struct McSpec {
     pub method: McMethod,
     /// 代理モデルの確かめで許す差（[`SurrogateInfo::max_err`]）。超えたら全追跡で回し直す
     pub surrogate_tol: f64,
+    /// 補償子の値を、公差で動いた分を除いて出す（公称の値 + 合わせて動かした量）。群の移動の公差が補償子の間隔も
+    /// 動かすとき、合わせた量だけを見るため
+    pub comp_moved: bool,
 }
 
 /// モンテカルロの試行・感度の評価のしかた
@@ -323,11 +337,21 @@ impl McSpec {
             inverse: None,
             method: McMethod::Surrogate,
             surrogate_tol: 0.2,
+            comp_moved: false,
         }
     }
 
     pub fn check(&self) -> Result<()> {
         self.problem.check()?;
+        let n = self.problem.configs.len();
+        for (i, t) in self.tols.iter().enumerate() {
+            if (t.configs.as_ref()).is_some_and(|c| c.is_empty() || c.iter().any(|&k| k >= n)) {
+                invalid!(
+                    "tolerance {i} ({}): configs must be numbers from 1 to {n}",
+                    t.label
+                );
+            }
+        }
         if let Some(inv) = &self.inverse {
             match inv.target {
                 InverseTarget::Limit(x) if !x.is_finite() => {
@@ -422,7 +446,8 @@ impl McSpec {
                         t.label
                     );
                 }
-                for s in &self.problem.configs {
+                for (_, s) in (self.problem.configs.iter().enumerate()).filter(|(c, _)| t.acts(*c))
+                {
                     s.check_param(*p)?;
                     if s.pickup_of(*p).is_some() {
                         invalid!(
@@ -450,6 +475,9 @@ pub struct Eval {
     /// 補償子の値（補償の後、変数の順）
     #[serde(with = "nan_null")]
     pub comp: Vec<f64>,
+    /// 構成ごとの項だけの評価関数の値（構成が 1 つなら空）
+    #[serde(with = "nan_null", default, skip_serializing_if = "Vec::is_empty")]
+    pub configs: Vec<f64>,
 }
 
 /// 有限でない値を null で書き、null を NaN で読む（JSON に NaN は書けない）
@@ -582,6 +610,8 @@ pub struct McResult {
     pub inverse: Option<Vec<InverseTol>>,
     /// 代理モデルで回したときの確かめ（[`McMethod::Surrogate`]）
     pub surrogate: Option<SurrogateInfo>,
+    /// 代理モデルを作れず、すべて全追跡で回した理由
+    pub no_surrogate: Option<String>,
 }
 
 impl McResult {
@@ -718,130 +748,27 @@ impl McSpec {
 
 // ------------------------------------------------------------------------------------------ 実行
 
-/// パラメータのずれ（パラメータ, ずれ）
-pub(crate) type ParamChange = (Param, f64);
-
-/// ガラスの nd・vd のずれ（面, nd, vd）
-pub(crate) type GlassChange = (usize, f64, f64);
-
-/// 構成 s にずれ deltas を与えるときの、パラメータのずれ（公差の順。同じパラメータが何度も出ることがある）と、
-/// ガラスの nd・vd のずれ（面, nd, vd）
-pub(crate) fn changes(
-    spec: &McSpec,
-    s: &System,
-    deltas: &[f64],
-) -> Result<(Vec<ParamChange>, Vec<GlassChange>)> {
-    let mut ch: Vec<(Param, f64)> = Vec::new();
-    let mut gl: Vec<(usize, f64, f64)> = Vec::new();
-    for (i, (t, &d)) in spec.tols.iter().zip(deltas).enumerate() {
-        if d == 0.0 || (t.is_aux() && t.params.is_empty()) {
-            continue;
-        }
-        if let Some(g) = &t.glass {
-            let (a, b) = if g.abbe { (0.0, d) } else { (d, 0.0) };
-            match gl.iter_mut().find(|x| x.0 == g.surf) {
-                Some(x) => (x.1, x.2) = (x.1 + a, x.2 + b),
-                None => gl.push((g.surf, a, b)),
-            }
-            continue;
-        }
-        let dir = direction(spec, i, deltas);
-        for (k, &p) in t.params.iter().enumerate() {
-            let dv = match &dir {
-                Some(u) => u[k],
-                None => t.scale_of(k) * if t.relative { s.get_param(p)? * d } else { d },
-            };
-            ch.push((p, dv));
-        }
-    }
-    Ok((ch, gl))
-}
-
-/// 系 s にパラメータのずれ ch とガラスのずれ gl を与えた系
-pub(crate) fn apply_changes(
-    s: &System,
-    ch: &[(Param, f64)],
-    gl: &[(usize, f64, f64)],
-) -> Result<System> {
-    let mut s = s.clone();
-    if !gl.is_empty() {
-        s.edit(|rx| {
-            for &(j, a, b) in gl {
-                let d = &mut rx.surfaces[j];
-                d.dnd += a;
-                d.dvd += b;
-            }
-            Ok(())
-        })?;
-    }
-    if ch.is_empty() {
-        return Ok(s);
-    }
-    // 同じパラメータの公差は今の値に順に足す
-    let mut abs: Vec<(Param, f64)> = Vec::new();
-    for &(p, dv) in ch {
-        match abs.iter_mut().find(|x| x.0 == p) {
-            Some(x) => x.1 += dv,
-            None => abs.push((p, s.get_param(p)? + dv)),
-        }
-    }
-    s.with_params_fast(&abs)
-}
-
-/// ずれ deltas を与えた構成
-pub fn perturbed(spec: &McSpec, deltas: &[f64]) -> Result<Vec<System>> {
-    if deltas.len() != spec.tols.len() {
-        invalid!(
-            "{} offsets (the tolerances are {})",
-            deltas.len(),
-            spec.tols.len()
-        );
-    }
-    spec.problem
-        .configs
-        .iter()
-        .map(|s| {
-            let (ch, gl) = changes(spec, s, deltas)?;
-            apply_changes(s, &ch, &gl)
-        })
-        .collect()
-}
-
-/// 公差 i の向きの補助（[`Dist::DirAngle`]・[`Dist::DirComp`]）が引かれていれば（試行）、パラメータごとのずれ。
-/// 感度（補助のずれが 0）なら None で、ずれは `scale` で与える
-fn direction(spec: &McSpec, i: usize, deltas: &[f64]) -> Option<Vec<f64>> {
-    let t = &spec.tols[i];
-    if t.is_aux() {
-        return None;
-    }
-    let (angle, n) = aux_after(&spec.tols, i);
-    let a = &deltas[i + 1..i + 1 + n];
-    if n == 0 || a.iter().all(|&x| x == 0.0) {
-        return None;
-    }
-    let d = deltas[i];
-    if angle {
-        if t.irregular {
-            let shape = crate::irregularity::turned(t, a[0]);
-            return Some(shape.into_iter().map(|x| x * d).collect());
-        }
-        let th = a[0].to_radians();
-        return Some(vec![d * th.cos(), d * th.sin()]);
-    }
-    let norm = a.iter().map(|x| x * x).sum::<f64>().sqrt();
-    // 大きさは各パラメータが範囲の端 max(|lo|, |hi|) のときの √Σ²（TEZI の RMS の上限）
-    let size = (0..n).map(|k| t.scale_of(k).powi(2)).sum::<f64>().sqrt();
-    let m = t.lo.abs().max(t.hi.abs()) * size;
-    Some(a.iter().map(|x| m * x / norm).collect())
-}
-
 /// ずれ deltas の系を補償して評価する
 pub fn evaluate(spec: &McSpec, deltas: &[f64]) -> Result<Eval> {
     let mut configs = perturbed(spec, deltas)?;
     match spec.comp_mode {
         CompMode::Optimize => {
-            let p = spec.problem.with_configs(configs);
-            eval_problem(&p, &spec.comp, true)
+            let mut p = spec.problem.with_configs(configs);
+            if !spec.comp_moved {
+                return eval_problem(&p, &spec.comp, true);
+            }
+            // 範囲も、公差で動いた分を除いた値にかける
+            let (now, was) = (p.x0()?, spec.problem.x0()?);
+            let by: Vec<f64> = now.iter().zip(&was).map(|(a, b)| a - b).collect();
+            for (v, d) in p.vars.iter_mut().zip(&by) {
+                v.lo += d;
+                v.hi += d;
+            }
+            let mut e = eval_problem(&p, &spec.comp, true)?;
+            for (x, d) in e.comp.iter_mut().zip(&by) {
+                *x -= d;
+            }
+            Ok(e)
         }
         CompMode::Paraxial => {
             for (c, s0) in configs.iter_mut().zip(&spec.problem.configs) {
@@ -851,6 +778,18 @@ pub fn evaluate(spec: &McSpec, deltas: &[f64]) -> Result<Eval> {
         }
         CompMode::None => eval_fixed(&spec.problem.with_configs(configs)),
     }
+}
+
+/// ずれ deltas を与え、補償子を全追跡で合わせた構成。合わせられなければ補償子は comp の値（[`Eval::comp`]）
+pub fn compensated(spec: &McSpec, deltas: &[f64], comp: &[f64]) -> Result<Vec<System>> {
+    let p = spec.problem.with_configs(perturbed(spec, deltas)?);
+    let mut x = evaluate(spec, deltas).map_or_else(|_| comp.to_vec(), |e| e.comp);
+    if spec.comp_moved {
+        for (x, (now, was)) in x.iter_mut().zip(p.x0()?.iter().zip(&spec.problem.x0()?)) {
+            *x += now - was;
+        }
+    }
+    p.systems(&x)
 }
 
 /// 補償しない評価（補償子の値は今の値）
@@ -889,12 +828,20 @@ fn eval_problem(p: &Problem, o: &DlsOpts, compensate: bool) -> Result<Eval> {
     } else {
         p.x0()?
     };
-    let (merit, terms) = p.merit_and_terms(&x)?;
-    let terms = terms.into_iter().map(|t| t.value()).collect();
+    eval_raw(p, &p.raw_residuals(&x)?, x)
+}
+
+/// 重みを掛けない残差 raw と補償子の値 comp の評価
+fn eval_raw(p: &Problem, raw: &[f64], comp: Vec<f64>) -> Result<Eval> {
+    let (merit, terms) = p.values_from_raw(raw)?;
     Ok(Eval {
         merit,
-        terms,
-        comp: x,
+        terms: terms.into_iter().map(|t| t.value()).collect(),
+        comp,
+        configs: match p.configs.len() {
+            1 => Vec::new(),
+            _ => p.config_merits(raw),
+        },
     })
 }
 
@@ -1096,6 +1043,7 @@ fn run_full(spec: &McSpec, o: &runs::RunOpts) -> Result<McResult> {
         cancelled: par::cancelled(),
         inverse: None,
         surrogate: None,
+        no_surrogate: None,
     })
 }
 
@@ -1219,6 +1167,7 @@ pub fn simple(
                 dist,
                 scale,
                 glass: None,
+                configs: None,
                 irregular: false,
             });
         }

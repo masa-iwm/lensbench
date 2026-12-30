@@ -23,6 +23,15 @@ pub struct ToleranceReport {
     pub cdf: Vec<f64>,
     /// 項ごとの統計
     pub terms: Vec<TermStats>,
+    /// 構成（状態・動きの位置）ごとの、その構成の項だけの評価関数の統計（構成が 1 つなら空）
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub configs: Vec<ConfigStats>,
+    /// 試行ごとの、いちばん悪い構成の値の統計
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub worst_config: Option<StatsInfo>,
+    /// 動きに沿って評価したとき、構成 1 つずつの位置
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub along: Option<AlongInfo>,
     /// 補償子ごとの値
     pub compensators: Vec<CompStats>,
     /// 傾きの x・y の組の大きさ [分]
@@ -51,6 +60,30 @@ pub struct ToleranceReport {
     /// 当てなかった説明（最後のものは serve だけ）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub notes: Option<Vec<String>>,
+}
+
+/// 構成 1 つの統計
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ConfigStats {
+    /// 名前（状態の名前・"config 1"・"zoom=85"）
+    pub label: String,
+    pub nominal: Option<f64>,
+    pub stats: StatsInfo,
+    /// この構成がいちばん悪かった試行の数
+    pub worst: usize,
+}
+
+/// 動きに沿った評価の位置
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct AlongInfo {
+    /// 動きの名前
+    pub motion: String,
+    /// 位置の数の意味（efl・pmag・object_distance・free）
+    pub axis: String,
+    /// 位置（物体距離の無限遠は null）
+    pub at: Vec<Option<f64>>,
+    /// 補償子の合わせ方（"once"・"each"）
+    pub focus: String,
 }
 
 /// 代理モデルの確かめの結果
@@ -127,6 +160,9 @@ pub struct TolInfo {
     pub dist: String,
     /// パラメータごとにずれに掛ける数（None はすべて 1）
     pub scale: Option<Vec<f64>>,
+    /// 効く構成（1 から、省けば全部）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub configs: Option<Vec<usize>>,
 }
 
 /// 値の統計（有限の値だけ）

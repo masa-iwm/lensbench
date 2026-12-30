@@ -1,5 +1,78 @@
 {
   "$defs": {
+    "AlongFocus": {
+      "description": "補償子の、位置をまたぐ合わせ方",
+      "oneOf": [
+        {
+          "const": "once",
+          "description": "全部の位置で同じ 1 つの量（組み立てで 1 回合わせ、動かす間は合わせ直さない）",
+          "type": "string"
+        },
+        {
+          "const": "each",
+          "description": "位置ごとに合わせ直す",
+          "type": "string"
+        }
+      ]
+    },
+    "AlongSpec": {
+      "additionalProperties": false,
+      "description": "動きに沿った評価。位置は動きの両端の間を等間隔に分け、ほかの公差はどの位置にも同じずれを与える",
+      "properties": {
+        "cam": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CamError"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "カムの誤差 ±mm（位置ごとに別に引く）。数なら動く群の移動と間隔の全部に、{\"G2.shift\": 0.02} なら書いた量だけに"
+        },
+        "focus": {
+          "$ref": "#/$defs/AlongFocus",
+          "default": "once",
+          "description": "configs を書かない補償子の合わせ方"
+        },
+        "motion": {
+          "default": null,
+          "description": "動きの名前（省けばズーム、無ければ最初の動き）",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "points": {
+          "default": 9,
+          "description": "位置の数（両端を含む。間隔は動きの目盛りで等しい）",
+          "format": "uint",
+          "maximum": 101,
+          "minimum": 2,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "CamError": {
+      "anyOf": [
+        {
+          "description": "動く群の移動と間隔の全部",
+          "format": "double",
+          "type": "number"
+        },
+        {
+          "additionalProperties": {
+            "format": "double",
+            "type": "number"
+          },
+          "description": "{\"G2.shift\": 0.02}",
+          "type": "object"
+        }
+      ],
+      "description": "カムの誤差 ±mm: 1 つの値か、動く量ごとの値"
+    },
     "CatEntry": {
       "anyOf": [
         {
@@ -571,6 +644,18 @@
       "additionalProperties": false,
       "description": "個別の公差",
       "properties": {
+        "configs": {
+          "description": "効く構成の番号（1 から）の並び。省くと全構成に同じずれ",
+          "items": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
         "dist": {
           "anyOf": [
             {
@@ -772,6 +857,18 @@
       "description": "このファイルのスキーマ（エディタの補完・検査用。読むときは無視する）",
       "type": "string"
     },
+    "along": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/AlongSpec"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "動き（プロジェクトの motions）に沿った評価: 位置を並べて、位置ごとの性能とカムの誤差を見る（プロジェクトファイルだけ）"
+    },
     "catalog": {
       "default": true,
       "description": "カタログの玉はカタログの玉の公差を既定にする",
@@ -938,6 +1035,11 @@
     "sensitivity": {
       "default": true,
       "description": "公差ごとの感度も求める",
+      "type": "boolean"
+    },
+    "stopped_as_vignetted": {
+      "default": false,
+      "description": "止まった光線（全反射・面に届かない）を、けられた光線と同じく除く（false は評価の誤りにする）",
       "type": "boolean"
     },
     "surrogate_tol": {

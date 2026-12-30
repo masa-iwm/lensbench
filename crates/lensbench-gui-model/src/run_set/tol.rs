@@ -189,8 +189,12 @@ impl TolSet {
         if !comps.is_empty() {
             m.insert("compensators".into(), json!(comps));
         }
+        // 動きに沿って評価するときは、状態でなく位置を並べる
         for k in ["terms", "configs"] {
-            if let Some(v) = op.get(k).filter(|v| !v.is_null()) {
+            if let Some(v) = op
+                .get(k)
+                .filter(|v| !v.is_null() && !(k == "configs" && self.along()))
+            {
                 m.insert(k.into(), v.clone());
             }
         }
@@ -307,6 +311,10 @@ impl TolSet {
                             }
                         }
                     }
+                }
+                // 動きに沿った評価で補償子を空に書くと、合わせない（省くと像面の前の間隔で合わせる）。表では区別できない
+                "compensators" if n.along() && x.as_array().is_some_and(Vec::is_empty) => {
+                    n.extra.insert(k.clone(), x.clone());
                 }
                 // $schema はエディタの検査用（保存するときに付け直す）
                 "compensators" | "terms" | "configs" | "$schema" => {}

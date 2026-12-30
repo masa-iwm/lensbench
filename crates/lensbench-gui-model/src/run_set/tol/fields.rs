@@ -7,7 +7,7 @@ use lensbench_design::tol_spec::TolSpec;
 use crate::run_set::desc::{Desc, Field};
 
 /// 入切の組（省けばしない設定のオブジェクト）
-const SECTIONS: [&str; 2] = ["radial", "inverse"];
+const SECTIONS: [&str; 3] = ["radial", "along", "inverse"];
 
 pub const FIELDS: &[Field] = &[
     Field::new("preset", "Lens tolerance set")
@@ -32,6 +32,16 @@ pub const FIELDS: &[Field] = &[
     Field::new("wedge_face", "Wedge face")
         .labels(&["Back face", "Front face"])
         .tip("Front/back refer to the lens's own orientation (as in the catalog or .zmx). The same face is used for reversed lenses and lenses traversed twice via a mirror"),
+    Field::new("along", "Along a zoom or focus motion").tip("Evaluates positions over the whole motion of the project at once (the states are not used). The other tolerances shift every position by the same amount"),
+    Field::new("along.motion", "Motion").hint("Zoom, or the first motion"),
+    Field::new("along.points", "Positions"),
+    Field::new("along.cam", "Cam error ± [mm]")
+        .ty("json")
+        .example("0.02")
+        .tip("Error of each moved group shift or gap, drawn separately at each position. One number for all of them, or {\"G2.shift\": 0.02, \"G3.shift\": 0.01}"),
+    Field::new("along.focus", "Focus adjustment")
+        .labels(&["Once for all positions", "At each position"])
+        .tip("Once: the compensators move by the same amount at every position (adjusted at assembly and kept while zooming). At each position: re-adjusted at every position"),
     Field::new("trials", "Trials"),
     Field::new("seed", "Random seed"),
     Field::new("comp_iters", "Compensator iterations"),
@@ -50,6 +60,7 @@ pub const FIELDS: &[Field] = &[
         .ty("names")
         .example("lens1 dx, 3.t"),
     Field::new("inverse.rtol", "Solve tolerance").tip("Stop tightening when the criterion is within this fraction of the limit"),
+    Field::new("stopped_as_vignetted", "Skip rays that cannot be traced").tip("Rays stopped by total reflection or by missing a surface are left out like vignetted rays. Off: such a trial fails"),
     Field::new("percentiles", "Percentiles"),
     Field::new("merit", "Default").labels(&["RMS wavefront", "RMS spot", "Off"]),
     Field::new("rings", "Rings"),
@@ -89,16 +100,33 @@ impl super::TolSet {
         }
     }
 
+    /// 動きに沿って評価するか（構成の並びは使わない）
+    pub fn along(&self) -> bool {
+        DESC.on(&self.set, "along")
+    }
+
+    /// 評価する状態の欄（動きに沿って評価するときは、位置を並べるので無い）
+    pub fn state_fields(&self) -> Vec<&'static str> {
+        match self.along() {
+            true => Vec::new(),
+            false => vec!["configs"],
+        }
+    }
+
     /// 試行の欄
     pub fn run_fields(&self) -> Vec<&'static str> {
-        let mut v = vec![
+        let mut v = vec!["along"];
+        if self.along() {
+            v.extend(["along.motion", "along.points", "along.cam", "along.focus"]);
+        }
+        v.extend([
             "trials",
             "seed",
             "comp_iters",
             "sensitivity",
             "comp_mode",
             "method",
-        ];
+        ]);
         if DESC.val(&self.set, "method") == "surrogate" {
             v.push("surrogate_tol");
         }
@@ -111,7 +139,7 @@ impl super::TolSet {
                 "inverse.rtol",
             ]);
         }
-        v.extend(["percentiles", "threads", "samples"]);
+        v.extend(["stopped_as_vignetted", "percentiles", "threads", "samples"]);
         v
     }
 }

@@ -198,10 +198,11 @@ n_max must be 16 or more	n_max は 16 以上にしてください
 must be 0 or more ({v})	0 以上にしてください（{v}）
 damping must be a positive number ({})	damping は正の数にしてください（{}）
 variable {q}: moving the object point is not system data	変数 {q}: 物点の移動はシステムのデータではありません
+variable {q}: {why}	変数 {q}: {why}
 variable {q}: {} is not a variable	変数 {q}: {} は変数にできません
 variable {q}: range [{}, {}]	変数 {q}: 範囲 [{}, {}]
 variable {q}: no configuration it acts on	変数 {q}: 効く状態がありません
-variable {q}: the same parameter twice in overlapping configurations	変数 {q}: 同じパラメータが重なる状態で 2 回
+the same parameter twice in overlapping configurations	同じパラメータが重なる状態で 2 回
 term {i}: config {} (of {n})	項 {i}: 状態 {}（{n} 個）
 term {i}: weight {}	項 {i}: ウェイト {}
 term {i}: the number of rings must be 1 or more	項 {i}: リング数は 1 以上にしてください
@@ -1875,7 +1876,7 @@ overflow	桁あふれ
 surface {x} has different numbers in the configurations	面 {x} の番号が状態で違います
 surface {x} has different numbers in the configurations the term compares	面 {x} の番号が、項の比べる状態で違います
 {n} is on different surface numbers in the configurations	{n} の指す面の番号が状態で違います
-variable {q}: the shift of {} also moves the thickness of surface {j}; vary either the shift or the thicknesses on both sides	変数 {q}: {} の移動は面 {j} の厚みも変えます。移動か、前後の間隔の厚みかのどちらかを変数にしてください
+the shift of {} also moves the thickness of surface {j}; vary either the shift or the thicknesses on both sides	{} の移動は面 {j} の厚みも変えます。移動か、前後の間隔の厚みかのどちらかを変数にしてください
 {n} is after a different number of mirrors in the configurations, so one tolerance can't be used for all of them	{n} の前のミラーの数が状態で違うので、1 つの公差を全部の状態には当てられません
 variable {spec} points at another surface or gap in state {} (put it in state_vars)	変数 {spec} が状態 {} で別の面か間隔を指します（state_vars に）
 surfaces of lens {} not found (clear aperture condition)	レンズ {} の面が見つかりません（有効径の条件）
@@ -1893,6 +1894,16 @@ tolerance {i}: either param (a string) or params (a list)	公差 {i}: param（�
 tolerance {i}: {e}	公差 {i}: {e}
 tolerance {i}: pm or the pair lo and hi	公差 {i}: pm か lo・hi の組にしてください
 tolerance {i}: scale must be a list of {} numbers, as many as the parameters ({} given)	公差 {i}: scale はパラメータと同じ数（{}）の数の並びにしてください（{} 個）
+tolerance {i}: configs must be configuration numbers from 1 to {n}	公差 {i}: configs は状態の番号（1〜{n}）の並びにしてください
+tolerance {i} ({}): configs must be numbers from 1 to {n}	公差 {i}（{}）: configs は 1〜{n} の番号にしてください
+a number or an object of the moved values ({x})	数か、動く量ごとの値のオブジェクトにしてください（{x}）
+tolerance: along and configs can't be used together (the positions of the motion are the configurations)	公差: along と configs は一緒に使えません（動きの位置を状態として並べるため）
+along needs a project file with motions (the tolerance command or serve)	along は動きのあるプロジェクトファイルで使ってください（tolerance コマンドか serve）
+the project has no motions	プロジェクトに動きがありません
+points must be 2 to 101	points は 2〜101 にしてください
+motion {} moves no group and no gap	動き {} は群も間隔も動かしません
+cam.{k}: motion {} doesn't move it as a group shift or a gap ({})	cam.{k}: 動き {} が動かす群の移動・間隔ではありません（{}）
+cam.{k} must be 0 or more ({x})	cam.{k} は 0 以上にしてください（{x}）
 tolerance settings must be an object	公差の設定はオブジェクトにしてください
 lenses.{k} and lenses.{j} are the same lens ({name})	lenses.{k} と lenses.{j} は同じレンズ（{name}）です
 no lens or group {k}	レンズ・群 {k} がありません
@@ -1919,6 +1930,7 @@ only the max of the spread of a thickness term can be written (ZTHI)	厚みの s
 surfaces {s1} to {s2} (the volume of one surface is 0)	面 {s1}〜{s2}（1 面だけの体積は 0 です）
 surrogate: a relative tolerance of a parameter that differs between configurations	代理モデル: 状態で値の違うパラメータの比の公差
 surrogate: derivatives are not finite	代理モデル: 微分が有限ではありません
+the surrogate model can't be used ({e}), so every trial was traced	代理モデルを使えないので（{e}）、全部の試行を追跡しました
 inverse sensitivity: the nominal system cannot be evaluated	逆感度: 公称のシステムを評価できません
 
 # py, cli, cad, verify (Err(String))
@@ -3006,6 +3018,7 @@ table: image heights	table: 像高
 Measured coating tables (LBCT format, more than one allowed)	コーティングの実測表（LBCT 形式、複数可）
 
 # items: tolerance item names (Monte Carlo, sensitivity), only for translate_item
+cam {param} ({name})	カムの誤差 {param}（{name}）
 {name} focal length	{name} 焦点距離
 {name} thickness {}	{name} 厚み{}
 {name} index {}	{name} 屈折率{}

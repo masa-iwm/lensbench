@@ -247,8 +247,8 @@ lensbench serve --pipe lb1 system.zmx                                  # TCP の
 
 #### `tolerance`
 
-- params: `lensbench tolerance --spec` と同じ JSON（`trials`・`seed`・`dist`・`preset`・`catalog`・`lenses`・`groups`・`tols`・`compensators`・`merit`・`terms` など、`lensbench_design::tolerance`）に加えて `configs`（optimize と同じ）
-- result: モンテカルロ公差。`nominal`・`merit`（統計）・`cdf`（メリットファンクションの昇順）・`terms`（項ごとの統計と `cdf`）・`compensators`（試行ごとの `values` も）・`tilt_magnitudes`（tx・ty の組の大きさ [分]）・`merit_values`・`sensitivity`（公差ごとの lo・hi のメリットファンクションの変化、悪い順）・`rss_estimate`・`correlation`・`failed`・`errors`。読み込んだシステム（set・edit の後）を使う。進み具合は `tolerance_progress()`、中止は `tolerance_cancel()`
+- params: `lensbench tolerance --spec` と同じ JSON（`trials`・`seed`・`dist`・`preset`・`catalog`・`lenses`・`groups`・`tols`・`compensators`・`merit`・`terms` など、`lensbench_design::tolerance`）に加えて `configs`（optimize と同じ）。`along`（[動きに沿った公差](tolerance.md#ズームフォーカスの動きに沿った公差)）とは一緒に使えない
+- result: モンテカルロ公差。`nominal`・`merit`（統計）・`cdf`（メリットファンクションの昇順）・`terms`（項ごとの統計と `cdf`）・`compensators`（試行ごとの `values` も）・`tilt_magnitudes`（tx・ty の組の大きさ [分]）・`merit_values`・`sensitivity`（公差ごとの lo・hi のメリットファンクションの変化、悪い順）・`rss_estimate`・`correlation`・`failed`・`errors`・`configs`・`worst_config`（状態か動きの位置ごとの統計と、いちばん悪い所の統計）・`along`（動きの位置）。読み込んだシステム（set・edit の後）を使う。進み具合は `tolerance_progress()`、中止は `tolerance_cancel()`
 
 #### `zoom`
 

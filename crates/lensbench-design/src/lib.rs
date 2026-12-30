@@ -24,6 +24,7 @@ pub mod schema;
 pub mod swap;
 pub mod swap_write;
 pub mod term_spec;
+mod tol_along;
 pub mod tol_report;
 pub mod tol_spec;
 pub mod tol_zmx;

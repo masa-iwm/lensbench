@@ -538,7 +538,22 @@ pub fn tolerance(
         ..
     } = sess.current_full()?;
     let mut notes = Vec::new();
-    let systems = if r.configs.is_empty() {
+    let mut m = lensbench_design::tolerance::read_spec(&r.spec).map_err(RpcErr::params)?;
+    if m.along.is_some() && !r.configs.is_empty() {
+        return Err(RpcErr::params(
+            "tolerance: along and configs can't be used together (the positions of the motion are the configurations)",
+        ));
+    }
+    let along = lensbench_design::tolerance::place_along(&mut m, src.project(), |at| {
+        let mut sp = spec.clone();
+        sp.at = vec![at.clone()];
+        let (s, _, to) = crate::load::load_source_faces(&src, &sp)?;
+        replay(s, &log, (&faces, &to), &at.to_string(), &mut notes)
+    })
+    .map_err(RpcErr::params)?;
+    let systems = if let Some(a) = &along {
+        a.systems.clone()
+    } else if r.configs.is_empty() {
         vec![(*cur).clone()]
     } else {
         r.configs
@@ -547,7 +562,6 @@ pub fn tolerance(
             .collect::<Result<Vec<_>, _>>()?
     };
     let (vendors, reversed) = crate::load::tolerance_vendors_in(&src);
-    let mut m = lensbench_design::tolerance::read_spec(&r.spec).map_err(RpcErr::params)?;
     for t in m.terms.iter_mut().flatten() {
         sess.files.check_term_paths(t)?;
     }
@@ -559,6 +573,11 @@ pub fn tolerance(
         _ => format!("config {}", b.to_string().trim_matches('"')),
     };
     ms.names = r.configs.iter().map(name).collect();
+    let along = along.map(|a| {
+        ms.names = a.names;
+        ms.comp_moved = true;
+        a.info
+    });
     let oo = lensbench_design::tolerance::out_opts(&r.spec).map_err(RpcErr::params)?;
     let job = Job {
         count: Some(("", 0, 0)),
@@ -575,6 +594,7 @@ pub fn tolerance(
     let mut out = lensbench_design::tolerance::report(&ms, &r, &oo);
     notes.extend(out.notes.take().into_iter().flatten());
     out.notes = Some(notes);
+    out.along = along;
     Ok(out)
 }
 

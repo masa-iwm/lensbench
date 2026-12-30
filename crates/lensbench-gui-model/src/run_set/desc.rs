@@ -299,6 +299,13 @@ fn from_params(specs: &[ArgSpec], p: &Value, sections: &[&str]) -> BTreeMap<Stri
             }
         }
     }
+    // JSON で書く欄のオブジェクト（上ではばらした名前になる）
+    for s in specs.iter().filter(|s| s.ty == "json") {
+        let at = format!("/{}", s.name.replace('.', "/"));
+        if let Some(v) = p.pointer(&at).filter(|v| v.is_object()) {
+            out.insert(s.name.clone(), v.to_string());
+        }
+    }
     for s in sections {
         if p.get(*s).is_some_and(Value::is_object) {
             out.insert(s.to_string(), "true".into());
