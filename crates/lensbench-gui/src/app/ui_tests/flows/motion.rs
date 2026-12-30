@@ -396,3 +396,128 @@ fn flow_motion_check_and_cam_table() {
     );
     assert_eq!(v["groups"].as_array().unwrap().len(), 3, "{v}");
 }
+
+impl Drive {
+    /// 開いている解析 cmd のカードの番号
+    fn card_of(&self, cmd: &str) -> u64 {
+        let mut r = self.app().c.d.results.iter();
+        *r.find(|r| r.1.cmd == cmd).expect("card").0
+    }
+
+    /// 前回の計算が ms かかったことにして数コマ進める。カード id の結果が届いた回数（3 回で終わる）を返す
+    fn slide_on(&mut self, id: u64, ms: f64, mut each: impl FnMut(&mut Drive, usize)) -> usize {
+        let mut seen = self.app().c.d.results[&id].gen;
+        let mut n = 0;
+        let t0 = Instant::now();
+        for k in 0.. {
+            if n >= 3 || t0.elapsed() > Duration::from_secs(10) {
+                break;
+            }
+            each(self, k);
+            let c = &mut self.h.state_mut().c;
+            // 1 つの位置の計算が、止まったと見る時間より長くかかる系: 返事が届いたとき、頼んでから時間がたっていて、
+            // 次の位置が待っている
+            let next = c.d.pos.play.is_some() || c.d.pos.at.pending();
+            if next {
+                c.d.combo_edit = Instant::now().checked_sub(2 * crate::app::timing::SETTLE);
+            }
+            c.d.results.get_mut(&id).unwrap().ms = ms;
+            self.h.step();
+            let d = &self.app().c.d;
+            assert!(
+                d.rerun.is_some() || !next || d.pos.at.held_list().is_empty(),
+                "took a moving slider for a resting one"
+            );
+            let gen = d.results[&id].gen;
+            n += usize::from(std::mem::replace(&mut seen, gen) != gen);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        n
+    }
+}
+
+/// 再生の間も、前回の計算が重かったカードが更新され続ける。位置 1 つの計算に時間がかかっても、動かしている間は
+/// 「止まった」と見て本来の格子の解析を全部頼むことはしない
+#[test]
+fn cards_keep_updating_while_playing() {
+    let mut d = zoom("motion_play_cards");
+    d.add_analysis("Spot");
+    accept_cards(&mut d.h);
+    d.settle_rest();
+    let id = d.card_of("spot");
+    d.press_play("Zoom: Play back and forth");
+    let n = d.slide_on(id, 100.0, |_, _| {});
+    assert_eq!(n, 3, "the card stopped updating");
+    // 前の位置のままのカードは、しばらくたつと薄くなる
+    let cfg = crate::layout::AnaCfg::new("spot");
+    let c = &mut d.h.state_mut().c;
+    let gen = c.d.sys_gen;
+    let r = c.d.results.get_mut(&id).unwrap();
+    r.sys_gen = gen - 1;
+    r.came = Some(Instant::now());
+    assert!(!c.awaits(id, &cfg));
+    c.d.results.get_mut(&id).unwrap().came = Instant::now().checked_sub(Duration::from_secs(2));
+    assert!(c.awaits(id, &cfg));
+    d.press_play("Zoom: Stop");
+    d.settle_rest();
+    assert_eq!(d.chosen_at(), engine_at());
+    let c = &d.app().c;
+    assert!(!c.awaits(id, &cfg) && c.d.results[&id].sys_gen == c.d.sys_gen);
+}
+
+/// つまみを引いている間もカードが更新され、離した位置の結果で終わる
+#[test]
+fn cards_keep_updating_while_dragging_the_slider() {
+    let mut d = zoom("motion_drag_cards");
+    d.add_analysis("Spot");
+    accept_cards(&mut d.h);
+    d.settle_rest();
+    let id = d.card_of("spot");
+    let [a, b] = [0.2, 0.8].map(|t| d.on_rail("Zoom slider", t));
+    d.h.event(egui::Event::PointerMoved(a));
+    d.h.event(press_event(a, true));
+    d.h.step();
+    assert!(d.app().c.sliding());
+    let n = d.slide_on(id, 100.0, |d, k| {
+        let t = (k % 50) as f32 / 50.0;
+        d.h.event(egui::Event::PointerMoved(a + (b - a) * t));
+    });
+    assert_eq!(n, 3, "the card stopped updating");
+    d.h.event(egui::Event::PointerMoved(b));
+    d.h.step();
+    d.h.event(press_event(b, false));
+    d.settle_rest();
+    assert!(!d.app().c.sliding());
+    assert_eq!(d.chosen_at(), engine_at());
+    let slid = d.value_of("spot");
+    let at = d.chosen_at()["zoom"].as_f64().unwrap();
+    d.press("State values");
+    d.settle_rest();
+    d.type_into("Zoom: Focal length", 0, &at.to_string());
+    d.settle_rest();
+    near(&d.value_of("spot"), &slid, "released");
+}
+
+/// 計算を待つ間に図だけが先の位置へ進んだ後、当ててある位置へつまみを戻すと、図もその位置に戻る
+#[test]
+fn the_figure_returns_with_the_slider() {
+    let mut d = zoom("motion_back");
+    d.type_into("Zoom: Focal length", 0, "15");
+    d.settle_rest();
+    let look = |d: &Drive| {
+        let l = d.app().c.d.layout_data.as_ref().unwrap();
+        format!("{:?}", l.data.vertices)
+    };
+    let here = look(&d);
+    // 待っている間に図だけを先へ進めた所（計算の時間によらないように、直に作る）
+    let c = &mut d.h.state_mut().c;
+    c.put_motion("zoom", Some(34.0));
+    c.d.pos.drawn = Some(c.d.pos.at.at());
+    c.request_layout();
+    c.put_motion("zoom", Some(15.0));
+    assert!(!c.d.pos.at.pending());
+    d.settle_rest();
+    assert_eq!(d.chosen_at(), engine_at());
+    assert_eq!(look(&d), here, "the figure stayed ahead");
+    assert!(d.app().c.d.pos.drawn.is_none());
+}

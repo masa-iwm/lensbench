@@ -36,7 +36,9 @@ impl App {
                     let on = self.c.d.pos.at.chosen(&m.name).is_some();
                     let placed = self.c.d.pos.at.placed(m, state.as_deref()).is_some();
                     let playing = (self.c.d.pos.play.as_ref()).is_some_and(|x| x.name == m.name);
-                    if let Some(a) = one(ui, w, m, (at, on, placed), playing) {
+                    let (a, held) = one(ui, w, m, (at, on, placed), playing);
+                    self.c.d.pos.held |= held;
+                    if let Some(a) = a {
                         act = Some((m.name.clone(), a));
                     }
                 }
@@ -90,14 +92,15 @@ impl App {
     }
 }
 
-/// 幅 w の 1 本: 名前・再生・つまみ・位置の欄。placed でなければ、今のシステムは動きのどの位置でもない
+/// 幅 w の 1 本: 名前・再生・つまみ・位置の欄。placed でなければ、今のシステムは動きのどの位置でもない。
+/// 操作と、つまみを押しているかを返す
 fn one(
     ui: &mut Ui,
     w: f32,
     m: &Motion,
     (at, on, placed): (position::At, bool, bool),
     playing: bool,
-) -> Option<Act> {
+) -> (Option<Act>, bool) {
     let mut act = None;
     let title = position::title(m);
     let start = ui.cursor().left();
@@ -144,7 +147,7 @@ fn one(
     if let Some(x) = field(ui, m, (at, placed), &title) {
         act = Some(Act::Put(x));
     }
-    act
+    (act, s.held)
 }
 
 /// 数の欄で無限遠の代わりにする物体距離 [mm]（欄は有限の数だけを受ける）

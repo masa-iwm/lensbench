@@ -245,10 +245,12 @@ impl App {
                 _ => {}
             }
         }
-        // 組合せを動かしている間は、系の作り直しとレイアウト図と軽い解析を先に回し、重い解析は止まってから
+        // 組合せを動かしている間は、系の作り直しとレイアウト図と軽い解析を先に回し、重い解析は止まってから。
+        // 計算に settle より長くかかる系では、返事が届いたときに次の値・位置が待っているので、それも動かしている途中と見る
         let settle = super::timing::SETTLE;
+        let next = self.c.d.load_stale || self.c.d.pos.play.is_some() || self.c.d.pos.at.pending();
         let moving = self.c.d.loc.file.is_some()
-            && self.c.d.combo_edit.is_some_and(|t| t.elapsed() < settle);
+            && (next || self.c.d.combo_edit.is_some_and(|t| t.elapsed() < settle));
         match self.c.d.rerun {
             Some(how) if moving => {
                 self.run_light(how);
@@ -262,7 +264,7 @@ impl App {
         }
         self.c.held_rows_tick();
         self.c.states_tick();
-        self.c.pos_tick();
+        self.c.pos_tick(ctx);
         self.c.ends_tick();
         self.c.flush_set();
         self.c.save_held();

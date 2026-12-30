@@ -43,6 +43,8 @@ pub(super) struct AnaRes {
     pub(super) latency: Option<f64>,
     /// 最後に結果が来た時刻
     pub(super) done_at: Option<web_time::Instant>,
+    /// 最後に結果か粗い格子の下書きが来た時刻
+    pub(super) came: Option<web_time::Instant>,
     /// 操作中の粗い格子の下書き（[`super::timing::Coarse`]）
     pub(super) coarse: super::timing::Coarse,
 }
@@ -109,7 +111,9 @@ impl Core {
     /// 解析の結果。前の結果を見せている間に計算し直しているなら、薄くしてスピナーを重ねる
     pub(super) fn result_ui(&mut self, ui: &mut Ui, id: u64, cfg: &mut AnaCfg) {
         let busy = (self.d.results.get(&id))
-            .is_some_and(|r| r.value.is_some() && r.cmd == cfg.cmd && r.computing());
+            .is_some_and(|r| r.value.is_some() && r.cmd == cfg.cmd && r.computing())
+            // スライダーを動かしている間は計算し続けるので、前の位置のままのカードを薄くするだけ（[`Core::awaits`]）
+            && !self.sliding();
         // 部品表は、表の上に利用者の欄（価格・メモ）を入れる所
         if cfg.cmd == "bom" && self.compare_doc().is_none() {
             self.bom_edit_ui(ui, id);

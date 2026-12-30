@@ -4,7 +4,7 @@
 use super::*;
 pub(super) use lensbench_gui_model::pace::{
     auto_points, coarse_args, has_coarse, request_args, took, Coarse, DocTiming, Grid, LIGHT_MS,
-    SETTLE,
+    SETTLE, STALE,
 };
 
 /// 系を読んだ後に、どの解析を計算し直すか（結果の無い解析はいつも計算する）
@@ -46,8 +46,16 @@ impl Core {
     }
 
     /// 結果が値を変える前の物で、時間のかかる計算を待っている（カードの結果を薄くする）。すぐ返る解析と粗い格子の下書きを
-    /// 先に出す解析は、値を引くたびに薄くなるだけなので除く
+    /// 先に出す解析は、値を引くたびに薄くなるだけなので除く。
+    ///
+    /// スライダーを動かしている間は位置ごとに計算し直すので、しばらく前の位置のままのカードだけを薄くする
     pub(super) fn awaits(&self, id: u64, cfg: &AnaCfg) -> bool {
+        if self.sliding() {
+            let old = |r: &AnaRes| r.came.is_none_or(|t| t.elapsed() > STALE);
+            return self.reruns(Rerun::System, id, cfg)
+                && self.d.results.get(&id).is_some_and(old)
+                && (self.d.results.get(&id)).is_some_and(|r| r.sys_gen != self.d.sys_gen);
+        }
         self.last_ms(id, cfg).is_some_and(|ms| ms > LIGHT_MS)
             && self.reruns(Rerun::System, id, cfg)
             && (self.setting()
@@ -149,7 +157,13 @@ impl App {
     /// 重い FFT 系の解析は粗い格子で回す（[`coarse_args`]）
     pub(super) fn run_light(&mut self, how: Rerun) {
         let gen = self.c.d.sys_gen;
-        for (id, cfg) in self.analyses() {
+        let sliding = self.c.sliding();
+        let mut cards = self.analyses();
+        if sliding {
+            // 1 つの位置で回しきれないときは、結果の古いカードから
+            cards.sort_by_key(|(id, _)| self.c.d.results.get(id).and_then(|r| r.came));
+        }
+        for (id, cfg) in cards {
             if !self.c.reruns(how, id, &cfg) || self.c.awaits_cutoff(&cfg) {
                 continue;
             }
@@ -159,7 +173,11 @@ impl App {
             }
             let ms = self.c.last_ms(id, &cfg);
             let mut tm = std::mem::take(&mut self.c.d.tm);
-            let grid = tm.while_moving(gen, id, ms, || self.c.coarsens(id, &cfg));
+            let coarsens = || self.c.coarsens(id, &cfg);
+            let grid = match sliding {
+                true => tm.while_sliding(gen, id, ms, coarsens, web_time::Instant::now()),
+                false => tm.while_moving(gen, id, ms, coarsens),
+            };
             self.c.d.tm = tm;
             if let Some(g) = grid {
                 self.c.run_with(id, &cfg, g == Grid::Coarse);

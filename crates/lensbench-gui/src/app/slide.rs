@@ -14,6 +14,8 @@ pub(super) struct Slid {
     pub(super) end: i32,
     /// キーと一緒に押している Shift・Ctrl
     pub(super) mods: egui::Modifiers,
+    /// つまみを押している
+    pub(super) held: bool,
 }
 
 /// つまみを置く行。下に印の字の場所を空ける
@@ -41,7 +43,10 @@ pub(super) fn slide(
     let mut r = ui.interact(rect, id, egui::Sense::click_and_drag());
     let rail = egui::Rangef::new(rect.left() + 12.0, rect.right() - 12.0);
     let y = rect.top() + ui.spacing().interact_size.y / 2.0;
-    let mut out = Slid::default();
+    let mut out = Slid {
+        held: r.is_pointer_button_down_on(),
+        ..Default::default()
+    };
     if let Some(p) = r.interact_pointer_pos() {
         if r.dragged() || r.clicked() {
             out.to = Some(f64::from((p.x - rail.min) / rail.span()).clamp(0.0, 1.0));

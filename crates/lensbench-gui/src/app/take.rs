@@ -337,6 +337,8 @@ impl Core {
                 r.error = None;
                 r.gen = gen;
                 r.sys_gen = self.d.sys_gen;
+                r.came = Some(web_time::Instant::now());
+                self.d.tm.finished(id, ms, coarse);
             }
             Tag::Get => {
                 if let (Some(p), Some(x)) = (got.as_deref(), v["value"].as_f64()) {

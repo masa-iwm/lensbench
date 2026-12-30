@@ -2,6 +2,7 @@
 //! 変えず、元に戻すの段にも積まない。スライダーの画面は [`super::motion_bar`] と [`super::iris_bar`]
 
 use super::*;
+use lensbench_gui_model::pace::Hold;
 use lensbench_gui_model::position::{self, Positions};
 
 /// 文書ごとのスライダー
@@ -14,6 +15,10 @@ pub(super) struct PosBar {
     motions_hidden: bool,
     /// 再生している動き
     pub(super) play: Option<Play>,
+    /// つまみを押している（画面のスライダーが立て、ポインタを離すと [`Core::pos_tick`] が下ろす）
+    pub(super) held: bool,
+    /// 図の下書きだけを先に頼んだ位置（計算の側に当てたら忘れる）
+    pub(super) drawn: Option<Value>,
     /// 図に薄く重ねる、動きの両端の位置
     pub(super) ends: super::pos_ends::Ends,
 }
@@ -30,6 +35,11 @@ pub(super) struct Play {
 }
 
 impl Core {
+    /// スライダーを動かしている（再生か、つまみを引いている）
+    pub(super) fn sliding(&self) -> bool {
+        self.d.pos.play.is_some() || self.d.pos.held
+    }
+
     pub(super) fn iris_shown(&self) -> bool {
         self.d.pos.iris_shown && self.d.sys.summary.is_some()
     }
@@ -147,12 +157,25 @@ impl Core {
     }
 
     /// 選んだ位置を計算の側に当てる。前の返事と図を待っている間は待ち、いちばん新しい位置だけを当てる。画面に出ない位置
-    /// （ほかのプログラムが serve で当てた動きなど）が残っていれば、それも外れる
-    pub(super) fn pos_tick(&mut self) {
+    /// （ほかのプログラムが serve で当てた動きなど）が残っていれば、それも外れる。スライダーを動かしている間は、今の位置で
+    /// 頼んだカードの解析も終わるまで待ち（[`timing::DocTiming::holds`]）、図だけを先へ進める
+    pub(super) fn pos_tick(&mut self, ctx: &egui::Context) {
         self.pos_follow_state();
+        self.d.pos.held &= ctx.input(|i| i.pointer.any_down());
+        let hold = match self.sliding() {
+            true => self.cards_hold(),
+            false => Hold::Free,
+        };
+        if hold == Hold::Over {
+            // 図の下書きもこの解析に遅らされているので、図を待たずにやめる
+            self.drop_queued();
+        }
+        if !self.d.pos.at.pending() && self.d.pos.drawn.take().is_some() {
+            // 図だけを先へ進めた後で、計算の側に当ててある位置へ戻った: 図も戻す
+            self.request_layout();
+        }
         if !self.d.pos.at.pending()
             || self.d.sys.summary.is_none()
-            || self.busy_core()
             || self.preview_busy()
             || self.d.load_stale
             || !self.d.is_built()
@@ -160,12 +183,27 @@ impl Core {
             return;
         }
         let at = self.d.pos.at.at();
+        if self.busy_core() || hold == Hold::Wait {
+            if self.sliding() && self.d.pos.drawn.as_ref() != Some(&at) {
+                self.d.pos.drawn = Some(at);
+                self.request_layout();
+            }
+            return;
+        }
+        self.d.pos.drawn = None;
         self.d.pos.at.sent = at.clone();
         self.d.combo_edit = Some(web_time::Instant::now());
         self.drop_queued();
         let call = Tag::MotionAt.call(json!({ "at": at }));
         self.call(Tag::MotionAt, call);
         self.request_layout();
+    }
+
+    /// 今の位置で頼んだカードの解析を待っているか
+    fn cards_hold(&mut self) -> Hold {
+        let (gen, d) = (self.d.sys_gen, &mut self.d);
+        let waits = |id: u64| d.results.get(&id).is_some_and(|r| r.inflight > 0);
+        d.tm.holds(gen, waits, web_time::Instant::now())
     }
 
     /// 今の位置（動きと絞り）の値を持つ状態を、今の状態の後に足して選ぶ

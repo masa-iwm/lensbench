@@ -10,7 +10,8 @@ impl App {
     /// 絞りのスライダーの行
     pub(super) fn iris_bar(&mut self, ui: &mut Ui) {
         let mut add = false;
-        let b = &mut self.c.d.pos.at;
+        let pos = &mut self.c.d.pos;
+        let b = &mut pos.at;
         row(ui, |ui| {
             ui.weak(tr("Iris"));
             let Some(i) = &b.now else {
@@ -29,7 +30,9 @@ impl App {
                 x = i.open;
                 used = true;
             }
-            used |= slider(ui, &scale, &mut x);
+            let (moved, held) = slider(ui, &scale, &mut x);
+            used |= moved;
+            pos.held |= held;
             ui.add(
                 Num::new(&mut x)
                     .range(i.open..=f64::MAX)
@@ -68,8 +71,8 @@ impl App {
 }
 
 /// F 値のつまみ。目盛りは対数で、1/3 段に吸い付く。1 段ごとに印と値を書く。← → で 1/3 段、PageUp・PageDown で 1 段。
-/// 操作したかを返す
-fn slider(ui: &mut Ui, scale: &Scale, f: &mut f64) -> bool {
+/// 操作したかと、押しているかを返す
+fn slider(ui: &mut Ui, scale: &Scale, f: &mut f64) -> (bool, bool) {
     let w = (ui.available_width() * 0.5).clamp(160.0, 520.0);
     let marks: Vec<(f64, String)> = std::iter::once(scale.open)
         .chain(scale.marks())
@@ -83,5 +86,5 @@ fn slider(ui: &mut Ui, scale: &Scale, f: &mut f64) -> bool {
     if n != 0 {
         *f = scale.step(*f, n);
     }
-    s.to.is_some() || n != 0
+    (s.to.is_some() || n != 0, s.held)
 }
