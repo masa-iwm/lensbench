@@ -67,6 +67,7 @@ fn every_tag_method_is_answered() {
         Tag::SourceWaves,
         Tag::SourceAperture,
         Tag::FitCamera,
+        Tag::ChangeType,
         Tag::FitCheck,
         Tag::Notices,
     ];

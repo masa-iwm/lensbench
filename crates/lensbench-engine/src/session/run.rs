@@ -28,6 +28,7 @@ pub(super) fn run(
             }
             "fit_camera" => with_file_source(sess, |fs| from_source::fit_camera(fs, &params))??,
             "fit_check" => from_source::fit_check(sess, &params)?,
+            "change_type" => with_file_source(sess, |fs| change_type(fs, &params))??,
             "notices" => notices::notices(sess, &params)?,
             "zoom_from_states" => zoom_start::zoom_from_states(sess, &params)?,
             "motion_from_states" => zoom_start::motion_from_states(sess, &params)?,
@@ -350,4 +351,25 @@ fn write_zmx(
     }
     notes.extend(zmx_write::save_configs(&to, &systems, &names)?);
     Ok(json!({ "written": path, "notes": notes, "configs": names }))
+}
+
+/// `change_type` {state, fields | aperture}: 視野か開口の種類を、全部の状態と動きの表で替える操作（[`crate::retype`]）
+fn change_type(fs: &crate::source::FileSource, p: &Value) -> Result<Value, RpcErr> {
+    use crate::retype::{change_type, To};
+    known_keys(p, &["state", "fields", "aperture"])?;
+    let read = |e: serde_json::Error| RpcErr::params(e.to_string());
+    let given = |k: &str| p.get(k).filter(|v| !v.is_null()).cloned();
+    let state: Option<String> = match given("state") {
+        Some(v) => Some(serde_json::from_value(v).map_err(read)?),
+        None => None,
+    };
+    let to = match (given("fields"), given("aperture")) {
+        (Some(v), None) => To::Fields(serde_json::from_value(v).map_err(read)?),
+        (None, Some(v)) => To::Aperture(serde_json::from_value(v).map_err(read)?),
+        _ => return Err(RpcErr::params("give fields or aperture (one of them)")),
+    };
+    let r = change_type(&*fs.file()?, fs.c, state.as_deref(), to)?;
+    Ok(json!({
+        "ops": r.ops, "from": r.from, "to": r.to, "left": r.left, "notes": r.notes,
+    }))
 }

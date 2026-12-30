@@ -134,7 +134,9 @@ impl Core {
     /// 「光源から」「開口を光源から」「カメラに合わせる」を頼む。答えは場の系（組んだ文書）の光源・カメラから作るので、
     /// 組んでいない変更があれば先に組み、組み終わってから頼む（足したばかりの光源が「無い」と断られない）
     fn ask_fits(&mut self) {
-        if !self.d.p.sys_tables.waves.wants() || self.busy_core() || self.d.load_stale {
+        let t = &self.d.p.sys_tables;
+        if !(t.waves.wants() || t.kinds.req.want.is_some()) || self.busy_core() || self.d.load_stale
+        {
             return;
         }
         if !self.d.is_built() {
@@ -144,9 +146,14 @@ impl Core {
             // 組めなかった（理由は組み直しの誤りに出ている）
             let w = &mut self.d.p.sys_tables.waves;
             w.rebuilt = false;
-            return w.give_up(tr(
+            w.give_up(tr(
                 "The system could not be updated, so the values were not set",
             ));
+            let rev = self.d.doc.rev;
+            if self.d.p.sys_tables.kinds.req.send(rev).is_some() {
+                self.type_failed(tr("The system could not be updated"));
+            }
+            return;
         }
         let rev = self.d.doc.rev;
         let w = &mut self.d.p.sys_tables.waves;
@@ -156,7 +163,8 @@ impl Core {
             (Tag::SourceAperture, w.ap.send(rev)),
             (Tag::FitCamera, w.cam.send(rev)),
         ];
-        for (tag, p) in asks {
+        let kind = self.d.p.sys_tables.kinds.req.send(rev);
+        for (tag, p) in asks.into_iter().chain([(Tag::ChangeType, kind)]) {
             if let Some(p) = p {
                 self.calc(tag, p);
             }
@@ -174,6 +182,47 @@ impl Core {
         };
         let notes = r.map(|()| lensbench_gui_model::sys_fields::notes_of(v));
         self.d.p.sys_tables.waves.of(tag).done(notes);
+    }
+
+    /// 種類の変更の返事 v を文書に当てる
+    pub(super) fn take_type(&mut self, v: &serde_json::Value) {
+        let rev = self.d.doc.rev;
+        let t = &mut self.d.p.sys_tables;
+        if !t.kinds.req.is_for(rev) {
+            return self.type_failed("");
+        }
+        let Some((q, _)) = t.kinds.draft.take() else {
+            return;
+        };
+        let r = serde_json::from_value::<Vec<lensbench_project::doc_ops::DocOp>>(v["ops"].clone())
+            .map_err(|e| e.to_string())
+            .and_then(|ops| self.apply_doc_ops(&ops));
+        let k = &mut self.d.p.sys_tables.kinds;
+        k.req.done(Ok(Vec::new()));
+        match r {
+            Ok(()) => k.note = Some(q.done(v)),
+            Err(e) => self.fail(e),
+        }
+    }
+
+    /// 種類の変更を理由 why で頼めなかった: 欄だけを替え、換算していない所を知らせる。待つ間に文書が変わっていれば、
+    /// 写しは前の文書の物なので当てない
+    pub(super) fn type_failed(&mut self, why: &str) {
+        let rev = self.d.doc.rev;
+        let same = self.d.p.sys_tables.kinds.req.is_for(rev);
+        let k = &mut self.d.p.sys_tables.kinds;
+        if !same {
+            return (k.req).done(Err(tr("The document has changed; try again").to_string()));
+        }
+        k.req.done(Ok(Vec::new()));
+        let Some((q, sd)) = k.draft.take() else {
+            return;
+        };
+        let note = q.failed(self.d.doc.truth_ref(), why);
+        match self.apply_sys_doc(&sd, Vec::new()) {
+            Ok(()) => self.d.p.sys_tables.kinds.note = Some(note),
+            Err(e) => self.fail(e),
+        }
     }
 
     fn apply_fit(&mut self, tag: &Tag, v: &serde_json::Value) -> Result<(), String> {
@@ -260,8 +309,24 @@ impl Core {
             let how = lensbench_gui_model::refocus::Refocus::Asked;
             self.msgs.push(Msg::FocusImage(how));
         }
+        if let Some(left) = self.d.p.sys_tables.kinds.remove.take() {
+            let op = lensbench_gui_model::sys_fields::remove_left(self.d.doc.truth_ref(), &left);
+            if let Err(e) = self.apply_doc_ops(&[op]) {
+                self.fail(e);
+            }
+            return;
+        }
         if sd == before {
             self.d.p.sys_doc = Some((rev, sd));
+            return;
+        }
+        // 種類の変更は、ほかの状態と動きの表の値も換算する（待っている間の次の変更は取らない）
+        if let Some(q) = self.type_request(&before, &sd) {
+            let k = &mut self.d.p.sys_tables.kinds;
+            if !k.req.busy {
+                k.ask(q, sd);
+            }
+            self.d.p.sys_doc = Some((rev, before));
             return;
         }
         let r = self.apply_sys_doc(&sd, Vec::new());
@@ -273,6 +338,26 @@ impl Core {
             }
             Err(e) => self.fail(e),
         }
+    }
+
+    /// 写しを was から now に変えたのが、serve に頼む種類の変更なら、その頼み
+    fn type_request(
+        &self,
+        was: &lensbench_docedit::sys_doc::SysDoc,
+        now: &lensbench_docedit::sys_doc::SysDoc,
+    ) -> Option<lensbench_gui_model::sys_fields::TypeRequest> {
+        use lensbench_docedit::sys_parts::SysParts;
+        use lensbench_gui_model::sys_fields::{type_request, SysForm};
+        let own = was.state.as_deref().filter(|n| was.state_has_sys(n));
+        // 状態の値を変えているときは、その状態の値を当てた写しどうしで比べる
+        let form = |d: &lensbench_docedit::sys_doc::SysDoc| {
+            let mut d = d.clone();
+            if let Some(s) = own.and_then(|n| d.state_snap(n)) {
+                d.apply_snap(&s);
+            }
+            SysForm::of_combo(&d)
+        };
+        type_request(self.d.doc.truth_ref(), own, &form(was), &form(now))
     }
 
     /// 系の設定の窓の下書き sd を当てる: 系の値と状態の系の値は正との差の文書の操作で、この状態だけの値を使う

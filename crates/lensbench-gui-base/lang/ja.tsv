@@ -194,6 +194,14 @@ Opens the project without these files. It can't be computed until they are repla
 Choose the location of {}…	{} の場所を選ぶ…
 Choose where the file is now. Files that moved together are found in the same folder. The project itself changes only when you save it.	ファイルの今の場所を選んでください。一緒に移したファイルは、同じフォルダから探します。プロジェクトのファイルは、保存するまで変わりません。
 The field values were converted so that the chief rays stay the same ({} → {})	視野の値を、主光線が変わらないように換算しました（{} → {}）
+The aperture was converted so that the light stays the same ({} → {})	開口の値を、光が変わらないように換算しました（{} → {}）
+stop radius {} mm	絞りの半径 {} mm
+Converting the values of all states and motions…	全部の状態と動きの値を換算しています…
+The values could not be converted for all states and motions: {}	全部の状態と動きの値を換算することはできませんでした: {}
+The states with their own values keep the previous type: {}	自分の値を持つ状態は前の種類のままです: {}
+The tables of the motions still hold values of the previous type, which no longer give the same light: {}	動きの表に前の種類の値が残っていて、前と同じ光になりません: {}
+Remove them from the tables	表から外す
+The system could not be updated	システムを更新できませんでした
 The field values were not converted: the real chief ray of field {} doesn't reach the image, or another chief ray has the same image height (for a wide field, turn on ray aiming before changing the type). The numbers are the same as before, but they now mean the new field type	視野の値は換算していません。視野 {} の実光線の主光線が像面に届かないか、同じ像高になる主光線がほかにあります（広い視野では、種類を変える前に光線エイミングをオンにします）。数は前のままで、新しい種類の値として扱います
 The field values were not converted: the numbers are the same as before, but they now mean the new field type	視野の値は換算していません。数は前のままで、新しい種類の値として扱います
 The paraxial focus is {} mm behind the image plane	近軸の焦点は像面の {} mm 後ろです

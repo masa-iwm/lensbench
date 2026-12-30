@@ -6,6 +6,7 @@
 //!
 //! 絞りの位置・物体距離・最初の空気・光源やカメラに合わせる計算は、系の答えや serve が要るので GUI の側で描く
 
+mod change_type;
 mod detector;
 mod field_kind;
 mod projection;
@@ -23,6 +24,7 @@ use lensbench_project::Environment;
 
 use crate::fields::{List, Row};
 
+pub use change_type::{remove_label, remove_left, type_request, TypeNote, TypeRequest, CONVERTING};
 pub use detector::{
     camera_specs, fit_params, fit_problems, has_plates, keep_sensor, mount_ids, notes_of,
     sensor_is_ref, FIT_COUNT, FIT_SCALE,

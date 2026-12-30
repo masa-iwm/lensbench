@@ -1127,6 +1127,7 @@ fn motion_drift(src: &Source, c: &SysSpec) -> lensbench_core::Result<Vec<String>
                 ));
             }
         }
+        out.extend(overruled(src, &spec, p, m, &names)?);
         // 表に無い量が状態で違えば、位置を選んだ系は状態と違う（ほかの動きが持つ量は除く）
         let distance = m.axis == MotionAxis::ObjectDistance;
         let new: Vec<&str> = (diff.values.keys().chain(&diff.stuck))
@@ -1144,6 +1145,64 @@ fn motion_drift(src: &Source, c: &SysSpec) -> lensbench_core::Result<Vec<String>
     }
     Ok(out)
 }
+
+/// 印の無い状態のうち、自分の視野・開口を持ち、それが表と食い違うものの文。表は状態の値に勝つので、レンズの違う状態
+/// （エクステンダーを入れたなど）に同じ表を当てると、視野・開口が状態で決めた値でなくなる。比べる表の点は、群の移動など
+/// ほかの量が状態と全部同じ点（無ければ、状態がどの位置に当たるか分からないので見ない）
+fn overruled(
+    src: &Source,
+    spec: &lensbench_project::open::OpenSpec,
+    p: &Project,
+    m: &Motion,
+    marked: &[String],
+) -> lensbench_core::Result<Vec<String>> {
+    const SHARED: [&str; 2] = ["fields", "aperture"];
+    let top = |k: &str| SHARED.iter().position(|t| k.split('/').next() == Some(*t));
+    let keys: Vec<&str> = m.values.keys().map(String::as_str).collect();
+    if !keys.iter().any(|k| top(k).is_some()) || keys.iter().all(|k| top(k).is_some()) {
+        return Ok(Vec::new());
+    }
+    let own = |s: &lensbench_project::State, k: &str| {
+        s.system.contains_key(SHARED[top(k)?]).then_some(())
+    };
+    let mut out = Vec::new();
+    for s in p.states.iter().filter(|s| !marked.contains(&s.name)) {
+        if !keys.iter().any(|k| own(s, k).is_some()) {
+            continue;
+        }
+        let now = src.moved_values(spec, &p.with_state(&s.name)?, &keys)?;
+        // k 番目の量の、表の i 番目の点の値と状態の値の差が、大きさと比べて tol より大きいか
+        let differ = |k: usize, i: usize, tol: f64| match (m.values[keys[k]][i], now[k].flatten()) {
+            (Some(a), Some(b)) => (a - b).abs() > tol * a.abs().max(b.abs()),
+            (a, b) => a.is_some() != b.is_some(),
+        };
+        let all = 0..keys.len();
+        let here =
+            |i: &usize| (all.clone()).all(|k| top(keys[k]).is_some() || !differ(k, *i, 1e-6));
+        let Some(i) = (0..m.at.len()).find(here) else {
+            continue;
+        };
+        let off: Vec<String> = (all.clone())
+            .filter(|k| own(s, keys[*k]).is_some() && differ(*k, i, OVERRULED))
+            .map(|k| {
+                let (t, v) = (m.values[keys[k]][i], now[k].flatten());
+                format!("{} {} / {}", keys[k], text(t), text(v))
+            })
+            .collect();
+        if !off.is_empty() {
+            out.push(format!(
+                "motion {} replaces the fields or the aperture of state {} with other values (table / state: {}). To use one table with different lenses, set the fields by image height and the aperture by the stop size",
+                m.name,
+                s.name,
+                off.join(", ")
+            ));
+        }
+    }
+    Ok(out)
+}
+
+/// 印の無い状態の視野・開口と表の値が、これより違えば知らせる（割合）
+const OVERRULED: f64 = 0.01;
 
 /// 位置の数がレンズの近軸の値である動きの、その値と名前
 fn parax_of(axis: MotionAxis) -> Option<(ParaxQ, &'static str)> {

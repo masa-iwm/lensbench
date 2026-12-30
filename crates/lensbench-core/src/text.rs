@@ -63,3 +63,23 @@ pub fn fmt_sig(x: f64, n: i32) -> String {
     }
     t
 }
+
+/// 換算した値の有効数字の桁（[`tidy`]）
+pub const TIDY_DIGITS: i32 = 6;
+/// 短い数に寄せる幅（値に対する比、[`tidy`]）
+pub const TIDY_ROUND: f64 = 1e-5;
+
+/// 計算した値を欄に出す形に: 有効数字 [`TIDY_DIGITS`] 桁に丸めた値（−0 は 0）。それより 2 桁短い数と [`TIDY_ROUND`] 倍まで
+/// 同じなら、その短い数（丸めた値を換算し直しても、元のきりのよい数に戻る）
+pub fn tidy(x: f64) -> f64 {
+    let to = |digits: usize| {
+        let t = format!("{x:.*e}", digits - 1);
+        t.parse::<f64>().unwrap_or(x) + 0.0
+    };
+    let short = to(TIDY_DIGITS as usize - 2);
+    if (short - x).abs() <= TIDY_ROUND * x.abs() {
+        short
+    } else {
+        to(TIDY_DIGITS as usize)
+    }
+}

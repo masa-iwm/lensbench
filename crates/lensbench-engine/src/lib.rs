@@ -14,6 +14,7 @@ pub mod params;
 pub mod provenance;
 pub mod registry;
 pub mod report;
+pub mod retype;
 /// serve の待ち受け（TCP・パイプ・--http。ネイティブだけ）
 #[cfg(not(target_arch = "wasm32"))]
 pub mod serve;

@@ -7,6 +7,7 @@ mod api;
 mod cad_step;
 mod catalog_fill_step;
 mod catalog_search;
+mod change_type;
 mod chief_ray_missed;
 mod cli;
 mod coat_tables;

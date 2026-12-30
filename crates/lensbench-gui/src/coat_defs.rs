@@ -28,6 +28,8 @@ pub(crate) struct SysTables {
     pub(crate) waves: crate::sysset::SourceWaves,
     /// 視野の種類を変えたときの値の換算（系の設定）
     pub(crate) field_kind: crate::sysset::FieldKindChange,
+    /// 視野・開口の種類の変更の頼み
+    pub(crate) kinds: crate::sysset::KindReq,
 }
 
 impl SysTables {

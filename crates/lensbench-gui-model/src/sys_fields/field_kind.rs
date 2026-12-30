@@ -1,8 +1,8 @@
 //! 視野の種類・射影方式を変えたときの、点の値の換算。数をそのまま残すと、0.5 mm の物体高が知らせなしに 0.5° になる
 
 use lensbench_core::projection::Projection;
-use lensbench_core::system::{angle_dir, dir_angles, FieldKind, FieldValues};
-use lensbench_core::text::fmt_sig;
+use lensbench_core::system::{angle_dir, dir_angles, tidy_fields, FieldKind, FieldValues};
+use lensbench_core::text::{fmt_sig, TIDY_DIGITS, TIDY_ROUND};
 use lensbench_docedit::sys_parts::{SysHead, SysParts};
 use lensbench_docedit::sysset::{field_unit, Choice, FieldPt};
 use lensbench_gui_base::i18n::{tr, trf};
@@ -11,11 +11,6 @@ use serde_json::Value;
 
 use super::SysForm;
 use crate::key_numbers::projection_of;
-
-/// 換算した値の有効数字の桁
-const DIGITS: i32 = 6;
-/// 短い数に寄せる幅（値に対する比）
-const ROUND: f64 = 1e-5;
 
 /// 組んである系の、視野の値の換算に使う値（`info` の `field_values`・`heights_per_slope`・`projection`）
 #[derive(Debug, Default, Clone, PartialEq)]
@@ -52,7 +47,7 @@ impl KindValues {
     fn convert(&self, p: [f64; 2], from: Meaning, to: Meaning) -> Option<[f64; 2]> {
         // 欄の値は丸めてあるので、丸めの幅の中なら同じ点
         let same = |a: [f64; 2]| {
-            let width = 1.1 * ROUND * p[0].abs().max(p[1].abs());
+            let width = 1.1 * TIDY_ROUND * p[0].abs().max(p[1].abs());
             (0..2).all(|k| (a[k] - p[k]).abs() <= width)
         };
         let mut known = self.fields.iter();
@@ -187,7 +182,7 @@ fn change_projection(
         said.push(match converted(&f.fields, one) {
             Ok(new) => {
                 let old = std::mem::replace(&mut f.fields, new);
-                told(&old, &f.fields, (kind, kind))?
+                told(&points(&old), &points(&f.fields), (kind, kind))?
             }
             Err(i) if known => trf(
                 "The field values were not converted: the projection {} doesn't reach the field angle of field {}. The numbers are the same as before, but they now mean heights of the new projection",
@@ -219,22 +214,26 @@ fn converted(
         let [x, y] = one([p.x, p.y]).ok_or(i)?;
         l.push(FieldPt { x, y, ..*p });
     }
-    // 最大の視野に比べて無いに等しい値（解いた値の桁落ち）は 0
-    let none = 1e-8 * l.iter().map(size).fold(0.0, f64::max);
-    let tidy = |a: f64| if a.abs() <= none { 0.0 } else { rounded(a) };
-    for p in &mut l {
-        (p.x, p.y) = (tidy(p.x), tidy(p.y));
+    let mut v = points(&l);
+    tidy_fields(&mut v);
+    for (p, [x, y]) in l.iter_mut().zip(v) {
+        (p.x, p.y) = (x, y);
     }
     Ok(l)
 }
 
 /// 換算した知らせ。例は、換算する前に最大だった視野
-fn told(old: &[FieldPt], new: &[FieldPt], (was, to): (FieldKind, FieldKind)) -> Option<String> {
-    let k = (0..old.len()).max_by(|&a, &b| size(&old[a]).total_cmp(&size(&old[b])))?;
-    let (a, b) = (largest(&old[k]), largest(&new[k]));
+pub(super) fn told(
+    old: &[[f64; 2]],
+    new: &[[f64; 2]],
+    (was, to): (FieldKind, FieldKind),
+) -> Option<String> {
+    let size = |i: usize| old[i][0].hypot(old[i][1]);
+    let k = (0..old.len().min(new.len())).max_by(|&a, &b| size(a).total_cmp(&size(b)))?;
+    let (a, b) = (largest(old[k]), largest(new[k]));
     // 3 桁では同じ字になるほど近ければ、欄と同じ桁で
     let near = with_unit(a, was, 3) == with_unit(b, to, 3);
-    let digits = if near { DIGITS } else { 3 };
+    let digits = if near { TIDY_DIGITS } else { 3 };
     Some(trf(
         "The field values were converted so that the chief rays stay the same ({} → {})",
         &[&with_unit(a, was, digits), &with_unit(b, to, digits)],
@@ -261,7 +260,7 @@ fn change_field_kind(f: &mut SysForm, was: FieldKind, by: &KindValues) -> Option
     let text = match new {
         Ok(new) => {
             let old = std::mem::replace(&mut f.fields, new);
-            told(&old, &f.fields, (was, to))?
+            told(&points(&old), &points(&f.fields), (was, to))?
         }
         Err(i) => {
             let real = [was, to].contains(&FieldKind::RealImageHeight);
@@ -278,34 +277,19 @@ fn change_field_kind(f: &mut SysForm, was: FieldKind, by: &KindValues) -> Option
     Some(FieldNote::of(f, text))
 }
 
-fn size(p: &FieldPt) -> f64 {
-    p.x.hypot(p.y)
+fn points(l: &[FieldPt]) -> Vec<[f64; 2]> {
+    l.iter().map(|p| [p.x, p.y]).collect()
 }
 
 /// 点の x・y のうち大きいほう
-fn largest(p: &FieldPt) -> f64 {
-    if p.x.abs() > p.y.abs() {
-        p.x
+fn largest([x, y]: [f64; 2]) -> f64 {
+    if x.abs() > y.abs() {
+        x
     } else {
-        p.y
+        y
     }
 }
 
 fn with_unit(x: f64, k: FieldKind, digits: i32) -> String {
     format!("{}{}", fmt_sig(x, digits), field_unit(k))
-}
-
-/// 有効数字 [`DIGITS`] 桁に丸めた値（−0 は 0）。それより 2 桁短い数と [`ROUND`] 倍まで同じなら、その短い数（丸めた値を換算し直しても、
-/// 元のきりのよい数に戻る）
-fn rounded(x: f64) -> f64 {
-    let to = |digits: usize| {
-        let t = format!("{x:.*e}", digits - 1);
-        t.parse::<f64>().unwrap_or(x) + 0.0
-    };
-    let short = to(DIGITS as usize - 2);
-    if (short - x).abs() <= ROUND * x.abs() {
-        short
-    } else {
-        to(DIGITS as usize)
-    }
 }

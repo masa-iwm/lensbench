@@ -194,6 +194,7 @@ const USES: &[(&str, &str)] = &[
     // 視野の角度の値と光の向きの読み替え（系は読まない）
     ("lensbench_core::system::angle_dir", "決まり"),
     ("lensbench_core::system::dir_angles", "決まり"),
+    ("lensbench_core::system::tidy_fields", "決まり"),
     ("lensbench_core::surface::SurfType", "型"),
     ("lensbench_core::scatter::Scatter", "型"),
     ("lensbench_core::scatter::ScatterModel", "型"),

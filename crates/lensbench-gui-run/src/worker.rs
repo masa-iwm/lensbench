@@ -125,6 +125,8 @@ pub enum Tag {
     SourceAperture,
     /// 系の設定の「カメラに合わせる」: カバーガラスとフランジバック（serve の fit_camera）
     FitCamera,
+    /// 系の設定の視野・開口の種類を、状態と動きの表の値と一緒に替える（serve の change_type）
+    ChangeType,
     /// 系の設定の、ボタンで合わせた値が今の光源・カメラに合っているか（serve の fit_check）
     FitCheck,
     /// 文書の注意の一覧（serve の notices）
@@ -214,6 +216,7 @@ impl Tag {
             Tag::SourceWaves => "waves_from_source",
             Tag::SourceAperture => "aperture_from_source",
             Tag::FitCamera => "fit_camera",
+            Tag::ChangeType => "change_type",
             Tag::FitCheck => "fit_check",
             Tag::Notices => "notices",
             Tag::MotionAt => "motion_at",

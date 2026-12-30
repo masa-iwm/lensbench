@@ -119,6 +119,7 @@ impl Core {
             Tag::SourceWaves | Tag::SourceAperture | Tag::FitCamera => {
                 (self.d.p.sys_tables.waves.of(&d.tag)).done(Err(e.to_string()));
             }
+            Tag::ChangeType => self.type_failed(&text),
             Tag::FitCheck => self.d.p.sys_tables.waves.checked(None),
             Tag::Notices => {
                 self.d.sys.notices.took(None);
@@ -280,6 +281,10 @@ impl Core {
                         self.fail(e);
                     }
                 }
+                return None;
+            }
+            Tag::ChangeType => {
+                self.take_type(&v);
                 return None;
             }
             Tag::SourceWaves | Tag::SourceAperture | Tag::FitCamera => {

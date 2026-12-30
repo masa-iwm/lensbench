@@ -67,6 +67,7 @@ pub const METHODS: &[&str] = &[
     "aperture_from_source",
     "fit_camera",
     "fit_check",
+    "change_type",
     "notices",
 ];
 
@@ -92,7 +93,9 @@ impl Access {
             | "surface_data" | "system_data" | "config_table" | "configs" | "analyze" | "trace"
             | "plugin" | "plugins" | "analysis_args" | "layout" | "glasses" | "lenses"
             | "catalog_search" | "preview" | "doc_get" | "doc_list" | "waves_from_source"
-            | "fit_check" | "notices" | "thermal" | "zoom_from_states" => Access::Read,
+            | "fit_check" | "change_type" | "notices" | "thermal" | "zoom_from_states" => {
+                Access::Read
+            }
             "optimize" | "tolerance" | "swap" | "zoom" | "motion_from_states" | "focus_curve" => {
                 Access::Long
             }

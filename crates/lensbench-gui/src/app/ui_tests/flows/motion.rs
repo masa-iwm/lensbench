@@ -275,6 +275,72 @@ fn a_state_from_an_outdated_motion_is_named_by_its_focal_length() {
     assert!(name.ends_with("mm") && name != "15mm", "{name}");
 }
 
+/// 視野の種類を替えると、ほかの状態と動きの表の値も同じ主光線になるように換算され、1 段で戻る。換算できない表（名前の無い
+/// 先頭の絞りの半径）は残っていると知らせ、ボタンで表から外せる
+#[test]
+fn flow_the_field_type_converts_the_states_and_the_motions() {
+    let angle = |y: f64| json!({ "type": "angle", "points": [[0, 0], [0, y / 2.0], [0, y]] });
+    let mut d = p17("types", |p| {
+        p["fields"] = angle(3.0);
+        p["aperture"] = json!({ "type": "fnum", "value": 25.0 });
+        p["states"][2]["system"] = json!({ "fields": angle(2.0) });
+        p["motions"] = json!([{ "name": "zoom", "role": "zoom", "axis": "efl", "at": [10.0, 20.0, 40.0],
+            "values": { "G2.shift": [0.0, 2.0, 5.0], "G3.shift": [0.0, 6.0, 14.0],
+                "fields/points/1/1": [1.5, 1.25, 1.0], "fields/points/2/1": [3.0, 2.5, 2.0],
+                "aperture/value": [25.0, 30.0, 40.0] },
+            "marks": [{ "at": 10.0, "state": "wide" }, { "at": 40.0, "state": "tele" }] }]);
+    });
+    d.h.state_mut().update(Msg::SystemSettings);
+    d.settle_rest();
+    let said = |d: &Drive, what: &str| d.texts().iter().any(|t| t.contains(what));
+    let first = d.doc();
+    // 視野 3 の角度と、その実像高
+    let real = |d: &Drive| {
+        let v = &d.app().c.d.sys.info.as_ref().unwrap()["field_values"][2];
+        v["real_image_height"][1].as_f64().unwrap()
+    };
+    let was = real(&d);
+    d.press("Go to Fields");
+    d.choose("Field type", 0, "Real image height");
+    d.settle_rest();
+    assert!(
+        said(&d, "The field values were converted"),
+        "{:?}",
+        d.texts()
+    );
+    let p = d.app().c.d.doc.truth_ref().clone();
+    let v = serde_json::to_value(&p).unwrap();
+    assert_eq!(v["fields"]["type"], "real_image_height");
+    assert_eq!(
+        v["states"][2]["system"]["fields"]["type"],
+        "real_image_height"
+    );
+    let table = v["motions"][0]["values"]["fields/points/2/1"].clone();
+    assert!(
+        (table[0].as_f64().unwrap() - was).abs() < 1e-4 * was.abs(),
+        "{table} {was}"
+    );
+    assert!((real(&d) - was).abs() < 1e-4 * was.abs());
+    d.press("Undo");
+    d.settle_rest();
+    assert!(d.doc() == first, "one step takes the change back");
+    assert!(!said(&d, "The field values were converted"));
+
+    d.choose("Aperture type", 0, "Float by stop size");
+    d.settle_rest();
+    let left = "still hold values of the previous type";
+    assert!(said(&d, left), "{:?}", d.texts());
+    d.press("Remove them from the tables");
+    d.settle_rest();
+    assert!(!said(&d, left));
+    let v = serde_json::to_value(d.app().c.d.doc.truth_ref()).unwrap();
+    let t = v["motions"][0]["values"].as_object().unwrap();
+    assert!(
+        t.contains_key("G2.shift") && !t.contains_key("aperture/value"),
+        "{t:?}"
+    );
+}
+
 /// 解析「動きに沿った性能」: 足すと位置ごとの値が出る。動きを替えると選んだ動きの横軸になり、位置の数も変わる
 #[test]
 fn flow_motion_curve() {

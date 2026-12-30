@@ -978,7 +978,7 @@ mod pupil_spread;
 pub use pupil_spread::PupilSpread;
 mod field;
 pub use field::angle_dir;
-pub use field_kinds::{dir_angles, FieldValues};
+pub use field_kinds::{dir_angles, tidy_fields, FieldValues};
 #[doc(hidden)]
 pub mod launch;
 #[doc(hidden)]
@@ -1007,6 +1007,7 @@ pub use types::*;
 mod frame_calc;
 pub use frame_calc::{apply_cb, axes, frames, step_frame};
 
+mod aperture_kinds;
 mod image_at;
 pub use image_at::{ImageAt, ImageOffset};
 mod field_cond;

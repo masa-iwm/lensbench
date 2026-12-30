@@ -1,5 +1,6 @@
 //! 同じ視野（同じ主光線）を、ほかの種類の視野の値で表す
 use super::*;
+use crate::text::tidy;
 
 /// 1 つの視野の、種類ごとの値 (x, y)。その種類で表せないときは None
 #[derive(Debug, Default, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -36,6 +37,15 @@ impl FieldValues {
             FieldKind::RealImageHeight => &mut self.real_image_height,
             FieldKind::Solve => &mut self.solve,
         } = Some(v);
+    }
+}
+
+/// 換算した視野の値の並びを、欄に出す形に整える: 有効数字 6 桁（[`tidy`]）。最大の視野に比べて無いに等しい値（解いた値の
+/// 桁落ち）は 0
+pub fn tidy_fields(l: &mut [[f64; 2]]) {
+    let none = 1e-8 * l.iter().map(|p| p[0].hypot(p[1])).fold(0.0, f64::max);
+    for a in l.iter_mut().flatten() {
+        *a = if a.abs() <= none { 0.0 } else { tidy(*a) };
     }
 }
 

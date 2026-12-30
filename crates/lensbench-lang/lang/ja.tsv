@@ -5068,6 +5068,16 @@ object distance	物体距離
 motion {} no longer matches state {} ({what}, table / state: {} / {}). Make the motion again from the states to update it	動き {} が状態 {} と合わなくなりました（{what}、表 / 状態: {} / {}）。状態から動きを作り直すと直ります
 at position {} of motion {}, the {what} is {}. Either the motion only interpolates between the states, or the lens changed after it was made: make it again from the states, correcting the points between them, to update it	位置 {}（動き {}）での {what} は {} です。状態の間を補間しただけの動きか、動きを作った後でレンズが変わっています。間の点を直す設定で、状態から作り直すと合います
 motion {} no longer matches state {} (table / state: {}). Make the motion again from the states to update it	動き {} が状態 {} と合わなくなりました（表 / 状態: {}）。状態から動きを作り直すと直ります
+motion {} replaces the fields or the aperture of state {} with other values (table / state: {}). To use one table with different lenses, set the fields by image height and the aperture by the stop size	動き {} は、状態 {} の視野・開口を別の値に替えます（表 / 状態: {}）。レンズの違う状態で同じ表を使うには、視野を像高、開口を絞りの径で決めます
+also converted: the table of motion {}	動き {} の表も換算しました
+these states now have their own values, because the same light needs a different value in each state: {}	同じ光になる値が状態で違うので、自分の値を持つようにした状態: {}
+these states keep the old type, because their values can't be written in the new one: {}	新しい種類で書けないので、前の種類のままの状態: {}
+at the positions of the motions, the light is not the same as before in {} (at {}: {} → {}). The table of a motion sets the same values in every state	動きの位置では、{} の光が前と同じになりません（{} で {} → {}）。動きの表は、どの状態にも同じ値を当てます
+the fields can't be written in the new type: a chief ray doesn't reach the image, or the type can't express the field	視野を新しい種類で書けません（主光線が像面に届かないか、その種類では表せない視野）
+not a project file	プロジェクトファイルではありません
+give fields or aperture (one of them)	fields か aperture のどちらか 1 つを書いてください
+the aperture can't be written in the new type for this system	このシステムの開口は、新しい種類で書けません
+the stop's radius can't be written in the project (give the stop surface's block an id)	絞りの半径をプロジェクトに書けません（絞りの面のブロックに id を付けてください）
 motion {} can't move {} (set by a solve or a pickup). Remove the solve or the pickup, or take the value out of the motion	動き {} は {} を動かせません（ソルブかピックアップで決まるため）。ソルブ・ピックアップを外すか、動きからその値を外してください
 motion {} doesn't have {}, which the states set to other values. Make the motion again from the states to add them	動き {} の表に無い {} が、状態では別の値です。状態から動きを作り直すと入ります
 at {}, the thickness after surface {k} is negative ({t:.4} mm), so the elements overlap between the states (solve other values, limit them, or add a state there)	{} で面 {k} の後ろの厚みが負です（{t:.4} mm）。状態の間で要素が重なります（解く量を替えるか、範囲を付けるか、そこに状態を足してください）

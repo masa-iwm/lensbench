@@ -267,7 +267,12 @@ fn base_body(ui: &mut Ui, c: &mut SysWin, cats: &[String], faces: Faces, tables:
 }
 
 /// 組合せだけの項目（絞りの径と位置・物体・最初の空気）を共通の欄に差し込む
-struct ComboExtra<'a>(&'a mut SysWin, &'a mut SourceWaves, &'a mut FieldKindChange);
+struct ComboExtra<'a>(
+    &'a mut SysWin,
+    &'a mut SourceWaves,
+    &'a mut FieldKindChange,
+    &'a mut KindReq,
+);
 
 impl form::Extra for ComboExtra<'_> {
     fn lead_stop(&self) -> bool {
@@ -275,6 +280,7 @@ impl form::Extra for ComboExtra<'_> {
     }
 
     fn after_aperture(&mut self, ui: &mut Ui, f: &SysForm) {
+        self.3.ui(ui, self.0, f, true);
         if !self.0.sys().sources.is_empty() {
             self.1.aperture_ui(ui);
         }
@@ -400,6 +406,7 @@ impl form::Extra for ComboExtra<'_> {
             let weak = theme::weak_text(ui.visuals());
             ui.label(RichText::new(format!("ℹ {t}")).small().color(weak));
         }
+        self.3.ui(ui, self.0, f, false);
     }
 
     fn after_waves(&mut self, ui: &mut Ui) {
@@ -428,6 +435,52 @@ pub(crate) struct FieldKindChange {
     others: Vec<String>,
     /// 最後に変えたときの文
     note: Option<sf::FieldNote>,
+}
+
+/// 視野・開口の種類を、ほかの状態と動きの表の値と一緒に替える頼み（serve の `change_type`）と、その知らせ
+#[derive(Debug, Default)]
+pub(crate) struct KindReq {
+    pub(crate) req: OpsReq,
+    /// 頼みと、頼めなかったときに当てる、欄だけを替えた写し
+    pub(crate) draft: Option<(sf::TypeRequest, SysWin)>,
+    pub(crate) note: Option<sf::TypeNote>,
+    /// 押した「動きの表から外す」の量
+    pub(crate) remove: Option<std::collections::BTreeSet<String>>,
+}
+
+impl KindReq {
+    /// 種類を替えた写し draft を当てる代わりに、頼み q を出す
+    pub(crate) fn ask(&mut self, q: sf::TypeRequest, draft: SysWin) {
+        self.req.ask(q.params.clone());
+        self.draft = Some((q, draft));
+        self.note = None;
+    }
+
+    /// 開口（aperture）か視野の種類の欄の下の行
+    fn ui(&mut self, ui: &mut Ui, c: &SysWin, f: &SysForm, aperture: bool) {
+        let weak = theme::weak_text(ui.visuals());
+        let here = |q: &sf::TypeRequest| q.on_aperture() == aperture;
+        if self.draft.as_ref().is_some_and(|(q, _)| here(q)) {
+            if self.req.busy {
+                ui.label(RichText::new(tr(sf::CONVERTING)).small().color(weak));
+            } else {
+                notes_ui(ui, &self.req.notes);
+            }
+        }
+        let Some(n) = self.note.as_ref().filter(|n| n.on_aperture() == aperture) else {
+            return;
+        };
+        for t in n.shown(f) {
+            ui.label(RichText::new(format!("ℹ {t}")).small().color(weak));
+        }
+        if let Some((left, t)) = n.left(&c.doc(), f) {
+            let bad = lensbench_gui_kit::theme::error(ui.visuals());
+            ui.label(RichText::new(format!("⚠ {t}")).small().color(bad));
+            if ui.button(sf::remove_label()).clicked() {
+                self.remove = Some(left);
+            }
+        }
+    }
 }
 
 /// 系の設定の「光源から」: 光束の光源のスペクトル × 検出器の QE から波長と重みを作る（serve の `waves_from_source`）。
@@ -685,7 +738,12 @@ fn body(ui: &mut Ui, c: &mut SysWin, cats: &[String], faces: Faces, tables: &mut
     let id = ui.scope_id().with("sysset");
     let shown = SysForm::of_combo(c);
     let mut f = shown.clone();
-    let mut extra = ComboExtra(c, &mut tables.waves, &mut tables.field_kind);
+    let mut extra = ComboExtra(
+        c,
+        &mut tables.waves,
+        &mut tables.field_kind,
+        &mut tables.kinds,
+    );
     form::ui(ui, &mut f, &mut extra);
     // 書き戻しは径と開口の値をそろえるので、欄を変えていないのに当てると、描いただけで文書が変わる
     if f != shown {

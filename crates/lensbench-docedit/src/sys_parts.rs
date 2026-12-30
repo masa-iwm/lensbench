@@ -439,14 +439,14 @@ pub trait SysParts {
 
     /// 基本の系の値を変えた後（before・projection は変える前の基本と射影方式）: 状態が持つ値のうち前の基本と同じものは
     /// 新しい基本に付いていかせ、視野・波長を足す・消す・入れ替えたら、状態で変えた点を同じ点に付いていかせる。
-    /// 射影方式を変えたときの基本の視野は換算した値なので、自分の視野を持つ状態の視野は書いてあるまま残す
+    /// 視野の種類か射影方式を変えたときの基本の視野は換算した値なので、自分の視野を持つ状態の視野は種類ごと書いてあるまま残す
     /// （焦点距離が状態で違うことがあり、一部の点だけ付いていくと換算した点としていない点が混ざる）
     fn base_sys_changed(&mut self, before: &SysSnap, projection: &Projection) {
         let now = self.snap();
         if now == *before {
             return;
         }
-        let projected = self.sys().projection != *projection;
+        let converted = self.sys().projection != *projection || now.field_kind != before.field_kind;
         let fm = crate::sysset::diff::list_map(&before.fields, &now.fields);
         let wm = crate::sysset::diff::list_map(&before.waves, &now.waves);
         let names: Vec<String> = self
@@ -470,7 +470,7 @@ pub trait SysParts {
                 d.waves.remap(m, before.waves.len(), now.waves.len());
             }
             let mut s = d.apply(&now);
-            if projected && self.state_has_fields(&n) {
+            if converted && self.state_has_fields(&n) {
                 s.field_kind = old.field_kind;
                 s.field_solve = old.field_solve;
                 s.fields = old.fields;

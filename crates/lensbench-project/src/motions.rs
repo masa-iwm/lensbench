@@ -630,6 +630,26 @@ impl Project {
         Ok(p)
     }
 
+    /// 量 keys（住所）を外した動きの並び。動かす量の無くなった動きと、その動きに沿う（`over`）動きは外す
+    pub fn motions_without(&self, keys: &BTreeSet<String>) -> Vec<Motion> {
+        let mut gone = Vec::new();
+        let mut out = self.motions.clone();
+        out.retain_mut(|m| {
+            m.values.retain(|k, _| !keys.contains(k));
+            m.add.retain(|k, _| !keys.contains(k));
+            if m.add.is_empty() {
+                m.over = None;
+            }
+            let keep = !m.moves().is_empty();
+            if !keep {
+                gone.push(m.name.clone());
+            }
+            keep
+        });
+        out.retain(|m| m.over.as_ref().is_none_or(|o| !gone.contains(&o.motion)));
+        out
+    }
+
     /// 位置 at（[`Project::with_motions`] と同じ）で動きが決める量: 量の住所 → (動きの名前, 当てた値)。同じ量を 2 つの動きが
     /// 動かせば、後に当てる動きの名前。placed は at を当てたプロジェクト（足す量は、足した後の値をここから読む）
     pub fn moved_at(
