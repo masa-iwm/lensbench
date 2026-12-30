@@ -64,7 +64,9 @@ pub enum SplitFace {
 }
 
 /// BS の外の面（光束の `turn` で折り返す面）: キューブは口の面 a〜d、平板は表・裏
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, JsonSchema)]
+#[derive(
+    Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord, Hash, JsonSchema,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum BsFace {
     A,
@@ -594,6 +596,28 @@ impl SplitterSpec {
     }
 }
 
+/// 展開した系の BS の面の、BS の中での名前（[`crate::expand::SurfOrigin::bs`]）。道（透過・反射、入る口）が違っても
+/// 同じ面は同じ名前になる
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct BsAt {
+    /// BS（[`Ctx::split_key`]。取り込みの中の BS も置いた所ごとに別）
+    pub key: Arc<str>,
+    /// BS を通った回（通るたびに増える、同じ BS の中で比べる番号）
+    pub pass: usize,
+    /// 外の面（光束の `turn` で指す名前。[`crate::turn_points`]）。分ける面・理想面は None
+    pub face: Option<BsFace>,
+}
+
+impl BsFace {
+    /// 面が付くガラス（キューブ・六角柱は貼り合わせた 2 つのプリズム: 口 A・C の側と B・D の側。平板は 1 つ）
+    pub(crate) fn glass(self) -> u8 {
+        match self {
+            BsFace::A | BsFace::C | BsFace::Front | BsFace::Back => 0,
+            BsFace::B | BsFace::D => 1,
+        }
+    }
+}
+
 /// 展開中の BS の情報
 #[derive(Clone)]
 pub(crate) struct SplitInfo {
@@ -813,6 +837,7 @@ impl<'a, 'b> Ctx<'a, 'b> {
         let (so, sr) = info.s;
         // 通った面（系の面の番号）と、最初の面の座標（形を別に描く六角柱の基準）
         let first = self.sf.len() + 1;
+        let name: Arc<str> = key.into();
         let mut first_frame = None;
         for (k, act) in v {
             let f = &faces[k];
@@ -845,7 +870,11 @@ impl<'a, 'b> Ctx<'a, 'b> {
             }
             self.put(s);
             if let Some(o) = self.map.last_mut() {
-                o.bs_face = sp.face_name(k);
+                o.bs = Some(BsAt {
+                    key: name.clone(),
+                    pass: first,
+                    face: sp.face_name(k),
+                });
             }
         }
         if sp.form == SplitForm::Hex {

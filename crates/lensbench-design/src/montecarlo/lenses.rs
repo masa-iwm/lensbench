@@ -31,6 +31,10 @@ pub(super) fn lens_units_in(s: &System, links: &[LensLink]) -> Vec<LensUnit> {
             let link = links.iter().find(|l| l.first == u);
             let unit = match link {
                 Some(l) => l.unit,
+                // 平板の BS のブロックの範囲は、前後の座標ブレークを含む
+                None if s.units[u].splitter => (s.units.iter())
+                    .position(|v| !v.auto && face_spans(s, v) == s.units[u].spans)
+                    .unwrap_or(u),
                 None => s.units.iter().position(same).unwrap_or(u),
             };
             LensUnit {
@@ -98,12 +102,10 @@ pub(super) struct LensLink {
     pub others: Vec<LinkSpan>,
 }
 
-/// 往復する玉。プロジェクトを展開した系では自動の玉が往復の範囲を全部持つ。ほかの系（.zmx を直接読んだ系など）では、
-/// どの範囲も自動の玉 1 つの範囲と同じ玉・群（`define_unit`）で往復を知る
-pub(super) fn lens_links(s: &System) -> Vec<LensLink> {
-    // 置き方（偏心・傾き）つきのブロックの範囲は前後の座標ブレークを含むので、玉の面だけの範囲にする
+/// 玉・群の範囲から、前後の座標ブレークを除いた範囲（置き方（偏心・傾き）つきのブロックの範囲は前後の座標ブレークを含む）
+fn face_spans(s: &System, u: &Unit) -> Vec<[usize; 2]> {
+    let cb = |j: usize| s.surfaces[j].is_coord_break();
     let trim = |sp: &[usize; 2]| {
-        let cb = |j: usize| s.surfaces[j].typ() == lensbench_core::surface::SurfType::CoordBrk;
         let [mut a, mut b] = *sp;
         while a < b && cb(a) {
             a += 1;
@@ -113,9 +115,59 @@ pub(super) fn lens_links(s: &System) -> Vec<LensLink> {
         }
         [a, b]
     };
+    u.spans.iter().map(trim).collect()
+}
+
+/// ビームスプリッターの、公差を付ける面・間隔（通る順。ピックアップで決まるものも入れる）
+pub(super) struct Splitter {
+    /// 片側が空気の面（キューブの貼り合わせた面は入れない）
+    pub outer: Vec<usize>,
+    /// 向かい合う面の間隔の厚さを持つ面と、広がる向きの符号
+    pub gaps: Vec<(usize, f64)>,
+    /// 通る範囲ごとの、出た後の間隔の厚さを持つ面と、広がる向きの符号
+    pub after: Vec<(usize, f64)>,
+}
+
+/// 自動の玉 u（[`Unit::splitter`]）の面と間隔
+pub(super) fn splitter(s: &System, u: usize) -> Splitter {
+    let mut out = Splitter {
+        outer: Vec::new(),
+        gaps: Vec::new(),
+        after: Vec::new(),
+    };
+    let air = lensbench_core::elements::air_after(s);
+    // 反射の面では、裏側（光が行かない側）の媒質も見る
+    let behind = |j: usize| (s.surfaces[j].reflect.as_ref()).is_some_and(|r| r.mat == "AIR");
+    for &[a, b] in &s.units[u].spans {
+        let faces: Vec<usize> = (a..=b)
+            .filter(|&j| !s.surfaces[j].is_coord_break())
+            .collect();
+        out.outer
+            .extend((faces.iter().copied()).filter(|&j| air[j - 1] || air[j] || behind(j)));
+        // 斜めの面から出る間隔は、向きを変える座標ブレークの厚さで進む
+        out.gaps.extend(faces.windows(2).filter_map(|w| {
+            let t = |j: usize| s.surfaces[j].t;
+            let j = (w[0]..w[1]).find(|&j| t(j) != 0.0)?;
+            Some((j, t(j).signum()))
+        }));
+        // 平板の後の間隔も、光軸に戻す座標ブレークの厚さで進む（最後の面の厚さは、軸へ移す分）
+        let end = (b + 1..s.surfaces.len()).find(|&j| !s.surfaces[j].is_coord_break());
+        let out_of = (b..end.unwrap_or(b + 1)).rev();
+        let last = out_of.map(|j| (j, s.surfaces[j].t)).find(|x| x.1 != 0.0);
+        out.after.extend(last.map(|(j, t)| (j, t.signum())));
+    }
+    out
+}
+
+/// 往復する玉。プロジェクトを展開した系では自動の玉が往復の範囲を全部持つ。ほかの系（.zmx を直接読んだ系など）では、
+/// どの範囲も自動の玉 1 つの範囲と同じ玉・群（`define_unit`）で往復を知る
+pub(super) fn lens_links(s: &System) -> Vec<LensLink> {
+    // BS は、範囲の中の順で面を対応させない（[`Unit::splitter`]）
+    let bs: Vec<&Unit> = s.units.iter().filter(|u| u.splitter).collect();
     let blocks: Vec<(usize, Vec<[usize; 2]>)> = (s.units.iter().enumerate())
         .filter(|(_, u)| !u.auto && u.spans.len() > 1)
-        .map(|(i, u)| (i, u.spans.iter().map(trim).collect()))
+        .map(|(i, u)| (i, face_spans(s, u)))
+        .filter(|(_, v)| !bs.iter().any(|b| b.spans == *v))
         .collect();
     let link = |unit: usize, autos: &[usize], spans: &[[usize; 2]]| {
         let len = |sp: &[usize; 2]| sp[1] - sp[0];
@@ -138,7 +190,7 @@ pub(super) fn lens_links(s: &System) -> Vec<LensLink> {
         .units
         .iter()
         .enumerate()
-        .filter(|(_, u)| u.auto && u.spans.len() > 1);
+        .filter(|(_, u)| u.auto && u.spans.len() > 1 && !u.splitter);
     let mut out: Vec<LensLink> = whole
         .filter_map(|(i, u)| {
             let block = blocks.iter().find(|b| b.1 == u.spans);

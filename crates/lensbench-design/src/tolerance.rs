@@ -243,8 +243,8 @@ pub fn lens_geometry(s: &System) -> HashMap<String, LensGeom> {
         let span = [e.from, e.from + e.surfaces.len() - 1];
         let hit = |u: &&lensbench_core::units::Unit| u.auto && u.spans.contains(&span);
         if let Some(u) = s.units.iter().find(hit) {
-            // 往復する玉の形は、最初の範囲から
-            if u.spans[0] != span {
+            // 往復する玉の形は、最初にガラスを通る範囲から
+            if m.contains_key(&u.name) {
                 continue;
             }
             for v in s

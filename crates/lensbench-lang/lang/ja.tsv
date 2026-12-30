@@ -986,7 +986,7 @@ lens or group {} is moved (set the motion and shift to 0 before removing it)	レ
 pivot {pivot:?} of lens or group {u}	レンズ・群 {u} の回転の中心 {pivot:?}
 no entrance coordinate system for lens or group {}	レンズ・群 {} の入口の座標系がありません
 no entrance coordinate system for lens or group {} range {:?}	レンズ・群 {} の範囲 {:?} の入口の座標系がありません
-lens or group {} range {:?}: the entrance direction differs from the first range {:?} (no coordinate break can do it)	レンズ・群 {} の範囲 {:?}: 入口の向きが最初の範囲 {:?} と違います（座標ブレークにできません）
+lens or group {} range {:?}: the rotation can't be made into coordinate break angles	レンズ・群 {} の範囲 {:?}: 回転を座標ブレークの角にできません
 no coordinate system for surface {b}	面 {b} の座標系がありません
 lens or group {} range {:?}: the return rotation can't be made into coordinate break angles	レンズ・群 {} の範囲 {:?}: 戻りの回転を座標ブレークの角にできません
 no user-defined surface model {name} (registered: {})	ユーザー定義の面のモデル {name} はありません（登録: {}）
@@ -3031,11 +3031,14 @@ cam {param} ({name})	カムの誤差 {param}（{name}）
 {name} dispersion {}	{name} 分散{}
 {name} wedge x	{name} ウェッジx
 {name} wedge y	{name} ウェッジy
+{name} wedge x {}	{name} ウェッジx{}
+{name} wedge y {}	{name} ウェッジy{}
 {name} decenter x	{name} 偏心x
 {name} decenter y	{name} 偏心y
 {name} tilt x	{name} チルトx
 {name} tilt y	{name} チルトy
 {name} space after	{name} 後の間隔
+{name} space after {}	{name} 後の間隔{}
 {name} group decenter x	{name} 群の偏心x
 {name} group decenter y	{name} 群の偏心y
 {name} group tilt x	{name} 群のチルトx

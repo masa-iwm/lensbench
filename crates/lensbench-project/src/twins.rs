@@ -3,6 +3,7 @@
 //! 物理的に 1 つの面は 1 つの値のまま（最適化・公差・勾配で往路と復路が別の面にならない）
 
 use super::*;
+use crate::splitter::BsFace;
 use lensbench_core::biconic::MAX_TERMS;
 use lensbench_core::freeform::ZernSag;
 use lensbench_core::param::Kind;
@@ -71,36 +72,44 @@ fn forward_faces(map: &[SurfOrigin]) -> HashMap<&NodePath, usize> {
     nf
 }
 
+/// 範囲が何の玉か（[`join_lenses`] で同じ玉を探す鍵）
+#[derive(PartialEq, Eq, Hash)]
+enum Lens<'a> {
+    /// ブロックの面の並び（逆順にたどっても同じ）
+    Faces(Vec<(&'a NodePath, usize)>),
+    /// BS（たどる道ごとに違う面を通るので、面によらない）
+    Splitter(&'a str),
+}
+
 /// 読込で作る玉（lens1 …）のうち、同じ玉の 2 回目からの範囲を、最初の範囲の玉にまとめる（1 つの玉が通る範囲を全部持つ。
-/// 偏心・傾きが往きと戻りの両方を動かす）。残す玉の名前は変えない。同じ玉: 面の並びが、同じブロックの同じ面の順か、その逆
-pub(crate) fn join_lenses(
-    units: &mut Vec<lensbench_core::units::Unit>,
-    map: &[SurfOrigin],
-    blocks: &[Block],
-) {
+/// 偏心・傾きが往きと戻りの両方を動かす）。残す玉の名前は変えない。同じ玉: 面の並びが、同じブロックの同じ面の順か、その逆。
+/// BS は剛体なので、通る面が違っても同じ BS なら 1 つの玉で、ガラスを通らずに分ける面で反射しただけの回も範囲に入れる
+pub(crate) fn join_lenses(units: &mut Vec<lensbench_core::units::Unit>, map: &[SurfOrigin]) {
     let nf = forward_faces(map);
-    let faces = |[a, b]: [usize; 2]| -> Option<Vec<(&NodePath, usize)>> {
+    let lens = |[a, b]: [usize; 2]| -> Option<Lens> {
+        let v = map.get(a..=b)?;
+        let faces = || v.iter().filter(|o| !o.face.as_ref().is_some_and(|f| f.cb));
+        if let Some(bs) = faces().next()?.bs.as_ref() {
+            let same = |o: &SurfOrigin| o.bs.as_ref().is_some_and(|x| x.key == bs.key);
+            return faces().all(same).then_some(Lens::Splitter(&bs.key));
+        }
         let mut v = Vec::new();
-        for o in map.get(a..=b)? {
+        for o in faces() {
             let f = o.face.as_ref()?;
-            // BS の面は、たどる道ごとに別の面
-            let node = crate::writeback::node(blocks, &f.node)?;
-            if matches!(node, Block::Splitter { .. }) {
+            if o.bs.is_some() {
                 return None;
             }
-            if !f.cb {
-                v.push((&f.node, local(o, nf.get(&f.node).copied())?));
-            }
+            v.push((&f.node, local(o, nf.get(&f.node).copied())?));
         }
         let r: Vec<_> = v.iter().rev().copied().collect();
-        Some(if r < v { r } else { v })
+        Some(Lens::Faces(if r < v { r } else { v }))
     };
-    let mut first: HashMap<Vec<(&NodePath, usize)>, usize> = HashMap::new();
+    let mut first: HashMap<Lens, usize> = HashMap::new();
     let mut k = 0;
     while k < units.len() {
         let key = Some(&units[k])
             .filter(|u| u.auto)
-            .and_then(|u| faces(u.spans[0]));
+            .and_then(|u| lens(u.spans[0]));
         match key.map(|x| *first.entry(x).or_insert(k)) {
             Some(j) if j != k => {
                 let u = units.remove(k);
@@ -110,6 +119,79 @@ pub(crate) fn join_lenses(
             _ => k += 1,
         }
     }
+    let passes = splitter_passes(map);
+    for (x, u) in first {
+        let Lens::Splitter(key) = x else { continue };
+        let u = &mut units[u];
+        u.splitter = true;
+        for p in passes.iter().filter(|p| p.0 == key) {
+            let [a, b] = [p.1[0], p.1[p.1.len() - 1]];
+            if !u.spans.iter().any(|s| s[0] <= a && b <= s[1]) {
+                u.spans.push([a, b]);
+            }
+        }
+        u.spans.sort();
+    }
+}
+
+/// BS を通った回ごとの、BS と通った面（系の面の番号、通る順。座標ブレークは入れない）
+fn splitter_passes(map: &[SurfOrigin]) -> Vec<(&str, Vec<usize>)> {
+    let mut out: Vec<(&str, usize, Vec<usize>)> = Vec::new();
+    for (j, o) in map.iter().enumerate() {
+        let Some(b) = &o.bs else { continue };
+        match out.last_mut() {
+            Some((k, p, v)) if *k == &*b.key && *p == b.pass => v.push(j),
+            _ => out.push((&b.key, b.pass, vec![j])),
+        }
+    }
+    out.into_iter().map(|(k, _, v)| (k, v)).collect()
+}
+
+/// つなぐ候補（後の面, 元の面, 量, 倍率）
+type Cand = (usize, usize, Kind, f64);
+
+/// BS を 2 回以上通るときの、同じ面・同じ間隔・同じガラスをつなぐ候補。面は面の名前、間隔は両端の面、ガラスは
+/// どちらのプリズムかで対応させる（たどる道で、通る面・順・面の数が違う）
+fn splitter_links(sf: &[Surface], map: &[SurfOrigin]) -> Vec<Cand> {
+    // 最初に通った所（BS ごと）
+    let mut face: HashMap<(&str, Option<BsFace>), usize> = HashMap::new();
+    let mut gap: HashMap<(&str, [Option<BsFace>; 2]), usize> = HashMap::new();
+    let mut glass: HashMap<(&str, u8), usize> = HashMap::new();
+    let mut out: Vec<Cand> = Vec::new();
+    let at = |j: usize| map[j].bs.as_ref().and_then(|b| b.face);
+    for (key, v) in splitter_passes(map) {
+        for &j in &v {
+            let src = *face.entry((key, at(j))).or_insert(j);
+            if src != j {
+                let kinds = shape_kinds(&sf[src], &sf[j]);
+                out.extend(kinds.into_iter().map(|k| (j, src, k, 1.0)));
+            }
+        }
+        for w in v.windows(2) {
+            // 間隔は、面の厚さか、向きを変える座標ブレークの厚さで進む
+            if let Some(g) = (w[0]..w[1]).find(|&g| sf[g].t != 0.0) {
+                let mut ends = [at(w[0]), at(w[1])];
+                ends.sort();
+                let src = *gap.entry((key, ends)).or_insert(g);
+                if src != g {
+                    let k = sf[g].t.signum() * sf[src].t.signum();
+                    out.push((g, src, Kind::Thick, k));
+                }
+            }
+            // 面の後のガラス。分ける面の後は、次の面が付くプリズム。鏡の面は前のガラスを引き継ぐ
+            let Some(f) = at(w[0]).or(at(w[1])) else {
+                continue;
+            };
+            if !sf[w[0]].is_mirror() {
+                let src = *glass.entry((key, f.glass())).or_insert(w[0]);
+                if src != w[0] {
+                    out.push((w[0], src, Kind::Dn, 1.0));
+                    out.push((w[0], src, Kind::Disp, 1.0));
+                }
+            }
+        }
+    }
+    out
 }
 
 /// 展開した系 s（出どころ map、ブロックの木 blocks）の、同じ面の 2 回目からのたどりを最初のたどりへつなぐ。足したピックアップを返す
@@ -119,7 +201,7 @@ pub(crate) fn link(
     blocks: &[Block],
 ) -> lensbench_core::Result<Vec<Pickup>> {
     let sf = &s.prescription().surfaces;
-    if map.len() != sf.len() || !map.iter().any(|o| o.back) {
+    if map.len() != sf.len() || !map.iter().any(|o| o.back || o.bs.is_some()) {
         return Ok(Vec::new());
     }
     let nf = forward_faces(map);
@@ -127,11 +209,8 @@ pub(crate) fn link(
     let mut at: HashMap<(&NodePath, usize), Vec<usize>> = HashMap::new();
     for (j, o) in map.iter().enumerate() {
         let Some(f) = &o.face else { continue };
-        // BS の腕の分かれ目の面は、たどる道ごとに別の面
-        if matches!(
-            crate::writeback::node(blocks, &f.node),
-            Some(Block::Splitter { .. }) | None
-        ) {
+        // BS の面は、たどる道ごとに番号が違うので別に（[`splitter_links`]）
+        if o.bs.is_some() || crate::writeback::node(blocks, &f.node).is_none() {
             continue;
         }
         if let Some(k) = local(o, nf.get(&f.node).copied()) {
@@ -149,7 +228,7 @@ pub(crate) fn link(
     }
     let taken =
         |q: &[Pickup], dst: usize, what: Kind| q.iter().any(|x| x.dst == dst && x.what == what);
-    let mut add = Vec::new();
+    let mut cands = splitter_links(sf, map);
     let mut groups: Vec<&Vec<usize>> = at.values().filter(|v| v.len() > 1).collect();
     groups.sort();
     // 面 j のたどりで通る、面の後（ブロックの面の順で次の面まで）の間隔の面（その面の厚さ・媒質の欄）。順に通れば
@@ -169,7 +248,6 @@ pub(crate) fn link(
         let src = v[0];
         // 間隔の元: 最初に通る間隔の面
         let gs = v.iter().flat_map(|&j| gaps(j)).next();
-        let mut cands: Vec<(usize, usize, Kind, f64)> = Vec::new();
         for &dst in &v[1..] {
             cands.extend(
                 shape_kinds(&sf[src], &sf[dst])
@@ -192,22 +270,23 @@ pub(crate) fn link(
                 }
             }
         }
-        for (d, sr, what, scale) in cands {
-            if taken(&s.pickups, d, what)
-                || taken(&add, d, what)
-                || s.solves.iter().any(|x| x.surf == d)
-            {
-                continue;
-            }
-            let (Some(x), Some(y)) = (s.pick_value(sr, what), s.pick_value(d, what)) else {
-                continue;
-            };
-            // 展開で決まった符号の向きで値が合うもの（値が 0 なら決めた向き）
-            let close = |u: f64, w: f64| (u - w).abs() <= 1e-12 * (1.0 + u.abs().max(w.abs()));
-            let k = [scale, -scale].into_iter().find(|k| close(k * x, y));
-            if let Some(k) = k {
-                add.push(Pickup::new(d, sr, what, k, 0.0));
-            }
+    }
+    let mut add = Vec::new();
+    for (d, sr, what, scale) in cands {
+        if taken(&s.pickups, d, what)
+            || taken(&add, d, what)
+            || s.solves.iter().any(|x| x.surf == d)
+        {
+            continue;
+        }
+        let (Some(x), Some(y)) = (s.pick_value(sr, what), s.pick_value(d, what)) else {
+            continue;
+        };
+        // 展開で決まった符号の向きで値が合うもの（値が 0 なら決めた向き）
+        let close = |u: f64, w: f64| (u - w).abs() <= 1e-12 * (1.0 + u.abs().max(w.abs()));
+        let k = [scale, -scale].into_iter().find(|k| close(k * x, y));
+        if let Some(k) = k {
+            add.push(Pickup::new(d, sr, what, k, 0.0));
         }
     }
     if !add.is_empty() {

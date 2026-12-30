@@ -210,40 +210,43 @@ fn zernike_terms_have_the_given_size() {
 #[test]
 fn the_same_piece_gets_the_same_error() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let p4 = std::fs::read_to_string(root.join("examples/projects/P4_double_pass.json")).unwrap();
-    let s = load(&p4);
-    let last = s.image();
-    let mut seen = 0;
-    for j in 1..last {
-        let same = |p: &&Pickup| (p.src, p.what) == (j, Kind::Curv) && p.scale.abs() == 1.0;
-        let Some(k) = s.pickups.iter().find(same).map(|p| p.dst) else {
-            continue;
-        };
-        if !s.surfaces[j].takes_figure_error() {
-            continue;
+    // P16 は、キューブの BS を 2 回目は別の口から通る
+    for (file, want) in [("P4_double_pass.json", 2), ("P16_twyman_green.json", 4)] {
+        let p = std::fs::read_to_string(root.join("examples/projects").join(file)).unwrap();
+        let s = load(&p);
+        let last = s.image();
+        let mut seen = 0;
+        for j in 1..last {
+            let same = |p: &&Pickup| (p.src, p.what) == (j, Kind::Curv) && p.scale.abs() == 1.0;
+            let Some(k) = s.pickups.iter().find(same).map(|p| p.dst) else {
+                continue;
+            };
+            if !s.surfaces[j].takes_figure_error() {
+                continue;
+            }
+            seen += 1;
+            let m = spec(
+                from_ref(&s),
+                json!([{"param": format!("{j}.irr"), "pm": 0.5}]),
+            )
+            .unwrap();
+            let q = &perturbed(&m, &[0.5, 25.0]).unwrap()[0];
+            let r = s.surfaces[j].semi;
+            for (x, y) in [(0.3 * r, 0.4 * r), (-0.7 * r, 0.1 * r)] {
+                let z = |s: &System, j: usize| s.surfaces[j].shape().sag(x, y).0;
+                let (a, b) = (z(q, j) - z(&s, j), z(q, k) - z(&s, k));
+                assert!(a.abs() > 1e-6 && (a - b).abs() < 1e-14, "{j} {k}: {a} {b}");
+            }
+            // 戻りの面だけには付けられない
+            let e = spec(
+                from_ref(&s),
+                json!([{"param": format!("{k}.irr"), "pm": 0.5}]),
+            )
+            .unwrap_err();
+            assert!(e.to_string().contains("another pass"), "{e}");
         }
-        seen += 1;
-        let m = spec(
-            from_ref(&s),
-            json!([{"param": format!("{j}.irr"), "pm": 0.5}]),
-        )
-        .unwrap();
-        let q = &perturbed(&m, &[0.5, 25.0]).unwrap()[0];
-        let r = s.surfaces[j].semi;
-        for (x, y) in [(0.3 * r, 0.4 * r), (-0.7 * r, 0.1 * r)] {
-            let z = |s: &System, j: usize| s.surfaces[j].shape().sag(x, y).0;
-            let (a, b) = (z(q, j) - z(&s, j), z(q, k) - z(&s, k));
-            assert!(a.abs() > 1e-6 && (a - b).abs() < 1e-14, "{j} {k}: {a} {b}");
-        }
-        // 戻りの面だけには付けられない
-        let e = spec(
-            from_ref(&s),
-            json!([{"param": format!("{k}.irr"), "pm": 0.5}]),
-        )
-        .unwrap_err();
-        assert!(e.to_string().contains("another pass"), "{e}");
+        assert!(seen >= want, "{file}: {seen}");
     }
-    assert!(seen >= 2, "{seen}");
 
     let s = sys();
     let m = spec(

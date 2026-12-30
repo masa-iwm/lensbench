@@ -142,8 +142,8 @@ pub struct SurfOrigin {
     /// 光束の `turn` で折り返しながらたどった玉の面なら、玉の面の番号（座標ブレークを除いて 0 から）と玉の面の数。
     /// 範囲が玉の途中から始まる・終わるので、ブロックの面はこの番号で引く
     pub(crate) part: Option<(usize, usize)>,
-    /// BS の分けない面なら、その面（光束の `turn` で指す名前。[`crate::turn_points`]）
-    pub(crate) bs_face: Option<crate::BsFace>,
+    /// BS の面なら、どの BS を通ったどの面か（[`crate::splitter::BsAt`]）
+    pub(crate) bs: Option<crate::splitter::BsAt>,
     /// 順次の面だけでは閉じない立体（プリズム）の面なら、その立体の本当の形（場面で面を切り、立体を閉じる）。同じプリズムの面は
     /// どの回（`back`・`pass`）も同じ `Arc`
     pub outline: Option<std::sync::Arc<crate::solid::Outline>>,
@@ -769,7 +769,7 @@ pub(crate) fn expand_body(
     // 玉・群のパラメータ: 玉モードの玉 lens1 … と、id のあるブロック・群（同じ id の範囲は 1 つの玉・群）
     let mut rx = s.prescription().clone();
     rx.units = s.lens_units();
-    crate::twins::join_lenses(&mut rx.units, &map, &p.blocks);
+    crate::twins::join_lenses(&mut rx.units, &map);
     // 取り込んだ .zmx の膜ファイル（面の膜の名前はそのファイルで引く）。違うファイルの .zmx が 2 つ以上なら最初のもの
     crate::zmx_links::carry_notes(&mut rx, &zpicks);
     crate::zmx_links::coating_file(
@@ -836,7 +836,7 @@ pub(crate) fn expand_body(
                 }
                 if !dropped.is_empty() {
                     s.edit_raw(|rx| {
-                        crate::twins::join_lenses(&mut rx.units, &map, &p.blocks);
+                        crate::twins::join_lenses(&mut rx.units, &map);
                         Ok(())
                     })?;
                 }

@@ -1170,3 +1170,205 @@ fn vendors_and_reversed_lenses_are_found_in_splitter_arms() {
             .collect()
     );
 }
+
+/// 2 回通る BS は 1 つの部品: 形・分ける面・透過と反射の組み合わせ・書き方（口の先のブロックか、BS の後ろの並び）に
+/// よらず、公差は面・間隔・ガラスごとに 1 つずつで、端を与えた系では同じ面が同じ所に、同じガラスが同じ屈折率になる
+#[test]
+fn a_splitter_passed_twice_moves_as_one_body() {
+    let env = Env {
+        step_files: None,
+        base: root(),
+        glass_dirs: vec![root().join("tests/glass")],
+        catalog: None,
+    };
+    let arm = |id: &str, t: f64| {
+        json!([{"type": "air", "t": t},
+            {"type": "lens", "id": id, "source": {"surfaces": [{"radius": 200, "t": 3, "medium": "N-BK7"}, {"radius": 0}]}},
+            {"type": "air", "t": 5}, {"type": "mirror", "back": true, "surface": {"semi": 12}}])
+    };
+    let sys = |mut bs: Value, ports: bool, path: &str| {
+        let mut v = vec![
+            json!({"type": "stop", "semi": 1}),
+            json!({"type": "air", "t": 20}),
+        ];
+        for (k, x) in json!({"type": "splitter", "id": "BS", "glass": "N-BK7", "semi": 12})
+            .as_object()
+            .unwrap()
+        {
+            bs[k] = x.clone();
+        }
+        if ports {
+            bs["ports"] =
+                json!({"b": arm("B", 30.0), "c": arm("C", 40.0), "d": [{"type": "air", "t": 25}]});
+            v.push(bs);
+        } else {
+            v.push(bs);
+            v.extend(arm("B", 30.0).as_array().unwrap().iter().cloned());
+        }
+        let p = json!({"glass_catalogs": ["SCHOTT"], "wavelengths": [{"um": 0.5875618}],
+            "aperture": {"type": "epd", "value": 1}, "blocks": v});
+        let p = Project::from_json(&p.to_string()).unwrap();
+        let opts = ExpandOpts {
+            path: Some(path),
+            ..Default::default()
+        };
+        expand(&p, &env, &opts).unwrap().system
+    };
+    // 形ごとのガラスの数（キューブ・六角柱は貼り合わせた 2 つ）
+    let forms = [
+        ("cube", json!({"form": "cube", "size": 20}), 2),
+        (
+            "hex",
+            json!({"form": "hex", "size": 20, "angle": [60, 0]}),
+            2,
+        ),
+        (
+            "plate",
+            json!({"form": "plate", "thickness": 3, "wedge": [0.4, 0.2]}),
+            1,
+        ),
+        (
+            "plate back",
+            json!({"form": "plate", "thickness": 3, "wedge": [0.4, 0.2], "split_face": "back"}),
+            1,
+        ),
+    ];
+    let mut cases = 0;
+    for (form, bs, glasses) in forms {
+        for (ports, path) in [
+            (true, "TT"),
+            (true, "TR"),
+            (true, "RT"),
+            (true, "RR"),
+            (false, "TT"),
+            (false, "TR"),
+        ] {
+            let what = format!("{form} {path} ports {ports}");
+            let s = sys(bs.clone(), ports, path);
+            let u = s.units.iter().find(|u| u.splitter);
+            // ガラスを通らず表の反射だけなら、ミラーと同じで既定の公差は無い
+            if (form, path) == ("plate", "RR") {
+                assert!(u.is_none(), "{what}");
+                continue;
+            }
+            let u = u.unwrap_or_else(|| panic!("{what}: {:?}", s.units)).clone();
+            let n = u.spans.len();
+            assert_eq!(n, 2, "{what}: {:?}", u.spans);
+            let faces: Vec<Vec<usize>> = (u.spans.iter())
+                .map(|&[a, b]| {
+                    (a..=b)
+                        .filter(|&j| !s.surfaces[j].is_coord_break())
+                        .collect()
+                })
+                .collect();
+            let near = |a: &System, i: usize, j: usize| {
+                let f = &a.frames().surf;
+                let (f, g) = (f[i].unwrap(), f[j].unwrap());
+                let o = f.o.iter().zip(&g.o).map(|(x, y)| (x - y).abs());
+                let r = f.r.iter().flatten().zip(g.r.iter().flatten());
+                o.chain(r.map(|(x, y)| (x - y).abs())).fold(0.0, f64::max) < 1e-10
+            };
+            // 2 回目の面が 1 回目のどの面か（置き方が同じ面）
+            let all: Vec<usize> = faces.iter().flatten().copied().collect();
+            let same: Vec<(usize, usize)> = (all.iter())
+                .flat_map(|&i| all.iter().map(move |&j| (i, j)))
+                .filter(|&(i, j)| i < j && near(&s, i, j))
+                .collect();
+            let distinct = all.len()
+                - (all.iter())
+                    .filter(|&&j| same.iter().any(|p| p.1 == j))
+                    .count();
+            assert!(!same.is_empty(), "{what}");
+            // 面の間のガラス: 両端の面が同じなら同じガラス
+            let first = |j: usize| same.iter().find(|p| p.1 == j).map_or(j, |p| p.0);
+            let gap = |w: &[usize]| {
+                let (a, b) = (first(w[0]), first(w[1]));
+                [a.min(b), a.max(b)]
+            };
+            let m = spec_from_json(&json!({}), vec![s.clone()], &HashMap::new()).unwrap();
+            let name = match s.units.iter().find(|v| v.name == "BS") {
+                Some(_) => "BS".to_string(),
+                None => u.name.clone(),
+            };
+            let mine: Vec<usize> = (0..m.tols.len())
+                .filter(|&i| m.tols[i].label.starts_with(&format!("{name} ")))
+                .collect();
+            let count = |k: &str| {
+                let k = format!("{name} {k}");
+                mine.iter()
+                    .filter(|&&i| m.tols[i].label.starts_with(&k))
+                    .count()
+            };
+            // 外の面: キューブは分ける面を除く。間隔は、キューブは外の面ごと、平板は 1 つ
+            let cube = glasses == 2;
+            let outer = distinct - usize::from(cube);
+            let gaps = if cube { outer } else { 1 };
+            let glasses = match path {
+                // 入口の側のプリズムだけを通る
+                "RR" if cube => 1,
+                _ => glasses,
+            };
+            let got = [
+                "thickness",
+                "index",
+                "wedge x",
+                "decenter x",
+                "decenter y",
+                "tilt x",
+                "tilt y",
+            ]
+            .map(count);
+            assert_eq!(got, [gaps, glasses, outer - 1, 1, 1, 1, 1], "{what}");
+            for &i in &mine {
+                let t = &m.tols[i];
+                let mut d = vec![0.0; m.tols.len()];
+                d[i] = t.hi;
+                let q = lensbench_design::montecarlo::perturbed(&m, &d)
+                    .unwrap()
+                    .remove(0);
+                assert!(
+                    q.surfaces != s.surfaces || q.units != s.units,
+                    "{what}: {} changes nothing",
+                    t.label
+                );
+                for &(a, b) in &same {
+                    assert!(near(&q, a, b), "{what}: {}: surfaces {a} {b}", t.label);
+                }
+                // 書き出しの座標ブレークにした系（2 回目は別の口から入るので、向きが違う）
+                if q.units != s.units {
+                    let flat = q.flatten_units().unwrap();
+                    let seen = |x: &System| -> Vec<f64> {
+                        let f = &x.frames().surf;
+                        (1..x.surfaces.len())
+                            .filter(|&j| !x.surfaces[j].is_coord_break())
+                            .filter_map(|j| f[j])
+                            .flat_map(|f| f.o.into_iter().chain(f.r.into_iter().flatten()))
+                            .collect()
+                    };
+                    let (x, y) = (seen(&q), seen(&flat));
+                    assert_eq!(x.len(), y.len(), "{what}");
+                    let e = x.iter().zip(&y).map(|(x, y)| (x - y).abs());
+                    let e = e.fold(0.0, f64::max);
+                    assert!(e < 1e-10, "{what}: {} {e}", t.label);
+                }
+                let glass: Vec<([usize; 2], f64)> = (faces.iter())
+                    .flat_map(|f| f.windows(2))
+                    .map(|w| {
+                        // 鏡は前のガラスを引き継ぐ
+                        let j = (0..=w[0]).rev().find(|&j| !q.surfaces[j].is_mirror());
+                        let j = j.filter(|&j| !q.surfaces[j].is_coord_break());
+                        let j = j.unwrap_or(w[0] - 2);
+                        (gap(w), q.surfaces[j].dn)
+                    })
+                    .collect();
+                for x in &glass {
+                    for y in glass.iter().filter(|y| y.0 == x.0) {
+                        assert_eq!(x.1, y.1, "{what}: {}: {glass:?}", t.label);
+                    }
+                }
+            }
+            cases += 1;
+        }
+    }
+    assert_eq!(cases, 23);
+}

@@ -6446,6 +6446,10 @@
             "type": "array"
           },
           "type": "array"
+        },
+        "splitter": {
+          "description": "ビームスプリッター（通る道で面が違うので、範囲ごとに面の数も並びも違ってよい。同じ面・間隔・ガラスはピックアップで\nつながっている）",
+          "type": "boolean"
         }
       },
       "required": [

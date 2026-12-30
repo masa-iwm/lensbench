@@ -124,6 +124,11 @@ pub struct Unit {
     /// 公差のくさびの面（もとの向きの後ろの面）を選ぶのに使う
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub flipped: bool,
+    /// ビームスプリッター（通る道で面が違うので、範囲ごとに面の数も並びも違ってよい。同じ面・間隔・ガラスはピックアップで
+    /// つながっている）
+    // つなぐのはプロジェクトの展開。面を範囲の中の順で対応させない
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub splitter: bool,
 }
 
 impl Unit {
@@ -292,6 +297,7 @@ impl System {
             shift: 0.0,
             auto: false,
             flipped: false,
+            splitter: false,
         });
         self.invalidate_frames();
         Ok(self.units.len() - 1)
@@ -409,6 +415,7 @@ impl System {
                 shift: 0.0,
                 auto: true,
                 flipped: false,
+                splitter: false,
             })
             .collect()
     }
@@ -431,8 +438,8 @@ impl System {
     /// 玉・群の剛体の動きを、範囲の前後に入れた座標ブレークにした系（面の番号が変わる。ピックアップ・ソルブ・
     /// 玉・群の範囲は付け替える）。座標ブレークはなるべく厚さを持たせず偏心で動かすので、厚さの和（近軸量）は動かす前の
     /// 系と同じ。ただし回転が光軸を傾けないのに光軸方向へずらす必要がある場合（範囲の中に戻さない傾きがある玉の偏心など）は
-    /// 座標ブレークに厚さが付き、近軸量がその分だけ動かした系（近軸量は動きを見ない）と違う。2 つ目からの
-    /// 範囲の入口の向きが最初の範囲と違う玉・群は未対応
+    /// 座標ブレークに厚さが付き、近軸量がその分だけ動かした系（近軸量は動きを見ない）と違う。
+    /// 範囲の入口の向きが最初の範囲と違ってもよい（BS に別の口から入る戻りなど）
     pub fn flatten_units(&self) -> Result<System> {
         let mut s = self.without_place_returns()?;
         loop {
@@ -447,7 +454,6 @@ impl System {
             let fr = raw_frames(&still);
             let unit = s.units[u].clone();
             let (r, t) = unit.local();
-            let first = unit.spans[0];
             let Some(e0) = fr.entry[u][0] else {
                 invalid!(
                     "no entrance coordinate system for lens or group {}",
@@ -471,14 +477,19 @@ impl System {
                 let et = transpose(&e.r);
                 let r2 = mm(&mm(&et, &q), &e.r);
                 let t2 = mtv(&e.r, sub(add(c, mv(&q, e.o)), e.o));
-                if k > 0 && !close_m(&r2, &r) {
+                // 入口の向きが最初の範囲と違えば（BS に別の口から入る戻りなど）、この範囲の入口の座標での回転の角
+                let (r2, ang) = if k == 0 || close_m(&r2, &r) {
+                    (r, Some([unit.motion[2], unit.motion[3], unit.motion[4]]))
+                } else {
+                    (r2, euler_xyz(&r2))
+                };
+                let Some(ang) = ang else {
                     notimpl!(
-                        "lens or group {} range {:?}: the entrance direction differs from the first range {:?} (no coordinate break can do it)",
+                        "lens or group {} range {:?}: the rotation can't be made into coordinate break angles",
                         unit.name,
-                        [a, b],
-                        first
+                        [a, b]
                     );
-                }
+                };
                 // 範囲の中を通る変換（入口 → 最後の面の後）K: x → Rk x + k
                 let Some(fb) = fr.post[b] else {
                     invalid!("no coordinate system for surface {b}");
@@ -487,7 +498,7 @@ impl System {
                 let k_ = mtv(&e.r, sub(fb.o, e.o));
                 // 戻り U = K⁻¹ T⁻¹ K: x → Ru x + u（Ru = Rkᵀ Rᵀ Rk、u = Rkᵀ (Rᵀ (k − t2) − k)）。
                 // 厚さのない座標ブレークだけで動かす（近軸の厚さの和を変えない: 近軸量は動かす前の系と同じ）
-                let rt = transpose(&r);
+                let rt = transpose(&r2);
                 let ru = mm(&mm(&transpose(&rk), &rt), &rk);
                 let u_ = mtv(&rk, sub(mv(&rt, sub(k_, t2)), k_));
                 let Some(bang) = euler_xyz(&ru) else {
@@ -498,7 +509,6 @@ impl System {
                     );
                 };
                 let tb = s.surfaces[b].t;
-                let ang = [unit.motion[2], unit.motion[3], unit.motion[4]];
                 let cb = |d: [f64; 5], order: u8, t: f64| Surface {
                     form: crate::surface::Form::CoordBrk { cb: d, order },
                     mat: "-".into(),
@@ -506,7 +516,7 @@ impl System {
                     ..Default::default()
                 };
                 // 行き: 偏心 (a, b) と回転 R、回した座標で偏心 (c, d)
-                let (g1, g2, gz) = split_shift(&r, t2);
+                let (g1, g2, gz) = split_shift(&r2, t2);
                 let go = vec![
                     cb([g1[0], g1[1], ang[0], ang[1], ang[2]], 0, gz),
                     cb([g2[0], g2[1], 0.0, 0.0, 0.0], 0, 0.0),

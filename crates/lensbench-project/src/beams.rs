@@ -294,7 +294,7 @@ pub fn turn_points(p: &Project, map: &[crate::SurfOrigin]) -> Vec<Option<TurnFac
                 return None;
             }
             // BS の分けない面: 面の名前と、BS を通った回数（向きによらない）
-            if let Some(face) = o.bs_face {
+            if let Some(face) = o.bs.as_ref().and_then(|b| b.face) {
                 let id = o.blocks.iter().find(|id| {
                     matches!(find(&p.blocks, id), Some(crate::Block::Splitter { .. }))
                 })?;

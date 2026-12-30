@@ -60,7 +60,7 @@ pub use changes::perturbed;
 use changes::{apply_changes, tol_changes};
 use inverse::run_inverse;
 pub use inverse::{GlassShift, Inverse, InverseTarget, InverseTol};
-use lenses::{lens_links, lens_units_in, LinkSpan};
+use lenses::{lens_links, lens_units_in, splitter, LinkSpan};
 pub use lenses::{lens_units, LensUnit};
 
 /// 分布。設定の JSON では名前の文字列（"uniform"・"normal"・"normal:σの数"・"end"・"disc_x"・"disc_y:normal" など）
@@ -1186,6 +1186,59 @@ pub fn simple(
         let mu = *mu;
         let link = links.iter().find(|l| l.first == u);
         let Some(t) = lens(name) else { continue };
+        let rigid: [(String, UnitKind, f64); 4] = [
+            (format!("{name} decenter x"), UnitKind::Dx, t.decenter),
+            (format!("{name} decenter y"), UnitKind::Dy, t.decenter),
+            (format!("{name} tilt x"), UnitKind::Tx, t.tilt),
+            (format!("{name} tilt y"), UnitKind::Ty, t.tilt),
+        ];
+        // ビームスプリッター: 2 回目からの同じ面・間隔・ガラスは最初に通った所のピックアップなので、決まる値を飛ばせば 1 つずつになる
+        if unit.splitter {
+            let bs = splitter(s, u);
+            let free = |j: usize, k: Kind| ok(Param::new(j, k));
+            let faces = unit.spans.iter().flat_map(|x| x[0]..=x[1]);
+            let curved = faces.filter(|&j| {
+                let d = &s.surfaces[j];
+                !d.is_coord_break() && d.c != 0.0 && free(j, Kind::Radius)
+            });
+            for (i, j) in curved.enumerate() {
+                let p = one(Param::new(j, Kind::Radius));
+                push(format!("{name} R{}", i + 1), p, t.radius_rel, true);
+            }
+            let gaps = bs.gaps.iter().filter(|g| free(g.0, Kind::Thick));
+            for (i, &(j, f)) in gaps.enumerate() {
+                let p = vec![(Param::new(j, Kind::Thick), f)];
+                push(format!("{name} thickness {}", i + 1), p, t.thickness, false);
+            }
+            let media = s.unit_media(u).into_iter().filter(|&j| free(j, Kind::Dn));
+            for (i, j) in media.enumerate() {
+                let (dn, disp) = (Param::new(j, Kind::Dn), Param::new(j, Kind::Disp));
+                push(format!("{name} index {}", i + 1), one(dn), t.dn, false);
+                let l = format!("{name} dispersion {}", i + 1);
+                push(l, one(disp), t.disp, false);
+            }
+            // くさび: 最初に通る外の面（wedge_first なら 2 つ目）を基準に、ほかの外の面の傾き
+            let outer: Vec<usize> = (bs.outer.iter().copied())
+                .filter(|&j| free(j, Kind::Tx))
+                .collect();
+            let datum = outer.get(usize::from(t.wedge_first)).copied();
+            let tilted = outer.into_iter().filter(|&j| Some(j) != datum);
+            for (i, j) in tilted.enumerate() {
+                let x = one(Param::new(j, Kind::Tx));
+                push(format!("{name} wedge x {}", i + 1), x, t.wedge, false);
+                let y = one(Param::new(j, Kind::Ty));
+                push(format!("{name} wedge y {}", i + 1), y, t.wedge, false);
+            }
+            for (l, k, pm) in rigid {
+                push(l, one(Param::unit(mu, k)), pm, false);
+            }
+            let outs = (bs.after.iter()).filter(|g| lens_after(g.0) && free(g.0, Kind::Thick));
+            for (i, &(j, f)) in outs.enumerate() {
+                let p = vec![(Param::new(j, Kind::Thick), f)];
+                push(format!("{name} space after {}", i + 1), p, t.space, false);
+            }
+            continue;
+        }
         let [a, b] = unit.spans[0];
         let others: Vec<LinkSpan> = link.map(|l| l.others.clone()).unwrap_or_default();
         // 面 j（最初の範囲）と、往復のほかの範囲の同じ面
@@ -1283,30 +1336,9 @@ pub fn simple(
             t.wedge,
             false,
         );
-        push(
-            format!("{name} decenter x"),
-            one(Param::unit(mu, UnitKind::Dx)),
-            t.decenter,
-            false,
-        );
-        push(
-            format!("{name} decenter y"),
-            one(Param::unit(mu, UnitKind::Dy)),
-            t.decenter,
-            false,
-        );
-        push(
-            format!("{name} tilt x"),
-            one(Param::unit(mu, UnitKind::Tx)),
-            t.tilt,
-            false,
-        );
-        push(
-            format!("{name} tilt y"),
-            one(Param::unit(mu, UnitKind::Ty)),
-            t.tilt,
-            false,
-        );
+        for (l, k, pm) in rigid {
+            push(l, one(Param::unit(mu, k)), pm, false);
+        }
         if lens_after(b) {
             // 玉の後の間隔。逆向きの範囲では範囲の前の間隔（符号が逆）
             let mut v = vec![(Param::new(b, Kind::Thick), 1.0)];
@@ -1326,7 +1358,7 @@ pub fn simple(
         let Some(g) = group(&unit.name) else { continue };
         // 玉 1 つのブロック（往復する玉も）は玉の公差の偏心・傾きと別に足す（組立の公差）。名前は「group」を付けて分ける
         let is_lens = s.units.iter().any(|v| v.auto && v.spans == unit.spans)
-            || links.iter().any(|l| l.unit == u);
+            || lenses.iter().any(|l| l.unit == u);
         let name = &unit.name;
         let lab = |g: String, b: String| if is_lens { g } else { b };
         push(
